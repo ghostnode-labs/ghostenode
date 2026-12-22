@@ -162,7 +162,7 @@ function fastatus_card_html(?array $res = null, string $style = 'cm'): string {
         $h .= '<h3 class="fa-group">' . fastatus_ext(substr($key, strpos($key, '|') + 1)) . '</h3><ul class="fa-list">';
         foreach ($list as $m) {
             [$mi, $mt] = FASTATUS_MON_TXT[$m['status']];
-            $h .= '<li class="fa-mon fa-m-' . $m['status'] . '"><span class="fa-name">' . fastatus_ext($m['name']) . '</span><span class="fa-st"><span aria-hidden="true">' . $mi . '</span> <span>' . $mt . '</span></span>'
+            $h .= '<li class="fa-mon fa-m-' . $m['status'] . '"><span class="fa-name">' . fastatus_ext($m['name']) . '</span><span class="fa-st"><span aria-hidden="true">' . gn_sym((string)$mi) . '</span> <span>' . $mt . '</span></span>'
                 . '<span class="fa-up">' . ($m['up24'] !== null ? fastatus_ext(number_format($m['up24'], 1, ',', '') . ' %') . ' <span>24 h</span>' : '–') . '</span></li>';
         }
         $h .= '</ul>';

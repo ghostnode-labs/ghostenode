@@ -434,7 +434,7 @@ function roles_badges_html(array $rows, int $max = 4, int $uid = 0): string {
     if ($uid > 0 && $uid === roles_owner_id()) $h .= '<span class="rl-badge rl-owner" title="Besitzerin der Webseite (keine Rolle)"><span aria-hidden="true">' . gn_ui('krone') . '</span> Besitzerin</span>';
     $all = roles_public_badges($rows);
     foreach (array_slice($all, 0, $max) as $b)
-        $h .= '<span class="rl-badge" data-no-i18n style="--rc: ' . e(roles_color_fix($b['color'])[0]) . ';">' . ($b['icon'] !== '' ? '<span aria-hidden="true">' . e($b['icon']) . '</span> ' : '') . e($b['name']) . '</span>';
+        $h .= '<span class="rl-badge" data-no-i18n style="--rc: ' . e(roles_color_fix($b['color'])[0]) . ';">' . ($b['icon'] !== '' ? '<span aria-hidden="true">' . gn_sym((string)$b['icon']) . '</span> ' : '') . e($b['name']) . '</span>';
     if (count($all) > $max) $h .= '<span class="rl-badge rl-more" title="' . e(implode(', ', array_map(fn($b) => $b['name'], array_slice($all, $max)))) . '">+' . (count($all) - $max) . '</span>';
     return $h === '' ? '' : '<span class="rl-badges">' . $h . '</span>';
 }
@@ -464,8 +464,8 @@ function user_rank(array $u): array {
     $r = ['label' => (string)($u['role_name'] ?? ''), 'color' => (string)($u['role_color'] ?? ''), 'kind' => 'role'];
     try {
         $rows = isset($u['roles']) && is_array($u['roles']) ? $u['roles'] : ($uid > 0 ? roles_user_rows($uid) : []);
-        if ($uid > 0 && roles_is_real_owner($u)) { [$pn, $pc, $pi] = roles_pseudo_style('owner'); $r = ['label' => trim($pi . ' ' . $pn), 'color' => $pc, 'kind' => 'owner']; }
-        elseif ($uid > 0 && roles_is_superuser($u)) { [$pn, $pc, $pi] = roles_pseudo_style('root'); $r = ['label' => trim($pi . ' ' . $pn), 'color' => $pc, 'kind' => 'root']; }
+        if ($uid > 0 && roles_is_real_owner($u)) { [$pn, $pc, $pi] = roles_pseudo_style('owner'); $r = ['label' => $pn, 'icon' => $pi, 'color' => $pc, 'kind' => 'owner']; }
+        elseif ($uid > 0 && roles_is_superuser($u)) { [$pn, $pc, $pi] = roles_pseudo_style('root'); $r = ['label' => $pn, 'icon' => $pi, 'color' => $pc, 'kind' => 'root']; }
         else {
             $sup = null; foreach ($rows as $row) if (role_is_super($row)) { $sup = $row; break; }
             if ($sup) $r = ['label' => (string)$sup['name'], 'color' => (string)$sup['color'], 'kind' => 'super'];

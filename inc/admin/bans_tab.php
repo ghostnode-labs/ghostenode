@@ -171,6 +171,6 @@ function admin_bans_detail(array $b, callable $form, callable $dt, callable $cat
         . ((int)$j['done'] === BAN_JOB_MANUAL ? $form('ban_job_retry', $id, 'bn-inline') . '<input type="hidden" name="job" value="' . (int)$j['id'] . '"><button class="btn btn-sm">Erneut versuchen</button></form>' : '') . '</li>';
     echo ($jobs ? '</ul>' : '') . '</div>';
     echo '<div class="sz-m"><b>Bann-Protokoll</b><ul class="bn-log">';
-    foreach (ban_log_rows($id) as $r) echo '<li><small class="muted">' . $h($dt($r['ts'])) . '</small> <b>' . $h($r['action']) . '</b> · <span data-no-i18n>' . $h($r['actor']) . ($r['detail'] !== '' ? ' – ' . $r['detail'] : '') . '</span></li>';
+    foreach (ban_log_rows($id) as $r) echo '<li><small class="muted">' . $h($dt($r['ts'])) . '</small> <b>' . $h(gn_klar((string)$r['action'])) . '</b> · <span data-no-i18n>' . $h($r['actor']) . ($r['detail'] !== '' ? ' – ' . $r['detail'] : '') . '</span></li>';
     echo '</ul></div></div></div>';
 }

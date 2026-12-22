@@ -66,7 +66,7 @@ const SUPPORT_DONATE_NOTE = 'Geht direkt als Guthaben an unseren Server bei MC-H
 function support_button_html(array $c): string {
     $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
     return '<div class="gn-tip" id="gn-tip">'
-        . '<a class="gn-tip-main" href="' . $h($c['kofi']) . '" target="_blank" rel="noopener noreferrer" title="' . $h(SUPPORT_VOLUNTARY_NOTE) . '" aria-label="Tip Us – Ko-fi, öffnet in neuem Tab"><span aria-hidden="true">☕</span><span class="gn-tip-t">Tip Us</span></a>'
+        . '<a class="gn-tip-main" href="' . $h($c['kofi']) . '" target="_blank" rel="noopener noreferrer" title="' . $h(SUPPORT_VOLUNTARY_NOTE) . '" aria-label="Tip Us – Ko-fi, öffnet in neuem Tab"><span aria-hidden="true">' . gn_ui('herz') . '</span><span class="gn-tip-t">Tip Us</span></a>'
         . '<button type="button" class="gn-tip-more" aria-expanded="false" aria-controls="gn-tip-menu" aria-label="Weitere Möglichkeiten zu unterstützen"><span aria-hidden="true">▴</span></button>'
         . '<div class="gn-tip-menu" id="gn-tip-menu" role="group" aria-label="Weitere Möglichkeiten zu unterstützen">'
         . '<p>' . $h(SUPPORT_VOLUNTARY_NOTE) . '</p>'

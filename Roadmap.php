@@ -1004,7 +1004,7 @@ arsort($rm_top); $rm_top = array_slice($rm_top, 0, 10, true);
 $rm_v18 = false;
 if ($rm_user) { try { require_once __DIR__ . '/inc/modules/botsso.php'; $rm_v18 = botsso_verified18($rm_user); } catch (Throwable $e) { $rm_v18 = false; } }
 if ($rm_v18 && !headers_sent()) header('Cache-Control: private, no-store');
-$txt = fn(string $it, string $k) => isset($rm_adult[$k]) ? ($rm_v18 ? '18+ ' . e($it) : '🔞 ***') : e($it);
+$txt = fn(string $it, string $k) => isset($rm_adult[$k]) ? ($rm_v18 ? '18+ ' . e($it) : '18+ ***') : e($it);
 /** Stimmen-Knopf bzw. -Anzeige je Punkt (nicht für 18+) */
 $voteUi = function (string $k, string $s) use ($rm_adult, $rm_votable, $rm_counts, $rm_mine, $rm_locks, $rm_user, $rm_sort, $edit_mode): string {
     if (isset($rm_adult[$k])) return '';
@@ -1063,7 +1063,7 @@ $rm_topics = function (string $state) use ($rm_cols, $rm_adult, $rm_v18, $edit_m
         $open = $state !== 'done';
         $h .= '<details class="rm-topic"' . ($open ? ' open' : '') . ' data-o="' . ($open ? '1' : '0') . '"><summary><span class="ic" aria-hidden="true">' . ($allAdult && !$rm_v18 ? '18+' : gn_sym((string)$t['ic'])) . '</span><b>' . e($title) . '</b><small>' . count($t['rows']) . '</small></summary><ul class="rm-l1">';
         foreach ($rows as $r) $h .= $rm_li($r);
-        if ($adultN) $h .= '<li class="s-' . $state . '" data-s="' . $state . '"><span class="t">🔞 ***</span><small class="rm-cnt">' . $adultN . ' ' . ($adultN === 1 ? 'Punkt' : 'Punkte') . '</small></li>';
+        if ($adultN) $h .= '<li class="s-' . $state . '" data-s="' . $state . '"><span class="t">18+ ***</span><small class="rm-cnt">' . $adultN . ' ' . ($adultN === 1 ? 'Punkt' : 'Punkte') . '</small></li>';
         $h .= '</ul></details>';
     }
     return $h !== '' ? $h : '<p class="rm-note">Hier ist gerade nichts.</p>';
@@ -1228,7 +1228,7 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
     <?php foreach (array_slice($rm_rel, 0, 40) as $i => $r): [$t, $h] = rm_release_highlights((string)($r['body'] ?? '')); ?>
         <details class="rm-ver" id="ver<?= e($r['v']) ?>"<?= $i < 2 ? ' open' : '' ?>>
             <summary><span class="rm-v"><?= e(cl_ver($r['v'])) ?></span><b><?= e($t !== '' ? $t : 'VRC Nexus ' . cl_ver($r['v'])) ?></b><small><?= e(!empty($r['date']) ? date('d.m.Y', (int)strtotime((string)$r['date'])) : '') ?></small></summary>
-            <div class="rm-vbody"><?= $h !== '' ? $h : '<p class="rm-note">Keine Kurzbeschreibung.</p>' ?><a href="changelog.php#v<?= e($r['v']) ?>">Alle Details und Downloads im Changelog →</a></div>
+            <div class="rm-vbody"><?= $h !== '' ? gn_klar($h) : '<p class="rm-note">Keine Kurzbeschreibung.</p>' ?><a href="changelog.php#v<?= e($r['v']) ?>">Alle Details und Downloads im Changelog →</a></div>
         </details>
     <?php endforeach; ?>
     </div>

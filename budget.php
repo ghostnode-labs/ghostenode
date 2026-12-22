@@ -1019,7 +1019,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                         <div class="panel">
                             <div class="panel-title"><span>// Kategorie-Limits</span><a href="budget.php?view=plan#limits" class="bd-link">bearbeiten</a></div>
                             <?php foreach ($bs['limits'] as $cat => $lim): $spent = $sum['cats'][$cat] ?? 0; $p = $lim > 0 ? $spent / $lim * 100 : 0; ?>
-                                <div class="bd-limit"><div class="bd-limit-top"><span><?php echo budget_cat_icon($cat) . ' ' . e($cat); ?></span><span class="money"><?php echo eur($spent); ?> / <?php echo eur($lim); ?> €</span></div>
+                                <div class="bd-limit"><div class="bd-limit-top"><span><?php echo gn_sym(budget_cat_icon($cat)) . ' ' . e($cat); ?></span><span class="money"><?php echo eur($spent); ?> / <?php echo eur($lim); ?> €</span></div>
                                     <div class="bd-bar"><i class="<?php echo $p >= 100 ? 'over' : ($p >= 80 ? 'warn' : ''); ?>" style="width: <?php echo min(100, round($p)); ?>%"></i></div>
                                     <small><?php echo $p >= 100 ? 'um ' . eur($spent - $lim) . ' € überschritten' : 'noch ' . eur($lim - $spent) . ' € frei'; ?></small></div>
                             <?php endforeach; ?>
@@ -1030,7 +1030,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                             <div class="panel-title"><span>// Demnächst</span></div>
                             <?php foreach ($cancel_soon as $c): ?><div class="bd-due warn">⚠ <b><?php echo e($c['title']); ?></b> kündigen bis <?php echo e(date('d.m.Y', $c['ts'])); ?></div><?php endforeach; ?>
                             <?php foreach (array_slice($upcoming, 0, 6) as $u): ?>
-                                <div class="bd-due"><span class="bd-dday"><?php echo e(date('d.m.', $u['ts'])); ?></span><span><?php echo budget_cat_icon($u['cat']) . ' ' . e($u['title']); ?></span><span class="money">−<?php echo eur($u['amount']); ?> €</span></div>
+                                <div class="bd-due"><span class="bd-dday"><?php echo e(date('d.m.', $u['ts'])); ?></span><span><?php echo gn_sym(budget_cat_icon($u['cat'])) . ' ' . e($u['title']); ?></span><span class="money">−<?php echo eur($u['amount']); ?> €</span></div>
                             <?php endforeach; ?>
                         </div>
                     <?php endif; ?>
@@ -1076,7 +1076,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
 
             <div class="bd-toolbar" role="search">
                 <input type="search" id="bdSearch" placeholder="Suchen (Titel, Notiz, Kategorie) – Taste /" aria-label="Buchungen durchsuchen">
-                <select id="bdCat" aria-label="Kategorie"><option value="">Alle Kategorien</option><?php foreach (array_keys($sum['cats']) as $c): ?><option value="<?php echo e($c); ?>"><?php echo budget_cat_icon($c) . ' ' . e($c); ?></option><?php endforeach; ?></select>
+                <select id="bdCat" aria-label="Kategorie"><option value="">Alle Kategorien</option><?php foreach (array_keys($sum['cats']) as $c): ?><option value="<?php echo e($c); ?>"><?php echo e($c); ?></option><?php endforeach; ?></select>
                 <select id="bdStatus" aria-label="Status"><option value="">Alle</option><option value="open">nur offen</option><option value="done">nur erledigt</option></select>
                 <select id="bdSort" aria-label="Sortierung"><option value="date-desc">Neueste zuerst</option><option value="date-asc">Älteste zuerst</option><option value="amount-desc">Betrag ↓</option><option value="amount-asc">Betrag ↑</option><option value="title">Name A–Z</option></select>
                 <span class="bd-count" id="bdCount"></span>
@@ -1106,7 +1106,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                         <?php endif; ?>
                         <?php foreach ($list as $entry): $is_done = (($entry['status'] ?? '') !== 'Offen'); $cat = (string)($entry['category'] ?? ''); $ts = budget_entry_ts($entry); ?>
                             <div class="bd-entry <?php echo $is_done ? '' : 'is-open'; ?>" data-text="<?php echo e(mb_strtolower($entry['title'] . ' ' . ($entry['docs'] ?? '') . ' ' . $cat)); ?>" data-cat="<?php echo e($cat); ?>" data-status="<?php echo $is_done ? 'done' : 'open'; ?>" data-ts="<?php echo $ts; ?>" data-amount="<?php echo (float)$entry['amount']; ?>" data-title="<?php echo e(mb_strtolower($entry['title'])); ?>">
-                                <span class="bd-eicon" style="--c: <?php echo budget_cat_color($cat ?: 'Sonstiges'); ?>"><?php echo budget_cat_icon($cat); ?></span>
+                                <span class="bd-eicon" style="--c: <?php echo budget_cat_color($cat ?: 'Sonstiges'); ?>"><?php echo gn_sym(budget_cat_icon($cat)); ?></span>
                                 <div class="bd-einfo">
                                     <b><?php echo e($entry['title']); ?></b>
                                     <div class="bd-emeta">
@@ -1446,7 +1446,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                                     <div class="entry-item sec-fixed" style="align-items: center;">
                                         <div>
                                             <div style="font-weight: 700; font-size: 0.95rem; color:#fff;"><?php echo htmlspecialchars($f['title']); ?></div>
-                                            <div style="font-size: .75rem; color:var(--text-muted);"><span class="money"><?php echo eur($f['amount']); ?> €</span> <?php echo e(BUDGET_INTERVALS[$f['interval'] ?? 'monthly'][0]); ?> &bull; <?php echo budget_cat_icon((string)$f['category']) . ' ' . e($f['category']); ?><?php if (!empty($f['day'])): ?> &bull; nächste: <?php echo e(date('d.m.', budget_tpl_next($f))); ?><?php elseif (($f['interval'] ?? 'monthly') !== 'monthly'): ?> &bull; nächste: <?php echo e(german_month_year(budget_tpl_next($f))); ?><?php endif; ?><?php if (!empty($f['cancel_by'])): ?> &bull; <span style="color: var(--accent-gold);">kündbar bis <?php echo e(date('d.m.Y', strtotime($f['cancel_by']))); ?></span><?php endif; ?><?php if (!empty($f['docs'])): ?> &bull; <?php echo e($f['docs']); ?><?php endif; ?></div>
+                                            <div style="font-size: .75rem; color:var(--text-muted);"><span class="money"><?php echo eur($f['amount']); ?> €</span> <?php echo e(BUDGET_INTERVALS[$f['interval'] ?? 'monthly'][0]); ?> &bull; <?php echo gn_sym(budget_cat_icon((string)$f['category'])) . ' ' . e($f['category']); ?><?php if (!empty($f['day'])): ?> &bull; nächste: <?php echo e(date('d.m.', budget_tpl_next($f))); ?><?php elseif (($f['interval'] ?? 'monthly') !== 'monthly'): ?> &bull; nächste: <?php echo e(german_month_year(budget_tpl_next($f))); ?><?php endif; ?><?php if (!empty($f['cancel_by'])): ?> &bull; <span style="color: var(--accent-gold);">kündbar bis <?php echo e(date('d.m.Y', strtotime($f['cancel_by']))); ?></span><?php endif; ?><?php if (!empty($f['docs'])): ?> &bull; <?php echo e($f['docs']); ?><?php endif; ?></div>
                                         </div>
                                         <div style="display: flex; gap: 6px;">
                                             <button type="button" class="btn btn-gold btn-sm" data-item="<?php echo e(json_encode($f + ['section' => 'fixed'])); ?>" onclick="openEditFixSubModal(JSON.parse(this.dataset.item))">Edit</button>
@@ -1468,7 +1468,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                                     <div class="entry-item sec-subs" style="align-items: center;">
                                         <div>
                                             <div style="font-weight: 700; font-size: 0.95rem; color:#fff;"><?php echo htmlspecialchars($s['title']); ?></div>
-                                            <div style="font-size: .75rem; color:var(--text-muted);"><span class="money"><?php echo eur($s['amount']); ?> €</span> <?php echo e(BUDGET_INTERVALS[$s['interval'] ?? 'monthly'][0]); ?> &bull; <?php echo budget_cat_icon((string)$s['category']) . ' ' . e($s['category']); ?><?php if (!empty($s['day'])): ?> &bull; nächste: <?php echo e(date('d.m.', budget_tpl_next($s))); ?><?php elseif (($s['interval'] ?? 'monthly') !== 'monthly'): ?> &bull; nächste: <?php echo e(german_month_year(budget_tpl_next($s))); ?><?php endif; ?><?php if (!empty($s['cancel_by'])): ?> &bull; <span style="color: var(--accent-gold);">kündbar bis <?php echo e(date('d.m.Y', strtotime($s['cancel_by']))); ?></span><?php endif; ?><?php if (!empty($s['docs'])): ?> &bull; <?php echo e($s['docs']); ?><?php endif; ?></div>
+                                            <div style="font-size: .75rem; color:var(--text-muted);"><span class="money"><?php echo eur($s['amount']); ?> €</span> <?php echo e(BUDGET_INTERVALS[$s['interval'] ?? 'monthly'][0]); ?> &bull; <?php echo gn_sym(budget_cat_icon((string)$s['category'])) . ' ' . e($s['category']); ?><?php if (!empty($s['day'])): ?> &bull; nächste: <?php echo e(date('d.m.', budget_tpl_next($s))); ?><?php elseif (($s['interval'] ?? 'monthly') !== 'monthly'): ?> &bull; nächste: <?php echo e(german_month_year(budget_tpl_next($s))); ?><?php endif; ?><?php if (!empty($s['cancel_by'])): ?> &bull; <span style="color: var(--accent-gold);">kündbar bis <?php echo e(date('d.m.Y', strtotime($s['cancel_by']))); ?></span><?php endif; ?><?php if (!empty($s['docs'])): ?> &bull; <?php echo e($s['docs']); ?><?php endif; ?></div>
                                         </div>
                                         <div style="display: flex; gap: 6px;">
                                             <button type="button" class="btn btn-gold btn-sm" data-item="<?php echo e(json_encode($s + ['section' => 'subs'])); ?>" onclick="openEditFixSubModal(JSON.parse(this.dataset.item))">Edit</button>
@@ -1615,13 +1615,13 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                 <div class="panel"><div class="panel-title"><span>// Kategorien – letzte Monate</span></div>
                     <div class="bd-tablewrap"><table class="bd-table"><thead><tr><th>Kategorie</th><?php foreach ($last6 as $n): ?><th><?php echo e(preg_replace('/^(\p{L}{3})\p{L}*\s+\d\d(\d\d)$/u', '$1 $2', $n)); ?></th><?php endforeach; ?><th>Ø</th></tr></thead><tbody>
                         <?php foreach (array_slice($cat_months, 0, 14, true) as $c => $vals): ?>
-                            <tr><td><?php echo budget_cat_icon($c) . ' ' . e($c); ?></td><?php foreach ($last6 as $n): ?><td class="money"><?php echo isset($vals[$n]) ? eur($vals[$n]) : '–'; ?></td><?php endforeach; ?><td class="money"><b><?php echo eur(array_sum($vals) / max(1, count($history))); ?></b></td></tr>
+                            <tr><td><?php echo gn_sym(budget_cat_icon($c)) . ' ' . e($c); ?></td><?php foreach ($last6 as $n): ?><td class="money"><?php echo isset($vals[$n]) ? eur($vals[$n]) : '–'; ?></td><?php endforeach; ?><td class="money"><b><?php echo eur(array_sum($vals) / max(1, count($history))); ?></b></td></tr>
                         <?php endforeach; ?>
                     </tbody></table></div></div>
                 <div class="panel"><div class="panel-title"><span>// Wo geht das Geld hin? (Top 12)</span></div>
                     <?php $mx = $merchants ? max(1, reset($merchants)['sum']) : 1; ?>
                     <?php foreach (array_slice($merchants, 0, 12) as $m): ?>
-                        <div class="bd-hrow"><span title="<?php echo e($m['title']); ?>"><?php echo budget_cat_icon((string)$m['cat']) . ' ' . e(mb_strimwidth($m['title'], 0, 30, '…')); ?></span><i><b style="width: <?php echo round($m['sum'] / $mx * 100); ?>%"></b></i><em class="money"><?php echo eur($m['sum']); ?> €</em><small><?php echo $m['n']; ?>×</small></div>
+                        <div class="bd-hrow"><span title="<?php echo e($m['title']); ?>"><?php echo gn_sym(budget_cat_icon((string)$m['cat'])) . ' ' . e(mb_strimwidth($m['title'], 0, 30, '…')); ?></span><i><b style="width: <?php echo round($m['sum'] / $mx * 100); ?>%"></b></i><em class="money"><?php echo eur($m['sum']); ?> €</em><small><?php echo $m['n']; ?>×</small></div>
                     <?php endforeach; ?>
                     <?php if (!$merchants): ?><div class="empty-msg">Noch keine Ausgaben.</div><?php endif; ?>
                 </div>
@@ -1648,7 +1648,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                     <?php foreach ($bs['limits'] as $cat => $lim): $spent = $sum['cats'][$cat] ?? 0; $p = $lim > 0 ? $spent / $lim * 100 : 0; $avg_c = 0; $nm = 0;
                         foreach ($history as $h) if (!$h['current']) { $nm++; foreach ($h['entries'] as $e) if (($e['section'] ?? '') !== 'income' && ($e['category'] ?? '') === $cat) $avg_c += (float)$e['amount']; } ?>
                         <div class="bd-limit">
-                            <div class="bd-limit-top"><span><?php echo budget_cat_icon($cat) . ' ' . e($cat); ?></span>
+                            <div class="bd-limit-top"><span><?php echo gn_sym(budget_cat_icon($cat)) . ' ' . e($cat); ?></span>
                                 <span><span class="money"><?php echo eur($spent); ?> / <?php echo eur($lim); ?> €</span>
                                     <form method="POST" class="bd-inline"><input type="hidden" name="b_action" value="limit_save"><input type="hidden" name="category" value="<?php echo e($cat); ?>"><input type="hidden" name="amount" value="0"><button class="bd-iconbtn bad" title="Limit entfernen">×</button></form></span></div>
                             <div class="bd-bar"><i class="<?php echo $p >= 100 ? 'over' : ($p >= 80 ? 'warn' : ''); ?>" style="width: <?php echo min(100, round($p)); ?>%"></i></div>

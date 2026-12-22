@@ -13,7 +13,7 @@ const FD_INDEX_MAX = 8388608;     // größter Index, der gelesen wird (8 MB)
 const FD_STATUS_MAX = 65536;
 const FD_LANGS = ['de-DE', 'de', 'en-US', 'en'];
 /** Anti-Features → deutscher Hinweis (öffentlich: 🔞 nur „***“) */
-const FD_ANTI = ['NSFW' => '🔞 ***', 'NonFreeNet' => 'nicht freier Netzdienst', 'Tracking' => 'Tracking', 'Ads' => 'Werbung', 'NonFreeDep' => 'nicht freie Abhängigkeit',
+const FD_ANTI = ['NSFW' => '18+ ***', 'NonFreeNet' => 'nicht freier Netzdienst', 'Tracking' => 'Tracking', 'Ads' => 'Werbung', 'NonFreeDep' => 'nicht freie Abhängigkeit',
     'KnownVuln' => 'bekannte Lücke', 'ApplicationDebuggable' => 'Debug-Version'];
 
 function fd_dir(): string { return defined('FDROID_DIR') ? (string)FDROID_DIR : APP_ROOT . '/fdroid'; }

@@ -1711,7 +1711,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <div class="panel-title"><span>// Zuletzt passiert</span><?php if (can('audit.view')): ?><a href="admin.php?tab=audit" class="btn btn-sm">Alles</a><?php endif; ?></div>
                 <div class="feed-list">
                     <?php foreach ($recent as $r): ?>
-                        <div class="fl lv-<?php echo e($r['level']); ?>"><span class="fl-dot"></span><div><b><?php echo e($r['action']); ?></b><?php echo $r['detail'] !== '' ? ' <span class="muted">· ' . e(mb_substr($r['detail'], 0, 70)) . '</span>' : ''; ?><small><?php echo e($r['username'] ?: 'System'); ?> · <?php echo e(ago($r['ts'])); ?></small></div></div>
+                        <div class="fl lv-<?php echo e($r['level']); ?>"><span class="fl-dot"></span><div><b><?php echo e(gn_klar((string)$r['action'])); ?></b><?php echo $r['detail'] !== '' ? ' <span class="muted">· ' . e(mb_substr($r['detail'], 0, 70)) . '</span>' : ''; ?><small><?php echo e($r['username'] ?: 'System'); ?> · <?php echo e(ago($r['ts'])); ?></small></div></div>
                     <?php endforeach; ?>
                     <?php if (!$recent): ?><div class="muted">Noch keine Einträge.</div><?php endif; ?>
                 </div>
@@ -1780,7 +1780,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <div>
                     <div class="sub-title">Verlauf</div>
                     <div class="feed-list compact">
-                        <?php foreach ($detail_log as $r): ?><div class="fl lv-<?php echo e($r['level']); ?>"><span class="fl-dot"></span><div><b><?php echo e($r['action']); ?></b><?php echo $r['detail'] !== '' ? ' <span class="muted">· ' . e(mb_substr($r['detail'], 0, 60)) . '</span>' : ''; ?><small><?php echo e(ago($r['ts'])); ?> · <?php echo e($r['ip']); ?></small></div></div><?php endforeach; ?>
+                        <?php foreach ($detail_log as $r): ?><div class="fl lv-<?php echo e($r['level']); ?>"><span class="fl-dot"></span><div><b><?php echo e(gn_klar((string)$r['action'])); ?></b><?php echo $r['detail'] !== '' ? ' <span class="muted">· ' . e(mb_substr($r['detail'], 0, 60)) . '</span>' : ''; ?><small><?php echo e(ago($r['ts'])); ?> · <?php echo e($r['ip']); ?></small></div></div><?php endforeach; ?>
                         <?php if (!$detail_log): ?><div class="muted small">Keine Einträge.</div><?php endif; ?>
                     </div>
                 </div>
@@ -2062,7 +2062,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                         <tr class="lvl-<?php echo e($a['level']); ?>" title="<?php echo e($a['agent']); ?>">
                             <td class="nowrap"><?php echo e(date('d.m.y H:i:s', strtotime($a['ts']))); ?></td>
                             <td><?php echo e($a['username'] ?: '–'); ?></td>
-                            <td><span class="lvl"><?php echo ['info' => '●', 'warn' => '▲', 'security' => '◆'][$a['level']] ?? '●'; ?></span> <b><?php echo e($a['action']); ?></b><?php echo $a['detail'] !== '' ? '<br><small class="muted">' . e($a['detail']) . '</small>' : ''; ?></td>
+                            <td><span class="lvl"><?php echo ['info' => '●', 'warn' => '▲', 'security' => '◆'][$a['level']] ?? '●'; ?></span> <b><?php echo e(gn_klar((string)$a['action'])); ?></b><?php echo $a['detail'] !== '' ? '<br><small class="muted">' . e($a['detail']) . '</small>' : ''; ?></td>
                             <td class="mono"><?php echo e($a['ip']); ?><?php if ($a['level'] === 'security' && $a['ip'] && can('security.manage')): ?> <a href="admin.php?tab=security&amp;ip=<?php echo urlencode($a['ip']); ?>#ipblock" class="ip-act" title="IP sperren"></a><?php endif; ?></td>
                         </tr>
                     <?php endforeach; ?>
@@ -2477,7 +2477,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <div class="panel" id="kc-aktivitaeten">
                 <div class="panel-title"><span>// Meine letzten Aktivitäten</span></div>
                 <div class="feed-list scroll">
-                    <?php foreach ($my_log as $r): ?><div class="fl lv-<?php echo e($r['level']); ?>"><span class="fl-dot"></span><div><b><?php echo e($r['action']); ?></b><small><?php echo e(ago($r['ts'])); ?> · <?php echo e($r['ip']); ?></small></div></div><?php endforeach; ?>
+                    <?php foreach ($my_log as $r): ?><div class="fl lv-<?php echo e($r['level']); ?>"><span class="fl-dot"></span><div><b><?php echo e(gn_klar((string)$r['action'])); ?></b><small><?php echo e(ago($r['ts'])); ?> · <?php echo e($r['ip']); ?></small></div></div><?php endforeach; ?>
                 </div>
             </div>
             <?php endif; ?>

@@ -70,6 +70,7 @@ $pages = ['index.php', 'downloads.php', 'changelog.php', 'Roadmap.php', 'market.
 /** Ausgabe auf das Eigene reduzieren: Skripte, Stile, Kommentare und Inhalte von Menschen zählen hier nicht */
 function emoji_strip(string $html): string {
     $html = preg_replace('#<!--.*?-->|<(script|style)\b[^>]*>.*?</\1>#is', '', $html) ?? $html;
+    $html = preg_replace('#\sdata-[a-z-]+="(?:\{|\[|&quot;)[^"]*"#', '', $html) ?? $html;
     return preg_replace('#<(\w+)\b[^>]*(?:class="[^"]*\b(?:user-content|emoji-wahl)\b[^"]*"|data-user-content)[^>]*>.*?</\1>#is', '', $html) ?? $html;
 }
 $found = []; $seen = 0; $broken = [];

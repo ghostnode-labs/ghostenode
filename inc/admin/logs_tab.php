@@ -50,7 +50,7 @@ function admin_logs_view(string $tab): void {
         foreach ($r['rows'] as $row) {
             $hide = !empty($row['nsfw']) && !$nsfwOk;
             echo '<tr><td>' . $h(date('d.m.Y H:i:s', (int)$row['ts'])) . '</td><td>' . $h((LOG_AREAS[$row['area']][0] ?? '') . ' ' . (LOG_AREAS[$row['area']][1] ?? $row['area'])) . '</td>'
-                . '<td data-no-i18n>' . $h($hide ? '🔞 ***' : $row['action']) . '</td><td data-no-i18n>' . $h($row['actor']) . '</td><td data-no-i18n>' . $h($hide ? '' : $row['target']) . '</td><td>' . $h($row['result']) . '</td>'
+                . '<td data-no-i18n>' . $h($hide ? '18+ ***' : gn_klar((string)$row['action'])) . '</td><td data-no-i18n>' . $h($row['actor']) . '</td><td data-no-i18n>' . $h($hide ? '' : $row['target']) . '</td><td>' . $h($row['result']) . '</td>'
                 . '<td><span class="lg-l ' . $h($row['level']) . '">' . $h(LOG_LEVEL_NAMES[$row['level']] ?? $row['level']) . '</span></td><td class="d" data-no-i18n>' . $h($hide ? '' : $row['detail'])
                 . ($stream === 'event' && ($row['ip_part'] ?? '') !== '' ? ' <small class="muted">' . $h($row['ip_part']) . '</small>' : '') . '</td></tr>';
         }

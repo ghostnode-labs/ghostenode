@@ -78,7 +78,7 @@ $date = fn(int $t) => $t > 0 ? date('d.m.Y H:i', $t) : '–';
                     <small data-no-i18n><?= e($a['id']) ?></small>
                     <?php if ($a['anti']): ?><span><?php foreach (fd_anti_labels($a['anti']) as $l): ?><span class="fdr-tag"><?= e($l) ?></span><?php endforeach; ?></span><?php endif; ?></li>
             <?php endforeach; ?></ul><?php endif; ?>
-            <p class="fdr-note">Hinweise wie „nicht freier Netzdienst“ zeigt auch F-Droid an. 🔞 *** gibt es in VRC Nexus nur nach Altersprüfung.</p></section>
+            <p class="fdr-note">Hinweise wie „nicht freier Netzdienst“ zeigt auch F-Droid an. 18+ *** gibt es in VRC Nexus nur nach Altersprüfung.</p></section>
     </div>
 <?php endif; ?>
 </div>

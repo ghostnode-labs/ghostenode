@@ -198,7 +198,7 @@ function admin_info_view(array $info, array $settings): void {
         echo '<section class="ai-sec" aria-labelledby="aiLog"><h2 id="aiLog">Zuletzt im Protokoll</h2>';
         if ($info['recent']) {
             echo '<ul class="ai-log">';
-            foreach ($info['recent'] as $r) echo '<li class="lv-' . $h($r['level']) . '"><span class="fl-dot" aria-hidden="true"></span><span class="ai-t"><b>' . $h($r['action']) . '</b><small>' . $h($r['username'] ?: 'System') . ' · ' . $h($ago($r['ts'])) . '</small></span></li>';
+            foreach ($info['recent'] as $r) echo '<li class="lv-' . $h($r['level']) . '"><span class="fl-dot" aria-hidden="true"></span><span class="ai-t"><b>' . $h(gn_klar((string)$r['action'])) . '</b><small>' . $h($r['username'] ?: 'System') . ' · ' . $h($ago($r['ts'])) . '</small></span></li>';
             echo '</ul><a class="ai-more" href="admin.php?tab=audit">Ganzes Protokoll →</a>';
         } else echo '<p class="ai-empty">Noch keine Einträge</p>';
         echo '</section>';

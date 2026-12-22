@@ -122,8 +122,8 @@ body.ar{padding:0;display:block}
 <?php else: [$ptitle, $html] = ar_render($one); $pd = AR_PRODUCTS[$one['p']]; $perma = (((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'ghostnode-labs.dev')) . '/' . ar_link($one); ?>
 <article class="ar-card sz-l">
     <div class="ar-row" style="margin-bottom:6px"><a class="btn btn-sm" href="archiv.php?p=<?php echo e($one['p']); ?>">← <?php echo e($pd[1]); ?></a><span class="sp"></span><?php if ($one['pre']): ?><span class="ar-tag pre">Vorabversion</span><?php endif; ?></div>
-    <h1 data-no-i18n><?php echo e($ptitle); ?></h1>
-    <div class="ar-body" data-no-i18n><?php echo $html ?: '<p class="ar-muted">Keine Beschreibung.</p>'; ?></div>
+    <h1 data-no-i18n><?php echo gn_klar(e($ptitle)); ?></h1>
+    <div class="ar-body" data-no-i18n><?php echo $html ? gn_klar($html) : '<p class="ar-muted">Keine Beschreibung.</p>'; ?></div>
 </article>
 <section class="ar-card sz-s"><h2>Details</h2>
     <dl class="ar-dl"><dt>Produkt</dt><dd><?php echo $pd[0] . ' ' . e($pd[1]); ?></dd>

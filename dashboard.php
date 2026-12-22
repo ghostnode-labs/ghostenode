@@ -408,7 +408,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
                                 <span class="tile-icon"><?php echo gn_page_icon_html($p, 32); ?></span>
                                 <span class="tile-body">
                                     <span class="tile-title"><?php echo e($p['title']); ?>
-                                        <?php if ($access_icon[$p['access']]): ?><span class="badge-acc" title="<?php echo e(PAGE_ACCESS[$p['access']]); ?>"><?php echo $access_icon[$p['access']]; ?></span><?php endif; ?>
+                                        <?php if ($access_icon[$p['access']]): ?><span class="badge-acc" title="<?php echo e(PAGE_ACCESS[$p['access']]); ?>"><?php echo gn_sym($access_icon[$p['access']]); ?></span><?php endif; ?>
                                         <?php if ($p['hidden']): ?><span class="badge-hid">versteckt</span><?php endif; ?>
                                     </span>
                                     <?php if ($p['description'] !== ''): ?><span class="tile-desc fmt-inline"><?php echo format_inline($p['description'], ['links' => false]); ?></span><?php endif; ?>

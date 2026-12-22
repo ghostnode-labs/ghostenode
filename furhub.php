@@ -475,7 +475,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <!-- Minispiele -->
     <section class="fh-panel" data-panel="games" hidden>
         <div class="games-pick" id="gamesPick">
-            <button type="button" data-game="catch"><b>🍖</b>Leckerli fangen<small>Fange Futter, meide Zwiebeln & Schoki</small></button>
+            <button type="button" data-game="catch"><b><?= gn_sym('🍖') ?></b>Leckerli fangen<small>Fange Futter, meide Zwiebeln & Schoki</small></button>
             <button type="button" data-game="whack"><b><?= gn_ui('maske') ?></b>Nasen-Boopen<small>Boope alle Nasen, die auftauchen</small></button>
             <button type="button" data-game="memory"><b><?= gn_ui('wuerfel') ?></b>Pfoten-Memory<small>Finde alle Paare</small></button>
             <button type="button" data-game="sound"><b><?= gn_ui('ton') ?></b>Tierlaute raten<small>Wer macht dieses Geräusch?</small></button>

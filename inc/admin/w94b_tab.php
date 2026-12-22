@@ -148,7 +148,7 @@ function admin_stats_view(): void {
             . stc_details('Tabelle: API', ['Zahl', 'Wert'], array_map(fn($r) => [$r[0], $nf($r[1])], $rows)) . '</div>';
     }
     // ---- 18+ (eine Gesamtzahl, nur mit dem 18+-Recht)
-    if ($d['adult_total'] !== null) echo '<div class="panel sz-s"><div class="panel-title"><span>// 🔞 ***</span></div><div class="kpis"><div class="kpi"><span class="k">Verified 18+ (Gesamt)</span><span class="v">' . $nf($d['adult_total']) . '</span></div></div><p class="st-note">Nur diese eine Zahl, nur mit dem Recht „NSFW-Inhalte immer sehen“; keine Verläufe, keine Aufteilung.</p></div>';
+    if ($d['adult_total'] !== null) echo '<div class="panel sz-s"><div class="panel-title"><span>// 18+ ***</span></div><div class="kpis"><div class="kpi"><span class="k">Verified 18+ (Gesamt)</span><span class="v">' . $nf($d['adult_total']) . '</span></div></div><p class="st-note">Nur diese eine Zahl, nur mit dem Recht „NSFW-Inhalte immer sehen“; keine Verläufe, keine Aufteilung.</p></div>';
     echo '</div>';
 }
 /** Datentabelle als Rückfall für jedes Diagramm */
