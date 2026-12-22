@@ -57,8 +57,15 @@ try {
             wn_out(['options' => webauthn_reg_options($me)]);
         }
         if ($a === 'reg_finish') {
+            $had = user_has_2fa($me);
             $row = webauthn_reg_finish($me, $cred, (string)($in['name'] ?? ''));
-            wn_out(['ok' => true, 'msg' => '„' . $row['name'] . '“ wurde hinzugefügt (' . webauthn_kind_label($row) . ').']);
+            $out = ['ok' => true, 'msg' => '„' . $row['name'] . '“ wurde hinzugefügt (' . webauthn_kind_label($row) . ').'];
+            if (!$had) {   // erster zweiter Faktor: Wiederherstellungscodes einmalig mitgeben (Anzeige in assets/js/webauthn.js)
+                require_once __DIR__ . '/inc/core/security.php';
+                $out['codes'] = recovery_issue((int)$me['id']);
+                audit('Neue Wiederherstellungscodes erzeugt', 'erster zweiter Faktor (Passkey)', 'security', $me);
+            }
+            wn_out($out);
         }
         if (auth_locked_seconds() > 0 || auth_account_wait((string)$me['username']) > 0) wn_out(['error' => 'Zu viele Fehlversuche – bitte warten.'], 429);
         $cls = in_array($in['cls'] ?? '', ['passkey', 'key'], true) ? [(string)$in['cls']] : [];

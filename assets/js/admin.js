@@ -166,6 +166,15 @@
         if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => copyOk(b));
     }));
 
+    // Wiederherstellungscodes: „Fertig“ erst mit Häkchen „gesichert“ (ohne Skript bleibt es ein einfacher Link)
+    $$('[data-rec-done]').forEach(a => {
+        const chk = $(a.dataset.recDone);
+        const sync = () => { a.setAttribute('aria-disabled', chk.checked ? 'false' : 'true'); a.style.opacity = chk.checked ? '' : '0.5'; };
+        chk.addEventListener('change', sync);
+        a.addEventListener('click', e => { if (!chk.checked) { e.preventDefault(); chk.focus(); } });
+        sync();
+    });
+
     // Benutzerliste: Suche & Filter
     const ut = $('#userTable');
     if (ut) {

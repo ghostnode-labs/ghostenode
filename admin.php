@@ -114,7 +114,7 @@ if (!$configured) {
     $pv_totp = $pv_av['totp'] && !in_array('totp', $pv_done, true);
     $pv_cls = array_values(array_filter(['passkey', 'key'], fn($c) => $pv_av[$c] && !in_array($c, $pv_done, true)));
     $pv_keys = count($pv_cls);
-    $pv_rec = $pv_av['totp'] && empty($pending['rec']);   // Wiederherstellungscodes gibt es nur mit eingerichteter App
+    $pv_rec = $pv && empty($pending['rec']) && recovery_left((int)$pv['id']) > 0;   // Codes gelten je Konto (App oder Passkey)
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['totp_cancel'])) {
         unset($_SESSION['auth_pending']);
         $lip_go('admin.php');
@@ -125,11 +125,15 @@ if (!$configured) {
         $is_num = (bool)preg_match('/^\s*\d{3}\s?\d{3}\s*$/', $code);
         if ($locked || ($pu && auth_account_wait((string)$pu['username']) > 0)) $error = 'Zu viele Fehlversuche – bitte warten.';   // 9.4: auch je Konto
         elseif (!same_origin_request() || !$pu) $error = 'Anfrage abgelehnt.';
-        elseif ($is_num && !$pv_totp) $error = 'Der Code aus der App ist bei dieser Anmeldung schon bestätigt – bitte einen anderen Faktor benutzen.';
+        elseif ($is_num && !$pv_totp) $error = $pv_av['totp'] ? 'Der Code aus der App ist bei dieser Anmeldung schon bestätigt – bitte einen anderen Faktor benutzen.' : 'Das ist kein gültiger Code.';
         elseif (!$is_num && !$pv_rec) $error = !empty($pending['rec']) ? 'Je Anmeldung geht nur ein Wiederherstellungscode.' : 'Das ist kein gültiger Code.';
         elseif ($how = totp_check_login($pu, $code)) {
             [$pu2, $complete] = auth_pending_add($how === 'recovery' ? 'recovery' : 'totp');
-            if ($how === 'recovery') audit('Wiederherstellungscode benutzt', 'ersetzt einen fehlenden Faktor · Stufe ' . SEC_LEVELS[sec_level($pu)][0] . ' bleibt · ' . count(json_decode(user_load((int)$pu['id'])['totp_recovery'], true) ?: []) . ' übrig', 'security', $pu);
+            if ($how === 'recovery') {
+                $left = recovery_left((int)$pu['id']);
+                audit('Wiederherstellungscode benutzt', 'ersetzt einen fehlenden Faktor · Stufe ' . SEC_LEVELS[sec_level($pu)][0] . ' bleibt · ' . $left . ' übrig', 'security', $pu);
+                recovery_used_notify($pu, $left);
+            }
             if ($complete) {
                 auth_pending_finish($pu, $how === 'recovery' ? 'mit Wiederherstellungscode' : '2FA');
                 header('Location: ' . me_after_login($next));   // 6.6: eigene Startseite
@@ -483,32 +487,41 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     exit;
                 }
                 $tf_had = user_has_2fa(user_load((int)$me['id']) ?: $me);
-                $_SESSION['totp_codes'] = totp_enable((int)$me['id'], $sec);
+                $_SESSION['totp_codes'] = totp_enable((int)$me['id'], $sec, $tf_had);   // Codes eines Passkey-Kontos nicht still ersetzen
                 unset($_SESSION['totp_setup']);
                 // 🔐 erster zweiter Faktor gerade mit gültigem Code bewiesen → diese Anmeldung zählt als 2FA-Anmeldung (sonst müsste man sich nach
                 // der Pflicht-Einrichtung der Zentrale sofort neu anmelden). Wer schon 2FA hatte, kommt hier ohnehin nur aus einer 2FA-Anmeldung hin.
                 if (!$tf_had) twofa_session_mark(user_load((int)$me['id']) ?: $me, ['totp']);
                 audit('Zwei-Faktor-Anmeldung eingeschaltet', '', 'security');
-                header('Location: admin.php?tab=account&totp=codes#tfa');
+                header('Location: admin.php?tab=account&' . ($_SESSION['totp_codes'] ? 'totp=codes#notfallcodes' : 'msg=' . urlencode('Authenticator-App eingerichtet. Deine Wiederherstellungscodes gelten weiter.') . '#tfa'));
                 exit;
 
             case 'totp_disable':
             case 'totp_recovery':
-                $row = $db->query('SELECT password_hash FROM users WHERE id = ' . (int)$me['id'])->fetchColumn();
-                // 9.7: statt Passwort geht auch eine frische Bestätigung mit Passkey
-                if (!password_verify((string)($_POST['current'] ?? ''), $row) && !(($_POST['current'] ?? '') === '' && !empty($_POST['wa_ok']) && webauthn_stepup_take((int)$me['id'])))
+                $full = user_load((int)$me['id']);
+                if ($act === 'totp_recovery') {
+                    if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
+                    if (!user_has_2fa($full)) throw new InvalidArgumentException('Wiederherstellungscodes gibt es erst mit Authenticator-App, Passkey oder Sicherheitsschlüssel.');
+                    if (auth_account_wait((string)$full['username']) > 0 || auth_locked_seconds() > 0) throw new InvalidArgumentException('Zu viele Fehlversuche – bitte warten.');
+                }
+                // 9.7: statt Passwort geht auch eine frische Bestätigung mit Passkey. Codes ohne Authenticator-App: dieselbe Regel wie beim
+                // Ändern von Passkeys (webauthn_reauth_ok – auf Stufe „passkey“ nur mit frischer Passkey-Bestätigung)
+                $ok = $act === 'totp_recovery' && (string)$full['totp_secret'] === ''
+                    ? webauthn_reauth_ok($full, (string)($_POST['current'] ?? ''), !empty($_POST['wa_ok']))
+                    : password_verify((string)($_POST['current'] ?? ''), (string)$full['password_hash']) || (($_POST['current'] ?? '') === '' && !empty($_POST['wa_ok']) && webauthn_stepup_take((int)$me['id']));
+                if (!$ok) {
+                    if ($act === 'totp_recovery') { auth_register_fail(); auth_account_fail((string)$full['username'], $full); audit('Wiederherstellungscodes: Bestätigung falsch', '', 'security'); }
                     throw new InvalidArgumentException('Das Passwort ist falsch.');
+                }
                 if ($act === 'totp_disable') {
                     if ($b = webauthn_factor_remove_block(user_load((int)$me['id']), 'totp')) throw new InvalidArgumentException($b . ' (Sicherheit → Richtlinie)');
                     totp_disable((int)$me['id']);
                     audit('Zwei-Faktor-Anmeldung ausgeschaltet', '', 'security');
                     $msg = 'Zwei-Faktor-Anmeldung ausgeschaltet.';
                 } else {
-                    [$plain, $hashes] = totp_recovery_new();
-                    $db->prepare('UPDATE users SET totp_recovery = ? WHERE id = ?')->execute([json_encode($hashes), $me['id']]);
-                    $_SESSION['totp_codes'] = $plain;
+                    $_SESSION['totp_codes'] = recovery_issue((int)$me['id']);
                     audit('Neue Wiederherstellungscodes erzeugt', '', 'security');
-                    header('Location: admin.php?tab=account&totp=codes#tfa');
+                    header('Location: admin.php?tab=account&totp=codes#notfallcodes');
                     exit;
                 }
                 break;
@@ -1392,7 +1405,7 @@ if ($mode === 'panel') {
         $totp_setup = ($_GET['totp'] ?? '') === 'setup' ? (string)($_SESSION['totp_setup'] ?? '') : '';
         $totp_codes = ($_GET['totp'] ?? '') === 'codes' ? ($_SESSION['totp_codes'] ?? []) : [];
         unset($_SESSION['totp_codes']);
-        $recovery_left = count(json_decode($me['totp_recovery'] ?: '[]', true) ?: []);
+        $recovery_left = recovery_left((int)$me['id']);
         $my_keys = webauthn_list((int)$me['id']);   // 9.7
         $my_pw = (int)(user_load((int)$me['id'])['pw_set'] ?? 1) !== 0;
     }
@@ -1504,14 +1517,14 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <?php foreach ($pv_cls as $pc): ?><button type="button" class="btn <?php echo $pc === $pv_cls[0] ? 'btn-gold ' : ''; ?>wa-btn" data-wa-need data-wa-login="second" data-wa-cls="<?php echo $pc; ?>" hidden <?php echo ($locked ?? 0) ? 'disabled' : ''; ?>><?php echo $pc === 'key' ? '🗝️ Mit Sicherheitsschlüssel bestätigen' : '🔑 Mit Passkey bestätigen'; ?></button><?php endforeach; ?>
                     <p class="muted small" data-wa-unsupported hidden>Dieser Browser kann keine Passkeys – nutze einen anderen Browser<?php echo !empty($pv_totp) ? ' oder den Code aus der App' : ''; ?>.</p>
                     <p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p>
-                    <?php if (!empty($pv_totp)): ?><div class="or-sep"><span>oder</span></div><?php endif; ?>
+                    <?php if (!empty($pv_totp) || !empty($pv_rec)): ?><div class="or-sep"><span>oder</span></div><?php endif; ?>
                 <?php endif; ?>
                 <form method="POST" autocomplete="off">
                     <input type="hidden" name="next" value="<?php echo e($next); ?>">
                     <?php if (!empty($pv_totp) || !empty($pv_rec)): ?>
                     <div class="field-wrap">
                         <label class="field" for="code"><?php echo $pv_totp ? ($pv_rec ? '6-stelliger Code oder Wiederherstellungscode' : '6-stelliger Code aus der App') : 'Wiederherstellungscode (ersetzt einen fehlenden Faktor)'; ?></label>
-                        <input type="text" id="code" name="code" required autofocus inputmode="numeric" autocomplete="one-time-code" maxlength="12" class="code-input" placeholder="123 456">
+                        <input type="text" id="code" name="code" required <?php echo $pv_totp || empty($pv_keys) ? 'autofocus' : ''; ?> inputmode="<?php echo $pv_rec ? 'text' : 'numeric'; ?>" autocapitalize="none" spellcheck="false" autocomplete="one-time-code" maxlength="12" class="code-input" placeholder="<?php echo $pv_totp ? '123 456' : 'abcd-efgh'; ?>">
                     </div>
                     <button type="submit" name="totp_login" class="btn btn-gold" <?php echo ($locked ?? 0) ? 'disabled' : ''; ?>>Bestätigen</button>
                     <?php endif; ?>
@@ -2541,11 +2554,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <?php if ($ksub === 'anmeldung'): ?>
             <div class="panel" id="tfa">
                 <div class="panel-title"><span>// 🔐 Zwei-Faktor-Anmeldung</span><?php echo $me['totp_secret'] !== '' ? '<span class="dot-ok">aktiv</span>' : '<span class="dot-off">aus</span>'; ?></div>
-                <?php if ($totp_codes): ?>
-                    <div class="flash ok" style="margin: 0 0 10px;">✓ Eingerichtet! Speichere diese <b>Wiederherstellungscodes</b> jetzt an einem sicheren Ort – jeder funktioniert genau einmal, falls du dein Handy verlierst. Sie werden nie wieder angezeigt.</div>
-                    <div class="codes" id="recCodes"><?php foreach ($totp_codes as $c): ?><code><?php echo e($c); ?></code><?php endforeach; ?></div>
-                    <button type="button" class="btn btn-sm" data-copy-text="<?php echo e(implode("\n", $totp_codes)); ?>">⧉ Codes kopieren</button>
-                <?php elseif ($totp_setup !== ''): $uri = totp_uri($totp_setup, $me['username']); ?>
+                <?php if ($totp_setup !== ''): $uri = totp_uri($totp_setup, $me['username']); ?>
                     <ol class="steps">
                         <li>Öffne eine Authenticator-App (z. B. Aegis, 2FAS, Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden).</li>
                         <li>Scanne den QR-Code oder tippe den Schlüssel ab:
@@ -2558,9 +2567,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <p class="muted">Schützt dein Konto zusätzlich: Beim Anmelden brauchst du neben dem Passwort einen wechselnden Code aus einer App auf deinem Handy. Selbst wer dein Passwort kennt, kommt so nicht hinein.</p>
                     <form method="POST"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="totp_begin"><button class="btn btn-gold" style="width: 100%;">🔐 Zwei-Faktor einrichten</button></form>
                 <?php else: ?>
-                    <p class="muted">Beim Anmelden wird nach dem Passwort ein Code aus deiner App abgefragt. Noch <b><?php echo $recovery_left; ?></b> von 8 Wiederherstellungscodes übrig.</p>
+                    <p class="muted">Beim Anmelden wird nach dem Passwort ein Code aus deiner App abgefragt.</p>
                     <form method="POST" class="ip-add"<?php echo $my_keys ? ' data-wa-confirm data-wa-has="1"' : ''; ?>><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="wa_ok" value=""><input type="password" name="current" <?php echo $my_keys ? '' : 'required '; ?>placeholder="<?php echo $my_keys ? 'Passwort (leer = mit Passkey bestätigen)' : 'Passwort zur Bestätigung'; ?>" aria-label="Passwort zur Bestätigung" autocomplete="current-password">
-                        <button name="action" value="totp_recovery" class="btn btn-sm">♻ Neue Codes</button>
                         <button name="action" value="totp_disable" class="btn btn-sm btn-danger" onclick="return confirm('Zwei-Faktor wirklich ausschalten?');">Ausschalten</button></form>
                 <?php endif; ?>
             </div>
@@ -2627,6 +2635,28 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p>
                 </form>
             </div>
+            <?php if ($totp_codes || (empty($me['preview']) && ($me['totp_secret'] !== '' || $my_keys))): ?>
+            <div class="panel" id="notfallcodes">
+                <div class="panel-title"><span>// Notfall-Codes (Wiederherstellungscodes)</span><?php echo $recovery_left > 2 ? '<span class="dot-ok">' . $recovery_left . ' übrig</span>' : '<span class="dot-off">' . ($recovery_left ? $recovery_left . ' übrig' : 'keine') . '</span>'; ?></div>
+                <?php if ($totp_codes): ?>
+                    <div class="flash ok" style="margin: 0 0 10px;">Speichere diese <b>Wiederherstellungscodes</b> jetzt an einem sicheren Ort – jeder funktioniert genau einmal, falls du dein Handy oder deinen Schlüssel verlierst. Sie werden nie wieder angezeigt.</div>
+                    <div class="codes" id="recCodes" data-no-i18n><?php foreach ($totp_codes as $c): ?><code><?php echo e($c); ?></code><?php endforeach; ?></div>
+                    <div class="rec-act"><button type="button" class="btn btn-sm" data-copy-text="<?php echo e(implode("\n", $totp_codes)); ?>">Codes kopieren</button>
+                        <a class="btn btn-sm" download="ghostnode-wiederherstellungscodes.txt" href="data:text/plain;charset=utf-8,<?php echo rawurlencode(implode("\r\n", $totp_codes) . "\r\n"); ?>">Herunterladen</a></div>
+                    <label class="check rec-check"><input type="checkbox" id="recSaved"> Ich habe die Codes gesichert</label>
+                    <a class="btn btn-sm btn-gold" data-rec-done="#recSaved" href="admin.php?tab=account&amp;msg=<?php echo rawurlencode('Wiederherstellungscodes gesichert.'); ?>">Fertig</a>
+                <?php else: ?>
+                    <p class="muted">Wenn Handy oder Schlüssel weg sind: Passwort plus einer dieser Codes meldet dich an. Jeder Code gilt nur einmal.</p>
+                    <?php if (!$recovery_left): ?><p class="flash warn">Für dein Konto gibt es noch keine Notfall-Codes. Ohne sie kommst du bei Verlust deines zweiten Faktors nicht mehr hinein.</p>
+                    <?php elseif ($recovery_left <= 2): ?><p class="flash warn" role="status">Nur noch <?php echo $recovery_left; ?> von 8 Codes übrig – bitte neue erzeugen.</p>
+                    <?php else: ?><p class="muted">Noch <b><?php echo $recovery_left; ?></b> von 8 Wiederherstellungscodes übrig.</p><?php endif; ?>
+                    <?php if ($recovery_left): ?><p class="muted small">Neue Codes machen alle alten ungültig.</p><?php endif; ?>
+                    <form method="POST" class="ip-add"<?php echo $my_keys ? ' data-wa-confirm data-wa-has="1"' : ''; ?>><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="wa_ok" value=""><input type="password" name="current" <?php echo $my_keys ? '' : 'required '; ?>placeholder="<?php echo $my_keys ? 'Passwort (leer = mit Passkey bestätigen)' : 'Passwort zur Bestätigung'; ?>" aria-label="Passwort zur Bestätigung" autocomplete="current-password">
+                        <button name="action" value="totp_recovery" class="btn btn-sm"><?php echo $recovery_left ? 'Neue Codes' : 'Notfall-Codes erstellen'; ?></button>
+                        <p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p></form>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
             <div class="panel" id="seclevel">
                 <div class="panel-title"><span>// 🛡️ Sicherheitsstufe</span><span class="bdg ok"><?php echo e(SEC_LEVELS[$sl_cur][0]); ?></span></div>
                 <p class="muted">Lege fest, wie viele Faktoren deine Anmeldung braucht. Welche du benutzt, entscheidest du bei jeder Anmeldung selbst. „Mit Passkey anmelden“ ersetzt das Passwort und zählt als Passkey – fehlende Faktoren werden danach abgefragt.</p>

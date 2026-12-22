@@ -614,10 +614,12 @@ function webauthn_delete(array $u, int $id): array {
     if (!$row) throw new InvalidArgumentException('Diesen Schlüssel gibt es nicht (mehr).');
     if ($b = webauthn_factor_remove_block($u, webauthn_kind($row), $id)) throw new InvalidArgumentException($b);
     site_db()->prepare('DELETE FROM webauthn_credentials WHERE id = ? AND user_id = ?')->execute([$id, (int)$u['id']]);
+    require_once __DIR__ . '/security.php';
+    recovery_prune((int)$u['id']);
     return $row;
 }
 function webauthn_delete_all(int $uid): int {
-    try { $st = site_db()->prepare('DELETE FROM webauthn_credentials WHERE user_id = ?'); $st->execute([$uid]); return $st->rowCount(); }
+    try { $st = site_db()->prepare('DELETE FROM webauthn_credentials WHERE user_id = ?'); $st->execute([$uid]); $n = $st->rowCount(); require_once __DIR__ . '/security.php'; recovery_prune($uid); return $n; }
     catch (Throwable $e) { return 0; }
 }
 

@@ -101,6 +101,53 @@
 
     function busy(btn, on) { if (btn) { btn.disabled = on; btn.setAttribute('aria-busy', on ? 'true' : 'false'); } }
 
+    // ---------- Wiederherstellungscodes (erster zweiter Faktor: einmal anzeigen, sichern, dann weiter) ----------
+    function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text) n.textContent = text;
+        return n;
+    }
+    function showCodes(form, codes, next) {
+        var box = el('div', 'rec-new');
+        box.setAttribute('role', 'region');
+        box.setAttribute('aria-label', T('Notfall-Codes (Wiederherstellungscodes)'));
+        box.tabIndex = -1;
+        box.appendChild(el('div', 'flash ok', T('Speichere diese Wiederherstellungscodes jetzt an einem sicheren Ort – jeder funktioniert genau einmal, falls du deinen Schlüssel verlierst. Sie werden nie wieder angezeigt.')));
+        var list = el('div', 'codes');
+        list.setAttribute('data-no-i18n', '');
+        codes.forEach(function (c) { list.appendChild(el('code', '', c)); });
+        box.appendChild(list);
+        var act = el('div', 'rec-act');
+        var copy = el('button', 'btn btn-sm', T('Codes kopieren'));
+        copy.type = 'button';
+        copy.addEventListener('click', function () {
+            if (navigator.clipboard) navigator.clipboard.writeText(codes.join('\n')).then(function () { copy.textContent = T('Kopiert'); });
+        });
+        var dl = el('a', 'btn btn-sm', T('Herunterladen'));
+        dl.setAttribute('download', 'ghostnode-wiederherstellungscodes.txt');
+        dl.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(codes.join('\r\n') + '\r\n');
+        act.appendChild(copy);
+        act.appendChild(dl);
+        box.appendChild(act);
+        var label = el('label', 'check rec-check'), chk = el('input');
+        chk.type = 'checkbox';
+        label.appendChild(chk);
+        label.appendChild(document.createTextNode(' ' + T('Ich habe die Codes gesichert')));
+        box.appendChild(label);
+        var go = el('button', 'btn btn-sm btn-gold', T('Fertig'));
+        go.type = 'button';
+        go.disabled = true;
+        var warn = function (ev) { ev.preventDefault(); ev.returnValue = ''; };
+        chk.addEventListener('change', function () { go.disabled = !chk.checked; });
+        go.addEventListener('click', function () { window.removeEventListener('beforeunload', warn); location.href = next; });
+        window.addEventListener('beforeunload', warn);
+        box.appendChild(go);
+        form.hidden = true;
+        form.parentNode.insertBefore(box, form.nextSibling);
+        box.focus();
+    }
+
     // ---------- Sichtbarkeit ----------
     document.querySelectorAll('[data-wa-need]').forEach(function (el) { el.hidden = !ok; });
     document.querySelectorAll('[data-wa-unsupported]').forEach(function (el) { el.hidden = ok; });
@@ -144,7 +191,10 @@
                 .then(function () { return api('reg_options', { confirm: conf ? conf.value : '', passkey: useKey }); })
                 .then(function (j) { if (useKey) status(f, T('Bitte den neuen Passkey bzw. Sicherheitsschlüssel bestätigen …'), false); return create(j.options); })
                 .then(function (cred) { return api('reg_finish', { credential: cred, name: name ? name.value : '' }); })
-                .then(function (j) { location.href = 'admin.php?tab=account&msg=' + encodeURIComponent(j.msg || T('Gespeichert.')) + '#passkeys'; })
+                .then(function (j) {
+                    var next = 'admin.php?tab=account&msg=' + encodeURIComponent(j.msg || T('Gespeichert.')) + '#passkeys';
+                    if (j.codes && j.codes.length && f.parentNode) showCodes(f, j.codes, next); else location.href = next;
+                })
                 .catch(function (e) { busy(btn, false); status(f, e.message, true); if (conf) conf.value = ''; });
         });
     });
