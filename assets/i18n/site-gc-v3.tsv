@@ -1,0 +1,28 @@
+// GhostCommunity V3 „Wer ist da?“ – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch. Bauen: php tools/i18n-build.php
+„Ansicht als Rolle“: Du siehst nur die Zahlen für diese Rolle, keine Namen.	“View as role”: you only see the counts for this role, no names.	« Voir comme un rôle » : vous ne voyez que les nombres pour ce rôle, aucun nom.	「ロールとして表示」中：このロールの人数のみ表示され、名前は表示されません。
+Wer ist da?	Who’s here?	Qui est là ?	誰がいる？
+Deine Sprachräume, Stand von jetzt. Namen siehst du nur, wenn die Person das so gewählt hat – alle anderen zählen nur mit.	Your voice rooms, as of right now. You only see names if the person chose that – everyone else is just counted.	Vos salons vocaux, à l’instant présent. Vous ne voyez un nom que si la personne l’a choisi – les autres sont seulement comptés.	今この時点のあなたのボイスルームです。名前は本人が公開を選んだ場合のみ表示され、それ以外の人は人数に含まれるだけです。
+Mein Name	My name	Mon nom	自分の名前
+Wer sieht meinen Namen in „Wer ist da?“	Who sees my name in “Who’s here?”	Qui voit mon nom dans « Qui est là ? »	「誰がいる？」で自分の名前を見られる人
+Niemand – ich zähle nur mit (Standard)	Nobody – I’m only counted (default)	Personne – je suis seulement compté (par défaut)	誰にも表示しない（人数に含まれるだけ・初期設定）
+Freunde (ihr folgt euch gegenseitig)	Friends (you follow each other)	Amis (vous vous suivez mutuellement)	フレンド（相互フォロー）
+Alle, die den Kanal betreten dürfen	Everyone allowed into the channel	Toutes les personnes autorisées à entrer dans le canal	そのチャンネルに入れる全員
+Wer selbst mit App oder Mumble verbunden ist, sieht dort alle Verbundenen – das ist in Mumble so eingebaut. Auch der Sprachraum im Browser zeigt nach dem Verbinden alle im Kanal.	Anyone connected with the app or Mumble sees everyone connected there – that is built into Mumble. The voice room in the browser also shows everyone in the channel once you connect.	Toute personne connectée avec l’application ou Mumble y voit tous les participants – c’est ainsi que fonctionne Mumble. Le salon vocal dans le navigateur affiche aussi, après la connexion, toutes les personnes du canal.	アプリやMumbleで接続している人には、接続中の全員が表示されます（Mumbleの仕様です）。ブラウザのボイスルームでも、接続後はチャンネル内の全員が表示されます。
+Gezählt wirst du immer. Hat eine Person die andere blockiert, seht ihr eure Namen hier gegenseitig nicht. Eine Änderung gilt sofort.	You are always counted. If one of you has blocked the other, you don’t see each other’s names here. A change applies immediately.	Vous êtes toujours compté. Si l’un de vous a bloqué l’autre, vous ne voyez pas vos noms respectifs ici. Un changement s’applique immédiatement.	人数には常に含まれます。どちらかが相手をブロックしている場合、ここではお互いの名前は表示されません。変更はすぐに反映されます。
+Wenn du VRChat verbindest, trennst oder wechselst, steht die Wahl wieder auf „Niemand“.	If you connect, disconnect or switch VRChat, the choice goes back to “Nobody”.	Si vous connectez, déconnectez ou changez de compte VRChat, le choix revient à « Personne ».	VRChatを連携・解除・切り替えると、この設定は「誰にも表示しない」に戻ります。
+Gut zu wissen	Good to know	Bon à savoir	知っておきたいこと
+„Hier beitreten“ wählt den Kanal im Sprachraum unten nur vor. Verbunden wirst du erst mit „Verbinden“.	“Join here” only preselects the channel in the voice room below. You connect only with “Connect”.	« Rejoindre ici » présélectionne seulement le canal dans le salon vocal ci-dessous. La connexion n’a lieu qu’avec « Se connecter ».	「ここに参加」は下のボイスルームでチャンネルを選択するだけです。接続は「接続」を押したときに行われます。
+Das Mikrofon wird erst beim ersten Sprechen angefragt.	The microphone is only requested the first time you talk.	Le micro n’est demandé qu’à votre première prise de parole.	マイクの許可は、最初に話すときにだけ求められます。
+Es gibt keinen Verlauf: Wer gegangen ist, verschwindet aus der Liste.	There is no history: whoever leaves disappears from the list.	Il n’y a pas d’historique : toute personne partie disparaît de la liste.	履歴はありません。退出した人は一覧から消えます。
+Die Liste erneuert sich alle 15 Sekunden, solange die Seite sichtbar ist.	The list refreshes every 15 seconds while the page is visible.	La liste s’actualise toutes les 15 secondes tant que la page est visible.	一覧はページが表示されている間、15秒ごとに更新されます。
+Niemand da	Nobody here	Personne	誰もいません
+1 Person	1 person	1 personne	1人
+# Personen	# people	# personnes	#人
+davon	including	dont	うち
+Hier beitreten	Join here	Rejoindre ici	ここに参加
+Du hast noch keinen Sprachraum.	You don’t have a voice room yet.	Vous n’avez pas encore de salon vocal.	まだボイスルームがありません。
+Die Sprachräume sind gerade ausgeschaltet.	The voice rooms are currently switched off.	Les salons vocaux sont actuellement désactivés.	ボイスルームは現在オフになっています。
+Wer da ist: gerade keine Angabe.	Who’s here: no information right now.	Présence : aucune information pour le moment.	在室状況：現在情報がありません。
+Du bist gerade verbunden. Bitte erst trennen oder den Kanal im Sprachraum selbst wechseln.	You are currently connected. Please disconnect first or switch the channel in the voice room itself.	Vous êtes actuellement connecté. Déconnectez-vous d’abord ou changez de canal dans le salon vocal.	現在接続中です。先に切断するか、ボイスルーム内でチャンネルを切り替えてください。
+Der Kanal ist vorgewählt, noch nicht verbunden. Zum Verbinden „Verbinden“ drücken.	The channel is preselected, not yet connected. Press “Connect” to connect.	Le canal est présélectionné, pas encore connecté. Appuyez sur « Se connecter » pour vous connecter.	チャンネルを選択しました（未接続）。接続するには「接続」を押してください。
+Wer ist da? und Sprachraum im Browser (GhostVoice).	Who’s here? and voice room in the browser (GhostVoice).	Qui est là ? et salon vocal dans le navigateur (GhostVoice).	「誰がいる？」とブラウザのボイスルーム（GhostVoice）。

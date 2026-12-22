@@ -110,7 +110,7 @@ $xa = gv_export(['gn_' . $a], $a); $xb = gv_export(['gn_' . $b], $b);
 t($xa['presence']['client'] === 'web' && $xa['lock']['reason'] === 'Störung A' && !isset($xa['lock']['by_id'], $xa['presence']['user_id']), 'Export: eigene Anwesenheit und Sperre mit Grund, ohne „von wem“');
 t($xb['presence'] === null && $xb['lock']['reason'] === 'Alt B' && !str_contains(json_encode($xb, JSON_UNESCAPED_UNICODE), 'Störung A'), 'Export: veraltete Anwesenheit leer, nichts von anderen');
 t((gch_export($a)['voice']['lock']['reason'] ?? '') === 'Störung A', 'Abschnitt „voice“ im Datenexport (gch_export)');
-t(err(fn() => gv_action([], 'x', [], [])) === 'Unbekannte Aktion.', 'voice_* noch ohne Aktion');
+t(err(fn() => gv_action([], 'x', [], [])) === 'Unbekannte Aktion.', 'voice_*: unbekannte Teilaktion abgelehnt');
 
 $cmd($a, $mod, time()); $cmd($a, $mod, time() - GV_COMMAND_KEEP - 100);
 $db->prepare('UPDATE voice_locks SET until = ? WHERE user_id = ?')->execute([time() - GV_LOCK_KEEP - 100, $b]);
