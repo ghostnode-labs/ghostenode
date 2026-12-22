@@ -309,6 +309,8 @@ $it = new RecursiveIteratorIterator(new RecursiveCallbackFilterIterator(new Recu
 foreach ($it as $f) if (preg_match('/\.(php|js|mjs|py|sh)$/', $f->getFilename()) && preg_match('/gcnetwork|gnet_|\bnet_get\b/', (string)file_get_contents($f->getPathname()))) $hits[] = str_replace($root . '/', '', $f->getPathname());
 sort($hits);
 t($hits === ['assets/js/gc-net.js', 'inc/modules/gchooks.php', 'inc/modules/gcnetwork.php', 'inc/views/gc/network.php'], 'Netzwerk nur in eigenem Modul, Ansicht, Skript und Einhängepunkt: ' . implode(', ', $hits));
+$js = (string)file_get_contents($root . '/assets/js/gc-net.js');
+t((bool)preg_match("~function fail\\(e\\) \\{.*?app\\.api\\('priv_get'~s", $js) && !str_contains($js, 'innerHTML') && substr_count($js, 'data-no-i18n') >= 4, 'Skript: Schalter bleibt auch ohne Netz richtig und bedienbar (Widerruf), Namen werden nie übersetzt oder als HTML gesetzt');
 $src = (string)file_get_contents($root . '/inc/modules/gcnetwork.php');
 t(!preg_match('/\b(INSERT|UPDATE|DELETE|CREATE|ALTER)\s+(INTO|TABLE|FROM|OR|IGNORE|[a-z_]+\s+SET)\b/', $src), 'Modul schreibt nichts in die Datenbank');
 

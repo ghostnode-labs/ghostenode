@@ -18,9 +18,10 @@ $gnPrev = !empty($me['preview']);
 <div class="gc-card sz-xl" aria-labelledby="gn-h3"><div class="bd">
   <h3 id="gn-h3"><span aria-hidden="true">🔒</span> Deine Einwilligung</h3>
   <form class="gc-form" id="gnForm" novalidate>
-    <label class="gc-chk"><input type="checkbox" id="gnOn" disabled> <span>Meine Verbindungen im Netz gemeinsamer Freunde zeigen</span></label>
+    <label class="gc-chk"><input type="checkbox" id="gnOn"<?= $gnPrev ? ' data-preview' : '' ?> aria-describedby="gnState" disabled> <span>Meine Verbindungen im Netz gemeinsamer Freunde zeigen</span></label>
   </form>
   <p id="gnState" role="status"></p>
   <p class="muted">Eine Verbindung zwischen zwei Personen erscheint nur, wenn beide das eingeschaltet haben. Wenn du es einschaltest, sehen gemeinsame Freunde, mit wem aus ihrer Freundesliste du befreundet bist und in welchen gemeinsamen Clubs du bist. Du kannst es jederzeit wieder ausschalten.</p>
-  <p class="muted">18+-Clubs, nicht gelistete Clubs sowie Safe-Space-, queere und andere sensible Clubs erscheinen hier nie. Das Netz wird bei jedem Öffnen neu berechnet und nicht gespeichert.</p>
+  <p class="muted">Wenn du VRChat verbindest, trennst oder wechselst, endet diese Einwilligung und du wirst neu gefragt.</p>
+  <p class="muted">18+-Clubs, nicht gelistete Clubs, Safe-Space-Clubs und Clubs mit Pride-Events erscheinen hier nie. Andere sensible Clubs erkennen wir an Name und Beschreibung und lassen sie weg – das kann im Einzelfall einen übersehen. Das Netz wird bei jedem Öffnen neu berechnet und nicht gespeichert.</p>
 </div></div>

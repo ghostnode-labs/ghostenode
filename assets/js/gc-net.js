@@ -9,7 +9,7 @@
     var box = document.getElementById('gnOn'), state = document.getElementById('gnState'), note = document.getElementById('gnNote');
     var NS = 'http://www.w3.org/2000/svg', STEPS = 300;
     var still = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: true };
-    var nodes = [], links = [], byId = {}, svg = null, frame = 0, preview = false, picked = null;
+    var nodes = [], links = [], byId = {}, svg = null, frame = 0, preview = box.hasAttribute('data-preview'), picked = null;
 
     function hint(on) {
         state.textContent = on ? 'Eingeschaltet: Du machst mit.'
@@ -40,6 +40,7 @@
 
     // ---------- Bild ----------
     function s(tag, attrs) { var n = document.createElementNS(NS, tag); Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); }); return n; }
+    function short(name) { var c = Array.from(name); return c.length > 18 ? c.slice(0, 17).join('') + '…' : name; }   // zählt Zeichen, teilt kein Emoji
     function place() {
         if (!svg) return;
         var w = graph.clientWidth || 300, h = graph.clientHeight || 300, mx = 0, my = 0, pad = 34, side = Math.min(70, w / 6);
@@ -53,18 +54,18 @@
         graph.textContent = ''; svg = null;
         window.cancelAnimationFrame(frame);
         if (!nodes.length) return;
-        svg = s('svg', { focusable: 'false' });
+        svg = s('svg', { focusable: 'false', 'data-no-i18n': '' });   // Namen nie übersetzen
         links.forEach(function (l) { l.line = svg.appendChild(s('line')); });
         var few = nodes.length <= (window.innerWidth > 600 ? 30 : 15);
         nodes.forEach(function (n) {
             n.g = svg.appendChild(s('g', { 'class': 'gn-node' }));
             n.g.appendChild(s('circle', { r: nodes.length > 80 ? 5 : 8 }));
-            var t = s('text', { y: -13 }); t.textContent = n.name.length > 18 ? n.name.slice(0, 17) + '…' : n.name; if (!few) t.setAttribute('class', 'gn-extra');
+            var t = s('text', { y: -13 }); t.textContent = short(n.name); if (!few) t.setAttribute('class', 'gn-extra');
             n.g.appendChild(t);
             var tip = s('title'); tip.textContent = n.name; n.g.appendChild(tip);
         });
         graph.appendChild(svg);
-        if (still.matches) { solve(0, STEPS); place(); return; }
+        if (still.matches || nodes.length > 80) { solve(0, STEPS); place(); return; }   // große Netze sofort fest: sonst ruckelt es auf langsamen Geräten mehrere Sekunden
         var done = 0;
         (function tick() {
             solve(done, done + 5); done += 5; place();
@@ -85,18 +86,20 @@
     // ---------- Liste (die Bedienung) ----------
     function who(n) {
         var a = el('a', 'gn-who', n.name); a.href = 'community.php?v=profile&id=' + encodeURIComponent(n.id);
+        a.setAttribute('data-no-i18n', '');
         return a;
     }
+    function names(all) { var p = el('p', 'muted', all.join(', ')); p.setAttribute('data-no-i18n', ''); return p; }
     function renderList(r) {
         list.textContent = ''; list.setAttribute('aria-busy', 'false'); picked = null;
         if (!nodes.length) { list.appendChild(el('p', 'muted', 'Noch keine Freunde. Freunde sind Leute, denen du folgst und die dir folgen.')); return; }
         var wrap = el('div', 'gn-scroll'), ul = el('ul', 'gn-items');
-        nodes.forEach(function (n) {
+        nodes.forEach(function (n, i) {
             var li = el('li'), head = el('div', 'gn-head');
-            head.appendChild(who(n));
+            var link = head.appendChild(who(n));
             if (n.near.length) {
                 var b = el('button', 'btn gn-show', 'Im Netz zeigen'); b.type = 'button'; b.setAttribute('aria-pressed', 'false');
-                b.setAttribute('aria-label', 'Im Netz zeigen: ' + n.name);
+                link.id = 'gn-n' + i; b.id = 'gn-b' + i; b.setAttribute('aria-labelledby', b.id + ' ' + link.id);   // „Im Netz zeigen Anna“, Text bleibt übersetzbar
                 b.addEventListener('click', function () { pick(n, b); });
                 head.appendChild(b);
             }
@@ -104,7 +107,7 @@
             if (n.near.length) {
                 var d = el('details');
                 d.appendChild(el('summary', '', 'Gemeinsame Freunde: ' + n.near.length));
-                d.appendChild(el('p', 'muted', n.near.map(function (x) { return x.name; }).sort(function (a, b) { return a.localeCompare(b, 'de'); }).join(', ')));
+                d.appendChild(names(n.near.map(function (x) { return x.name; }).sort(function (a, b) { return a.localeCompare(b, 'de'); })));
                 li.appendChild(d);
             } else li.appendChild(el('p', 'muted', 'Keine sichtbaren Verbindungen'));
             ul.appendChild(li);
@@ -114,8 +117,8 @@
             var sec = el('div', 'gn-clubs'), cl = el('ul', 'gn-items');
             sec.appendChild(el('h4', '', 'Gemeinsame Clubs'));
             r.clubs.forEach(function (c) {
-                var li = el('li'); li.appendChild(el('b', '', c.name));
-                li.appendChild(el('p', 'muted', c.members.map(function (id) { return byId[id] ? byId[id].name : ''; }).filter(Boolean).join(', ')));
+                var li = el('li'); li.appendChild(el('b', '', c.name)).setAttribute('data-no-i18n', '');
+                li.appendChild(names(c.members.map(function (id) { return byId[id] ? byId[id].name : ''; }).filter(Boolean)));
                 cl.appendChild(li);
             });
             sec.appendChild(cl); wrap.appendChild(sec);
@@ -124,7 +127,6 @@
     }
 
     function apply(r) {
-        preview = !!r.preview;
         byId = {};
         nodes = (r.nodes || []).map(function (n, i) {
             var w = i * 2.39996, rad = Math.sqrt((i + 0.5) / r.nodes.length);   // gleichmäßige Startlage, ohne Zufall
@@ -142,7 +144,11 @@
         draw();
         renderList(r);
     }
-    function fail(e) { list.textContent = ''; list.setAttribute('aria-busy', 'false'); list.appendChild(el('p', 'gc-err', '⚠ ' + e.message)); }
+    // Das Netz lässt sich nicht laden (z. B. Mengenbremse): Der Schalter muss trotzdem stimmen und bedienbar sein – widerrufen geht immer.
+    function fail(e) {
+        list.textContent = ''; list.setAttribute('aria-busy', 'false'); list.appendChild(el('p', 'gc-err', '⚠ ' + e.message));
+        return app.api('priv_get', {}).then(function (r) { box.checked = !!r.privacy.net_on; box.disabled = preview; hint(box.checked); }).catch(function () { /* bleibt gesperrt, ohne Behauptung über den Stand */ });
+    }
 
     document.getElementById('gnForm').addEventListener('submit', function (e) { e.preventDefault(); });
     box.addEventListener('change', function () {
@@ -151,7 +157,7 @@
         app.api('priv_set', { k: 'net_on', v: want ? '1' : '0' })
             .then(function (r) { box.checked = !!r.privacy.net_on; hint(box.checked); })
             .catch(function (e) { box.checked = !want; app.say('⚠ ' + e.message); })
-            .then(function () { box.disabled = preview; box.focus(); });
+            .then(function () { box.disabled = preview; if (!document.activeElement || document.activeElement === document.body) box.focus(); });   // nur zurückholen, wenn niemand weitergegangen ist
     });
     var timer = 0;
     window.addEventListener('resize', function () { window.clearTimeout(timer); timer = window.setTimeout(place, 150); });
