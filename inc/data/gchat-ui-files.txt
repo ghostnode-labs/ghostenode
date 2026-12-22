@@ -1,0 +1,32 @@
+# GhostCommunity E5-B7: Dateien der Oberfläche, die in inc/data/gchat-files.txt gehören (Format „art pfad“, js in Ladereihenfolge).
+# Beim Zusammenführen dort eintragen; die Prüfungen (tools/tests/gchat_ui_browser.js) laden genau diese Liste.
+css assets/css/hig.css
+css assets/css/gchat.css
+js assets/js/gc-e2ecore.js
+js assets/js/gchat-proto.js
+js assets/js/gn-scrypt.js
+js assets/js/gchat-store.js
+js assets/js/gchat-trust.js
+js assets/js/gchat-core.js
+js assets/js/gchat-backup.js
+js assets/js/gc-e2e-bridge.js
+js assets/js/site-dict.js
+js assets/js/gchat-ui-kit.js
+js assets/js/gchat-ui-chat.js
+js assets/js/gchat-ui-setup.js
+js assets/js/gchat-ui-manage.js
+js assets/js/gchat-ui.js
+img assets/img/brand/wolf-128.png
+img assets/img/pages/gc-chat.svg
+img assets/img/pages/geraete.svg
+img assets/img/pages/backup.svg
+img assets/img/pages/einstellungen.svg
+img assets/img/pages/sicherheit.svg
+img assets/img/pages/senden.svg
+img assets/img/pages/warn.svg
+img assets/img/gchat/zurueck.svg
+img assets/img/gchat/reaktion.svg
+img assets/img/gchat/bearbeiten.svg
+img assets/img/gchat/mehr.svg
+img assets/img/gchat/schliessen.svg
+img assets/img/gchat/sperren.svg

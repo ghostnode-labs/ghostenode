@@ -1,0 +1,296 @@
+// GhostCommunity E5-B7: Oberfläche des verschlüsselten Browser-Chats. Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch. Bauen: php tools/i18n-build.php
+Verstanden	Got it	Compris	了解
+Link öffnen?	Open link?	Ouvrir le lien ?	リンクを開きますか？
+Der Link führt zu einer anderen Seite. Prüfe die Adresse, bevor du ihn öffnest.	The link leads to another page. Check the address before you open it.	Le lien mène à une autre page. Vérifiez l’adresse avant de l’ouvrir.	このリンクは別のページに移動します。開く前にアドレスを確認してください。
+Jetzt öffnen	Open now	Ouvrir maintenant	今すぐ開く
+Unterhaltungen durchsuchen	Search conversations	Rechercher des conversations	会話を検索
+Suchen …	Search …	Rechercher …	検索…
+Chats	Chats	Discussions	チャット
+Neue Unterhaltung	New conversation	Nouvelle conversation	新しい会話
+Hinweise	Notices	Avis	お知らせ
+Bild – in der App ansehen	Picture – view it in the app	Image – à voir dans l’application	画像 – アプリで表示してください
+Sprachnachricht – in der App ansehen	Voice message – listen in the app	Message vocal – à écouter dans l’application	ボイスメッセージ – アプリで再生してください
+Du	You	Vous	あなた
+Noch keine Unterhaltung. Starte eine mit „Neue Unterhaltung“.	No conversation yet. Start one with “New conversation”.	Aucune conversation. Commencez-en une avec « Nouvelle conversation ».	会話はまだありません。「新しい会話」から始めてください。
+ungelesen	unread	non lus	未読
+VRChat-ID oder Profil-Link	VRChat ID or profile link	Identifiant VRChat ou lien du profil	VRChat ID またはプロフィールのリンク
+Beispiel: usr_… (steht im Profil auf der VRChat-Webseite in der Adresse)	Example: usr_… (in the address of the profile on the VRChat website)	Exemple : usr_… (dans l’adresse du profil sur le site VRChat)	例: usr_…（VRChat サイトのプロフィールのアドレスにあります）
+Name für dich (freiwillig)	Name for you (optional)	Nom pour vous (facultatif)	自分用の名前（任意）
+Nur du siehst diesen Namen.	Only you see this name.	Vous seul voyez ce nom.	この名前はあなただけに表示されます。
+Das ist keine gültige VRChat-ID.	That is not a valid VRChat ID.	Cet identifiant VRChat n’est pas valide.	有効な VRChat ID ではありません。
+Das bist du selbst.	That is you.	C’est vous-même.	これはあなた自身です。
+Name ändern	Change name	Changer le nom	名前を変更
+Zurück zur Liste	Back to the list	Retour à la liste	一覧に戻る
+Sicherheitsnummer vergleichen	Compare safety number	Comparer le numéro de sécurité	安全番号を照合
+Nachricht an {name}	Message to {name}	Message à {name}	{name} へのメッセージ
+Nachricht schreiben …	Write a message …	Écrire un message …	メッセージを入力…
+Emoji einfügen	Insert emoji	Insérer un émoji	絵文字を挿入
+{n} von {max} Zeichen	{n} of {max} characters	{n} sur {max} caractères	{max} 文字中 {n} 文字
+Nachricht bearbeiten	Edit message	Modifier le message	メッセージを編集
+Antwort auf	Replying to	Réponse à	返信先
+Bearbeiten abbrechen	Cancel editing	Annuler la modification	編集をやめる
+Antwort abbrechen	Cancel reply	Annuler la réponse	返信をやめる
+Die Nachricht wird bei dir und bei der anderen Person ausgeblendet. Was schon gelesen wurde, ist bekannt.	The message is hidden for you and the other person. What has already been read is known.	Le message est masqué chez vous et chez l’autre personne. Ce qui a déjà été lu est connu.	このメッセージは自分と相手の画面で非表示になります。すでに読まれた内容は取り消せません。
+Kopiert.	Copied.	Copié.	コピーしました。
+Reagieren	React	Réagir	リアクション
+vielleicht nicht angekommen	may not have arrived	n’est peut-être pas arrivé	届いていない可能性があります
+wartet auf deine Entscheidung	waiting for your decision	en attente de votre décision	あなたの判断を待っています
+Sendung hängt	Sending is stuck	L’envoi est bloqué	送信が止まっています
+wird gesendet …	sending …	envoi …	送信中…
+gelesen	read	lu	既読
+gesendet	sent	envoyé	送信済み
+Sendung verwerfen?	Discard sending?	Abandonner l’envoi ?	送信を破棄しますか？
+Sie wird nicht mehr gesendet. Ob schon etwas angekommen ist, ist nicht sicher.	It will not be sent any more. Whether something already arrived is not certain.	Il ne sera plus envoyé. Il n’est pas certain que quelque chose soit déjà arrivé.	以後は送信されません。すでに一部が届いたかどうかは分かりません。
+Verwerfen	Discard	Abandonner	破棄
+Nachricht konnte nicht entschlüsselt werden ({grund}).	The message could not be decrypted ({grund}).	Le message n’a pas pu être déchiffré ({grund}).	メッセージを復号できませんでした（{grund}）。
+{n} Nachricht(en) aus der Zeit vor der Wiederherstellung sind hier nicht lesbar. Neue Nachrichten kommen wieder an.	{n} message(s) from before the restore cannot be read here. New messages arrive again.	{n} message(s) d’avant la restauration sont illisibles ici. Les nouveaux messages arrivent à nouveau.	復元前のメッセージ {n} 件はここでは読めません。新しいメッセージは届きます。
+Zur beantworteten Nachricht	Go to the answered message	Aller au message concerné	返信元のメッセージへ移動
+Herzfrequenz: {n}	Heart rate: {n}	Fréquence cardiaque : {n}	心拍数: {n}
+Reaktion {emoji}: {n}	Reaction {emoji}: {n}	Réaction {emoji} : {n}	リアクション {emoji}: {n}
+Nachricht von {name}, {zeit}	Message from {name}, {zeit}	Message de {name}, {zeit}	{name} のメッセージ、{zeit}
+Aktionen zu dieser Nachricht	Actions for this message	Actions pour ce message	このメッセージの操作
+Die Nachricht ist hier nicht mehr da.	That message is not here any more.	Ce message n’est plus là.	そのメッセージはもうありません。
+Noch keine Nachrichten. Nachrichten sind von Gerät zu Gerät verschlüsselt.	No messages yet. Messages are encrypted from device to device.	Aucun message. Les messages sont chiffrés d’appareil à appareil.	メッセージはまだありません。メッセージは端末間で暗号化されます。
+Eine Änderung (Reaktion, Bearbeitung oder Löschung) hängt.	A change (reaction, edit or deletion) is stuck.	Une modification (réaction, édition ou suppression) est bloquée.	変更（リアクション、編集、削除）の送信が止まっています。
+{name} hat ein neues Gerät ({geraet}). Bis du es annimmst, wird nichts dorthin gesendet.	{name} has a new device ({geraet}). Until you accept it, nothing is sent there.	{name} a un nouvel appareil ({geraet}). Tant que vous ne l’acceptez pas, rien n’y est envoyé.	{name} が新しい端末（{geraet}）を使っています。承認するまでその端末には何も送信されません。
+{n} Nachricht(en) davon sind zurückgehalten.	{n} message(s) from it are held back.	{n} message(s) de cet appareil sont retenus.	その端末からのメッセージ {n} 件を保留しています。
+Jemand könnte sich als diese Person ausgeben. Frag sie auf einem anderen Weg, ob sie gerade ein neues Gerät eingerichtet hat, oder vergleicht die Sicherheitsnummer.	Someone could be pretending to be this person. Ask them another way whether they just set up a new device, or compare the safety number.	Quelqu’un pourrait se faire passer pour cette personne. Demandez-lui par un autre moyen si elle vient de configurer un nouvel appareil, ou comparez le numéro de sécurité.	誰かがこの人になりすましている可能性があります。新しい端末を設定したか別の手段で確認するか、安全番号を照合してください。
+Du hast ein Gerät abgelehnt ({geraet}). Von dort kommt nichts an.	You rejected a device ({geraet}). Nothing arrives from there.	Vous avez refusé un appareil ({geraet}). Rien n’en arrive.	端末（{geraet}）を拒否しました。そこからは何も届きません。
+Doch annehmen	Accept after all	Accepter quand même	やはり承認する
+Die Schlüssel eines Geräts ({geraet}) passen nicht zusammen. Dorthin wird nichts gesendet.	The keys of a device ({geraet}) do not match. Nothing is sent there.	Les clés d’un appareil ({geraet}) ne concordent pas. Rien n’y est envoyé.	端末（{geraet}）の鍵が一致しません。その端末には何も送信されません。
+Für ein Gerät ({geraet}) gibt es gerade keine prüfbaren Schlüssel. Dorthin wird nichts gesendet.	There are no verifiable keys for a device ({geraet}) right now. Nothing is sent there.	Aucune clé vérifiable pour un appareil ({geraet}) pour le moment. Rien n’y est envoyé.	端末（{geraet}）の確認可能な鍵が今はありません。その端末には何も送信されません。
+Ein bestätigtes Gerät ist dazugekommen ({geraet}). Die Sicherheitsnummer ist neu.	A confirmed device was added ({geraet}). The safety number is new.	Un appareil confirmé a été ajouté ({geraet}). Le numéro de sécurité est nouveau.	確認済みの端末（{geraet}）が追加されました。安全番号が新しくなりました。
+Ein neues Gerät ist dazugekommen ({geraet}). Die Sicherheitsnummer hat sich geändert.	A new device was added ({geraet}). The safety number has changed.	Un nouvel appareil a été ajouté ({geraet}). Le numéro de sécurité a changé.	新しい端末（{geraet}）が追加されました。安全番号が変わりました。
+Nummer vergleichen	Compare the number	Comparer le numéro	番号を照合
+Gerät angemeldet: {zeit}	Device registered: {zeit}	Appareil enregistré : {zeit}	端末の登録: {zeit}
+Was bedeutet das?	What does this mean?	Qu’est-ce que cela signifie ?	これはどういう意味ですか？
+angenommen	accepted	accepté	承認済み
+nicht verwendbar	not usable	inutilisable	使用不可
+Vergleicht diese Nummer persönlich oder in einem Anruf. Ist sie bei euch beiden gleich, liest niemand heimlich mit.	Compare this number in person or in a call. If it is the same for both of you, nobody is secretly reading along.	Comparez ce numéro en personne ou par appel. S’il est identique chez vous deux, personne ne lit en secret.	この番号を対面か通話で照合してください。双方で同じなら、こっそり読んでいる人はいません。
+Entscheide zuerst über deine eigenen neuen Geräte (Bereich „Geräte“).	Decide about your own new devices first (“Devices” area).	Décidez d’abord pour vos propres nouveaux appareils (rubrique « Appareils »).	先に自分の新しい端末について判断してください（「端末」）。
+Es gibt gerade keine Nummer: Ein Gerät lässt sich nicht prüfen.	There is no number right now: a device cannot be checked.	Aucun numéro pour le moment : un appareil ne peut pas être vérifié.	現在番号はありません。確認できない端末があります。
+Du hast diese Nummer bestätigt.	You have confirmed this number.	Vous avez confirmé ce numéro.	この番号は確認済みです。
+Häkchen entfernen	Remove the check mark	Retirer la coche	確認済みを解除
+Stimmt überein	It matches	Ça correspond	一致しています
+Bestätigt.	Confirmed.	Confirmé.	確認しました。
+Sicherheitsnummer	Safety number	Numéro de sécurité	安全番号
+Dieser Browser ist zu alt für den verschlüsselten Chat (nötig: Chrome/Edge 137, Firefox 130, Safari 17).	This browser is too old for the encrypted chat (needed: Chrome/Edge 137, Firefox 130, Safari 17).	Ce navigateur est trop ancien pour la discussion chiffrée (requis : Chrome/Edge 137, Firefox 130, Safari 17).	このブラウザーは暗号化チャットには古すぎます（必要: Chrome/Edge 137、Firefox 130、Safari 17）。
+Der Chat braucht eine sichere Verbindung (https).	The chat needs a secure connection (https).	La discussion exige une connexion sécurisée (https).	チャットには安全な接続（https）が必要です。
+Dieser Browser kann nichts speichern. Erlaube Website-Daten oder nimm ein normales Fenster.	This browser cannot store anything. Allow website data or use a normal window.	Ce navigateur ne peut rien enregistrer. Autorisez les données de site ou utilisez une fenêtre normale.	このブラウザーは保存ができません。サイトデータを許可するか、通常のウィンドウを使ってください。
+Geräte werden geprüft …	Checking devices …	Vérification des appareils …	端末を確認しています…
+Mindestens 14 Zeichen. Nimm nicht dein GhostID-Passwort. Am besten drei Wörter, die nichts miteinander zu tun haben.	At least 14 characters. Do not use your GhostID password. Best: three words that have nothing to do with each other.	Au moins 14 caractères. N’utilisez pas votre mot de passe GhostID. Idéalement trois mots sans lien entre eux.	14 文字以上。GhostID のパスワードは使わないでください。互いに関係のない 3 つの単語がおすすめです。
+Passwort wiederholen	Repeat the password	Répéter le mot de passe	パスワードをもう一度
+Womit soll die Sicherung geschützt sein?	What should protect the backup?	Comment protéger la sauvegarde ?	バックアップを何で保護しますか？
+Code erzeugen (empfohlen)	Generate a code (recommended)	Générer un code (recommandé)	コードを生成（推奨）
+Eigenes Passwort	Own password	Mon propre mot de passe	自分のパスワード
+Die Passwörter sind nicht gleich.	The passwords are not the same.	Les mots de passe sont différents.	パスワードが一致しません。
+Dein Sicherungs-Code	Your backup code	Votre code de sauvegarde	バックアップコード
+Schreib den Code auf oder speichere ihn in einem Passwort-Programm. Wir können ihn nicht zurücksetzen, denn wir kennen ihn nicht.	Write the code down or keep it in a password manager. We cannot reset it, because we do not know it.	Notez le code ou gardez-le dans un gestionnaire de mots de passe. Nous ne pouvons pas le réinitialiser, car nous ne le connaissons pas.	コードをメモするか、パスワード管理ソフトに保存してください。当方はコードを知らないため再設定できません。
+Code kopieren	Copy code	Copier le code	コードをコピー
+Zur Probe: die letzte Gruppe eintippen	To check: type the last group	Pour vérifier : saisissez le dernier groupe	確認のため最後のグループを入力
+Das stimmt noch nicht.	That is not right yet.	Ce n’est pas encore correct.	まだ一致していません。
+Sicherung löschen	Delete backup	Supprimer la sauvegarde	バックアップを削除
+Sicherung löschen?	Delete backup?	Supprimer la sauvegarde ?	バックアップを削除しますか？
+Danach lässt sich dieses Gerät nicht mehr wiederherstellen.	After that this device cannot be restored any more.	Ensuite, cet appareil ne pourra plus être restauré.	削除すると、この端末は復元できなくなります。
+Sicherung wird geöffnet …	Opening the backup …	Ouverture de la sauvegarde …	バックアップを開いています…
+Sicherung vom {zeit} einspielen?	Restore the backup of {zeit}?	Restaurer la sauvegarde du {zeit} ?	{zeit} のバックアップを復元しますか？
+Gerät: {name}, angelegt am {zeit}.	Device: {name}, created on {zeit}.	Appareil : {name}, créé le {zeit}.	端末: {name}、作成日時 {zeit}。
+ohne Namen	no name	sans nom	名前なし
+Ein älterer Browser mit demselben Schlüssel wird abgemeldet. Alte Nachrichten kommen nicht zurück.	An older browser with the same key is signed out. Old messages do not come back.	Un ancien navigateur avec la même clé est déconnecté. Les anciens messages ne reviennent pas.	同じ鍵を使う古いブラウザーはサインアウトされます。過去のメッセージは戻りません。
+Einspielen	Restore	Restaurer	復元する
+Diese Sicherung taugt nur noch zum Löschen.	This backup can only be deleted now.	Cette sauvegarde ne peut plus qu’être supprimée.	このバックアップは削除することしかできません。
+Sicherung von {zeit}	Backup of {zeit}	Sauvegarde du {zeit}	{zeit} のバックアップ
+Gehört zu einem früher verbundenen VRChat-Konto. Sie lässt sich nur noch löschen.	Belongs to a previously linked VRChat account. It can only be deleted.	Appartient à un compte VRChat lié auparavant. Elle ne peut qu’être supprimée.	以前連携していた VRChat アカウントのものです。削除のみできます。
+Code oder Passwort	Code or password	Code ou mot de passe	コードまたはパスワード
+Das ist ein geteiltes Gerät (zum Beispiel nicht dein eigener Rechner)	This is a shared device (for example not your own computer)	C’est un appareil partagé (par exemple pas votre ordinateur)	共有の端末です（自分のパソコンではない場合など）
+Dann gibt es keine Sicherung, der Chat vergisst dieses Gerät beim Abmelden und die Webseite entfernt es nach 24 Stunden.	Then there is no backup, the chat forgets this device when you sign out and the website removes it after 24 hours.	Alors pas de sauvegarde, la discussion oublie cet appareil à la déconnexion et le site le supprime après 24 heures.	バックアップは作られず、サインアウト時にこの端末は消去され、サイトも 24 時間後に削除します。
+Sicherung anlegen	Create a backup	Créer une sauvegarde	バックアップを作成
+Damit ist dieser Browser nach dem Löschen der Website-Daten wieder dasselbe Gerät. Ohne Sicherung geht das später nicht.	With it this browser is the same device again after website data is deleted. Without a backup that is not possible later.	Avec elle, ce navigateur redevient le même appareil après l’effacement des données. Sans sauvegarde, ce sera impossible.	サイトデータを消しても同じ端末に戻れます。バックアップなしでは後からできません。
+Neu einrichten	Set up again	Reconfigurer	もう一度設定
+Chat einrichten	Set up the chat	Configurer la discussion	チャットを設定
+Schlüssel werden erzeugt …	Creating keys …	Création des clés …	鍵を作成しています…
+Das Gerät ist eingerichtet. Die Sicherung wird nachgeholt.	The device is set up. The backup will be made later.	L’appareil est configuré. La sauvegarde sera faite plus tard.	端末を設定しました。バックアップは後で作成されます。
+Mit der App koppeln	Pair with the app	Associer avec l’application	アプリとペアリング
+Wenn du VRC Nexus hast, bestätigt die App diesen Browser. Deine Kontakte sehen dann keine Warnung.	If you have VRC Nexus, the app confirms this browser. Your contacts then see no warning.	Si vous avez VRC Nexus, l’application confirme ce navigateur. Vos contacts ne voient alors aucun avertissement.	VRC Nexus があれば、アプリがこのブラウザーを確認します。相手に警告は表示されません。
+Auch den Verlauf der letzten 30 Tage übertragen (nur Text)	Also transfer the history of the last 30 days (text only)	Transférer aussi l’historique des 30 derniers jours (texte seul)	直近 30 日の履歴も転送（テキストのみ）
+Auf einem fremden Rechner läge er dann auch dort.	On someone else’s computer it would then be there too.	Sur l’ordinateur d’autrui, il s’y trouverait alors aussi.	他人のパソコンでは、そこにも履歴が残ります。
+Koppeln starten	Start pairing	Lancer l’association	ペアリングを開始
+Dein Verlauf in diesem Browser bleibt.	Your history in this browser stays.	Votre historique dans ce navigateur reste.	このブラウザーの履歴は残ります。
+Alles auf diesem Gerät löschen	Delete everything on this device	Tout supprimer sur cet appareil	この端末のすべてを削除
+Verschlüsselten Chat einrichten	Set up the encrypted chat	Configurer la discussion chiffrée	暗号化チャットを設定
+Dieses Gerät war als geteilt markiert. Lösche am besten alles, wenn du fertig bist.	This device was marked as shared. Best delete everything when you are done.	Cet appareil était marqué comme partagé. Supprimez de préférence tout à la fin.	この端末は共有として登録されていました。終わったらすべて削除することをおすすめします。
+Deine Nachrichten werden in deinem Browser verschlüsselt. Auf unserem Server liegen sie nur unlesbar. Wer wem wann schreibt, sieht der Server technisch immer.	Your messages are encrypted in your browser. On our server they are stored unreadable. The server technically always sees who writes to whom and when.	Vos messages sont chiffrés dans votre navigateur. Sur notre serveur ils sont illisibles. Le serveur voit techniquement toujours qui écrit à qui et quand.	メッセージはブラウザーで暗号化され、サーバーには読めない形で保存されます。誰がいつ誰に書いたかは、技術上サーバーに常に分かります。
+Im Browser kommt das Programm bei jedem Öffnen von unserem Server. Für besonders Vertrauliches nimm die App.	In the browser the program comes from our server every time you open it. For very confidential things use the app.	Dans le navigateur, le programme vient de notre serveur à chaque ouverture. Pour le très confidentiel, utilisez l’application.	ブラウザーでは、開くたびにプログラムがサーバーから届きます。特に機密性の高い内容にはアプリを使ってください。
+Gut zu wissen	Good to know	Bon à savoir	知っておきたいこと
+Privates Fenster: Nach dem Schließen ist hier alles weg.	Private window: after closing, everything here is gone.	Fenêtre privée : après la fermeture, tout est effacé.	プライベートウィンドウでは、閉じるとすべて消えます。
+Manche Browser löschen Website-Daten nach längerer Pause. Mit Sicherung richtest du dann alles wieder ein.	Some browsers delete website data after a longer break. With a backup you can then set everything up again.	Certains navigateurs effacent les données après une longue pause. Avec une sauvegarde, vous reconfigurez tout.	長期間使わないとサイトデータを消すブラウザーがあります。バックアップがあれば元に戻せます。
+Sicherung wiederherstellen	Restore a backup	Restaurer une sauvegarde	バックアップから復元
+Chat gesperrt	Chat locked	Discussion verrouillée	チャットはロック中
+Nachrichten sind ausgeblendet. Die Schlüssel bleiben auf diesem Gerät.	Messages are hidden. The keys stay on this device.	Les messages sont masqués. Les clés restent sur cet appareil.	メッセージは非表示です。鍵はこの端末に残ります。
+Zur Webseite	To the website	Vers le site	ウェブサイトへ
+Bitte neu anmelden	Please sign in again	Veuillez vous reconnecter	もう一度サインインしてください
+Melde dich auf der Webseite neu an und öffne den Chat noch einmal. Danach lässt sich das Gerät entfernen.	Sign in again on the website and open the chat once more. Then the device can be removed.	Reconnectez-vous sur le site et rouvrez la discussion. L’appareil pourra alors être retiré.	ウェブサイトで再度サインインしてからチャットを開き直すと、端末を削除できます。
+Die Schlüssel dieses Browsers werden gelöscht. Dein Verlauf bleibt hier liegen, du kannst den Chat neu einrichten.	The keys of this browser are deleted. Your history stays here, you can set up the chat again.	Les clés de ce navigateur sont supprimées. Votre historique reste, vous pouvez reconfigurer la discussion.	このブラウザーの鍵は削除されます。履歴は残り、チャットは再設定できます。
+Das Gerät bekommt danach keine Nachrichten mehr. Deine Kontakte erfahren davon.	The device gets no messages any more afterwards. Your contacts are told.	L’appareil ne recevra plus de messages. Vos contacts en sont informés.	以後この端末にメッセージは届きません。相手にも通知されます。
+Diesen Browser entfernen?	Remove this browser?	Retirer ce navigateur ?	このブラウザーを削除しますか？
+Gerät entfernen?	Remove device?	Retirer l’appareil ?	端末を削除しますか？
+Gerät entfernt	Device removed	Appareil retiré	端末を削除しました
+Eine ältere App kann sich dort von selbst wieder anmelden.	An older app there may register itself again.	Une ancienne application peut s’y réenregistrer d’elle-même.	古いアプリは自動的に再登録することがあります。
+Melde auf der Webseite alle GhostID-Geräte ab, damit das nicht passiert.	Sign out all GhostID devices on the website so that this does not happen.	Déconnectez tous les appareils GhostID sur le site pour l’éviter.	それを防ぐには、ウェブサイトで GhostID の全端末をサインアウトしてください。
+Dieser Browser	This browser	Ce navigateur	このブラウザー
+Anderer Browser	Other browser	Autre navigateur	別のブラウザー
+App	App	Application	アプリ
+Angemeldet: {zeit}	Registered: {zeit}	Enregistré : {zeit}	登録: {zeit}
+zuletzt aktiv: {zeit}	last active: {zeit}	dernière activité : {zeit}	最終利用: {zeit}
+geteiltes Gerät	shared device	appareil partagé	共有端末
+bestätigt	confirmed	confirmé	確認済み
+wartet auf deine Entscheidung – es bekommt noch keine Kopien deiner Nachrichten	waiting for your decision – it does not get copies of your messages yet	en attente de votre décision – il ne reçoit pas encore de copies de vos messages	判断待ち – まだメッセージのコピーは送られません
+Das bin ich	That is me	C’est moi	自分の端末です
+Das bin ich nicht	That is not me	Ce n’est pas moi	自分ではありません
+Diesen Browser entfernen	Remove this browser	Retirer ce navigateur	このブラウザーを削除
+Deine Geräte	Your devices	Vos appareils	あなたの端末
+Jeder Browser ist ein eigenes Gerät mit eigenem Schlüssel.	Each browser is its own device with its own key.	Chaque navigateur est un appareil à part avec sa propre clé.	ブラウザーごとに独自の鍵を持つ別の端末になります。
+Bestätige diesen Browser mit VRC Nexus.	Confirm this browser with VRC Nexus.	Confirmez ce navigateur avec VRC Nexus.	VRC Nexus でこのブラウザーを確認します。
+Gerät verloren?	Lost a device?	Appareil perdu ?	端末を紛失しましたか？
+Entferne es oben. Melde dich außerdem auf der Webseite überall ab und lösche die Sicherung dieses Geräts.	Remove it above. Also sign out everywhere on the website and delete the backup of that device.	Retirez-le ci-dessus. Déconnectez-vous aussi partout sur le site et supprimez sa sauvegarde.	上で削除してください。ウェブサイトで全端末をサインアウトし、その端末のバックアップも削除してください。
+Sicherung ersetzen?	Replace backup?	Remplacer la sauvegarde ?	バックアップを置き換えますか？
+Die Fassung auf der Webseite wird durch den Stand dieses Browsers ersetzt.	The version on the website is replaced by the state of this browser.	La version du site est remplacée par l’état de ce navigateur.	サイト上の内容はこのブラウザーの状態に置き換わります。
+Ersetzen	Replace	Remplacer	置き換える
+Für diesen Browser gibt es keine Sicherung.	There is no backup for this browser.	Il n’y a pas de sauvegarde pour ce navigateur.	このブラウザーのバックアップはありません。
+Nachträglich geht das für diesen Schlüssel nicht. Wer eine Sicherung will, muss den Chat auf diesem Gerät neu einrichten.	That is not possible later for this key. To have a backup, set up the chat again on this device.	Impossible après coup pour cette clé. Pour avoir une sauvegarde, reconfigurez la discussion sur cet appareil.	この鍵には後から作れません。バックアップが必要なら、この端末でチャットを再設定してください。
+Die Sicherung ist beschädigt.	The backup is damaged.	La sauvegarde est endommagée.	バックアップが破損しています。
+Das Passwort wurde anderswo geändert.	The password was changed elsewhere.	Le mot de passe a été changé ailleurs.	パスワードが別の場所で変更されました。
+Die Sicherung wurde auf der Webseite gelöscht.	The backup was deleted on the website.	La sauvegarde a été supprimée sur le site.	バックアップはサイトで削除されました。
+Die Sicherung ist gerade angehalten.	The backup is paused right now.	La sauvegarde est suspendue pour le moment.	バックアップは一時停止中です。
+Die Sicherung ist aktuell.	The backup is up to date.	La sauvegarde est à jour.	バックアップは最新です。
+Zuletzt gesichert: {zeit}	Last saved: {zeit}	Dernière sauvegarde : {zeit}	最終保存: {zeit}
+geschützt mit Code	protected with a code	protégée par un code	コードで保護
+geschützt mit eigenem Passwort	protected with your own password	protégée par votre mot de passe	自分のパスワードで保護
+Die Sicherung wurde sehr groß: Einstellungen oder Merklisten werden nicht mitgesichert. Schlüssel und Vertrauen sind vollständig.	The backup became very large: settings or lists of seen messages are not included. Keys and trust are complete.	La sauvegarde est devenue très grande : réglages ou listes de messages vus sont omis. Clés et confiance sont complètes.	バックアップが大きくなりすぎたため、設定や既読リストは含まれません。鍵と信頼情報は完全です。
+Durch den Stand dieses Browsers ersetzen	Replace with the state of this browser	Remplacer par l’état de ce navigateur	このブラウザーの状態で置き換える
+Sicherung neu anlegen	Create the backup again	Recréer la sauvegarde	バックアップを作り直す
+Neuer Code oder neues Passwort	New code or new password	Nouveau code ou mot de passe	新しいコードまたはパスワード
+Stattdessen ersetzen	Replace instead	Remplacer à la place	代わりに置き換える
+Bei diesen Personen widersprachen sich zwei Stände. Es gilt der strengere: {namen}	For these people two states contradicted each other. The stricter one applies: {namen}	Pour ces personnes, deux états se contredisaient. Le plus strict s’applique : {namen}	次の人について 2 つの状態が矛盾していました。厳しい方を適用します: {namen}
+Passwort ändern	Change password	Changer le mot de passe	パスワードを変更
+Sicherung wird neu verschlüsselt …	Re-encrypting the backup …	Rechiffrement de la sauvegarde …	バックアップを再暗号化しています…
+Geändert	Changed	Modifié	変更しました
+Das neue Passwort gilt. Das alte öffnet noch bis zu 14 Tage lang Kopien auf dem Server. Glaubst du, dass es jemand kennt, richte den Chat neu ein.	The new password applies. The old one still opens copies on the server for up to 14 days. If you think someone knows it, set up the chat again.	Le nouveau mot de passe s’applique. L’ancien ouvre encore des copies sur le serveur pendant 14 jours au plus. Si quelqu’un le connaît, reconfigurez la discussion.	新しいパスワードが有効です。古いパスワードはサーバー上のコピーを最長 14 日間開けます。漏れた恐れがあればチャットを再設定してください。
+Das neue Passwort gilt.	The new password applies.	Le nouveau mot de passe s’applique.	新しいパスワードが有効です。
+Die Antwort ging verloren. Es gilt weiter das alte Passwort.	The answer got lost. The old password still applies.	La réponse s’est perdue. L’ancien mot de passe reste valable.	応答が失われました。古いパスワードが引き続き有効です。
+Bisheriger Code oder Passwort	Current code or password	Code ou mot de passe actuel	現在のコードまたはパスワード
+Sicherung prüfen	Check backup	Vérifier la sauvegarde	バックアップを確認
+In Ordnung. Stand vom {zeit}, {personen} Kontakte.	All good. State of {zeit}, {personen} contacts.	Tout est en ordre. État du {zeit}, {personen} contacts.	問題ありません。{zeit} の状態、連絡先 {personen} 件。
+Probiert nur, ob Code oder Passwort passen. Nichts wird verändert.	Only tries whether code or password fit. Nothing is changed.	Vérifie seulement que le code ou le mot de passe convient. Rien n’est modifié.	コードやパスワードが合うかを試すだけで、何も変更しません。
+Geht jederzeit. Der Chat auf diesem Gerät läuft weiter.	Always possible. The chat on this device keeps working.	Possible à tout moment. La discussion sur cet appareil continue.	いつでも可能です。この端末のチャットはそのまま使えます。
+Weitere Sicherungen	Other backups	Autres sauvegardes	ほかのバックアップ
+Sicherung	Backup	Sauvegarde	バックアップ
+Aussehen	Appearance	Apparence	外観
+Helles Thema „Warm“	Light theme “Warm”	Thème clair « Warm »	明るいテーマ「Warm」
+Privatsphäre	Privacy	Confidentialité	プライバシー
+Lesebestätigungen senden	Send read receipts	Envoyer les accusés de lecture	既読通知を送る
+Die andere Person sieht dann, dass du gelesen hast.	The other person then sees that you have read it.	L’autre personne voit alors que vous avez lu.	相手にあなたが読んだことが分かります。
+Verlauf vor dem Löschen schützen	Protect the history against deletion	Protéger l’historique contre l’effacement	履歴が削除されないようにする
+Der Browser behält die Daten.	The browser keeps the data.	Le navigateur conserve les données.	ブラウザーはデータを保持します。
+Der Browser hat abgelehnt. Mit einer Sicherung bist du trotzdem geschützt.	The browser refused. With a backup you are protected anyway.	Le navigateur a refusé. Avec une sauvegarde vous êtes protégé quand même.	ブラウザーに拒否されました。バックアップがあれば安心です。
+Sperren und abmelden	Lock and sign out	Verrouiller et se déconnecter	ロックとサインアウト
+Sperren blendet die Nachrichten in allen Tabs aus. Abmelden beendet auch die Anmeldung auf dieser Adresse.	Locking hides the messages in all tabs. Signing out also ends the sign-in on this address.	Verrouiller masque les messages dans tous les onglets. La déconnexion met aussi fin à la session sur cette adresse.	ロックすると全タブでメッセージが隠れます。サインアウトはこのアドレスのログインも終了します。
+Chat sperren	Lock the chat	Verrouiller la discussion	チャットをロック
+Geteiltes Gerät: Beim Abmelden wird alles hier gelöscht.	Shared device: signing out deletes everything here.	Appareil partagé : la déconnexion supprime tout ici.	共有端末です。サインアウトするとここのすべてが削除されます。
+Schlüssel, Verlauf und Vertrauensliste in diesem Browser werden gelöscht. Die Sicherung auf der Webseite bleibt.	Keys, history and trust list in this browser are deleted. The backup on the website stays.	Clés, historique et liste de confiance de ce navigateur sont supprimés. La sauvegarde sur le site reste.	このブラウザーの鍵、履歴、信頼リストが削除されます。サイトのバックアップは残ります。
+Der Chat läuft hier nicht	The chat does not work here	La discussion ne fonctionne pas ici	ここではチャットを利用できません
+Deine Anmeldung ist abgelaufen.	Your sign-in has expired.	Votre connexion a expiré.	ログインの有効期限が切れました。
+Seite neu laden	Reload page	Recharger la page	ページを再読み込み
+Gerade nicht möglich	Not possible right now	Impossible pour le moment	現在は利用できません
+Erneut versuchen	Try again	Réessayer	再試行
+Kontakt {id}	Contact {id}	Contact {id}	連絡先 {id}
+Meldung schließen	Close message	Fermer le message	通知を閉じる
+Gelöscht	Deleted	Supprimé	削除しました
+Der Chat wurde in diesem Browser gelöscht.	The chat was deleted in this browser.	La discussion a été supprimée de ce navigateur.	このブラウザーのチャットを削除しました。
+Nicht möglich	Not possible	Impossible	できません
+Wiederhergestellt: Stand vom {zeit}.	Restored: state of {zeit}.	Restauré : état du {zeit}.	復元しました: {zeit} の状態。
+{n} Gerät(e) von Kontakten musst du neu annehmen.	You have to accept {n} device(s) of contacts again.	Vous devez accepter à nouveau {n} appareil(s) de contacts.	相手の端末 {n} 件をもう一度承認してください。
+Die Webseite kennt die neuen Schlüssel noch nicht. Das wird nachgeholt.	The website does not know the new keys yet. That will be done later.	Le site ne connaît pas encore les nouvelles clés. Ce sera fait plus tard.	サイトはまだ新しい鍵を知りません。後で反映されます。
+Fertig	Done	Terminé	完了
+Chat – GhostNode	Chat – GhostNode	Discussion – GhostNode	チャット – GhostNode
+Neue Nachricht von {name}	New message from {name}	Nouveau message de {name}	{name} から新しいメッセージ
+Keine Verbindung: {grund} Es wird weiter versucht.	No connection: {grund} Trying again.	Pas de connexion : {grund} Nouvelle tentative en cours.	接続できません: {grund} 再試行を続けます。
+Abruf angehalten: {grund}	Fetching stopped: {grund}	Récupération interrompue : {grund}	受信を停止しました: {grund}
+Abmelden?	Sign out?	Se déconnecter ?	サインアウトしますか？
+Dieses Gerät ist geteilt: Schlüssel und Verlauf werden gelöscht und das Gerät abgemeldet.	This device is shared: keys and history are deleted and the device is signed out.	Cet appareil est partagé : clés et historique sont supprimés et l’appareil est déconnecté.	共有端末のため、鍵と履歴を削除して端末を登録解除します。
+Die Nachrichten werden ausgeblendet. Schlüssel bleiben auf diesem Gerät.	The messages are hidden. Keys stay on this device.	Les messages sont masqués. Les clés restent sur cet appareil.	メッセージは非表示になります。鍵はこの端末に残ります。
+Auf diesem Gerät ist alles gelöscht.	Everything on this device is deleted.	Tout est supprimé sur cet appareil.	この端末のすべてを削除しました。
+Du bist auf dieser Adresse abgemeldet.	You are signed out on this address.	Vous êtes déconnecté sur cette adresse.	このアドレスからサインアウトしました。
+Dieses Gerät auch bei der Webseite abmelden	Also sign this device off on the website	Désinscrire aussi cet appareil sur le site	この端末をサイトからも登録解除する
+Eine Sicherung lässt sich danach nicht mehr einspielen.	A backup cannot be restored after that.	Une sauvegarde ne pourra plus être restaurée ensuite.	その後はバックアップを復元できません。
+Alles auf diesem Gerät löschen?	Delete everything on this device?	Tout supprimer sur cet appareil ?	この端末のすべてを削除しますか？
+Schlüssel, Verlauf und Vertrauensliste in diesem Browser werden gelöscht.	Keys, history and trust list in this browser are deleted.	Clés, historique et liste de confiance de ce navigateur sont supprimés.	このブラウザーの鍵、履歴、信頼リストが削除されます。
+Verschlüsselung ist nicht eingerichtet.	Encryption is not set up.	Le chiffrement n’est pas configuré.	暗号化が設定されていません。
+Dieses Gerät wurde entfernt. Richte den Chat neu ein.	This device was removed. Set up the chat again.	Cet appareil a été retiré. Reconfigurez la discussion.	この端末は削除されました。チャットを再設定してください。
+Dieses Gerät wird inzwischen an anderer Stelle benutzt. Richte den Chat neu ein.	This device is now used somewhere else. Set up the chat again.	Cet appareil est désormais utilisé ailleurs. Reconfigurez la discussion.	この端末は別の場所で使われています。チャットを再設定してください。
+Dieses Gerät gehört zu einer anderen Anmeldung. Richte den Chat neu ein.	This device belongs to another sign-in. Set up the chat again.	Cet appareil appartient à une autre connexion. Reconfigurez la discussion.	この端末は別のログインのものです。チャットを再設定してください。
+Diese Person hat den Chat noch nicht eingerichtet.	This person has not set up the chat yet.	Cette personne n’a pas encore configuré la discussion.	相手はまだチャットを設定していません。
+Nicht gesendet: Diese Person nutzt ein neues Gerät, das du noch nicht angenommen hast.	Not sent: this person uses a new device that you have not accepted yet.	Non envoyé : cette personne utilise un nouvel appareil que vous n’avez pas encore accepté.	送信されませんでした: 相手はまだ承認していない新しい端末を使っています。
+Nicht gesendet: Die Geräte-Schlüssel passen nicht zusammen. Zur Sicherheit wurde nichts verschickt.	Not sent: the device keys do not match. For safety nothing was sent.	Non envoyé : les clés de l’appareil ne concordent pas. Rien n’a été envoyé par sécurité.	送信されませんでした: 端末の鍵が一致しないため、安全のため何も送っていません。
+Nicht gesendet: Du hast alle Geräte dieser Person abgelehnt.	Not sent: you rejected all devices of this person.	Non envoyé : vous avez refusé tous les appareils de cette personne.	送信されませんでした: 相手の端末をすべて拒否しています。
+Nicht gesendet: Für diese Person gibt es gerade keine prüfbaren Geräte-Schlüssel. Bitte später noch einmal versuchen.	Not sent: there are no verifiable device keys for this person right now. Please try again later.	Non envoyé : aucune clé vérifiable pour cette personne pour le moment. Réessayez plus tard.	送信されませんでした: 現在確認できる端末の鍵がありません。後でもう一度お試しください。
+Die Nachricht ist zu lang.	The message is too long.	Le message est trop long.	メッセージが長すぎます。
+Ungültige Angabe.	Invalid input.	Saisie non valide.	無効な入力です。
+Leere Nachricht.	Empty message.	Message vide.	メッセージが空です。
+Nachricht in einem Gruppenchat – in der App ansehen.	Message in a group chat – view it in the app.	Message dans une discussion de groupe – à voir dans l’application.	グループチャットのメッセージ – アプリで表示してください。
+Anruf – das geht nur in der App.	Call – only possible in the app.	Appel – uniquement dans l’application.	通話 – アプリでのみ利用できます。
+Etwas, das es nur in der App gibt – bitte dort ansehen.	Something that only exists in the app – please view it there.	Quelque chose qui n’existe que dans l’application – consultez-le là-bas.	アプリ専用の内容です。アプリで表示してください。
+Das Passwort bzw. der Code passt nicht zu dieser Sicherung (oder ihr Kopf ist beschädigt).	The password or code does not fit this backup (or its header is damaged).	Le mot de passe ou le code ne correspond pas à cette sauvegarde (ou son en-tête est endommagé).	パスワードまたはコードがこのバックアップに合いません（またはヘッダーが破損しています）。
+Die Sicherung ist beschädigt und lässt sich nicht verwenden.	The backup is damaged and cannot be used.	La sauvegarde est endommagée et inutilisable.	バックアップが破損していて使えません。
+Ein gespeicherter Eintrag des Chats in diesem Browser ist beschädigt. Die Sicherung auf der Webseite bleibt unverändert.	A stored chat entry in this browser is damaged. The backup on the website stays unchanged.	Une entrée enregistrée de la discussion est endommagée. La sauvegarde du site reste inchangée.	このブラウザーの保存データが破損しています。サイトのバックアップは変更されません。
+Diese Sicherung stammt aus einer neueren Version. Lade die Seite neu.	This backup comes from a newer version. Reload the page.	Cette sauvegarde vient d’une version plus récente. Rechargez la page.	このバックアップは新しいバージョンのものです。ページを再読み込みしてください。
+Diese Sicherung ist zu alt für diese Version.	This backup is too old for this version.	Cette sauvegarde est trop ancienne pour cette version.	このバックアップはこのバージョンには古すぎます。
+Die Webseite liefert eine ältere Fassung, als dieser Browser zuletzt gesichert hat. Sie wird nicht übernommen.	The website delivers an older version than this browser saved last. It is not applied.	Le site fournit une version plus ancienne que la dernière enregistrée ici. Elle n’est pas reprise.	サイトがこのブラウザーの最終保存より古い版を返したため、適用しません。
+Diese Sicherung verlangt mehr Arbeitsspeicher, als ein Browser verlässlich hat. Sie lässt sich hier nicht öffnen.	This backup needs more memory than a browser reliably has. It cannot be opened here.	Cette sauvegarde demande plus de mémoire qu’un navigateur n’en a de façon fiable. Impossible de l’ouvrir ici.	このバックアップはブラウザーが確保できる以上のメモリが必要なため、開けません。
+Die Werte der Sicherung sind ungültig oder zu schwach.	The values of the backup are invalid or too weak.	Les valeurs de la sauvegarde sont non valides ou trop faibles.	バックアップの値が無効か弱すぎます。
+Diese Sicherung gehört zu einem anderen Konto.	This backup belongs to another account.	Cette sauvegarde appartient à un autre compte.	このバックアップは別のアカウントのものです。
+Diese Sicherung gehört zu einem anderen Gerät.	This backup belongs to another device.	Cette sauvegarde appartient à un autre appareil.	このバックアップは別の端末のものです。
+In diesem Browser ist schon ein anderes Gerät eingerichtet. Es wird nicht überschrieben.	Another device is already set up in this browser. It is not overwritten.	Un autre appareil est déjà configuré dans ce navigateur. Il n’est pas écrasé.	このブラウザーには別の端末が設定済みです。上書きはしません。
+In diesem Browser ist noch keine Sicherung eingerichtet.	No backup is set up in this browser yet.	Aucune sauvegarde n’est encore configurée dans ce navigateur.	このブラウザーにはまだバックアップがありません。
+Das Passwort ist zu schwach.	The password is too weak.	Le mot de passe est trop faible.	パスワードが弱すぎます。
+Die Sicherung wäre zu groß. Verlasse nicht mehr benötigte verschlüsselte Räume oder Alben.	The backup would be too large. Leave encrypted rooms or albums you no longer need.	La sauvegarde serait trop grande. Quittez les salons ou albums chiffrés inutiles.	バックアップが大きすぎます。不要な暗号化ルームやアルバムから退出してください。
+Die Sicherung wurde gleichzeitig geändert. Bitte noch einmal versuchen.	The backup was changed at the same time. Please try again.	La sauvegarde a été modifiée en même temps. Veuillez réessayer.	バックアップが同時に変更されました。もう一度お試しください。
+Keine Sicherung gefunden.	No backup found.	Aucune sauvegarde trouvée.	バックアップが見つかりません。
+Zu oft. Bitte später noch einmal versuchen.	Too often. Please try again later.	Trop souvent. Veuillez réessayer plus tard.	回数が多すぎます。後でお試しください。
+Die Webseite ist gerade nicht erreichbar.	The website cannot be reached right now.	Le site est injoignable pour le moment.	現在サイトに接続できません。
+Die Webseite hat die Anfrage abgelehnt.	The website rejected the request.	Le site a refusé la demande.	サイトがリクエストを拒否しました。
+Diese Sicherung gehört zu einem früher verbundenen VRChat-Konto.	This backup belongs to a previously linked VRChat account.	Cette sauvegarde appartient à un compte VRChat lié auparavant.	このバックアップは以前連携していた VRChat アカウントのものです。
+Der Browser-Chat ist gerade abgeschaltet.	The browser chat is switched off right now.	La discussion dans le navigateur est désactivée pour le moment.	ブラウザーチャットは現在停止中です。
+Der verschlüsselte Chat ist gesperrt.	The encrypted chat is locked.	La discussion chiffrée est verrouillée.	暗号化チャットはロックされています。
+Dieses Gerät hat nicht genug freien Arbeitsspeicher. Schließe andere Tabs und versuche es noch einmal.	This device does not have enough free memory. Close other tabs and try again.	Mémoire libre insuffisante. Fermez d’autres onglets et réessayez.	空きメモリが足りません。他のタブを閉じてもう一度お試しください。
+Die Schlüsselableitung lässt sich in diesem Browser nicht starten.	The key derivation cannot be started in this browser.	La dérivation de clé ne peut pas démarrer dans ce navigateur.	このブラウザーでは鍵の生成処理を開始できません。
+Ungültiger Aufruf der Sicherung.	Invalid backup call.	Appel de sauvegarde non valide.	バックアップの呼び出しが無効です。
+Der Speicher des Browsers ist voll. Gib Speicherplatz frei – bis dahin wird nichts gesendet oder empfangen.	The browser storage is full. Free some space – until then nothing is sent or received.	Le stockage du navigateur est plein. Libérez de l’espace – d’ici là rien n’est envoyé ni reçu.	ブラウザーの保存領域がいっぱいです。空きを作るまで送受信はできません。
+Der Browser kann hier nichts speichern (privater Modus, blockierte Website-Daten oder ein Fehler des Speichers).	The browser cannot store anything here (private mode, blocked website data or a storage error).	Le navigateur ne peut rien enregistrer ici (mode privé, données bloquées ou erreur de stockage).	ここでは保存できません（プライベートモード、サイトデータのブロック、保存エラー）。
+Ein gespeicherter Eintrag des Chats ist beschädigt.	A stored chat entry is damaged.	Une entrée enregistrée de la discussion est endommagée.	保存されたチャットのデータが破損しています。
+Der Stand wurde gleichzeitig geändert. Bitte noch einmal versuchen.	The state was changed at the same time. Please try again.	L’état a été modifié en même temps. Veuillez réessayer.	状態が同時に変更されました。もう一度お試しください。
+Die Schlüssel dieses Browsers lassen sich gerade nicht benutzen.	The keys of this browser cannot be used right now.	Les clés de ce navigateur sont inutilisables pour le moment.	このブラウザーの鍵は今は使えません。
+Ungültiger Aufruf des Chat-Speichers.	Invalid call of the chat storage.	Appel non valide du stockage de la discussion.	チャット保存の呼び出しが無効です。
+Nachricht oder Schlüssel haben ein ungültiges Format.	Message or keys have an invalid format.	Le message ou les clés ont un format non valide.	メッセージまたは鍵の形式が不正です。
+Ungültiger DH-Wert.	Invalid DH value.	Valeur DH non valide.	DH 値が無効です。
+Signierter Pre-Key ungültig oder unbekannt.	Signed pre-key invalid or unknown.	Pré-clé signée non valide ou inconnue.	署名済みプレキーが無効か不明です。
+Einmal-Pre-Key schon verbraucht (Wiederholung?).	One-time pre-key already used (replay?).	Pré-clé à usage unique déjà utilisée (rejeu ?).	使い捨てプレキーは使用済みです（再送攻撃の可能性）。
+Nachricht wurde schon einmal zugestellt.	The message was already delivered once.	Le message a déjà été remis une fois.	このメッセージは配信済みです。
+Gerät passt nicht zum Schlüssel.	The device does not match the key.	L’appareil ne correspond pas à la clé.	端末と鍵が一致しません。
+Zu viele übersprungene Nachrichten.	Too many skipped messages.	Trop de messages sautés.	飛ばされたメッセージが多すぎます。
+Keine Sitzung.	No session.	Aucune session.	セッションがありません。
+Nachricht lässt sich nicht entschlüsseln.	The message cannot be decrypted.	Le message ne peut pas être déchiffré.	メッセージを復号できません。
+Die Werte für die Schlüsselableitung sind ungültig oder zu schwach.	The values for the key derivation are invalid or too weak.	Les valeurs de dérivation de clé sont non valides ou trop faibles.	鍵生成の値が無効か弱すぎます。
+Dieses Gerät hat nicht genug freien Arbeitsspeicher für die Schlüsselableitung. Schließe andere Tabs und versuche es noch einmal.	This device does not have enough free memory for the key derivation. Close other tabs and try again.	Mémoire libre insuffisante pour la dérivation de clé. Fermez d’autres onglets et réessayez.	鍵生成に必要な空きメモリが足りません。他のタブを閉じてもう一度お試しください。
+Dieser Browser kann nicht sicher verschlüsseln (WebCrypto fehlt).	This browser cannot encrypt securely (WebCrypto missing).	Ce navigateur ne peut pas chiffrer de façon sûre (WebCrypto absent).	このブラウザーは安全に暗号化できません（WebCrypto がありません）。
+Mindestens 14 Zeichen.	At least 14 characters.	Au moins 14 caractères.	14 文字以上。
+Höchstens 1000 Zeichen.	At most 1000 characters.	Au plus 1000 caractères.	最大 1000 文字。
+Zu eintönig: keine Wiederholungen.	Too monotonous: no repetitions.	Trop monotone : pas de répétitions.	単調すぎます。繰り返しは避けてください。
+Zu leicht zu erraten: nicht nur häufige Wörter, Namen, Jahreszahlen und Reihen wie „123456“ oder „qwertz“.	Too easy to guess: not only common words, names, years and sequences like “123456” or “qwertz”.	Trop facile à deviner : pas seulement des mots courants, noms, années et suites comme « 123456 » ou « qwertz ».	推測されやすすぎます。よくある単語、名前、西暦、「123456」や「qwertz」のような並びだけにしないでください。
+Ein Wort mit Zahlen reicht nicht: nimm mindestens drei Wörter, die nichts miteinander zu tun haben, oder lass dir einen Code erzeugen.	One word with numbers is not enough: use at least three unrelated words or generate a code.	Un mot avec des chiffres ne suffit pas : prenez au moins trois mots sans lien ou générez un code.	単語 1 つと数字では不十分です。無関係な単語を 3 つ以上使うか、コードを生成してください。
+Keine Verbindung zur Webseite.	No connection to the website.	Aucune connexion au site.	サイトに接続できません。
+Das bist du selbst – einen Chat mit dir selbst gibt es nicht.	That is you – there is no chat with yourself.	C’est vous-même – pas de discussion avec soi-même.	あなた自身とのチャットはできません。
+Geräte-Zertifikat ungültig.	Device certificate invalid.	Certificat d’appareil non valide.	端末証明書が無効です。
+Gerät nicht gefunden.	Device not found.	Appareil introuvable.	端末が見つかりません。
+Ohne Sicherheitsnummer gibt es nichts zu bestätigen.	There is nothing to confirm without a safety number.	Rien à confirmer sans numéro de sécurité.	安全番号がないため確認するものがありません。
+Gerät fehlt.	Device missing.	Appareil manquant.	端末がありません。

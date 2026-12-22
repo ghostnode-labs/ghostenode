@@ -1,0 +1,339 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/*
+ * GhostCommunity E5-B7 – Start und Rahmen der Chat-Oberfläche: Browser prüfen, Speicher öffnen, Ablauf und Sicherung verbinden,
+ * Navigation, Abruf-Takt, Sperren. Zuletzt laden (nach gchat-ui-kit.js, -chat.js, -setup.js, -manage.js).
+ *
+ * Weitere Bereiche (Räume, Alben) melden sich vor DOMContentLoaded an:
+ *   GChatUI.registerView({ id, label, icon, render(host, ctx) })      icon = Name aus assets/img/pages bzw. assets/img/gchat
+ * Kopplung (B8, optional): window.GChatPair.open({ store, chat, bk, net, history, shared, code?, host, onDone() }).
+ * Namen (optional): window.GChatPeople.names([ids]) → Promise({ id: Name }); sonst nur selbst vergebene Namen.
+ */
+(function (root) {
+    'use strict';
+    const K = root.GChatUIKit, S = root.GChatUISetup, M = root.GChatUIManage, { T, h, clear, icon, logo, button } = K;
+    const POLL_VISIBLE = 5000, POLL_HIDDEN = 30000, POLL_MAX = 300000;
+    const extra = [];
+    const GONE_TEXT = () => root.GChatCore.TEXT;
+
+    async function boot() {
+        const host = document.getElementById('gchat');
+        if (!host) return;
+        host.removeAttribute('aria-live');   // sonst liest ein Vorleser bei jedem Neuzeichnen alles vor
+        const meta = n => (document.querySelector('meta[name="' + n + '"]') || {}).content || '';
+        const home = meta('gchat-home') + '/community.php';
+        const live = K.liveRegion();
+        const body = h('div', { class: 'gc-app' });
+        clear(host).append(body, live);
+        K.setHost(body);
+        // der Code hinter „#“ verlässt die Adresse sofort (Kopplung), „#to=“ öffnet eine Unterhaltung
+        const hash = root.location.hash.slice(1);
+        if (hash) root.history.replaceState(null, '', root.location.pathname + root.location.search);
+
+        const note = (title, text, extraNodes) => {
+            clear(body).className = 'gc-app gc-full';
+            K.setHost(body);
+            body.append(h('div', { class: 'gc-center' }, logo(72), h('h1', { tabindex: '-1', 'data-focus': '' }, title), h('p', {}, text), extraNodes || null));
+        };
+        const homeLink = () => h('a', { class: 'gc-btn', href: home }, T('Zur Webseite'));
+
+        const problem = await S.browserProblem();
+        if (problem) { note(T('Der Chat läuft hier nicht'), problem, homeLink()); return; }
+
+        const csrf = meta('csrf-token');
+        const net = root.GChatCore.httpNet('gchatapi.php', () => csrf);
+        let state;
+        try { state = await net.call('state', {}); }
+        catch (e) {
+            if (e.status === 401) { note(T('Bitte neu anmelden'), T('Deine Anmeldung ist abgelaufen.'), [button(T('Seite neu laden'), () => root.location.reload(), { class: 'primary' }), homeLink()]); return; }
+            note(T('Gerade nicht möglich'), T(e.message), [button(T('Erneut versuchen'), () => root.location.reload(), { class: 'primary' }), homeLink()]);
+            return;
+        }
+
+        const app = { store: null, chat: null, bk: null, timer: null, delay: POLL_VISIBLE, stopped: true, view: 'chats', chats: null, unreadTotal: -1, leaving: false, dead: false };
+        const ctx = { net, me: state.me, home, prefs: { receipts: true, names: {} }, lastBackup: null };
+
+        // ------------------------------------------------------------ Namen
+        const fetched = {};
+        const idShort = id => id.replace(/^(usr_|gn_)/, '').slice(0, 8);
+        const rawName = id => K.safeName(ctx.prefs.names[id] || fetched[id] || '');
+        function nameOf(id) {
+            const n = rawName(id);
+            if (!n) return T('Kontakt {id}', { id: idShort(id) });
+            const key = s => s.toLowerCase();
+            const same = Object.keys(Object.assign({}, fetched, ctx.prefs.names)).some(o => o !== id && key(rawName(o)) === key(n));
+            return same ? n + ' · ' + idShort(id) : n;
+        }
+        async function loadNames(ids) {
+            if (!root.GChatPeople || !ids.length) return;
+            try { Object.assign(fetched, await root.GChatPeople.names(ids)); } catch (e) { /* Namen sind nur Zugabe */ }
+        }
+        const savePrefs = () => app.store.module.put('uiprefs', ctx.prefs).then(() => app.bk.changed()).catch(e => ctx.fail(e));
+        Object.assign(ctx, { nameOf, idShort, savePrefs, setName: async (id, n) => { if (n) ctx.prefs.names[id] = n; else delete ctx.prefs.names[id]; await savePrefs(); } });
+
+        // ------------------------------------------------------------ Meldungen
+        let toast = null, toastTimer = null;
+        ctx.fail = e => {
+            if (!e || e.code === 'locked' && !e.message) return;
+            const text = T(e.message || 'Fehler.');
+            if (!toast) return;
+            clear(toast).append(h('p', {}, text), K.iconButton('schliessen', T('Meldung schließen'), () => { toast.hidden = true; }));
+            toast.hidden = false;
+            K.announce(text);
+            root.clearTimeout(toastTimer);
+            toastTimer = root.setTimeout(() => { toast.hidden = true; }, 12000);
+        };
+
+        // ------------------------------------------------------------ Öffnen
+        async function openStore(unlock) {
+            if (unlock) state = await net.call('state', {});
+            app.store = await root.GChatStore.open({ uid: state.me, unlock, confirmedAt: Date.now() });
+            app.store.onLock(was => { if (!app.leaving) locked(was); });
+            app.chat = root.GChatCore.create({ store: app.store, net, onChange: what => onChange(what) });
+            app.bk = root.GChatBackup.create({
+                store: app.store, net, publish: () => app.chat.publish(), prefs: () => ctx.prefs, maxBytes: state.limits && state.limits.backup_bytes,
+                onState: r => { ctx.lastBackup = r; if (r && r.state === 'error') ctx.fail(r.error); },
+            });
+            ctx.me = state.me;
+            Object.assign(ctx, { store: app.store, chat: app.chat, bk: app.bk });
+        }
+        function stop() {
+            app.stopped = true;
+            root.clearTimeout(app.timer);
+            if (app.bk) app.bk.stop();
+            if (app.chats) app.chats.flush();
+        }
+        async function locked(was) {
+            stop();
+            K.closeDialog(null);
+            if (was === 'setup') { app.store.close(); await start(false); return; }
+            app.chats = null;
+            if (was === 'wipe') { note(T('Gelöscht'), T('Der Chat wurde in diesem Browser gelöscht.'), [button(T('Seite neu laden'), () => root.location.reload()), homeLink()]); return; }
+            clear(body).className = 'gc-app gc-full';
+            ctx.prefs = { receipts: true, names: {} };
+            S.lockScreen(body, {
+                home, unlock: async () => {
+                    try { app.store.close(); await openStore(true); }
+                    catch (e) { if (e.stale) { root.location.reload(); return; } throw e; }
+                    await enter();
+                },
+            });
+        }
+        async function start(unlock) {
+            try { await openStore(unlock); }
+            catch (e) {
+                if (e.stale) { root.location.reload(); return; }
+                if (e.code === 'locked') {
+                    clear(body).className = 'gc-app gc-full';
+                    S.lockScreen(body, { home, unlock: async () => { await openStore(true); await enter(); } });
+                    return;
+                }
+                note(T('Gerade nicht möglich'), T(e.message), homeLink());
+                return;
+            }
+            await enter();
+        }
+        async function enter() {
+            try {
+                const saved = await app.store.module.get('uiprefs').catch(() => null);
+                ctx.prefs = Object.assign({ receipts: true, names: {} }, saved || {});
+                const st = await app.chat.status();
+                if (!st.setup) { await showSetup(st); return; }
+                showShell();
+                try { await app.bk.resume(); } catch (e) { ctx.fail(e); }
+                app.bk.changed();
+                app.stopped = false;
+                await tick();
+            } catch (e) { note(T('Gerade nicht möglich'), T(e.message), [button(T('Erneut versuchen'), () => root.location.reload()), homeLink()]); }
+        }
+
+        // ------------------------------------------------------------ Einrichten
+        let setupRun = 0;
+        async function showSetup(st) {
+            const run = ++setupRun;   // „entfernt“ kommt über Ereignis UND Abruf: nur der letzte Aufruf zeichnet
+            stop();
+            app.chats = null;
+            clear(body).className = 'gc-app gc-full';
+            K.setHost(body);
+            let backups = [];
+            try { backups = await app.bk.list(); } catch (e) { /* ohne Liste geht Einrichten trotzdem */ }
+            if (run !== setupRun) return;
+            const inner = h('div', {});
+            body.append(inner);
+            toast = h('div', { class: 'gc-toast', role: 'alert', hidden: true });
+            body.append(toast);
+            S.setupScreen({
+                store: app.store, chat: app.chat, bk: app.bk, net, host: inner, me: ctx.me, gone: st.gone, goneText: GONE_TEXT()[st.gone], shared: st.shared, backups,
+                wipe: () => wipeAll(), reload: async () => showSetup(await app.chat.status()),
+                done: async msg => { await enter(); if (msg) ctx.fail({ message: msg }); },
+                restored: async r => {
+                    if (r.error && (r.error.code === 'removed' || r.error.code === 'foreign')) { await K.info(T('Nicht möglich'), [T(r.error.message), T('Diese Sicherung taugt nur noch zum Löschen.')]); await showSetup(await app.chat.status()); return; }
+                    if (r.prefs) { ctx.prefs = Object.assign({ receipts: true, names: {} }, r.prefs); await savePrefs(); }
+                    await enter();
+                    const lines = [T('Wiederhergestellt: Stand vom {zeit}.', { zeit: K.dateTime(r.at) })];
+                    if (r.opened) lines.push(T('{n} Gerät(e) von Kontakten musst du neu annehmen.', { n: r.opened }));
+                    if (r.conflicts && r.conflicts.length) lines.push(T('Bei diesen Personen widersprachen sich zwei Stände. Es gilt der strengere: {namen}', { namen: r.conflicts.map(nameOf).join(', ') }));
+                    if (!r.published) lines.push(T('Die Webseite kennt die neuen Schlüssel noch nicht. Das wird nachgeholt.'));
+                    await K.info(T('Fertig'), lines);
+                },
+            });
+            const f = body.querySelector('h1');
+            if (f) f.focus();
+        }
+
+        // ------------------------------------------------------------ Rahmen
+        const views = () => [
+            { id: 'chats', label: T('Chats'), icon: 'gc-chat' },
+            { id: 'devices', label: T('Geräte'), icon: 'geraete' },
+            { id: 'backup', label: T('Sicherung'), icon: 'backup' },
+            { id: 'settings', label: T('Einstellungen'), icon: 'einstellungen' },
+        ].concat(extra.map(v => ({ id: v.id, label: T(v.label), icon: v.icon, render: v.render })));
+        let nav = null, main = null, content = null, badgeEl = null, offline = null;
+        function showShell() {
+            app.chats = null;
+            clear(body).className = 'gc-app';
+            main = h('div', { class: 'gc-view' });
+            offline = h('div', { class: 'gc-offline', role: 'status', hidden: true });
+            toast = h('div', { class: 'gc-toast', role: 'alert', hidden: true });
+            content = h('div', { class: 'gc-content' }, offline, main, toast);
+            const items = views().map(v => {
+                const badge = v.id === 'chats' ? (badgeEl = h('span', { class: 'gc-badge', hidden: true })) : null;
+                return h('button', { type: 'button', class: 'gc-nav-item', 'data-view': v.id, onclick: () => go(v.id) }, icon(v.icon), h('span', {}, v.label), badge);
+            });
+            nav = h('nav', { class: 'gc-nav', 'aria-label': T('Bereiche') }, h('div', { class: 'gc-brand' }, logo(36), h('span', {}, T('Chat'))), items,
+                h('button', { type: 'button', class: 'gc-nav-item gc-nav-lock', onclick: ctx.lock }, icon('sperren'), h('span', {}, T('Sperren'))));
+            body.append(h('a', { class: 'gc-skip', href: '#gc-main', onclick: e => { e.preventDefault(); const f = main.querySelector('[data-focus]'); if (f) f.focus(); } }, T('Zum Inhalt springen')), nav, content);
+            main.id = 'gc-main';
+            K.setHost(content);
+            go(app.view, true);
+        }
+        async function go(id, quiet) {
+            K.closeDialog(null);
+            const v = views().find(x => x.id === id) || views()[0];
+            app.view = v.id;
+            for (const b of nav.querySelectorAll('.gc-nav-item[data-view]')) { const on = b.dataset.view === v.id; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+            if (app.chats) app.chats.flush();
+            app.chats = null;
+            const host2 = h('div', { class: 'gc-view-inner' });
+            clear(main).append(host2);
+            body.classList.toggle('gc-in-conv', false);
+            try {
+                if (v.id === 'chats') {
+                    app.chats = root.GChatUIChat.create(ctx, host2);
+                    await app.chats.refresh();
+                } else if (v.render) await v.render(host2, ctx);
+                else await M[v.id](ctx, host2);
+                if (!quiet) { const f = host2.querySelector('[data-focus]'); if (f) f.focus(); }
+            } catch (e) { if (e.code !== 'locked') ctx.fail(e); }
+        }
+        ctx.go = go;
+        ctx.rebuild = view => { app.view = view; showShell(); };
+
+        async function updateBadge() {
+            if (!badgeEl) return 0;
+            const u = await app.chat.unread().catch(() => ({}));
+            const n = Object.values(u).reduce((a, b) => a + b, 0);
+            clear(badgeEl).append(String(n), h('span', { class: 'gc-sr' }, ' ' + T('ungelesen')));
+            badgeEl.hidden = !n;
+            document.title = (n ? '(' + n + ') ' : '') + T('Chat – GhostNode');
+            if (app.unreadTotal >= 0 && n > app.unreadTotal) {
+                const from = Object.keys(u).find(k => u[k]);
+                K.announce(T('Neue Nachricht von {name}', { name: from === 'system' ? T('Hinweise') : nameOf(from) }));
+            }
+            app.unreadTotal = n;
+            return n;
+        }
+        ctx.badge = () => { updateBadge(); };
+
+        async function onChange(what) {
+            if (app.leaving) return;
+            if (what === 'gone') { app.bk.stop(); await showSetup(await app.chat.status()); return; }
+            if (what === 'devices') app.bk.changed();
+            const view = app.chats;   // die Ansicht kann während des Wartens wechseln
+            if (view) { await view.refresh(); view.markSeen(); }
+            else if (what === 'devices' && app.view === 'devices' && !K.dialogOpen()) go('devices', true);
+            await updateBadge();
+        }
+
+        // ------------------------------------------------------------ Abruf-Takt
+        const next = () => {
+            if (app.stopped) return;
+            root.clearTimeout(app.timer);
+            app.timer = root.setTimeout(tick, Math.max(app.delay, document.hidden ? POLL_HIDDEN : 0));
+        };
+        async function tick() {
+            if (app.stopped) return;
+            root.clearTimeout(app.timer);
+            try {
+                await app.chat.poll();
+                app.delay = POLL_VISIBLE;
+                if (offline) offline.hidden = true;
+                const list = app.chats ? await app.store.list('msg') : [];
+                await loadNames(Array.from(new Set(list.map(x => x.id.split('|')[0]))).filter(x => x !== 'system' && !(x in fetched)));
+            } catch (e) {
+                if (app.stopped) return;
+                if (e.code === 'locked') return;
+                const st = await app.chat.status().catch(() => null);
+                if (st && st.gone) { await showSetup(st); return; }
+                if (e.retry || e.net) {
+                    app.delay = Math.min(POLL_MAX, app.delay * 2);
+                    if (offline) { clear(offline).append(h('p', {}, T('Keine Verbindung: {grund} Es wird weiter versucht.', { grund: T(e.message) }))); offline.hidden = false; }
+                } else {
+                    app.stopped = true;
+                    if (offline) { clear(offline).append(h('p', {}, T('Abruf angehalten: {grund}', { grund: T(e.message) })), button(T('Erneut versuchen'), () => { app.stopped = false; app.delay = POLL_VISIBLE; tick(); })); offline.hidden = false; }
+                }
+            }
+            const view = app.chats;
+            if (view) { await view.refresh(); view.markSeen(); }
+            await updateBadge();
+            next();
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) { if (app.chats) app.chats.flush(); return; }
+            app.delay = POLL_VISIBLE;
+            if (!app.stopped) tick();
+        });
+        root.addEventListener('pagehide', () => { if (app.chats) app.chats.flush(); });
+
+        // ------------------------------------------------------------ Sperren, Abmelden, Löschen
+        ctx.lock = () => app.store.lock().catch(e => ctx.fail(e));
+        ctx.signOut = async () => {
+            const st = await app.chat.status();
+            if (!(await K.confirm(T('Abmelden?'), [st.shared ? T('Dieses Gerät ist geteilt: Schlüssel und Verlauf werden gelöscht und das Gerät abgemeldet.') : T('Die Nachrichten werden ausgeblendet. Schlüssel bleiben auf diesem Gerät.')], T('Abmelden'), false))) return;
+            app.leaving = true;
+            stop();
+            try {
+                if (st.shared && st.setup) await app.chat.removeDevice(st.device).catch(() => {});
+                if (st.shared) await app.store.wipe(); else await app.store.signOut();
+                await net.call('logout', {}).catch(() => {});
+            } catch (e) { app.leaving = false; ctx.fail(e); return; }
+            note(T('Abgemeldet'), st.shared ? T('Auf diesem Gerät ist alles gelöscht.') : T('Du bist auf dieser Adresse abgemeldet.'), homeLink());
+        };
+        async function wipeAll() {
+            const st = await app.chat.status(), bs = await app.bk.status().catch(() => ({ configured: false }));
+            let unregister = st.setup && !bs.configured;
+            const box = st.setup ? K.check(T('Dieses Gerät auch bei der Webseite abmelden'), unregister, on => { unregister = on; }, T('Eine Sicherung lässt sich danach nicht mehr einspielen.')) : null;
+            const ok = await K.dialog({
+                title: T('Alles auf diesem Gerät löschen?'), alert: true, body: [h('p', {}, T('Schlüssel, Verlauf und Vertrauensliste in diesem Browser werden gelöscht.')), box],
+                actions: [{ label: T('Abbrechen'), value: false }, { label: T('Alles löschen'), value: true, danger: true }],
+            });
+            if (ok !== true) return;
+            app.leaving = true;
+            stop();
+            try {
+                if (unregister) await app.chat.removeDevice(st.device);
+                await app.store.wipe();
+            } catch (e) { app.leaving = false; ctx.fail(e); return; }
+            note(T('Gelöscht'), T('Der Chat wurde in diesem Browser gelöscht.'), [button(T('Seite neu laden'), () => root.location.reload(), { class: 'primary' }), homeLink()]);
+        }
+        ctx.wipeAll = wipeAll;
+
+        await start(false);
+        const to = hash.match(/^to=([0-9a-z_-]{10,40})$/);
+        if (to && app.chats) await app.chats.open(to[1], true);
+        const code = hash.match(/^k=([0-9A-HJKMNP-TV-Z]{20})$/);
+        if (code && root.GChatPair && app.store) root.GChatPair.open({ store: app.store, chat: app.chat, bk: app.bk, net, history: false, shared: false, code: code[1], host: body, onDone: () => enter() });
+    }
+
+    root.GChatUI = { registerView: v => { extra.push(v); } };
+    document.addEventListener('DOMContentLoaded', () => { boot().catch(e => { const h1 = document.getElementById('gchat'); if (h1) { h1.textContent = e.message; } }); });
+}(window));
