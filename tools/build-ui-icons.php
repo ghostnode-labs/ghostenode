@@ -150,6 +150,7 @@ function ui_css(): string {
     $css = "/* automatisch erzeugt von tools/build-ui-icons.php */\n.gn-ui{width:1.05em;height:1.05em;fill:currentColor;vertical-align:-.16em;flex:0 0 auto;pointer-events:none}\n";
     foreach (['ok' => 'ok', 'err' => 'fehler', 'warn' => 'warnung'] as $class => $icon)
         $css .= ".flash.$class::before{content:\"\";display:inline-block;width:1.05em;height:1.05em;margin-right:.45em;vertical-align:-.16em;background:currentColor;-webkit-mask:{$mask($icon)} center/contain no-repeat;mask:{$mask($icon)} center/contain no-repeat}\n";
+    $css .= ".rl-cnt::before{content:\"\";display:inline-block;width:1em;height:1em;margin-right:.3em;vertical-align:-.14em;background:currentColor;-webkit-mask:{$mask('person')} center/contain no-repeat;mask:{$mask('person')} center/contain no-repeat}\n";
     return $css;
 }
 

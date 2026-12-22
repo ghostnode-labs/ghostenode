@@ -110,6 +110,11 @@ foreach (glob("$root/assets/js/*.js") as $f) {
 }
 t(!$js, 'keine Emojis in Texten der Skripte ' . implode(' ', array_slice($js, 0, 10)));
 
+// Stile: furhub.css gehört zu den Furry-Spielen (Spielinhalt)
+$css = [];
+foreach (glob("$root/assets/css/*.css") as $f) if (basename($f) !== 'furhub.css' && preg_match_all('/content:\s*([\'"])(.*?)\1/u', (string)file_get_contents($f), $m)) foreach ($m[2] as $c) if (preg_match(EMOJI_RE, $c)) $css[] = basename($f) . ' ' . $c;
+t(!$css, 'keine Emojis in Stil-Texten ' . implode(' | ', array_slice($css, 0, 5)));
+
 t(!$broken, 'keine Fehlerseiten oder PHP-Meldungen ' . implode(', ', array_slice($broken, 0, 8)));
 t($seen > 150, "$seen Seitenansichten geprüft");
 if ($list) foreach ($found as $k => $at) echo '     ' . $k . '   [' . $at[0] . (count($at) > 1 ? ' +' . (count($at) - 1) : '') . "]\n";
