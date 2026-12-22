@@ -1,0 +1,17 @@
+// GhostCommunity E6-1: 🔒-Kanäle im Browser (inc/modules/community_enc.php, community_rooms.php; Fehlertexte aus rooms.php)
+🔒 Für verschlüsselte Kanäle richte zuerst die Verschlüsselung in diesem Browser ein – oder lege den Kanal in der App an.	🔒 For encrypted channels, first set up encryption in this browser – or create the channel in the app.	🔒 Pour les salons chiffrés, configure d’abord le chiffrement dans ce navigateur – ou crée le salon dans l’application.	🔒 暗号化チャンネルを使うには、まずこのブラウザで暗号化を設定するか、アプリでチャンネルを作成してください。
+Das ist kein verschlüsselter Kanal.	This is not an encrypted channel.	Ce n’est pas un salon chiffré.	これは暗号化チャンネルではありません。
+Zu viele Mitglieder für einen verschlüsselten Kanal (höchstens #).	Too many members for an encrypted channel (at most #).	Trop de membres pour un salon chiffré (# au maximum).	暗号化チャンネルのメンバーが多すぎます（最大#人）。
+Ungültige verschlüsselte Nachricht.	Invalid encrypted message.	Message chiffré non valide.	暗号化メッセージが無効です。
+Nachricht zu groß.	Message too large.	Message trop volumineux.	メッセージが大きすぎます。
+Unbekanntes Gerät – bitte den Privat-Chat einmal öffnen.	Unknown device – please open the private chat once.	Appareil inconnu – ouvre une fois la messagerie privée.	不明な端末です。一度プライベートチャットを開いてください。
+Mitglieder haben sich geändert – neue Schlüssel nötig (epoch).	Members have changed – new keys are needed (epoch).	Les membres ont changé – de nouvelles clés sont nécessaires (epoch).	メンバーが変わりました。新しい鍵が必要です (epoch)。
+Nur eigene Nachrichten.	Only your own messages.	Uniquement tes propres messages.	自分のメッセージのみです。
+Eigene Nachrichten kannst du nicht melden.	You cannot report your own messages.	Tu ne peux pas signaler tes propres messages.	自分のメッセージは通報できません。
+Bitte kurz den Grund angeben.	Please give a short reason.	Indique brièvement le motif.	理由を簡単に入力してください。
+Zeitstempel passt nicht zur Nachricht.	The timestamp does not match the message.	L’horodatage ne correspond pas au message.	タイムスタンプがメッセージと一致しません。
+Signatur ungültig – die Meldung lässt sich nicht nachprüfen.	Invalid signature – the report cannot be verified.	Signature non valide – le signalement ne peut pas être vérifié.	署名が無効なため、通報内容を検証できません。
+Schon gemeldet.	Already reported.	Déjà signalé.	すでに通報済みです。
+Gemeldet – die Signatur des Absenders ist bestätigt. Das Team sieht es sich an.	Reported – the sender’s signature is verified. The team will look at it.	Signalé – la signature de l’expéditeur est vérifiée. L’équipe va l’examiner.	通報しました。送信者の署名は確認済みです。チームが確認します。
+Nachricht nicht in diesem Kanal.	Message is not in this channel.	Ce message n’est pas dans ce salon.	このチャンネルのメッセージではありません。
+Meldung nicht gefunden.	Report not found.	Signalement introuvable.	通報が見つかりません。

@@ -167,12 +167,12 @@ function rm_sanction(int $sid, string $vrc): array {
     return $o;
 }
 /** Mitgliedschaft: member, rank (1 Mitglied, 2 Moderation, 3 Verwaltung, 4 Besitzer:in), joined */
-function rm_membership(array $who, int $sid): array {
+function rm_membership(array $who, int $sid): array {   // _gid (Konto aus der Sitzung bzw. Mitgliederliste) gilt vor der Suche über die VRChat-ID
     $vrc = strtolower((string)$who['vrc_id']);
     if ($sid === 0) return ['member' => true, 'rank' => nw_is_owner($vrc) ? 4 : (!empty($who['_mod']) ? 2 : 1), 'joined' => 0];
     $s = rm_space($sid);
     if (!$s || $s['status'] !== 'active') return ['member' => false, 'rank' => 0, 'joined' => 0];
-    $uid = rm_site_uid($vrc);
+    $uid = (int)($who['_gid'] ?? 0) ?: rm_site_uid($vrc);   // nur über die App verknüpfte VRChat-ID steht nicht in accounts
     $rank = cs_rank($s, $uid);
     $joined = (int)$s['created'];
     if ($rank && $rank < 4) { $m = cs_member($sid, $uid); $joined = (int)($m['joined'] ?? 0); }
@@ -384,7 +384,7 @@ function rm_list_x(array $who, array $seen = []): array {
     $db = rm_db(); $vrc = strtolower((string)$who['vrc_id']);
     $servers = [0];
     require_once __DIR__ . '/spaces.php';
-    $uid = rm_site_uid($vrc);
+    $uid = (int)($who['_gid'] ?? 0) ?: rm_site_uid($vrc);
     if ($uid > 0) {
         foreach (cs_list_mine($uid) as $s) if ($s['status'] === 'active' && $s['my_status'] === 'active') $servers[] = (int)$s['id'];
         $o = cs_db()->prepare("SELECT id FROM cs_spaces WHERE owner_id = ? AND status = 'active'"); $o->execute([$uid]); foreach ($o->fetchAll(PDO::FETCH_COLUMN) as $x) $servers[] = (int)$x;
@@ -483,7 +483,7 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
         $t = trim((string)($in['vrc_id'] ?? ''));
         if ($t !== '') { [$t, $tvia] = nc_resolve_target($t); if ($tvia !== '') $note = nc_cut($tvia . ($note !== '' ? ' · ' . $note : ''), 300); }   // Kennung oder @Benutzername
         $t = nx_cid_norm($t);
-        if ($t === '' && !empty($in['id'])) { $x = $r['enc'] ? rm_enc_row((int)$in['id']) : nc_post_row((int)$in['id']); if ($x && !$r['enc'] && nc_post_is18($x) && !nc_mod18($who)) $x = null; $t = $x ? strtolower((string)$x['author']) : ''; }
+        if ($t === '' && !empty($in['id'])) { $x = $r['enc'] ? rm_enc_row((int)$in['id']) : nc_post_row((int)$in['id']); if ($x && $r['enc'] && $x['room_id'] !== $r['id']) $x = null; if ($x && !$r['enc'] && nc_post_is18($x) && !nc_mod18($who)) $x = null; $t = $x ? strtolower((string)$x['author']) : ''; }
         rm_need_above($who, $sid, $t, $base);
         return $t;
     };
@@ -800,13 +800,27 @@ function rm_enc_members(array $who, int $roomId): array {
     $b = rm_base($who, $r['server']);
     return ['room' => $r['id'], 'epoch' => rm_epoch($r['id'], $members), 'joined' => $b['joined'], 'members' => array_map(fn($v) => ['vrc_id' => $v, 'devices' => $devs[$v] ?? []], $members)];
 }
+/**
+ * Mitglieder eines 🔒-Kanals (interne Kennungen), auch Konten ohne VRChat (gn_<Konto>). Apps, die solche Kennungen nicht kennen, überspringen sie.
+ * Würde nur ihretwegen die Grenze überschritten, fallen die ohne Chat-Gerät weg – sie könnten ohnehin nichts lesen.
+ */
 function rm_enc_member_ids(array $r): array {
+    require_once __DIR__ . '/ghostid.php';   // gid_ident: App und Web müssen dieselbe Liste (und Epoche) bekommen
     $ids = [];
-    foreach (rm_space_uids($r['server']) as $u) { $v = rm_vrc_of_uid($u); if ($v !== '' && (rm_perms(['vrc_id' => $v, '_mod' => false], $r) & RM_P['view'])) $ids[] = $v; }
-    $ids = array_values(array_unique($ids)); sort($ids);
+    foreach (rm_space_uids($r['server']) as $u) { $v = rm_vrc_of_uid($u, true); if ($v !== '' && (rm_perms(['vrc_id' => $v, '_mod' => false, '_gid' => $u], $r) & RM_P['view'])) $ids[] = $v; }
+    $ids = array_values(array_unique($ids)); sort($ids, SORT_STRING);
+    if (count($ids) > RM_ENC_MEMBERS) {
+        $st = rm_db()->prepare('SELECT DISTINCT vrc_id FROM chat_devices WHERE vrc_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'); $st->execute($ids);
+        $dev = array_flip(array_map('strtolower', $st->fetchAll(PDO::FETCH_COLUMN)));
+        $ids = array_values(array_filter($ids, fn($v) => !nx_gn_ok($v) || isset($dev[$v])));
+    }
     return $ids;
 }
-function rm_epoch(int $roomId, array $members): string { sort($members); return substr(hash('sha256', 'nexus-room-epoch|' . $roomId . '|' . implode(',', $members)), 0, 32); }
+/** Epoche über die öffentlichen Kennungen – aus der Prüfsumme ließe sich sonst die Konto-Nummer eines gn-Kontos erraten */
+function rm_epoch(int $roomId, array $members): string {
+    $members = array_map('nx_cid_out', $members); sort($members, SORT_STRING);
+    return substr(hash('sha256', 'nexus-room-epoch|' . $roomId . '|' . implode(',', $members)), 0, 32);
+}
 /** Chiffretext speichern. env = {v, s(Sitzung), i(Index), c(AES-256-GCM), sig(Ed25519 der Sitzung)}; epoch muss zur aktuellen Mitgliederliste passen (sonst neu verschlüsseln) */
 function rm_enc_post(array $who, int $roomId, array $in): array {
     $r = rm_enc_room($roomId);
@@ -851,8 +865,9 @@ function rm_enc_delete(array $who, int $roomId, int $id): array {
     $e = rm_enc_row($id);
     if (!$e || $e['room_id'] !== $r['id']) throw new NcError('Nachricht nicht gefunden.');
     $vrc = strtolower((string)$who['vrc_id']);
-    if ($e['author'] !== $vrc && !$a['mod']) throw new NcError('Nur eigene Nachrichten.');
-    rm_enc_remove($r, $e, $vrc);
+    $own = in_array(strtolower((string)$e['author']), er_ids($vrc), true);   // auch unter einer früheren Kennung (gn_<Konto> ↔ VRChat)
+    if (!$own && !$a['mod']) throw new NcError('Nur eigene Nachrichten.');
+    rm_enc_remove($r, $e, $own ? (string)$e['author'] : $vrc);
     return ['ok' => true, 'msg' => 'Gelöscht.'];
 }
 function rm_enc_remove(array $r, array $e, string $actor): void {
@@ -886,9 +901,16 @@ function rm_enc_report(array $who, int $roomId, array $in): array {
     $vrc = strtolower((string)$who['vrc_id']);
     $text = (string)($in['text'] ?? ''); $ts = (int)($in['ts'] ?? 0);
     $allow = !empty($in['unverified']);
-    $ok = strlen($text) <= RM_ENC_MAX && er_sig_ok(er_device_key((string)$e['device'], (string)$e['author'], (string)($in['ik_sig'] ?? '')), (string)($in['rsig'] ?? ''), rm_report_payload($r['id'], $e['mid'], $ts, $text));   // über den ganzen Text
+    $key = er_device_key((string)$e['device'], (string)$e['author'], (string)($in['ik_sig'] ?? ''));
+    $signed = fn(string $t): bool => strlen($t) <= RM_ENC_MAX && er_sig_ok($key, (string)($in['rsig'] ?? ''), rm_report_payload($r['id'], $e['mid'], $ts, $t));   // über den ganzen Text
+    $ok = $signed($text);
+    if (str_contains($text, "\r\n")) {   // Browser-Formulare machen aus „\n“ unterwegs „\r\n“
+        $lf = str_replace("\r\n", "\n", $text);
+        if (!$ok) { $ok = $signed($lf); $text = $lf; }
+    }
     if (!$ok && $deny !== '') throw new NcError($deny);
-    if ($e['author'] === $vrc) throw new NcError('Eigene Nachrichten kannst du nicht melden.');
+    $ids = er_ids($vrc);
+    if (in_array(strtolower((string)$e['author']), $ids, true)) throw new NcError('Eigene Nachrichten kannst du nicht melden.');
     $reason = nc_cut((string)($in['reason'] ?? ''), 300);
     if ($reason === '') throw new NcError('Bitte kurz den Grund angeben.');
     if (!$ok && !$allow) throw new NcError(abs($ts - $e['created'] * 1000) > 86400000 ? 'Zeitstempel passt nicht zur Nachricht.' : 'Signatur ungültig – die Meldung lässt sich nicht nachprüfen.');
@@ -898,7 +920,6 @@ function rm_enc_report(array $who, int $roomId, array $in): array {
     $cat = er_category($in['category'] ?? ''); $hint = false; $already = null;
     $team = fn(int $rid, string $why, string $content, bool $verified) => er_team_put('room', $rid, ['place' => $r['id'], 'item' => $e['id'], 'author' => $e['author'], 'reporter' => $vrc,
         'reason' => $why, 'content' => $content, 'verified' => $verified]);
-    $ids = er_ids($vrc);
     $lk = er_lock($vrc);
     try {
         $ex = er_db()->prepare('SELECT id, unverified, status, reason, plaintext, category FROM comm_room_enc_reports WHERE enc_id = ? AND reporter IN (' . er_in($ids) . ')'); $ex->execute(array_merge([$e['id']], $ids));

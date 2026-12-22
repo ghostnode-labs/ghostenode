@@ -204,9 +204,9 @@ function gid_action_raw(?array $user, string $act, array $in): array {
     $J = function (string $k) use ($in) { $v = $in[$k] ?? ''; if (is_array($v)) return $v; $v = json_decode((string)$v, true); return is_array($v) ? $v : []; };
     $on = fn() => in_array((string)($in['on'] ?? ''), ['1', 'true'], true) || ($in['on'] ?? null) === true;
     $id = nx_cid_norm((string)($in['id'] ?? ''));   // öffentliche GhostID-Kennung → gn_<Konto> (sonst unverändert, klein geschrieben)
-    if (strpos($act, 'room_') === 0) {   // Etappe 2: Chaträume im Web (inc/modules/community_rooms.php) – nur Text-Kanäle, nie 🔒, nie 18+
+    if (strpos($act, 'room_') === 0) {   // Etappe 2: Chaträume im Web (inc/modules/community_rooms.php) – Text-Kanäle (🔒 nur anlegen; Inhalt: enc_), nie 18+
         require_once __DIR__ . '/community_rooms.php';
-        return nw_room_action($who, $act, $in);
+        return nw_room_action($who + ['_preview' => !empty($user['preview'])], $act, $in);
     }
     require_once __DIR__ . '/gchooks.php';
     if (gch_prefix($act) !== '') return gch_route($who, $act, $in, (array)$user);   // enc_, album_, priv_, flog_, net_, voice_ (inc/modules/gchooks.php)

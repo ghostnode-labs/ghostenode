@@ -11,8 +11,8 @@ declare(strict_types=1);
  * community.use) und gid_action() mit act=room_….
  *
  * Was das Web zusätzlich verweigert (Regeln dieser Etappe, nur Einschränkungen):
- *  - 🔒 Ende-zu-Ende-Kanäle: nie lesen, schreiben, anheften, moderieren, melden – nur Anzeige „🔒 nur in der App“ (Browser-Krypto kommt in Etappe 6);
- *    das Web legt auch keine 🔒-Kanäle an.
+ *  - 🔒 Ende-zu-Ende-Kanäle: über die room_-Aktionen nie lesen, schreiben, anheften, moderieren, melden – dafür gibt es die enc_-Aktionen
+ *    (community_enc.php, nur Chiffretext). Anlegen nur mit angemeldetem Chat-Gerät. room_list zeigt Rechte und Zähler nur mit `e2e: 1`.
  *  - nie 18+: Beitrags-Einstufung wird auf „sfw“ erzwungen (Kanäle sind ohnehin nie 18+, rooms.php).
  *  - Moderations-Aktionen nur die Liste NW_ROOM_MOD; Bilder/Anhänge werden im Web nicht gesendet (nur Text).
  *  - Beitritt zu Community-Räumen nur über Einladungscode oder aus der öffentlichen Liste (nicht gelistete Räume nie per Raum-Nummer).
@@ -20,6 +20,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/ghostid.php';
 require_once __DIR__ . '/rooms.php';
 require_once __DIR__ . '/spaces.php';
+require_once __DIR__ . '/gchooks.php';
 
 /** Moderations-Aktionen, die das Web an rm_mod() weiterreicht (report_done gehört zu 🔒-Meldungen und fehlt bewusst) */
 const NW_ROOM_MOD = ['queue', 'delete', 'approve', 'hide', 'timeout', 'ban', 'unban', 'kick', 'pin', 'unpin', 'slow'];
@@ -43,20 +44,21 @@ function nw_room_head(array $r): array { return ['id' => $r['id'], 'server' => $
 /** Zugriff für die Anzeige (Rechte kommen aus rm_access – das Web zeigt nur an, der Server prüft bei jeder Aktion neu) */
 function nw_room_access(array $a): array { return ['write' => $a['write'], 'mod' => $a['mod'], 'why' => $a['why'], 'perms' => rm_bitnames((int)$a['perms'])]; }
 
-/** Übersicht: Server → Kategorien → Kanäle (rm_list). 🔒-Kanäle erscheinen nur als Name mit Schloss – ohne Zähler, ohne Schreib-/Mod-Rechte */
+/** Übersicht: Server → Kategorien → Kanäle (rm_list). 🔒-Kanäle erscheinen nur als Name mit Schloss; mit `e2e: 1` (Ansicht mit Browser-Krypto) wie die anderen */
 function nw_room_list(array $who, array $in): array {
     $seen = [];
     foreach (nw_room_arr($in, 'seen') as $k => $v) if (count($seen) < 300) $seen[(string)(int)$k] = max(0, (int)$v);
     $L = rm_list($who, $seen);
-    $cut = function (array $c): array {
-        if (!$c['enc']) return $c;
+    $e2e = in_array((string)($in['e2e'] ?? ''), ['1', 'true'], true);
+    $cut = function (array $c) use ($e2e): array {
+        if (!$c['enc'] || $e2e) return $c;
         return ['id' => $c['id'], 'server' => $c['server'], 'name' => $c['name'], 'topic' => '', 'type' => $c['type'], 'enc' => true, 'category' => $c['category'], 'position' => $c['position'],
             'can_write' => false, 'mod' => false, 'unread' => 0, 'mention' => false, 'perms' => []];
     };
     foreach ($L['servers'] as &$s) $s['channels'] = array_map($cut, $s['channels']);
     unset($s);
     $L['rooms'] = array_map($cut, $L['rooms']);
-    unset($L['limits']['enc_members']);
+    if (!$e2e) unset($L['limits']['enc_members']);
     return $L + ['me' => (string)$who['vrc_id']];
 }
 
@@ -145,11 +147,20 @@ function nw_room_audit(array $who, array $in): array { return rm_audit_list($who
 function nw_room_info(array $who, array $in): array { return rm_server_info($who, (int)($in['server'] ?? 0)); }
 function nw_room_category_save(array $who, array $in): array { return rm_category_save($who, (int)($in['server'] ?? 0), $in); }
 function nw_room_category_delete(array $who, array $in): array { return rm_category_delete($who, (int)($in['server'] ?? 0), (int)($in['id'] ?? 0)); }
-/** Kanal anlegen/ändern – im Web nie als 🔒 (Schlüssel gibt es nur in der App) */
+/** Kanal anlegen/ändern – neu als 🔒 nur, wenn diese Person ein angemeldetes Chat-Gerät hat (sonst könnte sie ihn selbst nicht lesen) */
 function nw_room_channel_save(array $who, array $in): array {
-    if (!empty($in['enc']) && !in_array((string)$in['enc'], ['0', 'false'], true)) throw new GidError('🔒 verschlüsselte Kanäle legst du in der App an – im Web gibt es nur Text-Kanäle.');
+    $enc = !empty($in['enc']) && !in_array((string)$in['enc'], ['0', 'false'], true);
     unset($in['enc']);
-    return rm_channel_save($who, (int)($in['server'] ?? 0), $in);
+    $sid = (int)($in['server'] ?? 0);
+    if ($enc && (int)($in['id'] ?? 0) === 0) {
+        gch_need_real(['preview' => $who['_preview'] ?? false]);
+        if ($sid > 0) {   // der GhostNode-Server lehnt 🔒 in rm_channel_save ab
+            $st = rm_db()->prepare('SELECT COUNT(*) FROM chat_devices WHERE vrc_id = ?'); $st->execute([strtolower((string)$who['vrc_id'])]);
+            if (!(int)$st->fetchColumn()) throw new GidError('🔒 Für verschlüsselte Kanäle richte zuerst die Verschlüsselung in diesem Browser ein – oder lege den Kanal in der App an.');
+        }
+        $in['enc'] = 1;
+    }
+    return rm_channel_save($who, $sid, $in);
 }
 function nw_room_channel_delete(array $who, array $in): array { return rm_channel_delete($who, (int)($in['id'] ?? 0)); }
 function nw_room_role_save(array $who, array $in): array { $in['perms'] = nw_room_arr($in, 'perms'); return rm_role_save($who, (int)($in['server'] ?? 0), $in); }
