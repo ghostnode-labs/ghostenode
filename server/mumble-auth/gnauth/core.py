@@ -18,6 +18,10 @@ log = logging.getLogger('gnauth')
 SUPERUSER = 'SuperUser'
 UID_OFFSET_DEFAULT = 1000000
 EVENT_GROUP = 'gn_ev_'       # Event-Räume: endet das Event, trifft das nur, wer in diesem Raum sitzt
+# Code für ein gewöhnliches Mumble-Programm (Webseite: inc/modules/voiceext.php). Die Gruppe steht nur im Token, nie im Abgleich. An ihr – nicht an
+# der fälschbaren Programm-Kennung – wird die Sitzung als „fremdes Programm“ erkannt
+EXT_GROUP = 'gn_ext'
+ADULT_GROUP = 'gn_v18'       # in fremden Programmen nie: dort gibt es keinen Notschalter
 
 # Rechte-Bits aus der Slice-Datei von mumble-server (MumbleServer.ice / Murmur.ice, „Permission…“-Konstanten)
 P_WRITE = 0x01
@@ -63,9 +67,14 @@ def is_nexus(release):
     return r.startswith('vrc nexus') or r.startswith('ghostvoice web')
 
 
-def foreign_allowed(groups, policy):
-    """Fremde Mumble-Programme: nur Besitzer/Admin (gn_admin) – und nur, wenn die Webseite das nicht ganz verbietet ('none')."""
-    return policy != 'none' and 'gn_admin' in (groups or ())
+def foreign_allowed(groups, policy, ext_off=False):
+    """Fremde Mumble-Programme (auch jede Sitzung mit gn_ext). policy 'none': niemand. Nie mit gn_v18, auch nicht Admins.
+    Admins (gn_admin) wie bisher; sonst nur mit Code (gn_ext) bei 'members'. ext_off (Not-Aus, Wartung, Regel) sperrt alle Code-Sitzungen."""
+    groups = groups or ()
+    ext = EXT_GROUP in groups
+    if policy == 'none' or ADULT_GROUP in groups or (ext and ext_off):
+        return False
+    return 'gn_admin' in groups or (ext and policy == 'members')
 
 
 def root_acl():
@@ -128,7 +137,8 @@ class Core:
         self.uid_offset = UID_OFFSET_DEFAULT
         self.enabled = True
         self.foreign_policy = 'admin'
-        self.users = {}                        # GhostNode-ID → {'active': bool, 'groups': [...]} aus dem letzten Abgleich
+        self.ext_off = False
+        self.users = {}                        # GhostNode-ID → {'active': bool, 'groups': [...], 'ext': bool} aus dem letzten Abgleich
         self.synced = False
         self.sessions = {}                     # Mumble-user_id → Gruppen beim Anmelden (aus dem Token)
         self.names = {}                        # vergebener Anzeigename (casefold, wie murmur ohne Groß/Klein) → Mumble-user_id
@@ -151,11 +161,14 @@ class Core:
             if isinstance(u, dict) and isinstance(u.get('uid'), int):
                 on = u.get('active') is True
                 # stale: die Webseite kann die Rechte gerade nicht lesen → groups None = nicht vergleichen, der Stand der Anmeldung gilt weiter
-                users[u['uid']] = {'active': on, 'groups': None if on and u.get('stale') is True else tk.clean_groups(u.get('groups')) if on else []}
+                users[u['uid']] = {'active': on, 'groups': None if on and u.get('stale') is True else tk.clean_groups(u.get('groups')) if on else [],
+                                   'ext': u.get('ext') is not False}
         off = srv.get('uid_offset')
         with self._lock:
             self.enabled = srv.get('enabled') is True
-            self.foreign_policy = 'none' if srv.get('foreign_clients') == 'none' else 'admin'
+            policy = srv.get('foreign_clients')
+            self.foreign_policy = policy if policy in ('none', 'members') else 'admin'
+            self.ext_off = srv.get('ext_off') is True
             if isinstance(off, int) and not isinstance(off, bool) and off >= 1000:
                 self.uid_offset = off
             self.users = users
@@ -183,6 +196,11 @@ class Core:
             if u is not None and not u['active']:
                 log.info('Anmeldung abgelehnt (Konto %d): gesperrt', uid)
                 return -1, '', []
+            # Code für ein fremdes Programm gerade nicht erlaubt: vor dem Einlösen ablehnen (auch vor dem ersten Abgleich – fail closed)
+            claimed = tk.clean_groups(p.get('groups'))
+            if EXT_GROUP in claimed and not foreign_allowed([g for g in claimed if g != ADULT_GROUP], self.foreign_policy, self.ext_off):
+                log.info('Anmeldung abgelehnt (Konto %d): andere Mumble-Programme nicht freigegeben', uid)
+                return -1, '', []
             self._prune(now)
             if jti in self._seen:
                 log.warning('Anmeldung abgelehnt (Konto %d): Token schon benutzt', uid)
@@ -199,6 +217,8 @@ class Core:
             log.info('Anmeldung abgelehnt (Konto %d): Token von der Webseite nicht bestätigt', uid)
             return -1, '', []
         groups = tk.clean_groups(p.get('groups'))
+        if EXT_GROUP in groups:                # die Webseite stellt beides nie zusammen aus – hier noch einmal, denn das entscheidet über 18+
+            groups = [g for g in groups if g != ADULT_GROUP]
         mid = offset + uid
         with self._lock:
             disp = self._free_name(tk.clean_name(p.get('name')) or 'gn-%d' % uid, mid, uid)
@@ -307,7 +327,7 @@ class Core:
         if user.userid == 0:
             return None                                       # SuperUser (Notfall-Verwaltung)
         with self._lock:
-            offset, enabled, policy, synced = self.uid_offset, self.enabled, self.foreign_policy, self.synced
+            offset, enabled, policy, synced, ext_off = self.uid_offset, self.enabled, self.foreign_policy, self.synced, self.ext_off
             gid = user.userid - offset
             sync_u = self.users.get(gid) if user.userid >= offset else None
             auth_g = self.sessions.get(user.userid)
@@ -319,11 +339,17 @@ class Core:
         if sync_u is not None and not sync_u['active']:
             return 'Zugang entzogen.'
         groups = auth_g if auth_g is not None else (sync_u and sync_u['groups'] or [])
-        if not is_nexus(user.release) and not foreign_allowed(groups, policy):
-            return 'Bitte mit VRC Nexus verbinden (andere Mumble-Programme nur für Admins).'
+        ext = EXT_GROUP in groups
+        # Ohne ersten Abgleich (Neustart, Webseite weg) ist die Regel unbekannt: laufende Code-Sitzungen bleiben, neue scheitern oben
+        if (ext and synced) or (not ext and not is_nexus(user.release)):
+            if ext and sync_u is not None and not sync_u['ext'] and not newer:
+                return 'Dein Zugang für andere Mumble-Programme wurde entzogen.'
+            # nur was die Sitzung beim Anmelden bekam, zählt für die 18+-Regel (ohne Token-Stand trennt ohnehin unverifiable())
+            if not foreign_allowed(groups if auth_g is not None else [g for g in groups if g != ADULT_GROUP], policy, ext_off):
+                return 'Bitte mit VRC Nexus verbinden (dieses Mumble-Programm ist für dich gerade nicht freigegeben).'
         # Token jünger als der letzte Abgleich (gerade beigetreten oder zugesagt und neu verbunden): erst der nächste kann etwas darüber sagen
         if auth_g is not None and sync_u is not None and sync_u['groups'] is not None and not newer:
-            lost = [g for g in auth_g if g not in sync_u['groups']]
+            lost = [g for g in auth_g if g not in sync_u['groups'] and g != EXT_GROUP]
             if any(not g.startswith(EVENT_GROUP) for g in lost):
                 return 'Deine Rechte haben sich geändert – bitte neu verbinden.'
             groups = [g for g in groups if g not in lost]

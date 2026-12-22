@@ -3,6 +3,10 @@
 // GhostCommunity: Ansicht „Sprachräume“ (gchooks.php). „Wer ist da?“ füllt assets/js/gc-voice.js über voice_who (inc/modules/gcvoice.php),
 // die Wahl des Namens läuft über priv_set (voice_show). Der Sprachraum im Browser folgt darunter aus community.php.
 $gvPrev = !empty($me['preview']);
+// „Code für Mumble-Programm“: nur, wenn die Regel der Sprachräume es diesem Konto erlaubt – sonst steht nichts davon in der Seite
+require_once __DIR__ . '/../../modules/voiceext.php';
+$gvExt = false;
+try { $gvExt = vx_visible($me); } catch (Throwable $e) { error_log('voiceext: ' . get_class($e)); }
 ?>
 <?php if ($gvPrev): ?><div class="gc-card sz-xl"><div class="bd"><p role="status">„Ansicht als Rolle“: Du siehst nur die Zahlen für diese Rolle, keine Namen.</p></div></div><?php endif; ?>
 <div class="gc-card sz-m" id="a-voice" tabindex="-1" aria-labelledby="gv-h1"><div class="bd">
@@ -33,3 +37,29 @@ $gvPrev = !empty($me['preview']);
     <li>Die Liste erneuert sich alle 15 Sekunden, solange die Seite sichtbar ist.</li>
   </ul>
 </div></div>
+<?php if ($gvExt): ?>
+<div class="gc-card sz-xl gv-ext" id="gvExt" aria-labelledby="gv-h4"><div class="bd">
+  <h3 id="gv-h4"><span aria-hidden="true">🔑</span> Code für Mumble-Programm</h3>
+  <p class="muted">Für ein gewöhnliches Mumble-Programm, z. B. unter Linux oder auf dem iPhone. Der Code gilt 5 Minuten und für eine Anmeldung.</p>
+  <ul class="gc-list">
+    <li>Nach jeder Trennung brauchst du einen neuen Code.</li>
+    <li>Pro Konto geht nur eine Verbindung: Verbindest du dich mit Mumble, wird deine Verbindung in VRC Nexus oder im Browser getrennt – und umgekehrt.</li>
+    <li>In Mumble fragt das Programm nach dem Passwort: Dort fügst du den Code ein. Ist Mumble schon mit dem Server verbunden, trenne zuerst.</li>
+    <li>Aufnehmen nur mit Zustimmung aller.</li>
+    <li>18+-Räume gibt es in fremden Programmen nie.</li>
+  </ul>
+  <p><button type="button" class="btn" id="gvxGet">Code holen</button></p>
+  <p id="gvxState" role="status" aria-live="polite"></p>
+  <div id="gvxOut" hidden>
+    <dl class="gv-dl">
+      <dt id="gvxL1">Server</dt><dd><input type="text" id="gvxHost" readonly aria-labelledby="gvxL1" data-no-i18n><button type="button" class="btn" data-copy="gvxHost" aria-describedby="gvxL1">Kopieren</button></dd>
+      <dt id="gvxL2">Port</dt><dd><input type="text" id="gvxPort" readonly aria-labelledby="gvxL2" data-no-i18n><button type="button" class="btn" data-copy="gvxPort" aria-describedby="gvxL2">Kopieren</button></dd>
+      <dt id="gvxL3">Benutzername</dt><dd><input type="text" id="gvxUser" readonly aria-labelledby="gvxL3" data-no-i18n><button type="button" class="btn" data-copy="gvxUser" aria-describedby="gvxL3">Kopieren</button></dd>
+      <dt id="gvxL4">Code (Passwort)</dt><dd><input type="text" id="gvxPass" readonly aria-labelledby="gvxL4" autocomplete="off" spellcheck="false" data-no-i18n><button type="button" class="btn btn-gold" data-copy="gvxPass" aria-describedby="gvxL4">Kopieren</button></dd>
+    </dl>
+    <p class="muted" id="gvxLeft"></p>
+    <p><button type="button" class="btn" id="gvxOpen">In Mumble öffnen</button></p>
+    <p class="muted">Klappt „In Mumble öffnen“ nicht, kopiere die Angaben von Hand.</p>
+  </div>
+</div></div>
+<?php endif; ?>

@@ -35,7 +35,7 @@ const GC_BIN_MIME = ['application/octet-stream', 'image/png', 'image/jpeg', 'ima
 const GC_VIEW_JS = [
     'rooms' => ['gc-e2e-bridge.js', 'gc-roomcrypt.js'],
     'albums' => ['gc-e2e-bridge.js', 'gc-imgstrip.js', 'gc-albumcrypt.js', 'community-albums.js'],
-    'friendlog' => ['gc-friendlog.js'], 'network' => ['gc-net.js'], 'voice' => ['gc-voice.js'], 'together' => ['gc-together.js'],
+    'friendlog' => ['gc-friendlog.js'], 'network' => ['gc-net.js'], 'voice' => ['gc-voice.js', 'gc-voice-ext.js'], 'together' => ['gc-together.js'],
 ];
 const GC_HOOKS = [
     'follow' => [['gcfriendlog.php', 'gf_on_follow']],

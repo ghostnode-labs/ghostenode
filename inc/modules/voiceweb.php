@@ -96,10 +96,15 @@ function vw_token_verify(string $tok, string $secret, string $aud, ?int $now = n
  * $laufend = Prüfung einer BESTEHENDEN Verbindung (vw_check): Was sich gerade nicht prüfen lässt, trennt nicht; lesbare Gründe trennen immer.
  */
 function vw_blocked(?array $user, bool $laufend = false): string {
+    if (($why = vw_gate($user, 'community.use', $laufend)) !== '') return $why;
+    return vw_enabled() ? '' : 'Der Sprachraum im Browser ist gerade ausgeschaltet.';
+}
+/** Die Prüfungen, die für jeden Weg in die Sprachräume von außerhalb der App gelten (Browser, Code für Mumble-Programme: voiceext.php) */
+function vw_gate(?array $user, string $perm, bool $laufend = false): string {
     if (!$user || empty($user['id'])) return 'Bitte anmelden.';
     if (empty($user['active']) || (function_exists('user_expired') && user_expired($user))) return 'Dein Konto ist gesperrt.';
     $perms = (array)($user['permissions'] ?? []);
-    if (!in_array('community.use', $perms, true)) return 'Dafür fehlt dir das Recht „GhostCommunity“.';
+    if (!in_array($perm, $perms, true)) return $perm === 'voice.admin' ? 'Dafür fehlt dir das Recht „Sprachräume verwalten“.' : 'Dafür fehlt dir das Recht „GhostCommunity“.';
     try { require_once __DIR__ . '/bans.php'; if (ban_user_banned((int)$user['id'])) return 'Dein Konto ist gesperrt.'; }
     catch (Throwable $e) { if (!$laufend) return 'Sperrliste nicht lesbar – bitte später noch einmal.'; }   // neu: fail closed
     require_once __DIR__ . '/gcvoice.php';
@@ -113,7 +118,6 @@ function vw_blocked(?array $user, bool $laufend = false): string {
     if (vw_panic()) return 'Der Not-Aus der Webseite ist aktiv – der Sprachraum ist gerade geschlossen.';
     if (vw_maintenance() && !in_array('admin.access', $perms, true)) return 'Wartung – der Sprachraum ist gerade geschlossen.';
     if (!vo_on('enabled')) return 'Die Sprachräume sind gerade ausgeschaltet.';
-    if (!vw_enabled()) return 'Der Sprachraum im Browser ist gerade ausgeschaltet.';
     return '';
 }
 

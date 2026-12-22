@@ -15,3 +15,13 @@
 .gc-card .gv-hint { padding: 8px 10px; border-left: 3px solid var(--accent-gold); font-size: .85rem; }
 #gvSaved:empty, #gvState:empty { margin: 0; }   /* bleiben im Baum: ein erst eingeblendeter Status wird oft nicht vorgelesen */
 @media (pointer: coarse) { .gv-row .btn, .gv-show label { min-height: 44px; } }
+/* „Code für Mumble-Programm“ (assets/js/gc-voice-ext.js) */
+.gv-dl { display: grid; grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr); gap: 8px 12px; align-items: center; margin: 0 0 8px; }
+.gv-dl dt { font-size: .85rem; color: var(--text-muted); }
+.gv-dl dd { display: flex; gap: 8px; margin: 0; min-width: 0; }
+.gv-dl input { flex: 1 1 auto; min-width: 0; min-height: 28px; padding: 4px 8px; font: .85rem/1.4 ui-monospace, monospace; color: var(--text-main); background: transparent; border: 1px solid var(--border-color); }
+.gv-ext .btn { min-height: 28px; font-size: .8rem; }
+.gv-ext .btn:focus-visible, .gv-dl input:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+#gvxState:empty { margin: 0; }
+@media (max-width: 560px) { .gv-dl { grid-template-columns: minmax(0, 1fr); gap: 4px; } .gv-dl dd { margin-bottom: 8px; } }
+@media (pointer: coarse) { .gv-ext .btn, .gv-dl input { min-height: 44px; } }

@@ -25,6 +25,7 @@ require_once __DIR__ . '/webapi.php';   // WaError, wa_permissions, nw_rate_over
 
 const VO_SCHEMA = '3';
 const VO_TTL = 120;                   // Sekunden, die ein Sprach-Token gilt
+const VO_EXT_TTL = 300;               // … als Code für ein Mumble-Programm (voiceext.php; der Dienst lehnt über 600 s ab, token.py MAX_TTL)
 const VO_UID_OFFSET = 1000000;        // Mumble-user_id = Versatz + GhostNode-ID (keine Kollision mit SuperUser/Registrierungen)
 const VO_SYNC_WINDOW = 300;           // erlaubte Uhrabweichung beim Abgleich (Sekunden)
 const VO_PAYLOAD_MAX = 2900;          // Länge des base64url-Payloads (App prüft ≤ 3000)
@@ -464,7 +465,10 @@ function vo_need_app(?array $key): array {
     return $key[1];
 }
 
-/** $opt['no_adult']: ohne gn_v18 (GhostVoice Web – der Browser-Sprachraum ist nie 18+, auch wenn die Brücke verschoben würde) */
+/**
+ * $opt['no_adult']: ohne gn_v18 (GhostVoice Web – der Browser-Sprachraum ist nie 18+, auch wenn die Brücke verschoben würde).
+ * $opt['ext']: Code für ein gewöhnliches Mumble-Programm (voiceext.php): Gruppe gn_ext, 300 s, immer ohne gn_v18.
+ */
 function vo_issue(array $user, array $opt = []): array {
     vo_schema();
     $secret = vo_secret('auth');
@@ -483,9 +487,12 @@ function vo_issue(array $user, array $opt = []): array {
     $now = time();
     $jti = vo_b64u(random_bytes(16));
     $groups = $ctx['groups'];
-    if (!empty($opt['no_adult'])) { $groups = array_values(array_diff($groups, ['gn_v18'])); $ctx['v18'] = false; }
+    $ext = !empty($opt['ext']);
+    $ttl = $ext ? VO_EXT_TTL : VO_TTL;
+    if ($ext) $groups[] = 'gn_ext';
+    if ($ext || !empty($opt['no_adult'])) { $groups = array_values(array_diff($groups, ['gn_v18'])); $ctx['v18'] = false; }
     // Payload begrenzen: zuerst VRChat-Gruppen, dann Club-Gruppen weglassen (weniger Zugang, nie mehr)
-    $mk = fn(array $g) => ['v' => 1, 'uid' => $uid, 'name' => $ctx['name'], 'groups' => array_values($g), 'iat' => $now, 'exp' => $now + VO_TTL, 'jti' => $jti, 'aud' => $host];
+    $mk = fn(array $g) => ['v' => 1, 'uid' => $uid, 'name' => $ctx['name'], 'groups' => array_values($g), 'iat' => $now, 'exp' => $now + $ttl, 'jti' => $jti, 'aud' => $host];
     $len = fn(array $g) => strlen(vo_b64u((string)json_encode($mk($g), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)));
     $dropped = 0;
     foreach (['gn_vrcg_', 'gn_club_', 'gn_ev_'] as $pre) {
@@ -494,9 +501,9 @@ function vo_issue(array $user, array $opt = []): array {
     if ($len($groups) > VO_PAYLOAD_MAX) throw new VoError('Zu viele Gruppen für ein Sprach-Token.', 500);
     $tok = vo_token_make($mk($groups), $secret);
     vo_db()->prepare('INSERT INTO voice_tokens (jti_hash, user_id, host, created, expires, used, used_at) VALUES (?, ?, ?, ?, ?, 0, 0)')
-        ->execute([hash('sha256', $jti), $uid, $host, $now, $now + VO_TTL]);
-    vo_audit($uid, 'token', 'Sprach-Zugang für ' . $host . ' (' . count($groups) . ' Gruppen' . ($ctx['v18'] ? ', 18+' : '') . ($dropped ? ', ' . $dropped . ' weggelassen' : '') . ')');
-    return ['host' => $host, 'port' => vo_port(), 'username' => $ctx['login'], 'password' => $tok, 'expires' => $now + VO_TTL, 'ttl' => VO_TTL, 'panic_default' => vo_panic_default()];
+        ->execute([hash('sha256', $jti), $uid, $host, $now, $now + $ttl]);
+    vo_audit($uid, 'token', 'Sprach-Zugang für ' . $host . ' (' . count($groups) . ' Gruppen' . ($ctx['v18'] ? ', 18+' : '') . ($ext ? ', Mumble-Programm' : '') . ($dropped ? ', ' . $dropped . ' weggelassen' : '') . ')');
+    return ['host' => $host, 'port' => vo_port(), 'username' => $ctx['login'], 'password' => $tok, 'expires' => $now + $ttl, 'ttl' => $ttl, 'panic_default' => vo_panic_default()];
 }
 function vo_last_with(array $list, string $prefix): ?int { for ($i = count($list) - 1; $i >= 0; $i--) if (strpos($list[$i], $prefix) === 0) return $i; return null; }
 
@@ -558,12 +565,15 @@ function vo_sync_export(): array {
                       'require' => array_merge($adult ? ['gn_v18'] : [], $c['kind'] === 'event' && ctype_digit($c['ref']) ? ['gn_ev_' . $c['ref']] : [])]];
     }
     $users = [];
+    require_once __DIR__ . '/nexuscomm.php';
     $st = vo_db()->prepare('SELECT DISTINCT user_id FROM voice_tokens WHERE created > ? ORDER BY user_id LIMIT 500');
     $st->execute([time() - 86400]);
     // dazu alle Anwesenden: wer länger verbunden ist, als sein Token in der Liste bleibt, muss weiter geprüft werden – und alle mit Sprach-Sperre,
     // damit sie auch nach einem Neustart des Dienstes oder ohne „live“ beim ersten Abgleich greift
     require_once __DIR__ . '/gcvoice.php';
     $here = gv_presence(); $locked = gv_locked_uids();
+    require_once __DIR__ . '/voiceext.php';
+    $members = vx_policy() === 'members';
     foreach (array_unique(array_merge(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)), array_keys($here), array_keys($locked))) as $uid) {
         $u = site_db()->prepare('SELECT * FROM users WHERE id = ?'); $u->execute([(int)$uid]);
         $row = $u->fetch(PDO::FETCH_ASSOC);
@@ -572,13 +582,16 @@ function vo_sync_export(): array {
         // Rechte gerade nicht lesbar (Community-DB gestört): „stale“ = der Dienst prüft weiter gegen den Stand der Anmeldung und trennt nicht (core.py).
         // Nur wer in einem 18+-Kanal ist, geht den strengen Weg: ohne lesbare Freigabe kein 18+.
         $stale = $ctx && $ctx['unreadable'] && !(($c = $all[$here[(int)$uid]['channel_id'] ?? 0] ?? null) && vo_is_adult($c, $all));
-        $users[] = ['uid' => (int)$uid, 'mumble_uid' => VO_UID_OFFSET + (int)$uid, 'active' => $active, 'name' => $ctx['name'] ?? '', 'groups' => $ctx['groups'] ?? []] + ($stale ? ['stale' => true] : []);
+        // „ext“: false = dieses Konto darf (nicht mehr) per Code in einem fremden Programm sein (Recht, Community-Sperre, Bann). Nicht lesbar →
+        // nicht melden (trennt niemanden). Bei „nur Admins“ genügt die Prüfung der Admins: alle anderen trennt schon die Regel.
+        $noExt = $ctx && vx_policy() !== 'none' && ($members || $ctx['admin']) && ($full = user_load((int)$uid)) && nc_person_cached(fn() => vx_blocked($full, true)) !== '';
+        $users[] = ['uid' => (int)$uid, 'mumble_uid' => VO_UID_OFFSET + (int)$uid, 'active' => $active, 'name' => $ctx['name'] ?? '', 'groups' => $ctx['groups'] ?? []] + ($stale ? ['stale' => true] : []) + ($noExt ? ['ext' => false] : []);
     }
     $s = vo_settings();
     vo_set(['last_sync' => (string)time()]);
     return ['v' => 1, 'time' => $t0,
         'server' => ['enabled' => vo_on('enabled'), 'host' => vo_host(), 'port' => vo_port(), 'welcome' => (string)$s['welcome'], 'bandwidth' => max(8000, min(320000, (int)$s['bandwidth'])),
-                     'max_users' => max(1, min(5000, (int)$s['max_users'])), 'guests' => VO_GUESTS, 'foreign_clients' => $s['foreign_clients'] === 'none' ? 'none' : 'admin',
+                     'max_users' => max(1, min(5000, (int)$s['max_users'])), 'guests' => VO_GUESTS, 'foreign_clients' => vx_policy(), 'ext_off' => vx_off(),
                      'token_ttl' => VO_TTL, 'uid_offset' => VO_UID_OFFSET, 'panic_default' => vo_panic_default()],
         'groups' => vo_group_labels(), 'channels' => $ch, 'users' => $users];
 }

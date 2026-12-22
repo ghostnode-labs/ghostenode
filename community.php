@@ -34,6 +34,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !isset($_POST['gcweb']) && 
         if ((string)($_POST['act'] ?? '') === 'voiceweb_token') {   // 🎙 Sprachraum (Test): Einmal-Token für die Brücke (inc/modules/voiceweb.php)
             require_once __DIR__ . '/inc/modules/voiceweb.php';
             $out = vw_issue($me, (int)($_POST['channel'] ?? 0));
+        } elseif ((string)($_POST['act'] ?? '') === 'voiceext_code') {   // 🎙 Code für ein Mumble-Programm (inc/modules/voiceext.php); Antwort no-store, der Code wird nirgends gespeichert
+            require_once __DIR__ . '/inc/modules/voiceext.php';
+            $out = vx_issue($me);
         } elseif ((string)($_POST['act'] ?? '') === 'voiceweb_channels') {   // Kanalbaum zur Auswahl (nur freigegebene Kanäle, nie 18+)
             require_once __DIR__ . '/inc/modules/voiceweb.php';
             $out = vw_channels($me);

@@ -45,7 +45,7 @@ function vm_person(array $me, array $sight, array $u, array $p): string {
         . ' <span class="muted vm-since">seit ' . e(date(date('Ymd', $p['since']) === date('Ymd') ? 'H:i' : 'd.m. H:i', $p['since'])) . '</span></div>';
     if (!empty($me['preview'])) return $h . '</li>';
     if (!vm_can_target($me, $uid)) return $h . '<p class="muted vm-note">' . ($uid === (int)$me['id'] ? 'Das bist du.' : 'Keine Aktionen: Besitzerin oder gleich hohe bzw. höhere Rolle.') . '</p></li>';
-    $moves = $p['client'] === 'web' ? [] : vm_move_targets($sight, $uid, $p['channel_id']);
+    $moves = $p['client'] === 'web' ? [] : vm_move_targets($sight, $uid, $p['channel_id'], $p['client']);
     $h .= '<details><summary>Aktionen<span class="vm-sr"> für ' . $name . '</span></summary>' . vm_form_open($uid)
         . '<label>Grund (Pflicht, 3–200 Zeichen)<input type="text" name="reason" minlength="3" maxlength="200" required autocomplete="off"></label>'
         . '<p class="muted vm-note">Beim Hinauswerfen und Sperren sieht die Person den Grund. Bei „Nachricht“ ist er die Nachricht. „Stumm“ gilt nur bis zum Neuverbinden – länger wirkt nur die Sprach-Sperre.</p>'

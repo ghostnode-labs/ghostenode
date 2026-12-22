@@ -76,12 +76,13 @@ function vm_present(array $sight): array {
 }
 
 /** Kanäle, in die $uid verschoben werden kann: sichtbar für die Moderation UND von der Zielperson betretbar → [id => Name] */
-function vm_move_targets(array $sight, int $uid, int $current): array {
+function vm_move_targets(array $sight, int $uid, int $current, string $client = ''): array {
     $u = vm_user($uid);
     if (!$u) return [];
     $ctx = vo_user_ctx($u);
     $out = [];
-    foreach (vo_visible($ctx['groups'], $ctx['v18'], $ctx['admin']) as $c) {
+    // fremde Programme bekommen nie 18+ (auch nicht durch Verschieben; der Dienst lehnt es ebenfalls ab)
+    foreach (vo_visible($ctx['groups'], $ctx['v18'] && $client !== 'mumble', $ctx['admin']) as $c) {
         if ((int)$c['id'] !== $current && (int)$c['mumble_id'] >= 0 && isset($sight['seen'][(int)$c['id']])) $out[(int)$c['id']] = (string)$c['name'];
     }
     return $out;
@@ -173,7 +174,7 @@ function vm_act(array $me, array $in): string {
     if ($op === 'move') {
         if ($p['client'] === 'web') throw new InvalidArgumentException('Im Browser ist Verschieben nicht möglich – die Sitzung würde enden.');
         $to = (int)($in['channel'] ?? 0);
-        if (!isset(vm_move_targets($sight, $uid, $src)[$to])) throw new InvalidArgumentException('In diesen Kanal kann die Person nicht verschoben werden.');
+        if (!isset(vm_move_targets($sight, $uid, $src, $p['client'])[$to])) throw new InvalidArgumentException('In diesen Kanal kann die Person nicht verschoben werden.');
         $adult = $adult || vm_is_adult($sight, $to);
         $id = vm_command($by, 'move', $uid, $p['session'], $to, $src, $reason, $adult);
         vm_log($me, $op, $uid, 'Befehl #' . $id, $reason, $adult);

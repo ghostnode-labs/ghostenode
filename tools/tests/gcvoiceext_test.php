@@ -1,0 +1,158 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Tests: GhostVoice V5 „Code für Mumble-Programm“ (inc/modules/voiceext.php, voice_sync, Karte in der Ansicht „Sprachräume“): Einstellung je
+ * Wert, Rechte, „Ansicht als Rolle“, Sperren, nie 18+, 300 s, einmalig, Begrenzung, Abgleich (ext_off, ext), Verschieben, kein Code im HTML/Protokoll.
+ * Nur Attrappen: Wegwerf-Ordner bzw. -Datenbank, erfundene Konten, Test-Schlüssel. Kein Mumble-Server, kein Netz.
+ *   php tools/tests/gcvoiceext_test.php      (SQLite)      php tools/ci/my.php tools/tests/gcvoiceext_test.php   (MySQL/MariaDB)
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require_once __DIR__ . '/_2fa.php';
+$root = dirname(__DIR__, 2);
+$tmp = sys_get_temp_dir() . '/gnvx-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$AUTH = 'test-auth-' . bin2hex(random_bytes(24));
+foreach (['GN_VOICE_AUTH_SECRET' => $AUTH, 'GN_VOICE_HOST' => 'voice.test.invalid', 'GN_VOICE_KEYS_FILE' => $tmp . '/none.json'] as $k => $v) putenv("$k=$v");
+test_2fa_boot($tmp);
+ob_start();
+require $root . '/inc/core/pages.php';
+require_once $root . '/inc/core/accounts.php';
+require_once $root . '/inc/core/webauthn.php';
+require_once $root . '/inc/admin/server_tab.php';
+require_once $root . '/inc/modules/voice.php';
+require_once $root . '/inc/modules/voiceext.php';
+require_once $root . '/inc/modules/vrchat.php';
+require_once $root . '/inc/modules/clubs.php';
+require_once $root . '/inc/modules/gchooks.php';
+require_once $root . '/inc/modules/ghostid.php';
+require_once $root . '/inc/admin/voice_tab.php';
+require_once $root . '/inc/admin/voicemod_tab.php';
+ob_end_flush();
+
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
+function err(callable $f): array { try { $f(); } catch (WaError $e) { return [$e->status, $e->getMessage()]; } catch (Throwable $e) { return [-1, get_class($e) . ': ' . $e->getMessage()]; } return [0, '']; }
+$engine = db_is_mysql() ? 'MySQL' : 'SQLite';
+$db = site_db(); acc_schema(); vo_schema(); cl_db(); vrc_gid_merges_schema(); nc_db();
+
+$PW = 'Test-Passwort-123!'; $tag = bin2hex(random_bytes(3));
+$owner = auth_create('vxown' . $tag, $PW, 1, 'Zora Besitzerin');
+$role = function (string $name, array $perms) use ($db, $tag): int {
+    $db->prepare("INSERT INTO roles (name, description, color, kind, position) VALUES (?, '', '#38d5e6', 'normal', 3)")->execute([$name . $tag]);
+    $id = (int)$db->lastInsertId();
+    foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]);
+    return $id;
+};
+$rMem = $role('mit', ['community.use']); $rNo = $role('ohne', ['vrcx.access']); $rVad = $role('vad', ['community.use', 'voice.admin', 'voice.moderate']);
+$mk = fn(string $k, int $r) => auth_create('vx' . $k . $tag, $PW, $r, 'Name ' . $k);
+$mem = $mk('mem', $rMem); $noperm = $mk('no', $rNo); $vad = $mk('vad', $rVad); $banned = $mk('ban', $rMem); $comm = $mk('comm', $rMem); $locked = $mk('lock', $rMem); $gone = $mk('off', $rMem); $many = $mk('viel', $rMem);
+foreach ([$vad, $mem] as $u) { acc18_apply($u, 30, 'Test-Freigabe', 'test'); acc18_set_nsfw(user_load($u), true); }
+$L = fn(int $u) => user_load($u);
+foreach ([$mem, $vad, $banned, $comm, $locked, $many, $owner] as $u) gid_who($L($u));
+$db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$gone]);
+$db->prepare("INSERT INTO bans (user_id, label, kind, state, created) VALUES (?, 'Test', 'perm', 'active', ?)")->execute([$banned, time()]);
+$db->prepare("INSERT INTO ban_links (ban_id, kind, value, created) VALUES (?, 'user', ?, ?)")->execute([(int)$db->lastInsertId(), (string)$banned, time()]);
+nc_db()->prepare("INSERT INTO comm_sanctions (vrc_id, mute_until, banned, note, by_id, at) VALUES (?, 0, 1, '', '', ?)")->execute(['gn_' . $comm, time()]);
+$db->prepare("INSERT INTO voice_locks (user_id, until, reason, by_id, created) VALUES (?, 0, 'Zu laut', ?, ?)")->execute([$locked, $owner, time()]);
+
+$code = fn(int $u) => vx_issue($L($u));
+$pl = fn(array $r) => vo_token_verify($r['password'], $AUTH, 'voice.test.invalid');
+$sync = function () { $d = vo_sync_export(); return [$d['server'], array_column($d['users'], null, 'uid')]; };
+$reset = function () use ($db) { try { $db->exec('DELETE FROM rate_limits'); } catch (Throwable $e) { foreach (db_tables($db) as $tb) if (str_contains($tb, 'rate')) $db->exec("DELETE FROM $tb"); } };
+
+// ---------- Einstellung ----------
+t(vo_setting('foreign_clients') === 'admin' && vx_policy() === 'admin', 'ausgeliefert: nur Voice-Admins');
+t(err(fn() => $code($mem))[0] === 403 && !vx_visible($L($mem)) && vx_visible($L($vad)), 'admin: Mitglied kein Code und keine Karte, Voice-Admin ja');
+$r = $code($vad); $p = $pl($r);
+t(is_array($p) && in_array('gn_ext', $p['groups'], true) && in_array('gn_admin', $p['groups'], true) && !in_array('gn_v18', $p['groups'], true), 'Admin mit Verified 18+: Code mit gn_ext, nie gn_v18');
+t($p['exp'] - $p['iat'] === 300 && $r['ttl'] === 300 && $r['expires'] === $p['exp'] && (int)$db->query('SELECT expires - created FROM voice_tokens WHERE user_id = ' . $vad)->fetchColumn() === 300, 'gültig 300 s (Token und Tabelle)');
+t(array_keys($r) === ['host', 'port', 'username', 'password', 'expires', 'ttl', 'now'], 'Antwort nur mit dem Nötigen');
+$jti = $p['jti'];
+t(vo_sync_post(['op' => 'consume', 'jti' => $jti, 'uid' => $vad])['ok'] === true && vo_sync_post(['op' => 'consume', 'jti' => $jti, 'uid' => $vad])['ok'] === false, 'einmalig: beim zweiten Mal abgelehnt');
+$o = $pl($code($owner));
+t(in_array('gn_ext', $o['groups'], true) && !in_array('gn_v18', $o['groups'], true), 'auch die Besitzerin: nie 18+');
+$app = $pl(vo_issue($L($vad)));
+t(in_array('gn_v18', $app['groups'], true) && !in_array('gn_ext', $app['groups'], true) && $app['exp'] - $app['iat'] === VO_TTL, 'App-Token unverändert (18+, 120 s, ohne gn_ext)');
+$audit = implode(' ', $db->query('SELECT detail FROM voice_audit')->fetchAll(PDO::FETCH_COLUMN));
+t(str_contains($audit, 'Mumble-Programm') && !str_contains($audit, 'gnv1') && !str_contains($audit, substr($r['password'], 5, 30)), 'Protokoll nennt die Art, nie den Code');
+
+vo_set(['foreign_clients' => 'members']); $reset();
+t(in_array('gn_ext', $pl($code($mem))['groups'], true) && vx_visible($L($mem)), 'members: Mitglied bekommt Code und Karte');
+t(!in_array('gn_v18', $pl($code($mem))['groups'], true), 'Mitglied mit 18+: Code trotzdem ohne gn_v18');
+t(err(fn() => $code($noperm))[0] === 403 && !vx_visible($L($noperm)), 'ohne community.use: nichts');
+$prev = ['preview' => ['role' => 'x', 'real_role' => 'y'], 'permissions' => ['community.use', 'voice.admin']] + $L($vad);
+t(!vx_visible($prev) && err(fn() => vx_issue($prev)) === [403, 'Nicht während „Ansicht als Rolle“.'], '„Ansicht als Rolle“: keine Karte, kein Code');
+foreach (['GhostNode-Bann' => $banned, 'Community-Sperre' => $comm, 'deaktiviert' => $gone] as $k => $u) t(err(fn() => $code($u))[0] === 403, "$k: kein Code");
+$e = err(fn() => $code($locked));
+t($e[0] === 403 && str_starts_with($e[1], 'Sprach-Sperre'), 'Sprach-Sperre: kein Code, mit Grund');
+$reset();
+foreach ([1, 2, 3] as $i) $code($many);
+t(err(fn() => $code($many))[0] === 429, 'Begrenzung: höchstens ' . VX_RATE . ' Codes je Konto und Minute');
+t(err(fn() => $code($mem))[0] === 0, '… andere Konten nicht betroffen');
+
+vo_set(['foreign_clients' => 'none']); $reset();
+t(err(fn() => $code($vad))[0] === 403 && !vx_visible($L($vad)) && err(fn() => $code($mem))[0] === 403, 'none: niemand, auch keine Admins');
+
+// ---------- Not-Aus, Wartung ----------
+vo_set(['foreign_clients' => 'members']); $reset();
+set_setting('discord_nsfw_off', '1');
+t(err(fn() => $code($mem))[0] === 403 && err(fn() => $code($vad))[0] === 403 && $sync()[0]['ext_off'] === true, 'Not-Aus: kein Code, Abgleich meldet ext_off');
+set_setting('discord_nsfw_off', '0');
+set_setting('maintenance', '1');
+t(err(fn() => $code($mem))[0] === 403 && $sync()[0]['ext_off'] === true, 'Wartung: ebenso');
+set_setting('maintenance', '0');
+vo_set(['enabled' => '0']); t(err(fn() => $code($mem))[0] === 403 && $sync()[0]['ext_off'] === true && !vx_visible($L($mem)), 'Sprachräume aus: ebenso'); vo_set(['enabled' => '1']);
+
+// ---------- Abgleich ----------
+[$srv, $u] = $sync();
+t($srv['foreign_clients'] === 'members' && $srv['ext_off'] === false, 'Abgleich: Regel members, ext_off aus');
+t(!isset($u[$mem]['ext']) && !isset($u[$vad]['ext']) && !in_array('gn_ext', $u[$mem]['groups'], true), 'Berechtigte ohne „ext“; gn_ext steht nie im Abgleich');
+$db->prepare("INSERT INTO voice_tokens (jti_hash, user_id, host, created, expires) VALUES (?, ?, '', ?, ?)")->execute([hash('sha256', 'x' . $comm), $comm, time(), time()]);
+[, $u] = $sync();
+t(($u[$comm]['ext'] ?? null) === false && $u[$comm]['active'] === true, 'Community-Sperre: „ext“ false (nur fremde Programme)');
+$db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?')->execute([$rMem, 'community.use']);
+[, $u] = $sync();
+t(($u[$mem]['ext'] ?? null) === false, 'community.use entzogen: „ext“ false');
+$db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rMem, 'community.use']);
+vo_set(['foreign_clients' => 'admin']);
+[$srv, $u] = $sync();
+t($srv['foreign_clients'] === 'admin' && !isset($u[$mem]['ext']), 'admin: Mitglieder trennt schon die Regel');
+
+// ---------- Zentrale ----------
+foreach (['members' => 'members', 'none' => 'none', 'admin' => 'admin', 'alle' => 'admin', '' => 'admin'] as $in => $want) {
+    admin_voice_post('vo_settings_save', ['enabled' => '1', 'foreign_clients' => $in]);
+    if (vo_setting('foreign_clients') !== $want) break;
+}
+t(vo_setting('foreign_clients') === 'admin', 'Zentrale: nur admin, members, none');
+admin_voice_post('vo_settings_save', ['enabled' => '1', 'foreign_clients' => 'members']);
+t(vo_setting('foreign_clients') === 'members', 'Zentrale: auf members umstellbar');
+
+// ---------- Verschieben (V4): fremde Programme nie nach 18+ ----------
+$db->prepare("INSERT INTO voice_channels (name, kind, mumble_id, see, adult) VALUES ('Offen', 'manual', 3, '[]', 0)")->execute(); $open = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO voice_channels (name, kind, mumble_id, see, adult) VALUES ('Rotlicht', 'manual', 4, '[]', 1)")->execute(); $adult = (int)$db->lastInsertId();
+$sight = ['all' => vo_channels_all(), 'seen' => [$open => true, $adult => true], 'adult' => true];
+t(isset(vm_move_targets($sight, $mem, 0, 'app')[$adult]) && !isset(vm_move_targets($sight, $mem, 0, 'mumble')[$adult]) && isset(vm_move_targets($sight, $mem, 0, 'mumble')[$open]), 'Ziele für ein Mumble-Programm ohne 18+-Kanäle');
+
+// ---------- Seite ----------
+$view = function (?array $me): string { ob_start(); include dirname(__DIR__, 2) . '/inc/views/gc/voice.php'; return (string)ob_get_clean(); };
+$html = $view($L($mem));
+t(str_contains($html, 'id="gvxGet"') && str_contains($html, 'Nach jeder Trennung') && str_contains($html, 'nur mit Zustimmung') && !str_contains($html, 'gnv1') && !preg_match('~<script|\son\w+=~i', $html), 'Karte mit Hinweisen, ohne Code und ohne Inline-Skript');
+vo_set(['foreign_clients' => 'admin']);
+t(!str_contains($view($L($mem)), 'gvx') && !str_contains($view($L($mem)), 'Mumble-Programm') && str_contains($view($L($vad)), 'id="gvxGet"'), 'ohne Recht steht nichts davon im HTML');
+vo_set(['foreign_clients' => 'none']); t(!str_contains($view($L($vad)), 'gvx'), 'none: auch für Admins nichts');
+$cp = (string)file_get_contents($root . '/community.php');
+t(strpos($cp, "guard_post('community.use')") < strpos($cp, "'voiceext_code'") && str_contains($cp, "header('Cache-Control: no-store')"), 'Aktion nur im POST-Zweig (CSRF, Recht), Antwort no-store');
+$js = (string)file_get_contents($root . '/assets/js/gc-voice-ext.js');
+t(!preg_match('~localStorage|sessionStorage|console\.|indexedDB~', $js) && str_contains($js, 'pagehide'), 'Skript: Code nur im Speicher der Seite');
+
+// ---------- Sperrliste nicht lesbar (zuletzt) ----------
+vo_set(['foreign_clients' => 'members']); $reset();
+nc_db()->exec('ALTER TABLE comm_sanctions RENAME TO comm_sanctions_weg');
+t(err(fn() => $code($mem))[0] !== 0, 'Community-Sperren nicht lesbar: kein Code');
+nc_db()->exec('ALTER TABLE comm_sanctions_weg RENAME TO comm_sanctions');
+
+echo "\n$n Tests, $fails Fehler ($engine)\n";
+exit($fails ? 1 : 0);
