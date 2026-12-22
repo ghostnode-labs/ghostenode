@@ -103,6 +103,7 @@ function gcc_web_action(array $acc, string $a, array $in): array {
         case 'backup_put': return gcc_backup_put($db, $acc, $in);
         case 'backup_get': return gcc_backup_get($db, $acc, $in);
         case 'backup_del': return gcc_backup_del($db, $web['uid'], (string)$acc['vrc_id'], $in);
+        case 'block': return gid_block($acc, (string)($in['uid'] ?? ''), !empty($in['on']));   // wie community.php: beendet auch Folgen, die Besitzerin geht nicht
     }
     return ch_action($acc, $a, $in);
 }

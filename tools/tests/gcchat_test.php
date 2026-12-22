@@ -12,6 +12,7 @@ $tmp = sys_get_temp_dir() . '/gngcc-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+define('SV_SUPERUSERS_FILE', $tmp . '/superuser');
 $cfg = $GLOBALS['__db_cfg'] ?? null;
 require $root . '/inc/core/pages.php';
 require_once $root . '/inc/core/security.php';
@@ -311,7 +312,9 @@ try {
     t(web('ann', 'fetch', ['device' => $kW['dev'], 'inst' => $iA])['_code'] === 200, 'Not-Aus: Text-Chat bleibt');
     set_setting('discord_nsfw_off', '0');
     t(web('ann', 'blob_del', ['id' => $id])['ok'] === true, 'eigenes Bild löschen');
+    $nc->prepare('INSERT INTO comm_follows (vrc_id, target, created) VALUES (?, ?, ?)')->execute([$V['cat'], $V['ann'], time()]);
     web('ann', 'block', ['uid' => $V['cat'], 'on' => true]);
+    t((int)$q('SELECT COUNT(*) FROM comm_follows WHERE target = ?', [$V['ann']]) === 0, 'Blockieren beendet Folgen wie in GhostCommunity');
     t((web('ann', 'blocks')['items'][0]['uid'] ?? '') === $V['cat'], 'blockieren');
     web('ann', 'block', ['uid' => $V['cat'], 'on' => false]);
 
@@ -339,6 +342,9 @@ try {
     t($r['ok'] === true && $r['gone'] === true && app('ann', 'publish', ['gone' => 1] + pubb($kY))['_code'] === 410, 'frisch angemeldet: entfernt, bleibt weg');
     app('ann', 'publish', pubb($kY = keys()));
     t(web('ann', 'remove', ['device' => $kY['dev']], ['X-Test-Fresh' => (string)time()])['gone'] === false, 'ältere App: Antwort sagt, dass sie wiederkommen kann');
+    $me = user_load($U['ann']); $f0 = gcc_who($me)['_web']['fresh'];
+    file_put_contents(SV_SUPERUSERS_FILE, $me['username'] . "\n"); $f1 = gcc_who($me)['_web']['fresh']; $f2 = gcc_who(['preview' => ['role' => 1]] + $me, time() - 9999)['_web']['fresh']; unlink(SV_SUPERUSERS_FILE);
+    t([$f0, $f1, $f2] === [false, true, false], 'RootAdmin braucht keine zusätzliche Bestätigung, „Ansicht als Rolle“ zählt nicht');
     t(web('bob', 'remove', ['device' => $kApp['dev']], ['X-Test-Fresh' => (string)time()])['_code'] === 404, 'fremdes Gerät entfernen → nie');
     web('ann', 'remove', ['device' => $kW['dev']]);
     $r = web('ann', 'fetch', ['device' => $kW['dev'], 'inst' => $iA]);
