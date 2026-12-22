@@ -27,7 +27,8 @@ $ohne = auth_create('ohnerecht', 'Test-Passwort-123!', $mkRole('OhneRecht', []),
 $mit = auth_create('mitrecht', 'Test-Passwort-123!', $mkRole('MitRecht', [G18_PERM]), 'Mit Recht');
 
 $router = $tmp . '/router.php';
-file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); chdir(' . var_export($root, true) . ');
+$dbCfg = isset($GLOBALS['__db_cfg']) ? '$GLOBALS["__db_cfg"] = ' . var_export($GLOBALS['__db_cfg'], true) . '; ' : '';   // auf MySQL dieselbe Datenbank wie der Test
+file_put_contents($router, '<?php ' . $dbCfg . 'define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); chdir(' . var_export($root, true) . ');
 $f = ltrim(parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH), "/");
 if ($f === "__login") { require ' . var_export("$root/inc/core/pages.php", true) . '; require ' . var_export("$root/tools/tests/_2fa.php", true) . '; auth_session(); test_2fa_login((int)$_GET["u"]); echo "ok"; exit; }
 if (!preg_match("/^[A-Za-z0-9_-]+\.php$/", $f) || !is_file($f)) return false;
