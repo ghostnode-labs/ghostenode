@@ -206,7 +206,7 @@
 
     return {
         TOO_OLD, UNCONFIRMED, UNPROTECTED, GcError, random, utf8, text, hex, unhex, b64, unb64, concat, join, cut, wellFormed, received,
-        sha256, sha256hex, hmac, hkdf, seal, open, verify, sign, newSigningKey, supported,
+        sha256, sha256hex, hmac, hkdf, seal, open, verify, sign, newSigningKey, supported, crashy,
         deliver, drain, NOPROOF, AGAIN, reportBody, sendUnverified,
     };
 }));
