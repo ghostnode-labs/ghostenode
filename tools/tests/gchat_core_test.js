@@ -747,6 +747,61 @@ t('Lag im Ausgang, inzwischen hat die Person ein anderes Gerät: geht einmal an 
     assert.strictEqual(sendsTo(box, A).length - n, 2);
     assert.ok((await a.chat.history(B)).find(m => m.text === 'nie angekommen').unsent);
 });
+t('403 „Ansicht als Rolle“, „confirm“: sichtbar, kein „später noch einmal“ – Nachricht und Vorgemerktes bleiben', async () => {
+    const { box, a, b } = await pair(), idB = await b.id(), sends = () => box.calls.filter(x => x.a === 'send' && x.uid === A).length;
+    box.fail = (uid, act) => (uid === A && ['send', 'bundles'].includes(act) ? F.err(403, 'preview') : null);
+    const n = sends(), e = await code(() => a.chat.send(B, { text: 'in der Ansicht' }), 'preview');
+    assert.ok(!e.retry && sends() === n + 1, 'ein Versuch');
+    assert.deepStrictEqual((await a.chat.pending()).map(x => x.failed), [''], 'liegt noch im Ausgang');
+    await a.store.tx(async tx => { await tx.hello(B, idB); });
+    await code(() => a.chat.poll(), 'preview');
+    assert.ok((await a.store.get('hello', B + '|' + idB)).open, 'hello bleibt vorgemerkt');
+    box.fail = (uid, act) => (act === 'remove' ? F.err(403, 'confirm') : null);
+    assert.ok(!(await code(() => a.chat.removeDevice(idB), 'confirm')).retry);
+    for (const c of ['csrf', 'need_vrc', 'forbidden', 'locked']) {
+        box.fail = (uid, act) => (uid === A && act === 'send' ? F.err(403, c) : null);
+        await a.chat.send(B, { text: c });
+    }
+    box.fail = null;
+    await a.chat.poll(); await b.sync();
+    for (const x of ['in der Ansicht', 'csrf', 'need_vrc', 'forbidden', 'locked']) assert.strictEqual((await b.texts(A)).filter(y => y === x).length, 1, x);
+});
+t('403 „foreign“ (Gerät gehört zu anderer Anmeldung): neu einrichten statt kreisen, Verlauf bleibt; Räume bekommen „locked“', async () => {
+    for (const act0 of ['publish', 'fetch', 'send']) {
+        const { box, a } = await pair(), n = (await a.chat.history(B)).length;
+        if (act0 === 'publish') await a.store.tx(async tx => { const r = await tx.get('dev', 'self'); r.dirty = true; tx.put('dev', 'self', r); });
+        box.fail = (uid, act) => (uid === A && act === act0 ? F.err(403, 'foreign') : null);
+        if (act0 === 'send') await code(() => a.chat.e2e.sendPayload(B, { t: 'rkey' }), 'locked'); else await code(() => a.chat.poll(), 'foreign');
+        assert.deepStrictEqual([(await a.chat.status()).gone, (await a.chat.history(B)).length], ['foreign', n]);
+        const calls = box.calls.length;
+        assert.match((await code(() => a.chat.poll(), 'removed')).message, /anderen Anmeldung/);
+        assert.strictEqual(box.calls.length, calls, 'keine Anfrage mehr');
+        box.fail = null;
+        await a.chat.setup({ fresh: true });
+        await a.chat.send(B, { text: 'neu' });
+    }
+});
+t('503 (Sperre gerade nicht prüfbar) wird nachgereicht, 400 „long“ sichtbar ohne den Rest aufzuhalten, „miss“ zählt nicht als erreicht', async () => {
+    const { box, a, b } = await pair();
+    box.fail = () => F.err(503, 'busy');
+    assert.ok((await code(() => a.chat.poll(), 'busy')).retry);
+    assert.ok((await code(() => a.chat.e2e.sendPayload(B, { t: 'rkey' }), 'busy')).retry);
+    box.fail = (uid, act) => (uid === A && act === 'send' ? F.err(503, 'busy') : null);
+    await a.chat.send(B, { text: 'später' });
+    box.fail = null;
+    await a.chat.flush();
+    let first = true;
+    box.fail = (uid, act) => { if (act !== 'send' || !first) return null; first = false; return F.err(400, 'long'); };
+    await a.chat.send(B, { text: 'zu lang' });
+    await a.chat.send(B, { text: 'danach' });
+    assert.deepStrictEqual((await a.chat.pending()).map(x => x.failed), ['long']);
+    await b.sync();
+    assert.deepStrictEqual((await b.texts(A)).slice(-2), ['später', 'danach']);
+    box.fail = null;
+    const idB = await b.id(), b2 = await second(box, B), id2 = await b2.id();
+    box.view = (uid, act, out, x) => { if (act === 'send' && uid === A) out.miss = x.msgs.map(m => m.dev).filter(d => d === id2); };
+    assert.deepStrictEqual(await a.chat.e2e.sendPayload(B, { t: 'rkey' }), [idB]);
+});
 t('Nach klarer Absage (429) neue Nummer, ohne Antwort dieselbe', async () => {
     const { box, a } = await pair(), seqs = () => box.calls.filter(x => x.a === 'send' && x.uid === A).slice(-2).map(x => x.b.seq);
     for (const [f, equal] of [[F.err(429, 'rate'), false], ['lost', true], [F.err(502, ''), true]]) {

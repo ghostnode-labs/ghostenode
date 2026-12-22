@@ -10,7 +10,7 @@
  *       Fehler tragen status, code (vom Server) und retry. Für Tests eigene net-Objekte einsetzen (nur call ist nötig).
  *   GChatCore.create({ store, net, now?, onChange? }) → chat          onChange('messages'|'devices'|'setup'|'gone'); store = offene GChatStore-Instanz (ein Konto)
  *       Fehler: GcError mit code; 'NODEV' | 'TRUST' | 'setup' | 'removed' | 'locked' | 'long' | 'args' sowie die Server-Codes. retry = später noch einmal.
- *   chat.status() → { setup, gone: ''|'removed'|'anderswo', device, shared }
+ *   chat.status() → { setup, gone: ''|'removed'|'anderswo'|'foreign', device, shared }
  *   chat.setup({ shared?, fresh?, forget? })   Gerät anlegen (falls keines da) und anmelden. fresh: nach „entfernt“ neu
  *       beginnen (nur auf Wunsch der Person): neue Schlüssel; Verlauf und Vertrauensliste bleiben, außer forget: true (alles löschen).
  *   chat.publish()   dieses Gerät anmelden (auch „reset“ nach einer eingespielten Sicherung). Einspielen und Einrichten mit Sicherung macht
@@ -52,11 +52,18 @@
     /** Fehler des Speichers: nie ist die Nachricht schuld, und weitermachen hat keinen Sinn */
     const STORE_ERR = ['locked', 'quota', 'storage', 'conflict', 'damaged'];
     /** Antworten des Servers, nach denen dieser Stand nicht weitersenden darf */
-    const HALT = ['rueckgespult', 'removed', 'anderswo', 'unreg'];
+    const HALT = ['rueckgespult', 'removed', 'anderswo', 'foreign', 'unreg'];
+    /** davon: dieses Gerät gilt nicht mehr – neu einrichten, wenn die Person es will */
+    const GONE = ['removed', 'anderswo', 'foreign'];
+    /** 403, die sich ohne Zutun an der Nachricht erledigen (neu laden, Anmeldung, Sperre). Alles andere (Ansicht als Rolle, Bestätigung nötig …)
+     *  ist kein „später noch einmal“: sichtbar melden, nicht kreisen – die Nachricht bleibt trotzdem im Ausgang */
+    const PASS_403 = ['csrf', 'locked', 'need_vrc', 'forbidden'];
+    const markRetry = e => { if (e && e.status === 403 && PASS_403.includes(e.code)) e.retry = true; };
     const TEXT = {
         setup: 'Verschlüsselung ist nicht eingerichtet.',
         removed: 'Dieses Gerät wurde entfernt. Richte den Chat neu ein.',
         anderswo: 'Dieses Gerät wird inzwischen an anderer Stelle benutzt. Richte den Chat neu ein.',
+        foreign: 'Dieses Gerät gehört zu einer anderen Anmeldung. Richte den Chat neu ein.',
         NODEV: 'Diese Person hat den Chat noch nicht eingerichtet.',
         new: 'Nicht gesendet: Diese Person nutzt ein neues Gerät, das du noch nicht angenommen hast.',
         bad: 'Nicht gesendet: Die Geräte-Schlüssel passen nicht zusammen. Zur Sicherheit wurde nichts verschickt.',
@@ -162,10 +169,9 @@
         async function call(action, data, o2) {
             try { return await net.call(action, data, o2); }
             catch (e) {
-                // abgelaufene Anmeldung, CSRF, VRChat getrennt …: nie ist die Nachricht schuld
-                if (e && e.status === 403) e.retry = true;
+                markRetry(e);
                 if (e && e.code === 'anderswo' && (await outdated(data))) { e.code = 'busy'; e.retry = true; }
-                else if (e && (e.code === 'removed' || e.code === 'anderswo')) await retire(e.code);
+                else if (e && GONE.includes(e.code)) await retire(e.code);
                 else if (e && e.code === 'unreg') await store.tx(async t => { const r = await t.get('dev', 'self'); if (r) t.put('dev', 'self', Object.assign(r, { dirty: true })); });
                 throw e;
             }
@@ -322,7 +328,8 @@
         /** Ausgang senden, streng der Reihe nach. Ohne Antwort bleibt alles stehen und dieselbe Anfrage geht mit derselben Nummer noch einmal
          *  (der Server stellt dann nichts doppelt zu); jede andere Anfrage bekommt eine neue */
         async function flushOnce() {
-            let halt = '', used = '';
+            let halt = '', used = '', refused = null;
+            const missed = [];
             const first = await record(), okNow = async e => { const p = T.pinOf(await store.get('pin', e.to), e.device); return p ? p.st : ''; };
             if (first && first.reset) await publish();   // neue Instanz-Kennung erst anmelden, sonst hielte der Server sie für eine fremde
             // wartete auf eine Entscheidung, die inzwischen gefallen ist
@@ -349,8 +356,9 @@
                 try {
                     const res = await net.call('send', Object.assign({ seq, msgs: [{ to: e.to, dev: e.device, body: e.body }] }, args), { signal });
                     halt = '';
+                    if (obj(res) && Array.isArray(res.miss) && res.miss.includes(e.device)) missed.push(peerKey(e.to, e.device));
                     // dieses Gerät gibt es nicht mehr (lag lange im Ausgang): einmal an die jetzigen Geräte. Doppelte erkennt der Empfänger an der id
-                    if (obj(res) && Array.isArray(res.miss) && res.miss.includes(e.device) && e.to !== me && e.payload && !['hello', 'read'].includes(e.payload.t)) await store.tx(async t => {
+                    if (missed.includes(peerKey(e.to, e.device)) && e.to !== me && e.payload && !['hello', 'read'].includes(e.payload.t)) await store.tx(async t => {
                         if (e.again) await markUnsent(t, e);
                         else t.put('redo', now() + '-miss' + rid(), { to: e.to, device: '', payload: e.payload, again: true });
                     });
@@ -361,7 +369,9 @@
                         used = args.inst;
                         throw Object.assign(new Error(x.message), { code: 'locked', retry: true });
                     }
-                    if (x && x.status === 403) x.retry = true;
+                    markRetry(x);
+                    // abgelehnt, aber nicht wegen dieser Nachricht: anhalten und den Grund melden
+                    if (x && x.status === 403 && !x.retry) { refused = x; throw Object.assign(new Error(x.message), { code: 'locked', retry: true }); }
                     // Ausgang ungewiss: erst DIESE Anfrage noch einmal (gleiche Nummer, gleicher Chiffretext), vorher nichts anderes
                     if (x && (x.retry || x.net || x.name === 'AbortError' || x.name === 'TypeError')) {
                         // klare Absage (Anmeldung, Anfragegrenze): die Nummer wurde nie gezählt, der nächste Versuch nimmt eine neue
@@ -372,7 +382,7 @@
                     throw x;
                 }
             });
-            return Object.assign(r, { halt, used });
+            return Object.assign(r, { halt, used, refused, missed });
         }
         async function flush() {
             let r = await flushOnce();
@@ -381,7 +391,7 @@
             await over(r);
             return r;
         }
-        async function over(r) { if (r.halt === 'removed' || r.halt === 'anderswo') { await retire(r.halt); throw fail(r.halt); } }
+        async function over(r) { if (GONE.includes(r.halt)) { await retire(r.halt); throw fail(r.halt); } if (r.refused) throw r.refused; }
         /** Stand beim Server ist weiter als hier: Sitzungen verwerfen, neue Instanz-Kennung, anmelden, neu verschlüsseln. Höchstens alle
          *  REWIND_MS: ein Server, der immer „rueckgespult“ sagt, darf den Browser nicht endlos rechnen lassen (bis dahin bleibt alles im Ausgang) */
         async function rewind(used) {
@@ -420,6 +430,8 @@
             tried.set(id, now());
             return true;
         }
+        /** Vorgemerktes bleibt vorgemerkt: der Fehler liegt nicht an diesem Eintrag */
+        const keeps = e => !!(e.retry || e.net) || e.status === 403 || STORE_ERR.includes(e.code) || HALT.includes(e.code);
         const notTried = (id, e) => { if (e.net || e.status === 401 || e.status === 403 || STORE_ERR.includes(e.code)) tried.delete(id); };
         /** vorgemerkte „hello“: neue Sitzung (prefer) mit bestätigten Geräten */
         async function hellos() {
@@ -436,7 +448,7 @@
                 try { if (await greet(h)) tried.delete(id); }
                 catch (e) {
                     notTried(id, e);
-                    if (e.retry || e.net || STORE_ERR.includes(e.code) || HALT.includes(e.code)) throw e;
+                    if (keeps(e)) throw e;
                     await store.tx(async t => { t.helloDone(h.person, h.device); });   // endgültig (kein Konto, keine Geräte)
                 }
             }
@@ -483,7 +495,7 @@
                         });
                         continue;
                     }
-                } catch (e) { notTried('redo|' + item.id, e); if (e.retry || e.net || STORE_ERR.includes(e.code) || HALT.includes(e.code)) throw e; if (x.again) await store.tx(t => markUnsent(t, x)); }
+                } catch (e) { notTried('redo|' + item.id, e); if (keeps(e)) throw e; if (x.again) await store.tx(t => markUnsent(t, x)); }
                 await done();
             }
         }
@@ -742,8 +754,9 @@
             if (to === me) throw fail('args', 'Das bist du selbst – einen Chat mit dir selbst gibt es nicht.');
             const msg = Object.assign({ id: rid(), at: now(), conv: to }, payload);
             await dispatch(to, msg, t => apply(t, to, msg, true));
-            await flush().catch(e => { if (!(e.retry || e.net)) throw e; });   // liegt fest im Ausgang
-            changed('messages');
+            try { await flush(); }
+            catch (e) { if (!(e.retry || e.net)) throw e; }   // liegt fest im Ausgang
+            finally { changed('messages'); }                  // steht schon im Verlauf, auch wenn das Senden abgelehnt wurde
             return msg;
         }
         function send(who, data) {
@@ -795,7 +808,7 @@
             if (!DEV.test(str(device))) throw fail('args');
             const list = await fetchDevices(me), d = list.find(x => x.device === device);
             let r = {};
-            try { r = (await net.call('remove', { device })) || {}; } catch (e) { if (e.code !== 'unreg') throw e; }   // schon weg (Antwort ging verloren)
+            try { r = (await net.call('remove', { device })) || {}; } catch (e) { if (e.code !== 'missing' && e.code !== 'unreg') throw e; }   // schon weg (Antwort ging verloren)
             if (device === rec.id) { await retire('removed'); return { gone: true }; }
             const out = { gone: r.gone !== false };   // false: eine ältere App könnte sich dort von selbst wieder anmelden
             const key = d ? d.ik_sig : (T.pinOf(await store.get('pin', me), device) || {}).ik_sig;
@@ -838,10 +851,14 @@
                 const who = person(to);
                 if (!obj(payload) || JSON.stringify(payload).length > PAYLOAD_MAX) throw fail('long');
                 let sent;
-                try { sent = await dispatch(who, payload); await flush(); }
+                try {
+                    sent = await dispatch(who, payload);
+                    const { missed } = await flush();
+                    return sent.filter(d => !missed.includes(peerKey(who, d)));   // was es nicht mehr gibt, gilt nicht als erreicht
+                }
                 catch (e) {
                     if (e.net) e.retry = true;
-                    if (e.code === 'removed' || e.code === 'anderswo') { e.code = 'locked'; e.retry = true; throw e; }   // auch der Ausgang ist dann weg
+                    if (GONE.includes(e.code)) { e.code = 'locked'; e.retry = true; throw e; }   // auch der Ausgang ist dann weg
                     if (!sent || !e.retry) throw e;   // sonst: liegt fest im Ausgang und wird nachgereicht
                 }
                 return sent;
