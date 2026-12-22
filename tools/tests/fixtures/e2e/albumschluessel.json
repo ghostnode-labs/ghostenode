@@ -1,0 +1,330 @@
+{
+ "testdaten": "NUR TESTDATEN – feste Schlüssel, nie echt verwenden",
+ "erzeugt_von": "vrc_nexus apps/vrc-nexus/tests/tools/gc-vectors.js",
+ "format": "albumschluessel",
+ "album": 5,
+ "constants": {
+  "max_keys": 2000,
+  "request_gap_ms": 600000
+ },
+ "vectors": [
+  {
+   "name": "neuer-schluessel",
+   "op": "akey",
+   "hinweis": "kid = erste 16 Hex-Zeichen von HMAC-SHA256(Schlüssel, \"nexus-album-kid\").",
+   "in": {
+    "album": 5,
+    "from": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "info": {
+     "album": 5,
+     "gen": 1,
+     "epoch": "e10b003b2de4b36b31cedfed974c8402",
+     "members": [
+      {
+       "vrc_id": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+       "name": "TEST A",
+       "devices": [
+        {
+         "device": "998b580048c3d38e",
+         "ik_sig": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA="
+        }
+       ]
+      },
+      {
+       "vrc_id": "usr_cccccccc-1111-2222-3333-444444444444",
+       "name": "TEST C",
+       "devices": [
+        {
+         "device": "58c0aa93b8b64ce5",
+         "ik_sig": "IJkvNCy9IAmj4Suoi0v9BN+3TGhj+dNKC7BAqY0vjWE="
+        }
+       ]
+      },
+      {
+       "vrc_id": "usr_dddddddd-1111-2222-3333-444444444444",
+       "name": "TEST D",
+       "devices": [
+        {
+         "device": "20a75856d800622c",
+         "ik_sig": "zTHIVHMPpy9XHWPkd54/gwQ+DXt7wQCoD8c5d+lGUD4="
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "key": "VDAwMDFURVNUQUtUMDAwMVRFU1RBS1QwMDAxVEVTVEE=",
+   "kid": "cf234276114ffcae",
+   "kid_full_hmac_hex": "cf234276114ffcae4a2b2f19b2ff137e521315ebbf29f6c9fffa94eef7516d91",
+   "payload": {
+    "t": "akey",
+    "id": "5430303032544553",
+    "at": 1767225600000,
+    "album": 5,
+    "keys": [
+     {
+      "kid": "cf234276114ffcae",
+      "k": "VDAwMDFURVNUQUtUMDAwMVRFU1RBS1QwMDAxVEVTVEE="
+     }
+    ]
+   },
+   "recipients": [
+    "usr_cccccccc-1111-2222-3333-444444444444",
+    "usr_dddddddd-1111-2222-3333-444444444444"
+   ]
+  },
+  {
+   "name": "schluesselwechsel",
+   "op": "akey",
+   "hinweis": "Mitglied entfernt: gen steigt, neuer eigener Schlüssel. Ältere Schlüssel gehen nur zum Lesen mit, der neue steht zuerst.",
+   "in": {
+    "album": 5,
+    "from": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "info": {
+     "album": 5,
+     "gen": 2,
+     "epoch": "237cd14fe7d45c3cb39aadb31733049a",
+     "members": [
+      {
+       "vrc_id": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+       "name": "TEST A",
+       "devices": [
+        {
+         "device": "998b580048c3d38e",
+         "ik_sig": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA="
+        }
+       ]
+      },
+      {
+       "vrc_id": "usr_cccccccc-1111-2222-3333-444444444444",
+       "name": "TEST C",
+       "devices": [
+        {
+         "device": "58c0aa93b8b64ce5",
+         "ik_sig": "IJkvNCy9IAmj4Suoi0v9BN+3TGhj+dNKC7BAqY0vjWE="
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "previous_kid": "cf234276114ffcae",
+   "key": "VDAwMDRURVNUQUtUMDAwNFRFU1RBS1QwMDA0VEVTVEE=",
+   "kid": "d9802c25ddd2ffb9",
+   "kid_full_hmac_hex": "d9802c25ddd2ffb9738450a4ed05cef46d9c91943620e8133a0499ac3b75af44",
+   "payload": {
+    "t": "akey",
+    "id": "5430303035544553",
+    "at": 1767225601000,
+    "album": 5,
+    "keys": [
+     {
+      "kid": "d9802c25ddd2ffb9",
+      "k": "VDAwMDRURVNUQUtUMDAwNFRFU1RBS1QwMDA0VEVTVEE="
+     },
+     {
+      "kid": "cf234276114ffcae",
+      "k": "VDAwMDFURVNUQUtUMDAwMVRFU1RBS1QwMDAxVEVTVEE="
+     }
+    ]
+   },
+   "recipients": [
+    "usr_cccccccc-1111-2222-3333-444444444444"
+   ]
+  },
+  {
+   "name": "kein-wechsel",
+   "op": "akey_keep",
+   "hinweis": "Gleiche gen, Liste und Epoche: nichts Neues, nichts verschickt.",
+   "in": {
+    "album": 5,
+    "info": {
+     "album": 5,
+     "gen": 2,
+     "epoch": "237cd14fe7d45c3cb39aadb31733049a",
+     "members": [
+      {
+       "vrc_id": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+       "name": "TEST A",
+       "devices": [
+        {
+         "device": "998b580048c3d38e",
+         "ik_sig": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA="
+        }
+       ]
+      },
+      {
+       "vrc_id": "usr_cccccccc-1111-2222-3333-444444444444",
+       "name": "TEST C",
+       "devices": [
+        {
+         "device": "58c0aa93b8b64ce5",
+         "ik_sig": "IJkvNCy9IAmj4Suoi0v9BN+3TGhj+dNKC7BAqY0vjWE="
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "kid": "d9802c25ddd2ffb9"
+  },
+  {
+   "name": "schluessel-erfragen",
+   "op": "akreq",
+   "hinweis": "Antwort nur an aktuelle Mitglieder, nur die erfragten kids, je Person höchstens alle 10 Minuten.",
+   "in": {
+    "album": 5,
+    "asker": "usr_dddddddd-1111-2222-3333-444444444444",
+    "holder": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "members": [
+     "usr_aaaaaaaa-1111-2222-3333-444444444444",
+     "usr_cccccccc-1111-2222-3333-444444444444",
+     "usr_dddddddd-1111-2222-3333-444444444444"
+    ]
+   },
+   "payload": {
+    "t": "akreq",
+    "id": "5430303036544553",
+    "at": 1767226261000,
+    "album": 5,
+    "kids": [
+     "cf234276114ffcae",
+     "d9802c25ddd2ffb9"
+    ]
+   },
+   "answer": {
+    "t": "akey",
+    "id": "5430303037544553",
+    "at": 1767226261000,
+    "album": 5,
+    "keys": [
+     {
+      "kid": "cf234276114ffcae",
+      "k": "VDAwMDFURVNUQUtUMDAwMVRFU1RBS1QwMDAxVEVTVEE="
+     },
+     {
+      "kid": "d9802c25ddd2ffb9",
+      "k": "VDAwMDRURVNUQUtUMDAwNFRFU1RBS1QwMDA0VEVTVEE="
+     }
+    ]
+   }
+  }
+ ],
+ "invalid": [
+  {
+   "name": "schluessel-passt-nicht-zur-kid",
+   "op": "akey",
+   "expect": "abgelehnt",
+   "from": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+   "members": [
+    "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "usr_cccccccc-1111-2222-3333-444444444444",
+    "usr_dddddddd-1111-2222-3333-444444444444"
+   ],
+   "payload": {
+    "t": "akey",
+    "id": "5430303035544553",
+    "at": 1767225601000,
+    "album": 5,
+    "keys": [
+     {
+      "kid": "d9802c25ddd2ffb9",
+      "k": "VEVTVEtFWS13cm9uZy1hbGJ1bS1URVNUS0VZLXdyb24="
+     }
+    ]
+   }
+  },
+  {
+   "name": "byte-geaendert-schluessel",
+   "op": "akey",
+   "expect": "abgelehnt",
+   "from": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+   "members": [
+    "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "usr_cccccccc-1111-2222-3333-444444444444",
+    "usr_dddddddd-1111-2222-3333-444444444444"
+   ],
+   "payload": {
+    "t": "akey",
+    "id": "5430303035544553",
+    "at": 1767225601000,
+    "album": 5,
+    "keys": [
+     {
+      "kid": "d9802c25ddd2ffb9",
+      "k": "VTAwMDRURVNUQUtUMDAwNFRFU1RBS1QwMDA0VEVTVEE="
+     }
+    ]
+   }
+  },
+  {
+   "name": "byte-geaendert-kid",
+   "op": "akey",
+   "expect": "abgelehnt",
+   "from": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+   "members": [
+    "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "usr_cccccccc-1111-2222-3333-444444444444",
+    "usr_dddddddd-1111-2222-3333-444444444444"
+   ],
+   "payload": {
+    "t": "akey",
+    "id": "5430303035544553",
+    "at": 1767225601000,
+    "album": 5,
+    "keys": [
+     {
+      "kid": "09802c25ddd2ffb9",
+      "k": "VDAwMDRURVNUQUtUMDAwNFRFU1RBS1QwMDA0VEVTVEE="
+     }
+    ]
+   }
+  },
+  {
+   "name": "schluessel-31-byte",
+   "op": "akey",
+   "expect": "abgelehnt",
+   "from": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+   "members": [
+    "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "usr_cccccccc-1111-2222-3333-444444444444",
+    "usr_dddddddd-1111-2222-3333-444444444444"
+   ],
+   "payload": {
+    "t": "akey",
+    "id": "5430303035544553",
+    "at": 1767225601000,
+    "album": 5,
+    "keys": [
+     {
+      "kid": "ae20183b031a8331",
+      "k": "MDAwNFRFU1RBS1QwMDA0VEVTVEFLVDAwMDRURVNUQQ=="
+     }
+    ]
+   }
+  },
+  {
+   "name": "absender-kein-mitglied",
+   "op": "akey",
+   "expect": "abgelehnt",
+   "from": "usr_ffffffff-1111-2222-3333-444444444444",
+   "members": [
+    "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "usr_cccccccc-1111-2222-3333-444444444444",
+    "usr_dddddddd-1111-2222-3333-444444444444"
+   ],
+   "payload": {
+    "t": "akey",
+    "id": "5430303035544553",
+    "at": 1767225601000,
+    "album": 5,
+    "keys": [
+     {
+      "kid": "d9802c25ddd2ffb9",
+      "k": "VDAwMDRURVNUQUtUMDAwNFRFU1RBS1QwMDA0VEVTVEE="
+     }
+    ]
+   }
+  }
+ ]
+}

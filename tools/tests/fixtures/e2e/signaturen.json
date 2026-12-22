@@ -1,0 +1,123 @@
+{
+ "testdaten": "NUR TESTDATEN – feste Schlüssel, nie echt verwenden",
+ "erzeugt_von": "vrc_nexus apps/vrc-nexus/tests/tools/gc-vectors.js",
+ "format": "signaturen",
+ "devices": [
+  {
+   "person": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+   "device": "998b580048c3d38e",
+   "seed_hex": "544553544b45592d6465766963652d412d544553544b45592d6465766963652d",
+   "priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFRFU1RLRVktZGV2aWNlLUEtVEVTVEtFWS1kZXZpY2Ut",
+   "pub": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA="
+  },
+  {
+   "person": "usr_cccccccc-1111-2222-3333-444444444444",
+   "device": "58c0aa93b8b64ce5",
+   "seed_hex": "544553544b45592d6465766963652d432d544553544b45592d6465766963652d",
+   "priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFRFU1RLRVktZGV2aWNlLUMtVEVTVEtFWS1kZXZpY2Ut",
+   "pub": "IJkvNCy9IAmj4Suoi0v9BN+3TGhj+dNKC7BAqY0vjWE="
+  }
+ ],
+ "vectors": [
+  {
+   "name": "raum-meldetext",
+   "op": "sign",
+   "in": {
+    "priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFRFU1RLRVktZGV2aWNlLUEtVEVTVEtFWS1kZXZpY2Ut",
+    "pub": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA=",
+    "payload": "nexus-room-v1\n7\n0123456789abcdef\n1767225600000\n6b0b7f64ac78ed2be1eb1677bf47818fa54a274d166e53f075e106825c42fc5f"
+   },
+   "payload_sha256": "26e78bccc9375b95e148b749cab7e793792bde69b0e743ad1b32b4eda64b41db",
+   "signature": "/mk4kV6lamzxYjc1t6MwwB/W/AauuzYC7vOoP08C/oEuJ7GaH5mqPwstYHVmYf4SPWsgjFtyiAMXSt6kMTfkDA=="
+  },
+  {
+   "name": "raum-meldetext-leer",
+   "op": "sign",
+   "in": {
+    "priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFRFU1RLRVktZGV2aWNlLUEtVEVTVEtFWS1kZXZpY2Ut",
+    "pub": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA=",
+    "payload": "nexus-room-v1\n7\n0123456789abcdef\n1767225600000\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "payload_sha256": "9ce1385a1998c98190319078e4df9c09999570523bc87b92a2287600a37444ca",
+   "signature": "RdnpYP27BlX1/DyV1LNNCM1EZp+GBiIwI3L4+bSNW1g3Hhzg2rXv/rpQIh9Co0t+gmcV49b+CdGEJokjLYPHDg=="
+  },
+  {
+   "name": "album-meldetext",
+   "op": "sign",
+   "in": {
+    "priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFRFU1RLRVktZGV2aWNlLUEtVEVTVEtFWS1kZXZpY2Ut",
+    "pub": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA=",
+    "payload": "nexus-album-v1\n5\n0123456789abcdef0123456789abcdef\n1767225600000\na4852b7eb9e165cd41b4a68bae677d9ab6f718b0a8ffe273f1ccb34dbcb597fc"
+   },
+   "payload_sha256": "99539e4c34b948fd1234e59ba045d21401f2cfb2ca36a995e08c00c780d39710",
+   "signature": "moDg6sJC3oCovwogFqFJBP6HqmU4AXNXpd46NeNdzZC1f2+kxYBuUTneu0yETelV+xtxfefG45dmktn+75sOAQ=="
+  },
+  {
+   "name": "geraetekennung",
+   "op": "device_id",
+   "hinweis": "device = erste 16 Hex-Zeichen von SHA-256(öffentlicher Ed25519-Schlüssel, 32 Byte).",
+   "in": {
+    "pub": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA="
+   },
+   "device": "998b580048c3d38e"
+  }
+ ],
+ "invalid": [
+  {
+   "name": "falscher-schluessel",
+   "op": "verify",
+   "expect": "abgelehnt",
+   "pub": "IJkvNCy9IAmj4Suoi0v9BN+3TGhj+dNKC7BAqY0vjWE=",
+   "payload": "nexus-room-v1\n7\n0123456789abcdef\n1767225600000\n6b0b7f64ac78ed2be1eb1677bf47818fa54a274d166e53f075e106825c42fc5f",
+   "signature": "/mk4kV6lamzxYjc1t6MwwB/W/AauuzYC7vOoP08C/oEuJ7GaH5mqPwstYHVmYf4SPWsgjFtyiAMXSt6kMTfkDA=="
+  },
+  {
+   "name": "byte-geaendert-signatur",
+   "op": "verify",
+   "expect": "abgelehnt",
+   "pub": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA=",
+   "payload": "nexus-room-v1\n7\n0123456789abcdef\n1767225600000\n6b0b7f64ac78ed2be1eb1677bf47818fa54a274d166e53f075e106825c42fc5f",
+   "signature": "/2k4kV6lamzxYjc1t6MwwB/W/AauuzYC7vOoP08C/oEuJ7GaH5mqPwstYHVmYf4SPWsgjFtyiAMXSt6kMTfkDA=="
+  },
+  {
+   "name": "byte-geaendert-text",
+   "op": "verify",
+   "expect": "abgelehnt",
+   "pub": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA=",
+   "payload": "nexus-room-v1\n7\n0123456789abcdef\n1767225600000\n6b0b7f64ac78ed2be1eb1677bf47818fa54a274d166e53f075e106825c42fc50",
+   "signature": "/mk4kV6lamzxYjc1t6MwwB/W/AauuzYC7vOoP08C/oEuJ7GaH5mqPwstYHVmYf4SPWsgjFtyiAMXSt6kMTfkDA=="
+  },
+  {
+   "name": "falscher-zusammenhang",
+   "op": "verify",
+   "expect": "abgelehnt",
+   "pub": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA=",
+   "payload": "nexus-album-v1\n7\n0123456789abcdef\n1767225600000\n6b0b7f64ac78ed2be1eb1677bf47818fa54a274d166e53f075e106825c42fc5f",
+   "signature": "/mk4kV6lamzxYjc1t6MwwB/W/AauuzYC7vOoP08C/oEuJ7GaH5mqPwstYHVmYf4SPWsgjFtyiAMXSt6kMTfkDA=="
+  },
+  {
+   "name": "falscher-raum",
+   "op": "verify",
+   "expect": "abgelehnt",
+   "pub": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA=",
+   "payload": "nexus-room-v1\n8\n0123456789abcdef\n1767225600000\n6b0b7f64ac78ed2be1eb1677bf47818fa54a274d166e53f075e106825c42fc5f",
+   "signature": "/mk4kV6lamzxYjc1t6MwwB/W/AauuzYC7vOoP08C/oEuJ7GaH5mqPwstYHVmYf4SPWsgjFtyiAMXSt6kMTfkDA=="
+  },
+  {
+   "name": "signatur-63-byte",
+   "op": "verify",
+   "expect": "abgelehnt",
+   "pub": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA=",
+   "payload": "nexus-room-v1\n7\n0123456789abcdef\n1767225600000\n6b0b7f64ac78ed2be1eb1677bf47818fa54a274d166e53f075e106825c42fc5f",
+   "signature": "aTiRXqVqbPFiNzW3ozDAH9b8Bq67NgLu86g/TwL+gS4nsZofmao/Cy1gdWZh/hI9ayCMW3KIAxdK3qQxN+QM"
+  },
+  {
+   "name": "schluessel-31-byte",
+   "op": "verify",
+   "expect": "abgelehnt",
+   "pub": "QoYlqKG08YbMkN5w0Zx+//qyWGZqRK4ZDmAcd/ZVAA==",
+   "payload": "nexus-room-v1\n7\n0123456789abcdef\n1767225600000\n6b0b7f64ac78ed2be1eb1677bf47818fa54a274d166e53f075e106825c42fc5f",
+   "signature": "/mk4kV6lamzxYjc1t6MwwB/W/AauuzYC7vOoP08C/oEuJ7GaH5mqPwstYHVmYf4SPWsgjFtyiAMXSt6kMTfkDA=="
+  }
+ ]
+}
