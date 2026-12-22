@@ -26,7 +26,11 @@
  * Fail closed: fehlt die Einstellung, ist der Schlüssel unsicher, ist die Datenbank weg oder wirft irgendetwas → kein Zugang.
  */
 
+require_once __DIR__ . '/../core/pageicons.php';
 const DR_PERM = 'darkroom.access';
+const DR_IMG = 'z1';
+foreach (['@darkroom', 'zs:darkroom', 'GhostStrip'] as $drK) gn_img_register($drK, DR_IMG);
+unset($drK);
 /**
  * 🔞 Sperre (Besitzerin 2026-12-13): wer außer den Pflichten (angemeldet, Verified 18+ mit eigenem NSFW-Schalter, Zwei-Faktor, aktiv, nicht
  * gebannt/abgelaufen, kein Not-Aus/Wartung) noch das Recht darkroom.access braucht.

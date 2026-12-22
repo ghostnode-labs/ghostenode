@@ -555,7 +555,8 @@ function fmt_run(?string $s, array $opt, bool $inline): string {
 
 /** Mehrzeiliger Text mit Absätzen, Listen, Tabellen … (Ausgabe in ein Element mit class="fmt" setzen) */
 function format_text(?string $s, array $opt = []): string {
-    return fmt_run($s, $opt, false);
+    // Überschriften aus Texten von Leuten: nicht übersetzen, keine Seitenbilder einsetzen (gn_heads)
+    return preg_replace('#<(h[1-3]|summary)(?=[\s>])#', '<$1 data-no-i18n', fmt_run($s, $opt, false));
 }
 
 /** Kurzer Text ohne Block-Elemente; ['links' => false], wenn er selbst in einem Link steht */

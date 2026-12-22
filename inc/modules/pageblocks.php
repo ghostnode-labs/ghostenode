@@ -224,7 +224,7 @@ function pb_cards(int $uid): array {
 }
 /** ein Block → HTML (nur feste Vorlagen, jeder Wert maskiert); '' = nichts zu zeigen */
 function pb_block_html(int $uid, array $b): string {
-    $h = ($b['title'] ?? '') !== '' ? '<h2>' . e((string)$b['title']) . '</h2>' : '';
+    $h = ($b['title'] ?? '') !== '' ? '<h2 class="user-content">' . e((string)$b['title']) . '</h2>' : '';
     switch ($b['t'] ?? '') {
         case 'text':
             return ($b['text'] ?? '') === '' && $h === '' ? '' : $h . ($b['text'] !== '' ? '<p class="up-bio user-content">' . e((string)$b['text']) . '</p>' : '');

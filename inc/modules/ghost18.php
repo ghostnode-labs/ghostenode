@@ -38,6 +38,7 @@ require_once __DIR__ . '/nsfwstart.php';     // nsfw_start_clean: dieselbe Text-
 require_once __DIR__ . '/adult94.php';       // A94_PRIVATE_ON_ACT: Ein-Klick-Privat (daten18.php)
 
 const G18_SYS = 'Ghost18';
+const G18_IMG = 'z2';
 const G18_DISPLAY = 'GhostSex';
 const G18_PERM = 'ghost18.use';
 const G18_DEVICE_WEB = 'web';
@@ -775,7 +776,7 @@ function g18_render_neutral(string $why, bool $optedIn = false, string $extra = 
 /** Opt-in (Konto-Tor bestanden, noch nicht eingeschaltet): neutral, mit Volljährigkeits-Bestätigung */
 function g18_render_optin(string $msg = '', string $extra = ''): string {
     return g18_html_head(G18_SYS, '🔞', false, false, ['g18-tresor']) . '<body class="g18-body g18-neutral">' . G18_LOCK_SIGNAL . '<main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
-        . '<h1 id="g18t">' . gn_img('z2', 32) . ' Ghost18</h1>'
+        . '<h1 id="g18t">' . gn_img(G18_IMG, 32) . ' Ghost18</h1>'
         . ($msg !== '' ? '<p class="g18-msg" role="alert">' . e($msg) . '</p>' : '')
         . '<p>Dieser Bereich ist für dein Konto aus, bis du ihn selbst einschaltest.</p>'
         . '<p>Ausschalten geht jederzeit – dabei werden auch alle Einwilligungen gelöscht.</p>'
@@ -944,7 +945,7 @@ function g18_render_shell(array $ctx): string {
     $h = g18_html_head(G18_DISPLAY, '🔞', true, $vault, array_merge($js, ['g18-tresor'])) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
         . g18_sidebar_html($s, $owner, $more, $rules, g18f_visible($me)) . '<main class="hs-main" id="main">' . g18_tlang_form($s, $tl);
     // feste Leiste oben: die eine hervorgehobene Aktion = Ein-Klick-Privat (Panik-Knopf der Seite); Ausschalten daneben
-    $h .= '<div class="g18-top"><h1 class="g18-h1" data-no-i18n>' . gn_img('z2', 32) . ' ' . e(G18_DISPLAY) . '</h1><div class="g18-row">'
+    $h .= '<div class="g18-top"><h1 class="g18-h1" data-no-i18n>' . gn_img(G18_IMG, 32) . ' ' . e(G18_DISPLAY) . '</h1><div class="g18-row">'
         . g18_private_html($uid) . g18_optout_form() . '</div></div>';
     if ($panic) $h .= '<p class="g18-msg g18-warn" role="alert">⚠ Der Not-Aus ist aktiv – alle anderen sind draußen, nur du (Besitzerin) bist noch drin.</p>';
     if (!empty($ctx['msg'])) $h .= '<p class="g18-msg" role="status">' . e((string)$ctx['msg']) . '</p>';

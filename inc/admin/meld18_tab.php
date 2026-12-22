@@ -7,8 +7,8 @@
 require_once __DIR__ . '/../modules/gwfmod.php';
 
 const GWF_ADMIN_TABS = ['meld18' => ['🔞', 'Meldungen', 'adult.moderate']];
-require_once __DIR__ . '/../core/common.php';
-gn_img_register('tab:meld18', 'z5');   // neutrales Bild, nur serverseitig zugeordnet
+require_once __DIR__ . '/../core/pageicons.php';
+gn_img_register('tab:meld18', 'z5');
 const GWF_ADMIN_ACTIONS = ['gwf_mod' => 'adult.moderate'];
 const GWF_SRC_LABEL = ['strip' => 'GhostStrip', 'comm' => 'Community', 'social' => 'GhostSocials'];
 const GWF_ER_SHOW = 60;   // so viele Karten aus Räumen und Alben auf einmal

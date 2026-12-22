@@ -138,7 +138,7 @@ function sitenav_model(?array $u): array {
     // 🔞 Darkroom: nur, wenn das Tor diese Person jetzt einlassen würde (inc/modules/darkroom.php dr_link_url, auch Sperre hart/weich) – sonst nicht im HTML
     if ($u && (in_array('darkroom.access', (array)($u['permissions'] ?? []), true) || setting('darkroom_sperre', 'hart') === 'weich')) {
         require_once __DIR__ . '/../modules/darkroom.php';
-        if (($t = dr_link_url($u)) !== '') $cand['@darkroom'] = ['img' => 'z1', 'href' => $t, 'icon' => '🔞', 'title' => 'GhostStrip', 'desc' => 'Geschützter Bereich nur für verifizierte Erwachsene', 'lock' => false, 'private' => false];
+        if (($t = dr_link_url($u)) !== '') $cand['@darkroom'] = ['href' => $t, 'icon' => '🔞', 'title' => 'GhostStrip', 'desc' => 'Geschützter Bereich nur für verifizierte Erwachsene', 'lock' => false, 'private' => false];
     }
     $cand += ['wiki.php' =>['href' => 'wiki.php', 'icon' => '📚', 'title' => 'Steckbriefe', 'desc' => '', 'lock' => false, 'private' => false]];
     // Einträge der Leiste stehen in „Mehr“ nur als Doppel (sichtbar, wenn sie bei Platzmangel aus der Leiste wandern)
@@ -247,11 +247,11 @@ function a11y_fix(string $buf): string {
 }
 
 /** Seiten, deren erste h1 ihr Bild bekommt (nicht: Seiten, die das selbst tun, oder deren h1 ein Inhalt ist) und Seiten, deren Kartentitel Bilder bekommen */
-const SITENAV_NO_H1 = ['page.php', 'admin.php', 'community.php', 'me.php', 'conplan.php', 'ghostmovie.php', 'u.php', 'event.php', 'strip.php', 'chat18.php', 'daten18.php', 'regeln18.php', 'auszeit18.php', 'nsfw.php', 'g18.php', 'oauth.php'];
+const SITENAV_NO_H1 = ['page.php', 'admin.php', 'community.php', 'me.php', 'conplan.php', 'ghostmovie.php', 'u.php', 'event.php', 'oauth.php'];
 const SITENAV_CARD_HEADS = ['admin.php', 'me.php', 'dashboard.php'];
 function sitenav_heads(string $body, string $page): string {
     $h1 = in_array($page, SITENAV_NO_H1, true) ? '' : (string)gn_img_key($page);
-    // 18+-Ansichten setzen ihr Bild selbst (nie das der jugendfreien Seite darüber)
+    // Ansichten mit eigenem Kopf setzen ihr Bild selbst
     if (strpos($body, 'class="ns-body"') !== false) $h1 = '';
     $cards = in_array($page, SITENAV_CARD_HEADS, true);
     return $h1 === '' && !$cards ? $body : gn_heads($body, $h1, $cards);

@@ -437,7 +437,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
         <?php endif; ?>
         <?php if ($id === 'voice' && $canUse): ?>
           <div class="gc-card sz-xl gc-vw" id="voiceweb" tabindex="-1" aria-labelledby="vwH" data-vw="<?= $vwReady ? '1' : '0' ?>"><div class="bd">
-            <h3 id="vwH"><span aria-hidden="true">🎙</span> Sprachraum (Test)</h3>
+            <h3 id="vwH"><span aria-hidden="true"><?= gn_emoji_img('🎙', 22) ?></span> Sprachraum (Test)</h3>
             <p class="muted">GhostVoice im Browser – Kanal wählbar, Push-to-Talk. Verbindung verschlüsselt (TLS), nicht Ende-zu-Ende. Das Mikrofon wird erst beim ersten Sprechen angefragt.</p>
             <?php if (!$vwReady): ?>
             <p class="gc-go">Noch nicht eingerichtet (Server: <code>ghostnode voice web install</code>).</p>

@@ -77,7 +77,7 @@ function admin_legal_view(): void {
         . '<div class="lg-row"><button class="btn btn-gold" name="action" value="legal_ds_save">Speichern</button> <button class="btn" name="action" value="legal_ds_preview">Vorschau</button></div>';
     if (array_key_exists('ds', $draft)) {
         echo '<h3>Vorschau (nicht gespeichert)</h3>';
-        foreach ($secs as $s) echo '<div class="lg-prev"><h2>' . e($s['title']) . '</h2>' . legal_fill(legal_md($s['text'], 3), $pv) . '<p class="muted small">Position: ' . ($s['pos'] === 'top' ? 'oben' : 'unten') . '</p></div>';
+        foreach ($secs as $s) echo '<div class="lg-prev"><h2 data-no-i18n>' . e($s['title']) . '</h2>' . legal_fill(legal_md($s['text'], 3), $pv) . '<p class="muted small">Position: ' . ($s['pos'] === 'top' ? 'oben' : 'unten') . '</p></div>';
         if (!$secs) echo '<p class="muted">Keine Abschnitte – beim Speichern werden alle eigenen Abschnitte entfernt.</p>';
     }
     echo '</form>';

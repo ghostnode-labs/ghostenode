@@ -85,7 +85,7 @@ html:not([lang="en"]):not([lang="fr"]):not([lang="ja"]) .rz-v-de, html[lang="en"
 <?php echo $body; ?>
     </div>
 <?php foreach ($extra as $d => $items): ?>
-    <h2 class="rg-sec" id="<?php echo e($d); ?>"><?php echo ($d === 'darkroom' ? gn_img('z1', 26) : ($d === 'ghost18' ? gn_img('z2', 26) : gn_icon_html(RZ_DIENSTE[$d][0], 'rz:' . $d, 26))) . ' ' . e(RZ_DIENSTE[$d][1]); ?></h2>
+    <h2 class="rg-sec" id="<?php echo e($d); ?>"><?php echo gn_icon_html(RZ_DIENSTE[$d][0], 'rz:' . $d, 26) . ' ' . e(RZ_DIENSTE[$d][1]); ?></h2>
     <div class="rg-grid nx-masonry">
 <?php echo $bodyExtra[$d]; ?>
     </div>

@@ -10,8 +10,8 @@
 require_once __DIR__ . '/../modules/adultpp.php';
 
 const PP_ADMIN_TABS = ['pp18' => ['🔞', '18++', 'admin.access']];
-require_once __DIR__ . '/../core/common.php';
-gn_img_register('tab:pp18', 'z4');   // neutrales Bild, nur serverseitig zugeordnet
+require_once __DIR__ . '/../core/pageicons.php';
+gn_img_register('tab:pp18', 'z4');
 const TT_ADMIN_TABS = ['tickets' => ['📨', 'Team-Tickets', TT_PERM]];
 /** Aktionen → Recht für admin.php ($perm_for); dass es die Besitzerin ist bzw. das Ticket-Recht passt, prüft das Modul selbst */
 const PP_ADMIN_ACTIONS = ['pp_accept' => 'admin.access', 'pp_reject' => 'admin.access', 'pp_grant' => 'admin.access', 'pp_revoke' => 'admin.access', 'pp_texts' => 'admin.access', 'tt_decide' => TT_PERM];

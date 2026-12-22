@@ -75,7 +75,6 @@ function zs_dienst_subs(?array $me = null): array {
     // 🔞 GhostStrip: gleiche Regel wie die Karten (sv_darkroom_card: nie in „Ansicht als Rolle“, nur eingerichtet; sv_chat18_card: nur Besitzerin) – sonst kein Hinweis, dass es ihn gibt
     $dr = empty($me['preview']) && ((function_exists('dr_conf') && dr_conf()) || (function_exists('dr_card_is_owner') && dr_card_is_owner($me)) || (function_exists('hb18_card_visible') && hb18_card_visible($me)));   // + 🔞 18+-Sperre (Besitzerin/RootAdmin)
     if (!$dr) unset($out['darkroom']);
-    else gn_img_register('zs:darkroom', 'z1');
     return $out;
 }
 /** Gültige Unterseite aus ?d= (sonst die erste sichtbare); '' wenn die Person keine eigene Unterseite hat */

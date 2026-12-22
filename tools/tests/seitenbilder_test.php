@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Seitenbilder: jede mitgelieferte Seite, Vorlage, GhostCommunity-Ansicht, jeder Zentrale-Reiter und jede Unterseite hat ein
- * vorhandenes, eigenes Bild; 18+-Bilder stehen nicht in den öffentlichen Listen; eigene Emojis eigener Seiten bleiben.
+ * vorhandenes, eigenes Bild; geschützte Bereiche melden ihres selbst an; eigene Emojis eigener Seiten und Texte von Leuten bleiben.
  *   php tools/tests/seitenbilder_test.php   (SQLite in einem Wegwerf-Ordner)
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -36,6 +36,8 @@ t(!$old, 'Dateien entsprechen dem Generator (php tools/build-page-icons.php) ' .
 t(!$big, 'jedes Bild unter 2 KB ' . implode(' ', $big));
 t(!array_filter($hash, fn($x) => count($x) > 1), 'kein Motiv doppelt');
 t(count(glob("$dir/*.svg")) === count(PI_MOTIVE), 'keine verwaisten Dateien');
+$names = array_map('basename', array_filter(glob("$dir/*"), 'is_file'));
+t(!($x = preg_grep('/^[a-z0-9-]+\.svg$/D', $names, PREG_GREP_INVERT)), 'Dateinamen nur aus a–z, 0–9 und „-“ ' . implode(' ', $x));
 $have = fn(string $img) => $img === 'GhostSocials' || isset(PI_MOTIVE[$img]);
 t(!array_filter(GN_PAGE_IMAGES, fn($x) => !$have($x)) && !array_filter(GN_EMOJI_IMAGES, fn($x) => !$have($x)), 'jede Zuordnung zeigt auf ein vorhandenes Bild');
 
@@ -66,12 +68,12 @@ $admin = file_get_contents($root . '/admin.php');
 if (preg_match('/\$TABS = \[(.*?)\] \+ LEGAL_ADMIN_TABS/s', $admin, $m) && preg_match_all('/\'(\w+)\'\s*=>\s*\[/', $m[1], $k)) $tabs = array_merge($tabs, $k[1]);
 $tabs = array_unique(array_merge($tabs, ['account', 'ghostchat']));
 t(count($tabs) > 60, 'Reiter der Zentrale gefunden (' . count($tabs) . ')');
-t(gn_img_key('tab:pp18') === null && gn_img_key('tab:meld18') === null, '18+-Reiter stehen nicht in der öffentlichen Liste');
+t(!isset(GN_PAGE_IMAGES['tab:pp18']) && !isset(GN_PAGE_IMAGES['tab:meld18']), 'geschützte Reiter stehen nicht in der gemeinsamen Liste');
 require_once $root . '/inc/admin/meld18_tab.php';
 require_once $root . '/inc/admin/adultpp_tab.php';
 $set(array_map(fn($k) => "tab:$k", $tabs), 'Zentrale-Reiter: eigenes Bild');
 require_once $root . '/inc/admin/konto_pages.php';
-gn_img_register('zs:darkroom', 'z1');
+require_once $root . '/inc/modules/darkroom.php';
 $set(array_map(fn($k) => "zs:$k", array_keys(ZS_DIENSTE)), 'Unterseiten „Dienste“');
 $set(array_map(fn($k) => "kp:$k", array_merge(array_keys(KP_KONTO), array_keys(KP_SYSTEM))), 'Unterseiten Mein Konto / System');
 preg_match('/^\$TABS = \[(.*)\];/m', file_get_contents($root . '/me.php'), $m);
@@ -92,11 +94,73 @@ t(str_contains(gn_icon_html('📄', 'unbekannt.php'), 'pages/seite.svg'), 'unbek
 $h = gn_heads('<h1>📦 Titel</h1><h3>🔔 Ton</h3><h3 data-no-i18n>🔔 Name</h3><script>a="<h3>🔔 x</h3>";</script><div class="panel-title"><span>// 🔐 2FA</span></div>', 'assets');
 t(str_contains($h, 'gn-pi-h1') && !str_contains($h, '📦') && str_contains($h, 'glocke-pers.svg') && str_contains($h, '>🔔 Name<') && str_contains($h, '"<h3>🔔 x</h3>"') && str_contains($h, '// <img') && !str_contains($h, '🔐'), 'Überschriften: Bilder; Inhalte von Leuten und Skripte unberührt');
 
-// ---------- 18+ verrät nichts ----------
+// ---------- Überschriften: nichts einschleusen, nichts verändern ----------
+$same = fn(string $x) => gn_heads($x, '', true) === $x;
+$noimg = fn(string $x) => preg_replace('#<img class="gn-pi[^>]*> #', '', $x);
+foreach ([
+    'Attribut mit < und Emoji' => '<a title="<h3>🔔 x</h3>" data-x=\'<summary>🔔\'>y</a>',
+    'maskierter Text' => '<p>&lt;h3&gt;🔔 x</p>',
+    'Kommentar' => '<!-- <h3>🔔 x</h3> -->',
+    'JSON im Skript' => '<script type="application/json">{"a":"<h3>🔔 x<\/h3>"}</script>',
+    'Stil' => '<style>/* <h3>🔔 */</style>',
+    'Textfeld' => '<textarea name="t"><h3>🔔 x</h3></textarea>',
+    'Vorlage' => '<template><h3>🔔 x</h3></template>',
+    'Feldwert' => '<form><input name="a" value="🔔 <h3>🔔"><button>🔔 ok</button></form>',
+    'Name ohne Übersetzung' => '<h3 data-no-i18n>🔔 Name</h3>',
+    'Text von Leuten' => '<summary class="btn user-content">🔔 Notiz</summary>',
+    'Emoji mitten im Titel' => '<h3>Ton 🔔</h3>',
+    'unbekanntes Emoji' => '<h3>🦄 Titel</h3>',
+    'kaputtes Attribut' => '<p title="offen><h4>🔔 x</h4>',
+    'kein gültiges UTF-8' => "<h1>A</h1><h3>🔔 \xff</h3>",
+] as $name => $x) t($same($x), "unverändert: $name");
+$x = "<h1>Titel</h1><p>\xff</p><b>Ende</b>";
+t(gn_heads($x, 'assets') === $x, 'h1 bei kaputter Kodierung: Seite bleibt vollständig');
+t(!preg_match('#onerror=|<script#', gn_heads('<h3>🔔 &lt;img src=x onerror=alert(1)&gt;</h3>', '', true) === '' ? 'onerror=' : preg_replace('#&lt;.*?&gt;#', '', gn_heads('<h3>🔔 &lt;img src=x onerror=alert(1)&gt;</h3>', '', true))), 'maskierter Text hinter dem Emoji bleibt maskiert');
+t($noimg(gn_heads('<h3 title="a>b" class=\'c\'>🔔 Ton</h3>')) === '<h3 title="a>b" class=\'c\'>Ton</h3>', 'Attribute mit > bleiben, nur das Zeichen wird ersetzt');
+t(str_contains(gn_heads('<h3><span aria-hidden="true">🔔</span> Ton</h3>'), '<span aria-hidden="true"><img'), 'Emoji im Schmuck-<span>: Bild an derselben Stelle');
+t(substr_count(gn_heads('<h1>📦 A</h1><h1>📦 B</h1>', 'assets'), '<img') === 1, 'nur die erste h1');
+t(gn_heads('<h1 class="user-content">📦 Titel</h1>', 'assets') === '<h1 class="user-content">📦 Titel</h1>', 'h1 mit Text von Leuten bleibt');
+t(gn_heads('<h1><span aria-hidden="true"><img src="a.svg"></span> A</h1>', 'assets') === '<h1><span aria-hidden="true"><img src="a.svg"></span> A</h1>', 'h1 mit eigenem Bild bleibt');
+$big = '<h1>📦 T</h1>' . str_repeat('<div class="panel" data-x="a &quot;b&quot;"><div class="panel-title"><span>// 🔐 2FA</span></div><p>Text ' . str_repeat('äö ', 60) . '</p></div>', 4000);
+$t0 = hrtime(true); $r = gn_heads($big, 'assets'); $ms = (hrtime(true) - $t0) / 1e6;
+t(substr_count($r, '<img') === 4001 && $ms < 1500, sprintf('große Seite (%.1f MB, 4000 Karten): %d ms', strlen($big) / 1e6, $ms));
+$odd = str_repeat('<p title="x>y ', 20000); $t0 = hrtime(true); gn_heads($odd, 'assets'); $ms = (hrtime(true) - $t0) / 1e6;
+t($ms < 1500, sprintf('viele offene Anführungszeichen: %d ms', $ms));
+require_once $root . '/inc/core/format.php';
+$note = format_text("# 🔔 Meins\n\n<h3>🔔 Zwei</h3>\n\n[spoiler=🔔 Drei]x[/spoiler]");
+t(substr_count($note, '🔔') === 3 && gn_heads($note) === $note, 'Überschriften aus Notizen (Markdown, HTML, BBCode) behalten ihr Emoji');
+
+// ---------- Übersetzung hinter einem Bild ----------
+$js = $tmp . '/i18n.js';
+file_put_contents($js, <<<'JS'
+const fs = require('fs'), vm = require('vm');
+const src = fs.readFileSync(process.argv[2], 'utf8').replace("if (document.readyState", "window.__t = { tr, trPic }; if (1) {} else if (document.readyState");
+const el = (cls, text = '', prev = null, parent = null) => ({ cls, textContent: text, previousElementSibling: prev, parentElement: parent, lastElementChild: null, matches(s) { return !!cls && s.split(',').some(x => x.trim().endsWith('.' + cls) || x.trim() === cls); } });
+const node = (v, prev = null, parent = null) => ({ nodeValue: v, previousElementSibling: prev, parentElement: parent });
+const w = { SiteDict: { en: { '🔔 Hinweise': '🔔 Notices', '✓ Weg': '✓ gone', '🔒 Zu': '🔒 closed', '🚪 Zu': '🚪 shut', '← Zurück': '← Back' } } };
+vm.runInNewContext(src, { window: w, document: {}, navigator: { language: 'en' }, localStorage: { getItem: () => 'en' }, WeakMap, MutationObserver: class {}, NodeFilter: {} });
+const T = w.__t, pic = el('gn-pi'), out = [];
+const wrap = el('gi'); wrap.lastElementChild = pic;
+out.push(T.trPic(node(' Hinweise', pic)) === 'Notices', T.trPic(node('Hinweise', null, el('gt', 'Hinweise', wrap))) === 'Notices');
+out.push(T.tr('Hinweise') === null, T.trPic(node('Hinweise')) === null, T.trPic(node('Hinweise', el('b', 'Name'))) === null);
+out.push(T.trPic(node('Zu', pic)) === null, T.trPic(node('Zurück', pic)) === null, T.trPic(node('constructor', pic)) === null);
+console.log(out.map(Number).join(''));
+JS);
+$node = trim((string)shell_exec('command -v node'));
+if ($node === '') echo "übersprungen: node fehlt\n";
+else t(trim((string)shell_exec(escapeshellarg($node) . ' ' . escapeshellarg($js) . ' ' . escapeshellarg($root . '/assets/js/site-i18n.js') . ' 2>&1')) === '11111111', 'Übersetzung ohne Emoji nur direkt hinter einem Seitenbild, nie bei freiem Text oder doppeldeutigen Einträgen');
+
+// ---------- geschützte Bereiche verraten nichts ----------
 pages_sync();
 $guest = sitenav_html();
-t(!preg_match('#pages/z\d\.svg#', $guest), 'Menü für Gäste: keines der neutralen 18+-Bilder');
-t(!array_filter(GN_PAGE_IMAGES + GN_EMOJI_IMAGES, fn($x) => preg_match('/^z\d$/', $x)), 'öffentliche Listen nennen z1–z9 nicht');
+t(!preg_match('#pages/z\d\.svg#', $guest), 'Menü für Gäste: keines der neutralen Bilder');
+t(!array_filter(GN_PAGE_IMAGES + GN_EMOJI_IMAGES, fn($x) => preg_match('/^z\d$/', $x)), 'gemeinsame Liste nennt z1–z9 nicht');
+t(!preg_match('/(?<!i)18(?!n)|adult|nsfw|darkroom|ghoststrip|\bz\d/i', (string)file_get_contents($root . '/inc/core/pageicons.php')), 'gemeinsame Tabelle nennt keinen geschützten Bereich');
+$hit = [];
+foreach (array_merge(glob($root . '/*.php'), glob($root . '/inc/core/*.php'), glob($root . '/widgets/*/*.php')) as $f)
+    if (preg_match("/(?:gn_img\\(|'img' => )'z\\d'|pages\\/z\\d/", (string)file_get_contents($f)) && !in_array(basename($f), ['regeln18.php', 'chat18.php', 'daten18.php', 'auszeit18.php'], true)) $hit[] = basename($f);
+foreach (array_merge(glob($root . '/assets/js/*.js'), glob($root . '/*.js'), glob($root . '/*.webmanifest')) as $f) if (preg_match('#pages/z\d|[\'"]z[1-9]\.svg#', (string)file_get_contents($f))) $hit[] = basename($f);
+t(!$hit, 'keine Zuordnung in öffentlichen Seiten, Skripten, Service-Worker oder Manifest ' . implode(' ', $hit));
 
 echo "\n" . ($n - $fails) . " von $n Tests ok\n";
 exit($fails ? 1 : 0);

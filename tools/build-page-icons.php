@@ -6,7 +6,8 @@
  *   php tools/build-page-icons.php --blatt F  zusätzlich Kontaktbogen (HTML) nach F
  * Schreibweise je Motiv: Flächen durch „;“ getrennt, erstes Zeichen = Füllung (a = Verlauf, p = Akzent, k = Aussparung), dann Pfad.
  * Kürzel: @c(x,y,r) Kreis, @r(x,y,b,h) Rechteck, @o(x,y,b,h,e) Rechteck mit runden Ecken. Überlappungen in EINER Fläche werden ausgespart (evenodd).
- * z1–z9: neutrale Motive (Zuordnung nur im jeweiligen Code).
+ * z1–z9: neutrale Motive ohne Eintrag in der gemeinsamen Tabelle.
+ * Namen nur aus a–z, 0–9 und „-“ (Dateiname = Adresse im Web).
  */
 
 const PI_MOTIVE = [
@@ -124,7 +125,7 @@ const PI_MOTIVE = [
 'gc-termine' => 'a@r(9,14,46,41);k@r(13,26,38,25);p@r(17,8,6,12)@r(41,8,6,12);pM32 28l3 7 7 1-5 5 1.500 7-6.500-4-6.500 4 1.500-7-5-5 7-1z',
 'gc-regenbogen' => 'aM32 55C17 45 8 36 8 25c0-8 6-13 13-13 5 0 9 3 11 7 2-4 6-7 11-7 7 0 13 5 13 13 0 11-9 20-24 30z;k@r(8,25,48,4)@r(16,37,32,4);pM15 31h34l-3 4H18z',
 'gc-austausch' => 'aM8 11h34v24H24l-10 9v-9H8z;pM26 39h20V22h10v27h-6v8l-9-8H26z',
-'gc-chaträume' => 'aM8 11h48v34H32L18 56V45H8z;kM23 17h5l-1 7h8l1-7h5l-1 7h5v5h-6l-.500 4h5v5h-6l-1 7h-5l1-7h-8l-1 7h-5l1-7h-5v-5h6l.500-4h-5v-5h6zM26 29l-.500 4h8l.500-4z',
+'gc-chatraeume' => 'aM8 11h48v34H32L18 56V45H8z;kM23 17h5l-1 7h8l1-7h5l-1 7h5v5h-6l-.500 4h5v5h-6l-1 7h-5l1-7h-8l-1 7h-5l1-7h-5v-5h6l.500-4h-5v-5h6zM26 29l-.500 4h8l.500-4z',
 'gc-chat' => 'aM9 14h46v30H36L22 55V44H9z;p@c(20,29,4)@c(32,29,4)@c(44,29,4)',
 'gc-kopfhoerer' => 'aM9 34c0-15 10-25 23-25s23 10 23 25v6h-7v-6c0-11-7-18-16-18s-16 7-16 18v6H9z;p@o(9,35,14,21,5);p@o(41,35,14,21,5)',
 'gc-alben' => 'aM10 10h38l6 6v38H10z;k@r(18,10,4,44);k@r(27,19,21,18);pM29 35l6-9 4 5 3-3 4 7z;a@r(27,42,21,5)',
@@ -159,6 +160,7 @@ const PI_MOTIVE = [
 'nx-konten' => 'a@o(8,12,48,40,6);k@c(22,28,6)@c(42,28,6);kM13 44c1-6 4-8 9-8s8 2 9 8zM33 44c1-6 4-8 9-8s8 2 9 8z;p@r(24,16,16,4)',
 'nx-gemeinschaft' => 'aM8 10h48v36H38l-6 10-6-10H8z;pM32 39l-11-11c-3-4-1-10 4-10 3 0 5 1 7 4 2-3 4-4 7-4 5 0 7 6 4 10z',
 'nx-welten' => 'a@c(32,32,16);pM9 39c-5 7 3 11 17 7 15-4 30-14 31-21 1-6-6-6-11-5l1 6c4-1 6 0 4 3-3 5-15 12-27 15-8 2-12 1-9-3z;k@c(27,26,5)@c(38,37,3)',
+'sprach-mod' => 'aM8 24h10l15-13v42L18 40H8z;pM38 26l4.500-4.500 6 6 6-6L59 26l-6 6 6 6-4.500 4.500-6-6-6 6L38 38l6-6z',
 'nx-chat' => 'aM9 9h46v37H34L21 57V46H9z;k@r(16,17,32,5)@r(16,26,32,5);pM16 35h20v5H16z',
 'lizenzschluessel' => 'a@c(32,18,12)@c(32,18,6);aM15 30l6-5 17 25-2 8-6-1-1-5-4-1-1-5-4-1zM49 30l-6-5-9 13 5 8z;p@c(32,30,4.5)',
 'vrc-gruppe' => 'aM20 9l10 6v11l-10 6-10-6V15zM44 9l10 6v11l-10 6-10-6V15zM20 34l10 6v11l-10 6-10-6V40zM44 34l10 6v11l-10 6-10-6V40z;p@c(32,33,7)',

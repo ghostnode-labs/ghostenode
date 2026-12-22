@@ -103,7 +103,7 @@ $video = $vcOn || $preview;
 <?php if ($msg): ?><div class="a18-card sz-xl a18-msg<?php echo $msg[0] === 'err' ? ' err' : ''; ?>" role="<?php echo $msg[0] === 'err' ? 'alert' : 'status'; ?>"><?php echo $msg[0] === 'err' ? '⚠ ' : '✓ '; ?><?php echo $h($msg[1]); ?></div><?php endif; ?>
 
 <section class="a18-card sz-xl a18-hero">
-    <h1>🪪 18+ verifizieren</h1>
+    <h1><?php echo gn_img('ausweis', 32, '', 'gn-pi-h1', false); ?> 18+ verifizieren</h1>
     <p>Ausweis-Prüfung mit kurzem Video durch die Besitzerin oder einen RootAdmin von GhostNode – ein <b>freiwilliger Rückfall-Weg</b>, falls die Bestätigung über VRChat bei dir nicht klappt.</p>
     <p class="a18-state">
     <?php if ($preview): ?><span class="a18-muted">Vorschau – hier steht sonst der Stand der eigenen Anfrage.</span>

@@ -207,7 +207,7 @@ function dst_overview(?array $status, array $results): string {
     foreach (DST_SVCS as $svc => [$ic, $name, $sw]) {
         $st = dst_state($svc, $status);
         $last = null; foreach ($results as $r) if (($r['action'] ?? '') === 'dienst' && str_starts_with((string)($r['arg'] ?? ''), $svc . ' ')) { $last = $r; break; }
-        $h .= '<tr><th scope="row">' . ($svc === 'darkroom' ? gn_img('z1', 18) : gn_icon_html($ic, $name, 18)) . ' ' . e($name) . ' <span class="muted small">(' . e($sw) . ')</span></th>';
+        $h .= '<tr><th scope="row">' . gn_icon_html($ic, $name, 18) . ' ' . e($name) . ' <span class="muted small">(' . e($sw) . ')</span></th>';
         if (!$st) { $h .= '<td colspan="5" class="muted">nicht eingerichtet</td></tr>'; continue; }
         $ver = is_string($st['version'] ?? null) && preg_match('/^v?[0-9.]{1,20}$/', $st['version']) ? $st['version'] : '?';
         if ($svc === 'mastodon') {
@@ -240,7 +240,7 @@ function dst_opts(array $cmds, bool $su, array $suonly): string {
 /** Karte eines Dienstes (M): Stand, Einstellungen, Konten, Pflege – jede Form mit einer Aktion */
 function dst_card(string $svc, ?array $st, array $ctx): string {
     [$ic, $name, $sw] = DST_SVCS[$svc];
-    $h = '<div class="panel sz-m dst-card dst-' . $svc . '"><div class="panel-title"><span>// ' . ($svc === 'darkroom' ? gn_img('z1', 18) : gn_icon_html($ic, $name, 18)) . ' ' . e($name) . ' (' . e($sw) . ')</span></div>';
+    $h = '<div class="panel sz-m dst-card dst-' . $svc . '"><div class="panel-title"><span>// ' . gn_icon_html($ic, $name, 18) . ' ' . e($name) . ' (' . e($sw) . ')</span></div>';
     if (!$st) return $h . '<p class="muted small">Auf diesem Server nicht eingerichtet (<code>ghostnode ' . e($svc) . ' install</code>).</p></div>';
     $off = $ctx['off'];
     $why = '';

@@ -16,19 +16,33 @@
         const h = (t.match(HEAD) || [''])[0], rest = t.slice(h.length);
         const tl = (rest.match(TAIL) || [''])[0], core = rest.slice(0, rest.length - tl.length);
         if (core && d[core] !== undefined) return h + d[core] + tl;
-        if (bare(d)[t] !== undefined) return bare(d)[t];
         const nums = []; const k = (core || t).replace(/\d+(?:[.,:]\d+)*/g, m => { nums.push(m); return '#'; });
         if (nums.length && d[k] !== undefined) { let i = 0; return (core ? h : '') + d[k].replace(/#/g, () => nums[i++] ?? '') + (core ? tl : ''); }
         if (depth < 2 && core.includes(' · ')) { let hit = false; const parts = core.split(' · ').map(p => { const x = tr(p, depth + 1); if (x !== null) hit = true; return x === null ? p : x; }); if (hit) return h + parts.join(' · ') + tl; }
         return null;
     }
-    // Überschriften mit Seitenbild statt Emoji: Schlüssel, die im Wörterbuch noch mit Emoji stehen, auch ohne finden
-    const BARE = new WeakMap();
+    // Beschriftung hinter einem Seitenbild (früher Emoji): Einträge, die im Wörterbuch noch mit Emoji stehen, ohne das Emoji finden.
+    // Nur Text direkt neben einem <img class="gn-pi">; haben zwei Einträge denselben Rest, aber verschiedene Übersetzungen, gilt keiner.
+    const BARE = new WeakMap(), PIC = /\p{Extended_Pictographic}/u;
     function bare(d) {
         let b = BARE.get(d);
-        if (!b) { b = Object.create(null); for (const k in d) { const h = (k.match(HEAD) || [''])[0]; if (h && !/[\p{L}\p{N}]/u.test(h)) b[k.slice(h.length)] = String(d[k]).replace(HEAD, ''); } BARE.set(d, b); }
+        if (!b) {
+            b = Object.create(null);
+            for (const k of Object.keys(d)) {
+                const h = (k.match(HEAD) || [''])[0], r = k.slice(h.length); if (!r || !PIC.test(h)) continue;
+                const v = String(d[k]).replace(HEAD, ''); b[r] = r in b && b[r] !== v ? null : v;
+            }
+            BARE.set(d, b);
+        }
         return b;
     }
+    const isPic = el => !!el && el.matches('img.gn-pi, img.gn-wolf, picture.gn-wolf-pic');
+    function besidePic(n) {
+        const p = n.previousElementSibling; if (p) return isPic(p) || (!p.textContent.trim() && isPic(p.lastElementChild));
+        const q = n.parentElement && n.parentElement.previousElementSibling;   // <span>Bild</span><b>Text</b>
+        return !!q && !q.textContent.trim() && isPic(q.matches('img, picture') ? q : q.lastElementChild);
+    }
+    const trPic = n => { const d = D(), t = n.nodeValue.trim().replace(/\s+/g, ' '); return d && t && besidePic(n) ? bare(d)[t] ?? null : null; };
     window.gnT = s => (lang === 'de' ? s : tr(s) || s);
     const ORIG = new WeakMap(), ATTR = ['placeholder', 'title', 'aria-label', 'alt'];
     function doText(n) {
@@ -36,7 +50,7 @@
         let o = ORIG.get(n);
         if (o === undefined || (n.nodeValue !== o && n.nodeValue !== n.__tr)) { o = n.nodeValue; ORIG.set(n, o); }
         if (lang === 'de') { if (n.nodeValue !== o) n.nodeValue = o; return; }
-        const x = tr(o);
+        const x = tr(o) ?? trPic(n);
         if (x === null) { if (n.nodeValue !== o) n.nodeValue = o; return; }
         const v = o.replace(o.trim(), x); n.__tr = v; if (n.nodeValue !== v) n.nodeValue = v;
     }
