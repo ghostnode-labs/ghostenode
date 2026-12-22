@@ -734,7 +734,9 @@ function webauthn_login_options(string $mode, int $uid = 0, array $classes = [],
         $list = webauthn_list($uid);
         if ($classes) $list = array_values(array_filter($list, fn($r) => in_array(webauthn_kind($r), $classes, true)));
         if (!$list) throw new PkError($classes === ['key'] ? 'Für dieses Konto ist kein Sicherheitsschlüssel eingerichtet.' : 'Für dieses Konto ist kein passender Passkey eingerichtet.');
-        $o['userVerification'] = $mode === 'uvstep' ? 'required' : 'discouraged';   // uvstep: 2FA-Hebel „passkey“ (PIN/Biometrie Pflicht)
+        // uvstep: 2FA-Hebel „passkey“ (PIN/Biometrie Pflicht); zweiter Schritt auf dieser Stufe bittet darum (dann gilt er auch für die Zentrale)
+        $o['userVerification'] = $mode === 'uvstep' ? 'required'
+            : ($mode === 'second' && function_exists('twofa_level') && ($lu = user_load($uid)) && twofa_level($lu) === 'passkey' ? 'preferred' : 'discouraged');
         $o['allowCredentials'] = array_map('webauthn_cred_desc', $list);
     }
     return $o;
@@ -747,6 +749,7 @@ function webauthn_login_options(string $mode, int $uid = 0, array $classes = [],
 function webauthn_login_finish(string $mode, array $resp, int $uid = 0): array {
     $fail = function (string $why, ?array $u = null) use ($mode) {
         auth_register_fail();
+        auth_pk_fail();
         if ($u && $mode === 'passwordless') auth_account_fail((string)$u['username'], $u);
         elseif ($u) auth_2fa_fail((int)$u['id']);   // zweite Stufe: eigener Zähler
         audit('Passkey-Anmeldung fehlgeschlagen', $why, 'security', $u ? ['id' => $u['id'], 'username' => $u['username']] : ['id' => null, 'username' => '']);
@@ -760,7 +763,6 @@ function webauthn_login_finish(string $mode, array $resp, int $uid = 0): array {
     if (!$row) { $fail('Unbekannter Schlüssel', $u); throw new PkError('Dieser Schlüssel ist hier nicht eingetragen.'); }
     if ($uid && (int)$row['user_id'] !== $uid) { $fail('Schlüssel eines anderen Kontos', user_load($uid)); throw new PkError('Dieser Schlüssel gehört nicht zu diesem Konto.'); }
     if (!$u || !$u['active'] || user_expired($u)) { $fail('Konto gesperrt/abgelaufen', $u); throw new PkError('Dieses Konto ist gesperrt oder abgelaufen.'); }
-    if (auth_account_wait((string)$u['username']) > 0) { auth_register_fail(); throw new PkError('Zu viele Fehlversuche – bitte warten.'); }
     if ($rp['id'] !== ($ch['rp'] ?? '')) { $fail('Falsche rpId', $u); throw new PkError('Falsche Webseite (rpId).'); }
     try {
         $r = pk_login_verify($rp, $ch['raw'], $resp, ['cred_raw' => $raw] + $row, $mode === 'passwordless' || $mode === 'uvstep');   // UV-Flag Pflicht

@@ -564,8 +564,8 @@ try {
     for ($i = 0; $i < 5; $i++) { $r = $step($j1, 'zzzz-zzz' . $i); auth_clear_fails(); }
     t($r['code'] === 302 && str_contains(urldecode($r['head']), 'Zu viele falsche Codes'), 'Bremse: nach 5 falschen Codes neu anmelden');
     $login((string)$ivy['username'], $j1);
-    for ($i = 0; $i < 5; $i++) auth_account_fail((string)$ivy['username'], $ivy);
-    if (auth_account_wait((string)$ivy['username']) > 0) t(str_contains($step($j1, $codes[1])['body'], 'Zu viele Fehlversuche') && recovery_left($iid) === 7, 'Bremse je Konto: auch ein richtiger Code wird nicht geprüft');
+    for ($i = 0; $i < AUTH_ACC_FREE; $i++) auth_account_fail((string)$ivy['username'], $ivy);
+    t(auth_account_wait((string)$ivy['username']) > 0 && auth_2fa_wait($iid) === 0, 'Konto-Wartezeit der ersten Stufe (falsche Passwörter) liegt getrennt vom zweiten Schritt');
     $unbrake();
 
     // gleichzeitig: zwei offene Anmeldungen, derselbe Code
@@ -807,6 +807,144 @@ try {
     t(recovery_left($jid) === 7, 'vor dem Admin-Reset: Codes vorhanden');
     req('/admin.php', $jo3, ['tab' => 'users', 'action' => 'user_2fa_reset', 'id' => $jid], ['Origin: ' . $HO]);
     t(webauthn_count($jid) === 0 && recovery_left($jid) === 0, 'Admin-Reset löscht Passkeys und Codes');
+    $unbrake();
+
+    // ================================================================ 7. Nachprüfung N1–N4, K1–K4
+    $unbrake();
+    $max = $mk('max'); $mid = (int)$max['id']; $MK = $key($max);
+    $pwless = function (string $jar, TestAuth $a, array $u, int $flags = PK_F_UP | PK_F_UV) use ($wa, $HO) {
+        @unlink($jar);
+        $r = $wa('login_options', ['mode' => 'passwordless'], $jar);
+        if (empty($r['json']['options'])) return $r;
+        return $wa('login_finish', ['mode' => 'passwordless', 'credential' => mkget($a, 'localhost', pk_b64u_dec($r['json']['options']['challenge']), $HO, ['uh' => pk_b64u(webauthn_user_handle((int)$u['id'])), 'flags' => $flags])], $jar, ['X-CSRF-Token: ' . $r['json']['csrf']]);
+    };
+    // N1: Fremde mit falschen Passwörtern bremsen den Passkey nie
+    for ($i = 0; $i < 20; $i++) { auth_account_fail((string)$max['username'], $max); auth_register_fail(); }
+    $jm = $tmp . '/jar_max';
+    t(auth_account_wait((string)$max['username']) > 0 && auth_locked_seconds() > 0, 'Ausgangslage: Konto und IP durch falsche Passwörter gebremst');
+    $r = $pwless($jm, $MK, $max);
+    t(!empty($r['json']['ok']) && $in($jm), 'N1: Passkey ohne Passwort geht trotzdem');
+    $unbrake(); $jm2 = $tmp . '/jar_max2'; $login((string)$max['username'], $jm2);
+    for ($i = 0; $i < 20; $i++) { auth_account_fail((string)$max['username'], $max); auth_register_fail(); }
+    $r = $pkLogin($jm2, $MK);
+    t(!empty($r['json']['ok']) && $in($jm2), 'N1: Passkey als zweiter Schritt geht trotzdem');
+    t(str_contains(req('/admin.php', $tmp . '/jar_blank')['body'], 'data-wa-login="passwordless" hidden>'), 'N1: Passkey-Knopf bleibt bei IP-Sperre bedienbar');
+    $unbrake();
+    for ($i = 0; $i < AUTH_PK_MAX; $i++) auth_pk_fail();
+    $r = $pwless($tmp . '/jar_max3', $MK, $max);
+    t($r['code'] === 429, 'N1: eigene Passkey-Bremse je IP greift nach ' . AUTH_PK_MAX . ' Fehlversuchen');
+    $unbrake();
+
+    // N3: eine neue Anmeldung übernimmt keine Passkey-Bestätigung
+    $_SESSION['pk_uv'] = ['uid' => $mid, 'at' => time(), 'seen' => time()]; $_SESSION['pk_proof'] = ['uid' => $mid, 'f' => ['passkey' => time() + 60]];
+    auth_finish_login(user_load($mid), false, '', ['password', 'totp']);
+    t(!isset($_SESSION['pk_uv']) && !isset($_SESSION['pk_proof']), 'N3: Anmeldung leert pk_uv und pk_proof');
+
+    // N4: 40 gleichzeitige Versuche – nie mehr als erlaubt
+    $unbrake();
+    $w4 = $tmp . '/worker4.php';
+    file_put_contents($w4, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c;'
+        . ' $_SERVER["REMOTE_ADDR"] = $argv[3]; require ' . var_export($root . '/inc/core/pages.php', true) . '; site_db(); while (microtime(true) < (float)$argv[1]) usleep(1000);'
+        . ' if ($argv[4] === "claim") echo auth_2fa_claim((int)$argv[2]) ? "1" : "0"; else echo totp_check_login(user_load((int)$argv[2]), "zzzz-zzzz") === "" ? "1" : "x";');
+    $race4 = function (string $how, int $uid, bool $sameIp) use ($w4): string {
+        $go = microtime(true) + 4.0; $ps = []; $out = '';
+        for ($i = 0; $i < 40; $i++) { $pr = proc_open([PHP_BINARY, $w4, (string)$go, (string)$uid, $sameIp ? '10.9.9.9' : '10.1.0.' . $i, $how], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp); $ps[] = [$pr, $pp]; }
+        foreach ($ps as [$pr, $pp]) { $o = stream_get_contents($pp[1]); $e = stream_get_contents($pp[2]); proc_close($pr); $out .= $o === '1' || $o === '0' ? $o : 'x(' . trim($o . $e) . ')'; }
+        return $out;
+    };
+    $res = $race4('claim', $mid, false);
+    t(substr_count($res, '1') === AUTH_ACC_FREE && substr_count($res, '0') === 40 - AUTH_ACC_FREE, 'N4: 40 gleichzeitige Sitzungen, ' . substr_count($res, '1') . ' Prüfungen (erlaubt ' . AUTH_ACC_FREE . ')');
+    $unbrake();
+    $res = $race4('login', $mid, false);
+    t($res === str_repeat('1', 40) && auth_2fa_row('f2u:' . $mid)[0] === AUTH_ACC_FREE, 'N4: auch über totp_check_login nie mehr als ' . AUTH_ACC_FREE . ' (' . auth_2fa_row('f2u:' . $mid)[0] . ')');
+    $unbrake();
+    $code6 = recovery_issue($mid);
+    for ($i = 0; $i < 20; $i++) totp_check_login(user_load($mid), 'zzzz-zz' . $i);
+    t(totp_check_login(user_load($mid), $code6[0]) === '' && recovery_left($mid) === 8, 'gebremst wird auch der richtige Code nicht geprüft');
+    $unbrake();
+    t(totp_check_login(user_load($mid), $code6[0]) === 'recovery' && auth_2fa_row('f2u:' . $mid)[0] === 0, 'richtiger Code: der vorab gezählte Versuch wird zurückgenommen');
+
+    // K4: IP-Schwelle 30, Hinweis höchstens einmal je 24 h
+    $unbrake();
+    $res = $race4('claim', $mid, true);
+    t(substr_count($res, '1') === AUTH_ACC_FREE, 'K4: eine IP, ein Konto: Konto-Schwelle ' . AUTH_ACC_FREE);
+    $db->exec("DELETE FROM login_attempts WHERE ip LIKE 'f2u:%'");
+    $got = 0; $keep = $_SERVER['REMOTE_ADDR'];
+    for ($i = 0; $i < 40; $i++) { $db->exec("DELETE FROM login_attempts WHERE ip LIKE 'f2u:%'"); if (auth_2fa_claim($mid)) $got++; }
+    t($got === AUTH_2F_IP_FREE, 'K4: IP-Schwelle ' . AUTH_2F_IP_FREE . ' (' . $got . ' Versuche von einer IP)');
+    $unbrake();
+    $warn = fn() => (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Viele Fehlversuche für ein Konto' AND user_id = " . $mid . " AND detail LIKE '%Hinweis%'")->fetchColumn();
+    $w0 = $warn();
+    for ($i = 0; $i < 12; $i++) auth_2fa_fail($mid);
+    $db->exec("DELETE FROM login_attempts WHERE ip LIKE 'f2u:%' OR ip LIKE 'f2i:%'");
+    for ($i = 0; $i < 12; $i++) auth_2fa_fail($mid);
+    t($warn() === $w0 + 1, 'K4: Hinweis an die Person genau einmal je 24 Stunden');
+    $unbrake();
+
+    // Konto-Zähler: ein richtiges Passwort (auch von vielen IPs) leert ihn nicht
+    foreach (range(1, 9) as $i) { $_SERVER['REMOTE_ADDR'] = '10.2.0.' . $i; auth_2fa_fail($mid); auth_account_fail((string)$max['username'], $max); }
+    $_SERVER['REMOTE_ADDR'] = '10.2.0.99';
+    $db->prepare("UPDATE login_attempts SET last = ? WHERE ip LIKE 'u:%'")->execute([time() - 3000]);   // Wartezeit der ersten Stufe vorbei
+    t(auth_login((string)$max['username'], $pwd, false) === '2fa' && auth_2fa_row('f2u:' . $mid)[0] === 9 && auth_2fa_wait($mid) > 0
+        && (int)$db->query("SELECT COUNT(*) FROM login_attempts WHERE ip LIKE 'u:%'")->fetchColumn() === 1, 'Passwort richtig: beide Konto-Zähler bleiben stehen');
+    $_SERVER['REMOTE_ADDR'] = $keep; unset($_SESSION['auth_pending']);
+    $unbrake();
+
+    // E-Mail ändern und erstes Passwort: nur mit Bestätigung bzw. frischer Anmeldung
+    $nia = $mk('nia'); $nid = (int)$nia['id']; $NK = $key($nia);
+    $jn = $tmp . '/jar_nia'; $login((string)$nia['username'], $jn); $pkLogin($jn, $NK);
+    $r = $post($jn, ['action' => 'acc_email', 'email' => 'neu@example.test']);
+    t(str_contains($loc($r), 'ist falsch') && (string)(user_load($nid)['email'] ?? '') === '', 'E-Mail ändern ohne Bestätigung abgelehnt');
+    $unbrake();
+    $post($jn, ['action' => 'acc_email', 'email' => 'neu@example.test', 'confirm' => $pwd]);
+    t((string)user_load($nid)['email'] === 'neu@example.test', '… mit Passwort gespeichert');
+    $db->prepare('UPDATE users SET pw_set = 0 WHERE id = ?')->execute([$nid]);
+    $hash = (string)user_load($nid)['password_hash'];
+    $r = $post($jn, ['action' => 'acc_first_pw', 'password' => 'Erstes-Passwort-987!', 'password2' => 'Erstes-Passwort-987!']);
+    t((string)user_load($nid)['password_hash'] === $hash && (int)user_load($nid)['pw_set'] === 0, 'N2: erstes Passwort ohne frische Anmeldung und ohne Bestätigung abgelehnt (Konto mit 2FA)');
+    // K3: Konto ohne Passwort bekommt beim neuen Passkey den Hinweis
+    $r = $wa('stepup_options', [], $jn);
+    $wa('stepup_finish', ['credential' => mkget($NK, 'localhost', pk_b64u_dec($r['json']['options']['challenge']), $HO)], $jn);
+    $r = $wa('reg_options', ['passkey' => true], $jn);
+    $r = $wa('reg_finish', ['credential' => mkreg(new TestAuth(-8), 'localhost', pk_b64u_dec($r['json']['options']['challenge'] ?? ''), $HO), 'name' => 'Zwei'], $jn);
+    t(str_contains((string)($r['json']['msg'] ?? ''), 'Setze zuerst ein Passwort'), 'K3: Hinweis beim neuen Passkey ohne Passwort');
+    $unbrake();
+    $r = $wa('stepup_options', [], $jn);
+    $wa('stepup_finish', ['credential' => mkget($NK, 'localhost', pk_b64u_dec($r['json']['options']['challenge']), $HO)], $jn);
+    $post($jn, ['action' => 'acc_first_pw', 'password' => 'Erstes-Passwort-987!', 'password2' => 'Erstes-Passwort-987!', 'confirm' => '', 'wa_ok' => '1']);
+    t((int)user_load($nid)['pw_set'] === 1, 'N2: mit Passkey-Bestätigung gesetzt');
+    $unbrake();
+
+    // Stufe „passkey“: K1, K2, guard_post
+    set_setting('twofa_roles', json_encode([$role => 'passkey']));
+    $jk = $tmp . '/jar_max4'; $r = $pwless($jk, $MK, $max);
+    t(!empty($r['json']['ok']) && $in($jk), 'K1: Anmeldung mit eigenem Passkey (UV) öffnet die Zentrale ohne zweite Bestätigung');
+    $jk2 = $tmp . '/jar_max5'; $login((string)$max['username'], $jk2);
+    $r = $wa('login_options', ['mode' => 'second'], $jk2);
+    t(($r['json']['options']['userVerification'] ?? '') === 'preferred', 'K1: zweiter Schritt bittet auf dieser Stufe um Nutzerprüfung');
+    $wa('login_finish', ['mode' => 'second', 'credential' => mkget($MK, 'localhost', pk_b64u_dec($r['json']['options']['challenge']), $HO, ['flags' => PK_F_UP])], $jk2);
+    t(!$in($jk2), 'K1: ohne Nutzerprüfung (nur Berührung) bleibt das Tor zu');
+    $unbrake();
+    $jk3 = $tmp . '/jar_max6'; $login((string)$max['username'], $jk3); $pkLogin($jk3, $MK);
+    t($in($jk3), 'K1: zweiter Schritt mit Nutzerprüfung öffnet sie');
+    $_SESSION['auth_pending'] = ['uid' => $mid, 'remember' => false, 't' => time(), 'tries' => 0, 'done' => ['password', 'passkey'], 'rec' => false, 'pk_uv' => true];
+    t(!isset($_SESSION['pk_uv']), 'K1: vor dem letzten Faktor noch keine Passkey-Bestätigung');
+    auth_pending_finish(user_load($mid), 'Test');
+    t(twofa_pk_gate_ok(user_load($mid)), 'K1: nach dem Abschluss gesetzt');
+    // guard_post ohne Passkey-Bestätigung
+    unset($_SESSION['pk_uv']);
+    $gp = ['permissions' => ['links.edit']] + user_load($mid);
+    set_setting('twofa_perms', json_encode(['database.admin']));
+    t(twofa_session_proved($gp) && str_contains(twofa_guard($gp, 'database.admin'), 'Passkey'), 'guard_post: Stufe „passkey“ ohne Bestätigung → abgelehnt');
+    twofa_pk_mark(user_load($mid));
+    t(twofa_guard($gp, 'database.admin') === '', '… mit Bestätigung erlaubt');
+    // K2: Arbeit zählt als Aktivität
+    $_SERVER['REQUEST_METHOD'] = 'POST';
+    twofa_lock_eval(user_load($mid), true);
+    $_SESSION['gn_lock']['last'] = time() - (twofa_pk_idle() * 60 - 30);
+    t(twofa_pk_gate_ok(user_load($mid)) && time() - (int)$_SESSION['gn_lock']['last'] < 5, 'K2: das Passkey-Tor zählt die Aktivität mit');
+    unset($_SERVER['REQUEST_METHOD']);
+    set_setting('twofa_roles', '{}'); set_setting('twofa_perms', '');
     $unbrake();
 
 } finally {

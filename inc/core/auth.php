@@ -283,30 +283,92 @@ function auth_account_clear(string $username): void { site_db()->prepare('DELETE
  * wenn die erste Stufe schon bestanden ist. Keine feste Sperre, nur eine wachsende Wartezeit auf Codes (Passkeys bleiben möglich). Den
  * Konto-Zähler leert nur eine VOLLSTÄNDIGE Anmeldung dieses Kontos; der IP-Zähler läuft nur über die Zeit ab.
  */
+const AUTH_2F_IP_FREE = 30;       // je IP großzügiger (geteilte Anschlüsse); je Konto gilt AUTH_ACC_FREE
 function auth_2fa_keys(int $uid): array { return ['f2u:' . $uid, 'f2i:' . substr(hash('sha256', client_ip()), 0, 36)]; }
+function auth_2fa_row(string $k): array {
+    $st = site_db()->prepare('SELECT count, last FROM login_attempts WHERE ip = ?');
+    $st->execute([$k]);
+    $f = $st->fetch();
+    $st->closeCursor();
+    return $f ? [(int)$f['count'], (int)$f['last']] : [0, 0];
+}
+/** Restliche Wartezeit eines Zählers bei $free freien Versuchen */
+function auth_2fa_left(int $count, int $last, int $free): int {
+    if ($count < $free || time() - $last > 3600) return 0;
+    return max(0, $last + min(AUTH_ACC_MAX_WAIT, 30 * (2 ** min(10, $count - $free))) - time());
+}
 function auth_2fa_wait(int $uid): int {
     $left = 0;
-    foreach (auth_2fa_keys($uid) as $k) {
-        $st = site_db()->prepare('SELECT count, last FROM login_attempts WHERE ip = ?');
-        $st->execute([$k]);
-        $f = $st->fetch();
-        $st->closeCursor();
-        if ($f && (int)$f['count'] >= AUTH_ACC_FREE)
-            $left = max($left, (int)$f['last'] + min(AUTH_ACC_MAX_WAIT, 30 * (2 ** min(10, (int)$f['count'] - AUTH_ACC_FREE))) - time());
-    }
+    foreach (auth_2fa_keys($uid) as $i => $k) { [$c, $l] = auth_2fa_row($k); $left = max($left, auth_2fa_left($c, $l, $i === 0 ? AUTH_ACC_FREE : AUTH_2F_IP_FREE)); }
     return $left;
 }
-function auth_2fa_fail(int $uid): void {
+/**
+ * Versuch VOR der Prüfung atomar zählen (auch bei vielen gleichzeitigen Anfragen nie mehr als erlaubt): geschrieben wird nur, wenn der Zähler
+ * noch so dasteht wie gelesen. true = darf prüfen. Bei richtigem Code nimmt auth_2fa_release() den Versuch wieder zurück.
+ */
+function auth_2fa_claim(int $uid): bool {
     $db = site_db();
+    $taken = [];
+    foreach (auth_2fa_keys($uid) as $i => $k) {
+        $db->prepare('INSERT OR IGNORE INTO login_attempts (ip, count, last) VALUES (?, 0, ?)')->execute([$k, time()]);
+        $ok = false;
+        for ($try = 0; $try < 100; $try++) {
+            [$c, $l] = auth_2fa_row($k);
+            if (auth_2fa_left($c, $l, $i === 0 ? AUTH_ACC_FREE : AUTH_2F_IP_FREE) > 0) break;
+            $up = $db->prepare('UPDATE login_attempts SET count = ?, last = ? WHERE ip = ? AND count = ? AND last = ?');
+            $up->execute([time() - $l > 3600 ? 1 : $c + 1, time(), $k, $c, $l]);
+            if ($up->rowCount() === 1) { $ok = true; break; }
+        }
+        if (!$ok) { auth_2fa_release_keys($taken); return false; }
+        $taken[] = $k;
+    }
+    return true;
+}
+function auth_2fa_release_keys(array $keys): void {
+    foreach ($keys as $k) site_db()->prepare('UPDATE login_attempts SET count = count - 1 WHERE ip = ? AND count > 0')->execute([$k]);
+}
+function auth_2fa_release(int $uid): void { auth_2fa_release_keys(auth_2fa_keys($uid)); }
+/** Fehlversuch ohne vorheriges Zählen (Passkey) */
+function auth_2fa_fail(int $uid): void {
     foreach (auth_2fa_keys($uid) as $k)
-        $db->prepare('INSERT INTO login_attempts (ip, count, last) VALUES (:ip, 1, :t)
+        site_db()->prepare('INSERT INTO login_attempts (ip, count, last) VALUES (:ip, 1, :t)
                       ON CONFLICT(ip) DO UPDATE SET count = CASE WHEN :t - last > 3600 THEN 1 ELSE count + 1 END, last = :t')
-           ->execute([':ip' => $k, ':t' => time()]);
-    $st = $db->prepare('SELECT count FROM login_attempts WHERE ip = ?'); $st->execute([auth_2fa_keys($uid)[0]]); $n = (int)$st->fetchColumn(); $st->closeCursor();
-    if ($n >= AUTH_ACC_FREE && $n % AUTH_ACC_FREE === 0 && ($u = user_load($uid)))
-        audit('Viele Fehlversuche für ein Konto', $n . ' Fehlversuche beim zweiten Faktor in kurzer Zeit – Codes werden gebremst', 'security', ['id' => $uid, 'username' => $u['username']]);
+             ->execute([':ip' => $k, ':t' => time()]);
+    auth_2fa_warn($uid);
+}
+/** Ab AUTH_ACC_FREE Fehlversuchen beim zweiten Faktor: Protokoll und Hinweis an die Person, höchstens einmal je 24 Stunden */
+function auth_2fa_warn(int $uid): void {
+    if (auth_2fa_row(auth_2fa_keys($uid)[0])[0] < AUTH_ACC_FREE) return;
+    $db = site_db(); $k = 'f2n:' . $uid;
+    $st = $db->prepare('INSERT OR IGNORE INTO login_attempts (ip, count, last) VALUES (?, 0, ?)');
+    $st->execute([$k, time()]);
+    if ($st->rowCount() !== 1) {
+        $up = $db->prepare('UPDATE login_attempts SET last = ? WHERE ip = ? AND last <= ?');
+        $up->execute([time(), $k, time() - 86400]);
+        if ($up->rowCount() !== 1) return;
+    }
+    $u = user_load($uid);
+    if (!$u) return;
+    audit('Viele Fehlversuche für ein Konto', 'beim zweiten Faktor in kurzer Zeit – Codes werden gebremst, Hinweis verschickt', 'security', ['id' => $uid, 'username' => $u['username']]);
+    security_notice($u, 'Jemand kennt dein Passwort, bitte ändere es',
+        'Bei der Anmeldung an deinem Konto wurde der zweite Faktor mehrfach falsch eingegeben. Jemand kennt dein Passwort, bitte ändere es.' . "\n"
+        . 'Warst du es selbst, musst du nur kurz warten; die Anmeldung mit Passkey bleibt möglich.' . "\n");
 }
 function auth_2fa_clear(int $uid): void { site_db()->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([auth_2fa_keys($uid)[0]]); }
+
+/* Passkey-Anfragen: eigene, großzügige Bremse je IP. Falsche PASSWÖRTER sperren den Passkey-Weg nie (Signaturen lassen sich nicht raten). */
+const AUTH_PK_MAX = 30;
+const AUTH_PK_LOCK = 600;
+function auth_pk_key(): string { return 'pk:' . substr(hash('sha256', client_ip()), 0, 36); }
+function auth_pk_wait(): int {
+    [$c, $l] = auth_2fa_row(auth_pk_key());
+    return $c < AUTH_PK_MAX ? 0 : max(0, $l + AUTH_PK_LOCK - time());
+}
+function auth_pk_fail(): void {
+    site_db()->prepare('INSERT INTO login_attempts (ip, count, last) VALUES (:ip, 1, :t)
+                      ON CONFLICT(ip) DO UPDATE SET count = CASE WHEN :t - last > :lock THEN 1 ELSE count + 1 END, last = :t')
+         ->execute([':ip' => auth_pk_key(), ':t' => time(), ':lock' => AUTH_PK_LOCK]);
+}
 
 // ---------- Konten ----------
 
@@ -479,6 +541,7 @@ function auth_pending_add(string $factor): array {
 function auth_pending_finish(array $u, string $how): void {
     $p = auth_pending() ?? ['remember' => false, 'done' => ['password'], 'rec' => false];
     auth_finish_login($u, !empty($p['remember']), $how, $p['done'], !empty($p['rec']));
+    if (!empty($p['pk_uv'])) twofa_pk_mark($u);   // eigener Passkey mit Nutzerprüfung in dieser Anmeldung – erst jetzt, wenn alle Faktoren da sind
 }
 
 /** Anmeldung abschließen (nach Passwort bzw. Zwei-Faktor-Code) */
@@ -492,7 +555,7 @@ function auth_finish_login(array $u, bool $remember, string $how = '', array $fa
     auth_start_session(user_load((int)$u['id']), $remember);
     $_SESSION['auth']['factors'] = array_values(array_unique($factors));   // 9.7: womit angemeldet (für OIDC-Freigaben nach Sicherheitsstufe)
     $_SESSION['auth']['rec'] = $recovery;
-    unset($_SESSION['auth']['no2fa'], $_SESSION['auth']['mfa_at'], $_SESSION['gn_lock']);   // neue Anmeldung: Stand nur aus DIESER Anmeldung (auth_login setzt no2fa danach)
+    unset($_SESSION['auth']['no2fa'], $_SESSION['auth']['mfa_at'], $_SESSION['gn_lock'], $_SESSION['pk_uv'], $_SESSION['pk_proof']);   // neue Anmeldung: Stand nur aus DIESER Anmeldung (auth_login setzt no2fa danach)
     auth_clear_fails();
     auth_account_clear((string)$u['username']);
     auth_2fa_clear((int)$u['id']);

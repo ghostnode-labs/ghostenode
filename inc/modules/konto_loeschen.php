@@ -485,6 +485,7 @@ function kl_schritte(): array {
             foreach ($x['cids'] as $v) { $st->execute(['nx_priv_' . $v]); unset($c['nx_priv_' . $v]); }
             if ($x['name'] !== '') auth_account_clear($x['name']);
             auth_2fa_clear((int)$x['uid']);
+            site_db()->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute(['f2n:' . (int)$x['uid']]);
             if ((int)setting('nexus_service_uid', '0') === $x['uid']) set_setting('nexus_service_uid', '0');
             if ((int)(json_decode(setting('discord_nexus', ''), true)['uid'] ?? 0) === $x['uid']) set_setting('discord_nexus', '');
         },

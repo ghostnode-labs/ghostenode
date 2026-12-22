@@ -43,7 +43,7 @@
  */
 
 const TWOFA_MODES = [
-    'passkey' => ['Nur Passkey/Schlüssel', 'Admin-Zentrale nur nach frischer Bestätigung mit Passkey oder Sicherheitsschlüssel mit PIN/Biometrie (z. B. Windows Hello) – Code aus der App und Passwort allein zählen nicht'],
+    'passkey' => ['Nur Passkey/Schlüssel', 'Admin-Zentrale nur nach frischer Bestätigung mit Passkey oder Sicherheitsschlüssel mit PIN/Biometrie (z. B. Windows Hello) – Code aus der App und Passwort allein zählen nicht. Gilt auch außerhalb der Zentrale (Änderungen mit Rechten, Backups, phpMyAdmin, Team-Postfächer)'],
     'login'  => ['2FA beim Anmelden', 'Zwei-Faktor beim Anmelden Pflicht (Einrichtung wird erzwungen) – Änderungen nur mit 2FA'],
     'heikel' => ['2FA für heikle Aktionen', 'Anmelden ohne 2FA erlaubt – jede Änderung mit Rechten braucht eine 2FA-Bestätigung in dieser Anmeldung'],
     'aus'    => ['keine Pflicht', 'Keine 2FA-Pflicht durch diese Rolle (Rechte-Liste und fester Boden gelten trotzdem)'],
@@ -166,7 +166,10 @@ function twofa_pk_gate_ok(?array $u, bool $touch = true): bool {
     // Leerlauf: seit 2026-12-13 über die Sperre (inc/core/twofa_lock.php) – sie sperrt die Sitzung nach twofa_pk_idle() Minuten ohne Aktivität
     // (statt die Seite durch das Tor zu ersetzen; Eingaben bleiben) und verwirft dabei pk_uv
     if (twofa_lock_eval($u)['locked']) return false;
-    if ($touch) $_SESSION['pk_uv']['seen'] = time();
+    if ($touch) {   // Arbeit unter diesem Tor (auch auf Seiten außerhalb der Zentrale) zählt als Aktivität – Hintergrund-Abrufe nicht
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' || (function_exists('twofa_lock_is_activity') && twofa_lock_is_activity())) twofa_lock_eval($u, true);
+        $_SESSION['pk_uv']['seen'] = time();
+    }
     return true;
 }
 /** Passkey-Bestätigung mit UV in den letzten $ttl Sekunden (fester Boden auf Stufe „passkey“) */

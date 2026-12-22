@@ -123,7 +123,7 @@ if (!$configured) {
         $pu = $pv;
         $code = (string)($_POST['code'] ?? '');
         $is_num = (bool)preg_match('/^\s*\d{3}\s?\d{3}\s*$/', $code);
-        if ($locked || ($pu && auth_account_wait((string)$pu['username']) > 0)) $error = 'Zu viele Fehlversuche – bitte warten.';   // 9.4: auch je Konto
+        if ($locked) $error = 'Zu viele Fehlversuche – bitte warten.';   // Konto-Wartezeit der ersten Stufe gilt hier nicht (sonst könnten Fremde bremsen)
         elseif ($pu && ($w = auth_2fa_wait((int)$pu['id'])) > 0) $error = 'Zu viele falsche Codes – bitte ' . ($w > 90 ? ceil($w / 60) . ' Minuten' : $w . ' Sekunden') . ' warten. Mit Passkey oder Sicherheitsschlüssel geht es weiterhin.';
         elseif (!same_origin_request() || !$pu) $error = 'Anfrage abgelehnt.';
         elseif ($is_num && !$pv_totp) $error = $pv_av['totp'] ? 'Der Code aus der App ist bei dieser Anmeldung schon bestätigt – bitte einen anderen Faktor benutzen.' : 'Das ist kein gültiger Code.';
@@ -488,7 +488,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $msg = 'Telegram getrennt.';
                 break;
             case 'acc_first_pw':
-                if (!user_has_2fa(user_load((int)$me['id'])) && !twofa_external_fresh($me)) throw new InvalidArgumentException('Bitte ab- und neu mit Discord/Telegram anmelden (höchstens 10 Minuten alt) und dann das Passwort setzen.');
+                // nur kurz nach einer Anmeldung mit Discord/Telegram, sonst mit Code oder Passkey (webauthn_reauth_ok)
+                if (!twofa_external_fresh($me)) $confirm_own('Erstes Passwort setzen', false);
                 if ($e = acc_set_first_password(user_load((int)$me['id']), (string)($_POST['password'] ?? ''), (string)($_POST['password2'] ?? ''))) throw new InvalidArgumentException($e);
                 $msg = 'Passwort gesetzt – du kannst dich jetzt auch mit Benutzername und Passwort anmelden.';
                 break;
@@ -1547,7 +1548,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <?php if ($mode === 'totp'): ?>
                 <?php if ($pv_need > 1): ?><ol class="wa-steps" aria-label="Faktoren dieser Anmeldung"><?php foreach (SEC_FACTORS as $fk => $fl): if (!$pv_av[$fk]) continue; ?><li class="<?php echo in_array($fk, $pv_done, true) ? 'done' : ''; ?>"><?php echo in_array($fk, $pv_done, true) ? '✓' : '○'; ?> <?php echo e($fl); ?></li><?php endforeach; ?><?php if (!empty($pending['rec'])): ?><li class="done">✓ Wiederherstellungscode (ersetzt einen Faktor)</li><?php endif; ?></ol><?php endif; ?>
                 <?php if (!empty($pv_keys)): ?>
-                    <?php foreach ($pv_cls as $pc): ?><button type="button" class="btn <?php echo $pc === $pv_cls[0] ? 'btn-gold ' : ''; ?>wa-btn" data-wa-need data-wa-login="second" data-wa-cls="<?php echo $pc; ?>" hidden <?php echo ($locked ?? 0) ? 'disabled' : ''; ?>><?php echo $pc === 'key' ? '🗝️ Mit Sicherheitsschlüssel bestätigen' : '🔑 Mit Passkey bestätigen'; ?></button><?php endforeach; ?>
+                    <?php foreach ($pv_cls as $pc): ?><button type="button" class="btn <?php echo $pc === $pv_cls[0] ? 'btn-gold ' : ''; ?>wa-btn" data-wa-need data-wa-login="second" data-wa-cls="<?php echo $pc; ?>" hidden><?php echo $pc === 'key' ? '🗝️ Mit Sicherheitsschlüssel bestätigen' : '🔑 Mit Passkey bestätigen'; ?></button><?php endforeach; ?>
                     <p class="muted small" data-wa-unsupported hidden>Dieser Browser kann keine Passkeys – nutze einen anderen Browser<?php echo !empty($pv_totp) ? ' oder den Code aus der App' : ''; ?>.</p>
                     <p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p>
                     <?php if (!empty($pv_totp) || !empty($pv_rec)): ?><div class="or-sep"><span>oder</span></div><?php endif; ?>
@@ -1628,7 +1629,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <button type="submit" name="login" class="btn btn-gold" <?php echo ($locked ?? 0) ? 'disabled' : ''; ?>>Zugriff anfordern</button>
                 <?php endif; ?>
             </form>
-            <?php if ($mode === 'login'): ?><div class="or-sep" data-wa-need hidden><span>oder</span></div><button type="button" class="btn wa-btn" data-wa-need data-wa-login="passwordless" hidden <?php echo ($locked ?? 0) ? 'disabled' : ''; ?>>🔑 Mit Passkey anmelden</button><button type="button" class="btn wa-btn" data-wa-need data-wa-login="passwordless" data-wa-cls="key" hidden <?php echo ($locked ?? 0) ? 'disabled' : ''; ?>>🗝️ Mit Sicherheitsschlüssel anmelden</button><p class="muted small" data-wa-need hidden>Ohne Passwort nur mit PIN, Fingerabdruck oder Gesicht am Gerät bzw. Stick. Stick ohne gespeicherte Anmeldung? Erst oben den Benutzernamen eintragen.</p><p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p><?php endif; ?>
+            <?php if ($mode === 'login'): ?><div class="or-sep" data-wa-need hidden><span>oder</span></div><button type="button" class="btn wa-btn" data-wa-need data-wa-login="passwordless" hidden>🔑 Mit Passkey anmelden</button><button type="button" class="btn wa-btn" data-wa-need data-wa-login="passwordless" data-wa-cls="key" hidden>🗝️ Mit Sicherheitsschlüssel anmelden</button><p class="muted small" data-wa-need hidden>Ohne Passwort nur mit PIN, Fingerabdruck oder Gesicht am Gerät bzw. Stick. Stick ohne gespeicherte Anmeldung? Erst oben den Benutzernamen eintragen.</p><p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p><?php endif; ?>
             <?php if ($mode === 'login' && acc_discord_ready()): ?><div class="or-sep"><span>oder</span></div><a class="btn btn-discord" href="auth-discord.php?go=login&amp;next=<?php echo e(rawurlencode($next)); ?>">🎮 Mit Discord anmelden</a><?php endif; ?>
             <?php if ($mode === 'login' && tgl_ready()): ?><div class="or-sep"><span>oder</span></div><a class="btn btn-telegram" href="auth-telegram.php?go=login&amp;next=<?php echo e(rawurlencode($next)); ?>">✈️ Mit Telegram anmelden</a><?php endif; ?>
             <?php if ($mode === 'login'): ?><p class="muted small" style="text-align: center; margin-top: 14px;"><?php if (acc_open()): ?>Neu hier? <a href="admin.php?signup=1">Konto erstellen</a> · <?php endif; ?><?php if (acc_reg_mode() !== 'off'): ?>Du hast einen Einladungscode? <a href="admin.php?invite=-">Einlösen</a><?php endif; ?></p><?php endif; ?>
@@ -2558,7 +2559,9 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <div class="panel" id="passwort-setzen">
                 <div class="panel-title"><span>// Passwort setzen</span></div>
                 <p class="muted small">Dein Konto ist über Discord entstanden. Mit einem Passwort kannst du dich auch ohne Discord anmelden.</p>
-                <form method="POST" autocomplete="off"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="acc_first_pw">
+                <?php $fp_ask = !twofa_external_fresh($me) && ($me['totp_secret'] !== '' || $my_keys); ?>
+                <form method="POST" autocomplete="off"<?php echo $fp_ask && $my_keys ? ' data-wa-confirm data-wa-has="1"' : ''; ?>><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="acc_first_pw"><input type="hidden" name="wa_ok" value="">
+                    <?php if ($fp_ask): ?><input type="password" name="confirm" autocomplete="one-time-code" placeholder="<?php echo $my_keys ? '2FA-Code (leer = mit Passkey)' : '2FA-Code'; ?>" aria-label="2FA-Code zur Bestätigung" style="margin-bottom: 8px;"><p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p><?php endif; ?>
                     <input type="password" name="password" required minlength="<?php echo $pol['min']; ?>" autocomplete="new-password" placeholder="Neues Passwort" data-meter="1"><div class="meter"><div></div></div><div class="meter-label"></div>
                     <input type="password" name="password2" required autocomplete="new-password" placeholder="Wiederholen" style="margin-top: 6px;">
                     <button class="btn btn-sm btn-gold" style="margin-top: 8px;">Passwort setzen</button></form>

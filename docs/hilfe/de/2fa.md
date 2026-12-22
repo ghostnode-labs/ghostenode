@@ -26,7 +26,7 @@ Beim Anmelden gibst du zuerst dein Passwort ein und dann einen Code. Ein Code er
 
 Gilt für dein Konto die Stufe **Nur Passkey/Schlüssel**, öffnet ein Notfall-Code die Zentrale nicht und erlaubt keine Änderung an deinen Faktoren. Ist der Passkey verloren, setzt ein Admin die Zwei-Faktor-Anmeldung zurück. Die Besitzerin nutzt auf dem Server `ghostnode login 2fa-hebel-zuruecksetzen`, meldet sich neu an und richtet einen Passkey ein.
 
-Nach mehreren falschen Codes musst du kurz warten; die Wartezeit wächst. Die Anmeldung mit Passkey bleibt dabei möglich.
+Nach mehreren falschen Codes musst du kurz warten; die Wartezeit wächst. Die Anmeldung mit Passkey bleibt dabei möglich. Passiert das an deinem Konto oft, bekommst du höchstens einmal am Tag einen Hinweis: Dann kennt jemand dein Passwort, bitte ändere es. Meldest du dich mit eigenem Passkey samt PIN oder Fingerabdruck an, ist die Zentrale ohne zweite Bestätigung offen. Hat dein Konto kein Passwort, setze eines, bevor du dich auf Passkeys verlässt.
 
 Faktoren, Codes, E-Mail und Passwort änderst du nur aus einer Anmeldung mit zweitem Faktor und bestätigst mit Passwort, Code oder Passkey. Hat dein Konto kein Passwort und noch keinen zweiten Faktor, muss die Anmeldung mit Discord oder Telegram frisch sein (höchstens 10 Minuten). Ohne zweiten Faktor verknüpfst du Discord oder Telegram ebenfalls nur innerhalb von 10 Minuten nach der Anmeldung.
 

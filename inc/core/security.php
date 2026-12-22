@@ -283,15 +283,19 @@ function recovery_prune(int $uid): void {
                         AND NOT EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = users.id)")->execute([$uid]);
 }
 /** Nach dem Einlösen: Hinweis ins Postfach und – falls hinterlegt – per E-Mail. Neutral, ohne Link und ohne Code. */
-function recovery_used_notify(array $u, int $left): void {
-    $subject = 'Ein Wiederherstellungscode wurde benutzt';
-    $text = 'Bei deiner Anmeldung am ' . date('d.m.Y \u\m H:i') . ' Uhr wurde ein Wiederherstellungscode benutzt. Noch ' . $left . " von 8 Codes sind übrig.\n"
-          . "Warst du das nicht? Ändere dein Passwort, erzeuge unter „Mein Konto“ neue Codes und gib einem Admin Bescheid.\n";
+/** Sicherheitshinweis an die Person: Postfach und – falls hinterlegt – E-Mail; scheitert nie laut */
+function security_notice(array $u, string $subject, string $text): void {
     try {
         require_once dirname(__DIR__) . '/modules/pwlink.php';
         pwl_notice_default((int)$u['id'], $subject, $text);
         if (trim((string)($u['email'] ?? '')) !== '') pwl_mail_default(trim((string)$u['email']), 'GhostNode: ' . $subject, $text);
-    } catch (Throwable $e) { error_log('recovery_used_notify: ' . $e->getMessage()); }
+    } catch (Throwable $e) { error_log('security_notice: ' . $e->getMessage()); }
+}
+function recovery_used_notify(array $u, int $left): void {
+    $subject = 'Ein Wiederherstellungscode wurde benutzt';
+    $text = 'Bei deiner Anmeldung am ' . date('d.m.Y \u\m H:i') . ' Uhr wurde ein Wiederherstellungscode benutzt. Noch ' . $left . " von 8 Codes sind übrig.\n"
+          . "Warst du das nicht? Ändere dein Passwort, erzeuge unter „Mein Konto“ neue Codes und gib einem Admin Bescheid.\n";
+    security_notice($u, $subject, $text);
 }
 
 /** $keepCodes: vorhandene Codes behalten (schon ein anderer zweiter Faktor da) → dann leere Liste */
@@ -311,15 +315,16 @@ function totp_disable(int $uid): void {
 function totp_check_login(array $u, string $code): string {
     $code = trim($code);
     $uid = (int)$u['id'];
-    if (auth_2fa_wait($uid) > 0) return '';   // gebremst: gar nicht erst prüfen
+    if (!auth_2fa_claim($uid)) return '';   // vorab gezählt; gebremst: gar nicht erst prüfen
     if (preg_match('/^\d{3}\s?\d{3}$/', $code)) {
         $step = totp_verify(totp_secret_of($u), $code);
-        if (!$step || $step <= (int)setting('totp_last_' . $u['id'], '0')) { auth_2fa_fail($uid); return ''; }   // kein zweimal benutzter Code
+        if (!$step || $step <= (int)setting('totp_last_' . $u['id'], '0')) { auth_2fa_warn($uid); return ''; }   // kein zweimal benutzter Code
+        auth_2fa_release($uid);
         set_setting('totp_last_' . $u['id'], (string)$step);
         return 'totp';
     }
-    if (recovery_redeem($uid, $code)) return 'recovery';
-    auth_2fa_fail($uid);
+    if (recovery_redeem($uid, $code)) { auth_2fa_release($uid); return 'recovery'; }
+    auth_2fa_warn($uid);
     return '';
 }
 
