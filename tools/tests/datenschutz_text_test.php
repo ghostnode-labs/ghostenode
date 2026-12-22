@@ -46,6 +46,11 @@ t($agent('neu') === 'TestBrowser/1.0' && $agent('knapp') === 'TestBrowser/1.0', 
 t($agent('alt') === '' && $agent('sehralt') === '', 'Browser-Kennung nach 90 Tagen zusammen mit der IP geleert');
 $add('nuragent', 95, ''); log_prune_audit();
 t($agent('nuragent') === '', 'Browser-Kennung auch ohne IP geleert (z. B. nach Kontolöschung)');
+$add('mailneu', 5); $add('mailalt', 95, '127.0.0.1');
+$db->exec("UPDATE audit_log SET detail = 'smtp · 203.0.113.9 · 2001:db8:1:2::7 · 12:30:45' WHERE username IN ('mailneu', 'mailalt')"); log_prune_audit();
+$det = function (string $who) use ($db) { $st = $db->prepare('SELECT detail FROM audit_log WHERE username = ?'); $st->execute([$who]); return (string)$st->fetchColumn(); };
+t($det('mailalt') === 'smtp · 203.0.113.x · 2001:db8:1::/48 · 12:30:45' && str_contains($det('mailneu'), '203.0.113.9'), 'IP im Text (z. B. Mail-Programm) nach 90 Tagen gekürzt, vorher vollständig');
+t(log_scrub('Port 2001:db8:aa:1::5 · ::1 · a :: b · 10:05 · v1.2.3') === 'Port 2001:db8:aa::/48 · 0:0:0::/48 · a :: b · 10:05 · v1.2.3', 'Ereignis-/Audit-Log: IPv6 im Text gekürzt, Uhrzeit und Version bleiben');
 set_setting('audit_keep_days', '200'); log_prune_audit();
 t($row('sehralt') === false && $row('alt') === '', 'Einstellung statt fester Zahl: bei 200 Tagen fällt der 364 Tage alte Eintrag weg');
 set_setting('audit_keep_days', '5');
@@ -53,6 +58,21 @@ t(log_keep_days() === 30, 'Mindestfrist 30 Tage');
 set_setting('audit_keep_days', '365');
 $add('aufgabe', 100); tasks_cleanup();
 t($row('aufgabe') === '', 'Aufräum-Aufgabe (tasks_cleanup) leert die IP');
+require_once $root . '/inc/modules/vrchat.php'; require_once $root . '/inc/modules/d2chat.php';
+$vd = vrc_db(); $dd = d2c_db(); $old = time() - 200 * 86400;
+foreach ([$old, time()] as $ts) {   // Verbindung getrennt (keine Zeile in accounts): Fristen gelten trotzdem
+    $vd->prepare("INSERT INTO feed (user_id, ts, type, vrc_id) VALUES (987654, ?, 'online', 'usr_x')")->execute([$ts]);
+    $vd->prepare('INSERT INTO stats (user_id, ts, online, active, total) VALUES (987654, ?, 1, 1, 1)')->execute([$ts]);
+    $db->prepare('INSERT INTO tg_replay (h, seen) VALUES (?, ?)')->execute(['h' . $ts, $ts]);
+    $db->prepare("INSERT INTO vpn_versuche (user_id, ip, ts, ok, why) VALUES (1, '203.0.113.7', ?, 0, '')")->execute([$ts]);
+    $dd->prepare("INSERT INTO msgs (chan, from_id, from_name, body, ts) VALUES ('t', '1', 'n', 'x', ?)")->execute([$ts]);
+}
+@mkdir(DATA_DIR . '/nexuswarn'); touch(DATA_DIR . '/nexuswarn/rate_alt.php', time() - 90000); touch(DATA_DIR . '/nexuswarn/rate_neu.php');
+tasks_cleanup();
+$left = [];
+foreach ([[$vd, 'feed WHERE user_id = 987654'], [$vd, 'stats WHERE user_id = 987654'], [$db, 'tg_replay'], [$db, 'vpn_versuche'], [$dd, "msgs WHERE chan = 't'"]] as [$x, $q]) $left[] = (int)$x->query('SELECT COUNT(*) FROM ' . $q)->fetchColumn();
+t($left === [1, 1, 1, 1, 1], 'Aufräum-Aufgabe: Verlauf/Statistik getrennter Verbindungen, Telegram-Prüfsummen, VPN-Versuche, D2-Chat nach ihrer Frist weg (' . implode(',', $left) . ')');
+t(!is_file(DATA_DIR . '/nexuswarn/rate_alt.php') && is_file(DATA_DIR . '/nexuswarn/rate_neu.php'), 'Aufräum-Aufgabe: Bremsen-Dateien nach 24 Std. weg');
 $auth = (string)file_get_contents($root . '/inc/core/auth.php');
 t(!str_contains($auth, "'-365 days'") && str_contains($auth, 'log_prune_audit()'), 'audit(): keine fest eingetragenen 365 Tage mehr');
 

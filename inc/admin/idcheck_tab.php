@@ -62,7 +62,9 @@ function admin_idc_view(?array $me = null): void {
         return;
     }
     idc_task_maybe();   // Ablauf nach 7 Tagen auch, wenn der Aufgabenplaner ruht (gedrosselt)
-    $ok = sv_stepup_ok($me);
+    require_once __DIR__ . '/../modules/age18acc.php';
+    $fa = sv_stepup_ok($me);
+    $ok = $fa && adult_mod_ok($me);   // wie idc_need_owner(): RootAdmin nur mit eigenem gültigem Verified 18+ und ohne Not-Aus – sonst auch keine Video-Werte in der Ansicht
     $open = idc_open_list();
     $sel = (string)($_GET['idc'] ?? '');
     $panic = nx_panic_on();
@@ -79,7 +81,7 @@ function admin_idc_view(?array $me = null): void {
             $u = user_load((int)$r['user_id']);
             echo '<tr><td>' . e($u ? '@' . $u['username'] : 'Konto #' . (int)$r['user_id']) . '</td><td>' . e(date('d.m.Y H:i', (int)$r['created'])) . '</td><td>' . e(idc_h_left((int)$r['created'])) . '</td><td>' . (int)$r['views'] . '</td>'
                 . '<td>' . idc_h_vc_badge(vc_for_request((int)$r['id']), $ok && idc_may_open($me, $r)) . '</td>'
-                . '<td>' . ($ok ? '<a class="btn btn-sm" href="admin.php?tab=idcheck&amp;idc=' . e($r['rid']) . '#idc-view">' . (idc_may_open($me, $r) ? 'Ansehen' : 'nur Besitzerin') . '</a>' : '<span class="muted small">erst bestätigen</span>') . '</td></tr>';
+                . '<td>' . ($ok ? '<a class="btn btn-sm" href="admin.php?tab=idcheck&amp;idc=' . e($r['rid']) . '#idc-view">' . (idc_may_open($me, $r) ? 'Ansehen' : 'nur Besitzerin') . '</a>' : '<span class="muted small">' . ($fa ? 'nur mit eigenem Verified 18+' : 'erst bestätigen') . '</span>') . '</td></tr>';
         }
         echo '</tbody></table></div>';
     }
@@ -89,6 +91,7 @@ function admin_idc_view(?array $me = null): void {
     echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔐 Bestätigung</span><span class="muted small">Besitzerin und RootAdmins</span></div>';
     echo '<p class="small"><a class="btn btn-sm" href="alter18.php?vorschau=1">👁 Formular-Vorschau</a> <span class="muted">so sieht alter18.php für Personen aus – Hochladen und Video-Senden sind dort abgeschaltet.</span></p>';
     if ($ok) echo '<p class="small">✓ Anmeldung mit 2FA – keine erneute Abfrage.</p>';
+    elseif ($fa) echo '<p class="small" role="status">Ausweis-Kopien und Video-Ergebnisse siehst du als RootAdmin nur mit eigenem gültigem „Verified 18+“ und nicht während des Not-Aus.</p>';
     else echo '<p class="small">Ausweis-Kopien siehst du nur aus einer Anmeldung mit 2FA. Jeder Abruf steht im Protokoll.</p>'
         . idc_h_form('idc_stepup', '<div class="idc-row">' . sv_stepup_fields($me) . '</div>');
     echo '<p class="muted small">Sichtprüfung einer Ausweis-Kopie ist <b>kein</b> von der KJM bewertetes Altersverifikationssystem – sie ist deine persönliche Prüfung (Rückfall-Weg). '

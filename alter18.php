@@ -141,7 +141,7 @@ $info = []; ?>
         <li>Das <b>kurze Video</b> (Pflicht, ca. 7 Sekunden, eigene Einwilligung): 10–20 Einzelbilder, lokal auf unserem Server ausgewertet, ohne US-Cloud – nur als Hilfe für die prüfende Person, verschlüsselt und gelöscht wie die Kopie.</li>
         <li>Ansehen können <b>nur die Besitzerin und RootAdmins</b> (RootAdmins nur mit eigenem gültigem Verified 18+), aus einer Anmeldung mit zweitem Faktor; jeder Abruf wird protokolliert. Keine automatische Freigabe, keine Weitergabe.</li>
         <li>Gelöscht <b>sofort nach der Entscheidung</b>, spätestens nach <b><?php echo IDC_KEEP_DAYS; ?> Tagen</b>, beim Zurückziehen oder bei Kontolöschung.</li>
-        <li>Danach bleibt nur: Ergebnis, Methode „Ausweis-Upload“, Datum, prüfende Person und Ablaufdatum (höchstens <?php echo NX_MANUAL_MAX_DAYS; ?> Tage).</li>
+        <li>Danach bleibt nur: Ergebnis, Methode „Ausweis-Upload“, Datum, prüfende Person und Ablaufdatum (höchstens <?php echo NX_MANUAL_MAX_DAYS; ?> Tage) – dazu der Vorgang im geschützten Protokoll, ohne Bild und ohne Ausweisdaten.</li>
     </ul>
     <p class="a18-muted">Mehr: <a href="datenschutz.php#ausweis">Datenschutz → Ausweis-Prüfung</a></p>
 </section>

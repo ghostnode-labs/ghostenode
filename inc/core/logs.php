@@ -86,8 +86,13 @@ function log_scrub(string $s, int $max = 500): string {
     $s = preg_replace('/\b[0-9a-f]{24,}\b/i', '•••', $s);
     $s = preg_replace_callback('/\b[A-Za-z0-9_-]{40,}\b/', fn($m) => preg_match('/^(usr|wrld|avtr|grp|file)_[0-9a-f-]{36}$/', $m[0]) ? $m[0] : '•••', $s);   // VRChat-IDs sind keine Geheimnisse
     $s = preg_replace_callback('/\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/', fn($m) => $m[1] . '…@' . $m[2], $s);
-    $s = preg_replace('/\b(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}\b/', '$1.x', $s);
-    return mb_substr(trim((string)$s), 0, $max);
+    return mb_substr(trim(log_mask_ips((string)$s)), 0, $max);
+}
+
+/** volle IP-Adressen (IPv4 und IPv6) in einem Text kürzen; Uhrzeiten, Versionen u. Ä. mit Doppelpunkten bleiben */
+function log_mask_ips(string $s): string {
+    $s = (string)preg_replace_callback('/(?<![0-9a-z:.])(?:[0-9a-f]{0,4}:){2,7}(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f]{0,4})(?![0-9a-z:])/i', fn($m) => preg_match('/[0-9a-f]/i', $m[0]) ? (log_ip_part($m[0]) ?: $m[0]) : $m[0], $s);
+    return (string)preg_replace('/\b(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}\b/', '$1.x', $s);
 }
 
 /** IP-Adresse gekürzt (nie voll im Log): 203.0.113.x · 2001:db8:1::/48 */
@@ -451,10 +456,16 @@ function log_outbox_stats(): array {
 /** Aufbewahrung von Ereignis-Log und altem Protokoll in Tagen (Einstellung „audit_keep_days“, mindestens 30) */
 function log_keep_days(): int { return max(30, (int)setting('audit_keep_days', '365')); }
 
-/** Altes Protokoll (audit_log): IP-Adresse und Browser-Kennung nach LOG_IP_KEEP_DAYS leeren, Einträge nach der eingestellten Frist löschen → gelöschte Zeilen */
+/** Altes Protokoll (audit_log): IP-Adresse und Browser-Kennung nach LOG_IP_KEEP_DAYS leeren (im Text „detail“ kürzen, z. B. bei Mail-Programmen), Einträge nach der eingestellten Frist löschen → gelöschte Zeilen */
 function log_prune_audit(): int {
     $db = site_db();
-    $db->exec("UPDATE audit_log SET ip = '', agent = '' WHERE (ip <> '' OR agent <> '') AND ts < datetime('now','localtime','-" . LOG_IP_KEEP_DAYS . " days')");
+    $old = "(ip <> '' OR agent <> '') AND ts < datetime('now','localtime','-" . LOG_IP_KEEP_DAYS . " days')";
+    $up = $db->prepare('UPDATE audit_log SET detail = ? WHERE id = ?');
+    foreach ($db->query("SELECT id, detail FROM audit_log WHERE " . $old . " AND (detail LIKE '%.%.%.%' OR detail LIKE '%:%:%')")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $d = log_mask_ips((string)$r['detail']);
+        if ($d !== (string)$r['detail']) $up->execute([$d, (int)$r['id']]);
+    }
+    $db->exec("UPDATE audit_log SET ip = '', agent = '' WHERE " . $old);
     return (int)$db->exec("DELETE FROM audit_log WHERE ts < datetime('now','localtime','-" . log_keep_days() . " days')");
 }
 

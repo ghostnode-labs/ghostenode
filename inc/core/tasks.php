@@ -217,7 +217,19 @@ function tasks_cleanup(): string {
     try {
         require_once APP_ROOT . '/inc/modules/vrchat.php';
         $st = vrc_db()->prepare('DELETE FROM osc_queue WHERE created < ?'); $st->execute([time() - 7 * 86400]); $n['OSC'] = $st->rowCount();
+        // Fristen auch für getrennte Verbindungen (vrc_sync räumt nur bei verbundenen Konten auf)
+        $st = vrc_db()->prepare('DELETE FROM feed WHERE ts < ?'); $st->execute([time() - VRC_FEED_KEEP_DAYS * 86400]); $n['Verlauf'] = $st->rowCount();
+        $st = vrc_db()->prepare('DELETE FROM stats WHERE ts < ?'); $st->execute([time() - 90 * 86400]); $n['Statistik'] = $st->rowCount();
     } catch (Throwable $e) { /* Nexus nie benutzt */ }
+    // Fristen aus der Datenschutzerklärung, die sonst nur zufällig bei Benutzung aufgeräumt werden
+    try { $st = $db->prepare('DELETE FROM tg_replay WHERE seen < ?'); $st->execute([time() - 86400]); $n['Telegram-Prüfsummen'] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle fehlt */ }
+    try { $st = $db->prepare('DELETE FROM vpn_versuche WHERE ts < ?'); $st->execute([time() - LOG_IP_KEEP_DAYS * 86400]); $n['VPN-Versuche'] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle fehlt */ }
+    $n['Bremsen'] = 0;
+    foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) if ((int)@filemtime($f) < time() - 86400 && @unlink($f)) $n['Bremsen']++;
+    try {
+        require_once APP_ROOT . '/inc/modules/d2chat.php';
+        if (db_is_mysql() || glob(DATA_DIR . '/db/d2*.sqlite')) { $st = d2c_db()->prepare('DELETE FROM msgs WHERE ts < ?'); $st->execute([time() - D2C_KEEP_DAYS * 86400]); $n['D2-Chat'] = $st->rowCount(); }
+    } catch (Throwable $e) { /* D2-Chat nie benutzt */ }
     try {
         require_once APP_ROOT . '/inc/modules/furhub.php';
         if (fh_db_present()) { $st = fh_db()->prepare('DELETE FROM rate WHERE minute < ?'); $st->execute([(int)floor(time() / 60) - 60]); $n['Zähler'] = $st->rowCount(); }

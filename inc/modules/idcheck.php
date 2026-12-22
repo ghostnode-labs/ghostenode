@@ -99,7 +99,10 @@ function idc_schema(): void {
         valid_until INTEGER NOT NULL DEFAULT 0,
         consent_ver INTEGER NOT NULL DEFAULT 0
     )");
-    if (!in_array('consent_ver', db_columns($db, 'idcheck_requests'), true)) $db->exec('ALTER TABLE idcheck_requests ADD COLUMN consent_ver INTEGER NOT NULL DEFAULT 0');
+    if (!in_array('consent_ver', db_columns($db, 'idcheck_requests'), true)) {
+        try { $db->exec('ALTER TABLE idcheck_requests ADD COLUMN consent_ver INTEGER NOT NULL DEFAULT 0'); }
+        catch (Throwable $e) { if (!in_array('consent_ver', db_columns($db, 'idcheck_requests'), true)) throw $e; }   // zwei Anfragen gleichzeitig: Spalte ist schon da
+    }
     $db->exec('CREATE INDEX IF NOT EXISTS idx_idcheck_user ON idcheck_requests (user_id, status)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_idcheck_status ON idcheck_requests (status, created)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_idcheck_rid ON idcheck_requests (rid)');

@@ -446,6 +446,12 @@ $_GET['idc'] = $old['rid']; ob_start(); admin_idc_view($uR); $hv = ob_get_clean(
 t(strpos($hv, 'früheren Einwilligung') !== false && strpos($hv, 'idc_img') === false && strpos($hv, 'vc_img') === false && strpos($hv, 'value="idc_approve"') === false, 'Zentrale (RootAdmin, alte Fassung): nur Hinweis, kein Bild');
 $_GET['idc'] = $new['rid']; ob_start(); admin_idc_view($uR); $hv = ob_get_clean(); unset($_GET['idc']);
 t(strpos($hv, 'idc_img=' . $new['rid']) !== false && strpos($hv, 'value="idc_approve"') !== false, 'Zentrale (RootAdmin, neue Fassung): Ansicht mit Einmal-Link');
+// ohne eigenes Verified 18+: auch in der neuen Fassung weder Kopie noch Video-Werte in der Ansicht (wie die Aktionen, adult_mod_ok)
+$db->prepare("UPDATE age_manual_acc SET status = 'entzogen' WHERE user_id = ?")->execute([(int)$S]);
+$_GET['idc'] = $new['rid']; ob_start(); admin_idc_view($uR); $hv = ob_get_clean(); unset($_GET['idc']);
+t(!adult_mod_ok($uR) && strpos($hv, 'eigenem gültigem „Verified 18+“') !== false && strpos($hv, 'idc-video') === false && strpos($hv, 'idc_img=') === false && strpos($hv, 'value="idc_approve"') === false && strpos($hv, '#idc-view') === false,
+    'Zentrale (RootAdmin ohne eigenes Verified 18+): keine Kopie, keine Video-Werte, nur Hinweis');
+$db->prepare("UPDATE age_manual_acc SET status = 'aktiv' WHERE user_id = ?")->execute([(int)$S]);
 $nn = idc_view_token($uR, $new['rid']); [$c] = idc_image_response($uR, $new['rid'], $nn);
 t($c === 200, 'neue Fassung: RootAdmin sieht die Kopie');
 $uO = $asOwner();
