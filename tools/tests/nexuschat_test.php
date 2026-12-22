@@ -92,6 +92,15 @@ try {
     t($r['devices'][0]['protos'] === ['nexus-v1'] && !isset($r['devices'][0]['sig_ik']), 'devices: altes Gerät nur nexus-v1');
     $r = call('devices', ['token' => $tok['b'], 'uid' => $users['c']]);
     t($r['devices'][0]['protos'] === ['nexus-v1'], 'devices: Gerät mit falscher Bindung nur nexus-v1');
+    // 4b) devices liefert den signierten Pre-Key mit: die Signatur verbindet ik_dh mit ik_sig; bisherige Felder bleiben
+    foreach (['a' => [$ka, $devA], 'b' => [$kb, $devB]] as $k => [$keys, $dv]) {
+        $d = call('devices', ['token' => $tok['c'], 'uid' => $users[$k]])['devices'][0] ?? [];
+        $spk = (array)($d['spk'] ?? []);
+        t($d['device'] === $dv && $d['ik_dh'] === base64_encode($keys['ikd']) && $d['ik_sig'] === base64_encode($keys['iks']) && is_int($d['created']) && !isset($d['last_seen']), "devices ($k): bisherige Felder unverändert");
+        t(($spk['id'] ?? 0) === 1 && ($spk['pub'] ?? '') === base64_encode($keys['spk'])
+            && sodium_crypto_sign_verify_detached((string)base64_decode((string)($spk['sig'] ?? '')), 'spk' . base64_decode((string)$spk['pub']) . base64_decode((string)$d['ik_dh']), (string)base64_decode((string)$d['ik_sig'])), "devices ($k): spk mit gültiger Signatur");
+    }
+    t(isset(call('devices', ['token' => $tok['a'], 'uid' => $users['a']])['devices'][0]['last_seen']), 'devices (eigene): last_seen bleibt');
     // 5) bundles ohne sig (alter Client) → wie bisher, nexus-Einmal-Schlüssel verbraucht, kein sig-Teil
     $r = call('bundles', ['token' => $tok['a'], 'uid' => $users['b']]);
     $b = $r['bundles'][0] ?? [];
@@ -117,6 +126,24 @@ try {
     t($r['sig_kybers'] === 1 && $r['sig_opks'] === 1, 'publish: Einmal-Schlüssel nachgelegt');
     $r = call('publish', ['token' => $tok['b']] + nexus_publish($kb));
     t($r['protos'] === ['nexus-v1', 'signal-v1'], 'publish ohne protos (z. B. älteres Backend): bestehende Angaben bleiben');
+    // 8b) nexus-ses2 (Hinweis eines nexus-v1-Geräts): gespeichert und ausgeliefert, auch ohne signal-v1; alte Prüfungen bleiben eindeutig
+    $r = call('publish', ['token' => $tok['a'], 'protos' => ['nexus-v1', 'nexus-ses2']] + nexus_publish($ka));
+    t($r['protos'] === ['nexus-v1', 'nexus-ses2'] && !isset($r['sig_error']) && !isset($r['reset']), 'publish: nexus-ses2 ohne signal-v1');
+    $d = call('devices', ['token' => $tok['b'], 'uid' => $users['a']])['devices'][0];
+    t($d['protos'] === ['nexus-v1', 'nexus-ses2'] && !isset($d['sig_ik']), 'devices: nexus-ses2 sichtbar, kein signal-v1');
+    $r = call('publish', ['token' => $tok['b'], 'protos' => ['nexus-v1', 'signal-v1', 'nexus-ses2'], 'sig' => $more] + nexus_publish($kb));
+    t($r['protos'] === ['nexus-v1', 'signal-v1', 'nexus-ses2'], 'publish: signal-v1 und nexus-ses2 zusammen');
+    // 8c) reset: alte Einmal-Schlüssel dieses Geräts weg, nur die neuen bleiben; andere Geräte unberührt
+    $cnt = fn(string $t, string $dv) => (function () use ($t, $db, $dv) { $s = $db->prepare('SELECT COUNT(*) FROM ' . $t . ' WHERE device_id = ?'); $s->execute([$dv]); return (int)$s->fetchColumn(); })();
+    $aOpk = $cnt('chat_opks', $devA);
+    $np = nexus_publish($kb); $np['opks'] = [['id' => 900001, 'pub' => base64_encode(random_bytes(32))]];
+    $sn = sig_part($kb); $sn['opks'] = [['id' => 800001, 'pub' => base64_encode("\x05" . random_bytes(32))]]; $sn['kybers'] = [];
+    $r = call('publish', ['token' => $tok['b'], 'reset' => 1, 'protos' => ['nexus-v1', 'signal-v1'], 'sig' => $sn] + $np);
+    t(($r['reset'] ?? false) === true && $r['opks'] === 1 && $r['sig_opks'] === 1 && $r['sig_kybers'] === 0, 'publish reset: nur neue Einmal-Schlüssel ' . json_encode($r));
+    t($aOpk > 0 && $cnt('chat_opks', $devA) === $aOpk, 'publish reset: anderes Gerät unberührt');
+    t((call('bundles', ['token' => $tok['a'], 'uid' => $users['b']])['bundles'][0]['opk']['id'] ?? 0) === 900001, 'publish reset: bundles gibt nur neue Schlüssel aus');
+    $r = call('publish', ['token' => $tok['a'], 'reset' => 1] + nexus_publish($kb));
+    t(isset($r['error']) && !isset($r['reset']) && $cnt('chat_sig_opks', $devB) === 1, 'publish reset: Gerät eines anderen Kontos bleibt unberührt');
     // 9) fremdes Gerät kann nichts überschreiben; zu große Schlüssel abgelehnt
     $r = call('publish', ['token' => $tok['a'], 'protos' => ['nexus-v1', 'signal-v1'], 'sig' => sig_part($kb)] + nexus_publish($kb));
     t(strpos((string)($r['error'] ?? ''), 'anderen Konto') !== false, 'publish: Gerät eines anderen Kontos abgelehnt');

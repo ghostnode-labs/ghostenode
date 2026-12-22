@@ -5,8 +5,10 @@
  *
  * Der Server sieht NIE Klartext oder private Schlüssel: nur öffentliche Geräte-Schlüssel und Chiffretexte.
  * Jede Anfrage braucht das Konto-Token (nexusacct). Geräte gehören fest zu einem Konto.
- *   publish  {token, ik_dh, ik_sig, spk:{id,pub,sig}, opks:[{id,pub}], protos?, sig?}   → {device, opks, protos}
- *   devices  {token, uid}                     → Geräte (öffentliche Identitäten, protos, sig_ik, sig_bind) – für Sicherheitsnummern
+ *   publish  {token, ik_dh, ik_sig, spk:{id,pub,sig}, opks:[{id,pub}], protos?, sig?, reset?}   → {device, opks, protos, reset?}
+ *            reset = 1: die bisher gespeicherten Einmal-Schlüssel DIESES Geräts vorher löschen (App nach eingespielter Sicherung)
+ *   devices  {token, uid}                     → Geräte (öffentliche Identitäten, spk:{id,pub,sig}, protos, sig_ik, sig_bind) – für Sicherheitsnummern
+ *            und Geräteprüfung in der App (die Signatur in spk verbindet ik_dh mit ik_sig)
  *   bundles  {token, uid, skip:[device…], sig?} → je Gerät ein Paket inkl. EINEM Einmal-Pre-Key (wird verbraucht)
  *   send     {token, device, msgs:[{to, dev, body}]}
  *   fetch    {token, device}                  → {msgs:[{id, from, from_dev, body, at}], opks, sig_opks, sig_kybers}
@@ -15,6 +17,7 @@
  *   kyber:{id,pub,sig} (Last-Resort), opks:[{id,pub}], kybers:[{id,pub,sig}]}; bind = Ed25519-Signatur von ik_sig über „nexus-signal-v1“‖ik.
  *   bundles mit sig=1 (Abfragender kann signal-v1): für signal-fähige Geräte nur die libsignal-Einmal-Schlüssel verbrauchen.
  *   Alte Clients schicken/lesen diese Felder nicht und arbeiten unverändert mit nexus-v1.
+ *   „nexus-ses2“ = nexus-v1-Gerät, das mehrere Sitzungen je Gerätepaar führt (nur ein Hinweis, kein eigenes Verfahren).
  *   ack      {token, device, ids:[…]}
  *   remove   {token, device}
  *   blob_put {token, data(b64, Chiffretext ≤ 7 MB), allow:[uid…]}  → {id}     (3.4: verschlüsselte Bilder; Schlüssel steckt nur in der E2E-Nachricht)
@@ -69,7 +72,7 @@ function ch_blob_cleanup(PDO $db): void {
     foreach ($old->fetchAll(PDO::FETCH_COLUMN) as $id) { @unlink(ch_blob_dir() . '/' . $id . '.bin'); $db->prepare('DELETE FROM chat_blobs WHERE id = ?')->execute([$id]); }
 }
 function ch_opks(string $dev): int { $st = ch_db()->prepare('SELECT COUNT(*) FROM chat_opks WHERE device_id = ?'); $st->execute([$dev]); return (int)$st->fetchColumn(); }
-const CH_PROTOS = ['nexus-v1', 'signal-v1'];
+const CH_PROTOS = ['nexus-v1', 'signal-v1', 'nexus-ses2'];
 function ch_bin(string $b64, int $min, int $max, string $what): string {
     $r = base64_decode($b64, true);
     if ($r === false || strlen($r) < $min || strlen($r) > $max) throw new NxError($what . ' ungültig.');
@@ -77,6 +80,8 @@ function ch_bin(string $b64, int $min, int $max, string $what): string {
 }
 function ch_protos(array $d): array { $p = array_values(array_intersect(CH_PROTOS, explode(',', (string)($d['protos'] ?? '')))); return $p ?: ['nexus-v1']; }
 function ch_sig_ok(array $d): bool { return in_array('signal-v1', ch_protos($d), true) && (string)($d['sig_ik'] ?? '') !== '' && (string)($d['sig_spk'] ?? '') !== '' && (string)($d['sig_kyber'] ?? '') !== ''; }
+/** Protokolle für die Anzeige nach außen: signal-v1 nur mit vollständigen Schlüsseln */
+function ch_protos_out(array $d): array { return array_values(ch_sig_ok($d) ? ch_protos($d) : array_diff(ch_protos($d), ['signal-v1'])); }
 function ch_sig_counts(string $dev): array {
     $a = ch_db()->prepare('SELECT COUNT(*) FROM chat_sig_opks WHERE device_id = ?'); $a->execute([$dev]);
     $b = ch_db()->prepare('SELECT COUNT(*) FROM chat_kyber_keys WHERE device_id = ?'); $b->execute([$dev]);
@@ -148,6 +153,8 @@ try {
                     ->execute([$dev, $acc['vrc_id'], base64_encode($ikd), base64_encode($iks), (int)($spk['id'] ?? 0), base64_encode($sp), base64_encode($sig), time(), time(), cw_gn_uid($acc)]);
                 nw_log($acc['vrc_id'], 'Chat-Gerät angemeldet', $acc['vrc_id'], $dev);
             } else $db->prepare('UPDATE chat_devices SET spk_id = ?, spk_pub = ?, spk_sig = ?, last_seen = ?, gn_uid = ? WHERE device_id = ?')->execute([(int)($spk['id'] ?? 0), base64_encode($sp), base64_encode($sig), time(), cw_gn_uid($acc), $dev]);   // 9.9: über welche GhostID zuletzt angemeldet
+            $reset = !empty($in['reset']);
+            if ($reset) foreach (['chat_opks', 'chat_sig_opks', 'chat_kyber_keys'] as $t) $db->prepare('DELETE FROM ' . $t . ' WHERE device_id = ?')->execute([$dev]);
             $ins = $db->prepare('INSERT OR IGNORE INTO chat_opks (device_id, opk_id, pub) VALUES (?, ?, ?)');
             foreach (array_slice((array)($in['opks'] ?? []), 0, 100) as $o) $ins->execute([$dev, (int)($o['id'] ?? 0), base64_encode(ch_key((string)($o['pub'] ?? '')))]);
             // 8.3: Protokoll-Liste + signal-v1-Schlüssel (fehlen bei alten Clients und auf Android → bleibt wie es war)
@@ -163,7 +170,7 @@ try {
             }
             $st = $db->prepare('SELECT * FROM chat_devices WHERE device_id = ?'); $st->execute([$dev]);
             $row = (array)$st->fetch(PDO::FETCH_ASSOC);
-            $out(['device' => $dev, 'opks' => ch_opks($dev), 'protos' => ch_sig_ok($row) ? ch_protos($row) : ['nexus-v1']] + ch_sig_counts($dev) + (!empty($sigErr) ? ['sig_error' => $sigErr] : []));
+            $out(['device' => $dev, 'opks' => ch_opks($dev), 'protos' => ch_protos_out($row)] + ch_sig_counts($dev) + (!empty($sigErr) ? ['sig_error' => $sigErr] : []) + ($reset ? ['reset' => true] : []));
         }
         case 'turn': {
             // Konfiguration NICHT im Repo: Umgebungsvariablen NEXUS_TURN_URLS / NEXUS_TURN_SECRET oder data/keys/turn.json {"urls":[…],"secret":"…"}
@@ -186,8 +193,9 @@ try {
             $uid = strtolower((string)($in['uid'] ?? ''));
             if (!nx_uid_ok($uid)) throw new NxError('Ungültige VRChat-User-ID.');
             $own = $uid === strtolower((string)$acc['vrc_id']);   // „zuletzt aktiv“ nur für die eigenen Geräte (3.4 Geräte-Übersicht)
-            $out(['devices' => array_map(fn($d) => ['device' => $d['device_id'], 'ik_dh' => $d['ik_dh'], 'ik_sig' => $d['ik_sig'], 'created' => (int)$d['created']] + ($own ? ['last_seen' => (int)$d['last_seen']] : [])
-                + (ch_sig_ok($d) ? ['protos' => ch_protos($d), 'sig_ik' => $d['sig_ik'], 'sig_bind' => $d['sig_bind'], 'reg' => (int)$d['reg_id']] : ['protos' => ['nexus-v1']]), ch_devices_for($db, $acc, $uid, $in))]);
+            $out(['devices' => array_map(fn($d) => ['device' => $d['device_id'], 'ik_dh' => $d['ik_dh'], 'ik_sig' => $d['ik_sig'],
+                'spk' => ['id' => (int)$d['spk_id'], 'pub' => $d['spk_pub'], 'sig' => $d['spk_sig']], 'created' => (int)$d['created'], 'protos' => ch_protos_out($d)] + ($own ? ['last_seen' => (int)$d['last_seen']] : [])
+                + (ch_sig_ok($d) ? ['sig_ik' => $d['sig_ik'], 'sig_bind' => $d['sig_bind'], 'reg' => (int)$d['reg_id']] : []), ch_devices_for($db, $acc, $uid, $in))]);
         }
         case 'bundles': {
             $uid = strtolower((string)($in['uid'] ?? ''));

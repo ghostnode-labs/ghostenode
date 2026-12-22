@@ -9,7 +9,7 @@
  *   profile {id} · profile_save {…} · mod_queue · mod {do, id, note, hours, vrc_id, media, report}
  *   9.5 Chaträume (inc/modules/rooms.php): feed {room, quiet} · post {room} · rooms {seen} · room_members/room_pins {room} · room_mod {room, do, id, vrc_id, minutes, secs, note}
  *       room_audit/srv_info {server} · srv_category/srv_channel/srv_role {server, …, delete} · srv_role_assign · srv_overwrite · srv_invite · srv_join {code}
- *       🔒 enc_members/enc_history/enc_post/enc_delete/enc_report {room, …} · live_rooms {token} (nur Live-Dienst mit X-GhostNode-Live) → {box, rooms:[IDs]}
+ *       🔒 enc_members/enc_history/enc_post/enc_delete/enc_report {room, id, text, ts, rsig, ik_sig?, reason, unverified?} · room_mod do=queue {unverified:1} = App zeigt „nicht bestätigt“ an (sonst fehlen solche Meldungen, Zahl in hidden) · live_rooms {token} (nur Live-Dienst mit X-GhostNode-Live) → {box, rooms:[IDs]}
  *   5.3: feed {q, tag, mode:"following"|"saved"} · save {id,on} · follow {id,on} · follows · trends {rating} · inbox {seen}
  * NSFW wird bei jeder Anfrage serverseitig geprüft (Verified 18+ + NSFW an) – auch für Bilder und Antworten.
  */

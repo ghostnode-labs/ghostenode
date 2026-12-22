@@ -8,7 +8,7 @@
  *   list · targets (Clubs/Events, für die ich Alben anlegen darf) · create {name, kind:"friends"|"club"|"event", club, event, members[]} · members {album} → {epoch, members:[{vrc_id, devices}]}
  *   invite/remove {album, vrc_id} · accept/decline {album} (Einladung) · leave {album} · delete {album}
  *   put {album, pid, kid, epoch, dev, ct(b64 Chiffretext), meta(b64 Chiffretext)} · photos {album, before} → {items, more, next} · photo {album, photo} · get {album, photo} → Chiffretext (binär)
- *   photo_delete {album, photo} · report {album, photo, plain(b64), ts, rsig, reason} · reports {album} · report_image {id} → Bild · report_resolve {id, do}
+ *   photo_delete {album, photo} · report {album, photo, plain(b64), ts, rsig, ik_sig?, reason, unverified?} → {verified, unverified} (nicht bestätigt: kein Bild gespeichert) · reports {album} → {items:[{…, verified, unverified, notice, image, gone}]} · report_image {id} → geprüftes Bild · report_resolve {id, do}
  * Logik: inc/modules/albums.php.
  */
 require_once __DIR__ . '/inc/core/jsonguard.php'; json_guard();
