@@ -5,8 +5,14 @@ require $root . '/inc/modules/hilfe.php';
 $mkuser('mitglied', $mkrole([]));
 w94b_server(['hilfe.php']);
 
+// Anleitung mit „schalter:“ im Dateikopf: aus → weder Liste noch Direktaufruf; an → wie jede andere
+$off = req('/hilfe.php');
+t(!str_contains($off['body'], 'seite=ghostcommunity-chat"') && req('/hilfe.php?seite=ghostcommunity-chat')['code'] === 404 && req('/hilfe.php?q=Handy+verloren+Sicherheitsnummer')['code'] === 200
+    && !str_contains(req('/hilfe.php?q=Handy+verloren+Sicherheitsnummer')['body'], 'ghostcommunity-chat"'), 'Schalter aus → Browser-Chat-Anleitung nicht in Liste, Suche, Direktaufruf 404');
+set_setting('gchat_enabled', '1');
 $r = req('/hilfe.php');
 t($r['code'] === 200 && str_contains($r['body'], 'id="anleitungen"'), 'Übersicht');
+t(req('/hilfe.php?seite=ghostcommunity-chat')['code'] === 200, 'Schalter an → Browser-Chat-Anleitung da');
 foreach (glob($root . '/docs/hilfe/de/*.md') as $path) {
     [$meta] = hw_front(file_get_contents($path));
     $name = basename($path, '.md');

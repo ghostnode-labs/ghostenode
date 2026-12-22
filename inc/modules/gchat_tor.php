@@ -231,7 +231,11 @@ function gct_session_delete(string $raw): void {
 function gct_is_activity(): bool {
     return (string)($_SERVER[GCT_ACTIVE_HEADER] ?? '') === '1' || (string)($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') === 'navigate';
 }
-/** Sitzung zu diesem Cookie prüfen → wie gcc_session() oder [] (ungültige Sitzungen werden gelöscht) */
+/**
+ * Sitzung zu diesem Cookie prüfen → wie gcc_session() oder [] (ungültige Sitzungen werden gelöscht).
+ * Gewollt: „Ansicht als Rolle“ oder die Sperre von Hand, auf der Hauptseite NACH dem Einlass begonnen, beenden diese Sitzung nicht – beides
+ * sperrt nur neue Einlässe (gct_issue_reason); beides steht in der PHP-Sitzung der Hauptseite, die diese Adresse nicht kennt.
+ */
 function gct_session(string $raw, ?int $now = null): array {
     $now = $now ?? time();
     try {

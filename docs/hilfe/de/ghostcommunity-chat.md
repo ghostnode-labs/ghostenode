@@ -1,11 +1,12 @@
 ---
 title: GhostCommunity – Verschlüsselter Chat im Browser
 summary: Was beim Chat im Browser gilt, was beim Verlust des Handys passiert und wie du deine Chat-Daten löschst.
+schalter: gchat_enabled
 ---
 
 ## Was ist das?
 
-Verschlüsselte Einzelchats im Browser, auf einer eigenen Adresse (**dm.** vor der Adresse der Webseite). Du brauchst ein verbundenes VRChat-Konto. Der Chat ist nur nutzbar, wenn er freigeschaltet ist; dann findest du ihn unter **GhostCommunity → Austausch → Chat**.
+Verschlüsselte Einzelchats im Browser, auf einer eigenen Adresse (**dm.** vor der Adresse der Webseite). Du brauchst ein verbundenes VRChat-Konto. Du findest ihn unter **GhostCommunity → Austausch → Chat**.
 
 Deine Nachrichten werden in deinem Browser verschlüsselt und liegen auf unserem Server nur unlesbar. Das Programm dafür kommt bei jedem Öffnen von unserem Server. Für besonders Vertrauliches nimm die App. Wer wem wann schreibt, sieht der Server technisch immer.
 

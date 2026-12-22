@@ -220,7 +220,6 @@ function ch_sig_bundle(PDO $db, array $d, bool $take = true): array {
     return ['reg' => (int)$d['reg_id'], 'ik' => $d['sig_ik'], 'bind' => $d['sig_bind'], 'spk' => json_decode((string)$d['sig_spk'], true), 'kyber' => $ky,
         'opk' => $opk ? ['id' => (int)$opk['opk_id'], 'pub' => $opk['pub']] : null];
 }
-/** $gn !== null: nur Geräte, die über diese GhostID angemeldet wurden (9.9 Warte-Zustellung) */
 /** Geräte mehrerer Personen in EINER Abfrage – dieselben Bedingungen wie ch_devices() */
 function ch_devices_of(array $uids): array {
     if (!$uids) return [];
@@ -236,6 +235,7 @@ function ch_device_out(array $d, bool $own): array {
         + ($d['kind'] !== '' ? ['kind' => $d['kind']] : [])
         + ($d['cert_by'] !== '' ? ['cert' => ['by' => $d['cert_by'], 'sig' => $d['cert_sig'], 'at' => (int)$d['cert_at']]] : []);
 }
+/** $gn !== null: nur Geräte, die über diese GhostID angemeldet wurden (9.9 Warte-Zustellung) */
 function ch_devices(string $uid, ?int $gn = null): array {
     $st = ch_db()->prepare('SELECT * FROM chat_devices WHERE vrc_id = ? AND last_seen > ? AND (shared = 0 OR created > ?)' . ($gn !== null ? ' AND gn_uid = ?' : '') . ' ORDER BY created');
     $st->execute($gn !== null ? [$uid, time() - 60 * 86400, time() - CH_SHARED_TTL, $gn] : [$uid, time() - 60 * 86400, time() - CH_SHARED_TTL]);

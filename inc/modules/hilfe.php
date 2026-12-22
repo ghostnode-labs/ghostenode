@@ -404,6 +404,15 @@ function hw_front(string $md): array {
     return [$meta, $md];
 }
 /**
+ * Dateikopf „schalter: <Einstellung>“: die Anleitung gibt es nur, solange diese Einstellung an ist (Liste und Direktaufruf, sonst 404) –
+ * für Dienste, die abgeschaltet nirgends auftauchen sollen. Nicht prüfbar → nein.
+ */
+function hw_guide_public(array $meta): bool {
+    $k = (string)($meta['schalter'] ?? '');
+    if ($k === '') return true;
+    try { return setting($k, '0') === '1'; } catch (Throwable $e) { return false; }
+}
+/**
  * Nur lokale Anleitungen aus dem festen Verzeichnis, ohne Symlinks. 'body' ist IMMER ohne 18+-Blöcke; 'has18' sagt nur, dass es einen gibt
  * (für den Cache-Kopf). Den vollständigen Text liefert nur hw_guide_raw() – ausschließlich für hw_md_guide() nach bestandenem Tor.
  */
@@ -418,7 +427,7 @@ function hw_guides(): array {
         $md = file_get_contents($path);
         if ($md === false) continue;
         [$meta, $body] = hw_front($md);
-        if (($meta['title'] ?? '') === '') continue;
+        if (($meta['title'] ?? '') === '' || !hw_guide_public($meta)) continue;
         $guides[$match[1]] = ['title' => $meta['title'], 'summary' => hw18_strip($meta['summary'] ?? ''), 'body' => hw18_strip($body), 'has18' => hw18_has($body)];
     }
     return $guides;
@@ -431,7 +440,7 @@ function hw_guide_raw(string $name): ?string {
     $md = file_get_contents($path);
     if ($md === false) return null;
     [$meta, $body] = hw_front($md);
-    return ($meta['title'] ?? '') === '' ? null : $body;
+    return ($meta['title'] ?? '') === '' || !hw_guide_public($meta) ? null : $body;
 }
 
 /**
