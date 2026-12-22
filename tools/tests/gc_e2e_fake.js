@@ -30,22 +30,27 @@
     function e2e(dev, net) {
         const json = new Map(), keys = new Map(), handlers = {};
         const self = {
-            dev, person: dev.person, sent: [], json, keys, handlers, locked: false, fail: null,
-            async open() { if (self.locked) throw new C.GcError('Chat ist gesperrt.', 'locked'); return { me: dev.person, device: { id: dev.id } }; },
+            dev, person: dev.person, sent: [], json, keys, handlers, locked: false, fail: null, trust: 1, learned: [],
+            async open() { if (self.locked) throw new C.GcError('Chat ist gesperrt.', 'locked'); return { me: dev.person, device: { id: dev.id }, trust: self.trust }; },
             async sendPayload(to, payload) {
                 const why = self.fail && self.fail(to, payload);
                 if (why) throw why === true ? new Error('nicht erreichbar') : why;
                 const copy = JSON.stringify(payload);
                 self.sent.push({ to, payload: JSON.parse(copy) });
+                const reached = [];
                 for (const o of net || []) {
                     if (o === self || (o.person !== to && o.person !== dev.person)) continue;
+                    if (o.person === to) reached.push(o.dev.id);
                     const fn = o.handlers[payload.t];
                     if (fn) await fn(dev.person, JSON.parse(copy));
                 }
+                return reached;
             },
             on(t, fn) { handlers[t] = fn; },
             sign: bytes => C.sign(dev.key, bytes),
             async pinnedKey(person, id) { return pins.get(person + '|' + id) || ''; },
+            async knownKey(person, id) { return pins.get(person + '|' + id) || ''; },
+            async learn(person) { self.learned.push(person); },
             store: {
                 async get(n) { return json.has(n) ? JSON.parse(json.get(n)) : null; },
                 async put(n, v) { json.set(n, JSON.stringify(v)); },

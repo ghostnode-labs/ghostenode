@@ -98,19 +98,21 @@
 
     // ---------------------------------------------------------------- Verteilen (wie roomcrypt.js/albums.js der App)
     const NET_STOP = 3, IDLE = 5;
-    /** ein Schub: send(person) für höchstens max der Liste. Vorübergehender Fehler (error.retry/net: kein Netz, Anfragegrenze) → bleibt
-     *  vorgemerkt, nach 3 in Folge aufhören; jeder andere Fehler ist endgültig. → { rest, done, skipped, held: Entscheidung offen } */
+    /** ein Schub: send(person) → Geräte, für höchstens max der Liste. Vorübergehender Fehler (error.retry/net: kein Netz, Anfragegrenze) → bleibt
+     *  vorgemerkt, nach 3 in Folge aufhören; gesperrt → sofort aufhören; jeder andere Fehler ist endgültig.
+     *  → { rest, done, skipped, held: Entscheidung offen, sent: { person: [Geräte] } } */
     async function deliver(list, max, send) {
-        const done = [], later = [], skipped = [], held = [];
+        const done = [], later = [], skipped = [], held = [], sent = Object.create(null);
         let net = 0;
         for (const u of list.slice(0, max || undefined)) {
-            try { await send(u); done.push(u); net = 0; }
+            try { sent[u] = await send(u); done.push(u); net = 0; }
             catch (e) {
+                if (e && e.code === 'locked') break;
                 if (e && (e.retry === true || e.net === true)) { later.push(u); if (++net >= NET_STOP) break; continue; }
                 done.push(u); skipped.push(u); if (e && e.code === 'TRUST') held.push(u); net = 0;
             }
         }
-        return { rest: list.filter(u => !done.includes(u) && !later.includes(u)).concat(later), done: done.length, skipped, held };
+        return { rest: list.filter(u => !done.includes(u) && !later.includes(u)).concat(later), done: done.length, skipped, held, sent };
     }
     /** Rest im Hintergrund: step() → Zahl der Erledigten, < 0 = fertig/ungültig; nach 5 Runden ohne Fortschritt Schluss */
     async function drain(step, pauseMs) {
@@ -121,6 +123,38 @@
             idle = n ? 0 : idle + 1;
         }
     }
+    /** höchstens ein Hintergrund-Lauf je Ziel. running = Map Ziel → Lauf; step läuft unter der Sende-Sperre lock(fn) */
+    function background(running, id, pauseMs, lock, step) {
+        if (running.has(id)) return;
+        const end = () => { if (running.get(id) === run) running.delete(id); };
+        // schon unter der Sperre austragen: wer danach etwas vormerkt, startet einen neuen Lauf
+        const run = drain(() => lock(async () => { const n = await step(); if (n < 0) end(); return n; }), pauseMs).catch(() => { /* Rest beim nächsten Senden */ }).finally(end);
+        running.set(id, run);
+    }
+
+    // ---------------------------------------------------------------- Mitglieder und Geräte (wie noteMembers/noteUnlisted der App)
+    const own = (o, k) => (o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
+    /** { person: [Geräte] } aus einer Mitgliederliste der Webseite */
+    const devMap = members => Object.fromEntries(members.map(m => [m.vrc_id.toLowerCase(), (m.devices || []).map(d => d && d.device).filter(x => typeof x === 'string').sort()]));
+    /** führt die Webseite für mich noch andere Geräte als dieses? */
+    const otherDevices = (members, id) => ((devMap(members))[id.me] || []).some(x => x !== id.device);
+    /** Liste merken. Neue Personen und neue Geräte bleiben in s.news/s.newsDev vorgemerkt, bis die Anzeige sie abholt (takeNews) */
+    function noteMembers(s, devs, me) {
+        const news = new Set(s.news || []), dev = new Set(s.newsDev || []);
+        if (s.known) for (const u of Object.keys(devs)) {
+            if (u === me) continue;
+            if (!s.known.includes(u)) news.add(u);
+            else if (s.knownDev && devs[u].some(x => !(own(s.knownDev, u) || []).includes(x))) dev.add(u);
+        }
+        Object.assign(s, { known: Object.keys(devs), knownDev: devs, news: [...news], newsDev: [...dev] });
+    }
+    /** Geräte, die den Schlüssel über den Privat-Chat bekommen haben, in der Mitgliederliste aber fehlen → genauso als neues Gerät melden */
+    function noteUnlisted(s, sent) {
+        const dev = new Set(s.newsDev || []);
+        if (s.knownDev) for (const u of Object.keys(sent)) if (sent[u].some(x => !(own(s.knownDev, u) || []).includes(x))) dev.add(u);
+        s.newsDev = [...dev];
+    }
+    function takeNews(s) { const r = { newMembers: s.news || [], newDevices: s.newsDev || [] }; s.news = []; s.newsDev = []; return r; }
 
     // ---------------------------------------------------------------- Melden
     /** Antworten der Webseite: Meldung nicht nachprüfbar · schon gemeldet */
@@ -207,6 +241,6 @@
     return {
         TOO_OLD, UNCONFIRMED, UNPROTECTED, GcError, random, utf8, text, hex, unhex, b64, unb64, concat, join, cut, wellFormed, received,
         sha256, sha256hex, hmac, hkdf, seal, open, verify, sign, newSigningKey, supported,
-        deliver, drain, NOPROOF, AGAIN, reportBody, sendUnverified,
+        deliver, background, devMap, otherDevices, noteMembers, noteUnlisted, takeNews, NOPROOF, AGAIN, reportBody, sendUnverified,
     };
 }));

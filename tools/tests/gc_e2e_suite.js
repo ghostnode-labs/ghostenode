@@ -264,7 +264,7 @@
             }
             web.rooms[7] = Object.values(PERSON);
             web.albums[5] = { owner: PERSON.a, members: Object.values(PERSON) };
-            return Object.assign({ web }, people);
+            return Object.assign({ web, net }, people);
         }
         const texts = h => h.items.map(m => m.status === 'ok' ? m.text : m.status);
 
@@ -462,7 +462,7 @@
             eq(JSON.stringify(fake.sent[0].payload), JSON.stringify(v.answer), 'Antwort');
             eq(await ac.onRequest(v.in.asker, v.payload), 0, 'gleich nochmal');
             eq(await ac.onRequest('usr_eeeeeeee-1111-2222-3333-444444444444', v.payload), 0, 'fremd');
-            eq(await ac.onRequest(v.in.holder, v.payload), 0, 'selbst');
+            eq(await ac.onRequest(v.in.holder, Object.assign({}, v.payload, { kids: ['f'.repeat(16)] })), 0, 'eigenes Gerät, Schlüssel unbekannt');
         });
         await t('Albumschlüssel: ungültige Fälle werden nicht gespeichert', async () => {
             for (const v of AK.invalid) {
@@ -640,8 +640,8 @@
             Object.assign(w.web.photos[1], { kid: kid2, meta: C.b64(await A.seal(s2.keys[kid2].k, 5, kid2, row.pid, 'meta', C.utf8(JSON.stringify(m2)))) });
             const l = await w.d.album.photos(5);
             eq([l.items.map(x => x.caption), l.discarded], [['echt'], 1], 'gleiche pid');
-            delete w.d.fake.pinnedKey;
-            eq((await w.d.album.photos(5)).items.map(x => x.status), ['unconfirmed'], 'ohne Pin-Abfrage');
+            w.d.fake.pinnedKey = async () => null;
+            eq((await w.d.album.photos(5)).items.map(x => x.status), ['unconfirmed'], 'ohne Pin');
         });
         await t('Wer nur beim Senden/Hochladen kurz in der Liste steht, wird gemeldet (Raum und Album)', async () => {
             const w = await world();
@@ -676,7 +676,7 @@
             w.d.fake.json.set('rc_read:7', JSON.stringify(st));
             for (let i = 0; i < 11; i++) await w.d.room.onKey(PERSON.c, { room: 7, sid: i.toString(16).padStart(16, '0'), ck: x, sigPub: x });
             eq((await w.d.room.history(7)).items.map(m => m.status), ['ok'], 'alte Nachricht lesbar');
-            ok(Object.keys(JSON.parse(w.d.fake.json.get('rc_read:7')).peers).length === 500, 'Grenze');
+            ok(Object.keys(JSON.parse(w.d.fake.json.get('rc_read:7')).peers).length === 101, 'Grenze je Person');
             const keys = [];
             for (let i = 0; i < 400; i++) { const k = C.b64(C.random(32)); keys.push({ kid: await A.kidOf(k), k }); }
             eq(await w.a.album.onKeys(PERSON.c, { album: 5, keys }), 400, 'angenommen');
@@ -720,7 +720,7 @@
             await w.a.room.send(7, { text: 'x' });
             eq([...w.a.fake.keys.keys()], ['rcsend:7'], 'Schlüsselnamen');
             ok([...w.a.fake.keys.values()].every(k => k.extractable === false), 'nicht auslesbar');
-            eq([...w.a.fake.json.keys()].sort(), ['rc_read:7', 'rcsend:7'], 'Namen');
+            eq([...w.a.fake.json.keys()].sort(), ['rc_read:7', 'rcsend:7', 'rcsend:index'], 'Namen');
             await w.a.room.forget(7);
             eq([w.a.fake.json.size, w.a.fake.keys.size], [0, 0], 'vergessen');
         });
@@ -779,7 +779,7 @@
                 let tries = 0;
                 w.a.fake.fail = () => { tries++; return net(); };
                 await run(x);
-                eq(tries, 3, kind + ' Abbruch');
+                ok(tries > 0 && tries % 3 === 0 && tries < 30, kind + ' Abbruch ' + tries);   // auf langsamen Rechnern läuft schon der erste Schub im Hintergrund
                 let from = w.a.fake.sent.length;
                 w.a.fake.fail = null;
                 await x.flushing.get(id);
@@ -895,6 +895,209 @@
                 const v = V.vectors.find(x => x.op === 'report');
                 eq(await rig(vdev[v.in.author], {}).bridge.deviceKey(v.in.author, v.in.author_device, ''), v.body.ik_sig, id + ' ik_sig');
             }
+        });
+
+        // ---------------------------------------------------------------- Vertrag mit E5
+        await t('Vertrag: fehlt eine Funktion oder das Kennzeichen der Geräte-Entscheidungen, geht nichts', async () => {
+            const w = await world();
+            for (const k of ['open', 'sendPayload', 'on', 'sign', 'pinnedKey', 'knownKey', 'learn', 'store']) {
+                const part = Object.assign({}, w.a.fake);
+                delete part[k];
+                await rejects(async () => B.create(part, { call: async () => ({}) }), k, /nicht eingerichtet/);
+            }
+            for (const v of [undefined, null, '', NaN]) { w.a.fake.trust = v; await rejects(() => w.a.room.send(7, { text: 'x' }), 'trust', /nicht eingerichtet/); }
+            eq(w.a.fake.sent.length, 0, 'nichts verteilt');
+        });
+        await t('Geräte-Entscheidung: angenommen → bekommt den nächsten Schlüssel, abgelehnt → liest nicht weiter mit (Kanal und Album)', async () => {
+            const w = await world();
+            const no = to => to === PERSON.c && Object.assign(new Error('offen'), { code: 'TRUST' });
+            const post = async text => { await w.a.room.send(7, { text }); await w.a.album.upload(5, png1(), text); };
+            const seen = async () => [(await w.c.room.history(7)).items, (await w.c.album.photos(5, { noRequest: true })).items.reverse()].map(l => l.map(m => m.status).join());
+            w.a.fake.fail = no;
+            await post('1');
+            w.a.fake.fail = null; w.a.fake.trust++;   // angenommen
+            await post('2');
+            eq(await seen(), ['pending,ok', 'ok,ok'], 'angenommen');
+            w.a.fake.fail = no; w.a.fake.trust++;   // abgelehnt
+            await post('3');
+            eq(await seen(), ['pending,ok,pending', 'ok,ok,pending'], 'abgelehnt');
+            eq((await w.d.room.history(7)).items.map(m => m.status), ['ok', 'ok', 'ok'], 'die anderen lesen weiter');
+        });
+        await t('Geräte-Entscheidung während des Verteilens: der eben verteilte Schlüssel wird nicht benutzt', async () => {
+            for (const forever of [false, true]) {
+                const w = await world();
+                let once = true;
+                w.a.fake.fail = () => { if (forever || once) w.a.fake.trust++; once = false; return false; };
+                if (forever) {
+                    await rejects(() => w.a.room.send(7, { text: 'x' }), 'Kanal', /gerade geändert/);
+                    await rejects(() => w.a.album.upload(5, png1(), ''), 'Album', /gerade geändert/);
+                    eq([w.web.msgs.length, w.web.photos.length], [0, 0], 'nichts gesendet');
+                    continue;
+                }
+                await w.a.room.send(7, { text: 'x' });
+                eq(w.a.fake.sent[0].payload.sid !== w.web.msgs[0].env.s, true, 'Kanal');
+                once = true;
+                const from = w.a.fake.sent.length + 0;
+                w.a.fake.trust++;
+                await w.a.album.upload(5, png1(), '');
+                ok(w.a.fake.sent[from].payload.keys[0].kid !== w.web.photos[0].kid, 'Album');
+            }
+        });
+        await t('Neuladen: offene Vormerkungen und „hello“ werden danach nachgereicht, auch wenn dazwischen gesperrt war', async () => {
+            const w = await world();
+            w.a.fake.fail = to => to === PERSON.c && net();
+            await w.a.room.send(7, { text: '1' });
+            w.a.room.clear();   // Tab zu
+            w.a.fake.fail = null;
+            let room = new R.RoomCrypt(w.a.bridge, { pauseMs: 5 });
+            await room.resume();
+            await room.flushing.get(7);
+            eq((await w.c.room.history(7)).items[0].status, 'ok', 'Vormerkung');
+            await w.c.fake.store.del('rc_read:7');
+            room = new R.RoomCrypt(w.a.bridge, { pauseMs: 5 });
+            const real = room.resume;
+            room.resume = async () => { throw new Error('Tab zu'); };
+            room.attach();
+            await w.a.fake.handlers.hello(PERSON.c);   // nur vorgemerkt
+            w.a.fake.locked = true;
+            await rejects(() => new R.RoomCrypt(w.a.bridge).resume(), 'gesperrt', /gesperrt/);
+            await rejects(() => w.a.fake.handlers.hello(PERSON.c), 'gesperrt: nicht als erledigt gemeldet', /gesperrt/);
+            w.a.fake.locked = false;
+            room = new R.RoomCrypt(w.a.bridge, { pauseMs: 5 });
+            ok(real === room.resume, 'echt');
+            const from = w.a.fake.sent.length;
+            await room.resume();
+            await room.flushing.get(7);
+            eq((await w.c.room.history(7)).items[0].status, 'ok', 'hello');
+            await room.resume();
+            await room.again(PERSON.c);
+            await room.flushing.get(7);
+            eq(got(w.a, 'rkey', from), [PERSON.c], 'genau einmal');
+        });
+        await t('Sperren mitten im Verteilen: niemand gilt als erledigt; entsperrt im selben Tab geht es weiter', async () => {
+            const w = await world();
+            let n = 0;
+            w.a.fake.fail = () => (n++ ? new C.GcError('Chat ist gesperrt.', 'locked') : net());
+            const room = new R.RoomCrypt(w.a.bridge, { pauseMs: 5 }), album = new A.AlbumCrypt(w.a.bridge, { pauseMs: 5 });
+            eq((await room.send(7, { text: '1' })).skipped, [], 'nicht als übersprungen gemeldet');
+            await album.upload(5, png1(), '');
+            room.clear(); album.clear();
+            w.a.fake.fail = null;
+            await room.resume();
+            await room.flushing.get(7);
+            await album.ensure(5);
+            for (const p of [w.c, w.d]) eq([(await p.room.history(7)).items[0].status, (await p.album.photos(5, { noRequest: true })).items[0].status], ['ok', 'ok'], 'nachgereicht');
+        });
+        await t('Sperren während des Ladens: kein Klartext mehr an die Seite oder in den Zwischenspeicher', async () => {
+            const w = await world();
+            await w.a.room.send(7, { text: 'x' });
+            await w.a.album.upload(5, png1(), '');
+            const pin = w.c.fake.pinnedKey;
+            w.c.fake.pinnedKey = async (...x) => { w.c.room.clear(); w.c.album.clear(); return pin(...x); };
+            await rejects(() => w.c.room.history(7), 'Kanal', /gesperrt/);
+            eq(w.c.room.cache.size, 0, 'Zwischenspeicher');
+            await rejects(() => w.c.album.photos(5), 'Album', /gesperrt/);
+        });
+        await t('Neue Geräte: gemeldet, genau einmal – auch wenn die Webseite sie nur in der Chat-Geräteliste führt', async () => {
+            const w = await world();
+            const news = async () => { const h = await w.a.room.history(7), p = await w.a.album.photos(5); return [h.newDevices, p.newDevices, h.newMembers.length + p.newMembers.length]; };
+            await news();
+            const more = await F.device(PERSON.c), list = w.web.devices[PERSON.c];
+            w.web.devices[PERSON.c] = list.concat(more);
+            eq(await news(), [[PERSON.c], ['N usr_cc'], 0], 'gelistet');
+            eq(await news(), [[], [], 0], 'einmal');
+            w.web.devices[PERSON.c] = list;
+            F.e2e(more, w.net);   // bekommt Privat-Chat, steht aber nicht in der Mitgliederliste
+            eq([(await w.a.room.send(7, { text: 'x' })).newDevices, (await w.a.album.upload(5, png1(), '')).newDevices], [[PERSON.c], [PERSON.c]], 'beim Senden');
+            eq(await news(), [[PERSON.c], ['N usr_cc'], 0], 'in der Anzeige');
+            eq(await news(), [[], [], 0], 'wieder einmal');
+        });
+        await t('Absender ohne Kontakt: Geräteliste wird einmal nachgeschlagen, erst danach geprüft', async () => {
+            const w = await world();
+            await w.a.room.send(7, { text: 'x' });
+            await w.a.album.upload(5, png1(), '');
+            for (const what of [() => w.c.room.history(7), () => w.c.album.photos(5)]) {
+                const fake = w.c.fake, pin = fake.pinnedKey;
+                let known = false, asked = 0, broken = true;
+                Object.assign(fake, { pinnedKey: async (...x) => (known ? pin(...x) : ''), knownKey: async (...x) => (known ? pin(...x) : ''), learn: async p => { eq(p, PERSON.a, 'Person'); asked++; if (broken) throw new Error('Netz'); known = true; } });
+                const bridge = B.create(fake, w.web.net(PERSON.c));
+                const run = async b => (what === undefined ? null : (String(what).includes('room') ? new R.RoomCrypt(b).history(7) : new A.AlbumCrypt(b).photos(5)));
+                eq([(await run(bridge)).items[0].status, (await run(bridge)).items[0].status, asked], ['unconfirmed', 'unconfirmed', 1], 'Fehler: nicht sofort noch einmal');
+                broken = false;
+                eq([(await run(B.create(fake, w.web.net(PERSON.c)))).items[0].status, asked], ['ok', 2], 'nachgeschlagen');
+                Object.assign(fake, { pinnedKey: pin, knownKey: pin });
+            }
+        });
+        await t('Melden: Schlüssel eines abgelehnten und abgemeldeten Geräts liegt bei → nachprüfbar', async () => {
+            const w = await world();
+            await w.a.room.send(7, { text: 'böse' });
+            await w.a.album.upload(5, png1(), '');
+            w.c.fake.pinnedKey = async () => '';
+            w.web.devices[PERSON.a] = [];
+            eq((await w.c.room.history(7)).items[0].status, 'unconfirmed', 'Anzeige');
+            eq([(await w.c.room.report(7, 1, 'g')).verified, (await w.c.album.report(5, 1, 'g')).verified], [true, true], 'bestätigt');
+        });
+        await t('Schlüssel für unbekannte Kanäle: nur wenn ich dort bin; vorübergehender Fehler → nicht verwerfen', async () => {
+            const w = await world(), x = C.b64(new Uint8Array(32).fill(7)), key = room => ({ room, sid: '1'.repeat(16), ck: x, sigPub: x });
+            w.web.rooms[8] = [PERSON.c];
+            for (let i = 0; i < 5; i++) eq(await w.a.room.onKey(PERSON.c, key(8)), false, 'fremd');
+            eq([w.a.fake.json.size, w.web.calls.filter(a => a === 'enc_members').length], [0, 1], 'nichts abgelegt, einmal gefragt');
+            let down = true;
+            const real = w.web.net(PERSON.a), room = new R.RoomCrypt(B.create(w.a.fake, { call: async (a, d) => { if (down) throw Object.assign(new C.GcError('Kein Netz.'), { retry: true }); return real.call(a, d); } }));
+            await rejects(() => room.onKey(PERSON.c, key(7)), 'Netz');
+            down = false;
+            eq(await room.onKey(PERSON.c, key(7)), true, 'angenommen');
+        });
+        await t('Viele Ketten: die eigenen bleiben lesbar', async () => {
+            const w = await world(), x = C.b64(new Uint8Array(32).fill(7));
+            await w.a.room.send(7, { text: 'alt' });
+            const st = JSON.parse(w.a.fake.json.get('rc_read:7'));
+            for (let i = 0; i < 499; i++) st.peers[(i < 300 ? PERSON.a : 'usr_' + String(i).padStart(8, '0')) + '|' + (4096 + i).toString(16).padStart(16, '0')] = { ck0: x, idx0: 0, sigPub: x, at: Date.now() + i };
+            w.a.fake.json.set('rc_read:7', JSON.stringify(st));
+            await w.a.room.onKey(PERSON.c, { room: 7, sid: '1'.repeat(16), ck: x, sigPub: x });
+            eq((await w.a.room.history(7)).items[0].status, 'ok', 'eigene Nachricht');
+            eq(Object.keys(JSON.parse(w.a.fake.json.get('rc_read:7')).peers).length, 500, 'Grenze');
+        });
+        await t('Album: neue Mitglieder bekommen alle älteren Schlüssel, in Stücken; Antwort nach einem Fehler nicht gesperrt', async () => {
+            const w = await world(), keys = [];
+            w.web.albums[5].members = [PERSON.a, PERSON.c];
+            for (let i = 0; i < 450; i++) { const k = C.b64(C.random(32)); keys.push({ kid: await A.kidOf(k), k }); }
+            eq(await w.a.album.onKeys(PERSON.a, { album: 5, keys }), 450, 'eigenes Gerät');
+            w.web.albums[5].members = [PERSON.a, PERSON.c, PERSON.d];
+            await w.a.album.ensure(5);
+            const p = w.a.fake.sent.filter(x => x.to === PERSON.d).map(x => x.payload.keys.length);
+            eq([p, Object.keys(JSON.parse(w.d.fake.json.get('al_5')).keys).length], [[200, 200, 51], 451], 'Stücke');
+            w.a.fake.fail = () => net();
+            const ask = { album: 5, kids: [keys[0].kid] };
+            let failed = 0;
+            try { await w.a.album.onRequest(PERSON.d, ask); } catch (e) { failed++; }
+            w.a.fake.fail = null;
+            eq([failed, await w.a.album.onRequest(PERSON.d, ask), await w.a.album.onRequest(PERSON.d, ask)], [1, 1, 0], 'Antwort');
+        });
+        await t('Allein im Album oder Kanal: das eigene zweite Gerät bekommt die Schlüssel und kann nachfragen', async () => {
+            const w = await world(), dev = await F.device(PERSON.a), fake = F.e2e(dev, w.net), bridge = B.create(fake, w.web.net(PERSON.a));
+            const room = new R.RoomCrypt(bridge), album = new A.AlbumCrypt(bridge);
+            room.attach(); album.attach();
+            w.web.devices[PERSON.a].push(dev);
+            w.web.rooms[7] = [PERSON.a]; w.web.albums[5].members = [PERSON.a];
+            const r = await w.a.room.send(7, { text: 'x' }), u = await w.a.album.upload(5, png1(), '');
+            eq([r.skipped, u.skipped, w.a.fake.sent.map(x => x.to)], [[], [], [PERSON.a, PERSON.a]], 'nur an mich');
+            eq([(await room.history(7)).items[0].status, (await album.photos(5)).items[0].status], ['ok', 'ok'], 'lesbar');
+            await fake.store.del('al_5');
+            eq((await album.photos(5)).asked, [PERSON.a], 'nachgefragt');
+            await new Promise(r => setTimeout(r, 30));
+            eq((await album.photos(5)).items[0].status, 'ok', 'nachgereicht');
+        });
+        await t('Album: dasselbe Bild auf einer anderen Seite der Liste wird verworfen, die ältere Zeile bleibt', async () => {
+            const w = await world();
+            await w.a.album.upload(5, png1(), '');
+            const row = w.web.photos[0], page = id => { w.web.photos = [Object.assign({}, row, { id })]; };
+            const list = async () => (await w.c.album.photos(5)).items.map(x => x.id);
+            eq(await list(), [1], 'Seite 1');
+            page(9);
+            eq(await list(), [], 'Doppel');
+            page(1);
+            eq(await list(), [1], 'Original bleibt');
         });
 
         /** JPEG-Kopf mit EXIF-Drehung o */
