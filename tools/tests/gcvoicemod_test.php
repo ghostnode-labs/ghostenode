@@ -37,7 +37,7 @@ function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? 
 function err(callable $f): string { try { $f(); } catch (Throwable $e) { return $e->getMessage() ?: '!'; } return ''; }
 $engine = db_is_mysql() ? 'MySQL' : 'SQLite';
 echo "Datenbank: $engine\n";
-$db = site_db(); acc_schema(); vm_schema(); cl_db(); vrc_gid_merges_schema();
+$db = site_db(); acc_schema(); vo_schema(); cl_db(); vrc_gid_merges_schema();
 $all = fn(string $sql, array $a = []) => (function () use ($db, $sql, $a) { $st = $db->prepare($sql); $st->execute($a); return $st->fetchAll(PDO::FETCH_ASSOC); })();
 $count = fn(string $sql, array $a = []) => (int)current($all($sql, $a)[0]);
 
@@ -102,6 +102,7 @@ t(!$can($mod, $mod) && !$can($owner, $owner) && !$can($su, $su), 'nie man selbst
 t(!$can($mod, $owner) && !$can($high, $owner) && !$can($su, $owner), 'nie die Besitzerin (auch nicht RootAdmin)');
 t($can($owner, $high) && $can($owner, $su), 'Besitzerin ohne Rangprüfung');
 t($can($su, $high) && $can($su, $mod), 'RootAdmin in eigener 2FA-Sitzung ohne Rangprüfung');
+$std(); $do($su, 'mute', $high); t((int)($last()['by_id'] ?? 0) === $su && str_contains($view($su), 'Vip-Lounge') && !str_contains($view($su), 'Ada Achtzehn'), 'RootAdmin handelt ohne eigenes Recht und sieht alle Kanäle; 18+ nur mit eigenem Verified 18+'); $clear(); $db->prepare("DELETE FROM voice_audit WHERE user_id = ? AND action LIKE 'mod_%'")->execute([$su]);
 t(!$can($high, $su), 'Moderation trifft keine RootAdmins (auch mit niedriger Rolle)');
 test_2fa_session($su); test_2fa_off();
 t(!vm_can_target(current_user(), $high), 'RootAdmin ohne 2FA-Anmeldung: keine Sonderrechte');
@@ -184,7 +185,7 @@ t($active($mem) === false && $active($two) === false && $active($web) === true, 
 t(err(fn() => vo_issue(user_load($web))) === '' && !str_starts_with(vw_blocked(user_load($web)), 'Sprach-Sperre'), 'Unbeteiligte nicht betroffen');
 vw_check(['uids' => [$mem]]);
 $d = $all("SELECT detail FROM voice_audit WHERE action = 'web_kick' AND user_id = ?", [$mem]);
-t($d && $d[0]['detail'] === 'Sprach-Sperre', 'voice_audit übernimmt den Grund nie aus der Meldung');
+t($d && $d[0]['detail'] === 'Kein Zugang', 'voice_audit: neutral, weder Grund noch Hinweis auf eine (womöglich verborgene) Sperre');
 $db->prepare('UPDATE voice_locks SET until = ?')->execute([time() - 5]);
 t(err(fn() => vo_issue(user_load($mem))) === '' && err(fn() => vo_issue(user_load($two))) === '' && $active($mem) === true, 'Ablauf: wieder frei');
 $clear(); $std(); $do($mod, 'lock', $mem, ['duration' => 'open']);
@@ -210,6 +211,10 @@ t($trace($h) === [] && !str_contains($h, 'Intern-18') && str_contains($h, 'Keine
 t(str_contains(err(fn() => $do($mod, 'unlock', $ad)), 'keine Sprach-Sperre') && $count('SELECT COUNT(*) FROM voice_locks') === 1, 'und nicht aufhebbar');
 $here([[$ad, $lobby, 'app']]);
 t(err(fn() => $do($mod, 'lock', $ad, ['duration' => '1h'])) === VM_GONE && $all('SELECT reason FROM voice_locks')[0]['reason'] === 'Intern-18', 'verborgene Sperre wird nicht überschrieben');
+t($count("SELECT COUNT(*) FROM audit_log WHERE detail LIKE ?", ['%gn_' . $ad . '%']) === 0 && $count("SELECT COUNT(*) FROM voice_audit WHERE action LIKE 'mod_%' AND user_id = ?", [$a18]) === 0, 'allgemeine Protokolle: gar keine Zeile zur 18+-Aktion');
+t($count("SELECT COUNT(*) FROM event_log WHERE nsfw = 1 AND target = ? AND detail LIKE '%Intern-18%'", ['gn_' . $ad]) > 0, 'geschütztes 18+-Protokoll: mit Ziel und Grund');
+$db->prepare('UPDATE voice_channels SET adult = 0 WHERE id = ?')->execute([$adult]); $db->prepare('UPDATE voice_presence SET channel_id = ?')->execute([$lobby]);
+t(!str_contains($view($mod), 'Intern-18') && vm_recent(vm_sight($as($vad))) === [], 'Kanal später nicht mehr 18+: alte Aktionen bleiben verborgen'); $db->prepare('UPDATE voice_channels SET adult = 1 WHERE id = ?')->execute([$adult]);
 t($count("SELECT COUNT(*) FROM audit_log WHERE detail LIKE '%Intern-18%'") === 0 && $count("SELECT COUNT(*) FROM voice_audit WHERE detail LIKE '%Intern-18%' OR detail LIKE '%18+%' AND action LIKE 'mod_%'") === 0, 'Protokolle ohne 18+-Grund');
 t(str_contains($view($a18), 'Intern-18'), '18+-Moderation sieht sie');
 $do($a18, 'unlock', $ad);
@@ -225,9 +230,12 @@ t(!str_contains(json_encode($x), 'by_') && !str_contains(json_encode($x), 'Mona'
 $clear(); $std(); $do($mod, 'lock', $mem, ['duration' => '7d']);
 $vDel = $vid('del'); $del = $mk('del', $rMem, 'Dora Weg'); $link($del, $vDel);
 $here([[$del, $lobby, 'app']]); $do($mod, 'lock', $del, ['duration' => 'open', 'reason' => 'Bleibt bestehen']);
-t(gid_person_sanctioned('gn_' . $del) === true && gid_ids_sanctioned(['gn_' . $web]) === false, 'aktive Sprach-Sperre zählt als Sanktion');
+require_once $root . '/inc/modules/gcqueer.php'; require_once $root . '/inc/modules/furry.php';
+t(gid_keep_link(nc_person_ids('gn_' . $del)) && !gid_keep_link(['gn_' . $web]), 'aktive Sprach-Sperre hält die Zuordnung GhostID ↔ VRChat');
+t(!gid_person_sanctioned('gn_' . $del) && !gq_sanctioned($vDel) && fy_account_ok($del, $vDel), 'sperrt aber nur die Sprache: keine allgemeine Sanktion (freiwillige Angaben, Fursona bleiben)');
 t(konto_loeschen(user_load($del)) === [] && !user_load($del), 'gesperrtes Konto gelöscht');
 t($count('SELECT COUNT(*) FROM voice_locks WHERE user_id = ?', [$del]) === 1 && $count('SELECT COUNT(*) FROM voice_commands WHERE user_id = ?', [$del]) === 0 && $count('SELECT COUNT(*) FROM voice_audit WHERE user_id = ?', [$del]) === 0, 'Sperre bleibt, Befehle und Protokollzeilen weg');
+t((int)$all('SELECT gone FROM voice_locks WHERE user_id = ?', [$del])[0]['gone'] === 1, 'Sperre gilt nur noch für die Person, nicht für die Nummer');
 $neu = $mk('neu', $rMem, 'Dora Neu');
 t(err(fn() => vo_issue(user_load($neu))) === '', 'neues Konto ohne VRChat noch frei');
 $link($neu, $vDel);
@@ -237,6 +245,15 @@ t(str_contains(err(fn() => vo_issue(user_load($neu))), 'Bleibt bestehen'), 'Aufr
 t(str_contains($view($mod), 'gelöschtes Konto'), 'Sperre des gelöschten Kontos bleibt sichtbar');
 $here([[$neu, $lobby, 'app']]); $do($mod, 'unlock', $del);
 t(err(fn() => vo_issue(user_load($neu))) === '' && $count('SELECT COUNT(*) FROM voice_locks WHERE user_id = ?', [$del]) === 0, 'und aufhebbar');
+// ohne VRChat-Verbindung: nicht wiedererkennbar → Zeile samt Grund geht mit; gv_care räumt Reste ohne Zuordnung
+$solo = $mk('solo', $rMem, 'Sven Solo'); $here([[$solo, $lobby, 'app']]); $do($mod2, 'lock', $solo, ['duration' => 'open', 'reason' => 'Ohne VRChat']);
+t(konto_loeschen(user_load($solo)) === [] && $count('SELECT COUNT(*) FROM voice_locks WHERE user_id = ?', [$solo]) === 0 && $count("SELECT COUNT(*) FROM voice_locks WHERE reason = 'Ohne VRChat'") === 0, 'ohne VRChat gelöscht: Sperre samt Grund weg');
+$db->prepare("INSERT INTO voice_locks (user_id, until, reason, gone) VALUES (888888, 0, 'Rest', 1)")->execute(); gv_care();
+t($count('SELECT COUNT(*) FROM voice_locks WHERE user_id = 888888') === 0, 'gv_care: Sperre ohne Zuordnung weg');
+// Konto-Nummer neu vergeben: die alte Sperre trifft das fremde neue Konto nicht
+$db->prepare("INSERT INTO voice_locks (user_id, until, reason, gone, created) VALUES (?, 0, 'Fremder Grund', 1, 1)")->execute([$web]);
+t(gv_blocking_lock($web) === null && !isset(gv_locked_uids()[$web]) && !str_contains($view($mod2), 'Fremder Grund'), 'neu vergebene Konto-Nummer erbt keine Sperre');
+gv_care(); t($count("SELECT COUNT(*) FROM voice_locks WHERE reason = 'Fremder Grund'") === 0, '… und gv_care räumt sie weg');
 $db->prepare("INSERT INTO voice_locks (user_id, until, reason, by_id, created) VALUES (?, ?, 'alt', ?, 1)")->execute([$del, time() - 5, $mod]);
 $db->prepare("INSERT INTO voice_locks (user_id, until, reason, by_id, created) VALUES (?, ?, 'alt', ?, 1)")->execute([$web, time() - 5, $mod]);
 gv_care();
@@ -254,13 +271,20 @@ t($count('SELECT COUNT(*) FROM voice_locks WHERE by_id = ?', [$mod]) === 0 && $c
 nc_db()->exec('ALTER TABLE accounts RENAME COLUMN user_id TO user_weg');
 t(gv_blocking_lock($web)['unreadable'] === true && str_contains(err(fn() => vo_issue(user_load($web))), 'nicht prüfbar') && str_contains(vw_blocked(user_load($web)), 'nicht prüfbar'), 'Person nicht prüfbar → gesperrt');
 t(gv_blocking_lock($mem)['reason'] === 'Zu laut am Abend' && gv_blocking_lock($owner) === null, 'direkte Sperre bleibt lesbar; Besitzerin nie');
+$here([[$mem, $lobby, 'app'], [$web, $lobby, 'web'], [$ad, $child, 'app']]);
+$exp = array_column(vo_sync_export()['users'], null, 'uid');
+t($exp[$mem]['active'] === false && !isset($exp[$web]), 'Community-DB gestört: direkt Gesperrte werden getrennt, andere nicht (Eintrag fehlt → Dienst behält den Stand der Anmeldung)');
+t(isset($exp[$ad]) && !in_array('gn_v18', $exp[$ad]['groups'], true), '… im 18+-Kanal weiter streng: ohne lesbare Freigabe kein 18+');
+$k = array_column(vw_check(['uids' => [$mem, $web]])['kick'], 'reason', 'uid');
+t(array_keys($k) === [$mem] && str_contains($k[$mem], 'Zu laut am Abend'), 'Browser: bestehende Verbindungen bleiben, direkt Gesperrte nicht');
+$std();
 t(!vm_can_target($as($high), $web), 'Rang nicht prüfbar → keine Aktion');
 $db->exec('DELETE FROM voice_locks');
 t(gv_blocking_lock($web) === null, 'ohne aktive Sperre hängt die Anmeldung nicht an der Community-DB');
 nc_db()->exec('ALTER TABLE accounts RENAME COLUMN user_weg TO user_id');
-$db->exec('ALTER TABLE voice_locks RENAME COLUMN reason TO reason_weg');
-t(gv_blocking_lock($web)['unreadable'] === true && $active($web) === false, 'Sperren nicht lesbar → gesperrt');
-$db->exec('ALTER TABLE voice_locks RENAME COLUMN reason_weg TO reason');
+$db->exec('ALTER TABLE voice_locks RENAME COLUMN until TO until_weg');
+t(gv_blocking_lock($web)['unreadable'] === true && str_contains(err(fn() => vo_issue(user_load($web))), 'gleich noch einmal') && $active($web) === true && vw_check(['uids' => [$web]])['kick'] === [], 'Sperren nicht lesbar → neu abgelehnt, Verbundene bleiben');
+$db->exec('ALTER TABLE voice_locks RENAME COLUMN until_weg TO until');
 
 // ---------- 9. „Ansicht als Rolle“, ohne 2FA, CSRF ----------
 $std(); $clear();
@@ -268,6 +292,10 @@ test_2fa_session($high); $_SESSION['auth']['preview'] = $rMod; $pv = current_use
 t(!empty($pv['preview']) && str_contains(err(fn() => admin_voicemod_post('vm_do', ['op' => 'kick', 'uid' => $mem, 'reason' => 'Vorschau'])), 'Ansicht als Rolle') && str_contains(err(fn() => vm_act($pv, ['op' => 'kick', 'uid' => $mem, 'reason' => 'Vorschau'])), 'Ansicht als Rolle') && !vm_can_target($pv, $mem) && $cmds() === [], 'Vorschau: nichts ausführbar');
 ob_start(); admin_voicemod_view(); $h = (string)ob_get_clean();
 t(str_contains($h, 'Mia Mitglied') && !str_contains($h, '<form'), 'Vorschau: nur ansehen');
+$own = $chan('Hohe Runde', 9, ['gn_role_' . $rHigh]);
+t(isset(vm_sight(user_load($high))['seen'][$own]) && !isset(vm_sight($pv)['seen'][$own]), 'Vorschau: nur Kanäle der simulierten Rolle');
+$_SESSION['auth']['preview'] = $rMem; $pm = current_user(true); $_SESSION['auth']['preview'] = $rMod; current_user(true);
+t(!empty($pm['preview']) && !vm_may($pm), 'Vorschau als Rolle ohne Recht: kein Reiter');
 unset($_SESSION['auth']['preview']); test_2fa_session($high); test_2fa_off(); current_user(true);
 t(err(fn() => admin_voicemod_post('vm_do', ['op' => 'kick', 'uid' => $mem, 'reason' => 'ohne 2FA'])) !== '' && $cmds() === [], 'ohne 2FA-Anmeldung keine Aktion');
 ob_start(); admin_voicemod_view(); $h = (string)ob_get_clean();

@@ -57,17 +57,26 @@ function gv_person_uids(int $uid): array {
 }
 
 /**
- * DIE Prüfung „darf diese Person in den Sprachraum?“ (vo_issue, vw_blocked, vo_sync_export): null = keine Sprach-Sperre.
- * Eine Sperre gilt für die ganze Person (gv_person_uids), die strengste gewinnt. Die Besitzerin ist nie gesperrt.
- * Lesefehler → gesperrt ('unreadable').
+ * Aktive Sprach-Sperren, strengste zuerst: [user_id, until, reason, gone, …]. gone = 1 (Konto gelöscht) zählt nur, solange es die Nummer nicht
+ * wieder gibt – ein neues Konto mit derselben Nummer ist eine andere Person. Wirft bei Lesefehlern.
+ */
+function gv_active_locks(): array {
+    $st = gv_db()->prepare('SELECT l.*, u.id AS konto, u.username, u.display_name FROM voice_locks l LEFT JOIN users u ON u.id = l.user_id
+        WHERE l.until = 0 OR l.until > ? ORDER BY CASE WHEN l.until = 0 THEN 0 ELSE 1 END, l.until DESC, l.user_id');
+    $st->execute([time()]);
+    return array_values(array_filter($st->fetchAll(PDO::FETCH_ASSOC), fn($l) => !(int)$l['gone'] || $l['konto'] === null));
+}
+
+/**
+ * Prüfung bei jeder NEUEN Verbindung (vo_issue, vw_blocked): null = keine Sprach-Sperre. Eine Sperre gilt für die ganze Person (gv_person_uids),
+ * die strengste gewinnt. Die Besitzerin ist nie gesperrt. Nicht prüfbar → 'unreadable': neu abgelehnt, bestehende Verbindungen bleiben.
+ * Eine Sprach-Sperre sperrt nur die Sprache, sonst nichts (gid_keep_link in ghostid.php).
  */
 function gv_blocking_lock(int $uid): ?array {
     if ($uid <= 0) return null;
     try {
         if ($uid === auth_owner_id()) return null;
-        $st = gv_db()->prepare('SELECT user_id, until, reason FROM voice_locks WHERE until = 0 OR until > ? ORDER BY CASE WHEN until = 0 THEN 0 ELSE 1 END, until DESC, user_id');
-        $st->execute([time()]);
-        $locks = $st->fetchAll(PDO::FETCH_ASSOC);
+        $locks = gv_active_locks();
         if (!$locks) return null;   // ohne aktive Sperre wird die Community-DB nicht gebraucht
         $hit = fn(array $uids) => current(array_filter($locks, fn($l) => in_array((int)$l['user_id'], $uids, true))) ?: null;
         $own = $hit([$uid]);
@@ -79,9 +88,27 @@ function gv_blocking_lock(int $uid): ?array {
     }
 }
 
+/**
+ * Wer wird getrennt (vo_sync_export, für BESTEHENDE Verbindungen)? [Konto-Nummer => true] für alle Konten gesperrter Personen.
+ * Lesefehler trennen niemanden: Ist die Person nicht ermittelbar, zählt nur das direkt gesperrte Konto.
+ */
+function gv_locked_uids(): array {
+    try { $locks = gv_active_locks(); $owner = auth_owner_id(); }
+    catch (Throwable $e) { error_log('voice: Sprach-Sperren nicht lesbar (' . get_class($e) . ')'); return []; }
+    if ($locks) require_once __DIR__ . '/nexuscomm.php';
+    $out = [];
+    foreach ($locks as $l) {
+        $uid = (int)$l['user_id']; $out[$uid] = true;
+        try { foreach (nc_person_cached(fn() => gv_person_uids($uid)) as $p) $out[$p] = true; }
+        catch (Throwable $e) { error_log('voice: Person zu einer Sprach-Sperre nicht ermittelbar (' . get_class($e) . ')'); }
+    }
+    unset($out[$owner]);
+    return $out;
+}
+
 /** Meldung an die gesperrte Person: Dauer und Grund (Teile mit „ · “ getrennt, damit die Seite sie übersetzen kann) */
 function gv_lock_message(array $l): string {
-    if (!empty($l['unreadable'])) return 'Die Sprach-Sperren sind gerade nicht prüfbar – bitte später noch einmal.';
+    if (!empty($l['unreadable'])) return 'Die Sprach-Sperren sind gerade nicht prüfbar – bitte gleich noch einmal.';
     return GV_LOCK_PREFIX . ($l['until'] > 0 ? 'bis ' . date('d.m.Y H:i', $l['until']) : 'bis zur Aufhebung') . ' · Grund · ' . $l['reason'];
 }
 
@@ -106,16 +133,32 @@ function gv_care(): int {
     gv_commands_expire();   // auch wenn der Sprachdienst steht, bleibt nichts als „offen“ stehen
     $st = gv_db()->prepare('DELETE FROM voice_locks WHERE until > 0 AND until < ?'); $st->execute([time() - GV_LOCK_KEEP]);
     $n += $st->rowCount();
-    // gelöschte Konten: eine Sperre bleibt nur, solange sie gilt
-    $st = gv_db()->prepare('DELETE FROM voice_locks WHERE until > 0 AND until <= ? AND user_id NOT IN (SELECT id FROM users)'); $st->execute([time()]);
-    return $n + $st->rowCount();
+    // gelöschte Konten: eine Sperre bleibt nur, solange sie gilt und die Person wiedererkennbar ist
+    foreach (gv_db()->query('SELECT l.user_id, l.until, l.gone, u.id FROM voice_locks l LEFT JOIN users u ON u.id = l.user_id WHERE u.id IS NULL OR l.gone = 1')->fetchAll(PDO::FETCH_NUM) as [$uid, $until, $gone, $alive]) {
+        if ($alive === null && ((int)$until === 0 || (int)$until > time()) && gv_link_kept((int)$uid)) continue;
+        $st = gv_db()->prepare('DELETE FROM voice_locks WHERE user_id = ? AND gone = ?'); $st->execute([$uid, $gone]);
+        $n += $st->rowCount();
+    }
+    return $n;
 }
 
-/** Konto löschen (kl_schritte): aktive Sperren bleiben (sonst hebt Löschen + Neuanlegen sie auf), abgelaufene gehen; „von wem“ entfällt */
+/** Gibt es zu einem gelöschten Konto noch eine VRChat-Zuordnung (gid_forget_user), über die sich die Person wiedererkennen lässt? Lesefehler werfen. */
+function gv_link_kept(int $uid): bool {
+    require_once __DIR__ . '/nexuscomm.php';
+    nc_gid_merges_schema();
+    $st = nc_db()->prepare('SELECT COUNT(*) FROM gid_merges WHERE user_id = 0 AND gn_id = ?'); $st->execute(['gn_' . $uid]);
+    $n = (int)$st->fetchColumn(); $st->closeCursor();
+    return $n > 0;
+}
+/**
+ * Konto löschen (kl_schritte, nach „ghostid“): Eine aktive Sperre bleibt nur, wenn die VRChat-Zuordnung geblieben ist (sonst hebt Löschen +
+ * Neuanlegen sie auf). Ohne VRChat ließe sich die Person nie wiedererkennen – dann geht die Zeile samt Grund mit. „Von wem“ entfällt immer.
+ */
 function gv_forget_locks(int $uid): void {
     $db = gv_db();
-    $db->prepare('DELETE FROM voice_locks WHERE user_id = ? AND until > 0 AND until <= ?')->execute([$uid, time()]);
     $db->prepare('UPDATE voice_locks SET by_id = 0 WHERE by_id = ?')->execute([$uid]);
+    $db->prepare('DELETE FROM voice_locks WHERE user_id = ? AND until > 0 AND until <= ?')->execute([$uid, time()]);
+    $db->prepare(gv_link_kept($uid) ? 'UPDATE voice_locks SET gone = 1 WHERE user_id = ?' : 'DELETE FROM voice_locks WHERE user_id = ?')->execute([$uid]);
 }
 
 /** Datenexport: nur die eigene Anwesenheit, die eigene Sperre mit Grund und die Befehle gegen die Person – ohne „von wem“, nichts von anderen */

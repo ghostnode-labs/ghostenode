@@ -349,16 +349,6 @@ function gid_ids_sanctioned(array $al): bool {
         $st = $db->prepare($sql); $st->execute(array_merge($pre, $al)); $n = (int)$st->fetchColumn(); $st->closeCursor();
         if ($n > 0) return true;
     }
-    // aktive Sprach-Sperre (gcvoice.php): hängt an der Konto-Nummer – die Zuordnung muss bleiben, sonst hebt Löschen + Neuanlegen sie auf
-    $nums = [];
-    foreach ($al as $x) if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $x, $m)) $nums[] = (int)$m[1];
-    if ($nums) {
-        require_once __DIR__ . '/voice.php';
-        vo_schema();
-        $st = vo_db()->prepare('SELECT COUNT(*) FROM voice_locks WHERE (until = 0 OR until > ?) AND user_id IN (' . implode(',', array_fill(0, count($nums), '?')) . ')');
-        $st->execute(array_merge([$now], $nums)); $n = (int)$st->fetchColumn(); $st->closeCursor();
-        if ($n > 0) return true;
-    }
     // GhostNode-Bann (bans.php): Konto (user/alt) oder VRChat-ID (vrc) – Lesefehler werfen (Aufrufer behalten dann die Zuordnung)
     require_once __DIR__ . '/bans.php';
     foreach ($al as $x) {
@@ -369,6 +359,17 @@ function gid_ids_sanctioned(array $al): bool {
 }
 function gid_person_sanctioned(string $gn): bool {
     return gid_ids_sanctioned(nc_person_ids($gn));   // nc_person_ids wirft NcError, wenn sich Sperren nicht prüfen lassen (fail closed)
+}
+/**
+ * Muss die Zuordnung GhostID ↔ VRChat eines gelöschten Kontos bleiben? Ja bei jeder Sanktion und zusätzlich bei einer aktiven Sprach-Sperre
+ * (voice_locks, hängt an der Konto-Nummer): sonst höbe Löschen + Neuanlegen sie auf. Nur dafür – eine Sprach-Sperre sperrt allein die Sprache und
+ * zählt deshalb NICHT in gid_ids_sanctioned() (Fursona, freiwillige Angaben …). Lesefehler werfen.
+ */
+function gid_keep_link(array $al): bool {
+    if (gid_ids_sanctioned($al)) return true;
+    require_once __DIR__ . '/gcvoice.php';
+    foreach (gv_active_locks() as $l) if (in_array('gn_' . (int)$l['user_id'], $al, true)) return true;
+    return false;
 }
 function gid_forget_user(int $uid): void {
     if ($uid <= 0) return;
@@ -383,7 +384,7 @@ function gid_forget_user(int $uid): void {
         $db = nc_db();
         $gn = 'gn_' . $uid;
         try {
-            $keep = gid_person_sanctioned($gn);
+            $keep = gid_keep_link(nc_person_ids($gn));
         } catch (Throwable $e) { error_log('gid_forget_user: ' . $e->getMessage()); $keep = true; }
         if ($keep) {
             // Zuordnung aus den direkten Quellen sichern, bevor Konto/Geräte/vrc_last wegfallen (auch wenn die Sperrenprüfung gescheitert ist)
@@ -412,7 +413,7 @@ function gid_orphans_cron(): int {
         $alive = function (int $u) use ($st): bool { $st->execute([$u]); $x = (int)$st->fetchColumn() > 0; $st->closeCursor(); return $x; };
         foreach ($db->query('SELECT DISTINCT user_id FROM gid_merges WHERE user_id > 0')->fetchAll(PDO::FETCH_COLUMN) as $u) {   // Altbestand
             $u = (int)$u; if ($u <= 0 || $alive($u)) continue;
-            try { $keep = gid_person_sanctioned('gn_' . $u); } catch (Throwable $e) { continue; }
+            try { $keep = gid_keep_link(nc_person_ids('gn_' . $u)); } catch (Throwable $e) { continue; }
             if ($keep) $db->prepare('UPDATE gid_merges SET snapshot = ?, user_id = 0, gn_id = ? WHERE user_id = ?')->execute(['{"verbindung":"frueher"}', 'gn_' . $u, $u]);
             else { $db->prepare('DELETE FROM gid_merges WHERE user_id = ?')->execute([$u]); $n++; }
         }
@@ -423,7 +424,7 @@ function gid_orphans_cron(): int {
                 $q = $db->prepare('SELECT DISTINCT vrc_id FROM gid_merges WHERE user_id = 0 AND gn_id = ?'); $q->execute([$g]); $vs = $q->fetchAll(PDO::FETCH_COLUMN); $q->closeCursor();
                 // gibt es die Nummer wieder (neues Konto), zählt nur die gelöschte Person: ihre VRChat-IDs samt deren echten Verbindungen, nie gn_<K> selbst
                 $al = $alive((int)$m[1]) ? array_merge(...array_map(fn($v) => nc_person_ids((string)$v), $vs ?: [])) : nc_person_ids($g);
-                if (gid_ids_sanctioned($al)) continue;
+                if (gid_keep_link($al)) continue;
             } catch (Throwable $e) { continue; }
             $db->prepare('DELETE FROM gid_merges WHERE user_id = 0 AND gn_id = ?')->execute([$g]);
             $n++;

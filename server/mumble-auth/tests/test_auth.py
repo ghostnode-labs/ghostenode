@@ -145,6 +145,16 @@ class ForeignClientTest(unittest.TestCase):
         self.c.apply_sync(d)
         self.assertEqual(self.c.check_user(user(1, 1000042)), 'Zugang entzogen.')
 
+    def test_missing_entry_keeps_session(self):
+        # Webseite kann Rechte gerade nicht lesen und lässt den Eintrag weg (voice.php vo_sync_export): der Stand der Anmeldung gilt weiter
+        self.c.authenticate('luna-42', tok(groups=['gn_user', 'gn_club_7']))
+        d = sample()
+        d['users'] = [u for u in d['users'] if u['uid'] != 42]
+        self.c.apply_sync(d)
+        self.assertIsNone(self.c.check_user(user(1, 1000042)))
+        d['users'].append({'uid': 42, 'active': False, 'groups': []})
+        self.c.apply_sync(d)
+        self.assertIsNotNone(self.c.check_user(user(1, 1000042)))
     def test_adult_channel_requirement(self):
         self.c.authenticate('y', tok(uid=1, jti='O' * 22, groups=['gn_user', 'gn_admin']))   # Admin OHNE gn_v18
         self.assertIsNotNone(self.c.check_user(user(2, 1000001, channel=9), {9: ['gn_v18']}))

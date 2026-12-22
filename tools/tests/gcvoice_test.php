@@ -48,7 +48,8 @@ cl_schema();
 nc_db()->prepare("INSERT INTO club_events (club_id, title, starts, ends, created_by, created) VALUES (1, 'Alt', 1, 2, 'gn_1', 1)")->execute();
 
 vo_schema();
-t(VO_SCHEMA === '2' && setting('voice_schema') === '2', 'VO_SCHEMA 2 gemerkt (' . $engine . ')');
+t(VO_SCHEMA === '3' && setting('voice_schema') === '3', 'VO_SCHEMA 3 gemerkt (' . $engine . ')');
+t(!array_diff(['src_channel', 'adult'], db_columns($db, 'voice_commands')) && !array_diff(['adult', 'gone'], db_columns($db, 'voice_locks')), 'Migration 3: Zusatzspalten der Sprach-Moderation');
 t(!array_diff(['user_id', 'session', 'channel_id', 'client', 'muted', 'deaf', 'since', 'seen'], db_columns($db, 'voice_presence')), 'voice_presence');
 t(!array_diff(['id', 'created', 'by_id', 'action', 'user_id', 'session', 'channel_id', 'reason', 'state', 'result', 'done_at'], db_columns($db, 'voice_commands')), 'voice_commands');
 t(!array_diff(['user_id', 'until', 'reason', 'by_id', 'created'], db_columns($db, 'voice_locks')), 'voice_locks');
@@ -64,7 +65,7 @@ $boot = '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); ' . (db_i
     . '$_SERVER["REMOTE_ADDR"] = "127.0.0.1"; chdir(' . var_export($root, true) . '); ';
 file_put_contents($tmp . '/again.php', $boot . 'require "inc/core/pages.php"; require "inc/modules/voice.php"; vo_schema(); echo function_exists("cl_db") ? "clubs|" : ""; require_once "inc/modules/clubs.php"; cl_db(); echo setting("voice_schema"), "|", setting("clubs_voice");');
 $out = (string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($tmp . '/again.php') . ' 2>&1');
-t($out === '2|1', 'Migration wiederholbar, vo_schema() fasst die Community-DB nicht an' . ($out === '2|1' ? '' : ': ' . $out));
+t($out === '3|1', 'Migration wiederholbar, vo_schema() fasst die Community-DB nicht an' . ($out === '3|1' ? '' : ': ' . $out));
 t($count($db, 'SELECT COUNT(*) FROM voice_channels') === 1 && $count(nc_db(), 'SELECT COUNT(*) FROM club_events') === 1, 'nach Wiederholung nichts doppelt/verloren');
 
 // gleichzeitiger Umzug: mehrere Anfragen treffen auf Schema 1 ohne Community-Teil
@@ -77,7 +78,8 @@ for ($i = 0; $i < 8; $i++) { $ps[$i] = [proc_open([PHP_BINARY, $tmp . '/race.php
 $res = array_map(function ($p) { $o = stream_get_contents($p[1]); fclose($p[1]); proc_close($p[0]); return $o; }, $ps);
 t(array_unique($res) === ['ok'] && in_array('voice', db_columns(nc_db(), 'club_events'), true), 'acht gleichzeitige Umzüge ohne Fehler' . (array_unique($res) === ['ok'] ? '' : ': ' . implode(' | ', array_unique($res))));
 
-// Community-DB gestört, Umzug steht noch aus: Sprach-Anmeldung und Abgleich laufen weiter (nur ohne Club-Rechte)
+// Community-DB gestört, Umzug steht noch aus: Sprach-Anmeldung und Abgleich laufen weiter (nur ohne Club-Rechte; im Abgleich
+// fehlt das Konto dann, damit eine Störung niemanden trennt)
 if (!db_is_mysql()) {
     mkdir($tmp . '/kaputt/db', 0700, true);
     file_put_contents($tmp . '/kaputt.php', '<?php define("DATA_DIR", ' . var_export($tmp . '/kaputt', true) . '); $_SERVER["REMOTE_ADDR"] = "127.0.0.1"; chdir(' . var_export($root, true) . '); ini_set("error_log", "/dev/null");'
@@ -85,7 +87,7 @@ if (!db_is_mysql()) {
         . ' file_put_contents(db_sqlite_file("vrchat"), str_repeat("keine Datenbank ", 400));'
         . ' $r = vo_issue(user_load($id)); echo substr($r["password"], 0, 5), "|", setting("voice_schema"), "|", count(vo_sync_export()["users"]);');
     $out = (string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($tmp . '/kaputt.php') . ' 2>&1');
-    t($out === 'gnv1.|2|1', 'Community-DB gestört: Sprach-Zugang und Abgleich gehen weiter' . ($out === 'gnv1.|2|1' ? '' : ': ' . $out));
+    t($out === 'gnv1.|3|0', 'Community-DB gestört: Sprach-Zugang und Abgleich gehen weiter' . ($out === 'gnv1.|3|0' ? '' : ': ' . $out));
 }
 
 // ---------- 2. Anwesenheit, Sperre, Aufräumen ----------
@@ -122,8 +124,8 @@ t($count($db, 'SELECT COUNT(*) FROM voice_presence') === 1, 'Aufgabe „voice“
 $lock($mod, 0, 'Sperre Mod'); $pres($mod, time()); $cmd($mod, $a, time());
 nc_db()->prepare("INSERT INTO club_voice_rooms (club_id, name, created_by) VALUES (1, 'Ecke', ?)")->execute(['gn_' . $a]);
 t(konto_loeschen(user_load($a)) === [], 'Konto gelöscht');
-t($count($db, 'SELECT COUNT(*) FROM voice_presence WHERE user_id = ?', [$a]) === 0 && $count($db, 'SELECT COUNT(*) FROM voice_locks WHERE user_id = ? AND by_id = ' . (int)$mod, [$a]) === 1
-    && $count($db, 'SELECT COUNT(*) FROM voice_commands WHERE user_id = ? OR by_id = ?', [$a, $a]) === 0, 'Anwesenheit und Befehle der Person weg, die aktive Sperre bleibt (V4)');
+t($count($db, 'SELECT COUNT(*) FROM voice_presence WHERE user_id = ?', [$a]) === 0 && $count($db, 'SELECT COUNT(*) FROM voice_locks WHERE user_id = ?', [$a]) === 0
+    && $count($db, 'SELECT COUNT(*) FROM voice_commands WHERE user_id = ? OR by_id = ?', [$a, $a]) === 0, 'Anwesenheit, Befehle und (ohne VRChat-Verbindung) die Sperre der Person weg');
 t($count($db, 'SELECT COUNT(*) FROM voice_commands WHERE user_id = ? AND by_id = 0', [$mod]) === 1 && $count($db, 'SELECT COUNT(*) FROM voice_locks WHERE user_id = ?', [$mod]) === 1, 'Befehl gegen andere bleibt ohne „von wem“, fremde Sperre bleibt');
 t($count(nc_db(), "SELECT COUNT(*) FROM club_voice_rooms WHERE name = 'Ecke' AND created_by = ''") === 1, 'Unterraum bleibt, Anlegende/r entfernt');
 

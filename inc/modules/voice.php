@@ -22,7 +22,7 @@
  */
 require_once __DIR__ . '/webapi.php';   // WaError, wa_permissions, nw_rate_over
 
-const VO_SCHEMA = '2';
+const VO_SCHEMA = '3';
 const VO_TTL = 120;                   // Sekunden, die ein Sprach-Token gilt
 const VO_UID_OFFSET = 1000000;        // Mumble-user_id = Versatz + GhostNode-ID (keine Kollision mit SuperUser/Registrierungen)
 const VO_SYNC_WINDOW = 300;           // erlaubte Uhrabweichung beim Abgleich (Sekunden)
@@ -80,6 +80,13 @@ function vo_schema(): void {
     $db->exec('CREATE INDEX IF NOT EXISTS idx_voice_commands_state ON voice_commands (state, id)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_voice_commands_user ON voice_commands (user_id, created)');
     $db->exec("CREATE TABLE IF NOT EXISTS voice_locks (user_id INTEGER PRIMARY KEY, until INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT '', by_id INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0)");
+    // Migration 3 (rein ergänzend, Sprach-Moderation): src_channel = Kanal, in dem die Person war (der Dienst bekommt ihn nicht, channel_id bleibt das Ziel);
+    // adult = in einem 18+-Kanal geschehen (bleibt so, auch wenn der Kanal später keiner mehr ist); gone = Konto gelöscht, Sperre gilt nur noch für die Person
+    foreach ([['voice_commands', 'src_channel'], ['voice_commands', 'adult'], ['voice_locks', 'adult'], ['voice_locks', 'gone']] as [$table, $col]) {
+        if (in_array($col, db_columns($db, $table), true)) continue;
+        try { $db->exec("ALTER TABLE $table ADD COLUMN $col INTEGER NOT NULL DEFAULT 0"); }
+        catch (Throwable $e) { if (!in_array($col, db_columns($db, $table), true)) throw $e; }   // gleichzeitige Anfrage war schneller
+    }
     // club_voice, club_voice_rooms, club_events.voice (Community-DB) legt cl_db() selbst an (cl_voice_schema) – bewusst nicht hier: ist die
     // Community-DB gestört, müssen Anmeldung und Abgleich der Sprachräume weiterlaufen
     set_setting('voice_schema', VO_SCHEMA);
@@ -165,7 +172,7 @@ function vo_grp_norm(string $grp): string { return preg_match('/^grp_[0-9a-f-]{3
 
 /** VRChat-Teil: verknüpfte VRChat-ID → Verified 18+ & NSFW-Freigabe, Clubs. Fehler → nichts davon (fail-closed). */
 function vo_vrc_part(int $uid): array {
-    $out = ['vrc_id' => '', 'v18' => false, 'clubs' => [], 'banned' => false];
+    $out = ['vrc_id' => '', 'v18' => false, 'clubs' => [], 'banned' => false, 'unreadable' => false];   // unreadable: Stand nicht lesbar, Rechte fehlen nur deshalb
     try {
         require_once __DIR__ . '/nexusacct.php';
         $st = vrc_db()->prepare('SELECT vrc_id FROM accounts WHERE user_id = ?');
@@ -178,13 +185,13 @@ function vo_vrc_part(int $uid): array {
         if ($a && !empty($a['banned'])) { $out['banned'] = true; return $out; }
         $out['v18'] = v18_allowed(['id' => $uid]);
         require_once __DIR__ . '/clubs.php';
-        try { if (!empty(nc_sanction($vid)['banned'])) return $out; } catch (Throwable $e) { return $out; }   // für die Community gesperrt (auch über gn_<Konto>) → keine Club-Kanäle; Prüfung nicht möglich → auch nicht
+        try { if (!empty(nc_sanction($vid)['banned'])) return $out; } catch (Throwable $e) { $out['unreadable'] = true; return $out; }   // für die Community gesperrt (auch über gn_<Konto>) → keine Club-Kanäle; Prüfung nicht möglich → auch nicht
         $q = cl_db()->prepare("SELECT c.id, m.role FROM club_members m JOIN clubs c ON c.id = m.club_id WHERE m.vrc_id = ? AND m.status = 'active' AND c.status = 'active'");
         $q->execute([$vid]);
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $out['clubs'][(int)$r['id']] = in_array($r['role'], ['owner', 'mod'], true);
     } catch (Throwable $e) {
         error_log('voice: VRChat-Teil nicht lesbar (' . get_class($e) . ')');
-        $out['v18'] = false; $out['clubs'] = [];
+        $out['v18'] = false; $out['clubs'] = []; $out['unreadable'] = true;
     }
     return $out;
 }
@@ -208,7 +215,7 @@ function vo_user_ctx(array $user): array {
     }
     if ($vrc['v18']) $g[] = 'gn_v18';
     return ['uid' => $uid, 'name' => vo_name_clean(user_label($user)) ?: 'gn-' . $uid, 'login' => vo_login_name($user), 'groups' => array_values(array_unique($g)),
-            'v18' => $vrc['v18'], 'admin' => $admin, 'vrc_id' => $vrc['vrc_id']];
+            'v18' => $vrc['v18'], 'admin' => $admin, 'vrc_id' => $vrc['vrc_id'], 'unreadable' => $vrc['unreadable']];
 }
 
 // ---------------------------------------------------------------- Kanäle
@@ -441,7 +448,7 @@ function vo_issue(array $user, array $opt = []): array {
         throw new VoError('Zu viele Sprach-Anmeldungen – bitte eine Minute warten.', 429);
     }
     require_once __DIR__ . '/gcvoice.php';
-    if ($lock = gv_blocking_lock($uid)) throw new VoError(gv_lock_message($lock), 403);
+    if ($lock = gv_blocking_lock($uid)) throw new VoError(gv_lock_message($lock), $lock['unreadable'] ? 503 : 403);
     $ctx = vo_user_ctx($user);
     $now = time();
     $jti = vo_b64u(random_bytes(16));
@@ -520,11 +527,15 @@ function vo_sync_export(): array {
     $st->execute([time() - 86400]);
     // dazu alle Anwesenden: wer länger verbunden ist, als sein Token in der Liste bleibt, muss weiter geprüft werden
     require_once __DIR__ . '/gcvoice.php';
-    foreach (array_unique(array_merge(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)), array_keys(gv_presence()))) as $uid) {
+    $here = gv_presence(); $locked = gv_locked_uids();
+    foreach (array_unique(array_merge(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)), array_keys($here))) as $uid) {
         $u = site_db()->prepare('SELECT * FROM users WHERE id = ?'); $u->execute([(int)$uid]);
         $row = $u->fetch(PDO::FETCH_ASSOC);
-        $active = $row && (!isset($row['active']) || (int)$row['active']) && !gv_blocking_lock((int)$uid);   // Sprach-Sperre → Dienst trennt
+        $active = $row && (!isset($row['active']) || (int)$row['active']) && !isset($locked[(int)$uid]);   // Sprach-Sperre → Dienst trennt
         $ctx = $active ? vo_user_ctx($row) : null;
+        // Rechte gerade nicht lesbar (Community-DB gestört): Eintrag weglassen, dann prüft der Dienst gegen den Stand bei der Anmeldung und trennt nicht.
+        // Nur wer in einem 18+-Kanal ist, geht den strengen Weg: ohne lesbare Freigabe kein 18+.
+        if ($ctx && $ctx['unreadable'] && !(($c = $all[$here[(int)$uid]['channel_id'] ?? 0] ?? null) && vo_is_adult($c, $all))) continue;
         $users[] = ['uid' => (int)$uid, 'mumble_uid' => VO_UID_OFFSET + (int)$uid, 'active' => $active, 'name' => $ctx['name'] ?? '', 'groups' => $ctx['groups'] ?? []];
     }
     $s = vo_settings();
@@ -598,8 +609,9 @@ function vo_api(string $method, string $path, ?array $key, string $raw): array {
 // ---------------------------------------------------------------- Tokens, Protokoll, Aufgabe
 
 function vo_audit(int $uid, string $action, string $detail = ''): void {
-    // Meldung an Gesperrte (gcvoice.php GV_LOCK_PREFIX): der Grund ist freier Text der Moderation und gehört nicht ins Protokoll
-    if (strpos($detail, 'Sprach-Sperre · ') === 0) $detail = 'Sprach-Sperre';
+    // Meldung an Gesperrte (gcvoice.php GV_LOCK_PREFIX): der Grund ist freier Text der Moderation und gehört nicht ins Protokoll –
+    // und neutral, weil das Protokoll auch Sperren aus 18+-Kanälen beträfe, die der Leser in der Sprach-Moderation nicht sieht
+    if (strpos($detail, 'Sprach-Sperre · ') === 0) $detail = 'Kein Zugang';
     try {
         vo_db()->prepare('INSERT INTO voice_audit (at, user_id, action, detail) VALUES (?, ?, ?, ?)')
             ->execute([time(), $uid, mb_substr($action, 0, 40), mb_substr(preg_replace('/gn[vok][1_][A-Za-z0-9._-]+/', '***', $detail) ?? '', 0, 300)]);

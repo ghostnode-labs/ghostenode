@@ -5,6 +5,7 @@
  * Karten: Verbunden (XL), Sprach-Sperren (M), letzte Aktionen (M). Logik und Regeln: inc/modules/voicemod.php.
  */
 require_once __DIR__ . '/../modules/voicemod.php';
+require_once __DIR__ . '/../modules/nexuscomm.php';
 
 const VM_ADMIN_TABS = ['voicemod' => ['🔇', 'Sprach-Moderation', VM_PERMS]];
 const VM_ADMIN_ACTIONS = ['vm_do'];
@@ -86,7 +87,7 @@ function admin_voicemod_view(): void {
         if (!$users) echo '<p class="muted">Gerade ist niemand in deinen Kanälen verbunden.</p>';
         else {
             echo '<ul class="vm-list">';
-            foreach ($users as $uid => $u) echo vm_person($me, $sight, $u, $present[$uid]);
+            nc_person_cached(function () use ($users, $me, $sight, $present) { foreach ($users as $uid => $u) echo vm_person($me, $sight, $u, $present[$uid]); });
             echo '</ul>';
         }
         echo '</div>';

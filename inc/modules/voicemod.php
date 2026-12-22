@@ -7,12 +7,12 @@
  *
  * Wer was sieht: nur Kanäle, die die moderierende Person selbst betreten darf; 18+-Kanäle nur mit wirksamem 🔞 18+-Moderator
  * (adult_mod_ok). Alles andere hinterlässt keine Spur – keine Zeile, keine Zahl, keine eigene Fehlermeldung.
- * Zwei Zusatzspalten merken dafür den Zusammenhang (vm_schema): voice_commands.src_channel = Kanal, in dem die Person war
- * (der Dienst bekommt ihn nicht; channel_id bleibt das Ziel bei „move“), voice_locks.adult = in einem 18+-Kanal verhängt.
+ * Dafür merken voice_commands.src_channel und .adult sowie voice_locks.adult den Zusammenhang (voice.php, Migration 3).
  */
 require_once __DIR__ . '/gcvoice.php';
 require_once __DIR__ . '/gcvoicelive.php';
 require_once __DIR__ . '/age18acc.php';
+require_once __DIR__ . '/../core/logs.php';
 
 const VM_PERMS = ['voice.moderate', 'voice.admin'];
 const VM_OPS = ['mute' => '🔇 Stumm schalten', 'unmute' => '🔊 Stumm aufheben', 'move' => '↪ Verschieben', 'kick' => '⏏ Hinauswerfen', 'text' => '✉ Nachricht', 'lock' => '🔒 Sprach-Sperre', 'unlock' => '🔓 Sperre aufheben'];
@@ -23,24 +23,8 @@ const VM_RESULTS = ['gone' => 'Person war nicht mehr verbunden', 'web' => 'im Br
 const VM_GONE = 'Diese Person ist nicht (mehr) verbunden.';
 const VM_REFUSED = 'Diese Aktion ist bei dieser Person nicht möglich (du selbst, die Besitzerin oder eine gleich hohe oder höhere Rolle).';
 
-function vm_schema(): void {
-    static $done = false;
-    if ($done) return;
-    vo_schema();
-    $db = vo_db();
-    if (setting('voicemod_schema', '0') !== '1' || !in_array('adult', db_columns($db, 'voice_locks'), true)) {
-        foreach (['voice_commands' => 'src_channel', 'voice_locks' => 'adult'] as $table => $col) {
-            if (in_array($col, db_columns($db, $table), true)) continue;
-            try { $db->exec('ALTER TABLE ' . $table . ' ADD COLUMN ' . $col . ' INTEGER NOT NULL DEFAULT 0'); }
-            catch (Throwable $e) { if (!in_array($col, db_columns($db, $table), true)) throw $e; }   // gleichzeitige Anfrage war schneller
-        }
-        set_setting('voicemod_schema', '1');
-    }
-    $done = true;
-}
-
 function vm_may(?array $me): bool {
-    return $me !== null && array_intersect(VM_PERMS, wa_permissions($me)) !== [];
+    return $me !== null && array_intersect(VM_PERMS, empty($me['preview']) ? wa_permissions($me) : (array)$me['permissions']) !== [];   // Vorschau: Rechte der Rolle
 }
 
 /**
@@ -64,9 +48,13 @@ function vm_can_target(array $actor, int $uid): bool {
 
 /** Was die moderierende Person sehen darf: ['all' => alle Kanäle, 'seen' => [Kanal-ID => true], 'adult' => 18+-Moderator wirksam] */
 function vm_sight(array $me): array {
-    vm_schema();
-    $ctx = vo_user_ctx($me);
+    vo_schema();
     $adult = adult_mod_ok($me);
+    if (empty($me['preview'])) $ctx = vo_user_ctx($me);
+    else {   // „Ansicht als Rolle“: nur, was diese Rolle sähe – keine eigenen Rollen, Clubs oder Gruppen
+        $admin = in_array('voice.admin', (array)$me['permissions'], true);
+        $ctx = ['groups' => array_merge(['gn_user', 'gn_role_' . (int)$me['role_id']], $admin ? ['gn_admin'] : []), 'v18' => false, 'admin' => $admin];
+    }
     $seen = [];
     foreach (vo_visible($ctx['groups'], $ctx['v18'] && $adult, $ctx['admin']) as $c) $seen[(int)$c['id']] = true;
     return ['all' => vo_channels_all(), 'seen' => $seen, 'adult' => $adult];
@@ -94,21 +82,20 @@ function vm_move_targets(array $sight, int $uid, int $current): array {
 
 /** Aktive Sprach-Sperren, die die Moderation sehen darf (neueste zuerst) */
 function vm_locks(array $sight): array {
-    $st = vo_db()->prepare('SELECT l.user_id, l.until, l.reason, l.created, l.by_id, l.adult, u.username, u.display_name FROM voice_locks l LEFT JOIN users u ON u.id = l.user_id
-        WHERE l.until = 0 OR l.until > ? ORDER BY l.created DESC, l.user_id');
-    $st->execute([time()]);
-    return array_values(array_filter($st->fetchAll(PDO::FETCH_ASSOC), fn($l) => !(int)$l['adult'] || $sight['adult']));
+    $rows = array_values(array_filter(gv_active_locks(), fn($l) => !(int)$l['adult'] || $sight['adult']));
+    usort($rows, fn($a, $b) => [(int)$b['created'], (int)$a['user_id']] <=> [(int)$a['created'], (int)$b['user_id']]);
+    return $rows;
 }
 
 /** Letzte Befehle, die nur sichtbare Kanäle betreffen */
 function vm_recent(array $sight, int $max = 20): array {
     gv_commands_expire();
-    $rows = vo_db()->query('SELECT c.id, c.created, c.by_id, c.action, c.user_id, c.channel_id, c.src_channel, c.reason, c.state, c.result,
+    $rows = vo_db()->query('SELECT c.id, c.created, c.by_id, c.action, c.user_id, c.channel_id, c.src_channel, c.adult, c.reason, c.state, c.result,
         u.username, u.display_name, b.username AS by_username, b.display_name AS by_display FROM voice_commands c
         LEFT JOIN users u ON u.id = c.user_id LEFT JOIN users b ON b.id = c.by_id ORDER BY c.id DESC LIMIT 500')->fetchAll(PDO::FETCH_ASSOC);
     $out = [];
     foreach ($rows as $r) {
-        if (!vm_sees($sight, (int)$r['src_channel']) || !vm_sees($sight, (int)$r['channel_id'])) continue;
+        if (((int)$r['adult'] && !$sight['adult']) || !vm_sees($sight, (int)$r['src_channel']) || !vm_sees($sight, (int)$r['channel_id'])) continue;
         $out[] = $r;
         if (count($out) >= $max) break;
     }
@@ -131,18 +118,23 @@ function vm_reason(string $s): string {
 }
 
 /** Befehl anlegen (state „new“ – der Sprachdienst holt ihn ab) */
-function vm_command(int $by, string $action, int $uid, int $session, int $channel, int $src, string $reason): int {
+function vm_command(int $by, string $action, int $uid, int $session, int $channel, int $src, string $reason, bool $adult): int {
     $db = vo_db();
-    $db->prepare('INSERT INTO voice_commands (created, by_id, action, user_id, session, channel_id, src_channel, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        ->execute([time(), $by, $action, $uid, $session, $channel, $src, $reason]);
+    $db->prepare('INSERT INTO voice_commands (created, by_id, action, user_id, session, channel_id, src_channel, reason, adult) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([time(), $by, $action, $uid, $session, $channel, $src, $reason, $adult ? 1 : 0]);
     return (int)$db->lastInsertId();
 }
 
-/** In voice_audit nie Namen oder Nummern Dritter und nie der Grund; das Webseiten-Protokoll pseudonymisiert beim Löschen */
+/**
+ * In voice_audit nie Namen oder Nummern Dritter und nie der Grund; das Webseiten-Protokoll pseudonymisiert beim Löschen.
+ * 18+-Zusammenhang: nur ins geschützte 18+-Protokoll (dort mit Grund) – in den allgemeinen Protokollen wäre schon die Zeile eine Spur.
+ */
 function vm_log(array $me, string $op, int $uid, string $detail, string $reason, bool $adult): void {
+    $what = 'Sprach-Moderation: ' . trim(preg_replace('/^\P{L}+/u', '', VM_OPS[$op]) ?? $op);
+    $level = in_array($op, ['lock', 'unlock'], true) ? 'security' : ($op === 'kick' ? 'warn' : 'info');
+    if ($adult) { log_record_nsfw($what, ['actor_id' => (int)$me['id'], 'actor' => (string)($me['username'] ?? ''), 'target' => 'gn_' . $uid, 'detail' => $detail . ' · Grund: ' . $reason, 'level' => $level]); return; }
     vo_audit((int)$me['id'], 'mod_' . $op, $detail);
-    $what = trim(preg_replace('/^\P{L}+/u', '', VM_OPS[$op]) ?? $op);
-    audit('Sprach-Moderation: ' . $what, 'Ziel gn_' . $uid . ($adult ? '' : ' · Grund: ' . $reason), in_array($op, ['lock', 'unlock'], true) ? 'security' : ($op === 'kick' ? 'warn' : 'info'), $me);
+    audit($what, 'Ziel gn_' . $uid . ' · Grund: ' . $reason, $level, $me);
 }
 
 /**
@@ -150,7 +142,7 @@ function vm_log(array $me, string $op, int $uid, string $detail, string $reason,
  * InvalidArgumentException = abgelehnt, nichts geändert.
  */
 function vm_act(array $me, array $in): string {
-    vm_schema();
+    vo_schema();
     if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
     if (!vm_may($me)) throw new InvalidArgumentException('Dafür fehlt deiner Rolle das Recht „Sprachräume moderieren“.');
     $op = (string)($in['op'] ?? '');
@@ -168,7 +160,7 @@ function vm_act(array $me, array $in): string {
         $st = vo_db()->prepare('DELETE FROM voice_locks WHERE user_id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')' . ($sight['adult'] ? '' : ' AND adult = 0'));
         $st->execute($ids);
         vm_log($me, $op, $uid, 'Sprach-Sperre aufgehoben', $reason, (bool)(int)$rows[$uid]['adult']);
-        return 'Sprach-Sperre aufgehoben – die Person kann sich wieder verbinden.';
+        return 'Sprach-Sperre aufgehoben.';   // nicht „kann sich wieder verbinden“: eine verborgene Sperre an einem Zweitkonto kann weiter gelten
     }
 
     // Sichtbarkeit zuerst: für unsichtbare Kanäle dieselbe Antwort wie für „nicht verbunden“
@@ -183,30 +175,29 @@ function vm_act(array $me, array $in): string {
         if ($p['client'] === 'web') throw new InvalidArgumentException('Im Browser ist Verschieben nicht möglich – die Sitzung würde enden.');
         $to = (int)($in['channel'] ?? 0);
         if (!isset(vm_move_targets($sight, $uid, $src)[$to])) throw new InvalidArgumentException('In diesen Kanal kann die Person nicht verschoben werden.');
-        $id = vm_command($by, 'move', $uid, $p['session'], $to, $src, $reason);
-        vm_log($me, $op, $uid, 'Befehl #' . $id, $reason, $adult || vm_is_adult($sight, $to));
+        $adult = $adult || vm_is_adult($sight, $to);
+        $id = vm_command($by, 'move', $uid, $p['session'], $to, $src, $reason, $adult);
+        vm_log($me, $op, $uid, 'Befehl #' . $id, $reason, $adult);
     } elseif ($op === 'lock') {
         $duration = (string)($in['duration'] ?? '');
         if (!isset(VM_DURATIONS[$duration])) throw new InvalidArgumentException('Bitte eine Dauer wählen.');
         [$secs, $label] = VM_DURATIONS[$duration];
-        $st = vo_db()->prepare('SELECT adult FROM voice_locks WHERE user_id = ? AND (until = 0 OR until > ?)'); $st->execute([$uid, time()]);
-        $old = $st->fetchColumn(); $st->closeCursor();
-        if ($old !== false && (int)$old && !$sight['adult']) throw new InvalidArgumentException(VM_GONE);   // verborgene Sperre nie überschreiben
+        if (!$sight['adult'] && array_filter(gv_active_locks(), fn($l) => (int)$l['user_id'] === $uid && (int)$l['adult'])) throw new InvalidArgumentException(VM_GONE);   // verborgene Sperre nie überschreiben
         vo_db()->prepare('INSERT INTO voice_locks (user_id, until, reason, by_id, created, adult) VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT(user_id) DO UPDATE SET until = excluded.until, reason = excluded.reason, by_id = excluded.by_id, created = excluded.created, adult = excluded.adult')
+            ON CONFLICT(user_id) DO UPDATE SET until = excluded.until, reason = excluded.reason, by_id = excluded.by_id, created = excluded.created, adult = excluded.adult, gone = 0')
             ->execute([$uid, $secs ? time() + $secs : 0, $reason, $by, time(), $adult ? 1 : 0]);
         // alle Konten der Person: offene Einmal-Codes ungültig, verbundene hinaus (session 0 = jede Sitzung)
         $all = gv_presence();
         $id = 0;
         foreach (gv_person_uids($uid) as $other) {
             vo_tokens_revoke_open($other);
-            if ($other === $uid || isset($all[$other])) $n = vm_command($by, 'kick', $other, 0, 0, $other === $uid ? $src : $all[$other]['channel_id'], $reason);
+            if ($other === $uid || isset($all[$other])) { $from = $other === $uid ? $src : $all[$other]['channel_id']; $n = vm_command($by, 'kick', $other, 0, 0, $from, $reason, $adult || vm_is_adult($sight, $from)); }
             if ($other === $uid) $id = $n;
         }
         vm_log($me, $op, $uid, 'Sperre ' . $label . ', Befehl #' . $id, $reason, $adult);
         return 'Sprach-Sperre gesetzt (' . $label . '). Die Person wird getrennt und kann sich so lange nicht verbinden.';
     } else {
-        $id = vm_command($by, $op, $uid, $p['session'], 0, $src, $reason);
+        $id = vm_command($by, $op, $uid, $p['session'], 0, $src, $reason, $adult);
         vm_log($me, $op, $uid, 'Befehl #' . $id, $reason, $adult);
     }
     return 'Befehl an den Sprachdienst übergeben – das Ergebnis steht unter „Letzte Aktionen“.';
