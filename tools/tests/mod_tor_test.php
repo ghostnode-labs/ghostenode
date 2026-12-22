@@ -169,7 +169,7 @@ t($up['status'] === 'pending', 'eigenes 18+-Bild einer normalen Moderation wird 
 // SFW-Moderation geht weiter
 $x = $post('sfw'); $xr = $report($x, 'normal'); $xp = $report($x, 'dringend', 1);
 t(msg(fn() => admin_nexus_post('nx_comm', ['do' => 'nsfw', 'id' => $x])) === '' && $col('SELECT rating FROM comm_posts WHERE id = ?', [$x]) === 'nsfw', 'Umstufen eines SFW-Beitrags bleibt für normale Moderation möglich');
-t($rst($xr) === 'done' && $rst($xp) === 'open', '… die dringende Meldung bleibt offen für berechtigte Personen');
+t($rst($xr) === 'open' && $rst($xp) === 'open', '… alle Meldungen bleiben offen für berechtigte Personen, nicht nur die dringende');
 t(str_contains(msg(fn() => admin_nexus_post('nx_comm', ['do' => 'hide', 'id' => $x])), 'nicht gefunden'), '… danach wirkt die normale Moderation nicht mehr darauf');
 $as('mod18'); $q = nxweb_action($U['mod18'], 'nw_mod_queue', []);
 t(in_array($xp, array_map(fn($r) => (int)$r['id'], $q['reports']), true), '… und der 18+-Moderator sieht sie');

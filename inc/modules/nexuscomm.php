@@ -777,10 +777,9 @@ function nc_mod(array $who, string $do, array $in): array {
             break;
         default: throw new NcError('Unbekannte Aktion.');
     }
-    // Umstufen ohne 18+-Moderator: dringende Meldungen (prio) bleiben offen – die umstufende Person sieht den Beitrag danach nicht mehr, berechtigte schon
-    $keep = '';
-    if ($do === 'nsfw' && !$m18) { require_once __DIR__ . '/gcqueer.php'; gq_schema(); $keep = ' AND prio = 0'; }
-    if (in_array($do, ['hide', 'nsfw'], true) && $id) $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = ? WHERE post_id = ? AND status = 'open'$keep")->execute([$who['vrc_id'], $do, $id]);
+    // Umgestuft ohne 18+-Recht: Alle Meldungen bleiben offen – ab jetzt kann nur noch die berechtigte Moderation den Beitrag prüfen
+    $offen = $do === 'nsfw' && !$m18;
+    if (in_array($do, ['hide', 'nsfw'], true) && $id && !$offen) $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = ? WHERE post_id = ? AND status = 'open'")->execute([$who['vrc_id'], $do, $id]);
     return ['ok' => true, 'msg' => 'Erledigt.'];
 }
 
