@@ -64,7 +64,8 @@ t(str_contains(err(fn() => $act($no, 'enc_members')), 'Recht'), 'ohne community.
 t(err(fn() => gid_action(null, 'priv_get', [])) === 'Bitte anmelden.', 'nicht angemeldet');
 t(isset(GC_RATE['album_']) && gch_prefix('album_put') === 'album_' && gch_prefix('voiceweb_token') === '' && gch_prefix('room_list') === '', 'Präfixe greifen nicht in vorhandene Aktionen');
 t(in_array('Cache-Control: no-store', gch_bin_headers('a/b', 1), true) && in_array('X-Content-Type-Options: nosniff', gch_bin_headers('a/b', 1), true) && in_array('Content-Disposition: attachment', gch_bin_headers('a/b', 1), true)
-    && in_array('Content-Type: application/octet-stream', gch_bin_headers("text/html\r\nX: 1", 1), true), 'Binär-Kopfzeilen, unsaubere Art wird ersetzt');
+    && !array_filter(["text/html\r\nX: 1", 'text/html', 'image/svg+xml', 'application/xml', 'a/b', ''], fn($m) => gch_bin_headers($m, 1)[0] !== 'Content-Type: application/octet-stream')
+    && gch_bin_headers('image/webp', 1)[0] === 'Content-Type: image/webp', 'Binär-Kopfzeilen, nur erlaubte Arten');
 
 t(GC_ACTS['priv_'] === ['gcprivacy.php', 'gp_action'], 'priv_ → gcprivacy.php');
 
@@ -78,6 +79,14 @@ $act($gn, 'follow', ['id' => nx_cid_out($other['id']), 'on' => '1']); $act($gn, 
 t($GLOBALS['ev'] === [['follow', $gn['id'], $other['id'], true, true], ['follow', $gn['id'], $other['id'], true, false], ['follow', $gn['id'], $other['id'], false, true]], 'Ereignis follow (neu/wiederholt/entfolgt)');
 $GLOBALS['ev'] = []; $act($gn, 'block', ['id' => nx_cid_out($other['id']), 'on' => '1']); $act($gn, 'block', ['id' => nx_cid_out($other['id']), 'on' => '0']);
 t($GLOBALS['ev'] === [['block', $gn['id'], $other['id'], true], ['block', $gn['id'], $other['id'], false]], 'Ereignis block');
+// Blockiert: Folgen (auch über die App, nc_follow direkt) löst kein Ereignis aus – sonst sähe die andere Person „folgt dir“
+$act($other, 'block', ['id' => nx_cid_out($gn['id']), 'on' => '1']); $GLOBALS['ev'] = [];
+nc_follow(['vrc_id' => $gn['id']], $other['id'], true); $e1 = $GLOBALS['ev']; nc_follow(['vrc_id' => $gn['id']], $other['id'], false);
+t($e1 === [] && $GLOBALS['ev'] === [['follow', $gn['id'], $other['id'], false, true]], 'kein Ereignis „folgt“ zwischen Blockierten');
+$act($other, 'block', ['id' => nx_cid_out($gn['id']), 'on' => '0']);
+nx_db()->prepare('INSERT INTO nexus_devices (vrc_id, token_hash, created, last_seen, gn_uid) VALUES (?, ?, 1, 1, ?)')->execute([$vr['vid'], $th = bin2hex(random_bytes(16)), $vr['uid']]);
+$GLOBALS['ev'] = []; cw_answer(nx_db(), ['vrc_id' => $vr['vid'], '_token_hash' => $th], 'usr_' . str_repeat('a', 8) . '-1111-2222-3333-' . str_repeat('a', 12), 'block');
+t(count($GLOBALS['ev']) === 1 && $GLOBALS['ev'][0][0] === 'block' && $GLOBALS['ev'][0][3] === true, 'Chat-Anfrage blockieren löst das Ereignis auch aus');
 $GLOBALS['ev'] = []; $r = gp_set(gid_who($user($vr)), 'net_on', '1', $user($vr));
 t($r['privacy']['net_on'] === true && $GLOBALS['ev'] === [['privacy', $vr['id'], 'net_on', '0', '1']], 'Ereignis privacy; ein Fehler darin stört nicht');
 gp_set(gid_who($user($vr)), 'net_on', '0', $user($vr));
@@ -116,33 +125,84 @@ t(err(fn() => gp_set(gid_who($user($gn)), 'net_on', '1', $user($other))) === 'Bi
 $act($vr, 'priv_set', ['k' => 'meet_on', 'v' => '1']);
 t(gp_on($vr['id'], 'meet_on') && !gp_on($gn['id'], 'meet_on'), 'Konto mit VRChat');
 
-// ---------- Zusammenführen GhostID → VRChat: die strengere Einstellung gewinnt ----------
-$m = $mk('merge', $rUse); gid_who($user($m));
-foreach ([['net_on', '1'], ['meet_on', '1'], ['follow_visible', '1'], ['voice_show', 'channel'], ['log_days', '30']] as [$k, $v]) $act($m, 'priv_set', ['k' => $k, 'v' => $v]);
-$set = gp_db()->prepare('INSERT INTO gc_privacy (vrc_id, k, v, ver, at) VALUES (?, ?, ?, ?, ?)');   // Ziel hat schon Entscheidungen
-foreach ([['meet_on', '0', '1'], ['voice_show', 'friends', '1'], ['log_days', '365', '']] as [$k, $v, $ver]) $set->execute([$m['vid'], $k, $v, $ver, time()]);
+// ---------- Kennung wechselt (VRChat verbinden, trennen, wechseln, anderes Konto): keine alte Zustimmung gilt weiter ----------
+file_put_contents($tmp . '/hook/gcprivacy.php', '<?php // echte Funktionen sind schon geladen');
+$GLOBALS['__gc_dir'] = $tmp . '/hook'; $GLOBALS['ev'] = [];
+$ALL = [['net_on', '1'], ['meet_on', '1'], ['follow_visible', '1'], ['voice_show', 'channel']];
+$give = function (array $p, string $days) use ($act, $ALL) { foreach (array_merge($ALL, [['log_days', $days]]) as [$k, $v]) $act($p, 'priv_set', ['k' => $k, 'v' => $v]); };
+$allOff = fn(string $id): bool => !array_filter(array_keys(GP_LABELS), fn($k) => gp_on($id, $k) || gp_on_many([$id], $k));
+$vrcOn = fn(array $p, string $vid) => vrc_save_account($p['uid'], ['id' => $vid, 'displayName' => 'VR m'], ['auth' => 'x']);
+$logN = fn(int $uid) => (function () use ($uid) { $st = gp_db()->prepare('SELECT COUNT(*) FROM gc_privacy_log WHERE uid = ?'); $st->execute([$uid]); return (int)$st->fetchColumn(); })();
+$m = $mk('merge', $rUse); $z = $mk('zwei', $rUse); gid_who($user($m)); gid_who($user($z));
+$give($m, '30');
+t(gp_on($m['id'], 'net_on') && gp_on_many([$m['id'], $z['id']], 'voice_show') === [$m['id'] => true], 'vorher eingeschaltet');
 al_db()->prepare("INSERT INTO album_albums (name, kind, owner, created, status) VALUES ('A', 'friends', ?, 1, 'active')")->execute([$m['id']]); $aid = (int)al_db()->lastInsertId();
 al_db()->prepare('INSERT INTO album_members (album_id, vrc_id, added, accepted) VALUES (?, ?, 1, 1)')->execute([$aid, $m['id']]);
 al_db()->prepare("INSERT INTO album_photos (album_id, pid, kid, author, device, meta, size, created, status) VALUES (?, 'p', 'k', ?, 'd', 'm', 3, 1, 'active')")->execute([$aid, $m['id']]); $pid = (int)al_db()->lastInsertId();
 al_db()->prepare("INSERT INTO album_reports (album_id, photo_id, reporter, author, created, status, resolver) VALUES (?, ?, ?, ?, 1, 'done', ?)")->execute([$aid, $pid, $m['id'], $m['id'], $m['id']]);
-vrc_save_account($m['uid'], ['id' => $m['vid'], 'displayName' => 'VR m'], ['auth' => 'x']);
-gid_who($user($m));
+nc_db()->exec('CREATE TABLE IF NOT EXISTS gc_friendlog (id INTEGER PRIMARY KEY AUTOINCREMENT, vrc_id TEXT NOT NULL, at INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT \'\', other TEXT NOT NULL DEFAULT \'\', ref INTEGER NOT NULL DEFAULT 0)');
+nc_db()->prepare("INSERT INTO gc_friendlog (vrc_id, kind, other) VALUES (?, 'friend', ?)")->execute([$m['id'], $z['id']]);
+// Datenbank direkt umgehängt (ohne vrc_save_account): schon ohne jedes Aufräumen wirkt nichts mehr
+vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, avatar, cookies, me_json, connected_at) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$m['uid'], $m['vid'], 'VR m', '', vrc_encrypt([]), '{}', 1]);
+t($allOff($m['id']) && $allOff($m['vid']) && $rows('gc_privacy', $m['id']) === 5, 'VRChat verbunden: Zustimmung der GhostID wirkt sofort nicht mehr');
+$GLOBALS['ev'] = [];
+gid_who($user($m));   // Zusammenführen
 $g = gp_get($m['vid']);
-t($g['net_on'] && $g['follow_visible'], 'nur auf einer Seite gesetzt → wandert mit');
-t(!$g['meet_on'] && $g['voice_show'] === 'friends' && $g['log_days'] === 30, 'beide gesetzt → die strengere (Widerruf gewinnt)');
-t($rows('gc_privacy', $m['id']) === 0 && $rows('gc_privacy_log', $m['id']) === 0 && $rows('gc_privacy_log', $m['vid']) === 5, 'Nachweise wandern mit, alte Kennung leer');
+t($same($g, ['log_days' => 30] + $def) && $allOff($m['vid']), 'Zusammenführen: nie gefragt unter der VRChat-ID → alles aus, kürzere Aufbewahrung bleibt');
+t(count($GLOBALS['ev']) === 4 && !array_filter($GLOBALS['ev'], fn($x) => $x[0] !== 'privacy' || $x[1] !== $m['vid'] || !in_array($x[4], ['0', 'none'], true)), 'Zusammenführen: Ereignis „aus“ je Einwilligung für die neue Kennung');
+$snap = (string)(function () use ($m) { $st = nc_db()->prepare('SELECT snapshot FROM gid_merges WHERE user_id = ? ORDER BY id DESC LIMIT 1'); $st->execute([$m['uid']]); return $st->fetchColumn(); })();
+t(str_contains($snap, 'album_albums') && !str_contains($snap, 'gc_friendlog') && !str_contains($snap, 'gc_privacy'), 'Sicherung ohne Freundes-Log und Einwilligungen');
+t($rows('gc_privacy', $m['id']) === 0 && $logN($m['uid']) === 9, 'Nachweis: 5 Zustimmungen/Einstellungen + 4 × beendet');
 $col = function (string $sql) use ($aid) { $st = al_db()->prepare($sql); $st->execute([$aid]); return $st->fetchColumn(); };
 t($col('SELECT owner FROM album_albums WHERE id = ?') === $m['vid'] && $col('SELECT vrc_id FROM album_members WHERE album_id = ?') === $m['vid']
     && $col('SELECT author FROM album_photos WHERE album_id = ?') === $m['vid'] && $col('SELECT reporter FROM album_reports WHERE album_id = ?') === $m['vid']
     && $col('SELECT author FROM album_reports WHERE album_id = ?') === $m['vid'] && $col('SELECT resolver FROM album_reports WHERE album_id = ?') === $m['vid'], 'Alben, Mitgliedschaft, Bilder, Meldungen ziehen um');
-// VRChat getrennt: Zustimmung bleibt widerrufbar
+// Trennen: beendet, auch nach erneutem Verbinden derselben VRChat-ID
+$give($m, '365'); $GLOBALS['ev'] = [];
+t(gp_on($m['vid'], 'net_on') && gp_get($m['vid'])['log_days'] === 365, 'unter der VRChat-ID neu zugestimmt');
+vrc_disconnect($m['uid'], false);
+t($allOff($m['vid']) && $allOff($m['id']) && gp_open($m['uid']) === [] && count($GLOBALS['ev']) === 4 && $GLOBALS['ev'][0][1] === $m['vid'], 'VRChat getrennt: alle Zustimmungen enden, Ereignis für die alte Kennung');
+t($same($act($m, 'priv_get')['privacy'], $def), 'getrennt: Schalter aus, Aufbewahrung höchstens Standard');
+$vrcOn($m, $m['vid']); gid_who($user($m));
+t($allOff($m['vid']), 'wieder verbunden: alte Zustimmung lebt nicht auf');
+// Wechseln auf eine andere VRChat-ID
+$give($m, '90'); $vid2 = 'usr_' . substr(md5('2' . $tag), 0, 8) . '-1111-2222-3333-' . substr(md5('2' . $tag), 8, 12);
+$vrcOn($m, $vid2); gid_who($user($m));
+t($allOff($m['vid']) && $allOff($vid2) && gp_open($m['uid']) === [], 'VRChat gewechselt: weder alte noch neue Kennung hat eine Zustimmung');
+// dieselbe VRChat-ID an einem anderen Konto: nichts geht über; auch bei Zeilen, die direkt in der Datenbank stehen blieben
+$give($m, '90');
 vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$m['uid']]);
-set_setting('vrc_last_' . $m['uid'], $m['vid']);
-$r = $act($m, 'priv_set', ['k' => 'net_on', 'v' => '0']);
-t($r['privacy']['net_on'] === false && $r['privacy']['follow_visible'] === true && !gp_on($m['vid'], 'net_on') && $rows('gc_privacy', $m['vid']) === 0, 'VRChat getrennt: Einstellungen folgen und lassen sich widerrufen');
+vrc_db()->prepare('DELETE FROM nexus_accounts WHERE vrc_id = ?')->execute([$m['id']]);
+$vrcOn($z, $vid2); gid_who($user($z));
+t($allOff($vid2) && gp_get($vid2)['voice_show'] === 'none' && $rows('gc_privacy', $vid2) === 5, 'VRChat-ID jetzt an anderem Konto: Zustimmung geht nicht über');
+$act($z, 'priv_set', ['k' => 'net_on', 'v' => '1']);
+t(gp_on($vid2, 'net_on') && !gp_on($vid2, 'meet_on') && count(gch_export($z['uid'])['privacy']['consent_log']) === 1, 'neues Konto fragt selbst; Export ohne Nachweise der anderen Person');
+$GLOBALS['ev'] = []; $n1 = gp_care(); $n2 = gp_care();
+t($n1 === 4 && $n2 === 0 && count($GLOBALS['ev']) === 4 && gp_open($m['uid']) === [] && gp_on($vid2, 'net_on'), 'Aufräum-Aufgabe beendet liegen gebliebene Zustimmungen, wiederholbar');
+// zwei Konten an einer VRChat-ID (Altbestand): nicht eindeutig → aus
+vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, avatar, cookies, me_json, connected_at) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$m['uid'], $vid2, 'VR m', '', vrc_encrypt([]), '{}', 1]);
+t($allOff($vid2) && gp_idents([$m['uid'], $z['uid']]) === [min($m['uid'], $z['uid']) => '', max($m['uid'], $z['uid']) => ''], 'mehrdeutige Verbindung: aus');
+vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$m['uid']]);
+// gebündelte Ermittlung = gid_ident(); auch nur über die App verknüpft
+$ap = $mk('app', $rUse);
+vrc_db()->prepare('INSERT INTO nexus_devices (vrc_id, token_hash, created, last_seen, gn_uid) VALUES (?, ?, 1, 1, ?)')->execute([$ap['vid'], bin2hex(random_bytes(16)), $ap['uid']]);
+$all = [$gn, $vr, $other, $m, $z, $ap]; $id = gp_idents(array_column($all, 'uid'));
+t($id[$ap['uid']] === $ap['vid'] && !array_filter($all, fn($p) => $id[$p['uid']] !== gid_ident($p['uid'])[0]), 'gp_idents stimmt mit gid_ident überein (App-Verknüpfung eingeschlossen)');
+$act($ap, 'priv_set', ['k' => 'net_on', 'v' => '1']); $on1 = gp_on($ap['vid'], 'net_on');
+site_db()->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$ap['uid']]);
+t($on1 && $allOff($ap['vid']), 'inaktives Konto: Zustimmung wirkt nicht');
+
+// ---------- Widerruf ohne Zugang (gesperrt, ohne Recht) ----------
+$b = $mk('bann', $rUse); gid_who($user($b)); foreach ([['log_on', '1'], ['voice_show', 'friends']] as [$k, $v]) $act($b, 'priv_set', ['k' => $k, 'v' => $v]);
+nx_db()->prepare('UPDATE nexus_accounts SET banned = 1 WHERE vrc_id = ?')->execute([$b['id']]);
+t(str_contains(err(fn() => $act($b, 'priv_set', ['k' => 'log_on', 'v' => '0'])), 'gesperrt') && gp_open($b['uid']) === ['log_on', 'voice_show'], 'gesperrt: Schalter nicht erreichbar, Zustimmungen offen');
+t(err(fn() => gp_revoke_all(['preview' => 5] + $user($b))) !== '' && count(gp_open($b['uid'])) === 2, 'Widerruf nie in „Ansicht als Rolle“');
+$GLOBALS['ev'] = [];
+t(gp_revoke_all($user($b)) === 2 && $allOff($b['id']) && gp_open($b['uid']) === [] && count($GLOBALS['ev']) === 2 && gp_revoke_all($user($b)) === 0, 'gesperrt: alles widerrufen, wirkt sofort, wiederholbar');
+unset($GLOBALS['__gc_dir']);
 
 // ---------- Aufräumen ----------
-gp_db()->prepare('INSERT INTO gc_privacy_log (vrc_id, k, v, ver, at) VALUES (?, ?, ?, ?, ?)')->execute([$gn['id'], 'net_on', '1', '1', time() - GP_LOG_KEEP - 100]);
+gp_db()->prepare('INSERT INTO gc_privacy_log (uid, vrc_id, k, v, ver, at) VALUES (?, ?, ?, ?, ?, ?)')->execute([$gn['uid'], $gn['id'], 'net_on', '1', '1', time() - GP_LOG_KEEP - 100]);
 $before = $rows('gc_privacy_log', $gn['id']);
 t(gp_care() >= 1 && $rows('gc_privacy_log', $gn['id']) === $before - 1 && gp_care() === 0 && gp_on($gn['id'], 'voice_show'), 'Nachweise nach 1 Jahr weg, Einstellung bleibt; wiederholbar');
 t(isset(TASKS['gccare']) && TASKS['gccare'][3] === 1440 && TASKS['gccare'][4] === true && is_string(task_run('gccare')), 'Aufgabe „gccare“ täglich');
@@ -171,13 +231,18 @@ t($rows('gc_privacy', $other['id']) === $gnBlocked && gp_on($other['id'], 'net_o
 $h = $mk('http', $rUse);
 mkdir($tmp . '/web');
 file_put_contents($tmp . '/web/community_albums.php', '<?php function gca_action(array $who, string $sub, array $in, array $user): array { if ($sub === "get") return ["__bin" => ["application/octet-stream", "\x00\xffBYTES"]];'
+    . ' if ($sub === "take") return ["got" => gch_upload($in, "ct", 7)];'
     . ' return ["got" => isset($in["_files"]["ct"]["tmp_name"]) ? file_get_contents($in["_files"]["ct"]["tmp_name"]) : "", "spoof" => isset($in["_files"]["x"])]; }');
-file_put_contents($tmp . '/views/friendlog.php', '<div class="gc-card sz-xl" id="TESTVIEW"><?= e($l) ?></div>');
-mkdir($tmp . '/js'); file_put_contents($tmp . '/js/gc-friendlog.js', '//');
+file_put_contents($tmp . '/views/friendlog.php', '<div class="gc-card sz-xl" id="TESTVIEW"><?= e($l) ?></div><?php $menu = $view = $me = null; ?>');
+file_put_contents($tmp . '/views/friendlog.head.php', '<?php header("X-Test-Head: 1"); echo "HEADTEXT";');
+file_put_contents($tmp . '/views/together.php', '<div id="HALB"><?php throw new RuntimeException("geheim-intern");');
+file_put_contents($tmp . '/views/albums.php', '<div id="ALBEN"></div>'); file_put_contents($tmp . '/views/albums.head.php', '<?php throw new RuntimeException("x");');
+mkdir($tmp . '/css'); file_put_contents($tmp . '/css/gc-friendlog.css', '/**/');
+mkdir($tmp . '/js'); file_put_contents($tmp . '/js/community-albums.js', '//'); file_put_contents($tmp . '/js/gc-friendlog.js', '//');
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); '
     . (db_is_mysql() ? '$GLOBALS["__db_cfg"] = ' . var_export(db_config(), true) . ';' : '')
-    . ' $GLOBALS["__gc_dir"] = ' . var_export($tmp . '/web', true) . '; $GLOBALS["__gc_views"] = ' . var_export($tmp . '/views', true) . '; $GLOBALS["__gc_js"] = ' . var_export($tmp . '/js', true) . ';'
+    . ' $GLOBALS["__gc_dir"] = ' . var_export($tmp . '/web', true) . '; $GLOBALS["__gc_views"] = ' . var_export($tmp . '/views', true) . '; $GLOBALS["__gc_js"] = ' . var_export($tmp . '/js', true) . '; $GLOBALS["__gc_css"] = ' . var_export($tmp . '/css', true) . ';'
     . ' chdir(' . var_export($root, true) . '); $f = ltrim((string)parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH), "/");'
     . ' if ($f === "__login") { require_once "inc/core/common.php"; require_once "inc/core/auth.php"; auth_start_session(user_load((int)$_GET["uid"])); echo csrf_token(); exit; }'
     . ' if ($f === "community.php") { $_SERVER["SCRIPT_NAME"] = "/" . $f; $_SERVER["SCRIPT_FILENAME"] = ' . var_export($root . '/', true) . ' . $f;'
@@ -200,11 +265,33 @@ t($c === 200 && $b === "\x00\xffBYTES" && stripos($hd, 'Cache-Control: no-store'
 file_put_contents($tmp . '/ct', 'CHIFFRE');
 [$c, , $b] = $http('/community.php', ['act' => 'album_put', 'ct' => new CURLFile($tmp . '/ct'), '_files[x]' => '1'], $head);
 $j = json_decode($b, true);
+[, , $b2] = $http('/community.php', ['act' => 'album_take', 'ct' => new CURLFile($tmp . '/ct')], $head); file_put_contents($tmp . '/ct', 'CHIFFRE8');
+[$c3, , $b3] = $http('/community.php', ['act' => 'album_take', 'ct' => new CURLFile($tmp . '/ct')], $head);
+[$c4, , $b4] = $http('/community.php', ['act' => 'album_take', '_files[ct][tmp_name]' => '/etc/hostname', '_files[ct][error]' => '0'], $head);
+t(json_decode($b2, true) === ['got' => 'CHIFFRE'] && $c3 === 400 && str_contains($b3, 'zu groß') && $c4 === 400 && str_contains($b4, 'Datei fehlt'), 'HTTP: gch_upload liest nur echte Uploads bis zur Höchstgröße');
 t($c === 200 && ($j['got'] ?? '') === 'CHIFFRE' && ($j['spoof'] ?? true) === false, 'HTTP: Datei-Upload kommt an, „_files“ lässt sich nicht vortäuschen');
-[$c, , $b] = $http('/community.php?v=friendlog');
+[$c, $hd, $b] = $http('/community.php?v=friendlog');
+t(stripos($hd, 'X-Test-Head: 1') !== false && !str_contains($b, 'HEADTEXT') && str_contains($b, 'assets/css/gc-friendlog.css?v=') && str_contains($b, 'assets/js/community-app.js?v='), 'HTTP: Kopfzeilen-Datei, Stylesheet und Grundskript der Ansicht');
 t($c === 200 && str_contains($b, 'id="TESTVIEW"') && !str_contains($b, 'id="s-friendlog"') && str_contains($b, 'assets/js/gc-friendlog.js?v='), 'HTTP: eigene Ansicht und Skript statt Platzhalter');
 [$c, , $b] = $http('/community.php?v=network');
 t($c === 200 && str_contains($b, 'id="s-network"') && !str_contains($b, 'gc-net.js'), 'HTTP: ohne Ansicht/Skript bleibt der Platzhalter');
+[$c, , $b] = $http('/community.php?v=together');
+t($c === 200 && !str_contains($b, 'HALB') && !str_contains($b, 'geheim-intern') && str_contains($b, 'lässt sich gerade nicht laden') && str_contains($b, '</body>'), 'HTTP: Fehler in einer Ansicht → nur Hinweis, Seite bleibt ganz');
+[$c, , $b] = $http('/community.php?v=albums');
+t($c === 200 && !str_contains($b, 'ALBEN') && !str_contains($b, 'community-albums.js') && str_contains($b, 'lässt sich gerade nicht laden'), 'HTTP: Kopfzeilen gescheitert → keine Ansicht, kein Skript');
+// Widerruf-Karte: nur wenn die Schalter nicht erreichbar sind
+$act($h, 'priv_set', ['k' => 'net_on', 'v' => '1']);
+[, , $b] = $http('/community.php'); $free = !str_contains($b, 'id="gcRevoke"');
+nx_db()->prepare('UPDATE nexus_accounts SET banned = 1 WHERE vrc_id = ?')->execute([$h['id']]);
+[, , $b] = $http('/community.php?v=friends'); $ban = str_contains($b, 'id="gcRevoke"');
+nx_db()->prepare('UPDATE nexus_accounts SET banned = 0 WHERE vrc_id = ?')->execute([$h['id']]);
+site_db()->prepare('UPDATE users SET role_id = ? WHERE id = ?')->execute([$rNo, $h['uid']]); try { site_db()->prepare('DELETE FROM user_roles WHERE user_id = ?')->execute([$h['uid']]); } catch (Throwable $e) {}
+[, , $b] = $http('/community.php'); $noRight = str_contains($b, 'id="gcRevoke"') && str_contains($b, GP_LABELS['net_on']) && !str_contains($b, GP_LABELS['log_on']);
+t($free && $ban && $noRight, 'HTTP: Karte zum Widerrufen bei Sperre und fehlendem Recht' . json_encode([$free, $ban, $noRight]));
+[$c] = $http('/community.php', ['gcpriv' => 'off']);
+t($c === 403 && gp_on($h['id'], 'net_on'), 'HTTP: Widerruf ohne CSRF-Token abgelehnt');
+[$c, $hd] = $http('/community.php', ['gcpriv' => 'off'], $head);
+t($c === 303 && !gp_on($h['id'], 'net_on') && gp_open($h['uid']) === [], 'HTTP: ohne Recht alles widerrufen');
 proc_terminate($proc);
 @unlink($tmp . '/jar');
 t(gch_view_file('../x') === '' && gch_view_file('friendlog') === '', 'keine Ansichten ohne Datei, keine Pfade');

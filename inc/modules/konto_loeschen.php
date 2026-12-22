@@ -171,7 +171,7 @@ const KL_REGELN = [
     'vrchat.comm_world_notes' => [['c', 'author', null]],
     'vrchat.feed' => [['u', 'user_id', null]], 'vrchat.friend_banners' => [['u', 'user_id', null]], 'vrchat.friends' => [['u', 'user_id', null]],
     'vrchat.game_log' => [['u', 'user_id', null]],
-    'vrchat.gc_privacy' => [['c', 'vrc_id', null]], 'vrchat.gc_privacy_log' => [['c', 'vrc_id', null]],
+    'vrchat.gc_privacy' => [['u', 'uid', null], ['c', 'vrc_id', null]], 'vrchat.gc_privacy_log' => [['u', 'uid', null], ['c', 'vrc_id', null]],
     'vrchat.gc_queer' => [['c', 'vrc_id', null]], 'vrchat.gc_queer_log' => [['c', 'vrc_id', null]],
     'vrchat.lic_devices' => [['c', 'removed_by', ['removed_by' => '']], ['w', 'removed_by', ['removed_by' => '@']]],
     'vrchat.lic_keys' => [['c', 'uid', ['name' => '@', 'note' => '']], ['n', 'issued_by', ['issued_by' => '@']], ['w', 'issued_by', ['issued_by' => '@']]],
