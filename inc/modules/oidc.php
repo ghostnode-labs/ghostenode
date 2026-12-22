@@ -90,7 +90,7 @@ function oidc_discovery(): array {
     return ['issuer' => $b, 'authorization_endpoint' => $b . '/oauth/authorize', 'token_endpoint' => $b . '/oauth/token', 'userinfo_endpoint' => $b . '/oauth/userinfo',
         'jwks_uri' => $b . '/oauth/jwks', 'revocation_endpoint' => $b . '/oauth/revoke', 'response_types_supported' => ['code'], 'grant_types_supported' => ['authorization_code'],
         'subject_types_supported' => ['public'], 'id_token_signing_alg_values_supported' => ['RS256'], 'scopes_supported' => array_merge(OIDC_SCOPES, array_keys(WA_SCOPES)),
-        'claims_supported' => ['sub', 'iss', 'aud', 'exp', 'iat', 'nonce', 'name', 'nickname', 'preferred_username', 'picture', 'email'],
+        'claims_supported' => ['sub', 'iss', 'aud', 'exp', 'iat', 'nonce', 'name', 'nickname', 'preferred_username', 'picture', 'email', 'email_verified'],
         'code_challenge_methods_supported' => ['S256'], 'token_endpoint_auth_methods_supported' => ['client_secret_basic', 'client_secret_post', 'none']];
 }
 
@@ -106,11 +106,13 @@ function oidc_request(array $q): ?array {
 /**
  * E-Mail für das id_token: eigene (falls gesetzt und gültig), sonst die interne Postfach-Adresse u<ID>@post.<domain> (9.6) –
  * stabil je Konto (ID, nicht Name); Mails der Dienste landen dann im „📬 Postfach“ der Webseite statt verloren zu gehen.
+ * Die eigene Adresse ist frei eintragbar: steht dort eine Adresse der Postfach-Domain (z. B. u<fremde ID>@post.<domain>), gilt immer die
+ * interne Adresse DIESES Kontos – sonst könnte jemand bei Apps die Adresse eines anderen Kontos belegen oder vorzeigen.
  */
 function oidc_email(array $u): string {
     $m = trim((string)($u['email'] ?? ''));
-    if (filter_var($m, FILTER_VALIDATE_EMAIL)) return $m;
     require_once __DIR__ . '/inbox.php';
+    if (filter_var($m, FILTER_VALIDATE_EMAIL) && strcasecmp(substr((string)strrchr($m, '@'), 1), inbox_domain()) !== 0) return $m;
     return inbox_address((int)$u['id']);
 }
 
@@ -126,6 +128,43 @@ function oidc_picture(array $u): string {
     } catch (Throwable $e) { error_log('oidc_picture: ' . $e->getMessage()); return ''; }
 }
 
+/**
+ * Dienste, die keine echte Adresse brauchen: Sie erkennen Konten nachweislich NICHT über die E-Mail wieder und bekommen darum nie die
+ * private. Stand der geprüften Quelltexte: Pixelfed v0.15.2 (RemoteOidcController: user_oidc_mappings.oidc_id = sub, E-Mail nur aus userinfo),
+ * Darkroom ebenso, GhostSocials (User::Omniauthable: Identity uid = sub), Synapse (subject_template = sub, E-Mail nicht angefragt),
+ * Nextcloud user_oidc (mapping-uid = sub, nicht angefragt), CryptPad-SSO 1.0.0 (protocols/oidc.js: id = sub), Roundcube (gn_mail_address).
+ * NICHT in der Liste: „pelican“ und „mastodon“ (Tor aus) – beide nutzen die E-Mail bei der ersten Anmeldung gegen vorhandene Konten (mit
+ * einer anderen Adresse könnte ein zweites Konto entstehen) – und alle fremden Apps (dev.php).
+ * Panel v1.0.0 legt neue Konten nur mit „email_verified“ an (heute scheitert das also). Erst freischalten, wenn alle vorhandenen Panel-
+ * Konten im Panel-Profil mit GhostID verknüpft sind – sonst bekäme dieselbe Person beim ersten Anmelden ein zweites Konto.
+ */
+const OIDC_INTERNAL_MAIL_APPS = ['ghostsozials', 'pixelfed', 'darkroom', 'matrix', 'nextcloud', 'docs', 'roundcube'];
+/** Kennung der Dienst-App (Schlüssel in OIDC_SERVICE_APPS) oder '' – nur Apps ohne Besitzer-Konto */
+function oidc_service_of(array $app): string {
+    if ((int)($app['user_id'] ?? -1) !== 0 || (string)($app['client_id'] ?? '') === '') return '';
+    foreach (OIDC_SERVICE_APPS as $svc => $s) if (($c = setting($s[1], '')) !== '' && hash_equals($c, (string)$app['client_id'])) return $svc;
+    return '';
+}
+/** interne Postfach-Adresse u<ID>@post.<domain> (je Konto eindeutig) – '' ohne gültige Domain */
+function oidc_internal_email(int $uid): string {
+    require_once __DIR__ . '/inbox.php';
+    return inbox_domain() === 'post.ghostnode.invalid' ? '' : inbox_address($uid);
+}
+/**
+ * DIE Regel für die E-Mail einer App – für id_token UND /oauth/userinfo: → ['email' => …, 'email_verified' => true], ['email' => …]
+ * (ohne Aussage zur Prüfung) oder [] (keine E-Mail).
+ *   Mailcow                → Adresse des Postfachs (darüber findet Mailcow das Postfach), ohne Postfach nichts
+ *   OIDC_INTERNAL_MAIL_APPS → interne Adresse (gehört nachweislich dem Konto → email_verified)
+ *   alle anderen           → wie bisher oidc_email(); die private Adresse prüft die Webseite nicht, darum ohne email_verified
+ */
+function oidc_email_claims(array $app, array $u): array {
+    $svc = oidc_service_of($app);
+    if ($svc === 'mailcow') { require_once __DIR__ . '/mailcow.php'; return mcow_email_claims((int)$u['id']); }
+    if (!in_array($svc, OIDC_INTERNAL_MAIL_APPS, true)) return ['email' => oidc_email($u)];
+    $m = oidc_internal_email((int)$u['id']);
+    return $m === '' ? [] : ['email' => $m, 'email_verified' => true];
+}
+
 /** signiertes id_token (RS256) */
 function oidc_id_token(array $app, array $u, array $o, ?int $now = null): string {
     $now = $now ?? time();
@@ -136,19 +175,7 @@ function oidc_id_token(array $app, array $u, array $o, ?int $now = null): string
         $c['name'] = ($u['display_name'] ?? '') !== '' ? (string)$u['display_name'] : (string)$u['username'];
         if (($p = oidc_picture($u)) !== '') $c['picture'] = $p;
     }
-    if (in_array('email', $o['s'], true)) $c['email'] = oidc_email($u);
-    // 9.6: die Dienst-App „mailcow“ bekommt als E-Mail immer die Adresse des Postfachs (darüber findet Mailcow das Postfach), nie die private
-    if (isset($c['email']) && (int)($app['user_id'] ?? -1) === 0 && ($mc = setting('mailcow_oidc_client', '')) !== '' && hash_equals($mc, (string)$app['client_id'])) {
-        require_once __DIR__ . '/mailcow.php';
-        $box = mcow_box((int)$u['id']);
-        if ($box && (int)$box['state'] === 1) $c['email'] = (string)$box['address']; else unset($c['email']);
-    }
-    // GhostSocials (R1a, Lead 2026-12-20): nie die private E-Mail – immer die interne Postfach-Adresse u<ID>@post.<domain> (Datensparsamkeit)
-    if (isset($c['email']) && (int)($app['user_id'] ?? -1) === 0 && ($gs = setting('ghostsozials_oidc_client', '')) !== '' && hash_equals($gs, (string)$app['client_id'])) {
-        require_once __DIR__ . '/inbox.php';
-        $c['email'] = inbox_address((int)$u['id']);
-        if ($c['email'] === '') unset($c['email']);
-    }
+    if (in_array('email', $o['s'], true)) $c = array_merge($c, oidc_email_claims($app, $u));
     $jwk = oidc_jwk();
     $head = oidc_b64u(json_encode(['alg' => 'RS256', 'typ' => 'JWT', 'kid' => $jwk['kid']]));
     $body = oidc_b64u(json_encode($c, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
@@ -327,10 +354,9 @@ function oidc_pixelfed_key(array $key): bool {
  * $dns(Domain) → bool zum Austauschen in Tests.
  */
 function oidc_pixelfed_email(int $uid, ?callable $dns = null): string {
-    require_once __DIR__ . '/inbox.php';
-    $addr = inbox_address($uid);
+    $addr = oidc_internal_email($uid);
+    if ($addr === '') return '';
     $dom = substr($addr, strpos($addr, '@') + 1);
-    if ($dom === 'post.ghostnode.invalid') return '';
     $dns = $dns ?? fn(string $d) => checkdnsrr($d, 'MX') || checkdnsrr($d, 'A') || checkdnsrr($d, 'AAAA');
     return $dns($dom) ? $addr : '';
 }
@@ -410,6 +436,15 @@ function oidc_darkroom_userinfo_extra(array $key, array $user, ?callable $dns = 
         if ($m === '') { error_log('oidc_darkroom: Postfach-Domain ohne MX/A-Eintrag – Darkroom bekommt keine E-Mail'); return []; }
         return ['email' => $m, 'email_verified' => true];
     } catch (Throwable $e) { error_log('oidc_darkroom_userinfo_extra: ' . $e->getMessage()); return []; }
+}
+/** /oauth/userinfo-Zusatz für GhostSocials: dieselbe interne Adresse wie im id_token – nur, wenn das Konto sich JETZT anmelden dürfte */
+function oidc_ghostsozials_userinfo_extra(array $key, array $user): array {
+    try {
+        if (!oidc_service_key('ghostsozials', $key)) return [];
+        $u = user_load((int)$user['id']);
+        if (!$u || !oidc_user_allowed(['req_perm' => OIDC_SERVICE_APPS['ghostsozials'][2]], $u)) return [];
+        return oidc_email_claims(['user_id' => 0, 'client_id' => setting('ghostsozials_oidc_client', '')], $u);
+    } catch (Throwable $e) { error_log('oidc_ghostsozials_userinfo_extra: ' . $e->getMessage()); return []; }
 }
 /** Not-Aus der Webseite (Panik-Schalter, gleiche Einstellung wie Agent und Bot) – Pixelfed geht dann in Wartung (ghostnode pixelfed wache) */
 function oidc_site_panic(): bool { return setting('discord_nsfw_off', '') === '1'; }

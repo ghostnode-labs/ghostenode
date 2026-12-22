@@ -932,7 +932,8 @@ ghostnode mastodon autoupdate [status|jetzt|probelauf|an|aus|freigeben|wiederher
 Jedes Konto der Webseite hat die feste Adresse `u<ID>@post.<domain>` (ID-basiert, ändert sich nie). Dienste auf diesem Server
 (Gameserver-Panel, Mastodon, später weitere) schicken ihre Mails dorthin; sie erscheinen auf der Webseite unter **📬 Postfach**
 (`postfach.php`, Zähler im Menü, Widget, Hinweis in „Mein Bereich → Benachrichtigungen“). Die OIDC-Anmeldung gibt diese Adresse
-an Panel und Mastodon weiter, wenn im Konto keine eigene E-Mail steht (früher: nicht zustellbare `…@users.ghostnode.invalid`).
+an Panel und Mastodon (Tor aus) weiter, wenn im Konto keine eigene E-Mail steht (früher: nicht zustellbare `…@users.ghostnode.invalid`).
+GhostSocials (Tor an), GhostPictures und die zweite Pixelfed-Instanz bekommen immer nur diese Adresse (mit `email_verified`), nie die private.
 
 | Teil | Was |
 |---|---|

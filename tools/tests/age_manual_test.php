@@ -257,7 +257,7 @@ $status('aus', []);
 // ---------- Oberfläche ----------
 auth_start_session($uA2); current_user(true);
 ob_start(); admin_nexus_view('nx_accounts'); $h = ob_get_clean();
-t(strpos($h, 'Nur die Besitzerin kann 18+ manuell vergeben') !== false && strpos($h, 'nx_age_grant') === false, 'Zentrale (weiterer Admin): nur der Hinweis, kein Formular');
+t(strpos($h, 'Nur die Besitzerin und RootAdmins können 18+ manuell vergeben') !== false && strpos($h, 'nx_age_grant') === false, 'Zentrale (weiterer Admin): nur der Hinweis, kein Formular');
 auth_start_session($uO); current_user(true); test_2fa_session((int)($O));
 admin_nexus_age_grant($uO, ['vrc_id' => $V['tam']] + $ok);
 ob_start(); admin_nexus_view('nx_accounts'); $h = ob_get_clean();

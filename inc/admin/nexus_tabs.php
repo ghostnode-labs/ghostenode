@@ -73,7 +73,7 @@ function admin_nexus_post(string $act, array $in): string {
                 try { return acc18_set_service(current_user(), (int)($in['uid'] ?? 0), ($in['on'] ?? '') === '1'); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }
             case 'nx_age_revoke_acc':
                 try { return acc18_revoke(current_user(), (int)($in['uid'] ?? 0), (string)($in['note'] ?? '')); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }
-            case 'nx_age_grant':   // Besitzerin 2026-12-05: NUR sie (Passwort + 2FA, ggf. Geräte-Freigabe) – alle anderen bestätigen selbst über VRChat
+            case 'nx_age_grant':   // Besitzerin 2026-12-05: Besitzerin und RootAdmins (Login mit 2FA, ggf. Geräte-Freigabe) – alle anderen bestätigen selbst über VRChat
                 return admin_nexus_age_grant(current_user(), $in);
             case 'nx_cadm': return admin_nexus_cadm($actor, $in);
             case 'nx_cron': return nx_cron(50) . ' abgelaufene Freigaben aufgeräumt.';
@@ -112,7 +112,7 @@ function admin_nexus_post(string $act, array $in): string {
     throw new InvalidArgumentException('Unbekannte Aktion.');
 }
 
-const NX_AGE_OWNER_ONLY = 'Nur die Besitzerin kann 18+ manuell vergeben; alle anderen bestätigen selbst über VRChat.';
+const NX_AGE_OWNER_ONLY = 'Nur die Besitzerin und RootAdmins können 18+ manuell vergeben (Login mit 2FA); alle anderen bestätigen selbst über VRChat.';
 /** Ist $me die Besitzerin (auth_account(): ältestes Administrator-Konto) – echt angemeldet, nicht „Ansicht als Rolle“? */
 function nx_age_is_owner(?array $me): bool {
     if (!$me || !empty($me['preview']) || empty($me['id']) || empty($me['active'])) return false;
@@ -128,9 +128,9 @@ function nx_age_refuse(?array $me, string $target, string $why): void {
 }
 /**
  * 🔞 Besitzerin, 2026-12-05: manuelle „Verified 18+“-Freigabe. Prüfkette (alles muss passen, sonst nichts eingetragen):
- *  1. gültige VRChat-ID   2. $me ist die Besitzerin (auth_account()), echt angemeldet, nicht „Ansicht als Rolle“ – sonst abgelehnt + protokolliert
+ *  1. gültige VRChat-ID   2. $me ist die Besitzerin (auth_account()) oder RootAdmin, echt angemeldet, nicht „Ansicht als Rolle“ – sonst abgelehnt + protokolliert
  *  3. Pflichtfelder (nx_age_manual_input)   4. Ziel hat ein Nexus-Konto, ist nicht gesperrt, nicht schon über VRChat bestätigt
- *  5. frisches Passwort + 2FA (sv_stepup_ok bzw. hier mit sv_stepup bestätigt)
+ *  5. Konto mit 2FA und diese Anmeldung mit 2FA (sv_stepup_ok) – keine erneute Passwort-Abfrage
  *  6. Freigabe-Geräte auf dem Server eingetragen → Anfrage „age_grant“, eingetragen wird erst nach gültiger Signatur ihres Geräts (fg_decide);
  *     Liste kaputt → gesperrt; keine Geräte → sofort eintragen.
  * Erreichbar nur über admin.php (guard_post: CSRF + Recht nexus.age) – keine Route in adminapi.php, Bot oder API.
@@ -174,7 +174,7 @@ function admin_nexus_age_grant(?array $me, array $in): string {
 
 /**
  * Besitzerin 2026-12-11: eine GhostID je VRChat-Konto. Altbestand mit doppelten Verbindungen löst NUR die Besitzerin oder ein
- * RootAdmin (echt angemeldet, nicht „Ansicht als Rolle“), mit frischem Passwort + 2FA (sv_stepup wie bei der manuellen 18+-Freigabe),
+ * RootAdmin (echt angemeldet, nicht „Ansicht als Rolle“), mit 2FA-Anmeldung (sv_stepup_ok wie bei der manuellen 18+-Freigabe),
  * CSRF über guard_post in admin.php. Nur für IDs, die wirklich doppelt sind; gelöscht wird nur die Verbindung (Zeile in accounts),
  * keine Freunde/Verläufe/Nexus-Daten. Alles im Sicherheits-Audit.
  */
@@ -202,13 +202,13 @@ function admin_nexus_vrc_unlink(?array $me, array $in): string {
     return 'Verbindung von „' . (string)($u['username'] ?? ('#' . $uid)) . '“ zu ' . $vid . ' gelöst.';
 }
 
-/** 🔞 Formular: Verified 18+ manuell am Webseiten-Konto (ohne Nexus-Konto) – nur die Besitzerin */
+/** 🔞 Formular: Verified 18+ manuell am Webseiten-Konto (ohne Nexus-Konto) – Besitzerin und RootAdmins */
 function admin_nexus_acc18_form(?array $me, int $uid, bool $fresh, string $gstate): string {
     $u = $uid > 0 ? user_load($uid) : null;
     if (!$u || !nx_age_is_owner($me)) return '';
-    $h = '<div class="panel" id="nx-grant-pre"><div class="panel-title"><span>// 🔞 Verified 18+ manuell – Konto ohne Nexus</span><span class="muted small">nur du</span></div>'
+    $h = '<div class="panel" id="nx-grant-pre"><div class="panel-title"><span>// 🔞 Verified 18+ manuell – Konto ohne Nexus</span><span class="muted small">Besitzerin und RootAdmins</span></div>'
         . '<p class="small">Konto <b>' . e('@' . $u['username']) . '</b> ' . (($l = v18_admin_label($uid)) !== '' ? '· jetzt: ' . e($l) : '· noch kein Verified 18+') . '</p>'
-        . '<p class="muted small">Für Personen ohne VRChat-/Nexus-Verbindung, deren Volljährigkeit du persönlich sicher kennst. Gleiche Regeln: Passwort + 2FA, Nachweis-Notiz, höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage, Panik gilt, alles im 18+-Protokoll. NSFW schaltet die Person selbst ein (Mein Bereich → Altersfreigabe).</p>';
+        . '<p class="muted small">Für Personen ohne VRChat-/Nexus-Verbindung, deren Volljährigkeit du persönlich sicher kennst. Gleiche Regeln: Login mit 2FA, Nachweis-Notiz, höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage, Panik gilt, alles im 18+-Protokoll. NSFW schaltet die Person selbst ein (Mein Bereich → Altersfreigabe).</p>';
     if ($gstate === 'fehler') return $h . '<p class="red">Die Liste der Freigabe-Geräte ist fehlerhaft – manuelle Freigaben sind gesperrt.</p></div>';
     return $h . nx_adm_form('nx_accounts', 'nx_age_grant_acc', '<input type="hidden" name="uid" value="' . (int)$uid . '"><label class="small">Wie geprüft? <input type="text" name="note" required minlength="10" maxlength="300" placeholder="z. B. persönlich bekannt seit … (nichts speichern)"></label> '
         . '<label class="small"><input type="number" name="days" min="1" max="' . NX_MANUAL_MAX_DAYS . '" step="1" value="30" required style="width:70px" aria-label="Gültigkeit in Tagen"> Tage (max. ' . NX_MANUAL_MAX_DAYS . ')</label> '
@@ -244,7 +244,7 @@ function admin_nexus_dup_panel(?array $me): string {
     $fresh = $may && sv_stepup_ok($me);
     $h = '<div class="panel"><div class="panel-title"><span>// Doppelte VRChat-Verbindungen (' . count($dups) . ')</span></div>'
         . '<p class="muted small">Pro VRChat-Konto ist nur eine GhostID erlaubt. Diese VRChat-IDs hängen noch aus der Zeit davor an mehreren Konten – „Mit GhostID verbinden“ wird für sie abgelehnt, bis nur noch eine Verbindung übrig ist. '
-        . ($may ? 'Lösen geht mit Passwort + 2FA und wird protokolliert; gelöscht wird nur die Verbindung, keine Daten.' : 'Lösen können nur die Besitzerin und RootAdmin.') . '</p><div class="tbl-wrap"><table class="tbl"><thead><tr><th>VRChat-ID</th><th>GhostID</th><th>verbunden seit</th><th></th></tr></thead><tbody>';
+        . ($may ? 'Lösen geht mit dem Login mit 2FA und wird protokolliert; gelöscht wird nur die Verbindung, keine Daten.' : 'Lösen können nur die Besitzerin und RootAdmin.') . '</p><div class="tbl-wrap"><table class="tbl"><thead><tr><th>VRChat-ID</th><th>GhostID</th><th>verbunden seit</th><th></th></tr></thead><tbody>';
     foreach ($dups as $vid => $uids) foreach ($uids as $uid) {
         $u = user_load($uid); $acc = vrc_account($uid);
         $h .= '<tr><td><code>' . e($vid) . '</code>' . ($acc && ($acc['display_name'] ?? '') !== '' ? ' ' . e((string)$acc['display_name']) : '') . '</td><td>' . e((string)($u['username'] ?? ('#' . $uid))) . ' <span class="muted">#' . (int)$uid . '</span></td>'
@@ -279,15 +279,15 @@ function admin_nexus_view(string $tab): void {
         $owner = nx_age_is_owner(current_user());
         if ($owner && !function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
         $fresh = $owner && sv_stepup_ok(current_user());
-        $gstate = $owner ? fg_approvers()['state'] : 'aus';
+        $gstate = $owner ? fg_approvers_for(current_user())['state'] : 'aus';
         // Rollen-Editor („🔞 Verified 18+“ → „＋ 18+ manuell freigeben…“) springt mit ?age_grant_user=<Konto-ID> hierher: Formular dieses Kontos aufklappen
         $preVrc = '';
         if ($owner && ($gu = (int)($_GET['age_grant_user'] ?? 0)) > 0) { $acc = vrc_account($gu); $preVrc = strtolower((string)($acc['vrc_id'] ?? '')); }
         if ($owner && isset($_GET['age_grant_user']) && ($preVrc === '' || !nx_account($preVrc))) echo admin_nexus_acc18_form(current_user(), (int)$_GET['age_grant_user'], $fresh, $gstate);
         echo admin_nexus_acc18_panel(current_user());
         echo '<div class="panel"><div class="panel-title"><span>// Konten</span></div>'
-            . '<p class="muted small">🔞 ' . ($owner ? 'Nur du als Besitzerin kannst „Verified 18+“ manuell vergeben (Passwort + 2FA, Nachweis-Notiz, höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage, Panik gilt, alles protokolliert). NSFW schaltet die Person selbst ein.'
-                . ($gstate === 'an' ? ' Freigabe-Geräte sind eingetragen: du bestätigst zusätzlich in der Admin-App auf deinem Gerät.' : ($gstate === 'fehler' ? ' <b class="red">Die Liste der Freigabe-Geräte ist fehlerhaft – manuelle Freigaben sind gesperrt.</b>' : ''))
+            . '<p class="muted small">🔞 ' . ($owner ? 'Nur die Besitzerin und RootAdmins können „Verified 18+“ manuell vergeben (Login mit 2FA, Nachweis-Notiz, höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage, Panik gilt, alles protokolliert). NSFW schaltet die Person selbst ein.'
+                . ($gstate === 'an' ? ' Freigabe-Geräte sind eingetragen: ohne RootAdmin-Sitzung bestätigst du zusätzlich in der Admin-App auf deinem Gerät.' : ($gstate === 'fehler' ? ' <b class="red">Die Liste der Freigabe-Geräte ist fehlerhaft – manuelle Freigaben sind gesperrt.</b>' : ''))
                 : e(NX_AGE_OWNER_ONLY)) . '</p><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>VRChat-ID</th><th>Verified 18+</th><th>NSFW</th><th>Geräte</th><th>Zuletzt</th><th></th></tr></thead><tbody>';
         foreach ($list as $a) {
             $v = nx_verified18($a);

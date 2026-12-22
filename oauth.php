@@ -59,6 +59,8 @@ if ($r === 'userinfo') {
         if (setting('pixelfed_oidc_client', '') !== '') $info = oidc_pixelfed_userinfo_extra($key, $user) + $info;
         // 🔞 Darkroom: nur die Dienst-App „darkroom“, nur mit bestandener Tor-Prüfung (Verified 18+ …) – inc/modules/oidc.php
         if (setting('darkroom_oidc_client', '') !== '') $info = oidc_darkroom_userinfo_extra($key, $user) + $info;
+        // 🐘 GhostSocials: dieselbe interne Adresse wie im id_token – inc/modules/oidc.php
+        if (setting('ghostsozials_oidc_client', '') !== '') $info = oidc_ghostsozials_userinfo_extra($key, $user) + $info;
         $json($info);
     } catch (WaError $e) { $json(['error' => 'invalid_token', 'error_description' => $e->getMessage()], $e->status); }
 }
@@ -234,7 +236,7 @@ $owner = $req ? user_load((int)$req[0]['user_id']) : null;
     <p><span class="oa-app" data-no-i18n><?= e($app['name']) ?></span> möchte auf dein Konto <b data-no-i18n><?= e($u['display_name'] ?: $u['username']) ?></b> zugreifen.</p>
     <ul class="oa-sc">
         <li>👤 Deinen Namen und deine Konto-Nummer sehen<small>immer dabei</small></li>
-        <?php if ($wantMail): ?><li>📧 Deine E-Mail-Adresse<small><?= filter_var((string)($u['email'] ?? ''), FILTER_VALIDATE_EMAIL) ? 'für dein Konto in der App' : 'du hast keine hinterlegt – die App bekommt eine nicht zustellbare Ersatzadresse' ?></small></li><?php endif; ?>
+        <?php if ($wantMail): ?><li><?php if (in_array(oidc_service_of($app), array_merge(OIDC_INTERNAL_MAIL_APPS, ['mailcow']), true)): ?>📧 Deine Postfach-Adresse auf diesem Server<small>nie deine private E-Mail-Adresse</small><?php else: ?>📧 Deine E-Mail-Adresse<small><?= filter_var((string)($u['email'] ?? ''), FILTER_VALIDATE_EMAIL) ? 'für dein Konto in der App' : 'du hast keine hinterlegt – die App bekommt deine interne Postfach-Adresse auf diesem Server' ?></small><?php endif; ?></li><?php endif; ?>
         <?php foreach ($scopes as $s): ?><li><?= $s === 'community' ? '💬' : ($s === 'presence' ? '🟢' : '📖') ?> <?= e(WA_SCOPES[$s][0]) ?><small><?= e(WA_SCOPES[$s][1]) ?></small></li><?php endforeach; ?>
     </ul>
     <p class="oa-note">Kein Zugriff auf Passwort, <?= $wantMail ? '' : 'E-Mail, ' ?>🔞-Bereiche oder Einstellungen. Weiterleitung an <b data-no-i18n><?= e($host) ?></b>.

@@ -13,14 +13,15 @@
  *    bestätigen“). Die Webseite fragt das verbundene VRChat-Konto selbst ab und übernimmt nur VRChats eigene Altersverifizierung
  *    (ageVerificationStatus „18+“ bzw. ageVerified). Gültig NX_AGE_DAYS Tage (Einstellung „nexus_age_days“, Standard 90),
  *    danach neu bestätigen. Admins können entziehen, aber nicht vergeben. Die App meldet kein Alter mehr (a=age wird ignoriert).
- *    Ausnahme (Besitzerin, 2026-12-05): NUR die Besitzerin (auth_account(), nie andere Admins/RootAdmin, nie Admin-App/Bot/API) darf
- *    „Verified 18+“ manuell vergeben (age_src = 'manual') – in der Zentrale mit Passwort + 2FA, Nachweis-Notiz „Wie geprüft?“
+ *    Ausnahme (Besitzerin, 2026-12-05; RootAdmins seit 2026-12-19): nur die Besitzerin (auth_account()) und RootAdmins in eigener 2FA-Sitzung
+ *    (mit eigenem Verified 18+, nie für sich selbst; nie andere Admins, nie Admin-App/Bot/API) dürfen
+ *    „Verified 18+“ manuell vergeben (age_src = 'manual') – in der Zentrale mit 2FA-Anmeldung, Nachweis-Notiz „Wie geprüft?“
  *    (10–300 Zeichen, nie Ausweisbilder), Haken „nachweislich volljährig“, 1–NX_MANUAL_MAX_DAYS Tage; sind Freigabe-Geräte auf dem
  *    Server eingetragen, zusätzlich mit Geräte-Freigabe (inc/modules/freigabe.php, Auftrag „age_grant“). Panik gilt auch hier, alles
  *    wird protokolliert; NSFW schaltet die Person selbst ein. Bestätigt sie später über VRChat, ersetzt „web“ die manuelle Freigabe.
  *    Grund (Besitzerin 2026-12-05): Vertrauen und persönliche Kenntnis – z. B. Freunde, deren Alter sie sicher kennt –
  *    und als Rückfall, wenn die automatische VRChat-Prüfung einmal nicht funktioniert.
- *    Deshalb nur sie: die Verantwortung für die Altersprüfung trägt die Besitzerin persönlich.
+ *    Die Verantwortung für die Altersprüfung trägt die Besitzerin persönlich.
  *  - NSFW ist standardmäßig aus und nur mit gültiger Freigabe einschaltbar. NXK1 schaltet NSFW NICHT frei
  *    (NXK1 bleibt für Supporter, Moderatoren und Admin).
  * Tabellen im Modul „vrchat“ (Migrationen 10 und 22 in inc/modules/vrchat.php).

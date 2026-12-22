@@ -94,7 +94,8 @@ require_once __DIR__ . '/../../inc/modules/inbox.php';
 $dnsJa = fn(string $d) => $d === inbox_domain(); $dnsNein = fn(string $d) => false;
 $ex = oidc_pixelfed_userinfo_extra($kp, $up, $dnsJa);
 t(($ex['email'] ?? '') === 'u' . $UP . '@' . inbox_domain() && ($ex['email_verified'] ?? null) === true, 'userinfo (Pixelfed-Token): immer u<ID>@<Postfach-Domain>, nie die private Adresse');
-t(!str_contains((string)file_get_contents(__DIR__ . '/../../inc/modules/oidc.php'), "return ['email' => oidc_email("), 'userinfo: private E-Mail (oidc_email) geht nie an Pixelfed');
+$src = ''; foreach (['oidc_pixelfed_userinfo_extra', 'oidc_pixelfed_email', 'oidc_internal_email'] as $fn) { $rf = new ReflectionFunction($fn); $src .= implode('', array_slice(file($rf->getFileName()), $rf->getStartLine() - 1, $rf->getEndLine() - $rf->getStartLine() + 1)); }
+t(!str_contains($src, 'oidc_email('), 'userinfo: private E-Mail (oidc_email) geht nie an Pixelfed');
 t(oidc_pixelfed_userinfo_extra($kp, $up, $dnsNein) === [], 'userinfo: Postfach-Domain ohne MX/A-Eintrag → keine E-Mail (Voraussetzung dokumentiert)');
 t(oidc_pixelfed_email($UP, $dnsJa) === 'u' . $UP . '@' . inbox_domain() && oidc_pixelfed_email($UP, $dnsNein) === '', 'oidc_pixelfed_email: Domain des Mail-Systems (inbox_domain), nur mit DNS');
 $kn = $mkkey($UP, (int)oa_app_by_client($nc['client_id'])['id']);
