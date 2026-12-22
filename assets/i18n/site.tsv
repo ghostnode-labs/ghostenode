@@ -2530,3 +2530,7 @@ Verknüpfungen	Connections	Liaisons	連携
 Geräte & Aktivität	Devices & activity	Appareils et activité	デバイスとアクティビティ
 Wartung & Aufgaben	Maintenance & tasks	Maintenance et tâches	メンテナンスとタスク
 Domains & Weiterleitungen	Domains & redirects	Domaines et redirections	ドメインとリダイレクト
+Weitere GhostNode-Dienste	More GhostNode services	Autres services GhostNode	その他の GhostNode サービス
+18+ per manueller Freigabe	18+ via manual approval	18+ par validation manuelle	手動承認による 18+
+Bitte keine Daten aus Ausweisen eintragen (Name, Geburtsdatum, Ausweisnummer).	Please do not enter any data from ID documents (name, date of birth, ID number).	Merci de ne saisir aucune donnée issue d’une pièce d’identité (nom, date de naissance, numéro).	身分証の情報（氏名、生年月日、番号）は入力しないでください。
+IP-Adressen im Protokoll werden nach 90 Tagen geleert. Das Audit-Log der Verwaltung wird nie gekürzt (Prüfsummen-Kette).	IP addresses in the log are cleared after 90 days. The administration audit log is never shortened (checksum chain).	Les adresses IP du journal sont effacées après 90 jours. Le journal d’audit de l’administration n’est jamais raccourci (chaîne de contrôle).	ログの IP アドレスは 90 日後に消去されます。管理監査ログは短縮されません（チェックサム連鎖）。

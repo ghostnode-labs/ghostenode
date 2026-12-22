@@ -161,8 +161,8 @@ try {
     $iTop = strpos($d, 'id="eigen-1"'); $iVer = strpos($d, 'id="verantwortlicher"'); $iBot = strpos($d, 'id="eigen-2"'); $iEn = strpos($d, 'id="english"');
     t($iTop !== false && $iTop < $iVer && $iBot !== false && $iBot > $iEn, 'datenschutz.php: Abschnitt „oben“ vor, „unten“ nach den automatischen Abschnitten');
     t(str_contains($d, '<h2>Oben &lt;b&gt;Titel&lt;/b&gt;</h2>') && str_contains($d, '<b>Welt</b>') && str_contains($d, 'Test &lt;i&gt;GmbH&lt;/i&gt;') && !str_contains($d, '<script>x') && str_contains($d, 'href="https://example.org"'), 'datenschutz.php: Titel maskiert, Markdown, Platzhalter, kein rohes HTML');
-    t(str_contains($d, 'id="webseite"') && str_contains($d, 'GhostPictures') && str_contains($d, 'Darkroom') && str_contains($d, 'id="hosting"') && str_contains($d, 'Node 2') && str_contains($d, 'impressum.php'), 'datenschutz.php: neue automatische Abschnitte (GhostPictures, Darkroom, Hosting/Node 2) und Link zum Impressum');
-    t(!str_contains($d, 'Zeichen im Darkroom') && !preg_match('/Darkroom[^<]{0,300}(Bilder von|Inhalte wie)/', $d), 'datenschutz.php: Darkroom ohne 18+-Details');
+    t(str_contains($d, 'id="webseite"') && str_contains($d, 'GhostPictures') && str_contains($d, 'Getrennter 18+-Dienst') && str_contains($d, 'id="hosting"') && str_contains($d, 'Node 2') && str_contains($d, 'impressum.php'), 'datenschutz.php: neue automatische Abschnitte (GhostPictures, 18+-Dienst, Hosting/Node 2) und Link zum Impressum');
+    t(!preg_match('/darkroom|ghoststrip|ghost18|18\+-Galerie/i', $d), 'datenschutz.php: keine Namen von 18+-Bereichen');
     $vc = count(json_decode(fs('legal_ver_impressum'), true));
     $r = req('/admin.php', $js, ['tab' => 'legal', 'action' => 'legal_restore', 'doc' => 'impressum', 'idx' => '0'], $same);
     t($r['code'] === 302 && fs('legal_impressum_text') === '' && str_contains(urldecode($r['head']), 'wiederhergestellt') && $vc >= 1, 'Wiederherstellen über die Zentrale (zurück zur Vorlage)');

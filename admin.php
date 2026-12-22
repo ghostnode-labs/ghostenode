@@ -1304,7 +1304,7 @@ if ($mode === 'panel') {
             $st->execute([$detail_id, $detail['username']]);
             $detail_log = $st->fetchAll();
             $detail_sessions = sessions_list($detail_id);
-            $detail_ips = $db->prepare("SELECT ip, COUNT(*) AS n, MAX(ts) AS last FROM audit_log WHERE user_id = ? AND action = 'Login' GROUP BY ip ORDER BY last DESC LIMIT 10");
+            $detail_ips = $db->prepare("SELECT ip, COUNT(*) AS n, MAX(ts) AS last FROM audit_log WHERE user_id = ? AND action = 'Login' AND ip <> '' GROUP BY ip ORDER BY last DESC LIMIT 10");
             $detail_ips->execute([$detail_id]);
             $detail_ips = $detail_ips->fetchAll();
         }
@@ -2231,7 +2231,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                         <small class="muted">Signatur-Schlüssel: <?php echo setting('status_webhook_secret', '') !== '' ? '<code style="user-select:all">' . e(setting('status_webhook_secret', '')) . '</code>' : 'keiner'; ?> <label><input type="checkbox" name="status_webhook_secret" value="new"> neu erzeugen</label></small>
                         <label class="field" style="margin-top:6px">✉ Störungen auch per E-Mail an</label><input type="email" name="status_email" placeholder="du@beispiel.de" value="<?php echo e(setting('status_email', '')); ?>"></div>
                     <div><label class="field">Automatische Backups behalten</label><input type="number" name="backup_keep" min="1" max="60" value="<?php echo (int)setting('backup_keep', '7'); ?>"></div>
-                    <div><label class="field">Protokoll aufbewahren (Tage)</label><input type="number" name="audit_keep_days" min="30" max="3650" value="<?php echo (int)setting('audit_keep_days', '365'); ?>"></div>
+                    <div><label class="field">Protokoll aufbewahren (Tage)</label><input type="number" name="audit_keep_days" min="30" max="3650" value="<?php echo (int)setting('audit_keep_days', '365'); ?>">
+                        <small class="muted">IP-Adressen im Protokoll werden nach 90 Tagen geleert. Das Audit-Log der Verwaltung wird nie gekürzt (Prüfsummen-Kette).</small></div>
                 </div>
                 <button class="btn btn-gold" style="margin-top: 12px;">Speichern</button>
                 <details style="margin-top: 12px;"><summary class="muted small">Echten Cron einrichten</summary>

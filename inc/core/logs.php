@@ -46,6 +46,7 @@ const LOG_LEVEL_NAMES = ['info' => 'Info', 'warn' => 'Warnung', 'error' => 'Fehl
 const LOG_RESULTS = ['ok', 'fehler', 'abgelehnt'];
 const LOG_DIGEST_STEPS = [0 => 'sofort', 5 => 'alle 5 min', 15 => 'alle 15 min', 60 => 'stündlich', 1440 => 'täglich'];
 const LOG_GIVE_UP = 3 * 86400;
+const LOG_IP_KEEP_DAYS = 90;   // altes Protokoll (audit_log): volle IP-Adresse nach so vielen Tagen leeren (Speicherbegrenzung, Art. 5 Abs. 1 lit. e DSGVO)
 
 /** Bereich aus dem Text eines alten audit()-Aufrufs ableiten (erste passende Regel gewinnt) */
 function log_area_guess(string $action, string $detail = ''): string {
@@ -447,11 +448,23 @@ function log_outbox_stats(): array {
             'last_err' => (string)($db->query("SELECT err FROM log_outbox WHERE err <> '' ORDER BY id DESC LIMIT 1")->fetchColumn() ?: '')];
 }
 
-/** Aufräumen: Ereignis-Log nach der eingestellten Frist, gesendete/aufgegebene Warteschlangen-Zeilen nach 30 Tagen. Das Audit-Log nie. */
+/** Aufbewahrung von Ereignis-Log und altem Protokoll in Tagen (Einstellung „audit_keep_days“, mindestens 30) */
+function log_keep_days(): int { return max(30, (int)setting('audit_keep_days', '365')); }
+
+/** Altes Protokoll (audit_log): IP-Adresse nach LOG_IP_KEEP_DAYS leeren, Einträge nach der eingestellten Frist löschen → gelöschte Zeilen */
+function log_prune_audit(): int {
+    $db = site_db();
+    $db->exec("UPDATE audit_log SET ip = '' WHERE ip <> '' AND ts < datetime('now','localtime','-" . LOG_IP_KEEP_DAYS . " days')");
+    return (int)$db->exec("DELETE FROM audit_log WHERE ts < datetime('now','localtime','-" . log_keep_days() . " days')");
+}
+
+/**
+ * Aufräumen: Ereignis-Log nach der eingestellten Frist, gesendete/aufgegebene Warteschlangen-Zeilen nach 30 Tagen.
+ * Das Audit-Log (admin_audit) nie: seine Prüfsummen-Kette beginnt beim ersten Eintrag, jedes Löschen würde log_audit_verify() brechen.
+ */
 function log_cleanup(): int {
     $db = site_db();
-    $keep = max(30, (int)setting('audit_keep_days', '365'));
-    $st = $db->prepare('DELETE FROM event_log WHERE ts < ?'); $st->execute([time() - $keep * 86400]); $n = $st->rowCount();
+    $st = $db->prepare('DELETE FROM event_log WHERE ts < ?'); $st->execute([time() - log_keep_days() * 86400]); $n = $st->rowCount();
     $st = $db->prepare('DELETE FROM log_outbox WHERE sent <> 0 AND created < ?'); $st->execute([time() - 30 * 86400]);
     return $n + $st->rowCount();
 }
