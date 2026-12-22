@@ -1692,7 +1692,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <section class="panel sz-m" aria-label="Schnellzugriff">
                 <div class="panel-title"><span>// Schnellzugriff</span></div>
                 <div class="quick">
-                    <?php foreach (admin_quick_actions() as [$qic, $qlabel, $qhref]): ?><a href="<?php echo e($qhref); ?>"><span class="qi" aria-hidden="true"><?php echo $qic; ?></span><span><?php echo e($qlabel); ?></span></a><?php endforeach; ?>
+                    <?php foreach (admin_quick_actions() as [$qic, $qlabel, $qhref]): ?><a href="<?php echo e($qhref); ?>"><span class="qi" aria-hidden="true"><?php echo gn_emoji_img($qic, 28); ?></span><span><?php echo e($qlabel); ?></span></a><?php endforeach; ?>
                     <?php if (can('settings.nsfw')): ?>
                         <form method="POST"><input type="hidden" name="action" value="toggle_nsfw"><input type="hidden" name="back" value="admin.php"><button><span class="qi" aria-hidden="true">🔞</span><span>NSFW-Links <?php echo $settings['show_nsfw'] ? 'ausblenden' : 'anzeigen (nur Verified 18+)'; ?></span></button></form>
                     <?php endif; ?>
@@ -2440,7 +2440,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             echo kp_submenu_html('account', KP_KONTO, $kp_vis, $ksub, 'Mein Konto'); ?>
         <?php if ($ksub === 'profil' && $kp_quick): $quick = $kp_quick; ?>
         <nav class="gna-quick" aria-label="Schnellzugriff">
-            <?php foreach ($quick as [$qic, $qlabel, $qhref, $qdesc]): ?><a class="gna-qt" href="<?php echo e($qhref); ?>"<?php echo strpos($qhref, 'https://') === 0 ? ' rel="noreferrer"' : ''; ?>><span class="gna-qi" aria-hidden="true"><?php echo $qic; ?></span><span class="gna-qx"><b><?php echo e($qlabel); ?></b><small><?php echo e($qdesc); ?></small></span></a><?php endforeach; ?>
+            <?php foreach ($quick as [$qic, $qlabel, $qhref, $qdesc]): ?><a class="gna-qt" href="<?php echo e($qhref); ?>"<?php echo strpos($qhref, 'https://') === 0 ? ' rel="noreferrer"' : ''; ?>><span class="gna-qi" aria-hidden="true"><?php echo gn_member_icon($qic, $qhref, 28); ?></span><span class="gna-qx"><b><?php echo e($qlabel); ?></b><small><?php echo e($qdesc); ?></small></span></a><?php endforeach; ?>
         </nav>
         <?php endif; ?>
         <div class="grid2">

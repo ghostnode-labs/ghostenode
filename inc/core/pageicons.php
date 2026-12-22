@@ -75,7 +75,7 @@ const GN_EMOJI_IMAGES = [
     '✍' => 'ghostpad', '✅' => 'v-checkliste', '✓' => 'v-checkliste', '✔' => 'v-checkliste', '🧹' => 'besen', '⭐' => 'gc-folge', '🛒' => 'korb', '📌' => 'pin', '📢' => 'socialbot', '📣' => 'socialbot', '⌚' => 'uhr', '🖥' => 'sitzungen', '💻' => 'geraete',
     '🔔' => 'glocke-pers', '🪝' => 'haken', '⇄' => 'kollab', '🔀' => 'kollab', '🏷' => 'etikett', '🏅' => 'vip', '⚖' => 'impressum', '🟢' => 'status', '🩺' => 'status', '💡' => 'feedback', '🙈' => 'datenschutz', '🌸' => 'm-anime',
     '🎥' => 'm-filme', '🎭' => 'rollen', '🧠' => 'konnektor', '🏘' => 'raeume', '🏆' => 'wettbewerbe', '📘' => 'tutorials', '🛠' => 'wartung', '📸' => 'ghostpictures', '🎙' => 'ghostvoice', '🔄' => 'update', '🔁' => 'update',
-    '❓' => 'g-hilfe', '🧭' => 'dashboard', '🧪' => 'labor', '🐾' => 'furry', '🐘' => 'fediverse', '💶' => 'budget', '📡' => 'feed', '🗓' => 'kalender', '🎬' => 'ghostmovie', '📊' => 'statistik', '🏠' => 'zentrale', '🎪' => 'conplan',
+    '❓' => 'g-hilfe', '🧭' => 'dashboard', '🧪' => 'labor', '🐾' => 'furry', '🐘' => 'fediverse', '💶' => 'budget', '📡' => 'feed', '🗓' => 'kalender', '🎬' => 'ghostmovie', '📊' => 'statistik', '🏠' => 'zentrale', '🎪' => 'conplan', '🎟' => 'einladungen',
 ];
 
 /** Bild zur Laufzeit anmelden (für Schlüssel, die nicht in der öffentlichen Liste stehen dürfen) */
@@ -139,9 +139,10 @@ function gn_heads(string $html, string $h1 = '', bool $cards = true): string {
             if (strpos($m[0][0], 'data-no-i18n') === false && !preg_match('#^\s*(<span[^>]*>\s*)?<(img|picture)\b#i', $rest))
                 $s = substr($s, 0, $at) . gn_img($h1, 32, '', 'gn-pi-h1', false) . ' ' . preg_replace('#^\s*' . $emoji . '\s*#u', '', $rest);
         }
-        if ($cards) $s = preg_replace_callback('#(<(?:h[23]|summary)\b(?![^>]*data-no-i18n)[^>]*>\s*|<div class="panel-title"[^>]*>\s*<span[^>]*>\s*(?://\s*)?)(' . $emoji . ')\s*#u', static function ($m) {
+        if ($cards) $s = preg_replace_callback('#(<(?:h[23]|summary)\b(?![^>]*data-no-i18n)[^>]*>\s*|<div class="panel-title"[^>]*>\s*<span[^>]*>\s*(?://\s*)?)(' . $emoji . ')\s*(?=(Discord)?)#u', static function ($m) {
             $k = str_replace("\u{FE0F}", '', $m[2]);
-            return isset(GN_EMOJI_IMAGES[$k]) ? $m[1] . gn_img(GN_EMOJI_IMAGES[$k], 22) . ' ' : $m[0];
+            $name = !empty($m[3]) ? 'discord' : (GN_EMOJI_IMAGES[$k] ?? '');
+            return $name !== '' && isset(GN_EMOJI_IMAGES[$k]) ? $m[1] . gn_img($name, 22) . ' ' : $m[0];
         }, $s) ?? $s;
         $parts[$i] = $s;
     }
