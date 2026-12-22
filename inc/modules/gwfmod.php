@@ -397,7 +397,8 @@ function gwf_open_count(?array $me): int {
     gwf_schema();
     $n = (int)site_db()->query("SELECT COUNT(*) FROM (SELECT src, ref FROM gwf_reports WHERE status = 'open' GROUP BY src, ref) x")->fetchColumn();
     $o = gwf_other_urgent();
-    return $n + $o['community'] + $o['vorlagen'];
+    require_once __DIR__ . '/sozapi.php';
+    return $n + $o['community'] + $o['vorlagen'] + sozapi_urgent_open();
 }
 
 /** Stand des gemeldeten Beitrags (nichts wird gespeichert) → ['exists', 'status', 'text', 'user', 'media' => [Kennung], 'edited' => Zeit] */

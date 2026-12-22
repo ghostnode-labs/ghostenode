@@ -573,14 +573,45 @@ file_put_contents($script, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . ' require ' . var_export(__DIR__ . '/../../inc/core/pages.php', true) . '; require ' . var_export(__DIR__ . '/../../inc/modules/sozapi.php', true) . '; sozapi_schema(); echo "ok:" . setting("sozapi_schema", "0");');
 $procs = []; for ($i = 0; $i < 4; $i++) { $pp = null; $pr = proc_open([PHP_BINARY, $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp); $procs[] = [$pr, $pp]; }
 $outs = []; foreach ($procs as [$pr, $pp]) { $outs[] = stream_get_contents($pp[1]) . stream_get_contents($pp[2]); proc_close($pr); }
-t($outs === array_fill(0, 4, 'ok:3'), 'Schema: vier gleichzeitige Aufrufe ergänzen die Spalten ohne Fehler (' . implode(' | ', array_unique($outs)) . ')');
-t($row(6000) === ['cnt' => 3, 'urgent' => 0, 'urgent_ts' => 0], '… alte Zeile bleibt, nicht dringend');
+t($outs === array_fill(0, 4, 'ok:4'), 'Schema: vier gleichzeitige Aufrufe ergänzen die Spalten ohne Fehler (' . implode(' | ', array_unique($outs)) . ')');
+t($row(6000) === ['cnt' => 3, 'urgent' => 0, 'urgent_ts' => 0] && (int)$one('SELECT done FROM sozapi_adult_reports WHERE rid = 6000') === 0, '… alte Zeile bleibt, nicht dringend, offen');
 // nur die Bausteine von sozapi.php geladen (ohne Zentrale/Testumgebung): Hinweis kommt trotzdem an
 $db->exec('DELETE FROM gwf_notify'); $db->exec('DELETE FROM inbox_mail');
 file_put_contents($script, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); $c = json_decode(' . var_export(json_encode($GLOBALS['__db_cfg'] ?? null), true) . ', true); if ($c) $GLOBALS["__db_cfg"] = $c;'
     . ' require ' . var_export(__DIR__ . '/../../inc/core/pages.php', true) . '; require ' . var_export(__DIR__ . '/../../inc/modules/sozapi.php', true) . '; echo json_encode(sozapi_report_adult(["rid" => 6001, "cnt" => 1, "urg" => 1], time()));');
 $pp = null; $pr = proc_open([PHP_BINARY, $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp); $out = stream_get_contents($pp[1]) . stream_get_contents($pp[2]); proc_close($pr);
 t($out === '{"ok":true}' && count($mails($AM)) === 1, 'eigenständiger Aufruf: alle nötigen Teile werden selbst geladen (' . substr($out, 0, 200) . ')');
+// ---------- „done“: erledigt / wieder offen ----------
+$db->exec('DELETE FROM sozapi_adult_reports'); $db->exec('DELETE FROM gwf_notify'); $db->exec('DELETE FROM inbox_mail');
+$done = fn(int $rid) => (int)$one('SELECT done FROM sozapi_adult_reports WHERE rid = ' . $rid);
+$step = function () use (&$NOW) { $NOW += 2 * GWF_URGENT_GAP; $GLOBALS['__g18_now'] = $NOW; };
+$step(); test_2fa_login($AM); $base = gwf_open_count(user_load($AM)); $lg = $logs();
+$junk = true; foreach (['1', 2, -1, 1.5, true, null, [0]] as $v) { $z = $ra(['rid' => 7000, 'cnt' => 1, 'done' => $v]); if ($z['code'] !== 400 || ($z['j']['error'] ?? '') !== 'bad_payload') { $junk = false; echo '  angenommen: ' . json_encode($v) . "\n"; } }
+$c0 = $ra(['rid' => 7000, 'cnt' => 0]); $c1 = $ra(['rid' => 7000, 'cnt' => 0, 'done' => 0]);
+t($junk && $c0['code'] === 400 && $c1['code'] === 400 && $row(7000) === null, 'done: Müll → bad_payload; cnt 0 ohne done=1 → bad_payload');
+$ra(['rid' => 7001, 'cnt' => 2, 'urg' => 1]);
+t(count($mails($AM)) === 1 && $done(7001) === 0 && gwf_open_count(user_load($AM)) === $base + 1, 'offen + dringend: Hinweis, Plakette zählt mit');
+t(gwf_open_count(user_load($MOD)) === 0, 'Plakette: ohne wirksame 18+-Moderation 0');
+$step(); $z = $ra(['rid' => 7001, 'cnt' => 0, 'done' => 1, 'urg' => 1]);
+t($z['code'] === 200 && $done(7001) === 1 && $row(7001)['cnt'] === 0 && $row(7001)['urgent'] === 1 && count($mails($AM)) === 1, 'done=1 (cnt 0 erlaubt): erledigt, kein neuer Hinweis');
+t(gwf_open_count(user_load($AM)) === $base && sozapi_urgent_latest() === 0, '… aus Plakette und Nachholen');
+$db->exec('DELETE FROM gwf_notify'); t(gwf_urgent_retry() === 0, '… nichts nachzuholen');
+$card = sv_sozapi_adult_card(user_load($AM));
+t(!str_contains($card, 'DRINGEND') && !str_contains($card, 'Dringend:') && str_contains($card, '✓ Erledigt') && strpos($card, '✓ Erledigt') < strpos($card, '#7001') && !str_contains(admin_gwf_html(user_load($AM)), 'gemeldete 18+-Beiträge'), 'Karte: unter „Erledigt“, nicht hervorgehoben; Tab „Meldungen“ zeigt sie nicht');
+$ra(['rid' => 7001, 'cnt' => 1]); $ra(['rid' => 7001, 'cnt' => 1, 'urg' => 1]);
+t($done(7001) === 1 && count($mails($AM)) === 1, 'ohne done: Stand bleibt „erledigt“, auch mit urg=1');
+$step(); $ra(['rid' => 7001, 'cnt' => 1, 'urg' => 1, 'done' => 0]);
+t($done(7001) === 0 && count($mails($AM)) === 2 && $row(7001)['urgent_ts'] === $NOW && $logs() === $lg + 2, 'urg=1 + done=0 nach „erledigt“: wieder dringend, neuer Hinweis + Protokoll');
+$step(); $ra(['rid' => 7001, 'cnt' => 1, 'urg' => 1, 'done' => 0]);
+t(count($mails($AM)) === 2 && $logs() === $lg + 2, '… Wiederholung: kein weiterer Hinweis');
+$ra(['rid' => 7001, 'cnt' => 1, 'done' => 1]); $step(); $ra(['rid' => 7001, 'cnt' => 1, 'done' => 0]);
+t($done(7001) === 0 && $row(7001)['urgent'] === 1 && count($mails($AM)) === 2 && gwf_open_count(user_load($AM)) === $base + 1, 'done=0 ohne urg: wieder offen und dringend gezählt, ohne neuen Hinweis');
+// erst erledigt eingetroffen, später wieder offen
+$step(); $ra(['rid' => 7002, 'cnt' => 0, 'urg' => 1, 'done' => 1]); $m0 = count($mails($AM));
+$step(); $ra(['rid' => 7002, 'cnt' => 1, 'urg' => 1, 'done' => 0]);
+t($m0 === 2 && count($mails($AM)) === 3, 'schon erledigt eingetroffen: kein Hinweis; später offen + dringend: Hinweis');
+$ra(['rid' => 7003, 'cnt' => 1]); $ra(['rid' => 7004, 'cnt' => 1, 'done' => 1]);
+t(array_map(fn($r) => (int)$r['rid'], sozapi_adult_reports_list(user_load($AM))) === [7002, 7001, 7003, 7004], 'Liste: offene dringende, offene, dann erledigte');
 unset($GLOBALS['__g18_now']);
 
 // ---------- Recht + OIDC ----------

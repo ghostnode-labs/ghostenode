@@ -56,7 +56,7 @@ function admin_gwf_html(?array $me): string {
     $h .= '</div>';
     // dringend aus GhostSocials: auch hier zeigen – die Karte unter „Dienste“ erreicht nicht jede 18+-Moderation, der Hinweis führt aber in die Zentrale
     require_once __DIR__ . '/sozapi_card.php';
-    if (array_filter(sozapi_adult_reports_list($me), fn($r) => !empty($r['urgent']))) $h .= sv_sozapi_adult_card($me);
+    if (array_filter(sozapi_adult_reports_list($me), fn($r) => !empty($r['urgent']) && empty($r['done']))) $h .= sv_sozapi_adult_card($me);
     if (!$d['open']) $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Offene Meldungen</span></div><p class="muted">Keine offenen Meldungen.</p></div>';
     foreach ($d['open'] as $g) {
         $p = $g['post']; $minor = in_array('minor', array_column($g['reports'], 'reason'), true);

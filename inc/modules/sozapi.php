@@ -112,7 +112,7 @@ function sozapi_json(array $a): string { return json_encode($a, JSON_UNESCAPED_U
 function sozapi_schema(): void {
     static $done = false;
     if ($done) return;
-    if (setting('sozapi_schema', '0') === '3') { $done = true; return; }   // wie oauth_schema: nicht bei jedem Aufruf die Tabellenliste lesen
+    if (setting('sozapi_schema', '0') === '4') { $done = true; return; }   // wie oauth_schema: nicht bei jedem Aufruf die Tabellenliste lesen
     $db = site_db();
     $have = db_tables($db);
     // Haken laufen teils in offenen Transaktionen (Rollen-Sammelaktion): CREATE TABLE würde dort auf MySQL/MariaDB still committen → dann nicht anlegen
@@ -131,16 +131,16 @@ function sozapi_schema(): void {
     }
     if (!in_array('sozapi_fp', $have, true)) $db->exec("CREATE TABLE IF NOT EXISTS sozapi_fp (uid INTEGER PRIMARY KEY, fp TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL DEFAULT 0)");
     // R5d: gemeldete Meldungen mit 18+-markierten Beiträgen – NUR Nummer + Anzahl + Zeiten, nie Inhalt oder Konten
-    if (!in_array('sozapi_adult_reports', $have, true)) $db->exec('CREATE TABLE IF NOT EXISTS sozapi_adult_reports (rid INTEGER PRIMARY KEY, cnt INTEGER NOT NULL DEFAULT 0, first_ts INTEGER NOT NULL DEFAULT 0, last_ts INTEGER NOT NULL DEFAULT 0, urgent INTEGER NOT NULL DEFAULT 0, urgent_ts INTEGER NOT NULL DEFAULT 0)');
-    // Stand 3: „dringend“ (urgent, urgent_ts = seit wann) für schon vorhandene Tabellen
+    if (!in_array('sozapi_adult_reports', $have, true)) $db->exec('CREATE TABLE IF NOT EXISTS sozapi_adult_reports (rid INTEGER PRIMARY KEY, cnt INTEGER NOT NULL DEFAULT 0, first_ts INTEGER NOT NULL DEFAULT 0, last_ts INTEGER NOT NULL DEFAULT 0, urgent INTEGER NOT NULL DEFAULT 0, urgent_ts INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0)');
+    // Stand 4: „dringend“ (urgent, urgent_ts = seit wann) und „erledigt“ (done) für schon vorhandene Tabellen
     $cols = db_columns($db, 'sozapi_adult_reports');
-    foreach (['urgent', 'urgent_ts'] as $c) {
+    foreach (['urgent', 'urgent_ts', 'done'] as $c) {
         if (in_array($c, $cols, true)) continue;
         if ($db->inTransaction()) return;   // ALTER TABLE würde auf MySQL/MariaDB still committen; die Haken brauchen die Spalte nicht – beim nächsten Aufruf
         try { $db->exec("ALTER TABLE sozapi_adult_reports ADD COLUMN $c INTEGER NOT NULL DEFAULT 0"); }
         catch (Throwable $e) { if (!in_array($c, db_columns($db, 'sozapi_adult_reports'), true)) throw $e; }   // gleichzeitiger Aufruf war schneller
     }
-    if (!$db->inTransaction()) set_setting('sozapi_schema', '3');
+    if (!$db->inTransaction()) set_setting('sozapi_schema', '4');
     $done = true;
 }
 
@@ -430,25 +430,35 @@ function sozapi_audit_write(array $in, int $now): array {
 
 /**
  * report.adult (R5d): GhostSocials meldet „Meldung <rid> enthält <cnt> 18+-markierte Beiträge“ – NUR Ganzzahlen, nie Inhalt, Konto oder Text.
- * Streng (fail closed): außer t/act/ts/n genau rid und cnt sowie wahlweise urg (0 oder 1; 1 = GhostSocials hat selbst wegen eines Verdachts gemeldet),
- * alles echte JSON-Ganzzahlen (kein Text, keine Kommazahl, kein bool). Eine Zeile je rid (Wiederholung aktualisiert Anzahl + Zeit; „dringend“ geht nie
- * wieder verloren). Wird eine Meldung erstmals dringend: 18+-Protokoll + neutraler Hinweis an die 18+-Moderation (gwf_urgent, sonst Aufgabe „teamhinweis“). Protokoll nur im 18+-Protokoll (maskiert), das allgemeine Audit-Log bekommt nur „🔞 ***“.
+ * Streng (fail closed): außer t/act/ts/n genau rid und cnt sowie wahlweise urg und done (je 0 oder 1), alles echte JSON-Ganzzahlen (kein Text, keine
+ * Kommazahl, kein bool). urg 1 = GhostSocials hat selbst wegen eines Verdachts gemeldet; „dringend“ geht nie wieder verloren. done 1 = dort erledigt
+ * (dann ist cnt 0 erlaubt), done 0 = wieder offen, ohne Feld bleibt der Stand. Eine Zeile je rid (Wiederholung aktualisiert Anzahl + Zeit).
+ * Wird eine Meldung erstmals offen und dringend – oder eine erledigte mit urg 1 + done 0 wieder –: 18+-Protokoll + neutraler Hinweis an die
+ * 18+-Moderation (gwf_urgent, sonst Aufgabe „teamhinweis“). Protokoll nur im 18+-Protokoll (maskiert), das allgemeine Audit-Log bekommt nur „🔞 ***“.
  * Gezeigt wird die Liste nur mit wirksamem 🔞 18+-Moderator (sozapi_adult_reports_list, Karte in inc/admin/sozapi_card.php).
  */
 function sozapi_report_adult(array $in, int $now): array {
-    if (array_diff(array_keys($in), ['t', 'act', 'ts', 'n', 'rid', 'cnt', 'urg'])) throw new SozapiError('bad_payload');
+    if (array_diff(array_keys($in), ['t', 'act', 'ts', 'n', 'rid', 'cnt', 'urg', 'done'])) throw new SozapiError('bad_payload');
     $rid = $in['rid'] ?? null; $cnt = $in['cnt'] ?? null; $urg = array_key_exists('urg', $in) ? $in['urg'] : 0;
-    if (!is_int($rid) || $rid < 1 || $rid > 9007199254740991 || !is_int($cnt) || $cnt < 1 || $cnt > 100000 || ($urg !== 0 && $urg !== 1)) throw new SozapiError('bad_payload');
+    $done = array_key_exists('done', $in) ? $in['done'] : -1;   // -1 = Feld fehlt: Stand bleibt
+    if (array_key_exists('done', $in) && $done !== 0 && $done !== 1) throw new SozapiError('bad_payload');
+    if (!is_int($rid) || $rid < 1 || $rid > 9007199254740991 || !is_int($cnt) || $cnt < ($done === 1 ? 0 : 1) || $cnt > 100000 || ($urg !== 0 && $urg !== 1)) throw new SozapiError('bad_payload');
     if (!sozapi_rate_hit('ra:all', 60, SOZAPI_REPORT_RATE, $now)) throw new SozapiError('rate_limited', 429);
     sozapi_schema();
     $db = site_db();
     $db->prepare('INSERT OR IGNORE INTO sozapi_adult_reports (rid, cnt, first_ts, last_ts) VALUES (?, ?, ?, ?)')->execute([$rid, $cnt, $now, $now]);
     $db->prepare('UPDATE sozapi_adult_reports SET cnt = ?, last_ts = ? WHERE rid = ?')->execute([$cnt, $now, $rid]);
     $new = false;
-    if ($urg === 1) {   // nur setzen, nie zurücksetzen; „neu dringend“ erkennt genau ein Aufruf (auch bei gleichzeitigen)
-        $up = $db->prepare('UPDATE sozapi_adult_reports SET urgent = 1, urgent_ts = ? WHERE rid = ? AND urgent = 0'); $up->execute([$now, $rid]);
-        $new = $up->rowCount() > 0;
+    if ($urg === 1) {
+        // „neu“ = wird jetzt offen + dringend (erstmals, oder erledigt und mit done 0 zurück); die Bedingung im UPDATE erkennt genau ein Aufruf
+        if ($done !== 1) {
+            $up = $db->prepare('UPDATE sozapi_adult_reports SET urgent = 1, urgent_ts = ?' . ($done === 0 ? ', done = 0 WHERE rid = ? AND (urgent = 0 OR done = 1)' : ' WHERE rid = ? AND urgent = 0 AND done = 0'));
+            $up->execute([$now, $rid]);
+            $new = $up->rowCount() > 0;
+        }
+        $db->prepare('UPDATE sozapi_adult_reports SET urgent = 1 WHERE rid = ?')->execute([$rid]);   // nur setzen, nie zurücksetzen
     }
+    if ($done !== -1) $db->prepare('UPDATE sozapi_adult_reports SET done = ? WHERE rid = ?')->execute([$done, $rid]);
     if (random_int(1, 50) === 1) $db->prepare('DELETE FROM sozapi_adult_reports WHERE last_ts < ?')->execute([$now - 400 * 86400]);
     require_once __DIR__ . '/age18acc.php';
     acc18_log('GhostSocials: Meldung mit 18+-Beiträgen gemeldet', ['actor' => 'GhostSocials', 'detail' => 'Meldung ' . $rid . ', ' . $cnt . ' markiert', 'level' => 'info', 'result' => 'ok']);
@@ -460,24 +470,35 @@ function sozapi_report_adult(array $in, int $now): array {
     return ['ok' => true];
 }
 
-/** Zeit der neuesten dringenden Meldung aus GhostSocials, 0 = keine (für gwf_urgent_latest; die Webseite kennt dort keinen Bearbeitungsstand) */
+/** Zahl der offenen dringenden Meldungen aus GhostSocials (Plakette am Tab „Meldungen“; Aufrufer prüft das Recht) */
+function sozapi_urgent_open(): int {
+    try {
+        if (setting('sozapi_schema', '0') === '0') return 0;
+        sozapi_schema();
+        $st = site_db()->query('SELECT COUNT(*) FROM sozapi_adult_reports WHERE urgent = 1 AND done = 0');
+        $n = (int)$st->fetchColumn(); $st->closeCursor();
+        return $n;
+    } catch (Throwable $e) { error_log('sozapi: dringend – ' . get_class($e)); return 0; }
+}
+
+/** Zeit der neuesten offenen dringenden Meldung aus GhostSocials, 0 = keine (für gwf_urgent_latest) */
 function sozapi_urgent_latest(): int {
     try {
         if (setting('sozapi_schema', '0') === '0') return 0;
         sozapi_schema();
-        $st = site_db()->query('SELECT MAX(urgent_ts) FROM sozapi_adult_reports WHERE urgent = 1');
+        $st = site_db()->query('SELECT MAX(urgent_ts) FROM sozapi_adult_reports WHERE urgent = 1 AND done = 0');
         $t = (int)$st->fetchColumn(); $st->closeCursor();
         return $t;
     } catch (Throwable $e) { error_log('sozapi: dringend – ' . get_class($e)); return 0; }
 }
 
-/** die letzten gemeldeten Meldungen (dringende zuerst, dann neueste) – NUR für den wirksamen 🔞 18+-Moderator; sonst leere Liste (fail closed, kein Fehlertext) */
+/** die letzten gemeldeten Meldungen (offene vor erledigten, darin dringende zuerst, dann neueste) – NUR für den wirksamen 🔞 18+-Moderator; sonst leere Liste (fail closed, kein Fehlertext) */
 function sozapi_adult_reports_list(?array $viewer, int $limit = 50): array {
     try {
         require_once __DIR__ . '/age18acc.php';
         if (!adult_mod_ok($viewer)) return [];
         sozapi_schema();
-        $st = site_db()->prepare('SELECT rid, cnt, first_ts, last_ts, urgent FROM sozapi_adult_reports ORDER BY urgent DESC, last_ts DESC, rid DESC LIMIT ' . max(1, min(200, $limit)));
+        $st = site_db()->prepare('SELECT rid, cnt, first_ts, last_ts, urgent, done FROM sozapi_adult_reports ORDER BY done ASC, urgent DESC, last_ts DESC, rid DESC LIMIT ' . max(1, min(200, $limit)));
         $st->execute(); $r = $st->fetchAll(PDO::FETCH_ASSOC); $st->closeCursor();
         return $r ?: [];
     } catch (Throwable $e) { return []; }
