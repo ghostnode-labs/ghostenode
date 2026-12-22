@@ -138,12 +138,29 @@ class ForeignClientTest(unittest.TestCase):
         self.c.authenticate('x', tok())
         self.assertIsNone(self.c.check_user(user(1, 1000042)))
         d = sample()
+        d['time'] = NOW + 5                      # Abgleich nach dem Ausstellen des Tokens
         d['users'][0]['groups'] = ['gn_user', 'gn_role_3', 'gn_club_7']     # 18+ entzogen
         self.c.apply_sync(d)
         self.assertIn('Rechte', self.c.check_user(user(1, 1000042)))
         d['users'][0]['active'] = False
         self.c.apply_sync(d)
         self.assertEqual(self.c.check_user(user(1, 1000042)), 'Zugang entzogen.')
+
+    def test_token_newer_than_sync(self):
+        """Beigetreten bzw. zugesagt und gleich neu verbunden: der ältere Abgleich darf niemanden hinauswerfen, der nächste schon."""
+        d = sample()
+        d['users'][0]['groups'] = ['gn_user']
+        for iat, stand, ok in ((NOW, NOW - 40, True), (NOW, NOW, True), (NOW - 1, NOW, False), (NOW, None, False)):
+            self.setUp()
+            self.c.authenticate('x', tok(iat=iat, groups=['gn_user', 'gn_club_7', 'gn_ev_5']))
+            d['time'] = stand
+            self.c.apply_sync(d)
+            self.assertEqual(self.c.check_user(user(1, 1000042, channel=9), {9: ['gn_ev_5']}) is None, ok, (iat, stand))
+        fresh = core.Core(AUTH, HOST, self.site.consume, clock=lambda: NOW)
+        fresh.restore(self.c.dump_sessions())
+        d['time'] = NOW - 40
+        fresh.apply_sync(d)
+        self.assertIn('Rechte', fresh.check_user(user(1, 1000042)))      # nach einem Neustart zählt immer der Abgleich
 
     def test_adult_channel_requirement(self):
         self.c.authenticate('y', tok(uid=1, jti='O' * 22, groups=['gn_user', 'gn_admin']))   # Admin OHNE gn_v18
@@ -154,6 +171,7 @@ class ForeignClientTest(unittest.TestCase):
         """Verlust einer gn_ev_-Gruppe trennt nur, wer in diesem Event-Raum sitzt – niemanden aus seinem Club-Kanal."""
         self.c.authenticate('x', tok(groups=['gn_user', 'gn_club_7', 'gn_ev_5']))
         d = sample()
+        d['time'] = NOW + 5
         d['users'][0]['groups'] = ['gn_user', 'gn_club_7', 'gn_ev_5']
         self.c.apply_sync(d)
         require = {9: ['gn_ev_5']}

@@ -133,6 +133,8 @@ class Core:
         self.sessions = {}                     # Mumble-user_id → Gruppen beim Anmelden (aus dem Token)
         self.names = {}                        # vergebener Anzeigename (casefold, wie murmur ohne Groß/Klein) → Mumble-user_id
         self.live = {}                         # Mumble-user_id → laufende Sitzungen
+        self.issued = {}                       # Mumble-user_id → Ausstellungszeit des Tokens (nur seit dem Start des Dienstes)
+        self.sync_time = 0                     # Stand der Abgleich-Daten (Uhr der Webseite, wie iat)
         self.sessions_dirty = False            # sessions geändert, seit sie gespeichert wurden (service.py)
         self._unlisted = {}                    # Mumble-user_id → Abgleiche in Folge ohne Eintrag der Webseite
         self._pending = {}                     # Mumble-user_id → bis wann eine neue Sitzung erwartet wird
@@ -155,6 +157,8 @@ class Core:
             if isinstance(off, int) and not isinstance(off, bool) and off >= 1000:
                 self.uid_offset = off
             self.users = users
+            t = data.get('time')
+            self.sync_time = t if isinstance(t, int) and not isinstance(t, bool) else 0
             self.synced = True
 
     # ------------------------------------------------------------------ murmur: authenticate(name, pw, …)
@@ -199,6 +203,7 @@ class Core:
             self.names[disp.casefold()] = mid
             self._pending[mid] = now + PENDING
             self.sessions[mid] = groups
+            self.issued[mid] = int(p['iat'])
             self.sessions_dirty = True
         log.info('Anmeldung ok: Konto %d (%d Gruppen)', uid, len(groups))
         return mid, disp, groups
@@ -221,6 +226,7 @@ class Core:
             return
         self.live.pop(mid, None)
         self._pending.pop(mid, None)
+        self.issued.pop(mid, None)
         if self.sessions.pop(mid, None) is not None:
             self.sessions_dirty = True
         for k in [k for k, v in self.names.items() if v == mid]:
@@ -303,6 +309,7 @@ class Core:
             gid = user.userid - offset
             sync_u = self.users.get(gid) if user.userid >= offset else None
             auth_g = self.sessions.get(user.userid)
+            newer = self.issued.get(user.userid, -1) >= self.sync_time > 0
         if user.userid < offset:
             return 'Nur mit GhostID (VRC Nexus).'
         if synced and not enabled:
@@ -312,7 +319,8 @@ class Core:
         groups = auth_g if auth_g is not None else (sync_u['groups'] if sync_u else [])
         if not is_nexus(user.release) and not foreign_allowed(groups, policy):
             return 'Bitte mit VRC Nexus verbinden (andere Mumble-Programme nur für Admins).'
-        if auth_g is not None and sync_u is not None:
+        # Token jünger als der letzte Abgleich (gerade beigetreten oder zugesagt und neu verbunden): erst der nächste kann etwas darüber sagen
+        if auth_g is not None and sync_u is not None and not newer:
             lost = [g for g in auth_g if g not in sync_u['groups']]
             if any(not g.startswith(EVENT_GROUP) for g in lost):
                 return 'Deine Rechte haben sich geändert – bitte neu verbinden.'

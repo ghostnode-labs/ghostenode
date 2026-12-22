@@ -531,6 +531,7 @@ function vo_group_labels(): array {
 /** Was der Authenticator braucht: Server-Einstellungen, Kanalbaum mit fertiger ACL, Gruppen je Person (Konten mit Token der letzten 24 h und alle gerade Verbundenen) */
 function vo_sync_export(): array {
     vo_schema();
+    $t0 = time();   // Stand der Daten: ein danach ausgestelltes Token ist neuer (Dienst: core.py check_user)
     vo_auto_maybe();
     $all = vo_channels_all();
     require_once __DIR__ . '/clubvoice.php';
@@ -561,7 +562,7 @@ function vo_sync_export(): array {
     }
     $s = vo_settings();
     vo_set(['last_sync' => (string)time()]);
-    return ['v' => 1, 'time' => time(),
+    return ['v' => 1, 'time' => $t0,
         'server' => ['enabled' => vo_on('enabled'), 'host' => vo_host(), 'port' => vo_port(), 'welcome' => (string)$s['welcome'], 'bandwidth' => max(8000, min(320000, (int)$s['bandwidth'])),
                      'max_users' => max(1, min(5000, (int)$s['max_users'])), 'guests' => VO_GUESTS, 'foreign_clients' => $s['foreign_clients'] === 'none' ? 'none' : 'admin',
                      'token_ttl' => VO_TTL, 'uid_offset' => VO_UID_OFFSET, 'panic_default' => vo_panic_default()],
