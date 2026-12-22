@@ -62,10 +62,10 @@ body.bnp{padding:0;display:block}
 <div class="bnp-grid nx-masonry">
 <?php if ($msg): ?><div class="bnp-card sz-xl bnp-msg<?php echo $msg[0] === 'err' ? ' err' : ''; ?>" role="<?php echo $msg[0] === 'err' ? 'alert' : 'status'; ?>"><?php echo e($msg[1]); ?></div><?php endif; ?>
 <?php if (!$p): ?>
-<section class="bnp-card sz-xl"><h1>🚫 Konto gesperrt</h1>
+<section class="bnp-card sz-xl"><h1>Konto gesperrt</h1>
     <p class="bnp-muted" style="margin:0">Hier siehst du nach der Anmeldung, warum dein Konto gesperrt ist und bis wann. Bitte <a href="admin.php">melde dich an</a> – mit deinem Passwort.</p></section>
 <?php else: ?>
-<section class="bnp-card sz-xl"><h1>🚫 <?php echo $p['kind'] === 'perm' ? 'Dein Konto ist gebannt' : 'Dein Konto ist vorübergehend gesperrt'; ?></h1>
+<section class="bnp-card sz-xl"><h1><?= gn_ui('verboten') ?> <?php echo $p['kind'] === 'perm' ? 'Dein Konto ist gebannt' : 'Dein Konto ist vorübergehend gesperrt'; ?></h1>
     <p class="bnp-muted" style="margin:0">Das gilt für alle GhostNode-Dienste: Webseite, Nexus, Discord, Mastodon, Mail, Sprachräume und Gameserver-Panel.
     <?php echo $p['kind'] === 'temp' ? 'Nach dem Ende wirst du automatisch wieder freigeschaltet.' : ''; ?></p></section>
 <section class="bnp-card sz-m"><h2>Was gilt</h2>

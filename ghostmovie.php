@@ -217,7 +217,7 @@ $v = static fn(string $f): string => '?v=' . (int)@filemtime(__DIR__ . '/' . $f)
         <button type="button" class="hs-side-toggle" aria-expanded="false" aria-controls="mvTabs"><span aria-hidden="true">☰</span> <b data-hs-now><?php echo e(MV_VIEWS[$navView][1]); ?></b></button>
         <nav class="hs-tabs" id="mvTabs" aria-label="Bereiche">
             <div class="hs-sgroup" role="group" aria-labelledby="mvSg">
-                <div class="hs-shead" id="mvSg"><span aria-hidden="true">🎬</span>GhostMovie</div>
+                <div class="hs-shead" id="mvSg"><span aria-hidden="true"><?= gn_ui('video') ?></span>GhostMovie</div>
                 <?php foreach (MV_VIEWS as $k => [$ic, $label]): ?>
                 <a href="ghostmovie.php<?php echo $k === 'start' ? '' : '?v=' . $k; ?>"<?php echo $k === $navView ? ($view === 'detail' ? ' aria-current="true" class="active"' : ' aria-current="page" class="active"') : ''; ?>><span aria-hidden="true"><?php echo $ic; ?></span><b><?php echo e($label); ?></b></a>
                 <?php endforeach; ?>

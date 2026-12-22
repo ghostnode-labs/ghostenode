@@ -81,12 +81,12 @@ body.nl{padding:0;display:block}
 <div class="nl-grid nx-masonry">
 <?php if ($state !== ''): ?>
 <section class="nl-card sz-xl<?php echo in_array($state, ['unsub', 'confirmed'], true) ? ' nl-msg' : ''; ?>" role="status">
-<?php if ($state === 'unsub'): ?><h1>👋 Abgemeldet</h1><p>Du bekommst keine Newsletter mehr. Deine Adresse ist gelöscht.</p>
+<?php if ($state === 'unsub'): ?><h1>Abgemeldet</h1><p>Du bekommst keine Newsletter mehr. Deine Adresse ist gelöscht.</p>
 <?php elseif ($state === 'unsub_bad'): ?><h1>Abmelde-Link ungültig</h1><p class="nl-muted">Dieser Link ist ungültig oder die Adresse ist schon abgemeldet. Angemeldet kannst du den Newsletter auch unter <a href="me.php?tab=notes#newsletter">Mein Bereich</a> abbestellen.</p>
-<?php elseif ($state === 'confirm_ask'): ?><h1>📰 Anmeldung bestätigen</h1><p>Möchtest du den Creator-Newsletter von GhostNode bekommen?</p>
+<?php elseif ($state === 'confirm_ask'): ?><h1>Anmeldung bestätigen</h1><p>Möchtest du den Creator-Newsletter von GhostNode bekommen?</p>
     <form method="POST" action="newsletter.php?c=<?php echo e(rawurlencode((string)$_GET['c'])); ?>"><button class="btn btn-gold">Ja, Anmeldung bestätigen</button></form>
     <p class="nl-muted">Warst du das nicht? Dann schließe diese Seite einfach – ohne Bestätigung wird die Adresse nach 48 Stunden gelöscht.</p>
-<?php elseif ($state === 'confirmed'): ?><h1>✅ Bestätigt</h1><p>Danke! Ab jetzt bekommst du den Creator-Newsletter. Abmelden kannst du dich mit dem Link in jeder Mail.</p>
+<?php elseif ($state === 'confirmed'): ?><h1>Bestätigt</h1><p>Danke! Ab jetzt bekommst du den Creator-Newsletter. Abmelden kannst du dich mit dem Link in jeder Mail.</p>
 <?php else: ?><h1>Link ungültig oder abgelaufen</h1><p class="nl-muted">Bestätigungslinks gelten 48 Stunden. Melde dich einfach noch einmal an.</p><?php endif; ?>
 </section>
 <?php endif; ?>
@@ -99,17 +99,17 @@ body.nl{padding:0;display:block}
 <?php endif; ?>
 
 <section class="nl-card sz-m">
-    <h1>📰 Creator-Newsletter</h1>
+    <h1>Creator-Newsletter</h1>
     <p>Neuigkeiten für Creator: neue Werkzeuge in VRC Nexus, Unity-Helfer, Plugins im Marktplatz und Events. Selten, ohne Werbung, ohne Öffnungs- oder Klick-Tracking.</p>
     <?php if ($msg !== ''): ?><p class="nl-card nl-msg" role="status">✓ <?php echo e($msg); ?></p><?php endif; ?>
-    <?php if ($err !== ''): ?><p class="nl-card nl-msg err" role="alert">⚠ <?php echo e($err); ?></p><?php endif; ?>
+    <?php if ($err !== ''): ?><p class="nl-card nl-msg err" role="alert"><?= gn_ui('warnung') ?> <?php echo e($err); ?></p><?php endif; ?>
     <?php if ($sub && $sub['status'] === 'active'): ?>
         <p>✓ Du bist angemeldet mit <code data-no-i18n><?php echo e($sub['email']); ?></code>.</p>
         <form method="POST"><button class="btn" name="do" value="off">Abbestellen</button></form>
     <?php elseif (!$uid && !$cfg['guests']): ?>
         <p class="nl-muted">Gerade nur für angemeldete Konten.</p><a class="btn btn-gold" href="admin.php?next=newsletter.php">Anmelden</a>
     <?php else: ?>
-        <?php if ($sub && $sub['status'] === 'pending'): ?><p>⏳ Wartet auf deine Bestätigung – schau in dein Postfach (<code data-no-i18n><?php echo e($sub['email']); ?></code>).</p><?php endif; ?>
+        <?php if ($sub && $sub['status'] === 'pending'): ?><p>Wartet auf deine Bestätigung – schau in dein Postfach (<code data-no-i18n><?php echo e($sub['email']); ?></code>).</p><?php endif; ?>
         <form method="POST" class="nl-form">
             <label>E-Mail-Adresse<input type="email" name="email" required maxlength="190" autocomplete="email" value="<?php echo e($sub['email'] ?? $acctMail); ?>"></label>
             <label class="nl-hp" aria-hidden="true">Webseite<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
@@ -118,7 +118,7 @@ body.nl{padding:0;display:block}
         </form>
     <?php endif; ?>
 </section>
-<section class="nl-card sz-m"><h2>🔒 So gehen wir mit deiner Adresse um</h2>
+<section class="nl-card sz-m"><h2>So gehen wir mit deiner Adresse um</h2>
     <ul class="nl-muted" style="margin:0;padding-left:18px;line-height:1.6">
         <li>Doppeltes Opt-in: erst nach dem Klick auf den Bestätigungslink bekommst du Ausgaben. Unbestätigte Adressen werden nach 48 Stunden gelöscht.</li>
         <li>Gespeichert werden nur deine E-Mail-Adresse, bei Konten die Konto-Nummer, und wann du dich angemeldet und bestätigt hast – keine IP-Adresse, kein Tracking.</li>
@@ -126,7 +126,7 @@ body.nl{padding:0;display:block}
         <li>Mehr dazu in der <a href="datenschutz.php">Datenschutzerklärung</a>.</li>
     </ul>
 </section>
-<section class="nl-card sz-xl"><h2>🗂 Archiv</h2>
+<section class="nl-card sz-xl"><h2>Archiv</h2>
 <?php if (!$archive): ?><p class="nl-muted" style="margin:0">Noch keine Ausgaben verschickt.</p><?php else: ?><div class="nl-list">
 <?php foreach ($archive as $a): ?><a href="newsletter.php?issue=<?php echo (int)$a['id']; ?>"><span data-no-i18n><?php echo e($a['subject']); ?></span><span class="nl-muted"><?php echo e(date('d.m.Y', (int)$a['finished'])); ?></span></a><?php endforeach; ?>
 </div><?php endif; ?>

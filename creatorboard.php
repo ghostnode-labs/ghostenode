@@ -102,7 +102,7 @@ dl.cr-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;marg
 </style></head><body class="crb">
 <main class="wrapper cr-wrap" id="main">
 <?php if ($flash): ?><div class="cr-card cr-ok" role="status" style="margin-bottom:14px">✓ <?php echo e($flash); ?></div><?php endif; ?>
-<?php if ($ferr): ?><div class="cr-card cr-bad" role="alert" style="margin-bottom:14px">⚠ <?php echo e($ferr); ?></div><?php endif; ?>
+<?php if ($ferr): ?><div class="cr-card cr-bad" role="alert" style="margin-bottom:14px"><?= gn_ui('warnung') ?> <?php echo e($ferr); ?></div><?php endif; ?>
 <div class="cr-grid nx-masonry">
 <?php
 $catOpts = function (string $sel = '') { $o = '<option value="">– bitte wählen –</option>'; foreach (CR_CATS as $k => $l) $o .= '<option value="' . $k . '"' . ($k === $sel ? ' selected' : '') . '>' . e($l) . '</option>'; return $o; };
@@ -114,8 +114,8 @@ $cardOf = function (array $r) use ($status) {
         . '<p class="muted user-content">' . e($r['descr']) . '</p>'
         . '<small class="muted"><span data-no-i18n>' . e($r['name']) . '</span> · ' . e(date('d.m.Y', $r['created'])) . ' · ' . ((int)$r['offers'] === 1 ? '1 Angebot' : (int)$r['offers'] . ' Angebote') . '</small></a>';
 };
-$head = '<h1>📋 Auftrags-Board</h1><p class="muted" style="margin:8px 0 0">Auftrags-Board für Avatare, Welten und Kunst: Beschreibe, was du suchst – Creator melden sich mit einem Angebot. Bezahlt wird nie über GhostNode, sondern direkt beim Creator; GhostNode nimmt keine Provision. Nur jugendfreie Aufträge.</p>'
-    . '<div class="cr-row" style="margin-top:12px"><a class="btn" href="creatorboard.php">Offene Aufträge</a><a class="btn" href="creatorboard.php?mine=1">Meine Aufträge</a><a class="btn" href="creator.php">🎨 Creator</a>' . ($isCreator ? '<a class="btn" href="creator.php?studio=1">🛠 Creator-Studio</a>' : '') . '</div>';
+$head = '<h1>Auftrags-Board</h1><p class="muted" style="margin:8px 0 0">Auftrags-Board für Avatare, Welten und Kunst: Beschreibe, was du suchst – Creator melden sich mit einem Angebot. Bezahlt wird nie über GhostNode, sondern direkt beim Creator; GhostNode nimmt keine Provision. Nur jugendfreie Aufträge.</p>'
+    . '<div class="cr-row" style="margin-top:12px"><a class="btn" href="creatorboard.php">Offene Aufträge</a><a class="btn" href="creatorboard.php?mine=1">Meine Aufträge</a><a class="btn" href="creator.php">Creator</a>' . ($isCreator ? '<a class="btn" href="creator.php?studio=1">Creator-Studio</a>' : '') . '</div>';
 if (!cr_on('board')) {
     echo $fill([[4, $head], [4, '<p class="muted">Das Auftrags-Board ist gerade ausgeschaltet.</p>']]);
 } elseif ($mode === 'one') {
@@ -132,14 +132,14 @@ if (!cr_on('board')) {
             : $form('req_open', ['r' => $r['id']]) . '<button class="btn">Wieder öffnen</button></form>') . '</div>';
         elseif (!$own) $c .= $report('request', $r['id'], $r['id']);
         $offers = cr_offers($r, $me);
-        $o = '<h2 id="offers">💬 Angebote (' . (int)$r['offers'] . ')</h2>';
+        $o = '<h2 id="offers">Angebote (' . (int)$r['offers'] . ')</h2>';
         if ($own || $isMod) {
             if (!$offers) $o .= '<p class="muted">Noch keine Angebote.</p>';
             else {
                 $o .= '<ul class="cr-list">';
                 foreach ($offers as $of) $o .= '<li><b data-no-i18n>' . e($of['name']) . '</b>' . ($of['status'] === 'removed' ? ' ' . $chip('entfernt', 'bad') : '') . ' <small class="muted">' . e(date('d.m.Y', (int)$of['created'])) . '</small>'
                     . '<p class="cr-text user-content" style="margin:6px 0">' . e($of['message']) . '</p>'
-                    . ($of['page'] !== '' ? '<a class="btn btn-sm" href="' . e(cr_url($of['page'])) . '">🎨 Creator-Seite ansehen</a>' : '')
+                    . ($of['page'] !== '' ? '<a class="btn btn-sm" href="' . e(cr_url($of['page'])) . '">Creator-Seite ansehen</a>' : '')
                     . ($own ? $report('offer', $of['id'], $r['id']) : '') . '</li>';
                 $o .= '</ul><p class="cr-hint">Meldet euch direkt über die Creator-Seite oder die dort verlinkten Shops. Zahlt nie im Voraus an Unbekannte ohne Absicherung.</p>';
             }

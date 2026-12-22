@@ -21,7 +21,7 @@ return [
             $s['ok'] = !array_filter($s['services'], fn($x) => !$x['ok']);
             $note = '<p class="wg-muted">Externe Dienste werden von der Aufgabe „status“ geprüft (Admin → System → Aufgaben).</p>';
         }
-        $h = '<div class="gx-big ' . ($s['ok'] ? 'ok' : 'bad') . '">' . ($s['ok'] ? '✅ Alles läuft' : '⚠ ' . (int)($s['down'] ?? 0) . ' gestört') . '</div><ul class="gx-list">';
+        $h = '<div class="gx-big ' . ($s['ok'] ? 'ok' : 'bad') . '">' . ($s['ok'] ? 'Alles läuft' : '' . (int)($s['down'] ?? 0) . ' gestört') . '</div><ul class="gx-list">';
         foreach ($s['services'] as $x) {
             $h .= '<li class="gx-row"><span class="gx-dot ' . ($x['ok'] ? 'ok' : 'bad') . '"></span><span class="gx-main"><b>' . e($x['icon'] . ' ' . $x['name']) . '</b><small>'
                 . e($x['ok'] ? ($x['ms'] ? $x['ms'] . ' ms' : 'ok') : $x['msg']) . ($x['up24'] !== null ? ' · ' . e(str_replace('.', ',', (string)$x['up24'])) . ' % (24 h)' : '') . '</small>';
@@ -29,7 +29,7 @@ return [
             $h .= '</span></li>';
         }
         $h .= '</ul>' . ($note ?? '');
-        if (!empty($s['checked'])) $h .= '<div class="wg-muted">Geprüft ' . e(date('d.m. H:i', (int)$s['checked'])) . (!empty($s['stale']) ? ' · ⚠ veraltet' : '') . '</div>';
+        if (!empty($s['checked'])) $h .= '<div class="wg-muted">Geprüft ' . e(date('d.m. H:i', (int)$s['checked'])) . (!empty($s['stale']) ? ' · veraltet' : '') . '</div>';
         return $h . '<a class="wg-more" href="status.php">Status-Seite →</a>';
     },
 ];

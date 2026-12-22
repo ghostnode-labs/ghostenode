@@ -57,7 +57,7 @@ $categories = [
             "title" => "Scotiacon (Schottland)",
             "url" => "https://scotiacon.org.uk",
             "desc" => "Die schottische Convention mit toller Stimmung in Glasgow.",
-            "icon" => "🏴󠁧󠁢󠁳󠁣󠁴󠁿"
+            "icon" => "󠁧󠁢󠁳󠁣󠁴󠁿"
         ],
         [
             "title" => "Dutch FurCon / FWH (Niederlande)",

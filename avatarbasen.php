@@ -124,7 +124,7 @@ $features = ab_features_all();
 // ---------- Bausteine ----------
 $img = function (array $p, string $cls = 'ab-img') {
     $id = (string)($p['image'] ?? '');
-    return ab_img_id_ok($id) ? '<img class="' . $cls . '" src="avatarbasen.php?img=' . e($id) . '" alt="" loading="lazy" decoding="async">' : '<div class="' . $cls . ' ab-noimg" aria-hidden="true">🧩</div>';
+    return ab_img_id_ok($id) ? '<img class="' . $cls . '" src="avatarbasen.php?img=' . e($id) . '" alt="" loading="lazy" decoding="async">' : '<div class="' . $cls . ' ab-noimg" aria-hidden="true"></div>';
 };
 $badges = function (array $r) use ($features) {
     $o = '<div class="ab-chips">';
@@ -168,18 +168,18 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
 <main class="wrapper ab-wrap" id="main">
 <div class="ab-grid nx-masonry">
 <?php if ($msg): ?><div class="ab-card sz-xl ab-msg<?php echo $msg[0] === 'err' ? ' err' : ''; ?>" role="<?php echo $msg[0] === 'err' ? 'alert' : 'status'; ?>"><?php echo $msg[0] === 'err' ? '⚠ ' : '✓ '; ?><?php echo e($msg[1]); ?></div><?php endif; ?>
-<?php if ($frozen !== '' && in_array($view, ['fav', 'mod'], true)): ?><div class="ab-card sz-xl ab-msg err" role="status">⏸ <?php echo e($frozen); ?></div><?php endif; ?>
+<?php if ($frozen !== '' && in_array($view, ['fav', 'mod'], true)): ?><div class="ab-card sz-xl ab-msg err" role="status"><?= gn_ui('pause') ?> <?php echo e($frozen); ?></div><?php endif; ?>
 
 <?php if ($view === 'list'):
     $f = ['q' => (string)($_GET['q'] ?? ''), 'cat' => (string)($_GET['cat'] ?? ''), 'platform' => (string)($_GET['platform'] ?? ''), 'store' => (string)($_GET['store'] ?? ''),
           'price' => (string)($_GET['price'] ?? ''), 'features' => array_map('strval', (array)($_GET['features'] ?? [])), 'creator' => (string)($_GET['creator'] ?? ''), 'sort' => (string)($_GET['sort'] ?? '')];
     $items = ab_db_list($f); ?>
 <section class="ab-card sz-xl">
-    <div class="ab-row"><div><h1>🧩 Avatar-Basen</h1>
+    <div class="ab-row"><div><h1>Avatar-Basen</h1>
     <p class="ab-muted ab-m0">Avatar-Basen für VRChat – Furry, Kemono, Mensch, Roboter, Fantasy und mehr. Gesammelt aus Vorschlägen der Community, geprüft von der Moderation. Jugendfrei.</p></div>
     <span class="sp"></span>
-    <?php if ($mod): ?><a class="btn" href="avatarbasen.php?mod=1">🛡 Moderation</a><?php endif; ?>
-    <a class="btn btn-gold" href="<?php echo $uid ? 'avatarbasen.php?fav=1' : 'admin.php?next=' . e(urlencode('avatarbasen.php?fav=1')); ?>">⭐ Meine Favoriten</a></div>
+    <?php if ($mod): ?><a class="btn" href="avatarbasen.php?mod=1">Moderation</a><?php endif; ?>
+    <a class="btn btn-gold" href="<?php echo $uid ? 'avatarbasen.php?fav=1' : 'admin.php?next=' . e(urlencode('avatarbasen.php?fav=1')); ?>">Meine Favoriten</a></div>
 </section>
 <form class="ab-card sz-xl ab-filter" method="GET" action="avatarbasen.php" role="search" aria-label="Avatar-Basen filtern">
     <label>Suche<input type="search" name="q" maxlength="60" value="<?php echo e($f['q']); ?>" placeholder="Name, Creator, Tag …"></label>
@@ -206,7 +206,7 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
 
 <?php elseif ($view === 'one'): ?>
 <?php if (!$one): ?>
-<section class="ab-card sz-xl"><h1>🔍 Nicht gefunden</h1><p class="ab-muted">Den Eintrag gibt es nicht (mehr) oder er wird gerade geprüft.</p><a class="btn" href="avatarbasen.php">← Alle Avatar-Basen</a></section>
+<section class="ab-card sz-xl"><h1>Nicht gefunden</h1><p class="ab-muted">Den Eintrag gibt es nicht (mehr) oder er wird gerade geprüft.</p><a class="btn" href="avatarbasen.php">← Alle Avatar-Basen</a></section>
 <?php else: $bid = (int)$one['id']; $ft = ab_list_of((string)$one['features'], $features); ?>
 <article class="ab-card sz-l">
     <div class="ab-row"><a class="btn btn-sm" href="avatarbasen.php">← Alle Avatar-Basen</a><span class="sp"></span><?php if ($one['status'] !== 'approved'): ?><span class="ab-st"><?php echo e(AB_STATUS[$one['status']] ?? $one['status']); ?></span><?php endif; ?></div>
@@ -227,11 +227,11 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
     <dt>Lizenz</dt><dd data-no-i18n><?php echo e($one['license_note'] ?: 'siehe Shop'); ?></dd>
     <dt>Stand</dt><dd><?php echo $one['fetched'] ? e(date('d.m.Y', $one['fetched'])) : '–'; ?></dd>
 </dl>
-<?php if ($ft): ?><h2>Features</h2><ul class="ab-feat"><?php foreach ($ft as $k) echo '<li>✔ ' . e($features[$k]) . '</li>'; ?></ul><?php endif; ?>
+<?php if ($ft): ?><h2>Features</h2><ul class="ab-feat"><?php foreach ($ft as $k) echo '<li>' . gn_ui('ok') . ' ' . e($features[$k]) . '</li>'; ?></ul><?php endif; ?>
 <?php $tg = $csv((string)$one['tags']); if ($tg): ?><h2>Tags</h2><div class="ab-chips"><?php foreach ($tg as $t) echo '<a class="ab-chip" href="avatarbasen.php?q=' . e(rawurlencode($t)) . '" data-no-i18n>#' . e($t) . '</a>'; ?></div><?php endif; ?>
 </section>
 <?php if ($uid && $one['status'] === 'approved'): ?>
-<section class="ab-card sz-l"><h2>🚩 Melden</h2>
+<section class="ab-card sz-l"><h2>Melden</h2>
 <?php if (!empty($one['reported'])): ?><p class="ab-muted ab-m0">Du hast diesen Eintrag gemeldet – danke.</p>
 <?php else: ?><details class="ab-det"><summary>Stimmt etwas nicht?</summary>
     <form method="POST" class="ab-form"><input type="hidden" name="action" value="report"><input type="hidden" name="bid" value="<?php echo $bid; ?>">
@@ -239,18 +239,18 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
         <label>Hinweis (optional)<input type="text" name="note" maxlength="300"></label>
         <div class="ab-wide"><button class="btn btn-sm">Melden</button></div></form></details><?php endif; ?>
 </section>
-<section class="ab-card sz-s"><h2>⭐ Merken</h2><p class="ab-muted">In deinen Favoriten speichern:</p>
+<section class="ab-card sz-s"><h2>Merken</h2><p class="ab-muted">In deinen Favoriten speichern:</p>
     <form method="POST" action="avatarbasen.php"><input type="hidden" name="action" value="fav_add"><input type="hidden" name="url" value="<?php echo e($one['url']); ?>"><input type="hidden" name="list" value="<?php echo (int)(ab_lists($uid)[0]['id'] ?? 0); ?>">
     <?php foreach (ab_list_of((string)$one['categories'], AB_CATS) as $c) echo '<input type="hidden" name="categories[]" value="' . e($c) . '">'; ?>
-    <button class="btn"<?php echo (string)$one['store'] === AB_STORE_OTHER ? ' disabled' : ''; ?>>⭐ Zu meinen Favoriten</button></form></section>
+    <button class="btn"<?php echo (string)$one['store'] === AB_STORE_OTHER ? ' disabled' : ''; ?>>Zu meinen Favoriten</button></form></section>
 <?php endif; ?>
 <?php endif; ?>
 
 <?php elseif ($view === 'share'): ?>
 <?php if (!$share): ?>
-<section class="ab-card sz-xl"><h1>🔒 Liste nicht gefunden</h1><p class="ab-muted">Diese Liste ist privat oder der Link ist nicht mehr gültig.</p></section>
+<section class="ab-card sz-xl"><h1>Liste nicht gefunden</h1><p class="ab-muted">Diese Liste ist privat oder der Link ist nicht mehr gültig.</p></section>
 <?php else: ?>
-<section class="ab-card sz-xl"><h1 data-no-i18n>⭐ <?php echo e($share['name']); ?></h1>
+<section class="ab-card sz-xl"><h1 data-no-i18n><?= gn_ui('stern') ?> <?php echo e($share['name']); ?></h1>
     <p class="ab-muted ab-m0">Geteilte Favoritenliste · <?php echo count($share['items']); ?> Einträge<?php foreach ($share['totals']['sums'] as $c => $s) echo ' · ' . e(ab_money($s, $c === '?' ? '' : $c)); ?></p></section>
 <?php foreach ($share['items'] as $it): ?>
 <article class="ab-card sz-s ab-item"><?php echo $img($it); ?>
@@ -277,9 +277,9 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
     $pvTok = (string)($_SESSION['ab_tok_fav'] ?? ''); unset($_SESSION['ab_tok_fav']);
     $pend = $pvTok !== '' ? ab_pending_get($uid, 'fav', $pvTok) : null; $pv = $pend[1] ?? null; ?>
 <section class="ab-card sz-xl">
-    <div class="ab-row"><div><h1>⭐ Meine Favoriten</h1>
+    <div class="ab-row"><div><h1>Meine Favoriten</h1>
     <p class="ab-muted ab-m0">Produkt-Links von Jinxxy, Gumroad oder Booth einfügen – Name, Bild, Preis und Beschreibung kommen automatisch dazu. Deine Listen sind privat, außer du teilst sie per Link.</p></div>
-    <span class="sp"></span><a class="btn" href="avatarbasen.php">🧩 Community-Datenbank</a><a class="btn" href="avatarbasen.php?fav=1&amp;io=1">⇅ JSON</a></div>
+    <span class="sp"></span><a class="btn" href="avatarbasen.php">Community-Datenbank</a><a class="btn" href="avatarbasen.php?fav=1&amp;io=1">⇅ JSON</a></div>
 </section>
 <nav class="ab-card sz-s" aria-label="Meine Listen"><h2>Listen</h2>
     <ul class="ab-lists"><?php foreach ($lists as $l): ?><li><a href="avatarbasen.php?fav=1&amp;list=<?php echo $l['id']; ?>"<?php echo $l['id'] === $lid && !$io ? ' aria-current="page"' : ''; ?>><span data-no-i18n><?php echo e($l['name']); ?></span> <span class="ab-muted">(<?php echo $l['count']; ?>)</span><?php echo $l['share_id'] ? ' 🔗' : ''; ?></a></li><?php endforeach; ?></ul>
@@ -287,7 +287,7 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
 </nav>
 <?php if ($io): ?>
 <section class="ab-card sz-l"><h2>⇅ JSON-Import / -Export deiner Listen</h2>
-    <p><a class="btn" href="avatarbasen.php?export=fav">⬇ Alle Listen exportieren (<?php echo e(AB_FAV_FORMAT); ?>)</a></p>
+    <p><a class="btn" href="avatarbasen.php?export=fav">Alle Listen exportieren (<?php echo e(AB_FAV_FORMAT); ?>)</a></p>
     <form method="POST" enctype="multipart/form-data" class="ab-form"><input type="hidden" name="action" value="fav_import">
         <label class="ab-wide">JSON-Datei (max. 1 MB, höchstens <?php echo AB_BULK_MAX; ?> Einträge je Import)<input type="file" name="file" accept="application/json,.json"></label>
         <label class="ab-wide">… oder JSON einfügen<textarea name="json" rows="5" spellcheck="false"></textarea></label>
@@ -295,7 +295,7 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
     <?php if ($pv): ?><div class="ab-preview" role="status"><h3>Vorschau</h3><ul>
         <?php foreach ($pv['lists'] as $x) echo '<li><span data-no-i18n>' . e($x['name']) . '</span>: ' . (int)$x['items'] . ' neue Einträge' . ($x['new_list'] ? ' (neue Liste)' : '') . '</li>'; ?>
         <li><?php echo (int)$pv['dups']; ?> schon vorhanden (übersprungen)</li>
-        <?php foreach (array_slice($pv['invalid'], 0, 10) as $iv) echo '<li class="ab-bad">✖ ' . e($iv) . '</li>'; ?></ul>
+        <?php foreach (array_slice($pv['invalid'], 0, 10) as $iv) echo '<li class="ab-bad">' . gn_ui('kreuz') . ' ' . e($iv) . '</li>'; ?></ul>
         <form method="POST"><input type="hidden" name="action" value="fav_import"><input type="hidden" name="confirm" value="1"><input type="hidden" name="tok" value="<?php echo e($pvTok); ?>"><button class="btn btn-gold"<?php echo $frozen ? ' disabled' : ''; ?>>Jetzt importieren</button></form></div><?php endif; ?>
     <h3>Letzte Importe</h3><ul class="ab-imports"><?php foreach (ab_imports_of($uid) as $im): ?><li><?php echo e(date('d.m.Y H:i', (int)$im['ts'])); ?> · <?php echo $im['kind'] === 'json' ? 'JSON' : 'Sammel-Links'; ?> · <?php echo (int)$im['n_new']; ?> neu
         <?php if (!$im['undone']): ?><form method="POST" class="ab-inline" data-confirm="Diesen Import rückgängig machen? Die damit angelegten Einträge werden entfernt."><input type="hidden" name="action" value="fav_import_undo"><input type="hidden" name="iid" value="<?php echo (int)$im['id']; ?>"><button class="btn btn-sm">↶ Rückgängig</button></form><?php else: ?><span class="ab-muted">rückgängig gemacht</span><?php endif; ?></li><?php endforeach; ?></ul>
@@ -307,7 +307,7 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
         <label>Status<?php echo $select('state', AB_STATES, 'wish'); ?></label>
         <label>Plattform<?php echo $select('platform', AB_PLATFORMS, 'unbekannt'); ?></label>
         <fieldset class="ab-wide ab-checks"><legend>Kategorie</legend><?php echo $checks('categories', AB_CATS, []); ?></fieldset>
-        <div class="ab-wide"><button class="btn btn-gold"<?php echo $frozen ? ' disabled' : ''; ?>>⭐ Speichern</button></div>
+        <div class="ab-wide"><button class="btn btn-gold"<?php echo $frozen ? ' disabled' : ''; ?>>Speichern</button></div>
     </form>
     <details class="ab-det"><summary>Mehrere Links auf einmal (eine pro Zeile, höchstens <?php echo AB_BULK_MAX; ?>)</summary>
         <form method="POST" class="ab-form"><input type="hidden" name="action" value="fav_bulk"><input type="hidden" name="list" value="<?php echo $lid; ?>">
@@ -329,17 +329,17 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
         <form method="POST" class="ab-inline"><input type="hidden" name="action" value="list_rename"><input type="hidden" name="list" value="<?php echo $lid; ?>"><label class="ab-sr" for="ab-rn">Name</label><input id="ab-rn" type="text" name="name" maxlength="40" value="<?php echo e($cur['name']); ?>" required><button class="btn btn-sm">Umbenennen</button></form>
         <?php if ($cur['share_id']): $link = (websec_https() ? 'https' : 'http') . '://' . (string)($_SERVER['HTTP_HOST'] ?? 'localhost') . rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/avatarbasen.php'))), '/') . '/avatarbasen.php?s=' . $cur['share_id']; ?>
             <span class="ab-share"><label class="ab-sr" for="ab-sl">Link zum Teilen</label><input id="ab-sl" type="text" readonly value="<?php echo e($link); ?>" data-abs-link><button type="button" class="btn btn-sm" data-copy="#ab-sl">Link kopieren</button></span>
-            <form method="POST" class="ab-inline"><input type="hidden" name="action" value="list_share"><input type="hidden" name="list" value="<?php echo $lid; ?>"><input type="hidden" name="on" value="0"><button class="btn btn-sm">🔒 Wieder privat</button></form>
+            <form method="POST" class="ab-inline"><input type="hidden" name="action" value="list_share"><input type="hidden" name="list" value="<?php echo $lid; ?>"><input type="hidden" name="on" value="0"><button class="btn btn-sm">Wieder privat</button></form>
         <?php else: ?>
-            <form method="POST" class="ab-inline" data-confirm="Liste per Link teilen? Wer den Link kennt, sieht die Einträge (mit Notizen) – nie deinen Namen oder andere Kontodaten."><input type="hidden" name="action" value="list_share"><input type="hidden" name="list" value="<?php echo $lid; ?>"><input type="hidden" name="on" value="1"><button class="btn btn-sm">🔗 Öffentlich teilen</button></form>
+            <form method="POST" class="ab-inline" data-confirm="Liste per Link teilen? Wer den Link kennt, sieht die Einträge (mit Notizen) – nie deinen Namen oder andere Kontodaten."><input type="hidden" name="action" value="list_share"><input type="hidden" name="list" value="<?php echo $lid; ?>"><input type="hidden" name="on" value="1"><button class="btn btn-sm">Öffentlich teilen</button></form>
         <?php endif; ?>
-        <form method="POST" class="ab-inline" data-confirm="Liste mit allen Einträgen löschen?"><input type="hidden" name="action" value="list_delete"><input type="hidden" name="list" value="<?php echo $lid; ?>"><button class="btn btn-sm ab-danger">🗑 Liste löschen</button></form>
+        <form method="POST" class="ab-inline" data-confirm="Liste mit allen Einträgen löschen?"><input type="hidden" name="action" value="list_delete"><input type="hidden" name="list" value="<?php echo $lid; ?>"><button class="btn btn-sm ab-danger">Liste löschen</button></form>
     </div></details>
 </section>
 <?php if (!$items): ?><section class="ab-card sz-xl"><p class="ab-muted ab-m0">Noch nichts in dieser Liste – füge oben einen Link ein.</p></section><?php endif; ?>
 <?php foreach ($items as $it): $fid = (int)$it['id']; ?>
 <?php if ($it['blocked']): ?>
-<article class="ab-card sz-m ab-fav"><p class="ab-change">⚠ Dieser Eintrag ist nicht mehr verfügbar – der Shop oder unsere Prüfung kennzeichnet das Produkt als 18+. Name und Bild werden deshalb nicht mehr angezeigt.</p>
+<article class="ab-card sz-m ab-fav"><p class="ab-change"><?= gn_ui('warnung') ?> Dieser Eintrag ist nicht mehr verfügbar – der Shop oder unsere Prüfung kennzeichnet das Produkt als 18+. Name und Bild werden deshalb nicht mehr angezeigt.</p>
     <form method="POST" class="ab-inline" data-confirm="Aus der Liste entfernen?"><input type="hidden" name="action" value="fav_delete"><input type="hidden" name="list" value="<?php echo $lid; ?>"><input type="hidden" name="fid" value="<?php echo $fid; ?>"><button class="btn btn-sm ab-danger">Entfernen</button></form>
 </article>
 <?php continue; endif; ?>
@@ -348,15 +348,15 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
     <div class="ab-favinfo"><h3 data-no-i18n><?php echo e($it['name']); ?></h3>
     <p class="ab-muted ab-m0"><span data-no-i18n><?php echo e($it['creator_name']); ?></span> · <?php echo e($storeName((string)$it['store'])); ?> · <?php echo e(AB_STATES[$it['state']] ?? ''); ?></p>
     <p class="ab-price"><?php echo e(ab_money($it['price_cents'], (string)$it['currency'])); ?> <?php echo $stars((int)$it['rating']); ?></p>
-    <?php if ($it['cheaper'] || $it['pricier']): ?><p class="ab-change<?php echo $it['cheaper'] ? ' ab-good' : ''; ?>"><?php echo $it['cheaper'] ? '💸 günstiger geworden: ' : '📈 teurer geworden: '; ?><?php echo e(ab_money($it['seen_price_cents'], (string)$it['currency'])); ?> → <?php echo e(ab_money($it['price_cents'], (string)$it['currency'])); ?>
+    <?php if ($it['cheaper'] || $it['pricier']): ?><p class="ab-change<?php echo $it['cheaper'] ? ' ab-good' : ''; ?>"><?php echo $it['cheaper'] ? 'günstiger geworden: ' : 'teurer geworden: '; ?><?php echo e(ab_money($it['seen_price_cents'], (string)$it['currency'])); ?> → <?php echo e(ab_money($it['price_cents'], (string)$it['currency'])); ?>
         <form method="POST" class="ab-inline"><input type="hidden" name="action" value="fav_seen"><input type="hidden" name="list" value="<?php echo $lid; ?>"><input type="hidden" name="fid" value="<?php echo $fid; ?>"><button class="btn btn-sm">OK</button></form></p><?php endif; ?>
-    <?php if (!$it['fetch_ok']): ?><p class="ab-change">⚠ Letzter Abruf fehlgeschlagen: <?php echo e($it['fetch_error']); ?></p><?php endif; ?>
+    <?php if (!$it['fetch_ok']): ?><p class="ab-change"><?= gn_ui('warnung') ?> Letzter Abruf fehlgeschlagen: <?php echo e($it['fetch_error']); ?></p><?php endif; ?>
     <?php echo $badges($it); ?></div></div>
     <?php if ((string)$it['note'] !== ''): ?><p class="ab-text ab-small" data-no-i18n><?php echo e($it['note']); ?></p><?php endif; ?>
     <div class="ab-row ab-actions">
         <a class="btn btn-sm" href="<?php echo e(safe_url((string)$it['url'])); ?>" target="_blank" rel="noopener noreferrer nofollow">Im Store ↗</a>
         <form method="POST" class="ab-inline"><input type="hidden" name="action" value="fav_refresh"><input type="hidden" name="list" value="<?php echo $lid; ?>"><input type="hidden" name="fid" value="<?php echo $fid; ?>"><button class="btn btn-sm" title="Stand: <?php echo e(date('d.m.Y H:i', (int)$it['fetched'])); ?>"<?php echo $frozen ? ' disabled' : ''; ?>>↻ Preis aktualisieren</button></form>
-        <form method="POST" class="ab-inline"><input type="hidden" name="action" value="fav_suggest"><input type="hidden" name="list" value="<?php echo $lid; ?>"><input type="hidden" name="fid" value="<?php echo $fid; ?>"><button class="btn btn-sm"<?php echo $frozen || $it['blocked'] ? ' disabled' : ''; ?>>🧩 Für die Community-Datenbank vorschlagen</button></form>
+        <form method="POST" class="ab-inline"><input type="hidden" name="action" value="fav_suggest"><input type="hidden" name="list" value="<?php echo $lid; ?>"><input type="hidden" name="fid" value="<?php echo $fid; ?>"><button class="btn btn-sm"<?php echo $frozen || $it['blocked'] ? ' disabled' : ''; ?>>Für die Community-Datenbank vorschlagen</button></form>
         <form method="POST" class="ab-inline" data-confirm="Aus der Liste entfernen?"><input type="hidden" name="action" value="fav_delete"><input type="hidden" name="list" value="<?php echo $lid; ?>"><input type="hidden" name="fid" value="<?php echo $fid; ?>"><button class="btn btn-sm ab-danger">Entfernen</button></form>
     </div>
     <details class="ab-det"><summary>Bearbeiten: Notiz, Kategorie, Plattform, Features, Tags, Sterne</summary>
@@ -378,7 +378,7 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
     $queue = ab_mod_queue();
     $pvTok = (string)($_SESSION['ab_tok_db'] ?? ''); unset($_SESSION['ab_tok_db']);
     $pend = $pvTok !== '' ? ab_pending_get($uid, 'db', $pvTok) : null; $pv = $pend[1] ?? null; ?>
-<section class="ab-card sz-xl"><div class="ab-row"><div><h1>🛡 Avatar-Basen: Moderation</h1><p class="ab-muted ab-m0"><?php echo count($queue); ?> Einträge zu prüfen (neue Vorschläge und gemeldete Einträge). Jede Entscheidung wird protokolliert.</p></div>
+<section class="ab-card sz-xl"><div class="ab-row"><div><h1>Avatar-Basen: Moderation</h1><p class="ab-muted ab-m0"><?php echo count($queue); ?> Einträge zu prüfen (neue Vorschläge und gemeldete Einträge). Jede Entscheidung wird protokolliert.</p></div>
     <span class="sp"></span><a class="btn" href="avatarbasen.php">← Datenbank</a></div></section>
 <?php foreach ($queue as $b): $bid = (int)$b['id']; ?>
 <article class="ab-card sz-m ab-fav">
@@ -389,10 +389,10 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
     <?php echo $badges($b); ?>
     <p class="ab-m0"><a href="<?php echo e(safe_url((string)$b['url'])); ?>" target="_blank" rel="noopener noreferrer nofollow" data-no-i18n><?php echo e(mb_strimwidth((string)$b['url'], 0, 70, '…')); ?></a></p></div></div>
     <?php if ((string)$b['description'] !== ''): ?><p class="ab-text ab-small" data-no-i18n><?php echo e(mb_strimwidth((string)$b['description'], 0, 400, ' …')); ?></p><?php endif; ?>
-    <?php foreach ($b['report_list'] as $r) echo '<p class="ab-change">🚩 ' . e(AB_REPORT[$r['reason']] ?? $r['reason']) . ((string)$r['note'] !== '' ? ': <span data-no-i18n>' . e($r['note']) . '</span>' : '') . '</p>'; ?>
+    <?php foreach ($b['report_list'] as $r) echo '<p class="ab-change">' . gn_ui('flagge') . ' ' . e(AB_REPORT[$r['reason']] ?? $r['reason']) . ((string)$r['note'] !== '' ? ': <span data-no-i18n>' . e($r['note']) . '</span>' : '') . '</p>'; ?>
     <form method="POST" class="ab-form"><input type="hidden" name="action" value="mod"><input type="hidden" name="bid" value="<?php echo $bid; ?>">
         <label class="ab-wide">Notiz (optional, sichtbar für die Moderation)<input type="text" name="note" maxlength="300"></label>
-        <div class="ab-wide ab-row"><button class="btn btn-gold" name="do" value="approve"<?php echo $b['blocked'] ? ' disabled' : ''; ?>>✔ Freigeben</button><button class="btn" name="do" value="reject">Ablehnen</button><button class="btn" name="do" value="hide">Ausblenden</button><?php if ($b['reports']): ?><button class="btn" name="do" value="dismiss">Meldungen erledigt</button><?php endif; ?><button class="btn ab-danger" name="do" value="delete">Löschen</button></div></form>
+        <div class="ab-wide ab-row"><button class="btn btn-gold" name="do" value="approve"<?php echo $b['blocked'] ? ' disabled' : ''; ?>>Freigeben</button><button class="btn" name="do" value="reject">Ablehnen</button><button class="btn" name="do" value="hide">Ausblenden</button><?php if ($b['reports']): ?><button class="btn" name="do" value="dismiss">Meldungen erledigt</button><?php endif; ?><button class="btn ab-danger" name="do" value="delete">Löschen</button></div></form>
     <details class="ab-det"><summary>Angaben bearbeiten</summary>
         <form method="POST" class="ab-form"><input type="hidden" name="action" value="mod_edit"><input type="hidden" name="bid" value="<?php echo $bid; ?>">
             <label>Plattform<?php echo $select('platform', AB_PLATFORMS, (string)$b['platform']); ?></label>
@@ -406,13 +406,13 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
 </article>
 <?php endforeach; ?>
 <section class="ab-card sz-xl"><h2>⇅ JSON-Import / -Export der Community-Datenbank</h2>
-    <p><a class="btn" href="avatarbasen.php?export=db">⬇ Freigegebene Einträge exportieren (<?php echo e(AB_DB_FORMAT); ?>)</a> <span class="ab-muted">Format: docs/avatarbasen-json.md</span></p>
+    <p><a class="btn" href="avatarbasen.php?export=db">Freigegebene Einträge exportieren (<?php echo e(AB_DB_FORMAT); ?>)</a> <span class="ab-muted">Format: docs/avatarbasen-json.md</span></p>
     <form method="POST" enctype="multipart/form-data" class="ab-form"><input type="hidden" name="action" value="db_import">
         <label class="ab-wide">JSON-Datei (max. 2 MB)<input type="file" name="file" accept="application/json,.json"></label>
         <label class="ab-wide">… oder JSON einfügen<textarea name="json" rows="5" spellcheck="false"></textarea></label>
         <div class="ab-wide"><button class="btn">Trockenlauf / Vorschau</button></div></form>
     <?php if ($pv): ?><div class="ab-preview" role="status"><h3>Vorschau: <?php echo (int)$pv['new']; ?> neue Einträge, <?php echo count($pv['skipped']); ?> übersprungen</h3><ul>
-        <?php foreach (array_slice($pv['names'], 0, 20) as $nm) echo '<li data-no-i18n>' . e($nm) . '</li>'; foreach (array_slice($pv['skipped'], 0, 20) as $s) echo '<li class="ab-bad">✖ ' . e($s) . '</li>'; ?></ul>
+        <?php foreach (array_slice($pv['names'], 0, 20) as $nm) echo '<li data-no-i18n>' . e($nm) . '</li>'; foreach (array_slice($pv['skipped'], 0, 20) as $s) echo '<li class="ab-bad">' . gn_ui('kreuz') . ' ' . e($s) . '</li>'; ?></ul>
         <?php if ($pv['new']): ?><form method="POST"><input type="hidden" name="action" value="db_import"><input type="hidden" name="confirm" value="1"><input type="hidden" name="tok" value="<?php echo e($pvTok); ?>"><button class="btn btn-gold">Jetzt importieren</button></form><?php endif; ?></div><?php endif; ?>
     <h3>Letzte Importe</h3><ul class="ab-imports"><?php $st = ab_db()->query("SELECT * FROM ab_imports WHERE kind = 'db' ORDER BY id DESC LIMIT 10"); foreach ($st->fetchAll() as $im): ?><li>#<?php echo (int)$im['id']; ?> · <?php echo e(date('d.m.Y H:i', (int)$im['ts'])); ?> · <?php echo (int)$im['n_new']; ?> neu
         <?php if (!$im['undone']): ?><form method="POST" class="ab-inline" data-confirm="Import rückgängig machen? Alle damit angelegten Einträge werden gelöscht."><input type="hidden" name="action" value="db_import_undo"><input type="hidden" name="iid" value="<?php echo (int)$im['id']; ?>"><button class="btn btn-sm">↶ Rückgängig</button></form><?php else: ?><span class="ab-muted">rückgängig gemacht</span><?php endif; ?></li><?php endforeach; ?></ul>

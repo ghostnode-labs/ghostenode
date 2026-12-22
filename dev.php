@@ -30,7 +30,7 @@ if ($u && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 if ($u) { try { $apps = oa_apps((int)$u['id']); } catch (Throwable $e) { $apps = []; } }
 $pub = count(array_filter(mk_load(), fn($p) => mk_latest($p) !== null));
 $pubT = count(array_filter(tm_load(), fn($t) => ($t['status'] ?? '') === 'approved'));
-$ST = ['pending' => '⏳ wartet', 'approved' => '✅ frei', 'rejected' => '⛔ abgelehnt'];
+$ST = ['pending' => 'wartet', 'approved' => 'frei', 'rejected' => 'abgelehnt'];
 $REPO = 'https://github.com/ghostnode-labs/vrc_nexus/blob/main';
 $card = fn(string $ic, string $title, string $text, array $links) => '<article class="dv-card"><h3>' . $ic . ' ' . e($title) . '</h3><p>' . $text . '</p><div class="dv-links">'
     . implode('', array_map(fn($l) => '<a class="btn btn-sm' . (!empty($l[2]) ? ' btn-gold' : '') . '" href="' . e($l[1]) . '"' . (strpos($l[1], 'http') === 0 ? ' target="_blank" rel="noopener"' : '') . '>' . e($l[0]) . '</a>', $links)) . '</div></article>';
@@ -58,13 +58,13 @@ pre.dv{background:rgba(0,0,0,.35);border:1px solid var(--border-color);padding:1
 <body>
 <?php auth_corner(); ?>
 <div class="wrapper dv-wrap">
-    <div class="nav-bar"><a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a><div class="nav-tabs"><a href="api.php" class="nav-tab">📡 API</a><a href="market.php" class="nav-tab">🧩 Marktplatz</a><a href="market.php?type=themes" class="nav-tab">🎨 Themes</a><a href="status.php" class="nav-tab">🩺 Status</a></div></div>
-    <header><div class="dv-eyebrow">GHOST NODE // DEVELOPERS</div><h1>🛠 Entwickler-Portal</h1>
-        <p class="muted">Alles, um mit GhostNode und VRC Nexus zu bauen: Schnittstellen, Plugins, Themes und Webhooks. Regeln für alle: keine 🔞-Inhalte über die API, keine Geheimnisse in Plugins, kein Scraping fremder Konten.</p>
-        <div class="dv-stats"><span>🧩 <?= $pub ?> Plugins im Marktplatz</span><span>🎨 <?= $pubT ?> Themes</span><span>📡 Web-API v1 + v2</span><span>🔏 signierte Webhooks</span></div>
+    <div class="nav-bar"><a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a><div class="nav-tabs"><a href="api.php" class="nav-tab">API</a><a href="market.php" class="nav-tab">Marktplatz</a><a href="market.php?type=themes" class="nav-tab">Themes</a><a href="status.php" class="nav-tab">Status</a></div></div>
+    <header><div class="dv-eyebrow">GHOST NODE // DEVELOPERS</div><h1>Entwickler-Portal</h1>
+        <p class="muted">Alles, um mit GhostNode und VRC Nexus zu bauen: Schnittstellen, Plugins, Themes und Webhooks. Regeln für alle: keine 18+-Inhalte über die API, keine Geheimnisse in Plugins, kein Scraping fremder Konten.</p>
+        <div class="dv-stats"><span><?= gn_ui('puzzle') ?> <?= $pub ?> Plugins im Marktplatz</span><span><?= gn_ui('farbe') ?> <?= $pubT ?> Themes</span><span>Web-API v1 + v2</span><span>signierte Webhooks</span></div>
     </header>
 
-    <section class="dv-sec"><h2>📚 Bausteine</h2>
+    <section class="dv-sec"><h2>Bausteine</h2>
     <div class="dv-grid">
         <?= $card('📡', 'Web-API (PHP)', 'Versionen, News, Marktplatz, eigene Seiten, Kalender, Community – JSON, CORS offen. <b>v2</b> mit Seiten (<code>limit</code>/<code>cursor</code>) und einheitlicher Hülle.', [['Doku', 'api.php#web', true], ['v2', 'api.php#v2'], ['Fehler & Limits', 'api.php#errors']]) ?>
         <?= $card('🖥', 'Client-API (WebSocket)', 'Live-Daten aus der VRC-Nexus-App am PC: Ereignisse abonnieren, Aktionen auslösen – nur lokal, mit App-Schlüssel und Rechten je Verbindung.', [['Doku', 'api.php#client', true], ['Beispiele', 'api.php#client-ex']]) ?>
@@ -78,7 +78,7 @@ pre.dv{background:rgba(0,0,0,.35);border:1px solid var(--border-color);padding:1
         <?= $card('🩺', 'Status-JSON', 'Zustand aller Dienste maschinenlesbar – für eigene Monitore, Bots oder Statusleisten.', [['status.php?api=1', 'status.php?api=1', true], ['Status-Seite', 'status.php']]) ?>
     </div></section>
 
-    <section class="dv-sec"><h2>⚡ Schnellstart</h2>
+    <section class="dv-sec"><h2>Schnellstart</h2>
 <pre class="dv"># Neueste VRC-Nexus-Version (ohne Schlüssel)
 curl "<?= e(mk_base_url()) ?>/api.php/v2/versions/latest"
 
@@ -90,21 +90,21 @@ curl "<?= e(mk_base_url()) ?>/status.php?api=1"</pre>
     </section>
 
     <?php if ($u): ?>
-    <section class="dv-sec"><h2>👤 Meins</h2>
+    <section class="dv-sec"><h2>Meins</h2>
         <div class="dv-grid">
-            <article class="dv-card"><h3>🔑 API-Schlüssel (<?= count($keys) ?>)</h3>
+            <article class="dv-card"><h3>API-Schlüssel (<?= count($keys) ?>)</h3>
                 <?php if ($keys): ?><table class="dv-tbl"><?php foreach (array_slice($keys, 0, 6) as $k): ?><tr><td><?= e($k['name']) ?></td><td><code><?= e($k['prefix']) ?>…</code></td><td class="muted"><?= (int)($k['uses'] ?? 0) ?> Aufrufe</td></tr><?php endforeach; ?></table><?php else: ?><p>Noch keine Schlüssel.</p><?php endif; ?>
                 <div class="dv-links"><a class="btn btn-sm btn-gold" href="api.php#keys">Verwalten</a></div></article>
-            <article class="dv-card"><h3>🧩 Meine Plugins (<?= count($plugins) ?>)</h3>
-                <?php if ($plugins): ?><table class="dv-tbl"><?php foreach ($plugins as $p): $v = end($p['versions']); ?><tr><td><?= e(($v['icon'] ?? '🧩') . ' ' . ($v['name'] ?? $p['id'])) ?></td><td><?= e($v['version'] ?? '') ?></td><td><?= e($ST[$v['status'] ?? ''] ?? '') ?></td><td class="muted">⬇ <?= (int)($p['downloads'] ?? 0) ?></td></tr><?php endforeach; ?></table><?php else: ?><p>Noch keine eingereicht.</p><?php endif; ?>
+            <article class="dv-card"><h3>Meine Plugins (<?= count($plugins) ?>)</h3>
+                <?php if ($plugins): ?><table class="dv-tbl"><?php foreach ($plugins as $p): $v = end($p['versions']); ?><tr><td><?= e(($v['icon'] ?? '🧩') . ' ' . ($v['name'] ?? $p['id'])) ?></td><td><?= e($v['version'] ?? '') ?></td><td><?= e($ST[$v['status'] ?? ''] ?? '') ?></td><td class="muted"><?= gn_ui('herunterladen') ?> <?= (int)($p['downloads'] ?? 0) ?></td></tr><?php endforeach; ?></table><?php else: ?><p>Noch keine eingereicht.</p><?php endif; ?>
                 <div class="dv-links"><a class="btn btn-sm" href="market.php">Marktplatz</a></div></article>
-            <article class="dv-card"><h3>🎨 Meine Themes (<?= count($themes) ?>)</h3>
-                <?php if ($themes): ?><table class="dv-tbl"><?php foreach ($themes as $t): ?><tr><td><?= e($t['name']) ?></td><td><?= e($ST[$t['status']] ?? $t['status']) ?></td><td class="muted">⬇ <?= (int)($t['installs'] ?? 0) ?></td></tr><?php endforeach; ?></table><?php else: ?><p>Noch keine eingereicht.</p><?php endif; ?>
+            <article class="dv-card"><h3>Meine Themes (<?= count($themes) ?>)</h3>
+                <?php if ($themes): ?><table class="dv-tbl"><?php foreach ($themes as $t): ?><tr><td><?= e($t['name']) ?></td><td><?= e($ST[$t['status']] ?? $t['status']) ?></td><td class="muted"><?= gn_ui('herunterladen') ?> <?= (int)($t['installs'] ?? 0) ?></td></tr><?php endforeach; ?></table><?php else: ?><p>Noch keine eingereicht.</p><?php endif; ?>
                 <div class="dv-links"><a class="btn btn-sm" href="market.php?type=themes">Themes</a></div></article>
         </div>
-        <article class="dv-card" id="oauth" style="margin-top:12px"><h3>🔗 Meine OAuth-Apps (<?= count($apps) ?>)</h3>
-            <?php if ($oaErr): ?><p style="color:#ff5d73">⚠ <?= e($oaErr) ?></p><?php endif; ?><?php if ($oaMsg): ?><p>✅ <?= e($oaMsg) ?></p><?php endif; ?>
-            <?php if ($newApp): ?><div style="border:1px solid var(--accent-gold,#f3c262);padding:10px"><b>✅ App angelegt.</b> Client-ID: <code><?= e($newApp[0]['client_id']) ?></code>
+        <article class="dv-card" id="oauth" style="margin-top:12px"><h3>Meine OAuth-Apps (<?= count($apps) ?>)</h3>
+            <?php if ($oaErr): ?><p style="color:#ff5d73"><?= gn_ui('warnung') ?> <?= e($oaErr) ?></p><?php endif; ?><?php if ($oaMsg): ?><p><?= gn_ui('ok') ?> <?= e($oaMsg) ?></p><?php endif; ?>
+            <?php if ($newApp): ?><div style="border:1px solid var(--accent-gold,#f3c262);padding:10px"><b>App angelegt.</b> Client-ID: <code><?= e($newApp[0]['client_id']) ?></code>
                 <?php if ($newApp[1] !== ''): ?><br>Geheimnis (nur jetzt sichtbar – sicher aufbewahren, nie in Apps auf Geräten einbauen): <code><?= e($newApp[1]) ?></code><?php else: ?><br>Öffentliche App: kein Geheimnis, dafür PKCE (S256) Pflicht.<?php endif; ?></div><?php endif; ?>
             <?php if ($apps): ?><table class="dv-tbl"><tr><th>Name</th><th>Client-ID</th><th>Art</th><th>Weiterleitungen</th><th></th></tr><?php foreach ($apps as $a): ?>
                 <tr><td data-no-i18n><?= e($a['name']) ?></td><td><code><?= e($a['client_id']) ?></code></td><td><?= $a['public'] ? 'öffentlich (PKCE)' : 'vertraulich' ?></td><td class="muted" data-no-i18n><?= e(implode(' ', $a['redirects'])) ?></td>
@@ -115,7 +115,7 @@ curl "<?= e(mk_base_url()) ?>/status.php?api=1"</pre>
                 <textarea name="redirects" rows="2" placeholder="Weiterleitungs-Adressen (https://…, eine pro Zeile, höchstens 5)" required></textarea>
                 <input name="homepage" placeholder="Webseite der App (optional, https://…)">
                 <label><input type="checkbox" name="confidential" value="1" checked> Vertraulich (Server mit Geheimnis) – aus für Handy-/Desktop-Apps und Single-Page-Apps</label>
-                <button class="btn btn-gold">➕ App anlegen</button></form>
+                <button class="btn btn-gold">App anlegen</button></form>
         </article>
     </section>
     <?php else: ?><p class="muted" style="margin-top:24px"><a href="admin.php?next=dev.php">Anmelden</a>, um Schlüssel, eigene Plugins und Themes hier zu sehen.</p><?php endif; ?>

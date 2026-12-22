@@ -26,14 +26,14 @@ $majors = [];
 foreach ($rel as $r) { $mj = (int)explode('.', $r['v'])[0]; $majors[$mj] = ($majors[$mj] ?? 0) + 1; }
 $fmt = fn(string $d) => $d ? date('d.m.Y', strtotime($d)) : '';
 $kind = function (string $name): string {
-    if (str_contains($name, 'Watch')) return '⌚ Wear OS';
-    if (str_starts_with($name, 'Nexus-Pet')) return '🐾 Nexus Pet';
-    if (str_contains($name, 'Twitch-Extension')) return '🟣 Twitch-Panel';
-    if (str_ends_with($name, '.apk')) return '📱 Android';
-    if (str_contains($name, 'Setup')) return '🪟 Windows-Installer';
-    if (str_contains($name, 'portable')) return '🪟 Windows portable';
-    if (str_contains($name, 'streamDeck')) return '🎛 Stream Deck';
-    return '📦 ' . $name;
+    if (str_contains($name, 'Watch')) return 'Wear OS';
+    if (str_starts_with($name, 'Nexus-Pet')) return 'Nexus Pet';
+    if (str_contains($name, 'Twitch-Extension')) return 'Twitch-Panel';
+    if (str_ends_with($name, '.apk')) return 'Android';
+    if (str_contains($name, 'Setup')) return 'Windows-Installer';
+    if (str_contains($name, 'portable')) return 'Windows portable';
+    if (str_contains($name, 'streamDeck')) return 'Stream Deck';
+    return '' . $name;
 };
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Changelog · VRC Nexus</title>
 <meta name="description" content="Alle Versionen von VRC Nexus mit Neuerungen und Downloads.">
@@ -73,7 +73,7 @@ body.cl{padding:0;display:block}
 <?php if (!$rel): ?><p class="cl-empty">Die Versionsliste ist gerade nicht erreichbar (GitHub). Bitte später noch einmal – oder direkt auf <a href="https://github.com/<?= CL_REPO ?>/releases" style="color:var(--accent-cyan)">GitHub</a>.</p>
 <?php else: ?>
 <div class="cl-since" id="clSince" data-seen="<?= e($cl_seen) ?>" data-user="<?= $cl_user ? '1' : '' ?>" data-latest="<?= e($rel[0]['v']) ?>" hidden><span id="clSinceT"></span><button type="button" class="cl-chip" id="clOnlyNew">Nur neue zeigen</button></div>
-<div class="cl-tools"><input type="search" id="clQ" placeholder="🔍 Suchen, z. B. „Uhr“, „OSC“, „5.2“ …" aria-label="Changelog durchsuchen">
+<div class="cl-tools"><input type="search" id="clQ" placeholder="Suchen, z. B. „Uhr“, „OSC“, „5.2“ …" aria-label="Changelog durchsuchen">
 <button type="button" class="cl-chip on" data-mj="">Alle</button><?php foreach ($majors as $mj => $n): ?><button type="button" class="cl-chip" data-mj="<?= $mj ?>"><?= $mj ?>.x <small>(<?= $n ?>)</small></button><?php endforeach; ?></div>
 <?php foreach ($rel as $i => $r): [$t, $h] = cl_md($r['body']); $minor = !preg_match('/\.0$/', $r['v']) && !cl_ver_is_date($r['v']); ?>
 <article class="cl-rel<?= $minor ? ' minor' : '' ?>" id="v<?= e($r['v']) ?>" data-v="<?= e($r['v']) ?>" data-mj="<?= (int)explode('.', $r['v'])[0] ?>">

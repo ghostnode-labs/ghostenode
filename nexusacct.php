@@ -132,10 +132,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if ($do === 'service') { set_setting('nexus_service_uid', (string)(int)($_POST['uid'] ?? 0)); $msg = 'Dienst-Konto gespeichert.'; }
         elseif ($do === 'ban' && nx_uid_ok($id)) { nx_db()->prepare('UPDATE nexus_accounts SET banned = ?, nsfw_on = 0 WHERE vrc_id = ?')->execute([empty($_POST['off']) ? 1 : 0, $id]); if (empty($_POST['off'])) nx_db()->prepare('DELETE FROM nexus_devices WHERE vrc_id = ?')->execute([$id]); nw_log('web:' . user_label(), empty($_POST['off']) ? 'Admin: Konto gesperrt' : 'Admin: Konto entsperrt', $id); $msg = 'Gespeichert.'; }
-        elseif ($do === 'recheck' && nx_uid_ok($id)) { $ok = nx_apply_age($id, nx_vrc_user($id)); $msg = $ok ? '✔ Verified 18+ (noch gültig)' : '✖ Keine gültige Freigabe (VRChat meldet keine Verifizierung oder sie wurde noch nicht auf dem Profil bestätigt).'; }
+        elseif ($do === 'recheck' && nx_uid_ok($id)) { $ok = nx_apply_age($id, nx_vrc_user($id)); $msg = $ok ? 'Verified 18+ (noch gültig)' : 'Keine gültige Freigabe (VRChat meldet keine Verifizierung oder sie wurde noch nicht auf dem Profil bestätigt).'; }
         elseif ($do === 'cron') { $msg = nx_cron(20) . ' Konten neu geprüft.'; }
         audit('Nexus-Konten', $do . ' ' . $id, 'info');
-    } catch (NxError $e) { $msg = '⚠ ' . $e->getMessage(); }
+    } catch (NxError $e) { $msg = '' . $e->getMessage(); }
 }
 $svc = nx_service_uid();
 $users = site_db()->query('SELECT id, username FROM users ORDER BY username')->fetchAll(PDO::FETCH_ASSOC);
@@ -166,7 +166,7 @@ $dups = vrc_duplicates();   // Besitzerin 2026-12-11: Altbestand – dieselbe VR
 </head>
 <body>
 <div class="nx-wrap">
-    <h1>🪪 NEXUS-KONTEN</h1>
+    <h1>NEXUS-KONTEN</h1>
     <p class="muted">Zentrales Konto der VRC-Nexus-App (an der VRChat-User-ID; verbunden wird nur über die GhostID-Anmeldung der App – „Mit GhostID verbinden“, eine GhostID je VRChat-Konto). „Verified 18+“ vergibt nur die Person selbst auf ihrem Webseiten-Profil (VRChats eigene Altersverifizierung, gültig <?= (int)(nx_age_valid() / 86400) ?> Tage). Hier kann man nur entziehen (manuell vergeben kann nur die Besitzerin in der Zentrale → Nexus-Konten).</p>
     <?php if ($msg !== ''): ?><p class="nx-msg"><?= e($msg) ?></p><?php endif; ?>
     <section class="nx-sec"><h2>Dienst-Konto für die VRChat-Prüfung</h2>
@@ -188,14 +188,14 @@ $dups = vrc_duplicates();   // Besitzerin 2026-12-11: Altbestand – dieselbe VR
         <div class="nx-card"><table><thead><tr><th>Name</th><th>VRChat-ID</th><th>Verified 18+</th><th>NSFW</th><th>Geräte</th><th>Zuletzt</th><th></th></tr></thead><tbody>
         <?php foreach ($list as $a): $v = nx_verified18($a); ?>
             <tr><td><?= e($a['display_name']) ?><?= $a['banned'] ? ' <span class="bad">gesperrt</span>' : '' ?></td><td><code><?= e($a['vrc_id']) ?></code></td>
-                <td class="<?= $v ? 'ok' : 'bad' ?>"><?= $v ? '✔ bis ' . e($when($a['age_until'])) . (nx_manual_active($a) ? ' (manuell, Besitzerin)' : '') : '✖ ' . e($a['age_status'] ?: '–') ?></td><td><?= $v && $a['nsfw_on'] ? 'an' : 'aus' ?></td>
+                <td class="<?= $v ? 'ok' : 'bad' ?>"><?= $v ? 'bis ' . e($when($a['age_until'])) . (nx_manual_active($a) ? ' (manuell, Besitzerin)' : '') : '' . e($a['age_status'] ?: '–') ?></td><td><?= $v && $a['nsfw_on'] ? 'an' : 'aus' ?></td>
                 <td><?= (int)$a['devs'] ?></td><td><?= e($when($a['last_seen'])) ?></td>
                 <td class="nx-row"><form method="post"><input type="hidden" name="do" value="recheck"><input type="hidden" name="vrc_id" value="<?= e($a['vrc_id']) ?>"><button class="btn">⟳ 18+</button></form>
                     <form method="post"><input type="hidden" name="do" value="ban"><input type="hidden" name="vrc_id" value="<?= e($a['vrc_id']) ?>"><?php if ($a['banned']): ?><input type="hidden" name="off" value="1"><button class="btn">Entsperren</button><?php else: ?><button class="btn" onclick="return confirm('Konto sperren und alle Geräte abmelden?')">Sperren</button><?php endif; ?></form></td></tr>
         <?php endforeach; ?>
         </tbody></table></div>
     </section>
-    <p><a href="admin.php">← Admin-Zentrale</a> · <a href="nexuswarn.php">⚠ Nexus-Warnliste</a></p>
+    <p><a href="admin.php">← Admin-Zentrale</a> · <a href="nexuswarn.php"><?= gn_ui('warnung') ?> Nexus-Warnliste</a></p>
 </div>
 </body>
 </html>

@@ -131,7 +131,7 @@ function live_info(array $p): string {
                 $sm = budget_summary($b['entries'] ?? []);
                 $over = 0;
                 foreach (budget_settings()['limits'] as $c => $l) if (($sm['cats'][$c] ?? 0) > $l) $over++;
-                return ($b['month_name'] ?? '') . ' · Netto ' . eur($sm['net']) . ' €' . ($sm['open'] > 0 ? ' · ' . eur($sm['open']) . ' € offen' : '') . ($over ? ' · ⚠ ' . $over . ' Limit' . ($over > 1 ? 's' : '') . ' überschritten' : '');
+                return ($b['month_name'] ?? '') . ' · Netto ' . eur($sm['net']) . ' €' . ($sm['open'] > 0 ? ' · ' . eur($sm['open']) . ' € offen' : '') . ($over ? ' · ' . $over . ' Limit' . ($over > 1 ? 's' : '') . ' überschritten' : '');
             case 'feed.php':
                 $items = load_json(DATA_DIR . '/cache/feed_cache.json', []);
                 return $items ? count($items) . ' Meldungen · Stand ' . date('H:i', filemtime(DATA_DIR . '/cache/feed_cache.json')) . ' Uhr' : '';
@@ -142,7 +142,7 @@ function live_info(array $p): string {
                 $r = load_linkcheck();
                 if (!$r['checked_at']) return 'noch nicht geprüft';
                 $bad = linkcheck_bad_count($r);   // 🔞 ohne versteckte NSFW-Links
-                return ($bad ? "⚠ $bad kaputte Links" : '✓ alle Links erreichbar') . ' · ' . date('d.m.', (int)$r['checked_at']);
+                return ($bad ? "$bad kaputte Links" : '✓ alle Links erreichbar') . ' · ' . date('d.m.', (int)$r['checked_at']);
             case 'calendar.php':
                 return cal_preview(can('calendar.private') || can('calendar.edit'));
             case 'admin.php':
@@ -293,10 +293,10 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
             </div>
             <div class="dh-actions">
                 <?php if ($user): ?>
-                    <?php if (!$wg_edit): ?><button type="button" class="dh-btn" id="wgCustomize" title="Widgets für dich sortieren und ausblenden (Taste A)">🎛 Anpassen</button><?php endif; ?>
+                    <?php if (!$wg_edit): ?><button type="button" class="dh-btn" id="wgCustomize" title="Widgets für dich sortieren und ausblenden (Taste A)">Anpassen</button><?php endif; ?>
                     <?php if ($can_manage): ?><a href="dashboard.php<?php echo $edit ? '' : '?edit=1'; ?>" class="dh-btn <?php echo $edit ? 'on' : ''; ?>" title="Index bearbeiten (Taste E)"><?php echo $edit ? '✓ Fertig' : '✎ Bearbeiten'; ?></a>
-                    <?php elseif (widgets_can_arrange()): ?><a href="dashboard.php<?php echo $wg_edit ? '' : '?widgets=1'; ?>" class="dh-btn <?php echo $wg_edit ? 'on' : ''; ?>" title="Widgets anordnen"><?php echo $wg_edit ? '✓ Fertig' : '🧩 Widgets'; ?></a><?php endif; ?>
-                    <button type="button" class="dh-btn <?php echo widgets_mine() ? 'on' : ''; ?>" id="wgMine" data-on="<?php echo widgets_mine() ? '1' : '0'; ?>" title="<?php echo widgets_mine() ? 'Eigenes Dashboard aus – wieder die gemeinsame Anordnung zeigen' : 'Eigenes Dashboard: Widgets nur für dich zusammenstellen (Baukasten)'; ?>">🧱 <?php echo widgets_mine() ? 'Mein Dashboard' : 'Baukasten'; ?></button>
+                    <?php elseif (widgets_can_arrange()): ?><a href="dashboard.php<?php echo $wg_edit ? '' : '?widgets=1'; ?>" class="dh-btn <?php echo $wg_edit ? 'on' : ''; ?>" title="Widgets anordnen"><?php echo $wg_edit ? '✓ Fertig' : 'Widgets'; ?></a><?php endif; ?>
+                    <button type="button" class="dh-btn <?php echo widgets_mine() ? 'on' : ''; ?>" id="wgMine" data-on="<?php echo widgets_mine() ? '1' : '0'; ?>" title="<?php echo widgets_mine() ? 'Eigenes Dashboard aus – wieder die gemeinsame Anordnung zeigen' : 'Eigenes Dashboard: Widgets nur für dich zusammenstellen (Baukasten)'; ?>"><?php echo widgets_mine() ? 'Mein Dashboard' : 'Baukasten'; ?></button>
                     <button type="button" class="dh-btn" id="cmdOpen" title="Befehlspalette (Strg+K)">⌘ <kbd>Strg K</kbd></button>
                     <?php if (can('settings.nsfw')): ?>
                         <form method="POST" action="admin.php" class="nsfw-form dh-nsfw">
@@ -305,11 +305,11 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
                             <button type="submit" class="mini-switch <?php echo $show_nsfw ? 'on' : ''; ?>" role="switch" aria-checked="<?php echo $show_nsfw ? 'true' : 'false'; ?>" title="NSFW-Links (nur für Verified 18+) <?php echo $show_nsfw ? 'ausblenden' : 'anzeigen'; ?>"></button>
                         </form>
                     <?php endif; ?>
-                    <?php if (can('admin.access')): ?><a href="admin.php" class="dh-btn ic-only" title="Admin-Zentrale">⚙</a><?php endif; ?>
+                    <?php if (can('admin.access')): ?><a href="admin.php" class="dh-btn ic-only" title="Admin-Zentrale"><?= gn_ui('zahnrad') ?></a><?php endif; ?>
                     <form method="POST" action="admin.php" class="dh-form"><input type="hidden" name="action" value="logout"><button type="submit" class="dh-btn ic-only danger" title="Abmelden">⏻</button></form>
                 <?php else: ?>
                     <button type="button" class="dh-btn" id="cmdOpen" title="Befehlspalette (Strg+K)">⌘ <kbd>Strg K</kbd></button>
-                    <a href="admin.php?next=dashboard.php" class="dh-btn gold">🔒 Anmelden</a>
+                    <a href="admin.php?next=dashboard.php" class="dh-btn gold">Anmelden</a>
                 <?php endif; ?>
             </div>
         </div>
@@ -329,7 +329,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
 
     </header>
 
-    <?php if ($settings['maintenance']): ?><div class="maint-bar">🛠️ Wartungsmodus ist aktiv – Besucher sehen nur den Wartungshinweis.</div><?php endif; ?>
+    <?php if ($settings['maintenance']): ?><div class="maint-bar">Wartungsmodus ist aktiv – Besucher sehen nur den Wartungshinweis.</div><?php endif; ?>
     <?php if (!empty($_GET['msg'])): ?><div class="idx-flash ok"><?php echo e($_GET['msg']); ?></div><?php endif; ?>
     <?php if (!empty($_GET['error'])): ?><div class="idx-flash err"><?php echo e($_GET['error']); ?></div><?php endif; ?>
 
@@ -347,7 +347,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
     <?php if ($wg_layout || $wg_edit): ?>
         <section class="wg-area" id="wgArea" data-group="<?php echo e($wg_prefs['group']); ?>">
             <div class="wg-toolbar">
-                <h2>🧩 Widgets<?php if (widgets_mine()): ?> <small class="wg-mine-tag">Mein Dashboard</small><?php endif; ?></h2>
+                <h2><?= gn_img('marktplatz', 22) ?> Widgets<?php if (widgets_mine()): ?> <small class="wg-mine-tag">Mein Dashboard</small><?php endif; ?></h2>
                 <?php if (count($wg_groups) > 1 && !$wg_edit): ?>
                     <nav class="wg-groups" id="wgGroups" aria-label="Widget-Gruppen">
                         <button type="button" data-g="" class="<?php echo $wg_prefs['group'] === '' ? 'on' : ''; ?>">Alle</button>
@@ -361,12 +361,12 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
             </div>
             <?php if (!$wg_edit && $user): ?>
                 <div class="wg-tray" id="wgTray" hidden>
-                    <div class="wg-tray-head"><b>🎛 Anpassen</b> <span>Widgets am Griff ⠿ ziehen, mit 👁 ausblenden. Wird in deinem Konto gespeichert – auf jedem Gerät.</span></div>
+                    <div class="wg-tray-head"><b>Anpassen</b> <span>Widgets am Griff ⠿ ziehen, mit ausblenden. Wird in deinem Konto gespeichert – auf jedem Gerät.</span></div>
                     <div class="wg-tray-list" id="wgTrayList"></div>
                     <div class="wg-tray-actions">
-                        <a class="btn btn-sm" href="widgets.php?act=prefs_export">⬇ Exportieren</a>
+                        <a class="btn btn-sm" href="widgets.php?act=prefs_export">Exportieren</a>
                         <a class="btn btn-sm" href="widgets.php?act=layout_export" title="Nur die Anordnung (Widgets, Größen, ausgeblendet) – zum Übernehmen in VRC Nexus. Ohne Inhalte.">⇄ Layout für VRC Nexus</a>
-                        <label class="btn btn-sm">⬆ Importieren<input type="file" id="wgImport" accept="application/json,.json" hidden></label>
+                        <label class="btn btn-sm">Importieren<input type="file" id="wgImport" accept="application/json,.json" hidden></label>
                         <button type="button" class="btn btn-sm" id="wgReset">↺ Zurücksetzen</button>
                         <button type="button" class="btn btn-sm btn-gold" id="wgDone">✓ Fertig</button>
                     </div>
@@ -412,7 +412,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
                                         <?php if ($p['hidden']): ?><span class="badge-hid">versteckt</span><?php endif; ?>
                                     </span>
                                     <?php if ($p['description'] !== ''): ?><span class="tile-desc fmt-inline"><?php echo format_inline($p['description'], ['links' => false]); ?></span><?php endif; ?>
-                                    <?php if ($p['locked']): ?><span class="tile-live">🔒 Anmelden zum Öffnen</span>
+                                    <?php if ($p['locked']): ?><span class="tile-live">Anmelden zum Öffnen</span>
                                     <?php elseif ($p['live'] !== ''): ?><span class="tile-live"><?php echo e($p['live']); ?></span><?php endif; ?>
                                 </span>
                                 <span class="tile-arrow"><?php echo $external ? '↗' : '→'; ?></span>
@@ -516,7 +516,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
             <div><label class="field">Name *</label><input type="text" name="name" maxlength="60" required></div>
             <div><label class="field">Icon</label><input type="text" name="icon" maxlength="4" placeholder="📁"></div>
         </div>
-        <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:.85rem"><input type="checkbox" name="members_only" value="1"> 🔒 Nur für Angemeldete – Gäste sehen diese Kategorie gar nicht</label>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:.85rem"><input type="checkbox" name="members_only" value="1"> Nur für Angemeldete – Gäste sehen diese Kategorie gar nicht</label>
         <button type="submit" class="btn btn-gold" style="width: 100%; margin-top: 14px;">Speichern</button>
     </form>
 </div>

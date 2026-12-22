@@ -1,7 +1,7 @@
 <?php
 // Währungsrechner mit Tageskursen der EZB (frankfurter.app, ohne Schlüssel, 6 Std. zwischengespeichert)
-const WG_CUR = ['EUR' => '🇪🇺 Euro', 'USD' => '🇺🇸 US-Dollar', 'GBP' => '🇬🇧 Pfund', 'CHF' => '🇨🇭 Franken', 'JPY' => '🇯🇵 Yen', 'CAD' => '🇨🇦 Kanad. Dollar', 'AUD' => '🇦🇺 Austr. Dollar',
-                'PLN' => '🇵🇱 Złoty', 'CZK' => '🇨🇿 Krone (CZ)', 'SEK' => '🇸🇪 Krone (SE)', 'NOK' => '🇳🇴 Krone (NO)', 'DKK' => '🇩🇰 Krone (DK)', 'TRY' => '🇹🇷 Lira', 'CNY' => '🇨🇳 Yuan', 'KRW' => '🇰🇷 Won', 'HUF' => '🇭🇺 Forint'];
+const WG_CUR = ['EUR' => 'Euro', 'USD' => 'US-Dollar', 'GBP' => 'Pfund', 'CHF' => 'Franken', 'JPY' => 'Yen', 'CAD' => 'Kanad. Dollar', 'AUD' => 'Austr. Dollar',
+                'PLN' => 'Złoty', 'CZK' => 'Krone (CZ)', 'SEK' => 'Krone (SE)', 'NOK' => 'Krone (NO)', 'DKK' => 'Krone (DK)', 'TRY' => 'Lira', 'CNY' => 'Yuan', 'KRW' => 'Won', 'HUF' => 'Forint'];
 return [
     'name' => 'Währungsrechner',
     'icon' => '💱',

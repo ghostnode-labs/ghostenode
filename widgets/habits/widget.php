@@ -25,7 +25,7 @@ return [
         $wd = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
         $h = '<table class="hb"><thead><tr><th></th>';
         for ($i = 6; $i >= 0; $i--) { $ts = strtotime("-$i day"); $h .= '<th class="' . ($i === 0 ? 'today' : '') . '">' . $wd[(int)date('w', $ts)] . '</th>'; }
-        $h .= '<th title="Serie">🔥</th></tr></thead><tbody>';
+        $h .= '<th title="Serie">' . gn_ui('feuer') . '</th></tr></thead><tbody>';
         foreach ($hs as $x) {
             $set = array_flip((array)$x['days']);
             $h .= '<tr><td class="hb-n">' . e($x['icon'] . ' ' . $x['name']) . '<button type="button" class="hb-x" data-wg-action="delete" data-id="' . e($x['id']) . '" title="Entfernen" aria-label="Entfernen">×</button></td>';
@@ -37,7 +37,7 @@ return [
             $h .= '<td class="hb-s" title="Bestwert ' . (int)($x['best'] ?? 0) . '">' . $st . '</td></tr>';
         }
         $h .= '</tbody></table>';
-        if (!$hs) $h = '<div class="wg-empty">Lege ein tägliches Ziel an – z. B. „💧 2 l Wasser“.</div>';
+        if (!$hs) $h = '<div class="wg-empty">Lege ein tägliches Ziel an – z. B. „2 l Wasser“.</div>';
         else {
             $done = count(array_filter($hs, fn($x) => in_array($today, (array)$x['days'], true)));
             $h .= '<div class="wg-muted">Heute ' . $done . ' / ' . count($hs) . ' erledigt' . ($done === count($hs) ? ' 🎉' : '') . '</div>';

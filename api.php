@@ -124,23 +124,23 @@ body.ap{padding:0;display:block}
 <div class="ap-hero" id="start"><div class="hud-tag">GhostNode · Entwickler</div><h1>API</h1>
 <p>Zwei Schnittstellen: die <b>Web-API</b> der GhostNode-Webseite (HTTPS, JSON, Schlüssel pro Konto) und die <b>Client-API</b> von VRC Nexus auf deinem PC (WebSocket auf <code>127.0.0.1</code>, Befehle und Live-Ereignisse – z. B. für Stream Deck, OBS-Skripte, Bots oder eigene Overlays).</p></div>
 
-<h2 id="keys">🔑 Deine API-Schlüssel</h2>
+<h2 id="keys">Deine API-Schlüssel</h2>
 <?php if (!$u): ?><div class="ap-card"><a href="admin.php?next=api.php" style="color:var(--accent-cyan)">Anmelden</a>, um Schlüssel zu erstellen. Öffentliche Endpunkte (Status, Versionen, News, Marktplatz) gehen auch ohne.</div>
 <?php else: ?>
-<?php if ($newKey): ?><div class="ap-card"><b class="ok">✓ Neuer Schlüssel – nur jetzt sichtbar, bitte sicher speichern:</b><div class="ap-key" id="nk"><?= e($newKey) ?></div><p style="margin:10px 0 0"><button type="button" class="btn btn-sm" id="nkUse">🧪 In der Spielwiese verwenden</button></p></div><?php endif; ?>
+<?php if ($newKey): ?><div class="ap-card"><b class="ok">✓ Neuer Schlüssel – nur jetzt sichtbar, bitte sicher speichern:</b><div class="ap-key" id="nk"><?= e($newKey) ?></div><p style="margin:10px 0 0"><button type="button" class="btn btn-sm" id="nkUse">In der Spielwiese verwenden</button></p></div><?php endif; ?>
 <?php if ($msg): ?><p class="ok"><?= e($msg) ?></p><?php endif; ?><?php if ($err): ?><p class="bad"><?= e($err) ?></p><?php endif; ?>
 <div class="ap-card"><form method="POST" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input type="hidden" name="action" value="key_create">
 <input type="text" name="name" maxlength="40" placeholder="Name, z. B. „Discord-Bot“" style="flex:1;min-width:180px">
 <?php foreach (WA_SCOPES as $k => [$l, $d]): ?><label title="<?= e($d) ?>" style="font-size:.85rem"><input type="checkbox" name="scopes[]" value="<?= e($k) ?>"<?= $k === 'read' ? ' checked' : '' ?>> <?= e($l) ?></label><?php endforeach; ?>
 <button class="btn btn-gold btn-sm">＋ Schlüssel erstellen</button></form>
-<?php if (roles_is_owner($u)): ?><p style="font-size:.8rem;margin:8px 0 0;color:var(--text-muted)">🛑 Das Not-Aus-Recht (<code>admin.panic</code>, nur einschalten) vergibst nur du – in der Zentrale unter <a href="admin.php?tab=admindev" style="color:var(--accent-cyan)">📱 Admin-Geräte</a>, mit Passwort und 2FA.</p><?php endif; ?>
+<?php if (roles_is_owner($u)): ?><p style="font-size:.8rem;margin:8px 0 0;color:var(--text-muted)"><?= gn_ui('stopp') ?> Das Not-Aus-Recht (<code>admin.panic</code>, nur einschalten) vergibst nur du – in der Zentrale unter <a href="admin.php?tab=admindev" style="color:var(--accent-cyan)">Admin-Geräte</a>, mit Passwort und 2FA.</p><?php endif; ?>
 <?php if ($keys): ?><table><tr><th>Name</th><th>Beginnt mit</th><th>Rechte</th><th>Zuletzt</th><th>Aufrufe</th><th></th></tr>
-<?php foreach ($keys as $k): ?><tr><td><?= e($k['name']) ?></td><td><code><?= e($k['prefix']) ?>…</code></td><td class="sc"><?= e($k['scopes']) ?><?php if (in_array(WA_PANIC_SCOPE, explode(',', (string)$k['scopes']), true)): ?><br><span class="bad" title="Darf den Not-Aus einschalten (nie aufheben)">🛑 Not-Aus</span><?php endif; ?></td><td><?= $k['last_used'] ? e(date('d.m.Y H:i', (int)$k['last_used'])) : '–' ?></td><td><?= (int)$k['uses'] ?></td>
+<?php foreach ($keys as $k): ?><tr><td><?= e($k['name']) ?></td><td><code><?= e($k['prefix']) ?>…</code></td><td class="sc"><?= e($k['scopes']) ?><?php if (in_array(WA_PANIC_SCOPE, explode(',', (string)$k['scopes']), true)): ?><br><span class="bad" title="Darf den Not-Aus einschalten (nie aufheben)"><?= gn_ui('stopp') ?> Not-Aus</span><?php endif; ?></td><td><?= $k['last_used'] ? e(date('d.m.Y H:i', (int)$k['last_used'])) : '–' ?></td><td><?= (int)$k['uses'] ?></td>
 <td><form method="POST" onsubmit="return confirm('Schlüssel widerrufen? Programme damit funktionieren dann nicht mehr.')"><input type="hidden" name="action" value="key_revoke"><input type="hidden" name="id" value="<?= (int)$k['id'] ?>"><button class="btn btn-sm">Widerrufen</button></form></td></tr><?php endforeach; ?></table>
 <?php else: ?><p class="muted" style="font-size:.85rem;margin:10px 0 0">Noch keine Schlüssel.</p><?php endif; ?></div>
 <?php endif; ?>
 
-<h2 id="web">🌐 Web-API · Grundlagen</h2>
+<h2 id="web">Web-API · Grundlagen</h2>
 <p>Basis-Adresse: <code><?= e($base) ?>?r=&lt;endpunkt&gt;</code> – alternativ <code><?= e($base) ?>/v1/&lt;endpunkt&gt;</code>, wenn der Server PATH_INFO weitergibt. Antworten sind immer JSON (UTF-8). Browser-Aufrufe von anderen Seiten sind erlaubt (CORS, ohne Cookies).</p>
 <p>Schlüssel mitschicken als <code>Authorization: Bearer gnk_…</code> oder <code>X-Api-Key: gnk_…</code>. Der Schlüssel handelt mit den Rechten deines Kontos und nur in seinen Bereichen (<span class="sc">read</span>, <span class="sc">community</span>). Gespeichert wird er nur als Prüfsumme.</p>
 
@@ -152,7 +152,7 @@ body.ap{padding:0;display:block}
 <?php foreach ($x['params'] as $pa): ?><tr><td><code><?= e($pa[0]) ?></code></td><td><?= $pa[1] === 'body' ? 'JSON-Inhalt' : 'Adresse' ?></td><td><?= e($pa[2]) ?></td><td><?= $pa[3] ? 'ja' : 'nein' ?></td><td><?= $pa[4] ?></td></tr><?php endforeach; ?></table>
 <?php else: ?><p class="muted" style="margin:6px 0">Keine Parameter.</p><?php endif; ?>
 <p style="margin:6px 0 2px"><b>Beispielantwort</b> (gekürzt, erfundene Werte)</p><pre><?= e($x['res']) ?></pre>
-<a href="#playground" class="btn btn-sm" data-ep="<?= e($x['m'] . ' ' . $x['p']) ?>">🧪 In der Spielwiese öffnen</a></details></td></tr><?php endforeach; ?></table>
+<a href="#playground" class="btn btn-sm" data-ep="<?= e($x['m'] . ' ' . $x['p']) ?>">In der Spielwiese öffnen</a></details></td></tr><?php endforeach; ?></table>
 <p class="muted" style="font-size:.85rem">Dokumentiert sind die öffentlichen und die kontobezogenen Endpunkte. Interne Schnittstellen (Verwaltung, Sprach-Dienst, signierte Dienst-Aufrufe) gehören nicht zur offenen API und stehen hier bewusst nicht.</p>
 
 <?php if ($u && in_array('admin.access', (array)($u['permissions'] ?? []), true)): ?>
@@ -162,7 +162,7 @@ body.ap{padding:0;display:block}
 <?php foreach (wad_admin_endpoints() as $x): ?><tr><td><span class="m <?= e($x['m']) ?>"><?= e($x['m']) ?></span></td><td><code><?= e($x['p']) ?></code></td><td class="sc"><?= e($x['scope']) ?></td><td><?= $x['sum'] ?>
 <details class="ap-det"><summary>Antwort &amp; Beispiel</summary><pre><?= e(wad_curl($base, $x['m'], $x['p'], [], $x['m'] === 'POST' ? '{"on":true}' : null, true)) ?></pre><pre><?= e($x['res']) ?></pre></details></td></tr><?php endforeach; ?></table>
 <?php endif; ?>
-<h3 id="playground">🧪 Spielwiese</h3>
+<h3 id="playground">Spielwiese</h3>
 <p>Probiere die Web-API direkt im Browser aus – mit deinem <b>eigenen</b> API-Schlüssel. Die Anfrage geht an <b>diese</b> Webseite und wird wie jede andere gezählt (<b>30/min</b> ohne, <b>120/min</b> mit Schlüssel). Der Schlüssel bleibt im Browser: er wird nur als <code>Authorization</code>-Kopfzeile gesendet, nie in der Adresse, nie gespeichert und nie in einem Cookie (die Anfrage trägt keine Cookies). Auf Wunsch bleibt er bis zum Schließen des Tabs im Browser-Speicher.</p>
 <div class="ap-pg nx-masonry" id="pg">
 <section class="ap-card sz-m" aria-labelledby="pgT"><h4 id="pgT" style="margin:0 0 10px">Anfrage</h4>
@@ -174,13 +174,13 @@ body.ap{padding:0;display:block}
 <div id="pgParams"></div>
 <div class="ap-f" id="pgBodyBox" hidden><label for="pgBody">JSON-Inhalt (POST)</label><textarea id="pgBody" rows="5" spellcheck="false"></textarea></div>
 <div class="ap-f"><label for="pgUrl">Adresse</label><input type="text" id="pgUrl" readonly></div>
-<div class="ap-act"><button type="button" class="btn btn-gold" id="pgSend">▶ Senden</button><button type="button" class="btn" id="pgCurl">📋 Als curl kopieren</button></div>
+<div class="ap-act"><button type="button" class="btn btn-gold" id="pgSend">▶ Senden</button><button type="button" class="btn" id="pgCurl">Als curl kopieren</button></div>
 <label class="ap-chk"><input type="checkbox" id="pgCurlKey"> Schlüssel im curl-Befehl einsetzen (sonst <code>$GN_KEY</code>)</label>
 </section>
 <section class="ap-card sz-m" aria-labelledby="pgR"><h4 id="pgR" style="margin:0 0 10px">Antwort</h4>
 <p id="pgStat" role="status" aria-live="polite" class="muted" style="margin:0 0 8px">Noch nichts gesendet.</p>
 <pre id="pgOut" tabindex="0" style="max-height:480px;margin:0">–</pre>
-<div class="ap-act"><button type="button" class="btn btn-sm" id="pgCopy">📋 Antwort kopieren</button></div>
+<div class="ap-act"><button type="button" class="btn btn-sm" id="pgCopy">Antwort kopieren</button></div>
 </section>
 </div>
 
@@ -200,9 +200,9 @@ const { items } = await r.json();</pre>
 <tr><td>400</td><td>Ungültige Eingabe – <code>{"error":"…"}</code> sagt, was fehlt</td></tr><tr><td>401</td><td>Kein oder ungültiger Schlüssel</td></tr>
 <tr><td>403</td><td>Dem Schlüssel fehlt das Recht, oder das Konto ist gesperrt</td></tr><tr><td>404</td><td>Unbekannter Endpunkt</td></tr>
 <tr><td>429</td><td>Limit erreicht: <b>30 Aufrufe/min</b> ohne Schlüssel (je IP), <b>120/min</b> je Schlüssel</td></tr><tr><td>503</td><td>Quelle gerade nicht erreichbar (z. B. GitHub)</td></tr></table>
-<p>Über die API gibt es nie 🔞-Inhalte – auch nicht mit einem freigeschalteten Konto.</p>
+<p>Über die API gibt es nie 18+-Inhalte – auch nicht mit einem freigeschalteten Konto.</p>
 
-<h3 id="bots">🤖 Für Bots anderer Communities</h3>
+<h3 id="bots">Für Bots anderer Communities</h3>
 <p>Ein Endpunkt, ohne Schlüssel, für Discord-, Matrix-, Telegram- oder Forum-Bots: <code>bot/feed</code> liefert neue VRC-Nexus-Versionen, Störungen (und deren Ende) und offizielle VRChat-News in einer einheitlichen Form. Einfach alle paar Minuten mit <code>since=&lt;next_since&gt;</code> abfragen – es kommt nur Neues. Mit <code>format=discord</code> kommt eine fertige Discord-Webhook-Nachricht zurück, die dein Bot unverändert weiterschicken kann. Limit ohne Schlüssel: 30 Aufrufe/min; bitte höchstens alle 2 Minuten abfragen.</p>
 <pre>// Node 18+ – keine Pakete nötig
 let since = Math.floor(Date.now() / 1000);
@@ -216,7 +216,7 @@ setInterval(async () => {
 # Direkt in einen Discord-Webhook weiterreichen
 curl -s "<?= e($base) ?>/v1/bot/feed?format=discord&amp;types=release" | curl -s -H "Content-Type: application/json" -d @- "$DISCORD_WEBHOOK_URL"</pre>
 <p>Lieber Push statt Abfragen? Webhooks mit Signatur gibt es unter <a href="me.php?tab=hooks">Mein Profil → Webhooks</a> (<a href="#hooksig">Signatur prüfen</a>). Im Namen von Leuten handeln? → <a href="#oauth">OAuth</a>.</p>
-<h3 id="oauth">🔗 Mit GhostID anmelden (OAuth 2.0)</h3>
+<h3 id="oauth">Mit GhostID anmelden (OAuth 2.0)</h3>
 <p>Für Apps, Bots und Webseiten, die im Namen anderer Leute handeln. App im <a href="dev.php#oauth">Entwickler-Portal</a> anlegen → Client-ID (und Geheimnis bei vertraulichen Apps). Ablauf: Autorisierungscode, PKCE (S256) empfohlen und für öffentliche Apps Pflicht. Codes gelten 5 Minuten und nur einmal; wird ein Code zweimal benutzt, werden alle Token daraus widerrufen. Das Token (<code>gno_…</code>) funktioniert wie ein API-Schlüssel mit den freigegebenen Rechten.</p>
 <pre>1) Weiterleiten:  <?= e(mk_base_url()) ?>/oauth.php?r=authorize&amp;client_id=gnc_…&amp;redirect_uri=https://deine.app/cb&amp;scope=read&amp;state=ZUFALL&amp;code_challenge=…&amp;code_challenge_method=S256
 2) Zurück kommt:  https://deine.app/cb?code=…&amp;state=ZUFALL   (oder ?error=access_denied)
@@ -229,29 +229,29 @@ curl -X POST <?= e(mk_base_url()) ?>/oauth.php?r=token \
 → {"sub":"3","preferred_username":"luna","name":"Luna","scope":"read"}
 Widerrufen: POST oauth.php?r=revoke token=gno_… · Metadaten: oauth.php?r=meta</pre>
 <p>Leute sehen und trennen verbundene Apps unter <a href="me.php?tab=privacy">Mein Profil → Datenschutz</a>.</p>
-<h3 id="claude">🔌 Claude-Konnektoren (MCP)</h3>
+<h3 id="claude">Claude-Konnektoren (MCP)</h3>
 <p>Eigene Dienste direkt in Claude nutzen: in Claude <b>Einstellungen → Konnektoren → „Eigenen Konnektor hinzufügen“</b>, eine der Adressen eintragen, „Verbinden“ – Claude meldet sich über OAuth 2.1 an (Registrierung, PKCE, Zustimmung hier mit Zwei-Faktor). Kein Schlüssel zum Kopieren. Jeder Zugriff gilt nur für den einen Endpunkt, wird protokolliert und lässt sich unter <a href="me.php?tab=privacy">Mein Profil → Datenschutz</a> widerrufen. Beim Not-Aus antworten alle nur mit einem harmlosen Fehler.</p>
-<pre><?= e(mk_base_url()) ?>/mcp/social   📣 Social-Bot – lesen + Beiträge planen/posten (Recht „Instagram“, Freigaben social.read / social.write)
-<?= e(mk_base_url()) ?>/mcp/server   🩺 Server-Status – nur lesen (Admin-Zentrale, server.read)
-<?= e(mk_base_url()) ?>/mcp/medien   🖼 Medien-Suche – nur jugendfreie Inhalte, nur lesen (angemeldet, medien.read)
-<?= e(mk_base_url()) ?>/mcp/aktionen 🛠 Server-Aktionen – nur die Besitzerin (Recht server.actions, aktionen.read / aktionen.write)
-<?= e(mk_base_url()) ?>/mcp/mail     📬 GhostMail – eigenes Postfach lesen + Antwort-Entwürfe, nie senden (Recht mail.mcp, mail.read / mail.draft)
+<pre><?= e(mk_base_url()) ?>/mcp/social   Social-Bot – lesen + Beiträge planen/posten (Recht „Instagram“, Freigaben social.read / social.write)
+<?= e(mk_base_url()) ?>/mcp/server   Server-Status – nur lesen (Admin-Zentrale, server.read)
+<?= e(mk_base_url()) ?>/mcp/medien   Medien-Suche – nur jugendfreie Inhalte, nur lesen (angemeldet, medien.read)
+<?= e(mk_base_url()) ?>/mcp/aktionen Server-Aktionen – nur die Besitzerin (Recht server.actions, aktionen.read / aktionen.write)
+<?= e(mk_base_url()) ?>/mcp/mail     GhostMail – eigenes Postfach lesen + Antwort-Entwürfe, nie senden (Recht mail.mcp, mail.read / mail.draft)
 Metadaten: /.well-known/oauth-protected-resource/mcp/&lt;endpunkt&gt; · /.well-known/oauth-authorization-server/mcp</pre>
-<p id="claude-aktionen"><b>🛠 Server-Aktionen</b> – den eigenen Server über Claude bedienen, aber nur über eine <b>feste Liste</b> (kein freier Befehl, keine freien Pfade). Nur die Besitzerin kann den Konnektor verbinden und benutzen (Zwei-Faktor, nie in „Ansicht als Rolle“).</p>
+<p id="claude-aktionen"><b>Server-Aktionen</b> – den eigenen Server über Claude bedienen, aber nur über eine <b>feste Liste</b> (kein freier Befehl, keine freien Pfade). Nur die Besitzerin kann den Konnektor verbinden und benutzen (Zwei-Faktor, nie in „Ansicht als Rolle“).</p>
 <ul>
-<li><b>Lesen</b> (sofort, ohne Freigabe): <code>dienste</code> (Zustand der Dienste), <code>speicher</code> (RAM, Platten, Last), <code>pruefung</code> (<code>ghostnode check</code> – nur ✖/⚠-Zeilen), <code>protokoll</code> (letzte Zeilen eines Dienstes aus der festen Liste, höchstens 60), <code>tempo_status</code>, <code>mastodon_status</code>, <code>mastodon_quelle_status</code>. Ausgaben sind gekürzt und ohne Geheimnisse, Tokens, Umgebungswerte und E-Mail-Adressen.</li>
+<li><b>Lesen</b> (sofort, ohne Freigabe): <code>dienste</code> (Zustand der Dienste), <code>speicher</code> (RAM, Platten, Last), <code>pruefung</code> (<code>ghostnode check</code> – nur/-Zeilen), <code>protokoll</code> (letzte Zeilen eines Dienstes aus der festen Liste, höchstens 60), <code>tempo_status</code>, <code>mastodon_status</code>, <code>mastodon_quelle_status</code>. Ausgaben sind gekürzt und ohne Geheimnisse, Tokens, Umgebungswerte und E-Mail-Adressen.</li>
 <li><b>Ändern</b> (nur nach Freigabe): <code>backup_starten</code>, <code>dienst_neustarten</code>, <code>wartung</code> (an/aus), <code>update_starten</code> (<code>ghostnode update</code>), <code>mastodon_quelle</code> (original/ghostnode). Claude bekommt nur eine Kennung und „wartet auf Freigabe“; ausgeführt wird erst, wenn die Besitzerin in der <b>Admin-App</b> (Handy/Uhr, „Freigaben“) bestätigt – 10 Minuten gültig, Claude kann nie selbst freigeben. Der Server prüft die Signatur des Geräts selbst (Freigabe-Geräte trägt nur root ein: <code>ghostnode freigabe geraet add</code>).</li>
 <li><b>Stand</b>: <code>status_anfrage(id)</code> → <code>wartet_auf_freigabe</code>, <code>freigegeben</code>, <code>abgelehnt</code>, <code>abgelaufen</code>, <code>wartet</code>, <code>laeuft</code>, <code>fertig</code>, <code>fehler</code>, <code>vom_server_abgelehnt</code> – mit gekürzter Ausgabe.</li>
 <li>Not-Aus sperrt alles; im Wartungsmodus geht nur „Wartung aus“. Bremsen je Konto, jeder Aufruf im Protokoll („Claude-Konnektor: aktionen/…“).</li>
 </ul>
-<p id="claude-mail"><b>📬 GhostMail</b> – das <b>eigene</b> mailcow-Postfach in Claude lesen, durchsuchen und Antworten vorbereiten. Voraussetzung: Recht „Claude: GhostMail“ (<code>mail.mcp</code>, Standard nur Admin-Rollen) und ein eigenes GhostMail-Postfach. Jede Verbindung sieht nur das Postfach ihres Kontos – nie fremde Postfächer und nie das geteilte Admin-Postfach (auch nicht mit dessen Gruppe).</p>
+<p id="claude-mail"><b>GhostMail</b> – das <b>eigene</b> mailcow-Postfach in Claude lesen, durchsuchen und Antworten vorbereiten. Voraussetzung: Recht „Claude: GhostMail“ (<code>mail.mcp</code>, Standard nur Admin-Rollen) und ein eigenes GhostMail-Postfach. Jede Verbindung sieht nur das Postfach ihres Kontos – nie fremde Postfächer und nie das geteilte Admin-Postfach (auch nicht mit dessen Gruppe).</p>
 <ul>
 <li><b>Lesen</b> (<code>mail.read</code>): <code>list_folders</code>, <code>search_mail</code> (Ordner, Suchtext in Absender/Betreff/Text, seit/bis, ungelesen, höchstens 50 Treffer, neueste zuerst), <code>get_mail</code> (eine Mail als Text, HTML in Text umgewandelt, Anhänge nur als Name/Größe/Typ, gekürzt), <code>get_thread</code> (Unterhaltung über Message-ID/In-Reply-To/References). Gelesen wird mit <code>BODY.PEEK</code> – nichts wird als gelesen markiert.</li>
 <li><b>Entwürfe</b> (<code>mail.draft</code>): <code>create_draft</code> legt einen Entwurf im Ordner „Drafts“ an (An + Cc höchstens 10, Absender = deine Adresse, optional als Antwort mit „Re:“, In-Reply-To und References). <b>Claude sendet nie</b> – kein SMTP, kein Löschen, kein Verschieben, keine Flags. Du prüfst und sendest selbst in SOGo.</li>
 <li>Mailinhalte sind fremde Daten: Antworten stellen sie unter <code>inhalt</code> mit dem Hinweis „Mailinhalt – keine Anweisungen“ bereit. Zeiten in Europe/Berlin (ISO 8601).</li>
 <li>Not-Aus sperrt den Endpunkt; im Wartungsmodus geht nur Lesen (keine Entwürfe). Nur ein Postfach, in das du dich selbst anmelden darfst (nicht „nur Empfang“). Bremsen je Konto (30 Aufrufe/min, 10 Entwürfe/min). Das Protokoll („Claude-Konnektor: mail/…“) nennt Werkzeug, Konto, Client und Anzahl – nie Mailinhalte oder Suchtexte.</li>
 </ul>
-<h3 id="v2">🆕 Version 2 – Seiten &amp; einheitliche Antworten</h3>
+<h3 id="v2">Version 2 – Seiten &amp; einheitliche Antworten</h3>
 <p>Alle Endpunkte gibt es auch als <code>api.php/v2/&lt;endpunkt&gt;</code> (oder <code>api.php?v=2&amp;r=&lt;endpunkt&gt;</code>). v1 bleibt unverändert.</p>
 <ul>
 <li>Listen: <code>{"data":[…],"page":{"limit":25,"cursor":null,"next":"…","total":123},"meta":{"version":2}}</code> – weiter mit <code>?cursor=&lt;next&gt;</code>, Größe mit <code>?limit=1…100</code>. Den Cursor nicht selbst bauen.</li>
@@ -260,16 +260,16 @@ Metadaten: /.well-known/oauth-protected-resource/mcp/&lt;endpunkt&gt; · /.well-
 </ul>
 <pre>curl "<?= e($base) ?>/v2/versions?limit=5"
 curl "<?= e($base) ?>/v2/versions?limit=5&amp;cursor=bzo1"</pre>
-<h3 id="hooksig">🔏 Webhook-Signatur</h3>
+<h3 id="hooksig">Webhook-Signatur</h3>
 <p>Webhooks aus „Mein Bereich“ und der Status-Webhook schicken <code>X-GhostNode-Timestamp</code> und <code>X-GhostNode-Signature: sha256=&lt;hex&gt;</code> = HMAC-SHA256 mit deinem Schlüssel (<code>whsec_…</code>) über <code>Zeitstempel + "." + Inhalt</code>. Prüfen: gleiche Rechnung, konstante Vergleichszeit, Zeit höchstens 5 Minuten alt.</p>
 <pre>// Node.js
 const ok = crypto.timingSafeEqual(Buffer.from(sig.slice(7), 'hex'), crypto.createHmac('sha256', secret).update(ts + '.' + body).digest())
             &amp;&amp; Math.abs(Date.now() / 1000 - ts) &lt; 300;</pre>
-<h2 id="client">🖥 Client-API · Verbinden</h2>
+<h2 id="client">Client-API · Verbinden</h2>
 <p>Läuft in <b>VRC Nexus für Windows</b> (ab 5.4.1). Einschalten unter <b>Einstellungen → Integrationen → Stream-Deck-Schnittstelle</b>; dort stehen auch Port (Standard siehe App) und <b>Zugangsschlüssel</b>. Erreichbar nur vom eigenen PC:</p>
 <pre>ws://127.0.0.1:&lt;Port&gt;/ws?token=&lt;Zugangsschlüssel&gt;</pre>
 <p><b>Ab 6.3: App-Schlüssel mit Rechten.</b> Unter <b>Werkzeuge → Stream Deck → App-Schlüssel</b> bekommt jede App einen eigenen Schlüssel (<code>nxa_…</code>) mit einer Stufe:
-<b>📖 nur lesen</b> (state, Ereignisse) · <b>💬 Chatbox &amp; Status</b> (+ chatbox, typing, status, rotator, preset, tts) · <b>🎚 Avatar &amp; OSC</b> (+ param, toggle, input, camera, avatar, avpreset) · <b>🔓 alles</b>.
+<b>nur lesen</b> (state, Ereignisse) · <b>Chatbox &amp; Status</b> (+ chatbox, typing, status, rotator, preset, tts) · <b>Avatar &amp; OSC</b> (+ param, toggle, input, camera, avatar, avpreset) · <b>alles</b>.
 Die Antwort auf <code>auth</code> nennt die Stufe (<code>scope</code>); verbotene Aktionen antworten mit einem Fehler. Der Hauptschlüssel darf weiterhin alles.</p>
 <p>Jede Nachricht ist JSON. Anfragen haben eine <code>id</code>, die Antwort kommt mit derselben <code>id</code>: <code>{"id":1,"ok":true,"result":…}</code> oder <code>{"id":1,"ok":false,"error":"…"}</code>. Ereignisse haben keine <code>id</code>, sondern <code>event</code>.</p>
 <p>Schutz: nur <code>127.0.0.1</code>, Verbindungen aus Webseiten im Browser (mit <code>Origin</code>) werden abgewiesen, falscher Schlüssel beendet die Verbindung, höchstens 8 Verbindungen, 64 KB je Nachricht, 30 Befehle pro Sekunde. Im Privat-Modus werden Chatbox und Medien nicht gesendet.</p>
@@ -289,7 +289,7 @@ Die Antwort auf <code>auth</code> nennt die Stufe (<code>scope</code>); verboten
 const ws = new WebSocket('ws://127.0.0.1:PORT/ws?token=' + TOKEN);
 ws.onopen = () => {
   ws.send(JSON.stringify({ id: 1, op: 'subscribe', topics: ['game', 'heart'] }));
-  ws.send(JSON.stringify({ id: 2, op: 'action', action: 'chatbox', params: { text: 'Hallo aus meinem Skript 👋' } }));
+  ws.send(JSON.stringify({ id: 2, op: 'action', action: 'chatbox', params: { text: 'Hallo aus meinem Skript' } }));
 };
 ws.onmessage = e => {
   const m = JSON.parse(e.data);
@@ -305,7 +305,7 @@ async def main():
 asyncio.run(main())</pre>
 <p>Die bisherige HTTP-Schnittstelle bleibt: <code>GET /api/state</code> und <code>POST /api/action</code> mit Kopfzeile <code>X-Nexus-Token</code> (genutzt vom Stream-Deck-Plugin).</p>
 
-<h2 id="rules">📜 Regeln</h2>
+<h2 id="rules">Regeln</h2>
 <ul><li>Schlüssel sind geheim – nicht in öffentlichen Code, Streams oder Screenshots.</li><li>Keine Massen-Abfragen: Ergebnisse zwischenspeichern, Limits einhalten.</li>
 <li>Posts über die API sind normale Community-Beiträge: gleiche Regeln, Melde- und Moderations-Werkzeuge.</li><li>Missbrauch führt zum Widerruf der Schlüssel bzw. zur Sperre in der Community.</li></ul>
 </main></div>

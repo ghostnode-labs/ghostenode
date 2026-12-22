@@ -104,23 +104,23 @@ $me = current_user();
     <div class="nav-bar">
         <a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a>
         <div class="nav-tabs">
-            <a href="nexus.php" class="nav-tab">🥽 VRC Nexus</a>
-            <?php if (can('posters.manage') && can('admin.access')): ?><a href="admin.php?tab=posters" class="nav-tab">⚙ Poster-Admin</a><?php endif; ?>
+            <a href="nexus.php" class="nav-tab">VRC Nexus</a>
+            <?php if (can('posters.manage') && can('admin.access')): ?><a href="admin.php?tab=posters" class="nav-tab">Poster-Admin</a><?php endif; ?>
         </div>
     </div>
     <header class="ps-head">
         <div>
             <div class="ps-eyebrow">VRCHAT // POSTER // FESTE BILD-ADRESSEN</div>
-            <h1>🖼️ VRChat-Poster</h1>
+            <h1>VRChat-Poster</h1>
             <p class="muted">Eine Adresse pro Poster – das Bild dahinter tauschst du jederzeit: hochladen (Drag &amp; Drop, Einfügen), per Bildlink oder per FTP. Mit Rotation, Zeitplan, Verlauf und Rechten je Benutzer.</p>
         </div>
         <div class="ps-me" id="psMe"></div>
     </header>
     <?php if ($me): ?>
     <div class="ps-views-nav" role="group" aria-label="Ansicht">
-        <button type="button" class="btn btn-sm on" data-view="slots" aria-pressed="true">🧱 Slots</button>
-        <button type="button" class="btn btn-sm" data-view="plan" aria-pressed="false">🗓 Zeitplan</button>
-        <button type="button" class="btn btn-sm" data-view="stats" aria-pressed="false">📈 Statistik</button>
+        <button type="button" class="btn btn-sm on" data-view="slots" aria-pressed="true">Slots</button>
+        <button type="button" class="btn btn-sm" data-view="plan" aria-pressed="false">Zeitplan</button>
+        <button type="button" class="btn btn-sm" data-view="stats" aria-pressed="false">Statistik</button>
     </div>
     <?php endif; ?>
     <div class="ps-bar" id="psSlotsBar">
@@ -134,7 +134,7 @@ $me = current_user();
     <?php if ($me): ?>
     <div class="ps-v nx-masonry" id="psPlan" hidden>
         <section class="panel sz-xl ps-calp" aria-labelledby="psCalH">
-            <div class="panel-title"><span id="psCalH">// 🗓 Zeitplan-Kalender</span>
+            <div class="panel-title"><span id="psCalH">// Zeitplan-Kalender</span>
                 <span class="ps-calctl">
                     <select id="psCalSlot" aria-label="Slot"><option value="0">Alle Slots</option></select>
                     <span class="ps-seg" role="group" aria-label="Zeitraum"><button type="button" class="btn btn-sm on" data-calmode="month" aria-pressed="true">Monat</button><button type="button" class="btn btn-sm" data-calmode="week" aria-pressed="false">Woche</button></span>
@@ -143,9 +143,9 @@ $me = current_user();
             </div>
             <h3 class="ps-calrange" id="psCalRange" aria-live="polite"></h3>
             <div id="psCal" class="ps-cal"></div>
-            <p class="muted small">Geplante Bilder ziehst du auf einen anderen Tag (Uhrzeit und Dauer bleiben) oder klickst sie an, um sie im Formular zu ändern. Ein Klick auf die Tageszahl plant einen ganzen Tag. ⚠ = Konflikt.</p>
+            <p class="muted small">Geplante Bilder ziehst du auf einen anderen Tag (Uhrzeit und Dauer bleiben) oder klickst sie an, um sie im Formular zu ändern. Ein Klick auf die Tageszahl plant einen ganzen Tag. = Konflikt.</p>
         </section>
-        <section class="panel sz-m" aria-labelledby="psConfH"><div class="panel-title"><span id="psConfH">// ⚠ Konflikte &amp; Hinweise</span></div><div id="psConf" class="ps-conf"></div></section>
+        <section class="panel sz-m" aria-labelledby="psConfH"><div class="panel-title"><span id="psConfH">// Konflikte &amp; Hinweise</span></div><div id="psConf" class="ps-conf"></div></section>
         <section class="panel sz-m" aria-labelledby="psPlanH"><div class="panel-title"><span id="psPlanH">// ＋ Bild einplanen</span></div>
             <form id="psPlanForm" class="ps-form">
                 <label>Slot<select name="slot" id="psPlSlot" required></select></label>
@@ -160,7 +160,7 @@ $me = current_user();
     </div>
     <div class="ps-v nx-masonry" id="psStats" hidden>
         <section class="panel sz-xl" aria-labelledby="psStH">
-            <div class="panel-title"><span id="psStH">// 📈 Abrufe je Tag</span>
+            <div class="panel-title"><span id="psStH">// Abrufe je Tag</span>
                 <span class="ps-calctl"><select id="psStSlot" aria-label="Slot"><option value="0">Alle meine Slots</option></select>
                 <select id="psStDays" aria-label="Zeitraum"><option value="7">7 Tage</option><option value="30" selected>30 Tage</option><option value="90">90 Tage</option></select></span>
             </div>
@@ -169,7 +169,7 @@ $me = current_user();
             <details class="ps-sttbl"><summary>Als Tabelle anzeigen</summary><div id="psStTable" class="tbl-wrap"></div></details>
             <p class="muted small">Gezählt wird nur eine Zahl je Slot und Tag – keine IP-Adressen, keine Benutzerdaten. „Aus VRChat“ erkennt die Webseite am Programm-Kennzeichen des Unity-Bildladers (Schätzung).</p>
         </section>
-        <section class="panel sz-m" aria-labelledby="psStTopH"><div class="panel-title"><span id="psStTopH">// 🏆 Meiste Abrufe</span></div><div id="psStTop"></div></section>
+        <section class="panel sz-m" aria-labelledby="psStTopH"><div class="panel-title"><span id="psStTopH">// Meiste Abrufe</span></div><div id="psStTop"></div></section>
         <section class="panel sz-m" aria-labelledby="psStIdxH"><div class="panel-title"><span id="psStIdxH">// # Feste Adressen (?i=N)</span></div><div id="psStIdx"></div></section>
     </div>
     <?php endif; ?>

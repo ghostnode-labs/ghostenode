@@ -19,14 +19,14 @@ return [
         $cur = null;
         foreach ($notes as $n) if ($n['id'] === $open) $cur = $n;
         $h = '<div class="nb"><div class="nb-side"><form class="nb-add" data-wg-action="new"><input type="text" name="title" maxlength="80" placeholder="Neue Notiz …" required><button class="btn btn-sm">＋</button></form>';
-        if (count($notes) > 4) $h .= '<input type="search" class="nb-find" placeholder="🔍 Suchen …" aria-label="Notizen durchsuchen">';
+        if (count($notes) > 4) $h .= '<input type="search" class="nb-find" placeholder="Suchen …" aria-label="Notizen durchsuchen">';
         $h .= '<ul class="nb-list">';
         foreach (array_slice($notes, 0, max(3, (int)$w->cfg['limit'])) as $n)
             $h .= '<li class="' . ($n['id'] === $open ? 'on' : '') . '" data-find="' . e(mb_strtolower($n['title'] . ' ' . mb_substr($n['text'], 0, 400))) . '"><button type="button" data-wg-action="open" data-id="' . e($n['id']) . '">' . (!empty($n['pin']) ? '📌 ' : '') . e($n['title']) . '</button></li>';
         $h .= '</ul>' . (count($notes) > (int)$w->cfg['limit'] ? '<div class="wg-muted">+' . (count($notes) - (int)$w->cfg['limit']) . ' weitere (Suche nutzen)</div>' : '') . '</div><div class="nb-main">';
         if (!$cur) $h .= '<div class="wg-empty">Noch keine Notiz – links eine anlegen. Nur du siehst sie.</div>';
         else {
-            $h .= '<div class="nb-head"><b>' . e($cur['title']) . '</b><span><button type="button" class="ic" data-wg-action="pin" data-id="' . e($cur['id']) . '" title="' . (!empty($cur['pin']) ? 'Lösen' : 'Anheften') . '">📌</button>'
+            $h .= '<div class="nb-head"><b>' . e($cur['title']) . '</b><span><button type="button" class="ic" data-wg-action="pin" data-id="' . e($cur['id']) . '" title="' . (!empty($cur['pin']) ? 'Lösen' : 'Anheften') . '"></button>'
                 . '<button type="button" class="ic nb-edit" title="Bearbeiten">✎</button><button type="button" class="ic danger" data-wg-action="delete" data-id="' . e($cur['id']) . '" data-confirm="Notiz löschen?" title="Löschen">✕</button></span></div>'
                 . '<div class="fmt nb-text">' . ($cur['text'] !== '' ? format_text($cur['text']) : '<span class="wg-muted">Leer – ✎ zum Schreiben.</span>') . '</div>'
                 . '<form class="nb-form" data-wg-action="save" hidden><input type="hidden" name="id" value="' . e($cur['id']) . '"><input type="text" name="title" maxlength="80" value="' . e($cur['title']) . '">'

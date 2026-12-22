@@ -937,14 +937,14 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
         <div class="nav-bar">
             <a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a>
             <div class="nav-tabs">
-                <a href="admin.php" class="nav-tab" title="Mein Konto">⚙ <?php echo e(user_label()); ?></a>
-                <a href="budget.php" class="nav-tab <?php echo ($view_mode === 'active') ? 'active' : ''; ?>">📊 Übersicht</a>
-                <a href="budget.php?view=stats" class="nav-tab <?php echo ($view_mode === 'stats') ? 'active' : ''; ?>">📈 Statistik</a>
-                <a href="budget.php?view=plan" class="nav-tab <?php echo ($view_mode === 'plan') ? 'active' : ''; ?>">🎯 Planung</a>
-                <a href="budget.php?view=bank" class="nav-tab <?php echo ($view_mode === 'bank') ? 'active' : ''; ?>">🏦 Bank-Sync<?php echo ob_connected($ob) ? ' ●' : ''; ?></a>
-                <a href="budget.php?view=import" class="nav-tab <?php echo ($view_mode === 'import') ? 'active' : ''; ?>">📄 CSV-Import</a>
-                <a href="budget.php?view=templates" class="nav-tab <?php echo ($view_mode === 'templates') ? 'active' : ''; ?>">🔁 Fix &amp; Abos</a>
-                <a href="budget.php?view=archive" class="nav-tab <?php echo ($view_mode === 'archive' || $selected_archive) ? 'active' : ''; ?>">🗄 Archiv</a>
+                <a href="admin.php" class="nav-tab" title="Mein Konto"><?= gn_ui('zahnrad') ?> <?php echo e(user_label()); ?></a>
+                <a href="budget.php" class="nav-tab <?php echo ($view_mode === 'active') ? 'active' : ''; ?>">Übersicht</a>
+                <a href="budget.php?view=stats" class="nav-tab <?php echo ($view_mode === 'stats') ? 'active' : ''; ?>">Statistik</a>
+                <a href="budget.php?view=plan" class="nav-tab <?php echo ($view_mode === 'plan') ? 'active' : ''; ?>">Planung</a>
+                <a href="budget.php?view=bank" class="nav-tab <?php echo ($view_mode === 'bank') ? 'active' : ''; ?>">Bank-Sync<?php echo ob_connected($ob) ? ' ●' : ''; ?></a>
+                <a href="budget.php?view=import" class="nav-tab <?php echo ($view_mode === 'import') ? 'active' : ''; ?>">CSV-Import</a>
+                <a href="budget.php?view=templates" class="nav-tab <?php echo ($view_mode === 'templates') ? 'active' : ''; ?>">Fix &amp; Abos</a>
+                <a href="budget.php?view=archive" class="nav-tab <?php echo ($view_mode === 'archive' || $selected_archive) ? 'active' : ''; ?>">Archiv</a>
             </div>
         </div>
 
@@ -957,7 +957,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                     <div class="bd-sub"><?php echo $sum['count']; ?> Buchungen<?php if ($is_now): ?> · noch <?php echo $days_left; ?> Tag<?php echo $days_left === 1 ? '' : 'e'; ?> im Monat<?php endif; ?></div>
                 </div>
                 <div class="bd-headacts">
-                    <button type="button" class="btn btn-sm bd-privacy" title="Beträge verbergen (Taste P)">👁 Privat</button>
+                    <button type="button" class="btn btn-sm bd-privacy" title="Beträge verbergen (Taste P)">Privat</button>
                     <a href="budget.php?export=csv" class="btn btn-sm" title="Für Excel / LibreOffice">↓ CSV</a>
                 </div>
             </header>
@@ -968,12 +968,12 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                     <span>🏦 <?php echo e($ob['aspsp']['name'] ?? 'Bank'); ?> verbunden
                         <?php foreach ($ob['accounts'] as $acc): if (empty($acc['sync']) || !$acc['balance']) continue; ?> &bull; Kontostand <strong class="money"><?php echo eur($acc['balance']['amount']); ?> <?php echo e($acc['balance']['currency']); ?></strong><?php endforeach; ?>
                         &bull; Abgleich <?php echo $ob['last_sync'] ? e(date('d.m. H:i', (int)$ob['last_sync'])) : 'noch nie'; ?>
-                        <?php if ($ob_auto_error): ?> &bull; <span style="color: var(--accent-red);" title="<?php echo e($ob_auto_error); ?>">⚠ Auto-Abgleich fehlgeschlagen</span><?php endif; ?>
+                        <?php if ($ob_auto_error): ?> &bull; <span style="color: var(--accent-red);" title="<?php echo e($ob_auto_error); ?>">Auto-Abgleich fehlgeschlagen</span><?php endif; ?>
                     </span>
                     <form method="POST" style="margin: 0;"><input type="hidden" name="ob_action" value="sync"><input type="hidden" name="back" value="active"><button type="submit" class="btn btn-sm">⟳ Abgleichen</button></form>
                 </div>
             <?php elseif ($ob['session_id'] !== '' && !ob_connected($ob)): ?>
-                <div class="ob-bar warn"><span>🏦 Die Bank-Freigabe ist abgelaufen.</span><a href="budget.php?view=bank" class="btn btn-sm">Erneuern</a></div>
+                <div class="ob-bar warn"><span>Die Bank-Freigabe ist abgelaufen.</span><a href="budget.php?view=bank" class="btn btn-sm">Erneuern</a></div>
             <?php endif; ?>
 
             <?php
@@ -986,15 +986,15 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
             };
             ?>
             <div class="bd-kpis">
-                <div class="bd-kpi inc"><span class="k">💼 Einnahmen</span><b class="money">+<?php echo eur($sum['income']); ?> €</b><?php echo $delta($sum['income'], $prev_sum['income'] ?? null, true); ?>
+                <div class="bd-kpi inc"><span class="k">Einnahmen</span><b class="money">+<?php echo eur($sum['income']); ?> €</b><?php echo $delta($sum['income'], $prev_sum['income'] ?? null, true); ?>
                     <?php if ($sum['open_income'] > 0): ?><small>davon offen <span class="money"><?php echo eur($sum['open_income']); ?> €</span></small><?php endif; ?></div>
-                <div class="bd-kpi exp"><span class="k">💸 Ausgaben</span><b class="money">−<?php echo eur($sum['expense']); ?> €</b><?php echo $delta($sum['expense'], $prev_sum['expense'] ?? null, false); ?>
+                <div class="bd-kpi exp"><span class="k">Ausgaben</span><b class="money">−<?php echo eur($sum['expense']); ?> €</b><?php echo $delta($sum['expense'], $prev_sum['expense'] ?? null, false); ?>
                     <small>fix <span class="money"><?php echo eur($sum['fixed'] + $sum['subs']); ?> €</span> · variabel <span class="money"><?php echo eur($sum['other']); ?> €</span></small></div>
-                <div class="bd-kpi <?php echo $sum['net'] >= 0 ? 'net' : 'neg'; ?>"><span class="k">⚖ Netto</span><b class="money"><?php echo ($sum['net'] >= 0 ? '+' : '−') . eur(abs($sum['net'])); ?> €</b>
+                <div class="bd-kpi <?php echo $sum['net'] >= 0 ? 'net' : 'neg'; ?>"><span class="k">Netto</span><b class="money"><?php echo ($sum['net'] >= 0 ? '+' : '−') . eur(abs($sum['net'])); ?> €</b>
                     <small><?php echo $sum['rate'] !== null ? 'Sparquote ' . $sum['rate'] . ' %' . ($bs['savings_target'] ? ' (Ziel ' . (int)$bs['savings_target'] . ' %)' : '') : 'keine Einnahmen erfasst'; ?></small></div>
-                <div class="bd-kpi <?php echo $sum['open'] > 0 ? 'open' : ''; ?>"><span class="k">⏳ Noch offen</span><b class="money"><?php echo eur($sum['open']); ?> €</b><small><?php echo count(array_filter($data['entries'], function ($x) { return ($x['status'] ?? '') === 'Offen' && ($x['section'] ?? '') !== 'income'; })); ?> Posten zu zahlen</small></div>
+                <div class="bd-kpi <?php echo $sum['open'] > 0 ? 'open' : ''; ?>"><span class="k">Noch offen</span><b class="money"><?php echo eur($sum['open']); ?> €</b><small><?php echo count(array_filter($data['entries'], function ($x) { return ($x['status'] ?? '') === 'Offen' && ($x['section'] ?? '') !== 'income'; })); ?> Posten zu zahlen</small></div>
                 <?php if ($per_day !== null): ?>
-                    <div class="bd-kpi day"><span class="k">📆 Pro Tag übrig</span><b class="money"><?php echo eur($per_day); ?> €</b><small><?php echo $sum['net'] < 0 ? '⚠ der Monat liegt im Minus' : 'für die restlichen ' . $days_left . ' Tage'; ?></small></div>
+                    <div class="bd-kpi day"><span class="k">Pro Tag übrig</span><b class="money"><?php echo eur($per_day); ?> €</b><small><?php echo $sum['net'] < 0 ? 'der Monat liegt im Minus' : 'für die restlichen ' . $days_left . ' Tage'; ?></small></div>
                 <?php endif; ?>
             </div>
 
@@ -1021,7 +1021,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                             <?php foreach ($bs['limits'] as $cat => $lim): $spent = $sum['cats'][$cat] ?? 0; $p = $lim > 0 ? $spent / $lim * 100 : 0; ?>
                                 <div class="bd-limit"><div class="bd-limit-top"><span><?php echo budget_cat_icon($cat) . ' ' . e($cat); ?></span><span class="money"><?php echo eur($spent); ?> / <?php echo eur($lim); ?> €</span></div>
                                     <div class="bd-bar"><i class="<?php echo $p >= 100 ? 'over' : ($p >= 80 ? 'warn' : ''); ?>" style="width: <?php echo min(100, round($p)); ?>%"></i></div>
-                                    <small><?php echo $p >= 100 ? '⚠ um ' . eur($spent - $lim) . ' € überschritten' : 'noch ' . eur($lim - $spent) . ' € frei'; ?></small></div>
+                                    <small><?php echo $p >= 100 ? 'um ' . eur($spent - $lim) . ' € überschritten' : 'noch ' . eur($lim - $spent) . ' € frei'; ?></small></div>
                             <?php endforeach; ?>
                         </div>
                     <?php endif; ?>
@@ -1046,7 +1046,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                     <?php if (!$bs['limits'] && !$upcoming && !$bs['goals']): ?>
                         <div class="panel bd-tip">
                             <div class="panel-title"><span>// Tipp</span></div>
-                            <p>Unter <a href="budget.php?view=plan">🎯 Planung</a> kannst du <b>Limits pro Kategorie</b> (z. B. Lebensmittel 300 €) und <b>Sparziele</b> anlegen.
+                            <p>Unter <a href="budget.php?view=plan">Planung</a> kannst du <b>Limits pro Kategorie</b> (z. B. Lebensmittel 300 €) und <b>Sparziele</b> anlegen.
                                Gib Fixkosten &amp; Abos einen <b>Fälligkeitstag</b>, dann erscheinen sie hier unter „Demnächst“.</p>
                         </div>
                     <?php endif; ?>
@@ -1058,10 +1058,10 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                 <form method="POST" autocomplete="off">
                     <div class="bd-addgrid">
                         <select name="section" id="new_section" aria-label="Bereich">
-                            <option value="other" selected>🛍️ Ausgabe</option>
-                            <option value="income">💼 Einnahme</option>
-                            <option value="fixed">🏠 Fixkosten (einmalig)</option>
-                            <option value="subs">🔁 Abo (einmalig)</option>
+                            <option value="other" selected>Ausgabe</option>
+                            <option value="income">Einnahme</option>
+                            <option value="fixed">Fixkosten (einmalig)</option>
+                            <option value="subs">Abo (einmalig)</option>
                         </select>
                         <input type="text" name="title" id="new_title" placeholder="Bezeichnung, z. B. REWE" required aria-label="Bezeichnung">
                         <input type="number" step="0.01" min="0.01" name="amount" placeholder="Betrag €" inputmode="decimal" required aria-label="Betrag">
@@ -1075,7 +1075,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
             <datalist id="catList"><?php foreach ($known_cats as $c): ?><option value="<?php echo e($c); ?>"><?php endforeach; ?></datalist>
 
             <div class="bd-toolbar" role="search">
-                <input type="search" id="bdSearch" placeholder="🔎 Suchen (Titel, Notiz, Kategorie) – Taste /" aria-label="Buchungen durchsuchen">
+                <input type="search" id="bdSearch" placeholder="Suchen (Titel, Notiz, Kategorie) – Taste /" aria-label="Buchungen durchsuchen">
                 <select id="bdCat" aria-label="Kategorie"><option value="">Alle Kategorien</option><?php foreach (array_keys($sum['cats']) as $c): ?><option value="<?php echo e($c); ?>"><?php echo budget_cat_icon($c) . ' ' . e($c); ?></option><?php endforeach; ?></select>
                 <select id="bdStatus" aria-label="Status"><option value="">Alle</option><option value="open">nur offen</option><option value="done">nur erledigt</option></select>
                 <select id="bdSort" aria-label="Sortierung"><option value="date-desc">Neueste zuerst</option><option value="date-asc">Älteste zuerst</option><option value="amount-desc">Betrag ↓</option><option value="amount-asc">Betrag ↑</option><option value="title">Name A–Z</option></select>
@@ -1115,7 +1115,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                                         <?php if (!$is_done): ?><span class="badge open"><?php echo $sec_key === 'income' ? 'Erwartet' : 'Offen'; ?></span><?php endif; ?>
                                         <?php if (!empty($entry['template_id'])): ?><span title="Automatisch aus Vorlage übernommen">↻ Vorlage</span><?php endif; ?>
                                         <?php $imp = !empty($entry['import_key']) || preg_match('/^(CSV-Import|Bank-Sync)/', (string)($entry['docs'] ?? '')); ?>
-                                        <?php if ($imp): ?><span title="<?php echo e($entry['docs'] ?? ''); ?>"><?php echo strpos((string)($entry['import_key'] ?? ''), 'eb_') === 0 || strpos((string)($entry['docs'] ?? ''), 'Bank-Sync') === 0 ? '🏦 Bank' : '📄 CSV'; ?></span><?php endif; ?>
+                                        <?php if ($imp): ?><span title="<?php echo e($entry['docs'] ?? ''); ?>"><?php echo strpos((string)($entry['import_key'] ?? ''), 'eb_') === 0 || strpos((string)($entry['docs'] ?? ''), 'Bank-Sync') === 0 ? '🏦 Bank' : 'CSV'; ?></span><?php endif; ?>
                                     </div>
                                     <?php if (!empty($entry['docs']) && !$imp): ?><div class="bd-enote"><?php echo e($entry['docs']); ?></div><?php endif; ?>
                                 </div>
@@ -1123,9 +1123,9 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                                 <div class="bd-eacts">
                                     <form method="POST"><input type="hidden" name="entry_id" value="<?php echo e($entry['id']); ?>"><button type="submit" name="toggle_status" class="bd-iconbtn <?php echo $is_done ? 'ok' : 'warn'; ?>" title="<?php echo $is_done ? 'Als offen markieren' : ($sec_key === 'income' ? 'Als erhalten markieren' : 'Als bezahlt markieren'); ?>"><?php echo $is_done ? '✓' : '○'; ?></button></form>
                                     <button type="button" class="bd-iconbtn" title="Bearbeiten" data-entry="<?php echo e(json_encode(['id' => $entry['id'], 'section' => $sec_key, 'title' => $entry['title'], 'amount' => $entry['amount'], 'category' => $cat, 'status' => $is_done ? 'Erledigt' : 'Offen', 'docs' => $entry['docs'] ?? '', 'date' => $ts ? date('Y-m-d', $ts) : ''], JSON_UNESCAPED_UNICODE)); ?>">✎</button>
-                                    <button type="button" class="bd-iconbtn" title="Regel für ähnliche Buchungen" data-rule="<?php echo e(json_encode(['match' => budget_merchant($entry['title']) ?: $entry['title'], 'category' => $cat, 'section' => $sec_key], JSON_UNESCAPED_UNICODE)); ?>">⚙</button>
+                                    <button type="button" class="bd-iconbtn" title="Regel für ähnliche Buchungen" data-rule="<?php echo e(json_encode(['match' => budget_merchant($entry['title']) ?: $entry['title'], 'category' => $cat, 'section' => $sec_key], JSON_UNESCAPED_UNICODE)); ?>"></button>
                                     <form method="POST"><input type="hidden" name="b_action" value="duplicate_entry"><input type="hidden" name="entry_id" value="<?php echo e($entry['id']); ?>"><button type="submit" class="bd-iconbtn" title="Duplizieren (heute)">⧉</button></form>
-                                    <form method="POST" data-confirm="<?php echo e('„' . $entry['title'] . '“ wirklich löschen?'); ?>"><input type="hidden" name="entry_id" value="<?php echo e($entry['id']); ?>"><button type="submit" name="delete_entry" class="bd-iconbtn bad" title="Löschen">🗑</button></form>
+                                    <form method="POST" data-confirm="<?php echo e('„' . $entry['title'] . '“ wirklich löschen?'); ?>"><input type="hidden" name="entry_id" value="<?php echo e($entry['id']); ?>"><button type="submit" name="delete_entry" class="bd-iconbtn bad" title="Löschen"><?= gn_ui('loeschen') ?></button></form>
                                 </div>
                             </div>
                         <?php endforeach; ?>
@@ -1136,7 +1136,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
             <div class="bd-footer">
                 <form method="POST" data-confirm="Alle importierten Buchungen (CSV &amp; Bank) mit deinen Regeln und der automatischen Erkennung neu einordnen?">
                     <input type="hidden" name="b_action" value="recategorize"><input type="hidden" name="back" value="budget.php">
-                    <button type="submit" class="btn btn-sm" title="Kategorie und Bereich importierter Buchungen neu erkennen">🪄 Kategorien neu erkennen</button>
+                    <button type="submit" class="btn btn-sm" title="Kategorie und Bereich importierter Buchungen neu erkennen">Kategorien neu erkennen</button>
                 </form>
                 <div class="archive-section">
                     <div>
@@ -1164,7 +1164,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                     <form method="POST">
                         <input type="hidden" name="entry_id" id="ee_entry_id">
                         <div class="bd-2col">
-                            <div><label class="bd-label">Bereich</label><select name="section" id="ee_section"><option value="income">💼 Einnahmen</option><option value="fixed">🏠 Fixkosten</option><option value="subs">🔁 Abos</option><option value="other">🛍️ Sonstige</option></select></div>
+                            <div><label class="bd-label">Bereich</label><select name="section" id="ee_section"><option value="income">Einnahmen</option><option value="fixed">Fixkosten</option><option value="subs">Abos</option><option value="other">Sonstige</option></select></div>
                             <div><label class="bd-label">Status</label><select name="status" id="ee_status"><option value="Erledigt">Bezahlt / Erhalten</option><option value="Offen">Offen</option></select></div>
                         </div>
                         <label class="bd-label">Bezeichnung</label><input type="text" name="title" id="ee_title" required>
@@ -1189,7 +1189,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                         <label class="bd-label">Wenn der Text enthält</label><input type="text" name="match" id="rm_match" required minlength="2">
                         <div class="bd-2col">
                             <div><label class="bd-label">dann Kategorie</label><input type="text" name="category" id="rm_category" list="catList"></div>
-                            <div><label class="bd-label">und Bereich</label><select name="section" id="rm_section"><option value="">unverändert</option><option value="fixed">🏠 Fixkosten</option><option value="subs">🔁 Abos</option><option value="other">🛍️ Sonstige</option><option value="skip">🚫 nicht übernehmen (Import)</option></select></div>
+                            <div><label class="bd-label">und Bereich</label><select name="section" id="rm_section"><option value="">unverändert</option><option value="fixed">Fixkosten</option><option value="subs">Abos</option><option value="other">Sonstige</option><option value="skip">nicht übernehmen (Import)</option></select></div>
                         </div>
                         <label class="bd-label">Umbenennen in (optional)</label><input type="text" name="rename" placeholder="z. B. Tanken HEM">
                         <p class="bd-sub">Gilt für alle künftigen CSV-Importe und den Bank-Sync – und wird gleich auf passende Buchungen dieses Monats angewendet.</p>
@@ -1324,7 +1324,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                             <li>Im Control Panel unter <em>API applications</em> eine neue App anlegen: Umgebung <strong>Production</strong>, Name z. B. „Mein Budget“.</li>
                             <li>Als <strong>Redirect URL</strong> genau diese Adresse eintragen:
                                 <div class="ob-copy"><code id="obRedirect"><?php echo e(ob_redirect_url()); ?></code><button type="button" class="btn btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('obRedirect').textContent); this.textContent='✓ Kopiert';">Kopieren</button></div>
-                                <?php if (strpos(ob_redirect_url(), 'https://') !== 0): ?><span style="color: var(--accent-red);">⚠ Deine Seite läuft ohne HTTPS – Banken verlangen eine https-Adresse. Bitte HTTPS beim Hoster aktivieren.</span><?php endif; ?>
+                                <?php if (strpos(ob_redirect_url(), 'https://') !== 0): ?><span style="color: var(--accent-red);"><?= gn_ui('warnung') ?> Deine Seite läuft ohne HTTPS – Banken verlangen eine https-Adresse. Bitte HTTPS beim Hoster aktivieren.</span><?php endif; ?>
                             </li>
                             <li>„Register“ klicken – dein Browser lädt eine Datei <code>xxxxxxxx-xxxx-….pem</code> herunter (der Dateiname ist die Application-ID).</li>
                             <li>Bei der App auf <strong>„Activate by linking accounts“</strong> klicken und dein Revolut-Konto verknüpfen (schaltet den kostenlosen Privatmodus frei).</li>
@@ -1377,7 +1377,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                         <p class="ob-hint" style="margin-top: 0;">Du wirst zu Enable Banking und dann zu <?php echo e($ob['aspsp']['name']); ?> weitergeleitet. Dort bestätigst du den Lesezugriff
                             (bei Revolut meist in der App). Danach kommst du automatisch hierher zurück und die Umsätze des Monats werden übernommen.
                             Die Freigabe gilt bis zu <?php echo (int)min(180, floor(($ob['aspsp']['max'] ?? 7776000) / 86400)); ?> Tage und muss dann erneuert werden (PSD2-Vorgabe).</p>
-                        <form method="POST"><input type="hidden" name="ob_action" value="connect"><button type="submit" class="btn btn-gold" style="font-size: 0.95rem; padding: 14px 26px;">🏦 Jetzt mit <?php echo e($ob['aspsp']['name']); ?> verbinden</button></form>
+                        <form method="POST"><input type="hidden" name="ob_action" value="connect"><button type="submit" class="btn btn-gold" style="font-size: 0.95rem; padding: 14px 26px;">Jetzt mit <?php echo e($ob['aspsp']['name']); ?> verbinden</button></form>
                     </div>
                 <?php endif; ?>
             <?php endif; ?>
@@ -1412,14 +1412,14 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
             $subs_month = array_sum(array_map('budget_tpl_monthly', $fix_subs_data['subs']));
             ?>
             <div class="bd-kpis">
-                <div class="bd-kpi exp"><span class="k">📌 Fix + Abos / Monat</span><b class="money"><?php echo eur($tpl_month); ?> €</b><small><?php echo $tpl_n; ?> Vorlagen (Jahresbeiträge anteilig)</small></div>
-                <div class="bd-kpi"><span class="k">📅 Pro Jahr</span><b class="money"><?php echo eur($tpl_month * 12); ?> €</b><small>davon Abos <span class="money"><?php echo eur($subs_month * 12); ?> €</span></small></div>
-                <?php if ($sum['income'] > 0): ?><div class="bd-kpi"><span class="k">⚖ Anteil am Einkommen</span><b><?php echo round($tpl_month / $sum['income'] * 100); ?> %</b><small>gemessen an <?php echo e($data['month_name']); ?></small></div><?php endif; ?>
+                <div class="bd-kpi exp"><span class="k">Fix + Abos / Monat</span><b class="money"><?php echo eur($tpl_month); ?> €</b><small><?php echo $tpl_n; ?> Vorlagen (Jahresbeiträge anteilig)</small></div>
+                <div class="bd-kpi"><span class="k">Pro Jahr</span><b class="money"><?php echo eur($tpl_month * 12); ?> €</b><small>davon Abos <span class="money"><?php echo eur($subs_month * 12); ?> €</span></small></div>
+                <?php if ($sum['income'] > 0): ?><div class="bd-kpi"><span class="k">Anteil am Einkommen</span><b><?php echo round($tpl_month / $sum['income'] * 100); ?> %</b><small>gemessen an <?php echo e($data['month_name']); ?></small></div><?php endif; ?>
             </div>
 
             <?php if ($recurring): ?>
                 <div class="panel bd-suggest">
-                    <div class="panel-title"><span>// 💡 Wiederkehrende Zahlungen erkannt</span></div>
+                    <div class="panel-title"><span>// Wiederkehrende Zahlungen erkannt</span></div>
                     <p class="bd-sub">Diese Ausgaben kamen in mehreren Monaten mit ähnlichem Betrag vor – vielleicht ein Abo? Als Vorlage angelegt, werden sie jeden Monat automatisch eingeplant und beim Bank-Sync abgeglichen.</p>
                     <?php foreach ($recurring as $r): ?>
                         <div class="bd-sugg"><span><b><?php echo e($r['title']); ?></b><small><?php echo $r['months']; ?> Monate · Ø <span class="money"><?php echo eur($r['amount']); ?> €</span></small></span>
@@ -1581,7 +1581,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
             <!-- ================= STATISTIK ================= -->
             <header class="bd-head"><div><div class="hud-tag">System // Financial Analytics</div><h1>Statistik</h1>
                 <div class="bd-sub"><?php echo count($history); ?> Monat<?php echo count($history) === 1 ? '' : 'e'; ?> ausgewertet (Archiv + aktueller Monat)</div></div>
-                <div class="bd-headacts"><button type="button" class="btn btn-sm bd-privacy">👁 Privat</button></div></header>
+                <div class="bd-headacts"><button type="button" class="btn btn-sm bd-privacy">Privat</button></div></header>
             <?php
             $all = array_map(function ($h) { return budget_summary($h['entries']) + ['name' => $h['name'], 'current' => $h['current']]; }, $history);
             $closed = array_values(array_filter($all, function ($x) { return !$x['current']; })) ?: $all;
@@ -1607,7 +1607,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                 <div class="bd-kpi inc"><span class="k">Ø Einnahmen</span><b class="money"><?php echo eur($avg('income')); ?> €</b><small>pro Monat</small></div>
                 <div class="bd-kpi exp"><span class="k">Ø Ausgaben</span><b class="money"><?php echo eur($avg('expense')); ?> €</b><small>davon fix <span class="money"><?php echo eur($avg('fixed') + $avg('subs')); ?> €</span></small></div>
                 <div class="bd-kpi net"><span class="k">Ø Netto</span><b class="money"><?php echo eur($avg('net')); ?> €</b><small>Summe aller Monate <span class="money"><?php echo eur(array_sum(array_column($all, 'net'))); ?> €</span></small></div>
-                <div class="bd-kpi day"><span class="k">🏆 Bester Monat</span><b><?php echo e($best[0]['name'] ?? '–'); ?></b><small class="money"><?php echo isset($best[0]) ? eur($best[0]['net']) . ' € netto' : ''; ?></small></div>
+                <div class="bd-kpi day"><span class="k">Bester Monat</span><b><?php echo e($best[0]['name'] ?? '–'); ?></b><small class="money"><?php echo isset($best[0]) ? eur($best[0]['net']) . ' € netto' : ''; ?></small></div>
             </div>
             <div class="panel"><div class="panel-title"><span>// Einnahmen &amp; Ausgaben pro Monat</span><span class="bd-legend inline"><span class="inc">Einnahmen</span><span class="fx">Fix + Abos</span><span class="ot">Sonstige</span><span class="netl">Netto</span></span></div>
                 <div id="monthChart" class="bd-chart"></div></div>
@@ -1637,13 +1637,13 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
         <?php elseif ($view_mode === 'plan'): ?>
             <!-- ================= PLANUNG ================= -->
             <header class="bd-head"><div><div class="hud-tag">System // Budget Planner</div><h1>Planung</h1><div class="bd-sub">Limits, Sparziele und Regeln für automatische Kategorien</div></div>
-                <div class="bd-headacts"><button type="button" class="btn btn-sm bd-privacy">👁 Privat</button></div></header>
+                <div class="bd-headacts"><button type="button" class="btn btn-sm bd-privacy">Privat</button></div></header>
             <?php if ($ob_message): ?><div class="ob-msg <?php echo e($ob_message[0]); ?>"><?php echo e($ob_message[1]); ?></div><?php endif; ?>
             <datalist id="catList"><?php foreach ($known_cats as $c): ?><option value="<?php echo e($c); ?>"><?php endforeach; ?></datalist>
 
             <div class="bd-grid" id="limits">
                 <div class="panel">
-                    <div class="panel-title"><span>// 🚦 Kategorie-Limits (pro Monat)</span></div>
+                    <div class="panel-title"><span>// Kategorie-Limits (pro Monat)</span></div>
                     <?php if (!$bs['limits']): ?><div class="empty-msg">Noch keine Limits.</div><?php endif; ?>
                     <?php foreach ($bs['limits'] as $cat => $lim): $spent = $sum['cats'][$cat] ?? 0; $p = $lim > 0 ? $spent / $lim * 100 : 0; $avg_c = 0; $nm = 0;
                         foreach ($history as $h) if (!$h['current']) { $nm++; foreach ($h['entries'] as $e) if (($e['section'] ?? '') !== 'income' && ($e['category'] ?? '') === $cat) $avg_c += (float)$e['amount']; } ?>
@@ -1659,7 +1659,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                         <input type="text" name="category" list="catList" placeholder="Kategorie, z. B. Lebensmittel" required><input type="number" step="1" min="1" name="amount" placeholder="Limit €" required><button class="btn btn-gold btn-sm">Setzen</button></form>
                 </div>
                 <div class="panel">
-                    <div class="panel-title"><span>// 🐷 Sparquote</span></div>
+                    <div class="panel-title"><span>// Sparquote</span></div>
                     <p class="bd-sub">Wie viel Prozent deiner Einnahmen möchtest du jeden Monat übrig behalten? Wird in der Übersicht beim Netto angezeigt.</p>
                     <form method="POST" class="bd-rowform"><input type="hidden" name="b_action" value="savings_target"><input type="number" name="percent" min="0" max="100" value="<?php echo (int)$bs['savings_target']; ?>"><span>%</span><button class="btn btn-sm">Speichern</button></form>
                     <?php if ($sum['income'] > 0 && $bs['savings_target']): $goal_amt = $sum['income'] * $bs['savings_target'] / 100; ?>
@@ -1670,7 +1670,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
             </div>
 
             <div class="panel" id="goals">
-                <div class="panel-title"><span>// 🎯 Sparziele</span><button type="button" class="btn btn-gold btn-sm" data-goal="{}">＋ Neues Ziel</button></div>
+                <div class="panel-title"><span>// Sparziele</span><button type="button" class="btn btn-gold btn-sm" data-goal="{}">＋ Neues Ziel</button></div>
                 <?php if (!$bs['goals']): ?><div class="empty-msg">Noch keine Sparziele – z. B. „Eurofurence 2027“, „Neuer PC“, „Notgroschen“.</div><?php endif; ?>
                 <div class="bd-goals">
                     <?php foreach ($bs['goals'] as $g): $gp = $g['target'] > 0 ? min(100, $g['saved'] / $g['target'] * 100) : 0;
@@ -1681,7 +1681,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                             <div class="bd-goalinfo">
                                 <b><?php echo e($g['name']); ?></b>
                                 <div class="money"><?php echo eur($g['saved']); ?> € von <?php echo eur($g['target']); ?> € · <?php echo round($gp); ?> %</div>
-                                <small><?php if ($rest <= 0): ?>🎉 Ziel erreicht!<?php elseif ($g['deadline']): ?>bis <?php echo e(date('d.m.Y', strtotime($g['deadline']))); ?> · noch <?php echo $months; ?> Monat<?php echo $months === 1 ? '' : 'e'; ?> → <b class="money"><?php echo eur($rest / $months); ?> €/Monat</b><?php else: ?>noch <span class="money"><?php echo eur($rest); ?> €</span><?php endif; ?></small>
+                                <small><?php if ($rest <= 0): ?>Ziel erreicht!<?php elseif ($g['deadline']): ?>bis <?php echo e(date('d.m.Y', strtotime($g['deadline']))); ?> · noch <?php echo $months; ?> Monat<?php echo $months === 1 ? '' : 'e'; ?> → <b class="money"><?php echo eur($rest / $months); ?> €/Monat</b><?php else: ?>noch <span class="money"><?php echo eur($rest); ?> €</span><?php endif; ?></small>
                                 <form method="POST" class="bd-rowform">
                                     <input type="hidden" name="b_action" value="goal_move"><input type="hidden" name="goal_id" value="<?php echo e($g['id']); ?>">
                                     <input type="number" step="0.01" min="0.01" name="amount" placeholder="Betrag €" required><input type="text" name="note" placeholder="Notiz">
@@ -1692,7 +1692,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                             </div>
                             <div class="bd-goalacts">
                                 <button type="button" class="bd-iconbtn" title="Bearbeiten" data-goal="<?php echo e(json_encode(['goal_id' => $g['id'], 'name' => $g['name'], 'icon' => $g['icon'], 'target' => $g['target'], 'deadline' => $g['deadline']], JSON_UNESCAPED_UNICODE)); ?>">✎</button>
-                                <form method="POST" data-confirm="<?php echo e('Sparziel „' . $g['name'] . '“ löschen?'); ?>"><input type="hidden" name="b_action" value="goal_delete"><input type="hidden" name="goal_id" value="<?php echo e($g['id']); ?>"><button class="bd-iconbtn bad" title="Löschen">🗑</button></form>
+                                <form method="POST" data-confirm="<?php echo e('Sparziel „' . $g['name'] . '“ löschen?'); ?>"><input type="hidden" name="b_action" value="goal_delete"><input type="hidden" name="goal_id" value="<?php echo e($g['id']); ?>"><button class="bd-iconbtn bad" title="Löschen"><?= gn_ui('loeschen') ?></button></form>
                             </div>
                         </div>
                     <?php endforeach; ?>
@@ -1700,14 +1700,14 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
             </div>
 
             <div class="panel" id="rules">
-                <div class="panel-title"><span>// 🪄 Regeln für Kategorien</span>
+                <div class="panel-title"><span>// Regeln für Kategorien</span>
                     <form method="POST" class="bd-inline" data-confirm="Alle importierten Buchungen des aktuellen Monats neu einordnen?"><input type="hidden" name="b_action" value="recategorize"><input type="hidden" name="back" value="budget.php?view=plan#rules"><button class="btn btn-sm">Auf aktuellen Monat anwenden</button></form></div>
                 <p class="bd-sub">Regeln gelten beim CSV-Import und Bank-Sync und haben Vorrang vor der automatischen Erkennung (die schon Supermärkte, Tankstellen, Streaming, Gaming, Lieferdienste usw. kennt).
-                   Schnell anlegen: in der Übersicht bei einer Buchung auf ⚙ klicken.</p>
+                   Schnell anlegen: in der Übersicht bei einer Buchung auf klicken.</p>
                 <form method="POST" class="bd-rulegrid"><input type="hidden" name="b_action" value="rule_save"><input type="hidden" name="apply" value="1">
                     <input type="text" name="match" placeholder="Text enthält … (z. B. instant-gaming)" required minlength="2">
                     <input type="text" name="category" list="catList" placeholder="→ Kategorie">
-                    <select name="section"><option value="">Bereich unverändert</option><option value="fixed">🏠 Fixkosten</option><option value="subs">🔁 Abos</option><option value="other">🛍️ Sonstige</option><option value="skip">🚫 beim Import ignorieren</option></select>
+                    <select name="section"><option value="">Bereich unverändert</option><option value="fixed">Fixkosten</option><option value="subs">Abos</option><option value="other">Sonstige</option><option value="skip">beim Import ignorieren</option></select>
                     <input type="text" name="rename" placeholder="umbenennen (optional)">
                     <button class="btn btn-gold btn-sm">Speichern</button>
                 </form>
@@ -1715,8 +1715,8 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                     <div class="bd-tablewrap"><table class="bd-table"><thead><tr><th>Text enthält</th><th>Kategorie</th><th>Bereich</th><th>Umbenennen</th><th></th></tr></thead><tbody>
                         <?php foreach ($bs['rules'] as $r): ?>
                             <tr><td><code><?php echo e($r['match']); ?></code></td><td><?php echo $r['category'] !== '' ? budget_cat_icon($r['category']) . ' ' . e($r['category']) : '–'; ?></td>
-                                <td><?php echo e(['' => '–', 'income' => 'Einnahmen', 'fixed' => 'Fixkosten', 'subs' => 'Abos', 'other' => 'Sonstige', 'skip' => '🚫 ignorieren'][$r['section']] ?? $r['section']); ?></td><td><?php echo e($r['rename'] ?: '–'); ?></td>
-                                <td><form method="POST" class="bd-inline"><input type="hidden" name="b_action" value="rule_delete"><input type="hidden" name="rule_id" value="<?php echo e($r['id']); ?>"><button class="bd-iconbtn bad" title="Löschen">🗑</button></form></td></tr>
+                                <td><?php echo e(['' => '–', 'income' => 'Einnahmen', 'fixed' => 'Fixkosten', 'subs' => 'Abos', 'other' => 'Sonstige', 'skip' => 'ignorieren'][$r['section']] ?? $r['section']); ?></td><td><?php echo e($r['rename'] ?: '–'); ?></td>
+                                <td><form method="POST" class="bd-inline"><input type="hidden" name="b_action" value="rule_delete"><input type="hidden" name="rule_id" value="<?php echo e($r['id']); ?>"><button class="bd-iconbtn bad" title="Löschen"><?= gn_ui('loeschen') ?></button></form></td></tr>
                         <?php endforeach; ?>
                     </tbody></table></div>
                 <?php else: ?><div class="empty-msg">Noch keine eigenen Regeln.</div><?php endif; ?>

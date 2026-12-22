@@ -53,7 +53,7 @@ body.ds{padding:0;display:block}
 <main class="wrapper ds-wrap" id="main">
 <div class="ds-grid nx-masonry">
 <section class="gn-card sz-xl">
-    <h1>🎨 Design-System</h1>
+    <h1>Design-System</h1>
     <p class="muted">Webseite und VRC Nexus teilen dieselben Design-Tokens (Farben je Thema, Schrift, Abstände, Ecken, Fokus, Bewegung) und dieselben Bausteine.
         Eine Quelle: <code>tokens.json</code> (Version <?php echo e($tok['version']); ?>, <code>sha256 <?php echo e($sha); ?>…</code>) – daraus entstehen die CSS-Variablen <code>--gn-*</code> in beiden Projekten.
         Was du hier siehst, ist echt: jede Karte nutzt die Klassen aus <code>components.css</code>. Oben im Menü kannst du das Thema wechseln.</p>
@@ -104,7 +104,7 @@ body.ds{padding:0;display:block}
 
 <section class="gn-card sz-m" aria-labelledby="ds-empty">
     <h2 class="gn-card-h" id="ds-empty">Leerer Zustand &amp; Hinweis</h2>
-    <div class="gn-empty"><span class="gn-empty-i" aria-hidden="true">🗂</span><b>Noch nichts hier</b><span>Sobald du etwas speicherst, erscheint es an dieser Stelle.</span><button type="button" class="gn-btn gn-btn-sm" data-ds-toast="Das ist ein Hinweis (Toast).">Hinweis zeigen</button></div>
+    <div class="gn-empty"><span class="gn-empty-i" aria-hidden="true"><?= gn_ui('ordner') ?></span><b>Noch nichts hier</b><span>Sobald du etwas speicherst, erscheint es an dieser Stelle.</span><button type="button" class="gn-btn gn-btn-sm" data-ds-toast="Das ist ein Hinweis (Toast).">Hinweis zeigen</button></div>
     <p class="muted"><code>.gn-empty</code> · <code>.gn-toast</code> (schwebt unten rechts, <code>role="status"</code>)</p>
 </section>
 
@@ -145,7 +145,7 @@ body.ds{padding:0;display:block}
 <section class="gn-card sz-xl" aria-labelledby="ds-wl">
     <h2 class="gn-card-h" id="ds-wl">Widget-Layout teilen (Webseite ⇄ App)</h2>
     <p class="muted">Dashboard und App-Startseite verstehen dieselbe Datei <code>ghostnode-widget-layout</code>: nur Widget-Kennung, Größe und „ausgeblendet“ – nie Inhalte oder persönliche Daten.
-        Webseite: Dashboard → 🎛 Anpassen → „⇄ Layout für VRC Nexus“ bzw. „⬆ Importieren“. App: Start → ✏️ Anpassen → „⇄ Layout“.</p>
+        Webseite: Dashboard → Anpassen → „⇄ Layout für VRC Nexus“ bzw. „Importieren“. App: Start → Anpassen → „⇄ Layout“.</p>
     <pre class="ds-pre"><?php echo e((string)json_encode($example, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)); ?></pre>
 </section>
 </div>

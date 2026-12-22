@@ -241,13 +241,13 @@ $norm = fn(string $s) => mb_strtolower(trim((string)preg_replace('/^\s*(?:(?:re|
 $thread = [];
 foreach ($list as $r) { $k = $norm((string)$r['subject']); if ($k !== '') $thread[$k] = ($thread[$k] ?? 0) + 1; }
 $pct = min(100, (int)round($cnt['bytes'] * 100 / $capBytes));
-$nav = [['eingang', '📥 Posteingang', $cnt['unread'], true, false]];
-foreach ($folders as $f) $nav[] = ['f' . (int)$f['id'], '📁 ' . (string)$f['name'], (int)$f['unread'], true, true];
-if (mail_enabled()) $nav[] = ['gesendet', '📤 Gesendet', 0, false, false];
-$nav[] = ['spam', '🚫 Spam', $cnt['spam'], false, false];
-$nav[] = ['papierkorb', '🗑 Papierkorb', $cnt['trash'], false, false];
-if ($box === '') $nav[] = ['filter', '⚙ Filter', 0, false, false];
-if ($box === '' && mp_enabled()) $nav[] = ['programme', '📱 Mail-Programm', 0, false, false];
+$nav = [['eingang', 'Posteingang', $cnt['unread'], true, false]];
+foreach ($folders as $f) $nav[] = ['f' . (int)$f['id'], '' . (string)$f['name'], (int)$f['unread'], true, true];
+if (mail_enabled()) $nav[] = ['gesendet', 'Gesendet', 0, false, false];
+$nav[] = ['spam', 'Spam', $cnt['spam'], false, false];
+$nav[] = ['papierkorb', 'Papierkorb', $cnt['trash'], false, false];
+if ($box === '') $nav[] = ['filter', 'Filter', 0, false, false];
+if ($box === '' && mp_enabled()) $nav[] = ['programme', 'Mail-Programm', 0, false, false];
 $appPw = $_SESSION['pf_apppw'] ?? null; unset($_SESSION['pf_apppw']);   // neues App-Passwort: genau einmal anzeigen
 $boxIn = $box !== '' ? '<input type="hidden" name="box" value="' . e($box) . '">' : ($teamAny ? '<input type="hidden" name="box" value="mein">' : '');   // 📮 jede Aktion nennt ihr Postfach
 $teamWrite = $box !== '' && team_mail_denied($me, $box, true) === '';
@@ -401,19 +401,19 @@ body.pf{padding:0;display:block}
 <div class="pf-grid nx-masonry">
 <?php if ($msg): ?><div class="pf-card sz-xl pf-toast<?php echo $msg[0] === 'err' ? ' err' : ''; ?>" role="<?php echo $msg[0] === 'err' ? 'alert' : 'status'; ?>"><span aria-hidden="true"><?php echo $msg[0] === 'err' ? '⚠' : '✓'; ?></span><span><?php echo e($msg[1]); ?></span></div><?php endif; ?>
 <section class="pf-side pf-card sz-s" aria-labelledby="pf-h1" id="pf-side">
-    <h1 id="pf-h1">📬 Postfach</h1>
+    <h1 id="pf-h1">Postfach</h1>
     <?php if ($teamAny): ?>
     <form method="GET" action="postfach.php" class="pf-box" aria-label="Postfach wählen">
         <label for="pf-box">Postfach</label>
         <div class="pf-box-row"><select name="box" id="pf-box" data-pf-box>
-            <?php foreach ($teamBoxes as $b): $ba = team_box_address($b); $bu = (int)($teamUnread[$b] ?? 0); ?><option value="<?php echo e($b); ?>"<?php echo $box === $b ? ' selected' : ''; ?> data-no-i18n>📮 <?php echo e($ba !== '' ? $ba : $b . '@'); ?><?php echo $bu ? ' (' . $bu . ')' : ''; ?></option><?php endforeach; ?>
-            <option value="mein"<?php echo $box === '' ? ' selected' : ''; ?> data-no-i18n>📬 <?php echo e((mail_enabled() ? $main : $addr)); ?></option>
+            <?php foreach ($teamBoxes as $b): $ba = team_box_address($b); $bu = (int)($teamUnread[$b] ?? 0); ?><option value="<?php echo e($b); ?>"<?php echo $box === $b ? ' selected' : ''; ?> data-no-i18n><?php echo e($ba !== '' ? $ba : $b . '@'); ?><?php echo $bu ? ' (' . $bu . ')' : ''; ?></option><?php endforeach; ?>
+            <option value="mein"<?php echo $box === '' ? ' selected' : ''; ?> data-no-i18n><?php echo e((mail_enabled() ? $main : $addr)); ?></option>
         </select><button class="btn btn-sm" type="submit" data-pf-box-go>Wechseln</button></div>
-        <?php if ($teamNote !== ''): ?><p class="pf-muted pf-deny" role="note"><?php echo e($teamNote); ?></p><?php elseif ($box !== ''): ?><p class="pf-muted" style="margin:0">📮 Team-Postfach – alle mit dem Recht sehen denselben Stand.</p><?php endif; ?>
+        <?php if ($teamNote !== ''): ?><p class="pf-muted pf-deny" role="note"><?php echo e($teamNote); ?></p><?php elseif ($box !== ''): ?><p class="pf-muted" style="margin:0">Team-Postfach – alle mit dem Recht sehen denselben Stand.</p><?php endif; ?>
     </form>
     <?php endif; ?>
     <?php if (!mail_enabled() || $canSend): ?>
-        <?php if (mail_enabled()): ?><a class="btn <?php echo $cur || $compose ? '' : 'btn-gold '; ?>pf-compose" href="<?php echo e($url('neu=1')); ?>"<?php echo $compose && !$compose['reply'] ? ' aria-current="page"' : ''; ?>>✏ Verfassen</a><?php endif; ?>
+        <?php if (mail_enabled()): ?><a class="btn <?php echo $cur || $compose ? '' : 'btn-gold '; ?>pf-compose" href="<?php echo e($url('neu=1')); ?>"<?php echo $compose && !$compose['reply'] ? ' aria-current="page"' : ''; ?>>Verfassen</a><?php endif; ?>
     <?php elseif ($box !== '' && !$teamWrite): ?><p class="pf-muted pf-deny" data-pf-deny>Nur lesen – Schreiben und Antworten als Team braucht das Recht „admin.mail.write“.</p>
     <?php else: ?><p class="pf-muted pf-deny" data-pf-deny><?php echo e($deny); ?></p><?php endif; ?>
     <nav aria-label="Ordner" id="pf-nav">
@@ -429,12 +429,12 @@ body.pf{padding:0;display:block}
         <div class="pf-meter<?php echo $pct >= 80 ? ' hi' : ''; ?>" aria-hidden="true"><span style="width:<?php echo max(1, $pct); ?>%"></span></div>
         <p class="pf-muted" style="margin:0"><?php echo e($fmtSize($cnt['bytes'])); ?> von <?php echo $capBytes / 1048576; ?> MB belegt · <?php echo $cnt['n']; ?> im Posteingang</p>
         <div class="pf-dets">
-        <?php if ($box !== ''): ?><details><summary>ℹ Über dieses Team-Postfach</summary>
+        <?php if ($box !== ''): ?><details><summary>Über dieses Team-Postfach</summary>
             <p>Gemeinsames Postfach für <code data-no-i18n><?php echo e($boxAddr); ?></code>: Jede Mail kommt hier genau einmal an. Gelesen, Stern, Spam und Papierkorb gelten für alle, die Team-Postfächer lesen dürfen.</p>
             <p>Antworten gehen mit dem Absender „<?php echo e(team_display_name()); ?>“ und zählen zu deiner eigenen Tagesgrenze. Senden, Löschen, Spam und das Leeren des Papierkorbs werden protokolliert.</p>
             <p>Nachrichten werden nach <?php echo INBOX_RETENTION_DAYS; ?> Tagen gelöscht, Anhänge nie gespeichert.</p>
         </details><?php else: ?>
-        <details><summary>ℹ Über dein Postfach</summary>
+        <details><summary>Über dein Postfach</summary>
         <?php if (mail_enabled()): ?>
             <p>Deine E-Mail-Adresse auf diesem Server. Mails von außen und von Diensten dieses Servers (Gameserver-Panel, Mastodon …) landen hier; verdächtige Mails sortiert der Spamfilter in den Ordner „Spam“.</p>
             <?php if ($main !== $addr): ?><p>Feste Adresse (bleibt immer gleich, auch nach einer Namensänderung): <code data-no-i18n><?php echo e($addr); ?></code></p><?php else: ?><p>Dein Benutzername taugt nicht als E-Mail-Adresse (Umlaute, Sonderzeichen oder ein reservierter Name) – du hast die feste Adresse oben.</p><?php endif; ?>
@@ -443,12 +443,12 @@ body.pf{padding:0;display:block}
             <p>Deine interne Adresse für Dienste auf diesem Server, zum Beispiel das Gameserver-Panel und Mastodon. Bestätigungen, Passwort-Links und Hinweise dieser Dienste landen hier – auch wenn du keine eigene E-Mail-Adresse hinterlegt hast. Nur Mails von Diensten dieses Servers kommen an.</p>
         <?php endif; ?>
             <p>Nachrichten werden nach <?php echo INBOX_RETENTION_DAYS; ?> Tagen gelöscht, Anhänge nie gespeichert.</p>
-            <?php if (mcow_active()): ?><p>Dieses Postfach ist die schnelle Übersicht. Alle Mails mit Anhängen, Kalender und Kontakte findest du im Webmailer; Mail-Programme richtest du in der <a href="admin.php?tab=account#mailcow">Zentrale unter „✉️ Mail“</a> ein.</p><?php endif; ?>
+            <?php if (mcow_active()): ?><p>Dieses Postfach ist die schnelle Übersicht. Alle Mails mit Anhängen, Kalender und Kontakte findest du im Webmailer; Mail-Programme richtest du in der <a href="admin.php?tab=account#mailcow">Zentrale unter „Mail“</a> ein.</p><?php endif; ?>
         </details><?php endif; ?>
-        <?php if ($cnt['n'] && $folder === 'eingang' && $box === ''): ?><details><summary>🧹 Aufräumen</summary>
-            <form method="POST" action="postfach.php" class="pf-acts" style="margin-top:6px"><?php echo $boxIn; ?><input type="hidden" name="action" value="empty"><label><input type="checkbox" name="confirm" value="1" required> alle Nachrichten endgültig löschen</label><button class="btn btn-sm btn-danger">🗑 Postfach leeren</button></form>
+        <?php if ($cnt['n'] && $folder === 'eingang' && $box === ''): ?><details><summary>Aufräumen</summary>
+            <form method="POST" action="postfach.php" class="pf-acts" style="margin-top:6px"><?php echo $boxIn; ?><input type="hidden" name="action" value="empty"><label><input type="checkbox" name="confirm" value="1" required> alle Nachrichten endgültig löschen</label><button class="btn btn-sm btn-danger">Postfach leeren</button></form>
         </details><?php endif; ?>
-        <details><summary>⌨ Tastenkürzel</summary>
+        <details><summary>Tastenkürzel</summary>
             <dl class="pf-keys">
                 <dt><kbd>j</kbd> <kbd>↓</kbd></dt><dd>nächste Nachricht</dd><dt><kbd>k</kbd> <kbd>↑</kbd></dt><dd>vorige Nachricht</dd>
                 <dt><kbd>Enter</kbd></dt><dd>öffnen</dd><dt><kbd>r</kbd></dt><dd>antworten</dd><dt><kbd>e</kbd> <kbd>Entf</kbd></dt><dd>löschen</dd>
@@ -460,7 +460,7 @@ body.pf{padding:0;display:block}
 </section>
 <?php if ($folder === 'gesendet'): ?>
 <section class="pf-listc pf-card <?php echo $wide ? 'sz-s' : 'sz-l'; ?>" aria-label="Gesendet" id="pf-listc">
-    <div class="pf-lh"><h2>📤 Gesendet</h2><span class="pf-muted"><?php echo $unlimited ? 'Als RootAdmin ohne Tageslimit.' : 'Heute noch ' . $left . ' von ' . MAIL_DAILY_CAP . ' Empfängern.'; ?></span></div>
+    <div class="pf-lh"><h2>Gesendet</h2><span class="pf-muted"><?php echo $unlimited ? 'Als RootAdmin ohne Tageslimit.' : 'Heute noch ' . $left . ' von ' . MAIL_DAILY_CAP . ' Empfängern.'; ?></span></div>
 <?php if (!$sent): ?><p class="pf-muted" style="margin:0">Noch nichts gesendet.</p><?php else: ?>
     <div class="pf-scroll"><ul class="pf-list">
     <?php foreach ($sent as $r): $to = (string)$r['to_addrs']; ?>
@@ -469,7 +469,7 @@ body.pf{padding:0;display:block}
             <span class="pf-from" data-no-i18n>An: <?php echo e($to); ?></span>
             <span class="pf-when"><?php echo $when((int)$r['sent_at']); ?></span>
             <span class="pf-sub" data-no-i18n><?php echo e($r['subject'] !== '' ? $r['subject'] : '(ohne Betreff)'); ?></span>
-            <?php if ($box !== ''): ?><span class="pf-pre" data-no-i18n>✍ <?php echo e($sentBy[(int)$r['user_id']] ?? ''); ?></span><?php endif; ?>
+            <?php if ($box !== ''): ?><span class="pf-pre" data-no-i18n><?= gn_ui('bearbeiten') ?> <?php echo e($sentBy[(int)$r['user_id']] ?? ''); ?></span><?php endif; ?>
             <span class="pf-mk"><?php echo $r['status'] !== 'sent' ? '<span title="nicht gesendet">⚠</span><span class="pf-sr"> nicht gesendet</span>' : ''; ?></span></a></li>
     <?php endforeach; ?>
     </ul></div>
@@ -496,13 +496,13 @@ body.pf{padding:0;display:block}
         <input type="search" id="pf-q" name="q" maxlength="100" value="<?php echo e($fq); ?>" placeholder="Suchen …  ( / )" autocomplete="off" data-no-i18n>
         <button class="btn btn-sm" type="submit" data-pf-go>🔍<span class="pf-sr"> Suchen</span></button>
         <?php if ($fnur !== ''): ?><input type="hidden" name="nur" value="<?php echo e($fnur); ?>" data-pf-nur><?php endif; ?>
-        <?php foreach (['ungelesen' => '● Ungelesen', 'stern' => '⭐ Markiert', 'anhang' => '📎 Anhang'] as $k => $l): ?><button class="pf-chip" name="nur" value="<?php echo $fnur === $k ? '' : $k; ?>" aria-pressed="<?php echo $fnur === $k ? 'true' : 'false'; ?>"><?php echo $l; ?></button><?php endforeach; ?>
+        <?php foreach (['ungelesen' => '● Ungelesen', 'stern' => 'Markiert', 'anhang' => 'Anhang'] as $k => $l): ?><button class="pf-chip" name="nur" value="<?php echo $fnur === $k ? '' : $k; ?>" aria-pressed="<?php echo $fnur === $k ? 'true' : 'false'; ?>"><?php echo $l; ?></button><?php endforeach; ?>
         <fieldset class="pf-scope"><legend class="pf-sr">Suchen in</legend><span aria-hidden="true">Suchen in:</span>
         <?php foreach (['from' => 'Absender', 'to' => 'Empfänger', 'subject' => 'Betreff', 'body' => 'Text'] as $k => $l): ?><label class="pf-chip"><input type="checkbox" name="in[]" value="<?php echo $k; ?>"<?php echo in_array($k, $fin, true) ? ' checked' : ''; ?>><?php echo $l; ?></label><?php endforeach; ?>
         </fieldset>
     </form>
     <?php if ($filtered): ?><p class="pf-hits" role="status"><span><b><?php echo $hits; ?></b> Treffer<?php echo $hits > count($list) ? ' (die neuesten ' . count($list) . ' angezeigt)' : ''; ?></span><a href="<?php echo e($folderUrl($folder)); ?>">✕ Filter zurücksetzen</a></p><?php endif; ?>
-<?php if ($folder === 'papierkorb' && $list && !$filtered): ?><form method="POST" action="postfach.php" class="pf-acts" style="margin:0 0 10px"><?php echo $boxIn; ?><input type="hidden" name="action" value="trash_empty"><button class="btn btn-sm btn-danger">🗑 Papierkorb leeren</button><span class="pf-muted">Wird nach <?php echo INBOX_TRASH_DAYS; ?> Tagen automatisch geleert.</span></form><?php endif; ?>
+<?php if ($folder === 'papierkorb' && $list && !$filtered): ?><form method="POST" action="postfach.php" class="pf-acts" style="margin:0 0 10px"><?php echo $boxIn; ?><input type="hidden" name="action" value="trash_empty"><button class="btn btn-sm btn-danger">Papierkorb leeren</button><span class="pf-muted">Wird nach <?php echo INBOX_TRASH_DAYS; ?> Tagen automatisch geleert.</span></form><?php endif; ?>
 <?php if (!$list): ?><p class="pf-muted" style="margin:0"><?php echo $filtered ? 'Keine passenden Nachrichten.' : ($folder === 'spam' ? 'Kein Spam.' : ($folder === 'papierkorb' ? 'Der Papierkorb ist leer.' : 'Noch keine Nachrichten.')); ?></p><?php else: ?>
     <?php if ($folder === 'spam'): ?><p class="pf-muted" style="margin:0 0 8px">Vom Spamfilter markiert – Links und Absender mit Vorsicht behandeln.</p><?php endif; ?>
     <div class="pf-scroll" id="pf-scroll">
@@ -517,10 +517,10 @@ body.pf{padding:0;display:block}
             <span class="pf-pre" data-no-i18n><?php echo e(mb_substr($pv, 0, 140)); ?></span>
             <span class="pf-mk"><?php
                 if ($tn > 1) echo '<span class="pf-th" title="' . $tn . ' Nachrichten mit diesem Betreff">' . $tn . '</span><span class="pf-sr"> Nachrichten in dieser Unterhaltung</span>';
-                if ((int)$r['starred']) echo '<span title="Markiert">⭐</span><span class="pf-sr"> markiert</span>';
-                if ((int)$r['attachments']) echo '<span title="Anhang entfernt">📎</span><span class="pf-sr"> Anhang entfernt</span>';
+                if ((int)$r['starred']) echo '<span title="Markiert">' . gn_ui('stern') . '</span><span class="pf-sr"> markiert</span>';
+                if ((int)$r['attachments']) echo '<span title="Anhang entfernt">' . gn_ui('link') . '</span><span class="pf-sr"> Anhang entfernt</span>';
                 if ($r['kind'] === 'bounce') echo '<span title="Unzustellbar-Meldung">↩</span><span class="pf-sr"> Unzustellbar-Meldung</span>';
-                if ((int)$r['spam'] === 1 && $folder !== 'spam') echo '<span title="Spam">🚫</span><span class="pf-sr"> Spam</span>';
+                if ((int)$r['spam'] === 1 && $folder !== 'spam') echo '<span title="Spam">' . gn_ui('verboten') . '</span><span class="pf-sr"> Spam</span>';
             ?></span></a></li>
     <?php endforeach; ?>
     </ul></div>
@@ -528,13 +528,13 @@ body.pf{padding:0;display:block}
 </section>
 <?php endif; ?>
 <?php if ($compose): ?>
-<section class="pf-reader pf-card sz-m" aria-labelledby="pf-new"><h2 id="pf-new" style="margin:0 0 12px"><?php echo $compose['reply'] ? '↩ Antworten' : '✏ Neue Nachricht'; ?></h2>
+<section class="pf-reader pf-card sz-m" aria-labelledby="pf-new"><h2 id="pf-new" style="margin:0 0 12px"><?php echo $compose['reply'] ? '↩ Antworten' : 'Neue Nachricht'; ?></h2>
     <form method="POST" action="postfach.php" class="pf-form"><?php echo $boxIn; ?><input type="hidden" name="action" value="send"><input type="hidden" name="reply" value="<?php echo (int)$compose['reply']; ?>">
         <p class="pf-muted" style="margin:0">Von: <code data-no-i18n><?php echo e($box !== '' ? team_display_name() . ' <' . $boxAddr . '>' : user_label($me) . ' <' . $main . '>'); ?></code></p>
         <label>An (Adressen mit Komma getrennt, höchstens <?php echo $unlimited ? MAIL_MAX_RCPT_ROOT : MAIL_MAX_RCPT; ?>)<input name="to" required maxlength="<?php echo $unlimited ? MAIL_MAX_TO_LEN_ROOT : MAIL_MAX_TO_LEN; ?>" autocomplete="off" inputmode="email" value="<?php echo e((string)$compose['to']); ?>" data-no-i18n></label>
         <label>Betreff<input name="subject" maxlength="200" value="<?php echo e((string)$compose['subject']); ?>" data-no-i18n></label>
         <label>Nachricht (nur Text, keine Anhänge)<textarea name="body" maxlength="<?php echo MAIL_MAX_BODY; ?>" data-no-i18n><?php echo e((string)$compose['body']); ?></textarea></label>
-        <div class="pf-acts"><button class="btn btn-gold">📤 Senden</button><a class="btn btn-sm" href="<?php echo e($url()); ?>" data-pf-key="esc">Abbrechen</a>
+        <div class="pf-acts"><button class="btn btn-gold">Senden</button><a class="btn btn-sm" href="<?php echo e($url()); ?>" data-pf-key="esc">Abbrechen</a>
             <span class="pf-muted"><?php echo $unlimited ? 'Ohne Tageslimit (RootAdmin)' : 'Heute noch ' . $left . ' von ' . MAIL_DAILY_CAP . ' Empfängern'; ?> · jede gesendete Mail wird protokolliert.</span></div>
     </form>
 </section>
@@ -542,15 +542,15 @@ body.pf{padding:0;display:block}
 <article class="pf-reader pf-card sz-m" aria-labelledby="pf-subj">
     <div class="pf-tb" role="toolbar" aria-label="Nachricht">
         <?php if ($canSend && $cur['kind'] !== 'bounce'): ?><a class="btn btn-sm btn-gold" href="<?php echo e($url('antwort=' . $id)); ?>" data-pf-key="r">↩ Antworten</a><?php endif; ?>
-        <form method="POST" action="postfach.php"><?php echo $boxIn; ?><input type="hidden" name="action" value="unread"><input type="hidden" name="id" value="<?php echo $id; ?>"><button class="btn btn-sm" data-pf-key="u" title="Als ungelesen markieren (u)">✉ Ungelesen</button></form>
-        <form method="POST" action="postfach.php"><?php echo $boxIn; ?><input type="hidden" name="action" value="<?php echo (int)$cur['starred'] ? 'unstar' : 'star'; ?>"><input type="hidden" name="id" value="<?php echo $id; ?>"><button class="btn btn-sm" data-pf-key="s" aria-pressed="<?php echo (int)$cur['starred'] ? 'true' : 'false'; ?>" title="Stern (s)"><?php echo (int)$cur['starred'] ? '⭐ Markiert' : '☆ Stern'; ?></button></form>
-        <form method="POST" action="postfach.php"><?php echo $boxIn; ?><input type="hidden" name="action" value="<?php echo (int)$cur['spam'] === 1 ? 'nospam' : 'spam'; ?>"><input type="hidden" name="id" value="<?php echo $id; ?>"><button class="btn btn-sm"><?php echo (int)$cur['spam'] === 1 ? '📥 Kein Spam' : '🚫 Spam'; ?></button></form>
-        <?php if ($folders || $box === '' || $trash || (int)$cur['spam'] === 1): ?><form method="POST" action="postfach.php"><?php echo $boxIn; ?><input type="hidden" name="action" value="move"><input type="hidden" name="id" value="<?php echo $id; ?>"><label class="pf-sr" for="pf-mv">Verschieben nach</label><select name="folder" id="pf-mv"><option value="0">📥 Posteingang</option><?php foreach ($folders as $f): ?><option value="<?php echo (int)$f['id']; ?>"<?php echo (int)($cur['folder_id'] ?? 0) === (int)$f['id'] ? ' selected' : ''; ?> data-no-i18n>📁 <?php echo e((string)$f['name']); ?></option><?php endforeach; ?></select><button class="btn btn-sm" title="Verschieben">↪<span class="pf-sr"> Verschieben</span></button></form><?php endif; ?>
-        <form method="POST" action="postfach.php"><?php echo $boxIn; ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?php echo $id; ?>"><button class="btn btn-sm btn-danger" data-pf-key="e"<?php echo $trash ? ' data-pf-final' : ''; ?> title="Löschen (e / Entf)"><?php echo $trash ? '🗑 Endgültig löschen' : '🗑 Löschen'; ?></button></form>
+        <form method="POST" action="postfach.php"><?php echo $boxIn; ?><input type="hidden" name="action" value="unread"><input type="hidden" name="id" value="<?php echo $id; ?>"><button class="btn btn-sm" data-pf-key="u" title="Als ungelesen markieren (u)">Ungelesen</button></form>
+        <form method="POST" action="postfach.php"><?php echo $boxIn; ?><input type="hidden" name="action" value="<?php echo (int)$cur['starred'] ? 'unstar' : 'star'; ?>"><input type="hidden" name="id" value="<?php echo $id; ?>"><button class="btn btn-sm" data-pf-key="s" aria-pressed="<?php echo (int)$cur['starred'] ? 'true' : 'false'; ?>" title="Stern (s)"><?php echo (int)$cur['starred'] ? 'Markiert' : '☆ Stern'; ?></button></form>
+        <form method="POST" action="postfach.php"><?php echo $boxIn; ?><input type="hidden" name="action" value="<?php echo (int)$cur['spam'] === 1 ? 'nospam' : 'spam'; ?>"><input type="hidden" name="id" value="<?php echo $id; ?>"><button class="btn btn-sm"><?php echo (int)$cur['spam'] === 1 ? '📥 Kein Spam' : 'Spam'; ?></button></form>
+        <?php if ($folders || $box === '' || $trash || (int)$cur['spam'] === 1): ?><form method="POST" action="postfach.php"><?php echo $boxIn; ?><input type="hidden" name="action" value="move"><input type="hidden" name="id" value="<?php echo $id; ?>"><label class="pf-sr" for="pf-mv">Verschieben nach</label><select name="folder" id="pf-mv"><option value="0">Posteingang</option><?php foreach ($folders as $f): ?><option value="<?php echo (int)$f['id']; ?>"<?php echo (int)($cur['folder_id'] ?? 0) === (int)$f['id'] ? ' selected' : ''; ?> data-no-i18n><?php echo e((string)$f['name']); ?></option><?php endforeach; ?></select><button class="btn btn-sm" title="Verschieben">↪<span class="pf-sr"> Verschieben</span></button></form><?php endif; ?>
+        <form method="POST" action="postfach.php"><?php echo $boxIn; ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?php echo $id; ?>"><button class="btn btn-sm btn-danger" data-pf-key="e"<?php echo $trash ? ' data-pf-final' : ''; ?> title="Löschen (e / Entf)"><?php echo $trash ? 'Endgültig löschen' : 'Löschen'; ?></button></form>
     </div>
     <div class="pf-subjrow"><h2 id="pf-subj" data-no-i18n><?php echo e($cur['subject'] !== '' ? $cur['subject'] : '(ohne Betreff)'); ?></h2>
         <a class="btn btn-sm" href="<?php echo e($back2); ?>" data-pf-key="esc" title="Schließen (Esc)">✕ Schließen</a></div>
-    <?php if ((int)$cur['spam'] === 1): ?><p class="pf-warn" role="note">⚠ Vom Spamfilter markiert – nicht auf Links klicken, wenn du den Absender nicht kennst.</p><?php endif; ?>
+    <?php if ((int)$cur['spam'] === 1): ?><p class="pf-warn" role="note"><?= gn_ui('warnung') ?> Vom Spamfilter markiert – nicht auf Links klicken, wenn du den Absender nicht kennst.</p><?php endif; ?>
     <?php if ($cur['kind'] === 'bounce'): ?><p class="pf-warn" role="note">↩ Unzustellbar-Meldung: eine deiner Mails ist nicht angekommen (Grund steht unten).</p><?php endif; ?>
     <div class="pf-hd"><?php echo $avatar((string)$cur['from_name'], (string)$cur['from_addr'], '', empty($cur['spam'])); ?>
         <b data-no-i18n><?php echo e($sender($cur)); ?></b>
@@ -560,16 +560,16 @@ body.pf{padding:0;display:block}
     <details class="pf-more"><summary>Details (An, Größe)</summary>
         <dl class="pf-dl"><dt>Von</dt><dd data-no-i18n><?php echo e($cur['from_name'] !== '' ? $cur['from_name'] . ' <' . $cur['from_addr'] . '>' : $cur['from_addr']); ?></dd>
             <?php if ((string)$cur['rcpt'] !== ''): ?><dt>An</dt><dd data-no-i18n><?php echo e((string)$cur['rcpt']); ?></dd><?php endif; ?>
-            <dt>Empfangen</dt><dd><?php echo e(date('d.m.Y H:i', (int)$cur['received'])); ?></dd><dt>Größe</dt><dd><?php echo e($fmtSize((int)$cur['size'])); ?><?php echo (int)$cur['attachments'] ? ' · 📎 Anhang entfernt' : ''; ?></dd></dl>
+            <dt>Empfangen</dt><dd><?php echo e(date('d.m.Y H:i', (int)$cur['received'])); ?></dd><dt>Größe</dt><dd><?php echo e($fmtSize((int)$cur['size'])); ?><?php echo (int)$cur['attachments'] ? ' · Anhang entfernt' : ''; ?></dd></dl>
     </details>
-    <?php if ((string)$cur['body_html_sanitized'] !== ''): ?><p class="pf-view"><a href="<?php echo e($url('id=' . $id)); ?><?php echo $html ? '' : '&amp;ansicht=html'; ?><?php echo $keep; ?>"><?php echo $html ? '📝 Als Text anzeigen' : '🖼 HTML-Ansicht (ohne Bilder)'; ?></a></p><?php endif; ?>
+    <?php if ((string)$cur['body_html_sanitized'] !== ''): ?><p class="pf-view"><a href="<?php echo e($url('id=' . $id)); ?><?php echo $html ? '' : '&amp;ansicht=html'; ?><?php echo $keep; ?>"><?php echo $html ? 'Als Text anzeigen' : 'HTML-Ansicht (ohne Bilder)'; ?></a></p><?php endif; ?>
     <?php if ($html): ?><div class="pf-body pf-html" data-no-i18n><?php echo (string)$cur['body_html_sanitized']; /* bereits streng bereinigt: inbox_html_sanitize() */ ?></div>
     <?php else: ?><div class="pf-body" data-no-i18n><?php echo e((string)$cur['body_text'] !== '' ? $cur['body_text'] : '(kein Text)'); ?></div><?php endif; ?>
 </article>
 <?php elseif ($sentCur): ?>
 <article class="pf-reader pf-card sz-m" aria-labelledby="pf-subj">
     <div class="pf-tb" role="toolbar" aria-label="Gesendete Nachricht">
-        <?php if ($box === '' || $teamWrite): ?><form method="POST" action="postfach.php"><?php echo $boxIn; ?><input type="hidden" name="action" value="sent_delete"><input type="hidden" name="id" value="<?php echo (int)$sentCur['id']; ?>"><button class="btn btn-sm btn-danger" data-pf-key="e" data-pf-final title="Löschen (e / Entf)">🗑 Löschen</button></form><?php endif; ?>
+        <?php if ($box === '' || $teamWrite): ?><form method="POST" action="postfach.php"><?php echo $boxIn; ?><input type="hidden" name="action" value="sent_delete"><input type="hidden" name="id" value="<?php echo (int)$sentCur['id']; ?>"><button class="btn btn-sm btn-danger" data-pf-key="e" data-pf-final title="Löschen (e / Entf)">Löschen</button></form><?php endif; ?>
     </div>
     <div class="pf-subjrow"><h2 id="pf-subj" data-no-i18n><?php echo e($sentCur['subject'] !== '' ? $sentCur['subject'] : '(ohne Betreff)'); ?></h2>
         <a class="btn btn-sm" href="<?php echo e($url('ordner=gesendet')); ?>" data-pf-key="esc" title="Schließen (Esc)">✕ Schließen</a></div>

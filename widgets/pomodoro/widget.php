@@ -17,7 +17,7 @@ return [
         return '<div class="pd" data-work="' . (int)$w->cfg['work'] . '" data-short="' . (int)$w->cfg['short'] . '" data-long="' . (int)$w->cfg['long'] . '" data-sound="' . ($w->cfg['sound'] ? 1 : 0) . '">'
             . '<svg class="pd-ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="bg"/><circle cx="50" cy="50" r="44" class="fg"/></svg>'
             . '<div class="pd-mid"><b class="pd-time">25:00</b><span class="pd-phase">Arbeit</span></div>'
-            . '<div class="pd-btns"><button type="button" class="btn btn-sm btn-gold" data-pd="start">▶ Start</button><button type="button" class="btn btn-sm" data-pd="skip">⏭</button><button type="button" class="btn btn-sm" data-pd="reset">↺</button></div>'
+            . '<div class="pd-btns"><button type="button" class="btn btn-sm btn-gold" data-pd="start">▶ Start</button><button type="button" class="btn btn-sm" data-pd="skip">' . gn_ui('ueberspringen') . '</button><button type="button" class="btn btn-sm" data-pd="reset">↺</button></div>'
             . '<div class="pd-count"></div></div>';
     },
 ];

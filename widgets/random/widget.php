@@ -12,9 +12,9 @@ return [
     ],
     'render' => function (WidgetCtx $w): string {
         $choices = array_values(array_filter(array_map('trim', preg_split('/\R/u', (string)$w->cfg['choices']))));
-        return '<div class="rn" data-choices="' . e(json_encode($choices, JSON_UNESCAPED_UNICODE)) . '"><div class="rn-out">🎲</div><div class="rn-sub">Klick auf einen Knopf</div>'
+        return '<div class="rn" data-choices="' . e(json_encode($choices, JSON_UNESCAPED_UNICODE)) . '"><div class="rn-out">' . gn_ui('wuerfel') . '</div><div class="rn-sub">Klick auf einen Knopf</div>'
             . '<div class="rn-btns">' . implode('', array_map(function ($d) { return '<button type="button" class="btn btn-sm" data-dice="' . $d . '">W' . $d . '</button>'; }, [4, 6, 8, 10, 12, 20, 100]))
-            . '<button type="button" class="btn btn-sm" data-coin>🪙 Münze</button>' . ($choices ? '<button type="button" class="btn btn-sm btn-gold" data-pick>🤔 Auswahl</button>' : '') . '</div>'
+            . '<button type="button" class="btn btn-sm" data-coin>Münze</button>' . ($choices ? '<button type="button" class="btn btn-sm btn-gold" data-pick>Auswahl</button>' : '') . '</div>'
             . '<form class="rn-range"><input type="number" name="a" value="1"><span>bis</span><input type="number" name="b" value="100"><button class="btn btn-sm">Zahl</button></form></div>';
     },
 ];

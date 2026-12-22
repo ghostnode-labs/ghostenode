@@ -2,7 +2,7 @@ Widgets.register('pomodoro', function (el, w) {
     const box = el.querySelector('.pd'); if (!box) return;
     const KEY = 'wg-pomo-' + w.uid, DAY = new Date().toISOString().slice(0, 10);
     const dur = { work: +box.dataset.work * 60, short: +box.dataset.short * 60, long: +box.dataset.long * 60 };
-    const NAMES = { work: '🍅 Arbeit', short: '☕ Kurze Pause', long: '🌴 Lange Pause' };
+    const NAMES = { work: 'Arbeit', short: 'Kurze Pause', long: 'Lange Pause' };
     let s; try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { s = {}; }
     s = Object.assign({ phase: 'work', end: 0, left: dur.work, running: false, done: 0, day: DAY }, s);
     if (s.day !== DAY) { s.done = 0; s.day = DAY; }
@@ -21,12 +21,12 @@ Widgets.register('pomodoro', function (el, w) {
         let left = s.running ? Math.max(0, Math.round((s.end - Date.now()) / 1000)) : s.left;
         if (s.running && left <= 0) {
             beep();
-            if ('Notification' in window && Notification.permission === 'granted') try { new Notification('Fokus-Timer', { body: s.phase === 'work' ? 'Zeit für eine Pause! ☕' : 'Weiter geht\'s! 🍅' }); } catch (e) {}
+            if ('Notification' in window && Notification.permission === 'granted') try { new Notification('Fokus-Timer', { body: s.phase === 'work' ? 'Zeit für eine Pause! ☕' : 'Weiter geht\'s!' }); } catch (e) {}
             next(); left = s.left;
         }
         box.querySelector('.pd-time').textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
         box.querySelector('.pd-phase').textContent = NAMES[s.phase];
-        box.querySelector('[data-pd=start]').textContent = s.running ? '⏸ Pause' : '▶ Start';
+        box.querySelector('[data-pd=start]').textContent = s.running ? 'Pause' : '▶ Start';
         box.classList.toggle('brk', s.phase !== 'work');
         fg.style.strokeDashoffset = C * (left / dur[s.phase]);
         box.querySelector('.pd-count').textContent = s.done ? 'Heute: ' + '🍅'.repeat(Math.min(s.done, 12)) + (s.done > 12 ? ' +' + (s.done - 12) : '') : 'Heute noch keine Runde';

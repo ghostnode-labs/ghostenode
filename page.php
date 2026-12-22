@@ -75,7 +75,7 @@ $wide = in_array($tpl, ['kanban', 'table', 'gallery', 'notes'], true);
 <div class="wrapper" style="max-width: <?php echo $wide ? '1280px' : '1050px'; ?>;">
     <div class="nav-bar">
         <a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a>
-        <?php if (can('pages.manage')): ?><a href="dashboard.php?edit=1#page-<?php echo (int)$page['id']; ?>" class="nav-tab" title="Titel, Beschreibung, Zugriff & Kategorie">⚙ Seiten-Einstellungen</a><?php endif; ?>
+        <?php if (can('pages.manage')): ?><a href="dashboard.php?edit=1#page-<?php echo (int)$page['id']; ?>" class="nav-tab" title="Titel, Beschreibung, Zugriff & Kategorie">Seiten-Einstellungen</a><?php endif; ?>
     </div>
 
     <header class="page-head">
@@ -92,7 +92,7 @@ $wide = in_array($tpl, ['kanban', 'table', 'gallery', 'notes'], true);
     </header>
 
     <?php if (!empty($_GET['msg'])): ?><div class="flash"><?php echo e($_GET['msg']); ?></div><?php endif; ?>
-    <?php if (!empty($_GET['error'])): ?><div class="flash err">⚠ <?php echo e($_GET['error']); ?></div><?php endif; ?>
+    <?php if (!empty($_GET['error'])): ?><div class="flash err"><?php echo e($_GET['error']); ?></div><?php endif; ?>
 
 <?php if ($tpl === 'links'): ?>
     <?php hub_flash(); ?>

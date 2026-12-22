@@ -87,7 +87,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <p class="ld-slogan">Wir sind eine Community. Kostenlos. Offen. Fair.</p>
     <p class="ld-lead">Wir betreiben freie Dienste auf unserem eigenen Server in der EU und geben sie an euch weiter. Ohne Tracking. Mit einer GhostID für alles.</p>
     <ul class="ld-chips" aria-label="Das Wichtigste in Kürze">
-        <li>🫂 Community</li><li>🆓 Kostenlos</li><li>🔓 Open Source</li><li>🇪🇺 Server in der EU</li><li>🙈 Kein Tracking</li><li>🔑 Eine GhostID für alles</li>
+        <li>Community</li><li>Kostenlos</li><li>Open Source</li><li>Server in der EU</li><li>Kein Tracking</li><li>Eine GhostID für alles</li>
     </ul>
     <div class="ld-cta">
         <a class="btn btn-gold ld-big" href="<?php echo e($joinHref); ?>"><?php echo e($joinText); ?></a>
@@ -111,8 +111,8 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <div class="ld-grid">
         <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🫂</span><b>Eine Community</b><p>Hier sind Menschen, keine Zahlen. Wir helfen uns gegenseitig.</p></div>
         <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🆓</span><b>Kostenlos</b><p>Die Dienste kosten dich nichts. Spenden sind freiwillig.</p></div>
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🔓</span><b>Open Source</b><p>Die Software kommt aus der Open-Source-Welt. Der Quelltext ist offen.</p></div>
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🔑</span><b>Eine GhostID</b><p>Ein Login für alle Dienste. Einmal anmelden, überall drin.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('offen') ?></span><b>Open Source</b><p>Die Software kommt aus der Open-Source-Welt. Der Quelltext ist offen.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('schluessel') ?></span><b>Eine GhostID</b><p>Ein Login für alle Dienste. Einmal anmelden, überall drin.</p></div>
     </div>
 </section>
 
@@ -164,7 +164,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
         </article>
         <article class="ld-card ld-svc sz-m">
             <?php echo landing_shot_html('app-all', 'Die Downloadseite mit allen Apps und Werkzeugen', '⬇️', '#f3c262'); ?>
-            <h3><span aria-hidden="true">⬇️</span> Alle Downloads</h3>
+            <h3><span aria-hidden="true"><?= gn_ui('herunterladen') ?></span> Alle Downloads</h3>
             <p>Android, Uhr, Stream Deck, Twitch und Unity-Werkzeuge. Alles an einem Ort.</p>
             <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Zu den Downloads →</a><a class="btn btn-sm" href="market.php">Marktplatz →</a></div>
         </article>
@@ -176,10 +176,10 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <div class="ld-head"><span class="ld-eyebrow">WOFÜR WIR STEHEN</span><h2 id="h-werte">Unsere Regeln für uns</h2></div>
     <div class="ld-grid">
         <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🇪🇺</span><b>Server in der EU</b><p>Unsere Daten liegen auf eigenen Servern in Deutschland.</p></div>
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">☁️</span><b>Keine US-Cloud</b><p>Wegen CLOUD Act und FISA nutzen wir keine US-Dienste als Pflicht. Sie sind nur freiwillig und klar benannt.</p></div>
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🛡</span><b>Datenschutz</b><p>Kein Tracking, keine Werbung. Du bestimmst, was du teilst.</p></div>
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">📖</span><b>Offener Quelltext</b><p>Unser Code steht unter AGPL-3.0. Jede und jeder darf nachlesen.</p></div>
-        <div class="ld-card sz-m"><span class="ld-ic" aria-hidden="true">🤝</span><b>Moderation aus der Community</b><p>Ein Team aus Moderatorinnen, Moderatoren und Admins achtet auf einen freundlichen Ton. Entscheidungen sind nachvollziehbar, und du kannst Einspruch einlegen.</p>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('wolke') ?></span><b>Keine US-Cloud</b><p>Wegen CLOUD Act und FISA nutzen wir keine US-Dienste als Pflicht. Sie sind nur freiwillig und klar benannt.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('schild') ?></span><b>Datenschutz</b><p>Kein Tracking, keine Werbung. Du bestimmst, was du teilst.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('buch') ?></span><b>Offener Quelltext</b><p>Unser Code steht unter AGPL-3.0. Jede und jeder darf nachlesen.</p></div>
+        <div class="ld-card sz-m"><span class="ld-ic" aria-hidden="true"><?= gn_ui('personen') ?></span><b>Moderation aus der Community</b><p>Ein Team aus Moderatorinnen, Moderatoren und Admins achtet auf einen freundlichen Ton. Entscheidungen sind nachvollziehbar, und du kannst Einspruch einlegen.</p>
             <p><a href="moderation.php">Moderations-Hinweise</a></p></div>
         <div class="ld-card sz-m"><span class="ld-ic" aria-hidden="true">☕</span><b>Spenden sind freiwillig</b><p>Alles hier ist kostenlos und bleibt es. Wer mag, hilft bei den Serverkosten. Dafür gibt es keine Gegenleistung.</p>
             <p><a href="<?php echo e($support['kofi']); ?>" target="_blank" rel="noopener noreferrer">Ko-fi (US-Anbieter, freiwillig)</a></p></div>

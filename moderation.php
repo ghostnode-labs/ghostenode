@@ -59,7 +59,7 @@ body.amp{padding:0;display:block}
 <main class="wrapper amp-wrap" id="main">
 <div class="amp-grid nx-masonry">
 <?php if ($msg): ?><div class="amp-card sz-xl amp-msg<?php echo $msg[0] === 'err' ? ' err' : ''; ?>" role="<?php echo $msg[0] === 'err' ? 'alert' : 'status'; ?>"><?php echo e($msg[1]); ?></div><?php endif; ?>
-<section class="amp-card sz-xl"><h1>🛡 Moderations-Hinweise</h1>
+<section class="amp-card sz-xl"><h1>Moderations-Hinweise</h1>
     <p class="amp-muted" style="margin:0">Hier steht, wenn die Moderation einen deiner Inhalte (Rückmeldungen, „Über mich“-Text, Beiträge in Community-Räumen) markiert, zurückgehalten oder ausgeblendet hat – mit Grund und Stand.
     Die automatischen Regeln löschen und sperren nie selbst: Ein Mensch entscheidet. Gegen eine Ablehnung kannst du einmal innerhalb von <?php echo AM_APPEAL_DAYS; ?> Tagen Einspruch einlegen; darüber entscheidet, wenn möglich, eine andere Person.</p></section>
 <?php if (!$list): ?><section class="amp-card sz-xl"><p class="amp-muted" style="margin:0">Keine Hinweise – zu deinen Inhalten gab es nichts.</p></section><?php endif; ?>

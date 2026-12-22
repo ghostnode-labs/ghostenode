@@ -57,7 +57,7 @@ $weeks = sc_weeks($canEdit);
 $prev = gm_week_shift($week, -1);
 $next = gm_week_shift($week, 1);
 gm_page_head('Showcase', '✨', 'Wöchentliche Highlights aus der GhostNode-Community: Gewinner, Welten, Avatare, Tutorials und Projekte.');
-echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Community · Highlights der Woche</div><h1>✨ Showcase</h1>'
+echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Community · Highlights der Woche</div><h1>Showcase</h1>'
     . '<p class="cm-lead">Jede Woche wählt die Redaktion besondere Werke aus der Community: Wettbewerbs-Gewinner, Welten, Avatare, Tutorials und Projekte.</p>'
     . '<div class="cm-weeknav" style="margin-top:12px"><a class="btn btn-sm" href="showcase.php?w=' . e($prev) . '" rel="prev">← Vorwoche</a><b>' . e(gm_week_label($week)) . ($week === $now ? ' <span class="cm-chip on">diese Woche</span>' : '') . '</b>'
     . ($canEdit || strcmp($next, $now) <= 0 ? '<a class="btn btn-sm" href="showcase.php?w=' . e($next) . '" rel="next">Nächste Woche →</a>' : '<span></span>') . '</div></section>';
@@ -103,7 +103,7 @@ if ($canEdit) {
         . '<p class="cm-hint">Bilder bitte hochladen (mit Erlaubnis der Urheber:innen) – fremde Bilder werden nie direkt eingebunden. Keine 18+-Inhalte.</p>'
         . '<div class="cm-row"><button class="btn btn-gold">Hinzufügen</button></div></form></section>';
     $sug = sc_suggestions($week);
-    echo '<section class="cm-card sz-m"><h2>💡 Vorschläge</h2>';
+    echo '<section class="cm-card sz-m"><h2>Vorschläge</h2>';
     if (setting('sc_suggest', '1') !== '1') echo '<p class="cm-empty">Vorschläge sind in der Admin-Zentrale ausgeschaltet.</p>';
     elseif (!$sug) echo '<p class="cm-empty">Gerade keine Vorschläge – sie kommen aus beendeten Wettbewerben, hilfreichen/meistgesehenen Tutorials und beliebten Plugins.</p>';
     else {
@@ -115,7 +115,7 @@ if ($canEdit) {
 }
 
 if ($weeks) {
-    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><h2>🗂 Archiv</h2><nav class="cm-arch" aria-label="Archiv">';
+    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><h2>Archiv</h2><nav class="cm-arch" aria-label="Archiv">';
     foreach ($weeks as $r) echo '<a class="cm-chip' . ($r['week'] === $week ? ' on' : '') . '" href="showcase.php?w=' . e($r['week']) . '"' . ($r['week'] === $week ? ' aria-current="page"' : '') . '>' . e(gm_week_label((string)$r['week'])) . ' · ' . (int)$r['n'] . '</a>';
     echo '</nav></section></div>';
 }

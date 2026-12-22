@@ -257,23 +257,23 @@ body.cr{padding:0;display:block}
 </style></head><body class="cr">
 <main class="wrapper cr-wrap" id="main">
 <?php if ($flash): ?><div class="cr-card cr-ok" role="status" style="margin-bottom:14px">✓ <?php echo e($flash); ?></div><?php endif; ?>
-<?php if ($ferr): ?><div class="cr-card cr-bad" role="alert" style="margin-bottom:14px">⚠ <?php echo e($ferr); ?></div><?php endif; ?>
+<?php if ($ferr): ?><div class="cr-card cr-bad" role="alert" style="margin-bottom:14px"><?= gn_ui('warnung') ?> <?php echo e($ferr); ?></div><?php endif; ?>
 <?php
 // =====================================================================================  Verzeichnis
 if ($mode === 'dir'):
     $dir = cr_on() ? cr_directory() : [];
     $cards = [];
-    $intro = '<h1>🎨 Creator</h1><p class="muted" style="margin:8px 0 0">Avatare, Welten, Kunst und Assets aus der Community – mit Portfolio, Auftragsstatus und Wartelisten. Käufe laufen direkt über die Shops der Creator – GhostNode nimmt keine Provision.</p>'
-        . '<div class="cr-row" style="margin-top:12px">' . (cr_on('board') ? '<a class="btn btn-gold" href="creatorboard.php">📋 Auftrags-Board</a>' : '') . ($isCreator ? '<a class="btn" href="creator.php?studio=1">🛠 Mein Creator-Studio</a>' : '') . '</div>';
+    $intro = '<h1>Creator</h1><p class="muted" style="margin:8px 0 0">Avatare, Welten, Kunst und Assets aus der Community – mit Portfolio, Auftragsstatus und Wartelisten. Käufe laufen direkt über die Shops der Creator – GhostNode nimmt keine Provision.</p>'
+        . '<div class="cr-row" style="margin-top:12px">' . (cr_on('board') ? '<a class="btn btn-gold" href="creatorboard.php">Auftrags-Board</a>' : '') . ($isCreator ? '<a class="btn" href="creator.php?studio=1">Mein Creator-Studio</a>' : '') . '</div>';
     echo '<div class="cr-grid nx-masonry">' . $fill([[4, $intro]]);
     if (!cr_on()) echo '<section class="cr-card sz-xl"><p class="muted">Der Creator-Bereich ist gerade ausgeschaltet.</p></section>';
     elseif (!$dir) echo '<section class="cr-card sz-xl"><p class="muted">Noch keine öffentlichen Creator-Seiten.</p></section>';
-    foreach ($dir as $d) $cards[] = [1, '<a class="cr-dir" href="' . e(cr_url($d['slug'])) . '">' . ($d['cover'] ? '<img src="creator.php?img=' . $d['cover'] . '&amp;s=t" alt="" loading="lazy">' : '<span class="ph" aria-hidden="true">🎨</span>')
+    foreach ($dir as $d) $cards[] = [1, '<a class="cr-dir" href="' . e(cr_url($d['slug'])) . '">' . ($d['cover'] ? '<img src="creator.php?img=' . $d['cover'] . '&amp;s=t" alt="" loading="lazy">' : '<span class="ph" aria-hidden="true">' . gn_ui('farbe') . '</span>')
         . '<b data-no-i18n>' . e($d['name']) . '</b>' . cv_badge_html((int)$d['user_id']) . ($d['headline'] !== '' ? '<span class="muted user-content">' . e($d['headline']) . '</span>' : '')
         . '<span>' . ($d['comm_status'] === 'open' ? $chip('Aufträge offen', 'ok') : $chip('Aufträge geschlossen', 'off')) . ((int)$d['wait_open'] && cr_on('wait') ? $chip('Warteliste') : '') . '</span></a>'];
     if ($cards) echo $fill($cards);
     if ($me && cr_on('wait') && ($mw = cr_my_waits((int)$me['id']))) {
-        $h = '<h2>⏳ Meine Wartelisten</h2><ul class="cr-list">';
+        $h = '<h2>Meine Wartelisten</h2><ul class="cr-list">';
         foreach ($mw as $w) $h .= '<li><a href="' . e(cr_url((string)$w['slug'])) . '#wait" data-no-i18n>' . e($w['name']) . '</a> – <span>Platz ' . (int)$w['pos'] . '</span></li>';
         echo $fill([[4, $h . '</ul>']]);
     }
@@ -281,7 +281,7 @@ if ($mode === 'dir'):
 
 // =====================================================================================  Öffentliche Seite
 elseif ($mode === 'page'):
-    if (!$pr) { echo '<div class="cr-grid nx-masonry"><section class="cr-card sz-xl"><h1>🔍 Creator nicht gefunden</h1><p class="muted">Diese Adresse gibt es nicht oder die Creator-Seite ist nicht öffentlich.</p><p><a class="btn" href="creator.php">Alle Creator</a></p></section></div>'; }
+    if (!$pr) { echo '<div class="cr-grid nx-masonry"><section class="cr-card sz-xl"><h1>Creator nicht gefunden</h1><p class="muted">Diese Adresse gibt es nicht oder die Creator-Seite ist nicht öffentlich.</p><p><a class="btn" href="creator.php">Alle Creator</a></p></section></div>'; }
     else {
         $p = $pr['page'];
         $cats = cr_cats($p);
@@ -293,22 +293,22 @@ elseif ($mode === 'page'):
         $pos = $me && cr_on('wait') ? cr_wait_position($pr['uid'], (int)$me['id']) : 0;
         $open = $p['comm_status'] === 'open';
         echo '<div class="cr-grid nx-masonry">';
-        if (!$pr['live']) echo '<section class="cr-card sz-xl cr-bad" role="status">' . ($p['hidden'] ? '⚠ Diese Seite wurde von der Moderation ausgeblendet und ist nicht öffentlich.' : 'ℹ Vorschau – diese Seite ist noch nicht öffentlich.') . ($pr['own'] ? ' <a href="creator.php?studio=1">Im Creator-Studio bearbeiten</a>' : '') . '</section>';
+        if (!$pr['live']) echo '<section class="cr-card sz-xl cr-bad" role="status">' . ($p['hidden'] ? 'Diese Seite wurde von der Moderation ausgeblendet und ist nicht öffentlich.' : 'Vorschau – diese Seite ist noch nicht öffentlich.') . ($pr['own'] ? ' <a href="creator.php?studio=1">Im Creator-Studio bearbeiten</a>' : '') . '</section>';
         $head = '<div class="cr-head"><div class="cr-av" aria-hidden="true" data-no-i18n>' . e(mb_strtoupper(mb_substr($pr['name'], 0, 1))) . '</div><div style="min-width:0;flex:1">'
-            . '<h1 data-no-i18n>' . e($pr['name']) . '</h1>' . $chip('🎨 Creator', 'badge') . ($pr['live'] ? cv_badge_html($pr['uid']) : '')
+            . '<h1 data-no-i18n>' . e($pr['name']) . '</h1>' . $chip('Creator', 'badge') . ($pr['live'] ? cv_badge_html($pr['uid']) : '')
             . ($p['headline'] !== '' ? '<p class="user-content" style="margin:8px 0 0">' . e($p['headline']) . '</p>' : '')
             . '<div>' . ($open ? $chip('Aufträge offen', 'ok') : $chip('Aufträge geschlossen', 'off')) . ($p['comm_price'] !== '' ? $chip('💶 <span class="user-content">' . e($p['comm_price']) . '</span>') : '')
             . ($p['slots_total'] > 0 ? $chip($p['slots_free'] . ' von ' . $p['slots_total'] . ' Plätzen frei', $p['slots_free'] > 0 ? 'ok' : 'off') : '') . '</div></div>'
-            . '<div class="cr-row">' . ($pr['own'] ? '<a class="btn" href="creator.php?studio=1">🛠 Bearbeiten</a>' : '') . (me_get($pr['uid'])['public'] ? '<a class="btn" href="u.php?n=' . e(rawurlencode($pr['slug'])) . '">👤 Profil</a>' : '') . '<a class="btn" href="creator.php">Alle Creator</a></div></div>';
+            . '<div class="cr-row">' . ($pr['own'] ? '<a class="btn" href="creator.php?studio=1">Bearbeiten</a>' : '') . (me_get($pr['uid'])['public'] ? '<a class="btn" href="u.php?n=' . e(rawurlencode($pr['slug'])) . '">Profil</a>' : '') . '<a class="btn" href="creator.php">Alle Creator</a></div></div>';
         $cards = [[4, $head]];
         if ($p['about'] !== '') $cards[] = [2, '<h2>Über mich</h2><p class="cr-text user-content">' . e($p['about']) . '</p>'];
         // Aufträge + Warteliste
-        $c = '<h2 id="wait">📋 Aufträge</h2><p style="margin:0 0 6px">' . ($open ? '✅ Ich nehme gerade Aufträge an.' : '⏸ Gerade keine neuen Aufträge.') . '</p>'
+        $c = '<h2 id="wait">Aufträge</h2><p style="margin:0 0 6px">' . ($open ? 'Ich nehme gerade Aufträge an.' : 'Gerade keine neuen Aufträge.') . '</p>'
             . ($p['comm_price'] !== '' ? '<p class="muted" style="margin:0 0 6px">Preisrahmen: <span class="user-content">' . e($p['comm_price']) . '</span></p>' : '')
             . ($p['slots_total'] > 0 ? '<p class="muted" style="margin:0 0 6px">Plätze: ' . $p['slots_free'] . ' von ' . $p['slots_total'] . ' frei</p>' : '')
             . ($p['comm_note'] !== '' ? '<p class="cr-text user-content">' . e($p['comm_note']) . '</p>' : '');
         if (cr_on('wait') && ($p['wait_open'] || $pos)) {
-            $c .= '<h2 style="margin-top:14px">⏳ Warteliste</h2>';
+            $c .= '<h2 style="margin-top:14px">Warteliste</h2>';
             if (!$me) $c .= '<p class="muted">Zum Eintragen bitte <a href="admin.php?next=' . e(urlencode(cr_url($pr['slug']))) . '">anmelden</a>.</p>';
             elseif ($pr['own']) $c .= '<p class="muted">Deine Warteliste verwaltest du im <a href="creator.php?studio=1&amp;tab=wait">Creator-Studio</a>.</p>';
             elseif ($pos) $c .= '<p><b>Du bist auf Platz ' . $pos . '.</b></p>' . $form('wait_leave', ['slug' => $pr['slug']]) . '<button class="btn btn-sm">Warteliste verlassen</button></form>';
@@ -317,7 +317,7 @@ elseif ($mode === 'page'):
         }
         $cards[] = [2, $c];
         if ($links) {
-            $h = '<h2>🛍 Shops &amp; Unterstützen</h2><div class="cr-links">';
+            $h = '<h2>Shops &amp; Unterstützen</h2><div class="cr-links">';
             foreach ($links as $l) { [$ic, $kl] = CR_LINK_KINDS[$l['kind']] ?? CR_LINK_KINDS['other'];
                 $h .= '<a class="cr-link" href="creator.php?go=' . $l['id'] . '" target="_blank" rel="noopener noreferrer nofollow ugc"><span aria-hidden="true">' . $ic . '</span><span><b>' . e($l['label'] !== '' ? $l['label'] : $kl) . '</b><br><small class="muted">' . e((string)parse_url((string)$l['url'], PHP_URL_HOST)) . ' ↗</small></span></a>'; }
             $cards[] = [2, $h . '</div><p class="cr-hint">Käufe laufen direkt über die Shops der Creator – GhostNode nimmt keine Provision.</p>'];
@@ -325,7 +325,7 @@ elseif ($mode === 'page'):
         // Portfolio
         if (cr_on('portfolio')) {
             $used = array_unique(array_column($items, 'category'));
-            $h = '<h2 id="portfolio">🖼 Portfolio</h2>';
+            $h = '<h2 id="portfolio">Portfolio</h2>';
             if (count($used) > 1) {
                 $h .= '<nav class="cr-filter" aria-label="Portfolio filtern"><a href="' . e(cr_url($pr['slug'])) . '#portfolio"' . ($cat === '' ? ' aria-current="true"' : '') . '>Alle (' . count($items) . ')</a>';
                 foreach ($cats as $k => $l) if (in_array($k, $used, true)) $h .= '<a href="' . e(cr_url($pr['slug']) . '&cat=' . rawurlencode($k)) . '#portfolio"' . ($cat === $k ? ' aria-current="true"' : '') . '>' . e($l) . ' (' . count(array_filter($items, fn($i) => $i['category'] === $k)) . ')</a>';
@@ -344,7 +344,7 @@ elseif ($mode === 'page'):
         // 9.9 Bewertungen & Erfahrungsberichte
         if ($pr['live']) {
             [$avg, $cnt] = rvw_summary('creator', (string)$pr['uid']);
-            $h = '<h2 id="reviews">⭐ Bewertungen' . ($cnt ? ' (' . $cnt . ')' : '') . '</h2>'
+            $h = '<h2 id="reviews">Bewertungen' . ($cnt ? ' (' . $cnt . ')' : '') . '</h2>'
                 . ($cnt ? '<p style="margin:0 0 10px">' . rvw_stars_html($avg) . ' <b>' . e(number_format($avg, 1, ',', '')) . '</b> <span class="muted">von 5 · ' . $cnt . ' Bericht' . ($cnt === 1 ? '' : 'e') . '</span></p>' : '<p class="muted">Noch keine Bewertungen.</p>');
             $revs = rvw_list('creator', (string)$pr['uid'], 30);
             if ($revs) {
@@ -389,34 +389,34 @@ elseif ($mode === 'page'):
 // =====================================================================================  Creator-Studio
 else:
     $uid = (int)$me['id'];
-    $TABS = ['page' => '📝 Seite & Aufträge'] + (cr_on('portfolio') ? ['portfolio' => '🖼 Portfolio'] : []) + (cr_on('links') ? ['links' => '🛍 Shop-Links'] : []) + (cr_on('wait') ? ['wait' => '⏳ Warteliste'] : []) + (cr_on('stats') ? ['stats' => '📊 Statistik'] : []);
+    $TABS = ['page' => 'Seite & Aufträge'] + (cr_on('portfolio') ? ['portfolio' => 'Portfolio'] : []) + (cr_on('links') ? ['links' => 'Shop-Links'] : []) + (cr_on('wait') ? ['wait' => 'Warteliste'] : []) + (cr_on('stats') ? ['stats' => 'Statistik'] : []);
     $tab = (string)($_GET['tab'] ?? 'page');
     if (!isset($TABS[$tab])) $tab = 'page';
-    echo '<h1 style="margin:0">🛠 Creator-Studio</h1>';
+    echo '<h1 style="margin:0">Creator-Studio</h1>';
     if (!$isCreator) {
         echo '<div class="cr-grid nx-masonry" style="margin-top:16px">' . $fill([[4, '<h2>Noch keine Creator-Rechte</h2><p>' . (cr_on() ? (cr_banned($uid) ? 'Dein Konto ist für den Creator-Bereich gesperrt. Bei Fragen wende dich an die Moderation.'
             : 'Eine Creator-Seite bekommen Konten mit dem Recht „Creator-Seite“ (Rolle)' . (cr_cfg('who') === 'perm_tag' ? ' oder mit dem Nexus-Tag „🎨 Creator“ am verbundenen VRChat-Konto' : '') . '. Frag gern im Team nach.')
-            : 'Der Creator-Bereich ist gerade ausgeschaltet.') . '</p><p><a class="btn" href="creator.php">Alle Creator</a>' . (cr_on('board') ? ' <a class="btn" href="creatorboard.php">📋 Auftrags-Board</a>' : '') . '</p>']]) . '</div>';
+            : 'Der Creator-Bereich ist gerade ausgeschaltet.') . '</p><p><a class="btn" href="creator.php">Alle Creator</a>' . (cr_on('board') ? ' <a class="btn" href="creatorboard.php">Auftrags-Board</a>' : '') . '</p>']]) . '</div>';
     } else {
         $p = cr_page($uid);
         $slug = cr_slug($uid);
         $live = cr_live($p);
-        echo '<p class="muted">' . ($live ? '✅ Öffentlich unter <a href="' . e(cr_url($slug)) . '">' . e(cr_share_url($slug)) . '</a>' : ($p['hidden'] ? '⚠ Von der Moderation ausgeblendet.' : 'ℹ Noch nicht öffentlich – „Seite veröffentlichen“ anhaken und eine Adresse wählen.'))
+        echo '<p class="muted">' . ($live ? 'Öffentlich unter <a href="' . e(cr_url($slug)) . '">' . e(cr_share_url($slug)) . '</a>' : ($p['hidden'] ? 'Von der Moderation ausgeblendet.' : 'Noch nicht öffentlich – „Seite veröffentlichen“ anhaken und eine Adresse wählen.'))
             . ($slug !== '' ? ' · <a href="' . e(cr_url($slug)) . '">Vorschau</a>' : '') . '</p>';
         echo '<nav class="cr-tabs" aria-label="Bereiche">';
         foreach ($TABS as $k => $l) echo '<a href="creator.php?studio=1&amp;tab=' . $k . '"' . ($k === $tab ? ' aria-current="page"' : '') . '>' . e($l) . '</a>';
         echo '</nav><div class="cr-grid nx-masonry">';
         $cards = [];
         if ($tab === 'page') {
-            $h = $form('page_save', ['tab' => 'page']) . '<h2>📝 Deine Creator-Seite</h2>'
+            $h = $form('page_save', ['tab' => 'page']) . '<h2>Deine Creator-Seite</h2>'
                 . '<label class="cr-check"><input type="checkbox" name="enabled" value="1"' . ($p['enabled'] ? ' checked' : '') . '><span><b>Seite veröffentlichen</b><br><small class="muted">sichtbar für alle unter /c/&lt;adresse&gt; – nur jugendfreie Inhalte</small></span></label>'
                 . '<label class="cr-f"><span>Adresse (wie beim Profil /u/&lt;adresse&gt;; 3–24 Zeichen a–z, 0–9, - und _)</span><input type="text" name="address" maxlength="24" pattern="[a-z0-9][a-z0-9_\-]{2,23}" value="' . e($slug) . '" autocomplete="off" spellcheck="false"></label>'
                 . '<label class="cr-f"><span>Kurzbeschreibung</span><input type="text" name="headline" maxlength="120" value="' . e($p['headline']) . '" placeholder="z. B. Avatare & Kleidung für Quest und PC"></label>'
                 . '<label class="cr-f"><span>Über mich</span><textarea name="about" rows="6" maxlength="3000">' . e($p['about']) . '</textarea></label>'
                 . '<label class="cr-f"><span>Eigene Portfolio-Kategorien (kommagetrennt, höchstens 8)</span><input type="text" name="cats" maxlength="240" value="' . e(implode(', ', $p['custom'])) . '" placeholder="z. B. Kleidung, Shader"></label>';
-            $c = '<h2>📋 Aufträge</h2><fieldset style="border:0;padding:0;margin:0"><legend class="muted">Status</legend>'
-                . '<label class="cr-check"><input type="radio" name="comm_status" value="open"' . ($p['comm_status'] === 'open' ? ' checked' : '') . '><span>✅ Offen – ich nehme Aufträge an</span></label>'
-                . '<label class="cr-check"><input type="radio" name="comm_status" value="closed"' . ($p['comm_status'] !== 'open' ? ' checked' : '') . '><span>⏸ Geschlossen</span></label></fieldset>'
+            $c = '<h2>Aufträge</h2><fieldset style="border:0;padding:0;margin:0"><legend class="muted">Status</legend>'
+                . '<label class="cr-check"><input type="radio" name="comm_status" value="open"' . ($p['comm_status'] === 'open' ? ' checked' : '') . '><span>Offen – ich nehme Aufträge an</span></label>'
+                . '<label class="cr-check"><input type="radio" name="comm_status" value="closed"' . ($p['comm_status'] !== 'open' ? ' checked' : '') . '><span>Geschlossen</span></label></fieldset>'
                 . '<label class="cr-f"><span>Preisrahmen (Text, z. B. „ab 40 €“ oder „30–120 USD“)</span><input type="text" name="comm_price" maxlength="80" value="' . e($p['comm_price']) . '"></label>'
                 . '<div class="cr-two"><label class="cr-f"><span>Freie Plätze</span><input type="number" name="slots_free" min="0" max="99" value="' . $p['slots_free'] . '"></label>'
                 . '<label class="cr-f"><span>Plätze gesamt (0 = nicht anzeigen)</span><input type="number" name="slots_total" min="0" max="99" value="' . $p['slots_total'] . '"></label></div>'
@@ -427,12 +427,12 @@ else:
             $cards[] = [4, '<div class="cr-two" style="gap:24px"><div>' . $h . '</div><div>' . $c . '</div></div>'];
             // 9.9 Verifizierung
             $v = cv_row($uid);
-            $vh = '<h2>✔ Verifizierung</h2><p class="muted">Ein Abzeichen auf deiner Seite zeigt, dass die Moderation geprüft hat, dass du zu deinen Shops und Arbeiten gehörst. Es lässt sich jederzeit entziehen.</p>';
-            if ($v && $v['status'] === 'verified') $vh .= '<p>' . $chip('✔ Verifizierter Creator', 'ok') . ' <small class="muted">seit ' . e(date('d.m.Y', $v['decided_at'])) . '</small></p>';
-            elseif ($v && $v['status'] === 'requested') $vh .= '<p>⏳ Dein Antrag vom ' . e(date('d.m.Y', $v['requested'])) . ' wartet auf die Prüfung.</p>' . $form('verify_cancel', ['tab' => 'page']) . '<button class="btn btn-sm">Antrag zurückziehen</button></form>';
-            elseif ($v && $v['status'] === 'revoked') $vh .= '<p class="cr-bad">⛔ Die Verifizierung wurde entzogen' . ($v['reason'] !== '' ? ': <span class="user-content">' . e($v['reason']) . '</span>' : '') . '. Bei Fragen wende dich an die Moderation.</p>';
+            $vh = '<h2>Verifizierung</h2><p class="muted">Ein Abzeichen auf deiner Seite zeigt, dass die Moderation geprüft hat, dass du zu deinen Shops und Arbeiten gehörst. Es lässt sich jederzeit entziehen.</p>';
+            if ($v && $v['status'] === 'verified') $vh .= '<p>' . $chip('Verifizierter Creator', 'ok') . ' <small class="muted">seit ' . e(date('d.m.Y', $v['decided_at'])) . '</small></p>';
+            elseif ($v && $v['status'] === 'requested') $vh .= '<p>Dein Antrag vom ' . e(date('d.m.Y', $v['requested'])) . ' wartet auf die Prüfung.</p>' . $form('verify_cancel', ['tab' => 'page']) . '<button class="btn btn-sm">Antrag zurückziehen</button></form>';
+            elseif ($v && $v['status'] === 'revoked') $vh .= '<p class="cr-bad">' . gn_ui('stopp') . ' Die Verifizierung wurde entzogen' . ($v['reason'] !== '' ? ': <span class="user-content">' . e($v['reason']) . '</span>' : '') . '. Bei Fragen wende dich an die Moderation.</p>';
             else {
-                if ($v && $v['status'] === 'rejected') $vh .= '<p class="cr-bad">✖ Letzter Antrag abgelehnt' . ($v['reason'] !== '' ? ': <span class="user-content">' . e($v['reason']) . '</span>' : '') . '.</p>';
+                if ($v && $v['status'] === 'rejected') $vh .= '<p class="cr-bad">Letzter Antrag abgelehnt' . ($v['reason'] !== '' ? ': <span class="user-content">' . e($v['reason']) . '</span>' : '') . '.</p>';
                 if (!$p['created']) $vh .= '<p class="muted">Speichere zuerst deine Creator-Seite.</p>';
                 else $vh .= $form('verify_request', ['tab' => 'page']) . '<label class="cr-f"><span>Woran erkennt dich die Moderation? (mindestens ' . CV_NOTE_MIN . ' Zeichen, z. B. Links zu deinen Shops oder Profilen)</span><textarea name="note" rows="3" maxlength="' . CV_NOTE_MAX . '" required></textarea></label><button class="btn btn-gold">Verifizierung beantragen</button></form>';
             }
@@ -445,15 +445,15 @@ else:
                 . '<label class="cr-f"><span>Bilder (PNG, JPG, WebP, GIF – max. ' . cr_int('max_mb') . ' MB je Bild; werden neu kodiert, Metadaten entfernt)</span><input type="file" name="files[]" accept="image/png,image/jpeg,image/webp,image/gif" multiple required></label>'
                 . '<div class="cr-two"><label class="cr-f"><span>Kategorie</span><select name="category">' . $opts('other') . '</select></label><label class="cr-f"><span>Titel (optional)</span><input type="text" name="title" maxlength="100"></label></div>'
                 . '<p class="cr-hint">' . count($items) . ' von ' . cr_int('max_items') . ' Bildern · nur jugendfreie Inhalte</p><button class="btn btn-gold">Hochladen</button></form>'];
-            $cards[] = [2, '<h2>ℹ Tipps</h2><p class="muted">Das erste Bild ist das Titelbild im Verzeichnis. Reihenfolge mit ▲ ▼ ändern. Eigene Kategorien legst du unter „Seite &amp; Aufträge“ an. Besucher filtern nach Kategorie und öffnen Bilder groß.</p>'];
-            $h = '<h2>🖼 Deine Bilder</h2>';
+            $cards[] = [2, '<h2>Tipps</h2><p class="muted">Das erste Bild ist das Titelbild im Verzeichnis. Reihenfolge mit ▲ ▼ ändern. Eigene Kategorien legst du unter „Seite &amp; Aufträge“ an. Besucher filtern nach Kategorie und öffnen Bilder groß.</p>'];
+            $h = '<h2>Deine Bilder</h2>';
             if (!$items) $h .= '<p class="muted">Noch keine Bilder.</p>';
             else {
                 $h .= '<ul class="cr-list">';
                 $last = count($items) - 1;
                 foreach ($items as $i => $it) {
                     $h .= '<li id="it' . $it['id'] . '"><div class="cr-it"><img src="creator.php?img=' . $it['id'] . '&amp;s=t" alt="" loading="lazy"><div>'
-                        . ($it['hidden'] ? '<p class="cr-bad" style="margin:0 0 6px">⚠ Von der Moderation ausgeblendet</p>' : '')
+                        . ($it['hidden'] ? '<p class="cr-bad" style="margin:0 0 6px">' . gn_ui('warnung') . ' Von der Moderation ausgeblendet</p>' : '')
                         . $form('item_save', ['tab' => 'portfolio', 'id' => $it['id']]) . '<div class="cr-two"><label class="cr-f"><span>Titel</span><input type="text" name="title" maxlength="100" value="' . e($it['title']) . '"></label>'
                         . '<label class="cr-f"><span>Kategorie</span><select name="category">' . $opts($it['category']) . '</select></label></div>'
                         . '<label class="cr-f"><span>Beschreibung</span><textarea name="descr" rows="2" maxlength="500">' . e($it['descr']) . '</textarea></label><button class="btn btn-sm">Speichern</button></form>'
@@ -474,7 +474,7 @@ else:
                 . '<label class="cr-f"><span>Adresse (nur https)</span><input type="url" name="url" maxlength="300" required placeholder="https://deinname.booth.pm" pattern="https://.+"></label>'
                 . '<div class="cr-two"><label class="cr-f"><span>Art</span><select name="kind">' . $o . '</select></label><label class="cr-f"><span>Anzeigename (optional)</span><input type="text" name="label" maxlength="60"></label></div>'
                 . '<p class="cr-hint">Booth, Gumroad, Ko-fi, Patreon, Jinxxy, eigene Webseite … Bezahlt wird nur dort – GhostNode nimmt keine Provision und wickelt keine Zahlungen ab.</p><button class="btn btn-gold">Hinzufügen</button></form>'];
-            $h = '<h2>🛍 Deine Links (' . count($links) . ' von ' . cr_int('max_links') . ')</h2>';
+            $h = '<h2>Deine Links (' . count($links) . ' von ' . cr_int('max_links') . ')</h2>';
             if (!$links) $h .= '<p class="muted">Noch keine Links.</p>';
             else {
                 $h .= '<ul class="cr-list">';
@@ -491,7 +491,7 @@ else:
         } elseif ($tab === 'wait') {
             $list = cr_wait_list($uid);
             $done = cr_wait_list($uid, true);
-            $h = '<h2>⏳ Warteliste (' . count($list) . ')</h2><p class="muted">' . ($p['wait_open'] ? 'Die Warteliste ist offen.' : 'Die Warteliste ist geschlossen – Eingetragene bleiben stehen.') . ' Notizen siehst nur du.</p>';
+            $h = '<h2>Warteliste (' . count($list) . ')</h2><p class="muted">' . ($p['wait_open'] ? 'Die Warteliste ist offen.' : 'Die Warteliste ist geschlossen – Eingetragene bleiben stehen.') . ' Notizen siehst nur du.</p>';
             if (!$list) $h .= '<p class="muted">Niemand wartet gerade.</p>';
             else {
                 $h .= '<ol class="cr-list">';
@@ -508,7 +508,7 @@ else:
             $cards[] = [1, $d];
         } elseif ($tab === 'stats') {
             $s = cr_stats($uid, 30);
-            $k = '<h2>📊 Letzte 30 Tage</h2><div class="cr-kpis wide">';
+            $k = '<h2>Letzte 30 Tage</h2><div class="cr-kpis wide">';
             foreach (CR_METRICS as $m => $l) $k .= '<div class="cr-kpi"><b>' . $s[$m]['sum'] . '</b><span class="muted">' . e($l) . '</span></div>';
             $k .= '</div><p class="cr-hint">Ohne IP-Adressen: nur Tageszähler. Jede Person zählt höchstens einmal am Tag; Bots und deine eigenen Aufrufe zählen nicht.</p>';
             $tbl = '<details><summary class="muted" style="cursor:pointer;min-height:28px">Werte als Tabelle</summary><div style="overflow-x:auto"><table class="cr-tbl"><thead><tr><th scope="col">Tag</th>';
@@ -518,12 +518,12 @@ else:
             $tbl .= '</tbody></table></div></details>';
             $cards[] = [4, $k . '<h2 style="margin-top:16px">Seitenaufrufe je Tag</h2>' . cr_chart_svg($s['view']['days'], 'Seitenaufrufe je Tag') . $tbl];
             $items = []; foreach (cr_items($uid, '', true) as $it) $items[$it['id']] = $it;
-            $t = '<h2>🖼 Meistgesehene Bilder</h2>';
+            $t = '<h2>Meistgesehene Bilder</h2>';
             if (!$s['top']['item']) $t .= '<p class="muted">Noch keine Aufrufe.</p>';
             else { $t .= '<ol class="cr-list">'; foreach ($s['top']['item'] as $id => $n) $t .= '<li>' . e(isset($items[$id]) ? ($items[$id]['title'] !== '' ? $items[$id]['title'] : 'Bild #' . $id) : 'gelöscht') . ' – <b>' . $n . '</b></li>'; $t .= '</ol>'; }
             $cards[] = [2, $t];
             $ls = []; foreach (cr_links($uid) as $l) $ls[$l['id']] = $l;
-            $t = '<h2>🛍 Link-Klicks</h2>';
+            $t = '<h2>Link-Klicks</h2>';
             if (!$s['top']['click']) $t .= '<p class="muted">Noch keine Klicks.</p>';
             else { $t .= '<ol class="cr-list">'; foreach ($s['top']['click'] as $id => $n) $t .= '<li>' . e(isset($ls[$id]) ? ($ls[$id]['label'] !== '' ? $ls[$id]['label'] : (string)parse_url((string)$ls[$id]['url'], PHP_URL_HOST)) : 'gelöscht') . ' – <b>' . $n . '</b></li>'; $t .= '</ol>'; }
             $cards[] = [2, $t];

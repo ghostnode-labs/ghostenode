@@ -157,22 +157,22 @@ $_SESSION['mcc_nonce'] = bin2hex(random_bytes(16));
 <div class="wrapper">
 <div class="mcc-box">
 <?php if ($err !== '' || !$req): ?>
-    <h1>🔌 Claude-Konnektor</h1>
-    <p class="mcc-err" role="alert">⚠ <?= e($err !== '' ? $err : 'Ungültige Anfrage.') ?></p>
+    <h1>Claude-Konnektor</h1>
+    <p class="mcc-err" role="alert"><?= gn_ui('warnung') ?> <?= e($err !== '' ? $err : 'Ungültige Anfrage.') ?></p>
     <p class="mcc-note">Wenn du aus Claude hierher geschickt wurdest: dort den Konnektor neu verbinden. <a href="index.php">Zur Startseite</a></p>
 <?php else: $host = (string)parse_url($req['redirect'], PHP_URL_HOST); $loop = mcc_loopback($req['redirect']) !== null; $ep = $req['endpoint']; ?>
-    <h1>🔌 Claude-Konnektor verbinden</h1>
+    <h1>Claude-Konnektor verbinden</h1>
     <p><span class="mcc-app" data-no-i18n><?= e($req['client']['name']) ?></span> <span class="muted small">(Name vom Client selbst angegeben)</span> möchte im Namen deines Kontos
         <b data-no-i18n><?= e($u['display_name'] ?: $u['username']) ?></b> auf <b><?= e(MCC_ENDPOINTS[$ep][0] . ' ' . MCC_ENDPOINTS[$ep][1]) ?></b> zugreifen.</p>
     <p class="mcc-note">Adresse: <code data-no-i18n><?= e($req['resource']) ?></code></p>
     <ul class="mcc-sc">
         <?php foreach ($req['scopes'] as $s): ?><li><?= str_ends_with($s, '.write') ? '✍️' : '👁' ?> <?= e(MCC_SCOPES[$s][1]) ?><small><?= e(MCC_SCOPES[$s][2]) ?></small></li><?php endforeach; ?>
     </ul>
-    <?php if ($loop): ?><p class="mcc-warn">⚠ Rückleitung an ein Programm auf <b>diesem Rechner</b> (<code data-no-i18n><?= e($host) ?></code>, z. B. Claude Code). Erlaube das nur, wenn du die Verbindung gerade selbst gestartet hast.</p>
+    <?php if ($loop): ?><p class="mcc-warn"><?= gn_ui('warnung') ?> Rückleitung an ein Programm auf <b>diesem Rechner</b> (<code data-no-i18n><?= e($host) ?></code>, z. B. Claude Code). Erlaube das nur, wenn du die Verbindung gerade selbst gestartet hast.</p>
     <?php else: ?><p class="mcc-note">Rückleitung an <b data-no-i18n><?= e($host) ?></b>.</p><?php endif; ?>
-    <?php if ($ep === 'mail'): ?><p class="mcc-warn">📬 Claude kann damit <b>nur dein eigenes Postfach</b> lesen und durchsuchen (nie das Admin-Postfach) und – falls oben erlaubt – <b>Antwort-Entwürfe</b> im Ordner „Drafts“ anlegen. Claude <b>sendet nie</b>, löscht und verschiebt nichts und markiert nichts als gelesen; Entwürfe prüfst und sendest du selbst in SOGo.</p><?php endif; ?>
-    <?php if ($ep === 'aktionen'): ?><p class="mcc-warn">🛠 Claude kann damit deinen Server lesen und <b>Änderungen anfragen</b> (feste Liste, kein freier Befehl). Jede Änderung wartet auf <b>deine</b> Freigabe in der Admin-App (Handy/Uhr) – Claude kann nie selbst freigeben.</p><?php endif; ?>
-    <p class="mcc-note">Kein Zugriff auf Passwort, Einstellungen oder 🔞-Bereiche. Zugriff gilt nur für diesen einen Endpunkt, läuft ohne Nutzung nach 30 Tagen ab und
+    <?php if ($ep === 'mail'): ?><p class="mcc-warn">Claude kann damit <b>nur dein eigenes Postfach</b> lesen und durchsuchen (nie das Admin-Postfach) und – falls oben erlaubt – <b>Antwort-Entwürfe</b> im Ordner „Drafts“ anlegen. Claude <b>sendet nie</b>, löscht und verschiebt nichts und markiert nichts als gelesen; Entwürfe prüfst und sendest du selbst in SOGo.</p><?php endif; ?>
+    <?php if ($ep === 'aktionen'): ?><p class="mcc-warn">Claude kann damit deinen Server lesen und <b>Änderungen anfragen</b> (feste Liste, kein freier Befehl). Jede Änderung wartet auf <b>deine</b> Freigabe in der Admin-App (Handy/Uhr) – Claude kann nie selbst freigeben.</p><?php endif; ?>
+    <p class="mcc-note">Kein Zugriff auf Passwort, Einstellungen oder 18+-Bereiche. Zugriff gilt nur für diesen einen Endpunkt, läuft ohne Nutzung nach 30 Tagen ab und
         lässt sich jederzeit widerrufen: <a href="me.php?tab=privacy">Mein Profil → Datenschutz</a>. Jeder Aufruf wird protokolliert.</p>
     <form method="post" action="<?= e($self) ?>" class="mcc-btns">
         <?= csrf_field() ?>

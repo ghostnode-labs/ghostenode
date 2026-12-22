@@ -149,16 +149,16 @@ $cron = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'ht
 <?php auth_corner(); ?>
 <div class="fd-app" id="app">
     <aside class="fd-side" id="side">
-        <div class="fd-brand"><a href="dashboard.php" class="fd-back" title="Zum Dashboard">←</a><span>📡 Live-Feed</span></div>
+        <div class="fd-brand"><a href="dashboard.php" class="fd-back" title="Zum Dashboard">←</a><span>Live-Feed</span></div>
         <nav class="fd-views" id="views">
-            <button type="button" data-view="all" class="on">🗞 Alle <b data-count="all"></b></button>
+            <button type="button" data-view="all" class="on">Alle <b data-count="all"></b></button>
             <button type="button" data-view="unread">● Ungelesen <b data-count="unread"></b></button>
-            <button type="button" data-view="today">☀ Heute</button>
-            <?php if ($uid): ?><button type="button" data-view="starred">⭐ Gemerkt</button><?php endif; ?>
+            <button type="button" data-view="today">Heute</button>
+            <?php if ($uid): ?><button type="button" data-view="starred">Gemerkt</button><?php endif; ?>
         </nav>
         <div class="fd-srclist" id="srcList"></div>
         <div class="fd-sidefoot">
-            <?php if ($can_edit): ?><button type="button" class="btn btn-sm btn-gold" id="addBtn">＋ Quelle</button><button type="button" class="btn btn-sm" id="manageBtn">⚙ Quellen</button><?php endif; ?>
+            <?php if ($can_edit): ?><button type="button" class="btn btn-sm btn-gold" id="addBtn">＋ Quelle</button><button type="button" class="btn btn-sm" id="manageBtn">Quellen</button><?php endif; ?>
         </div>
     </aside>
 

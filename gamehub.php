@@ -342,8 +342,8 @@ function gh_cheat_card(array $c, ?array $me, string $backTo): string {
         . '<div class="cm-meta"><span>von <span data-no-i18n>' . e(gm_user_name((int)$c['author'])) . '</span></span><span data-no-i18n>' . e(date('d.m.Y', (int)$c['created'])) . '</span>'
         . '<span>👍 <span data-no-i18n>' . (int)$c['v_yes'] . '</span></span><span>👎 <span data-no-i18n>' . (int)$c['v_no'] . '</span></span></div>';
     if ($me && !$mine && $c['status'] === 'approved') {
-        $h .= '<div class="gh-vote">' . gm_form('cheat_vote', ['g' => gh_qid_label((int)$c['game']), 'id' => (int)$c['id'], 'works' => 1, 'back' => $backTo]) . '<button class="btn btn-sm" aria-pressed="' . ($vote === true ? 'true' : 'false') . '">✔ Funktioniert</button></form>'
-            . gm_form('cheat_vote', ['g' => gh_qid_label((int)$c['game']), 'id' => (int)$c['id'], 'works' => 0, 'back' => $backTo]) . '<button class="btn btn-sm" aria-pressed="' . ($vote === false ? 'true' : 'false') . '">✖ Funktioniert nicht</button></form></div>'
+        $h .= '<div class="gh-vote">' . gm_form('cheat_vote', ['g' => gh_qid_label((int)$c['game']), 'id' => (int)$c['id'], 'works' => 1, 'back' => $backTo]) . '<button class="btn btn-sm" aria-pressed="' . ($vote === true ? 'true' : 'false') . '">Funktioniert</button></form>'
+            . gm_form('cheat_vote', ['g' => gh_qid_label((int)$c['game']), 'id' => (int)$c['id'], 'works' => 0, 'back' => $backTo]) . '<button class="btn btn-sm" aria-pressed="' . ($vote === false ? 'true' : 'false') . '">Funktioniert nicht</button></form></div>'
             . '<details class="cm-report"><summary class="small muted">⚑ Melden</summary>' . gm_form('cheat_report', ['g' => gh_qid_label((int)$c['game']), 'id' => (int)$c['id'], 'back' => $backTo], ' class="cm-form"')
             . '<label class="field" for="rp' . (int)$c['id'] . '">Grund</label><input id="rp' . (int)$c['id'] . '" name="reason" maxlength="300" required placeholder="z. B. Online-Cheat, Link, falsche Angabe">'
             . '<div class="cm-row"><button class="btn btn-sm">Meldung senden</button></div></form></details>';
@@ -352,7 +352,7 @@ function gh_cheat_card(array $c, ?array $me, string $backTo): string {
 }
 /** Prüf-Karte für die Moderation (freigeben / ablehnen) */
 function gh_review_card(array $c, string $backTo): string {
-    $h = '<article class="gh-cheat" id="q' . (int)$c['id'] . '"><div class="cm-row"><span class="cm-chip gold">⏳ Wartet auf Prüfung</span><span class="cm-chip on">' . e(GH_CHEAT_KINDS[$c['kind']] ?? $c['kind']) . '</span>'
+    $h = '<article class="gh-cheat" id="q' . (int)$c['id'] . '"><div class="cm-row"><span class="cm-chip gold">Wartet auf Prüfung</span><span class="cm-chip on">' . e(GH_CHEAT_KINDS[$c['kind']] ?? $c['kind']) . '</span>'
         . ($c['platform'] !== '' ? '<span class="cm-chip" data-no-i18n>' . e($c['platform']) . '</span>' : '') . ($c['version'] !== '' ? '<span class="cm-chip" data-no-i18n>' . e($c['version']) . '</span>' : '')
         . ((int)$c['reports'] > 0 ? '<span class="cm-chip bad">⚑ <span data-no-i18n>' . (int)$c['reports'] . '</span></span>' : '') . '</div>'
         . '<h3><a href="gamehub.php?g=' . gh_qid_label((int)$c['game']) . '" data-no-i18n>' . e((string)$c['game_title']) . '</a> · <span data-no-i18n>' . e($c['title']) . '</span></h3>'
@@ -360,9 +360,9 @@ function gh_review_card(array $c, string $backTo): string {
         . '<div class="cm-meta"><span>von <span data-no-i18n>' . e(gm_user_name((int)$c['author'])) . '</span></span><span data-no-i18n>' . e(date('d.m.Y H:i', (int)$c['created'])) . '</span>'
         . ((string)$c['note'] !== '' ? '<span data-no-i18n>' . e($c['note']) . '</span>' : '') . '</div>';
     foreach (gh_cheat_reports_of((int)$c['id']) as $r) $h .= '<p class="cm-hint">⚑ <span data-no-i18n>' . e(gm_user_name((int)$r['uid'])) . ': ' . e($r['reason']) . '</span></p>';
-    $h .= '<div class="cm-row">' . gm_form('cheat_moderate', ['id' => (int)$c['id'], 'decision' => 'approve', 'back' => $backTo]) . '<button class="btn btn-gold">✅ Freigeben</button></form></div>'
+    $h .= '<div class="cm-row">' . gm_form('cheat_moderate', ['id' => (int)$c['id'], 'decision' => 'approve', 'back' => $backTo]) . '<button class="btn btn-gold">Freigeben</button></form></div>'
         . gm_form('cheat_moderate', ['id' => (int)$c['id'], 'decision' => 'reject', 'back' => $backTo], ' class="cm-row"')
-        . '<input name="note" maxlength="300" required placeholder="Grund der Ablehnung" aria-label="Grund der Ablehnung"><button class="btn btn-sm btn-danger">✖ Ablehnen</button></form></article>';
+        . '<input name="note" maxlength="300" required placeholder="Grund der Ablehnung" aria-label="Grund der Ablehnung"><button class="btn btn-sm btn-danger">Ablehnen</button></form></article>';
     return $h;
 }
 
@@ -432,7 +432,7 @@ $searching = $f['q'] !== '' || $f['platform'] || $f['genre'] || $f['year'] || $f
 $stats = gh_stats();
 $facets = $stats['games'] > 0 ? gh_facets() : ['platform' => [], 'genre' => [], 'year_min' => 0, 'year_max' => 0];
 gh_head('GhostGames', 'Spiele-Datenbank mit Neuerscheinungen, News, Gratis-Spielen, Cheats und Codes – Daten von Wikidata (CC0).');
-echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Spiele</div><h1>🎮 GhostGames</h1>'
+echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Spiele</div><h1>GhostGames</h1>'
     . '<p class="cm-lead">Die Spiele-Datenbank der Community: Erscheinungstermine, News, Gratis-Spiele sowie Cheats und Codes für Einzelspieler-Spiele – ohne Werbung, ohne Tracking.</p>'
     . '<form method="GET" class="gh-search" role="search"><div class="gh-q"><label class="field" for="gh-q">Titel</label><input id="gh-q" type="search" name="q" value="' . e($f['q']) . '" maxlength="' . GH_MAX_Q . '" placeholder="Spiel suchen …"></div>'
     . '<div><label class="field" for="gh-pl">Plattform</label><select id="gh-pl" name="platform"><option value="">Alle</option>';
@@ -467,15 +467,15 @@ if ($searching && $stats['games'] > 0) {
 $cards = [];
 if ($stats['games'] > 0) {
     $cal = gh_calendar();
-    $cards[] = [2, '<h2>📅 Neu &amp; demnächst</h2><p class="cm-hint" style="margin-bottom:6px">Die nächsten 60 Tage</p>' . gh_mini_list($cal['upcoming'], 'Keine Termine in den nächsten 60 Tagen.')];
-    $cards[] = [2, '<h2>🆕 Zuletzt erschienen</h2><p class="cm-hint" style="margin-bottom:6px">Die letzten 30 Tage</p>' . gh_mini_list($cal['recent'], 'Keine Erscheinungen in den letzten 30 Tagen.')];
+    $cards[] = [2, '<h2>Neu &amp; demnächst</h2><p class="cm-hint" style="margin-bottom:6px">Die nächsten 60 Tage</p>' . gh_mini_list($cal['upcoming'], 'Keine Termine in den nächsten 60 Tagen.')];
+    $cards[] = [2, '<h2>Zuletzt erschienen</h2><p class="cm-hint" style="margin-bottom:6px">Die letzten 30 Tage</p>' . gh_mini_list($cal['recent'], 'Keine Erscheinungen in den letzten 30 Tagen.')];
 }
-$cards[] = [2, '<h2>📰 Neueste News</h2>' . gh_news_list(gh_news_latest(8), 'Noch keine News abgerufen.') . '<p class="gh-src" style="margin-top:8px">Nur Titel und Links – gelesen wird bei den Quellen.</p>'];
+$cards[] = [2, '<h2>Neueste News</h2>' . gh_news_list(gh_news_latest(8), 'Noch keine News abgerufen.') . '<p class="gh-src" style="margin-top:8px">Nur Titel und Links – gelesen wird bei den Quellen.</p>'];
 // Gratis-Spiele
 if (gh_giveaways_on()) {
     $gp = (string)($_GET['gp'] ?? '');
     $gv = gh_giveaways(isset(GH_GP_PLATFORMS[$gp]) ? $gp : '');
-    $h = '<h2>🎁 Gratis-Spiele</h2><form method="GET" class="gh-giveaway-form"><label class="field" for="gp" style="margin:0">Plattform</label><select id="gp" name="gp"><option value="">Alle</option>';
+    $h = '<h2>Gratis-Spiele</h2><form method="GET" class="gh-giveaway-form"><label class="field" for="gp" style="margin:0">Plattform</label><select id="gp" name="gp"><option value="">Alle</option>';
     foreach (GH_GP_PLATFORMS as $k => [$l]) $h .= '<option value="' . e($k) . '"' . ($gp === $k ? ' selected' : '') . ' data-no-i18n>' . e($l) . '</option>';
     $h .= '</select><button class="btn btn-sm">Filtern</button></form>';
     if (!$gv['items']) $h .= '<p class="cm-empty">' . ($gv['error'] !== '' ? 'Gerade nicht abrufbar.' : 'Gerade keine Angebote für diese Auswahl.') . '</p>';
@@ -490,20 +490,20 @@ if (gh_giveaways_on()) {
 }
 // Neueste Cheats
 $lc = gh_cheats_latest(6);
-$h = '<h2>🔑 Neueste Cheats &amp; Codes</h2>';
+$h = '<h2>Neueste Cheats &amp; Codes</h2>';
 if (!$lc) $h .= '<p class="cm-empty">Noch keine freigegebenen Beiträge.</p>';
 else { $h .= '<ul class="gh-mini">'; foreach ($lc as $c) $h .= '<li><a href="gamehub.php?g=' . gh_qid_label((int)$c['game']) . '#c' . (int)$c['id'] . '" data-no-i18n>' . e($c['game_title'] . ' – ' . $c['title']) . '</a><span class="gh-d">' . e(GH_CHEAT_KINDS[$c['kind']] ?? $c['kind']) . '</span></li>'; $h .= '</ul>'; }
 $cards[] = [2, $h . '<p class="gh-src" style="margin-top:8px">Nur Einzelspieler/Offline – von der Community, von der Moderation geprüft.</p>'];
 // Neueste interaktive Karten (Phase 2)
 $lm = gh_maps_latest(6);
-$h = '<h2>🗺 Interaktive Karten</h2>';
+$h = '<h2>Interaktive Karten</h2>';
 if (!$lm) $h .= '<p class="cm-empty">Noch keine Karten – auf der Seite eines Spiels lässt sich eine Karte vorschlagen.</p>';
 else { $h .= '<ul class="gh-mini">'; foreach ($lm as $c) $h .= '<li><a href="gamehub.php?map=' . (int)$c['id'] . '" data-no-i18n>' . e($c['game_title'] . ' – ' . $c['name']) . '</a><span class="gh-d"><span data-no-i18n>' . (int)$c['n_markers'] . '</span> Marker</span></li>'; $h .= '</ul>'; }
 $cards[] = [2, $h . '<p class="gh-src" style="margin-top:8px">Bildkarten mit Markern, Filtern und Sammel-Fortschritt – die Bilder stammen von der Community.</p>'];
 // Merkliste
 if ($me) {
     $wo = gh_watch_overview((int)$me['id']);
-    $h = '<h2>⭐ Meine Merkliste</h2>';
+    $h = '<h2>Meine Merkliste</h2>';
     if (!$wo['list']) $h .= '<p class="cm-empty">Noch nichts gemerkt – auf der Seite eines Spiels „Merken“ wählen.</p>';
     else {
         $h .= '<p class="cm-hint">Kommende Termine</p>' . gh_mini_list($wo['upcoming'], 'Keine kommenden Termine.');
@@ -517,27 +517,27 @@ if ($me) {
     $mineMaps = array_filter(gh_maps_mine((int)$me['id']), fn($x) => $x['status'] !== 'removed');
     $mineMarks = gh_markers_mine((int)$me['id']);
     if ($mine || $mineMaps || $mineMarks) {
-        $h = '<h2>✍ Meine Beiträge</h2><ul class="gh-mini">';
-        foreach (array_slice($mineMaps, 0, 5) as $c) $h .= '<li style="display:block"><a href="' . ($c['status'] === 'rejected' ? 'gamehub.php?g=' . gh_qid_label((int)$c['game']) : e(gh_map_link($c))) . '" data-no-i18n>🗺 ' . e((string)$c['game_title'] . ' – ' . $c['name']) . '</a><div class="cm-meta">' . gh_status_chip((string)$c['status']) . ($c['status'] === 'rejected' && $c['note'] !== '' ? '<span data-no-i18n>' . e($c['note']) . '</span>' : '') . '</div></li>';
-        foreach (array_slice($mineMarks, 0, 5) as $c) $h .= '<li style="display:block"><a href="gamehub.php?map=' . (int)$c['map'] . '" data-no-i18n>📍 ' . e((string)$c['map_name'] . ' – ' . $c['title']) . '</a><div class="cm-meta">' . gh_status_chip((string)$c['status']) . ($c['status'] === 'rejected' && $c['note'] !== '' ? '<span data-no-i18n>' . e($c['note']) . '</span>' : '') . '</div></li>';
+        $h = '<h2>Meine Beiträge</h2><ul class="gh-mini">';
+        foreach (array_slice($mineMaps, 0, 5) as $c) $h .= '<li style="display:block"><a href="' . ($c['status'] === 'rejected' ? 'gamehub.php?g=' . gh_qid_label((int)$c['game']) : e(gh_map_link($c))) . '" data-no-i18n>' . e((string)$c['game_title'] . ' – ' . $c['name']) . '</a><div class="cm-meta">' . gh_status_chip((string)$c['status']) . ($c['status'] === 'rejected' && $c['note'] !== '' ? '<span data-no-i18n>' . e($c['note']) . '</span>' : '') . '</div></li>';
+        foreach (array_slice($mineMarks, 0, 5) as $c) $h .= '<li style="display:block"><a href="gamehub.php?map=' . (int)$c['map'] . '" data-no-i18n>' . e((string)$c['map_name'] . ' – ' . $c['title']) . '</a><div class="cm-meta">' . gh_status_chip((string)$c['status']) . ($c['status'] === 'rejected' && $c['note'] !== '' ? '<span data-no-i18n>' . e($c['note']) . '</span>' : '') . '</div></li>';
         foreach (array_slice($mine, 0, 10) as $c) $h .= '<li style="display:block"><a href="gamehub.php?g=' . gh_qid_label((int)$c['game']) . '" data-no-i18n>' . e((string)$c['game_title'] . ' – ' . $c['title']) . '</a><div class="cm-meta"><span class="cm-chip '
             . ['approved' => 'on', 'pending' => 'gold', 'rejected' => 'bad'][$c['status']] . '">' . e(['approved' => 'Freigegeben', 'pending' => 'In Prüfung', 'rejected' => 'Abgelehnt'][$c['status']] ?? $c['status']) . '</span>'
             . ($c['status'] === 'rejected' && $c['note'] !== '' ? '<span data-no-i18n>' . e($c['note']) . '</span>' : '') . '</div></li>';
         $cards[] = [2, $h . '</ul>'];
     }
 } else {
-    $cards[] = [2, '<h2>⭐ Meine Merkliste</h2><p class="cm-empty">Zum Merken von Spielen – mit Terminen und News dazu – bitte anmelden.</p><p><a class="btn btn-sm" href="admin.php?next=gamehub.php">Anmelden</a></p>'];
+    $cards[] = [2, '<h2>Meine Merkliste</h2><p class="cm-empty">Zum Merken von Spielen – mit Terminen und News dazu – bitte anmelden.</p><p><a class="btn btn-sm" href="admin.php?next=gamehub.php">Anmelden</a></p>'];
 }
 gh_grid($cards);
 // Prüf-Warteschlange (nur Moderation)
 if (gh_is_moderator($me)) {
     $q = gh_cheat_queue();
-    echo '<section class="cm-card sz-xl" id="pruefung"><h2>🔎 Zur Prüfung · ' . count($q) . '</h2>';
+    echo '<section class="cm-card sz-xl" id="pruefung"><h2>Zur Prüfung · ' . count($q) . '</h2>';
     if (!$q) echo '<p class="cm-empty">Nichts zu prüfen.</p>';
     else { echo '<div class="gh-queue">'; foreach ($q as $c) echo gh_review_card($c, 'gamehub.php#pruefung'); echo '</div>'; }
     $mq = gh_map_queue(); $mkq = gh_marker_queue_by_map();
     if ($mq || $mkq) {
-        echo '<h3 style="margin-top:16px">🗺 Karten &amp; Marker zur Prüfung</h3>';
+        echo '<h3 style="margin-top:16px">Karten &amp; Marker zur Prüfung</h3>';
         if ($mq) { echo '<div class="gh-queue">'; foreach ($mq as $c) echo gh_map_review_card($c, 'gamehub.php#pruefung'); echo '</div>'; }
         if ($mkq) { echo '<ul class="gh-mini">'; foreach ($mkq as $c) echo '<li><a href="gamehub.php?map=' . (int)$c['id'] . '#moderation" data-no-i18n>' . e((string)$c['game_title'] . ' – ' . $c['name']) . '</a><span class="gh-d"><span data-no-i18n>' . (int)$c['n'] . '</span> Marker warten</span></li>'; echo '</ul>'; }
     }

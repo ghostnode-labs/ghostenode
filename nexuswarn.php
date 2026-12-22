@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $r = nw_admin('web:' . user_label(), (string)($_POST['do'] ?? ''), $_POST);
         audit('Nexus-Warnliste', (string)($_POST['do'] ?? ''), 'info');
         $msg = (string)($r['msg'] ?? 'Gespeichert.');
-    } catch (NwError $e) { $msg = '⚠ ' . $e->getMessage(); }
+    } catch (NwError $e) { $msg = '' . $e->getMessage(); }
 }
 require_once __DIR__ . '/inc/modules/nexuscomm.php';
 $d = nw_admin_data(nc_mod18_session());
@@ -99,8 +99,8 @@ $reasonSel = function (string $cur) { $h = '<select name="reason">'; foreach (NW
 </head>
 <body>
 <div class="nw-wrap">
-    <h1>⚠ NEXUS-WARNLISTE</h1>
-    <p class="nw-muted">Gemeinsame Warnliste der VRC-Nexus-App (Crasher, Ripper, Troller). Sichtbar für freigeschaltete Nutzer erst ab <b><?= (int)$d['min'] ?></b> unabhängigen Meldungen. Moderatoren ernennt die Besitzerin in der App (👑 Admin → Freischalt-Schlüssel mit Recht „🛡 Moderator“).</p>
+    <h1>NEXUS-WARNLISTE</h1>
+    <p class="nw-muted">Gemeinsame Warnliste der VRC-Nexus-App (Crasher, Ripper, Troller). Sichtbar für freigeschaltete Nutzer erst ab <b><?= (int)$d['min'] ?></b> unabhängigen Meldungen. Moderatoren ernennt die Besitzerin in der App (Admin → Freischalt-Schlüssel mit Recht „Moderator“).</p>
     <?php if ($msg !== ''): ?><p class="nw-msg"><?= e($msg) ?></p><?php endif; ?>
 
     <section class="nw-sec"><h2>Einstellungen</h2>
@@ -120,8 +120,8 @@ $reasonSel = function (string $cur) { $h = '<select name="reason">'; foreach (NW
                 <?php if ($ap['status'] === 'open'): ?>
                     <form method="post" class="nw-row"><input type="hidden" name="do" value="admin_appeal"><input type="hidden" name="id" value="<?= (int)$ap['id'] ?>">
                         <input type="text" name="answer" placeholder="Antwort (optional)" style="flex:1">
-                        <button class="btn" name="accept" value="1" onclick="return confirm('Einspruch annehmen und ALLE Meldungen zu dieser Person löschen?')">✔ Annehmen</button>
-                        <button class="btn">✖ Ablehnen</button></form>
+                        <button class="btn" name="accept" value="1" onclick="return confirm('Einspruch annehmen und ALLE Meldungen zu dieser Person löschen?')">Annehmen</button>
+                        <button class="btn">Ablehnen</button></form>
                 <?php elseif ($ap['answer'] !== ''): ?><small>Antwort: <?= e($ap['answer']) ?></small><?php endif; ?>
             </div>
         <?php endforeach; ?>
@@ -134,7 +134,7 @@ $reasonSel = function (string $cur) { $h = '<select name="reason">'; foreach (NW
                 <div class="nw-row"><h3><?= e($list[0]['target_name'] ?: $target) ?></h3><code><?= e($target) ?></code>
                     <span class="nw-pill"><?= count($list) ?> Meldung<?= count($list) === 1 ? '' : 'en' ?><?= count($list) >= $d['min'] ? ' · sichtbar' : '' ?></span>
                     <a href="https://vrchat.com/home/user/<?= e($target) ?>" target="_blank" rel="noopener noreferrer">↗ VRChat</a>
-                    <form method="post" style="margin-left:auto"><input type="hidden" name="do" value="admin_clear"><input type="hidden" name="target" value="<?= e($target) ?>"><button class="btn" onclick="return confirm('Alle Meldungen zu dieser Person löschen?')">🗑 Alle löschen</button></form></div>
+                    <form method="post" style="margin-left:auto"><input type="hidden" name="do" value="admin_clear"><input type="hidden" name="target" value="<?= e($target) ?>"><button class="btn" onclick="return confirm('Alle Meldungen zu dieser Person löschen?')">Alle löschen</button></form></div>
                 <?php foreach ($list as $r): ?>
                     <div class="nw-rep"><small>#<?= (int)$r['id'] ?> · von <?= e($r['reporter_name'] ?: $r['reporter']) ?> <code><?= e($r['reporter']) ?></code> · <?= e($when($r['created'])) ?> · läuft ab <?= e($when($r['expires'])) ?></small>
                         <form method="post"><input type="hidden" name="do" value="admin_update"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
@@ -144,7 +144,7 @@ $reasonSel = function (string $cur) { $h = '<select name="reason">'; foreach (NW
                             <label>Neu: <input type="number" name="days" min="0" max="365" value="0" style="width:70px"> Tage</label>
                             <textarea name="evidence" placeholder="Beweis"><?= e($r['evidence']) ?></textarea>
                             <button class="btn">Speichern</button></form>
-                        <form method="post"><input type="hidden" name="do" value="admin_delete"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn" onclick="return confirm('Meldung löschen?')">🗑 Meldung löschen</button></form>
+                        <form method="post"><input type="hidden" name="do" value="admin_delete"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn" onclick="return confirm('Meldung löschen?')">Meldung löschen</button></form>
                     </div>
                 <?php endforeach; ?>
             </div>

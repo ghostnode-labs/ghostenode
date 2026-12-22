@@ -81,12 +81,12 @@ body.st{padding:0;display:block}
 </head>
 <body class="st">
 <div class="wrapper st-wrap">
-    <div class="nav-bar"><a href="index.php" class="nav-back">&larr; GHOST NODE</a><div class="nav-tabs"><a href="changelog.php" class="nav-tab">📦 Changelog</a><a href="Roadmap.php" class="nav-tab">🗺 Roadmap</a></div></div>
-    <header><div class="st-eyebrow">GHOST NODE // STATUS</div><h1>🩺 Status</h1></header>
+    <div class="nav-bar"><a href="index.php" class="nav-back">&larr; GHOST NODE</a><div class="nav-tabs"><a href="changelog.php" class="nav-tab">Changelog</a><a href="Roadmap.php" class="nav-tab">Roadmap</a></div></div>
+    <header><div class="st-eyebrow">GHOST NODE // STATUS</div><h1>Status</h1></header>
     <main class="st-grid">
         <section class="st-card sz-xl st-banner <?= $banner[0] ?>" role="status"><span aria-hidden="true"><?= $banner[1] ?></span><span><?= e($banner[2]) ?><?= $sum['stale'] ? ' <small>(letzte Messung älter als 1 Stunde)</small>' : '' ?></span></section>
         <?php if ($sum['notes']): ?>
-        <section class="st-card sz-xl" aria-labelledby="st-h-notes"><h2 id="st-h-notes">📣 Hinweise</h2>
+        <section class="st-card sz-xl" aria-labelledby="st-h-notes"><h2 id="st-h-notes">Hinweise</h2>
             <?php foreach ($sum['notes'] as $n): ?>
             <div class="st-note <?= $n['state'] === 'resolved' ? 'resolved' : '' ?>"><b><?= e($n['title']) ?></b>
                 <span class="st-meta"> · <span><?= e(ST_NOTE_STATES[$n['state']] ?? '') ?></span> · <?= date('d.m.Y H:i', $n['created']) ?><?= $n['svc'] !== '' && isset($names[$n['svc']]) ? ' · ' . e($names[$n['svc']]) : '' ?></span>
@@ -106,7 +106,7 @@ body.st{padding:0;display:block}
         <?php if ($total): ?>
         <section class="st-card sz-xl" aria-labelledby="st-h-key"><h2 id="st-h-key">Legende</h2>
             <ul class="st-key"><li><i style="background:var(--accent-green)"></i>alles in Ordnung</li><li><i style="background:var(--accent-gold)"></i>zeitweise gestört oder langsam</li><li><i style="background:var(--accent-red)"></i>länger gestört</li><li><i style="background:var(--border-color)"></i>keine Messung</li></ul></section>
-        <section class="st-card sz-xl" aria-labelledby="st-h-inc"><h2 id="st-h-inc">📋 Störungen</h2>
+        <section class="st-card sz-xl" aria-labelledby="st-h-inc"><h2 id="st-h-inc">Störungen</h2>
             <?php if (!$sum['incidents']): ?><p class="st-meta">Keine Störungen aufgezeichnet.</p><?php endif; ?>
             <?php foreach ($sum['incidents'] as $i): ?>
             <div class="st-inc<?= $i['end'] ? ' done' : '' ?>"><b><?= e($i['name']) ?></b> · <?= date('d.m.Y H:i', (int)$i['start']) ?> – <?= $i['end'] ? date('H:i', (int)$i['end']) . ' (' . $dur((int)$i['end'] - (int)$i['start']) . ')' : '<b>läuft noch</b>' ?></div>
@@ -115,7 +115,7 @@ body.st{padding:0;display:block}
         <?php endif; ?>
         <?php $sup = support_cfg(); ?>
         <section class="st-card sz-s" aria-labelledby="st-h-host"><h2 id="st-h-host">Unser Hoster</h2>
-            <p class="st-meta" style="margin:0 0 8px"><span aria-hidden="true">🖥</span> <a href="infrastruktur.php">Gehostet bei MC-HOST24</a></p>
+            <p class="st-meta" style="margin:0 0 8px"><span aria-hidden="true"><?= gn_ui('monitor') ?></span> <a href="infrastruktur.php">Gehostet bei MC-HOST24</a></p>
             <?php if ($sup['aff']): ?><p class="st-meta" style="margin:0 0 8px"><a href="<?= e($sup['aff_url']) ?>" target="_blank" rel="noopener sponsored" title="<?= e(SUPPORT_AFF_NOTE) ?>">Affiliate-Link</a> (gekennzeichnet)</p><?php endif; ?>
             <?php if ($sup['tip']): ?><p class="st-meta" style="margin:0"><a href="<?= e($sup['donate']) ?>" target="_blank" rel="noopener noreferrer">Serverkosten direkt unterstützen</a></p><?php endif; ?>
         </section>

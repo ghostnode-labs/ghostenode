@@ -82,7 +82,7 @@ if (isset($_GET['api'])) {
             case 'sona_like':
                 $need_post(); $need_login();
                 $uid = (int)($_POST['user_id'] ?? 0);
-                if ($uid === (int)$me['id']) throw new InvalidArgumentException('Die eigene Sona kannst du nicht liken – aber wir finden sie auch toll. 💖');
+                if ($uid === (int)$me['id']) throw new InvalidArgumentException('Die eigene Sona kannst du nicht liken – aber wir finden sie auch toll.');
                 if (!fh_sona($uid) || !fh_sona_visible($uid, (int)$me['id'], fh_db()->query('SELECT cvis FROM sonas WHERE user_id = ' . (int)$uid)->fetchColumn() ?: null)) throw new InvalidArgumentException('Diese Sona gibt es nicht mehr.');
                 $out += fh_sona_like($uid, (int)$me['id']);
                 break;
@@ -215,7 +215,7 @@ foreach ($TAB_GROUPS as $gk => [$gi, $gl, $items]) {
     $TAB_GROUPS[$gk][2] = $items;
     $TABS += $items;
 }
-$GENDERS = ['neutral' => '⚪ Keine Angabe', 'female' => '♀ Weiblich', 'male' => '♂ Männlich', 'nonbinary' => '⚧ Nicht-binär'];
+$GENDERS = ['neutral' => 'Keine Angabe', 'female' => 'Weiblich', 'male' => 'Männlich', 'nonbinary' => 'Nicht-binär'];
 $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad' => ['🥺', 'Traurig'], 'angry' => ['😠', 'Wütend'], 'surprised' => ['😳', 'Überrascht'], 'sleepy' => ['😴', 'Müde']];
 ?>
 <!DOCTYPE html>
@@ -251,9 +251,9 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <div class="nav-bar">
         <a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a>
         <div class="nav-tabs">
-            <a href="countdown.php" class="nav-tab">⏳ Countdowns</a>
-            <?php require_once __DIR__ . '/inc/core/pages.php'; if (page_is_site_owner()): ?><a href="conplan.php" class="nav-tab">🎪 Con-Rechner</a><?php endif; ?>
-            <button type="button" class="nav-tab" id="pawTrail" title="Pfotenspur am Mauszeiger">🐾 Spur</button>
+            <a href="countdown.php" class="nav-tab">Countdowns</a>
+            <?php require_once __DIR__ . '/inc/core/pages.php'; if (page_is_site_owner()): ?><a href="conplan.php" class="nav-tab">Con-Rechner</a><?php endif; ?>
+            <button type="button" class="nav-tab" id="pawTrail" title="Pfotenspur am Mauszeiger">Spur</button>
         </div>
     </div>
 
@@ -262,7 +262,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
         <div>
             <div class="hud-tag">Community // Fluff Department</div>
             <h1>Furry Hub</h1>
-            <p class="subtitle" id="fhHello"><?php if ($me): ?><img class="fh-pfp fh-me-pfp" src="<?php echo e(fh_avatar_url((int)$me['id'])); ?>" alt="" <?php echo fh_avatar_url((int)$me['id']) ? '' : 'hidden'; ?>>Hallo <?php echo e(user_label($me)); ?>! Schön, dass du da bist. 🐾<?php else: ?>Willkommen! Schau dich um – <a href="admin.php?next=furhub.php">melde dich an</a> für dein eigenes Tamagotchi, deine Fursona &amp; mehr. 🐾<?php endif; ?></p>
+            <p class="subtitle" id="fhHello"><?php if ($me): ?><img class="fh-pfp fh-me-pfp" src="<?php echo e(fh_avatar_url((int)$me['id'])); ?>" alt="" <?php echo fh_avatar_url((int)$me['id']) ? '' : 'hidden'; ?>>Hallo <?php echo e(user_label($me)); ?>! Schön, dass du da bist.<?php else: ?>Willkommen! Schau dich um – <a href="admin.php?next=furhub.php">melde dich an</a> für dein eigenes Tamagotchi, deine Fursona &amp; mehr.<?php endif; ?></p>
         </div>
         <div class="fh-counters" id="fhCounters"></div>
     </header>
@@ -275,19 +275,19 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <!-- Start -->
     <section class="fh-panel" data-panel="start">
         <div class="fh-grid">
-            <div class="fh-card fact"><div class="fh-ct">🐾 Tierfakt des Tages</div><p><?php echo e($fact); ?></p></div>
-            <div class="fh-card prompt"><div class="fh-ct">✏️ Zeichen-Idee des Tages</div><p><?php echo e($prompt); ?></p><button type="button" class="fh-btn sm" data-goto="sona">Sona dafür bauen →</button></div>
-            <div class="fh-card sotd"><div class="fh-ct">⭐ Sona des Tages</div><div id="sotd" class="sotd-body"><span class="muted">Lädt …</span></div></div>
-            <div class="fh-card"><div class="fh-ct">⏳ Demnächst</div>
+            <div class="fh-card fact"><div class="fh-ct">Tierfakt des Tages</div><p><?php echo e($fact); ?></p></div>
+            <div class="fh-card prompt"><div class="fh-ct">Zeichen-Idee des Tages</div><p><?php echo e($prompt); ?></p><button type="button" class="fh-btn sm" data-goto="sona">Sona dafür bauen →</button></div>
+            <div class="fh-card sotd"><div class="fh-ct">Sona des Tages</div><div id="sotd" class="sotd-body"><span class="muted">Lädt …</span></div></div>
+            <div class="fh-card"><div class="fh-ct">Demnächst</div>
                 <?php foreach ($upcoming as $u): ?><div class="fh-cd"><span><?php echo e($u['icon'] ?? '⏳'); ?></span><b><?php echo e($u['title']); ?></b><small><?php echo e(relative_days($u['ts'])); ?></small></div><?php endforeach; ?>
                 <?php if (!$upcoming): ?><p class="muted">Keine Countdowns – <a href="countdown.php">einen anlegen</a>, z. B. bis zur nächsten Con.</p><?php endif; ?>
             </div>
-            <div class="fh-card"><div class="fh-ct">🎲 Entdecke etwas</div><div id="randLink" class="rand-link"></div><button type="button" class="fh-btn sm" id="randLinkBtn">Noch einer</button></div>
+            <div class="fh-card"><div class="fh-ct">Entdecke etwas</div><div id="randLink" class="rand-link"></div><button type="button" class="fh-btn sm" id="randLinkBtn">Noch einer</button></div>
             <?php echo fastatus_card_html(null, 'fh'); ?>
-            <div class="fh-card wide"><div class="fh-ct">🏆 Deine Erfolge <small id="achCount"></small></div><div class="ach-grid" id="achGrid"></div></div>
-            <div class="fh-card wide quick"><div class="fh-ct">🎮 Schnell spielen</div>
+            <div class="fh-card wide"><div class="fh-ct">Deine Erfolge <small id="achCount"></small></div><div class="ach-grid" id="achGrid"></div></div>
+            <div class="fh-card wide quick"><div class="fh-ct">Schnell spielen</div>
                 <div class="quick-btns"><?php foreach (array_slice($TABS, 1, null, true) as $k => [$ic, $l]): ?><button type="button" data-goto="<?php echo $k; ?>"><b><?php echo $ic; ?></b><?php echo e($l); ?></button><?php endforeach; ?></div>
-                <p class="muted small">Psst: Es gibt versteckte Geheimnisse. Probier mal den Konami-Code, tippe „awoo“ – oder klick ganz oft auf den Fuchs. 🦊</p>
+                <p class="muted small">Psst: Es gibt versteckte Geheimnisse. Probier mal den Konami-Code, tippe „awoo“ – oder klick ganz oft auf den Fuchs.</p>
             </div>
         </div>
     </section>
@@ -311,30 +311,30 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                     </div>
                 </div>
                 <div class="tama-quick" id="tamaQuick">
-                    <button type="button" class="fh-btn" data-t="boop">👃 Boop</button>
-                    <button type="button" class="fh-btn" data-t="pat">🤚 Kraulen</button>
-                    <button type="button" class="fh-btn" data-t="hug">🫂 Umarmen</button>
-                    <button type="button" class="fh-btn" data-t="awoo">🐺 Awoo</button>
-                    <button type="button" class="fh-btn" data-t="feed">🍽️ Füttern</button>
-                    <button type="button" class="fh-btn" data-t="play">🎾 Spielen</button>
-                    <button type="button" class="fh-btn" data-t="walk">🚶 Gassi</button>
-                    <button type="button" class="fh-btn" data-t="tricks">🎓 Tricks</button>
-                    <button type="button" class="fh-btn" data-t="wash">🛁 Waschen</button>
-                    <button type="button" class="fh-btn" data-t="clean">🧹 Aufräumen</button>
-                    <button type="button" class="fh-btn" data-t="medicine">💊 Medizin</button>
-                    <button type="button" class="fh-btn" data-t="sleep" id="tamaSleep">💡 Licht aus</button>
+                    <button type="button" class="fh-btn" data-t="boop">Boop</button>
+                    <button type="button" class="fh-btn" data-t="pat">Kraulen</button>
+                    <button type="button" class="fh-btn" data-t="hug">Umarmen</button>
+                    <button type="button" class="fh-btn" data-t="awoo">Awoo</button>
+                    <button type="button" class="fh-btn" data-t="feed">Füttern</button>
+                    <button type="button" class="fh-btn" data-t="play">Spielen</button>
+                    <button type="button" class="fh-btn" data-t="walk">Gassi</button>
+                    <button type="button" class="fh-btn" data-t="tricks">Tricks</button>
+                    <button type="button" class="fh-btn" data-t="wash">Waschen</button>
+                    <button type="button" class="fh-btn" data-t="clean">Aufräumen</button>
+                    <button type="button" class="fh-btn" data-t="medicine">Medizin</button>
+                    <button type="button" class="fh-btn" data-t="sleep" id="tamaSleep">Licht aus</button>
                 </div>
                 <div class="tama-menu" id="tamaMenu" hidden></div>
-                <p class="muted small" style="margin-top:10px">🎮 Auch als eigenständiges Spiel: <a href="games/fluffogotchi/index.html" target="_blank" rel="noopener">im Browser spielen</a> · <a href="furhub.php?fluffo_zip=1">⬇ ZIP herunterladen</a> (offline, ohne Konto – Spielstände getrennt von hier) · ⌚ Auch auf der Uhr (Nexus Watch): <a href="admin.php?tab=account#uhr">Zentrale → Mein Konto → Uhr verbinden</a></p>
+                <p class="muted small" style="margin-top:10px">Auch als eigenständiges Spiel: <a href="games/fluffogotchi/index.html" target="_blank" rel="noopener">im Browser spielen</a> · <a href="furhub.php?fluffo_zip=1">ZIP herunterladen</a> (offline, ohne Konto – Spielstände getrennt von hier) · Auch auf der Uhr (Nexus Watch): <a href="admin.php?tab=account#uhr">Zentrale → Mein Konto → Uhr verbinden</a></p>
             </div>
             <div class="tama-side">
-                <div class="fh-card"><div class="fh-ct"><span id="tamaTitle">💗 Zustand</span><span class="coins" id="tamaCoins"></span></div><div id="tamaBars"></div><div class="tama-meta" id="tamaMeta"></div></div>
+                <div class="fh-card"><div class="fh-ct"><span id="tamaTitle">Zustand</span><span class="coins" id="tamaCoins"></span></div><div id="tamaBars"></div><div class="tama-meta" id="tamaMeta"></div></div>
                 <div class="fh-card">
-                    <div class="tama-tabs"><button type="button" data-tt="shop" class="on">🛒 Shop</button><button type="button" data-tt="bag">🎒 Inventar</button><button type="button" data-tt="custom">🎨 Anpassen</button><button type="button" data-tt="settings">⚙️ Einstellungen</button><button type="button" data-tt="slots">💾 Spielstände</button><button type="button" data-tt="log">📜 Tagebuch</button></div>
-                    <p class="muted small tama-keys">⌨️ Leertaste Boop · F Füttern · P Spielen · G Gassi · T Tricks · W Waschen · C Aufräumen · M Medizin · K Kraulen · H Umarmen · L Licht</p>
+                    <div class="tama-tabs"><button type="button" data-tt="shop" class="on">Shop</button><button type="button" data-tt="bag">Inventar</button><button type="button" data-tt="custom">Anpassen</button><button type="button" data-tt="settings">Einstellungen</button><button type="button" data-tt="slots">Spielstände</button><button type="button" data-tt="log">Tagebuch</button></div>
+                    <p class="muted small tama-keys">Leertaste Boop · F Füttern · P Spielen · G Gassi · T Tricks · W Waschen · C Aufräumen · M Medizin · K Kraulen · H Umarmen · L Licht</p>
                     <div id="tamaTab"></div>
                 </div>
-                <div class="fh-card"><div class="fh-ct">📊 Gemeinsame Boops</div><div id="myBoops" class="my-boops"></div><div class="fh-ct" style="margin-top: 12px;">👑 Bestenliste</div><ol id="boopTop" class="boop-top"></ol></div>
+                <div class="fh-card"><div class="fh-ct">Gemeinsame Boops</div><div id="myBoops" class="my-boops"></div><div class="fh-ct" style="margin-top: 12px;">Bestenliste</div><ol id="boopTop" class="boop-top"></ol></div>
             </div>
         </div>
     </section>
@@ -348,15 +348,15 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                 <div class="sona-traits" id="sonaTraitsView"></div>
                 <div class="emo-strip" id="emoStrip"></div>
                 <div class="sona-tools">
-                    <button type="button" class="fh-btn sm" id="sonaPng">⬇ Bild speichern</button>
-                    <button type="button" class="fh-btn sm" id="sonaGalleryView">🖼️ Galerie ansehen</button>
-                    <button type="button" class="fh-btn sm" data-goto="avatar">🧑‍🎨 Avatar bearbeiten</button>
+                    <button type="button" class="fh-btn sm" id="sonaPng">Bild speichern</button>
+                    <button type="button" class="fh-btn sm" id="sonaGalleryView">Galerie ansehen</button>
+                    <button type="button" class="fh-btn sm" data-goto="avatar">Avatar bearbeiten</button>
                 </div>
             </div>
             <form class="fh-card sona-form" id="sonaForm" autocomplete="off">
-                <div class="fh-ct">🎨 Meine Fursona</div>
+                <div class="fh-ct">Meine Fursona</div>
                 <div class="f2">
-                    <label>Name <span class="inl"><input type="text" name="name" maxlength="40" required><button type="button" class="fh-btn sm" id="nameGen" title="Namen würfeln">🎲</button></span></label>
+                    <label>Name <span class="inl"><input type="text" name="name" maxlength="40" required><button type="button" class="fh-btn sm" id="nameGen" title="Namen würfeln"><?= gn_ui('wuerfel') ?></button></span></label>
                     <label>Art <input type="text" name="species" maxlength="40" placeholder="z. B. Fuchs-Wolf-Hybrid"></label>
                 </div>
                 <div class="f2">
@@ -364,22 +364,22 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                     <label>Pronomen <input type="text" name="pronouns" maxlength="30" placeholder="z. B. sie/ihr, er/ihm, they/them"></label>
                 </div>
                 <div class="sub">So wird deine Sona gezeigt</div>
-                <div class="mode-switch"><button type="button" data-mode-s="custom">🖼️ Meine Bilder</button><button type="button" data-mode-s="svg">🧑‍🎨 Mein Avatar</button></div>
+                <div class="mode-switch"><button type="button" data-mode-s="custom">Meine Bilder</button><button type="button" data-mode-s="svg">Mein Avatar</button></div>
                 <p class="muted small" style="margin-top: 0;">Mit „Meine Bilder“ erscheinen deine Bilder in Community, Karten, Tamagotchi &amp; Spielen. Dein Avatar bleibt dein kleines Profilbild und springt ein, wo ein Bild fehlt.</p>
-                <div class="sub">⭐ Hauptbild / Ref-Sheet</div>
+                <div class="sub">Hauptbild / Ref-Sheet</div>
                 <div class="main-slot" id="mainSlot"></div>
-                <div class="sub">😊 Emotionen <small class="muted">(optional – je ein Bild)</small></div>
+                <div class="sub">Emotionen <small class="muted">(optional – je ein Bild)</small></div>
                 <div class="emo-slots" data-emo-slots="sona"></div>
-                <div class="sub">🖼️ Galerie <small class="muted" id="galCount"></small></div>
+                <div class="sub">Galerie <small class="muted" id="galCount"></small></div>
                 <div class="gallery-edit" id="galEdit"></div>
                 <p class="muted small" style="margin-top: 0;">PNG, JPG, WebP oder GIF. Große Bilder werden automatisch verkleinert (Galerie bis 1600 px). Mehrere Bilder auf einmal oder per Drag &amp; Drop.<?php echo $me ? '' : ' Ohne Anmeldung bleiben die Bilder nur in diesem Browser.'; ?></p>
-                <div class="sub">Persönlichkeit <button type="button" class="fh-btn sm" id="traitGen">🎲 neu würfeln</button></div>
+                <div class="sub">Persönlichkeit <button type="button" class="fh-btn sm" id="traitGen">neu würfeln</button></div>
                 <div class="traits" id="sonaTraits"></div>
                 <label>Über meine Sona <textarea name="bio" rows="3" maxlength="500" placeholder="Lieblingsessen, Macken, Hintergrundgeschichte …"></textarea></label>
                 <label>Ref-Sheet-Link (optional) <input type="url" name="ref_url" maxlength="300" placeholder="https://…"></label>
                 <div class="sona-save">
                     <?php if ($me): ?>
-                        <button type="submit" class="fh-btn gold">💾 Speichern</button>
+                        <button type="submit" class="fh-btn gold">Speichern</button>
                         <button type="button" class="fh-btn sm danger" id="sonaDelete" hidden>Aus der Community entfernen</button>
                     <?php else: ?>
                         <p class="muted small">Dein Entwurf wird in diesem Browser gemerkt. <a href="admin.php?next=furhub.php">Melde dich an</a>, um deine Sona in der Community zu zeigen.</p>
@@ -395,17 +395,17 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
             <div class="fh-card sona-preview">
                 <div id="sonaSvg" class="sona-svg" data-fh-anim="full" title="Klick: der Avatar hüpft"></div>
                 <div class="sona-tools">
-                    <button type="button" class="fh-btn" id="sonaRandom">🎲 Alles zufällig</button>
-                    <button type="button" class="fh-btn" id="sonaColors">🎨 Nur Farben</button>
-                    <button type="button" class="fh-btn sm" id="avPng">⬇ PNG</button>
-                    <button type="button" class="fh-btn sm" id="sonaSvgDl">⬇ SVG</button>
-                    <button type="button" class="fh-btn sm" id="sonaSvgAnim" title="Mit eingebauter Animation (Blinzeln, Atmen, Ohrzucken), ohne Skripte">⬇ SVG (animiert)</button>
+                    <button type="button" class="fh-btn" id="sonaRandom">Alles zufällig</button>
+                    <button type="button" class="fh-btn" id="sonaColors">Nur Farben</button>
+                    <button type="button" class="fh-btn sm" id="avPng">PNG</button>
+                    <button type="button" class="fh-btn sm" id="sonaSvgDl">SVG</button>
+                    <button type="button" class="fh-btn sm" id="sonaSvgAnim" title="Mit eingebauter Animation (Blinzeln, Atmen, Ohrzucken), ohne Skripte">SVG (animiert)</button>
                 </div>
                 <div class="expr-row">Emotion: <?php foreach ($EMO as $k => [$ic, $l]): ?><button type="button" data-expr="<?php echo $k; ?>" title="<?php echo e($l); ?>"><?php echo $ic; ?></button><?php endforeach; ?></div>
                 <p class="muted small">Dein Avatar ist dein Profilbild im Furry Hub – in der Community, bei Pfotenabdrücken und überall, wo kein eigenes Bild da ist.</p>
             </div>
             <form class="fh-card sona-form" id="avatarForm" autocomplete="off">
-                <div class="fh-ct">🧑‍🎨 Avatar-Baukasten</div>
+                <div class="fh-ct">Avatar-Baukasten</div>
                 <div class="f2">
                     <label>Tierart <select name="preset" id="speciesSel"></select></label>
                     <label>Geschlecht <select name="gender"><?php foreach ($GENDERS as $k => $l): ?><option value="<?php echo $k; ?>"><?php echo $l; ?></option><?php endforeach; ?></select></label>
@@ -417,7 +417,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                 <div class="shapes" id="sonaShapes"></div>
                 <div class="checks"><label><input type="checkbox" name="blush"> Rosige Wangen</label><label><input type="checkbox" name="fluff"> Wangen-Fluff</label></div>
                 <div class="sona-save">
-                    <?php if ($me): ?><button type="submit" class="fh-btn gold">💾 Speichern</button><?php else: ?><p class="muted small">Wird in diesem Browser gemerkt.</p><?php endif; ?>
+                    <?php if ($me): ?><button type="submit" class="fh-btn gold">Speichern</button><?php else: ?><p class="muted small">Wird in diesem Browser gemerkt.</p><?php endif; ?>
                 </div>
             </form>
         </div>
@@ -427,7 +427,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <section class="fh-panel" data-panel="cards" hidden>
         <div class="cards-layout">
             <form class="fh-card card-form" id="cardForm" autocomplete="off">
-                <div class="fh-ct">🃏 Karten-Editor <button type="button" class="fh-btn sm" id="cardNew">＋ Neue Karte</button></div>
+                <div class="fh-ct">Karten-Editor <button type="button" class="fh-btn sm" id="cardNew">＋ Neue Karte</button></div>
                 <div class="tpl-pick" id="cardTpl"></div>
                 <div class="sub">Thema</div>
                 <div class="theme-pick" id="cardTheme"></div>
@@ -440,12 +440,12 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                     <label>Flausch-Punkte <input name="hp" type="number" min="0" max="999"></label>
                     <label>Seltenheit <select name="rarity"><option value="1">★</option><option value="2">★★</option><option value="3">★★★</option><option value="4">★★★★</option><option value="5">★★★★★</option></select></label>
                 </div>
-                <label class="chk"><input type="checkbox" name="holo"> ✨ Holo-Glanz</label>
+                <label class="chk"><input type="checkbox" name="holo"> Holo-Glanz</label>
                 <div class="sub">Bild</div>
                 <div class="img-pick">
                     <select name="imgsrc" aria-label="Bildquelle"><option value="sona">Meine Fursona</option><option value="upload">Eigenes Bild hochladen</option><option value="none">Kein Bild</option></select>
                     <select name="imgemo" aria-label="Stimmung"><?php foreach ($EMO as $k => [$ic, $l]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($l); ?></option><?php endforeach; ?></select>
-                    <button type="button" class="fh-btn sm" id="cardUpload">⬆ Bild wählen</button>
+                    <button type="button" class="fh-btn sm" id="cardUpload">Bild wählen</button>
                     <input type="file" id="cardFile" aria-label="Bild für die Karte wählen" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
                 </div>
                 <div class="f3">
@@ -462,12 +462,12 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
             <div class="card-side">
                 <div class="card-stage"><div class="card-prev" id="cardPrev"></div></div>
                 <div class="card-tools">
-                    <button type="button" class="fh-btn" id="cardRandom">🎲 Zufallswerte</button>
-                    <button type="button" class="fh-btn" id="cardPng">⬇ PNG</button>
-                    <?php if ($me): ?><button type="button" class="fh-btn gold" id="cardSave">💾 Speichern</button><label class="chk sm"><input type="checkbox" id="cardShared"> in der Community zeigen</label>
-                    <?php else: ?><button type="button" class="fh-btn gold" id="cardSave">💾 Im Browser merken</button><?php endif; ?>
+                    <button type="button" class="fh-btn" id="cardRandom">Zufallswerte</button>
+                    <button type="button" class="fh-btn" id="cardPng">PNG</button>
+                    <?php if ($me): ?><button type="button" class="fh-btn gold" id="cardSave">Speichern</button><label class="chk sm"><input type="checkbox" id="cardShared"> in der Community zeigen</label>
+                    <?php else: ?><button type="button" class="fh-btn gold" id="cardSave">Im Browser merken</button><?php endif; ?>
                 </div>
-                <div class="fh-card"><div class="fh-ct">🗂️ Meine Karten <small id="cardCount"></small></div><div class="card-list" id="cardList"></div></div>
+                <div class="fh-card"><div class="fh-ct">Meine Karten <small id="cardCount"></small></div><div class="card-list" id="cardList"></div></div>
             </div>
         </div>
     </section>
@@ -478,10 +478,10 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
             <button type="button" data-game="catch"><b>🍖</b>Leckerli fangen<small>Fange Futter, meide Zwiebeln & Schoki</small></button>
             <button type="button" data-game="whack"><b>👃</b>Nasen-Boopen<small>Boope alle Nasen, die auftauchen</small></button>
             <button type="button" data-game="memory"><b>🃏</b>Pfoten-Memory<small>Finde alle Paare</small></button>
-            <button type="button" data-game="sound"><b>🔊</b>Tierlaute raten<small>Wer macht dieses Geräusch?</small></button>
+            <button type="button" data-game="sound"><b><?= gn_ui('ton') ?></b>Tierlaute raten<small>Wer macht dieses Geräusch?</small></button>
             <button type="button" data-game="wheel"><b>🎡</b>Glücksrad<small>Was machen wir auf der Con?</small></button>
         </div>
-        <div class="fh-card game-box" id="gameBox"><p class="muted">Wähle ein Spiel. Gewonnene 🪙 Münzen landen im Tamagotchi-Shop!</p></div>
+        <div class="fh-card game-box" id="gameBox"><p class="muted">Wähle ein Spiel. Gewonnene Münzen landen im Tamagotchi-Shop!</p></div>
     </section>
 
     <!-- Spielzeug -->
@@ -492,7 +492,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <!-- Community -->
     <section class="fh-panel" data-panel="gallery" hidden>
         <div class="fh-toolbar">
-            <span class="seg"><button type="button" data-com="sonas" class="on">🐾 Sonas</button><button type="button" data-com="cards">🃏 Karten</button></span>
+            <span class="seg"><button type="button" data-com="sonas" class="on">Sonas</button><button type="button" data-com="cards">Karten</button></span>
             <input type="search" id="comSearch" placeholder="Suchen: Name, Art, Merkmal …" aria-label="Community durchsuchen">
             <select id="comSort" aria-label="Sortierung"><option value="new">Neueste</option><option value="likes">Beliebteste</option><option value="name">Name A–Z</option></select>
             <span class="muted small" id="comCount"></span>
@@ -506,7 +506,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
         <div class="fh-toolbar">
             <input type="search" id="searchInput" placeholder="Links durchsuchen: Cons, Stammtische, Shops …" autocomplete="off" aria-label="Links durchsuchen">
             <span class="muted small" id="linkCount"></span>
-            <a class="hub-btn" href="avatarbasen.php?cat=furry">🧩 Avatar-Basen (Furry)</a>
+            <a class="hub-btn" href="avatarbasen.php?cat=furry">Avatar-Basen (Furry)</a>
             <?php if (can('links.edit')): ?><span style="flex: 1;"></span><button type="button" class="hub-btn hub-btn-main" data-hub-open="link">＋ Link hinzufügen</button><button type="button" class="hub-btn" data-hub-open="category">＋ Kategorie</button><?php endif; ?>
         </div>
         <?php
@@ -553,17 +553,17 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                 <div class="pet-face" id="petFace"></div>
                 <div class="pet-say" id="petSay"></div>
                 <div class="pet-actions">
-                    <button type="button" class="fh-btn" data-pet="feed">🍖 Füttern</button>
-                    <button type="button" class="fh-btn" data-pet="play">🎾 Spielen</button>
-                    <button type="button" class="fh-btn" data-pet="brush">🪮 Bürsten</button>
-                    <button type="button" class="fh-btn" data-pet="pat">🤚 Kraulen</button>
-                    <button type="button" class="fh-btn" data-pet="sleep" id="petSleep">😴 Schlafen</button>
+                    <button type="button" class="fh-btn" data-pet="feed">Füttern</button>
+                    <button type="button" class="fh-btn" data-pet="play">Spielen</button>
+                    <button type="button" class="fh-btn" data-pet="brush">Bürsten</button>
+                    <button type="button" class="fh-btn" data-pet="pat">Kraulen</button>
+                    <button type="button" class="fh-btn" data-pet="sleep" id="petSleep">Schlafen</button>
                 </div>
             </div>
             <div class="fh-card pet-stats">
-                <div class="fh-ct">💗 Zustand</div>
+                <div class="fh-ct">Zustand</div>
                 <div id="petBars"></div>
-                <div class="fh-ct" style="margin-top: 16px;">📜 Tagebuch</div>
+                <div class="fh-ct" style="margin-top: 16px;">Tagebuch</div>
                 <ul id="petLog" class="pet-log"></ul>
                 <p class="muted small">Dein Begleiter sieht aus wie deine Fursona aus dem Baukasten und lebt in diesem Browser weiter – auch wenn du weg bist. Schau ab und zu vorbei!</p>
             </div>
@@ -572,7 +572,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
 
     <!-- Bingo -->
     <section class="fh-panel" data-panel="bingo" hidden>
-        <div class="fh-toolbar"><b class="bingo-title">🎪 Con-Bingo</b><span class="muted small" id="bingoInfo"></span><span style="flex: 1;"></span><button type="button" class="fh-btn sm" id="bingoNew">🔀 Neue Karte</button><button type="button" class="fh-btn sm" id="bingoPrint">🖨 Drucken</button></div>
+        <div class="fh-toolbar"><b class="bingo-title">Con-Bingo</b><span class="muted small" id="bingoInfo"></span><span style="flex: 1;"></span><button type="button" class="fh-btn sm" id="bingoNew">Neue Karte</button><button type="button" class="fh-btn sm" id="bingoPrint">Drucken</button></div>
         <div class="bingo" id="bingo"></div>
     </section>
 
@@ -583,20 +583,20 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
 
     <!-- Sounds -->
     <section class="fh-panel" data-panel="sounds" hidden>
-        <div class="fh-toolbar"><b>🔊 Tier-Soundboard</b><span class="muted small" id="sndCount"></span><span class="muted small">echte Aufnahmen von unserem Server · Tasten 1–0</span><span style="flex: 1;"></span><label class="small">Lautstärke <input type="range" id="vol" min="0" max="100" value="60"></label></div>
+        <div class="fh-toolbar"><b>Tier-Soundboard</b><span class="muted small" id="sndCount"></span><span class="muted small">echte Aufnahmen von unserem Server · Tasten 1–0</span><span style="flex: 1;"></span><label class="small">Lautstärke <input type="range" id="vol" min="0" max="100" value="60"></label></div>
         <div class="sounds" id="sounds" aria-label="Tierlaute"><p class="muted small">Lädt …</p></div>
-        <div class="fh-toolbar snd-sub"><b>🎛️ Effekte</b><span class="muted small">kleine synthetische Geräusche, direkt im Browser erzeugt</span></div>
+        <div class="fh-toolbar snd-sub"><b>Effekte</b><span class="muted small">kleine synthetische Geräusche, direkt im Browser erzeugt</span></div>
         <div class="sounds" id="sfxs" aria-label="Effekte"></div>
-        <details class="fh-card snd-src" id="sndSrc"><summary>📜 Quellen &amp; Lizenzen der Tierlaute</summary><div id="sndSrcBody"></div>
+        <details class="fh-card snd-src" id="sndSrc"><summary>Quellen &amp; Lizenzen der Tierlaute</summary><div id="sndSrcBody"></div>
             <p class="muted small">Dieselbe Liste als Text: <a href="assets/sounds/tiere/QUELLEN.md" target="_blank" rel="noopener">QUELLEN.md</a></p></details>
     </section>
 
     <!-- OwO -->
     <section class="fh-panel" data-panel="owo" hidden>
         <div class="owo-layout">
-            <div class="fh-card"><div class="fh-ct">✍️ Dein Text</div><textarea id="owoIn" rows="7" aria-label="Dein Text" placeholder="Hallo! Ich freue mich riesig auf die nächste Con, das wird großartig!"></textarea>
+            <div class="fh-card"><div class="fh-ct">Dein Text</div><textarea id="owoIn" rows="7" aria-label="Dein Text" placeholder="Hallo! Ich freue mich riesig auf die nächste Con, das wird großartig!"></textarea>
                 <div class="owo-modes" id="owoModes"></div></div>
-            <div class="fh-card"><div class="fh-ct">✨ Übersetzung <button type="button" class="fh-btn sm" id="owoCopy">⧉ Kopieren</button></div><div id="owoOut" class="owo-out"></div></div>
+            <div class="fh-card"><div class="fh-ct">Übersetzung <button type="button" class="fh-btn sm" id="owoCopy">⧉ Kopieren</button></div><div id="owoOut" class="owo-out"></div></div>
         </div>
     </section>
 
@@ -610,7 +610,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <section class="fh-panel" data-panel="paws" hidden>
         <?php if ($me): ?>
             <form class="fh-card paw-form" id="pawForm">
-                <div class="fh-ct">🐾 Hinterlasse einen Pfotenabdruck</div>
+                <div class="fh-ct">Hinterlasse einen Pfotenabdruck</div>
                 <div class="paw-row"><input type="color" name="paw" value="#f3c262" title="Pfotenfarbe"><input type="text" name="msg" maxlength="280" placeholder="Grüße, Con-Erinnerungen, ein Awoo …" required><button class="fh-btn gold">Stempeln</button></div>
             </form>
         <?php else: ?>

@@ -79,7 +79,7 @@ foreach ($secs as [$d, $b, $label]):
 <section class="r18-card <?php echo count($rules) % 2 && $i === count($rules) - 1 ? 'sz-xl' : 'sz-m'; ?>" id="r<?php echo $n; ?>"><?php echo $ch; ?></section>
 <?php endforeach; endforeach;
 $sh = '';
-foreach ($LANGS as $l) $sh .= $v($l, '<h2>🛑 ' . e($l === 'de' ? RZ_18_SCHUTZ_TITEL : RZ_18_SCHUTZ_TITEL_TR[$l]) . '</h2><p>' . e($l === 'de' ? RZ_18_SCHUTZ : RZ_18_SCHUTZ_TR[$l]) . '</p>'
+foreach ($LANGS as $l) $sh .= $v($l, '<h2>' . gn_ui('stopp') . ' ' . e($l === 'de' ? RZ_18_SCHUTZ_TITEL : RZ_18_SCHUTZ_TITEL_TR[$l]) . '</h2><p>' . e($l === 'de' ? RZ_18_SCHUTZ : RZ_18_SCHUTZ_TR[$l]) . '</p>'
     . (!empty($missing[$l]) ? '<p class="r18-muted">' . e($T('fehlt', $l)) . '</p>' : ''));
 $fh = '';
 foreach ($LANGS as $l) $fh .= $v($l, '<p class="r18-muted"><a href="daten18.php">' . e($T('daten', $l)) . '</a> · <a href="me.php#age">' . e($T('alter', $l)) . '</a></p>');

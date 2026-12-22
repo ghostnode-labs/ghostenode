@@ -126,7 +126,7 @@ body.fb{padding:0;display:block}
 
 <?php if ($view === 'list' || $view === 'mine'): ?>
 <section class="fb-card sz-xl">
-    <div class="fb-row"><div><h1>💡 Rückmelde-Center</h1>
+    <div class="fb-row"><div><h1>Rückmelde-Center</h1>
     <p class="fb-muted" style="margin:0">Sag uns, was besser werden soll: <b>Ideen</b> für neue Funktionen und <b>Fehler</b>, die dir aufgefallen sind – für VRC Nexus, D2 Nexus, den Discord-Bot und die Webseite. Ideen kannst du unterstützen; du siehst, wie es mit deiner Meldung weitergeht.</p></div>
     <span class="sp"></span>
     <?php if ($view === 'mine'): ?><a class="btn" href="feedback.php">← Ideen der Community</a><?php elseif ($uid): ?><a class="btn" href="feedback.php?mine=1">Meine Meldungen</a><?php endif; ?>
@@ -164,23 +164,23 @@ body.fb{padding:0;display:block}
         <label>Screenshot (optional, PNG/JPG/WebP/GIF, bis 3 MB)<input type="file" name="shot" accept="image/png,image/jpeg,image/webp,image/gif"></label>
     </div>
     <p class="fb-muted">Bitte keine Passwörter, Schlüssel oder privaten Daten in Text und Screenshot. Fehlermeldungen und Screenshots sehen nur du und das Team; <b>Ideen</b> sind öffentlich lesbar (ohne deinen Namen). Keine 18+-Inhalte. Alles lässt sich unter „Mein Bereich → Datenschutz“ exportieren und löschen.</p>
-    <button class="btn btn-gold">🚀 Absenden</button>
+    <button class="btn btn-gold">Absenden</button>
 </form>
 
 <?php elseif (!$it): ?>
-<section class="fb-card sz-xl"><h1>🔍 Meldung nicht gefunden</h1><p class="fb-muted">Die Meldung gibt es nicht (mehr), wird gerade geprüft oder ist nicht öffentlich.</p><a class="btn" href="feedback.php">← Alle Ideen</a></section>
+<section class="fb-card sz-xl"><h1>Meldung nicht gefunden</h1><p class="fb-muted">Die Meldung gibt es nicht (mehr), wird gerade geprüft oder ist nicht öffentlich.</p><a class="btn" href="feedback.php">← Alle Ideen</a></section>
 
 <?php elseif ($edit): $v = $old + ['product' => $it['product'], 'title' => $it['title'], 'body' => $it['body'], 'app_version' => $it['app_version']]; ?>
 <form class="fb-card sz-xl" method="POST" action="feedback.php">
     <input type="hidden" name="action" value="update"><input type="hidden" name="id" value="<?php echo (int)$it['id']; ?>">
-    <div class="fb-row" style="margin-bottom:12px"><h1 style="margin:0">✏ Meldung bearbeiten</h1><span class="sp"></span><a class="btn" href="feedback.php?id=<?php echo (int)$it['id']; ?>">Abbrechen</a></div>
+    <div class="fb-row" style="margin-bottom:12px"><h1 style="margin:0">Meldung bearbeiten</h1><span class="sp"></span><a class="btn" href="feedback.php?id=<?php echo (int)$it['id']; ?>">Abbrechen</a></div>
     <div class="fb-form">
         <label>Produkt / Bereich<select name="product"><?php foreach (FB_PRODUCTS as $k => $l) echo '<option value="' . $k . '"' . ($v['product'] === $k ? ' selected' : '') . '>' . e($l) . '</option>'; ?></select></label>
         <label>App-Version<input type="text" name="app_version" maxlength="24" value="<?php echo e($v['app_version']); ?>"></label>
         <label class="wide">Titel<input type="text" name="title" minlength="5" maxlength="100" required value="<?php echo e($v['title']); ?>"></label>
         <label class="wide">Beschreibung<textarea name="body" rows="8" minlength="20" maxlength="3000" required><?php echo e($v['body']); ?></textarea></label>
     </div>
-    <button class="btn btn-gold" style="margin-top:12px">💾 Speichern</button>
+    <button class="btn btn-gold" style="margin-top:12px">Speichern</button>
 </form>
 
 <?php else: $iid = (int)$it['id']; ?>
@@ -202,12 +202,12 @@ body.fb{padding:0;display:block}
     <?php if ($it['kind'] === 'idea'): ?><div style="margin-top:12px"><?php echo $voteForm($it + ['voted' => $it['voted']], 'one'); ?></div><?php endif; ?>
     <?php if (!$uid && $it['kind'] === 'idea'): ?><p class="fb-muted"><a href="admin.php?next=<?php echo e(urlencode('feedback.php?id=' . $iid)); ?>">Anmelden</a>, um abzustimmen.</p><?php endif; ?>
     <?php if ($it['own']): ?><div class="fb-row" style="margin-top:12px;flex-direction:column;align-items:stretch">
-        <?php if ($it['status'] === 'new' && !$it['merged_into']): ?><a class="btn" href="feedback.php?id=<?php echo $iid; ?>&amp;edit=1">✏ Bearbeiten</a><?php endif; ?>
-        <form method="POST" action="feedback.php" onsubmit="return confirm('Meldung mit Antworten und Screenshot löschen?')"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?php echo $iid; ?>"><button class="btn" style="width:100%">🗑 Löschen</button></form>
+        <?php if ($it['status'] === 'new' && !$it['merged_into']): ?><a class="btn" href="feedback.php?id=<?php echo $iid; ?>&amp;edit=1">Bearbeiten</a><?php endif; ?>
+        <form method="POST" action="feedback.php" onsubmit="return confirm('Meldung mit Antworten und Screenshot löschen?')"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?php echo $iid; ?>"><button class="btn" style="width:100%">Löschen</button></form>
     </div><?php endif; ?>
     <?php if ($team): ?><p class="fb-muted" style="margin-top:12px"><a href="admin.php?tab=feedback&amp;id=<?php echo $iid; ?>">Im Admin bearbeiten →</a></p><?php endif; ?>
 </section>
-<section class="fb-card sz-xl"><h2>💬 Antworten des Teams</h2>
+<section class="fb-card sz-xl"><h2>Antworten des Teams</h2>
     <?php if (!$it['replies']): ?><p class="fb-muted" style="margin:0">Noch keine Antwort – sobald das Team etwas schreibt, steht es hier.</p><?php endif; ?>
     <?php foreach ($it['replies'] as $r): ?><div class="fb-reply"><div class="fb-muted">GhostNode-Team · <?php echo e(date('d.m.Y H:i', $r['created'])); ?></div><p class="fb-text" data-no-i18n><?php echo e($r['body']); ?></p></div><?php endforeach; ?>
 </section>

@@ -58,7 +58,7 @@ $repo = 'https://github.com/ghostnode-labs/ghostenode';
 </head>
 <body>
 <main id="main" class="wrapper lz-page">
-    <h1>📜 Quellen &amp; Lizenzen</h1>
+    <h1>Quellen &amp; Lizenzen</h1>
     <p>GhostNode steht unter der <strong>AGPL-3.0-only</strong>; den <a href="<?= e($repo) ?>" rel="noopener" target="_blank">Quellcode</a> findest du öffentlich. Alles, was wir von anderen übernehmen, steht hier mit Herkunft und Lizenz – nichts davon geben wir als eigene Arbeit aus.</p>
     <div class="lz-bar" id="lz-bar" hidden>
         <label for="lz-q" class="sr-only">Liste durchsuchen</label>

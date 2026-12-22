@@ -18,7 +18,7 @@ return [
         return '<div class="bp" data-total="' . (int)$total . '">'
             . '<button type="button" class="bp-nose" title="Boop!">' . $critters[(int)date('z') % count($critters)] . '</button>'
             . '<div class="bp-n"><b>' . number_format($total, 0, ',', '.') . '</b><small>Boops insgesamt</small></div>'
-            . ($w->cfg['fact'] ? '<p class="bp-fact">🐾 ' . e(fh_daily(FH_FACTS, 'fact')) . '</p>' : '')
+            . ($w->cfg['fact'] ? '<p class="bp-fact">' . gn_ui('pfote') . ' ' . e(fh_daily(FH_FACTS, 'fact')) . '</p>' : '')
             . '<a class="wg-more" href="furhub.php">Furry Hub öffnen →</a></div>';
     },
 ];

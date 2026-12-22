@@ -24,27 +24,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     guard_post('system.manage');
     $k = trim((string)($_POST['d2_key'] ?? ''));
     if (($_POST['action'] ?? '') === 'd2_key') {
-        if ($k !== '' && !preg_match('/^[a-f0-9]{32}$/i', $k)) $msg = '✖ Der API-Key hat 32 Zeichen (0-9, a-f).';
-        else { set_setting('d2_bungie_key', $k); audit('D2 Nexus: Bungie-API-Key ' . ($k === '' ? 'entfernt' : 'gespeichert'), '', 'security'); @unlink(d2_cache_dir() . '/overview.json'); $msg = $k === '' ? '✔ Key entfernt.' : '✔ Key gespeichert.'; }
+        if ($k !== '' && !preg_match('/^[a-f0-9]{32}$/i', $k)) $msg = 'Der API-Key hat 32 Zeichen (0-9, a-f).';
+        else { set_setting('d2_bungie_key', $k); audit('D2 Nexus: Bungie-API-Key ' . ($k === '' ? 'entfernt' : 'gespeichert'), '', 'security'); @unlink(d2_cache_dir() . '/overview.json'); $msg = $k === '' ? '✔ Key entfernt.' : 'Key gespeichert.'; }
     }
     if (($_POST['action'] ?? '') === 'd2_oauth') {
         $id = trim((string)($_POST['d2_cid'] ?? '')); $sec = trim((string)($_POST['d2_csec'] ?? ''));
-        if ($id !== '' && !preg_match('/^\d{1,10}$/', $id)) $msg = '✖ Die Client-ID ist eine Zahl.';
-        elseif ($sec !== '' && strlen($sec) < 16) $msg = '✖ Das Client-Secret ist zu kurz.';
+        if ($id !== '' && !preg_match('/^\d{1,10}$/', $id)) $msg = 'Die Client-ID ist eine Zahl.';
+        elseif ($sec !== '' && strlen($sec) < 16) $msg = 'Das Client-Secret ist zu kurz.';
         else {
             set_setting('d2_client_id', $id);
             if ($sec !== '' || !empty($_POST['d2_csec_del'])) set_setting('d2_client_secret', $sec);
             audit('D2 Nexus: Bungie-OAuth geändert', 'Client-ID ' . ($id ?: '–'), 'security');
-            $msg = '✔ Anmelde-Einstellungen gespeichert.';
+            $msg = 'Anmelde-Einstellungen gespeichert.';
         }
     }
     if (($_POST['action'] ?? '') === 'd2_admins') {
         $ids = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\s,;]+/', (string)($_POST['d2_admins'] ?? ''))), fn($x) => preg_match('/^\d{1,20}$/', $x))));
         set_setting('d2_admins', implode(',', $ids));
         audit('D2 Nexus: Chat-Admins geändert', count($ids) . ' Admin(s)', 'security');
-        $msg = '✔ ' . count($ids) . ' Chat-Admin(s) gespeichert.';
+        $msg = '' . count($ids) . ' Chat-Admin(s) gespeichert.';
     }
-    if (($_POST['action'] ?? '') === 'd2_refresh') { d2_overview(true); $msg = '✔ Neu geladen.'; }
+    if (($_POST['action'] ?? '') === 'd2_refresh') { d2_overview(true); $msg = 'Neu geladen.'; }
 }
 
 $ov = d2_overview();
@@ -106,9 +106,9 @@ if (can('system.manage')) $side['admin'] = ['⚙️', 'Verwaltung', [['admin', '
     <?php if ($rel): $setup = $asset($rel, '-Setup.exe'); $port = $asset($rel, '-portable.exe'); $app = $asset($rel, '.AppImage'); ?>
       <div class="muted">Version <b><?= e($rel['v']) ?></b> vom <?= e(date('d.m.Y', strtotime($rel['date']) ?: time())) ?></div>
       <div class="d2-btns">
-        <?php if ($setup): ?><a class="btn btn-gold" href="<?= e($setup['url']) ?>">🪟 Windows-Installer (<?= e($size($setup['size'])) ?>)</a><?php endif; ?>
-        <?php if ($port): ?><a class="btn" href="<?= e($port['url']) ?>">🧳 portabel</a><?php endif; ?>
-        <?php if ($app): ?><a class="btn" href="<?= e($app['url']) ?>">🐧 Linux / Steam Deck</a><?php endif; ?>
+        <?php if ($setup): ?><a class="btn btn-gold" href="<?= e($setup['url']) ?>">Windows-Installer (<?= e($size($setup['size'])) ?>)</a><?php endif; ?>
+        <?php if ($port): ?><a class="btn" href="<?= e($port['url']) ?>">portabel</a><?php endif; ?>
+        <?php if ($app): ?><a class="btn" href="<?= e($app['url']) ?>">Linux / Steam Deck</a><?php endif; ?>
         <a class="btn" href="<?= e($rel['url']) ?>" target="_blank" rel="noopener noreferrer">alle Dateien</a>
       </div>
     <?php else: ?><div class="muted">Der erste Download erscheint hier, sobald GitHub ihn gebaut hat.</div><?php endif; ?>
@@ -123,7 +123,7 @@ if (can('system.manage')) $side['admin'] = ['⚙️', 'Verwaltung', [['admin', '
     <?php elseif (time() < $xurNext): ?><div class="cd"><?= e($until($xurNext)) ?></div><div class="muted">bis Xûr kommt (Freitag 17:00 UTC)</div>
     <?php else: ?><div class="muted">Gerade keine Angaben.</div><?php endif; ?></div></div>
   <div class="d2-card sz-m"><div class="bd"><div class="sec" style="margin-top:0">// Was die App kann</div>
-    <div class="feat" style="grid-template-columns:1fr 1fr"><div>🎒 Inventar &amp; Tresor</div><div>🧩 Loadouts</div><div>📐 Optimierer</div><div>🏆 Triumphe &amp; Titel</div><div>🛒 Händler &amp; Xûr</div><div>🛡 Clan &amp; Freunde</div></div></div></div>
+    <div class="feat" style="grid-template-columns:1fr 1fr"><div>Inventar &amp; Tresor</div><div>Loadouts</div><div>Optimierer</div><div>Triumphe &amp; Titel</div><div>Händler &amp; Xûr</div><div>Clan &amp; Freunde</div></div></div></div>
 </div>
 </section>
 
@@ -223,7 +223,7 @@ if (can('system.manage')) $side['admin'] = ['⚙️', 'Verwaltung', [['admin', '
   </div></div>
   <div class="sec sz-xl">// Admin: Admin-Panel in der App (Chat-Moderation)</div>
   <div class="d2-card sz-xl"><div class="bd">
-    <p class="muted">Diese Bungie-Konten sehen in D2 Nexus das Plugin „Admin-Panel“: Chat moderieren (Nachrichten löschen, Nutzer sperren), Nutzer & Statistik, 📢 Ankündigungen. Bungie-ID = die Zahl in deinem bungie.net-Profil-Link (<code>…/Profile/254/<b>12345678</b></code>). Mehrere mit Komma trennen.</p>
+    <p class="muted">Diese Bungie-Konten sehen in D2 Nexus das Plugin „Admin-Panel“: Chat moderieren (Nachrichten löschen, Nutzer sperren), Nutzer & Statistik, Ankündigungen. Bungie-ID = die Zahl in deinem bungie.net-Profil-Link (<code>…/Profile/254/<b>12345678</b></code>). Mehrere mit Komma trennen.</p>
     <form method="post" style="display:flex;gap:8px;flex-wrap:wrap"><input type="hidden" name="action" value="d2_admins">
       <input name="d2_admins" value="<?= e(str_replace(',', ', ', setting('d2_admins', ''))) ?>" placeholder="z. B. 12345678, 23456789" style="flex:1;min-width:240px" autocomplete="off"><button class="btn">Speichern</button></form>
   </div></div>

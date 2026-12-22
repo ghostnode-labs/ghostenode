@@ -75,7 +75,7 @@ html:not([lang="en"]):not([lang="fr"]):not([lang="ja"]) .rz-v-de, html[lang="en"
 <body>
 <main class="wrapper rg-wrap" id="main">
     <div class="rg-eyebrow">GHOST NODE // REGELN</div>
-    <h1>📜 Regeln</h1>
+    <h1>Regeln</h1>
     <p class="rg-lead">Diese Regeln gelten für die Webseite und alle Dienste von GhostNode. Für einzelne Dienste kommen Ergänzungen dazu. <span data-no-i18n>Stand: <?php echo e(date('d.m.Y', $stand ?: time())); ?>.</span></p>
 <?php foreach (RZ_TR_SPRACHEN as $l) if (!empty($missing[$l])): ?>
     <p class="rg-muted rz-v rz-v-<?php echo e($l); ?>">Einige Regeln sind noch nicht übersetzt – dort steht der deutsche Text.</p>

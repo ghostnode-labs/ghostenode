@@ -85,9 +85,9 @@ $phaseChip = function (array $c): string { [$i, $l] = CT_PHASES[ct_phase($c)]; $
 $kindChip = fn(array $c) => '<span class="cm-chip">' . CT_KINDS[$c['kind']][0] . ' ' . e(CT_KINDS[$c['kind']][1]) . '</span>';
 $links = function (array $en): string {
     $h = '';
-    if ($en['link_world'] !== '') $h .= '<a class="btn btn-sm" href="' . e($en['link_world']) . '" target="_blank" rel="noopener noreferrer nofollow">🌍 Welt ↗</a>';
-    if ($en['link_avatar'] !== '') $h .= '<a class="btn btn-sm" href="' . e($en['link_avatar']) . '" target="_blank" rel="noopener noreferrer nofollow">🧍 Avatar ↗</a>';
-    if ($en['link_ext'] !== '') $h .= '<a class="btn btn-sm" href="' . e($en['link_ext']) . '" target="_blank" rel="noopener noreferrer nofollow ugc">🔗 Link ↗</a>';
+    if ($en['link_world'] !== '') $h .= '<a class="btn btn-sm" href="' . e($en['link_world']) . '" target="_blank" rel="noopener noreferrer nofollow">Welt ↗</a>';
+    if ($en['link_avatar'] !== '') $h .= '<a class="btn btn-sm" href="' . e($en['link_avatar']) . '" target="_blank" rel="noopener noreferrer nofollow">Avatar ↗</a>';
+    if ($en['link_ext'] !== '') $h .= '<a class="btn btn-sm" href="' . e($en['link_ext']) . '" target="_blank" rel="noopener noreferrer nofollow ugc">Link ↗</a>';
     return $h !== '' ? '<div class="cm-row">' . $h . '</div>' : '';
 };
 
@@ -187,7 +187,7 @@ if (isset($_GET['c'])) {
     if ($phase === 'submit' && $c['status'] === 'published') {
         $editId = (int)($_GET['entry'] ?? 0);
         $ed = null; foreach ($mine as $m) if ((int)$m['id'] === $editId && $m['status'] === 'ok') $ed = $m;
-        echo '<section class="cm-card sz-xl" id="einreichen"><h2>' . ($ed ? '✎ Einreichung bearbeiten' : '📥 Einreichen') . '</h2>';
+        echo '<section class="cm-card sz-xl" id="einreichen"><h2>' . ($ed ? '✎ Einreichung bearbeiten' : 'Einreichen') . '</h2>';
         if (!$me) echo '<p class="cm-empty">Zum Einreichen bitte <a href="admin.php?next=' . e(rawurlencode($self)) . '">anmelden</a>.</p>';
         elseif (!$ed && count($mine) >= (int)$c['max_entries']) echo '<p class="cm-empty">Du hast schon ' . count($mine) . ' von ' . (int)$c['max_entries'] . ' möglichen Einreichungen. Bearbeiten oder zurückziehen kannst du sie unten.</p>';
         elseif (gm_account_days($me) < ct_min_age('submit')) echo '<p class="cm-empty">Dein Konto ist noch zu neu – einreichen geht ab ' . ct_min_age('submit') . ' Tagen Kontoalter.</p>';
@@ -213,7 +213,7 @@ if (isset($_GET['c'])) {
         // Reihenfolge je Konto gemischt (gegen Vorteile durch die Position), aber stabil
         $order = $entries;
         usort($order, fn($a, $b) => strcmp(hash('crc32b', $uid . '|' . $a['id']), hash('crc32b', $uid . '|' . $b['id'])));
-        echo '<section class="cm-card sz-xl" id="abstimmen"><h2>🗳 Abstimmen</h2><p class="cm-hint">Je Kategorie ' . ((int)$c['points'] === 1 ? 'eine Stimme' : (int)$c['points'] . ' Stimmen, jede an eine andere Einreichung')
+        echo '<section class="cm-card sz-xl" id="abstimmen"><h2>Abstimmen</h2><p class="cm-hint">Je Kategorie ' . ((int)$c['points'] === 1 ? 'eine Stimme' : (int)$c['points'] . ' Stimmen, jede an eine andere Einreichung')
             . '. Ergebnisse und Zwischenstände sind bis ' . e(gm_dt((int)$c['vote_end'])) . ' geheim – auch für die Veranstalter. Bisher haben ' . ct_voter_count((int)$c['id']) . ' Konten abgestimmt.</p>';
         if ($denied) echo '<p class="cm-empty">' . e($denied) . ($me ? '' : ' <a href="admin.php?next=' . e(rawurlencode($self)) . '">Anmelden</a>') . '</p>';
         elseif (!$order) echo '<p class="cm-empty">Es gibt keine gültigen Einreichungen.</p>';
@@ -238,7 +238,7 @@ if (isset($_GET['c'])) {
     if ($res !== null) {
         $w = []; $html = [];
         foreach ($res as $r) {
-            $h = '<h2>🏁 Ergebnis: ' . e($r['category']['name']) . '</h2>';
+            $h = '<h2>Ergebnis: ' . e($r['category']['name']) . '</h2>';
             if (!$r['rows']) $h .= '<p class="cm-empty">Keine gültigen Einreichungen.</p>';
             else { $h .= '<div class="cm-tblwrap"><table class="cm-tbl"><thead><tr><th>Platz</th><th>Einreichung</th><th>Punkte</th></tr></thead><tbody>';
                 foreach ($r['rows'] as $row) $h .= '<tr><td><span class="cm-place' . ($row['place'] === 1 && $row['points'] > 0 ? ' p1' : '') . '">' . (int)$row['place'] . '</span>' . ($row['tie'] ? '<br><span class="small muted">geteilt</span>' : '') . '</td>'
@@ -280,7 +280,7 @@ $filter = (string)($_GET['f'] ?? '');
 $groups = ['open' => fn($c) => in_array(ct_phase($c), ['submit', 'vote', 'upcoming'], true), 'done' => fn($c) => in_array(ct_phase($c), ['done', 'cancelled'], true)];
 if (isset($groups[$filter])) $list = array_values(array_filter($list, $groups[$filter]));
 gm_page_head('Wettbewerbe & Game-Jams', '🏆', 'Wettbewerbe und Game-Jams der GhostNode-Community: einreichen, abstimmen, Ergebnisse.');
-echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Community</div><h1>🏆 Wettbewerbe &amp; Game-Jams</h1>'
+echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Community</div><h1>Wettbewerbe &amp; Game-Jams</h1>'
     . '<p class="cm-lead">Zeig, was du baust: Welten, Avatare, Kunst und Spiele. Angemeldete reichen ihre Werke ein und stimmen danach ab – geheim bis zum Schluss, eigene Einreichungen zählen nicht.</p>'
     . '<div class="cm-row" style="margin-top:12px"><nav class="cm-tabs" aria-label="Filter"><a href="contests.php"' . ($filter === '' ? ' class="on" aria-current="page"' : '') . '>Alle</a><a href="contests.php?f=open"' . ($filter === 'open' ? ' class="on" aria-current="page"' : '') . '>Laufend &amp; demnächst</a><a href="contests.php?f=done"' . ($filter === 'done' ? ' class="on" aria-current="page"' : '') . '>Beendet</a></nav>'
     . '<span class="cm-sp"></span>' . ($canCreate ? '<a class="btn btn-gold" href="contests.php?new=1">＋ Wettbewerb anlegen</a>' : '') . '</div></section>';

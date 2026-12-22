@@ -58,7 +58,7 @@ $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 <body>
 <main class="wrapper if-wrap" id="main">
     <div class="if-eyebrow">GHOST NODE // INFRASTRUKTUR</div>
-    <h1>🏗 Unsere Infrastruktur</h1>
+    <h1>Unsere Infrastruktur</h1>
     <p class="if-lead">Wo GhostNode läuft, wo unsere Sicherungen liegen und welche Dienste aus den USA nur freiwillig sind.</p>
 
     <div class="if-grid nx-masonry">
@@ -70,8 +70,8 @@ $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
         </section>
 
         <section class="if-card sz-m" id="mc-host24">
-            <h2>🖥 MC-HOST24 – unsere Server</h2>
-            <p>Hier laufen die Webseite, unsere Dienste, Mastodon, Nextcloud, Pixelfed (📸 Bilder) und die Gameserver.</p>
+            <h2>MC-HOST24 – unsere Server</h2>
+            <p>Hier laufen die Webseite, unsere Dienste, Mastodon, Nextcloud, Pixelfed (Bilder) und die Gameserver.</p>
             <ul>
                 <li>MC-HOST24 ist ein Label der Gericke KG (Kommanditgesellschaft) mit Postanschrift in Berlin.</li>
                 <li>Nach eigener Darstellung gibt es MC-HOST24 seit September 2013; seit Oktober 2020 stehen die Server in einem Maincubes-Rechenzentrum.</li>
@@ -88,7 +88,7 @@ $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
         </section>
 
         <section class="if-card sz-m" id="hetzner">
-            <h2>💾 Hetzner – unser Speicher</h2>
+            <h2>Hetzner – unser Speicher</h2>
             <p>Backups, Zusatzspeicher und der Speicher von Nextcloud liegen auf einer Storage Box in Falkenstein (Sachsen).</p>
             <ul>
                 <li>Anbieter ist die Hetzner Online GmbH mit Sitz in Gunzenhausen.</li>
@@ -100,7 +100,7 @@ $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
         </section>
 
         <section class="if-card sz-xl if-priv" id="us-dienste">
-            <h2>🇺🇸 Optionale Dienste außerhalb der EU</h2>
+            <h2>Optionale Dienste außerhalb der EU</h2>
             <span class="if-tag">nur freiwillig</span>
             <p>Diese Dienste brauchst du für keine Funktion von GhostNode. Sie sind nur Angebote, die du selbst aufrufst.</p>
             <ul>

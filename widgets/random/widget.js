@@ -6,7 +6,7 @@ Widgets.register('random', function (el) {
     box.addEventListener('click', e => {
         const d = e.target.closest('[data-dice]');
         if (d) show(rnd(+d.dataset.dice) + 1, 'W' + d.dataset.dice);
-        if (e.target.closest('[data-coin]')) show(rnd(2) ? 'Kopf' : 'Zahl', '🪙 Münzwurf');
+        if (e.target.closest('[data-coin]')) show(rnd(2) ? 'Kopf' : 'Zahl', 'Münzwurf');
         if (e.target.closest('[data-pick]')) { const c = JSON.parse(box.dataset.choices || '[]'); if (c.length) show(c[rnd(c.length)], 'aus ' + c.length + ' Optionen'); }
     });
     box.querySelector('.rn-range').addEventListener('submit', e => {
