@@ -260,6 +260,8 @@ t($c === 200 && str_contains($b, 'id="a-voice"') && str_contains($b, 'id="gvShow
     && strpos($b, 'gc-voice.js') < strpos($b, 'assets/js/voiceweb.js') && str_contains($b, 'das ist in Mumble so eingebaut') && !str_contains($b, $P['vrckanal']['name']), 'Seite: Ansicht + Sprachraum, Hinweis neben dem Schalter, keine Namen im HTML');
 [$c] = $http('/community.php', ['act' => 'voice_who']);
 t($c === 403, 'ohne CSRF-Token abgelehnt');
+// die Bremse zählt je angefangener Kalenderminute: nicht kurz vor dem Wechsel beginnen (langsamer Rechner → sonst zwei Fenster)
+if (time() % 60 > 25) sleep(61 - time() % 60);
 $codes = []; $first = '';
 for ($i = 0; $i < 62; $i++) { [$c, $b] = $http('/community.php', ['act' => 'voice_who'], $head); $codes[] = $c; if ($i === 0) $first = $b; }
 t(($j = json_decode($first, true)) && ($j['state'] ?? '') === 'ok' && array_column($j['channels'], 'n', 'id')[$open] > 0, 'HTTP: voice_who liefert den Stand');
