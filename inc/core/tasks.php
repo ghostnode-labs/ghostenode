@@ -96,6 +96,9 @@ function task_run(string $id): string {
             try {   // 🔞 Darkroom: abgelaufene Einlass-Tickets und Tor-Sitzungen (nur wenn eingerichtet; inc/modules/darkroom.php)
                 if (setting('darkroom_schema', '0') === '1') { require_once APP_ROOT . '/inc/modules/darkroom.php'; $n = dr_cleanup(); if ($n) $out .= ' · ' . $n . ' abgelaufene Darkroom-Einträge entfernt'; }
             } catch (Throwable $e) { error_log('dr_cleanup: ' . $e->getMessage()); }
+            try {   // 💬 Browser-Chat: abgelaufene Einlass-Tickets und Sitzungen der Chat-Adresse (inc/modules/gchat_tor.php)
+                if (setting('gchat_schema', '0') === '1') { require_once APP_ROOT . '/inc/modules/gchat_tor.php'; $n = gct_cleanup(); if ($n) $out .= ' · ' . $n . ' abgelaufene Chat-Einträge entfernt'; }
+            } catch (Throwable $e) { error_log('gct_cleanup: ' . $e->getMessage()); }
             try {   // 🛠 GhostChat-Admin: abgelaufene Einlass-Tickets und Tor-Sitzungen (inc/modules/chatadmin.php)
                 if (setting('chatadmin_schema', '0') === '1') { require_once APP_ROOT . '/inc/modules/chatadmin.php'; $n = mxa_cleanup(); if ($n) $out .= ' · ' . $n . ' abgelaufene GhostChat-Admin-Einträge entfernt'; }
             } catch (Throwable $e) { error_log('mxa_cleanup: ' . $e->getMessage()); }

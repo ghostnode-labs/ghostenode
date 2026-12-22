@@ -12,7 +12,7 @@ require_once __DIR__ . '/nexuschat_core.php';
 require_once __DIR__ . '/ghostid.php';
 
 const GCC_HOST_PREFIX = 'dm.';                 // die EINE Stelle für den Namen der Chat-Adresse
-const GCC_COOKIE = '__Host-gn-gchat';          // eigenes Cookie der Chat-Adresse (Einlass: B10)
+const GCC_COOKIE = '__Host-gn-gchat';          // eigenes Cookie der Chat-Adresse (Einlass: inc/modules/gchat_tor.php)
 const GCC_SETTING = 'gchat_enabled';
 const GCC_REQ_PER_MIN = 240;
 const GCC_FRESH = 600;                         // so lange gilt eine Anmeldung als „frisch“ (App-Gerät aus dem Browser entfernen)
@@ -31,6 +31,8 @@ const GCC_PAIR_M4_MAX = 524288;
 /** Aktionen der Browser-Schnittstelle (Räume/Alben: enc_…/album_… kommen über gid_action) */
 const GCC_WEB_ACTS = ['state', 'publish', 'devices', 'bundles', 'send', 'fetch', 'ack', 'remove', 'blob_put', 'blob_get', 'blob_del', 'blocks', 'block',
     'pair_put', 'pair_get', 'backup_list', 'backup_put', 'backup_get', 'backup_del'];
+/** Server-/Kanal-Liste für die 🔒-Ansichten (nur lesen; läuft wie in community.php über gid_action) */
+const GCC_ROOM_ACTS = ['room_list'];
 /** in „Ansicht als Rolle“ erlaubt (nichts wird verändert, verbraucht oder gelesen, was Inhalt ist) */
 const GCC_PREVIEW_ACTS = ['state', 'devices', 'blocks', 'backup_list'];
 
@@ -54,7 +56,7 @@ function gcc_origin_ok(): bool {
 /**
  * Anmeldung dieser Anfrage: ['user' => Konto wie current_user() | null, 'csrf' => erwartetes Token, 'fresh' => Zeitpunkt der letzten echten
  * Anmeldung (Passwort/2FA/Passkey) auf der Hauptseite]. Die eigene Adresse bekommt das Cookie der Hauptseite nie – dort meldet ein Einlass
- * (B10, wie beim Darkroom) an und stellt gcc_tor_session() bereit. Ohne ihn kommt niemand hinein; das Cookie der Hauptseite zählt hier nie.
+ * (inc/modules/gchat_tor.php, wie beim Darkroom) an und stellt gcc_tor_session() bereit. Ohne ihn kommt niemand hinein; das Cookie der Hauptseite zählt hier nie.
  */
 function gcc_session(): array {
     $s = function_exists('gcc_tor_session') ? gcc_tor_session() : [];
@@ -258,4 +260,31 @@ function gcc_pair(PDO $db, array $acc, string $a, array $in): array {
     }
     if ($step === 5) nw_log($vid, 'Chat-Kopplung fertig', '', '');
     return ['ok' => true, 'state' => $step];
+}
+
+// ---------------------------------------------------------------- Datenexport (me_export)
+
+/**
+ * Alles zum verschlüsselten Chat dieses Kontos: Geräte (öffentliche Angaben), Sicherungen (nur der verschlüsselte Block), Entfern-Vermerke,
+ * Kopplungen, Anhänge (Metadaten – Inhalte sind Ende-zu-Ende verschlüsselt), Sitzungen auf der Chat-Adresse. Inhalte kennt der Server nicht.
+ * Angaben, die an der VRChat-Kennung hängen, nur für die JETZT verbundene; Browser-Geräte und Sicherungen gehören zum Konto selbst.
+ */
+function gcc_export(int $uid): array {
+    $vid = '';
+    try { $vid = gid_linked_vid($uid); } catch (Throwable $e) { /* Verbindung uneindeutig: nur was am Konto hängt */ }
+    $db = ch_db();
+    $rows = function (string $sql, array $p) use ($db): array { $st = $db->prepare($sql); $st->execute($p); return $st->fetchAll(PDO::FETCH_ASSOC); };
+    $out = [
+        'devices' => $rows('SELECT device_id, kind, created, last_seen, shared, protos, cert_by, cert_at FROM chat_devices WHERE gn_uid = ? OR (? <> \'\' AND vrc_id = ?) ORDER BY created', [$uid, $vid, $vid]),
+        'backups' => $rows('SELECT device_id, ver, created, updated, data FROM gcc_backup WHERE user_id = ? ORDER BY created', [$uid]),
+        'removed_devices' => $vid === '' ? [] : $rows('SELECT device_id, kind, at FROM chat_dev_gone WHERE vrc_id = ? ORDER BY at', [$vid]),
+        'pairings' => $vid === '' ? [] : $rows('SELECT app_device, state, created, expires FROM gcc_pair WHERE vrc_id = ?', [$vid]),
+        'attachments' => $vid === '' ? [] : $rows('SELECT id, size, created FROM chat_blobs WHERE owner = ? ORDER BY created', [$vid]),
+    ];
+    if (setting('gchat_schema', '0') === '1') {
+        $st = site_db()->prepare('SELECT created, seen FROM gct_sessions WHERE user_id = ?'); $st->execute([$uid]);
+        $out['chat_address_sessions'] = $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+    if (!array_filter($out)) return [];
+    return $out + ['note' => 'Nachrichten sind Ende-zu-Ende verschlüsselt und liegen nur bis zur Zustellung auf dem Server; die Sicherung ist nur mit deinem Sicherungs-Passwort lesbar.'];
 }

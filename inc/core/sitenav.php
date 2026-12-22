@@ -9,7 +9,7 @@ require_once __DIR__ . '/support.php';
 require_once __DIR__ . '/brand.php';
 
 const SITENAV_SKIP = ['index.php', 'p.php', 'cron.php', 'session.php', 'toyrelay.php', 'client.php', 'backup.php',
-    'nexusacct.php', 'nexuschat.php', 'gchatapi.php', 'nexuscomm.php', 'nexuswarn.php', 'nexuspulse.php', 'nexuslic.php', 'auth-discord.php', 'auth-telegram.php', 'vip.php', 'kofi.php', 'botapi.php', 'media.php', 'adminapi.php',
+    'nexusacct.php', 'nexuschat.php', 'gchatapi.php', 'gchat.php', 'gchat-einlass.php', 'gchat-gate.php', 'nexuscomm.php', 'nexuswarn.php', 'nexuspulse.php', 'nexuslic.php', 'auth-discord.php', 'auth-telegram.php', 'vip.php', 'kofi.php', 'botapi.php', 'media.php', 'adminapi.php',
     'avatar.php', 'avatar-mail.php', 'mailauth.php', 'mailconfig.php', 'matrixwk.php', 'ghostext.php'];
 // Leiste (owner, 2026-12-01): nur das Wichtigste – alles andere steht gruppiert unter „Mehr ▾“.
 // [Ziel, Symbol, Name, nötiges Recht]; Ziel „@social“/„@panel“ = eigener Dienst (Adresse aus der OIDC-App, siehe sitenav_service_urls()).

@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* GhostCommunity E5: Grundgerüst der Chat-Adresse (keine Inline-Stile – die Richtlinie erlaubt sie nicht) */
+:root { color-scheme: dark; }
+body { margin: 0; min-height: 100vh; background: #0b111a; color: #e6edf5; font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.gch-note { max-width: 34rem; margin: 0 auto; padding: 48px 24px; text-align: center; }
+.gch-note h1 { font-size: 1.3rem; margin: 0 0 .6rem; }
+.gch-note p { margin: 0 0 1rem; color: #c9d4e3; }
+.gch-note a { display: inline-block; min-height: 44px; line-height: 44px; padding: 0 18px; border-radius: 10px; background: #38d5e6; color: #04121a; font-weight: 600; text-decoration: none; }
+.gch-note a:focus-visible { outline: 3px solid #ffd166; outline-offset: 3px; }

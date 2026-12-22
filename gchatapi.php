@@ -4,12 +4,14 @@ declare(strict_types=1);
 /**
  * GhostCommunity E5: Schnittstelle des verschlüsselten Browser-Chats – NUR auf der eigenen Chat-Adresse (gcc_host(), sonst 404).
  *   POST gchatapi.php?a=<aktion>   JSON (album_put: multipart mit Datei „ct“)   Kopf „X-CSRF-Token“ + Origin der Chat-Adresse
- * Aktionen: GCC_WEB_ACTS (inc/modules/gcchat.php) und die der verschlüsselten Räume/Alben (enc_…, album_… – dieselben wie community.php).
+ * Aktionen: GCC_WEB_ACTS (inc/modules/gcchat.php), die der verschlüsselten Räume/Alben (enc_…, album_… – dieselben wie community.php),
+ *   GCC_ROOM_ACTS (Server- und Kanal-Liste, nur lesen; Feld e2e = 1 für die 🔒-Kanäle) und logout (nur die Sitzung dieser Adresse).
  * Fehler: {error, code?, retry?}; retry = gleich oder nach Anmeldung noch einmal. Der Server sieht nie Klartext, Schlüssel oder Passwörter.
  */
 require_once __DIR__ . '/inc/core/jsonguard.php'; json_guard();
 require_once __DIR__ . '/inc/core/pages.php';
 require_once __DIR__ . '/inc/modules/gcchat.php';
+require_once __DIR__ . '/inc/modules/gchat_tor.php';   // Anmeldung auf dieser Adresse (gcc_tor_session)
 require_once __DIR__ . '/inc/modules/gchooks.php';
 
 header('Cache-Control: no-store');
@@ -35,17 +37,22 @@ try {
     if (!auth_configured()) gca_err(404, 'Nicht gefunden.');
     ip_block_check();
     $always = $a === 'backup_del';   // die eigene Sicherung lässt sich immer löschen (auch bei abgeschaltetem Dienst, Sperre, Wartung)
-    if (!gcc_enabled() && !$always) gca_err(503, 'Der Browser-Chat ist noch nicht freigeschaltet.', 'off');
+    if (!gcc_enabled() && !$always && $a !== 'logout') gca_err(503, 'Der Browser-Chat ist noch nicht freigeschaltet.', 'off');
     if (!gcc_origin_ok()) gca_err(403, 'Anfrage abgelehnt (fremde Herkunft).', 'csrf');
     $s = gcc_session();
     $user = $s['user'] ?? null;
     if (!$user) gca_err(401, 'Bitte anmelden.', 'locked');
     $given = (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
     if ((string)$s['csrf'] === '' || !hash_equals((string)$s['csrf'], $given)) gca_err(403, 'Anfrage abgelehnt – bitte die Seite neu laden.', 'csrf');
+    if ($a === 'logout') {   // nur die Sitzung dieser Adresse beenden (die Webseite bleibt angemeldet) – geht immer
+        gct_session_delete((string)($_COOKIE[GCC_COOKIE] ?? ''));
+        header('Set-Cookie: ' . gct_cookie_header(''), false);
+        gca_out(['ok' => true]);
+    }
     if (!empty($user['must_change_pw']) && empty($user['preview'])) gca_err(403, 'Bitte zuerst dein Passwort ändern.', 'forbidden');
     if (!$always) {
         if (site_settings()['maintenance'] && !in_array('admin.access', (array)($user['permissions'] ?? []), true)) gca_err(503, (string)site_settings()['maintenance_message'], 'maintenance');
-        if (function_exists('twofa_guard') && ($why = twofa_guard($user, 'community.use', 'gchat')) !== '') gca_err(403, $why, 'forbidden');
+        if (empty($user['_gct']) && function_exists('twofa_guard') && ($why = twofa_guard($user, 'community.use', 'gchat')) !== '') gca_err(403, $why, 'forbidden');
     }
     if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
 
@@ -68,7 +75,7 @@ try {
         gca_out(gcc_backup_del(ch_db(), $uid, $vid !== '' ? $vid : 'gn_' . $uid, $in));
     }
     $acc = gcc_who($user, $s['fresh']);
-    if ($pack !== '') {   // verschlüsselte Räume und Alben: dieselbe Weiche wie community.php (Rechte, „Ansicht als Rolle“ dort)
+    if ($pack !== '' || in_array($a, GCC_ROOM_ACTS, true)) {   // verschlüsselte Räume und Alben (und die Kanal-Liste dazu): dieselbe Weiche wie community.php
         // ohne laufende VRChat-Verbindung wäre man hier eine andere Kennung als im Chat
         if (!$acc['_web']['linked']) gca_err(403, 'Melde dich auf der Webseite neu mit VRChat an (Dashboard → VRC Nexus).', 'need_vrc');
         $r = gid_action($user, $a, $in);
