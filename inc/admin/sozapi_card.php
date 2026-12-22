@@ -28,7 +28,7 @@ function sv_sozapi_card(bool $canAct = false): string {
 }
 
 /**
- * R5d: „GhostSocials: gemeldete 18+-Beiträge“ – Nummer der Meldung, Anzahl, Zeit; kein Inhalt, keine Konten. Nur für den wirksamen
+ * R5d: „GhostSocials: gemeldete 18+-Beiträge“ – Nummer der Meldung, Anzahl, Zeit (dringende zuerst, mit Symbol und Wort gekennzeichnet); kein Inhalt, keine Konten. Nur für den wirksamen
  * 🔞 18+-Moderator (adult_mod_ok: Recht adult.moderate + eigenes gültiges Verified 18+, kein Not-Aus). Für alle anderen (und bei jedem Fehler) leerer
  * Text: kein verstecktes Element, kein Hinweis, dass es die Liste gibt. Bearbeitet wird in GhostSocials selbst.
  */
@@ -38,7 +38,9 @@ function sv_sozapi_adult_card(?array $viewer): string {
     if (!adult_mod_ok($viewer)) return '';
     $h = '<div class="panel sv-sozapi-adult sz-m"><div class="panel-title"><span>// 🔞 GhostSocials: gemeldete 18+-Beiträge</span></div>';
     if (!$rows) return $h . '<p class="muted">Keine gemeldeten Meldungen.</p></div>';
+    $urgent = count(array_filter($rows, fn($r) => !empty($r['urgent'])));
+    if ($urgent) $h .= '<p class="sv-bad" role="status"><strong>⚠ Dringend: ' . $urgent . ($urgent === 1 ? ' Meldung' : ' Meldungen') . ' – bitte zuerst prüfen.</strong></p>';
     $h .= '<div style="overflow-x:auto"><table class="ls-tbl"><thead><tr><th>Meldung</th><th>Beiträge</th><th>Zuletzt</th></tr></thead><tbody>';
-    foreach ($rows as $r) $h .= '<tr><td>#' . (int)$r['rid'] . '</td><td>' . (int)$r['cnt'] . '</td><td>' . e(date('d.m.Y H:i', (int)$r['last_ts'])) . '</td></tr>';
+    foreach ($rows as $r) $h .= '<tr' . (!empty($r['urgent']) ? ' data-urgent="1" style="font-weight:700"' : '') . '><td>' . (!empty($r['urgent']) ? '<span class="sv-bad" style="border:2px solid currentColor;border-radius:6px;padding:1px 6px;margin-right:6px;white-space:nowrap">⚠ DRINGEND</span> ' : '') . '#' . (int)$r['rid'] . '</td><td>' . (int)$r['cnt'] . '</td><td>' . e(date('d.m.Y H:i', (int)$r['last_ts'])) . '</td></tr>';
     return $h . '</tbody></table></div><p class="muted small">Wird in GhostSocials bearbeitet (Moderation → Meldungen).</p></div>';
 }

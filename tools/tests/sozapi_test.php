@@ -35,6 +35,7 @@ require_once __DIR__ . '/../../inc/modules/mstdn.php';
 require_once __DIR__ . '/../../inc/modules/sozapi.php';
 require_once __DIR__ . '/../../inc/admin/server_tab.php';
 require_once __DIR__ . '/../../inc/admin/mastodon_card.php';
+require_once __DIR__ . '/_2fa.php';
 session_save_path($tmp); ini_set('session.use_cookies', '0'); ini_set('session.cache_limiter', ''); session_start(); ob_start();
 
 $fails = 0; $n = 0;
@@ -508,6 +509,79 @@ set_setting('discord_nsfw_off', '1'); t(sv_sozapi_adult_card(user_load($AM)) ===
 $db->prepare("UPDATE age_manual_acc SET status = 'widerrufen' WHERE user_id = ?")->execute([$AM]); t(sv_sozapi_adult_card(user_load($AM)) === '', 'Anzeige: Verified 18+ widerrufen → nichts sofort'); $verify($AM);
 t(sv_sozapi_adult_card(user_load($AM)) !== '', 'Anzeige: wieder gültig → Liste da');
 $srvTab = (string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php'); t(str_contains($srvTab, 'sv_sozapi_adult_card('), 'Liste hängt in Zentrale → Dienste → GhostSocials');
+
+// ---------- report.adult „urg“ (dringend): Feld, nie verloren, Karte, Protokoll, Hinweis, Nachholen, Not-Aus ----------
+require_once __DIR__ . '/../../inc/modules/gwfmod.php';
+require_once __DIR__ . '/../../inc/admin/meld18_tab.php';
+$row = fn(int $rid) => (function () use ($db, $rid) { $s = $db->prepare('SELECT cnt, urgent, urgent_ts FROM sozapi_adult_reports WHERE rid = ?'); $s->execute([$rid]); $v = $s->fetch(PDO::FETCH_ASSOC); $s->closeCursor(); return $v ? array_map('intval', $v) : null; })();
+$mails = function (int $uid) use ($db) { $s = $db->prepare('SELECT subject, body_text FROM inbox_mail WHERE user_id = ? AND subject = ?'); $s->execute([$uid, GWF_URGENT_SUBJECT]); $v = $s->fetchAll(PDO::FETCH_ASSOC); return $v; };
+$logs = fn() => (int)$one("SELECT COUNT(*) FROM event_log WHERE action = 'Dringende Meldung eingegangen'");
+set_setting('gwf_schema', '0'); set_setting(GWF_ON_SETTING, '0');   // interne Ansicht nie eingerichtet/aus
+$NOW = time(); $GLOBALS['__g18_now'] = $NOW; $db->exec('DELETE FROM sozapi_adult_reports');
+$x = $ra(['rid' => 5000, 'cnt' => 1]); $y = $ra(['rid' => 5001, 'cnt' => 1, 'urg' => 0]);
+t($x['code'] === 200 && $y['code'] === 200 && $row(5000)['urgent'] === 0 && $row(5001)['urgent'] === 0 && $mails($AM) === [] && $logs() === 0, 'urg fehlt / 0: gespeichert, nicht dringend, kein Hinweis, kein Protokoll');
+t(gwf_urgent_retry() === 0 && task_run('teamhinweis') !== null && $mails($AM) === [], 'nichts Dringendes: nichts nachzuholen');
+$junk = true; foreach (['1', '0', 2, -1, 1.5, true, false, null, [1], 'ja'] as $v) { $z = $ra(['rid' => 5002, 'cnt' => 1, 'urg' => $v]); if ($z['code'] !== 400 || ($z['j']['error'] ?? '') !== 'bad_payload') { $junk = false; echo '  angenommen: ' . json_encode($v) . "\n"; } }
+t($junk && $row(5002) === null, 'urg: Müll (Text, bool, null, Liste, 2, -1, 1.5) → bad_payload, nichts gespeichert');
+$u = $ra(['rid' => 5001, 'cnt' => 2, 'urg' => 1]);
+t($u['code'] === 200 && ($u['j']['ok'] ?? false) === true && $bound($u) && $row(5001) === ['cnt' => 2, 'urgent' => 1, 'urgent_ts' => $NOW], 'urg=1 nach 0: wird dringend');
+$m = $mails($AM);
+t(count($m) === 1 && $mails($AMN) === [] && $mails($VNO) === [] && $mails($A) === [] && $mails($MOD) === [], 'Hinweis genau einmal an die wirksame 18+-Moderation (auch mit ausgeschalteter interner Ansicht)');
+t($m && !preg_match('/18\+|🔞|NSFW|GhostSocials|5001|adult/iu', $m[0]['subject'] . ' ' . $m[0]['body_text']), 'Hinweis neutral: kein 18+, keine Nummer, kein Inhalt');
+t($logs() === 1 && (int)$one("SELECT COUNT(*) FROM event_log WHERE action = 'Dringende Meldung eingegangen' AND (detail LIKE '%5001%' OR target LIKE '%5001%')") === 1, '18+-Protokoll: „Dringende Meldung eingegangen“ mit Nummer');
+t((int)$one("SELECT COUNT(*) FROM audit_log WHERE action LIKE '%Dringende Meldung%' AND detail LIKE '%5001%'") === 0, '… das allgemeine Audit-Log nennt die Nummer nicht');
+$NOW += 2 * GWF_URGENT_GAP; $GLOBALS['__g18_now'] = $NOW; $t1 = $row(5001)['urgent_ts'];
+$ra(['rid' => 5001, 'cnt' => 3, 'urg' => 1]); $ra(['rid' => 5001, 'cnt' => 4, 'urg' => 0]); $ra(['rid' => 5001, 'cnt' => 6]);
+t($row(5001) === ['cnt' => 6, 'urgent' => 1, 'urgent_ts' => $t1], 'später urg=1/0/ohne: Anzahl aktuell, „dringend“ und Zeit bleiben');
+t(count($mails($AM)) === 1 && $logs() === 1 && gwf_urgent_retry() === 0, '… kein zweiter Hinweis, kein zweiter Protokolleintrag');
+// Karte: dringende zuerst, mit Wort und Symbol
+$ra(['rid' => 5003, 'cnt' => 1]);
+$list = sozapi_adult_reports_list(user_load($AM));
+t((int)$list[0]['rid'] === 5001 && (int)$list[0]['urgent'] === 1 && (int)$list[1]['rid'] === 5003, 'Liste: dringend zuerst (auch wenn andere neuer sind)');
+$card = sv_sozapi_adult_card(user_load($AM));
+t(str_contains($card, '⚠ DRINGEND') && str_contains($card, 'Dringend: 1 Meldung –') && strpos($card, '#5001') < strpos($card, '#5003') && substr_count($card, '⚠ DRINGEND') === 1, 'Karte: deutlich mit Text + Symbol, nur bei der dringenden Zeile');
+foreach ([user_load($VNO), user_load($AMN), user_load($MOD), null] as $vw) t(sv_sozapi_adult_card($vw) === '' && !str_contains(admin_gwf_html($vw), 'DRINGEND'), 'Karte/Meldungen-Tab: ohne wirksame 18+-Moderation nichts');
+test_2fa_login($AM);
+t(str_contains(admin_gwf_html(user_load($AM)), '⚠ DRINGEND'), 'Tab „Meldungen“: dringende GhostSocials-Meldung sichtbar');
+// Bündelung + Nachholen
+$T0 = $NOW; $db->exec('DELETE FROM gwf_notify'); $db->exec('DELETE FROM inbox_mail');
+$ra(['rid' => 5004, 'cnt' => 1, 'urg' => 1]); $NOW += 60; $GLOBALS['__g18_now'] = $NOW; $ra(['rid' => 5005, 'cnt' => 1, 'urg' => 1]);
+t(count($mails($AM)) === 1 && gwf_urgent_retry() === 0, 'zweite dringende Meldung in der Bündelzeit: noch kein Hinweis');
+$NOW = $T0 + GWF_URGENT_GAP + 60; $GLOBALS['__g18_now'] = $NOW; set_setting('gwf_schema', '0'); task_run('teamhinweis');
+t(count($mails($AM)) === 2, 'Aufgabe „teamhinweis“ holt nach (auch ohne gwf-Schema-Stand)');
+$NOW += 5 * GWF_URGENT_GAP; $GLOBALS['__g18_now'] = $NOW; gwf_urgent_retry();
+t(count($mails($AM)) === 2, '… genau einmal');
+// Versand klappt nicht
+$db->exec('DELETE FROM gwf_notify'); $db->exec('DELETE FROM inbox_mail'); $db->exec('ALTER TABLE inbox_mail RENAME TO inbox_mail_weg');
+$f = $ra(['rid' => 5006, 'cnt' => 1, 'urg' => 1]);
+$db->exec('ALTER TABLE inbox_mail_weg RENAME TO inbox_mail');
+t($f['code'] === 200 && ($f['j']['ok'] ?? false) === true && $row(5006)['urgent'] === 1 && $mails($AM) === [], 'Versand klappt nicht: Aufruf trotzdem ok, gespeichert');
+$NOW += 60; $GLOBALS['__g18_now'] = $NOW; gwf_urgent_retry();
+t(count($mails($AM)) === 1, '… und wird nachgeholt');
+// Not-Aus
+$db->exec('DELETE FROM gwf_notify'); $db->exec('DELETE FROM inbox_mail'); set_setting('discord_nsfw_off', '1');
+$p = $ra(['rid' => 5007, 'cnt' => 1, 'urg' => 1]);
+t($p['code'] === 200 && ($p['j']['ok'] ?? false) === true && $row(5007)['urgent'] === 1 && $mails($AM) === [], 'Not-Aus: angenommen, kein Hinweis an die 18+-Moderation');
+set_setting('discord_nsfw_off', ''); $NOW += 60; $GLOBALS['__g18_now'] = $NOW; task_run('teamhinweis'); if (!$mails($AM)) gwf_urgent_retry();
+t(count($mails($AM)) === 1, 'nach dem Not-Aus nachgeholt');
+// vorhandene Tabelle im alten Stand: Spalten kommen dazu, Daten bleiben
+$db->exec('DROP TABLE sozapi_adult_reports');
+$db->exec('CREATE TABLE sozapi_adult_reports (rid INTEGER PRIMARY KEY, cnt INTEGER NOT NULL DEFAULT 0, first_ts INTEGER NOT NULL DEFAULT 0, last_ts INTEGER NOT NULL DEFAULT 0)');
+$db->exec('INSERT INTO sozapi_adult_reports (rid, cnt, first_ts, last_ts) VALUES (6000, 3, 1, ' . $NOW . ')'); set_setting('sozapi_schema', '2');
+$script = $tmp . '/sub.php';
+file_put_contents($script, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(' . var_export(json_encode($GLOBALS['__db_cfg'] ?? null), true) . ', true); if ($c) $GLOBALS["__db_cfg"] = $c;'
+    . ' require ' . var_export(__DIR__ . '/../../inc/core/pages.php', true) . '; require ' . var_export(__DIR__ . '/../../inc/modules/sozapi.php', true) . '; sozapi_schema(); echo "ok:" . setting("sozapi_schema", "0");');
+$procs = []; for ($i = 0; $i < 4; $i++) { $pp = null; $pr = proc_open([PHP_BINARY, $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp); $procs[] = [$pr, $pp]; }
+$outs = []; foreach ($procs as [$pr, $pp]) { $outs[] = stream_get_contents($pp[1]) . stream_get_contents($pp[2]); proc_close($pr); }
+t($outs === array_fill(0, 4, 'ok:3'), 'Schema: vier gleichzeitige Aufrufe ergänzen die Spalten ohne Fehler (' . implode(' | ', array_unique($outs)) . ')');
+t($row(6000) === ['cnt' => 3, 'urgent' => 0, 'urgent_ts' => 0], '… alte Zeile bleibt, nicht dringend');
+// nur die Bausteine von sozapi.php geladen (ohne Zentrale/Testumgebung): Hinweis kommt trotzdem an
+$db->exec('DELETE FROM gwf_notify'); $db->exec('DELETE FROM inbox_mail');
+file_put_contents($script, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); $c = json_decode(' . var_export(json_encode($GLOBALS['__db_cfg'] ?? null), true) . ', true); if ($c) $GLOBALS["__db_cfg"] = $c;'
+    . ' require ' . var_export(__DIR__ . '/../../inc/core/pages.php', true) . '; require ' . var_export(__DIR__ . '/../../inc/modules/sozapi.php', true) . '; echo json_encode(sozapi_report_adult(["rid" => 6001, "cnt" => 1, "urg" => 1], time()));');
+$pp = null; $pr = proc_open([PHP_BINARY, $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp); $out = stream_get_contents($pp[1]) . stream_get_contents($pp[2]); proc_close($pr);
+t($out === '{"ok":true}' && count($mails($AM)) === 1, 'eigenständiger Aufruf: alle nötigen Teile werden selbst geladen (' . substr($out, 0, 200) . ')');
+unset($GLOBALS['__g18_now']);
 
 // ---------- Recht + OIDC ----------
 t(isset(PERMISSIONS['social.access']) && isset(PERMISSIONS['federation.moderate']) && isset(PERMISSION_META['federation.moderate']) && isset(PERMISSION_CATEGORIES[PERMISSION_META['federation.moderate'][0]]) && isset(PERMISSION_META['social.access']), 'Rechte social.access + federation.moderate mit Kategorie und Emoji');

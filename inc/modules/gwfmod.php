@@ -311,14 +311,16 @@ function gwf_urgent_latest(): int {
     $t = 0;
     foreach (site_db()->query("SELECT reporter_uid, MAX(created) AS t FROM gwf_reports WHERE status = 'open' AND reason IN ('" . implode("','", GWF_REPORT_INSTANT) . "') GROUP BY reporter_uid")->fetchAll(PDO::FETCH_ASSOC) as $r)
         if ((int)$r['t'] > $t && !gwf_reporter_blocked((int)$r['reporter_uid'])) $t = (int)$r['t'];
-    return max($t, gwf_other_urgent()['latest']);
+    require_once __DIR__ . '/sozapi.php';
+    return max($t, gwf_other_urgent()['latest'], sozapi_urgent_latest());
 }
 /**
  * Aufgabe „teamhinweis“ (alle 5 Minuten): wartet eine dringende Meldung, die neuer ist als der letzte Hinweis an eine berechtigte Person – wegen der
  * Bündelung, eines Versandfehlers, des Not-Aus oder weil sie erst jetzt berechtigt ist –, wird der Hinweis nachgeholt → Zahl
  */
 function gwf_urgent_retry(): int {
-    if (setting('gwf_schema', '0') === '0') return 0;
+    require_once __DIR__ . '/sozapi.php';
+    if (setting('gwf_schema', '0') === '0' && !sozapi_urgent_latest()) return 0;   // GhostSocials meldet auch ohne eingerichtete interne Ansicht
     gwf_schema();
     $t = gwf_urgent_latest();
     return $t > 0 ? gwf_urgent_send($t) : 0;
@@ -332,10 +334,12 @@ function gwf_urgent_send(?int $since = null): int {
         gwf_schema();
         $db = site_db(); $now = gwf_now();
         foreach (gwf_urgent_recipients() as $uid) {
+            $claimed = false;
             try {
                 $db->prepare('INSERT OR IGNORE INTO gwf_notify (user_id, at) VALUES (?, 0)')->execute([$uid]);
                 $q = $db->prepare('UPDATE gwf_notify SET at = ? WHERE user_id = ? AND at <= ? AND at < ?'); $q->execute([$now, $uid, $now - GWF_URGENT_GAP, $since ?? $now]);
                 if ($q->rowCount() < 1) continue;
+                $claimed = true;
                 set_setting('inbox_push_' . $uid, '0');   // der Push dieses Hinweises fällt nicht unter die 5-Minuten-Pause anderer Mails
                 $enc = fn(string $s) => '=?UTF-8?B?' . base64_encode($s) . '?=';
                 $raw = 'From: ' . $enc('GhostNode') . ' <noreply@' . inbox_domain() . ">\r\n"
@@ -344,7 +348,10 @@ function gwf_urgent_send(?int $since = null): int {
                     . chunk_split(base64_encode('In der Zentrale wartet eine dringende Meldung. Bitte melde dich dort an.'));
                 if (inbox_deliver($raw, inbox_address($uid), $now) === INBOX_EX_OK) $sent++;
                 else $db->prepare('UPDATE gwf_notify SET at = 0 WHERE user_id = ?')->execute([$uid]);
-            } catch (Throwable $e) { error_log('gwfeed: Hinweis – ' . get_class($e)); }
+            } catch (Throwable $e) {
+                error_log('gwfeed: Hinweis – ' . get_class($e));
+                if ($claimed) $db->prepare('UPDATE gwf_notify SET at = 0 WHERE user_id = ?')->execute([$uid]);   // nicht zugestellt → nachholen
+            }
         }
     } catch (Throwable $e) { error_log('gwfeed: Hinweis – ' . get_class($e)); }
     return $sent;

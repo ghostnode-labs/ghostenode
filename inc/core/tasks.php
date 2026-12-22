@@ -118,7 +118,7 @@ function task_run(string $id): string {
             require_once APP_ROOT . '/inc/admin/backup_tab.php';
             return bk_watch_task();
         case 'teamhinweis':   // 🔔 inc/modules/gwfmod.php (nur wenn eingerichtet)
-            if (setting('gwf_schema', '0') === '0') return 'nichts zu tun';
+            if (setting('gwf_schema', '0') === '0' && setting('sozapi_schema', '0') === '0') return 'nichts zu tun';   // oder dringend aus GhostSocials
             require_once APP_ROOT . '/inc/modules/gwfmod.php';
             return gwf_urgent_retry() . ' nachgeholt';
         case 'logs':   // 9.6: Logs → Discord (inc/core/logs.php)
