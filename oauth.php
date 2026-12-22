@@ -59,6 +59,8 @@ if ($r === 'userinfo') {
         if (setting('pixelfed_oidc_client', '') !== '') $info = oidc_pixelfed_userinfo_extra($key, $user) + $info;
         // 🔞 Darkroom: nur die Dienst-App „darkroom“, nur mit bestandener Tor-Prüfung (Verified 18+ …) – inc/modules/oidc.php
         if (setting('darkroom_oidc_client', '') !== '') $info = oidc_darkroom_userinfo_extra($key, $user) + $info;
+        // 🐘 GhostSocials: dieselbe interne Adresse wie im id_token – inc/modules/oidc.php
+        if (setting('ghostsozials_oidc_client', '') !== '') $info = oidc_ghostsozials_userinfo_extra($key, $user) + $info;
         $json($info);
     } catch (WaError $e) { $json(['error' => 'invalid_token', 'error_description' => $e->getMessage()], $e->status); }
 }

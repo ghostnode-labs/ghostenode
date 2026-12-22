@@ -748,6 +748,12 @@ function mcow_picture_url(int $uid): string {
         return preg_match('#^https://[a-z0-9.-]+/[\x21-\x7e]{1,300}$#i', $p) ? $p : '';
     } catch (Throwable $e) { return ''; }
 }
+/** E-Mail für die App „mailcow“ (id_token und userinfo): Adresse des bestätigten, eingeschalteten Postfachs – sonst nichts */
+function mcow_email_claims(int $uid): array {
+    $box = mcow_box($uid);
+    if (!$box || (int)$box['state'] !== 1 || mcow_box_state(user_load($uid)) !== 1) return [];
+    return ['email' => (string)$box['address'], 'email_verified' => true];
+}
 /**
  * Zusatz für /oauth/userinfo – nur für die Dienst-App „mailcow“: „email“ = Adresse des Postfachs (Mailcow sucht das Postfach darüber;
  * nie die private Adresse des Kontos), „picture“ falls vorhanden. Nur mit bestätigtem, eingeschaltetem Postfach – sonst leer.
@@ -755,10 +761,8 @@ function mcow_picture_url(int $uid): string {
 function mcow_userinfo_extra(array $key, array $user): array {
     try {
         if (!mcow_is_oidc_key($key)) return [];
-        $box = mcow_box((int)$user['id']);
-        $full = user_load((int)$user['id']);
-        if (!$box || (int)$box['state'] !== 1 || mcow_box_state($full) !== 1) return [];
-        $out = ['email' => (string)$box['address'], 'email_verified' => true];
+        $out = mcow_email_claims((int)$user['id']);
+        if (!$out) return [];
         $pic = mcow_picture_url((int)$user['id']);
         if ($pic !== '') $out['picture'] = $pic;
         return $out;
