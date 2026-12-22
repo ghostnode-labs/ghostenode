@@ -111,7 +111,7 @@ foreach ($all as $page => $acts) {
 t(!vo_allowed('community.php', 'ganz_neu', []) && !vo_allowed('nexus.php', 'club_list', []) && !vo_allowed('community.php', 'nw_club_list', [])
     && !vo_allowed('nexusneu.php', 'state', []) && !vo_allowed('ganzneu.php', 'me', ['action' => 'look']) && vo_page('/x/nexusneu.php') === 'nexusneu.php'
     && vo_page('/ganzneu.php') === 'ganzneu.php' && vo_page('/admin.php') === '' && vo_page('/sperre.php') === '', 'unbekannt = gesperrt, auch auf neuen Seiten; Zentrale und Sperrschirm ausgenommen');
-t(!vo_allowed('community.php', 'me', ['gcweb' => 'profile']) && !vo_allowed('community.php', 'me', ['gcpriv' => 'off']), 'Formular-POST bleibt gesperrt, auch mit Lese-act');
+t(!vo_allowed('community.php', 'me', ['gcweb' => 'profile']) && !vo_allowed('community.php', 'me', ['gcpriv' => 'x']) && vo_allowed('community.php', '', ['gcpriv' => 'off']), 'Formular-POST bleibt gesperrt, auch mit Lese-act');
 t(vo_allowed('nexus.php', 'nxp_toy_send', ['c' => 'stop']) && !vo_allowed('nexus.php', 'nxp_toy_send', ['c' => 'set']) && vo_allowed('nexus.php', 'nxp_toy_link', ['do' => 'end'])
     && !vo_allowed('nexus.php', 'nxp_toy_link', ['do' => 'accept']) && vo_allowed('nexus.php', 'nw_sess_end', []), 'Stopp/Safeword gehen immer');
 t(vo_allowed('community.php', 'room_mod', ['do' => 'queue']) && !vo_allowed('community.php', 'room_mod', ['do' => 'delete']) && !vo_allowed('nexus.php', 'discord_online', ['save' => '1'])
@@ -173,10 +173,10 @@ register_shutdown_function(function () use (&$procs, $tmp) {
     foreach ($procs as $p) if (is_resource($p)) { proc_terminate($p); proc_close($p); }
     exec('rm -rf ' . escapeshellarg($tmp));
 });
-$http = function (string $path, ?array $post = null, string $jar = 'j') use ($wport, $tmp): array {
+$http = function (string $path, ?array $post = null, string $jar = 'j', bool $json = true) use ($wport, $tmp): array {
     $ch = curl_init('http://127.0.0.1:' . $wport . $path);
     $hdr = ['Origin: http://127.0.0.1:' . $wport];
-    if ($post !== null) $hdr = array_merge($hdr, ['Accept: application/json'], test_csrf_hdr($tmp . '/' . $jar));
+    if ($post !== null) $hdr = array_merge($hdr, $json ? ['Accept: application/json'] : [], test_csrf_hdr($tmp . '/' . $jar));
     $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_HTTPHEADER => $hdr, CURLOPT_COOKIEJAR => $tmp . '/' . $jar, CURLOPT_COOKIEFILE => $tmp . '/' . $jar, CURLOPT_PROXY => ''];
     if ($post !== null) { $o[CURLOPT_POST] = true; $o[CURLOPT_POSTFIELDS] = http_build_query($post); }
     curl_setopt_array($ch, $o);
@@ -231,7 +231,7 @@ $call = function (string $page, string $a) use ($http, $special): array {
     return $http('/' . $page, ['act' => $a] + $special($a));
 };
 $forms = [['gcweb' => 'profile', 'public' => '1', 'slug' => 'vo' . $tag, 'bio' => 'x'], ['gcfury' => 'save', 'name' => 'Neu', 'vis' => 'all'], ['gcfury' => 'vis', 'vis' => 'all'],
-    ['gcfury' => 'ref'], ['gcfury' => 'refdel'], ['gcpriv' => 'off']];
+    ['gcfury' => 'ref'], ['gcfury' => 'refdel'], ['gcpriv' => 'an'], ['gcpriv' => 'off', 'gcweb' => 'profile']];
 $views = array_merge(['/community.php', '/community.php?v=furry&fs=1&q=a', '/nexus.php', '/furhub.php'], array_map(fn($v) => '/community.php?v=' . $v, array_keys(array_reduce(gc_menu_ids(), fn($c, $i) => $c + [$i => 1], []))));
 function gc_menu_ids(): array { require_once dirname(__DIR__, 2) . '/inc/modules/community.php'; $ids = []; foreach (gc_menu() as [, , $items]) foreach ($items as $i) $ids[] = $i[0]; return $ids; }
 
@@ -278,6 +278,64 @@ foreach ([['jU', 'mit VRChat'], ['jG', 'nur GhostID']] as [$jar, $label]) {
     $sent = preg_grep('~^(POST|PUT|DELETE) ~', explode("\n", substr((string)@file_get_contents($tmp . '/vrc.log'), $vrcStart)));
     t(!$sent, "$label: kein schreibender Aufruf an VRChat" . ($sent ? ' – ' . implode(' ', $sent) : ''));
 }
+// ---------------------------------------------------------------- Widerrufe in GhostCommunity: „aus“ geht, „ein“ nicht
+require_once $root . '/inc/modules/gcprivacy.php';
+require_once $root . '/inc/modules/gcqueer.php';
+$http('/__login?uid=' . $U, null, 'jW');
+$cc = fn(array $f) => $http('/community.php', $f, 'jW');
+$val = fn(string $k) => (string)(function () use ($k, $U) { $st = gp_db()->prepare('SELECT v FROM gc_privacy WHERE uid = ? AND k = ?'); $st->execute([$U, $k]); $v = $st->fetchColumn(); $st->closeCursor(); return $v; })();
+$consented = function () use ($vid, $U) { $st = gq_db()->prepare('SELECT COUNT(*) FROM gc_queer WHERE vrc_id IN (?, ?)'); $st->execute([$vid, 'gn_' . $U]); $n = (int)$st->fetchColumn(); $st->closeCursor(); return $n; };
+$on = ['log_on' => '1', 'follow_visible' => '1', 'meet_on' => '1', 'net_on' => '1', 'voice_show' => 'channel'];
+$give = function () use ($cc, $on) { foreach ($on as $k => $v) $cc(['act' => 'priv_set', 'k' => $k, 'v' => $v]); $cc(['act' => 'queer_consent', 'on' => '1']); };
+$give();
+t($val('net_on') === '1' && $val('voice_show') === 'channel' && $consented() === 1, 'ohne Vorschau: Einwilligungen erteilt');
+$defs = []; foreach (GP_FIELDS as $k => [$ver, , $d]) if ($ver !== '') $defs[$k] = $d;
+t($defs == VO_CONSENT_OFF, 'Werte „aus“ der Sperre = Standardwerte der Einwilligungen');
+$http('/__preview?rid=' . $PR, null, 'jW');
+foreach (['priv_set' => ['net_on', 'voice_show'], 'flog_set' => ['log_on', 'follow_visible', 'meet_on']] as $act => $ks) foreach ($ks as $k) {
+    $r = $cc(['act' => $act, 'k' => $k, 'v' => '0' === VO_CONSENT_OFF[$k] ? '1' : 'friends']);
+    t($blocked($r) && $val($k) === $on[$k], "Vorschau: $act $k ändern gesperrt");
+    $r = $cc(['act' => $act, 'k' => $k, 'v' => VO_CONSENT_OFF[$k]]);
+    t($r[0] === 200 && $val($k) === VO_CONSENT_OFF[$k], "Vorschau: $act $k ausschalten geht ({$r[0]})");
+}
+$r = $cc(['act' => 'queer_consent', 'on' => '0']);
+t($r[0] === 200 && $consented() === 0, "Vorschau: queer_consent widerrufen geht ({$r[0]})");
+$r = $cc(['act' => 'queer_consent', 'on' => '1']);
+t($blocked($r) && $consented() === 0, 'Vorschau: queer_consent einwilligen gesperrt');
+foreach (['priv_set' => 'net_on', 'flog_set' => 'log_on'] as $act => $k) t($blocked($cc(['act' => $act, 'k' => $k, 'v' => '1'])) && $val($k) === '0', "Vorschau: $act $k wieder einschalten gesperrt");
+$http('/__preview?rid=0', null, 'jW'); $give(); $http('/__preview?rid=' . $PR, null, 'jW');
+$r = $cc(['gcpriv' => 'off']);
+t($r[0] === 303 && $val('net_on') === '0' && $val('voice_show') === 'none' && $val('log_on') === '0', "Vorschau: „Alle widerrufen“ geht ({$r[0]})");
+
+// ---------------------------------------------------------------- eigenes Konto in admin.php
+$acc = fn() => json_encode(site_db()->query('SELECT * FROM users WHERE id = ' . $U)->fetch(PDO::FETCH_ASSOC));
+$before = $acc(); $open = [];
+foreach (VO_ADMIN_DENY as $a) if (!$blocked($http('/admin.php', ['action' => $a, 'display_name' => 'Geändert', 'email' => 'neu@example.org', 'current' => 'Test-Passwort-123!', 'password' => 'Neu-Passwort-456!', 'password2' => 'Neu-Passwort-456!'], 'jW'))) $open[] = $a;
+t(!$open && $acc() === $before, 'Vorschau: Änderungen am eigenen Konto in admin.php gesperrt' . ($open ? ' – offen: ' . implode(', ', $open) : ''));
+$adm = $src('admin.php');
+t(!array_filter(VO_ADMIN_DENY, fn($a) => !str_contains($adm, "'$a'")), 'jede Sperr-Aktion gibt es in admin.php');
+foreach (['session_revoke', 'account_logout_everywhere', 'logout', 'preview_end'] as $a) t(vo_allowed('admin.php', '', ['action' => $a]), "Vorschau: $a bleibt erlaubt");
+$r = $http('/admin.php', ['action' => 'account_logout_everywhere'], 'jW');
+t($r[0] < 400, "Vorschau: andere Geräte abmelden läuft ({$r[0]})");
+$http('/__login?uid=' . $U, null, 'jU'); $http('/__preview?rid=' . $PR, null, 'jU');   // die übrigen Sitzungen sind damit beendet
+
+// ---------------------------------------------------------------- Schreiben beim bloßen Ansehen (Postfach, Spielzeug-Takt)
+require_once $root . '/inc/modules/inbox.php';
+$http('/__login?uid=' . $U, null, 'jM'); $http('/postfach.php', null, 'jM');
+site_db()->prepare("INSERT INTO inbox_mail (user_id, subject, from_addr, received) VALUES (?, 'VO', 'a@example.org', ?)")->execute([$U, time()]);
+$mail = (int)site_db()->lastInsertId();
+$read = function () use ($mail) { $st = site_db()->prepare('SELECT read_at FROM inbox_mail WHERE id = ?'); $st->execute([$mail]); $v = $st->fetchColumn(); $st->closeCursor(); return $v; };
+$http('/__preview?rid=' . $PR, null, 'jM');
+[$c] = $http('/postfach.php?box=mein&id=' . $mail, null, 'jM');
+t($c < 500 && !$read(), "Vorschau: Mail öffnen setzt keine gelesen-Marke ($c)");
+$http('/__preview?rid=0', null, 'jM'); [$c] = $http('/postfach.php?box=mein&id=' . $mail, null, 'jM');
+t((bool)$read(), "ohne Vorschau: gelesen-Marke wie bisher ($c)");
+$http('/__login?uid=' . $U, null, 'jW'); $http('/__preview?rid=' . $PR, null, 'jW');
+$beat = function () use ($http, $wport, $tmp) { $ch = curl_init('http://127.0.0.1:' . $wport . '/g18api.php?act=toys_beat&s=toys'); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_PROXY => '', CURLOPT_COOKIEFILE => $tmp . '/jW', CURLOPT_HTTPHEADER => array_merge(test_csrf_hdr($tmp . '/jW'), ['Origin: http://127.0.0.1:' . $wport])]); $r = (string)curl_exec($ch); return [(int)curl_getinfo($ch, CURLINFO_HTTP_CODE), json_decode($r, true)]; };
+$s0 = $snap(); [$c, $j] = $beat();
+t($c === 403 && ($j['why'] ?? '') === 'vorschau' && empty($j['ok']), "Vorschau: Spielzeug-Takt antwortet 403 „vorschau“ (Seite stoppt), nie ok ($c)");
+t(!$diff($s0, $snap()), 'Vorschau: Spielzeug-Takt schreibt nichts');
+
 // ---------------------------------------------------------------- stilles Schreiben beim Lesen (in diesem Lauf, mit Vorschau-Sitzung)
 require_once $root . '/inc/modules/gcqueer.php';
 auth_start_session(user_load($U));
@@ -337,9 +395,10 @@ foreach ($klass['web'] as $p) {
     $r = $http("/$p.php" . (['avatar' => '?do=report', 'webauthn' => '?a=reg_finish'][$p] ?? ''), ['act' => 'zzz', 'action' => 'zzz', 'do' => 'zzz', 'id' => '1', 'name' => 'x', 'text' => 'x', 'status' => 'going'], 'jB');
     if (!$blocked($r)) $passed[$p] = $r[0];
 }
-// Seiten, die schon vor der Anmeldung umleiten oder „nicht gefunden“ sagen (hier nicht eingerichtet bzw. ohne passenden Aufruf)
-$early = ['auth-telegram' => 302, 'chatadmin-gate' => 404, 'darkroom-gate' => 404, 'mailconfig' => 404, 'mcpconn' => 404, 'nsfw' => 307, 'pma' => 302];
-t($passed == $early, 'jede Web-Seite weist den POST ab' . ($passed == $early ? '' : ' – durch: ' . json_encode($passed)));
+$html = []; // wie ein Formular im Browser (ohne JSON): Hinweisseite, kein Absturz beim frühen Laden
+foreach ($klass['web'] as $p) { [$c] = $http("/$p.php", ['zzz' => '1', '_csrf' => ''], 'jB', false); if ($c >= 500 || $c === 0) $html[] = "$p($c)"; }
+t(!$html, 'Formular-POST auf jeder Web-Seite ohne Serverfehler' . ($html ? ' – ' . implode(' ', $html) : ''));
+t(!$passed, 'jede Web-Seite weist den POST ab (vor jedem Seitencode)' . ($passed ? ' – durch: ' . json_encode($passed) : ''));
 $d = $diff($before, $snap());
 t(!$d, 'dabei ändert sich nichts in der Datenbank' . ($d ? ' – ' . implode(', ', $d) : ''));
 

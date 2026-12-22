@@ -137,8 +137,6 @@ function current_user(bool $refresh = false): ?array {
     if (function_exists('twofa_lock_enforce')) twofa_lock_enforce($user);
     // 🔞 18+-Auszeit (inc/modules/auszeit18.php): 18+-Seite + nach Inaktivität gesperrt → Startseite bzw. 403; Seitenaufruf = Aktivität
     if (PHP_SAPI !== 'cli' || !empty($GLOBALS['__az18_test'])) { require_once dirname(__DIR__) . '/modules/auszeit18.php'; az18_enforce($user); }
-    // „Ansicht als Rolle“: nur lesen (inc/core/viewonly.php) – zentral für jede ändernde Anfrage jeder Seite, vor deren Verteiler
-    if (PHP_SAPI !== 'cli' && !empty($user['preview']) && !in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD', 'OPTIONS'], true)) vo_gate();
     return $user;
 }
 
@@ -696,3 +694,6 @@ function auth_corner(): void {
     </style>
     <script src="assets/js/gender.js" defer></script>
 <?php }
+
+// „Ansicht als Rolle“: nur lesen (inc/core/viewonly.php). Steht bewusst am Ende: hier ist alles geladen, aber noch kein Seitencode gelaufen.
+vo_early();

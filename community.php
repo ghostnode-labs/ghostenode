@@ -143,7 +143,7 @@ $gcHead = !$gcView || gch_view_head($view);                       // deren Kopfz
 $isApp = $cur && ($cur['kind'] === 'app' || $gcView);
 // Schalter nicht erreichbar (gesperrt, ohne Recht), aber noch Einwilligungen erteilt → Karte zum Widerrufen
 $gpOpen = [];
-if ($me && empty($me['preview'])) {
+if ($me) {   // auch in „Ansicht als Rolle“: widerrufen geht immer
     try {
         require_once __DIR__ . '/inc/modules/gcprivacy.php';
         if (($gpOpen = gp_open((int)$me['id'])) && $canUse) { try { gid_viewer($me); $gpOpen = []; } catch (GidError $e) { /* gesperrt */ } }

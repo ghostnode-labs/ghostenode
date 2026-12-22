@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * „Ansicht als Rolle“ ($u['preview']) ist auf den Mitglieder-Seiten NUR LESEN (sonst würde mit dem echten Konto geschrieben).
- * EINE Sperre: vo_gate() – läuft in current_user() für jede Anfrage, die nicht GET/HEAD/OPTIONS ist, also auf JEDER Seite mit Web-Sitzung,
- * auch auf neuen (fail closed). Zusätzlich furhub.php?api=… (auch GET) und wenige GET-Wege, die etwas anlegen (oauth.php, auth-discord.php,
+ * EINE Sperre: vo_early() – läuft beim Laden von inc/core/auth.php, also BEVOR irgendein Seitencode etwas tun kann (nie mitten in einer
+ * Änderung), für jede Anfrage mit Vorschau-Sitzung, die nicht GET/HEAD/OPTIONS ist – auf JEDER Seite, auch auf neuen (fail closed). Zusätzlich furhub.php?api=… (auch GET) und wenige GET-Wege, die etwas anlegen (oauth.php, auth-discord.php,
  * auth-telegram.php, budget.php Bank-Rückkehr) – dort steht vo_active().
  * Erlaubt ist nur, was unten ausdrücklich steht: reine Lese-Aktionen (VO_READ/VO_CLUB_READ) und Aktionen, bei denen der Schutz steigt
  * (Stopp, Not-Aus, Privat, 18+ aus, Widerrufe) oder die nur die eigene Anmeldung/Darstellung betreffen (vo_other). Wer eine neue Aktion
- * freigibt, trägt sie hier ein (und in tools/tests/viewonly_test.php). admin.php ist ausgenommen (VO_EXEMPT): dort gelten die simulierten
- * Rechte. Apps, Bot und API ohne Web-Sitzung: unverändert.
+ * freigibt, trägt sie hier ein (und in tools/tests/viewonly_test.php). admin.php ist von der Erlaubnisliste ausgenommen (dort gelten die
+ * simulierten Rechte); nur Änderungen am eigenen echten Konto stehen in der Sperrliste VO_ADMIN_DENY. Apps, Bot und API ohne Web-Sitzung: unverändert.
  * Stilles Schreiben beim Ansehen (gelesen-/gesehen-Marken, Anwesenheit, Verlauf) stellt vo_quiet() bzw. vo_active() im jeweiligen Modul ab.
  */
 const VO_MSG = 'Nicht während „Ansicht als Rolle“.';
@@ -19,11 +19,18 @@ const VO_CLUB_READ = ['list', 'view', 'calendar', 'queue', 'tickets', 'ticket_vi
 
 /** Seiten ganz ohne Sperre */
 const VO_EXEMPT = [
-    'admin.php',     // Zentrale: simulierte Rechte gelten schon; „Vorschau beenden“ und Abmelden
+    'admin.php',     // Zentrale: simulierte Rechte gelten schon (eigenes Konto: VO_ADMIN_DENY)
     'sperre.php',    // Bildschirmsperre: sperren/entsperren
     'session.php',   // eigene Anmeldung verlängern
     'preview.php',   // Formatierungs-Vorschau, speichert nichts
 ];
+
+/** admin.php (POST action): Änderungen am ECHTEN eigenen Konto, die kein Recht brauchen – Profil/Passwort, Verknüpfungen, E-Mail, 2FA, Passkeys */
+const VO_ADMIN_DENY = ['account_save', 'acc_unlink', 'acc_tg_unlink', 'acc_first_pw', 'acc_email', 'totp_begin', 'totp_confirm', 'totp_disable',
+    'totp_recovery', 'wa_rename', 'wa_delete', 'wa_cls'];   // Passkey hinzufügen läuft über webauthn.php (dort nicht freigegeben)
+
+/** GhostCommunity: Einwilligungen (gp_set-Feld => Wert „aus“) – in der Vorschau geht nur dieser Wert (Widerruf), nie Einschalten */
+const VO_CONSENT_OFF = ['log_on' => '0', 'follow_visible' => '0', 'meet_on' => '0', 'net_on' => '0', 'voice_show' => 'none'];
 
 /** me.php → Datenschutz-Center (action=priv, do=…): nur Widerrufe/Abschalten */
 const VO_ME_REVOKE = ['public_off', 'device_revoke', 'watch_revoke', 'devices_all', 'sessions_others', 'apps_all', 'app_revoke', 'mcc_all', 'mcc_revoke',
@@ -114,6 +121,7 @@ function vo_other(string $page, array $in, array $get): bool {
 
 /** Darf diese Anfrage in der Vorschau laufen? $in = POST-Felder */
 function vo_allowed(string $page, string $act, array $in, ?array $get = null): bool {
+    if ($page === 'admin.php') return !in_array($in['action'] ?? '', VO_ADMIN_DENY, true);
     if (!isset(VO_READ[$page])) return vo_other($page, $in, $get ?? $_GET);
     // furhub.php verteilt POSTs zuerst nach „hub_action“ (hub_handle_post), dann nach ?api – Links bearbeiten also nie
     if ($page === 'furhub.php' && isset($in['hub_action'])) return false;
@@ -126,8 +134,14 @@ function vo_allowed(string $page, string $act, array $in, ?array $get = null): b
         if ($act === 'nw_nsfw') return in_array($in['on'] ?? '', ['', '0'], true);
         if ($act === 'nw_req_withdraw') return true;
     }
-    // Formulare von community.php (Webseiten-Profil, Fursona, Widerruf) schreiben immer, egal was in „act“ steht
-    if ($page === 'community.php' && (isset($in['gcweb']) || isset($in['gcfury']) || isset($in['gcpriv']))) return false;
+    if ($page === 'community.php') {
+        // Formulare gehen vor „act“ (wie in community.php): Webseiten-Profil und Fursona schreiben immer, „Alle widerrufen“ darf
+        if (isset($in['gcweb']) || isset($in['gcfury'])) return false;
+        if (isset($in['gcpriv'])) return $in['gcpriv'] === 'off';
+        // Widerrufe: nur in Richtung „aus“ (die Module prüfen dasselbe noch einmal)
+        if ($act === 'queer_consent') return !in_array($in['on'] ?? '', ['1', 'true'], true);
+        if ($act === 'priv_set' || $act === 'flog_set') { $k = $in['k'] ?? ''; return is_string($k) && isset(VO_CONSENT_OFF[$k]) && ($in['v'] ?? null) === VO_CONSENT_OFF[$k]; }
+    }
     $club = $page === 'community.php' ? 'club_' : ($page === 'nexus.php' ? 'nw_club_' : '');
     if ($club !== '' && strncmp($act, $club, strlen($club)) === 0) return in_array(substr($act, strlen($club)), VO_CLUB_READ, true);
     if (!in_array($act, VO_READ[$page] ?? [], true)) return false;
@@ -147,10 +161,10 @@ function vo_quiet(string $page, string $act, array &$in): void {
     if ($page === 'feed.php' && $act === 'item') $in['keep_unread'] = '1';
 }
 
-/** Die Sperre. Außerhalb der Vorschau und auf den ausgenommenen Seiten passiert nichts. */
-function vo_gate(?string $api = null): void {
-    if (!vo_active()) return;
-    $page = vo_page((string)($_SERVER['SCRIPT_NAME'] ?? ''));
+/** Die Sperre für diese Anfrage durchsetzen (nur aufrufen, wenn sie in der Vorschau läuft) */
+function vo_block(?string $api = null): void {
+    $script = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    $page = $script === 'admin.php' ? $script : vo_page($script);
     if ($page === '') return;
     // der Name, nach dem die Seite verteilt: furhub.php nach ?api, sonst POST „act“
     $key = $page === 'furhub.php' ? ($api ?? ($_GET['api'] ?? '')) : ($_POST['act'] ?? '');
@@ -166,4 +180,26 @@ function vo_gate(?string $api = null): void {
         exit(json_encode(['error' => VO_MSG], JSON_UNESCAPED_UNICODE));
     }
     render_notice_page(403, '⛔', 'Nur ansehen', VO_MSG);
+}
+
+/** Ausdrücklicher Aufruf für Wege, die auch per GET laufen (furhub.php?api=…) */
+function vo_gate(?string $api = null): void {
+    if (vo_active()) vo_block($api);
+}
+
+/**
+ * Die zentrale Sperre, am Ende von inc/core/auth.php: jede ändernde Anfrage mit Vorschau-Sitzung – vor jedem Seitencode. Liest die Sitzung
+ * selbst (nicht current_user(), das hängt Sperrschirm und Auszeit an und würde das Ergebnis vor dem Laden aller Teile merken). Eine
+ * abgelaufene Sitzung oder gelöschte Vorschau-Rolle sperrt nicht – dann entscheidet current_user() wie immer.
+ */
+function vo_early(): void {
+    if (PHP_SAPI === 'cli' || in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD', 'OPTIONS'], true)) return;
+    if (session_status() !== PHP_SESSION_ACTIVE && !auth_has_cookie()) return;
+    auth_session();
+    $s = $_SESSION['auth'] ?? null;
+    if (empty($s['uid']) || empty($s['preview'])) return;
+    if (time() - (int)($s['last'] ?? 0) > (!empty($s['remember']) ? AUTH_REMEMBER : AUTH_IDLE_TIMEOUT)) return;
+    $st = site_db()->prepare('SELECT COUNT(*) FROM roles WHERE id = ?'); $st->execute([(int)$s['preview']]);
+    $known = (int)$st->fetchColumn() > 0; $st->closeCursor();
+    if ($known) vo_block();
 }

@@ -271,8 +271,8 @@ function gid_action_raw(?array $user, string $act, array $in): array {
         }
         case 'report': return nc_report($who, (int)($in['id'] ?? 0), (string)($in['reason'] ?? ''), (string)($in['category'] ?? ''));
         case 'queer_get': require_once __DIR__ . '/gcqueer.php'; return ['queer' => gq_own($who)];   // 🏳️‍🌈 eigene freiwillige Angaben (nur die eigenen)
-        case 'queer_consent':   // Art.-9-Einwilligung nur in der echten Sitzung der Person – nie in „Ansicht als Rolle“
-            if (!empty($user['preview'])) throw new GidError('Nicht während „Ansicht als Rolle“.');
+        case 'queer_consent':   // Art.-9-Einwilligung nur in der echten Sitzung der Person; in „Ansicht als Rolle“ geht nur der Widerruf
+            if (!empty($user['preview']) && $on()) throw new GidError('Nicht während „Ansicht als Rolle“.');
             require_once __DIR__ . '/gcqueer.php'; return gq_consent($who, $on());
         case 'queer_save':
             if (!empty($user['preview'])) throw new GidError('Nicht während „Ansicht als Rolle“.');
