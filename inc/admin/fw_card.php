@@ -86,7 +86,7 @@ function sv_fw_open_arg(string $ports, string $proto, string $src, string $comme
 }
 
 function sv_fw_card(?array $fw, ?callable $btn = null, bool $su = false, bool $needCode = false): string {
-    $h = '<div class="panel sv-fw sz-xl" id="sv-fw"><div class="panel-title"><span>// 🧱 Firewall</span>';
+    $h = '<div class="panel sv-fw sz-xl" id="sv-fw"><div class="panel-title"><span>// Firewall</span>';
     if (!$fw) return $h . '</div><p class="muted">Noch keine Angaben – nach dem nächsten <code>ghostnode update</code> verfügbar (dann auch im Terminal: <code>ghostnode firewall status</code>).</p></div>';
     $ufw = !empty($fw['ufw_active']);
     $h .= '<span class="' . ($ufw ? 'sv-ok' : 'sv-warn') . '">' . ($ufw ? '● ufw aktiv' : '● ufw aus') . '</span></div>';
@@ -95,13 +95,13 @@ function sv_fw_card(?array $fw, ?callable $btn = null, bool $su = false, bool $n
         . (!empty($fw['docker']) ? (!empty($fw['jump']) ? 'aktiv' : 'Sprung fehlt (ghostnode update --only=fw)') : 'kein Docker') . '</b></span>'
         . '<span>Letzter Abgleich: <b>' . (!empty($fw['last_sync']) ? e(date('d.m. H:i', (int)$fw['last_sync'])) : '–') . '</b>'
         . (isset($fw['ok']) && !$fw['ok'] ? ' <b class="sv-bad">mit Fehlern</b>' : '') . '</span></div>';
-    foreach ((array)($fw['notes'] ?? []) as $n) $h .= '<p class="sv-warn small">⚠ ' . e((string)$n) . '</p>';
+    foreach ((array)($fw['notes'] ?? []) as $n) $h .= '<p class="sv-warn small">' . gn_ui('warnung') . ' ' . e((string)$n) . '</p>';
     // Tabelle: geschützte Ports (System) + eigene Regeln
     $h .= '<div class="sv-fw-scroll"><table class="sv-t sv-fw-t"><thead><tr><th scope="col">Port</th><th scope="col">Protokoll</th><th scope="col">Quelle</th><th scope="col">Kommentar</th><th scope="col">Herkunft</th><th scope="col">Aktion</th></tr></thead><tbody>';
     $protoName = ['tcp' => 'TCP', 'udp' => 'UDP', 'both' => 'TCP + UDP'];
     foreach ((array)($fw['protected'] ?? []) as $p) {
         $h .= '<tr class="sv-fw-sys"><td><code>' . e((string)($p['port'] ?? '')) . '</code></td><td>alle</td><td>alle</td><td>' . e((string)($p['label'] ?? '')) . '</td>'
-            . '<td><span class="sv-fw-badge sys">System 🔒</span></td><td class="muted small">geschützt</td></tr>';
+            . '<td><span class="sv-fw-badge sys">System</span></td><td class="muted small">geschützt</td></tr>';
     }
     $rules = (array)($fw['rules'] ?? []);
     foreach ($rules as $r) {

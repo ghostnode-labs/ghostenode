@@ -56,8 +56,8 @@ function mkt_admin_form(string $act, array $hidden, string $inner, string $attrs
 /** Freigeben / Ablehnen (mit Grund) für einen Eintrag */
 function mkt_admin_decide(array $hidden, bool $withApprove = true): string {
     $f = '';
-    if ($withApprove) $f .= mkt_admin_form('mkt_review', $hidden + ['decision' => 'approved'], '<button class="btn btn-sm btn-gold">✅ Freigeben</button>');
-    $f .= mkt_admin_form('mkt_review', $hidden + ['decision' => 'rejected'], '<input name="note" maxlength="300" placeholder="Grund (sieht der Autor)" aria-label="Grund der Ablehnung"><button class="btn btn-sm btn-danger">⛔ Ablehnen</button>');
+    if ($withApprove) $f .= mkt_admin_form('mkt_review', $hidden + ['decision' => 'approved'], '<button class="btn btn-sm btn-gold">Freigeben</button>');
+    $f .= mkt_admin_form('mkt_review', $hidden + ['decision' => 'rejected'], '<input name="note" maxlength="300" placeholder="Grund (sieht der Autor)" aria-label="Grund der Ablehnung"><button class="btn btn-sm btn-danger">' . gn_ui('stopp') . ' Ablehnen</button>');
     return '<div class="mka-acts">' . $f . '</div>';
 }
 /** Link auf den öffentlichen Eintrag */
@@ -119,8 +119,8 @@ function admin_market_view(): void {
                     <td><b><?= e(MKT_REPORT_REASONS[$r['reason']] ?? $r['reason']) ?></b><?= $r['detail'] !== '' ? '<br><span class="muted">' . nl2br(e((string)$r['detail'])) . '</span>' : '' ?></td>
                     <td><?= e((string)($r['username'] ?? '#' . $r['user_id'])) ?><br><small class="muted"><?= date('d.m.Y H:i', (int)$r['created']) ?></small></td>
                     <td><div class="mka-acts">
-                        <?= mkt_admin_form('mkt_report', ['id' => $r['id'], 'do' => 'block'], '<input name="note" maxlength="300" placeholder="Grund (sieht der Autor)" aria-label="Grund der Sperre"><button class="btn btn-sm btn-danger">⛔ Eintrag sperren</button>') ?>
-                        <?= mkt_admin_form('mkt_report', ['id' => $r['id'], 'do' => 'done'], '<button class="btn btn-sm">✔ Erledigt</button>') ?>
+                        <?= mkt_admin_form('mkt_report', ['id' => $r['id'], 'do' => 'block'], '<input name="note" maxlength="300" placeholder="Grund (sieht der Autor)" aria-label="Grund der Sperre"><button class="btn btn-sm btn-danger">' . gn_ui('stopp') . ' Eintrag sperren</button>') ?>
+                        <?= mkt_admin_form('mkt_report', ['id' => $r['id'], 'do' => 'done'], '<button class="btn btn-sm">Erledigt</button>') ?>
                         <?= mkt_admin_form('mkt_report', ['id' => $r['id'], 'do' => 'dismiss'], '<button class="btn btn-sm">✕ Unbegründet</button>') ?>
                     </div></td></tr>
             <?php endforeach; ?>
@@ -138,7 +138,7 @@ function admin_market_view(): void {
                     <?= $p['description'] !== '' ? '<p class="muted small">' . nl2br(e($p['description'])) . '</p>' : '' ?>
                     <div class="mka-sha">SHA-256 <?= e(substr($p['sha256'], 0, 24)) ?>… · <?= max(1, (int)round($p['size'] / 1024)) ?> KB</div></td>
                     <td><?= $p['kind'] === 'scene' ? mkt_scene_timeline_html($d) : '' ?><ul class="mka-prev"><?php foreach (mkt_describe($p['kind'], $d, 25) as $l): ?><li><?= e($l) ?></li><?php endforeach; ?></ul>
-                        <a class="btn btn-sm" href="market.php?api=pkg&amp;kind=<?= e($p['kind']) ?>&amp;id=<?= e(rawurlencode($p['slug'])) ?>&amp;dl=1"><?= $p['kind'] === 'scene' ? '⬇ .nxscene' : '⬇ JSON' ?></a></td>
+                        <a class="btn btn-sm" href="market.php?api=pkg&amp;kind=<?= e($p['kind']) ?>&amp;id=<?= e(rawurlencode($p['slug'])) ?>&amp;dl=1"><?= $p['kind'] === 'scene' ? '⬇ .nxscene' : 'JSON' ?></a></td>
                     <td><?= mkt_admin_decide(['type' => $p['kind'], 'id' => $p['id']]) ?></td></tr>
             <?php endforeach; ?>
             </tbody></table>
@@ -146,7 +146,7 @@ function admin_market_view(): void {
         </div>
 
         <div class="panel sz-xl">
-            <div class="panel-title"><span>// 🛒 Verkaufsrecht (Im Marktplatz verkaufen)</span></div>
+            <div class="panel-title"><span>// Verkaufsrecht (Im Marktplatz verkaufen)</span></div>
             <p class="muted small">Das VRChat-Abzeichen „Verkäufer in der Creator-Economy“ auf dem verbundenen, geprüften VRChat-Konto gibt automatisch NUR dieses Recht (Rolle „Verkäufer“, nie VIP). Verschwindet es oder wird das Konto getrennt, fällt es weg und die Verkaufs-Angebote werden ausgeblendet (nicht gelöscht). Hinweis: Sobald die echte badgeId bekannt ist, hier eintragen. Die automatische Vergabe ruht, wenn die Prüfung älter als 30 Tage ist (der nächste VRChat-Abgleich bringt sie zurück). Manuell vergibst du es, indem du einer normalen Rolle das Recht „Im Marktplatz verkaufen“ gibst – das bleibt unabhängig vom Abzeichen.</p>
             <?= mkt_admin_form('mkt_sellbadge', [], '<label>Abzeichen-Kennung(en) (badgeId, Abzeichen-Name oder VRChat-Tag system_*/admin_*, Komma-getrennt; leer = Standard: Abzeichen-Name enthält „Creator Economy“ und „Seller“) <input name="badges" maxlength="400" value="' . e(setting('mkt_seller_badges', '')) . '"></label><button class="btn btn-sm btn-gold">Speichern</button>') ?>
             <?php $sl = msl_list(); if (!$sl): ?><p class="muted">Noch niemand hat das Recht über eine Rolle.</p><?php else: ?>
@@ -181,7 +181,7 @@ function admin_market_view(): void {
                     <b><?= e($p['icon'] . ' ' . $p['name']) ?></b> <?= e($p['version']) ?> <small class="muted"><?= e($p['id']) ?> · <?= e($p['author']) ?></small><br>
                     <?php foreach ($p['permissions'] as $perm): ?><span class="mka-chip warn"><?= e((MK_PERMS[$perm][0] ?? '') . ' ' . (MK_PERMS[$perm][1] ?? $perm)) ?></span><?php endforeach; ?>
                     <p class="muted small"><?= e($p['description']) ?></p>
-                    <div class="mka-acts"><a class="btn btn-sm" href="market.php?dl=<?= e(rawurlencode($p['id'])) ?>&amp;v=<?= e(rawurlencode($p['version'])) ?>">⬇ Paket</a><?= mkt_admin_decide(['type' => 'plugin', 'ref' => $p['id'], 'version' => $p['version']]) ?></div>
+                    <div class="mka-acts"><a class="btn btn-sm" href="market.php?dl=<?= e(rawurlencode($p['id'])) ?>&amp;v=<?= e(rawurlencode($p['version'])) ?>">Paket</a><?= mkt_admin_decide(['type' => 'plugin', 'ref' => $p['id'], 'version' => $p['version']]) ?></div>
                 </div>
             <?php endforeach; ?>
             <p class="mka-sha">Signaturschlüssel (öffentlich): <?= e(mk_public_key()) ?></p>

@@ -55,7 +55,7 @@ function admin_upl_view(): void {
     // Zahlen + Stand
     echo '<div class="panel sz-m"><div class="panel-title"><span>// GhostDrop</span></div><dl class="upa-kv">'
         . '<dt>Subdomain</dt><dd>' . ($conf['host'] !== '' ? '<a href="https://' . $h($conf['host']) . '/" target="_blank" rel="noopener">' . $h($conf['host']) . '</a> ● eingerichtet' : '<span class="sv-bad">nicht eingerichtet</span> – DNS-Eintrag <code>up</code> anlegen, dann <code>ghostnode update</code>') . '</dd>'
-        . '<dt>Zustand</dt><dd>' . (upl_panic() ? '⛔ Not-Aus – keine neuen Uploads' : ($s['paused'] ? '⏸ pausiert' : (upl_maintenance() ? '🛠 Wartung' : '● nimmt Uploads an'))) . '</dd>'
+        . '<dt>Zustand</dt><dd>' . (upl_panic() ? 'Not-Aus – keine neuen Uploads' : ($s['paused'] ? 'pausiert' : (upl_maintenance() ? 'Wartung' : '● nimmt Uploads an'))) . '</dd>'
         . '<dt>Dateien</dt><dd>' . (int)$st['files'] . ' aktiv · ' . (int)$st['blocked'] . ' gesperrt · ' . (int)$st['deleted'] . ' gelöscht (410)</dd>'
         . '<dt>Speicher</dt><dd>' . $h(upl_human((int)$st['bytes'])) . ' von ' . (int)$st['users'] . ' Konto/Konten · Ordner <code>' . $h(UPL_DIR) . '</code></dd>'
         . '<dt>Letzte 24 Std.</dt><dd>' . (int)$st['day'] . ' Upload(s)</dd>'
@@ -89,8 +89,8 @@ function admin_upl_view(): void {
     $open = upl_reports_open(100);
     $base = upl_configured() ? upl_base() : '';
     echo '<div class="panel sz-xl"><div class="panel-title"><span>// Gemeldete Dateien (' . count($open) . ')</span></div>';
-    if ($cap = upl_auto_capped()) echo '<p class="sv-bad small" role="alert">⚠ Grenze für automatische Sperren erreicht (' . $h(date('d.m.Y H:i', $cap)) . ') – gemeldete Dateien blieben online. Bitte die Meldungen prüfen; die Grenze steht in den Einstellungen.</p>';
-    if (!$open) echo '<p class="muted">Keine offenen Meldungen. 🎉</p>';
+    if ($cap = upl_auto_capped()) echo '<p class="sv-bad small" role="alert">' . gn_ui('warnung') . ' Grenze für automatische Sperren erreicht (' . $h(date('d.m.Y H:i', $cap)) . ') – gemeldete Dateien blieben online. Bitte die Meldungen prüfen; die Grenze steht in den Einstellungen.</p>';
+    if (!$open) echo '<p class="muted">Keine offenen Meldungen.</p>';
     foreach ($open as $r) {
         $id = $r['id'];
         $img = $base !== '' && $r['thumb_ext'] !== '' && $r['status'] === 'active' ? '<img src="' . $h($base . '/t/' . $id . '.' . $r['thumb_ext']) . '" alt="Vorschau der gemeldeten Datei ' . $h($id) . '" width="88" height="88" loading="lazy">'
@@ -100,17 +100,17 @@ function admin_upl_view(): void {
             . ($base !== '' && $r['status'] === 'active' ? ' · <a href="' . $h($base . '/v/' . $id) . '" target="_blank" rel="noopener noreferrer">ansehen</a>' : '') . '<ul>';
         foreach (array_slice($r['reports'], 0, 8) as $rp) echo '<li>' . $h($rp['reason']) . ($rp['note'] !== '' ? ' – „' . $h($rp['note']) . '“' : '') . ($rp['contact'] !== '' ? ' · Kontakt: <span data-no-i18n>' . $h($rp['contact']) . '</span>' : '') . ' <small class="muted">' . $h(date('d.m.Y H:i', $rp['created'])) . ($rp['by_user'] ? ' · angemeldet' : '') . '</small></li>';
         echo '</ul><div class="upa-acts">';
-        if ($r['status'] !== 'blocked') echo $f('upl_block') . '<input type="hidden" name="id" value="' . $h($id) . '"><input type="text" name="reason" maxlength="300" placeholder="Grund (Protokoll, sieht die Person)" aria-label="Grund für die Sperre von ' . $h($id) . '"><button class="btn btn-danger">⛔ Sperren (451)</button></form>';
+        if ($r['status'] !== 'blocked') echo $f('upl_block') . '<input type="hidden" name="id" value="' . $h($id) . '"><input type="text" name="reason" maxlength="300" placeholder="Grund (Protokoll, sieht die Person)" aria-label="Grund für die Sperre von ' . $h($id) . '"><button class="btn btn-danger">' . gn_ui('stopp') . ' Sperren (451)</button></form>';
         echo $f('upl_unblock') . '<input type="hidden" name="id" value="' . $h($id) . '"><button class="btn">✓ Freigeben</button></form>'
-            . $f('upl_delete') . '<input type="hidden" name="id" value="' . $h($id) . '"><input type="hidden" name="reason" value="nach Meldung"><button class="btn btn-danger">🗑 Löschen (410)</button></form>';
-        if ($r['owner']) echo $f('upl_ban') . '<input type="hidden" name="uid" value="' . (int)$r['owner'] . '"><input type="hidden" name="reason" value="nach Meldung zu ' . $h($id) . '"><button class="btn">🚫 Konto vom Hochladen ausschließen</button></form>';
+            . $f('upl_delete') . '<input type="hidden" name="id" value="' . $h($id) . '"><input type="hidden" name="reason" value="nach Meldung"><button class="btn btn-danger">Löschen (410)</button></form>';
+        if ($r['owner']) echo $f('upl_ban') . '<input type="hidden" name="uid" value="' . (int)$r['owner'] . '"><input type="hidden" name="reason" value="nach Meldung zu ' . $h($id) . '"><button class="btn">Konto vom Hochladen ausschließen</button></form>';
         echo '</div></div></div>';
     }
     echo '</div>';
     // Direkt handeln
     echo '<div class="panel sz-m"><div class="panel-title"><span>// Datei direkt sperren oder löschen</span></div>'
-        . $f('upl_block') . '<input type="text" name="id" required placeholder="ID oder Adresse" aria-label="Upload-ID oder Adresse zum Sperren"><input type="text" name="reason" maxlength="300" placeholder="Grund" aria-label="Grund"><button class="btn btn-danger">⛔ Sperren (451)</button></form><br>'
-        . $f('upl_delete') . '<input type="text" name="id" required placeholder="ID oder Adresse" aria-label="Upload-ID oder Adresse zum Löschen"><input type="text" name="reason" maxlength="200" placeholder="Grund" aria-label="Grund"><button class="btn btn-danger">🗑 Löschen (410)</button></form><br>'
+        . $f('upl_block') . '<input type="text" name="id" required placeholder="ID oder Adresse" aria-label="Upload-ID oder Adresse zum Sperren"><input type="text" name="reason" maxlength="300" placeholder="Grund" aria-label="Grund"><button class="btn btn-danger">' . gn_ui('stopp') . ' Sperren (451)</button></form><br>'
+        . $f('upl_delete') . '<input type="text" name="id" required placeholder="ID oder Adresse" aria-label="Upload-ID oder Adresse zum Löschen"><input type="text" name="reason" maxlength="200" placeholder="Grund" aria-label="Grund"><button class="btn btn-danger">Löschen (410)</button></form><br>'
         . $f('upl_unblock') . '<input type="text" name="id" required placeholder="ID oder Adresse" aria-label="Upload-ID oder Adresse zum Freigeben"><button class="btn">✓ Freigeben</button></form>'
         . '<p class="muted small">451 = gesperrt (Datei liegt in der Quarantäne, Freigeben holt sie zurück). 410 = endgültig gelöscht.</p></div>';
     // ausgeschlossene Konten
@@ -119,6 +119,6 @@ function admin_upl_view(): void {
     if (!$bans) echo '<p class="muted">Niemand.</p>';
     foreach ($bans as $b) echo '<div class="upa-acts" style="align-items:center;margin-bottom:6px"><span>@' . $h($b['username'] ?: '#' . $b['user_id']) . ' <small class="muted">' . $h($b['reason']) . ' · ' . $h(date('d.m.Y', (int)$b['created'])) . '</small></span>'
         . $f('upl_unban') . '<input type="hidden" name="uid" value="' . (int)$b['user_id'] . '"><button class="btn btn-sm">Wieder zulassen</button></form></div>';
-    echo $f('upl_ban') . '<input type="text" name="uid" inputmode="numeric" pattern="[0-9]+" required placeholder="Konto-Nummer" aria-label="Konto-Nummer"><input type="text" name="reason" maxlength="200" placeholder="Grund" aria-label="Grund"><button class="btn">🚫 Ausschließen</button></form></div>';
+    echo $f('upl_ban') . '<input type="text" name="uid" inputmode="numeric" pattern="[0-9]+" required placeholder="Konto-Nummer" aria-label="Konto-Nummer"><input type="text" name="reason" maxlength="200" placeholder="Grund" aria-label="Grund"><button class="btn">Ausschließen</button></form></div>';
     echo '</div>';
 }

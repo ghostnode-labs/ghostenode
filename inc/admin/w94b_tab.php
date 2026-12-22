@@ -88,27 +88,27 @@ function admin_stats_view(): void {
     $nf = fn($n) => number_format((int)$n, 0, ',', '.');
     $df = fn(string $d) => date('d.m.Y', strtotime($d . ' 12:00'));
     $days = (int)round((strtotime($to . ' 12:00') - strtotime($from . ' 12:00')) / 86400) + 1;
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// 📈 Statistik-Center</span></div>'
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// Statistik-Center</span></div>'
         . '<p class="st-note" style="margin:0 0 10px">Nur zusammengefasste Zahlen – keine Einzelpersonen, keine IP-Adressen, kein Besucher-Tracking. Zeitraum: <b>' . e($df($from)) . ' – ' . e($df($to)) . '</b> (' . $days . ' Tage).</p>'
         . '<form method="GET" action="admin.php" class="st-filter" aria-label="Zeitraum"><input type="hidden" name="tab" value="stats">'
         . '<label>Von<input type="date" name="from" value="' . e($from) . '" max="' . e(date('Y-m-d')) . '"></label><label>Bis<input type="date" name="to" value="' . e($to) . '" max="' . e(date('Y-m-d')) . '"></label>'
         . '<button class="btn btn-sm">Anwenden</button>';
     foreach ([7 => '7 Tage', 30 => '30 Tage', 90 => '90 Tage', 365 => '1 Jahr'] as $n => $l) echo '<a class="btn btn-sm" href="admin.php?tab=stats&amp;days=' . $n . '">' . e($l) . '</a>';
-    echo '<span style="flex:1"></span><a class="btn btn-sm" href="admin.php?' . e(http_build_query(['tab' => 'stats', 'export' => 1, 'from' => $from, 'to' => $to])) . '">⬇ CSV</a></form>';
+    echo '<span style="flex:1"></span><a class="btn btn-sm" href="admin.php?' . e(http_build_query(['tab' => 'stats', 'export' => 1, 'from' => $from, 'to' => $to])) . '">CSV</a></form>';
     if ($d['errors']) echo '<p class="st-note" role="status">Nicht verfügbar: ' . e(implode(', ', $d['errors'])) . '.</p>';
     echo '</div><div class="grid2">';
 
     // ---- Konten
     if ($u = $d['users']) {
         $vals = array_column($u['series'], 'total'); $new = array_column($u['series'], 'new');
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// 👥 Registrierte Konten</span></div><div class="kpis"><div class="kpi"><span class="k">Gesamt</span><span class="v">' . $nf($u['total']) . '</span></div><div class="kpi"><span class="k">Neu im Zeitraum</span><span class="v">' . $nf($u['new']) . '</span></div></div>'
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// Registrierte Konten</span></div><div class="kpis"><div class="kpi"><span class="k">Gesamt</span><span class="v">' . $nf($u['total']) . '</span></div><div class="kpi"><span class="k">Neu im Zeitraum</span><span class="v">' . $nf($u['new']) . '</span></div></div>'
             . '<figure class="st-fig">' . stc_svg_line($vals, 'Registrierte Konten im Zeitverlauf: von ' . $nf($vals[0] ?? 0) . ' auf ' . $nf(end($vals) ?: 0)) . '<div class="st-axis"><span>' . e($df($from)) . '</span><span>max. ' . $nf(max($vals ?: [0])) . '</span><span>' . e($df($to)) . '</span></div></figure>'
             . stc_details('Tabelle: Konten je Tag', ['Tag', 'Neu', 'Gesamt'], array_map(fn($r) => [$df($r['day']), $nf($r['new']), $nf($r['total'])], $u['series'])) . '</div>';
     }
     // ---- Aktiv
     if ($a = $d['active']) {
         $vals = array_column($a['series'], 'day_n');
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// 🟢 Aktive Konten</span></div><div class="kpis"><div class="kpi"><span class="k">Heute</span><span class="v">' . $nf($a['today']) . '</span></div><div class="kpi"><span class="k">Letzte 7 Tage</span><span class="v">' . $nf($a['week']) . '</span></div></div>'
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// Aktive Konten</span></div><div class="kpis"><div class="kpi"><span class="k">Heute</span><span class="v">' . $nf($a['today']) . '</span></div><div class="kpi"><span class="k">Letzte 7 Tage</span><span class="v">' . $nf($a['week']) . '</span></div></div>'
             . '<figure class="st-fig">' . stc_svg_line($vals, 'Aktive Konten je Tag', 'var(--accent-gold)') . '<div class="st-axis"><span>' . e($df($from)) . '</span><span>max. ' . $nf(max(array_filter($vals, fn($v) => $v !== null) ?: [0])) . '</span><span>' . e($df($to)) . '</span></div></figure>'
             . '<p class="st-note">Gezählt wird aus Sitzungen und letztem Login, als Tageszahl festgehalten (' . $a['days_with_data'] . ' von ' . count($a['series']) . ' Tagen mit Wert; Lücken = vor dem Statistik-Center).</p>'
             . stc_details('Tabelle: aktive Konten', ['Tag', 'am Tag', '7 Tage'], array_map(fn($r) => [$df($r['day']), $r['day_n'] === null ? '–' : $nf($r['day_n']), $r['week_n'] === null ? '–' : $nf($r['week_n'])], $a['series'])) . '</div>';
@@ -116,34 +116,34 @@ function admin_stats_view(): void {
     // ---- Downloads
     if ($dl = $d['downloads']) {
         $rows = array_map(fn($r) => [$r['project'] . ' ' . $r['version'], $r['downloads']], array_slice($dl, 0, 15));
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// ⬇ Downloads je Version</span></div>' . stc_bars($rows, 'Downloads je Version')
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// Downloads je Version</span></div>' . stc_bars($rows, 'Downloads je Version')
             . '<p class="st-note">Aus den zwischengespeicherten GitHub-Release-Daten (kumuliert seit Veröffentlichung, unabhängig vom Zeitraum) – es wird nichts neu abgerufen.</p>'
             . stc_details('Tabelle: Downloads', ['Version', 'Datum', 'Downloads'], array_map(fn($r) => [$r['project'] . ' ' . $r['version'], $r['date'] !== '' ? $df($r['date']) : '–', $nf($r['downloads'])], $dl)) . '</div>';
-    } else echo '<div class="panel sz-m"><div class="panel-title"><span>// ⬇ Downloads je Version</span></div><p class="st-note">Noch keine zwischengespeicherten Release-Daten (öffne Changelog oder Downloads einmal).</p></div>';
+    } else echo '<div class="panel sz-m"><div class="panel-title"><span>// Downloads je Version</span></div><p class="st-note">Noch keine zwischengespeicherten Release-Daten (öffne Changelog oder Downloads einmal).</p></div>';
     // ---- Marktplatz
     if ($m = $d['market']) {
         $rows = array_map(fn($r) => [$r['kind'] . ' (' . $nf($r['live']) . ' freigegeben)', $r['installs']], $m['kinds']);
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// 🧩 Marktplatz</span></div><div class="kpis"><div class="kpi"><span class="k">Einträge</span><span class="v">' . $nf($m['items']) . '</span></div><div class="kpi"><span class="k">Installationen</span><span class="v">' . $nf($m['installs']) . '</span></div><div class="kpi"><span class="k">Neu im Zeitraum</span><span class="v">' . $nf($m['new']) . '</span></div></div>'
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// Marktplatz</span></div><div class="kpis"><div class="kpi"><span class="k">Einträge</span><span class="v">' . $nf($m['items']) . '</span></div><div class="kpi"><span class="k">Installationen</span><span class="v">' . $nf($m['installs']) . '</span></div><div class="kpi"><span class="k">Neu im Zeitraum</span><span class="v">' . $nf($m['new']) . '</span></div></div>'
             . stc_bars($rows ?: [['–', 0]], 'Installationen je Art')
             . stc_details('Tabelle: Marktplatz', ['Art', 'Einträge', 'freigegeben', 'wartet', 'Installationen'], array_map(fn($r) => [$r['kind'], $nf($r['items']), $nf($r['live']), $nf($r['pending']), $nf($r['installs'])], $m['kinds'])) . '</div>';
     }
     // ---- Rückmeldungen
     if ($f = $d['feedback']) {
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// 💡 Rückmeldungen nach Status</span></div><div class="kpis"><div class="kpi"><span class="k">Gesamt</span><span class="v">' . $nf($f['total']) . '</span></div><div class="kpi"><span class="k">Neu im Zeitraum</span><span class="v">' . $nf($f['new']) . '</span></div></div>'
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// Rückmeldungen nach Status</span></div><div class="kpis"><div class="kpi"><span class="k">Gesamt</span><span class="v">' . $nf($f['total']) . '</span></div><div class="kpi"><span class="k">Neu im Zeitraum</span><span class="v">' . $nf($f['new']) . '</span></div></div>'
             . stc_bars(array_map(fn($r) => [$r['label'], $r['n']], $f['by_status']), 'Rückmeldungen nach Status')
             . stc_details('Tabelle: Rückmeldungen', ['Status', 'Anzahl'], array_map(fn($r) => [$r['label'], $nf($r['n'])], $f['by_status'])) . '</div>';
     }
     // ---- Community
     if ($c = $d['community']) {
         $rows = [['Nexus-Konten', $c['accounts']], ['Beiträge (ohne 18+)', $c['posts']], ['Clubs (ohne 18+)', $c['clubs']], ['Club-Mitgliedschaften', $c['club_members']], ['Club-Termine im Zeitraum', $c['events']]];
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// 🌐 Community &amp; Clubs</span></div><div class="kpis"><div class="kpi"><span class="k">Neue Nexus-Konten</span><span class="v">' . $nf($c['accounts_new']) . '</span></div><div class="kpi"><span class="k">Neue Beiträge</span><span class="v">' . $nf($c['posts_new']) . '</span></div></div>'
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// Community &amp; Clubs</span></div><div class="kpis"><div class="kpi"><span class="k">Neue Nexus-Konten</span><span class="v">' . $nf($c['accounts_new']) . '</span></div><div class="kpi"><span class="k">Neue Beiträge</span><span class="v">' . $nf($c['posts_new']) . '</span></div></div>'
             . stc_bars($rows, 'Community in Zahlen')
             . stc_details('Tabelle: Community', ['Bereich', 'Anzahl'], array_map(fn($r) => [$r[0], $nf($r[1])], $rows)) . '</div>';
     }
     // ---- API
     if ($p = $d['api']) {
         $rows = [['Schlüssel gesamt', $p['keys']], ['im Zeitraum benutzt', $p['used_in_range']], ['nie benutzt', $p['never_used']], ['Aufrufe (gesamt)', $p['calls']]];
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔌 API-Schlüssel</span></div>' . stc_bars($rows, 'API-Schlüssel in Zahlen')
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// API-Schlüssel</span></div>' . stc_bars($rows, 'API-Schlüssel in Zahlen')
             . '<p class="st-note">Nur Anzahlen – welche Person welchen Schlüssel nutzt, steht hier nicht.</p>'
             . stc_details('Tabelle: API', ['Zahl', 'Wert'], array_map(fn($r) => [$r[0], $nf($r[1])], $rows)) . '</div>';
     }
@@ -168,7 +168,7 @@ function admin_help_view(): void {
     echo '<div class="grid2">';
     // ---- Liste
     $langs = array_keys(HW_LANGS);
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// 📚 Hilfe-Artikel</span></div><div class="w9-actions" style="margin:0 0 8px"><a class="btn btn-sm btn-gold" href="admin.php?tab=help&amp;new=1">＋ Neuer Artikel</a><a class="btn btn-sm" href="hilfe.php" target="_blank" rel="noopener">Wiki ansehen ↗</a></div>'
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// Hilfe-Artikel</span></div><div class="w9-actions" style="margin:0 0 8px"><a class="btn btn-sm btn-gold" href="admin.php?tab=help&amp;new=1">＋ Neuer Artikel</a><a class="btn btn-sm" href="hilfe.php" target="_blank" rel="noopener">Wiki ansehen ↗</a></div>'
         . '<div class="w9-scroll"><table class="w9-tbl"><thead><tr><th scope="col">Kennung</th><th scope="col">Titel</th><th scope="col">Kategorie</th><th scope="col">Sprachen</th><th scope="col">Stand</th></tr></thead><tbody>';
     if (!$list) echo '<tr><td colspan="5" class="muted">Noch keine Artikel – lege einen an oder importiere die Hilfe der App (unten).</td></tr>';
     $catTitle = array_column($cats, 'title', 'slug');
@@ -201,7 +201,7 @@ function admin_help_view(): void {
             . '<div class="w9-row"><label>Reihenfolge (kleiner = weiter oben)<input type="number" name="sort" min="0" max="9999" value="' . (int)($a['sort'] ?? 100) . '"></label></div>'
             . '<label class="w9-check"><input type="checkbox" name="hidden" value="1"' . (!empty($a['hidden']) ? ' checked' : '') . '> versteckt (nur mit diesem Recht sichtbar)</label>'
             . '<div class="w9-row"><label>Notiz zur Änderung (optional)<input type="text" name="note" maxlength="120"></label></div>'
-            . '<div class="w9-actions"><button class="btn btn-gold">💾 Speichern</button></div></form>';
+            . '<div class="w9-actions"><button class="btn btn-gold">Speichern</button></div></form>';
         if ($a) {
             echo '<div class="w9-actions">' . w94b_form('hw_delete_lang', 'help', $back) . '<input type="hidden" name="id" value="' . (int)$a['id'] . '"><input type="hidden" name="lang" value="' . e($lang) . '"><button class="btn btn-sm" onclick="return confirm(\'Diese Sprachfassung löschen?\')"' . ($cur ? '' : ' disabled') . '>Sprachfassung löschen</button></form>'
                 . w94b_form('hw_delete', 'help') . '<input type="hidden" name="id" value="' . (int)$a['id'] . '"><button class="btn btn-sm btn-danger" onclick="return confirm(\'Den ganzen Artikel mit allen Sprachen und Versionen löschen?\')">Artikel löschen</button></form></div>';
@@ -226,7 +226,7 @@ function admin_help_view(): void {
     }
 
     // ---- Kategorien
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// 🗂 Kategorien</span></div>';
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// Kategorien</span></div>';
     foreach ($cats as $c) {
         echo w94b_form('hw_cat_save', 'help') . '<fieldset style="border:1px solid var(--border-color);border-radius:6px;margin:0 0 8px;padding:8px"><legend>' . e($c['icon'] . ' ' . $c['slug']) . '</legend><input type="hidden" name="slug" value="' . e($c['slug']) . '">'
             . '<div class="w9-row"><label>Symbol<input type="text" name="icon" maxlength="8" value="' . e($c['icon']) . '"></label></div><div class="w9-row"><label>Reihenfolge<input type="number" name="sort" min="0" max="999" value="' . (int)$c['sort'] . '"></label></div>';
@@ -239,10 +239,10 @@ function admin_help_view(): void {
     echo '<div class="w9-actions"><button class="btn btn-sm btn-gold">＋ Anlegen</button></div></form></div>';
 
     // ---- Import
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// ⬆ Import aus der App-Hilfe</span></div>'
-        . '<p class="st-note" style="margin:0 0 8px">Lade die Dateien der Offline-Hilfe der App hoch: <code>index.json</code> und die Ordner <code>de/</code>, <code>en/</code> (… <code>fr/</code>, <code>ja/</code>) mit den <code>.md</code>-Dateien – am einfachsten den Ordner <code>renderer/help</code> wählen. Gelesen werden nur die hochgeladenen Dateien. Vorhandene Artikel werden nur bei geändertem Text aktualisiert (neue Version, Rückgängig über „Wiederherstellen“). 🔞-Details werden entfernt. PHP erlaubt meist höchstens 20 Dateien je Upload – dann in zwei Durchgängen (erst <code>index.json</code> + eine Sprache, dann die nächste).</p>'
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// Import aus der App-Hilfe</span></div>'
+        . '<p class="st-note" style="margin:0 0 8px">Lade die Dateien der Offline-Hilfe der App hoch: <code>index.json</code> und die Ordner <code>de/</code>, <code>en/</code> (… <code>fr/</code>, <code>ja/</code>) mit den <code>.md</code>-Dateien – am einfachsten den Ordner <code>renderer/help</code> wählen. Gelesen werden nur die hochgeladenen Dateien. Vorhandene Artikel werden nur bei geändertem Text aktualisiert (neue Version, Rückgängig über „Wiederherstellen“). 18+-Details werden entfernt. PHP erlaubt meist höchstens 20 Dateien je Upload – dann in zwei Durchgängen (erst <code>index.json</code> + eine Sprache, dann die nächste).</p>'
         . w94b_form('hw_import', 'help', '', 'multipart')
         . '<div class="w9-row"><label>Ordner wählen<input type="file" name="files[]" multiple webkitdirectory></label></div><div class="w9-row"><label>… oder einzelne Dateien<input type="file" name="files[]" multiple accept=".md,.json"></label></div>'
-        . '<div class="w9-actions"><button class="btn btn-sm btn-gold">⬆ Importieren</button></div></form></div>';
+        . '<div class="w9-actions"><button class="btn btn-sm btn-gold">Importieren</button></div></form></div>';
     echo '</div>';
 }

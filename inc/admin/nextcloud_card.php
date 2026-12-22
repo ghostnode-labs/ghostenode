@@ -45,7 +45,7 @@ function sv_nextcloud_card(?array $d, ?array $u): string {
     $on = fn($v) => $v === null ? ['–', ''] : ($v ? ['● läuft', 'sv-ok'] : ['● aus', 'sv-bad']);
     [$st, $sc] = $on(array_key_exists('unit', $d) ? $d['unit'] : null);
     $sso = !empty($d['sso']); $auto = !empty($d['sso_auto']);
-    $h = '<div class="panel sv-nextcloud sz-m"><div class="panel-title"><span>// ☁️ GhostCloud (Nextcloud)</span></div>'
+    $h = '<div class="panel sv-nextcloud sz-m"><div class="panel-title"><span>// GhostCloud (Nextcloud)</span></div>'
         . $row('Adresse', $url !== '' ? e(substr($url, 8)) : '?')
         . $row('Version', e($ver($d['version'] ?? null)) . ($ver($d['pinned'] ?? null) !== '?' && $ver($d['pinned'] ?? null) !== $ver($d['version'] ?? null) ? ' <span class="muted small">(fest: ' . e($ver($d['pinned'])) . ')</span>' : ''))
         . $row('Dienst', $st, $sc);

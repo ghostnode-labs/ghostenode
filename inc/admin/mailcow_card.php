@@ -37,7 +37,7 @@ function mcow_card_html(?array $u): string {
         . '.mcw-acts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}.mcw-btn{min-height:44px;display:inline-flex;align-items:center}'
         . '.mcw details{margin-top:10px}.mcw summary{cursor:pointer;min-height:28px;font-size:.875rem}.mcw li{font-size:.875rem;margin:4px 0;overflow-wrap:anywhere}'
         . '.mcw .sv-ok{color:var(--accent-green,#51e57e)}.mcw .sv-bad{color:#ff5c5c}.mcw .sv-warn{color:var(--accent-gold)}'   // wie Admin → Server; das Warm-Theme hat dafür eigene, kontrastgeprüfte Farben
-        . '</style><div class="panel-title"><span>// ✉️ GhostMail</span><span class="' . ($m['live'] ? 'sv-ok' : 'sv-warn') . '">' . ($m['live'] ? '● Mailcow aktiv' : '● Umstieg in Vorbereitung') . '</span></div>';
+        . '</style><div class="panel-title"><span>// GhostMail</span><span class="' . ($m['live'] ? 'sv-ok' : 'sv-warn') . '">' . ($m['live'] ? '● Mailcow aktiv' : '● Umstieg in Vorbereitung') . '</span></div>';
     $st = [1 => ['an', 'sv-ok'], 2 => ['nur Empfang – Anmeldung gesperrt (Recht fehlt)', 'sv-warn'], 0 => ['gesperrt', 'sv-bad'], -1 => ['wird angelegt (Abgleich alle 5 min)', 'sv-warn']][$m['state']];
     if ($m['address'] !== '') $h .= $row('Deine Adresse', $code($m['address']));
     $h .= $row('Postfach', '<span class="' . $st[1] . '">' . e($st[0]) . '</span>') . $row('Mailserver', $code($m['host']));
@@ -45,11 +45,11 @@ function mcow_card_html(?array $u): string {
     $acts = '';
     if ($m['sogo'] !== '') $acts .= $ext($m['sogo'], 'Webmail, Kalender & Kontakte öffnen', true) . $ext($m['ui'], 'Postfach-Einstellungen & App-Passwörter');
     $acts .= '<a class="btn mcw-btn" href="postfach.php">Zum Postfach</a>';
-    if (function_exists('mrg_tab_visible') && mrg_tab_visible($u)) $acts .= '<a class="btn mcw-btn" href="me.php?tab=ghostmail">✉️ Eigene Adresse (GhostMail)</a>';
+    if (function_exists('mrg_tab_visible') && mrg_tab_visible($u)) $acts .= '<a class="btn mcw-btn" href="me.php?tab=ghostmail">Eigene Adresse (GhostMail)</a>';
     if ($m['admin_url'] !== '') $acts .= $ext($m['admin_url'], 'Mailcow-Verwaltung');
     $h .= '<div class="mcw-acts">' . $acts . '</div>';
     if ($m['live'] && $m['state'] === 1) {
-        $h .= '<details><summary>📱 Mail-Programm, Kalender und Kontakte einrichten</summary><ul>'
+        $h .= '<details><summary>' . gn_img('admingeraete', 22) . ' Mail-Programm, Kalender und Kontakte einrichten</summary><ul>'
             . '<li>Benutzername: ' . $code($m['address']) . ' – Passwort: ein <b>App-Passwort</b> aus „Postfach-Einstellungen & App-Passwörter“ (nie das Passwort der Webseite).</li>'
             . '<li>Eingang (IMAP): ' . $code($m['host']) . ', Port ' . $code('993') . ', SSL/TLS · POP3: Port ' . $code('995') . ', SSL/TLS</li>'
             . '<li>Ausgang (SMTP): ' . $code($m['host']) . ', Port ' . $code('587') . ' (STARTTLS) oder ' . $code('465') . ' (SSL/TLS), mit Anmeldung</li>'
@@ -61,13 +61,13 @@ function mcow_card_html(?array $u): string {
     }
     if ($m['live'] && $m['state'] === 1 && in_array('mail.mcp', (array)($u['permissions'] ?? []), true)) {   // 📬 Claude-Konnektor (inc/modules/mcpconn_mail.php)
         require_once __DIR__ . '/../modules/mcpconn.php';
-        $h .= '<details><summary>🔌 In Claude nutzen (Konnektor)</summary><ul>'
+        $h .= '<details><summary>' . gn_img('konnektor', 22) . ' In Claude nutzen (Konnektor)</summary><ul>'
             . '<li>In Claude: Einstellungen → Konnektoren → „Eigenen Konnektor hinzufügen“, Adresse ' . $code(mcc_resource('mail')) . ', verbinden und hier mit Zwei-Faktor erlauben.</li>'
             . '<li>Claude liest und durchsucht nur dein eigenes Postfach (nie das Admin-Postfach) und legt höchstens Antwort-Entwürfe in „Drafts“ an – gesendet wird nie, du sendest selbst aus dem Webmail.</li>'
             . '<li>Trennen: Mein Profil → Datenschutz. <a href="api.php#claude-mail">Mehr</a></li></ul></details>';
     }
     if ($m['admin']) {
-        $h .= '<details><summary>🛡️ Admin-Postfach</summary><ul>'
+        $h .= '<details><summary>' . gn_img('moderation', 22) . ' Admin-Postfach</summary><ul>'
             . '<li>Gemeinsames Postfach ' . $code($m['shared']) . ' (auch admin@, mail@, postmaster@, abuse@ und DMARC-Berichte). Im Webmail und im Mail-Programm steht es unter „Shared“ bzw. „Geteilte Ordner“.</li>'
             . '<li>Antworten: als Absender die Adresse wählen, an die geschrieben wurde. System-Mails gehen als no-reply@ raus.</li>'
             . '<li>Zugriff hat jede Rolle mit dem Recht „mail.admin“ – der Abgleich setzt die Freigabe automatisch.</li>'

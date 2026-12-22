@@ -162,14 +162,14 @@ function admin_nexus_age_grant(?array $me, array $in): string {
         nw_log('web:' . user_label($me), 'Besitzerin: Verified 18+ manuell angefragt (wartet auf Geräte-Freigabe)', $id, $days . ' Tage');   // Nachweis-Notiz nur im 18+-markierten Protokoll
         require_once __DIR__ . '/../core/logs.php';
         log_record_nsfw('Nexus: 18+ manuell angefragt (Geräte-Freigabe)', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => $id, 'detail' => $days . ' Tage · ' . $note, 'level' => 'warn']);
-        return '🔐 Bestätige in der Admin-App auf deinem Gerät („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann wird Verified 18+ eingetragen.';
+        return 'Bestätige in der Admin-App auf deinem Gerät („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann wird Verified 18+ eingetragen.';
     }
     try { $until = nx_age_grant_apply($id, $days, $note, $by); } catch (NxError $e) { throw new InvalidArgumentException($e->getMessage()); }
     nw_log('web:' . user_label($me), 'Besitzerin: Verified 18+ manuell vergeben', $id, $days . ' Tage');   // Nachweis-Notiz nur im 18+-markierten Protokoll
     require_once __DIR__ . '/../core/logs.php';
     log_record_nsfw('Nexus: 18+ manuell vergeben (Besitzerin)', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => $id,
         'detail' => $days . ' Tage · bis ' . date('d.m.Y', $until) . ' · ' . $note, 'level' => 'warn']);
-    return '🔞 Verified 18+ für ' . ($acc['display_name'] ?: $id) . ' manuell freigegeben bis ' . date('d.m.Y', $until) . '. NSFW schaltet die Person selbst ein.';
+    return 'Verified 18+ für ' . ($acc['display_name'] ?: $id) . ' manuell freigegeben bis ' . date('d.m.Y', $until) . '. NSFW schaltet die Person selbst ein.';
 }
 
 /**
@@ -208,7 +208,7 @@ function admin_nexus_vrc_unlink(?array $me, array $in): string {
 function admin_nexus_acc18_form(?array $me, int $uid, bool $fresh, string $gstate): string {
     $u = $uid > 0 ? user_load($uid) : null;
     if (!$u || !nx_age_is_owner($me)) return '';
-    $h = '<div class="panel" id="nx-grant-pre"><div class="panel-title"><span>// 🔞 Verified 18+ manuell – Konto ohne Nexus</span><span class="muted small">Besitzerin und RootAdmins</span></div>'
+    $h = '<div class="panel" id="nx-grant-pre"><div class="panel-title"><span>// Verified 18+ manuell – Konto ohne Nexus</span><span class="muted small">Besitzerin und RootAdmins</span></div>'
         . '<p class="small">Konto <b>' . e('@' . $u['username']) . '</b> ' . (($l = v18_admin_label($uid)) !== '' ? '· jetzt: ' . e($l) : '· noch kein Verified 18+') . '</p>'
         . '<p class="muted small">Für Personen ohne VRChat-/Nexus-Verbindung, deren Volljährigkeit du persönlich sicher kennst. Gleiche Regeln: Login mit 2FA, Nachweis-Notiz, höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage, Panik gilt, alles im 18+-Protokoll. NSFW schaltet die Person selbst ein (Mein Bereich → Altersfreigabe).</p>';
     if ($gstate === 'fehler') return $h . '<p class="red">Die Liste der Freigabe-Geräte ist fehlerhaft – manuelle Freigaben sind gesperrt.</p></div>';
@@ -222,7 +222,7 @@ function admin_nexus_acc18_panel(?array $me): string {
     $list = acc18_list_active();
     if (!$list) return '';
     $rev = $me && empty($me['preview']) && (nx_age_is_owner($me) || can('nexus.age'));
-    $h = '<div class="panel"><div class="panel-title"><span>// 🔞 Verified 18+ am Webseiten-Konto (ohne Nexus)</span><span class="muted small">' . count($list) . '</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Konto</th><th>Verified 18+</th><th>NSFW</th><th></th></tr></thead><tbody>';
+    $h = '<div class="panel"><div class="panel-title"><span>// Verified 18+ am Webseiten-Konto (ohne Nexus)</span><span class="muted small">' . count($list) . '</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Konto</th><th>Verified 18+</th><th>NSFW</th><th></th></tr></thead><tbody>';
     foreach ($list as $r) {
         $u = user_load((int)$r['user_id']);
         $h .= '<tr><td>' . e($u ? '@' . $u['username'] : '#' . (int)$r['user_id']) . '</td><td><span class="badge gold" title="' . e('* = manuell vergeben · von ' . $r['granted_by'] . ' · Wie geprüft: ' . $r['note']) . '">Verified 18+ (* bis ' . e(date('d.m.Y', (int)$r['valid_until'])) . ')</span></td>'
@@ -275,7 +275,7 @@ function admin_nexus_view(string $tab): void {
         echo '<div class="grid2"><div class="panel"><div class="panel-title"><span>// VRChat-Konto für die 18+-Prüfung</span></div>'
             . '<p class="muted small">VRC Nexus verbindet das Nexus-Konto nur noch über die GhostID-Anmeldung („Mit GhostID verbinden“, eine GhostID je VRChat-Konto) – die frühere Prüfung per Code in der VRChat-Bio ist abgeschaltet. Dieses VRChat-Konto liest nur noch den Altersstatus, wenn jemand auf seinem Profil „18+ über VRChat bestätigen“ klickt. Ohne Auswahl wird automatisch das erste verbundene Konto eines Administrators genommen' . ($auto !== '' ? ' (jetzt: <b>' . e($auto) . '</b>)' : ' – <b class="red">keins verbunden</b>') . '.</p>'
             . nx_adm_form('nx_accounts', 'nx_service', '<select name="uid"><option value="0">automatisch</option>' . implode('', array_map(fn($u) => '<option value="' . (int)$u['id'] . '"' . ($svc === (int)$u['id'] ? ' selected' : '') . (isset($vacc[(int)$u['id']]) ? '' : ' disabled') . '>' . e($u['username']) . (isset($vacc[(int)$u['id']]) ? ' → VRChat: ' . e($vacc[(int)$u['id']]) : ' (kein VRChat)') . '</option>', $users)) . '</select> <button class="btn btn-gold">Speichern</button>', '')
-            . '</div><div class="panel"><div class="panel-title"><span>// Aufräumen</span></div><p class="muted small">Abgelaufene Freigaben schalten NSFW automatisch aus (Aufgabe „🔞 Nexus: 18+-Freigaben“).</p>'
+            . '</div><div class="panel"><div class="panel-title"><span>// Aufräumen</span></div><p class="muted small">Abgelaufene Freigaben schalten NSFW automatisch aus (Aufgabe „Nexus: 18+-Freigaben“).</p>'
             . nx_adm_form('nx_accounts', 'nx_cron', '<button class="btn">⟳ Jetzt aufräumen</button>', '') . '</div></div>';
         echo admin_nexus_dup_panel(current_user());
         $owner = nx_age_is_owner(current_user());
@@ -288,15 +288,15 @@ function admin_nexus_view(string $tab): void {
         if ($owner && isset($_GET['age_grant_user']) && ($preVrc === '' || !nx_account($preVrc))) echo admin_nexus_acc18_form(current_user(), (int)$_GET['age_grant_user'], $fresh, $gstate);
         echo admin_nexus_acc18_panel(current_user());
         echo '<div class="panel"><div class="panel-title"><span>// Konten</span></div>'
-            . '<p class="muted small">🔞 ' . ($owner ? 'Nur die Besitzerin und RootAdmins können „Verified 18+“ manuell vergeben (Login mit 2FA, Nachweis-Notiz, höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage, Panik gilt, alles protokolliert). NSFW schaltet die Person selbst ein.'
+            . '<p class="muted small">18+ ' . ($owner ? 'Nur die Besitzerin und RootAdmins können „Verified 18+“ manuell vergeben (Login mit 2FA, Nachweis-Notiz, höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage, Panik gilt, alles protokolliert). NSFW schaltet die Person selbst ein.'
                 . ($gstate === 'an' ? ' Freigabe-Geräte sind eingetragen: ohne RootAdmin-Sitzung bestätigst du zusätzlich in der Admin-App auf deinem Gerät.' : ($gstate === 'fehler' ? ' <b class="red">Die Liste der Freigabe-Geräte ist fehlerhaft – manuelle Freigaben sind gesperrt.</b>' : ''))
                 : e(NX_AGE_OWNER_ONLY)) . '</p><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>VRChat-ID</th><th>Verified 18+</th><th>NSFW</th><th>Geräte</th><th>Zuletzt</th><th></th></tr></thead><tbody>';
         foreach ($list as $a) {
             $v = nx_verified18($a);
             echo '<tr><td>' . e($a['display_name']) . ($a['banned'] ? ' <span class="badge red">gesperrt</span>' : '') . (nw_is_owner($a['vrc_id']) ? ' <span class="badge gold">Besitzerin</span>' : '') . '</td><td><code>' . e($a['vrc_id']) . '</code></td>'
-                . '<td>' . ($v ? '<span class="green">✔ bis ' . e(nx_adm_when($a['age_until'])) . '</span>' : '<span class="muted">✖ ' . e($a['age_status'] ?: '–') . '</span>')
+                . '<td>' . ($v ? '<span class="green">bis ' . e(nx_adm_when($a['age_until'])) . '</span>' : '<span class="muted">' . gn_ui('kreuz') . ' ' . e($a['age_status'] ?: '–') . '</span>')
                 . ($v && nx_manual_active($a) ? ' <span class="badge gold" title="' . e('* = manuell vergeben · von ' . ($a['age_manual_by'] ?? '') . ' · Wie geprüft: ' . ($a['age_manual_note'] ?? '')) . '">Verified 18+ (* bis ' . e(date('d.m.Y', nx_manual_until($a))) . ')</span>' : '') . '</td><td>' . ($v && $a['nsfw_on'] ? 'an' : 'aus') . '</td><td>' . (int)$a['devs'] . '</td><td>' . e(nx_adm_when($a['last_seen'])) . '</td><td class="tools">'
-                . ($owner && !$v && !$a['banned'] && $gstate !== 'fehler' ? '<details class="nx-grant"' . ($preVrc !== '' && strtolower((string)$a['vrc_id']) === $preVrc ? ' open id="nx-grant-pre"' : '') . '><summary class="btn btn-sm">🔞 18+ manuell</summary>' . nx_adm_form('nx_accounts', 'nx_age_grant',
+                . ($owner && !$v && !$a['banned'] && $gstate !== 'fehler' ? '<details class="nx-grant"' . ($preVrc !== '' && strtolower((string)$a['vrc_id']) === $preVrc ? ' open id="nx-grant-pre"' : '') . '><summary class="btn btn-sm">18+ manuell</summary>' . nx_adm_form('nx_accounts', 'nx_age_grant',
                     '<input type="hidden" name="vrc_id" value="' . e($a['vrc_id']) . '"><p class="muted small">Nur für Personen, deren Volljährigkeit du persönlich sicher kennst, oder wenn die VRChat-Prüfung gerade nicht geht.</p><label class="small">Wie geprüft? <input type="text" name="note" required minlength="10" maxlength="300" placeholder="z. B. Ausweis per Video-Call am … gesehen (nichts speichern)"></label><small class="muted" style="display:block">Bitte keine Daten aus Ausweisen eintragen (Name, Geburtsdatum, Ausweisnummer).</small> '
                     . '<label class="small"><input type="number" name="days" min="1" max="' . NX_MANUAL_MAX_DAYS . '" step="1" value="30" required style="width:70px" aria-label="Gültigkeit in Tagen"> Tage (max. ' . NX_MANUAL_MAX_DAYS . ')</label> '
                     . '<label class="check small"><input type="checkbox" name="confirm" value="1" required> nachweislich volljährig</label> '
@@ -317,12 +317,12 @@ function admin_nexus_view(string $tab): void {
             . '<div class="kpi"><span class="k">Offene Einsprüche</span><span class="v">' . count($open) . '</span></div><div class="kpi"><span class="k">Sichtbar ab</span><span class="v">' . (int)$d['min'] . '</span></div></div>';
         echo '<div class="panel"><div class="panel-title"><span>// Einstellungen</span></div>' . nx_adm_form('nx_warn', 'nx_warn_settings', '<label>Sichtbar ab <input type="number" name="min" min="1" max="10" value="' . (int)$d['min'] . '" style="width:70px"> Meldungen</label> '
             . '<label>Gesperrte Schlüssel-IDs <input type="text" name="revoked" value="' . e(implode(', ', $d['revoked'])) . '" style="min-width:260px"></label> <button class="btn btn-gold">Speichern</button>', '')
-            . '<p class="muted small">Moderatoren ernennst du in der App (👑 Admin → Freischalt-Schlüssel mit „🛡 Moderator“).</p></div>';
+            . '<p class="muted small">Moderatoren ernennst du in der App (Admin → Freischalt-Schlüssel mit „Moderator“).</p></div>';
         echo '<div class="panel"><div class="panel-title"><span>// Einsprüche</span></div>';
         if (!$d['appeals']) echo '<p class="muted">Keine Einsprüche.</p>';
         foreach ($d['appeals'] as $ap) {
             echo '<div class="nx-item"><div><code>' . e($ap['target']) . '</code> · ' . e(nx_adm_when($ap['created'])) . ' · <span class="badge">' . e($ap['status']) . '</span></div><p>' . nl2br(e($ap['text'])) . '</p>';
-            if ($ap['status'] === 'open') echo nx_adm_form('nx_warn', 'nx_warn_appeal', '<input type="hidden" name="id" value="' . (int)$ap['id'] . '"><input type="text" name="answer" placeholder="Antwort (optional)"> <button class="btn btn-gold" name="accept" value="1" onclick="return confirm(\'Einspruch annehmen und ALLE Meldungen löschen?\')">✔ Annehmen</button> <button class="btn">✖ Ablehnen</button>', '');
+            if ($ap['status'] === 'open') echo nx_adm_form('nx_warn', 'nx_warn_appeal', '<input type="hidden" name="id" value="' . (int)$ap['id'] . '"><input type="text" name="answer" placeholder="Antwort (optional)"> <button class="btn btn-gold" name="accept" value="1" onclick="return confirm(\'Einspruch annehmen und ALLE Meldungen löschen?\')">Annehmen</button> <button class="btn">Ablehnen</button>', '');
             elseif ($ap['answer'] !== '') echo '<p class="muted small">Antwort: ' . e($ap['answer']) . '</p>';
             echo '</div>';
         }
@@ -332,8 +332,8 @@ function admin_nexus_view(string $tab): void {
             echo '<details class="nx-item"><summary><b>' . e($list[0]['target_name'] ?: $target) . '</b> <code>' . e($target) . '</code> <span class="badge' . (count($list) >= $d['min'] ? ' red' : '') . '">' . count($list) . (count($list) >= $d['min'] ? ' · sichtbar' : '') . '</span> <a href="https://vrchat.com/home/user/' . e($target) . '" target="_blank" rel="noopener noreferrer">↗ VRChat</a></summary>';
             foreach ($list as $r) echo '<div class="nx-sub"><div class="muted small">#' . (int)$r['id'] . ' · von ' . e($r['reporter_name'] ?: $r['reporter']) . ' · ' . e(nx_adm_when($r['created'])) . ' · läuft ab ' . e(nx_adm_when($r['expires'])) . '</div>'
                 . nx_adm_form('nx_warn', 'nx_warn_update', '<input type="hidden" name="id" value="' . (int)$r['id'] . '">' . $reasons($r['reason']) . ' <input type="text" name="name" value="' . e($r['target_name']) . '" placeholder="Anzeigename"> <input type="text" name="note" value="' . e($r['note']) . '" placeholder="Notiz"> <label>neu gültig <input type="number" name="days" min="0" max="365" value="0" style="width:70px"> Tage</label><textarea name="evidence" rows="2" style="width:100%">' . e($r['evidence']) . '</textarea><button class="btn btn-gold">Speichern</button>', '')
-                . nx_adm_form('nx_warn', 'nx_warn_delete', '<input type="hidden" name="id" value="' . (int)$r['id'] . '"><button class="btn btn-sm btn-danger" onclick="return confirm(\'Meldung löschen?\')">🗑 Meldung löschen</button>') . '</div>';
-            echo nx_adm_form('nx_warn', 'nx_warn_clear', '<input type="hidden" name="target" value="' . e($target) . '"><button class="btn btn-sm btn-danger" onclick="return confirm(\'Alle Meldungen zu dieser Person löschen?\')">🗑 Alle Meldungen löschen</button>') . '</details>';
+                . nx_adm_form('nx_warn', 'nx_warn_delete', '<input type="hidden" name="id" value="' . (int)$r['id'] . '"><button class="btn btn-sm btn-danger" onclick="return confirm(\'Meldung löschen?\')">Meldung löschen</button>') . '</div>';
+            echo nx_adm_form('nx_warn', 'nx_warn_clear', '<input type="hidden" name="target" value="' . e($target) . '"><button class="btn btn-sm btn-danger" onclick="return confirm(\'Alle Meldungen zu dieser Person löschen?\')">Alle Meldungen löschen</button>') . '</details>';
         }
         echo '</div><div class="panel"><div class="panel-title"><span>// Protokoll</span></div><div class="nx-log">';
         foreach ($d['log'] as $l) echo '<div>' . e(nx_adm_when($l['ts'])) . ' · <b>' . e($l['action']) . '</b> ' . ($l['target'] ? '<code>' . e($l['target']) . '</code> ' : '') . '<span class="muted">' . e($l['actor']) . ' ' . e($l['detail']) . '</span></div>';
@@ -355,9 +355,9 @@ function admin_nexus_view(string $tab): void {
         foreach ($q['reports'] as $r) {
             echo '<div class="nx-item"><div class="muted small">Beitrag #' . (int)$r['post_id'] . ' · ' . e(nx_adm_when($r['created'])) . ' · Grund: ' . e($r['reason']) . ($r['rating'] === 'nsfw' ? ' · 🔞' : '') . ' · von <code>' . e($r['author']) . '</code></div>'
                 . '<p>' . nl2br(e(mb_substr((string)$r['text'], 0, 500))) . '</p><div class="tools">'
-                . $mod('hide', '🙈 Ausblenden', ['id' => $r['post_id']]) . ($r['rating'] !== 'nsfw' ? $mod('nsfw', '🔞 Als NSFW umstufen', ['id' => $r['post_id']]) : '')
-                . $mod('delete', '🗑 Löschen', ['id' => $r['post_id']], 'btn-danger', 'Beitrag löschen?') . $mod('mute', '🔇 24 h', ['vrc_id' => $r['author'], 'hours' => 24])
-                . $mod('ban', '⛔ Sperren', ['vrc_id' => $r['author']], 'btn-danger', 'Konto in der Community sperren?') . $mod('resolve', '✔ Erledigt', ['report' => $r['id']]) . '</div></div>';
+                . $mod('hide', 'Ausblenden', ['id' => $r['post_id']]) . ($r['rating'] !== 'nsfw' ? $mod('nsfw', 'Als NSFW umstufen', ['id' => $r['post_id']]) : '')
+                . $mod('delete', 'Löschen', ['id' => $r['post_id']], 'btn-danger', 'Beitrag löschen?') . $mod('mute', '24 h', ['vrc_id' => $r['author'], 'hours' => 24])
+                . $mod('ban', 'Sperren', ['vrc_id' => $r['author']], 'btn-danger', 'Konto in der Community sperren?') . $mod('resolve', 'Erledigt', ['report' => $r['id']]) . '</div></div>';
         }
         echo '</div><div class="panel"><div class="panel-title"><span>// ' . ($m18 ? 'NSFW-Bilder' : 'Bilder') . ' zur Freigabe</span></div>';
         if (!$q['media']) echo '<p class="muted">Nichts zu prüfen.</p>';
@@ -365,17 +365,17 @@ function admin_nexus_view(string $tab): void {
         foreach ($q['media'] as $m) echo '<figure><img loading="lazy" src="admin.php?tab=nx_comm&nx_img=' . e($m['id']) . '" alt=""><figcaption>' . $mod('media_ok', '✔', ['media' => $m['id']], 'btn-gold') . $mod('media_reject', '✖', ['media' => $m['id']], 'btn-danger') . '</figcaption></figure>';
         echo '</div></div><div class="panel"><div class="panel-title"><span>// Wartende Beiträge</span></div>';
         if (!$q['pending']) echo '<p class="muted">–</p>';
-        foreach ($q['pending'] as $p) echo '<div class="nx-item"><div class="muted small">#' . (int)$p['id'] . ' · ' . e($p['name'] ?: $p['author']) . ' · ' . e($p['rating']) . '</div><p>' . nl2br(e(mb_substr($p['text'], 0, 500))) . '</p><div class="tools">' . $mod('approve', '✔ Freigeben', ['id' => $p['id']], 'btn-gold') . $mod('delete', '🗑', ['id' => $p['id']], 'btn-danger', 'Beitrag löschen?') . '</div></div>';
+        foreach ($q['pending'] as $p) echo '<div class="nx-item"><div class="muted small">#' . (int)$p['id'] . ' · ' . e($p['name'] ?: $p['author']) . ' · ' . e($p['rating']) . '</div><p>' . nl2br(e(mb_substr($p['text'], 0, 500))) . '</p><div class="tools">' . $mod('approve', 'Freigeben', ['id' => $p['id']], 'btn-gold') . $mod('delete', '🗑', ['id' => $p['id']], 'btn-danger', 'Beitrag löschen?') . '</div></div>';
         echo '</div><div class="panel"><div class="panel-title"><span>// Sanktionen</span></div>';
-        foreach ($q['sanctions'] as $s) echo '<div class="nx-item"><code>' . e($s['vrc_id']) . '</code> ' . ($s['banned'] ? '⛔ gesperrt' : '🔇 bis ' . e(nx_adm_when($s['mute_until']))) . ($s['note'] ? ' · ' . e($s['note']) : '') . ' ' . $mod('unban', 'Aufheben', ['vrc_id' => $s['vrc_id']]) . '</div>';
-        echo nx_adm_form('nx_comm', 'nx_comm', '<input type="hidden" name="do" value="mute"><input type="text" name="vrc_id" placeholder="usr_…"> <input type="number" name="hours" min="1" max="2160" value="24" style="width:80px"> Std. <input type="text" name="note" placeholder="Notiz"> <button class="btn">🔇 Stummschalten</button>', '');
+        foreach ($q['sanctions'] as $s) echo '<div class="nx-item"><code>' . e($s['vrc_id']) . '</code> ' . ($s['banned'] ? 'gesperrt' : 'bis ' . e(nx_adm_when($s['mute_until']))) . ($s['note'] ? ' · ' . e($s['note']) : '') . ' ' . $mod('unban', 'Aufheben', ['vrc_id' => $s['vrc_id']]) . '</div>';
+        echo nx_adm_form('nx_comm', 'nx_comm', '<input type="hidden" name="do" value="mute"><input type="text" name="vrc_id" placeholder="usr_…"> <input type="number" name="hours" min="1" max="2160" value="24" style="width:80px"> Std. <input type="text" name="note" placeholder="Notiz"> <button class="btn">Stummschalten</button>', '');
         echo '</div>';
         // 9.6: Nexus Pulse – Subreddits frei wählbar
         if (!function_exists('mk_base_url')) require_once __DIR__ . '/../modules/market.php';
         $subs = np_subs_all(); for ($i = 0; $i < 3; $i++) $subs[] = ['key' => '', 'name' => '', 'adult' => false, 'enabled' => true];
         $rows = ''; foreach ($subs as $i => $s) $rows .= '<tr><td>r/ <input type="text" name="pn[' . $i . ']" value="' . e($s['name']) . '" maxlength="21" pattern="[A-Za-z0-9_]{2,21}" placeholder="Name" style="width:170px"></td>'
             . '<td><label><input type="checkbox" name="pa[' . $i . ']" value="1"' . ($s['adult'] ? ' checked' : '') . '> 18+</label></td><td><label><input type="checkbox" name="pe[' . $i . ']" value="1"' . ($s['enabled'] ? ' checked' : '') . '> an</label></td></tr>';
-        echo '<div class="panel"><div class="panel-title"><span>// Nexus Pulse: Subreddits</span></div><p class="muted small">Diese Liste nutzen App, Nexus Web, Widget und Web-API. 🔞-Einträge erscheinen nur mit Nexus-Konto + Verified 18+ + NSFW an – nie öffentlich und nie im RSS. Name leer = Eintrag entfernen. Quelle: Reddit-API (mit Schlüssel) oder Open RSS.</p>'
+        echo '<div class="panel"><div class="panel-title"><span>// Nexus Pulse: Subreddits</span></div><p class="muted small">Diese Liste nutzen App, Nexus Web, Widget und Web-API.-Einträge erscheinen nur mit Nexus-Konto + Verified 18+ + NSFW an – nie öffentlich und nie im RSS. Name leer = Eintrag entfernen. Quelle: Reddit-API (mit Schlüssel) oder Open RSS.</p>'
             . nx_adm_form('nx_comm', 'nx_pulse_subs', '<table class="tbl"><tbody>' . $rows . '</tbody></table> <button class="btn btn-gold">Speichern</button>', '');
         $pub = array_filter(np_subs(false));
         echo '<p class="muted small" style="margin-top:10px">Für Discord: Bot-Dashboard → Auto-Posts → RSS → Adresse …</p>';
@@ -391,7 +391,7 @@ function admin_nexus_view(string $tab): void {
         $devs = $db->query('SELECT d.*, a.display_name, (SELECT COUNT(*) FROM chat_opks o WHERE o.device_id = d.device_id) AS opks, (SELECT COUNT(*) FROM chat_inbox i WHERE i.to_device = d.device_id) AS waiting FROM chat_devices d LEFT JOIN nexus_accounts a ON a.vrc_id = d.vrc_id ORDER BY d.last_seen DESC LIMIT 500')->fetchAll(PDO::FETCH_ASSOC);
         $wait = (int)$db->query('SELECT COUNT(*) FROM chat_inbox')->fetchColumn();
         echo '<div class="kpis"><div class="kpi"><span class="k">Chat-Geräte</span><span class="v">' . count($devs) . '</span></div><div class="kpi"><span class="k">Wartende Nachrichten</span><span class="v">' . $wait . '</span></div></div>';
-        echo '<div class="panel"><div class="panel-title"><span>// Geräte</span></div><p class="muted small">🔒 Ende-zu-Ende-verschlüsselt: Hier stehen nur öffentliche Schlüssel und Zähler – Inhalte kann auch die Webseite nicht lesen. Nachrichten werden nach dem Abholen bzw. spätestens nach 30 Tagen gelöscht.</p>'
+        echo '<div class="panel"><div class="panel-title"><span>// Geräte</span></div><p class="muted small">Ende-zu-Ende-verschlüsselt: Hier stehen nur öffentliche Schlüssel und Zähler – Inhalte kann auch die Webseite nicht lesen. Nachrichten werden nach dem Abholen bzw. spätestens nach 30 Tagen gelöscht.</p>'
             . '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Konto</th><th>Gerät</th><th>Einmal-Schlüssel</th><th>Wartend</th><th>Angemeldet</th><th>Zuletzt</th><th></th></tr></thead><tbody>';
         foreach ($devs as $d) echo '<tr><td>' . e($d['display_name'] ?: $d['vrc_id']) . '</td><td><code>' . e($d['device_id']) . '</code></td><td>' . (int)$d['opks'] . '</td><td>' . (int)$d['waiting'] . '</td><td>' . e(nx_adm_when($d['created'])) . '</td><td>' . e(nx_adm_when($d['last_seen'])) . '</td><td>'
             . nx_adm_form('nx_chat', 'nx_chat_remove', '<input type="hidden" name="device" value="' . e($d['device_id']) . '"><button class="btn btn-sm btn-danger" onclick="return confirm(\'Gerät entfernen? Wartende Nachrichten gehen verloren.\')">Entfernen</button>') . '</td></tr>';

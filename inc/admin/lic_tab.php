@@ -129,7 +129,7 @@ function admin_lic_view(): void {
 
     echo '<div class="grid lic-grid">';
     // ---------- Server-Schlüssel ----------
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔐 Server-Schlüssel</span></div>';
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// Server-Schlüssel</span></div>';
     if (!$sign) {
         echo '<p class="flash warn lic-hint">⚠ <b>Kein Server-Schlüssel eingerichtet – Ausstellen, Verlängern und Tags ändern sind aus.</b> Liste, Sperren und Notizen funktionieren weiter.</p>'
             . '<p class="muted small">Eigener Server: <code>ghostnode update</code> legt den Schlüssel automatisch in <code>/etc/ghostnode/nexus-lic.key</code> an (nur für root und den Webseiten-Dienst lesbar). '
@@ -137,11 +137,11 @@ function admin_lic_view(): void {
     } else {
         $cs = nl_cert_status();
         $chip = $cs['state'] === 'ok' ? '<span class="lic-st lic-st-valid">✔ von der Besitzerin bestätigt bis ' . e(date('d.m.Y', $cs['exp'])) . '</span>'
-            : (nl_server_pinned() ? '<span class="lic-st lic-st-valid">✔ in der App angeheftet</span>'
-            : '<span class="lic-st lic-st-expiring">⚠ ' . e($cs['state'] === 'other' ? 'Zertifikat gilt für einen anderen Schlüssel' : ($cs['state'] === 'none' ? 'noch nicht bestätigt' : $cs['reason'])) . '</span>');
+            : (nl_server_pinned() ? '<span class="lic-st lic-st-valid">in der App angeheftet</span>'
+            : '<span class="lic-st lic-st-expiring">' . gn_ui('warnung') . ' ' . e($cs['state'] === 'other' ? 'Zertifikat gilt für einen anderen Schlüssel' : ($cs['state'] === 'none' ? 'noch nicht bestätigt' : $cs['reason'])) . '</span>');
         echo '<p class="small">' . $chip . '</p><p class="small">Öffentlicher Schlüssel (darf jeder sehen), Fingerabdruck <code>' . e(nl_fingerprint($pub)) . '</code>:</p>'
             . '<div class="lic-tok"><code id="licPub">' . e($pub) . '</code><button type="button" class="btn btn-sm" data-copy-text="' . e($pub) . '" aria-label="Öffentlichen Schlüssel kopieren">⧉</button></div>'
-            . '<p class="muted small">Apps nehmen Schlüssel von der Webseite an, sobald die Besitzerin diesen Schlüssel in ihrer App bestätigt hat (👑 Admin → 🔑 „Server-Schlüssel bestätigen“, Fingerabdruck vergleichen). '
+            . '<p class="muted small">Apps nehmen Schlüssel von der Webseite an, sobald die Besitzerin diesen Schlüssel in ihrer App bestätigt hat (Admin → „Server-Schlüssel bestätigen“, Fingerabdruck vergleichen). '
             . 'Das Zertifikat ist mit dem Besitzer-Schlüssel unterschrieben, gilt 2 Jahre und wird von jeder App selbst geprüft. Zusätzlich möglich: fest in der App angeheftet (<code>SERVER_TRUSTED</code>). '
             . 'Schlüsselwechsel: neuen Server-Schlüssel erzeugen → Besitzerin bestätigt ihn in der App (ersetzt das alte Zertifikat) → alte Schlüssel neu ausstellen. Zurückziehen in der App: Apps vertrauen dem Webseiten-Schlüssel nach dem nächsten Abgleich (≤ 6 h) nicht mehr.</p>';
     }
@@ -157,29 +157,29 @@ function admin_lic_view(): void {
         . '<div class="lic-actions"><button class="btn btn-gold">＋ Ausstellen</button></div></fieldset></form>';
 
     // ---------- Tags je Person ----------
-    echo lic_form('lic_user_tags', [], ' class="panel sz-m lic-form"') . '<div class="panel-title"><span>// 🏷 Tags je Person</span></div>'
+    echo lic_form('lic_user_tags', [], ' class="panel sz-m lic-form"') . '<div class="panel-title"><span>// Tags je Person</span></div>'
         . '<p class="muted small">Setzt die Tags einer VRChat-Person: Hat sie einen gültigen Schlüssel, wird er mit den neuen Tags neu ausgestellt (der alte wird gesperrt, Ablauf bleibt). Sonst entsteht ein neuer Schlüssel.</p>'
         . '<fieldset' . $dis . ' class="lic-fs"><label class="field">VRChat-User-ID oder Profil-Link *</label><input type="text" name="uid" required maxlength="200" placeholder="usr_…">'
         . lic_tag_checks('tags')
         . '<div class="f2"><div><label class="field">Laufzeit (nur bei neuem Schlüssel)</label>' . lic_days_select() . '</div><div><label class="field">Name (nur neu)</label><input type="text" name="name" maxlength="60"></div></div>'
-        . '<div class="lic-actions"><button class="btn btn-gold">🏷 Tags setzen</button></div></fieldset></form>';
+        . '<div class="lic-actions"><button class="btn btn-gold">Tags setzen</button></div></fieldset></form>';
 
     // ---------- Tag-Übersicht ----------
     $holders = [];
     foreach ($all as $r) if (in_array($r['status'], ['valid', 'expiring'], true)) foreach ($r['tags'] as $t) $holders[$t][strtolower($r['uid'])] = 1;
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// 🏅 Tags</span></div><p class="muted small">Personen mit gültigem Schlüssel je Tag – anklicken filtert die Liste. Rollen (Supporter, Moderator, Creator, Beta-Tester) geben in der App Rechte, alle anderen sind nur Abzeichen.</p><div class="lic-tagcloud">';
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// Tags</span></div><p class="muted small">Personen mit gültigem Schlüssel je Tag – anklicken filtert die Liste. Rollen (Supporter, Moderator, Creator, Beta-Tester) geben in der App Rechte, alle anderen sind nur Abzeichen.</p><div class="lic-tagcloud">';
     foreach (NL_TAGS as $k => $m) echo '<a class="lic-tag' . ($f['tag'] === $k ? ' on' : '') . '" style="--tc:' . e($m[2]) . '" href="admin.php?tab=nx_lic&amp;tag=' . e($k) . '">' . e($m[0] . ' ' . $m[1]) . ' <b>' . count($holders[$k] ?? []) . '</b></a>';
     echo '</div></div>';
 
     // ---------- Liste ----------
     $qs = http_build_query(array_filter($f) + ['tab' => 'nx_lic', 'export' => 'csv']);
-    echo '<div class="panel sz-xl lic-list"><div class="panel-title"><span>// 📋 Schlüssel (' . count($rows) . ($rows !== $all ? ' von ' . count($all) : '') . ')</span><a class="btn btn-sm" href="admin.php?' . e($qs) . '">⤓ CSV</a></div>'
-        . '<form method="GET" class="lic-filter"><input type="hidden" name="tab" value="nx_lic"><input type="search" name="q" value="' . e($f['q']) . '" placeholder="🔍 Name, VRChat-ID, Schlüssel-ID, Notiz …" aria-label="Suchen">'
+    echo '<div class="panel sz-xl lic-list"><div class="panel-title"><span>// Schlüssel (' . count($rows) . ($rows !== $all ? ' von ' . count($all) : '') . ')</span><a class="btn btn-sm" href="admin.php?' . e($qs) . '">⤓ CSV</a></div>'
+        . '<form method="GET" class="lic-filter"><input type="hidden" name="tab" value="nx_lic"><input type="search" name="q" value="' . e($f['q']) . '" placeholder="Name, VRChat-ID, Schlüssel-ID, Notiz …" aria-label="Suchen">'
         . '<select name="status" aria-label="Status"><option value="">alle Status</option>';
     foreach (NL_STATUS as $k => $m) echo '<option value="' . $k . '"' . ($f['status'] === $k ? ' selected' : '') . '>' . e($m[0] . ' ' . $m[1]) . '</option>';
     echo '</select><select name="tag" aria-label="Tag"><option value="">alle Tags</option>';
     foreach (NL_TAGS as $k => $m) echo '<option value="' . $k . '"' . ($f['tag'] === $k ? ' selected' : '') . '>' . e($m[0] . ' ' . $m[1]) . '</option>';
-    echo '</select><select name="src" aria-label="Quelle"><option value="">App &amp; Webseite</option><option value="app"' . ($f['src'] === 'app' ? ' selected' : '') . '>📱 aus der App</option><option value="web"' . ($f['src'] === 'web' ? ' selected' : '') . '>🌐 von der Webseite</option></select>'
+    echo '</select><select name="src" aria-label="Quelle"><option value="">App &amp; Webseite</option><option value="app"' . ($f['src'] === 'app' ? ' selected' : '') . '>aus der App</option><option value="web"' . ($f['src'] === 'web' ? ' selected' : '') . '>von der Webseite</option></select>'
         . '<button class="btn btn-sm">Filtern</button>' . (array_filter($f) ? '<a class="btn btn-sm" href="admin.php?tab=nx_lic">✕ zurücksetzen</a>' : '') . '</form>'
         . '<div class="tbl-wrap"><table class="tbl lic-tbl"><thead><tr><th>Person</th><th>Rollen &amp; Tags</th><th>Status</th><th>Gültig bis</th><th>Ausgestellt</th><th>Zuletzt geprüft</th><th></th></tr></thead><tbody>';
     foreach ($rows as $r) {
@@ -187,33 +187,33 @@ function admin_lic_view(): void {
         $mod = in_array('mod', $r['tags'], true);
         $live = in_array($r['status'], ['valid', 'expiring'], true);
         $web = ($r['src'] ?? 'app') === 'web';
-        echo '<tr class="lic-' . e($r['status']) . '"><td><b>' . e($r['name'] ?: '–') . '</b> <a class="lic-who" href="admin.php?tab=nx_lic&amp;q=' . e(rawurlencode((string)$r['uid'])) . '" title="Alle Schlüssel dieser Person">👤</a><br><code class="small">' . e($r['uid']) . '</code>'
+        echo '<tr class="lic-' . e($r['status']) . '"><td><b>' . e($r['name'] ?: '–') . '</b> <a class="lic-who" href="admin.php?tab=nx_lic&amp;q=' . e(rawurlencode((string)$r['uid'])) . '" title="Alle Schlüssel dieser Person"></a><br><code class="small">' . e($r['uid']) . '</code>'
             . ($r['note'] !== '' ? '<br><small class="muted">' . e($r['note']) . '</small>' : '') . '</td>'
             . '<td>' . implode(' ', array_map('lic_badge', $r['tags'])) . '</td>'
             . '<td>' . lic_status_chip($r['status']) . ($r['status'] === 'revoked' && $r['revoked_src'] ? '<br><small class="muted">' . ($r['revoked_src'] === 'web' ? 'auf der Webseite' : 'in der App') . '</small>' : '')
             . (($r['replaced_by'] ?? '') !== '' ? '<br><small class="muted">ersetzt durch <code>' . e($r['replaced_by']) . '</code></small>' : '')
-            . ($live && !empty($r['delivered']) ? '<br><small class="muted">📨 automatisch zugestellt</small>' : '') . '</td>'
+            . ($live && !empty($r['delivered']) ? '<br><small class="muted">automatisch zugestellt</small>' : '') . '</td>'
             . '<td>' . ($r['exp'] ? e(date('d.m.Y', (int)$r['exp'])) : '∞') . ((int)($r['ext'] ?? 0) ? '<br><small class="muted">' . (int)$r['ext'] . '× verlängert</small>' : '') . '</td>'
-            . '<td>' . e(nx_adm_when($r['iat'])) . '<br><small class="muted">' . ($web ? '🌐 ' . e($r['issued_by'] ?: 'Webseite') : '📱 App der Besitzerin') . ' · <code>' . e($id) . '</code></small></td>'
+            . '<td>' . e(nx_adm_when($r['iat'])) . '<br><small class="muted">' . ($web ? '' . e($r['issued_by'] ?: 'Webseite') : 'App der Besitzerin') . ' · <code>' . e($id) . '</code></small></td>'
             . '<td>' . e(nx_adm_when($r['last_check'])) . ($r['last_version'] ? '<br><small class="muted">v' . e($r['last_version']) . ' · ' . (int)$r['checks'] . '×</small>' : '')
-            . (($dn = (int)($devCount[$id] ?? 0)) ? '<br><small class="muted">💻 ' . $dn . ' Gerät' . ($dn === 1 ? '' : 'e') . '</small>' : '') . '</td><td class="lic-act">'
+            . (($dn = (int)($devCount[$id] ?? 0)) ? '<br><small class="muted">' . gn_ui('monitor') . ' ' . $dn . ' Gerät' . ($dn === 1 ? '' : 'e') . '</small>' : '') . '</td><td class="lic-act">'
             . lic_form('lic_revoke', ['id' => $id, 'on' => $r['revoked'] ? '0' : '1'], $r['revoked'] ? '' : ' onsubmit="return confirm(\'Schlüssel sperren? Das gilt in jeder App.\')"')
             . '<button class="btn btn-sm' . ($r['revoked'] ? '' : ' btn-danger') . '">' . ($r['revoked'] ? 'Entsperren' : 'Sperren') . '</button></form>'
             . '<details class="lic-more"><summary class="btn btn-sm">✎ Bearbeiten</summary><div class="lic-pop">'
-            . lic_form('lic_note', ['id' => $id], ' class="lic-row"') . '<input type="text" name="name" value="' . e($r['name']) . '" maxlength="60" placeholder="Name" aria-label="Name"><input type="text" name="note" value="' . e($r['note']) . '" maxlength="80" placeholder="Notiz (intern)" aria-label="Notiz"><button class="btn btn-sm">💾</button></form>'
+            . lic_form('lic_note', ['id' => $id], ' class="lic-row"') . '<input type="text" name="name" value="' . e($r['name']) . '" maxlength="60" placeholder="Name" aria-label="Name"><input type="text" name="note" value="' . e($r['note']) . '" maxlength="80" placeholder="Notiz (intern)" aria-label="Notiz"><button class="btn btn-sm">' . gn_ui('speichern') . '</button></form>'
             . (!$web ? '<p class="muted small">Name/Notiz bei App-Schlüsseln überschreibt der nächste Abgleich der Besitzer-App.</p>' : '');
-        if ($mod) echo '<p class="muted small">🛡 Moderator-Schlüssel: verlängern und Tags ändern nur in der App der Besitzerin.</p>';
+        if ($mod) echo '<p class="muted small">Moderator-Schlüssel: verlängern und Tags ändern nur in der App der Besitzerin.</p>';
         elseif (!$sign) echo '<p class="muted small">Ohne Server-Schlüssel nur Sperren und Notizen.</p>';
-        elseif ($live) echo lic_form('lic_extend', ['id' => $id], ' class="lic-row"') . '<label class="small">⏩ Verlängern ' . lic_days_select('days', '90', true) . '</label><button class="btn btn-sm btn-gold">OK</button></form>'
-            . lic_form('lic_tags', ['id' => $id], ' class="lic-tagedit"') . lic_tag_checks('tags', $r['tags']) . '<button class="btn btn-sm btn-gold">🏷 Tags ändern (neu ausstellen)</button></form>';
+        elseif ($live) echo lic_form('lic_extend', ['id' => $id], ' class="lic-row"') . '<label class="small">Verlängern ' . lic_days_select('days', '90', true) . '</label><button class="btn btn-sm btn-gold">OK</button></form>'
+            . lic_form('lic_tags', ['id' => $id], ' class="lic-tagedit"') . lic_tag_checks('tags', $r['tags']) . '<button class="btn btn-sm btn-gold">Tags ändern (neu ausstellen)</button></form>';
         echo '</div></details></td></tr>';
     }
-    if (!$rows) echo '<tr><td colspan="7" class="muted">' . ($all ? 'Keine Treffer für diesen Filter.' : 'Noch keine Schlüssel – oben ausstellen oder in der App der Besitzerin „☁ Mit der Webseite abgleichen“.') . '</td></tr>';
+    if (!$rows) echo '<tr><td colspan="7" class="muted">' . ($all ? 'Keine Treffer für diesen Filter.' : 'Noch keine Schlüssel – oben ausstellen oder in der App der Besitzerin „Mit der Webseite abgleichen“.') . '</td></tr>';
     echo '</tbody></table></div></div>';
 
     // ---------- Protokoll ----------
     $log = nl_log_list(200);
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// 📜 Protokoll der Lizenz-Verwaltung</span></div><div class="nx-log lic-log">';
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// Protokoll der Lizenz-Verwaltung</span></div><div class="nx-log lic-log">';
     foreach ($log as $l) echo '<div>' . e(nx_adm_when($l['ts'])) . ' · <b>' . e($l['action']) . '</b> ' . ($l['kid'] !== '' ? '<code>' . e($l['kid']) . '</code> ' : '') . ($l['uid'] !== '' ? '<code>' . e($l['uid']) . '</code> ' : '') . '<span class="muted">' . e($l['actor']) . ' ' . e($l['detail']) . '</span></div>';
     if (!$log) echo '<p class="muted">Noch keine Einträge.</p>';
     echo '</div></div></div>';

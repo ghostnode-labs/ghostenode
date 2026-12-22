@@ -94,7 +94,7 @@ function sv_speicher_import_info(?array $s): ?array {
 function bk_speicher_import_card(?array $s, int $now): string {
     $si = sv_speicher_import_info($s);
     if ($si === null) return '';
-    $h = '<div class="panel sz-xl" id="cloud-import"><div class="panel-title"><span>// 📥 Umzug aus einer Cloud</span>';
+    $h = '<div class="panel sz-xl" id="cloud-import"><div class="panel-title"><span>// Umzug aus einer Cloud</span>';
     if (empty($si['configured'])) {
         return $h . '<span class="muted">● nicht eingerichtet</span></div>'
             . '<p>Einmaliger Umzug aus OneDrive, Google Drive, Dropbox, pCloud, Box oder iCloud Drive auf die Storage Box – mit einem <b>eigenen</b> Sub-Account. Es wird nur kopiert, nie gelöscht.</p>'
@@ -123,7 +123,7 @@ function bk_speicher_import_card(?array $s, int $now): string {
     $c = $si['check'];
     if ($c['time']) {
         $h .= '<div class="sv-k"><span>Prüfung</span><b class="' . ($c['ok'] === 1 ? 'sv-ok' : 'sv-bad') . '">'
-            . ($c['ok'] === 1 ? '✔ vollständig – 0 Unterschiede' : '✖ ' . (int)$c['missing'] . ' fehlen, ' . (int)$c['differ'] . ' abweichend, ' . (int)$c['errors'] . ' Fehler') . ' · ' . bk_when($c['time']) . '</b></div>';
+            . ($c['ok'] === 1 ? '✔ vollständig – 0 Unterschiede' : '' . (int)$c['missing'] . ' fehlen, ' . (int)$c['differ'] . ' abweichend, ' . (int)$c['errors'] . ' Fehler') . ' · ' . bk_when($c['time']) . '</b></div>';
         if ($c['src_count'] !== null && $c['dst_count'] !== null)
             $h .= '<p class="muted small">Quelle ' . (int)$c['src_count'] . ' Dateien / ' . e(sv_bytes((float)$c['src_bytes'])) . ' · Box ' . (int)$c['dst_count'] . ' Dateien / ' . e(sv_bytes((float)$c['dst_bytes'])) . '</p>';
         if ($c['ok'] === 1) $h .= '<p class="small">Jetzt den Zugang löschen: <code>ghostnode speicher import entfernen</code> – und die App-Freigabe beim Anbieter widerrufen.</p>';
@@ -169,9 +169,9 @@ function bk_speicher_post(array $in, string $otp): string {
 /** Abschnitt „🗄 Zusatzspeicher“ (zwei Karten sz-m: Zustand + Bereiche) */
 function bk_speicher_section(?array $s, int $now): string {
     $sp = sv_speicher_info($s);
-    $h = '<h2 class="bk-sec" id="zusatzspeicher">🗄 Zusatzspeicher</h2><div class="gna-grid nx-masonry">';
+    $h = '<h2 class="bk-sec" id="zusatzspeicher">' . gn_img('speicher', 22) . ' Zusatzspeicher</h2><div class="gna-grid nx-masonry">';
     if (!$sp || empty($sp['configured'])) {
-        return $h . '<div class="panel sz-xl"><div class="panel-title"><span>// 🗄 Zusatzspeicher</span><span class="muted">● nicht eingerichtet</span></div>'
+        return $h . '<div class="panel sz-xl"><div class="panel-title"><span>// Zusatzspeicher</span><span class="muted">● nicht eingerichtet</span></div>'
             . '<p>Große, wiederherstellbare Daten (F-Droid-Downloads, Mastodon-Medien, Spielserver-Backups) können auf eine Storage Box ausgelagert werden – mit einem <b>eigenen</b> Sub-Account, nie mit dem Zugang der Backups.</p>'
             . '<p class="muted small">Auf dem Server: <code>ghostnode speicher einrichten --host=uNNNNN-sub2.your-storagebox.de --user=uNNNNN-sub2</code>, dann <code>ghostnode speicher test</code> und <code>ghostnode speicher an</code> (server/ROOTSERVER.md → Zusatzspeicher).</p></div>' . bk_speicher_import_card($s, $now) . '</div>';
     }
@@ -193,7 +193,7 @@ function bk_speicher_section(?array $s, int $now): string {
         $h .= '<div class="sv-k"><span>Platz</span><b>' . e(sv_bytes((float)$sp['used'])) . ' von ' . e(sv_bytes((float)$sp['total'])) . ' belegt · ' . e(sv_bytes((float)$sp['free'])) . ' frei</b></div>' . sv_bar($pct);
         if ($pct >= $sp['warn_pct']) $h .= '<p class="sv-warn small" role="alert">▲ Die Storage Box ist zu ' . (int)$pct . ' % belegt – vergrößern oder Bereiche zurückholen.</p>';
     } else $h .= '<div class="sv-k"><span>Platz</span><b>unbekannt</b></div>';
-    if ($sp['on'] && !$sp['mounted']) $h .= '<p class="sv-bad small" role="alert">✖ Die Box ist nicht eingehängt. Ausgelagerte Ordner sind dann leer und schreibgeschützt (es landet nichts versehentlich auf der lokalen Platte); der Wächter verbindet alle 5 Minuten neu. Auf dem Server: <code>ghostnode speicher status</code></p>';
+    if ($sp['on'] && !$sp['mounted']) $h .= '<p class="sv-bad small" role="alert">Die Box ist nicht eingehängt. Ausgelagerte Ordner sind dann leer und schreibgeschützt (es landet nichts versehentlich auf der lokalen Platte); der Wächter verbindet alle 5 Minuten neu. Auf dem Server: <code>ghostnode speicher status</code></p>';
     if ($stale) $h .= '<p class="sv-warn small">▲ Stand von ' . bk_when($sp['time']) . ' – läuft der Wächter?</p>';
     if ($sp['job']['state'] !== '') {
         $jc = ['läuft' => ['sv-warn', '⏳'], 'ok' => ['sv-ok', '✔'], 'Fehler' => ['sv-bad', '✖']][$sp['job']['state']];
@@ -209,7 +209,7 @@ function bk_speicher_section(?array $s, int $now): string {
         }
     }
     $h .= '<p class="muted small">Inhalte der Bereiche sind <b>nicht</b> im täglichen Backup (groß, wiederherstellbar) – nur Einstellungen und die Liste der Bereiche. Nie ausgelagert: Datenbanken, Mail, Backups.</p>';
-    if ($act) $h .= '<div class="bk-row">' . $form('test', '🔌 Verbindung testen') . '</div>';
+    if ($act) $h .= '<div class="bk-row">' . $form('test', 'Verbindung testen') . '</div>';
     $h .= '</div>';
     // Karte 2: Bereiche
     $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Bereiche</span><span class="muted small">' . count(array_filter($sp['bereiche'], fn($b) => $b['active'])) . ' ausgelagert</span></div>'
@@ -217,7 +217,7 @@ function bk_speicher_section(?array $s, int $now): string {
     $local = 0;
     foreach ($sp['bereiche'] as $b) {
         if (!$b['installed'] && !$b['active']) { $st = ['muted', '– nicht vorhanden']; }
-        elseif ($b['active']) $st = $b['mounted'] ? ['sv-ok', '✔ ausgelagert'] : ['sv-bad', '✖ nicht erreichbar'];
+        elseif ($b['active']) $st = $b['mounted'] ? ['sv-ok', 'ausgelagert'] : ['sv-bad', 'nicht erreichbar'];
         else { $st = ['', '● lokal']; $local++; }
         $btn = '';
         if ($su && $b['active']) $btn = $form('aus', 'Zurückholen', '<input type="hidden" name="bereich" value="' . e($b['name']) . '">', 'Bereich „' . $b['name'] . '“ zurück auf die lokale Platte holen? Der Dienst hält dabei kurz an.');
@@ -227,7 +227,7 @@ function bk_speicher_section(?array $s, int $now): string {
             . '<td>' . ($b['size'] !== null ? e(sv_bytes((float)$b['size'])) : '–') . '</td>' . ($su ? '<td class="bk-acts">' . $btn . '</td>' : '') . '</tr>';
     }
     $h .= '</tbody></table></div>';
-    if ($busy) $h .= '<p class="sv-warn small" role="status">⏳ Ein Umzug läuft gerade im Hintergrund – die Seite aktualisiert sich.</p>';
+    if ($busy) $h .= '<p class="sv-warn small" role="status">Ein Umzug läuft gerade im Hintergrund – die Seite aktualisiert sich.</p>';
     if ($su && $local > 0) {
         $h .= '<details class="bk-ed bk-danger"><summary>Alle Bereiche auslagern (' . $local . ')</summary>'
             . '<p class="muted small">Alle lokalen Bereiche, einer nach dem anderen: Probe, Kopie bei laufenden Diensten, kurz anhalten für Abgleich und Prüfung, umschalten. Beim ersten Fehler hält der Server an und meldet, welche fertig sind. </p>'

@@ -165,7 +165,7 @@ function admin_vip_post(string $act, array $in): string {
             $_SESSION['vip_list'] = $lid;
             vip_list_bg_set($lid, (string)($in['bg'] ?? ''));
             $low = array_filter(vip_styles($lid), fn($x) => vip_contrast($x['color'], vip_board_bg(vip_list($lid))) < VIP_MIN_CONTRAST);
-            return 'Tafel-Hintergrund gespeichert.' . ($low ? ' ⚠ Zu wenig Kontrast jetzt bei: ' . implode(', ', array_keys($low)) . ' – bitte dort neu speichern.' : '');
+            return 'Tafel-Hintergrund gespeichert.' . ($low ? ' Zu wenig Kontrast jetzt bei: ' . implode(', ', array_keys($low)) . ' – bitte dort neu speichern.' : '');
         case 'vip_gist_sync':
             $_SESSION['vip_list'] = 'settings';
             try { return vip_gist_sync(true); }
@@ -210,12 +210,12 @@ function admin_vip_view(): void {
     $gist_tok = vip_secret_source('gist');
     $kofi_tok = vip_secret_source('kofi');
     $pending = array_sum(array_map(fn($l) => (int)$l['pending'], $lists));
-    $src = fn($s) => $s === 'env' ? vip_chip('✔ Server-Secret', 'ok') : ($s === 'admin' ? vip_chip('✔ verschlüsselt gespeichert', 'ok') : vip_chip('✖ fehlt', 'bad'));
+    $src = fn($s) => $s === 'env' ? vip_chip('Server-Secret', 'ok') : ($s === 'admin' ? vip_chip('verschlüsselt gespeichert', 'ok') : vip_chip('fehlt', 'bad'));
 
     echo '<div class="kpis vip-kpis"><div class="kpi"><span class="k">Listen</span><span class="v">' . count($lists) . '</span></div>'
         . '<div class="kpi"><span class="k">Aktive Einträge</span><span class="v">' . array_sum(array_map(fn($l) => (int)$l['n'], $lists)) . '</span></div>'
         . '<div class="kpi"><span class="k">Warten auf Prüfung</span><span class="v"' . ($pending ? ' style="color:var(--accent-gold)"' : '') . '>' . $pending . '</span></div>'
-        . '<div class="kpi"><span class="k">Ko-fi · Gist</span><span class="v small">' . ($kc['list'] && $kofi_tok ? '💖 an' : '💖 aus') . ' · ' . ($gist_on ? ($gist_tok ? '🐙 an' : '🐙 ohne Token') : '🐙 aus') . '</span></div></div>';
+        . '<div class="kpi"><span class="k">Ko-fi · Gist</span><span class="v small">' . ($kc['list'] && $kofi_tok ? 'an' : 'aus') . ' · ' . ($gist_on ? ($gist_tok ? 'an' : 'ohne Token') : 'aus') . '</span></div></div>';
 
     // ---------- Reiter: je Liste einer, dann Einstellungen, dann „Neue Liste“ (Popup) ----------
     echo '<nav class="vip-tabs" aria-label="VIP-Listen">';
@@ -224,16 +224,16 @@ function admin_vip_view(): void {
         echo '<a class="vip-tab' . ($on ? ' active' : '') . '" href="admin.php?tab=vip&amp;list=' . (int)$l['id'] . '"' . ($on ? ' aria-current="page"' : '') . '>'
             . '<span class="vt-t">' . e($l['title']) . '</span>' . ($l['world'] !== '' ? '<span class="vt-w">' . e($l['world']) . '</span>' : '')
             . '<span class="vt-n" title="aktive Einträge">' . (int)$l['n'] . '</span>' . ((int)$l['pending'] ? '<span class="vt-p" title="warten auf Prüfung">' . (int)$l['pending'] . '</span>' : '')
-            . ((int)$l['kofi'] ? '<span title="empfängt Ko-fi">💖</span>' : '') . '</a>';
+            . ((int)$l['kofi'] ? '<span title="empfängt Ko-fi">' . gn_ui('herz') . '</span>' : '') . '</a>';
     }
     echo '<span class="vip-tabs-gap"></span>'
-        . '<a class="vip-tab vip-tab-set' . ($settings ? ' active' : '') . '" href="admin.php?tab=vip&amp;list=settings"' . ($settings ? ' aria-current="page"' : '') . '>⚙ Einstellungen <small>Ko-fi · Gist</small></a>'
+        . '<a class="vip-tab vip-tab-set' . ($settings ? ' active' : '') . '" href="admin.php?tab=vip&amp;list=settings"' . ($settings ? ' aria-current="page"' : '') . '>Einstellungen <small>Ko-fi · Gist</small></a>'
         . '<button type="button" class="vip-tab vip-tab-new" data-open="#vipNewModal">＋ Neue Liste</button></nav>';
 
     // ---------- Popup „Neue Liste“ ----------
     echo '<div class="modal-overlay" id="vipNewModal" role="dialog" aria-modal="true" aria-labelledby="vipNewTitle">'
         . vip_form('vip_list_save', [], ' class="modal-box vip-modal"') . '<button type="button" class="modal-close" data-close aria-label="Schließen">&times;</button>'
-        . '<div class="panel-title"><span id="vipNewTitle">// ⭐ Neue Liste</span></div>'
+        . '<div class="panel-title"><span id="vipNewTitle">// Neue Liste</span></div>'
         . '<p class="muted small">Jede Liste bekommt eine eigene Adresse für die Welt. Einträge fügst du danach im Reiter der Liste hinzu.</p>'
         . '<label class="field">Name *</label><input type="text" name="title" maxlength="80" required placeholder="z. B. VIP oder Ko-fi-Unterstützer">'
         . '<div class="f2"><div><label class="field">Kurzadresse</label><input type="text" name="slug" maxlength="40" pattern="[a-z0-9-]*" placeholder="leer = aus dem Namen"></div>'
@@ -246,7 +246,7 @@ function admin_vip_view(): void {
     if ($settings) { vip_settings_view($lists, $kc, $base, $gist_on, $gist_tok, $kofi_tok, $src); return; }
 
     if (!$cur) {
-        echo '<div class="panel vip-empty"><div class="vip-empty-i">⭐</div><h3>Noch keine VIP-Liste</h3>'
+        echo '<div class="panel vip-empty"><div class="vip-empty-i">' . gn_ui('stern') . '</div><h3>Noch keine VIP-Liste</h3>'
             . '<p class="muted">Lege eine Liste an, trage Namen ein und kopiere die Adresse in die VIP-Tafel oder eine Keypad-Rolle in Unity.</p>'
             . '<button type="button" class="btn btn-gold" data-open="#vipNewModal">＋ Erste Liste anlegen</button></div>';
         return;
@@ -258,9 +258,9 @@ function admin_vip_view(): void {
     $direct = $base . '/vip.php?l=' . rawurlencode($cur['slug']);
     $raw = (int)$cur['gist'] ? vip_gist_raw_url($cur['slug'] . '.txt') : '';
     $expired = count(array_filter($rows, fn($r) => (int)$r['expires'] > 0 && (int)$r['expires'] <= time()));
-    echo '<div class="panel vip-hero"><div class="vip-hero-i">⭐</div><div class="vip-hero-b"><h2>' . e($cur['title']) . '</h2>'
-        . '<div class="vip-chips">' . vip_chip('/' . e($cur['slug'])) . ($cur['world'] !== '' ? vip_chip('🌍 ' . e($cur['world'])) : '') . vip_chip('Gruppe ' . e($cur['grp']))
-        . ((int)$cur['kofi'] ? vip_chip('💖 empfängt Ko-fi', 'pink') : '') . ((int)$cur['gist'] ? vip_chip('🐙 im Gist', 'ok') : vip_chip('nicht im Gist')) . '</div></div>'
+    echo '<div class="panel vip-hero"><div class="vip-hero-i">' . gn_ui('stern') . '</div><div class="vip-hero-b"><h2>' . e($cur['title']) . '</h2>'
+        . '<div class="vip-chips">' . vip_chip('/' . e($cur['slug'])) . ($cur['world'] !== '' ? vip_chip('' . e($cur['world'])) : '') . vip_chip('Gruppe ' . e($cur['grp']))
+        . ((int)$cur['kofi'] ? vip_chip('empfängt Ko-fi', 'pink') : '') . ((int)$cur['gist'] ? vip_chip('im Gist', 'ok') : vip_chip('nicht im Gist')) . '</div></div>'
         . '<div class="vip-stats"><div><b>' . (int)$cur['n'] . '</b><small>aktiv</small></div><div' . ((int)$cur['pending'] ? ' class="warn"' : '') . '><b>' . (int)$cur['pending'] . '</b><small>warten</small></div>'
         . '<div' . ($expired ? ' class="bad"' : '') . '><b>' . $expired . '</b><small>abgelaufen</small></div></div>'
         . (count($lists) > 1 ? '<div class="vip-move" title="Reiter verschieben">' . vip_form('vip_list_move', ['id' => $id, 'dir' => -1]) . '<button class="btn btn-sm" aria-label="Reiter nach links">◀</button></form>'
@@ -272,8 +272,8 @@ function admin_vip_view(): void {
     $sel = vip_form('vip_list_sort', ['id' => $id], ' class="vip-sort"') . '<label for="vipSort">↕ Sortierung</label><select id="vipSort" name="sort" onchange="this.form.submit()">';
     foreach (VIP_SORTS as $k => $lbl) $sel .= '<option value="' . e($k) . '"' . ($k === $sort ? ' selected' : '') . '>' . e($lbl) . '</option>';
     $sel .= '</select><noscript><button class="btn btn-sm">OK</button></noscript></form>';
-    echo '<div class="panel vip-entries"><div class="panel-title"><span>// 👥 Einträge (' . count($rows) . ')</span>' . $sel
-        . ($rows ? '<input type="search" class="vip-search" data-vip-filter="#vipTbl" placeholder="🔍 Suchen …" aria-label="Einträge durchsuchen">' : '') . '</div>'
+    echo '<div class="panel vip-entries"><div class="panel-title"><span>// Einträge (' . count($rows) . ')</span>' . $sel
+        . ($rows ? '<input type="search" class="vip-search" data-vip-filter="#vipTbl" placeholder="Suchen …" aria-label="Einträge durchsuchen">' : '') . '</div>'
         . '<p class="muted small">Anzeigename genau wie in VRChat (Groß/Klein und Leerzeichen am Rand sind egal). Ablauf leer = dauerhaft. Abgelaufene und ungeprüfte Einträge erscheinen nicht in der Welt. Notizen bleiben intern. '
         . 'Die Sortierung gilt auch für die Tafel in der Welt' . ($manual ? ' – Reihenfolge mit ▲ ▼ ändern (⤒ ⤓ = ganz nach oben/unten)' : '; ▲ ▼ schaltet auf „Eigene Reihenfolge“ um') . '.</p>'
         . '<div class="tbl-wrap"><table class="tbl vip-tbl" id="vipTbl"><thead><tr><th>Anzeigename</th><th>Gruppe</th><th>Notiz (intern)</th><th>läuft ab</th><th>Status</th><th></th></tr></thead><tbody>'
@@ -284,7 +284,7 @@ function admin_vip_view(): void {
     foreach ($rows as $r) {
         $fid = 'vipe' . (int)$r['id'];
         $exp = (int)$r['expires'] > 0 && (int)$r['expires'] <= time();
-        $state = $r['status'] === 'pending' ? vip_chip('⏳ wartet', 'warn') : ($exp ? vip_chip('abgelaufen', 'bad') : vip_chip('● aktiv', 'ok'));
+        $state = $r['status'] === 'pending' ? vip_chip('wartet', 'warn') : ($exp ? vip_chip('abgelaufen', 'bad') : vip_chip('● aktiv', 'ok'));
         echo '<tr data-q="' . e(mb_strtolower($r['name'] . ' ' . $r['grp'] . ' ' . $r['note'])) . '"><td><input form="' . $fid . '" type="text" name="name" value="' . e($r['name']) . '" maxlength="64" required></td>'
             . '<td><input form="' . $fid . '" type="text" name="grp" value="' . e($r['grp']) . '" maxlength="20" class="vip-grp"></td>'
             . '<td><input form="' . $fid . '" type="text" name="note" value="' . e($r['note']) . '" maxlength="200"></td>'
@@ -294,9 +294,9 @@ function admin_vip_view(): void {
             . vip_form('vip_entry_move', ['id' => (int)$r['id'], 'dir' => -1]) . '<button class="btn btn-sm" title="nach oben">▲</button></form>'
             . vip_form('vip_entry_move', ['id' => (int)$r['id'], 'dir' => 1]) . '<button class="btn btn-sm" title="nach unten">▼</button></form>'
             . ($manual ? vip_form('vip_entry_move', ['id' => (int)$r['id'], 'dir' => 2]) . '<button class="btn btn-sm" title="ganz nach unten">⤓</button></form>' : '') . '</span>'
-            . vip_form('vip_entry_save', ['list' => $id, 'id' => (int)$r['id']], ' id="' . $fid . '"') . '<button class="btn btn-sm" title="Speichern">💾</button></form>'
-            . ($r['status'] === 'pending' ? vip_form('vip_entry_approve', ['id' => (int)$r['id']]) . '<button class="btn btn-sm btn-gold">✔ Freigeben</button></form>' : '')
-            . vip_form('vip_entry_delete', ['id' => (int)$r['id']], ' onsubmit="return confirm(\'Eintrag entfernen?\')"') . '<button class="btn btn-sm" title="Entfernen">🗑</button></form></td></tr>';
+            . vip_form('vip_entry_save', ['list' => $id, 'id' => (int)$r['id']], ' id="' . $fid . '"') . '<button class="btn btn-sm" title="Speichern">' . gn_ui('speichern') . '</button></form>'
+            . ($r['status'] === 'pending' ? vip_form('vip_entry_approve', ['id' => (int)$r['id']]) . '<button class="btn btn-sm btn-gold">Freigeben</button></form>' : '')
+            . vip_form('vip_entry_delete', ['id' => (int)$r['id']], ' onsubmit="return confirm(\'Eintrag entfernen?\')"') . '<button class="btn btn-sm" title="Entfernen">' . gn_ui('loeschen') . '</button></form></td></tr>';
     }
     echo '</tbody></table></div>' . (!$rows ? '<p class="muted small vip-none">Noch keine Einträge – oben den ersten Namen eintragen.</p>' : '') . '</div>';
 
@@ -304,7 +304,7 @@ function admin_vip_view(): void {
     vip_styles_view($cur, $rows);
 
     // ---------- Links + Bearbeiten (Masonry) ----------
-    echo '<div class="grid2"><div class="panel"><div class="panel-title"><span>// 🔗 Links für Unity</span></div>'
+    echo '<div class="grid2"><div class="panel"><div class="panel-title"><span>// Links für Unity</span></div>'
         . '<p class="muted small">In der VIP-Tafel (NexusVipBoard) gehören die Adressen ins Feld „Urls“. Für eine Keypad-Rolle reicht die Namensliste.</p>';
     if ($raw !== '') echo vip_copy_field('vipr' . $id, $raw, 'URL 1 · Gist', 'vertrauenswürdig, klappt ohne „Untrusted URLs“');
     echo vip_copy_field('vipd' . $id, $direct, ($raw !== '' ? 'URL 2' : 'URL') . ' · direkt', 'nur mit „Allow Untrusted URLs“')
@@ -315,23 +315,23 @@ function admin_vip_view(): void {
 
     echo vip_form('vip_list_save', ['id' => $id], ' class="panel"') . '<div class="panel-title"><span>// ✎ Liste bearbeiten</span></div>'
         . '<label class="field">Name</label><input type="text" name="title" value="' . e($cur['title']) . '" maxlength="80" required>'
-        . '<div class="f2"><div><label class="field">Kurzadresse ⚠</label><input type="text" name="slug" value="' . e($cur['slug']) . '" maxlength="40" pattern="[a-z0-9-]+" required title="Ändert die Adresse in der Welt"></div>'
+        . '<div class="f2"><div><label class="field">Kurzadresse</label><input type="text" name="slug" value="' . e($cur['slug']) . '" maxlength="40" pattern="[a-z0-9-]+" required title="Ändert die Adresse in der Welt"></div>'
         . '<div><label class="field">Standardgruppe</label><input type="text" name="grp" value="' . e($cur['grp']) . '" maxlength="20"></div></div>'
         . '<label class="field">Welt</label><input type="text" name="world" value="' . e($cur['world']) . '" maxlength="80">'
         . '<label class="check"><input type="checkbox" name="gist" value="1"' . ((int)$cur['gist'] ? ' checked' : '') . '> ins Gist spiegeln</label>'
         . '<label class="check"><input type="checkbox" name="kofi" value="1"' . ((int)$cur['kofi'] ? ' checked' : '') . '> empfängt Ko-fi-Unterstützer</label>'
         . '<div class="vip-actions"><button class="btn btn-gold">Speichern</button></div></form>';
 
-    echo vip_form('vip_list_delete', ['id' => $id], ' class="panel vip-danger"') . '<div class="panel-title"><span>// 🗑 Liste löschen</span></div>'
+    echo vip_form('vip_list_delete', ['id' => $id], ' class="panel vip-danger"') . '<div class="panel-title"><span>// Liste löschen</span></div>'
         . '<p class="muted small">Löscht die Liste mit allen Einträgen. Die Adresse in der Welt liefert danach „nicht gefunden“.</p>'
         . '<label class="field">Zur Bestätigung „' . e($cur['slug']) . '“ eintippen</label><input type="text" name="confirm" autocomplete="off">'
-        . '<div class="vip-actions"><button class="btn btn-danger">🗑 Endgültig löschen</button></div></form></div>';
+        . '<div class="vip-actions"><button class="btn btn-danger">Endgültig löschen</button></div></form></div>';
 }
 
 /** Reiter „Einstellungen“: Ko-fi-Webhook und Gist-Spiegel */
 function vip_settings_view(array $lists, array $kc, string $base, bool $gist_on, string $gist_tok, string $kofi_tok, callable $src): void {
     $kofi_url = $base . '/kofi.php';
-    echo '<div class="grid2">' . vip_form('vip_kofi_settings', [], ' class="panel" autocomplete="off"') . '<div class="panel-title"><span>// 💖 Ko-fi-Webhook</span>' . $src($kofi_tok) . '</div>'
+    echo '<div class="grid2">' . vip_form('vip_kofi_settings', [], ' class="panel" autocomplete="off"') . '<div class="panel-title"><span>// Ko-fi-Webhook</span>' . $src($kofi_tok) . '</div>'
         . vip_copy_field('vipkofi', $kofi_url, 'Webhook-Adresse', 'Ko-fi → Einstellungen → API/Webhooks → „Webhook URL“, danach „Send Test“')
         . '<p class="muted small">Verification Token am besten als Server-Secret <code>GN_KOFI_TOKEN</code> (<code>ghostnode secrets</code>); sonst hier eintragen – wird verschlüsselt gespeichert und nie angezeigt.</p>'
         . (vip_tok_can()
@@ -347,13 +347,13 @@ function vip_settings_view(array $lists, array $kc, string $base, bool $gist_on,
     foreach (VIP_KOFI_TYPES as $t) echo '<label class="check"><input type="checkbox" name="types[]" value="' . e($t) . '"' . (in_array($t, $kc['types'], true) ? ' checked' : '') . '> ' . e($t) . '</label>';
     $probs = vip_kofi_problems();
     echo '</div><label class="check"><input type="checkbox" name="review" value="1"' . ($kc['review'] ? ' checked' : '') . '> erst prüfen (neue Einträge warten auf „Freigeben“)</label>'
-        . ($probs ? '<div class="vip-warnbox"><b>⚠ Ko-fi kommt so noch nicht an:</b><ul><li>' . implode('</li><li>', array_map('e', $probs)) . '</li></ul></div>' : '')
+        . ($probs ? '<div class="vip-warnbox"><b>' . gn_ui('warnung') . ' Ko-fi kommt so noch nicht an:</b><ul><li>' . implode('</li><li>', array_map('e', $probs)) . '</li></ul></div>' : '')
         . '<p class="muted small">Name: steht in der Ko-fi-Nachricht z. B. <code>vrc: DeinName</code>, wird dieser genommen, sonst der Ko-fi-Name. Gespeichert werden nur Name, Art/Stufe und Datum – keine E-Mail, kein Betrag, keine Nachricht. '
         . 'Private Unterstützungen warten immer auf Prüfung. Doppelte Zustellungen werden erkannt.</p>'
-        . '<div class="vip-actions"><button class="btn" form="vipKofiTest" title="schickt eine Test-Zustellung übers Internet an kofi.php">🧪 Verbindung testen</button><button class="btn btn-gold">Speichern</button></div></form>';
+        . '<div class="vip-actions"><button class="btn" form="vipKofiTest" title="schickt eine Test-Zustellung übers Internet an kofi.php">Verbindung testen</button><button class="btn btn-gold">Speichern</button></div></form>';
 
     $gid = setting('vip_gist_id', '');
-    echo vip_form('vip_gist_settings', [], ' class="panel" autocomplete="off"') . '<div class="panel-title"><span>// 🐙 Gist-Spiegel</span>' . $src($gist_tok) . '</div>'
+    echo vip_form('vip_gist_settings', [], ' class="panel" autocomplete="off"') . '<div class="panel-title"><span>// Gist-Spiegel</span>' . $src($gist_tok) . '</div>'
         . '<p class="muted small">VRChat lädt Texte aus <code>gist.githubusercontent.com</code> ohne „Untrusted URLs“ – darum spiegelt die Webseite die Listen in ein geheimes Gist. '
         . 'Token: GitHub → Settings → Developer settings → Personal access token, nur Recht „Gists: Read and write“; am besten als Server-Secret <code>GN_GIST_TOKEN</code>.</p>'
         . '<label class="check"><input type="checkbox" name="on" value="1"' . ($gist_on ? ' checked' : '') . '> Gist-Spiegel an (bei Änderungen höchstens 1× pro Minute, sonst alle 15 min per Aufgabenplaner)</label>'
@@ -371,34 +371,34 @@ function vip_settings_view(array $lists, array $kc, string $base, bool $gist_on,
 
     // ---------- Wartet auf Prüfung + Zuordnungen ----------
     $pend = vip_kofi_pending();
-    echo '<div class="panel' . ($pend ? ' vip-pending' : '') . '"><div class="panel-title"><span>// ⏳ Wartet auf Prüfung (' . count($pend) . ')</span></div>';
+    echo '<div class="panel' . ($pend ? ' vip-pending' : '') . '"><div class="panel-title"><span>// Wartet auf Prüfung (' . count($pend) . ')</span></div>';
     if (!$pend) echo '<p class="muted small">Nichts offen. Private Ko-fi-Unterstützungen (und alle neuen, wenn „erst prüfen“ an ist) erscheinen hier, bis du sie freigibst – vorher sind sie in der Welt unsichtbar.</p>';
     else {
         echo '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Liste</th><th>Notiz</th><th></th></tr></thead><tbody>';
         foreach ($pend as $r) echo '<tr><td>' . e((string)$r['name']) . '</td><td>' . e((string)$r['list_title']) . '</td><td class="muted small">' . e((string)$r['note']) . '</td><td class="vip-act">'
-            . vip_form('vip_entry_approve', ['id' => (int)$r['id']]) . '<button class="btn btn-sm btn-gold">✔ Freigeben</button></form>'
-            . vip_form('vip_entry_delete', ['id' => (int)$r['id']], ' onsubmit="return confirm(\'Eintrag entfernen?\')"') . '<button class="btn btn-sm" title="Entfernen">🗑</button></form></td></tr>';
+            . vip_form('vip_entry_approve', ['id' => (int)$r['id']]) . '<button class="btn btn-sm btn-gold">Freigeben</button></form>'
+            . vip_form('vip_entry_delete', ['id' => (int)$r['id']], ' onsubmit="return confirm(\'Eintrag entfernen?\')"') . '<button class="btn btn-sm" title="Entfernen">' . gn_ui('loeschen') . '</button></form></td></tr>';
         echo '</tbody></table></div>';
     }
     echo '</div>';
     $maps = vip_kofi_map_list();
-    echo '<div class="panel"><div class="panel-title"><span>// 🔗 Ko-fi-Zuordnungen (' . count($maps) . ')</span></div>'
+    echo '<div class="panel"><div class="panel-title"><span>// Ko-fi-Zuordnungen (' . count($maps) . ')</span></div>'
         . '<p class="muted small">Ko-fi-Name → VRChat-Name. Entsteht, wenn du einen Ko-fi-Eintrag in der Liste umbenennst, von Hand einen Eintrag mit der Notiz „Ko-fi: Name“ anlegst oder im Protokoll „Name zuordnen“ drückst. '
         . 'Spätere Zahlungen derselben Person landen dann unter dem VRChat-Namen (ein „vrc: Name“ in der Nachricht hat Vorrang). Gemerkt wird nur ein Hash der E-Mail, nie die Adresse selbst.</p>';
     if ($maps) {
         echo '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Ko-fi-Name</th><th>VRChat-Name</th><th>erkannt an</th><th></th></tr></thead><tbody>';
         foreach ($maps as $m) echo '<tr><td>' . e((string)$m['kofi_name']) . '</td><td>' . e((string)$m['vrc_name']) . '</td><td class="muted small">' . (str_starts_with((string)$m['mkey'], 'e:') ? 'E-Mail (Hash)' : 'Ko-fi-Name') . '</td><td>'
-            . vip_form('vip_kofi_map_delete', ['key' => (string)$m['mkey']], ' onsubmit="return confirm(\'Zuordnung löschen?\')"') . '<button class="btn btn-sm" title="Zuordnung löschen">🗑 Löschen</button></form></td></tr>';
+            . vip_form('vip_kofi_map_delete', ['key' => (string)$m['mkey']], ' onsubmit="return confirm(\'Zuordnung löschen?\')"') . '<button class="btn btn-sm" title="Zuordnung löschen">Löschen</button></form></td></tr>';
         echo '</tbody></table></div>';
     } else echo '<p class="muted small">Noch keine Zuordnungen.</p>';
     echo '</div>';
 
     // ---------- Protokoll + Import ----------
     $log = vip_kofi_log_list();
-    echo '<div class="panel"><div class="panel-title"><span>// 📜 Letzte Ko-fi-Zustellungen</span>'
+    echo '<div class="panel"><div class="panel-title"><span>// Letzte Ko-fi-Zustellungen</span>'
         . ($log ? vip_form('vip_kofi_log_clear', [], ' style="margin-left:auto"') . '<button class="btn btn-sm">Leeren</button></form>' : '') . '</div>';
     if (!$log) echo '<p class="muted small">Noch keine Zustellung angekommen. Dann erreicht Ko-fi die Webhook-Adresse nicht: Adresse in Ko-fi prüfen (genau wie oben, mit https), '
-        . 'dort „Send Test“ drücken und hier neu laden. „🧪 Verbindung testen“ prüft, ob die Adresse von außen erreichbar ist.</p>';
+        . 'dort „Send Test“ drücken und hier neu laden. „Verbindung testen“ prüft, ob die Adresse von außen erreichbar ist.</p>';
     else {
         echo '<div class="tbl-wrap"><table class="tbl vip-log"><thead><tr><th>Zeit</th><th>Ergebnis</th><th>Art</th><th>Name</th><th>Was tun?</th></tr></thead><tbody>';
         foreach ($log as $i => $x) {
@@ -415,14 +415,14 @@ function vip_settings_view(array $lists, array $kc, string $base, bool $gist_on,
         }
         echo '</tbody></table></div>';
     }
-    echo '</div>' . vip_form('vip_kofi_import', [], ' class="panel" enctype="multipart/form-data"') . '<div class="panel-title"><span>// 📥 Frühere Unterstützer importieren</span></div>'
+    echo '</div>' . vip_form('vip_kofi_import', [], ' class="panel" enctype="multipart/form-data"') . '<div class="panel-title"><span>// Frühere Unterstützer importieren</span></div>'
         . '<p class="muted small">Der Webhook meldet nur neue Zahlungen. Ältere holst du so: Ko-fi → Payments/Transactions → „Export CSV“ und hier hochladen. '
         . 'Erkannt werden die Spalten Name (From), Art (Type), Datum und Nachricht (<code>vrc: Name</code>). Ablauf wie oben eingestellt, ab dem Zahlungsdatum; Abgelaufenes wird übersprungen. Gespeichert werden nur Name, Art und Datum.</p>'
         . '<label class="field">Ko-fi-CSV</label><input type="file" name="csvfile" accept=".csv,text/csv">'
         . '<label class="field">… oder Inhalt einfügen</label><textarea name="csv" rows="4" placeholder="DateTime (UTC),From,Message,…"></textarea>'
         . '<label class="field">In diese Liste</label><select name="list">';
     foreach ($lists as $l) echo '<option value="' . (int)$l['id'] . '"' . ($kc['list'] === (int)$l['id'] ? ' selected' : '') . '>' . e($l['title']) . ' (' . e($l['slug']) . ')</option>';
-    echo '</select><div class="vip-actions"><button class="btn btn-gold">📥 Importieren</button></div></form></div>';
+    echo '</select><div class="vip-actions"><button class="btn btn-gold">Importieren</button></div></form></div>';
     if ($gist_on && $gist_tok !== '') echo vip_form('vip_gist_sync', [], ' id="vipSync" hidden') . '</form>';
     echo vip_form('vip_kofi_test', [], ' id="vipKofiTest" hidden') . '</form>';
 }
@@ -435,7 +435,7 @@ function vip_styles_view(array $cur, array $rows): void {
     $groups = vip_groups($id);
     $fg = vip_auto_text($bg);
     $ratio = fn($a, $b) => number_format(vip_contrast($a, $b), 1, ',', '') . ':1';
-    echo '<div class="panel vip-styles"><div class="panel-title"><span>// 🎨 Abzeichen &amp; Animationen</span>'
+    echo '<div class="panel vip-styles"><div class="panel-title"><span>// Abzeichen &amp; Animationen</span>'
         . vip_form('vip_board_bg', ['list' => $id], ' class="vip-bgform"') . '<label for="vipBg' . $id . '">Tafel-Hintergrund</label><input type="color" id="vipBg' . $id . '" name="bg" value="' . e($bg) . '" data-vip-bg>'
         . '<button class="btn btn-sm">Speichern</button></form></div>'
         . '<p class="muted small">Jede Gruppe bekommt eine Abzeichen-Farbe (mindestens 4,5:1 Kontrast zum Hintergrund der Tafel) und optional eine Animation. Die Schrift im Abzeichen wählt die Webseite automatisch (Schwarz oder Weiß), '
@@ -453,7 +453,7 @@ function vip_styles_view(array $cur, array $rows): void {
         $ok = vip_contrast($c, $bg) >= VIP_MIN_CONTRAST;
         echo '</select></td><td><span class="vip-chip ' . ($ok ? 'ok' : 'bad') . '" data-vip-ratio>' . ($ok ? '✔ ' : '✖ ') . $ratio($c, $bg) . '</span></td><td class="vip-act">'
             . vip_form('vip_style_save', ['list' => $id, 'grp' => $g], ' id="' . $fid . '"') . '<label class="check vip-fix"><input type="checkbox" name="fix" value="1" checked> anpassen</label><button class="btn btn-sm btn-gold">Speichern</button></form>'
-            . ($s ? vip_form('vip_style_delete', ['list' => $id, 'grp' => $g]) . '<button class="btn btn-sm" title="Abzeichen entfernen" aria-label="Abzeichen ' . e($g) . ' entfernen">🗑</button></form>' : '') . '</td></tr>';
+            . ($s ? vip_form('vip_style_delete', ['list' => $id, 'grp' => $g]) . '<button class="btn btn-sm" title="Abzeichen entfernen" aria-label="Abzeichen ' . e($g) . ' entfernen"></button></form>' : '') . '</td></tr>';
     }
     echo '</tbody></table></div>';
     // Vorschau: so ungefähr sieht die Tafel aus
@@ -479,23 +479,23 @@ function vip_kr_view(?array $me = null): void {
     $link = array_values(array_filter($open, fn($p) => in_array($p['reason'], ['link', 'pruefen'], true)));
     $pan = array_values(array_filter($open, fn($p) => $p['reason'] === 'panik'));
     $d = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '–';
-    echo '<div class="panel' . ($link ? ' vip-pending' : '') . '"><div class="panel-title"><span>// 💖 Dank-Abzeichen „Supporter“ über Ko-fi (freiwilliger Beitrag, ohne Gegenleistung)</span>'
+    echo '<div class="panel' . ($link ? ' vip-pending' : '') . '"><div class="panel-title"><span>// Dank-Abzeichen „Supporter“ über Ko-fi (freiwilliger Beitrag, ohne Gegenleistung)</span>'
         . (kr_on() ? vip_chip('an', 'ok') : vip_chip('aus')) . '</div>'
         . '<p class="muted small">Spende ab ' . e(kr_eur(kr_min_cents())) . ' = 1 Monat Dank-Rolle „' . e((string)($role['name'] ?? 'Supporter')) . '“, ohne Gegenleistung (freiwilliger Beitrag zu den Serverkosten – keine Rechte, kein Gameserver, kein Speicher). '
         . 'Ko-fi-Art „Donation“ (alte „Subscription“-Zahlungen zählen wie eine Spende, die Stufe ist egal). Die Rolle läuft ' . kr_days() . ' Tage nach der letzten Spende ab; mehrere Spenden addieren sich nicht. '
-        . 'Nur Euro wird automatisch gewertet – andere Währungen werden nie umgerechnet und landen als „Betrag unklar“ unten zur Prüfung. Unter dem Mindestbetrag: keine Rolle, nur ein Dank im Protokoll. Zugeordnet wird nur sicher: Verknüpfungs-Code aus „Mein Bereich → 💖 Ko-fi“ in der Ko-fi-Nachricht, '
+        . 'Nur Euro wird automatisch gewertet – andere Währungen werden nie umgerechnet und landen als „Betrag unklar“ unten zur Prüfung. Unter dem Mindestbetrag: keine Rolle, nur ein Dank im Protokoll. Zugeordnet wird nur sicher: Verknüpfungs-Code aus „Mein Bereich → Ko-fi“ in der Ko-fi-Nachricht, '
         . 'eine früher verknüpfte Ko-fi-E-Mail (nur als Prüfsumme gespeichert) oder von Hand hier – nie über Namen oder Konto-/Newsletter-E-Mails. Fehlt der Zeitstempel oder ist er älter als 40 Tage, wartet die Zahlung auf Prüfung. '
         . 'Besitzerin und Admins bekommen nur einen Vermerk; während des Not-Aus wird vorgemerkt. Entzogen wird nur die Rolle, die Ko-fi selbst vergeben hat.</p>'
         . ($rwhy !== '' ? '<div class="vip-warnbox"><b>⚠ Es wird keine Rolle vergeben:</b> ' . e($rwhy) . '</div>' : '')
-        . ($role && $rwhy === '' ? '<p>' . vip_chip('💖 Nur Dank-Abzeichen', 'ok') . ' <span class="muted small">Freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung: die Rolle gibt keine Rechte und keinen Gameserver/Speicher. Beides gibt es nur auf Antrag (Admin → 🎮 Anträge).</span></p>' : '')
-        . ($pan ? '<p>' . vip_chip('⏸ ' . count($pan) . ' wegen Not-Aus vorgemerkt', 'warn') . ' <span class="muted small">werden beim nächsten Abgleich nach dem Not-Aus angewendet.</span></p>' : '');
+        . ($role && $rwhy === '' ? '<p>' . vip_chip('Nur Dank-Abzeichen', 'ok') . ' <span class="muted small">Freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung: die Rolle gibt keine Rechte und keinen Gameserver/Speicher. Beides gibt es nur auf Antrag (Admin → Anträge).</span></p>' : '')
+        . ($pan ? '<p>' . vip_chip('' . count($pan) . ' wegen Not-Aus vorgemerkt', 'warn') . ' <span class="muted small">werden beim nächsten Abgleich nach dem Not-Aus angewendet.</span></p>' : '');
     if ($can) echo vip_form('vip_kr_settings', [], ' class="f2" autocomplete="off"')
         . '<div><label class="check"><input type="checkbox" name="on" value="1"' . (kr_on() ? ' checked' : '') . '> Rolle automatisch vergeben</label></div>'
         . '<div><label class="field" for="krmin">Mindestbetrag (€) für 1 Monat Dank-Rolle</label><input type="text" id="krmin" name="min" maxlength="10" inputmode="decimal" pattern="[0-9]{1,4}([.,][0-9]{1,2})?" value="' . e(number_format(kr_min_cents() / 100, 2, ',', '')) . '"></div>'
         . '<div class="vip-actions"><button class="btn btn-sm btn-gold">Speichern</button></div></form>'
-        . vip_form('vip_kr_run') . '<button class="btn btn-sm" title="Abgelaufene entziehen, Vorgemerkte anwenden (sonst täglich)">🔄 Jetzt abgleichen</button></form>';
+        . vip_form('vip_kr_run') . '<button class="btn btn-sm" title="Abgelaufene entziehen, Vorgemerkte anwenden (sonst täglich)">Jetzt abgleichen</button></form>';
     else echo '<p class="muted small">Zuordnen und Einstellungen: nur die Besitzerin und RootAdmin (Rechte-Vergabe).</p>';
-    echo '<h4>⏳ Wartet auf Verknüpfung oder Prüfung (' . count($link) . ')</h4>';
+    echo '<h4>Wartet auf Verknüpfung oder Prüfung (' . count($link) . ')</h4>';
     if (!$can) {   // Ko-fi-Namen, Konten und Shop nur für Besitzerin/RootAdmin
         echo '<p class="muted small">' . ($link ? count($link) . ' offen – ' : '') . 'Einzelheiten sehen nur die Besitzerin und RootAdmin.</p></div>';
         return;
@@ -509,14 +509,14 @@ function vip_kr_view(?array $me = null): void {
             if ($can) echo vip_form('vip_kr_assign', ['id' => (int)$p['id']], ' class="vip-assign"')
                 . '<input type="text" name="user" maxlength="64" required placeholder="@benutzername oder #ID" aria-label="Konto für Ko-fi-Eintrag ' . (int)$p['id'] . '"' . ((int)$p['user_id'] > 0 ? ' value="#' . (int)$p['user_id'] . '"' : '') . '>'
                 . '<button class="btn btn-sm btn-gold">' . ($p['reason'] === 'pruefen' ? 'Freigeben' : 'Zuordnen') . '</button></form>'
-                . vip_form('vip_kr_dismiss', ['id' => (int)$p['id']], ' data-confirm="Eintrag verwerfen?"') . '<button class="btn btn-sm" title="Verwerfen">🗑</button></form>';
+                . vip_form('vip_kr_dismiss', ['id' => (int)$p['id']], ' data-confirm="Eintrag verwerfen?"') . '<button class="btn btn-sm" title="Verwerfen">' . gn_ui('loeschen') . '</button></form>';
             else echo '<span class="muted small">nur Besitzerin/RootAdmin</span>';
             echo '</td></tr>';
         }
         echo '</tbody></table></div>';
     }
     $mem = kr_members();
-    echo '<h4>👥 Ko-fi-Supporter (' . count(array_filter($mem, fn($m) => $m['state'] === 'aktiv')) . ' aktiv)</h4>';
+    echo '<h4>Ko-fi-Supporter (' . count(array_filter($mem, fn($m) => $m['state'] === 'aktiv')) . ' aktiv)</h4>';
     if (!$mem) echo '<p class="muted small">Noch niemand.</p>';
     else {
         $stl = ['aktiv' => ['aktiv', 'ok'], 'vermerk' => ['nur Vermerk', 'warn'], 'abgelaufen' => ['abgelaufen', '']];
@@ -528,7 +528,7 @@ function vip_kr_view(?array $me = null): void {
     }
     echo '</div>';
     $shop = kr_shop_list(50);
-    echo '<div class="panel"><div class="panel-title"><span>// 🛒 Ko-fi-Shop (' . count($shop) . ')</span></div>'
+    echo '<div class="panel"><div class="panel-title"><span>// Ko-fi-Shop (' . count($shop) . ')</span></div>'
         . '<p class="muted small">Shop-Bestellungen zählen nicht als Unterstützung in der VIP-Liste. Gespeichert: Zeit, Ko-fi-Name, Artikel und Betrag – keine Adresse, keine E-Mail; nach ' . KR_KEEP_SHOP_DAYS . ' Tagen gelöscht.</p>';
     if ($shop) {
         echo '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Zeit</th><th>Ko-fi-Name</th><th>Artikel</th><th>Betrag</th></tr></thead><tbody>';

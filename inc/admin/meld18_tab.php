@@ -61,9 +61,9 @@ function gwf_er_html(array $me, int $open): string {
     if ($more > 0 && !in_array($open, array_column(array_slice($rows, 0, GWF_ER_SHOW), 'id'))) usort($rows, fn($a, $b) => ((int)$b['id'] === $open) <=> ((int)$a['id'] === $open));   // die geöffnete bleibt sichtbar
     foreach (array_slice($rows, 0, GWF_ER_SHOW) as $r) {
         $id = (int)$r['id']; $album = $r['kind'] === 'album';
-        $h .= '<div class="panel sz-m" id="er-' . $id . '"><div class="panel-title"><span>// ⚠ Dringend · ' . ($album ? 'Album' : 'Raum') . ' · ' . e(date('d.m.Y H:i', (int)$r['created'])) . '</span></div>'
-            . '<p role="alert"><b>⚠ ' . e(GWF_MINOR_HINT) . '</b></p>'
-            . '<p>' . ((int)$r['verified'] ? '✔ bestätigt' : '<b>⚠ nicht bestätigt</b> <span class="muted small">– Angaben der meldenden Person, nicht nachgeprüft</span>') . '</p>'
+        $h .= '<div class="panel sz-m" id="er-' . $id . '"><div class="panel-title"><span>// Dringend · ' . ($album ? 'Album' : 'Raum') . ' · ' . e(date('d.m.Y H:i', (int)$r['created'])) . '</span></div>'
+            . '<p role="alert"><b>' . gn_ui('warnung') . ' ' . e(GWF_MINOR_HINT) . '</b></p>'
+            . '<p>' . ((int)$r['verified'] ? 'bestätigt' : '<b>' . gn_ui('warnung') . ' nicht bestätigt</b> <span class="muted small">– Angaben der meldenden Person, nicht nachgeprüft</span>') . '</p>'
             . '<p style="overflow-wrap:anywhere">Begründung: ' . nl2br(e((string)$r['reason'])) . '</p>';
         if ($open === $id && ($full = er_team_view($me, $id))) {
             $a = er_team_account($me, $full);
@@ -80,7 +80,7 @@ function gwf_er_html(array $me, int $open): string {
             . '<button class="btn btn-sm" style="min-height:44px">Erledigt</button></form>'
             . gwf_h_btn('er_remove', $id, 'Beitrag entfernen', 'btn-danger', 'Beitrag endgültig entfernen?') . '</div>';
     }
-    if ($more > 0) $h .= '<div class="panel sz-m"><p>⚠ ' . $more . ' weitere dringende Meldungen – sie erscheinen, sobald die ersten entschieden sind.</p></div>';
+    if ($more > 0) $h .= '<div class="panel sz-m"><p>' . gn_ui('warnung') . ' ' . $more . ' weitere dringende Meldungen – sie erscheinen, sobald die ersten entschieden sind.</p></div>';
     return $h;
 }
 
@@ -93,7 +93,7 @@ function admin_gwf_html(?array $me, int $erOpen = 0): string {
     $when = fn(int $t) => e(date('d.m.Y H:i', $t));
     $drUrl = '';
     try { require_once __DIR__ . '/../modules/darkroom.php'; $drUrl = dr_link_url($me); } catch (Throwable $e) { /* ohne Link */ }
-    $h = '<div class="panel sz-xl"><div class="panel-title"><span>// 🔞 Hinweis</span></div><p><b>' . e(GWF_MINOR_HINT) . '</b></p>'
+    $h = '<div class="panel sz-xl"><div class="panel-title"><span>// 18+ Hinweis</span></div><p><b>' . e(GWF_MINOR_HINT) . '</b></p>'
         . '<p class="muted small">Gespeichert werden nur Quelle, Nummer, Grund und Notiz – keine Kopie. Ausnahme: dringende Meldungen aus verschlüsselten Räumen und Alben, dort liegt der gemeldete Inhalt bis zur Entscheidung bei (höchstens 90 Tage). Wer gemeldet hat, wird nicht angezeigt.</p>';
     if ($d['other']['community']) $h .= '<p>Community-Moderation: ' . (int)$d['other']['community'] . ' Beiträge mit dringender 18+-Meldung – <a href="admin.php?tab=nx_comm">öffnen</a></p>';
     if ($d['other']['vorlagen']) $h .= '<p>18+-Vorlagen (Moderation in der App): ' . (int)$d['other']['vorlagen'] . ' mit Hinweis auf Minderjährige</p>';
@@ -107,8 +107,8 @@ function admin_gwf_html(?array $me, int $erOpen = 0): string {
     foreach ($d['open'] as $g) {
         $p = $g['post']; $minor = in_array('minor', array_column($g['reports'], 'reason'), true);
         $a = $g['author_uid'] > 0 ? user_load($g['author_uid']) : null;
-        $h .= '<div class="panel sz-m"><div class="panel-title"><span>// ' . ($g['urgent'] ? '⚠ Dringend · ' : '') . e(GWF_SRC_LABEL[$g['src']] ?? $g['src']) . ' · ' . $when($g['created']) . '</span></div>';
-        if ($minor) $h .= '<p role="alert"><b>⚠ ' . e(GWF_MINOR_HINT) . '</b></p>';
+        $h .= '<div class="panel sz-m"><div class="panel-title"><span>// ' . ($g['urgent'] ? 'Dringend · ' : '') . e(GWF_SRC_LABEL[$g['src']] ?? $g['src']) . ' · ' . $when($g['created']) . '</span></div>';
+        if ($minor) $h .= '<p role="alert"><b>' . gn_ui('warnung') . ' ' . e(GWF_MINOR_HINT) . '</b></p>';
         $h .= '<p class="muted small">Konto: ' . e($a ? '@' . $a['username'] : 'nicht mehr vorhanden')
             . ($p['exists'] ? ($g['src'] === 'comm' ? ' · Stand in der Community: ' . e($p['status'] === 'visible' ? 'sichtbar' : ($p['status'] === 'hidden' ? 'ausgeblendet' : $p['status'])) : '')
                 : ' · Beitrag an der Quelle gelöscht' . ($p['text'] !== '' || $p['media'] ? ' – der Inhalt bleibt nur bis zur Entscheidung und nur hier sichtbar' : ''))

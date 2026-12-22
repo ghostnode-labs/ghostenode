@@ -14,11 +14,11 @@ function sv_mail_card(?array $m, ?callable $btn = null, ?array $stats = null): s
     $dom = (string)($m['domain'] ?? '');
     if (!preg_match('/^[a-z0-9.-]{1,200}$/i', $dom)) $dom = '';
     $on = !empty($m['on']);
-    $h = '<div class="panel sv-mail sz-m"><div class="panel-title"><span>// 📧 Mailserver</span><span class="' . ($on ? 'sv-ok' : 'sv-bad') . '">' . ($on ? '● an' : '● aus') . '</span></div>';
+    $h = '<div class="panel sv-mail sz-m"><div class="panel-title"><span>// Mailserver</span><span class="' . ($on ? 'sv-ok' : 'sv-bad') . '">' . ($on ? '● an' : '● aus') . '</span></div>';
     if (!$on) {
         $h .= '<p class="muted small">Nur das interne Postfach läuft (Postfix nimmt nur lokal an, Port 25 bleibt zu). Eingeschaltet bekommt jedes Konto die Adresse <code>name@' . e($dom ?: 'domain') . '</code>, Port 25 wird geöffnet, rspamd filtert Spam und signiert ausgehende Mails (DKIM).</p>'
-            . '<p class="sv-warn small">⚠ Vor dem Einschalten die DNS-Einträge anlegen (<code>ghostnode mail dns</code>). Der MX-Eintrag leitet ALLE Mails für die Domain hierher – Postfächer bei einem anderen Anbieter bekommen dann nichts mehr.</p>';
-        if ($btn) $h .= '<p style="margin:8px 0 0">' . $btn('mail_server', '📧 Mailserver einschalten', 'Öffentlichen Mailserver einschalten? Port 25 wird geöffnet; der MX-Eintrag muss auf diesen Server zeigen.', 'an') . '</p>';
+            . '<p class="sv-warn small">' . gn_ui('warnung') . ' Vor dem Einschalten die DNS-Einträge anlegen (<code>ghostnode mail dns</code>). Der MX-Eintrag leitet ALLE Mails für die Domain hierher – Postfächer bei einem anderen Anbieter bekommen dann nichts mehr.</p>';
+        if ($btn) $h .= '<p style="margin:8px 0 0">' . $btn('mail_server', 'Mailserver einschalten', 'Öffentlichen Mailserver einschalten? Port 25 wird geöffnet; der MX-Eintrag muss auf diesen Server zeigen.', 'an') . '</p>';
         return $h . '</div>';
     }
     $svc = fn($x) => $x === null ? ['–', ''] : ($x ? ['● läuft', 'sv-ok'] : ['● aus', 'sv-bad']);
@@ -41,7 +41,7 @@ function sv_mail_card(?array $m, ?callable $btn = null, ?array $stats = null): s
     $h .= '<div class="panel-title" style="margin-top:12px"><span>// DNS-Prüfung</span>' . (!empty($m['dns_time']) ? '<span class="muted small">' . e(date('d.m. H:i', (int)$m['dns_time'])) . '</span>' : '') . '</div>';
     foreach (MAIL_CARD_DNS as $k => $label) {
         $v = (string)($dns[$k] ?? '');
-        $h .= $row($label, $v === 'ok' ? '✔ passt' : ($v === '' ? '–' : ($v === 'fehlt' ? '✖ fehlt' : '✖ stimmt nicht')), $v === 'ok' ? 'sv-ok' : ($v === '' ? '' : 'sv-bad'));
+        $h .= $row($label, $v === 'ok' ? '✔ passt' : ($v === '' ? '–' : ($v === 'fehlt' ? '✖ fehlt' : 'stimmt nicht')), $v === 'ok' ? 'sv-ok' : ($v === '' ? '' : 'sv-bad'));
     }
     $h .= '<p class="muted small">Port 25 von außen lässt sich vom Server selbst nicht prüfen (z. B. mit einem externen SMTP-Test). Einträge: <code>ghostnode mail dns</code> · prüfen: <code>ghostnode mail check</code> · Ausgang testen: <code>ghostnode mail test-ausgang</code></p>';
     if ($btn) $h .= '<p style="margin:8px 0 0">' . $btn('mail_server', 'Mailserver ausschalten', 'Öffentlichen Mailserver ausschalten? Port 25 wird geschlossen, nur das interne Postfach bleibt. Mails von außen werden dann nicht mehr angenommen.', 'aus') . '</p>';

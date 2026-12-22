@@ -24,7 +24,7 @@ function sv_hebel18_card(?array $me): string {
     if (!hb18_card_visible($me)) return '';
     $cur = hb18_stage();
     $panic = function_exists('nx_panic_on') && nx_panic_on();
-    $h = '<div class="panel sz-m sv-hb18"><div class="panel-title"><span>// 🔞 18+-Sperre – ein Hebel für alles</span></div>'
+    $h = '<div class="panel sz-m sv-hb18"><div class="panel-title"><span>// 18+-Sperre – ein Hebel für alles</span></div>'
         . '<style>.sv-hb18 fieldset{border:0;margin:0;padding:0;min-width:0}.sv-hb18 .hb-seg{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}'
         . '.sv-hb18 .hb-opt{position:relative;display:flex;min-width:0}.sv-hb18 .hb-opt input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}'
         . '.sv-hb18 .hb-opt label{flex:1;display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:56px;box-sizing:border-box;padding:8px 12px;border:1px solid var(--border-color,#25344a);border-radius:10px;background:var(--panel-bg,#0e1620);color:var(--text,#e6edf6);cursor:pointer;overflow-wrap:anywhere}'
@@ -33,7 +33,7 @@ function sv_hebel18_card(?array $me): string {
         . '.sv-hb18 .hb-desc{font-size:.75rem;color:var(--text-muted,#8696ab);font-weight:400}.sv-hb18 .hb-chk{display:flex;gap:8px;align-items:flex-start;min-height:44px;font-size:.875rem;margin-top:10px}'
         . '.sv-hb18 .hb-chk input{width:20px;height:20px;margin-top:2px;flex:none}.sv-hb18 .hb-red{color:#ff8a98}</style>'
         . '<div class="sv-k"><span>Aktuelle Stufe</span><b class="' . ($cur === HB18_TEAM ? 'sv-warn' : ($cur === HB18_WARN ? 'sv-bad' : 'sv-ok')) . '">' . e(hb18_label($cur)) . '</b></div>';
-    if ($panic) $h .= '<p class="hb-red small" role="status">⛔ Not-Aus ist an – 18+ ist für alle (außer dir) aus, egal welche Stufe; auch die Warnseite (Stufe 3) erscheint dann nicht.</p>';
+    if ($panic) $h .= '<p class="hb-red small" role="status">' . gn_ui('stopp') . ' Not-Aus ist an – 18+ ist für alle (außer dir) aus, egal welche Stufe; auch die Warnseite (Stufe 3) erscheint dann nicht.</p>';
     $h .= '<form method="POST">' . csrf_field() . zs_tab_fields() . '<input type="hidden" name="action" value="sv_hb18">'
         . '<fieldset><legend class="muted small" style="margin-bottom:6px">Wer darf 18+ bekommen?</legend><div class="hb-seg" role="radiogroup" aria-label="18+-Sperre">';
     foreach (HB18_STAGES as $n => [$ic, $name, $desc]) {

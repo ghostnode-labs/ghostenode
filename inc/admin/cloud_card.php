@@ -131,7 +131,7 @@ function sv_cloud_card(?array $c, ?int $now = null, string $size = 'm'): string 
     $when = fn(int $t) => $t > 0 ? e(date('d.m.Y H:i', $t)) : 'noch nie';
     $h = '<style>.sv-cloud{grid-column:span 2;min-width:0}.sv-cloud.sz-xl{grid-column:1/-1}@media (max-width:760px){.sv-cloud{grid-column:auto}}'
         . '.sv-cloud .sv-t th{text-align:left;color:var(--text-muted);font-size:.78rem;padding:4px}</style>'
-        . '<div class="panel sv-cloud sz-' . $size . '"><div class="panel-title"><span>// ☁ Cloud-Kopie der Backups</span>';
+        . '<div class="panel sv-cloud sz-' . $size . '"><div class="panel-title"><span>// Cloud-Kopie der Backups</span>';
     $targets = sv_cloud_targets($c);   // vor 9.6: ein Ziel
     if (empty($c['configured']) || !$targets) {
         return $h . '</div><p class="muted">Nicht eingerichtet.</p>'
@@ -148,9 +148,9 @@ function sv_cloud_card(?array $c, ?int $now = null, string $size = 'm'): string 
         $stale = $t['enabled'] && ($t['ok_time'] === 0 || $now - $t['ok_time'] > CLOUD_CARD_MAX_AGE);
         if (!$t['enabled']) $st = ['● aus', 'muted'];
         elseif ($t['last'] === null) $st = ['● an · noch keiner', 'sv-warn'];
-        elseif ($t['rc'] === 0) $st = ['● an · ✔ ok', 'sv-ok'];
-        elseif ($t['rc'] === 2) $st = ['● an · ✖ abgelehnt', 'sv-bad'];
-        else $st = ['● an · ✖ Fehler', 'sv-bad'];
+        elseif ($t['rc'] === 0) $st = ['● an · ok', 'sv-ok'];
+        elseif ($t['rc'] === 2) $st = ['● an · abgelehnt', 'sv-bad'];
+        else $st = ['● an · Fehler', 'sv-bad'];
         $h .= '<tr><td><b>' . e($t['name']) . '</b><br><code class="small">' . e($t['remote'] . ':' . $t['dir']) . '</code></td>'
             . '<td>' . e($label) . ($t['lock_days'] > 0 ? '<br><span class="muted small">Object Lock ' . $t['lock_days'] . ' Tage</span>' : '') . '</td>'
             . '<td class="' . $st[1] . '">' . $st[0] . ($t['time'] > 0 ? '<br><span class="muted small">' . $when($t['time']) . '</span>' : '') . '</td>'
@@ -165,13 +165,13 @@ function sv_cloud_card(?array $c, ?int $now = null, string $size = 'm'): string 
     }
     $h .= '</tbody></table></div>';
     if ($on && empty($c['rclone'])) $warn[] = 'rclone fehlt auf dem Server – <code>ghostnode update</code>';
-    foreach ($warn as $w) $h .= '<p class="sv-warn small" role="alert">⚠ ' . $w . '</p>';
+    foreach ($warn as $w) $h .= '<p class="sv-warn small" role="alert">' . gn_ui('warnung') . ' ' . $w . '</p>';
     if ($s3) {
         $without = array_filter($s3, fn($t) => $t['lock_days'] === 0);
         $h .= $without
             ? '<p class="muted small">Tipp für S3: Object Lock im Bucket (beim Anlegen einschalten) schützt die Backups auch bei gestohlenem Zugang, alte Versionen räumt eine Lebenszyklus-Regel im Bucket auf. Sperrtage eintragen: <code>ghostnode cloud einrichten ' . e(reset($without)['name']) . '</code></p>'
             : '<p class="muted small">Object Lock aktiv – ältere Backups werden erst nach Ablauf der Sperrtage gelöscht.</p>';
     }
-    $h .= '<p class="muted small">Nur verschlüsselte Backups (.tar.age) verlassen den Server. Auf dem Server: <code>ghostnode cloud ziele|status|test|jetzt|liste|an|aus [NAME]</code> – Test, Hochladen, An/Aus, Liste, Bearbeiten, Entfernen und neue Ziele (Storage Box, S3) auch im Bereich <a href="admin.php?tab=backup">💾 Backup</a>.</p>';
+    $h .= '<p class="muted small">Nur verschlüsselte Backups (.tar.age) verlassen den Server. Auf dem Server: <code>ghostnode cloud ziele|status|test|jetzt|liste|an|aus [NAME]</code> – Test, Hochladen, An/Aus, Liste, Bearbeiten, Entfernen und neue Ziele (Storage Box, S3) auch im Bereich <a href="admin.php?tab=backup">Backup</a>.</p>';
     return $h . '</div>';
 }

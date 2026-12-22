@@ -42,7 +42,7 @@ function mxb_request_check(string $arg, ?array $as = null, ?array $me = null): v
     $me = $me ?? $as ?? current_user();
     if ($as !== null) throw new InvalidArgumentException('GhostChat-Brücken gehen nur in der Zentrale (mit Passwort + 2FA), nie aus der Admin-App.');
     if (!mxb_allowed($me)) throw new InvalidArgumentException('GhostChat-Brücken steuern nur RootAdmins und die Besitzerin.');
-    if (!sv_is_superuser($me)) throw new InvalidArgumentException('👑 Der Server kennt dich noch nicht als Besitzerin – einmal als root: ghostnode rootadmin besitzerin ' . (string)($me['username'] ?? 'NAME'));
+    if (!sv_is_superuser($me)) throw new InvalidArgumentException('Der Server kennt dich noch nicht als Besitzerin – einmal als root: ghostnode rootadmin besitzerin ' . (string)($me['username'] ?? 'NAME'));
     if (!sv_stepup_ok($me)) throw new InvalidArgumentException(twofa_admin_reason($me));
     $p = mxb_parse($arg);
     if (!$p) throw new InvalidArgumentException('Ungültige Angabe.');
@@ -52,7 +52,7 @@ function mxb_request_check(string $arg, ?array $as = null, ?array $me = null): v
     }
     if ($p[1] === 'verbinden') {
         require_once __DIR__ . '/../modules/matrix.php';
-        if (!mx_bridge_allowed($p[2])) throw new InvalidArgumentException('🔞-Räume (und alles, was nicht sicher geprüft werden kann) werden nie mit einer Brücke verbunden.');
+        if (!mx_bridge_allowed($p[2])) throw new InvalidArgumentException('18+-Räume (und alles, was nicht sicher geprüft werden kann) werden nie mit einer Brücke verbunden.');
     }
 }
 
@@ -60,7 +60,7 @@ function mxb_request_check(string $arg, ?array $as = null, ?array $me = null): v
 function admin_mxb_post(?array $me, array $in): string {
     $op = (string)($in['op'] ?? ''); $br = (string)($in['bruecke'] ?? '');
     if (!mxb_allowed($me)) {
-        audit('🔗 GhostChat-Brücken: abgelehnt', (!$me ? 'nicht angemeldet' : (!empty($me['preview']) ? 'während „Ansicht als Rolle“' : 'kein RootAdmin')) . ' → ' . mb_substr($op, 0, 12), 'security', $me);
+        audit('GhostChat-Brücken: abgelehnt', (!$me ? 'nicht angemeldet' : (!empty($me['preview']) ? 'während „Ansicht als Rolle“' : 'kein RootAdmin')) . ' → ' . mb_substr($op, 0, 12), 'security', $me);
         throw new InvalidArgumentException('GhostChat-Brücken steuern nur RootAdmins und die Besitzerin.');
     }
     if (!isset(MXB_CARD_NAMES[$br]) || !in_array($op, ['an', 'aus', 'verbinden', 'trennen'], true)) throw new InvalidArgumentException('Unbekannte Aktion.');
@@ -83,9 +83,9 @@ function sv_matrix_bruecken_card(?array $d, ?array $u, bool $installed): string 
     $form = fn(string $br, string $op, string $inner, string $btn, string $cls = 'btn-gold') => '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px">' . csrf_field()
         . '' . zs_tab_fields() . '<input type="hidden" name="action" value="sv_mxb"><input type="hidden" name="bruecke" value="' . e($br) . '">'
         . '<input type="hidden" name="op" value="' . e($op) . '">' . $inner . (sv_stepup_ok($u) ? '' : sv_stepup_fields($u) . ' ') . '<button class="btn btn-sm ' . $cls . '">' . e($btn) . '</button></form>';
-    $h = '<div class="panel sv-matrix-bruecken sz-m"><div class="panel-title"><span>// 🔗 GhostChat-Brücken (Discord · Telegram)</span></div>';
+    $h = '<div class="panel sv-matrix-bruecken sz-m"><div class="panel-title"><span>// GhostChat-Brücken (Discord · Telegram)</span></div>';
     if (!empty($d['panik'])) $h .= $row('Zustand', 'Not-Aus – Brücken angehalten', 'sv-bad');
-    elseif (!empty($d['halt'])) $h .= $row('Zustand', 'angehalten – 🔞-Ausschluss-Liste nicht lesbar (fail closed)', 'sv-bad');
+    elseif (!empty($d['halt'])) $h .= $row('Zustand', 'angehalten – 18+-Ausschluss-Liste nicht lesbar (fail closed)', 'sv-bad');
     $svc = is_array($d['services'] ?? null) ? $d['services'] : [];
     foreach (MXB_CARD_NAMES as $k => [$label, , $note]) {
         $b = is_array($d['bridges'][$k] ?? null) ? $d['bridges'][$k] : [];
@@ -97,7 +97,7 @@ function sv_matrix_bruecken_card(?array $d, ?array $u, bool $installed): string 
         $h .= $row($label, $txt, $on ? 'sv-ok' : '');
     }
     $links = is_array($d['links'] ?? null) ? $d['links'] : [];
-    $h .= '<p class="muted small" style="margin:10px 0 4px">Verbundene Räume (nur ausdrücklich verbundene, unverschlüsselte Räume dieses Servers – nie 🔞; geprüft jede Minute, Verstoß → sofort getrennt):</p>';
+    $h .= '<p class="muted small" style="margin:10px 0 4px">Verbundene Räume (nur ausdrücklich verbundene, unverschlüsselte Räume dieses Servers – nie 18+; geprüft jede Minute, Verstoß → sofort getrennt):</p>';
     if (!$links) $h .= '<p class="muted small">noch keiner.</p>';
     else {
         $h .= '<ul class="small" style="margin:0 0 8px;padding-left:18px;overflow-wrap:anywhere">';
@@ -109,7 +109,7 @@ function sv_matrix_bruecken_card(?array $d, ?array $u, bool $installed): string 
         $h .= '</ul>';
     }
     foreach ((array)($d['entfernt'] ?? []) as $x) if (is_array($x) && is_string($x['room'] ?? null))
-        $h .= '<p class="sv-warn small" style="margin:2px 0">⚠ Wache trennte ' . e((string)($x['bridge'] ?? '')) . ' von <code>' . e($x['room']) . '</code> (' . e((string)($x['grund'] ?? '')) . ')</p>';
+        $h .= '<p class="sv-warn small" style="margin:2px 0">' . gn_ui('warnung') . ' Wache trennte ' . e((string)($x['bridge'] ?? '')) . ' von <code>' . e($x['room']) . '</code> (' . e((string)($x['grund'] ?? '')) . ')</p>';
     $h .= '<p class="muted small">Nur Relay: ein Bot je Dienst leitet weiter (Name vorn) – niemand meldet sich mit eigenem Discord-/Telegram-Konto an. '
         . 'Im Raum erscheint ein Hinweis: keine Ende-zu-Ende-Verschlüsselung, externe Anbieter – ' . e(MXB_CARD_NAMES['discord'][2]) . '; ' . e(MXB_CARD_NAMES['telegram'][2]) . '. '
         . 'Verschlüsselte Räume lassen sich nicht verbinden (die Brücke müsste mitlesen) – dafür einen Raum ohne Verschlüsselung anlegen. Bot-Tokens nur auf dem Server (verdeckt).</p>';

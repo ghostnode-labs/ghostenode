@@ -134,9 +134,9 @@ function rl_form(string $act, string $inner, array $hidden = [], string $cls = '
 /** Rollen-Chips eines Kontos (Bereich „Benutzer“): höchste zuerst, × entfernen, ＋ nur vergebbare Rollen */
 function admin_roles_chips(array $me, array $target, array $rows, bool $manage): string {
     $h = '<div class="rl-chips" role="list" aria-label="Rollen von ' . e(user_label($target)) . '">';
-    if ((int)$target['id'] === roles_owner_id()) $h .= '<span class="rl-badge rl-owner" role="listitem" title="Besitzerin der Webseite (keine Rolle)"><span aria-hidden="true">👑</span> Besitzerin</span>';
+    if ((int)$target['id'] === roles_owner_id()) $h .= '<span class="rl-badge rl-owner" role="listitem" title="Besitzerin der Webseite (keine Rolle)"><span aria-hidden="true">' . gn_ui('krone') . '</span> Besitzerin</span>';
     // RootAdmin (Server-Liste, nicht die Rolle „SuperAdmin“): gleiches Chip-Muster wie die Rollen, ohne ×
-    if (function_exists('sv_is_superuser') && sv_is_superuser($target)) $h .= '<span class="rl-chip rl-chip-root" role="listitem" style="--rc: #5ec8ff;" title="RootAdmin – Server-Admin in allen Diensten (ghostnode rootadmin)"><span class="rl-dot" aria-hidden="true"></span><span aria-hidden="true">🗝️</span><span>RootAdmin</span></span>';
+    if (function_exists('sv_is_superuser') && sv_is_superuser($target)) $h .= '<span class="rl-chip rl-chip-root" role="listitem" style="--rc: #5ec8ff;" title="RootAdmin – Server-Admin in allen Diensten (ghostnode rootadmin)"><span class="rl-dot" aria-hidden="true"></span><span aria-hidden="true">' . gn_ui('schluessel') . '</span><span>RootAdmin</span></span>';
     $def = roles_default_id();
     foreach ($rows as $r) {
         $k = role_kind($r);
@@ -197,7 +197,7 @@ function admin_roles_view(array $me): void {
         $can = roles_manage_why($me, $r) === '';
         $mov = $can && !role_is_fixed($r) && !role_is_super($r);
         [$c] = roles_color_fix((string)$r['color']);
-        $lock = !$can ? '<span class="rl-lock" title="Über deinem Rang – nur ansehen" aria-label="gesperrt">🔒</span>' : '';
+        $lock = !$can ? '<span class="rl-lock" title="Über deinem Rang – nur ansehen" aria-label="gesperrt">' . gn_ui('schloss') . '</span>' : '';
         $label = $k === 'trenner' ? '<span class="rl-sep-t" data-no-i18n>' . e($r['name']) . '</span>' : '<span class="rl-dot" aria-hidden="true"></span>' . ($r['icon'] !== '' ? '<span class="rl-ic" aria-hidden="true">' . e($r['icon']) . '</span>' : '') . '<span class="rl-nm" data-no-i18n>' . e($r['name']) . '</span>';
         echo '<li class="rl-item' . ($k === 'trenner' ? ' rl-sep' : '') . ($id === $sel ? ' is-sel' : '') . '" data-id="' . $id . '" data-q="' . e(mb_strtolower($r['name'])) . '"' . ($mov ? ' draggable="true" data-movable="1"' : '') . ' style="--rc: ' . e($c) . ';">'
             . '<span class="rl-grip" aria-hidden="true">' . ($mov ? '⠿' : '') . '</span>'
@@ -218,7 +218,7 @@ function admin_roles_view(array $me): void {
     if ($selP !== '') {
         admin_roles_pseudo_detail($me, $selP);
     } elseif (!$cur) {
-        echo '<div class="rl-empty"><p class="rl-empty-ic" aria-hidden="true">🛡️</p><p>Wähle links eine Rolle aus, um sie zu bearbeiten.</p><p class="muted small">Mehrere Rollen je Konto: Rechte zählen zusammen, Farbe und Rang kommen von der höchsten Rolle.</p></div>';
+        echo '<div class="rl-empty"><p class="rl-empty-ic" aria-hidden="true">' . gn_ui('schild') . '</p><p>Wähle links eine Rolle aus, um sie zu bearbeiten.</p><p class="muted small">Mehrere Rollen je Konto: Rechte zählen zusammen, Farbe und Rang kommen von der höchsten Rolle.</p></div>';
     } else {
         admin_roles_detail($me, $cur, $roles, $counts, $rt, $owner, $def);
     }
@@ -235,7 +235,7 @@ function admin_twofa_card(array $me): string {
     $owner = roles_is_owner($me);
     $fresh = $owner && twofa_fresh_ok($me);   // 🔐 2026-12-19: 2FA-Anmeldung genügt (keine erneute Abfrage)
     $ro = !$owner || !$fresh;
-    $h = '<section class="panel sz-xl tf-card" id="twofa" aria-labelledby="tfTitle"><div class="panel-title"><span id="tfTitle">// 🔐 2FA-Hebel</span>'
+    $h = '<section class="panel sz-xl tf-card" id="twofa" aria-labelledby="tfTitle"><div class="panel-title"><span id="tfTitle">// 2FA-Hebel</span>'
         . '<span class="muted small">' . ($owner ? ($fresh ? '● 2FA-Anmeldung' : '● gesperrt – mit 2FA neu anmelden') : 'nur ansehen – stellt nur die Besitzerin bzw. RootAdmin') . '</span></div>';
     $h .= '<p class="rl-note">Je Rolle, wie streng Zwei-Faktor gilt. Für ein Konto zählt die <b>strengste</b> seiner Rollen. Wer 2FA eingerichtet hat, wird beim Anmelden weiter danach gefragt.</p><ul class="tf-modes">';
     foreach (TWOFA_MODES as $mk => [$ml, $md]) $h .= '<li><b>' . e($ml) . '</b> – ' . e($md) . '</li>';
@@ -277,7 +277,7 @@ function admin_twofa_card(array $me): string {
     }
     // 🔒 Sperre nach Leerlauf (inc/core/twofa_lock.php): sperrt statt abzumelden; Passkey-Stufe: danach neue Bestätigung mit UV
     $idle = twofa_pk_idle(); $site = twofa_lock_site();
-    $h .= '<h3 class="tf-h">🔒 Sperre nach Leerlauf (kein Abmelden)</h3><p class="rl-note">Für die Besitzerin, Konten mit Admin-Zugang und die Stufe „Nur Passkey/Schlüssel“: nach dieser Zeit ohne Aktivität wird die Sitzung <b>gesperrt</b> – die Seite bleibt mit allen Eingaben stehen. Entsperren mit Passkey/Windows Hello oder (wenn die Stufe es erlaubt) Passwort + Code. Abmelden und der Not-Aus gehen immer.</p>';
+    $h .= '<h3 class="tf-h">' . gn_img('sicherheit', 22) . ' Sperre nach Leerlauf (kein Abmelden)</h3><p class="rl-note">Für die Besitzerin, Konten mit Admin-Zugang und die Stufe „Nur Passkey/Schlüssel“: nach dieser Zeit ohne Aktivität wird die Sitzung <b>gesperrt</b> – die Seite bleibt mit allen Eingaben stehen. Entsperren mit Passkey/Windows Hello oder (wenn die Stufe es erlaubt) Passwort + Code. Abmelden und der Not-Aus gehen immer.</p>';
     if ($ro) $h .= '<p class="rl-note"><b>' . $idle . ' Minuten</b> · ' . ($site ? 'ganze angemeldete Seite' : 'nur Admin-Zentrale') . '</p>';
     else {
         $h .= '<form method="POST" action="admin.php?tab=roles#twofa" class="tf-f"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="tf_idle"><label class="sr-only" for="tfIdle">Minuten</label><select id="tfIdle" name="min">';
@@ -289,7 +289,7 @@ function admin_twofa_card(array $me): string {
     $h .= '<p class="rl-note">„Nur Passkey/Schlüssel“ einschalten geht für eine eigene Rolle nur mit mindestens einem eingetragenen Passkey (besser zwei). Notfall nur als root: <code>ghostnode login 2fa-hebel-zuruecksetzen</code>.</p>';
     $h .= '<p class="rl-note">Schutz <b>senken</b> (niedrigere Stufe, Recht aus der Liste nehmen) braucht zusätzlich die Freigabe auf deinem Gerät (Admin-App), sobald ein Freigabe-Gerät eingetragen ist. Erhöhen gilt sofort. Alles steht im Audit-Log.</p>';
     // fester Boden
-    $h .= '<h3 class="tf-h">🧱 Fester Boden – kein Hebel senkt ihn</h3><p class="rl-note">Hier gilt immer eine frische Bestätigung mit Passwort und zweitem Faktor (Code oder Passkey) – auch nach einer Anmeldung ohne 2FA. Auf Stufe „Nur Passkey/Schlüssel“ zählt dabei nur ein Passkey mit PIN/Biometrie, kein App-Code. Ohne eingerichteten zweiten Faktor bleiben diese Bereiche im Web gesperrt.</p><ul class="tf-floor">';
+    $h .= '<h3 class="tf-h">' . gn_img('baukasten', 22) . ' Fester Boden – kein Hebel senkt ihn</h3><p class="rl-note">Hier gilt immer eine frische Bestätigung mit Passwort und zweitem Faktor (Code oder Passkey) – auch nach einer Anmeldung ohne 2FA. Auf Stufe „Nur Passkey/Schlüssel“ zählt dabei nur ein Passkey mit PIN/Biometrie, kein App-Code. Ohne eingerichteten zweiten Faktor bleiben diese Bereiche im Web gesperrt.</p><ul class="tf-floor">';
     foreach (TWOFA_HARD_FLOOR as $fl => $where) $h .= '<li><b>' . e($fl) . '</b><small>' . e($where) . '</small></li>';
     return $h . '</ul></section>';
 }
@@ -307,25 +307,25 @@ function admin_twofa_gate_page(array $me, string $kind): void {
     echo '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="robots" content="noindex, nofollow">'
         . '<title>Admin-Zentrale – ' . e(['setup2fa' => '2FA einrichten', 'relogin' => 'neu anmelden', 'vpn' => 'GhostVPN'][$kind] ?? 'Passkey bestätigen') . '</title><link rel="stylesheet" href="assets/css/hig.css?v=' . $v('assets/css/hig.css') . '"><link rel="stylesheet" href="assets/css/admin.css?v=' . $v('assets/css/admin.css') . '">'
         . '<link rel="stylesheet" href="assets/css/roles.css?v=' . $v('assets/css/roles.css') . '"></head><body class="tf-gate-body"><main class="tf-gate" aria-labelledby="tfgT"><div class="panel">'
-        . '<div class="panel-title"><span id="tfgT">// 🔐 Admin-Zentrale</span><span class="muted small">' . e(user_label($me)) . '</span></div>';
+        . '<div class="panel-title"><span id="tfgT">// Admin-Zentrale</span><span class="muted small">' . e(user_label($me)) . '</span></div>';
     if ($kind === 'setup2fa') {
         echo '<p>Die Zentrale öffnet sich nur mit einer <b>Zwei-Faktor-Anmeldung</b> (Besitzerin 2026-12-19). Dein Konto hat noch keinen zweiten Faktor.</p>'
             . '<p>Richte unter „Mein Konto“ eine Authenticator-App, einen Passkey oder einen Sicherheitsschlüssel ein – danach fragt die Zentrale nichts mehr extra ab.</p>'
-            . '<p class="tf-gate-act"><a class="btn btn-gold" href="admin.php?tab=account#tfa">🔐 2FA einrichten</a></p>';
+            . '<p class="tf-gate-act"><a class="btn btn-gold" href="admin.php?tab=account#tfa">2FA einrichten</a></p>';
     } elseif ($kind === 'relogin') {
         echo '<p>Diese Anmeldung lief <b>ohne zweiten Faktor</b>. Die Zentrale öffnet sich nur mit einer Zwei-Faktor-Anmeldung – bitte abmelden und mit 2FA (Code, Passkey oder Sicherheitsschlüssel) neu anmelden.</p>';
     } elseif ($kind === 'vpn') {
-        echo '<p>🛡 Für dich gilt gerade die <b>GhostVPN-Pflicht</b>: die Zentrale öffnet sich nur über dein eigenes GhostVPN-Gerät. Verbinde es und lade die Seite neu.</p>'
+        echo '<p>Für dich gilt gerade die <b>GhostVPN-Pflicht</b>: die Zentrale öffnet sich nur über dein eigenes GhostVPN-Gerät. Verbinde es und lade die Seite neu.</p>'
             . '<p class="muted small">' . e(function_exists('vpn_wall_why') ? vpn_wall_why($me) : '') . '</p>';
     } elseif ($kind === 'setup') {
         echo '<p>Für dein Konto gilt die 2FA-Stufe <b>„Nur Passkey/Schlüssel“</b>: die Admin-Zentrale öffnet sich nur mit einem Passkey oder Sicherheitsschlüssel mit PIN oder Biometrie (z. B. Windows Hello).</p>'
             . '<p>Du hast noch keinen eingetragen. Richte ihn unter „Mein Konto“ ein – <b>am besten zwei</b> (z. B. Windows Hello und einen Stick), falls einer verloren geht.</p>'
-            . '<p class="tf-gate-act"><a class="btn btn-gold" href="admin.php?tab=account#passkeys">🔑 Passkey einrichten</a></p>';
+            . '<p class="tf-gate-act"><a class="btn btn-gold" href="admin.php?tab=account#passkeys">Passkey einrichten</a></p>';
     } else {
         echo '<p>Bitte mit deinem <b>Passkey oder Sicherheitsschlüssel</b> bestätigen – mit PIN, Fingerabdruck oder Gesicht (z. B. Windows Hello). Code aus der App und Passwort allein reichen hier nicht.</p>'
             . '<form method="GET" action="admin.php" class="tf-gate-act">';
         foreach (['tab', 'user', 'role'] as $k) if (isset($_GET[$k]) && is_scalar($_GET[$k])) echo '<input type="hidden" name="' . $k . '" value="' . e(mb_substr((string)$_GET[$k], 0, 60)) . '">';
-        foreach (['passkey' => '🔑 Mit Passkey bestätigen', 'key' => '🗝️ Mit Sicherheitsschlüssel bestätigen'] as $c => $l)
+        foreach (['passkey' => 'Mit Passkey bestätigen', 'key' => 'Mit Sicherheitsschlüssel bestätigen'] as $c => $l)
             if ($av[$c]) echo '<button type="button" class="btn" data-wa-need data-wa-prove="' . $c . '" hidden>' . e($l) . '</button> ';
         echo '<button class="btn btn-gold">Weiter zur Zentrale</button><p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p></form>'
             . '<p class="muted small" data-wa-unsupported hidden>Dieser Browser kann keine Passkeys – bitte einen aktuellen Browser nutzen.</p>'
@@ -352,21 +352,21 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
             foreach ($roles as $o) if ((int)$o['id'] !== $id && role_kind($o) !== 'trenner' && role_kind($o) !== 'farbe') $opt .= '<option value="' . (int)$o['id'] . '">' . e($o['name']) . '</option>';
             echo rl_form('rl_copyperms', '<label class="rl-mi">Rechte kopieren von … <select name="src" aria-label="Quell-Rolle">' . $opt . '</select></label><button role="menuitem">Übernehmen</button>', ['id' => $id], 'rl-copy');
         }
-        if ($k !== 'gast' && (in_array($id, $me['role_ids'] ?? [], true) || !$ro)) echo rl_form('rl_preview', '<button role="menuitem">👁 Ansicht als diese Rolle</button>', ['id' => $id]);
+        if ($k !== 'gast' && (in_array($id, $me['role_ids'] ?? [], true) || !$ro)) echo rl_form('rl_preview', '<button role="menuitem">Ansicht als diese Rolle</button>', ['id' => $id]);
         if (!$ro && !$sys && $id !== $def && $k !== 'verwaltet' && $k !== 'gast')
-            echo rl_form('rl_delete', '<label class="rl-mi rl-danger-l"><input type="checkbox" name="confirm" value="1" required> Wirklich löschen</label><button role="menuitem" class="rl-danger">🗑 Löschen</button>', ['id' => $id], 'rl-del', ' data-confirm="Rolle „' . e($r['name']) . '“ löschen?"');
+            echo rl_form('rl_delete', '<label class="rl-mi rl-danger-l"><input type="checkbox" name="confirm" value="1" required> Wirklich löschen</label><button role="menuitem" class="rl-danger">Löschen</button>', ['id' => $id], 'rl-del', ' data-confirm="Rolle „' . e($r['name']) . '“ löschen?"');
         echo '</div></details>';
     }
     echo '<a class="btn btn-sm rl-close" href="admin.php?tab=roles&amp;role=0" data-rl-close aria-label="Schließen (Esc)" title="Schließen (Esc)">✕</a></div>';
 
-    if ($k === 'gast') echo '<div class="rl-banner" role="note">👤 Diese Rolle gilt für Besucher <b>ohne Konto</b> (nicht angemeldet). Sie hat keine Mitglieder, lässt sich keinem Konto geben und bekommt nur Rechte zum Ansehen – nie schreiben oder erstellen, nie Verwaltung, nie 18+. Gast-Zugang ist keine Registrierung: die stellst du je Dienst gesondert ein.</div>';
-    if ($k !== 'trenner' && $k !== 'farbe' && $k !== 'gast') echo '<p class="rl-note tf-inline">🔐 2FA-Pflicht: <b>' . e(TWOFA_MODES[twofa_role_level($r)][0]) . '</b> · <a href="admin.php?tab=roles&amp;role=' . $id . '#twofa">2FA-Hebel</a></p>';
-    if ($k === 'verwaltet') echo '<div class="rl-banner" role="note">⚙ Diese Rolle wird durch <b>' . e(ROLE_MANAGED[(string)$r['slug']][0] ?? 'eine Integration') . '</b> verwaltet – '
+    if ($k === 'gast') echo '<div class="rl-banner" role="note">Diese Rolle gilt für Besucher <b>ohne Konto</b> (nicht angemeldet). Sie hat keine Mitglieder, lässt sich keinem Konto geben und bekommt nur Rechte zum Ansehen – nie schreiben oder erstellen, nie Verwaltung, nie 18+. Gast-Zugang ist keine Registrierung: die stellst du je Dienst gesondert ein.</div>';
+    if ($k !== 'trenner' && $k !== 'farbe' && $k !== 'gast') echo '<p class="rl-note tf-inline">2FA-Pflicht: <b>' . e(TWOFA_MODES[twofa_role_level($r)][0]) . '</b> · <a href="admin.php?tab=roles&amp;role=' . $id . '#twofa">2FA-Hebel</a></p>';
+    if ($k === 'verwaltet') echo '<div class="rl-banner" role="note">Diese Rolle wird durch <b>' . e(ROLE_MANAGED[(string)$r['slug']][0] ?? 'eine Integration') . '</b> verwaltet – '
         . ((string)$r['slug'] === 'verified18' ? 'sie wird automatisch vergeben und entzogen – manuell nur durch die Besitzerin und RootAdmins über die manuelle 18+-Freigabe (auch für Konten ohne Nexus). Sie gibt selbst nie Zugang zum 18+-Bereich.' : 'sie wird automatisch vergeben und entzogen und lässt sich nicht von Hand zuweisen.') . '</div>';
-    if ($ro) echo '<div class="rl-banner rl-banner-lock" role="note">🔒 ' . e($why) . ' Du kannst sie nur ansehen.</div>';
-    if (role_is_super($r)) echo '<div class="rl-banner rl-banner-gold" role="note">👑 Geschützte Rolle: alle Rechte der Webseite, steht direkt unter der Besitzerin. Vergeben und entziehen nur die Besitzerin – mit Passwort + 2FA, nie über App, API oder Bot. Die Rolle „SuperAdmin“ ist nicht dasselbe wie ein RootAdmin des Servers (Liste per „ghostnode rootadmin“).</div>';
+    if ($ro) echo '<div class="rl-banner rl-banner-lock" role="note">' . gn_ui('schloss') . ' ' . e($why) . ' Du kannst sie nur ansehen.</div>';
+    if (role_is_super($r)) echo '<div class="rl-banner rl-banner-gold" role="note">Geschützte Rolle: alle Rechte der Webseite, steht direkt unter der Besitzerin. Vergeben und entziehen nur die Besitzerin – mit Passwort + 2FA, nie über App, API oder Bot. Die Rolle „SuperAdmin“ ist nicht dasselbe wie ein RootAdmin des Servers (Liste per „ghostnode rootadmin“).</div>';
 
-    $tabs = ['display' => 'Anzeige', 'perms' => 'Berechtigungen', 'access' => '🔑 Zugang', 'links' => 'Verknüpfungen', 'members' => 'Mitglieder verwalten (' . $n . ')'];
+    $tabs = ['display' => 'Anzeige', 'perms' => 'Berechtigungen', 'access' => 'Zugang', 'links' => 'Verknüpfungen', 'members' => 'Mitglieder verwalten (' . $n . ')'];
     if ($k === 'trenner') unset($tabs['perms'], $tabs['access'], $tabs['members']);
     if ($k === 'farbe') unset($tabs['perms'], $tabs['access']);
     if ($k === 'gast') unset($tabs['members'], $tabs['links']);
@@ -386,8 +386,8 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
     foreach (['#38d5e6', '#f3c262', '#b9a2fb', '#7fd4a8', '#f9a8c9', '#f5b36b', '#8fb8ff', '#ff8a8a', '#a3d977', '#8696ab'] as $p)
         echo '<button type="button" class="rl-preset" style="--rc: ' . $p . ';" data-rl-preset="' . $p . '" aria-label="Farbe ' . $p . '" title="' . $p . '"' . $dis . '></button>';
     echo '</div><div class="rl-contrast" data-rl-contrast aria-live="polite"><span class="rl-prev" style="--rc: ' . e($c) . ';"><span class="rl-dot" aria-hidden="true"></span><b>' . e($r['name']) . '</b> · Beispieltext</span> <span class="rl-ratio">Kontrast ' . number_format(roles_contrast($c), 1, ',', '') . ':1</span>'
-        . ($fixed ? ' <span class="rl-warn">⚠ gespeicherte Farbe war zu dunkel – wird aufgehellt angezeigt</span>' : '') . '<span class="rl-warn" data-rl-warn hidden>⚠ Zu wenig Kontrast – wird beim Speichern automatisch aufgehellt.</span></div>';
-    echo '<label class="field" for="rlIcon">Rollensymbol (Emoji)</label><input id="rlIcon" name="icon" maxlength="8" value="' . e($r['icon']) . '" placeholder="z. B. 🛡" class="rl-icon-in"' . $dis . '>';
+        . ($fixed ? ' <span class="rl-warn">' . gn_ui('warnung') . ' gespeicherte Farbe war zu dunkel – wird aufgehellt angezeigt</span>' : '') . '<span class="rl-warn" data-rl-warn hidden>' . gn_ui('warnung') . ' Zu wenig Kontrast – wird beim Speichern automatisch aufgehellt.</span></div>';
+    echo '<label class="field" for="rlIcon">Rollensymbol (Emoji)</label><input id="rlIcon" name="icon" maxlength="8" value="' . e($r['icon']) . '" placeholder="z. B." class="rl-icon-in"' . $dis . '>';
     echo '<label class="field" for="rlDesc">Beschreibung</label><input id="rlDesc" name="description" maxlength="200" value="' . e($r['description']) . '"' . $dis . '>';
     echo '<label class="rl-switch"><input type="checkbox" role="switch" name="hoist" value="1"' . ((int)$r['hoist'] ? ' checked' : '') . $dis . '><span class="rl-sw" aria-hidden="true"></span><span><b>Mitglieder getrennt anzeigen</b><small>Eigene Gruppe in Mitglieder- und Online-Listen.</small></span></label>';
     echo '<label class="rl-switch"><input type="checkbox" role="switch" name="mentionable" value="1"' . ((int)$r['mentionable'] ? ' checked' : '') . $dis . '><span class="rl-sw" aria-hidden="true"></span><span><b>Erwähnbar</b><small>Darf mit @Rolle erwähnt werden (gespeichert für Stellen mit Erwähnungen).</small></span></label>';
@@ -404,12 +404,12 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
         $accKeys = roles_access_perms();
         echo '<div class="rl-pane" role="tabpanel" id="rlp-perms" aria-labelledby="rlt-perms"' . ($rt === 'perms' ? '' : ' hidden') . '>';
         if ($permEdit) echo '<input type="hidden" name="perms_present" value="1">';
-        if ($sys) echo '<p class="rl-note">🔒 Systemrolle – hat immer alle Rechte (außer „🔞 Darkroom“: das gibt nur die Besitzerin über eine eigene Rolle). 👑 RootAdmins (Server-Liste, nicht die Rolle „SuperAdmin“) haben immer alle Rechte – auch ohne Rolle.</p>';
+        if ($sys) echo '<p class="rl-note">Systemrolle – hat immer alle Rechte (außer „18+ Darkroom“: das gibt nur die Besitzerin über eine eigene Rolle). RootAdmins (Server-Liste, nicht die Rolle „SuperAdmin“) haben immer alle Rechte – auch ohne Rolle.</p>';
         elseif ($k === 'verwaltet' && !$owner) echo '<p class="rl-note">Rechte verwalteter Rollen setzt nur die Besitzerin (Standard: keine).</p>';
         if ($k === 'gast') echo '<p class="rl-note">' . (roles_is_owner($me)
-            ? 'ℹ Du kannst Gästen alles außer 18+ geben – wirksam wird für Besucher ohne Konto aber nur die Ansehen-Liste; alles andere wirkt erst mit Konto.'
-            : '👤 Für Gäste stehen nur Rechte zum Ansehen zur Wahl (sichere Liste). Alles andere braucht ein Konto.') . '</p>';
-        echo '<p class="rl-note">🔑 Dienste wie GhostChat, GhostPictures, GhostSocials, GhostCloud oder GhostServers stellst du im Reiter <a href="admin.php?tab=roles&amp;role=' . $id . '&amp;rt=access">🔑 Zugang</a> ein.</p>';
+            ? 'Du kannst Gästen alles außer 18+ geben – wirksam wird für Besucher ohne Konto aber nur die Ansehen-Liste; alles andere wirkt erst mit Konto.'
+            : 'Für Gäste stehen nur Rechte zum Ansehen zur Wahl (sichere Liste). Alles andere braucht ein Konto.') . '</p>';
+        echo '<p class="rl-note">Dienste wie GhostChat, GhostPictures, GhostSocials, GhostCloud oder GhostServers stellst du im Reiter <a href="admin.php?tab=roles&amp;role=' . $id . '&amp;rt=access">Zugang</a> ein.</p>';
         echo '<label class="rl-search"><span class="sr-only">Berechtigungen suchen</span><input type="search" placeholder="Berechtigungen suchen …" data-rl-psearch aria-label="Berechtigungen suchen"></label>';
         $groups = []; foreach (PERMISSIONS as $pk => [$label, $g0]) { $g = perm_meta($pk)[0]; if (isset($accKeys[$pk])) continue;
             if ($k === 'gast' && !roles_guest_hard_stop($pk) && !roles_guest_perm_ok($me, $pk)) { if (in_array($pk, $rp, true)) echo '<input type="hidden" name="perms[]" value="' . e($pk) . '">'; continue; }   // nicht schaltbar für dich: gespeichert → bleibt
@@ -425,7 +425,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
             foreach ($perms as $pk => $label) {
                 $has = in_array($pk, $rp, true);
                 if ($k === 'gast' && roles_guest_hard_stop($pk)) {   // 🔞 harte Grenze: nie für Gäste (keine Altersprüfung) – auch nicht für RootAdmin
-                    echo '<div class="rl-perm rl-perm-info" data-q="' . e(mb_strtolower((ROLE_PERM_TITLES[$pk] ?? $pk) . ' ' . $label . ' ' . $pk)) . '"><span class="rl-ptext"><b>' . rl_pe($pk, ROLE_PERM_TITLES[$pk] ?? $pk) . e(ROLE_PERM_TITLES[$pk] ?? $pk) . '</b><small>' . e($label) . '</small><small class="rl-info">' . (strpos($pk, 'debug.') === 0 ? '🐞 nie für Gäste – Debug nur für Konten' : '🔞 nie für Gäste – Altersprüfung nötig') . '</small></span></div>';
+                    echo '<div class="rl-perm rl-perm-info" data-q="' . e(mb_strtolower((ROLE_PERM_TITLES[$pk] ?? $pk) . ' ' . $label . ' ' . $pk)) . '"><span class="rl-ptext"><b>' . rl_pe($pk, ROLE_PERM_TITLES[$pk] ?? $pk) . e(ROLE_PERM_TITLES[$pk] ?? $pk) . '</b><small>' . e($label) . '</small><small class="rl-info">' . (strpos($pk, 'debug.') === 0 ? '🐞 nie für Gäste – Debug nur für Konten' : '18+ nie für Gäste – Altersprüfung nötig') . '</small></span></div>';
                     continue;
                 }
                 $nsfwLock = (string)$r['slug'] === 'verified18' && in_array($pk, ROLE_NSFW_PERMS, true);
@@ -538,9 +538,9 @@ function admin_roles_access_pane(array $me, array $r, array $roles, bool $show, 
     }
     echo '<div class="rl-pane" role="tabpanel" id="rlp-access" aria-labelledby="rlt-access"' . ($show ? '' : ' hidden') . '>';
     echo '<p class="rl-note">Welche Dienste Konten mit dieser Rolle nutzen dürfen. Neue Dienst-Rechte sind für Gast und Mitglied aus, bis du sie anschaltest. 18+-Bereiche stehen nie hier.</p>';
-    if ($sys) echo '<p class="rl-note">🔒 Systemrolle – hat alle Dienste. Nur „💬 Räume erstellen“ kommt nie automatisch' . ($owner ? ' – du schaltest es hier an oder aus.' : ' – das schaltet nur die Besitzerin.') . '</p>';
-    if ($k === 'gast') echo '<p class="rl-note">👤 Alle Dienste brauchen ein Konto – ' . (roles_is_owner($me) ? 'du kannst sie hier trotzdem setzen (wirken erst mit Konto).' : 'für Gäste ist hier nichts schaltbar.') . ' Ob sich jemand neu registrieren darf, stellst du je Dienst gesondert ein.</p>';
-    if ($k === 'gast' && ($ga = acc_reg_auto_perms())) echo '<p class="rl-note rl-info" role="note">ℹ Registrierung per E-Mail/Passwort ist automatisch an, weil Gäste Dienste nutzen dürfen: ' . e(implode(', ', array_map(fn($p) => ROLE_PERM_TITLES[$p] ?? $p, $ga))) . '</p>';
+    if ($sys) echo '<p class="rl-note">Systemrolle – hat alle Dienste. Nur „Räume erstellen“ kommt nie automatisch' . ($owner ? ' – du schaltest es hier an oder aus.' : ' – das schaltet nur die Besitzerin.') . '</p>';
+    if ($k === 'gast') echo '<p class="rl-note">Alle Dienste brauchen ein Konto – ' . (roles_is_owner($me) ? 'du kannst sie hier trotzdem setzen (wirken erst mit Konto).' : 'für Gäste ist hier nichts schaltbar.') . ' Ob sich jemand neu registrieren darf, stellst du je Dienst gesondert ein.</p>';
+    if ($k === 'gast' && ($ga = acc_reg_auto_perms())) echo '<p class="rl-note rl-info" role="note">' . gn_ui('info') . ' Registrierung per E-Mail/Passwort ist automatisch an, weil Gäste Dienste nutzen dürfen: ' . e(implode(', ', array_map(fn($p) => ROLE_PERM_TITLES[$p] ?? $p, $ga))) . '</p>';
     echo '<form method="POST" action="admin.php?tab=roles" class="rl-form rl-acc"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="rl_access"><input type="hidden" name="id" value="' . $id . '">';
     echo '<section class="rl-pg" aria-labelledby="rlAccH"><div class="rl-pg-h"><h3 id="rlAccH">Dienste</h3></div>';
     foreach ($acc as $pk => [$title, $desc]) {
@@ -552,16 +552,16 @@ function admin_roles_access_pane(array $me, array $r, array $roles, bool $show, 
         elseif ($k === 'gast' && !in_array($pk, ROLE_GUEST_SAFE_PERMS, true)) {
             $dr = role_row(roles_default_id());
             $mailP = strpos($pk, 'mail.') === 0 || strpos($pk, 'webmail') !== false;
-            $gInfo = $mailP ? 'ℹ Gäste haben kein Konto – Mail-Rechte öffnen keine Registrierung.'
-                : 'ℹ Gäste haben kein Konto – dieses Recht öffnet nur die Registrierung. Neue Konten bekommen die Standardrolle (' . ($dr['name'] ?? '–') . ')'
-                . ($dr && !in_array($pk, role_permissions((int)$dr['id'], (bool)(int)$dr['is_system']), true) ? ' ⚠ Die Standardrolle hat dieses Recht nicht' : '');
+            $gInfo = $mailP ? 'Gäste haben kein Konto – Mail-Rechte öffnen keine Registrierung.'
+                : 'Gäste haben kein Konto – dieses Recht öffnet nur die Registrierung. Neue Konten bekommen die Standardrolle (' . ($dr['name'] ?? '–') . ')'
+                . ($dr && !in_array($pk, role_permissions((int)$dr['id'], (bool)(int)$dr['is_system']), true) ? ' Die Standardrolle hat dieses Recht nicht' : '');
         }
         elseif ($sys && !$toggle) $why = 'Systemrollen haben diesen Dienst immer.';
         elseif (!roles_can_grant($me, $pk)) $why = in_array($pk, ROLE_ROOT_GRANT_PERMS, true) ? 'Dieses Recht vergibt und entzieht nur RootAdmin.' : ($toggle || in_array($pk, ROLE_OWNER_GRANT_PERMS, true) ? 'Dieses Recht schaltet nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.');
         $off = !$edit || $why !== '';
         $pid = 'rla_' . str_replace('.', '_', $pk);
         $names = array_map(fn($o) => $o['name'] . ((int)$o['is_system'] ? ' (System)' : ''), $who[$pk] ?? []);
-        $names[] = $toggle ? '👑 Besitzerin (immer) · 🗝️ RootAdmin: nur über eine Rolle' : '👑 Besitzerin · 🗝️ RootAdmin (immer)';
+        $names[] = $toggle ? 'Besitzerin (immer) · RootAdmin: nur über eine Rolle' : 'Besitzerin · RootAdmin (immer)';
         echo '<div class="rl-perm"' . ($why !== '' && $edit ? ' title="' . e($why) . '"' : '') . '><label class="rl-switch rl-pswitch" for="' . $pid . '"><span class="rl-ptext"><b>' . rl_pe($pk, $title) . e($title) . '</b><small id="' . $pid . '_d">' . e($desc) . ' · <code>' . e($pk) . '</code></small>'
             . '<small class="rl-who">An bei: <span data-no-i18n>' . e(implode(', ', $names)) . '</span></small>' . ($why !== '' && $edit ? '<small class="rl-why">' . e($why) . '</small>' : '') . ($gInfo !== '' ? '<small class="rl-info">' . e($gInfo) . '</small>' : '') . ($why !== '' && $edit && ($wl = dbg_why_line($me, $pk)) !== '' ? '<small class="rl-info">🔍 ' . e($wl) . '</small>' : '') . '</span>'
             . '<input type="checkbox" role="switch" id="' . $pid . '" name="perms[]" value="' . e($pk) . '"' . ($on ? ' checked' : '') . ($off ? ' disabled' : '') . ' aria-describedby="' . $pid . '_d"><span class="rl-sw" aria-hidden="true"></span></label></div>';
@@ -579,14 +579,14 @@ function admin_roles_pseudo_detail(array $me, string $key): void {
     [$n, $c, $ic] = roles_pseudo_style($key);
     $why = roles_pseudo_edit_why($me, $key); $edit = $why === '';
     echo '<div class="rl-dhead"><a class="btn btn-sm rl-back" href="admin.php?tab=roles">← Rollen</a><h2 id="rlTitle">Fester Rang – <span style="--rc: ' . e($c) . ';" class="rl-hname" data-no-i18n><span aria-hidden="true">' . e($ic) . '</span> ' . e($n) . '</span></h2></div>';
-    echo '<p class="rl-banner" role="note">' . ($key === 'owner' ? '👑 Die Besitzerin steht über allem: ' : '🗝️ RootAdmin kommt vom Server (<code>ghostnode rootadmin</code>): ')
+    echo '<p class="rl-banner" role="note">' . ($key === 'owner' ? '👑 Die Besitzerin steht über allem: ' : 'RootAdmin kommt vom Server (<code>ghostnode rootadmin</code>): ')
         . 'Alle Rechte – fest, nicht änderbar. Mitglieder werden nie hier vergeben. Nur die Optik (Name, Farbe, Symbol) ist änderbar.</p>';
     echo '<form method="POST" action="admin.php?tab=roles" class="rl-form"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="rl_pseudo_save"><input type="hidden" name="rank" value="' . e($key) . '">';
     $dis = $edit ? '' : ' disabled';
     echo '<label class="field" for="rpN">Name</label><input id="rpN" name="name" maxlength="40" required value="' . e($n) . '"' . $dis . '>';
     echo '<label class="field" for="rpC">Farbe</label><input id="rpC" type="color" name="color" value="' . e($c) . '"' . $dis . '>';
     echo '<label class="field" for="rpI">Symbol (Emoji)</label><input id="rpI" name="icon" maxlength="8" value="' . e($ic) . '"' . $dis . '>';
-    echo $edit ? '<div class="rl-acc-bar"><button class="btn btn-sm btn-gold">Optik speichern</button></div>' : '<p class="rl-note">🔒 ' . e($why) . '</p>';
+    echo $edit ? '<div class="rl-acc-bar"><button class="btn btn-sm btn-gold">Optik speichern</button></div>' : '<p class="rl-note">' . gn_ui('schloss') . ' ' . e($why) . '</p>';
     echo '</form>';
     echo '<h3 class="tf-h">Mitglieder (nur Anzeige)</h3><ul class="rl-members">';
     foreach (roles_pseudo_members($key) as $m) echo '<li><span data-no-i18n>' . e($m) . '</span></li>';
@@ -605,7 +605,7 @@ function admin_roles_pseudo_detail(array $me, string $key): void {
 /** 🐞 „18+ für Gast (nur Debug)“ – ein Schalter, Einschalten in zwei Schritten (Warnung + „Verstanden“, serverseitig geprüft). Nur Besitzerin/RootAdmin. */
 function admin_roles_dbg_adult(array $me, int $rid): string {
     $on = roles_guest_adult_debug_on();
-    $h = '<section class="rl-pg rl-dbg" aria-labelledby="rlDbgH"><div class="rl-pg-h"><h3 id="rlDbgH">🐞 18+ für Gast (nur Debug)</h3><span class="rl-pg-n">' . ($on ? 'an bis ' . e(date('H:i', roles_guest_adult_debug_until())) : 'aus') . '</span></div>';
+    $h = '<section class="rl-pg rl-dbg" aria-labelledby="rlDbgH"><div class="rl-pg-h"><h3 id="rlDbgH">' . gn_img('debug', 22) . ' 18+ für Gast (nur Debug)</h3><span class="rl-pg-n">' . ($on ? 'an bis ' . e(date('H:i', roles_guest_adult_debug_until())) : 'aus') . '</span></div>';
     $h .= '<p class="rl-note rl-info" role="note">Wirkt nur in deiner Vorschau – echte Gäste sehen nie 18+ (Jugendschutz)</p>';
     if ($on) {
         $h .= rl_form('rl_dbg_adult', '<button class="btn btn-sm">Ausschalten</button>', ['id' => $rid, 'on' => 0]);

@@ -160,13 +160,13 @@ function admin_info_view(array $info, array $settings): void {
     // Status der Webseite (immer)
     $maint = !empty($settings['maintenance']);
     echo '<section class="ai-sec" aria-labelledby="aiSt"><h2 id="aiSt">Status</h2><ul class="ai-kv">'
-        . '<li><span>Webseite</span><b class="' . ($maint ? 'gold' : 'green') . '">' . ($maint ? '🛠️ Wartung' : '● Online') . '</b></li>'
+        . '<li><span>Webseite</span><b class="' . ($maint ? 'gold' : 'green') . '">' . ($maint ? 'Wartung' : '● Online') . '</b></li>'
         . '<li><span>Datenbank</span><b>' . (db_is_mysql() ? 'MySQL/MariaDB' : 'SQLite') . '</b></li>'
         . '<li><span>PHP</span><b>' . $h(PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION) . '</b></li>';
     if ($info['fails']) echo '<li><span>Fehlversuche 24 Std.</span><b class="red">' . (int)$info['fails'] . '</b></li>';
     if ($info['server']) {
         $s = $info['server'];
-        echo '<li><span>Server-Agent</span><b class="' . ($s['age'] > 180 ? 'red' : 'green') . '">' . ($s['age'] > 180 ? '⚠ veraltet' : '● aktuell') . '</b></li>'
+        echo '<li><span>Server-Agent</span><b class="' . ($s['age'] > 180 ? 'red' : 'green') . '">' . ($s['age'] > 180 ? 'veraltet' : '● aktuell') . '</b></li>'
             . '<li><span>Dienste</span><b class="' . ($s['up'] < $s['all'] ? 'red' : 'green') . '">' . $s['up'] . ' / ' . $s['all'] . ' aktiv</b></li>'
             . '<li><span>CPU-Last</span><b>' . $h(number_format($s['load'], 2, ',', '')) . ' · ' . $s['cpus'] . ' Kerne</b></li>'
             . ($s['reboot'] ? '<li><span>Neustart</span><b class="gold">nötig</b></li>' : '');

@@ -45,7 +45,7 @@ function admin_pma_view(): void {
             . '<input type="hidden" name="action" value="open"><input type="hidden" name="pma_token" value="' . e($token) . '">'
             . '<button type="submit" class="' . $cls . '">' . e($label) . '</button></form>';
     };
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// 🗄 phpMyAdmin</span><span class="muted small">Anmeldung über dein Konto</span></div>'
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// phpMyAdmin</span><span class="muted small">Anmeldung über dein Konto</span></div>'
         . pma_kv('Installierte Version', $st['installed']) . pma_kv('Festgelegte Version (Script)', $st['pinned'])
         . pma_kv('Letztes Update', $st['updated'] !== '' ? date('d.m.Y H:i', (int)strtotime($st['updated'])) : '')
         . pma_kv('Datenbank-Benutzer', $st['user']) . pma_kv('Datenbank', $st['db'])
@@ -53,26 +53,26 @@ function admin_pma_view(): void {
     if ($st['installed'] !== '' && $st['pinned'] !== '' && $st['installed'] !== $st['pinned']) echo '<div class="flash warn" style="margin:10px 0 0">Installiert ist nicht die festgelegte Version – auf dem Server <code>ghostnode pma update</code> ausführen.</div>';
     if ($why !== null) {
         $tfa = str_contains($why, 'Zwei-Faktor');
-        echo '<div class="flash warn" style="margin:12px 0 0">🔐 ' . e($why) . ($tfa ? ' <a href="admin.php?tab=account#tfa">Zwei-Faktor einrichten (Mein Konto)</a>' : '') . '</div>'
-            . '<div class="pma-open"><button type="button" class="btn btn-gold btn-lg" disabled aria-disabled="true" title="' . e($why) . '">🗄 Öffnen</button></div>';
+        echo '<div class="flash warn" style="margin:12px 0 0">' . e($why) . ($tfa ? ' <a href="admin.php?tab=account#tfa">Zwei-Faktor einrichten (Mein Konto)</a>' : '') . '</div>'
+            . '<div class="pma-open"><button type="button" class="btn btn-gold btn-lg" disabled aria-disabled="true" title="' . e($why) . '">Öffnen</button></div>';
     } elseif (($fw = twofa_floor_reason($me, 'pma')) !== '') {   // 🔐 2026-12-19: nur aus einer Anmeldung mit 2FA – keine erneute Abfrage
-        echo '<div class="flash warn" style="margin:12px 0 0">🔐 ' . e($fw) . '</div>';
+        echo '<div class="flash warn" style="margin:12px 0 0">' . e($fw) . '</div>';
     } else {
-        echo '<div class="pma-open">' . $form(true, '🗄 Öffnen', 'btn btn-gold btn-lg') . $form(false, 'Im selben Fenster öffnen', 'btn btn-sm') . '</div>'
+        echo '<div class="pma-open">' . $form(true, 'Öffnen', 'btn btn-gold btn-lg') . $form(false, 'Im selben Fenster öffnen', 'btn btn-sm') . '</div>'
             . '<p class="muted small">Öffnet in einem neuen Tab (in der VRC-Nexus-App: „Im selben Fenster öffnen“). Jede Anmeldung wird im <a href="admin.php?tab=audit">Protokoll</a> vermerkt.'
             . ' Abmelden in phpMyAdmin oder hier auf der Webseite beendet den Zugang; nach 24 Minuten ohne Nutzung bzw. spätestens nach 8 Stunden ist eine neue Anmeldung nötig.</p>';
     }
     echo '</div>';
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// ⚠ Direkter Datenbank-Zugriff</span></div>'
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// Direkter Datenbank-Zugriff</span></div>'
         . '<p>phpMyAdmin arbeitet <b>direkt</b> auf der Datenbank der Webseite – ohne die Prüfungen der Webseite. Gelöschte oder geänderte Zeilen (Benutzer, Rollen, Rechte, Einstellungen) lassen sich nicht rückgängig machen;'
         . ' falsche Werte können die Seite oder die Anmeldung lahmlegen. Altersprüfung (18+), Besitzer-Sperre und Rechte nie direkt in der Datenbank umgehen.</p>'
         . '<p><b>Vorher Backup:</b></p><div class="pma-open">';
     if (can('system.manage') && function_exists('sv_status') && sv_status()) {
         echo '<form method="POST"><input type="hidden" name="tab" value="pma"><input type="hidden" name="action" value="sv_do"><input type="hidden" name="do" value="backup">'
-            . '<button class="btn btn-sm">💾 Server-Backup jetzt (ghostnode backup)</button></form>';
+            . '<button class="btn btn-sm">Server-Backup jetzt (ghostnode backup)</button></form>';
     }
     if (can('backup.download')) echo '<a class="btn btn-sm" href="backup.php">⇩ Backup herunterladen</a>';
-    if (can('system.manage')) echo '<a class="btn btn-sm" href="admin.php?tab=backup">💾 Backups ansehen</a>';
+    if (can('system.manage')) echo '<a class="btn btn-sm" href="admin.php?tab=backup">Backups ansehen</a>';
     echo '</div><p class="muted small">Ohne diese Rechte: per SSH <code>ghostnode backup</code>. Tägliche Server-Backups liegen in <code>/var/backups/ghostnode</code> (14 Tage).</p></div>';
     echo '</div>';
 }

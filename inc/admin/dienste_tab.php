@@ -100,7 +100,7 @@ function dst_request_check(string $arg, ?array $as = null, ?array $me = null): v
     $me = $me ?? $as ?? current_user();
     if ($as !== null) throw new InvalidArgumentException('Dienste-Aufträge gehen nur in der Zentrale (mit Passwort + 2FA), nie aus der Admin-App.');
     if (!dst_allowed($me)) throw new InvalidArgumentException('Die Dienste-Verwaltung ist nur für RootAdmin und die Besitzerin.');
-    if (!sv_is_superuser($me)) throw new InvalidArgumentException('👑 Der Server kennt dich noch nicht als Besitzerin – einmal als root: ghostnode rootadmin besitzerin ' . (string)($me['username'] ?? 'NAME') . ' (dann darfst du hier alles, was RootAdmins dürfen).');
+    if (!sv_is_superuser($me)) throw new InvalidArgumentException('Der Server kennt dich noch nicht als Besitzerin – einmal als root: ghostnode rootadmin besitzerin ' . (string)($me['username'] ?? 'NAME') . ' (dann darfst du hier alles, was RootAdmins dürfen).');
     if (!sv_stepup_ok($me, 'dienste')) throw new InvalidArgumentException(twofa_admin_reason($me));   // 🛡 #115: eigenes GhostVPN-Gerät ersetzt den Code
     $p = dst_parse($arg);
     if (!$p) throw new InvalidArgumentException('Ungültige Angabe.');
@@ -108,8 +108,8 @@ function dst_request_check(string $arg, ?array $as = null, ?array $me = null): v
     if ($p[3] === 'su' && nx_panic_on()) throw new InvalidArgumentException('Not-Aus ist an – Aufgaben, die Schutz senken (Rollen, entsperren, freigeben, Registrierung/Föderation/Import an), gehen erst danach wieder.');
     if ($p[0] === 'darkroom') {
         if (!dr_conf()) throw new InvalidArgumentException('Der Darkroom ist auf diesem Server nicht eingerichtet.');
-        if ($p[1] !== 'zahlen' && ($why = dst_dr_block($me)) !== '') throw new InvalidArgumentException('🔞 Darkroom: ' . $why);
-        if ($p[1] === 'einstellen' && !roles_is_owner($me)) foreach ($p[2] as $t) if (str_starts_with($t, 'reg=')) throw new InvalidArgumentException('🔞 Die Registrierung des Darkrooms ändert nur die Besitzerin.');
+        if ($p[1] !== 'zahlen' && ($why = dst_dr_block($me)) !== '') throw new InvalidArgumentException('18+ Darkroom: ' . $why);
+        if ($p[1] === 'einstellen' && !roles_is_owner($me)) foreach ($p[2] as $t) if (str_starts_with($t, 'reg=')) throw new InvalidArgumentException('18+ Die Registrierung des Darkrooms ändert nur die Besitzerin.');
     }
 }
 
@@ -202,7 +202,7 @@ function dst_reg_text(string $svc, string $r): string {
 }
 /** Übersicht (XL): je Dienst eingerichtet?, Version, Registrierung, Föderation, Warteschlange, letzter Auftrag */
 function dst_overview(?array $status, array $results): string {
-    $h = '<div class="panel sz-xl dst-over"><div class="panel-title"><span>// 🧩 Dienste – Übersicht</span></div><div class="dst-scroll"><table class="sv-t"><thead><tr><th scope="col">Dienst</th><th scope="col">Stand</th>'
+    $h = '<div class="panel sz-xl dst-over"><div class="panel-title"><span>// Dienste – Übersicht</span></div><div class="dst-scroll"><table class="sv-t"><thead><tr><th scope="col">Dienst</th><th scope="col">Stand</th>'
         . '<th scope="col">Registrierung</th><th scope="col">Föderation</th><th scope="col">Warteschlange</th><th scope="col">Letzter Auftrag</th></tr></thead><tbody>';
     foreach (DST_SVCS as $svc => [$ic, $name, $sw]) {
         $st = dst_state($svc, $status);
@@ -248,12 +248,12 @@ function dst_card(string $svc, ?array $st, array $ctx): string {
     $dis = $off ? ' disabled' : '';
     $su = $ctx['su'];
     if ($svc === 'darkroom') {
-        $h .= dst_row('Sperre', e(dr_sperre()) . ' – umschalten nur in <a href="admin.php?tab=dienste&amp;d=darkroom">🧩 Dienste → 🔞 GhostStrip → Darkroom – Sperre</a>', dr_sperre() === 'weich' ? 'sv-warn' : 'sv-ok')
+        $h .= dst_row('Sperre', e(dr_sperre()) . ' – umschalten nur in <a href="admin.php?tab=dienste&amp;d=darkroom">Dienste → 18+ GhostStrip → Darkroom – Sperre</a>', dr_sperre() === 'weich' ? 'sv-warn' : 'sv-ok')
             . dst_row('Föderation', 'immer aus (18+, nichts verlässt den Server)');
-        if ($why !== '') $h .= '<p class="sv-warn small" role="status">🔞 Nur Ansicht: ' . e($why) . '</p>';
+        if ($why !== '') $h .= '<p class="sv-warn small" role="status">18+ Nur Ansicht: ' . e($why) . '</p>';
     }
     // Einstellungen
-    $h .= '<details class="dst-sec"><summary>⚙️ Einstellungen</summary><form method="POST" class="dst-form" data-confirm="' . e('Einstellungen von ' . $name . ' übernehmen? Der Dienst lädt danach neu.') . '">' . dst_hidden($svc, 'einstellen');
+    $h .= '<details class="dst-sec"><summary>' . gn_img('einstellungen', 22) . ' Einstellungen</summary><form method="POST" class="dst-form" data-confirm="' . e('Einstellungen von ' . $name . ' übernehmen? Der Dienst lädt danach neu.') . '">' . dst_hidden($svc, 'einstellen');
     if ($svc === 'mastodon') {
         $h .= '<label class="dst-f"><span>Registrierung</span><select name="set_reg">' . dst_sel(['aus' => 'aus', 'pruefung' => 'mit Prüfung (Antrag, nur RootAdmins)', 'offen' => 'offen (nur RootAdmins)'], dst_cur($st, 'reg')) . '</select></label>'
             . '<p class="muted small">Zeichengrenzen für Beiträge und Profiltext sind in Mastodon fest eingebaut – ändern geht nur im eigenen GhostNode-Fork (eigene Aufgabe). Föderation bleibt wie eingerichtet.</p>';
@@ -270,7 +270,7 @@ function dst_card(string $svc, ?array $st, array $ctx): string {
     $h .= '<div class="dst-go"><button class="btn btn-sm btn-gold"' . $dis . '>Übernehmen</button></div></form></details>';
     // Konten
     $roles = $svc === 'mastodon' ? ['admin' => 'Admin', 'moderator' => 'Moderator', 'keine' => 'keine Rolle'] : ['admin' => 'Admin', 'keine' => 'keine Rolle'];
-    $h .= '<details class="dst-sec"><summary>👤 Konten</summary><form method="POST" class="dst-form" data-confirm="' . e('Konto-Aufgabe in ' . $name . ' ausführen?') . '">' . dst_hidden($svc)
+    $h .= '<details class="dst-sec"><summary>' . gn_img('profilkarte', 22) . ' Konten</summary><form method="POST" class="dst-form" data-confirm="' . e('Konto-Aufgabe in ' . $name . ' ausführen?') . '">' . dst_hidden($svc)
         . '<label class="dst-f"><span>Aufgabe</span><select name="befehl">' . dst_opts(['suche', 'antraege', 'rolle', 'sperren', 'entsperren', 'bestaetigen', 'freigeben'], $su, ['rolle', 'entsperren', 'bestaetigen', 'freigeben']) . '</select></label>'
         . '<label class="dst-f"><span>Kontoname bzw. Suchtext</span><input name="name" maxlength="30" pattern="[A-Za-z0-9_][A-Za-z0-9_.\-]{0,29}" autocomplete="off" spellcheck="false" placeholder="z. B. anna_b"></label>'
         . '<label class="dst-f"><span>Rolle (nur „Rolle setzen“)</span><select name="rolle">' . dst_sel($roles, 'keine') . '</select></label>'
@@ -281,7 +281,7 @@ function dst_card(string $svc, ?array $st, array $ctx): string {
     // Pflege
     $pf = ['zahlen', 'cache', 'medien', 'abgleich'];
     if ($svc !== 'darkroom') $pf = array_merge($pf, ['domliste', 'domsperren', 'domfreigeben']);
-    $h .= '<details class="dst-sec"><summary>🛠 Pflege</summary><form method="POST" class="dst-form" data-confirm="' . e('Pflege-Aufgabe in ' . $name . ' ausführen?') . '">' . dst_hidden($svc)
+    $h .= '<details class="dst-sec"><summary>' . gn_img('wartung', 22) . ' Pflege</summary><form method="POST" class="dst-form" data-confirm="' . e('Pflege-Aufgabe in ' . $name . ' ausführen?') . '">' . dst_hidden($svc)
         . '<label class="dst-f"><span>Aufgabe</span><select name="befehl">' . dst_opts($pf, $su, ['domfreigeben']) . '</select></label>'
         . ($svc !== 'darkroom' ? '<label class="dst-f"><span>Domain (nur Domain-Aufgaben)</span><input name="domain" maxlength="253" autocomplete="off" spellcheck="false" placeholder="beispiel.org"></label>' : '')
         . ($svc === 'mastodon' ? '<label class="dst-f"><span>Tage (Medien: fremde, zwischengespeicherte Medien älter als …)</span><input type="number" name="tage" min="7" max="90" value="30"></label>' : '')
@@ -299,7 +299,7 @@ function dst_sel(array $opts, string $cur): string {
 /** Karte „Ergebnis“: Bestätigung (Step-up) + letzte Dienste-Aufträge */
 function dst_results_card(?array $me, array $results, bool $can): string {
     $step = sv_stepup_ok($me, 'dienste');
-    $h = '<div class="panel sz-m dst-out"><div class="panel-title"><span>// 📄 Ergebnis</span><span class="' . ($step ? 'sv-ok' : 'sv-warn') . ' small">'
+    $h = '<div class="panel sz-m dst-out"><div class="panel-title"><span>// Ergebnis</span><span class="' . ($step ? 'sv-ok' : 'sv-warn') . ' small">'
         . ($step ? '● 2FA-Anmeldung' : '● gesperrt – mit 2FA anmelden') . '</span></div>';
     if (!$step && $can) $h .= '<form method="POST" class="dst-step">' . csrf_field() . '<input type="hidden" name="tab" value="dienste"><input type="hidden" name="action" value="sv_reauth">'
         . '<p class="muted small">Jede Dienste-Aufgabe (auch Suchen) geht nur aus einer Anmeldung mit 2FA.</p>'
@@ -328,9 +328,9 @@ function dst_view(array $me, ?array $status, array $results): string {
     $h = '<style>.dst-scroll{overflow-x:auto}.dst-card .dst-sec{margin-top:10px;border-top:1px solid rgba(56,213,230,.12);padding-top:6px}.dst-sec>summary{cursor:pointer;min-height:28px;display:flex;align-items:center;font-weight:600}'
         . '.dst-form{display:grid;gap:8px;margin-top:6px}.dst-f{display:grid;gap:4px;font-size:.85rem}.dst-f>span{color:var(--text-muted)}.dst-f input,.dst-f select{min-height:32px}'
         . '.dst-go{display:flex;justify-content:flex-end}.dst-res summary{cursor:pointer;min-height:28px;overflow-wrap:anywhere}@media (max-width:900px){.dst-grid>.sz-m{grid-column:1/-1}}</style>'
-        . '<section aria-labelledby="dst-h"><h2 id="dst-h" class="nct-h">🧩 Dienste</h2><p class="muted small">GhostSocials, GhostPictures und 🔞 GhostStrip verwalten – nur RootAdmins und die Besitzerin, '
+        . '<section aria-labelledby="dst-h"><h2 id="dst-h" class="nct-h">' . gn_img('marktplatz', 22) . ' Dienste</h2><p class="muted small">GhostSocials, GhostPictures und 18+ GhostStrip verwalten – nur RootAdmins und die Besitzerin, '
         . 'jede Aufgabe mit Passwort + 2FA. Der Server prüft jede Angabe noch einmal und führt sie innerhalb einer Minute aus. Alles steht im Protokoll.</p>'
-        . (!$su ? '<p class="sv-warn small" role="status">👑 Als Besitzerin darfst du alles, was RootAdmins dürfen – der Server kennt dich dafür aber erst nach einem Eintrag. Bis dahin nur Ansicht. Einmal als root: <code>ghostnode rootadmin besitzerin ' . e((string)($me['username'] ?? '')) . '</code></p>' : '')
+        . (!$su ? '<p class="sv-warn small" role="status">Als Besitzerin darfst du alles, was RootAdmins dürfen – der Server kennt dich dafür aber erst nach einem Eintrag. Bis dahin nur Ansicht. Einmal als root: <code>ghostnode rootadmin besitzerin ' . e((string)($me['username'] ?? '')) . '</code></p>' : '')
         . '<div class="gna-grid dst-grid">' . dst_overview($status, $results);
     foreach (array_keys(DST_SVCS) as $svc) $h .= dst_card($svc, dst_state($svc, $status), $ctx);
     return $h . dst_results_card($me, $results, $can) . '</div></section>';

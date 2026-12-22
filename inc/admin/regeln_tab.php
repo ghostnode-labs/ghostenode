@@ -30,7 +30,7 @@ function admin_rz_post(string $act, array $in, ?array $me = null): string {
             [$d, $b] = [(string)($in['dienst'] ?? ''), (string)($in['bereich'] ?? '')];
             if (!rz_valid_set($d, $b)) throw new InvalidArgumentException('Unbekannter Regel-Satz.');
             if (rz_is_18($b)) rz18_guard($me, $in, 'JSON Vorschau');
-            elseif (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „📜 Regeln“ (rules.manage).');
+            elseif (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „Regeln“ (rules.manage).');
             if ($b === 'sfw' && ($_SESSION['rzj_draft']['bereich'] ?? '') === 'sfw') unset($_SESSION['rzj_draft']);
             $data = rz_json_parse((string)($in['json'] ?? ''), $d, $b);
             $_SESSION['rzj_draft'] = ['uid' => (int)$me['id'], 'dienst' => $d, 'bereich' => $b, 'data' => $data, 'until' => time() + 900];
@@ -57,7 +57,7 @@ function admin_rz_post(string $act, array $in, ?array $me = null): string {
             unset($_SESSION['rz18_draft']);
             return $msg;
         case 'rztr_check':   // 🌐 Übersetzung (jugendfrei) prüfen → Vorschau
-            if (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „📜 Regeln“ (rules.manage).');
+            if (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „Regeln“ (rules.manage).');
             $t = rz_tr_parse((string)($in['json'] ?? ''), (string)($in['lang'] ?? ''), false);
             $_SESSION['rztr_draft'] = ['uid' => (int)$me['id'], 'data' => $t, 'until' => time() + 900];
             return 'Geprüft: ' . implode(', ', array_map(fn($l) => $l . ' ' . count($t[$l]), array_keys($t))) . ' – Vorschau unten, noch nicht gespeichert.';
@@ -119,7 +119,7 @@ function rz_tr_prompts_html(callable $prompt, string $what): string {
 /** Stand-Abzeichen */
 function rz_badge(array $s): string {
     $cls = ['aktuell' => 'green', 'veraltet' => 'gold', 'fehler' => 'red', 'angefragt' => '', 'nie' => ''][$s['state']] ?? '';
-    return '<span class="badge ' . $cls . '">' . e(['aktuell' => '✔ aktuell', 'veraltet' => '⚠ veraltet', 'fehler' => '✖ Fehler', 'angefragt' => '⏳ angefragt', 'nie' => '– offen'][$s['state']] ?? '?') . '</span> <span class="muted small">' . e($s['text']) . '</span>';
+    return '<span class="badge ' . $cls . '">' . e(['aktuell' => 'aktuell', 'veraltet' => 'veraltet', 'fehler' => 'Fehler', 'angefragt' => 'angefragt', 'nie' => '– offen'][$s['state']] ?? '?') . '</span> <span class="muted small">' . e($s['text']) . '</span>';
 }
 /** Regel-Liste (Vorschau) */
 function rz_list_html(array $items): string {
@@ -133,7 +133,7 @@ function rz_list_html(array $items): string {
     return $h . '</ol>';
 }
 function rz_limits_html(array $lim): string {
-    if (!$lim) return '<p class="small rz-ok">✔ Grenzen eingehalten.</p>';
+    if (!$lim) return '<p class="small rz-ok">Grenzen eingehalten.</p>';
     $h = '<ul class="rz-lim">';
     foreach ($lim as [$k, $t]) $h .= '<li class="' . ($k === 'fehler' ? 'rz-err' : 'muted') . '">' . ($k === 'fehler' ? '✖ ' : 'ℹ ') . e($t) . '</li>';
     return $h . '</ul>';
@@ -142,7 +142,7 @@ function rz_limits_html(array $lim): string {
 function rz_versions_html(string $dienst, string $bereich, array $active, string $extra = '', int $limit = 8): string {
     $vs = rz_versions($dienst, $bereich, $limit);
     if (!$vs) return '<p class="muted small">Noch keine gespeicherte Fassung – es gilt die Vorgabe.</p>';
-    $h = '<details class="rz-ver"><summary>🕘 Fassungen (' . count($vs) . ')</summary><ul>';
+    $h = '<details class="rz-ver"><summary>' . gn_img('countdown', 22) . ' Fassungen (' . count($vs) . ')</summary><ul>';
     foreach ($vs as $v) {
         $h .= '<li><strong>' . (int)$v['version'] . '</strong> · ' . e(date('d.m.Y H:i', (int)$v['created'])) . ' · ' . e((string)$v['user_name']) . ($v['notiz'] !== '' ? ' · <span class="muted">' . e((string)$v['notiz']) . '</span>' : '')
             . ($v['status'] === 'aktiv' ? ' <span class="badge green">aktiv</span>' : '');
@@ -164,7 +164,7 @@ function rz_versions_html(string $dienst, string $bereich, array $active, string
 
 /** Hinweis für 18+-Formulare: „Anmeldung mit 2FA“ oder der Grund, warum es nicht geht (nie Passwort-/Code-Felder – Zentrale ohne doppelte 2FA, 2026-12-19) */
 function rz_step_html(array $me): string {
-    return function_exists('sv_stepup_ok') && sv_stepup_ok($me) ? '<span class="muted small">✔ Anmeldung mit 2FA</span>' : sv_stepup_fields($me);
+    return function_exists('sv_stepup_ok') && sv_stepup_ok($me) ? '<span class="muted small">Anmeldung mit 2FA</span>' : sv_stepup_fields($me);
 }
 /** Adresse einer Ansicht (für href, schon escaped) */
 function rz_url(string $ansicht, string $dienst, string $bereich): string {
@@ -182,14 +182,14 @@ function rz_state_html(array $s): string {
 }
 /** Sprach-Abdeckung als kleine Abzeichen: DE ist die Quelle, EN/FR/JP aktuell | veraltet | teilweise | fehlt */
 function rz_langs_html(array $st): string {
-    $h = '<ul class="rz-langs" aria-label="Sprachen"><li><span class="badge green" title="Deutsch ist die Quelle">🇩🇪 DE ✔</span></li>';
+    $h = '<ul class="rz-langs" aria-label="Sprachen"><li><span class="badge green" title="Deutsch ist die Quelle">DE</span></li>';
     foreach ($st as $l => $c) {
         $lab = RZ_SPRACHEN[$l][1] . ' ' . ($l === 'ja' ? 'JP' : strtoupper($l));
         if ($c['gesamt'] === 0) { $h .= '<li><span class="badge">' . e($lab) . ' –</span></li>'; continue; }
-        if ($c['veraltet'] > 0) { $cls = 'gold'; $tx = '⚠ ' . $c['veraltet'] . ' veraltet'; }
+        if ($c['veraltet'] > 0) { $cls = 'gold'; $tx = '' . $c['veraltet'] . ' veraltet'; }
         elseif ($c['fehlt'] === $c['gesamt']) { $cls = ''; $tx = '– fehlt'; }
         elseif ($c['fehlt'] > 0) { $cls = 'gold'; $tx = '◐ ' . $c['ok'] . '/' . $c['gesamt']; }
-        else { $cls = 'green'; $tx = '✔ ' . $c['ok'] . '/' . $c['gesamt']; }
+        else { $cls = 'green'; $tx = '' . $c['ok'] . '/' . $c['gesamt']; }
         $h .= '<li><span class="badge ' . $cls . '" title="' . e(RZ_SPRACHEN[$l][0] . ': ' . $c['ok'] . ' aktuell, ' . $c['veraltet'] . ' veraltet, ' . $c['fehlt'] . ' fehlt') . '">' . e($lab . ' ' . $tx) . '</span></li>';
     }
     return $h . '</ul>';
@@ -222,27 +222,27 @@ function rz_overview(?array $me): void {
             if (in_array($s['state'], ['veraltet', 'nie', 'fehler'], true)) { $stale++; if ($r18) $stale18++; }
             if (!$r18 && $s['state'] === 'angefragt') $pendingSfw = true;
             $cell = rz_state_html($s) . ' <span class="muted small">' . e($s['text']) . '</span>';
-        } elseif ($z === 'discord' || $z === 'discord18') $cell = '<span class="badge">🤖 holt selbst</span> <span class="muted small">GhostBot holt über „rules.get“ · ' . e($s['text']) . '</span>';
-        else $cell = '<span class="badge green">✅ liest direkt</span> <span class="muted small">immer die aktuelle Fassung</span>';
+        } elseif ($z === 'discord' || $z === 'discord18') $cell = '<span class="badge">holt selbst</span> <span class="muted small">GhostBot holt über „rules.get“ · ' . e($s['text']) . '</span>';
+        else $cell = '<span class="badge green">liest direkt</span> <span class="muted small">immer die aktuelle Fassung</span>';
         $rows .= '<tr><th scope="row">' . e($name) . '</th><td>' . $cell . '</td></tr>';
     }
-    echo '<div class="panel sz-xl" id="rz-stand"><div class="panel-title"><span>// 📜 Regel-Zentrale – Stand &amp; Verteilen</span><a class="small" href="regeln.php" target="_blank" rel="noopener">Regelseite ansehen ↗</a></div>'
+    echo '<div class="panel sz-xl" id="rz-stand"><div class="panel-title"><span>// Regel-Zentrale – Stand &amp; Verteilen</span><a class="small" href="regeln.php" target="_blank" rel="noopener">Regelseite ansehen ↗</a></div>'
         . '<p class="muted small">Eine Stelle für alle Regeln: allgemeiner Teil + Ergänzung je Dienst. „Verteilen“ gibt dem Server einen Auftrag (nur der Zielname, nie der Text) – er holt die Regeln selbst und meldet zurück.</p>'
         . '<table class="rz-stand"><thead><tr><th scope="col">Ziel</th><th scope="col">Stand</th></tr></thead><tbody>' . $rows . '</tbody></table>'
         . '<form method="POST" class="rz-distform"><input type="hidden" name="tab" value="regeln">'
         . (function_exists('sv_needs_code') && sv_needs_code('regeln', $me) && $stale ? '<label class="rz-inl">Server-Code <input name="otp" inputmode="numeric" pattern="\d{6}" placeholder="123456" aria-label="Server-Code" autocomplete="one-time-code" class="rz-otp"></label> ' : '')
         . ($stale18 && $owner && !$panic ? rz_step_html($me) . ' ' : '')
-        . '<button class="btn btn-gold" name="action" value="rz_dist_all"' . (!$stale || !$mayDist ? ' disabled' : '') . '>📤 Alle veralteten verteilen' . ($stale ? ' (' . $stale . ')' : '') . '</button> '
+        . '<button class="btn btn-gold" name="action" value="rz_dist_all"' . (!$stale || !$mayDist ? ' disabled' : '') . '>Alle veralteten verteilen' . ($stale ? ' (' . $stale . ')' : '') . '</button> '
         . ($stale ? '' : '<span class="muted small">' . ($pendingSfw ? 'Verteilung angefragt.' : 'Alles aktuell.') . '</span>')
         . (!$mayDist ? '<span class="muted small">Verteilen braucht zusätzlich Server-Rechte (RootAdmin oder „System“ mit Server-Code).</span>' : '')
         . '</form>'
-        . (!$owner ? '<p class="muted small">🔞 18+-Regeln (GhostStrip, GhostChat-🔞-Räume, GhostBot-18+-Bereich, 18++) bearbeitet und verteilt nur die Besitzerin bzw. RootAdmin – mit 2FA-Anmeldung und eigenem Verified 18+.</p>' : '') . '</div>';
+        . (!$owner ? '<p class="muted small">18+-Regeln (GhostStrip, GhostChat--Räume, GhostBot-18+-Bereich, 18++) bearbeitet und verteilt nur die Besitzerin bzw. RootAdmin – mit 2FA-Anmeldung und eigenem Verified 18+.</p>' : '') . '</div>';
 
     // ---- je Dienst eine Karte (jugendfrei)
     foreach (RZ_SFW_DIENSTE as $d) echo rz_set_card($d, 'sfw');
 
     // ---- Vorschau + Grenzprüfung (eingeklappt)
-    echo '<div class="panel sz-xl" id="rz-vorschau"><details><summary class="rz-sum">🔍 Vorschau &amp; Grenzprüfung je Ziel</summary>'
+    echo '<div class="panel sz-xl" id="rz-vorschau"><details><summary class="rz-sum">' . gn_img('suche', 22) . ' Vorschau &amp; Grenzprüfung je Ziel</summary>'
         . '<p class="muted small">So kommen die Regeln beim Dienst an. GhostSocials: höchstens ' . RZ_MASTODON_MAX . ' Zeichen je Regel (Rest in den Hinweis). GhostPictures/GhostStrip: höchstens '
         . RZ_PIXELFED_MAX_RULES . ' Regeln, je ' . RZ_PIXELFED_MIN . '–' . RZ_PIXELFED_MAX . ' Zeichen. Fehler sperren das Verteilen.</p>';
     foreach (RZ_ZIELE as $z => [$name, $r18]) {
@@ -255,14 +255,14 @@ function rz_overview(?array $me): void {
 
     // ---- Vorlagen & Aufträge (eingeklappt): Übersetzung einfügen + Aufträge für Grok/Claude
     $trd = $me ? rz_tr_draft('rztr_draft', $me, false) : null;
-    echo '<div class="panel sz-xl" id="rz-tr"><details' . ($trd ? ' open' : '') . '><summary class="rz-sum">🧩 Vorlagen &amp; Aufträge für Grok/Claude – Sammel-Übersetzung (jugendfrei)</summary>'
+    echo '<div class="panel sz-xl" id="rz-tr"><details' . ($trd ? ' open' : '') . '><summary class="rz-sum">' . gn_img('marktplatz', 22) . ' Vorlagen &amp; Aufträge für Grok/Claude – Sammel-Übersetzung (jugendfrei)</summary>'
         . '<p class="muted small">Bequemer ist das JSON je Dienst (Karte → „{ } JSON“, dort steckt alles in einem). Hier: eine Sprache für alle Dienste auf einmal. Deutsch ist die Quelle; fehlt eine Übersetzung, steht dort der deutsche Text; ändert sich der deutsche Text, gilt sie als „veraltet“. GhostPictures und GhostChat bleiben deutsch.</p>'
         . '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln">' . rz_tr_stand_html(rz_tr_stand(false))
         . rz_tr_form_html('rztr_check', 'rztr-json', 'JSON: { "allgemein.r1": {"titel": …, "text": …, "hinweis": …}, … }', '') . '</form>'
-        . '<div class="rz-tool"><h3 class="small">🤖 Übersetzungs-Auftrag</h3><p class="muted small">Enthält die aktuellen deutschen Texte und verlangt genau JSON mit festen Schlüsseln zurück.</p>' . rz_tr_prompts_html('rz_tr_prompt', 'Auftrag') . '</div>';
+        . '<div class="rz-tool"><h3 class="small">' . gn_img('ghostbot', 22) . ' Übersetzungs-Auftrag</h3><p class="muted small">Enthält die aktuellen deutschen Texte und verlangt genau JSON mit festen Schlüsseln zurück.</p>' . rz_tr_prompts_html('rz_tr_prompt', 'Auftrag') . '</div>';
     if ($trd) {
         $src = rz_tr_source_sfw();
-        echo '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln"><h3>👁 Übersetzung – Vorschau (nicht gespeichert)</h3>';
+        echo '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln"><h3>' . gn_img('transparenz', 22) . ' Übersetzung – Vorschau (nicht gespeichert)</h3>';
         foreach ((array)$trd['data'] as $l => $vals) {
             echo '<h4 class="small">' . e(RZ_SPRACHEN[$l][1] . ' ' . RZ_SPRACHEN[$l][0]) . '</h4><ol class="rz-list">';
             foreach ($vals as $k => $v) echo '<li><span class="rz-key">' . e($k) . '</span> <span class="muted small">' . e(rz_line(['titel' => $src[$k]['titel'] ?? '', 'text' => $src[$k]['text'] ?? ''])) . '</span><br>'
@@ -274,7 +274,7 @@ function rz_overview(?array $me): void {
     echo '</details></div>';
 
     // ---- 🔞 ganz unten: nur wer den 🔞-Teil sehen darf (rz18_may_view)
-    if ($owner && $panic) echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🔞 18+-Regeln</span></div><p>🔞 Not-Aus ist an – 18+-Regeln sind ausgeblendet und gesperrt.</p></div>';
+    if ($owner && $panic) echo '<div class="panel sz-xl"><div class="panel-title"><span>// 18+-Regeln</span></div><p>Not-Aus ist an – 18+-Regeln sind ausgeblendet und gesperrt.</p></div>';
     if ($owner && !$panic) rz18_view($me);
     echo '</div>';
 }
@@ -294,7 +294,7 @@ function rz_set_card(string $d, string $b): string {
     return '<div class="panel sz-m rz-set" id="' . e($id) . '"><div class="panel-title"><span>// ' . e($ic . ' ' . $nm . ($b === 'sfw' ? ($d === 'allgemein' ? '' : ' – Ergänzung') : ' · ' . RZ_BEREICHE[$b])) . '</span><span class="muted small">' . e($sub) . '</span></div>'
         . '<p class="rz-meta"><strong>' . e($count) . '</strong> · ' . ($set['version'] ? 'Fassung ' . $set['version'] : 'Vorgabe') . '<br><span class="muted small">' . $when . '</span></p>'
         . rz_langs_html(rz_set_tr_stand($d, $b))
-        . '<p class="rz-btns"><a class="btn btn-sm" href="' . rz_url('json', $d, $b) . '">{ } JSON</a> <a class="btn btn-sm" href="' . rz_url('editor', $d, $b) . '">✎ Editor</a> <a class="btn btn-sm" href="' . rz_url('fassungen', $d, $b) . '">🕘 Fassungen</a></p></div>';
+        . '<p class="rz-btns"><a class="btn btn-sm" href="' . rz_url('json', $d, $b) . '">{ } JSON</a> <a class="btn btn-sm" href="' . rz_url('editor', $d, $b) . '">✎ Editor</a> <a class="btn btn-sm" href="' . rz_url('fassungen', $d, $b) . '">Fassungen</a></p></div>';
 }
 
 /** 🔞-Abschnitt (nur Besitzerin, ohne Not-Aus): Karten je Satz + eingeklappte Vorlagen/Aufträge */
@@ -304,47 +304,47 @@ function rz18_view(array $me): void {
     if (!is_array($draft) || (int)($draft['uid'] ?? 0) !== (int)$me['id'] || (int)($draft['until'] ?? 0) < time()) $draft = null;
     $trd = rz_tr_draft('rz18tr_draft', $me, false);
 
-    echo '<div class="panel sz-xl" id="rz18"><div class="panel-title"><span>// 🔞 18+-Regeln (nur Besitzerin)</span><a class="small" href="regeln18.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>'
+    echo '<div class="panel sz-xl" id="rz18"><div class="panel-title"><span>// 18+-Regeln (nur Besitzerin)</span><a class="small" href="regeln18.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>'
         . '<p class="muted small">Feste Schlüssel – leere Texte erscheinen als Platzhalter und gehen nie an einen Dienst. Der Schutzsatz „' . e(RZ_18_SCHUTZ) . '“ wird immer per Code angehängt. '
-        . '18+-Regeln gehen nur an GhostStrip, die 🔞-Räume von GhostChat, den 18+-Bereich von GhostBot und regeln18.php – nie an jugendfreie Ziele. Bearbeiten und Speichern mit 2FA-Anmeldung und dem Recht „🔞 18+-Moderator“ – ohne erneute Abfrage.</p></div>';
+        . '18+-Regeln gehen nur an GhostStrip, die-Räume von GhostChat, den 18+-Bereich von GhostBot und regeln18.php – nie an jugendfreie Ziele. Bearbeiten und Speichern mit 2FA-Anmeldung und dem Recht „18+-Moderator“ – ohne erneute Abfrage.</p></div>';
     foreach (rz_sets_18() as [$d, $b]) echo rz_set_card($d, $b);
 
     // Vorlagen & Aufträge (eingeklappt)
-    echo '<div class="panel sz-xl" id="rz18-tools"><details' . ($draft || $trd ? ' open' : '') . '><summary class="rz-sum">🧩 🔞 Vorlagen &amp; Aufträge für Grok – alle 18+-Texte auf einmal</summary>'
+    echo '<div class="panel sz-xl" id="rz18-tools"><details' . ($draft || $trd ? ' open' : '') . '><summary class="rz-sum">' . gn_img('marktplatz', 22) . ' Vorlagen &amp; Aufträge für Grok – alle 18+-Texte auf einmal</summary>'
         . '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln"><h3>✎ Texte bearbeiten → JSON einfügen</h3>'
         . '<label class="field" for="rz18-json">JSON von Grok: <code>{"schlüssel": "Text", …}</code> – nur die festen Schlüssel</label>'
         . '<textarea id="rz18-json" class="rz-json" name="json" maxlength="' . RZ_MAX_JSON . '" placeholder="{&quot;a18_alter&quot;: &quot;…&quot;}"></textarea>'
         . '<p>' . rz_step_html($me) . ' <button class="btn" name="action" value="rz18_check">Prüfen &amp; Vorschau</button></p></form>';
     $tpl = [];
     foreach (RZ_18_KEYS as $k => $_) $tpl[$k] = $texts[$k] ?? '';
-    echo '<div class="rz-tool"><h3>🧩 Schlüssel-Vorlage</h3><p class="muted small">Aktueller Stand als JSON (zum Kopieren in Grok):</p>'
+    echo '<div class="rz-tool"><h3>' . gn_img('marktplatz', 22) . ' Schlüssel-Vorlage</h3><p class="muted small">Aktueller Stand als JSON (zum Kopieren in Grok):</p>'
         . '<textarea class="rz-json" readonly aria-label="Vorlage">' . e(json_encode($tpl, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)) . '</textarea></div>'
-        . '<div class="rz-tool"><h3>🤖 Auftrag für Grok</h3><p class="muted small">DE + EN, alle festen Schlüssel und harte Grenzen – komplett in Grok einfügen:</p>'
+        . '<div class="rz-tool"><h3>' . gn_img('ghostbot', 22) . ' Auftrag für Grok</h3><p class="muted small">DE + EN, alle festen Schlüssel und harte Grenzen – komplett in Grok einfügen:</p>'
         . '<textarea class="rz-json" readonly aria-label="Auftrag für Grok">' . e(rz18_prompt()) . '</textarea></div>';
     if ($draft) {
-        echo '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln"><h3>👁 Vorschau (nicht gespeichert)</h3><ol class="rz-list">';
+        echo '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln"><h3>' . gn_img('transparenz', 22) . ' Vorschau (nicht gespeichert)</h3><ol class="rz-list">';
         foreach ((array)$draft['texts'] as $k => $t) {
             [, , $ic, $ti] = RZ_18_KEYS[$k];
             echo '<li><span class="rz-key">' . e($k) . '</span> <strong>' . e($ic . ' ' . $ti) . '</strong>: ' . ($t === '' ? '<span class="rz-ph">' . e(rz18_placeholder($k)) . '</span>' : nl2br(e($t), false)) . '</li>';
         }
-        echo '<li><strong>🛑 ' . e(RZ_18_SCHUTZ_TITEL) . '</strong>: ' . e(RZ_18_SCHUTZ) . ' <span class="muted small">(per Code)</span></li></ol>'
+        echo '<li><strong>' . gn_ui('stopp') . ' ' . e(RZ_18_SCHUTZ_TITEL) . '</strong>: ' . e(RZ_18_SCHUTZ) . ' <span class="muted small">(per Code)</span></li></ol>'
             . '<p>' . rz_step_html($me) . ' <button class="btn btn-gold" name="action" value="rz18_save">Speichern</button></p></form>';
     }
-    echo '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln"><h3>🌐 18+-Übersetzung einfügen (JSON)</h3>'
+    echo '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln"><h3>' . gn_img('domains', 22) . ' 18+-Übersetzung einfügen (JSON)</h3>'
         . '<p class="muted small">Englisch, Französisch, Japanisch – Text je fester Schlüssel; Überschriften und Schutzsatz übersetzt der Code. Fehlt eine Übersetzung, steht der deutsche Text. '
-        . 'Geht nur an regeln18.php und den 18+-Bereich des GhostBot (GhostStrip und die 🔞-Räume von GhostChat bleiben deutsch).</p>'
+        . 'Geht nur an regeln18.php und den 18+-Bereich des GhostBot (GhostStrip und die-Räume von GhostChat bleiben deutsch).</p>'
         . rz_tr_stand_html(rz_tr_stand(true))
         . rz_tr_form_html('rz18tr_check', 'rz18tr-json', 'JSON: {"a18_alter": "…", …} oder { "en": {…}, "fr": {…}, "ja": {…} }', rz_step_html($me)) . '</form>'
-        . '<div class="rz-tool"><h3>🤖 Übersetzungs-Auftrag für Grok</h3><p class="muted small">Mit den harten Grenzen und den aktuellen deutschen Texten:</p>' . rz_tr_prompts_html('rz18_prompt', 'Auftrag') . '</div>';
+        . '<div class="rz-tool"><h3>' . gn_img('ghostbot', 22) . ' Übersetzungs-Auftrag für Grok</h3><p class="muted small">Mit den harten Grenzen und den aktuellen deutschen Texten:</p>' . rz_tr_prompts_html('rz18_prompt', 'Auftrag') . '</div>';
     if ($trd) {
         $src = rz18_tr_source();
-        echo '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln"><h3>👁 18+-Übersetzung – Vorschau (nicht gespeichert)</h3>';
+        echo '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln"><h3>' . gn_img('transparenz', 22) . ' 18+-Übersetzung – Vorschau (nicht gespeichert)</h3>';
         foreach ((array)$trd['data'] as $l => $vals) {
             $li = array_search($l, RZ_TR_SPRACHEN, true);
             echo '<h4 class="small">' . e(RZ_SPRACHEN[$l][1] . ' ' . RZ_SPRACHEN[$l][0]) . '</h4><ol class="rz-list">';
             foreach ($vals as $k => $v) echo '<li><span class="rz-key">' . e($k) . '</span> <strong lang="' . e($l) . '">' . e(RZ_18_KEYS[$k][2] . ' ' . (RZ_18_TITEL_TR[$k][$li] ?? '')) . '</strong>: '
                 . ($v === null ? '<em class="muted">wird entfernt (Deutsch)</em>' : '<span lang="' . e($l) . '">' . nl2br(e($v), false) . '</span>' . (($src[$k] ?? '') === '' ? ' <span class="muted small">(noch kein deutscher Text – erscheint erst, wenn es ihn gibt)</span>' : '')) . '</li>';
-            echo '<li><strong lang="' . e($l) . '">🛑 ' . e(RZ_18_SCHUTZ_TITEL_TR[$l]) . '</strong>: <span lang="' . e($l) . '">' . e(RZ_18_SCHUTZ_TR[$l]) . '</span> <span class="muted small">(per Code)</span></li></ol>';
+            echo '<li><strong lang="' . e($l) . '">' . e(RZ_18_SCHUTZ_TITEL_TR[$l]) . '</strong>: <span lang="' . e($l) . '">' . e(RZ_18_SCHUTZ_TR[$l]) . '</span> <span class="muted small">(per Code)</span></li></ol>';
         }
         echo '<p>' . rz_step_html($me) . ' <button class="btn btn-gold" name="action" value="rz18tr_save">Übersetzung speichern</button></p></form>';
     }
@@ -355,11 +355,11 @@ function rz18_view(array $me): void {
 function rz_sub_view(string $a, string $d, string $b, ?array $me): void {
     $r18 = rz_is_18($b);
     $owner = rz18_may_view($me);
-    $titles = ['json' => '{ } JSON', 'editor' => '✎ Regel-Editor', 'fassungen' => '🕘 Fassungen'];
+    $titles = ['json' => '{ } JSON', 'editor' => '✎ Regel-Editor', 'fassungen' => 'Fassungen'];
     $deny = '';
-    if ($r18 && !$owner) $deny = '🔞-Regeln bearbeitet und verteilt nur die Besitzerin bzw. RootAdmin – mit 2FA-Anmeldung und eigenem Verified 18+.';
-    elseif ($r18 && rz_panic()) $deny = '🔞 Not-Aus ist an – 18+-Regeln sind gesperrt, bis die Besitzerin ihn aufhebt.';
-    elseif (!$r18 && !rz_may_sfw($me)) $deny = 'Dafür fehlt das Recht „📜 Regeln“ (rules.manage).';
+    if ($r18 && !$owner) $deny = '-Regeln bearbeitet und verteilt nur die Besitzerin bzw. RootAdmin – mit 2FA-Anmeldung und eigenem Verified 18+.';
+    elseif ($r18 && rz_panic()) $deny = 'Not-Aus ist an – 18+-Regeln sind gesperrt, bis die Besitzerin ihn aufhebt.';
+    elseif (!$r18 && !rz_may_sfw($me)) $deny = 'Dafür fehlt das Recht „Regeln“ (rules.manage).';
     // Der Editor ist selbst das Raster (Formular = grid2): so liegen die Karten direkt im Raster – sz-m = 2 nebeneinander
     $form = $a === 'editor' && $deny === '';
     echo $form ? '<form method="POST" class="grid2 rz-wrap rz-form" data-rz-editor data-rz-list data-rz-max="' . RZ_MAX_ITEMS . '">' . rz_form_head('editor', $d, $b) : '<div class="grid2 rz-wrap">';
@@ -387,19 +387,19 @@ function rz_json_view(string $d, string $b, array $me): void {
     echo '<div class="panel sz-m rz-json-card"><div class="panel-title"><span>// 1 · Aktuelle Fassung</span></div>'
         . '<p class="muted small">Alle Sprachen in einem JSON. Kopieren, in Grok/Claude/Editor ändern oder übersetzen lassen, unten wieder einfügen.</p>'
         . '<label class="field" for="rzj-export">JSON (nur lesen)</label><textarea id="rzj-export" class="rz-json" readonly rows="14">' . e($exp) . '</textarea>'
-        . '<p><button type="button" class="btn" data-act="rz-copy" data-target="rzj-export">📋 Aktuelle Fassung als JSON kopieren</button> <span class="muted small" data-rz-status role="status" aria-live="polite"></span></p></div>';
+        . '<p><button type="button" class="btn" data-act="rz-copy" data-target="rzj-export">Aktuelle Fassung als JSON kopieren</button> <span class="muted small" data-rz-status role="status" aria-live="polite"></span></p></div>';
     echo '<form method="POST" class="panel sz-m rz-json-card">' . rz_form_head('json', $d, $b) . '<div class="panel-title"><span>// 2 · JSON einfügen</span></div>'
         . '<p class="muted small">Prüfen zeigt zuerst nur eine Vorschau – gespeichert wird erst im nächsten Schritt.</p>'
         . '<label class="field" for="rzj-in">Geändertes JSON</label><textarea id="rzj-in" class="rz-json" name="json" rows="14" maxlength="' . RZ_MAX_JSON_TR . '" placeholder="{ &quot;de&quot;: [ … ], &quot;en&quot;: { … } }"></textarea>'
         . '<p>' . ($r18 ? rz_step_html($me) . ' ' : '') . '<button class="btn" name="action" value="rzj_check">Prüfen &amp; Vorschau</button></p></form>';
     if ($draft) {
         $data = (array)$draft['data']; $sum = rz_json_summary($data);
-        $lab = ['neu' => '🆕 neu', 'geaendert' => '✎ geändert', 'gleich' => '= gleich'];
+        $lab = ['neu' => 'neu', 'geaendert' => '✎ geändert', 'gleich' => '= gleich'];
         echo '<form method="POST" class="panel sz-xl" id="rzj-vorschau">' . rz_form_head('json', $d, $b) . '<div class="panel-title"><span>// 3 · Vorschau (nicht gespeichert)</span></div>';
         if ($b === 'sfw') echo '<input type="hidden" name="vorschau" value="' . e($draft['vorschau'] ?? '') . '">';
         if ($sum['de'] !== null) {
             $x = $sum['de'];
-            echo '<h3 class="small">🇩🇪 Deutsch – ' . $x['neu'] . ' neu, ' . $x['geaendert'] . ' geändert, ' . $x['gleich'] . ' gleich' . ($x['entfernt'] ? ', <strong>' . $x['entfernt'] . ' entfernt</strong>' : '') . ($x['reihenfolge'] ? ', Reihenfolge geändert' : '') . ($x['neu'] + $x['geaendert'] + $x['entfernt'] === 0 && !$x['reihenfolge'] ? ' – keine neue Fassung' : ' → neue Fassung') . '</h3><ol class="rz-list">';
+            echo '<h3 class="small">Deutsch – ' . $x['neu'] . ' neu, ' . $x['geaendert'] . ' geändert, ' . $x['gleich'] . ' gleich' . ($x['entfernt'] ? ', <strong>' . $x['entfernt'] . ' entfernt</strong>' : '') . ($x['reihenfolge'] ? ', Reihenfolge geändert' : '') . ($x['neu'] + $x['geaendert'] + $x['entfernt'] === 0 && !$x['reihenfolge'] ? ' – keine neue Fassung' : ' → neue Fassung') . '</h3><ol class="rz-list">';
             foreach ($x['zeilen'] as [$st, $ic, $ti, $tx, $key]) echo '<li><span class="badge ' . ($st === 'gleich' ? '' : 'gold') . '">' . e($lab[$st]) . '</span> ' . ($key !== '' ? '<span class="rz-key">' . e($key) . '</span> ' : '')
                 . '<strong>' . e(trim($ic . ' ' . $ti)) . '</strong>' . ($ti !== '' ? ': ' : '') . ($tx === '' ? '<span class="rz-ph">' . e($r18 ? rz18_placeholder($key) : '') . '</span>' : e(mb_strlen($tx) > 160 ? mb_substr($tx, 0, 160) . '…' : $tx)) . '</li>';
             echo '</ol>';
@@ -410,7 +410,7 @@ function rz_json_view(string $d, string $b, array $me): void {
     // Format-Hilfe
     if ($r18) $ex = ['dienst' => $d, 'bereich' => $b, 'de' => [array_key_first(array_filter(RZ_18_KEYS, fn($k) => $k[0] === $d && $k[1] === $b)) => 'Text …'], 'en' => ['…' => 'Text …']];
     else $ex = ['dienst' => $d, 'bereich' => 'sfw', 'de' => [['id' => 'r1', 'symbol' => '🤝', 'titel' => 'Respekt', 'text' => 'Sei freundlich …', 'hinweis' => ''], ['symbol' => '🚫', 'titel' => 'Neue Regel (ohne id)', 'text' => '…']], 'en' => ['r1' => ['titel' => 'Respect', 'text' => 'Be kind …', 'hinweis' => '']]];
-    echo '<div class="panel sz-xl"><details><summary class="rz-sum">ℹ Format</summary><ul class="small">'
+    echo '<div class="panel sz-xl"><details><summary class="rz-sum">' . gn_img('m-quellen', 22) . ' Format</summary><ul class="small">'
         . ($r18 ? '<li><code>de</code>: Objekt <code>{ "schlüssel": "Text" }</code> – nur die festen Schlüssel dieses Satzes; Überschriften und Schutzsatz setzt der Code. <code>en</code>, <code>fr</code>, <code>ja</code> genauso.</li>'
             : '<li><code>de</code>: Liste der Regeln in der gewünschten Reihenfolge (oder Objekt <code>{ "r1": {…} }</code>). <code>id</code> (r1, r2 …) hält Übersetzungen an ihrer Regel – eine neue Regel hat keine <code>id</code>. Fehlt eine Regel in der Liste, wird sie entfernt.</li>'
             . '<li><code>en</code>, <code>fr</code>, <code>ja</code>: <code>{ "r1": {"titel", "text", "hinweis"} }</code>; alles leer = Übersetzung entfernen; fehlende Regeln bleiben unverändert.</li>')
@@ -427,7 +427,7 @@ function rz_rule_card(string $d, $i, array $it, int $num): string {
         . '<div class="rz-act" role="group" aria-label="Regel bewegen oder löschen">'
         . '<button type="button" class="btn btn-sm rz-ib" data-act="rz-up" data-rz-lab="nach oben" aria-label="Regel ' . $num . ' nach oben" title="Nach oben">↑</button>'
         . '<button type="button" class="btn btn-sm rz-ib" data-act="rz-down" data-rz-lab="nach unten" aria-label="Regel ' . $num . ' nach unten" title="Nach unten">↓</button>'
-        . '<button type="button" class="btn btn-sm btn-danger rz-ib" data-act="rz-del" data-rz-lab="löschen" aria-label="Regel ' . $num . ' löschen" title="Regel löschen">🗑</button></div></div>'
+        . '<button type="button" class="btn btn-sm btn-danger rz-ib" data-act="rz-del" data-rz-lab="löschen" aria-label="Regel ' . $num . ' löschen" title="Regel löschen"></button></div></div>'
         . '<div class="rz-body"><div class="rz-f"><label class="field" for="' . $id . '-x">Text</label><textarea id="' . $id . '-x" name="r_text[' . $i . ']" rows="2" maxlength="' . RZ_MAX_TEXT . '" data-rz-grow>' . e($it['text']) . '</textarea></div>'
         . '<details class="rz-hint"' . ($it['hint'] !== '' ? ' open' : '') . '><summary>＋ Hinweis</summary><label class="field" for="' . $id . '-h">Hinweis (optional)</label>'
         . '<textarea id="' . $id . '-h" name="r_hint[' . $i . ']" rows="1" maxlength="' . RZ_MAX_HINT . '" data-rz-grow>' . e($it['hint']) . '</textarea></details></div></div>';
@@ -448,7 +448,7 @@ function rz_editor_view(string $d, string $b, array $me): void {
         return;
     }
     $set = rz_set($d, 'sfw');
-    echo '<div class="panel sz-xl rz-listpanel"><div class="panel-title"><span>// 📜 Regeln (<span data-rz-count>' . count($set['items']) . '</span>)</span>'
+    echo '<div class="panel sz-xl rz-listpanel"><div class="panel-title"><span>// Regeln (<span data-rz-count>' . count($set['items']) . '</span>)</span>'
         . '<button type="button" class="btn btn-sm" data-act="rz-compact" aria-pressed="false">☰ Nur Titel zeigen</button></div>'
         . '<p class="muted small">' . ($d === 'allgemein' ? 'Gilt für alle Dienste und steht überall zuerst. ' : 'Kommt bei ' . e(RZ_DIENSTE[$d][1]) . ' nach dem allgemeinen Teil. ') . 'Reihenfolge mit ↑ ↓ ändern. Gespeichert wird erst mit „Speichern“ (neue Fassung).</p>'
         . '<span class="muted small" data-rz-status role="status" aria-live="polite"></span></div>';
