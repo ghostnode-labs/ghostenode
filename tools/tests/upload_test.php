@@ -265,7 +265,7 @@ foreach (['Upload hochgeladen', 'Upload gelöscht', 'Upload gemeldet', 'Upload a
 $sx = upl_stats();
 t($sx['files'] >= 5 && $sx['bytes'] > 0 && $sx['users'] >= 3 && $sx['deleted'] >= 1, 'Statistik: Dateien, Speicher, Konten, gelöscht');
 $exp = upl_export_user($U['ann']);
-t(count($exp) === 3 && !str_contains(json_encode($exp), 'ip') && str_starts_with($exp[0]['file'], 'https://up.gn.example.test/'), 'Export: eigene Uploads mit Links, ohne IP');
+t(count($exp) === 3 && array_unique(array_map(fn($x) => implode(',', array_keys($x)), $exp)) === ['id,file,viewer,name,type,bytes,uploaded,expires,status'] && !preg_match('/\b\d{1,3}(\.\d{1,3}){2,3}\b/', json_encode($exp)) && str_starts_with($exp[0]['file'], 'https://up.gn.example.test/'), 'Export: eigene Uploads mit Links, ohne IP');
 upl_delete_user($U['ann']);
 t(upl_list_user($U['ann']) === [] && is_file(upl_path('g', $id)) && !is_file(upl_path('f', $id, 'png')) && (int)$db->query('SELECT COUNT(*) FROM upload_files WHERE user_id = ' . $U['ann'])->fetchColumn() === 0, 'Kontolöschung: alle Dateien weg (410), Zeilen vom Konto gelöst');
 // ---------- Ablauf und Aufräumen ----------
