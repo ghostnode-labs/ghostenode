@@ -237,7 +237,7 @@
             return list.reduce(function (p, s) {
                 return p.then(function () { return C.shareOpen(s.data, s.kind, priv, myPub, s.pub); }).then(function (d) {
                     var items = d && d.items && typeof d.items === 'object' ? d.items : {};
-                    out.appendChild(el('li', { class: 'g18-small' }, s.kind === 'paar' ? '💞 Für dich als Paar' : '👥 Für Freunde'));
+                    out.appendChild(el('li', { class: 'g18-small' }, s.kind === 'paar' ? '💞 Für dich als Paar' : 'Für Freunde'));
                     Object.keys(items).forEach(function (id) {
                         if (!names[id]) return;   // unbekannt oder 18++ ohne 18++: nicht anzeigen
                         if (s.kind !== 'paar' && (items[id] || {}).l === 'nein') return;   // harte Grenzen nur aus dem Paar-Block (ältere Blöcke)

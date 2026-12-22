@@ -39,17 +39,17 @@
         if (pop) pop.parentNode && pop.parentNode.removeChild(pop);
         pop = document.createElement('div');
         pop.className = 'tr-pop';
-        pop.innerHTML = '<div class="tr-head">🌐 Übersetzung <select class="tr-lang"></select><button type="button" class="tr-x" title="Schließen">×</button></div><div class="tr-src">' + esc(text.slice(0, 400)) + (text.length > 400 ? ' …' : '')
-            + '</div><div class="tr-out">⏳ übersetze …</div><div class="tr-foot"><span class="tr-by"></span><button type="button" class="btn btn-sm tr-copy">⧉ Kopieren</button></div>';
+        pop.innerHTML = '<div class="tr-head">Übersetzung <select class="tr-lang"></select><button type="button" class="tr-x" title="Schließen">×</button></div><div class="tr-src">' + esc(text.slice(0, 400)) + (text.length > 400 ? ' …' : '')
+            + '</div><div class="tr-out">übersetze …</div><div class="tr-foot"><span class="tr-by"></span><button type="button" class="btn btn-sm tr-copy">⧉ Kopieren</button></div>';
         document.body.append(pop);
         pop.style.left = Math.max(8, Math.min(x, window.scrollX + document.documentElement.clientWidth - 380)) + 'px';
         pop.style.top = (y + 12) + 'px';
         const run = target => {
-            pop.querySelector('.tr-out').textContent = '⏳ übersetze …';
+            pop.querySelector('.tr-out').textContent = 'übersetze …';
             api('translate', { text, target }).then(r => {
                 pop.querySelector('.tr-out').textContent = r.text;
                 pop.querySelector('.tr-by').textContent = (r.provider === 'deepl' ? 'DeepL' : 'Google') + (r.detected ? ' · aus ' + r.detected : '');
-            }).catch(e => { pop.querySelector('.tr-out').innerHTML = '<span class="nx-bad">⚠ ' + esc(e.message) + '</span>'; });
+            }).catch(e => { pop.querySelector('.tr-out').innerHTML = '<span class="nx-bad">' + gnUi('warnung') + ' ' + esc(e.message) + '</span>'; });
         };
         status().then(() => {
             const sel = pop.querySelector('.tr-lang');
@@ -103,8 +103,8 @@
                 + '<label class="field">Was in die Chatbox kommt</label><select name="chat_mode"><option value="only">nur die Übersetzung</option><option value="both"' + (p.chat_mode === 'both' ? ' selected' : '') + '>Original / Übersetzung</option><option value="both_nl"' + (p.chat_mode === 'both_nl' ? ' selected' : '') + '>Original und Übersetzung in zwei Zeilen</option></select>'
                 + '<label class="field">Texte in VRC Nexus übersetzen nach</label><select name="ui_target">' + langOpts(p.ui_target || 'DE') + '</select>'
                 + '<label class="vx-auto"><input type="checkbox" name="chat_default"' + (p.chat_default ? ' checked' : '') + '> Chatbox-Nachrichten standardmäßig übersetzen</label>'
-                + '<label class="vx-auto"><input type="checkbox" name="select_button"' + (p.select_button !== false ? ' checked' : '') + '> 🌐-Knopf beim Markieren von Text (sonst nur Alt+T)</label>'
-                + '</form><p class="vx-small">Tipp: Text irgendwo markieren → 🌐 klicken oder <kbd>Alt</kbd>+<kbd>T</kbd>.</p>';
+                + '<label class="vx-auto"><input type="checkbox" name="select_button"' + (p.select_button !== false ? ' checked' : '') + '>-Knopf beim Markieren von Text (sonst nur Alt+T)</label>'
+                + '</form><p class="vx-small">Tipp: Text irgendwo markieren → klicken oder <kbd>Alt</kbd>+<kbd>T</kbd>.</p>';
             box.querySelector('.tr-prefs').addEventListener('change', e => {
                 const f = e.currentTarget, d = {};
                 ['provider', 'chat_target', 'chat_mode', 'ui_target'].forEach(k => { d[k] = f[k].value; });
@@ -122,7 +122,7 @@
         });
     }
     function keyRow(id, name, masked, hint) {
-        return '<div class="tr-key"><b>' + esc(name) + '</b> ' + (masked ? '<span class="nx-ok">✔ ' + esc(masked) + '</span>' : '<span class="vx-small">kein Schlüssel</span>')
+        return '<div class="tr-key"><b>' + esc(name) + '</b> ' + (masked ? '<span class="nx-ok">' + gnUi('ok') + ' ' + esc(masked) + '</span>' : '<span class="vx-small">kein Schlüssel</span>')
             + '<div class="nx-row"><input type="password" data-trkey="' + id + '" placeholder="' + (masked ? 'neuen Schlüssel eintragen …' : 'Schlüssel einfügen …') + '" autocomplete="off" style="flex:1;min-width:200px">'
             + '<button type="button" class="btn btn-sm btn-gold" data-trsave="' + id + '">Speichern</button>'
             + (masked ? '<button type="button" class="btn btn-sm" data-trtest="' + id + '">Testen</button><button type="button" class="btn btn-sm btn-danger" data-trsave="' + id + '" data-del="1">Entfernen</button>' : '')
@@ -142,12 +142,12 @@
         const extra = document.createElement('div');
         extra.className = 'tr-chat';
         extra.innerHTML = '<div class="tr-emoji">' + EMOJI.map(e => '<button type="button" data-emo="' + esc(e) + '">' + esc(e) + '</button>').join('') + '</div>'
-            + '<div class="nc-row"><label class="check small"><input type="checkbox" name="translate"> 🌐 übersetzen nach</label><select name="target" class="tr-target"></select>'
-            + '<button type="button" class="btn btn-sm tr-preview" title="Übersetzung vorab ansehen">👁 Vorschau</button></div>'
+            + '<div class="nc-row"><label class="check small"><input type="checkbox" name="translate"> übersetzen nach</label><select name="target" class="tr-target"></select>'
+            + '<button type="button" class="btn btn-sm tr-preview" title="Übersetzung vorab ansehen">Vorschau</button></div>'
             + '<div class="nc-row"><label class="check small"><input type="checkbox" name="split" checked> lange Nachrichten aufteilen</label>'
             + '<label class="check small"><input type="checkbox" name="autotyping" checked> Tipp-Anzeige beim Schreiben</label>'
             + '<label class="small">senden</label><select name="delay"><option value="0">sofort</option><option value="10">in 10 s</option><option value="30">in 30 s</option><option value="60">in 1 min</option><option value="300">in 5 min</option><option value="900">in 15 min</option></select>'
-            + '<button type="button" class="btn btn-sm" data-clear title="Chatbox in VRChat leeren">🧹 Chatbox leeren</button></div>'
+            + '<button type="button" class="btn btn-sm" data-clear title="Chatbox in VRChat leeren">Chatbox leeren</button></div>'
             + '<div class="tr-out vx-small" hidden></div><div class="tr-hist"></div>';
         chat.querySelector('.nc-row').before(extra);
         chat.addEventListener('click', e => {
@@ -158,8 +158,8 @@
             if (e.target.closest('[data-clear]')) send({ kind: 'chatbox', clear: '1', text: ' ' }).then(() => toast('Chatbox geleert.'));
             if (e.target.closest('.tr-preview')) {
                 const out = extra.querySelector('.tr-out');
-                out.hidden = false; out.textContent = '⏳ …';
-                api('translate', { text: ta.value, target: chat.target.value }).then(r => { out.textContent = '🌐 ' + r.text; }).catch(x => { out.textContent = '⚠ ' + x.message; });
+                out.hidden = false; out.textContent = '…';
+                api('translate', { text: ta.value, target: chat.target.value }).then(r => { out.textContent = '' + r.text; }).catch(x => { out.textContent = '' + x.message; });
             }
         });
         // Tipp-Anzeige automatisch

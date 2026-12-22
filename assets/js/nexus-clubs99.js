@@ -8,13 +8,13 @@
     const $ = (s, r) => (r || document).querySelector(s);
     const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
     const https = u => /^https:\/\/[^\s"'<>]+$/.test(String(u || ''));
-    const TABS = { chat99: '💬 Chat', plan99: '✅ Planung', stage99: '🎤 Bühne', pts99: '⭐ Punkte', goal99: '🎯 Ziele' };
+    const TABS = { chat99: 'Chat', plan99: 'Planung', stage99: 'Bühne', pts99: 'Punkte', goal99: 'Ziele' };
     let timer = null;
     const stop = () => { if (timer) clearInterval(timer); timer = null; };
     const dt = ts => new Date(ts * 1000).toLocaleString(undefined, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
     function bar(g) {
-        return '<div class="cl-goal"><b>🎯 ' + esc(g.title) + '</b>'
+        return '<div class="cl-goal"><b>' + gnUi('ziel') + ' ' + esc(g.title) + '</b>'
             + (g.target > 0 ? '<div class="cl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + g.percent + '"><i style="width:' + g.percent + '%"></i></div>'
                 + '<div class="nw-muted">' + g.current + ' / ' + g.target + ' ' + esc(g.unit) + ' (' + g.percent + ' %) · ' + esc(T('vom Club von Hand gepflegt')) + '</div>' : '')
             + (https(g.url) ? '<div><a href="' + esc(g.url) + '" target="_blank" rel="noopener noreferrer">↗ ' + esc(g.host || g.url) + '</a> <span class="nw-muted">' + esc(T('Externe Seite des Clubs – keine Zahlung über GhostNode, keine Provision.')) + '</span></div>' : '') + '</div>';
@@ -42,12 +42,12 @@
     function chat(pane, x) {
         const { call, slug, toast, fail } = x;
         call('chat', { club: slug }).then(r => {
-            let h = '<div class="nw-card"><h3>💬 ' + esc(T('Club-Chat')) + '</h3>';
+            let h = '<div class="nw-card"><h3>' + gnUi('chat') + ' ' + esc(T('Club-Chat')) + '</h3>';
             if (!r.linked) h += '<p class="nw-muted">' + esc(T('Für diesen Club ist noch kein Chat-Raum verknüpft.')) + '</p>';
             else if (!r.space) h += '<p class="nw-muted">' + esc(T('Der verknüpfte Chat-Raum ist nicht mehr verfügbar.')) + '</p>';
             else if (!r.member) h += '<p>' + esc(T('Der Club-Chat liegt im Raum')) + ' <b>' + esc(r.space.name) + '</b>. ' + esc(T('Tritt dem Raum unter Community → Chaträume bei, um mitzulesen.')) + '</p>';
             else h += '<p class="nw-muted">' + esc(T('Raum')) + ': <b>' + esc(r.space.name) + '</b></p>'
-                + (r.rooms.length ? r.rooms.map(c => '<div class="nw-row"><b># ' + esc(c.name) + '</b>' + (c.enc ? ' <span class="nw-muted">🔒</span>' : '') + (c.mention ? ' <span class="nw-muted">@</span>' : c.unread ? ' <span class="nw-muted">(' + c.unread + ')</span>' : '')
+                + (r.rooms.length ? r.rooms.map(c => '<div class="nw-row"><b># ' + esc(c.name) + '</b>' + (c.enc ? ' <span class="nw-muted">' + gnUi('schloss') + '</span>' : '') + (c.mention ? ' <span class="nw-muted">@</span>' : c.unread ? ' <span class="nw-muted">(' + c.unread + ')</span>' : '')
                     + '<span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-open="' + c.id + '" data-srv="' + r.space.id + '">' + esc(T('Im Chat öffnen')) + '</button></div>').join('') : '<span class="nw-muted">' + esc(T('Keine Kanäle sichtbar.')) + '</span>');
             if (r.can_link) h += '<div class="nw-row" style="margin-top:10px"><input data-sp maxlength="40" placeholder="' + esc(T('Adresse deines Chat-Raums (leer = lösen)')) + '" style="flex:1;min-width:160px" value="' + esc(r.space ? r.space.slug : '') + '"><button type="button" class="btn btn-sm" data-link>' + esc(T('Verknüpfen')) + '</button></div>'
                 + '<div class="nw-muted">' + esc(T('Nur der Raum, der dir selbst gehört. Wer den Raum nicht sehen darf, sieht hier nichts.')) + '</div>';
@@ -66,14 +66,14 @@
         const { call, d, slug, toast, fail } = x;
         let ev = 0;
         const opts = '<option value="0">' + esc(T('Ganzer Club')) + '</option>' + (d.events || []).map(e => '<option value="' + e.id + '">' + esc(e.title) + ' · ' + esc(dt(e.starts)) + '</option>').join('');
-        pane.innerHTML = '<div class="nw-card"><div class="nw-row"><h3 style="margin:0">✅ ' + esc(T('Gemeinsame Planung')) + '</h3><span class="sp"></span><select data-ev aria-label="' + esc(T('Liste')) + '">' + opts + '</select></div><div data-list></div>'
+        pane.innerHTML = '<div class="nw-card"><div class="nw-row"><h3 style="margin:0">' + gnUi('ok') + ' ' + esc(T('Gemeinsame Planung')) + '</h3><span class="sp"></span><select data-ev aria-label="' + esc(T('Liste')) + '">' + opts + '</select></div><div data-list></div>'
             + '<div class="nw-row" style="margin-top:10px"><input data-nt maxlength="120" placeholder="' + esc(T('Neue Aufgabe …')) + '" style="flex:1;min-width:160px"><label class="cl-chk"><input type="checkbox" data-me> ' + esc(T('Ich übernehme sie')) + '</label><button type="button" class="btn btn-sm btn-gold" data-add>' + esc(T('Hinzufügen')) + '</button></div></div>';
         const draw = r => {
             $('[data-list]', pane).innerHTML = (r.total ? '<div class="nw-muted">' + r.done + ' / ' + r.total + ' ' + esc(T('erledigt')) + '</div>' : '<div class="nw-muted">' + esc(T('Noch keine Aufgaben.')) + '</div>')
                 + r.items.map(i => '<div class="nw-row cl-task" data-id="' + i.id + '"><label class="cl-chk"><input type="checkbox" data-done' + (i.done ? ' checked' : '') + '> <span' + (i.done ? ' style="text-decoration:line-through"' : '') + '>' + esc(i.title) + '</span></label>'
-                    + '<span class="sp"></span><span class="nw-muted">' + (i.assignee ? '👤 ' + esc(i.assignee_name || i.assignee) : '') + '</span>'
+                    + '<span class="sp"></span><span class="nw-muted">' + (i.assignee ? '' + esc(i.assignee_name || i.assignee) : '') + '</span>'
                     + (i.mine ? '<button type="button" class="btn btn-sm" data-free>' + esc(T('Abgeben')) + '</button>' : !i.assignee ? '<button type="button" class="btn btn-sm" data-take>' + esc(T('Übernehmen')) + '</button>' : '')
-                    + (r.staff || i.own ? '<button type="button" class="btn btn-sm" data-del aria-label="' + esc(T('Löschen')) + '">🗑</button>' : '') + '</div>').join('');
+                    + (r.staff || i.own ? '<button type="button" class="btn btn-sm" data-del aria-label="' + esc(T('Löschen')) + '"></button>' : '') + '</div>').join('');
             $$('.cl-task', pane).forEach(el => { const id = +el.dataset.id;
                 $('[data-done]', el).onchange = e => call('task_set', { club: slug, id, done: e.target.checked ? 1 : 0 }).then(draw).catch(fail);
                 const tk = $('[data-take]', el); if (tk) tk.onclick = () => call('task_set', { club: slug, id, assignee: 'me' }).then(draw).catch(fail);
@@ -83,7 +83,7 @@
         const load = () => call('task_list', { club: slug, event: ev }).then(draw).catch(fail);
         $('[data-ev]', pane).onchange = e => { ev = +e.target.value; load(); };
         $('[data-add]', pane).onclick = () => { const i = $('[data-nt]', pane); call('task_add', { club: slug, event: ev, title: i.value, assignee: $('[data-me]', pane).checked ? 'me' : '' }).then(r => { i.value = ''; toast(r.msg); draw(r); }).catch(fail); };
-        if (d.plan && d.plan.board && https(d.plan.board)) pane.insertAdjacentHTML('beforeend', '<div class="nw-muted" style="margin-top:6px">📋 <a href="' + esc(d.plan.board) + '" target="_blank" rel="noopener noreferrer">' + esc(T('Planungs-Board öffnen')) + ' ↗</a></div>');
+        if (d.plan && d.plan.board && https(d.plan.board)) pane.insertAdjacentHTML('beforeend', '<div class="nw-muted" style="margin-top:6px"><a href="' + esc(d.plan.board) + '" target="_blank" rel="noopener noreferrer">' + esc(T('Planungs-Board öffnen')) + ' ↗</a></div>');
         load();
     }
 
@@ -93,19 +93,19 @@
         const list = (d.events || []).filter(e => e.status === 'active');
         if (!list.length) { pane.innerHTML = '<div class="nw-card nw-muted">' + esc(T('Die Bühne gehört zu einem Event – lege zuerst ein Event an.')) + '</div>'; return; }
         let ev = list[0].id;
-        pane.innerHTML = '<div class="nw-card"><div class="nw-row"><h3 style="margin:0">🎤 ' + esc(T('Bühnen-Modus')) + '</h3><span class="sp"></span><select data-ev aria-label="Event">' + list.map(e => '<option value="' + e.id + '">' + esc(e.title) + ' · ' + esc(dt(e.starts)) + '</option>').join('') + '</select></div><div data-st></div></div>';
+        pane.innerHTML = '<div class="nw-card"><div class="nw-row"><h3 style="margin:0">' + gnUi('mikrofon') + ' ' + esc(T('Bühnen-Modus')) + '</h3><span class="sp"></span><select data-ev aria-label="Event">' + list.map(e => '<option value="' + e.id + '">' + esc(e.title) + ' · ' + esc(dt(e.starts)) + '</option>').join('') + '</select></div><div data-st></div></div>';
         const act = (a, extra) => call(a, Object.assign({ club: slug, event: ev }, extra || {})).then(r => { if (r.msg) toast(r.msg); draw(r); }).catch(fail);
         const draw = r => {
             const mine = r.mine || {};
             let h = '<p class="nw-muted">' + esc(T('Sprecher reden, Zuhörer sind stumm. Wer etwas sagen möchte, hebt die Hand – die Leitung gibt das Wort. Das ist eine Absprache im Club; der Sprachserver erzwingt die Stummschaltung nicht.')) + '</p>'
-                + (r.voice ? '<div class="nw-muted">🔊 ' + esc(T('Sprachkanal')) + ': ' + esc(r.voice.name) + '</div>' : '');
-            if (!r.open) h += '<p>' + esc(T('Die Bühne ist geschlossen.')) + '</p>' + (staff ? '<button type="button" class="btn btn-sm btn-gold" data-open>🎤 ' + esc(T('Bühne öffnen')) + '</button>' : '');
+                + (r.voice ? '<div class="nw-muted">' + gnUi('ton') + ' ' + esc(T('Sprachkanal')) + ': ' + esc(r.voice.name) + '</div>' : '');
+            if (!r.open) h += '<p>' + esc(T('Die Bühne ist geschlossen.')) + '</p>' + (staff ? '<button type="button" class="btn btn-sm btn-gold" data-open>' + gnUi('mikrofon') + ' ' + esc(T('Bühne öffnen')) + '</button>' : '');
             else {
-                h += '<div class="nw-row"><b>' + esc(T('Deine Rolle')) + ': ' + (mine.role === 'speaker' ? '🎤 ' + esc(T('Sprecher')) : '👂 ' + esc(T('Zuhörer'))) + '</b><span class="sp"></span>'
-                    + (mine.role !== 'speaker' ? '<button type="button" class="btn btn-sm' + (mine.hand ? '' : ' btn-gold') + '" data-hand="' + (mine.hand ? 0 : 1) + '">' + (mine.hand ? esc(T('Hand senken')) : '✋ ' + esc(T('Hand heben'))) + '</button>' : '')
+                h += '<div class="nw-row"><b>' + esc(T('Deine Rolle')) + ': ' + (mine.role === 'speaker' ? '🎤 ' + esc(T('Sprecher')) : '' + esc(T('Zuhörer'))) + '</b><span class="sp"></span>'
+                    + (mine.role !== 'speaker' ? '<button type="button" class="btn btn-sm' + (mine.hand ? '' : ' btn-gold') + '" data-hand="' + (mine.hand ? 0 : 1) + '">' + (mine.hand ? esc(T('Hand senken')) : '' + esc(T('Hand heben'))) + '</button>' : '')
                     + (staff ? '<button type="button" class="btn btn-sm" data-close>' + esc(T('Bühne schließen')) + '</button>' : '') + '</div>'
-                    + '<h4>🎤 ' + esc(T('Sprecher')) + ' (' + r.speakers.length + ')</h4>' + (r.speakers.length ? r.speakers.map(s => '<div class="nw-row"><span>' + esc(s.name || s.vrc_id) + '</span><span class="sp"></span>' + (staff ? '<button type="button" class="btn btn-sm" data-grant="' + esc(s.vrc_id) + '" data-role="listener">' + esc(T('Wort entziehen')) + '</button>' : '') + '</div>').join('') : '<div class="nw-muted">' + esc(T('Noch niemand (die Leitung spricht immer).')) + '</div>')
-                    + '<h4>✋ ' + esc(T('Hände')) + ' (' + r.hands.length + ')</h4>' + (r.hands.length ? r.hands.map(s => '<div class="nw-row"><span>' + esc(s.name || s.vrc_id) + '</span><span class="sp"></span>' + (staff ? '<button type="button" class="btn btn-sm btn-gold" data-grant="' + esc(s.vrc_id) + '" data-role="speaker">🎤 ' + esc(T('Wort geben')) + '</button>' : '') + '</div>').join('') : '<div class="nw-muted">' + esc(T('Keine Hand oben.')) + '</div>')
+                    + '<h4>' + gnUi('mikrofon') + ' ' + esc(T('Sprecher')) + ' (' + r.speakers.length + ')</h4>' + (r.speakers.length ? r.speakers.map(s => '<div class="nw-row"><span>' + esc(s.name || s.vrc_id) + '</span><span class="sp"></span>' + (staff ? '<button type="button" class="btn btn-sm" data-grant="' + esc(s.vrc_id) + '" data-role="listener">' + esc(T('Wort entziehen')) + '</button>' : '') + '</div>').join('') : '<div class="nw-muted">' + esc(T('Noch niemand (die Leitung spricht immer).')) + '</div>')
+                    + '<h4>✋ ' + esc(T('Hände')) + ' (' + r.hands.length + ')</h4>' + (r.hands.length ? r.hands.map(s => '<div class="nw-row"><span>' + esc(s.name || s.vrc_id) + '</span><span class="sp"></span>' + (staff ? '<button type="button" class="btn btn-sm btn-gold" data-grant="' + esc(s.vrc_id) + '" data-role="speaker">' + esc(T('Wort geben')) + '</button>' : '') + '</div>').join('') : '<div class="nw-muted">' + esc(T('Keine Hand oben.')) + '</div>')
                     + '<div class="nw-muted" style="margin-top:6px">👂 ' + r.listeners + ' ' + esc(T('Zuhörer')) + '</div>';
             }
             const st = $('[data-st]', pane); st.innerHTML = h;
@@ -123,11 +123,11 @@
     function points(pane, x) {
         const { call, slug, toast, fail } = x;
         const draw = r => {
-            let h = '<div class="nw-card"><h3>⭐ ' + esc(T('Anwesenheit & Punkte')) + '</h3><p class="nw-muted">' + esc(T('Freiwillig: Wenn du mitmachst, zählt die Club-Leitung dich beim Einlass mit und du bekommst')) + ' ' + r.points_per_event + ' ' + esc(T('Punkte je Event. Andere Mitglieder mit Opt-in sehen deinen Namen in der Rangliste. Du kannst jederzeit aussteigen – dann werden alle deine Punkte und Anwesenheiten in diesem Club gelöscht.')) + '</p>';
+            let h = '<div class="nw-card"><h3>' + gnUi('stern') + ' ' + esc(T('Anwesenheit & Punkte')) + '</h3><p class="nw-muted">' + esc(T('Freiwillig: Wenn du mitmachst, zählt die Club-Leitung dich beim Einlass mit und du bekommst')) + ' ' + r.points_per_event + ' ' + esc(T('Punkte je Event. Andere Mitglieder mit Opt-in sehen deinen Namen in der Rangliste. Du kannst jederzeit aussteigen – dann werden alle deine Punkte und Anwesenheiten in diesem Club gelöscht.')) + '</p>';
             if (!r.optin) h += '<button type="button" class="btn btn-gold" data-on>' + esc(T('Ich mache mit')) + '</button>';
             else {
                 h += '<div class="nw-row"><b>' + esc(T('Meine Punkte')) + ': ' + r.mine.points + '</b><span class="nw-muted">· ' + r.mine.events + ' ' + esc(T('Events')) + '</span><span class="sp"></span><button type="button" class="btn btn-sm" data-off>' + esc(T('Aussteigen und alles löschen')) + '</button></div>'
-                    + '<h4>🏆 ' + esc(T('Rangliste')) + '</h4>' + (r.board.length ? r.board.map((b, i) => '<div class="nw-row cl-mem"><span>' + (i + 1) + '.</span><b>' + esc(b.name || b.vrc_id) + (b.me ? ' (' + esc(T('du')) + ')' : '') + '</b><span class="sp"></span><span>' + b.points + ' ' + esc(T('Punkte')) + ' · ' + b.events + '</span></div>').join('') : '<div class="nw-muted">' + esc(T('Noch niemand auf der Liste.')) + '</div>');
+                    + '<h4>' + gnUi('pokal') + ' ' + esc(T('Rangliste')) + '</h4>' + (r.board.length ? r.board.map((b, i) => '<div class="nw-row cl-mem"><span>' + (i + 1) + '.</span><b>' + esc(b.name || b.vrc_id) + (b.me ? ' (' + esc(T('du')) + ')' : '') + '</b><span class="sp"></span><span>' + b.points + ' ' + esc(T('Punkte')) + ' · ' + b.events + '</span></div>').join('') : '<div class="nw-muted">' + esc(T('Noch niemand auf der Liste.')) + '</div>');
             }
             pane.innerHTML = h + '</div>';
             const on = $('[data-on]', pane); if (on) on.onclick = () => call('attend_set', { club: slug, on: 1 }).then(r2 => { toast(r2.msg); draw(r2); }).catch(fail);

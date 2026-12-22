@@ -22,7 +22,7 @@
         const it = C.items[key];
         if (!it) return;
         const m = $('#detailModal');
-        $('#dType').textContent = (typeLabel[it.type] || '') + (it.category && it.type === 'event' ? ' · ' + it.category : '') + (it.private ? ' · 🔒 privat' : '') + (it.cancelled ? ' · ABGESAGT' : '');
+        $('#dType').textContent = (typeLabel[it.type] || '') + (it.category && it.type === 'event' ? ' · ' + it.category : '') + (it.private ? ' · privat' : '') + (it.cancelled ? ' · ABGESAGT' : '');
         $('#dTitle').textContent = (it.icon ? it.icon + ' ' : '') + it.title;
         $('#dTitle').classList.toggle('cancelled', !!it.cancelled);
         $('#dTitle').style.setProperty('--dc', it.color);
@@ -35,8 +35,8 @@
                                : 'https://www.openstreetmap.org/search?query=' + encodeURIComponent(it.location);
             rows.push(['Ort', esc(it.location || it.geo.replace(';', ', ')) + ' · <a href="' + esc(map) + '" target="_blank" rel="noopener noreferrer">Karte ↗</a>']);
         }
-        if (it.reminder_label) rows.push(['Erinnerung', '🔔 ' + esc(it.reminder_label)]);
-        if (it.source) rows.push(['Quelle', '📡 Abo „' + esc(it.source.name) + '“' + (it.ext_category ? ' · ' + esc(it.ext_category) : '') + ' – schreibgeschützt']);
+        if (it.reminder_label) rows.push(['Erinnerung', '' + esc(it.reminder_label)]);
+        if (it.source) rows.push(['Quelle', 'Abo „' + esc(it.source.name) + '“' + (it.ext_category ? ' · ' + esc(it.ext_category) : '') + ' – schreibgeschützt']);
         if (it.url) rows.push(['Link', '<a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">' + esc(it.url) + '</a>']);
         if (it.description) rows.push([it.type === 'countdown' ? 'Notiz' : 'Notizen', '<div class="fmt">' + (it.description_html || esc(it.description)) + '</div>']);
         if (it.type === 'countdown') rows.push(['Hinweis', 'Kommt von der Countdown-Seite und wird dort verwaltet.']);
@@ -44,8 +44,8 @@
 
         const a = $('#dActions');
         a.innerHTML = '';
-        if (it.type === 'countdown') a.innerHTML = '<a class="btn btn-sm btn-gold" href="countdown.php">⏳ Zum Countdown</a>';
-        if (it.type === 'event') a.innerHTML = '<a class="btn btn-sm" href="calendar.php?ics_event=' + it.id + '" title="In anderen Kalender übernehmen">📥 .ics</a>';
+        if (it.type === 'countdown') a.innerHTML = '<a class="btn btn-sm btn-gold" href="countdown.php">Zum Countdown</a>';
+        if (it.type === 'event') a.innerHTML = '<a class="btn btn-sm" href="calendar.php?ics_event=' + it.id + '" title="In anderen Kalender übernehmen">.ics</a>';
         if (it.type === 'event' && C.admin && it.source) {
             a.innerHTML += '<button type="button" class="btn btn-sm btn-gold" data-act="dup" title="Als eigenen, bearbeitbaren Termin kopieren">⧉ Als eigenen Termin kopieren</button>';
             a.onclick = e => { if ((e.target.closest('[data-act]') || {}).dataset?.act === 'dup') openForm(Object.assign({}, it, { rec: 'none', recur_byday: '', recur_count: '' }), true); };

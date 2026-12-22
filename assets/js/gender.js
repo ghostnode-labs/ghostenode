@@ -88,7 +88,7 @@
         if (m) { m.remove(); return; }
         m = document.createElement('div');
         m.className = 'gm-menu gm-ui';
-        m.innerHTML = '<b>⚧ Gender-Modus</b>' + Object.entries(MODES).map(([k, [l]]) => '<label><input type="radio" name="gm" value="' + k + '"' + (k === mode ? ' checked' : '') + '> ' + l + '</label>').join('')
+        m.innerHTML = '<b>Gender-Modus</b>' + Object.entries(MODES).map(([k, [l]]) => '<label><input type="radio" name="gm" value="' + k + '"' + (k === mode ? ' checked' : '') + '> ' + l + '</label>').join('')
             + '<small>Gilt für die Texte des Dashboards in diesem Browser. Eigene Inhalte bleiben, wie sie sind.</small>';
         document.body.append(m);
         const r = document.querySelector('.gm-btn').getBoundingClientRect();

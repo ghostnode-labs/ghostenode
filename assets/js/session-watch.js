@@ -19,7 +19,7 @@
             });
             document.body.appendChild(bar);
         }
-        bar.querySelector('span').textContent = '⏱ Du wirst in ' + (left > 60 ? Math.ceil(left / 60) + ' Minuten' : left + ' Sekunden') + ' wegen Inaktivität automatisch abgemeldet.';
+        bar.querySelector('span').textContent = 'Du wirst in ' + (left > 60 ? Math.ceil(left / 60) + ' Minuten' : left + ' Sekunden') + ' wegen Inaktivität automatisch abgemeldet.';
     }
     function hide() { if (bar) { bar.remove(); bar = null; } }
     function out() {

@@ -49,8 +49,8 @@
         const p = pins.map(id => byId[id]).filter(Boolean), r = recent.filter(x => !pins.includes(x.id)).slice(0, 6);
         if (!p.length && !r.length) { mine.innerHTML = ''; return; }
         mine.innerHTML = '<section class="mine">'
-            + (p.length ? '<div class="mine-row"><span class="mine-label">⭐ Angeheftet</span><div class="mine-chips" id="minePins">' + p.map(chip).join('') + '</div></div>' : '')
-            + (r.length ? '<div class="mine-row"><span class="mine-label">🕘 Zuletzt</span><div class="mine-chips">' + r.map(x => chip(byId[x.id]).replace('</a>', '<small>' + ago(x.at) + '</small></a>')).join('') + '</div><button type="button" class="mine-clear" data-clear-recent title="Verlauf leeren">✕</button></div>' : '')
+            + (p.length ? '<div class="mine-row"><span class="mine-label">Angeheftet</span><div class="mine-chips" id="minePins">' + p.map(chip).join('') + '</div></div>' : '')
+            + (r.length ? '<div class="mine-row"><span class="mine-label">Zuletzt</span><div class="mine-chips">' + r.map(x => chip(byId[x.id]).replace('</a>', '<small>' + ago(x.at) + '</small></a>')).join('') + '</div><button type="button" class="mine-clear" data-clear-recent title="Verlauf leeren">✕</button></div>' : '')
             + '</section>';
         // Angeheftete per Ziehen sortieren
         const box = $('#minePins'); let drag = null;

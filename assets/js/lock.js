@@ -126,10 +126,10 @@
         css();
         layer = el('div', { 'class': 'gn-lock', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'gnLockT', 'aria-describedby': 'gnLockD' });
         var box = el('div', { 'class': 'gn-lock-box' });
-        box.appendChild(el('h2', { id: 'gnLockT' }, '🔒 ' + T('Sitzung gesperrt')));
+        box.appendChild(el('h2', { id: 'gnLockT' }, '' + T('Sitzung gesperrt')));
         box.appendChild(el('p', { id: 'gnLockD' }, T('Nach längerer Zeit ohne Aktivität ist diese Sitzung gesperrt – du bist weiter angemeldet, deine Eingaben auf der Seite bleiben erhalten.')));
         if (cfg.pk) {
-            var pkb = el('button', { type: 'button', 'class': 'gl-main' }, '🔑 ' + T('Mit Passkey / Windows Hello entsperren'));
+            var pkb = el('button', { type: 'button', 'class': 'gl-main' }, '' + T('Mit Passkey / Windows Hello entsperren'));
             pkb.addEventListener('click', unlockPasskey);
             box.appendChild(pkb);
         }
@@ -154,7 +154,7 @@
         lo.addEventListener('click', logout);
         out.appendChild(lo);
         if (cfg.panic) {
-            var st = el('button', { type: 'button', 'class': 'gl-stop' }, '🛑 ' + T('Not-Aus (18+ aus)'));
+            var st = el('button', { type: 'button', 'class': 'gl-stop' }, '' + T('Not-Aus (18+ aus)'));
             st.addEventListener('click', panic);
             out.appendChild(st);
         }

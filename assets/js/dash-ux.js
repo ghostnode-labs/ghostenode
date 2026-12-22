@@ -104,7 +104,7 @@
             if (!h) return;
             const el = h.closest('.wg');
             show(el, false); paintTray(); save();
-            toast('„' + el.dataset.name + '“ ausgeblendet – unter 🎛 Anpassen wieder einblenden.');
+            toast('„' + el.dataset.name + '“ ausgeblendet – unter Anpassen wieder einblenden.');
         });
         // Ziehen nur im Anpassen-Modus
         grid.addEventListener('dragstart', e => { const el = e.target.closest && e.target.closest('.wg'); if (!el || !document.body.classList.contains('customizing')) return; drag = el; el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });

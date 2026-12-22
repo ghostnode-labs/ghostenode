@@ -45,7 +45,7 @@
         clear.disabled = !!r.preview || !(r.items || []).length;
         render();
     }
-    function fail(e) { list.textContent = ''; list.setAttribute('aria-busy', 'false'); list.appendChild(el('p', 'gc-err', '⚠ ' + e.message)); }
+    function fail(e) { list.textContent = ''; list.setAttribute('aria-busy', 'false'); list.appendChild(el('p', 'gc-err', '' + e.message)); }
     function load() { return app.api('flog_get', {}).then(apply); }
 
     fields.forEach(function (f) {
@@ -53,7 +53,7 @@
             var k = f.getAttribute('data-fl'), v = f.type === 'checkbox' ? (f.checked ? '1' : '0') : f.value;
             if (k === 'log_on' && v === '0' && (data.items || []).length && !window.confirm(T('Dein Freundes-Log wird jetzt gelöscht. Ausschalten?'))) { f.checked = true; return; }
             f.disabled = true;
-            app.api('flog_set', { k: k, v: v }).then(apply).catch(function (e) { app.say('⚠ ' + e.message); return load().catch(fail); }).then(function () { if (!data.preview) f.focus(); });
+            app.api('flog_set', { k: k, v: v }).then(apply).catch(function (e) { app.say('' + e.message); return load().catch(fail); }).then(function () { if (!data.preview) f.focus(); });
         });
     });
     Array.prototype.forEach.call(document.querySelectorAll('.gc-form'), function (f) { f.addEventListener('submit', function (e) { e.preventDefault(); }); });
@@ -61,7 +61,7 @@
     clear.addEventListener('click', function () {
         if (!window.confirm(T('Wirklich den ganzen Verlauf löschen? Das lässt sich nicht rückgängig machen.'))) return;
         clear.disabled = true;
-        app.api('flog_clear', {}).then(function (r) { apply(r); if (clear.disabled) filter.focus(); }).catch(function (e) { app.say('⚠ ' + e.message); clear.disabled = false; });
+        app.api('flog_clear', {}).then(function (r) { apply(r); if (clear.disabled) filter.focus(); }).catch(function (e) { app.say('' + e.message); clear.disabled = false; });
     });
     load().catch(fail);
 })();

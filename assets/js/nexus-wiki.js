@@ -12,12 +12,12 @@
     const call = (a, data) => api((APP ? 'sb_' : 'nw_sb_') + a, { data: JSON.stringify(data || {}) }).then(d => { if (d && d._site) site = d._site.replace(/\/+$/, '') + '/'; return d; });
     const fail = e => toast(e.message || String(e), 'error');
     const stars = (n, big) => '<span class="sb-stars' + (big ? ' big' : '') + '">' + [1, 2, 3, 4, 5].map(i => i <= Math.round(n) ? '★' : '☆').join('') + '</span>';
-    const KIND = { world: '🌐 Welt', avatar: '🎭 Avatar' };
+    const KIND = { world: 'Welt', avatar: 'Avatar' };
     let view = 'list', filt = { kind: '', q: '', tag: '', sort: 'top' };
 
     function shell(inner) {
         box.innerHTML = '<div class="nw-row" style="margin-bottom:12px">'
-            + [['list', '📚 Entdecken'], ['new', '➕ Neuer Steckbrief'], ['me', '🎨 Mein Creator-Profil']].map(([k, t]) => '<button type="button" class="btn btn-sm' + (view === k ? ' btn-gold' : '') + '" data-v="' + k + '">' + t + '</button>').join('')
+            + [['list', 'Entdecken'], ['new', 'Neuer Steckbrief'], ['me', 'Mein Creator-Profil']].map(([k, t]) => '<button type="button" class="btn btn-sm' + (view === k ? ' btn-gold' : '') + '" data-v="' + k + '">' + t + '</button>').join('')
             + '</div><div data-body>' + inner + '</div>';
         $$('[data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
         return $('[data-body]');
@@ -29,8 +29,8 @@
 
     function list() {
         const body = shell('<div class="nw-row" style="margin-bottom:8px"><input type="search" data-q placeholder="Name, Creator oder wrld_/avtr_-ID" value="' + esc(filt.q) + '" style="flex:2;min-width:180px">'
-            + '<select data-kind><option value="">Welten & Avatare</option><option value="world">🌐 Welten</option><option value="avatar">🎭 Avatare</option></select>'
-            + '<select data-sort><option value="top">⭐ Beste</option><option value="rated">💬 Meiste Bewertungen</option><option value="new">🆕 Neueste</option></select></div>'
+            + '<select data-kind><option value="">Welten & Avatare</option><option value="world">Welten</option><option value="avatar">Avatare</option></select>'
+            + '<select data-sort><option value="top">Beste</option><option value="rated">Meiste Bewertungen</option><option value="new">Neueste</option></select></div>'
             + '<div class="sb-tags sb-pop" data-pop></div><div class="nw-grid" data-list><span class="nw-muted">Lädt …</span></div>');
         $('[data-kind]', body).value = filt.kind; $('[data-sort]', body).value = filt.sort;
         const load = () => call('list', filt).then(d => {
@@ -53,17 +53,17 @@
             if (!d.exists) return form({ kind, id }, true);
             const x = d.item, mine = d.reviews.find(r => r.own);
             body.innerHTML = '<div class="nw-card sb-head">' + (x.image ? '<div class="sb-img big" style="background-image:url(\'' + encodeURI(x.image) + '\')"></div>' : '')
-                + '<div class="nw-row"><h3 style="margin:0">' + esc(x.name) + '</h3><span class="nw-muted">' + KIND[x.kind] + '</span><span class="sp"></span>' + (x.can_edit ? '<button type="button" class="btn btn-sm" data-edit>✏ Bearbeiten</button>' : '') + '</div>'
+                + '<div class="nw-row"><h3 style="margin:0">' + esc(x.name) + '</h3><span class="nw-muted">' + KIND[x.kind] + '</span><span class="sp"></span>' + (x.can_edit ? '<button type="button" class="btn btn-sm" data-edit>Bearbeiten</button>' : '') + '</div>'
                 + '<div class="nw-muted sb-mono">' + esc(x.id) + '</div>'
-                + (x.creator_name || x.creator_id ? '<div>🎨 ' + (x.creator_id ? '<a href="#" data-cr="' + esc(x.creator_id) + '">' + esc(x.creator_name || 'Creator') + '</a>' : esc(x.creator_name)) + '</div>' : '')
+                + (x.creator_name || x.creator_id ? '<div>' + gnUi('farbe') + ' ' + (x.creator_id ? '<a href="#" data-cr="' + esc(x.creator_id) + '">' + esc(x.creator_name || 'Creator') + '</a>' : esc(x.creator_name)) + '</div>' : '')
                 + '<div style="margin:6px 0">' + stars(x.avg, true) + ' <b>' + (x.count ? x.avg : '–') + '</b> <span class="nw-muted">(' + x.count + ' Bewertungen)</span></div>'
                 + (x.descr ? '<div class="nw-text">' + esc(x.descr) + '</div>' : '') + '</div>'
-                + '<div class="nw-card"><h3>🏷 Tags der Community</h3><div class="sb-tags">' + x.tags.map(t => '<span class="vote' + (t.mine ? ' on' : '') + '" data-tag="' + esc(t.tag) + '">#' + esc(t.tag) + ' <small>' + t.n + '</small></span>').join('') + '</div>'
+                + '<div class="nw-card"><h3>Tags der Community</h3><div class="sb-tags">' + x.tags.map(t => '<span class="vote' + (t.mine ? ' on' : '') + '" data-tag="' + esc(t.tag) + '">#' + esc(t.tag) + ' <small>' + t.n + '</small></span>').join('') + '</div>'
                 + '<div class="nw-row" style="margin-top:8px"><input data-newtag maxlength="24" placeholder="z. B. chill, spiegel, quest" style="flex:1"><button type="button" class="btn btn-sm" data-addtag>＋ Tag</button></div><p class="nw-muted">Tippe einen Tag an, um zuzustimmen (oder es zurückzunehmen).</p></div>'
-                + '<div class="nw-card"><h3>' + (mine ? '✏ Deine Bewertung' : '⭐ Bewerten') + '</h3><div class="sb-pick" data-pick>' + [1, 2, 3, 4, 5].map(i => '<button type="button" data-s="' + i + '">☆</button>').join('') + '</div>'
+                + '<div class="nw-card"><h3>' + (mine ? 'Deine Bewertung' : 'Bewerten') + '</h3><div class="sb-pick" data-pick>' + [1, 2, 3, 4, 5].map(i => '<button type="button" data-s="' + i + '">☆</button>').join('') + '</div>'
                 + '<textarea data-rt rows="3" maxlength="1000" placeholder="Was gefällt dir? (optional)" style="width:100%">' + esc(mine ? mine.text : '') + '</textarea>'
-                + '<div class="nw-row"><span class="sp"></span>' + (mine ? '<button type="button" class="btn btn-sm" data-rdel>🗑</button>' : '') + '<button type="button" class="btn btn-sm btn-gold" data-rsend>Speichern</button></div></div>'
-                + '<div class="nw-card"><h3>💬 Bewertungen</h3>' + (d.reviews.length ? d.reviews.map(r => '<div class="cl-msg">' + stars(r.stars) + ' <b>' + esc(r.name) + '</b> <span class="nw-muted">' + new Date(r.created * 1000).toLocaleDateString() + (r.held ? ' · ⏳ wird geprüft' : '') + '</span>' + (r.text ? '<div class="nw-text">' + esc(r.text) + '</div>' : '') + '</div>').join('') : '<span class="nw-muted">Noch keine Bewertungen.</span>') + '</div>';
+                + '<div class="nw-row"><span class="sp"></span>' + (mine ? '<button type="button" class="btn btn-sm" data-rdel>' + gnUi('loeschen') + '</button>' : '') + '<button type="button" class="btn btn-sm btn-gold" data-rsend>Speichern</button></div></div>'
+                + '<div class="nw-card"><h3>Bewertungen</h3>' + (d.reviews.length ? d.reviews.map(r => '<div class="cl-msg">' + stars(r.stars) + ' <b>' + esc(r.name) + '</b> <span class="nw-muted">' + new Date(r.created * 1000).toLocaleDateString() + (r.held ? ' · wird geprüft' : '') + '</span>' + (r.text ? '<div class="nw-text">' + esc(r.text) + '</div>' : '') + '</div>').join('') : '<span class="nw-muted">Noch keine Bewertungen.</span>') + '</div>';
             let pick = mine ? mine.stars : 0;
             const paint = () => $$('[data-s]', body).forEach(b => { b.textContent = +b.dataset.s <= pick ? '★' : '☆'; });
             paint();
@@ -80,8 +80,8 @@
     function form(x, isNew) {
         view = isNew ? 'new' : 'item';
         x = x || { kind: 'world', id: '' };
-        const body = shell('<div class="nw-card"><h3>' + (isNew ? '➕ Neuer Steckbrief' : '✏ Steckbrief bearbeiten') + '</h3><div class="cl-form">'
-            + '<label>Art<select data-f="kind"' + (isNew ? '' : ' disabled') + '><option value="world">🌐 Welt</option><option value="avatar">🎭 Avatar</option></select></label>'
+        const body = shell('<div class="nw-card"><h3>' + (isNew ? 'Neuer Steckbrief' : 'Steckbrief bearbeiten') + '</h3><div class="cl-form">'
+            + '<label>Art<select data-f="kind"' + (isNew ? '' : ' disabled') + '><option value="world">Welt</option><option value="avatar">Avatar</option></select></label>'
             + '<label class="cl-wide">ID (wrld_… oder avtr_…)<input data-f="id" value="' + esc(x.id || '') + '"' + (isNew ? '' : ' readonly') + '></label>'
             + '<label class="cl-wide">Name<input data-f="name" maxlength="80" value="' + esc(x.name || '') + '"></label>'
             + '<label>Creator (Name)<input data-f="creator_name" maxlength="60" value="' + esc(x.creator_name || '') + '"></label>'
@@ -103,7 +103,7 @@
         const body = shell('<span class="nw-muted">Lädt …</span>');
         call('creator', id ? { id } : {}).then(c => {
             if (edit || (!id && c.own && !c.bio && !c.links.length)) {
-                body.innerHTML = '<div class="nw-card"><h3>🎨 Dein Creator-Profil</h3><div class="cl-form"><label class="cl-wide">Über dich<textarea data-cb rows="4" maxlength="1000">' + esc(c.bio) + '</textarea></label>'
+                body.innerHTML = '<div class="nw-card"><h3>Dein Creator-Profil</h3><div class="cl-form"><label class="cl-wide">Über dich<textarea data-cb rows="4" maxlength="1000">' + esc(c.bio) + '</textarea></label>'
                     + '<label class="cl-wide">Was du machst (Komma-getrennt, z. B. Welten, Shader, 3D-Modelle)<input data-cs value="' + esc(c.skills.join(', ')) + '"></label>'
                     + '<label class="cl-wide">Shop- und Profil-Links (eine pro Zeile, https – Booth, Gumroad, Jinxxy, Ko-fi, Patreon …)<textarea data-cl rows="4">' + esc(c.links.map(l => l.url).join('\n')) + '</textarea></label></div>'
                     + '<p class="nw-muted">Deine Steckbriefe (mit dir als Creator-ID) erscheinen automatisch auf deinem Profil.</p><div class="nw-row"><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-csave>Speichern</button></div></div>';
@@ -112,12 +112,12 @@
                 return;
             }
             const pub = (site || (APP ? 'https://ghostnode-labs.dev/' : location.origin + '/')) + 'wiki.php?c=' + encodeURIComponent(c.id);
-            body.innerHTML = '<div class="nw-card"><div class="nw-row"><h3 style="margin:0">🎨 ' + esc(c.name || c.id) + '</h3><span class="sp"></span>' + (c.own ? '<button type="button" class="btn btn-sm" data-cedit>✏ Bearbeiten</button>' : '')
-                + '<a class="btn btn-sm" href="' + esc(pub) + '" target="_blank" rel="noopener">🔗 Öffentliche Seite</a></div>'
+            body.innerHTML = '<div class="nw-card"><div class="nw-row"><h3 style="margin:0">' + gnUi('farbe') + ' ' + esc(c.name || c.id) + '</h3><span class="sp"></span>' + (c.own ? '<button type="button" class="btn btn-sm" data-cedit>Bearbeiten</button>' : '')
+                + '<a class="btn btn-sm" href="' + esc(pub) + '" target="_blank" rel="noopener">Öffentliche Seite</a></div>'
                 + (c.reviews ? '<div>' + stars(c.avg) + ' <span class="nw-muted">' + c.avg + ' aus ' + c.reviews + ' Bewertungen</span></div>' : '')
                 + (c.skills.length ? '<div class="sb-tags">' + c.skills.map(s => '<span>' + esc(s) + '</span>').join('') + '</div>' : '')
                 + (c.bio ? '<div class="nw-text" style="margin-top:6px">' + esc(c.bio) + '</div>' : '')
-                + (c.links.length ? '<div class="nw-row" style="margin-top:8px">' + c.links.map(l => '<a class="btn btn-sm" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer">🛍 ' + esc(l.label) + '</a>').join('') + '</div>' : '') + '</div>'
+                + (c.links.length ? '<div class="nw-row" style="margin-top:8px">' + c.links.map(l => '<a class="btn btn-sm" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer">' + esc(l.label) + '</a>').join('') + '</div>' : '') + '</div>'
                 + '<div class="nw-grid">' + (c.items.length ? c.items.map(card).join('') : '<span class="nw-muted">Noch keine Steckbriefe mit diesem Creator.</span>') + '</div>';
             const e = $('[data-cedit]', body); if (e) e.onclick = () => creator('', true);
             $$('[data-i]', body).forEach(x => x.onclick = () => item(x.dataset.k, x.dataset.i));
