@@ -83,7 +83,7 @@ $repo = 'https://github.com/ghostnode-labs/ghostenode';
             $note = trim((string)($e['note'] ?? ''));
             $lnote = trim((string)($e['licence_note'] ?? '')); ?>
         <section class="<?= count($list) === 1 ? 'sz-xl' : 'sz-m' ?> lz-card" data-kind="<?= e($k) ?>" data-hay="<?= e($hay) ?>">
-            <h3 translate="no"><?= e((string)$e['name']) ?></h3>
+            <h3 translate="no"><?= gn_klar(e((string)$e['name'])) ?></h3>
             <span class="lz-badge" translate="no"><?= e((string)($e['licence'] ?? '')) ?></span>
             <p class="lz-meta"><?php
                 $bits = [];
@@ -91,7 +91,7 @@ $repo = 'https://github.com/ghostnode-labs/ghostenode';
                 if (!empty($e['copyright'])) $bits[] = '© ' . $e['copyright'];
                 if (!empty($e['date'])) $bits[] = 'Stand ' . $e['date'];
                 echo e(implode(' · ', $bits)); ?></p>
-            <p class="lz-meta">Genutzt für / in: <?= e((string)($e['where'] ?? '')) ?></p>
+            <p class="lz-meta">Genutzt für / in: <?= gn_klar(e((string)($e['where'] ?? ''))) ?></p>
             <?php if ($src !== ''): ?><a class="lz-link" href="<?= e($src) ?>" rel="noopener noreferrer" target="_blank">Quelle ↗</a><?php endif; ?>
             <?php if ($note !== '' || $lnote !== ''): ?>
             <details><summary>Einzelheiten</summary>

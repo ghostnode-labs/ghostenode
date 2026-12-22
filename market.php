@@ -322,7 +322,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
         <div class="mk-grid" id="mkStartGrid">
         <?php $nSC = count($startCards); foreach ($startCards as $ci => $c): $sz = ($ci === $nSC - 1 && $nSC % 2 === 1) ? 'sz-xl' : 'sz-m'; ?>
             <article class="mk-card <?= $sz ?><?= $c['pinned'] ? ' is-pinned' : '' ?><?= $c['hidden'] ? ' is-hidden' : '' ?>" data-card="<?= e($c['key']) ?>">
-                <header><span class="ic" aria-hidden="true"><?= e($c['icon']) ?></span><div><h3><?= e($c['title']) ?><?= $c['pinned'] ? ' 📌' : '' ?></h3>
+                <header><span class="ic" aria-hidden="true"><?= gn_sym((string)$c['icon']) ?></span><div><h3><?= e($c['title']) ?><?= $c['pinned'] ? ' ' . gn_ui('anheften') : '' ?></h3>
                     <div class="mk-meta"><?php if ($c['version'] !== ''): ?>Version <b>v<?= e($c['version']) ?></b> · <?php endif; ?><?= e($mkDate((int)$c['date'])) ?><?php if ($c['rel_url'] !== ''): ?> · <a href="<?= e($c['rel_url']) ?>" target="_blank" rel="noopener noreferrer">Release-Notizen</a><?php endif; ?><?php if (!empty($c['list_url'])): ?> · <a href="<?= e($c['list_url']) ?>" target="_blank" rel="noopener noreferrer" title="Signierte Prüfliste (Größe + SHA-256 aller Dateien) am Release">Prüfliste</a><?php endif; ?><?= $c['hidden'] ? ' · ausgeblendet' : '' ?></div></div></header>
                 <?php if ($c['desc'] !== ''): ?><p class="mk-note"><?= e($c['desc']) ?></p><?php endif; ?>
                 <ul class="mk-files"><?php foreach ($c['files'] as $f): ?>
@@ -374,7 +374,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
     <?php foreach ($items as $i): $x = $i['extra']; $own = $me && $i['owner'] === (int)$me['id']; $kindLabel = MKT_TYPES[$i['type']]; ?>
         <article class="mk-card sz-s" <?= $i['type'] === 'plugin' ? 'id="' . e($i['ref']) . '"' : '' ?> data-type="<?= e($i['type']) ?>" data-tags="<?= e(implode(' ', $i['tags'])) ?>" data-dl="<?= (int)$i['downloads'] ?>" data-rating="<?= e((string)($i['rating'][0] * 1000 + $i['rating'][1])) ?>" data-upd="<?= (int)$i['updated'] ?>" data-name="<?= e(mb_strtolower($i['name'])) ?>"
             data-q="<?= e(mb_strtolower($i['name'] . ' ' . $i['description'] . ' ' . $i['author'] . ' ' . ($i['owner'] ? mkt_author($i['owner'])['name'] : '') . ' ' . $i['ref'] . ' ' . $i['category'] . ' ' . $kindLabel[1] . ' ' . implode(' ', $i['tags']))) ?>">
-            <header><span class="ic" aria-hidden="true"><?= e($i['icon']) ?></span><div><h3><?= e($i['name']) ?></h3>
+            <header><span class="ic" aria-hidden="true"><?= gn_sym((string)$i['icon']) ?></span><div><h3><?= e($i['name']) ?></h3>
                 <div class="mk-sub"><span class="mk-type"><?= $kindLabel[0] ?> <?= e($kindLabel[2]) ?></span><?= isset($x['version']) && $i['type'] === 'plugin' ? e($x['version']) . ' · ' : '' ?><?= $authorLink($i) ?><?= $i['category'] !== '' ? ' · ' . e($i['category']) : '' ?></div></div></header>
             <?php if ($i['type'] === 'theme'): ?><?= tm_preview_html($x['theme']) ?><?php endif; ?>
             <?php if ($i['description'] !== ''): ?><p><?= nl2br(e($i['description'])) ?></p><?php endif; ?>

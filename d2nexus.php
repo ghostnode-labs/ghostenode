@@ -186,7 +186,7 @@ if (can('system.manage')) $side['admin'] = ['⚙️', 'Verwaltung', [['admin', '
             foreach ($vis as $i): $tool = $tools[$i]; ?>
             <div class="card-wrap <?= $fill[$i] ?? 'sz-s' ?>">
               <a href="<?= e($tool['url']) ?>" class="card" target="_blank" rel="noopener noreferrer">
-                <div class="icon-wrapper"><?= e((string)($tool['icon'] ?? '🔗')) ?></div>
+                <div class="icon-wrapper"><?= gn_sym((string)($tool['icon'] ?? 'link')) ?></div>
                 <div class="info">
                   <div class="title"><?= e((string)$tool['title']) ?> <?= hub_nsfw_badge($tool, (string)$catName) ?> <?= link_badge($tool['url']) ?></div>
                   <?php if (($tool['desc'] ?? '') !== ''): ?><div class="desc"><?= format_inline($tool['desc'], ['links' => false]) ?></div><?php endif; ?>

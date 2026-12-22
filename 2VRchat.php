@@ -487,7 +487,7 @@ hub_handle_post(__FILE__, $categories);
                         <?php foreach ($tools as $i => $tool): if (!nsfw_visible($tool, $catName)) continue; ?>
                             <div class="card-wrap">
                             <a href="<?php echo htmlspecialchars($tool['url']); ?>" class="card" target="_blank" rel="noopener noreferrer">
-                                <div class="icon-wrapper"><?php echo htmlspecialchars($tool['icon']); ?></div>
+                                <div class="icon-wrapper"><?php echo gn_sym((string)$tool['icon']); ?></div>
                                 <div class="info">
                                     <div class="title"><?php echo htmlspecialchars($tool['title']); ?> <?php echo hub_nsfw_badge($tool, $catName); ?> <?php echo link_badge($tool['url']); ?></div>
                                     <?php if (($tool['desc'] ?? '') !== ''): ?><div class="desc"><?php echo format_inline($tool['desc'], ['links' => false]); ?></div><?php endif; ?>

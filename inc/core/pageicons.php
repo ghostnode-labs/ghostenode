@@ -102,7 +102,7 @@ function gn_img(string $name, int $px = 20, string $alt = '', string $class = ''
 /** Bild statt eines Emojis in einer Überschrift; unbekannte Zeichen bleiben als Text */
 function gn_emoji_img(string $emoji, int $px = 20, bool $lazy = true): string {
     $k = str_replace("\u{FE0F}", '', $emoji);
-    return isset(GN_EMOJI_IMAGES[$k]) ? gn_img(GN_EMOJI_IMAGES[$k], $px, '', '', $lazy) : htmlspecialchars($emoji, ENT_QUOTES, 'UTF-8');
+    return isset(GN_EMOJI_IMAGES[$k]) ? gn_img(GN_EMOJI_IMAGES[$k], $px, '', '', $lazy) : gn_sym($emoji);
 }
 
 /**

@@ -283,7 +283,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
             <div class="dh-id">
                 <?php if ($user): ?>
                     <a href="me.php" class="dh-avatar<?php echo $hero_pfp ? ' has-pfp' : ''; ?>" style="--rc: <?php echo e($user['role_color']); ?>;" title="Mein Bereich"><?php echo $hero_pfp ?: e(mb_strtoupper(mb_substr(user_label($user), 0, 1))); ?></a>
-                <?php else: ?><span class="dh-avatar">👋</span><?php endif; ?>
+                <?php else: ?><span class="dh-avatar"><?php echo gn_ui('person'); ?></span><?php endif; ?>
                 <div class="dh-text">
                     <div class="hud-tag"><?php echo e($settings['site_title']); ?> // Dashboard</div>
                     <h1 id="dashGreet"><?php echo e($greet . ($user ? ', ' . user_label($user) : '')); ?></h1>
@@ -351,7 +351,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
                 <?php if (count($wg_groups) > 1 && !$wg_edit): ?>
                     <nav class="wg-groups" id="wgGroups" aria-label="Widget-Gruppen">
                         <button type="button" data-g="" class="<?php echo $wg_prefs['group'] === '' ? 'on' : ''; ?>">Alle</button>
-                        <?php foreach ($wg_groups as $g => [$gi, $gl]): ?><button type="button" data-g="<?php echo e($g); ?>" class="<?php echo $wg_prefs['group'] === $g ? 'on' : ''; ?>"><?php echo $gi . ' ' . e($gl); ?></button><?php endforeach; ?>
+                        <?php foreach ($wg_groups as $g => [$gi, $gl]): ?><button type="button" data-g="<?php echo e($g); ?>" class="<?php echo $wg_prefs['group'] === $g ? 'on' : ''; ?>"><?php echo gn_sym((string)$gi) . ' ' . e($gl); ?></button><?php endforeach; ?>
                     </nav>
                 <?php endif; ?>
                 <span class="wg-tb-right">
@@ -413,7 +413,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
                                     </span>
                                     <?php if ($p['description'] !== ''): ?><span class="tile-desc fmt-inline"><?php echo format_inline($p['description'], ['links' => false]); ?></span><?php endif; ?>
                                     <?php if ($p['locked']): ?><span class="tile-live">Anmelden zum Öffnen</span>
-                                    <?php elseif ($p['live'] !== ''): ?><span class="tile-live"><?php echo e($p['live']); ?></span><?php endif; ?>
+                                    <?php elseif ($p['live'] !== ''): ?><span class="tile-live"><?php echo e(gn_klar((string)$p['live'])); ?></span><?php endif; ?>
                                 </span>
                                 <span class="tile-arrow"><?php echo $external ? '↗' : '→'; ?></span>
                             </a>
@@ -438,7 +438,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
             <?php foreach ($global_links as $l): ?>
                 <a href="<?php echo e($l['url']); ?>" target="_blank" rel="noopener noreferrer" class="sub-item search-item" hidden
                    data-search-text="<?php echo e(mb_strtolower($l['title'] . ' ' . $l['desc'] . ' ' . $l['category'] . ' ' . $l['hub'] . ' ' . $l['url'], 'UTF-8')); ?>">
-                    <span class="tile-icon sm"><?php echo e($l['icon']); ?></span>
+                    <span class="tile-icon sm"><?php echo gn_sym((string)$l['icon']); ?></span>
                     <span class="tile-body">
                         <span class="tile-title"><?php echo e($l['title']); ?><?php if ($l['nsfw']): ?> <span class="nsfw-tag">18+</span><?php endif; ?></span>
                         <span class="tile-desc"><?php echo e($l['hub'] . ' · ' . $l['category']); ?><?php echo $l['desc'] !== '' ? ' — ' . format_inline($l['desc'], ['links' => false]) : ''; ?></span>

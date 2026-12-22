@@ -114,7 +114,7 @@ $invite = ghostbot_discord_invite();
             <h2><?= $h($ic) ?> <?= $h($title) ?></h2>
             <ul class="gb-cmds">
                 <?php foreach ($items as $name => $desc): ?>
-                <li><code>/<?= $h($name) ?></code><span><?= $h($desc) ?></span></li>
+                <li><code>/<?= $h($name) ?></code><span><?= gn_klar($h($desc)) ?></span></li>
                 <?php endforeach; ?>
             </ul>
         </section>

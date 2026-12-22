@@ -72,7 +72,7 @@ $HELP = ['d2' => 'Destiny-2-Begleiter für Windows: Inventar, Loadouts, Wochen-R
 ?>
 <section class="dl-more" id="more"><h2>Weitere Projekte</h2><div class="dl-grid">
 <?php foreach ($more as $id => $r): $files = array_values(array_filter($r['assets'], fn($a) => !preg_match('/\.(blockmap|yml|yaml)$/i', $a['name']))); ?>
-<div class="dl-card"><h3><?php echo e($r['icon'] . ' ' . $r['name']); ?></h3><p><?php echo e($HELP[$id] ?? ''); ?></p>
+<div class="dl-card"><h3><?php echo gn_sym((string)$r['icon']) . ' ' . e($r['name']); ?></h3><p><?php echo e($HELP[$id] ?? ''); ?></p>
 <?php if ($r['v'] === ''): ?><p class="muted">Noch keine Version veröffentlicht – <a href="https://github.com/<?php echo e($r['repo']); ?>/releases" target="_blank" rel="noopener">GitHub</a>.</p>
 <?php else: ?><div class="dl-ver">Version <b>v<?php echo e($r['v']); ?></b> · <?php echo e(date('d.m.Y', $r['date'])); ?> (<?php echo e(rel_ago($r['age'])); ?>) · <a href="<?php echo e($r['url']); ?>" target="_blank" rel="noopener">Release-Notizen</a></div>
 <ul class="dl-files"><?php foreach (array_slice($files, 0, 6) as $a): ?><li><a class="btn btn-sm" href="<?php echo e($a['url']); ?>" rel="noopener"><?php echo e($a['name']); ?> · <?php echo e(rel_size((int)$a['size'])); ?></a>

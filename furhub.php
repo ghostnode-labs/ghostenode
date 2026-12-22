@@ -529,7 +529,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                         <?php foreach ($tools as $i => $tool): ?>
                             <div class="card-wrap sz-s">
                                 <a href="<?php echo e($tool['url']); ?>" class="card" target="_blank" rel="noopener noreferrer">
-                                    <div class="icon-wrapper"><?php echo e((string)($tool['icon'] ?? '🔗')); ?></div>
+                                    <div class="icon-wrapper"><?php echo gn_sym((string)($tool['icon'] ?? 'link')); ?></div>
                                     <div class="info">
                                         <div class="title"><?php echo e((string)$tool['title']); ?> <?php echo link_badge($tool['url']); ?></div>
                                         <?php if (($tool['desc'] ?? '') !== ''): ?><div class="desc"><?php echo format_inline($tool['desc'], ['links' => false]); ?></div><?php endif; ?>

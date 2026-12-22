@@ -35,7 +35,7 @@ $banner = [
 ][$level];
 $stateTxt = ['up' => 'läuft', 'degraded' => 'langsam', 'down' => 'gestört'];
 $stateIcon = ['up' => '●', 'degraded' => '▲', 'down' => '■'];   // Form zusätzlich zur Farbe
-$names = []; foreach ($sum['services'] as $s) $names[$s['id']] = $s['icon'] . ' ' . $s['name'];
+$names = []; foreach ($sum['services'] as $s) $names[$s['id']] = $s['name'];
 $endDay = DateTime::createFromFormat('Ymd', (string)$sum['days_end']) ?: new DateTime('today');
 $dayLabel = ['-1' => 'keine Messung', '0' => 'alles in Ordnung', '1' => 'zeitweise gestört oder langsam', '2' => 'länger gestört'];
 ?>
