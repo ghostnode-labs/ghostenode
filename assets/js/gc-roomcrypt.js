@@ -1,0 +1,285 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/*
+ * GhostCommunity E6-3 – 🔒-Kanäle im Browser. Format v1 unverändert aus VRC Nexus apps/vrc-nexus/backend/roomcrypt.js (eigener Code
+ * GhostNode): Sender-Kette (HMAC 0x01 Nachricht, 0x02 weiter), Schlüssel/IV = HKDF-SHA256(Salz 32 Nullbytes, „NexusGroupMsg-v1“, 44),
+ * AES-256-GCM, AAD „nexus-room|<raum>|<sitzung>|<index>“, Ed25519 der Sitzung über AAD ‖ Chiffretext, Geräte-Signatur „rs“.
+ * Beim Empfang strenger als die App: Längen wie beim Senden, doppelte (Sitzung, Index) verworfen, „nicht bestätigt“ ausdrücklich.
+ *
+ * Zustände eines Eintrags: ok | unconfirmed (lesbar, Geräte-Signatur fehlt/falsch – IMMER anzeigen) | pending (Schlüssel fehlt:
+ * „Auf diesem Gerät nicht lesbar“) | broken (abgelehnt, ohne Text) | duplicate (verworfen) | deleted
+ */
+(function (root, factory) {
+    'use strict';
+    const node = typeof module === 'object' && module.exports;
+    const api = factory(node ? require('./gc-e2ecore.js') : root.GcE2ECore);
+    if (node) module.exports = api;
+    else root.GcRoomCrypt = api;
+}(typeof self !== 'undefined' ? self : this, function (C) {
+    'use strict';
+
+    const ROTATE_N = 100, ROTATE_MS = 7 * 86400000, MAX_STEPS = 2000;
+    const MAX_TEXT = 4000, MAX_REF = 16, MAX_EMOJI = 8, MAX_ENV = 65536, MAX_PEERS = 500, MAX_SEEN = 5000, MAX_CACHE = 2000;
+    const HEX16 = /^[0-9a-f]{16}$/;
+    const posInt = v => Number.isSafeInteger(v) && v > 0;
+    const natInt = v => Number.isSafeInteger(v) && v >= 0;
+
+    const aadOf = (room, sid, i) => 'nexus-room|' + room + '|' + sid + '|' + i;
+    const reportPayload = async (room, mid, ts, text) => 'nexus-room-v1\n' + room + '\n' + mid + '\n' + ts + '\n' + await C.sha256hex(text);
+
+    /** Kette ab ck0 (bei idx0) bis Index i → { key, iv } */
+    async function messageKey(ck0, idx0, i) {
+        let ck = C.unb64(ck0, 32);
+        if (!ck || ck.length !== 32 || !natInt(idx0) || !natInt(i) || i < idx0 || i - idx0 > MAX_STEPS) throw new C.GcError('Schlüssel für diese Nachricht fehlt.', 'chain');
+        for (let k = idx0; k < i; k++) ck = await C.hmac(ck, new Uint8Array([2]));
+        const mk = await C.hmac(ck, new Uint8Array([1]));
+        const okm = await C.hkdf(mk, new Uint8Array(32), 'NexusGroupMsg-v1', 44);
+        ck.fill(0); mk.fill(0);
+        return { key: okm.subarray(0, 32), iv: okm.subarray(32) };
+    }
+
+    /** Steuernachricht rkey prüfen */
+    function validKey(p) {
+        if (!p || typeof p !== 'object' || !posInt(p.room) || typeof p.sid !== 'string' || !HEX16.test(p.sid)) return false;
+        const ck = C.unb64(p.ck, 32), pub = C.unb64(p.sigPub, 32);
+        return !!ck && ck.length === 32 && !!pub && pub.length === 32 && (p.idx === undefined || natInt(p.idx));
+    }
+
+    /** muss die eigene Sende-Kette erneuert werden? */
+    function rotationDue(mine, epoch, lh, now, force) {
+        return !!force || !mine || !mine.done || mine.epoch !== epoch || (mine.lh !== undefined && mine.lh !== lh)
+            || !(mine.count < ROTATE_N) || !(now - mine.created < ROTATE_MS);
+    }
+
+    class RoomCrypt {
+        /** bridge = GcE2EBridge.create(...); deps nur für Tests: now(), random(n), newSigningKey() */
+        constructor(bridge, deps) {
+            this.b = bridge;
+            this.d = Object.assign({ now: () => Date.now(), random: C.random, newSigningKey: C.newSigningKey }, deps || {});
+            this.cache = new Map();   // entschlüsselte Nachrichten nur im Arbeitsspeicher (für Melden)
+        }
+        rid() { return C.hex(this.d.random(8)); }
+        /** eingehende Sender-Schlüssel annehmen */
+        attach() { this.b.on('rkey', (from, p) => this.onKey(from, p)); }
+        /** beim Sperren/Abmelden: Klartext aus dem Speicher */
+        clear() { this.cache.clear(); }
+
+        async readState(room) {
+            const s = await this.b.load('rc_read:' + room);
+            return s && s.peers ? s : { v: 1, peers: {}, seen: {} };
+        }
+        /** ersten Stand je Person + Sitzung behalten */
+        async remember(room, key, peer) {
+            await this.b.lock('rc-read:' + room, async () => {
+                const s = await this.readState(room);
+                if (s.peers[key]) return;
+                s.peers[key] = peer;
+                const ks = Object.keys(s.peers);
+                if (ks.length > MAX_PEERS) for (const x of ks.sort((a, c) => s.peers[a].at - s.peers[c].at).slice(0, ks.length - MAX_PEERS)) delete s.peers[x];
+                await this.b.save('rc_read:' + room, s);
+            });
+        }
+        async onKey(from, p) {
+            if (typeof from !== 'string' || !from || !validKey(p)) return false;
+            await this.b.identity();
+            await this.remember(p.room, from.toLowerCase() + '|' + p.sid, {
+                ck0: p.ck, idx0: p.idx || 0, sigPub: p.sigPub, dev: typeof p.dev === 'string' ? p.dev.slice(0, 16) : '',
+                epoch: typeof p.epoch === 'string' ? p.epoch.slice(0, 32) : '', at: this.d.now(),
+            });
+            return true;
+        }
+
+        async members(room) {
+            const info = await this.b.call('roomMembers', { room });
+            if (!info || typeof info.epoch !== 'string' || !Array.isArray(info.members) || !info.members.every(m => m && typeof m.vrc_id === 'string')) {
+                throw new C.GcError('Ungültige Mitgliederliste.', 'members');
+            }
+            return info;
+        }
+
+        /** eigene Sende-Kette prüfen/erneuern und verteilen. Läuft unter der Sende-Sperre. */
+        async ensureLocked(room, id, force) {
+            const info = await this.members(room);
+            const name = 'rcsend:' + room;
+            let mine = await this.b.load(name), key = await this.b.loadKey(name);
+            const ids = info.members.map(x => x.vrc_id.toLowerCase());
+            const lh = (await C.sha256hex([...ids].sort().join(','))).slice(0, 32);
+            if (key && !rotationDue(mine, info.epoch, lh, this.d.now(), force)) return { info, mine, key, skipped: [] };
+            const sid = this.rid();
+            const ck = C.b64(this.d.random(32));
+            const pair = await this.d.newSigningKey();
+            const sigPub = C.b64(pair.publicKey);
+            mine = { sid, ck, idx: 0, count: 0, created: this.d.now(), epoch: info.epoch, lh, sigPub, done: false };
+            key = pair.privateKey;
+            await this.b.save(name, mine);   // zuerst „nicht fertig“: bricht es hier ab, gilt nie der alte Stand mit dem neuen Schlüssel
+            await this.b.saveKey(name, key);
+            await this.remember(room, id.me + '|' + sid, { ck0: ck, idx0: 0, sigPub, dev: id.device, epoch: info.epoch, at: this.d.now() });
+            const skipped = [];
+            for (const m of info.members) {
+                const u = m.vrc_id.toLowerCase();
+                if (u === id.me) continue;
+                if (!(m.devices || []).length) { skipped.push(u); continue; }
+                try {
+                    await this.b.send(u, { id: this.rid(), at: this.d.now(), t: 'rkey', room, sid, ck, idx: 0, sigPub, epoch: info.epoch, dev: id.device });
+                } catch (e) { skipped.push(u); }
+            }
+            mine.done = true;   // vorher abgebrochen (Tab zu) → beim nächsten Mal neue Kette
+            await this.b.save(name, mine);
+            return { info, mine, key, skipped };
+        }
+        async ensure(room, force) {
+            if (!posInt(room)) throw new C.GcError('Ungültiger Kanal.', 'format');
+            const id = await this.b.identity();
+            const r = await this.b.lock('rc-send:' + room, () => this.ensureLocked(room, id, force));
+            return { info: r.info, skipped: r.skipped };
+        }
+
+        /** Nachricht bauen und Kette weiterschalten; der neue Stand ist gespeichert, BEVOR etwas das Gerät verlässt */
+        async prepare(room, body, force) {
+            const id = await this.b.identity();
+            return this.b.lock('rc-send:' + room, async () => {
+                const { info, mine, key, skipped } = await this.ensureLocked(room, id, force);
+                const mid = this.rid(), at = this.d.now();
+                const str = v => (typeof v === 'string' ? v : '');
+                const text = C.cut(str(body.text), MAX_TEXT);
+                const msg = { t: ['edit', 'react'].includes(body.t) ? body.t : 'msg', mid, at, text, dev: id.device };
+                if (str(body.ref)) msg.ref = C.cut(body.ref, MAX_REF);
+                if (str(body.reply)) msg.reply = C.cut(body.reply, MAX_REF);
+                if (str(body.emoji)) msg.emoji = C.cut(body.emoji, MAX_EMOJI);
+                msg.rs = C.b64(await this.b.sign(C.utf8(await reportPayload(room, mid, at, text))));
+                const i = mine.idx, aad = aadOf(room, mine.sid, i);
+                const k = await messageKey(mine.ck, i, i);
+                const ct = await C.seal(k.key, k.iv, aad, C.utf8(JSON.stringify(msg)));
+                k.key.fill(0); k.iv.fill(0);
+                const env = { v: 1, s: mine.sid, i, c: C.b64(ct), sig: C.b64(await C.sign(key, C.concat(C.utf8(aad), ct))) };
+                const next = await C.hmac(C.unb64(mine.ck, 32), new Uint8Array([2]));
+                await this.b.save('rcsend:' + room, Object.assign({}, mine, { ck: C.b64(next), idx: i + 1, count: mine.count + 1 }));
+                return { request: { room, mid, dev: id.device, env, epoch: info.epoch }, msg, me: id.me, skipped };
+            });
+        }
+        /** verschlüsselt senden: { t: 'msg'|'edit'|'react', text, ref, reply, emoji } → { id, mid, skipped } */
+        async send(room, body, retry) {
+            if (!posInt(room)) throw new C.GcError('Ungültiger Kanal.', 'format');
+            const p = await this.prepare(room, body || {}, !!retry);
+            try {
+                const d = await this.b.call('roomSend', p.request);
+                return { id: d.id, mid: p.request.mid, skipped: p.skipped };
+            } catch (e) {
+                if (!retry && /epoch/.test(String(e && e.message))) return this.send(room, body, true);   // Mitglieder gerade geändert
+                throw e;
+            }
+        }
+
+        /** eine Server-Zeile öffnen. state = readState(), devices = { kennung: [{device, ik_sig}] }; merkt (Sitzung, Index) in state.seen */
+        async openRow(room, row, devices, state) {
+            const author = String(row.author || '').toLowerCase();
+            const base = { id: row.id, author, created: row.created, confirmed: false, label: '' };
+            const broken = why => Object.assign(base, { status: 'broken', label: C.UNCONFIRMED, error: why });
+            if (row.deleted) { this.cache.delete(room + ':' + row.id); return Object.assign(base, { status: 'deleted' }); }
+            const env = row.env;
+            if (!env || typeof env !== 'object' || env.v !== 1 || typeof env.s !== 'string' || !HEX16.test(env.s) || !natInt(env.i)) return broken('Unbekanntes Format');
+            const slot = author + '|' + env.s;
+            const peer = Object.prototype.hasOwnProperty.call(state.peers, slot) ? state.peers[slot] : null;
+            if (!peer) return Object.assign(base, { status: 'pending' });
+            const aad = aadOf(room, env.s, env.i), ct = C.unb64(env.c, MAX_ENV);
+            if (!ct || ct.length < 17 || !(await C.verify(peer.sigPub, C.concat(C.utf8(aad), ct), env.sig))) return broken('Signatur der Sitzung ungültig');
+            let p;
+            try {
+                const k = await messageKey(peer.ck0, peer.idx0, env.i);
+                p = JSON.parse(C.text(await C.open(k.key, k.iv, aad, ct)));
+            } catch (e) { return broken(e && e.code === 'chain' ? e.message : 'Nachricht lässt sich nicht entschlüsseln'); }   // nie fremde Meldungen: sie können Klartext enthalten
+            if (!p || typeof p !== 'object' || typeof p.mid !== 'string' || !HEX16.test(p.mid) || p.mid !== row.mid) return broken('Nachrichten-ID passt nicht');
+            if (typeof p.text !== 'string' || (p.t !== undefined && !['msg', 'edit', 'react'].includes(p.t))) return broken('Unbekanntes Format');
+            const n = slot + '|' + env.i;
+            if (state.seen[n] !== undefined && state.seen[n] !== row.id) return Object.assign(base, { status: 'duplicate' });
+            state.seen[n] = row.id;
+
+            let confirmed = false;
+            const dev = (Object.prototype.hasOwnProperty.call(devices, author) ? devices[author] : []).find(x => x && x.device === row.device);
+            if (dev && natInt(p.at) && typeof p.rs === 'string' && (p.dev === undefined || p.dev === row.device)) {
+                const pub = await this.b.trustedKey(author, dev.device, dev.ik_sig);
+                confirmed = !!pub && await C.verify(pub, C.utf8(await reportPayload(room, p.mid, p.at, p.text)), p.rs);
+            }
+            const shown = C.received(p.text, MAX_TEXT);
+            const out = Object.assign(base, {
+                status: confirmed ? 'ok' : 'unconfirmed', confirmed, label: confirmed ? '' : C.UNCONFIRMED,
+                t: p.t || 'msg', mid: p.mid, at: natInt(p.at) ? p.at : 0, text: shown.value, truncated: shown.truncated,
+                ref: C.received(p.ref, MAX_REF).value, reply: C.received(p.reply, MAX_REF).value, emoji: C.received(p.emoji, MAX_EMOJI).value,
+            });
+            this.cache.set(room + ':' + row.id, { text: C.wellFormed(p.text), ts: out.at, rsig: typeof p.rs === 'string' ? p.rs : '' });
+            if (this.cache.size > MAX_CACHE) this.cache.delete(this.cache.keys().next().value);
+            return out;
+        }
+        /** mehrere Zeilen öffnen (aufsteigend nach id, damit bei Doppelten die ältere zählt); Doppel-Merkliste speichern */
+        async openRows(room, rows, devices) {
+            return this.b.lock('rc-read:' + room, async () => {
+                const state = await this.readState(room);
+                if (!state.seen) state.seen = {};
+                const out = [];
+                for (const row of [...rows].sort((a, c) => a.id - c.id)) out.push(await this.openRow(room, row, devices, state));
+                const ks = Object.keys(state.seen);
+                if (ks.length > MAX_SEEN) for (const x of ks.sort((a, c) => state.seen[a] - state.seen[c]).slice(0, ks.length - MAX_SEEN)) delete state.seen[x];
+                await this.b.save('rc_read:' + room, state);
+                return out;
+            });
+        }
+        /** Verlauf holen, öffnen, Bearbeitungen/Reaktionen anwenden */
+        async history(room, opts) {
+            if (!posInt(room)) throw new C.GcError('Ungültiger Kanal.', 'format');
+            await this.b.identity();
+            const o = opts || {};
+            const [h, info] = await Promise.all([this.b.call('roomHistory', { room, before: o.before || 0, quiet: o.quiet ? 1 : 0 }), this.members(room)]);
+            const devices = Object.create(null);
+            for (const m of info.members) devices[m.vrc_id.toLowerCase()] = m.devices || [];
+            const rows = await this.openRows(room, h.items || [], devices);
+            return {
+                items: RoomCrypt.fold(rows), discarded: rows.filter(r => r.status === 'duplicate').length,
+                members: info.members.map(m => ({ vrc_id: m.vrc_id.toLowerCase(), devices: (m.devices || []).length })), epoch: info.epoch,
+            };
+        }
+        /**
+         * Steuernachrichten anwenden. Bearbeiten nur durch dieselbe Person; eine unbestätigte Bearbeitung macht die Nachricht unbestätigt.
+         * Unbestätigte Reaktionen stehen getrennt in unconfirmedReacts.
+         */
+        static fold(rows) {
+            const byMid = new Map(), out = [];
+            for (const m of rows) {
+                if (m.status === 'duplicate' || (m.t && m.t !== 'msg')) continue;
+                const o = Object.assign({ reacts: Object.create(null), unconfirmedReacts: Object.create(null) }, m);
+                if (m.mid && !byMid.has(m.mid)) byMid.set(m.mid, o);
+                out.push(o);
+            }
+            for (const m of rows) {
+                if (m.status === 'duplicate') continue;
+                const target = m.ref ? byMid.get(m.ref) : null;
+                if (!target) continue;
+                if (m.t === 'edit' && target.author === m.author) {
+                    Object.assign(target, { text: m.text, truncated: m.truncated, edited: m.at });
+                    if (!m.confirmed) Object.assign(target, { confirmed: false, status: 'unconfirmed', label: C.UNCONFIRMED });
+                }
+                if (m.t === 'react' && m.emoji) {
+                    const r = m.confirmed ? target.reacts : target.unconfirmedReacts;
+                    const who = r[m.emoji] = r[m.emoji] || [];
+                    const i = who.indexOf(m.author);
+                    if (i >= 0) who.splice(i, 1); else who.push(m.author);
+                    if (!who.length) delete r[m.emoji];
+                }
+            }
+            return out;
+        }
+        /** nachprüfbare Meldung: nur diese eine Nachricht (Originaltext) + Signatur des Absenders */
+        async report(room, id, reason) {
+            const m = this.cache.get(room + ':' + id);
+            if (!m || !m.rsig) throw new C.GcError('Nachricht nicht entschlüsselt – Melden geht nur mit lesbaren Nachrichten.', 'report');
+            return this.b.call('roomReport', { room, id, text: m.text, ts: m.ts, rsig: m.rsig, reason: C.cut(String(reason || ''), 300) });
+        }
+        async forget(room) {
+            for (const k of [...this.cache.keys()]) if (k.startsWith(room + ':')) this.cache.delete(k);
+            await this.b.identity();
+            await this.b.drop('rc_read:' + room);
+            await this.b.drop('rcsend:' + room);
+            await this.b.dropKey('rcsend:' + room);
+        }
+    }
+
+    return { RoomCrypt, reportPayload, messageKey, validKey, rotationDue, aadOf, ROTATE_N, ROTATE_MS, MAX_STEPS, MAX_TEXT };
+}));
