@@ -71,7 +71,7 @@ MX_BOT=gnsystem
 MX_MOD_DIR=${MX_MOD_DIR:-$MX_DATA/synapse/gnmod}       # 💬 Synapse-Modul gn_raumrechte (root, nur lesbar) – im Container /data/gnmod
 MX_RAUM_LISTE=${MX_RAUM_LISTE:-$MX_MOD_DIR/raum-erlaubt.json}   # Erlaubt-Liste „Räume erstellen“ (chat.create), schreibt der Abgleich alle 5 min
 MX_SYNC_MAX=${MX_SYNC_MAX:-25}                        # mehr Sperren ohne Recht auf einmal → nichts tun (Schutz bei falscher Antwort der Webseite)
-MX_CONF_VARS=(MX_HOST MX_WEB_HOST MX_SERVER_NAME MX_INSTALLED MX_IMAGE_RUN MX_ELEMENT_RUN MX_FED MX_FED_ALLOW MX_SSO MX_UPLOAD_MB MX_BOT_ID MX_CALLS MX_E2E MX_INTEG MX_EXT MX_DIR MX_STD_ID MX_STD_AUTO)
+MX_CONF_VARS=(MX_HOST MX_WEB_HOST MX_SERVER_NAME MX_INSTALLED MX_IMAGE_RUN MX_ELEMENT_RUN MX_FED MX_FED_ALLOW MX_SSO MX_UPLOAD_MB MX_BOT_ID MX_CALLS MX_E2E MX_INTEG MX_EXT MX_DIR MX_STD_ID MX_STD_AUTO MX_IPS_DAYS MX_RET_REMOTE_DAYS MX_RET_MEDIA_DAYS MX_RET_MSG_DAYS)
 MX_ENV_VARS=(MX_DB_PASS MX_MACAROON MX_FORM MX_OIDC_CLIENT_ID MX_OIDC_SECRET MX_ADMIN_TOKEN)
 
 mx_installed() { [ -f "$MX_CONF" ]; }
@@ -173,6 +173,65 @@ mx_dir_yaml() {   # Block room_list_publication_rules für homeserver.yaml
     esac
     printf '  - user_id: "*"\n    alias: "*"\n    room_id: "*"\n    action: deny\n'
 }
+# ---- 🧹 Aufbewahrung (Datenschutz): „ghostnode matrix aufbewahrung“. Schlüssel aus der Synapse-Doku v1.167.1 (config_documentation.md:
+#   user_ips_max_age, media_retention, retention; message_retention_policies.md) – nur gelesen. Standard: IPs 7 Tage, Kopien fremder Medien 90 Tage.
+#   Eigene Medien und Nachrichten der Mitglieder werden NIE gelöscht, außer die Besitzerin schaltet es ausdrücklich ein (dann endgültig).
+mx_ret_ok() { [[ "${1:-}" =~ ^[1-9][0-9]{0,3}$ ]] && [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]; }
+mx_ret_yaml() {   # Zeilen für homeserver.yaml
+    local r=${MX_RET_REMOTE_DAYS:-90} m=${MX_RET_MEDIA_DAYS:-0} n=${MX_RET_MSG_DAYS:-0}
+    echo "user_ips_max_age: ${MX_IPS_DAYS:-7}d"
+    if [ "$r" != 0 ] || [ "$m" != 0 ]; then
+        echo "media_retention:"
+        [ "$r" = 0 ] || echo "  remote_media_lifetime: ${r}d"
+        [ "$m" = 0 ] || echo "  local_media_lifetime: ${m}d"
+    fi
+    if [ "$n" != 0 ]; then
+        printf 'retention:\n  enabled: true\n  default_policy:\n    max_lifetime: %sd\n  allowed_lifetime_max: %sd\n' "$n" "$n"
+    fi
+}
+mx_ret_status() {
+    echo "🧹 Aufbewahrung in GhostChat:"
+    echo "  IP-Adressen/„zuletzt gesehen“: ${MX_IPS_DAYS:-7} Tage"
+    echo "  Kopien von Medien fremder Server: $([ "${MX_RET_REMOTE_DAYS:-90}" = 0 ] && echo 'werden nicht gelöscht' || echo "${MX_RET_REMOTE_DAYS:-90} Tage ohne Abruf")"
+    echo "  Eigene Medien der Mitglieder: $([ "${MX_RET_MEDIA_DAYS:-0}" = 0 ] && echo 'bleiben (Löschfrist aus)' || echo "⚠ ${MX_RET_MEDIA_DAYS} Tage ohne Abruf, dann endgültig gelöscht")"
+    echo "  Nachrichten: $([ "${MX_RET_MSG_DAYS:-0}" = 0 ] && echo 'bleiben (Löschfrist aus)' || echo "⚠ älter als ${MX_RET_MSG_DAYS} Tage werden endgültig gelöscht")"
+}
+mx_ret_cmd() {   # ghostnode matrix aufbewahrung [status|ips TAGE|fremdmedien TAGE|aus|medien TAGE|aus|nachrichten TAGE|aus] [--ja]
+    local usage="Aufruf: ghostnode matrix aufbewahrung [status|ips TAGE|fremdmedien TAGE|aus|medien TAGE|aus|nachrichten TAGE|aus] [--ja] – 🧹 Löschfristen (medien/nachrichten: Standard aus, 7–3650 Tage)"
+    mx_installed || die "GhostChat ist nicht eingerichtet – zuerst: ghostnode matrix install"
+    mx_load
+    local a ja=${YES:-0} w=() ans sub v var min=1 max=3650 was=""
+    for a in "${ARGS[@]:1}"; do case "$a" in --ja) ja=1 ;; --yes) ;; *) w+=("$a") ;; esac; done
+    sub=${w[0]:-status}; v=${w[1]:-}
+    [ "$sub" = status ] && { [ "${#w[@]}" -le 1 ] || die "$usage"; mx_ret_status; return 0; }
+    [ "${#w[@]}" -eq 2 ] || die "$usage"
+    case "$sub" in
+        ips) var=MX_IPS_DAYS; max=365; [ "$v" != aus ] || die "IP-Adressen werden immer gelöscht – Tage angeben (1–365)." ;;
+        fremdmedien) var=MX_RET_REMOTE_DAYS ;;
+        medien) var=MX_RET_MEDIA_DAYS; min=7; was="alle von Mitgliedern hochgeladenen Bilder, Dateien und Profilbilder, die $v Tage nicht abgerufen wurden" ;;
+        nachrichten) var=MX_RET_MSG_DAYS; min=7; was="alle Nachrichten aller Räume (auch Direktnachrichten), die älter als $v Tage sind – auch die schon vorhandenen" ;;
+        *) die "$usage" ;;
+    esac
+    if [ "$v" = aus ]; then v=0
+    else
+        mx_ret_ok "$v" "$min" "$max" || die "Tage ungültig: „$v“ ($min–$max) – nichts verändert."
+        if [ -n "$was" ]; then
+            echo "  ⚠ Damit löscht GhostChat ${was}. Das ist ENDGÜLTIG und lässt sich nicht zurückholen"
+            echo "    (höchstens aus einem Server-Backup, solange eines von vorher aufbewahrt wird)."
+            if [ "$ja" != 1 ]; then
+                [ -t 0 ] || die "Zum Einschalten bitte im Terminal bestätigen oder --ja angeben – nichts verändert."
+                read -r -p "  Wirklich einschalten? Tippe LOESCHEN: " ans; [ "$ans" = LOESCHEN ] || die "Abgebrochen – nichts verändert."
+            fi
+        fi
+    fi
+    printf -v "$var" '%s' "$v"; mx_save
+    mx_mit_sperre mx_ret_apply || warn "Noch nicht übernommen (Sperre belegt?) – wirkt beim nächsten ghostnode update."
+    mx_ret_status
+}
+mx_ret_apply() {   # homeserver.yaml neu; Synapse liest sie nur beim Start
+    mx_files
+    if [ "${MX_HS_CHANGED:-0}" = 1 ] && [ -f "$MX_COMPOSE_DIR/docker-compose.yml" ]; then mx_log mx_dc restart synapse || warn "Synapse-Neustart fehlgeschlagen – ghostnode matrix logs"; fi
+}
 mx_e2e_text() { [ "${MX_E2E:-privat}" = alle ] && echo 'alle neuen Räume Ende-zu-Ende-verschlüsselt (Brücken nur in bewusst unverschlüsselt angelegten Räumen)' || echo 'private Räume + Direktnachrichten Ende-zu-Ende-verschlüsselt (Standard)'; }
 mx_dom_ok() { [[ "${1:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] && [ "${#1}" -le 200 ]; }
 mx_host_ok() { mx_dom_ok "${1:-}" && [ "$1" != "${DOMAIN:-}" ] && [ "$1" != "www.${DOMAIN:-}" ]; }   # eigene Subdomain, nie die Hauptdomain
@@ -205,6 +264,10 @@ mx_load() {
     MX_INTEG=$([ "$MX_EXT" = scalar ] && echo 1 || echo 0)
     mx_std_id_ok "${MX_STD_ID:-}" || MX_STD_ID=""               # 🏠 Standard-Space (Raum-ID) – Konten treten automatisch bei, wenn MX_STD_AUTO=1
     [ "${MX_STD_AUTO:-0}" = 1 ] && [ -n "$MX_STD_ID" ] || MX_STD_AUTO=0
+    mx_ret_ok "${MX_IPS_DAYS:-}" 1 365 || MX_IPS_DAYS=7                                    # 🧹 Aufbewahrung (Abschnitt „gn-matrix aufbewahrung“)
+    [ "${MX_RET_REMOTE_DAYS:-}" = 0 ] || mx_ret_ok "${MX_RET_REMOTE_DAYS:-}" 1 3650 || MX_RET_REMOTE_DAYS=90
+    mx_ret_ok "${MX_RET_MEDIA_DAYS:-}" 7 3650 || MX_RET_MEDIA_DAYS=0                        # eigene Medien: nur ausdrücklich
+    mx_ret_ok "${MX_RET_MSG_DAYS:-}" 7 3650 || MX_RET_MSG_DAYS=0                            # Nachrichten: nur ausdrücklich
     mx_img_ok "${MX_IMAGE_RUN:-}" || MX_IMAGE_RUN=""
     [[ "${MX_ELEMENT_RUN:-}" =~ ^v[0-9]{1,2}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || MX_ELEMENT_RUN=""
     [[ "${MX_BOT_ID:-}" =~ ^@[a-z0-9._=-]{1,64}:[a-z0-9.-]{1,200}$ ]] || MX_BOT_ID=""
@@ -377,6 +440,7 @@ user_directory:
   search_all_users: true
   prefer_local_users: true
 redaction_retention_period: 7d
+$(mx_ret_yaml)
 $(mx_calls_yaml)
 $(mx_raum_yaml)
 ${std}${mxb_as}$oidc
@@ -2049,6 +2113,7 @@ mx_status() {
     echo "  Anmeldung:   $([ "${MX_SSO:-0}" = 1 ] && echo 'nur Mit GhostNode (Recht chat.access)' || echo 'aus (HTTPS/Webseite fehlt)')   Passwörter/Registrierung: aus   Upload bis ${MX_UPLOAD_MB} MB"
     echo "  Integrations-Manager: $(mx_integ_text) – ghostnode matrix erweiterungen ghostextensions|scalar|aus"
     echo "  Verschlüsselung: $(mx_e2e_text) – ändern: ghostnode matrix update --verschluesselung=alle|privat"
+    echo "  Löschfristen: IPs ${MX_IPS_DAYS} T · fremde Medien $([ "$MX_RET_REMOTE_DAYS" = 0 ] && echo aus || echo "${MX_RET_REMOTE_DAYS} T") · eigene Medien $([ "$MX_RET_MEDIA_DAYS" = 0 ] && echo aus || echo "${MX_RET_MEDIA_DAYS} T") · Nachrichten $([ "$MX_RET_MSG_DAYS" = 0 ] && echo aus || echo "${MX_RET_MSG_DAYS} T") – ghostnode matrix aufbewahrung"
     echo "  Raumverzeichnis: $(mx_dir_text) – ändern: ghostnode matrix update --verzeichnis=alle|admins|aus"
     echo "  Standard-Space: $([ -n "$MX_STD_ID" ] && echo "$MX_STD_ID – automatischer Beitritt $([ "$MX_STD_AUTO" = 1 ] && echo an || echo aus)" || echo 'nicht eingerichtet') – ghostnode matrix standard"
     echo "  Föderation:  $([ "${MX_FED:-0}" = 1 ] && echo "an${MX_FED_ALLOW:+ – nur: $MX_FED_ALLOW}" || echo 'aus (Standard)')"
@@ -2202,6 +2267,7 @@ cmd_matrix() {
         wache) mx_wache "${ARGS[1]:-}" ;;
         sync|abgleich) mx_sync "${ARGS[1]:-}" ;;
         raum) mx_raum_cmd ;;
+        aufbewahrung|retention) mx_ret_cmd ;;   # 🧹 Löschfristen (IPs, Medien, Nachrichten)
         standard) mx_std_cmd ;;   # 🏠 Standard-Space, dem alle Konten automatisch beitreten
         strip|18) mx_strip_cmd ;;   # 🔞 GhostStrip Chat (eigene Sperre, nie die globale)
         anrufe|anruf|calls) mx_calls_cmd ;;   # 📞 Anrufe 1:1 über den eigenen TURN-Server
@@ -2212,7 +2278,7 @@ cmd_matrix() {
         regeln) declare -F rz_cmd >/dev/null || die "Modul gn-regeln fehlt (server/module/73-regeln.sh)."; rz_cmd matrix "${ARGS[1]:-}" ;;   # 📜 Regel-Raum (sfw) bzw. 🔞-Räume (18) – Block „gn-regeln“
         logs|log) mx_installed || die "Nicht eingerichtet."; mx_load
             mx_dc logs --no-color --tail 60 synapse 2>&1 | cut -c1-240 | LC_ALL=C sed -E 's/[\x00-\x08\x0b-\x1f\x7f]//g; s/(access_token|password|secret|token)([=:"]+ *)[^ ,;&"]{6,}/\1\2•••/Ig' || true ;;
-        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat] [--verzeichnis=alle|admins|aus]|sync|raum liste|neu NAME [--thema=TEXT] [--oeffentlich]|archiv !RAUM-ID|standard [status|einrichten|raum-dazu !RAUM|raum-weg !RAUM|aus]|strip [status|sync|einrichten|raum NAME]|anrufe [status|an|aus]|admin [status|an|aus]|bruecke [status|discord|telegram an|aus|zugang|verbinden !RAUM ID|trennen !RAUM]|erweiterungen ghostextensions|scalar|aus|status [--ja]|regeln sfw|18|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode matrix [status|install|update [--domain=matrix.D] [--web=chat.D] [--foederation=an|aus] [--erlaubt=a.org,b.org] [--upload-mb=50] [--verschluesselung=alle|privat] [--verzeichnis=alle|admins|aus]|sync|raum liste|neu NAME [--thema=TEXT] [--oeffentlich]|archiv !RAUM-ID|standard [status|einrichten|raum-dazu !RAUM|raum-weg !RAUM|aus]|aufbewahrung [status|ips|fremdmedien|medien|nachrichten TAGE|aus]|strip [status|sync|einrichten|raum NAME]|anrufe [status|an|aus]|admin [status|an|aus]|bruecke [status|discord|telegram an|aus|zugang|verbinden !RAUM ID|trennen !RAUM]|erweiterungen ghostextensions|scalar|aus|status [--ja]|regeln sfw|18|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-matrix

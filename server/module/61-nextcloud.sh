@@ -220,6 +220,11 @@ nc_cfg_import() {   # stdin: {"system": {…}} → 0 ok
 }
 nc_json() { python3 -I -c "$1"; }
 nc_set() { nc_run_log nc_occ config:system:set "$@" </dev/null; }   # nur Werte OHNE Geheimnis (stehen in argv)
+nc_set_neu() {   # nur setzen, wenn noch nichts eingetragen ist (eigene Werte der Besitzerin bleiben)
+    local k=$1; shift
+    nc_occ config:system:get "$k" </dev/null >/dev/null 2>&1 && return 0
+    nc_set "$k" "$@"
+}
 nc_cfg_fp() {   # Fingerabdruck der Grundwerte von config.php (Werte nie ausgegeben) – ändert config:import sie, ist etwas schiefgegangen
     local k v out=''
     for k in instanceid passwordsalt secret datadirectory dbname dbtype; do
@@ -793,6 +798,11 @@ nc_configure() {   # feste Einstellungen (idempotent) – ohne Geheimnisse, je S
     nc_set default_locale --value=de_DE || bad=1
     nc_set logtimezone --value=Europe/Berlin || bad=1
     nc_set loglevel --type=integer --value=2 || bad=1
+    # Datenschutz (nur, wenn noch nichts eingetragen ist): Papierkorb ≥ 30, spätestens nach 60 Tagen weg; Versionen älter als 180 Tage weg
+    # (benannte Versionen bleiben); Protokolldatei ab 10 MB umbrechen (eine alte bleibt).
+    nc_set_neu trashbin_retention_obligation --value='30, 60' || bad=1
+    nc_set_neu versions_retention_obligation --value='auto, 180' || bad=1
+    nc_set_neu log_rotate_size --type=integer --value=10485760 || bad=1
     nc_set auth.bruteforce.protection.enabled --type=boolean --value=true || bad=1
     nc_set appstoreenabled --type=boolean --value="$(nc_store_open && echo true || echo false)" || bad=1   # nur im Fenster (ghostnode nextcloud appstore an)
     nc_set updatechecker --type=boolean --value=false || bad=1

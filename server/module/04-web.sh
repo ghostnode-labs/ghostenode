@@ -437,3 +437,61 @@ EOF
     svc reload apache2 2>/dev/null || svc restart apache2
 }
 # <<< gn-web
+
+# >>> gn-weblogs (Zugriffs-/Fehlerprotokolle der GhostNode-Seiten in nginx: 14 Tage – Datenschutz; Tests: tools/tests/server_root_test.sh)
+# Die Protokolle /var/log/nginx/ghostnode-*.log enthalten volle IP-Adressen. Das nginx-Paket rotiert mit „/var/log/nginx/*.log“ dieselben Dateien
+# (Frist je nach Paket verschieden), ein zweiter Eintrag wäre für logrotate ein Fehler. „ignoreduplicates“ (logrotate ≥ 3.21) in unserer Datei, deren
+# Name VOR „nginx“ sortiert: unsere Regel gilt für ghostnode-*.log, die Paketregel für den Rest (access.log, error.log – fail2ban unverändert).
+WL_DIR=${WL_DIR:-/etc/logrotate.d}
+WL_CONF=${WL_CONF:-/etc/logrotate.conf}
+WL_LOGS=${WL_LOGS:-/var/log/nginx}
+WL_TAGE=14
+WL_MARKE='# erzeugt von ghostnode-root.sh – GhostNode-Webprotokolle'
+wl_datei() { echo "$WL_DIR/ghostnode-nginx"; }
+wl_text() {
+    cat <<EOF
+$WL_MARKE (IP-Adressen): täglich, $WL_TAGE Tage, komprimiert. Eigene Regel gewünscht: erste Zeile entfernen, dann bleibt die Datei unangetastet.
+$WL_LOGS/ghostnode-*.log {
+	ignoreduplicates
+	daily
+	rotate $WL_TAGE
+	maxage $WL_TAGE
+	missingok
+	compress
+	delaycompress
+	create 0640 www-data adm
+	sharedscripts
+	postrotate
+		invoke-rc.d nginx rotate >/dev/null 2>&1 || true
+	endscript
+}
+EOF
+}
+wl_version_ok() {   # logrotate ≥ 3.21 (ignoreduplicates)
+    local v; v=$(logrotate --version 2>&1 </dev/null | sed -n 's/^logrotate \([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -n 1)
+    [ -n "$v" ] || return 1
+    [ "${v%%.*}" -gt 3 ] || { [ "${v%%.*}" -eq 3 ] && [ "$((10#${v#*.}))" -ge 21 ]; }
+}
+wl_fehler() { logrotate -d "$WL_CONF" 2>&1 </dev/null | grep -E '^error:' | grep -E 'ghostnode-nginx|duplicate log entry for .*/ghostnode-|ignoreduplicates' | head -n 2; }   # -d ändert nichts
+weblog_rotation() {   # idempotent; nie „die“
+    local f tmp why; f=$(wl_datei)
+    command -v nginx >/dev/null 2>&1 && [ -d "$WL_DIR" ] || return 0
+    if [ -e "$f" ] && ! head -n 1 "$f" | grep -qF "$WL_MARKE"; then warn "Webprotokolle: $f ist von Hand angepasst – bleibt unverändert."; return 0; fi
+    if ! command -v logrotate >/dev/null 2>&1; then warn "Webprotokolle: logrotate fehlt – ohne es werden die Protokolle nie gelöscht: apt-get install -y logrotate, dann ghostnode update"; return 0; fi
+    if ! wl_version_ok; then warn "Webprotokolle: logrotate ist älter als 3.21 – eigene 14-Tage-Regel nicht möglich, es gilt die Regel des nginx-Pakets (prüfen: cat $WL_DIR/nginx)."; return 0; fi
+    tmp=$(mktemp) || return 0; wl_text > "$tmp"
+    if [ -f "$f" ] && cmp -s "$tmp" "$f"; then rm -f "$tmp"; return 0; fi
+    install -m 0644 "$tmp" "$f"; rm -f "$tmp"
+    why=$(wl_fehler) || true
+    if [ -n "$why" ]; then rm -f "$f"; warn "Webprotokolle: logrotate lehnt die 14-Tage-Regel ab – wieder entfernt: $(printf '%s' "$why" | tr '\n' ' ' | cut -c1-240)"; return 0; fi
+    ok "Webprotokolle (nginx, ghostnode-*.log): $WL_TAGE Tage, täglich, komprimiert ($f)"
+}
+weblog_check() {
+    command -v nginx >/dev/null 2>&1 && [ -d "$WL_DIR" ] || return 0
+    local f why; f=$(wl_datei)
+    if [ ! -f "$f" ]; then warn "Webprotokolle: keine eigene 14-Tage-Regel ($f) – ghostnode update"; return 0; fi
+    why=$(wl_fehler) || true
+    if [ -n "$why" ]; then fail "Webprotokolle: logrotate meldet: $(printf '%s' "$why" | tr '\n' ' ' | cut -c1-240)"
+    else ok "Webprotokolle mit IP-Adressen: eigene Löschregel ($f)"; fi
+}
+# <<< gn-weblogs

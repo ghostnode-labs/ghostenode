@@ -30,6 +30,7 @@ cmd_bericht() {   # Zustand zum Weitergeben (z. B. an Claude) – ohne Passwört
             echo "  $_n: $([ "$CLOUD_ENABLED" = 1 ] && echo an || echo aus) · ${CLOUD_TYPE:-?} · $CLOUD_REMOTE:$CLOUD_DIR · behalten $CLOUD_KEEP$([ "${CLOUD_LOCK_DAYS:-0}" -gt 0 ] && echo " · Object Lock $CLOUD_LOCK_DAYS T") · letzter Lauf $(cloud_when "$CL_TIME") rc=${CL_RC:-–} · letzter Erfolg $(cloud_when "$CL_OK")${CL_COUNT:+ · $CL_COUNT Backups}${CL_TOTAL:+ · $(cloud_size "$CL_TOTAL")}$([ "$CL_CLIENT" = standard ] && echo " · ⚠ Standard-client_id")"
         done <<<"$_cl_names"); fi
     if fd_enabled; then echo; echo "--- F-Droid-Paketquelle"; echo "  https://$DOMAIN/fdroid/repo · $(grep -oE '"updated":[0-9]+' "$(fd_web_dir)/status.json" 2>/dev/null | cut -d: -f2 | xargs -r -I{} date -d @{} '+%d.%m. %H:%M' || true) · $(ls "$FD_WORK"/repo/*.apk 2>/dev/null | wc -l) APKs"; fi
+    if declare -F bk_crypt_check >/dev/null; then echo; echo "--- Backup-Verschlüsselung"; bk_crypt_check 2>&1 | sed 's/^/  /'; fi
     echo; echo "--- Geplante Aufgaben"; for u in /var/lib/ghostnode/cron-*.status; do [ -f "$u" ] && { read -r t rc < "$u"; printf '  %-22s %s rc=%s\n' "$(basename "$u" .status | cut -c6-)" "$(date -d "@$t" '+%d.%m. %H:%M')" "$rc"; }; done
     echo; echo "--- Letzte Fehler Webseite (apache)"; tail -n 12 /var/log/apache2/ghostnode-error.log 2>/dev/null | cut -c1-300 | sed -E "$mask" | sed 's/^/  /'
     echo; echo "--- Letzte Fehler PHP-FPM"; tail -n 8 /var/log/php*-fpm.log 2>/dev/null | cut -c1-300 | sed -E "$mask" | sed 's/^/  /'

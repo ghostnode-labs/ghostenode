@@ -429,6 +429,15 @@ cp "$NC_ENV" "$T/env.1"; : > "$OUT"; : > "$LOG"; : > "$ARGV"
 ! has "$ARGV" 'maintenance:install' && ! has "$ARGV" 'ensure .*--rotate' && cmp -s "$NC_ENV" "$T/env.1" && ! has "$LOG" '^BACKUP$'; t $(( $? == 0 )) "idempotent: keine neue Installation, kein neues Geheimnis, kein Backup ohne Versionswechsel"
 ! grep -qF "$ADPW" "$T/screen2.txt" && ! has "$ARGV" '^curl .*user_oidc'; t $(( $? == 0 )) "zweiter Lauf: Admin-Passwort nicht erneut gezeigt, user_oidc nicht erneut geladen"
 
+# ---- Datenschutz: Aufbewahrung nur setzen, wenn nichts eingetragen ist
+G1() { python3 -I "$NCCFG" config:system:get "$1"; }
+is "$(G1 trashbin_retention_obligation)/$(G1 versions_retention_obligation)/$(G1 log_rotate_size)" "30, 60/auto, 180/10485760" "Papierkorb 30–60 T, Versionen 180 T, Protokoll 10 MB"
+python3 -I "$NCCFG" config:system:set trashbin_retention_obligation --value=disabled
+python3 -I "$NCCFG" config:system:delete log_rotate_size
+: > "$ARGV"; ( ARGS=(update); cmd_nextcloud ) >/dev/null 2>&1
+is "$(G1 trashbin_retention_obligation)/$(G1 log_rotate_size)" "disabled/10485760" "eigener Wert bleibt, fehlender wird ergänzt"
+! has "$ARGV" 'config:system:set versions_retention_obligation'; t $(( $? == 0 )) "vorhandene Werte werden nicht erneut gesetzt"
+
 # ---- Office (Collabora): gepinnt, Compose, nginx, an/aus/status, bereits installiertes richdocuments
 ! grep -E '^NC_OFFICE_(IMAGE|APP_VERSION|APP_URL|APP_SHA256)=.*(TODO|latest)' "$RSRC" && grep -q '^NC_OFFICE_IMAGE=docker\.io/collabora/code:26\.04\.6\.2\.1@sha256:[0-9a-f]\{64\}$' "$RSRC" \
   && grep -q '^NC_OFFICE_APP_VERSION=11\.1\.4$' "$RSRC" && grep -q '^NC_OFFICE_APP_SHA256=[0-9a-f]\{64\}$' "$RSRC"

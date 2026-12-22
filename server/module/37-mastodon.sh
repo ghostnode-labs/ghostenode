@@ -138,6 +138,9 @@ mstdn_env_ensure() {   # mastodon.env + mastodon-db.env anlegen bzw. ergänzen (
     mstdn_env_add NODE_ENV production || true
     mstdn_env_add DEFAULT_LOCALE de || true
     mstdn_env_add SINGLE_USER_MODE false || true
+    # Datenschutz: IP-Adressen und Sitzungen 90 Tage (Mastodon-Vorgabe 1 Jahr; app/workers/scheduler/ip_cleanup_scheduler.rb). Eigene Werte bleiben.
+    mstdn_env_add IP_RETENTION_PERIOD 7776000 || true
+    mstdn_env_add SESSION_RETENTION_PERIOD 7776000 || true
     mstdn_env_add RAILS_LOG_LEVEL warn || true
     mstdn_env_add DB_HOST mstdn-db || true
     case "$(mstdn_env_get DB_HOST)" in db|'') mstdn_env_put DB_HOST mstdn-db || true ;; esac   # 9.6: alte Namen umstellen (Namenskonflikt im Mail-Netz)

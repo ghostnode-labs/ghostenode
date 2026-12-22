@@ -278,6 +278,9 @@ ${b}Einstellungen${z}
        strip [status|sync|einrichten|raum NAME]   🔞 GhostStrip Chat (***) – einrichten = Space + erster Raum, raum = weiterer Raum; Abgleich jede Minute; Details: CHANGELOG-NSFW.md
        anrufe [status|an|aus]   📞 Anrufe 1:1 (Sprache/Video) nur über den eigenen TURN-Server (coturn, Teil „turn“) – ohne ihn bleiben sie aus;
                                 nie Jitsi/Element Call/fremder STUN; Medien nur über das Relais (keine IP an die Gegenseite); Gruppenanrufe: noch nicht
+  matrix aufbewahrung [status|ips TAGE|fremdmedien TAGE|aus|medien TAGE|aus|nachrichten TAGE|aus] [--ja]
+                    🧹 Löschfristen: IP-Adressen (Standard 7 Tage) und Kopien von Medien fremder Server (90 Tage). Eigene Medien und Nachrichten bleiben;
+                    „medien“/„nachrichten“ (7–3650 Tage) nur ausdrücklich (LOESCHEN bzw. --ja) – dann ENDGÜLTIG gelöscht, auch Vorhandenes
   matrix raum liste|neu NAME [--thema=TEXT] [--oeffentlich] [--einladen=@NAME:SERVER]|archiv '!RAUM-ID'
                     GhostChat-Konsolenräume ohne 18+-Hinweise, privat als Standard. --oeffentlich erlaubt den Beitritt und veröffentlicht im Verzeichnis.
                     --einladen lädt eine Person ein und macht sie zur Raum-Admin (sonst ist ein privater Raum leer).
@@ -486,7 +489,7 @@ _ghostnode() {
     elif [ "$prev" = pixelfed ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = matrix ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update sync raum standard strip anrufe bruecke erweiterungen admin backup remove logs" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update sync raum standard strip anrufe bruecke erweiterungen aufbewahrung admin backup remove logs" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "${COMP_WORDS[2]:-}" = raum ]; then
         if [ "$COMP_CWORD" -eq 3 ]; then COMPREPLY=($(compgen -W "liste neu archiv" -- "$cur"))
         elif [ "${COMP_WORDS[3]:-}" = neu ] && [ "$COMP_CWORD" -ge 5 ]; then COMPREPLY=($(compgen -W "--thema= --oeffentlich --einladen=" -- "$cur"))
@@ -498,6 +501,8 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "sfw 18" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && { [ "${COMP_WORDS[2]:-}" = erweiterungen ] || [ "${COMP_WORDS[2]:-}" = integrationen ]; }; then
         COMPREPLY=($(compgen -W "status ghostextensions scalar aus" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = aufbewahrung ]; then
+        COMPREPLY=($(compgen -W "status ips fremdmedien medien nachrichten" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = strip ]; then
         COMPREPLY=($(compgen -W "status sync einrichten raum" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = matrix ] && [ "$COMP_CWORD" -eq 3 ] && [ "${COMP_WORDS[2]:-}" = bruecke ]; then
@@ -868,6 +873,7 @@ case "$CMD" in
         want cron && setup_cron
         want tls  && setup_tls
         want fw   && setup_firewall
+        weblog_rotation || true   # nginx-Protokolle mit IP-Adressen: 14 Tage (Block „gn-weblogs“)
         { want web && want postfach; } && { setup_postbox || warn "Postfach nicht eingerichtet – erneut: $0 postfach an"; }   # 9.6: internes Postfach (Postfix, nur lokal)
         want web && fd_enabled && { fd_update || warn "F-Droid-Paketquelle nicht aktualisiert – erneut: $0 fdroid update"; }   # 9.6: nur wenn eingerichtet
         want web && [ "$RUN_MODE" = systemd ] && vchk_auto   # 🎥 Video-Hilfe der 18+-Prüfung (lokal, ohne Netz; Fehler brechen nie ab)
@@ -927,6 +933,7 @@ case "$CMD" in
         want cron && setup_cron   # Wächter/Backup/Auto-Update mit dem neuesten Stand
         [ -f "$SP_CONF" ] && { ( sp_refresh ) || warn "Zusatzspeicher: Dienst-Dateien nicht aktualisiert – Details: $0 speicher status"; }   # 🗄 nur wenn eingerichtet
         want fw   && setup_firewall   # nur hinzufügen, nie zurücksetzen; fail2ban mit passender Protokollquelle
+        weblog_rotation || true   # nginx-Protokolle mit IP-Adressen: 14 Tage (Block „gn-weblogs“)
         scripts_sync || true          # eigene Skripte aus server/scripts
         { want web && want postfach; } && { setup_postbox || warn "Postfach: nicht eingerichtet – Details: $0 postfach status"; }   # 9.6: internes Postfach (vor Panel/Mastodon)
         { want web && want postfach && declare -F mp_update >/dev/null; } && { mp_update || true; }   # 9.6: Mail-Programme/Webmail – nur, wenn eingeschaltet (feste Roundcube-Version)

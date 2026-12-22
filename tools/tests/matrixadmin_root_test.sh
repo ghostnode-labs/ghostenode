@@ -21,7 +21,7 @@ has() { grep -qE -- "$2" "$1"; }
 
 # ---- Einbindung, Hilfe, Pin
 grep -qE '^        admin\) mx_adm_cmd ;;' "$MOD"; t $(( $? == 0 )) "Befehl „ghostnode matrix admin“"
-grep -qE 'compgen -W "status install update sync raum standard strip anrufe bruecke erweiterungen admin backup remove logs"' "$RSRC" && grep -qE 'compgen -W "status an aus"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung (admin an|aus|status)"
+grep -qE 'compgen -W "status install update sync raum standard strip anrufe bruecke erweiterungen aufbewahrung admin backup remove logs"' "$RSRC" && grep -qE 'compgen -W "status an aus"' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung (admin an|aus|status)"
 HELP=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$HERE/../../server/ghostnode-root.sh" hilfe < /dev/null 2>/dev/null)
 grep -q 'admin \[status|an|aus\]' <<<"$HELP" && grep -q '🛠 GhostChat-Admin' <<<"$HELP"; t $(( $? == 0 )) "Hilfe nennt „matrix admin“"
 grep -qE '^    mx_adm_pflege   # ' "$MOD"; t $(( $? == 0 )) "„ghostnode update“ (mx_install) pflegt den GhostChat-Admin mit"
