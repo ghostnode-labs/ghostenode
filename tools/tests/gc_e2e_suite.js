@@ -116,7 +116,7 @@
 
         await t('Raumnachricht: Senden bytegleich zur App (alle Nachrichten-Vektoren)', async () => {
             let exact = 0;
-            for (const v of RN.vectors.filter(x => x.op === 'message' && x.name !== 'kuerzung-teilt-emoji')) {
+            for (const v of RN.vectors.filter(x => x.op === 'message' && x.name !== 'halbes-zeichen-aeltere-app')) {
                 const i = v.in, st = v.steps, s = i.session, me = i.author, dev = vdev[me];
                 let ck = C.unb64(s.ck0);
                 for (let k = 0; k < s.index; k++) ck = await C.hmac(ck, new Uint8Array([2]));
@@ -147,7 +147,7 @@
                 const o = await rc.openRow(RN.room, v.row, devList, roomState(v, s.ck0, 0, s.sig_pub));
                 eq([o.status, o.confirmed, o.label], ['ok', true, ''], v.name);
                 const want = JSON.parse(v.steps.plaintext_json).text;
-                if (v.name === 'kuerzung-teilt-emoji') ok(!lone(o.text) && o.truncated && o.text === want.slice(0, -1), v.name + ' ohne halbes Zeichen');
+                if (v.name === 'halbes-zeichen-aeltere-app') ok(!lone(o.text) && o.truncated && o.text === want.slice(0, -1), v.name + ' ohne halbes Zeichen');
                 else eq(o.text, want, v.name);
             }
             const h = RK.vectors.find(x => x.op === 'message_index');
@@ -161,10 +161,12 @@
         });
         const invalidMap = { abgelehnt: 'broken', fehlt: 'pending', 'nicht bestätigt': 'unconfirmed' };
         await t('Raumnachricht: alle ungültigen Vektoren (abgelehnt / fehlt / nicht bestätigt)', async () => {
-            const { bridge } = rig(vdev[PERSON.a], {});
-            const rc = new R.RoomCrypt(bridge);
+            const { fake, bridge } = rig(vdev[PERSON.a], {});
+            const rc = new R.RoomCrypt(bridge), pinned = fake.pinnedKey;
             const sid = RN.vectors[0].in.session.sid;
             for (const v of RN.invalid) {
+                // „Gerät unbekannt“: weder gelistet noch gepinnt
+                fake.pinnedKey = v.devices && !(v.devices[v.row.author] || []).some(x => x.device === v.row.device) ? async () => '' : pinned;
                 const state = { v: 1, peers: { [v.row.author + '|' + sid]: { ck0: v.ck0, idx0: v.idx0, sigPub: v.sig_pub } }, seen: {} };
                 const o = await rc.openRow(v.room, v.row, v.devices || devList, state);
                 eq(o.status, invalidMap[v.expect], v.name);
@@ -491,7 +493,7 @@
         await t('Albumbild: Hochladen bytegleich (Bereinigung, Metadaten, bis 12 MB) und wieder öffnen', async () => {
             let count = 0;
             for (const v of AB.vectors.filter(x => x.op === 'photo')) {
-                const i = v.in, st = v.steps, plain = plainOf(v), split = v.name === 'unterschrift-zu-lang';
+                const i = v.in, st = v.steps, plain = plainOf(v), split = v.name === 'unterschrift-halbes-zeichen-aeltere-app';
                 const ids = ids2, info = await albumInfo(i.album);
                 let put;
                 const { fake, bridge } = rig(vdev[i.author], { album_members: () => info, album_put: d => { put = d; return { id: v.row.id }; } });
@@ -721,6 +723,212 @@
             eq([...w.a.fake.json.keys()].sort(), ['rc_read:7', 'rcsend:7'], 'Namen');
             await w.a.room.forget(7);
             eq([w.a.fake.json.size, w.a.fake.keys.size], [0, 0], 'vergessen');
+        });
+
+        // ---------------------------------------------------------------- Stand der App: Pins, Nachreichen, Melden, Drehung
+        const png1 = () => C.unb64(BB.vectors[0].in.image);
+        const net = () => Object.assign(new Error('Zu viele Anfragen – kurz warten.'), { retry: true });
+        const got = (who, t, from) => who.fake.sent.slice(from || 0).filter(x => x.payload.t === t).map(x => x.to);
+
+        await t('Pins: ehemalige Mitglieder und nicht mehr gelistete Geräte bleiben bestätigt, abgelehnte nie', async () => {
+            const w = await world();
+            await w.a.room.send(7, { text: 'x' });
+            await w.a.album.upload(5, png1(), '');
+            const state = async () => [(await w.c.room.history(7)).items[0].status, (await w.c.album.photos(5)).items[0].status];
+            eq(await state(), ['ok', 'ok'], 'vorher');
+            w.web.devices[PERSON.a] = [];
+            eq(await state(), ['ok', 'ok'], 'abgemeldet');
+            w.web.rooms[7] = [PERSON.c, PERSON.d];
+            w.web.albums[5].members = [PERSON.c, PERSON.d];
+            eq(await state(), ['ok', 'ok'], 'ausgetreten');
+            const pin = w.c.fake.pinnedKey;
+            w.c.fake.pinnedKey = async () => '';   // widerrufen / noch nicht entschieden
+            eq(await state(), ['unconfirmed', 'unconfirmed'], 'widerrufen');
+            w.web.devices[PERSON.a] = [w.a.dev];
+            w.web.rooms[7] = Object.values(PERSON);
+            w.web.albums[5].members = Object.values(PERSON);
+            eq(await state(), ['unconfirmed', 'unconfirmed'], 'auch wenn der Server das Gerät führt');
+            w.c.fake.pinnedKey = pin;
+            eq(await state(), ['ok', 'ok'], 'Pin');
+        });
+
+        await t('Verteilen: Netzfehler/Anfragegrenze wird im Hintergrund nachgereicht, abgelehnt bleibt abgelehnt (Kanal und Album)', async () => {
+            const w = await world();
+            let off = true;
+            w.a.fake.fail = to => (to === PERSON.d ? Object.assign(new Error('Entscheidung offen'), { code: 'TRUST' }) : off && net());
+            const room = new R.RoomCrypt(w.a.bridge, { pauseMs: 5 }), album = new A.AlbumCrypt(w.a.bridge, { pauseMs: 5 });
+            const r = await room.send(7, { text: 'eins' }), u = await album.upload(5, png1(), '');
+            eq([r.skipped, r.held, u.skipped, u.held], [[PERSON.d], [PERSON.d], [PERSON.d], [PERSON.d]], 'nur die abgelehnte Person');
+            eq((await w.c.room.history(7)).items[0].status, 'pending', 'noch ohne Schlüssel');
+            off = false;
+            await Promise.all([room.flushing.get(7), album.flushing.get(5)]);
+            eq([(await w.c.room.history(7)).items[0].status, (await w.c.album.photos(5, { noRequest: true })).items[0].status], ['ok', 'ok'], 'nachgereicht');
+            eq([got(w.a, 'rkey'), got(w.a, 'akey')], [[PERSON.c], [PERSON.c]], 'nie an die abgelehnte');
+        });
+        await t('Verteilen: nach 3 Netzfehlern Schluss; wer währenddessen geht, bekommt nichts; nach dem Sperren ruht es', async () => {
+            const w = await world();
+            const many = Array.from({ length: 30 }, (_, i) => 'usr_' + String(i).padStart(8, '0') + '-1111-2222-3333-444444444444');
+            for (const p of many) w.web.devices[p] = [await F.device(p)];
+            w.web.rooms[7] = [PERSON.a].concat(many);
+            w.web.albums[5].members = [PERSON.a].concat(many);
+            for (const [kind, id, make, run, type] of [['Kanal', 7, () => new R.RoomCrypt(w.a.bridge, { pauseMs: 5 }), c => c.send(7, { text: 'x' }), 'rkey'],
+                ['Album', 5, () => new A.AlbumCrypt(w.a.bridge, { pauseMs: 5 }), c => c.upload(5, png1(), ''), 'akey']]) {
+                const list = () => (id === 7 ? w.web.rooms[7] : w.web.albums[5].members);
+                const set = l => { if (id === 7) w.web.rooms[7] = l; else w.web.albums[5].members = l; };
+                const x = make();
+                let tries = 0;
+                w.a.fake.fail = () => { tries++; return net(); };
+                await run(x);
+                eq(tries, 3, kind + ' Abbruch');
+                let from = w.a.fake.sent.length;
+                w.a.fake.fail = null;
+                await x.flushing.get(id);
+                eq(new Set(got(w.a, type, from)).size, 30, kind + ' alle');
+                // neue Kette, zunächst ohne Netz; dann geht jemand
+                const y = make();
+                set([PERSON.a].concat(many.slice(0, 29)));
+                w.a.fake.fail = () => net();
+                await run(y);
+                set([PERSON.a].concat(many.slice(0, 28)));
+                from = w.a.fake.sent.length;
+                w.a.fake.fail = null;
+                await y.flushing.get(id);
+                eq(got(w.a, type, from), [], kind + ' Liste geändert → nichts mehr');
+                const z = make();
+                set(list().concat(many[29]));
+                w.a.fake.fail = () => net();
+                await run(z);
+                z.clear();
+                from = w.a.fake.sent.length;
+                w.a.fake.fail = null;
+                await z.flushing.get(id);
+                eq(got(w.a, type, from), [], kind + ' gesperrt');
+            }
+        });
+        await t('Verteilen: neu aufgebautes Gerät bekommt den laufenden Kanal-Schlüssel noch einmal, Ausgetretene und Fremde nie', async () => {
+            const w = await world();
+            let now = Date.now();
+            const room = new R.RoomCrypt(w.a.bridge, { pauseMs: 5, now: () => now });
+            room.attach();
+            await room.send(7, { text: '1' });
+            await w.c.fake.store.del('rc_read:7');
+            eq((await w.c.room.history(7)).items[0].status, 'pending', 'Schlüssel weg');
+            const from = w.a.fake.sent.length;
+            w.a.fake.handlers.hello(PERSON.c);
+            await new Promise(r => setTimeout(r, 1));
+            await room.again(PERSON.c);
+            await room.again('usr_eeeeeeee-1111-2222-3333-444444444444');
+            await new Promise(r => setTimeout(r, 50));
+            eq((await w.c.room.history(7)).items[0].status, 'ok', 'wieder lesbar');
+            eq(got(w.a, 'rkey', from), [PERSON.c], 'genau einmal');
+            now += 3600000;
+            await room.again(PERSON.c);
+            w.web.rooms[7] = [PERSON.a, PERSON.d];
+            await room.flushing.get(7);
+            eq(got(w.a, 'rkey', from), [PERSON.c], 'ausgetreten');
+        });
+        await t('Album: neues oder abgemeldetes Gerät eines Mitglieds → neuer Schlüssel', async () => {
+            const w = await world();
+            const kid = async () => (await w.a.album.ensure(5)).kid;
+            const one = await kid();
+            eq(await kid(), one, 'bleibt');
+            w.web.devices[PERSON.c].push(await F.device(PERSON.c));
+            const two = await kid();
+            w.web.devices[PERSON.c].pop();
+            ok(two !== one && (await kid()) !== two, 'gewechselt');
+        });
+
+        await t('Melden Raum: ganzer signierter Text, ik_sig und Kategorie – auch nach Austritt und Abmeldung des Absenders', async () => {
+            const w = await world();
+            const long = 'L'.repeat(4000) + '🦊 mehr als die Anzeige';
+            const row = await craft({ text: long });
+            const s = RN.vectors[0].in.session;
+            w.web.devices[PERSON.a] = [vdev[PERSON.a]];
+            await w.c.room.onKey(PERSON.a, { room: 7, sid: s.sid, ck: s.ck0, sigPub: s.sig_pub });
+            w.web.msgs.push(Object.assign({ room: 7 }, row));
+            const h = await w.c.room.history(7);
+            eq([h.items[0].status, h.items[0].text.length], ['unconfirmed', 4000], 'Anzeige gekürzt');
+            w.web.devices[PERSON.a] = [];
+            w.web.rooms[7] = [PERSON.c, PERSON.d];
+            ok((await w.c.room.report(7, 1, 'Möglicherweise minderjährig', 'minor')).verified, 'bestätigt');
+            const q = w.web.reports[0];
+            eq([q.text, q.ik_sig, q.category, q.unverified], [long, vdev[PERSON.a].pub, 'minor', undefined], 'Felder');
+            await w.c.room.report(7, 1, 'g', 'quatsch');
+            ok(!('category' in w.web.reports[1]), 'nur bekannte Kategorie');
+        });
+        await t('Melden: ohne gültige Signatur ehrlich als „nicht bestätigt“, Album dann ohne Bild; alte Antwort der Webseite verständlich', async () => {
+            for (const rs of ['', C.b64(new Uint8Array(64).fill(7))]) {
+                const w = await world();
+                const sign = w.a.fake.sign;
+                w.a.fake.sign = async () => (rs ? C.unb64(rs) : new Uint8Array(64));
+                await w.a.room.send(7, { text: 'böse' });
+                await w.a.album.upload(5, png1(), '');
+                w.a.fake.sign = sign;
+                await w.c.room.history(7);
+                const d = await w.c.room.report(7, 1, 'g'), e = await w.c.album.report(5, 1, 'g', 'minor');
+                eq([d.verified, e.verified], [false, false], 'nicht bestätigt');
+                ok(/nicht bestätigt/.test(d.msg) && /nicht bestätigt/.test(e.msg), 'Text');
+                const [x, y] = w.web.reports;
+                eq([x.unverified, x.text, y.unverified, y.plain, y.category], [1, 'böse', 1, undefined, 'minor'], 'Felder');
+                // Webseite, die nur Geprüftes annimmt
+                const real = w.web.net(PERSON.c);
+                const old = B.create(w.c.fake, { call: async (a, b) => { if (a === 'enc_report' || a === 'album_report') throw new Error(a === 'enc_report' ? 'Signatur ungültig' : 'Bild fehlt.'); return real.call(a, b); }, bin: real.bin });
+                const rc = new R.RoomCrypt(old);
+                await rc.history(7);
+                await rejects(() => rc.report(7, 1, 'g'), 'Raum', /Team des Servers/);
+                await rejects(() => new A.AlbumCrypt(old).report(5, 1, 'g'), 'Album', /Leitung des Albums/);
+            }
+        });
+        await t('Melden: untaugliche letzte Bearbeitung → letzte Fassung mit gültiger Signatur, angezeigter Text beim Grund', async () => {
+            const w = await world();
+            const a = await w.a.room.send(7, { text: 'harmlos' });
+            w.a.fake.sign = async () => new Uint8Array(64);
+            await w.a.room.send(7, { t: 'edit', ref: a.mid, text: 'böse' });
+            await w.c.room.history(7);
+            const d = await w.c.room.report(7, 1, 'Grund');
+            ok(/letzte Fassung/.test(d.msg), d.msg);
+            eq([w.web.reports[0].text, w.web.reports[0].id], ['harmlos', 1], 'gesendet');
+            ok(/nicht bestätigt|Nicht bestätigt/.test(w.web.reports[0].reason) && w.web.reports[0].reason.includes('böse'), 'Grund');
+        });
+        await t('Melden: Anfrage wie in den App-Vektoren', async () => {
+            for (const [V, id] of [[RN, 'room'], [AB, 'album']]) {
+                const v = V.vectors.find(x => x.op === 'report');
+                eq(await rig(vdev[v.in.author], {}).bridge.deviceKey(v.in.author, v.in.author_device, ''), v.body.ik_sig, id + ' ik_sig');
+            }
+        });
+
+        /** JPEG-Kopf mit EXIF-Drehung o */
+        const exifJpeg = o => C.concat(new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 32]), C.utf8('Exif'), new Uint8Array([0, 0]), C.unhex('4d4d002a00000008' + '0001' + '0112000300000001' + '000' + o + '0000' + '00000000'), new Uint8Array([0xff, 0xd9]));
+        await t('Bild: EXIF-Drehung wird vor dem Entfernen der Metadaten genau einmal selbst gedreht; sonst unverändert', async () => {
+            eq([I.orientation(exifJpeg(6)), I.orientation(png1())], [6, 1], 'gelesen');
+            const calls = [], src = exifJpeg(6);
+            const env = { Blob: class { constructor(p) { this.o = I.orientation(p[0]); } }, createImageBitmap: async x => { calls.push(x.o); return { width: 3, height: 4 }; },
+                document: { createElement: () => ({ getContext: () => ({ setTransform: (...m) => calls.push(m.join()), drawImage: () => calls.push('draw') }), toBlob(cb) { calls.push(this.width + 'x' + this.height); cb({ arrayBuffer: async () => new Uint8Array([1, 2]).buffer }); } }) } };
+            eq(Array.from(await I.upright(src, env)), [1, 2], 'neu gezeichnet');
+            eq(calls, [1, '0,1,-1,0,4,0', 'draw', '4x3'], 'Ablauf');
+            eq(I.orientation(src), 6, 'Eingabe unangetastet');
+            const straight = png1();
+            ok(await I.upright(straight, env) === straight, 'ohne Drehung');
+            await rejects(() => I.upright(src, {}), 'nicht drehbar', /richtig herum/);
+            const w = await world();
+            const ac = new A.AlbumCrypt(w.a.bridge, { image: {} });
+            await rejects(() => ac.upload(5, src, ''), 'Hochladen dreht zuerst', /richtig herum/);
+            eq(w.web.photos.length, 0, 'nichts hochgeladen');
+        });
+        if (typeof document !== 'undefined') await t('Bild: echte Zeichenfläche dreht ein PNG mit EXIF-Angabe', async () => {
+            const c = document.createElement('canvas');
+            c.width = 4; c.height = 2;
+            c.getContext('2d').fillRect(0, 0, 4, 2);
+            const png = new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/png'))).arrayBuffer());
+            const tif = C.unhex('4d4d002a0000000800010112000300000001000600000000000000' + '00');
+            let crc = 0xffffffff;
+            const body = C.concat(C.utf8('eXIf'), tif);
+            for (const x of body) { crc ^= x; for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1)); }
+            const be = v => new Uint8Array([v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]);
+            const turned = C.concat(png.subarray(0, 33), be(tif.length), body, be((crc ^ 0xffffffff) >>> 0), png.subarray(33));
+            const out = await I.upright(turned);
+            const head = new DataView(out.buffer, out.byteOffset);
+            eq([head.getUint32(16), head.getUint32(20), I.orientation(out)], [2, 4, 1], 'gedreht');
         });
 
         return { total: n, fails, failed, deterministic };

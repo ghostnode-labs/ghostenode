@@ -6,8 +6,13 @@
  * Erwartet von E5 (GnE2E):
  *   open() → { me, device: { id } }      me = eigene Kennung, wie sie in Mitgliederlisten steht (VRChat-ID bzw. öffentliche gn_-Kennung);
  *                                        wirft, wenn nicht eingerichtet oder gesperrt
- *   sendPayload(kennung, objekt)         Steuernachricht über die 1:1-Sitzungen an alle Geräte der Person UND die eigenen anderen Geräte
+ *   sendPayload(kennung, objekt)         Steuernachricht über die 1:1-Sitzungen an alle Geräte der Person UND die eigenen anderen Geräte.
+ *                                        NIE an abgelehnte oder noch nicht entschiedene Geräte. Kein Netz, Zeitablauf, HTTP 5xx oder
+ *                                        Anfragegrenze (429): Fehler mit retry = true → wird nachgereicht. Entscheidung über ein Gerät
+ *                                        offen: code 'TRUST'. Alles andere gilt als endgültig.
  *   on(typ, fn)                          fn(absender, objekt) für 'rkey', 'akey', 'akreq'; der Absender ist von E5 geprüft.
+ *                                        'hello' (fn(absender)): ein bestätigtes Gerät dieser Person hat die Sitzung neu aufgebaut
+ *                                        → der laufende Kanal-Schlüssel wird ihr noch einmal geschickt.
  *                                        Bei rkey/akey ist der Rückgabewert ein Promise: erst danach bestätigen („erst speichern, dann ack“),
  *                                        bei Ablehnung des Promise nicht bestätigen. akreq gibt nichts zurück (die Antwort sendet selbst).
  *   sign(bytes) → Uint8Array(64)         Ed25519 mit dem nicht auslesbaren Identitätsschlüssel DIESES Geräts
@@ -16,6 +21,8 @@
  *   pinnedKey(kennung, geraet)           PFLICHT, auch für das eigene Gerät: der gepinnte öffentliche Ed25519-Schlüssel (Base64) oder ''/null.
  *                                        Ohne Pin gilt eine Signatur als „nicht bestätigt“: die Gerätekennung ist die Prüfsumme des Schlüssels,
  *                                        ein untergeschobener Schlüssel erscheint also immer als neues, nicht gepinntes Gerät.
+ *                                        Abgelehnte, widerrufene und noch nicht entschiedene Geräte: IMMER ''. Sonst bleibt der Pin
+ *                                        bestehen, auch wenn der Server das Gerät nicht mehr listet (ehemalige Mitglieder).
  *
  * Namen im Speicher:
  *   rc_read:<raum>    empfangene Ketten (nur Lesen) + gesehene (Sitzung, Index)   → darf in die Schlüssel-Sicherung
@@ -61,6 +68,11 @@
     function create(e2e, net) {
         if (!e2e || !net) throw new C.GcError('Verschlüsselung ist nicht eingerichtet.', 'setup');
         let account = '', capable = null;
+        /** Gerätekennung = Prüfsumme des Schlüssels */
+        const fits = async (device, key) => {
+            const raw = C.unb64(key, 32);
+            return !!raw && raw.length === 32 && (await C.sha256hex(raw)).slice(0, 16) === device;
+        };
         return {
             /** bei jeder Aktion neu: erkennt „gesperrt“ sofort */
             async identity() {
@@ -82,12 +94,15 @@
             },
             send: (to, payload) => e2e.sendPayload(to, payload),
             on: (type, fn) => e2e.on(type, fn),
-            /** verify(person, gerät, ik_sig aus der Server-Liste) → Schlüssel, gegen den geprüft werden darf, sonst '' */
+            /** (person, gerät, ik_sig aus der Server-Liste oder '' = nicht mehr gelistet) → Schlüssel, gegen den geprüft werden darf, sonst '' */
             async trustedKey(person, device, serverKey) {
-                const raw = C.unb64(serverKey, 32);
-                if (!raw || raw.length !== 32 || (await C.sha256hex(raw)).slice(0, 16) !== device) return '';   // Gerätekennung = Prüfsumme des Schlüssels
                 const pin = typeof e2e.pinnedKey === 'function' ? await e2e.pinnedKey(person, device) : '';
-                return pin === serverKey ? serverKey : '';
+                if (!(await fits(device, pin)) || (serverKey && serverKey !== pin)) return '';
+                return pin;
+            },
+            /** Schlüssel, der einer Meldung beiliegt (kein Vertrauensurteil): laut Liste, sonst der gepinnte – passt immer zur Geräte-ID */
+            async deviceKey(person, device, serverKey) {
+                return (await fits(device, serverKey)) ? serverKey : this.trustedKey(person, device, '');
             },
             load: async name => { const v = await e2e.store.get(name); return v === undefined ? null : v; },
             save: (name, value) => e2e.store.put(name, value),

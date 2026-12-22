@@ -21,6 +21,8 @@
     const MAX_TEXT = 4000, MAX_REF = 16, MAX_EMOJI = 8, MAX_ENV = 65536, MAX_PEERS = 500, MAX_SEEN = 5000, MAX_CACHE = 2000;
     const REPORT_MS = 86400000;   // größere Abweichung zwischen signierter und Server-Zeit nimmt die Webseite bei Meldungen nicht an
     const HEX16 = /^[0-9a-f]{16}$/;
+    const BATCH = 20, PAUSE = 20000, AGAIN_MS = 10 * 60000;   // Nachreichen: Schübe von 20, Pause dazwischen
+    const STAFF = /\s*Die gemeldete Person gehört selbst zum Team[\s\S]*$/;
     const posInt = v => Number.isSafeInteger(v) && v > 0;
     const natInt = v => Number.isSafeInteger(v) && v >= 0;
 
@@ -55,17 +57,24 @@
     }
 
     class RoomCrypt {
-        /** bridge = GcE2EBridge.create(...); deps nur für Tests: now(), random(n), newSigningKey() */
+        /** bridge = GcE2EBridge.create(...); deps nur für Tests: now(), random(n), newSigningKey(), pauseMs */
         constructor(bridge, deps) {
             this.b = bridge;
-            this.d = Object.assign({ now: () => Date.now(), random: C.random, newSigningKey: C.newSigningKey }, deps || {});
+            this.d = Object.assign({ now: () => Date.now(), random: C.random, newSigningKey: C.newSigningKey, pauseMs: PAUSE }, deps || {});
             this.cache = new Map();   // entschlüsselte Nachrichten nur im Arbeitsspeicher (für Melden)
+            this.flushing = new Map();   // Kanal → laufendes Nachreichen
+            this.sending = new Set();   // Kanäle, in denen in diesem Tab gesendet wurde
+            this.resent = new Map();
+            this.stopped = 0;
         }
         rid() { return C.hex(this.d.random(8)); }
         /** eingehende Sender-Schlüssel annehmen */
-        attach() { this.b.on('rkey', (from, p) => this.onKey(from, p)); }
-        /** beim Sperren/Abmelden: Klartext aus dem Speicher */
-        clear() { this.cache.clear(); }
+        attach() {
+            this.b.on('rkey', (from, p) => this.onKey(from, p));
+            this.b.on('hello', from => { this.again(from).catch(() => {}); });
+        }
+        /** beim Sperren/Abmelden: Klartext aus dem Speicher, Nachreichen beenden */
+        clear() { this.cache.clear(); this.stopped++; }
 
         async readState(room) {
             const s = await this.b.load('rc_read:' + room);
@@ -124,41 +133,82 @@
             let mine = await this.b.load(name), key = await this.b.loadKey(name);
             const lh = await listHash(info.members);
             const newMembers = await this.note(room, info, id.me, false);
-            if (key && !rotationDue(mine, info.epoch, lh, this.d.now(), force)) return { info, mine, key, skipped: [], newMembers };
+            this.sending.add(room);
+            if (key && !rotationDue(mine, info.epoch, lh, this.d.now(), force)) {
+                const late = (mine.todo || []).length ? await this.share(room, mine, id, BATCH) : { skipped: [], held: [] };   // beim letzten Mal nicht erreicht
+                return { info, mine, key, skipped: late.skipped, held: late.held, newMembers };
+            }
             const sid = this.rid();
             const ck = C.b64(this.d.random(32));
             const pair = await this.d.newSigningKey();
             const sigPub = C.b64(pair.publicKey);
-            mine = { sid, ck, idx: 0, count: 0, created: this.d.now(), epoch: info.epoch, lh, sigPub, done: false };
+            const skipped = [], todo = [], members = [];
+            for (const m of info.members) {
+                const u = m.vrc_id.toLowerCase();
+                if (u === id.me) continue;
+                members.push(u);
+                ((m.devices || []).length ? todo : skipped).push(u);
+            }
+            mine = { sid, ck, idx: 0, count: 0, created: this.d.now(), epoch: info.epoch, lh, sigPub, ck0: ck, members, todo, done: false };
             key = pair.privateKey;
             await this.b.save(name, mine);   // zuerst „nicht fertig“: bricht es hier ab, gilt nie der alte Stand mit dem neuen Schlüssel
             await this.b.saveKey(name, key);
             await this.remember(room, id.me + '|' + sid, { ck0: ck, idx0: 0, sigPub, dev: id.device, epoch: info.epoch, at: this.d.now() });
-            const skipped = [];
-            for (const m of info.members) {
-                const u = m.vrc_id.toLowerCase();
-                if (u === id.me) continue;
-                if (!(m.devices || []).length) { skipped.push(u); continue; }
-                try {
-                    await this.b.send(u, { id: this.rid(), at: this.d.now(), t: 'rkey', room, sid, ck, idx: 0, sigPub, epoch: info.epoch, dev: id.device });
-                } catch (e) { skipped.push(u); }
-            }
+            const out = await this.share(room, mine, id);
             mine.done = true;   // vorher abgebrochen (Tab zu) → beim nächsten Mal neue Kette
             await this.b.save(name, mine);
-            return { info, mine, key, skipped, newMembers };
+            return { info, mine, key, skipped: skipped.concat(out.skipped), held: out.held, newMembers };
+        }
+        /** Sender-Schlüssel (Ketten-Anfang) an die noch Vorgemerkten, höchstens max. Läuft unter der Sende-Sperre; ändert mine.todo */
+        async share(room, mine, id, max) {
+            const base = { t: 'rkey', room, sid: mine.sid, ck: mine.ck0, idx: 0, sigPub: mine.sigPub, epoch: mine.epoch, dev: id.device };
+            const r = await C.deliver(mine.todo || [], max, u => this.b.send(u, Object.assign({ id: this.rid(), at: this.d.now() }, base)));
+            mine.todo = r.rest;
+            await this.b.save('rcsend:' + room, mine);
+            if (r.rest.length) this.flush(room);
+            return r;
+        }
+        /** Rest im Hintergrund – nur solange Kette und Mitgliederliste noch gelten */
+        flush(room) {
+            if (this.flushing.has(room)) return;
+            const stopped = this.stopped;
+            const step = () => this.b.lock('rc-send:' + room, async () => {
+                const mine = stopped === this.stopped ? await this.b.load('rcsend:' + room) : null;
+                if (!mine || !mine.done || !(mine.todo || []).length) return -1;
+                const id = await this.b.identity();
+                let info;
+                try { info = await this.members(room); } catch (e) { return 0; }
+                if (info.epoch !== mine.epoch || await listHash(info.members) !== mine.lh) return -1;   // das nächste Senden macht eine neue Kette
+                return (await this.share(room, mine, id, BATCH)).done;
+            });
+            this.flushing.set(room, C.drain(step, this.d.pauseMs).catch(() => { /* Rest beim nächsten Senden */ }).finally(() => this.flushing.delete(room)));
+        }
+        /** Gerät einer Person hat neu begonnen: laufenden Schlüssel noch einmal vormerken – nur wer schon Empfänger der Kette war */
+        async again(who) {
+            who = String(who || '').toLowerCase();
+            const { me } = await this.b.identity();
+            if (!who || who === me || this.d.now() - (this.resent.get(who) || 0) < AGAIN_MS) return;
+            for (const room of this.sending) await this.b.lock('rc-send:' + room, async () => {
+                const mine = await this.b.load('rcsend:' + room);
+                if (!mine || !mine.done || !(mine.members || []).includes(who) || (mine.todo || []).includes(who)) return;
+                mine.todo = (mine.todo || []).concat(who);
+                this.resent.set(who, this.d.now());
+                await this.b.save('rcsend:' + room, mine);
+                this.flush(room);
+            });
         }
         async ensure(room, force) {
             if (!posInt(room)) throw new C.GcError('Ungültiger Kanal.', 'format');
             const id = await this.b.identity();
             const r = await this.b.lock('rc-send:' + room, () => this.ensureLocked(room, id, force));
-            return { info: r.info, skipped: r.skipped, newMembers: r.newMembers };
+            return { info: r.info, skipped: r.skipped, held: r.held, newMembers: r.newMembers };
         }
 
         /** Nachricht bauen und Kette weiterschalten; der neue Stand ist gespeichert, BEVOR etwas das Gerät verlässt */
         async prepare(room, body, force) {
             const id = await this.b.identity();
             return this.b.lock('rc-send:' + room, async () => {
-                const { info, mine, key, skipped, newMembers } = await this.ensureLocked(room, id, force);
+                const { info, mine, key, skipped, held, newMembers } = await this.ensureLocked(room, id, force);
                 const mid = this.rid(), at = this.d.now();
                 const str = v => (typeof v === 'string' ? v : '');
                 const text = C.cut(str(body.text), MAX_TEXT);
@@ -174,7 +224,7 @@
                 const env = { v: 1, s: mine.sid, i, c: C.b64(ct), sig: C.b64(await C.sign(key, C.concat(C.utf8(aad), ct))) };
                 const next = await C.hmac(C.unb64(mine.ck, 32), new Uint8Array([2]));
                 await this.b.save('rcsend:' + room, Object.assign({}, mine, { ck: C.b64(next), idx: i + 1, count: mine.count + 1 }));
-                return { request: { room, mid, dev: id.device, env, epoch: info.epoch }, msg, me: id.me, skipped, newMembers };
+                return { request: { room, mid, dev: id.device, env, epoch: info.epoch }, msg, me: id.me, skipped, held, newMembers };
             });
         }
         /** verschlüsselt senden: { t: 'msg'|'edit'|'react', text, ref, reply, emoji } → { id, mid, skipped, newMembers } */
@@ -183,7 +233,7 @@
             const p = await this.prepare(room, body || {}, !!retry);
             try {
                 const d = await this.b.call('roomSend', p.request);
-                return { id: d.id, mid: p.request.mid, skipped: p.skipped, newMembers: p.newMembers };
+                return { id: d.id, mid: p.request.mid, skipped: p.skipped, held: p.held, newMembers: p.newMembers };
             } catch (e) {
                 if (!retry && /epoch/.test(String(e && e.message))) return this.send(room, body, true);   // Mitglieder gerade geändert
                 throw e;
@@ -216,11 +266,11 @@
             state.seen[n] = row.id;
 
             let confirmed = false;
-            const dev = (Object.prototype.hasOwnProperty.call(devices, author) ? devices[author] : []).find(x => x && x.device === row.device);
+            const listed = (Object.prototype.hasOwnProperty.call(devices, author) ? devices[author] : []).find(x => x && x.device === row.device);
             // auch „nicht bestätigt“: Text über der Grenze oder Zeit weit neben der Zeile – beides sendet kein ehrliches Gerät und ließe sich nicht melden
             const sane = p.text.length <= MAX_TEXT && Math.abs(p.at - row.created * 1000) <= REPORT_MS;
-            if (dev && sane && natInt(p.at) && typeof p.rs === 'string' && (p.dev === undefined || p.dev === row.device)) {
-                const pub = await this.b.trustedKey(author, dev.device, dev.ik_sig);
+            if (typeof row.device === 'string' && HEX16.test(row.device) && sane && natInt(p.at) && typeof p.rs === 'string' && (p.dev === undefined || p.dev === row.device)) {
+                const pub = await this.b.trustedKey(author, row.device, listed ? listed.ik_sig : '');   // nicht gelistet: der Pin gilt weiter
                 confirmed = !!pub && await C.verify(pub, C.utf8(await reportPayload(room, p.mid, p.at, p.text)), p.rs);
             }
             const shown = C.received(p.text, MAX_TEXT);
@@ -229,7 +279,7 @@
                 t: p.t || 'msg', mid: p.mid, at: natInt(p.at) ? p.at : 0, text: shown.value, truncated: shown.truncated,
                 ref: C.received(p.ref, MAX_REF).value, reply: C.received(p.reply, MAX_REF).value, emoji: C.received(p.emoji, MAX_EMOJI).value,
             });
-            this.cache.set(room + ':' + row.id, { id: row.id, author, t: out.t, mid: out.mid, ref: out.ref, text: C.wellFormed(p.text), ts: out.at, rsig: typeof p.rs === 'string' ? p.rs : '' });
+            this.cache.set(room + ':' + row.id, { id: row.id, author, t: out.t, mid: out.mid, ref: out.ref, text: C.wellFormed(p.text), ts: out.at, rsig: typeof p.rs === 'string' ? p.rs : '', device: typeof row.device === 'string' ? row.device : '' });
             if (this.cache.size > MAX_CACHE) this.cache.delete(this.cache.keys().next().value);
             return out;
         }
@@ -297,17 +347,39 @@
             return out;
         }
         /**
-         * nachprüfbare Meldung: nur diese eine Nachricht + Signatur des Absenders. Wurde sie bearbeitet, geht die letzte Bearbeitung hinaus
-         * (das ist der angezeigte Text) – sonst könnte man Harmloses schreiben, umschreiben und wäre nicht zu melden.
+         * nachprüfbare Meldung: nur diese eine Nachricht + Signatur + öffentlicher Schlüssel des Absender-Geräts. Es zählt der angezeigte
+         * Text, also die letzte Bearbeitung; signiert und geprüft wird er ganz. Passt deren Signatur nicht, geht die letzte Fassung mit
+         * gültiger Signatur hinaus und der angezeigte Text steht „nicht bestätigt“ beim Grund; gibt es keine, wird mit unverified gemeldet.
          */
-        async report(room, id, reason) {
-            let m = this.cache.get(room + ':' + id);
-            if (m && m.t === 'msg') for (const [k, e] of this.cache) if (k.startsWith(room + ':') && e.t === 'edit' && e.ref === m.mid && e.author === m.author && e.id > id) { m = e; id = e.id; }
-            if (!m || !m.rsig) throw new C.GcError('Nachricht nicht entschlüsselt – Melden geht nur mit lesbaren Nachrichten.', 'report');
-            return this.b.call('roomReport', { room, id, text: m.text, ts: m.ts, rsig: m.rsig, reason: C.cut(String(reason || ''), 300) });
+        async report(room, id, reason, category) {
+            const first = this.cache.get(room + ':' + id);
+            if (!first) throw new C.GcError('Nachricht nicht entschlüsselt – Melden geht nur mit lesbaren Nachrichten.', 'report');
+            const who = first.author;
+            const edits = first.t !== 'msg' ? [] : [...this.cache].filter(([k, e]) => k.startsWith(room + ':') && e.t === 'edit' && e.ref === first.mid && e.author === who).map(x => x[1]).sort((a, c) => a.id - c.id);
+            const versions = [first].concat(edits), shown = versions[versions.length - 1];
+            let list = [];
+            try { list = ((await this.members(room)).members.find(m => m.vrc_id.toLowerCase() === who) || {}).devices || []; } catch (e) { /* ohne Liste */ }
+            const keyOf = v => this.b.deviceKey(who, v.device, (list.find(x => x && x.device === v.device) || {}).ik_sig);
+            const body = async (v, text, why) => C.reportBody({ room, id: v.id, text, ts: v.ts, rsig: v.rsig, reason: C.cut(why, 300) }, await keyOf(v), category);
+            const why = String(reason || '');
+            for (let i = versions.length - 1; i >= 0; i--) {
+                const v = versions[i], key = await keyOf(v);
+                // Schlüssel unbekannt: die Webseite entscheidet
+                if (!v.rsig || (key && !(await C.verify(key, C.utf8(await reportPayload(room, v.mid, v.ts, v.text)), v.rsig)))) continue;
+                try {
+                    const note = v === shown ? '' : 'Nicht bestätigt – angezeigt wird: „' + C.cut(shown.text, 120) + '“. ';
+                    const d = await this.b.call('roomReport', await body(v, v.text, note + why));
+                    if (v === shown || C.AGAIN.test(String(d && d.msg))) return d;
+                    return Object.assign({}, d, { msg: 'Gemeldet: die letzte Fassung mit gültiger Signatur. Der angezeigte Text steht als „nicht bestätigt“ dabei.' + ((STAFF.exec(String(d && d.msg)) || [''])[0]) });
+                } catch (e) { if (!C.NOPROOF.test(String(e && e.message))) throw e; }
+                break;
+            }
+            const req = Object.assign(await body(shown, C.received(shown.text, MAX_TEXT).value, why), { unverified: 1 });
+            return C.sendUnverified(() => this.b.call('roomReport', req), 'Nicht bestätigt: Die Webseite kann Signatur oder Zeit dieser Nachricht nicht prüfen und nimmt die Meldung nicht an. Bitte wende dich direkt an das Team des Servers.');
         }
         async forget(room) {
             for (const k of [...this.cache.keys()]) if (k.startsWith(room + ':')) this.cache.delete(k);
+            this.sending.delete(room);
             await this.b.identity();
             // unter beiden Sperren (Reihenfolge wie beim Senden): sonst legt ein laufendes Senden Schlüssel wieder ab
             await this.b.lock('rc-send:' + room, () => this.b.lock('rc-read:' + room, async () => {

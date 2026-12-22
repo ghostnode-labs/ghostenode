@@ -96,6 +96,45 @@
         return { value: wellFormed(s), truncated: s !== v };
     }
 
+    // ---------------------------------------------------------------- Verteilen (wie roomcrypt.js/albums.js der App)
+    const NET_STOP = 3, IDLE = 5;
+    /** ein Schub: send(person) für höchstens max der Liste. Vorübergehender Fehler (error.retry/net: kein Netz, Anfragegrenze) → bleibt
+     *  vorgemerkt, nach 3 in Folge aufhören; jeder andere Fehler ist endgültig. → { rest, done, skipped, held: Entscheidung offen } */
+    async function deliver(list, max, send) {
+        const done = [], later = [], skipped = [], held = [];
+        let net = 0;
+        for (const u of list.slice(0, max || undefined)) {
+            try { await send(u); done.push(u); net = 0; }
+            catch (e) {
+                if (e && (e.retry === true || e.net === true)) { later.push(u); if (++net >= NET_STOP) break; continue; }
+                done.push(u); skipped.push(u); if (e && e.code === 'TRUST') held.push(u); net = 0;
+            }
+        }
+        return { rest: list.filter(u => !done.includes(u) && !later.includes(u)).concat(later), done: done.length, skipped, held };
+    }
+    /** Rest im Hintergrund: step() → Zahl der Erledigten, < 0 = fertig/ungültig; nach 5 Runden ohne Fortschritt Schluss */
+    async function drain(step, pauseMs) {
+        for (let idle = 0; idle < IDLE;) {
+            await new Promise(r => { setTimeout(r, pauseMs); });
+            const n = await step();
+            if (n < 0) return;
+            idle = n ? 0 : idle + 1;
+        }
+    }
+
+    // ---------------------------------------------------------------- Melden
+    /** Antworten der Webseite: Meldung nicht nachprüfbar · schon gemeldet */
+    const NOPROOF = /Signatur|Zeitstempel|^Bild fehlt/, AGAIN = /^Schon gemeldet/;
+    /** Zusatzangaben einer Meldung; eine Webseite, die sie nicht kennt, übergeht sie */
+    const reportBody = (body, key, category) => Object.assign(body, key ? { ik_sig: key } : {}, category === 'minor' ? { category } : {});
+    /** Meldung ohne Nachweis abgeben und genau das auch sagen; hint = wenn die Webseite das nicht annimmt */
+    async function sendUnverified(send, hint) {
+        let d;
+        try { d = await send(); } catch (e) { throw NOPROOF.test(String(e && e.message)) ? new GcError(hint, 'report') : e; }
+        if (d && (d.verified || AGAIN.test(String(d.msg)))) return d;   // die Webseite konnte es doch prüfen / kennt die Meldung schon
+        return Object.assign({}, d, { verified: false, msg: d && d.unverified && d.msg ? d.msg : 'Gemeldet – als „nicht bestätigt“.' });
+    }
+
     // ---------------------------------------------------------------- Verfahren
     async function sha256(data) { return new Uint8Array(await subtle().digest('SHA-256', typeof data === 'string' ? utf8(data) : data)); }
     const sha256hex = async data => hex(await sha256(data));
@@ -168,5 +207,6 @@
     return {
         TOO_OLD, UNCONFIRMED, UNPROTECTED, GcError, random, utf8, text, hex, unhex, b64, unb64, concat, join, cut, wellFormed, received,
         sha256, sha256hex, hmac, hkdf, seal, open, verify, sign, newSigningKey, supported,
+        deliver, drain, NOPROOF, AGAIN, reportBody, sendUnverified,
     };
 }));

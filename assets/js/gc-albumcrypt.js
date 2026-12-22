@@ -17,6 +17,7 @@
 
     const FMT = 2, MAX_KEYS = 2000, REQ_GAP = 10 * 60000, MAX_CAPTION = 500, MAX_META = 8192;
     const MAX_SEND = 200;             // Schlüssel je Chat-Nachricht: der Briefkasten nimmt 30 000 Zeichen und verwirft Größeres ohne Fehler
+    const BATCH = 20, PAUSE = 20000;   // Nachreichen: Schübe von 20, Pause dazwischen
     const REPORT_MS = 86400000;       // größere Abweichung zwischen signierter und Server-Zeit nimmt die Webseite bei Meldungen nicht an
     const KID = /^[0-9a-f]{16}$/, PID = /^[0-9a-f]{32}$/;
     const UID = /^(?:usr_[0-9a-f-]{36}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/;   // gn_ = Alben mit mv = 2
@@ -61,13 +62,17 @@
     }
 
     class AlbumCrypt {
-        /** bridge = GcE2EBridge.create(...); deps nur für Tests: now(), random(n) */
+        /** bridge = GcE2EBridge.create(...); deps nur für Tests: now(), random(n), pauseMs, image (Zeichenfläche fürs Aufrichten) */
         constructor(bridge, deps) {
             this.b = bridge;
-            this.d = Object.assign({ now: () => Date.now(), random: C.random }, deps || {});
+            this.d = Object.assign({ now: () => Date.now(), random: C.random, pauseMs: PAUSE }, deps || {});
             this.asked = new Map();
             this.answered = new Map();
+            this.flushing = new Map();   // Album → laufendes Nachreichen
+            this.stopped = 0;
         }
+        /** beim Sperren/Abmelden: Nachreichen beenden */
+        clear() { this.stopped++; }
         hex(n) { return C.hex(this.d.random(n)); }
         attach() {
             this.b.on('akey', (from, p) => this.onKeys(from, p));
@@ -185,37 +190,59 @@
                 const { info, ids, gen, lh } = await this.info(album);
                 let s = await this.state(album);
                 const m = s.mine;
-                if (!force && m && m.done && Object.prototype.hasOwnProperty.call(s.keys, m.kid) && m.gen === gen && m.lh === lh && m.epoch === info.epoch) {
+                // auch ein geändertes Gerät (neu, abgemeldet) → neuer Schlüssel
+                const dh = await listHash(info.members.map((x, i) => ids[i] + ':' + (x.devices || []).map(d => d && d.device).sort().join('+')));
+                if (!force && m && m.done && Object.prototype.hasOwnProperty.call(s.keys, m.kid) && m.gen === gen && m.lh === lh && m.epoch === info.epoch && (m.dh === undefined || m.dh === dh)) {
                     const k = s.keys[m.kid].k;
                     s = await this.update(album, x => { this.raise(x, gen); this.note(x, ids, me); return x; });
-                    return { info, kid: m.kid, k, skipped: [], newMembers: s.news };
+                    const late = (m.todo || []).length ? await this.share(album, m.kid, BATCH) : { skipped: [], held: [] };   // beim letzten Mal nicht erreicht
+                    return { info, kid: m.kid, k, skipped: late.skipped, held: late.held, newMembers: s.news };
                 }
                 const k = C.b64(this.d.random(32)), kid = await kidOf(k);
+                const skipped = [], todo = [];
+                for (let i = 0; i < ids.length; i++) if (ids[i] !== me) ((info.members[i].devices || []).length ? todo : skipped).push(ids[i]);
                 s = await this.update(album, async x => {
                     this.raise(x, gen);
                     this.note(x, ids, me);
                     await this.addKey(x, kid, k, me, true);
-                    x.mine = { kid, gen, lh, epoch: info.epoch, at: this.d.now(), done: false };
+                    x.mine = { kid, gen, lh, dh, epoch: info.epoch, at: this.d.now(), todo, done: false };
                     this.trimKeys(x, me);
                     return x;
                 });
-                const keys = this.pick(s, kid);
-                const skipped = [];
-                for (let i = 0; i < ids.length; i++) {
-                    const v = ids[i];
-                    if (v === me) continue;
-                    if (!(info.members[i].devices || []).length) { skipped.push(v); continue; }
-                    try { await this.b.send(v, { t: 'akey', id: this.hex(8), at: this.d.now(), album, keys }); } catch (e) { skipped.push(v); }
-                }
+                const out = await this.share(album, kid);
                 await this.update(album, x => { if (x.mine && x.mine.kid === kid) x.mine.done = true; });
-                return { info, kid, k, skipped, newMembers: s.news };
+                return { info, kid, k, skipped: skipped.concat(out.skipped), held: out.held, newMembers: s.news };
             });
+        }
+        /** Schlüssel an die noch Vorgemerkten, höchstens max. Läuft unter der Sende-Sperre */
+        async share(album, kid, max) {
+            const s = await this.state(album);
+            if (!s.mine || s.mine.kid !== kid) return { skipped: [], held: [], done: 0 };
+            const keys = this.pick(s, kid);
+            const r = await C.deliver(s.mine.todo || [], max, u => this.b.send(u, { t: 'akey', id: this.hex(8), at: this.d.now(), album, keys }));
+            await this.update(album, x => { if (x.mine && x.mine.kid === kid) x.mine.todo = r.rest; });
+            if (r.rest.length) this.flush(album);
+            return r;
+        }
+        /** Rest im Hintergrund – nur solange Schlüssel und Mitgliederliste noch gelten */
+        flush(album) {
+            if (this.flushing.has(album)) return;
+            const stopped = this.stopped;
+            const step = () => this.b.lock('al-send:' + album, async () => {
+                const m = stopped === this.stopped ? (await this.state(album)).mine : null;
+                if (!m || !m.done || !(m.todo || []).length) return -1;
+                let now;
+                try { now = await this.info(album); } catch (e) { return 0; }
+                if (now.info.epoch !== m.epoch || now.lh !== m.lh) return -1;   // das nächste Hochladen macht einen neuen Schlüssel
+                return (await this.share(album, m.kid, BATCH)).done;
+            });
+            this.flushing.set(album, C.drain(step, this.d.pauseMs).catch(() => { /* Rest beim nächsten Hochladen */ }).finally(() => this.flushing.delete(album)));
         }
         /** Bild bereinigen, verschlüsseln, hochladen → { id, pid, skipped, newMembers, bytes } */
         async upload(album, raw, caption, retry) {
             if (!posInt(album)) throw new C.GcError('Ungültiges Album.', 'format');
-            const clean = IMG.stripImage(raw);
-            const { info, kid, k, skipped, newMembers } = await this.ensure(album, !!retry);
+            const clean = IMG.stripImage(await IMG.upright(raw, this.d.image));   // erst richtig herum drehen, dann Metadaten weg
+            const { info, kid, k, skipped, held, newMembers } = await this.ensure(album, !!retry);
             const { device } = await this.b.identity();
             const pid = this.hex(16), at = this.d.now(), sha = await C.sha256hex(clean.bytes);
             const meta = { v: FMT, mime: clean.mime, size: clean.bytes.length, at, cap: C.cut(typeof caption === 'string' ? caption : '', MAX_CAPTION), sha, dev: device,
@@ -224,7 +251,7 @@
             const mct = await seal(k, album, kid, pid, 'meta', C.utf8(JSON.stringify(meta)));
             try {
                 const d = await this.b.call('albumPut', { album, pid, kid, epoch: info.epoch, dev: device, meta: C.b64(mct), ct });
-                return { id: d.id, pid, skipped, newMembers, bytes: clean.bytes.length };
+                return { id: d.id, pid, skipped, held, newMembers, bytes: clean.bytes.length };
             } catch (e) {
                 if (!retry && /epoch/.test(String(e && e.message))) return this.upload(album, raw, caption, true);
                 throw e;
@@ -245,10 +272,10 @@
         /** Anzeige-Angaben zu geöffneten Metadaten; devices = Geräte der Autorin/des Autors */
         async describe(album, row, m, devices) {
             const author = String(row.author || '').toLowerCase();
-            const dev = (devices || []).find(x => x && x.device === row.device);
+            const listed = (devices || []).find(x => x && x.device === row.device);
             let confirmed = false;
-            if (dev && natInt(m.at) && Math.abs(m.at - row.created * 1000) <= REPORT_MS && typeof m.rs === 'string') {
-                const pub = await this.b.trustedKey(author, dev.device, dev.ik_sig);
+            if (typeof row.device === 'string' && KID.test(row.device) && natInt(m.at) && Math.abs(m.at - row.created * 1000) <= REPORT_MS && typeof m.rs === 'string') {
+                const pub = await this.b.trustedKey(author, row.device, listed ? listed.ik_sig : '');   // nicht gelistet: der Pin gilt weiter
                 confirmed = !!pub && await C.verify(pub, C.utf8(reportPayload(album, row.pid, m.at, m.sha)), m.rs);
             }
             const cap = C.received(m.cap, MAX_CAPTION);
@@ -322,19 +349,26 @@
             const author = String(row.author || '').toLowerCase();
             const i = m.ids.indexOf(author);
             const devices = i >= 0 ? m.info.members[i].devices : [];
-            return { row, meta: o.meta, body, view: await this.describe(album, row, o.meta, devices) };
+            return { row, meta: o.meta, body, devices: devices || [], view: await this.describe(album, row, o.meta, devices) };
         }
         /** ein Bild → { bytes, mime, status, confirmed, label, caption, captionProtected: false, … } */
         async image(album, photo) {
             const r = await this.load(album, photo);
             return Object.assign({ id: r.row.id, author: String(r.row.author || '').toLowerCase(), bytes: r.body }, r.view);
         }
-        /** nachprüfbare Meldung: nur dieses eine Bild + Signatur der Autorin/des Autors */
-        async report(album, photo, reason) {
+        /** nachprüfbare Meldung: nur dieses eine Bild + Signatur; nicht nachprüfbar → nur Verweis und Begründung, nie das Bild */
+        async report(album, photo, reason, category) {
             const { me } = await this.b.identity();
             const r = await this.load(album, photo);
-            if (String(r.row.author || '').toLowerCase() === me) throw new C.GcError('Eigene Bilder kannst du nicht melden – lösche sie einfach.', 'report');
-            return this.b.call('albumReport', { album, photo, plain: C.b64(r.body), ts: r.meta.at, rsig: typeof r.meta.rs === 'string' ? r.meta.rs : '', reason: C.cut(String(reason || ''), 300) });
+            const who = String(r.row.author || '').toLowerCase();
+            if (who === me) throw new C.GcError('Eigene Bilder kannst du nicht melden – lösche sie einfach.', 'report');
+            const rs = typeof r.meta.rs === 'string' ? r.meta.rs : '', at = natInt(r.meta.at) ? r.meta.at : 0;
+            const key = await this.b.deviceKey(who, r.row.device, (r.devices.find(x => x && x.device === r.row.device) || {}).ik_sig);
+            const body = extra => C.reportBody(Object.assign({ album, photo, ts: at, rsig: rs, reason: C.cut(String(reason || ''), 300) }, extra), key, category);
+            if (rs && (!key || await C.verify(key, C.utf8(reportPayload(album, r.row.pid, at, r.meta.sha)), rs))) {
+                try { return await this.b.call('albumReport', body({ plain: C.b64(r.body) })); } catch (e) { if (!C.NOPROOF.test(String(e && e.message))) throw e; }
+            }
+            return C.sendUnverified(() => this.b.call('albumReport', body({ unverified: 1 })), 'Nicht bestätigt: Die Webseite kann Signatur oder Zeit dieses Bildes nicht prüfen und nimmt die Meldung nicht an. Bitte wende dich direkt an die Leitung des Albums.');
         }
         async forget(album) {
             await this.b.identity();

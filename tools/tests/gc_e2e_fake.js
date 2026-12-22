@@ -33,7 +33,8 @@
             dev, person: dev.person, sent: [], json, keys, handlers, locked: false, fail: null,
             async open() { if (self.locked) throw new C.GcError('Chat ist gesperrt.', 'locked'); return { me: dev.person, device: { id: dev.id } }; },
             async sendPayload(to, payload) {
-                if (self.fail && self.fail(to, payload)) throw new Error('nicht erreichbar');
+                const why = self.fail && self.fail(to, payload);
+                if (why) throw why === true ? new Error('nicht erreichbar') : why;
                 const copy = JSON.stringify(payload);
                 self.sent.push({ to, payload: JSON.parse(copy) });
                 for (const o of net || []) {
@@ -69,6 +70,12 @@
             if (a.mhash !== h) { a.gen = (a.gen || 0) + 1; a.mhash = h; }
             return { a, ids, epoch: await sha32('nexus-album-epoch|' + id + '|' + a.gen + '|' + ids.join(',')) };
         }
+        /** wie er_device_key: Schlüssel laut Geräteliste, sonst ik_sig der Meldung, wenn er zur Geräte-ID passt */
+        const deviceKey = async (author, device, given) => {
+            const d = (w.devices[author] || []).find(x => x.id === device);
+            return d ? d.pub : given && (await C.sha256hex(C.unb64(given))).slice(0, 16) === device ? given : '';
+        };
+        const answer = (d, ok) => { if (!ok && !d.unverified) throw new Error('Signatur ungültig – die Meldung lässt sich nicht nachprüfen.'); w.reports.push(d); return { ok: true, verified: ok, unverified: !ok, msg: ok ? 'Gemeldet.' : 'Gemeldet – als „nicht bestätigt“.' }; };
         const roomEpoch = (id, ids) => sha32('nexus-room-epoch|' + id + '|' + ids.join(','));
         const photoOut = p => ({ id: p.id, pid: p.pid, kid: p.kid, author: p.author, device: p.device, meta: p.meta, size: p.ct.length, created: p.created });
         async function handle(me, a, d) {
@@ -85,11 +92,9 @@
                 }
                 if (a === 'enc_history') return { items: JSON.parse(JSON.stringify(w.msgs.filter(m => m.room === d.room))) };
                 if (a === 'enc_report') {
-                    const m = w.msgs.find(x => x.id === d.id), key = (w.devices[m.author] || []).find(x => x.id === m.device);
-                    const ok = await C.verify(key.pub, C.utf8('nexus-room-v1\n' + d.room + '\n' + m.mid + '\n' + d.ts + '\n' + await C.sha256hex(d.text)), d.rsig);
-                    if (!ok) throw new Error('Signatur ungültig');
-                    w.reports.push(d);
-                    return { ok: true, verified: true };
+                    const m = w.msgs.find(x => x.id === d.id);
+                    const ok = await C.verify(await deviceKey(m.author, m.device, d.ik_sig), C.utf8('nexus-room-v1\n' + d.room + '\n' + m.mid + '\n' + d.ts + '\n' + await C.sha256hex(d.text)), d.rsig);
+                    return answer(d, ok);
                 }
             }
             const x = await album(d.album);
@@ -107,11 +112,8 @@
             if (a === 'album_photo') return { item: photoOut(p) };
             if (a === 'album_get') return p.ct.slice();
             if (a === 'album_report') {
-                const key = (w.devices[p.author] || []).find(y => y.id === p.device);
-                const ok = await C.verify(key.pub, C.utf8('nexus-album-v1\n' + d.album + '\n' + p.pid + '\n' + d.ts + '\n' + await C.sha256hex(C.unb64(d.plain))), d.rsig);
-                if (!ok) throw new Error('Signatur ungültig');
-                w.reports.push(d);
-                return { ok: true, verified: true };
+                const ok = !!d.plain && await C.verify(await deviceKey(p.author, p.device, d.ik_sig), C.utf8('nexus-album-v1\n' + d.album + '\n' + p.pid + '\n' + d.ts + '\n' + await C.sha256hex(C.unb64(d.plain))), d.rsig);
+                return answer(d, ok);
             }
             throw new Error('Unbekannte Aktion.');
         }

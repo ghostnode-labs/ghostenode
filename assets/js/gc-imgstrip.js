@@ -141,5 +141,72 @@
         throw new C.GcError('Nur PNG, JPEG oder WebP.', 'image');
     }
 
-    return { stripImage, MAX_INPUT, MAX_BLOCKS };
+    // ---------------------------------------------------------------- Drehung (wie renderer/js/nexus-imgorient.js der App)
+    /* Kameras speichern die Drehung oft nur als EXIF-Angabe (TIFF-Tag 0x0112), die stripImage entfernt – also vorher das Bild selbst drehen,
+     * genau einmal: die Angabe wird in einer Kopie vor dem Dekodieren auf „keine“ gesetzt (Browser wenden sie je nach Format selbst an). */
+    const NONE = { o: 1 };
+    function tiff(b, at, end) {
+        if (latin(b, at, 6) === 'Exif\0\0') at += 6;
+        if (at + 8 > end) return NONE;
+        const le = latin(b, at, 2) === 'II';
+        const u16 = p => le ? b[p] | (b[p + 1] << 8) : (b[p] << 8) | b[p + 1];
+        const u32 = p => le ? u16(p) + u16(p + 2) * 65536 : u16(p) * 65536 + u16(p + 2);
+        const dir = at + u32(at + 4);
+        if (dir + 2 > end) return NONE;
+        for (let i = 0, p = dir + 2; i < u16(dir) && p + 12 <= end; i++, p += 12) if (u16(p) === 0x0112) {
+            const v = u16(p + 8);
+            return v > 1 && v <= 8 ? { o: v, set() { b[p + 8] = le ? 1 : 0; b[p + 9] = le ? 0 : 1; } } : NONE;
+        }
+        return NONE;
+    }
+    /** Format und Drehung aus den Bytes */
+    function exif(b) {
+        const hit = (type, at, end) => Object.assign({ type }, tiff(b, at, Math.min(b.length, end)));
+        if (b[0] === 0xff && b[1] === 0xd8) {
+            for (let p = 2; p + 4 <= b.length && b[p] === 0xff;) {
+                if (b[p + 1] === 0xff) { p++; continue; }
+                const len = (b[p + 2] << 8) | b[p + 3];
+                if (b[p + 1] === 0xda || len < 2) break;
+                if (b[p + 1] === 0xe1 && latin(b, p + 4, 6) === 'Exif\0\0') return hit('image/jpeg', p + 4, p + 2 + len);
+                p += 2 + len;
+            }
+        } else if (b[0] === 0x89 && b[1] === 0x50) {
+            for (let p = 8; p + 12 <= b.length;) {
+                const len = be32(b, p);
+                if (latin(b, p + 4, 4) === 'eXIf') return hit('image/png', p + 8, p + 8 + len);
+                p += 12 + len;
+            }
+        } else if (b.length >= 12 && latin(b, 0, 4) === 'RIFF' && latin(b, 8, 4) === 'WEBP') {
+            for (let p = 12; p + 8 <= b.length;) {
+                const len = le32(b, p + 4);
+                if (latin(b, p, 4) === 'EXIF') return hit('image/webp', p + 8, p + 8 + len);
+                p += 8 + len + (len & 1);
+            }
+        }
+        return NONE;
+    }
+    /** EXIF-Drehung 1–8 (1 = keine) */
+    const orientation = b => exif(b).o;
+    /** Abbildung der gespeicherten Bildpunkte (w × h) auf das aufrechte Bild */
+    const matrix = (o, w, h) => ({ 2: [-1, 0, 0, 1, w, 0], 3: [-1, 0, 0, -1, w, h], 4: [1, 0, 0, -1, 0, h], 5: [0, 1, 1, 0, 0, 0], 6: [0, 1, -1, 0, h, 0], 7: [0, -1, -1, 0, h, w], 8: [0, -1, 1, 0, 0, w] }[o]);
+    /** gedrehtes Bild neu gezeichnet; ohne Drehung die Eingabe selbst. Lässt es sich nicht drehen → Abbruch. env nur für Tests */
+    async function upright(input, env) {
+        const src = input instanceof Uint8Array ? input : input instanceof ArrayBuffer ? new Uint8Array(input) : null;
+        if (!src || src.length > MAX_INPUT || orientation(src) === 1) return input;   // alles Weitere prüft stripImage
+        const b = src.slice(), f = exif(b), g = env || globalThis;
+        f.set();
+        try {
+            const bmp = await g.createImageBitmap(new g.Blob([b], { type: f.type }));
+            try {
+                const w = bmp.width, h = bmp.height, c = g.document.createElement('canvas'), x = c.getContext('2d');
+                c.width = f.o > 4 ? h : w; c.height = f.o > 4 ? w : h;
+                x.setTransform.apply(x, matrix(f.o, w, h));
+                x.drawImage(bmp, 0, 0);
+                const out = await new Promise(r => c.toBlob(r, f.type, 0.92));
+                return new Uint8Array(await out.arrayBuffer());
+            } finally { if (bmp.close) bmp.close(); }
+        } catch (e) { throw new C.GcError('Das Bild ließ sich nicht richtig herum drehen – nichts hochgeladen.', 'image'); }
+    }
+
+    return { stripImage, upright, orientation, MAX_INPUT, MAX_BLOCKS };
 }));

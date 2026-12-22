@@ -8,6 +8,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { webcrypto } = require('crypto');
+const C = require('../../assets/js/gc-e2ecore.js');   // nur für die gemeinsame Kürzung (cut)
 const S = webcrypto.subtle;
 
 const DIR = path.join(__dirname, 'fixtures', 'e2e');
@@ -138,7 +139,7 @@ const rejects = async (fn, name) => { try { await fn(); } catch (e) { return; } 
             assert.deepStrictEqual([aad, hex(c.mk), hex(c.key), hex(c.iv)], [st.aad, st.message_key_hex, st.aes_key_hex, st.iv_hex], v.name);
             // Klartext selbst bauen: Feldreihenfolge t, mid, at, text, dev, ref?, reply?, emoji?, rs
             const want = JSON.parse(st.plaintext_json), send = v.in.send, dev = M.devices.find(d => d.person === v.in.author);
-            const body = String(send.text || '').slice(0, 4000);
+            const body = C.cut(String(send.text || ''), 4000);
             const msg = { t: ['edit', 'react'].includes(send.t) ? send.t : 'msg', mid: want.mid, at: v.in.at, text: body, dev: dev.device };
             if (send.ref) msg.ref = send.ref;
             if (send.reply) msg.reply = send.reply;
@@ -195,7 +196,7 @@ const rejects = async (fn, name) => { try { await fn(); } catch (e) { return; } 
             }
             const payload = albumReport(i.album, i.pid, i.at, st.plain_sha256);
             assert.strictEqual(payload, st.device_signature_payload, v.name);
-            const meta = { v: 2, mime: 'image/png', size: plain.length, at: i.at, cap: i.caption.slice(0, 500), sha: st.plain_sha256, dev: dev.device, rs: b64(await edSign(dev.priv_pkcs8, utf8(payload))) };
+            const meta = { v: 2, mime: 'image/png', size: plain.length, at: i.at, cap: C.cut(i.caption, 500), sha: st.plain_sha256, dev: dev.device, rs: b64(await edSign(dev.priv_pkcs8, utf8(payload))) };
             assert.strictEqual(JSON.stringify(meta), st.meta_json, v.name);
             const mk = await albumKeys(i.key, i.album, i.pid, 'meta'), pk = await albumKeys(i.key, i.album, i.pid, 'photo');
             assert.strictEqual(b64(await seal(mk.key, mk.iv, st.meta.aad, utf8(st.meta_json))), v.row.meta, v.name);
