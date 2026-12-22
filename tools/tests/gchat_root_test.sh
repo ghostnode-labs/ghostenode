@@ -100,7 +100,7 @@ cp "$NG" "$T/ng.live"
 # ---- 3. Einbindung
 has "$RSRC" '^gn_modul_ok 77-gchat\.sh && \. "\$GN_MOD_DIR/77-gchat\.sh"' && has "$RSRC" '^    gchat\) \[ -f "\$CONF" \].*cmd_gchat ;;'; t $(( $? == 0 )) "Modul geladen, Befehl verdrahtet"
 is "$(grep -c 'gch_auto || true' "$REPO/server/ghostnode-root.sh")" "2" "Teil von install und update"
-has "$RSRC" 'gch_check   # ' && has "$RSRC" '\[ "\$CMD" = gchat \] && continue' && has "$RSRC" 'sshkey voice gchat ' && has "$RSRC" 'compgen -W "status einrichten update entfernen"' && has "$RSRC" '^  gchat \[status\|einrichten\|update\|entfernen\]'; t $(( $? == 0 )) "check, Optionen, Vervollständigung, Hilfe"
+has "$RSRC" 'gch_check   # ' && has "$RSRC" '\[ "\$CMD" = gchat \] && continue' && has "$RSRC" 'sshkey voice loginip gchat ' && has "$RSRC" 'compgen -W "status einrichten update entfernen"' && has "$RSRC" '^  gchat \[status\|einrichten\|update\|entfernen\]'; t $(( $? == 0 )) "check, Optionen, Vervollständigung, Hilfe"
 eval "$(root_func gn_lock_readonly)"
 ( CMD=gchat; ARGS=(); gn_lock_readonly ) && ( CMD=gchat; ARGS=(status); gn_lock_readonly ) && ! ( CMD=gchat; ARGS=(einrichten); gn_lock_readonly ) && ! ( CMD=gchat; ARGS=(entfernen); gn_lock_readonly ); t $(( $? == 0 )) "status liest nur, der Rest nimmt die globale Sperre"
 
