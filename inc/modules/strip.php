@@ -598,18 +598,81 @@ function strip_block_words(string $s): array {
 
 /**
  * true = Text enthält einen gesperrten Begriff: feste Sperrliste (NSFW_FORCED_BLACKLIST) und $own (eigene Sperrliste der Galerie) als ganzes Wort
- * bzw. Wortfolge („female_child“ = „female child“/„#female_child“), eindeutige Begriffe (STRIP_BLOCK_INFIX) auch als Wortteil. Im Zweifel sperren.
+ * bzw. Wortfolge („female_child“ = „female child“/„#female_child“), eindeutige Begriffe (STRIP_BLOCK_INFIX) auch als Wortteil, die feste Liste dazu in
+ * Schreibvarianten (strip_variant_blocked). Im Zweifel sperren.
  */
 function strip_text_blocked(string $s, array $own = []): bool {
     require_once __DIR__ . '/nsfw.php';
+    if (!mb_check_encoding($s, 'UTF-8')) return true;   // nicht prüfbar → gesperrt
     $w = strip_block_words($s);
-    if (!$w) return false;
+    if (!$w) return strip_variant_blocked($s);   // z. B. nur Flaggen-Buchstaben
     $joined = '_' . implode('_', $w) . '_';
     foreach (array_merge(NSFW_FORCED_BLACKLIST, $own) as $b) {
         $bw = strip_block_words((string)$b);
         if ($bw && str_contains($joined, '_' . implode('_', $bw) . '_')) return true;
     }
     foreach ($w as $x) foreach (STRIP_BLOCK_INFIX as $b) if (str_contains($x, $b)) return true;
+    return strip_variant_blocked($s);
+}
+
+/** gleich aussehende Buchstaben anderer Schriften (nur in Wörtern, die sie mit lateinischen mischen), Kapitälchen */
+const STRIP_BLOCK_LOOKALIKE = ['а' => 'a', 'в' => 'b', 'с' => 'c', 'ԁ' => 'd', 'е' => 'e', 'ё' => 'e', 'һ' => 'h', 'н' => 'h', 'і' => 'i', 'ј' => 'j', 'к' => 'k', 'ӏ' => 'l', 'м' => 'm',
+    'о' => 'o', 'р' => 'p', 'ѕ' => 's', 'т' => 't', 'υ' => 'u', 'ц' => 'u', 'у' => 'y', 'х' => 'x', 'α' => 'a', 'β' => 'b', 'ϲ' => 'c', 'ε' => 'e', 'η' => 'n', 'ι' => 'i', 'κ' => 'k', 'ν' => 'v',
+    'ο' => 'o', 'ρ' => 'p', 'σ' => 'o', 'τ' => 't', 'χ' => 'x', 'γ' => 'y'];
+const STRIP_BLOCK_SMALLCAPS = ['ᴀ' => 'a', 'ʙ' => 'b', 'ᴄ' => 'c', 'ᴅ' => 'd', 'ᴇ' => 'e', 'ɢ' => 'g', 'ʜ' => 'h', 'ɪ' => 'i', 'ı' => 'i', 'ᴊ' => 'j', 'ᴋ' => 'k', 'ʟ' => 'l', 'ᴍ' => 'm', 'ɴ' => 'n', 'ᴏ' => 'o',
+    'ᴘ' => 'p', 'ʀ' => 'r', 'ꜱ' => 's', 'ᴛ' => 't', 'ᴜ' => 'u', 'ʏ' => 'y', 'ł' => 'l', 'ø' => 'o', 'đ' => 'd'];
+
+/**
+ * Schreibvarianten der festen Sperrliste (nur zusätzlich, macht nie etwas wieder erlaubt): unsichtbare Zeichen und Akzente im Wort, gleich aussehende
+ * Buchstaben anderer Schriften, Ziffern/Zeichen statt Buchstaben, gedehnte Buchstaben, einzeln geschriebene Buchstaben („x y z“), Satzzeichen im Wort,
+ * Mehrzahl, dazu die japanischen Begriffe der Pixiv-Liste. Nicht erkennbar: Umschreibungen und mitten im Wort gesetzte Leerzeichen.
+ */
+function strip_variant_blocked(string $s): bool {
+    static $one = null, $long = null, $ja = null, $infix = null;
+    if ($one === null) {
+        require_once __DIR__ . '/nsfwpixiv.php';   // NSFW_PIXIV_BLOCK_JA
+        $one = $long = [];
+        foreach (NSFW_FORCED_BLACKLIST as $b) { $bw = strip_block_words($b); if (count($bw) === 1) $one[$bw[0]] = strlen($bw[0]) > 2; }
+        foreach ($one as $b => $l) if ($l) $long[] = preg_quote((string)$b, '/');
+        $long = '/' . implode('|', $long) . '/';
+        $infix = '/' . implode('|', array_map(fn($b) => preg_quote($b, '/'), STRIP_BLOCK_INFIX)) . '/';
+        $ja = '/' . implode('|', array_filter(NSFW_PIXIV_BLOCK_JA, fn($b) => !preg_match('/^[a-z]+$/', $b))) . '/u';
+    }
+    $clean = fn(string $x): string => (string)preg_replace('/[\p{Cf}\x{00}-\x{08}\x{0b}\x{0c}\x{0e}-\x{1f}\x{7f}\x{034f}\x{115f}\x{1160}\x{17b4}\x{17b5}\x{180b}-\x{180e}\x{3164}\x{fe00}-\x{fe0f}\x{ffa0}]+/u', '', $x);
+    $kc = class_exists('Normalizer') ? (string)Normalizer::normalize($clean($s), Normalizer::FORM_KC) : $clean($s);
+    if (preg_match($ja, $kc)) return true;
+    $t = class_exists('Normalizer') ? (string)Normalizer::normalize($kc, Normalizer::FORM_KD) : $kc;
+    $t = mb_strtolower((string)preg_replace('/\p{M}+/u', '', $t));
+    if (preg_match('/[^\x00-\x7f]/', $t)) {
+        $t = (string)preg_replace_callback('/[\x{1f1e6}-\x{1f1ff}]/u', fn($m) => chr(mb_ord($m[0]) - 0x1f1e6 + 97), $t);   // Flaggen-Buchstaben
+        $t = strtr($t, STRIP_BLOCK_SMALLCAPS);
+        $t = (string)preg_replace_callback('/[\p{L}\p{N}]+/u', fn($m) => preg_match('/[a-z]/', $m[0]) ? strtr($m[0], STRIP_BLOCK_LOOKALIKE) : $m[0], $t);
+    }
+    $t = (string)preg_replace(['/@(?=[\p{L}\p{N}])/u', '/\$(?=\p{L})/u', '/(?<=\p{L})[!|](?=\p{L})/u'], ['a', 's', 'i'], $t) . "\n" . $t;
+    // $x als ganzes Wort (auch Mehrzahl; nicht bei „minor“: „no minors“ ist der übliche Hinweis)
+    $word = function (string $x) use ($one): bool {
+        if (isset($one[$x])) return true;
+        $st = str_ends_with($x, 'ies') ? substr($x, 0, -3) . 'y' : (str_ends_with($x, 's') ? substr($x, 0, -1) : '');
+        return $st !== 'minor' && !empty($one[$st]);
+    };
+    $forms = function (string $x): array {
+        $o = [$x];
+        if (preg_match('/(\p{L})\1{2}/u', $x)) { $o[] = (string)preg_replace('/(\p{L})\1{2,}/u', '$1', $x); $o[] = (string)preg_replace('/(\p{L})\1{2,}/u', '$1$1', $x); }
+        if (preg_match('/[013457]/', $x) && preg_match('/\p{L}/u', $x)) foreach ($o as $y) { $l = strtr($y, '03457', 'oeast'); $o[] = strtr($l, '1', 'l'); $o[] = strtr($l, '1', 'i'); }
+        return $o;
+    };
+    $run = '';
+    foreach (array_merge(preg_split('/[^\p{L}\p{N}]+/u', $t) ?: [], ['']) as $x) {
+        if (mb_strlen($x) === 1) { $run .= $x; continue; }
+        if (mb_strlen($run) > 2) foreach ($forms($run) as $y) if (preg_match($long, $y)) return true;
+        $run = '';
+        if ($x !== '') foreach ($forms($x) as $y) if ($word($y) || preg_match($infix, $y)) return true;
+    }
+    foreach (preg_split('/\s+/u', $t) ?: [] as $x) {   // Satzzeichen im Wort: nur als ganzes Wort („Screenshot-Album“ ist keins)
+        $y = (string)preg_replace('/[^\p{L}\p{N}]+/u', '', $x);
+        if ($y === $x || strlen($y) < 3 || strlen($y) > 24) continue;
+        foreach ($forms($y) as $z) if ($word($z)) return true;
+    }
     return false;
 }
 

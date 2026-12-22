@@ -293,6 +293,23 @@ t($cst($K6) === 'hidden', '… und wird von hier nicht wieder aufgehoben');
 $K7 = $post($vB, 'Testbeitrag C7', $now - 29); $rep($A, 'comm', $K7, 'consent'); rm_msg_state((int)$K7, 'rejected'); gwf_decide($as($M), $rid('comm', $K7), 'show');
 t($cst($K7) === 'hidden', 'von anderer Stelle ausgeblendet: „wieder zeigen“ lässt die Community in Ruhe');
 
+// ---------- dasselbe Bild über einen anderen Beitrag ----------
+$reset(); $mX = $media($vB); $mY = $media($vB); $mZ = $media($vB);
+$P1 = $post($vB, 'Testbeitrag M1', $now - 28, [$mX]); $P2 = $post($vB, 'Testbeitrag M2', $now - 27, [$mX]);
+t(gwf_media($as($D), $mX) !== null, 'Bild vor dem Ausblenden sichtbar');
+$rep($A, 'comm', $P1, 'consent');
+t(gwf_media($as($D), $mX) === null && gwf_find($as($D), 'comm', $P2)['media'] === [], 'nach der Meldung auch nicht über einen anderen Beitrag');
+gwf_decide($as($M), $rid('comm', $P1), 'delete');
+$mst = function (string $id) use ($cdb): string { $st = $cdb->prepare('SELECT status FROM comm_media WHERE id = ?'); $st->execute([$id]); $v = (string)$st->fetchColumn(); $st->closeCursor(); return $v; };
+t($cst($P1) === 'deleted' && $mst($mX) === 'rejected' && gwf_media($as($D), $mX) === null, 'an der Quelle gelöscht: Bild abgelehnt, bleibt unerreichbar');
+$P3 = $post($vB, 'Testbeitrag M3', $now - 26, [$mY]); $post($vB, 'Testbeitrag M4', $now - 25, [$mY]);
+nc_mod($W($M), 'hide', ['id' => (int)$P3]);
+t(gwf_media($as($D), $mY) === null && count(gwf_hidden_rows('comm', $P3)) === 1, 'in der Community ausgeblendet: auch hier gesperrt, samt Bild');
+nc_mod($W($M), 'unhide', ['id' => (int)$P3]);
+t(gwf_media($as($D), $mY) !== null, '… „wieder sichtbar“ hebt das auf');
+$P5 = $post($vB, 'Testbeitrag M5', $now - 24, [$mZ]); $rep($A, 'comm', $P5, 'other'); $as($B); nc_delete(nxweb_who($B), (int)$P5);
+t($mst($mZ) === 'rejected', 'Urheber:in löscht einen gemeldeten Beitrag: Bilder abgelehnt');
+
 // ---------- Melden bremsen ----------
 $reset(); $K8 = $post($vB, 'Testbeitrag X1', $now - 20); $K9 = $post($vB, 'Testbeitrag X2', $now - 21);
 $rep($A, 'comm', $K8, 'other'); gwf_reporter_block($as($M), $rid('comm', $K8));

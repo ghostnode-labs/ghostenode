@@ -101,12 +101,35 @@ function gwf_comm_restore(int $id): void {
     require_once __DIR__ . '/nexuscomm.php';
     nc_db()->prepare("UPDATE comm_posts SET status = 'visible', mod_note = '' WHERE id = ? AND status = 'hidden' AND mod_note IN (?, ?)")->execute([$id, GWF_NOTE_HELD, GWF_NOTE_FINAL]);
 }
+/**
+ * Vor dem Löschen an der Quelle: war der Beitrag gemeldet oder hier ausgeblendet, seine Bilder auf „rejected“ setzen – nach dem Löschen steht
+ * am Beitrag keine Bildliste mehr, dasselbe Bild wäre sonst über einen anderen Beitrag wieder erreichbar.
+ */
+function gwf_comm_reject_media(int $id): void {
+    if ($id <= 0 || setting('gwf_schema', '0') === '0') return;
+    require_once __DIR__ . '/nexuscomm.php';
+    gwf_schema();
+    if (!gwf_comm_reported($id) && !gwf_comm_moderated($id)) return;
+    $p = nc_post_row($id);
+    foreach ((array)json_decode((string)($p['media'] ?? '') ?: '[]', true) as $m) if (is_string($m)) nc_db()->prepare("UPDATE comm_media SET status = 'rejected' WHERE id = ?")->execute([$m]);
+}
 /** eine andere Stelle hat selbst ausgeblendet/zurückgehalten → unsere Markierung weg, damit „wieder zeigen“ sie nicht aufhebt */
 function gwf_comm_unmark(int $id): void {
     nc_db()->prepare("UPDATE comm_posts SET mod_note = '' WHERE id = ? AND mod_note IN (?, ?)")->execute([$id, GWF_NOTE_HELD, GWF_NOTE_FINAL]);
 }
+/** wurde der Beitrag je gemeldet? */
+function gwf_comm_reported(int $id): bool {
+    $st = site_db()->prepare("SELECT COUNT(*) FROM gwf_reports WHERE src = 'comm' AND ref = ?"); $st->execute([(string)$id]);
+    $n = (int)$st->fetchColumn(); $st->closeCursor();
+    return $n > 0;
+}
+/** wegen einer Meldung hier ausgeblendet? */
 function gwf_comm_held(int $id): bool {
     if (setting('gwf_schema', '0') === '0') return false;
+    gwf_schema();
+    return gwf_comm_reported($id) && gwf_comm_moderated($id);
+}
+function gwf_comm_moderated(int $id): bool {
     foreach (gwf_hidden_rows('comm', (string)$id) as $r) if ($r['reason'] !== GWF_HIDE_SELF) return true;
     return false;
 }
@@ -116,11 +139,19 @@ function gwf_reports_close(string $src, string $ref, string $result, int $byUid)
     $st->execute([$byUid, gwf_now(), $result, $src, $ref]);
     return $st->rowCount();
 }
+/** Konto-Nummer aus den Meldungen bzw. Ausblendungen dieses Beitrags (0 = unbekannt) */
+function gwf_comm_author_uid(int $id): int {
+    $st = site_db()->prepare("SELECT MAX(author_uid) FROM gwf_reports WHERE src = 'comm' AND ref = ?"); $st->execute([(string)$id]);
+    $uid = (int)$st->fetchColumn(); $st->closeCursor();
+    return $uid;
+}
 /** Entscheidung der Community-Moderation (nc_mod) übernehmen: ausblenden/löschen erledigt, wieder zeigen (nur 18+-Moderation) hebt auf */
 function gwf_comm_decided(int $id, string $do, bool $m18): void {
     if ($id <= 0 || setting('gwf_schema', '0') === '0') return;
     try {
         gwf_schema();
+        // ausgeblendet: auch hier sperren, sonst bliebe dasselbe Bild über einen anderen Beitrag erreichbar
+        if ($do === 'hide' && $m18) gwf_hide('comm', (string)$id, 'mod', gwf_comm_author_uid($id));
         if ($do === 'unhide' || $do === 'approve') {
             if (!$m18) return;
             gwf_unhide('comm', (string)$id);
@@ -333,9 +364,9 @@ function gwf_decide(?array $me, int $reportId, string $do): string {
         if ($src === 'comm') gwf_comm_restore((int)$ref);
         site_db()->prepare("UPDATE gwf_reports SET result = 'wieder', resolved = ?, resolver = ? WHERE src = ? AND ref = ? AND result IN ('ausgeblendet', 'entzogen')")->execute([gwf_now(), (int)$me['id'], $src, $ref]);
     } else {
+        gwf_hide($src, $ref, 'mod', $author, (int)$me['id']);   // zuerst: auch die Bilder sind damit gesperrt
         if ($do === 'delete') gwf_delete_source($me, (int)$ref);
         if ($do === 'revoke') gwf_revoke_share($author, $src);
-        gwf_hide($src, $ref, 'mod', $author, (int)$me['id']);
         if ($src === 'comm' && $do !== 'delete') {
             gwf_comm_status((int)$ref, GWF_NOTE_FINAL);
             nc_db()->prepare("UPDATE comm_reports SET status = 'done', resolver = 'web', result = 'hide' WHERE post_id = ? AND status = 'open'")->execute([(int)$ref]);

@@ -220,6 +220,20 @@ $chk('mit Ein-Klick-Privat', fn() => $priv($B, true), fn() => $priv($B, false));
 $chk('Community-Sperre', fn() => $cdb->prepare('INSERT INTO comm_sanctions (vrc_id, mute_until, banned, note, by_id, at) VALUES (?, 0, 1, ?, ?, ?)')->execute([$vB, '', 'test', time()]), fn() => $cdb->exec('DELETE FROM comm_sanctions'));
 $uname = user_load($B)['username'];
 $chk('umbenannt', fn() => $db->prepare('UPDATE users SET username = ? WHERE id = ?')->execute(['neu' . $tag, $B]), fn() => $db->prepare('UPDATE users SET username = ? WHERE id = ?')->execute([$uname, $B]));
+// VRChat-ID nur über die App verbunden (18+ dann über die Konto-Freigabe): Ein-Klick-Privat dort gilt für beide Quellen
+$ids = gwf_author_ids($B);
+t($ids === [gid_cid($B), $vB], 'Kennungen der Urheber:in: GhostID und eindeutige VRChat-ID');
+$acc = vrc_db()->query("SELECT * FROM accounts WHERE user_id = $B")->fetch(PDO::FETCH_ASSOC);
+vrc_db()->exec("DELETE FROM accounts WHERE user_id = $B");
+nx_db()->prepare('INSERT INTO nexus_devices (token_hash, vrc_id, name, created, last_seen, gn_uid) VALUES (?, ?, ?, ?, ?, ?)')->execute(['gwf' . $tag, $vB, 'Test', time(), time(), $B]);
+$db->prepare("INSERT INTO age_manual_acc (user_id, status, valid_until, granted_at, granted_by, nsfw_on) VALUES (?, 'aktiv', ?, ?, 'Test', 1)")->execute([$B, time() + 86400, time()]);
+$x = $src(); $priv($B, true); $y = $src(); $img = gwf_media($as($A), $m1); $priv($B, false);
+t($x === $both && $y === [] && $img === null, 'Ein-Klick-Privat an einer nur über die App verbundenen VRChat-ID → beide Quellen leer');
+$x = gwf_reason($as($B)); $priv($B, true); $y = $closed($as($B)) && gwf_reason($as($B)) !== ''; $priv($B, false);
+t($x === '' && $y, '… und für die betrachtende Person: zu');
+$db->exec("DELETE FROM age_manual_acc WHERE user_id = $B"); nx_db()->prepare('DELETE FROM nexus_devices WHERE token_hash = ?')->execute(['gwf' . $tag]);
+vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$B, $vB, $acc['display_name'], '', $acc['connected_at']]);
+t($src() === $both, '… danach wie vorher');
 $cdb->prepare('INSERT INTO comm_sanctions (vrc_id, mute_until, banned, note, by_id, at) VALUES (?, ?, 0, ?, ?, ?)')->execute([$vB, time() + 3600, '', 'test', time()]);
 t($src() === $both, 'stummgeschaltet ist keine Sperre'); $cdb->exec('DELETE FROM comm_sanctions');
 $db->prepare("UPDATE gwf_share SET ver = '0' WHERE user_id = ?")->execute([$B]);
@@ -245,6 +259,23 @@ $SP[$i] = $sp($i, $B, $now - 10, 'Testbeitrag', 'Name ' . NSFW_FORCED_BLACKLIST[
 $SP[$i] = $sp($i, $B, $now - 10, 'Testbeitrag', 'Testkonto', 'Bild ' . NSFW_FORCED_BLACKLIST[2]);
 $ix($SP);
 foreach (['Mitglied' => $A, 'RootAdmin' => $SU, 'Besitzerin' => $owner] as $l => $x) t($keys(gwf_page($as($x))) === $both && gwf_find($as($x), 'comm', $bad[0]) === null, "harte Grenzen: $l sieht nichts davon (Text, Hashtag, Name, Bildbeschreibung, Schreibweisen)");
+// Schreibvarianten der festen Liste (nur Begriffe aus der Liste, technisch abgewandelt)
+$W = STRIP_BLOCK_INFIX[0]; $K = 'kid'; $L = str_split($W);
+$var = ['unsichtbares Zeichen' => $L[0] . "\u{200b}" . substr($W, 1), 'weicher Trennstrich' => $K[0] . "\u{ad}" . substr($K, 1), 'Ziffern' => strtr($W, 'o', '0'), 'einzelne Buchstaben' => implode(' ', $L), 'Punkte' => implode('.', str_split($K)),
+    'Satzzeichen im Wort' => substr($W, 0, 2) . '-' . substr($W, 2), 'Akzente' => $L[0] . "o\u{301}" . substr($W, 2), 'Unterstriche als Zusatzzeichen' => implode("\u{332}", $L), 'fremde Schrift' => $L[0] . "\u{43e}" . substr($W, 2),
+    'Vollbreite' => implode('', array_map(fn($c) => mb_chr(ord($c) + 0xfee0), $L)), 'gedehnt' => $L[0] . 'oooo' . substr($W, 2), 'Mehrzahl' => 'cubs', 'Flaggen-Buchstaben' => implode('', array_map(fn($c) => mb_chr(ord($c) - 97 + 0x1f1e6), $L)), 'japanisch' => NSFW_PIXIV_BLOCK_JA[0], 'ungültiges UTF-8' => "a\xffb"];
+$open = array_keys(array_filter($var, fn($v) => !strip_text_blocked('Testbeitrag ' . $v . ' x')));
+if (!strip_text_blocked($var['Flaggen-Buchstaben'])) $open[] = 'nur Flaggen-Buchstaben';
+t($open === [], 'Sperrliste gegen Schreibvarianten' . ($open ? ' – offen: ' . implode(', ', $open) : ''));
+$okText = ['LOL! Test', 'No minors, 18+ only', 'Screenshot-Album', 'Snapshot-Album', 'eighteen', 'Lollipop', 'z. B. so, d. h. gut', '5 cps', 'info@site.test', '4K 60 fps', 'cubic', 'canteen', 'a b c d e f g', 'Привет, как дела'];
+$shut = array_filter($okText, 'strip_text_blocked');
+t($shut === [], '… übliche Texte bleiben' . ($shut ? ' – gesperrt: ' . implode(', ', $shut) : ''));
+$x1 = $post($vB, 'Testbeitrag ' . $var['unsichtbares Zeichen'], $now - 5); $x2 = $post($vB, 'Testbeitrag ' . $var['Ziffern'], $now - 5);
+foreach (['Mitglied' => $A, 'Besitzerin' => $owner] as $l => $x) t($keys(gwf_page($as($x))) === $both && gwf_find($as($x), 'comm', $x1) === null, "Schreibvarianten in Community-Beiträgen: $l sieht nichts davon");
+nx_db()->prepare('UPDATE nexus_accounts SET display_name = ? WHERE vrc_id = ?')->execute(['Name ' . $var['Ziffern'], $vB]);
+t($src() === ['strip:' . $sid(1)] && gwf_media($as($A), $m1) === null, 'Anzeigename der Community läuft durch die Sperrliste (auch fürs Bild)');
+nx_db()->prepare('UPDATE nexus_accounts SET display_name = ? WHERE vrc_id = ?')->execute(['Anzeige ' . $B, $vB]);
+$cdb->prepare('DELETE FROM comm_posts WHERE id IN (?, ?)')->execute([$x1, $x2]);
 set_setting('nsfw_cfg', json_encode(['blacklist' => ['testwort']]));
 $bl = $post($vB, 'Testbeitrag #Testwort', $now - 10);
 t($src() === $both, 'Sperrliste der Galerie wirkt auch hier'); set_setting('nsfw_cfg', '{}');
@@ -266,6 +297,17 @@ t(gwf_unhide('strip', $sid(1)) === 1 && count(strip_visible_posts()) === 1 && co
 gwf_own_hide($as($B), 'strip', $sid(1), false); gwf_own_hide($as($B), 'comm', $K1, false);
 t($src() === $both, 'wieder sichtbar');
 t(throws(fn() => gwf_hide('comm', '1 OR 1', 'mod')) && throws(fn() => gwf_hide('comm', $K1, 'egal')) && throws(fn() => gwf_hide('x', '1', 'mod')), 'ungültige Angaben abgelehnt');
+
+// dasselbe Bild in einem zweiten Beitrag: von der Moderation ausgeblendet gilt für das Bild, „selbst“ nur für den Beitrag
+$K2 = $post($vB, 'Testbeitrag K2', $now - 60, [$m1]);
+gwf_own_hide($as($B), 'comm', $K1, true);
+t(gwf_media($as($A), $m1) !== null, '„Hier nicht zeigen“ gilt nur für den einen Beitrag');
+gwf_hide('comm', $K1, 'minor', $B, $A);
+$i2 = gwf_find($as($A), 'comm', $K2);
+t(gwf_media($as($A), $m1) === null && $i2 !== null && $i2['media'] === [], 'ausgeblendetes Bild erscheint auch nicht über einen anderen Beitrag');
+$cdb->prepare("UPDATE comm_posts SET text = '' WHERE id = ?")->execute([$K2]);
+t(gwf_find($as($A), 'comm', $K2) === null, '… Beitrag ohne Rest fehlt ganz');
+gwf_unhide('comm', $K1); gwf_own_hide($as($B), 'comm', $K1, false); $cdb->prepare('DELETE FROM comm_posts WHERE id = ?')->execute([$K2]);
 
 // ---------- Mischen und Blättern ----------
 $want = [];
@@ -316,7 +358,9 @@ t(!str_contains($me, 'gwf_') && !str_contains($me, 'gemeinsamen') && !str_contai
 t(str_contains((string)file_get_contents($root . '/daten18.php'), 'gwf_export($me)'), 'daten18.php exportiert hinter dem Tor');
 
 // ---------- „alle 18+-Daten löschen“ und Konto löschen ----------
-a94_delete($C, $vidOf($C), 'test');
+$n94 = a94_delete($C, $vidOf($C), 'test');
+t(!isset($n94['gwf']), '18+-Daten löschen: Ergebnis (Protokoll) nennt keine Freigabe');
+t(!strip_optin_on($C) && (int)$db->query("SELECT COUNT(*) FROM strip_optin WHERE user_id = $C")->fetchColumn() === 0, '18+-Daten löschen: auch die GhostStrip-Freigabe weg');
 t(!gwf_share_on($C, 'comm') && (int)$db->query("SELECT COUNT(*) FROM gwf_share_log WHERE user_id = $C")->fetchColumn() === 0, '18+-Daten löschen: Freigaben dieser Ansicht weg');
 gwf_hide('comm', $K1, 'consent', $B, $A);
 gwf_hide('strip', $sid(1), 'mod', $C, $B);

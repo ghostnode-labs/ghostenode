@@ -630,6 +630,7 @@ function nc_edit(array $who, int $id, string $text): array {
 function nc_delete(array $who, int $id): array {
     $p = nc_post_row($id);
     if (!$p || ($p['author'] !== $who['vrc_id'] && (!rm_can_mod_post($who, $p) || (nc_post_is18($p) && !nc_mod18($who))))) throw new NcError('Nur eigene Beiträge.');   // 9.5: Moderation je Raum
+    require_once __DIR__ . '/gwfmod.php'; gwf_comm_reject_media($id);   // gemeldet bzw. von der Moderation ausgeblendet: die Bilder bleiben gesperrt
     nc_db()->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]', rating = ? WHERE id = ?")->execute([nc_post_is18($p) ? 'nsfw' : 'sfw', $id]);   // SFW-Beitrag mit 18+-Bild: die Einstufung bleibt für Meldung und Protokoll erhalten
     try { require_once __DIR__ . '/automod.php'; am_content_gone('room_msg', $id); } catch (Throwable $e) { /* egal */ }
     nc_ap($id);

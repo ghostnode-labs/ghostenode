@@ -71,6 +71,7 @@ function gwf_reason(?array $u): string {
         // g18_gate lässt die Besitzerin beim Not-Aus hinein (zum Aufheben) – Beiträge gibt es dann trotzdem für niemanden
         if (setting('maintenance', '0') === '1') return 'wartung';
         if (nx_panic_on()) return 'panik';
+        foreach (gwf_author_ids((int)$u['id']) as $id) if (nx_private_on($id)) return 'alter';   // Ein-Klick-Privat auch an einer nur über die App verbundenen VRChat-ID
         return g18_consent_has((int)$u['id'], GWF_SECTION) ? '' : 'einwilligung';
     } catch (Throwable $e) {
         error_log('gwfeed: Prüfung fehlgeschlagen – ' . $e->getMessage());
@@ -92,13 +93,15 @@ function gwf_sources(?array $u): array {
     return $out;
 }
 
-/** Darf von diesem Konto JETZT etwas gezeigt werden? (aktiv, nicht abgelaufen/gebannt, kein Dienst-Konto, weiter 18+, keine Community-Sperre) */
+/** Darf von diesem Konto JETZT etwas gezeigt werden? (aktiv, nicht abgelaufen/gebannt, kein Dienst-Konto, weiter 18+, nirgends Ein-Klick-Privat, keine Community-Sperre) */
 function gwf_author_ok(?array $a): bool {
     try {
         if (!$a || empty($a['id']) || empty($a['active']) || user_expired($a)) return false;
         $uid = (int)$a['id'];
         if (ban_user_banned($uid) || acc18_excluded($a)) return false;
-        return v18_allowed($a) && !gwf_community_banned($uid);
+        if (!v18_allowed($a) || gwf_community_banned($uid)) return false;
+        foreach (gwf_author_ids($uid) as $id) if (nx_private_on($id)) return false;   // v18_allowed kennt nur die auf der Webseite verbundene VRChat-ID, nicht die über die App
+        return true;
     } catch (Throwable $e) { return false; }
 }
 
@@ -311,19 +314,29 @@ function gwf_list_strip(array $ctx, ?array $after, int $limit, ?string $only): a
     return $out;
 }
 
-/** [Kennung => Konto-Nummer] aller Konten mit gültiger Community-Freigabe, die gerade gezeigt werden dürfen */
-function gwf_comm_authors(): array {
+/** [Kennung => Konto-Nummer] aller Konten mit gültiger Community-Freigabe, die gerade gezeigt werden dürfen; $only: nur die Person hinter dieser Kennung */
+function gwf_comm_authors(?string $only = null): array {
     gwf_schema();
+    $cand = null;
+    if ($only !== null) { $cand = []; foreach (nc_person_ids($only) as $id) if (preg_match('/^gn_([1-9][0-9]{0,9})$/D', $id, $m)) $cand[(int)$m[1]] = true; }
     $st = site_db()->prepare("SELECT user_id, uname FROM gwf_share WHERE src = 'comm' AND ver = ?"); $st->execute([GWF_SHARE_VER]);
     $out = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        $uid = (int)$r['user_id']; $a = $uid > 0 ? user_load($uid) : null;
+        $uid = (int)$r['user_id'];
+        if ($cand !== null && !isset($cand[$uid])) continue;
+        $a = $uid > 0 ? user_load($uid) : null;
         if (!strip_optin_match($a, (string)$r['uname']) || !gwf_author_ok($a)) continue;
-        foreach (gwf_author_ids($uid) as $id) {
-            if (nx_private_on($id)) continue;   // Ein-Klick-Privat an genau dieser Kennung
-            $out[$id] = $uid;
-        }
+        foreach (gwf_author_ids($uid) as $id) $out[$id] = $uid;
     }
+    return $out;
+}
+
+/** Bilder der von der Moderation hier ausgeblendeten Beiträge [Bild => true] – dasselbe Bild darf auch über einen anderen Beitrag nicht erscheinen */
+function gwf_moderated_media(): array {
+    $out = [];
+    foreach (array_chunk(array_map('intval', array_keys(gwf_moderated_refs('comm'))), 500) as $ids)
+        foreach (nc_db()->query("SELECT media FROM comm_posts WHERE media <> '[]' AND id IN (" . implode(',', $ids) . ')')->fetchAll(PDO::FETCH_COLUMN) as $j)
+            foreach ((array)json_decode((string)$j, true) as $m) if (is_string($m)) $out[$m] = true;
     return $out;
 }
 
@@ -348,11 +361,18 @@ function gwf_mask_mentions(string $text, string $self): string {
 
 /** Community: nur 18+-Beiträge des Hauptfeeds (Raum 0), keine Antworten, nur sichtbare, nur lokale Konten mit Freigabe. $mediaId: nur Beiträge mit diesem Bild */
 function gwf_list_comm(array $ctx, ?array $after, int $limit, ?string $only, ?string $mediaId = null): array {
-    $authors = gwf_comm_authors();
-    if (!$authors) return [];
-    $hidden = gwf_hidden_set('comm', false);
-    $ids = array_keys($authors);
+    $one = $only !== null ? nc_post_row((int)$only)['author'] ?? '' : ($mediaId !== null ? nc_media_row($mediaId)['owner'] ?? '' : null);   // ein Beitrag/Bild: nur diese Person prüfen
+    if ($one === '') return [];
+    $authors = gwf_comm_authors($one);
     $persons = []; $names = []; $selves = []; $out = [];
+    foreach ($authors as $a => $uid) {   // Blockierte gleich weglassen – sonst liefe das Blättern über alle ihre Beiträge
+        $persons[$a] = array_values(array_unique(array_merge(nc_person_ids(gid_cid($uid)), nc_person_ids($a))));
+        foreach ($persons[$a] as $x) if (isset($ctx['blocked'][$x])) { unset($authors[$a]); break; }
+    }
+    if (!$authors) return [];
+    $hidden = gwf_hidden_set('comm', false); $badMedia = gwf_moderated_media();
+    if ($mediaId !== null && isset($badMedia[$mediaId])) return [];
+    $ids = array_keys($authors);
     do {
         $sql = "SELECT id, author, text, media, created FROM comm_posts WHERE rating = 'nsfw' AND parent = 0 AND status = 'visible' AND room_id = 0 AND author IN (" . implode(',', array_fill(0, count($ids), '?')) . ')';
         $args = $ids;
@@ -364,11 +384,10 @@ function gwf_list_comm(array $ctx, ?array $after, int $limit, ?string $only, ?st
         foreach ($rows as $p) {
             $after = [(int)$p['created'], (string)(int)$p['id']];
             $a = (string)$p['author']; $uid = $authors[$a] ?? 0;
-            if (!$uid) continue;   // Groß/Klein der Datenbank-Sortierung: nur exakt freigegebene Kennungen
-            $persons[$a] ??= array_values(array_unique(array_merge(nc_person_ids(gid_cid($uid)), nc_person_ids($a))));
+            if (!$uid || isset($hidden[(string)(int)$p['id']])) continue;   // Groß/Klein der Datenbank-Sortierung: nur exakt freigegebene Kennungen
             $names[$a] ??= (string)(nx_account($a)['display_name'] ?? '');
             $item = ['src' => 'comm', 'ref' => (string)(int)$p['id'], 'uid' => $uid, 'own' => $uid === $ctx['uid'], 'name' => $names[$a], 'user' => '', 'at' => (int)$p['created'],
-                'text' => (string)$p['text'], 'media' => gwf_comm_media($p)];
+                'text' => (string)$p['text'], 'media' => array_values(array_filter(gwf_comm_media($p), fn($m) => !isset($badMedia[$m['id']])))];
             if (($item['text'] === '' && !$item['media']) || !gwf_item_ok($ctx, $item, $persons[$a], $hidden)) continue;   // Sperrliste prüft den rohen Text
             $selves[$uid] ??= (string)(user_load($uid)['username'] ?? '');
             $item['text'] = gwf_mask_mentions($item['text'], $selves[$uid]);
@@ -382,8 +401,8 @@ function gwf_list_comm(array $ctx, ?array $after, int $limit, ?string $only, ?st
 /** Beiträge einer Quelle – jeder Fehler = Quelle leer (die anderen bleiben) */
 function gwf_list(array $ctx, string $src, ?array $after, int $limit, ?string $only = null): array {
     try {
-        if ($src === 'strip') return gwf_list_strip($ctx, $after, $limit, $only);
-        if ($src === 'comm') return gwf_list_comm($ctx, $after, $limit, $only);
+        if ($src === 'strip') return nc_person_cached(fn() => gwf_list_strip($ctx, $after, $limit, $only));
+        if ($src === 'comm') return nc_person_cached(fn() => gwf_list_comm($ctx, $after, $limit, $only));
     } catch (Throwable $e) { error_log('gwfeed: Quelle ' . $src . ' – ' . $e->getMessage()); }
     return [];
 }
@@ -436,7 +455,7 @@ function gwf_find(?array $u, string $src, string $ref): ?array {
 function gwf_media(?array $u, string $id): ?array {
     if (!preg_match('/^[0-9a-f]{24}$/D', $id) || !in_array('comm', gwf_sources($u), true)) return null;
     try {
-        foreach (gwf_list_comm(gwf_viewer_ctx($u), null, 20, null, $id) as $item) {
+        foreach (nc_person_cached(fn() => gwf_list_comm(gwf_viewer_ctx($u), null, 20, null, $id)) as $item) {
             if (!in_array($id, array_column($item['media'], 'id'), true)) continue;
             $m = nc_media_row($id);
             $bin = @file_get_contents(nc_dir() . '/' . $id . '.bin');
@@ -448,12 +467,13 @@ function gwf_media(?array $u, string $id): ?array {
 
 // ---------------------------------------------------------------- Löschen, Export, Fristen
 
-/** Freigaben und Nachweise dieses Kontos in dieser Ansicht weg (auch „alle 18+-Daten löschen“) → Zahl der Zeilen */
+/** „alle 18+-Daten löschen“: Freigaben (auch GhostStrip – sie gälte sonst nach dem nächsten Einschalten von NSFW still weiter) und Nachweise weg → Zahl der Zeilen */
 function gwf_share_wipe(int $uid): int {
     if ($uid <= 0) return 0;
-    gwf_schema();
+    require_once __DIR__ . '/strip.php';
+    gwf_schema(); strip_schema();
     $n = 0;
-    foreach (['gwf_share', 'gwf_share_log'] as $t) { $st = site_db()->prepare('DELETE FROM ' . $t . ' WHERE user_id = ?'); $st->execute([$uid]); $n += $st->rowCount(); }
+    foreach (['strip_optin', 'gwf_share', 'gwf_share_log'] as $t) { $st = site_db()->prepare('DELETE FROM ' . $t . ' WHERE user_id = ?'); $st->execute([$uid]); $n += $st->rowCount(); }
     return $n;
 }
 
