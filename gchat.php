@@ -4,7 +4,8 @@ declare(strict_types=1);
 /**
  * GhostCommunity E5: Seite des verschlüsselten Browser-Chats – NUR auf der eigenen Chat-Adresse (gcc_host(), sonst 404).
  * Hier steht nur das sichere Gerüst (Kopf, Richtlinie, Skripte aus inc/data/gchat-files.txt); die Oberfläche baut assets/js/gchat-ui.js.
- * Ohne Sitzung → über die Hauptseite (inc/modules/gchat_tor.php). Der Teil nach „#“ (Kopplungs-Code) geht dabei nie zur Hauptseite.
+ * Ohne Sitzung → über die Hauptseite (inc/modules/gchat_tor.php). Der Teil nach „#“ (Kopplungs-Code) bleibt auf dieser Adresse
+ * (assets/js/gchat-start.js merkt ihn und hängt ihn nach der Anmeldung wieder an).
  *   ?selftest=<32 hex>  Antwort für den Selbsttest der Zentrale (kein Zugang, keine Daten)
  */
 require_once __DIR__ . '/inc/core/pages.php';
@@ -37,8 +38,12 @@ if (!$user) {
     $bind = (string)($_COOKIE[GCT_BIND_COOKIE] ?? '');
     if (!dr_bind_ok($bind)) $bind = dr_b64u(random_bytes(32));   // vorhandenes weiter nutzen (mehrere Tabs)
     header('Set-Cookie: ' . gct_bind_cookie_header($bind), false);
-    // „#“ ersetzt den Teil hinter # in der Adresse: ein Kopplungs-Code wandert nie zur Hauptseite
-    header('Location: ' . gct_site_url() . '/gchat-gate.php?b=' . gct_bind_hash($bind) . '#', true, 303);
+    // Keine HTTP-Weiterleitung: die nähme den Teil hinter „#“ (Kopplungs-Code) mit zur Hauptseite. Das Start-Skript merkt ihn hier und geht weiter.
+    $next = gct_site_url() . '/gchat-gate.php?b=' . gct_bind_hash($bind);
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">'
+        . '<title>Chat öffnen – GhostNode</title><link rel="stylesheet" href="assets/css/gchat.css"><script src="assets/js/gchat-start.js?v=' . (int)@filemtime(__DIR__ . '/assets/js/gchat-start.js') . '" defer></script>'
+        . '</head><body><main class="gch-note"><h1>Chat wird geöffnet</h1><p>Kurz zur Anmeldung auf der Webseite.</p><a id="gch-go" href="' . e($next) . '">Weiter</a></main></body></html>';
     exit;
 }
 $why = gct_entry_reason($user);

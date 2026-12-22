@@ -7,6 +7,7 @@ php gchat-einlass.php
 php gchatapi.php
 css assets/css/hig.css
 css assets/css/gchat.css
+js assets/js/gchat-start.js
 js assets/js/gc-e2ecore.js
 js assets/js/gchat-proto.js
 js assets/js/gn-scrypt.js

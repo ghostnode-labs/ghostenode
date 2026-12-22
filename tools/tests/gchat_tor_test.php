@@ -73,13 +73,15 @@ function req(array &$jar, string $host, string $path, array $o = []): array {
     }
     return [$code, $head + ['set-cookie' => $set], $body];
 }
+/** Ziel der Startseite (Verweis, dem ihr Skript folgt) als Pfad + Abfrage */
+function go(array $r): string { return preg_match('/id="gch-go" href="([^"]+)"/', $r[2], $m) ? (string)preg_replace('#^https?://[^/]+#', '', html_entity_decode($m[1])) : ''; }
 /** Pfad + Abfrage einer Weiterleitung */
 function loc(array $r): string { $u = (string)($r[1]['location'] ?? ''); return (string)preg_replace('#^https?://[^/]+#', '', $u); }
 function login(array &$jar, int $uid, string $factors = 'password', bool $no2fa = false): void { req($jar, 'site.test', '/__login?u=' . $uid . '&f=' . $factors . ($no2fa ? '&no2fa=1' : '')); }
 /** Chat öffnen wie ein Browser: gchat → gate → einlass. → ['gate' => …, 'einlass' => …, 'ticket' => Pfad] */
 function enter(array &$jar, bool $redeem = true): array {
     $a = req($jar, 'dm.test', '/gchat.php');
-    $g = req($jar, 'site.test', str_replace('#', '', loc($a)), ['h' => ['Sec-Fetch-Site' => 'same-site']]);
+    $g = req($jar, 'site.test', go($a), ['h' => ['Sec-Fetch-Site' => 'same-site']]);
     $out = ['start' => $a, 'gate' => $g, 'ticket' => loc($g)];
     if ($redeem && str_starts_with(loc($g), '/gchat-einlass.php')) $out['einlass'] = req($jar, 'dm.test', loc($g));
     return $out;
@@ -104,7 +106,8 @@ try {
     // ---------- Kopfzeilen, Weiterleitungen ----------
     $r = req($ann, 'dm.test', '/gchat.php');
     $csp = (string)($r[1]['content-security-policy'] ?? '');
-    t($r[0] === 303 && preg_match('#^http://site\.test/gchat-gate\.php\?b=[A-Za-z0-9_-]{43}\#$#', (string)($r[1]['location'] ?? '')) === 1, 'ohne Sitzung → Hauptseite, mit „#“ (Kopplungs-Code wandert nicht mit)');
+    t($r[0] === 200 && !isset($r[1]['location']) && preg_match('#^/gchat-gate\.php\?b=[A-Za-z0-9_-]{43}$#D', go($r)) === 1 && str_contains($r[2], 'href="http://site.test/gchat-gate.php?b=')
+        && str_contains($r[2], 'assets/js/gchat-start.js') && substr_count($r[2], '<script') === 1, 'ohne Sitzung → Startseite ohne HTTP-Weiterleitung (der Teil hinter # bleibt hier)');
     t(str_starts_with((string)($r[1]['set-cookie'][0] ?? ''), GCT_BIND_COOKIE . '=') && str_contains($r[1]['set-cookie'][0], 'Secure; HttpOnly; SameSite=Lax') && !str_contains($r[1]['set-cookie'][0], 'Domain'), 'Bindungs-Cookie __Host-');
     foreach (["default-src 'none'", "script-src 'self'", "worker-src 'self'", "require-trusted-types-for 'script'", 'trusted-types gn-scrypt', "frame-ancestors 'none'", "form-action 'none'", "base-uri 'none'", "object-src 'none'"] as $d)
         t(str_contains($csp, $d), 'Richtlinie: ' . $d);
@@ -117,7 +120,7 @@ try {
     t($r['gate'][0] === 302 && str_starts_with((string)$r['gate'][1]['location'], 'admin.php?next=gchat-gate.php'), 'nicht angemeldet → Anmeldung der Webseite');
     $r = req($ann, 'site.test', '/gchat-gate.php'); t($r[0] === 303 && ($r[1]['location'] ?? '') === 'http://dm.test/gchat.php', 'ohne Bindung → erst zur Chat-Adresse');
     $x = req($ann, 'dm.test', '/gchat.php');
-    $r = req($ann, 'site.test', str_replace('#', '', loc($x)), ['h' => ['Sec-Fetch-Site' => 'cross-site']]);
+    $r = req($ann, 'site.test', go($x), ['h' => ['Sec-Fetch-Site' => 'cross-site']]);
     t($r[0] === 200 && str_contains($r[2], 'method="post" action="gchat-gate.php"') && str_contains($r[2], 'name="_csrf"'), 'fremde Seite → nur Bestätigung, kein Ticket');
     $r = req($ann, 'site.test', '/gchat-gate.php', ['post' => http_build_query(['b' => str_repeat('a', 43)]), 'h' => ['Origin' => 'https://boese.example']]);
     t($r[0] === 403, 'Bestätigung von fremder Herkunft → 403');
@@ -150,7 +153,7 @@ try {
     t($tokB !== '' && $tokB !== $tok && api($bob, 'state', $tok)['_code'] === 403 && api($bob, 'state', $tokB)['me'] === $V['bob'], 'fremdes Konto: Token gilt nur für die eigene Sitzung');
     $forged = ['dm.test' => [GCC_COOKIE => dr_b64u(random_bytes(32))]];
     t(api($forged, 'state', $tok)['_code'] === 401, 'erfundenes Cookie → 401');
-    $main = []; login($main, $U['ann']); $r = req($main, 'dm.test', '/gchat.php'); t($r[0] === 303, 'Cookie der Hauptseite zählt auf der Chat-Adresse nicht');
+    $main = []; login($main, $U['ann']); $r = req($main, 'dm.test', '/gchat.php'); t($r[0] === 200 && go($r) !== '' && !str_contains($r[2], 'csrf-token'), 'Cookie der Hauptseite zählt auf der Chat-Adresse nicht');
     $r = req($ann, 'site.test', '/gchat.php?neu=1'); $loop = []; $r = req($loop, 'dm.test', '/gchat.php?neu=1'); t($r[0] === 403, 'ohne Sitzung direkt nach dem Einlass → Hinweis statt Schleife');
 
     // ---------- Abmelden, Passwortwechsel, eigene Abmeldung ----------
@@ -160,7 +163,7 @@ try {
     user_bump_sessions($U['ann']); t(api($ann, 'state', $tok)['_code'] === 401, 'Passwortwechsel / überall abmelden beendet hier');
     login($ann, $U['ann']); enter($ann); $tok = csrf($ann);
     $r = api($ann, 'logout', $tok); t($r['_code'] === 200 && !isset($ann['dm.test'][GCC_COOKIE]) && api($ann, 'state', $tok)['_code'] === 401, 'logout: nur die Sitzung hier');
-    $r = req($ann, 'dm.test', '/gchat.php'); t($r[0] === 303 && (int)$q('SELECT COUNT(*) FROM user_sessions WHERE user_id = ?', [$U['ann']]) === 1, 'die Webseite bleibt angemeldet');
+    $r = req($ann, 'dm.test', '/gchat.php'); t(go($r) !== '' && (int)$q('SELECT COUNT(*) FROM user_sessions WHERE user_id = ?', [$U['ann']]) === 1, 'die Webseite bleibt angemeldet');
 
     // ---------- Konto: deaktiviert, Bann, Recht, Community-Sperre ----------
     enter($ann); $tok = csrf($ann);
@@ -222,10 +225,38 @@ try {
     // ---------- Freigabeliste ----------
     $f = gct_files();
     t($f['php'] === ['gchat.php', 'gchat-einlass.php', 'gchatapi.php'], 'nur diese drei Skripte');
-    t(array_search('assets/js/gc-e2ecore.js', $f['js'], true) === 0 && array_search('assets/js/gchat-proto.js', $f['js'], true) < array_search('assets/js/gchat-store.js', $f['js'], true), 'Ladereihenfolge der Skripte');
+    t(array_search('assets/js/gchat-start.js', $f['js'], true) === 0 && array_search('assets/js/gchat-proto.js', $f['js'], true) < array_search('assets/js/gchat-store.js', $f['js'], true), 'Ladereihenfolge der Skripte');
     $lines = array_filter(preg_split('/\R/', file_get_contents($root . '/inc/data/gchat-files.txt')), fn($l) => $l !== '' && $l[0] !== '#');
     t(count($lines) === array_sum(array_map('count', $f)), 'jede Zeile der Liste wird verstanden');
     foreach (array_merge($f['css'], $f['img']) as $p) if (!is_file($root . '/' . $p)) { t(false, 'Datei der Liste fehlt: ' . $p); }
+
+    // ---------- Kopplungs-Code (#k=…) über die Anmeldung ----------
+    if (trim((string)shell_exec('command -v node 2>/dev/null')) !== '') {
+        $js = <<<'JS'
+const src = require('fs').readFileSync(process.argv[2], 'utf8');
+const data = new Map(), store = { setItem: (k, v) => data.set(k, v), getItem: k => data.has(k) ? data.get(k) : null, removeItem: k => data.delete(k) };
+let out = [], now = 1000;
+function page(url, start) {
+    const u = new URL(url), seen = { replaced: null, hash: u.hash };
+    const location = { get hash() { return seen.hash; }, pathname: u.pathname, search: u.search, replace: x => { seen.replaced = x; } };
+    const history = { replaceState: (a, b, to) => { seen.hash = new URL(to, u).hash; seen.url = to; } };
+    new Function('window', 'document', 'location', 'history', 'Date', src)({ sessionStorage: store }, { getElementById: () => start ? { href: 'https://site.test/gchat-gate.php?b=x' } : null }, location, history, { now: () => now });
+    return seen;
+}
+const a = page('https://dm.test/gchat.php#k=ABCDEFGH234567', true);
+out.push(a.replaced === 'https://site.test/gchat-gate.php?b=x' && a.hash === '' && data.size === 1);
+const b = page('https://dm.test/gchat.php?neu=1', false);
+out.push(b.hash === '#k=ABCDEFGH234567' && data.size === 0);
+page('https://dm.test/gchat.php#k=ABC', true); now += 300001;
+out.push(page('https://dm.test/gchat.php', false).hash === '' && data.size === 0);
+page('https://dm.test/gchat.php#<img>', true);
+out.push(data.size === 0 && page('https://dm.test/gchat.php', false).hash === '');
+console.log(out.join(','));
+JS;
+        file_put_contents($tmp . '/frag.js', $js);
+        $res = trim((string)shell_exec('node ' . escapeshellarg($tmp . '/frag.js') . ' ' . escapeshellarg($root . '/assets/js/gchat-start.js') . ' 2>&1'));
+        t($res === 'true,true,true,true', 'Start-Skript: Code gemerkt, nie weitergegeben, nach der Anmeldung wieder da, nach 5 Minuten weg, nur Code-Form: ' . $res);
+    }
 
     // ---------- Selbsttest und Schalter ----------
     set_setting(GCC_SETTING, '0'); set_setting('site_url', 'https://site.test');

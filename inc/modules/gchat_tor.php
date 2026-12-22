@@ -5,7 +5,8 @@ declare(strict_types=1);
  * GhostCommunity E5: Einlass auf die eigene Chat-Adresse (dm.<domain>, gcc_host()) – Muster Darkroom-Tor (inc/modules/darkroom.php).
  * Das Cookie der Hauptseite gilt nur für die Hauptseite; die Chat-Adresse hat ihr eigenes.
  *
- *   1. dm/gchat.php ohne gültige Sitzung → Bindungs-Cookie (32 Zufalls-Bytes) → 303 auf gchat-gate.php der Hauptseite (nur der Hash, ?b=)
+ *   1. dm/gchat.php ohne gültige Sitzung → Bindungs-Cookie (32 Zufalls-Bytes) + Startseite, deren Skript auf gchat-gate.php der Hauptseite geht
+ *      (nur der Hash, ?b=; der Teil hinter „#“ bleibt im sessionStorage der Chat-Adresse)
  *   2. gchat-gate.php: echt angemeldet (nie „Ansicht als Rolle“), gct_issue_reason() = '' → Ticket (Zufall, in der Datenbank nur SHA-256,
  *      höchstens 60 s, nur einmal, an den Browser gebunden; merkt Konto, Sitzung der Webseite, Zeit der letzten Anmeldung, zweiten Faktor)
  *   3. dm/gchat-einlass.php?t= → atomar verbrauchen (DELETE, rowCount = 1), Konto neu prüfen, eigene Sitzung: __Host-gn-gchat (HttpOnly, Secure,
