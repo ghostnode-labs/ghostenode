@@ -7,13 +7,13 @@ summary: Sieh, was neu in deinen Freundschaften passiert, und welche Verbindunge
 
 Das **Freundes-Log** ist dein eigener Verlauf in GhostCommunity: neue Freundschaften, Leute, denen du folgst, und gemeinsam zugesagte Events. Das **gemeinsame Netz** zeigt dir, wer aus deiner Freundesliste mit wem befreundet ist.
 
-Beides ist **aus**, bis du es einschaltest. Nichts wird vorausgewählt.
+Dein Log und deine Teilnahme am Netz sind **aus**, bis du sie einschaltest. Nichts wird vorausgewählt.
 
 ## So schaltest du es ein
 
 1. Öffne **GhostCommunity** und dann deinen Bereich mit dem Freundes-Log.
 2. Schalte **Freundes-Log führen** ein und wähle, wie lange der Verlauf bleiben soll (30, 90 oder 365 Tage).
-3. Für das Netz schaltest du **Meine Verbindungen im Netz gemeinsamer Freunde zeigen** ein.
+3. Das Netz kannst du immer ansehen. Damit auch deine Verbindungen bei anderen erscheinen, schaltest du **Meine Verbindungen im Netz gemeinsamer Freunde zeigen** ein.
 
 Aufgeschrieben wird erst ab dem Einschalten. Ältere Freundschaften werden **nicht** nachgetragen.
 
@@ -21,7 +21,7 @@ Aufgeschrieben wird erst ab dem Einschalten. Ältere Freundschaften werden **nic
 
 - **Leute sehen, dass ich ihnen neu folge:** Wenn du das einschaltest, steht in ihrem Log, dass du ihnen folgst. Das passiert nur, wenn sie selbst ein Log führen. Folgt ihr euch gegenseitig, steht die Freundschaft in den Logs von euch beiden, auch ohne diesen Schalter.
 - **Gemeinsame Events merken:** Nur wenn ihr befreundet seid, ihr beide das eingeschaltet habt und ihr beide zugesagt habt. Notiert wird die Zusage, nicht ob jemand tatsächlich da war.
-- **Das Netz:** Eine Linie zwischen zwei Personen erscheint nur, wenn beide das Netz eingeschaltet haben. Wenn du es einschaltest, sehen gemeinsame Freunde, mit wem aus ihrer Freundesliste du befreundet bist und in welchen gemeinsamen Clubs du bist. Dein Netz siehst nur du selbst, und nur wenn du angemeldet bist.
+- **Das Netz:** Eine Linie zwischen zwei Personen erscheint nur, wenn beide das Netz eingeschaltet haben. Wenn du es einschaltest, sehen gemeinsame Freunde, mit wem aus ihrer Freundesliste du befreundet bist und in welchen gemeinsamen Clubs du bist. Jede Person sieht nur das Netz aus ihrer eigenen Freundesliste. Wer nicht mitmacht, steht dort nur mit Namen, ohne Linien und ohne Clubs.
 
 ## Was nie gezeigt wird
 
@@ -29,7 +29,7 @@ Aufgeschrieben wird erst ab dem Einschalten. Ältere Freundschaften werden **nic
 - Entfolgen wird nur in deinem eigenen Log notiert.
 - Es gibt keine Angaben dazu, wer online ist oder wo sich jemand gerade aufhält.
 - Namen werden nicht im Log gespeichert. Sie werden beim Anzeigen frisch geholt.
-- Gesperrte oder deaktivierte Konten werden nicht angezeigt.
+- Gesperrte oder deaktivierte Konten erscheinen nicht im Log.
 - **Events aus LGBTQIA+-Angeboten** (Pride-Events und Events aus Safe-Space-Clubs) werden nie notiert.
 - **18+-Clubs**, nicht gelistete Clubs und Events mit 18+-Bezug erscheinen nie im Log und nie im Netz.
 - Andere Clubs mit sensiblem Bezug erkennen wir an Name und Beschreibung und lassen sie weg. Das kann im Einzelfall einen übersehen. Wenn dir etwas auffällt, melde es bitte.
@@ -45,7 +45,7 @@ Aufgeschrieben wird erst ab dem Einschalten. Ältere Freundschaften werden **nic
 
 - **Ausschalten:** Schalte **Freundes-Log führen** aus. Dein Log wird sofort gelöscht.
 - **Alles löschen:** Im Verlauf kannst du mit **Alles löschen** deinen ganzen Verlauf entfernen.
-- **Netz ausschalten:** Schalte **Meine Verbindungen im Netz gemeinsamer Freunde zeigen** aus. Dann siehst du das Netz nicht mehr und andere sehen dich darin nicht mehr.
+- **Netz ausschalten:** Schalte **Meine Verbindungen im Netz gemeinsamer Freunde zeigen** aus. Deine Linien und Clubs verschwinden dann sofort bei allen anderen. Dein Name bleibt im Netz deiner Freunde stehen, so wie in ihrer Freundesliste. Das Netz selbst kannst du weiter ansehen.
 - **Blockieren:** Wenn du jemanden blockierst, werden die Einträge zwischen euch beiden in beiden Logs gelöscht.
 - **Einzelne Schalter:** Wenn du „Meine gemeinsamen Events merken“ oder „Leute sehen, dass ich ihnen neu folge“ ausschaltest, verschwinden die betroffenen Einträge sofort.
 
@@ -54,5 +54,5 @@ Aufgeschrieben wird erst ab dem Einschalten. Ältere Freundschaften werden **nic
 Deine Einwilligungen gelten nur für das VRChat-Konto, unter dem du sie gegeben hast. Verbindest, trennst oder wechselst du VRChat, enden sie sofort:
 
 - Das laufende Freundes-Log wird gelöscht.
-- Das gemeinsame Netz ist aus, bis du wieder gefragt wirst und neu zustimmst.
+- Deine Verbindungen erscheinen im Netz erst wieder, wenn du neu zustimmst.
 - Du wirst beim nächsten Mal neu gefragt. Eine Einwilligung geht nie auf ein anderes Konto oder eine andere Person über.
