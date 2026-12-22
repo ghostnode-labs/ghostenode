@@ -34,7 +34,7 @@ $items = [
     ['tool' => 'mailcow', 'installed' => '<script>alert(1)</script>', 'pinned' => '2026-11b', 'newest' => '"><img src=x>', 'present' => true],
     'kein Array',
 ];
-$h = sv_versionen_card($items, $now - 600, $now);
+$h = preg_replace('#<img class="gn-pi"[^>]*>#', '', sv_versionen_card($items, $now - 600, $now));   // Kartenbilder gehören zur Seite
 t(substr_count($h, '<tr><td><b>') === 3 && !str_contains($h, 'evil') && !str_contains($h, '<script>') && !str_contains($h, '<img'), 'nur bekannte Werkzeuge mit gültigen Versionen, nichts Fremdes im HTML');
 t(strpos($h, 'Mastodon') < strpos($h, 'phpMyAdmin') && strpos($h, 'phpMyAdmin') < strpos($h, 'rclone'), 'Sortierung: Sicherheitsupdate zuerst, nicht eingerichtete zuletzt');
 t(str_contains($h, '1 Sicherheitsupdate</span>') && str_contains($h, '<span class="sv-bad">Sicherheitsupdate</span>'), 'Kopf + Zeile: Sicherheitsupdate');

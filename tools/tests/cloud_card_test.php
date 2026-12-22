@@ -69,7 +69,7 @@ t(substr_count(sv_cloud_card($many, $now), '<tr><td><b>') === 20, 'höchstens 20
 $bad = ['configured' => true, 'rclone' => true, 'targets' => [['name' => '<b>x', 'enabled' => true, 'remote' => '<script>x</script>', 'type' => '<b>', 'dir' => '"><img src=x>', 'keep' => '9; drop',
         'lock_days' => '5<i>', 'count' => '3"', 'total' => 'x', 'client' => '<s>',
         'last' => ['time' => 'x', 'rc' => 1, 'file' => '<i>f</i>', 'msg' => '<script>alert(1)</script>'], 'ok_time' => 'x'], 'kein array']];
-$h = sv_cloud_card($bad, $now);
+$h = preg_replace('#<img class="gn-pi"[^>]*>#', '', sv_cloud_card($bad, $now));   // Kartenbilder gehören zur Seite
 t(!str_contains($h, '<script') && !str_contains($h, '<img') && !str_contains($h, '<i>') && !str_contains($h, '<s>') && str_contains($h, '&lt;script&gt;'), 'fremde Werte werden escaped');
 t(str_contains($h, '<b>?</b>') && str_contains($h, '<td>?</td>') && !str_contains($h, 'Object Lock') && !str_contains($h, '9; drop'), 'ungültiger Name/Typ → ?, Zahlen nur als Zahl');
 t(!preg_match('/token|secret|passw/i', sv_cloud_card($m, $now)), 'Karte zeigt keine Zugangsdaten');

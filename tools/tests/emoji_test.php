@@ -20,7 +20,7 @@ $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? 'ok   ' : 'FAIL ') . $name . "\n"; if (!$ok) $fails++; }
 $list = in_array('--liste', $argv, true);
 
-/** Emoji = Bildzeichen oder Flaggen; typografische Zeichen (✓ ✕ → ▶ © ™) zählen nicht */
+/** Emoji = Bildzeichen oder Flaggen; typografische Zeichen (✓ ✕ ★ → ▶ © ™) zählen nicht */
 const EMOJI_RE = '/(?![©®™‼⁉↔↕↖↗↘↙↩↪▪▫▶◀◻◼◽◾✓✕✗★☆])(?:\p{Extended_Pictographic}|[\x{1F1E6}-\x{1F1FF}])/u';
 
 // ---------- Sprite ----------
@@ -97,6 +97,19 @@ foreach (['gast' => 0, 'mitglied' => $member, 'verwaltung' => $admin, 'besitzeri
     }
 }
 proc_terminate($proc);
+// ---------- Skripte: Texte ohne Emojis ----------
+// Ausnahmen (begründet): furhub*.js (Fluffogotchi- und Furry-Spiele: Zeichen sind Spielinhalt); eine Zeichenkette, die NUR aus dem Zeichen
+// besteht, ist ein Datenwert (Liste → gnSym() an der Ausgabe) oder eine Auswahl, die Menschen selbst treffen (Emoji-Auswahl, Reaktionen).
+$js = [];
+foreach (glob("$root/assets/js/*.js") as $f) {
+    if (preg_match('/^(site-dict|ui-icons|furhub)/', basename($f))) continue;
+    $src = (string)preg_replace_callback('#/\*.*?\*/#s', static fn($m) => str_repeat("\n", substr_count($m[0], "\n")), (string)file_get_contents($f));
+    $src = (string)preg_replace('#(^|[\s;,{}()])//[^\n]*#m', '$1', $src);
+    $src = (string)preg_replace('/([\'"])(?:\p{Extended_Pictographic}|[\x{1F1E6}-\x{1F1FF}]|\x{FE0F}|\x{200D})+\1/u', "''", $src);
+    foreach (explode("\n", $src) as $i => $line) if (preg_match(EMOJI_RE, $line)) $js[] = basename($f) . ':' . ($i + 1);
+}
+t(!$js, 'keine Emojis in Texten der Skripte ' . implode(' ', array_slice($js, 0, 10)));
+
 t(!$broken, 'keine Fehlerseiten oder PHP-Meldungen ' . implode(', ', array_slice($broken, 0, 8)));
 t($seen > 150, "$seen Seitenansichten geprüft");
 if ($list) foreach ($found as $k => $at) echo '     ' . $k . '   [' . $at[0] . (count($at) > 1 ? ' +' . (count($at) - 1) : '') . "]\n";

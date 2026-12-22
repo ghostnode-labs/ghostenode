@@ -272,7 +272,7 @@
             + '<div class="fd-mtools"><button type="button" class="btn btn-sm btn-gold" id="mAdd">＋ Quelle</button><a class="btn btn-sm" href="feed.php?opml=1">OPML-Export</a>'
             + '<label class="btn btn-sm">OPML-Import<input type="file" id="opmlFile" accept=".opml,.xml,text/xml" hidden></label><input type="search" id="mFilter" placeholder="Filtern …"></div>'
             + '<div class="fd-mtable"><table><thead><tr><th></th><th>Quelle</th><th>Kategorie</th><th>Artikel</th><th>Status</th><th></th></tr></thead><tbody>' + sources.map(row).join('') + '</tbody></table></div>'
-            + '<div class="fd-small"><b>Kategorien umbenennen:</b> ' + cats().map(c => '<button type="button" class="fd-chip" data-rencat="' + esc(c) + '">' + esc(c) + ' ✎</button>').join(' ') + '</div>'
+            + '<div class="fd-small"><b>Kategorien umbenennen:</b> ' + cats().map(c => '<button type="button" class="fd-chip" data-rencat="' + esc(c) + '">' + esc(c) + ' ' + gnUi('bearbeiten') + '</button>').join(' ') + '</div>'
             + (F.cron ? '<p class="fd-small">Automatisch aktualisieren (z. B. alle 15 Min. per Cronjob beim Hoster oder cron-job.org): <code>' + esc(F.cron) + '</code></p>' : ''));
         $('#mAdd').addEventListener('click', () => addDialog());
         $('#mFilter').addEventListener('input', e => $$('.fd-mtable tbody tr').forEach(r => { r.hidden = !r.textContent.toLowerCase().includes(e.target.value.toLowerCase()); }));

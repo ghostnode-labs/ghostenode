@@ -77,7 +77,7 @@
                             <button type="button" class="btn btn-sm" data-input="Voice">Mikro an/aus</button>
                             <button type="button" class="btn btn-sm" data-input="LookLeft">↶ Drehen</button>
                             <button type="button" class="btn btn-sm" data-input="LookRight">↷ Drehen</button>
-                            <button type="button" class="btn btn-sm" data-input="QuickMenuToggleLeft">☰ Schnellmenü</button>
+                            <button type="button" class="btn btn-sm" data-input="QuickMenuToggleLeft">Schnellmenü</button>
                         </div>
                         <h4 style="margin-top: 14px;">Schnellknöpfe</h4>
                         <div class="nc-presets" id="ncPresets"></div>

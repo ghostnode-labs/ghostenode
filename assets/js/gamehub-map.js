@@ -56,7 +56,7 @@
         var k = document.createElement('p'); k.className = 'gh-pop-cat'; k.textContent = c.icon + ' ' + c.name + (m.s ? ' · Spoiler' : ''); box.appendChild(k);
         if (m.d) { var d = document.createElement('p'); d.className = 'gh-pop-body'; d.textContent = m.d; box.appendChild(d); }
         var b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-sm';
-        function lab() { b.textContent = found[m.id] ? 'Gefunden – zurücknehmen' : '☐ Als gefunden markieren'; b.setAttribute('aria-pressed', found[m.id] ? 'true' : 'false'); }
+        function lab() { b.textContent = found[m.id] ? 'Gefunden – zurücknehmen' : 'Als gefunden markieren'; b.setAttribute('aria-pressed', found[m.id] ? 'true' : 'false'); }
         lab();
         b.addEventListener('click', function () { toggle(m.id, !found[m.id]); lab(); });
         box.appendChild(b);

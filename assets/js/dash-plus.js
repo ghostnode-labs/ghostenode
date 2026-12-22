@@ -90,7 +90,7 @@
     if (secs) {
         const bar = document.createElement('div');
         bar.className = 'view-bar';
-        bar.innerHTML = '<span>Ansicht</span><button type="button" data-view="tiles">▦ Kacheln</button><button type="button" data-view="compact">☰ Kompakt</button>'
+        bar.innerHTML = '<span>Ansicht</span><button type="button" data-view="tiles">▦ Kacheln</button><button type="button" data-view="compact">Kompakt</button>'
             + '<button type="button" data-allcats title="Alle Bereiche auf-/zuklappen">⇕</button>';
         secs.parentNode.insertBefore(bar, secs);
         const setView = v => { document.body.classList.toggle('view-compact', v === 'compact'); $$('[data-view]', bar).forEach(b => b.classList.toggle('on', b.dataset.view === v)); save('view', v); };

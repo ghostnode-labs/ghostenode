@@ -56,7 +56,7 @@
             var fm = b.closest('form'), on = !fm.classList.contains('rz-compact');
             fm.classList.toggle('rz-compact', on);
             b.setAttribute('aria-pressed', on ? 'true' : 'false');
-            b.textContent = on ? '☰ Alles zeigen' : '☰ Nur Titel zeigen';
+            b.textContent = on ? 'Alles zeigen' : 'Nur Titel zeigen';
             growAll();
             return;
         }

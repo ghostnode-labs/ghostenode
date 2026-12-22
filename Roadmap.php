@@ -1175,11 +1175,11 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
 </div>
 
 <nav class="rm-tabs" role="tablist" aria-label="Bereiche der Roadmap">
-    <button type="button" class="on" data-tab="board">🗺 Übersicht</button>
-    <button type="button" data-tab="versions">📦 Versionen</button>
-    <button type="button" data-tab="web">🌐 Webseite</button>
-    <button type="button" data-tab="ideas">💡 Ideen-Pool</button>
-    <button type="button" data-tab="rules">🧭 Grundsätze</button>
+    <button type="button" class="on" data-tab="board">Übersicht</button>
+    <button type="button" data-tab="versions">Versionen</button>
+    <button type="button" data-tab="web">Webseite</button>
+    <button type="button" data-tab="ideas">Ideen-Pool</button>
+    <button type="button" data-tab="rules">Grundsätze</button>
 </nav>
 
 <section class="rm-pane" data-pane="board">
@@ -1220,7 +1220,7 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
 </section>
 
 <section class="rm-pane" data-pane="versions" hidden>
-    <p class="rm-note">Welche Versionen von VRC Nexus erschienen sind und was jeweils drinsteckt – neueste zuerst. Die ganze Liste mit Downloads steht im <a href="changelog.php" style="color:var(--accent-cyan)">Changelog</a>. 🔞-Inhalte stehen hier nie im Klartext.</p>
+    <p class="rm-note">Welche Versionen von VRC Nexus erschienen sind und was jeweils drinsteckt – neueste zuerst. Die ganze Liste mit Downloads steht im <a href="changelog.php" style="color:var(--accent-cyan)">Changelog</a>. 18+-Inhalte stehen hier nie im Klartext.</p>
     <?php if (!$rm_rel): ?>
         <p class="rm-note">Die Versionsliste ist gerade nicht geladen – bitte direkt im <a href="changelog.php" style="color:var(--accent-cyan)">Changelog</a> nachsehen.</p>
     <?php else: ?>
@@ -1248,9 +1248,9 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
 </section>
 
 <section class="rm-pane" data-pane="ideas" hidden>
-    <h3 class="rm-sub">🗓 Für die Zukunft geplant</h3>
+    <h3 class="rm-sub">Für die Zukunft geplant</h3>
     <div class="rm-list"><?php foreach ($planned as $p): ?><div><?= gn_ui('anheften') ?> <?= gn_klar(e($p)) ?></div><?php endforeach; ?></div>
-    <h3 class="rm-sub">💡 Ideen-Pool</h3>
+    <h3 class="rm-sub">Ideen-Pool</h3>
     <p class="rm-note">Ideen ohne festen Termin – Wünsche gern im <a href="feedback.php" style="color:var(--accent-cyan)">Rückmelde-Center</a> oder im Discord melden.</p>
     <div class="rm-list"><?php foreach ($ideas as $p): ?><div><?= in_array($p, $ideas_done, true) ? gn_ui('ok') . ' <s>' . gn_klar(e($p)) . '</s> <small>schon drin</small>' : gn_klar(e($p)) ?></div><?php endforeach; ?></div>
 </section>

@@ -98,9 +98,9 @@
                 if (t.own) {
                     el.innerHTML = '<div class="nw-row"><label>Lizenz <select data-licsel>' + Object.entries(m.licenses).map(([k, l]) => '<option value="' + esc(k) + '"' + (t.license === k ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label></div>';
                     $('[data-licsel]', el).onchange = e => call('tpl_license', { id, license: e.target.value }).then(r => toast(r.msg)).catch(fail);
-                } else if (t.reported) el.innerHTML = '<div class="nw-muted">⚑ Von dir gemeldet – danke.</div>';
+                } else if (t.reported) el.innerHTML = '<div class="nw-muted">Von dir gemeldet – danke.</div>';
                 else {
-                    el.innerHTML = '<details><summary>⚑ Melden</summary><div class="nw-row"><select data-rr aria-label="Grund"><option value="">Grund wählen …</option>' + Object.entries(m.reasons).map(([k, l]) => '<option value="' + esc(k) + '">' + esc(l) + '</option>').join('') + '</select>'
+                    el.innerHTML = '<details><summary>Melden</summary><div class="nw-row"><select data-rr aria-label="Grund"><option value="">Grund wählen …</option>' + Object.entries(m.reasons).map(([k, l]) => '<option value="' + esc(k) + '">' + esc(l) + '</option>').join('') + '</select>'
                         + '<input data-rn maxlength="300" placeholder="Kurze Notiz (optional)" aria-label="Notiz"><button type="button" class="btn btn-sm btn-danger" data-rs>Melden</button></div></details>';
                     $('[data-rs]', el).onclick = () => call('tpl_report', { id, reason: $('[data-rr]', el).value, note: $('[data-rn]', el).value }).then(r => { toast(r.msg); if (r.held) library(box); else one(box, id); }).catch(fail);
                 }
@@ -123,7 +123,7 @@
             for (const t of [...(q.items || []), ...(reported || [])]) if (!seen.has(t.id)) { seen.add(t.id); items.push(t); }
             el.innerHTML = items.length ? items.map(t => '<div class="nw-card"><b>' + (t.urgent ? gnUi('warnung') + ' ' : '') + esc(KIND[t.kind] || '') + ' · ' + esc(t.title) + '</b> <span class="nw-muted">' + esc(t.status) + ' · von ' + esc(t.author || '?') + '</span>'
                 + '<pre class="gnx-body">' + esc(bodyText(t)) + '</pre>'
-                + ((t.reports || []).length ? '<ul>' + t.reports.map(r => '<li>⚑ ' + esc(r.label) + (r.note ? ' – ' + esc(r.note) : '') + (r.reliable === false ? ' <span class="nw-muted">(Meldung zählt nicht automatisch)</span>' : '') + '</li>').join('') + '</ul>' : '')
+                + ((t.reports || []).length ? '<ul>' + t.reports.map(r => '<li>' + gnUi('flagge') + ' ' + esc(r.label) + (r.note ? ' – ' + esc(r.note) : '') + (r.reliable === false ? ' <span class="nw-muted">(Meldung zählt nicht automatisch)</span>' : '') + '</li>').join('') + '</ul>' : '')
                 + '<div class="nw-row"><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-mok="' + t.id + '">Freigeben</button><button type="button" class="btn btn-sm btn-danger" data-mhide="' + t.id + '">Ausblenden</button></div></div>').join('') : '<div class="nw-muted">Nichts zu prüfen.</div>';
             el.querySelectorAll('[data-mok],[data-mhide]').forEach(b => b.onclick = () => call('tpl_queue', { id: +(b.dataset.mok || b.dataset.mhide), ok: b.dataset.mok ? 1 : 0 }).then(() => call('tpl_reports', {})).then(d => { toast('Erledigt.'); modList(el, d.items); }).catch(fail));
         }).catch(fail);

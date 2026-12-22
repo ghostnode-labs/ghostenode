@@ -249,7 +249,7 @@
                 if (has(perms, 'timeout')) row.appendChild(btn('Stumm', function () { return modPerson(p.author, 'timeout'); }, 'gr-small'));
                 if (has(perms, 'kick') && S.server !== 0) row.appendChild(btn('Entfernen', function () { return modPerson(p.author, 'kick'); }, 'gr-small'));
                 if (has(perms, 'ban')) row.appendChild(btn('Sperren', function () { return modPerson(p.author, 'ban'); }, 'gr-small'));
-                row.appendChild(btn('⚑ Melden', function () { var n = window.prompt(tr('Warum meldest du die Nachricht?'), ''); if (!n) return; return api('report', { id: p.id, reason: n }); }, 'gr-small'));
+                row.appendChild(btn('Melden', function () { var n = window.prompt(tr('Warum meldest du die Nachricht?'), ''); if (!n) return; return api('report', { id: p.id, reason: n }); }, 'gr-small'));
             }
             if (has(perms, 'pin') && p.status === 'visible') row.appendChild(btn('Anheften', function () { return api('room_mod', { room: S.room, do: 'pin', id: p.id }).then(renderSide); }, 'gr-small'));
             if (row.childNodes.length) li.appendChild(row);

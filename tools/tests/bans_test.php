@@ -340,7 +340,7 @@ $got = [];
 log_send_due(100, function (array $d) use (&$got) { $got[] = $d; });
 $byCh = []; foreach ($got as $g) $byCh[$g['channel']] = $g;
 t(count($got) === 2 && $byCh[$CH_E]['digest'] === true && $byCh[$CH_E]['entries'][0]['action'] === 'Dienst neu gestartet', 'Wiederholung klappt: Sammel-Nachricht (digest) an den Ereignis-Kanal');
-t($byCh[$CH_N]['entries'][0]['action'] === '18+ ***' && $byCh[$CH_N]['entries'][0]['target'] === '' && $byCh[$CH_N]['entries'][0]['detail'] === '' && $byCh[$CH_N]['nsfw'] === true
+t($byCh[$CH_N]['entries'][0]['action'] === '🔞 ***' && $byCh[$CH_N]['entries'][0]['target'] === '' && $byCh[$CH_N]['entries'][0]['detail'] === '' && $byCh[$CH_N]['nsfw'] === true
     && $byCh[$CH_N]['entries'][0]['klartext']['target'] === 'usr_x' && !array_key_exists('klartext', $byCh[$CH_A]['entries'][0] ?? []), '🔞-Ereignis: maskiert + Klartext-Teil (Bot gibt ihn nur im bestätigt altersbeschränkten Kanal aus), nur in den 18+-Kanal');
 $db->exec('UPDATE log_outbox SET sent = 0, tries = 0, next_try = 0, created = ' . (time() - 4 * 86400) . " WHERE channel = '$CH_E'");
 log_send_due(100, function () { throw new BotLinkError('weg'); });
@@ -366,7 +366,7 @@ log_event('nsfw', 'Verified 18+ entzogen', ['actor' => 'mod', 'target' => 'usr_x
 $db->exec('UPDATE log_outbox SET due = 0');
 $db->exec("UPDATE log_outbox SET sent = 1 WHERE channel <> '$CH_N'");
 $got = []; log_send_due(100, function (array $d) use (&$got) { $got[] = $d; });
-t(count($got) === 1 && $got[0]['entries'][0]['action'] === '18+ ***' && $got[0]['entries'][0]['klartext']['action'] === 'Verified 18+ entzogen', 'nach Not-Aus wieder normal');
+t(count($got) === 1 && $got[0]['entries'][0]['action'] === '🔞 ***' && $got[0]['entries'][0]['klartext']['action'] === 'Verified 18+ entzogen', 'nach Not-Aus wieder normal');
 // Not-Aus mitten im Lauf (anderer Prozess setzt ihn): vor jedem 18+-Paket frisch geprüft
 $db->exec('DELETE FROM log_outbox');
 log_event('system', 'Dienst neu gestartet', ['level' => 'error', 'actor' => 'root']);
