@@ -502,9 +502,9 @@ function cs_board(array $s, int $viewer, int $limit = 50): array {
     return $out;
 }
 function cs_post_out(array $p, int $viewer): array {
-    $own = (int)$p['user_id'] === $viewer;
+    $own = (int)$p['user_id'] === $viewer; $weg = (int)$p['user_id'] === 0 && (string)$p['body'] === '';   // Platzhalter eines gelöschten Kontos (cs_delete_user)
     $n = $own && $p['state'] !== 'visible' ? am_notice_for((int)$p['parent_id'] ? 'space_comment' : 'space_post', (int)$p['id'], $viewer) : null;
-    return ['id' => (int)$p['id'], 'user_id' => (int)$p['user_id'], 'author' => cs_name((int)$p['user_id']), 'body' => (string)$p['body'], 'state' => (string)$p['state'], 'created' => (int)$p['created'], 'own' => $own,
+    return ['id' => (int)$p['id'], 'user_id' => (int)$p['user_id'], 'author' => cs_name((int)$p['user_id']), 'body' => $weg ? 'Beitrag gelöscht' : (string)$p['body'], 'gone' => $weg, 'state' => (string)$p['state'], 'created' => (int)$p['created'], 'own' => $own,
         'notice' => $n ? $n['text'] : ($own && $p['state'] === 'held' ? 'wartet auf Prüfung' : '')];
 }
 
@@ -632,13 +632,15 @@ function cs_export_user(int $uid): array {
     return ['owned_spaces' => $o->fetchAll(PDO::FETCH_ASSOC), 'memberships' => $m->fetchAll(PDO::FETCH_ASSOC), 'posts' => $p->fetchAll(PDO::FETCH_ASSOC), 'platform_reports' => $r->fetchAll(PDO::FETCH_ASSOC),
         'note' => 'Den vollständigen Export eines eigenen Raums gibt es im Raum unter „Daten“.'];
 }
-/** Konto gelöscht: Mitgliedschaften + eigene Beiträge weg, Protokoll anonymisiert; eigene Räume gehen an die dienstälteste „Verwaltung“, sonst werden sie gelöscht */
+/** Konto gelöscht: Mitgliedschaften + eigene Beiträge weg, Protokoll anonymisiert; eigene Räume gehen an das ranghöchste aktive Mitglied
+ *  (Verwaltung vor Moderation vor Mitglied, sonst am längsten dabei; gesperrte/abgeschaltete Konten nur, wenn sonst niemand da ist) – gelöscht wird nur ein Raum ohne weitere Mitglieder */
 function cs_delete_user(int $uid): array {
     $db = cs_db(); $moved = 0; $deleted = 0;
     $o = $db->prepare('SELECT * FROM cs_spaces WHERE owner_id = ?'); $o->execute([$uid]);
     foreach (array_map('cs_row', $o->fetchAll(PDO::FETCH_ASSOC)) as $s) {
-        $a = $db->prepare("SELECT user_id FROM cs_members WHERE space_id = ? AND status = 'active' AND role = 'admin' AND user_id <> ? ORDER BY joined LIMIT 1"); $a->execute([$s['id'], $uid]);
-        $next = (int)$a->fetchColumn();
+        $a = $db->prepare("SELECT m.user_id FROM cs_members m JOIN users u ON u.id = m.user_id WHERE m.space_id = ? AND m.status = 'active' AND m.user_id <> ?
+            ORDER BY u.active DESC, CASE m.role WHEN 'admin' THEN 0 WHEN 'mod' THEN 1 ELSE 2 END, m.joined, m.user_id LIMIT 1"); $a->execute([$s['id'], $uid]);
+        $next = (int)$a->fetchColumn(); $a->closeCursor();
         if ($next > 0) {
             $db->prepare('UPDATE cs_spaces SET owner_id = ?, updated = ? WHERE id = ?')->execute([$next, time(), $s['id']]);
             $db->prepare("UPDATE cs_members SET role = 'owner' WHERE space_id = ? AND user_id = ?")->execute([$s['id'], $next]);
