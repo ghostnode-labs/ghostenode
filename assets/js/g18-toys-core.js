@@ -346,16 +346,16 @@
 
     // ------------------------------------------------------------------ Muster
     var BUILTIN = {
-        welle: ['🌊 Welle', function (t) { return 0.5 - 0.5 * Math.cos(2 * Math.PI * t / 4); }],
-        puls: ['💥 Puls', function (t) { return (t % 1.5) < 0.5 ? 1 : 0.12; }],
-        herz: ['💓 Herzschlag', function (t) { var p = t % 1.1; return p < 0.12 || (p > 0.25 && p < 0.37) ? 1 : 0.1; }],
-        treppe: ['📶 Treppe', function (t) { return 0.2 + 0.2 * Math.floor((t % 10) / 2); }],
-        atem: ['🫁 Atem', function (t) { var p = t % 8; return p < 4 ? 0.15 + 0.7 * (p / 4) : p < 5 ? 0.85 : 0.85 - 0.7 * ((p - 5) / 3); }],
-        saege: ['🪚 Sägezahn', function (t) { return 0.1 + 0.9 * ((t % 3) / 3); }],
-        necken: ['😈 Necken', function (t) { var p = t % 25; return p < 20 ? 0.1 + 0.85 * Math.pow(p / 20, 2) : 0; }],
-        kante: ['🎯 Kantenritt', function (t) { var p = t % 30; return p < 24 ? 0.3 + 0.65 * (p / 24) : 0.08; }],
-        achterbahn: ['🎢 Achterbahn', function (t) { return clamp01(0.55 + 0.3 * Math.sin(t * 1.3) + 0.25 * Math.sin(t * 0.37 + 1)); }],
-        zufall: ['🎲 Zufall', function (t, s) { var k = Math.floor(t / 1.5); if (s.k !== k) { s.k = k; s.v = 0.2 + (s.rnd || Math.random)() * 0.8; } return s.v; }],
+        welle: ['Welle', function (t) { return 0.5 - 0.5 * Math.cos(2 * Math.PI * t / 4); }],
+        puls: ['Puls', function (t) { return (t % 1.5) < 0.5 ? 1 : 0.12; }],
+        herz: ['Herzschlag', function (t) { var p = t % 1.1; return p < 0.12 || (p > 0.25 && p < 0.37) ? 1 : 0.1; }],
+        treppe: ['Treppe', function (t) { return 0.2 + 0.2 * Math.floor((t % 10) / 2); }],
+        atem: ['Atem', function (t) { var p = t % 8; return p < 4 ? 0.15 + 0.7 * (p / 4) : p < 5 ? 0.85 : 0.85 - 0.7 * ((p - 5) / 3); }],
+        saege: ['Sägezahn', function (t) { return 0.1 + 0.9 * ((t % 3) / 3); }],
+        necken: ['Necken', function (t) { var p = t % 25; return p < 20 ? 0.1 + 0.85 * Math.pow(p / 20, 2) : 0; }],
+        kante: ['Kantenritt', function (t) { var p = t % 30; return p < 24 ? 0.3 + 0.65 * (p / 24) : 0.08; }],
+        achterbahn: ['Achterbahn', function (t) { return clamp01(0.55 + 0.3 * Math.sin(t * 1.3) + 0.25 * Math.sin(t * 0.37 + 1)); }],
+        zufall: ['Zufall', function (t, s) { var k = Math.floor(t / 1.5); if (s.k !== k) { s.k = k; s.v = 0.2 + (s.rnd || Math.random)() * 0.8; } return s.v; }],
     };
     var SHAPES = ['lin', 'step', 'ease'], MIX = ['mul', 'max', 'avg', 'alt'];
     function builtinList() { return Object.keys(BUILTIN).map(function (k) { return { id: k, name: BUILTIN[k][0] }; }); }

@@ -10,7 +10,7 @@
     var drv = G.current, D = box.dataset, meta = document.querySelector('meta[name="csrf-token"]'), csrf = meta ? meta.getAttribute('content') : '';
     function q(k) { return document.querySelector('[data-g18r="' + k + '"]'); }
     function el(tag, attrs, text) { var e = document.createElement(tag); Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); }); if (text !== undefined) e.textContent = text; return e; }
-    function btn(text, fn, cls) { var b = el('button', { type: 'button', class: 'btn btn-sm' + (cls ? ' ' + cls : '') }, text); b.addEventListener('click', fn); return b; }
+    function btn(text, fn, cls) { var b = el('button', { type: 'button', class: 'btn btn-sm' + (cls ? ' ' + cls : '') }, text); if (/\bg18t-stop\b/.test(cls || '') && window.gnUiEl) b.prepend(window.gnUiEl('stopp'), ' '); b.addEventListener('click', fn); return b; }
     var msgEl = document.querySelector('[data-g18t="msg"]');
     function say(t) { if (msgEl) msgEl.textContent = t || ''; }
     function api(method, params) {
@@ -68,17 +68,18 @@
     // ------------------------------------------------------------------ Empfangen
     var recvBtn = q('recv'), redBtn = q('red'), recvState = q('recvstate');
     function renderRecv() {
-        if (recvBtn) { recvBtn.textContent = recvWanted ? '⏏ Empfang beenden' : '📥 Fernsteuerung empfangen'; recvBtn.setAttribute('aria-pressed', recvWanted ? 'true' : 'false'); recvBtn.disabled = gone; }
-        if (redBtn) { redBtn.textContent = rec.red ? '🟢 Grün (wieder freigeben)' : '🔴 Rot (Safeword)'; redBtn.setAttribute('aria-pressed', rec.red ? 'true' : 'false'); }
+        if (recvBtn) { recvBtn.textContent = recvWanted ? 'Empfang beenden' : 'Fernsteuerung empfangen'; recvBtn.setAttribute('aria-pressed', recvWanted ? 'true' : 'false'); recvBtn.disabled = gone; }
+        if (redBtn) { redBtn.textContent = rec.red ? 'Grün (wieder freigeben)' : 'Rot (Safeword)'; if (window.gnUiEl) redBtn.prepend(window.gnUiEl(rec.red ? 'ok' : 'stopp'), ' '); redBtn.setAttribute('aria-pressed', rec.red ? 'true' : 'false'); }
         if (!recvState) return;
         var t = 'Empfang aus';
         if (recvWanted) {
-            if (rec.red) t = '🔴 Rot – gesperrt bis Grün';
+            if (rec.red) t = 'Rot – gesperrt bis Grün';
             else if (!live.ready()) t = live.state === 'verbinde' ? 'Verbinde mit dem Live-Dienst …' : 'Live-Dienst nicht verbunden';
-            else if (rec.active) { var g = rec.v.grants.get(rec.active); t = '🟢 ' + (g && g.name ? g.name : 'Jemand') + ' steuert (max. ' + Math.round(Math.min(rec.rmax, g ? g.cap : 0, drv.cap()) * 100) + ' %)'; }
-            else t = '🟢 Bereit – wartet auf freigegebene Personen';
+            else if (rec.active) { var g = rec.v.grants.get(rec.active); t = '' + (g && g.name ? g.name : 'Jemand') + ' steuert (max. ' + Math.round(Math.min(rec.rmax, g ? g.cap : 0, drv.cap()) * 100) + ' %)'; }
+            else t = 'Bereit – wartet auf freigegebene Personen';
         }
         recvState.textContent = t;
+        if (recvWanted && window.gnDotEl) recvState.prepend(window.gnDotEl(rec.red ? 'bad' : (live.ready() ? (rec.active ? 'ok' : 'info') : 'off'), rec.red ? 'Rot' : (live.ready() ? (rec.active ? 'aktiv' : 'bereit') : 'nicht verbunden')), ' ');
     }
     rec.onEv('state', renderRecv); rec.onEv('log', function (l) { if (l[0]) say(l[0].t); });
     if (recvBtn) recvBtn.addEventListener('click', function () {
@@ -124,7 +125,7 @@
             li.appendChild(el('strong', {}, g.name || 'Unbekannt'));
             li.appendChild(el('span', { class: 'g18-small' }, ' · ' + (g.basis === 'paar' ? 'Paar' : 'Vertrauensliste') + ' · max. ' + g.cap + ' % · ' + ({ offen: 'wartet auf Annahme', aktiv: g.ready ? 'aktiv' : 'gerade nicht möglich', beendet: 'beendet', abgelaufen: 'abgelaufen' }[g.status] || g.status)
                 + (g.status === 'aktiv' || g.status === 'offen' ? ' · ' + left(g.left) : '')));
-            if (g.kid) li.appendChild(el('div', { class: 'g18-small', 'data-no-i18n': '' }, '🔑 ' + fp(g.kid)));
+            if (g.kid) li.appendChild(el('div', { class: 'g18-small', 'data-no-i18n': '' }, 'Schlüssel: ' + fp(g.kid)));
             if (g.status === 'aktiv' || g.status === 'offen') li.appendChild(btn('Widerrufen', function () { endGrant(g.id); }));
             ul.appendChild(li);
         });
@@ -158,7 +159,7 @@
     function accept(g) {
         R.genKey().then(function (k) {
             return keys.put(g.id, { priv: k.priv, pub: k.pub }).then(function () { delete signers[g.id]; return post('r_accept', { id: g.id, pub: k.pub }); });
-        }).then(function (j) { say('Schlüssel erzeugt (🔑 ' + fp(j.kid) + ') – vergleicht den Fingerabdruck am besten kurz miteinander.'); load(); }, function (e) { say(e.message); });
+        }).then(function (j) { say('Schlüssel erzeugt (Fingerabdruck ' + fp(j.kid) + ') – vergleicht den Fingerabdruck am besten kurz miteinander.'); load(); }, function (e) { say(e.message); });
     }
     function ctlPanel(g, root) {
         var wrap = el('div', { class: 'g18r-panel', role: 'group', 'aria-label': 'Steuerung für ' + (g.name || '') });
@@ -168,7 +169,7 @@
         G.builtinList().forEach(function (p) { pats.appendChild(btn(p.name, function () { start(); sendCmd(g, 'pattern', { id: p.id, speed: 1, strength: g.cap / 100, seconds: 120 }).then(function () { say('Muster gesendet: ' + p.name); }, function (e) { say(e.message); }); })); });
         wrap.appendChild(pats);
         var row = el('div', { class: 'g18-row' });
-        row.appendChild(btn('⏹ Stopp', function () { ctlStop(g.id, false); say('Stopp gesendet.'); }, 'g18t-stop'));
+        row.appendChild(btn('Stopp', function () { ctlStop(g.id, false); say('Stopp gesendet.'); }, 'g18t-stop'));
         wrap.appendChild(row);
         var last = 0, timer = null, val = 0;
         function start() {
@@ -191,14 +192,14 @@
             var card = el('div', { class: 'g18r-item' });
             card.appendChild(el('h4', {}, g.name || 'Unbekannt'));
             card.appendChild(el('p', { class: 'g18-small' }, 'max. ' + g.cap + ' % · ' + ({ offen: 'Einladung', aktiv: g.ready ? 'aktiv' : 'gerade nicht möglich', beendet: 'beendet', abgelaufen: 'abgelaufen' }[g.status] || g.status)
-                + (g.status === 'aktiv' || g.status === 'offen' ? ' · ' + left(g.left) : '') + (g.kid ? ' · 🔑 ' + fp(g.kid) : '')));
+                + (g.status === 'aktiv' || g.status === 'offen' ? ' · ' + left(g.left) : '') + (g.kid ? ' · ' + fp(g.kid) : '')));
             var row = el('div', { class: 'g18-row' });
-            if (g.status === 'offen') row.appendChild(btn('✅ Annehmen (Schlüssel erzeugen)', function () { accept(g); }, 'btn-gold'));
+            if (g.status === 'offen') row.appendChild(btn('Annehmen (Schlüssel erzeugen)', function () { accept(g); }, 'btn-gold'));
             if (g.status === 'aktiv' || g.status === 'offen') row.appendChild(btn('Beenden', function () { endGrant(g.id); }));
             card.appendChild(row);
             if (g.status === 'aktiv') keys.get(g.id).then(function (k) {
                 if (k && k.priv && g.ready) ctlPanel(g, card);
-                else if (g.ready) card.appendChild(btn('🔑 Hier steuern (neuer Schlüssel für dieses Gerät)', function () { accept(g); }));
+                else if (g.ready) card.appendChild(btn('Hier steuern (neuer Schlüssel für dieses Gerät)', function () { accept(g); }));
             });
             box2.appendChild(card);
         });
@@ -217,9 +218,9 @@
             it.appendChild(el('strong', {}, own ? (l.partner_name || l.partner) + ' steuert dich' : 'Du steuerst ' + (l.owner_name || l.owner)));
             it.appendChild(el('span', { class: 'g18-small' }, ' · max. ' + l.cap + ' % · ' + l.status));
             var row = el('div', { class: 'g18-row' }), act = function (d, extra) { return function () { post('r_app_do', Object.assign({ do: d, id: l.id }, extra || {})).then(function (r) { say(r.msg || 'Erledigt.'); loadApp(); }, function (e) { say(e.message); }); }; };
-            row.appendChild(btn('⏹ Stopp', act('stop', { target: own ? 'self' : l.id }), 'g18t-stop'));
+            row.appendChild(btn('Stopp', act('stop', { target: own ? 'self' : l.id }), 'g18t-stop'));
             if (!own && l.status === 'active' && !l.accepted) row.appendChild(btn('Grenzen bestätigen', act('accept')));
-            if (own && l.status === 'active') row.appendChild(btn('⏸ Pausieren', act('pause')));
+            if (own && l.status === 'active') row.appendChild(btn('Pausieren', act('pause')));
             if (own && l.status === 'paused') row.appendChild(btn('▶ Fortsetzen', act('resume')));
             if (l.status === 'active' || l.status === 'paused') row.appendChild(btn('Beenden', act('end')));
             it.appendChild(row);

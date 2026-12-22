@@ -217,7 +217,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                           'status' => 'paid', 'date' => date('Y-m-d'), 'due' => '', 'method' => '', 'payer' => 'me', 'split' => ['me'], 'docs' => $w['note']];
                 }
                 unset($w);
-                $msg = 'Gekauft! 🎉 ' . ($price > 0 ? 'Als Ausgabe eingetragen.' : '');
+                $msg = 'Gekauft! ' . ($price > 0 ? 'Als Ausgabe eingetragen.' : '');
                 $tab = 'wish';
                 break;
             case 'wish_unbuy':
@@ -353,7 +353,7 @@ $when = '';
 if ($con['start']) {
     $when = date('d.m.Y', strtotime($con['start'])) . ($con['end'] && $con['end'] !== $con['start'] ? ' – ' . date('d.m.Y', strtotime($con['end'])) : '');
 }
-$phase = ['before' => $d['until'] === 1 ? 'morgen geht\'s los!' : 'noch ' . $d['until'] . ' Tage', 'running' => '🎪 läuft – Tag ' . $d['day_no'] . ' von ' . $d['days'], 'after' => 'vorbei', 'unknown' => 'Datum noch offen'][$d['phase']];
+$phase = ['before' => $d['until'] === 1 ? 'morgen geht\'s los!' : 'noch ' . $d['until'] . ' Tage', 'running' => 'läuft – Tag ' . $d['day_no'] . ' von ' . $d['days'], 'after' => 'vorbei', 'unknown' => 'Datum noch offen'][$d['phase']];
 
 /** Donut-Diagramm als SVG */
 function con_donut(array $parts, float $total): string {
@@ -385,7 +385,7 @@ function con_donut(array $parts, float $total): string {
         <a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a>
         <span class="cn-navright">
             <button type="button" class="nav-tab" data-open="conModal" data-title="Neue Con anlegen" data-fill="<?php echo tpl_fill(['id' => '', 'icon' => '🎪', 'status' => 'planned', 'currency' => 'EUR', 'fx_rate' => '1', 'budget' => '']); ?>">＋ Neue Con</button>
-            <a class="nav-tab" href="#compare" data-tabjump="compare">📊 Vergleich</a>
+            <a class="nav-tab" href="#compare" data-tabjump="compare">Vergleich</a>
         </span>
     </div>
 
@@ -393,41 +393,41 @@ function con_donut(array $parts, float $total): string {
     <div class="cn-switch" role="tablist" aria-label="Cons">
         <?php foreach ($data['cons'] as $x): $xd = con_days($x); ?>
             <a href="conplan.php?c=<?php echo e(urlencode($x['id'])); ?>" class="cn-pick<?php echo $x['id'] === $con['id'] ? ' on' : ''; ?> st-<?php echo e($x['status']); ?>">
-                <span class="cn-pick-ic"><?php echo e($x['icon']); ?></span>
-                <span><b><?php echo e($x['name']); ?></b><small><?php echo e(CON_STATUS[$x['status']][0] . ' ' . ($x['start'] ? date('d.m.Y', strtotime($x['start'])) : CON_STATUS[$x['status']][1])); ?><?php echo $xd['phase'] === 'before' ? ' · in ' . $xd['until'] . ' T.' : ''; ?></small></span>
+                <span class="cn-pick-ic"><?php echo gn_sym((string)$x['icon']); ?></span>
+                <span><b><?php echo e($x['name']); ?></b><small><?php echo gn_sym(CON_STATUS[$x['status']][0]) . ' ' . e(($x['start'] ? date('d.m.Y', strtotime($x['start'])) : CON_STATUS[$x['status']][1])); ?><?php echo $xd['phase'] === 'before' ? ' · in ' . $xd['until'] . ' T.' : ''; ?></small></span>
             </a>
         <?php endforeach; ?>
     </div>
 
     <header class="cn-head">
         <div>
-            <div class="hud-tag">Con-Rechner // <?php echo e(CON_STATUS[$con['status']][0] . ' ' . CON_STATUS[$con['status']][1]); ?></div>
-            <h1><span class="cn-icon"><?php echo e($con['icon']); ?></span><?php echo e($con['name']); ?></h1>
+            <div class="hud-tag">Con-Rechner // <?php echo gn_sym(CON_STATUS[$con['status']][0]) . ' ' . e(CON_STATUS[$con['status']][1]); ?></div>
+            <h1><span class="cn-icon"><?php echo gn_sym((string)$con['icon']); ?></span><?php echo e($con['name']); ?></h1>
             <div class="cn-sub">
-                <?php if ($when): ?><span>📅 <?php echo e($when); ?><?php echo $d['days'] ? ' · ' . $d['days'] . ' Tage / ' . $d['nights'] . ' Nächte' : ''; ?></span><?php endif; ?>
+                <?php if ($when): ?><span><?= gn_ui('kalender') ?> <?php echo e($when); ?><?php echo $d['days'] ? ' · ' . $d['days'] . ' Tage / ' . $d['nights'] . ' Nächte' : ''; ?></span><?php endif; ?>
                 <span class="cn-phase ph-<?php echo e($d['phase']); ?>"><?php echo e($phase); ?></span>
-                <?php if ($con['city'] || $con['venue']): ?><span>📍 <?php echo e(trim($con['venue'] . ', ' . $con['city'], ', ')); ?></span><?php endif; ?>
-                <?php if ($con['website']): ?><a href="<?php echo e($con['website']); ?>" target="_blank" rel="noopener noreferrer">🌐 Webseite ↗</a><?php endif; ?>
-                <?php if ($con['currency'] !== 'EUR'): ?><span>💱 1 <?php echo e($con['currency']); ?> = <?php echo e(number_format($con['fx_rate'], 4, ',', '.')); ?> €</span><?php endif; ?>
+                <?php if ($con['city'] || $con['venue']): ?><span><?= gn_ui('ort') ?> <?php echo e(trim($con['venue'] . ', ' . $con['city'], ', ')); ?></span><?php endif; ?>
+                <?php if ($con['website']): ?><a href="<?php echo e($con['website']); ?>" target="_blank" rel="noopener noreferrer">Webseite ↗</a><?php endif; ?>
+                <?php if ($con['currency'] !== 'EUR'): ?><span>1 <?php echo e($con['currency']); ?> = <?php echo e(number_format($con['fx_rate'], 4, ',', '.')); ?> €</span><?php endif; ?>
             </div>
         </div>
         <div class="cn-actions">
             <button type="button" class="btn btn-sm btn-gold" data-open="conModal" data-title="Con bearbeiten"
-                    data-fill="<?php echo tpl_fill(['id' => $con['id'], 'name' => $con['name'], 'icon' => $con['icon'], 'start' => $con['start'], 'end' => $con['end'], 'city' => $con['city'], 'venue' => $con['venue'], 'website' => $con['website'], 'hotel' => $con['hotel'], 'budget' => eur($con['budget']), 'currency' => $con['currency'], 'fx_rate' => (string)$con['fx_rate'], 'status' => $con['status']]); ?>">✎ Bearbeiten</button>
+                    data-fill="<?php echo tpl_fill(['id' => $con['id'], 'name' => $con['name'], 'icon' => $con['icon'], 'start' => $con['start'], 'end' => $con['end'], 'city' => $con['city'], 'venue' => $con['venue'], 'website' => $con['website'], 'hotel' => $con['hotel'], 'budget' => eur($con['budget']), 'currency' => $con['currency'], 'fx_rate' => (string)$con['fx_rate'], 'status' => $con['status']]); ?>">Bearbeiten</button>
             <?php echo tpl_button('con_duplicate', $cf, '⧉ Als Vorlage', 'Für nächstes Jahr kopieren (Ausgaben als „geplant“)', 'btn btn-sm');
-                  if (can('countdown.edit')) echo tpl_button('countdown', $cf, '⏳ Countdown', 'Countdown anlegen/aktualisieren', 'btn btn-sm');
-                  if (can('calendar.edit')) echo tpl_button('calendar', $cf, '📅 Kalender', !empty($con['cal_id']) ? 'Kalendertermin aktualisieren' : 'In den Kalender eintragen', 'btn btn-sm'); ?>
-            <a class="btn btn-sm" href="conplan.php?c=<?php echo e(urlencode($con['id'])); ?>&amp;export=csv" title="Ausgaben als CSV (Excel)">⬇ CSV</a>
-            <button type="button" class="btn btn-sm" onclick="window.print()" title="Drucken / als PDF speichern">🖨</button>
+                  if (can('countdown.edit')) echo tpl_button('countdown', $cf, 'Countdown', 'Countdown anlegen/aktualisieren', 'btn btn-sm');
+                  if (can('calendar.edit')) echo tpl_button('calendar', $cf, 'Kalender', !empty($con['cal_id']) ? 'Kalendertermin aktualisieren' : 'In den Kalender eintragen', 'btn btn-sm'); ?>
+            <a class="btn btn-sm" href="conplan.php?c=<?php echo e(urlencode($con['id'])); ?>&amp;export=csv" title="Ausgaben als CSV (Excel)">CSV</a>
+            <button type="button" class="btn btn-sm" onclick="window.print()" title="Drucken / als PDF speichern"><?= gn_ui('drucken') ?></button>
             <?php if (count($data['cons']) > 1) echo tpl_button('con_delete', $cf, '🗑', 'Con löschen', 'btn btn-sm btn-danger', 'Con „' . $con['name'] . '“ mit allen Ausgaben, Zeitplan und Listen wirklich löschen?'); ?>
         </div>
     </header>
 
     <?php if (!empty($_GET['msg'])): ?><div class="flash"><?php echo e($_GET['msg']); ?></div><?php endif; ?>
-    <?php if (!empty($_GET['error'])): ?><div class="flash err">⚠ <?php echo e($_GET['error']); ?></div><?php endif; ?>
+    <?php if (!empty($_GET['error'])): ?><div class="flash err"><?php echo e($_GET['error']); ?></div><?php endif; ?>
 
     <nav class="cn-tabs" id="cnTabs" role="tablist">
-        <?php foreach (['overview' => '📊 Übersicht', 'expenses' => '💶 Ausgaben', 'group' => '👥 Gruppe & Abrechnung', 'calc' => '🧮 Rechner', 'schedule' => '🗓️ Zeitplan', 'pack' => '🎒 Packliste', 'wish' => '🛍️ Wunschliste', 'notes' => '📝 Notizen', 'compare' => '📈 Vergleich'] as $k => $l): ?>
+        <?php foreach (['overview' => 'Übersicht', 'expenses' => 'Ausgaben', 'group' => 'Gruppe & Abrechnung', 'calc' => 'Rechner', 'schedule' => 'Zeitplan', 'pack' => 'Packliste', 'wish' => 'Wunschliste', 'notes' => 'Notizen', 'compare' => 'Vergleich'] as $k => $l): ?>
             <button type="button" class="cn-tab" data-tab="<?php echo $k; ?>" role="tab"><?php echo $l; ?></button>
         <?php endforeach; ?>
     </nav>
@@ -464,7 +464,7 @@ function con_donut(array $parts, float $total): string {
                             $v = $r['my_by_cat'][$k] ?? 0; $b = (float)($con['cat_budgets'][$k] ?? 0);
                             if ($v <= 0 && $b <= 0) continue; ?>
                             <div class="cn-cat" style="--cc: <?php echo $col; ?>;">
-                                <span><?php echo $ic; ?> <?php echo e($name); ?></span>
+                                <span><?php echo gn_sym((string)$ic); ?> <?php echo e($name); ?></span>
                                 <b><?php echo con_money($v); ?><?php echo $b > 0 ? ' <small>/ ' . con_money($b) . '</small>' : ''; ?></b>
                                 <?php if ($b > 0): ?><div class="cn-mini"><i style="width: <?php echo min(100, round($v / $b * 100)); ?>%;" class="<?php echo $v > $b ? 'over' : ''; ?>"></i></div><?php endif; ?>
                             </div>
@@ -480,26 +480,26 @@ function con_donut(array $parts, float $total): string {
                     <input type="text" name="title" placeholder="Wofür? z. B. Hotel, Badge, Pizza …" required maxlength="120">
                     <div class="cn-row">
                         <input type="text" name="amount" placeholder="Betrag" inputmode="decimal" required>
-                        <select name="category"><?php foreach (CON_CATS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($n); ?></option><?php endforeach; ?></select>
-                        <select name="status"><?php foreach (CON_EXP_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>" <?php echo $k === 'paid' ? 'selected' : ''; ?>><?php echo $ic . ' ' . e($n); ?></option><?php endforeach; ?></select>
+                        <select name="category"><?php foreach (CON_CATS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo e($n); ?></option><?php endforeach; ?></select>
+                        <select name="status"><?php foreach (CON_EXP_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>" <?php echo $k === 'paid' ? 'selected' : ''; ?>><?php echo e($n); ?></option><?php endforeach; ?></select>
                     </div>
                     <button class="btn btn-gold">＋ Hinzufügen</button>
                     <button type="button" class="btn" data-open="expModal" data-title="Neue Ausgabe" data-fill="<?php echo tpl_fill(['id' => '', 'status' => 'paid', 'category' => 'other', 'currency' => 'EUR', 'payer' => $r['me'], 'date' => date('Y-m-d')]); ?>">Mit allen Details …</button>
                 </form>
                 <?php if ($r['dues']): ?>
-                    <div class="panel-title" style="margin-top: 18px;">⏳ Offene Zahlungen</div>
+                    <div class="panel-title" style="margin-top: 18px;">Offene Zahlungen</div>
                     <?php foreach (array_slice($r['dues'], 0, 6) as $e): $late = $e['due'] && $e['due'] < date('Y-m-d'); ?>
                         <div class="cn-due<?php echo $late ? ' late' : ''; ?>"><span><?php echo CON_CATS[$e['category']][0]; ?> <?php echo e($e['title']); ?></span>
-                            <small><?php echo $e['due'] ? ($late ? '⚠ überfällig seit ' : 'fällig ') . e(date('d.m.Y', strtotime($e['due']))) : 'ohne Fälligkeit'; ?></small>
+                            <small><?php echo $e['due'] ? ($late ? 'überfällig seit ' : 'fällig ') . e(date('d.m.Y', strtotime($e['due']))) : 'ohne Fälligkeit'; ?></small>
                             <b><?php echo con_money($e['eur']); ?></b>
                             <?php echo tpl_button('exp_status', $cf + ['id' => $e['id'], 'status' => 'paid'], '✓', 'Als bezahlt markieren', 'ic'); ?></div>
                     <?php endforeach; ?>
                 <?php endif; ?>
                 <div class="cn-mini-stats">
-                    <a href="#pack" data-tabjump="pack">🎒 Packliste <b><?php echo $r['pack'][0]; ?>/<?php echo $r['pack'][1]; ?></b></a>
-                    <a href="#wish" data-tabjump="wish">🛍️ Wunschliste <b><?php echo $r['wish_count']; ?> · <?php echo con_money($r['wish_open']); ?></b></a>
-                    <a href="#schedule" data-tabjump="schedule">🗓️ Termine <b><?php echo count($con['schedule']); ?></b></a>
-                    <a href="#group" data-tabjump="group">👥 Personen <b><?php echo count($con['people']); ?></b></a>
+                    <a href="#pack" data-tabjump="pack">Packliste <b><?php echo $r['pack'][0]; ?>/<?php echo $r['pack'][1]; ?></b></a>
+                    <a href="#wish" data-tabjump="wish">Wunschliste <b><?php echo $r['wish_count']; ?> · <?php echo con_money($r['wish_open']); ?></b></a>
+                    <a href="#schedule" data-tabjump="schedule">Termine <b><?php echo count($con['schedule']); ?></b></a>
+                    <a href="#group" data-tabjump="group">Personen <b><?php echo count($con['people']); ?></b></a>
                 </div>
             </div>
         </div>
@@ -519,8 +519,8 @@ function con_donut(array $parts, float $total): string {
     <section class="cn-pane" data-pane="expenses" hidden>
         <div class="tb">
             <input type="search" class="tb-search" placeholder="Ausgaben durchsuchen …" data-filter="#expList > .cn-exp">
-            <select id="expCat" aria-label="Kategorie"><option value="">Alle Kategorien</option><?php foreach (CON_CATS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($n); ?></option><?php endforeach; ?></select>
-            <select id="expStatus" aria-label="Status"><option value="">Jeder Status</option><?php foreach (CON_EXP_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($n); ?></option><?php endforeach; ?></select>
+            <select id="expCat" aria-label="Kategorie"><option value="">Alle Kategorien</option><?php foreach (CON_CATS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo e($n); ?></option><?php endforeach; ?></select>
+            <select id="expStatus" aria-label="Status"><option value="">Jeder Status</option><?php foreach (CON_EXP_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo e($n); ?></option><?php endforeach; ?></select>
             <select id="expSort" aria-label="Sortierung"><option value="date">Neueste zuerst</option><option value="amount">Teuerste zuerst</option><option value="cat">Nach Kategorie</option><option value="due">Nach Fälligkeit</option></select>
             <button type="button" class="btn btn-gold" data-open="expModal" data-title="Neue Ausgabe" data-fill="<?php echo tpl_fill(['id' => '', 'status' => 'paid', 'category' => 'other', 'currency' => 'EUR', 'payer' => $r['me'], 'date' => date('Y-m-d')]); ?>">＋ Ausgabe</button>
         </div>
@@ -532,7 +532,7 @@ function con_donut(array $parts, float $total): string {
                     <div class="cn-exp-main">
                         <b><?php echo e($e['title']); ?></b>
                         <small><?php echo e(CON_CATS[$e['category']][1]); ?><?php echo $e['date'] ? ' · ' . e(date('d.m.Y', strtotime($e['date']))) : ''; ?><?php echo $e['method'] ? ' · ' . e(CON_METHODS[$e['method']]) : ''; ?>
-                            <?php if (count($con['people']) > 1): ?> · 💳 <?php echo e($pname($e['payer'])); ?> → <?php echo count($split) === count($con['people']) ? 'alle' : e(implode(', ', array_map($pname, $split))); ?><?php endif; ?>
+                            <?php if (count($con['people']) > 1): ?> · <?php echo e($pname($e['payer'])); ?> → <?php echo count($split) === count($con['people']) ? 'alle' : e(implode(', ', array_map($pname, $split))); ?><?php endif; ?>
                             <?php if ($e['due'] && $e['status'] === 'open'): ?> · <span class="<?php echo $e['due'] < date('Y-m-d') ? 'late' : ''; ?>">fällig <?php echo e(date('d.m.Y', strtotime($e['due']))); ?></span><?php endif; ?></small>
                         <?php if (trim($e['docs']) !== ''): ?><div class="fmt cn-docs"><?php echo format_text($e['docs']); ?></div><?php endif; ?>
                     </div>
@@ -544,7 +544,7 @@ function con_donut(array $parts, float $total): string {
                         <span class="acts always">
                             <?php foreach (CON_EXP_STATUS as $sk => [$si, $sn]) if ($sk !== $e['status']) echo tpl_button('exp_status', $cf + ['id' => $e['id'], 'status' => $sk], $si, 'Status: ' . $sn); ?>
                             <button type="button" class="ic" title="Bearbeiten" aria-label="Bearbeiten" data-open="expModal" data-title="Ausgabe bearbeiten"
-                                    data-fill="<?php echo tpl_fill(['id' => $e['id'], 'title' => $e['title'], 'amount' => number_format((float)$e['amount'], 2, ',', ''), 'currency' => $e['currency'], 'category' => $e['category'], 'status' => $e['status'], 'date' => $e['date'], 'due' => $e['due'], 'method' => $e['method'], 'payer' => $e['payer'], 'docs' => $e['docs'], 'split[]' => $split]); ?>">✎</button>
+                                    data-fill="<?php echo tpl_fill(['id' => $e['id'], 'title' => $e['title'], 'amount' => number_format((float)$e['amount'], 2, ',', ''), 'currency' => $e['currency'], 'category' => $e['category'], 'status' => $e['status'], 'date' => $e['date'], 'due' => $e['due'], 'method' => $e['method'], 'payer' => $e['payer'], 'docs' => $e['docs'], 'split[]' => $split]); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                             <?php echo tpl_button('exp_dup', $cf + ['id' => $e['id']], '⧉', 'Kopieren') . tpl_button('exp_delete', $cf + ['id' => $e['id']], '✕', 'Löschen', 'ic danger', 'Ausgabe „' . $e['title'] . '“ löschen?'); ?>
                         </span>
                     </div>
@@ -568,7 +568,7 @@ function con_donut(array $parts, float $total): string {
                         <span class="cn-person-n">bezahlt <?php echo con_money($r['paid_by'][$p['id']] ?? 0); ?> · Anteil <?php echo con_money($r['share'][$p['id']] ?? 0); ?></span>
                         <span class="cn-bal <?php echo ($r['balance'][$p['id']] ?? 0) >= 0 ? 'pos' : 'neg'; ?>"><?php echo ($r['balance'][$p['id']] ?? 0) >= 0 ? '+' : ''; ?><?php echo con_money($r['balance'][$p['id']] ?? 0); ?></span>
                         <span class="acts always">
-                            <form method="POST" class="inl" data-prompt="Neuer Name:" data-prompt-field="name" data-prompt-value="<?php echo e($p['name']); ?>"><input type="hidden" name="action" value="person_save"><input type="hidden" name="con" value="<?php echo e($con['id']); ?>"><input type="hidden" name="id" value="<?php echo e($p['id']); ?>"><input type="hidden" name="name"><button class="ic" title="Umbenennen">✎</button></form>
+                            <form method="POST" class="inl" data-prompt="Neuer Name:" data-prompt-field="name" data-prompt-value="<?php echo e($p['name']); ?>"><input type="hidden" name="action" value="person_save"><input type="hidden" name="con" value="<?php echo e($con['id']); ?>"><input type="hidden" name="id" value="<?php echo e($p['id']); ?>"><input type="hidden" name="name"><button class="ic" title="Umbenennen"><?php echo gn_ui('bearbeiten'); ?></button></form>
                             <?php if (empty($p['me'])) echo tpl_button('person_delete', $cf + ['id' => $p['id']], '✕', 'Entfernen', 'ic danger', $p['name'] . ' entfernen? Ausgaben, die diese Person bezahlt hat, zählen dann für dich.'); ?>
                         </span>
                     </div>
@@ -580,11 +580,11 @@ function con_donut(array $parts, float $total): string {
                 </form>
             </div>
             <div class="panel">
-                <div class="panel-title">💸 Wer schuldet wem?</div>
+                <div class="panel-title">Wer schuldet wem?</div>
                 <?php if (count($con['people']) < 2): ?>
                     <div class="cn-empty">Füge Mitreisende hinzu, um Kosten zu teilen.</div>
                 <?php elseif (!$r['settle']): ?>
-                    <div class="cn-empty">✅ Alles ausgeglichen – niemand schuldet jemandem etwas.</div>
+                    <div class="cn-empty">Alles ausgeglichen – niemand schuldet jemandem etwas.</div>
                 <?php else: foreach ($r['settle'] as $t): ?>
                     <div class="cn-transfer"><b><?php echo e($pname($t['from'])); ?></b><span>→</span><b><?php echo e($pname($t['to'])); ?></b><em><?php echo con_money($t['amount']); ?></em></div>
                 <?php endforeach; endif; ?>
@@ -603,7 +603,7 @@ function con_donut(array $parts, float $total): string {
     <section class="cn-pane" data-pane="calc" hidden>
         <div class="cn-calcs">
             <div class="panel cn-calc" data-calc="room">
-                <div class="panel-title">🏨 Zimmer teilen</div>
+                <div class="panel-title">Zimmer teilen</div>
                 <label class="field">Gesamtpreis (€)</label><input type="text" name="total" inputmode="decimal" value="">
                 <div class="cn-row"><div><label class="field">Nächte</label><input type="number" name="nights" min="1" value="<?php echo max(1, $d['nights']); ?>"></div>
                     <div><label class="field">Personen</label><input type="number" name="persons" min="1" value="<?php echo max(1, count($con['people'])); ?>"></div></div>
@@ -612,7 +612,7 @@ function con_donut(array $parts, float $total): string {
                 <button type="button" class="btn btn-sm btn-gold cn-take" data-open="expModal" data-title="Hotel als Ausgabe">→ Als Ausgabe übernehmen</button>
             </div>
             <div class="panel cn-calc" data-calc="car">
-                <div class="panel-title">🚗 Anreise mit dem Auto</div>
+                <div class="panel-title">Anreise mit dem Auto</div>
                 <div class="cn-row"><div><label class="field">Strecke (km, einfach)</label><input type="number" name="km" min="0" value="300"></div>
                     <div><label class="field">Hin &amp; zurück</label><select name="trip"><option value="2">ja</option><option value="1">nein</option></select></div></div>
                 <div class="cn-row"><div><label class="field">Verbrauch (l/100 km)</label><input type="text" name="cons" inputmode="decimal" value="6,5"></div>
@@ -624,7 +624,7 @@ function con_donut(array $parts, float $total): string {
                 <button type="button" class="btn btn-sm btn-gold cn-take" data-open="expModal" data-title="Anreise als Ausgabe">→ Als Ausgabe übernehmen</button>
             </div>
             <div class="panel cn-calc" data-calc="train">
-                <div class="panel-title">🚆 Bahn / Flug teilen</div>
+                <div class="panel-title">Bahn / Flug teilen</div>
                 <div class="cn-row"><div><label class="field">Preis pro Ticket (€)</label><input type="text" name="price" inputmode="decimal" value="49,90"></div>
                     <div><label class="field">Fahrten</label><input type="number" name="trips" min="1" value="2"></div></div>
                 <div class="cn-row"><div><label class="field">Personen</label><input type="number" name="persons" min="1" value="1"></div>
@@ -634,7 +634,7 @@ function con_donut(array $parts, float $total): string {
                 <button type="button" class="btn btn-sm btn-gold cn-take" data-open="expModal" data-title="Tickets als Ausgabe">→ Als Ausgabe übernehmen</button>
             </div>
             <div class="panel cn-calc" data-calc="daily" data-rest="<?php echo round($r['rest'], 2); ?>" data-days="<?php echo max(1, $d['days']); ?>">
-                <div class="panel-title">🍕 Tagesbudget vor Ort</div>
+                <div class="panel-title">Tagesbudget vor Ort</div>
                 <div class="cn-row"><div><label class="field">Verfügbar (€)</label><input type="text" name="avail" inputmode="decimal" value="<?php echo e(number_format(max(0, $r['rest']), 2, ',', '')); ?>"></div>
                     <div><label class="field">Con-Tage</label><input type="number" name="days" min="1" value="<?php echo max(1, $d['days']); ?>"></div></div>
                 <div class="cn-row"><div><label class="field">Essen pro Tag (€)</label><input type="text" name="food" inputmode="decimal" value="25"></div>
@@ -642,14 +642,14 @@ function con_donut(array $parts, float $total): string {
                 <div class="cn-result"></div>
             </div>
             <div class="panel cn-calc" data-calc="save" data-until="<?php echo (int)($d['until'] ?? 0); ?>">
-                <div class="panel-title">🐷 Sparplan</div>
+                <div class="panel-title">Sparplan</div>
                 <div class="cn-row"><div><label class="field">Noch aufzubringen (€)</label><input type="text" name="need" inputmode="decimal" value="<?php echo e(number_format($r['to_save'] + max(0, $r['wish_open']), 2, ',', '')); ?>"></div>
                     <div><label class="field">Schon gespart (€)</label><input type="text" name="have" inputmode="decimal" value="0"></div></div>
                 <label class="field">Bis zum</label><input type="date" name="until" value="<?php echo e($con['start'] ?: date('Y-m-d', strtotime('+3 months'))); ?>">
                 <div class="cn-result"></div>
             </div>
             <div class="panel cn-calc" data-calc="fx" data-rate="<?php echo e((string)$con['fx_rate']); ?>" data-cur="<?php echo e($con['currency']); ?>">
-                <div class="panel-title">💱 Währungsrechner</div>
+                <div class="panel-title">Währungsrechner</div>
                 <div class="cn-row"><div><label class="field">Betrag</label><input type="text" name="amount" inputmode="decimal" value="100"></div>
                     <div><label class="field">Währung</label><select name="cur"><?php foreach (CON_CURRENCIES as $k => $s): if ($k === 'EUR') continue; ?><option value="<?php echo $k; ?>" <?php echo $k === $con['currency'] ? 'selected' : ''; ?>><?php echo $k; ?></option><?php endforeach; ?></select></div></div>
                 <label class="field">Kurs: 1 Fremdwährung = … € (aus den Con-Einstellungen oder eigener Wert)</label><input type="text" name="rate" inputmode="decimal" value="<?php echo e(number_format($con['currency'] !== 'EUR' ? $con['fx_rate'] : 0.92, 4, ',', '')); ?>">
@@ -657,7 +657,7 @@ function con_donut(array $parts, float $total): string {
                 <div class="cn-result"></div>
             </div>
             <div class="panel cn-calc" data-calc="bill">
-                <div class="panel-title">🧾 Rechnung teilen</div>
+                <div class="panel-title">Rechnung teilen</div>
                 <div class="cn-row"><div><label class="field">Rechnung (€)</label><input type="text" name="total" inputmode="decimal" value="84,50"></div>
                     <div><label class="field">Personen</label><input type="number" name="persons" min="1" value="<?php echo max(2, count($con['people'])); ?>"></div></div>
                 <label class="field">Trinkgeld (%)</label><input type="range" name="tip" min="0" max="25" value="10">
@@ -665,7 +665,7 @@ function con_donut(array $parts, float $total): string {
                 <button type="button" class="btn btn-sm btn-gold cn-take" data-open="expModal" data-title="Essen als Ausgabe">→ Meinen Anteil übernehmen</button>
             </div>
             <div class="panel cn-calc" data-calc="dd" data-rest="<?php echo round($r['rest'], 2); ?>" data-wish="<?php echo round($r['wish_open'], 2); ?>">
-                <div class="panel-title">🛍️ Dealers-Den-Limit</div>
+                <div class="panel-title">Dealers-Den-Limit</div>
                 <p class="muted small">Wie viel darf ich im Dealers Den ausgeben, ohne das Budget zu sprengen?</p>
                 <div class="cn-row"><div><label class="field">Rest-Budget (€)</label><input type="text" name="rest" inputmode="decimal" value="<?php echo e(number_format($r['rest'], 2, ',', '')); ?>"></div>
                     <div><label class="field">Für Essen &amp; Sonstiges zurückhalten (€)</label><input type="text" name="keep" inputmode="decimal" value="<?php echo e(number_format(25 * max(1, $d['days']), 2, ',', '')); ?>"></div></div>
@@ -678,7 +678,7 @@ function con_donut(array $parts, float $total): string {
     <section class="cn-pane" data-pane="schedule" hidden>
         <div class="tb">
             <button type="button" class="btn btn-gold" data-open="schedModal" data-title="Neuer Programmpunkt" data-fill="<?php echo tpl_fill(['id' => '', 'date' => $con['start'] ?: date('Y-m-d')]); ?>">＋ Programmpunkt</button>
-            <a class="btn" href="conplan.php?c=<?php echo e(urlencode($con['id'])); ?>&amp;export=ics" title="Zeitplan für Handy-Kalender (.ics)">📥 In Kalender-App (.ics)</a>
+            <a class="btn" href="conplan.php?c=<?php echo e(urlencode($con['id'])); ?>&amp;export=ics" title="Zeitplan für Handy-Kalender (.ics)">In Kalender-App (.ics)</a>
             <label class="vx-check"><input type="checkbox" id="onlyFav"> nur ★ Favoriten</label>
         </div>
         <?php
@@ -694,11 +694,11 @@ function con_donut(array $parts, float $total): string {
                 <?php foreach ($items as $s): ?>
                     <div class="cn-sitem<?php echo $s['fav'] ? ' fav' : ''; ?>" data-fav="<?php echo $s['fav'] ? 1 : 0; ?>">
                         <span class="cn-time"><?php echo e($s['time'] ?: 'ganztags'); ?><?php echo $s['end'] ? '<small>– ' . e($s['end']) . '</small>' : ''; ?></span>
-                        <div><b><?php echo e($s['title']); ?></b><?php if ($s['place']): ?><small>📍 <?php echo e($s['place']); ?></small><?php endif; ?>
+                        <div><b><?php echo e($s['title']); ?></b><?php if ($s['place']): ?><small><?= gn_ui('ort') ?> <?php echo e($s['place']); ?></small><?php endif; ?>
                             <?php if (trim($s['note']) !== ''): ?><div class="fmt cn-docs"><?php echo format_text($s['note']); ?></div><?php endif; ?></div>
                         <span class="acts always">
                             <?php echo tpl_button('sched_fav', $cf + ['id' => $s['id']], $s['fav'] ? '★' : '☆', $s['fav'] ? 'Favorit entfernen' : 'Als Favorit markieren', 'ic'); ?>
-                            <button type="button" class="ic" title="Bearbeiten" data-open="schedModal" data-title="Programmpunkt bearbeiten" data-fill="<?php echo tpl_fill(['id' => $s['id'], 'date' => $s['date'], 'time' => $s['time'], 'end' => $s['end'], 'title' => $s['title'], 'place' => $s['place'], 'note' => $s['note'], 'fav' => $s['fav']]); ?>">✎</button>
+                            <button type="button" class="ic" title="Bearbeiten" data-open="schedModal" data-title="Programmpunkt bearbeiten" data-fill="<?php echo tpl_fill(['id' => $s['id'], 'date' => $s['date'], 'time' => $s['time'], 'end' => $s['end'], 'title' => $s['title'], 'place' => $s['place'], 'note' => $s['note'], 'fav' => $s['fav']]); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                             <?php echo tpl_button('sched_delete', $cf + ['id' => $s['id']], '✕', 'Löschen', 'ic danger', 'Programmpunkt löschen?'); ?>
                         </span>
                     </div>
@@ -718,7 +718,7 @@ function con_donut(array $parts, float $total): string {
                 <?php foreach (array_keys(CON_PACK_TEMPLATE) as $g): ?><label class="chip"><input type="checkbox" name="groups[]" value="<?php echo e($g); ?>" <?php echo $g !== 'Fursuit' ? 'checked' : ''; ?>> <?php echo e($g); ?></label><?php endforeach; ?>
                 <button class="btn btn-sm">＋ Aus Vorlage</button>
             </form>
-            <?php echo tpl_button('pack_reset', $cf, '↺ Alle Haken weg', 'Für die Rückreise: alle Haken entfernen', 'btn btn-sm') . tpl_button('pack_clear', $cf, '🧹 Gepacktes entfernen', 'Erledigte Punkte löschen', 'btn btn-sm', 'Alle abgehakten Punkte löschen?'); ?>
+            <?php echo tpl_button('pack_reset', $cf, '↺ Alle Haken weg', 'Für die Rückreise: alle Haken entfernen', 'btn btn-sm') . tpl_button('pack_clear', $cf, 'Gepacktes entfernen', 'Erledigte Punkte löschen', 'btn btn-sm', 'Alle abgehakten Punkte löschen?'); ?>
         </div>
         <?php $groups = [];
         foreach ($con['packing'] as $p) $groups[$p['group']][] = $p; ?>
@@ -762,7 +762,7 @@ function con_donut(array $parts, float $total): string {
             <?php foreach ($wl as $w): ?>
                 <div class="cn-wish<?php echo !empty($w['bought']) ? ' bought' : ''; ?> p<?php echo (int)$w['prio']; ?>">
                     <span class="cn-prio" title="<?php echo e($prio[$w['prio']][1]); ?>"><?php echo $prio[$w['prio']][0]; ?></span>
-                    <div><b><?php echo e($w['title']); ?></b><small><?php echo e(CON_CATS[$w['cat']][0] . ' ' . ($w['shop'] ?: CON_CATS[$w['cat']][1])); ?><?php if ($w['link']): ?> · <a href="<?php echo e($w['link']); ?>" target="_blank" rel="noopener noreferrer">Link ↗</a><?php endif; ?></small>
+                    <div><b><?php echo e($w['title']); ?></b><small><?php echo gn_sym(CON_CATS[$w['cat']][0]) . ' ' . e($w['shop'] ?: CON_CATS[$w['cat']][1]); ?><?php if ($w['link']): ?> · <a href="<?php echo e($w['link']); ?>" target="_blank" rel="noopener noreferrer">Link ↗</a><?php endif; ?></small>
                         <?php if ($w['note'] !== ''): ?><small class="muted"><?php echo format_inline($w['note']); ?></small><?php endif; ?></div>
                     <b class="cn-amt"><?php echo (float)$w['price'] > 0 ? con_money((float)$w['price']) : '–'; ?></b>
                     <span class="acts always">
@@ -771,7 +771,7 @@ function con_donut(array $parts, float $total): string {
                                 <input type="hidden" name="action" value="wish_buy"><input type="hidden" name="con" value="<?php echo e($con['id']); ?>"><input type="hidden" name="id" value="<?php echo e($w['id']); ?>"><input type="hidden" name="price">
                                 <button class="btn btn-sm btn-gold" title="Gekauft – wird als Ausgabe eingetragen">✓ Gekauft</button></form>
                         <?php else: echo tpl_button('wish_unbuy', $cf + ['id' => $w['id']], '↺', 'Doch nicht gekauft (Ausgabe wird entfernt)'); endif; ?>
-                        <button type="button" class="ic" title="Bearbeiten" data-open="wishModal" data-title="Wunsch bearbeiten" data-fill="<?php echo tpl_fill(['id' => $w['id'], 'title' => $w['title'], 'shop' => $w['shop'], 'price' => number_format((float)$w['price'], 2, ',', ''), 'prio' => (string)$w['prio'], 'cat' => $w['cat'], 'link' => $w['link'], 'note' => $w['note']]); ?>">✎</button>
+                        <button type="button" class="ic" title="Bearbeiten" data-open="wishModal" data-title="Wunsch bearbeiten" data-fill="<?php echo tpl_fill(['id' => $w['id'], 'title' => $w['title'], 'shop' => $w['shop'], 'price' => number_format((float)$w['price'], 2, ',', ''), 'prio' => (string)$w['prio'], 'cat' => $w['cat'], 'link' => $w['link'], 'note' => $w['note']]); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                         <?php echo tpl_button('wish_delete', $cf + ['id' => $w['id']], '✕', 'Löschen', 'ic danger', 'Wunsch „' . $w['title'] . '“ löschen?'); ?>
                     </span>
                 </div>
@@ -822,7 +822,7 @@ function con_donut(array $parts, float $total): string {
             <div class="cn-cmp">
                 <?php foreach ($rows as $x): $c = $x['c']; $xr = $x['r']; ?>
                     <a class="cn-cmprow<?php echo $c['id'] === $con['id'] ? ' on' : ''; ?>" href="conplan.php?c=<?php echo e(urlencode($c['id'])); ?>">
-                        <span class="cn-cmpname"><?php echo e($c['icon'] . ' ' . $c['name']); ?><small><?php echo $c['start'] ? e(date('m/Y', strtotime($c['start']))) : e(CON_STATUS[$c['status']][1]); ?></small></span>
+                        <span class="cn-cmpname"><?php echo gn_sym((string)$c['icon']) . ' ' . e($c['name']); ?><small><?php echo $c['start'] ? e(date('m/Y', strtotime($c['start']))) : e(CON_STATUS[$c['status']][1]); ?></small></span>
                         <span class="cn-cmpbar">
                             <?php $l = 0; foreach ($xr['my_by_cat'] as $k => $v): $w = $v / $mxc * 100; ?><i style="left: <?php echo round($l, 2); ?>%; width: <?php echo round($w, 2); ?>%; background: <?php echo CON_CATS[$k][2]; ?>;" title="<?php echo e(CON_CATS[$k][1] . ': ' . con_money($v)); ?>"></i><?php $l += $w; endforeach; ?>
                             <?php if ($xr['budget'] > 0): ?><em style="left: <?php echo round($xr['budget'] / $mxc * 100, 2); ?>%;" title="Budget <?php echo e(con_money($xr['budget'])); ?>"></em><?php endif; ?>
@@ -839,7 +839,7 @@ function con_donut(array $parts, float $total): string {
                 <thead><tr><th>Con</th><th>Datum</th><th>Tage</th><th class="t-money">Budget</th><th class="t-money">Kosten</th><th class="t-money">Differenz</th><th>Größter Posten</th></tr></thead>
                 <tbody>
                     <?php foreach (array_reverse($rows) as $x): $c = $x['c']; $xr = $x['r']; $top = $xr['my_by_cat'] ? array_keys($xr['my_by_cat'], max($xr['my_by_cat']))[0] : null; ?>
-                        <tr><td><a href="conplan.php?c=<?php echo e(urlencode($c['id'])); ?>"><?php echo e($c['icon'] . ' ' . $c['name']); ?></a> <small class="muted"><?php echo e(CON_STATUS[$c['status']][0]); ?></small></td>
+                        <tr><td><a href="conplan.php?c=<?php echo e(urlencode($c['id'])); ?>"><?php echo gn_sym((string)$c['icon']) . ' ' . e($c['name']); ?></a> <small class="muted"><?php echo gn_sym(CON_STATUS[$c['status']][0]); ?></small></td>
                             <td><?php echo $c['start'] ? e(date('d.m.Y', strtotime($c['start']))) : '–'; ?></td><td><?php echo $xr['days']['days'] ?: '–'; ?></td>
                             <td class="t-money"><?php echo con_money($xr['budget']); ?></td><td class="t-money"><?php echo con_money($xr['my']); ?></td>
                             <td class="t-money <?php echo $xr['rest'] < 0 ? 'neg' : 'pos'; ?>"><?php echo con_money($xr['rest']); ?></td>
@@ -858,7 +858,7 @@ tpl_modal_open('conModal', 'Con bearbeiten', 'con_save', false, '640px'); ?>
     <div class="pm-row">
         <div style="width: 80px;"><label class="field">Icon</label><input type="text" name="icon" maxlength="8"></div>
         <div style="flex: 1;"><label class="field">Name *</label><input type="text" name="name" maxlength="80" required placeholder="z. B. Eurofurence 30"></div>
-        <div><label class="field">Status</label><select name="status"><?php foreach (CON_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($n); ?></option><?php endforeach; ?></select></div>
+        <div><label class="field">Status</label><select name="status"><?php foreach (CON_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo e($n); ?></option><?php endforeach; ?></select></div>
     </div>
     <div class="pm-row">
         <div style="flex: 1;"><label class="field">Beginn</label><input type="date" name="start"></div>
@@ -883,10 +883,10 @@ tpl_modal_open('expModal', 'Ausgabe', 'exp_save', false, '640px'); ?>
     <div class="pm-row">
         <div style="flex: 1;"><label class="field">Betrag *</label><input type="text" name="amount" inputmode="decimal" required></div>
         <div><label class="field">Währung</label><select name="currency"><option value="EUR">EUR €</option><?php if ($con['currency'] !== 'EUR'): ?><option value="<?php echo e($con['currency']); ?>"><?php echo e($con['currency'] . ' ' . $cur_sym); ?></option><?php endif; ?></select></div>
-        <div style="flex: 1;"><label class="field">Kategorie</label><select name="category"><?php foreach (CON_CATS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($n); ?></option><?php endforeach; ?></select></div>
+        <div style="flex: 1;"><label class="field">Kategorie</label><select name="category"><?php foreach (CON_CATS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo e($n); ?></option><?php endforeach; ?></select></div>
     </div>
     <div class="pm-row">
-        <div style="flex: 1;"><label class="field">Status</label><select name="status"><?php foreach (CON_EXP_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($n); ?></option><?php endforeach; ?></select></div>
+        <div style="flex: 1;"><label class="field">Status</label><select name="status"><?php foreach (CON_EXP_STATUS as $k => [$ic, $n]): ?><option value="<?php echo $k; ?>"><?php echo e($n); ?></option><?php endforeach; ?></select></div>
         <div style="flex: 1;"><label class="field">Datum</label><input type="date" name="date"></div>
         <div style="flex: 1;"><label class="field">Fällig am (wenn offen)</label><input type="date" name="due"></div>
     </div>
@@ -907,7 +907,7 @@ tpl_modal_open('budgetModal', 'Budget je Kategorie', 'budget_save'); ?>
     <p class="muted small">Optional: Wie viel möchtest du pro Bereich ausgeben? Die Übersicht zeigt dann, wo du drüber liegst.</p>
     <div class="cn-cbgrid">
         <?php foreach (CON_CATS as $k => [$ic, $n]): ?>
-            <label class="field"><?php echo $ic . ' ' . e($n); ?></label>
+            <label class="field"><?php echo gn_sym((string)$ic) . ' ' . e($n); ?></label>
             <input type="text" name="cb[<?php echo $k; ?>]" inputmode="decimal" value="<?php echo isset($con['cat_budgets'][$k]) ? e(number_format($con['cat_budgets'][$k], 2, ',', '')) : ''; ?>" placeholder="–">
         <?php endforeach; ?>
     </div>
@@ -934,8 +934,8 @@ tpl_modal_open('wishModal', 'Wunsch', 'wish_save'); ?>
         <div style="width: 130px;"><label class="field">Preis ca. (€)</label><input type="text" name="price" inputmode="decimal"></div>
     </div>
     <div class="pm-row">
-        <div style="flex: 1;"><label class="field">Wichtigkeit</label><select name="prio"><option value="1">🔥 Muss haben</option><option value="2">⭐ Wäre toll</option><option value="3">💭 Vielleicht</option></select></div>
-        <div style="flex: 1;"><label class="field">Kategorie</label><select name="cat"><?php foreach (['merch', 'art', 'suit', 'other'] as $k): ?><option value="<?php echo $k; ?>"><?php echo CON_CATS[$k][0] . ' ' . e(CON_CATS[$k][1]); ?></option><?php endforeach; ?></select></div>
+        <div style="flex: 1;"><label class="field">Wichtigkeit</label><select name="prio"><option value="1">Muss haben</option><option value="2">Wäre toll</option><option value="3">Vielleicht</option></select></div>
+        <div style="flex: 1;"><label class="field">Kategorie</label><select name="cat"><?php foreach (['merch', 'art', 'suit', 'other'] as $k): ?><option value="<?php echo $k; ?>"><?php echo e(CON_CATS[$k][1]); ?></option><?php endforeach; ?></select></div>
     </div>
     <label class="field">Link (Shop, Galerie)</label><input type="text" name="link" maxlength="500" inputmode="url">
     <label class="field">Notiz</label><input type="text" name="note" maxlength="300" data-format="inline">

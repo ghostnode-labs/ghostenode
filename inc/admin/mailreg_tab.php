@@ -45,7 +45,7 @@ function admin_mrg_view(?callable $domainStatus = null, ?int $adoptId = null, ?c
     $cnt = mrg_counts();
     $ds = $domainStatus ? $domainStatus() : mrg_domain_status();
     echo '<div class="grid">';
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// ✉️ GhostMail-Anträge</span></div><dl class="mrg-kv">'
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('ghostmail', 22) . ' GhostMail-Anträge</span></div><dl class="mrg-kv">'
         . '<dt>Offen</dt><dd>' . (int)$cnt['offen'] . '</dd><dt>Fehler</dt><dd>' . (int)$cnt['fehler'] . '</dd><dt>Aktiv</dt><dd>' . (int)$cnt['aktiv'] . ' · ruhend ' . (int)$cnt['ruhend'] . ' · gesperrt ' . (int)$cnt['gesperrt'] . '</dd>'
         . '<dt>Modus</dt><dd><b>' . (mrg_mode() === 'auto' ? 'automatisch' : 'Verwaltung prüft') . '</b></dd><dt>Funktion</dt><dd>' . (mrg_enabled() ? '<span class="sv-ok">an</span>' : '<span class="sv-warn">aus (Mailcow nicht eingerichtet, keine Domain oder abgeschaltet)</span>') . '</dd></dl>'
         . '<p class="muted small">Genehmigen legt das Postfach in Mailcow an (zunächst ausgeschaltet, dann Sende-Grenze, dann an). Das Passwort legt die Person selbst fest – es wird nie angezeigt oder gespeichert. Zugang zu Mailcow bleibt auf dem Server (Schlüssel nur in mailcow.env).</p></div>';
@@ -82,7 +82,7 @@ function admin_mrg_view(?callable $domainStatus = null, ?int $adoptId = null, ?c
     }
     $open = mrg_list(['offen', 'fehler']);
     echo '<div class="panel sz-xl"><div class="panel-title"><span>// Offene Anträge und Fehler (' . count($open) . ')</span></div>';
-    if (!$open) echo '<p class="muted">Nichts offen. 🎉</p>';
+    if (!$open) echo '<p class="muted">Nichts offen.</p>';
     foreach ($open as $r) {
         $id = (int)$r['id'];
         echo '<div class="mrg-row"><div><b data-no-i18n>' . $h($r['address']) . '</b> · ' . $who($r) . ' · ' . $h($d((int)$r['created'])) . ' <span class="mrg-chip">' . ($r['status'] === 'fehler' ? 'Fehler' : 'offen') . '</span>'
@@ -130,7 +130,7 @@ function mrg_me_html(array $u, ?string $msg = null): string {
     $code = fn(string $s) => '<code data-no-i18n>' . $e($s) . '</code>';
     $o = '<style>.mrg-me .mrg-chip{display:inline-block;padding:2px 8px;border:1px solid var(--border-color);font-size:.75rem}.mrg-me li{font-size:.875rem;margin:4px 0;overflow-wrap:anywhere}'
         . '.mrg-me .mrg-acts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.mrg-me .mrg-acts .btn{min-height:44px;display:inline-flex;align-items:center}</style><div class="mrg-me">';
-    $o .= '<div class="me-card"><h3>✉️ GhostMail – eigene Adresse</h3><p class="muted">Zusätzlich zu deiner automatischen Adresse kannst du ein Postfach mit selbst gewähltem Namen beantragen'
+    $o .= '<div class="me-card"><h3>' . gn_img('ghostmail', 22) . ' GhostMail – eigene Adresse</h3><p class="muted">Zusätzlich zu deiner automatischen Adresse kannst du ein Postfach mit selbst gewähltem Namen beantragen'
         . ($p['mode'] === 'auto' ? ' – es wird sofort angelegt.' : ' – die Verwaltung prüft den Antrag und du bekommst die Entscheidung als Nachricht in dein Postfach.')
         . ' Speicher ' . (int)$p['quota_mb'] . ' MB' . ($p['rl'] > 0 ? ', höchstens ' . (int)$p['rl'] . ' gesendete Mails pro Stunde' : '') . '.</p></div>';
     foreach ($p['rows'] as $r) {
@@ -145,13 +145,13 @@ function mrg_me_html(array $u, ?string $msg = null): string {
             $o .= '<p class="ok">✓ Bereit.' . ((int)$r['pw_set'] > 0 ? '' : ' <b>Lege jetzt dein Passwort fest</b> – vorher kann sich niemand anmelden.') . '</p>';
             $o .= '<div class="mrg-acts">' . ($p['urls']['sogo'] !== '' ? '<a class="btn btn-gold" href="' . $e($p['urls']['sogo']) . '" rel="noreferrer">Webmail, Kalender &amp; Kontakte öffnen</a>' : '')
                 . ($p['urls']['ui'] !== '' ? '<a class="btn" href="' . $e($p['urls']['ui']) . '" rel="noreferrer">Postfach-Einstellungen &amp; App-Passwörter</a>' : '') . '</div>';
-            $o .= '<form method="POST" class="me-card" autocomplete="off"><input type="hidden" name="tab" value="ghostmail"><input type="hidden" name="action" value="mrg_password"><input type="hidden" name="id" value="' . (int)$r['id'] . '"><h3>🔑 Passwort ' . ((int)$r['pw_set'] > 0 ? 'ändern' : 'festlegen') . '</h3>';
+            $o .= '<form method="POST" class="me-card" autocomplete="off"><input type="hidden" name="tab" value="ghostmail"><input type="hidden" name="action" value="mrg_password"><input type="hidden" name="id" value="' . (int)$r['id'] . '"><h3>' . gn_img('passwort', 22) . ' Passwort ' . ((int)$r['pw_set'] > 0 ? 'ändern' : 'festlegen') . '</h3>';
             if (($p['need_2fa'] || $p['has_2fa']) && !$p['session_2fa']) $o .= '<p class="bad">Zum Setzen des Passworts musst du mit Zwei-Faktor angemeldet sein – bitte neu anmelden.</p>';
             $o .= '<div class="me-row"><label for="mrgPw' . (int)$r['id'] . '">Neues Passwort (mindestens ' . MRG_PW_MIN . ' Zeichen)</label><input type="password" id="mrgPw' . (int)$r['id'] . '" name="pw" minlength="' . MRG_PW_MIN . '" maxlength="' . MRG_PW_MAX . '" required autocomplete="new-password"></div>'
                 . '<div class="me-row"><label for="mrgPw2' . (int)$r['id'] . '">Noch einmal</label><input type="password" id="mrgPw2' . (int)$r['id'] . '" name="pw2" minlength="' . MRG_PW_MIN . '" maxlength="' . MRG_PW_MAX . '" required autocomplete="new-password"></div>'
                 . '<p class="muted">Das Passwort geht einmal an den Mailserver und wird bei GhostNode nirgends gespeichert oder protokolliert. Für Mail-Programme und Handy kannst du in den Postfach-Einstellungen zusätzlich App-Passwörter anlegen.</p>'
                 . '<div class="me-row"><button class="btn btn-gold">Passwort speichern</button></div></form>';
-            if ($p['host'] !== '') $o .= '<details open><summary>📱 Mail-Programm einrichten</summary><ul>'
+            if ($p['host'] !== '') $o .= '<details open><summary>' . gn_img('admingeraete', 22) . ' Mail-Programm einrichten</summary><ul>'
                 . '<li>Benutzername: ' . $code((string)$r['address']) . ' · Passwort: das oben festgelegte (oder ein App-Passwort)</li>'
                 . '<li>Eingang (IMAP): ' . $code($p['host']) . ', Port ' . $code('993') . ', SSL/TLS · POP3: Port ' . $code('995') . ', SSL/TLS</li>'
                 . '<li>Ausgang (SMTP): ' . $code($p['host']) . ', Port ' . $code('587') . ' (STARTTLS) oder ' . $code('465') . ' (SSL/TLS), mit Anmeldung</li>'
@@ -162,7 +162,7 @@ function mrg_me_html(array $u, ?string $msg = null): string {
     if ($p['can_request']) {
         if ($p['block']) $o .= '<div class="me-card"><p class="bad">' . $e($p['block']) . '</p></div>';
         else {
-            $o .= '<form method="POST" class="me-card"><input type="hidden" name="tab" value="ghostmail"><input type="hidden" name="action" value="mrg_request"><h3>📝 Postfach beantragen</h3>'
+            $o .= '<form method="POST" class="me-card"><input type="hidden" name="tab" value="ghostmail"><input type="hidden" name="action" value="mrg_request"><h3>' . gn_img('ghostpad', 22) . ' Postfach beantragen</h3>'
                 . '<div class="me-row"><label for="mrgName">Name vor dem @ (' . MRG_LOCAL_MIN . '–' . MRG_LOCAL_MAX . ' Zeichen: a–z, 0–9, . _ -)</label><input type="text" id="mrgName" name="name" minlength="' . MRG_LOCAL_MIN . '" maxlength="' . MRG_LOCAL_MAX . '" required autocomplete="off" autocapitalize="none" spellcheck="false" pattern="[a-z0-9]+([._-][a-z0-9]+)*" data-no-i18n></div>'
                 . '<div class="me-row"><label for="mrgDomain">Domain</label><select id="mrgDomain" name="domain">';
             foreach ($p['domains'] as $d) $o .= '<option value="' . $e($d) . '" data-no-i18n>@' . $e($d) . '</option>';

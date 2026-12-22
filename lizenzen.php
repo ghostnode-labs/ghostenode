@@ -21,7 +21,7 @@ $repo = 'https://github.com/ghostnode-labs/ghostenode';
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quellen &amp; Lizenzen · GhostNode</title>
-<?= emoji_favicon('📜') ?>
+<?= emoji_favicon('changelog') ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .lz-page { padding-block: 24px 60px; line-height: 1.55; overflow-wrap: anywhere; }
@@ -58,7 +58,7 @@ $repo = 'https://github.com/ghostnode-labs/ghostenode';
 </head>
 <body>
 <main id="main" class="wrapper lz-page">
-    <h1>📜 Quellen &amp; Lizenzen</h1>
+    <h1>Quellen &amp; Lizenzen</h1>
     <p>GhostNode steht unter der <strong>AGPL-3.0-only</strong>; den <a href="<?= e($repo) ?>" rel="noopener" target="_blank">Quellcode</a> findest du öffentlich. Alles, was wir von anderen übernehmen, steht hier mit Herkunft und Lizenz – nichts davon geben wir als eigene Arbeit aus.</p>
     <div class="lz-bar" id="lz-bar" hidden>
         <label for="lz-q" class="sr-only">Liste durchsuchen</label>
@@ -66,14 +66,14 @@ $repo = 'https://github.com/ghostnode-labs/ghostenode';
         <div class="lz-chips" role="group" aria-label="Art filtern">
             <button type="button" data-kind="" aria-pressed="true">Alle (<?= (int)$total ?>)</button>
             <?php foreach (LZ_KINDS as $k => [$ico, $title]): if (!$groups[$k] && $k !== 'code') continue; ?>
-            <button type="button" data-kind="<?= e($k) ?>" aria-pressed="false"><?= e($ico . ' ' . $title) ?></button>
+            <button type="button" data-kind="<?= e($k) ?>" aria-pressed="false"><?= gn_sym((string)$ico) . ' ' . e($title) ?></button>
             <?php endforeach; ?>
         </div>
     </div>
     <div id="lz-grid">
         <?php foreach (LZ_KINDS as $k => [$ico, $title, $intro]): $list = $groups[$k]; if (!$list && $k !== 'code') continue; ?>
         <div class="lz-group" data-kind="<?= e($k) ?>">
-        <h2><?= e($ico . ' ' . $title) ?></h2>
+        <h2><?= gn_sym((string)$ico) . ' ' . e($title) ?></h2>
         <p><?= e($intro) ?></p>
         <?php if (!$list): ?><p class="lz-empty">Noch keine Einträge – kommt mit GhostCommunity (Teile aus Mastodon und Pixelfed, AGPL-3.0).</p><?php endif; ?>
         <div class="lz-grid nx-masonry">
@@ -82,21 +82,21 @@ $repo = 'https://github.com/ghostnode-labs/ghostenode';
             $hay = mb_strtolower(lz_public_text($e) . ' ' . ($e['where'] ?? ''));
             $note = trim((string)($e['note'] ?? ''));
             $lnote = trim((string)($e['licence_note'] ?? '')); ?>
-        <section class="<?= count($list) === 1 ? 'sz-xl' : 'sz-m' ?> lz-card" data-kind="<?= e($k) ?>" data-hay="<?= e($hay) ?>">
-            <h3 translate="no"><?= e((string)$e['name']) ?></h3>
+        <section class="<?= count($list) === 1 ? 'sz-xl' : 'sz-m' ?> lz-card" data-kind="<?= e($k) ?>" data-hay="<?= gn_klar(e($hay)) ?>">
+            <h3 translate="no"><?= gn_klar(e((string)$e['name'])) ?></h3>
             <span class="lz-badge" translate="no"><?= e((string)($e['licence'] ?? '')) ?></span>
             <p class="lz-meta"><?php
                 $bits = [];
                 if (!empty($e['version'])) $bits[] = 'Version ' . $e['version'];
                 if (!empty($e['copyright'])) $bits[] = '© ' . $e['copyright'];
                 if (!empty($e['date'])) $bits[] = 'Stand ' . $e['date'];
-                echo e(implode(' · ', $bits)); ?></p>
-            <p class="lz-meta">Genutzt für / in: <?= e((string)($e['where'] ?? '')) ?></p>
+                echo gn_klar(e(implode(' · ', $bits))); ?></p>
+            <p class="lz-meta">Genutzt für / in: <?= gn_klar(e((string)($e['where'] ?? ''))) ?></p>
             <?php if ($src !== ''): ?><a class="lz-link" href="<?= e($src) ?>" rel="noopener noreferrer" target="_blank">Quelle ↗</a><?php endif; ?>
             <?php if ($note !== '' || $lnote !== ''): ?>
             <details><summary>Einzelheiten</summary>
-                <?php if ($note !== ''): ?><p><?= e($note) ?></p><?php endif; ?>
-                <?php if ($lnote !== ''): ?><p><strong>Lizenz:</strong> <?= e($lnote) ?></p><?php endif; ?>
+                <?php if ($note !== ''): ?><p><?= gn_klar(e($note)) ?></p><?php endif; ?>
+                <?php if ($lnote !== ''): ?><p><strong>Lizenz:</strong> <?= gn_klar(e($lnote)) ?></p><?php endif; ?>
             </details>
             <?php endif; ?>
         </section>

@@ -30,7 +30,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     } else {
         try {
             pwl_redeem($tok, (string)($_POST['password'] ?? ''), (string)($_POST['password2'] ?? ''));
-            header('Location: admin.php?msg=' . rawurlencode('🔑 Neues Passwort gesetzt – alle Geräte wurden abgemeldet. Bitte melde dich jetzt an' . ' (eine eingerichtete Zwei-Faktor-Anmeldung gilt weiter).'));
+            header('Location: admin.php?msg=' . rawurlencode('Neues Passwort gesetzt – alle Geräte wurden abgemeldet. Bitte melde dich jetzt an' . ' (eine eingerichtete Zwei-Faktor-Anmeldung gilt weiter).'));
             exit;
         } catch (PwlError $e) {
             $err = $e->getMessage();
@@ -47,7 +47,7 @@ $pol = password_policy();
 <title>Neues Passwort · GhostNode</title>
 <meta name="robots" content="noindex">
 <meta name="referrer" content="same-origin">
-<?php echo emoji_favicon('🔑'); ?>
+<?php echo emoji_favicon('passwort'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/hig.css">
 <style>
@@ -71,7 +71,7 @@ body.pwn{padding:0;display:block}
 <main class="wrapper pwn-wrap" id="main">
 <div class="pwn-grid nx-masonry">
 <?php if ($err !== ''): ?><div class="pwn-card sz-xl pwn-msg" role="alert"><?php echo e($err); ?></div><?php endif; ?>
-<section class="pwn-card sz-m"><h1>🔑 Neues Passwort setzen</h1>
+<section class="pwn-card sz-m"><h1>Neues Passwort setzen</h1>
     <p class="pwn-muted" style="margin:0">Mit diesem Einmal-Link setzt du ein neues Passwort für deine GhostID. Der Link gilt 24 Stunden und nur einmal.
     Danach werden alle Geräte abgemeldet; eine eingerichtete Zwei-Faktor-Anmeldung bleibt bestehen und wird beim nächsten Login verlangt.</p>
     <p class="pwn-miss pwn-muted" id="pwnMiss" hidden>Im Link fehlt der Code. Bitte öffne den Link aus der Nachricht vollständig – oder bitte einen Admin um einen neuen.</p>

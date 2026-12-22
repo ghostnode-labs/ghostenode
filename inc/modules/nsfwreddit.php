@@ -174,10 +174,10 @@ function nsfw_reddit_search(array $P, string $q, string $rating, int $page, int 
         $n = nsfw_reddit_sub_name($q);
         if ($n === '') throw new NsfwError('Ungültiger Subreddit-Name.');
         $subs = array_values(array_filter($cfg['subs'], fn($s) => strcasecmp($s['name'], $n) === 0));
-        if (!$subs) throw new NsfwError('r/' . $n . ' steht nicht in deiner Liste – unter ⚙ Einstellungen → Reddit hinzufügen.');
+        if (!$subs) throw new NsfwError('r/' . $n . ' steht nicht in deiner Liste – unter Einstellungen → Reddit hinzufügen.');
     } else {
         $subs = array_slice($cfg['subs'], 0, NSFW_REDDIT_MIX_SUBS);
-        if (!$subs) throw new NsfwError('Noch keine Subreddits – unter ⚙ Einstellungen → Reddit hinzufügen.');
+        if (!$subs) throw new NsfwError('Noch keine Subreddits – unter Einstellungen → Reddit hinzufügen.');
     }
     $adult = $rating !== 'safe';
     $all = []; $notes = []; $errors = []; $hidden = 0;

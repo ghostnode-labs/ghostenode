@@ -186,7 +186,7 @@ function a94_rules(): array {
     return [
         ['🔞', 'Nur Erwachsene', 'Der 18+-Bereich ist nur für Personen mit „Verified 18+“ (VRChat-Altersverifizierung, auf dem eigenen GhostNode-Profil bestätigt). Keine Ausnahmen, keine geteilten Konten.'],
         ['🤝', 'Einverständnis zuerst', 'Frag vorher, frag nach, respektiere ein Nein. Einverständnis gilt für genau diese Situation und kann jederzeit zurückgenommen werden – auch mitten in einer Szene.'],
-        ['🚦', 'Grenzen & Ampel', 'Grenzen werden vorher abgesprochen und nie „ausgetestet“. 🟢 weiter · 🟡 langsamer · 🔴 sofort Stopp. Ein Safeword beendet alles, ohne Diskussion.'],
+        ['🚦', 'Grenzen & Ampel', 'Grenzen werden vorher abgesprochen und nie „ausgetestet“. Grün = weiter · Gelb = langsamer · Rot = sofort Stopp. Ein Safeword beendet alles, ohne Diskussion.'],
         ['🎮', 'Fernsteuerung & Spielzeug', 'Steuere nur, wer dich ausdrücklich auf die Freigabeliste gesetzt hat. Die Grenzen der anderen Person gelten immer; Stopp und Panik gehen vor.'],
         ['🕶', 'Privatsphäre', 'Keine Aufnahmen, Screenshots oder Weitergabe ohne Zustimmung aller Beteiligten. Teile keine echten Namen, Adressen oder Kontaktdaten anderer.'],
         ['🚫', 'Absolut verboten', 'Jede Darstellung oder Andeutung Minderjähriger (auch „junge“ Avatare in sexuellem Zusammenhang), Druck, Erpressung, Belästigung, Hassrede, Gewalt ohne ausdrückliches Einverständnis, illegale Inhalte.'],

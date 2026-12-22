@@ -42,15 +42,15 @@
 
     // ---------- Bereich „Meins“ ----------
     const mine = $('#idxMine');
-    const chip = t => '<a class="mine-chip' + (t.locked ? ' locked' : '') + '" href="' + esc(t.href) + '" data-mine="' + esc(t.id) + '"><span>' + esc(t.icon) + '</span>' + esc(t.title) + '</a>';
+    const chip = t => '<a class="mine-chip' + (t.locked ? ' locked' : '') + '" href="' + esc(t.href) + '" data-mine="' + esc(t.id) + '"><span>' + gnSym(t.icon) + '</span>' + esc(t.title) + '</a>';
     const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'gerade' : m < 60 ? 'vor ' + m + ' min' : m < 1440 ? 'vor ' + Math.round(m / 60) + ' Std.' : 'vor ' + Math.round(m / 1440) + ' Tg.'; };
     function paintMine() {
         if (!mine) return;
         const p = pins.map(id => byId[id]).filter(Boolean), r = recent.filter(x => !pins.includes(x.id)).slice(0, 6);
         if (!p.length && !r.length) { mine.innerHTML = ''; return; }
         mine.innerHTML = '<section class="mine">'
-            + (p.length ? '<div class="mine-row"><span class="mine-label">⭐ Angeheftet</span><div class="mine-chips" id="minePins">' + p.map(chip).join('') + '</div></div>' : '')
-            + (r.length ? '<div class="mine-row"><span class="mine-label">🕘 Zuletzt</span><div class="mine-chips">' + r.map(x => chip(byId[x.id]).replace('</a>', '<small>' + ago(x.at) + '</small></a>')).join('') + '</div><button type="button" class="mine-clear" data-clear-recent title="Verlauf leeren">✕</button></div>' : '')
+            + (p.length ? '<div class="mine-row"><span class="mine-label">Angeheftet</span><div class="mine-chips" id="minePins">' + p.map(chip).join('') + '</div></div>' : '')
+            + (r.length ? '<div class="mine-row"><span class="mine-label">Zuletzt</span><div class="mine-chips">' + r.map(x => chip(byId[x.id]).replace('</a>', '<small>' + ago(x.at) + '</small></a>')).join('') + '</div><button type="button" class="mine-clear" data-clear-recent title="Verlauf leeren">✕</button></div>' : '')
             + '</section>';
         // Angeheftete per Ziehen sortieren
         const box = $('#minePins'); let drag = null;
@@ -90,7 +90,7 @@
     if (secs) {
         const bar = document.createElement('div');
         bar.className = 'view-bar';
-        bar.innerHTML = '<span>Ansicht</span><button type="button" data-view="tiles">▦ Kacheln</button><button type="button" data-view="compact">☰ Kompakt</button>'
+        bar.innerHTML = '<span>Ansicht</span><button type="button" data-view="tiles">▦ Kacheln</button><button type="button" data-view="compact">Kompakt</button>'
             + '<button type="button" data-allcats title="Alle Bereiche auf-/zuklappen">⇕</button>';
         secs.parentNode.insertBefore(bar, secs);
         const setView = v => { document.body.classList.toggle('view-compact', v === 'compact'); $$('[data-view]', bar).forEach(b => b.classList.toggle('on', b.dataset.view === v)); save('view', v); };

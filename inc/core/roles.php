@@ -32,18 +32,18 @@ const ROLE_GUEST_SAFE_PERMS = ['calendar.private'];
  * was eine Rolle schon hatte, bleibt an (die Rechte liegen weiter in role_permissions – der Reiter ist nur eine eigene Ansicht).
  */
 const ROLE_ACCESS_PERMS = [
-    'chat.access'     => ['💬 GhostChat', 'Matrix-Chat chat.<domain>: anmelden, Räumen beitreten, schreiben'],
-    'chat.create'     => ['💬 GhostChat: Räume erstellen', 'Räume und Spaces in GhostChat anlegen (Direktnachrichten gehen auch ohne) – schaltet nur die Besitzerin je Rolle an'],
-    'pixelfed.access' => ['📸 GhostPictures', 'Pixelfed pixel.<domain>: mit der GhostID anmelden (jugendfrei)'],
-    'social.access'   => ['🐘 GhostSocials', 'Mastodon social.<domain>: mit der GhostID anmelden'],
-    'cloud.access'    => ['☁️ GhostCloud', 'Nextcloud cloud.<domain>: Dateien, Kalender, Kontakte'],
-    'docs.access'     => ['📝 GhostPad', 'Dokumente (CryptPad) docs.<domain>: Ende-zu-Ende-verschlüsselt'],
-    'panel.access'    => ['🎮 GhostServers', 'Gameserver-Panel (Pelican) panel.<domain> + Widget „Gameserver“'],
-    'mail.webmail'    => ['🌐 GhostMail (Webmail)', 'Postfach unter mail.<domain> mit „Mit GhostNode anmelden“'],
-    'mail.send'       => ['📧 Mails senden', 'aus dem Postfach nach außen schreiben (Grenzen je Tag)'],
-    'vrcx.access'     => ['🔗 VRC Nexus Web', 'eigenes VRChat-Konto im Web verbinden'],
-    'community.use'   => ['🫂 GhostCommunity', 'GhostProfile, Folgen, Gemerkt, Blockieren, Clubs & Events mit der GhostID – ohne VRChat, nie 18+'],
-    'media.browse'    => ['🖼 Medien', 'Favoriten, gespeicherte Suchen und Listen in medien.php'],
+    'chat.access'     => ['GhostChat', 'Matrix-Chat chat.<domain>: anmelden, Räumen beitreten, schreiben'],
+    'chat.create'     => ['GhostChat: Räume erstellen', 'Räume und Spaces in GhostChat anlegen (Direktnachrichten gehen auch ohne) – schaltet nur die Besitzerin je Rolle an'],
+    'pixelfed.access' => ['GhostPictures', 'Pixelfed pixel.<domain>: mit der GhostID anmelden (jugendfrei)'],
+    'social.access'   => ['GhostSocials', 'Mastodon social.<domain>: mit der GhostID anmelden'],
+    'cloud.access'    => ['GhostCloud', 'Nextcloud cloud.<domain>: Dateien, Kalender, Kontakte'],
+    'docs.access'     => ['GhostPad', 'Dokumente (CryptPad) docs.<domain>: Ende-zu-Ende-verschlüsselt'],
+    'panel.access'    => ['GhostServers', 'Gameserver-Panel (Pelican) panel.<domain> + Widget „Gameserver“'],
+    'mail.webmail'    => ['GhostMail (Webmail)', 'Postfach unter mail.<domain> mit „Mit GhostNode anmelden“'],
+    'mail.send'       => ['Mails senden', 'aus dem Postfach nach außen schreiben (Grenzen je Tag)'],
+    'vrcx.access'     => ['VRC Nexus Web', 'eigenes VRChat-Konto im Web verbinden'],
+    'community.use'   => ['GhostCommunity', 'GhostProfile, Folgen, Gemerkt, Blockieren, Clubs & Events mit der GhostID – ohne VRChat, nie 18+'],
+    'media.browse'    => ['Medien', 'Favoriten, gespeicherte Suchen und Listen in medien.php'],
 ];
 /**
  * Rechte, die NIE automatisch kommen – weder über Systemrollen (Admin, SuperAdmin) noch über den RootAdmin-Status (bewusste Ausnahme von
@@ -96,15 +96,15 @@ const ROLE_PERM_TITLES = [
     'tutorials.review' => 'Tutorials prüfen', 'spaces.manage' => 'Community-Räume', 'automod.review' => 'Auto-Moderation prüfen',
     'avatars.moderate' => 'Profilbilder moderieren', 'upload.moderate' => 'Uploads moderieren', 'automod.manage' => 'Auto-Moderation einstellen', 'mail.send' => 'Mails senden',
     'mail.webmail' => 'Webmail', 'mail.admin' => 'Admin-Postfach', 'bans.manage' => 'Banne & Sperren', 'status.manage' => 'Status-Hinweise',
-    'instagram.manage' => 'Instagram', 'rules.manage' => '📜 Regeln', 'gameserver.approve' => 'Gameserver-Anträge', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud', 'pixelfed.access' => 'GhostPictures (Pixelfed)', 'chat.access' => '💬 GhostChat', 'chat.create' => '💬 GhostChat: Räume erstellen', 'gamehub.moderate' => 'GhostGames moderieren', 'movie.manage' => 'GhostMovie verwalten',
-    'darkroom.access' => '🔞 Darkroom',
-    'chat18.moderate' => '🔞 GhostStrip Chat moderieren',
-    'ghost18.use' => '🔞 Ghost18',
-    'ghost18.vault_dauerauf' => '🔞 Ghost18: Tresor dauerhaft offen',
-    'adult.moderate' => '🔞 18+-Moderator',
+    'instagram.manage' => 'Instagram', 'rules.manage' => 'Regeln', 'gameserver.approve' => 'Gameserver-Anträge', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud', 'pixelfed.access' => 'GhostPictures (Pixelfed)', 'chat.access' => 'GhostChat', 'chat.create' => 'GhostChat: Räume erstellen', 'gamehub.moderate' => 'GhostGames moderieren', 'movie.manage' => 'GhostMovie verwalten',
+    'darkroom.access' => '18+ Darkroom',
+    'chat18.moderate' => '18+ GhostStrip Chat moderieren',
+    'ghost18.use' => 'Ghost18',
+    'ghost18.vault_dauerauf' => 'Ghost18: Tresor dauerhaft offen',
+    'adult.moderate' => '18+-Moderator',
     'debug.panel' => 'Debug-Leiste', 'debug.perm_explain' => 'Warum erlaubt/verboten?', 'debug.preview_any' => 'Ansicht als jede Rolle', 'debug.log_view' => 'Fehlerprotokoll lesen',
     'debug.mail_preview' => 'Mail-Vorschau', 'debug.cache_clear' => 'Zwischenspeicher leeren', 'debug.flags' => 'Schalter ansehen',
-    'zentrale.vpn_pflicht' => '🛡 GhostVPN-Pflicht (Zentrale)',
+    'zentrale.vpn_pflicht' => 'GhostVPN-Pflicht (Zentrale)',
 ];
 
 class RoleDenied extends InvalidArgumentException {}
@@ -431,10 +431,10 @@ function roles_public_badges(array $rows): array {
  */
 function roles_badges_html(array $rows, int $max = 4, int $uid = 0): string {
     $h = '';
-    if ($uid > 0 && $uid === roles_owner_id()) $h .= '<span class="rl-badge rl-owner" title="Besitzerin der Webseite (keine Rolle)"><span aria-hidden="true">👑</span> Besitzerin</span>';
+    if ($uid > 0 && $uid === roles_owner_id()) $h .= '<span class="rl-badge rl-owner" title="Besitzerin der Webseite (keine Rolle)"><span aria-hidden="true">' . gn_ui('krone') . '</span> Besitzerin</span>';
     $all = roles_public_badges($rows);
     foreach (array_slice($all, 0, $max) as $b)
-        $h .= '<span class="rl-badge" data-no-i18n style="--rc: ' . e(roles_color_fix($b['color'])[0]) . ';">' . ($b['icon'] !== '' ? '<span aria-hidden="true">' . e($b['icon']) . '</span> ' : '') . e($b['name']) . '</span>';
+        $h .= '<span class="rl-badge" data-no-i18n style="--rc: ' . e(roles_color_fix($b['color'])[0]) . ';">' . ($b['icon'] !== '' ? '<span aria-hidden="true">' . gn_sym((string)$b['icon']) . '</span> ' : '') . e($b['name']) . '</span>';
     if (count($all) > $max) $h .= '<span class="rl-badge rl-more" title="' . e(implode(', ', array_map(fn($b) => $b['name'], array_slice($all, $max)))) . '">+' . (count($all) - $max) . '</span>';
     return $h === '' ? '' : '<span class="rl-badges">' . $h . '</span>';
 }
@@ -464,8 +464,8 @@ function user_rank(array $u): array {
     $r = ['label' => (string)($u['role_name'] ?? ''), 'color' => (string)($u['role_color'] ?? ''), 'kind' => 'role'];
     try {
         $rows = isset($u['roles']) && is_array($u['roles']) ? $u['roles'] : ($uid > 0 ? roles_user_rows($uid) : []);
-        if ($uid > 0 && roles_is_real_owner($u)) { [$pn, $pc, $pi] = roles_pseudo_style('owner'); $r = ['label' => trim($pi . ' ' . $pn), 'color' => $pc, 'kind' => 'owner']; }
-        elseif ($uid > 0 && roles_is_superuser($u)) { [$pn, $pc, $pi] = roles_pseudo_style('root'); $r = ['label' => trim($pi . ' ' . $pn), 'color' => $pc, 'kind' => 'root']; }
+        if ($uid > 0 && roles_is_real_owner($u)) { [$pn, $pc, $pi] = roles_pseudo_style('owner'); $r = ['label' => $pn, 'icon' => $pi, 'color' => $pc, 'kind' => 'owner']; }
+        elseif ($uid > 0 && roles_is_superuser($u)) { [$pn, $pc, $pi] = roles_pseudo_style('root'); $r = ['label' => $pn, 'icon' => $pi, 'color' => $pc, 'kind' => 'root']; }
         else {
             $sup = null; foreach ($rows as $row) if (role_is_super($row)) { $sup = $row; break; }
             if ($sup) $r = ['label' => (string)$sup['name'], 'color' => (string)$sup['color'], 'kind' => 'super'];

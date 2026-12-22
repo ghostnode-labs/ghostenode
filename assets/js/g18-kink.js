@@ -237,7 +237,7 @@
             return list.reduce(function (p, s) {
                 return p.then(function () { return C.shareOpen(s.data, s.kind, priv, myPub, s.pub); }).then(function (d) {
                     var items = d && d.items && typeof d.items === 'object' ? d.items : {};
-                    out.appendChild(el('li', { class: 'g18-small' }, s.kind === 'paar' ? '💞 Für dich als Paar' : '👥 Für Freunde'));
+                    out.appendChild(el('li', { class: 'g18-small' }, s.kind === 'paar' ? 'Für dich als Paar' : 'Für Freunde'));
                     Object.keys(items).forEach(function (id) {
                         if (!names[id]) return;   // unbekannt oder 18++ ohne 18++: nicht anzeigen
                         if (s.kind !== 'paar' && (items[id] || {}).l === 'nein') return;   // harte Grenzen nur aus dem Paar-Block (ältere Blöcke)
@@ -247,7 +247,7 @@
                         li.appendChild(el('span', { class: 'g18-small' }, (lv.roles || {})[e.r] || ''));
                         out.appendChild(li);
                     });
-                    (Array.isArray(d.limits) ? d.limits : []).slice(0, 50).forEach(function (t) { var li = el('li'); li.appendChild(el('span', { class: 'g18-chip g18-warn' }, '⛔')); li.appendChild(el('span', { 'data-no-i18n': '' }, String(t).slice(0, 60))); out.appendChild(li); });
+                    (Array.isArray(d.limits) ? d.limits : []).slice(0, 50).forEach(function (t) { var li = el('li'); li.appendChild(el('span', { class: 'g18-chip g18-warn' }, 'Nein')); li.appendChild(el('span', { 'data-no-i18n': '' }, String(t).slice(0, 60))); out.appendChild(li); });
                 }, function () { out.appendChild(el('li', { class: 'g18-small' }, 'Ein Block ist nicht lesbar (Schlüssel gewechselt) – er erscheint wieder, sobald die Person neu speichert.')); });
             }, Promise.resolve()).then(function () { return C.fp(list[0].pub); }).then(function (f) { L.say('Entschlüsselt. Schlüssel der Person: ' + fpShow(f) + ' (zum Vergleichen mit ihr).'); });
         }, false);

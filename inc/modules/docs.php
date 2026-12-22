@@ -28,7 +28,7 @@ const DOCS_TYPES = [
     'slide'        => ['🎞️', 'Markdown-Folien', false],
 ];
 /** Schnellknöpfe im Widget: Art (Pfad in DOCS_TYPES) => Beschriftung. Nur Arten, die dieser Server anbietet (Tabelle braucht den Office-Teil). */
-const DOCS_QUICK = ['kanban' => '🗂️ Neues Board (Kanban)', 'pad' => '📝 Neues Dokument', 'sheet' => '📊 Neue Tabelle', 'form' => '📋 Neues Formular'];
+const DOCS_QUICK = ['kanban' => 'Neues Board (Kanban)', 'pad' => 'Neues Dokument', 'sheet' => 'Neue Tabelle', 'form' => 'Neues Formular'];
 /**
  * Vorlagen zum Herunterladen: Dateiname => Anzeigename; liegen auf https://<docs-host>/customize/vorlagen/<Dateiname> (Ordner „customize“ von CryptPad,
  * gepflegt von „ghostnode docs“). Die Namen sind Platzhalter, bis die Dateien feststehen – hier ist die einzige Stelle zum Anpassen.
@@ -60,15 +60,15 @@ function docs_widget_html(?array $u, ?string $base = null): string {
     $a = fn(string $path, string $inner, string $cls, string $label) => '<a class="' . $cls . '" href="' . e($base . $path) . '" target="_blank" rel="noopener noreferrer" aria-label="' . e($label) . ' (neuer Tab)">' . $inner . '</a>';
     $types = docs_types();
     $h = '<div class="docs-quick" role="list" aria-label="Schnell anlegen">';
-    foreach (DOCS_QUICK as $path => $label) if (isset($types[$path])) $h .= '<span role="listitem">' . $a($path . '/', e($label), 'btn btn-sm docs-q', trim(preg_replace('/^\S+\s/u', '', $label))) . '</span>';
+    foreach (DOCS_QUICK as $path => $label) if (isset($types[$path])) $h .= '<span role="listitem">' . $a($path . '/', e($label), 'btn btn-sm docs-q', $label) . '</span>';
     $h .= '</div><div class="docs-new" role="list">';
-    foreach (docs_types() as $path => [$icon, $name]) $h .= '<span role="listitem">' . $a($path . '/', '<i aria-hidden="true">' . e($icon) . '</i><span>' . e($name) . '</span>', 'docs-type', 'Neu: ' . $name) . '</span>';
+    foreach (docs_types() as $path => [$icon, $name]) $h .= '<span role="listitem">' . $a($path . '/', '<i aria-hidden="true">' . gn_sym((string)$icon) . '</i><span>' . e($name) . '</span>', 'docs-type', 'Neu: ' . $name) . '</span>';
     $h .= '</div>';
     $h .= '<h4 class="docs-sub">Vorlagen</h4><ul class="docs-tpl">';
-    foreach (DOCS_TEMPLATES as $file => $name) $h .= '<li><a href="' . e($base . DOCS_TEMPLATES_PATH . rawurlencode($file)) . '" download target="_blank" rel="noopener noreferrer" aria-label="Vorlage ' . e($name) . ' herunterladen">⬇ ' . e($name) . '</a></li>';
+    foreach (DOCS_TEMPLATES as $file => $name) $h .= '<li><a href="' . e($base . DOCS_TEMPLATES_PATH . rawurlencode($file)) . '" download target="_blank" rel="noopener noreferrer" aria-label="Vorlage ' . e($name) . ' herunterladen">' . e($name) . '</a></li>';
     $h .= '</ul><p class="docs-hint">Vorlage herunterladen, neues Dokument öffnen, dort „Datei ▸ Importieren“ wählen.</p>';
-    $h .= '<div class="docs-foot">' . $a('drive/', '📁 Meine Dokumente ↗', 'btn btn-sm btn-gold', 'Meine Dokumente') . '</div>'
-        . '<p class="docs-hint">🔒 Ende-zu-Ende-verschlüsselt: Inhalte werden in deinem Browser verschlüsselt – GhostNode kann sie nicht lesen. '
+    $h .= '<div class="docs-foot">' . $a('drive/', 'Meine Dokumente ↗', 'btn btn-sm btn-gold', 'Meine Dokumente') . '</div>'
+        . '<p class="docs-hint">Ende-zu-Ende-verschlüsselt: Inhalte werden in deinem Browser verschlüsselt – GhostNode kann sie nicht lesen. '
         . 'Beim ersten Mal legst du dafür ein eigenes CryptPad-Passwort fest. Vergisst du es, sind die Dokumente verloren – niemand kann sie wiederherstellen.</p>';
     return $h;
 }

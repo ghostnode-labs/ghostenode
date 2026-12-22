@@ -183,7 +183,7 @@ t(array_column($tg['clubs'], 'name') === ['Fotoclub'] && array_column($tg['event
 $ea = al_create($w($D), ['kind' => 'event', 'event' => $ev]);
 t(al_targets($w($D))['events'] === [], 'Event mit Foto-Wand nicht mehr in der Auswahl');
 $eid = (int)$ea['id'];
-t($ea['album']['name'] === '📸 Sommerfest' && $ea['album']['open_until'] === $now - 3600 + 30 * 86400 && $ea['album']['upload'], 'Foto-Wand: Name vom Event, 30 Tage nach dem Ende offen');
+t($ea['album']['name'] === 'Sommerfest' && $ea['album']['open_until'] === $now - 3600 + 30 * 86400 && $ea['album']['upload'], 'Foto-Wand: Name vom Event, 30 Tage nach dem Ende offen');
 t(err(fn() => al_create($w($D), ['kind' => 'event', 'event' => $ev]), 'schon'), 'Je Event höchstens eine Foto-Wand');
 t(array_column(al_members($w($A), $eid)['members'], 'vrc_id') === [$A, $D, $E], 'Foto-Wand: Mitglieder = Zusagen + Leitung (nicht „vielleicht“)');
 t(err(fn() => al_photos($w($B), $eid), 'Nur für Mitglieder'), '„Vielleicht“ sieht die Foto-Wand nicht');

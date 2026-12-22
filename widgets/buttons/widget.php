@@ -9,7 +9,7 @@ return [
     'size' => 'm',
     'settings' => [
         'buttons' => ['label' => 'Knöpfe (eine Zeile je Knopf: Emoji | Name | Ziel)', 'type' => 'textarea',
-            'default' => "🥽 | VRC Nexus | nexus.php\n📅 | Kalender | calendar.php\n📜 | Changelog | changelog.php\n🗺 | Roadmap | Roadmap.php\n💬 | Discord | https://discord.com/app"],
+            'default' => "| VRC Nexus | nexus.php\n| Kalender | calendar.php\n| Changelog | changelog.php\n| Roadmap | Roadmap.php\n| Discord | https://discord.com/app"],
         'cols' => ['label' => 'Knöpfe pro Zeile', 'type' => 'select', 'default' => '4', 'options' => ['2' => '2', '3' => '3', '4' => '4', '5' => '5', '6' => '6']],
         'newtab' => ['label' => 'https-Ziele in neuem Tab', 'type' => 'checkbox', 'default' => true],
     ],
@@ -25,6 +25,6 @@ return [
             $h .= '<a class="kb-b" href="' . e($url) . '"' . ($ext && $w->cfg['newtab'] ? ' target="_blank" rel="noopener noreferrer"' : '') . '><i>' . e(mb_substr($p[0] ?: '🔗', 0, 4)) . '</i><span>' . e(mb_substr($p[1], 0, 30)) . '</span></a>';
             if (++$n >= 30) break;
         }
-        return $n ? $h . '</div>' : '<p class="muted">Noch keine Knöpfe – im Bearbeiten-Modus über ⚙ eintragen.</p>';
+        return $n ? $h . '</div>' : '<p class="muted">Noch keine Knöpfe – im Bearbeiten-Modus über eintragen.</p>';
     },
 ];

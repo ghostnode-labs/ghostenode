@@ -62,7 +62,7 @@ $v = static fn(string $f) => (int)@filemtime(__DIR__ . '/' . $f);
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?= e(mb_strtoupper($dash['title'])) ?> · GHOST NODE</title>
-<?php echo emoji_favicon('📣'); ?>
+<?php echo emoji_favicon('socialbot'); ?>
 <link rel="stylesheet" href="assets/css/hud.css?v=<?= $v('assets/css/hud.css') ?>">
 <link rel="stylesheet" href="assets/css/admin.css?v=<?= $v('assets/css/admin.css') ?>">
 <script src="assets/js/socialbot.js?v=<?= $v('assets/js/socialbot.js') ?>" defer></script>
@@ -70,11 +70,11 @@ $v = static fn(string $f) => (int)@filemtime(__DIR__ . '/' . $f);
 <body class="sb-page">
 <?php auth_corner(); ?>
 <div class="wrapper sb-wrap" data-nxm-c4="720">
-    <?php if (isset($_GET['msg']) && $_GET['msg'] !== ''): ?><div class="flash ok" role="status">✔ <?= e(mb_substr((string)$_GET['msg'], 0, 400)) ?></div><?php endif; ?>
-    <?php if (isset($_GET['error']) && $_GET['error'] !== ''): ?><div class="flash err" role="alert">⚠ <?= e(mb_substr((string)$_GET['error'], 0, 400)) ?></div><?php endif; ?>
+    <?php if (isset($_GET['msg']) && $_GET['msg'] !== ''): ?><div class="flash ok" role="status"><?= e(mb_substr((string)$_GET['msg'], 0, 400)) ?></div><?php endif; ?>
+    <?php if (isset($_GET['error']) && $_GET['error'] !== ''): ?><div class="flash err" role="alert"><?= e(mb_substr((string)$_GET['error'], 0, 400)) ?></div><?php endif; ?>
     <?php
     try { ($dash['view'])($me, $tab); }
-    catch (Throwable $e) { audit('Social-Bot: Fehler', get_class($e), 'warn'); echo '<div class="flash err" role="alert">⚠ Diese Ansicht ließ sich nicht laden – bitte im Protokoll nachsehen.</div>'; }
+    catch (Throwable $e) { audit('Social-Bot: Fehler', get_class($e), 'warn'); echo '<div class="flash err" role="alert">Diese Ansicht ließ sich nicht laden – bitte im Protokoll nachsehen.</div>'; }
     ?>
 </div>
 </body>

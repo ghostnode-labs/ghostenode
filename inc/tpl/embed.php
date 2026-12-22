@@ -64,7 +64,7 @@ function tpl_embed_render(array $c, array $page, bool $can_edit): void {
                 <span class="acts always">
                     <a class="ic" href="<?php echo e($em['url']); ?>" target="_blank" rel="noopener noreferrer" title="Im neuen Tab öffnen">↗</a>
                     <?php if ($can_edit): ?>
-                        <button type="button" class="ic" title="Bearbeiten" aria-label="Bearbeiten" data-open="embModal" data-title="Einbettung bearbeiten" data-fill="<?php echo tpl_fill(['id' => $em['id'], 'title' => $em['title'], 'url' => $em['url'], 'height' => $em['height'], 'note' => $em['note']]); ?>">✎</button>
+                        <button type="button" class="ic" title="Bearbeiten" aria-label="Bearbeiten" data-open="embModal" data-title="Einbettung bearbeiten" data-fill="<?php echo tpl_fill(['id' => $em['id'], 'title' => $em['title'], 'url' => $em['url'], 'height' => $em['height'], 'note' => $em['note']]); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                         <?php if ($k > 0) echo tpl_button('emb_move', ['id' => $em['id'], 'dir' => -1], '↑', 'Nach oben');
                               if ($k < count($list) - 1) echo tpl_button('emb_move', ['id' => $em['id'], 'dir' => 1], '↓', 'Nach unten');
                               echo tpl_button('emb_delete', ['id' => $em['id']], '✕', 'Entfernen', 'ic danger', 'Einbettung entfernen?'); ?>

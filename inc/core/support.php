@@ -66,17 +66,17 @@ const SUPPORT_DONATE_NOTE = 'Geht direkt als Guthaben an unseren Server bei MC-H
 function support_button_html(array $c): string {
     $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
     return '<div class="gn-tip" id="gn-tip">'
-        . '<a class="gn-tip-main" href="' . $h($c['kofi']) . '" target="_blank" rel="noopener noreferrer" title="' . $h(SUPPORT_VOLUNTARY_NOTE) . '" aria-label="Tip Us – Ko-fi, öffnet in neuem Tab"><span aria-hidden="true">☕</span><span class="gn-tip-t">Tip Us</span></a>'
+        . '<a class="gn-tip-main" href="' . $h($c['kofi']) . '" target="_blank" rel="noopener noreferrer" title="' . $h(SUPPORT_VOLUNTARY_NOTE) . '" aria-label="Tip Us – Ko-fi, öffnet in neuem Tab"><span aria-hidden="true">' . gn_ui('herz') . '</span><span class="gn-tip-t">Tip Us</span></a>'
         . '<button type="button" class="gn-tip-more" aria-expanded="false" aria-controls="gn-tip-menu" aria-label="Weitere Möglichkeiten zu unterstützen"><span aria-hidden="true">▴</span></button>'
         . '<div class="gn-tip-menu" id="gn-tip-menu" role="group" aria-label="Weitere Möglichkeiten zu unterstützen">'
         . '<p>' . $h(SUPPORT_VOLUNTARY_NOTE) . '</p>'
-        . '<a href="' . $h($c['donate']) . '" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">🖥</span> <span>Serverkosten direkt unterstützen</span></a>'
+        . '<a href="' . $h($c['donate']) . '" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">' . gn_ui('monitor') . '</span> <span>Serverkosten direkt unterstützen</span></a>'
         . '<p>' . $h(SUPPORT_DONATE_NOTE) . '</p></div></div>';
 }
 
 function support_footer_html(array $c): string {
     $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
-    return '<footer class="gn-sfoot' . ($c['tip'] ? ' has-tip' : '') . '" aria-label="Hoster"><p><span aria-hidden="true">🖥</span> <a href="infrastruktur.php">Gehostet bei MC-HOST24</a> · '
+    return '<footer class="gn-sfoot' . ($c['tip'] ? ' has-tip' : '') . '" aria-label="Hoster"><p><span aria-hidden="true">' . gn_ui('monitor') . '</span> <a href="infrastruktur.php">Gehostet bei MC-HOST24</a> · '
         . '<a href="' . $h($c['aff_url']) . '" target="_blank" rel="noopener sponsored" title="' . $h(SUPPORT_AFF_NOTE) . '">Affiliate-Link</a></p>'
         . '<p class="gn-sfoot-s">' . $h(SUPPORT_AFF_NOTE) . '</p></footer>';
 }

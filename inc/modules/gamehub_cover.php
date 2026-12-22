@@ -190,7 +190,7 @@ function gh_cover_credit_html(array $g): string {
 function gh_cover_admin_html(array $g, ?array $me, string $back): string {
     if (!gh_is_moderator($me)) return '';
     $q = (int)$g['qid'];
-    $h = '<details class="cm-report gh-covermod"><summary class="small muted">🖼 Titelbild verwalten</summary>'
+    $h = '<details class="cm-report gh-covermod"><summary class="small muted">Titelbild verwalten</summary>'
         . gm_form('cover_upload', ['g' => gh_qid_label($q), 'back' => $back], ' class="cm-form"', true)
         . '<label class="field" for="cvf' . $q . '">Bild (PNG, JPEG oder WebP, höchstens 5 MB)</label><input id="cvf' . $q . '" type="file" name="image" accept="image/png,image/jpeg,image/webp" required>'
         . '<label class="field" for="cvc' . $q . '">Quelle / Urheber (Pflicht, wird unter dem Bild gezeigt)</label><input id="cvc' . $q . '" name="credit" maxlength="' . GH_COVER_CREDIT_MAX . '" minlength="3" required placeholder="z. B. Pressekit des Studios, CC BY 4.0">'

@@ -349,5 +349,5 @@ function st_task(?callable $fetch = null, ?callable $notify = null, ?callable $s
         elseif ($hook !== '') { me_hook_send($hook, $txt, [], setting('status_webhook_secret', '')); }
     }
     $down = count(array_filter($res, fn($x) => !$x[2]));
-    return count($res) . ' Dienste geprüft' . ($down ? ' · ⚠ ' . $down . ' gestört' : ' · alle ok') . ($changes ? ' · ' . count($changes) . ' Wechsel gemeldet' : '');
+    return count($res) . ' Dienste geprüft' . ($down ? ' · ' . $down . ' gestört' : ' · alle ok') . ($changes ? ' · ' . count($changes) . ' Wechsel gemeldet' : '');
 }

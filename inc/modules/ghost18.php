@@ -5,7 +5,7 @@
  *
  * Namen (Besitzerin 2026-12-18): Systemname G18_SYS („Ghost18“) überall außerhalb des Tors (Pfade, Rechte, Tabellen, Menüs, Suche, Startseite,
  * OG/Social, README). Anzeigename G18_DISPLAY nur in HTML, das NACH g18_gate() entsteht (g18_render_shell). Alle neutralen Seiten
- * (g18_render_neutral, g18_render_optin) nennen nur „Ghost18“ bzw. „🔞 ***“ – ein Test sucht den Anzeigenamen in allen Ausgaben ohne Tor.
+ * (g18_render_neutral, g18_render_optin) nennen nur „Ghost18“ bzw. „18+ ***“ – ein Test sucht den Anzeigenamen in allen Ausgaben ohne Tor.
  *
  * EIN Tor: g18_gate() – alles 18+ dieser Funktion geht da durch (Seite g18.php, später g18api.php, jede Aktion, jede Anfrage neu, fail closed).
  *   g18_gate_base()  Konto + Sitzung: angemeldet, keine Vorschau, aktiv, nicht abgelaufen/gebannt, kein Dienst-/Bot-Konto, keine Wartung,
@@ -24,7 +24,7 @@
  * 2026-12-18 auch ohne Nexus/VRChat am Webseiten-Konto hängen kann (inc/modules/age18acc.php). Abweichung vom Plan (dort VRChat-ID) – bewusst.
  *
  * Fließtexte im Bereich schreibt die Besitzerin mit Grok (CLAUDE.md „Texte für 18+-Bereiche“): feste Schlüssel G18_TEXT_KEYS, sichtbare
- * Platzhalter, „✎ Texte bearbeiten → JSON einfügen“ nur für die Besitzerin (Passwort + 2FA bzw. eigenes GhostVPN-Gerät über
+ * Platzhalter, „Texte bearbeiten → JSON einfügen“ nur für die Besitzerin (Passwort + 2FA bzw. eigenes GhostVPN-Gerät über
  * adult_stepup_require), Bereinigung wie inc/modules/nsfwstart.php (nsfw_start_clean), Schutzsätze hängt der Code an. Auftrag: g18_text_prompt()
  * Dritte Fassung „de Sexuel“ (sex): nur hinter dem Tor wählbar (g18_tlang_*), Auftrag g18_text_prompt_sex(), Sicherheitstexte gesperrt (G18_TEXT_SEX_LOCKED).
  * (Anleitung: privates Repo admintools: docs/ghost18/).
@@ -336,7 +336,7 @@ function g18_reason_text(string $why): string {
         'gebannt' => 'Für dein Konto gilt ein Bann.',
         'dienst' => 'Dienst- und Bot-Konten haben hier nie Zugang.',
         'wartung' => 'Die Webseite ist gerade in Wartung – dieser Bereich ist so lange geschlossen.',
-        'panik' => 'Der Not-Aus der Webseite ist aktiv – alle 🔞-Bereiche sind geschlossen.',
+        'panik' => 'Der Not-Aus der Webseite ist aktiv – alle 18+-Bereiche sind geschlossen.',
         'team' => 'Dieser Bereich ist gerade nur für das Team geöffnet.',
         'recht' => 'Deinem Konto fehlt das Recht dafür (vergibt nur die Besitzerin).',
         'alter' => 'Nur mit „Verified 18+“ und eingeschaltetem NSFW-Schalter (Mein Bereich → 18+), nicht im Ein-Klick-Privat. Rollen oder Rechte allein reichen nie.',
@@ -480,7 +480,7 @@ function g18_consent_page_html(int $uid, array $st, string $back = ''): string {
         . '<fieldset class="g18-consent-all"><legend>Funktionen – alle zustimmen oder einzeln anhaken</legend><ul class="g18-list">';
     foreach ($open as $s) {
         [, $ic, $name] = G18_SECTIONS[$s];
-        $h .= '<li><label class="g18-check"><input type="checkbox" name="f[]" value="' . e($s) . '"> <span><b><span aria-hidden="true">' . $ic . '</span> '
+        $h .= '<li><label class="g18-check"><input type="checkbox" name="f[]" value="' . e($s) . '"> <span><b><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> '
             . e($name) . '</b> – ' . g18_text_html('consent_' . $s, $st) . '</span></label></li>';
     }
     $h .= '</ul></fieldset><p class="g18-row"><button type="submit" name="all" value="1" class="btn btn-gold">Allem zustimmen</button> <button type="submit" class="btn">Auswahl bestätigen</button></p>'
@@ -706,7 +706,7 @@ function g18_text_prompt_sex(string $group = ''): string {
 // ---------------------------------------------------------------- HTML
 
 /** Kopf jeder Ghost18-Seite – nur eigene Dateien, keine Inline-Skripte; „data-no-sitenav“: kein Menü-/Hilfs-Einschub mit Inline-Code */
-function g18_html_head(string $title, string $icon = '🔞', bool $dict = false, bool $vault = false, array $js = []): string {
+function g18_html_head(string $title, string $icon = 'sicherheit', bool $dict = false, bool $vault = false, array $js = []): string {
     $css = ['tokens', 'components', 'hud', 'hig', 'masonry', 'hubside', 'theme-warm', 'g18'];
     $h = '<!DOCTYPE html><html lang="de" data-no-sitenav><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
         . '<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="same-origin"><title>' . e($title) . '</title>';
@@ -760,12 +760,29 @@ function g18_optout_form(): string {
 /** Sperr-Signal für den Browser (Tor zu): assets/js/g18-tresor.js verwirft den gespeicherten Tresor-Schlüssel und sagt es den anderen Tabs */
 const G18_LOCK_SIGNAL = '<div hidden data-g18v-cfg="{&quot;v&quot;:1,&quot;lock&quot;:1}"></div>';
 
+/**
+ * Konto ohne das Recht: die Seite verrät nichts und antwortet wie jede andere verborgene Seite mit „nicht gefunden“ (beendet den Aufruf).
+ * Wer noch etwas zurücknehmen kann (eingeschaltet oder eigene Freigaben), bekommt weiter die neutrale Karte – Widerruf geht immer.
+ */
+function g18_hidden_exit(?array $me, string $why, string $exitBox): void {
+    // Das fehlende Recht wird hier selbst geprüft: Not-Aus, Wartung, „Nur Team“ oder Auszeit kommen im Tor früher und dürfen die Seite nicht verraten
+    if (!$me || $exitBox !== '') return;
+    try {
+        $full = user_load((int)($me['id'] ?? 0));
+        if ($full && acc18_is_real_owner($full) && empty($me['preview'])) return;
+        $perms = isset($me['permissions']) ? (array)$me['permissions'] : roles_user_permissions((int)$me['id']);
+        if (in_array(G18_PERM, $perms, true) || g18_optin_on((int)$me['id'])) return;   // wer schon eingeschaltet hatte, muss noch zurücknehmen können
+    } catch (Throwable $e) { error_log('ghost18: Rechteprüfung – ' . $e->getMessage()); }
+    render_notice_page(404, '', 'Nicht gefunden', 'Diese Seite gibt es hier nicht.');
+    exit;
+}
+
 /** neutrale Seite (kein Tor): nur Grund + Wege – nie Anzeigename, nie 18+-Inhalt, nie Anzahlen */
 function g18_render_neutral(string $why, bool $optedIn = false, string $extra = ''): string {
-    $h = g18_html_head(G18_SYS, '🔞', false, false, ['g18-tresor']) . '<body class="g18-body g18-neutral">' . G18_LOCK_SIGNAL . '<main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
-        . '<h1 id="g18t">🔞 ***</h1><p>' . e(g18_reason_text($why)) . '</p><p class="g18-row">';
-    if ($why === 'login') $h .= '<a class="btn btn-gold" href="admin.php?next=g18.php">🔒 Anmelden</a>';
-    elseif (in_array($why, ['zweifaktor', 'zweifaktor_anmeldung', 'sicherheit', 'passwort'], true)) $h .= '<a class="btn btn-gold" href="' . e(DR_2FA_SETUP) . '">🔐 Mein Konto</a>';
+    $h = g18_html_head(G18_SYS, 'sicherheit', false, false, ['g18-tresor']) . '<body class="g18-body g18-neutral">' . G18_LOCK_SIGNAL . '<main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
+        . '<h1 id="g18t">18+ ***</h1><p>' . e(g18_reason_text($why)) . '</p><p class="g18-row">';
+    if ($why === 'login') $h .= '<a class="btn btn-gold" href="admin.php?next=g18.php">Anmelden</a>';
+    elseif (in_array($why, ['zweifaktor', 'zweifaktor_anmeldung', 'sicherheit', 'passwort'], true)) $h .= '<a class="btn btn-gold" href="' . e(DR_2FA_SETUP) . '">Mein Konto</a>';
     elseif ($why === 'alter') $h .= '<a class="btn btn-gold" href="me.php#age">Mein Bereich</a>';
     $h .= '<a class="btn" href="index.php">Zur Startseite</a></p>';
     if ($optedIn) $h .= g18_optout_form();
@@ -775,14 +792,14 @@ function g18_render_neutral(string $why, bool $optedIn = false, string $extra = 
 
 /** Opt-in (Konto-Tor bestanden, noch nicht eingeschaltet): neutral, mit Volljährigkeits-Bestätigung */
 function g18_render_optin(string $msg = '', string $extra = ''): string {
-    return g18_html_head(G18_SYS, '🔞', false, false, ['g18-tresor']) . '<body class="g18-body g18-neutral">' . G18_LOCK_SIGNAL . '<main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
+    return g18_html_head(G18_SYS, 'sicherheit', false, false, ['g18-tresor']) . '<body class="g18-body g18-neutral">' . G18_LOCK_SIGNAL . '<main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
         . '<h1 id="g18t">' . gn_img(G18_IMG, 32) . ' Ghost18</h1>'
         . ($msg !== '' ? '<p class="g18-msg" role="alert">' . e($msg) . '</p>' : '')
         . '<p>Dieser Bereich ist für dein Konto aus, bis du ihn selbst einschaltest.</p>'
         . '<p>Ausschalten geht jederzeit – dabei werden auch alle Einwilligungen gelöscht.</p>'
         . '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_optin">'
         . '<label class="g18-check"><input type="checkbox" name="adult_ok" value="1" required> <span>Ich bin volljährig (18+) und schalte den Bereich bewusst für mein Konto ein.</span></label>'
-        . '<p class="g18-row"><button type="submit" class="btn btn-gold">Bereich einschalten</button><a class="btn" href="regeln18.php">📜 Regeln 18+</a><a class="btn" href="daten18.php">🕶 Ein-Klick-Privat</a></p></form>' . $extra
+        . '<p class="g18-row"><button type="submit" class="btn btn-gold">Bereich einschalten</button><a class="btn" href="regeln18.php">Regeln 18+</a><a class="btn" href="daten18.php">Ein-Klick-Privat</a></p></form>' . $extra
         . '</section></main></body></html>';
 }
 
@@ -884,7 +901,7 @@ function g18_factor_label(array $me): string {
 /** Ein-Klick-Privat: echter Ein-Klick (POST an daten18.php, CSRF über das Formular) – auch ohne verbundenes VRChat-Konto (Eintrag an gn_<Konto>) */
 function g18_private_html(int $uid, string $cls = 'btn g18-panic'): string {
     return '<form method="post" action="daten18.php" class="g18-inline"><input type="hidden" name="action" value="' . A94_PRIVATE_ON_ACT . '">'
-        . '<button type="submit" class="' . e($cls) . '">🕶 Ein-Klick-Privat</button></form>';
+        . '<button type="submit" class="' . e($cls) . '">Ein-Klick-Privat</button></form>';
 }
 
 /** Kartengrößen für $n gleichrangige Karten im 4er-Raster ohne Lücke rechts (Rest füllen die letzten Karten) */
@@ -905,12 +922,12 @@ function g18_sidebar_html(string $active, bool $owner, array $more = [], bool $r
         if ($k === 'regeln' && !$rules) continue;   // eigenes Tor der Regeln-Seite zu → kein Eintrag
         $href = $kind === 'link' ? $stage : 'g18.php?s=' . $k;
         $cur = $k === $active ? ' aria-current="page"' : '';
-        $groups[$g][] = '<a href="' . e($href) . '"' . $cur . '><span aria-hidden="true">' . $ic . '</span>' . e($name) . '</a>';
+        $groups[$g][] = '<a href="' . e($href) . '"' . $cur . '><span aria-hidden="true">' . gn_sym((string)$ic) . '</span>' . e($name) . '</a>';
     }
-    if ($owner) $groups['start'][] = '<a href="g18.php?s=texte"' . ($active === 'texte' ? ' aria-current="page"' : '') . '><span aria-hidden="true">✎</span>Texte bearbeiten</a>';
-    foreach ($more as [$ic, $name, $href]) $groups['more'][] = '<a href="' . e($href) . '"><span aria-hidden="true">' . $ic . '</span>' . e($name) . '</a>';
+    if ($owner) $groups['start'][] = '<a href="g18.php?s=texte"' . ($active === 'texte' ? ' aria-current="page"' : '') . '><span aria-hidden="true">' . gn_ui('bearbeiten') . '</span>Texte bearbeiten</a>';
+    foreach ($more as [$ic, $name, $href]) $groups['more'][] = '<a href="' . e($href) . '"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span>' . e($name) . '</a>';
     $h = '<aside class="hs-side" aria-label="' . e(G18_DISPLAY) . '"><button type="button" class="hs-side-toggle" id="g18SideToggle" aria-expanded="false" aria-controls="g18Tabs">'
-        . '<span aria-hidden="true">☰</span> <b>Menü</b></button><nav class="hs-tabs" id="g18Tabs" aria-label="Bereiche">';
+        . '<span aria-hidden="true">' . gn_ui('menue') . '</span> <b>Menü</b></button><nav class="hs-tabs" id="g18Tabs" aria-label="Bereiche">';
     foreach (G18_GROUPS as $g => [$gi, $gl]) {
         if (empty($groups[$g])) continue;
         $label = $gl === '' ? G18_DISPLAY : $gl;
@@ -942,12 +959,12 @@ function g18_render_shell(array $ctx): string {
     $remote = $s === 'remote';   // E5: Fernsteuerung (Treiber + Live-Weg; Tresor nur für die Vertrauensliste, wenn „Vertrauen & Fürsorge“ eingewilligt)
     $vault = !$e3 && ((bool)g18v_kinds_of($s) || ($toys && g18_consent_has($uid, 'labor')) || ($remote && g18_consent_has($uid, 'remote') && g18_consent_has($uid, 'vertrauen')));
     $js = $remote ? ['g18-toys-core', 'g18-toys', 'g18-remote-core', 'g18-remote'] : ($toys ? ['g18-toys-core', 'g18-toys'] : ($e3 && in_array($s, ['profil', 'paar'], true) ? ['g18-crypto', 'g18-kink'] : ($s === GWF_SECTION ? ['g18-feed'] : [])));
-    $h = g18_html_head(G18_DISPLAY, '🔞', true, $vault, array_merge($js, ['g18-tresor'])) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
+    $h = g18_html_head(G18_DISPLAY, 'sicherheit', true, $vault, array_merge($js, ['g18-tresor'])) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
         . g18_sidebar_html($s, $owner, $more, $rules, g18f_visible($me)) . '<main class="hs-main" id="main">' . g18_tlang_form($s, $tl);
     // feste Leiste oben: die eine hervorgehobene Aktion = Ein-Klick-Privat (Panik-Knopf der Seite); Ausschalten daneben
     $h .= '<div class="g18-top"><h1 class="g18-h1" data-no-i18n>' . gn_img(G18_IMG, 32) . ' ' . e(G18_DISPLAY) . '</h1><div class="g18-row">'
         . g18_private_html($uid) . g18_optout_form() . '</div></div>';
-    if ($panic) $h .= '<p class="g18-msg g18-warn" role="alert">⚠ Der Not-Aus ist aktiv – alle anderen sind draußen, nur du (Besitzerin) bist noch drin.</p>';
+    if ($panic) $h .= '<p class="g18-msg g18-warn" role="alert">' . gn_ui('warnung') . ' Der Not-Aus ist aktiv – alle anderen sind draußen, nur du (Besitzerin) bist noch drin.</p>';
     if (!empty($ctx['msg'])) $h .= '<p class="g18-msg" role="status">' . e((string)$ctx['msg']) . '</p>';
     $h .= '<div class="g18-grid">' . g18v_bar_html($me, $vault || in_array('g18-crypto', $js, true));   // EIN Tresor: Zustand, Offen-Dauer, „Jetzt sperren“
     if ($s === 'overview') $h .= g18_overview_html($me, $st, $owner, (array)($ctx['consents'] ?? []), $more, $rules, $panic);
@@ -962,7 +979,7 @@ function g18_render_shell(array $ctx): string {
             if ($toys || $remote) $h .= g18t_consent_bar_html($s, $me, $st);   // ALLES STOPPEN auch ohne Einwilligung
             // Einwilligungen auf EINER Seite (Besitzerin 2026-12-19): solange noch keine gegeben ist, statt der Einzel-Karte die Liste aller Funktionen
             if (!g18_consent_list($uid)) $h .= g18_consent_page_html($uid, $st, $s);
-            else $h .= '<section class="panel sz-xl g18-consent" aria-labelledby="g18c"><h2 id="g18c"><span aria-hidden="true">' . $ic . '</span> <span>' . e($name) . '</span> · <span>Einwilligung nötig</span></h2>'
+            else $h .= '<section class="panel sz-xl g18-consent" aria-labelledby="g18c"><h2 id="g18c"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> <span>' . e($name) . '</span> · <span>Einwilligung nötig</span></h2>'
                 . '<p>' . g18_text_html('consent_intro', $st) . '</p><p>' . g18_text_html('consent_' . $s, $st) . '</p>'
                 . '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_consent"><input type="hidden" name="s" value="' . e($s) . '">'
                 . '<button type="submit" class="btn btn-gold">Einwilligen</button></form>'
@@ -977,15 +994,15 @@ function g18_render_shell(array $ctx): string {
         } elseif (g18v_kinds_of($s)) {
             $h .= g18v_section_html($s, $st, $uid);   // E2 Tresor (Grenzen, Fantasien, Sicherheit, Vertrauen & Fürsorge)
         } else {
-            $h .= '<section class="panel sz-xl" aria-labelledby="g18p"><h2 id="g18p"><span aria-hidden="true">' . $ic . '</span> ' . e($name) . '</h2>'
-                . '<p><span aria-hidden="true">🚧</span> <span>In Arbeit</span> · <span>Etappe</span> ' . e($stage) . '</p><p>' . g18_text_html('soon_hint', $st) . '</p>'
+            $h .= '<section class="panel sz-xl" aria-labelledby="g18p"><h2 id="g18p"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> ' . e($name) . '</h2>'
+                . '<p><span aria-hidden="true">' . gn_ui('warnung') . '</span> <span>In Arbeit</span> · <span>Etappe</span> ' . e($stage) . '</p><p>' . g18_text_html('soon_hint', $st) . '</p>'
                 . ($kind === 'feature' ? '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_revoke"><input type="hidden" name="s" value="' . e($s) . '">'
                     . '<button type="submit" class="btn btn-sm">Einwilligung widerrufen</button></form>' : '')
                 . '</section>';
         }
     }
-    $h .= '<footer class="panel sz-xl g18-foot" aria-label="Sicherheit"><p>🛡 ' . g18_text_html('footer', $st) . '</p>'
-        . '<p class="g18-small">' . ($rules ? '<a href="regeln18.php">📜 Regeln 18+</a> · ' : '') . '<a href="daten18.php">🔒 Daten & Ein-Klick-Privat</a></p></footer>';
+    $h .= '<footer class="panel sz-xl g18-foot" aria-label="Sicherheit"><p>' . gn_ui('schild') . ' ' . g18_text_html('footer', $st) . '</p>'
+        . '<p class="g18-small">' . ($rules ? '<a href="regeln18.php">Regeln 18+</a> · ' : '') . '<a href="daten18.php">Daten & Ein-Klick-Privat</a></p></footer>';
     return $h . '</div></main></div></div></body></html>';
 }
 
@@ -1003,12 +1020,12 @@ function g18_overview_html(array $me, array $st, bool $owner, array $consents, a
     $uid = (int)$me['id'];
     $h = '<section class="panel sz-xl g18-hero" aria-labelledby="g18o"><h2 id="g18o">' . g18_text_html('title', $st) . '</h2>'
         . '<div class="g18-intro">' . g18_text_html('intro', $st) . '</div><p class="g18-small">' . g18_text_html('overview_hint', $st) . '</p>'
-        . ($owner ? '<p><a class="btn btn-sm" href="g18.php?s=texte">✎ Texte bearbeiten</a></p>' : '') . '</section>';
+        . ($owner ? '<p><a class="btn btn-sm" href="g18.php?s=texte">Texte bearbeiten</a></p>' : '') . '</section>';
     // Status: alles, was das Tor gerade geprüft hat (nur Anzeige – entschieden hat g18_gate)
     $since = g18_optin_since($uid); $until = g18_v18_until($uid);
     $h .= '<section class="panel sz-m" aria-labelledby="g18st"><h3 id="g18st">Status</h3><ul class="g18-list g18-status">'
         . '<li><span class="g18-chip ok">✔ <span>Eingeschaltet</span></span>' . ($since ? ' <span class="g18-small">' . e(date('d.m.Y', $since)) . '</span>' : '') . '</li>'
-        . '<li><span class="g18-chip ok">✔ Verified 18+</span>' . ($until ? ' <span class="g18-small">bis ' . e(date('d.m.Y', $until)) . '</span>' : '') . '</li>'
+        . '<li><span class="g18-chip ok">Verified 18+</span>' . ($until ? ' <span class="g18-small">bis ' . e(date('d.m.Y', $until)) . '</span>' : '') . '</li>'
         . '<li><span class="g18-chip ok">✔ <span>Zweiter Faktor</span></span> <span class="g18-small">' . e(g18_factor_label($me)) . '</span></li>'
         . '<li><span class="g18-chip' . ($consents ? ' ok' : '') . '">' . ($consents ? '✔' : '○') . ' <span>Einwilligungen</span></span> <span class="g18-small">' . count($consents) . '</span></li>'
         . '</ul><p class="g18-small">' . g18_text_html('status_hint', $st) . '</p></section>';
@@ -1016,15 +1033,15 @@ function g18_overview_html(array $me, array $st, bool $owner, array $consents, a
     $h .= '<section class="panel sz-m" aria-labelledby="g18pv"><h3 id="g18pv">Privat & Not-Aus</h3><ul class="g18-list">'
         . '<li>' . ($panic ? '<span class="g18-chip g18-warn">⚠ <span>Not-Aus: an</span></span>' : '<span class="g18-chip ok">✔ <span>Not-Aus: aus</span></span>') . '</li>'
         . '<li><span class="g18-chip ok">✔ <span>Ein-Klick-Privat: aus</span></span></li></ul>'
-        . '<p>' . g18_text_html('private_hint', $st) . '</p><p class="g18-row"><a class="btn btn-sm" href="daten18.php">🔒 Daten & Privat</a></p></section>';
+        . '<p>' . g18_text_html('private_hint', $st) . '</p><p class="g18-row"><a class="btn btn-sm" href="daten18.php">Daten & Privat</a></p></section>';
     $h .= '<section class="panel sz-m" aria-labelledby="g18ci"><h3 id="g18ci">Einwilligungen</h3>';
-    if (count($consents) < count(g18_consent_features())) $h .= '<p class="g18-row"><a class="btn btn-sm" href="g18.php?s=' . G18_CONSENT_PAGE . '">✅ <span>Alle Einwilligungen auf einer Seite</span></a></p>';
+    if (count($consents) < count(g18_consent_features())) $h .= '<p class="g18-row"><a class="btn btn-sm" href="g18.php?s=' . G18_CONSENT_PAGE . '"><span>Alle Einwilligungen auf einer Seite</span></a></p>';
     if (!$consents) $h .= '<p class="g18-small">Noch keine Einwilligung gegeben.</p>';
     else {
         $h .= '<ul class="g18-list">';
         foreach ($consents as $f => $at) {
             [, $ic, $name] = G18_SECTIONS[$f];
-            $h .= '<li><span aria-hidden="true">' . $ic . '</span> ' . e($name) . ' <span class="g18-small">' . e(date('d.m.Y', $at)) . '</span>'
+            $h .= '<li><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> ' . e($name) . ' <span class="g18-small">' . e(date('d.m.Y', $at)) . '</span>'
                 . '<form method="post" action="g18.php" class="g18-inline"><input type="hidden" name="act" value="g18_revoke"><input type="hidden" name="s" value="' . e($f) . '">'
                 . '<button type="submit" class="btn btn-sm">Widerrufen</button></form></li>';
         }
@@ -1032,11 +1049,11 @@ function g18_overview_html(array $me, array $st, bool $owner, array $consents, a
     }
     $h .= '</section>';
     // Schnellwege: Zentrale, Regeln (nur bei offenem Tor), Daten, weitere Bereiche mit offenem eigenen Tor
-    $links = ['<a class="btn btn-sm" href="g18.php?s=zentrale"><span aria-hidden="true">🧭</span> <span>18+-Zentrale</span></a>'];
-    if ($rules) $links[] = '<a class="btn btn-sm" href="regeln18.php"><span aria-hidden="true">📜</span> <span>Regeln</span></a>';
-    $links[] = '<a class="btn btn-sm" href="daten18.php"><span aria-hidden="true">🔒</span> <span>Daten & Privat</span></a>';
-    foreach ($more as [$ic, $name, $href]) $links[] = '<a class="btn btn-sm" href="' . e($href) . '"><span aria-hidden="true">' . $ic . '</span> ' . e($name) . '</a>';
-    if ($owner) $links[] = '<a class="btn btn-sm" href="g18.php?s=texte"><span aria-hidden="true">✎</span> <span>Texte bearbeiten</span></a>';
+    $links = ['<a class="btn btn-sm" href="g18.php?s=zentrale"><span aria-hidden="true">' . gn_ui('ort') . '</span> <span>18+-Zentrale</span></a>'];
+    if ($rules) $links[] = '<a class="btn btn-sm" href="regeln18.php"><span aria-hidden="true">' . gn_ui('datei') . '</span> <span>Regeln</span></a>';
+    $links[] = '<a class="btn btn-sm" href="daten18.php"><span aria-hidden="true">' . gn_ui('schloss') . '</span> <span>Daten & Privat</span></a>';
+    foreach ($more as [$ic, $name, $href]) $links[] = '<a class="btn btn-sm" href="' . e($href) . '"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> ' . e($name) . '</a>';
+    if ($owner) $links[] = '<a class="btn btn-sm" href="g18.php?s=texte"><span aria-hidden="true">' . gn_ui('bearbeiten') . '</span> <span>Texte bearbeiten</span></a>';
     return $h . '<section class="panel sz-m" aria-labelledby="g18q"><h3 id="g18q">Schnellwege</h3><p class="g18-row g18-quick">' . implode('', $links) . '</p>'
         . '<p class="g18-small">' . g18_text_html('quick_hint', $st) . '</p></section>';
 }
@@ -1055,7 +1072,7 @@ function g18_zentrale_html(array $me, array $st, array $more, bool $rules): stri
     foreach ($cards as $n => [$ic, $name, $href, $state, $tk, $k]) {
         $id = 'g18zc' . $n;
         $h .= '<section class="panel ' . $sizes[$n] . ' g18-area"' . ($k !== '' ? ' data-g18-area="' . e($k) . '"' : '') . ' aria-labelledby="' . $id . '">'
-            . '<h3 id="' . $id . '"><span aria-hidden="true">' . $ic . '</span> <span>' . e($name) . '</span></h3>'
+            . '<h3 id="' . $id . '"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> <span>' . e($name) . '</span></h3>'
             . '<p>' . g18_text_html($tk, $st) . '</p>'
             . ($state !== '' ? '<p class="g18-small">' . e($state) . '</p>' : '')
             . ($href !== '' ? '<p class="g18-row"><a class="btn btn-sm" href="' . e($href) . '">Öffnen</a></p>' : '')
@@ -1076,7 +1093,7 @@ function g18_editor_html(array $st, ?array $preview, string $group = ''): string
     $tabs = '<nav class="g18-row g18-tgroups" aria-label="Seiten"><a class="btn btn-sm" href="g18.php?s=texte"' . ($group === '' ? ' aria-current="page"' : '') . '>Alle</a>';
     foreach (G18_TEXT_GROUPS as $g => [$gname]) $tabs .= '<a class="btn btn-sm" href="g18.php?s=texte&amp;g=' . e($g) . '"' . ($group === $g ? ' aria-current="page"' : '') . '>' . e($gname) . '</a>';
     $tabs .= '</nav>';
-    $h = '<section class="panel sz-xl g18-editor" aria-labelledby="g18ed"><h2 id="g18ed">✎ Texte bearbeiten (nur du)</h2>' . $tabs
+    $h = '<section class="panel sz-xl g18-editor" aria-labelledby="g18ed"><h2 id="g18ed">Texte bearbeiten (nur du)</h2>' . $tabs
         . '<p class="g18-small">Nur reiner Text – HTML wird entfernt. Leerer Text = Platzhalter. Die Schutzsätze hängt die Seite immer selbst an.</p>'
         . '<p class="g18-small">Dritte Fassung „' . e(G18_TLANG_LABEL) . '“ (Schlüssel „sex“): fehlt ein Text, gilt die normale deutsche Fassung. Sicherheitstexte (Einwilligungen, Panik/Not-Aus, ALLES STOPPEN, Grenzen, Freigaben, Tresor …) bleiben dort immer normal – sie werden abgelehnt.</p>'
         . '<form method="post" action="g18.php" class="g18-form"><label for="g18Json">JSON einfügen (de/en/sex)</label>'
@@ -1084,7 +1101,7 @@ function g18_editor_html(array $st, ?array $preview, string $group = ''): string
         . '<div class="g18-row"><label>Passwort <input type="password" name="password" autocomplete="current-password"></label>'
         . '<label>2FA-Code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label></div>'
         . '<input type="hidden" name="g" value="' . e($group) . '">'
-        . '<div class="g18-row"><button type="submit" name="act" value="g18_texts_preview" class="btn btn-sm">👁 Vorschau</button>'
+        . '<div class="g18-row"><button type="submit" name="act" value="g18_texts_preview" class="btn btn-sm">Vorschau</button>'
         . '<button type="submit" name="act" value="g18_texts_save" class="btn btn-sm btn-gold">Speichern</button></div></form>';
     $cell = fn(?string $v): string => $v === null ? '–' : nl2br(e($v), false);
     if (is_array($preview)) {
@@ -1098,19 +1115,19 @@ function g18_editor_html(array $st, ?array $preview, string $group = ''): string
         }
         $h .= '</tbody></table></div>';
     }
-    $h .= '<details class="g18-details"><summary>🤖 Auftrag für Grok (DE + EN) – kopieren, Antwort oben einfügen</summary>'
+    $h .= '<details class="g18-details"><summary>Auftrag für Grok (DE + EN) – kopieren, Antwort oben einfügen</summary>'
         . '<textarea readonly rows="12" id="g18Prompt" aria-label="Auftrag für den Textgenerator" data-no-i18n>' . e(g18_text_prompt($group)) . '</textarea>'
-        . '<button type="button" class="btn btn-sm" data-g18-copy="g18Prompt">📋 Kopieren</button></details>';
+        . '<button type="button" class="btn btn-sm" data-g18-copy="g18Prompt">Kopieren</button></details>';
     $ps = g18_text_prompt_sex($group);
-    $h .= '<details class="g18-details"><summary>🔥 Auftrag für Grok – Fassung „' . e(G18_TLANG_LABEL) . '“ (nur Deutsch) – kopieren, Antwort oben einfügen</summary>'
+    $h .= '<details class="g18-details"><summary>Auftrag für Grok – Fassung „' . e(G18_TLANG_LABEL) . '“ (nur Deutsch) – kopieren, Antwort oben einfügen</summary>'
         . ($ps === '' ? '<p class="g18-small">Auf dieser Seite gibt es nur Sicherheitstexte – die bleiben in „' . e(G18_TLANG_LABEL) . '“ immer die normale Fassung.</p>'
             : '<textarea readonly rows="12" id="g18PromptSex" aria-label="Auftrag für den Textgenerator, Fassung ' . e(G18_TLANG_LABEL) . '" data-no-i18n>' . e($ps) . '</textarea>'
-            . '<button type="button" class="btn btn-sm" data-g18-copy="g18PromptSex">📋 Kopieren</button>')
+            . '<button type="button" class="btn btn-sm" data-g18-copy="g18PromptSex">Kopieren</button>')
         . '</details>';
     $h .= '<details class="g18-details"><summary>Aktueller Stand je Schlüssel</summary><table class="g18-table" data-no-i18n><thead><tr><th>Schlüssel</th><th>de</th><th>en</th><th>' . e(G18_TLANG_LABEL) . '</th></tr></thead><tbody>';
     foreach ($keys as $k) {
         $kind = G18_TEXT_KEYS[$k][0];
-        $sx = !g18_text_sex_ok($k) ? '🔒 normal (Sicherheitstext)' : (isset($st['sex'][$k]) ? $st['sex'][$k] : '– (normales Deutsch)');
+        $sx = !g18_text_sex_ok($k) ? 'normal (Sicherheitstext)' : (isset($st['sex'][$k]) ? $st['sex'][$k] : '– (normales Deutsch)');
         $h .= '<tr><td><code>' . e($k) . '</code> <span class="g18-small">≤ ' . G18_TEXT_MAX[$kind] . '</span></td><td>' . e(g18_text($k, 'de', $st)) . '</td><td>' . e(g18_text($k, 'en', $st)) . '</td><td>' . e($sx) . '</td></tr>';
     }
     return $h . '</tbody></table></details></section>';

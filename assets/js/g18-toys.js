@@ -73,12 +73,12 @@
         else if (!c || !c.connected()) t = c && c.state === 'verbinde' ? 'Verbinde …' : 'Nicht verbunden';
         else {
             var n = c.list().length;
-            t = (c.virtual ? '🧪 Test-Modus' : '🟢 ' + (c.server ? c.server.name : 'Intiface')) + ' · ' + n + (n === 1 ? ' Gerät' : ' Geräte');
+            t = (c.virtual ? 'Test-Modus' : 'Verbunden: ' + (c.server ? c.server.name : 'Intiface')) + ' · ' + n + (n === 1 ? ' Gerät' : ' Geräte');
             if (!drv.beatFresh()) t += ' · wartet auf die Webseite'; else cls = ' ok';
         }
         stateEl.textContent = t; stateEl.className = 'g18-chip' + cls;
-        var cb = $('connect'); if (cb) cb.textContent = c && c.connected() && !c.virtual ? '⏏ Trennen' : '🔌 Verbinden';
-        var sb = $('scan'); if (sb) { sb.hidden = !(c && c.connected() && !c.virtual); sb.textContent = c && c.scanning ? '⏹ Suche beenden' : '🔍 Geräte suchen'; }
+        var cb = $('connect'); if (cb) cb.textContent = c && c.connected() && !c.virtual ? 'Trennen' : 'Verbinden';
+        var sb = $('scan'); if (sb) { sb.hidden = !(c && c.connected() && !c.virtual); sb.textContent = c && c.scanning ? 'Suche beenden' : 'Geräte suchen'; }
         var tb = $('test'); if (tb) tb.checked = !!(c && c.virtual && c.connected());
     }
     drv.on('change', renderState); drv.on('stop', function (why) { if (why && why !== 'stopp') say({ herzschlag: 'Keine Verbindung zur Webseite – alles gestoppt.', versteckt: 'Tab im Hintergrund – alles gestoppt.', getrennt: 'Verbindung getrennt – alles gestoppt.', panik: 'Not-Aus – alles gestoppt.', tor: 'Kein Zugang mehr – alles gestoppt.' }[why] || ''); });
@@ -167,10 +167,10 @@
         list.forEach(function (d) {
             var card = el('div', { class: 'g18t-dev', role: 'group', 'aria-label': d.name });
             card.appendChild(el('h4', {}, d.name));
-            var bat = el('span', { class: 'g18-small' }, d.battery === null ? '' : '🔋 ' + d.battery + ' %');
+            var bat = el('span', { class: 'g18-small' }, d.battery === null ? '' : '' + d.battery + ' %');
             if (d.sensors.some(function (x) { return x.type === 'Battery'; })) {
-                var bb = el('button', { type: 'button', class: 'btn btn-sm' }, '🔋 Akku');
-                bb.addEventListener('click', function () { c.battery(d.index).then(function (v) { bat.textContent = v === null ? '' : '🔋 ' + v + ' %'; }, function (e) { say(e.message); }); });
+                var bb = el('button', { type: 'button', class: 'btn btn-sm' }, 'Akku');
+                bb.addEventListener('click', function () { c.battery(d.index).then(function (v) { bat.textContent = v === null ? '' : '' + v + ' %'; }, function (e) { say(e.message); }); });
                 var row0 = el('div', { class: 'g18-row' }); row0.appendChild(bb); row0.appendChild(bat); card.appendChild(row0);
             }
             d.scalars.forEach(function (s) { card.appendChild(slider(s.type + ' ' + (s.index + 1) + (s.desc ? ' (' + s.desc + ')' : ''), function (v) { return drv.command({ src: 'toys', device: d.index, type: 'scalar', actuator: s.index, value: v }); })); });
@@ -192,7 +192,7 @@
     // ------------------------------------------------------------------ Muster (eingebaut + eigene aus dem Tresor)
     var own = [];   // [{id, name, code}] – nur im Speicher, solange der Tresor entsperrt ist
     function resolve(id) { var x = own.filter(function (o) { return o.id === id; })[0]; return x ? x.code : ''; }
-    function allPatterns() { return G.builtinList().concat(own.map(function (o) { return { id: o.id, name: '⭐ ' + o.name, own: true }; })); }
+    function allPatterns() { return G.builtinList().concat(own.map(function (o) { return { id: o.id, name: '' + o.name, own: true }; })); }
     document.addEventListener('g18v:doc', function (ev) {
         var d = ev.detail || {}; if (d.kind !== 'toys') return;
         own = (d.items || []).filter(function (x) { return x && /^p[0-9a-f]{8}$/.test(x.id) && x.code; }).map(function (x) { return { id: x.id, name: String(x.name || '').slice(0, 40), code: String(x.code).slice(0, 2000) }; });
@@ -243,30 +243,30 @@
     drv.onHalt(endEdge);
     on('dice', 'click', function () {
         endEdge(); var d = G.dice();
-        player.play(function () { return 1; }, { src: S, name: '🎲 Würfel', strength: d.value, seconds: d.seconds });
-        gameSay('🎲 ' + Math.round(Math.min(d.value, drv.cap(S)) * 100) + ' % für ' + d.seconds + ' s');
+        player.play(function () { return 1; }, { src: S, name: 'Würfel', strength: d.value, seconds: d.seconds });
+        gameSay('' + Math.round(Math.min(d.value, drv.cap(S)) * 100) + ' % für ' + d.seconds + ' s');
     });
     on('roulette', 'click', function () {
         endEdge(); var c = drv.client, d = c && c.connected() ? G.roulette(c.list()) : null;
         if (!d) return gameSay('Kein Gerät verbunden.');
-        player.play(G.patternFn('welle'), { src: S, name: '🎰 ' + d.name, device: d.index, strength: num('strength', 60) / 100, seconds: 10 + Math.floor(Math.random() * 11) });
-        gameSay('🎰 ' + d.name);
+        player.play(G.patternFn('welle'), { src: S, name: '' + d.name, device: d.index, strength: num('strength', 60) / 100, seconds: 10 + Math.floor(Math.random() * 11) });
+        gameSay('' + d.name);
     });
     on('edge', 'click', function () {
         player.stop(false); endEdge();
         edge = edge || new G.Edge(); var round = edge.next(), h = $('hold');
         if (h) { h.hidden = false; h.focus(); }
-        gameSay('🎯 Runde ' + round + ' – Punkte: ' + edge.score);
+        gameSay('Runde ' + round + ' – Punkte: ' + edge.score);
         edgeT = setInterval(function () {
             var v = edge.rise(0.008);
             drv.level(S, edge.over ? 0 : v).then(function (r) { if (!r.ok) { endEdge(); say(r.why); } });
-            if (edge.over) { endEdge(); edge.hold(); gameSay('🎯 Zu weit – Runde ' + round + ' verloren. Punkte: ' + edge.score); }
+            if (edge.over) { endEdge(); edge.hold(); gameSay('Zu weit – Runde ' + round + ' verloren. Punkte: ' + edge.score); }
         }, 200);
     });
     on('hold', 'click', function () {
         if (!edge || !edgeT) return;
         endEdge(); var r = edge.hold(); drv.level(S, 0);
-        gameSay(r.over ? '🎯 Zu weit.' : '🎯 +' + r.points + ' Punkte (Grenze war ' + Math.round(r.limit * 100) + ' %). Gesamt: ' + edge.score);
+        gameSay(r.over ? 'Zu weit.' : '+' + r.points + ' Punkte (Grenze war ' + Math.round(r.limit * 100) + ' %). Gesamt: ' + edge.score);
     });
 
     // ------------------------------------------------------------------ Labor: Zeitleiste + Mixer
@@ -420,7 +420,7 @@
     if (rcIn) rcIn.addEventListener('input', function () { var v = parseInt(rcIn.value, 10) / 100; rcSend(v); rec.add(v); });
     function recStop() { if (recT) { clearInterval(recT); recT = null; } rec.on = false; }
     drv.onHalt(function () { recStop(); if (rcIn) { rcIn.value = '0'; var o = $('rclevelout'); if (o) o.textContent = '0 %'; } });
-    on('rcstart', 'click', function () { rec.begin(); rec.add(rcIn ? parseInt(rcIn.value, 10) / 100 : 0); recT = setInterval(function () { rec.add(rcIn ? parseInt(rcIn.value, 10) / 100 : 0); if (!rec.on) recStop(); }, 100); rcMsg.textContent = '⏺ Aufnahme läuft …'; });
+    on('rcstart', 'click', function () { rec.begin(); rec.add(rcIn ? parseInt(rcIn.value, 10) / 100 : 0); recT = setInterval(function () { rec.add(rcIn ? parseInt(rcIn.value, 10) / 100 : 0); if (!rec.on) recStop(); }, 100); rcMsg.textContent = 'Aufnahme läuft …'; });
     on('rcend', 'click', function () {
         if (!recT && !rec.samples.length) return;
         recStop();
@@ -452,7 +452,7 @@
         if (!names.length) { var tr0 = el('tr'), td0 = el('td', { colspan: '5' }, 'Noch keine.'); tr0.appendChild(td0); body.appendChild(tr0); return; }
         names.forEach(function (n) {
             var d = seen[n], tr = el('tr');
-            [d.name, d.scalars.map(function (s) { return s.type; }).join(', ') || '–', d.linear.length ? '✔' : '–', d.rotate.length ? '✔' : '–', d.sensors.map(function (s) { return s.type; }).join(', ') || '–']
+            [d.name, d.scalars.map(function (s) { return s.type; }).join(', ') || '–', d.linear.length ? 'ja' : '–', d.rotate.length ? 'ja' : '–', d.sensors.map(function (s) { return s.type; }).join(', ') || '–']
                 .forEach(function (x) { tr.appendChild(el('td', {}, x)); });
             body.appendChild(tr);
         });

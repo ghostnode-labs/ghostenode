@@ -141,7 +141,7 @@ $cron = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'ht
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Live-Feed</title>
-    <?php echo emoji_favicon('📡'); ?>
+    <?php echo emoji_favicon('feed'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/feed.css">
 </head>
@@ -149,22 +149,22 @@ $cron = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'ht
 <?php auth_corner(); ?>
 <div class="fd-app" id="app">
     <aside class="fd-side" id="side">
-        <div class="fd-brand"><a href="dashboard.php" class="fd-back" title="Zum Dashboard">←</a><span>📡 Live-Feed</span></div>
+        <div class="fd-brand"><a href="dashboard.php" class="fd-back" title="Zum Dashboard">←</a><span>Live-Feed</span></div>
         <nav class="fd-views" id="views">
-            <button type="button" data-view="all" class="on">🗞 Alle <b data-count="all"></b></button>
+            <button type="button" data-view="all" class="on">Alle <b data-count="all"></b></button>
             <button type="button" data-view="unread">● Ungelesen <b data-count="unread"></b></button>
-            <button type="button" data-view="today">☀ Heute</button>
-            <?php if ($uid): ?><button type="button" data-view="starred">⭐ Gemerkt</button><?php endif; ?>
+            <button type="button" data-view="today">Heute</button>
+            <?php if ($uid): ?><button type="button" data-view="starred">Gemerkt</button><?php endif; ?>
         </nav>
         <div class="fd-srclist" id="srcList"></div>
         <div class="fd-sidefoot">
-            <?php if ($can_edit): ?><button type="button" class="btn btn-sm btn-gold" id="addBtn">＋ Quelle</button><button type="button" class="btn btn-sm" id="manageBtn">⚙ Quellen</button><?php endif; ?>
+            <?php if ($can_edit): ?><button type="button" class="btn btn-sm btn-gold" id="addBtn">＋ Quelle</button><button type="button" class="btn btn-sm" id="manageBtn">Quellen</button><?php endif; ?>
         </div>
     </aside>
 
     <main class="fd-main">
         <div class="fd-bar">
-            <button type="button" class="fd-ic fd-menu" id="menuBtn" title="Quellen">☰</button>
+            <button type="button" class="fd-ic fd-menu" id="menuBtn" title="Quellen"><?php echo gn_ui('menue'); ?></button>
             <h1><span id="listTitle">Alle Artikel</span></h1>
             <input type="search" id="q" placeholder="Suchen … ( / )" aria-label="Artikel durchsuchen">
             <span class="fd-barbtns">
@@ -173,7 +173,7 @@ $cron = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'ht
                 <?php if ($uid): ?><button type="button" class="fd-ic" id="unreadBtn" title="Nur ungelesene (U)">◐</button>
                 <button type="button" class="fd-ic" id="readAllBtn" title="Alle als gelesen markieren (Shift+A)">✓✓</button><?php endif; ?>
                 <button type="button" class="fd-ic" id="refreshBtn" title="Aktualisieren (R)">⟳</button>
-                <button type="button" class="fd-ic" id="helpBtn" title="Tastenkürzel (?)">⌨</button>
+                <button type="button" class="fd-ic" id="helpBtn" title="Tastenkürzel (?)"><?= gn_ui('monitor') ?></button>
             </span>
         </div>
         <div class="fd-status" id="status" hidden></div>

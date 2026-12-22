@@ -60,16 +60,16 @@ h2{font-size:1rem;color:var(--c);margin:22px 0 8px;text-transform:uppercase;lett
 .meta{color:var(--m);font-size:.85rem}.desc{font-size:.9rem;margin-top:6px;white-space:pre-wrap;max-height:7.5em;overflow:hidden}
 .ev a{color:var(--c)}.empty{color:var(--m);padding:30px 0;text-align:center}@media(max-width:520px){.ev{grid-template-columns:1fr}.ev img{width:100%;height:140px}}
 </style></head><body><main>
-<h1>📅 VRChat-Events</h1>
+<h1>VRChat-Events</h1>
 <p class="sub"><?= count($list) ?> <?= count($list) === 1 ? 'Termin' : 'Termine' ?> in den nächsten 60 Tagen · Stand <?= e(date('d.m.Y H:i')) ?></p>
 <div class="bar">
-<a class="btn" href="<?= e($ics) ?>">➕ In den Kalender abonnieren (.ics)</a>
+<a class="btn" href="<?= e($ics) ?>">In den Kalender abonnieren (.ics)</a>
 </div>
 <?php if (count($groups) > 1): ?><div class="bar"><a class="chip<?= $g === '' ? ' on' : '' ?>" href="?events=<?= e($tok) ?>">Alle Gruppen</a><?php foreach ($groups as $gid => $gn): ?><a class="chip<?= $g === $gid ? ' on' : '' ?>" href="?events=<?= e($tok) ?>&amp;g=<?= e(rawurlencode($gid)) ?>"><?= e($gn) ?></a><?php endforeach; ?></div><?php endif; ?>
 <?php if (!$days): ?><p class="empty">Gerade keine anstehenden Events.</p><?php endif; ?>
 <?php foreach ($days as $day => $evs): ?><h2><?= e($day) ?></h2>
 <?php foreach ($evs as $ev): ?><article class="ev"><?php if (preg_match('~^https://~', (string)$ev['image'])): ?><img src="<?= e($ev['image']) ?>" alt="" loading="lazy" referrerpolicy="no-referrer"><?php else: ?><div></div><?php endif; ?>
-<div><h3><?= e($ev['title']) ?></h3><div class="meta">🕒 <?= e(date('H:i', (int)$ev['starts'])) ?>–<?= e(date('H:i', (int)$ev['ends'])) ?> · 🛡 <?= e($ev['group_name'] ?: 'Gruppe') ?><?= (int)$ev['interested'] ? ' · ' . (int)$ev['interested'] . ' interessiert' : '' ?></div>
+<div><h3><?= e($ev['title']) ?></h3><div class="meta"><?= gn_ui('uhr') ?> <?= e(date('H:i', (int)$ev['starts'])) ?>–<?= e(date('H:i', (int)$ev['ends'])) ?> · <?= e($ev['group_name'] ?: 'Gruppe') ?><?= (int)$ev['interested'] ? ' · ' . (int)$ev['interested'] . ' interessiert' : '' ?></div>
 <?php if (trim((string)$ev['description']) !== ''): ?><div class="desc"><?= e(preg_replace('/(\*\*|__|~~)(.+?)\1/u', '$2', mb_substr((string)$ev['description'], 0, 600))) ?></div><?php endif; ?>
 <div class="meta" style="margin-top:6px"><a href="https://vrchat.com/home/group/<?= e(rawurlencode($ev['group_id'])) ?>/calendar/<?= e(rawurlencode($ev['id'])) ?>" rel="noopener noreferrer" target="_blank">In VRChat ansehen ↗</a></div></div></article>
 <?php endforeach; endforeach; ?>
@@ -580,7 +580,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     vrc_call($acc, 'POST', '/calendar/' . rawurlencode($valid((string)($in['group'] ?? ''), 'grp')) . '/' . rawurlencode($valid($id, 'cal')) . '/follow', [], ['isFollowing' => !empty($in['on'])]);
                     vrc_db()->prepare('UPDATE vrc_events SET following = ? WHERE user_id = ? AND id = ?')->execute([!empty($in['on']) ? 1 : 0, $uid, $id]);
                     vrc_calendar_push($uid);
-                    $out = ['msg' => !empty($in['on']) ? '⭐ Du bist interessiert.' : 'Nicht mehr interessiert.'];
+                    $out = ['msg' => !empty($in['on']) ? 'Du bist interessiert.' : 'Nicht mehr interessiert.'];
                     break;
                 case 'cal_create':
                     $g = $valid((string)($in['group'] ?? ''), 'grp');
@@ -993,7 +993,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 case 'tr_test':
                     require_once __DIR__ . '/inc/modules/translate.php';
                     $r = tr_translate($uid, 'Hallo, wie geht es dir?', 'EN-US', (string)($in['provider'] ?? ''));
-                    $out = ['msg' => '✔ ' . ($r['provider'] === 'deepl' ? 'DeepL' : 'Google') . ': „' . $r['text'] . '“'];
+                    $out = ['msg' => ($r['provider'] === 'deepl' ? 'DeepL' : 'Google') . ': „' . $r['text'] . '“'];
                     break;
                 case 'avatar_db':
                     $out = ['avatars' => vrc_avatar_db_search((int)($in['provider'] ?? 0), (string)($in['q'] ?? '')), 'current' => (string)($acc['me']['currentAvatar'] ?? '')];
@@ -1121,7 +1121,7 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VRC Nexus</title>
-    <?php echo emoji_favicon('🥽'); ?>
+    <?php echo emoji_favicon(); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/nexus.css">
     <link rel="stylesheet" href="assets/css/nexus-web.css">
@@ -1145,7 +1145,7 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
 <?php if (!$acc): ?>
     <div class="vx-login panel">
         <div class="panel-title">VRChat-Konto verbinden</div>
-        <?php if (!empty($_SESSION['vrc_expired'])): ?><div class="vx-expired">⏱ Deine VRChat-Sitzung ist abgelaufen – du wurdest automatisch abgemeldet. Bitte melde dich neu an.</div><?php endif; ?>
+        <?php if (!empty($_SESSION['vrc_expired'])): ?><div class="vx-expired">Deine VRChat-Sitzung ist abgelaufen – du wurdest automatisch abgemeldet. Bitte melde dich neu an.</div><?php endif; ?>
         <form id="loginForm" <?php echo $pending ? 'hidden' : ''; ?>>
             <label class="field" for="vxU">VRChat-Benutzername oder E-Mail</label>
             <input type="text" id="vxU" name="username" autocomplete="username" required>
@@ -1162,65 +1162,65 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
         </form>
         <div class="vx-error" id="loginErr" hidden></div>
         <ul class="vx-notes">
-            <li>🔒 Dein Passwort wird <b>nicht gespeichert</b> – es geht nur einmal direkt an VRChat. Gespeichert wird nur das Sitzungs-Cookie, verschlüsselt.</li>
-            <li>🔑 Zwei-Faktor-Schutz (Authenticator-App, E-Mail-Code oder Wiederherstellungscode) wird unterstützt.</li>
-            <li>⚠ Die VRChat-API ist inoffiziell. VRC Nexus fragt bewusst sparsam ab (höchstens alle 45 s) und führt nichts automatisch aus.</li>
+            <li>Dein Passwort wird <b>nicht gespeichert</b> – es geht nur einmal direkt an VRChat. Gespeichert wird nur das Sitzungs-Cookie, verschlüsselt.</li>
+            <li>Zwei-Faktor-Schutz (Authenticator-App, E-Mail-Code oder Wiederherstellungscode) wird unterstützt.</li>
+            <li><?= gn_ui('warnung') ?> Die VRChat-API ist inoffiziell. VRC Nexus fragt bewusst sparsam ab (höchstens alle 45 s) und führt nichts automatisch aus.</li>
         </ul>
     </div>
     <details class="panel nc-standalone" id="clientStandalone">
-        <summary class="panel-title" style="cursor: pointer;">🖥️ Desktop-Client &amp; OSC – funktioniert auch ohne VRChat-Web-Anmeldung</summary>
+        <summary class="panel-title" style="cursor: pointer;">Desktop-Client &amp; OSC – funktioniert auch ohne VRChat-Web-Anmeldung</summary>
         <div id="clientPane" class="nc"></div>
     </details>
 <?php else: ?>
     <nav class="vx-menu" id="tabs" role="menubar">
         <div class="vx-sidebrand">VRC <b>Nexus</b> <small>Web</small></div>
-        <button type="button" class="vx-tabbtn" data-tab="friends"><span>👥</span><em>Freunde</em></button>
-        <button type="button" class="vx-tabbtn" data-tab="feed"><span>📰</span><em>Verlauf</em></button>
-        <button type="button" class="vx-tabbtn" data-tab="notifs"><span>🔔</span><em>Benachrichtigungen</em></button>
-        <button type="button" class="vx-tabbtn" data-tab="search"><span>🔍</span><em>Suche</em></button>
+        <button type="button" class="vx-tabbtn" data-tab="friends"><span><?= gn_ui('personen') ?></span><em>Freunde</em></button>
+        <button type="button" class="vx-tabbtn" data-tab="feed"><span><?= gn_ui('datei') ?></span><em>Verlauf</em></button>
+        <button type="button" class="vx-tabbtn" data-tab="notifs"><span><?= gn_ui('glocke') ?></span><em>Benachrichtigungen</em></button>
+        <button type="button" class="vx-tabbtn" data-tab="search"><span><?= gn_ui('suchen') ?></span><em>Suche</em></button>
         <div class="vx-msec" role="separator">Leute</div>
-        <div class="vx-mgroup"><button type="button" class="vx-mtop" aria-haspopup="true"><span>🫂</span><em>Community</em><i>▾</i></button>
+        <div class="vx-mgroup"><button type="button" class="vx-mtop" aria-haspopup="true"><span><?= gn_ui('personen') ?></span><em>Community</em><i>▾</i></button>
             <div class="vx-mdrop" role="menu">
-                <button type="button" class="vx-tabbtn" data-tab="community" data-msub="feed"><span>📰</span><em>Feed</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="community" data-msub="following"><span>⭐</span><em>Folge ich</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="community" data-msub="saved"><span>🔖</span><em>Gemerkt</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="community" data-msub="profile"><span>👤</span><em>Mein Profil</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="clubs" data-msub="browse"><span>🏠</span><em>Clubs</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="clubs" data-msub="cal"><span>🗓️</span><em>Event-Kalender</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="wiki"><span>📚</span><em>Steckbriefe</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="groups"><span>🛡️</span><em>Gruppen</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="moderation"><span>🚫</span><em>Blockiert &amp; stumm</em></button>
-                <button type="button" class="vx-tabbtn cm-mod-only" data-tab="community" data-msub="mod" hidden><span>🛡</span><em>Community-Moderation</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="community" data-msub="feed"><span><?= gn_ui('datei') ?></span><em>Feed</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="community" data-msub="following"><span><?= gn_ui('stern') ?></span><em>Folge ich</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="community" data-msub="saved"><span><?= gn_ui('lesezeichen') ?></span><em>Gemerkt</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="community" data-msub="profile"><span><?= gn_ui('person') ?></span><em>Mein Profil</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="clubs" data-msub="browse"><span><?= gn_ui('haus') ?></span><em>Clubs</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="clubs" data-msub="cal"><span><?= gn_ui('kalender') ?></span><em>Event-Kalender</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="wiki"><span><?= gn_ui('buch') ?></span><em>Steckbriefe</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="groups"><span><?= gn_ui('schild') ?></span><em>Gruppen</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="moderation"><span><?= gn_ui('verboten') ?></span><em>Blockiert &amp; stumm</em></button>
+                <button type="button" class="vx-tabbtn cm-mod-only" data-tab="community" data-msub="mod" hidden><span><?= gn_ui('schild') ?></span><em>Community-Moderation</em></button>
             </div></div>
-        <button type="button" class="vx-tabbtn" data-tab="pulse"><span>📡</span><em>Nexus Pulse</em></button>
-        <?php if ($rp_owner): ?><button type="button" class="vx-tabbtn" data-tab="reddit"><span>👽</span><em>Reddit (privat)</em></button><?php endif; ?>
-        <button type="button" class="vx-tabbtn" data-tab="favs"><span>⭐</span><em>Favoriten</em></button>
+        <button type="button" class="vx-tabbtn" data-tab="pulse"><span><?= gn_ui('server') ?></span><em>Nexus Pulse</em></button>
+        <?php if ($rp_owner): ?><button type="button" class="vx-tabbtn" data-tab="reddit"><span><?= gn_ui('maske') ?></span><em>Reddit (privat)</em></button><?php endif; ?>
+        <button type="button" class="vx-tabbtn" data-tab="favs"><span><?= gn_ui('stern') ?></span><em>Favoriten</em></button>
         <div class="vx-msec" role="separator">Spiel und Mehr</div>
-        <button type="button" class="vx-tabbtn" data-tab="client"><span>🎮</span><em>Spiel &amp; OSC</em></button>
-        <div class="vx-mgroup"><button type="button" class="vx-mtop" aria-haspopup="true"><span>💠</span><em>Mein Nexus</em><i>▾</i></button>
+        <button type="button" class="vx-tabbtn" data-tab="client"><span><?= gn_ui('controller') ?></span><em>Spiel &amp; OSC</em></button>
+        <div class="vx-mgroup"><button type="button" class="vx-mtop" aria-haspopup="true"><span><?= gn_ui('krone') ?></span><em>Mein Nexus</em><i>▾</i></button>
             <div class="vx-mdrop" role="menu">
-                <button type="button" class="vx-tabbtn" data-tab="mynx" data-msub="devices"><span>🔋</span><em>Geräte &amp; Uhr</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="mynx" data-msub="heart"><span>💓</span><em>Puls-Verlauf</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="mynx" data-msub="week"><span>📆</span><em>Wochenrückblick</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="mynx" data-msub="wish"><span>🗺</span><em>Welt-Wunschliste</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="mynx" data-msub="devices"><span><?= gn_ui('batterie') ?></span><em>Geräte &amp; Uhr</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="mynx" data-msub="heart"><span><?= gn_ui('herz') ?></span><em>Puls-Verlauf</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="mynx" data-msub="week"><span><?= gn_ui('kalender') ?></span><em>Wochenrückblick</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="mynx" data-msub="wish"><span><?= gn_ui('welt') ?></span><em>Welt-Wunschliste</em></button>
             </div></div>
-        <div class="vx-mgroup"><button type="button" class="vx-mtop" aria-haspopup="true"><span>🧰</span><em>Werkzeuge</em><i>▾</i></button>
+        <div class="vx-mgroup"><button type="button" class="vx-mtop" aria-haspopup="true"><span><?= gn_ui('werkzeug') ?></span><em>Werkzeuge</em><i>▾</i></button>
             <div class="vx-mdrop" role="menu">
-                <button type="button" class="vx-tabbtn" data-tab="calendar"><span>📅</span><em>Gruppen-Kalender</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="gallery"><span>🖼️</span><em>Galerie &amp; Inventar</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="shop"><span>🛒</span><em>Shop &amp; Käufe</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="news"><span>📣</span><em>Info-Push</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="calendar"><span><?= gn_ui('kalender') ?></span><em>Gruppen-Kalender</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="gallery"><span><?= gn_ui('bild') ?></span><em>Galerie &amp; Inventar</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="shop"><span><?= gn_ui('korb') ?></span><em>Shop &amp; Käufe</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="news"><span><?= gn_ui('glocke') ?></span><em>Info-Push</em></button>
             </div></div>
-        <button type="button" class="vx-tabbtn ns-tab" data-tab="erp" hidden><span>❤️</span><em>18+ / ERP</em></button>
+        <button type="button" class="vx-tabbtn ns-tab" data-tab="erp" hidden><span><?= gn_ui('herz') ?></span><em>18+ / ERP</em></button>
         <div class="vx-msec" role="separator">Inhalte</div>
-        <button type="button" class="vx-tabbtn" data-tab="avatars"><span>🎭</span><em>Meine Avatare</em></button>
-        <button type="button" class="vx-tabbtn" data-tab="worlds"><span>🌐</span><em>Welten</em></button>
-        <div class="vx-mgroup"><button type="button" class="vx-mtop" aria-haspopup="true"><span>📊</span><em>Diagramme</em><i>▾</i></button>
+        <button type="button" class="vx-tabbtn" data-tab="avatars"><span><?= gn_ui('maske') ?></span><em>Meine Avatare</em></button>
+        <button type="button" class="vx-tabbtn" data-tab="worlds"><span><?= gn_ui('welt') ?></span><em>Welten</em></button>
+        <div class="vx-mgroup"><button type="button" class="vx-mtop" aria-haspopup="true"><span><?= gn_ui('statistik') ?></span><em>Diagramme</em><i>▾</i></button>
             <div class="vx-mdrop" role="menu">
-                <button type="button" class="vx-tabbtn" data-tab="stats"><span>⏱</span><em>Statistik &amp; Spielzeit</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="global"><span>🔥</span><em>Beliebte Welten &amp; VRChat weltweit</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="stats"><span><?= gn_ui('uhr') ?></span><em>Statistik &amp; Spielzeit</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="global"><span><?= gn_ui('feuer') ?></span><em>Beliebte Welten &amp; VRChat weltweit</em></button>
             </div></div>
-        <div class="vx-sidefoot"><button type="button" class="vx-tabbtn" data-tab="account"><span>⚙</span><em>Konto &amp; Einstellungen</em></button>
+        <div class="vx-sidefoot"><button type="button" class="vx-tabbtn" data-tab="account"><span><?= gn_ui('zahnrad') ?></span><em>Konto &amp; Einstellungen</em></button>
             <a class="vx-tabbtn" href="dashboard.php"><span>←</span><em>Dashboard</em></a></div>
     </nav>
     <nav class="vx-subnav" id="subNav" hidden></nav>
@@ -1229,7 +1229,7 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
         <svg class="vx-spark" id="spark" viewBox="0 0 120 26" preserveAspectRatio="none" aria-hidden="true"></svg>
         <span class="vx-bar-right">
             <label class="vx-auto"><input type="checkbox" id="autoRefresh" checked> automatisch</label>
-            <button type="button" class="btn btn-sm btn-gold" id="clipBtn" title="ID oder Link aus der Zwischenablage öffnen (oder einfach Strg+V)">📋 Direkt-Zugriff</button>
+            <button type="button" class="btn btn-sm btn-gold" id="clipBtn" title="ID oder Link aus der Zwischenablage öffnen (oder einfach Strg+V)">Direkt-Zugriff</button>
             <button type="button" class="btn btn-sm" id="palBtn" title="Befehlspalette (Strg+K)">⌘ Strg+K</button>
             <button type="button" class="btn btn-sm" id="refreshBtn" title="Jetzt mit VRChat abgleichen (Taste R)">⟳ Aktualisieren</button>
         </span>
@@ -1244,14 +1244,14 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
                 <option value="state">Nach Status</option><option value="name">Name A–Z</option><option value="since">Zuletzt geändert</option>
                 <option value="trust">Vertrauensstufe</option><option value="world">Nach Welt</option><option value="friend_since">Neueste Freunde</option>
             </select>
-            <select id="friendPlatform" aria-label="Plattform"><option value="">Alle Plattformen</option><option value="standalonewindows">💻 PC</option><option value="android">📱 Quest / Android</option><option value="ios">🍏 iOS</option><option value="web">🌐 Website / App</option></select>
+            <select id="friendPlatform" aria-label="Plattform"><option value="">Alle Plattformen</option><option value="standalonewindows">PC</option><option value="android">Quest / Android</option><option value="ios">iOS</option><option value="web">Website / App</option></select>
             <select id="friendTrust" aria-label="Vertrauensstufe"><option value="">Alle Stufen</option></select>
             <label class="vx-auto"><input type="checkbox" id="showOffline"> Offline zeigen</label>
             <label class="vx-auto"><input type="checkbox" id="onlyNotes"> nur mit Notiz</label>
             <label class="vx-auto"><input type="checkbox" id="compactView"> kompakt</label>
             <label class="vx-auto" title="Großes VRChat-Profilbild (VRC+) als Hintergrund der Karte"><input type="checkbox" id="bannerView" checked> Profilbanner</label>
-            <button type="button" class="btn btn-sm" id="randomFriend" title="Zufälligen Freund anzeigen, der gerade im Spiel ist">🎲 Zufallsfreund</button>
-            <a class="btn btn-sm" href="nexus.php?export=friends" title="Freundesliste als CSV (Excel)">⬇ CSV</a>
+            <button type="button" class="btn btn-sm" id="randomFriend" title="Zufälligen Freund anzeigen, der gerade im Spiel ist">Zufallsfreund</button>
+            <a class="btn btn-sm" href="nexus.php?export=friends" title="Freundesliste als CSV (Excel)">CSV</a>
         </div>
         <div class="chips vx-favchips" id="favChips"></div>
         <div id="friendsBox"></div>
@@ -1263,10 +1263,10 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
             <select id="feedType" aria-label="Art">
                 <option value="">Alle Ereignisse</option><option value="online,offline,active">Online / Offline</option><option value="gps">Ortswechsel</option>
                 <option value="status">Status</option><option value="avatar">Avatar</option><option value="friend_add,friend_remove">Freunde +/−</option>
-                <option value="name,bio,trust">Name / Bio / Vertrauen</option><option value="self">🧭 Meine Orte</option>
+                <option value="name,bio,trust">Name / Bio / Vertrauen</option><option value="self">Meine Orte</option>
             </select>
-            <label class="vx-auto"><input type="checkbox" id="feedFav"> nur ⭐ Favoriten</label>
-            <a class="btn btn-sm" href="nexus.php?export=feed" title="Kompletten Verlauf als CSV">⬇ CSV</a>
+            <label class="vx-auto"><input type="checkbox" id="feedFav"> nur Favoriten</label>
+            <a class="btn btn-sm" href="nexus.php?export=feed" title="Kompletten Verlauf als CSV">CSV</a>
         </div>
         <div class="vx-feed" id="feedBox"></div>
         <button type="button" class="btn btn-sm" id="feedMore" hidden>Ältere laden</button>
@@ -1279,11 +1279,11 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
     <section class="vx-tab" data-pane="worlds" hidden>
         <div class="vx-tools">
             <div class="chips" id="worldKinds">
-                <button type="button" class="chip on" data-kind="favorites">⭐ Favoriten</button><button type="button" class="chip" data-kind="recent">🕘 Zuletzt besucht</button>
-                <button type="button" class="chip" data-kind="active">🔥 Gerade beliebt</button><button type="button" class="chip" data-kind="mine">🛠 Meine Welten</button>
-                <button type="button" class="chip" data-kind="friends">👥 Wo Freunde sind</button>
-                <button type="button" class="chip" data-kind="recentinst">🧭 Meine letzten Instanzen</button><button type="button" class="chip" data-kind="bookmarks">🔖 Gemerkt</button>
-                <button type="button" class="chip" data-kind="roulette">🎲 Welt-Roulette</button>
+                <button type="button" class="chip on" data-kind="favorites">Favoriten</button><button type="button" class="chip" data-kind="recent">Zuletzt besucht</button>
+                <button type="button" class="chip" data-kind="active">Gerade beliebt</button><button type="button" class="chip" data-kind="mine">Meine Welten</button>
+                <button type="button" class="chip" data-kind="friends">Wo Freunde sind</button>
+                <button type="button" class="chip" data-kind="recentinst">Meine letzten Instanzen</button><button type="button" class="chip" data-kind="bookmarks">Gemerkt</button>
+                <button type="button" class="chip" data-kind="roulette">Welt-Roulette</button>
             </div>
             <form id="worldSearch" class="vx-inline"><input type="search" name="q" placeholder="Welten suchen …" minlength="2" aria-label="Welten suchen"><button class="btn btn-sm btn-gold">Suchen</button></form>
         </div>
@@ -1292,21 +1292,21 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
 
     <section class="vx-tab" data-pane="avatars" hidden>
         <div class="vx-tools">
-            <div class="chips" id="avatarKinds"><button type="button" class="chip on" data-kind="mine">🎭 Meine Avatare</button><button type="button" class="chip" data-kind="favorites">⭐ Favoriten</button><button type="button" class="chip" data-kind="search">🔎 Avatar-Suche</button></div>
+            <div class="chips" id="avatarKinds"><button type="button" class="chip on" data-kind="mine">Meine Avatare</button><button type="button" class="chip" data-kind="favorites">Favoriten</button><button type="button" class="chip" data-kind="search">Avatar-Suche</button></div>
             <input type="search" id="avatarSearch" placeholder="Avatare filtern (Name, Autor) …" aria-label="Avatare filtern">
             <select id="avatarSort" aria-label="Sortierung">
                 <option value="group">Nach Favoritengruppe</option><option value="updated">Zuletzt aktualisiert</option><option value="created">Neueste zuerst</option>
                 <option value="name">Name A–Z</option><option value="author">Nach Autor</option><option value="platform">PC + Quest zuerst</option><option value="vrchat">Reihenfolge wie in VRChat</option>
             </select>
-            <select id="avatarPf" aria-label="Plattform"><option value="">Alle Plattformen</option><option value="cross">💻+📱 PC &amp; Quest</option><option value="PC">💻 PC</option><option value="Quest / Android">📱 Quest</option></select>
-            <button type="button" class="btn btn-sm" id="avatarRandom" title="Zufälligen Avatar aus der (gefilterten) Liste anziehen">🎲 Zufall</button>
+            <select id="avatarPf" aria-label="Plattform"><option value="">Alle Plattformen</option><option value="cross">+PC &amp; Quest</option><option value="PC">PC</option><option value="Quest / Android">Quest</option></select>
+            <button type="button" class="btn btn-sm" id="avatarRandom" title="Zufälligen Avatar aus der (gefilterten) Liste anziehen">Zufall</button>
             <span class="vx-small" id="avatarCount"></span>
         </div>
         <form class="vx-bar avdb-bar" id="avDbForm" hidden>
             <input type="search" name="q" placeholder="Avatar suchen – Name, Stichwort, Autor-ID (usr_…) oder Avatar-ID" required minlength="2">
             <select name="provider" id="avDbProv" aria-label="Datenbank"></select>
-            <button class="btn btn-sm btn-gold">🔎 Suchen</button>
-            <button type="button" class="btn btn-sm" id="avDbEdit" hidden title="Provider verwalten">⚙</button>
+            <button class="btn btn-sm btn-gold">Suchen</button>
+            <button type="button" class="btn btn-sm" id="avDbEdit" hidden title="Provider verwalten"><?= gn_ui('zahnrad') ?></button>
         </form>
         <div id="avatarsBox"></div>
     </section>
@@ -1314,26 +1314,26 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
     <section class="vx-tab" data-pane="calendar" hidden>
         <div class="vx-tools">
             <select id="calGroup" aria-label="Gruppe"><option value="">Alle Gruppen</option></select>
-            <select id="calCat" aria-label="Kategorie"><option value="">Alle Kategorien</option><option value="hangout">💬 Treffen</option><option value="gaming">🎮 Gaming</option><option value="music">🎵 Musik</option>
-                <option value="dance">💃 Tanz</option><option value="performance">🎭 Auftritt</option><option value="arts">🎨 Kunst</option><option value="education">📚 Bildung</option><option value="exploration">🧭 Erkunden</option>
-                <option value="film_media">🎬 Film &amp; Medien</option><option value="avatars">🦊 Avatare</option><option value="wellness">🧘 Wohlfühlen</option><option value="roleplaying">🐉 Rollenspiel</option><option value="other">📦 Sonstiges</option></select>
-            <label class="vx-auto"><input type="checkbox" id="calFav"> nur ⭐ interessiert</label>
+            <select id="calCat" aria-label="Kategorie"><option value="">Alle Kategorien</option><option value="hangout">Treffen</option><option value="gaming">Gaming</option><option value="music">Musik</option>
+                <option value="dance">Tanz</option><option value="performance">Auftritt</option><option value="arts">Kunst</option><option value="education">Bildung</option><option value="exploration">Erkunden</option>
+                <option value="film_media">Film &amp; Medien</option><option value="avatars">Avatare</option><option value="wellness">Wohlfühlen</option><option value="roleplaying">Rollenspiel</option><option value="other">Sonstiges</option></select>
+            <label class="vx-auto"><input type="checkbox" id="calFav"> nur interessiert</label>
             <button type="button" class="btn btn-sm" id="calRefresh">⟳ Neu laden</button>
             <span class="vx-small" id="calInfo"></span>
         </div>
         <div class="vx-cols vx-calcols">
             <div id="calList"></div>
             <div>
-                <div class="panel"><div class="panel-title">🔄 Synchronisieren</div><div id="calSync"></div></div>
+                <div class="panel"><div class="panel-title">Synchronisieren</div><div id="calSync"></div></div>
                 <form class="panel" id="calCreate" hidden>
                     <div class="panel-title">＋ Event im VRChat-Kalender</div>
                     <label class="field">Gruppe</label><select name="group"></select>
                     <label class="field">Titel</label><input type="text" name="title" maxlength="64" required>
                     <div class="vx-tools" style="margin: 0;"><div style="flex: 1;"><label class="field">Beginn</label><input type="datetime-local" name="start" required></div><div style="flex: 1;"><label class="field">Ende</label><input type="datetime-local" name="end"></div></div>
-                    <label class="field">Kategorie</label><select name="category"><option value="hangout">💬 Treffen</option><option value="gaming">🎮 Gaming</option><option value="music">🎵 Musik</option><option value="dance">💃 Tanz</option>
-                        <option value="performance">🎭 Auftritt</option><option value="arts">🎨 Kunst</option><option value="education">📚 Bildung</option><option value="exploration">🧭 Erkunden</option><option value="film_media">🎬 Film &amp; Medien</option>
-                        <option value="avatars">🦊 Avatare</option><option value="wellness">🧘 Wohlfühlen</option><option value="roleplaying">🐉 Rollenspiel</option><option value="other">📦 Sonstiges</option></select>
-                    <label class="field">Sichtbarkeit</label><select name="access"><option value="group">🔒 Nur Gruppe</option><option value="public">🌍 Öffentlich</option></select>
+                    <label class="field">Kategorie</label><select name="category"><option value="hangout">Treffen</option><option value="gaming">Gaming</option><option value="music">Musik</option><option value="dance">Tanz</option>
+                        <option value="performance">Auftritt</option><option value="arts">Kunst</option><option value="education">Bildung</option><option value="exploration">Erkunden</option><option value="film_media">Film &amp; Medien</option>
+                        <option value="avatars">Avatare</option><option value="wellness">Wohlfühlen</option><option value="roleplaying">Rollenspiel</option><option value="other">Sonstiges</option></select>
+                    <label class="field">Sichtbarkeit</label><select name="access"><option value="group">Nur Gruppe</option><option value="public">Öffentlich</option></select>
                     <label class="field">Plattformen</label>
                     <div class="chips"><label class="chip"><input type="checkbox" name="pf" value="standalonewindows" checked> PC</label><label class="chip"><input type="checkbox" name="pf" value="android" checked> Quest</label><label class="chip"><input type="checkbox" name="pf" value="ios"> iOS</label></div>
                     <label class="field">Beschreibung</label><textarea name="description" rows="3" maxlength="2000"></textarea>
@@ -1354,7 +1354,7 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
                     <option value="bounce">Hüpfen</option><option value="cloud">Wolke</option><option value="confetti">Konfetti</option><option value="crying">Tränen</option><option value="fire">Feuer</option><option value="idea">Idee</option>
                     <option value="lasers">Laser</option><option value="magnet">Magnet</option><option value="money">Geld</option><option value="orbit">Orbit</option><option value="rain">Regen</option><option value="rotate">Drehen</option>
                     <option value="shake">Wackeln</option><option value="snow">Schnee</option><option value="spin">Kreiseln</option><option value="splash">Platsch</option><option value="zzz">Zzz</option></select>
-                <button class="btn btn-sm btn-gold">⬆ Hochladen</button>
+                <button class="btn btn-sm btn-gold">Hochladen</button>
             </form>
         </div>
         <div id="galBox"><div class="vx-empty">Lade …</div></div>
@@ -1366,7 +1366,7 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
     </section>
 
     <section class="vx-tab" data-pane="favs" hidden>
-        <div class="vx-chips" id="favKinds"><button type="button" class="chip on" data-fk="friend">👥 Freunde</button><button type="button" class="chip" data-fk="world">🌐 Welten</button><button type="button" class="chip" data-fk="avatar">🎭 Avatare</button></div>
+        <div class="vx-chips" id="favKinds"><button type="button" class="chip on" data-fk="friend">Freunde</button><button type="button" class="chip" data-fk="world">Welten</button><button type="button" class="chip" data-fk="avatar">Avatare</button></div>
         <div class="vx-favwrap"><aside class="vx-favside" id="favSide"></aside><div class="vx-favmain" id="favMain"></div></div>
     </section>
 
@@ -1380,15 +1380,15 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
             <select id="nfType"><option value="">Alle Arten</option></select>
             <input type="search" id="nfQ" placeholder="Von, Gruppe, Text …">
             <button type="button" class="btn btn-sm" id="nfReload">⟳ Neu laden</button>
-            <button type="button" class="btn btn-sm" id="nfSeeAll" title="Alle offenen als gelesen markieren">👁 Alle gelesen</button>
-            <button type="button" class="btn btn-sm btn-danger" id="nfClear" title="Einträge löschen, die es bei VRChat nicht mehr gibt">🧹 Verlauf leeren</button>
+            <button type="button" class="btn btn-sm" id="nfSeeAll" title="Alle offenen als gelesen markieren">Alle gelesen</button>
+            <button type="button" class="btn btn-sm btn-danger" id="nfClear" title="Einträge löschen, die es bei VRChat nicht mehr gibt">Verlauf leeren</button>
         </div>
         <div id="notifBox"></div>
     </section>
     <section class="vx-tab" data-pane="shop" hidden>
         <div id="shopBox"></div>
         <form class="vx-bar shop-browse" id="shopForm">
-            <b>🔎 Shop ansehen:</b>
+            <b>Shop ansehen:</b>
             <input type="text" name="target" placeholder="Profil-Link / usr_… eines Creators oder Store-ID esto_…" required>
             <button class="btn btn-sm btn-gold">Anzeigen</button>
         </form>
@@ -1396,7 +1396,7 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
     </section>
     <section class="vx-tab" data-pane="global" hidden>
         <div id="globalBox"></div>
-        <div class="vx-sec"><h3>🔥 Gerade beliebte Welten</h3><div id="hotWorlds"></div></div>
+        <div class="vx-sec"><h3>Gerade beliebte Welten</h3><div id="hotWorlds"></div></div>
     </section>
 
     <section class="vx-tab" data-pane="moderation" hidden>
@@ -1406,7 +1406,7 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
 
     <section class="vx-tab" data-pane="search" hidden>
         <form class="vx-tools" id="searchForm">
-            <div class="chips" id="searchKinds"><button type="button" class="chip on" data-kind="users">👤 Benutzer</button><button type="button" class="chip" data-kind="worlds">🌐 Welten</button><button type="button" class="chip" data-kind="groups">🛡️ Gruppen</button></div>
+            <div class="chips" id="searchKinds"><button type="button" class="chip on" data-kind="users">Benutzer</button><button type="button" class="chip" data-kind="worlds">Welten</button><button type="button" class="chip" data-kind="groups">Gruppen</button></div>
             <input type="search" id="userSearch" placeholder="Suchbegriff …" minlength="2" required aria-label="Suchbegriff"><button class="btn btn-gold">Suchen</button>
         </form>
         <div class="vx-results" id="searchBox"></div>
@@ -1417,34 +1417,34 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
     <section class="vx-tab" data-pane="wiki" hidden><div id="nwWiki" class="nw"></div></section>
     <section class="vx-tab" data-pane="pulse" hidden><div id="nwPulse" class="nw"></div></section>
     <?php if ($rp_owner): ?><section class="vx-tab" data-pane="reddit" hidden><div id="rpPane" class="nw"></div></section><?php endif; ?>
-    <section class="vx-tab" data-pane="erp" hidden><p class="vx-small" style="margin:0 0 10px"><a href="regeln18.php">📜 Community-Regeln 18+</a> · <a href="daten18.php">🔒 Privatsphäre &amp; Daten (Ein-Klick-Privat, Export, Löschen)</a></p><div id="nwErp" class="nw"></div></section>
+    <section class="vx-tab" data-pane="erp" hidden><p class="vx-small" style="margin:0 0 10px"><a href="regeln18.php">Community-Regeln 18+</a> · <a href="daten18.php">Privatsphäre &amp; Daten (Ein-Klick-Privat, Export, Löschen)</a></p><div id="nwErp" class="nw"></div></section>
     <section class="vx-tab" data-pane="mynx" hidden><div id="nxpPane" class="nw"></div></section>
     <section class="vx-tab" data-pane="client" hidden><div id="clientPane" class="nc"></div></section>
     <section class="vx-tab" data-pane="account" hidden>
         <form class="panel" id="pushPanel" style="margin-bottom: 16px;">
-            <div class="panel-title">🔔 Push-Benachrichtigungen (Handy &amp; PC)</div>
+            <div class="panel-title">Push-Benachrichtigungen (Handy &amp; PC)</div>
             <p class="vx-small">Meldungen kommen auch, wenn VRC Nexus nicht offen ist – z. B. aufs Android-Handy über Chrome. Auf dem iPhone: Seite erst „Zum Home-Bildschirm“ hinzufügen.</p>
             <div id="pushDev" class="vx-small"></div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;"><button type="button" class="btn btn-sm btn-gold" id="pushOn">🔔 Auf diesem Gerät aktivieren</button><button type="button" class="btn btn-sm" id="pushTest">Test schicken</button></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;"><button type="button" class="btn btn-sm btn-gold" id="pushOn">Auf diesem Gerät aktivieren</button><button type="button" class="btn btn-sm" id="pushTest">Test schicken</button></div>
             <div style="display:flex;gap:14px;flex-wrap:wrap;">
-                <label class="check"><input type="checkbox" name="watch"> 🟢 beobachtete Freunde kommen ins Spiel</label>
-                <label class="check"><input type="checkbox" name="favorites"> ⭐ Lieblings-Freunde kommen ins Spiel</label>
-                <label class="check"><input type="checkbox" name="notifs"> 📨 Einladungen &amp; Anfragen</label>
-                <label class="check"><input type="checkbox" name="events"> 📅 Gruppen-Events <input type="number" name="events_min" min="5" max="240" style="width:60px"> min vorher</label>
-                <label class="check"><input type="checkbox" name="clubs"> 🏠 zugesagte Club-Events (gleiche Vorlaufzeit)</label>
-                <label class="check"><input type="checkbox" name="battery"> 🔋 schwacher Akku (Uhr, Tracker, Controller)</label>
-                <label class="check"><input type="checkbox" name="mentions"> 📣 @Erwähnungen im Nexus-Gruppenchat (ohne Inhalt)</label>
+                <label class="check"><input type="checkbox" name="watch"> beobachtete Freunde kommen ins Spiel</label>
+                <label class="check"><input type="checkbox" name="favorites"> Lieblings-Freunde kommen ins Spiel</label>
+                <label class="check"><input type="checkbox" name="notifs"> Einladungen &amp; Anfragen</label>
+                <label class="check"><input type="checkbox" name="events"> Gruppen-Events <input type="number" name="events_min" min="5" max="240" style="width:60px"> min vorher</label>
+                <label class="check"><input type="checkbox" name="clubs"> zugesagte Club-Events (gleiche Vorlaufzeit)</label>
+                <label class="check"><input type="checkbox" name="battery"> schwacher Akku (Uhr, Tracker, Controller)</label>
+                <label class="check"><input type="checkbox" name="mentions"> @Erwähnungen im Nexus-Gruppenchat (ohne Inhalt)</label>
             </div>
-            <div style="display:flex;gap:8px;align-items:center;margin-top:8px;" class="vx-small">🌙 Ruhezeit <input type="time" name="quiet_from"> bis <input type="time" name="quiet_to"> <button class="btn btn-sm">Speichern</button></div>
+            <div style="display:flex;gap:8px;align-items:center;margin-top:8px;" class="vx-small">Ruhezeit <input type="time" name="quiet_from"> bis <input type="time" name="quiet_to"> <button class="btn btn-sm">Speichern</button></div>
             <p class="vx-small" id="pushTask"></p>
         </form>
         <?php if (can('discord.manage')): ?>
         <form class="panel" id="dcOnline" style="margin-bottom: 16px;">
-            <div class="panel-title">🤖 Discord „/online“ &amp; „/wo“</div>
+            <div class="panel-title">Discord „/online“ &amp; „/wo“</div>
             <p class="vx-small">Der Discord-Bot zeigt mit <code>/online</code>, wer gerade in VRChat ist, und mit <code>/wo Name</code>, wo jemand ist – <b>nur für Freunde, die du freigibst</b>.</p>
             <label class="check"><input type="checkbox" name="on"> Mit meinem VRC-Nexus-Konto verbinden</label>
             <div class="nx-row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-                <label class="vx-small">Freigegeben: <select name="scope"><option value="list">Freunde mit der Liste „discord“ (Profil → Listen)</option><option value="favorites">alle ⭐ Lieblings-Freunde</option></select></label>
+                <label class="vx-small">Freigegeben: <select name="scope"><option value="list">Freunde mit der Liste „discord“ (Profil → Listen)</option><option value="favorites">alle Lieblings-Freunde</option></select></label>
                 <label class="vx-small">Welt anzeigen: <select name="world"><option value="public">nur bei öffentlichen Instanzen</option><option value="all">immer</option><option value="none">nie (nur „im Spiel“)</option></select></label>
             </div>
             <p class="vx-small" id="dcOnlineInfo"></p>
@@ -1484,26 +1484,26 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
                 <div class="panel-title">Benachrichtigungen &amp; Anzeige</div>
                 <form id="prefsForm" class="vx-prefs">
                     <label class="field">Browser-Benachrichtigung, wenn jemand ins Spiel kommt</label>
-                    <select name="notify"><option value="off">Aus</option><option value="favorites">Nur ⭐ Favoriten</option><option value="vrcfav">⭐ Favoriten + VRChat-Favoriten</option><option value="all">Alle Freunde</option></select>
+                    <select name="notify"><option value="off">Aus</option><option value="favorites">Nur Favoriten</option><option value="vrcfav">Favoriten + VRChat-Favoriten</option><option value="all">Alle Freunde</option></select>
                     <label class="vx-auto"><input type="checkbox" name="notify_offline"> auch beim Offline-Gehen</label>
                     <label class="vx-auto"><input type="checkbox" name="notify_gps"> auch bei Ortswechsel (nur Favoriten)</label>
                     <label class="vx-auto"><input type="checkbox" name="sound"> mit Ton</label>
-                    <label class="field" style="margin-top: 10px;">⚧ Gender-Modus (Texte gendern)</label>
+                    <label class="field" style="margin-top: 10px;">Gender-Modus (Texte gendern)</label>
                     <select name="gender"><option value="off">Aus</option><option value="star">Sternchen – Freund*innen</option><option value="colon">Doppelpunkt – Freund:innen</option>
                         <option value="gap">Unterstrich – Freund_innen</option><option value="dot">Mediopunkt – Freund·innen</option><option value="binnen">Binnen-I – FreundInnen</option></select>
-                    <label class="vx-auto"><input type="checkbox" name="clipwatch"> 📋 Zwischenablage beim Zurückkehren prüfen und erkannte IDs anbieten</label>
+                    <label class="vx-auto"><input type="checkbox" name="clipwatch"> Zwischenablage beim Zurückkehren prüfen und erkannte IDs anbieten</label>
                     <label class="field" style="margin-top: 10px;">Automatisch aktualisieren alle</label>
                     <select name="interval"><option value="60">1 Minute</option><option value="120">2 Minuten</option><option value="300">5 Minuten</option><option value="600">10 Minuten</option></select>
-                    <button type="button" class="btn btn-sm" id="notifyTest" style="margin-top: 10px;">🔔 Test-Benachrichtigung</button>
+                    <button type="button" class="btn btn-sm" id="notifyTest" style="margin-top: 10px;">Test-Benachrichtigung</button>
                 </form>
             </div>
-            <div class="panel"><div class="panel-title">🌐 Übersetzen (DeepL / Google)</div><div id="trPanel"></div></div>
+            <div class="panel"><div class="panel-title">Übersetzen (DeepL / Google)</div><div id="trPanel"></div></div>
             <div class="panel">
                 <div class="panel-title">Verbindung &amp; Daten</div>
                 <p class="vx-small" id="connInfo"></p>
                 <p class="vx-small">Freunde werden höchstens alle <?php echo VRC_SYNC_MIN; ?> Sekunden abgeglichen, offline Freunde alle <?php echo VRC_OFFLINE_SYNC / 60; ?> Minuten.
                    Verlauf und Statistik entstehen durch diese Abgleiche – solange die Seite nicht offen ist, wird nichts aufgezeichnet. Der Verlauf wird <?php echo VRC_FEED_KEEP_DAYS; ?> Tage aufbewahrt.</p>
-                <p><a class="btn btn-sm" href="nexus.php?export=friends">⬇ Freunde (CSV)</a> <a class="btn btn-sm" href="nexus.php?export=feed">⬇ Verlauf (CSV)</a></p>
+                <p><a class="btn btn-sm" href="nexus.php?export=friends">Freunde (CSV)</a> <a class="btn btn-sm" href="nexus.php?export=feed">Verlauf (CSV)</a></p>
                 <button type="button" class="btn btn-danger" id="logoutBtn">VRChat abmelden &amp; trennen</button>
             </div>
             <?php if (can('system.manage')): ?>
@@ -1519,8 +1519,8 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
             <?php endif; ?>
         </div>
         <p class="vx-small">Tastenkürzel: <kbd>Strg</kbd>+<kbd>K</kbd> Befehlspalette · <kbd>Strg</kbd>+<kbd>V</kbd> ID/Link öffnen · <kbd>/</kbd> Suche · <kbd>R</kbd> aktualisieren · <kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> Reiter · <kbd>Esc</kbd> schließen</p>
-        <div class="panel"><div class="panel-title">📋 Direkt-Zugriff – was erkannt wird</div>
-            <p class="vx-small">Kopiere irgendwo eine VRChat-ID oder einen Link und drücke auf dieser Seite <kbd>Strg</kbd>+<kbd>V</kbd> (oder „📋 Direkt-Zugriff“). Erkannt werden:
+        <div class="panel"><div class="panel-title">Direkt-Zugriff – was erkannt wird</div>
+            <p class="vx-small">Kopiere irgendwo eine VRChat-ID oder einen Link und drücke auf dieser Seite <kbd>Strg</kbd>+<kbd>V</kbd> (oder „Direkt-Zugriff“). Erkannt werden:
             Benutzer <code>usr_…</code>, Welten <code>wrld_…</code>, Avatare <code>avtr_…</code>, Gruppen <code>grp_…</code> oder Kürzel wie <code>FURRY.1234</code> / <code>vrc.group/FURRY.1234</code>,
             Instanzen <code>wrld_…:12345~region(eu)</code> sowie Links von vrchat.com (Profile, Welten, Avatare, Gruppen, Einladungslinks) und <code>vrchat://launch</code>-Links.</p></div>
     </section>

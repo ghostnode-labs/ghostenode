@@ -38,7 +38,11 @@ const ERROR_EXPLAIN = [
     504 => 'Ein Server im Hintergrund hat zu lange gebraucht, um zu antworten.',
 ];
 const ERROR_NAMES_EN = [400 => 'Bad Request', 401 => 'Unauthorized', 403 => 'Forbidden', 404 => 'Not Found', 408 => 'Request Timeout', 429 => 'Too Many Requests', 500 => 'Internal Server Error', 502 => 'Bad Gateway', 503 => 'Service Unavailable', 504 => 'Gateway Timeout'];
-const ERROR_EMOJI = [400 => '❔', 401 => '🔑', 403 => '⛔', 404 => '👻', 405 => '🚧', 408 => '⏱️', 410 => '👻', 413 => '📦', 429 => '⏳', 500 => '⚠️', 502 => '🔌', 503 => '🛠️', 504 => '⏱️'];
+/** Seitenbild als Tab-Symbol (in der Seite eingebettet – die Fehlerseite braucht keine weiteren Dateien) */
+function error_favicon(int $code): string {
+    $svg = (string)@file_get_contents(dirname(__DIR__, 2) . '/assets/img/pages/' . ($code >= 500 || $code === 429 ? 'warn' : 'stopp') . '.svg');
+    return $svg === '' ? '' : '<link rel="icon" href="data:image/svg+xml,' . rawurlencode(trim($svg)) . '">';
+}
 
 /** Kurze Fehler-ID, rein zufällig (nicht aus Geheimnissen abgeleitet): GN-1A2B3C4D */
 function error_request_id(): string {
@@ -151,7 +155,7 @@ function error_page_html(int $code, array $o = []): string {
     $five = $code >= 500;
     $retry = (int)($o['retry'] ?? 0);
     $h = static fn($s) => htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $fav = '<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>' . (ERROR_EMOJI[$code] ?? '⚠️') . '</text></svg>">';
+    $fav = error_favicon($code);
     $o_ = '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="robots" content="noindex,nofollow">'
         . '<title>' . $code . ' · ' . $h($title) . ' · GhostNode</title>' . $fav;
     if (!$static && !$five) $o_ .= '<link rel="stylesheet" href="' . $h($base) . '/assets/css/hud.css">';

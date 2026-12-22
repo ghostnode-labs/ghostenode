@@ -142,6 +142,7 @@ t(substr_count($html, '<form') === 1 && str_contains($html, 'name="action" value
 t(sv_docs_card($st, ['id' => 2, 'permissions' => ['admin.access']]) === '' && sv_docs_card($st, null) === '' && sv_docs_card($st, ['preview' => 3] + $admin) === '', 'Admin-Karte: nur mit system.manage (nicht in „Ansicht als Rolle“)');
 t(sv_docs_card(null, $admin) === '' && sv_docs_card(['installed' => false], $admin) === '', 'Admin-Karte: unsichtbar ohne CryptPad');
 $bad = sv_docs_card(['installed' => true, 'url' => 'javascript:alert(1)', 'sandbox' => 'https://x', 'quota_mb' => '5<b>'], $admin);
+$bad = preg_replace('#<svg class="gn-ui".*?</svg>#', '', $bad);   // Bedien-Zeichen verweisen auf das eigene Sprite (href)
 t(!str_contains($bad, 'href=') && !str_contains($bad, '5<b>') && !str_contains($bad, '5&lt;b') && str_contains($bad, '>?<'), 'Admin-Karte: fremdes Schema nie als Link, ungültige Werte als „?“');
 $tab = (string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php');
 t(str_contains($tab, "require_once __DIR__ . '/docs_card.php'") && str_contains($tab, "sv_docs_card(\$s['docs'] ?? null, \$cu)") && str_contains($tab, "'ghostnode-docs' => 'GhostPad (CryptPad)'"), 'Server-Bereich: Karte + Dienst in der Liste');

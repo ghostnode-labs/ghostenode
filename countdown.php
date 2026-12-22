@@ -88,7 +88,7 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>COUNTDOWN NODE</title>
-    <?php echo emoji_favicon('⏳'); ?>
+    <?php echo emoji_favicon('countdown'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <style>
         .hero {
@@ -152,7 +152,7 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
     <div class="nav-bar">
         <a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a>
         <div class="nav-tabs">
-            <a href="calendar.php" class="nav-tab" title="Countdowns erscheinen automatisch im Kalender">📅 Kalender</a>
+            <a href="calendar.php" class="nav-tab" title="Countdowns erscheinen automatisch im Kalender">Kalender</a>
             <a href="feed.php" class="nav-tab">Feed</a>
             <?php require_once __DIR__ . '/inc/core/pages.php'; if (page_is_site_owner()): ?><a href="conplan.php" class="nav-tab">Con</a><?php endif; ?>
         </div>
@@ -167,7 +167,7 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
     <?php if ($hero): ?>
         <div class="hero">
             <div class="hero-label"><?php echo !empty($hero['featured']) ? '★ Haupt-Countdown' : 'Nächster Termin'; ?></div>
-            <div class="hero-title"><?php echo e($hero['icon'] . ' ' . $hero['title']); ?></div>
+            <div class="hero-title"><?php echo gn_sym((string)$hero['icon']) . ' ' . e($hero['title']); ?></div>
             <div class="hero-date"><?php echo e(german_datetime($hero['ts'])); ?></div>
             <div class="digits" data-target="<?php echo date('c', $hero['ts']); ?>" id="heroDigits">
                 <div class="digit"><b data-unit="d">--</b><span>Tage</span></div>
@@ -191,7 +191,7 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
                 ?>
                     <div class="cd-card <?php echo !empty($ev['featured']) ? 'featured' : ($soon ? 'soon' : ''); ?>">
                         <div class="cd-head">
-                            <div class="cd-icon"><?php echo e($ev['icon']); ?></div>
+                            <div class="cd-icon"><?php echo gn_sym((string)$ev['icon']); ?></div>
                             <div>
                                 <div class="cd-title">
                                     <?php if (!empty($ev['link'])): ?><a href="<?php echo e($ev['link']); ?>" target="_blank" rel="noopener noreferrer"><?php echo e($ev['title']); ?> &nearr;</a><?php else: ?><?php echo e($ev['title']); ?><?php endif; ?>
@@ -229,7 +229,7 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
                 <div><label class="field">Datum &amp; Uhrzeit</label><input type="datetime-local" name="date" required></div>
                 <div><label class="field">Icon</label><input type="text" name="icon" id="addIcon" value="⏳" maxlength="4"></div>
             </div>
-            <div class="icon-pick" data-target="addIcon">
+            <div class="icon-pick emoji-wahl" data-target="addIcon">
                 <?php foreach ($icons as $ic): ?><button type="button"><?php echo $ic; ?></button><?php endforeach; ?>
             </div>
             <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
@@ -250,7 +250,7 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
             <div class="past-list">
                 <?php foreach ($past as $ev): ?>
                     <div class="past-item">
-                        <span><?php echo e($ev['icon'] . ' ' . $ev['title']); ?> &bull; <?php echo e(german_datetime($ev['ts'], false)); ?></span>
+                        <span><?php echo gn_sym((string)$ev['icon']) . ' ' . e($ev['title']); ?> &bull; <?php echo e(german_datetime($ev['ts'], false)); ?></span>
                         <?php if ($admin): ?><form method="POST" style="margin:0;" onsubmit="return confirm('Eintrag löschen?');"><input type="hidden" name="event_id" value="<?php echo e($ev['id']); ?>"><button type="submit" name="delete_event" class="btn btn-sm btn-danger">X</button></form><?php endif; ?>
                     </div>
                 <?php endforeach; ?>
@@ -271,7 +271,7 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
                 <div><label class="field" for="ed_date">Datum &amp; Uhrzeit</label><input type="datetime-local" name="date" id="ed_date" required></div>
                 <div><label class="field" for="ed_icon">Icon</label><input type="text" name="icon" id="ed_icon" maxlength="4"></div>
             </div>
-            <div class="icon-pick" data-target="ed_icon">
+            <div class="icon-pick emoji-wahl" data-target="ed_icon">
                 <?php foreach ($icons as $ic): ?><button type="button"><?php echo $ic; ?></button><?php endforeach; ?>
             </div>
             <div style="margin-bottom: 10px;"><label class="field" for="ed_note">Notiz</label><input type="text" name="note" id="ed_note" maxlength="300" data-format="inline"></div>
@@ -313,7 +313,7 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
         cards.forEach(el => {
             const left = new Date(el.dataset.target) - now;
             const t = split(left);
-            el.textContent = left <= 0 ? '🎉 Jetzt!' : (t.d ? t.d + 'T ' : '') + pad(t.h) + 'h ' + pad(t.m) + 'm ' + pad(t.s) + 's';
+            el.textContent = left <= 0 ? 'Jetzt!' : (t.d ? t.d + 'T ' : '') + pad(t.h) + 'h ' + pad(t.m) + 'm ' + pad(t.s) + 's';
         });
     }
     tick();

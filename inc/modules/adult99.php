@@ -34,7 +34,7 @@ require_once __DIR__ . '/adult.php';
 
 const AD99_SCHEMA = '3';
 const AD99_SOFT_DAYS = 90;       // weich gelöschte Vorlagen danach endgültig löschen
-const AD99_LIC = ['adapt' => '✏ Frei anpassen', 'credit' => '👤 Mit Namensnennung', 'private' => '🔒 Nur privat nutzen', 'nopass' => '⛔ Nicht weitergeben'];
+const AD99_LIC = ['adapt' => 'Frei anpassen', 'credit' => 'Mit Namensnennung', 'private' => 'Nur privat nutzen', 'nopass' => 'Nicht weitergeben'];
 const AD99_REASONS = ['minor' => 'Hinweis auf Minderjährige', 'consent' => 'Ohne Einverständnis / Grenzen verletzt', 'copyright' => 'Fremdes Werk / Urheberrecht', 'harm' => 'Gefährlich oder verletzend', 'spam' => 'Spam / Werbung', 'other' => 'Sonstiges'];
 const AD99_HOLD_AT = 3;          // Meldungen verschiedener zuverlässiger Personen bis zum Zurückhalten
 const AD99_REHOLD_AT = 2;        // … nach einer Mod-Freigabe (nur neue Meldungen zählen)
@@ -148,7 +148,7 @@ function ad99_set_license(array $who, int $id, string $lic): array {
     $r = ad_tpl_row($id);
     if ($r['author'] !== $who['vrc_id'] || $r['status'] === 'deleted') throw new NcError('Die Lizenz legt nur die Person fest, die die Vorlage geteilt hat.');
     nc_db()->prepare('UPDATE adult_templates SET license = ?, updated = ? WHERE id = ?')->execute([$lic, time(), $id]);
-    return ['item' => ad_tpl_pub(ad_tpl_row($id), $who, true), 'msg' => '📜 Lizenz: ' . AD99_LIC[$lic]];
+    return ['item' => ad_tpl_pub(ad_tpl_row($id), $who, true), 'msg' => 'Lizenz: ' . AD99_LIC[$lic]];
 }
 
 // ---------- Zuverlässigkeit ----------

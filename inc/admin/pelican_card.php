@@ -28,7 +28,7 @@ function sv_sso_rows(array $d, string $svc, ?callable $btn, bool $super, int $ui
     if ($url !== '') $h .= '<p class="muted small">Notfall: <code>' . e($url . ($isPel ? '/login?lokal=1' : '/auth/sign_in?lokal=1')) . '</code> zeigt immer die normale Anmeldung (z. B. für das ' . ($isPel ? 'lokale Konto „admin“' : 'Owner-Konto mit Passwort') . ').</p>';
     if ($super && $url !== '') {
         $linked = in_array((string)$uid, $admins, true);
-        $h .= '<p style="margin:10px 0 0"><a class="btn btn-sm btn-gold" href="' . e($url . ($isPel ? '/admin' : '/admin/dashboard')) . '" target="_blank" rel="noopener">🔑 ' . ($isPel ? 'Panel-Admin' : 'Mastodon-Verwaltung') . ' öffnen ↗</a></p>';
+        $h .= '<p style="margin:10px 0 0"><a class="btn btn-sm btn-gold" href="' . e($url . ($isPel ? '/admin' : '/admin/dashboard')) . '" target="_blank" rel="noopener">' . ($isPel ? 'Panel-Admin' : 'Mastodon-Verwaltung') . ' öffnen ↗</a></p>';
         if (!$linked) $h .= '<p class="muted small">Dein Konto ist dort noch nicht als Admin verknüpft: einmal über GhostID anmelden, dann wirst du Admin (Abgleich spätestens nach 10 Minuten oder sofort mit <code>ghostnode sso admin-sync</code>).</p>';
     }
     return $h;
@@ -43,7 +43,7 @@ function sv_pelican_card(?array $p, ?callable $btn = null, bool $super = false, 
     [$q, $qc] = $svc($p['queue'] ?? null);
     [$wg, $wc] = $svc($p['wings'] ?? null, empty($p['wings_config']) ? 'wartet auf Node-Konfiguration' : 'aus');
     [$fp, $fc] = $svc($p['fpm'] ?? null);
-    $h = '<div class="panel sv-pelican"><div class="panel-title"><span>// 🎮 GhostServers (Pelican)</span></div>'
+    $h = '<div class="panel sv-pelican"><div class="panel-title"><span>// ' . gn_img('ghostservers', 22) . ' GhostServers (Pelican)</span></div>'
         . $row('Panel', e((string)($p['panel_version'] ?? '?')))
         . $row('Wings', e((string)($p['wings_version'] ?? '?')))
         . $row('PHP für das Panel', e((string)($p['php'] ?? '?')) . ' · ' . $fp, $fc)

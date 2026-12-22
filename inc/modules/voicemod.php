@@ -15,7 +15,7 @@ require_once __DIR__ . '/age18acc.php';
 require_once __DIR__ . '/../core/logs.php';
 
 const VM_PERMS = ['voice.moderate', 'voice.admin'];
-const VM_OPS = ['mute' => '🔇 Stumm schalten', 'unmute' => '🔊 Stumm aufheben', 'move' => '↪ Verschieben', 'kick' => '⏏ Hinauswerfen', 'text' => '✉ Nachricht', 'lock' => '🔒 Sprach-Sperre', 'unlock' => '🔓 Sperre aufheben'];
+const VM_OPS = ['mute' => 'Stumm schalten', 'unmute' => 'Stumm aufheben', 'move' => '↪ Verschieben', 'kick' => 'Hinauswerfen', 'text' => 'Nachricht', 'lock' => 'Sprach-Sperre', 'unlock' => 'Sperre aufheben'];
 const VM_DURATIONS = ['1h' => [3600, '1 Stunde'], '24h' => [86400, '24 Stunden'], '7d' => [604800, '7 Tage'], 'open' => [0, 'bis Aufhebung']];
 /** Ergebnis-Kürzel (voice_commands.result) in Klartext */
 const VM_RESULTS = ['gone' => 'Person war nicht mehr verbunden', 'web' => 'im Browser nicht möglich', 'denied' => 'vom Sprachserver abgelehnt', 'channel' => 'Kanal nicht (mehr) vorhanden',

@@ -17,7 +17,7 @@ return [
     ],
     'render' => function (WidgetCtx $w): string {
         $ids = array_values(array_filter(array_keys(REL_PROJECTS), fn($id) => !empty($w->cfg[$id])));
-        if (!$ids) return '<div class="wg-empty">Kein Projekt ausgewählt (⚙).</div>';
+        if (!$ids) return '<div class="wg-empty">Kein Projekt ausgewählt (in den Widget-Einstellungen wählen).</div>';
         $h = '<ul class="gx-list">';
         foreach (rel_status($ids) as $id => $r) {
             $new = $r['age'] !== null && $r['age'] < (int)$w->cfg['fresh'];
@@ -26,6 +26,6 @@ return [
                 . ($r['v'] !== '' ? '<a class="gx-badge' . ($new ? ' new' : '') . '" href="' . e($r['url']) . '" target="_blank" rel="noopener" title="Release auf GitHub">v' . e($r['v']) . ($new ? ' · neu' : '') . '</a>' : '<span class="gx-badge off">–</span>')
                 . '</li>';
         }
-        return $h . '</ul><a class="wg-more" href="downloads.php">⬇ Alle Downloads →</a>';
+        return $h . '</ul><a class="wg-more" href="downloads.php">Alle Downloads →</a>';
     },
 ];

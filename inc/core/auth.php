@@ -680,7 +680,7 @@ function auth_corner(): void {
             <?php require_once __DIR__ . '/../modules/furhub.php'; $pfp = fh_avatar_img((int)$u['id'], 'ac-pfp'); ?>
             <a href="admin.php" title="<?php echo e(user_rank($u)['label']); ?>"><?php echo $pfp ?: '<span class="ac-dot" style="background: ' . e($u['role_color']) . ';"></span>'; ?><?php echo e(user_label($u)); ?></a>
         <?php else: ?>
-            <a href="admin.php?next=<?php echo urlencode(basename($_SERVER['SCRIPT_NAME'])); ?>" title="Anmelden">🔒 Login</a>
+            <a href="admin.php?next=<?php echo urlencode(basename($_SERVER['SCRIPT_NAME'])); ?>" title="Anmelden">Login</a>
         <?php endif; ?>
     </div>
     <style>

@@ -93,7 +93,7 @@
         if (l['delete']) { var d = el('div', 'up-del'); d.appendChild(field('Lösch-Link – wird nur jetzt angezeigt, bitte aufheben', l['delete'], 'x' + r.id)); c.appendChild(d); }
         return c;
     }
-    function errCard(name, msg) { var c = el('article', 'up-card sz-m up-res up-res-err'); c.setAttribute('role', 'alert'); c.appendChild(el('h2', '', '⚠ ' + name)); c.appendChild(el('p', '', msg)); return c; }
+    function errCard(name, msg) { var c = el('article', 'up-card sz-m up-res up-res-err'); c.setAttribute('role', 'alert'); c.appendChild(el('h2', '', '' + name)); c.appendChild(el('p', '', msg)); return c; }
 
     function send(item, done) {
         var fd = new FormData(), xhr = new XMLHttpRequest();

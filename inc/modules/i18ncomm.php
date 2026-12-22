@@ -5,7 +5,7 @@
  * das Team gibt frei. Freigegebenes gilt sofort (i18n.php?js=1 → window.SiteDictExtra, überschreibt das Wörterbuch) und lässt sich
  * als TSV exportieren, um es dauerhaft in site.tsv zu übernehmen.
  */
-const TC_LANGS = ['en' => ['🇬🇧', 'English'], 'fr' => ['🇫🇷', 'Français'], 'ja' => ['🇯🇵', '日本語']];
+const TC_LANGS = ['en' => ['EN', 'English'], 'fr' => ['FR', 'Français'], 'ja' => ['JP', '日本語']];
 const TC_MAX_PENDING = 50;
 
 function tc_schema(): void {

@@ -82,7 +82,7 @@ function admin_bans_view(): void {
         . 'Nexus gesperrt, Discord-Bann über den Bot, Mastodon gesperrt. <b>Mastodon:</b> bei dauerhaftem Bann werden die Mastodon-Daten nach '
         . ($days ? $days . ' Tagen' : '— (automatisches Löschen aus)') . ' gelöscht; wird der Bann vorher aufgehoben, geht nichts verloren – danach ist eine Wiederherstellung in Mastodon nicht mehr möglich '
         . '(die Daten der Webseite bleiben). Zeitliche Sperren löschen in Mastodon nie etwas.</p>'
-        . '<button class="btn btn-danger">🚫 Bannen / sperren</button></form></div>';
+        . '<button class="btn btn-danger">Bannen / sperren</button></form></div>';
 
     // Einstellungen + Stand
     $db = site_db();
@@ -90,7 +90,7 @@ function admin_bans_view(): void {
     echo '<div class="panel sz-m"><div class="panel-title"><span>// Stand & Einstellungen</span></div>'
         . '<dl class="bn-dl"><dt>Aktiv</dt><dd>' . $cnt("SELECT COUNT(*) FROM bans WHERE state = 'active' AND kind = 'perm'") . ' Banne · ' . $cnt("SELECT COUNT(*) FROM bans WHERE state = 'active' AND kind = 'temp'") . ' Sperren</dd>'
         . '<dt>Einsprüche</dt><dd>' . $cnt("SELECT COUNT(*) FROM bans WHERE appeal_state = 'open'") . ' offen</dd>'
-        . '<dt>Aufträge</dt><dd>' . (($mn = $cnt('SELECT COUNT(*) FROM ban_jobs WHERE done = ' . BAN_JOB_MANUAL)) ? '<b>⚠ ' . $mn . ' manuell nötig</b> · ' : '') . 'Discord ' . $cnt("SELECT COUNT(*) FROM ban_jobs WHERE done = 0 AND target = 'discord'") . ' · Mastodon ' . $cnt("SELECT COUNT(*) FROM ban_jobs WHERE done = 0 AND target = 'mastodon'") . '</dd></dl>'
+        . '<dt>Aufträge</dt><dd>' . (($mn = $cnt('SELECT COUNT(*) FROM ban_jobs WHERE done = ' . BAN_JOB_MANUAL)) ? '<b>' . gn_ui('warnung') . ' ' . $mn . ' manuell nötig</b> · ' : '') . 'Discord ' . $cnt("SELECT COUNT(*) FROM ban_jobs WHERE done = 0 AND target = 'discord'") . ' · Mastodon ' . $cnt("SELECT COUNT(*) FROM ban_jobs WHERE done = 0 AND target = 'mastodon'") . '</dd></dl>'
         . $form('ban_settings', 0, 'bn-inline') . '<label class="muted small" style="display:flex;flex-direction:column;gap:4px">Mastodon-Daten löschen nach (Tage, 0 = nie)<input type="number" name="days" min="0" max="3650" value="' . $days . '" style="width:120px"></label><button class="btn">Speichern</button></form>'
         . '<p class="muted small">Gilt nur für dauerhafte Banne, ab dem Zeitpunkt, an dem ein Bann dauerhaft wurde. Mastodons eigener Löschauftrag wird beim Sperren entfernt; '
         . 'das Löschdatum geht mit der Sperre an Mastodon, gelöscht wird dort automatisch, sobald es erreicht ist. Eine geänderte Frist gilt sofort für alle aktiven Banne. Änderungen stehen im Audit-Log.</p></div>';
@@ -167,10 +167,10 @@ function admin_bans_detail(array $b, callable $form, callable $dt, callable $cat
 
     $jobs = ban_jobs_open($id);
     echo '<div class="sz-m"><b>Offene Aufträge</b>' . (!$jobs ? '<p class="muted small">Keine.</p>' : '<ul class="bn-log">');
-    foreach ($jobs as $j) echo '<li' . ((int)$j['done'] === BAN_JOB_MANUAL ? ' class="bn-manual" role="alert"' : '') . '>' . ((int)$j['done'] === BAN_JOB_MANUAL ? '<b>⚠ Manuell nötig</b> · ' : '') . $h(ucfirst($j['target']) . ': ' . $j['action'] . ($j['target'] === 'mastodon' && $j['action'] === 'suspend' ? ' (Löschung: ' . ban_mstdn_delete_date((int)(json_decode((string)$j['payload'], true)['delete_at'] ?? 0)) . ')' : '') . ($j['tries'] ? ' · ' . $j['tries'] . ' Versuch(e)' : '') . ($j['err'] !== '' ? ' · ' . $j['err'] : ''))
+    foreach ($jobs as $j) echo '<li' . ((int)$j['done'] === BAN_JOB_MANUAL ? ' class="bn-manual" role="alert"' : '') . '>' . ((int)$j['done'] === BAN_JOB_MANUAL ? '<b>' . gn_ui('warnung') . ' Manuell nötig</b> · ' : '') . $h(ucfirst($j['target']) . ': ' . $j['action'] . ($j['target'] === 'mastodon' && $j['action'] === 'suspend' ? ' (Löschung: ' . ban_mstdn_delete_date((int)(json_decode((string)$j['payload'], true)['delete_at'] ?? 0)) . ')' : '') . ($j['tries'] ? ' · ' . $j['tries'] . ' Versuch(e)' : '') . ($j['err'] !== '' ? ' · ' . $j['err'] : ''))
         . ((int)$j['done'] === BAN_JOB_MANUAL ? $form('ban_job_retry', $id, 'bn-inline') . '<input type="hidden" name="job" value="' . (int)$j['id'] . '"><button class="btn btn-sm">Erneut versuchen</button></form>' : '') . '</li>';
     echo ($jobs ? '</ul>' : '') . '</div>';
     echo '<div class="sz-m"><b>Bann-Protokoll</b><ul class="bn-log">';
-    foreach (ban_log_rows($id) as $r) echo '<li><small class="muted">' . $h($dt($r['ts'])) . '</small> <b>' . $h($r['action']) . '</b> · <span data-no-i18n>' . $h($r['actor']) . ($r['detail'] !== '' ? ' – ' . $r['detail'] : '') . '</span></li>';
+    foreach (ban_log_rows($id) as $r) echo '<li><small class="muted">' . $h($dt($r['ts'])) . '</small> <b>' . $h(gn_klar((string)$r['action'])) . '</b> · <span data-no-i18n>' . $h($r['actor']) . ($r['detail'] !== '' ? ' – ' . $r['detail'] : '') . '</span></li>';
     echo '</ul></div></div></div>';
 }

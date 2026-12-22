@@ -151,8 +151,15 @@ function img_pic(string $src, string $alt, string $loading = 'lazy', string $ext
     return $webp !== $src && is_file(APP_ROOT . '/' . ltrim($webp, '/')) ? '<picture><source srcset="' . e($webp) . '" type="image/webp">' . $img . '</picture>' : $img;
 }
 require_once __DIR__ . '/brand.php';
-function emoji_favicon(string $emoji): string {
-    return '<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>' . $emoji . '</text></svg>">' . favicon_watch();
+function emoji_favicon(string $icon = ''): string {
+    // Bildname (oder leer) = Seitenbild der Datei; bekannte Zeichen = deren Bild; nur ein selbst gewähltes, unbekanntes Zeichen bleibt
+    $icon = GN_EMOJI_IMAGES[str_replace("\u{FE0F}", '', $icon)] ?? $icon;
+    if ($icon === '' || preg_match('/^[a-z0-9-]+$/D', $icon)) {
+        $name = gn_img_key(basename((string)($_SERVER['SCRIPT_NAME'] ?? ''))) ?? ($icon !== '' ? $icon : 'startseite');
+        if ($name === 'GhostSocials') return wolf_favicon();
+        return '<link rel="icon" type="image/svg+xml" href="' . gn_img_url($name) . '">' . favicon_watch();
+    }
+    return '<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>' . htmlspecialchars($icon, ENT_QUOTES, 'UTF-8') . '</text></svg>">' . favicon_watch();
 }
 /** Tab-Symbol mit dem Wolfskopf (GhostCommunity, GhostSocials) */
 function wolf_favicon(): string {

@@ -98,7 +98,7 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 foreach ($l as $i => $f) if ($f['key'] === $p['key']) { unset($l[$i]); $had = true; }
                 if (!$had) array_unshift($l, ['mode' => 'nsfw', 'sig' => ''] + $p + ['added' => time()]);   // Medien: Eintrag aus dem NSFW-Modus
                 nsfw_favs_save($uid, $l);
-                $out = ['fav' => !$had, 'msg' => $had ? 'Aus den Favoriten entfernt.' : '⭐ Zu den Favoriten.'];
+                $out = ['fav' => !$had, 'msg' => $had ? 'Aus den Favoriten entfernt.' : 'Zu den Favoriten.'];
                 break;
             case 'favs':
                 $out = ['posts' => array_map(function ($p) { return nsfw_view($p) + ['fav' => true]; }, array_values(array_filter(nsfw_favs($uid), function ($p) {
@@ -110,7 +110,7 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 break;
             case 'saved_add':
                 if (($in['provider'] ?? '') === STRIP_GALLERY_ID) throw new NsfwError('Unbekannte Bilder-Quelle.');   // GhostStrip: nie gespeicherte Suche (Automatik/Bot)
-                if (($in['provider'] ?? '') === 'reddit') throw new NsfwError('Reddit-Subreddits stehen in ⚙ Einstellungen → Reddit (nicht als gespeicherte Suche).');   // 9.7: nie in Automatik/Bot
+                if (($in['provider'] ?? '') === 'reddit') throw new NsfwError('Reddit-Subreddits stehen in Einstellungen → Reddit (nicht als gespeicherte Suche).');   // 9.7: nie in Automatik/Bot
                 if (in_array($in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('RedGIFs, X und Pixiv lassen sich nicht als gespeicherte Suche (Automatik/Bot) ablegen.');   // 9.8
                 $l = nsfw_saved($uid);
                 $q = implode(' ', nsfw_parse_tags((string)($in['q'] ?? '')));
@@ -179,7 +179,7 @@ function medien_darkroom_html(?array $u): string {
     $url = dr_link_url($u);
     if ($url === '') return '';
     return '<div class="ns-darkroom" style="margin-top:18px;display:flex;flex-wrap:wrap;align-items:center;gap:12px">'
-        . '<a class="btn" href="' . htmlspecialchars($url, ENT_QUOTES) . '" rel="noopener noreferrer">🔞 Darkroom öffnen</a>'
+        . '<a class="btn" href="' . htmlspecialchars($url, ENT_QUOTES) . '" rel="noopener noreferrer">18+ Darkroom öffnen</a>'
         . '<span>Eigene Bilder teilen – nur für verifizierte Erwachsene, Einlass über deine GhostID.</span></div>';
 }
 /** Schalter „Filter: aus (Besitzerin)“ – nur für die Besitzerin im NSFW-Modus (sonst leer). Echtes Formular, geht ohne Skript. */
@@ -229,7 +229,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     <meta name="robots" content="noindex, nofollow">
     <meta name="referrer" content="no-referrer">
     <title>Medien · NSFW</title>
-    <?php echo emoji_favicon('🔞'); ?>
+    <?php echo emoji_favicon('sicherheit'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/nsfw.css">
     <link rel="stylesheet" href="assets/css/medien.css">
@@ -252,11 +252,11 @@ function medien_nsfw_page(array $G, string $switch): void {
     </header>
 
     <nav class="ns-tabs" id="tabs" aria-label="Bereiche">
-        <button type="button" data-tab="start" class="on">🏠 Start</button>
-        <button type="button" data-tab="search">🔎 Suche</button>
-        <button type="button" data-tab="favs">⭐ Favoriten</button>
-        <button type="button" data-tab="saved">📌 Gespeichert</button>
-        <button type="button" data-tab="settings">⚙ Einstellungen</button>
+        <button type="button" data-tab="start" class="on">Start</button>
+        <button type="button" data-tab="search">Suche</button>
+        <button type="button" data-tab="favs">Favoriten</button>
+        <button type="button" data-tab="saved">Gespeichert</button>
+        <button type="button" data-tab="settings">Einstellungen</button>
         <label class="ns-check ns-blurtoggle"><input type="checkbox" id="blurToggle"> Unschärfe</label>
     </nav>
 
@@ -279,10 +279,10 @@ function medien_nsfw_page(array $G, string $switch): void {
                 <?php foreach (NSFW_RATINGS as $k => $l): ?><option value="<?php echo $k; ?>"<?php echo $k === 'nsfw' ? ' selected' : ''; ?>><?php echo e($l); ?></option><?php endforeach; ?>
             </select>
             <select name="order" id="order" aria-label="Sortierung">
-                <option value="new">neueste</option><option value="score">beste Bewertung</option><option value="favs">meiste Favoriten</option><option value="random">🎲 zufällig</option>
+                <option value="new">neueste</option><option value="score">beste Bewertung</option><option value="favs">meiste Favoriten</option><option value="random">zufällig</option>
             </select>
             <button class="btn btn-gold">Suchen</button>
-            <button type="button" class="btn" id="saveSearch" title="Suche merken">📌</button>
+            <button type="button" class="btn" id="saveSearch" title="Suche merken"><?= gn_ui('anheften') ?></button>
         </form>
         <div class="ns-info" id="provHint"></div>
         <div class="ns-cats" id="cats" hidden></div>
@@ -291,12 +291,12 @@ function medien_nsfw_page(array $G, string $switch): void {
     </section>
 
     <section data-pane="favs" hidden>
-        <div class="ns-tools"><input type="search" id="favFilter" placeholder="Favoriten nach Tag filtern …"><select id="favProv"><option value="">alle Quellen</option></select><span class="ns-small" id="favCount"></span><button type="button" class="btn btn-sm" id="favSlide">▶ Diashow</button><button type="button" class="btn btn-sm" id="favExport">⬇ Export</button></div>
+        <div class="ns-tools"><input type="search" id="favFilter" placeholder="Favoriten nach Tag filtern …"><select id="favProv"><option value="">alle Quellen</option></select><span class="ns-small" id="favCount"></span><button type="button" class="btn btn-sm" id="favSlide">▶ Diashow</button><button type="button" class="btn btn-sm" id="favExport">Export</button></div>
         <div id="favBox" class="ns-grid"></div>
     </section>
 
     <section data-pane="saved" hidden>
-        <div class="panel"><div class="panel-title">📌 Gespeicherte Suchen</div><div id="savedBox"></div>
+        <div class="panel"><div class="panel-title">Gespeicherte Suchen</div><div id="savedBox"></div>
             <p class="ns-small">Gespeicherte Suchen kannst du in der Discord-Zentrale unter „Automatik“ auch automatisch in einen NSFW-Kanal posten lassen.</p></div>
     </section>
 
@@ -304,21 +304,21 @@ function medien_nsfw_page(array $G, string $switch): void {
         <form id="settingsForm" class="ns-cols">
 <?php if (empty($G['cfg_admin'])): ?>
             <div class="panel">
-                <div class="panel-title">🚫 Blacklist &amp; Quellen</div>
+                <div class="panel-title">Blacklist &amp; Quellen</div>
                 <p class="ns-small">Blacklist, API-Schlüssel, Bilder-Proxy und Standard-Quelle gelten für alle – sie verwalten die Besitzerin und RootAdmin.</p>
                 <p class="ns-small">Immer gesperrt (fest eingebaut): <?php echo e(implode(', ', NSFW_FORCED_BLACKLIST)); ?></p>
-                <button type="button" class="btn btn-sm" id="diagBtn">🩺 Bilder-Test für die Standard-Quelle</button>
+                <button type="button" class="btn btn-sm" id="diagBtn">Bilder-Test für die Standard-Quelle</button>
                 <div id="diagBox" class="ns-diag"></div>
             </div>
 <?php else: ?>
             <div class="panel">
-                <div class="panel-title">🔑 Konten &amp; API-Schlüssel</div>
+                <div class="panel-title">Konten &amp; API-Schlüssel</div>
                 <p class="ns-small">Gelbooru und Rule34 verlangen inzwischen einen kostenlosen API-Schlüssel. Bei e621 und Danbooru ist er optional (mehr Tags, eigene Blacklist der Seite).
                    Schlüssel werden verschlüsselt gespeichert und nie wieder angezeigt.</p>
                 <?php foreach (['e621' => ['Benutzername', 'API-Key (Konto → Manage API Access)'], 'danbooru' => ['Benutzername', 'API-Key (Profil → API Key)'],
                                 'gelbooru' => ['User-ID', 'API-Key (Settings → Options)'], 'rule34' => ['User-ID', 'API-Key (Options → API Access Credentials)']] as $p => [$lu, $lk]): ?>
                     <fieldset class="ns-key">
-                        <legend><?php echo NSFW_PROVIDERS[$p][1] . ' ' . e(NSFW_PROVIDERS[$p][0]); ?> <?php if ($providers[$p]['has_key']): ?><span class="ns-ok">✔ hinterlegt</span><?php endif; ?></legend>
+                        <legend><?php echo NSFW_PROVIDERS[$p][1] . ' ' . e(NSFW_PROVIDERS[$p][0]); ?> <?php if ($providers[$p]['has_key']): ?><span class="ns-ok">hinterlegt</span><?php endif; ?></legend>
                         <input type="text" name="user_<?php echo $p; ?>" value="<?php echo e($providers[$p]['user']); ?>" placeholder="<?php echo e($lu); ?>" autocomplete="off">
                         <input type="password" name="key_<?php echo $p; ?>" placeholder="<?php echo $providers[$p]['has_key'] ? '•••••• (leer lassen = behalten)' : e($lk); ?>" autocomplete="off">
                         <?php if ($providers[$p]['has_key']): ?><label class="ns-check"><input type="checkbox" name="clear_<?php echo $p; ?>" value="1"> entfernen</label><?php endif; ?>
@@ -326,15 +326,15 @@ function medien_nsfw_page(array $G, string $switch): void {
                 <?php endforeach; ?>
             </div>
             <div class="panel">
-                <div class="panel-title">🚫 Blacklist</div>
+                <div class="panel-title">Blacklist</div>
                 <label class="field">Eigene gesperrte Tags (Leerzeichen oder Komma getrennt)</label>
                 <textarea name="blacklist" rows="5" placeholder="z. B. gore scat vore"><?php echo e(implode(' ', nsfw_user_blacklist())); ?></textarea>
                 <p class="ns-small">Immer gesperrt (fest eingebaut): <?php echo e(implode(', ', NSFW_FORCED_BLACKLIST)); ?></p>
-                <div class="panel-title" style="margin-top: 18px;">🛡 Privatsphäre</div>
+                <div class="panel-title" style="margin-top: 18px;">Privatsphäre</div>
                 <label class="ns-check"><input type="checkbox" name="proxy" value="1"<?php echo $cfg['proxy'] ? ' checked' : ''; ?>> Bilder über deinen Server laden (die Bilder-Seiten sehen dann deine IP nicht; braucht mehr Server-Traffic)</label>
                 <p class="ns-small">Kann dein Browser die Bilder nicht direkt laden (Werbeblocker, Jugendschutz-/DNS-Filter des Routers oder Anbieters, Hotlink-Schutz),
                    weicht die Galerie automatisch auf deinen Server aus.</p>
-                <button type="button" class="btn btn-sm" id="diagBtn">🩺 Bilder-Test für die Standard-Quelle</button>
+                <button type="button" class="btn btn-sm" id="diagBtn">Bilder-Test für die Standard-Quelle</button>
                 <div id="diagBox" class="ns-diag"></div>
                 <label class="field">Standard-Quelle</label>
                 <select name="default"><?php foreach ($providers as $id => $p): if (in_array($id, NSFW_SOCIAL_SOURCES, true) || $id === STRIP_GALLERY_ID) continue; ?><option value="<?php echo $id; ?>"<?php echo $cfg['default'] === $id ? ' selected' : ''; ?>><?php echo e($p['icon'] . ' ' . $p['name']); ?></option><?php endforeach; ?></select>
@@ -343,7 +343,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 <?php endif; ?>
 <?php if ($reddit !== null): ?>
             <div class="panel sz-xl" id="redditCard" aria-labelledby="rdTitle">
-                <div class="panel-title" id="rdTitle">👽 Reddit · deine Subreddits</div>
+                <div class="panel-title" id="rdTitle">Reddit · deine Subreddits</div>
                 <p class="ns-small">Über die GhostSocial API (ohne offizielle Reddit-API: Arctic Shift – Grauzone). <?php echo $reddit['owner'] ? 'Freigabe: „ghostnode socialapi arcticshift besitzerin|alle“ (Vorgabe: nur du).' : 'Deine Liste ist nur für dich.'; ?> Nie für den Bot, nicht nach Discord.
                    Bilder, Galerien, GIFs und Videos laden direkt von Reddit. Feste Sperrliste und deine Blacklist gelten auch hier.</p>
                 <?php if (!$reddit['ready']): ?><p class="ns-diaghint"><?php echo e($reddit['hint']); ?></p><?php endif; ?>
@@ -359,12 +359,12 @@ function medien_nsfw_page(array $G, string $switch): void {
 <?php endif; ?>
 <?php if ($pixiv !== null): ?>
             <div class="panel sz-xl" id="pixivCard" aria-labelledby="pxTitle">
-                <div class="panel-title" id="pxTitle">🅿 Pixiv · nur für dich</div>
+                <div class="panel-title" id="pxTitle">Pixiv · nur für dich</div>
                 <p class="ns-diaghint" role="note"><?php echo e($pixiv['notice']); ?></p>
                 <p class="ns-small">Suche nach Schlagwörtern (mit „-wort“ ausschließen), leer = Rangliste (neueste = Tag, beste = Woche, meiste Favoriten = Monat; bei „NSFW“/„explizit“ die R-18-Rangliste),
                    „@Nummer“ = Werke einer Person, Pixiv-Adresse oder „id:Nummer“ = ein Werk. Feste Sperrliste, japanische Begriffe für Minderjährige und deine Blacklist gelten.
                    Nie für den Bot, nicht nach Discord, keine gespeicherten Suchen.</p>
-                <?php if (!$pixiv['ready']): ?><p class="ns-diaghint"><?php echo e($pixiv['hint']); ?></p><?php else: ?><p class="ns-ok">✔ Pixiv ist eingerichtet.</p><?php endif; ?>
+                <?php if (!$pixiv['ready']): ?><p class="ns-diaghint"><?php echo e($pixiv['hint']); ?></p><?php else: ?><p class="ns-ok">Pixiv ist eingerichtet.</p><?php endif; ?>
             </div>
 <?php endif; ?>
 <?php if ($xsrc !== null): ?>
@@ -381,7 +381,7 @@ function medien_nsfw_page(array $G, string $switch): void {
                 <div id="xList" class="ns-rdlist" aria-live="polite"></div>
                 <label class="field" for="xTag"># Hashtags (höchstens <?php echo NSFW_X_TAGS_MAX; ?>) – neueste Beiträge mit Bild/Video, ohne Reposts</label>
                 <?php if (!$xsrc['tags_on']): ?><p class="ns-diaghint"><?php echo e($xsrc['tags_hint']); ?></p><?php endif; ?>
-                <?php if ($xsrc['owner'] && !empty($xsrc['budget'])): ?><p class="ns-small" id="xBudget">💰 X-API heute: <?php echo (int)$xsrc['budget']['used']; ?> von <?php echo (int)$xsrc['budget']['limit']; ?> Lesezugriffen (nur du siehst das; Budget: „ghostnode socialapi zugang“).</p><?php endif; ?>
+                <?php if ($xsrc['owner'] && !empty($xsrc['budget'])): ?><p class="ns-small" id="xBudget">X-API heute: <?php echo (int)$xsrc['budget']['used']; ?> von <?php echo (int)$xsrc['budget']['limit']; ?> Lesezugriffen (nur du siehst das; Budget: „ghostnode socialapi zugang“).</p><?php endif; ?>
                 <div class="ns-rdadd">
                     <input type="text" id="xTag" maxlength="61" placeholder="Hashtag, z. B. #furryart" autocomplete="off">
                     <button type="button" class="btn" id="xTagAdd">＋ Hinzufügen</button>
@@ -393,7 +393,7 @@ function medien_nsfw_page(array $G, string $switch): void {
                 <textarea id="xBlock" rows="3" placeholder="z. B. werbung"><?php echo e(implode("\n", $xsrc['block'])); ?></textarea>
 <?php if (!empty($xsrc['nitter'])): $nt = $xsrc['nitter']; ?>
                 <div class="ns-nitter" id="xNitter" aria-labelledby="xNitterTitle">
-                    <h3 class="field" id="xNitterTitle">🕳 X über Nitter (Grauzone) · nur für dich</h3>
+                    <h3 class="field" id="xNitterTitle">X über Nitter (Grauzone) · nur für dich</h3>
                     <p class="ns-diaghint" role="note"><?php echo e($nt['notice']); ?></p>
                     <?php if (!$nt['ready']): ?><p class="ns-diaghint"><?php echo e($nt['setup']); ?></p><?php endif; ?>
                     <label class="field" for="xFirst">Welche Quelle zuerst? (fällt sie aus, kommt die andere)</label>
@@ -402,7 +402,7 @@ function medien_nsfw_page(array $G, string $switch): void {
                     <div class="ns-tablewrap"><table class="ns-table" aria-label="Nitter-Instanzen und Status">
                         <thead><tr><th scope="col">Instanz</th><th scope="col">Zustand</th><th scope="col">Letzter Erfolg</th><th scope="col">Letzter Fehler</th></tr></thead>
                         <tbody><?php foreach ($nt['instances'] as $i): ?><tr><td><?php echo e(!empty($i['local']) ? 'eigene Instanz (' . $i['host'] . ')' : $i['host']); ?></td>
-                            <td><?php echo e(['ok' => '✔ ok', 'fehler' => '✖ Fehler', 'zurueckgestellt' => '⏸ zurückgestellt', 'unbekannt' => '– noch nicht gefragt'][$i['state']] ?? '–'); ?><?php echo $i['retry_after'] ? ' (noch ' . (int)ceil($i['retry_after'] / 60) . ' min)' : ''; ?></td>
+                            <td><?php echo e(['ok' => 'ok', 'fehler' => 'Fehler', 'zurueckgestellt' => 'zurückgestellt', 'unbekannt' => '– noch nicht gefragt'][$i['state']] ?? '–'); ?><?php echo $i['retry_after'] ? ' (noch ' . (int)ceil($i['retry_after'] / 60) . ' min)' : ''; ?></td>
                             <td><?php echo e($i['last_ok'] !== '' ? substr($i['last_ok'], 0, 16) : '–'); ?></td>
                             <td><?php echo e($i['last_fail'] !== '' ? substr($i['last_fail'], 0, 16) . ($i['error'] !== '' ? ' · ' . $i['error'] : '') : '–'); ?></td></tr><?php endforeach; ?></tbody>
                     </table></div>
@@ -444,7 +444,7 @@ function medien_age_page(string $switch): void {
     <meta name="robots" content="noindex, nofollow">
     <meta name="referrer" content="no-referrer">
     <title>Medien · NSFW</title>
-    <?php echo emoji_favicon('🔞'); ?>
+    <?php echo emoji_favicon('sicherheit'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/nsfw.css">
     <link rel="stylesheet" href="assets/css/medien.css">
@@ -455,7 +455,7 @@ function medien_age_page(string $switch): void {
 <div class="wrapper">
     <header class="ns-head"><div><div class="hud-tag">Medien // NSFW</div><h1><?php echo gn_img('z3', 32); ?> Medien</h1></div><?php echo $switch; ?></header>
     <div class="ns-gate panel">
-        <div class="ns-gate-icon">🔞</div>
+        <div class="ns-gate-icon">18+</div>
         <h2>Nur für Erwachsene</h2>
         <p>Diese Seite zeigt Bilder von e621, Rule34, Danbooru und anderen Bilder-Seiten – darunter <b>explizite Inhalte für Erwachsene</b>.</p>
         <form id="ageForm" method="post" action="medien.php"><input type="hidden" name="act" value="age_ok">

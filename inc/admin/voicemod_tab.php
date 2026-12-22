@@ -39,9 +39,9 @@ function vm_person(array $me, array $sight, array $u, array $p, int $moveFor = 0
     $name = vm_name($u);
     $ch = $p['channel_id'] ? e((string)($sight['all'][$p['channel_id']]['name'] ?? '')) : 'Eingangsbereich';
     $h = '<li class="vm-person" id="vm-' . $uid . '"><div class="vm-head"><b>' . $name . '</b> <span class="vm-chip">' . $ch . '</span>'
-        . (vm_is_adult($sight, $p['channel_id']) ? ' <span class="vm-chip bad">🔞 18+</span>' : '')
+        . (vm_is_adult($sight, $p['channel_id']) ? ' <span class="vm-chip bad">18+</span>' : '')
         . ' <span class="vm-chip">' . e(VM_CLIENT_LABELS[$p['client']] ?? $p['client']) . '</span>'
-        . ($p['muted'] ? ' <span class="vm-chip bad">🔇 stumm</span>' : '') . ($p['deaf'] ? ' <span class="vm-chip bad">🔈 hört nichts</span>' : '')
+        . ($p['muted'] ? ' <span class="vm-chip bad">stumm</span>' : '') . ($p['deaf'] ? ' <span class="vm-chip bad">hört nichts</span>' : '')
         . ' <span class="muted vm-since">seit ' . e(date(date('Ymd', $p['since']) === date('Ymd') ? 'H:i' : 'd.m. H:i', $p['since'])) . '</span></div>';
     if (!empty($me['preview'])) return $h . '</li>';
     if (!vm_can_target($me, $uid)) return $h . '<p class="muted vm-note">' . ($uid === (int)$me['id'] ? 'Das bist du.' : 'Keine Aktionen: Besitzerin oder gleich hohe bzw. höhere Rolle.') . '</p></li>';
@@ -91,9 +91,9 @@ function admin_voicemod_view(): void {
         gv_person_prime(array_merge(array_keys($users), array_map(fn($l) => (int)$l['user_id'], $locks)));
         $GLOBALS['__gv_users'] = $users;   // schon geladen
 
-        echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🎙 Verbunden (' . count($users) . ')</span><a class="btn btn-sm" href="admin.php?tab=voicemod">↻ Aktualisieren</a></div>';
+        echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('ghostvoice', 22) . ' Verbunden (' . count($users) . ')</span><a class="btn btn-sm" href="admin.php?tab=voicemod">↻ Aktualisieren</a></div>';
         if (!empty($me['preview'])) echo '<p class="muted vm-note">„Ansicht als Rolle“: nur ansehen, keine Aktionen.</p>';
-        if (!gv_live_fresh()) echo '<p class="vm-note" role="status">⚠ Der Sprachdienst meldet sich gerade nicht – Anwesende fehlen, Befehle verfallen nach einer Minute. Sprach-Sperren gelten trotzdem.</p>';
+        if (!gv_live_fresh()) echo '<p class="vm-note" role="status">' . gn_ui('warnung') . ' Der Sprachdienst meldet sich gerade nicht – Anwesende fehlen, Befehle verfallen nach einer Minute. Sprach-Sperren gelten trotzdem.</p>';
         if (!$users) echo '<p class="muted">Gerade ist niemand in deinen Kanälen verbunden.</p>';
         else {
             echo '<ul class="vm-list">';
@@ -106,7 +106,7 @@ function admin_voicemod_view(): void {
         }
         echo '</div>';
 
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔒 Sprach-Sperren</span></div>';
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('sicherheit', 22) . ' Sprach-Sperren</span></div>';
         if (!$locks) echo '<p class="muted">Keine aktiven Sperren.</p>';
         else {
             echo '<ul class="vm-list">';
@@ -123,16 +123,16 @@ function admin_voicemod_view(): void {
         echo '</div>';
 
         $recent = vm_recent($sight);
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// 📜 Letzte Aktionen</span></div>';
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('changelog', 22) . ' Letzte Aktionen</span></div>';
         if (!$recent) echo '<p class="muted">Noch keine Aktionen.</p>';
         else {
             echo '<ul class="vm-list">';
             foreach ($recent as $r) {
                 $res = VM_RESULTS[$r['result']] ?? '';
                 $state = match ($r['state']) {
-                    'new' => '⏳ wartet auf den Sprachdienst', 'sent' => '⏳ wird ausgeführt', 'done' => '✔ ausgeführt',
-                    'expired' => '✖ nicht ausgeführt – der Sprachdienst hat den Befehl nicht rechtzeitig abgeholt',
-                    default => '✖ fehlgeschlagen' . ($res !== '' ? ': ' . $res : ''),
+                    'new' => 'wartet auf den Sprachdienst', 'sent' => 'wird ausgeführt', 'done' => 'ausgeführt',
+                    'expired' => 'nicht ausgeführt – der Sprachdienst hat den Befehl nicht rechtzeitig abgeholt',
+                    default => 'fehlgeschlagen' . ($res !== '' ? ': ' . $res : ''),
                 };
                 $to = $r['action'] === 'move' ? ' → ' . e((string)($sight['all'][(int)$r['channel_id']]['name'] ?? '')) : '';
                 echo '<li><div class="vm-head"><b>' . e(VM_OPS[$r['action']] ?? $r['action']) . '</b> ' . vm_name($r) . $to . '</div><p class="vm-reason" data-no-i18n>' . e($r['reason']) . '</p>'

@@ -199,6 +199,10 @@ function a11y_fix(string $buf): string {
         $dv = static fn(string $f) => (int)(@filemtime(APP_ROOT . '/' . $f) ?: 1);
         $head = substr($head, 0, $hp) . '<link rel="stylesheet" href="assets/css/tokens.css?v=' . $dv('assets/css/tokens.css') . '"><link rel="stylesheet" href="assets/css/components.css?v=' . $dv('assets/css/components.css') . '">' . substr($head, $hp);
     }
+    // Bedien-Zeichen (inc/core/uiicons.php): Größe, Zeichen vor Meldungen und die Hilfe für Skripte – vor allen Seiten-Skripten
+    if (strpos($head, 'assets/js/ui-icons.js') === false && ($hp = strripos($head, '</head>')) !== false) {
+        $head = substr($head, 0, $hp) . '<link rel="stylesheet" href="assets/css/ui.css"><script src="assets/js/ui-icons.js"></script>' . substr($head, $hp);
+    }
     // Optionales Thema „Warm“: Auswahl vor dem ersten Zeichnen anwenden (localStorage „gnSiteTheme“) + Styles. Standard bleibt der dunkle GhostNode-Look.
     if (strpos($head, 'theme-warm.css') === false && ($hp = strripos($head, '</head>')) !== false) {
         $tv = (int)(@filemtime(APP_ROOT . '/assets/css/theme-warm.css') ?: 1);
@@ -279,8 +283,8 @@ function sitenav_inject(string $buf): string {
  */
 function sitenav_theme_switch(bool $save): string {
     return '<div class="gn-theme" role="group" aria-label="Seiten-Thema"' . ($save ? ' data-save="1"' : '') . '>'
-        . '<button type="button" data-t="ghostnode" aria-pressed="true" title="GhostNode (dunkel)"><span class="gi" aria-hidden="true">☾</span><span class="gt">GhostNode</span></button>'
-        . '<button type="button" data-t="warm" aria-pressed="false" title="Warm (hell)"><span class="gi" aria-hidden="true">☀</span><span class="gt">Warm</span></button></div>';
+        . '<button type="button" data-t="ghostnode" aria-pressed="true" title="GhostNode (dunkel)"><span class="gi" aria-hidden="true">' . gn_ui('mond') . '</span><span class="gt">GhostNode</span></button>'
+        . '<button type="button" data-t="warm" aria-pressed="false" title="Warm (hell)"><span class="gi" aria-hidden="true">' . gn_ui('sonne') . '</span><span class="gt">Warm</span></button></div>';
 }
 
 function sitenav_html(): string {
@@ -294,7 +298,7 @@ function sitenav_html(): string {
     $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
     $ext = fn(string $href) => strpos($href, 'https://') === 0;   // eigene Dienste (Sozial, Panel) öffnen im selben Tab, aber ohne Referrer
     $o = '<nav class="gn-nav" aria-label="Hauptmenü"><a class="gn-brand" href="index.php"><span>◈</span> GHOST<b>NODE</b></a>'
-        . '<button type="button" class="gn-burger" aria-label="Menü" aria-expanded="false">☰</button><div class="gn-menu">';
+        . '<button type="button" class="gn-burger" aria-label="Menü" aria-expanded="false">' . gn_ui('menue') . '</button><div class="gn-menu">';
     foreach ($model['main'] as $m) $o .= '<a href="' . $h($m['href']) . '"' . ($m['hide'] ? ' data-h="' . $m['hide'] . '"' : '') . ($ext($m['href']) ? ' rel="noreferrer"' : '')
         . ($here === $m['href'] ? ' class="on" aria-current="page"' : '') . '>' . sitenav_icon($m, 18) . ' ' . $h($m['title']) . '</a>';
     {
@@ -307,7 +311,7 @@ function sitenav_html(): string {
                 // Menüpunkte, die bei schmalen Fenstern aus der Leiste wandern, stehen dann hier (sonst ausgeblendet: gn-dup)
                 $o .= '<a class="gn-tile' . ($m['dup'] ? ' gn-dup' : '') . ($here === $m['href'] ? ' on' : '') . '"' . ($m['dup'] ? ' data-h="' . (int)$m['dup'] . '"' : '') . ' href="' . $h($m['href']) . '"'
                     . ($ext($m['href']) ? ' rel="noreferrer"' : '') . ($m['desc'] !== '' ? ' title="' . $h($m['desc']) . '"' : '') . ' data-q="' . $h(mb_strtolower($m['title'] . ' ' . $m['short'] . ' ' . $m['desc'] . ' ' . $gt)) . '">'
-                    . '<span class="gi" aria-hidden="true">' . sitenav_icon($m, 28) . '</span><span class="gt">' . $h($m['title']) . ($m['lock'] ? ' <i title="Nur nach Anmeldung">🔒</i>' : '') . '</span>'
+                    . '<span class="gi" aria-hidden="true">' . sitenav_icon($m, 28) . '</span><span class="gt">' . $h($m['title']) . ($m['lock'] ? ' <i title="Nur nach Anmeldung">' . gn_ui('schloss') . '</i>' : '') . '</span>'
                     . ($m['short'] !== '' ? '<small>' . $h($m['short']) . '</small>' : '') . '</a>';
             }
             $o .= '</div></section>';
@@ -329,7 +333,7 @@ function sitenav_html(): string {
     if ($u) { try { require_once APP_ROOT . '/inc/modules/avatar.php'; $zav = user_avatar_img((int)$u['id'], 22, 'gn-av', ''); } catch (Throwable $e) { $zav = gn_img('zentrale', 22, '', 'gn-av', false); } }
     $o .= $u ? '<a class="gn-user' . ($here === 'admin.php' ? ' on' : '') . '" href="admin.php" title="Zentrale · ' . $h(function_exists('user_label') ? user_label($u) : ($u['username'] ?? '')) . ' (' . $h(function_exists('user_rank') ? user_rank($u)['label'] : ($u['role_name'] ?? '')) . ')"'
                 . ($here === 'admin.php' ? ' aria-current="page"' : '') . '>' . $zav . 'Zentrale</a>'
-             : '<a class="gn-user" href="admin.php?next=' . $h(urlencode($here)) . '">🔒 Anmelden</a>';
+             : '<a class="gn-user" href="admin.php?next=' . $h(urlencode($here)) . '">Anmelden</a>';
     $o .= '</div></nav><div class="gn-spacer"></div>';
     // 6.6: installierbare Web-App (PWA) – Manifest + Service Worker (nur https, nur Offline-Hinweis, nichts Persönliches im Zwischenspeicher)
     $o .= '<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#040609"><script>if(location.protocol==="https:"&&"serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});</script>';
@@ -426,12 +430,12 @@ CSS;
     let sel = 0, hits = [];
     const WEB = [['Google', 'https://www.google.com/search?q='], ['DuckDuckGo', 'https://duckduckgo.com/?q='], ['Ecosia', 'https://www.ecosia.org/search?q='], ['Bing', 'https://www.bing.com/search?q=']];
     // Dashboard: die Kacheln & Links der Seite gehören mit zur Suche (lokale Suche, früher eigenes Suchfeld)
-    const local = () => [...document.querySelectorAll('.tile[data-search-text], .sub-item[data-search-text]')].map(a => ({ h: a.getAttribute('href') || '#', i: a.classList.contains('tile') ? '🧩' : '🔗', m: a.querySelector('.tile-icon img.gn-pi')?.getAttribute('src'), w: a.querySelector('.tile-icon img.gn-wolf') ? 1 : 0, t: (a.querySelector('.tile-title, b, span') || a).textContent.trim().slice(0, 60), d: a.classList.contains('tile') ? 'Dashboard' : 'Link', q: a.dataset.searchText || '' }));
+    const local = () => [...document.querySelectorAll('.tile[data-search-text], .sub-item[data-search-text]')].map(a => ({ h: a.getAttribute('href') || '#', i: a.classList.contains('tile') ? '' : '', m: a.querySelector('.tile-icon img.gn-pi')?.getAttribute('src'), w: a.querySelector('.tile-icon img.gn-wolf') ? 1 : 0, t: (a.querySelector('.tile-title, b, span') || a).textContent.trim().slice(0, 60), d: a.classList.contains('tile') ? 'Dashboard' : 'Link', q: a.dataset.searchText || '' }));
     const draw = () => { const q = inp.value.trim().toLowerCase(); if (!q) { res.hidden = true; return; }
         const seen = new Set(); hits = [...ITEMS.filter(i => (i.t + ' ' + i.d).toLowerCase().includes(q)), ...local().filter(i => q.split(/\s+/).every(w => (i.q + ' ' + i.t).toLowerCase().includes(w)))].filter(i => !seen.has(i.h) && seen.add(i.h)).slice(0, 14); sel = 0;
-        res.innerHTML = (hits.length ? hits.map((i, n) => '<a href="' + esc(i.h) + '"' + (n === sel ? ' class="sel"' : '') + '>' + (i.w ? '<img class="gn-wolf" src="assets/img/brand/wolf-64.png" width="18" height="18" alt="" style="vertical-align:middle">' : i.m ? '<img class="gn-pi" src="' + esc(i.m) + '" width="18" height="18" alt="">' : esc(i.i)) + ' ' + esc(i.t) + (i.d ? '<small>' + esc(i.d) + '</small>' : '') + '</a>').join('') : '')
-            + '<a href="search.php?q=' + encodeURIComponent(inp.value.trim()) + '">🔍 Alles durchsuchen: „' + esc(inp.value.trim()) + '“<small>Changelog, Termine, Plugins, Seiten</small></a>'
-            + '<div class="gn-web">🌐 Im Web: ' + WEB.map(([n, u]) => '<a href="' + u + encodeURIComponent(inp.value.trim()) + '" target="_blank" rel="noopener">' + n + '</a>').join('') + '</div>';
+        res.innerHTML = (hits.length ? hits.map((i, n) => '<a href="' + esc(i.h) + '"' + (n === sel ? ' class="sel"' : '') + '>' + (i.w ? '<img class="gn-wolf" src="assets/img/brand/wolf-64.png" width="18" height="18" alt="" style="vertical-align:middle">' : i.m ? '<img class="gn-pi" src="' + esc(i.m) + '" width="18" height="18" alt="">' : window.gnSym ? gnSym(i.i) : '') + ' ' + esc(i.t) + (i.d ? '<small>' + esc(i.d) + '</small>' : '') + '</a>').join('') : '')
+            + '<a href="search.php?q=' + encodeURIComponent(inp.value.trim()) + '">Alles durchsuchen: „' + esc(inp.value.trim()) + '“<small>Changelog, Termine, Plugins, Seiten</small></a>'
+            + '<div class="gn-web">Im Web: ' + WEB.map(([n, u]) => '<a href="' + u + encodeURIComponent(inp.value.trim()) + '" target="_blank" rel="noopener">' + n + '</a>').join('') + '</div>';
         res.hidden = false; };
     inp.addEventListener('input', draw);
     inp.addEventListener('keydown', e => {

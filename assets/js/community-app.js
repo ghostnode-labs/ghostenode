@@ -28,12 +28,12 @@
     function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = String(text); return n; }
     function btn(text, fn, cls) {
         var b = el('button', 'btn ' + (cls || ''), text); b.type = 'button';
-        b.addEventListener('click', function () { b.disabled = true; Promise.resolve().then(fn).catch(function (e) { say('⚠ ' + e.message); }).then(function () { b.disabled = false; }); });
+        b.addEventListener('click', function () { b.disabled = true; Promise.resolve().then(fn).catch(function (e) { say('' + e.message); }).then(function () { b.disabled = false; }); });
         return b;
     }
     function pane(id) { return document.querySelector('.gc-pane[data-pane="' + id + '"]'); }
     function fill(id, nodes) { var p = pane(id); if (!p) return; p.textContent = ''; nodes.forEach(function (n) { if (n) p.appendChild(n); }); p.setAttribute('aria-busy', 'false'); }
-    function fail(id, e) { fill(id, [el('p', 'gc-err', '⚠ ' + e.message)]); }
+    function fail(id, e) { fill(id, [el('p', 'gc-err', '' + e.message)]); }
     function when(ts) { try { return new Date(ts * 1000).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return ''; } }
     function empty(t) { return el('p', 'muted', t); }
     window.GcApp = { api: api, bin: bin, el: el, btn: btn, say: say, when: when, empty: empty };   // für die Ansichten der Pakete (inc/views/gc, gchooks.php)
@@ -50,7 +50,7 @@
     // ---------- Melden (Grund „Hass gegen queere oder Furry-Menschen“ steht bei der Moderation ganz oben) ----------
     var REASONS = [['hate_queer', 'Hass gegen queere oder Furry-Menschen'], ['spam', 'Spam oder Werbung'], ['other', 'Etwas anderes']];
     function reportBox(p) {
-        var d = el('details', 'gc-report'), s = el('summary', '', '⚑ Melden'); d.appendChild(s);
+        var d = el('details', 'gc-report'), s = el('summary', '', 'Melden'); d.appendChild(s);
         var f = el('div', 'gc-row'), sel = el('select'); sel.setAttribute('aria-label', 'Grund der Meldung');
         REASONS.forEach(function (r) { var o = el('option', '', r[1]); o.value = r[0]; sel.appendChild(o); });
         f.appendChild(sel);
@@ -77,7 +77,7 @@
             var cl = el('label', '', ' ' + q.consent_text); cl.htmlFor = 'gcq-consent'; cl.insertBefore(chk, cl.firstChild);
             chk.addEventListener('change', function () {
                 chk.disabled = true;
-                api('queer_consent', { on: chk.checked ? '1' : '0' }).then(loadQueer).catch(function (e) { say('⚠ ' + e.message); loadQueer(); });
+                api('queer_consent', { on: chk.checked ? '1' : '0' }).then(loadQueer).catch(function (e) { say('' + e.message); loadQueer(); });
             });
             f.appendChild(cl);
             if (q.consent) {
@@ -110,7 +110,7 @@
             if (p.text) li.appendChild(el('p', 'gc-post-t', p.text));
             (p.media || []).forEach(function (m) { var img = el('img', 'gc-img'); img.alt = 'Bild im Beitrag'; img.loading = 'lazy'; img.src = 'community.php?cmedia=' + encodeURIComponent(m); li.appendChild(img); });
             var row = el('div', 'gc-row');
-            row.appendChild(btn(p.saved ? '🔖 Nicht mehr merken' : '🔖 Merken', function () { return api('save', { id: p.id, on: p.saved ? '0' : '1' }).then(function () { loadAll(); }); }));
+            row.appendChild(btn(p.saved ? 'Nicht mehr merken' : 'Merken', function () { return api('save', { id: p.id, on: p.saved ? '0' : '1' }).then(function () { loadAll(); }); }));
             row.appendChild(reportBox(p));
             li.appendChild(row);
             ul.appendChild(li);
@@ -165,7 +165,7 @@
             var note = el('p', 'muted', me && me.linked ? 'Verbunden mit der App VRC Nexus – dieselben Daten wie dort.' : 'Deine Kennung: ' + p.vrc_id + ' (GhostID).');
             nodes.push(note);
             var row = el('div', 'gc-row');
-            row.appendChild(btn('✎ Bearbeiten', function () { fill('profile', [profileForm(p)]); var b = document.getElementById('gcp-bio'); if (b) b.focus(); }, 'btn-gold'));
+            row.appendChild(btn('Bearbeiten', function () { fill('profile', [profileForm(p)]); var b = document.getElementById('gcp-bio'); if (b) b.focus(); }, 'btn-gold'));
             nodes.push(row);
             fill('profile', nodes);
         }).catch(function (e) { fail('profile', e); });
@@ -174,8 +174,8 @@
         if (me && id === me.id) { loadProfile(); return focusCard('profile'); }
         return api('profile', { id: id }).then(function (r) {
             var p = r.profile, nodes = profileView(p), row = el('div', 'gc-row');
-            row.appendChild(btn(p.i_follow ? 'Nicht mehr folgen' : '⭐ Folgen', function () { return api('follow', { id: id, on: p.i_follow ? '0' : '1' }).then(function () { showProfile(id); loadAll(true); }); }, p.i_follow ? '' : 'btn-gold'));
-            row.appendChild(btn('🚫 Blockieren', function () { return api('block', { id: id, on: '1' }).then(function () { loadProfile(); loadAll(true); }); }));
+            row.appendChild(btn(p.i_follow ? 'Nicht mehr folgen' : 'Folgen', function () { return api('follow', { id: id, on: p.i_follow ? '0' : '1' }).then(function () { showProfile(id); loadAll(true); }); }, p.i_follow ? '' : 'btn-gold'));
+            row.appendChild(btn('Blockieren', function () { return api('block', { id: id, on: '1' }).then(function () { loadProfile(); loadAll(true); }); }));
             row.appendChild(btn('← Mein Profil', function () { loadProfile(); }));
             nodes.push(row);
             fill('profile', nodes);
@@ -184,9 +184,9 @@
                 var v = q.queer || {}, parts = [];
                 if (v.pronouns) parts.push('Pronomen: ' + v.pronouns);
                 if (v.identity) parts.push('Identität: ' + v.identity);
-                if (parts.length) { var pn = pane('profile'); if (pn) pn.insertBefore(el('p', '', '🏳️‍🌈 ' + parts.join(' · ')), pn.lastChild); }
+                if (parts.length) { var pn = pane('profile'); if (pn) pn.insertBefore(el('p', '', '' + parts.join(' · ')), pn.lastChild); }
             }).catch(function () { /* ohne Angaben */ });
-        }).catch(function (e) { say('⚠ ' + e.message); });
+        }).catch(function (e) { say('' + e.message); });
     }
     function focusCard(id) { var c = document.getElementById('a-' + id); if (c) { c.scrollIntoView({ block: 'start' }); c.focus({ preventScroll: true }); } }
     function paramId() { try { return (new URLSearchParams(window.location.search)).get('id') || ''; } catch (e) { return ''; } }
@@ -222,7 +222,7 @@
             var form = el('form', 'gc-form gc-inline'); form.noValidate = true;
             var l = el('label', '', 'Kennung blockieren (z. B. aus einem Profil)'), i = el('input'); i.id = 'gcBlockId'; i.maxLength = 60; i.autocomplete = 'off'; l.htmlFor = i.id;
             form.appendChild(l); form.appendChild(i);
-            form.appendChild(btn('🚫 Blockieren', function () { var v = i.value.trim(); if (!v) return; return api('block', { id: v, on: '1' }).then(function () { loadAll(true); }); }));
+            form.appendChild(btn('Blockieren', function () { var v = i.value.trim(); if (!v) return; return api('block', { id: v, on: '1' }).then(function () { loadAll(true); }); }));
             form.addEventListener('submit', function (e) { e.preventDefault(); });
             fill('blocked', [
                 personList((r.items || []).map(function (x) { return { uid: x.uid, name: x.name || x.uid }; }), 'uid', function (li, x) { li.appendChild(btn('Aufheben', function () { return api('block', { id: x.uid, on: '0' }).then(function () { loadAll(true); }); })); }, 'Du hast niemanden blockiert.'),
@@ -241,13 +241,13 @@
     var safeOnly = urlFlag('safe'), prideOnly = urlFlag('pride');
     function loadClubs() {
         if (!pane('clubs')) return Promise.resolve();
-        var flt = filterBox('gcf-safe', '🏳️‍🌈 Nur Safe-Space-Clubs', safeOnly, function (v) { safeOnly = v; loadClubs(); });
+        var flt = filterBox('gcf-safe', 'Nur Safe-Space-Clubs', safeOnly, function (v) { safeOnly = v; loadClubs(); });
         return api('club_list', { data: safeOnly ? { safe: 1 } : {} }).then(function (r) {
             var items = r.items || [];
             if (!items.length) return fill('clubs', [flt, empty(safeOnly ? 'Noch keine Safe-Space-Clubs.' : 'Noch keine öffentlichen Clubs.')]);
             var ul = el('ul', 'gc-clubs');
             items.forEach(function (c) {
-                var li = el('li'), h = el('p', 'gc-name'); h.appendChild(el('b', '', c.name)); if (c.safe_space) { var sb = el('span', 'gc-badge', ' 🏳️‍🌈 Safe Space'); sb.title = r.safe_note || ''; h.appendChild(sb); }
+                var li = el('li'), h = el('p', 'gc-name'); h.appendChild(el('b', '', c.name)); if (c.safe_space) { var sb = el('span', 'gc-badge', ' Safe Space'); sb.title = r.safe_note || ''; h.appendChild(sb); }
                 h.appendChild(el('span', 'muted', ' · ' + c.members + ' Mitglieder' + (c.upcoming ? ' · ' + c.upcoming + ' Termine' : '') + (c.my_role ? ' · ' + (ROLE[c.my_role] || c.my_role) : '')));
                 li.appendChild(h);
                 if (c.descr) li.appendChild(el('p', 'muted', c.descr.slice(0, 240)));
@@ -264,20 +264,20 @@
     }
     // 🎙 GhostVoice je Club: Stand für Mitglieder, Schalter und Unterräume für die Leitung. Rechte prüft der Server.
     function voiceBox(c) {
-        var d = el('details', 'gc-voice'), body = el('div', 'gc-voice-b'); d.appendChild(el('summary', '', '🎙 Sprachraum')); d.appendChild(body);
+        var d = el('details', 'gc-voice'), body = el('div', 'gc-voice-b'); d.appendChild(el('summary', '', 'Sprachraum')); d.appendChild(body);
         var call = function (a, data) { return api('club_' + a, { data: Object.assign({ club: c.slug }, data) }).then(function (r) { draw(r.voice); }); };
         function room(v, r) {
             var f = el('div', 'gc-voice-room');
             var ln = el('label', '', r ? 'Raumname' : 'Neuer Raum'), n = el('input'); n.type = 'text'; n.maxLength = v.name_max; n.value = r ? r.name : ''; ln.appendChild(n);
             var ls = el('label', '', 'Sprechen dürfen'), s = el('select'); Object.keys(v.speak).forEach(function (k) { var o = el('option', '', v.speak[k]); o.value = k; o.selected = !!r && r.speak === k; s.appendChild(o); }); ls.appendChild(s);
             f.appendChild(ln); f.appendChild(ls);
-            f.appendChild(btn(r ? 'Speichern' : '➕ Anlegen', function () { return call('voice_room', { id: r ? r.id : 0, name: n.value, speak: s.value }); }));
+            f.appendChild(btn(r ? 'Speichern' : 'Anlegen', function () { return call('voice_room', { id: r ? r.id : 0, name: n.value, speak: s.value }); }));
             if (r) f.appendChild(btn('Entfernen', function () { if (window.confirm('Raum entfernen?')) return call('voice_room_del', { id: r.id }); }));
             return f;
         }
         function draw(v) {
             body.textContent = '';
-            body.appendChild(el('p', '', v.enabled ? '✅ eingeschaltet' : '⏸ ausgeschaltet'));
+            body.appendChild(el('p', '', v.enabled ? 'eingeschaltet' : 'ausgeschaltet'));
             if (!v.available) body.appendChild(empty('Die Sprachräume sind auf dieser Webseite gerade nicht verfügbar.'));
             if (v.hidden_name) body.appendChild(empty('Im Sprachprogramm steht nur eine Nummer statt des Club-Namens, weil dort alle Verbundenen die Kanalliste sehen.'));
             var row = el('div', 'gc-row'), a = el('a', 'btn', 'Zu den Sprachräumen'); a.href = 'community.php?v=voice'; row.appendChild(a);
@@ -290,13 +290,13 @@
                 var ul = el('ul', 'gc-list'); v.rooms.forEach(function (r) { ul.appendChild(el('li', '', r.name)); }); body.appendChild(ul);
             }
         }
-        d.addEventListener('toggle', function () { if (d.open && !body.firstChild) call('voice_info', {}).catch(function (e) { say('⚠ ' + e.message); }); });
+        d.addEventListener('toggle', function () { if (d.open && !body.firstChild) call('voice_info', {}).catch(function (e) { say('' + e.message); }); });
         return d;
     }
     // 🎙 „n im Sprachraum – beitreten“: l kommt vom Server (gcvoice.php gv_room_lines); der Link wählt den Kanal nur vor, er verbindet nicht
     function voiceLine(l, name) {
         var p = el('p', 'gc-row gc-vline'), t = el('span', 'muted');
-        t.appendChild(el('span', '', '🎙 ')); t.appendChild(el('span', '', l.n === null ? 'Sprachraum' : l.n + ' im Sprachraum'));
+        t.appendChild(gnUiEl('mikrofon')); t.appendChild(el('span', '', l.n === null ? 'Sprachraum' : l.n + ' im Sprachraum'));
         p.appendChild(t);
         var a = el('a', 'btn', l.join ? 'Beitreten' : 'Zu den Sprachräumen'); a.href = l.url;
         var id = 'gcv' + (voiceLines += 1); t.id = id; a.setAttribute('aria-describedby', id);
@@ -304,18 +304,18 @@
         p.appendChild(a); return p;
     }
     var voiceLines = 0;
-    var RSVP = { going: '✅ dabei', maybe: '🤔 vielleicht', wait: '⏳ Warteliste' };
+    var RSVP = { going: 'dabei', maybe: 'vielleicht', wait: 'Warteliste' };
     var calFilter = ''; // '' = alle, 'furry' = Furry-Clubs, 'con' = nur Cons (Tag „Con“)
     function calFilters() {
         var row = el('div', 'gc-row'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Kalender filtern');
-        [['', 'Alle'], ['furry', '🐾 Furry'], ['con', '🎪 Cons']].forEach(function (o) {
+        [['', 'Alle'], ['furry', 'Furry'], ['con', 'Cons']].forEach(function (o) {
             var b = btn(o[1], function () { calFilter = o[0]; return loadCalendar(); }, calFilter === o[0] ? 'btn-gold' : ''); b.setAttribute('aria-pressed', calFilter === o[0] ? 'true' : 'false'); row.appendChild(b);
         });
         return row;
     }
     function loadCalendar() {
         if (!pane('calendar')) return Promise.resolve();
-        var flt = el('div', 'gc-row'); flt.appendChild(calFilters()); flt.appendChild(filterBox('gcf-pride', '🏳️‍🌈 Nur Pride-Termine', prideOnly, function (v) { prideOnly = v; loadCalendar(); }));
+        var flt = el('div', 'gc-row'); flt.appendChild(calFilters()); flt.appendChild(filterBox('gcf-pride', 'Nur Pride-Termine', prideOnly, function (v) { prideOnly = v; loadCalendar(); }));
         var q = { days: 60 }; if (calFilter === 'furry') q.topic = 'furry'; else if (calFilter === 'con') { q.con = '1'; q.days = 180; }
         if (prideOnly) q.pride = 1;
         return api('club_calendar', { data: q }).then(function (r) {
@@ -323,10 +323,10 @@
             if (!items.length) return fill('calendar', [flt, empty(prideOnly ? 'Keine Pride-Termine im gewählten Zeitraum.' : (calFilter === 'con' ? 'Keine Cons in den nächsten 180 Tagen.' : 'Keine Termine in den nächsten 60 Tagen.'))]);
             var ul = el('ul', 'gc-events');
             items.forEach(function (ev) {
-                var li = el('li'), h = el('p', 'gc-name'); h.appendChild(el('b', '', (ev.con ? '🎪 ' : '') + ev.title)); if (ev.pride) h.appendChild(el('span', 'gc-badge', ' 🏳️‍🌈 Pride'));
+                var li = el('li'), h = el('p', 'gc-name'); h.appendChild(el('b', '', ev.title)); if (ev.pride) h.appendChild(el('span', 'gc-badge', ' Pride'));
                 h.appendChild(el('span', 'muted', ' · ' + when(ev.starts) + (ev.club ? ' · ' + ev.club.name : '') + ' · ' + ev.going + ' dabei' + (ev.mine ? ' · du: ' + (RSVP[ev.mine] || ev.mine) : '')));
                 li.appendChild(h);
-                if (ev.place) li.appendChild(el('p', 'muted', '📍 ' + ev.place));
+                if (ev.place) li.appendChild(el('p', 'muted', '' + ev.place));
                 var row = el('div', 'gc-row');
                 [['going', 'Zusagen'], ['maybe', 'Vielleicht'], ['no', 'Absagen']].forEach(function (o) {
                     if (ev.mine === o[0] || (o[0] === 'no' && !ev.mine)) return;
@@ -334,12 +334,12 @@
                 });
                 li.appendChild(row);
                 if (ev.voice && ev.voice_until > Date.now() / 1000) {
-                    var vl = el('p', 'muted'); vl.appendChild(el('span', '', '🎙 ')); vl.appendChild(el('span', '', 'Sprachraum zum Event')); vl.appendChild(el('span', '', ' · '));
+                    var vl = el('p', 'muted'); vl.appendChild(gnUiEl('mikrofon')); vl.appendChild(el('span', '', 'Sprachraum zum Event')); vl.appendChild(el('span', '', ' · '));
                     vl.appendChild(el('span', '', ev.voice_open ? 'jetzt offen' : 'offen ab')); if (!ev.voice_open) vl.appendChild(el('span', '', ' ' + when(ev.voice_from)));
                     li.appendChild(vl);
                     if (ev.voice_line) li.appendChild(voiceLine(ev.voice_line, ev.title));
                 }
-                if (ev.voice_manage) row.appendChild(btn(ev.voice ? 'Sprachraum entfernen' : '🎙 Sprachraum dazu', function () { return api('club_event_voice', { data: { id: ev.id, on: ev.voice ? '0' : '1' } }).then(loadCalendar); }));
+                if (ev.voice_manage) row.appendChild(btn(ev.voice ? 'Sprachraum entfernen' : 'Sprachraum dazu', function () { return api('club_event_voice', { data: { id: ev.id, on: ev.voice ? '0' : '1' } }).then(loadCalendar); }));
                 ul.appendChild(li);
             });
             fill('calendar', [flt, ul]);

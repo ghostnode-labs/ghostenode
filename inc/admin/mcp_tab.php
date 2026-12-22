@@ -73,7 +73,7 @@ function admin_mcp_view(): void {
     }
     admin_mcc_view($me, $form = fn(string $act) => '<form method="POST" action="admin.php?tab=mcp" class="mcp-f"><input type="hidden" name="tab" value="mcp"><input type="hidden" name="action" value="' . $h($act) . '">', $h, $dt);
     if (!mcp_ready()) {
-        echo '<div class="panel sz-l"><div class="panel-title"><span>// 🧠 MCP-Server ist nicht eingerichtet</span></div>'
+        echo '<div class="panel sz-l"><div class="panel-title"><span>// ' . gn_img('konnektor', 22) . ' MCP-Server ist nicht eingerichtet</span></div>'
             . '<p>Der MCP-Server macht den Obsidian-Vault für KI-Clients erreichbar (Claude, Claude Desktop/Code und andere). Auf dem Server als root:</p>'
             . '<code class="mcp-code">ghostnode mcp install</code><code class="mcp-code">ghostnode mcp deploykey</code>'
             . '<ol><li>DNS: A-Eintrag <b>mcp</b> auf die Adresse des Servers (oder Wildcard „*“).</li><li><code>ghostnode mcp install</code> (Dienst, Zertifikat, nginx).</li>'
@@ -98,7 +98,7 @@ function admin_mcp_view(): void {
         . '<label>Name des Clients<input type="text" name="name" required maxlength="40" placeholder="z. B. claude-desktop" autocomplete="off"></label>'
         . '<label class="mcp-cb"><input type="checkbox" name="readonly" value="1"> Nur lesen (suchen, lesen, Verlauf – keine Änderungen)</label>'
         . sv_stepup_fields($me)   /* 🔐 2026-12-19: keine erneute Abfrage – '' bei 2FA-Anmeldung, sonst Hinweis */
-        . '<button class="btn btn-gold">🧠 Token ausstellen</button></form>'
+        . '<button class="btn btn-gold">Token ausstellen</button></form>'
         . '<p class="muted small">Ein Token je Client – so lässt sich jeder einzeln sperren. Auch auf dem Server: <code>ghostnode mcp token neu NAME [--nur-lesen]</code>.</p></div>';
 
     // Verbinden
@@ -177,7 +177,7 @@ function admin_mcc_post(string $act, array $in, array $me): string {
 function admin_mcc_view(array $me, callable $form, callable $h, callable $dt): void {
     $clients = mcc_clients(); $conns = mcc_connections(0);
     $base = mcc_base();
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔌 Claude-Konnektoren</span><span class="muted small">' . count($conns) . ' Verbindung(en)</span></div>'
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('konnektor', 22) . ' Claude-Konnektoren</span><span class="muted small">' . count($conns) . ' Verbindung(en)</span></div>'
         . '<p>Eigene Dienste direkt in Claude: <b>Einstellungen → Konnektoren → „Eigenen Konnektor hinzufügen“</b>, Adresse eintragen, verbinden, hier anmelden (mit Zwei-Faktor) und erlauben.</p><ul class="small">';
     foreach (MCC_ENDPOINTS as $ep => $e) echo '<li>' . $h($e[0] . ' ' . $e[1]) . ': <code class="small">' . $h($base . '/mcp/' . $ep) . '</code>' . ($e[2] !== '' ? ' <span class="muted">(Recht ' . $h($e[2]) . (in_array($ep, MCC_OWNER_ONLY, true) ? ', nur Besitzerin' : '') . ')</span>' : ' <span class="muted">(angemeldet)</span>') . '</li>';
     echo '</ul><p class="muted small">🛠 <b>Server-Aktionen</b>: lesen (Prüfung, Dienste, Speicher, Protokolle aus fester Liste, Speedboost-/Mastodon-Stand) sofort; Backup, Dienst-Neustart, Wartung an/aus, <code>ghostnode update</code> und Mastodon-Quelle nur als Freigabe-Anfrage, die die Besitzerin in der Admin-App bestätigt (der Server prüft die Geräte-Signatur selbst). Kein freier Befehl. <a href="api.php#claude-aktionen">Mehr</a></p>'

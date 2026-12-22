@@ -82,7 +82,7 @@ const NCT_FORM = [
     'gruppe_raus' => ['benutzer', 'Aus Gruppe entfernen', 'gruppe_raus', ['uid', 'group']],
     'zweifaktor_aus' => ['benutzer', '2FA des Kontos abschalten (nur RootAdmins)', 'zweifaktor_aus', ['uid']],
 ];
-const NCT_CARDS = ['lesen' => ['🔎 Ansehen', 'Anzeigen'], 'wartung' => ['🛠 Wartung', 'Ausführen'], 'benutzer' => ['👤 Konten', 'Übernehmen']];
+const NCT_CARDS = ['lesen' => ['Ansehen', 'Anzeigen'], 'wartung' => ['Wartung', 'Ausführen'], 'benutzer' => ['Konten', 'Übernehmen']];
 const NCT_OUT_MAX = 4000;   // Zeichen je Ergebnis in der Karte (der Agent liefert höchstens 60 Zeilen, das Root-Script höchstens 58 à 300 Zeichen)
 
 /** ein Wert gegen seinen Prüfer (nur ASCII, keine führenden „-“, keine Pfade, keine Leerzeichen) */
@@ -254,7 +254,7 @@ function nct_card(string $card, bool $can, bool $su, string $paused, bool $code,
     $conf = $card === 'lesen' ? '' : ' data-confirm="' . e('Nextcloud-Werkzeug wirklich ausführen? Es verändert Nextcloud auf dem Server.') . '"';
     return '<div class="panel sz-m nct-card nct-' . $card . '"><div class="panel-title"><span>// ' . e($title) . '</span></div>'
         . ($note !== '' ? '<p class="muted small">' . $note . '</p>' : '')
-        . ($card !== 'lesen' && $paused !== '' ? '<p class="sv-warn small" role="status">⏸ ' . e($paused) . '</p>' : '')
+        . ($card !== 'lesen' && $paused !== '' ? '<p class="sv-warn small" role="status">' . gn_ui('pause') . ' ' . e($paused) . '</p>' : '')
         . '<form method="POST" class="nct-form" data-nct-form' . $conf . '>' . zs_tab_fields() . '<input type="hidden" name="action" value="nct_do">'
         . '<label class="nct-f"><span>Aufgabe</span><select name="tool" id="' . $id . '-tool" required>' . $opts . '</select></label>'
         . nct_fields($card, $id, $code)
@@ -272,7 +272,7 @@ function sv_nextcloud_tools(?array $d, ?array $u, array $results): string {
     $code = $can && !$su;   // normale Admins: Server-Code je Auftrag
     $paused = nct_paused();
     $step = sv_stepup_ok($u);
-    $h = '<section class="nct" id="nc-werkzeuge" aria-labelledby="nct-h"><h2 class="nct-h" id="nct-h">☁️ Nextcloud → Werkzeuge</h2>'
+    $h = '<section class="nct" id="nc-werkzeuge" aria-labelledby="nct-h"><h2 class="nct-h" id="nct-h">' . gn_img('ghostcloud', 22) . ' Nextcloud → Werkzeuge</h2>'
         . '<p class="muted small">Feste occ-Aufgaben – kein freier Befehl. Der Server prüft jede Angabe noch einmal und führt sie innerhalb einer Minute aus; '
         . 'Ergebnisse erscheinen rechts. ' . ($can ? ($su ? '' : 'Für dich je Auftrag mit Server-Code. ') : '<b>Nur Ansicht</b> – Aufträge geben RootAdmin oder Admins mit Server-Code. ')
         . 'Passwörter nie hier: Konten melden sich mit GhostID an, der Notfall-Admin über <code>/login?direct=1</code>.</p>'
@@ -282,10 +282,10 @@ function sv_nextcloud_tools(?array $d, ?array $u, array $results): string {
         . nct_card('benutzer', $can, $su, $paused, $code, 'Kennung = Nextcloud-Konto (GhostIDs: Konto-Nummer). Der Notfall-Admin wird nie deaktiviert, die Gruppe „admin“ nie geändert. Konten ohne Recht cloud.access deaktiviert der Abgleich nach 10 Minuten wieder.');
     $ws = is_int($d['wartung_seit'] ?? null) && $d['wartung_seit'] > 0 ? $d['wartung_seit'] : 0;
     $wvon = ($d['wartung_von'] ?? '') === 'backup' ? 'vom Backup – endet nach dem Datenbank-Dump bzw. beim nächsten Backup' : 'über die Werkzeuge';
-    $h .= '<div class="panel sz-m nct-card nct-out"><div class="panel-title"><span>// 📄 Ergebnis</span><span class="' . ($step ? 'sv-ok' : 'sv-warn') . ' small">'
+    $h .= '<div class="panel sz-m nct-card nct-out"><div class="panel-title"><span>// ' . gn_img('seite', 22) . ' Ergebnis</span><span class="' . ($step ? 'sv-ok' : 'sv-warn') . ' small">'
         . ($step ? '● 2FA-Anmeldung' : '● Ändern gesperrt') . '</span></div>';
     if (!$step && $can) $h .= '<p class="nct-step">' . sv_stepup_fields($u) . '</p>';   // 🔐 2026-12-19: keine erneute Abfrage – nur Hinweis
-    if ($ws) $h .= '<p class="sv-warn small" role="status">🚧 Nextcloud-Wartung an seit ' . e(date('d.m.Y H:i', $ws)) . ' (' . $wvon . ') – Nextcloud ist für alle gesperrt.</p>';
+    if ($ws) $h .= '<p class="sv-warn small" role="status">Nextcloud-Wartung an seit ' . e(date('d.m.Y H:i', $ws)) . ' (' . $wvon . ') – Nextcloud ist für alle gesperrt.</p>';
     $job = nct_job($d);
     if ($job) $h .= '<p class="small"><b class="' . ($job['state'] === 'ok' ? 'sv-ok' : ($job['state'] === 'läuft' ? 'sv-warn' : 'sv-bad')) . '">' . ($job['state'] === 'ok' ? '✔' : ($job['state'] === 'läuft' ? '⏳' : '✖'))
         . ' Hintergrund: ' . e($job['state']) . '</b> · ' . e($job['msg']) . ($job['time'] ? ' · ' . e(date('d.m. H:i', $job['time'])) : '') . '</p>'

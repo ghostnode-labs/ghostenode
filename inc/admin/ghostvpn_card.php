@@ -49,10 +49,10 @@ function sv_vpn_card(?array $me): string {
     $owner = vpn_is_owner($me); $mine = vpn_own_peer($me); $mfa = sv_stepup_ok($me, 'vpn'); $own = $mfa || sv_stepup_ok($me, 'vpn_hoch');   // 🛡 #115: eigenes Gerät entziehen auch über GhostVPN
     $stand = $mode === 'pflicht' && $until > 0 ? '<span class="sv-warn">● aus bis ' . e(date('d.m. H:i', $until)) . ' (Notfall)</span>'
         : ['aus' => '<span class="muted">● aus</span>', 'hinweis' => '<span class="sv-warn">● Hinweis</span>', 'pflicht' => '<span class="sv-ok">● Pflicht</span>'][$mode];
-    $h = '<div class="panel sz-m sv-vpn" id="sv-vpn"><div class="panel-title"><span>// 🛡 GhostVPN</span>' . $stand . '</div>'
+    $h = '<div class="panel sz-m sv-vpn" id="sv-vpn"><div class="panel-title"><span>// ' . gn_img('moderation', 22) . ' GhostVPN</span>' . $stand . '</div>'
         . '<p class="muted small">WireGuard auf diesem Server. Bei „Pflicht“ gelten RootAdmin- und SuperAdmin-Rechte nur über dein eigenes, an dein Konto gebundenes Gerät – ohne VPN bist du normaler Admin. GhostVPN ersetzt keinen 2FA-Code: Die Anmeldung mit 2FA bleibt der Schutz, in der Zentrale wird nicht extra nachgefragt. Die Besitzerin ist nie ausgesperrt; GhostServers (Pelican) bleibt unberührt.</p>';
     if ($b = vpn_banner($me)) $h .= '<p class="sv-warn small" role="status">' . e($b) . '</p>';
-    $h .= '<div class="sv-k"><span>Diese Anfrage</span><b>' . ($mine ? '🛡 über dein Gerät „' . e($mine['name']) . '“' : 'nicht über dein GhostVPN-Gerät') . '</b></div>';
+    $h .= '<div class="sv-k"><span>Diese Anfrage</span><b>' . ($mine ? 'über dein Gerät „' . e($mine['name']) . '“' : 'nicht über dein GhostVPN-Gerät') . '</b></div>';
     if (!$s || !$s['installed']) {
         return $h . '<p class="muted small">Noch nicht eingerichtet. Auf dem Server (als root): <code>ghostnode vpn install</code>, danach je Gerät <code>ghostnode vpn peer add NAME --konto=BENUTZER --profil=split</code> (QR-Code nur in der Konsole).</p></div>';
     }
@@ -86,10 +86,10 @@ function sv_vpn_card(?array $me): string {
             . ' <button class="btn btn-sm btn-gold">Speichern</button>');
         $h .= '<p class="muted small">„Pflicht“ und das Senken gehen nur über dein eigenes Gerät. Ohne VPN: Notfall unten.</p>';
     }
-    if ($mode === 'pflicht' && $until > 0) $h .= sv_vpn_form('sv_vpn_wand_an', '<span class="small">Die Wand ist bis ' . e(date('d.m. H:i', $until)) . ' aus.</span> <button class="btn btn-sm">🛡 Wand jetzt wieder an</button>');
+    if ($mode === 'pflicht' && $until > 0) $h .= sv_vpn_form('sv_vpn_wand_an', '<span class="small">Die Wand ist bis ' . e(date('d.m. H:i', $until)) . ' aus.</span> <button class="btn btn-sm">Wand jetzt wieder an</button>');
     if ($mode === 'pflicht') {
         $r = vpn_rate_state();
-        $h .= '<details class="sv-vpn-notfall"' . ($mine ? '' : ' open') . '><summary>🛡 VPN-Wand ausschalten (3FA)</summary>'
+        $h .= '<details class="sv-vpn-notfall"' . ($mine ? '' : ' open') . '><summary>' . gn_img('moderation', 22) . ' VPN-Wand ausschalten (3FA)</summary>'
             . '<p class="muted small">Nur wenn das VPN nicht geht (Server-WireGuard kaputt, Handy weg, unterwegs): Passwort + Code aus der Authenticator-App + Einmal-Notfallcode von der Konsole (<code>ghostnode vpn notfallcode</code>). Die Wand ist danach ' . vpn_wand_hours() . ' h aus und geht von selbst wieder an. Höchstens ' . VPN_RATE_MAX . ' Versuche je Stunde; jede Nutzung bekommst du per Mail. Empfohlen für später: ein Passkey oder YubiKey Bio mit Fingerabdruck als dritter Faktor.</p>'
             . ($r['locked_until'] > 0 ? '<p class="sv-bad small" role="alert">Gesperrt bis ' . e(date('H:i', $r['locked_until'])) . ' Uhr (zu viele Fehlversuche).</p>'
                 : (!vpn_notfallcode_active() ? '<p class="sv-warn small">Kein Notfallcode vorhanden – auf dem Server: <code>ghostnode vpn notfallcode</code> (Notweg ohne Webseite: <code>ghostnode vpn wand aus</code>).</p>' : '')

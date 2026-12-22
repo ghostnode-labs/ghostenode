@@ -90,8 +90,8 @@ function admin_nexus_cadm_view(): void {
             $nf = json_decode($p['nsfw_facts'] ?: '{}', true) ?: [];
             echo '<div class="nx-item"><b>' . e($p['display_name'] ?: $p['vrc_id']) . '</b> <code>' . e($p['vrc_id']) . '</code>'
                 . '<p class="small">' . nl2br(e(mb_substr((string)$p['bio'], 0, 400))) . '</p>'
-                . ($p['avatar'] || $p['banner'] ? '<p class="muted small">🖼 Profilbild/Banner gesetzt</p>' : '')
-                . ($m18 && ($p['nsfw_bio'] !== '' || $nf) ? '<p class="muted small">🔞 18+-Teil: ' . count($nf['kinks'] ?? []) . ' Kinks, ' . count($nf['avatars'] ?? []) . ' Avatare, ' . count($nf['worlds'] ?? []) . ' Welten</p>' : '')
+                . ($p['avatar'] || $p['banner'] ? '<p class="muted small">Profilbild/Banner gesetzt</p>' : '')
+                . ($m18 && ($p['nsfw_bio'] !== '' || $nf) ? '<p class="muted small">18+-Teil: ' . count($nf['kinks'] ?? []) . ' Kinks, ' . count($nf['avatars'] ?? []) . ' Avatare, ' . count($nf['worlds'] ?? []) . ' Welten</p>' : '')
                 . nx_adm_form('nx_cadm', 'nx_cadm', '<input type="hidden" name="do" value="profile_reset"><input type="hidden" name="vrc_id" value="' . e($p['vrc_id']) . '">'
                     . '<label class="check small"><input type="checkbox" name="parts[]" value="text"> Text &amp; Links</label> <label class="check small"><input type="checkbox" name="parts[]" value="images"> Bilder</label> '
                     . '<label class="check small"><input type="checkbox" name="parts[]" value="facts"> Steckbrief</label> ' . ($m18 ? '<label class="check small"><input type="checkbox" name="parts[]" value="nsfw"> 18+-Teil</label> ' : '')
@@ -114,7 +114,7 @@ function admin_nexus_cadm_view(): void {
     $sel = fn(string $n, array $o, string $cur) => '<select name="' . $n . '">' . implode('', array_map(fn($k, $l) => '<option value="' . e($k) . '"' . ($k === $cur ? ' selected' : '') . '>' . e($l) . '</option>', array_keys($o), $o)) . '</select>';
     echo '<div class="panel"><div class="panel-title"><span>// Beiträge</span><span class="muted small">' . count($posts) . ' (max. 50)</span></div>'
         . '<form method="GET" class="inline"><input type="hidden" name="tab" value="nx_cadm"><input type="search" name="q" value="' . e($q) . '" placeholder="Text"> <input type="text" name="author" value="' . e($author) . '" placeholder="usr_…"> '
-        . ($m18 ? $sel('rating', ['' => 'SFW + NSFW', 'sfw' => 'SFW', 'nsfw' => '🔞 NSFW'], $rating) . ' ' : '') . $sel('status', ['' => 'sichtbar + versteckt + wartend', 'visible' => 'sichtbar', 'hidden' => 'ausgeblendet', 'pending' => 'wartend', 'deleted' => 'gelöscht'], $status)
+        . ($m18 ? $sel('rating', ['' => 'SFW + NSFW', 'sfw' => 'SFW', 'nsfw' => 'NSFW'], $rating) . ' ' : '') . $sel('status', ['' => 'sichtbar + versteckt + wartend', 'visible' => 'sichtbar', 'hidden' => 'ausgeblendet', 'pending' => 'wartend', 'deleted' => 'gelöscht'], $status)
         . ' <button class="btn btn-sm">Filtern</button></form>';
     $act = function (string $do, string $label, int $id, string $cls = '', string $confirm = '') {
         return nx_adm_form('nx_cadm', 'nx_cadm', '<input type="hidden" name="do" value="' . $do . '"><input type="hidden" name="id" value="' . $id . '"><button class="btn btn-sm ' . $cls . '"' . ($confirm ? ' onclick="return confirm(\'' . e($confirm) . '\')"' : '') . '>' . $label . '</button>');
@@ -124,8 +124,8 @@ function admin_nexus_cadm_view(): void {
         echo '<div class="nx-item"><div class="muted small">#' . $id . ($r['parent'] ? ' (Antwort auf #' . (int)$r['parent'] . ')' : '') . ' · ' . e(nx_adm_when($r['created'])) . ' · <a href="admin.php?tab=nx_cadm&amp;author=' . e($r['author']) . '"><code>' . e($r['author']) . '</code></a> · '
             . ($r['rating'] === 'nsfw' ? '<span class="badge red">NSFW</span>' : '<span class="badge">SFW</span>') . ' <span class="badge">' . e($r['status']) . '</span>' . ($r['mod_note'] !== '' ? ' · ' . e($r['mod_note']) : '') . '</div>'
             . '<p>' . nl2br(e(mb_substr((string)$r['text'], 0, 600))) . '</p><div class="tools">'
-            . ($r['status'] === 'visible' ? $act('hide', '🙈 Ausblenden', $id) : ($r['status'] !== 'deleted' ? $act('unhide', '👁 Zeigen', $id) : ''))
-            . ($r['rating'] === 'nsfw' ? $act('sfw', '↩ SFW', $id) : $act('nsfw', '🔞 NSFW', $id))
+            . ($r['status'] === 'visible' ? $act('hide', 'Ausblenden', $id) : ($r['status'] !== 'deleted' ? $act('unhide', 'Zeigen', $id) : ''))
+            . ($r['rating'] === 'nsfw' ? $act('sfw', '↩ SFW', $id) : $act('nsfw', 'NSFW', $id))
             . ($r['status'] !== 'deleted' ? $act('delete', '🗑', $id, 'btn-danger', 'Beitrag löschen?') : '') . '</div></div>';
     }
     if (!$posts) echo '<p class="muted">Keine Beiträge.</p>';
@@ -134,7 +134,7 @@ function admin_nexus_cadm_view(): void {
     if (!$m18) return;
     // Weltbeschreibungen (immer 18+)
     $wn = $db->query('SELECT n.*, a.display_name FROM comm_world_notes n LEFT JOIN nexus_accounts a ON a.vrc_id = n.author ORDER BY COALESCE(NULLIF(n.updated, 0), n.created) DESC LIMIT 50')->fetchAll(PDO::FETCH_ASSOC);
-    echo '<div class="panel"><div class="panel-title"><span>// 🔞 Weltbeschreibungen</span></div>';
+    echo '<div class="panel"><div class="panel-title"><span>// 18+ Weltbeschreibungen</span></div>';
     foreach ($wn as $w) echo '<div class="nx-item"><div class="muted small"><code>' . e($w['world_id']) . '</code> · ' . e($w['display_name'] ?: $w['author']) . ' · ' . e(nx_adm_when($w['updated'] ?: $w['created'])) . '</div><p>' . nl2br(e(mb_substr((string)$w['text'], 0, 500))) . '</p>'
         . nx_adm_form('nx_cadm', 'nx_cadm', '<input type="hidden" name="do" value="wnote_del"><input type="hidden" name="world" value="' . e($w['world_id']) . '"><input type="hidden" name="vrc_id" value="' . e($w['author']) . '"><input type="text" name="note" placeholder="Grund"> <button class="btn btn-sm btn-danger" onclick="return confirm(\'Beschreibung entfernen?\')">Entfernen</button>', '') . '</div>';
     if (!$wn) echo '<p class="muted">Noch keine.</p>';

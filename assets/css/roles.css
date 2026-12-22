@@ -48,7 +48,7 @@
 .rl-link:hover { background: #121c2a; }
 .rl-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rl-cnt { margin-left: auto; color: #8696ab; font-size: .75rem; white-space: nowrap; }
-.rl-cnt::before { content: "👤 "; }
+/* Personen-Zeichen vor der Mitgliederzahl: assets/css/ui.css */
 .rl-tag { font-size: .75rem; color: #8696ab; border: 1px solid #3a4456; border-radius: 999px; padding: 0 6px; }
 .rl-lock { font-size: .75rem; }
 .rl-sep .rl-link { min-height: 30px; }

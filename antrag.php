@@ -57,7 +57,7 @@ $lang = 'de';
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Anträge &amp; Tickets · GhostNode</title>
 <meta name="robots" content="noindex, nofollow">
-<?php echo emoji_favicon('📨'); ?>
+<?php echo emoji_favicon('antrag'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/antrag.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/antrag.css'); ?>">
 </head><body class="tt">
@@ -66,10 +66,10 @@ $lang = 'de';
 <?php if ($msg): ?><div class="tt-card sz-xl tt-msg<?php echo $msg[0] === 'err' ? ' err' : ''; ?>" role="<?php echo $msg[0] === 'err' ? 'alert' : 'status'; ?>"><?php echo $msg[0] === 'err' ? '⚠ ' : '✓ '; ?><?php echo $h($msg[1]); ?></div><?php endif; ?>
 
 <section class="tt-card sz-xl">
-    <h1>📨 Anträge &amp; Tickets</h1>
+    <h1>Anträge &amp; Tickets</h1>
     <p>Dein Draht zum Team: allgemeine Anliegen als Ticket, dazu der Stand deiner Anträge. Antworten kommen hier und in dein Postfach.</p>
     <nav aria-label="Kategorien"><ul class="tt-tabs">
-    <?php foreach ($cats as $k => [$ic, $name]): ?><li><a href="antrag.php?kat=<?php echo $h($k); ?>"<?php echo $k === $kat ? ' aria-current="page"' : ''; ?>><span aria-hidden="true"><?php echo $ic; ?></span> <?php echo $h($name); ?></a></li><?php endforeach; ?>
+    <?php foreach ($cats as $k => [$ic, $name]): ?><li><a href="antrag.php?kat=<?php echo $h($k); ?>"<?php echo $k === $kat ? ' aria-current="page"' : ''; ?>><span aria-hidden="true"><?php echo gn_sym((string)$ic); ?></span> <?php echo $h($name); ?></a></li><?php endforeach; ?>
     </ul></nav>
 </section>
 
@@ -98,9 +98,9 @@ $lang = 'de';
     $gp = gsa_profile($me)[$kat]; ?>
 <section class="tt-card sz-m">
     <h2><?php echo $h(TT_CATS[$kat][0] . ' ' . GSA_KINDS[$kat][1]); ?></h2>
-    <?php if ($gp['grant']): ?><p class="tt-ok">✔ Genehmigt.</p>
-    <?php elseif ($gp['open']): ?><p class="tt-wait">⏳ Dein Antrag vom <?php echo $h(date('d.m.Y', (int)$gp['open']['created'])); ?> wartet auf die Entscheidung<?php echo (string)$gp['open']['status'] === 'warteliste' ? ' (Warteliste)' : ''; ?>.</p>
-    <?php elseif ($gp['last']): ?><p class="tt-bad">✖ Zuletzt nicht genehmigt.<?php echo (string)$gp['last']['note'] !== '' ? ' Grund: <span data-no-i18n>' . $h($gp['last']['note']) . '</span>' : ''; ?></p><?php if ($gp['wait'] !== ''): ?><p class="tt-muted"><?php echo $h($gp['wait']); ?></p><?php endif; ?>
+    <?php if ($gp['grant']): ?><p class="tt-ok">Genehmigt.</p>
+    <?php elseif ($gp['open']): ?><p class="tt-wait">Dein Antrag vom <?php echo $h(date('d.m.Y', (int)$gp['open']['created'])); ?> wartet auf die Entscheidung<?php echo (string)$gp['open']['status'] === 'warteliste' ? ' (Warteliste)' : ''; ?>.</p>
+    <?php elseif ($gp['last']): ?><p class="tt-bad">Zuletzt nicht genehmigt.<?php echo (string)$gp['last']['note'] !== '' ? ' Grund: <span data-no-i18n>' . $h($gp['last']['note']) . '</span>' : ''; ?></p><?php if ($gp['wait'] !== ''): ?><p class="tt-muted"><?php echo $h($gp['wait']); ?></p><?php endif; ?>
     <?php else: ?><p class="tt-muted">Noch kein Antrag.</p><?php endif; ?>
     <p><a class="btn btn-gold" href="me.php?tab=<?php echo $h($kat); ?>">Zum Antrag in Mein Bereich</a></p>
 </section>
@@ -117,21 +117,21 @@ $lang = 'de';
     $openPp = array_values(array_filter($mine, fn($t) => in_array((string)$t['status'], ['offen', 'wartet'], true)));
     $lastNo = array_values(array_filter($mine, fn($t) => (string)$t['status'] === 'abgelehnt'))[0] ?? null; ?>
 <section class="tt-card sz-m">
-    <h2>🔞 18++</h2>
+    <h2>18++</h2>
     <p class="tt-text" data-no-i18n><?php echo $txt('pp_intro'); ?></p>
     <h2>Regeln</h2>
     <ul class="tt-list" data-no-i18n><?php foreach (explode("\n", pp_text('pp_rules', $lang, $s)) as $line) if (trim($line) !== '') echo '<li' . (str_starts_with($line, '[[') ? ' class="tt-ph"' : '') . '>' . $h($line) . '</li>'; ?></ul>
 </section>
 <?php if ($has): ?>
-<section class="tt-card sz-m"><h2>Dein Stand</h2><p class="tt-ok">✔ 18++ ist aktiv.</p><p data-no-i18n><?php echo $txt('pp_granted'); ?></p></section>
+<section class="tt-card sz-m"><h2>Dein Stand</h2><p class="tt-ok">18++ ist aktiv.</p><p data-no-i18n><?php echo $txt('pp_granted'); ?></p></section>
 <?php elseif ($openPp): ?>
-<section class="tt-card sz-m"><h2>Dein Stand</h2><p class="tt-wait">⏳ Dein Antrag vom <?php echo $h(date('d.m.Y', (int)$openPp[0]['created'])); ?> wartet auf die Entscheidung.</p><p data-no-i18n><?php echo $txt('pp_waiting'); ?></p>
+<section class="tt-card sz-m"><h2>Dein Stand</h2><p class="tt-wait">Dein Antrag vom <?php echo $h(date('d.m.Y', (int)$openPp[0]['created'])); ?> wartet auf die Entscheidung.</p><p data-no-i18n><?php echo $txt('pp_waiting'); ?></p>
     <?php if ((string)$openPp[0]['status'] === 'offen'): ?><form method="POST" action="antrag.php?kat=pp"><input type="hidden" name="action" value="cancel"><input type="hidden" name="kat" value="pp"><input type="hidden" name="id" value="<?php echo (int)$openPp[0]['id']; ?>"><button class="btn btn-sm">Antrag zurückziehen</button></form><?php endif; ?>
 </section>
 <?php else: ?>
 <form class="tt-card sz-m tt-form" method="POST" action="antrag.php?kat=pp">
     <h2>Antrag stellen</h2>
-    <?php if ($lastNo): ?><p class="tt-bad">✖ Dein letzter Antrag (<?php echo $h(date('d.m.Y', (int)$lastNo['decided_at'])); ?>) wurde abgelehnt.<?php echo (string)$lastNo['answer'] !== '' ? ' Begründung: <span data-no-i18n>' . $h($lastNo['answer']) . '</span>' : ''; ?></p><p data-no-i18n><?php echo $txt('pp_rejected'); ?></p><?php endif; ?>
+    <?php if ($lastNo): ?><p class="tt-bad">Dein letzter Antrag (<?php echo $h(date('d.m.Y', (int)$lastNo['decided_at'])); ?>) wurde abgelehnt.<?php echo (string)$lastNo['answer'] !== '' ? ' Begründung: <span data-no-i18n>' . $h($lastNo['answer']) . '</span>' : ''; ?></p><p data-no-i18n><?php echo $txt('pp_rejected'); ?></p><?php endif; ?>
     <input type="hidden" name="action" value="create"><input type="hidden" name="kat" value="pp">
     <label><span data-no-i18n><?php echo $txt('pp_ask'); ?></span><textarea name="body" required minlength="<?php echo PP_BODY_MIN; ?>" maxlength="<?php echo PP_BODY_MAX; ?>"><?php echo $h($old['body'] ?? ''); ?></textarea></label>
     <label class="tt-chk"><input type="checkbox" name="rules" value="1" required> <span data-no-i18n><?php echo $h(pp_text('pp_confirm', $lang, $s)); ?></span></label>

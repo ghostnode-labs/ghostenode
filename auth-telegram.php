@@ -64,7 +64,7 @@ if ($data !== null) {
 <title>Anmeldung mit Telegram · GhostNode</title>
 <meta name="robots" content="noindex">
 <meta name="referrer" content="same-origin">
-<?php echo emoji_favicon('🔐'); ?>
+<?php echo emoji_favicon('sicherheit'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/hig.css">
 <style>
@@ -84,7 +84,7 @@ body.tgl{padding:0;display:block}
 </style></head><body class="tgl">
 <main class="wrapper tgl-wrap" id="main">
 <div class="tgl-grid nx-masonry">
-<section class="tgl-card sz-m"><h1>🔐 Anmeldung mit Telegram</h1>
+<section class="tgl-card sz-m"><h1>Anmeldung mit Telegram</h1>
     <p class="tgl-muted" id="tglWait" role="status" aria-live="polite">Einen Moment – die Antwort von Telegram wird geprüft …</p>
     <p class="tgl-miss tgl-muted" id="tglMiss" hidden>Von Telegram kam keine Antwort an. Bitte noch einmal versuchen.</p>
     <noscript><p class="tgl-muted">Für die Anmeldung mit Telegram wird JavaScript gebraucht (nur unser eigenes Skript, nichts von Telegram).</p></noscript>

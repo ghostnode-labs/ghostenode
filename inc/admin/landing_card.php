@@ -24,13 +24,13 @@ function admin_landing_post(string $act, array $in): string {
 
 function admin_landing_view(): void {
     if (!can('pages.manage')) return;
-    echo '<div class="panel"><div class="panel-title"><span>// 🖼 Startseite: Bilder der Dienste</span><a class="btn btn-sm" href="index.php#dienste">Startseite ansehen</a></div>'
+    echo '<div class="panel"><div class="panel-title"><span>// ' . gn_img('medien', 22) . ' Startseite: Bilder der Dienste</span><a class="btn btn-sm" href="index.php#dienste">Startseite ansehen</a></div>'
         . '<p class="muted small">Ein Bild pro Dienst-Karte (PNG, JPEG oder WebP, höchstens 3 MB; Seitenverhältnis 16:9 passt am besten). Ohne Bild steht ein Platzhalter. Zeige keine echten Konten oder privaten Daten.</p>'
         . '<div class="table-wrap"><table class="tbl"><thead><tr><th>Dienst</th><th>Bild</th><th>Neues Bild</th></tr></thead><tbody>';
     foreach (array_merge(array_map(fn($x) => [$x[0], $x[1]], LANDING_SERVICES), LANDING_APP_SLOTS) as $k => $s) {
         $id = landing_shot_id($k);
         $state = $id !== '' ? 'hochgeladen' : (landing_static_shot($k) !== '' ? 'mitgeliefert' : 'Platzhalter');
-        echo '<tr><td>' . e($s[1] . ' ' . $s[0]) . '</td><td>' . e($state) . '</td><td>'
+        echo '<tr><td>' . gn_sym((string)$s[1]) . ' ' . e($s[0]) . '</td><td>' . e($state) . '</td><td>'
             . '<form method="POST" enctype="multipart/form-data" class="inline"><input type="hidden" name="tab" value="pages"><input type="hidden" name="action" value="landing_shot"><input type="hidden" name="svc" value="' . e($k) . '">'
             . '<label class="sr-only" for="ls-' . e($k) . '">Bild für ' . e($s[0]) . '</label><input type="file" id="ls-' . e($k) . '" name="shot" accept="image/png,image/jpeg,image/webp"> '
             . '<button class="btn btn-sm btn-gold">Hochladen</button>'

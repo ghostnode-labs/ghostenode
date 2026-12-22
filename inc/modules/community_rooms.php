@@ -26,7 +26,7 @@ const NW_ROOM_MOD = ['queue', 'delete', 'approve', 'hide', 'timeout', 'ban', 'un
 const NW_ROOM_ACTS = ['room_list', 'room_discover', 'room_join', 'room_leave', 'room_server_create', 'room_feed', 'room_send', 'room_delete', 'room_members',
     'room_pins', 'room_mod', 'room_audit', 'room_info', 'room_category_save', 'room_category_delete', 'room_channel_save', 'room_channel_delete',
     'room_role_save', 'room_role_delete', 'room_role_assign', 'room_overwrite', 'room_invite'];
-const NW_ROOM_ENC = '🔒 nur in der App';
+const NW_ROOM_ENC = 'nur in der App';
 
 /** JSON-Feld (aus POST als Text) → Liste */
 function nw_room_arr(array $in, string $k): array { $v = $in[$k] ?? []; if (is_array($v)) return $v; $d = json_decode((string)$v, true); return is_array($d) ? $d : []; }
@@ -147,7 +147,7 @@ function nw_room_category_save(array $who, array $in): array { return rm_categor
 function nw_room_category_delete(array $who, array $in): array { return rm_category_delete($who, (int)($in['server'] ?? 0), (int)($in['id'] ?? 0)); }
 /** Kanal anlegen/ändern – im Web nie als 🔒 (Schlüssel gibt es nur in der App) */
 function nw_room_channel_save(array $who, array $in): array {
-    if (!empty($in['enc']) && !in_array((string)$in['enc'], ['0', 'false'], true)) throw new GidError('🔒 verschlüsselte Kanäle legst du in der App an – im Web gibt es nur Text-Kanäle.');
+    if (!empty($in['enc']) && !in_array((string)$in['enc'], ['0', 'false'], true)) throw new GidError('verschlüsselte Kanäle legst du in der App an – im Web gibt es nur Text-Kanäle.');
     unset($in['enc']);
     return rm_channel_save($who, (int)($in['server'] ?? 0), $in);
 }

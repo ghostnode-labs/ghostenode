@@ -50,28 +50,28 @@ body.ev{padding:0;display:block}.ev-wrap{box-sizing:border-box;max-width:820px;m
 <div class="ev-card"><h1>Event nicht gefunden</h1><p class="muted">Dieses Event gibt es nicht, es ist nur für Mitglieder oder der Club ist nicht öffentlich gelistet.</p></div>
 <?php else: ?>
 <div class="ev-card"<?php if ($club['color']) echo ' style="border-left:4px solid ' . e($club['color']) . '"'; ?>>
-<h1><?php echo e($ev['title']); ?><?php if ($ev['status'] === 'cancelled') echo ' <span class="ev-bad">❌ abgesagt</span>'; ?></h1>
-<div class="muted">🏠 <a href="nexus.php?club=<?php echo e(rawurlencode($club['slug'])); ?>"><?php echo e($club['name']); ?></a> · <?php echo e(CL_TOPICS[$club['topic']] ?? ''); ?> · <?php echo e(CL_LANGS[$club['lang']] ?? ''); ?></div>
-<p><b>🕒 <?php echo e($WD[(int)date('w', $ev['starts'])] . ', ' . date('d.m.Y H:i', $ev['starts']) . ' – ' . date('H:i', $ev['ends'])); ?></b></p>
-<?php if ($ev['place'] !== ''): ?><p>📍 <?php echo e($ev['place']); ?></p><?php endif; ?>
+<h1><?php echo e($ev['title']); ?><?php if ($ev['status'] === 'cancelled') echo ' <span class="ev-bad">abgesagt</span>'; ?></h1>
+<div class="muted"><a href="nexus.php?club=<?php echo e(rawurlencode($club['slug'])); ?>"><?php echo e($club['name']); ?></a> · <?php echo e(CL_TOPICS[$club['topic']] ?? ''); ?> · <?php echo e(CL_LANGS[$club['lang']] ?? ''); ?></div>
+<p><b><?= gn_ui('uhr') ?> <?php echo e($WD[(int)date('w', $ev['starts'])] . ', ' . date('d.m.Y H:i', $ev['starts']) . ' – ' . date('H:i', $ev['ends'])); ?></b></p>
+<?php if ($ev['place'] !== ''): ?><p><?= gn_ui('ort') ?> <?php echo e($ev['place']); ?></p><?php endif; ?>
 <?php if ($ev['descr'] !== ''): ?><p style="white-space:pre-wrap"><?php echo e($ev['descr']); ?></p><?php endif; ?>
-<p class="muted">👥 <?php echo (int)$ev['going'] . ($ev['capacity'] ? ' / ' . (int)$ev['capacity'] . ((int)$ev['going'] >= (int)$ev['capacity'] ? ' · ausgebucht (Warteliste ' . (int)$ev['wait'] . ')' : '') : ''); ?><?php if ($ev['maybe']) echo ' · 🤔 ' . (int)$ev['maybe']; ?></p>
+<p class="muted"><?= gn_ui('personen') ?> <?php echo (int)$ev['going'] . ($ev['capacity'] ? ' / ' . (int)$ev['capacity'] . ((int)$ev['going'] >= (int)$ev['capacity'] ? ' · ausgebucht (Warteliste ' . (int)$ev['wait'] . ')' : '') : ''); ?><?php if ($ev['maybe']) echo ' · vielleicht ' . (int)$ev['maybe']; ?></p>
 <?php if ($msg): ?><p class="ev-ok" role="status"><?php echo e($msg); ?></p><?php endif; ?>
 <?php if ($err): ?><p class="ev-bad" role="alert"><?php echo e($err); ?></p><?php endif; ?>
 <div class="ev-row">
 <?php if (!$over && $linked): ?>
 <form method="post" class="ev-row" style="margin:0"><?php echo csrf_field(); ?>
-<?php if ($mine !== 'going' && $mine !== 'wait'): ?><button class="btn btn-gold" name="status" value="going">✅ Dabei</button><?php endif; ?>
-<?php if ($mine !== 'maybe'): ?><button class="btn" name="status" value="maybe">🤔 Vielleicht</button><?php endif; ?>
+<?php if ($mine !== 'going' && $mine !== 'wait'): ?><button class="btn btn-gold" name="status" value="going">Dabei</button><?php endif; ?>
+<?php if ($mine !== 'maybe'): ?><button class="btn" name="status" value="maybe">Vielleicht</button><?php endif; ?>
 <?php if ($mine !== ''): ?><button class="btn" name="status" value="no">Abmelden</button><?php endif; ?></form>
-<?php if ($mine !== ''): ?><span class="muted"><?php echo e(['going' => '✅ Du bist angemeldet.', 'wait' => '⏳ Du stehst auf der Warteliste.', 'maybe' => '🤔 Du hast „vielleicht“ gewählt.'][$mine] ?? ''); ?></span><?php endif; ?>
-<?php elseif (!$over): ?><a class="btn btn-gold" href="nexus.php?club=<?php echo e(rawurlencode($club['slug'])); ?>"><?php echo $me ? '🔗 Mit VRChat verbinden und anmelden' : '🔑 Anmelden und zusagen'; ?></a><?php endif; ?>
-<?php if ($ev['status'] === 'active'): ?><a class="btn" href="nexusclubs.php?ics_event=<?php echo (int)$ev['id']; ?>" title="Mit Erinnerung 30 Minuten vorher">📆 In meinen Kalender (iCal)</a><?php endif; ?>
+<?php if ($mine !== ''): ?><span class="muted"><?php echo e(['going' => 'Du bist angemeldet.', 'wait' => 'Du stehst auf der Warteliste.', 'maybe' => 'Du hast „vielleicht“ gewählt.'][$mine] ?? ''); ?></span><?php endif; ?>
+<?php elseif (!$over): ?><a class="btn btn-gold" href="nexus.php?club=<?php echo e(rawurlencode($club['slug'])); ?>"><?php echo $me ? 'Mit VRChat verbinden und anmelden' : 'Anmelden und zusagen'; ?></a><?php endif; ?>
+<?php if ($ev['status'] === 'active'): ?><a class="btn" href="nexusclubs.php?ics_event=<?php echo (int)$ev['id']; ?>" title="Mit Erinnerung 30 Minuten vorher">In meinen Kalender (iCal)</a><?php endif; ?>
 </div>
-<p class="muted" style="margin-top:10px">🔔 Erinnerung: Die Kalender-Datei erinnert 30 Minuten vorher. Wer zusagt, bekommt außerdem die Nexus-Meldung „zugesagte Club-Events“ (Handy/Browser, in den Nexus-Einstellungen unter Push).</p>
+<p class="muted" style="margin-top:10px">Erinnerung: Die Kalender-Datei erinnert 30 Minuten vorher. Wer zusagt, bekommt außerdem die Nexus-Meldung „zugesagte Club-Events“ (Handy/Browser, in den Nexus-Einstellungen unter Push).</p>
 </div>
 <?php foreach ($page['goals'] as $g): ?>
-<div class="ev-card"><b>🎯 <?php echo e($g['title']); ?></b>
+<div class="ev-card"><b><?= gn_ui('ziel') ?> <?php echo e($g['title']); ?></b>
 <?php if ($g['target'] > 0): ?><div class="ev-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?php echo (int)$g['percent']; ?>"><i style="width:<?php echo (int)$g['percent']; ?>%"></i></div>
 <div class="muted"><?php echo (int)$g['current'] . ' / ' . (int)$g['target'] . ' ' . e($g['unit']) . ' (' . (int)$g['percent'] . ' %) · vom Club von Hand gepflegt'; ?></div><?php endif; ?>
 <?php if ($g['url'] !== ''): ?><div class="ev-row"><a class="btn" href="<?php echo e($g['url']); ?>" target="_blank" rel="noopener noreferrer">↗ <?php echo e($g['host']); ?></a><span class="muted">Externe Seite des Clubs – GhostNode wickelt keine Zahlung ab und nimmt keine Provision.</span></div><?php endif; ?></div>

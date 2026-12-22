@@ -125,7 +125,7 @@ t(str_contains($html, 'Mia Mitglied') && str_contains($html, 'Verbunden (4)'), '
 $trace = fn(string $h) => array_values(array_filter(['Ada Achtzehn', 'Rotlicht', 'Hinterzimmer', '🔞', 'Sina Geheim', 'Vip-Lounge'], fn($x) => str_contains($h, $x)));
 t($trace($html) === [], 'kein Name, Kanal, 18+-Zeichen oder Zähler von Unsichtbaren' . ($trace($html) ? ': ' . implode(', ', $trace($html)) : ''));
 $h18 = $view($a18);
-t(str_contains($h18, 'Ada Achtzehn') && str_contains($h18, 'Hinterzimmer') && str_contains($h18, '🔞 18+') && str_contains($h18, 'Verbunden (5)'), '18+-Moderation sieht es');
+t(str_contains($h18, 'Ada Achtzehn') && str_contains($h18, 'Hinterzimmer') && str_contains($h18, 'vm-chip bad">18+</span>') && str_contains($h18, 'Verbunden (5)'), '18+-Moderation sieht es');
 foreach (['mute', 'kick', 'lock'] as $op) t(err(fn() => $do($mod, $op, $ad, ['duration' => '1h'])) === VM_GONE && err(fn() => $do($mod, $op, 999999, ['duration' => '1h'])) === VM_GONE, "$op gegen Person im 18+-Kanal: wie „nicht verbunden“");
 t($cmds() === [] && $count('SELECT COUNT(*) FROM voice_locks') === 0, 'nichts angelegt');
 acc18_set_nsfw(user_load($a18), false);
@@ -156,7 +156,7 @@ t($live['ok'] && array_column($live['cmds'], 'action') === ['mute', 'unmute', 'k
 vo_sync_post(['op' => 'live', 'done' => [['id' => $live['cmds'][0]['id'], 'ok' => true], ['id' => $live['cmds'][2]['id'], 'ok' => false, 'err' => 'gone']]], time() + 6);
 $db->prepare("UPDATE voice_commands SET done_at = ? WHERE state = 'sent' AND action = 'text'")->execute([time() - GV_CONFIRM - 5]);
 $html = $view($mod);
-t(str_contains($html, '✔ ausgeführt') && str_contains($html, 'Person war nicht mehr verbunden') && str_contains($html, 'keine Bestätigung') && str_contains($html, 'wird ausgeführt'), 'Ergebnisse verständlich (abgelaufene werden vor der Anzeige abgeschlossen)');
+t(str_contains($html, '<div class="vm-since">ausgeführt</div>') && str_contains($html, 'Person war nicht mehr verbunden') && str_contains($html, 'keine Bestätigung') && str_contains($html, 'wird ausgeführt'), 'Ergebnisse verständlich (abgelaufene werden vor der Anzeige abgeschlossen)');
 $clear(); $std();
 $do($vad, 'mute', $sec); $do($a18, 'mute', $ad, ['reason' => 'Intern-18']); $do($a18, 'move', $ad, ['channel' => $lobby, 'reason' => 'Raus-18']); $do($mod, 'mute', $mem);
 $r = vm_recent(vm_sight($as($mod)));

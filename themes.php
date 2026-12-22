@@ -27,7 +27,7 @@ if (isset($_GET['api'])) {
                 if ($json === '' && !empty($_FILES['file']['tmp_name']) && is_uploaded_file($_FILES['file']['tmp_name']) && filesize($_FILES['file']['tmp_name']) < 20000) $json = (string)file_get_contents($_FILES['file']['tmp_name']);
                 if (strlen($json) > 20000) throw new InvalidArgumentException('Theme zu groß.');
                 $r = tm_submit($me, $json);
-                $out(['msg' => '🎨 ' . $r['theme']['name'] . ($r['status'] === 'approved' ? ' ist veröffentlicht.' : ' ist eingereicht und wartet auf Prüfung.')]);
+                $out(['msg' => $r['theme']['name'] . ($r['status'] === 'approved' ? ' ist veröffentlicht.' : ' ist eingereicht und wartet auf Prüfung.')]);
             case 'review': tm_review((string)($_POST['id'] ?? ''), (string)($_POST['decision'] ?? ''), (string)($_POST['note'] ?? '')); $out(['msg' => 'Gespeichert.']);
             case 'delete': tm_delete($me, (string)($_POST['id'] ?? '')); $out(['msg' => 'Gelöscht.']);
         }

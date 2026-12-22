@@ -38,7 +38,7 @@ const RZ_DIENSTE = [
     'ghost18'   => ['🔜', 'Ghost18', 'später – nur Platzhalter'],
 ];
 /** Bereiche */
-const RZ_BEREICHE = ['sfw' => 'jugendfrei', '18' => '🔞 18+', '18pp' => '🔞 18++ (Kink)'];
+const RZ_BEREICHE = ['sfw' => 'jugendfrei', '18' => '18+', '18pp' => '18++ (Kink)'];
 /** jugendfreie Sätze, die rules.manage bearbeitet (Reihenfolge der Karte) */
 const RZ_SFW_DIENSTE = ['allgemein', 'webseite', 'mastodon', 'pixelfed', 'matrix', 'discord'];
 
@@ -66,8 +66,8 @@ const RZ_18_KEYS = [
     'strip_inhalte'      => ['darkroom', '18', '📸', 'GhostStrip: was du zeigen darfst'],
     'strip_einwilligung' => ['darkroom', '18', '✋', 'GhostStrip: Einwilligung aller Abgebildeten'],
     'strip_kommentare'   => ['darkroom', '18', '💬', 'GhostStrip: Kommentare und Nachrichten'],
-    'chat18_verhalten'   => ['matrix', '18', '💬', 'GhostChat 🔞-Räume: Umgang miteinander'],
-    'chat18_medien'      => ['matrix', '18', '🖼', 'GhostChat 🔞-Räume: Bilder und Medien'],
+    'chat18_verhalten'   => ['matrix', '18', '💬', 'GhostChat 18+-Räume: Umgang miteinander'],
+    'chat18_medien'      => ['matrix', '18', '🖼', 'GhostChat 18+-Räume: Bilder und Medien'],
     'bot18_bereich'      => ['discord', '18', '🤖', 'GhostBot: 18+-Bereich im Discord'],
     'ghost18_hinweis'    => ['ghost18', '18', '🔥', 'Ghost18: Grundsätze'],
     'g18_profil'         => ['ghost18', '18', '👁', 'Ghost18: Profil & Sichtbarkeit'],
@@ -120,16 +120,16 @@ const RZ_18_SCHUTZ_TITEL = 'Gilt immer';
  * (rz_compose prüft das noch einmal – fail closed).
  */
 const RZ_ZIELE = [
-    'webseite'     => ['🌐 Webseite (regeln.php)', false, [['allgemein', 'sfw'], ['webseite', 'sfw']], false],
-    'mastodon'     => ['🐘 GhostSocials', false, [['allgemein', 'sfw'], ['mastodon', 'sfw']], true],
-    'pixelfed'     => ['📸 GhostPictures', false, [['allgemein', 'sfw'], ['pixelfed', 'sfw']], true],
-    'matrix'       => ['💬 GhostChat (Regel-Raum)', false, [['allgemein', 'sfw'], ['matrix', 'sfw']], true],
-    'discord'      => ['🤖 GhostBot (Discord)', false, [['allgemein', 'sfw'], ['discord', 'sfw']], false],
-    'darkroom'     => ['🔞 GhostStrip (Darkroom)', true, [['allgemein', 'sfw'], ['allgemein', '18'], ['darkroom', '18']], true],
-    'matrix18'     => ['🔞 GhostChat 🔞-Räume', true, [['allgemein', '18'], ['matrix', '18']], true],
-    'discord18'    => ['🔞 GhostBot 18+-Bereich', true, [['allgemein', '18'], ['discord', '18']], false],
-    'webseite18'   => ['🔞 Webseite (regeln18.php)', true, [['allgemein', '18'], ['darkroom', '18'], ['matrix', '18'], ['discord', '18'], ['ghost18', '18']], false],
-    'webseite18pp' => ['🔞 18++ (Kink)', true, [['allgemein', '18pp']], false],
+    'webseite'     => ['Webseite (regeln.php)', false, [['allgemein', 'sfw'], ['webseite', 'sfw']], false],
+    'mastodon'     => ['GhostSocials', false, [['allgemein', 'sfw'], ['mastodon', 'sfw']], true],
+    'pixelfed'     => ['GhostPictures', false, [['allgemein', 'sfw'], ['pixelfed', 'sfw']], true],
+    'matrix'       => ['GhostChat (Regel-Raum)', false, [['allgemein', 'sfw'], ['matrix', 'sfw']], true],
+    'discord'      => ['GhostBot (Discord)', false, [['allgemein', 'sfw'], ['discord', 'sfw']], false],
+    'darkroom'     => ['18+ GhostStrip (Darkroom)', true, [['allgemein', 'sfw'], ['allgemein', '18'], ['darkroom', '18']], true],
+    'matrix18'     => ['18+ GhostChat-Räume', true, [['allgemein', '18'], ['matrix', '18']], true],
+    'discord18'    => ['GhostBot 18+-Bereich', true, [['allgemein', '18'], ['discord', '18']], false],
+    'webseite18'   => ['Webseite (regeln18.php)', true, [['allgemein', '18'], ['darkroom', '18'], ['matrix', '18'], ['discord', '18'], ['ghost18', '18']], false],
+    'webseite18pp' => ['18++ (Kink)', true, [['allgemein', '18pp']], false],
 ];
 /** Ziel → Argument des Auftrags „regeln“ an den Root-Agent (gleiche Liste: Agent RZ_ARGS, Root-Script rz_cmd) */
 const RZ_AGENT_ARGS = ['mastodon' => 'mastodon', 'pixelfed' => 'pixelfed', 'darkroom' => 'darkroom', 'matrix' => 'matrix sfw', 'matrix18' => 'matrix 18'];
@@ -224,12 +224,12 @@ function rz18_guard(?array $me, array $in, string $what): void {
         require_once __DIR__ . '/../core/logs.php';
         log_record_nsfw('Regeln 18+: ' . $what . ' abgelehnt', ['actor_id' => isset($me['id']) ? (int)$me['id'] : null, 'actor' => (string)($me['username'] ?? 'unbekannt'),
             'detail' => !$me ? 'nicht angemeldet' : (!empty($me['preview']) ? 'während „Ansicht als Rolle“' : 'nicht die Besitzerin'), 'level' => 'warn', 'result' => 'abgelehnt']);
-        throw new InvalidArgumentException('🔞-Regeln bearbeitet und verteilt nur die Besitzerin (bzw. RootAdmin mit 2FA-Anmeldung).');
+        throw new InvalidArgumentException('18+-Regeln bearbeitet und verteilt nur die Besitzerin (bzw. RootAdmin mit 2FA-Anmeldung).');
     }
-    if (rz_panic()) throw new InvalidArgumentException('🔞 Not-Aus ist an – 18+-Regeln sind gesperrt, bis die Besitzerin ihn aufhebt.');
+    if (rz_panic()) throw new InvalidArgumentException('Not-Aus ist an – 18+-Regeln sind gesperrt, bis die Besitzerin ihn aufhebt.');
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
     require_once __DIR__ . '/age18acc.php';
-    try { adult_stepup_require($me, $in, '🔞-Regeln'); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }   // 🔐 2026-12-19: 2FA-Anmeldung + 🔞 18+-Moderator statt erneuter Abfrage
+    try { adult_stepup_require($me, $in, '18+-Regeln'); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }   // 🔐 2026-12-19: 2FA-Anmeldung + 🔞 18+-Moderator statt erneuter Abfrage
 }
 
 // ---------------------------------------------------------------- Lesen
@@ -282,7 +282,7 @@ function rz18_prompt(string $lang = 'de'): string {
     $keys = [];
     foreach (RZ_18_KEYS as $k => [, , , $ti]) $keys[] = '- "' . $k . '" – ' . $ti . ': ' . (RZ_18_HINTS[$k][0] ?? '') . ' / ' . (RZ_18_HINTS[$k][1] ?? '');
     $L = [
-        'Du schreibst die Community-Regeln für den 18+-Bereich von GhostNode (VRChat-Community; GhostStrip = 18+-Bilder, GhostChat-🔞-Räume, GhostBot-18+-Bereich im Discord, später Ghost18 und die Stufe 18++). Ton: klar, freundlich, erwachsen, ohne Fachjargon, Deutsch, „du“.',
+        'Du schreibst die Community-Regeln für den 18+-Bereich von GhostNode (VRChat-Community; GhostStrip = 18+-Bilder, GhostChat-18+-Räume, GhostBot-18+-Bereich im Discord, später Ghost18 und die Stufe 18++). Ton: klar, freundlich, erwachsen, ohne Fachjargon, Deutsch, „du“.',
         'You write the community rules for the 18+ area of GhostNode (a VRChat community). Write the texts in German (Deutsch, informal "du") – English is only the language of these instructions.',
         '',
         'Harte Grenzen – gelten immer und dürfen in keinem Text aufgeweicht werden / hard limits – always apply, never soften them:',
@@ -300,7 +300,7 @@ function rz18_prompt(string $lang = 'de'): string {
     return implode("\n", array_merge($L, $keys, ['', 'Antworte NUR mit dem JSON-Objekt (Schlüssel → Text) / reply ONLY with the JSON object (key → text):',
         (string)json_encode($tpl, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)])) . "\n";
 }
-function rz18_placeholder(string $key): string { return '［Platzhalter ' . $key . ' – Text folgt (✎ Texte bearbeiten → JSON einfügen)］'; }
+function rz18_placeholder(string $key): string { return '［Platzhalter ' . $key . ' – Text folgt (Texte bearbeiten → JSON einfügen)］'; }
 
 /** letzte Fassungen eines Satzes (neueste zuerst) */
 function rz_versions(string $dienst, string $bereich, int $limit = 15): array {
@@ -380,7 +380,7 @@ function rz_store(string $dienst, string $bereich, array $items, array $me, stri
 }
 /** jugendfreien Satz speichern (Recht rules.manage) → Meldung */
 function rz_save_sfw(?array $me, string $dienst, array $in): string {
-    if (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „📜 Regeln“ (rules.manage).');
+    if (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „Regeln“ (rules.manage).');
     if (!in_array($dienst, RZ_SFW_DIENSTE, true)) throw new InvalidArgumentException('Unbekannter Regel-Satz.');
     $items = rz_items_from_input($in);
     if ($dienst === 'allgemein' && !$items) throw new InvalidArgumentException('Der allgemeine Teil braucht mindestens eine Regel.');
@@ -392,13 +392,13 @@ function rz_save_sfw_items(array $me, string $dienst, array $items, string $noti
     $v = rz_store($dienst, 'sfw', $items, $me, $notiz);
     if ($v === 0) return 'Unverändert – keine neue Fassung.';
     audit('Regeln: gespeichert', RZ_DIENSTE[$dienst][1] . ' · Fassung ' . $v . ' · ' . count($items) . ' Regeln', 'info', $me);
-    return '📜 ' . RZ_DIENSTE[$dienst][1] . ': Fassung ' . $v . ' gespeichert (' . count($items) . ' Regeln). Verteilen nicht vergessen.';
+    return RZ_DIENSTE[$dienst][1] . ': Fassung ' . $v . ' gespeichert (' . count($items) . ' Regeln). Verteilen nicht vergessen.';
 }
 /** alte Fassung als neue übernehmen */
 function rz_restore(?array $me, string $dienst, string $bereich, int $version, array $in = []): string {
     if (!rz_valid_set($dienst, $bereich)) throw new InvalidArgumentException('Unbekannter Regel-Satz.');
     if (rz_is_18($bereich)) rz18_guard($me, $in, 'Fassung zurückholen');
-    elseif (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „📜 Regeln“ (rules.manage).');
+    elseif (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „Regeln“ (rules.manage).');
     $items = rz_version_items($dienst, $bereich, $version);
     if ($items === null) throw new InvalidArgumentException('Diese Fassung gibt es nicht.');
     if (rz_is_18($bereich)) $items = rz18_items($dienst, $bereich, $items);
@@ -452,7 +452,7 @@ function rz18_save(?array $me, array $texts, array $in = []): string {
     }
     require_once __DIR__ . '/../core/logs.php';
     if ($done) log_record_nsfw('Regeln 18+: Texte gespeichert', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'detail' => implode(' · ', $done) . ' (' . count($texts) . ' Schlüssel)', 'level' => 'warn']);
-    return $done ? '🔞 Gespeichert: ' . implode(' · ', $done) . '.' : 'Unverändert – keine neue Fassung.';
+    return $done ? '18+ Gespeichert: ' . implode(' · ', $done) . '.' : 'Unverändert – keine neue Fassung.';
 }
 
 // ---------------------------------------------------------------- Zusammensetzen je Ziel
@@ -507,7 +507,7 @@ function rz_payload(string $ziel, array $items): array {
                 $txt[] = ($i + 1) . '. ' . ($it['icon'] !== '' ? $it['icon'] . ' ' : '') . rz_line($it) . ($it['hint'] !== '' ? ' (' . $it['hint'] . ')' : '');
                 $html[] = '<li>' . ($it['titel'] !== '' ? '<strong>' . e(($it['icon'] !== '' ? $it['icon'] . ' ' : '') . $it['titel']) . '</strong>: ' : '') . nl2br(e($it['text']), false) . ($it['hint'] !== '' ? ' <em>(' . e($it['hint']) . ')</em>' : '') . '</li>';
             }
-            $title = RZ_ZIELE[$ziel][1] ? '🔞 Regeln (18+)' : '📜 Regeln';
+            $title = RZ_ZIELE[$ziel][1] ? 'Regeln (18+)' : 'Regeln';
             return ['title' => $title, 'text' => $title . "\n\n" . implode("\n", $txt), 'html' => '<h3>' . e($title) . '</h3><ol>' . implode('', $html) . '</ol>'];
     }
 }
@@ -583,7 +583,7 @@ function rz_dist_state(string $ziel): array {
 function rz_dist_request(?array $me, string $ziel, array $in = []): string {
     if (!isset(RZ_AGENT_ARGS[$ziel])) throw new InvalidArgumentException('Dieses Ziel wird nicht über den Server verteilt.');
     if (RZ_ZIELE[$ziel][1]) rz18_guard($me, $in, 'verteilen');
-    elseif (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „📜 Regeln“ (rules.manage).');
+    elseif (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „Regeln“ (rules.manage).');
     $items = rz_compose($ziel);
     $lim = rz_limits($ziel, $items);
     if (rz_has_error($lim)) throw new InvalidArgumentException('Nicht verteilt – zuerst beheben: ' . implode(' · ', array_map(fn($x) => $x[1], array_filter($lim, fn($x) => $x[0] === 'fehler'))));
@@ -665,7 +665,7 @@ function rz_arg_is18(string $arg): bool { $z = array_search($arg, RZ_AGENT_ARGS,
  *   18+: "de": { "<schlüssel aus RZ_18_KEYS dieses Satzes>": "Text", … }, "en": { "<schlüssel>": "Text", … } usw.
  *   Deutsch gespeichert = neue Fassung (rz_store), en/fr/ja = Übersetzungen (rz_tr_store); unveränderte Teile bleiben unberührt.
  */
-const RZ_SPRACHEN = ['de' => ['Deutsch', '🇩🇪'], 'en' => ['English', '🇬🇧'], 'fr' => ['Français', '🇫🇷'], 'ja' => ['日本語', '🇯🇵']];
+const RZ_SPRACHEN = ['de' => ['Deutsch', 'DE'], 'en' => ['English', 'EN'], 'fr' => ['Français', 'FR'], 'ja' => ['日本語', 'JP']];
 const RZ_TR_SPRACHEN = ['en', 'fr', 'ja'];
 /**
  * JSON-Import der Übersetzungen: bis zu drei Sprachen in einem Rutsch, Japanisch braucht 3 Byte je Zeichen – realistisch ~30 Regeln × ~600 Zeichen
@@ -693,8 +693,8 @@ const RZ_18_TITEL_TR = [
     'strip_inhalte'      => ['GhostStrip: what you may show', 'GhostStrip : ce que tu peux montrer', 'GhostStrip：投稿できるもの'],
     'strip_einwilligung' => ['GhostStrip: consent of everyone shown', 'GhostStrip : consentement de toutes les personnes représentées', 'GhostStrip：写っている全員の同意'],
     'strip_kommentare'   => ['GhostStrip: comments and messages', 'GhostStrip : commentaires et messages', 'GhostStrip：コメントとメッセージ'],
-    'chat18_verhalten'   => ['GhostChat 🔞 rooms: how we treat each other', 'GhostChat, salons 🔞 : comportement entre membres', 'GhostChat 🔞ルーム：お互いへの接し方'],
-    'chat18_medien'      => ['GhostChat 🔞 rooms: pictures and media', 'GhostChat, salons 🔞 : images et médias', 'GhostChat 🔞ルーム：画像とメディア'],
+    'chat18_verhalten'   => ['GhostChat 18+ rooms: how we treat each other', 'GhostChat, salons 18+ : comportement entre membres', 'GhostChat 18+ルーム：お互いへの接し方'],
+    'chat18_medien'      => ['GhostChat 18+ rooms: pictures and media', 'GhostChat, salons 18+ : images et médias', 'GhostChat 18+ルーム：画像とメディア'],
     'bot18_bereich'      => ['GhostBot: 18+ area on Discord', 'GhostBot : espace 18+ sur Discord', 'GhostBot：Discordの18+エリア'],
     'ghost18_hinweis'    => ['Ghost18: principles', 'Ghost18 : principes', 'Ghost18：基本原則'],
     'g18_profil'         => ['Ghost18: profile & visibility', 'Ghost18 : profil et visibilité', 'Ghost18：プロフィールと公開範囲'],
@@ -713,18 +713,18 @@ const RZ_18_SCHUTZ_TR = [
 const RZ_18_SCHUTZ_TITEL_TR = ['en' => 'Always applies', 'fr' => 'S’applique toujours', 'ja' => '常に適用'];
 /** Rahmen der Seite regeln18.php je Sprache (18+-Seite → nicht ins öffentliche Wörterbuch site-dict.js) */
 const RZ_18_SEITE_TR = [
-    'h1'      => ['de' => '📜 Community-Regeln 18+', 'en' => '📜 Community rules 18+', 'fr' => '📜 Règles de la communauté 18+', 'ja' => '📜 コミュニティルール 18+'],
+    'h1'      => ['de' => 'Community-Regeln 18+', 'en' => 'Community rules 18+', 'fr' => 'Règles de la communauté 18+', 'ja' => 'コミュニティルール 18+'],
     'intro'   => ['de' => 'Gilt überall bei GhostNode: VRC Nexus, Nexus Web, 18+-Clubs, Sprachräume und der Discord-Bot. Wer den 18+-Bereich nutzt, akzeptiert diese Regeln.',
                   'en' => 'Applies everywhere at GhostNode: VRC Nexus, Nexus Web, 18+ clubs, voice rooms and the Discord bot. Using the 18+ area means accepting these rules.',
                   'fr' => 'S’applique partout chez GhostNode : VRC Nexus, Nexus Web, clubs 18+, salons vocaux et le bot Discord. Utiliser l’espace 18+, c’est accepter ces règles.',
                   'ja' => 'GhostNodeのすべての場所に適用されます：VRC Nexus、Nexus Web、18+クラブ、ボイスルーム、Discordボット。18+エリアを利用する人は、このルールに同意したものとみなされます。'],
     'darkroom' => ['de' => 'GhostStrip', 'en' => 'GhostStrip', 'fr' => 'GhostStrip', 'ja' => 'GhostStrip'],
-    'matrix'   => ['de' => 'GhostChat – 🔞-Räume', 'en' => 'GhostChat – 🔞 rooms', 'fr' => 'GhostChat – salons 🔞', 'ja' => 'GhostChat – 🔞ルーム'],
+    'matrix'   => ['de' => 'GhostChat – 18+-Räume', 'en' => 'GhostChat – 18+ rooms', 'fr' => 'GhostChat – salons 18+', 'ja' => 'GhostChat – 18+ルーム'],
     'discord'  => ['de' => 'GhostBot – 18+-Bereich', 'en' => 'GhostBot – 18+ area', 'fr' => 'GhostBot – espace 18+', 'ja' => 'GhostBot – 18+エリア'],
     'ghost18'  => ['de' => 'Ghost18', 'en' => 'Ghost18', 'fr' => 'Ghost18', 'ja' => 'Ghost18'],
     '18pp'     => ['de' => '18++ (Kink)', 'en' => '18++ (kink)', 'fr' => '18++ (kink)', 'ja' => '18++（キンク）'],
-    'daten'    => ['de' => '🔒 Privatsphäre & Daten (Ein-Klick-Privat, Export, Löschen)', 'en' => '🔒 Privacy & data (one-click private, export, delete)', 'fr' => '🔒 Vie privée et données (privé en un clic, export, suppression)', 'ja' => '🔒 プライバシーとデータ（ワンクリック非公開、エクスポート、削除）'],
-    'alter'    => ['de' => '🪪 Mein Altersstatus', 'en' => '🪪 My age status', 'fr' => '🪪 Mon statut d’âge', 'ja' => '🪪 年齢確認ステータス'],
+    'daten'    => ['de' => 'Privatsphäre & Daten (Ein-Klick-Privat, Export, Löschen)', 'en' => 'Privacy & data (one-click private, export, delete)', 'fr' => 'Vie privée et données (privé en un clic, export, suppression)', 'ja' => 'プライバシーとデータ（ワンクリック非公開、エクスポート、削除）'],
+    'alter'    => ['de' => 'Mein Altersstatus', 'en' => 'My age status', 'fr' => 'Mon statut d’âge', 'ja' => '年齢確認ステータス'],
     'veraltet' => ['de' => '', 'en' => 'Translation out of date – the German version applies.', 'fr' => 'Traduction obsolète – la version allemande fait foi.', 'ja' => '翻訳が古くなっています。ドイツ語版が優先されます。'],
     'fehlt'    => ['de' => '', 'en' => 'Some rules are not translated yet – the German text is shown there.', 'fr' => 'Certaines règles ne sont pas encore traduites – le texte allemand y est affiché.', 'ja' => '一部のルールはまだ翻訳されていません。その部分はドイツ語で表示されます。'],
 ];
@@ -1008,12 +1008,12 @@ function rz_tr_redo(array $data, bool $r18): array {
 }
 /** jugendfreie Übersetzungen speichern (Recht rules.manage) → Meldung; Audit nur mit Sprachen + Anzahl */
 function rz_tr_save_sfw(?array $me, array $data): string {
-    if (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „📜 Regeln“ (rules.manage).');
+    if (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „Regeln“ (rules.manage).');
     $data = rz_tr_redo($data, false);
     [$c, $d] = rz_tr_store($data, false, $me);
     $info = implode(', ', array_keys($data)) . ' · ' . $c . ' gespeichert, ' . $d . ' entfernt';
     if ($c || $d) audit('Regeln: Übersetzung gespeichert', $info, 'info', $me);
-    return $c || $d ? '🌐 Übersetzung (' . $info . '). GhostSocials danach neu verteilen.' : 'Unverändert – nichts gespeichert.';
+    return $c || $d ? 'Übersetzung (' . $info . '). GhostSocials danach neu verteilen.' : 'Unverändert – nichts gespeichert.';
 }
 /** 🔞 Übersetzungen speichern: NUR Besitzerin/RootAdmin, 2FA-Anmeldung + 18+-Moderator, kein Not-Aus (rz18_guard) → 18+-Protokoll, nie das allgemeine Audit */
 function rz18_tr_save(?array $me, array $data, array $in = []): string {
@@ -1023,7 +1023,7 @@ function rz18_tr_save(?array $me, array $data, array $in = []): string {
     $info = implode(', ', array_keys($data)) . ' · ' . $c . ' gespeichert, ' . $d . ' entfernt';
     require_once __DIR__ . '/../core/logs.php';
     if ($c || $d) log_record_nsfw('Regeln 18+: Übersetzung gespeichert', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'detail' => $info, 'level' => 'warn']);
-    return $c || $d ? '🔞 Übersetzung gespeichert (' . $info . ').' : 'Unverändert – nichts gespeichert.';
+    return $c || $d ? '18+ Übersetzung gespeichert (' . $info . ').' : 'Unverändert – nichts gespeichert.';
 }
 /** Stand der Übersetzungen je Sprache: ['en' => ['ok' => n, 'veraltet' => n, 'fehlt' => n], …] (18+ bei Not-Aus: leer) */
 function rz_tr_stand(bool $r18): array {
@@ -1055,7 +1055,7 @@ function rz_sets_18(): array {
 }
 /** Anzeigename eines Satzes */
 function rz_set_name(string $d, string $b): string {
-    return RZ_DIENSTE[$d][0] . ' ' . RZ_DIENSTE[$d][1] . ($b === 'sfw' ? '' : ' · ' . RZ_BEREICHE[$b]);
+    return RZ_DIENSTE[$d][1] . ($b === 'sfw' ? '' : ' · ' . RZ_BEREICHE[$b]);
 }
 /** Sprach-Abdeckung eines Satzes: ['en' => ['ok', 'veraltet', 'fehlt', 'gesamt'], …] (18+: nur Regeln mit Text) */
 function rz_set_tr_stand(string $dienst, string $bereich): array {
@@ -1077,7 +1077,7 @@ function rz_json_norm(array $items): array {
 function rz_json_export(string $dienst, string $bereich): array {
     if (!rz_valid_set($dienst, $bereich)) throw new InvalidArgumentException('Unbekannter Regel-Satz.');
     $r18 = rz_is_18($bereich);
-    if ($r18 && rz_panic()) throw new InvalidArgumentException('🔞 Not-Aus ist an – 18+-Regeln sind gesperrt.');
+    if ($r18 && rz_panic()) throw new InvalidArgumentException('Not-Aus ist an – 18+-Regeln sind gesperrt.');
     $out = ['dienst' => $dienst, 'bereich' => $bereich];
     if ($r18) {
         $items = rz18_items($dienst, $bereich);
@@ -1147,7 +1147,7 @@ function rz_json_assign(string $dienst, array $items, array $cur): array {
 }
 /** Regel-Editor (jugendfrei) speichern: Reihenfolge der Zeilen, Kennung je Regel im Feld r_id, neue Regeln ohne Kennung → Meldung */
 function rz_editor_save(?array $me, string $dienst, array $in): string {
-    if (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „📜 Regeln“ (rules.manage).');
+    if (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „Regeln“ (rules.manage).');
     if (!in_array($dienst, RZ_SFW_DIENSTE, true)) throw new InvalidArgumentException('Unbekannter Regel-Satz.');
     $items = rz_items_from_input($in);
     if ($dienst === 'allgemein' && !$items) throw new InvalidArgumentException('Der allgemeine Teil braucht mindestens eine Regel.');
@@ -1279,7 +1279,7 @@ function rz_json_apply(?array $me, array $d, array $in = []): string {
     if (!rz_valid_set($dienst, $bereich)) throw new InvalidArgumentException('Unbekannter Regel-Satz.');
     $r18 = rz_is_18($bereich);
     if ($r18) rz18_guard($me, $in, 'JSON speichern');
-    elseif (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „📜 Regeln“ (rules.manage).');
+    elseif (!rz_may_sfw($me)) throw new InvalidArgumentException('Dafür fehlt das Recht „Regeln“ (rules.manage).');
     $msgs = [];
     if ($d['de'] !== null) {
         if ($r18) {

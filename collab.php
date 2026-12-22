@@ -59,7 +59,7 @@ header('Referrer-Policy: strict-origin-when-cross-origin');
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?php echo $post ? e($post['title']) . ' · ' : ''; ?>Kollab-Suche · GhostNode</title>
 <meta name="description" content="Leute für VRChat- und Creator-Projekte finden: Modelling, Rigging, Scripting, Welten-Bau, Kunst, Musik und Tests.">
-<?php echo emoji_favicon('🤝'); ?>
+<?php echo emoji_favicon(); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.cb{padding:0;display:block}
@@ -102,7 +102,7 @@ details.cb-det summary{cursor:pointer;min-height:28px;display:flex;align-items:c
 
 <?php if ($view === 'list' || $view === 'mine'): ?>
 <section class="cb-card sz-xl">
-    <div class="cb-row"><div><h1>🤝 Kollab-Suche</h1>
+    <div class="cb-row"><div><h1>Kollab-Suche</h1>
     <p class="cb-muted" style="margin:0">Leute für Projekte finden – Modelling, Rigging, Scripting, Welten-Bau, Kunst, Musik und Tests. Gesuche laufen nach <?php echo CB_DAYS; ?> Tagen ab. Bitte keine 18+-Inhalte.</p></div>
     <span class="sp"></span>
     <?php if ($view === 'mine'): ?><a class="btn" href="collab.php">← Alle Gesuche</a><?php elseif ($uid): ?><a class="btn" href="collab.php?mine=1">Meine Gesuche</a><?php endif; ?>
@@ -124,14 +124,14 @@ details.cb-det summary{cursor:pointer;min-height:28px;display:flex;align-items:c
     <?php echo $chips($it['roles']); ?>
     <p class="cb-muted" style="margin:0 0 10px"><?php echo e(CB_TIMES[$it['timeframe']] ?? ''); ?> · <?php echo e(CB_COMP[$it['comp']] ?? ''); ?> · von <span data-no-i18n><?php echo e($it['author']); ?></span></p>
     <p class="cb-text" style="margin-bottom:10px" data-no-i18n><?php echo e(mb_strimwidth($it['descr'], 0, 220, ' …')); ?></p>
-    <div class="cb-row"><?php echo $stLabel($it['status']); ?><span class="cb-muted"><?php echo $it['status'] === 'open' ? 'noch ' . $days($it['expires']) . ' Tage' : ''; ?></span><?php if (!empty($it['pending'])): ?><span class="cb-chip">📨 <?php echo (int)$it['pending']; ?> neue Anfrage(n)</span><?php endif; ?><span class="sp"></span><a class="btn btn-sm" href="collab.php?id=<?php echo (int)$it['id']; ?>" aria-label="Gesuch ansehen: <?php echo e($it['title']); ?>">Ansehen</a></div>
+    <div class="cb-row"><?php echo $stLabel($it['status']); ?><span class="cb-muted"><?php echo $it['status'] === 'open' ? 'noch ' . $days($it['expires']) . ' Tage' : ''; ?></span><?php if (!empty($it['pending'])): ?><span class="cb-chip"><?= gn_ui('senden') ?> <?php echo (int)$it['pending']; ?> neue Anfrage(n)</span><?php endif; ?><span class="sp"></span><a class="btn btn-sm" href="collab.php?id=<?php echo (int)$it['id']; ?>" aria-label="Gesuch ansehen: <?php echo e($it['title']); ?>">Ansehen</a></div>
 </article>
 <?php endforeach; ?>
 
 <?php elseif ($view === 'form'): $v = $old ?: ($edit ? ['title' => $edit['title'], 'roles' => cb_roles_of($edit), 'descr' => $edit['descr'], 'timeframe' => $edit['timeframe'], 'comp' => $edit['comp'], 'contact' => $edit['contact']] : []); $vr = (array)($v['roles'] ?? []); ?>
 <form class="cb-card sz-xl" method="POST" action="collab.php">
     <input type="hidden" name="action" value="save"><input type="hidden" name="id" value="<?php echo $edit ? (int)$edit['id'] : 0; ?>">
-    <div class="cb-row" style="margin-bottom:12px"><h1 style="margin:0"><?php echo $edit ? '✏ Gesuch bearbeiten' : '＋ Neues Gesuch'; ?></h1><span class="sp"></span><a class="btn" href="<?php echo $edit ? 'collab.php?id=' . (int)$edit['id'] : 'collab.php'; ?>">Abbrechen</a></div>
+    <div class="cb-row" style="margin-bottom:12px"><h1 style="margin:0"><?php echo $edit ? 'Gesuch bearbeiten' : '＋ Neues Gesuch'; ?></h1><span class="sp"></span><a class="btn" href="<?php echo $edit ? 'collab.php?id=' . (int)$edit['id'] : 'collab.php'; ?>">Abbrechen</a></div>
     <div class="cb-form">
         <label class="wide">Titel (5–80 Zeichen)<input type="text" name="title" minlength="5" maxlength="80" required value="<?php echo e($v['title'] ?? ''); ?>" placeholder="z. B. Rigger:in für Fuchs-Avatar gesucht"></label>
         <fieldset class="cb-roles wide"><legend>Wen suchst du? (mindestens eine Rolle)</legend><?php foreach (CB_ROLES as $k => $l) echo '<label><input type="checkbox" name="roles[]" value="' . $k . '"' . (in_array($k, $vr, true) ? ' checked' : '') . '> ' . e($l) . '</label>'; ?></fieldset>
@@ -141,11 +141,11 @@ details.cb-det summary{cursor:pointer;min-height:28px;display:flex;align-items:c
         <label class="wide">Dein Kontakt (z. B. Discord-Name) – sehen nur Personen, deren Anfrage du annimmst<input type="text" name="contact" maxlength="200" value="<?php echo e($v['contact'] ?? ''); ?>" autocomplete="off"></label>
     </div>
     <p class="cb-muted">Keine 18+-Inhalte, keine Werbung. Das Gesuch zeigt deinen Anzeigenamen und läuft nach <?php echo CB_DAYS; ?> Tagen ab (verlängern geht jederzeit). Gemeldete Gesuche prüft die Moderation.</p>
-    <button class="btn btn-gold"><?php echo $edit ? '💾 Speichern' : '🚀 Veröffentlichen'; ?></button>
+    <button class="btn btn-gold"><?php echo $edit ? 'Speichern' : 'Veröffentlichen'; ?></button>
 </form>
 
 <?php elseif (!$post): ?>
-<section class="cb-card sz-xl"><h1>🔍 Gesuch nicht gefunden</h1><p class="cb-muted">Das Gesuch gibt es nicht (mehr) oder es wird gerade geprüft.</p><a class="btn" href="collab.php">← Alle Gesuche</a></section>
+<section class="cb-card sz-xl"><h1>Gesuch nicht gefunden</h1><p class="cb-muted">Das Gesuch gibt es nicht (mehr) oder es wird gerade geprüft.</p><a class="btn" href="collab.php">← Alle Gesuche</a></section>
 
 <?php else: $pid = (int)$post['id']; ?>
 <article class="cb-card sz-l">
@@ -163,10 +163,10 @@ details.cb-det summary{cursor:pointer;min-height:28px;display:flex;align-items:c
 </dl></section>
 
 <?php if ($post['own']): $reqs = $post['requests']; $pend = count(array_filter($reqs, fn($r) => $r['status'] === 'pending')); ?>
-<section class="cb-card sz-l"><h2>📨 Kontaktanfragen (<?php echo count($reqs); ?><?php echo $pend ? ', ' . $pend . ' offen' : ''; ?>)</h2>
+<section class="cb-card sz-l"><h2>Kontaktanfragen (<?php echo count($reqs); ?><?php echo $pend ? ', ' . $pend . ' offen' : ''; ?>)</h2>
     <?php if (!$reqs): ?><p class="cb-muted" style="margin:0">Noch keine Anfragen.</p><?php endif; ?>
     <?php foreach ($reqs as $r): ?><div class="cb-req">
-        <div class="cb-row"><b data-no-i18n><?php echo e($r['name']); ?></b><span class="cb-muted"><?php echo e(date('d.m.Y H:i', $r['created'])); ?></span><span class="sp"></span><span class="cb-muted"><?php echo e(['pending' => '⏳ offen', 'accepted' => '✅ angenommen', 'declined' => 'abgelehnt'][$r['status']] ?? $r['status']); ?></span></div>
+        <div class="cb-row"><b data-no-i18n><?php echo e($r['name']); ?></b><span class="cb-muted"><?php echo e(date('d.m.Y H:i', $r['created'])); ?></span><span class="sp"></span><span class="cb-muted"><?php echo e(['pending' => 'offen', 'accepted' => 'angenommen', 'declined' => 'abgelehnt'][$r['status']] ?? $r['status']); ?></span></div>
         <p class="cb-text" data-no-i18n><?php echo e($r['message']); ?></p>
         <?php if ($r['status'] === 'accepted'): ?><div class="cb-contact">Kontakt: <b data-no-i18n><?php echo e($r['contact']); ?></b></div><?php endif; ?>
         <?php if ($r['status'] === 'pending'): ?><form method="POST" class="cb-row" style="margin-top:8px"><input type="hidden" name="action" value="answer"><input type="hidden" name="id" value="<?php echo $pid; ?>"><input type="hidden" name="rid" value="<?php echo (int)$r['id']; ?>">
@@ -174,25 +174,25 @@ details.cb-det summary{cursor:pointer;min-height:28px;display:flex;align-items:c
     </div><?php endforeach; ?>
     <p class="cb-muted">Erst nach dem Annehmen seht ihr gegenseitig eure Kontaktangaben. Dein Kontakt: <?php echo $post['contact'] !== '' ? '<b data-no-i18n>' . e($post['contact']) . '</b>' : '<i>nicht angegeben – bitte im Gesuch eintragen</i>'; ?></p>
 </section>
-<section class="cb-card sz-s"><h2>⚙ Dein Gesuch</h2>
+<section class="cb-card sz-s"><h2>Dein Gesuch</h2>
     <?php if (($post['mod_note'] ?? '') !== ''): ?><p class="cb-muted">Hinweis der Moderation: <span data-no-i18n><?php echo e($post['mod_note']); ?></span></p><?php endif; ?>
     <div class="cb-row" style="flex-direction:column;align-items:stretch">
-    <?php if ($post['status'] !== 'hidden'): ?><a class="btn" href="collab.php?edit=<?php echo $pid; ?>">✏ Bearbeiten</a><?php endif; ?>
+    <?php if ($post['status'] !== 'hidden'): ?><a class="btn" href="collab.php?edit=<?php echo $pid; ?>">Bearbeiten</a><?php endif; ?>
     <form method="POST"><input type="hidden" name="action" value="owner"><input type="hidden" name="id" value="<?php echo $pid; ?>">
         <?php if (in_array($post['status'], ['open', 'review'], true)): ?><button class="btn" name="do" value="close" style="width:100%">Schließen</button><?php endif; ?>
-        <?php if ($post['status'] !== 'hidden'): ?><button class="btn" name="do" value="extend" style="width:100%;margin-top:8px"><?php echo $post['status'] === 'open' ? '⏳ Auf ' . CB_DAYS . ' Tage verlängern' : '↺ Wieder öffnen (' . CB_DAYS . ' Tage)'; ?></button><?php endif; ?>
+        <?php if ($post['status'] !== 'hidden'): ?><button class="btn" name="do" value="extend" style="width:100%;margin-top:8px"><?php echo $post['status'] === 'open' ? 'Auf ' . CB_DAYS . ' Tage verlängern' : '↺ Wieder öffnen (' . CB_DAYS . ' Tage)'; ?></button><?php endif; ?>
     </form>
-    <form method="POST" onsubmit="return confirm('Gesuch mit allen Anfragen löschen?')"><input type="hidden" name="action" value="owner"><input type="hidden" name="id" value="<?php echo $pid; ?>"><button class="btn" name="do" value="delete" style="width:100%;border-color:var(--accent-red);color:var(--accent-red)">🗑 Löschen</button></form>
+    <form method="POST" onsubmit="return confirm('Gesuch mit allen Anfragen löschen?')"><input type="hidden" name="action" value="owner"><input type="hidden" name="id" value="<?php echo $pid; ?>"><button class="btn" name="do" value="delete" style="width:100%;border-color:var(--accent-red);color:var(--accent-red)">Löschen</button></form>
     </div>
 </section>
 
 <?php elseif (!$uid): ?>
-<section class="cb-card sz-xl"><h2>📨 Interesse?</h2><p class="cb-muted">Melde dich an, um eine Kontaktanfrage zu schicken.</p><a class="btn btn-gold" href="admin.php?next=<?php echo e(urlencode('collab.php?id=' . $pid)); ?>">Anmelden</a></section>
+<section class="cb-card sz-xl"><h2>Interesse?</h2><p class="cb-muted">Melde dich an, um eine Kontaktanfrage zu schicken.</p><a class="btn btn-gold" href="admin.php?next=<?php echo e(urlencode('collab.php?id=' . $pid)); ?>">Anmelden</a></section>
 
 <?php else: $mr = $post['my_request'] ?? null; ?>
-<section class="cb-card sz-l"><h2>📨 Kontaktanfrage</h2>
+<section class="cb-card sz-l"><h2>Kontaktanfrage</h2>
 <?php if ($mr): ?>
-    <p><?php echo e(['pending' => '⏳ Deine Anfrage wartet auf eine Antwort.', 'accepted' => '✅ Deine Anfrage wurde angenommen.', 'declined' => 'Deine Anfrage wurde abgelehnt.'][$mr['status']] ?? ''); ?></p>
+    <p><?php echo e(['pending' => 'Deine Anfrage wartet auf eine Antwort.', 'accepted' => 'Deine Anfrage wurde angenommen.', 'declined' => 'Deine Anfrage wurde abgelehnt.'][$mr['status']] ?? ''); ?></p>
     <?php if ($mr['status'] === 'accepted'): ?><div class="cb-contact"><?php echo $mr['contact'] !== '' ? 'Kontakt: <b data-no-i18n>' . e($mr['contact']) . '</b>' : 'Die Person hat keinen Kontakt eingetragen und meldet sich über deine Angabe bei dir.'; ?></div><?php endif; ?>
     <?php if ($mr['status'] === 'pending'): ?><form method="POST" style="margin-top:10px"><input type="hidden" name="action" value="withdraw"><input type="hidden" name="id" value="<?php echo $pid; ?>"><input type="hidden" name="rid" value="<?php echo (int)$mr['id']; ?>"><button class="btn btn-sm">Anfrage zurückziehen</button></form><?php endif; ?>
 <?php elseif ($post['status'] !== 'open'): ?><p class="cb-muted" style="margin:0">Dieses Gesuch nimmt keine Anfragen mehr an.</p>
@@ -204,7 +204,7 @@ details.cb-det summary{cursor:pointer;min-height:28px;display:flex;align-items:c
     </form>
 <?php endif; ?>
 </section>
-<section class="cb-card sz-s"><h2>🚩 Melden</h2>
+<section class="cb-card sz-s"><h2>Melden</h2>
 <?php if (!empty($post['reported'])): ?><p class="cb-muted" style="margin:0">Du hast dieses Gesuch gemeldet – danke.</p>
 <?php else: ?><details class="cb-det"><summary>Problem mit diesem Gesuch?</summary>
     <form method="POST" style="margin-top:10px" class="cb-form"><input type="hidden" name="action" value="report"><input type="hidden" name="id" value="<?php echo $pid; ?>">

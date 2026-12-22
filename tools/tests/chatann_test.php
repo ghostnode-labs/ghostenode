@@ -71,7 +71,7 @@ $ver = '1.0.0'; $notes = "### New in 1.0.0\n- Neues **Feature** [Link](https://x
 $fetch = function (string $url) use (&$ver, &$notes, $rel) { return str_contains($url, 'vrc_nexus') ? $rel($ver, $notes) : [200, '[]']; };
 @unlink(DATA_DIR . '/cache/releases_vrc.json'); foreach (['vrc', 'd2', 'bot'] as $p) @unlink(DATA_DIR . '/cache/releases_' . $p . '.json');
 $c = ca_collect('release', $fetch);
-t(count($c) === 1 && $c[0]['ref'] === 'release:vrc:1.0.0' && substr_count($c[0]['msg']['body'], '•') === 3 && !str_contains($c[0]['msg']['body'], '🔞') && !str_contains($c[0]['msg']['body'], '***')
+t(count($c) === 1 && $c[0]['ref'] === 'release:vrc:1.0.0' && substr_count($c[0]['msg']['body'], '•') === 3 && !str_contains($c[0]['msg']['body'], '18+') && !str_contains($c[0]['msg']['body'], '🔞') && !str_contains($c[0]['msg']['body'], '***')
   && str_contains($c[0]['msg']['body'], 'Neues Feature') && !str_contains($c[0]['msg']['body'], 'x.test') && str_contains($c[0]['msg']['body'], 'https://site.test/changelog.php'), 'Release: Stichpunkte (max 3, ohne 18+/Links/Markdown), Link auf die eigene Seite');
 
 // ---------- Not-Aus, Wartung, Einrichtung, Aus

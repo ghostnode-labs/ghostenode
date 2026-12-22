@@ -97,7 +97,7 @@ w94b_server(['Roadmap.php', 'admin.php', 'feedback.php']);
 $g = req('/Roadmap.php'); $body = $g['body'];
 t($g['code'] === 200 && str_contains($body, '</html>'), 'Seite lädt als Gast (HTTP 200)');
 preg_match_all('/<h2 class="rm-colh"[^>]*>([^<]*)</', $body, $m);
-t(array_map('trim', $m[1]) === ['👀 Verfolgt', '🗺️ Planung', '🛠 In Arbeit', '✅ Fertig'], 'vier Spalten in der Reihenfolge Verfolgt – Planung – In Arbeit – Fertig');
+t(array_map('trim', $m[1]) === ['Verfolgt', 'Planung', 'In Arbeit', 'Fertig'], 'vier Spalten in der Reihenfolge Verfolgt – Planung – In Arbeit – Fertig');
 t(substr_count($body, 'class="rm-col ') === 4 && substr_count($body, 'sz-s') >= 4 && str_contains($body, 'rm-board nx-masonry'), 'Spalten sind Kacheln S im Mauerwerk-Raster');
 $cols = preg_split('/<section class="rm-col /', $body); array_shift($cols);   // [Verfolgt, Planung, In Arbeit, Fertig, …]
 $cF = $cols[0] ?? ''; $cP = $cols[1] ?? ''; $cW = $cols[2] ?? ''; $cD = $cols[3] ?? '';
@@ -105,7 +105,7 @@ t(str_contains($cF, 'Idee mit Team-Stimme Alpha') && str_contains($cF, 'href="fe
 $bad = true; foreach (['Fehler mit Team-Stimme', 'Zurückgehaltene', 'Ausgeblendete', 'Zusammengeführte', 'Erledigte Idee', 'Abgelehnte', 'nur mit Community-Stimme', 'ganz ohne Stimmen', 'gesperrten Teamkonto', 'Szenen-Vorlagen mit Grenzen'] as $x) if (str_contains($body, $x)) $bad = false;
 t($bad, 'Verfolgt: nichts von Fehlern, Zurückgehaltenem, Zusammengeführtem, Erledigtem, 18+ oder ohne Team-Stimme im HTML');
 t(!str_contains($body, 'Ideen im Feedback mit ▲ markieren'), 'Hinweis für das Team nicht für Gäste');
-preg_match_all('/<details class="rm-topic"[^>]*><summary><span class="ic"[^>]*>[^<]*<\/span><b>([^<]*)<\/b>/u', $body, $m);
+preg_match_all('/<details class="rm-topic"[^>]*><summary><span class="ic"[^>]*>.*?<\/span><b>([^<]*)<\/b>/u', $body, $m);
 $labels = $m[1];
 t(count($labels) > 20 && !array_filter($labels, fn($l) => preg_match('/^(v\s*)?\d+\.\d/u', $l) || preg_match('/\d+\.\d+ – /u', $l)), 'keine Versionsnummern in den Themen-Überschriften (' . count($labels) . ' Themen)');
 t(in_array('Android 2.0', $labels, true) && in_array('Aktuelle Releases der Desktop-App', $labels, true) && in_array('Als Nächstes', $labels, true) && in_array('Bereits erschienen', $labels, true) && !str_contains($body, 'Bereits erschienen: 5.0'), 'Themen ohne Version: Android 2.0, Aktuelle Releases …, Als Nächstes, Bereits erschienen');
@@ -125,7 +125,7 @@ foreach (array_unique($mm[1]) as $s) { $s = str_replace("\\'", "'", $s); if (mb_
 t(count($adultTxt) > 30, '18+-Punkte in den Daten gefunden (' . count($adultTxt) . ')');
 $leaks = fn(string $html) => array_values(array_filter($adultTxt, fn($s) => str_contains($html, e($s)) || str_contains($html, $s)));
 t(!$leaks($body), 'Gast: kein 18+-Punkt im Klartext' . ($leaks($body) ? ' – ' . implode(' | ', array_slice($leaks($body), 0, 3)) : ''));
-t(str_contains($body, '🔞 ***') && !str_contains($body, 'NSFW'), 'Gast: nur „🔞 ***“, auch die Themen-Überschriften der 18+-Bereiche sind maskiert');
+t(str_contains($body, '18+ ***') && !str_contains($body, 'NSFW'), 'Gast: nur „🔞 ***“, auch die Themen-Überschriften der 18+-Bereiche sind maskiert');
 $jFan = w94b_login($U['fan']); $pf = req('/Roadmap.php', $jFan);
 t($pf['code'] === 200 && !$leaks($pf['body']) && !str_contains($pf['body'], 'NSFW'), 'angemeldet ohne Verified 18+: kein 18+-Klartext');
 t(!str_contains($pf['body'], 'Ideen im Feedback mit ▲ markieren'), 'Hinweis für das Team nicht für normale Konten');

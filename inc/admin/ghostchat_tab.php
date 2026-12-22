@@ -7,7 +7,7 @@ require_once __DIR__ . '/../modules/chatann.php';
 
 const GC_AREAS = ['home'=>'Übersicht', 'users'=>'Konten', 'rooms'=>'Räume', 'tree'=>'Space-Baum',
     'reports'=>'Meldungen', 'media'=>'Medien', 'servers'=>'Föderation', 'notice'=>'Server-Mitteilung',
-    'new'=>'Raum anlegen', 'ann'=>'📣 Ankündigungen', 'strip'=>'🔞 GhostStrip Chat'];
+    'new'=>'Raum anlegen', 'ann'=>'Ankündigungen', 'strip'=>'18+ GhostStrip Chat'];
 const GC_OPS = ['lock'=>'Konto sperren', 'unlock'=>'Konto entsperren', 'disable'=>'Konto dauerhaft deaktivieren',
     'device'=>'Gerät abmelden', 'notice'=>'Mitteilung senden', 'create'=>'Privaten Raum anlegen',
     'space'=>'Private Kategorie anlegen', 'promote'=>'Mich zum Raum-Admin machen', 'block'=>'Raum blockieren',
@@ -64,14 +64,14 @@ function gc_ann_post(array $me, array $data): string {
 function gc_ann_card(): string {
     $cfg = ca_cfg(); $info = ca_rooms_info(); $pause = ca_paused_reason();
     $out = '';
-    $state = $pause !== '' ? '🔴 pausiert – ' . $pause : ($cfg['room'] !== '' ? '🟢 aktiv' : '⚪ aus');
-    $out .= gc_card('Stand', '<p>' . e($state) . '</p><p>Letzter Lauf: ' . e(setting('chatann_last', '–') ?: '–') . '</p><p>Offene Aufträge am Server: ' . (int)ca_spool_pending() . '</p>'
-        . '<p>Gesendet wird als Systemkonto, nur kurze Hinweise mit Link. Nie 🔞, nie bei Not-Aus oder Wartung.</p>');
+    $state = $pause !== '' ? 'pausiert – ' . $pause : ($cfg['room'] !== '' ? 'aktiv' : 'aus');
+    $out .= gc_card('Stand', '<p>' . gn_dot($pause !== '' ? 'bad' : ($cfg['room'] !== '' ? 'ok' : 'off'), $pause !== '' ? 'pausiert' : ($cfg['room'] !== '' ? 'aktiv' : 'aus')) . ' ' . e($state) . '</p><p>Letzter Lauf: ' . e(setting('chatann_last', '–') ?: '–') . '</p><p>Offene Aufträge am Server: ' . (int)ca_spool_pending() . '</p>'
+        . '<p>Gesendet wird als Systemkonto, nur kurze Hinweise mit Link. Nie 18+, nie bei Not-Aus oder Wartung.</p>');
     if (!gc_writable()) return $out . gc_card('Einstellung', '<p>Zum Ändern zuerst bestätigen (siehe oben).</p>', 'xl');
     $opts = '<option value="">– aus –</option>';
     foreach ($info['rooms'] as $id => $name) $opts .= '<option value="' . e($id) . '"' . ($id === $cfg['room'] ? ' selected' : '') . '>' . e($name) . '</option>';
     $kinds = '';
-    foreach (CA_KINDS as $k => [$ic, $label]) $kinds .= '<label class="gc-row"><input type="checkbox" name="kind[' . e($k) . ']" value="1"' . ($cfg['on'][$k] ? ' checked' : '') . '> ' . e($ic . ' ' . $label) . '</label>';
+    foreach (CA_KINDS as $k => [$ic, $label]) $kinds .= '<label class="gc-row"><input type="checkbox" name="kind[' . e($k) . ']" value="1"' . ($cfg['on'][$k] ? ' checked' : '') . '> ' . gn_sym((string)$ic) . ' ' . e($label) . '</label>';
     $max = '<select name="max" aria-label="Höchstens je Art und Lauf">';
     for ($i = 1; $i <= CA_MAX_PER_RUN; $i++) $max .= '<option value="' . $i . '"' . ($i === $cfg['max'] ? ' selected' : '') . '>' . $i . '</option>';
     $max .= '</select>';
@@ -127,8 +127,8 @@ function gc_content(GhostChatAdmin $api, string $area, array $get): string {
     $q = mb_substr(gc_input($get, 'q'), 0, 100);
     if ($area === 'home') {
         $h = $api->health();
-        $out = gc_card('Gesundheit und Statistik', $h['filter'] ? '🟢 Bereit' : '🟡 Raumfunktionen gesperrt', 'xl');
-        foreach (['Synapse'=>'🟢 ' . $h['version'], 'Raumfilter'=>$h['filter'] ? '🟢 Aktiv' : '🔴 Gesperrt',
+        $out = gc_card('Gesundheit und Statistik', gn_dot($h['filter'] ? 'ok' : 'warn', $h['filter'] ? 'bereit' : 'gesperrt') . ' ' . ($h['filter'] ? 'Bereit' : 'Raumfunktionen gesperrt'), 'xl');
+        foreach (['Synapse'=>$h['version'], 'Raumfilter'=>$h['filter'] ? 'Aktiv' : 'Gesperrt',
             'Konten'=>$h['users'], 'Konten mit Medien'=>$h['uploaders']] as $label=>$value) {
             $out .= gc_card($label, '<div class="gc-value">' . e($value) . '</div>', 's');
         }
@@ -188,7 +188,7 @@ function gc_content(GhostChatAdmin $api, string $area, array $get): string {
                 'users'=>gc_link('profile', $r['name'], $r['name']) . ' ' . e($r['displayname'] ?? ''),
                 'rooms','tree'=>gc_link($area === 'tree' ? 'tree' : 'room', ($r['name'] ?? '') ?: $r['room_id'], $r['room_id']) . ' · ' . e($r['room_id']),
                 'reports'=>gc_link('report', '№ ' . $r['id'], (string)$r['id']) . ' ' . e($r['reason'] ?? ''),
-                'media'=>gc_link('uploads', $r['user_id'], $r['user_id']) . ' · ' . (int)$r['media_count'] . ' 📎 · ' . (int)$r['media_length'] . ' B',
+                'media'=>gc_link('uploads', $r['user_id'], $r['user_id']) . ' · ' . (int)$r['media_count'] . ' · ' . (int)$r['media_length'] . ' B',
                 'uploads'=>e($r['upload_name'] ?? $r['media_id']) . ' · ' . (int)$r['media_length'] . ' B<div class="gc-row">'
                     . gc_form('quarantine', $id, $r['media_id']) . gc_form('remove', $id, $r['media_id']) . '</div>',
                 'servers'=>e($r['destination']) . ' · ' . (int)($r['retry_interval'] ?? 0) . ' ms' . gc_form('reset', $r['destination']),
@@ -220,10 +220,10 @@ function gc_view(array $me, array $get): void {
     echo gc_card('GhostChat', '<nav class="gc-row" aria-label="GhostChat">' . $nav . '</nav>', 'xl');
     if (!gc_writable()) echo gc_card('Ändern', gc_stepup_form($me), 'xl');
     try {
-        echo $area === 'ann' ? gc_ann_card() : ($area === 'strip' ? gc_card('🔞 GhostStrip Chat', '<p>wird separat gebaut</p>')
+        echo $area === 'ann' ? gc_ann_card() : ($area === 'strip' ? gc_card('18+ GhostStrip Chat', '<p>wird separat gebaut</p>')
             : gc_content(new GhostChatAdmin($me), $area, $get));
     } catch (Throwable) {
-        echo gc_card('🔴 GhostChat', '<p>Ansicht nicht verfügbar. Bitte Zugang und Serverstatus prüfen.</p>', 'xl');
+        echo gc_card('GhostChat', '<p>' . gn_dot('bad', 'gestört') . ' Ansicht nicht verfügbar. Bitte Zugang und Serverstatus prüfen.</p>', 'xl');
     }
     echo '</div>';
 }

@@ -84,7 +84,7 @@ const HW18_CLOSE_RX = '/^\s*:::\s*$/u';
  * geschriebener Block öffentlich da. Schließen nur mit dem genauen „:::“ (HW18_CLOSE_RX).
  */
 const HW18_LOOSE_RX = '/^[\s\x{FEFF}\x{200B}-\x{200D}\x{2060}>*\-]*(?:[:\x{FF1A}\x{FE55}\x{FE13}\x{2236}\x{A789}\x{02F8}\x{05C3}]\s*){2,}[^\pL\pN]{0,4}(?:18|\x{FF11}\x{FF18}|nsfw|adult|\x{1F51E}|ab\s*18|ü\s*18)/iu';
-const HW18_TITLE = '🔞 Nur für Verified 18+';
+const HW18_TITLE = 'Nur für Verified 18+';
 /** Öffnet diese Zeile einen 18+-Block? Regex-Fehler zählt als ja (fail closed). */
 function hw18_is_open(string $l): bool {
     $a = preg_match(HW18_OPEN_RX, $l); $b = preg_match(HW18_LOOSE_RX, $l);

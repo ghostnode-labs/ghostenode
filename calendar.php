@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($existing) { cal_update($id, $ev); $msg = 'Termin „' . $ev['title'] . '“ gespeichert.'; }
                 else { $id = cal_insert($ev); $msg = 'Termin „' . $ev['title'] . '“ angelegt.'; }
                 $_POST['date'] = substr($ev['start_at'], 0, 10);
-                if ($conf = cal_conflicts($id, $ev['start_at'], $ev['end_at'], (bool)$ev['all_day'])) $msg .= ' ⚠ Überschneidung mit: ' . implode(', ', $conf);
+                if ($conf = cal_conflicts($id, $ev['start_at'], $ev['end_at'], (bool)$ev['all_day'])) $msg .= ' Überschneidung mit: ' . implode(', ', $conf);
                 break;
 
             case 'quick_add':
@@ -64,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $id = cal_insert($ev);
                 $_POST['date'] = substr($ev['start_at'], 0, 10);
                 $msg = '„' . $ev['title'] . '“ angelegt: ' . implode(' · ', $q['understood']) . '.';
-                if ($conf = cal_conflicts($id, $ev['start_at'], $ev['end_at'], (bool)$ev['all_day'])) $msg .= ' ⚠ Überschneidung mit: ' . implode(', ', $conf);
+                if ($conf = cal_conflicts($id, $ev['start_at'], $ev['end_at'], (bool)$ev['all_day'])) $msg .= ' Überschneidung mit: ' . implode(', ', $conf);
                 break;
 
             case 'sub_save':
@@ -317,7 +317,7 @@ function cal_chip(array $it, string $day, bool $admin, bool $compact = true): st
     $json_items[$it['key']] = cal_item_json($it, $day);
     $time = $it['all_day'] ? '' : '<span class="t">' . e(cal_time_label($it, $day) === 'ganztägig' ? '' : $it['start']->format('H:i')) . '</span>';
     $drag = $admin && $it['type'] === 'event' && $it['recurrence'] === 'none' && empty($it['source']) ? ' draggable="true" data-id="' . (int)$it['id'] . '"' : '';
-    $icon = $it['type'] === 'countdown' ? e($it['icon']) . ' ' : ($it['type'] === 'holiday' ? '★ ' : (!empty($it['source']) ? '📡 ' : (!empty($it['private']) && $admin ? '🔒 ' : '')));
+    $icon = $it['type'] === 'countdown' ? gn_sym((string)$it['icon']) . ' ' : ($it['type'] === 'holiday' ? '★ ' : (!empty($it['source']) ? gn_ui('server') . ' ' : (!empty($it['private']) && $admin ? gn_ui('schloss') . ' ' : '')));
     return '<button type="button" class="chip ' . $it['type'] . ($it['all_day'] ? ' allday' : '') . (!empty($it['cancelled']) ? ' cancelled' : '') . '" style="--c: ' . e($it['color']) . ';" data-key="' . e($it['key']) . '" data-cat="' . e(cal_filter_key($it)) . '" data-layer="' . $it['type'] . '"' . $drag . ' title="' . e($it['title'] . (!empty($it['cancelled']) ? ' (abgesagt)' : '')) . '">'
         . $time . '<span class="n">' . $icon . e($it['title']) . '</span></button>';
 }
@@ -331,7 +331,7 @@ $flash_err = $_GET['error'] ?? '';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>KALENDER NODE</title>
-    <?php echo emoji_favicon('📅'); ?>
+    <?php echo emoji_favicon('kalender'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/calendar.css">
 </head>
@@ -344,7 +344,7 @@ $flash_err = $_GET['error'] ?? '';
             <?php foreach (['month' => 'Monat', 'week' => 'Woche', 'agenda' => 'Agenda', 'year' => 'Jahr'] as $v => $vl): ?>
                 <a href="calendar.php?view=<?php echo $v; ?>&amp;date=<?php echo $anchor->format('Y-m-d'); ?>" class="nav-tab <?php echo $view === $v && $q === '' ? 'active' : ''; ?>" data-key="<?php echo $vl[0]; ?>"><?php echo $vl; ?></a>
             <?php endforeach; ?>
-            <a href="countdown.php" class="nav-tab" title="Countdowns verwalten (erscheinen hier im Kalender)">⏳ Countdowns</a>
+            <a href="countdown.php" class="nav-tab" title="Countdowns verwalten (erscheinen hier im Kalender)">Countdowns</a>
         </div>
     </div>
 
@@ -377,7 +377,7 @@ $flash_err = $_GET['error'] ?? '';
     <?php if ($admin): ?>
         <form method="POST" class="quick-add" id="quickAdd">
             <input type="hidden" name="action" value="quick_add"><input type="hidden" name="view" value="<?php echo $view; ?>"><input type="hidden" name="date" value="<?php echo $anchor->format('Y-m-d'); ?>">
-            <span class="qa-icon" aria-hidden="true">⚡</span>
+            <span class="qa-icon" aria-hidden="true"><?= gn_ui('blitz') ?></span>
             <input type="text" name="text" id="quickText" maxlength="300" autocomplete="off" required
                    placeholder="Schnell-Eingabe: „Morgen 19 Uhr Stammtisch @Stuttgart #Con“ · „jeden 2. Samstag 15 Uhr Walk“ · „24.12. Heiligabend“">
             <button type="submit" class="btn btn-sm btn-gold">Anlegen</button>
@@ -390,7 +390,7 @@ $flash_err = $_GET['error'] ?? '';
             <b>Ort:</b> @Stuttgart &nbsp;·&nbsp; <b>Kategorie:</b> #Con &nbsp;·&nbsp; <b>Sichtbar für alle:</b> !öffentlich
         </div>
         <?php foreach ($sub_errors as $se): ?>
-            <div class="cal-flash err">📡 Abo „<?php echo e($se['name'] ?: $se['url']); ?>“: <?php echo e($se['last_error']); ?></div>
+            <div class="cal-flash err">Abo „<?php echo e($se['name'] ?: $se['url']); ?>“: <?php echo e($se['last_error']); ?></div>
         <?php endforeach; ?>
     <?php endif; ?>
 
@@ -471,7 +471,7 @@ $flash_err = $_GET['error'] ?? '';
                                     global $json_items; $json_items[$it['key']] = cal_item_json($it, $ds); ?>
                                     <button type="button" class="block <?php echo $it['type']; ?><?php echo !empty($it['cancelled']) ? ' cancelled' : ''; ?>" data-key="<?php echo e($it['key']); ?>" data-cat="<?php echo e(cal_filter_key($it)); ?>" data-layer="<?php echo $it['type']; ?>"
                                             style="--c: <?php echo e($it['color']); ?>; top: <?php echo $top; ?>px; height: <?php echo $height; ?>px; left: calc(<?php echo $lane_of[$k] / $lane_count * 100; ?>% + 2px); width: calc(<?php echo 100 / $lane_count; ?>% - 4px);">
-                                        <b><?php echo e(($it['type'] === 'countdown' ? $it['icon'] . ' ' : '') . $it['title']); ?></b>
+                                        <b><?php echo ($it['type'] === 'countdown' ? gn_sym((string)$it['icon']) . ' ' : '') . e($it['title']); ?></b>
                                         <small><?php echo e(cal_time_label($it, $ds)); ?><?php echo !empty($it['location']) ? ' · ' . e($it['location']) : ''; ?></small>
                                     </button>
                                 <?php endforeach; ?>
@@ -496,7 +496,7 @@ $flash_err = $_GET['error'] ?? '';
                                 <?php foreach ($day_items as $it): $json_items[$it['key']] = cal_item_json($it, $ds); ?>
                                     <button type="button" class="agenda-row <?php echo $it['type']; ?><?php echo !empty($it['cancelled']) ? ' cancelled' : ''; ?>" style="--c: <?php echo e($it['color']); ?>;" data-key="<?php echo e($it['key']); ?>" data-cat="<?php echo e(cal_filter_key($it)); ?>" data-layer="<?php echo $it['type']; ?>">
                                         <span class="agenda-time"><?php echo e(cal_time_label($it, $ds)); ?></span>
-                                        <span class="agenda-body"><strong><?php echo e(($it['type'] === 'countdown' ? $it['icon'] . ' ' : ($it['type'] === 'holiday' ? '★ ' : '')) . $it['title']); ?></strong>
+                                        <span class="agenda-body"><strong><?php echo ($it['type'] === 'countdown' ? gn_sym((string)$it['icon']) . ' ' : ($it['type'] === 'holiday' ? '★ ' : '')) . e($it['title']); ?></strong>
                                             <small><?php echo e(implode(' · ', array_filter([$it['category'], $it['location'] ?? '', $it['recurrence'] ?? '' ? (CAL_RECURRENCE[$it['recurrence']] ?? '') : '']))); ?></small></span>
                                     </button>
                                 <?php endforeach; ?>
@@ -538,7 +538,7 @@ $flash_err = $_GET['error'] ?? '';
                 <div class="panel-title"><span>// Heute</span><span><?php echo e(german_datetime($today->getTimestamp(), false)); ?></span></div>
                 <?php if (!$today_items): ?><div class="side-empty">Keine Termine heute.</div><?php endif; ?>
                 <?php foreach ($today_items as $it): $json_items[$it['key']] = cal_item_json($it, $today->format('Y-m-d')); ?>
-                    <button type="button" class="side-item" style="--c: <?php echo e($it['color']); ?>;" data-key="<?php echo e($it['key']); ?>"><span><?php echo e(cal_time_label($it, $today->format('Y-m-d'))); ?></span><b><?php echo e(($it['icon'] ?? '') . ' ' . $it['title']); ?></b></button>
+                    <button type="button" class="side-item" style="--c: <?php echo e($it['color']); ?>;" data-key="<?php echo e($it['key']); ?>"><span><?php echo e(cal_time_label($it, $today->format('Y-m-d'))); ?></span><b><?php echo (($it['icon'] ?? '') !== '' ? gn_sym((string)$it['icon']) . ' ' : '') . e($it['title']); ?></b></button>
                 <?php endforeach; ?>
             </div>
 
@@ -547,7 +547,7 @@ $flash_err = $_GET['error'] ?? '';
                 <?php $shown = 0; foreach ($upcoming as $it): if ($it['start']->format('Y-m-d') <= $today->format('Y-m-d') || $shown >= 8) continue; $shown++;
                     $json_items[$it['key']] = cal_item_json($it, $it['start']->format('Y-m-d')); ?>
                     <button type="button" class="side-item" style="--c: <?php echo e($it['color']); ?>;" data-key="<?php echo e($it['key']); ?>">
-                        <span><?php echo e($it['start']->format('d.m.')); ?> · <?php echo e(relative_days($it['start']->getTimestamp())); ?></span><b><?php echo e(($it['icon'] ?? '') . ' ' . $it['title']); ?></b>
+                        <span><?php echo e($it['start']->format('d.m.')); ?> · <?php echo e(relative_days($it['start']->getTimestamp())); ?></span><b><?php echo (($it['icon'] ?? '') !== '' ? gn_sym((string)$it['icon']) . ' ' : '') . e($it['title']); ?></b>
                     </button>
                 <?php endforeach; ?>
                 <?php if (!$shown): ?><div class="side-empty">Nichts in den nächsten 90 Tagen.</div><?php endif; ?>
@@ -566,37 +566,37 @@ $flash_err = $_GET['error'] ?? '';
                 <?php if ($subs): ?>
                     <hr>
                     <?php foreach ($subs as $sb): if (!$sb['enabled'] || ($sb['private'] && !$see_private)) continue; ?>
-                        <label class="toggle"><input type="checkbox" data-cat-toggle="s<?php echo (int)$sb['id']; ?>" checked> <span class="sw" style="background: <?php echo e($sb['color']); ?>;"></span> 📡 <?php echo e($sb['name'] ?: 'Abo'); ?> <small><?php echo (int)$sb['event_count']; ?></small></label>
+                        <label class="toggle"><input type="checkbox" data-cat-toggle="s<?php echo (int)$sb['id']; ?>" checked> <span class="sw" style="background: <?php echo e($sb['color']); ?>;"></span><?= gn_ui('server') ?> <?php echo e($sb['name'] ?: 'Abo'); ?> <small><?php echo (int)$sb['event_count']; ?></small></label>
                     <?php endforeach; ?>
                 <?php endif; ?>
             </div>
 
             <div class="panel">
                 <div class="panel-title"><span>// Erinnerungen</span></div>
-                <button type="button" class="btn btn-sm" id="notifyBtn" style="width: 100%;">🔔 Browser-Benachrichtigungen aktivieren</button>
+                <button type="button" class="btn btn-sm" id="notifyBtn" style="width: 100%;">Browser-Benachrichtigungen aktivieren</button>
                 <p class="side-note" id="notifyNote">Bei Terminen mit Erinnerung meldet sich der Browser, solange Startseite oder Kalender geöffnet sind.</p>
             </div>
 
             <?php if ($manage_subs): ?>
                 <div class="panel">
-                    <div class="panel-title"><span>// 📡 Kalender-Abos</span><button type="button" class="btn btn-sm btn-gold" data-sub-edit="new" title="Kalender per URL abonnieren">＋</button></div>
+                    <div class="panel-title"><span>// Kalender-Abos</span><button type="button" class="btn btn-sm btn-gold" data-sub-edit="new" title="Kalender per URL abonnieren">＋</button></div>
                     <?php if (!$subs): ?><p class="side-note" style="margin-top: 0;">Fremde Kalender per Link abonnieren – z. B. Forum-Kalender (WoltLab), Google, Outlook, Nextcloud. Sie werden automatisch aktuell gehalten.</p><?php endif; ?>
                     <?php foreach ($subs as $sb): ?>
                         <div class="sub-row <?php echo $sb['enabled'] ? '' : 'off'; ?>" style="--c: <?php echo e($sb['color']); ?>;">
                             <div class="sub-head">
                                 <b><?php echo e($sb['name'] ?: 'Abo'); ?></b>
                                 <span class="sub-state <?php echo $sb['last_status'] === 'fehler' ? 'bad' : ''; ?>" title="<?php echo e($sb['last_error']); ?>">
-                                    <?php echo !$sb['enabled'] ? 'pausiert' : ($sb['last_status'] === 'fehler' ? '⚠ Fehler' : (int)$sb['event_count'] . ' Termine'); ?>
+                                    <?php echo !$sb['enabled'] ? 'pausiert' : ($sb['last_status'] === 'fehler' ? 'Fehler' : (int)$sb['event_count'] . ' Termine'); ?>
                                 </span>
                             </div>
                             <small>
                                 <?php echo $sb['last_sync'] ? 'Abgleich ' . e(date('d.m. H:i', strtotime($sb['last_sync']))) : 'noch nie'; ?>
                                 · alle <?php echo (int)$sb['refresh_minutes'] >= 60 ? round($sb['refresh_minutes'] / 60, 1) . ' Std.' : (int)$sb['refresh_minutes'] . ' Min.'; ?>
-                                · <?php echo $sb['private'] ? '🔒 privat' : 'öffentlich'; ?>
+                                · <?php echo $sb['private'] ? 'privat' : 'öffentlich'; ?>
                             </small>
                             <div class="sub-actions">
                                 <form method="POST"><input type="hidden" name="action" value="sub_sync"><input type="hidden" name="sid" value="<?php echo (int)$sb['id']; ?>"><input type="hidden" name="view" value="<?php echo $view; ?>"><input type="hidden" name="date" value="<?php echo $anchor->format('Y-m-d'); ?>"><button type="submit" class="btn btn-sm" title="Jetzt abgleichen">⟳</button></form>
-                                <button type="button" class="btn btn-sm" title="Bearbeiten" data-sub-edit="<?php echo e(json_encode(array_intersect_key($sb, array_flip(['id', 'name', 'url', 'color', 'enabled', 'private', 'refresh_minutes', 'skip_past_days'])))); ?>">✎</button>
+                                <button type="button" class="btn btn-sm" title="Bearbeiten" data-sub-edit="<?php echo e(json_encode(array_intersect_key($sb, array_flip(['id', 'name', 'url', 'color', 'enabled', 'private', 'refresh_minutes', 'skip_past_days'])))); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                                 <form method="POST" onsubmit="return confirm('Abo „<?php echo e(addslashes($sb['name'])); ?>“ und alle seine Termine entfernen?');"><input type="hidden" name="action" value="sub_delete"><input type="hidden" name="sid" value="<?php echo (int)$sb['id']; ?>"><input type="hidden" name="view" value="<?php echo $view; ?>"><input type="hidden" name="date" value="<?php echo $anchor->format('Y-m-d'); ?>"><button type="submit" class="btn btn-sm btn-danger" title="Entfernen">✕</button></form>
                             </div>
                         </div>
@@ -620,7 +620,7 @@ $flash_err = $_GET['error'] ?? '';
 
             <div class="panel">
                 <div class="panel-title"><span>// Export<?php echo $admin ? ' &amp; Import' : ''; ?></span></div>
-                <a class="btn btn-sm" style="width: 100%; text-align: center;" href="calendar.php?export=ics">⬇ Kalender als .ics</a>
+                <a class="btn btn-sm" style="width: 100%; text-align: center;" href="calendar.php?export=ics">Kalender als .ics</a>
                 <p class="side-note">Für Google, Apple, Outlook, Thunderbird.<?php echo $see_private ? ' Enthält auch private Termine.' : ''; ?></p>
                 <?php if ($admin): ?>
                     <form method="POST" enctype="multipart/form-data" class="side-form">
@@ -628,7 +628,7 @@ $flash_err = $_GET['error'] ?? '';
                         <input type="file" name="ics" accept=".ics,text/calendar" required>
                         <select name="category_id"><option value="0">Kategorie: keine</option><?php foreach ($cats as $c): ?><option value="<?php echo (int)$c['id']; ?>"><?php echo e($c['name']); ?></option><?php endforeach; ?></select>
                         <label class="toggle"><input type="checkbox" name="private" value="1" checked> als privat importieren</label>
-                        <button type="submit" class="btn btn-sm">⬆ .ics importieren</button>
+                        <button type="submit" class="btn btn-sm">.ics importieren</button>
                     </form>
                 <?php endif; ?>
             </div>
@@ -742,7 +742,7 @@ $flash_err = $_GET['error'] ?? '';
         <label class="toggle rec-yearly" style="margin-top: 8px;"><input type="checkbox" name="show_age" value="1"> Jahre zählen – zeigt z. B. „Luna (30)“ beim Geburtstag (Startjahr = Geburtsjahr)</label>
 
         <div class="f-grid two">
-            <div><label class="field">🔔 Erinnerung</label>
+            <div><label class="field">Erinnerung</label>
                 <select name="reminder"><?php foreach (CAL_REMINDERS as $min => $label): ?><option value="<?php echo $min; ?>"><?php echo e($label); ?></option><?php endforeach; ?></select></div>
             <div></div>
         </div>
@@ -752,7 +752,7 @@ $flash_err = $_GET['error'] ?? '';
         <label class="field" style="margin-top: 10px;">Notizen</label>
         <textarea name="description" rows="4" maxlength="4000" placeholder="Details, Ticketnummer, Mitbringen … (Markdown, BBCode & HTML möglich)" data-format="text"></textarea>
 
-        <label class="toggle" style="margin: 12px 0;"><input type="checkbox" name="private" value="1" checked> 🔒 Privat – nur angemeldet sichtbar</label>
+        <label class="toggle" style="margin: 12px 0;"><input type="checkbox" name="private" value="1" checked> Privat – nur angemeldet sichtbar</label>
         <p class="side-note" id="seriesNote" hidden>Änderungen gelten für die ganze Serie.</p>
         <button type="submit" class="btn btn-gold" style="width: 100%;">Speichern</button>
     </form>
@@ -779,7 +779,7 @@ $flash_err = $_GET['error'] ?? '';
             <div><label class="field">Alte Termine</label>
                 <select name="skip_past_days"><?php foreach ([0 => 'alle übernehmen', 30 => 'älter als 1 Monat weglassen', 365 => 'älter als 1 Jahr weglassen', 730 => 'älter als 2 Jahre weglassen'] as $d => $l): ?><option value="<?php echo $d; ?>"><?php echo $l; ?></option><?php endforeach; ?></select></div>
         </div>
-        <label class="toggle" style="margin-top: 10px;"><input type="checkbox" name="private" value="1" checked> 🔒 Privat – Termine nur angemeldet sichtbar (Abo-Links enthalten oft persönliche Zugangsschlüssel)</label>
+        <label class="toggle" style="margin-top: 10px;"><input type="checkbox" name="private" value="1" checked> Privat – Termine nur angemeldet sichtbar (Abo-Links enthalten oft persönliche Zugangsschlüssel)</label>
         <label class="toggle" id="subEnabledRow"><input type="checkbox" name="enabled" value="1" checked> Aktiv (pausierte Abos werden ausgeblendet und nicht abgeglichen)</label>
         <button type="submit" class="btn btn-gold" style="width: 100%; margin-top: 10px;">Speichern &amp; jetzt abgleichen</button>
     </form>

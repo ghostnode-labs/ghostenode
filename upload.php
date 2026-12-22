@@ -109,7 +109,7 @@ $copy = function (string $label, string $value, string $key) use ($h): string {
 };
 /** Ergebnis-Karte (ohne Skript nach dem Hochladen; mit Skript baut upload.js dieselbe Karte) */
 $resultCard = function (array $r) use ($h, $copy): string {
-    if (!$r['ok']) return '<article class="up-card sz-m up-res up-res-err" role="alert"><h2>⚠ ' . $h($r['name']) . '</h2><p>' . $h($r['error']) . '</p></article>';
+    if (!$r['ok']) return '<article class="up-card sz-m up-res up-res-err" role="alert"><h2>' . gn_ui('warnung') . ' ' . $h($r['name']) . '</h2><p>' . $h($r['error']) . '</p></article>';
     $l = $r['links'];
     $o = '<article class="up-card sz-m up-res"><div class="up-res-head">' . ($l['thumb'] !== '' ? '<img src="' . $h($l['thumb']) . '" alt="Vorschau ' . $h($r['id']) . '" loading="lazy">' : '<span class="up-ph" aria-hidden="true">?</span>')
         . '<div><h2 data-no-i18n>' . $h($r['name'] !== '' ? $r['name'] : $r['id']) . '</h2><p class="up-muted">' . $h(trim($r['type'] . ' · ' . ($r['dims'] !== '' ? $r['dims'] . ' · ' : '') . $r['size'])) . ' · läuft ab: ' . $h($r['expires']) . '</p></div></div>';
@@ -123,7 +123,7 @@ $resultCard = function (array $r) use ($h, $copy): string {
 <title><?php echo $view === 'report' ? 'Datei melden · ' : ($view === 'del' ? 'Datei löschen · ' : ''); ?>GhostDrop</title>
 <meta name="description" content="Bilder hochladen und teilen – Direktlink, BBCode, HTML und Markdown. Nur mit Link sichtbar, mit Ablaufdatum, ohne Metadaten.">
 <meta name="robots" content="noindex">
-<?php echo emoji_favicon('📤'); ?>
+<?php echo emoji_favicon('ghostdrop'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/upload.css">
 <script src="assets/js/upload.js" defer></script>
@@ -137,7 +137,7 @@ $resultCard = function (array $r) use ($h, $copy): string {
 <?php if (!empty($_GET['done']) && $pub && $pub[0] === 'ok'): ?>
 <section class="up-card sz-xl"><h1>⚑ Meldung gesendet</h1><p>Die Moderation prüft die Datei. Bei rechtswidrigen Inhalten wird sie gesperrt; dann liefert der Upload-Server nur noch „451 – aus rechtlichen Gründen nicht verfügbar“.</p><a class="btn" href="impressum.php">Kontakt &amp; Impressum</a></section>
 <?php elseif (!$file || $file['status'] === 'deleted'): ?>
-<section class="up-card sz-xl"><h1>🔍 Datei nicht gefunden</h1><p class="up-muted">Diese Datei gibt es nicht (mehr) – sie wurde gelöscht oder ist abgelaufen.</p></section>
+<section class="up-card sz-xl"><h1>Datei nicht gefunden</h1><p class="up-muted">Diese Datei gibt es nicht (mehr) – sie wurde gelöscht oder ist abgelaufen.</p></section>
 <?php else: $ts = time(); ?>
 <form class="up-card sz-l up-form" method="POST" action="upload.php?melden=<?php echo $h($fid); ?>">
     <h1>⚑ Datei melden</h1>
@@ -162,12 +162,12 @@ $resultCard = function (array $r) use ($h, $copy): string {
 
 <?php elseif ($view === 'del'): $tok = (string)($_POST['t'] ?? ''); /* Schlüssel kommt aus dem Fragment (#t=…, setzt upload.js) oder wird eingefügt – nie in der Adresse an den Server */ ?>
 <?php if (!empty($_GET['done']) && $pub && $pub[0] === 'ok'): ?>
-<section class="up-card sz-xl"><h1>🗑 Gelöscht</h1><p>Die Datei ist weg. Der Upload-Server antwortet unter ihrer Adresse jetzt mit „410 – gelöscht“.</p><?php if ($me): ?><a class="btn" href="upload.php">Zu GhostDrop</a><?php endif; ?></section>
+<section class="up-card sz-xl"><h1>Gelöscht</h1><p>Die Datei ist weg. Der Upload-Server antwortet unter ihrer Adresse jetzt mit „410 – gelöscht“.</p><?php if ($me): ?><a class="btn" href="upload.php">Zu GhostDrop</a><?php endif; ?></section>
 <?php elseif (!$file || $file['status'] === 'deleted'): ?>
-<section class="up-card sz-xl"><h1>🔍 Datei nicht gefunden</h1><p class="up-muted">Diese Datei gibt es nicht (mehr) – sie wurde schon gelöscht oder ist abgelaufen.</p></section>
+<section class="up-card sz-xl"><h1>Datei nicht gefunden</h1><p class="up-muted">Diese Datei gibt es nicht (mehr) – sie wurde schon gelöscht oder ist abgelaufen.</p></section>
 <?php else: ?>
 <form class="up-card sz-m up-form" method="POST" action="upload.php?del=<?php echo $h($fid); ?>" data-confirm="Datei <?php echo $h($fid); ?> endgültig löschen?">
-    <h1>🗑 Datei löschen</h1>
+    <h1>Datei löschen</h1>
     <p>Mit diesem Lösch-Link löschst du <b data-no-i18n><?php echo $h($fid . '.' . $file['ext']); ?></b> endgültig. Das lässt sich nicht rückgängig machen.</p>
     <input type="hidden" name="action" value="deltoken"><input type="hidden" name="id" value="<?php echo $h($fid); ?>">
     <label class="up-lbl">Lösch-Schlüssel (steht im Lösch-Link hinter „#t=“ – wird automatisch eingesetzt)<input type="text" name="t" id="up-deltok" required pattern="[0-9A-Za-z]{32}" maxlength="32" autocomplete="off" spellcheck="false" value="<?php echo $h($tok); ?>" data-no-i18n></label>
@@ -176,13 +176,13 @@ $resultCard = function (array $r) use ($h, $copy): string {
 <?php endif; ?>
 
 <?php elseif (!$me): ?>
-<section class="up-card sz-xl up-hero"><h1>📤 GhostDrop</h1>
+<section class="up-card sz-xl up-hero"><h1>GhostDrop</h1>
     <p>Bilder hochladen und teilen – mit Direktlink, BBCode für Foren, HTML und Markdown. Dateien sind nur mit Link sichtbar, laufen auf Wunsch ab und werden ohne Metadaten (EXIF/GPS) gespeichert.</p>
     <a class="btn btn-gold" href="admin.php?next=<?php echo $h(urlencode('upload.php')); ?>">Anmelden zum Hochladen</a></section>
 
 <?php else: ?>
 <section class="up-card sz-xl up-hero">
-    <div class="up-row"><div><h1>📤 GhostDrop</h1>
+    <div class="up-row"><div><h1>GhostDrop</h1>
     <p class="up-muted">Bilder hochladen und teilen. Ausgeliefert von <b data-no-i18n><?php echo $h(upl_configured() ? upl_conf()['host'] : 'up.<Domain>'); ?></b> – nur mit Link sichtbar, ohne Metadaten.</p></div>
     <span class="sp"></span>
     <div class="up-quota" aria-label="Speicher">
@@ -190,12 +190,12 @@ $resultCard = function (array $r) use ($h, $copy): string {
         <meter min="0" max="<?php echo max(1, $quota); ?>" value="<?php echo $used; ?>" high="<?php echo (int)($quota * 0.9); ?>"><?php echo $quota ? (int)round($used * 100 / $quota) : 0; ?> %</meter>
     </div></div>
 </section>
-<?php if ($why !== ''): ?><div class="up-card sz-xl up-msg err" role="alert">⚠ <?php echo $h($why); ?></div><?php endif; ?>
+<?php if ($why !== ''): ?><div class="up-card sz-xl up-msg err" role="alert"><?= gn_ui('warnung') ?> <?php echo $h($why); ?></div><?php endif; ?>
 
 <form class="up-card sz-l up-form" id="up-form" method="POST" action="upload.php" enctype="multipart/form-data"<?php echo $why !== '' ? ' aria-disabled="true"' : ''; ?> data-max="<?php echo $s['max_mb'] * 1048576; ?>">
     <input type="hidden" name="action" value="upload">
     <div class="up-drop" id="up-drop" tabindex="0" role="button" aria-describedby="up-drop-hint">
-        <span class="up-drop-ic" aria-hidden="true">⬆</span>
+        <span class="up-drop-ic" aria-hidden="true"><?= gn_ui('hochladen') ?></span>
         <b>Dateien hierher ziehen</b>
         <span id="up-drop-hint" class="up-muted">oder auswählen · Bilder mit Strg+V einfügen · bis <?php echo $s['max_mb']; ?> MB je Datei · PNG, JPEG, WebP, GIF</span>
         <label class="btn" for="up-files">Dateien auswählen</label>
@@ -204,7 +204,7 @@ $resultCard = function (array $r) use ($h, $copy): string {
     <ul class="up-queue" id="up-queue" aria-live="polite"></ul>
     <div class="up-opts">
         <label class="up-lbl">Läuft ab nach<select name="expiry"><?php foreach (UPL_EXPIRY as $k => [, $l]) echo '<option value="' . $k . '"' . ($k === '30d' ? ' selected' : '') . '>' . $h($l) . '</option>'; ?></select></label>
-        <div class="up-lbl"><span>Sichtbarkeit</span><span class="up-fixed">🔗 Nur mit Link (keine öffentliche Galerie)</span></div>
+        <div class="up-lbl"><span>Sichtbarkeit</span><span class="up-fixed">Nur mit Link (keine öffentliche Galerie)</span></div>
     </div>
     <label class="up-terms"><input type="checkbox" name="terms" value="1" required><span>Ich lade nur <b>jugendfreie</b> Inhalte hoch, an denen ich die Rechte habe – keine 18+-Inhalte, nichts Rechtswidriges, keine Bilder von Personen ohne deren Zustimmung.</span></label>
     <button class="btn btn-gold up-go" id="up-go"<?php echo $why !== '' ? ' disabled' : ''; ?>>Hochladen</button>
@@ -219,7 +219,7 @@ $resultCard = function (array $r) use ($h, $copy): string {
 
 <div class="up-results sz-xl" id="up-results" aria-live="polite"><?php foreach ($results as $r) echo $resultCard($r); ?></div>
 
-<section class="up-card sz-xl"><div class="up-row"><h2>🗂 Meine Uploads (<?php echo count($mine); ?>)</h2><span class="sp"></span><span class="up-muted"><?php echo $h(upl_human($used)); ?> von <?php echo $h(upl_human($quota)); ?></span></div>
+<section class="up-card sz-xl"><div class="up-row"><h2>Meine Uploads (<?php echo count($mine); ?>)</h2><span class="sp"></span><span class="up-muted"><?php echo $h(upl_human($used)); ?> von <?php echo $h(upl_human($quota)); ?></span></div>
 <?php if (!$mine): ?><p class="up-muted">Noch nichts hochgeladen.</p><?php else: ?>
 <ul class="up-mine">
 <?php foreach ($mine as $m): $l = upl_configured() ? upl_links(upl_row((string)$m['id'])) : null; ?>

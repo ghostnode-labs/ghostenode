@@ -72,7 +72,7 @@ function tx_link(array $jwt): array {
     $ex = $db->prepare('SELECT 1 FROM twitch_ext WHERE channel_id = ?'); $ex->execute([$jwt['channel_id']]);
     if ($ex->fetch()) $db->prepare('UPDATE twitch_ext SET key_hash = ? WHERE channel_id = ?')->execute([hash('sha256', $code), $jwt['channel_id']]);
     else $db->prepare('INSERT INTO twitch_ext (channel_id, key_hash, state, updated, created) VALUES (?, ?, \'\', 0, ?)')->execute([$jwt['channel_id'], hash('sha256', $code), time()]);
-    return ['code' => $code, 'msg' => 'Code in VRC Nexus eintragen: Stream-Bot → 📺 Leiste & Twitch-Panel.'];
+    return ['code' => $code, 'msg' => 'Code in VRC Nexus eintragen: Stream-Bot → Leiste & Twitch-Panel.'];
 }
 function tx_link_status(array $jwt): array {
     if ($jwt['role'] !== 'broadcaster') throw new TxError('Nur für den Kanal selbst.');

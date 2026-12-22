@@ -61,7 +61,7 @@ $mine = $u ? tc_list('pending', 50, (int)$u['id']) : [];
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ÜBERSETZEN · GHOST NODE</title>
-<?php echo emoji_favicon('🌍'); ?>
+<?php echo emoji_favicon(); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .tc-wrap{max-width:1100px}.tc-eyebrow{color:var(--accent-cyan);font-size:.75rem;letter-spacing:3px;font-weight:700}
@@ -77,30 +77,30 @@ $mine = $u ? tc_list('pending', 50, (int)$u['id']) : [];
 <body>
 <?php auth_corner(); ?>
 <div class="wrapper tc-wrap">
-    <div class="nav-bar"><a href="dev.php" class="nav-back">&larr; ENTWICKLER</a><div class="nav-tabs"><a href="Roadmap.php" class="nav-tab">🗺 Roadmap</a><a href="status.php" class="nav-tab">🩺 Status</a></div></div>
-    <header><div class="tc-eyebrow">GHOST NODE // TRANSLATE</div><h1>🌍 Übersetzen helfen</h1>
+    <div class="nav-bar"><a href="dev.php" class="nav-back">&larr; ENTWICKLER</a><div class="nav-tabs"><a href="Roadmap.php" class="nav-tab">Roadmap</a><a href="status.php" class="nav-tab">Status</a></div></div>
+    <header><div class="tc-eyebrow">GHOST NODE // TRANSLATE</div><h1>Übersetzen helfen</h1>
         <p class="muted">Die Webseite gibt es auf Deutsch, Englisch, Französisch und Japanisch. Hilf mit: Übersetzungen vorschlagen oder verbessern. Das Team prüft jeden Vorschlag; freigegebene Texte gelten sofort.</p></header>
-    <?php if ($msg): ?><p>✅ <?= e($msg) ?></p><?php endif; ?><?php if ($err): ?><p style="color:#ff5d73">⚠ <?= e($err) ?></p><?php endif; ?>
+    <?php if ($msg): ?><p><?= gn_ui('ok') ?> <?= e($msg) ?></p><?php endif; ?><?php if ($err): ?><p style="color:#ff5d73"><?= gn_ui('warnung') ?> <?= e($err) ?></p><?php endif; ?>
 
     <div class="tc-prog"><?php foreach (TC_LANGS as $l => [$flag, $name]): $p = $prog[$l]; $pc = $p['total'] ? (int)floor($p['done'] * 100 / $p['total']) : 0; ?>
-        <a href="?l=<?= $l ?>" class="<?= $l === $lang ? 'on' : '' ?>"><b><?= $flag ?> <span data-no-i18n><?= e($name) ?></span></b> · <?= $pc ?> %<br><small class="muted"><?= $p['done'] ?> / <?= $p['total'] ?> Texte</small><div class="tc-bar"><i style="width:<?= $pc ?>%"></i></div></a>
+        <a href="?l=<?= $l ?>" class="<?= $l === $lang ? 'on' : '' ?>"><b><span aria-hidden="true" data-no-i18n><?= $flag ?></span> <span data-no-i18n><?= e($name) ?></span></b> · <?= $pc ?> %<br><small class="muted"><?= $p['done'] ?> / <?= $p['total'] ?> Texte</small><div class="tc-bar"><i style="width:<?= $pc ?>%"></i></div></a>
     <?php endforeach; ?></div>
 
     <?php if ($team): ?>
-    <section class="tc-card"><h3>🛡 Zu prüfen (<?= count($pending) ?>)</h3>
+    <section class="tc-card"><h3>Zu prüfen (<?= count($pending) ?>)</h3>
         <?php if (!$pending): ?><p class="muted">Nichts offen.</p><?php else: ?><table class="tc-tbl"><tr><th>Original</th><th>Vorschlag</th><th>Von</th><th></th></tr>
         <?php foreach ($pending as $s): $old = $ov[$s['lang']][$s['src']] ?? ($src[$s['src']][$s['lang']] ?? ''); ?>
             <tr><td data-no-i18n><?= e($s['src']) ?><?= isset($src[$s['src']]) ? '' : ' <span class="tc-comm">neu</span>' ?></td>
                 <td data-no-i18n><?= TC_LANGS[$s['lang']][0] ?> <b><?= e($s['text']) ?></b><?= $old !== '' ? '<br><small class="muted">bisher: ' . e($old) . '</small>' : '' ?></td>
                 <td data-no-i18n><?= e($s['username'] ?? '?') ?></td>
-                <td><form method="post" style="display:flex;gap:4px"><input type="hidden" name="id" value="<?= (int)$s['id'] ?>"><button class="btn btn-sm btn-gold" name="action" value="approve">✔</button><button class="btn btn-sm btn-danger" name="action" value="reject">✖</button></form></td></tr>
+                <td><form method="post" style="display:flex;gap:4px"><input type="hidden" name="id" value="<?= (int)$s['id'] ?>"><button class="btn btn-sm btn-gold" name="action" value="approve" title="Freigeben" aria-label="Freigeben"><?= gn_ui('ok') ?></button><button class="btn btn-sm btn-danger" name="action" value="reject" title="Ablehnen" aria-label="Ablehnen"><?= gn_ui('kreuz') ?></button></form></td></tr>
         <?php endforeach; ?></table><?php endif; ?>
-        <p><a class="btn btn-sm" href="?export=1">⬇ site.tsv exportieren</a> <small class="muted">Wörterbuch + Freigaben, zum dauerhaften Übernehmen ins Repository (danach <code>php tools/i18n-build.php</code>).</small></p>
+        <p><a class="btn btn-sm" href="?export=1">site.tsv exportieren</a> <small class="muted">Wörterbuch + Freigaben, zum dauerhaften Übernehmen ins Repository (danach <code>php tools/i18n-build.php</code>).</small></p>
     </section>
     <?php endif; ?>
 
     <?php if ($u): ?>
-    <section class="tc-card"><h3>➕ Neuen Text vorschlagen</h3>
+    <section class="tc-card"><h3>Neuen Text vorschlagen</h3>
         <p class="muted">Ein deutscher Text auf der Webseite ist noch nicht übersetzt? Original genau abschreiben und Übersetzung eintragen. Zahlen im Text als <code>#</code> schreiben.</p>
         <form method="post" class="tc-form"><input type="hidden" name="action" value="suggest"><input type="hidden" name="lang" value="<?= $lang ?>">
             <input name="src" maxlength="300" placeholder="Original (Deutsch)" required style="flex:1;min-width:0"><input name="text" maxlength="500" placeholder="<?= e(TC_LANGS[$lang][1]) ?>" required data-no-i18n><button class="btn btn-gold">Vorschlagen</button></form>

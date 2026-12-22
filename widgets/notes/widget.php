@@ -12,7 +12,7 @@ return [
         'color' => ['label' => 'Farbe', 'type' => 'select', 'default' => 'gold', 'options' => ['gold' => 'Gold', 'cyan' => 'Cyan', 'purple' => 'Lila', 'green' => 'Grün', 'red' => 'Rot']],
     ],
     'render' => function (WidgetCtx $w): string {
-        if ($w->cfg['private'] && !is_logged_in()) return '<div class="wg-empty">🔒 Nur für angemeldete Benutzer.</div>';
+        if ($w->cfg['private'] && !is_logged_in()) return '<div class="wg-empty">Nur für angemeldete Benutzer.</div>';
         $s = $w->state();
         $text = (string)($s['text'] ?? '');
         $h = '<div class="nt nt-' . e($w->cfg['color']) . '">';
@@ -21,7 +21,7 @@ return [
         if ($w->can_edit()) {
             $h .= '<form class="nt-form" data-wg-action="save" hidden><textarea name="text" rows="6" data-format="text">' . e($text) . '</textarea>'
                 . '<div class="nt-btns"><button class="btn btn-sm btn-gold">Speichern</button><button type="button" class="btn btn-sm nt-cancel">Abbrechen</button></div></form>'
-                . '<button type="button" class="btn btn-sm nt-edit">✎ Bearbeiten</button>';
+                . '<button type="button" class="btn btn-sm nt-edit">Bearbeiten</button>';
         }
         return $h . '</div>';
     },

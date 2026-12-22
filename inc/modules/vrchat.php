@@ -1066,7 +1066,7 @@ function vrc_live_info(int $uid): string {
         $st->execute([$uid]);
         [$on, $act, $all] = array_map('intval', $st->fetch(PDO::FETCH_NUM));
         if (!vrc_account($uid)) return 'Nicht verbunden';
-        return $all ? "🟢 $on im Spiel · $act online · $all Freunde" : 'Verbunden';
+        return $all ? "$on im Spiel · $act online · $all Freunde" : 'Verbunden';
     } catch (Throwable $e) {
         return '';
     }
@@ -1456,7 +1456,7 @@ function vrc_calendar_sub(int $uid, bool $create): ?int {
     if ($id || !$create) return $id ? (int)$id : null;
     $u = user_load($uid);
     cal_db()->prepare('INSERT INTO subscriptions (name, url, color, enabled, private, refresh_minutes) VALUES (?, ?, ?, 1, 1, 30)')
-            ->execute(['🥽 VRChat-Events' . ($u ? ' (' . user_label($u) . ')' : ''), 'nexus:' . $uid, '#38d5e6']);
+            ->execute(['VRChat-Events' . ($u ? ' (' . user_label($u) . ')' : ''), 'nexus:' . $uid, '#38d5e6']);
     return (int)cal_db()->lastInsertId();
 }
 

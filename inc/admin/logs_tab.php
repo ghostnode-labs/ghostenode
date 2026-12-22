@@ -33,7 +33,7 @@ function admin_logs_view(string $tab): void {
     echo '<div class="grid"><div class="panel sz-xl"><div class="panel-title"><span>// ' . ($stream === 'audit' ? 'Audit-Log – Verwaltung (nur anhängen)' : 'Ereignis-Log – Betrieb, Dienste, Sicherheit') . ' · ' . (int)$r['total'] . ' Einträge</span></div>';
     if ($stream === 'audit') {
         $v = log_audit_verify();
-        echo '<p class="small" role="status">' . ($v['ok'] ? '✔ Prüfsummen-Kette vollständig (' . (int)$v['rows'] . ' Einträge) – nichts wurde nachträglich geändert oder gelöscht' . ($v['red'] ? ', außer ' . (int)$v['red'] . ' Einträgen, in denen Namen gelöschter Konten belegt durch ein Pseudonym ersetzt sind' : '') . '.' : '⚠ Prüfsummen-Kette unterbrochen bei Eintrag #' . (int)$v['bad'] . ' – das Audit-Log wurde außerhalb der Webseite verändert.') . '</p>';
+        echo '<p class="small" role="status">' . ($v['ok'] ? 'Prüfsummen-Kette vollständig (' . (int)$v['rows'] . ' Einträge) – nichts wurde nachträglich geändert oder gelöscht' . ($v['red'] ? ', außer ' . (int)$v['red'] . ' Einträgen, in denen Namen gelöschter Konten belegt durch ein Pseudonym ersetzt sind' : '') . '.' : 'Prüfsummen-Kette unterbrochen bei Eintrag #' . (int)$v['bad'] . ' – das Audit-Log wurde außerhalb der Webseite verändert.') . '</p>';
     }
     echo '<form method="GET" action="admin.php" class="lg-f"><input type="hidden" name="tab" value="' . $h($tab) . '">'
         . '<label>Suche<input type="search" name="q" value="' . $h($f['q'] ?? '') . '"></label><label>Bereich<select name="area"><option value="">alle</option>';
@@ -50,7 +50,7 @@ function admin_logs_view(string $tab): void {
         foreach ($r['rows'] as $row) {
             $hide = !empty($row['nsfw']) && !$nsfwOk;
             echo '<tr><td>' . $h(date('d.m.Y H:i:s', (int)$row['ts'])) . '</td><td>' . $h((LOG_AREAS[$row['area']][0] ?? '') . ' ' . (LOG_AREAS[$row['area']][1] ?? $row['area'])) . '</td>'
-                . '<td data-no-i18n>' . $h($hide ? '🔞 ***' : $row['action']) . '</td><td data-no-i18n>' . $h($row['actor']) . '</td><td data-no-i18n>' . $h($hide ? '' : $row['target']) . '</td><td>' . $h($row['result']) . '</td>'
+                . '<td data-no-i18n>' . $h($hide ? '18+ ***' : gn_klar((string)$row['action'])) . '</td><td data-no-i18n>' . $h($row['actor']) . '</td><td data-no-i18n>' . $h($hide ? '' : $row['target']) . '</td><td>' . $h($row['result']) . '</td>'
                 . '<td><span class="lg-l ' . $h($row['level']) . '">' . $h(LOG_LEVEL_NAMES[$row['level']] ?? $row['level']) . '</span></td><td class="d" data-no-i18n>' . $h($hide ? '' : $row['detail'])
                 . ($stream === 'event' && ($row['ip_part'] ?? '') !== '' ? ' <small class="muted">' . $h($row['ip_part']) . '</small>' : '') . '</td></tr>';
         }
@@ -62,7 +62,7 @@ function admin_logs_view(string $tab): void {
                 . 'Seite ' . (int)$r['page'] . ' von ' . (int)$r['pages'] . ($r['page'] < $r['pages'] ? ' <a class="btn btn-sm" href="' . $qs($r['page'] + 1) . '">Ältere ›</a>' : '') . '</p>';
         }
     }
-    echo '<p class="muted small">Nie im Log: Passwörter, Schlüssel, Mail-Inhalte, volle IP-Adressen (nur gekürzt). Ältere Einträge vor 9.6 stehen weiter im „📜 Protokoll“.'
+    echo '<p class="muted small">Nie im Log: Passwörter, Schlüssel, Mail-Inhalte, volle IP-Adressen (nur gekürzt). Ältere Einträge vor 9.6 stehen weiter im „Protokoll“.'
         . ($stream === 'audit' ? ' Das Audit-Log wird nie gekürzt oder geändert.' : ' Das Ereignis-Log wird nach der Frist des Protokolls (Einstellung, mind. 30 Tage) aufgeräumt.') . '</p></div></div>';
 }
 
@@ -76,7 +76,7 @@ function admin_logs_send_view(): void {
         . '.ls-tbl{width:100%;border-collapse:collapse;font-size:.85rem}.ls-tbl td,.ls-tbl th{padding:6px;border-bottom:1px solid var(--border-color);text-align:left}.ls-tbl input[type=text]{width:190px}'
         . '@media (pointer:coarse){.ls-f input,.ls-f select,.ls-f .btn{min-height:44px}}</style>';
     echo '<form method="POST" action="admin.php?tab=logsend" class="ls-f"><input type="hidden" name="tab" value="logsend"><input type="hidden" name="action" value="log_discord_save"><div class="grid">';
-    foreach (['audit' => ['🧾 Audit-Log', 'Verwaltung: Rechte, Rollen, Banne, Einstellungen, Freigaben'], 'event' => ['📋 Ereignis-Log', 'Betrieb, Dienste, Sicherheit, Fehler – Standard für alle Bereiche']] as $s => [$t, $d]) {
+    foreach (['audit' => ['Audit-Log', 'Verwaltung: Rechte, Rollen, Banne, Einstellungen, Freigaben'], 'event' => ['Ereignis-Log', 'Betrieb, Dienste, Sicherheit, Fehler – Standard für alle Bereiche']] as $s => [$t, $d]) {
         $x = $c['streams'][$s];
         echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . $h($t) . '</span></div><p class="muted small">' . $h($d) . '</p><div class="ls-row">'
             . '<label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="streams[' . $s . '][on]" value="1"' . ($x['on'] ? ' checked' : '') . '> an</label>'
@@ -89,7 +89,7 @@ function admin_logs_send_view(): void {
         if ($a === 'nsfw') continue;
         $x = $c['areas'][$a] ?? null;
         $mode = $x === null ? 'inherit' : ($x['on'] ? 'own' : 'off');
-        echo '<tr><td>' . $ic . ' ' . $h($l) . '</td><td><select name="areas[' . $a . '][mode]" aria-label="Einstellung für ' . $h($l) . '">'
+        echo '<tr><td>' . gn_sym((string)$ic) . ' ' . $h($l) . '</td><td><select name="areas[' . $a . '][mode]" aria-label="Einstellung für ' . $h($l) . '">'
             . '<option value="inherit"' . ($mode === 'inherit' ? ' selected' : '') . '>wie Ereignis-Log</option><option value="own"' . ($mode === 'own' ? ' selected' : '') . '>eigene</option><option value="off"' . ($mode === 'off' ? ' selected' : '') . '>aus</option></select></td>'
             . '<td><input type="text" name="areas[' . $a . '][channel]" value="' . $h($x['channel'] ?? '') . '" inputmode="numeric" pattern="\d{15,22}" aria-label="Kanal-ID für ' . $h($l) . '"></td>'
             . '<td>' . $lvl('areas[' . $a . '][min]', (string)($x['min'] ?? 'info')) . '</td><td>' . $dig('areas[' . $a . '][digest]', (int)($x['digest'] ?? 0)) . '</td></tr>';
@@ -98,10 +98,10 @@ function admin_logs_send_view(): void {
     $cur = (string)$c['nsfw_channel'];
     require_once APP_ROOT . '/inc/modules/age18acc.php';
     $may18 = adult_mod_ok(current_user());   // Ändern nur mit wirksamem 🔞 18+-Moderator (Besitzerin/RootAdmin/adult.moderate + eigenes Verified 18+); Leeren darf jede Person mit system.manage
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔞 18+-Ereignisse</span></div>';
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// 18+-Ereignisse</span></div>';
     if (!$may18) {
         echo '<label>18+-Kanal<select name="nsfw_channel"><option value="">— keiner (nie senden) —</option>' . ($cur !== '' ? '<option value="' . $h($cur) . '" selected>' . $h($cur) . '</option>' : '') . '</select></label>'
-            . '<p class="muted small">Einen 18+-Kanal wählen geht nur mit dem Recht „🔞 18+-Moderator“ und eigenem Verified 18+. Abschalten („keiner“) geht immer.</p>';
+            . '<p class="muted small">Einen 18+-Kanal wählen geht nur mit dem Recht „18+-Moderator“ und eigenem Verified 18+. Abschalten („keiner“) geht immer.</p>';
     } elseif (($L = log_discord_channels())['ok']) {
         $opts = ''; $found = false;
         foreach ($L['channels'] as $ch) {
@@ -111,13 +111,13 @@ function admin_logs_send_view(): void {
         }
         $stale = $cur !== '' && !$found;
         echo '<label>18+-Kanal<select name="nsfw_channel"><option value="">— keiner (nie senden) —</option>'
-            . ($stale ? '<option value="' . $h($cur) . '" selected>' . $h($cur) . ' – ⚠ nicht mehr als 18+ markiert / unbekannt</option>' : '') . $opts . '</select></label>';
-        if ($stale) echo '<p class="small" style="color:#ff8a8a">⚠ Der gespeicherte Kanal ist in Discord nicht (mehr) als 18+ markiert oder unbekannt. Bitte einen anderen wählen oder „keiner“.</p>';
+            . ($stale ? '<option value="' . $h($cur) . '" selected>' . $h($cur) . ' – nicht mehr als 18+ markiert / unbekannt</option>' : '') . $opts . '</select></label>';
+        if ($stale) echo '<p class="small" style="color:#ff8a8a">' . gn_ui('warnung') . ' Der gespeicherte Kanal ist in Discord nicht (mehr) als 18+ markiert oder unbekannt. Bitte einen anderen wählen oder „keiner“.</p>';
     } else {
         echo '<label>18+-Kanal<select name="nsfw_channel"><option value="">— keiner (nie senden) —</option>' . ($cur !== '' ? '<option value="' . $h($cur) . '" selected>' . $h($cur) . '</option>' : '') . '</select></label>'
             . '<p class="muted small">Bot nicht erreichbar – Kanalliste kann nicht geladen werden. Einen anderen 18+-Kanal wählen geht erst wieder, wenn der Bot antwortet; Abschalten („keiner“) geht immer.</p>';
     }
-    echo '<p class="muted small">Nur Kanäle, die in Discord als 18+ (altersbeschränkt) markiert sind. Ist der Kanal in Discord als 18+ markiert, kommen die Ereignisse im Klartext (persönliche Notizen und Begründungen nie), sonst nur als „🔞 ***“. Bei Not-Aus wird nichts gesendet und Wartendes verworfen. „keiner“ = nie senden.</p></div>';
+    echo '<p class="muted small">Nur Kanäle, die in Discord als 18+ (altersbeschränkt) markiert sind. Ist der Kanal in Discord als 18+ markiert, kommen die Ereignisse im Klartext (persönliche Notizen und Begründungen nie), sonst nur als „***“. Bei Not-Aus wird nichts gesendet und Wartendes verworfen. „keiner“ = nie senden.</p></div>';
     echo '<div class="panel sz-m"><div class="panel-title"><span>// Warteschlange</span></div><p class="small">Offen: ' . (int)$st['open'] . ' · in Wiederholung: ' . (int)$st['retry'] . ' · aufgegeben (nach 3 Tagen): ' . (int)$st['failed'] . '</p>'
         . ($st['last_err'] !== '' ? '<p class="muted small" data-no-i18n>Letzter Fehler: ' . $h($st['last_err']) . '</p>' : '')
         . '<p class="muted small">Gesendet wird über den GhostNode-Bot (Aktion „log“, signiert). Ist er nicht erreichbar, wartet der Eintrag und wird später erneut gesendet.</p></div>';

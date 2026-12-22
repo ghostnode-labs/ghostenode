@@ -289,7 +289,7 @@ t(str_contains((string)$cli, 'No syntax errors') && str_contains($cliSrc, "PHP_S
 set_setting('vpn_modus', 'pflicht');
 $web($O, '10.77.0.3'); auth_start_session($u($O)); current_user(true); test_2fa_session((int)($O));
 $h = sv_vpn_card(current_user(true));
-t(str_contains($h, '🛡 GhostVPN') && str_contains($h, 'sv_vpn_modus') && str_contains($h, 'owner-handy') && str_contains($h, 'root-pc') && str_contains($h, 'VPN-Wand ausschalten (3FA)') && str_contains($h, 'YubiKey Bio') && str_contains($h, 'sz-m'),
+t(str_contains($h, 'GhostVPN') && str_contains($h, 'sv_vpn_modus') && str_contains($h, 'owner-handy') && str_contains($h, 'root-pc') && str_contains($h, 'VPN-Wand ausschalten (3FA)') && str_contains($h, 'YubiKey Bio') && str_contains($h, 'sz-m'),
   'Karte (Besitzerin): Schalter, alle Geräte, Notfall-Login, Empfehlung YubiKey Bio/Passkey, Raster sz-m');
 t(!preg_match('/PrivateKey|PresharedKey|' . preg_quote($P_O, '/') . '/', $h), 'Karte: keine Schlüssel');
 $web($R, '10.77.0.130'); auth_start_session($u($R)); current_user(true); test_2fa_off();

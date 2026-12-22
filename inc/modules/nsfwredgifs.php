@@ -11,7 +11,7 @@
  */
 require_once __DIR__ . '/nsfwsocial.php';
 
-const NSFW_REDGIFS_SORTS = ['trending' => '🔥 Trends', 'top' => '⭐ Top', 'top7' => 'Top Woche', 'top28' => 'Top Monat', 'latest' => '🆕 Neueste'];
+const NSFW_REDGIFS_SORTS = ['trending' => 'Trends', 'top' => 'Top', 'top7' => 'Top Woche', 'top28' => 'Top Monat', 'latest' => 'Neueste'];
 const NSFW_REDGIFS_ORDER = ['new' => 'latest', 'score' => 'top', 'favs' => 'top28', 'random' => 'trending'];   // Sortierung der Galerie → RedGIFs
 const NSFW_REDGIFS_DEFAULT_Q = 'furry';   // Start-Suche ohne Eingabe
 const NSFW_REDGIFS_FURRY_TAGS = ['Furry', 'Yiff', 'Fursuit', 'Anthro', 'Furry Cosplay'];   // zuerst in der Tag-Auswahl

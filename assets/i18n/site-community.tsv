@@ -20,7 +20,6 @@ Chaträume	Chat rooms	Salons de chat	チャットルーム
 Foto-Alben	Photo albums	Albums photo	フォトアルバム
 bald	soon	bientôt	近日
 Du bist nicht angemeldet.	You are not signed in.	Vous n'êtes pas connecté.	ログインしていません。
-🔒 Anmelden	🔒 Sign in	🔒 Se connecter	🔒 ログイン
 Steckbrief, Bild und Angaben, die andere von dir sehen.	Profile card, picture and details others see about you.	Fiche, image et informations que les autres voient de vous.	他の人に見えるプロフィール、画像、情報。
 Beiträge, die du dir gemerkt hast.	Posts you have saved.	Publications que vous avez enregistrées.	保存した投稿。
 Gemeinsame Freunde als Netz.	Mutual friends as a network.	Amis communs sous forme de réseau.	共通のフレンドをネットワーク表示。
@@ -33,7 +32,7 @@ Server, Kanäle und Rollen im Browser.	Servers, channels and roles in the browse
 GhostVoice im Browser.	GhostVoice in the browser.	GhostVoice dans le navigateur.	ブラウザでの GhostVoice。
 Verschlüsselte gemeinsame Alben.	Encrypted shared albums.	Albums partagés chiffrés.	暗号化された共有アルバム。
 Beiträge und Meldungen der Community moderieren.	Moderate community posts and reports.	Modérer les publications et signalements de la communauté.	コミュニティの投稿と報告を管理。
-🔒 Anmeldung nötig →	🔒 Sign-in required →	🔒 Connexion requise →	🔒 ログインが必要 →
+Anmeldung nötig →	Sign-in required →	Connexion requise →	ログインが必要 →
 Zum Bereich →	Go to section →	Aller à la section →	セクションへ →
 kommt in Etappe 2	coming in stage 2	prévu à l'étape 2	ステージ 2 で追加予定
 kommt in Etappe 3–4	coming in stages 3–4	prévu aux étapes 3–4	ステージ 3〜4 で追加予定
@@ -67,8 +66,8 @@ Leute, denen du folgst und die dir folgen.	People you follow who also follow you
 Verlauf: neue Freundschaften und Folgende.	History: new friendships and followers.	Historique : nouvelles amitiés et abonnés.	履歴:新しいフレンドとフォロワー。
 Wen du blockiert hast – gilt in beide Richtungen.	Who you have blocked – works in both directions.	Qui tu as bloqué – dans les deux sens.	ブロックした人 – 双方向に有効です。
 Clubs finden, beitreten und verlassen.	Find, join and leave clubs.	Trouver, rejoindre et quitter des clubs.	クラブを探して参加・退出。
-🔒 Recht „GhostCommunity“ nötig	🔒 “GhostCommunity” permission required	🔒 Droit « GhostCommunity » requis	🔒「GhostCommunity」の権限が必要
-🔒 Anmeldung mit GhostID nötig	🔒 Sign-in with GhostID required	🔒 Connexion avec GhostID requise	🔒 GhostID でのログインが必要
+Recht „GhostCommunity“ nötig	“GhostCommunity” permission required	Droit « GhostCommunity » requis	「GhostCommunity」の権限が必要
+Anmeldung mit GhostID nötig	Sign-in with GhostID required	Connexion avec GhostID requise	GhostID でのログインが必要
 Lädt …	Loading …	Chargement …	読み込み中 …
 Für GhostCommunity fehlt dir noch das Recht.	You do not have the GhostCommunity permission yet.	Tu n'as pas encore le droit GhostCommunity.	GhostCommunity の権限がまだありません。
 Wähle links oder hier einen Bereich.	Pick an area on the left or here.	Choisis un espace à gauche ou ici.	左または、ここからエリアを選んでください。

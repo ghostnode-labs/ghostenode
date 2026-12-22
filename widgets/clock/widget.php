@@ -1,6 +1,6 @@
 <?php
 // Uhr & Datum mit Kalenderwoche, Tag im Jahr und optionaler zweiter Zeitzone
-$zones = ['' => '– keine –', 'UTC' => 'UTC', 'Europe/London' => 'London', 'America/New_York' => 'New York', 'America/Los_Angeles' => 'Los Angeles (VRChat-Abend 🇺🇸)',
+$zones = ['' => '– keine –', 'UTC' => 'UTC', 'Europe/London' => 'London', 'America/New_York' => 'New York', 'America/Los_Angeles' => 'Los Angeles (VRChat-Abend)',
           'America/Chicago' => 'Chicago', 'Asia/Tokyo' => 'Tokio', 'Australia/Sydney' => 'Sydney', 'Asia/Shanghai' => 'Shanghai', 'Europe/Moscow' => 'Moskau'];
 return [
     'name' => 'Uhr & Datum',

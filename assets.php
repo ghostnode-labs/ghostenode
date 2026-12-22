@@ -90,7 +90,7 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ASSET-SAMMLUNG · GHOST NODE</title>
 <meta name="description" content="Assets für VRChat-Creator – Avatare, Welten, Modelle, Texturen, Shader, Audio – mit klarer Lizenz-Angabe und Link zum Download oder Shop.">
-<?php echo emoji_favicon('📦'); ?>
+<?php echo emoji_favicon('assets'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .as-wrap { padding-top: 20px; padding-bottom: 60px; }
@@ -148,13 +148,13 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
 <body>
 <?php auth_corner(); ?>
 <main class="wrapper as-wrap" id="main">
-    <div class="nav-bar"><a href="market.php" class="nav-back">&larr; ZUM MARKTPLATZ</a><div class="nav-tabs"><a href="market.php" class="nav-tab">🧩 Marktplatz</a><a href="dev.php" class="nav-tab">🛠 Entwickler</a><?php if ($manage): ?><a href="admin.php?tab=market" class="nav-tab">🛡 Prüfung</a><?php endif; ?></div></div>
+    <div class="nav-bar"><a href="market.php" class="nav-back">&larr; ZUM MARKTPLATZ</a><div class="nav-tabs"><a href="market.php" class="nav-tab">Marktplatz</a><a href="dev.php" class="nav-tab">Entwickler</a><?php if ($manage): ?><a href="admin.php?tab=market" class="nav-tab">Prüfung</a><?php endif; ?></div></div>
     <header>
         <div class="as-eyebrow">CREATOR // ASSET-SAMMLUNG</div>
-        <h1>📦 Asset-Sammlung</h1>
+        <h1>Asset-Sammlung</h1>
         <p class="as-lead">Assets von Creatorn für Creator – mit klarer Lizenz auf jeder Karte. GhostNode verlinkt nur: Download oder Kauf läuft beim Anbieter. Bitte lies die Lizenz, bevor du ein Asset nutzt, und prüfe sie beim Anbieter – maßgeblich ist, was dort steht.</p>
     </header>
-    <?php if ($author): ?><div class="as-author"><b>👤 Assets von <?= e($author['name'] !== '' ? $author['name'] : 'Unbekannt') ?></b><?php if ($author['profile'] !== ''): ?> <a class="btn btn-sm" href="<?= e($author['profile']) ?>">Profil ansehen</a><?php endif; ?> <a class="btn btn-sm" href="market.php?author=<?= (int)$authorId ?>">Im Marktplatz</a> <a class="btn btn-sm" href="assets.php">Alle Assets</a></div><?php endif; ?>
+    <?php if ($author): ?><div class="as-author"><b>Assets von <?= e($author['name'] !== '' ? $author['name'] : 'Unbekannt') ?></b><?php if ($author['profile'] !== ''): ?> <a class="btn btn-sm" href="<?= e($author['profile']) ?>">Profil ansehen</a><?php endif; ?> <a class="btn btn-sm" href="market.php?author=<?= (int)$authorId ?>">Im Marktplatz</a> <a class="btn btn-sm" href="assets.php">Alle Assets</a></div><?php endif; ?>
     <?php if (!$cfg['assets_on']): ?><p class="as-note">Die Asset-Sammlung ist gerade ausgeschaltet.</p><?php endif; ?>
 
     <form class="as-filter" method="get" action="assets.php" role="search">
@@ -174,12 +174,12 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
             <h3><?= e($a['title']) ?></h3>
             <div class="as-sub"><?= e(MKT_ASSET_CATS[$a['category']] ?? '') ?> · von <a href="assets.php?author=<?= (int)$a['owner'] ?>"><?= e($a['author'] !== '' ? $a['author'] : ($au['name'] !== '' ? $au['name'] : 'Unbekannt')) ?></a></div>
             <?php if ($a['description'] !== ''): ?><p><?= nl2br(e($a['description'])) ?></p><?php endif; ?>
-            <div class="as-lic <?= $lcls ?>" role="note" aria-label="Lizenz"><b>⚖ Lizenz: <?= e($ln) ?></b><br><?= e($lt) ?>
+            <div class="as-lic <?= $lcls ?>" role="note" aria-label="Lizenz"><b>Lizenz: <?= e($ln) ?></b><br><?= e($lt) ?>
                 <?php if ($lu !== ''): ?><br><a href="<?= e($lu) ?>" target="_blank" rel="noopener">Lizenztext lesen ↗</a><?php endif; ?>
                 <?php if ($a['licence'] === 'own' && $a['licence_text'] !== ''): ?><details><summary>Bedingungen der Urheberin/des Urhebers</summary><pre><?= e($a['licence_text']) ?></pre></details><?php endif; ?></div>
             <?php if ($a['tags']): ?><div class="as-chips"><?php foreach ($a['tags'] as $t): ?><a class="as-chip" href="assets.php?q=<?= e(rawurlencode($t)) ?>">#<?= e($t) ?></a><?php endforeach; ?></div><?php endif; ?>
-            <div class="as-meta"><?= $r[1] ? '<span class="as-stars" title="' . e(str_replace('.', ',', (string)$r[0])) . ' von 5">★ ' . e(str_replace('.', ',', (string)$r[0])) . ' (' . (int)$r[1] . ')</span>' : '<span>noch keine Bewertung</span>' ?><span>↗ <?= (int)$a['clicks'] ?></span><span>🗓 <?= date('d.m.Y', $a['updated']) ?></span><span>🔗 <?= e($host($a['url'])) ?></span></div>
-            <div class="as-actions"><a class="btn" href="assets.php?go=<?= (int)$a['id'] ?>" target="_blank" rel="noopener nofollow ugc">↗ Zum Download / Shop</a><?php if ($own || $manage): ?><a class="btn" href="assets.php?edit=<?= (int)$a['id'] ?>#eintragen">✎ Bearbeiten</a><?php endif; ?></div>
+            <div class="as-meta"><?= $r[1] ? '<span class="as-stars" title="' . e(str_replace('.', ',', (string)$r[0])) . ' von 5">★ ' . e(str_replace('.', ',', (string)$r[0])) . ' (' . (int)$r[1] . ')</span>' : '<span>noch keine Bewertung</span>' ?><span>↗ <?= (int)$a['clicks'] ?></span><span><?= gn_ui('kalender') ?> <?= date('d.m.Y', $a['updated']) ?></span><span><?= gn_ui('link') ?> <?= e($host($a['url'])) ?></span></div>
+            <div class="as-actions"><a class="btn" href="assets.php?go=<?= (int)$a['id'] ?>" target="_blank" rel="noopener nofollow ugc">↗ Zum Download / Shop</a><?php if ($own || $manage): ?><a class="btn" href="assets.php?edit=<?= (int)$a['id'] ?>#eintragen">Bearbeiten</a><?php endif; ?></div>
             <?php if ($me && !$own): $ms = (int)($myStars[(string)$a['id']] ?? 0); ?>
             <details class="as-more"><summary>★ Bewerten · ⚑ Melden</summary>
                 <div class="as-rate" role="group" aria-label="Bewerten"><?php for ($s = 1; $s <= 5; $s++): ?><button type="button" data-rate="<?= $s ?>" data-ref="<?= (int)$a['id'] ?>" aria-pressed="<?= $ms === $s ? 'true' : 'false' ?>" aria-label="<?= $s ?> von 5 Sternen"><?= $s <= $ms ? '★' : '☆' ?></button><?php endfor; ?></div>
@@ -195,7 +195,7 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
     </div>
 
     <?php if ($me && $cfg['assets_on']): ?>
-    <h2 class="as-sec" id="eintragen"><?= $edit ? '✎ Asset bearbeiten' : '＋ Asset eintragen' ?></h2>
+    <h2 class="as-sec" id="eintragen"><?= $edit ? 'Asset bearbeiten' : '＋ Asset eintragen' ?></h2>
     <div class="as-grid">
         <section class="as-card sz-l">
             <form class="as-form" id="asForm" enctype="multipart/form-data">
@@ -212,7 +212,7 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
                     <label>Tags <input name="tags" maxlength="200" placeholder="z. B. lowpoly, quest" value="<?= e(implode(', ', $edit['tags'] ?? [])) ?>"></label>
                 </div>
                 <?php $canSell = $me && (can('market.sell') || $manage); ?>
-                <?php if ($canSell): ?><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="for_sale" value="1"<?= !empty($edit['for_sale']) ? ' checked' : '' ?>> 🛒 Verkaufs-Angebot (der Link führt zu einem bezahlten Produkt / Shop)</label><?php endif; ?>
+                <?php if ($canSell): ?><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="for_sale" value="1"<?= !empty($edit['for_sale']) ? ' checked' : '' ?>> Verkaufs-Angebot (der Link führt zu einem bezahlten Produkt / Shop)</label><?php endif; ?>
                 <p class="as-note" id="asLicHint" aria-live="polite"></p>
                 <label class="as-licbox" id="asLicText"<?= ($edit['licence'] ?? '') === 'own' ? '' : ' hidden' ?>>Deine Lizenzbedingungen * <textarea name="licence_text" rows="5" maxlength="4000"><?= $v('licence_text') ?></textarea></label>
                 <label>Vorschaubild (optional, PNG/JPG/WebP/GIF, max. 500 KB – wird verkleinert) <input type="file" name="preview" accept="image/png,image/jpeg,image/webp,image/gif"></label>
@@ -222,18 +222,18 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
             </form>
         </section>
         <section class="as-card sz-s">
-            <h2>⚖ Lizenzen kurz erklärt</h2>
+            <h2>Lizenzen kurz erklärt</h2>
             <?php foreach (MKT_LICENCES as $k => [$l, $t, $u]): ?><p><b><?= e($l) ?>:</b> <?= e($t) ?><?php if ($u !== ''): ?> <a href="<?= e($u) ?>" target="_blank" rel="noopener">↗</a><?php endif; ?></p><?php endforeach; ?>
             <p class="as-note">Keine Rechtsberatung – im Zweifel gilt der Lizenztext beim Anbieter.</p>
         </section>
         <?php if ($mine || ($me && !$canSell)): ?>
         <section class="as-card sz-xl">
-            <h2>👤 Meine Assets</h2>
+            <h2>Meine Assets</h2>
             <?php if ($me): require_once __DIR__ . '/inc/modules/marktverkauf.php'; ?><p class="as-note"><?= e(msl_hint((int)$me['id'], (bool)$canSell)) ?></p><?php endif; ?>
             <table class="as-tbl"><thead><tr><th>Asset</th><th>Lizenz</th><th>Status</th><th></th></tr></thead><tbody>
             <?php foreach ($mine as $a): ?>
-                <tr><td><?= e($a['title']) ?></td><td><?= e(MKT_LICENCES[$a['licence']][0] ?? $a['licence']) ?></td><td><?= e(MKT_STATUS[$a['status']] ?? $a['status']) ?><?= $a['for_sale'] ? ' · 🛒 Verkauf' : '' ?><?= $a['sell_hidden'] ? '<br><small class="muted">🙈 ausgeblendet – das Verkaufsrecht fehlt gerade; nichts ist gelöscht, es kommt mit dem Recht zurück.</small>' : '' ?><?= $a['note'] !== '' ? '<br><small class="muted">' . e($a['note']) . '</small>' : '' ?></td>
-                    <td><a class="btn btn-sm" href="assets.php?edit=<?= (int)$a['id'] ?>#eintragen">✎</a> <?php if ($a['for_sale'] && !$canSell): ?><button type="button" class="btn btn-sm" data-free="<?= (int)$a['id'] ?>">Als kostenlos weiterführen</button> <?php endif; ?><button type="button" class="btn btn-sm btn-danger" data-del="<?= (int)$a['id'] ?>" aria-label="<?= e($a['title']) ?> löschen">Löschen</button></td></tr>
+                <tr><td><?= e($a['title']) ?></td><td><?= e(MKT_LICENCES[$a['licence']][0] ?? $a['licence']) ?></td><td><?= e(MKT_STATUS[$a['status']] ?? $a['status']) ?><?= $a['for_sale'] ? ' · Verkauf' : '' ?><?= $a['sell_hidden'] ? '<br><small class="muted">ausgeblendet – das Verkaufsrecht fehlt gerade; nichts ist gelöscht, es kommt mit dem Recht zurück.</small>' : '' ?><?= $a['note'] !== '' ? '<br><small class="muted">' . e($a['note']) . '</small>' : '' ?></td>
+                    <td><a class="btn btn-sm" href="assets.php?edit=<?= (int)$a['id'] ?>#eintragen" title="Bearbeiten" aria-label="Bearbeiten"><?= gn_ui('bearbeiten') ?></a> <?php if ($a['for_sale'] && !$canSell): ?><button type="button" class="btn btn-sm" data-free="<?= (int)$a['id'] ?>">Als kostenlos weiterführen</button> <?php endif; ?><button type="button" class="btn btn-sm btn-danger" data-del="<?= (int)$a['id'] ?>" aria-label="<?= e($a['title']) ?> löschen">Löschen</button></td></tr>
             <?php endforeach; ?>
             </tbody></table>
         </section>
@@ -252,16 +252,16 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
     if (lic) { const upd = () => { $('#asLicText').hidden = lic.value !== 'own'; $('#asLicHint').textContent = HINTS[lic.value] || ''; }; lic.addEventListener('change', upd); upd(); }
     const f = $('#asForm');
     if (f) f.addEventListener('submit', e => { e.preventDefault(); const b = f.querySelector('.btn-gold'); b.disabled = true;
-        post('save', new FormData(f)).then(d => { toast(d.msg); setTimeout(() => { location.href = 'assets.php#asset-' + d.id; location.reload(); }, 1200); }).catch(er => toast('⚠ ' + er.message)).finally(() => { b.disabled = false; }); });
+        post('save', new FormData(f)).then(d => { toast(d.msg); setTimeout(() => { location.href = 'assets.php#asset-' + d.id; location.reload(); }, 1200); }).catch(er => toast('' + er.message)).finally(() => { b.disabled = false; }); });
     document.addEventListener('click', e => {
         const r = e.target.closest('[data-rate]'), d = e.target.closest('[data-del]'), fr = e.target.closest('[data-free]');
-        if (fr) { if (!confirm('Das Angebot wird ein kostenloser Eintrag ohne Verkauf und ist danach wieder sichtbar. Fortfahren?')) return; const fd = new FormData(); fd.append('id', fr.dataset.free); post('free', fd).then(x => { toast(x.msg); setTimeout(() => location.reload(), 800); }).catch(er => toast('⚠ ' + er.message)); return; }
+        if (fr) { if (!confirm('Das Angebot wird ein kostenloser Eintrag ohne Verkauf und ist danach wieder sichtbar. Fortfahren?')) return; const fd = new FormData(); fd.append('id', fr.dataset.free); post('free', fd).then(x => { toast(x.msg); setTimeout(() => location.reload(), 800); }).catch(er => toast('' + er.message)); return; }
         if (r) { const fd = new FormData(); fd.append('ref', r.dataset.ref); fd.append('stars', r.dataset.rate);
-            post('rate', fd).then(x => { toast(x.msg); $$('[data-rate]', r.parentElement).forEach(b => { const s = +b.dataset.rate; b.textContent = s <= +r.dataset.rate ? '★' : '☆'; b.setAttribute('aria-pressed', s === +r.dataset.rate ? 'true' : 'false'); }); }).catch(er => toast('⚠ ' + er.message)); }
-        if (d) { if (!confirm('Asset wirklich löschen?')) return; const fd = new FormData(); fd.append('id', d.dataset.del); post('delete', fd).then(x => { toast(x.msg); setTimeout(() => location.reload(), 800); }).catch(er => toast('⚠ ' + er.message)); }
+            post('rate', fd).then(x => { toast(x.msg); $$('[data-rate]', r.parentElement).forEach(b => { const s = +b.dataset.rate; b.textContent = s <= +r.dataset.rate ? '★' : '☆'; b.setAttribute('aria-pressed', s === +r.dataset.rate ? 'true' : 'false'); }); }).catch(er => toast('' + er.message)); }
+        if (d) { if (!confirm('Asset wirklich löschen?')) return; const fd = new FormData(); fd.append('id', d.dataset.del); post('delete', fd).then(x => { toast(x.msg); setTimeout(() => location.reload(), 800); }).catch(er => toast('' + er.message)); }
     });
     $$('.as-report').forEach(fm => fm.addEventListener('submit', e => { e.preventDefault(); const fd = new FormData(fm); fd.append('ref', fm.dataset.ref);
-        post('report', fd).then(x => { toast(x.msg); fm.reset(); fm.closest('details').open = false; }).catch(er => toast('⚠ ' + er.message)); }));
+        post('report', fd).then(x => { toast(x.msg); fm.reset(); fm.closest('details').open = false; }).catch(er => toast('' + er.message)); }));
 })();
 </script>
 </body>

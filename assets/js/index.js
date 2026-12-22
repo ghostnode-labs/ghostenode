@@ -129,9 +129,6 @@
     pf.addEventListener('change', syncPageForm);
     // "example.org" ohne https:// akzeptieren (sonst blockiert der Browser das Speichern)
     F('url').addEventListener('blur', () => { const v = F('url').value.trim(); if (v && !/^https?:\/\//i.test(v)) F('url').value = 'https://' + v; });
-    // Titel-Vorschlag aus der Vorlage
-    $$('input[name=template]', pf).forEach(r => r.addEventListener('change', () => { if (!F('icon').value) F('icon').placeholder = r.parentElement.querySelector('b').textContent.trim().split(' ')[0]; }));
-
     // Kategorie-Dialog
     const cf = $('#catForm');
     $$('[data-cat-edit]').forEach(b => b.addEventListener('click', () => {

@@ -22,7 +22,7 @@ const VRC_NOTIF_TYPES = [
     'moderation.report.closed' => ['📋', 'Meldung abgeschlossen'], 'moderation.contentrestriction' => ['🚫', 'Inhaltsbeschränkung'],
     'invite.instance.contentGated' => ['🔒', 'Einladung (eingeschränkt)'], 'text.adventure' => ['📖', 'Textabenteuer'],
 ];
-const VRC_NOTIF_RESPONSES = ['accept' => '✓ Annehmen', 'decline' => '✕ Ablehnen', 'block' => '⛔ Blockieren', 'unsubscribe' => '🔕 Abbestellen', 'delete' => '🗑 Löschen', 'boop' => '👃 Zurück-Boopen'];
+const VRC_NOTIF_RESPONSES = ['accept' => '✓ Annehmen', 'decline' => '✕ Ablehnen', 'block' => 'Blockieren', 'unsubscribe' => 'Abbestellen', 'delete' => 'Löschen', 'boop' => 'Zurück-Boopen'];
 
 // =====================================================================
 // Benachrichtigungen
@@ -129,7 +129,7 @@ function vrc_notif_action(int $uid, array &$acc, string $id, string $op, string 
             vrc_call($acc, 'POST', '/notifications/' . rawurlencode($id) . '/respond', [], ['responseType' => $rtype, 'responseData' => (string)$allowed[$rtype]]);
             $done(['active' => in_array($rtype, ['unsubscribe'], true) ? 1 : 0, 'seen' => 1]);
             if (in_array($rtype, ['accept', 'decline', 'block'], true)) audit('VRChat: auf Benachrichtigung geantwortet', $rtype . ' · ' . ($n['group_name'] ?: $n['sender_name']));
-            return ['accept' => 'Angenommen.', 'decline' => 'Abgelehnt.', 'block' => 'Blockiert.', 'unsubscribe' => 'Abbestellt – davon kommt nichts mehr.', 'delete' => 'Gelöscht.', 'boop' => 'Zurück-gebooped! 👃'][$rtype];
+            return ['accept' => 'Angenommen.', 'decline' => 'Abgelehnt.', 'block' => 'Blockiert.', 'unsubscribe' => 'Abbestellt – davon kommt nichts mehr.', 'delete' => 'Gelöscht.', 'boop' => 'Zurück-gebooped!'][$rtype];
         case 'see':
             if ($n['src'] === 'v2') vrc_call($acc, 'POST', '/notifications/' . rawurlencode($id) . '/see');
             else vrc_call($acc, 'PUT', '/auth/user/notifications/' . rawurlencode($id) . '/see');

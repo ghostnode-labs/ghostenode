@@ -23,7 +23,7 @@ return [
             . ($c['unread'] ? '<button type="button" class="wg-link" data-wg-action="seen">✓ Alle gelesen</button>' : '') . '</div><ul class="gx-list">';
         foreach (inbox_list($uid, (int)$w->cfg['limit']) as $r) {
             $from = $r['from_name'] !== '' ? $r['from_name'] : ($r['from_addr'] !== '' ? $r['from_addr'] : 'Unbekannt');
-            $h .= '<li class="gx-row' . ($r['read_at'] === null ? ' is-new' : '') . '"><span class="gx-ic">✉</span><span class="gx-main"><a href="postfach.php?id=' . (int)$r['id'] . '" data-no-i18n>'
+            $h .= '<li class="gx-row' . ($r['read_at'] === null ? ' is-new' : '') . '"><span class="gx-ic">' . gn_ui('brief') . '</span><span class="gx-main"><a href="postfach.php?id=' . (int)$r['id'] . '" data-no-i18n>'
                 . e($r['subject'] !== '' ? $r['subject'] : '(ohne Betreff)') . '</a><small data-no-i18n>' . e($from) . ' · ' . date('d.m. H:i', (int)$r['received']) . '</small></span></li>';
         }
         if (!$c['n']) $h .= '<li class="wg-empty">Keine Nachrichten. Deine Adresse: <code data-no-i18n>' . e(inbox_user_address($u)) . '</code></li>';

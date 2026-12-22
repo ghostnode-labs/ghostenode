@@ -54,7 +54,7 @@ if ($method === 'POST') {
         header('Content-Type: text/html; charset=utf-8');
         echo str_replace('</main>', '<form method="post" action="chatadmin-gate.php">' . csrf_field() . '<input type="hidden" name="r" value="' . $h($ret) . '"><input type="hidden" name="b" value="' . $h($bind) . '">'
             . '<button type="submit">Weiter zum GhostChat-Admin</button></form></main>',
-            mxa_page('🛠 GhostChat-Admin öffnen?', 'Du wirst als ' . (string)$me['username'] . ' zu ' . $c['host'] . ' weitergeleitet.'));
+            mxa_page('GhostChat-Admin öffnen?', 'Du wirst als ' . (string)$me['username'] . ' zu ' . $c['host'] . ' weitergeleitet.'));
         exit;
     }
 }

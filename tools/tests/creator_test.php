@@ -339,7 +339,7 @@ try {
     $st = req('GET', '/creator.php?studio=1&tab=portfolio', null, [], $ja);
     t($r['code'] === 303 && count(cr_items($cid, 'world', true)) === 1 && str_contains($st['body'], '1 Bild(er) hinzugefügt') && str_contains($st['body'], 'kein SVG'), 'Upload über das Formular: Bild angenommen, SVG abgelehnt (mit Meldung)');
     $r = req('GET', '/creator.php?u=' . $slug . '&cat=world');
-    t($r['code'] === 200 && str_contains($r['body'], 'aria-current="true">🌍 Welt (1)') && substr_count($r['body'], 'class="cr-th"') === 1, 'Filter nach Kategorie');
+    t($r['code'] === 200 && str_contains($r['body'], 'aria-current="true">Welt (1)') && substr_count($r['body'], 'class="cr-th"') === 1, 'Filter nach Kategorie');
     $jc = $login('cara');
     $st = req('GET', '/creator.php?studio=1', null, [], $jc);
     t($st['code'] === 200 && str_contains($st['body'], 'Noch keine Creator-Rechte') && !str_contains($st['body'], 'name="address"'), 'Studio ohne Creator-Recht: nur Hinweis');

@@ -5,7 +5,7 @@
     document.querySelectorAll('[data-fd-copy]').forEach(function (b) {
         b.addEventListener('click', function () {
             var t = b.getAttribute('data-fd-copy') || '', old = b.textContent;
-            var done = function () { b.textContent = '✔ Kopiert'; setTimeout(function () { b.textContent = old; }, 1800); };
+            var done = function () { b.textContent = 'Kopiert'; setTimeout(function () { b.textContent = old; }, 1800); };
             if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function () {});
         });
     });

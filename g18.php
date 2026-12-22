@@ -112,8 +112,10 @@ if ($method === 'POST') {
         elseif ($act === 'g18v_wipe' || (in_array($act, ['g18k_optin', 'g18p_fields', 'g18_consent_all', 'g18_tg_unlock', 'g18_tg_groups'], true) && g18_gate($me) === '')) { $_SESSION['g18_msg'] = $e->getMessage(); if (str_starts_with($act, 'g18_tg_')) $back = 'g18.php?s=zentrale#g18tg'; }
         else {
             $why = g18_gate_base($me);
+            $box = g18f_exit_box($me);
+            g18_hidden_exit($me, $why, $box);
             http_response_code(403);
-            echo $act === 'g18_optin' && $why === '' ? g18_render_optin($e->getMessage()) : g18_render_neutral($why === '' ? 'einwilligung' : $why, $me ? g18_optin_on((int)$me['id']) : false, g18f_exit_box($me));
+            echo $act === 'g18_optin' && $why === '' ? g18_render_optin($e->getMessage()) : g18_render_neutral($why === '' ? 'einwilligung' : $why, $me ? g18_optin_on((int)$me['id']) : false, $box);
             exit;
         }
     }
@@ -146,8 +148,10 @@ if (in_array($why, ['recht', 'alter'], true)) hb18_warn_exit($me, 'g18.php');   
 if ($why === 'optin') { echo g18_render_optin('', g18f_exit_box($me)); exit; }
 if ($why !== '') {
     if (!in_array($why, ['login', 'vorschau'], true)) g18_log('Zugang verweigert', $me, $why, 'warn');
+    $box = g18f_exit_box($me);
+    g18_hidden_exit($me, $why, $box);
     http_response_code(403);
-    echo g18_render_neutral($why, g18_optin_on((int)$me['id']), g18f_exit_box($me));
+    echo g18_render_neutral($why, g18_optin_on((int)$me['id']), $box);
     exit;
 }
 $msg = (string)($_SESSION['g18_msg'] ?? ''); unset($_SESSION['g18_msg']);

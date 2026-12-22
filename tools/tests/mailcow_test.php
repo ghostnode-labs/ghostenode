@@ -386,7 +386,7 @@ t($thrown, 'Maildir-Export: nur gültige Adressen als Ordnername');
 
 // ---------- Karte „✉️ Mail“ ----------
 $mA = mcow_card_model(user_load($UA)); $mB = mcow_card_model(user_load($UB)); $mD = mcow_card_model(user_load($UD));
-$hA = mcow_card_html(user_load($UA)); $hD = mcow_card_html(user_load($UD)); $hB = mcow_card_html(user_load($UB));
+$hA = mcow_card_html(user_load($UA)); $hD = preg_replace('#<img class="gn-pi"[^>]*>#', '', mcow_card_html(user_load($UD))); $hB = mcow_card_html(user_load($UB));
 t($mA['admin'] && $mA['admin_url'] === 'https://mail.example.org/admin' && strpos($hA, 'https://mail.example.org/admin') !== false && strpos($hA, 'Admin-Postfach') !== false && strpos($hA, 'Letzter Abgleich') !== false,
     'Karte mit mail.admin: Link zur Mailcow-Verwaltung, Admin-Postfach, Stand des Abgleichs');
 t(!$mD['admin'] && $mD['admin_url'] === '' && strpos($hD, '/admin') === false && strpos($hD, 'Admin-Postfach') === false && strpos($hD, 'Letzter Abgleich') === false && strpos($hD, 'https://mail.example.org/SOGo/') !== false,

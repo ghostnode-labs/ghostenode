@@ -18,11 +18,11 @@
  */
 
 /** Stufe je Eintrag (nein = harte Grenze) */
-const G18K_LEVELS = ['liebe' => '♥ liebe ich', 'mag' => '👍 mag ich', 'neugierig' => '〜 neugierig', 'nein' => '⛔ harte Grenze'];
+const G18K_LEVELS = ['liebe' => 'liebe ich', 'mag' => 'mag ich', 'neugierig' => '〜 neugierig', 'nein' => 'harte Grenze'];
 /** Rolle je Eintrag */
 const G18K_ROLES = ['beides' => 'beides', 'gebend' => 'gebend', 'nehmend' => 'nehmend'];
 /** Sichtbarkeit je Eintrag: privat (nur Tresor), match (nur für den Abgleich, nie direkt angezeigt), freunde/paar (Ende-zu-Ende verschlüsselt) */
-const G18K_VIS = ['privat' => '🔒 nur ich', 'match' => '🔀 nur Abgleich', 'freunde' => '👥 Freunde', 'paar' => '💞 Paar'];
+const G18K_VIS = ['privat' => 'nur ich', 'match' => 'nur Abgleich', 'freunde' => 'Freunde', 'paar' => 'Paar'];
 
 /** Kategorien: Schlüssel => [Bezeichnung, Stufe ('' | '18pp')] */
 const G18K_CATS = [

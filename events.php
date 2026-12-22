@@ -24,12 +24,12 @@ body.ev{padding:0;display:block}.ev-wrap{box-sizing:border-box;max-width:980px;m
 .ev-card b{color:var(--accent-gold)}.muted{color:var(--text-muted);font-size:.85rem}
 .ev-card .row{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}.ev-card .sp{flex:1}
 </style></head><body class="ev"><div class="ev-wrap">
-<h1 style="margin:0">🗓️ Events</h1>
+<h1 style="margin:0">Events</h1>
 <p class="muted">Kommende Events aus den öffentlichen Clubs. Anmelden, Clubs gründen und beitreten: im <a href="nexus.php">GhostNode Nexus</a> (Community → Clubs) oder in der VRC-Nexus-App.</p>
 <form class="ev-f" method="get">
 <select name="topic" aria-label="Thema" onchange="this.form.submit()"><?php echo $sel($cal['topics'], $f['topic'], 'Alle Themen'); ?></select>
 <select name="lang" aria-label="Sprache" onchange="this.form.submit()"><?php echo $sel($cal['langs'], $f['lang'], 'Alle Sprachen'); ?></select>
-<select name="tod" aria-label="Uhrzeit" onchange="this.form.submit()"><?php echo $sel(['morning' => '🌅 vormittags', 'afternoon' => '☀ nachmittags', 'evening' => '🌙 abends'], $f['tod'], 'Jede Uhrzeit'); ?></select>
+<select name="tod" aria-label="Uhrzeit" onchange="this.form.submit()"><?php echo $sel(['morning' => 'vormittags', 'afternoon' => 'nachmittags', 'evening' => 'abends'], $f['tod'], 'Jede Uhrzeit'); ?></select>
 <select name="days" aria-label="Zeitraum" onchange="this.form.submit()"><?php foreach ([7, 30, 90] as $d) echo '<option value="' . $d . '"' . ($f['days'] === $d ? ' selected' : '') . '>' . $d . ' Tage</option>'; ?></select>
 <noscript><button class="btn">Filtern</button></noscript></form>
 <?php if (!$cal['items']): ?><p class="muted">Keine Events in diesem Zeitraum.</p><?php endif;
@@ -38,11 +38,11 @@ foreach ($cal['items'] as $ev):
     $k = $WD[(int)date('w', $ev['starts'])] . ', ' . date('d.m.Y', $ev['starts']);
     if ($k !== $day) { echo '<h2 class="ev-day">' . e($k) . '</h2>'; $day = $k; } ?>
 <div class="ev-card"<?php if ($ev['club']['color']) echo ' style="border-left:4px solid ' . e($ev['club']['color']) . '"'; ?>><div class="row"><b><?php echo e($ev['title']); ?></b><span class="sp"></span>
-<span class="muted">🕒 <?php echo date('H:i', $ev['starts']) . '–' . date('H:i', $ev['ends']); ?></span></div>
-<div class="muted">🏠 <a href="nexus.php?club=<?php echo e(rawurlencode($ev['club']['slug'])); ?>"><?php echo e($ev['club']['name']); ?></a> · <?php echo e(CL_TOPICS[$ev['club']['topic']] ?? ''); ?> · <?php echo e(CL_LANGS[$ev['club']['lang']] ?? ''); ?>
- · <a href="nexusclubs.php?ics=<?php echo e(rawurlencode($ev['club']['slug'])); ?>">📆 iCal</a></div>
-<?php if ($ev['place'] !== ''): ?><div class="muted">📍 <?php echo e($ev['place']); ?></div><?php endif; ?>
+<span class="muted"><?= gn_ui('uhr') ?> <?php echo date('H:i', $ev['starts']) . '–' . date('H:i', $ev['ends']); ?></span></div>
+<div class="muted"><a href="nexus.php?club=<?php echo e(rawurlencode($ev['club']['slug'])); ?>"><?php echo e($ev['club']['name']); ?></a> · <?php echo e(CL_TOPICS[$ev['club']['topic']] ?? ''); ?> · <?php echo e(CL_LANGS[$ev['club']['lang']] ?? ''); ?>
+ · <a href="nexusclubs.php?ics=<?php echo e(rawurlencode($ev['club']['slug'])); ?>">iCal</a></div>
+<?php if ($ev['place'] !== ''): ?><div class="muted"><?= gn_ui('ort') ?> <?php echo e($ev['place']); ?></div><?php endif; ?>
 <?php if ($ev['descr'] !== ''): ?><p style="margin:6px 0 0;white-space:pre-wrap"><?php echo e($ev['descr']); ?></p><?php endif; ?>
-<div class="muted" style="margin-top:4px">👥 <?php echo $ev['going'] . ($ev['capacity'] ? ' / ' . $ev['capacity'] . ($ev['going'] >= $ev['capacity'] ? ' · ausgebucht (Warteliste)' : '') : ''); ?></div></div>
+<div class="muted" style="margin-top:4px"><?= gn_ui('personen') ?> <?php echo $ev['going'] . ($ev['capacity'] ? ' / ' . $ev['capacity'] . ($ev['going'] >= $ev['capacity'] ? ' · ausgebucht (Warteliste)' : '') : ''); ?></div></div>
 <?php endforeach; ?>
 </div></body></html>

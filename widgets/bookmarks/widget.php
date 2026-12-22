@@ -35,13 +35,13 @@ return [
         $folders = [];
         foreach ($items as $b) $folders[$b['folder']][] = $b;
         ksort($folders, SORT_NATURAL | SORT_FLAG_CASE);
-        $h = $items ? '<input type="search" class="bm-find" placeholder="🔍 ' . count($items) . ' Lesezeichen filtern …" aria-label="Lesezeichen filtern">' : '<div class="wg-empty">Noch keine Lesezeichen. Nur du siehst sie.</div>';
+        $h = $items ? '<input type="search" class="bm-find" placeholder="' . count($items) . ' Lesezeichen filtern …" aria-label="Lesezeichen filtern">' : '<div class="wg-empty">Noch keine Lesezeichen. Nur du siehst sie.</div>';
         foreach ($folders as $f => $list) {
-            $h .= '<details class="bm-f" ' . (count($folders) <= 3 ? 'open' : '') . '><summary>📁 ' . e($f) . ' <small>' . count($list) . '</small></summary><ul class="bm-l">';
+            $h .= '<details class="bm-f" ' . (count($folders) <= 3 ? 'open' : '') . '><summary>' . gn_ui('ordner') . ' ' . e($f) . ' <small>' . count($list) . '</small></summary><ul class="bm-l">';
             foreach ($list as $b) {
                 $host = (string)parse_url($b['url'], PHP_URL_HOST);
                 $h .= '<li data-find="' . e(mb_strtolower($b['title'] . ' ' . $b['url'] . ' ' . $f)) . '">'
-                    . ($w->cfg['icons'] && $host !== '' ? '<img src="https://icons.duckduckgo.com/ip3/' . e(rawurlencode($host)) . '.ico" alt="" width="14" height="14" loading="lazy" referrerpolicy="no-referrer">' : '<span>🔗</span>')
+                    . ($w->cfg['icons'] && $host !== '' ? '<img src="https://icons.duckduckgo.com/ip3/' . e(rawurlencode($host)) . '.ico" alt="" width="14" height="14" loading="lazy" referrerpolicy="no-referrer">' : '<span>' . gn_ui('link') . '</span>')
                     . '<a href="' . e($b['url']) . '" target="_blank" rel="noopener noreferrer" title="' . e($b['url']) . '">' . e($b['title']) . '</a>'
                     . '<button type="button" class="bm-x" data-wg-action="delete" data-id="' . e($b['id']) . '" aria-label="Entfernen">×</button></li>';
             }
@@ -50,7 +50,7 @@ return [
         $h .= '<details class="bm-new"><summary>＋ Lesezeichen / Import</summary><form data-wg-action="add" class="bm-form"><input type="url" name="url" placeholder="https://…" required maxlength="500">'
             . '<input type="text" name="title" placeholder="Titel (optional)" maxlength="100"><input type="text" name="folder" placeholder="Ordner (optional)" maxlength="40" list="bmf-' . e($w->uid) . '">'
             . '<datalist id="bmf-' . e($w->uid) . '">' . implode('', array_map(fn($f) => '<option value="' . e($f) . '">', array_keys($folders))) . '</datalist><button class="btn btn-sm btn-gold">Speichern</button></form>'
-            . '<label class="btn btn-sm bm-imp">⬆ Browser-Export (.html) importieren<input type="file" accept=".html,.htm,text/html" hidden></label></details>';
+            . '<label class="btn btn-sm bm-imp">Browser-Export (.html) importieren<input type="file" accept=".html,.htm,text/html" hidden></label></details>';
         return $h;
     },
     'action' => function (WidgetCtx $w, string $op, array $in): ?string {

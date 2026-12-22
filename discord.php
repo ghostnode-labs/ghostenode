@@ -69,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
             case 'nsfw_off':
                 $r = botlink_nsfw_set(false, $me);
-                $out = ['msg' => '🛑 18+ im Bot ist aus.' . ($r['pushed'] ? ' Der Bot hat es sofort übernommen.' : ' Der Bot übernimmt es spätestens in 2 Minuten.')];
+                $out = ['msg' => '18+ im Bot ist aus.' . ($r['pushed'] ? ' Der Bot hat es sofort übernommen.' : ' Der Bot übernimmt es spätestens in 2 Minuten.')];
                 break;
             case 'nsfw_on':   // wieder erlauben nur mit Verified 18+ und NSFW-Recht (abschalten darf jede Person mit discord.manage)
                 if (!botsso_nsfw18($me, true)) throw new RuntimeException('Wieder einschalten geht nur mit Verified 18+ und dem NSFW-Recht.');
@@ -105,7 +105,7 @@ $step = function (bool $done, string $title, string $body): string { return '<li
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Discord · ein Bot</title>
-    <?php echo emoji_favicon('💬'); ?>
+    <?php echo emoji_favicon('ghostchat'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <style>
     .ob-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:start}
@@ -124,14 +124,14 @@ $step = function (bool $done, string $title, string $body): string { return '<li
     <div class="nav-bar"><a href="botdash.php?go=1" class="nav-back">&larr; ZUM DISCORD-DASHBOARD</a></div>
     <header>
         <div class="hud-tag">Discord // ein Bot</div>
-        <h1>💬 Website-Bot zusammengelegt</h1>
+        <h1>Website-Bot zusammengelegt</h1>
         <p class="muted">Der frühere eigene Bot der Webseite (Slash-Befehle über den Interactions-Endpunkt, Rollen-Knöpfe, Begrüßung, Auto-Posts, Standard-Kanal) läuft jetzt im <a href="botdash.php?go=1">GhostNode-Bot</a>. Die Webseite hält keinen Bot-Token mehr; „In Discord teilen“, die Galerie und das Discord-Widget fragen den Bot über eine signierte Schnittstelle.</p>
     </header>
     <p class="ob-msg" id="obMsg" role="status" aria-live="polite" hidden></p>
 
     <div class="ob-grid">
         <section class="panel sz-xl">
-            <div class="panel-title">✅ Checkliste für den Betreiber</div>
+            <div class="panel-title">Checkliste für den Betreiber</div>
             <ol class="ob-steps">
                 <?php echo $step($ready, '1 · Bot mit der Webseite verbinden', 'Bot-Adresse und gemeinsamer Schlüssel unter <a href="botdash.php">Discord-Anmeldung</a> (Admin). ' . ($ready ? 'Erledigt.' : 'Noch offen – ohne das gehen Teilen, Widget und Übernahme nicht.')); ?>
                 <?php echo $step($merged !== null, '2 · Einstellungen des Website-Bots übernehmen', 'Unten „Jetzt übernehmen“. Wiederholbar, ohne Doppelte; eine Sicherung bleibt in den Einstellungen (<code>discord_websitebot_backup</code>). 18+-Auto-Posts kommen pausiert an.'); ?>
@@ -143,7 +143,7 @@ $step = function (bool $done, string $title, string $body): string { return '<li
         </section>
 
         <section class="panel">
-            <div class="panel-title">📦 Übernahme</div>
+            <div class="panel-title">Übernahme</div>
             <dl class="ob-kv">
                 <dt>Server</dt><dd><?php echo $exp['guild'] !== '' ? '<code>' . e($exp['guild']) . '</code>' : '–'; ?></dd>
                 <dt>Rollen-Knöpfe</dt><dd><?php echo $cnt['panels']; ?></dd>
@@ -153,19 +153,19 @@ $step = function (bool $done, string $title, string $body): string { return '<li
                 <dt>Zuletzt übernommen</dt><dd><?php echo $merged ? e(date('d.m.Y H:i', (int)$merged['at'])) : 'noch nie'; ?></dd>
             </dl>
             <?php if ($merged && $merged['skipped']): ?><p class="muted">Nicht übernommen: <?php echo e(implode('; ', array_slice($merged['skipped'], 0, 8))); ?></p><?php endif; ?>
-            <div class="ob-row"><button type="button" class="btn btn-gold" data-ob="migrate" <?php echo $ready ? '' : 'disabled'; ?>>📦 Jetzt übernehmen</button><button type="button" class="btn btn-sm" data-ob="status" <?php echo $ready ? '' : 'disabled'; ?>>⟳ Bot prüfen</button></div>
+            <div class="ob-row"><button type="button" class="btn btn-gold" data-ob="migrate" <?php echo $ready ? '' : 'disabled'; ?>>Jetzt übernehmen</button><button type="button" class="btn btn-sm" data-ob="status" <?php echo $ready ? '' : 'disabled'; ?>>⟳ Bot prüfen</button></div>
         </section>
 
         <section class="panel sz-s">
-            <div class="panel-title">🔑 Alter Token</div>
+            <div class="panel-title">Alter Token</div>
             <p class="muted"><?php echo $tokenLeft ? 'Noch gespeichert (verschlüsselt, wird nie angezeigt).' : 'Nicht mehr gespeichert.'; ?></p>
             <?php if ($tokenLeft): ?><button type="button" class="btn btn-danger" data-ob="token_forget" data-confirm="Alten Website-Bot-Token endgültig löschen?">Token löschen</button><?php endif; ?>
         </section>
 
         <section class="panel sz-s">
-            <div class="panel-title">🔞 18+ im Bot</div>
-            <p class="muted"><?php echo $nsfwOn ? 'Erlaubt – auf jedem Server trotzdem aus, bis es dort jemand mit Verified 18+ einschaltet.' : '<b>🛑 Panik aktiv – 18+ ist überall aus:</b> Webseite (18+-Bereich), Nexus-Apps, Fernsteuerung, Voice und Bot (keine 18+-Bilder, keine 18+-Rollen, 18+-Auto-Posts pausiert).'; ?></p>
-            <?php if ($nsfwOn): ?><button type="button" class="btn btn-danger" data-ob="nsfw_off" data-confirm="18+ im GhostNode-Bot überall sofort abschalten?">🛑 18+ überall aus</button>
+            <div class="panel-title">18+ im Bot</div>
+            <p class="muted"><?php echo $nsfwOn ? 'Erlaubt – auf jedem Server trotzdem aus, bis es dort jemand mit Verified 18+ einschaltet.' : '<b>' . gn_ui('stopp') . ' Panik aktiv – 18+ ist überall aus:</b> Webseite (18+-Bereich), Nexus-Apps, Fernsteuerung, Voice und Bot (keine 18+-Bilder, keine 18+-Rollen, 18+-Auto-Posts pausiert).'; ?></p>
+            <?php if ($nsfwOn): ?><button type="button" class="btn btn-danger" data-ob="nsfw_off" data-confirm="18+ im GhostNode-Bot überall sofort abschalten?"><?= gn_ui('stopp') ?> 18+ überall aus</button>
             <?php elseif ($n18): ?><button type="button" class="btn btn-sm" data-ob="nsfw_on" data-confirm="18+ im Bot wieder erlauben?">Wieder erlauben</button>
             <?php else: ?><p class="muted">Wieder erlauben kann nur ein Konto mit Verified 18+ und NSFW-Recht.</p><?php endif; ?>
         </section>

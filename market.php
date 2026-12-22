@@ -132,10 +132,10 @@ if ($canManage) { foreach (mk_pending() as $_) $pendingN++; foreach (tm_load() a
 $allTags = [];
 foreach ($items as $i) foreach ($i['tags'] as $t) $allTags[$t] = ($allTags[$t] ?? 0) + 1;
 arsort($allTags);
-$permChips = fn(array $perms) => implode('', array_map(fn($p) => '<span class="mk-perm">' . (MK_PERMS[$p][0] ?? '?') . ' ' . e(MK_PERMS[$p][1] ?? $p) . '</span>', $perms)) ?: '<span class="mk-perm ok">✔ keine besonderen Rechte</span>';
+$permChips = fn(array $perms) => implode('', array_map(fn($p) => '<span class="mk-perm">' . (MK_PERMS[$p][0] ?? '?') . ' ' . e(MK_PERMS[$p][1] ?? $p) . '</span>', $perms)) ?: '<span class="mk-perm ok">keine besonderen Rechte</span>';
 /** 9.4 Plugins 2.0: Abzeichen, Einstellungs-Seite, eigenes Panel */
 $v2Chips = fn(array $x) => (($x['format'] ?? 1) === 2 ? '<span class="mk-chip mk-v2" title="Neues Plugin-Format: Rechte einzeln wählbar, Einstellungs-Seite, eigenes Panel (VRC Nexus ab 9.4)">✦ Plugins 2.0</span>' : '')
-    . (!empty($x['settings']) ? '<span class="mk-chip">⚙ Einstellungs-Seite</span>' : '') . (!empty($x['panel']) ? '<span class="mk-chip">🪟 Eigenes Panel</span>' : '');
+    . (!empty($x['settings']) ? '<span class="mk-chip">Einstellungs-Seite</span>' : '') . (!empty($x['panel']) ? '<span class="mk-chip">Eigenes Panel</span>' : '');
 $appChips = fn(array $apps) => implode('', array_map(fn($a) => '<span class="mk-chip">' . (MK_APPS[$a][0] ?? '') . ' ' . e(MK_APPS[$a][2] ?? $a) . '</span>', $apps));
 $fmtSize = fn(int $b) => $b > 1048576 ? round($b / 1048576, 1) . ' MB' : max(1, round($b / 1024)) . ' KB';
 $stars = function (array $r): string {
@@ -154,19 +154,19 @@ $authorLink = function (array $i): string {
 };
 $exScene = '';
 $exAuto = json_encode(['format' => 'nexus-automation', 'v' => 1, 'name' => 'Freundliche Begrüßung', 'description' => 'Begrüßt Freunde, die deine Instanz betreten, in der Chatbox.', 'author' => '',
-    'rules' => [['name' => 'Hallo Freund', 'trigger' => 'player_join', 'arg' => 'friends', 'script' => "chatbox Hallo {spieler_name}! 👋\nwait 5\nchatbox", 'cooldown' => 60, 'window' => '', 'only_game' => true]]],
+    'rules' => [['name' => 'Hallo Freund', 'trigger' => 'player_join', 'arg' => 'friends', 'script' => "chatbox Hallo {spieler_name}!\nwait 5\nchatbox", 'cooldown' => 60, 'window' => '', 'only_game' => true]]],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 $exLayout = json_encode(['format' => 'ghostnode-discord-layout', 'version' => 1, 'name' => 'Kleine Community', 'description' => 'Info, Chat und ein Sprachkanal.', 'author' => '', 'adult' => false,
     'roles' => [['key' => 'mod', 'name' => 'Moderation', 'color' => '#3ad8ff', 'hoist' => true, 'mentionable' => false, 'permissions' => ['ManageMessages', 'MuteMembers']]],
-    'categories' => [['name' => '📢 Info', 'overwrites' => [['role' => '@everyone', 'allow' => ['ViewChannel'], 'deny' => ['SendMessages']]], 'channels' => [['name' => '📜・regeln', 'type' => 'text', 'sync' => true]]],
-        ['name' => '💬 Chat', 'channels' => [['name' => '💬・allgemein', 'type' => 'text'], ['name' => '🔊 Lounge', 'type' => 'voice', 'user_limit' => 10]]]]],
+    'categories' => [['name' => 'Info', 'overwrites' => [['role' => '@everyone', 'allow' => ['ViewChannel'], 'deny' => ['SendMessages']]], 'channels' => [['name' => '・regeln', 'type' => 'text', 'sync' => true]]],
+        ['name' => 'Chat', 'channels' => [['name' => '・allgemein', 'type' => 'text'], ['name' => 'Lounge', 'type' => 'voice', 'user_limit' => 10]]]]],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 $exTheme = json_encode(['format' => 1, 'id' => 'mein-theme', 'name' => 'Mein Theme', 'author' => '', 'scheme' => 'dark',
     'colors' => ['bg' => '#0a0710', 'panel' => '#161022', 'panel2' => '#241a38', 'accent' => '#ff7ad9', 'gold' => '#ffd166', 'green' => '#5eead4', 'purple' => '#c4b5fd', 'red' => '#ff5d73', 'text' => '#f3eaff', 'muted' => '#9a8fb3', 'strong' => '#ffffff', 'surface' => '#1a1228', 'line' => '#3b2d55']],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 $HOWTO = ['plugin' => 'In der App: <b>Plugins → Marktplatz</b> (VRC Nexus bzw. D2 Nexus). Rechte bestätigst du bei der Installation.',
     'widget' => 'Im <a href="dashboard.php?widgets=1">Dashboard</a> über „＋ Widget“ hinzufügen.',
-    'theme' => 'In VRC Nexus: <b>Einstellungen → Aussehen → 🎨 Themes</b> – oder Datei herunterladen und dort importieren.',
+    'theme' => 'In VRC Nexus: <b>Einstellungen → Aussehen → Themes</b> – oder Datei herunterladen und dort importieren.',
     'automation' => 'Datei herunterladen und in VRC Nexus unter <b>Automatik → Importieren</b> übernehmen. Regeln kommen ausgeschaltet an.',
     'discord-layout' => 'Datei herunterladen und im Discord-Dashboard des GhostNode-Bots unter <b>Layouts</b> importieren – der Bot zeigt vorher, was angelegt oder umbenannt wird. Verwaltungsrechte wendet er nur nach deiner Bestätigung als Server-Inhaber an.',
     'scene' => 'In VRC Nexus 9.3 unter <b>OSC → Szenen → Teilen</b> öffnen oder die <code>.nxscene</code>-Datei dort importieren – die App zeigt vorher, was zu deinem Avatar passt.'];
@@ -183,7 +183,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MARKTPLATZ · GHOST NODE</title>
 <meta name="description" content="Plugins, Widgets, Themes, Automationen und OSC-Szenen für VRC Nexus, D2 Nexus und das GhostNode-Dashboard – geprüft, bewertet, an einem Ort.">
-<?php echo emoji_favicon('🧩'); ?>
+<?php echo emoji_favicon('marktplatz'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .mk-wrap { padding-top: 20px; padding-bottom: 60px; }
@@ -297,47 +297,47 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
 <body>
 <?php auth_corner(); ?>
 <main class="wrapper mk-wrap" id="main">
-    <div class="nav-bar"><a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a><div class="nav-tabs"><a href="nexus.php" class="nav-tab">🥽 VRC Nexus</a><a href="assets.php" class="nav-tab">📦 Asset-Sammlung</a><a href="dev.php" class="nav-tab">🛠 Entwickler</a><?php if ($canManage): ?><a href="admin.php?tab=market" class="nav-tab">🛡 Prüfung<?= $pendingN ? ' (' . (int)$pendingN . ')' : '' ?></a><?php endif; ?></div></div>
+    <div class="nav-bar"><a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a><div class="nav-tabs"><a href="nexus.php" class="nav-tab">VRC Nexus</a><a href="assets.php" class="nav-tab">Asset-Sammlung</a><a href="dev.php" class="nav-tab">Entwickler</a><?php if ($canManage): ?><a href="admin.php?tab=market" class="nav-tab">Prüfung<?= $pendingN ? ' (' . (int)$pendingN . ')' : '' ?></a><?php endif; ?></div></div>
     <header class="mk-head">
         <div class="mk-eyebrow">VRC NEXUS · D2 NEXUS · DASHBOARD // MARKTPLATZ</div>
-        <h1>🧩 Marktplatz</h1>
+        <h1>Marktplatz</h1>
         <p class="mk-lead">Plugins, Widgets, Themes, Automationen und OSC-Szenen an einem Ort. Alles von der Community wird vor der Veröffentlichung geprüft; Automationen und Szenen sind reine Daten (kein Code), Szenen zusätzlich signiert – und zeigen vor dem Herunterladen, was sie tun. Bewerte, was dir gefällt – und melde, was nicht passt.</p>
     </header>
     <?php if ($author): ?>
-    <div class="mk-author"><b>👤 Einträge von <?= e($author['name'] !== '' ? $author['name'] : 'Unbekannt') ?></b><?php if ($author['profile'] !== ''): ?> <a class="btn btn-sm" href="<?= e($author['profile']) ?>">Profil ansehen</a><?php endif; ?> <a class="btn btn-sm" href="market.php">Alle Einträge</a></div>
+    <div class="mk-author"><b>Einträge von <?= e($author['name'] !== '' ? $author['name'] : 'Unbekannt') ?></b><?php if ($author['profile'] !== ''): ?> <a class="btn btn-sm" href="<?= e($author['profile']) ?>">Profil ansehen</a><?php endif; ?> <a class="btn btn-sm" href="market.php">Alle Einträge</a></div>
     <?php endif; ?>
 
     <div class="mk-tabs" role="group" aria-label="Typ">
-        <?php if (!$authorId): ?><button type="button" data-type="start" aria-pressed="<?= $start ? 'true' : 'false' ?>">⭐ Start</button><?php endif; ?>
+        <?php if (!$authorId): ?><button type="button" data-type="start" aria-pressed="<?= $start ? 'true' : 'false' ?>">Start</button><?php endif; ?>
         <button type="button" data-type="" aria-pressed="<?= !$start && $type === '' ? 'true' : 'false' ?>">Alle <small><?= count($items) ?></small></button>
-        <?php foreach (MKT_TYPES as $k => [$ic, $label]): ?><button type="button" data-type="<?= e($k) ?>" aria-pressed="<?= !$start && $type === $k ? 'true' : 'false' ?>"><?= $ic ?> <?= e($label) ?> <small><?= (int)$counts[$k] ?></small></button><?php endforeach; ?>
-        <a class="mk-asset-link" href="assets.php">📦 Asset-Sammlung ↗</a>
+        <?php foreach (MKT_TYPES as $k => [$ic, $label]): ?><button type="button" data-type="<?= e($k) ?>" aria-pressed="<?= !$start && $type === $k ? 'true' : 'false' ?>"><?= gn_sym((string)$ic) ?> <?= e($label) ?> <small><?= (int)$counts[$k] ?></small></button><?php endforeach; ?>
+        <a class="mk-asset-link" href="assets.php">Asset-Sammlung ↗</a>
     </div>
 
     <?php if (!$authorId): ?>
     <section class="mk-start" id="mkStart" aria-label="Start und Hauptdownloads" <?= $start ? '' : 'hidden' ?>>
-        <h2>⭐ Hauptdownloads</h2>
-        <p class="mk-note">Alles, was GhostNode zum Herunterladen anbietet – automatisch aus den aktuellen Releases; neue Dateien erscheinen von selbst. <b>🔏 signiert</b> / <b>🔏 .sig vorhanden</b> heißt: Die Datei hat eine Signatur-Datei (<code>.sig</code>) oder steht in der signierten Prüfliste (<code>-signaturen.json</code>) am Release. Die App prüft sie beim Aktualisieren selbst – du musst nichts tun.</p>
+        <h2>Hauptdownloads</h2>
+        <p class="mk-note">Alles, was GhostNode zum Herunterladen anbietet – automatisch aus den aktuellen Releases; neue Dateien erscheinen von selbst. <b>signiert</b> / <b>.sig vorhanden</b> heißt: Die Datei hat eine Signatur-Datei (<code>.sig</code>) oder steht in der signierten Prüfliste (<code>-signaturen.json</code>) am Release. Die App prüft sie beim Aktualisieren selbst – du musst nichts tun.</p>
         <?php if (!$startCards): ?><p class="mk-note">Gerade keine Versionen erreichbar (GitHub). Bitte später erneut versuchen.</p><?php endif; ?>
         <div class="mk-grid" id="mkStartGrid">
         <?php $nSC = count($startCards); foreach ($startCards as $ci => $c): $sz = ($ci === $nSC - 1 && $nSC % 2 === 1) ? 'sz-xl' : 'sz-m'; ?>
             <article class="mk-card <?= $sz ?><?= $c['pinned'] ? ' is-pinned' : '' ?><?= $c['hidden'] ? ' is-hidden' : '' ?>" data-card="<?= e($c['key']) ?>">
-                <header><span class="ic" aria-hidden="true"><?= e($c['icon']) ?></span><div><h3><?= e($c['title']) ?><?= $c['pinned'] ? ' 📌' : '' ?></h3>
-                    <div class="mk-meta"><?php if ($c['version'] !== ''): ?>Version <b>v<?= e($c['version']) ?></b> · <?php endif; ?><?= e($mkDate((int)$c['date'])) ?><?php if ($c['rel_url'] !== ''): ?> · <a href="<?= e($c['rel_url']) ?>" target="_blank" rel="noopener noreferrer">Release-Notizen</a><?php endif; ?><?php if (!empty($c['list_url'])): ?> · <a href="<?= e($c['list_url']) ?>" target="_blank" rel="noopener noreferrer" title="Signierte Prüfliste (Größe + SHA-256 aller Dateien) am Release">🔏 Prüfliste</a><?php endif; ?><?= $c['hidden'] ? ' · 🙈 ausgeblendet' : '' ?></div></div></header>
+                <header><span class="ic" aria-hidden="true"><?= gn_sym((string)$c['icon']) ?></span><div><h3><?= e($c['title']) ?><?= $c['pinned'] ? ' ' . gn_ui('anheften') : '' ?></h3>
+                    <div class="mk-meta"><?php if ($c['version'] !== ''): ?>Version <b>v<?= e($c['version']) ?></b> · <?php endif; ?><?= e($mkDate((int)$c['date'])) ?><?php if ($c['rel_url'] !== ''): ?> · <a href="<?= e($c['rel_url']) ?>" target="_blank" rel="noopener noreferrer">Release-Notizen</a><?php endif; ?><?php if (!empty($c['list_url'])): ?> · <a href="<?= e($c['list_url']) ?>" target="_blank" rel="noopener noreferrer" title="Signierte Prüfliste (Größe + SHA-256 aller Dateien) am Release">Prüfliste</a><?php endif; ?><?= $c['hidden'] ? ' · ausgeblendet' : '' ?></div></div></header>
                 <?php if ($c['desc'] !== ''): ?><p class="mk-note"><?= e($c['desc']) ?></p><?php endif; ?>
                 <ul class="mk-files"><?php foreach ($c['files'] as $f): ?>
                     <li><span class="mk-fl"><?= e($f['label']) ?></span>
-                        <a class="btn btn-sm" href="<?= e($f['url']) ?>" rel="noopener noreferrer">⬇ <?= e($f['name']) ?><?= $f['size'] > 0 ? ' · ' . e($fmtSize((int)$f['size'])) : '' ?></a>
-                        <?php if ($f['sig']): ?><span class="mk-perm ok" title="<?= !empty($f['in_list']) ? 'Diese Datei steht in der signierten Prüfliste des Releases; die App prüft sie.' : 'Zu dieser Datei gibt es eine Signatur (.sig) am Release; die App prüft sie.' ?>"><?= !empty($f['in_list']) ? '🔏 signiert ✓' : '🔏 .sig vorhanden ✓' ?></span><?php endif; ?></li>
+                        <a class="btn btn-sm" href="<?= e($f['url']) ?>" rel="noopener noreferrer"><?= e($f['name']) ?><?= $f['size'] > 0 ? ' · ' . e($fmtSize((int)$f['size'])) : '' ?></a>
+                        <?php if ($f['sig']): ?><span class="mk-perm ok" title="<?= !empty($f['in_list']) ? 'Diese Datei steht in der signierten Prüfliste des Releases; die App prüft sie.' : 'Zu dieser Datei gibt es eine Signatur (.sig) am Release; die App prüft sie.' ?>"><?= !empty($f['in_list']) ? 'signiert ✓' : '.sig vorhanden ✓' ?></span><?php endif; ?></li>
                 <?php endforeach; ?></ul>
                 <?php if ($canManage): ?><div class="mk-admin-row">
-                    <button type="button" class="btn btn-sm" data-start-flag="pin" data-ref="<?= e($c['key']) ?>" data-on="<?= $c['pinned'] ? '0' : '1' ?>"><?= $c['pinned'] ? '📌 Lösen' : '📌 Anpinnen' ?></button>
-                    <button type="button" class="btn btn-sm" data-start-flag="hide" data-ref="<?= e($c['key']) ?>" data-on="<?= $c['hidden'] ? '0' : '1' ?>"><?= $c['hidden'] ? '👁 Einblenden' : '🙈 Ausblenden' ?></button>
+                    <button type="button" class="btn btn-sm" data-start-flag="pin" data-ref="<?= e($c['key']) ?>" data-on="<?= $c['pinned'] ? '0' : '1' ?>"><?= $c['pinned'] ? 'Lösen' : 'Anpinnen' ?></button>
+                    <button type="button" class="btn btn-sm" data-start-flag="hide" data-ref="<?= e($c['key']) ?>" data-on="<?= $c['hidden'] ? '0' : '1' ?>"><?= $c['hidden'] ? 'Einblenden' : 'Ausblenden' ?></button>
                     <?php if ($c['manual']): ?><button type="button" class="btn btn-sm btn-danger" data-start-del="<?= (int)$c['id'] ?>">Löschen</button><?php endif; ?></div><?php endif; ?>
             </article>
         <?php endforeach; ?>
         </div>
-        <?php if ($canManage): ?><details class="mk-card" style="margin-top:14px"><summary>⚙ Startseite verwalten: eigenen Download hinzufügen</summary>
+        <?php if ($canManage): ?><details class="mk-card" style="margin-top:14px"><summary>Startseite verwalten: eigenen Download hinzufügen</summary>
             <form class="mk-sform" id="mkStartAdd" autocomplete="off">
                 <input name="title" maxlength="80" required placeholder="Titel" aria-label="Titel">
                 <input name="description" maxlength="300" placeholder="Kurzbeschreibung (optional)" aria-label="Beschreibung">
@@ -346,20 +346,20 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
                 <div><button class="btn btn-gold" type="submit">Hinzufügen</button></div>
             </form></details><?php endif; ?>
 
-        <h2>✨ Neu im Marktplatz</h2>
+        <h2>Neu im Marktplatz</h2>
         <div class="mk-hl"><?php foreach ($hl['new'] as $i): ?>
-            <a class="mk-card" href="market.php?type=<?= e($i['type']) ?>&amp;q=<?= e(rawurlencode($i['name'])) ?>"><span class="mk-type"><?= MKT_TYPES[$i['type']][0] ?> <?= e(MKT_TYPES[$i['type']][2]) ?></span><h3><?= e($i['name']) ?></h3><span class="mk-meta"><?= e($mkDate((int)$i['updated'])) ?></span></a>
+            <a class="mk-card" href="market.php?type=<?= e($i['type']) ?>&amp;q=<?= e(rawurlencode($i['name'])) ?>"><span class="mk-type"><?= gn_sym(MKT_TYPES[$i['type']][0]) ?> <?= e(MKT_TYPES[$i['type']][2]) ?></span><h3><?= e($i['name']) ?></h3><span class="mk-meta"><?= e($mkDate((int)$i['updated'])) ?></span></a>
         <?php endforeach; if (!$hl['new']): ?><p class="mk-note">Noch nichts veröffentlicht.</p><?php endif; ?></div>
-        <?php if ($hl['popular']): ?><h2>🔥 Beliebt</h2>
+        <?php if ($hl['popular']): ?><h2>Beliebt</h2>
         <div class="mk-hl"><?php foreach ($hl['popular'] as $i): ?>
-            <a class="mk-card" href="market.php?type=<?= e($i['type']) ?>&amp;q=<?= e(rawurlencode($i['name'])) ?>"><span class="mk-type"><?= MKT_TYPES[$i['type']][0] ?> <?= e(MKT_TYPES[$i['type']][2]) ?></span><h3><?= e($i['name']) ?></h3><span class="mk-meta"><?= (int)$i['downloads'] ?> Installationen</span></a>
+            <a class="mk-card" href="market.php?type=<?= e($i['type']) ?>&amp;q=<?= e(rawurlencode($i['name'])) ?>"><span class="mk-type"><?= gn_sym(MKT_TYPES[$i['type']][0]) ?> <?= e(MKT_TYPES[$i['type']][2]) ?></span><h3><?= e($i['name']) ?></h3><span class="mk-meta"><?= (int)$i['downloads'] ?> Installationen</span></a>
         <?php endforeach; ?></div><?php endif; ?>
-        <?php if ($hl['assets']): ?><h2>📦 Neue Assets</h2>
+        <?php if ($hl['assets']): ?><h2>Neue Assets</h2>
         <div class="mk-hl"><?php foreach ($hl['assets'] as $a): ?>
-            <a class="mk-card" href="assets.php"><span class="mk-type">📦 Asset</span><h3><?= e($a['title']) ?></h3><span class="mk-meta"><?= e($mkDate((int)$a['updated'])) ?></span></a>
+            <a class="mk-card" href="assets.php"><span class="mk-type">Asset</span><h3><?= e($a['title']) ?></h3><span class="mk-meta"><?= e($mkDate((int)$a['updated'])) ?></span></a>
         <?php endforeach; ?></div><?php endif; ?>
         <h2>Stöbern</h2>
-        <div class="mk-tabs"><?php foreach (MKT_TYPES as $k => [$ic, $label]): ?><a href="market.php?type=<?= e($k) ?>"><?= $ic ?> <?= e($label) ?> <small><?= (int)($hl['counts'][$k] ?? 0) ?></small></a><?php endforeach; ?><a class="mk-asset-link" href="assets.php">📦 Asset-Sammlung ↗</a><a href="downloads.php">⬇ Alle Downloads mit Prüfsummen ↗</a></div>
+        <div class="mk-tabs"><?php foreach (MKT_TYPES as $k => [$ic, $label]): ?><a href="market.php?type=<?= e($k) ?>"><?= gn_sym((string)$ic) ?> <?= e($label) ?> <small><?= (int)($hl['counts'][$k] ?? 0) ?></small></a><?php endforeach; ?><a class="mk-asset-link" href="assets.php">Asset-Sammlung ↗</a><a href="downloads.php">Alle Downloads mit Prüfsummen ↗</a></div>
     </section>
     <?php endif; ?>
     <div class="mk-bar mk-nostart" <?= $start ? 'hidden' : '' ?>>
@@ -374,46 +374,46 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
     <?php foreach ($items as $i): $x = $i['extra']; $own = $me && $i['owner'] === (int)$me['id']; $kindLabel = MKT_TYPES[$i['type']]; ?>
         <article class="mk-card sz-s" <?= $i['type'] === 'plugin' ? 'id="' . e($i['ref']) . '"' : '' ?> data-type="<?= e($i['type']) ?>" data-tags="<?= e(implode(' ', $i['tags'])) ?>" data-dl="<?= (int)$i['downloads'] ?>" data-rating="<?= e((string)($i['rating'][0] * 1000 + $i['rating'][1])) ?>" data-upd="<?= (int)$i['updated'] ?>" data-name="<?= e(mb_strtolower($i['name'])) ?>"
             data-q="<?= e(mb_strtolower($i['name'] . ' ' . $i['description'] . ' ' . $i['author'] . ' ' . ($i['owner'] ? mkt_author($i['owner'])['name'] : '') . ' ' . $i['ref'] . ' ' . $i['category'] . ' ' . $kindLabel[1] . ' ' . implode(' ', $i['tags']))) ?>">
-            <header><span class="ic" aria-hidden="true"><?= e($i['icon']) ?></span><div><h3><?= e($i['name']) ?></h3>
-                <div class="mk-sub"><span class="mk-type"><?= $kindLabel[0] ?> <?= e($kindLabel[2]) ?></span><?= isset($x['version']) && $i['type'] === 'plugin' ? e($x['version']) . ' · ' : '' ?><?= $authorLink($i) ?><?= $i['category'] !== '' ? ' · ' . e($i['category']) : '' ?></div></div></header>
+            <header><span class="ic" aria-hidden="true"><?= gn_sym((string)$i['icon']) ?></span><div><h3><?= e($i['name']) ?></h3>
+                <div class="mk-sub"><span class="mk-type"><?= gn_sym((string)$kindLabel[0]) ?> <?= e($kindLabel[2]) ?></span><?= isset($x['version']) && $i['type'] === 'plugin' ? e($x['version']) . ' · ' : '' ?><?= $authorLink($i) ?><?= $i['category'] !== '' ? ' · ' . e($i['category']) : '' ?></div></div></header>
             <?php if ($i['type'] === 'theme'): ?><?= tm_preview_html($x['theme']) ?><?php endif; ?>
             <?php if ($i['description'] !== ''): ?><p><?= nl2br(e($i['description'])) ?></p><?php endif; ?>
             <?php if ($i['type'] === 'plugin'): ?><div class="mk-chips"><?= $v2Chips($x) ?><?= $appChips($x['apps']) ?></div><div class="mk-chips"><?= $permChips($x['permissions']) ?></div><?php endif; ?>
-            <?php if ($i['type'] === 'widget' && $x['login']): ?><div class="mk-chips"><span class="mk-chip">🔒 Anmeldung nötig</span></div><?php endif; ?>
+            <?php if ($i['type'] === 'widget' && $x['login']): ?><div class="mk-chips"><span class="mk-chip">Anmeldung nötig</span></div><?php endif; ?>
             <?php if ($i['tags']): ?><div class="mk-chips"><?php foreach ($i['tags'] as $t): ?><button type="button" class="mk-tag" data-tag="<?= e($t) ?>" aria-pressed="false">#<?= e($t) ?></button><?php endforeach; ?></div><?php endif; ?>
             <?php if ($i['type'] === MKL_KIND): $lo = $x['layout']; ?>
-                <div class="mk-chips"><?php if (!empty($x['official'])): ?><span class="mk-chip mk-official" title="Von GhostNode geprüft und markiert">✔ Offiziell</span><?php endif; ?>
-                    <span class="mk-chip">📁 <?= (int)$lo['categories'] ?> Kategorien</span><span class="mk-chip">💬 <?= (int)$lo['channels'] ?> Kanäle</span><span class="mk-chip">🏷 <?= (int)$lo['roles'] ?> Rollen</span>
-                    <?php if ($lo['dangerous']): ?><span class="mk-perm" title="Erlaubt: <?= e(implode(', ', $lo['dangerous'])) ?>. Der Bot wendet das nur nach ausdrücklicher Bestätigung des Server-Inhabers an.">⚠ Verwaltungsrechte</span><?php endif; ?>
-                    <?php if ($lo['adult']): ?><span class="mk-perm" title="Enthält altersbeschränkte Kanäle – nur mit freigeschaltetem 18+-Bereich">🔞</span><?php endif; ?></div>
-                <?php if ($x['tree'] !== ''): ?><details><summary>🌳 Aufbau ansehen</summary><?= $x['tree'] ?></details><?php endif; ?>
+                <div class="mk-chips"><?php if (!empty($x['official'])): ?><span class="mk-chip mk-official" title="Von GhostNode geprüft und markiert">Offiziell</span><?php endif; ?>
+                    <span class="mk-chip"><?= gn_ui('ordner') ?> <?= (int)$lo['categories'] ?> Kategorien</span><span class="mk-chip"><?= gn_ui('chat') ?> <?= (int)$lo['channels'] ?> Kanäle</span><span class="mk-chip"><?= gn_ui('etikett') ?> <?= (int)$lo['roles'] ?> Rollen</span>
+                    <?php if ($lo['dangerous']): ?><span class="mk-perm" title="Erlaubt: <?= e(implode(', ', $lo['dangerous'])) ?>. Der Bot wendet das nur nach ausdrücklicher Bestätigung des Server-Inhabers an.">Verwaltungsrechte</span><?php endif; ?>
+                    <?php if ($lo['adult']): ?><span class="mk-perm" title="Enthält altersbeschränkte Kanäle – nur mit freigeschaltetem 18+-Bereich">18+</span><?php endif; ?></div>
+                <?php if ($x['tree'] !== ''): ?><details><summary>Aufbau ansehen</summary><?= $x['tree'] ?></details><?php endif; ?>
             <?php endif; ?>
             <?php if (isset(MKT_PKG_KINDS[$i['type']])): ?>
                 <?php if (($x['timeline'] ?? '') !== ''): ?><?= $x['timeline'] ?><?php endif; ?>
-                <details><summary>👁 Vorschau: Was macht das Paket?</summary><ul class="mk-prev"><?php foreach ($x['summary'] as $line): ?><li><?= e($line) ?></li><?php endforeach; ?></ul>
-                    <p class="mk-sha">SHA-256 <?= e($x['sha256']) ?> · <?= $fmtSize($x['size']) ?> · Rev. <?= (int)$x['rev'] ?><?= $x['fp'] !== '' ? ' · 🔏 ' . e($x['fp']) : '' ?></p></details>
+                <details><summary>Vorschau: Was macht das Paket?</summary><ul class="mk-prev"><?php foreach ($x['summary'] as $line): ?><li><?= e($line) ?></li><?php endforeach; ?></ul>
+                    <p class="mk-sha">SHA-256 <?= e($x['sha256']) ?> · <?= $fmtSize($x['size']) ?> · Rev. <?= (int)$x['rev'] ?><?= $x['fp'] !== '' ? ' · ' . e($x['fp']) : '' ?></p></details>
             <?php elseif ($i['type'] === 'plugin' && ($x['changelog'] ?? '') !== ''): ?>
                 <details><summary>Neu in <?= e($x['version']) ?></summary><p class="mk-note"><?= nl2br(e($x['changelog'])) ?></p></details>
             <?php endif; ?>
-            <div class="mk-meta"><?= $stars($i['rating']) ?><?php if ($i['type'] !== 'widget'): ?><span>⬇ <?= (int)$i['downloads'] ?></span><?php endif; ?><span>🗓 <?= date('d.m.Y', $i['updated'] ?: time()) ?></span><?php if ($i['type'] === 'plugin'): ?><span>📦 <?= $fmtSize($x['size']) ?></span><?php if ($x['homepage']): ?><a href="<?= e($x['homepage']) ?>" target="_blank" rel="noopener nofollow ugc">Website ↗</a><?php endif; ?><?php endif; ?></div>
+            <div class="mk-meta"><?= $stars($i['rating']) ?><?php if ($i['type'] !== 'widget'): ?><span><?= gn_ui('herunterladen') ?> <?= (int)$i['downloads'] ?></span><?php endif; ?><span><?= gn_ui('kalender') ?> <?= date('d.m.Y', $i['updated'] ?: time()) ?></span><?php if ($i['type'] === 'plugin'): ?><span><?= gn_ui('paket') ?> <?= $fmtSize($x['size']) ?></span><?php if ($x['homepage']): ?><a href="<?= e($x['homepage']) ?>" target="_blank" rel="noopener nofollow ugc">Website ↗</a><?php endif; ?><?php endif; ?></div>
             <p class="mk-howto"><?= $HOWTO[$i['type']] ?></p>
             <div class="mk-actions">
-                <?php if ($i['type'] === 'plugin'): ?><a class="btn" href="market.php?dl=<?= e(rawurlencode($i['ref'])) ?>&amp;v=<?= e(rawurlencode($x['version'])) ?>">⬇ .nxp</a>
-                <?php elseif ($i['type'] === 'theme'): ?><a class="btn" href="market.php?api=theme&amp;id=<?= e(rawurlencode($i['ref'])) ?>">⬇ Theme-Datei</a>
+                <?php if ($i['type'] === 'plugin'): ?><a class="btn" href="market.php?dl=<?= e(rawurlencode($i['ref'])) ?>&amp;v=<?= e(rawurlencode($x['version'])) ?>">.nxp</a>
+                <?php elseif ($i['type'] === 'theme'): ?><a class="btn" href="market.php?api=theme&amp;id=<?= e(rawurlencode($i['ref'])) ?>">Theme-Datei</a>
                 <?php elseif ($i['type'] === 'widget'): ?><a class="btn" href="dashboard.php?widgets=1">＋ Zum Dashboard</a>
-                <?php elseif ($i['type'] === 'scene'): ?><a class="btn" href="market.php?scene=<?= e(rawurlencode($i['ref'])) ?>">⬇ .nxscene</a>
-                <?php elseif ($i['type'] === MKL_KIND): ?><a class="btn" href="market.php?api=pkg&amp;kind=<?= e($i['type']) ?>&amp;id=<?= e(rawurlencode($i['ref'])) ?>&amp;dl=1">⬇ JSON (Layout)</a>
-                    <?php if ($canManage): $isOff = !empty($x['official']); ?><button type="button" class="btn btn-sm" data-start-flag="official" data-ref="<?= e(MKL_KIND . ':' . $i['ref']) ?>" data-on="<?= $isOff ? '0' : '1' ?>"><?= $isOff ? '✔ Offiziell entfernen' : '✔ Als offiziell markieren' ?></button><?php endif; ?>
-                <?php else: ?><a class="btn" href="market.php?api=pkg&amp;kind=<?= e($i['type']) ?>&amp;id=<?= e(rawurlencode($i['ref'])) ?>&amp;dl=1">⬇ JSON herunterladen</a><?php endif; ?>
+                <?php elseif ($i['type'] === 'scene'): ?><a class="btn" href="market.php?scene=<?= e(rawurlencode($i['ref'])) ?>">.nxscene</a>
+                <?php elseif ($i['type'] === MKL_KIND): ?><a class="btn" href="market.php?api=pkg&amp;kind=<?= e($i['type']) ?>&amp;id=<?= e(rawurlencode($i['ref'])) ?>&amp;dl=1">JSON (Layout)</a>
+                    <?php if ($canManage): $isOff = !empty($x['official']); ?><button type="button" class="btn btn-sm" data-start-flag="official" data-ref="<?= e(MKL_KIND . ':' . $i['ref']) ?>" data-on="<?= $isOff ? '0' : '1' ?>"><?= $isOff ? 'Offiziell entfernen' : 'Als offiziell markieren' ?></button><?php endif; ?>
+                <?php else: ?><a class="btn" href="market.php?api=pkg&amp;kind=<?= e($i['type']) ?>&amp;id=<?= e(rawurlencode($i['ref'])) ?>&amp;dl=1">JSON herunterladen</a><?php endif; ?>
             </div>
             <?php if ($me && !$own): $mineS = (int)($myStars[$i['type']][$i['ref']] ?? 0); ?>
-            <details class="mk-more"><summary>★ Bewerten · ⚑ Melden</summary>
+            <details class="mk-more"><summary>★ Bewerten · Melden</summary>
                 <div class="mk-rate" role="group" aria-label="Bewerten"><?php for ($s = 1; $s <= 5; $s++): ?><button type="button" data-rate="<?= $s ?>" data-kind="<?= e($i['type']) ?>" data-ref="<?= e($i['ref']) ?>" aria-pressed="<?= $mineS === $s ? 'true' : 'false' ?>" aria-label="<?= $s ?> von 5 Sternen"><?= $s <= $mineS ? '★' : '☆' ?></button><?php endfor; ?>
                     <?php if ($mineS): ?><button type="button" data-rate="0" data-kind="<?= e($i['type']) ?>" data-ref="<?= e($i['ref']) ?>" aria-label="Bewertung zurücknehmen">✕</button><?php endif; ?></div>
                 <form class="mk-report" data-kind="<?= e($i['type']) ?>" data-ref="<?= e($i['ref']) ?>">
                     <select name="reason" aria-label="Grund der Meldung" required><option value="">Grund wählen …</option><?php foreach (MKT_REPORT_REASONS as $rk => $rl): ?><option value="<?= e($rk) ?>"><?= e($rl) ?></option><?php endforeach; ?></select>
                     <input name="detail" maxlength="1000" placeholder="Was ist los? (optional)" aria-label="Details zur Meldung">
-                    <button class="btn btn-sm btn-danger">⚑ Melden</button>
+                    <button class="btn btn-sm btn-danger">Melden</button>
                 </form>
             </details>
             <?php endif; ?>
@@ -423,20 +423,20 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
     </div>
 
     <?php if ($me): ?>
-    <h2 class="mk-sec" id="einreichen">⬆ Einreichen</h2>
+    <h2 class="mk-sec" id="einreichen">Einreichen</h2>
     <div class="mk-grid">
         <section class="mk-card sz-l">
             <div class="mk-kinds" role="group" aria-label="Was möchtest du einreichen?">
-                <?php if ($cfg['pkg_on']): ?><button type="button" data-kindsel="pkg-scene" aria-pressed="true">🎛 OSC-Szene</button><button type="button" data-kindsel="pkg-automation" aria-pressed="false">⚙️ Automation</button><button type="button" data-kindsel="pkg-discord-layout" aria-pressed="false">🏗 Discord-Layout</button><?php endif; ?>
-                <button type="button" data-kindsel="theme" aria-pressed="<?= $cfg['pkg_on'] ? 'false' : 'true' ?>">🎨 Theme</button>
-                <?php if ($canSubmit): ?><button type="button" data-kindsel="plugin" aria-pressed="false">🧩 Plugin</button><?php endif; ?>
+                <?php if ($cfg['pkg_on']): ?><button type="button" data-kindsel="pkg-scene" aria-pressed="true">OSC-Szene</button><button type="button" data-kindsel="pkg-automation" aria-pressed="false">Automation</button><button type="button" data-kindsel="pkg-discord-layout" aria-pressed="false">Discord-Layout</button><?php endif; ?>
+                <button type="button" data-kindsel="theme" aria-pressed="<?= $cfg['pkg_on'] ? 'false' : 'true' ?>">Theme</button>
+                <?php if ($canSubmit): ?><button type="button" data-kindsel="plugin" aria-pressed="false">Plugin</button><?php endif; ?>
             </div>
             <?php if ($cfg['pkg_on']): ?>
             <form class="mk-form" id="pkSubmit" data-form="pkg">
                 <input type="hidden" name="kind" value="scene">
                 <p class="mk-note" data-for="scene">Eine OSC-Szene oder Bewegung aus VRC Nexus 9.3 (OSC → Szenen → Teilen): der Text beginnt mit <code>NXSCENE1.</code> oder liegt als <code>.nxscene</code>-Datei vor. Nur signierte Szenen; dein Signaturschlüssel wird beim ersten Upload mit deinem Konto verknüpft. Keine 18+-Inhalte. <a href="https://github.com/ghostnode-labs/ghostenode/blob/main/docs/market-packages.md" target="_blank" rel="noopener">Format</a></p>
                 <p class="mk-note" data-for="automation" hidden>Automatik-Regeln als <code>nexus-automation</code> v1 oder der Export aus VRC Nexus (Automatik → Teilen). Erlaubt sind nur Makro-Schritte ohne Netz (kein „webhook“). Die App importiert Regeln ausgeschaltet.</p>
-                <p class="mk-note" data-for="discord-layout" hidden>Aufbau eines Discord-Servers (Rollen, Kategorien, Kanäle, Rechte) als <code>ghostnode-discord-layout</code> v1 – ohne IDs, Adressen, Einladungen oder Geheimnisse. Der GhostNode-Bot importiert es mit Vorschau; Verwaltungsrechte werden gekennzeichnet. Altersbeschränkte (🔞) Layouts können nur Konten mit Verified 18+ einreichen und sehen. <a href="https://github.com/ghostnode-labs/ghostenode/blob/main/docs/discord-layout-v1.md" target="_blank" rel="noopener">Format</a></p>
+                <p class="mk-note" data-for="discord-layout" hidden>Aufbau eines Discord-Servers (Rollen, Kategorien, Kanäle, Rechte) als <code>ghostnode-discord-layout</code> v1 – ohne IDs, Adressen, Einladungen oder Geheimnisse. Der GhostNode-Bot importiert es mit Vorschau; Verwaltungsrechte werden gekennzeichnet. Altersbeschränkte (18+) Layouts können nur Konten mit Verified 18+ einreichen und sehen. <a href="https://github.com/ghostnode-labs/ghostenode/blob/main/docs/discord-layout-v1.md" target="_blank" rel="noopener">Format</a></p>
                 <label><span data-for="scene">Szenen-Text einfügen</span><span data-for="automation" hidden>JSON einfügen</span><span data-for="discord-layout" hidden>Layout-JSON einfügen</span> <textarea name="json" rows="10" spellcheck="false" placeholder="NXSCENE1.…" data-ex-scene="" data-ex-automation="<?= e($exAuto) ?>" data-ex-discord-layout="<?= e($exLayout) ?>"></textarea></label>
                 <label>… oder Datei (.nxscene / .json, max. 256 KB) <input type="file" name="file" accept=".nxscene,.json,application/json,text/plain"></label>
                 <div class="row">
@@ -446,11 +446,11 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
                     <?php if ($myPkgs): ?><label>Aktualisieren <select name="update"><option value="">– neues Paket –</option><?php foreach ($myPkgs as $p): ?><option value="<?= e($p['slug']) ?>" data-k="<?= e($p['kind']) ?>"><?= e(MKT_TYPES[$p['kind']][0] . ' ' . $p['name']) ?></option><?php endforeach; ?></select></label><?php endif; ?>
                 </div>
                 <div class="mk-check" id="pkCheck" hidden aria-live="polite"></div>
-                <div class="mk-actions"><button type="button" class="btn" id="pkPreview">👁 Prüfen &amp; Vorschau</button><button class="btn btn-gold">Einreichen</button><button type="button" class="btn" id="pkExample" data-for="automation discord-layout" hidden>Beispiel einfügen</button></div>
+                <div class="mk-actions"><button type="button" class="btn" id="pkPreview">Prüfen &amp; Vorschau</button><button class="btn btn-gold">Einreichen</button><button type="button" class="btn" id="pkExample" data-for="automation discord-layout" hidden>Beispiel einfügen</button></div>
             </form>
             <?php endif; ?>
             <form class="mk-form" id="tmSubmit" data-form="theme"<?= $cfg['pkg_on'] ? ' hidden' : '' ?>>
-                <p class="mk-note">Theme als JSON (Export aus der App: Einstellungen → Aussehen → 🎨 Themes → „Teilen“) oder als <code>.json</code>-Datei. Nur <code>#rrggbb</code>-Farben; Text und Hintergrund brauchen mind. 4,5 : 1 Kontrast. Gleiche ID = Update deines Themes.</p>
+                <p class="mk-note">Theme als JSON (Export aus der App: Einstellungen → Aussehen → Themes → „Teilen“) oder als <code>.json</code>-Datei. Nur <code>#rrggbb</code>-Farben; Text und Hintergrund brauchen mind. 4,5 : 1 Kontrast. Gleiche ID = Update deines Themes.</p>
                 <label>Theme-JSON <textarea name="theme" rows="12" spellcheck="false"><?= e($exTheme) ?></textarea></label>
                 <label>… oder Datei <input type="file" name="file" accept=".json,application/json"></label>
                 <div class="mk-actions"><button class="btn btn-gold">Einreichen</button></div>
@@ -469,13 +469,13 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
             <?php endif; ?>
         </section>
         <section class="mk-card sz-s">
-            <h2>🛡 So läuft die Prüfung</h2>
+            <h2>So läuft die Prüfung</h2>
             <p>Einreichungen erscheinen erst nach der Freigabe durch die Moderation<?= $canManage ? ' (deine eigenen sofort)' : '' ?>. Automationen und Szenen werden beim Hochladen streng geprüft: nur bekannte Felder, Größenlimit, kein Code, keine 18+-Inhalte; Szenen nur mit gültiger Signatur. Jede Datei bekommt eine SHA-256-Prüfsumme, die die App beim Laden vergleicht.</p>
             <p class="mk-note">Widgets sind Teil der Webseite und werden nicht hochgeladen. Plugins einreichen braucht das Recht „Plugin-Marktplatz: einreichen“.</p>
         </section>
         <?php if ($mine): ?>
         <section class="mk-card sz-xl">
-            <h2>👤 Meine Einträge</h2>
+            <h2>Meine Einträge</h2>
             <table class="mk-tbl"><thead><tr><th>Eintrag</th><th>Typ</th><th>Version</th><th>Status</th><th></th></tr></thead><tbody>
             <?php foreach ($mine as $m): ?>
                 <tr><td><?= e($m['name']) ?> <small class="muted"><?= e($m['ref']) ?></small></td><td><?= e(MKT_TYPES[$m['type']][2]) ?></td><td><?= e($m['version']) ?></td>
@@ -526,19 +526,19 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
         const fd = new FormData(); let act;
         if (f) { fd.append('kind', f.dataset.startFlag); fd.append('ref', f.dataset.ref); fd.append('on', f.dataset.on); act = 'start_flag'; }
         else { if (!confirm('Eintrag wirklich entfernen?')) return; fd.append('id', d.dataset.startDel); act = 'start_del'; }
-        post(api(act), fd).then(x => { toast(x.msg); setTimeout(() => { const u = new URL(location.href); u.searchParams.delete('type'); location.href = u.toString(); }, 600); }).catch(er => toast('⚠ ' + er.message));
+        post(api(act), fd).then(x => { toast(x.msg); setTimeout(() => { const u = new URL(location.href); u.searchParams.delete('type'); location.href = u.toString(); }, 600); }).catch(er => toast('' + er.message));
     });
     const sa = $('#mkStartAdd');
-    if (sa) sa.addEventListener('submit', e => { e.preventDefault(); post(api('start_add'), new FormData(sa)).then(x => { toast(x.msg); setTimeout(() => location.reload(), 600); }).catch(er => toast('⚠ ' + er.message)); });
+    if (sa) sa.addEventListener('submit', e => { e.preventDefault(); post(api('start_add'), new FormData(sa)).then(x => { toast(x.msg); setTimeout(() => location.reload(), 600); }).catch(er => toast('' + er.message)); });
 
     // Bewerten + Melden
     document.addEventListener('click', e => {
         const b = e.target.closest('[data-rate]'); if (!b) return;
         const fd = new FormData(); fd.append('kind', b.dataset.kind); fd.append('ref', b.dataset.ref); fd.append('stars', b.dataset.rate);
-        post(api('rate'), fd).then(d => { toast(d.msg); const box = b.parentElement; $$('[data-rate]', box).forEach(x => { const s = +x.dataset.rate; if (s) { x.textContent = s <= +b.dataset.rate ? '★' : '☆'; x.setAttribute('aria-pressed', s === +b.dataset.rate ? 'true' : 'false'); } }); }).catch(er => toast('⚠ ' + er.message));
+        post(api('rate'), fd).then(d => { toast(d.msg); const box = b.parentElement; $$('[data-rate]', box).forEach(x => { const s = +x.dataset.rate; if (s) { x.textContent = s <= +b.dataset.rate ? '★' : '☆'; x.setAttribute('aria-pressed', s === +b.dataset.rate ? 'true' : 'false'); } }); }).catch(er => toast('' + er.message));
     });
     $$('.mk-report').forEach(f => f.addEventListener('submit', e => { e.preventDefault(); const fd = new FormData(f); fd.append('kind', f.dataset.kind); fd.append('ref', f.dataset.ref);
-        post(api('report'), fd).then(d => { toast(d.msg); f.reset(); f.closest('details').open = false; }).catch(er => toast('⚠ ' + er.message)); }));
+        post(api('report'), fd).then(d => { toast(d.msg); f.reset(); f.closest('details').open = false; }).catch(er => toast('' + er.message)); }));
 
     // Einreichen: Typ wählen
     const exKey = k => 'ex' + k.split('-').map(x => x[0].toUpperCase() + x.slice(1)).join('');
@@ -557,17 +557,17 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
         const form = () => { const fd = new FormData(pk); if (pk.file.files.length) fd.set('json', ''); return fd; };
         $('#pkExample').addEventListener('click', () => { pk.json.value = pk.json.dataset[exKey(pk.kind.value)]; pk.file.value = ''; });
         $('#pkPreview').addEventListener('click', () => post(api('pkg_check'), form()).then(d => {
-            box.hidden = false; box.replaceChildren(); const h = document.createElement('b'); h.textContent = '✔ Gültig: ' + d.name + ' (' + Math.max(1, Math.round(d.size / 1024)) + ' KB)'; box.append(h);
+            box.hidden = false; box.replaceChildren(); const h = document.createElement('b'); h.textContent = 'Gültig: ' + d.name + ' (' + Math.max(1, Math.round(d.size / 1024)) + ' KB)'; box.append(h);
             const ul = document.createElement('ul'); ul.className = 'mk-prev'; d.summary.forEach(l => { const li = document.createElement('li'); li.textContent = l; ul.append(li); }); box.append(ul);
             const s = document.createElement('p'); s.className = 'mk-sha'; s.textContent = 'SHA-256 ' + d.sha256; box.append(s);
-        }).catch(er => { box.hidden = false; box.textContent = '⚠ ' + er.message; }));
+        }).catch(er => { box.hidden = false; box.textContent = '' + er.message; }));
         pk.addEventListener('submit', e => { e.preventDefault(); const b = pk.querySelector('button.btn-gold'); b.disabled = true;
-            post(api('pkg_submit'), form()).then(d => { toast(d.msg); setTimeout(() => location.reload(), 1400); }).catch(er => { box.hidden = false; box.textContent = '⚠ ' + er.message; toast('⚠ ' + er.message); }).finally(() => { b.disabled = false; }); });
+            post(api('pkg_submit'), form()).then(d => { toast(d.msg); setTimeout(() => location.reload(), 1400); }).catch(er => { box.hidden = false; box.textContent = '' + er.message; toast('' + er.message); }).finally(() => { b.disabled = false; }); });
     }
     const tf = $('#tmSubmit');
-    if (tf) tf.addEventListener('submit', e => { e.preventDefault(); const fd = new FormData(tf); if (tf.file.files.length) fd.set('theme', ''); post('themes.php?api=submit', fd).then(d => { toast(d.msg); setTimeout(() => location.reload(), 1400); }).catch(er => toast('⚠ ' + er.message)); });
+    if (tf) tf.addEventListener('submit', e => { e.preventDefault(); const fd = new FormData(tf); if (tf.file.files.length) fd.set('theme', ''); post('themes.php?api=submit', fd).then(d => { toast(d.msg); setTimeout(() => location.reload(), 1400); }).catch(er => toast('' + er.message)); });
     const mf = $('#mkSubmit');
-    if (mf) mf.addEventListener('submit', e => { e.preventDefault(); const b = mf.querySelector('button'); b.disabled = true; post(api('submit'), new FormData(mf)).then(d => { toast(d.msg); setTimeout(() => location.reload(), 1400); }).catch(er => toast('⚠ ' + er.message)).finally(() => { b.disabled = false; }); });
+    if (mf) mf.addEventListener('submit', e => { e.preventDefault(); const b = mf.querySelector('button'); b.disabled = true; post(api('submit'), new FormData(mf)).then(d => { toast(d.msg); setTimeout(() => location.reload(), 1400); }).catch(er => toast('' + er.message)).finally(() => { b.disabled = false; }); });
     if (location.hash === '#tmSubmit' || location.hash === '#mkSubmit') { const b = $('[data-kindsel="' + (location.hash === '#tmSubmit' ? 'theme' : 'plugin') + '"]'); if (b) { b.click(); $('#einreichen').scrollIntoView(); } }
 
     // Löschen (eigene Einträge)
@@ -578,7 +578,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
         if (t === 'plugin') { fd.append('id', d.dataset.ref); fd.append('version', d.dataset.v); url = api('delete'); }
         else if (t === 'theme') { fd.append('id', d.dataset.ref); url = 'themes.php?api=delete'; }
         else { fd.append('id', d.dataset.id); url = api('pkg_delete'); }
-        post(url, fd).then(x => { toast(x.msg); setTimeout(() => location.reload(), 800); }).catch(er => toast('⚠ ' + er.message));
+        post(url, fd).then(x => { toast(x.msg); setTimeout(() => location.reload(), 800); }).catch(er => toast('' + er.message));
     });
 })();
 </script>

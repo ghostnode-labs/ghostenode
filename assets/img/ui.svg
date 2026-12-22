@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<symbol id="speichern" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 3h14l4 4v14H3zM7 3v6h9V3zM7 13v6h10v-6z"/></symbol>
+<symbol id="loeschen" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M9 2h6l1 2h5v3H3V4h5zM5 9h14l-1 13H6zM9 11v9h2v-9zM13 11v9h2v-9z"/></symbol>
+<symbol id="bearbeiten" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M15.5 3l5.5 5.5L9 20.5 2 22l1.5-7z"/><path fill-rule="evenodd" d="M13.5 8l2.5 2.5-8 8L5.5 16z"/></symbol>
+<symbol id="teilen" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M14.5 5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0zM2.5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0zM14.5 19a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0z"/><path fill-rule="evenodd" d="M8 10l7.5-5 1.2 1.8-7.5 5zM8 14l7.5 5 1.2-1.8-7.5-5z"/></symbol>
+<symbol id="suchen" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 10a8 8 0 1 0 16 0a8 8 0 1 0 -16 0zM5 10a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z"/><path fill-rule="evenodd" d="M14 16.5L16.5 14 22 19.5 19.5 22z"/></symbol>
+<symbol id="kopieren" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8 2h13v15h-4v-2h2V4h-9v2H8z"/><path fill-rule="evenodd" d="M3 7h12v15H3zM5 9v11h8V9z"/></symbol>
+<symbol id="herunterladen" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10 3h4v8h4l-6 7-6-7h4zM3 17h3v2h12v-2h3v5H3z"/></symbol>
+<symbol id="hochladen" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 3l6 7h-4v8h-4v-8H6zM3 17h3v2h12v-2h3v5H3z"/></symbol>
+<symbol id="senden" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 11L22 3l-6 19-5-7-4 5v-7z"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z"/></symbol>
+<symbol id="minus" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 10h18v4h-18z"/></symbol>
+<symbol id="kreuz" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5.5 3L12 9.5 18.5 3 21 5.5 14.5 12l6.5 6.5-2.5 2.5-6.5-6.5L5.5 21 3 18.5 9.5 12 3 5.5z"/></symbol>
+<symbol id="haken" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 12.5l3-3 4.5 4.5L19 4.5l3 3L9.5 20z"/></symbol>
+<symbol id="neu-laden" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 3c3 0 5.5 1.5 7 3.5l2-2V11h-6.5l2.3-2.3A6 6 0 0 0 12 6a6 6 0 0 0-6 6H3a9 9 0 0 1 9-9zM3 13h6.5l-2.3 2.3A6 6 0 0 0 12 18a6 6 0 0 0 6-6h3a9 9 0 0 1-16 5.5l-2 2z"/></symbol>
+<symbol id="zurueck" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10 4v5h11v6H10v5L2 12z"/></symbol>
+<symbol id="weiter" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M14 4l8 8-8 8v-5H3V9h11z"/></symbol>
+<symbol id="hoch" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2l8 8h-5v11H9V10H4z"/></symbol>
+<symbol id="runter" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M9 3h6v11h5l-8 8-8-8h5z"/></symbol>
+<symbol id="extern" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 5h7v3H6v10h10v-4h3v7H3z"/><path fill-rule="evenodd" d="M13 3h8v8l-3-3-6 6-2-2 6-6z"/></symbol>
+<symbol id="link" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10 6l4-4h4l4 4v4l-4 4h-4l-2-2 2-2 1 1h2l2-2V7l-2-2h-2l-3 3zM14 18l-4 4H6l-4-4v-4l4-4h4l2 2-2 2-1-1H7l-2 2v2l2 2h2l3-3z"/></symbol>
+<symbol id="anheften" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7 2h10v3l-2 1v5l4 3v3h-6v5l-1 2-1-2v-5H5v-3l4-3V6L7 5z"/></symbol>
+<symbol id="lesezeichen" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5 2h14v20l-7-5-7 5z"/></symbol>
+<symbol id="filter" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 3h20l-7.5 9v9l-5-3v-6z"/></symbol>
+<symbol id="sortieren" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7 3l5 6H9v12H5V9H2zM17 21l-5-6h3V3h4v12h3z"/></symbol>
+<symbol id="menue" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 4h18v3h-18zM3 10.5h18v3h-18zM3 17h18v3h-18z"/></symbol>
+<symbol id="mehr" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 10h4v4h-4zM10 10h4v4h-4zM18 10h4v4h-4z"/></symbol>
+<symbol id="vollbild" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 3h7v3H6v4H3zM14 3h7v7h-3V6h-4zM3 14h3v4h4v3H3zM18 14h3v7h-7v-3h4z"/></symbol>
+<symbol id="anmelden" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M11 3h10v18H11v-3h7V6h-7zM2 10h8V6l7 6-7 6v-4H2z"/></symbol>
+<symbol id="abmelden" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 3h10v3H6v12h7v3H3zM9 10h7V6l7 6-7 6v-4H9z"/></symbol>
+<symbol id="drucken" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M6 2h12v5H6zM2 8h20v10h-4v-4H6v4H2zM7 15h10v7H7z"/></symbol>
+<symbol id="warnung" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2l11 19H1zM10.5 9l.5 6h2l.5-6zM11 17v2h2v-2z"/></symbol>
+<symbol id="ok" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7 2h10l5 5v10l-5 5H7l-5-5V7zM6 12l2-2 3 3 5.5-5.5 2 2L11 17z"/></symbol>
+<symbol id="fehler" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7 2h10l5 5v10l-5 5H7l-5-5V7zM7 9l2-2 3 3 3-3 2 2-3 3 3 3-2 2-3-3-3 3-2-2 3-3z"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM10.5 10h3v8h-3zM10.5 5.5h3v3h-3z"/></symbol>
+<symbol id="frage" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM8 9.5C8 7 9.5 5.5 12 5.5s4 1.5 4 3.8c0 2.7-2.7 3-2.7 5.2h-2.6c0-3 2.5-3.3 2.5-5 0-.8-.5-1.4-1.2-1.4s-1.3.6-1.3 1.4zM10.5 16h3v3h-3z"/></symbol>
+<symbol id="ausruf" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM10.5 5.5h3v8h-3zM10.5 15.5h3v3h-3z"/></symbol>
+<symbol id="stopp" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7.5 2h9L22 7.5v9L16.5 22h-9L2 16.5v-9zM6 10.5v3h12v-3z"/></symbol>
+<symbol id="verboten" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0z"/><path fill-rule="evenodd" d="M5 7l2-2 12 12-2 2z"/></symbol>
+<symbol id="schloss" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M6 10V8a6 6 0 0 1 12 0v2h2v12H4V10zM9 10h6V8a3 3 0 0 0-6 0zM11 14v4h2v-4z"/></symbol>
+<symbol id="offen" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M9 10h11v12H4V10h2V7a6 6 0 0 1 11.5-2.3L15 6a3 3 0 0 0-6 1zM11 14v4h2v-4z"/></symbol>
+<symbol id="schluessel" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M1.5 12a6 6 0 1 0 12 0a6 6 0 1 0 -12 0zM4.5 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z"/><path fill-rule="evenodd" d="M13 10.5h10v4h-2v3h-3v-3h-2v3h-3z"/></symbol>
+<symbol id="schild" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2l9 3v7c0 5-4 8-9 10-5-2-9-5-9-10V5z"/></symbol>
+<symbol id="uhr" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM4.5 12a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0z"/><path fill-rule="evenodd" d="M11 7h2v4.5l3.5 2.5-1.2 1.7L11 13z"/></symbol>
+<symbol id="sanduhr" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5 2h14v3h-2v2l-3.5 5 3.5 5v2h2v3H5v-3h2v-2l3.5-5L7 7V5H5zM9 5v1l3 4.5L15 6V5z"/></symbol>
+<symbol id="punkt" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0z"/></symbol>
+<symbol id="kreis" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM6.5 12a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0z"/></symbol>
+<symbol id="stern" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2l3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5 1.2-7-5-5 7-1z"/></symbol>
+<symbol id="herz" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 21L2 11V7l4-4h3l3 3 3-3h3l4 4v4z"/></symbol>
+<symbol id="glocke" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2l2 2c3 1 4 4 4 7v4l3 3v1H3v-1l3-3v-4c0-3 1-6 4-7zM9 20h6l-3 3z"/></symbol>
+<symbol id="glocke-aus" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2l2 2c3 1 4 4 4 7v4l3 3v1h-4L7 9c.5-2 1.5-4 3-5zM6 12l7 7H3v-1l3-3zM9 20h6l-3 3zM2 4l2-2 18 18-2 2z"/></symbol>
+<symbol id="auge" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M1 12c3-5 6.5-7 11-7s8 2 11 7c-3 5-6.5 7-11 7s-8-2-11-7zM12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z"/><path fill-rule="evenodd" d="M10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z"/></symbol>
+<symbol id="auge-zu" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 8l2.5-1C6 10 9 12 12 12s6-2 7.5-5L22 8l-2 4 2 3-2 1.5-2-3-2.5 1 .5 3.5h-2.5L13 15h-2l-.5 3H8l.5-3.5-2.5-1-2 3L2 15l2-3z"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M6 3l15 9-15 9z"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5 3h5v18h-5zM14 3h5v18h-5z"/></symbol>
+<symbol id="halt" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5 5h14v14h-14z"/></symbol>
+<symbol id="aufnahme" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM4.5 12a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0z"/><path fill-rule="evenodd" d="M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z"/></symbol>
+<symbol id="ueberspringen" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 4l9 8-9 8zM12 4l9 8-9 8z"/></symbol>
+<symbol id="person" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7 7a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z"/><path fill-rule="evenodd" d="M3 22c0-6 3.5-9 9-9s9 3 9 9z"/></symbol>
+<symbol id="personen" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z"/><path fill-rule="evenodd" d="M1 21c0-5 3-8 8-8s8 3 8 8z"/><path fill-rule="evenodd" d="M15 4a4 4 0 0 1 0 8 7 7 0 0 0 0-8zM17 13c4 .5 6 3.5 6 8h-4c0-3-.5-6-2-8z"/></symbol>
+<symbol id="zahnrad" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10 2h4l.5 3 2 1 2.5-2 3 3-2 2.5 1 2 3 .5v4l-3 .5-1 2 2 2.5-3 3-2.5-2-2 1-.5 3h-4l-.5-3-2-1L5 22l-3-3 2-2.5-1-2L0 14v-4l3-.5 1-2L2 5l3-3 2.5 2 2-1zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></symbol>
+<symbol id="werkzeug" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M16 2a6 6 0 0 0-5.5 8.5L2 19l3 3 8.5-8.5A6 6 0 0 0 22 8l-4 3.5-4-1-1-4L16.5 3z"/></symbol>
+<symbol id="welt" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0z"/><path fill-rule="evenodd" d="M3 11h18v2h-18z"/><path fill-rule="evenodd" d="M12 3c3 2.5 4.5 5.5 4.5 9S15 18.5 12 21c-3-2.5-4.5-5.5-4.5-9S9 5.5 12 3zm0 3c-1.7 1.8-2.5 3.8-2.5 6s.8 4.2 2.5 6c1.7-1.8 2.5-3.8 2.5-6S13.7 7.8 12 6z"/></symbol>
+<symbol id="haus" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2l11 10h-3v10h-6v-7h-4v7H4V12H1z"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 3h20v14H10l-6 5v-5H2z"/></symbol>
+<symbol id="brief" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 5h20v2l-10 7L2 7zM2 10l10 7 10-7v10H2z"/></symbol>
+<symbol id="eingang" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 3h18l2 10v8H1v-8zM5 6l-1.5 7H8l1 3h6l1-3h4.5L19 6z"/></symbol>
+<symbol id="telefon" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 3h6l2 6-3 2c1.5 3 3.5 5 6.5 6.5l2-3 6 2v6h-3C10.5 22 2 13.5 2 4z"/></symbol>
+<symbol id="ordner" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 4h8l2 3h10v13H2z"/></symbol>
+<symbol id="datei" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5 2h10l5 5v15H5zM14 3v5h5zM8 12v2h9v-2zM8 16v2h9v-2z"/></symbol>
+<symbol id="bild" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 3h20v18H2zM4 5v12l5-6 4 4 3-3 4 5V5zM15 7v3h3V7z"/></symbol>
+<symbol id="kamera" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8 4h8l2 3h4v13H2V7h4zM12 9a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z"/></symbol>
+<symbol id="video" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 6h13v12H2zM16 10l6-4v12l-6-4z"/></symbol>
+<symbol id="musik" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8 4l13-2v14a3.5 3 0 1 1-3-3V7l-7 1v11a3.5 3 0 1 1-3-3z"/></symbol>
+<symbol id="ton" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 8h5l6-5v18l-6-5H2zM15 8a5 5 0 0 1 0 8v-2.5a2.5 2.5 0 0 0 0-3zM16 3a10 10 0 0 1 0 18v-2.5a7.5 7.5 0 0 0 0-13z"/></symbol>
+<symbol id="stumm" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 8h5l6-5v18l-6-5H2zM15 9l2-1 2 2 2-2 1.5 2-2 2 2 2-1.5 2-2-2-2 2-2-1 2.5-3z"/></symbol>
+<symbol id="mikrofon" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2h0q3.5 0 3.5 3.5v5q0 3.5 -3.5 3.5h0q-3.5 0 -3.5 -3.5v-5q0 -3.5 3.5 -3.5z"/><path fill-rule="evenodd" d="M4.5 10h2.5a5 5 0 0 0 10 0h2.5a7.5 7.5 0 0 1-6 7.3V19h3.5v3h-10v-3H10.5v-1.7a7.5 7.5 0 0 1-6-7.3z"/></symbol>
+<symbol id="kopfhoerer" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 13C2 7 6 3 12 3s10 4 10 10v8h-6v-8h3c0-4-3-7-7-7s-7 3-7 7h3v8H2z"/></symbol>
+<symbol id="kalender" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M6 2h3v2h6V2h3v2h3v18H3V4h3zM5 10v10h14V10zM7 12h4v4H7z"/></symbol>
+<symbol id="ort" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 1.5a8 8 0 0 1 8 8c0 5-8 13-8 13s-8-8-8-13a8 8 0 0 1 8-8zM12 6.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></symbol>
+<symbol id="flagge" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 2h3v20h-3z"/><path fill-rule="evenodd" d="M8 3h13l-3 5 3 5H8z"/></symbol>
+<symbol id="etikett" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 2h10l10 10-10 10L2 12zM7 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></symbol>
+<symbol id="buch" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 4c4-1 7 0 9 2v15c-2-2-5-2-9-1zM22 4c-4-1-7 0-9 2v15c2-2 5-2 9-1z"/></symbol>
+<symbol id="liste" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 4h4v4h-4zM10 4.5h11v3h-11zM3 10h4v4h-4zM10 10.5h11v3h-11zM3 16h4v4h-4zM10 16.5h11v3h-11z"/></symbol>
+<symbol id="gitter" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 3h8v8h-8zM13 3h8v8h-8zM3 13h8v8h-8zM13 13h8v8h-8z"/></symbol>
+<symbol id="statistik" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 12h4v9h-4zM10 7h4v14h-4zM17 3h4v18h-4z"/></symbol>
+<symbol id="trend" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 17l7-7 4 4 5-5-3-3h8v8l-3-3-7 7-4-4-4.5 5z"/></symbol>
+<symbol id="datenbank" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 5c0-4 18-4 18 0v2c0 4-18 4-18 0zM3 10c3 3 15 3 18 0v4c-3 4-15 4-18 0zM3 17c3 3 15 3 18 0v2c0 4-18 4-18 0z"/></symbol>
+<symbol id="server" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 3h18v8H3zM6 6v2h2V6zM3 13h18v8H3zM6 16v2h2v-2z"/></symbol>
+<symbol id="wolke" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7 19c-3 0-5-2-5-5s2-4.5 4.5-4.5C7 6 9.5 4 12.5 4S18 6 18.5 9C21 9.5 23 11.5 23 14s-2 5-5 5z"/></symbol>
+<symbol id="chip" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M6 6h12v12H6zM9 9v6h6V9zM8 2h2v3H8zM14 2h2v3h-2zM8 19h2v3H8zM14 19h2v3h-2zM2 8h3v2H2zM2 14h3v2H2zM19 8h3v2h-3zM19 14h3v2h-3z"/></symbol>
+<symbol id="monitor" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 3h20v14H2zM4 5v10h16V5zM8 19h8v3H8z"/></symbol>
+<symbol id="handy" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M6 2h12v20H6zM8 5v13h8V5zM11 19v2h2v-2z"/></symbol>
+<symbol id="controller" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M6 6h12l4 4 1 9-4 1-4-4H9l-4 4-4-1 1-9zM6 9v2H4v2h2v2h2v-2h2v-2H8V9zM15 9v2h2V9zM17 12v2h2v-2z"/></symbol>
+<symbol id="brille" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 7h20v11h-6l-3-4h-2l-3 4H2zM5 10v4h4v-4zM15 10v4h4v-4z"/></symbol>
+<symbol id="puzzle" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M9 4a3 3 0 0 1 6 0v1h5v5h-1a3 3 0 0 0 0 6h1v5h-6v-1a2 2 0 0 0-4 0v1H4v-6h1a2.5 2.5 0 0 0 0-5H4V5h5z"/></symbol>
+<symbol id="paket" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2l10 5v10l-10 5-10-5V7zM5 8l7 3.5L19 8l-7-3.5zM11 13.5v5.5h2v-5.5z"/></symbol>
+<symbol id="korb" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8 3l2 1-3 6h10l-3-6 2-1 3.5 7H23v3h-2l-2 9H5l-2-9H1v-3h3.5z"/></symbol>
+<symbol id="muenze" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM4.5 12a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0z"/><path fill-rule="evenodd" d="M10.5 7h3v10h-3z"/></symbol>
+<symbol id="geschenk" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7 3h3l2 3 2-3h3v3l-1 1h6v5H2V7h6L7 6zM4 14h7v8H4zM13 14h7v8h-7z"/></symbol>
+<symbol id="pokal" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7 2h10v2h5v4l-3 4h-3l-2.5 3v3H17v4H7v-4h3.5v-3L8 12H5L2 8V4h5zM4 6v1.5L6 10h1V6zM17 6v4h1l2-2.5V6z"/></symbol>
+<symbol id="krone" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 6l5 5 5-8 5 8 5-5-2 12H4zM4 19.5h16V22H4z"/></symbol>
+<symbol id="blitz" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M13 1L4 14h6l-1 9 11-14h-7z"/></symbol>
+<symbol id="feuer" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 1c2 5 8 8 8 14a8 8 0 0 1-16 0c0-3 1.5-5 3-6 0 2 .5 3 2 3.5C8 8 10 4 12 1zM12 14c-2 2-3 3-3 5a3 3 0 0 0 6 0c0-2-1-3-3-5z"/></symbol>
+<symbol id="sonne" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z"/><path fill-rule="evenodd" d="M11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2h-4zM19 11h4v2h-4z"/><path fill-rule="evenodd" d="M3.5 5L5 3.5l3 3L6.5 8zM16 6.5l3-3L20.5 5l-3 3zM3.5 19l3-3L8 17.5l-3 3zM16 17.5l1.5-1.5 3 3-1.5 1.5z"/></symbol>
+<symbol id="mond" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M14 2a10 10 0 1 0 8 13 8 8 0 0 1-8-13z"/></symbol>
+<symbol id="tropfen" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 1.5c4 6 7 9.5 7 13.5a7 7 0 0 1-14 0c0-4 3-7.5 7-13.5z"/></symbol>
+<symbol id="farbe" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2c6 0 10 4 10 8.5 0 3-2 4.5-5 4.5h-2.5l.5 3c0 2-1.5 4-3.5 4C6 22 2 17.5 2 12S6 2 12 2zM6 10v3h3v-3zM9 5.5v3h3v-3zM15 6v3h3V6z"/></symbol>
+<symbol id="idee" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2a7.5 7.5 0 0 1 4 14v2H8v-2a7.5 7.5 0 0 1 4-14zM8 19.5h8V22H8z"/></symbol>
+<symbol id="rakete" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 1c4 3 5 7 4 13l4 4v4l-5-3H9l-5 3v-4l4-4C7 8 8 4 12 1zM12 6.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></symbol>
+<symbol id="pfote" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2.5 10a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0zM7 5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0zM12.5 5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0zM17 10a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z"/><path fill-rule="evenodd" d="M12 11c4 0 6.5 5 6.5 7.5S16 22 12 20.5C8 22 5.5 21 5.5 18.5S8 11 12 11z"/></symbol>
+<symbol id="maske" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 4c7 2 13 2 20 0v8c0 6-4.5 10-10 10S2 18 2 12zM6 9l1 3h4l-1-3zM14 9l-1 3h4l1-3zM8 15c2 4 6 4 8 0z"/></symbol>
+<symbol id="wuerfel" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 3h18v18H3zM6 6v3h3V6zM15 6v3h3V6zM10.5 10.5v3h3v-3zM6 15v3h3v-3zM15 15v3h3v-3z"/></symbol>
+<symbol id="ziel" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0zM4.5 12a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0z"/><path fill-rule="evenodd" d="M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0zM9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z"/></symbol>
+<symbol id="funke" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10 2l2.5 7.5L20 12l-7.5 2.5L10 22l-2.5-7.5L0 12l7.5-2.5zM19 2l1.2 2.8L23 6l-2.8 1.2L19 10l-1.2-2.8L15 6l2.8-1.2z"/></symbol>
+<symbol id="qr" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 3h8v8H3zM5 5v4h4V5zM13 3h8v8h-8zM15 5v4h4V5zM3 13h8v8H3zM5 15v4h4v-4zM13 13h3v3h-3zM18 13h3v3h-3zM16 16h2v2h-2zM13 18h3v3h-3zM18 18h3v3h-3z"/></symbol>
+<symbol id="batterie" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 7h18v10H2zM4 9v6h11V9zM21 10h2v4h-2z"/></symbol>
+</svg>

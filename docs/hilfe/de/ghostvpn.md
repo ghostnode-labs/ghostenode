@@ -1,5 +1,5 @@
 ---
-title: 🛡 GhostVPN – sicherer Zugang für RootAdmin und SuperAdmin
+title: GhostVPN – sicherer Zugang für RootAdmin und SuperAdmin
 summary: Eigenes WireGuard-VPN des GhostNode-Servers: Gerät einrichten (auch unter Windows), was die „Wand“ bedeutet, was ohne Code auskommt, Notfall-Login.
 keywords: vpn, wireguard, ghostvpn, rootadmin, superadmin, 2fa, notfall, wand
 ---

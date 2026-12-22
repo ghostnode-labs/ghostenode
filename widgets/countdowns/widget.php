@@ -19,7 +19,7 @@ return [
         $h = '';
         foreach ($up as $i => $c) {
             $big = $i === 0 && $w->cfg['big'];
-            $h .= '<a class="cd' . ($big ? ' big' : '') . '" href="countdown.php"><span class="cd-ic">' . e($c['icon']) . '</span><span class="cd-b"><b>' . e($c['title']) . '</b>'
+            $h .= '<a class="cd' . ($big ? ' big' : '') . '" href="countdown.php"><span class="cd-ic">' . gn_sym((string)$c['icon']) . '</span><span class="cd-b"><b>' . e($c['title']) . '</b>'
                 . '<small>' . e(date('d.m.Y', $c['ts'])) . '</small></span><span class="cd-left" data-ts="' . (int)$c['ts'] . '"></span></a>';
         }
         return $h;

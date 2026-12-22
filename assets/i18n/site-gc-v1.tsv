@@ -1,13 +1,10 @@
 // GhostVoice V1: Sprachräume für Clubs und Events
 Sprachraum zum Event	Voice room for the event	Salon vocal pour l’événement	イベント用ボイスルーム
-🎙 Sprachraum zum Event	🎙 Voice room for the event	🎙 Salon vocal pour l’événement	🎙 イベント用ボイスルーム
 jetzt offen	open now	ouvert maintenant	現在オープン中
 offen ab	opens	ouvert à partir du	開室日時
 Sprachraum entfernen	Remove voice room	Retirer le salon vocal	ボイスルームを削除
-🎙 Sprachraum dazu	🎙 Add voice room	🎙 Ajouter un salon vocal	🎙 ボイスルームを追加
-🎙 Sprachraum	🎙 Voice room	🎙 Salon vocal	🎙 ボイスルーム
-✅ eingeschaltet	✅ On	✅ Activé	✅ オン
-⏸ ausgeschaltet	⏸ Off	⏸ Désactivé	⏸ オフ
+Sprachraum dazu	Add voice room	Ajouter un salon vocal	ボイスルームを追加
+ausgeschaltet	Off	Désactivé	オフ
 Die Sprachräume sind auf dieser Webseite gerade nicht verfügbar.	Voice rooms aren’t available on this website right now.	Les salons vocaux ne sont pas disponibles sur ce site pour le moment.	現在、このサイトではボイスルームを利用できません。
 Alle Mitglieder kommen hinein. Wer den Club verlässt, verliert den Zugang.	All members can join. Anyone who leaves the club loses access.	Tous les membres peuvent entrer. Qui quitte le club perd l’accès.	メンバー全員が参加できます。クラブを退会するとアクセスできなくなります。
 Wer schon mit einem Sprachraum verbunden ist, bekommt neue Zugänge erst beim nächsten Verbinden.	If you’re already connected to a voice room, new access applies the next time you connect.	Si tu es déjà connecté à un salon vocal, les nouveaux accès s’appliquent à la prochaine connexion.	すでにボイスルームに接続している場合、新しいアクセス権は次回の接続から有効になります。
@@ -21,11 +18,10 @@ alle Mitglieder	all members	tous les membres	全メンバー
 Raumname	Room name	Nom du salon	ルーム名
 Neuer Raum	New room	Nouveau salon	新しいルーム
 Sprechen dürfen	Who can speak	Qui peut parler	発言できる人
-➕ Anlegen	➕ Create	➕ Créer	➕ 作成
 Raum entfernen?	Remove room?	Retirer le salon ?	ルームを削除しますか？
-🎙 Sprachraum zum Event eingeschaltet.	🎙 Voice room for the event turned on.	🎙 Salon vocal de l’événement activé.	🎙 イベント用ボイスルームをオンにしました。
+Sprachraum zum Event eingeschaltet.	Voice room for the event turned on.	Salon vocal de l’événement activé.	イベント用ボイスルームをオンにしました。
 Sprachraum zum Event ausgeschaltet.	Voice room for the event turned off.	Salon vocal de l’événement désactivé.	イベント用ボイスルームをオフにしました。
-🎙 Sprachraum eingeschaltet.	🎙 Voice room turned on.	🎙 Salon vocal activé.	🎙 ボイスルームをオンにしました。
+Sprachraum eingeschaltet.	Voice room turned on.	Salon vocal activé.	ボイスルームをオンにしました。
 Sprachraum ausgeschaltet.	Voice room turned off.	Salon vocal désactivé.	ボイスルームをオフにしました。
 Raum gespeichert.	Room saved.	Salon enregistré.	ルームを保存しました。
 Raum angelegt.	Room created.	Salon créé.	ルームを作成しました。
