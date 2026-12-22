@@ -70,7 +70,7 @@ const MKT_REPORT_REASONS = ['broken' => 'Funktioniert nicht', 'malicious' => 'Sc
 const MKT_REPORT_KINDS = ['plugin', 'widget', 'theme', 'automation', 'scene', 'discord-layout', 'asset'];
 const MKT_STATUS = ['pending' => 'wartet auf Prüfung', 'approved' => 'freigegeben', 'rejected' => 'abgelehnt', 'hidden' => 'gesperrt (Meldungen)'];
 /** 18+ hat im Marktplatz keinen Platz (es gibt hier kein 18+-Tor) – solche Pakete werden abgelehnt */
-const MKT_ADULT_RE = '/(\bnsfw\b|18\s*\+|\badult\b|\bporn|\blewd\b|\bhentai\b|\bsex(?:ual|y)?\b|\bnude\b|\blovense\b|\bbuttplug\b|\bintiface\b|oscgoesbrrr|(^|[\s\/])ogb\/|\btoy(?:s|bridge)?\b|)/iu';
+const MKT_ADULT_RE = '/(\bnsfw\b|18\s*\+|\badult\b|\bporn|\blewd\b|\bhentai\b|\bsex(?:ual|y)?\b|\bnude\b|\blovense\b|\bbuttplug\b|\bintiface\b|oscgoesbrrr|(^|[\s\/])ogb\/|\btoy(?:s|bridge)?\b|🔞)/iu';
 
 require_once __DIR__ . '/mklayout.php';
 

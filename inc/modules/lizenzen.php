@@ -18,7 +18,7 @@ const LZ_KINDS = [
     'nurgelesen' => ['📖', 'Nur gelesen', 'Hier wurde nur gelesen (Beschreibungen, Quelltext zur Orientierung) – kein Code und keine Daten übernommen.'],
 ];
 /** Wörter, die in einem öffentlichen Eintrag nie vorkommen dürfen (zweite Sicherung neben `adult`) */
-const LZ_ADULT_RE = '~nsfw|18\s*\+|ghost18|strip|darkroom||porn|erotik|\badult\b|redgifs~iu';
+const LZ_ADULT_RE = '~nsfw|18\s*\+|ghost18|strip|darkroom|🔞|porn|erotik|\badult\b|redgifs~iu';
 
 function lz_load(?string $file = null): array {
     $raw = @file_get_contents($file ?? dirname(__DIR__) . '/data/third-party.json');

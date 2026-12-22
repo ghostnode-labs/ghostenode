@@ -328,7 +328,7 @@ function st_mail(string $to, string $text, ?callable $send = null): bool {
     $to = trim($to);
     if (!filter_var($to, FILTER_VALIDATE_EMAIL) || preg_match('/[\r\n]/', $to)) return false;
     $host = preg_replace('/[^a-z0-9.\-]/', '', strtolower(parse_url(me_site(), PHP_URL_HOST) ?: 'ghostnode-labs.dev'));
-    $subj = '=?UTF-8?B?' . base64_encode((strpos($text, '⚠') !== false ? 'Störung' : 'Wieder da') . ' – GhostNode-Status') . '?=';
+    $subj = '=?UTF-8?B?' . base64_encode((strpos($text, '⚠') !== false ? '⚠ Störung' : '✅ Wieder da') . ' – GhostNode-Status') . '?=';
     $body = str_replace(['**'], '', $text) . "\n\n– Diese Nachricht kommt von der Status-Seite (Admin → System → Aufgaben → Status-Webhook/E-Mail).\n";
     $hdr = "From: GhostNode Status <noreply@" . $host . ">\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\nAuto-Submitted: auto-generated";
     return $send ? (bool)$send($to, $subj, $body, $hdr) : @mail($to, $subj, $body, $hdr);
@@ -341,7 +341,7 @@ function st_task(?callable $fetch = null, ?callable $notify = null, ?callable $s
     $mail = trim(setting('status_email', ''));
     if ($changes && ($hook !== '' || $notify || $mail !== '')) {
         require_once APP_ROOT . '/inc/modules/me.php';
-        $txt = implode("\n", array_map(fn($c) => ($c[2] ? '**' . $c[1] . '** läuft wieder.' : '**' . $c[1] . '** ist gestört (' . $c[3] . ').'), $changes)) . "\nStatus: " . me_site() . '/status.php';
+        $txt = implode("\n", array_map(fn($c) => ($c[2] ? '✅ **' . $c[1] . '** läuft wieder.' : '⚠ **' . $c[1] . '** ist gestört (' . $c[3] . ').'), $changes)) . "\nStatus: " . me_site() . '/status.php';
         if ($mail !== '') st_mail($mail, $txt, $send);
         if ($notify) $notify($txt);
         elseif ($hook !== '') { me_hook_send($hook, $txt, [], setting('status_webhook_secret', '')); }

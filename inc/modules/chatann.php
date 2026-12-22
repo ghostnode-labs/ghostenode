@@ -22,7 +22,7 @@ const CA_KINDS = ['release' => ['🚀', 'Neue Releases'], 'event' => ['📅', 'K
 const CA_SEEN_MAX = 400;       // gemerkte Einträge je Art
 const CA_SPOOL_MAX = 40;       // so viele offene Aufträge höchstens (holt der Server nicht ab, wird nichts nachgelegt)
 const CA_MAX_PER_RUN = 5;      // Obergrenze der Einstellung „je Art und Lauf“
-const CA_ADULT_RX = '/|\b18\s*\+|\bnsfw\b|\bnsfl\b|\bnude|\bnackt|\blewd|\bporn|\bhentai|\bexplicit\b|\berotik|\bfetisch|\bfetish|\bkink|\bxxx\b|\br18\b|\badult\b|\bdaten18\b|\bghoststrip|\bdarkroom|\bsexuell|\*\*\*/iu';
+const CA_ADULT_RX = '/🔞|\b18\s*\+|\bnsfw\b|\bnsfl\b|\bnude|\bnackt|\blewd|\bporn|\bhentai|\bexplicit\b|\berotik|\bfetisch|\bfetish|\bkink|\bxxx\b|\br18\b|\badult\b|\bdaten18\b|\bghoststrip|\bdarkroom|\bsexuell|\*\*\*/iu';
 
 function ca_spool_dir(): string { return defined('CA_SPOOL') ? (string)CA_SPOOL : '/var/lib/ghostnode/chatann-spool'; }
 function ca_rooms_file(): string { return defined('CA_ROOMS_FILE') ? (string)CA_ROOMS_FILE : '/var/lib/ghostnode/matrix-raeume.json'; }
@@ -140,9 +140,9 @@ function ca_collect_event(?callable $fetch = null): array {
         $club = (string)($e['club']['name'] ?? '');
         if (ca_text_adult((string)$e['title'] . ' ' . $club . ' ' . (string)$e['place'] . ' ' . (string)$e['descr'])) continue;
         $starts = (int)$e['starts'];
-        $lines = ['' . $wd[(int)date('w', $starts)] . ', ' . date('d.m.Y · H:i', $starts) . ' Uhr'];
-        if (trim((string)$e['place']) !== '') $lines[] = '' . ca_clip((string)$e['place'], 80);
-        if ($club !== '') $lines[] = '' . ca_clip($club, 60);
+        $lines = ['🗓 ' . $wd[(int)date('w', $starts)] . ', ' . date('d.m.Y · H:i', $starts) . ' Uhr'];
+        if (trim((string)$e['place']) !== '') $lines[] = '📍 ' . ca_clip((string)$e['place'], 80);
+        if ($club !== '') $lines[] = '👥 ' . ca_clip($club, 60);
         $out[] = ['ref' => 'event:' . (int)$e['id'], 'ts' => $starts, 'max_age' => 0, 'msg' => ca_message('📅', ca_clip((string)$e['title'], 100), $lines, ca_site() . '/events.php')];
     }
     return $out;
@@ -261,7 +261,7 @@ function ca_save(array $in, ?array $actor, ?callable $fetch = null): string {
     $room = is_string($in['room'] ?? null) ? trim($in['room']) : '';
     $want = []; foreach (array_keys(CA_KINDS) as $k) $want[$k] = is_array($in['kind'] ?? null) && ($in['kind'][$k] ?? '') === '1';
     $max = is_string($in['max'] ?? null) && preg_match('/^[1-5]$/', $in['max']) ? (int)$in['max'] : 2;
-    if ($room !== '' && !ca_room_ok($room)) throw new InvalidArgumentException('Dieser Raum ist nicht wählbar (nur normale GhostChat-Räume, nie 18+).');
+    if ($room !== '' && !ca_room_ok($room)) throw new InvalidArgumentException('Dieser Raum ist nicht wählbar (nur normale GhostChat-Räume, nie 🔞).');
     if ($room === '') $want = array_fill_keys(array_keys(CA_KINDS), false);
     $was = ca_cfg();
     foreach ($want as $k => $on) {

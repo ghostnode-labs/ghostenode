@@ -480,7 +480,7 @@ function me_hooks_run(): string {
         $rel = array_values(array_filter(cl_fetch(), fn($r) => !$r['pre']));
         $last = setting('me_hook_release', '');
         if ($rel && $last === '') set_setting('me_hook_release', $rel[0]['v']);   // erster Lauf: nichts Altes schicken
-        elseif ($rel && version_compare($rel[0]['v'], $last, '>')) { $msgs['release'][] = '**VRC Nexus ' . cl_ver($rel[0]['v']) . '** ist erschienen: ' . me_site() . '/changelog.php'; set_setting('me_hook_release', $rel[0]['v']); }
+        elseif ($rel && version_compare($rel[0]['v'], $last, '>')) { $msgs['release'][] = '📦 **VRC Nexus ' . cl_ver($rel[0]['v']) . '** ist erschienen: ' . me_site() . '/changelog.php'; set_setting('me_hook_release', $rel[0]['v']); }
     } catch (Throwable $e) { /* egal */ }
     try {
         require_once APP_ROOT . '/inc/modules/calendar.php';
@@ -488,7 +488,7 @@ function me_hooks_run(): string {
         $now = new DateTimeImmutable('now');
         foreach (cal_items($now, $now->modify('+1 day'), false, ['events']) as $it) {
             $ts = strtotime((string)($it['start'] ?? $it['start_at'] ?? '')) ?: 0; $key = md5(($it['title'] ?? '') . '|' . $ts);
-            if ($ts > time() && $ts - time() <= 3600 && !in_array($key, $sent, true)) { $msgs['event'][] = '**' . ($it['title'] ?? 'Termin') . '** beginnt um ' . date('H:i', $ts) . ' Uhr'; $sent[] = $key; }
+            if ($ts > time() && $ts - time() <= 3600 && !in_array($key, $sent, true)) { $msgs['event'][] = '📅 **' . ($it['title'] ?? 'Termin') . '** beginnt um ' . date('H:i', $ts) . ' Uhr'; $sent[] = $key; }
         }
         set_setting('me_hook_events', json_encode(array_slice($sent, -200)));
     } catch (Throwable $e) { /* egal */ }
