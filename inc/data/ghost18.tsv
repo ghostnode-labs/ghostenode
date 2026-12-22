@@ -123,17 +123,17 @@ Auf einem anderen Gerät wurde mit einem anderen Salz gespeichert – bitte sper
 Anfrage abgelehnt – bitte die Seite neu laden.	Request rejected – please reload the page.	Requête refusée – recharge la page.	リクエストが拒否されました – ページを再読み込みしてください。
 Tresor verwalten (Export, Löschen)	Manage vault (export, delete)	Gérer le coffre (export, suppression)	金庫の管理（エクスポート、削除）
 Ungültige VRChat-ID: 	Invalid VRChat ID: 	ID VRChat invalide : 	無効な VRChat ID：
-⏹ ALLES STOPPEN	⏹ STOP EVERYTHING	⏹ TOUT ARRÊTER	⏹ すべて停止
+ALLES STOPPEN	STOP EVERYTHING	TOUT ARRÊTER	すべて停止
 ALLES STOPPEN	STOP EVERYTHING	TOUT ARRÊTER	すべて停止
 Nicht verbunden	Not connected	Non connecté	未接続
-🔌 Verbinden	🔌 Connect	🔌 Connecter	🔌 接続
-⏏ Trennen	⏏ Disconnect	⏏ Déconnecter	⏏ 切断
-🔍 Geräte suchen	🔍 Search devices	🔍 Chercher des appareils	🔍 デバイスを検索
-⏹ Suche beenden	⏹ Stop search	⏹ Arrêter la recherche	⏹ 検索を終了
+Verbinden	Connect	Connecter	接続
+Trennen	Disconnect	Déconnecter	切断
+Geräte suchen	Search devices	Chercher des appareils	デバイスを検索
+Suche beenden	Stop search	Arrêter la recherche	検索を終了
 Test-Modus (ohne Gerät)	Test mode (no device)	Mode test (sans appareil)	テストモード（デバイスなし）
 Höchststärke	Maximum strength	Intensité maximale	最大強度
 Spielzeug-Steuerung	Toy control	Contrôle des jouets	トイ操作
-❓ Verbindung klappt nicht?	❓ Connection not working?	❓ La connexion ne marche pas ?	❓ 接続できない？
+Verbindung klappt nicht?	Connection not working?	La connexion ne marche pas ?	接続できない？
 Noch keine Geräte – erst verbinden, dann suchen.	No devices yet – connect first, then search.	Pas encore d’appareils – connecte-toi d’abord, puis cherche.	まだデバイスがありません – まず接続してから検索してください。
 Keine Geräte – „Geräte suchen“ drücken oder in Intiface verbinden.	No devices – press “Search devices” or connect them in Intiface.	Aucun appareil – appuie sur « Chercher des appareils » ou connecte-les dans Intiface.	デバイスなし –「デバイスを検索」を押すか Intiface で接続してください。
 Verbindung	Connection	Connexion	接続
@@ -141,15 +141,15 @@ Auf Spielzeug-Seiten automatisch verbinden	Connect automatically on toy pages	Se
 Nur die eigene Maschine (127.0.0.1 / localhost) ist erlaubt. Standard bei Intiface: 12345.	Only your own machine (127.0.0.1 / localhost) is allowed. Intiface default: 12345.	Seule ta propre machine (127.0.0.1 / localhost) est autorisée. Par défaut dans Intiface : 12345.	自分のマシン（127.0.0.1 / localhost）のみ許可されます。Intiface の標準：12345。
 Grenze aus der 18+-Zentrale:	Limit from the 18+ hub:	Limite de la centrale 18+ :	18+ センターの上限：
 Gilt für alle Geräte, Muster und Quellen. Der Regler oben kann sie für diese Seite nur weiter senken.	Applies to all devices, patterns and sources. The slider above can only lower it further for this page.	S’applique à tous les appareils, motifs et sources. Le curseur ci-dessus peut seulement l’abaisser pour cette page.	すべてのデバイス・パターン・ソースに適用されます。上のスライダーはこのページでさらに下げることしかできません。
-🧭 In der Zentrale ändern	🧭 Change in the hub	🧭 Modifier dans la centrale	🧭 センターで変更
+In der Zentrale ändern	Change in the hub	Modifier dans la centrale	センターで変更
 Muster	Patterns	Motifs	パターン
 Nichts läuft.	Nothing is playing.	Rien ne tourne.	再生中のものはありません。
 Stärke	Strength	Intensité	強さ
 Dauer (0 = endlos)	Duration (0 = endless)	Durée (0 = sans fin)	時間（0 = 無制限）
-🎲 Würfel	🎲 Dice	🎲 Dés	🎲 サイコロ
-🎰 Roulette	🎰 Roulette	🎰 Roulette	🎰 ルーレット
-🎯 Edging-Spiel	🎯 Edging game	🎯 Jeu d’edging	🎯 エッジングゲーム
-✋ Halt!	✋ Hold!	✋ Stop !	✋ ストップ！
+Würfel	Dice	Dés	サイコロ
+Roulette	Roulette	Roulette	ルーレット
+Edging-Spiel	Edging game	Jeu d’edging	エッジングゲーム
+Halt!	Hold!	Stop !	ストップ！
 Würfel: zufällige Stärke und Dauer · Roulette: ein zufälliges Gerät · Edging: die Stärke steigt – rechtzeitig „Halt!“ gibt Punkte, über die verdeckte Grenze kostet die Runde.	Dice: random strength and duration · Roulette: one random device · Edging: strength rises – “Hold!” in time scores points, going past the hidden limit loses the round.	Dés : intensité et durée aléatoires · Roulette : un appareil au hasard · Edging : l’intensité monte – « Stop ! » à temps donne des points, dépasser la limite cachée fait perdre la manche.	サイコロ：ランダムな強さと時間 · ルーレット：ランダムなデバイス · エッジング：強さが上がる – 間に合って「ストップ！」で得点、隠れた上限を超えるとラウンド負け。
 Zeitleiste	Timeline	Chronologie	タイムライン
 In Schleife	Loop	En boucle	ループ
@@ -160,7 +160,7 @@ Stärke (%)	Strength (%)	Intensité (%)	強さ（%）
 Muster-Code	Pattern code	Code du motif	パターンコード
 ▶ Abspielen	▶ Play	▶ Lire	▶ 再生
 ■ Anhalten	■ Pause	■ Arrêter	■ 停止
-🔐 In den Tresor	🔐 To the vault	🔐 Dans le coffre	🔐 金庫へ
+In den Tresor	To the vault	Dans le coffre	金庫へ
 Muster-Mixer	Pattern mixer	Mélangeur de motifs	パターンミキサー
 Muster A	Pattern A	Motif A	パターン A
 Muster B	Pattern B	Motif B	パターン B
@@ -176,11 +176,11 @@ Länge (s)	Length (s)	Longueur (s)	長さ（秒）
 linear	linear	linéaire	リニア
 weich	smooth	doux	なめらか
 Erzeugen:	Generate:	Générer :	生成：
-〰 Welle	〰 Wave	〰 Vague	〰 ウェーブ
-📈 Rampe	📈 Ramp	📈 Rampe	📈 ランプ
-💥 Puls	💥 Pulse	💥 Pulsation	💥 パルス
-📶 Treppe	📶 Stairs	📶 Escalier	📶 階段
-🧹 Leeren	🧹 Clear	🧹 Vider	🧹 クリア
+Welle	Wave	Vague	ウェーブ
+Rampe	Ramp	Rampe	ランプ
+Puls	Pulse	Pulsation	パルス
+Treppe	Stairs	Escalier	階段
+Leeren	Clear	Vider	クリア
 Funscript abspielen	Play funscript	Lire un funscript	Funscript を再生
 Datei (.funscript)	File (.funscript)	Fichier (.funscript)	ファイル（.funscript）
 Die Datei bleibt auf deinem Gerät – sie wird nur im Browser gelesen, nie hochgeladen.	The file stays on your device – it is only read in the browser, never uploaded.	Le fichier reste sur ton appareil – il est seulement lu dans le navigateur, jamais envoyé.	ファイルはあなたのデバイスに残ります – ブラウザで読み込むだけで、アップロードはされません。
@@ -188,16 +188,16 @@ Versatz (ms)	Offset (ms)	Décalage (ms)	オフセット（ms）
 Vibration aus der Hub-Geschwindigkeit	Vibration from stroke speed	Vibration selon la vitesse de course	ストローク速度から振動
 Aufnahme → Muster	Recording → pattern	Enregistrement → motif	録音 → パターン
 Stärke von Hand	Manual strength	Intensité à la main	手動の強さ
-⏹ Aufnahme beenden	⏹ Stop recording	⏹ Arrêter l’enregistrement	⏹ 録音終了
+Aufnahme beenden	Stop recording	Arrêter l’enregistrement	録音終了
 Der Regler steuert die Geräte direkt; während der Aufnahme wird der Verlauf (höchstens 10 Minuten, 60 Punkte) zu einem Muster.	The slider drives the devices directly; while recording, the curve (at most 10 minutes, 60 points) becomes a pattern.	Le curseur pilote directement les appareils ; pendant l’enregistrement, la courbe (10 minutes, 60 points au plus) devient un motif.	スライダーでデバイスを直接操作します。録音中の推移（最大 10 分・60 ポイント）がパターンになります。
 Test-Modus	Test mode	Mode test	テストモード
 Virtuelles Spielzeug statt echter Geräte: Vibration (2 Motoren), Hub und Rotation. Die Anzeige erscheint oben in der Steuerleiste.	Virtual toy instead of real devices: vibration (2 motors), stroke and rotation. The display appears in the control bar at the top.	Jouet virtuel au lieu d’appareils réels : vibration (2 moteurs), course et rotation. L’affichage apparaît dans la barre de contrôle en haut.	実機の代わりに仮想トイ：振動（モーター 2 個）、ストローク、回転。表示は上の操作バーに出ます。
 Alle Grenzen gelten genauso (Höchststärke, Stopp, Totmann). Für den Test-Modus reicht die Einwilligung dieser Funktion.	All limits apply the same way (maximum strength, stop, dead man’s switch). Test mode only needs consent for this feature.	Toutes les limites s’appliquent de la même façon (intensité maximale, arrêt, homme mort). Le mode test n’exige que le consentement de cette fonction.	すべての制限は同様に適用されます（最大強度、停止、デッドマン）。テストモードにはこの機能の同意だけで足ります。
-🧪 Test-Modus starten	🧪 Start test mode	🧪 Lancer le mode test	🧪 テストモード開始
+Test-Modus starten	Start test mode	Lancer le mode test	テストモード開始
 Muster-Packs	Pattern packs	Packs de motifs	パターンパック
 Ein Pack ist eine Datei mit Muster-Codes. Export und Import passieren nur in deinem Browser; beim Import wird jedes Muster geprüft.	A pack is a file with pattern codes. Export and import happen only in your browser; every pattern is checked on import.	Un pack est un fichier de codes de motifs. Export et import se font uniquement dans ton navigateur ; chaque motif est vérifié à l’import.	パックはパターンコードのファイルです。エクスポートとインポートはブラウザ内だけで行われ、インポート時に各パターンを検査します。
 Name des Packs	Pack name	Nom du pack	パック名
-⬇ Eigene Muster exportieren	⬇ Export own patterns	⬇ Exporter mes motifs	⬇ 自分のパターンをエクスポート
+Eigene Muster exportieren	Export own patterns	Exporter mes motifs	自分のパターンをエクスポート
 Pack importieren	Import pack	Importer un pack	パックをインポート
 Geräte-Liste	Device list	Liste des appareils	デバイス一覧
 Alle Geräte, die in diesem Tab verbunden waren, mit ihren Funktionen – nur lokal, als Datei exportierbar.	All devices connected in this tab, with their features – local only, exportable as a file.	Tous les appareils connectés dans cet onglet, avec leurs fonctions – en local uniquement, exportable en fichier.	このタブで接続したすべてのデバイスと機能 – ローカルのみ、ファイルとしてエクスポート可能。
@@ -206,11 +206,11 @@ Hub	Stroke	Course	ストローク
 Rotation	Rotation	Rotation	回転
 Sensoren	Sensors	Capteurs	センサー
 Noch keine.	None yet.	Aucun pour l’instant.	まだありません。
-⬇ Liste exportieren	⬇ Export list	⬇ Exporter la liste	⬇ 一覧をエクスポート
+Liste exportieren	Export list	Exporter la liste	一覧をエクスポート
 Spielzeug-Grenze	Toy limit	Limite des jouets	トイの上限
 Höchststärke (%)	Maximum strength (%)	Intensité maximale (%)	最大強度（%）
 Gilt im Browser für alle Geräte und Quellen; jede Spielzeug-Seite kann sie nur weiter senken. Laufende Seiten übernehmen sie mit dem nächsten Herzschlag.	Applies in the browser to all devices and sources; every toy page can only lower it further. Open pages pick it up with the next heartbeat.	S’applique dans le navigateur à tous les appareils et sources ; chaque page jouets peut seulement l’abaisser. Les pages ouvertes la reprennent au prochain battement.	ブラウザ内のすべてのデバイスとソースに適用されます。各トイページはさらに下げることしかできません。開いているページは次のハートビートで反映します。
-⚠ Not-Aus aktiv – Spielzeug ist gesperrt, bis er aufgehoben ist.	⚠ Emergency stop active – toys are locked until it is lifted.	⚠ Arrêt d’urgence actif – jouets bloqués jusqu’à sa levée.	⚠ 緊急停止中 – 解除されるまでトイはロックされます。
+Not-Aus aktiv – Spielzeug ist gesperrt, bis er aufgehoben ist.	Emergency stop active – toys are locked until it is lifted.	Arrêt d’urgence actif – jouets bloqués jusqu’à sa levée.	緊急停止中 – 解除されるまでトイはロックされます。
 Spielzeug-Einstellungen gespeichert.	Toy settings saved.	Réglages des jouets enregistrés.	トイの設定を保存しました。
 Alles gestoppt.	Everything stopped.	Tout est arrêté.	すべて停止しました。
 Nur ALLES STOPPEN – Einwilligung fehlt	Only STOP EVERYTHING – consent missing	Seulement TOUT ARRÊTER – consentement manquant	「すべて停止」のみ – 同意がありません
@@ -225,7 +225,7 @@ Eintrag hinzugefügt – zum Behalten „Verschlüsselt speichern“.	Entry adde
 + Muster	+ Pattern	+ Motif	+ パターン
 Eigene Muster	Own patterns	Mes motifs	自分のパターン
 ■ Gerät stoppen	■ Stop device	■ Arrêter l’appareil	■ デバイスを停止
-🔋 Akku	🔋 Battery	🔋 Batterie	🔋 バッテリー
+Akku	Battery	Batterie	バッテリー
 im Uhrzeigersinn	clockwise	sens horaire	時計回り
 // E3: Ghost18Profil, Kinks, Teilen, Abgleich, Paar, Vorlagen, Sammlung
 Kinks	Kinks	Kinks	キンク
@@ -395,7 +395,7 @@ Notiz (freiwillig)	Note (optional)	Note (facultative)	メモ（任意）
 Bilder zeigen	Show images	Afficher les images	画像を表示
 Bilder verbergen	Hide images	Masquer les images	画像を隠す
 Hinweis & Regeln	Notice & rules	Remarques & règles	注意とルール
-📜 Regeln 18+	📜 18+ rules	📜 Règles 18+	📜 18+ ルール
+Regeln 18+	18+ rules	Règles 18+	18+ ルール
 Blättern	Browse pages	Parcourir	ページ送り
 Zum Anfang	Back to start	Retour au début	先頭へ
 Ältere Beiträge	Older posts	Publications plus anciennes	以前の投稿

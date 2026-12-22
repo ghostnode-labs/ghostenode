@@ -1,8 +1,8 @@
 /* GhostNode – 8.1 Mehrsprachig: Deutsch (Original), English, Français, 日本語.
  * Übersetzt bekannte Texte (assets/js/site-dict.js) direkt im DOM – auch später nachgeladene. Inhalte von Leuten (Namen, Posts, Notizen) bleiben, wie sie sind.
- * Sprache: Flaggen-Menü unten links; Standard = Browsersprache (wenn vorhanden), sonst Deutsch. Gemerkt im Browser (localStorage „gnLang“). */
+ * Sprache: Menü mit Kürzel unten links; Standard = Browsersprache (wenn vorhanden), sonst Deutsch. Gemerkt im Browser (localStorage „gnLang“). */
 (function () {
-    const LANGS = { de: ['Deutsch', 'de-DE', '🇩🇪'], en: ['English', 'en-GB', '🇬🇧'], fr: ['Français', 'fr-FR', '🇫🇷'], ja: ['日本語', 'ja-JP', '🇯🇵'] };
+    const LANGS = { de: ['Deutsch', 'de-DE', 'DE'], en: ['English', 'en-GB', 'EN'], fr: ['Français', 'fr-FR', 'FR'], ja: ['日本語', 'ja-JP', 'JP'] };
     const sys = () => { for (const l of [].concat(navigator.languages || [], navigator.language || [])) { const k = String(l).slice(0, 2).toLowerCase(); if (LANGS[k]) return k; } return 'de'; };
     let lang = 'de';
     try { const l = localStorage.getItem('gnLang'); lang = LANGS[l] ? l : sys(); } catch (e) { lang = sys(); }
@@ -21,28 +21,6 @@
         if (depth < 2 && core.includes(' · ')) { let hit = false; const parts = core.split(' · ').map(p => { const x = tr(p, depth + 1); if (x !== null) hit = true; return x === null ? p : x; }); if (hit) return h + parts.join(' · ') + tl; }
         return null;
     }
-    // Beschriftung hinter einem Seitenbild (früher Emoji): Einträge, die im Wörterbuch noch mit Emoji stehen, ohne das Emoji finden.
-    // Nur Text direkt neben einem <img class="gn-pi">; haben zwei Einträge denselben Rest, aber verschiedene Übersetzungen, gilt keiner.
-    const BARE = new WeakMap(), PIC = /\p{Extended_Pictographic}/u;
-    function bare(d) {
-        let b = BARE.get(d);
-        if (!b) {
-            b = Object.create(null);
-            for (const k of Object.keys(d)) {
-                const h = (k.match(HEAD) || [''])[0], r = k.slice(h.length); if (!r || !PIC.test(h)) continue;
-                const v = String(d[k]).replace(HEAD, ''); b[r] = r in b && b[r] !== v ? null : v;
-            }
-            BARE.set(d, b);
-        }
-        return b;
-    }
-    const isPic = el => !!el && el.matches('img.gn-pi, img.gn-wolf, picture.gn-wolf-pic');
-    function besidePic(n) {
-        const p = n.previousElementSibling; if (p) return isPic(p) || (!p.textContent.trim() && isPic(p.lastElementChild));
-        const q = n.parentElement && n.parentElement.previousElementSibling;   // <span>Bild</span><b>Text</b>
-        return !!q && !q.textContent.trim() && isPic(q.matches('img, picture') ? q : q.lastElementChild);
-    }
-    const trPic = n => { const d = D(), t = n.nodeValue.trim().replace(/\s+/g, ' '); return d && t && besidePic(n) ? bare(d)[t] ?? null : null; };
     window.gnT = s => (lang === 'de' ? s : tr(s) || s);
     const ORIG = new WeakMap(), ATTR = ['placeholder', 'title', 'aria-label', 'alt'];
     function doText(n) {
@@ -50,7 +28,7 @@
         let o = ORIG.get(n);
         if (o === undefined || (n.nodeValue !== o && n.nodeValue !== n.__tr)) { o = n.nodeValue; ORIG.set(n, o); }
         if (lang === 'de') { if (n.nodeValue !== o) n.nodeValue = o; return; }
-        const x = tr(o) ?? trPic(n);
+        const x = tr(o);
         if (x === null) { if (n.nodeValue !== o) n.nodeValue = o; return; }
         const v = o.replace(o.trim(), x); n.__tr = v; if (n.nodeValue !== v) n.nodeValue = v;
     }
@@ -95,13 +73,16 @@
             box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.l) { set(b.dataset.l); return; } box.classList.toggle('open'); });
             document.addEventListener('click', e => { if (box && !box.contains(e.target)) box.classList.remove('open'); });
         }
-        box.innerHTML = '<button type="button" class="gn-lang-btn" aria-haspopup="true" title="Sprache / Language">' + LANGS[lang][2] + ' <span>' + lang.toUpperCase() + '</span></button><div class="gn-lang-menu" role="menu">'
-            + Object.entries(LANGS).map(([k, v]) => '<button type="button" role="menuitem" data-l="' + k + '"' + (k === lang ? ' class="on"' : '') + '>' + v[2] + ' ' + v[0] + '</button>').join('') + '</div>';
+        box.innerHTML = '<button type="button" class="gn-lang-btn" aria-haspopup="true" title="Sprache / Language" aria-label="Sprache / Language: ' + LANGS[lang][0] + '">' + LANGS[lang][2] + '</button><div class="gn-lang-menu" role="menu">'
+            + Object.entries(LANGS).map(([k, v]) => '<button type="button" role="menuitem" data-l="' + k + '"' + (k === lang ? ' class="on"' : '') + '>' + '<b aria-hidden="true">' + v[2] + '</b> ' + v[0] + '</button>').join('') + '</div>';
     }
     function set(l) { if (!LANGS[l]) return; lang = l; try { localStorage.setItem('gnLang', l); } catch (e) { /* egal */ } document.documentElement.lang = l; walk(document.body); corner(); }
+    // ältere Community-Übersetzungen tragen noch ein führendes Bildzeichen im Schlüssel – die Oberfläche hat keines mehr
+    const LEAD = /^(?:(?![©®™])\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|\uFE0F|\u200D)+\s*/u;
+    const plain = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k.replace(LEAD, ''), LEAD.test(k) ? String(v).replace(LEAD, '') : v]));
     function start() {
         const X = window.SiteDictExtra;   // freigegebene Community-Übersetzungen gehen vor
-        if (X && window.SiteDict) for (const l of Object.keys(X)) window.SiteDict[l] = Object.assign({}, window.SiteDict[l] || {}, X[l]);
+        if (X && window.SiteDict) for (const l of Object.keys(X)) window.SiteDict[l] = Object.assign({}, window.SiteDict[l] || {}, plain(X[l]));
         const css = document.createElement('style');
         css.textContent = '.gn-lang{position:fixed;left:12px;bottom:12px;z-index:9000;font-size:.82rem}.gn-lang-btn{background:var(--panel-bg,#0b121b);color:var(--text-main,#e2e8f0);border:1px solid var(--border-color,#2a3a4a);padding:5px 9px;border-radius:16px;cursor:pointer}'
             + '.gn-lang.in-nav{position:relative;left:auto;bottom:auto;z-index:60;display:inline-flex;align-items:center;flex:0 0 auto;margin:0 6px}.gn-lang .gn-lang-btn{white-space:nowrap}.gn-nav:has(.gn-lang) .gn-search input{width:150px}.gn-lang.in-nav .gn-lang-btn{border-radius:4px;padding:4px 9px;font-size:.78rem}.gn-lang.in-nav .gn-lang-menu{bottom:auto;top:calc(100% + 6px);left:auto;right:0}'

@@ -1,5 +1,5 @@
 // GhostCommunity Etappe 2 – Chaträume im Browser (assets/js/community-rooms.js) – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch
-Server, Kanäle, Rollen und Moderation – Text-Kanäle im Browser, 🔒 verschlüsselte Kanäle nur in der App.	Servers, channels, roles and moderation – text channels in the browser, 🔒 encrypted channels only in the app.	Serveurs, canaux, rôles et modération – canaux texte dans le navigateur, canaux 🔒 chiffrés uniquement dans l'application.	サーバー、チャンネル、ロール、モデレーション – テキストチャンネルはブラウザで、🔒暗号化チャンネルはアプリのみ。
+Server, Kanäle, Rollen und Moderation – Text-Kanäle im Browser, verschlüsselte Kanäle nur in der App.	Servers, channels, roles and moderation – text channels in the browser, encrypted channels only in the app.	Serveurs, canaux, rôles et modération – canaux texte dans le navigateur, canaux chiffrés uniquement dans l'application.	サーバー、チャンネル、ロール、モデレーション – テキストチャンネルはブラウザで、暗号化チャンネルはアプリのみ。
 Details und Verwaltung	Details and administration	Détails et administration	詳細と管理
 ＋ Beitreten	＋ Join	＋ Rejoindre	＋ 参加
 ↻ Aktualisieren	↻ Refresh	↻ Actualiser	↻ 更新
@@ -7,7 +7,6 @@ Server verlassen	Leave server	Quitter le serveur	サーバーを退出
 Noch kein Server.	No server yet.	Pas encore de serveur.	サーバーはまだありません。
 Noch keine Kanäle.	No channels yet.	Pas encore de canaux.	チャンネルはまだありません。
 nur in der App	only in the app	uniquement dans l'application	アプリのみ
-🔒 nur in der App	🔒 only in the app	🔒 uniquement dans l'application	🔒 アプリのみ
 Einladungscode	Invitation code	Code d'invitation	招待コード
 Mit Code beitreten	Join with code	Rejoindre avec le code	コードで参加
 Öffentliche Räume suchen	Search public rooms	Rechercher des salons publics	公開ルームを検索
@@ -25,17 +24,15 @@ nur mit Einladung	invitation only	sur invitation uniquement	招待のみ
 nicht gelistet	not listed	non listé	一覧に載せない
 Ich übernehme die Verantwortung für Inhalte und Mitglieder-Daten meines Raums.	I take responsibility for the content and member data of my room.	J'assume la responsabilité du contenu et des données des membres de mon salon.	ルームのコンテンツとメンバーデータに責任を持ちます。
 Ein Raum ist ein eigener Server mit Kanälen, Rollen und Team. Keine 18+-Inhalte.	A room is its own server with channels, roles and a team. No 18+ content.	Un salon est un serveur à part avec canaux, rôles et équipe. Aucun contenu 18+.	ルームはチャンネル、ロール、チームを備えた独自のサーバーです。18歳以上向けコンテンツは不可。
-Wähle links einen Kanal. 🔒 verschlüsselte Kanäle gibt es nur in der App.	Pick a channel on the left. 🔒 encrypted channels exist only in the app.	Choisissez un canal à gauche. Les canaux 🔒 chiffrés n'existent que dans l'application.	左のチャンネルを選んでください。🔒暗号化チャンネルはアプリのみです。
-📣 Ankündigungs-Kanal	📣 Announcement channel	📣 Canal d'annonces	📣 お知らせチャンネル
+Wähle links einen Kanal. verschlüsselte Kanäle gibt es nur in der App.	Pick a channel on the left. encrypted channels exist only in the app.	Choisissez un canal à gauche. Les canaux chiffrés n'existent que dans l'application.	左のチャンネルを選んでください。暗号化チャンネルはアプリのみです。
+Ankündigungs-Kanal	Announcement channel	Canal d'annonces	お知らせチャンネル
 Noch keine Nachrichten.	No messages yet.	Pas encore de messages.	メッセージはまだありません。
 Ältere laden	Load older	Charger les plus anciens	以前のメッセージを読み込む
 Nachricht (nur Text)	Message (text only)	Message (texte uniquement)	メッセージ（テキストのみ）
 Du kannst hier nur lesen.	You can only read here.	Vous pouvez seulement lire ici.	ここでは閲覧のみ可能です。
-🗑 Löschen (Moderation)	🗑 Delete (moderation)	🗑 Supprimer (modération)	🗑 削除（モデレーション）
-🔇 Stumm	🔇 Mute	🔇 Rendre muet	🔇 ミュート
-🚪 Entfernen	🚪 Remove	🚪 Retirer	🚪 削除する
-⛔ Sperren	⛔ Ban	⛔ Bannir	⛔ 利用停止
-📌 Anheften	📌 Pin	📌 Épingler	📌 ピン留め
+Löschen (Moderation)	Delete (moderation)	Supprimer (modération)	削除（モデレーション）
+Stumm	Mute	Rendre muet	ミュート
+Anheften	Pin	Épingler	ピン留め
 Zurückgehaltene Nachrichten	Held messages	Messages retenus	保留中のメッセージ
 Auszeiten und Sperren	Timeouts and bans	Exclusions temporaires et bannissements	タイムアウトと利用停止
 Niemand.	Nobody.	Personne.	なし。
@@ -48,7 +45,7 @@ Setzen	Set	Définir	設定
 Keine Mitglieder sichtbar.	No members visible.	Aucun membre visible.	表示できるメンバーはいません。
 Text-Kanal	Text channel	Canal texte	テキストチャンネル
 Langsam-Modus (Sekunden)	Slow mode (seconds)	Mode lent (secondes)	スローモード（秒）
-🔒 verschlüsselte Kanäle legst du in der App an.	You create 🔒 encrypted channels in the app.	Vous créez les canaux 🔒 chiffrés dans l'application.	🔒暗号化チャンネルはアプリで作成します。
+verschlüsselte Kanäle legst du in der App an.	You create encrypted channels in the app.	Vous créez les canaux chiffrés dans l'application.	暗号化チャンネルはアプリで作成します。
 Einladung	Invitation	Invitation	招待
 Nutzungen	Uses	Utilisations	使用回数
 Tage	Days	Jours	日数
@@ -67,7 +64,7 @@ verbieten	deny	interdire	拒否
 Kein Zugriff – bitte neu anmelden.	Access denied. Please sign in again.	Accès refusé. Reconnecte-toi.	アクセスできません。もう一度ログインしてください。
 Serverfehler.	Server error.	Erreur du serveur.	サーバーエラーです。
 Den Server „{name}“ wirklich verlassen?	Are you sure you want to leave the server “{name}”?	Veux-tu vraiment quitter le serveur « {name} » ?	サーバー「{name}」から退出しますか？
-🔒 Verschlüsselte Kanäle gibt es nur in der App.	🔒 Encrypted channels are available only in the app.	🔒 Les canaux chiffrés sont disponibles uniquement dans l’application.	🔒 暗号化チャンネルはアプリでのみ利用できます。
+Verschlüsselte Kanäle gibt es nur in der App.	Encrypted channels are available only in the app.	Les canaux chiffrés sont disponibles uniquement dans l’application.	暗号化チャンネルはアプリでのみ利用できます。
 # Mitglieder	# members	# membres	メンバー#人
 Warum möchtest du beitreten? (mindestens 10 Zeichen)	Why would you like to join? (at least 10 characters)	Pourquoi souhaites-tu rejoindre ce salon ? (10 caractères minimum)	参加したい理由を教えてください（10文字以上）
 Langsam-Modus: # s zwischen Nachrichten	Slow mode: # s between messages	Mode lent : # s entre les messages	低速モード：メッセージの送信間隔は#秒です

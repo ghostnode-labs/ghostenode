@@ -130,26 +130,6 @@ require_once $root . '/inc/core/format.php';
 $note = format_text("# 🔔 Meins\n\n<h3>🔔 Zwei</h3>\n\n[spoiler=🔔 Drei]x[/spoiler]");
 t(substr_count($note, '🔔') === 3 && gn_heads($note) === $note, 'Überschriften aus Notizen (Markdown, HTML, BBCode) behalten ihr Emoji');
 
-// ---------- Übersetzung hinter einem Bild ----------
-$js = $tmp . '/i18n.js';
-file_put_contents($js, <<<'JS'
-const fs = require('fs'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2], 'utf8').replace("if (document.readyState", "window.__t = { tr, trPic }; if (1) {} else if (document.readyState");
-const el = (cls, text = '', prev = null, parent = null) => ({ cls, textContent: text, previousElementSibling: prev, parentElement: parent, lastElementChild: null, matches(s) { return !!cls && s.split(',').some(x => x.trim().endsWith('.' + cls) || x.trim() === cls); } });
-const node = (v, prev = null, parent = null) => ({ nodeValue: v, previousElementSibling: prev, parentElement: parent });
-const w = { SiteDict: { en: { '🔔 Hinweise': '🔔 Notices', '✓ Weg': '✓ gone', '🔒 Zu': '🔒 closed', '🚪 Zu': '🚪 shut', '← Zurück': '← Back' } } };
-vm.runInNewContext(src, { window: w, document: {}, navigator: { language: 'en' }, localStorage: { getItem: () => 'en' }, WeakMap, MutationObserver: class {}, NodeFilter: {} });
-const T = w.__t, pic = el('gn-pi'), out = [];
-const wrap = el('gi'); wrap.lastElementChild = pic;
-out.push(T.trPic(node(' Hinweise', pic)) === 'Notices', T.trPic(node('Hinweise', null, el('gt', 'Hinweise', wrap))) === 'Notices');
-out.push(T.tr('Hinweise') === null, T.trPic(node('Hinweise')) === null, T.trPic(node('Hinweise', el('b', 'Name'))) === null);
-out.push(T.trPic(node('Zu', pic)) === null, T.trPic(node('Zurück', pic)) === null, T.trPic(node('constructor', pic)) === null);
-console.log(out.map(Number).join(''));
-JS);
-$node = trim((string)shell_exec('command -v node'));
-if ($node === '') echo "übersprungen: node fehlt\n";
-else t(trim((string)shell_exec(escapeshellarg($node) . ' ' . escapeshellarg($js) . ' ' . escapeshellarg($root . '/assets/js/site-i18n.js') . ' 2>&1')) === '11111111', 'Übersetzung ohne Emoji nur direkt hinter einem Seitenbild, nie bei freiem Text oder doppeldeutigen Einträgen');
-
 // ---------- geschützte Bereiche verraten nichts ----------
 pages_sync();
 $guest = sitenav_html();
