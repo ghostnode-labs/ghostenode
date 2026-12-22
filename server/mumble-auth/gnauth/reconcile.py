@@ -144,8 +144,11 @@ class Reconciler:
         if users is None:
             users = self.s.get_users()
             self.core.observe(users)
+            lost = self.core.unverifiable(users) if self.core.synced else ()
+        else:
+            lost = ()
         for u in users:
-            why = self.core.check_user(u, self.require)
+            why = self.core.check_user(u, self.require) or ('Bitte neu verbinden.' if u.userid in lost else None)
             if why:
                 try:
                     self.s.kick(u.session, why)

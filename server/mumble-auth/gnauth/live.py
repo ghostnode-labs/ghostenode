@@ -17,6 +17,7 @@ log = logging.getLogger('gnauth')
 
 INTERVAL = 3            # Sekunden zwischen zwei Aufrufen
 FULL_AFTER = 27         # spätestens dann wieder die ganze Liste (höchstens 30 s Abstand)
+SLOW = 15               # antwortet die Webseite nicht, wächst der Abstand bis hierhin: jeder Versuch hält die Sitzungsprüfung bis zu 3 s auf
 QUIET = 60              # Fehler höchstens so oft melden; so lange auch Pause, wenn die Webseite „live“ nicht kennt
 MAX_USERS = 5000        # Grenzen der Webseite (VO_LIVE_MAX_USERS / VO_LIVE_MAX_DONE)
 MAX_DONE = 500
@@ -43,6 +44,7 @@ class Live:
         self._ran = {}              # Befehls-ID → Zeit (nie zweimal ausführen)
         self._last = None
         self._pause = INTERVAL
+        self._retry = INTERVAL
         self._logged = None
         self.reset()
 
@@ -70,8 +72,10 @@ class Live:
         self._last, self._pause = now, INTERVAL
         try:
             self._exchange(now, server, require, fatal)
+            self._retry = INTERVAL
         except SyncError as e:
             self.reset()
+            self._pause, self._retry = self._retry, min(SLOW, self._retry * 2)
             if e.status in (400, 404):      # ältere Webseite ohne „live“
                 self._pause = QUIET
             self._warn(now, 'Anwesenheit nicht gemeldet: %s', e)
@@ -108,7 +112,7 @@ class Live:
         del self.done[:-MAX_DONE]
 
     def _run(self, server, require, fatal, c):
-        """→ '' oder Fehlerkürzel. Sitzung UND Konto müssen passen; session 0 = alle Sitzungen des Kontos."""
+        """→ '' oder Fehlerkürzel. require = None: Pflicht-Gruppen noch unbekannt (vor dem ersten Abgleich) → niemanden verschieben. Sitzung UND Konto müssen passen; session 0 = alle Sitzungen des Kontos."""
         action, uid, session = c.get('action'), c.get('uid'), c.get('session')
         if action not in ACTIONS or not _int(uid, 1) or not _int(session, 0):
             return 'unknown'
@@ -122,7 +126,7 @@ class Live:
             if action == 'text' and not text:
                 return 'empty'
             ch = c.get('ch')
-            if action == 'move' and (not _int(ch, 0) or ch not in server.get_channels()):
+            if action == 'move' and (require is None or not _int(ch, 0) or ch not in server.get_channels()):
                 return 'channel'
             err = ''
             for u in targets:

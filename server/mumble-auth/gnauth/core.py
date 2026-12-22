@@ -49,6 +49,7 @@ Acl = namedtuple('Acl', 'apply_here apply_subs group allow deny')
 # Ein Benutzer am Server (Auszug aus MumbleServer.User)
 UserInfo = namedtuple('UserInfo', 'session userid name channel release os mute deaf', defaults=(False, False))
 
+UNLISTED_MAX = 3    # so viele Abgleiche hintereinander darf eine verbundene Person in der Liste der Webseite fehlen
 PENDING = 60        # Sekunden, die ein Name nach der Anmeldung reserviert bleibt, bis die Sitzung gemeldet ist
 
 
@@ -129,6 +130,8 @@ class Core:
         self.sessions = {}                     # Mumble-user_id → Gruppen beim Anmelden (aus dem Token)
         self.names = {}                        # vergebener Anzeigename (casefold, wie murmur ohne Groß/Klein) → Mumble-user_id
         self.live = {}                         # Mumble-user_id → laufende Sitzungen
+        self.sessions_dirty = False            # sessions geändert, seit sie gespeichert wurden (service.py)
+        self._unlisted = {}                    # Mumble-user_id → Abgleiche in Folge ohne Eintrag der Webseite
         self._pending = {}                     # Mumble-user_id → bis wann eine neue Sitzung erwartet wird
         self._seen = {}                        # jti → Ablaufzeit (Einmal-Nutzung, auch wenn die Webseite zweimal „ok“ sagen würde)
         self._lock = threading.Lock()
@@ -193,6 +196,7 @@ class Core:
             self.names[disp.casefold()] = mid
             self._pending[mid] = now + PENDING
             self.sessions[mid] = groups
+            self.sessions_dirty = True
         log.info('Anmeldung ok: Konto %d (%d Gruppen)', uid, len(groups))
         return mid, disp, groups
 
@@ -214,6 +218,8 @@ class Core:
             return
         self.live.pop(mid, None)
         self._pending.pop(mid, None)
+        if self.sessions.pop(mid, None) is not None:
+            self.sessions_dirty = True
         for k in [k for k, v in self.names.items() if v == mid]:
             del self.names[k]
 
@@ -247,8 +253,35 @@ class Core:
                 self.live[mid] = {s for s in self.live[mid] if (mid, s) in present}
             for u in users:
                 self._join(u)
-            for mid in set(self.names.values()) | set(self.live):
+            for mid in set(self.names.values()) | set(self.live) | set(self.sessions):
                 self._release(mid)
+
+    def restore(self, sessions):
+        """Nach einem Neustart des Dienstes: womit sich die noch Verbundenen angemeldet haben. murmur behält ihre Gruppen – ohne diesen Stand
+        fiele ein Recht, das währenddessen oder danach entzogen wurde, nie auf."""
+        with self._lock:
+            for k, v in sessions.items() if isinstance(sessions, dict) else ():
+                if isinstance(k, str) and k.isascii() and k.isdigit() and isinstance(v, list):
+                    self.sessions.setdefault(int(k), tk.clean_groups(v))
+
+    def dump_sessions(self):
+        """Stand für restore() (nur Nummern und Gruppen) und Merker zurücksetzen."""
+        with self._lock:
+            self.sessions_dirty = False
+            return {str(k): v for k, v in self.sessions.items()}
+
+    def unverifiable(self, users):
+        """Je vollem Abgleich einmal: Mumble-user_ids, deren Rechte sich nicht (mehr) prüfen lassen → neu verbinden. Entweder ist unbekannt, womit sie
+        sich angemeldet haben (Zustand verloren), oder die Webseite nennt sie nicht mehr (über 24 h verbunden, während „live“ gestört ist)."""
+        with self._lock:
+            out, missing = set(), {}
+            for mid in {u.userid for u in users if u.userid >= self.uid_offset}:
+                if mid - self.uid_offset not in self.users:
+                    missing[mid] = self._unlisted.get(mid, 0) + 1
+                if mid not in self.sessions or missing.get(mid, 0) >= UNLISTED_MAX:
+                    out.add(mid)
+            self._unlisted = missing
+            return out
 
     def session_groups(self, userid):
         with self._lock:
