@@ -6,7 +6,8 @@
  * Zwei Wege zu „Verified 18+“:
  *   1. Nexus-Konto (VRChat-Verifizierung über das Profil oder manuelle Freigabe der Besitzerin am Nexus-Konto) – nexusacct.php, unverändert.
  *   2. NEU: manuelle Freigabe der Besitzerin direkt am Webseiten-Konto – für Konten OHNE Nexus/VRChat-Verbindung (Tabelle age_manual_acc).
- *      Gleiche Regeln wie Weg 1: NUR die Besitzerin (nie Admins, RootAdmin, „Ansicht als Rolle“, Bot, API, Admin-App), frisches Passwort + 2FA,
+ *      Gleiche Regeln wie Weg 1: nur die Besitzerin und (seit 2026-12-19) RootAdmins in eigener 2FA-Sitzung mit eigenem Verified 18+, nie für
+ *      sich selbst – nie andere Admins, „Ansicht als Rolle“, Bot, API, Admin-App; Login mit 2FA statt erneuter Passwort-Abfrage,
  *      Nachweis-Notiz (nx_age_manual_input), höchstens NX_MANUAL_MAX_DAYS Tage, Geräte-Freigabe wenn eingetragen (FG_ACC18_ACTION),
  *      18+-markiertes Protokoll. NSFW schaltet die Person selbst ein (Mein Bereich → Altersfreigabe).
  *
@@ -233,8 +234,8 @@ function acc18_refuse(?array $me, int $uid, string $why): void {
 function acc18_fg_arg(int $uid, int $days, string $note): string { return 'u' . $uid . ' ' . $days . ' ' . substr(hash('sha256', $note), 0, 16); }
 
 /**
- * Manuelle Verified-18+-Freigabe am Webseiten-Konto. Prüfkette wie admin_nexus_age_grant: Besitzerin → Pflichtfelder → Ziel (aktiv, nicht
- * gebannt, nicht die Besitzerin, nicht schon über VRChat bestätigt) → Passwort + 2FA → Geräte-Freigabe (Liste kaputt → gesperrt).
+ * Manuelle Verified-18+-Freigabe am Webseiten-Konto. Prüfkette wie admin_nexus_age_grant: Besitzerin/RootAdmin → Pflichtfelder → Ziel (aktiv, nicht
+ * gebannt, nicht die Besitzerin, nicht schon über VRChat bestätigt) → Login mit 2FA → Geräte-Freigabe (Liste kaputt → gesperrt; in RootAdmin-Sitzung entfällt sie).
  * Erreichbar nur über admin.php (guard_post: CSRF) – keine Route in adminapi.php, botapi.php oder der Web-API. → Meldung
  */
 function acc18_grant(?array $me, array $in, ?int $now = null): string {

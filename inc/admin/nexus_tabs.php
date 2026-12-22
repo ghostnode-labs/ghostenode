@@ -172,7 +172,7 @@ function admin_nexus_age_grant(?array $me, array $in): string {
 
 /**
  * Besitzerin 2026-12-11: eine GhostID je VRChat-Konto. Altbestand mit doppelten Verbindungen löst NUR die Besitzerin oder ein
- * RootAdmin (echt angemeldet, nicht „Ansicht als Rolle“), mit frischem Passwort + 2FA (sv_stepup wie bei der manuellen 18+-Freigabe),
+ * RootAdmin (echt angemeldet, nicht „Ansicht als Rolle“), mit 2FA-Anmeldung (sv_stepup_ok wie bei der manuellen 18+-Freigabe),
  * CSRF über guard_post in admin.php. Nur für IDs, die wirklich doppelt sind; gelöscht wird nur die Verbindung (Zeile in accounts),
  * keine Freunde/Verläufe/Nexus-Daten. Alles im Sicherheits-Audit.
  */
