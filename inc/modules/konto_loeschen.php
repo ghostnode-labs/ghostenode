@@ -663,6 +663,7 @@ function kl_bilder(array $x): void {
     foreach (kl_ids($db, 'gm_images', 'user_id', [0]) as $id) {
         $used = 0;
         foreach (['ct_entries', 'ct_contests', 'sc_items', 'tu_steps'] as $t) { $st = $db->prepare('SELECT COUNT(*) FROM ' . $t . ' WHERE image = ?'); $st->execute([$id]); $used += (int)$st->fetchColumn(); $st->closeCursor(); }
+        $st = $db->prepare('SELECT COUNT(*) FROM settings WHERE value LIKE ?'); $st->execute(['%' . $id . '%']); $used += (int)$st->fetchColumn(); $st->closeCursor();   // z. B. Bilder der Startseite (landing.php)
         if ($used || !preg_match('/^[A-Za-z0-9_.-]{1,80}$/D', (string)$id)) continue;
         @unlink(gm_img_dir() . '/' . $id);
         $db->prepare('DELETE FROM gm_images WHERE id = ?')->execute([$id]);

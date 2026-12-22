@@ -348,6 +348,12 @@ t($cnt('comm_profiles', 'vrc_id', $k2['vid']) === 1 && $cnt('chat_devices', 'dev
 // leere/ungültige Kennungen
 set_setting('vrc_last_' . $j['uid'], '0'); $nc->prepare('INSERT INTO gid_merges (user_id, gn_id, vrc_id, at, snapshot) VALUES (?, ?, ?, 1, ?)')->execute([$j['uid'], 'gn_' . $j['uid'], '', '{}']);
 t(kl_vids($j['uid']) === [], 'leere oder ungültige VRChat-Kennungen zählen nie');
+// Bild der Startseite, das ein gelöschtes Team-Konto hochgeladen hat, bleibt; ein nirgends verwendetes verschwindet
+$bi = $mk('bi', false); require_once $root . '/inc/modules/landing.php'; $img = ['e' . bin2hex(random_bytes(12)), 'f' . bin2hex(random_bytes(12))];
+foreach ($img as $i) { $db->prepare('INSERT INTO gm_images (id, user_id, created) VALUES (?, ?, 1)')->execute([$i, $bi['uid']]); file_put_contents(gm_img_dir() . '/' . $i, 'x'); }
+set_setting(landing_shot_key('social'), $img[0]);
+konto_loeschen(user_load($bi['uid']));
+t(is_file(gm_img_dir() . '/' . $img[0]) && !is_file(gm_img_dir() . '/' . $img[1]), 'Startseiten-Bild eines gelöschten Team-Kontos bleibt, unbenutztes Bild ist weg');
 // unbestätigte E-Mail-Adresse einer anderen Person: deren Newsletter-Eintrag bleibt
 news_db(); $db->prepare("INSERT INTO news_subs (email, status, salt, created) VALUES (?, 'active', 's', 1)")->execute(['opfer' . $tag . '@example.org']);
 $db->prepare('UPDATE users SET email = ?, email_verified = 0 WHERE id = ?')->execute(['opfer' . $tag . '@example.org', $j['uid']]);
