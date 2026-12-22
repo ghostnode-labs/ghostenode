@@ -306,7 +306,7 @@ function wa_route(string $method, string $path, ?array $key): array {
         case 'GET voice/sync':
         case 'POST voice/sync': {
             require_once __DIR__ . '/voice.php';
-            return vo_api($method, $path, $key, (string)file_get_contents('php://input', false, null, 0, 200000));
+            return vo_api($method, $path, $key, (string)file_get_contents('php://input', false, null, 0, VO_SYNC_MAX_BODY + 1));   // ein Byte mehr: zu große Anfragen erkennen
         }
         /* ---------- GhostVoice Web: nur die Brücke server/voiceweb (signiert, siehe inc/modules/voiceweb.php) ---------- */
         case 'POST voice/web/redeem':

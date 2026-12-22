@@ -42,7 +42,7 @@ function cl_schema(): void {
     ");
     set_setting('clubs_schema', '1');
 }
-function cl_db(): PDO { cl_schema(); cl2_schema(); ad_schema(); plan_schema(nc_db()); cl4_schema(); cfd_schema(); require_once __DIR__ . '/gcqueer.php'; gq_schema(); cl_con_schema(); return nc_db(); }
+function cl_db(): PDO { cl_schema(); cl2_schema(); ad_schema(); plan_schema(nc_db()); cl4_schema(); cfd_schema(); require_once __DIR__ . '/gcqueer.php'; gq_schema(); cl_con_schema(); cl_voice_schema(); return nc_db(); }
 /** GhostCommunity Furry: Tag „Con“ an Events (club_events.con, additiv, idempotent). Clubs tragen das Thema „furry“ schon in clubs.topic. */
 function cl_con_schema(): void {
     static $done = false;
@@ -52,6 +52,23 @@ function cl_con_schema(): void {
     $db = nc_db();
     if (!in_array('con', db_columns($db, 'club_events'), true)) $db->exec('ALTER TABLE club_events ADD COLUMN con INTEGER NOT NULL DEFAULT 0');
     set_setting('clubs_con', '1');
+}
+/** GhostVoice: Schalter und Unterräume je Club, Haken „Sprachraum zum Event“ (club_events.voice) – additiv, idempotent. speak: 'all' | 'lead' */
+function cl_voice_schema(): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    if (setting('clubs_voice', '0') === '1') return;
+    cl_schema();
+    $db = nc_db();
+    $db->exec("
+        CREATE TABLE IF NOT EXISTS club_voice (club_id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, updated INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS club_voice_rooms (id INTEGER PRIMARY KEY AUTOINCREMENT, club_id INTEGER NOT NULL, name TEXT NOT NULL, speak TEXT NOT NULL DEFAULT 'all',
+            sort INTEGER NOT NULL DEFAULT 0, created_by TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS idx_club_voice_rooms ON club_voice_rooms(club_id, sort);
+    ");
+    if (!in_array('voice', db_columns($db, 'club_events'), true)) $db->exec('ALTER TABLE club_events ADD COLUMN voice INTEGER NOT NULL DEFAULT 0');
+    set_setting('clubs_voice', '1');
 }
 function cl_need_ok(array $who): void { $s = nc_sanction($who['vrc_id']); if (!empty($s['banned']) || (int)($s['mute_until'] ?? 0) > time()) throw new NcError('Dein Konto ist für die Community gerade gesperrt.'); }
 function cl_get(string $key): array {

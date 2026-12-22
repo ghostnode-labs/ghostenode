@@ -116,6 +116,9 @@ const KL_REGELN = [
     'site.user_sessions' => [['u', 'user_id', null]],
     'site.voice_audit' => [['u', 'user_id', null]], 'site.voice_tokens' => [['u', 'user_id', null]], 'site.voice_vrcgroups' => [['u', 'user_id', null]],
     'site.voiceweb_tokens' => [['u', 'user_id', null]],
+    'site.voice_presence' => [['u', 'user_id', null]],
+    'site.voice_commands' => [['u', 'user_id', null], ['u', 'by_id', ['by_id' => 0]]],
+    'site.voice_locks' => [['u', 'user_id', null], ['u', 'by_id', ['by_id' => 0]]],   // Sperre hängt nur an der Konto-Nummer (nie neu vergeben) – ohne Konto wirkungslos
     'site.vpn_entzug' => [['u', 'konto_id', ['konto_id' => 0, 'name' => '@']], ['u', 'by_uid', ['by_uid' => 0]]],   // der gesperrte Schlüssel bleibt gesperrt
     'site.vpn_versuche' => [['u', 'user_id', null]],
     'site.vrcg_account' => [['u', 'connected_by', ['connected_by' => 0]]],
@@ -148,6 +151,7 @@ const KL_REGELN = [
     'vrchat.club_stage' => [['c', 'vrc_id', null]], 'vrchat.club_stage_state' => [['c', 'opened_by', ['opened_by' => '']]],
     'vrchat.club_tasks' => [['c', 'assignee', ['assignee' => '']], ['c', 'done_by', ['done_by' => '']], ['c', 'created_by', ['created_by' => '']]],
     'vrchat.club_ticket_msgs' => [['c', 'author', null]], 'vrchat.club_tickets' => [['c', 'author', null]],
+    'vrchat.club_voice_rooms' => [['c', 'created_by', ['created_by' => '']]],
     'vrchat.clubs' => [['c', 'owner', ['owner' => '']]],   // Übertragen/Löschen: Schritt „clubs“
     'vrchat.comm_audit' => [['c', 'actor', ['actor' => '']], ['c', 'target', ['target' => '', 'detail' => '']]],
     'vrchat.comm_follows' => [['c', 'vrc_id', null], ['c', 'target', null]],
@@ -242,6 +246,7 @@ const KL_BLEIBT = [
     'site.vrcg_account.display_name' => 'Dienstkonto der VRChat-Gruppe',
     'site.vrcg_requests.display_name' => 'Zeile wird über vrc_user gelöscht',
     'site.voiceweb_tokens.channel_id' => 'Sprachkanal, keine Person',
+    'site.voice_presence.channel_id' => 'Sprachkanal, keine Person', 'site.voice_commands.channel_id' => 'Sprachkanal, keine Person',
     'site.tg_links.username' => 'Zeile wird über user_id gelöscht',
     'site.strip_optin.uname' => 'Zeile wird über user_id gelöscht',
     'feed.items.author' => 'Autor eines RSS-Beitrags von außen',
