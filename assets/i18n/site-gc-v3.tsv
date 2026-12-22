@@ -26,3 +26,5 @@ Wer da ist: gerade keine Angabe.	Who’s here: no information right now.	Présen
 Du bist gerade verbunden. Bitte erst trennen oder den Kanal im Sprachraum selbst wechseln.	You are currently connected. Please disconnect first or switch the channel in the voice room itself.	Vous êtes actuellement connecté. Déconnectez-vous d’abord ou changez de canal dans le salon vocal.	現在接続中です。先に切断するか、ボイスルーム内でチャンネルを切り替えてください。
 Der Kanal ist vorgewählt, noch nicht verbunden. Zum Verbinden „Verbinden“ drücken.	The channel is preselected, not yet connected. Press “Connect” to connect.	Le canal est présélectionné, pas encore connecté. Appuyez sur « Se connecter » pour vous connecter.	チャンネルを選択しました（未接続）。接続するには「接続」を押してください。
 Wer ist da? und Sprachraum im Browser (GhostVoice).	Who’s here? and voice room in the browser (GhostVoice).	Qui est là ? et salon vocal dans le navigateur (GhostVoice).	「誰がいる？」とブラウザのボイスルーム（GhostVoice）。
+# im Sprachraum	# in voice room	# dans le salon vocal	ボイスルームに#人
+Sprachraum	Voice room	Salon vocal	ボイスルーム

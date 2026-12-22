@@ -255,6 +255,7 @@
                 if (!c.my_role) row.appendChild(btn(c.join_mode === 'open' ? 'Beitreten' : (c.join_mode === 'apply' ? 'Bewerben' : 'Nur mit Einladung'), function () { return api('club_join', { data: { club: c.slug } }).then(function () { loadClubs(); loadCalendar(); }); }, 'btn-gold'));
                 else if (c.my_role !== 'owner' && c.my_role !== 'banned') row.appendChild(btn('Verlassen', function () { return api('club_leave', { data: { club: c.slug } }).then(function () { loadClubs(); loadCalendar(); }); }));
                 li.appendChild(row);
+                if (c.voice_line) li.appendChild(voiceLine(c.voice_line, c.name));
                 if (['owner', 'mod', 'member'].indexOf(c.my_role) >= 0) li.appendChild(voiceBox(c));
                 ul.appendChild(li);
             });
@@ -292,6 +293,17 @@
         d.addEventListener('toggle', function () { if (d.open && !body.firstChild) call('voice_info', {}).catch(function (e) { say('⚠ ' + e.message); }); });
         return d;
     }
+    // 🎙 „n im Sprachraum – beitreten“: l kommt vom Server (gcvoice.php gv_room_lines); der Link wählt den Kanal nur vor, er verbindet nicht
+    function voiceLine(l, name) {
+        var p = el('p', 'gc-row gc-vline'), t = el('span', 'muted');
+        t.appendChild(el('span', '', '🎙 ')); t.appendChild(el('span', '', l.n === null ? 'Sprachraum' : l.n + ' im Sprachraum'));
+        p.appendChild(t);
+        var a = el('a', 'btn', l.join ? 'Beitreten' : 'Zu den Sprachräumen'); a.href = l.url;
+        var id = 'gcv' + (voiceLines += 1); t.id = id; a.setAttribute('aria-describedby', id);
+        if (name) a.title = name;
+        p.appendChild(a); return p;
+    }
+    var voiceLines = 0;
     var RSVP = { going: '✅ dabei', maybe: '🤔 vielleicht', wait: '⏳ Warteliste' };
     var calFilter = ''; // '' = alle, 'furry' = Furry-Clubs, 'con' = nur Cons (Tag „Con“)
     function calFilters() {
@@ -324,8 +336,8 @@
                 if (ev.voice && ev.voice_until > Date.now() / 1000) {
                     var vl = el('p', 'muted'); vl.appendChild(el('span', '', '🎙 ')); vl.appendChild(el('span', '', 'Sprachraum zum Event')); vl.appendChild(el('span', '', ' · '));
                     vl.appendChild(el('span', '', ev.voice_open ? 'jetzt offen' : 'offen ab')); if (!ev.voice_open) vl.appendChild(el('span', '', ' ' + when(ev.voice_from)));
-                    if (ev.voice_open && ev.mine === 'going') { vl.appendChild(el('span', '', ' · ')); var a = el('a', '', 'Zu den Sprachräumen'); a.href = 'community.php?v=voice'; vl.appendChild(a); }
                     li.appendChild(vl);
+                    if (ev.voice_line) li.appendChild(voiceLine(ev.voice_line, ev.title));
                 }
                 if (ev.voice_manage) row.appendChild(btn(ev.voice ? 'Sprachraum entfernen' : '🎙 Sprachraum dazu', function () { return api('club_event_voice', { data: { id: ev.id, on: ev.voice ? '0' : '1' } }).then(loadCalendar); }));
                 ul.appendChild(li);

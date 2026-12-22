@@ -221,7 +221,10 @@ function gid_action_raw(?array $user, string $act, array $in): array {
         unset($data['adult']);   // 18+-Clubs nie über diesen Weg (ad_club_flag würde ohnehin ablehnen)
         require_once __DIR__ . '/clubs.php';
         if (clv_writes($sub, $data)) gch_need_real((array)$user);   // Sprachräume ändern: nicht in „Ansicht als Rolle“
-        return cl_action($who, $sub, $data);
+        $res = cl_action($who, $sub, $data);
+        if ($sub !== 'list' && $sub !== 'calendar') return $res;
+        require_once __DIR__ . '/gcvoice.php';
+        return gv_club_lines($who, (array)$user, $sub, $res);   // „🎙 n im Sprachraum“ je eigenem Club bzw. Event
     }
     switch ($act) {
         case 'me':

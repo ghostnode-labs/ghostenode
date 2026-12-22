@@ -261,19 +261,45 @@ function gv_who(array $who, array $user, bool $mitNamen = true): array {
 }
 
 /**
- * Schnittstelle für Club- und Event-Ansichten: „🎙 n im Sprachraum – beitreten“. $kind „club“ (ref = Club-Nummer, Unterräume zählen mit)
- * oder „event“ (ref = Event-Nummer). null = keine Zeile (kein Zugang, kein Raum, Sprachräume aus). n = null: keine Angabe.
+ * Zeilen für Club- und Event-Ansichten aus EINEM Stand (gv_who): $want = [Schlüssel => [kind, ref]] → [Schlüssel => Zeile] (nur vorhandene).
+ * kind „club“ (ref = Club-Nummer, Unterräume zählen mit) oder „event“ (ref = Event-Nummer). Zeile: n (null: keine Angabe), ch, join, url.
  * url führt in die Ansicht „Sprachräume“ und wählt den Kanal dort nur vor (verbindet nicht).
  */
-function gv_room_line(array $who, array $user, string $kind, string $ref): ?array {
-    if (!in_array($kind, ['club', 'event'], true) || !preg_match('/^[1-9][0-9]{0,9}$/D', $ref)) return null;
+function gv_room_lines(array $who, array $user, array $want): array {
+    $want = array_filter($want, fn($w) => in_array($w[0], ['club', 'event'], true) && preg_match('/^[1-9][0-9]{0,9}$/D', (string)$w[1]));
+    if (!$want) return [];
     $d = gv_who($who, $user, false);
-    $rooms = array_values(array_filter($d['channels'], fn($c) => $c['kind'] === $kind && ($c['ref'] === $ref || ($kind === 'club' && strncmp($c['ref'], $ref . ':', strlen($ref) + 1) === 0))));
-    if (!$rooms) return null;
-    $main = $rooms[0];
-    foreach ($rooms as $c) if ($c['ref'] === $ref) $main = $c;
-    return ['n' => $d['state'] === 'ok' ? array_sum(array_column($rooms, 'n')) : null, 'ch' => $main['id'], 'join' => $main['join'],
-        'url' => 'community.php?v=voice' . ($main['join'] ? '&join=' . $main['id'] . '#voiceweb' : '')];
+    $out = [];
+    foreach ($want as $key => [$kind, $ref]) {
+        $ref = (string)$ref;
+        $rooms = array_values(array_filter($d['channels'], fn($c) => $c['kind'] === $kind && ($c['ref'] === $ref || ($kind === 'club' && strncmp($c['ref'], $ref . ':', strlen($ref) + 1) === 0))));
+        if (!$rooms) continue;
+        $main = $rooms[0];
+        foreach ($rooms as $c) if ($c['ref'] === $ref) $main = $c;
+        $out[$key] = ['n' => $d['state'] === 'ok' ? array_sum(array_column($rooms, 'n')) : null, 'ch' => $main['id'], 'join' => $main['join'],
+            'url' => 'community.php?v=voice' . ($main['join'] ? '&join=' . $main['id'] . '#voiceweb' : '')];
+    }
+    return $out;
+}
+/** Eine Zeile (voice_line): null = kein Zugang, kein Raum, Sprachräume aus */
+function gv_room_line(array $who, array $user, string $kind, string $ref): ?array {
+    return gv_room_lines($who, $user, [[$kind, $ref]])[0] ?? null;
+}
+/**
+ * Antworten von club_list / club_calendar (GhostCommunity) um „voice_line“ ergänzen: Clubs, in denen ich Mitglied bin, und Events mit Sprachraum.
+ * Die Sprache darf die Club-Liste nie stören.
+ */
+function gv_club_lines(array $who, array $user, string $act, array $res): array {
+    if (empty($res['items']) || !is_array($res['items'])) return $res;
+    try {
+        $want = [];
+        foreach ($res['items'] as $i => $x) {
+            if ($act === 'list' && in_array($x['my_role'] ?? '', ['owner', 'mod', 'member'], true)) $want[$i] = ['club', (string)$x['id']];
+            if ($act === 'calendar' && !empty($x['voice']) && ($x['voice_until'] ?? 0) > time()) $want[$i] = ['event', (string)$x['id']];
+        }
+        if ($want) foreach (nc_person_cached(fn() => gv_room_lines($who, $user, $want)) as $i => $line) $res['items'][$i]['voice_line'] = $line;
+    } catch (Throwable $e) { error_log('gv_club_lines: ' . get_class($e) . ' ' . $e->getMessage()); }
+    return $res;
 }
 
 /** voice_who · voice_line (kind, ref) – nur lesen; die Wahl voice_show setzt priv_set (gcprivacy.php) */
