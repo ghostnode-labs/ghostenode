@@ -173,7 +173,7 @@ $cron = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'ht
                 <?php if ($uid): ?><button type="button" class="fd-ic" id="unreadBtn" title="Nur ungelesene (U)">◐</button>
                 <button type="button" class="fd-ic" id="readAllBtn" title="Alle als gelesen markieren (Shift+A)">✓✓</button><?php endif; ?>
                 <button type="button" class="fd-ic" id="refreshBtn" title="Aktualisieren (R)">⟳</button>
-                <button type="button" class="fd-ic" id="helpBtn" title="Tastenkürzel (?)">⌨</button>
+                <button type="button" class="fd-ic" id="helpBtn" title="Tastenkürzel (?)"><?= gn_ui('monitor') ?></button>
             </span>
         </div>
         <div class="fd-status" id="status" hidden></div>

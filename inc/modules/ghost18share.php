@@ -588,7 +588,7 @@ function g18p_section_html(string $s, array $st, array $me, int $peer = 0): stri
         try { $q = nc_db()->prepare("SELECT name, status FROM adult_couples WHERE (a = ? OR b = ?) AND status IN ('pending','active') ORDER BY id DESC LIMIT 1"); $q->execute([$cid, $cid]);
             if ($r = $q->fetch(PDO::FETCH_ASSOC)) { $name = (string)$r['name']; $state = $r['status'] === 'active' ? 'Bestätigt' : 'Einladung offen'; } } catch (Throwable $e) { /* keine Tabelle */ }
         $ok = $pUid > 0 && !nx_panic_on() && g18s_peer_ok($pUid);
-        $h = '<section class="panel sz-xl g18-hero" aria-labelledby="g18pa"><h2 id="g18pa"><span aria-hidden="true">💞</span> Paar-Profil</h2><div class="g18-intro">' . g18_text_html('paar_intro', $st) . '</div></section>'
+        $h = '<section class="panel sz-xl g18-hero" aria-labelledby="g18pa"><h2 id="g18pa"><span aria-hidden="true">' . gn_ui('herz') . '</span> Paar-Profil</h2><div class="g18-intro">' . g18_text_html('paar_intro', $st) . '</div></section>'
             . '<section class="panel sz-m" aria-labelledby="g18pa2"><h3 id="g18pa2">Euer Paar-Profil</h3><ul class="g18-list"><li><b data-no-i18n>' . e($name !== '' ? $name : '–') . '</b></li><li class="g18-small">' . e($state) . '</li>'
             . ($ok ? '<li>Mit <b data-no-i18n>' . e(g18s_name($pUid)) . '</b> · <a class="btn btn-sm" href="g18.php?s=profil&amp;p=' . $pUid . '">Ghost18Profil ansehen</a></li>' : '')
             . '</ul><p class="g18-row"><a class="btn btn-sm" href="nexus.php">In Nexus Web verwalten</a></p></section>'

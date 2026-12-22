@@ -1334,9 +1334,9 @@
             const active = d.subs.filter(s => s.active);
             box.innerHTML = '<div class="sh-kpis">'
                 + '<div class="sh-kpi"><span>◈</span><b>' + (d.balance === null ? '–' : num(d.balance)) + '</b><small>VRChat Credits</small></div>'
-                + '<div class="sh-kpi"><span>💎</span><b>' + (active.length ? 'aktiv' : 'kein Abo') + '</b><small>' + (active.length ? esc(active.map(s => s.name).join(', ')) + (active[0].expires ? ' · bis ' + esc(isoDate(active[0].expires)) : '') : 'VRC+') + '</small></div>'
-                + '<div class="sh-kpi"><span>🎟️</span><b>' + num(d.licenses) + '</b><small>aktive Lizenzen</small></div>'
-                + '<div class="sh-kpi"><span>🧾</span><b>' + num(d.purchases.length) + '</b><small>Käufe</small></div>'
+                + '<div class="sh-kpi"><span>' + gnUi('krone') + '</span><b>' + (active.length ? 'aktiv' : 'kein Abo') + '</b><small>' + (active.length ? esc(active.map(s => s.name).join(', ')) + (active[0].expires ? ' · bis ' + esc(isoDate(active[0].expires)) : '') : 'VRC+') + '</small></div>'
+                + '<div class="sh-kpi"><span>' + gnUi('funke') + '</span><b>' + num(d.licenses) + '</b><small>aktive Lizenzen</small></div>'
+                + '<div class="sh-kpi"><span>' + gnUi('datei') + '</span><b>' + num(d.purchases.length) + '</b><small>Käufe</small></div>'
                 + '<div class="sh-kpi"><span>' + gnUi('etikett') + '</span><b>' + num(d.listings.length) + '</b><small>eigene Angebote</small></div></div>'
                 + (d.errors.length ? '<div class="vx-note small">' + gnUi('info') + ' Nicht verfügbar: ' + esc(d.errors.join(' · ')) + '</div>' : '')
                 + '<p class="muted small">Kaufen geht bewusst nur im <a href="https://vrchat.com/home/marketplace" target="_blank" rel="noopener noreferrer">VRChat-Marktplatz</a> – hier kannst du alles in Ruhe ansehen.</p>'
@@ -1380,7 +1380,7 @@
             box.innerHTML = '<div class="sh-kpis">'
                 + '<div class="sh-kpi big"><span>' + gnUi('welt') + '</span><b>' + (d.now === null ? '–' : num(d.now)) + '</b><small>gerade in VRChat' + (diff !== null ? ' · <span class="' + (diff >= 0 ? 'up' : 'down') + '">' + (diff >= 0 ? '▲ +' : '▼ ') + diff + ' % zu gestern</span>' : '') + '</small></div>'
                 + '<div class="sh-kpi"><span>' + gnUi('trend') + '</span><b>' + (d.max === null ? '–' : num(d.max)) + '</b><small>Spitze (' + (gDays === 1 ? '24 Std.' : gDays + ' Tage') + ')</small></div>'
-                + '<div class="sh-kpi"><span>📉</span><b>' + (d.min === null ? '–' : num(d.min)) + '</b><small>Tiefstwert</small></div>'
+                + '<div class="sh-kpi"><span>' + gnUi('trend') + '</span><b>' + (d.min === null ? '–' : num(d.min)) + '</b><small>Tiefstwert</small></div>'
                 + '<div class="sh-kpi"><span>⌀</span><b>' + (d.avg === null ? '–' : num(d.avg)) + '</b><small>Durchschnitt</small></div>'
                 + '<div class="sh-kpi"><span>' + gnUi('pokal') + '</span><b>' + (d.record ? num(d.record.online) : '–') + '</b><small>Rekord' + (d.record ? ' · ' + ago2(d.record.ts) : '') + '</small></div>'
                 + '<div class="sh-kpi"><span>' + gnUi('personen') + '</span><b>' + num(fr.online) + ' / ' + num(fr.n) + '</b><small>deiner Freund*innen im Spiel</small></div></div>'

@@ -106,7 +106,7 @@
                     + (staff ? '<button type="button" class="btn btn-sm" data-close>' + esc(T('Bühne schließen')) + '</button>' : '') + '</div>'
                     + '<h4>' + gnUi('mikrofon') + ' ' + esc(T('Sprecher')) + ' (' + r.speakers.length + ')</h4>' + (r.speakers.length ? r.speakers.map(s => '<div class="nw-row"><span>' + esc(s.name || s.vrc_id) + '</span><span class="sp"></span>' + (staff ? '<button type="button" class="btn btn-sm" data-grant="' + esc(s.vrc_id) + '" data-role="listener">' + esc(T('Wort entziehen')) + '</button>' : '') + '</div>').join('') : '<div class="nw-muted">' + esc(T('Noch niemand (die Leitung spricht immer).')) + '</div>')
                     + '<h4>✋ ' + esc(T('Hände')) + ' (' + r.hands.length + ')</h4>' + (r.hands.length ? r.hands.map(s => '<div class="nw-row"><span>' + esc(s.name || s.vrc_id) + '</span><span class="sp"></span>' + (staff ? '<button type="button" class="btn btn-sm btn-gold" data-grant="' + esc(s.vrc_id) + '" data-role="speaker">' + esc(T('Wort geben')) + '</button>' : '') + '</div>').join('') : '<div class="nw-muted">' + esc(T('Keine Hand oben.')) + '</div>')
-                    + '<div class="nw-muted" style="margin-top:6px">👂 ' + r.listeners + ' ' + esc(T('Zuhörer')) + '</div>';
+                    + '<div class="nw-muted" style="margin-top:6px">' + gnUi('kopfhoerer') + ' ' + r.listeners + ' ' + esc(T('Zuhörer')) + '</div>';
             }
             const st = $('[data-st]', pane); st.innerHTML = h;
             const o = $('[data-open]', st); if (o) o.onclick = () => act('stage_open', { open: 1 });

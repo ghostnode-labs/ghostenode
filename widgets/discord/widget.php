@@ -25,7 +25,7 @@ return [
                 $w->save_state($s);
             }
         }
-        $h = '<a href="discord.php" class="dw"><div class="dw-top">' . ($s['icon'] ? '<img src="' . e($s['icon']) . '" alt="" referrerpolicy="no-referrer">' : '<span class="dw-noic">🤖</span>') . '<b>' . e($s['name']) . '</b></div>'
+        $h = '<a href="discord.php" class="dw"><div class="dw-top">' . ($s['icon'] ? '<img src="' . e($s['icon']) . '" alt="" referrerpolicy="no-referrer">' : '<span class="dw-noic">' . gn_ui('maske') . '</span>') . '<b>' . e($s['name']) . '</b></div>'
            . '<div class="dw-kpi"><div><b>' . number_format($s['members'], 0, ',', '.') . '</b><small>Mitglieder</small></div><div><b class="on">' . number_format($s['online'], 0, ',', '.') . '</b><small>online</small></div><div><b>' . $s['boosts'] . '</b><small>Boosts · Stufe ' . $s['tier'] . '</small></div></div>';
         if ($s['event']) $h .= '<div class="dw-ev">📅 <b>' . e($s['event']['name']) . '</b><small>' . e(date('d.m. H:i', $s['event']['ts'])) . ' · ' . $s['event']['users'] . '</small></div>';
         return $h . '</a>';

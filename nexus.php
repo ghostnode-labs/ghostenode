@@ -1179,7 +1179,7 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
         <button type="button" class="vx-tabbtn" data-tab="notifs"><span><?= gn_ui('glocke') ?></span><em>Benachrichtigungen</em></button>
         <button type="button" class="vx-tabbtn" data-tab="search"><span><?= gn_ui('suchen') ?></span><em>Suche</em></button>
         <div class="vx-msec" role="separator">Leute</div>
-        <div class="vx-mgroup"><button type="button" class="vx-mtop" aria-haspopup="true"><span>🫂</span><em>Community</em><i>▾</i></button>
+        <div class="vx-mgroup"><button type="button" class="vx-mtop" aria-haspopup="true"><span><?= gn_ui('personen') ?></span><em>Community</em><i>▾</i></button>
             <div class="vx-mdrop" role="menu">
                 <button type="button" class="vx-tabbtn" data-tab="community" data-msub="feed"><span><?= gn_ui('datei') ?></span><em>Feed</em></button>
                 <button type="button" class="vx-tabbtn" data-tab="community" data-msub="following"><span><?= gn_ui('stern') ?></span><em>Folge ich</em></button>
@@ -1193,16 +1193,16 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
                 <button type="button" class="vx-tabbtn cm-mod-only" data-tab="community" data-msub="mod" hidden><span><?= gn_ui('schild') ?></span><em>Community-Moderation</em></button>
             </div></div>
         <button type="button" class="vx-tabbtn" data-tab="pulse"><span><?= gn_ui('server') ?></span><em>Nexus Pulse</em></button>
-        <?php if ($rp_owner): ?><button type="button" class="vx-tabbtn" data-tab="reddit"><span>👽</span><em>Reddit (privat)</em></button><?php endif; ?>
+        <?php if ($rp_owner): ?><button type="button" class="vx-tabbtn" data-tab="reddit"><span><?= gn_ui('maske') ?></span><em>Reddit (privat)</em></button><?php endif; ?>
         <button type="button" class="vx-tabbtn" data-tab="favs"><span><?= gn_ui('stern') ?></span><em>Favoriten</em></button>
         <div class="vx-msec" role="separator">Spiel und Mehr</div>
         <button type="button" class="vx-tabbtn" data-tab="client"><span><?= gn_ui('controller') ?></span><em>Spiel &amp; OSC</em></button>
-        <div class="vx-mgroup"><button type="button" class="vx-mtop" aria-haspopup="true"><span>💠</span><em>Mein Nexus</em><i>▾</i></button>
+        <div class="vx-mgroup"><button type="button" class="vx-mtop" aria-haspopup="true"><span><?= gn_ui('krone') ?></span><em>Mein Nexus</em><i>▾</i></button>
             <div class="vx-mdrop" role="menu">
                 <button type="button" class="vx-tabbtn" data-tab="mynx" data-msub="devices"><span><?= gn_ui('batterie') ?></span><em>Geräte &amp; Uhr</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="mynx" data-msub="heart"><span>💓</span><em>Puls-Verlauf</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="mynx" data-msub="heart"><span><?= gn_ui('herz') ?></span><em>Puls-Verlauf</em></button>
                 <button type="button" class="vx-tabbtn" data-tab="mynx" data-msub="week"><span><?= gn_ui('kalender') ?></span><em>Wochenrückblick</em></button>
-                <button type="button" class="vx-tabbtn" data-tab="mynx" data-msub="wish"><span>🗺</span><em>Welt-Wunschliste</em></button>
+                <button type="button" class="vx-tabbtn" data-tab="mynx" data-msub="wish"><span><?= gn_ui('welt') ?></span><em>Welt-Wunschliste</em></button>
             </div></div>
         <div class="vx-mgroup"><button type="button" class="vx-mtop" aria-haspopup="true"><span><?= gn_ui('werkzeug') ?></span><em>Werkzeuge</em><i>▾</i></button>
             <div class="vx-mdrop" role="menu">

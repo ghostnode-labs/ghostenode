@@ -319,7 +319,7 @@
                 + '<input type="text" name="limits" maxlength="500" placeholder="Grenzen für heute (optional)"><div class="nw-row"><input type="text" name="safeword" maxlength="40" value="Rot" style="width:140px" placeholder="Safeword">'
                 + '<select name="minutes">' + [15, 30, 45, 60, 90, 120].map(m => '<option value="' + m + '"' + (m === 30 ? ' selected' : '') + '>' + m + ' min</option>').join('') + '</select><label class="vx-auto"><input type="checkbox" name="toys"> Spielzeug erlaubt</label></div>'
                 + '<div class="nw-row"><button class="btn btn-sm btn-gold">' + (sid ? 'Zustimmen' : 'Consent-Check schicken') + '</button>' + (sid ? '<button type="button" class="btn btn-sm" data-l18="sdecline" data-sid="' + sid + '">Nein danke</button>' : '') + '</div></form>';
-            const compat = c => '<div class="nw-card"><b>💞 ' + (c.score === null ? 'Noch zu wenig ausgefüllt' : c.score + ' %') + '</b>'
+            const compat = c => '<div class="nw-card"><b>' + gnUi('herz') + ' ' + (c.score === null ? 'Noch zu wenig ausgefüllt' : c.score + ' %') + '</b>'
                 + [['match', '💚'], ['maybe', '💛'], ['conflict', '🚫']].map(([k, i]) => c[k].length ? '<div class="nw-row">' + c[k].map(x => '<span class="chip">' + i + ' ' + esc(x.k.replace(/_/g, ' ')) + ' ' + (x.dir === 'me' ? '↙' : '↗') + '</span>').join('') + '</div>' : '').join('')
                 + '<span class="nw-muted">↙ du empfängst · ↗ du gibst</span></div>';
             const card = (h, inner) => '<div class="nw-card"><h3>' + h + '</h3>' + inner + '</div>';

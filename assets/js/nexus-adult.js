@@ -28,7 +28,7 @@
                 + '<div class="cl-form"><label class="cl-wide">VRChat-ID deines Gegenübers<input data-c="partner" placeholder="usr_…"></label></div>' + form({}, '<div class="nw-row"><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-cinv>Einladen</button></div>') + '</div>';
             else {
                 const who = m.members.map(p => esc(p.name || p.vrc_id)).join(' & ');
-                mine = '<div class="nw-card"><div class="nw-row"><h3 style="margin:0">💞 ' + esc(m.name) + '</h3><span class="sp"></span><span class="nw-muted">' + who + '</span></div>'
+                mine = '<div class="nw-card"><div class="nw-row"><h3 style="margin:0">' + gnUi('herz') + ' ' + esc(m.name) + '</h3><span class="sp"></span><span class="nw-muted">' + who + '</span></div>'
                     + (m.status === 'pending' ? '<p>' + (m.waiting_for_me ? 'Du wurdest zu diesem Paar-Profil eingeladen.' : 'Wartet auf die Bestätigung deines Gegenübers.') + '</p>' : '')
                     + '<div class="nw-text">' + esc(m.bio) + '</div>' + (m.looking ? '<div class="nw-muted">' + gnUi('suchen') + ' ' + esc(m.looking) + '</div>' : '')
                     + (m.draft ? '<div class="nw-card gnx-draft"><b>Vorgeschlagene Änderung</b><div><b>' + esc(m.draft.name) + '</b></div><div class="nw-text">' + esc(m.draft.bio) + '</div>' + (m.draft.looking ? '<div class="nw-muted">' + gnUi('suchen') + ' ' + esc(m.draft.looking) + '</div>' : '') + '</div>' : '')
@@ -39,7 +39,7 @@
             }
             const list = d.items.filter(x => !x.mine);
             box.innerHTML = mine + '<div class="nw-card"><div class="nw-row"><h3 style="margin:0">Paare</h3><span class="sp"></span><input data-cq placeholder="Suchen …" style="max-width:200px"></div>'
-                + (list.length ? list.map(x => '<div class="gnx-couple"><b>💞 ' + esc(x.name) + '</b> <span class="nw-muted">' + x.members.map(p => esc(p.name || '?')).join(' & ') + '</span><div class="nw-text">' + esc(x.bio) + '</div>' + (x.looking ? '<div class="nw-muted">' + gnUi('suchen') + ' ' + esc(x.looking) + '</div>' : '') + '</div>').join('') : '<div class="nw-muted">Noch keine Paar-Profile.</div>') + '</div>';
+                + (list.length ? list.map(x => '<div class="gnx-couple"><b>' + gnUi('herz') + ' ' + esc(x.name) + '</b> <span class="nw-muted">' + x.members.map(p => esc(p.name || '?')).join(' & ') + '</span><div class="nw-text">' + esc(x.bio) + '</div>' + (x.looking ? '<div class="nw-muted">' + gnUi('suchen') + ' ' + esc(x.looking) + '</div>' : '') + '</div>').join('') : '<div class="nw-muted">Noch keine Paar-Profile.</div>') + '</div>';
             const v = (k, r) => { const el = $('[data-c="' + k + '"]', r || box); return el ? el.value : ''; };
             const inv = $('[data-cinv]', box); if (inv) inv.onclick = () => call('couple_invite', { partner: v('partner').trim(), name: v('name'), bio: v('bio'), looking: v('looking') }).then(r => { toast(r.msg); couple(box); }).catch(fail);
             const y = $('[data-cyes]', box); if (y) y.onclick = () => call('couple_answer', { yes: 1 }).then(r => { toast(r.msg); couple(box); }).catch(fail);
@@ -48,7 +48,7 @@
             const ed = $('[data-cedit]', box); if (ed) ed.onclick = () => { const f = $('[data-cform]', box); f.innerHTML = form(m, '<div class="nw-row"><span class="nw-muted">Dein Gegenüber bestätigt die Änderung.</span><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-csave>Vorschlagen</button></div>');
                 $('[data-csave]', f).onclick = () => call('couple_edit', { name: v('name', f), bio: v('bio', f), looking: v('looking', f) }).then(r => { toast(r.msg); couple(box); }).catch(fail); };
             const q = $('[data-cq]', box); q.onkeydown = ev => { if (ev.key === 'Enter') call('couple_list', { q: q.value }).then(r => { d.items = r.items; const l = r.items.filter(x => !x.mine); q.closest('.nw-card').querySelectorAll('.gnx-couple').forEach(x => x.remove());
-                q.closest('.nw-card').insertAdjacentHTML('beforeend', l.map(x => '<div class="gnx-couple"><b>💞 ' + esc(x.name) + '</b> <span class="nw-muted">' + x.members.map(p => esc(p.name || '?')).join(' & ') + '</span><div class="nw-text">' + esc(x.bio) + '</div></div>').join('')); }).catch(fail); };
+                q.closest('.nw-card').insertAdjacentHTML('beforeend', l.map(x => '<div class="gnx-couple"><b>' + gnUi('herz') + ' ' + esc(x.name) + '</b> <span class="nw-muted">' + x.members.map(p => esc(p.name || '?')).join(' & ') + '</span><div class="nw-text">' + esc(x.bio) + '</div></div>').join('')); }).catch(fail); };
         }).catch(e => { box.innerHTML = '<div class="vx-error">' + esc(e.message) + '</div>'; });
     }
 

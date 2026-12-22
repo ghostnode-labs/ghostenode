@@ -102,7 +102,7 @@
                 + '<button type="button" class="btn btn-sm btn-danger" data-do="end">' + gnUi('stopp') + ' Beenden</button>' : '') + '<button type="button" class="btn btn-sm" data-log>Protokoll</button></div></div>').join('');
         const shared = d.shared.map(l => {
             const open = l.status === 'active';
-            return '<div class="nw-card nxp-link' + (focus === l.id ? ' nxp-hit' : '') + '" data-lid="' + esc(l.id) + '"><div class="nw-row"><b>💞 ' + esc(l.owner_name || l.owner) + '</b><span class="nw-muted">' + (STATUS[l.status] || esc(l.status)) + '</span>'
+            return '<div class="nw-card nxp-link' + (focus === l.id ? ' nxp-hit' : '') + '" data-lid="' + esc(l.id) + '"><div class="nw-row"><b>' + gnUi('herz') + ' ' + esc(l.owner_name || l.owner) + '</b><span class="nw-muted">' + (STATUS[l.status] || esc(l.status)) + '</span>'
                 + (l.reachable ? '' : '<span class="nw-muted">· App gerade nicht erreichbar</span>') + '<span class="sp"></span>' + (['active', 'paused'].includes(l.status) ? '<span class="nw-muted" data-left="' + l.expires + '">noch ' + left(l.left) + '</span>' : '') + '</div>'
                 + '<div class="nw-muted">Obergrenze <b>' + l.cap + ' %</b>' + (l.patterns.length ? ' · Muster: ' + l.patterns.map(p => esc(d.patterns[p] || p)).join(', ') : '') + '</div>'
                 + '<div class="nxp-terms">' + (l.limits ? '<div>🚫 <b>Grenzen:</b> ' + esc(l.limits) + '</div>' : '<div class="nw-muted">Keine Grenzen angegeben – fragt im Zweifel nach.</div>') + (l.safeword ? '<div>🛑 <b>Safeword:</b> ' + esc(l.safeword) + ' – sofort Not-Stopp.</div>' : '') + '</div>'

@@ -109,7 +109,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <div class="ld-head"><span class="ld-eyebrow">ÜBER UNS</span><h2 id="h-was">Was ist GhostNode?</h2>
         <p>GhostNode ist ein Zuhause im Netz für Leute, die gern zusammen spielen, bauen und quatschen. Wir betreiben freie Software auf unserem Server. Du meldest dich einmal an und kannst alles nutzen.</p></div>
     <div class="ld-grid">
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🫂</span><b>Eine Community</b><p>Hier sind Menschen, keine Zahlen. Wir helfen uns gegenseitig.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('personen') ?></span><b>Eine Community</b><p>Hier sind Menschen, keine Zahlen. Wir helfen uns gegenseitig.</p></div>
         <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🆓</span><b>Kostenlos</b><p>Die Dienste kosten dich nichts. Spenden sind freiwillig.</p></div>
         <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('offen') ?></span><b>Open Source</b><p>Die Software kommt aus der Open-Source-Welt. Der Quelltext ist offen.</p></div>
         <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('schluessel') ?></span><b>Eine GhostID</b><p>Ein Login für alle Dienste. Einmal anmelden, überall drin.</p></div>

@@ -965,7 +965,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
             <?php if ($ob_message): ?><div class="ob-msg <?php echo e($ob_message[0]); ?>"><?php echo e($ob_message[1]); ?></div><?php endif; ?>
             <?php if (ob_connected($ob)): ?>
                 <div class="ob-bar">
-                    <span>🏦 <?php echo e($ob['aspsp']['name'] ?? 'Bank'); ?> verbunden
+                    <span><?= gn_ui('haus') ?> <?php echo e($ob['aspsp']['name'] ?? 'Bank'); ?> verbunden
                         <?php foreach ($ob['accounts'] as $acc): if (empty($acc['sync']) || !$acc['balance']) continue; ?> &bull; Kontostand <strong class="money"><?php echo eur($acc['balance']['amount']); ?> <?php echo e($acc['balance']['currency']); ?></strong><?php endforeach; ?>
                         &bull; Abgleich <?php echo $ob['last_sync'] ? e(date('d.m. H:i', (int)$ob['last_sync'])) : 'noch nie'; ?>
                         <?php if ($ob_auto_error): ?> &bull; <span style="color: var(--accent-red);" title="<?php echo e($ob_auto_error); ?>">Auto-Abgleich fehlgeschlagen</span><?php endif; ?>

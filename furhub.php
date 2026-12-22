@@ -258,7 +258,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     </div>
 
     <header class="fh-head">
-        <button type="button" class="fh-logo" id="fhLogo" aria-label="Furry Hub">🦊</button>
+        <button type="button" class="fh-logo" id="fhLogo" aria-label="Furry Hub"><?= gn_ui('pfote') ?></button>
         <div>
             <div class="hud-tag">Community // Fluff Department</div>
             <h1>Furry Hub</h1>
@@ -476,10 +476,10 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <section class="fh-panel" data-panel="games" hidden>
         <div class="games-pick" id="gamesPick">
             <button type="button" data-game="catch"><b>🍖</b>Leckerli fangen<small>Fange Futter, meide Zwiebeln & Schoki</small></button>
-            <button type="button" data-game="whack"><b>👃</b>Nasen-Boopen<small>Boope alle Nasen, die auftauchen</small></button>
-            <button type="button" data-game="memory"><b>🃏</b>Pfoten-Memory<small>Finde alle Paare</small></button>
+            <button type="button" data-game="whack"><b><?= gn_ui('maske') ?></b>Nasen-Boopen<small>Boope alle Nasen, die auftauchen</small></button>
+            <button type="button" data-game="memory"><b><?= gn_ui('wuerfel') ?></b>Pfoten-Memory<small>Finde alle Paare</small></button>
             <button type="button" data-game="sound"><b><?= gn_ui('ton') ?></b>Tierlaute raten<small>Wer macht dieses Geräusch?</small></button>
-            <button type="button" data-game="wheel"><b>🎡</b>Glücksrad<small>Was machen wir auf der Con?</small></button>
+            <button type="button" data-game="wheel"><b><?= gn_ui('funke') ?></b>Glücksrad<small>Was machen wir auf der Con?</small></button>
         </div>
         <div class="fh-card game-box" id="gameBox"><p class="muted">Wähle ein Spiel. Gewonnene Münzen landen im Tamagotchi-Shop!</p></div>
     </section>

@@ -39,7 +39,7 @@ return [
         $p = sm_moon($now);
         [$mi, $mn] = sm_moon_name($p);
         $illum = (int)round((1 - cos($p * 2 * M_PI)) / 2 * 100);
-        $h = '<div class="sm-sun"><div class="sm-arc" style="--p:' . round($prog, 1) . '"><i></i></div><div class="sm-times"><span>🌅 ' . ($rise ? date('H:i', $rise) : '–') . '</span><span>' . ($len ? intdiv($len, 3600) . ' h ' . sprintf('%02d', intdiv($len % 3600, 60)) . ' min Tag' : '') . '</span><span>🌇 ' . ($set ? date('H:i', $set) : '–') . '</span></div></div>';
+        $h = '<div class="sm-sun"><div class="sm-arc" style="--p:' . round($prog, 1) . '"><i></i></div><div class="sm-times"><span>' . gn_ui('bild') . ' ' . ($rise ? date('H:i', $rise) : '–') . '</span><span>' . ($len ? intdiv($len, 3600) . ' h ' . sprintf('%02d', intdiv($len % 3600, 60)) . ' min Tag' : '') . '</span><span>🌇 ' . ($set ? date('H:i', $set) : '–') . '</span></div></div>';
         $h .= '<div class="sm-moon"><span class="sm-mi">' . $mi . '</span><div><b>' . e($mn) . '</b><small>' . $illum . ' % beleuchtet</small><small>in ' . round(sm_days_to($p, 0.5)) . ' T · in ' . round(sm_days_to($p, 0.0)) . ' T</small></div></div>';
         return $h . '<div class="wg-muted">' . gn_ui('ort') . ' ' . e($w->cfg['place']) . '</div>';
     },
