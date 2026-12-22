@@ -253,6 +253,8 @@ ${b}Einstellungen${z}
        sync [jetzt|alle|status]             Zugang abgleichen (sonst alle 10 min): ohne Recht cloud.access → Konto deaktiviert + App-Passwörter weg,
                                             mit Recht wieder aktiv; „alle“ hebt die Grenze von 25 Sperren je Lauf auf
        push [an|aus|status]                 Push an Handy-Apps (Push-Proxy → Apple/Google, US-Anbieter) – Standard: aus
+       aufbewahrung [status|einrichten|aus] [--ja]   🧹 Löschfristen: Papierkorb 30–60 Tage, Dateiversionen 180 Tage. Neuinstallation: an;
+                                            Bestand nie von selbst – status zeigt Anzahl/Größe dessen, was wegfiele, einrichten fragt nach
        werkzeug [liste|NAME [WERT …]]       feste occ-Aufgaben wie in der Zentrale (Server → ☁️ Nextcloud → Werkzeuge): lesen, Wartung,
                                             Benutzer – Werte streng geprüft, nie Passwörter, nie Gruppe admin; lange Läufe im Hintergrund
        office [an|aus|ersatz|auto an|aus|status]   Dokumente im Browser bearbeiten: eigener Collabora-Server (CODE) auf office.<domain> + App richdocuments, fest per
@@ -483,9 +485,9 @@ _ghostnode() {
     elif [ "${COMP_WORDS[1]:-}" = docs ] && [ "$COMP_CWORD" -eq 3 ]; then
         case "$prev" in admin) COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur")) ;; office) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;; sso) COMPREPLY=($(compgen -W "nur offen status" -- "$cur")) ;; supporter) COMPREPLY=($(compgen -W "status sync" -- "$cur")) ;; esac
     elif [ "$prev" = nextcloud ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update remove logs occ werkzeug sso speicher hauptspeicher sync push office" -- "$cur"))
-    elif [ "${COMP_WORDS[1]:-}" = nextcloud ] && [ "$COMP_CWORD" -eq 3 ] && [[ "${COMP_WORDS[2]:-}" =~ ^(sso|speicher|hauptspeicher|sync|push|office)$ ]]; then
-        if [ "${COMP_WORDS[2]}" = sync ]; then COMPREPLY=($(compgen -W "jetzt alle status" -- "$cur")); elif [ "${COMP_WORDS[2]}" = hauptspeicher ]; then COMPREPLY=($(compgen -W "status storagebox budget grenze lokal alte-kopie-loeschen" -- "$cur")); elif [ "${COMP_WORDS[2]}" = office ]; then COMPREPLY=($(compgen -W "an aus ersatz auto status pruefen" -- "$cur")); else COMPREPLY=($(compgen -W "an aus status" -- "$cur")); fi
+        COMPREPLY=($(compgen -W "status install update remove logs occ werkzeug sso speicher hauptspeicher sync push office aufbewahrung" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = nextcloud ] && [ "$COMP_CWORD" -eq 3 ] && [[ "${COMP_WORDS[2]:-}" =~ ^(sso|speicher|hauptspeicher|sync|push|office|aufbewahrung)$ ]]; then
+        if [ "${COMP_WORDS[2]}" = aufbewahrung ]; then COMPREPLY=($(compgen -W "status einrichten aus" -- "$cur")); elif [ "${COMP_WORDS[2]}" = sync ]; then COMPREPLY=($(compgen -W "jetzt alle status" -- "$cur")); elif [ "${COMP_WORDS[2]}" = hauptspeicher ]; then COMPREPLY=($(compgen -W "status storagebox budget grenze lokal alte-kopie-loeschen" -- "$cur")); elif [ "${COMP_WORDS[2]}" = office ]; then COMPREPLY=($(compgen -W "an aus ersatz auto status pruefen" -- "$cur")); else COMPREPLY=($(compgen -W "an aus status" -- "$cur")); fi
     elif [ "$prev" = pixelfed ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = matrix ] && [ "$COMP_CWORD" -eq 2 ]; then

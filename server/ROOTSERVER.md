@@ -632,7 +632,8 @@ In Plesk muss beim Datenbank-Benutzer der Fernzugriff erlaubt sein, entweder von
 
 - `/etc/logrotate.d/ghostnode-nginx`: `/var/log/nginx/ghostnode-*.log` täglich, 14 Tage, komprimiert (logrotate ≥ 3.21).
 - Mastodon (`mastodon.env`): `IP_RETENTION_PERIOD` und `SESSION_RETENTION_PERIOD` = 7776000 (90 Tage).
-- Nextcloud: `trashbin_retention_obligation` `30, 60`, `versions_retention_obligation` `auto, 180`, `log_rotate_size` 10 MB.
+- Nextcloud: `log_rotate_size` 10 MB. Löschfristen (`trashbin_retention_obligation` `30, 60`, `versions_retention_obligation` `auto, 180`) von selbst nur bei
+  Neuinstallation; im Bestand erst mit `ghostnode nextcloud aufbewahrung einrichten` (zeigt vorher Anzahl/Größe, fragt nach), `… aus` nimmt sie zurück.
 - GhostChat: siehe „GhostChat: Löschfristen“.
 - Pixelfed hat keine Einstellung für IP-Fristen; Sitzungen löscht es selbst nach 3 Monaten (`gc:sessions`).
 

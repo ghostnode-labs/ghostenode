@@ -2197,11 +2197,9 @@ mx_std_yaml() {   # Zeilen für homeserver.yaml (leer, solange nie eingerichtet)
         printf 'auto_join_rooms:\n  - "%s"\nautocreate_auto_join_rooms: false\n' "$MX_STD_ID"
     else printf 'auto_join_rooms: []\nautocreate_auto_join_rooms: false\n'; fi
 }
-mx_std_apply() {   # homeserver.yaml neu schreiben; Synapse nur neu starten, wenn sich der Text geändert hat
-    local tmp; tmp=$(umask 077; mktemp "$MX_DATA/synapse/.homeserver.XXXXXX") || { warn "homeserver.yaml nicht geschrieben ($MX_DATA/synapse)."; return 1; }
-    mx_hs_yaml > "$tmp"; chmod 600 "$tmp"; chown "$MX_UID:$MX_UID" "$tmp" 2>/dev/null || true
-    if cmp -s "$tmp" "$MX_DATA/synapse/homeserver.yaml"; then rm -f "$tmp"; return 0; fi
-    mv -f "$tmp" "$MX_DATA/synapse/homeserver.yaml"
+mx_std_apply() {   # homeserver.yaml neu schreiben (mx_files: sonst fehlten die Anrufe/turn_uris); Synapse nur neu starten, wenn nötig
+    mx_files
+    [ "${MX_HS_CHANGED:-0}" = 1 ] || return 0
     mx_log mx_dc restart synapse || warn "Synapse-Neustart fehlgeschlagen – ghostnode matrix logs"
     ok "homeserver.yaml aktualisiert, Synapse neu gestartet (auto_join_rooms)"
 }

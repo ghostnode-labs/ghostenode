@@ -115,7 +115,7 @@ NC_APPS_OFF_NS="NextcloudAnnouncements UpdateNotification Survey_Client Support 
 NC_SYNC_STATE=${NC_SYNC_STATE:-$CONF_DIR/nextcloud-sync.json}   # 0600 root: vom Abgleich deaktivierte Konten (nur die werden wieder aktiviert)
 NC_SYNC_MAX=${NC_SYNC_MAX:-25}                             # mehr Sperren auf einmal → nichts tun (Schutz bei einer fehlerhaften Antwort der Webseite)
 NC_BK_MARK=${NC_BK_MARK:-$(dirname "$NC_STATE")/nc-backup-wartung}   # Wartung kam vom Backup (nach --off gelöscht)
-NC_CONF_VARS=(NC_HOST NC_INSTALLED NC_IMAGE_RUN NC_PREV_IMAGE NC_PREV_VERSION NC_READY NC_SSO NC_SSO_AUTO NC_MAIL NC_SPEICHER NC_DATA_BACKUP NC_OIDC_APP NC_PUSH NC_APPSTORE_BIS NC_OFFICE NC_OFFICE_HOST NC_OFFICE_APP NC_HAUPTSPEICHER NC_HB_HOST NC_HB_USER NC_HB_SMB NC_HB_APPDATA NC_HB_ALT NC_HB_BUDGET NC_HB_GRENZE)
+NC_CONF_VARS=(NC_HOST NC_INSTALLED NC_IMAGE_RUN NC_PREV_IMAGE NC_PREV_VERSION NC_READY NC_SSO NC_SSO_AUTO NC_MAIL NC_SPEICHER NC_DATA_BACKUP NC_OIDC_APP NC_PUSH NC_APPSTORE_BIS NC_OFFICE NC_OFFICE_HOST NC_OFFICE_APP NC_HAUPTSPEICHER NC_HB_HOST NC_HB_USER NC_HB_SMB NC_HB_APPDATA NC_HB_ALT NC_HB_BUDGET NC_HB_GRENZE NC_AUFBEWAHRUNG)
 NC_ENV_VARS=(NC_DB_PASS NC_ADMIN_PASS NC_OIDC_CLIENT_ID NC_OIDC_SECRET)
 
 nc_installed() { [ -f "$NC_CONF" ]; }
@@ -129,6 +129,7 @@ nc_load() {
     NC_READY=${NC_READY:-0}; NC_SSO=${NC_SSO:-0}; NC_SSO_AUTO=${NC_SSO_AUTO:-1}; NC_MAIL=${NC_MAIL:-0}; NC_SPEICHER=${NC_SPEICHER:-0}; NC_DATA_BACKUP=${NC_DATA_BACKUP:-0}; NC_PUSH=${NC_PUSH:-0}; NC_APPSTORE_BIS=${NC_APPSTORE_BIS:-0}
     [[ "$NC_APPSTORE_BIS" =~ ^[0-9]{1,12}$ ]] || NC_APPSTORE_BIS=0
     NC_IMAGE_RUN=${NC_IMAGE_RUN:-$NC_IMAGE}
+    case "${NC_AUFBEWAHRUNG:-}" in an|aus) ;; *) NC_AUFBEWAHRUNG='' ;; esac   # Löschfristen: an = selbst setzen (Neuinstallation), leer = Bestand (nie von selbst)
     [ "${NC_HAUPTSPEICHER:-}" = storagebox ] || NC_HAUPTSPEICHER=lokal
     NC_HB_HOST=${NC_HB_HOST:-}; NC_HB_USER=${NC_HB_USER:-}; NC_HB_SMB=${NC_HB_SMB:-3.1.1}; NC_HB_APPDATA=${NC_HB_APPDATA:-}; NC_HB_ALT=${NC_HB_ALT:-0}
     [[ "${NC_HB_BUDGET:-}" =~ ^[1-9][0-9]{0,17}$ ]] || NC_HB_BUDGET=''   # Cloud-Budget in Bytes (leer = ganze Box)
@@ -224,6 +225,74 @@ nc_set_neu() {   # nur setzen, wenn noch nichts eingetragen ist (eigene Werte de
     local k=$1; shift
     nc_occ config:system:get "$k" </dev/null >/dev/null 2>&1 && return 0
     nc_set "$k" "$@"
+}
+# ---- 🧹 Löschfristen für Papierkorb und Versionen (Nextcloud-Doku config.sample.php: trashbin_/versions_retention_obligation; nur gelesen)
+NC_RET_PAPIER='30, 60'    # ≥ 30 Tage, spätestens nach 60 Tagen endgültig weg
+NC_RET_VERS='auto, 180'   # älter als 180 Tage weg, jüngere dünnt Nextcloud wie bisher aus; benannte Versionen bleiben
+nc_ret_setzen() {
+    nc_set_neu trashbin_retention_obligation --value="$NC_RET_PAPIER" && nc_set_neu versions_retention_obligation --value="$NC_RET_VERS"
+}
+nc_ret_wert() { nc_occ config:system:get "$1" </dev/null 2>/dev/null; }   # Rückgabe ≠ 0 = nichts eingetragen
+nc_ret_fehlt() { ! nc_ret_wert trashbin_retention_obligation >/dev/null || ! nc_ret_wert versions_retention_obligation >/dev/null; }
+nc_ret_sql() {   # nc_ret_sql papier|versionen PRÄFIX JETZT → SQL: Anzahl und Bytes dessen, was die Frist sofort löschen würde (lokaler Speicher)
+    local t="${2}filecache"
+    case "$1" in
+        papier) printf "SELECT COUNT(*), COALESCE(SUM(GREATEST(size,0)),0) FROM %s WHERE path LIKE 'files_trashbin/files/%%' AND path NOT LIKE 'files_trashbin/files/%%/%%' AND name REGEXP '[.]d[0-9]+\$' AND CAST(SUBSTRING_INDEX(name,'.d',-1) AS UNSIGNED) < %s;\n" "$t" "$(($3 - 60 * 86400))" ;;
+        versionen) printf "SELECT COUNT(*), COALESCE(SUM(GREATEST(size,0)),0) FROM %s WHERE path LIKE 'files_versions/%%' AND name REGEXP '[.]v[0-9]+\$' AND CAST(SUBSTRING_INDEX(name,'.v',-1) AS UNSIGNED) < %s;\n" "$t" "$(($3 - 180 * 86400))" ;;
+    esac
+}
+nc_ret_zahl() {   # nc_ret_zahl papier|versionen → „N Einträge, GRÖSSE“ oder „nicht ermittelbar“
+    local pre out n b
+    pre=$(nc_ret_wert dbtableprefix) || pre=oc_
+    [[ "$pre" =~ ^[A-Za-z0-9_]{0,20}$ ]] || { echo 'nicht ermittelbar'; return 0; }
+    out=$(nc_ret_sql "$1" "$pre" "$(date +%s)" | mysql --protocol=socket -uroot -N "$NC_DB_NAME" 2>/dev/null) || out=''
+    read -r n b <<<"$out" || true
+    [[ "${n:-}" =~ ^[0-9]+$ ]] && [[ "${b:-}" =~ ^[0-9]+$ ]] || { echo 'nicht ermittelbar'; return 0; }
+    echo "$n Einträge, $(numfmt --to=iec --suffix=B "$b" 2>/dev/null || echo "$b Bytes")"
+}
+nc_ret_status() {
+    local p v
+    p=$(nc_ret_wert trashbin_retention_obligation) || p=''
+    v=$(nc_ret_wert versions_retention_obligation) || v=''
+    echo "🧹 GhostCloud – Löschfristen"
+    echo "  Papierkorb: ${p:-keine eigene (Nextcloud-Standard: 30 Tage, danach nur bei Platzmangel)}"
+    echo "  Versionen:  ${v:-keine eigene (Nextcloud-Standard: ausdünnen, nichts wird allein wegen des Alters gelöscht)}"
+    if [ -z "$p" ] || [ -z "$v" ]; then
+        echo "  „ghostnode nextcloud aufbewahrung einrichten“ würde beim nächsten Lauf endgültig löschen:"
+        [ -n "$p" ] || echo "    Papierkorb (älter als 60 Tage): $(nc_ret_zahl papier)"
+        [ -n "$v" ] || echo "    Versionen (älter als 180 Tage, höchstens – benannte bleiben): $(nc_ret_zahl versionen)"
+    fi
+}
+nc_ret_cmd() {   # ghostnode nextcloud aufbewahrung [status|einrichten|aus] [--ja]
+    local sub=${1:-status} ja=${YES:-0} a k w ans
+    for a in "${ARGS[@]}"; do [ "$a" = --ja ] && ja=1; done
+    case "$sub" in status|einrichten|aus) ;; *) die "Aufruf: ghostnode nextcloud aufbewahrung [status|einrichten|aus] [--ja] – 🧹 Löschfristen für Papierkorb und Dateiversionen" ;; esac
+    nc_installed || die "Nicht eingerichtet – zuerst: ghostnode nextcloud install"
+    nc_load
+    nc_occ status </dev/null >/dev/null 2>&1 || die "Nextcloud antwortet nicht (occ) – ghostnode nextcloud status"
+    case "$sub" in
+        status) nc_ret_status ;;
+        einrichten)
+            nc_ret_status
+            if nc_ret_fehlt; then
+                echo "  ⚠ Gelöschte Dateien und alte Versionen lassen sich danach nicht zurückholen (höchstens aus einem früheren Backup)."
+                if [ "$ja" != 1 ]; then
+                    [ -t 0 ] || die "Bestätigen: im Terminal ausführen oder --ja angeben – nichts verändert."
+                    read -r -p "  Löschfristen einschalten? Tippe LÖSCHEN: " ans; [ "$ans" = LÖSCHEN ] || die "Abgebrochen – nichts verändert."
+                fi
+                nc_ret_setzen || die "Löschfristen nicht (vollständig) gesetzt – Protokoll: $NC_LOG"
+                ok "Löschfristen gesetzt: Papierkorb „$NC_RET_PAPIER“, Versionen „$NC_RET_VERS“ (vorhandene eigene Werte blieben)"
+            else ok "Beide Fristen sind schon eingetragen – nichts verändert."; fi
+            NC_AUFBEWAHRUNG=an; nc_save ;;
+        aus)
+            for k in trashbin_retention_obligation:"$NC_RET_PAPIER" versions_retention_obligation:"$NC_RET_VERS"; do
+                w=$(nc_ret_wert "${k%%:*}") || continue
+                if [ "$w" = "${k#*:}" ]; then nc_run_log nc_occ config:system:delete "${k%%:*}" </dev/null || die "${k%%:*} nicht entfernt – Protokoll: $NC_LOG"
+                else warn "${k%%:*} = „$w“ ist ein eigener Wert – bleibt."; fi
+            done
+            NC_AUFBEWAHRUNG=aus; nc_save
+            ok "Löschfristen aus – es gilt der Nextcloud-Standard (bereits Gelöschtes kommt nicht zurück)" ;;
+    esac
 }
 nc_cfg_fp() {   # Fingerabdruck der Grundwerte von config.php (Werte nie ausgegeben) – ändert config:import sie, ist etwas schiefgegangen
     local k v out=''
@@ -798,11 +867,10 @@ nc_configure() {   # feste Einstellungen (idempotent) – ohne Geheimnisse, je S
     nc_set default_locale --value=de_DE || bad=1
     nc_set logtimezone --value=Europe/Berlin || bad=1
     nc_set loglevel --type=integer --value=2 || bad=1
-    # Datenschutz (nur, wenn noch nichts eingetragen ist): Papierkorb ≥ 30, spätestens nach 60 Tagen weg; Versionen älter als 180 Tage weg
-    # (benannte Versionen bleiben); Protokolldatei ab 10 MB umbrechen (eine alte bleibt).
-    nc_set_neu trashbin_retention_obligation --value='30, 60' || bad=1
-    nc_set_neu versions_retention_obligation --value='auto, 180' || bad=1
+    # Datenschutz (nur, wenn noch nichts eingetragen ist): Protokolldatei ab 10 MB umbrechen (eine alte bleibt). Papierkorb-/Versionsfristen
+    # löschen beim ersten Lauf vorhandene Dateien – von selbst nur bei Neuinstallation, sonst: ghostnode nextcloud aufbewahrung einrichten
     nc_set_neu log_rotate_size --type=integer --value=10485760 || bad=1
+    if [ "${NC_AUFBEWAHRUNG:-}" = an ]; then nc_ret_setzen || bad=1; fi
     nc_set auth.bruteforce.protection.enabled --type=boolean --value=true || bad=1
     nc_set appstoreenabled --type=boolean --value="$(nc_store_open && echo true || echo false)" || bad=1   # nur im Fenster (ghostnode nextcloud appstore an)
     nc_set updatechecker --type=boolean --value=false || bad=1
@@ -1075,6 +1143,7 @@ nc_check() {
         while read -r lv txt; do case "$lv" in rot) fail "$txt (ab 90 %)" ;; warn) warn "$txt" ;; *) ok "$txt" ;; esac; done < <(nc_hb_fill_lines)
         warn "Hauptspeicher Storage Box: die Dateien sind NICHT im täglichen Backup – nur die Snapshots der Box sichern sie (Hetzner Console → Storage Box → Snapshots: automatische Snapshots einschalten)"
     fi
+    if [ "${NC_AUFBEWAHRUNG:-}" != aus ] && grep -qx app <<<"$run" && nc_ret_fehlt; then warn "Nextcloud: Papierkorb/Versionen ohne feste Löschfrist – ansehen (mit Anzahl/Größe): ghostnode nextcloud aufbewahrung status · einschalten: … einrichten · nie mehr erinnern: … aus"; fi
     is_active "$NC_UNIT-cron.timer" && ok "Nextcloud-Hintergrundjobs: Timer aktiv" || warn "Nextcloud-Hintergrundjobs: Timer $NC_UNIT-cron.timer nicht aktiv"
     if [ -s "$NC_LE_LIVE/$NC_HOST/fullchain.pem" ]; then
         local c b
@@ -1321,6 +1390,7 @@ nc_install() {   # einrichten oder (wenn schon da) auf die feste Version bringen
         j=$(nc_status_json) || j=''; [ -n "$j" ] || j='{}'
         [ "$(nc_st "$j" installed)" = 1 ] && die "Nextcloud meldet sich als eingerichtet, obwohl vorher keine Installation da war und dieser Lauf noch nichts installiert hat – wird NICHT übernommen und nichts gelöscht. Bitte $NC_DATA und die Datenbank „$NC_DB_NAME“ prüfen."
         nc_first_install
+        NC_AUFBEWAHRUNG=${NC_AUFBEWAHRUNG:-an}   # neue, leere Installation: Löschfristen gleich mitsetzen (nichts da, was wegfallen könnte)
         NC_INSTALLED=$NC_VERSION; NC_IMAGE_RUN=$NC_IMAGE; nc_save
         NC_OFFLINE=0; nc_files
         nc_run_log nc_dc up -d --remove-orphans || die "Nextcloud startet nicht – Protokoll: $NC_LOG"
@@ -2579,10 +2649,11 @@ cmd_nextcloud() {   # ghostnode nextcloud [status|install|update|remove [--daten
         speicher|storage) nc_speicher_cmd "${pos[0]:-status}" ;;
         hauptspeicher|datenordner) NC_HB_POS2=${pos[1]:-} nc_hb_cmd "${pos[0]:-status}" ;;
         push) nc_push_cmd "${pos[0]:-status}" ;;
+        aufbewahrung|retention) nc_ret_cmd "${pos[0]:-status}" ;;
         office|collabora) nc_office_cmd "${pos[0]:-status}" "${pos[1]:-}" ;;
         appstore|apps) nc_appstore_cmd "${pos[0]:-status}" ;;
         sync|abgleich) nc_installed || die "Nicht eingerichtet."; nc_sync "${pos[0]:-jetzt}" || exit 1 ;;
-        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]|hauptspeicher [status|storagebox --host=H --user=U [--budget=10T] [--stdin]|budget 10T|ganz|grenze an|aus|lokal|alte-kopie-loeschen]|sync [jetzt|alle|status]|push [an|aus|status]|appstore [an [--minuten=N]|aus|status]|werkzeug NAME …|office [an|aus|ersatz|auto an|aus|status|pruefen]]" ;;
+        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]|hauptspeicher [status|storagebox --host=H --user=U [--budget=10T] [--stdin]|budget 10T|ganz|grenze an|aus|lokal|alte-kopie-loeschen]|sync [jetzt|alle|status]|push [an|aus|status]|aufbewahrung [status|einrichten|aus]|appstore [an [--minuten=N]|aus|status]|werkzeug NAME …|office [an|aus|ersatz|auto an|aus|status|pruefen]]" ;;
     esac
 }
 # <<< gn-nextcloud

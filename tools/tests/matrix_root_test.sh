@@ -875,6 +875,13 @@ grep -q "^MX_CALLS='1'" "$MX_CONF" && has "$HS" 'turn_shared_secret_path' && [ -
     && command python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["setting_defaults"]["UIFeature.voip"] is True' "$MX_WEB_ROOT/current/config.json"
 t $(( $? == 0 )) "📞 an: TURN-Adressen, Geheimnis-Datei, Element mit Anruf-Knopf, Synapse neu gestartet"
 ( ARGS=(anrufe status); mx_calls_cmd ) > "$T/cstat"; grep -q 'an – nur über den eigenen TURN-Server turn.gn.example' "$T/cstat" && grep -q 'Gruppen:     aus' "$T/cstat"; t $(( $? == 0 )) "📞 status: an, TURN, Gruppen aus"
+# 🏠 „matrix standard“ schreibt homeserver.yaml neu – Anrufe (turn_uris) müssen dabei bleiben
+cp "$MX_CONF" "$T/mxconf.std"
+( mx_load; MX_STD_ID='!std:gn.example'; MX_STD_AUTO=1; mx_save ); : > "$ARGV"
+( unset MX_CALLS_OK MX_CALLS_SEC_CHANGED MX_RAUM_CHANGED; ARGS=(standard aus); cmd_matrix ) >/dev/null 2>&1   # wie ein eigener Aufruf: nichts aus früheren Läufen übrig
+has "$HS" '^auto_join_rooms: \[\]$' && has "$HS" '^turn_shared_secret_path: /data/turn.secret$' && has "$HS" '^  - "turn:turn.gn.example:3478\?transport=udp"$' && ! has "$HS" '^turn_uris: \[\]$' && grep -q 'restart synapse' "$ARGV"
+t $(( $? == 0 )) "🏠 standard aus: neue homeserver.yaml behält die Anrufe (turn_uris)"
+cp "$T/mxconf.std" "$MX_CONF"; ( mx_files ) >/dev/null
 mx_status > "$T/mxstat"; grep -q 'Anrufe 1:1:' "$T/mxstat"; t $(( $? == 0 )) "📞 ghostnode matrix status nennt die Anrufe"
 ! grep -qF "$TSEC" "$ARGV" "$MX_LOG" "$MX_STATE" "$OUT" "$T/cstat" "$T/mxstat" "$MX_WEB_ROOT/current/config.json" "$MX_COMPOSE_DIR/docker-compose.yml" "$MX_CONF" "$MX_ENV"
 t $(( $? == 0 )) "📞 TURN-Geheimnis nie in argv, Protokoll, Stand, Ausgaben, Element-Konfiguration, Compose, Einstellungen"
