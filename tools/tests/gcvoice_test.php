@@ -79,7 +79,7 @@ $res = array_map(function ($p) { $o = stream_get_contents($p[1]); fclose($p[1]);
 t(array_unique($res) === ['ok'] && in_array('voice', db_columns(nc_db(), 'club_events'), true), 'acht gleichzeitige Umzüge ohne Fehler' . (array_unique($res) === ['ok'] ? '' : ': ' . implode(' | ', array_unique($res))));
 
 // Community-DB gestört, Umzug steht noch aus: Sprach-Anmeldung und Abgleich laufen weiter (nur ohne Club-Rechte; im Abgleich
-// fehlt das Konto dann, damit eine Störung niemanden trennt)
+// steht das Konto dann als „stale“, damit eine Störung niemanden trennt)
 if (!db_is_mysql()) {
     mkdir($tmp . '/kaputt/db', 0700, true);
     file_put_contents($tmp . '/kaputt.php', '<?php define("DATA_DIR", ' . var_export($tmp . '/kaputt', true) . '); $_SERVER["REMOTE_ADDR"] = "127.0.0.1"; chdir(' . var_export($root, true) . '); ini_set("error_log", "/dev/null");'
@@ -87,7 +87,7 @@ if (!db_is_mysql()) {
         . ' file_put_contents(db_sqlite_file("vrchat"), str_repeat("keine Datenbank ", 400));'
         . ' $r = vo_issue(user_load($id)); echo substr($r["password"], 0, 5), "|", setting("voice_schema"), "|", count(vo_sync_export()["users"]);');
     $out = (string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($tmp . '/kaputt.php') . ' 2>&1');
-    t($out === 'gnv1.|3|0', 'Community-DB gestört: Sprach-Zugang und Abgleich gehen weiter' . ($out === 'gnv1.|3|0' ? '' : ': ' . $out));
+    t($out === 'gnv1.|3|1', 'Community-DB gestört: Sprach-Zugang und Abgleich gehen weiter' . ($out === 'gnv1.|3|1' ? '' : ': ' . $out));
 }
 
 // ---------- 2. Anwesenheit, Sperre, Aufräumen ----------
