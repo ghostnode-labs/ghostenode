@@ -20,7 +20,8 @@
  *   GChatBackup.strictPin(a, b) → { pin, clash }   zwei Stände derselben Person: je Gerät gilt die strengere Entscheidung
  *   GChatBackup.create(env) → bk
  *       env = { store, net: { call(aktion, daten) → Promise },      dieselbe Schnittstelle wie der Chat (auch „devices“). Muss Zeitgrenzen haben.
- *               publish?(body, { instance }) → Promise   body = GChatProto.bundle(core) + reset: true; inst, protos usw. ergänzt der Aufrufer
+ *               publish?(body, { instance }) → Promise   mit dem Ablauf: () => chat.publish(). Ohne ihn: body = GChatProto.bundle(core) + reset: true senden,
+ *                                                        inst, protos usw. ergänzt der Aufrufer
  *               mergePin?(person, lokal, gesichert, streng) → pin   nur zum VERSCHÄRFEN: gelockert wird dadurch nie etwas
  *               prefs?() → JSON · onState?(ergebnis) · worker?: false|URL · minGapMs? · now? }
  *       Diese Funktionen laufen unter der Sperre der Sicherung: darin nie bk.* rufen.
@@ -29,17 +30,22 @@
  *   Geräte-Eintrag 'dev'/'self' wie im Ablauf (gchat-core.js): { v: 1, core: Gerät des Protokollkerns, id, published, dirty, reset?, restoredAt?, … },
  *   dazu von hier backup und backupAt. Vertrauensliste 'pin' wie in gchat-trust.js: Person → { v: 1, verified, dev: { id: { ik_sig, ik_dh, st, how, at } } }.
  *
+ *   Anbindung an gchat-core.js: publish: () => chat.publish(); nach create und restore chat.poll(); onChange('devices') → bk.changed(), ebenso nach
+ *       jedem Schreiben von rc_read:…/al_… (GnE2E.store); onChange('gone') → bk.stop(). chat.setup() nur für Geräte OHNE Sicherung.
+ *
  *   bk.status() → { configured, ver, at, off, kind, trimmed }                       ohne Netz
- *   bk.list() → Sicherungen des Kontos (Webseite)
+ *   bk.list() → [{ device, ver, created, updated, size, other? }]   other = früher verbundenes VRChat-Konto: nur noch löschbar
  *   bk.create({ secret, kind: 'code'|'password', names?, name?, replace?, progress?, signal? }) → { device, uploaded, error? }
- *       Neues Gerät MIT Sicherung einrichten (Passwort vorher abfragen). 'exists', wenn schon eingerichtet (replace: true löscht alles Lokale).
+ *       Neues Gerät MIT Sicherung einrichten (Passwort vorher abfragen). 'exists', wenn schon eingerichtet. Verlauf und Vertrauensliste bleiben;
+ *       replace: true ersetzt ein eingerichtetes Gerät und löscht dabei alles Lokale (die alte Sicherung liegt weiter auf der Webseite → bk.remove).
  *       uploaded = false: Gerät steht, Hochladen holt bk.refresh() nach. Danach ganz normal „publish“.
  *   bk.restore({ device, secret, confirm?, progress?, signal? }) → { mode: 'restored'|'merged', device, at, opened, published, added: { kv, pins }, error? }
  *       confirm({ device, at, created, name, kind, rev, pins, kv }) → bool   „Sicherung vom … einspielen?“, nach dem Öffnen, vor jeder Änderung.
  *       Einen alten, echten Stand der Sicherung erkennt niemand: at (steht authentisiert darin) IMMER zeigen.
  *       Die Webseite wird nach den Geräten der Vertrauensliste gefragt (progress(anteil, 'devices')); was dort fehlt oder einen anderen Schlüssel
  *       hat, gilt danach als offen (opened = Zahl). Abbruchsicher: bis zur einen Speicher-Transaktion ändert sich nichts. Solange im Eintrag
- *       reset steht, NICHTS senden → bk.resume(). error.code 'removed': Gerät wurde entfernt, diese Sicherung ist wertlos.
+ *       reset steht, NICHTS senden → bk.resume(). error.code 'removed': Gerät wurde entfernt, die Schlüssel sind hier wieder verworfen und
+ *       diese Sicherung taugt nur noch zum Löschen → bk.create(). Der Verlauf in diesem Browser bleibt in jedem Fall.
  *   bk.resume() → { published }      nach jedem Öffnen rufen: holt „publish mit reset“ nach (wiederholbar)
  *       Die „hello“ stehen in store.hellos(); der Ablauf sendet sie NACH dem publish. restoredAt für „n Nachrichten nicht lesbar“, backupAt = Stand.
  *   bk.probe({ device, secret, progress?, signal? }) → { device, created, at, rev, name, kind, pins, kv, thisDevice }   ändert nichts
@@ -590,7 +596,8 @@
                 };
                 const rec = await newRecord(identity, { backup: Object.assign(material(head, dh, sig, kd), { ver: 0, rev: 0, hash: '', at: 0, off: '', name: String(o.name || '').slice(0, 80) }) });
                 if (!o.replace && (await store.isSetUp())) throw fail('exists');   // inzwischen anders eingerichtet (Kopplung in einem anderen Tab)
-                await store.setup({ dev: rec });
+                // neues Gerät im selben Konto: Verlauf und Vertrauensliste bleiben (wie chat.setup), sonst wären abgelehnte Geräte wieder unauffällig
+                await store.setup(o.replace ? { dev: rec } : { dev: rec, pins: Object.fromEntries((await store.list('pin')).map(y => [y.id, y.value])), keep: true });
                 try { const r = await push({ force: true }); return { device, uploaded: r.state === 'saved' }; }
                 catch (e) { return { device, uploaded: false, error: e }; }
             }),
@@ -626,7 +633,7 @@
                 // Gerät weg, Vertrauensliste noch da (Schlüssel verworfen nach „anderswo“, beschädigter Eintrag entfernt): ihre Entscheidungen zählen weiter
                 for (const x of await store.list('pin')) pins[x.id] = own(pins, x.id) ? strictPin(x.value, pins[x.id]).pin : x.value;
                 for (const x of await store.list('kv')) if (/^(rc_read:|al_)/.test(x.id)) kv[x.id] = own(kv, x.id) ? mergeKv(x.id, x.value, kv[x.id]) : x.value;
-                await store.setup({ dev: rec, pins, kv, hello: helloFor(pins, p.device) });   // EINE Transaktion: ganz oder gar nicht
+                await store.setup({ dev: rec, pins, kv, hello: helloFor(pins, p.device), keep: true });   // EINE Transaktion: ganz oder gar nicht; der Verlauf bleibt
                 return Object.assign({ mode: 'restored', opened, added: { kv: Object.keys(kv).length, pins: Object.keys(pins).length }, prefs: p.prefs }, done, await finish());
             }),
 
