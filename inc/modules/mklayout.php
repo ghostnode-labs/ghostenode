@@ -203,18 +203,19 @@ function mkl_counts(array $d): array {
 function mkl_info(array $d): array {
     return mkl_counts($d) + ['adult' => !empty($d['adult']), 'dangerous' => mkl_dangerous($d)];
 }
-function mkl_line(array $ch): string { return (MKL_CHANNEL_TYPES[$ch['type']] ?? '💬') . ' ' . $ch['name'] . (!empty($ch['nsfw']) ? ' 🔞' : ''); }
+const MKL_TYPE_TEXT = ['text' => '#', 'voice' => 'Sprache:', 'announcement' => 'Ankündigung:', 'forum' => 'Forum:', 'stage' => 'Bühne:'];
+function mkl_line(array $ch): string { return (MKL_TYPE_TEXT[$ch['type']] ?? '#') . ' ' . $ch['name'] . (!empty($ch['nsfw']) ? ' (18+)' : ''); }
 /** Vorschau-Zeilen (Text, beim Ausgeben e() verwenden): Zahlen, Rollen, dann Kategorie → Kanal */
 function mkl_describe(array $d, int $max = 40): array {
     if (!$d) return ['Layout konnte nicht gelesen werden.'];
     $c = mkl_counts($d);
-    $l = ['' . $c['categories'] . ' Kategorien, ' . $c['channels'] . ' Kanäle, ' . $c['roles'] . ' Rollen.'];
+    $l = [$c['categories'] . ' Kategorien, ' . $c['channels'] . ' Kanäle, ' . $c['roles'] . ' Rollen.'];
     if ($d['roles']) $l[] = 'Rollen: ' . implode(', ', array_map(fn($r) => $r['name'], array_slice($d['roles'], 0, 12))) . (count($d['roles']) > 12 ? ' …' : '');
     if ($dg = mkl_dangerous($d)) $l[] = 'Verwaltungsrechte: ' . implode(', ', $dg) . ' – wendet der Bot nur nach ausdrücklicher Bestätigung des Server-Inhabers an.';
     if (!empty($d['adult'])) $l[] = 'Enthält altersbeschränkte Kanäle – nur mit freigeschaltetem 18+-Bereich des Servers.';
     foreach (array_merge($d['categories'], $d['channels'] ? [['name' => '(ohne Kategorie)', 'channels' => $d['channels']]] : []) as $cat) {
         if (count($l) >= $max) { $l[] = '…'; break; }
-        $l[] = '' . $cat['name'];
+        $l[] = $cat['name'];
         foreach ($cat['channels'] as $ch) { if (count($l) >= $max) { $l[] = '…'; break 2; } $l[] = '└ ' . mkl_line($ch); }
     }
     return $l;
@@ -228,7 +229,7 @@ function mkl_tree_html(array $d, int $max = 80): string {
         $h .= '<li><b>' . gn_ui('ordner') . ' ' . e($cat['name']) . '</b><ul>'; $n++;
         foreach ($cat['channels'] as $ch) {
             if ($n >= $max) { $h .= '<li class="mk-tree-more">…</li>'; break; }
-            $h .= '<li><span aria-hidden="true">' . MKL_CHANNEL_TYPES[$ch['type']] . '</span> ' . e($ch['name']) . (!empty($ch['nsfw']) ? ' <span title="Altersbeschränkt">18+</span>' : '') . '</li>'; $n++;
+            $h .= '<li><span title="' . MKL_TYPE_TEXT[$ch['type']] . '">' . gn_sym(MKL_CHANNEL_TYPES[$ch['type']]) . '</span> ' . e($ch['name']) . (!empty($ch['nsfw']) ? ' <span title="Altersbeschränkt">18+</span>' : '') . '</li>'; $n++;
         }
         $h .= '</ul></li>';
     }

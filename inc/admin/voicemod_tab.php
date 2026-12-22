@@ -91,7 +91,7 @@ function admin_voicemod_view(): void {
         gv_person_prime(array_merge(array_keys($users), array_map(fn($l) => (int)$l['user_id'], $locks)));
         $GLOBALS['__gv_users'] = $users;   // schon geladen
 
-        echo '<div class="panel sz-xl"><div class="panel-title"><span>// Verbunden (' . count($users) . ')</span><a class="btn btn-sm" href="admin.php?tab=voicemod">↻ Aktualisieren</a></div>';
+        echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('ghostvoice', 22) . ' Verbunden (' . count($users) . ')</span><a class="btn btn-sm" href="admin.php?tab=voicemod">↻ Aktualisieren</a></div>';
         if (!empty($me['preview'])) echo '<p class="muted vm-note">„Ansicht als Rolle“: nur ansehen, keine Aktionen.</p>';
         if (!gv_live_fresh()) echo '<p class="vm-note" role="status">' . gn_ui('warnung') . ' Der Sprachdienst meldet sich gerade nicht – Anwesende fehlen, Befehle verfallen nach einer Minute. Sprach-Sperren gelten trotzdem.</p>';
         if (!$users) echo '<p class="muted">Gerade ist niemand in deinen Kanälen verbunden.</p>';
@@ -106,7 +106,7 @@ function admin_voicemod_view(): void {
         }
         echo '</div>';
 
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// Sprach-Sperren</span></div>';
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('sicherheit', 22) . ' Sprach-Sperren</span></div>';
         if (!$locks) echo '<p class="muted">Keine aktiven Sperren.</p>';
         else {
             echo '<ul class="vm-list">';
@@ -123,7 +123,7 @@ function admin_voicemod_view(): void {
         echo '</div>';
 
         $recent = vm_recent($sight);
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// Letzte Aktionen</span></div>';
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('changelog', 22) . ' Letzte Aktionen</span></div>';
         if (!$recent) echo '<p class="muted">Noch keine Aktionen.</p>';
         else {
             echo '<ul class="vm-list">';

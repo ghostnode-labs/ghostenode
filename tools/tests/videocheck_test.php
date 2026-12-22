@@ -317,7 +317,7 @@ t(throws(fn() => vc_view_token($uO, $r1['rid']), '/ohne zweiten Faktor|Zwei-Fakt
 [$c] = vc_image_response($uO, $r1['rid'], str_repeat('a', 32));
 t($c === 403, 'Besitzerin ohne Step-up → Video-Bilder 403');
 ob_start(); admin_idc_view($uO); $hv = ob_get_clean();
-t(strpos($hv, '🎥 ja') !== false && strpos($hv, '92 %') === false && strpos($hv, '🟢') === false && strpos($hv, 'vc_img') === false && strpos($hv, '🎥 Video-Hilfe: bereit') !== false, 'Liste ohne Step-up: nur „🎥 ja/wartet“ – keine Ampel, keine Prozent, keine Bilder');
+t(strpos($hv, 'ja') !== false && strpos($hv, '92 %') === false && strpos($hv, '🟢') === false && strpos($hv, 'vc_img') === false && strpos($hv, 'Video-Hilfe: bereit') !== false, 'Liste ohne Step-up: nur „🎥 ja/wartet“ – keine Ampel, keine Prozent, keine Bilder');
 $stepup($O);
 $_GET['idc'] = $r1['rid']; ob_start(); admin_idc_view($uO); $hv = ob_get_clean(); unset($_GET['idc']);
 t(strpos($hv, 'id="idc-video"') !== false && strpos($hv, 'Gesicht passt (92 %)') !== false && strpos($hv, 'Nur eine Hilfe, kein Beweis') !== false && strpos($hv, '<script') === false, 'Ansicht: Karte „🎥 Video-Hilfe“ mit Klartext und Hinweis „nur eine Hilfe“');

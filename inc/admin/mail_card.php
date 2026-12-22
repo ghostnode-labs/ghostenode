@@ -14,7 +14,7 @@ function sv_mail_card(?array $m, ?callable $btn = null, ?array $stats = null): s
     $dom = (string)($m['domain'] ?? '');
     if (!preg_match('/^[a-z0-9.-]{1,200}$/i', $dom)) $dom = '';
     $on = !empty($m['on']);
-    $h = '<div class="panel sv-mail sz-m"><div class="panel-title"><span>// Mailserver</span><span class="' . ($on ? 'sv-ok' : 'sv-bad') . '">' . ($on ? '● an' : '● aus') . '</span></div>';
+    $h = '<div class="panel sv-mail sz-m"><div class="panel-title"><span>// ' . gn_img('ghostmail', 22) . ' Mailserver</span><span class="' . ($on ? 'sv-ok' : 'sv-bad') . '">' . ($on ? '● an' : '● aus') . '</span></div>';
     if (!$on) {
         $h .= '<p class="muted small">Nur das interne Postfach läuft (Postfix nimmt nur lokal an, Port 25 bleibt zu). Eingeschaltet bekommt jedes Konto die Adresse <code>name@' . e($dom ?: 'domain') . '</code>, Port 25 wird geöffnet, rspamd filtert Spam und signiert ausgehende Mails (DKIM).</p>'
             . '<p class="sv-warn small">' . gn_ui('warnung') . ' Vor dem Einschalten die DNS-Einträge anlegen (<code>ghostnode mail dns</code>). Der MX-Eintrag leitet ALLE Mails für die Domain hierher – Postfächer bei einem anderen Anbieter bekommen dann nichts mehr.</p>';

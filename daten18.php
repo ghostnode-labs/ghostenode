@@ -66,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             d18_log('alle 18+-Daten gelöscht', $me, implode(', ', array_keys($n)), 'warn');
             $msg = 'Gelöscht: ' . (array_sum($n) ?: 0) . ' Einträge. NSFW ist aus. Deinen Altersstatus verwaltest du auf „Mein Bereich“.';
         } else throw new NxError('Unbekannte Aktion.');
-    } catch (NxError $e) { $msg = '' . $e->getMessage(); $bad = true; }
+    } catch (NxError $e) { $msg = $e->getMessage(); $bad = true; }
 }
 if (az18_blocked($uid)) { header('Location: index.php', true, 303); exit; }   // nach Ein-Klick-Privat während der Auszeit: nichts von hier zeigen
 $priv = acc18_private($uid);

@@ -308,7 +308,7 @@ function db_transfer(string $from, string $to, ?callable $log = null): array {
         $dst->foreignKeys(false);
         foreach (db_tables($src) as $t) {
             if (in_array($t, ['schema_versions', 'documents'], true)) continue;
-            if (!in_array($t, db_tables($dst), true)) { $log("$m/$t: Tabelle fehlt im Ziel – übersprungen"); continue; }
+            if (!in_array($t, db_tables($dst), true)) { $log("⚠ $m/$t: Tabelle fehlt im Ziel – übersprungen"); continue; }
             $cols = array_values(array_intersect(db_columns($src, $t), db_columns($dst, $t)));
             if (!$cols) continue;
             $dst->beginTransaction();
@@ -322,7 +322,7 @@ function db_transfer(string $from, string $to, ?callable $log = null): array {
             while ($row = $sel->fetch(PDO::FETCH_NUM)) { $ins->execute($row); $n++; }
             $dst->commit();
             $sum['tables']++; $sum['rows'] += $n;
-            $log("$m/$t: $n Zeilen");
+            $log("✔ $m/$t: $n Zeilen");
         }
         $dst->foreignKeys(true);
     }
@@ -346,7 +346,7 @@ function db_transfer(string $from, string $to, ?callable $log = null): array {
         }
         unset($GLOBALS['__db_driver_override']);
     }
-    $log('' . $sum['docs'] . ' JSON-Dokumente übertragen');
+    $log('✔ ' . $sum['docs'] . ' JSON-Dokumente übertragen');
     return $sum;
 }
 
@@ -397,10 +397,10 @@ function db_export_sqlite(string $target, ?callable $log = null): array {
             if (is_file($file . '-wal') || is_file($file . '-journal')) throw new RuntimeException("$m: Kopie ist nicht abgeschlossen (Journal übrig)");
             @chmod($file, 0600);
             $sum['files']++;
-            $log('' . $m . ': ' . count($counts) . ' Tabellen, ' . array_sum($counts) . ' Zeilen, integrity_check ok');
+            $log('✔ ' . $m . ': ' . count($counts) . ' Tabellen, ' . array_sum($counts) . ' Zeilen, integrity_check ok');
         }
         $sum['docs'] = db_export_docs($tmp, $mysql);
-        $log('' . $sum['docs'] . ' JSON-Dokumente');
+        $log('✔ ' . $sum['docs'] . ' JSON-Dokumente');
         file_put_contents($tmp . '/LIESMICH.txt', "SQLite-Kopie der GhostNode-Webseite vom " . date('d.m.Y H:i') . " (Quelle: " . ($mysql ? 'MySQL/MariaDB' : 'SQLite') . ")\n"
             . "Notfall: Webseite aus dieser Kopie starten (Anleitung: server/ROOTSERVER.md, Abschnitt Backups)\n"
             . "  1. alten Ordner data/db wegschieben:   mv data/db data/db.alt-\$(date +%Y%m%d-%H%M)\n"
@@ -439,11 +439,11 @@ function db_export_copy_mysql(Db $src, string $m, string $file, callable $qi, ca
             if (!$scols) continue;
             if (!in_array($t, db_tables($dst), true)) {   // Tabelle ohne Schema (z. B. alter Rest): ohne Typen anlegen, Daten bleiben erhalten
                 $dst->exec('CREATE TABLE ' . $qi($t) . ' (' . implode(', ', array_map($qi, $scols)) . ')');
-                $log("$m/$t: nicht im Schema – ohne Typen übernommen");
+                $log("⚠ $m/$t: nicht im Schema – ohne Typen übernommen");
             }
             foreach (array_diff($scols, db_columns($dst, $t)) as $c) {
                 $dst->exec('ALTER TABLE ' . $qi($t) . ' ADD COLUMN ' . $qi($c));
-                $log("$m/$t.$c: Spalte nicht im Schema – ohne Typ übernommen");
+                $log("⚠ $m/$t.$c: Spalte nicht im Schema – ohne Typ übernommen");
             }
             $from = '`' . str_replace('`', '``', $src->prefix . $t) . '`';
             $n = (int)$src->rawQuery('SELECT COUNT(*) FROM ' . $from)->fetchColumn();

@@ -45,7 +45,7 @@ function admin_pma_view(): void {
             . '<input type="hidden" name="action" value="open"><input type="hidden" name="pma_token" value="' . e($token) . '">'
             . '<button type="submit" class="' . $cls . '">' . e($label) . '</button></form>';
     };
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// phpMyAdmin</span><span class="muted small">Anmeldung über dein Konto</span></div>'
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('speicher', 22) . ' phpMyAdmin</span><span class="muted small">Anmeldung über dein Konto</span></div>'
         . pma_kv('Installierte Version', $st['installed']) . pma_kv('Festgelegte Version (Script)', $st['pinned'])
         . pma_kv('Letztes Update', $st['updated'] !== '' ? date('d.m.Y H:i', (int)strtotime($st['updated'])) : '')
         . pma_kv('Datenbank-Benutzer', $st['user']) . pma_kv('Datenbank', $st['db'])
@@ -63,7 +63,7 @@ function admin_pma_view(): void {
             . ' Abmelden in phpMyAdmin oder hier auf der Webseite beendet den Zugang; nach 24 Minuten ohne Nutzung bzw. spätestens nach 8 Stunden ist eine neue Anmeldung nötig.</p>';
     }
     echo '</div>';
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// Direkter Datenbank-Zugriff</span></div>'
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('warn', 22) . ' Direkter Datenbank-Zugriff</span></div>'
         . '<p>phpMyAdmin arbeitet <b>direkt</b> auf der Datenbank der Webseite – ohne die Prüfungen der Webseite. Gelöschte oder geänderte Zeilen (Benutzer, Rollen, Rechte, Einstellungen) lassen sich nicht rückgängig machen;'
         . ' falsche Werte können die Seite oder die Anmeldung lahmlegen. Altersprüfung (18+), Besitzer-Sperre und Rechte nie direkt in der Datenbank umgehen.</p>'
         . '<p><b>Vorher Backup:</b></p><div class="pma-open">';

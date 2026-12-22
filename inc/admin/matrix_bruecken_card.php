@@ -83,7 +83,7 @@ function sv_matrix_bruecken_card(?array $d, ?array $u, bool $installed): string 
     $form = fn(string $br, string $op, string $inner, string $btn, string $cls = 'btn-gold') => '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px">' . csrf_field()
         . '' . zs_tab_fields() . '<input type="hidden" name="action" value="sv_mxb"><input type="hidden" name="bruecke" value="' . e($br) . '">'
         . '<input type="hidden" name="op" value="' . e($op) . '">' . $inner . (sv_stepup_ok($u) ? '' : sv_stepup_fields($u) . ' ') . '<button class="btn btn-sm ' . $cls . '">' . e($btn) . '</button></form>';
-    $h = '<div class="panel sv-matrix-bruecken sz-m"><div class="panel-title"><span>// GhostChat-Brücken (Discord · Telegram)</span></div>';
+    $h = '<div class="panel sv-matrix-bruecken sz-m"><div class="panel-title"><span>// ' . gn_img('linksammlung', 22) . ' GhostChat-Brücken (Discord · Telegram)</span></div>';
     if (!empty($d['panik'])) $h .= $row('Zustand', 'Not-Aus – Brücken angehalten', 'sv-bad');
     elseif (!empty($d['halt'])) $h .= $row('Zustand', 'angehalten – 18+-Ausschluss-Liste nicht lesbar (fail closed)', 'sv-bad');
     $svc = is_array($d['services'] ?? null) ? $d['services'] : [];

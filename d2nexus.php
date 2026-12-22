@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ids = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\s,;]+/', (string)($_POST['d2_admins'] ?? ''))), fn($x) => preg_match('/^\d{1,20}$/', $x))));
         set_setting('d2_admins', implode(',', $ids));
         audit('D2 Nexus: Chat-Admins geändert', count($ids) . ' Admin(s)', 'security');
-        $msg = '' . count($ids) . ' Chat-Admin(s) gespeichert.';
+        $msg = count($ids) . ' Chat-Admin(s) gespeichert.';
     }
     if (($_POST['action'] ?? '') === 'd2_refresh') { d2_overview(true); $msg = 'Neu geladen.'; }
 }

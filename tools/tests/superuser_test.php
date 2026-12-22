@@ -170,7 +170,7 @@ t(str_contains(sv_su_card(), 'gibt es nicht'), 'Liste: Hinweis bei Einträgen oh
 unlink(SV_DIR . '/status.json'); ob_start(); admin_server_view('rootadmin'); $v = ob_get_clean();
 t(!str_contains($v, 'id="sv-su"'), 'ohne Agent-Status: Karte nicht gezeigt (wie alle Server-Karten)');
 $status(false); ob_start(); admin_server_view('rootadmin'); $v = ob_get_clean();
-t(str_contains($v, 'id="sv-su"') && str_contains($v, '👑 RootAdmin'), 'Bereich RootAdmin zeigt die Karte');
+t(str_contains($v, 'id="sv-su"') && str_contains($v, 'RootAdmin'), 'Bereich RootAdmin zeigt die Karte');
 
 // ---------- Einbindung
 $adm_php = (string)file_get_contents($root . '/admin.php');
@@ -185,7 +185,7 @@ t($agentSet === $web, 'gleiche Liste „nur RootAdmins“ auf Webseite und im Ag
 require_once $root . '/inc/admin/roles_tab.php';
 $su([$a]); $login($OWN);
 $chA = admin_roles_chips(user_load($OWN), user_load($A), [], false); $chB = admin_roles_chips(user_load($OWN), user_load($ADM), [], false);
-t(strpos($chA, 'rl-chip rl-chip-root') !== false && strpos($chA, '>RootAdmin<') !== false && strpos($chA, '🗝️') !== false && strpos($chA, 'ghostnode rootadmin') !== false && strpos($chA, 'user_role_remove') === false, 'Benutzerliste: RootAdmin-Chip (rl-chip, Schlüssel-Icon, Tooltip, ohne ×)');
+t(strpos($chA, 'rl-chip rl-chip-root') !== false && strpos($chA, '>RootAdmin<') !== false && strpos($chA, '#schluessel') !== false && strpos($chA, 'ghostnode rootadmin') !== false && strpos($chA, 'user_role_remove') === false, 'Benutzerliste: RootAdmin-Chip (rl-chip, Schlüssel-Icon, Tooltip, ohne ×)');
 t(strpos($chB, 'rl-chip-root') === false, 'Benutzerliste: normaler Admin ohne RootAdmin-Chip');
 
 echo "\n$n Tests, $fails Fehler ($engine)\n";

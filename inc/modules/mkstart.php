@@ -94,7 +94,7 @@ function mks_auto_cards(array $status, ?callable $listFor = null): array {
         $card($id, $ic, $title, $desc, $r);
         foreach ($r['assets'] as $a) {
             if (!mks_classify($a['name'])) continue;
-            $cards[$id]['files'][] = ['label' => '' . preg_replace('/^.*\./', '.', $a['name'])] + mks_file($a, $names, $list);
+            $cards[$id]['files'][] = ['label' => preg_replace('/^.*\./', '.', $a['name'])] + mks_file($a, $names, $list);
             if ($list && $listUrl !== '') $cards[$id]['list_url'] = $listUrl;
         }
     }

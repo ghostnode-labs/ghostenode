@@ -225,7 +225,7 @@ function nsfw_start_render(array $providers, array $ctx): string {
         $h .= '</div>';
     } else $h .= '<p class="ns-small">' . $T('empty_favorites') . '</p>';
     $chips = [];
-    if (isset($providers['redgifs']) && defined('NSFW_REDGIFS_FURRY_TAGS')) foreach (NSFW_REDGIFS_FURRY_TAGS as $t) $chips[] = ['redgifs', $t, '' . $t];
+    if (isset($providers['redgifs']) && defined('NSFW_REDGIFS_FURRY_TAGS')) foreach (NSFW_REDGIFS_FURRY_TAGS as $t) $chips[] = ['redgifs', $t, $t];
     if (isset($providers['pixiv'])) $chips[] = ['pixiv', '', 'Rangliste'];
     foreach (array_slice((array)($ctx['reddit']['subs'] ?? []), 0, 8) as $s) $chips[] = ['reddit', (string)$s['name'], 'r/' . $s['name']];
     foreach (array_slice((array)($ctx['x']['accounts'] ?? []), 0, 8) as $a) $chips[] = ['x', (string)$a['name'], '@' . $a['name']];

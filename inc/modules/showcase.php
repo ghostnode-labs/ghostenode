@@ -145,8 +145,8 @@ function sc_suggestions(string $week, int $limit = 12): array {
     $out = [];
     $add = function (string $src, string $kind, string $title, string $why) use (&$out, $taken) { if (!isset($taken[$src]) && !isset($out[$src])) $out[$src] = compact('src', 'kind', 'title', 'why'); };
     foreach (ct_recent_winners() as $w) $add('entry:' . (int)$w['entry']['id'], 'contest', $w['entry']['title'], 'Platz 1' . ($w['tie'] ? ' (geteilt)' : '') . ' · ' . $w['contest']['title'] . ' · ' . $w['category']['name'] . ' · ' . $w['points'] . ' Punkte');
-    foreach (tu_list(['sort' => 'helpful']) as $i => $t) { if ($i >= 4 || (int)$t['helpful_yes'] < 1) break; $add('tutorial:' . (int)$t['id'], 'tutorial', $t['title'], '' . (int)$t['helpful_yes'] . '× „hat geholfen“'); }
-    foreach (tu_list(['sort' => 'views']) as $i => $t) { if ($i >= 4 || (int)$t['views'] < 1) break; $add('tutorial:' . (int)$t['id'], 'tutorial', $t['title'], '' . (int)$t['views'] . ' Aufrufe'); }
-    foreach (array_slice(sc_market(), 0, 4) as $p) if ($p['downloads'] > 0) $add('plugin:' . $p['id'], 'plugin', $p['name'], '' . $p['downloads'] . ' Downloads');
+    foreach (tu_list(['sort' => 'helpful']) as $i => $t) { if ($i >= 4 || (int)$t['helpful_yes'] < 1) break; $add('tutorial:' . (int)$t['id'], 'tutorial', $t['title'], (int)$t['helpful_yes'] . '× „hat geholfen“'); }
+    foreach (tu_list(['sort' => 'views']) as $i => $t) { if ($i >= 4 || (int)$t['views'] < 1) break; $add('tutorial:' . (int)$t['id'], 'tutorial', $t['title'], (int)$t['views'] . ' Aufrufe'); }
+    foreach (array_slice(sc_market(), 0, 4) as $p) if ($p['downloads'] > 0) $add('plugin:' . $p['id'], 'plugin', $p['name'], $p['downloads'] . ' Downloads');
     return array_slice(array_values($out), 0, $limit);
 }

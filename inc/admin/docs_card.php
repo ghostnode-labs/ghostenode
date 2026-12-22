@@ -29,7 +29,7 @@ function sv_docs_card(?array $d, ?array $u): string {
     [$st, $sc] = $unit === null ? ['–', ''] : ($unit ? ['● läuft', 'sv-ok'] : ['● aus', 'sv-bad']);
     $q = $num($d['quota_mb'] ?? null); $up = $num($d['upload_mb'] ?? null); $adm = $num($d['admins'] ?? null);
     $sso = !empty($d['sso']);
-    $h = '<div class="panel sv-docs sz-m"><div class="panel-title"><span>// GhostPad (CryptPad)</span></div>'
+    $h = '<div class="panel sv-docs sz-m"><div class="panel-title"><span>// ' . gn_img('ghostpad', 22) . ' GhostPad (CryptPad)</span></div>'
         . $row('Adresse', $url !== '' ? e(substr($url, 8)) : '?')
         . $row('Sandbox-Adresse', $sand !== '' ? e(substr($sand, 8)) : '?')
         . $row('Version', e((string)($d['version'] ?? '?')))

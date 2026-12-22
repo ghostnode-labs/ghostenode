@@ -43,7 +43,7 @@ function sv_versionen_card(?array $items, ?int $checked, ?int $now = null): stri
     $sec = count(array_filter($list, fn($x) => $x['security'] === 'ja' && $x['present']));
     $h = '<style>.sv-ver{grid-column:span 2;min-width:0}@media (max-width:760px){.sv-ver{grid-column:auto}}'
         . '.sv-ver .sv-t th{text-align:left;color:var(--text-muted);font-size:.78rem;padding:4px}</style>'
-        . '<div class="panel sv-ver sz-m"><div class="panel-title"><span>// Updates</span>';
+        . '<div class="panel sv-ver sz-m"><div class="panel-title"><span>// ' . gn_img('update', 22) . ' Updates</span>';
     if (!$list) $h .= '<span class="sv-ok">aktuell</span>';
     elseif ($sec) $h .= '<span class="sv-bad">' . gn_ui('warnung') . ' ' . $sec . ' Sicherheitsupdate' . ($sec > 1 ? 's' : '') . '</span>';
     else $h .= '<span class="sv-warn">' . count($list) . ' verfügbar</span>';

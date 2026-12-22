@@ -135,7 +135,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($do === 'recheck' && nx_uid_ok($id)) { $ok = nx_apply_age($id, nx_vrc_user($id)); $msg = $ok ? 'Verified 18+ (noch gültig)' : 'Keine gültige Freigabe (VRChat meldet keine Verifizierung oder sie wurde noch nicht auf dem Profil bestätigt).'; }
         elseif ($do === 'cron') { $msg = nx_cron(20) . ' Konten neu geprüft.'; }
         audit('Nexus-Konten', $do . ' ' . $id, 'info');
-    } catch (NxError $e) { $msg = '' . $e->getMessage(); }
+    } catch (NxError $e) { $msg = $e->getMessage(); }
 }
 $svc = nx_service_uid();
 $users = site_db()->query('SELECT id, username FROM users ORDER BY username')->fetchAll(PDO::FETCH_ASSOC);
@@ -188,7 +188,7 @@ $dups = vrc_duplicates();   // Besitzerin 2026-12-11: Altbestand – dieselbe VR
         <div class="nx-card"><table><thead><tr><th>Name</th><th>VRChat-ID</th><th>Verified 18+</th><th>NSFW</th><th>Geräte</th><th>Zuletzt</th><th></th></tr></thead><tbody>
         <?php foreach ($list as $a): $v = nx_verified18($a); ?>
             <tr><td><?= e($a['display_name']) ?><?= $a['banned'] ? ' <span class="bad">gesperrt</span>' : '' ?></td><td><code><?= e($a['vrc_id']) ?></code></td>
-                <td class="<?= $v ? 'ok' : 'bad' ?>"><?= $v ? 'bis ' . e($when($a['age_until'])) . (nx_manual_active($a) ? ' (manuell, Besitzerin)' : '') : '' . e($a['age_status'] ?: '–') ?></td><td><?= $v && $a['nsfw_on'] ? 'an' : 'aus' ?></td>
+                <td class="<?= $v ? 'ok' : 'bad' ?>"><?= $v ? 'bis ' . e($when($a['age_until'])) . (nx_manual_active($a) ? ' (manuell, Besitzerin)' : '') : e($a['age_status'] ?: '–') ?></td><td><?= $v && $a['nsfw_on'] ? 'an' : 'aus' ?></td>
                 <td><?= (int)$a['devs'] ?></td><td><?= e($when($a['last_seen'])) ?></td>
                 <td class="nx-row"><form method="post"><input type="hidden" name="do" value="recheck"><input type="hidden" name="vrc_id" value="<?= e($a['vrc_id']) ?>"><button class="btn">⟳ 18+</button></form>
                     <form method="post"><input type="hidden" name="do" value="ban"><input type="hidden" name="vrc_id" value="<?= e($a['vrc_id']) ?>"><?php if ($a['banned']): ?><input type="hidden" name="off" value="1"><button class="btn">Entsperren</button><?php else: ?><button class="btn" onclick="return confirm('Konto sperren und alle Geräte abmelden?')">Sperren</button><?php endif; ?></form></td></tr>

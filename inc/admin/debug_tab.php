@@ -30,18 +30,18 @@ function admin_debug_view(array $me): void {
         . implode('', array_map(fn($k, $v) => '<input type="hidden" name="' . e($k) . '" value="' . e((string)$v) . '">', array_keys($hid), $hid)) . $inner . '</form>';
     if (dbg_can($me, 'debug.panel')) {
         $on = dbg_panel_on();
-        $h .= '<section class="panel sz-m" id="dbg-panel"><div class="panel-title"><span>// Debug-Leiste</span><span class="muted small">' . ($on ? 'an' : 'aus') . '</span></div>'
+        $h .= '<section class="panel sz-m" id="dbg-panel"><div class="panel-title"><span>// ' . gn_img('debug', 22) . ' Debug-Leiste</span><span class="muted small">' . ($on ? 'an' : 'aus') . '</span></div>'
             . '<p class="muted small">Kleine Pille unten links auf jeder Seite: Renderzeit, DB-Abfragen, Rollen, Anzahl Rechte. Standard aus; gilt nur für diese Sitzung.</p>'
             . $f('dbg_panel', '<button class="btn btn-sm' . ($on ? '' : ' btn-gold') . '">' . ($on ? 'Ausschalten' : 'Einschalten') . '</button>', ['on' => $on ? 0 : 1]) . '</section>';
     }
     if (dbg_can($me, 'debug.flags')) {
-        $h .= '<section class="panel sz-m" id="dbg-flags"><div class="panel-title"><span>// Schalter (nur lesen)</span></div><ul>';
+        $h .= '<section class="panel sz-m" id="dbg-flags"><div class="panel-title"><span>// ' . gn_img('flagge', 22) . ' Schalter (nur lesen)</span></div><ul>';
         foreach (dbg_flags($me) as [$n, $v]) $h .= '<li><b>' . e($n) . '</b>: ' . e($v) . '</li>';
         $h .= '</ul></section>';
     }
     if (dbg_can($me, 'debug.perm_explain')) {
         $pk = (string)($_GET['why'] ?? '');
-        $h .= '<section class="panel sz-m" id="dbg-why"><div class="panel-title"><span>// Warum erlaubt/verboten?</span></div><form method="GET" action="admin.php" class="rl-form"><input type="hidden" name="tab" value="debug">'
+        $h .= '<section class="panel sz-m" id="dbg-why"><div class="panel-title"><span>// ' . gn_img('suche', 22) . ' Warum erlaubt/verboten?</span></div><form method="GET" action="admin.php" class="rl-form"><input type="hidden" name="tab" value="debug">'
             . '<label class="field" for="dbgWhy">Recht</label><select id="dbgWhy" name="why">';
         foreach (PERMISSIONS as $k => $_p) { if (in_array($k, ROLE_NSFW_PERMS, true)) continue; $h .= '<option value="' . e($k) . '"' . ($k === $pk ? ' selected' : '') . '>' . e((ROLE_PERM_TITLES[$k] ?? $k) . ' (' . $k . ')') . '</option>'; }
         $h .= '</select><button class="btn btn-sm">Erklären</button></form>';
@@ -49,22 +49,22 @@ function admin_debug_view(array $me): void {
         $h .= '</section>';
     }
     if (dbg_can($me, 'debug.mail_preview')) {
-        $h .= '<section class="panel sz-l" id="dbg-mail"><div class="panel-title"><span>// Mail-Vorschau</span></div><p>';
+        $h .= '<section class="panel sz-l" id="dbg-mail"><div class="panel-title"><span>// ' . gn_img('ghostmail', 22) . ' Mail-Vorschau</span></div><p>';
         foreach (dbg_mail_kinds() as $mk => $ml) $h .= '<a class="btn btn-sm" href="admin.php?tab=debug&amp;dbgmail=' . e($mk) . '#dbg-mail">' . e($ml) . '</a> ';
         $mk = (string)($_GET['dbgmail'] ?? '');
         if ($mk !== '' && isset(dbg_mail_kinds()[$mk])) { $m = dbg_mail_preview($me, $mk); $h .= '</p><pre class="rl-note" style="white-space:pre-wrap">An: ' . e($m['to']) . "\nBetreff: " . e($m['subject']) . "\n\n" . e($m['body']) . '</pre><p class="muted small">Nur Vorschau – es wurde nichts gesendet.'; }
         $h .= '</p></section>';
     }
     if (dbg_can($me, 'debug.preview_any')) {
-        $h .= '<section class="panel sz-l" id="dbg-preview"><div class="panel-title"><span>// Ansicht als Rolle</span></div><p class="muted small">Jede normale Rolle (nicht Gast, nicht Systemrollen, nicht Besitzerin/RootAdmin); du zählst dort nie als RootAdmin.</p><p>';
+        $h .= '<section class="panel sz-l" id="dbg-preview"><div class="panel-title"><span>// ' . gn_img('rollen', 22) . ' Ansicht als Rolle</span></div><p class="muted small">Jede normale Rolle (nicht Gast, nicht Systemrollen, nicht Besitzerin/RootAdmin); du zählst dort nie als RootAdmin.</p><p>';
         foreach (roles_all() as $r) {
             if (roles_preview_why($me, $r) !== '') continue;
             $h .= $f('preview_start', '<button class="btn btn-sm">' . e(($r['icon'] ?? '') . ' ' . $r['name']) . '</button>', ['id' => (int)$r['id']]);
         }
         $h .= '</p></section>';
     }
-    if (dbg_can($me, 'debug.log_view')) $h .= '<section class="panel sz-xl" id="dbg-log"><div class="panel-title"><span>// PHP-Fehlerprotokoll (letzte 200 Zeilen, maskiert)</span></div><pre class="rl-note" style="max-height:320px;overflow:auto;white-space:pre-wrap">' . e(implode("\n", dbg_log_view($me)) ?: 'leer') . '</pre></section>';
-    if (dbg_can($me, 'debug.cache_clear')) $h .= '<section class="panel sz-m" id="dbg-cache"><div class="panel-title"><span>// Zwischenspeicher</span></div>'
+    if (dbg_can($me, 'debug.log_view')) $h .= '<section class="panel sz-xl" id="dbg-log"><div class="panel-title"><span>// ' . gn_img('changelog', 22) . ' PHP-Fehlerprotokoll (letzte 200 Zeilen, maskiert)</span></div><pre class="rl-note" style="max-height:320px;overflow:auto;white-space:pre-wrap">' . e(implode("\n", dbg_log_view($me)) ?: 'leer') . '</pre></section>';
+    if (dbg_can($me, 'debug.cache_clear')) $h .= '<section class="panel sz-m" id="dbg-cache"><div class="panel-title"><span>// ' . gn_img('besen', 22) . ' Zwischenspeicher</span></div>'
         . $f('dbg_cache', '<label class="rl-radio"><input type="checkbox" name="confirm" value="1" required> Zwischenspeicher wirklich leeren</label><button class="btn btn-sm">Leeren</button>') . '</section>';
     echo $h . '</div>';
 }

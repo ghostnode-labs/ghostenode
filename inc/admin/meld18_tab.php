@@ -61,7 +61,7 @@ function gwf_er_html(array $me, int $open): string {
     if ($more > 0 && !in_array($open, array_column(array_slice($rows, 0, GWF_ER_SHOW), 'id'))) usort($rows, fn($a, $b) => ((int)$b['id'] === $open) <=> ((int)$a['id'] === $open));   // die geöffnete bleibt sichtbar
     foreach (array_slice($rows, 0, GWF_ER_SHOW) as $r) {
         $id = (int)$r['id']; $album = $r['kind'] === 'album';
-        $h .= '<div class="panel sz-m" id="er-' . $id . '"><div class="panel-title"><span>// Dringend · ' . ($album ? 'Album' : 'Raum') . ' · ' . e(date('d.m.Y H:i', (int)$r['created'])) . '</span></div>'
+        $h .= '<div class="panel sz-m" id="er-' . $id . '"><div class="panel-title"><span>// ' . gn_img('warn', 22) . ' Dringend · ' . ($album ? 'Album' : 'Raum') . ' · ' . e(date('d.m.Y H:i', (int)$r['created'])) . '</span></div>'
             . '<p role="alert"><b>' . gn_ui('warnung') . ' ' . e(GWF_MINOR_HINT) . '</b></p>'
             . '<p>' . ((int)$r['verified'] ? 'bestätigt' : '<b>' . gn_ui('warnung') . ' nicht bestätigt</b> <span class="muted small">– Angaben der meldenden Person, nicht nachgeprüft</span>') . '</p>'
             . '<p style="overflow-wrap:anywhere">Begründung: ' . nl2br(e((string)$r['reason'])) . '</p>';

@@ -22,7 +22,7 @@ $now = 1796000000;
 
 t(sv_versionen_card(null, null, $now) === '', 'alter Agent (ohne Versionsprüfung) → keine Karte');
 $h = sv_versionen_card([], $now - 3600, $now);
-t(str_contains($h, '✔ aktuell') && str_contains($h, 'neuesten stabilen Version') && str_contains($h, 'sz-m') && $closed($h), 'nichts zu tun → „aktuell“, Größe M, Tags geschlossen');
+t(str_contains($h, 'aktuell') && str_contains($h, 'neuesten stabilen Version') && str_contains($h, 'sz-m') && $closed($h), 'nichts zu tun → „aktuell“, Größe M, Tags geschlossen');
 t(!str_contains($h, 'role="alert"'), 'frische Prüfung → keine Warnung');
 t(str_contains(sv_versionen_card([], $now - 4 * 86400, $now), 'älter als 3 Tage'), 'Prüfung älter als 3 Tage → Hinweis');
 
@@ -37,7 +37,7 @@ $items = [
 $h = sv_versionen_card($items, $now - 600, $now);
 t(substr_count($h, '<tr><td><b>') === 3 && !str_contains($h, 'evil') && !str_contains($h, '<script>') && !str_contains($h, '<img'), 'nur bekannte Werkzeuge mit gültigen Versionen, nichts Fremdes im HTML');
 t(strpos($h, 'Mastodon') < strpos($h, 'phpMyAdmin') && strpos($h, 'phpMyAdmin') < strpos($h, 'rclone'), 'Sortierung: Sicherheitsupdate zuerst, nicht eingerichtete zuletzt');
-t(str_contains($h, '⚠ 1 Sicherheitsupdate</span>') && str_contains($h, '<span class="sv-bad">Sicherheitsupdate</span>'), 'Kopf + Zeile: Sicherheitsupdate');
+t(str_contains($h, '1 Sicherheitsupdate</span>') && str_contains($h, '<span class="sv-bad">Sicherheitsupdate</span>'), 'Kopf + Zeile: Sicherheitsupdate');
 t(str_contains($h, '<code class="small">ghostnode versionen update mastodon</code>') && str_contains($h, 'ghostnode versionen update alle'), 'Befehl je Werkzeug + „alle“ als Hinweis');
 t(str_contains($h, 'href="https://github.com/mastodon/mastodon/releases/tag/v4.7.8"') && str_contains($h, 'href="https://www.phpmyadmin.net/files/6.0.0/"') && str_contains($h, 'rel="noopener noreferrer"'), 'Link zu den Release-Hinweisen (von der Karte gebaut)');
 t(str_contains($h, 'Hauptversion – Upgrade-Hinweise lesen') && str_contains($h, 'Sicherheit: unbekannt') && str_contains($h, 'hier nicht eingerichtet'), 'Hinweise: Hauptversion, Sicherheit unbekannt, nicht eingerichtet');

@@ -131,7 +131,7 @@ function sv_cloud_card(?array $c, ?int $now = null, string $size = 'm'): string 
     $when = fn(int $t) => $t > 0 ? e(date('d.m.Y H:i', $t)) : 'noch nie';
     $h = '<style>.sv-cloud{grid-column:span 2;min-width:0}.sv-cloud.sz-xl{grid-column:1/-1}@media (max-width:760px){.sv-cloud{grid-column:auto}}'
         . '.sv-cloud .sv-t th{text-align:left;color:var(--text-muted);font-size:.78rem;padding:4px}</style>'
-        . '<div class="panel sv-cloud sz-' . $size . '"><div class="panel-title"><span>// Cloud-Kopie der Backups</span>';
+        . '<div class="panel sv-cloud sz-' . $size . '"><div class="panel-title"><span>// ' . gn_img('ghostcloud', 22) . ' Cloud-Kopie der Backups</span>';
     $targets = sv_cloud_targets($c);   // vor 9.6: ein Ziel
     if (empty($c['configured']) || !$targets) {
         return $h . '</div><p class="muted">Nicht eingerichtet.</p>'

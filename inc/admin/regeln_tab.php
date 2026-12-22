@@ -186,10 +186,10 @@ function rz_langs_html(array $st): string {
     foreach ($st as $l => $c) {
         $lab = RZ_SPRACHEN[$l][1] . ' ' . ($l === 'ja' ? 'JP' : strtoupper($l));
         if ($c['gesamt'] === 0) { $h .= '<li><span class="badge">' . e($lab) . ' –</span></li>'; continue; }
-        if ($c['veraltet'] > 0) { $cls = 'gold'; $tx = '' . $c['veraltet'] . ' veraltet'; }
+        if ($c['veraltet'] > 0) { $cls = 'gold'; $tx = $c['veraltet'] . ' veraltet'; }
         elseif ($c['fehlt'] === $c['gesamt']) { $cls = ''; $tx = '– fehlt'; }
         elseif ($c['fehlt'] > 0) { $cls = 'gold'; $tx = '◐ ' . $c['ok'] . '/' . $c['gesamt']; }
-        else { $cls = 'green'; $tx = '' . $c['ok'] . '/' . $c['gesamt']; }
+        else { $cls = 'green'; $tx = $c['ok'] . '/' . $c['gesamt']; }
         $h .= '<li><span class="badge ' . $cls . '" title="' . e(RZ_SPRACHEN[$l][0] . ': ' . $c['ok'] . ' aktuell, ' . $c['veraltet'] . ' veraltet, ' . $c['fehlt'] . ' fehlt') . '">' . e($lab . ' ' . $tx) . '</span></li>';
     }
     return $h . '</ul>';
@@ -226,7 +226,7 @@ function rz_overview(?array $me): void {
         else $cell = '<span class="badge green">liest direkt</span> <span class="muted small">immer die aktuelle Fassung</span>';
         $rows .= '<tr><th scope="row">' . e($name) . '</th><td>' . $cell . '</td></tr>';
     }
-    echo '<div class="panel sz-xl" id="rz-stand"><div class="panel-title"><span>// Regel-Zentrale – Stand &amp; Verteilen</span><a class="small" href="regeln.php" target="_blank" rel="noopener">Regelseite ansehen ↗</a></div>'
+    echo '<div class="panel sz-xl" id="rz-stand"><div class="panel-title"><span>// ' . gn_img('changelog', 22) . ' Regel-Zentrale – Stand &amp; Verteilen</span><a class="small" href="regeln.php" target="_blank" rel="noopener">Regelseite ansehen ↗</a></div>'
         . '<p class="muted small">Eine Stelle für alle Regeln: allgemeiner Teil + Ergänzung je Dienst. „Verteilen“ gibt dem Server einen Auftrag (nur der Zielname, nie der Text) – er holt die Regeln selbst und meldet zurück.</p>'
         . '<table class="rz-stand"><thead><tr><th scope="col">Ziel</th><th scope="col">Stand</th></tr></thead><tbody>' . $rows . '</tbody></table>'
         . '<form method="POST" class="rz-distform"><input type="hidden" name="tab" value="regeln">'
@@ -311,7 +311,7 @@ function rz18_view(array $me): void {
 
     // Vorlagen & Aufträge (eingeklappt)
     echo '<div class="panel sz-xl" id="rz18-tools"><details' . ($draft || $trd ? ' open' : '') . '><summary class="rz-sum">' . gn_img('marktplatz', 22) . ' Vorlagen &amp; Aufträge für Grok – alle 18+-Texte auf einmal</summary>'
-        . '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln"><h3>Texte bearbeiten → JSON einfügen</h3>'
+        . '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln"><h3>' . gn_img('ghostpad', 22) . ' Texte bearbeiten → JSON einfügen</h3>'
         . '<label class="field" for="rz18-json">JSON von Grok: <code>{"schlüssel": "Text", …}</code> – nur die festen Schlüssel</label>'
         . '<textarea id="rz18-json" class="rz-json" name="json" maxlength="' . RZ_MAX_JSON . '" placeholder="{&quot;a18_alter&quot;: &quot;…&quot;}"></textarea>'
         . '<p>' . rz_step_html($me) . ' <button class="btn" name="action" value="rz18_check">Prüfen &amp; Vorschau</button></p></form>';
@@ -448,7 +448,7 @@ function rz_editor_view(string $d, string $b, array $me): void {
         return;
     }
     $set = rz_set($d, 'sfw');
-    echo '<div class="panel sz-xl rz-listpanel"><div class="panel-title"><span>// Regeln (<span data-rz-count>' . count($set['items']) . '</span>)</span>'
+    echo '<div class="panel sz-xl rz-listpanel"><div class="panel-title"><span>// ' . gn_img('changelog', 22) . ' Regeln (<span data-rz-count>' . count($set['items']) . '</span>)</span>'
         . '<button type="button" class="btn btn-sm" data-act="rz-compact" aria-pressed="false">☰ Nur Titel zeigen</button></div>'
         . '<p class="muted small">' . ($d === 'allgemein' ? 'Gilt für alle Dienste und steht überall zuerst. ' : 'Kommt bei ' . e(RZ_DIENSTE[$d][1]) . ' nach dem allgemeinen Teil. ') . 'Reihenfolge mit ↑ ↓ ändern. Gespeichert wird erst mit „Speichern“ (neue Fassung).</p>'
         . '<span class="muted small" data-rz-status role="status" aria-live="polite"></span></div>';

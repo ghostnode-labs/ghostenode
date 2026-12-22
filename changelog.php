@@ -33,7 +33,7 @@ $kind = function (string $name): string {
     if (str_contains($name, 'Setup')) return 'Windows-Installer';
     if (str_contains($name, 'portable')) return 'Windows portable';
     if (str_contains($name, 'streamDeck')) return 'Stream Deck';
-    return '' . $name;
+    return $name;
 };
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Changelog · VRC Nexus</title>
 <meta name="description" content="Alle Versionen von VRC Nexus mit Neuerungen und Downloads.">

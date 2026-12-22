@@ -39,7 +39,7 @@ $kind = function (string $name): string {
     if (str_contains($name, 'Setup')) return 'Windows-Installer';
     if (str_contains($name, 'portable')) return 'Windows portable';
     if (str_contains($name, 'streamDeck')) return 'Stream Deck';
-    return '' . $name;
+    return $name;
 };
 header('Referrer-Policy: strict-origin-when-cross-origin');
 $ttl = $one ? $one['title'] . ' (' . $one['label'] . ') · ' : '';

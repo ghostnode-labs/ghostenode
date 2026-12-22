@@ -332,7 +332,7 @@ function pb_fields_html(int $uid, array $b, string $pfx): string {
 function pb_editor_html(int $uid, string $slug, bool $public): string {
     $page = pb_get('profile', (string)$uid);
     $hid = fn(array $kv) => implode('', array_map(fn($k, $v) => '<input type="hidden" name="' . e($k) . '" value="' . e((string)$v) . '">', array_keys($kv), $kv));
-    $h = '<div class="me-card"><h3>Seiten-Baukasten</h3><p class="muted">Baue unter deinem öffentlichen Profil eigene Karten aus Blöcken: Text, Bild, Links, Events und Galerie. Es gibt kein freies HTML und keine Skripte – nur diese festen Bausteine. Bilder kommen aus deinen <a href="upload.php">Uploads</a>. Texte laufen durch die Auto-Moderation.</p>';
+    $h = '<div class="me-card"><h3>' . gn_img('baukasten', 22) . ' Seiten-Baukasten</h3><p class="muted">Baue unter deinem öffentlichen Profil eigene Karten aus Blöcken: Text, Bild, Links, Events und Galerie. Es gibt kein freies HTML und keine Skripte – nur diese festen Bausteine. Bilder kommen aus deinen <a href="upload.php">Uploads</a>. Texte laufen durch die Auto-Moderation.</p>';
     if (!$public || $slug === '') $h .= '<p class="bad">Dein Profil ist noch nicht öffentlich. Schalte es unter <a href="me.php?tab=profile">Öffentliches Profil</a> ein und lege eine Adresse fest – dann erscheint die Seite dort.</p>';
     elseif ($page['published']) $h .= '<p class="ok">✓ Veröffentlicht auf <a href="u.php?n=' . e(rawurlencode($slug)) . '">deiner Profilseite</a>.</p>';
     if (pb_held($page)) $h .= '<p class="bad">Ein Text wartet auf die Prüfung durch die Moderation – bis dahin ist die Seite nicht zu sehen.</p>';

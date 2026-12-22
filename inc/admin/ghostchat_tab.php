@@ -128,7 +128,7 @@ function gc_content(GhostChatAdmin $api, string $area, array $get): string {
     if ($area === 'home') {
         $h = $api->health();
         $out = gc_card('Gesundheit und Statistik', $h['filter'] ? 'Bereit' : 'Raumfunktionen gesperrt', 'xl');
-        foreach (['Synapse'=>'' . $h['version'], 'Raumfilter'=>$h['filter'] ? 'Aktiv' : 'Gesperrt',
+        foreach (['Synapse'=>$h['version'], 'Raumfilter'=>$h['filter'] ? 'Aktiv' : 'Gesperrt',
             'Konten'=>$h['users'], 'Konten mit Medien'=>$h['uploaders']] as $label=>$value) {
             $out .= gc_card($label, '<div class="gc-value">' . e($value) . '</div>', 's');
         }

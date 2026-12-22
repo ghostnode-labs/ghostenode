@@ -396,7 +396,7 @@ $db->prepare("INSERT INTO chat18_rooms (rkey, kind, name, room_id, status, creat
 [$c1, $j] = $api('GET', '/admin-api/_synapse/admin/v1/rooms?from=0&limit=10', $T['R']);
 $ids = array_column($j['rooms'] ?? [], 'room_id');
 t($c1 === 200 && $ids === ['!pub:site.test', '!botok:site.test', '!sneak:site.test'] && ($j['total_rooms'] ?? 0) === 3, 'Raumliste: 🔞-Räume (Liste des Servers, Webseite, Zustand bei Räumen des System-Kontos) ausgeblendet');
-t(str_contains($audLast(), '3 🔞 ausgeblendet') && !str_contains($audLast(), 'adult'), 'Audit: Zahl ausgeblendeter Räume, keine 🔞-Raum-IDs');
+t(str_contains($audLast(), '3 18+ ausgeblendet') && !str_contains($audLast(), 'adult'), 'Audit: Zahl ausgeblendeter Räume, keine 🔞-Raum-IDs');
 foreach (['!adult1:site.test' => 'Liste des Servers', '!adult2:site.test' => 'Webseite (chat18_rooms)', '!flag:site.test' => 'Zustand dev.ghostnode-labs.adult'] as $rid => $src) {
     [$c1] = $api('GET', '/admin-api/_synapse/admin/v1/rooms/' . rawurlencode($rid) . '/members', $T['R']);
     t($c1 === 403, '🔞-Raum als Ziel (' . $src . ') → 403');
@@ -450,7 +450,7 @@ test_2fa_session((int)($R));
 $uR = user_load($R); $uR['permissions'] = array_values(array_unique(array_merge((array)$uR['permissions'], ['system.manage'])));
 $st = ['installed' => true, 'url' => 'https://matrix.site.test', 'web_url' => 'https://chat.site.test', 'server_name' => 'site.test'];
 $sess($R); $html = sv_matrix_card($st, null, $uR);
-t(str_contains($html, 'href="https://chat.site.test/admin/"') && str_contains($html, '🛠 GhostChat-Admin'), 'Karte: Link „🛠 GhostChat-Admin“ für RootAdmins (frisch bestätigt)');
+t(str_contains($html, 'href="https://chat.site.test/admin/"') && str_contains($html, '>GhostChat-Admin'), 'Karte: Link „🛠 GhostChat-Admin“ für RootAdmins (frisch bestätigt)');
 $sess($R, ['password'], false); $html = sv_matrix_card($st, null, $uR);
 t(!str_contains($html, 'href="https://chat.site.test/admin/"') && !str_contains($html, 'name="password"'), 'Karte: ohne 2FA-Anmeldung kein Link und kein Passwort-Formular');
 vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$R]); $sess($R); $html = sv_matrix_card($st, null, $uR);

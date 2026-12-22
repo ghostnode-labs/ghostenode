@@ -74,7 +74,7 @@ function admin_community_view(string $tab): void {
         . '<div class="kpi"><span class="k">Aufgabe</span><span class="v small">' . ($conf['on'] ? 'an · alle ' . (int)$conf['every'] . ' min' : 'aus') . '</span></div></div>';
     echo '<div class="grid2">';
     // ---- Editor
-    echo '<div class="panel sz-l"><div class="panel-title"><span>// ' . ($cur ? 'Entwurf #' . (int)$cur['id'] : 'Neue Ausgabe') . '</span></div>'
+    echo '<div class="panel sz-l"><div class="panel-title"><span>// ' . gn_img('ghostpad', 22) . ' ' . ($cur ? 'Entwurf #' . (int)$cur['id'] : 'Neue Ausgabe') . '</span></div>'
         . cm_form('news_save', 'newsletter', '<input type="hidden" name="id" value="' . ($cur ? (int)$cur['id'] : 0) . '">')
         . '<div class="cm-row"><label for="nl-subj">Betreff</label><input type="text" id="nl-subj" name="subject" maxlength="150" required value="' . e($cur['subject'] ?? '') . '"></div>'
         . '<div class="cm-row"><label for="nl-body">Text (Markdown-lite)</label><textarea id="nl-body" name="body" rows="14" maxlength="20000" required>' . e($cur['body'] ?? '') . '</textarea></div>'
@@ -88,7 +88,7 @@ function admin_community_view(string $tab): void {
     }
     echo '</div>';
     // ---- Einstellungen
-    echo '<div class="panel sz-s"><div class="panel-title"><span>// Einstellungen</span></div>' . cm_form('news_settings', 'newsletter')
+    echo '<div class="panel sz-s"><div class="panel-title"><span>// ' . gn_img('einstellungen', 22) . ' Einstellungen</span></div>' . cm_form('news_settings', 'newsletter')
         . '<label class="cm-check"><input type="checkbox" name="news_guests" value="1"' . ($c['guests'] ? ' checked' : '') . '> Gäste dürfen sich mit E-Mail anmelden (immer mit Bestätigungslink)</label>'
         . '<div class="cm-row"><label for="nl-from">Absender-Adresse (leer = noreply@' . e((string)parse_url(news_site(), PHP_URL_HOST)) . ')</label><input type="email" id="nl-from" name="news_from" maxlength="190" value="' . e($c['from']) . '"></div>'
         . '<div class="cm-row"><label for="nl-fn">Absender-Name</label><input type="text" id="nl-fn" name="news_from_name" maxlength="60" value="' . e($c['from_name']) . '"></div>'
@@ -98,11 +98,11 @@ function admin_community_view(string $tab): void {
     // ---- Vorschau
     if ($cur && !empty($_SESSION['news_preview'])) {
         [, $html] = news_render($cur, news_site() . '/newsletter.php?u=…');
-        echo '<div class="panel sz-xl"><div class="panel-title"><span>// Vorschau – so sieht die Mail aus</span></div><iframe class="cm-prev" title="Vorschau der Newsletter-Mail" sandbox="" srcdoc="' . e($html) . '"></iframe></div>';
+        echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('transparenz', 22) . ' Vorschau – so sieht die Mail aus</span></div><iframe class="cm-prev" title="Vorschau der Newsletter-Mail" sandbox="" srcdoc="' . e($html) . '"></iframe></div>';
     }
     // ---- Ausgaben
     $st = ['draft' => 'Entwurf', 'sending' => 'wird versendet', 'paused' => 'angehalten', 'sent' => 'versendet'];
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// Ausgaben</span></div><div class="cm-scroll"><table class="cm-tbl"><tr><th>Betreff</th><th>Status</th><th>Fortschritt</th><th></th></tr>';
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('seiten', 22) . ' Ausgaben</span></div><div class="cm-scroll"><table class="cm-tbl"><tr><th>Betreff</th><th>Status</th><th>Fortschritt</th><th></th></tr>';
     if (!$issues) echo '<tr><td colspan="4" class="muted">Noch keine Ausgaben.</td></tr>';
     foreach ($issues as $i) {
         $act = '';
@@ -114,7 +114,7 @@ function admin_community_view(string $tab): void {
     }
     echo '</table></div></div>';
     // ---- Protokoll
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// Versand-Protokoll</span></div><div class="cm-scroll"><table class="cm-tbl"><tr><th>Zeit</th><th>Ausgabe</th><th>Wer</th><th>Was</th></tr>';
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('changelog', 22) . ' Versand-Protokoll</span></div><div class="cm-scroll"><table class="cm-tbl"><tr><th>Zeit</th><th>Ausgabe</th><th>Wer</th><th>Was</th></tr>';
     $log = news_log_list(60);
     if (!$log) echo '<tr><td colspan="4" class="muted">Noch nichts.</td></tr>';
     foreach ($log as $l) echo '<tr><td>' . e(date('d.m. H:i', (int)$l['ts'])) . '</td><td>' . ((int)$l['issue_id'] ? '#' . (int)$l['issue_id'] : '–') . '</td><td>' . e($l['actor']) . '</td><td>' . e($l['action']) . ($l['detail'] !== '' ? '<br><span class="muted small">' . e($l['detail']) . '</span>' : '') . '</td></tr>';
@@ -128,7 +128,7 @@ function admin_collab_view(): void {
     echo '<div class="kpis"><div class="kpi"><span class="k">Offene Gesuche</span><span class="v">' . $open . '</span></div><div class="kpi"><span class="k">Zu prüfen</span><span class="v"' . ($q ? ' style="color:var(--accent-gold)"' : '') . '>' . count($q) . '</span></div>'
         . '<div class="kpi"><span class="k">Ablauf</span><span class="v small">' . CB_DAYS . ' Tage</span></div><div class="kpi"><span class="k">Seite</span><span class="v small"><a href="collab.php">collab.php ↗</a></span></div></div>';
     echo '<div class="grid2">';
-    if (!$q) echo '<div class="panel sz-xl"><div class="panel-title"><span>// Warteschlange</span></div><p class="muted">Nichts zu prüfen. Gesuche landen hier, wenn jemand sie meldet (ab ' . CB_AUTOHIDE . ' Meldungen automatisch ausgeblendet) oder der Wortfilter der Community (System → Einstellungen) anschlägt.</p></div>';
+    if (!$q) echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('v-checkliste', 22) . ' Warteschlange</span></div><p class="muted">Nichts zu prüfen. Gesuche landen hier, wenn jemand sie meldet (ab ' . CB_AUTOHIDE . ' Meldungen automatisch ausgeblendet) oder der Wortfilter der Community (System → Einstellungen) anschlägt.</p></div>';
     $stl = ['open' => 'offen', 'review' => 'wartet auf Prüfung', 'hidden' => 'ausgeblendet', 'closed' => 'geschlossen', 'expired' => 'abgelaufen'];
     foreach ($q as $p) {
         $btn = fn($do, $label, $cls = '') => cm_form('cb_mod', 'collab', '<input type="hidden" name="id" value="' . (int)$p['id'] . '"><input type="hidden" name="do" value="' . $do . '"><input type="hidden" name="note" value="">') . '<button class="btn btn-sm ' . $cls . '">' . $label . '</button></form>';

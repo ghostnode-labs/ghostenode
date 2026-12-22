@@ -820,7 +820,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $g = vrc_call($acc, 'GET', '/groups/' . rawurlencode($valid($id, 'grp')));
                     $url = 'https://vrc.group/' . rawurlencode((string)($g['shortCode'] ?? '') . '.' . (string)($g['discriminator'] ?? ''));
                     botlink_send(['content' => mb_substr(trim((string)($in['text'] ?? '')), 0, 500), 'embeds' => [array_filter([
-                        'title' => '' . ($g['name'] ?? 'Gruppe'), 'url' => !empty($g['shortCode']) ? $url : 'https://vrchat.com/home/group/' . rawurlencode($g['id']),
+                        'title' => ($g['name'] ?? 'Gruppe'), 'url' => !empty($g['shortCode']) ? $url : 'https://vrchat.com/home/group/' . rawurlencode($g['id']),
                         'description' => mb_substr((string)($g['description'] ?? ''), 0, 600), 'color' => 0xf3c262,
                         'thumbnail' => !empty($g['iconUrl']) ? ['url' => $g['iconUrl']] : null, 'image' => !empty($g['bannerUrl']) ? ['url' => $g['bannerUrl']] : null,
                         'fields' => [['name' => 'Mitglieder', 'value' => (string)(int)($g['memberCount'] ?? 0), 'inline' => true], ['name' => 'Beitritt', 'value' => (string)($g['joinState'] ?? '–'), 'inline' => true]],
@@ -837,7 +837,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $w = vrc_worlds([$m[1]])[$m[1]] ?? ['name' => 'Welt', 'thumb' => ''];
                     $link = 'https://vrchat.com/home/launch?worldId=' . rawurlencode($m[1]) . '&instanceId=' . rawurlencode($m[2]);
                     botlink_send(['content' => mb_substr(trim((string)($in['text'] ?? '')), 0, 500), 'embeds' => [[
-                        'title' => '' . $w['name'], 'url' => $link, 'description' => $l['access'] . ' · Region ' . $l['region'] . "\n[▶ Beitreten](" . $link . ')',
+                        'title' => $w['name'], 'url' => $link, 'description' => $l['access'] . ' · Region ' . $l['region'] . "\n[▶ Beitreten](" . $link . ')',
                         'color' => 0x38d5e6, 'thumbnail' => $w['thumb'] ? ['url' => $w['thumb']] : null, 'footer' => ['text' => 'geteilt von ' . $acc['display_name'] . ' über VRC Nexus']]]]);
                     audit('Instanz in Discord geteilt', $w['name']);
                     $out = ['msg' => 'In Discord geteilt.'];
@@ -993,7 +993,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 case 'tr_test':
                     require_once __DIR__ . '/inc/modules/translate.php';
                     $r = tr_translate($uid, 'Hallo, wie geht es dir?', 'EN-US', (string)($in['provider'] ?? ''));
-                    $out = ['msg' => '' . ($r['provider'] === 'deepl' ? 'DeepL' : 'Google') . ': „' . $r['text'] . '“'];
+                    $out = ['msg' => ($r['provider'] === 'deepl' ? 'DeepL' : 'Google') . ': „' . $r['text'] . '“'];
                     break;
                 case 'avatar_db':
                     $out = ['avatars' => vrc_avatar_db_search((int)($in['provider'] ?? 0), (string)($in['q'] ?? '')), 'current' => (string)($acc['me']['currentAvatar'] ?? '')];

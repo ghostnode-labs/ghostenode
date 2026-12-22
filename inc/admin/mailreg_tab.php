@@ -45,7 +45,7 @@ function admin_mrg_view(?callable $domainStatus = null, ?int $adoptId = null, ?c
     $cnt = mrg_counts();
     $ds = $domainStatus ? $domainStatus() : mrg_domain_status();
     echo '<div class="grid">';
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// GhostMail-Anträge</span></div><dl class="mrg-kv">'
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('ghostmail', 22) . ' GhostMail-Anträge</span></div><dl class="mrg-kv">'
         . '<dt>Offen</dt><dd>' . (int)$cnt['offen'] . '</dd><dt>Fehler</dt><dd>' . (int)$cnt['fehler'] . '</dd><dt>Aktiv</dt><dd>' . (int)$cnt['aktiv'] . ' · ruhend ' . (int)$cnt['ruhend'] . ' · gesperrt ' . (int)$cnt['gesperrt'] . '</dd>'
         . '<dt>Modus</dt><dd><b>' . (mrg_mode() === 'auto' ? 'automatisch' : 'Verwaltung prüft') . '</b></dd><dt>Funktion</dt><dd>' . (mrg_enabled() ? '<span class="sv-ok">an</span>' : '<span class="sv-warn">aus (Mailcow nicht eingerichtet, keine Domain oder abgeschaltet)</span>') . '</dd></dl>'
         . '<p class="muted small">Genehmigen legt das Postfach in Mailcow an (zunächst ausgeschaltet, dann Sende-Grenze, dann an). Das Passwort legt die Person selbst fest – es wird nie angezeigt oder gespeichert. Zugang zu Mailcow bleibt auf dem Server (Schlüssel nur in mailcow.env).</p></div>';

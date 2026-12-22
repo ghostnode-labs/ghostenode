@@ -430,9 +430,9 @@ t(!$M($U['code']) && !(int)$one('SELECT COUNT(*) FROM kofi_codes WHERE user_id =
 // ---------- Zentrale-Ansicht ----------
 $_SESSION = [];
 ob_start(); vip_kr_view($L($U['vipmgr'])); $hv = (string)ob_get_clean();
-t(str_contains($hv, 'nur die Besitzerin und RootAdmin') && !str_contains($hv, 'Shopper') && !str_contains($hv, '🛒 Ko-fi-Shop') && !str_contains($hv, '@code' . $sfx), 'Zentrale ohne Besitzerin/RootAdmin: keine Ko-fi-Namen, Konten oder Shop-Liste');
+t(str_contains($hv, 'nur die Besitzerin und RootAdmin') && !str_contains($hv, 'Shopper') && !str_contains($hv, 'Ko-fi-Shop') && !str_contains($hv, '@code' . $sfx), 'Zentrale ohne Besitzerin/RootAdmin: keine Ko-fi-Namen, Konten oder Shop-Liste');
 ob_start(); vip_kr_view($L($owner)); $html = (string)ob_get_clean();
-t(str_contains($html, '💖 Dank-Abzeichen „Supporter“ über Ko-fi') && str_contains($html, '🛒 Ko-fi-Shop') && !str_contains($html, '<script') && !str_contains($html, 'onsubmit') && !str_contains($html, 'example.invalid'), 'Zentrale: Ko-fi-Bereich ohne Inline-Skripte und ohne E-Mail');
+t(str_contains($html, 'Dank-Abzeichen „Supporter“ über Ko-fi') && str_contains($html, 'Ko-fi-Shop') && !str_contains($html, '<script') && !str_contains($html, 'onsubmit') && !str_contains($html, 'example.invalid'), 'Zentrale: Ko-fi-Bereich ohne Inline-Skripte und ohne E-Mail');
 
 // ---------- echter Weg über kofi.php (eingebauter PHP-Server, wie vip_test) ----------
 file_put_contents($tmp . '/cfg.json', json_encode($GLOBALS['__db_cfg'] ?? null));

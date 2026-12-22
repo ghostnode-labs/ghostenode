@@ -13,7 +13,7 @@ function sv_fdroid_card(?array $fd = null, ?int $now = null): string {
     $fd = $fd ?? fd_info();
     $now = $now ?? time();
     $row = fn(string $k, string $v, string $cls = '') => '<div class="sv-k"><span>' . e($k) . '</span><b' . ($cls ? ' class="' . $cls . '"' : '') . '>' . $v . '</b></div>';
-    $h = '<div class="panel sv-fdroid sz-m"><div class="panel-title"><span>// F-Droid-Paketquelle</span>';
+    $h = '<div class="panel sv-fdroid sz-m"><div class="panel-title"><span>// ' . gn_img('assets', 22) . ' F-Droid-Paketquelle</span>';
     if (empty($fd['published'])) {
         return $h . '<span class="sv-bad">● aus</span></div><p class="muted">Nicht veröffentlicht.</p>'
             . '<p class="muted small">Eigene F-Droid-Paketquelle für die Android-Apps (signiert nur auf dem Server) – auf dem Server: <code>ghostnode fdroid init</code>, danach <code>ghostnode fdroid update</code></p></div>';

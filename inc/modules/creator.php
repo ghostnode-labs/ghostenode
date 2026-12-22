@@ -186,7 +186,7 @@ function cr_clean_cats($raw): array {
 /** alle Kategorien eines Creators: Schlüssel => Anzeige (eigene mit Präfix „x:“) */
 function cr_cats(array $page): array {
     $all = CR_CATS;
-    foreach ($page['custom'] as $c) $all['x:' . $c] = '' . $c;
+    foreach ($page['custom'] as $c) $all['x:' . $c] = $c;
     return $all;
 }
 function cr_page_save(int $uid, array $in): array {

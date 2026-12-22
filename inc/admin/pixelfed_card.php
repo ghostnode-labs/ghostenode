@@ -45,7 +45,7 @@ function sv_pixelfed_card(?array $d, ?callable $btn, ?array $u): string {
     $v = $ver($d['version'] ?? null); $pin = $ver($d['pinned'] ?? null);
     $c = $hash($d['commit'] ?? null); $pc = $hash($d['pinned_commit'] ?? null);
     $panik = !empty($d['panik']); $down = !empty($d['down']); $sso = !empty($d['sso']);
-    $h = '<div class="panel sv-pixelfed sz-m"><div class="panel-title"><span>// GhostPictures (Pixelfed)</span></div>'
+    $h = '<div class="panel sv-pixelfed sz-m"><div class="panel-title"><span>// ' . gn_img('ghostpictures', 22) . ' GhostPictures (Pixelfed)</span></div>'
         . $row('Adresse', $url !== '' ? e(substr($url, 8)) : '?')
         . $row('Version', e($v) . ($c !== '' ? ' <span class="muted small">· <code>' . e($c) . '</code></span>' : '')
             . ($pin !== '?' && ($pin !== $v || ($pc !== '' && $c !== '' && $pc !== $c)) ? ' <span class="sv-warn small">(fest eingetragen: ' . e($pin) . ' – wartet auf „Update einspielen“)</span>' : ''))

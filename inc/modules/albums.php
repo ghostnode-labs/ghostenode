@@ -217,7 +217,7 @@ function al_create(array $who, array $in): array {
             $e = al_event((int)($in['event'] ?? 0));
             if (!$e || $e['status'] !== 'active') throw new AlbumError('Event nicht gefunden.');
             $eid = (int)$e['id']; $cid = (int)$e['club_id'];
-            if ($name === '') $name = '' . nc_cut((string)$e['title'], 70);
+            if ($name === '') $name = nc_cut((string)$e['title'], 70);
             $ex = $db->prepare("SELECT id FROM album_albums WHERE event_id = ? AND kind = 'event' AND status = 'active'"); $ex->execute([$eid]);
             if ($ex->fetchColumn()) throw new AlbumError('Für dieses Event gibt es schon eine Foto-Wand.');
         } else $cid = (int)($in['club'] ?? 0);
@@ -225,7 +225,7 @@ function al_create(array $who, array $in): array {
         if (!$c) throw new AlbumError('Club nicht gefunden.');
         if (!empty($c['adult'])) throw new AlbumError('Foto-Alben sind jugendfrei – für 18+-Clubs gibt es keine Alben.');
         if (!in_array($v, al_club_staff($cid), true)) throw new AlbumError('Nur die Club-Leitung kann Club-Alben und Foto-Wände anlegen.');
-        if ($name === '') $name = '' . nc_cut((string)$c['name'], 70);
+        if ($name === '') $name = nc_cut((string)$c['name'], 70);
     }
     if (mb_strlen($name) < 2) throw new AlbumError('Name: mindestens 2 Zeichen.');
     $db->prepare("INSERT INTO album_albums (name, kind, owner, club_id, event_id, gen, created, status) VALUES (?, ?, ?, ?, ?, 0, ?, 'active')")->execute([$name, $kind, $v, $cid, $eid, time()]);

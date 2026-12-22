@@ -358,7 +358,7 @@ function sv_fg_card(): string {
     $me = current_user(); if (!$me) return '';
     try { fg_expire(); fg_sync(); } catch (Throwable $e) { return ''; }
     $ap = fg_approvers(); $su = sv_is_superuser($me);
-    $h = '<div class="panel sv-fg"><div class="panel-title"><span>// Freigaben (Admin-App)</span><span class="' . ($ap['state'] === 'an' ? 'sv-ok' : ($ap['state'] === 'fehler' ? 'sv-bad' : 'sv-warn')) . '">'
+    $h = '<div class="panel sv-fg"><div class="panel-title"><span>// ' . gn_img('sicherheit', 22) . ' Freigaben (Admin-App)</span><span class="' . ($ap['state'] === 'an' ? 'sv-ok' : ($ap['state'] === 'fehler' ? 'sv-bad' : 'sv-warn')) . '">'
         . ($ap['state'] === 'an' ? '● ' . $ap['count'] . ' Gerät' . ($ap['count'] === 1 ? '' : 'e') . ' eingetragen' : ($ap['state'] === 'fehler' ? '● Fehler' : '● keine Geräte')) . '</span></div>';
     if ($ap['state'] === 'fehler') $h .= '<p class="sv-bad small" role="alert">' . gn_ui('warnung') . ' ' . e($ap['error'] ?: 'Freigabe-Liste auf dem Server ist nicht in Ordnung.') . ' Kritische Aufträge nimmt der Server so nicht an – als root: <code>ghostnode freigabe status</code></p>';
     if ($su) {
@@ -415,7 +415,7 @@ function sv_btn_factory(): callable {
             . ($crit ? '<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" size="7" required placeholder="Server-Code" aria-label="Server-Code (6 Ziffern)" style="width:7.5em"> ' : '')
             . ($crit || !$fg ? '<button class="btn btn-sm">' . e($label) . '</button>' : '')
             . ($fg ? ($crit ? ' ' : '') . '<button class="btn btn-sm" name="fg" value="1" formnovalidate title="' . e(fg_label($do) . ': statt Server-Code eine Freigabe anfragen – ein RootAdmin bestätigt in der Admin-App') . '">'
-                . ($crit ? 'Freigabe anfragen' : '' . e($label)) . '</button>' : '')
+                . ($crit ? 'Freigabe anfragen' : e($label)) . '</button>' : '')
             . '</form>';
     };
 }
@@ -559,7 +559,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
             </div>
             <details style="margin-top:8px"><summary class="small"><?= gn_img('ghostdrop', 22) ?> Nur einen Dienst aktualisieren (ohne Systempakete)</summary>
                 <div class="sv-actions" style="margin-top:6px">
-                <?php foreach (SV_UPD_DIENSTE as $d) echo $btn('update_dienst', '' . $d, 'Dienst „' . $d . '“ aktualisieren? Nur dieser Dienst, keine Systempakete; nicht eingerichtete Dienste werden übersprungen.', $d); ?>
+                <?php foreach (SV_UPD_DIENSTE as $d) echo $btn('update_dienst', $d, 'Dienst „' . $d . '“ aktualisieren? Nur dieser Dienst, keine Systempakete; nicht eingerichtete Dienste werden übersprungen.', $d); ?>
                 </div>
             </details>
             <?php if ($pend): ?><p class="sv-warn small" style="margin-top:10px">Wartet: <?= e(implode(', ', array_map(fn($p) => (string)($p['action'] ?? ''), $pend))) ?> – wird innerhalb einer Minute ausgeführt.</p><?php endif; ?>
@@ -576,7 +576,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
             <table class="sv-t">
             <?php $names = ['aufgaben' => 'Aufgaben der Webseite (5 min)', 'waechter' => 'Wächter (5 min)', 'backup' => 'Backup (täglich, Zeit unter Backup)', 'update' => 'Auto-Update (04:41)'];
             foreach ($s['cron'] ?? [] as $c): if (strpos($c['name'], 'web-') === 0) continue; ?>
-                <tr><td><?= e($names[$c['name']] ?? $c['name']) ?></td><td><?= e($when($c['time'])) ?></td><td class="<?= (int)$c['rc'] === 0 ? 'sv-ok' : 'sv-bad' ?>"><?= (int)$c['rc'] === 0 ? '✔' : '' . (int)$c['rc'] ?></td></tr>
+                <tr><td><?= e($names[$c['name']] ?? $c['name']) ?></td><td><?= e($when($c['time'])) ?></td><td class="<?= (int)$c['rc'] === 0 ? 'sv-ok' : 'sv-bad' ?>"><?= (int)$c['rc'] === 0 ? '✔' : (int)$c['rc'] ?></td></tr>
             <?php endforeach; ?>
             </table>
             <div class="panel-title" style="margin-top:14px"><span>// Backups (/var/backups/ghostnode)</span><?php if (function_exists('bk_tab_visible') && bk_tab_visible()): ?><a class="btn btn-sm" href="admin.php?tab=backup">Alles zu Backups</a><?php endif; ?></div>
@@ -599,7 +599,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
 
         <div class="panel sz-m"><div class="panel-title"><span>// Protokolle ansehen</span></div>
             <p class="muted small">Die letzten 80 Zeilen eines Dienstes – erscheinen unten bei „Aufträge“.</p>
-            <div class="sv-actions"><?php foreach ($s['services'] ?? [] as $x) echo $btn('logs', '' . (SV_LABELS[$x['name']] ?? $x['name']), '', $x['name']); ?></div>
+            <div class="sv-actions"><?php foreach ($s['services'] ?? [] as $x) echo $btn('logs', (SV_LABELS[$x['name']] ?? $x['name']), '', $x['name']); ?></div>
             <div class="panel-title" style="margin-top:14px"><span>// Letzte SSH-Anmeldungen</span></div>
             <div class="sv-log" style="max-height:200px"><?= e(implode("\n", $ssh['logins'] ?? [])) ?: 'keine Angaben' ?></div>
         </div>

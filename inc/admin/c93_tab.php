@@ -92,7 +92,7 @@ function admin_c93_view(): void {
     echo '</div><div class="grid2">';
 
     if (can('contests.manage')) {
-        echo c93_form('c93_ct_settings', [], ' class="panel"') . '<div class="panel-title"><span>// Wettbewerbe: Schutz vor Missbrauch</span></div>'
+        echo c93_form('c93_ct_settings', [], ' class="panel"') . '<div class="panel-title"><span>// ' . gn_img('wettbewerbe', 22) . ' Wettbewerbe: Schutz vor Missbrauch</span></div>'
             . '<div class="f2"><div><label class="field">Abstimmen ab Kontoalter (Tage)</label><input type="number" name="min_vote" min="0" max="365" value="' . ct_min_age('vote') . '"></div>'
             . '<div><label class="field">Einreichen ab Kontoalter (Tage)</label><input type="number" name="min_submit" min="0" max="365" value="' . ct_min_age('submit') . '"></div>'
             . '<div><label class="field">Bilder je Konto und Tag (alle Bereiche)</label><input type="number" name="img_day" min="1" max="500" value="' . (int)setting('gm_img_per_day', '40') . '"></div></div>'
@@ -109,11 +109,11 @@ function admin_c93_view(): void {
         echo '</div>';
     }
     if (can('tutorials.review')) {
-        echo c93_form('c93_tu_settings', [], ' class="panel"') . '<div class="panel-title"><span>// Tutorials: Kategorien</span></div>'
+        echo c93_form('c93_tu_settings', [], ' class="panel"') . '<div class="panel-title"><span>// ' . gn_img('tutorials', 22) . ' Tutorials: Kategorien</span></div>'
             . '<label class="field">Eine Kategorie je Zeile</label><textarea name="categories" rows="7" maxlength="1500">' . e(implode("\n", tu_categories())) . '</textarea>'
             . '<p class="muted small">Umbenennen ändert bestehende Tutorials nicht – deren Kategorie bleibt sichtbar, bis sie neu gespeichert werden.</p><button class="btn btn-gold">Speichern</button></form>';
         $q = tu_queue();
-        echo '<div class="panel"><div class="panel-title"><span>// Zur Prüfung (' . count($q) . ')</span><a class="btn btn-sm" href="tutorials.php">Tutorials öffnen</a></div>';
+        echo '<div class="panel"><div class="panel-title"><span>// ' . gn_img('suche', 22) . ' Zur Prüfung (' . count($q) . ')</span><a class="btn btn-sm" href="tutorials.php">Tutorials öffnen</a></div>';
         if (!$q) echo '<p class="muted small">Nichts zu prüfen.</p>';
         else { echo '<table class="tbl"><tr><th>Tutorial</th><th>Von</th><th></th></tr>';
             foreach ($q as $t) echo '<tr><td>' . e($t['title']) . '<br><span class="small muted">' . e($t['category']) . ' · ' . e(date('d.m.Y H:i', (int)$t['updated'])) . '</span></td><td>' . e(gm_user_name((int)$t['author_id'])) . '</td>'
@@ -122,7 +122,7 @@ function admin_c93_view(): void {
         echo '</div>';
     }
     if (can('showcase.edit')) {
-        echo c93_form('c93_sc_settings', [], ' class="panel"') . '<div class="panel-title"><span>// Showcase</span><a class="btn btn-sm" href="showcase.php">Showcase öffnen</a></div>'
+        echo c93_form('c93_sc_settings', [], ' class="panel"') . '<div class="panel-title"><span>// ' . gn_img('showcase', 22) . ' Showcase</span><a class="btn btn-sm" href="showcase.php">Showcase öffnen</a></div>'
             . '<label class="check"><input type="checkbox" name="suggest" value="1"' . (setting('sc_suggest', '1') === '1' ? ' checked' : '') . '> Vorschläge anzeigen (Gewinner beendeter Wettbewerbe, hilfreichste/meistgesehene Tutorials, beliebte Plugins)</label>'
             . '<p class="muted small">Die Auswahl je Woche bleibt immer bei der Redaktion – Vorschläge werden nie automatisch veröffentlicht.</p><button class="btn btn-gold">Speichern</button></form>';
     }

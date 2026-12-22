@@ -62,7 +62,7 @@ function sv_matrix_card(?array $d, ?callable $btn, ?array $u): string {
     $ev = $ver($d['element'] ?? null); $epin = $ver($d['element_pinned'] ?? null);
     $panik = !empty($d['panik']); $sso = !empty($d['sso']); $fed = !empty($d['federation']);
     $allow = []; foreach ((array)($d['federation_allow'] ?? []) as $a) if (is_string($a) && preg_match('/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/', $a)) $allow[] = $a;
-    $h = '<div class="panel sv-matrix sz-m"><div class="panel-title"><span>// GhostChat (Matrix)</span></div>'
+    $h = '<div class="panel sv-matrix sz-m"><div class="panel-title"><span>// ' . gn_img('ghostchat', 22) . ' GhostChat (Matrix)</span></div>'
         . $row('Web-Client', $web !== '' ? e(substr($web, 8)) . ' <span class="muted small">(Element Web ' . e($ev) . ')</span>' : '?')
         . $row('Homeserver', $url !== '' ? e(substr($url, 8)) : '?')
         . $row('Konten-Namen', $server !== '' ? '<code>@name:' . e($server) . '</code>' : '?')

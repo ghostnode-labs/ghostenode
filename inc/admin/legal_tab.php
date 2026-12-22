@@ -47,7 +47,7 @@ function admin_legal_view(): void {
 
     // ---- Impressum
     echo '<form method="POST" class="panel sz-xl" id="impressum"><input type="hidden" name="tab" value="legal">'
-        . '<div class="panel-title"><span>// Impressum</span><a class="small" href="impressum.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>'
+        . '<div class="panel-title"><span>// ' . gn_img('impressum', 22) . ' Impressum</span><a class="small" href="impressum.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>'
         . '<p class="muted small">Format: <code>## Überschrift</code>, <code>### Unterüberschrift</code>, Absätze mit Leerzeile, Listen mit <code>- </code>, <code>**fett**</code>, Links <code>[Text](https://…)</code>, <code>[Text](seite.php)</code> oder <code>mailto:</code>. Rohes HTML gibt es nicht. '
         . 'Platzhalter, die beim Anzeigen aus den Einstellungen gefüllt werden: <code>{{name}}</code> <code>{{adresse}}</code> <code>{{kontakt}}</code> <code>{{hoster}}</code> (Zentrale → System → Datenschutz – Verantwortlicher), '
         . '<code>{{dienste}}</code> (Liste der eingerichteten Dienste, automatisch) und <code>{{profile}}</code> (die Liste unten). Es ist keine Rechtsberatung – bitte den Text prüfen.</p>'
@@ -62,7 +62,7 @@ function admin_legal_view(): void {
 
     // ---- Datenschutz: eigene Abschnitte
     echo '<form method="POST" class="panel sz-xl" id="datenschutz"><input type="hidden" name="tab" value="legal">'
-        . '<div class="panel-title"><span>// Datenschutz – eigene Abschnitte</span><a class="small" href="datenschutz.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>'
+        . '<div class="panel-title"><span>// ' . gn_img('moderation', 22) . ' Datenschutz – eigene Abschnitte</span><a class="small" href="datenschutz.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>'
         . '<p class="muted small">Die automatischen Abschnitte der Datenschutzerklärung (Tabellen zu Diensten und Apps) hängen am Code und bleiben. Hier kommen eigene Abschnitte dazu: Titel + Text (gleiches Format wie oben, Platzhalter erlaubt), '
         . 'Position oben oder unten, Reihenfolge nach der Zahl (klein = zuerst). Leere Titel und Texte werden entfernt. Höchstens ' . LEGAL_MAX_SECTIONS . ' Abschnitte.</p>';
     $slots = max(3, count($secs) + 1);

@@ -94,7 +94,7 @@ function sv_speicher_import_info(?array $s): ?array {
 function bk_speicher_import_card(?array $s, int $now): string {
     $si = sv_speicher_import_info($s);
     if ($si === null) return '';
-    $h = '<div class="panel sz-xl" id="cloud-import"><div class="panel-title"><span>// Umzug aus einer Cloud</span>';
+    $h = '<div class="panel sz-xl" id="cloud-import"><div class="panel-title"><span>// ' . gn_img('eingang', 22) . ' Umzug aus einer Cloud</span>';
     if (empty($si['configured'])) {
         return $h . '<span class="muted">● nicht eingerichtet</span></div>'
             . '<p>Einmaliger Umzug aus OneDrive, Google Drive, Dropbox, pCloud, Box oder iCloud Drive auf die Storage Box – mit einem <b>eigenen</b> Sub-Account. Es wird nur kopiert, nie gelöscht.</p>'
@@ -123,7 +123,7 @@ function bk_speicher_import_card(?array $s, int $now): string {
     $c = $si['check'];
     if ($c['time']) {
         $h .= '<div class="sv-k"><span>Prüfung</span><b class="' . ($c['ok'] === 1 ? 'sv-ok' : 'sv-bad') . '">'
-            . ($c['ok'] === 1 ? 'vollständig – 0 Unterschiede' : '' . (int)$c['missing'] . ' fehlen, ' . (int)$c['differ'] . ' abweichend, ' . (int)$c['errors'] . ' Fehler') . ' · ' . bk_when($c['time']) . '</b></div>';
+            . ($c['ok'] === 1 ? 'vollständig – 0 Unterschiede' : (int)$c['missing'] . ' fehlen, ' . (int)$c['differ'] . ' abweichend, ' . (int)$c['errors'] . ' Fehler') . ' · ' . bk_when($c['time']) . '</b></div>';
         if ($c['src_count'] !== null && $c['dst_count'] !== null)
             $h .= '<p class="muted small">Quelle ' . (int)$c['src_count'] . ' Dateien / ' . e(sv_bytes((float)$c['src_bytes'])) . ' · Box ' . (int)$c['dst_count'] . ' Dateien / ' . e(sv_bytes((float)$c['dst_bytes'])) . '</p>';
         if ($c['ok'] === 1) $h .= '<p class="small">Jetzt den Zugang löschen: <code>ghostnode speicher import entfernen</code> – und die App-Freigabe beim Anbieter widerrufen.</p>';
@@ -171,7 +171,7 @@ function bk_speicher_section(?array $s, int $now): string {
     $sp = sv_speicher_info($s);
     $h = '<h2 class="bk-sec" id="zusatzspeicher">' . gn_img('speicher', 22) . ' Zusatzspeicher</h2><div class="gna-grid nx-masonry">';
     if (!$sp || empty($sp['configured'])) {
-        return $h . '<div class="panel sz-xl"><div class="panel-title"><span>// Zusatzspeicher</span><span class="muted">● nicht eingerichtet</span></div>'
+        return $h . '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('speicher', 22) . ' Zusatzspeicher</span><span class="muted">● nicht eingerichtet</span></div>'
             . '<p>Große, wiederherstellbare Daten (F-Droid-Downloads, Mastodon-Medien, Spielserver-Backups) können auf eine Storage Box ausgelagert werden – mit einem <b>eigenen</b> Sub-Account, nie mit dem Zugang der Backups.</p>'
             . '<p class="muted small">Auf dem Server: <code>ghostnode speicher einrichten --host=uNNNNN-sub2.your-storagebox.de --user=uNNNNN-sub2</code>, dann <code>ghostnode speicher test</code> und <code>ghostnode speicher an</code> (server/ROOTSERVER.md → Zusatzspeicher).</p></div>' . bk_speicher_import_card($s, $now) . '</div>';
     }

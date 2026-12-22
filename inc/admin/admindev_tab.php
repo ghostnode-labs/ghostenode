@@ -106,7 +106,7 @@ function admin_wa_panic_card(array $me, callable $h, callable $form): string {
     $owner = wa_is_owner_session($me);
     $dt = fn($t) => (int)$t > 0 ? date('d.m.Y H:i', (int)$t) : '–';
     $keys = wa_panic_keys();
-    $o = '<div class="panel sz-m"><div class="panel-title"><span>// Not-Aus-Schlüssel (Web-API)</span></div>'
+    $o = '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('stopp', 22) . ' Not-Aus-Schlüssel (Web-API)</span></div>'
         . '<p class="muted small">API-Schlüssel mit dem Recht <code>admin.panic</code> dürfen den Not-Aus nur <b>einschalten</b> (z. B. das iCUE-Widget auf dem Xeneon Edge) – aufheben geht nie über die API. Vergeben darf es nur die Besitzerin.</p>';
     if (!$keys) $o .= '<p class="muted">Kein Schlüssel hat das Not-Aus-Recht.</p>';
     else {

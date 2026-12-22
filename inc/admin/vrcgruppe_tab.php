@@ -69,12 +69,12 @@ function admin_vg_view(?array $me = null): void {
     $c = vg_conf(); $a = vg_account(); $s = vg_state(); $b = vg_budget(); $why = vg_pause_reason();
     echo VG_CSS . '<div class="grid2 vg-grid">';
 
-    if ($a && $a['status'] === 'expired') echo '<div class="panel sz-xl" role="alert"><div class="panel-title"><span>// Sitzung abgelaufen</span></div><p>Die VRChat-Sitzung des Gruppenkontos ist seit '
+    if ($a && $a['status'] === 'expired') echo '<div class="panel sz-xl" role="alert"><div class="panel-title"><span>// ' . gn_img('warn', 22) . ' Sitzung abgelaufen</span></div><p>Die VRChat-Sitzung des Gruppenkontos ist seit '
         . e(vg_h_time((int)($s['expired_at'] ?? 0))) . ' abgelaufen. Alle Funktionen sind pausiert, bis die Besitzerin sich hier neu anmeldet.</p></div>';
 
     // ---- Stand
     $g = $a['group'] ?? [];
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// Gruppenkonto</span><span class="muted small">' . ($why === null ? '● aktiv' : 'pausiert') . '</span></div>'
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('freunde', 22) . ' Gruppenkonto</span><span class="muted small">' . ($why === null ? '● aktiv' : 'pausiert') . '</span></div>'
         . vg_h_kv('Konto', $a ? $a['display_name'] . ' (' . $a['vrc_id'] . ')' : 'nicht angemeldet')
         . vg_h_kv('Angemeldet seit', $a ? vg_h_time((int)$a['connected_at']) : '')
         . vg_h_kv('Gruppe', $c['group_id'] !== '' ? (($g['name'] ?? '') !== '' ? $g['name'] . ' · ' : '') . $c['group_id'] : 'keine')
@@ -85,7 +85,7 @@ function admin_vg_view(?array $me = null): void {
         . vg_h_kv('Letzter Lauf', vg_h_time((int)($s['last_run'] ?? 0)));
     foreach (VG_FEATURES + ['dcsync' => ['🔁', 'Discord × VRChat']] as $f => [$ic, $name]) {
         $on = !empty($c['features'][$f]);
-        $t = $on ? vg_h_time((int)($s['run_' . $f] ?? 0)) . ' · ' . ((string)($s['err_' . $f] ?? '') !== '' ? '' . $s['err_' . $f] : (string)($s['res_' . $f] ?? '')) : 'aus';
+        $t = $on ? vg_h_time((int)($s['run_' . $f] ?? 0)) . ' · ' . ((string)($s['err_' . $f] ?? '') !== '' ? $s['err_' . $f] : (string)($s['res_' . $f] ?? '')) : 'aus';
         echo vg_h_kv($ic . ' ' . $name, $t);
     }
     if (!empty($c['features']['dcsync'])) {   // 9.9: verknüpfte Discord-Server und offene Rollen-Aufträge
@@ -96,7 +96,7 @@ function admin_vg_view(?array $me = null): void {
     echo '</div>';
 
     // ---- Anmelden (nur Besitzerin)
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// Anmelden</span><span class="muted small">nur Besitzerin</span></div>';
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('sicherheit', 22) . ' Anmelden</span><span class="muted small">nur Besitzerin</span></div>';
     if (!$owner) echo '<p class="muted small">Nur ansehen. An- und abmelden, Kriterien und Schalter ändert nur die Besitzerin (mit Passwort + 2FA) – nie über Admin-App, API oder Bot.</p>';
     elseif (!$ok) echo '<p class="muted small">Änderungen am Gruppenkonto gehen nur aus einer Anmeldung mit 2FA (keine erneute Abfrage).</p>'
         . vg_h_form('vrcgruppe', 'vg_reauth', '<div class="vg-row">' . (function_exists('sv_stepup_fields') ? sv_stepup_fields($me) : '') . '</div>');
@@ -117,7 +117,7 @@ function admin_vg_view(?array $me = null): void {
     echo '</div>';
 
     // ---- Hinweis
-    echo '<div class="panel sz-s"><div class="panel-title"><span>// Hinweis</span></div><p class="small">Die VRChat-API ist <b>inoffiziell</b>. GhostNode fragt selten ab (Mindestabstände, Budget je Stunde, Pause bei „zu vielen Anfragen“) und nutzt dafür nur ein <b>zweites Konto</b>.'
+    echo '<div class="panel sz-s"><div class="panel-title"><span>// ' . gn_img('warn', 22) . ' Hinweis</span></div><p class="small">Die VRChat-API ist <b>inoffiziell</b>. GhostNode fragt selten ab (Mindestabstände, Budget je Stunde, Pause bei „zu vielen Anfragen“) und nutzt dafür nur ein <b>zweites Konto</b>.'
         . ' VRChat kann dieses zweite Konto trotzdem einschränken – dein Hauptkonto und der Besitz der Gruppe sind davon nicht betroffen.</p>'
         . '<p class="small">Die Gruppe gehört weiter deinem Hauptkonto; das Gruppenkonto bekommt dort nur eine Rolle mit den nötigen Rechten.</p></div>';
 
@@ -152,15 +152,15 @@ function admin_vg_view(?array $me = null): void {
         . '<label class="vg-chk">Bestätigung für 18+ <input type="text" name="adult_confirm" value="' . ($c['adult_group'] ? '18+' : '') . '" placeholder="18+ eintippen" style="width:8em" autocomplete="off"' . $dis . '></label>'
         . '<p class="small muted">Standard: jugendfrei – dann wird 18+ nie betrachtet. Bei Not-Aus und Wartung pausiert alles.</p></fieldset>'
         . ($ok ? '<div class="vg-row"><button class="btn btn-gold">Speichern</button></div>' : '<p class="muted small">Ändern nur durch die Besitzerin nach Bestätigung.</p>');
-    echo '<div class="panel sz-l"><div class="panel-title"><span>// Kriterien & Schalter</span></div>' . ($ok ? vg_h_form('vrcgruppe', 'vg_conf', $form) : '<div>' . $form . '</div>') . '</div>';
+    echo '<div class="panel sz-l"><div class="panel-title"><span>// ' . gn_img('einstellungen', 22) . ' Kriterien & Schalter</span></div>' . ($ok ? vg_h_form('vrcgruppe', 'vg_conf', $form) : '<div>' . $form . '</div>') . '</div>';
 
     // ---- Läufe
-    echo '<div class="panel sz-s"><div class="panel-title"><span>// Läufe</span></div><p class="small">Läuft mit der Aufgabe „VRChat-Gruppenkonto“ (cron.php, alle 5 min) mit Sperre. Mindestabstände: Anfragen 10 min, Events 15 min, Ankündigungen 30 min.</p>'
+    echo '<div class="panel sz-s"><div class="panel-title"><span>// ' . gn_img('countdown', 22) . ' Läufe</span></div><p class="small">Läuft mit der Aufgabe „VRChat-Gruppenkonto“ (cron.php, alle 5 min) mit Sperre. Mindestabstände: Anfragen 10 min, Events 15 min, Ankündigungen 30 min.</p>'
         . ($ok && $why === null ? vg_h_form('vrcgruppe', 'vg_run', '<button class="btn btn-sm">Jetzt einmal laufen lassen</button>') : '') . '</div>';
 
     // ---- Anfragen (Überblick)
     $rows = vg_request_rows('pending');
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// Offene Beitrittsanfragen</span><span class="muted small">' . count($rows) . '</span></div>';
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('eingang', 22) . ' Offene Beitrittsanfragen</span><span class="muted small">' . count($rows) . '</span></div>';
     if (!$rows) echo '<p class="muted small">Keine offenen Anfragen (oder noch nicht abgerufen).</p>';
     else {
         echo '<div class="vg-scroll"><table class="tbl"><tr><th>Name</th><th>VRChat-ID</th><th>Seit</th><th>Bewertung</th></tr>';
@@ -173,14 +173,14 @@ function admin_vg_view(?array $me = null): void {
 
     // ---- Events
     $map = []; foreach (vg_event_rows() as $r) $map[$r['src'] . ':' . $r['src_id']] = $r;
-    echo '<div class="panel sz-l"><div class="panel-title"><span>// Events → VRChat-Gruppenkalender</span></div><p class="small muted">Nur öffentliche, jugendfreie Termine (Kalender ohne Serien und Abos, öffentliche Clubs ohne 18+). Standard: aus – jedes Event einzeln freigeben.</p>';
+    echo '<div class="panel sz-l"><div class="panel-title"><span>// ' . gn_img('kalender', 22) . ' Events → VRChat-Gruppenkalender</span></div><p class="small muted">Nur öffentliche, jugendfreie Termine (Kalender ohne Serien und Abos, öffentliche Clubs ohne 18+). Standard: aus – jedes Event einzeln freigeben.</p>';
     $cand = vg_event_candidates(30);
     if (!$cand) echo '<p class="muted small">Keine passenden kommenden Termine.</p>';
     else {
         echo '<div class="vg-scroll"><table class="tbl"><tr><th>Termin</th><th>Beginn</th><th>Quelle</th><th>In VRChat-Gruppe posten</th></tr>';
         foreach ($cand as $ev) {
             $r = $map[$ev['src'] . ':' . $ev['id']] ?? null; $on = $r && (int)$r['optin'] === 1;
-            $st = $r ? ['synced' => 'übertragen', 'deleted' => 'gelöscht', 'error' => '' . $r['error'], 'past' => 'vorbei', 'new' => 'wartet', 'review' => 'Text geändert – bitte neu freigeben'][$r['state']] ?? $r['state'] : '';
+            $st = $r ? ['synced' => 'übertragen', 'deleted' => 'gelöscht', 'error' => $r['error'], 'past' => 'vorbei', 'new' => 'wartet', 'review' => 'Text geändert – bitte neu freigeben'][$r['state']] ?? $r['state'] : '';
             $optin = fn(bool $to, string $label, string $cls) => vg_h_form('vrcgruppe', 'vg_optin', '<input type="hidden" name="src" value="' . e($ev['src']) . '"><input type="hidden" name="id" value="' . (int)$ev['id'] . '"><input type="hidden" name="on" value="' . ($to ? '1' : '0') . '">'
                 . '<button class="btn btn-sm' . $cls . '">' . $label . '</button>');
             $btn = $ok ? ($on && $r['state'] === 'review' ? $optin(true, 'Neu freigeben', ' btn-gold') : '') . $optin(!$on, $on ? 'Zurückziehen' : 'Freigeben', $on ? '' : ' btn-gold') : ($on ? 'an' : 'aus');
@@ -192,7 +192,7 @@ function admin_vg_view(?array $me = null): void {
 
     // ---- Ankündigungen
     $posts = vg_post_rows(15);
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// Ankündigungen</span><span class="muted small">' . vg_posts_sent_24h() . ' / ' . (int)$c['posts']['max_day'] . ' in 24 Std.</span></div>';
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('socialbot', 22) . ' Ankündigungen</span><span class="muted small">' . vg_posts_sent_24h() . ' / ' . (int)$c['posts']['max_day'] . ' in 24 Std.</span></div>';
     if (!$posts) echo '<p class="muted small">Noch nichts. Beim ersten Lauf einer Quelle werden vorhandene Einträge nur gemerkt, nicht gepostet.</p>';
     else {
         echo '<div class="vg-scroll"><table class="tbl"><tr><th>Eintrag</th><th>Stand</th></tr>';
@@ -210,7 +210,7 @@ function admin_vg_mod_view(?array $me = null): void {
     $mod = vg_can_moderate($me); $ban = vg_can_ban($me); $why = vg_pause_reason();
     $cache = vg_mod_cache();
     echo VG_CSS . '<div class="grid2 vg-grid">';
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// Moderation über das Gruppenkonto</span><span class="muted small">' . ($why === null ? '● bereit' : '' . e($why)) . '</span></div>'
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('moderation', 22) . ' Moderation über das Gruppenkonto</span><span class="muted small">' . ($why === null ? '● bereit' : e($why)) . '</span></div>'
         . '<p class="small">Jede Aktion läuft über das GhostNode-Gruppenkonto, wird vorher bestätigt und mit deinem Namen im Audit-Log vermerkt. Geschützt: Gruppenkonto, Gruppenbesitzer, das Hauptkonto der Besitzerin und Teammitglieder mit Gruppen-Rechten. Entfernen nur aus der geladenen Mitgliederliste.'
         . ($ban ? '' : ' Bannen/Entbannen nur mit dem Recht „' . e(VG_PERM_BAN) . '“.') . '</p>'
         . ($mod && $why === null ? vg_h_form('vrcg_mod', 'vg_mod_refresh', '<button class="btn btn-sm">Mitglieder, Banne & Protokoll neu laden</button> <span class="muted small">Stand: ' . e(vg_h_time((int)($cache['ts'] ?? 0))) . '</span>', '', 'vg-row') : '')
@@ -225,7 +225,7 @@ function admin_vg_mod_view(?array $me = null): void {
     };
     // Anfragen
     $rows = vg_request_rows('pending');
-    echo '<div class="panel sz-l"><div class="panel-title"><span>// Beitrittsanfragen</span><span class="muted small">' . count($rows) . '</span></div>';
+    echo '<div class="panel sz-l"><div class="panel-title"><span>// ' . gn_img('eingang', 22) . ' Beitrittsanfragen</span><span class="muted small">' . count($rows) . '</span></div>';
     if (!$rows) echo '<p class="muted small">Keine offenen Anfragen.</p>';
     else {
         echo '<div class="vg-scroll"><table class="tbl"><tr><th>Name</th><th>Bewertung</th><th>Entscheiden</th></tr>';
@@ -235,12 +235,12 @@ function admin_vg_mod_view(?array $me = null): void {
     }
     echo '</div>';
     // Banne
-    echo '<div class="panel sz-s"><div class="panel-title"><span>// Banne</span><span class="muted small">' . count((array)($cache['bans'] ?? [])) . '</span></div>';
+    echo '<div class="panel sz-s"><div class="panel-title"><span>// ' . gn_img('bann', 22) . ' Banne</span><span class="muted small">' . count((array)($cache['bans'] ?? [])) . '</span></div>';
     foreach ((array)($cache['bans'] ?? []) as $m) echo '<div class="kv"><span>' . e($m['name'] !== '' ? $m['name'] : $m['id']) . '</span>' . ($ban ? $act('unban', $m['id'], 'Entbannen', '') : '') . '</div>';
     if (!($cache['bans'] ?? [])) echo '<p class="muted small">Keine (oder noch nicht geladen).</p>';
     echo '</div>';
     // Mitglieder
-    echo '<div class="panel sz-l"><div class="panel-title"><span>// Mitglieder</span><span class="muted small">die ersten ' . count((array)($cache['members'] ?? [])) . '</span></div>';
+    echo '<div class="panel sz-l"><div class="panel-title"><span>// ' . gn_img('freunde', 22) . ' Mitglieder</span><span class="muted small">die ersten ' . count((array)($cache['members'] ?? [])) . '</span></div>';
     if (!($cache['members'] ?? [])) echo '<p class="muted small">Noch nicht geladen.</p>';
     else {
         echo '<div class="vg-scroll"><table class="tbl"><tr><th>Name</th><th>Dabei seit</th><th></th></tr>';
@@ -250,7 +250,7 @@ function admin_vg_mod_view(?array $me = null): void {
     }
     echo '</div>';
     // Gruppen-Protokoll
-    echo '<div class="panel sz-s"><div class="panel-title"><span>// Gruppen-Protokoll (VRChat)</span></div>';
+    echo '<div class="panel sz-s"><div class="panel-title"><span>// ' . gn_img('changelog', 22) . ' Gruppen-Protokoll (VRChat)</span></div>';
     if (($cache['audit_err'] ?? '') !== '') echo '<p class="muted small">Nicht verfügbar: ' . e($cache['audit_err']) . '</p>';
     foreach ((array)($cache['audit'] ?? []) as $l) echo '<div class="vg-why"><b>' . e($l['actor']) . '</b> · ' . e($l['type']) . '<br>' . e($l['text']) . '</div><hr>';
     if (!($cache['audit'] ?? []) && ($cache['audit_err'] ?? '') === '') echo '<p class="muted small">Noch nicht geladen.</p>';

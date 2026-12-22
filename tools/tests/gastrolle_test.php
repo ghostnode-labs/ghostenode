@@ -142,7 +142,7 @@ t(twofa_role_level(role_row($fr)) === 'login', 'Farbrolle → normale Rolle: bek
 // ---------- Darstellung ----------
 $_GET = ['tab' => 'roles', 'role' => (string)$mem, 'rt' => 'access'];
 ob_start(); admin_roles_view($O()); $html = ob_get_clean();
-t(strpos($html, 'id="rlp-access"') !== false && strpos($html, '🔑 Zugang') !== false && strpos($html, 'value="rl_access"') !== false && strpos($html, 'Räume erstellen') !== false
+t(strpos($html, 'id="rlp-access"') !== false && strpos($html, '>Zugang') !== false && strpos($html, 'value="rl_access"') !== false && strpos($html, 'Räume erstellen') !== false
     && strpos($html, 'RootAdmin: nur über eine Rolle') !== false, 'Reiter „🔑 Zugang“: Dienste, wer sie hat (bis RootAdmin), eigenes Formular');
 preg_match('/id="rlp-access".*?<\/form><\/div>/s', $html, $m);
 t(!empty($m) && strpos($m[0], 'darkroom') === false && strpos($m[0], '🔞') === false && strpos($m[0], 'nsfw') === false, 'Reiter „Zugang“ zeigt nie 18+-Rechte');

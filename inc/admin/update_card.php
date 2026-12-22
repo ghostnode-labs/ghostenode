@@ -31,7 +31,7 @@ function sv_upd_card(): string {
     try { fg_expire(); uf_sync(); $inf = uf_info(); } catch (Throwable $e) { return ''; }
     $owner = uf_is_owner($me ?: null); $panic = uf_panic(); $on = $inf['state'] === 'an';
     $host = $inf['host'] !== '' ? $inf['host'] : 'freigabe.<domain>';
-    $h = '<div class="panel sz-m sv-upd" id="sv-upd"><div class="panel-title"><span>// Update freigeben</span><span class="' . ($on ? 'sv-ok' : ($inf['state'] === 'fehler' ? 'sv-bad' : 'sv-warn')) . '">'
+    $h = '<div class="panel sz-m sv-upd" id="sv-upd"><div class="panel-title"><span>// ' . gn_img('ghostdrop', 22) . ' Update freigeben</span><span class="' . ($on ? 'sv-ok' : ($inf['state'] === 'fehler' ? 'sv-bad' : 'sv-warn')) . '">'
         . ($on ? '● ' . count($inf['fps']) . ' Update-Passkey' . (count($inf['fps']) === 1 ? '' : 's') : ($inf['state'] === 'fehler' ? '● Fehler' : '○ nicht eingerichtet')) . '</span></div>'
         . '<p class="muted small">Zwei Wege für Updates: wie bisher ein <b>signiertes Tag vom PC</b> – oder hier einen bestimmten Commit anfragen und ihn auf der eigenen Freigabe-Seite <b>' . e($host) . '</b> mit deinem <b>Update-Passkey</b> freigeben. Der Server prüft die Bestätigung selbst und installiert nur Commits des festen Zweigs, die neuer sind als der installierte Stand.</p>'
         . '<p class="muted small">Grenze: Die Freigabe-Seite zeigt die Commits aus dem git des Servers (Betreffzeilen). Wer bei GitHub auf den Zweig schreiben kann, kann dort Commits ablegen – prüfe die Liste vor der Freigabe. Das signierte Tag vom PC bleibt der stärkere Weg.</p>';

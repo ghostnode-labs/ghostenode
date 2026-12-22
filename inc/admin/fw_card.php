@@ -86,7 +86,7 @@ function sv_fw_open_arg(string $ports, string $proto, string $src, string $comme
 }
 
 function sv_fw_card(?array $fw, ?callable $btn = null, bool $su = false, bool $needCode = false): string {
-    $h = '<div class="panel sv-fw sz-xl" id="sv-fw"><div class="panel-title"><span>// Firewall</span>';
+    $h = '<div class="panel sv-fw sz-xl" id="sv-fw"><div class="panel-title"><span>// ' . gn_img('baukasten', 22) . ' Firewall</span>';
     if (!$fw) return $h . '</div><p class="muted">Noch keine Angaben – nach dem nächsten <code>ghostnode update</code> verfügbar (dann auch im Terminal: <code>ghostnode firewall status</code>).</p></div>';
     $ufw = !empty($fw['ufw_active']);
     $h .= '<span class="' . ($ufw ? 'sv-ok' : 'sv-warn') . '">' . ($ufw ? '● ufw aktiv' : '● ufw aus') . '</span></div>';

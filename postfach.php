@@ -242,7 +242,7 @@ $thread = [];
 foreach ($list as $r) { $k = $norm((string)$r['subject']); if ($k !== '') $thread[$k] = ($thread[$k] ?? 0) + 1; }
 $pct = min(100, (int)round($cnt['bytes'] * 100 / $capBytes));
 $nav = [['eingang', 'Posteingang', $cnt['unread'], true, false]];
-foreach ($folders as $f) $nav[] = ['f' . (int)$f['id'], '' . (string)$f['name'], (int)$f['unread'], true, true];
+foreach ($folders as $f) $nav[] = ['f' . (int)$f['id'], (string)$f['name'], (int)$f['unread'], true, true];
 if (mail_enabled()) $nav[] = ['gesendet', 'Gesendet', 0, false, false];
 $nav[] = ['spam', 'Spam', $cnt['spam'], false, false];
 $nav[] = ['papierkorb', 'Papierkorb', $cnt['trash'], false, false];

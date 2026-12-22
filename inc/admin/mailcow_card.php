@@ -37,7 +37,7 @@ function mcow_card_html(?array $u): string {
         . '.mcw-acts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}.mcw-btn{min-height:44px;display:inline-flex;align-items:center}'
         . '.mcw details{margin-top:10px}.mcw summary{cursor:pointer;min-height:28px;font-size:.875rem}.mcw li{font-size:.875rem;margin:4px 0;overflow-wrap:anywhere}'
         . '.mcw .sv-ok{color:var(--accent-green,#51e57e)}.mcw .sv-bad{color:#ff5c5c}.mcw .sv-warn{color:var(--accent-gold)}'   // wie Admin → Server; das Warm-Theme hat dafür eigene, kontrastgeprüfte Farben
-        . '</style><div class="panel-title"><span>// GhostMail</span><span class="' . ($m['live'] ? 'sv-ok' : 'sv-warn') . '">' . ($m['live'] ? '● Mailcow aktiv' : '● Umstieg in Vorbereitung') . '</span></div>';
+        . '</style><div class="panel-title"><span>// ' . gn_img('ghostmail', 22) . ' GhostMail</span><span class="' . ($m['live'] ? 'sv-ok' : 'sv-warn') . '">' . ($m['live'] ? '● Mailcow aktiv' : '● Umstieg in Vorbereitung') . '</span></div>';
     $st = [1 => ['an', 'sv-ok'], 2 => ['nur Empfang – Anmeldung gesperrt (Recht fehlt)', 'sv-warn'], 0 => ['gesperrt', 'sv-bad'], -1 => ['wird angelegt (Abgleich alle 5 min)', 'sv-warn']][$m['state']];
     if ($m['address'] !== '') $h .= $row('Deine Adresse', $code($m['address']));
     $h .= $row('Postfach', '<span class="' . $st[1] . '">' . e($st[0]) . '</span>') . $row('Mailserver', $code($m['host']));

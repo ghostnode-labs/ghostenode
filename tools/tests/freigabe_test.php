@@ -191,10 +191,10 @@ $clear();
 // ---------- Zentrale ----------
 auth_start_session($uA); current_user(true);
 $h = sv_fg_card();
-t(strpos($h, 'Deine Anfragen') !== false && strpos($h, '❌ abgelehnt') !== false && strpos($h, 'Geräte der RootAdmin') === false, 'Karte (normaler Admin): eigene Anfragen mit Stand, keine Geräteliste');
+t(strpos($h, 'Deine Anfragen') !== false && strpos($h, 'abgelehnt') !== false && strpos($h, 'Geräte der RootAdmin') === false, 'Karte (normaler Admin): eigene Anfragen mit Stand, keine Geräteliste');
 auth_start_session($uS); current_user(true);
 $h = sv_fg_card();
-t(strpos($h, fg_fp_show($fpSP)) !== false && strpos($h, '✔ eingetragen') !== false && strpos($h, 'ghostnode freigabe geraet add ' . $fpS2) !== false && strpos($h, fg_fp_show(adm_key_fp($pubSW))) === false,
+t(strpos($h, fg_fp_show($fpSP)) !== false && strpos($h, 'eingetragen') !== false && strpos($h, 'ghostnode freigabe geraet add ' . $fpS2) !== false && strpos($h, fg_fp_show(adm_key_fp($pubSW))) === false,
     'Karte (RootAdmin): Fingerabdrücke in Vierergruppen, eingetragen/Befehl für root; Geräte ohne „approve“ fehlen');
 $status('aus', []);
 t(strpos(sv_fg_card(), 'Empfehlung') !== false, 'ohne Freigabe-Geräte: Empfehlung „ghostnode freigabe geraet add“');

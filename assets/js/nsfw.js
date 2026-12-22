@@ -331,7 +331,7 @@
             + (isStrip(p.provider) ? (p.at ? '<div class="ns-meta"><span>' + esc(new Date(p.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })) + '</span></div>' : '')
                 + (p.text ? '<p class="ns-lbtext" data-no-i18n style="white-space:pre-wrap;margin:.4rem 0">' + esc(p.text) + '</p>' : '') : '')
             + '<div class="ns-acts">' + (isStrip(p.provider) ? '' : '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav">' + (p.fav ? 'Favorit' : '☆ Favorit') + '</button>')
-            + (isStrip(p.provider) ? (p.dr ? '<a class="btn btn-sm btn-gold" href="' + esc(p.dr) + '" target="_blank" rel="noopener noreferrer" title="Profil von @' + esc(p.acct) + ' im Darkroom">18+ Im Darkroom öffnen</a>' : '')
+            + (isStrip(p.provider) ? (p.dr ? '<a class="btn btn-sm btn-gold" href="' + esc(p.dr) + '" target="_blank" rel="noopener noreferrer" title="Profil von @' + esc(p.acct) + ' im Darkroom">Im Darkroom öffnen</a>' : '')
                 + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener">GhostStrip-Seite</a>'
             : p.provider === 'iwara' ? '<a class="btn btn-sm btn-gold" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">▶ Auf Iwara ansehen</a>'
                 : isSocial(p.provider) ? '<a class="btn btn-sm btn-gold" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">' + SRC_LINK[p.provider] + '</a>' + (p.rg ? '<a class="btn btn-sm" href="https://www.redgifs.com/watch/' + esc(p.rg) + '" target="_blank" rel="noopener noreferrer">RedGIFs</a>' : '')

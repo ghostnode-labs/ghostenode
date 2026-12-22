@@ -118,8 +118,8 @@ $fw = $fw + ['protected' => [['port' => '22', 'label' => 'SSH'], ['port' => '491
 $calls = [];
 $btn = function (string $do, string $label, string $confirm = '', string $arg = '') use (&$calls) { $calls[] = [$do, $arg]; return '<button data-do="' . e($do) . '" data-arg="' . e($arg) . '">' . e($label) . '</button>'; };
 $h = sv_fw_card($fw, $btn, true, false);
-t(str_contains($h, '🧱 Firewall') && str_contains($h, '● ufw aktiv') && str_contains($h, 'class="panel sv-fw sz-xl"'), 'Karte: Titel, ufw-Status, 4-Spalten-Raster (sz-xl)');
-t(substr_count($h, 'System 🔒') === 2 && substr_count($h, '>Manuell<') === 2 && substr_count($h, '>Pelican<') === 1, 'Karte: Herkunft System 🔒 / Manuell / Pelican');
+t(str_contains($h, 'Firewall') && str_contains($h, '● ufw aktiv') && str_contains($h, 'class="panel sv-fw sz-xl"'), 'Karte: Titel, ufw-Status, 4-Spalten-Raster (sz-xl)');
+t(substr_count($h, 'System') === 2 && substr_count($h, '>Manuell<') === 2 && substr_count($h, '>Pelican<') === 1, 'Karte: Herkunft System 🔒 / Manuell / Pelican');
 t(in_array(['fw_close', '25565/tcp -'], $calls, true) && in_array(['fw_close', '2456-2458/beide 203.0.113.0/24'], $calls, true) && !in_array('27015', array_map(fn($c) => explode('/', $c[1])[0], $calls), true),
     'Karte: Schließen nur für manuelle Regeln (mit Quelle)');
 t(str_contains($h, 'wird automatisch verwaltet') && str_contains($h, 'geschützt'), 'Karte: Pelican „wird automatisch verwaltet“, System „geschützt“');

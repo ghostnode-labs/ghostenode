@@ -150,7 +150,7 @@ t($r['changed'] && g18s_key_row($A)['fp'] === substr(hash('sha256', base64_decod
 foreach ([[$B, $kB], [$C, $kC], [$D, $kD]] as [$x, $k]) g18s_key_put($as($x), $k);
 $uA = $as($A);
 $pgk = g18_render_shell(['me' => $uA, 's' => 'profil']);
-t(str_contains($pgk, '🔑 ' . g18s_fp_show(g18s_fp($kB))) && str_contains($pgk, '🔑 ' . g18s_fp_show(g18s_fp($kC))) && !str_contains($pgk, g18s_fp_show(g18s_fp($kD))), 'Review: Personen-Liste zeigt den Schlüssel-Fingerabdruck (nur Bekannte)');
+t(str_contains($pgk, g18s_fp_show(g18s_fp($kB))) && str_contains($pgk, g18s_fp_show(g18s_fp($kC))) && !str_contains($pgk, g18s_fp_show(g18s_fp($kD))), 'Review: Personen-Liste zeigt den Schlüssel-Fingerabdruck (nur Bekannte)');
 
 // ---------- Freigaben ----------
 $fpA = g18s_fp($kA); $fpB = g18s_fp($kB); $fpC = g18s_fp($kC); $fpD = g18s_fp($kD);

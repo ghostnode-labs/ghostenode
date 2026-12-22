@@ -456,7 +456,7 @@ $mn = (string)file_get_contents($root . '/inc/modules/medien_nsfw.php');
 t(str_contains($mn, '$gs = strip_gallery_source(current_user());') && str_contains($mn, 'strip_gallery_search(current_user(),') && str_contains($mn, "|| \$id === STRIP_GALLERY_ID) continue;")
   && str_contains($mn, "\$cfg['default'] === STRIP_GALLERY_ID"), 'Seite/Aktion: Quelle nur über das Tor, nie Standard-Quelle');
 $js = (string)file_get_contents($root . '/assets/js/nsfw.js');
-t(str_contains($js, "const isStrip = id => id === 'strip'") && str_contains($js, "filter(([id]) => id !== 'strip')") && str_contains($js, '🔞 Im Darkroom öffnen') && str_contains($js, '!isStrip(p.provider) ?')
+t(str_contains($js, "const isStrip = id => id === 'strip'") && str_contains($js, "filter(([id]) => id !== 'strip')") && str_contains($js, 'Im Darkroom öffnen') && str_contains($js, '!isStrip(p.provider) ?')
   && str_contains($js, 'GhostStrip-Suchen lassen sich nicht speichern'), 'JS: Lightbox mit „Im Darkroom öffnen“, ohne Favorit/Discord, nicht speicherbar, nicht in der Favoriten-Auswahl');
 $noLeak = true;
 foreach (['api.php', 'mcpconn.php', 'inc/modules/webapi.php', 'inc/modules/mcpconn.php', 'inc/modules/mcpconn_tools.php', 'inc/modules/botapi.php', 'inc/modules/siteapi.php', 'client.php', 'nexusacct.php', 'inc/modules/nsfw.php', 'inc/modules/discord.php'] as $f)

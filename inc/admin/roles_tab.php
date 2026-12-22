@@ -235,7 +235,7 @@ function admin_twofa_card(array $me): string {
     $owner = roles_is_owner($me);
     $fresh = $owner && twofa_fresh_ok($me);   // 🔐 2026-12-19: 2FA-Anmeldung genügt (keine erneute Abfrage)
     $ro = !$owner || !$fresh;
-    $h = '<section class="panel sz-xl tf-card" id="twofa" aria-labelledby="tfTitle"><div class="panel-title"><span id="tfTitle">// 2FA-Hebel</span>'
+    $h = '<section class="panel sz-xl tf-card" id="twofa" aria-labelledby="tfTitle"><div class="panel-title"><span id="tfTitle">// ' . gn_img('sicherheit', 22) . ' 2FA-Hebel</span>'
         . '<span class="muted small">' . ($owner ? ($fresh ? '● 2FA-Anmeldung' : '● gesperrt – mit 2FA neu anmelden') : 'nur ansehen – stellt nur die Besitzerin bzw. RootAdmin') . '</span></div>';
     $h .= '<p class="rl-note">Je Rolle, wie streng Zwei-Faktor gilt. Für ein Konto zählt die <b>strengste</b> seiner Rollen. Wer 2FA eingerichtet hat, wird beim Anmelden weiter danach gefragt.</p><ul class="tf-modes">';
     foreach (TWOFA_MODES as $mk => [$ml, $md]) $h .= '<li><b>' . e($ml) . '</b> – ' . e($md) . '</li>';
@@ -307,7 +307,7 @@ function admin_twofa_gate_page(array $me, string $kind): void {
     echo '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="robots" content="noindex, nofollow">'
         . '<title>Admin-Zentrale – ' . e(['setup2fa' => '2FA einrichten', 'relogin' => 'neu anmelden', 'vpn' => 'GhostVPN'][$kind] ?? 'Passkey bestätigen') . '</title><link rel="stylesheet" href="assets/css/hig.css?v=' . $v('assets/css/hig.css') . '"><link rel="stylesheet" href="assets/css/admin.css?v=' . $v('assets/css/admin.css') . '">'
         . '<link rel="stylesheet" href="assets/css/roles.css?v=' . $v('assets/css/roles.css') . '"></head><body class="tf-gate-body"><main class="tf-gate" aria-labelledby="tfgT"><div class="panel">'
-        . '<div class="panel-title"><span id="tfgT">// Admin-Zentrale</span><span class="muted small">' . e(user_label($me)) . '</span></div>';
+        . '<div class="panel-title"><span id="tfgT">// ' . gn_img('sicherheit', 22) . ' Admin-Zentrale</span><span class="muted small">' . e(user_label($me)) . '</span></div>';
     if ($kind === 'setup2fa') {
         echo '<p>Die Zentrale öffnet sich nur mit einer <b>Zwei-Faktor-Anmeldung</b> (Besitzerin 2026-12-19). Dein Konto hat noch keinen zweiten Faktor.</p>'
             . '<p>Richte unter „Mein Konto“ eine Authenticator-App, einen Passkey oder einen Sicherheitsschlüssel ein – danach fragt die Zentrale nichts mehr extra ab.</p>'

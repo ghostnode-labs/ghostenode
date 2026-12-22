@@ -93,14 +93,14 @@ function admin_mv_view(): void {
         . '<div class="kpi"><span class="k">Abrufe 24 Std.</span><span class="v">' . (int)$a['req'] . ' (Fehler ' . (int)$a['err'] . ', 429: ' . (int)$a['r429'] . ')</span></div>'
         . '<div class="kpi"><span class="k">Bild-Speicher</span><span class="v">' . e(number_format(mv_img_size() / 1048576, 1, ',', '.')) . ' MB</span></div>'
         . '<div class="kpi"><span class="k">Älteste Daten</span><span class="v"' . ($age >= 120 ? ' style="color:var(--accent-gold)"' : '') . '>' . ($c['oldest'] > 0 ? $age . ' Tage' : '–') . '</span></div></div>';
-    echo '<div class="grid2"><div class="panel"><div class="panel-title"><span>// Datenquelle (TMDB)</span></div>'
+    echo '<div class="grid2"><div class="panel"><div class="panel-title"><span>// ' . gn_img('konnektor', 22) . ' Datenquelle (TMDB)</span></div>'
         . '<p class="muted small" style="margin-top:0">Der Schlüssel liegt nur in <code>/etc/ghostnode/tmdb.env</code> (auf dem Server: <code>ghostnode movie zugang</code>) und wird hier nie angezeigt.'
         . ($state === 'unsicher' ? ' <b>Die Datei ist unsicher</b> (Rechte 0640 root:Webgruppe, kein Symlink, Format <code>TMDB_READ_TOKEN=\'…\'</code>) – der Schlüssel wird deshalb nicht benutzt.' : '') . '</p>'
         . '<p class="muted small">Letzte Prüfung: ' . (is_array($chk) ? e(date('d.m.Y H:i', (int)($chk['at'] ?? 0)) . ' · ' . (string)($chk['msg'] ?? '')) : 'noch keine')
         . ($backoff > time() ? '<br>TMDB hat um eine Pause gebeten (bis ' . e(date('H:i:s', $backoff)) . ') – bis dahin nur Zwischenspeicher.' : '') . '</p>'
         . mv_admin_form('mv_check') . '<button class="btn btn-gold"' . ($state === 'ok' ? '' : ' disabled') . '>Verbindung testen</button></form>'
         . '<p class="muted small">Auf dem Server: <code>ghostnode movie status</code>. TMDB-Daten werden höchstens 150 Tage gehalten (Bedingung: höchstens 6 Monate).</p></div>'
-        . mv_admin_form('mv_settings', [], ' class="panel"') . '<div class="panel-title"><span>// Schalter</span></div>'
+        . mv_admin_form('mv_settings', [], ' class="panel"') . '<div class="panel-title"><span>// ' . gn_img('einstellungen', 22) . ' Schalter</span></div>'
         . '<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" name="enabled" value="1"' . (mv_enabled() ? ' checked' : '') . '><span>GhostMovie ist eingeschaltet (aus = Seite zeigt nur einen Hinweis, keine neuen Abrufe)</span></label>'
         . '<label class="small" style="display:grid;gap:4px;margin:8px 0">Bilder (Plakate, Fotos)<select name="img_mode"><option value="proxy"' . (mv_img_mode() === 'proxy' ? ' selected' : '') . '>über unseren Server (Standard)</option>'
         . '<option value="off"' . (mv_img_mode() === 'off' ? ' selected' : '') . '>aus (nur Platzhalter)</option></select></label>'
@@ -108,7 +108,7 @@ function admin_mv_view(): void {
         . '<p class="muted small">Bilder „direkt von TMDB“ gibt es bewusst nicht: dabei würde die Adresse deiner Besucher an TMDB gehen. Ältestes zuerst gelöscht, nach höchstens 150 Tagen ohnehin.</p>'
         . '<p class="muted small"><b>18+:</b> gesperrt (feste Sperre, kein Schalter) – 18+-Titel werden nie abgerufen, gespeichert oder angezeigt.</p>'
         . '<button class="btn btn-gold" style="margin-top:8px">Speichern</button></form></div>';
-    echo '<div class="panel"><div class="panel-title"><span>// Zwischenspeicher</span></div><table class="tbl"><tr><th>Art</th><th>Einträge</th><th>Größe</th><th>Ältester</th><th></th></tr>';
+    echo '<div class="panel"><div class="panel-title"><span>// ' . gn_img('speicher', 22) . ' Zwischenspeicher</span></div><table class="tbl"><tr><th>Art</th><th>Einträge</th><th>Größe</th><th>Ältester</th><th></th></tr>';
     foreach ($c['kinds'] as $r) {
         echo '<tr><td data-no-i18n>' . e((string)$r['kind']) . '</td><td>' . (int)$r['n'] . '</td><td>' . e(number_format(((int)$r['bytes']) / 1024, 0, ',', '.')) . ' KB</td><td>' . ((int)$r['oldest'] > 0 ? e(date('d.m.Y', (int)$r['oldest'])) : '–') . '</td>'
             . '<td>' . mv_admin_form('mv_cache_clear', ['kind' => (string)$r['kind']], ' style="display:inline"') . '<button class="btn btn-sm" aria-label="Art leeren: ' . e((string)$r['kind']) . '">Leeren</button></form></td></tr>';
@@ -121,7 +121,7 @@ function admin_mv_view(): void {
     // Kalender: Stand, Anforderung, letzte Läufe
     $nEv = 0; try { $nEv = (int)mv_db()->query('SELECT COUNT(*) FROM release_events')->fetchColumn(); } catch (Throwable $e) { $nEv = 0; }
     $lastCal = mv_cal_last_run(); $req = (int)setting('movie_sync_req', '0');
-    echo '<div class="grid2"><div class="panel"><div class="panel-title"><span>// Kalender</span></div>'
+    echo '<div class="grid2"><div class="panel"><div class="panel-title"><span>// ' . gn_img('kalender', 22) . ' Kalender</span></div>'
         . '<p class="muted small" style="margin-top:0">' . $nEv . ' Termine gespeichert · letzter Abgleich: ' . ($lastCal > 0 ? e(date('d.m.Y H:i', $lastCal)) : 'noch keiner') . '</p>'
         . ($req > 0 ? '<p class="muted small">Abgleich angefordert (' . e(date('H:i', $req)) . ') – der Server startet ihn innerhalb weniger Minuten.</p>' : '')
         . '<ul class="muted small" style="margin:0 0 8px;padding-left:18px">';
@@ -131,7 +131,7 @@ function admin_mv_view(): void {
     echo '</ul>' . mv_admin_form('mv_cal_req') . '<button class="btn btn-sm"' . ($state === 'ok' && $req === 0 ? '' : ' disabled') . '>Kalender jetzt aktualisieren</button></form></div>';
     // Anime-Einstufung: Suche und Korrektur
     $q = isset($_GET['mvq']) && is_string($_GET['mvq']) ? mb_substr(trim($_GET['mvq']), 0, 80) : '';
-    echo '<div class="panel"><div class="panel-title"><span>// Anime-Einstufung</span></div>'
+    echo '<div class="panel"><div class="panel-title"><span>// ' . gn_img('m-anime', 22) . ' Anime-Einstufung</span></div>'
         . '<p class="muted small" style="margin-top:0">Automatisch: Genre „Animation“ und Originalsprache Japanisch. Hier kannst du einen Titel von Hand als Anime oder „kein Anime“ einstufen (steht im Protokoll). Gesucht wird in den schon geladenen Titeln – Name oder TMDB-Nummer.</p>'
         . '<form method="GET" class="mv-adm-search" style="display:flex;gap:8px;flex-wrap:wrap"><input type="hidden" name="tab" value="movie"><label class="small" style="display:grid;gap:4px">Titel oder Nummer<input type="search" name="mvq" value="' . e($q) . '" maxlength="80"></label><button class="btn btn-sm" style="align-self:end">Suchen</button></form>';
     if ($q !== '') {
@@ -157,11 +157,11 @@ function admin_mv_view(): void {
     echo '</div></div>';
     $jobs = mv_last_jobs(5);
     if ($jobs) {
-        echo '<div class="panel"><div class="panel-title"><span>// Letzte Läufe</span></div><ul class="muted small" style="margin:0;padding-left:18px">';
+        echo '<div class="panel"><div class="panel-title"><span>// ' . gn_img('countdown', 22) . ' Letzte Läufe</span></div><ul class="muted small" style="margin:0;padding-left:18px">';
         foreach ($jobs as $j) echo '<li>' . e(date('d.m. H:i', (int)$j['started']) . ' · ' . $j['kind'] . ' · ' . $j['status'] . ' · ' . (int)$j['n_items'] . ' Einträge' . ($j['note'] !== '' ? ' · ' . $j['note'] : '')) . '</li>';
         echo '</ul></div>';
     }
-    echo '<div class="panel"><div class="panel-title"><span>// Alle TMDB-Inhalte löschen</span></div>'
+    echo '<div class="panel"><div class="panel-title"><span>// ' . gn_img('besen', 22) . ' Alle TMDB-Inhalte löschen</span></div>'
         . '<p class="muted small" style="margin-top:0">Entfernt Zwischenspeicher, Titel-Index, Anbieter, Kalender und Bilder – für den Fall, dass TMDB das verlangt oder die Nutzung endet. Merklisten, Fortschritt und manuelle Einstufungen bleiben. Die Seite füllt sich danach nur langsam wieder (aus, wenn du sie vorher ausschaltest).</p>'
         . mv_admin_form('mv_wipe') . '<label class="small" style="display:grid;gap:4px;max-width:320px">Zur Bestätigung LÖSCHEN eintippen<input type="text" name="confirm" autocomplete="off" required pattern="LÖSCHEN"></label>'
         . '<button class="btn btn-sm btn-danger" style="margin-top:8px">Alles von TMDB löschen</button></form></div>';

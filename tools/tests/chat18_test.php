@@ -224,7 +224,7 @@ $stale = fg_create(user_load($owner), FG_CH18_ACTION, 'frei ' . (ch18_serial() +
 t(throws(fn() => fg_decide(user_load($owner), $devO, $stale['rid'], true, $sigOf($kO, $stale)), '/passt nicht/') && ch18_locked(), 'Anfrage für eine andere Sperre (Nummer) → wirkt nie');
 $msg = admin_chat18_post(user_load($owner), ['op' => 'freigeben']); $rq = $c18Rows()[0]; $s0 = ch18_serial();
 $res = fg_decide(user_load($owner), $devO, $rq['rid'], true, $sigOf($kO, $rq));
-t(!empty($res['ok']) && !ch18_locked() && ch18_serial() === $s0 + 1 && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = '🔞 GhostStrip Chat: Sperre aufgehoben' AND detail LIKE '%Geräte-Freigabe%'")->fetchColumn() >= 1,
+t(!empty($res['ok']) && !ch18_locked() && ch18_serial() === $s0 + 1 && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = '18+ GhostStrip Chat: Sperre aufgehoben' AND detail LIKE '%Geräte-Freigabe%'")->fetchColumn() >= 1,
     'Besitzerin bestätigt auf ihrem Gerät → frei (neue Nummer, Audit mit Gerät)');
 t(throws(fn() => fg_decide(user_load($owner), $devO, $rq['rid'], true, $sigOf($kO, $rq)), '/schon/'), 'Freigabe gilt nur einmal');
 t(throws(fn() => fg_request(user_load($M) + ['permissions' => ['system.manage']], FG_CH18_ACTION, 'frei 1'), '/Unbekannter Auftrag|Superuser|RootAdmin|System/'), 'kein anderer Weg: normale Freigabe-Anfrage „chat18_frei“ → abgelehnt');

@@ -465,7 +465,7 @@ $vis = function (?int $uid) { $u = $uid ? user_load($uid) : null; $nav = sitenav
     return [dr_link_url($u), $in, medien_darkroom_html($u)]; };
 t($durl === 'https://darkroom.site.test/', 'Darkroom eingerichtet (Adresse aus der OIDC-App)');
 [$l, $in, $h] = $vis($A);
-t($l === $durl && $in && str_contains($h, 'href="https://darkroom.site.test/"') && str_contains($h, '🔞 Darkroom öffnen'), 'Recht + Verified 18+: Eintrag im Menü und auf der 18+-Startseite');
+t($l === $durl && $in && str_contains($h, 'href="https://darkroom.site.test/"') && str_contains($h, '18+ Darkroom öffnen'), 'Recht + Verified 18+: Eintrag im Menü und auf der 18+-Startseite');
 foreach (['Gast' => null, 'normales Konto' => $PL, 'Verified ohne Recht' => $X, 'Recht ohne Verified' => $N, 'NSFW-Schalter des Kontos aus' => $Z, 'gebannt' => $B, 'Admin ohne Recht' => $ADM] as $who => $uid) {
     [$l, $in, $h] = $vis($uid);
     t($l === '' && !$in && $h === '', "$who: kein Darkroom-Eintrag (weder Menü noch 18+-Startseite)");

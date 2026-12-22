@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $r = nw_admin('web:' . user_label(), (string)($_POST['do'] ?? ''), $_POST);
         audit('Nexus-Warnliste', (string)($_POST['do'] ?? ''), 'info');
         $msg = (string)($r['msg'] ?? 'Gespeichert.');
-    } catch (NwError $e) { $msg = '' . $e->getMessage(); }
+    } catch (NwError $e) { $msg = $e->getMessage(); }
 }
 require_once __DIR__ . '/inc/modules/nexuscomm.php';
 $d = nw_admin_data(nc_mod18_session());

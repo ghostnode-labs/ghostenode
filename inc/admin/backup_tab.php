@@ -337,7 +337,7 @@ function bk_cloud_card(array $s, int $now): string {
     [$can, $why] = bk_can_act();
     $c = $s['cloud'] ?? null;
     $targets = sv_cloud_targets($c);
-    $h = '<div class="panel sz-l"><div class="panel-title"><span>// Cloud-Ziele</span><span class="muted small">' . ($targets ? count(array_filter($targets, fn($t) => $t['enabled'])) . ' von ' . count($targets) . ' Zielen an' : 'nicht eingerichtet') . '</span></div>';
+    $h = '<div class="panel sz-l"><div class="panel-title"><span>// ' . gn_img('ghostcloud', 22) . ' Cloud-Ziele</span><span class="muted small">' . ($targets ? count(array_filter($targets, fn($t) => $t['enabled'])) . ' von ' . count($targets) . ' Zielen an' : 'nicht eingerichtet') . '</span></div>';
     if (!$targets) return $h . '<p class="muted">Noch kein Cloud-Ziel. Eine zweite, verschlüsselte Kopie in Google Drive, OneDrive, Dropbox, S3/B2 oder einer Storage Box schützt auch, wenn der Server ausfällt.</p>'
         . '<p class="muted small">Einrichten nur im Terminal des Servers (rclone fragt den Zugang interaktiv ab): <code>ghostnode cloud einrichten NAME</code></p></div>';
     $h .= '<div class="sv-p-scroll"><table class="sv-t bk-t"><thead><tr><th scope="col">Ziel</th><th scope="col">Zustand</th><th scope="col">Letzter Upload</th><th scope="col">Anzahl</th><th scope="col">Aktionen</th></tr></thead><tbody>';
@@ -466,7 +466,7 @@ function bk_oauth_hint(): string {
 function bk_plan_card(array $s, array $pend): string {
     [$can, $why] = bk_can_act();
     $hm = bk_schedule($s); $keep = bk_keep_days($s); $v = bk_verify($s); $arch = bk_archives($s);
-    $h = '<div class="panel sz-m"><div class="panel-title"><span>// Plan &amp; Prüfung</span><span class="muted small">täglich ' . bk_hm($hm) . ' · ' . $keep . ' Tage</span></div>';
+    $h = '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('einstellungen', 22) . ' Plan &amp; Prüfung</span><span class="muted small">täglich ' . bk_hm($hm) . ' · ' . $keep . ' Tage</span></div>';
     if ($can) $h .= '<form method="POST" class="bk-form"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_plan"><div class="bk-fields">'
         . '<label class="bk-f">Aufbewahrung (Tage, 3–365)<input name="tage" type="number" min="3" max="365" value="' . $keep . '" required></label>'
         . '<label class="bk-f">Uhrzeit (Serverzeit)<input name="zeit" type="time" value="' . bk_hm($hm) . '" required></label></div>'
@@ -500,7 +500,7 @@ function bk_restore_card(): string {
 /** Webseiten-Backups (data/backups) – gleiche Formulare, Rechte und Bestätigungen wie bisher im Bereich „System“ */
 function bk_web_card(array $web, ?array $me): string {
     $dl = can('backup.download'); $owner = !empty($me['role_is_system']);
-    $h = '<div class="panel sz-m"><div class="panel-title"><span>// Webseiten-Backups</span><span class="muted small">data/backups · ' . count($web) . '</span></div>';
+    $h = '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('backup', 22) . ' Webseiten-Backups</span><span class="muted small">data/backups · ' . count($web) . '</span></div>';
     // 🧱 fester Boden: Herunterladen und Wiederherstellen nur frisch mit Passwort + 2FA (inc/core/twofa.php)
     if (($dl || $owner) && $me && ($fw = twofa_floor_reason($me)) !== '') {
         $h .= '<p class="muted small">' . gn_ui('schloss') . ' ' . e($fw) . '</p>';   // 2026-12-19: nur Hinweis – keine erneute Abfrage
@@ -608,7 +608,7 @@ function admin_speicher_view(): void {
     echo bk_css() . bk_stepup_panel($s, $me);
     if (!can('system.manage')) { echo '<div class="panel"><p class="muted">Der Zusatzspeicher ist nur mit dem Recht „System“ (system.manage) sichtbar.</p></div>'; return; }
     if (!$s) {
-        echo '<div class="gna-grid nx-masonry"><div class="panel sz-xl"><div class="panel-title"><span>// Zusatzspeicher</span></div><p>Den Zusatzspeicher gibt es auf dem <b>GhostNode-Root-Server</b> – hier wurde kein Status des Server-Agents gefunden (Plesk/Webhosting).</p></div></div>';
+        echo '<div class="gna-grid nx-masonry"><div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('speicher', 22) . ' Zusatzspeicher</span></div><p>Den Zusatzspeicher gibt es auf dem <b>GhostNode-Root-Server</b> – hier wurde kein Status des Server-Agents gefunden (Plesk/Webhosting).</p></div></div>';
         return;
     }
     echo bk_speicher_section($s, $now) . zs_legacy_script();

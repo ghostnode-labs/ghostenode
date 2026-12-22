@@ -23,7 +23,7 @@ function av_me_view(array $me): void {
     echo '<div class="grid av-grid">';
 
     // 1) aktuelles Bild
-    echo '<section class="card sz-m av-card" aria-labelledby="av-now"><h3 id="av-now">Dein Profilbild</h3><div class="av-now">'
+    echo '<section class="card sz-m av-card" aria-labelledby="av-now"><h3 id="av-now">' . gn_img('medien', 22) . ' Dein Profilbild</h3><div class="av-now">'
         . '<img class="av-big" src="' . $h(user_avatar_url($uid, 512)) . '" width="128" height="128" alt="Dein aktuelles Profilbild">'
         . '<img class="av-mid" src="' . $h(user_avatar_url($uid, 128)) . '" width="64" height="64" alt="">'
         . '<img class="av-sm" src="' . $h(user_avatar_url($uid, 64)) . '" width="32" height="32" alt="">'
@@ -33,7 +33,7 @@ function av_me_view(array $me): void {
     echo '</section>';
 
     // 2) eigenes Bild hochladen + zuschneiden
-    echo '<section class="card sz-m av-card" aria-labelledby="av-up"><h3 id="av-up">Eigenes Bild</h3>'
+    echo '<section class="card sz-m av-card" aria-labelledby="av-up"><h3 id="av-up">' . gn_img('ghostdrop', 22) . ' Eigenes Bild</h3>'
         . $form('av_upload', ' enctype="multipart/form-data" id="av-form"')
         . '<input type="hidden" name="cx" value="0"><input type="hidden" name="cy" value="0"><input type="hidden" name="cs" value="0"><input type="hidden" name="src" value="upload">'
         . '<label class="av-file"><span>Bild wählen (PNG, JPG, WebP oder GIF, höchstens 5 MB)</span><input type="file" name="avatar" accept="image/png,image/jpeg,image/webp,image/gif" required' . $dis . '></label>'
@@ -44,7 +44,7 @@ function av_me_view(array $me): void {
         . '<p class="muted small">Das Bild wird auf dem Server neu erstellt (WebP + PNG, Metadaten wie Ort und Kamera werden entfernt). Ohne JavaScript wird mittig quadratisch zugeschnitten.</p></section>';
 
     // 3) andere Quellen
-    echo '<section class="card sz-m av-card" aria-labelledby="av-src"><h3 id="av-src">Aus anderen Quellen</h3><div class="av-srcs">';
+    echo '<section class="card sz-m av-card" aria-labelledby="av-src"><h3 id="av-src">' . gn_img('update', 22) . ' Aus anderen Quellen</h3><div class="av-srcs">';
     echo '<div class="av-src"><span>Fursona (Furry Hub)</span>' . ($furl !== ''
         ? '<button type="button" class="btn" data-act="av-fursona" data-src="' . $h($furl) . '"' . $dis . '>Übernehmen</button>'
         : '<a class="btn" href="furhub.php?tab=avatar">Im Furry Hub zeichnen</a>') . '</div>';
@@ -57,7 +57,7 @@ function av_me_view(array $me): void {
     echo '</div><p class="muted small">Übernommen wird eine Kopie – spätere Änderungen bei Discord oder VRChat kommen nicht automatisch nach. Jede Übernahme zählt als Wechsel.</p></section>';
 
     // 4) wo es erscheint
-    echo '<section class="card sz-m av-card" aria-labelledby="av-where"><h3 id="av-where">Wo erscheint es?</h3><ul class="av-list">'
+    echo '<section class="card sz-m av-card" aria-labelledby="av-where"><h3 id="av-where">' . gn_img('domains', 22) . ' Wo erscheint es?</h3><ul class="av-list">'
         . '<li>Menü oben, Zentrale, Postfach, Nexus Web und dein öffentliches Profil</li><li>Mastodon und Gameserver-Panel (wenn du dort mit GhostID angemeldet bist)</li>'
         . '<li>Apps mit „Mit GhostID anmelden“ und die VRC-Nexus-App</li></ul>'
         . '<p class="muted small"><b>GhostNode ist die einzige Quelle:</b> Bilder, die du direkt in Mastodon oder im Panel änderst, werden beim nächsten Abgleich wieder durch dieses Bild ersetzt. '

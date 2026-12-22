@@ -61,7 +61,7 @@ function admin_w94_feedback(): void {
         . '<div class="kpi"><span class="k">Seite</span><span class="v small"><a href="feedback.php">feedback.php ↗</a></span></div></div>';
     echo '<div class="grid2">';
     // ---- Filter + Liste
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// Warteschlange</span></div><form method="GET" action="admin.php" class="w9-actions"><input type="hidden" name="tab" value="feedback">'
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('eingang', 22) . ' Warteschlange</span></div><form method="GET" action="admin.php" class="w9-actions"><input type="hidden" name="tab" value="feedback">'
         . '<select name="kind" aria-label="Art"><option value="">alle Arten</option>' . implode('', array_map(fn($k, $l) => '<option value="' . $k . '"' . ($f['kind'] === $k ? ' selected' : '') . '>' . e($l) . '</option>', array_keys(FB_KINDS), FB_KINDS)) . '</select>'
         . '<select name="product" aria-label="Produkt"><option value="">alle Produkte</option>' . implode('', array_map(fn($k, $l) => '<option value="' . $k . '"' . ($f['product'] === $k ? ' selected' : '') . '>' . e($l) . '</option>', array_keys(FB_PRODUCTS), FB_PRODUCTS)) . '</select>'
         . '<select name="status" aria-label="Status"><option value="">alle Stände</option>' . implode('', array_map(fn($k, $l) => '<option value="' . $k . '"' . ($f['status'] === $k ? ' selected' : '') . '>' . e($l) . '</option>', array_keys($stl), $stl)) . '</select>'
@@ -87,7 +87,7 @@ function admin_w94_feedback(): void {
             . '<div class="w9-row"><label for="fb-r">Antwort an die Person (öffentlich sichtbar, wo die Meldung sichtbar ist)</label><textarea id="fb-r" name="text" rows="4" maxlength="2000" required></textarea></div>'
             . '<div class="w9-actions"><select name="status" aria-label="Status dazu setzen"><option value="">Status unverändert</option>' . implode('', array_map(fn($k, $l) => '<option value="' . $k . '">' . e($l) . '</option>', array_keys($stl), $stl)) . '</select><button class="btn btn-gold">Antworten</button></div></form>';
         echo '</div>';
-        echo '<div class="panel sz-s"><div class="panel-title"><span>// Bearbeiten</span></div>'
+        echo '<div class="panel sz-s"><div class="panel-title"><span>// ' . gn_img('einstellungen', 22) . ' Bearbeiten</span></div>'
             . w94_form('fb_status', 'feedback', '<input type="hidden" name="id" value="' . $id . '">') . '<div class="w9-row"><label for="fb-s">Status</label><select id="fb-s" name="status">' . implode('', array_map(fn($k, $l) => '<option value="' . $k . '"' . ($sel['status'] === $k ? ' selected' : '') . '>' . e($l) . '</option>', array_keys($stl), $stl)) . '</select></div><button class="btn btn-sm">Status setzen</button></form>'
             . w94_form('fb_merge', 'feedback', '<input type="hidden" name="id" value="' . $id . '">') . '<div class="w9-row"><label for="fb-m">Duplikat von # (Ziel)</label><input type="number" id="fb-m" name="target" min="1" required></div><button class="btn btn-sm">Zusammenführen</button></form>'
             . ($sel['merged_into'] ? w94_form('fb_unmerge', 'feedback', '<input type="hidden" name="id" value="' . $id . '">') . '<button class="btn btn-sm" style="margin-top:8px">Zusammenführung lösen</button></form>' : '')
@@ -103,7 +103,7 @@ function admin_w94_archive(): void {
     $prod = $cur['product'] ?? 'web';
     echo '<div class="kpis"><div class="kpi"><span class="k">Eigene Einträge</span><span class="v">' . count($notes) . '</span></div><div class="kpi"><span class="k">Quellen</span><span class="v small">GitHub-Releases + diese Einträge</span></div>'
         . '<div class="kpi"><span class="k">Seite</span><span class="v small"><a href="archiv.php">archiv.php ↗</a></span></div></div>';
-    echo '<div class="grid2"><div class="panel sz-l"><div class="panel-title"><span>// ' . ($cur ? 'Eintrag #' . (int)$cur['id'] : 'Neuer Eintrag') . '</span></div>'
+    echo '<div class="grid2"><div class="panel sz-l"><div class="panel-title"><span>// ' . gn_img('ghostpad', 22) . ' ' . ($cur ? 'Eintrag #' . (int)$cur['id'] : 'Neuer Eintrag') . '</span></div>'
         . w94_form('ar_save', 'archive', '<input type="hidden" name="id" value="' . ($cur ? (int)$cur['id'] : 0) . '">')
         . '<div class="w9-row"><label for="ar-p">Art</label><select id="ar-p" name="product"><option value="web"' . ($prod === 'web' ? ' selected' : '') . '>Webseite (Versionshinweis)</option><option value="news"' . ($prod === 'news' ? ' selected' : '') . '>Ankündigung</option></select></div>'
         . '<div class="w9-row"><label for="ar-t">Titel</label><input type="text" id="ar-t" name="title" minlength="4" maxlength="140" required value="' . e($cur['title'] ?? '') . '"></div>'
@@ -112,9 +112,9 @@ function admin_w94_archive(): void {
         . '<p class="muted small">Details zu 🔞-Funktionen gehören nicht hierher – Zeilen mit 🔞 werden beim Speichern zu „🔞 ***“.</p>'
         . '<label class="w9-check"><input type="checkbox" name="published" value="1"' . (!$cur || (int)$cur['published'] ? ' checked' : '') . '> Veröffentlicht (sonst Entwurf)</label>'
         . '<div class="w9-actions"><button class="btn btn-gold">Speichern</button>' . ($cur ? '<a class="btn" href="admin.php?tab=archive">＋ Neuer Eintrag</a>' : '') . '</div></form></div>';
-    echo '<div class="panel sz-s"><div class="panel-title"><span>// Hinweis</span></div><p class="muted small">Versionen von VRC Nexus, D2 Nexus und Discord-Bot kommen automatisch aus den GitHub-Releases (Zwischenspeicher 30 Minuten) – sie werden hier nicht doppelt gepflegt. '
+    echo '<div class="panel sz-s"><div class="panel-title"><span>// ' . gn_img('m-quellen', 22) . ' Hinweis</span></div><p class="muted small">Versionen von VRC Nexus, D2 Nexus und Discord-Bot kommen automatisch aus den GitHub-Releases (Zwischenspeicher 30 Minuten) – sie werden hier nicht doppelt gepflegt. '
         . 'Eigene Einträge sind für Webseiten-Neuerungen und Ankündigungen gedacht. Jeder Eintrag hat einen Dauerlink <code>archiv.php?p=web&amp;v=&lt;kürzel&gt;</code>.</p></div>';
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// Eigene Einträge</span></div><div class="w9-scroll"><table class="w9-tbl"><tr><th>Datum</th><th>Art</th><th>Titel</th><th>Dauerlink</th><th>Status</th><th></th></tr>';
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('seiten', 22) . ' Eigene Einträge</span></div><div class="w9-scroll"><table class="w9-tbl"><tr><th>Datum</th><th>Art</th><th>Titel</th><th>Dauerlink</th><th>Status</th><th></th></tr>';
     if (!$notes) echo '<tr><td colspan="6" class="muted">Noch keine eigenen Einträge.</td></tr>';
     foreach ($notes as $n) {
         $link = 'archiv.php?p=' . rawurlencode($n['product']) . '&v=' . rawurlencode($n['slug']);

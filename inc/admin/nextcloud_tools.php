@@ -282,7 +282,7 @@ function sv_nextcloud_tools(?array $d, ?array $u, array $results): string {
         . nct_card('benutzer', $can, $su, $paused, $code, 'Kennung = Nextcloud-Konto (GhostIDs: Konto-Nummer). Der Notfall-Admin wird nie deaktiviert, die Gruppe „admin“ nie geändert. Konten ohne Recht cloud.access deaktiviert der Abgleich nach 10 Minuten wieder.');
     $ws = is_int($d['wartung_seit'] ?? null) && $d['wartung_seit'] > 0 ? $d['wartung_seit'] : 0;
     $wvon = ($d['wartung_von'] ?? '') === 'backup' ? 'vom Backup – endet nach dem Datenbank-Dump bzw. beim nächsten Backup' : 'über die Werkzeuge';
-    $h .= '<div class="panel sz-m nct-card nct-out"><div class="panel-title"><span>// Ergebnis</span><span class="' . ($step ? 'sv-ok' : 'sv-warn') . ' small">'
+    $h .= '<div class="panel sz-m nct-card nct-out"><div class="panel-title"><span>// ' . gn_img('seite', 22) . ' Ergebnis</span><span class="' . ($step ? 'sv-ok' : 'sv-warn') . ' small">'
         . ($step ? '● 2FA-Anmeldung' : '● Ändern gesperrt') . '</span></div>';
     if (!$step && $can) $h .= '<p class="nct-step">' . sv_stepup_fields($u) . '</p>';   // 🔐 2026-12-19: keine erneute Abfrage – nur Hinweis
     if ($ws) $h .= '<p class="sv-warn small" role="status">Nextcloud-Wartung an seit ' . e(date('d.m.Y H:i', $ws)) . ' (' . $wvon . ') – Nextcloud ist für alle gesperrt.</p>';

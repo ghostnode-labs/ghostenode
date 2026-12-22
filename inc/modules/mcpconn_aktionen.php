@@ -241,7 +241,7 @@ function mcca_change(array $u, array $ctx, string $tool, array $a): array {
     if ((string)$row['job_id'] !== $id) throw new McpToolError('Anfrage konnte nicht angelegt werden.');
     site_db()->prepare('INSERT INTO mcc_actions (job_id, rid, user_id, family, tool, action, arg, zeilen, created) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)')
        ->execute([$id, (string)$row['rid'], $uid, mcc_tag((string)$ctx['family']), $tool, $action, $arg, time()]);
-    return ['text' => '' . $name . ': wartet auf Freigabe. Bitte in der Admin-App (Handy/Uhr) unter „Freigaben“ bestätigen – gültig bis ' . date('H:i', (int)$row['expires'])
+    return ['text' => $name . ': wartet auf Freigabe. Bitte in der Admin-App (Handy/Uhr) unter „Freigaben“ bestätigen – gültig bis ' . date('H:i', (int)$row['expires'])
             . '. Kennung ' . $id . ' (Stand mit status_anfrage). Ohne deine Bestätigung passiert nichts.',
         'data' => ['id' => $id, 'status' => 'wartet_auf_freigabe', 'action' => $name, 'expires' => mcca_iso((int)$row['expires'])], 'audit' => $action . ($arg !== '' ? ' ' . $arg : '') . ' → Anfrage ' . $id];
 }

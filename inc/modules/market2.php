@@ -819,7 +819,7 @@ function mkt_mine(int $uid): array {
     foreach (mk_load() as $p) if ((int)$p['owner'] === $uid) foreach (array_reverse($p['versions']) as $v)
         $out[] = ['type' => 'plugin', 'ref' => (string)$p['id'], 'name' => $v['icon'] . ' ' . $v['name'], 'version' => $v['version'], 'status' => $v['status'], 'note' => $v['note'] ?? '', 'id' => 0];
     foreach (tm_load() as $t) if ((int)$t['owner'] === $uid)
-        $out[] = ['type' => 'theme', 'ref' => (string)$t['id'], 'name' => '' . $t['name'], 'version' => '', 'status' => $t['status'], 'note' => $t['note'] ?? '', 'id' => 0];
+        $out[] = ['type' => 'theme', 'ref' => (string)$t['id'], 'name' => $t['name'], 'version' => '', 'status' => $t['status'], 'note' => $t['note'] ?? '', 'id' => 0];
     foreach (mkt_pkgs('', '', $uid) as $p)
         $out[] = ['type' => $p['kind'], 'ref' => $p['slug'], 'name' => MKT_TYPES[$p['kind']][0] . ' ' . $p['name'], 'version' => 'Rev. ' . $p['rev'], 'status' => $p['status'], 'note' => $p['note'], 'id' => $p['id']];
     return $out;

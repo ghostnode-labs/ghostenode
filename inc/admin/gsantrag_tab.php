@@ -49,7 +49,7 @@ function admin_gsa_view(): void {
     $cnt = gsa_counts(); $used = gsa_used(); $max = gsa_max();
     echo '<div class="grid">';
     // Übersicht
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// Anträge</span></div><dl class="gsa-kv">'
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('ghostservers', 22) . ' Anträge</span></div><dl class="gsa-kv">'
         . '<dt>Offen</dt><dd>' . (int)$cnt['offen'] . ' · Warteliste ' . (int)$cnt['warteliste'] . '</dd>'
         . '<dt>Genehmigt</dt><dd>' . (int)$cnt['genehmigt'] . '</dd><dt>Abgelehnt/zurückgezogen</dt><dd>' . (int)$cnt['abgelehnt'] . '</dd>'
         . '<dt>Gameserver-Plätze</dt><dd><b>' . $used . ' von ' . $max . '</b> belegt (' . gsa_free() . ' frei)</dd></dl>';

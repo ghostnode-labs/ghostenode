@@ -239,7 +239,7 @@ $page = function (string $file, ?int $uid) use ($tmp, $root) {
     return (string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($w) . ' 2>&1');
 };
 $h = $page('regeln.php', null);
-t(str_contains($h, '📜 Regeln') && str_contains($h, 'Sei nett &lt;b&gt;zu&lt;/b&gt; allen.') && str_contains($h, 'Neue Mastodon-Regel.') && str_contains($h, 'nx-masonry') && preg_match('/rg-card sz-m/', $h)
+t(str_contains($h, 'Regeln') && str_contains($h, 'Sei nett &lt;b&gt;zu&lt;/b&gt; allen.') && str_contains($h, 'Neue Mastodon-Regel.') && str_contains($h, 'nx-masonry') && preg_match('/rg-card sz-m/', $h)
   && !str_contains($h, $MARK) && !str_contains($h, RZ_18_SCHUTZ) && !str_contains($h, 'Einverständnis zuerst'), 'regeln.php: jugendfrei aus der Datenbank, escaped, 4er-Raster, nie 18+');
 $h18 = $page('regeln18.php', null);
 t(!str_contains($h18, $MARK) && !str_contains($h18, 'Einverständnis zuerst'), 'regeln18.php ohne Anmeldung: kein 18+-Text (Tor unverändert)');
@@ -273,7 +273,7 @@ t(str_contains((string)file_get_contents($root . '/regeln.php'), 'id="allgemein"
 
 // ---------- 🌐 Übersetzungen (Migration 25, de = Quelle, en/fr/ja)
 t(SITE_SCHEMA_VERSION >= 25 && (int)$db->query('SELECT COUNT(*) FROM rules_tr')->fetchColumn() === 0, 'Migration 25: rules_tr (' . $engine . ')');
-t(RZ_TR_SPRACHEN === ['en', 'fr', 'ja'] && array_keys(RZ_SPRACHEN) === ['de', 'en', 'fr', 'ja'] && str_contains((string)file_get_contents($root . '/assets/js/site-i18n.js'), "const LANGS = { de: ['Deutsch', 'de-DE', '🇩🇪'], en: ['English', 'en-GB', '🇬🇧'], fr: ['Français', 'fr-FR', '🇫🇷'], ja: ['日本語', 'ja-JP', '🇯🇵'] }"),
+t(RZ_TR_SPRACHEN === ['en', 'fr', 'ja'] && array_keys(RZ_SPRACHEN) === ['de', 'en', 'fr', 'ja'] && str_contains((string)file_get_contents($root . '/assets/js/site-i18n.js'), "const LANGS = { de: ['Deutsch', 'de-DE', 'DE'], en: ['English', 'en-GB', 'EN'], fr: ['Français', 'fr-FR', 'FR'], ja: ['日本語', 'ja-JP', 'JP'] }"),
   'Sprachen = Sprachmenü der Seite (site-i18n.js)');
 t(count(RZ_18_TITEL_TR) === count(RZ_18_KEYS) && !array_diff_key(RZ_18_KEYS, RZ_18_TITEL_TR) && count(RZ_18_SCHUTZ_TR) === 3 && count(RZ_18_SCHUTZ_TITEL_TR) === 3, '18+-Überschriften + Schutzsatz: Übersetzung je Schlüssel im Code');
 $login($ED);
@@ -506,17 +506,17 @@ t(array_column(rz_set('allgemein', 'sfw')['items'], 'key') === [$ids[0]] && rz_s
 // ---------- Übersicht
 $html = $view([]);
 t(str_contains($html, 'Alle veralteten verteilen') && str_contains($html, 'value="rz_dist_all"') && substr_count($html, 'value="rz_dist_all"') === 1 && str_contains($html, 'class="panel sz-m rz-set"') && str_contains($html, 'ansicht=editor&amp;dienst=allgemein&amp;bereich=sfw')
-  && str_contains($html, 'ansicht=json') && str_contains($html, 'ansicht=fassungen') && str_contains($html, '🇩🇪 DE ✔') && str_contains($html, '🇬🇧 EN') && str_contains($html, '🇫🇷 FR') && str_contains($html, '🇯🇵 JP')
-  && str_contains($html, 'Fassung ') && str_contains($html, 'zuletzt ') && preg_match('/<details[^>]*>\s*<summary class="rz-sum">🧩 Vorlagen/', $html) === 1 && $noInline($html) && !str_contains($html, 'rz-18-') && !str_contains($html, 'rz-12345'),
+  && str_contains($html, 'ansicht=json') && str_contains($html, 'ansicht=fassungen') && str_contains($html, 'DE') && str_contains($html, 'EN') && str_contains($html, 'FR') && str_contains($html, 'JP')
+  && str_contains($html, 'Fassung ') && str_contains($html, 'zuletzt ') && preg_match('/<details[^>]*>\s*<summary class="rz-sum"><img[^>]*> Vorlagen/', $html) === 1 && $noInline($html) && !str_contains($html, 'rz-18-') && !str_contains($html, 'rz-12345'),
   'Übersicht (Regel-Team): Stand + EIN Verteilen-Knopf, Karte je Dienst mit Fassung/Zuletzt/Sprachen/Knöpfen, Vorlagen eingeklappt, keine 18+-Karten');
 t(!str_contains($html, '<textarea') || preg_match('/<details[^>]*>(?:(?!<\/details>).)*<textarea/s', $html) === 1, 'Übersicht: Textfelder nur eingeklappt');
-t(preg_match('/<span class="badge (green|gold|red)?">(✅|⚠|❌|⏳) /u', $html) === 1, 'Übersicht zeigt den Stand mit Symbol und Wort (nie nur Farbe)');
+t(preg_match('/<span class="badge (green|gold|red)?"><svg class="gn-ui"[^>]*><use href="[^"]*#(ok|warnung|fehler|sanduhr)"><\/use><\/svg> /u', $html) === 1, 'Übersicht zeigt den Stand mit Symbol und Wort (nie nur Farbe)');
 // Sprach-Abdeckung
 $cv = rz_set_tr_stand('allgemein', 'sfw');
-t(array_keys($cv) === ['en', 'fr', 'ja'] && $cv['en']['gesamt'] === count(rz_set('allgemein', 'sfw')['items']) && str_contains(rz_langs_html($cv), 'DE ✔'), 'Sprach-Abdeckung je Satz');
+t(array_keys($cv) === ['en', 'fr', 'ja'] && $cv['en']['gesamt'] === count(rz_set('allgemein', 'sfw')['items']) && str_contains(rz_langs_html($cv), 'DE'), 'Sprach-Abdeckung je Satz');
 // Fassungen-Seite
 $html = $view(['ansicht' => 'fassungen', 'dienst' => 'allgemein', 'bereich' => 'sfw']);
-t(str_contains($html, '🕘 Fassungen') && str_contains($html, 'rz_restore') && str_contains($html, 'name="back_q"'), 'Fassungen-Seite: Liste + Zurückholen');
+t(str_contains($html, 'Fassungen') && str_contains($html, 'rz_restore') && str_contains($html, 'name="back_q"'), 'Fassungen-Seite: Liste + Zurückholen');
 // ungültige Ansicht → Übersicht
 t(str_contains($view(['ansicht' => 'editor', 'dienst' => 'nix', 'bereich' => 'sfw']), 'Alle veralteten verteilen') && !str_contains($view(['ansicht' => 'editor', 'dienst' => 'darkroom', 'bereich' => '18']), 'rz18-strip_inhalte'), 'unbekannter Satz → Übersicht; 18+-Editor für Regel-Team leer');
 t(str_contains($view(['ansicht' => 'json', 'dienst' => 'darkroom', 'bereich' => '18']), 'nur die Besitzerin') && !str_contains($view(['ansicht' => 'json', 'dienst' => 'darkroom', 'bereich' => '18']), $MARK), '18+-JSON-Seite für Regel-Team: gesperrt, kein 18+-Text');

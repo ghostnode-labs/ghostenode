@@ -422,7 +422,7 @@ function twofa_apply(array $c, ?array $actor, string $via): string {
         set_setting('twofa_perms', json_encode(array_values(array_intersect(array_keys(PERMISSIONS), $new))));
     }
     audit('2FA-Hebel geändert', twofa_change_label($c) . ' · ' . $via, 'security', $actor);
-    return '' . twofa_change_label($c) . '.';
+    return twofa_change_label($c) . '.';
 }
 
 /**

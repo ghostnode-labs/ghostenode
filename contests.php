@@ -100,7 +100,7 @@ if (isset($_GET['edit']) || isset($_GET['new'])) {
         'sub_end' => strtotime('+15 days 18:00'), 'vote_end' => strtotime('+22 days 18:00'), 'max_entries' => 1, 'points' => 1, 'status' => 'draft', 'image' => ''];
     $cats = $c ? implode("\n", array_column(ct_categories((int)$c['id']), 'name')) : 'Gesamt';
     gm_page_head($c ? 'Wettbewerb bearbeiten' : 'Neuer Wettbewerb', '🏆');
-    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Wettbewerbe &amp; Game-Jams</div><h1>' . ($c ? '' . e($c['title']) : '＋ Neuer Wettbewerb') . '</h1>'
+    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Wettbewerbe &amp; Game-Jams</div><h1>' . ($c ? e($c['title']) : '＋ Neuer Wettbewerb') . '</h1>'
         . '<div class="cm-row"><a class="btn btn-sm" href="contests.php">← Alle Wettbewerbe</a>' . ($c ? '<a class="btn btn-sm" href="contests.php?c=' . e(rawurlencode($c['slug'])) . '">Ansehen</a>' : '') . '</div></section>';
     echo '<section class="cm-card sz-l">' . gm_form('ct_save', ['id' => (int)$d['id']], ' class="cm-form"', true)
         . '<h2>Angaben</h2><div class="cm-f2"><div><label class="field" for="f-title">Titel</label><input id="f-title" name="title" maxlength="100" required value="' . e($d['title']) . '"></div>'

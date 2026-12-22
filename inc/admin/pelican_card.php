@@ -43,7 +43,7 @@ function sv_pelican_card(?array $p, ?callable $btn = null, bool $super = false, 
     [$q, $qc] = $svc($p['queue'] ?? null);
     [$wg, $wc] = $svc($p['wings'] ?? null, empty($p['wings_config']) ? 'wartet auf Node-Konfiguration' : 'aus');
     [$fp, $fc] = $svc($p['fpm'] ?? null);
-    $h = '<div class="panel sv-pelican"><div class="panel-title"><span>// GhostServers (Pelican)</span></div>'
+    $h = '<div class="panel sv-pelican"><div class="panel-title"><span>// ' . gn_img('ghostservers', 22) . ' GhostServers (Pelican)</span></div>'
         . $row('Panel', e((string)($p['panel_version'] ?? '?')))
         . $row('Wings', e((string)($p['wings_version'] ?? '?')))
         . $row('PHP für das Panel', e((string)($p['php'] ?? '?')) . ' · ' . $fp, $fc)

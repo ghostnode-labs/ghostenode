@@ -392,7 +392,7 @@ function rz_save_sfw_items(array $me, string $dienst, array $items, string $noti
     $v = rz_store($dienst, 'sfw', $items, $me, $notiz);
     if ($v === 0) return 'Unverändert – keine neue Fassung.';
     audit('Regeln: gespeichert', RZ_DIENSTE[$dienst][1] . ' · Fassung ' . $v . ' · ' . count($items) . ' Regeln', 'info', $me);
-    return '' . RZ_DIENSTE[$dienst][1] . ': Fassung ' . $v . ' gespeichert (' . count($items) . ' Regeln). Verteilen nicht vergessen.';
+    return RZ_DIENSTE[$dienst][1] . ': Fassung ' . $v . ' gespeichert (' . count($items) . ' Regeln). Verteilen nicht vergessen.';
 }
 /** alte Fassung als neue übernehmen */
 function rz_restore(?array $me, string $dienst, string $bereich, int $version, array $in = []): string {

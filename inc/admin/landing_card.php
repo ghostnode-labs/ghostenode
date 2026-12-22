@@ -24,7 +24,7 @@ function admin_landing_post(string $act, array $in): string {
 
 function admin_landing_view(): void {
     if (!can('pages.manage')) return;
-    echo '<div class="panel"><div class="panel-title"><span>// Startseite: Bilder der Dienste</span><a class="btn btn-sm" href="index.php#dienste">Startseite ansehen</a></div>'
+    echo '<div class="panel"><div class="panel-title"><span>// ' . gn_img('medien', 22) . ' Startseite: Bilder der Dienste</span><a class="btn btn-sm" href="index.php#dienste">Startseite ansehen</a></div>'
         . '<p class="muted small">Ein Bild pro Dienst-Karte (PNG, JPEG oder WebP, höchstens 3 MB; Seitenverhältnis 16:9 passt am besten). Ohne Bild steht ein Platzhalter. Zeige keine echten Konten oder privaten Daten.</p>'
         . '<div class="table-wrap"><table class="tbl"><thead><tr><th>Dienst</th><th>Bild</th><th>Neues Bild</th></tr></thead><tbody>';
     foreach (array_merge(array_map(fn($x) => [$x[0], $x[1]], LANDING_SERVICES), LANDING_APP_SLOTS) as $k => $s) {

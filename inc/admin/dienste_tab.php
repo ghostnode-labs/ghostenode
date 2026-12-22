@@ -202,7 +202,7 @@ function dst_reg_text(string $svc, string $r): string {
 }
 /** Übersicht (XL): je Dienst eingerichtet?, Version, Registrierung, Föderation, Warteschlange, letzter Auftrag */
 function dst_overview(?array $status, array $results): string {
-    $h = '<div class="panel sz-xl dst-over"><div class="panel-title"><span>// Dienste – Übersicht</span></div><div class="dst-scroll"><table class="sv-t"><thead><tr><th scope="col">Dienst</th><th scope="col">Stand</th>'
+    $h = '<div class="panel sz-xl dst-over"><div class="panel-title"><span>// ' . gn_img('marktplatz', 22) . ' Dienste – Übersicht</span></div><div class="dst-scroll"><table class="sv-t"><thead><tr><th scope="col">Dienst</th><th scope="col">Stand</th>'
         . '<th scope="col">Registrierung</th><th scope="col">Föderation</th><th scope="col">Warteschlange</th><th scope="col">Letzter Auftrag</th></tr></thead><tbody>';
     foreach (DST_SVCS as $svc => [$ic, $name, $sw]) {
         $st = dst_state($svc, $status);
@@ -299,7 +299,7 @@ function dst_sel(array $opts, string $cur): string {
 /** Karte „Ergebnis“: Bestätigung (Step-up) + letzte Dienste-Aufträge */
 function dst_results_card(?array $me, array $results, bool $can): string {
     $step = sv_stepup_ok($me, 'dienste');
-    $h = '<div class="panel sz-m dst-out"><div class="panel-title"><span>// Ergebnis</span><span class="' . ($step ? 'sv-ok' : 'sv-warn') . ' small">'
+    $h = '<div class="panel sz-m dst-out"><div class="panel-title"><span>// ' . gn_img('seite', 22) . ' Ergebnis</span><span class="' . ($step ? 'sv-ok' : 'sv-warn') . ' small">'
         . ($step ? '● 2FA-Anmeldung' : '● gesperrt – mit 2FA anmelden') . '</span></div>';
     if (!$step && $can) $h .= '<form method="POST" class="dst-step">' . csrf_field() . '<input type="hidden" name="tab" value="dienste"><input type="hidden" name="action" value="sv_reauth">'
         . '<p class="muted small">Jede Dienste-Aufgabe (auch Suchen) geht nur aus einer Anmeldung mit 2FA.</p>'

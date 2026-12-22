@@ -367,7 +367,7 @@ try {
     // Suche
     $r = http('GET', '/search.php?q=' . rawurlencode('bauen ' . $tag) . '&json=1');
     $j = json_decode($r['body'], true);
-    t(in_array('📘 Tutorial', array_column($j['items'] ?? [], 'k'), true), 'Suche findet Tutorials');
+    t(in_array('Tutorial', array_column($j['items'] ?? [], 'k'), true), 'Suche findet Tutorials');
     $r = http('GET', '/search.php?q=' . rawurlencode('Geheim ' . $tag) . '&json=1');
     t(!in_array('🏆 Wettbewerb', array_column(json_decode($r['body'], true)['items'] ?? [], 'k'), true), 'Suche zeigt keine Entwürfe');
 
