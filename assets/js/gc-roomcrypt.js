@@ -57,10 +57,10 @@
     }
 
     class RoomCrypt {
-        /** bridge = GcE2EBridge.create(...); deps nur für Tests: now(), random(n), newSigningKey(), pauseMs */
+        /** bridge = GcE2EBridge.create(...); deps nur für Tests: now(), random(n), newSigningKey(), pauseMs, againMs */
         constructor(bridge, deps) {
             this.b = bridge;
-            this.d = Object.assign({ now: () => Date.now(), random: C.random, newSigningKey: C.newSigningKey, pauseMs: PAUSE }, deps || {});
+            this.d = Object.assign({ now: () => Date.now(), random: C.random, newSigningKey: C.newSigningKey, pauseMs: PAUSE, againMs: AGAIN_MS }, deps || {});
             this.cache = new Map();   // entschlüsselte Nachrichten nur im Arbeitsspeicher (für Melden)
             this.flushing = new Map();   // Kanal → laufendes Nachreichen
             this.denied = new Map();   // Kanäle ohne Zugriff, für die Schlüssel kamen
@@ -70,7 +70,7 @@
         /** eingehende Sender-Schlüssel annehmen, Unterbrochenes fortsetzen */
         attach() {
             this.b.on('rkey', (from, p) => this.onKey(from, p));
-            this.b.on('hello', async from => { await this.mark(from); this.resume().catch(() => {}); });   // erfüllt, sobald es dauerhaft vorgemerkt ist
+            this.b.on('hello', async (from, device) => { await this.mark(from, device); this.resume().catch(() => {}); });   // erfüllt, sobald es dauerhaft vorgemerkt ist
             this.resume().catch(() => { /* gesperrt: die Seite ruft resume() nach dem Entsperren */ });
         }
         /** beim Sperren/Abmelden: Klartext aus dem Speicher, Nachreichen beenden */
@@ -215,14 +215,15 @@
                 return (await this.share(room, mine, id, BATCH)).done;
             });
         }
-        /** Gerät einer Person hat neu begonnen: vormerken, höchstens alle 10 Minuten. Bleibt über das Neuladen hinweg */
-        async mark(who) {
+        /** Gerät einer Person hat neu begonnen: vormerken, je Gerät höchstens alle 10 Minuten. Bleibt über das Neuladen hinweg */
+        async mark(who, device) {
             who = String(who || '').toLowerCase();
             const { me } = await this.b.identity(), now = this.d.now();
             if (!who || who === me) return;
             await this.index(s => {
-                for (const u of Object.keys(s.hello)) if (!s.hello[u].open && Math.abs(now - s.hello[u].at) >= AGAIN_MS) delete s.hello[u];
-                if (!s.hello[who]) s.hello[who] = { at: now, open: 1 };
+                for (const x of Object.keys(s.hello)) if (!s.hello[x].open && Math.abs(now - s.hello[x].at) >= this.d.againMs) delete s.hello[x];
+                const x = who + '|' + (HEX16.test(device) ? device : '');
+                if (!s.hello[x]) s.hello[x] = { at: now, open: 1 };
             });
         }
         /** Unterbrochenes fortsetzen (Neuladen, Entsperren): offene Vormerkungen nachreichen, dazu den laufenden Schlüssel noch einmal an alle,
@@ -230,18 +231,19 @@
         async resume() {
             await this.b.identity();
             await this.b.lock('rc-resume', async () => {
-                const { rooms, open } = await this.index(s => ({ rooms: s.rooms.slice(), open: Object.keys(s.hello).filter(u => s.hello[u].open).map(u => [u, s.hello[u].at]) }));
+                const { rooms, open } = await this.index(s => ({ rooms: s.rooms.slice(), open: Object.keys(s.hello).filter(x => s.hello[x].open).map(x => [x, s.hello[x].at]) }));
+                const who = [...new Set(open.map(x => x[0].slice(0, x[0].lastIndexOf('|'))))];
                 for (const room of rooms) await this.b.lock('rc-send:' + room, async () => {
                     const mine = await this.b.load('rcsend:' + room);
                     if (!mine || !mine.done) return;
-                    const todo = mine.todo || [], add = open.map(x => x[0]).filter(u => (mine.members || []).includes(u) && !todo.includes(u));
+                    const todo = mine.todo || [], add = who.filter(u => (mine.members || []).includes(u) && !todo.includes(u));
                     if (add.length) { mine.todo = todo.concat(add); await this.b.save('rcsend:' + room, mine); }
                     if ((mine.todo || []).length) this.flush(room);
                 });
-                if (open.length) await this.index(s => { for (const [u, at] of open) if (s.hello[u] && s.hello[u].at === at) delete s.hello[u].open; });
+                if (open.length) await this.index(s => { for (const [x, at] of open) if (s.hello[x] && s.hello[x].at === at) delete s.hello[x].open; });
             });
         }
-        async again(who) { await this.mark(who); await this.resume(); }
+        async again(who, device) { await this.mark(who, device); await this.resume(); }
         async ensure(room, force) {
             if (!posInt(room)) throw new C.GcError('Ungültiger Kanal.', 'format');
             const id = await this.b.identity();

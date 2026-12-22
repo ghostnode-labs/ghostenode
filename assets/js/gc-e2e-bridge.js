@@ -17,16 +17,19 @@
  *        Fehler: kein Netz, Zeitablauf, HTTP 5xx, Anfragegrenze (429), abgelaufene Anmeldung (401) → retry = true. Chat gesperrt oder
  *        abgemeldet → code 'locked'. Beides wird nachgereicht. Entscheidung über ein Gerät offen oder alle abgelehnt → code 'TRUST'.
  *        Kein Gerät → code 'NODEV'. Alles andere gilt als endgültig.
- *   on(typ, fn)   je Typ genau ein Handler. fn(absender, objekt) für 'rkey', 'akey', 'akreq'; fn(absender) für 'hello'.
+ *   on(typ, fn)   je Typ genau ein Handler. fn(absender, objekt) für 'rkey', 'akey', 'akreq'; fn(absender, gerätekennung) für 'hello'.
  *        Der Absender ist von E5 geprüft, das sendende Gerät ist bestätigt (auch ein eigenes). Was von einem noch nicht entschiedenen Gerät
  *        kommt, hält E5 zurück und liefert es nach dem Annehmen; von abgelehnten Geräten kommt nie etwas an. Kopien der eigenen anderen
  *        Geräte (auch akreq) werden mit der eigenen Kennung zugestellt, nicht verworfen.
  *        'hello' = ein bestätigtes Gerät dieser Person hat die Sitzung neu aufgebaut → der laufende Kanal-Schlüssel geht noch einmal an sie.
+ *        Umgekehrt schickt E5 selbst ein „hello“ an ein Gerät, wenn ihm etwas entgangen sein kann: nach einer eingespielten Sicherung, nach einer
+ *        nicht lesbaren Nachricht und nach dem Wieder-Annehmen eines abgelehnten Geräts (dessen Schlüssel kamen in der Zwischenzeit nicht an).
  *        Rückgabe bei rkey, akey und hello: ein Promise, erfüllt = dauerhaft gespeichert. akreq gibt nichts zurück (die Antwort sendet selbst).
  *        Eine Nachricht lässt sich nur EINMAL entschlüsseln. Reihenfolge deshalb: entschlüsseln → Inhalt mit dem Sitzungsstand in einer
  *        Transaktion verschlüsselt in einen Eingang legen → beim Server bestätigen → Sperren loslassen → Handler rufen → erst wenn sein Promise
  *        erfüllt ist, aus dem Eingang streichen. Lehnt es ab oder ist (noch) kein Handler angemeldet (andere Seite offen, Tab geschlossen):
- *        im Eingang lassen und beim nächsten open(), Anmelden oder Abruf erneut zustellen, auch nach dem Neuladen. Doppelte Zustellung schadet nicht.
+ *        im Eingang lassen und beim nächsten open(), Anmelden oder Abruf erneut zustellen, auch nach dem Neuladen;
+ *        nach 30 Tagen verwerfen. Doppelte Zustellung schadet nicht.
  *   sign(bytes) → Uint8Array(64)         Ed25519 mit dem nicht auslesbaren Identitätsschlüssel DIESES Geräts
  *   pinnedKey(kennung, geraet)           auch für das eigene Gerät: der gepinnte öffentliche Ed25519-Schlüssel (Base64) oder ''/null.
  *                                        Ohne Pin gilt eine Signatur als „nicht bestätigt“: die Gerätekennung ist die Prüfsumme des Schlüssels,
