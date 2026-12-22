@@ -10,23 +10,28 @@
  *       Fehler tragen status, code (vom Server) und retry. Für Tests eigene net-Objekte einsetzen (nur call ist nötig).
  *   GChatCore.create({ store, net, now?, onChange? }) → chat          store = offene GChatStore-Instanz (ein Konto)
  *       Fehler: GcError mit code; 'NODEV' | 'TRUST' | 'setup' | 'removed' | 'locked' | 'long' | 'args' sowie die Server-Codes. retry = später noch einmal.
- *   chat.status() → { setup, gone: ''|'removed'|'anderswo', device }
- *   chat.setup({ shared?, fresh? })   Gerät anlegen (falls keines da) und anmelden. fresh: nach „entfernt“ neu beginnen (nur auf Wunsch der
- *       Person – leert den Speicher des Kontos).
- *   chat.restore({ identity, pins?, kv?, shared? })   B6: aus der Sicherung (identity wie bei GChatProto.newDevice)
+ *   chat.status() → { setup, gone: ''|'removed'|'anderswo', device, shared }
+ *   chat.setup({ shared?, fresh?, forget?, identity?, backup? })   Gerät anlegen (falls keines da) und anmelden. fresh: nach „entfernt“ neu
+ *       beginnen (nur auf Wunsch der Person): neue Schlüssel; Verlauf und Vertrauensliste bleiben, außer forget: true (alles löschen).
+ *       identity, backup: B6 „mit Sicherung einrichten“ (Schlüssel wie bei GChatProto.newDevice; backup liegt danach in dev/self.backup) –
+ *       ersetzt ein vorhandenes Gerät, vorher also fragen.
+ *   chat.restore({ identity, pins?, kv?, shared?, backup? })   B6: aus der Sicherung. Pins werden mit den vorhandenen zusammengeführt
+ *       (GChatTrust.mergePin), vorhandene kv-Namen nie überschrieben, der Verlauf bleibt.
  *   chat.poll() → Zahl neuer Nachrichten (abholen, bestätigen, zustellen, pflegen, Ausgang senden). Sichtbar alle 5 s, verborgen 30 s.
  *   chat.flush()                       nur den Ausgang senden
  *   chat.send(person, { text, reply?, img?, voice?, hr? }) → Nachricht   chat.react(person, ref, emoji, on) · chat.edit(person, ref, text)
  *   chat.remove(person, ref) · chat.sendRead(person) · chat.history(person) · chat.unread() · chat.markRead(person) · chat.pending()
  *   chat.learn(person) · chat.ownDevices() · chat.notices(person) · chat.dismiss(person) · chat.decide(person, geraet, on)
  *   chat.safety(person) → { number, wait, shown, verified, changed, why, devices } · chat.verify(person, on, shown)
- *   chat.removeDevice(geraet)          eigenes Gerät (oder dieses) beim Server entfernen und den Kontakten melden („devrev“)
+ *   chat.removeDevice(geraet) → { gone }   eigenes Gerät (oder dieses) beim Server entfernen und den Kontakten melden („devrev“)
  *   chat.certify({ ik_sig, ik_dh }) → { by, sig, at }   dieses Gerät bestätigt ein anderes eigenes (B8, „Schlüssel erneuern“)
  *   chat.setCert(cert)                 eigenes Zertifikat (von einem bestätigten Gerät), geht mit dem nächsten publish zum Server
  *   chat.e2e                           → GcE2EBridge.create(chat.e2e, net)
  *
  * Verlauf (Ablage „msg“): { id, me, text, at, reply?, img?, voice?, hr?, reacts?: { emoji: ['me'|'them'] }, edited?, deleted?, read? } bzw.
- *   Hinweiszeile { id, sys: true, text, at, n? }. Unterhaltung = Kennung der Gegenseite; 'system' = Fehler zu eigenen Geräten.
+ *   unsent: true = lag noch im Ausgang, als dieses Gerät entfernt wurde. Hinweiszeile { id, sys: true, text, at, n?, kind?, from? }; kind =
+ *   'group'|'call'|'app' (gibt es nur in der App, ohne Inhalt) oder leer (Fehler). Unterhaltung = Kennung der Gegenseite; 'system' = Zeilen zu
+ *   eigenen Geräten und zu Absendern, die dieser Browser nicht kennt. Je Unterhaltung höchstens LINES_MAX Hinweiszeilen.
  *
  * Sperren: Handler der Module (store.deliver) laufen nie unter einer Sperre dieses Ablaufs; e2e-Aufrufe warten auf keine, die dabei gehalten wird.
  */
@@ -42,6 +47,8 @@
 
     const PROTOS = ['nexus-v1', 'nexus-ses2'], EMOJI = ['❤️', '😂', '👍', '😮', '😢', '🔥', '🦊', '🐾'];
     const TEXT_MAX = 4000, PAYLOAD_MAX = 20000, RETRY_MS = 86400000, HEAL_MS = 6 * 3600000, OWN_CHECK_MS = 10 * 60000, ACK_STEP = 25, STEP = 5;
+    const LINES_MAX = 20, LINE_MS = 3600000, REWIND_MS = 5 * 60000, TRY_MS = 10 * 60000, DAY_MS = 86400000, MID_MAX = 10000, MID_MS = 180 * DAY_MS;
+    const INBOX_MAX = 300, INBOX_OWN = 3000;
     const PERSON = /^(?:usr_[0-9a-f-]{36}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/, DEV = /^[0-9a-f]{16}$/, MSG_ID = /^[0-9A-Za-z_-]{1,40}$/;
     /** Fehler des Speichers: nie ist die Nachricht schuld, und weitermachen hat keinen Sinn */
     const STORE_ERR = ['locked', 'quota', 'storage', 'conflict', 'damaged'];
@@ -59,6 +66,9 @@
         long: 'Die Nachricht ist zu lang.',
         args: 'Ungültige Angabe.',
         empty: 'Leere Nachricht.',
+        group: 'Nachricht in einem Gruppenchat – in der App ansehen.',
+        call: 'Anruf – das geht nur in der App.',
+        app: 'Etwas, das es nur in der App gibt – bitte dort ansehen.',
     };
     function fail(code, text) { const e = new C.GcError(text || TEXT[code] || TEXT.args, code); e.retry = false; return e; }
     const obj = o => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -86,8 +96,9 @@
             if (!r.ok || !obj(d) || d.error) {
                 const x = new Error((d && str(d.error)) || 'Fehler ' + r.status + '.');
                 x.status = r.status;
+                for (const k of ['ver', 'seq']) if (d && Number.isSafeInteger(d[k])) x[k] = d[k];
                 x.code = (d && str(d.code)) || (r.status === 401 ? 'locked' : '');
-                x.retry = !!(d && d.retry) || r.status === 401 || r.status === 429 || r.status >= 500 || (r.ok && !obj(d));
+                x.retry = !!(d && d.retry) || r.status === 401 || r.status === 429 || r.status >= 500 || (!obj(d) && r.status !== 413);   // ohne JSON hat nicht unsere Schnittstelle geantwortet
                 throw x;
             }
             return d;
@@ -98,7 +109,7 @@
     function create(opts) {
         const o = opts || {}, store = o.store, net = o.net, now = o.now || (() => Date.now());
         if (!store || !net || typeof net.call !== 'function') throw fail('args');
-        const me = store.uid, late = new Map();
+        const me = store.uid, late = new Map(), tried = new Map();   // tried: Vorgemerktes, das eben nicht ging → Zeit
         let polling = null, ownAt = 0;
         const changed = what => { if (o.onChange) { try { o.onChange(what); } catch (e) { /* Anzeige */ } } };
         const coreLock = fn => root.navigator.locks.request('gchat-core:' + me, () => Promise.resolve().then(fn).then(v => ({ v }), e => ({ e }))).then(r => { if ('e' in r) throw r.e; return r.v; });
@@ -113,22 +124,34 @@
             const gone = await store.get('meta', 'gone');
             throw fail(gone ? 'removed' : 'setup', gone ? TEXT[gone.why] : TEXT.setup);
         }
+        /** Gerät und Instanz-Kennung aus EINEM Stand: getrennt gelesen könnte ein anderer Tab dazwischen neu aufbauen – der Server sähe dann eine
+         *  Kennung, die er noch nicht kennt, und das eigene Gerät gälte fälschlich als „anderswo benutzt“ */
+        async function snap() {
+            const r = await store.tx(async t => ({ rec: await t.get('dev', 'self'), inst: ((await t.get('meta', 'instance')) || {}).id || '' }));
+            if (!r.rec) await need();
+            return r;
+        }
         const selfOf = rec => ({ id: rec.id, ik_sig: rec.core.idSig.pub });
         async function status() {
             const rec = await record(), gone = rec ? null : await store.get('meta', 'gone');
-            return { setup: !!rec, gone: gone ? gone.why : '', device: rec ? rec.id : '' };
+            return { setup: !!rec, gone: gone ? gone.why : '', device: rec ? rec.id : '', shared: !!(rec ? rec.shared : gone && gone.shared) };
         }
-        /** Entfernt oder anderswo benutzt: Schlüssel, Sitzungen und Wartendes weg, Verlauf bleibt. Nie von selbst neu anmelden */
+        /** Entfernt oder anderswo benutzt: Schlüssel, Sitzungen und Wartendes weg, Verlauf bleibt immer. Nie von selbst neu anmelden */
         async function retire(why) {
             await store.tx(async t => {
-                if (!(await t.has('dev', 'self'))) return;
+                const rec = await t.get('dev', 'self');
+                if (!rec) return;
                 const gone = await t.dropSessions();
-                for (const x of await t.list('outbox')) t.del('outbox', x.id);
+                // was nicht mehr hinausging, soll im Verlauf nicht wie gesendet aussehen
+                for (const x of gone.outbox.concat((await t.list('redo')).map(y => y.value))) {
+                    const m = x.to !== me && x.payload ? await find(t, x.to, x.payload.id) : null;
+                    if (m && m.me && !m.unsent) t.message(x.to, Object.assign(m, { unsent: true }));
+                }
                 for (const x of await t.hellos()) t.del('hello', peerKey(x.person, x.device));
                 for (const id of gone.peers) t.del('hello', id);
                 for (const x of await t.list('redo')) t.del('redo', x.id);
                 t.del('dev', 'self');
-                t.put('meta', 'gone', { why, at: now() });
+                t.put('meta', 'gone', Object.assign({ why, at: now() }, rec.shared ? { shared: true } : {}));
                 t.bumpTrust();
             });
             changed('gone');
@@ -147,14 +170,20 @@
                 throw e;
             }
         }
-        const own = async rec => ({ device: rec.id, inst: await store.instance() });
 
         async function publish() {
-            const rec = await need(), body = Object.assign(P.bundle(rec.core), { protos: PROTOS, inst: await store.instance() });
+            const { rec, inst } = await snap(), body = Object.assign(P.bundle(rec.core), { protos: PROTOS, inst });
             if (rec.reset) body.reset = 1;
             if (rec.shared) body.shared = 1;
             if (rec.cert) body.cert = rec.cert;
-            const res = await call('publish', body);
+            let res;
+            try { res = await call('publish', body); }
+            catch (e) {
+                // Zertifikat gilt nicht (mehr), z. B. Aussteller inzwischen entfernt: ohne anmelden, sonst käme dieses Gerät nie wieder hinein
+                if (e.code !== 'cert' || !rec.cert) throw e;
+                await store.tx(async t => { const r = await t.get('dev', 'self'); if (r && r.cert && r.cert.sig === rec.cert.sig) { delete r.cert; t.put('dev', 'self', r); } });
+                return publish();
+            }
             await store.tx(async t => {
                 const r = await t.get('dev', 'self');
                 if (!r || r.id !== rec.id) return;
@@ -186,12 +215,17 @@
             const core = await P.newDevice({ keys: store.keys, identity, randomIds: true, now: now() });
             return Object.assign({ v: 1, core, id: await P.deviceId(core.idSig.pub), published: 0, dirty: true }, extra);
         }
+        const extras = x => Object.assign({}, x.shared ? { shared: true } : {}, x.backup ? { backup: x.backup } : {});
+        const pinsNow = async () => Object.fromEntries((await store.list('pin')).map(x => [x.id, x.value]));
+        /** bleibt bei einem neuen Gerät desselben Kontos: Verlauf und Merklisten. Schlüssel, Sitzungen und Modul-Speicher werden immer neu */
+        const KEEP = ['msg', 'mid', 'lines', 'unread', 'readsent', 'seen', 'held', 'heldinfo'];
         async function setup(o2) {
             const x = o2 || {};
             await coreLock(async () => {
-                if (await store.isSetUp()) return;
-                if (!x.fresh && (await store.get('meta', 'gone'))) throw fail('removed');
-                await store.setup({ dev: await newRecord(x.shared ? { shared: true } : {}) });
+                if (!x.identity && (await store.isSetUp())) return;
+                if (!x.fresh && !x.identity && (await store.get('meta', 'gone'))) throw fail('removed');
+                // die Vertrauensliste bleibt: sonst machte ein „entfernt“ des Servers abgelehnte und nie verglichene Geräte wieder unauffällig
+                await store.setup(Object.assign({ dev: await newRecord(extras(x), x.identity) }, x.forget ? {} : { pins: await pinsNow(), keep: KEEP }));
             });
             await maintain();
             await ownDevices().catch(e => { if (!e.retry) throw e; });
@@ -203,10 +237,9 @@
             const x = o2 || {};
             if (!x.identity) throw fail('args');
             await coreLock(async () => {
-                const rec = await newRecord(Object.assign({ reset: true, restoredAt: now() }, x.shared ? { shared: true } : {}), x.identity);
-                const hello = [];
-                for (const [who, pin] of Object.entries(x.pins || {})) for (const [device, p] of Object.entries((pin && pin.dev) || {})) if (p.st === 'ok' && p.ik_dh && device !== rec.id) hello.push({ person: who, device });
-                await store.setup({ dev: rec, pins: x.pins, kv: x.kv, hello });
+                const rec = await newRecord(Object.assign({ reset: true, restoredAt: now() }, extras(x)), x.identity), here = await pinsNow(), pins = {};
+                for (const who of new Set(Object.keys(here).concat(Object.keys(x.pins || {})))) if (PERSON.test(who)) pins[who] = T.mergePin(here[who], (x.pins || {})[who]);
+                await store.setup({ dev: rec, pins, kv: Object.assign({}, x.kv, await store.exportKv()), hello: T.helloTargets(pins, { me, device: rec.id }), keep: KEEP });
             });
             await maintain();
             await work();
@@ -220,15 +253,17 @@
             return Array.isArray(r.devices) ? r.devices : [];
         }
         /** Zurückgehaltenes jetzt Bestätigter anwenden (in derselben Änderung wie die Entscheidung) */
-        const releaseIn = (t, rec) => T.release(t, now(), (t2, x, e) => handle(t2, rec, { from: x.person, device: x.device, at: e.from_at, mid: e.mid }, e.p));
+        const releaseIn = (t, rec) => T.release(t, now(), (t2, x, e) => handle(t2, rec, { from: x.person, device: x.device, at: e.from_at, mid: e.mid, counted: true }, e.p));
         /** Listen holen und prüfen → { person: { list, ok } } */
         async function look(people) {
             const rec = await need(), lists = await Promise.all(people.map(fetchDevices)), out = {};
+            const trust = await store.trust();
             await store.tx(async t => {
                 for (let i = 0; i < people.length; i++) out[people[i]] = { list: lists[i], ok: await T.assess(t, { me, self: selfOf(rec), person: people[i], list: lists[i], now: now() }) };
                 await releaseIn(t, rec);
             });
             kickInbox();
+            if ((await store.trust()) !== trust) changed('devices');
             return out;
         }
         const kickInbox = () => { store.deliver().catch(() => { /* bleibt im Eingang */ }); };
@@ -306,14 +341,20 @@
          *  (der Server stellt dann nichts doppelt zu); jede andere Anfrage bekommt eine neue */
         async function flushOnce() {
             let halt = '', used = '';
-            const first = await record();
+            const first = await record(), okNow = async e => { const p = T.pinOf(await store.get('pin', e.to), e.device); return p ? p.st : ''; };
             if (first && first.reset) await publish();   // neue Instanz-Kennung erst anmelden, sonst hielte der Server sie für eine fremde
+            // wartete auf eine Entscheidung, die inzwischen gefallen ist
+            for (const x of await store.list('outbox')) {
+                if (x.value.failed !== 'TRUST' || (await okNow(x.value)) !== 'ok') continue;
+                await store.tx(async t => { const e = await t.get('outbox', x.id); if (e) { delete e.failed; t.put('outbox', x.id, e); } });
+            }
             const r = await store.flush(async (e, signal) => {
                 if (halt) throw Object.assign(new Error('angehalten'), { code: 'locked', retry: true });
-                const rec = await record();
-                if (!rec || rec.reset) throw Object.assign(new Error(TEXT.setup), { code: 'locked', retry: true });
-                const p = T.pinOf(await store.get('pin', e.to), e.device);
-                if (!p || p.st !== 'ok') return;   // inzwischen abgelehnt oder unentschieden: nie senden
+                const { rec, inst } = await snap();
+                if (rec.reset) throw Object.assign(new Error(TEXT.setup), { code: 'locked', retry: true });
+                const st = await okNow(e);
+                if (st === 'new') throw fail('TRUST', TEXT.new);   // wieder offen: bleibt sichtbar liegen, geht erst nach dem Annehmen hinaus
+                if (st !== 'ok') return;                          // abgelehnt: nie senden
                 const seq = await store.tx(async t => {
                     const last = await t.get('meta', 'lastsend');
                     if (last && last.id === e.id) return last.seq;
@@ -321,8 +362,9 @@
                     t.put('meta', 'lastsend', { id: e.id, seq: n });
                     return n;
                 });
-                const args = await own(rec);
-                try { await net.call('send', Object.assign({ seq, msgs: [{ to: e.to, dev: e.device, body: e.body }] }, args), { signal }); }
+                const args = { device: rec.id, inst };
+                halt = 'later';   // bis eine Antwort da ist (auch wenn der Speicher das Warten abbricht): nichts anderes senden
+                try { await net.call('send', Object.assign({ seq, msgs: [{ to: e.to, dev: e.device, body: e.body }] }, args), { signal }); halt = ''; }
                 catch (x) {
                     if (x && HALT.includes(x.code)) {
                         halt = x.code === 'anderswo' && (await outdated(args)) ? '' : x.code;
@@ -331,7 +373,12 @@
                     }
                     if (x && x.status === 403) x.retry = true;
                     // Ausgang ungewiss: erst DIESE Anfrage noch einmal (gleiche Nummer, gleicher Chiffretext), vorher nichts anderes
-                    if (x && (x.retry || x.net || x.name === 'AbortError')) { halt = 'later'; throw Object.assign(new Error(x.message), { code: 'locked', retry: true }); }
+                    if (x && (x.retry || x.net || x.name === 'AbortError' || x.name === 'TypeError')) {
+                        // klare Absage (Anmeldung, Anfragegrenze): die Nummer wurde nie gezählt, der nächste Versuch nimmt eine neue
+                        if (x.status >= 400 && x.status < 500) await store.tx(async t => { t.del('meta', 'lastsend'); });
+                        throw Object.assign(new Error(x.message), { code: 'locked', retry: true });
+                    }
+                    halt = '';
                     throw x;
                 }
             });
@@ -341,13 +388,17 @@
             let r = await flushOnce();
             if (r.halt === 'rueckgespult') { await rewind(r.used); r = await flushOnce(); }
             else if (r.halt === 'unreg') { await publish(); r = await flushOnce(); }
-            else if (r.halt && r.halt !== 'later') await retire(r.halt);
+            await over(r);
             return r;
         }
-        /** Stand beim Server ist weiter als hier: Sitzungen verwerfen, neue Instanz-Kennung, anmelden, neu verschlüsseln */
+        async function over(r) { if (r.halt === 'removed' || r.halt === 'anderswo') { await retire(r.halt); throw fail(r.halt); } }
+        /** Stand beim Server ist weiter als hier: Sitzungen verwerfen, neue Instanz-Kennung, anmelden, neu verschlüsseln. Höchstens alle
+         *  REWIND_MS: ein Server, der immer „rueckgespult“ sagt, darf den Browser nicht endlos rechnen lassen (bis dahin bleibt alles im Ausgang) */
         async function rewind(used) {
             const done = await coreLock(async () => {
                 if (used !== (await store.instance())) return false;   // ein anderer Tab hat es schon getan
+                const last = await store.get('meta', 'rewound');
+                if (last && Math.abs(now() - last.at) < REWIND_MS) return false;
                 await reset();
                 await publish();
                 return true;
@@ -367,8 +418,19 @@
                 rec.reset = true;
                 t.put('dev', 'self', rec);
                 t.put('meta', 'instance', { id: rid() + rid() });
+                t.put('meta', 'rewound', { at: now() });
             });
         }
+        /** Vorgemerktes einzeln versuchen. Was nicht ging, ist erst nach TRY_MS wieder dran und hält das Übrige nicht auf (kein Netz und keine
+         *  Anmeldung zählen nicht als Versuch) → soll dieser Eintrag jetzt dran sein? */
+        function due(id) {
+            const at = tried.get(id);
+            if (at !== undefined && Math.abs(now() - at) < TRY_MS) return false;
+            if (tried.size > 2000) tried.clear();
+            tried.set(id, now());
+            return true;
+        }
+        const notTried = (id, e) => { if (e.net || e.status === 401 || e.status === 403 || STORE_ERR.includes(e.code)) tried.delete(id); };
         /** vorgemerkte „hello“: neue Sitzung (prefer) mit bestätigten Geräten */
         async function hellos() {
             const open = await store.tx(t => t.hellos());
@@ -378,8 +440,12 @@
                 const p = T.pinOf(await store.get('pin', h.person), h.device);
                 if (p && p.st === 'new') continue;   // wartet auf die Entscheidung
                 if (!p || p.st !== 'ok') { await store.tx(async t => { t.helloDone(h.person, h.device); }); continue; }
-                try { await greet(h); }
+                const id = 'hello|' + peerKey(h.person, h.device);
+                if (!due(id)) continue;
+                n++;
+                try { if (await greet(h)) tried.delete(id); }
                 catch (e) {
+                    notTried(id, e);
                     if (e.retry || e.net || STORE_ERR.includes(e.code) || HALT.includes(e.code)) throw e;
                     await store.tx(async t => { t.helloDone(h.person, h.device); });   // endgültig (kein Konto, keine Geräte)
                 }
@@ -388,19 +454,26 @@
         async function greet(h) {
             const seen = await look([h.person]), d = seen[h.person].ok.find(x => x.device === h.device);
             if (!d) {
-                if (!seen[h.person].list.some(x => x && x.device === h.device)) await store.tx(async t => { t.helloDone(h.person, h.device); });
-                return;
+                if (seen[h.person].list.some(x => x && x.device === h.device)) return false;
+                await store.tx(async t => { t.helloDone(h.person, h.device); });
+                return true;
             }
             const target = Object.assign({ person: h.person }, d), bundles = await bundlesFor(seen, [target], true);
-            await store.tx(async t => {
-                if (!(await t.hellos()).some(x => x.person === h.person && x.device === h.device)) return;   // ein anderer Tab war schneller
+            return store.tx(async t => {
+                if (!(await t.hellos()).some(x => x.person === h.person && x.device === h.device)) return true;   // ein anderer Tab war schneller
                 const msg = { t: 'hello', v: 2, id: rid(), at: now(), conv: h.person };
-                if (await seal(t, await t.get('dev', 'self'), target, msg, bundles.get(peerKey(h.person, h.device)), true)) t.helloDone(h.person, h.device);
+                if (!(await seal(t, await t.get('dev', 'self'), target, msg, bundles.get(peerKey(h.person, h.device)), true))) return false;
+                t.helloDone(h.person, h.device);
+                return true;
             });
         }
         /** neu zu Verschlüsselndes (nach „rueckgespult“, Meldungen über entfernte Geräte) */
         async function redo() {
-            for (const item of (await store.list('redo')).slice(0, STEP * 4)) {
+            let n = 0;
+            for (const item of await store.list('redo')) {
+                if (n >= STEP * 4) break;
+                if (!due('redo|' + item.id)) continue;
+                n++;
                 const x = item.value, done = () => store.tx(async t => { t.del('redo', item.id); });
                 try {
                     if (!x.device) await dispatch(x.to, x.payload);
@@ -415,7 +488,7 @@
                         });
                         continue;
                     }
-                } catch (e) { if (e.retry || e.net || STORE_ERR.includes(e.code) || HALT.includes(e.code)) throw e; }
+                } catch (e) { notTried('redo|' + item.id, e); if (e.retry || e.net || STORE_ERR.includes(e.code) || HALT.includes(e.code)) throw e; }
                 await done();
             }
         }
@@ -427,27 +500,34 @@
             const r = await flushOnce();
             if (r.halt === 'rueckgespult') await rewind(r.used);
             else if (r.halt === 'unreg') await publish();
-            else if (r.halt && r.halt !== 'later') await retire(r.halt);
+            await over(r);
         }
 
         // ------------------------------------------------------------ Verlauf
         const msgKey = (conv, at, id) => conv + '|' + String(at).padStart(15, '0') + '|' + id;
+        async function find(t, conv, id) {
+            if (!MSG_ID.test(str(id))) return null;
+            const i = await t.get('mid', conv + '|' + id);
+            return i ? t.get('msg', msgKey(conv, i.at, id)) : null;
+        }
+        /** Angaben zu einer Sprachnachricht: nur bekannte Felder, wie clean() der App – sonst null */
+        function voiceOf(v) {
+            const len = (s, n) => { const b = C.unb64(s, n); return !!b && b.length === n; };
+            if (!obj(v) || v.v !== 1 || !/^[0-9a-f]{32}$/.test(str(v.b)) || !/^[0-9a-f]{64}$/.test(str(v.h)) || !len(v.k, 32) || !len(v.n, 12)) return null;
+            return { v: 1, b: v.b, k: v.k, n: v.n, h: v.h, m: v.m === 'audio/ogg' ? v.m : 'audio/webm', d: Math.min(120000, int(v.d)), s: int(v.s), w: /^[A-Za-z0-9+/=]{0,88}$/.test(str(v.w)) ? v.w : '' };
+        }
         /** eine (empfangene oder eigene) Nachricht auf den Verlauf anwenden, wie apply() der App → neue Nachricht? */
         async function apply(t, conv, p, fromMe, fallbackAt) {
             if (!PERSON.test(conv) || conv === me) return false;   // nie eine Unterhaltung mit mir selbst
             const at = Math.min(now(), int(p.at) || fallbackAt || now());
-            const find = async id => {
-                if (!MSG_ID.test(str(id))) return null;
-                const i = await t.get('mid', conv + '|' + id);
-                return i ? t.get('msg', msgKey(conv, i.at, id)) : null;
-            };
             if (p.t === 'msg' || p.t === 'hr') {
                 if (!MSG_ID.test(str(p.id)) || (await t.has('mid', conv + '|' + p.id))) return false;   // doppelte Nummern verwerfen
                 const m = { id: p.id, me: fromMe, text: C.cut(str(p.text), TEXT_MAX), at };
                 if (obj(p.reply)) m.reply = { id: str(p.reply.id).slice(0, 40), text: C.cut(str(p.reply.text), 140), me: !!p.reply.me };
                 if (obj(p.img) && /^[0-9a-f]{32}$/.test(str(p.img.b))) m.img = { b: p.img.b, k: str(p.img.k).slice(0, 64), n: str(p.img.n).slice(0, 32), m: /^image\/(png|jpeg|gif|webp)$/.test(str(p.img.m)) ? p.img.m : 'image/png', s: int(p.img.s) };
                 if (p.t === 'hr') m.hr = Math.max(0, Math.min(300, Math.trunc(Number(p.hr)) || 0));
-                if (obj(p.voice) && JSON.stringify(p.voice).length <= 2000) m.voice = p.voice;
+                const voice = voiceOf(p.voice);
+                if (voice) m.voice = voice; else if (p.voice && !m.text && !m.img) return false;
                 t.put('mid', conv + '|' + p.id, { at });
                 t.message(conv, m);
                 return true;
@@ -457,7 +537,7 @@
                 for (const x of await t.list('msg', conv + '|')) if (x.value.me && !x.value.read && x.value.at <= int(p.upto)) t.message(conv, Object.assign(x.value, { read: true }));
                 return false;
             }
-            const m = await find(p.ref);
+            const m = await find(t, conv, p.ref);
             if (!m || m.deleted) return false;
             if (p.t === 'react') {
                 if (!EMOJI.includes(p.emoji)) return false;
@@ -481,26 +561,47 @@
         async function handle(t, rec, meta, p) {
             if (!obj(p) || typeof p.t !== 'string') return false;
             const fromMe = meta.from === me;
+            // ohne Inhalt sichtbar machen statt still verwerfen; Kopien eigener Geräte nicht (dort sieht man es ja). Die Fernsteuerung bekommt nur
+            // den allgemeinen Text. Sonst Unbekanntes nur, wenn es selbst sagt, dass man es sehen sollte („fb“, docs/chat-events.md)
+            const only = p.t === 'gctl' ? 'group' : p.t === 'call' ? (p.op === 'offer' ? 'call' : '') : p.t === 'toykey' ? 'app' : null;
+            if (only !== null) { if (only && !fromMe) await appLine(t, meta.from, only, meta.at); return false; }
             if (['hello', 'rkey', 'akey', 'akreq'].includes(p.t)) { await t.inbox({ type: p.t, from: meta.from, device: meta.device, data: p }); return false; }
             if (p.t === 'devrev') { await T.revoke(t, { person: meta.from, keys: p.ik, now: now(), self: selfOf(rec) }); return false; }
-            if (!['msg', 'hr', 'react', 'edit', 'del', 'read'].includes(p.t)) return false;   // Anrufe, Fernsteuerung, Gruppen: nicht im Browser
+            if (!['msg', 'hr', 'react', 'edit', 'del', 'read'].includes(p.t)) { if (str(p.fb) && !fromMe) await appLine(t, meta.from, 'app', meta.at); return false; }
             const conv = fromMe ? low(p.conv) : meta.from;
             const added = await apply(t, conv, p, fromMe, meta.at);
-            if (added && !fromMe) await unreadMark(t, conv);
+            if (added && !fromMe && !meta.counted) await unreadMark(t, conv);   // Zurückgehaltenes zählte schon beim Eintreffen
             return added && !fromMe;
+        }
+        /** Wohin gehören Hinweise zu diesem Absender? Unbekannte Absender bekommen keine eigene Unterhaltung: der Server könnte beliebig viele erfinden */
+        const lineConv = async (t, from) => (from !== me && (await t.has('pin', from)) ? from : 'system');
+        /** eine Hinweiszeile; je Unterhaltung nur die letzten LINES_MAX, damit ein Server mit Unlesbarem nie den echten Verlauf hinausdrängt.
+         *  Kennungen mit „:“ gibt es in echten Nachrichten nicht (MSG_ID) – sie lassen sich weder überschreiben noch ansprechen */
+        async function line(t, conv, m) {
+            const l = (await t.get('lines', conv)) || [], i = l.findIndex(x => x.id === m.id);
+            if (i < 0) l.push({ id: m.id, at: m.at, kind: m.kind || '', from: m.from || '' });
+            while (l.length > LINES_MAX) t.delMessage(conv, l.shift());
+            t.put('lines', conv, l);
+            t.message(conv, Object.assign({ sys: true }, m));
+        }
+        /** „nur in der App“ ohne Inhalt; gleiche Art und gleicher Absender innerhalb einer Stunde → eine Zeile mit Anzahl */
+        async function appLine(t, from, kind, at0) {
+            const conv = await lineConv(t, from), at = Math.min(now(), int(at0) || now());
+            const old = ((await t.get('lines', conv)) || []).filter(x => x.kind === kind && x.from === from && Math.abs(at - x.at) < LINE_MS).pop();
+            const m = old ? await t.get('msg', msgKey(conv, old.at, old.id)) : null;
+            await line(t, conv, m ? Object.assign(m, { n: (m.n || 1) + 1 }) : { id: 'app:' + rid(), kind, from, text: TEXT[kind], at, n: 1 });
         }
         /** Hinweiszeile zu einer Nachricht, die sich nicht öffnen ließ (nach einer Wiederherstellung: nur zählen) */
         async function errorLine(t, rec, m, from, why, alien) {
-            const conv = from === me ? 'system' : from, at = int(m.at) * 1000 || now();
+            const conv = await lineConv(t, from), at = Math.min(now(), int(m.at) * 1000 || now());
             if (rec && rec.restoredAt && !alien && at < rec.restoredAt + 60000) {
-                const id = 'rst' + rec.restoredAt, i = await t.get('mid', conv + '|' + id), line = (i && (await t.get('msg', msgKey(conv, i.at, id)))) || { id, sys: true, at: now(), n: 0 };
-                line.n++;
-                line.text = '⚠ ' + line.n + ' Nachricht(en) aus der Zeit vor der Wiederherstellung sind hier nicht lesbar. Neue Nachrichten kommen wieder an.';
-                t.put('mid', conv + '|' + id, { at: line.at });
-                t.message(conv, line);
+                const id = 'rst:' + rec.restoredAt, x = (await t.get('msg', msgKey(conv, rec.restoredAt, id))) || { id, at: rec.restoredAt, n: 0 };
+                x.n++;
+                x.text = '⚠ ' + x.n + ' Nachricht(en) aus der Zeit vor der Wiederherstellung sind hier nicht lesbar. Neue Nachrichten kommen wieder an.';
+                await line(t, conv, x);
                 return;
             }
-            t.message(conv, { id: 'err' + m.id, sys: true, text: '⚠ Nachricht konnte nicht entschlüsselt werden (' + why + ').', at: Math.min(at, now()) });
+            await line(t, conv, { id: 'err:' + m.id, from, text: '⚠ Nachricht konnte nicht entschlüsselt werden (' + why + ').', at });
         }
 
         // ------------------------------------------------------------ Empfangen
@@ -513,7 +614,15 @@
             if (await store.get('seen', hash)) return ack;
             let env;
             try { env = JSON.parse(m.body); } catch (e) { return ack; }
-            if (!obj(env) || env.g) return ack;   // Gruppen: Etappe B9
+            if (!obj(env)) return ack;
+            if (env.g) {   // Gruppen: Etappe B9. Hier noch ungeprüft, darum nur „da ist etwas“ – von abgelehnten Geräten auch das nicht
+                await store.tx(async t => {
+                    if (await t.seen(hash)) return;
+                    t.markSeen(hash);
+                    if (from !== me && (T.pinOf(await t.get('pin', from), device) || {}).st !== 'no') await appLine(t, from, 'group', int(m.at) * 1000);
+                });
+                return ack;
+            }
             const drop = async (why, extra) => {
                 late.delete(m.id);
                 await store.tx(async t => {
@@ -572,28 +681,59 @@
             late.delete(m.id);
             return { ack: true, fresh };
         }
+        /** Eingang für die Module: ein Absender allein darf ihn nicht füllen (auch dann nicht, wenn gerade keine Seite ihn abholt). „hello“ zählt je
+         *  Gerät einmal; darüber hinaus fällt das Älteste dieses Absenders weg */
+        async function trimInbox() {
+            const by = {}, hello = new Set(), gone = [];
+            for (const x of (await store.list('inbox')).reverse()) {
+                const e = x.value, l = by[e.from] = by[e.from] || [];
+                if (e.type === 'hello') { const k = peerKey(e.from, e.device); if (hello.has(k)) { gone.push(x.id); continue; } hello.add(k); }
+                if (l.push(x.id) > (e.from === me ? INBOX_OWN : INBOX_MAX)) gone.push(x.id);
+            }
+            if (gone.length) await store.tx(async t => { for (const id of gone) t.del('inbox', id); });
+        }
+        /**
+         * Merkliste der Nachrichten-ids begrenzen, einmal am Tag. Vor zurückgespielten alten Nachrichten schützt sie nicht – das tun Sitzung
+         * (Schlüssel verbraucht), Pre-Key-Merkliste und Prüfsummen; sie erkennt nur, was der Absender selbst noch einmal schickt. Ids, deren
+         * Nachricht noch im Verlauf steht, bleiben immer.
+         */
+        async function tidy() {
+            const last = await store.get('meta', 'tidied');
+            if (last && Math.abs(now() - last) < DAY_MS) return;
+            const mids = (await store.list('mid')).sort((a, b) => b.at - a.at), gone = [];
+            let have = null;
+            for (let i = 0; i < mids.length; i++) {
+                if (i < MID_MAX && now() - mids[i].at < MID_MS) continue;
+                have = have || new Set((await store.list('msg')).map(x => x.id.slice(0, x.id.indexOf('|') + 1) + x.value.id));
+                if (!have.has(mids[i].id)) gone.push(mids[i].id);
+            }
+            await store.tx(async t => { for (const id of gone) t.del('mid', id); t.put('meta', 'tidied', now()); });
+        }
         async function pollOnce() {
-            let rec = await need();
-            if (!rec.published || rec.dirty) { await publish(); rec = await need(); }
-            const args = await own(rec);
+            let { rec, inst } = await snap();
+            if (!rec.published || rec.dirty || rec.reset) { await publish(); ({ rec, inst } = await snap()); }
+            const args = { device: rec.id, inst };
             const res = await call('fetch', args), wait = new Set(), asked = new Set();
             let ids = [], got = 0;
             const confirm = async () => { if (ids.length) { const x = ids; ids = []; await call('ack', Object.assign({ ids: x }, args)); } };
-            for (const m of Array.isArray(res.msgs) ? res.msgs : []) {
-                if (!obj(m) || !int(m.id) || wait.has(peerKey(low(m.from), str(m.from_dev)))) continue;
-                const r = await receive(m, rec, asked);
-                if (r.wait) { wait.add(r.wait); continue; }
-                ids.push(m.id);
-                if (r.fresh) got++;
-                if (ids.length >= ACK_STEP) await confirm();
-            }
-            await confirm();
+            try {
+                for (const m of Array.isArray(res.msgs) ? res.msgs : []) {
+                    if (!obj(m) || !int(m.id) || wait.has(peerKey(low(m.from), str(m.from_dev)))) continue;
+                    const r = await receive(m, rec, asked);
+                    if (r.wait) { wait.add(r.wait); continue; }
+                    ids.push(m.id);
+                    if (r.fresh) got++;
+                    if (ids.length >= ACK_STEP) await confirm();
+                }
+                await confirm();
+            } finally { if (got) changed('messages'); }   // gespeichert ist es schon, auch wenn danach etwas scheitert
             await store.tx(t => releaseIn(t, rec));
+            if (Array.isArray(res.msgs) && res.msgs.length) await trimInbox();
             kickInbox();   // nicht abwarten: Handler rufen selbst wieder e2e-Funktionen
             await maintain(Number.isSafeInteger(res.opks) ? res.opks : undefined);
             await work();
             if (now() - ownAt > OWN_CHECK_MS) await ownDevices().catch(e => { if (!(e.retry || e.net)) throw e; });
-            if (got) changed('messages');
+            await tidy();
             return got;
         }
         function poll() {
@@ -635,7 +775,7 @@
         // ------------------------------------------------------------ Vertrauen
         async function decide(who, device, on) {
             const p = person(who), rec = await need();
-            await store.tx(async t => { await T.decide(t, { me, person: p, device, on: !!on }); await releaseIn(t, rec); });
+            await store.tx(async t => { await T.decide(t, { me, person: p, device, on: !!on, now: now() }); await releaseIn(t, rec); });
             kickInbox();
             changed('devices');
             await work().catch(e => { if (!(e.retry || e.net)) throw e; });   // „hello“ an ein wieder angenommenes Gerät
@@ -648,7 +788,7 @@
         }
         async function verify(who, on, shown) {
             const p = person(who), rec = await need();
-            await store.tx(async t => { await T.verify(t, { person: p, on: !!on, shown }); await releaseIn(t, rec); });
+            await store.tx(async t => { await T.verify(t, { person: p, on: !!on, shown, now: now() }); await releaseIn(t, rec); });
             kickInbox();
             changed('devices');
         }
@@ -657,24 +797,30 @@
             const rec = await need();
             if (!DEV.test(str(device))) throw fail('args');
             const list = await fetchDevices(me), d = list.find(x => x.device === device);
-            await net.call('remove', { device });
-            if (device === rec.id) return retire('removed');
+            let r = {};
+            try { r = (await net.call('remove', { device })) || {}; } catch (e) { if (e.code !== 'unreg') throw e; }   // schon weg (Antwort ging verloren)
+            if (device === rec.id) { await retire('removed'); return { gone: true }; }
+            const out = { gone: r.gone !== false };   // false: eine ältere App könnte sich dort von selbst wieder anmelden
             const key = d ? d.ik_sig : (T.pinOf(await store.get('pin', me), device) || {}).ik_sig;
-            if (!key) return;
+            if (!key) return out;
             await store.tx(async t => {
                 await T.revoke(t, { person: me, keys: [key], now: now(), self: selfOf(rec) });
                 const msg = { t: 'devrev', ik: [key], id: rid(), at: now() };
                 let n = 0;
-                for (const x of await t.list('pin')) if (x.id !== me) t.put('redo', now() + '-' + String(n++).padStart(4, '0') + rid(), { to: x.id, device: '', payload: Object.assign({ conv: x.id }, msg) });
+                for (const x of [{ id: me }].concat((await t.list('pin')).filter(y => y.id !== me))) t.put('redo', now() + '-' + String(n++).padStart(4, '0') + rid(), { to: x.id, device: '', payload: Object.assign({ conv: x.id }, msg) });
             });
             changed('devices');
             await work().catch(e => { if (!(e.retry || e.net || e.code === 'NODEV')) throw e; });
+            return out;
         }
         async function certify(device) {
             const rec = await need();
             return T.makeCert(b => C.sign(rec.core.idSig.priv, b), rec.id, me, rec.core.idSig.pub, device, now());
         }
         async function setCert(cert) {
+            const rec = await need(), by = obj(cert) ? T.pinOf(await store.get('pin', me), str(cert.by)) : null;
+            // Aussteller hier schon bekannt: gleich prüfen (sonst prüft der Server)
+            if (!obj(cert) || (by && !(await T.verifyCert(me, by.ik_sig, { ik_sig: rec.core.idSig.pub, ik_dh: rec.core.idDh.pub }, cert)))) throw fail('cert', 'Geräte-Zertifikat ungültig.');
             await store.tx(async t => { const r = await t.get('dev', 'self'); if (r) t.put('dev', 'self', Object.assign(r, { cert, dirty: true })); });
             await maintain();
         }
@@ -698,7 +844,7 @@
                 try { sent = await dispatch(who, payload); await flush(); }
                 catch (e) {
                     if (e.net) e.retry = true;
-                    if (e.code === 'removed' || e.code === 'anderswo') { e.code = 'locked'; e.retry = true; }
+                    if (e.code === 'removed' || e.code === 'anderswo') { e.code = 'locked'; e.retry = true; throw e; }   // auch der Ausgang ist dann weg
                     if (!sent || !e.retry) throw e;   // sonst: liegt fest im Ausgang und wird nachgereicht
                 }
                 return sent;
@@ -719,5 +865,5 @@
         };
     }
 
-    return { create, httpNet, EMOJI, PROTOS, PAYLOAD_MAX, TEXT: Object.freeze(Object.assign({}, TEXT)) };
+    return { create, httpNet, EMOJI, PROTOS, PAYLOAD_MAX, LINES_MAX, TEXT: Object.freeze(Object.assign({}, TEXT)) };
 }));

@@ -89,7 +89,7 @@ function browser() {
     return {
         indexedDB,
         load() {
-            const self = { indexedDB, IDBKeyRange: Range, navigator: { locks }, BroadcastChannel: Channel, crypto: crypto.webcrypto, DOMException, TextEncoder, TextDecoder };
+            const self = { indexedDB, IDBKeyRange: Range, navigator: { locks }, BroadcastChannel: Channel, crypto: crypto.webcrypto, DOMException, TextEncoder, TextDecoder, AbortSignal, FormData, Blob, fetch: (...a) => self.fetchFn(...a) };
             for (const run of CODE) run(self, undefined);
             return self;
         },
@@ -121,9 +121,12 @@ function mailbox() {
             if (d && d.uid !== uid) throw err(403, 'foreign');
             if (d && b.inst !== undefined && !b.reset && d.inst !== b.inst) throw err(409, 'anderswo');
             const same = d && d.inst === b.inst;
+            // wie der Server: neues Zertifikat nur von einem gerade angemeldeten Gerät desselben Kontos
+            const cert = b.cert && !(d && d.cert && d.cert.sig === b.cert.sig) ? b.cert : null;
+            if (cert && !of(uid).some(([k]) => k === cert.by)) throw err(400, 'cert');
             d = x.devs[id] = d || { uid, opks: [], seq: 0, sent: '', top: 0, created: Math.floor(Date.now() / 1000) };
             Object.assign(d, { ik_dh: b.ik_dh, ik_sig: b.ik_sig, spk: b.spk, inst: b.inst, protos: b.protos || d.protos || ['nexus-v1'] });
-            if (b.cert) d.cert = b.cert;
+            if (cert) d.cert = cert;
             if (b.reset && !same) { d.opks = []; d.seq = 0; d.sent = ''; d.top = 0; }
             for (const o of b.opks || []) if (b.inst === undefined ? !d.opks.some(y => y.id === o.id) : o.id > d.top) d.opks.push(o);
             d.top = d.opks.reduce((n, o) => Math.max(n, o.id), d.top);
@@ -145,13 +148,13 @@ function mailbox() {
                 return ok;
             };
             if (b.seq === undefined && b.inst === undefined) return { ok: put() };
-            const sum = JSON.stringify(b.msgs);
+            const sum = JSON.stringify(b.msgs), again = d.sent === sum;
             if (!(b.seq > d.seq)) {
-                if (b.seq === d.seq && d.sent === sum) return { ok: b.msgs.length, again: true };
-                throw err(409, 'rueckgespult');
+                if (b.seq === d.seq && again) return { ok: b.msgs.length, again: true };
+                throw Object.assign(err(409, 'rueckgespult'), { seq: d.seq });
             }
             d.seq = b.seq; d.sent = sum;
-            return { ok: put() };
+            return again ? { ok: b.msgs.length, again: true } : { ok: put() };
         },
         fetch(uid, b) { const d = mine(uid, b); return { msgs: x.inbox.filter(m => m.to === b.device).slice(0, 200).map(m => ({ id: m.id, from: m.from, from_dev: m.from_dev, body: m.body, at: m.at })), opks: d.opks.length, sig_opks: 99, sig_kybers: 99 }; },
         ack(uid, b) { mine(uid, b); x.inbox = x.inbox.filter(m => !(m.to === b.device && b.ids.includes(m.id))); return { ok: true }; },

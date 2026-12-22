@@ -318,7 +318,7 @@ t('„anderswo“ und „removed“: Schlüssel weg, Verlauf bleibt, nie von sel
         const { box, a } = await pair(), id = await a.id();
         if (why === 'anderswo') box.devs[id].inst = 'x'; else { delete box.devs[id]; box.gone.add(id); }
         await code(() => a.chat.poll(), why);
-        assert.deepStrictEqual(await a.chat.status(), { setup: false, gone: why, device: '' });
+        assert.deepStrictEqual(await a.chat.status(), { setup: false, gone: why, device: '', shared: false });
         assert.strictEqual((await a.store.list('peer')).length, 0);
         assert.strictEqual((await a.store.list('outbox')).length, 0);
         assert.ok((await a.texts(B)).length);
@@ -446,6 +446,330 @@ t('Zwei Tabs desselben Browsers: gleichzeitig senden und abholen, nie derselbe S
     assert.deepStrictEqual((await a.texts(B)).filter(x => x === 'an zwei Tabs').length, 1);
     const heads = box.calls.filter(x => x.a === 'send' && x.uid === A).flatMap(x => x.b.msgs.map(m => { const h = JSON.parse(m.body).h; return m.dev + h.dh + h.n; }));
     assert.strictEqual(new Set(heads).size, heads.length);
+});
+
+// ---------------------------------------------------------------- Prüfung B5: Angriffe, Verlust, Grenzen
+const lines = async (c, conv) => (await c.store.history(conv)).filter(m => m.sys);
+const raw = (box, to, from, dev, body) => box.inbox.push({ id: box.nextId++, to, from, from_dev: dev, body: typeof body === 'string' ? body : JSON.stringify(body), at: Math.floor(Date.now() / 1000) });
+const rnd = n => crypto.randomBytes(n).toString('base64');
+/** erfundene, in sich stimmige Geräte eines bösartigen Servers */
+function forged(n) {
+    return [...Array(n)].map(() => {
+        const k = crypto.generateKeyPairSync('ed25519'), pub = k.publicKey.export({ type: 'spki', format: 'der' }).subarray(12), dh = crypto.randomBytes(32), spk = crypto.randomBytes(32);
+        const ik = pub.toString('base64');
+        return { device: F.idOf(ik), ik_sig: ik, ik_dh: dh.toString('base64'), spk: { id: 1, pub: spk.toString('base64'), sig: crypto.sign(null, Buffer.concat([Buffer.from('spk'), spk, dh]), k.privateKey).toString('base64') }, protos: ['nexus-v1'], created: 1 };
+    });
+}
+t('Neu einrichten nach „entfernt“: Verlauf und Vertrauensliste bleiben, Schlüssel und Raum-Ketten nicht; forget löscht alles', async () => {
+    const { box, a, b } = await pair(), id = await a.id(), c = await second(box, C), idC = await c.id();
+    await a.chat.learn(C);
+    await a.chat.decide(C, idC, false);
+    await a.store.module.put('rcsend:7', { idx: 3 });
+    const texts0 = (await a.chat.history(B)).map(m => m.text);
+    delete box.devs[id]; box.gone.add(id);
+    await code(() => a.chat.poll(), 'removed');
+    assert.deepStrictEqual((await a.chat.history(B)).map(m => m.text), texts0, 'nie von selbst gelöscht');
+    await a.chat.setup({ fresh: true });
+    assert.notStrictEqual(await a.id(), id);
+    assert.deepStrictEqual((await a.chat.history(B)).map(m => m.text), texts0);
+    assert.strictEqual((await pinOf(a, C, idC)).st, 'no', 'Abgelehntes bleibt abgelehnt');
+    assert.strictEqual(await a.store.module.get('rcsend:7'), null);
+    await a.chat.send(B, { text: 'mit neuem Gerät' });
+    await b.sync();
+    assert.ok((await b.texts(A)).includes('mit neuem Gerät'));
+    await b.chat.send(A, { text: 'kommt an' });
+    await a.sync();
+    assert.ok((await a.texts(B)).includes('kommt an'));
+    box.gone.add(await a.id()); delete box.devs[await a.id()];
+    await code(() => a.chat.poll(), 'removed');
+    await a.chat.setup({ fresh: true, forget: true });
+    assert.deepStrictEqual([(await a.chat.history(B)).length, (await a.store.list('mid')).length], [0, 0]);
+    await code(() => a.store.setup({ dev: {}, keep: ['key'] }), 'args');
+});
+t('Entfernt beim Senden: Fehler statt „gesendet“, Nachricht als nicht gesendet markiert, Räume bekommen „locked“', async () => {
+    const { box, a } = await pair(), id = await a.id();
+    box.fail = (uid, act) => (act === 'send' && uid === A ? F.err(410, 'removed') : null);
+    await code(() => a.chat.send(B, { text: 'zu spät' }), 'removed');
+    assert.strictEqual((await a.chat.history(B)).find(m => m.text === 'zu spät').unsent, true);
+    assert.ok(!(await a.chat.history(B)).find(m => m.text === 'hallo').unsent);
+    const w = await pair();
+    w.box.fail = (uid, act) => (act === 'send' && uid === A ? F.err(409, 'anderswo') : null);
+    const e = await code(() => w.a.chat.e2e.sendPayload(B, { t: 'rkey', k: 1 }), 'locked');
+    assert.ok(e.retry && id);
+});
+t('Server sagt immer „rueckgespult“: ein Neuaufbau, dann Ruhe – keine Endlosschleife, nichts geht verloren', async () => {
+    let time = Date.now();
+    const box = F.mailbox(), a = await F.client(box, A, { now: () => time }), b = await F.client(box, B);
+    await a.chat.send(B, { text: '1' }); await b.sync();
+    box.fail = (uid, act) => (act === 'send' && uid === A ? F.err(409, 'rueckgespult') : null);
+    const pubs = () => box.calls.filter(x => x.a === 'publish' && x.uid === A).length, n0 = pubs();
+    await a.chat.send(B, { text: 'hängt' });
+    for (let i = 0; i < 4; i++) await a.chat.poll();
+    assert.ok(pubs() - n0 <= 2, pubs() - n0 + ' publish');
+    time += 6 * 60000;
+    box.fail = null;
+    await a.chat.poll(); await a.chat.poll();
+    await b.sync();
+    assert.ok((await b.texts(A)).includes('hängt'));
+});
+t('Zertifikat, dessen Aussteller inzwischen weg ist, sperrt das Gerät nicht aus; falsches wird gar nicht erst übernommen', async () => {
+    const { box, a } = await pair(), a2 = await second(box, A), id2 = await a2.id();
+    const cert = await a.chat.certify(F.copy(box.devs[id2]));
+    await code(() => a2.chat.setCert(Object.assign({}, cert, { at: cert.at + 1 })), 'cert');
+    delete box.devs[await a.id()];
+    await a2.chat.setCert(cert);
+    assert.ok(box.devs[id2] && !box.devs[id2].cert);
+    await a2.chat.poll();
+});
+t('Anderer Tab baut genau zwischen zwei Lesevorgängen neu auf: das Gerät gilt nicht als „anderswo benutzt“', async () => {
+    const { box, a, b } = await pair(), tab = await F.client(box, A, { browser: a.br, noSetup: true }), id = await a.id();
+    const get = a.store.instance;
+    let once = true;
+    a.store.instance = async () => {
+        if (once) {
+            once = false;
+            box.devs[id].seq = 1000;
+            box.fail = (uid, act) => (act === 'publish' && uid === A ? F.err(503, '') : null);
+            await tab.chat.send(B, { text: 'Tab' });
+        }
+        return get();
+    };
+    await a.chat.poll().catch(e => { assert.ok(e.retry, e.stack); });
+    if (once) await a.store.instance();
+    await a.chat.poll().catch(e => { assert.ok(e.retry, e.stack); });
+    assert.ok((await a.chat.status()).setup, 'Gerät noch da');
+    box.fail = null;
+    await a.chat.poll(); await b.sync();
+    assert.ok((await b.texts(A)).includes('Tab'));
+});
+t('Unlesbares vom Server verdrängt nie den Verlauf; unbekannte Absender bekommen keine Unterhaltung', async () => {
+    const { box, a, b } = await pair(), id = await a.id(), idB = await b.id();
+    for (let i = 0; i < 60; i++) raw(box, id, B, idB, { h: { dh: rnd(32), pn: 0, n: i }, c: rnd(40) });
+    for (let i = 0; i < 30; i++) raw(box, id, F.U('d').replace('0000', String(1000 + i)), 'ab'.repeat(8), { h: { dh: rnd(32), pn: 0, n: 0 }, c: rnd(40) });
+    await a.sync();
+    assert.strictEqual((await lines(a, B)).length, 20);
+    assert.strictEqual((await lines(a, 'system')).length, 20);
+    assert.deepStrictEqual([...new Set((await a.store.list('msg')).map(x => x.id.split('|')[0]))].sort(), ['system', B].sort());
+    assert.deepStrictEqual(await a.texts(B), ['zurück']);
+    assert.strictEqual(box.inbox.filter(m => m.to === id).length, 0);
+    assert.ok(box.calls.filter(x => x.a === 'bundles' && x.uid === A).length <= 3, 'höchstens ein Neuaufbau');
+});
+t('Gruppen, Anrufe, Fernsteuerung: neutrale Zeile ohne Inhalt, zusammengefasst; von Abgelehnten und eigenen Geräten nichts', async () => {
+    const { box, a, b } = await pair(), id = await a.id(), idB = await b.id();
+    for (let i = 0; i < 3; i++) raw(box, id, B, idB, { g: 'ab'.repeat(8), s: 'x', i, c: rnd(40), sig: rnd(64) });
+    await b.chat.e2e.sendPayload(A, { t: 'gctl', op: 'sync', gid: 'ab'.repeat(8), name: 'GEHEIM' });
+    await b.chat.e2e.sendPayload(A, { t: 'call', op: 'offer', call: 'x', sdp: 'GEHEIM' });
+    await b.chat.e2e.sendPayload(A, { t: 'call', op: 'hangup', call: 'x' });
+    await b.chat.e2e.sendPayload(A, { t: 'toykey', k: 'GEHEIM' });
+    await b.chat.e2e.sendPayload(A, { t: 'neuart' });
+    await b.chat.e2e.sendPayload(A, { t: 'umfrage', fb: 'GEHEIM' });
+    await a.sync();
+    const l = await lines(a, B);
+    assert.deepStrictEqual(l.map(m => [m.kind, m.n, m.from]).sort(), [['app', 2, B], ['call', 1, B], ['group', 4, B]]);
+    assert.ok(!JSON.stringify(l).includes('GEHEIM') && !/fernsteuer|toy/i.test(JSON.stringify(l)));
+    assert.deepStrictEqual(await a.chat.unread(), { [B]: 1 }, 'zählen nicht als Nachricht');
+    await a.chat.decide(B, idB, false);
+    raw(box, id, B, idB, { g: 'cd'.repeat(8), s: 'x', i: 9, c: rnd(40), sig: rnd(64) });
+    raw(box, id, A, 'ab'.repeat(8), { g: 'cd'.repeat(8), s: 'x', i: 9, c: rnd(40), sig: rnd(64) });
+    await a.sync();
+    assert.strictEqual((await lines(a, B)).find(m => m.kind === 'group').n, 4);
+    assert.strictEqual((await lines(a, 'system')).length, 0);
+});
+t('Inhalte: Hinweiszeilen nicht ansprechbar, Zeit aus der Zukunft begrenzt, gleiche id ersetzt nichts, fremde Felder weg', async () => {
+    const { box, a, b } = await pair(), id = await a.id(), idB = await b.id();
+    raw(box, id, B, idB, { h: { dh: rnd(32), pn: 0, n: 0 }, c: rnd(40) });
+    await a.sync();
+    const err = (await lines(a, B))[0], mine = (await a.chat.history(B)).find(m => m.me);
+    const say = p => b.chat.e2e.sendPayload(A, Object.assign({ at: Date.now(), conv: C, sync: 1 }, p));
+    for (const p of [{ t: 'react', ref: err.id, emoji: '🔥' }, { t: 'del', ref: err.id }, { t: 'del', ref: mine.id }, { t: 'edit', ref: mine.id, text: 'fremd' }, { t: 'react', ref: mine.id, emoji: '<img>' },
+        { t: 'msg', id: mine.id, text: 'ersetzt' }, { t: 'msg', id: err.id, text: 'x' }, { t: 'msg', id: '__proto__', text: 'proto' }, { t: 'react', ref: 'constructor', emoji: '🔥' },
+        { t: 'msg', id: 'zukunft', at: 9e15, text: '<b>x</b>', extra: 'y'.repeat(9000), reply: { id: 'r'.repeat(99), text: 'z'.repeat(999), html: 1 }, img: { b: 'kein' } },
+        { t: 'msg', id: 'v1', voice: { v: 1, b: 'a'.repeat(32), h: 'b'.repeat(64), k: rnd(32), n: rnd(12), m: 'text/html', d: 9e9, s: -1, w: '<>', evil: { a: 1 } } },
+        { t: 'msg', id: 'v2', voice: { v: 1, b: '../x' } }, { t: 'read', upto: 9e15 }, { t: 'msg', id: 'obj', text: { a: 1 } }]) await say(p);
+    await a.sync();
+    const h = await a.chat.history(B), get = x => h.find(m => m.id === x);
+    assert.deepStrictEqual(get(err.id), err);
+    assert.deepStrictEqual([get(mine.id).text, get(mine.id).reacts, get(mine.id).read], [mine.text, undefined, true]);
+    const z = get('zukunft');
+    assert.ok(z.at <= Date.now() && z.text === '<b>x</b>' && !z.extra && !z.img && z.reply.id.length === 40 && z.reply.text.length === 140 && !z.reply.html);
+    assert.deepStrictEqual(Object.keys(get('v1').voice).sort(), ['b', 'd', 'h', 'k', 'm', 'n', 's', 'v', 'w']);
+    assert.deepStrictEqual([get('v1').voice.m, get('v1').voice.d, get('v1').voice.s, get('v1').voice.w], ['audio/webm', 120000, 0, '']);
+    assert.ok(!get('v2') && get('obj').text === '');
+    assert.strictEqual((await a.chat.history(C)).length, 0, 'conv und sync eines Kontakts zählen nicht');
+    assert.deepStrictEqual(await a.errors(), [err.text]);
+});
+t('Eingang für Module: Fluten eines Absenders ist begrenzt, „hello“ zählt je Gerät einmal, andere bleiben', async () => {
+    const { box, a, b } = await pair(), c = await second(box, C);
+    await c.chat.e2e.sendPayload(A, { t: 'rkey', n: 'von C' });
+    await a.sync();
+    const idB = await b.id();
+    for (let k = 0; k < 4; k++) await a.store.tx(async tx => { for (let i = 0; i < 100; i++) await tx.inbox({ type: 'rkey', from: B, device: idB, data: { i } }); });
+    await a.store.tx(async tx => { for (let i = 0; i < 9; i++) await tx.inbox({ type: 'hello', from: B, device: idB, data: {} }); });
+    await b.chat.e2e.sendPayload(A, { t: 'rkey', n: 'letzter' });
+    await a.sync();
+    const l = await a.store.list('inbox');
+    assert.strictEqual(l.filter(x => x.value.from === B).length, 300);
+    assert.strictEqual(l.filter(x => x.value.type === 'hello').length, 1);
+    assert.ok(l.some(x => x.value.data.n === 'letzter') && l.some(x => x.value.data.n === 'von C'));
+});
+t('Viele vorgemerkte „hello“: höchstens 5 je Abruf, eines ohne Paket hält die anderen nicht auf und fragt nicht ständig', async () => {
+    const box = F.mailbox(), a = await F.client(box, A), others = [];
+    for (let i = 0; i < 7; i++) { const u = F.U(String(i + 1)), c = await F.client(box, u); others.push([u, await c.id()]); await a.chat.learn(u); }
+    box.view = (uid, act, out, b) => { if (act === 'bundles' && uid === A && b.uid === others[0][0]) out.bundles = []; };
+    await a.store.tx(async tx => { for (const [u, d] of others) await tx.hello(u, d); });
+    const asked = () => box.calls.filter(x => x.a === 'bundles' && x.uid === A);
+    await a.chat.poll();
+    assert.strictEqual(asked().length, 5);
+    for (let i = 0; i < 4; i++) await a.chat.poll();
+    assert.strictEqual(asked().filter(x => x.b.uid === others[0][0]).length, 1);
+    assert.strictEqual(new Set(sendsTo(box, A)).size, 6);
+});
+t('Merkliste der ids: Altes fällt weg, was noch im Verlauf steht, bleibt; alte Bytes kommen trotzdem nicht noch einmal an', async () => {
+    let time = Date.now();
+    const box = F.mailbox(), a = await F.client(box, A), b = await F.client(box, B, { now: () => time });
+    await a.chat.send(B, { text: 'alt' });
+    const old = F.copy(box.inbox[0]);
+    await b.sync();
+    await b.chat.send(A, { text: 'antwort' }); await a.sync(); await a.chat.send(B, { text: 'weiter' }); await b.sync();
+    await b.store.tx(async tx => { for (let i = 0; i < 50; i++) tx.put('mid', A + '|weg' + i, { at: 1 }, time - 200 * 86400000); tx.put('mid', A + '|neu', { at: 1 }); });
+    time += 2 * 86400000;
+    await b.sync();
+    const ids = (await b.store.list('mid')).map(x => x.id);
+    assert.ok(!ids.some(x => x.includes('|weg')) && ids.includes(A + '|neu') && ids.length === 4);
+    // Prüfsummen und ids weg (wie nach Monaten): der Server spielt die alte Nachricht zurück
+    await b.store.tx(async tx => { for (const s of ['seen', 'mid']) for (const x of await tx.list(s)) tx.del(s, x.id); });
+    box.inbox.push(Object.assign(old, { id: box.nextId++ }));
+    await b.sync();
+    assert.strictEqual((await b.texts(A)).filter(x => x === 'alt').length, 1);
+});
+t('Volle Geräteliste: eigene Entscheidungen lassen sich nicht hinausdrängen, Widerrufe gehen immer', async () => {
+    const { box, a, b } = await pair(), T = a.self.GChatTrust, idB = await b.id(), b2 = await second(box, B), id2 = await b2.id();
+    let n = await a.chat.safety(B);
+    await a.chat.verify(B, true, n.shown.filter(x => x === idB));
+    assert.strictEqual((await pinOf(a, B, id2)).st, 'new');
+    let fake = [];
+    box.view = (uid, act, out, x) => { if (act === 'devices' && uid === A && x.uid === B && fake.length) out.devices = fake; };
+    for (let i = 0; i < 4; i++) { fake = forged(32); await a.chat.learn(B); }
+    const rec = await a.store.get('pin', B);
+    assert.ok(Object.keys(rec.dev).length <= T.PIN_MAX);
+    assert.strictEqual(rec.dev[id2].how, 'user');
+    assert.ok(rec.verified && Object.values(rec.dev).filter(p => p.st === 'ok').length <= 1, 'keins davon bestätigt');
+    const victim = forged(1)[0];
+    await a.store.tx(tx => T.revoke(tx, { person: B, keys: [victim.ik_sig], now: Date.now(), self: { id: 'x' } }));
+    assert.strictEqual((await pinOf(a, B, victim.device)).st, 'no');
+    fake = [victim];
+    await code(() => a.chat.send(B, { text: 'x' }), 'TRUST');
+    await code(() => a.chat.verify(B, true, []), 'args');
+});
+t('Annehmen: ein unbrauchbarer zurückgehaltener Eintrag verhindert es nicht; Ungelesen zählt nur einmal', async () => {
+    const { box, a, b } = await pair();
+    await a.chat.verify(B, true, (await a.chat.safety(B)).shown);
+    const b2 = await second(box, B), id2 = await b2.id();
+    await a.chat.learn(B); await a.chat.markRead(B);
+    await b2.chat.send(A, { text: 'von zwei' });
+    await a.sync();
+    assert.deepStrictEqual(await a.chat.unread(), { [B]: 1 });
+    await a.store.tx(tx => a.self.GChatTrust.hold(tx, { person: B, device: id2, now: Date.now() }, { p: { t: 'msg', id: 'gut', text: 'gut' }, mid: 1 }));
+    await a.store.tx(tx => a.self.GChatTrust.hold(tx, { person: B, device: id2, now: Date.now() }, { p: { t: 'react', ref: 'gut', emoji: '🔥' }, mid: 2 }));
+    await a.store.tx(async tx => { await a.self.GChatTrust.release(tx, Date.now(), () => { throw new Error('kaputt'); }); });
+    await a.chat.decide(B, id2, true);
+    assert.deepStrictEqual((await a.texts(B)).slice(-2).sort(), ['gut', 'von zwei']);
+    assert.deepStrictEqual(await a.chat.unread(), { [B]: 1 });
+    // apply wirft bei jedem Eintrag: die Entscheidung steht trotzdem
+    const a2 = await second(box, A);
+    await a.chat.ownDevices();
+    await a.store.tx(tx => a.self.GChatTrust.hold(tx, { person: A, device: '0'.repeat(16), now: Date.now() }, { p: null, mid: 3 }));
+    await a.store.tx(async tx => { tx.put('pin', C, { v: 1, verified: false, dev: { ['1'.repeat(16)]: { st: 'ok' } } }); await a.self.GChatTrust.hold(tx, { person: C, device: '1'.repeat(16), now: Date.now() }, { p: {}, mid: 4 }); assert.strictEqual(await a.self.GChatTrust.release(tx, Date.now(), () => { throw new Error('kaputt'); }), 0); });
+    assert.ok(await a2.id());
+});
+t('Im Ausgang, dann wieder „offen“: bleibt sichtbar liegen und geht erst nach dem Annehmen hinaus; abgelehnt → weg', async () => {
+    const { box, a, b } = await pair(), idB = await b.id();
+    box.fail = (uid, act) => (act === 'send' ? F.err(500, '') : null);
+    await a.chat.send(B, { text: 'wartet' });
+    const b2 = await second(box, B);
+    await a.chat.verify(B, true, [await b2.id()]);
+    box.fail = null;
+    const n = sendsTo(box, A).length;
+    await a.chat.flush();
+    assert.strictEqual(sendsTo(box, A).length, n);
+    assert.deepStrictEqual((await a.chat.pending()).map(x => x.failed), ['TRUST']);
+    await a.chat.decide(B, idB, true);
+    await a.chat.flush(); await b.sync();
+    assert.ok((await b.texts(A)).includes('wartet'));
+    box.fail = (uid, act) => (act === 'send' ? F.err(500, '') : null);
+    await a.chat.send(B, { text: 'nie' });
+    await a.chat.decide(B, idB, false);
+    box.fail = null;
+    const before = sendsTo(box, A).filter(x => x === idB).length;
+    await a.chat.flush();
+    assert.strictEqual(sendsTo(box, A).filter(x => x === idB).length, before);
+});
+t('Nach klarer Absage (429) neue Nummer, ohne Antwort dieselbe', async () => {
+    const { box, a } = await pair(), seqs = () => box.calls.filter(x => x.a === 'send' && x.uid === A).slice(-2).map(x => x.b.seq);
+    for (const [f, equal] of [[F.err(429, 'rate'), false], ['lost', true], [F.err(502, ''), true]]) {
+        box.fail = (uid, act) => (act === 'send' ? f : null);
+        await a.chat.send(B, { text: 'n' });
+        box.fail = null;
+        await a.chat.flush();
+        const [x, y] = seqs();
+        assert.ok(equal ? x === y : y > x, JSON.stringify([x, y]));
+    }
+});
+t('Regeln fürs Zusammenführen zweier Vertrauensstände (Sicherung) und die Ziele für „hello“', async () => {
+    const { a } = await pair(), T = a.self.GChatTrust, [x, y] = forged(2), idx = x.device, idy = y.device;
+    const p = (d, st, how, at, more) => Object.assign({ ik_sig: d.ik_sig, ik_dh: d.ik_dh, st, how, at }, more), rec = (dev, verified) => ({ v: 1, verified: !!verified, dev });
+    const st = (l, s, id) => T.mergePin(l, s).dev[id].st;
+    assert.strictEqual(st(rec({ [idx]: p(x, 'no', 'rev', 5) }), rec({ [idx]: p(x, 'ok', 'tofu', 9) }), idx), 'no', 'alte Sicherung hebt keinen Widerruf auf');
+    assert.strictEqual(st(rec({ [idx]: p(x, 'ok', 'user', 9) }), rec({ [idx]: p(x, 'no', 'user', 5) }), idx), 'ok', 'spätere Entscheidung');
+    assert.strictEqual(st(rec({ [idx]: p(x, 'ok', 'cert', 9) }), rec({ [idx]: p(x, 'new', 'tofu', 5) }), idx), 'new', 'ohne Entscheidung der strengere');
+    assert.strictEqual(st(rec({ [idx]: p(x, 'ok', 'tofu', 1) }), rec({ [idx]: p(x, 'ok', 'tofu', 1, { ik_dh: y.ik_dh }) }), idx), 'no', 'widersprüchliche Schlüssel');
+    let m = T.mergePin(rec({ [idx]: p(x, 'ok', 'user', 1) }, true), rec({ [idy]: p(y, 'ok', 'tofu', 1) }));
+    assert.deepStrictEqual([m.verified, m.dev[idx].st, m.dev[idy].st], [true, 'ok', 'new']);
+    m = T.mergePin(rec({ [idx]: p(x, 'ok', 'user', 1) }, true), rec({ [idy]: p(y, 'ok', 'user', 1) }));
+    assert.strictEqual(m.verified, false, 'nie „verifiziert“ mit einem nicht verglichenen Gerät');
+    m = T.mergePin(rec({ [idx]: p(x, 'no', 'rev', 9) }), rec({ [idx]: p(x, 'ok', 'tofu', 1), [idy]: p(y, 'ok', 'cert', 2, { by: idx }) }));
+    assert.strictEqual(m.dev[idy].st, 'new', 'Zertifikat eines Widerrufenen');
+    const only = rec({ [idx]: p(x, 'ok', 'tofu', 1) }, true);
+    assert.deepStrictEqual(T.mergePin(undefined, only), only);
+    assert.deepStrictEqual(T.helloTargets({ [A]: rec({ [idx]: p(x, 'ok', 'user', 1), [idy]: p(y, 'ok', 'user', 1) }), [B]: rec({ [idy]: p(y, 'new', 'tofu', 1) }), [C]: null }, { me: A, device: idx }), [{ person: A, device: idy }]);
+});
+t('Netz (httpNet): Codes, Zusatzfelder, Antworten ohne JSON, multipart, Zeitgrenze', async () => {
+    const self = F.browser().load(), net = self.GChatCore.httpNet('gchatapi.php', () => 'tok');
+    let seen = null;
+    const answer = (status, body, type) => { self.fetchFn = async (url, o) => { seen = { url, o }; return new Response(body, { status, headers: { 'content-type': type || 'application/json' } }); }; };
+    const err = async (...x) => { answer(...x); try { await net.call('x&y', { a: 1 }); } catch (e) { return [e.status, e.code, e.retry, e.ver, e.seq]; } throw new Error('kein Fehler'); };
+    assert.deepStrictEqual(await err(409, '{"error":"x","code":"conflict","ver":0}'), [409, 'conflict', false, 0, undefined]);
+    assert.deepStrictEqual(await err(409, '{"error":"x","code":"rueckgespult","seq":7}'), [409, 'rueckgespult', false, undefined, 7]);
+    assert.strictEqual(seen.url, 'gchatapi.php?a=x%26y');
+    assert.ok(seen.o.headers['X-CSRF-Token'] === 'tok' && seen.o.credentials === 'same-origin' && seen.o.redirect === 'error' && seen.o.body === '{"a":1}');
+    assert.deepStrictEqual((await err(401, '{"error":"x"}')).slice(1, 3), ['locked', true]);
+    assert.deepStrictEqual((await err(400, '{"error":"x"}')).slice(1, 3), ['', false]);
+    assert.strictEqual((await err(404, '<html>nginx', 'text/html'))[2], true, 'nicht unsere Schnittstelle: später noch einmal');
+    assert.strictEqual((await err(200, '<html>', 'text/html'))[2], true);
+    assert.strictEqual((await err(413, '<html>', 'text/html'))[2], false);
+    answer(200, new Uint8Array([1, 2]), 'application/octet-stream');
+    assert.deepStrictEqual([...await net.bin('blob_get', {})], [1, 2]);
+    answer(200, '{}');
+    await net.call('album_put', { ct: new Uint8Array([9]), meta: { a: 1 }, n: 3 });
+    assert.ok(seen.o.body instanceof FormData && !seen.o.headers['Content-Type'] && seen.o.body.get('meta') === '{"a":1}' && seen.o.body.get('ct').size === 1);
+    self.fetchFn = async () => { throw new TypeError('offline'); };
+    await assert.rejects(net.call('x'), e => e.net && e.retry);
+});
+t('Einspielen in einen Browser mit Verlauf (nach „entfernt“): Verlauf bleibt, Raum-Schlüssel werden nie überschrieben, Pins strenger', async () => {
+    const { box, a, b } = await pair(), id = await a.id(), idB = await b.id(), P = a.self.GChatProto;
+    const saved = { [B]: await a.store.get('pin', B) };
+    await a.store.module.put('rc_read:7', { neu: 1 });
+    await a.chat.decide(B, idB, false);
+    delete box.devs[id]; box.gone.add(id);
+    await code(() => a.chat.poll(), 'removed');
+    const idDh = await P.newBackupPair('X25519'), idSig = await P.newBackupPair('Ed25519'), wrap = await crypto.webcrypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['wrapKey', 'unwrapKey']);
+    const load = async (k, alg, use) => { const iv = crypto.randomBytes(12); return crypto.webcrypto.subtle.unwrapKey('pkcs8', await crypto.webcrypto.subtle.wrapKey('pkcs8', k, wrap, { name: 'AES-GCM', iv }), wrap, { name: 'AES-GCM', iv }, { name: alg }, false, use); };
+    await a.chat.restore({ identity: { idDh: { pub: idDh.pub, priv: await load(idDh.priv, 'X25519', ['deriveBits']) }, idSig: { pub: idSig.pub, priv: await load(idSig.priv, 'Ed25519', ['sign']) } },
+        pins: saved, kv: { 'rc_read:7': { alt: 1 }, 'al_5': { g: 1 } }, backup: { head: 'x' } });
+    assert.ok((await a.texts(B)).includes('zurück'));
+    assert.deepStrictEqual([await a.store.module.get('rc_read:7'), await a.store.module.get('al_5')], [{ neu: 1 }, { g: 1 }]);
+    assert.strictEqual((await pinOf(a, B, idB)).st, 'no');
+    assert.deepStrictEqual((await a.store.get('dev', 'self')).backup, { head: 'x' });
 });
 
 // ---------------------------------------------------------------- Zertifikat-Vektor

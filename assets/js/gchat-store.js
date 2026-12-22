@@ -38,7 +38,7 @@
  *       Schlüssel aus store.keys nur in 'dev' und 'peer' und nur als { priv } ablegen (sonst gehen sie beim Umzug w → n verloren).
  *       In fn: kein Netz, kein store.tx, keine Module rufen; nach 60 s wird abgebrochen. Wirft fn oder fehlt ein await: nichts gespeichert.
  *   store.get/list wie oben, einzeln ohne Sperre · store.history(conv, limit?) · store.trust() · store.nextSeq()
- *   store.isSetUp() · store.setup({ dev, pins?, kv?, hello? }) (leert das Konto, neues Gerät) · store.instance() → Instanz-Kennung
+ *   store.isSetUp() · store.setup({ dev, pins?, kv?, hello?, keep? }) (leert das Konto bis auf keep, neues Gerät) · store.instance() → Instanz-Kennung
  *   store.exportKv() → { rc_read:…, al_… } · store.importBackup({ kv, pins }) (nur neue Namen) → { kv, pins } Anzahl
  *   store.dropDamaged(ablage) → Anzahl   nicht mehr lesbare Einträge entfernen (nur auf Wunsch der Person)
  *   store.module = { get, put, del, getKey, putKey, delKey }   → GnE2E.store
@@ -79,6 +79,7 @@
     const WAIT_MS = 60000;
     const LOADED = Date.now();   // Seite geladen = die Kennung war spätestens jetzt vom Server bestätigt (bfcache: bleibt alt, das ist gewollt)
     const KV_BACKUP = /^(rc_read:|al_)/;
+    const KEEP = ['msg', 'mid', 'lines', 'unread', 'readsent', 'seen', 'held', 'heldinfo'];   // darf ein neues Gerät desselben Kontos übernehmen
 
     const TEXT = {
         locked: 'Der verschlüsselte Chat ist gesperrt.',
@@ -772,10 +773,12 @@
              * legt dev, die Vertrauensliste und die gesicherten Namen an. Andere Tabs müssen danach neu öffnen.
              * @param {{dev:object, pins?:object, kv?:object, hello?:Array<{person:string, device:string}>}} data  pins/kv: { name: wert };
              *        hello: an diese Geräte „hello“ vormerken (nach einer eingespielten Sicherung)
+             *        keep: Ablagen, die bleiben (nur Verlauf und Merklisten, siehe KEEP – nie Schlüssel, Sitzungen, Ausgang, Modul-Speicher)
              */
             setup(data) {
                 const d = data || {};
-                if (!d.dev) return Promise.reject(fail('args'));
+                const keep = d.keep || [];
+                if (!d.dev || !Array.isArray(keep) || keep.some(x => !KEEP.includes(x))) return Promise.reject(fail('args'));
                 return lock('gchat:' + acct, async () => {
                     const rows = [['dev', 'self', d.dev], ['meta', 'keybox', { mode }], ['meta', 'trust', { t: C.hex(C.random(16)) }], ['meta', 'instance', { id: C.hex(C.random(16)) }]];
                     for (const [n, v] of Object.entries(d.kv || {})) { if (!KV_BACKUP.test(n)) throw fail('args'); rows.push(['kv', name(n), v]); }
@@ -785,7 +788,7 @@
                     const next = stampNew(), kekAt = (await keyOf('meta', 'kek')).join('|');
                     await txRun('readwrite', (s, result, abort, cb, ctl, cur) => {
                         s.getAllKeys(under([acct])).onsuccess = cb(found => {
-                            for (const key of found) if (key.join('|') !== kekAt) s.delete(key);
+                            for (const key of found) if (key.join('|') !== kekAt && !keep.includes(key[1])) s.delete(key);
                             for (const x of sealed) s.put(x.value, x.key);
                             renew(next)(ctl, cur);
                         });

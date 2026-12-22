@@ -123,10 +123,13 @@
                 else if ((info.warn[d.device] === 'cert' || info.warn[d.device] === 'added') && !warn[d.device]) warn[d.device] = info.warn[d.device];
             } else warn[d.device] = p.st;
         }
-        // zu viele gemerkte Geräte: nicht mehr gelistete (nie die abgelehnten) fallen weg, die ältesten zuerst
+        // zu viele gemerkte Geräte: nicht mehr gelistete fallen weg, zuerst unentschiedene, dann die ältesten. Nie Abgelehntes und nie, was die
+        // Person selbst entschieden hat: sonst könnte der Server beides mit erfundenen Geräten hinausdrängen
         const extra = Object.keys(rec.dev).length - PIN_MAX;
         if (extra > 0) {
-            const gone = Object.keys(rec.dev).filter(id => !seen.has(id) && rec.dev[id].st !== 'no').sort((a, b) => rec.dev[a].at - rec.dev[b].at).slice(0, extra);
+            const firm = p => p.st === 'no' || p.how === 'user', rank = p => (p.st === 'new' ? 0 : 1);
+            const gone = Object.keys(rec.dev).filter(id => !seen.has(id) && !firm(rec.dev[id]))
+                .sort((a, b) => rank(rec.dev[a]) - rank(rec.dev[b]) || rec.dev[a].at - rec.dev[b].at).slice(0, extra);
             for (const id of gone) { delete rec.dev[id]; delete info.ses2[id]; delete info.created[id]; }
         }
         info.warn = warn;
@@ -138,20 +141,21 @@
 
     // ---------------------------------------------------------------- Entscheidungen der Person
     /** was ein abgelehntes Gerät bestätigt hat, wartet wieder auf eine Entscheidung (auch weiter in der Kette) */
-    function distrust(rec, id) {
+    function distrust(rec, id, now) {
         for (const [k, q] of Object.entries(rec.dev)) {
-            if (q.how === 'cert' && q.by === id && q.st === 'ok') { q.st = 'new'; q.how = 'user'; distrust(rec, k); }
+            if (q.how === 'cert' && q.by === id && q.st === 'ok') { q.st = 'new'; q.how = 'user'; if (now) q.at = now; distrust(rec, k, now); }
         }
     }
     /** on: annehmen („Annehmen“, „Das bin ich“), sonst ablehnen. War das Gerät abgelehnt, bekommt es danach ein „hello“ */
     async function decide(t, ctx) {
-        const { me, person, device, on } = ctx, rec = await t.get('pin', person), p = pinOf(rec, device);
+        const { me, person, device, on, now } = ctx, rec = await t.get('pin', person), p = pinOf(rec, device);
         if (!p) throw new C.GcError('Gerät nicht gefunden.', 'device');
         const was = p.st, info = (await t.get('info', person)) || emptyInfo();
         p.st = on ? 'ok' : 'no';
         p.how = 'user';
+        if (now) p.at = now;   // die spätere Entscheidung zählt, wenn zwei Stände zusammenkommen (mergePin)
         if (on) delete info.warn[device];
-        else { info.warn[device] = 'no'; distrust(rec, device); }
+        else { info.warn[device] = 'no'; distrust(rec, device, now); }
         // angenommen, aber die (neue) Sicherheitsnummer ist noch nicht verglichen
         if (on && person !== me && was !== 'ok' && rec.verified) { rec.verified = false; info.changed = true; info.why = ''; }
         t.put('pin', person, rec);
@@ -160,17 +164,19 @@
     }
     /**
      * Sicherheitsnummer verglichen: gilt genau für die Geräte, die dabei angezeigt wurden (ctx.shown) – alle anderen warten wieder auf eine
-     * Entscheidung. on = false: Haken entfernen.
+     * Entscheidung. on = false: Haken entfernen. Ohne angezeigte Geräte gibt es nichts zu bestätigen.
      */
     async function verify(t, ctx) {
-        const { person, on, shown } = ctx, rec = (await t.get('pin', person)) || emptyPin(), info = (await t.get('info', person)) || emptyInfo();
+        const { person, on, shown, now } = ctx;
+        if (on && !(Array.isArray(shown) && shown.length)) throw new C.GcError('Ohne Sicherheitsnummer gibt es nichts zu bestätigen.', 'args');
+        const rec = (await t.get('pin', person)) || emptyPin(), info = (await t.get('info', person)) || emptyInfo();
         rec.verified = !!on;
         info.changed = false;
         info.why = '';
         if (on) {
             for (const [id, p] of Object.entries(rec.dev)) {
-                if ((shown || []).includes(id)) { if (p.st === 'new') { p.st = 'ok'; p.how = 'user'; delete info.warn[id]; } }
-                else if (p.st === 'ok') { p.st = 'new'; p.how = 'user'; info.warn[id] = 'new'; }
+                if (shown.includes(id)) { if (p.st === 'new') { p.st = 'ok'; p.how = 'user'; if (now) p.at = now; delete info.warn[id]; } }
+                else if (p.st === 'ok') { p.st = 'new'; p.how = 'user'; if (now) p.at = now; info.warn[id] = 'new'; }
             }
         }
         t.put('pin', person, rec);
@@ -179,13 +185,15 @@
     /** „devrev“ eines bestätigten Geräts der Person: diese Geräte nicht mehr beliefern (nimmt nur Vertrauen weg) */
     async function revoke(t, ctx) {
         const { person, keys, now, self } = ctx, rec = (await t.get('pin', person)) || emptyPin();
-        let changed = false;
+        let changed = false, unseen = Object.values(rec.dev).filter(p => p.how === 'rev' && !p.ik_dh).length;
         for (const k of (Array.isArray(keys) ? keys : []).slice(0, REV_MAX)) {
             if (!key32(k)) continue;
             const id = await P.deviceId(k), p = pinOf(rec, id);
-            if (id === self.id || (p && p.st === 'no') || (!p && Object.keys(rec.dev).length >= PIN_MAX)) continue;
-            rec.dev[id] = Object.assign(p || { ik_sig: k, ik_dh: '', at: now }, { st: 'no', how: 'rev' });
-            distrust(rec, id);
+            // eigene Grenze für nie gesehene Geräte: eine mit erfundenen Geräten gefüllte Liste darf keinen Widerruf verhindern
+            if (id === self.id || (p && p.st === 'no') || (!p && unseen >= PIN_MAX)) continue;
+            if (!p) unseen++;
+            rec.dev[id] = Object.assign(p || { ik_sig: k, ik_dh: '' }, { st: 'no', how: 'rev', at: now });
+            distrust(rec, id, now);
             changed = true;
         }
         if (changed) t.put('pin', person, rec);
@@ -236,7 +244,8 @@
     }
     /**
      * In derselben Änderung wie eine Entscheidung rufen: Zurückgehaltenes jetzt bestätigter Geräte an apply(t, { person, device }, eintrag)
-     * geben, das abgelehnter Geräte verwerfen, Altes (30 Tage) auch. → Zahl der freigegebenen
+     * geben, das abgelehnter Geräte verwerfen, Altes (30 Tage) auch. → Zahl der freigegebenen. Ein einzelner unbrauchbarer Eintrag darf die
+     * Entscheidung nie verhindern: apply schreibt erst, wenn alles geprüft ist, sein Fehler zählt nur für diesen Eintrag (außer: Speicher).
      */
     async function release(t, now, apply) {
         let n = 0;
@@ -244,11 +253,54 @@
             const i = id.lastIndexOf('|'), person = id.slice(0, i), device = id.slice(i + 1), p = pinOf(await t.get('pin', person), device);
             const items = (await t.list('held', person + '|')).filter(x => x.id.startsWith(id + '|'));
             if (p && p.st === 'ok') {
-                for (const x of items) if (now - x.value.at < HELD_MS) { await apply(t, { person, device }, x.value); n++; }
+                for (const x of items) {
+                    if (now - x.value.at >= HELD_MS) continue;
+                    try { await apply(t, { person, device }, x.value); n++; } catch (e) { if (e && e.retry) throw e; }
+                }
                 await dropHeld(t, id);
             } else if ((p && p.st === 'no') || items.every(x => now - x.value.at >= HELD_MS)) await dropHeld(t, id);
         }
         return n;
+    }
+
+    // ---------------------------------------------------------------- Sicherung und Kopplung (B6, B8)
+    /** bestätigte Geräte einer Vertrauensliste { Person: pin } → [{ person, device }]; self = { me, device } wird ausgelassen */
+    function helloTargets(pins, self) {
+        const out = [], s = self || {};
+        for (const [person, rec] of Object.entries(pins || {})) {
+            for (const device of Object.keys((rec && rec.dev) || {})) {
+                const p = pinOf(rec, device);
+                if (p && p.st === 'ok' && p.ik_dh && !(person === s.me && device === s.device)) out.push({ person, device });
+            }
+        }
+        return out;
+    }
+    /**
+     * Zwei Stände derselben Person zusammenführen (eingespielte Sicherung, gleichzeitige Änderung), nie großzügiger als einer davon:
+     * je Gerät zählt die spätere eigene Entscheidung (auch ein Widerruf), ohne eine solche der strengere Stand. „verifiziert“ bleibt nur, wenn
+     * alle bestätigten Geräte auf einer verglichenen Seite schon bestätigt waren; nur gemerkte („tofu“) warten dann auf eine Entscheidung.
+     */
+    function mergePin(local, saved) {
+        const sides = [local, saved].filter(x => x && x.dev), out = emptyPin(), firm = p => p.how === 'user' || p.how === 'rev', strict = { no: 2, new: 1, ok: 0 };
+        for (const id of new Set(sides.flatMap(x => Object.keys(x.dev)))) {
+            const [a, b] = sides.map(x => pinOf(x, id)).filter(p => p && key32(p.ik_sig) && own(strict, p.st));
+            if (!a) continue;
+            let p = a;
+            if (b) {
+                if (!same(a.ik_sig, b.ik_sig) || (a.ik_dh && b.ik_dh && !same(a.ik_dh, b.ik_dh))) p = Object.assign({}, a, { st: 'no', how: 'rev' });
+                else if (firm(a) !== firm(b)) p = firm(a) ? a : b;
+                else if (firm(a) && a.at !== b.at) p = b.at > a.at ? b : a;
+                else if (strict[b.st] > strict[a.st]) p = b;
+            }
+            out.dev[id] = Object.assign({}, p, { ik_dh: p.ik_dh || (b && b.ik_dh) || a.ik_dh || '' });
+        }
+        for (const [id, p] of Object.entries(out.dev)) if (p.st === 'no') distrust(out, id);
+        const checked = sides.filter(x => x.verified), known = id => checked.some(x => (pinOf(x, id) || {}).st === 'ok');
+        if (checked.length) {
+            for (const [id, p] of Object.entries(out.dev)) if (p.st === 'ok' && p.how === 'tofu' && !known(id)) p.st = 'new';
+            out.verified = Object.entries(out.dev).every(([id, p]) => p.st !== 'ok' || known(id));
+        }
+        return out;
     }
 
     // ---------------------------------------------------------------- Lesen
@@ -288,6 +340,6 @@
 
     return {
         LIST_MAX, PIN_MAX, HELD_MAX, HELD_BYTES, HELD_DEVS, HELD_MS, pinOf, certData, makeCert, verifyCert,
-        assess, decide, verify, revoke, dismiss, mark, hold, release, notices, gate, safety,
+        helloTargets, mergePin, assess, decide, verify, revoke, dismiss, mark, hold, release, notices, gate, safety,
     };
 }));
