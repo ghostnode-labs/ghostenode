@@ -9,6 +9,8 @@
  *   invite/remove {album, vrc_id} · accept/decline {album} (Einladung) · leave {album} · delete {album}
  *   put {album, pid, kid, epoch, dev, ct(b64 Chiffretext), meta(b64 Chiffretext)} · photos {album, before} → {items, more, next} · photo {album, photo} · get {album, photo} → Chiffretext (binär)
  *   photo_delete {album, photo} · report {album, photo, plain(b64), ts, rsig, ik_sig?, reason, unverified?} → {verified, unverified} (nicht bestätigt: kein Bild gespeichert) · reports {album} → {items:[{…, verified, unverified, notice, image, gone}]} · report_image {id} → geprüftes Bild · report_resolve {id, do}
+ *   upgrade {album, confirm} (auch GhostID-Konten ohne VRChat zulassen). Apps ab Album-Format 2b schicken mv:2 in jeder Anfrage (create: neues Album mit mv 2);
+ *   ohne mv:2 fehlen mv-2-Alben in „list“ und jede Aktion darauf wird abgelehnt.
  * Logik: inc/modules/albums.php.
  */
 require_once __DIR__ . '/inc/core/jsonguard.php'; json_guard();
@@ -26,7 +28,7 @@ $in = json_decode((string)file_get_contents('php://input', false, null, 0, $max)
 if (!is_array($in)) $out(['error' => 'JSON erwartet.'], 400);
 try {
     $who = nc_who($in);
-    $r = al_action($who, $a, $in);
+    $r = al_app_action($who, $a, $in);
     if (isset($r['__bin'])) { [$mime, $bin] = $r['__bin']; json_guard_clean(); header('Content-Type: ' . $mime); header('Content-Length: ' . strlen($bin)); echo $bin; exit; }
     $out($r);
 } catch (NxError | NcError $e) {
