@@ -374,6 +374,7 @@ auth_clear_fails(); auth_account_clear((string)$cat['username']);
 file_put_contents($tmp . '/cfg.json', json_encode($cfg));
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
+    . ' $GLOBALS["__news_mail"] = function ($to, $subj) { file_put_contents(' . var_export($tmp . '/mail.log', true) . ', $to . "\\n", FILE_APPEND); return true; };'
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); $_SESSION["auth"]["factors"] = ["password"]; echo "ok"; exit; }'
     . ' $f = ltrim($u, "/"); if (!in_array($f, ["webauthn.php", "admin.php"], true)) { http_response_code(404); exit; }'
@@ -501,6 +502,154 @@ try {
     auth_clear_fails(); auth_account_clear((string)$eve['username']);
     $r = req('/admin.php', $jar, ['tab' => 'account', 'action' => 'wa_delete', 'id' => $kid, 'confirm' => 'Test-Passwort-123!'], ['Origin: ' . $HO]);
     t(webauthn_get((int)$eve['id'], $kid) === null && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Passkey entfernt' AND level = 'security'")->fetchColumn() === 1, 'HTTP: Löschen mit Passwort → entfernt + protokolliert');
+    // ================================================================ 5. Wiederherstellungscodes je Konto (auch nur mit Passkey)
+    auth_clear_fails();
+    $pwd = 'Test-Passwort-123!';
+    $ivy = $mk('ivy'); $iid = (int)$ivy['id'];
+    $db->prepare('UPDATE users SET email = ? WHERE id = ?')->execute(['ivy@example.test', $iid]);
+    $count = fn(string $action) => (int)$db->query('SELECT COUNT(*) FROM audit_log WHERE action = ' . $db->quote($action) . ' AND user_id = ' . $iid)->fetchColumn();
+    $jI = $tmp . '/jar_ivy'; req('/__testlogin/' . $iid, $jI);
+    $addKey = function (TestAuth $a, string $jar, array $confirm) use ($wa, $HO) {
+        $r = $wa('reg_options', $confirm, $jar);
+        return $wa('reg_finish', ['credential' => mkreg($a, 'localhost', pk_b64u_dec($r['json']['options']['challenge']), $HO, ['be' => true, 'transports' => ['internal']]), 'name' => 'Handy'], $jar);
+    };
+    t(recovery_left($iid) === 0, 'vor dem ersten Faktor: keine Codes');
+    $I = new TestAuth(-7);
+    $r = $addKey($I, $jI, ['confirm' => $pwd]);
+    $codes = (array)($r['json']['codes'] ?? []);
+    t(count($codes) === 8 && count(array_unique($codes)) === 8 && preg_match('/^[a-z2-9]{4}-[a-z2-9]{4}$/', $codes[0] ?? '') && recovery_left($iid) === 8, 'erster Passkey: 8 Codes einmalig in der Antwort');
+    $stored = recovery_stored($iid);
+    t(!str_contains($stored, str_replace('-', '', $codes[0])) && !str_contains($stored, $codes[0]) && str_contains($stored, hash('sha256', str_replace('-', '', $codes[0]))), 'gespeichert nur als Prüfsumme');
+    $sess = $tmp . '/jar_ivy_s'; req('/__testlogin/' . $iid, $sess);
+    // zweiter Passkey (mit Passwort bestätigt) → keine neuen Codes
+    $I2 = new TestAuth(-8);
+    $r = $addKey($I2, $jI, ['confirm' => $pwd]);
+    t(!empty($r['json']['ok']) && !isset($r['json']['codes']) && recovery_stored($iid) === $stored, 'weiterer Passkey: keine neuen Codes, alte bleiben');
+
+    $login = function (string $name, string $jar) use ($HO, $pwd) {
+        @unlink($jar);
+        return req('/admin.php', $jar, ['username' => $name, 'password' => $pwd, 'login' => '1', 'next' => 'admin.php'], ['Origin: ' . $HO], false);
+    };
+    $step = fn(string $jar, string $code) => req('/admin.php', $jar, ['code' => $code, 'totp_login' => '1', 'next' => 'admin.php'], ['Origin: ' . $HO]);
+    $in = fn(string $jar) => str_contains(req('/admin.php?tab=account', $jar)['body'], 'id="passkeys"');
+
+    // Code allein (ohne ersten Schritt) meldet nie an
+    $j0 = $tmp . '/jar_iv0'; @unlink($j0);
+    $r = req('/admin.php', $j0, ['username' => $ivy['username'], 'code' => $codes[7], 'totp_login' => '1'], ['Origin: ' . $HO], false);
+    t(!$in($j0) && recovery_left($iid) === 8, 'Code ohne Passwort: keine Anmeldung, Code unverbraucht');
+    $j1 = $tmp . '/jar_iv1';
+    t($login((string)$ivy['username'], $j1)['code'] === 302, 'nur Passkey: Passwort → zweiter Schritt');
+    $p = req('/admin.php', $j1)['body'];
+    t(str_contains($p, 'name="code"') && str_contains($p, 'data-wa-login="second"') && str_contains($p, 'placeholder="abcd-efgh"') && str_contains($p, 'inputmode="text"'), 'zweiter Schritt: Passkey-Knopf und Feld für den Wiederherstellungscode');
+    $r = $step($j1, '123456');
+    t(str_contains($r['body'], 'Das ist kein gültiger Code.') && !str_contains($r['body'], 'schon bestätigt'), '6 Ziffern ohne App: ungültig');
+    $r = $step($j1, 'aaaa-aaaa');
+    t(str_contains($r['body'], 'Der Code stimmt nicht') && $count('2FA-Code falsch') === 1, 'falscher Code: abgelehnt und gezählt');
+    $r = $step($j1, strtoupper($codes[0]));
+    t($r['code'] === 302 && $in($j1) && recovery_left($iid) === 7, 'Passwort + Code → angemeldet, Code verbraucht (Groß/klein egal)');
+    t($count('Wiederherstellungscode benutzt') === 1, 'Audit beim Einlösen');
+    require_once $root . '/inc/modules/inbox.php';
+    [$T, $C, $V] = inbox_store($iid);
+    $st = $db->prepare("SELECT COUNT(*) FROM $T WHERE $C = ?"); $st->execute([$V]);
+    $inboxN = (int)$st->fetchColumn(); $st->closeCursor();
+    t($inboxN === 1 && str_contains((string)@file_get_contents($tmp . '/mail.log'), 'ivy@example.test'), 'Benachrichtigung: Postfach und E-Mail');
+    $login((string)$ivy['username'], $j1);
+    $r = $step($j1, $codes[0]);
+    t(str_contains($r['body'], 'Der Code stimmt nicht') && !$in($j1) && recovery_left($iid) === 7, 'derselbe Code ein zweites Mal: abgelehnt');
+    // Bremse: 5 Fehlversuche beenden die offene Anmeldung
+    auth_clear_fails(); auth_account_clear((string)$ivy['username']);
+    $login((string)$ivy['username'], $j1);
+    for ($i = 0; $i < 5; $i++) { $r = $step($j1, 'zzzz-zzz' . $i); auth_clear_fails(); auth_account_clear((string)$ivy['username']); }
+    t($r['code'] === 302 && str_contains(urldecode($r['head']), 'Zu viele falsche Codes'), 'Bremse: nach 5 falschen Codes neu anmelden');
+    $login((string)$ivy['username'], $j1);
+    for ($i = 0; $i < 5; $i++) auth_account_fail((string)$ivy['username'], $ivy);
+    if (auth_account_wait((string)$ivy['username']) > 0) t(str_contains($step($j1, $codes[1])['body'], 'Zu viele Fehlversuche') && recovery_left($iid) === 7, 'Bremse je Konto: auch ein richtiger Code wird nicht geprüft');
+    auth_clear_fails(); auth_account_clear((string)$ivy['username']);
+
+    // gleichzeitig: zwei offene Anmeldungen, derselbe Code
+    $pa = $tmp . '/jar_pa'; $pb = $tmp . '/jar_pb';
+    $login((string)$ivy['username'], $pa); $login((string)$ivy['username'], $pb);
+    $mh = curl_multi_init(); $hs = [];
+    foreach ([$pa, $pb] as $jar2) {
+        $ch = curl_init($HO . '/admin.php');
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_POST => true, CURLOPT_COOKIEFILE => $jar2, CURLOPT_COOKIEJAR => $jar2,
+            CURLOPT_POSTFIELDS => http_build_query(['code' => $codes[1], 'totp_login' => '1', 'next' => 'admin.php']),
+            CURLOPT_HTTPHEADER => array_merge(['Origin: ' . $HO], test_csrf_hdr($jar2)), CURLOPT_RESOLVE => ['localhost:' . $port . ':127.0.0.1']]);
+        curl_multi_add_handle($mh, $ch); $hs[] = $ch;
+    }
+    do { curl_multi_exec($mh, $run); curl_multi_select($mh, 0.1); } while ($run);
+    $codesHttp = array_map(fn($h) => (int)curl_getinfo($h, CURLINFO_HTTP_CODE), $hs);
+    foreach ($hs as $h) { curl_multi_remove_handle($mh, $h); curl_close($h); }
+    curl_multi_close($mh);
+    sort($codesHttp);
+    t($codesHttp === [200, 302] && recovery_left($iid) === 6, 'gleichzeitig über HTTP: derselbe Code meldet genau einmal an (' . implode('/', $codesHttp) . ')');
+    // gleichzeitig: 10 Prozesse, derselbe bzw. verschiedene Codes
+    $worker = $tmp . '/worker.php';
+    file_put_contents($worker, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c;'
+        . ' require ' . var_export($root . '/inc/core/pages.php', true) . '; site_db(); while (microtime(true) < (float)$argv[1]) usleep(1000); echo recovery_redeem((int)$argv[2], $argv[3]) ? "1" : "0";');
+    $race = function (array $list) use ($worker, $iid): string {
+        $go = microtime(true) + 2.0; $ps = []; $out = '';
+        foreach ($list as $c) { $pr = proc_open([PHP_BINARY, $worker, (string)$go, (string)$iid, $c], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp); $ps[] = [$pr, $pp]; }
+        foreach ($ps as [$pr, $pp]) { $o = stream_get_contents($pp[1]); $e = stream_get_contents($pp[2]); proc_close($pr); $out .= $o === '1' || $o === '0' ? $o : 'x(' . trim($o . $e) . ')'; }
+        return $out;
+    };
+    $res = $race(array_fill(0, 10, $codes[2]));
+    t(substr_count($res, '1') === 1 && substr_count($res, '0') === 9 && recovery_left($iid) === 5, '10 Prozesse, ein Code: genau einmal (' . $res . ')');
+    $res = $race(array_slice($codes, 3, 5));
+    t($res === '11111' && recovery_left($iid) === 0, '5 Prozesse, 5 Codes: alle gelten, keiner geht verloren oder kommt zurück (' . $res . ')');
+
+    // Mein Konto: Hinweis, Erstellen, Neu erzeugen, Warnung (Bestandskonto mit Passkey ohne Codes)
+    $acct = fn() => req('/admin.php?tab=account', $sess)['body'];
+    $db->prepare("UPDATE users SET totp_recovery = '[]' WHERE id = ?")->execute([$iid]);
+    // Sitzung mit zweitem Faktor
+    $jS = $tmp . '/jar_ivy_2fa'; $login((string)$ivy['username'], $jS);
+    $r = $wa('login_options', ['mode' => 'second'], $jS);
+    $wa('login_finish', ['mode' => 'second', 'credential' => mkget($I, 'localhost', pk_b64u_dec($r['json']['options']['challenge']), $HO)], $jS);
+    $sess = $jS;
+    $b = $acct();
+    t(str_contains($b, 'id="notfallcodes"') && str_contains($b, 'Notfall-Codes erstellen') && str_contains($b, 'noch keine Notfall-Codes'), 'Bestandskonto mit Passkey ohne Codes: Hinweis und Knopf');
+    $make = fn(string $pw) => req('/admin.php', $sess, ['tab' => 'account', 'action' => 'totp_recovery', 'current' => $pw, 'wa_ok' => ''], ['Origin: ' . $HO]);
+    $r = $make('falsch');
+    t(recovery_left($iid) === 0 && str_contains(urldecode($r['head']), 'Passwort ist falsch') && $count('Wiederherstellungscodes: Bestätigung falsch') === 1, 'Erstellen mit falschem Passwort: abgelehnt');
+    auth_clear_fails(); auth_account_clear((string)$ivy['username']);
+    $r = $make('');
+    t(recovery_left($iid) === 0, 'Erstellen ohne Bestätigung: abgelehnt');
+    auth_clear_fails(); auth_account_clear((string)$ivy['username']);
+    $r = $make($pwd);
+    t(str_contains($r['head'], 'totp=codes#notfallcodes') && recovery_left($iid) === 8, 'Erstellen mit Passwort: 8 Codes');
+    $b = req('/admin.php?tab=account&totp=codes', $sess)['body'];
+    preg_match_all('/<code>([a-z2-9]{4}-[a-z2-9]{4})<\/code>/', $b, $m);
+    t(count($m[1]) === 8 && str_contains($b, 'download="ghostnode-wiederherstellungscodes.txt"') && str_contains($b, 'data-copy-text=') && str_contains($b, 'Ich habe die Codes gesichert'), 'einmalige Anzeige: kopieren, herunterladen, Häkchen');
+    $old = $m[1];
+    t(!str_contains(req('/admin.php?tab=account&totp=codes', $sess)['body'], $old[0]), '… danach nie wieder');
+    $make($pwd);
+    t(recovery_left($iid) === 8 && !recovery_redeem($iid, $old[0]) && recovery_left($iid) === 8, 'neu erzeugen macht alte ungültig');
+    $db->prepare('UPDATE users SET totp_recovery = ? WHERE id = ?')->execute([json_encode(array_slice(recovery_list(recovery_stored($iid)), 0, 2)), $iid]);
+    t(str_contains($acct(), 'Nur noch 2 von 8 Codes'), 'Warnung bei 2 oder weniger');
+
+    // App dazu und wieder weg: Codes bleiben; letzter Faktor weg: Codes weg
+    $keep = recovery_stored($iid);
+    $sc = totp_new_secret();
+    t(totp_enable($iid, $sc, true) === [] && recovery_stored($iid) === $keep, 'App zusätzlich einrichten: vorhandene Codes bleiben');
+    totp_disable($iid);
+    t(recovery_stored($iid) === $keep, 'App ausschalten, Passkey bleibt: Codes bleiben');
+    foreach (webauthn_list($iid) as $k) webauthn_delete(user_load($iid), (int)$k['id']);
+    t(recovery_left($iid) === 0, 'letzter Faktor entfernt: Codes gelöscht');
+    totp_enable($iid, $sc); totp_disable($iid);
+    t(recovery_left($iid) === 0, 'nur App, ausgeschaltet: Codes gelöscht (wie bisher)');
+    totp_enable($iid, $sc);
+    t(recovery_left($iid) === 8, 'App als erster Faktor: 8 Codes (wie bisher)');
+    totp_disable($iid);
+    // Konto ohne Passwort (Discord/Telegram): erster Schritt extern + Code, nie der Code allein
+    $webI = new TestAuth(-7); $_SERVER['HTTP_HOST'] = 'localhost:' . $port;
+    $o = webauthn_reg_options(user_load($iid)); webauthn_reg_finish(user_load($iid), mkreg($webI, 'localhost', pk_b64u_dec($o['challenge']), $HO), 'K');
+    $_SERVER['HTTP_HOST'] = 'ghostnode.test';
+    $ext = recovery_issue($iid);
+    $db->prepare('UPDATE users SET pw_set = 0 WHERE id = ?')->execute([$iid]);
+    $_SESSION['auth_pending'] = ['uid' => $iid, 'remember' => false, 't' => time(), 'tries' => 0, 'done' => ['discord'], 'rec' => false];
+    t(totp_check_login(user_load($iid), $ext[0]) === 'recovery' && auth_pending_add('recovery')[1], 'ohne Passwort: externe Anmeldung + Code genügt (wie mit der App)');
+    unset($_SESSION['auth_pending']);
+    auth_clear_fails(); auth_account_clear((string)$ivy['username']);
 } finally {
     proc_terminate($proc);
 }
