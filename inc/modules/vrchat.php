@@ -627,6 +627,7 @@ function vrc_save_account(int $uid, array $user, array $cookies): void {
     // zugeordnet, bevor vrc_last_<Konto> überschrieben wird – sonst wäre „VRChat-Konto wechseln, dann trennen“ eine Bann-Umgehung
     foreach (array_unique([strtolower($prev), strtolower(setting('vrc_last_' . $uid))]) as $old) if ($old !== '' && $old !== strtolower($vid)) vrc_link_history_note($uid, $old);
     set_setting('vrc_last_' . $uid, $vid);
+    if (strtolower($prev) !== strtolower($vid)) vrc_consent_changed($uid);
     // Verkaufsrecht (marktverkauf.php): die Anmelde-Antwort ist /auth/user – Abzeichen gleich mitnehmen, kein zusätzlicher Aufruf
     if (is_array($user['badges'] ?? null)) { try { require_once __DIR__ . '/marktverkauf.php'; msl_record($uid, $vid, $user); } catch (Throwable $e) { error_log('msl_record: ' . $e->getMessage()); } }
 }
@@ -688,6 +689,11 @@ function vrc_disconnect(int $uid, bool $remote = true): void {
     vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]);
     msl_forget($uid);   // Verkaufsrecht hängt am verbundenen Konto
     if ($a) vrc_nexus_revoke_gn($uid, (string)$a['vrc_id']);   // über GhostID verbundene Nexus-Geräte dieses VRChat-Kontos sind damit ungültig
+    vrc_consent_changed($uid);
+}
+/** GhostCommunity-Einwilligungen gelten nur für die Kennung, unter der sie gegeben wurden (gcprivacy.php) – nach Verbinden/Trennen/Wechseln beenden. Darf nie stoppen. */
+function vrc_consent_changed(int $uid): void {
+    try { require_once __DIR__ . '/gcprivacy.php'; gp_identity_changed($uid); } catch (Throwable $e) { error_log('vrc_consent_changed: ' . $e->getMessage()); }
 }
 
 /** Verkaufsrecht (inc/modules/marktverkauf.php) nach jedem Trennen/Löschen der VRChat-Verbindung: Abzeichen-Zeile weg, Rolle + Angebote angleichen. Darf nie stoppen. */

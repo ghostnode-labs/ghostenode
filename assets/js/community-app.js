@@ -7,13 +7,23 @@
     var live = document.getElementById('gcLive');
     var me = null;
     function say(t) { if (live) live.textContent = t || ''; }
-    function api(act, data) {
+    function send(act, data) {
         var fd = new FormData();
         fd.append('act', act);
-        Object.keys(data || {}).forEach(function (k) { var v = data[k]; fd.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v)); });
-        return fetch('community.php', { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        Object.keys(data || {}).forEach(function (k) { var v = data[k]; if (v instanceof Blob) fd.append(k, v, 'blob'); else fd.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v)); });
+        return fetch('community.php', { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    }
+    function api(act, data) {
+        return send(act, data)
             .then(function (r) { return r.json().catch(function () { return { error: r.status === 403 ? 'Kein Zugriff – bitte neu anmelden.' : 'Serverfehler.' }; }); })
             .then(function (j) { if (j && j.error) throw new Error(j.error); if (j && j.msg) say(j.msg); return j || {}; });
+    }
+    // Binärantwort (gchooks.php „__bin“) als ArrayBuffer; Fehler kommen als JSON
+    function bin(act, data) {
+        return send(act, data).then(function (r) {
+            if (r.ok && !/json/.test(r.headers.get('Content-Type') || '')) return r.arrayBuffer();
+            return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.error || 'Serverfehler.'); });
+        });
     }
     function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = String(text); return n; }
     function btn(text, fn, cls) {
@@ -26,6 +36,8 @@
     function fail(id, e) { fill(id, [el('p', 'gc-err', '⚠ ' + e.message)]); }
     function when(ts) { try { return new Date(ts * 1000).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return ''; } }
     function empty(t) { return el('p', 'muted', t); }
+    window.GcApp = { api: api, bin: bin, el: el, btn: btn, say: say, when: when, empty: empty };   // für die Ansichten der Pakete (inc/views/gc, gchooks.php)
+    if (!document.querySelector('.gc-pane')) return;
     function who(id, name) {
         var a = el('button', 'gc-who', name || id); a.type = 'button';
         a.addEventListener('click', function () {
