@@ -1,5 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
+require_once __DIR__ . '/uiicons.php';
+
 /**
  * Seitenbilder (Besitzerin 2026-12-22): jede Seite und jeder Dienst hat ein eigenes Bild statt eines Emojis.
  * Dateien: assets/img/pages/<name>.svg (Generator tools/build-page-icons.php). Hier nur die Zuordnung Schlüssel → Bild.
