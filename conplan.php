@@ -839,7 +839,7 @@ function con_donut(array $parts, float $total): string {
                 <thead><tr><th>Con</th><th>Datum</th><th>Tage</th><th class="t-money">Budget</th><th class="t-money">Kosten</th><th class="t-money">Differenz</th><th>Größter Posten</th></tr></thead>
                 <tbody>
                     <?php foreach (array_reverse($rows) as $x): $c = $x['c']; $xr = $x['r']; $top = $xr['my_by_cat'] ? array_keys($xr['my_by_cat'], max($xr['my_by_cat']))[0] : null; ?>
-                        <tr><td><a href="conplan.php?c=<?php echo e(urlencode($c['id'])); ?>"><?php echo gn_sym((string)$c['icon']) . ' ' . e($c['name']); ?></a> <small class="muted"><?php echo e(CON_STATUS[$c['status']][0]); ?></small></td>
+                        <tr><td><a href="conplan.php?c=<?php echo e(urlencode($c['id'])); ?>"><?php echo gn_sym((string)$c['icon']) . ' ' . e($c['name']); ?></a> <small class="muted"><?php echo gn_sym(CON_STATUS[$c['status']][0]); ?></small></td>
                             <td><?php echo $c['start'] ? e(date('d.m.Y', strtotime($c['start']))) : '–'; ?></td><td><?php echo $xr['days']['days'] ?: '–'; ?></td>
                             <td class="t-money"><?php echo con_money($xr['budget']); ?></td><td class="t-money"><?php echo con_money($xr['my']); ?></td>
                             <td class="t-money <?php echo $xr['rest'] < 0 ? 'neg' : 'pos'; ?>"><?php echo con_money($xr['rest']); ?></td>

@@ -291,7 +291,7 @@ function rz_set_card(string $d, string $b): string {
     } else $count = count($set['items']) . ' Regeln';
     $when = $set['version'] ? 'zuletzt ' . e($set['user_name'] !== '' ? $set['user_name'] : '–') . ', ' . e(date('d.m.Y H:i', $set['created'])) : 'noch nichts gespeichert – es gilt die Vorgabe';
     $id = 'rz-' . $b . '-' . $d;
-    return '<div class="panel sz-m rz-set" id="' . e($id) . '"><div class="panel-title"><span>// ' . e($ic . ' ' . $nm . ($b === 'sfw' ? ($d === 'allgemein' ? '' : ' – Ergänzung') : ' · ' . RZ_BEREICHE[$b])) . '</span><span class="muted small">' . e($sub) . '</span></div>'
+    return '<div class="panel sz-m rz-set" id="' . e($id) . '"><div class="panel-title"><span>// ' . gn_sym((string)$ic) . ' ' . e($nm . ($b === 'sfw' ? ($d === 'allgemein' ? '' : ' – Ergänzung') : ' · ' . RZ_BEREICHE[$b])) . '</span><span class="muted small">' . e($sub) . '</span></div>'
         . '<p class="rz-meta"><strong>' . e($count) . '</strong> · ' . ($set['version'] ? 'Fassung ' . $set['version'] : 'Vorgabe') . '<br><span class="muted small">' . $when . '</span></p>'
         . rz_langs_html(rz_set_tr_stand($d, $b))
         . '<p class="rz-btns"><a class="btn btn-sm" href="' . rz_url('json', $d, $b) . '">{ } JSON</a> <a class="btn btn-sm" href="' . rz_url('editor', $d, $b) . '">Editor</a> <a class="btn btn-sm" href="' . rz_url('fassungen', $d, $b) . '">Fassungen</a></p></div>';
