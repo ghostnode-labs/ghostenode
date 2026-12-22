@@ -42,7 +42,7 @@ mkdir(UPL_DIR, 0700, true); file_put_contents(UPL_DIR . '/upload.conf', "host=up
 $GLOBALS['__st_agent'] = ['time' => time(), 'services' => [], 'nextcloud' => ['installed' => true, 'url' => 'https://cloud.test'], 'docs' => ['installed' => true, 'url' => 'https://docs.test']];
 $svcs = st_public_services();
 t(($svcs['nextcloud'][1] ?? '') === 'GhostCloud (Nextcloud)' && ($svcs['cryptpad'][1] ?? '') === 'GhostPad (CryptPad)' && ($svcs['ghostdrop'][1] ?? '') === 'GhostDrop', 'Namen: GhostCloud (Nextcloud), GhostPad (CryptPad), GhostDrop');
-t($svcs['nextcloud'][3] === 'https://cloud.test/status.php' && $svcs['cryptpad'][3] === 'https://docs.test/' && $svcs['ghostdrop'][3] === 'https://up.site.test/up.css', 'Prüfadressen: status.php, Startseite, up.css');
+t($svcs['nextcloud'][3] === 'https://cloud.test/status.php' && $svcs['cryptpad'][3] === 'https://docs.test/' && $svcs['ghostdrop'][3] === 'https://up.site.test/assets/up.css', 'Prüfadressen: status.php, Startseite, assets/up.css');
 $ncj = fn(string $b, int $c = 200) => fn($u) => strpos($u, 'cloud.test') !== false ? [$c, $b] : [200, 'x'];
 $ok = $ncj('{"installed":true,"maintenance":false,"needsDbUpgrade":false,"version":"33.0.0.1"}');
 [$o1] = st_http('https://cloud.test/status.php', 'nextcloud', $ok);
@@ -51,6 +51,8 @@ $ok = $ncj('{"installed":true,"maintenance":false,"needsDbUpgrade":false,"versio
 [$o4, , $m4] = st_http('https://cloud.test/status.php', 'nextcloud', $ncj('<html>Bad Gateway</html>', 502));
 [$o5, , $m5] = st_http('https://cloud.test/status.php', 'nextcloud', $ncj('{"installed":true,"maintenance":true}', 503));
 t($o1 === true, 'GhostCloud: installed:true, maintenance:false → ok');
+[$o6] = st_http('https://cloud.test/status.php', 'nextcloud', $ncj('{"installed":true,"maintenance":false}', 206));
+t($o6 === true && strpos((string)file_get_contents(APP_ROOT . '/inc/modules/status.php'), 'CURLOPT_RANGE') === false, 'GhostCloud: Teilantwort 206 → ok; Abruf ohne Range');
 t($o2 === false && $m2 === 'Wartung' && st_public_msg(false, $m2) === 'Wartung (503)', 'GhostCloud: Wartung → gestört (Wartung)');
 t($o3 === false && $m3 === 'ungültig' && $o4 === false && $m4 === 'HTTP 502' && $o5 === false && $m5 === 'Wartung', 'GhostCloud: nicht installiert / 502 / 503-Wartung → gestört');
 $res = st_check(fn($u) => strpos($u, 'docs.test') !== false ? [502, ''] : (strpos($u, 'cloud.test') !== false ? [200, '{"installed":true,"maintenance":false}'] : [200, 'x']), fn($h, $p) => true);
