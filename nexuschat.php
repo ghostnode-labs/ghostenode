@@ -107,7 +107,6 @@ function ch_sig_publish(PDO $db, string $dev, string $iks, array $sig, array $pr
     foreach (array_slice((array)($sig['kybers'] ?? []), 0, max(0, min(40, 60 - $n['sig_kybers']))) as $o)
         $ik2->execute([$dev, (int)($o['id'] ?? 0), base64_encode(ch_bin((string)($o['pub'] ?? ''), 1000, 2000, 'Kyber-Pre-Key')), base64_encode(ch_bin((string)($o['sig'] ?? ''), 64, 64, 'Kyber-Signatur'))]);
 }
-/** libsignal-Paket für ein Gerät; verbraucht je einen Einmal-EC- und Einmal-Kyber-Schlüssel (sonst Last-Resort-Kyber) */
 /** einen Einmal-Schlüssel entnehmen: gilt nur, wenn genau diese Anfrage ihn gelöscht hat – zwei gleichzeitige Anfragen bekommen nie denselben */
 function ch_take(PDO $db, string $table, string $id, string $dev): ?array {
     for ($i = 0; $i < 20; $i++) {
@@ -119,6 +118,7 @@ function ch_take(PDO $db, string $table, string $id, string $dev): ?array {
     }
     return null;   // dann ohne Einmal-Schlüssel, wie bei leerem Vorrat
 }
+/** libsignal-Paket für ein Gerät; verbraucht je einen Einmal-EC- und Einmal-Kyber-Schlüssel (sonst Last-Resort-Kyber) */
 function ch_sig_bundle(PDO $db, array $d): array {
     $dev = $d['device_id'];
     $opk = ch_take($db, 'chat_sig_opks', 'opk_id', $dev);
