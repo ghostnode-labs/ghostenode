@@ -51,7 +51,7 @@ t('Dateiliste: jedes Skript und Bild vorhanden bzw. aus seinem Zweig, Reihenfolg
     assert.ok(at('gchat-backup.js') < at('gchat-pair.js') && at('gchat-pair.js') < at('gchat-ui.js'));
     for (const f of UI.filter(x => x !== 'gchat-ui.js')) assert.ok(at(f) < at('gchat-ui.js'), f);
     // Seitenbilder, Logo und Kopplung kommen aus anderen Zweigen; alles Eigene muss da sein
-    for (const f of list.filter(x => !/assets\/img\/(pages|brand)\/|site-dict\.js|gchat-pair\.js/.test(x))) assert.ok(fs.existsSync(path.join(ROOT, f)), f);
+    for (const f of list.filter(x => !/assets\/img\/(pages|brand)\/|site-dict\.js|gchat-pair\.js|gchat-start\.js/.test(x))) assert.ok(fs.existsSync(path.join(ROOT, f)), f);
 });
 
 console.log((n - fails) + '/' + n + ' Tests bestanden');

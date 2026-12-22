@@ -1,5 +1,5 @@
 # GhostCommunity E5-B7: Dateien der Oberfläche, die in inc/data/gchat-files.txt gehören (Format „art pfad“, js in Ladereihenfolge).
-# Beim Zusammenführen dort eintragen; die Prüfungen (tools/tests/gchat_ui_browser.js) laden genau diese Liste.
+# gchat-ui.js, gchat-pair.js und gchat.css stehen dort schon (gchat-start.js bleibt dort an erster Stelle). Beim Zusammenführen den Rest eintragen; die Prüfungen (tools/tests/gchat_ui_browser.js) laden genau diese Liste.
 css assets/css/hig.css
 css assets/css/gchat.css
 js assets/js/gc-e2ecore.js

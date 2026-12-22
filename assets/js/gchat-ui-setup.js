@@ -143,7 +143,7 @@
                 const s = await chooser.take();
                 if (s && answer) end({ bk: o.bk, secret: s.secret, kind: s.kind, names: [o.me], name: browserName() });
             }, { class: 'primary' });
-            clear(ask).append(...[h('h3', {}, T('Sicherung anlegen?')), problems, chooser.el, h('div', { class: 'gc-actions' }, yes, button(T('Ohne Sicherung'), () => end(null)))].filter(Boolean));
+            clear(ask).append(...[h('h3', {}, T('Sicherung anlegen?')), h('p', { class: 'gc-warn' }, T('Der Code gilt nur 3 Minuten und die Zeit läuft schon. Bitte jetzt gleich entscheiden.')), problems, chooser.el, h('div', { class: 'gc-actions' }, yes, button(T('Ohne Sicherung'), () => end(null)))].filter(Boolean));
             yes.focus();
         });
         function show(z) {

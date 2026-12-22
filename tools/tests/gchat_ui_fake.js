@@ -72,13 +72,13 @@ async function start() {
         q.on('data', d => { raw += d; });
         q.on('end', async () => {
             const a = u.searchParams.get('a') || '', out = (code, o) => send(code, 'application/json', JSON.stringify(o));
-            x.log.push({ uid, a });
+            x.log.push({ uid, a, active: q.headers['x-gn-active'] === '1' });
             try {
                 if (!uid) return out(401, { error: 'Bitte anmelden.', code: 'locked', retry: true });
                 if (q.headers['x-csrf-token'] !== 'tok-test') return out(403, { error: 'Anfrage abgelehnt.', code: 'csrf' });
                 const b = raw ? JSON.parse(raw) : {};
                 if (x.stateFail && a === 'state') throw x.stateFail;
-                if (a === 'state') return out(200, { me: uid, preview: false, panic: false, devices: Object.entries(box.devs).filter(([, d]) => d.uid === uid).map(([device, d]) => ({ device, kind: d.kind || 'web', mine: true, created: d.created, last_seen: d.created, shared: false })) });
+                if (a === 'state') return out(200, { me: uid, preview: false, panic: false, devices: Object.entries(box.devs).filter(([, d]) => d.uid === uid).map(([device, d]) => ({ device, kind: d.kind === undefined ? 'web' : d.kind, mine: true, created: d.created, last_seen: d.created, shared: false })) });
                 if (a === 'logout') return out(200, { ok: true });
                 if (/^backup_/.test(a)) return out(200, bk(uid, a, b));
                 // Sammelabfrage (Webseite ab der nächsten Ausbaustufe): many = true → vorhanden, sonst unbekannt wie beim heutigen Server

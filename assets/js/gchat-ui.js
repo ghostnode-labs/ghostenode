@@ -11,7 +11,7 @@
 (function (root) {
     'use strict';
     const K = root.GChatUIKit, S = root.GChatUISetup, M = root.GChatUIManage, { T, h, clear, icon, logo, button } = K;
-    const POLL_VISIBLE = 5000, POLL_HIDDEN = 30000, POLL_MAX = 300000;
+    const POLL_VISIBLE = 5000, POLL_HIDDEN = 30000, POLL_MAX = 300000, ACTIVE_MS = 60000;
     const extra = [];
     // Kopplungs-Code aus „#k=…“: so früh wie möglich lesen und aus der Adresse nehmen
     let pairCode = root.GChatPair ? root.GChatPair.takeCode(root.location, root.history) : '';
@@ -42,7 +42,19 @@
         if (problem) { note(T('Der Chat läuft hier nicht'), problem, homeLink()); return; }
 
         const csrf = meta('csrf-token');
-        const net = root.GChatCore.httpNet('gchatapi.php', () => csrf);
+        const raw = root.GChatCore.httpNet('gchatapi.php', () => csrf);
+        let running = false;
+        // Sitzung dieser Adresse abgelaufen → neu laden (dann geht es über die Hauptseite); beim Start zeigt die Seite es nur an (kein Kreisen)
+        const ended = e => { if (running && e && e.status === 401) { running = false; root.location.reload(); } throw e; };
+        const net = { call: (a, d, o) => raw.call(a, d, o).catch(ended), bin: (a, d) => raw.bin(a, d).catch(ended) };
+        // „X-GN-Active“ nur nach echter Eingabe der Person (gegen die Leerlauf-Sperre), höchstens einmal je Minute, nie durch das Abfragen
+        let activeAt = 0;
+        const active = ev => {
+            if (!ev.isTrusted || !running || Date.now() - activeAt < ACTIVE_MS) return;
+            activeAt = Date.now();
+            root.fetch('gchatapi.php?a=state', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'X-GN-Active': '1' }, body: '{}', credentials: 'same-origin', cache: 'no-store', redirect: 'error' }).catch(() => {});
+        };
+        for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, active, { capture: true, passive: true });
         let state;
         try { state = await net.call('state', {}); }
         catch (e) {
@@ -92,7 +104,7 @@
             app.store.onLock(was => { if (!app.leaving) locked(was); });
             app.chat = root.GChatCore.create({ store: app.store, net, onChange: what => onChange(what) });
             app.bk = root.GChatBackup.create({
-                store: app.store, net, publish: () => app.chat.publish(), prefs: () => ctx.prefs, maxBytes: state.limits && state.limits.backup_bytes,
+                store: app.store, net, publish: () => app.chat.publish(), prefs: () => ctx.prefs,
                 onState: r => { ctx.lastBackup = r; if (r && r.state === 'error') ctx.fail(r.error); },
             });
             ctx.me = state.me;
@@ -348,6 +360,7 @@
         }
         ctx.wipeAll = wipeAll;
 
+        running = true;
         await start(false);
         const to = hash.match(/^to=([0-9a-z_-]{10,40})$/);
         if (to && app.chats) await app.chats.open(to[1], true);

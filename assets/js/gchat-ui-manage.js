@@ -50,7 +50,8 @@
         const panel = S.canPair() ? S.pairPanel({ store, chat, net, bk: ctx.bk, me: ctx.me, code: ctx.takePairCode(), shared: () => !!st.shared, onDone: ctx.paired }) : null;
         ctx.setPair(panel);
         clear(host).append(page(T('Geräte'),
-            card('xl', T('Deine Geräte'), warn, list, h('p', { class: 'gc-hint' }, T('Jeder Browser ist ein eigenes Gerät mit eigenem Schlüssel.'))),
+            card('xl', T('Deine Geräte'), warn, list, h('p', { class: 'gc-hint' }, T('Jeder Browser ist ein eigenes Gerät mit eigenem Schlüssel.')),
+                rows.some(d => d.kind !== 'web') ? h('p', { class: 'gc-hint' }, T('Um ein App-Gerät zu entfernen, melde dich vorher auf der Webseite neu an und öffne den Chat danach wieder.'), ' ', h('a', { href: ctx.home }, T('Zur Webseite'))) : null),
             panel ? card('xl', T('Mit der App koppeln'), panel.el) : null,
             card('xl', T('Gerät verloren?'), h('p', {}, T('Entferne es oben. Melde dich außerdem auf der Webseite überall ab und lösche die Sicherung dieses Geräts.')), h('a', { class: 'gc-btn', href: ctx.home }, T('Zur Webseite')))));
     }

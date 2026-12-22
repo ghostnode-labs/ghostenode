@@ -420,6 +420,7 @@ const EVIL = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script
             await p.evaluate(() => window.__pair.step({ step: 'number', number: '123456' }));
             await p.getByText('123 456').waitFor();
             await p.evaluate(() => { window.__pair.ask(); });
+            await p.getByText('Der Code gilt nur 3 Minuten').waitFor();
             await btn(p, 'Sicherung anlegen').click();
             const c = await p.locator('.gc-dialog .gc-code').textContent();
             await dialog(p).locator('input').fill(c.slice(-4));
@@ -448,6 +449,44 @@ const EVIL = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script
             assert.ok(!(await p.locator('#gchat').innerText()).includes('null'));
             await p.locator('.gc-card', { hasText: 'Code aus der App' }).locator('.gc-error:not(:empty)').last().waitFor({ timeout: 30000 });
             await noCsp(p);
+            await s.ctx.close();
+        });
+
+        await t('Tätigkeit: „X-GN-Active“ nur nach echter Eingabe, nie beim Abfragen; 401 im Betrieb lädt neu; App-Gerät braucht frische Anmeldung', async () => {
+            const me = F.U('5'), s = await open(me), p = s.page;
+            await p.locator('input[type=checkbox]').nth(1).uncheck();
+            await btn(p, 'Chat einrichten').click();
+            await inApp(p);
+            await p.reload();
+            await inApp(p);
+            const from = srv.log.length;
+            await p.waitForTimeout(6500);
+            await p.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true })));
+            await p.waitForTimeout(300);
+            const quiet = srv.log.slice(from).filter(x => x.uid === me);
+            assert.ok(quiet.some(x => x.a === 'fetch') && !quiet.some(x => x.active), 'Abfragen und unechte Ereignisse melden keine Tätigkeit');
+            await p.keyboard.press('Tab');
+            await p.keyboard.press('Tab');
+            await p.waitForTimeout(400);
+            assert.strictEqual(srv.log.slice(from).filter(x => x.uid === me && x.active).length, 1, 'einmal je Minute');
+            // ein App-Gerät daneben: Hinweis, und „confirm“ wird erklärt
+            const app = await F.client(srv.box, me);
+            srv.box.devs[await app.id()].kind = '';
+            await nav(p, 'Geräte').click();
+            await p.getByText('Um ein App-Gerät zu entfernen').waitFor({ timeout: 30000 });
+            srv.box.fail = (uid, act) => (act === 'remove' ? Object.assign(new Error('Um ein App-Gerät zu entfernen, melde dich bitte noch einmal an.'), { status: 403, code: 'confirm' }) : null);
+            await p.locator('.gc-device', { hasText: 'App' }).getByRole('button', { name: 'Entfernen', exact: true }).click();
+            await dialog(p).getByRole('button', { name: 'Entfernen', exact: true }).click();
+            await p.getByRole('heading', { name: 'Bitte neu anmelden' }).waitFor();
+            await btn(p, 'Verstanden').click();
+            let loads = 0;
+            p.on('load', () => { loads++; });
+            srv.box.fail = (uid, act) => (uid === me && act === 'fetch' ? Object.assign(new Error('Bitte anmelden.'), { status: 401, code: 'locked', retry: true }) : null);
+            await p.waitForEvent('load', { timeout: 30000 });
+            srv.box.fail = null;
+            await inApp(p);
+            assert.ok(loads >= 1);
+            app.close();
             await s.ctx.close();
         });
 
