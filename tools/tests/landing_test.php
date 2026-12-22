@@ -54,7 +54,10 @@ try {
     t(!preg_match('#<script(?![^>]*\bsrc=)[^>]*>#', $main), 'keine Inline-Skripte');
     t(str_contains($main, 'href="impressum.php"') && str_contains($main, 'href="datenschutz.php"') && str_contains($main, 'href="moderation.php"'), 'Fußzeile: Impressum, Datenschutz, Moderation');
     t(str_contains($main, 'ko-fi.com') && str_contains($main, 'freiwillig'), 'Spenden: Ko-fi-Link, freiwillig');
-    t(preg_match_all('#<img [^>]*>#', $main, $im) > 0 && !array_filter($im[0], fn($x) => !preg_match('/\bwidth="\d+"/', $x) || !preg_match('/\bheight="\d+"/', $x) || !preg_match('/\balt="[^"]{8,}"/', $x) || (!str_contains($x, 'loading="lazy"') && !str_contains($x, 'loading="eager"'))), 'jedes Bild: Breite, Höhe, Alt-Text, loading');
+    // Schmuck-Logo neben dem Namen (GhostSocials): feste Größe, alt="" – alle anderen Bilder brauchen einen beschreibenden Alternativtext
+    $needAlt = static fn(string $x) => !(str_contains($x, 'class="gn-wolf"') && str_contains($x, ' alt=""'));
+    t(preg_match_all('#<img [^>]*>#', $main, $im) > 0 && !array_filter($im[0], fn($x) => !preg_match('/\bwidth="\d+"/', $x) || !preg_match('/\bheight="\d+"/', $x) || ($needAlt($x) && !preg_match('/\balt="[^"]{8,}"/', $x)) || (!str_contains($x, 'loading="lazy"') && !str_contains($x, 'loading="eager"'))), 'jedes Bild: Breite, Höhe, Alt-Text, loading');
+    t(substr_count($main, 'class="gn-wolf"') >= 2, 'GhostSocials-Karte zeigt den Wolfskopf');
 
     // Dienst „Bilder“ eingerichtet → Live-Link statt „Bald“
     $db = site_db();

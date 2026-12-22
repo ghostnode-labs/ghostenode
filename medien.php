@@ -220,7 +220,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
             <p class="muted small">Quellen der GhostSocial API – nur öffentliche, jugendfreie Beiträge, nur lesen.</p>
             <ul>
 <?php foreach ($gsOwn as $gid => [$gname, $gicon, $ghint]): $gon = !empty($gsRows[$gid]['enabled']); ?>
-                <li><span aria-hidden="true"><?php echo e($gicon); ?></span> <strong><?php echo e($gname); ?></strong> · <?php echo $gon ? 'verfügbar' : 'nicht eingerichtet'; ?><br><span class="muted small"><?php echo e($ghint); ?></span></li>
+                <li><span aria-hidden="true"><?php echo gn_icon_html($gicon, $gname, 22); ?></span> <strong><?php echo e($gname); ?></strong> · <?php echo $gon ? 'verfügbar' : 'nicht eingerichtet'; ?><br><span class="muted small"><?php echo e($ghint); ?></span></li>
 <?php endforeach; ?>
             </ul>
         </section>

@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/support.php';
+require_once __DIR__ . '/brand.php';
 
 const SITENAV_SKIP = ['index.php', 'p.php', 'cron.php', 'session.php', 'toyrelay.php', 'client.php', 'backup.php',
     'nexusacct.php', 'nexuschat.php', 'gchatapi.php', 'nexuscomm.php', 'nexuswarn.php', 'nexuspulse.php', 'nexuslic.php', 'auth-discord.php', 'auth-telegram.php', 'vip.php', 'kofi.php', 'botapi.php', 'media.php', 'adminapi.php',
@@ -156,8 +157,8 @@ function sitenav_model(?array $u): array {
         $out[$g] = [$meta[0], $meta[1], $meta[2], array_map(fn($i) => $i + ['short' => SITENAV_SHORT[$i['key']] ?? ($i['desc'] !== '' ? mb_strimwidth($i['desc'], 0, 48, '…') : '')], $groups[$g])];
     }
     $search = [];
-    foreach ($main as $m) $search[] = ['h' => $m['href'], 'i' => $m['icon'], 't' => $m['title'], 'd' => SITENAV_SHORT[$m['key']] ?? ''];
-    foreach ($out as [, , , $items]) foreach ($items as $i) if (!$i['dup']) $search[] = ['h' => $i['href'], 'i' => $i['icon'], 't' => $i['title'], 'd' => $i['desc'] !== '' ? $i['desc'] : $i['short']];
+    foreach ($main as $m) $search[] = ['h' => $m['href'], 'i' => $m['icon'], 't' => $m['title'], 'd' => SITENAV_SHORT[$m['key']] ?? ''] + (gn_is_wolf($m['key']) ? ['w' => 1] : []);
+    foreach ($out as [, , , $items]) foreach ($items as $i) if (!$i['dup']) $search[] = ['h' => $i['href'], 'i' => $i['icon'], 't' => $i['title'], 'd' => $i['desc'] !== '' ? $i['desc'] : $i['short']] + (gn_is_wolf($i['key']) ? ['w' => 1] : []);
     if ($u) $search[] = ['h' => 'admin.php', 'i' => '🏠', 't' => 'Zentrale', 'd' => 'Dein Konto, Sicherheit und Verwaltung'];
     return ['main' => $main, 'groups' => $out, 'search' => $search];
 }
@@ -270,7 +271,7 @@ function sitenav_html(): string {
     $o = '<nav class="gn-nav" aria-label="Hauptmenü"><a class="gn-brand" href="index.php"><span>◈</span> GHOST<b>NODE</b></a>'
         . '<button type="button" class="gn-burger" aria-label="Menü" aria-expanded="false">☰</button><div class="gn-menu">';
     foreach ($model['main'] as $m) $o .= '<a href="' . $h($m['href']) . '"' . ($m['hide'] ? ' data-h="' . $m['hide'] . '"' : '') . ($ext($m['href']) ? ' rel="noreferrer"' : '')
-        . ($here === $m['href'] ? ' class="on" aria-current="page"' : '') . '>' . $m['icon'] . ' ' . $h($m['title']) . '</a>';
+        . ($here === $m['href'] ? ' class="on" aria-current="page"' : '') . '>' . gn_icon_html($m['icon'], $m['key'], 18) . ' ' . $h($m['title']) . '</a>';
     {
         // Kachel-Popup mit allen weiteren Seiten, gruppiert (Filter, Esc schließt); im Burger-Menü dieselben Gruppen
         $o .= '<div class="gn-more"><button type="button" aria-expanded="false" aria-haspopup="dialog">Mehr ▾</button><div class="gn-drop" role="dialog" aria-label="Weitere Seiten">'
@@ -281,7 +282,7 @@ function sitenav_html(): string {
                 // Menüpunkte, die bei schmalen Fenstern aus der Leiste wandern, stehen dann hier (sonst ausgeblendet: gn-dup)
                 $o .= '<a class="gn-tile' . ($m['dup'] ? ' gn-dup' : '') . ($here === $m['href'] ? ' on' : '') . '"' . ($m['dup'] ? ' data-h="' . (int)$m['dup'] . '"' : '') . ' href="' . $h($m['href']) . '"'
                     . ($ext($m['href']) ? ' rel="noreferrer"' : '') . ($m['desc'] !== '' ? ' title="' . $h($m['desc']) . '"' : '') . ' data-q="' . $h(mb_strtolower($m['title'] . ' ' . $m['short'] . ' ' . $m['desc'] . ' ' . $gt)) . '">'
-                    . '<span class="gi" aria-hidden="true">' . $h($m['icon']) . '</span><span class="gt">' . $h($m['title']) . ($m['lock'] ? ' <i title="Nur nach Anmeldung">🔒</i>' : '') . '</span>'
+                    . '<span class="gi" aria-hidden="true">' . gn_icon_html($m['icon'], $m['key'], 28) . '</span><span class="gt">' . $h($m['title']) . ($m['lock'] ? ' <i title="Nur nach Anmeldung">🔒</i>' : '') . '</span>'
                     . ($m['short'] !== '' ? '<small>' . $h($m['short']) . '</small>' : '') . '</a>';
             }
             $o .= '</div></section>';
@@ -334,6 +335,7 @@ function sitenav_html(): string {
 .gn-web{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:7px 10px;font-size:.75rem;color:#8b9bab;border-top:1px solid rgba(56,213,230,.15)}.gn-web a{display:inline-block!important;padding:2px 8px!important;border:1px solid rgba(56,213,230,.25);border-radius:4px}.gn-search{position:relative;margin-left:auto}.gn-search input{width:200px;padding:6px 10px;font-size:.8rem;background:rgba(255,255,255,.04);border:1px solid rgba(56,213,230,.25);color:#e2e8f0}
 .gn-res{position:absolute;right:0;top:110%;width:320px;max-height:60vh;overflow:auto;background:rgba(6,9,13,.97);border:1px solid rgba(56,213,230,.35);z-index:61}
 .gn-res a{display:block;padding:8px 10px;color:#e2e8f0;text-decoration:none;font-size:.85rem}.gn-res a small{display:block;color:#94a3b8;font-size:.72rem}.gn-res a.sel,.gn-res a:hover{background:rgba(56,213,230,.12)}
+.gn-menu>a .gn-wolf{margin-right:5px}
 .gn-user{color:#f3c262!important;border-color:rgba(243,194,98,.35)!important}.gn-user .gn-av{width:22px;height:22px;border-radius:50%;margin-right:6px;vertical-align:middle;flex:none;object-fit:cover;background:#0b121b;border:1px solid rgba(243,194,98,.45)}
 .gn-mail{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:4px 8px;color:#e2e8f0;text-decoration:none;font-size:.85rem;border:1px solid rgba(56,213,230,.35);border-radius:6px;flex:none}.gn-mail b{background:#38d5e6;color:#04121a;border-radius:9px;padding:0 6px;font-size:.75rem;line-height:1.4}.gn-mail:hover,.gn-mail.on{border-color:#38d5e6}
 .gn-nav .gn-burger{display:none;margin-left:auto;background:none;border:1px solid rgba(56,213,230,.35);color:#e2e8f0;font-size:1.1rem;padding:4px 10px;cursor:pointer}
@@ -401,7 +403,7 @@ CSS
     const local = () => [...document.querySelectorAll('.tile[data-search-text], .sub-item[data-search-text]')].map(a => ({ h: a.getAttribute('href') || '#', i: a.classList.contains('tile') ? '🧩' : '🔗', t: (a.querySelector('.tile-title, b, span') || a).textContent.trim().slice(0, 60), d: a.classList.contains('tile') ? 'Dashboard' : 'Link', q: a.dataset.searchText || '' }));
     const draw = () => { const q = inp.value.trim().toLowerCase(); if (!q) { res.hidden = true; return; }
         const seen = new Set(); hits = [...ITEMS.filter(i => (i.t + ' ' + i.d).toLowerCase().includes(q)), ...local().filter(i => q.split(/\s+/).every(w => (i.q + ' ' + i.t).toLowerCase().includes(w)))].filter(i => !seen.has(i.h) && seen.add(i.h)).slice(0, 14); sel = 0;
-        res.innerHTML = (hits.length ? hits.map((i, n) => '<a href="' + esc(i.h) + '"' + (n === sel ? ' class="sel"' : '') + '>' + esc(i.i) + ' ' + esc(i.t) + (i.d ? '<small>' + esc(i.d) + '</small>' : '') + '</a>').join('') : '')
+        res.innerHTML = (hits.length ? hits.map((i, n) => '<a href="' + esc(i.h) + '"' + (n === sel ? ' class="sel"' : '') + '>' + (i.w ? '<img class="gn-wolf" src="assets/img/brand/wolf-64.png" width="18" height="18" alt="" style="vertical-align:middle">' : esc(i.i)) + ' ' + esc(i.t) + (i.d ? '<small>' + esc(i.d) + '</small>' : '') + '</a>').join('') : '')
             + '<a href="search.php?q=' + encodeURIComponent(inp.value.trim()) + '">🔍 Alles durchsuchen: „' + esc(inp.value.trim()) + '“<small>Changelog, Termine, Plugins, Seiten</small></a>'
             + '<div class="gn-web">🌐 Im Web: ' + WEB.map(([n, u]) => '<a href="' + u + encodeURIComponent(inp.value.trim()) + '" target="_blank" rel="noopener">' + n + '</a>').join('') + '</div>';
         res.hidden = false; };

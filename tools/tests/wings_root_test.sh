@@ -318,7 +318,7 @@ unset -f dns_installed dns_update is_active wng_ssh_ports setup_docker_fw; unset
 # ---- Backup-Hook
 CONF_DIR=$T/etc/ghostnode; wng_backup_hook; [ "$(stat -c %a "$CONF_DIR/backup.d/wings.sh")" = 640 ]; t $(( $? == 0 )) "Backup-Hook: 0640"
 grep -q 'tar -czf "\$W/wings-konfig.tar.gz" -C /etc pelican' "$CONF_DIR/backup.d/wings.sh" && ! grep -q 'volumes' "$CONF_DIR/backup.d/wings.sh"; t $(( $? == 0 )) "Backup-Hook: sichert /etc/pelican (Konfiguration), nicht die Spielserver-Daten"
-( W=$T/work; mkdir -p "$W"; mkdir -p "$T/fakeetc/pelican"; echo cfg > "$T/fakeetc/pelican/config.yml"; sed "s#-C /etc pelican#-C $T/fakeetc pelican#" "$CONF_DIR/backup.d/wings.sh" > "$T/hook.sh"; . "$T/hook.sh"; l=$(tar -tzf "$W/wings-konfig.tar.gz"); grep -q 'pelican/config.yml' <<<"$l" ); t $(( $? == 0 )) "Backup-Hook: Archiv enthält die Wings-Konfiguration"
+( W=$T/work; mkdir -p "$W"; mkdir -p "$T/fakeetc/pelican"; echo cfg > "$T/fakeetc/pelican/config.yml"; sed "s#-C /etc pelican#-C $T/fakeetc pelican#; s#-d /etc/pelican #-d $T/fakeetc/pelican #" "$CONF_DIR/backup.d/wings.sh" > "$T/hook.sh"; . "$T/hook.sh"; l=$(tar -tzf "$W/wings-konfig.tar.gz"); grep -q 'pelican/config.yml' <<<"$l" ); t $(( $? == 0 )) "Backup-Hook: Archiv enthält die Wings-Konfiguration"
 
 # ---- eine Quelle der Wahrheit für Wings (Version + SHA-256 + Docker-Schlüssel): nichts davon steht in 69-wings.sh
 ! grep -qE '[0-9a-f]{64}' "$REPO/server/module/69-wings.sh"; t $(( $? == 0 )) "69-wings.sh enthält keine eigene SHA-256 (Pins nur in 30-pelican.sh)"

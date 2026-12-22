@@ -9,7 +9,7 @@
  *  Meldungen über sich selbst sieht und erledigt niemand (wie „nicht gefunden“, damit niemand davon erfährt; Ausnahme: Besitzerin und RootAdmin, gwf_exempt).
  *  Verdacht auf Minderjährige (`category: "minor"` oder im Grund): zusätzlich eine eigene Zeile für das Team der Webseite (comm_team_reports)
  *  mit eigenem Stand und eigener Kopie des Inhalts – unabhängig vom Raum-Team und davon, ob Raum, Album oder Konto noch bestehen.
- *  Schema: nur zusätzliche Spalten bzw. Tabellen, wiederholbar, SQLite und MySQL (ohne eigene Migrationsnummer, wie gq_schema in gcqueer.php).
+ *  Schema: nur zusätzliche Spalten bzw. Tabellen, wiederholbar, SQLite und MySQL (ohne eigene Migrationsnummer).
  */
 require_once __DIR__ . '/nexuscomm.php';
 

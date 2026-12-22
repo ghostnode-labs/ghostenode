@@ -6,7 +6,7 @@ Der Server wird über einen Adapter angesprochen (iceglue.IceServer auf dem Serv
   get_channels() → {id: ChannelInfo}           add_channel(name, parent) → id
   set_channel(ChannelInfo)                     get_acl(id) → (acls: [core.Acl], groups: [Name], inherit)
   set_acl(id, acls, groups, inherit)           get_conf(key) → str      set_conf(key, value)
-  get_users() → [core.UserInfo]                kick(session, reason)
+  get_users() → [core.UserInfo]                kick(session, reason)          stop_listening(session) → [Kanal-IDs]
 Nichts wird gelöscht: Kanäle, die die Webseite nicht mehr kennt, werden nur noch für gn_admin geöffnet (gesperrt).
 """
 import logging
@@ -150,6 +150,13 @@ class Reconciler:
                     log.info('Sitzung %d (Mumble-ID %d) getrennt: %s', u.session, u.userid, why)
                 except Exception as e:   # Sitzung schon weg o. Ä.
                     log.warning('Sitzung %d ließ sich nicht trennen (%s)', u.session, type(e).__name__)
+                continue
+            try:
+                heard = self.s.stop_listening(u.session)
+                if heard:
+                    log.info('Sitzung %d: Mithören in %d Kanälen beendet', u.session, len(heard))
+            except Exception as e:       # Sitzung schon weg o. Ä. – die Prüfung der übrigen läuft weiter
+                log.warning('Sitzung %d: Mithören nicht prüfbar (%s)', u.session, type(e).__name__)
         return kicked
 
     def run(self, data, website=None):
