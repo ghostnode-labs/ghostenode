@@ -1,0 +1,534 @@
+{
+ "testdaten": "NUR TESTDATEN – feste Schlüssel, nie echt verwenden",
+ "erzeugt_von": "vrc_nexus apps/vrc-nexus/tests/tools/gc-vectors.js",
+ "format": "raumschluessel",
+ "room": 7,
+ "constants": {
+  "rotate_messages": 100,
+  "rotate_ms": 604800000,
+  "max_steps": 2000
+ },
+ "vectors": [
+  {
+   "name": "neue-sitzung",
+   "op": "rkey",
+   "hinweis": "Steuernachricht an jedes andere Mitglied (und die eigenen anderen Geräte), nur über die 1:1-Sitzung. id und at sind Teil jeder Steuernachricht.",
+   "in": {
+    "room": 7,
+    "from": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "members": [
+     "usr_aaaaaaaa-1111-2222-3333-444444444444",
+     "usr_cccccccc-1111-2222-3333-444444444444",
+     "usr_dddddddd-1111-2222-3333-444444444444"
+    ],
+    "epoch": "1248555b222870560c0be9728a7ea9ba"
+   },
+   "session": {
+    "sid": "5430303032544553",
+    "ck0": "VDAwMDNURVNUUktUMDAwM1RFU1RSS1QwMDAzVEVTVFI=",
+    "sig_priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFQwMDAxVEVTVFJLVDAwMDFURVNUUktUMDAwMVRFU1RS",
+    "sig_pub": "c9VKqKHxp7/hT8t0t3yeZgWHRzS2IbZBuYXiaxFHH9Y=",
+    "epoch": "1248555b222870560c0be9728a7ea9ba",
+    "idx": 0,
+    "count": 0,
+    "created": 1767225600000
+   },
+   "payload": {
+    "id": "5430303034544553",
+    "at": 1767225600000,
+    "t": "rkey",
+    "room": 7,
+    "sid": "5430303032544553",
+    "ck": "VDAwMDNURVNUUktUMDAwM1RFU1RSS1QwMDAzVEVTVFI=",
+    "idx": 0,
+    "sigPub": "c9VKqKHxp7/hT8t0t3yeZgWHRzS2IbZBuYXiaxFHH9Y=",
+    "epoch": "1248555b222870560c0be9728a7ea9ba",
+    "dev": "998b580048c3d38e"
+   },
+   "recipients": [
+    "usr_cccccccc-1111-2222-3333-444444444444",
+    "usr_dddddddd-1111-2222-3333-444444444444"
+   ]
+  },
+  {
+   "name": "kette",
+   "op": "chain",
+   "hinweis": "message_key = HMAC-SHA256(ck, 0x01); ck weiter = HMAC-SHA256(ck, 0x02); (aes_key, iv) = HKDF-SHA256(ikm = message_key, salt = 32 Nullbytes, info = \"NexusGroupMsg-v1\", 44 Byte).",
+   "in": {
+    "ck0": "VDAwMDNURVNUUktUMDAwM1RFU1RSS1QwMDAzVEVTVFI=",
+    "idx0": 0
+   },
+   "steps": [
+    {
+     "index": 0,
+     "chain_key_hex": "543030303354455354524b543030303354455354524b54303030335445535452",
+     "message_key_hex": "ff433795dbb8454a0c05ea25a2f4d98ba1ce49417292dac17a3e0bb546784599",
+     "aes_key_hex": "c6a84d638d55ccfdf21830246119dbc4bcf0cd2feaef83a555b226a85590a348",
+     "iv_hex": "e21463341dea2324bf220b43"
+    },
+    {
+     "index": 1,
+     "chain_key_hex": "a37a989912a382ff6ec4b7bf7584b87c9e5cd0e910e1661bfd459b2e1752c49d",
+     "message_key_hex": "56e705600c11f4a9bd470b6e0ed5e192e23127f86207647846ded65e7c79b384",
+     "aes_key_hex": "23017e6fd59b7f372c1f6c1eb457fee13757264162994ea942f3d36efc1064b0",
+     "iv_hex": "986669053012536d418a05fb"
+    },
+    {
+     "index": 2,
+     "chain_key_hex": "95c31c850a71f56f852ebf4ce5b755387fa41d3a2285cef95dd79f4bf1b30b22",
+     "message_key_hex": "24936c4d57de0ed4b7502c66167b60e220998faba83c889f769c6c02ee4fd2f6",
+     "aes_key_hex": "fbaf73717e693457c2847c46e66146dafa714041d5fdb51813d42af2a0c74d00",
+     "iv_hex": "f97fff385c6643fcfc72da80"
+    },
+    {
+     "index": 99,
+     "chain_key_hex": "61ce09cbfe74a387593d86b603fbb6882f7450cc4afe57371fb65179a73a24b9",
+     "message_key_hex": "f557d5e9c5a57b1eff2dc5d2ff6beef7e6d936966274691720d5efdae62d9066",
+     "aes_key_hex": "2e2cb1637d142fe84503e0eb6d1226299c775c2bdf5923132e15683164c7c042",
+     "iv_hex": "809f1e187454f1b4f6f1a2b2"
+    },
+    {
+     "index": 2000,
+     "chain_key_hex": "efef72bbd1bbf933324c9f10cb25c535aece06d9f3213013c113909497e58dc5",
+     "message_key_hex": "65da1e4d24c828fb9fe020071a35e1568f852901b9105374d4e115cd33299a07",
+     "aes_key_hex": "3404188a50ad2360f3629b123ee70b8fd72a871a08281cb736cdb3d938844814",
+     "iv_hex": "b5a41e693f0f938347a32aaf"
+    }
+   ]
+  },
+  {
+   "name": "kette-mit-anfangsindex",
+   "op": "chain",
+   "hinweis": "rkey mit idx > 0: die Kette beginnt dort; höchstens 2000 Schritte ab idx0.",
+   "in": {
+    "ck0": "VDAwMDNURVNUUktUMDAwM1RFU1RSS1QwMDAzVEVTVFI=",
+    "idx0": 5
+   },
+   "steps": [
+    {
+     "index": 5,
+     "chain_key_hex": "543030303354455354524b543030303354455354524b54303030335445535452",
+     "message_key_hex": "ff433795dbb8454a0c05ea25a2f4d98ba1ce49417292dac17a3e0bb546784599",
+     "aes_key_hex": "c6a84d638d55ccfdf21830246119dbc4bcf0cd2feaef83a555b226a85590a348",
+     "iv_hex": "e21463341dea2324bf220b43"
+    },
+    {
+     "index": 6,
+     "chain_key_hex": "a37a989912a382ff6ec4b7bf7584b87c9e5cd0e910e1661bfd459b2e1752c49d",
+     "message_key_hex": "56e705600c11f4a9bd470b6e0ed5e192e23127f86207647846ded65e7c79b384",
+     "aes_key_hex": "23017e6fd59b7f372c1f6c1eb457fee13757264162994ea942f3d36efc1064b0",
+     "iv_hex": "986669053012536d418a05fb"
+    },
+    {
+     "index": 2005,
+     "chain_key_hex": "efef72bbd1bbf933324c9f10cb25c535aece06d9f3213013c113909497e58dc5",
+     "message_key_hex": "65da1e4d24c828fb9fe020071a35e1568f852901b9105374d4e115cd33299a07",
+     "aes_key_hex": "3404188a50ad2360f3629b123ee70b8fd72a871a08281cb736cdb3d938844814",
+     "iv_hex": "b5a41e693f0f938347a32aaf"
+    }
+   ]
+  },
+  {
+   "name": "kein-wechsel-kurz-vor-7-tagen",
+   "op": "rotation",
+   "hinweis": "Alter = 7 Tage minus 1 ms: Sitzung bleibt, nichts wird verschickt.",
+   "in": {
+    "previous": {
+     "sid": "5430303032544553",
+     "ck0": "VDAwMDNURVNUUktUMDAwM1RFU1RSS1QwMDAzVEVTVFI=",
+     "sig_priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFQwMDAxVEVTVFJLVDAwMDFURVNUUktUMDAwMVRFU1RS",
+     "sig_pub": "c9VKqKHxp7/hT8t0t3yeZgWHRzS2IbZBuYXiaxFHH9Y=",
+     "epoch": "1248555b222870560c0be9728a7ea9ba",
+     "idx": 0,
+     "count": 0,
+     "created": 1767225600000
+    },
+    "now_ms": 1767830399999,
+    "members": [
+     "usr_aaaaaaaa-1111-2222-3333-444444444444",
+     "usr_cccccccc-1111-2222-3333-444444444444",
+     "usr_dddddddd-1111-2222-3333-444444444444"
+    ],
+    "epoch": "1248555b222870560c0be9728a7ea9ba",
+    "force": false
+   },
+   "new_session": false,
+   "session": {
+    "sid": "5430303032544553",
+    "ck0": "VDAwMDNURVNUUktUMDAwM1RFU1RSS1QwMDAzVEVTVFI=",
+    "sig_priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFQwMDAxVEVTVFJLVDAwMDFURVNUUktUMDAwMVRFU1RS",
+    "sig_pub": "c9VKqKHxp7/hT8t0t3yeZgWHRzS2IbZBuYXiaxFHH9Y=",
+    "epoch": "1248555b222870560c0be9728a7ea9ba",
+    "idx": 0,
+    "count": 0,
+    "created": 1767225600000
+   },
+   "recipients": [],
+   "payload": null
+  },
+  {
+   "name": "wechsel-nach-7-tagen",
+   "op": "rotation",
+   "hinweis": "Alter >= 7 Tage: neue Sitzung.",
+   "in": {
+    "previous": {
+     "sid": "5430303032544553",
+     "ck0": "VDAwMDNURVNUUktUMDAwM1RFU1RSS1QwMDAzVEVTVFI=",
+     "sig_priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFQwMDAxVEVTVFJLVDAwMDFURVNUUktUMDAwMVRFU1RS",
+     "sig_pub": "c9VKqKHxp7/hT8t0t3yeZgWHRzS2IbZBuYXiaxFHH9Y=",
+     "epoch": "1248555b222870560c0be9728a7ea9ba",
+     "idx": 0,
+     "count": 0,
+     "created": 1767225600000
+    },
+    "now_ms": 1767830400000,
+    "members": [
+     "usr_aaaaaaaa-1111-2222-3333-444444444444",
+     "usr_cccccccc-1111-2222-3333-444444444444",
+     "usr_dddddddd-1111-2222-3333-444444444444"
+    ],
+    "epoch": "1248555b222870560c0be9728a7ea9ba",
+    "force": false
+   },
+   "new_session": true,
+   "session": {
+    "sid": "5430303037544553",
+    "ck0": "VDAwMDhURVNUUktUMDAwOFRFU1RSS1QwMDA4VEVTVFI=",
+    "sig_priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFQwMDA2VEVTVFJLVDAwMDZURVNUUktUMDAwNlRFU1RS",
+    "sig_pub": "WuJuw8vs5JYGcbnLbVoBe8Biv44A87gYXPcYPoRcQ98=",
+    "epoch": "1248555b222870560c0be9728a7ea9ba",
+    "idx": 0,
+    "count": 0,
+    "created": 1767830400000
+   },
+   "recipients": [
+    "usr_cccccccc-1111-2222-3333-444444444444",
+    "usr_dddddddd-1111-2222-3333-444444444444"
+   ],
+   "payload": {
+    "id": "5430303039544553",
+    "at": 1767830400000,
+    "t": "rkey",
+    "room": 7,
+    "sid": "5430303037544553",
+    "ck": "VDAwMDhURVNUUktUMDAwOFRFU1RSS1QwMDA4VEVTVFI=",
+    "idx": 0,
+    "sigPub": "WuJuw8vs5JYGcbnLbVoBe8Biv44A87gYXPcYPoRcQ98=",
+    "epoch": "1248555b222870560c0be9728a7ea9ba",
+    "dev": "998b580048c3d38e"
+   }
+  },
+  {
+   "name": "wechsel-bei-neuer-epoche",
+   "op": "rotation",
+   "hinweis": "Mitglied entfernt: neue Epoche, neue Sitzung; die entfernte Person bekommt nichts.",
+   "in": {
+    "previous": {
+     "sid": "5430303037544553",
+     "ck0": "VDAwMDhURVNUUktUMDAwOFRFU1RSS1QwMDA4VEVTVFI=",
+     "sig_priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFQwMDA2VEVTVFJLVDAwMDZURVNUUktUMDAwNlRFU1RS",
+     "sig_pub": "WuJuw8vs5JYGcbnLbVoBe8Biv44A87gYXPcYPoRcQ98=",
+     "epoch": "1248555b222870560c0be9728a7ea9ba",
+     "idx": 0,
+     "count": 0,
+     "created": 1767830400000
+    },
+    "now_ms": 1767830400000,
+    "members": [
+     "usr_aaaaaaaa-1111-2222-3333-444444444444",
+     "usr_cccccccc-1111-2222-3333-444444444444"
+    ],
+    "epoch": "e2db18f9fd1ecca2220dd556cbc2caa0",
+    "force": false
+   },
+   "new_session": true,
+   "session": {
+    "sid": "5430303132544553",
+    "ck0": "VDAwMTNURVNUUktUMDAxM1RFU1RSS1QwMDEzVEVTVFI=",
+    "sig_priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFQwMDExVEVTVFJLVDAwMTFURVNUUktUMDAxMVRFU1RS",
+    "sig_pub": "n2hLVYLx5yiW60IpXKGc1sk7Roxr7w3i7aVjBX6QJb4=",
+    "epoch": "e2db18f9fd1ecca2220dd556cbc2caa0",
+    "idx": 0,
+    "count": 0,
+    "created": 1767830400000
+   },
+   "recipients": [
+    "usr_cccccccc-1111-2222-3333-444444444444"
+   ],
+   "payload": {
+    "id": "5430303134544553",
+    "at": 1767830400000,
+    "t": "rkey",
+    "room": 7,
+    "sid": "5430303132544553",
+    "ck": "VDAwMTNURVNUUktUMDAxM1RFU1RSS1QwMDEzVEVTVFI=",
+    "idx": 0,
+    "sigPub": "n2hLVYLx5yiW60IpXKGc1sk7Roxr7w3i7aVjBX6QJb4=",
+    "epoch": "e2db18f9fd1ecca2220dd556cbc2caa0",
+    "dev": "998b580048c3d38e"
+   }
+  },
+  {
+   "name": "kein-wechsel-bei-99-nachrichten",
+   "op": "rotation",
+   "hinweis": "count = 99: Sitzung bleibt.",
+   "in": {
+    "previous": {
+     "sid": "5430303132544553",
+     "ck0": "VDAwMTNURVNUUktUMDAxM1RFU1RSS1QwMDEzVEVTVFI=",
+     "sig_priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFQwMDExVEVTVFJLVDAwMTFURVNUUktUMDAxMVRFU1RS",
+     "sig_pub": "n2hLVYLx5yiW60IpXKGc1sk7Roxr7w3i7aVjBX6QJb4=",
+     "epoch": "e2db18f9fd1ecca2220dd556cbc2caa0",
+     "idx": 99,
+     "count": 99,
+     "created": 1767830400000
+    },
+    "now_ms": 1767830400000,
+    "members": [
+     "usr_aaaaaaaa-1111-2222-3333-444444444444",
+     "usr_cccccccc-1111-2222-3333-444444444444"
+    ],
+    "epoch": "e2db18f9fd1ecca2220dd556cbc2caa0",
+    "force": false
+   },
+   "new_session": false,
+   "session": {
+    "sid": "5430303132544553",
+    "ck0": "VDAwMTNURVNUUktUMDAxM1RFU1RSS1QwMDEzVEVTVFI=",
+    "sig_priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFQwMDExVEVTVFJLVDAwMTFURVNUUktUMDAxMVRFU1RS",
+    "sig_pub": "n2hLVYLx5yiW60IpXKGc1sk7Roxr7w3i7aVjBX6QJb4=",
+    "epoch": "e2db18f9fd1ecca2220dd556cbc2caa0",
+    "idx": 99,
+    "count": 99,
+    "created": 1767830400000
+   },
+   "recipients": [],
+   "payload": null
+  },
+  {
+   "name": "nachricht-index-99",
+   "op": "message_index",
+   "hinweis": "100. Nachricht einer Sitzung (letzte vor dem Wechsel).",
+   "in": {
+    "room": 7,
+    "ck0": "VDAwMTNURVNUUktUMDAxM1RFU1RSS1QwMDEzVEVTVFI=",
+    "idx0": 0,
+    "sig_pub": "n2hLVYLx5yiW60IpXKGc1sk7Roxr7w3i7aVjBX6QJb4="
+   },
+   "row": {
+    "id": 100,
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "mid": "5430313134544553",
+    "env": {
+     "v": 1,
+     "s": "5430303132544553",
+     "i": 99,
+     "c": "aY8lq2pCgVawX1Katm3pC9+mg8joTflRHtYztw7bGWOfEp+fHFCeuIUTD3LopdFS/LzqIWVYq3/s4Ap92u05tPVucZOo0VAyPRDLG6moUCB+x2gPUwp6orCiaiMh1BN7T6R9LhKzIgR7uNEDHielaAuog7F2dblXiN9kob+DoxYRURSbm4GzRxlLoparTkV2QiwyQCjfA7Zp3jp37M5oEPsASlvZZrRRUovZV0NqHJo95Z3P8LCYws/Sf/CaFCJrSFGa0kcDSVOsUTfKtxXM7W4=",
+     "sig": "6jF1zgsrD21iI2g6oXIh6Ys3aoftnRN6/704HsPP5+ApWebwzqqCzXyB2mhjaqgwWIs3n3M9vpNu1LofQuJMDQ=="
+    },
+    "created": 1767830400,
+    "deleted": false
+   },
+   "steps": {
+    "message_key_hex": "59aa0b5440010b841428394fb34fd6c5f00080e530ceab666a2358a032b148a2",
+    "aes_key_hex": "73296fcd00695246b9a7de6706e03c6d007df41d724215b4afcddd42b041323e",
+    "iv_hex": "3d1f6976ad20cd8289b3bd83",
+    "aad": "nexus-room|7|5430303132544553|99",
+    "plaintext_json": "{\"t\":\"msg\",\"mid\":\"5430313134544553\",\"at\":1767830400000,\"text\":\"TEST 99\",\"dev\":\"998b580048c3d38e\",\"rs\":\"I1VZIG21fztDF9Gwy/0GHlS8EYrovGVOWhaLUp3av0rLpJVIqSRre5U1213mf2Di17V6WWqbSomzwLdLf+qSAw==\"}",
+    "device_signature_payload": "nexus-room-v1\n7\n5430313134544553\n1767830400000\n45466d81732be634bec7e9344384b872cd904e9ba03dee834961f5ed27e6bfa4",
+    "device_signature": "I1VZIG21fztDF9Gwy/0GHlS8EYrovGVOWhaLUp3av0rLpJVIqSRre5U1213mf2Di17V6WWqbSomzwLdLf+qSAw=="
+   }
+  },
+  {
+   "name": "wechsel-nach-100-nachrichten",
+   "op": "rotation",
+   "hinweis": "count >= 100: neue Sitzung.",
+   "in": {
+    "previous": {
+     "sid": "5430303132544553",
+     "ck0": "VDAwMTNURVNUUktUMDAxM1RFU1RSS1QwMDEzVEVTVFI=",
+     "sig_priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFQwMDExVEVTVFJLVDAwMTFURVNUUktUMDAxMVRFU1RS",
+     "sig_pub": "n2hLVYLx5yiW60IpXKGc1sk7Roxr7w3i7aVjBX6QJb4=",
+     "epoch": "e2db18f9fd1ecca2220dd556cbc2caa0",
+     "idx": 100,
+     "count": 100,
+     "created": 1767830400000
+    },
+    "now_ms": 1767830400000,
+    "members": [
+     "usr_aaaaaaaa-1111-2222-3333-444444444444",
+     "usr_cccccccc-1111-2222-3333-444444444444"
+    ],
+    "epoch": "e2db18f9fd1ecca2220dd556cbc2caa0",
+    "force": false
+   },
+   "new_session": true,
+   "session": {
+    "sid": "5430313136544553",
+    "ck0": "VDAxMTdURVNUUktUMDExN1RFU1RSS1QwMTE3VEVTVFI=",
+    "sig_priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFQwMTE1VEVTVFJLVDAxMTVURVNUUktUMDExNVRFU1RS",
+    "sig_pub": "pfH0lxJAAhUlR/GM5Usy4rweVd1MvgKRaztZnH6SLd8=",
+    "epoch": "e2db18f9fd1ecca2220dd556cbc2caa0",
+    "idx": 0,
+    "count": 0,
+    "created": 1767830400000
+   },
+   "recipients": [
+    "usr_cccccccc-1111-2222-3333-444444444444"
+   ],
+   "payload": {
+    "id": "5430313138544553",
+    "at": 1767830400000,
+    "t": "rkey",
+    "room": 7,
+    "sid": "5430313136544553",
+    "ck": "VDAxMTdURVNUUktUMDExN1RFU1RSS1QwMTE3VEVTVFI=",
+    "idx": 0,
+    "sigPub": "pfH0lxJAAhUlR/GM5Usy4rweVd1MvgKRaztZnH6SLd8=",
+    "epoch": "e2db18f9fd1ecca2220dd556cbc2caa0",
+    "dev": "998b580048c3d38e"
+   }
+  },
+  {
+   "name": "wechsel-erzwungen",
+   "op": "rotation",
+   "hinweis": "force (nach Fehler „(epoch)“ beim Senden).",
+   "in": {
+    "previous": {
+     "sid": "5430313136544553",
+     "ck0": "VDAxMTdURVNUUktUMDExN1RFU1RSS1QwMTE3VEVTVFI=",
+     "sig_priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFQwMTE1VEVTVFJLVDAxMTVURVNUUktUMDExNVRFU1RS",
+     "sig_pub": "pfH0lxJAAhUlR/GM5Usy4rweVd1MvgKRaztZnH6SLd8=",
+     "epoch": "e2db18f9fd1ecca2220dd556cbc2caa0",
+     "idx": 0,
+     "count": 0,
+     "created": 1767830400000
+    },
+    "now_ms": 1767830400000,
+    "members": [
+     "usr_aaaaaaaa-1111-2222-3333-444444444444",
+     "usr_cccccccc-1111-2222-3333-444444444444"
+    ],
+    "epoch": "e2db18f9fd1ecca2220dd556cbc2caa0",
+    "force": true
+   },
+   "new_session": true,
+   "session": {
+    "sid": "5430313230544553",
+    "ck0": "VDAxMjFURVNUUktUMDEyMVRFU1RSS1QwMTIxVEVTVFI=",
+    "sig_priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFQwMTE5VEVTVFJLVDAxMTlURVNUUktUMDExOVRFU1RS",
+    "sig_pub": "xwggA26knrpIf4ww/Pv50vNc7JFL2wqi60CpSJLJOQk=",
+    "epoch": "e2db18f9fd1ecca2220dd556cbc2caa0",
+    "idx": 0,
+    "count": 0,
+    "created": 1767830400000
+   },
+   "recipients": [
+    "usr_cccccccc-1111-2222-3333-444444444444"
+   ],
+   "payload": {
+    "id": "5430313232544553",
+    "at": 1767830400000,
+    "t": "rkey",
+    "room": 7,
+    "sid": "5430313230544553",
+    "ck": "VDAxMjFURVNUUktUMDEyMVRFU1RSS1QwMTIxVEVTVFI=",
+    "idx": 0,
+    "sigPub": "xwggA26knrpIf4ww/Pv50vNc7JFL2wqi60CpSJLJOQk=",
+    "epoch": "e2db18f9fd1ecca2220dd556cbc2caa0",
+    "dev": "998b580048c3d38e"
+   }
+  }
+ ],
+ "invalid": [
+  {
+   "name": "rkey-schluessel-31-byte",
+   "op": "rkey",
+   "expect": "abgelehnt",
+   "from": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+   "payload": {
+    "id": "5430303034544553",
+    "at": 1767225600000,
+    "t": "rkey",
+    "room": 7,
+    "sid": "5430303032544553",
+    "ck": "MDAwM1RFU1RSS1QwMDAzVEVTVFJLVDAwMDNURVNUUg==",
+    "idx": 0,
+    "sigPub": "c9VKqKHxp7/hT8t0t3yeZgWHRzS2IbZBuYXiaxFHH9Y=",
+    "epoch": "1248555b222870560c0be9728a7ea9ba",
+    "dev": "998b580048c3d38e"
+   }
+  },
+  {
+   "name": "rkey-signaturschluessel-33-byte",
+   "op": "rkey",
+   "expect": "abgelehnt",
+   "from": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+   "payload": {
+    "id": "5430303034544553",
+    "at": 1767225600000,
+    "t": "rkey",
+    "room": 7,
+    "sid": "5430303032544553",
+    "ck": "VDAwMDNURVNUUktUMDAwM1RFU1RSS1QwMDAzVEVTVFI=",
+    "idx": 0,
+    "sigPub": "c9VKqKHxp7/hT8t0t3yeZgWHRzS2IbZBuYXiaxFHH9YB",
+    "epoch": "1248555b222870560c0be9728a7ea9ba",
+    "dev": "998b580048c3d38e"
+   }
+  },
+  {
+   "name": "rkey-sitzungskennung-ungueltig",
+   "op": "rkey",
+   "expect": "abgelehnt",
+   "from": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+   "payload": {
+    "id": "5430303034544553",
+    "at": 1767225600000,
+    "t": "rkey",
+    "room": 7,
+    "sid": "XXXXXXXXXXXXXXXX",
+    "ck": "VDAwMDNURVNUUktUMDAwM1RFU1RSS1QwMDAzVEVTVFI=",
+    "idx": 0,
+    "sigPub": "c9VKqKHxp7/hT8t0t3yeZgWHRzS2IbZBuYXiaxFHH9Y=",
+    "epoch": "1248555b222870560c0be9728a7ea9ba",
+    "dev": "998b580048c3d38e"
+   }
+  },
+  {
+   "name": "rkey-ohne-raum",
+   "op": "rkey",
+   "expect": "abgelehnt",
+   "from": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+   "payload": {
+    "id": "5430303034544553",
+    "at": 1767225600000,
+    "t": "rkey",
+    "room": 0,
+    "sid": "5430303032544553",
+    "ck": "VDAwMDNURVNUUktUMDAwM1RFU1RSS1QwMDAzVEVTVFI=",
+    "idx": 0,
+    "sigPub": "c9VKqKHxp7/hT8t0t3yeZgWHRzS2IbZBuYXiaxFHH9Y=",
+    "epoch": "1248555b222870560c0be9728a7ea9ba",
+    "dev": "998b580048c3d38e"
+   }
+  },
+  {
+   "name": "kette-index-vor-anfang",
+   "op": "chain",
+   "expect": "abgelehnt",
+   "ck0": "VDAwMDNURVNUUktUMDAwM1RFU1RSS1QwMDAzVEVTVFI=",
+   "idx0": 5,
+   "index": 4
+  },
+  {
+   "name": "kette-mehr-als-2000-schritte",
+   "op": "chain",
+   "expect": "abgelehnt",
+   "ck0": "VDAwMDNURVNUUktUMDAwM1RFU1RSS1QwMDAzVEVTVFI=",
+   "idx0": 0,
+   "index": 2001
+  }
+ ]
+}

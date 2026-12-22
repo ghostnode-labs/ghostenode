@@ -1,0 +1,694 @@
+{
+ "testdaten": "NUR TESTDATEN – feste Schlüssel, nie echt verwenden",
+ "erzeugt_von": "vrc_nexus apps/vrc-nexus/tests/tools/gc-vectors.js",
+ "format": "albumbild",
+ "album": 5,
+ "devices": [
+  {
+   "person": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+   "device": "998b580048c3d38e",
+   "seed_hex": "544553544b45592d6465766963652d412d544553544b45592d6465766963652d",
+   "priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFRFU1RLRVktZGV2aWNlLUEtVEVTVEtFWS1kZXZpY2Ut",
+   "pub": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA="
+  },
+  {
+   "person": "usr_cccccccc-1111-2222-3333-444444444444",
+   "device": "58c0aa93b8b64ce5",
+   "seed_hex": "544553544b45592d6465766963652d432d544553544b45592d6465766963652d",
+   "priv_pkcs8": "MC4CAQAwBQYDK2VwBCIEIFRFU1RLRVktZGV2aWNlLUMtVEVTVEtFWS1kZXZpY2Ut",
+   "pub": "IJkvNCy9IAmj4Suoi0v9BN+3TGhj+dNKC7BAqY0vjWE="
+  }
+ ],
+ "layout": "ct und meta = AES-256-GCM-Chiffretext + 16 Byte Prüfsumme; meta zusätzlich Base64",
+ "vectors": [
+  {
+   "name": "einfach",
+   "op": "photo",
+   "in": {
+    "album": 5,
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+    "kid": "4b9bb9b06eb6a264",
+    "pid": "54303030335445535441425430303033",
+    "at": 1767225601000,
+    "caption": "TEST Bild",
+    "image": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AP8AAAD/AAAAAP////8f7gX73t3sKwAAAABJRU5ErkJggg==",
+    "clean": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AP8AAAD/AAAAAP////8f7gX73t3sKwAAAABJRU5ErkJggg=="
+   },
+   "steps": {
+    "plain_sha256": "d268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40",
+    "plain_length": 82,
+    "photo": {
+     "hkdf_info": "nexus-album2-photo|5",
+     "hkdf_salt_hex": "54303030335445535441425430303033",
+     "aes_key_hex": "8dcc746852d92398a3cc7d633a67744189c21475c60347f743d1c704a1089206",
+     "iv_hex": "0cfb691051f4d72c1d2548ad",
+     "aad": "nexus-album2|5|4b9bb9b06eb6a264|54303030335445535441425430303033|photo"
+    },
+    "meta": {
+     "hkdf_info": "nexus-album2-meta|5",
+     "hkdf_salt_hex": "54303030335445535441425430303033",
+     "aes_key_hex": "2dd5fd9bfe301c7a97d9e07f0e14f9a6b35a301df73b7482f9054776fd867945",
+     "iv_hex": "afad79b5b49d7bd8af39d494",
+     "aad": "nexus-album2|5|4b9bb9b06eb6a264|54303030335445535441425430303033|meta"
+    },
+    "meta_json": "{\"v\":2,\"mime\":\"image/png\",\"size\":82,\"at\":1767225601000,\"cap\":\"TEST Bild\",\"sha\":\"d268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40\",\"dev\":\"998b580048c3d38e\",\"rs\":\"Ow4srAks3fbvmq2cs+WMA3GK2nnNZp/TUTMuRZN6FNgXpgiZnGZU+o8W6SLV7ffbzSF1ZltHDqL87FMu+PDACQ==\"}",
+    "device_signature_payload": "nexus-album-v1\n5\n54303030335445535441425430303033\n1767225601000\nd268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40",
+    "device_signature": "Ow4srAks3fbvmq2cs+WMA3GK2nnNZp/TUTMuRZN6FNgXpgiZnGZU+o8W6SLV7ffbzSF1ZltHDqL87FMu+PDACQ==",
+    "ct_sha256": "ce76200286c6bb4f4e1dc3c0d5acfbe05fdcf0fb88db2dbc99db57efb4e2ce28",
+    "ct_length": 98
+   },
+   "ct": "e5P8LQpVe5/cNYgvEMgXPiLyEkhNcAwgxYB709VFH8RupnQ12TyIw5CL6G0sGwbXtGf60OfDurpgGOSwgR1xG9ALLlZbTjHbgOwSKUtNEQR+10NNeheslFfDo8y2m7c2mUE=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIX8JJZcef6SvVhRJSD9K4LQ==",
+    "size": 98,
+    "created": 1767225601
+   }
+  },
+  {
+   "name": "umlaute-emoji",
+   "op": "photo",
+   "in": {
+    "album": 5,
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+    "kid": "4b9bb9b06eb6a264",
+    "pid": "54303030345445535441425430303034",
+    "at": 1767225602000,
+    "caption": "TEST Grüße aus „Köln“ 🦊📸\n2. Zeile",
+    "image": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AP8AAAD/AAAAAP////8f7gX73t3sKwAAAABJRU5ErkJggg==",
+    "clean": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AP8AAAD/AAAAAP////8f7gX73t3sKwAAAABJRU5ErkJggg=="
+   },
+   "steps": {
+    "plain_sha256": "d268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40",
+    "plain_length": 82,
+    "photo": {
+     "hkdf_info": "nexus-album2-photo|5",
+     "hkdf_salt_hex": "54303030345445535441425430303034",
+     "aes_key_hex": "77f34ecfc0d1be474df0b9983eb7abb2ba6b0d558b1c4151175a986e98840238",
+     "iv_hex": "85e16cd0e0bea5df4c6068ae",
+     "aad": "nexus-album2|5|4b9bb9b06eb6a264|54303030345445535441425430303034|photo"
+    },
+    "meta": {
+     "hkdf_info": "nexus-album2-meta|5",
+     "hkdf_salt_hex": "54303030345445535441425430303034",
+     "aes_key_hex": "e12abc7bfe2f40961f276411aa6907eade3f450273822958d3fbb960b5cbddba",
+     "iv_hex": "998f99c0abf958f02ec07931",
+     "aad": "nexus-album2|5|4b9bb9b06eb6a264|54303030345445535441425430303034|meta"
+    },
+    "meta_json": "{\"v\":2,\"mime\":\"image/png\",\"size\":82,\"at\":1767225602000,\"cap\":\"TEST Grüße aus „Köln“ 🦊📸\\n2. Zeile\",\"sha\":\"d268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40\",\"dev\":\"998b580048c3d38e\",\"rs\":\"MOZEhfrTDDXixcV5GA5s17k22VhyKsIgLAs/SVKIjb7NddyZPcMCFeGYGqkXhj8kxrbKBCkdBYm+5CmsZvfjDg==\"}",
+    "device_signature_payload": "nexus-album-v1\n5\n54303030345445535441425430303034\n1767225602000\nd268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40",
+    "device_signature": "MOZEhfrTDDXixcV5GA5s17k22VhyKsIgLAs/SVKIjb7NddyZPcMCFeGYGqkXhj8kxrbKBCkdBYm+5CmsZvfjDg==",
+    "ct_sha256": "f40e497375ffbc5d589466bb008f7d186ee31a17b26e3ab148b5f56e59064850",
+    "ct_length": 98
+   },
+   "ct": "HfH60k9ukbfrZnh6iJ5K+XXkfgEfziz6X32yZX1U12lKJE08supS2gyhHwCSoaisKkPKAa3YsVEGjxFZyIwtfN0kQDdhDaxx4XBjswlxFQcLqAcMkm8wZYKU2BvgtRU7Wxw=",
+   "row": {
+    "id": 2,
+    "pid": "54303030345445535441425430303034",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "QOM5FJddpTSTEI8IoLYGzkeGyKYWZl6etXEPCmIstxhrVLnooWgUAIkLCdfjN3TqYaWrj4oapC3cBO2M6xdi4KRtQPoep1JLwQdFqGHkqG9DnzPCgHJeGGawNnaIY8RXgTNvWLvISSd5EzLTxlZfEc9K1c0Y847J0hVNqDGTb9obzjmj9iYHTMFE8RD9PyNc9LlqFOCOGy38aVXEZISW3oWAjbKsA9XR3876TUOPx57GIX1ZBvUqqlwDvnl7z5fNz1b6SKpcy7q5Q8OeR6vw5VyHewnoOx7azMSfFBPS/GIyTe6QUUDUVhZAnSjZ1YPJ6CD2VTT3bL+Ziq81UM4vg8hiQz+R3mUxEnjQG6zNUJcGxXTpmndW1LIixqrKmJb9WN0i2w+1PydXNRiTUStVf/Jc/z9qNiq2bGwFGo5mILSz",
+    "size": 98,
+    "created": 1767225602
+   }
+  },
+  {
+   "name": "leere-unterschrift",
+   "op": "photo",
+   "in": {
+    "album": 5,
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+    "kid": "4b9bb9b06eb6a264",
+    "pid": "54303030355445535441425430303035",
+    "at": 1767225603000,
+    "caption": "",
+    "image": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AP8AAAD/AAAAAP////8f7gX73t3sKwAAAABJRU5ErkJggg==",
+    "clean": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AP8AAAD/AAAAAP////8f7gX73t3sKwAAAABJRU5ErkJggg=="
+   },
+   "steps": {
+    "plain_sha256": "d268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40",
+    "plain_length": 82,
+    "photo": {
+     "hkdf_info": "nexus-album2-photo|5",
+     "hkdf_salt_hex": "54303030355445535441425430303035",
+     "aes_key_hex": "1a8e62f3df91b0bbc883a6ae5d0eda704c689a9fc2b14e3694cb7dba24a7a88f",
+     "iv_hex": "b4718fbcd11cd60cce7a3f33",
+     "aad": "nexus-album2|5|4b9bb9b06eb6a264|54303030355445535441425430303035|photo"
+    },
+    "meta": {
+     "hkdf_info": "nexus-album2-meta|5",
+     "hkdf_salt_hex": "54303030355445535441425430303035",
+     "aes_key_hex": "8b4daa30db6e71a81fdb6f72261581835daf6dc184858e704d681df67dd6cede",
+     "iv_hex": "6347d3446382a2913160b292",
+     "aad": "nexus-album2|5|4b9bb9b06eb6a264|54303030355445535441425430303035|meta"
+    },
+    "meta_json": "{\"v\":2,\"mime\":\"image/png\",\"size\":82,\"at\":1767225603000,\"cap\":\"\",\"sha\":\"d268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40\",\"dev\":\"998b580048c3d38e\",\"rs\":\"iI7g3/QAX0EWupCLGCijPBj7FYOKgI9P/6mLJ7aS4hopURzPPsz5Wy0IC0LNOm6ep2uaGEAR0q02zPdg+GmbBQ==\"}",
+    "device_signature_payload": "nexus-album-v1\n5\n54303030355445535441425430303035\n1767225603000\nd268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40",
+    "device_signature": "iI7g3/QAX0EWupCLGCijPBj7FYOKgI9P/6mLJ7aS4hopURzPPsz5Wy0IC0LNOm6ep2uaGEAR0q02zPdg+GmbBQ==",
+    "ct_sha256": "cc19440c528119205c4c5b00a0b056f8a4dbebe81db58a14e9c1cf97b00b697f",
+    "ct_length": 98
+   },
+   "ct": "aIa3m53Tk7iTN9NviiYQV09doEadgRm9Y9W5lghAuFjzssv4PHTANCFSG3RtrfSp6JWLezwwK/p5SmyP1xSJmqQGj5lnZuANmLTId8Tbpi9nT5LAZGkGg6DtuPmj90kuVFs=",
+   "row": {
+    "id": 3,
+    "pid": "54303030355445535441425430303035",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "S4V2N9fwE+X+PwE5t2ehIJUeeAZZM0Ha0clSe4fQQTYWr435MPYAkIK0J61cdLsgogmbFZPejTS8mQdCVr1VqeCui9o359DR06yNZk48Xjnf0K6UJl4Cy7FrfFinjEoUJQYq0vzOE6mh1oMLA2HJEUpiqcMDEWn30jeuXy8USoNBsoyD6hBq+g9dN2CFSre858P7pIOAxb3lr/bUZSrqBG3ZCucvsilbaBbwZaTTGe73JfnEdAGa8YaoBmMvE05N0+gVrrikiyHgcNLDtdGv8Sx5roO5a5gQb5pKaeRcaD2tsRizNYdTih0bwC2Lsfen4Q7+9HcijNJTnQFIO8BFbr+NYN4ZRfL/3Fxuv6h1wSQb8Q==",
+    "size": 98,
+    "created": 1767225603
+   }
+  },
+  {
+   "name": "unterschrift-500",
+   "op": "photo",
+   "hinweis": "Größte Länge: 500 UTF-16-Einheiten.",
+   "in": {
+    "album": 5,
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+    "kid": "4b9bb9b06eb6a264",
+    "pid": "54303030365445535441425430303036",
+    "at": 1767225604000,
+    "caption": "üüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüü🦊",
+    "image": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AP8AAAD/AAAAAP////8f7gX73t3sKwAAAABJRU5ErkJggg==",
+    "clean": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AP8AAAD/AAAAAP////8f7gX73t3sKwAAAABJRU5ErkJggg=="
+   },
+   "steps": {
+    "plain_sha256": "d268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40",
+    "plain_length": 82,
+    "photo": {
+     "hkdf_info": "nexus-album2-photo|5",
+     "hkdf_salt_hex": "54303030365445535441425430303036",
+     "aes_key_hex": "b0db8639876694ed18bae4118ab357f0ece3c29a6e3f85b3864b01300275276a",
+     "iv_hex": "d0e0889f6e4fce10aa68a2b4",
+     "aad": "nexus-album2|5|4b9bb9b06eb6a264|54303030365445535441425430303036|photo"
+    },
+    "meta": {
+     "hkdf_info": "nexus-album2-meta|5",
+     "hkdf_salt_hex": "54303030365445535441425430303036",
+     "aes_key_hex": "7f2a1701de0389de87bc1119c0ed92e6a7f7e66b5d8a27eb4a9f0db5ff6278d0",
+     "iv_hex": "1476ec02775e7f42d80d7999",
+     "aad": "nexus-album2|5|4b9bb9b06eb6a264|54303030365445535441425430303036|meta"
+    },
+    "meta_json": "{\"v\":2,\"mime\":\"image/png\",\"size\":82,\"at\":1767225604000,\"cap\":\"üüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüü🦊\",\"sha\":\"d268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40\",\"dev\":\"998b580048c3d38e\",\"rs\":\"ZV9m8sy8nIlvJQx40Los14pp0nHJeyxmyK8dk27CGqxC5pkc0sMUNJIK+5lELKg9E/U5GknMx8U5MBJSfiRGDg==\"}",
+    "device_signature_payload": "nexus-album-v1\n5\n54303030365445535441425430303036\n1767225604000\nd268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40",
+    "device_signature": "ZV9m8sy8nIlvJQx40Los14pp0nHJeyxmyK8dk27CGqxC5pkc0sMUNJIK+5lELKg9E/U5GknMx8U5MBJSfiRGDg==",
+    "ct_sha256": "d00c733bae439496f3cb1d7d62f027ae6fa8c8a5f5d12ddadc5b597ee6f74756",
+    "ct_length": 98
+   },
+   "ct": "sqFIjSIRlikO/ypaKTphvIh4PVkTZzR6nbsEwljbm0bYnud8GbmwvnFeF1VTVrO/xRYIiFrIagy2F78FR217eZwUXgXJYJMkoHXCMrjaNOaIx6pkSrBAZySmb7HJTuNMF1c=",
+   "row": {
+    "id": 4,
+    "pid": "54303030365445535441425430303036",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "MGwuewkRbHaI0uzR2YquT4bUePHXIDqNVZhRLdDOrhtAof9hHFeCjkcm565l0w7Q5LbXV+yCDA8iIujbFqT+E1uYt6WtkVQ4BkFgEDxk8qwXroOsG34K4YJYDJtiTwS3GeGit+1B7ekoK1pOTqatpY2FTEuvj4Garf6YnXzl6m9Rlk9AQyamTEnyr5Lh5WtOfr5gxkDNJU0u8GVKZCcl8LH9vfxoZXya2tDxkvG54X5FCBgm5uCZGDFzml6DGt1YziS0UE1MIexPkIlIIznZkUE+Z5RqlQERc/QI//sGeAyOLYyNCKR0HxHsnuO2lxOWsxMwX8zynRcyKRVAA0NRlou+eC2fV0k1HKbyLYHAoYRRYCgii064lKiR3/TIK+wjUzzl1g1Wo+qUIZLmssjO7v4u0hj9cRgc56jW97Rci5JHhTNypRY6hT5pzKWeZNR0RCSnGEV2c3Zf/k2X5rxI8x+nVVvlKfJ0NZPHGC5U3m9v7yiPET+vN33kqLW8d+srW/27BIZPmUbke+gdTy1nNvAiE0BzZawYlCrW9cpDKOXRGH5cStL0312FrtSKUnQOonL40+dK9qlGM5/n+MROfVcTe95qGxaGdBppv+AemdKaVy1SBBnUy0iLvvfbjvtEdlTDDzo+CZqz3vGinF1RskSHAqThibGDamsCAaetc93yX0NjgukIvbJhW1lnVawlmqQOFOF0nutyDR9WbqDj1sDsTNZ3/h+VH6/sypc7W9rMNMdGY55o68GbHFd2zyfJJxd2YH8eM2hkfqHG9USFLzjoIaikImOh7IMOdDtKM/FlrfXl79XmUfFVckz0yrvZrKQq/+kPPGRhL8lpZhQ0vQFBtzKr/UmpEcml7D+Vq199qM57788mgVd2vfbH7ETisoZes0ma1LgZLNh77FUMOBjEYKMgIscD8Yl3b6TMTexn7JBP7yzvLkVbyHJ0TlglDS2DrZRY40jkowgYwwvl4DCPF6PoR7LTioh2CEJgoYKyzVxZfT64jLOwf1HKIw7TnvVWuh2rai5ZDDPciCtgKkTtP3kQZ2jomPlf1+biaPa2RfRIu8qj/fO6k1d2gI426JLjeJmfSRZ1uOLEm5aQUd6Yo+xnKF4Gt3RM796YCt5Bh9SzghZqdsT1geDOzhncReRtR/hj1ZZYVBTwN+P0kOjtovdP18RAGNe0Rq2Pdx95FG/VAHy0h7spw20a9TXydPJx8HAKXA3lZmMKKzIZ1IV58J5JnAzDSs208RIiGRjoUoUzoYG0gT9NQXDQqQaXUOu2/c0a7XYzjjh60Tban24fffO2NlNmmIpzygM9G4EuqQyRjEAt8OxqUQ3br/cybPD3aLf+wofit5LWdHNNamN6SwKECUgqbmmfQwKGFajY9168AhkByopQiw/2e6OSriWo+WojQrXfZVhB8wkVTw7oCMP/0LuRxbG4IWrdm22K0UmnPmuKjGygRapdX85DnbaIzniLof5mA84MC2RdXf/za/HFMXN3ntivTlp4FrXXoHnFne9npwnR7DgfvEuAtAflwSEWX7lEDctpYHLu72bZNgxErApNefRH6VFrw5DpSK7yq2rdjC7cNKGZLv+SOtDsjf2La3zAPOUEPr+V7eFUIvdRaiM7iBoq8uxSY6HWgRHwvCNy5j0zUOPGguRDnfCf1rsLvxsrO1tSKDhs6lEviA1ZL9gBGgo=",
+    "size": 98,
+    "created": 1767225604
+   }
+  },
+  {
+   "name": "unterschrift-zu-lang",
+   "op": "photo",
+   "hinweis": "Die Kürzung teilt nie ein Zeichen: 499 UTF-16-Einheiten.",
+   "in": {
+    "album": 5,
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+    "kid": "4b9bb9b06eb6a264",
+    "pid": "54303030375445535441425430303037",
+    "at": 1767225605000,
+    "caption": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT🦊",
+    "image": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AP8AAAD/AAAAAP////8f7gX73t3sKwAAAABJRU5ErkJggg==",
+    "clean": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AP8AAAD/AAAAAP////8f7gX73t3sKwAAAABJRU5ErkJggg=="
+   },
+   "steps": {
+    "plain_sha256": "d268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40",
+    "plain_length": 82,
+    "photo": {
+     "hkdf_info": "nexus-album2-photo|5",
+     "hkdf_salt_hex": "54303030375445535441425430303037",
+     "aes_key_hex": "1eded9cf05ebcdf116c51e85e8a0d07c59a8a995c7999130f9414f8dfc2190f1",
+     "iv_hex": "69316cdc362c814f6baea0aa",
+     "aad": "nexus-album2|5|4b9bb9b06eb6a264|54303030375445535441425430303037|photo"
+    },
+    "meta": {
+     "hkdf_info": "nexus-album2-meta|5",
+     "hkdf_salt_hex": "54303030375445535441425430303037",
+     "aes_key_hex": "4ee06effe5faf1dcd578c6c9fd2a82232d8b241053bdf79b3bdf2d6b145b5827",
+     "iv_hex": "1cbdd15104ab92114a2e831a",
+     "aad": "nexus-album2|5|4b9bb9b06eb6a264|54303030375445535441425430303037|meta"
+    },
+    "meta_json": "{\"v\":2,\"mime\":\"image/png\",\"size\":82,\"at\":1767225605000,\"cap\":\"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT\",\"sha\":\"d268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40\",\"dev\":\"998b580048c3d38e\",\"rs\":\"YGBOQU/Ar1RyECGQSguPjwX+QDNGzxUj4kcG8Yg36tRdWWVm6LQFTt8DGck6VxIe712KSXLQcmMfEOXPzeDCDg==\"}",
+    "device_signature_payload": "nexus-album-v1\n5\n54303030375445535441425430303037\n1767225605000\nd268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40",
+    "device_signature": "YGBOQU/Ar1RyECGQSguPjwX+QDNGzxUj4kcG8Yg36tRdWWVm6LQFTt8DGck6VxIe712KSXLQcmMfEOXPzeDCDg==",
+    "ct_sha256": "8280bb0200d0b523e1f45fba0a3e295f4d9d0b104159e9ddf3db34e53495db80",
+    "ct_length": 98
+   },
+   "ct": "x5iKvlBHzCSqe13YhCoEsi0dotzSIw2BHMjiE60qUaygYqqu26bvvmMYYQgItqprzS7ABy8X8/GUP46L62khtNVZZBasdh9xYhiymYXXZuQa65+VzU5aY2kZLGOaBZOYgRU=",
+   "row": {
+    "id": 5,
+    "pid": "54303030375445535441425430303037",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "QytdqmsqIqkX3J+v038y6Y+CcdKLBRm1ODLeEGZBspJFBlWrQRCvOWzlJ3GYW3U4BrfW+OeRtj0DC2i0w1kTKUqSE9Fq2UExfK7sLhL/MS45PsEE6xGhs8egvqFKP3iExOLcDnH1vB6CU/CUjG5Q9fiEKRs0Gn8lZrb6k3YATckIZ+794+x9QCtDPm4rJUH27RoF+VKkxttFoVd0Tcw5unBHfRbW+jJ+v0+671HoIE7pV1JaxicUA6mWupTBfUFuHvP//gjf6q/SCJUyfft2beeirsFDngH0m+71Y61dJVeBM00w3a0D8QJEG6jascTjoH1K7YQww8mU0ZUBNF8v8mLl25tjt41gYgk1BFXrYk9rS/UjcRmpRSR918msgKOzC5mII3wczSRnb1XDNUjtKFazxby6NVvV/PbMgn3JmI7GJvlkuX2rSVwhrqlXyyKktUAPZUba0klmAC4ZGrvkqlSoZ/iWmjtMd+gXgbFzGqDCWExHIluExCH8Gt5HM/aqefP8+Zgm9kSIet2MwqycikIwBNosZddYAfh2JqAeEjEwdWXKxgjPPWEMHnrq3v+It/aem6Ov19WO+J4YBw6ldNumOSVej75849XWHYbSoOvIdX33Watm9EHj8rTBTVb5pcn0JZIqG7OOml2O4W1AburrPUIVFle0/MJMqo8XnqoD1Rs3Chrcx+jLxGXUkE3Fe54h46p3/YBhwWlvCfrvjvPppWdFYIXxvIKldzL14gq6FJokvhLoJQnbrrz0xodY34vsVJURoGtABym2pZ3LaEms8yUR8SCrDtlqtqkmS1mg971KrVQPn5fpCkVyFsv0x6qxKXARHdSogcqIF2jvvukVv33jAaGKCTHh47N/Cc/TO+UXPwiIdq4lzcGU3AxVZqSO2LEgtgHMlPbvcRy4ltaYBLLPsJdVrBAin3NRE1EWy1tSYPFsPLIcGh3QBOSIzhxrnwv6xznBqU+b5VgHZ+GHzreOFTw2cuLzDBmDEwXN1xIXEhjruSVMtBoxPsLZcrLJOTA=",
+    "size": 98,
+    "created": 1767225605
+   }
+  },
+  {
+   "name": "unterschrift-halbes-zeichen-aeltere-app",
+   "op": "photo",
+   "hinweis": "So senden App-Fassungen bis 9.9.9 (\\ud83e bleibt stehen). Nur zum Empfangen.",
+   "in": {
+    "album": 5,
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+    "kid": "4b9bb9b06eb6a264",
+    "pid": "54303030385445535441425430303038",
+    "at": 1767225606000,
+    "caption": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT\ud83e",
+    "image": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AP8AAAD/AAAAAP////8f7gX73t3sKwAAAABJRU5ErkJggg==",
+    "clean": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AP8AAAD/AAAAAP////8f7gX73t3sKwAAAABJRU5ErkJggg=="
+   },
+   "steps": {
+    "plain_sha256": "d268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40",
+    "plain_length": 82,
+    "photo": {
+     "hkdf_info": "nexus-album2-photo|5",
+     "hkdf_salt_hex": "54303030385445535441425430303038",
+     "aes_key_hex": "f26e08811b39ccc60f6a4e280d751bfbc44610f05f5ba330630b392c843b54d7",
+     "iv_hex": "f55c0a011ddd9faf8a88ab10",
+     "aad": "nexus-album2|5|4b9bb9b06eb6a264|54303030385445535441425430303038|photo"
+    },
+    "meta": {
+     "hkdf_info": "nexus-album2-meta|5",
+     "hkdf_salt_hex": "54303030385445535441425430303038",
+     "aes_key_hex": "def7526b87e318ee71b8dbfb9fd25fc4b795097b99b60ee413e4e72a3604e611",
+     "iv_hex": "0b5a9859cee545d7d170f92e",
+     "aad": "nexus-album2|5|4b9bb9b06eb6a264|54303030385445535441425430303038|meta"
+    },
+    "meta_json": "{\"v\":2,\"mime\":\"image/png\",\"size\":82,\"at\":1767225606000,\"cap\":\"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT\\ud83e\",\"sha\":\"d268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40\",\"dev\":\"998b580048c3d38e\",\"rs\":\"IcSwK64qrAWzRBEOle+m7GNL5KwXXRQb17v/zBkpvhmxzgzBLOHOzekZjj3PvEw5HmBVHpOqlWoSUH6P6oDGDQ==\"}",
+    "device_signature_payload": "nexus-album-v1\n5\n54303030385445535441425430303038\n1767225606000\nd268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40",
+    "device_signature": "IcSwK64qrAWzRBEOle+m7GNL5KwXXRQb17v/zBkpvhmxzgzBLOHOzekZjj3PvEw5HmBVHpOqlWoSUH6P6oDGDQ==",
+    "ct_sha256": "0c48e1877f6867e7cde803edbafb2c2061b1af6823f96c983a0cf6d7ab416573",
+    "ct_length": 98
+   },
+   "ct": "k4nK55bsmQHMYj3f33mhN4xWvgPr6zlM218gggKsAQUMBwYzMwDW+9/ExuD5d4N+17jAZ/8DpRQT+hp8WNw7pNV67pVLqhfAWZpBTBVTw8gCDaXhmlrWPPG7J+q4L9aYv2k=",
+   "row": {
+    "id": 6,
+    "pid": "54303030385445535441425430303038",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "oqnkn4lRJ6a8I2n5UPC5zWd4YbocciKESEHQFwqSBYHUu9LnhtGuvw7dPE7a4f3R4LHrfybePOrU2H18rqkx5pA8x3BkQgGOqe2xRmpz2vG9HHzmIadNN9B4BWPwHl/G9M7e6JPlKl2qTs9n8Ws3g9M4WmsxmND6Z4aol58WBvOHsDUnujoZsSV0TZ8TMfc1IMc3W+wOrEQFk7D8pJVQKI8Q8sTctjnd1mbAcC+uvI/b9jq2/YSGbAmrlUdVrIo7qjAhKyR/2azormpqNGiyav0WpZeoNXK11Ya9YzCmHoX87Dwa9RQOOt6j/VzBi+se09g8KQclNdpEULh/NA9OXDItuJbddiBoUP9+ZQ1P+xDsy3kx8wK8bOr92WrwgtkS/yY/EvAza7au+uDCPIDr+tJ34gSUAD7YwHBFs9XszjCBQTwAzgMMw7OJQ6ATmFWF1ouIhFOdHopexzyFkD2sw7aI2otvbD70QbeoBN2jnoEfcvS2L+8dugGguN0ru8SmIUjAhu48cyzPow9IpF9Sq09uYbMpEDkmmHm4Vk7YLtyAQGRT3WPOYpGPANPZPdRA6xGdxmjW5uYWAKfEJzgP7VVmlVRuoIn/ONcPlXD+kJhRyqHMUFhsiAQqmzOXaQNydp48ajOPtyABNChRk7mGK++GRHoocg7+G5NezawnttWl1Hik3TZ5ygoa0OOPmkmou1r/Sj1lcd7y8mpBZ4x4c22z5SU8Ph5JSAbhnmtNspmNIw9MkYeYWInQr+BBLcjn/F3X+4NQOJSk9H7ev68IeGDqAJVi4NcTeBnUQcdIQSiMQCEpIefvWLA++3k8z/QGhbJHAZyswJaFjkQ0ouaalm3r6ioHB3NEUocLwBmDLk/eTqtVjNI/JATxLtXOdlCCHjQ8vEopzmVQXF1Kz5YZdf307k5gkzxw6ptsMv6wnRBFH1iYaQAX2TQIwUwUFkyox9qbquO7e5mxJ3Lj1SD3pui91q6W1JWZqvGU+ftdgofIlvunua1D1g5I4G4rTKe/gAHJDVFZr9X+Ez0=",
+    "size": 98,
+    "created": 1767225606
+   }
+  },
+  {
+   "name": "groesstes-bild",
+   "op": "photo",
+   "hinweis": "album_max_mb (Standard 12) gilt für den Chiffretext; ct und Bild stehen nur als Rezept + SHA-256 da.",
+   "in": {
+    "album": 5,
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+    "kid": "4b9bb9b06eb6a264",
+    "pid": "54303030395445535441425430303039",
+    "at": 1767225607000,
+    "caption": "TEST 12 MB",
+    "plain_recipe": {
+     "beschreibung": "head_hex, dann data_length Bytes mit data[i] = (i*31+7) & 0xff, dann tail_hex",
+     "head_hex": "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a7300bfffb749444154",
+     "data_length": 12582839,
+     "tail_hex": "992cf8610000000049454e44ae426082"
+    }
+   },
+   "steps": {
+    "plain_sha256": "3a9acf777a574b54de0ecc05500df08af0da59fc135863cc72d231705b5c317e",
+    "plain_length": 12582896,
+    "photo": {
+     "hkdf_info": "nexus-album2-photo|5",
+     "hkdf_salt_hex": "54303030395445535441425430303039",
+     "aes_key_hex": "e0e9ff105b215af94d417740721bb66f55543f5e8c0cbe6e9b3c3d71953865aa",
+     "iv_hex": "54d2b7f874614fd554e9dce4",
+     "aad": "nexus-album2|5|4b9bb9b06eb6a264|54303030395445535441425430303039|photo"
+    },
+    "meta": {
+     "hkdf_info": "nexus-album2-meta|5",
+     "hkdf_salt_hex": "54303030395445535441425430303039",
+     "aes_key_hex": "2c153211a90089a6e59c53818cf505d20d8b8771951d34537da18a07e36381bf",
+     "iv_hex": "28bedda6d95368c4286f80fb",
+     "aad": "nexus-album2|5|4b9bb9b06eb6a264|54303030395445535441425430303039|meta"
+    },
+    "meta_json": "{\"v\":2,\"mime\":\"image/png\",\"size\":12582896,\"at\":1767225607000,\"cap\":\"TEST 12 MB\",\"sha\":\"3a9acf777a574b54de0ecc05500df08af0da59fc135863cc72d231705b5c317e\",\"dev\":\"998b580048c3d38e\",\"rs\":\"F8Nt5JUQGWj8jHk7Mz9hxH1bvWyR4vXp1LTdQfaeTNQ2BO9r7hDZ+TG/JJVDMkmBMDk9olZDCObY6s1t5czvCw==\"}",
+    "device_signature_payload": "nexus-album-v1\n5\n54303030395445535441425430303039\n1767225607000\n3a9acf777a574b54de0ecc05500df08af0da59fc135863cc72d231705b5c317e",
+    "device_signature": "F8Nt5JUQGWj8jHk7Mz9hxH1bvWyR4vXp1LTdQfaeTNQ2BO9r7hDZ+TG/JJVDMkmBMDk9olZDCObY6s1t5czvCw==",
+    "ct_sha256": "869714cb749f19e72913b4548c7d072ea101f8efa9059f4dfefc809a1897fe1e",
+    "ct_length": 12582912
+   },
+   "row": {
+    "id": 7,
+    "pid": "54303030395445535441425430303039",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "fXAsoON3myzFi5eGtgSYMxWkxDsch6nmcrnw2wNfUCgCmnVW+28a6hIYVPAD3bZg1M+g6cHDLRRlAppeVDR9s28CS4EE4BQAYoSQ2oC3BpBvHqDgRqpXh0ChrmmulkYeKnSfhvxI2mz+gRQ3bI3EHN2UShrds0t6Nrox3WSKOlCbWUhR0uCo4Aiu/qS0OCwXZlQ6urqztJ4YD5aYic5KQCzBWBnM49WHwAkrEnz5pvqfjsg96Xe8AQGS+rtYc0gO0hzauDh7cRdFg7seL4UfgTqpRrhCur7z/rXH80bJH1F5l5nJ8GpdIULmVCglrjfCaeVA02yjcXqxQ2nmeRo54KFhBthwi6MNULojR2YKefOZq2hZJlFx9p07RSIKO1bxxz8=",
+    "size": 12582912,
+    "created": 1767225607
+   }
+  },
+  {
+   "name": "melden",
+   "op": "report",
+   "in": {
+    "album": 5,
+    "reporter": "usr_cccccccc-1111-2222-3333-444444444444",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "author_device": "998b580048c3d38e",
+    "author_pub": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA=",
+    "pid": "54303030335445535441425430303033"
+   },
+   "steps": {
+    "device_signature_payload": "nexus-album-v1\n5\n54303030335445535441425430303033\n1767225601000\nd268586051b64827ed456d804e07a48de48145ac2c7f9b7b5b79c12964551b40"
+   },
+   "body": {
+    "album": 5,
+    "photo": 1,
+    "ts": 1767225601000,
+    "rsig": "Ow4srAks3fbvmq2cs+WMA3GK2nnNZp/TUTMuRZN6FNgXpgiZnGZU+o8W6SLV7ffbzSF1ZltHDqL87FMu+PDACQ==",
+    "reason": "TEST Grund",
+    "plain": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AP8AAAD/AAAAAP////8f7gX73t3sKwAAAABJRU5ErkJggg==",
+    "ik_sig": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA="
+   }
+  }
+ ],
+ "invalid": [
+  {
+   "name": "falscher-schluessel",
+   "op": "open",
+   "expect": "abgelehnt",
+   "album": 5,
+   "key": "VEVTVEtFWS13cm9uZy1hbGJ1bS1URVNUS0VZLXdyb24=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIX8JJZcef6SvVhRJSD9K4LQ==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "e5P8LQpVe5/cNYgvEMgXPiLyEkhNcAwgxYB709VFH8RupnQ12TyIw5CL6G0sGwbXtGf60OfDurpgGOSwgR1xG9ALLlZbTjHbgOwSKUtNEQR+10NNeheslFfDo8y2m7c2mUE="
+  },
+  {
+   "name": "byte-geaendert-metadaten",
+   "op": "open",
+   "expect": "abgelehnt",
+   "album": 5,
+   "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "Gc+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIX8JJZcef6SvVhRJSD9K4LQ==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "e5P8LQpVe5/cNYgvEMgXPiLyEkhNcAwgxYB709VFH8RupnQ12TyIw5CL6G0sGwbXtGf60OfDurpgGOSwgR1xG9ALLlZbTjHbgOwSKUtNEQR+10NNeheslFfDo8y2m7c2mUE="
+  },
+  {
+   "name": "byte-geaendert-bild",
+   "op": "open",
+   "expect": "abgelehnt",
+   "album": 5,
+   "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIX8JJZcef6SvVhRJSD9K4LQ==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "epP8LQpVe5/cNYgvEMgXPiLyEkhNcAwgxYB709VFH8RupnQ12TyIw5CL6G0sGwbXtGf60OfDurpgGOSwgR1xG9ALLlZbTjHbgOwSKUtNEQR+10NNeheslFfDo8y2m7c2mUE="
+  },
+  {
+   "name": "byte-geaendert-pruefsumme",
+   "op": "open",
+   "expect": "abgelehnt",
+   "album": 5,
+   "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIX8JJZcef6SvVhRJSD9K4LQ==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "e5P8LQpVe5/cNYgvEMgXPiLyEkhNcAwgxYB709VFH8RupnQ12TyIw5CL6G0sGwbXtGf60OfDurpgGOSwgR1xG9ALLlZbTjHbgOwSKUtNEQR+10NNeheslFfDo8y2m7c2mUA="
+  },
+  {
+   "name": "bild-abgeschnitten",
+   "op": "open",
+   "expect": "abgelehnt",
+   "album": 5,
+   "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIX8JJZcef6SvVhRJSD9K4LQ==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "e5P8LQpVe5/cNYgvEMgXPg=="
+  },
+  {
+   "name": "falsches-album",
+   "op": "open",
+   "expect": "abgelehnt",
+   "album": 6,
+   "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIX8JJZcef6SvVhRJSD9K4LQ==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "e5P8LQpVe5/cNYgvEMgXPiLyEkhNcAwgxYB709VFH8RupnQ12TyIw5CL6G0sGwbXtGf60OfDurpgGOSwgR1xG9ALLlZbTjHbgOwSKUtNEQR+10NNeheslFfDo8y2m7c2mUE="
+  },
+  {
+   "name": "falsche-bildkennung",
+   "op": "open",
+   "expect": "abgelehnt",
+   "album": 5,
+   "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+   "row": {
+    "id": 1,
+    "pid": "00000000000000000000000000000000",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIX8JJZcef6SvVhRJSD9K4LQ==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "e5P8LQpVe5/cNYgvEMgXPiLyEkhNcAwgxYB709VFH8RupnQ12TyIw5CL6G0sGwbXtGf60OfDurpgGOSwgR1xG9ALLlZbTjHbgOwSKUtNEQR+10NNeheslFfDo8y2m7c2mUE="
+  },
+  {
+   "name": "falsche-zusatzdaten-metadaten",
+   "op": "open",
+   "expect": "abgelehnt",
+   "hinweis": "Schlüssel und IV richtig, nur die zusätzlichen Daten falsch.",
+   "album": 5,
+   "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMI6uj25Z+wyDj+reUWHIB/dQ==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "e5P8LQpVe5/cNYgvEMgXPiLyEkhNcAwgxYB709VFH8RupnQ12TyIw5CL6G0sGwbXtGf60OfDurpgGOSwgR1xG9ALLlZbTjHbgOwSKUtNEQR+10NNeheslFfDo8y2m7c2mUE="
+  },
+  {
+   "name": "falsche-zusatzdaten-bild",
+   "op": "open",
+   "expect": "abgelehnt",
+   "hinweis": "Schlüssel und IV richtig, nur die zusätzlichen Daten falsch.",
+   "album": 5,
+   "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIX8JJZcef6SvVhRJSD9K4LQ==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "e5P8LQpVe5/cNYgvEMgXPiLyEkhNcAwgxYB709VFH8RupnQ12TyIw5CL6G0sGwbXtGf60OfDurpgGOSwgR1xG9ALLlZbTjHbgOwSKUtNEQR+1wEXwV2cUx7zpMO0u6EV4ww="
+  },
+  {
+   "name": "metadaten-als-bild",
+   "op": "open",
+   "expect": "abgelehnt",
+   "album": 5,
+   "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIX8JJZcef6SvVhRJSD9K4LQ==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIX8JJZcef6SvVhRJSD9K4LQ=="
+  },
+  {
+   "name": "anderes-geraet-in-zeile",
+   "op": "open",
+   "expect": "abgelehnt",
+   "album": 5,
+   "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "58c0aa93b8b64ce5",
+    "meta": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIX8JJZcef6SvVhRJSD9K4LQ==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "e5P8LQpVe5/cNYgvEMgXPiLyEkhNcAwgxYB709VFH8RupnQ12TyIw5CL6G0sGwbXtGf60OfDurpgGOSwgR1xG9ALLlZbTjHbgOwSKUtNEQR+10NNeheslFfDo8y2m7c2mUE="
+  },
+  {
+   "name": "unbekanntes-format",
+   "op": "open",
+   "expect": "abgelehnt",
+   "album": 5,
+   "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "GM+e/PctUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIBugvm7eAmsST01ib1GFzSQ==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "e5P8LQpVe5/cNYgvEMgXPiLyEkhNcAwgxYB709VFH8RupnQ12TyIw5CL6G0sGwbXtGf60OfDurpgGOSwgR1xG9ALLlZbTjHbgOwSKUtNEQR+10NNeheslFfDo8y2m7c2mUE="
+  },
+  {
+   "name": "pruefsumme-des-bildes-falsch",
+   "op": "open",
+   "expect": "abgelehnt",
+   "album": 5,
+   "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLWKk/kD1LG/hMl9F/qZrijGSg2dNryP/XNZIwvju8uXtYGFR16fAAiBL0xUmYBjBrBaPSYWuNhByGinS3e3kTIBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMICWuZhyKEjdRw+X4xPFt2wQ==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "e5P8LQpVe5/cNYgvEMgXPiLyEkhNcAwgxYB709VFH8RupnQ12TyIw5CL6G0sGwbXtGf60OfDurpgGOSwgR1xG9ALLlZbTjHbgOwSKUtNEQR+10NNeheslFfDo8y2m7c2mUE="
+  },
+  {
+   "name": "geraetesignatur-anderer-schluessel",
+   "op": "open",
+   "expect": "nicht bestätigt",
+   "author_pub": "IJkvNCy9IAmj4Suoi0v9BN+3TGhj+dNKC7BAqY0vjWE=",
+   "album": 5,
+   "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIX8JJZcef6SvVhRJSD9K4LQ==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "e5P8LQpVe5/cNYgvEMgXPiLyEkhNcAwgxYB709VFH8RupnQ12TyIw5CL6G0sGwbXtGf60OfDurpgGOSwgR1xG9ALLlZbTjHbgOwSKUtNEQR+10NNeheslFfDo8y2m7c2mUE="
+  },
+  {
+   "name": "geraetesignatur-zeit-geaendert",
+   "op": "open",
+   "expect": "nicht bestätigt",
+   "author_pub": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA=",
+   "album": 5,
+   "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT0VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mW6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIsRi+HkLzOqW7hv/8gxModA==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "e5P8LQpVe5/cNYgvEMgXPiLyEkhNcAwgxYB709VFH8RupnQ12TyIw5CL6G0sGwbXtGf60OfDurpgGOSwgR1xG9ALLlZbTjHbgOwSKUtNEQR+10NNeheslFfDo8y2m7c2mUE="
+  },
+  {
+   "name": "geraetesignatur-byte-geaendert",
+   "op": "open",
+   "expect": "nicht bestätigt",
+   "author_pub": "GUKGJaihtPGGzJDecNGcfv/6slhmakSuGQ5gHHf2VQA=",
+   "album": 5,
+   "key": "VDAwMDFURVNUQUJUMDAwMVRFU1RBQlQwMDAxVEVTVEE=",
+   "row": {
+    "id": 1,
+    "pid": "54303030335445535441425430303033",
+    "kid": "4b9bb9b06eb6a264",
+    "author": "usr_aaaaaaaa-1111-2222-3333-444444444444",
+    "device": "998b580048c3d38e",
+    "meta": "GM+e/PcsUme82SWHo+ZhZKbgVDxvYxkzwv2ZUZpjzwm4FvA9z46rXN7epX8H08EuK5PyMuT1VpbZic7UaslK0ZcM1WqzJ2GE86ocH+isBZLULEi4XAvC/BJ28A27a7uiTi80d4jwNaeYY496i+giD4UAFBp2cAd3V+4/BGcC3krHb/eUWLc2WyekmiDai0PLBA/cCNHdlsa7m62wsum/tE8MfdwO58VZz8/Izcv7eHx7mX6aSaFbR7G4qmwVgh6vCHN04GoiE8e5hXqbkf3KIsovNXNicgrHhQloqp76yWjff7MCPDQM+IZEqVkKry0bu+kON+jVY9aNcw8i1i2sdjWv3MNCKKEBwPMIWyC/AIscEZeCn9N19FRMiw==",
+    "size": 98,
+    "created": 1767225601
+   },
+   "ct": "e5P8LQpVe5/cNYgvEMgXPiLyEkhNcAwgxYB709VFH8RupnQ12TyIw5CL6G0sGwbXtGf60OfDurpgGOSwgR1xG9ALLlZbTjHbgOwSKUtNEQR+10NNeheslFfDo8y2m7c2mUE="
+  }
+ ]
+}

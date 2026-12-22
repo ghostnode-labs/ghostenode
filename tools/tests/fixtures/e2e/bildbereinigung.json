@@ -1,0 +1,88 @@
+{
+ "testdaten": "NUR TESTDATEN – feste Schlüssel, nie echt verwenden",
+ "erzeugt_von": "vrc_nexus apps/vrc-nexus/tests/tools/gc-vectors.js",
+ "format": "bildbereinigung",
+ "hinweis": "Art nur an den ersten Bytes; Positivliste je Format (backend/albums.js stripImage). Unbekannter Aufbau bricht ab.",
+ "vectors": [
+  {
+   "name": "png",
+   "op": "strip",
+   "in": {
+    "image": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG3RFWHREZXNjcmlwdGlvbgBHRUhFSU0gVGVzdHdlbHTS3xowAAAAHGlUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAR0VIRUlNLr9Y/AAAAAplWElmTU0AKkdFSEVJTTPauGIAAAAJaUNDUEdFSEVJTQAAeKbtS8IAAAAJcEhZcwAAAAAAAAAAAJ1iJjIAAAAZSURBVHgBAQ4A8f8A/wAAAP8AAAAA/////x/uBfve3ewrAAAAB3RJTUUAAAAAAAAACXOULgAAAABJRU5ErkJggkFOR0VIQUVOR1QtR0VIRUlN"
+   },
+   "mime": "image/png",
+   "out": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAAAAAAAAACdYiYyAAAAGUlEQVR4AQEOAPH/AP8AAAD/AAAAAP////8f7gX73t3sKwAAAABJRU5ErkJggg==",
+   "out_sha256": "38c4b1cef1a937ff91376ae485a1869350d7a81a2a7b6a74c843bd5b1bfc3f84"
+  },
+  {
+   "name": "jpeg",
+   "op": "strip",
+   "in": {
+    "image": "/9j/4AAQSkZJRgABAQAAAQABAAD/4QASRXhpZgAAR0VIRUlNLUdQU//+ABJHRUhFSU0gS29tbWVudGFy/+0ACEdFSEVJTf/bAEMBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAf/AAAsIAAIAAgEBEQD/xAAWAgICAgICAgICAgICAgICAgICAgL/2gAIAQEAAD8AEv8ANP/QVv/ZTkFDSC1FT0ktR0VIRUlN"
+   },
+   "mime": "image/jpeg",
+   "out": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAALCAACAAIBAREA/8QAFgICAgICAgICAgICAgICAgICAgIC/9oACAEBAAA/ABL/ADT/0Fb/2Q==",
+   "out_sha256": "7bd721600bc1c26cd4866da8549ee9919340e9903d92ada1bf660f6b20e0332f"
+  },
+  {
+   "name": "webp",
+   "op": "strip",
+   "in": {
+    "image": "UklGRlQAAABXRUJQVlA4WAoAAAA8AAAAAAAAAAAASUNDUAYAAABHRUhFSU1WUDhMBQAAAC8BAgMEAEVYSUYLAAAAR0VIRUlNLUVYSUYAWE1QIAYAAABHRUhFSU0="
+   },
+   "mime": "image/webp",
+   "out": "UklGRiQAAABXRUJQVlA4WAoAAAAQAAAAAAAAAAAAVlA4TAUAAAAvAQIDBAA=",
+   "out_sha256": "12f8d2769b612ae561587a0c609b70a656184be41968815cd0e9cc514862bc99"
+  }
+ ],
+ "invalid": [
+  {
+   "name": "leer",
+   "op": "strip",
+   "expect": "abgelehnt",
+   "image": ""
+  },
+  {
+   "name": "gif",
+   "op": "strip",
+   "expect": "abgelehnt",
+   "image": "R0lGODlhAQABAAAAADs="
+  },
+  {
+   "name": "png-ohne-ende",
+   "op": "strip",
+   "expect": "abgelehnt",
+   "image": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG3RFWA=="
+  },
+  {
+   "name": "png-blocklaenge-zu-gross",
+   "op": "strip",
+   "expect": "abgelehnt",
+   "image": "iVBORw0KGgp/////SUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG3RFWHREZXNjcmlwdGlvbgBHRUhFSU0gVGVzdHdlbHTS3xowAAAAHGlUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAR0VIRUlNLr9Y/AAAAAplWElmTU0AKkdFSEVJTTPauGIAAAAJaUNDUEdFSEVJTQAAeKbtS8IAAAAJcEhZcwAAAAAAAAAAAJ1iJjIAAAAZSURBVHgBAQ4A8f8A/wAAAP8AAAAA/////x/uBfve3ewrAAAAB3RJTUUAAAAAAAAACXOULgAAAABJRU5ErkJggkFOR0VIQUVOR1QtR0VIRUlN"
+  },
+  {
+   "name": "jpeg-ohne-ende",
+   "op": "strip",
+   "expect": "abgelehnt",
+   "image": "/9j/4AAQSkZJRgABAQAAAQABAAD/4QASRXhpZgAAR0VIRUlNLUdQU//+ABJHRUhFSU0gS29tbWVudGFy/+0ACEdFSEVJTf/bAEMBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAf/AAAsIAAIAAgEBEQD/xAAWAgICAgICAgICAgICAgICAgICAgL/2gAIAQEAAD8AEv8ANP/QVg=="
+  },
+  {
+   "name": "jpeg-segment-zu-lang",
+   "op": "strip",
+   "expect": "abgelehnt",
+   "image": "/9j/2///AAAAAAAAAAA="
+  },
+  {
+   "name": "webp-ohne-bildblock",
+   "op": "strip",
+   "expect": "abgelehnt",
+   "image": "UklGRhIAAABXRUJQRVhJRgYAAABHRUhFSU0="
+  },
+  {
+   "name": "webp-blocklaenge-zu-gross",
+   "op": "strip",
+   "expect": "abgelehnt",
+   "image": "UklGRlQAAABXRUJQVlA4WAoAAAA8AAAA"
+  }
+ ]
+}
