@@ -30,22 +30,27 @@
     function e2e(dev, net) {
         const json = new Map(), keys = new Map(), handlers = {};
         const self = {
-            dev, person: dev.person, sent: [], json, keys, handlers, locked: false, fail: null,
-            async open() { if (self.locked) throw new C.GcError('Chat ist gesperrt.', 'locked'); return { me: dev.person, device: { id: dev.id } }; },
+            dev, person: dev.person, sent: [], json, keys, handlers, locked: false, fail: null, trust: 1, learned: [],
+            async open() { if (self.locked) throw new C.GcError('Chat ist gesperrt.', 'locked'); return { me: dev.person, device: { id: dev.id }, trust: self.trust }; },
             async sendPayload(to, payload) {
                 const why = self.fail && self.fail(to, payload);
                 if (why) throw why === true ? new Error('nicht erreichbar') : why;
                 const copy = JSON.stringify(payload);
                 self.sent.push({ to, payload: JSON.parse(copy) });
+                const reached = [];
                 for (const o of net || []) {
                     if (o === self || (o.person !== to && o.person !== dev.person)) continue;
+                    if (o.person === to) reached.push(o.dev.id);
                     const fn = o.handlers[payload.t];
                     if (fn) await fn(dev.person, JSON.parse(copy));
                 }
+                return reached;
             },
             on(t, fn) { handlers[t] = fn; },
             sign: bytes => C.sign(dev.key, bytes),
             async pinnedKey(person, id) { return pins.get(person + '|' + id) || ''; },
+            async knownKey(person, id) { return pins.get(person + '|' + id) || ''; },
+            async learn(person) { self.learned.push(person); },
             store: {
                 async get(n) { return json.has(n) ? JSON.parse(json.get(n)) : null; },
                 async put(n, v) { json.set(n, JSON.stringify(v)); },
@@ -91,6 +96,7 @@
                     return { ok: true, id: row.id };
                 }
                 if (a === 'enc_history') return { items: JSON.parse(JSON.stringify(w.msgs.filter(m => m.room === d.room))) };
+                if (a === 'enc_pins') return { encrypted: true, items: JSON.parse(JSON.stringify(w.msgs.filter(m => m.room === d.room && m.pin))) };
                 if (a === 'enc_report') {
                     const m = w.msgs.find(x => x.id === d.id);
                     const ok = await C.verify(await deviceKey(m.author, m.device, d.ik_sig), C.utf8('nexus-room-v1\n' + d.room + '\n' + m.mid + '\n' + d.ts + '\n' + await C.sha256hex(d.text)), d.rsig);
