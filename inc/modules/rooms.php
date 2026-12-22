@@ -351,6 +351,9 @@ function rm_msg_state(int $id, string $state): void {
     $map = ['visible' => 'visible', 'held' => 'pending', 'hidden' => 'hidden', 'rejected' => 'hidden'];
     $p = nc_post_row($id);
     if (!$p || $p['status'] === 'deleted' || !isset($map[$state])) return;
+    require_once __DIR__ . '/gwfmod.php';
+    if ($state === 'visible' && gwf_comm_held($id)) return;   // wegen einer 18+-Meldung ausgeblendet: nur die Entscheidung dort (oder 18+-Moderation) zeigt wieder
+    if ($state !== 'visible') gwf_comm_unmark($id);
     rm_db()->prepare('UPDATE comm_posts SET status = ? WHERE id = ?')->execute([$map[$state], $id]);
     rm_live_post($p, $state === 'visible' ? 'new' : 'del');
 }

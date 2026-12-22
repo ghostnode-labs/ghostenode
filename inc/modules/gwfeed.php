@@ -11,7 +11,7 @@
  * Harte Grenzen (strip_text_blocked, feste Liste) gelten für alle, auch Besitzerin und RootAdmin.
  *
  * Schnittstellen: Ansicht → gwf_page(), gwf_media(), gwf_share_set(), gwf_share_state(), gwf_own_hide(), gwf_strip_hint_*().
- * Moderation → gwf_find(), gwf_hide(), gwf_unhide(), gwf_hidden_rows(), Tabelle gwf_reports.
+ * Melden, Entscheidungen und Hinweis ans Team → inc/modules/gwfmod.php (nutzt gwf_find(), gwf_hide(), gwf_unhide(), Tabelle gwf_reports).
  *
  * gwf_hidden: je Grund eine Zeile. 'selbst' (Urheber:in, „Hier nicht zeigen“) wirkt nur in dieser Ansicht; jeder andere Grund (Moderation)
  * wirkt auch in GhostStrip selbst (strip_visible_posts → gwf_moderated_refs).
@@ -46,12 +46,15 @@ function gwf_schema(): void {
     static $done = false;
     if ($done) return;
     $db = site_db();
-    if (setting('gwf_schema', '0') !== '1' || !in_array('gwf_reports', db_tables($db), true)) {
+    if (setting('gwf_schema', '0') !== '2' || !in_array('gwf_notify', db_tables($db), true)) {
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share (user_id INTEGER NOT NULL, src TEXT NOT NULL, uname TEXT NOT NULL DEFAULT '', ver TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, src))");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, src TEXT NOT NULL, action TEXT NOT NULL, ver TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0)");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_hidden (src TEXT NOT NULL, ref TEXT NOT NULL, reason TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, by_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref, reason))");
-        $db->exec("CREATE TABLE IF NOT EXISTS gwf_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, src TEXT NOT NULL, ref TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, reporter_uid INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'open', resolver INTEGER NOT NULL DEFAULT 0, resolved INTEGER NOT NULL DEFAULT 0, result TEXT NOT NULL DEFAULT '')");
-        set_setting('gwf_schema', '1');
+        $db->exec("CREATE TABLE IF NOT EXISTS gwf_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, src TEXT NOT NULL, ref TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, reporter_uid INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'open', resolver INTEGER NOT NULL DEFAULT 0, resolved INTEGER NOT NULL DEFAULT 0, result TEXT NOT NULL DEFAULT '', instant INTEGER NOT NULL DEFAULT 0)");
+        if (!in_array('instant', db_columns($db, 'gwf_reports'), true)) $db->exec('ALTER TABLE gwf_reports ADD COLUMN instant INTEGER NOT NULL DEFAULT 0');
+        $db->exec("CREATE TABLE IF NOT EXISTS gwf_report_block (user_id INTEGER PRIMARY KEY, by_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)");
+        $db->exec("CREATE TABLE IF NOT EXISTS gwf_notify (user_id INTEGER PRIMARY KEY, at INTEGER NOT NULL DEFAULT 0)");
+        set_setting('gwf_schema', '2');
     }
     $done = true;
 }
@@ -336,13 +339,20 @@ function gwf_comm_media(array $p): array {
     return $out;
 }
 
+/** fremde @Namen in Community-Texten unkenntlich machen (wie GhostStrip, aber auch Umlaute u. Ä.); der eigene Name der Autorin bleibt */
+function gwf_mask_mentions(string $text, string $self): string {
+    $text = (string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x{200b}-\x{200f}\x{202a}-\x{202e}\x{2060}-\x{2064}\x{feff}\x{00ad}]/u', '', $text);
+    return (string)preg_replace_callback('~(?<![\p{L}\p{N}_./@])[@＠]([\p{L}\p{M}\p{N}_.-]{1,64})(?:@[\p{L}\p{N}.-]+)?~u',
+        fn($m) => ($self !== '' && mb_strtolower($m[0]) === '@' . mb_strtolower(rtrim($self, '.'))) ? $m[0] : '@…', $text);
+}
+
 /** Community: nur 18+-Beiträge des Hauptfeeds (Raum 0), keine Antworten, nur sichtbare, nur lokale Konten mit Freigabe. $mediaId: nur Beiträge mit diesem Bild */
 function gwf_list_comm(array $ctx, ?array $after, int $limit, ?string $only, ?string $mediaId = null): array {
     $authors = gwf_comm_authors();
     if (!$authors) return [];
     $hidden = gwf_hidden_set('comm', false);
     $ids = array_keys($authors);
-    $persons = []; $names = []; $out = [];
+    $persons = []; $names = []; $selves = []; $out = [];
     do {
         $sql = "SELECT id, author, text, media, created FROM comm_posts WHERE rating = 'nsfw' AND parent = 0 AND status = 'visible' AND room_id = 0 AND author IN (" . implode(',', array_fill(0, count($ids), '?')) . ')';
         $args = $ids;
@@ -359,7 +369,9 @@ function gwf_list_comm(array $ctx, ?array $after, int $limit, ?string $only, ?st
             $names[$a] ??= (string)(nx_account($a)['display_name'] ?? '');
             $item = ['src' => 'comm', 'ref' => (string)(int)$p['id'], 'uid' => $uid, 'own' => $uid === $ctx['uid'], 'name' => $names[$a], 'user' => '', 'at' => (int)$p['created'],
                 'text' => (string)$p['text'], 'media' => gwf_comm_media($p)];
-            if (($item['text'] === '' && !$item['media']) || !gwf_item_ok($ctx, $item, $persons[$a], $hidden)) continue;
+            if (($item['text'] === '' && !$item['media']) || !gwf_item_ok($ctx, $item, $persons[$a], $hidden)) continue;   // Sperrliste prüft den rohen Text
+            $selves[$uid] ??= (string)(user_load($uid)['username'] ?? '');
+            $item['text'] = gwf_mask_mentions($item['text'], $selves[$uid]);
             $out[] = $item;
             if (count($out) >= $limit) break 2;
         }
@@ -455,7 +467,8 @@ function gwf_delete_user(int $uid): void {
     foreach ([['DELETE FROM strip_optin WHERE user_id = ?'], ['DELETE FROM gwf_share WHERE user_id = ?'], ['DELETE FROM gwf_share_log WHERE user_id = ?'],
               ["DELETE FROM gwf_hidden WHERE author_uid = ? AND reason = '" . GWF_HIDE_SELF . "'"], ['UPDATE gwf_hidden SET author_uid = 0 WHERE author_uid = ?'],
               ['UPDATE gwf_hidden SET by_id = 0 WHERE by_id = ?'], ['UPDATE gwf_reports SET reporter_uid = 0 WHERE reporter_uid = ?'],
-              ['UPDATE gwf_reports SET author_uid = 0 WHERE author_uid = ?'], ['UPDATE gwf_reports SET resolver = 0 WHERE resolver = ?']] as [$sql]) {
+              ['UPDATE gwf_reports SET author_uid = 0 WHERE author_uid = ?'], ['UPDATE gwf_reports SET resolver = 0 WHERE resolver = ?'],
+              ['DELETE FROM gwf_report_block WHERE user_id = ?'], ['UPDATE gwf_report_block SET by_id = 0 WHERE by_id = ?'], ['DELETE FROM gwf_notify WHERE user_id = ?']] as [$sql]) {
         try { site_db()->prepare($sql)->execute([$uid]); } catch (Throwable $e) { error_log('gwfeed: Löschen beim Konto-Löschen – ' . get_class($e)); }
     }
 }

@@ -1,0 +1,386 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 🔞 Interne Ansicht – Melden, Entscheidungen der 18+-Moderation und der neutrale Hinweis „Dringende Meldung wartet“. Eigene Umsetzung.
+ * Ansicht → gwf_report(). Zentrale (inc/admin/meld18_tab.php) → gwf_mod_data(), gwf_decide(), gwf_reporter_block(), gwf_mod_media().
+ *
+ * Grundsätze: Es wird nichts kopiert (nur Quelle, Nummer, Konto-Nummern, Grund, Notiz). Melden verrät nichts: mit offenem Tor kommt für
+ * jeden Beitrag dieselbe Antwort (gespeichert wird nur, was die Person gerade sehen darf). Entscheiden nur mit wirksamem 18+-Moderator
+ * (adult_mod_ok) und 2FA-Anmeldung. Protokoll nur über log_record_nsfw, ohne gemeldete oder meldende Person und ohne Inhalt.
+ */
+require_once __DIR__ . '/gwfeed.php';
+
+const GWF_REPORT_REASONS = ['minor' => 'möglicherweise minderjährig', 'consent' => 'ohne Einverständnis/heimlich', 'violence' => 'Gewalt', 'animal' => 'mit Tieren', 'other' => 'Sonstiges'];
+const GWF_REPORT_INSTANT = ['minor', 'consent'];   // blendet sofort für alle aus
+const GWF_REPORT_INSTANT_DAY = 5;                  // höchstens so viele sofort wirkende Meldungen je Person in 24 h
+const GWF_REPORT_NOTE_MAX = 300;
+const GWF_REPORT_THANKS = 'Danke – deine Meldung ist eingegangen.';
+const GWF_NOTE_HELD = '18+-Meldung wird geprüft';  // comm_posts.mod_note: von hier ausgeblendet („wieder zeigen“ hebt nur diese auf)
+const GWF_NOTE_FINAL = '18+-Meldung: ausgeblendet';
+const GWF_URGENT_GAP = 600;                        // höchstens ein Hinweis je Person in 10 Minuten
+const GWF_URGENT_SUBJECT = 'Dringende Meldung wartet';
+const GWF_DECISIONS = ['show' => 'wieder', 'hide' => 'ausgeblendet', 'revoke' => 'entzogen', 'delete' => 'geloescht'];
+
+// ---------------------------------------------------------------- Melden
+
+/**
+ * Meldung der angemeldeten Person → immer GWF_REPORT_THANKS, solange das Tor der Ansicht offen und der Grund gültig ist (gibt es nicht,
+ * verborgen, blockiert, Quelle zu, schon gemeldet: gleiche Antwort). Kein Zugang bzw. unbekannter Grund → GwfError (unabhängig vom Beitrag).
+ */
+function gwf_report(?array $u, string $src, string $ref, string $reason, string $note = ''): string {
+    $uid = gwf_self($u);
+    gwf_deps(); gwf_schema();
+    if (gwf_reason($u) !== '') throw new GwfError('Kein Zugang.', 403);
+    if (!isset(GWF_REPORT_REASONS[$reason])) throw new GwfError('Bitte einen Grund wählen.', 400);
+    $item = gwf_find($u, $src, $ref);
+    if ($item) gwf_report_store($uid, $item, $reason, mb_substr(trim(mb_scrub($note)), 0, GWF_REPORT_NOTE_MAX));
+    return GWF_REPORT_THANKS;
+}
+
+function gwf_reporter_blocked(int $uid): bool {
+    $st = site_db()->prepare('SELECT 1 FROM gwf_report_block WHERE user_id = ?'); $st->execute([$uid]);
+    $b = $st->fetchColumn() !== false; $st->closeCursor();
+    return $b;
+}
+
+/**
+ * $item kommt aus gwf_find(), ist also für die meldende Person sichtbar. Je Person und Beitrag eine offene Meldung; ein dringenderer Grund
+ * ersetzt den bisherigen. Kein sofortiges Ausblenden: Bremse erreicht, Melden gesperrt, oder dieselbe Person wurde zu diesem Beitrag schon
+ * einmal entschieden (dann normale Reihenfolge – die Moderation hat ihn gesehen).
+ */
+function gwf_report_store(int $uid, array $item, string $reason, string $note): void {
+    $db = site_db(); $src = $item['src']; $ref = $item['ref']; $now = gwf_now();
+    $instant = in_array($reason, GWF_REPORT_INSTANT, true);
+    $st = $db->prepare('SELECT id, reason, status FROM gwf_reports WHERE src = ? AND ref = ? AND reporter_uid = ? ORDER BY id DESC'); $st->execute([$src, $ref, $uid]);
+    $open = null; $decided = false;
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { if ($r['status'] === 'open') $open ??= $r; else $decided = true; }
+    if ($open && (!$instant || in_array($open['reason'], GWF_REPORT_INSTANT, true))) return;
+    $blocked = gwf_reporter_blocked($uid);
+    $want = $instant && !$blocked && !$decided ? 1 : 0;
+    if ($open) {
+        $id = (int)$open['id'];
+        $db->prepare('UPDATE gwf_reports SET reason = ?, note = ?, instant = ?, created = ? WHERE id = ?')->execute([$reason, $note, $want, $now, $id]);
+    } else {
+        $db->prepare("INSERT INTO gwf_reports (src, ref, author_uid, reporter_uid, reason, note, created, status, instant) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)")
+            ->execute([$src, $ref, (int)$item['uid'], $uid, $reason, $note, $now, $want]);
+        $id = (int)$db->lastInsertId();
+    }
+    if ($want) {   // erst eintragen, dann zählen: gleichzeitige Anfragen kommen nicht über die Grenze
+        $c = $db->prepare('SELECT COUNT(*) FROM gwf_reports WHERE reporter_uid = ? AND instant = 1 AND created > ? AND (created < ? OR (created = ? AND id <= ?))');
+        $c->execute([$uid, $now - 86400, $now, $now, $id]);
+        $n = (int)$c->fetchColumn(); $c->closeCursor();
+        if ($n > GWF_REPORT_INSTANT_DAY) $db->prepare('UPDATE gwf_reports SET instant = 0 WHERE id = ?')->execute([$id]);
+        else {
+            gwf_hide($src, $ref, $reason, (int)$item['uid'], $uid);
+            if ($src === 'comm') gwf_comm_status((int)$ref, GWF_NOTE_HELD);
+        }
+    }
+    gwf_log('eingegangen', $id, null);
+    if ($instant && !$blocked) gwf_urgent();
+}
+
+/** 18+-Protokoll: nur die Nummer der Meldung; $by = entscheidende Person (beim Melden niemand – auch keine IP) */
+function gwf_log(string $what, int $reportId, ?array $by): void {
+    $ip = $_SERVER['REMOTE_ADDR'] ?? null;
+    if ($by === null) unset($_SERVER['REMOTE_ADDR']);
+    try {
+        require_once __DIR__ . '/../core/logs.php';
+        log_record_nsfw('18+-Meldung: ' . $what, ['actor_id' => $by ? (int)$by['id'] : null, 'actor' => $by ? (string)($by['username'] ?? '') : '', 'target' => $reportId ? 'Meldung #' . $reportId : ''], $by !== null);
+    } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
+    finally { if ($by === null && $ip !== null) $_SERVER['REMOTE_ADDR'] = $ip; }
+}
+
+// ---------------------------------------------------------------- Community (comm_posts) gleich halten
+
+/** Beitrag von hier aus verbergen (nur sichtbare bzw. schon von hier verborgene – Entscheidungen der Community-Moderation bleiben) */
+function gwf_comm_status(int $id, string $note): void {
+    require_once __DIR__ . '/nexuscomm.php';
+    nc_db()->prepare("UPDATE comm_posts SET status = 'hidden', mod_note = ? WHERE id = ? AND (status = 'visible' OR (status = 'hidden' AND mod_note = ?))")->execute([$note, $id, GWF_NOTE_HELD]);
+}
+function gwf_comm_restore(int $id): void {
+    require_once __DIR__ . '/nexuscomm.php';
+    nc_db()->prepare("UPDATE comm_posts SET status = 'visible', mod_note = '' WHERE id = ? AND status = 'hidden' AND mod_note IN (?, ?)")->execute([$id, GWF_NOTE_HELD, GWF_NOTE_FINAL]);
+}
+/** eine andere Stelle hat selbst ausgeblendet/zurückgehalten → unsere Markierung weg, damit „wieder zeigen“ sie nicht aufhebt */
+function gwf_comm_unmark(int $id): void {
+    nc_db()->prepare("UPDATE comm_posts SET mod_note = '' WHERE id = ? AND mod_note IN (?, ?)")->execute([$id, GWF_NOTE_HELD, GWF_NOTE_FINAL]);
+}
+function gwf_comm_held(int $id): bool {
+    if (setting('gwf_schema', '0') === '0') return false;
+    foreach (gwf_hidden_rows('comm', (string)$id) as $r) if ($r['reason'] !== GWF_HIDE_SELF) return true;
+    return false;
+}
+/** offene Meldungen zu einem Beitrag erledigen → Zahl */
+function gwf_reports_close(string $src, string $ref, string $result, int $byUid): int {
+    $st = site_db()->prepare("UPDATE gwf_reports SET status = 'done', resolver = ?, resolved = ?, result = ? WHERE src = ? AND ref = ? AND status = 'open'");
+    $st->execute([$byUid, gwf_now(), $result, $src, $ref]);
+    return $st->rowCount();
+}
+/** Entscheidung der Community-Moderation (nc_mod) übernehmen: ausblenden/löschen erledigt, wieder zeigen (nur 18+-Moderation) hebt auf */
+function gwf_comm_decided(int $id, string $do, bool $m18): void {
+    if ($id <= 0 || setting('gwf_schema', '0') === '0') return;
+    try {
+        gwf_schema();
+        if ($do === 'unhide' || $do === 'approve') {
+            if (!$m18) return;
+            gwf_unhide('comm', (string)$id);
+            $n = gwf_reports_close('comm', (string)$id, 'community:wieder', 0);
+        } else $n = gwf_reports_close('comm', (string)$id, 'community:' . $do, 0);
+        if ($n) gwf_log('über die Community-Moderation erledigt', 0, null);
+    } catch (Throwable $e) { error_log('gwfeed: Abgleich – ' . get_class($e)); }
+}
+
+// ---------------------------------------------------------------- Hinweis ans Team
+
+/** Verdacht auf Minderjährige im freien Grund einer Community-Meldung (dort gibt es keine feste Auswahl dafür) */
+function gwf_urgent_text(string $reason, string $category = ''): bool {
+    return $category === 'minor' || (bool)preg_match('/minderj|unter\s*18(?!\d)|under.?age|(?<![\p{L}])(minors?|kind|kinder)(?![\p{L}])/iu', $reason);
+}
+function gwf_comm_report_urgent(array $p, string $reason, string $category, int $prio): void {
+    if ((!$prio && !gwf_urgent_text($reason, $category)) || !nc_post_is18($p)) return;
+    require_once __DIR__ . '/rooms.php';
+    if (rm_is_public_post($p)) gwf_urgent();   // Community-Räume moderiert ihr eigenes Team
+}
+
+/** Hinweis auslösen. Im Web erst nach der Antwort – so verrät auch die Dauer der Anfrage nichts. Nie werfend. */
+function gwf_urgent(): void {
+    static $queued = false;
+    if (PHP_SAPI === 'cli') { gwf_urgent_send(); return; }
+    if ($queued) return;
+    $queued = true;
+    register_shutdown_function(function () { if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); gwf_urgent_send(); });
+}
+
+/** Besitzerin und alle Konten, für die adult_mod_ok gilt → [Konto-Nummer] */
+function gwf_urgent_recipients(): array {
+    require_once __DIR__ . '/../core/accounts.php';
+    require_once __DIR__ . '/../core/roles.php';
+    require_once __DIR__ . '/age18acc.php';
+    $db = site_db();
+    $ids = [roles_owner_id()];
+    $st = $db->query("SELECT ur.user_id FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id WHERE rp.permission = 'adult.moderate'
+        UNION SELECT u.id FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id WHERE rp.permission = 'adult.moderate'");
+    $ids = array_merge($ids, array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)));
+    foreach (array_merge(sv_superusers(), [sv_owner_anchor()]) as $n) if ($n !== '') $ids = array_merge($ids, roles_su_holders(roles_su_norm($n)));
+    $out = [];
+    foreach (array_unique($ids) as $id) {
+        if ($id <= 0) continue;
+        $a = user_load($id);
+        if ($a && !empty($a['active']) && !user_expired($a) && adult_mod_ok($a)) $out[] = (int)$id;
+    }
+    return $out;
+}
+
+/** Nachricht ins interne Postfach (mit dessen Web-Push) – ohne Inhalt, Quelle, Grund oder Namen; gebündelt je Person */
+function gwf_urgent_send(): int {
+    $sent = 0;
+    try {
+        require_once __DIR__ . '/inbox.php';
+        gwf_schema();
+        $db = site_db(); $now = gwf_now();
+        foreach (gwf_urgent_recipients() as $uid) {
+            try {
+                $db->prepare('INSERT OR IGNORE INTO gwf_notify (user_id, at) VALUES (?, 0)')->execute([$uid]);
+                $q = $db->prepare('UPDATE gwf_notify SET at = ? WHERE user_id = ? AND at <= ?'); $q->execute([$now, $uid, $now - GWF_URGENT_GAP]);
+                if ($q->rowCount() < 1) continue;
+                set_setting('inbox_push_' . $uid, '0');   // der Push dieses Hinweises fällt nicht unter die 5-Minuten-Pause anderer Mails
+                $enc = fn(string $s) => '=?UTF-8?B?' . base64_encode($s) . '?=';
+                $raw = 'From: ' . $enc('GhostNode') . ' <noreply@' . inbox_domain() . ">\r\n"
+                    . 'To: <' . inbox_address($uid) . ">\r\nSubject: " . $enc(GWF_URGENT_SUBJECT) . "\r\nMessage-ID: <gwf-" . bin2hex(random_bytes(8)) . '@' . inbox_domain() . ">\r\n"
+                    . 'Date: ' . date('r', $now) . "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+                    . chunk_split(base64_encode('In der Zentrale wartet eine dringende Meldung. Bitte melde dich dort an.'));
+                if (inbox_deliver($raw, inbox_address($uid), $now) === INBOX_EX_OK) $sent++;
+                else $db->prepare('UPDATE gwf_notify SET at = 0 WHERE user_id = ?')->execute([$uid]);
+            } catch (Throwable $e) { error_log('gwfeed: Hinweis – ' . get_class($e)); }
+        }
+    } catch (Throwable $e) { error_log('gwfeed: Hinweis – ' . get_class($e)); }
+    return $sent;
+}
+
+// ---------------------------------------------------------------- 18+-Moderation
+
+/** darf die Karte sehen: wirksamer 18+-Moderator in einer Anmeldung mit 2FA */
+function gwf_mod_may(?array $me): bool {
+    try {
+        require_once __DIR__ . '/age18acc.php';
+        if (!adult_mod_ok($me)) return false;
+        if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
+        return sv_stepup_ok($me);
+    } catch (Throwable $e) { return false; }
+}
+function gwf_mod_need(?array $me): void {
+    if (!gwf_mod_may($me)) throw new GwfError('Dafür brauchst du das Recht „🔞 18+-Moderator“, ein gültiges Verified 18+ und eine Anmeldung mit 2FA.', 403);
+}
+
+/** Zähler anderer Stellen mit dringenden Meldungen (nur Zahlen) */
+function gwf_other_urgent(): array {
+    $o = ['community' => 0, 'vorlagen' => 0];
+    try {
+        require_once __DIR__ . '/nexuscomm.php';
+        require_once __DIR__ . '/rooms.php';
+        $seen = [];
+        // r.*: die Spalte „prio“ gibt es erst, wenn die Community sie angelegt hat
+        foreach (nc_db()->query("SELECT r.*, p.rating, p.media, p.room_id FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE r.status = 'open' ORDER BY r.id DESC LIMIT 500")->fetchAll(PDO::FETCH_ASSOC) as $r)
+            if ((!empty($r['prio']) || gwf_urgent_text((string)$r['reason'])) && nc_post_is18($r) && rm_is_public_post($r)) $seen[(int)$r['post_id']] = true;
+        $o['community'] = count($seen);
+    } catch (Throwable $e) { error_log('gwfeed: Zähler – ' . get_class($e)); }
+    try {
+        require_once __DIR__ . '/adult99.php';
+        $o['vorlagen'] = (int)nc_db()->query("SELECT COUNT(DISTINCT tpl_id) FROM adult_tpl_reports WHERE resolved = 0 AND reason = 'minor'")->fetchColumn();
+    } catch (Throwable $e) { /* Tabelle gibt es erst mit der ersten Vorlage */ }
+    return $o;
+}
+/** Zahl für die Zentrale – 0 ohne Recht */
+function gwf_open_count(?array $me): int {
+    if (!gwf_mod_may($me)) return 0;
+    gwf_schema();
+    $n = (int)site_db()->query("SELECT COUNT(*) FROM (SELECT src, ref FROM gwf_reports WHERE status = 'open' GROUP BY src, ref) x")->fetchColumn();
+    return $n + array_sum(gwf_other_urgent());
+}
+
+/** Stand des gemeldeten Beitrags (nichts wird gespeichert) → ['exists', 'status', 'text', 'user', 'media' => [Kennung]] */
+function gwf_mod_post(string $src, string $ref): array {
+    $o = ['exists' => false, 'status' => '', 'text' => '', 'user' => '', 'media' => []];
+    try {
+        if ($src === 'comm') {
+            require_once __DIR__ . '/nexuscomm.php';
+            $p = nc_post_row((int)$ref);
+            if ($p && $p['status'] !== 'deleted') $o = ['exists' => true, 'status' => (string)$p['status'], 'text' => (string)$p['text'], 'user' => '',
+                'media' => array_values(array_filter((array)(json_decode((string)$p['media'] ?: '[]', true) ?: []), 'is_string'))];
+        } elseif ($src === 'strip') {
+            require_once __DIR__ . '/strip.php';
+            foreach (strip_index()['posts'] as $p) if ($p['id'] === $ref) $o = ['exists' => true, 'status' => '', 'text' => $p['caption'], 'user' => $p['user'], 'media' => array_column($p['media'], 'f')];
+        }
+    } catch (Throwable $e) { error_log('gwfeed: Beitrag zur Meldung – ' . get_class($e)); }
+    return $o;
+}
+
+/** eine Meldung oder null */
+function gwf_report_row(int $id): ?array {
+    gwf_schema();
+    $st = site_db()->prepare('SELECT * FROM gwf_reports WHERE id = ?'); $st->execute([$id]);
+    $r = $st->fetch(PDO::FETCH_ASSOC) ?: null; $st->closeCursor();
+    return $r;
+}
+
+/**
+ * Daten der Karte → ['open' => je Beitrag eine Gruppe (dringende zuerst), 'hidden' => zuletzt dauerhaft ausgeblendete, 'blocked' => Meldesperren,
+ * 'other' => Zähler anderer Stellen]. Wer gemeldet hat, ist nicht enthalten.
+ */
+function gwf_mod_data(?array $me): array {
+    gwf_mod_need($me);
+    gwf_deps(); gwf_schema();
+    $db = site_db(); $groups = [];
+    foreach ($db->query("SELECT * FROM gwf_reports WHERE status = 'open' ORDER BY id LIMIT 500")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $k = $r['src'] . ':' . $r['ref'];
+        $groups[$k] ??= ['id' => (int)$r['id'], 'src' => (string)$r['src'], 'ref' => (string)$r['ref'], 'author_uid' => 0, 'created' => (int)$r['created'], 'urgent' => false, 'reports' => []];
+        if ((int)$r['author_uid'] > 0) $groups[$k]['author_uid'] = (int)$r['author_uid'];
+        if (in_array($r['reason'], GWF_REPORT_INSTANT, true)) $groups[$k]['urgent'] = true;
+        $d = $db->prepare("SELECT COUNT(*) FROM gwf_reports WHERE reporter_uid = ? AND result = 'wieder' AND reporter_uid > 0"); $d->execute([(int)$r['reporter_uid']]);
+        $groups[$k]['reports'][] = ['id' => (int)$r['id'], 'reason' => (string)$r['reason'], 'note' => (string)$r['note'], 'created' => (int)$r['created'],
+            'dismissed' => (int)$d->fetchColumn(), 'can_block' => (int)$r['reporter_uid'] > 0 && !gwf_reporter_blocked((int)$r['reporter_uid'])];
+        $d->closeCursor();
+    }
+    $open = array_values($groups);
+    usort($open, fn($a, $b) => ($b['urgent'] <=> $a['urgent']) ?: ($a['id'] <=> $b['id']));
+    foreach ($open as &$g) $g['post'] = gwf_mod_post($g['src'], $g['ref']);
+    unset($g);
+    $hidden = []; $seen = [];
+    foreach ($db->query("SELECT id, src, ref, author_uid, resolved, result FROM gwf_reports WHERE status = 'done' ORDER BY resolved DESC, id DESC LIMIT 200")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $k = $r['src'] . ':' . $r['ref'];
+        if (isset($seen[$k]) || isset($groups[$k])) continue;
+        $seen[$k] = true;
+        if (in_array($r['result'], ['ausgeblendet', 'entzogen'], true) && count($hidden) < 20) $hidden[] = ['id' => (int)$r['id'], 'src' => (string)$r['src'], 'ref' => (string)$r['ref'], 'resolved' => (int)$r['resolved'], 'result' => (string)$r['result']];
+    }
+    return ['open' => $open, 'hidden' => $hidden, 'blocked' => $db->query('SELECT user_id, at FROM gwf_report_block ORDER BY at DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC), 'other' => gwf_other_urgent()];
+}
+
+/** Freigabe der Urheber:in für diese Quelle zurücknehmen */
+function gwf_revoke_share(int $uid, string $src): void {
+    gwf_deps(); gwf_schema();
+    if ($src === 'strip') { strip_schema(); site_db()->prepare('DELETE FROM strip_optin WHERE user_id = ?')->execute([$uid]); }
+    else site_db()->prepare('DELETE FROM gwf_share WHERE user_id = ? AND src = ?')->execute([$uid, $src]);
+    gwf_share_log($uid, $src, 'aus');
+}
+
+/** Quelle löschen – nur Community (GhostStrip löscht man in dessen Verwaltung) */
+function gwf_delete_source(array $me, int $postId): void {
+    require_once __DIR__ . '/nexuscomm.php';
+    $m18 = nc_mod18_session();
+    $who = ['vrc_id' => 'web', '_mod' => true, '_nsfw' => $m18, '_mod18' => $m18];
+    $p = nc_post_row($postId);
+    if (!$p || $p['status'] === 'deleted') return;
+    try { nc_delete($who, $postId); } catch (NcError $e) { throw new GwfError($e->getMessage(), 403); }
+    nc_db()->prepare("UPDATE comm_reports SET status = 'done', resolver = 'web', result = 'delete' WHERE post_id = ? AND status = 'open'")->execute([$postId]);
+}
+
+/**
+ * Entscheidung zu allen offenen Meldungen eines Beitrags ($reportId = eine davon): 'show' wieder zeigen · 'hide' dauerhaft ausblenden ·
+ * 'revoke' Freigabe entziehen (und ausblenden) · 'delete' an der Quelle löschen (nur Community). Bei schon dauerhaft Ausgeblendetem geht nur 'show'.
+ */
+function gwf_decide(?array $me, int $reportId, string $do): string {
+    gwf_mod_need($me);
+    if (!isset(GWF_DECISIONS[$do])) throw new GwfError('Unbekannte Aktion.', 400);
+    $r = gwf_report_row($reportId);
+    if (!$r || ($r['status'] !== 'open' && !($do === 'show' && in_array($r['result'], ['ausgeblendet', 'entzogen'], true)))) throw new GwfError('Meldung nicht gefunden oder schon entschieden.', 404);
+    $src = (string)$r['src']; $ref = (string)$r['ref'];
+    $st = site_db()->prepare('SELECT MAX(author_uid) FROM gwf_reports WHERE src = ? AND ref = ?'); $st->execute([$src, $ref]);
+    $author = (int)$st->fetchColumn(); $st->closeCursor();
+    if ($do === 'delete' && $src !== 'comm') throw new GwfError('Diese Quelle wird in ihrer eigenen Verwaltung gelöscht.', 400);
+    if ($do === 'revoke' && $author <= 0) throw new GwfError('Zu diesem Beitrag gibt es kein Konto mehr.', 404);
+    if ($do === 'show') {
+        gwf_unhide($src, $ref);
+        if ($src === 'comm') gwf_comm_restore((int)$ref);
+        site_db()->prepare("UPDATE gwf_reports SET result = 'wieder', resolved = ?, resolver = ? WHERE src = ? AND ref = ? AND result IN ('ausgeblendet', 'entzogen')")->execute([gwf_now(), (int)$me['id'], $src, $ref]);
+    } else {
+        if ($do === 'delete') gwf_delete_source($me, (int)$ref);
+        if ($do === 'revoke') gwf_revoke_share($author, $src);
+        gwf_hide($src, $ref, 'mod', $author, (int)$me['id']);
+        if ($src === 'comm' && $do !== 'delete') {
+            gwf_comm_status((int)$ref, GWF_NOTE_FINAL);
+            nc_db()->prepare("UPDATE comm_reports SET status = 'done', resolver = 'web', result = 'hide' WHERE post_id = ? AND status = 'open'")->execute([(int)$ref]);
+        }
+    }
+    gwf_reports_close($src, $ref, GWF_DECISIONS[$do], (int)$me['id']);
+    gwf_log(['show' => 'wieder gezeigt', 'hide' => 'dauerhaft ausgeblendet', 'revoke' => 'Freigabe entzogen', 'delete' => 'an der Quelle gelöscht'][$do], $reportId, $me);
+    return ['show' => 'Wird wieder gezeigt.', 'hide' => 'Dauerhaft ausgeblendet.', 'revoke' => 'Freigabe entzogen und ausgeblendet.', 'delete' => 'Gelöscht.'][$do];
+}
+
+/** Melden sperren (Person aus Meldung $reportId, ohne sie zu nennen): ihre Meldungen blenden nichts mehr aus und lösen keinen Hinweis aus */
+function gwf_reporter_block(?array $me, int $reportId): string {
+    gwf_mod_need($me);
+    $r = gwf_report_row($reportId);
+    if (!$r || (int)$r['reporter_uid'] <= 0) throw new GwfError('Meldung nicht gefunden.', 404);
+    site_db()->prepare('INSERT OR IGNORE INTO gwf_report_block (user_id, by_id, at) VALUES (?, ?, ?)')->execute([(int)$r['reporter_uid'], (int)$me['id'], gwf_now()]);
+    gwf_log('Melde-Sperre gesetzt', $reportId, $me);
+    return 'Meldungen dieser Person blenden nichts mehr sofort aus.';
+}
+function gwf_reporter_unblock(?array $me, int $uid): string {
+    gwf_mod_need($me); gwf_schema();
+    $st = site_db()->prepare('DELETE FROM gwf_report_block WHERE user_id = ?'); $st->execute([$uid]);
+    if ($st->rowCount() < 1) throw new GwfError('Keine solche Sperre.', 404);
+    gwf_log('Melde-Sperre aufgehoben', 0, $me);
+    return 'Sperre aufgehoben.';
+}
+
+/** Bild eines gemeldeten Beitrags zum Ansehen (nur Bilder genau dieses Beitrags, je Abruf geprüft) → [Typ, Inhalt] oder null */
+function gwf_mod_media(?array $me, int $reportId, string $mediaId): ?array {
+    if (!gwf_mod_may($me)) return null;
+    try {
+        $r = gwf_report_row($reportId);
+        if (!$r) return null;
+        $post = gwf_mod_post((string)$r['src'], (string)$r['ref']);
+        if (!in_array($mediaId, $post['media'], true)) return null;
+        if ($r['src'] === 'comm') {
+            $m = nc_media_row($mediaId);
+            if (!$m || !preg_match('/^[0-9a-f]{24}$/D', $mediaId) || !isset(NC_MIMES[$m['mime']])) return null;
+            $path = nc_dir() . '/' . $m['id'] . '.bin'; $mime = (string)$m['mime'];
+        } else {
+            $file = strip_media_file(strip_index()['posts'], $mediaId);
+            if (!$file) return null;
+            $path = $file['path']; $mime = $file['mime'];
+        }
+        $bin = @file_get_contents($path);
+        return is_string($bin) && $bin !== '' ? [$mime, $bin] : null;
+    } catch (Throwable $e) { error_log('gwfeed: Bild zur Meldung – ' . get_class($e)); return null; }
+}

@@ -1,0 +1,88 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Zentrale → „🔞 Meldungen“ (nur wirksamer 18+-Moderator mit 2FA-Anmeldung – für alle anderen steht nichts davon im HTML).
+ * Logik: inc/modules/gwfmod.php. Keine eingebetteten Vorschaubilder, kein Herunterladen; Bilder öffnen sich nur auf Klick.
+ */
+require_once __DIR__ . '/../modules/gwfmod.php';
+
+const GWF_ADMIN_TABS = ['meld18' => ['🔞', 'Meldungen', 'adult.moderate']];
+const GWF_ADMIN_ACTIONS = ['gwf_mod' => 'adult.moderate'];
+const GWF_SRC_LABEL = ['strip' => 'GhostStrip', 'comm' => 'Community', 'social' => 'GhostSocials'];
+const GWF_MINOR_HINT = 'Verdacht auf Minderjährige: nichts weitergeben – nicht herunterladen, nicht speichern, keine Bildschirmfotos, nicht weiterleiten und nicht vervielfältigen.';
+
+function gwf_tab_visible(?array $me): bool { return gwf_mod_may($me); }
+
+function admin_gwf_post(string $act, array $in, ?array $me = null): string {
+    $me = $me ?? current_user();
+    try {
+        $do = (string)($in['do'] ?? ''); $id = (int)($in['id'] ?? 0);
+        if ($do === 'block') return gwf_reporter_block($me, $id);
+        if ($do === 'unblock') return gwf_reporter_unblock($me, $id);
+        return gwf_decide($me, $id, $do);
+    } catch (GwfError $e) { throw new InvalidArgumentException($e->getMessage()); }
+}
+
+/** [Status, Kopfzeilen, Inhalt] für admin.php?tab=meld18&gwf_img=… */
+function gwf_mod_image_response(?array $me, int $reportId, string $mediaId): array {
+    $m = gwf_mod_media($me, $reportId, $mediaId);
+    if (!$m) return [404, ['Cache-Control: no-store'], ''];
+    return [200, ['Content-Type: ' . $m[0], 'Cache-Control: private, no-store', 'X-Content-Type-Options: nosniff', 'Content-Disposition: inline',
+        "Content-Security-Policy: default-src 'none'; sandbox", 'Cross-Origin-Resource-Policy: same-origin', 'Referrer-Policy: no-referrer', 'X-Robots-Tag: noindex, noimageindex'], $m[1]];
+}
+
+function gwf_h_btn(string $do, int $id, string $label, string $cls = '', string $confirm = ''): string {
+    return '<form method="POST"' . ($confirm !== '' ? ' onsubmit="return confirm(\'' . e($confirm) . '\')"' : '') . '>' . csrf_field()
+        . '<input type="hidden" name="tab" value="meld18"><input type="hidden" name="action" value="gwf_mod"><input type="hidden" name="do" value="' . e($do) . '"><input type="hidden" name="id" value="' . $id . '">'
+        . '<button class="btn btn-sm ' . $cls . '" style="min-height:44px">' . $label . '</button></form>';
+}
+
+function admin_gwf_view(?array $me): void { echo admin_gwf_html($me); }
+
+/** '' ohne Recht */
+function admin_gwf_html(?array $me): string {
+    if (!gwf_mod_may($me)) return '';
+    $d = gwf_mod_data($me);
+    $when = fn(int $t) => e(date('d.m.Y H:i', $t));
+    $drUrl = '';
+    try { require_once __DIR__ . '/../modules/darkroom.php'; $drUrl = dr_link_url($me); } catch (Throwable $e) { /* ohne Link */ }
+    $h = '<div class="panel sz-xl"><div class="panel-title"><span>// 🔞 Hinweis</span></div><p><b>' . e(GWF_MINOR_HINT) . '</b></p>'
+        . '<p class="muted small">Gespeichert werden nur Quelle, Nummer, Grund und Notiz – keine Kopie. Wer gemeldet hat, wird nicht angezeigt.</p>';
+    if ($d['other']['community']) $h .= '<p>Community-Moderation: ' . (int)$d['other']['community'] . ' Beiträge mit dringender 18+-Meldung – <a href="admin.php?tab=nx_comm">öffnen</a></p>';
+    if ($d['other']['vorlagen']) $h .= '<p>18+-Vorlagen (Moderation in der App): ' . (int)$d['other']['vorlagen'] . ' mit Hinweis auf Minderjährige</p>';
+    $h .= '</div>';
+    if (!$d['open']) $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Offene Meldungen</span></div><p class="muted">Keine offenen Meldungen.</p></div>';
+    foreach ($d['open'] as $g) {
+        $p = $g['post']; $minor = in_array('minor', array_column($g['reports'], 'reason'), true);
+        $a = $g['author_uid'] > 0 ? user_load($g['author_uid']) : null;
+        $h .= '<div class="panel sz-m"><div class="panel-title"><span>// ' . ($g['urgent'] ? '⚠ Dringend · ' : '') . e(GWF_SRC_LABEL[$g['src']] ?? $g['src']) . ' · ' . $when($g['created']) . '</span></div>';
+        if ($minor) $h .= '<p role="alert"><b>⚠ ' . e(GWF_MINOR_HINT) . '</b></p>';
+        $h .= '<p class="muted small">Konto: ' . e($a ? '@' . $a['username'] : 'nicht mehr vorhanden')
+            . ($p['exists'] ? ($g['src'] === 'comm' ? ' · Stand in der Community: ' . e($p['status'] === 'visible' ? 'sichtbar' : ($p['status'] === 'hidden' ? 'ausgeblendet' : $p['status'])) : '') : ' · Beitrag an der Quelle nicht mehr vorhanden') . '</p>';
+        if ($p['text'] !== '') $h .= '<p style="overflow-wrap:anywhere">' . nl2br(e(mb_substr($p['text'], 0, 500))) . '</p>';
+        foreach ($p['media'] as $i => $m) $h .= '<a class="btn btn-sm" style="min-height:44px" href="admin.php?tab=meld18&amp;r=' . $g['id'] . '&amp;gwf_img=' . e($m) . '" target="_blank" rel="noopener noreferrer">Bild ' . ($i + 1) . ' ansehen</a> ';
+        $h .= '<ul>';
+        foreach ($g['reports'] as $r) {
+            $h .= '<li style="overflow-wrap:anywhere">' . e(GWF_REPORT_REASONS[$r['reason']] ?? $r['reason']) . ' · ' . $when($r['created']) . ($r['note'] !== '' ? ' · „' . e($r['note']) . '“' : '')
+                . ($r['dismissed'] ? ' <span class="muted small">(frühere Meldungen dieser Person ohne Befund: ' . $r['dismissed'] . ')</span>' : '')
+                . ($r['can_block'] ? gwf_h_btn('block', $r['id'], 'Melden dieser Person bremsen', '', 'Ihre Meldungen blenden dann nichts mehr sofort aus. Weiter?') : '') . '</li>';
+        }
+        $h .= '</ul><div class="tools" style="display:flex;flex-wrap:wrap;gap:8px">'
+            . gwf_h_btn('show', $g['id'], 'Wieder zeigen') . gwf_h_btn('hide', $g['id'], 'Dauerhaft ausblenden', 'btn-gold')
+            . ($g['author_uid'] > 0 ? gwf_h_btn('revoke', $g['id'], 'Freigabe entziehen', 'btn-danger', 'Freigabe dieser Quelle entziehen und Beitrag ausblenden?') : '')
+            . ($g['src'] === 'comm' && $p['exists'] ? gwf_h_btn('delete', $g['id'], 'In der Community löschen', 'btn-danger', 'Beitrag endgültig löschen?') : '')
+            . ($g['src'] === 'strip' && $drUrl !== '' && $p['user'] !== '' ? '<a class="btn btn-sm" style="min-height:44px" href="' . e($drUrl . rawurlencode($p['user'])) . '" target="_blank" rel="noopener noreferrer">In der GhostStrip-Verwaltung löschen ↗</a>' : '')
+            . '</div></div>';
+    }
+    if ($d['hidden']) {
+        $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Dauerhaft ausgeblendet</span></div>';
+        foreach ($d['hidden'] as $x) $h .= '<div>' . e(GWF_SRC_LABEL[$x['src']] ?? $x['src']) . ' · ' . $when($x['resolved']) . ($x['result'] === 'entzogen' ? ' · Freigabe entzogen' : '') . gwf_h_btn('show', $x['id'], 'Wieder zeigen') . '</div>';
+        $h .= '</div>';
+    }
+    if ($d['blocked']) {
+        $h .= '<div class="panel sz-s"><div class="panel-title"><span>// Gebremstes Melden</span></div>';
+        foreach ($d['blocked'] as $b) $h .= '<div>seit ' . $when((int)$b['at']) . gwf_h_btn('unblock', (int)$b['user_id'], 'Aufheben') . '</div>';
+        $h .= '</div>';
+    }
+    return $h;
+}

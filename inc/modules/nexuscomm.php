@@ -662,6 +662,8 @@ function nc_report(array $who, int $id, string $reason, string $category = ''): 
         $pc = nc_db()->prepare("SELECT COUNT(*) FROM comm_reports WHERE reporter = ? AND prio = 1 AND status = 'open' AND created > ?"); $pc->execute([$who['vrc_id'], time() - 86400]);
         if ((int)$pc->fetchColumn() >= GQ_PRIO_PER_DAY) $prio = 0;
     }
+    // dringende Meldung (Vorrang bzw. Verdacht Minderjährige) zu einem 18+-Beitrag: neutraler Hinweis ans Team – ändert Meldung und Antwort nicht
+    try { require_once __DIR__ . '/gwfmod.php'; gwf_comm_report_urgent($p, $reason, $category, $prio); } catch (Throwable $e) { error_log('nexus report: ' . get_class($e)); }
     $ex = nc_db()->prepare("SELECT COUNT(*) FROM comm_reports WHERE post_id = ? AND reporter = ? AND status = 'open'"); $ex->execute([$id, $who['vrc_id']]);
     if ((int)$ex->fetchColumn()) {
         if ($prio) nc_db()->prepare("UPDATE comm_reports SET prio = 1 WHERE post_id = ? AND reporter = ? AND status = 'open'")->execute([$id, $who['vrc_id']]);
@@ -718,6 +720,7 @@ function nc_mod(array $who, string $do, array $in): array {
         case 'delete':
             $r = nc_delete($who, $id);
             if ($p && $p['author'] !== $who['vrc_id']) $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = 'delete' WHERE post_id = ? AND status = 'open'")->execute([$who['vrc_id'], $id]);   // eigener Beitrag: Meldung bleibt offen
+            require_once __DIR__ . '/gwfmod.php'; gwf_comm_decided($id, 'delete', $m18);
             return $r;
         case 'media_ok': case 'media_reject':
             $m = nc_media_row((string)($in['media'] ?? ''));
@@ -779,6 +782,7 @@ function nc_mod(array $who, string $do, array $in): array {
     }
     // Umgestuft ohne 18+-Recht: Alle Meldungen bleiben offen – ab jetzt kann nur noch die berechtigte Moderation den Beitrag prüfen
     $offen = $do === 'nsfw' && !$m18;
+    if ($p && in_array($do, ['hide', 'unhide', 'approve'], true)) { require_once __DIR__ . '/gwfmod.php'; gwf_comm_decided($id, $do, $m18); }   // beide Stellen gleich halten
     if (in_array($do, ['hide', 'nsfw'], true) && $id && !$offen) $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = ? WHERE post_id = ? AND status = 'open'")->execute([$who['vrc_id'], $do, $id]);
     return ['ok' => true, 'msg' => 'Erledigt.'];
 }

@@ -190,6 +190,7 @@ function ad99_report(array $who, int $id, string $reason, string $note): array {
         $held = true;
     }
     if ($reason === 'minor') ad99_audit('Hinweis auf Minderjährige', 'Vorlage #' . $id, 'gemeldet von ' . $who['vrc_id'] . ' · ' . ($held ? 'zurückgehalten' : 'an Mods (' . ($reliable ? 'Tageslimit erreicht' : 'Melder unzuverlässig') . ')'), 'warn');
+    if ($reason === 'minor') { try { require_once __DIR__ . '/gwfmod.php'; gwf_urgent(); } catch (Throwable $e) { error_log('adult99: Hinweis – ' . get_class($e)); } }
     return ['msg' => $held ? '⚑ Gemeldet – die Vorlage ist bis zur Prüfung ausgeblendet.' : '⚑ Gemeldet – das Mod-Team schaut es sich an.', 'held' => $held];
 }
 
