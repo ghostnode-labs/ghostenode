@@ -12,7 +12,7 @@ const VO_MSG = 'Nicht während „Ansicht als Rolle“.';
 
 /** Club-Unteraktionen (cl_action), die nur lesen – gilt für community.php (club_…) und nexus.php (nw_club_…) */
 const VO_CLUB_READ = ['list', 'view', 'calendar', 'queue', 'tickets', 'ticket_view', 'partners', 'invites', 'stats', 'moddash', 'task_list', 'goals',
-    'event_ics', 'voice_info', 'attend', 'chat', 'stage', 'stage_now', 'couple_list', 'tpl_list'];
+    'event_ics', 'voice_info', 'attend', 'chat', 'stage', 'stage_now', 'couple_list', 'tpl_list', 'tpl_meta'];
 
 /** Seite => Aktionen, die nur lesen (community.php/nexus.php: POST act · furhub.php: ?api) */
 const VO_READ = [
@@ -37,7 +37,11 @@ const VO_READ = [
     'furhub.php' => ['stats', 'sonas', 'pet', 'pet_backups', 'cards', 'cards_shared', 'overview', 'gb'],
 ];
 
-/** Läuft diese Anfrage in „Ansicht als Rolle“? (Ohne Web-Sitzung – Apps, Bot, API, Cron – immer nein.) */
+/**
+ * Läuft diese Anfrage in „Ansicht als Rolle“? Ohne Web-Sitzung (Apps, Bot, API mit Token, Cron auf der Kommandozeile) nein. Achtung: die
+ * Hintergrund-Aufgaben aus tasks_pseudo_cron() laufen in der Anfrage der betrachtenden Person – dort also ja; wer hier etwas unterlässt,
+ * beschränkt es deshalb auf den eigenen Stand (z. B. vrc_call).
+ */
 function vo_active(): bool {
     if (!function_exists('current_user')) return false;
     $u = current_user();
@@ -57,6 +61,9 @@ function vo_allowed(string $page, string $act, array $in): bool {
         if ($act === 'nxp_toy_send') return ($in['c'] ?? '') === 'stop';
         if ($act === 'nxp_toy_link') return in_array($in['do'] ?? '', ['pause', 'end'], true);
         if ($act === 'nw_sess_end') return true;
+        // Schutz steigt, nur Eigenes: NSFW ausschalten, Anfrage zurückziehen bzw. Verbindung lösen (nc_req_withdraw prüft die Beteiligung)
+        if ($act === 'nw_nsfw') return in_array($in['on'] ?? '', ['', '0'], true);
+        if ($act === 'nw_req_withdraw') return true;
     }
     // Formulare von community.php (Webseiten-Profil, Fursona, Widerruf) schreiben immer, egal was in „act“ steht
     if ($page === 'community.php' && (isset($in['gcweb']) || isset($in['gcfury']) || isset($in['gcpriv']))) return false;
@@ -84,7 +91,8 @@ function vo_gate(?string $api = null): void {
     $page = vo_page((string)($_SERVER['SCRIPT_NAME'] ?? ''));
     if ($page === '') return;
     $act = $api ?? (is_string($_POST['act'] ?? null) ? $_POST['act'] : '');
-    if (vo_allowed($page, $act, $_POST)) { vo_quiet($page, $act, $_POST); return; }
+    // furhub.php verteilt POSTs nach „hub_action“ (hub_handle_post) bzw. ?api – „act“ liest dort niemand: ohne ausdrückliches $api immer sperren
+    if (!($page === 'furhub.php' && $api === null) && vo_allowed($page, $act, $_POST)) { vo_quiet($page, $act, $_POST); return; }
     if ($api !== null || stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false || isset($_POST['act'])) {
         http_response_code(403);
         header('Content-Type: application/json; charset=utf-8');

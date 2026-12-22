@@ -349,8 +349,10 @@ function nxp_link_row(string $id): ?array {
 /** abgelaufene Links als solche markieren (einmal, mit Protokoll-Eintrag) */
 function nxp_link_state(array &$l): string {
     if (in_array($l['status'], ['active', 'paused'], true) && (int)$l['expires'] <= time()) {
-        nc_db()->prepare("UPDATE toy_links SET status = 'expired', ended = ? WHERE id = ? AND status IN ('active', 'paused')")->execute([(int)$l['expires'], $l['id']]);
-        nxp_toy_log($l['id'], $l['owner'], 'system', 'expired', 'Zeit abgelaufen');
+        if (!vo_active()) {   // „Ansicht als Rolle“: nur im Rückgabewert abgelaufen
+            nc_db()->prepare("UPDATE toy_links SET status = 'expired', ended = ? WHERE id = ? AND status IN ('active', 'paused')")->execute([(int)$l['expires'], $l['id']]);
+            nxp_toy_log($l['id'], $l['owner'], 'system', 'expired', 'Zeit abgelaufen');
+        }
         $l['status'] = 'expired'; $l['ended'] = (int)$l['expires'];
     }
     return $l['status'];

@@ -14,6 +14,7 @@ $tmp = sys_get_temp_dir() . '/gnvo-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
 $_SERVER['REMOTE_ADDR'] = '127.0.0.' . random_int(2, 250);
+ob_start();   // Ausgabe erst am Ende: so lässt sich unten noch eine Sitzung im selben Lauf starten
 require $root . '/inc/core/pages.php';
 require_once $root . '/inc/modules/nexusplus.php';
 require_once $root . '/inc/modules/ghostid.php';
@@ -33,7 +34,7 @@ $body = function (string $file, string $fn) use ($src): string {
 $cases = function (string $code, string $re = "~case '([a-z0-9_]+)':~"): array { preg_match_all($re, $code, $m); return $m[1]; };
 
 $clubSubs = array_merge($cases($body('inc/modules/clubs.php', 'cl_action_base')), $cases($body('inc/modules/clubs2.php', 'cl2_action')),
-    $cases($body('inc/modules/clubs4.php', 'cl4_action')), $cases($body('inc/modules/adult.php', 'ad_action')), CLV_ACTIONS, GID_CLUB_ACTS);
+    $cases($body('inc/modules/clubs4.php', 'cl4_action')), $cases($body('inc/modules/adult.php', 'ad_action')), $cases($body('inc/modules/adult99.php', 'ad99_action')), CLV_ACTIONS, GID_CLUB_ACTS);
 foreach (['inc/modules/clubs3.php' => ['cl3_action', '~in_array\(\$a, \[([^\]]*)\]~'], 'inc/modules/clubs4.php' => ['cl4_action', '~\$acts = \[([^\]]*)\]~']] as $f => [$fn, $re]) {
     if (!preg_match($re, $body($f, $fn), $m)) { t(false, "Aktionsliste in $fn nicht gefunden"); continue; }
     $clubSubs = array_merge($clubSubs, $cases($m[1], "~'([a-z0-9_]+)'~"));
@@ -74,7 +75,7 @@ $words = fn(string $s) => preg_split('/\s+/', trim($s));
 $clubWrite = $words('create update join leave manage post post_mod gallery_add gallery_del event_save event_cancel event_plan rsvp ban unban appeal appeal_decide
     queue_decide wordfilter ticket_new ticket_reply partner_request partner_answer invite_new invite_delete mod_role mod_ban mod_unban task_add task_set
     task_delete goal_save goal_delete attend_set chat_link stage_open stage_hand stage_grant voice_set voice_room voice_room_del event_voice
-    door door_check couple_invite couple_answer couple_edit couple_end tpl_get tpl_save tpl_rate tpl_del tpl_queue');
+    door door_check couple_invite couple_answer couple_edit couple_end tpl_get tpl_save tpl_rate tpl_del tpl_queue tpl_license tpl_report tpl_reports');
 $write = [
     'community.php' => array_merge($words('profile_save post edit delete react report queer_consent queer_save upload save follow block
         room_join room_leave room_server_create room_send room_delete room_category_save room_category_delete room_channel_save room_channel_delete
@@ -113,6 +114,8 @@ t(vo_allowed('nexus.php', 'nxp_toy_send', ['c' => 'stop']) && !vo_allowed('nexus
 t(vo_allowed('community.php', 'room_mod', ['do' => 'queue']) && !vo_allowed('community.php', 'room_mod', ['do' => 'delete']) && !vo_allowed('nexus.php', 'discord_online', ['save' => '1'])
     && !vo_allowed('nexus.php', 'avatar_providers', ['save' => '1']), 'schreibende Zweige von Lese-Aktionen gesperrt');
 t(!vo_active(), 'ohne Web-Sitzung nie Vorschau (Apps, Bot, API)');
+t(vo_allowed('nexus.php', 'nw_nsfw', ['on' => '0']) && vo_allowed('nexus.php', 'nw_nsfw', []) && !vo_allowed('nexus.php', 'nw_nsfw', ['on' => '1'])
+    && vo_allowed('nexus.php', 'nw_req_withdraw', ['id' => '1']), 'NSFW ausschalten und Anfrage zurückziehen gehen, einschalten nicht');
 
 // ---------------------------------------------------------------- 2. Testdaten
 $db = site_db(); $tag = bin2hex(random_bytes(3));
@@ -259,7 +262,11 @@ foreach ([['jU', 'mit VRChat'], ['jG', 'nur GhostID']] as [$jar, $label]) {
     }
     $bad = array_filter($forms, fn($f) => !$blocked($http('/community.php', $f, $jar)));
     t(!$bad, "$label: alle Formulare von community.php gesperrt");
-    t($blocked($http('/furhub.php', ['hub_action' => 'add_link', 'title' => 'x', 'url' => 'https://example.org'], $jar)), "$label: Furry-Hub-Links bearbeiten gesperrt");
+    preg_match_all("~case '([a-z_]+)':~", $body('inc/modules/hub.php', 'hub_handle_post'), $hm);
+    $hub = array_unique($hm[1]); $open = [];
+    foreach ($hub as $h) foreach (['/furhub.php', '/furhub.php?api=stats'] as $url)   // die Sperre darf sich nicht von „act“/„api“ ablenken lassen
+        if (!$blocked($http($url, ['hub_action' => $h, 'act' => 'stats', 'title' => 'x', 'url' => 'https://example.org', 'category' => 'x', 'new_category' => 'x'], $jar))) $open[] = "$h $url";
+    t(count($hub) > 3 && !$open, "$label: alle " . count($hub) . ' hub_action-Werte gesperrt, auch mit act=stats' . ($open ? ' – offen: ' . implode(', ', $open) : ''));
     $bad = [];
     foreach ($views as $v) { [$c] = $http($v, null, $jar); if ($c >= 500 || $c === 0) $bad[] = "$v($c)"; }
     t(!$bad, "$label: alle Ansichten laden" . ($bad ? ' – ' . implode(' ', $bad) : ''));
@@ -268,6 +275,26 @@ foreach ([['jU', 'mit VRChat'], ['jG', 'nur GhostID']] as [$jar, $label]) {
     $sent = preg_grep('~^(POST|PUT|DELETE) ~', explode("\n", substr((string)@file_get_contents($tmp . '/vrc.log'), $vrcStart)));
     t(!$sent, "$label: kein schreibender Aufruf an VRChat" . ($sent ? ' – ' . implode(' ', $sent) : ''));
 }
+// ---------------------------------------------------------------- stilles Schreiben beim Lesen (in diesem Lauf, mit Vorschau-Sitzung)
+require_once $root . '/inc/modules/gcqueer.php';
+auth_start_session(user_load($U));
+$preview = function (bool $on) use ($PR): void { if ($on) $_SESSION['auth']['preview'] = $PR; else unset($_SESSION['auth']['preview']); current_user(true); };
+$preview(true);
+$mine = gid_who(current_user()); $old = 'gn_' . $U; $nx = nc_db(); $past = time() - 60; $lid = str_repeat('ab', 10);
+$one = function (string $sql, array $a) use ($nx) { $st = $nx->prepare($sql); $st->execute($a); $v = $st->fetchColumn(); $st->closeCursor(); return $v; };
+gq_db()->prepare('DELETE FROM gc_queer WHERE vrc_id IN (?, ?)')->execute([$old, $vid]);
+gq_db()->prepare("INSERT INTO gc_queer (vrc_id, pronouns, consent_at, consent_ver, updated) VALUES (?, 'sie', 1, 'x', 1)")->execute([$old]);
+cl2_schema();
+$nx->prepare('INSERT INTO club_bans (club_id, vrc_id, until, created) VALUES (9999, ?, ?, 1)')->execute([$vid, $past]);
+$nx->prepare("INSERT INTO toy_links (id, owner, partner, status, created, expires) VALUES (?, ?, ?, 'active', 1, ?)")->execute([$lid, $vid, $vid, $past]);
+$link = fn() => nxp_link_row($lid);
+t(vo_active() && gq_own($mine)['pronouns'] === 'sie' && $one('SELECT COUNT(*) FROM gc_queer WHERE vrc_id = ?', [$old]) == 1, 'Vorschau: freiwillige Angaben unter alter Kennung nur gelesen');
+$l = $link(); t(nxp_link_state($l) === 'expired' && $link()['status'] === 'active', 'Vorschau: abgelaufener Spielzeug-Link nur im Rückgabewert');
+t(cl2_ban(9999, $vid) === null && $one('SELECT COUNT(*) FROM club_bans WHERE club_id = ?', [9999]) == 1, 'Vorschau: abgelaufene Club-Sperre bleibt liegen');
+$preview(false);
+gq_own($mine); $l = $link(); nxp_link_state($l); cl2_ban(9999, $vid);
+t($one('SELECT COUNT(*) FROM gc_queer WHERE vrc_id = ?', [$old]) == 0 && $link()['status'] === 'expired' && $one('SELECT COUNT(*) FROM club_bans WHERE club_id = ?', [9999]) == 0, 'ohne Vorschau wird wie bisher aufgeräumt');
+
 [, $h] = $http('/community.php', null, 'jU');
 t(str_contains($h, 'Ansicht als Rolle: nur ansehen'), 'Hinweis „nur ansehen“ oben');
 

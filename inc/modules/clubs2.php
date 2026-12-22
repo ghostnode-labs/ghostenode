@@ -50,7 +50,10 @@ function cl2_ban(int $cid, string $vid): ?array {
     $st = nc_db()->prepare('SELECT * FROM club_bans WHERE club_id = ? AND vrc_id = ?'); $st->execute([$cid, $vid]);
     $b = $st->fetch(PDO::FETCH_ASSOC);
     if (!$b) return null;
-    if ((int)$b['until'] > 0 && (int)$b['until'] <= time()) { nc_db()->prepare('DELETE FROM club_bans WHERE club_id = ? AND vrc_id = ?')->execute([$cid, $vid]); return null; }   // abgelaufen
+    if ((int)$b['until'] > 0 && (int)$b['until'] <= time()) {   // abgelaufen („Ansicht als Rolle“: nicht wegräumen)
+        if (!vo_active()) nc_db()->prepare('DELETE FROM club_bans WHERE club_id = ? AND vrc_id = ?')->execute([$cid, $vid]);
+        return null;
+    }
     return $b;
 }
 function cl2_ban_set(array $who, array $c, string $target, int $hours, string $reason): array {
