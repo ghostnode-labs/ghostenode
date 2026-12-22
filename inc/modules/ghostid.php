@@ -220,7 +220,7 @@ function gid_action_raw(?array $user, string $act, array $in): array {
         $data = $J('data');
         unset($data['adult']);   // 18+-Clubs nie über diesen Weg (ad_club_flag würde ohnehin ablehnen)
         require_once __DIR__ . '/clubs.php';
-        if (in_array($sub, CLV_ACTIONS, true) && $sub !== 'voice_info') gch_need_real((array)$user);   // Sprachräume ändern: nicht in „Ansicht als Rolle“
+        if (clv_writes($sub, $data)) gch_need_real((array)$user);   // Sprachräume ändern: nicht in „Ansicht als Rolle“
         return cl_action($who, $sub, $data);
     }
     switch ($act) {

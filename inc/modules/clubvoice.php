@@ -7,12 +7,14 @@
  * Kanäle (voice_channels): kind 'club' ref '<club>' bzw. '<club>:<raum>' (Unterraum, Elternkanal = Club-Kanal);
  * kind 'event' ref '<event>', alle unter dem Sammelkanal ref 'root' („Events“), den es nur gibt, solange ein Event-Kanal offen ist.
  *
- * Namen: Mumble schickt jedem verbundenen Programm den ganzen Baum. Den Klarnamen bekommt der Server deshalb nur bei gelisteten, nicht
- * 18+-Clubs ohne Safe-Space-Merkmal (Events zusätzlich: weder „nur Mitglieder“ noch Pride); sonst Club-<Nr>, Raum-<Nr>, Event-<Nr>.
- * Webseite, App und Browser zeigen Berechtigten den richtigen Namen aus ihrer eigenen Kanalliste.
+ * Namen: Mumble schickt jedem verbundenen Programm den ganzen Baum. Den Klarnamen bekommt der Server deshalb nur, was gq_loggable()
+ * (gcqueer.php – die eine Erkennung für alles Sensible) durchlässt: gelistet, nicht 18+, kein Safe Space, keine sensiblen Wörter; Events
+ * zusätzlich weder „nur Mitglieder“ noch Pride. Sonst Club-<Nr>, Raum-<Nr>, Event-<Nr> – <Nr> ist die Nummer des Sprachkanals, nie die von
+ * Club oder Event: die kann jedes Konto auf der Webseite nachschlagen. Webseite, App und Browser zeigen Berechtigten den richtigen Namen.
  */
 require_once __DIR__ . '/clubs.php';
 require_once __DIR__ . '/voice.php';
+require_once __DIR__ . '/gcqueer.php';   // gq_loggable, GQ_LOG_COLS
 
 const CLV_ROOMS_MAX = 3;          // Unterräume je Club
 const CLV_NAME_MAX = 40;
@@ -33,12 +35,32 @@ function clv_rooms(int $cid): array {
     $st = cl_db()->prepare('SELECT id, name, speak FROM club_voice_rooms WHERE club_id = ? ORDER BY sort, id'); $st->execute([$cid]);
     return array_map(fn($r) => ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'speak' => $r['speak'] === 'lead' ? 'lead' : 'all'], $st->fetchAll(PDO::FETCH_ASSOC));
 }
-/** Steht der Name dieses Clubs nicht im Kanalbaum? (nicht gelistet, 18+, Safe Space) */
-function clv_club_hidden(array $c): bool { return empty($c['listed']) || !empty($c['adult']) || !empty($c['safe_space']); }
+/** Darf das im Klartext in den Kanalbaum? $c = Club-Zeile, $title/$descr = Raum, Event oder angepasster Kanal, $e = Merkmale des Events (pride, nolog) */
+function clv_clear(array $c, string $title = '', string $descr = '', array $e = []): bool {
+    return gq_loggable(['title' => $title, 'descr' => $descr, 'club_name' => (string)$c['name'], 'club_descr' => (string)$c['descr'], 'safe_space' => $c['safe_space'],
+        'adult' => $c['adult'], 'listed' => $c['listed'], 'pride' => $e['pride'] ?? 0, 'nolog' => $e['nolog'] ?? 0]);
+}
 
 /** Kanäle beim nächsten Abgleich (voice/sync, Kanalliste) neu berechnen. Darf die Club-Aktion nie stören. */
 function clv_dirty(): void {
     try { vo_set(['auto_last' => '0']); } catch (Throwable $e) { error_log('clubvoice: ' . get_class($e)); }
+}
+
+/** Prüfen und Schreiben am Stück: gleichzeitige Aufrufe für denselben Club warten aufeinander (seine Zeile in club_voice ist die Sperre) – sonst wären die Obergrenzen umgehbar */
+function clv_locked(int $cid, callable $f) {
+    $db = cl_db();
+    if ($db->inTransaction()) return $f();
+    $db->beginTransaction();
+    try {
+        $db->prepare('INSERT INTO club_voice (club_id, enabled, updated) VALUES (?, 1, ?) ON CONFLICT(club_id) DO UPDATE SET updated = excluded.updated')->execute([$cid, time()]);
+        $r = $f();
+        $db->commit();
+        return $r;
+    } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+}
+/** Ändert diese Club-Aktion etwas an Sprachräumen? (nicht in „Ansicht als Rolle“) */
+function clv_writes(string $a, array $in): bool {
+    return (in_array($a, CLV_ACTIONS, true) && $a !== 'voice_info') || ($a === 'event_save' && array_key_exists('voice', $in) && (!empty($in['voice']) || !empty($in['id'])));
 }
 
 // ---------------------------------------------------------------- Event-Räume
@@ -48,7 +70,7 @@ function clv_event_window(array $e): array { return [(int)$e['starts'] - CLV_EVE
 function clv_open_events(?int $now = null): array {
     if (!vo_on('auto_club')) return [];
     $now = $now ?? time();
-    $st = cl_db()->prepare("SELECT e.id, e.club_id, e.title, e.members_only, e.pride, e.starts, e.ends, c.adult, c.listed, c.safe_space FROM club_events e JOIN clubs c ON c.id = e.club_id
+    $st = cl_db()->prepare('SELECT ' . GQ_LOG_COLS . ", e.club_id, e.members_only, e.starts FROM club_events e JOIN clubs c ON c.id = e.club_id
         WHERE e.voice = 1 AND e.status = 'active' AND c.status = 'active' AND e.starts <= ? AND e.ends >= ? ORDER BY e.starts, e.id");
     $st->execute([$now + CLV_EVENT_BEFORE, $now - CLV_EVENT_AFTER]);
     $out = []; $per = [];
@@ -61,9 +83,12 @@ function clv_open_events(?int $now = null): array {
 /** Haken „Sprachraum zum Event“: nicht mehr als CLV_EVENT_MAX Räume eines Clubs zur selben Zeit */
 function clv_event_check(int $cid, int $eventId, int $starts, int $ends): void {
     [$von, $bis] = clv_event_window(['starts' => $starts, 'ends' => $ends]);
-    $st = cl_db()->prepare("SELECT COUNT(*) FROM club_events WHERE club_id = ? AND id <> ? AND voice = 1 AND status = 'active' AND starts < ? AND ends > ?");
+    $st = cl_db()->prepare("SELECT starts, ends FROM club_events WHERE club_id = ? AND id <> ? AND voice = 1 AND status = 'active' AND starts <= ? AND ends >= ?");
     $st->execute([$cid, $eventId, $bis + CLV_EVENT_BEFORE, $von - CLV_EVENT_AFTER]);
-    $n = (int)$st->fetchColumn(); $st->closeCursor();
+    $w = array_map('clv_event_window', $st->fetchAll(PDO::FETCH_ASSOC));
+    // am vollsten ist es immer, wenn gerade ein Raum aufgeht
+    $n = 0;
+    foreach (array_merge([$von], array_filter(array_column($w, 0), fn($t) => $t > $von)) as $t) $n = max($n, count(array_filter($w, fn($x) => $x[0] <= $t && $x[1] >= $t)));
     if ($n >= CLV_EVENT_MAX) throw new NcError('Höchstens ' . CLV_EVENT_MAX . ' Event-Sprachräume je Club zur selben Zeit.');
 }
 function clv_event_flag(int $eventId, bool $on): void {
@@ -84,7 +109,7 @@ function clv_info(array $who, array $c): array {
     cl_need_member($c, $who);
     $cid = (int)$c['id'];
     return ['enabled' => clv_enabled($cid), 'rooms' => clv_rooms($cid), 'max' => CLV_ROOMS_MAX, 'name_max' => CLV_NAME_MAX, 'speak' => CLV_SPEAK,
-        'can_manage' => cl_is_staff($c, $who), 'hidden_name' => clv_club_hidden($c), 'available' => vo_on('enabled') && vo_on('auto_club') && vo_host() !== ''];
+        'can_manage' => cl_is_staff($c, $who), 'hidden_name' => !clv_clear($c), 'available' => vo_on('enabled') && vo_on('auto_club') && vo_host() !== ''];
 }
 function clv_need_change(array $who, array $c): void {
     cl_need_ok($who); cl_need_staff($c, $who);
@@ -97,9 +122,12 @@ function clv_action(array $who, string $a, array $in): array {
         if ($on) {
             if ($ev['status'] !== 'active') throw new NcError('Dieses Event ist abgesagt.');
             if ((int)$ev['ends'] < time()) throw new NcError('Das Event ist vorbei.');
-            clv_event_check((int)$c['id'], (int)$ev['id'], (int)$ev['starts'], (int)$ev['ends']);
         }
-        clv_event_flag((int)$ev['id'], $on); clv_dirty();
+        clv_locked((int)$c['id'], function () use ($on, $c, $ev) {
+            if ($on) clv_event_check((int)$c['id'], (int)$ev['id'], (int)$ev['starts'], (int)$ev['ends']);
+            clv_event_flag((int)$ev['id'], $on);
+        });
+        clv_dirty();
         cl3_log($c, $who, $on ? 'Event-Sprachraum an' : 'Event-Sprachraum aus', '', 'Event #' . (int)$ev['id']);
         return ['msg' => $on ? '🎙 Sprachraum zum Event eingeschaltet.' : 'Sprachraum zum Event ausgeschaltet.', 'event' => cl_event_pub(cl_event_row((int)$ev['id']), $who)];
     }
@@ -122,18 +150,19 @@ function clv_action(array $who, string $a, array $in): array {
         if (cl2_filtered($c, $name)) throw new NcError('Dieser Name enthält ein gefiltertes Wort.');
         $speak = (string)($in['speak'] ?? 'all');
         if (!isset(CLV_SPEAK[$speak])) throw new NcError('Sprechen: alle Mitglieder oder nur Leitung.');
-        $rooms = clv_rooms($cid);
-        foreach ($rooms as $r) if ($r['id'] !== $id && mb_strtolower($r['name']) === mb_strtolower($name)) throw new NcError('Diesen Raum gibt es schon.');
-        if ($id) {
-            if (!in_array($id, array_column($rooms, 'id'), true)) throw new NcError('Raum nicht gefunden.');
-            $db->prepare('UPDATE club_voice_rooms SET name = ?, speak = ? WHERE id = ? AND club_id = ?')->execute([$name, $speak, $id, $cid]);
-            $msg = 'Raum gespeichert.';
-        } else {
+        clv_locked($cid, function () use ($db, $cid, $id, $name, $speak, $who) {
+            $rooms = clv_rooms($cid);
+            foreach ($rooms as $r) if ($r['id'] !== $id && mb_strtolower($r['name']) === mb_strtolower($name)) throw new NcError('Diesen Raum gibt es schon.');
+            if ($id) {
+                if (!in_array($id, array_column($rooms, 'id'), true)) throw new NcError('Raum nicht gefunden.');
+                $db->prepare('UPDATE club_voice_rooms SET name = ?, speak = ? WHERE id = ? AND club_id = ?')->execute([$name, $speak, $id, $cid]);
+                return;
+            }
             if (count($rooms) >= CLV_ROOMS_MAX) throw new NcError('Höchstens ' . CLV_ROOMS_MAX . ' Unterräume je Club.');
             $st = $db->prepare('SELECT COALESCE(MAX(sort), 0) + 1 FROM club_voice_rooms WHERE club_id = ?'); $st->execute([$cid]); $sort = (int)$st->fetchColumn(); $st->closeCursor();
             $db->prepare('INSERT INTO club_voice_rooms (club_id, name, speak, sort, created_by, created) VALUES (?, ?, ?, ?, ?, ?)')->execute([$cid, $name, $speak, $sort, (string)$who['vrc_id'], time()]);
-            $msg = 'Raum angelegt.';
-        }
+        });
+        $msg = $id ? 'Raum gespeichert.' : 'Raum angelegt.';
         cl3_log($c, $who, $id ? 'Sprachraum geändert' : 'Sprachraum angelegt', '', $name);
     } elseif ($a === 'voice_room_del') {
         $st = $db->prepare('DELETE FROM club_voice_rooms WHERE id = ? AND club_id = ?'); $st->execute([(int)($in['id'] ?? 0), $cid]);
@@ -218,23 +247,31 @@ function clv_wanted(): array {
     return $want;
 }
 
-/** Neutraler Name eines Club-/Event-Kanals ('' = keiner, z. B. der Sammelkanal) */
-function clv_neutral_name(string $kind, string $ref): string {
-    if ($kind === 'club') { [$cid, $room] = explode(':', $ref, 2) + [1 => null]; return $room === null ? 'Club-' . (int)$cid : 'Raum-' . (int)$room; }
-    return $kind === 'event' && $ref !== 'root' ? 'Event-' . (int)$ref : '';
+/** Neutraler Name eines Club-/Event-Kanals mit der Kanal-Nummer $id ('' = keiner, z. B. der Sammelkanal) */
+function clv_neutral_name(string $kind, string $ref, int $id): string {
+    if ($kind === 'club') return (strpos($ref, ':') === false ? 'Club-' : 'Raum-') . $id;
+    return $kind === 'event' && $ref !== 'root' ? 'Event-' . $id : '';
 }
-/** Kanal-ID => neutraler Name für alle Kanäle, deren Klarname nicht in den Baum darf. Stand nicht lesbar → alle neutral. */
+/**
+ * Kanal-ID => neutraler Name für alle Kanäle, deren Klarname nicht in den Baum darf. Stand nicht lesbar → alle neutral. Ein automatischer Name
+ * muss außerdem der heutige sein: nach Umbenennen UND Veröffentlichen eines Clubs stünde sonst bis zum nächsten Abgleich der alte, verdeckte Name im Baum.
+ */
 function clv_neutral(array $channels): array {
-    $clubs = []; $events = [];
+    $want = ['club' => [], 'event' => []]; $clubs = [];
     try {
-        foreach (cl_db()->query("SELECT id FROM clubs WHERE status = 'active' AND listed = 1 AND adult = 0 AND safe_space = 0")->fetchAll(PDO::FETCH_COLUMN) as $v) $clubs[(int)$v] = true;
-        foreach (clv_open_events() as $eid => $e) if (empty($e['members_only']) && empty($e['pride']) && isset($clubs[(int)$e['club_id']])) $events[$eid] = true;
+        $want = clv_wanted();
+        foreach (cl_db()->query("SELECT id, name, descr, listed, adult, safe_space FROM clubs WHERE status = 'active'")->fetchAll(PDO::FETCH_ASSOC) as $c) if (clv_clear($c)) $clubs[(int)$c['id']] = $c;
+        $events = clv_open_events();
     } catch (Throwable $e) { error_log('clubvoice Namen: ' . get_class($e)); $clubs = []; $events = []; }
     $out = [];
     foreach ($channels as $c) {
-        $n = clv_neutral_name((string)$c['kind'], (string)$c['ref']);
+        $kind = (string)$c['kind']; $ref = (string)$c['ref'];
+        $n = clv_neutral_name($kind, $ref, (int)$c['id']);
         if ($n === '') continue;
-        $clear = !$c['archived'] && ($c['kind'] === 'club' ? isset($clubs[(int)$c['ref']]) : isset($events[(int)$c['ref']]));
+        $e = $kind === 'event' ? ($events[(int)$ref] ?? null) : null;
+        $club = $kind === 'event' && !$e ? null : ($clubs[$e ? (int)$e['club_id'] : (int)$ref] ?? null);
+        $clear = !$c['archived'] && $club && (!$e || empty($e['members_only'])) && ($c['custom'] || ($want[$kind][$ref][0] ?? null) === $c['name'])
+            && clv_clear($club, ($e ? $e['title'] . "\n" : '') . $c['name'], ($e ? $e['descr'] . "\n" : '') . $c['descr'], $e ?? []);
         if (!$clear) $out[(int)$c['id']] = $n;
     }
     return $out;

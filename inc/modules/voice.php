@@ -385,8 +385,11 @@ function vo_auto_sync(): array {
     $db = vo_db();
     $want = vo_auto_wanted();
     $n = ['neu' => 0, 'geändert' => 0, 'archiviert' => 0];
+    // $extra: doppelt angelegt (gleichzeitiger Abgleich). Es bleibt immer derselbe: der offene, sonst der älteste – sonst tauschten beide bei jedem Abgleich
+    $auto = array_filter(vo_channels_all(), fn($c) => $c['auto']);
+    usort($auto, fn($a, $b) => [$a['archived'], $a['id']] <=> [$b['archived'], $b['id']]);
     $rows = []; $extra = [];
-    foreach (vo_channels_all() as $c) if ($c['auto']) { $k = $c['kind'] . '|' . $c['ref']; if (isset($rows[$k])) $extra[] = $c; else $rows[$k] = $c; }   // $extra: doppelt angelegt (gleichzeitiger Abgleich)
+    foreach ($auto as $c) { $k = $c['kind'] . '|' . $c['ref']; if (isset($rows[$k])) $extra[] = $c; else $rows[$k] = $c; }
     // wiederverwendbar: archiviert, nicht angepasst, nicht gewünscht – Gruppe 'event' bzw. 'club:<Club>:' (Unterräume bleiben beim selben Club)
     $slot = fn(string $kind, string $ref): string => $kind === 'event' && $ref !== 'root' ? 'event' : ($kind === 'club' && ($p = strpos($ref, ':')) !== false ? 'club:' . substr($ref, 0, $p) : '');
     $free = [];
@@ -427,7 +430,7 @@ function vo_auto_sync(): array {
     foreach (array_merge(array_values($rows), $extra) as $c) {
         if ($c['archived']) continue;
         $name = $c['name'];
-        if (!$c['custom'] && ($c['kind'] === 'club' || $c['kind'] === 'event')) { require_once __DIR__ . '/clubvoice.php'; $name = clv_neutral_name($c['kind'], $c['ref']) ?: $name; }
+        if (!$c['custom'] && ($c['kind'] === 'club' || $c['kind'] === 'event')) { require_once __DIR__ . '/clubvoice.php'; $name = clv_neutral_name($c['kind'], $c['ref'], $c['id']) ?: $name; }
         $db->prepare('UPDATE voice_channels SET archived = 1, name = ?, updated = ? WHERE id = ?')->execute([$name, $now, $c['id']]);
         $n['archiviert']++;
     }

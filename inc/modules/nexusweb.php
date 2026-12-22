@@ -40,7 +40,12 @@ function nxweb_action_raw(int $uid, string $act, array $in): array {
     $who = nxweb_who($uid);
     $J = function (string $k) use ($in) { $v = json_decode((string)($in[$k] ?? ''), true); return is_array($v) ? $v : []; };
     // 7.0 Clubs & Events: gleiche Aktionen wie nexusclubs.php (App), Daten als JSON im Feld „data“
-    if (strpos($act, 'nw_club_') === 0) { require_once __DIR__ . '/clubs.php'; return cl_action($who, substr($act, 8), $J('data')); }
+    if (strpos($act, 'nw_club_') === 0) {
+        require_once __DIR__ . '/clubs.php';
+        $sub = substr($act, 8); $data = $J('data');
+        if (clv_writes($sub, $data) && !empty((current_user() ?? [])['preview'])) throw new NcError('Nicht während „Ansicht als Rolle“.');   // Sprachräume ändern: wie in GhostCommunity
+        return cl_action($who, $sub, $data);
+    }
     if (strpos($act, 'nw_sb_') === 0) { require_once __DIR__ . '/wiki.php'; return sb_action($who, substr($act, 6), $J('data')); }   // 7.2 Steckbriefe & Creator
     switch ($act) {
         case 'nw_me': {

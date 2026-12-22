@@ -91,15 +91,44 @@ $sync();
 $cOpen = $chan('club', (string)$open); $cHid = $chan('club', (string)$hidden); $cQ = $chan('club', (string)$queer); $cAd = $chan('club', (string)$adult);
 t($cOpen && $cHid && $cQ && $cAd && $cHid['name'] === 'Geheimbund', 'Club-Kanäle angelegt, Klarname in der Webseiten-Liste');
 t($export($cOpen['id'])['server_name'] === 'Offener Treff', 'gelisteter Club: Klarname am Server');
-t($export($cHid['id'])['server_name'] === 'Club-' . $hidden, 'nicht gelisteter Club: neutraler Name');
-t($export($cQ['id'])['server_name'] === 'Club-' . $queer, 'Safe-Space-Club (LGBTQIA+): neutraler Name');
+t($export($cHid['id'])['server_name'] === 'Club-' . $cHid['id'] && $cHid['id'] !== $hidden, 'nicht gelisteter Club: neutraler Name mit der Nummer des Kanals – die Club-Nummer könnte jedes Konto nachschlagen');
+t($export($cQ['id'])['server_name'] === 'Club-' . $cQ['id'], 'Safe-Space-Club (LGBTQIA+): neutraler Name');
 t($export($cAd['id'])['server_name'] === 'R-' . $cAd['id'] && $export($cAd['id'])['acl']['require'] === ['gn_v18'], '18+-Club: neutral und hinter gn_v18 wie bisher');
 $tree = json_encode(array_column(vo_sync_export()['channels'], 'server_name'), JSON_UNESCAPED_UNICODE);
 t(!str_contains($tree, 'Geheimbund') && !str_contains($tree, 'Regenbogen') && !str_contains($tree, 'Spätschicht'), 'kein verdeckter Name irgendwo im Kanalbaum');
 t(isset($visible('gn')['Geheimbund']) && !isset($visible('out')['Geheimbund']), 'Mitglied sieht den richtigen Namen, Fremde sehen den Kanal nicht');
 $cdb->prepare('UPDATE clubs SET listed = 0 WHERE id = ?')->execute([$open]);
-t($export($cOpen['id'])['server_name'] === 'Club-' . $open, 'Club wird ungelistet: sofort neutral, auch vor dem nächsten Abgleich');
+t($export($cOpen['id'])['server_name'] === 'Club-' . $cOpen['id'], 'Club wird ungelistet: sofort neutral, auch vor dem nächsten Abgleich');
 $cdb->prepare('UPDATE clubs SET listed = 1 WHERE id = ?')->execute([$open]);
+
+// Sensibles erkennt nur gq_loggable (gcqueer.php) – für Clubs, Räume und Events dieselbe Regel
+$srv = fn(int $id): string => $export($id)['server_name'];
+$setc = fn(string $f, $v) => $cdb->prepare("UPDATE clubs SET $f = ? WHERE id = ?")->execute([$v, $open]);
+foreach (['name' => 'Schwule Gamer', 'descr' => 'Selbsthilfe bei Depression'] as $f => $v) {
+    $was = $cdb->query("SELECT $f FROM clubs WHERE id = $open")->fetchColumn(); $setc($f, $v); $sync();
+    t($srv($cOpen['id']) === 'Club-' . $cOpen['id'] && $act('gn', 'voice_info', ['club' => (string)$open])['voice']['hidden_name'] === true, "sensibles Wort im Club ($f): neutral, Hinweis für die Mitglieder");
+    $setc($f, $was); $sync();
+}
+t($srv($cOpen['id']) === 'Offener Treff' && $act('gn', 'voice_info', ['club' => (string)$open])['voice']['hidden_name'] === false, 'danach wieder Klarname');
+// Umbenannt und veröffentlicht: der alte, verdeckte Name darf auch vor dem nächsten Abgleich nicht in den Baum
+$setc('name', 'Verdeckter Name'); $setc('listed', 0); $sync(); $setc('name', 'Offener Treff'); $setc('listed', 1);
+t(vo_channel($cOpen['id'])['name'] === 'Verdeckter Name' && $srv($cOpen['id']) === 'Club-' . $cOpen['id'], 'Name noch nicht abgeglichen: neutral statt alter Name');
+$act('boss', 'update', ['club' => (string)$open, 'descr' => 'Nur Spiele']);
+t($srv($cOpen['id']) === 'Offener Treff', 'Club-Einstellungen gespeichert: Sprachraum sofort abgeglichen');
+vo_db()->prepare('UPDATE voice_channels SET custom = 1, name = ? WHERE id = ?')->execute(['Pride-Ecke', $cOpen['id']]);
+$x1 = $srv($cOpen['id']); vo_db()->prepare('UPDATE voice_channels SET name = ? WHERE id = ?')->execute(['Halle 1', $cOpen['id']]);
+t($x1 === 'Club-' . $cOpen['id'] && $srv($cOpen['id']) === 'Halle 1', 'vom Admin angepasster Name: gleiche Erkennung, sonst unverändert');
+vo_db()->prepare('UPDATE voice_channels SET custom = 0 WHERE id = ?')->execute([$cOpen['id']]); $sync();
+$cdb->exec('ALTER TABLE clubs RENAME COLUMN listed TO listed_weg');
+$names = array_map(fn($c) => vo_channel($c)['name'] === $srv($c), [$cOpen['id'], $cHid['id']]);
+$cdb->exec('ALTER TABLE clubs RENAME COLUMN listed_weg TO listed');
+t($names === [false, false], 'Club-Stand nicht lesbar: alle Namen neutral'); $sync();
+// gleichzeitiger Abgleich hat den Kanal doppelt angelegt: genau einer bleibt offen, und zwar immer derselbe
+vo_db()->prepare("INSERT INTO voice_channels (name, kind, ref, auto, see, speak, moderate, created, updated) SELECT name, kind, ref, auto, see, speak, moderate, created, updated FROM voice_channels WHERE id = ?")->execute([$cOpen['id']]);
+$dup = (int)vo_db()->lastInsertId(); $seq = [];
+for ($i = 0; $i < 4; $i++) { $sync(); $seq[] = [vo_channel($cOpen['id'])['archived'], vo_channel($dup)['archived']]; }
+t($seq === array_fill(0, 4, [0, 1]), 'doppelt angelegter Kanal: der ältere bleibt bei jedem Abgleich offen');
+vo_db()->prepare('DELETE FROM voice_channels WHERE id = ?')->execute([$dup]);
 
 // ---------- Unterräume ----------
 $s = $slug($hidden); $so = $slug($open);
@@ -123,14 +152,18 @@ $r1 = $chan('club', $open . ':' . $rooms[0]['id']); $r2 = $chan('club', $open . 
 t($r1 && $r1['parent'] === $cOpen['id'] && $r1['name'] === 'Lounge' && $r2['parent'] === $cOpen['id'], 'Unterräume liegen unter dem Club-Kanal');
 t($r2['speak'] === ['gn_club_' . $open . '_mod'] && $visible('gn')['Ansage']['can_speak'] === false && $visible('mod')['Ansage']['can_speak'] === true && $visible('gn')['Lounge']['can_speak'] === true, 'sprechen: alle bzw. nur Leitung');
 $hr = (int)$act('boss', 'voice_info', ['club' => $s])['voice']['rooms'][0]['id'];
-t($export($chan('club', $hidden . ':' . $hr)['id'])['server_name'] === 'Raum-' . $hr && $export($r1['id'])['server_name'] === 'Lounge', 'Raumname am Server nur bei sichtbarem Club');
+$cHr = $chan('club', $hidden . ':' . $hr)['id'];
+t($export($cHr)['server_name'] === 'Raum-' . $cHr && $export($r1['id'])['server_name'] === 'Lounge', 'Raumname am Server nur bei sichtbarem Club');
+$act('boss', 'voice_room', ['club' => $so, 'id' => $rooms[0]['id'], 'name' => 'Queere Runde']); $sync();
+t($srv($r1['id']) === 'Raum-' . $r1['id'] && isset($visible('gn')['Queere Runde']) && $srv($r2['id']) === 'Ansage', 'sensibler Raumname: nur dieser Raum neutral');
+$act('boss', 'voice_room', ['club' => $so, 'id' => $rooms[0]['id'], 'name' => 'Lounge']); $sync();
 t(!isset(vo_group_labels()['gn_club_' . $open . ':' . $rooms[0]['id']]), 'Gruppen-Beschreibungen: Unterraum ist kein Club');
 // Löschen → archiviert, neutral; neuer Raum nutzt den Kanal wieder
 $act('boss', 'voice_room_del', ['club' => $so, 'id' => $rooms[2]['id']]);
 $old = $chan('club', $open . ':' . $rooms[2]['id']);
 $sync();
 $gone = vo_channel($old['id']);
-t($gone['archived'] === 1 && $gone['name'] === 'Raum-' . $rooms[2]['id'] && $export($old['id'])['acl']['enter'] === ['gn_admin'], 'entfernter Raum: archiviert, neutral, nur Admins');
+t($gone['archived'] === 1 && $gone['name'] === 'Raum-' . $old['id'] && $export($old['id'])['acl']['enter'] === ['gn_admin'], 'entfernter Raum: archiviert, neutral, nur Admins');
 $act('boss', 'voice_room', ['club' => $so, 'name' => 'Neu']);
 $sync();
 $neu = (int)$act('boss', 'voice_info', ['club' => $so])['voice']['rooms'][2]['id'];
@@ -193,10 +226,17 @@ t(isset($visible('out')['Tanzabend'], $visible('out')['Events']) && !isset($visi
 t(!array_intersect(array_keys($visible('noperm')), ['Events', 'Tanzabend', 'Offener Treff', 'Geheimbund']), 'ohne Zugang: weder Event- noch Club-Räume');
 foreach ([['members_only', 1], ['pride', 1]] as [$f, $v]) {
     $cdb->prepare("UPDATE club_events SET $f = ? WHERE id = ?")->execute([$v, $e1]);
-    t($export($ce['id'])['server_name'] === 'Event-' . $e1, "$f: neutraler Name am Server");
+    t($export($ce['id'])['server_name'] === 'Event-' . $ce['id'], "$f: neutraler Name am Server");
     if ($f === 'members_only') t($has('gn', $g1) && !$has('out', $g1) && !$has('outv', $g1), '„nur Mitglieder“: Zusage ohne Mitgliedschaft reicht nicht');
     $cdb->prepare("UPDATE club_events SET $f = 0 WHERE id = ?")->execute([$e1]);
 }
+foreach (['title' => 'CSD-Vorglühen', 'descr' => 'Treffen der Selbsthilfegruppe', 'nolog' => 1] as $f => $v) {
+    $was = $cdb->query("SELECT $f FROM club_events WHERE id = $e1")->fetchColumn();
+    $cdb->prepare("UPDATE club_events SET $f = ? WHERE id = ?")->execute([$v, $e1]); $sync();
+    t($srv($ce['id']) === 'Event-' . $ce['id'], "sensibles Event ($f): neutral");
+    $cdb->prepare("UPDATE club_events SET $f = ? WHERE id = ?")->execute([$was, $e1]);
+}
+$sync(); t($srv($ce['id']) === 'Tanzabend', 'danach wieder Klarname');
 $cdb->prepare('INSERT INTO club_bans (club_id, vrc_id, reason, until, by_id, created) VALUES (?, ?, ?, ?, ?, ?)')->execute([$open, $P['outv']['id'], 'x', 0, $P['boss']['id'], time()]);
 t(!$has('outv', $g1), 'im Club gesperrt: auch kein Event-Raum');
 $cdb->exec('DELETE FROM club_bans');
@@ -207,11 +247,11 @@ t($has('gn', $g1) && !vo_channel($ce['id'])['archived'], '29 Minuten nach Ende n
 $move($e1, time() - 3600 - 31 * 60); $sync();
 $z = $export($ce['id']);
 t(!$has('gn', $g1) && !$has('vadm', $g1) && !$has('boss', $g1) && vo_channel($ce['id'])['archived'] === 1 && vo_channel($croot['id'])['archived'] === 1, '31 Minuten nach Ende: Gruppen weg, Raum und Sammelkanal archiviert');
-t($z['server_name'] === 'Event-' . $e1 && $z['acl']['enter'] === ['gn_admin'] && $z['acl']['require'] === [$g1], 'vorbei: neutral, nur Admins, Pflicht-Gruppe bleibt (trennt, wer noch drin sitzt)');
+t($z['server_name'] === 'Event-' . $ce['id'] && $z['acl']['enter'] === ['gn_admin'] && $z['acl']['require'] === [$g1], 'vorbei: neutral, nur Admins, Pflicht-Gruppe bleibt (trennt, wer noch drin sitzt)');
 // Recycling + Absage
 $e2 = $ev($hidden, 'Stilles Treffen', time() + 60); $rsvp($e2, 'gn'); $sync();
 $ce2 = $chan('event', (string)$e2);
-t($ce2 && $ce2['id'] === $ce['id'] && $export($ce2['id'])['server_name'] === 'Event-' . $e2 && $export($ce2['id'])['acl']['require'] === ['gn_ev_' . $e2], 'nächstes Event nutzt den Kanal wieder; nicht gelisteter Club → neutral');
+t($ce2 && $ce2['id'] === $ce['id'] && $export($ce2['id'])['server_name'] === 'Event-' . $ce['id'] && $export($ce2['id'])['acl']['require'] === ['gn_ev_' . $e2], 'nächstes Event nutzt den Kanal wieder; nicht gelisteter Club → neutral');
 $act('mod', 'event_cancel', ['id' => $e2]);
 t(!$has('gn', 'gn_ev_' . $e2), 'Absage: Gruppe sofort weg');
 $sync();
@@ -242,6 +282,27 @@ $r = $act('boss', 'event_voice', ['id' => $ids[0], 'on' => '0']);
 t($r['event']['voice'] === false && $act('boss', 'event_voice', ['id' => $id4, 'on' => 1])['event']['voice'] === true, 'Haken aus und an');
 $mkev('mod', ['id' => $ids[1], 'title' => 'Neu betitelt']);
 t((int)$cdb->query('SELECT voice FROM club_events WHERE id = ' . (int)$ids[1])->fetchColumn() === 1, 'Speichern ohne das Feld lässt den Haken stehen');
+// „zur selben Zeit“: ein langes Event neben drei Räumen nacheinander sind höchstens zwei gleichzeitig
+$far = time() + 20 * 86400; $long = fn(int $o, int $h) => $act('mod', 'event_save', ['club' => $so, 'title' => 'Con ' . $o, 'starts' => $far + $o * 3600, 'ends' => $far + ($o + $h) * 3600, 'voice' => 1]);
+t(err(function () use ($long) { foreach ([[0, 48], [1, 2], [6, 2], [12, 2], [13, 1]] as [$o, $h]) $long($o, $h); }) === '' && str_contains(err(fn() => $long(13, 4)), 'Höchstens 3'), 'Grenze zählt wirklich gleichzeitige Räume');
+t(err(fn() => $act('mod', 'event_save', ['club' => $s, 'id' => $ids[1], 'title' => 'Fremd', 'starts' => $start, 'ends' => $start + 60, 'voice' => 1])) === 'Event nicht gefunden.', 'Event eines anderen Clubs: abgelehnt');
+// Gleichzeitige Aufrufe (echte Prozesse): die Obergrenzen halten
+$race = function (string $code) use ($root, $tmp): array {
+    $f = $tmp . '/race.php';
+    file_put_contents($f, "<?php define('DATA_DIR', " . var_export(DATA_DIR, true) . "); \$_SERVER['REMOTE_ADDR'] = '127.0.0.1'; ob_start(); require '$root/inc/core/pages.php'; require_once '$root/inc/core/security.php';"
+        . " require_once '$root/inc/modules/clubs.php'; cl_db(); ob_end_clean(); while (microtime(true) < (float)\$argv[1]) usleep(200);\n try { $code echo 'ok'; } catch (Throwable \$e) { echo \$e->getMessage(); }");
+    $p = []; $out = []; $go = sprintf('%.3f', microtime(true) + 1.5);
+    for ($i = 0; $i < 6; $i++) { $p[$i] = proc_open(db_is_mysql() ? [PHP_BINARY, $root . '/tools/ci/my.php', $f, $go, (string)$i] : [PHP_BINARY, $f, $go, (string)$i], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'a']], $pipes[$i]); }
+    foreach ($p as $i => $h) { $out[] = trim((string)stream_get_contents($pipes[$i][1])); proc_close($h); }
+    return $out;
+};
+$cdb->exec('DELETE FROM club_voice_rooms WHERE club_id = ' . $queer);
+array_map('unlink', glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: []);   // Bremse je Minute hier nicht mitprüfen
+$w = var_export($who('boss'), true); $qs = $slug($queer);
+$o = $race("cl_action($w, 'voice_room', ['club' => '$qs', 'name' => 'Raum ' . \$argv[2]]);");
+t((int)$cdb->query('SELECT COUNT(*) FROM club_voice_rooms WHERE club_id = ' . $queer)->fetchColumn() === 3 && count(array_keys($o, 'ok')) === 3 && count(array_filter($o, fn($x) => str_contains($x, 'Höchstens 3'))) === 3, 'sechs gleichzeitige Unterräume: genau drei angelegt (' . implode(' | ', array_unique($o)) . ')');
+$o = $race("cl_action($w, 'event_save', ['club' => '$qs', 'title' => 'Rennen ' . \$argv[2], 'starts' => " . ($start) . ", 'ends' => " . ($start + 3600) . ", 'voice' => 1]);");
+t((int)$cdb->query('SELECT COUNT(*) FROM club_events WHERE voice = 1 AND club_id = ' . $queer)->fetchColumn() === 3 && count(array_keys($o, 'ok')) === 3, 'sechs gleichzeitige Events mit Sprachraum: genau drei (' . implode(' | ', array_unique($o)) . ')');
 $pub = cl_event_pub(cl_event_row($ids[1]), $who('gn'));
 t($pub['voice'] === true && $pub['voice_manage'] === false && $pub['voice_from'] === $start - 900 && $pub['voice_until'] === $start + 5400 && $pub['voice_open'] === false
     && !array_key_exists('voice', cl_event_pub(cl_event_row($ids[1]), null)), 'Event-Ansicht: Zeiten für Angemeldete, ohne Anmeldung nichts');
@@ -252,6 +313,8 @@ t($gid('gn', 'club_voice_info', ['club' => $so])['voice']['can_manage'] === fals
 $member($open, 'gn', 'mod');
 t($gid('gn', 'club_voice_set', ['club' => $so, 'on' => 1])['voice']['enabled'] === true, 'GhostCommunity: gn-Leitung verwaltet');
 t(str_contains(err(fn() => $gid('gn', 'club_voice_set', ['club' => $so, 'on' => 0], ['preview' => true])), 'Ansicht als Rolle') && clv_enabled($open), '„Ansicht als Rolle“ ändert nichts');
+t(str_contains(err(fn() => $gid('gn', 'club_event_save', ['club' => $so, 'title' => 'Vorschau', 'starts' => $start, 'ends' => $start + 60, 'voice' => 1], ['preview' => true])), 'Ansicht als Rolle')
+    && str_contains(err(fn() => $gid('gn', 'club_event_save', ['club' => $so, 'id' => $ids[1], 'title' => 'Vorschau', 'starts' => $start, 'ends' => $start + 60, 'voice' => 0], ['preview' => true])), 'Ansicht als Rolle'), '… auch nicht über den Haken beim Speichern eines Events');
 $member($open, 'gn');
 
 // ---------- Sprach-Code: Länge ----------
@@ -269,7 +332,7 @@ $before = $chan('club', (string)$hidden);
 kl_club_weg($cdb, $hidden, array_flip(db_tables($cdb)));
 t(!$has('gn', 'gn_club_' . $hidden), 'aufgelöst: Gruppe sofort weg');
 $sync();
-t(vo_channel($before['id'])['archived'] === 1 && vo_channel($before['id'])['name'] === 'Club-' . $hidden && $export($before['id'])['server_name'] === 'Club-' . $hidden, 'Kanäle archiviert, Name auch in der Webseiten-Liste entfernt');
+t(vo_channel($before['id'])['archived'] === 1 && vo_channel($before['id'])['name'] === 'Club-' . $before['id'] && $export($before['id'])['server_name'] === 'Club-' . $before['id'], 'Kanäle archiviert, Name auch in der Webseiten-Liste entfernt');
 foreach (vo_channels_all(false) as $c) if ($c['kind'] === 'club' && explode(':', $c['ref'])[0] === (string)$hidden) t(false, 'Unterraum des aufgelösten Clubs noch offen');
 
 echo $fails ? "\n✘ $fails von $n Tests fehlgeschlagen ($engine)\n" : "\n✔ $n Tests bestanden ($engine)\n";
