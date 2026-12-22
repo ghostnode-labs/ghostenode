@@ -1,0 +1,101 @@
+{
+ "about": "Gerätewiderruf „devrev“ (Plan E5 8.2): gleiche Wirkung in Browser und App; feste Testwerte, keine echten Daten",
+ "person": "usr_bbbbbbbb-0000-4000-8000-000000000001",
+ "self": {
+  "device": "4e1c8c4be86ffa9b",
+  "ik_sig": "BU4GcSXL60MrnTwFaqLqQ01QqolPWtKmrwiNk+7M36U="
+ },
+ "pins": {
+  "v": 1,
+  "verified": true,
+  "dev": {
+   "8eb04411bcadf989": {
+    "ik_sig": "vjh2G1YNTHAHkdntBEfy4gFoCD6DdgN2FEX+GOjb9ik=",
+    "ik_dh": "xRFSEuuNrW6VHmteiS2961/kBmuK7BVnKxJjGQJNsMQ=",
+    "st": "ok",
+    "how": "tofu",
+    "at": 1767225600000
+   },
+   "944bd618250f9dda": {
+    "ik_sig": "pPl2cN65qvg9zx4RdcFgnWS7G047PhF0wYOI6pZ/2LM=",
+    "ik_dh": "k3ISpdtYYdv4RYNKa4QkG6wAgPxLcYg78jMx3Lb8JXE=",
+    "st": "ok",
+    "how": "tofu",
+    "at": 1767225600000
+   },
+   "3f9f95d71bfb2ac3": {
+    "ik_sig": "pUwK3WresDhdrrC5tnWkJfa9bQOo4gimIfkVyI7oq0k=",
+    "ik_dh": "+ZVnai/HT1s4Z7wZwuDiLr09nigTSh/XdbJNhjukeMA=",
+    "st": "ok",
+    "how": "cert",
+    "at": 1767225600000,
+    "by": "944bd618250f9dda"
+   },
+   "a0813e76cdc67fbb": {
+    "ik_sig": "Jt94dKC4reXHtrUvR7UkjkQ6kQwUwkmDOsW4whSloSo=",
+    "ik_dh": "+ib/xYNOgpx7ymEd/9kvaf4mLJGTnWQ9wH8mIw8t214=",
+    "st": "new",
+    "how": "tofu",
+    "at": 1767225600000
+   },
+   "24e0e8d20e4495e3": {
+    "ik_sig": "x0UNnr0IH+ZexfqDBeDnntKrAnCK10nrJ1k+CHLWB6U=",
+    "ik_dh": "5v+UgG4d4ZFVfYNkQ8xnglYmgwVCTcZvElY5stdvNWs=",
+    "st": "no",
+    "how": "user",
+    "at": 1767225600000
+   },
+   "af97782f9c8c067c": {
+    "ik_sig": "/cGTDJx71RErRofD5Bx4Xfy2UEvBqN5S8bid1eLG0LY=",
+    "ik_dh": "+DS6YKZHelykjVWPUcSfPsFH697uyQ7peV0/w2TLWyU=",
+    "st": "ok",
+    "how": "user",
+    "at": 1767225600000
+   }
+  }
+ },
+ "sender": "8eb04411bcadf989",
+ "payload": {
+  "t": "devrev",
+  "ik": [
+   "pPl2cN65qvg9zx4RdcFgnWS7G047PhF0wYOI6pZ/2LM=",
+   "Jt94dKC4reXHtrUvR7UkjkQ6kQwUwkmDOsW4whSloSo=",
+   "x0UNnr0IH+ZexfqDBeDnntKrAnCK10nrJ1k+CHLWB6U=",
+   "Ki0/E2ApRdLkpFBact2fs3ZdLsgCIaC9TgUTTQgxPT8=",
+   "BU4GcSXL60MrnTwFaqLqQ01QqolPWtKmrwiNk+7M36U=",
+   "kaputt"
+  ],
+  "id": "0011223344556677",
+  "at": 1767225600000
+ },
+ "expect": {
+  "8eb04411bcadf989": [
+   "ok",
+   "tofu"
+  ],
+  "944bd618250f9dda": [
+   "no",
+   "rev"
+  ],
+  "3f9f95d71bfb2ac3": [
+   "new",
+   "user"
+  ],
+  "a0813e76cdc67fbb": [
+   "no",
+   "rev"
+  ],
+  "24e0e8d20e4495e3": [
+   "no",
+   "user"
+  ],
+  "af97782f9c8c067c": [
+   "ok",
+   "user"
+  ],
+  "56aa16bd9a442dcf": [
+   "no",
+   "rev"
+  ]
+ }
+}

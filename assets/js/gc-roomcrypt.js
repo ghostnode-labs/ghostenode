@@ -231,7 +231,7 @@
         async mark(who, device) {
             who = String(who || '').toLowerCase();
             const { me } = await this.b.identity(), now = this.d.now();
-            if (!who || who === me) return;
+            if (!who) return;   // auch „ich“: ein eigenes wieder begonnenes Gerät braucht die laufenden Schlüssel
             await this.index(s => {
                 for (const x of Object.keys(s.hello)) if (!s.hello[x].open && Math.abs(now - s.hello[x].at) >= this.d.againMs) delete s.hello[x];
                 const x = who + '|' + (HEX16.test(device) ? device : '');
@@ -241,14 +241,14 @@
         /** Unterbrochenes fortsetzen (Neuladen, Entsperren): offene Vormerkungen nachreichen, dazu den laufenden Schlüssel noch einmal an alle,
          *  deren Gerät neu begonnen hat – nur wer schon Empfänger der Kette war */
         async resume() {
-            await this.b.identity();
+            const id = await this.b.identity();
             await this.b.lock('rc-resume', async () => {
                 const { rooms, open } = await this.index(s => ({ rooms: s.rooms.slice(), open: Object.keys(s.hello).filter(x => s.hello[x].open).map(x => [x, s.hello[x].at]) }));
                 const who = [...new Set(open.map(x => x[0].slice(0, x[0].lastIndexOf('|'))))];
                 for (const room of rooms) await this.b.lock('rc-send:' + room, async () => {
                     const mine = await this.b.load('rcsend:' + room);
                     if (!mine || !mine.done) return;
-                    const todo = mine.todo || [], add = who.filter(u => (mine.members || []).includes(u) && !todo.includes(u));
+                    const todo = mine.todo || [], add = who.filter(u => (u === id.me || (mine.members || []).includes(u)) && !todo.includes(u));
                     if (add.length) { mine.todo = todo.concat(add); await this.b.save('rcsend:' + room, mine); }
                     if ((mine.todo || []).length) this.flush(room);
                 });

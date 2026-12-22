@@ -827,6 +827,17 @@
             await room.flushing.get(7);
             eq(got(w.a, 'rkey', from), [PERSON.c], 'ausgetreten');
         });
+        await t('Verteilen: eigenes neu aufgebautes Gerät bekommt den laufenden Kanal-Schlüssel', async () => {
+            const w = await world();
+            const room = new R.RoomCrypt(w.a.bridge, { pauseMs: 5 });
+            room.attach();
+            await room.send(7, { text: '1' });
+            const from = w.a.fake.sent.length;
+            await w.a.fake.handlers.hello(PERSON.a);
+            await room.again(PERSON.a);
+            await room.flushing.get(7);
+            eq(got(w.a, 'rkey', from), [PERSON.a], 'genau einmal an die eigenen Geräte');
+        });
         await t('Album: neues oder abgemeldetes Gerät eines Mitglieds → neuer Schlüssel', async () => {
             const w = await world();
             const kid = async () => (await w.a.album.ensure(5)).kid;

@@ -36,6 +36,7 @@
  *   bk.status() → { configured, ver, at, off, kind, trimmed }                       ohne Netz
  *   bk.list() → [{ device, ver, created, updated, size, other? }]   other = früher verbundenes VRChat-Konto: nur noch löschbar
  *   bk.create({ secret, kind: 'code'|'password', names?, name?, replace?, progress?, signal? }) → { device, uploaded, error? }
+ *       prepared = { x, s, record } (nur Kopplung, gchat-pair.js): Schlüsselpaare aus newBackupPair und der fertige Geräte-Eintrag dazu
  *       Neues Gerät MIT Sicherung einrichten (Passwort vorher abfragen). 'exists', wenn schon eingerichtet. Verlauf und Vertrauensliste bleiben;
  *       replace: true ersetzt ein eingerichtetes Gerät und löscht dabei alles Lokale (die alte Sicherung liegt weiter auf der Webseite → bk.remove).
  *       uploaded = false: Gerät steht, Hochladen holt bk.refresh() nach. Danach ganz normal „publish“.
@@ -333,7 +334,8 @@
             const by = lost.pop();
             for (const [id, d] of Object.entries(dev)) if (d.st === 'ok' && d.how === 'cert' && d.by === by) { reopen(d); lost.push(id); }
         }
-        return { pin: Object.assign({}, a, { verified: !!(a.verified || b.verified), dev }), clash };
+        // renew („seit dem letzten Vergleich fiel ein Gerät weg“): gilt, wenn es einer der beiden Stände hat
+        return { pin: Object.assign({}, a, { verified: !!(a.verified || b.verified), dev }, a.renew || b.renew ? { renew: true } : {}), clash };
     }
     /** Kanal-/Album-Schlüssel vereinigen: Vorhandenes bleibt, nur Fehlendes kommt dazu */
     const fill = (a, b) => { const out = Object.assign({}, a); for (const k of Object.keys(b)) if (!own(out, k)) out[k] = b[k]; return out; };
@@ -624,17 +626,24 @@
                 if (!o.replace && (await store.isSetUp())) throw fail('exists');
                 const salt = C.random(16), base = await stretch(word, salt, S.DEFAULT, e0, o);
                 // ab hier kein Warten auf die Person: erzeugen, umhüllen, nicht auslesbar zurückladen, auslesbare Objekte fallen lassen
-                let x = await P.newBackupPair('X25519'), s = await P.newBackupPair('Ed25519');
+                const ready = o.prepared || null;   // Kopplung: die öffentlichen Schlüssel kennt die App schon
+                let x = ready ? ready.x : await P.newBackupPair('X25519'), s = ready ? ready.s : await P.newBackupPair('Ed25519');
                 const pub = { dh: x.pub, sig: s.pub }, device = await P.deviceId(pub.sig);
+                if (ready && (ready.record.id !== device || ready.record.core.idDh.pub !== pub.dh)) throw fail('args');
                 const head = makeHead(o.kind, salt, device, Math.floor(now() / 1000));
                 const { kw, kd } = await subKeys(base, head);
                 const dh = await wrap(x.priv, kw, head, 'dh'), sig = await wrap(s.priv, kw, head, 'sig');
                 x = null; s = null;
-                const identity = {
+                if (ready) {   // die Umhüllung gehört zu genau diesem Eintrag und lässt sich wirklich wieder öffnen
+                    if (ready.record.core.idSig.pub !== pub.sig) throw fail('args');
+                    await unwrap(sig, kw, head, 'sig', false);
+                    await store.keys.restore({ data: dh.data, iv: dh.iv, aad: aadOf(head, 'dh'), key: kw });
+                }
+                const extra = { backup: Object.assign(material(head, dh, sig, kd), { ver: 0, rev: 0, hash: '', at: 0, off: '', name: String(o.name || '').slice(0, 80) }) };
+                const rec = ready ? Object.assign({}, ready.record, extra) : await newRecord({
                     idDh: { pub: pub.dh, priv: await store.keys.restore({ data: dh.data, iv: dh.iv, aad: aadOf(head, 'dh'), key: kw }) },
                     idSig: { pub: pub.sig, priv: await unwrap(sig, kw, head, 'sig', false) },
-                };
-                const rec = await newRecord(identity, { backup: Object.assign(material(head, dh, sig, kd), { ver: 0, rev: 0, hash: '', at: 0, off: '', name: String(o.name || '').slice(0, 80) }) });
+                }, extra);
                 if (!o.replace && (await store.isSetUp())) throw fail('exists');   // inzwischen anders eingerichtet (Kopplung in einem anderen Tab)
                 // neues Gerät im selben Konto: Verlauf und Vertrauensliste bleiben (wie chat.setup), sonst wären abgelehnte Geräte wieder unauffällig
                 await store.setup(o.replace ? { dev: rec } : { dev: rec, pins: Object.fromEntries((await store.list('pin')).map(y => [y.id, y.value])), keep: true });
