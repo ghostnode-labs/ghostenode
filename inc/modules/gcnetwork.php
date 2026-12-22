@@ -6,13 +6,16 @@
  * Föderation, Suche oder Bot (tools/tests/gcnetwork_test.php hält das fest).
  *
  * Regeln:
- *  - Knoten: meine Freunde ohne Blockierte (beide Richtungen), Gesperrte und deaktivierte Konten; höchstens GN_MAX.
+ *  - Knoten: genau meine Freundesliste (gid_friends: ohne Blockierte in beide Richtungen), die ersten GN_MAX nach Name.
+ *  - Gesperrte, deaktivierte und abgelaufene Konten zählen wie net_on aus: keine Linie, kein Club. Sie fehlen NICHT, denn in der Freundesliste stehen
+ *    sie auch – ein Unterschied zwischen beiden Listen würde die Sperre verraten.
  *  - Kante B–C: nur bei gegenseitigem Folgen, net_on (gcprivacy.php) bei B UND C und ohne Blockierung zwischen den beiden.
  *  - Club-Gruppen: nur Clubs, in denen ich und die Person aktiv Mitglied sind, nur Personen mit net_on; nie 18+, nie nicht gelistet, nie mit
  *    queerem oder anderem sensiblen Bezug (Art. 9 DSGVO; eine Erkennung für alles: gq_club_sensitive und der Merker nolog in gcqueer.php).
- *  - Die Antwort sagt nichts darüber, wer net_on aus hat (keine Zahl verborgener Einträge).
+ *  - Die Antwort sagt nichts darüber, wer net_on aus hat oder gesperrt ist (keine Zahl verborgener Einträge, beides sieht gleich aus).
  *  - Fail closed: Lässt sich eine Sperre oder Blockierung nicht prüfen, gibt es einen Fehler statt eines Netzes.
- * Abfragen sind gebündelt (ihre Zahl wächst nicht mit der Zahl der Freunde, nur je 500 Kennungen eine Runde). Bremse: GC_RATE (10/min).
+ * Abfragen sind gebündelt (je 500 Kennungen eine Runde); nur die öffentliche Kennung wird je Person gelesen und beim allerersten Mal angelegt.
+ * Bremse: GC_RATE (10/min).
  */
 require_once __DIR__ . '/nexuscomm.php';
 require_once __DIR__ . '/gcprivacy.php';
@@ -31,6 +34,13 @@ function gnet_in(PDO $db, string $sql, array $ids, array $pre = []): array {
     return $out;
 }
 
+/** Vorhandene Konten: [uid => benutzbar?] (aktiv und nicht abgelaufen – nur dann kann die Person selbst widerrufen) */
+function gnet_alive(array $uids): array {
+    require_once __DIR__ . '/../core/security.php';
+    $out = [];
+    foreach (gnet_in(site_db(), 'SELECT id, active, expires_at FROM users WHERE id IN (?)', $uids) as [$u, $a, $x]) $out[(int)$u] = (int)$a !== 0 && !user_expired(['expires_at' => $x]);
+    return $out;
+}
 /**
  * Alle Kennungen je Person, gebündelt – dasselbe Ergebnis wie nc_person_ids() (nexuscomm.php) für jede einzeln.
  * Rückgabe: [$alias (Kennung => Liste), $now (Kennung => Konten, die sie heute tragen)]. Lesefehler werfen.
@@ -61,7 +71,7 @@ function gnet_aliases(array $ids): array {
         foreach (['SELECT user_id, vrc_id FROM accounts WHERE user_id IN (?)', 'SELECT gn_uid, vrc_id FROM nexus_devices WHERE gn_uid IN (?)', 'SELECT user_id, vrc_id FROM gid_merges WHERE user_id IN (?)'] as $sql)
             foreach (gnet_in($db, $sql, $allUids) as [$u, $v]) $vids[(int)$u][] = $low($v);
         foreach ($allUids as $u) if (isset($last[$u])) $vids[$u][] = $last[$u];
-        foreach (gnet_in(site_db(), 'SELECT id, active FROM users WHERE id IN (?)', $allUids) as [$u, $a]) $alive[(int)$u] = (int)$a !== 0;
+        $alive = gnet_alive($allUids);
     }
     // Gelöschte Konten: ihre Zuordnung steht mit user_id = 0 unter der alten gn_-Kennung
     $goneOf = $old = [];
@@ -70,7 +80,7 @@ function gnet_aliases(array $ids): array {
     foreach ($goneOf as $set) $gids = array_merge($gids, array_keys($set));
     if ($gids) foreach (gnet_in($db, 'SELECT gn_id, vrc_id FROM gid_merges WHERE user_id = 0 AND gn_id IN (?)', array_unique($gids)) as [$g, $v]) $old[$low($g)][] = $low($v);
     $extra = array_values(array_diff(array_map('gid_uid_of', array_unique($gids)), array_keys($alive)));
-    if ($extra) foreach (gnet_in(site_db(), 'SELECT id, active FROM users WHERE id IN (?)', $extra) as [$u, $a]) $alive[(int)$u] = (int)$a !== 0;
+    if ($extra) $alive += gnet_alive($extra);
 
     $alias = $cur = [];
     foreach ($ids as $id) {
@@ -93,7 +103,7 @@ function gnet_aliases(array $ids): array {
     return [$alias, ['uids' => $cur, 'active' => $alive]];
 }
 
-/** Nicht anzeigen (gesperrt an irgendeiner Kennung der Person, Konto deaktiviert oder gelöscht): [Kennung => true]. Lesefehler werfen. */
+/** Verbindungen nicht zeigen (gesperrt an irgendeiner Kennung der Person, Konto deaktiviert, abgelaufen oder gelöscht): [Kennung => true]. Lesefehler werfen. */
 function gnet_hidden(array $ids): array {
     if (!$ids) return [];
     [$alias, $now] = gnet_aliases($ids);
@@ -144,13 +154,12 @@ function gnet_build(array $who): array {
     $me = strtolower((string)$who['vrc_id']);
     $friends = [];
     foreach (gid_friends($who)['items'] as $f) { $id = strtolower($f['id']); if ($id !== $me && nx_cid_ok($id)) $friends[$id] = $f['name']; }
-    $hidden = gnet_hidden(array_map('strval', array_keys($friends)));
-    $friends = array_diff_key($friends, $hidden);
     $capped = count($friends) > GN_MAX;
     $friends = array_slice($friends, 0, GN_MAX, true);
     $ids = array_map('strval', array_keys($friends));
 
-    $on = array_map('strval', array_keys(gp_on_many($ids, 'net_on')));
+    $hidden = gnet_hidden($ids);   // immer für alle prüfen: ein Fehler hier darf nicht davon abhängen, wer zugestimmt hat
+    $on = array_map('strval', array_keys(array_diff_key(gp_on_many($ids, 'net_on'), $hidden)));
     $edges = []; $clubs = [];
     if ($on) {
         $in = implode(', ', array_fill(0, count($on), '?'));
@@ -160,16 +169,18 @@ function gnet_build(array $who): array {
         foreach ($st->fetchAll(PDO::FETCH_NUM) as [$a, $b]) { $a = strtolower((string)$a); $b = strtolower((string)$b); $blocked["$a|$b"] = $blocked["$b|$a"] = true; }
         $st = $db->prepare("SELECT f.vrc_id, f.target FROM comm_follows f JOIN comm_follows g ON g.vrc_id = f.target AND g.target = f.vrc_id
             WHERE f.vrc_id IN ($in) AND f.target IN ($in) AND f.vrc_id < f.target"); $st->execute(array_merge($on, $on));
+        $pos = array_flip($ids);   // Reihenfolge wie in der Knotenliste (nach Name) – sonst zeigt sie, welches Konto die kleinere interne Nummer hat
         foreach ($st->fetchAll(PDO::FETCH_NUM) as [$a, $b]) {
             $a = strtolower((string)$a); $b = strtolower((string)$b);
-            if (!isset($blocked["$a|$b"])) $edges[] = [$a, $b];
+            if (!isset($blocked["$a|$b"])) $edges[] = $pos[$a] < $pos[$b] ? [$a, $b] : [$b, $a];
         }
+        usort($edges, fn($x, $y) => [$pos[$x[0]], $pos[$x[1]]] <=> [$pos[$y[0]], $pos[$y[1]]]);
         $clubs = gnet_clubs($me, $on);
     }
     $pub = [];
     foreach ($ids as $id) $pub[$id] = nx_cid_out($id);
     $nodes = [];
-    foreach ($friends as $id => $name) $nodes[] = ['id' => $pub[$id], 'name' => (string)$name];
+    foreach ($friends as $id => $name) if ($pub[$id] !== NX_GN_GONE) $nodes[] = ['id' => $pub[$id], 'name' => (string)$name];
     foreach ($clubs as &$c) {   // Reihenfolge wie in der Knotenliste (nach Name)
         $c['members'] = array_values(array_map(fn($v) => $pub[$v], array_intersect($ids, $c['members'])));
     }

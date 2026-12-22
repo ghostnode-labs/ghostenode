@@ -65,7 +65,7 @@ $net($a, false); $net($b, true);
 t($get()['edges'] === [], 'nur die andere (B) → keine Kante');
 $net($a, true);
 $r = $get();
-t($r['edges'] === [[$pub($a), $pub($b)]] || $r['edges'] === [[$pub($b), $pub($a)]], 'beide → genau die Kante A–B (B–C nicht: C hat aus)');
+t($r['edges'] === [[$pub($a), $pub($b)]], 'beide → genau die Kante A–B (B–C nicht: C hat aus)');
 t(!$pair($r, $a, $stranger) && !in_array($pub($stranger), $ids($r), true), 'Fremde (nicht meine Freunde) erscheinen nie');
 $net($c, true);
 $r = $get();
@@ -86,6 +86,10 @@ $follow($me, $c);
 gp_db()->prepare("UPDATE gc_privacy SET ver = 'alt' WHERE uid = ? AND k = 'net_on'")->execute([$b['uid']]);
 t($get()['edges'] === [], 'veraltete Fassung der Einwilligung zählt nicht');
 $net($b, true);
+// Reihenfolge nur nach Name, nie nach interner Konto-Nummer (Zoe hat die kleinere)
+$z = $mk('z', false, null, 'Zoe'); $k = $mk('k', false, null, 'Kai'); $friends($me, $z); $friends($me, $k); $friends($z, $k); $friends($z, $a); $net($z, true); $net($k, true);
+t($get()['edges'] === [[$pub($a), $pub($b)], [$pub($a), $pub($z)], [$pub($b), $pub($c)], [$pub($k), $pub($z)]], 'Kanten in der Reihenfolge der Namen');
+$unfollow($me, $z); $unfollow($me, $k);
 
 // ---------- Blockieren ----------
 $block = function (array $x, array $y, bool $on): void {
@@ -104,11 +108,31 @@ foreach ([[$a, $b, 'A blockiert B'], [$b, $a, 'B blockiert A']] as [$x, $y, $nam
 }
 
 // ---------- Sperren, deaktiviert, gelöscht ----------
-$gone = function (array $p) use ($get, $ids, $pub): bool { $r = $get(); return !in_array($pub($p), $ids($r), true) && !str_contains(json_encode($r), '"' . $pub($p) . '"'); };
+// Gesperrte bleiben als Name stehen (wie in der Freundesliste), aber ohne jede Verbindung – nicht zu unterscheiden von net_on aus.
+cl_db();
+$club = function (string $slug, string $name, array $cols = [], ?array $members = null) use ($me, $a, $b, $c, $tag): int {
+    $v = $cols + ['descr' => '', 'listed' => 1, 'adult' => 0, 'safe_space' => 0, 'status' => 'active'];
+    cl_db()->prepare('INSERT INTO clubs (slug, name, descr, owner, created, listed, adult, safe_space, status) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)')
+        ->execute([$slug . $tag, $name, $v['descr'], $me['id'], $v['listed'], $v['adult'], $v['safe_space'], $v['status']]);
+    $id = (int)cl_db()->lastInsertId();
+    foreach ($members ?? [$me, $a, $b, $c] as $m) cl_db()->prepare("INSERT INTO club_members (club_id, vrc_id, joined) VALUES (?, ?, 1)")->execute([$id, $m['id']]);
+    return $id;
+};
+$club('probe', 'Kartenrunde');
+$gone = function (array $p) use ($get, $ids, $pub): bool { $r = $get(); return !str_contains(json_encode([$r['edges'], $r['clubs']]), '"' . $pub($p) . '"'); };
+$same = function (array $p, callable $on, callable $off) use ($get, $net, $gone, $me): bool {   // Antwort mit Sperre = Antwort mit net_on aus = Freundesliste vollständig
+    if ($gone($p)) return false;
+    $on(); $x = $get(); $off(); $ok = !$gone($p);
+    $net($p, false); $y = $get(); $net($p, true);
+    return $ok && json_encode($x) === json_encode($y);
+};
 $sql = function (string $q, array $args = [], bool $site = false): void { ($site ? site_db() : nc_db())->prepare($q)->execute($args); };
 $sql('UPDATE nexus_accounts SET banned = 1 WHERE vrc_id = ?', [$a['id']]);
-t($gone($a), 'Nexus-Sperre → Person verschwindet samt Kanten');
+t($gone($a) && in_array($pub($a), $ids($get()), true) && $ids($get()) === array_map('nx_cid_out', array_column(gid_friends(gid_who($user($me)))['items'], 'id')), 'Nexus-Sperre → keine Kante, kein Club; Namen genau wie in der Freundesliste (kein Rückschluss auf die Sperre)');
 $sql('UPDATE nexus_accounts SET banned = 0 WHERE vrc_id = ?', [$a['id']]);
+t($same($a, fn() => $sql('UPDATE nexus_accounts SET banned = 1 WHERE vrc_id = ?', [$a['id']]), fn() => $sql('UPDATE nexus_accounts SET banned = 0 WHERE vrc_id = ?', [$a['id']])), 'gesperrt sieht aus wie net_on aus');
+t($same($b, fn() => $sql('UPDATE users SET active = 0 WHERE id = ?', [$b['uid']], true), fn() => $sql('UPDATE users SET active = 1 WHERE id = ?', [$b['uid']], true)), 'deaktiviert sieht aus wie net_on aus');
+t($same($b, fn() => $sql("UPDATE users SET expires_at = '2001-01-01 00:00:00' WHERE id = ?", [$b['uid']], true), fn() => $sql('UPDATE users SET expires_at = NULL WHERE id = ?', [$b['uid']], true)), 'abgelaufenes Konto sieht aus wie net_on aus');
 $sql('INSERT INTO comm_sanctions (vrc_id, banned) VALUES (?, 1)', ['gn_' . $c['uid']]);
 t($gone($c), 'Community-Sperre an der GhostID-Kennung trifft auch die VRChat-ID derselben Person');
 $sql('UPDATE comm_sanctions SET banned = 0, mute_until = ? WHERE vrc_id = ?', [time() + 3600, 'gn_' . $c['uid']]);
@@ -129,7 +153,7 @@ foreach ([[$a, 'gn-Konto'], [$c, 'Konto mit VRChat']] as [$p, $name]) {
     $sql('UPDATE users SET active = 1 WHERE id = ?', [$p['uid']], true);
 }
 $d = $mk('weg'); $friends($me, $d); $sql('DELETE FROM users WHERE id = ?', [$d['uid']], true);
-t($gone($d), 'Konto ohne Benutzer (gelöscht) → weg');
+t($gone($d) && count($get()['nodes']) === 3 && !str_contains(json_encode($get()), 'gn_geloescht'), 'Konto ohne Benutzer (gelöscht) → ganz weg');
 $sql('DELETE FROM comm_follows WHERE vrc_id = ? OR target = ?', [$d['id'], $d['id']]);
 
 // gebündelte Kennungen = nc_person_ids() (auch Geschichte, App-Geräte, zuletzt verbunden, gelöschte Konten)
@@ -148,16 +172,25 @@ $friends($me, $h); $sql('INSERT INTO comm_sanctions (vrc_id, banned) VALUES (?, 
 t($gone($h), 'Sperre an einer früheren VRChat-ID wirkt weiter');
 $sql('DELETE FROM comm_sanctions WHERE vrc_id = ?', [$old]); $unfollow($me, $h);
 
+// zufällige Verknüpfungen (geteilte VRChat-IDs, App-Geräte, Zusammenführungen, gelöschte Konten): gebündelt = einzeln
+mt_srand(7); $pool = []; for ($i = 0; $i < 9; $i++) $pool[] = $i % 4 === 3 ? substr(md5($tag . $i), 0, 10) : $vidOf('zufall' . $i);
+$who = array_merge(array_column([$me, $a, $b, $c, $d, $h, $stranger], 'uid'), [999997, 999998]); $diff = []; $cmp = 0;
+$keep = []; foreach (['nexus_devices', 'gid_merges', 'accounts'] as $t) $keep[$t] = nc_db()->query("SELECT * FROM $t")->fetchAll(PDO::FETCH_ASSOC);
+$pick = fn(array $x) => $x[mt_rand(0, count($x) - 1)];
+for ($round = 0; $round < 12; $round++) {
+    foreach (array_keys($keep) as $t) $sql("DELETE FROM $t");
+    foreach ($who as $u) { set_setting('vrc_last_' . $u, mt_rand(0, 3) ? '' : $pick($pool)); if (mt_rand(0, 1)) $sql("INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, 'x', '', '')", [$u, mt_rand(0, 3) ? $pick($pool) : strtoupper($pick($pool))]); }
+    for ($i = 0; $i < 6; $i++) $sql('INSERT INTO nexus_devices (vrc_id, token_hash, created, last_seen, gn_uid) VALUES (?, ?, 1, 1, ?)', [$pick($pool), bin2hex(random_bytes(16)), mt_rand(0, 3) ? $pick($who) : 0]);
+    for ($i = 0; $i < 8; $i++) { $u = $pick($who); $sql("INSERT INTO gid_merges (user_id, gn_id, vrc_id, at, snapshot) VALUES (?, ?, ?, 1, '{}')", [mt_rand(0, 1) ? $u : 0, 'gn_' . $u, $pick($pool)]); }
+    $list = array_merge($pool, array_map(fn($u) => 'gn_' . $u, $who)); [$alias] = gnet_aliases($list);
+    foreach ($list as $x) { $p = nc_person_ids($x); $q = $alias[$x]; sort($p, SORT_STRING); sort($q, SORT_STRING); $cmp += count($p) > 1 ? 1 : 0; if ($p !== $q) $diff[$x] = [$p, $q]; }
+}
+foreach ($keep as $t => $rows) { $sql("DELETE FROM $t"); foreach ($rows as $row) $sql("INSERT INTO $t (" . implode(', ', array_keys($row)) . ') VALUES (' . implode(', ', array_fill(0, count($row), '?')) . ')', array_values($row)); }
+foreach ($who as $u) set_setting('vrc_last_' . $u, '');
+t(!$diff && $cmp > 60, "gnet_aliases = nc_person_ids bei zufälligen Verknüpfungen ($cmp Personen mit mehreren Kennungen)" . ($diff ? ' ' . json_encode($diff) : ''));
+
 // ---------- Clubs ----------
-cl_db();
-$club = function (string $slug, string $name, array $cols = [], ?array $members = null) use ($me, $a, $b, $c, $tag): int {
-    $v = $cols + ['descr' => '', 'listed' => 1, 'adult' => 0, 'safe_space' => 0, 'status' => 'active'];
-    cl_db()->prepare('INSERT INTO clubs (slug, name, descr, owner, created, listed, adult, safe_space, status) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)')
-        ->execute([$slug . $tag, $name, $v['descr'], $me['id'], $v['listed'], $v['adult'], $v['safe_space'], $v['status']]);
-    $id = (int)cl_db()->lastInsertId();
-    foreach ($members ?? [$me, $a, $b, $c] as $m) cl_db()->prepare("INSERT INTO club_members (club_id, vrc_id, joined) VALUES (?, ?, 1)")->execute([$id, $m['id']]);
-    return $id;
-};
+$sql('DELETE FROM club_members'); $sql('DELETE FROM clubs');
 $net($c, false);
 $good = $club('gut', 'Tanzabend');
 $club('versteckt', 'Geheimclub', ['listed' => 0]);
@@ -227,13 +260,14 @@ unset($p);
 foreach ($many as $i => $p) for ($k = 1; $k <= 10; $k++) $friends($p, $many[($i + $k) % 205]);
 nc_db()->commit();
 $big = $club('gross', 'Große Runde', [], array_merge([$hub], $many));
+$get($hub);   // legt einmalig die öffentlichen Kennungen an (je Konto ein INSERT, hängt an der Platte) – gemessen wird der normale Abruf
 $t1 = microtime(true); $r = $get($hub); $dt = microtime(true) - $t1;
 t(count($r['nodes']) === 200 && $r['capped'] === true && $r['nodes'][0]['name'] === 'V000' && $r['nodes'][199]['name'] === 'V199', 'höchstens 200 Knoten (nach Name)');
 t(count($r['edges']) === 1960 && count($r['clubs']) === 1 && count($r['clubs'][0]['members']) === 200, 'Kanten und Club nur unter den angezeigten: ' . count($r['edges']));
 t($dt < 3.0, 'Leistung mit 205 Freunden: ' . number_format($dt, 3) . ' s');
 $sql('UPDATE nexus_accounts SET banned = 1 WHERE vrc_id = ?', [$many[0]['id']]);
 $r = $get($hub);
-t(count($r['nodes']) === 200 && $r['nodes'][0]['name'] === 'V001' && $r['nodes'][199]['name'] === 'V200', 'Gesperrte zählen nicht zur Grenze');
+t(count($r['nodes']) === 200 && $r['nodes'][0]['name'] === 'V000' && $r['nodes'][199]['name'] === 'V199' && !str_contains(json_encode([$r['edges'], $r['clubs']]), '"' . nx_cid_out($many[0]['id']) . '"'), 'eine Sperre verschiebt weder Reihenfolge noch Grenze');
 
 // ---------- Mengenbremse über community.php ----------
 $router = $tmp . '/router.php';
