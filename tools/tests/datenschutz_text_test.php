@@ -106,7 +106,7 @@ $has = fn(string $s) => str_contains($text, $s);
 t($has('höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage') && $has('at most ' . NX_MANUAL_MAX_DAYS . ' days') && !$has('höchstens 90 Tage, danach neu'), 'manuelle Freigabe: ' . NX_MANUAL_MAX_DAYS . ' Tage wie NX_MANUAL_MAX_DAYS');
 t($has('nur die Besitzerin und RootAdmins') && !$has('nach erneuter Anmeldung') && !$has('ausschließlich die Besitzerin'), 'wer vergibt/prüft: Besitzerin und RootAdmins, Login mit 2FA statt erneuter Abfrage');
 t($has('spätestens nach ' . IDC_KEEP_DAYS . ' Tagen ohne Entscheidung') && $has('werden nach ' . IDC_PURGE_DAYS . ' Tagen ganz gelöscht'), 'Ausweis: IDC_KEEP_DAYS / IDC_PURGE_DAYS');
-t($has('IP-Adresse und Browser-Kennung werden nach ' . LOG_IP_KEEP_DAYS . ' Tagen geleert, der Eintrag nach 222 Tagen gelöscht') && $has('after 222 days') && !$has('365 Tage'), 'Protokoll: LOG_IP_KEEP_DAYS und eingestellte Frist');
+t($has('IP-Adresse und Browser-Kennung werden nach ' . LOG_IP_KEEP_DAYS . ' Tagen geleert, der Eintrag nach 222 Tagen gelöscht') && $has('after 222 days') && !preg_match('/der Eintrag nach (?!222 )\d+ Tagen/u', $text) && !$has('Einträge nach 365 Tagen'), 'Protokoll: LOG_IP_KEEP_DAYS und eingestellte Frist');
 t($has('wird derzeit nicht automatisch gelöscht'), 'Audit-Log der Verwaltung: ehrlich ohne Frist');
 t($has('in der Webseite ' . INBOX_RETENTION_DAYS . ' Tage, Papierkorb ' . INBOX_TRASH_DAYS . ' Tage'), 'Postfach: INBOX_RETENTION_DAYS / INBOX_TRASH_DAYS');
 t($has('abgelehnter Einträge ' . FB_SHOT_KEEP_DAYS . ' Tage'), 'Rückmeldungen: FB_SHOT_KEEP_DAYS');
