@@ -202,7 +202,7 @@ $router = $tmp . '/router.php';
 $cfg = db_is_mysql() ? '$GLOBALS["__db_cfg"] = ' . var_export(db_config(), true) . ';' : '';
 file_put_contents($router, "<?php define('DATA_DIR', " . var_export(DATA_DIR, true) . "); $cfg return false;");
 file_put_contents($tmp . '/prepend.php', "<?php if (!defined('DATA_DIR')) define('DATA_DIR', " . var_export(DATA_DIR, true) . "); $cfg");
-$port = random_int(20000, 40000);
+$sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);   // freier Port (ein Zufallsport kann belegt sein)
 $srv = proc_open([PHP_BINARY, '-d', 'auto_prepend_file=' . $tmp . '/prepend.php', '-S', '127.0.0.1:' . $port, '-t', $root], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes);
 for ($i = 0; $i < 100 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
 function http(int $port, string $path, ?array $post, string &$cookie): string {
