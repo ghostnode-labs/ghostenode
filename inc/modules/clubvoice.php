@@ -8,13 +8,12 @@
  * kind 'event' ref '<event>', alle unter dem Sammelkanal ref 'root' („Events“), den es nur gibt, solange ein Event-Kanal offen ist.
  *
  * Namen: Mumble schickt jedem verbundenen Programm den ganzen Baum. Den Klarnamen bekommt der Server deshalb nur, was gq_loggable()
- * (gcqueer.php – die eine Erkennung für alles Sensible) durchlässt: gelistet, nicht 18+, kein Safe Space, keine sensiblen Wörter; Events
+ * (die eine Erkennung für alles Sensible, von cl_db() geladen) durchlässt: gelistet, nicht 18+, kein Safe Space, keine sensiblen Wörter; Events
  * zusätzlich weder „nur Mitglieder“ noch Pride. Sonst Club-<Nr>, Raum-<Nr>, Event-<Nr> – <Nr> ist die Nummer des Sprachkanals, nie die von
  * Club oder Event: die kann jedes Konto auf der Webseite nachschlagen. Webseite, App und Browser zeigen Berechtigten den richtigen Namen.
  */
 require_once __DIR__ . '/clubs.php';
 require_once __DIR__ . '/voice.php';
-require_once __DIR__ . '/gcqueer.php';   // gq_loggable, GQ_LOG_COLS
 
 const CLV_ROOMS_MAX = 3;          // Unterräume je Club
 const CLV_NAME_MAX = 40;
