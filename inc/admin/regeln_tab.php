@@ -135,7 +135,7 @@ function rz_list_html(array $items): string {
 function rz_limits_html(array $lim): string {
     if (!$lim) return '<p class="small rz-ok">Grenzen eingehalten.</p>';
     $h = '<ul class="rz-lim">';
-    foreach ($lim as [$k, $t]) $h .= '<li class="' . ($k === 'fehler' ? 'rz-err' : 'muted') . '">' . ($k === 'fehler' ? '✖ ' : 'ℹ ') . e($t) . '</li>';
+    foreach ($lim as [$k, $t]) $h .= '<li class="' . ($k === 'fehler' ? 'rz-err' : 'muted') . '">' . gn_ui($k === 'fehler' ? 'fehler' : 'info') . ' ' . e($t) . '</li>';
     return $h . '</ul>';
 }
 /** Fassungen eines Satzes mit Vergleich zur aktiven + „zurückholen“ */

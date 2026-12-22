@@ -83,7 +83,7 @@ $mine = $u ? tc_list('pending', 50, (int)$u['id']) : [];
     <?php if ($msg): ?><p><?= gn_ui('ok') ?> <?= e($msg) ?></p><?php endif; ?><?php if ($err): ?><p style="color:#ff5d73"><?= gn_ui('warnung') ?> <?= e($err) ?></p><?php endif; ?>
 
     <div class="tc-prog"><?php foreach (TC_LANGS as $l => [$flag, $name]): $p = $prog[$l]; $pc = $p['total'] ? (int)floor($p['done'] * 100 / $p['total']) : 0; ?>
-        <a href="?l=<?= $l ?>" class="<?= $l === $lang ? 'on' : '' ?>"><b><span aria-hidden="true" data-no-i18n><?= strtoupper($l === 'ja' ? 'jp' : $l) ?></span> <span data-no-i18n><?= e($name) ?></span></b> · <?= $pc ?> %<br><small class="muted"><?= $p['done'] ?> / <?= $p['total'] ?> Texte</small><div class="tc-bar"><i style="width:<?= $pc ?>%"></i></div></a>
+        <a href="?l=<?= $l ?>" class="<?= $l === $lang ? 'on' : '' ?>"><b><span aria-hidden="true" data-no-i18n><?= $flag ?></span> <span data-no-i18n><?= e($name) ?></span></b> · <?= $pc ?> %<br><small class="muted"><?= $p['done'] ?> / <?= $p['total'] ?> Texte</small><div class="tc-bar"><i style="width:<?= $pc ?>%"></i></div></a>
     <?php endforeach; ?></div>
 
     <?php if ($team): ?>

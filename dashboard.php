@@ -477,7 +477,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
 
         <div class="f2">
             <div><label class="field">Titel *</label><input type="text" name="title" maxlength="80" required placeholder="z. B. Con-Packliste"></div>
-            <div><label class="field">Icon</label><input type="text" name="icon" maxlength="4" placeholder="🎒"></div>
+            <div><label class="field">Icon</label><input type="text" name="icon" maxlength="4" placeholder="Zeichen"></div>
         </div>
         <label class="field">Beschreibung (wird im Index angezeigt)</label>
         <input type="text" name="description" maxlength="240" placeholder="Kurz: Was findet man hier? (**fett**, [color=gold]…[/color] möglich)" data-format="inline">
@@ -485,7 +485,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
 
         <div class="f2 even">
             <div><label class="field">Kategorie</label>
-                <select name="category_id"><option value="0">– ohne Kategorie –</option><?php foreach ($categories as $c): ?><option value="<?php echo (int)$c['id']; ?>"><?php echo e(($c['icon'] ? $c['icon'] . ' ' : '') . $c['name']); ?></option><?php endforeach; ?></select></div>
+                <select name="category_id"><option value="0">– ohne Kategorie –</option><?php foreach ($categories as $c): ?><option value="<?php echo (int)$c['id']; ?>"><?php echo e($c['name']); ?></option><?php endforeach; ?></select></div>
             <div><label class="field">Zugriff</label>
                 <select name="access" id="accessSel"><?php foreach (PAGE_ACCESS as $k => $l): ?><option value="<?php echo $k; ?>"><?php echo $l; ?></option><?php endforeach; ?></select></div>
         </div>

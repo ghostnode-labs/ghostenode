@@ -298,7 +298,7 @@ function bk_overview_card(?array $s, array $web, int $now, bool $limited = false
         . '<div class="sv-k"><span>Aufbewahrung Webseite</span><b>die neuesten ' . max(1, (int)setting('backup_keep', '7')) . ' · ' . count($web) . ' vorhanden</b></div></div>';
     if ($hl['items']) {
         $h .= '<ul class="bk-issues">';
-        foreach ($hl['items'] as [$l, $t]) $h .= '<li class="' . ($l === 'bad' ? 'sv-bad' : 'sv-warn') . '"><span aria-hidden="true">' . ($l === 'bad' ? '✖' : '▲') . '</span> ' . e($t) . '</li>';
+        foreach ($hl['items'] as [$l, $t]) $h .= '<li class="' . ($l === 'bad' ? 'sv-bad' : 'sv-warn') . '"><span aria-hidden="true">' . ($l === 'bad' ? gn_ui('fehler') : '▲') . '</span> ' . e($t) . '</li>';
         $h .= '</ul>';
     } else $h .= $s ? '<p class="sv-ok small"><span aria-hidden="true">' . gn_ui('ok') . '</span> Server-Backup aktuell, verschlüsselt und in der Cloud.</p>' : '<p class="sv-ok small"><span aria-hidden="true">' . gn_ui('ok') . '</span> Webseiten-Backup aktuell.</p>';
     return $h . '</div>';

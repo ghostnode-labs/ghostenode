@@ -1252,7 +1252,7 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
     <div class="rm-list"><?php foreach ($planned as $p): ?><div><?= gn_ui('anheften') ?> <?= e($p) ?></div><?php endforeach; ?></div>
     <h3 class="rm-sub">Ideen-Pool</h3>
     <p class="rm-note">Ideen ohne festen Termin – Wünsche gern im <a href="feedback.php" style="color:var(--accent-cyan)">Rückmelde-Center</a> oder im Discord melden.</p>
-    <div class="rm-list"><?php foreach ($ideas as $p): ?><div><?= in_array($p, $ideas_done, true) ? '✅ <s>' . e($p) . '</s> <small>schon drin</small>' : '' . e($p) ?></div><?php endforeach; ?></div>
+    <div class="rm-list"><?php foreach ($ideas as $p): ?><div><?= in_array($p, $ideas_done, true) ? gn_ui('ok') . ' <s>' . e($p) . '</s> <small>schon drin</small>' : '' . e($p) ?></div><?php endforeach; ?></div>
 </section>
 
 <section class="rm-pane" data-pane="rules" hidden>

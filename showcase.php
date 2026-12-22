@@ -94,7 +94,7 @@ echo '</div>';
 if ($canEdit) {
     echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-m">' . gm_form('sc_save', ['week' => $week, 'back' => $self], ' class="cm-form"', true) . '<h2>＋ Highlight hinzufügen</h2>'
         . '<div class="cm-f2"><div><label class="field" for="n-kind">Art</label><select id="n-kind" name="kind">';
-    foreach (SC_KINDS as $k => [$ic, $l]) if (!in_array($k, ['contest', 'tutorial', 'plugin'], true)) echo '<option value="' . e($k) . '">' . $ic . ' ' . e($l) . '</option>';
+    foreach (SC_KINDS as $k => [$ic, $l]) if (!in_array($k, ['contest', 'tutorial', 'plugin'], true)) echo '<option value="' . e($k) . '">' . e($l) . '</option>';
     echo '</select></div><div><label class="field" for="n-week">Woche</label><input id="n-week" name="week" value="' . e($week) . '" pattern="\d{4}-W\d{2}" required></div></div>'
         . '<label class="field" for="n-title">Titel</label><input id="n-title" name="title" maxlength="100" required>'
         . '<label class="field" for="n-desc">Beschreibung</label><input id="n-desc" name="description" maxlength="300">'

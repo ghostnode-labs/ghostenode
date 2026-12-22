@@ -665,7 +665,7 @@ function rz_arg_is18(string $arg): bool { $z = array_search($arg, RZ_AGENT_ARGS,
  *   18+: "de": { "<schlüssel aus RZ_18_KEYS dieses Satzes>": "Text", … }, "en": { "<schlüssel>": "Text", … } usw.
  *   Deutsch gespeichert = neue Fassung (rz_store), en/fr/ja = Übersetzungen (rz_tr_store); unveränderte Teile bleiben unberührt.
  */
-const RZ_SPRACHEN = ['de' => ['Deutsch', '🇩🇪'], 'en' => ['English', '🇬🇧'], 'fr' => ['Français', '🇫🇷'], 'ja' => ['日本語', '🇯🇵']];
+const RZ_SPRACHEN = ['de' => ['Deutsch', 'DE'], 'en' => ['English', 'EN'], 'fr' => ['Français', 'FR'], 'ja' => ['日本語', 'JP']];
 const RZ_TR_SPRACHEN = ['en', 'fr', 'ja'];
 /**
  * JSON-Import der Übersetzungen: bis zu drei Sprachen in einem Rutsch, Japanisch braucht 3 Byte je Zeichen – realistisch ~30 Regeln × ~600 Zeichen

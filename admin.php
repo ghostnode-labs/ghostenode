@@ -1766,7 +1766,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <div>
                     <div class="sub-title">Geräte &amp; Sitzungen (<?php echo count($detail_sessions); ?>)</div>
                     <?php foreach ($detail_sessions as $se): [$dic, $dlb] = device_label($se['agent']); ?>
-                        <div class="sess"><span class="sess-ic"><?php echo $dic; ?></span><div><b><?php echo e($dlb); ?></b><small><?php echo e($se['ip']); ?> · aktiv <?php echo e(ago($se['last_seen'])); ?><?php echo $se['remember'] ? ' · 30 Tage' : ''; ?></small></div>
+                        <div class="sess"><span class="sess-ic"><?php echo gn_sym($dic); ?></span><div><b><?php echo e($dlb); ?></b><small><?php echo e($se['ip']); ?> · aktiv <?php echo e(ago($se['last_seen'])); ?><?php echo $se['remember'] ? ' · 30 Tage' : ''; ?></small></div>
                             <?php if (can('sessions.manage')): ?><form method="POST"><input type="hidden" name="tab" value="users"><input type="hidden" name="back_user" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="action" value="session_revoke"><input type="hidden" name="sid" value="<?php echo e($se['id']); ?>"><button class="btn btn-sm" title="Abmelden">⏻</button></form><?php endif; ?>
                         </div>
                     <?php endforeach; ?>
@@ -1943,7 +1943,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <?php foreach ($all_sessions as $se): [$dic, $dlb] = device_label($se['agent']); $on = !empty($se['online']); ?>
                         <tr>
                             <td><a href="admin.php?tab=users&amp;user=<?php echo (int)$se['user_id']; ?>" class="ucell"><?php echo avatar($se, $on ? 'online' : ''); ?><div><b><?php echo e($se['display_name'] ?: $se['username']); ?></b><small>@<?php echo e($se['username']); ?></small></div></a></td>
-                            <td title="<?php echo e($se['agent']); ?>"><?php echo $dic . ' ' . e($dlb); ?><?php echo $se['id'] === current_session_id() ? ' <span class="bdg ok">diese</span>' : ''; ?></td>
+                            <td title="<?php echo e($se['agent']); ?>"><?php echo gn_sym($dic) . ' ' . e($dlb); ?><?php echo $se['id'] === current_session_id() ? ' <span class="bdg ok">diese</span>' : ''; ?></td>
                             <td class="mono"><?php echo e($se['ip']); ?></td>
                             <td><?php echo e(ago($se['created'])); ?><?php echo $se['remember'] ? '<small class="muted"> · 30 Tage</small>' : ''; ?></td>
                             <td><?php echo $on ? '<span class="dot-ok">online</span>' : e(ago($se['last_seen'])); ?></td>
@@ -2023,8 +2023,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <tbody>
                     <?php foreach ($pages as $p): ?>
                         <tr class="<?php echo $p['hidden'] ? 'off' : ''; ?>">
-                            <td><div class="ucell"><span class="pg-ic"><?php echo e($p['icon'] ?: '📄'); ?></span><div><b><?php echo e($p['title']); ?></b><small><?php echo e($p['description'] ?: '–'); ?></small></div></div></td>
-                            <td><?php echo e(($p['cat_icon'] ? $p['cat_icon'] . ' ' : '') . ($p['cat_name'] ?? 'ohne')); ?></td>
+                            <td><div class="ucell"><span class="pg-ic"><?php echo gn_page_icon_html($p, 20); ?></span><div><b><?php echo e($p['title']); ?></b><small><?php echo e($p['description'] ?: '–'); ?></small></div></div></td>
+                            <td><?php echo (!empty($p['cat_icon']) ? gn_sym((string)$p['cat_icon']) . ' ' : '') . e($p['cat_name'] ?? 'ohne'); ?></td>
                             <td><?php echo $p['kind'] === 'file' ? '<span class="muted">Datei</span>' : e(PAGE_TEMPLATES[$p['template']][0] . ' ' . PAGE_TEMPLATES[$p['template']][1]); ?><?php echo $p['hidden'] ? ' <span class="muted small">· versteckt</span>' : ''; ?></td>
                             <td><?php echo e(PAGE_ACCESS[$p['access']]); ?><?php if ($p['access'] === 'roles'): ?><small class="muted"> · <?php echo e(implode(', ', array_map(function ($id) use ($role_names) { return $role_names[$id] ?? '?'; }, array_filter(explode(',', $p['allowed_roles']))))); ?></small><?php endif; ?></td>
                             <td><?php echo e(ago($p['updated_at'])); ?><?php echo $p['creator'] ? '<small class="muted"> · ' . e($p['creator']) . '</small>' : ''; ?></td>
@@ -2123,7 +2123,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                        <?php else: ?>Kopiert alle Daten aus MySQL zurück in SQLite-Dateien (data/db, data/json) und schaltet danach um. MySQL bleibt unverändert.<?php endif; ?></p>
                     <label class="check"><input type="checkbox" name="overwrite_ok" value="1"> Tabellen im Ziel dürfen überschrieben werden</label>
                     <button class="btn btn-gold" style="margin-top: 10px;" <?php echo ($to === 'mysql' && (!$db_has_mysql || $dbc['name'] === '')) || ($to === 'sqlite' && !$db_has_sqlite) ? 'disabled' : ''; ?>>
-                        <?php echo $to === 'mysql' ? '🚚 Nach MySQL umziehen' : 'Zurück zu SQLite'; ?></button>
+                        <?php echo $to === 'mysql' ? 'Nach MySQL umziehen' : 'Zurück zu SQLite'; ?></button>
                 </form>
                 <details style="margin-top: 14px;"><summary class="muted small">Nur umschalten (ohne Kopieren)</summary>
                     <form method="POST" onsubmit="return confirm('Ohne Kopie umschalten? Danach sind die Daten der anderen Datenbank aktiv.');" style="margin-top: 8px;">
@@ -2214,7 +2214,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <tr><th></th><th>Aufgabe</th><th>Abstand</th><th>Zuletzt</th><th></th></tr>
                     <?php foreach ($task_list as $tid => $t): $c = $t['c']; ?>
                         <tr><td><input type="checkbox" name="task_on[<?php echo $tid; ?>]" value="1" <?php echo $c['on'] ? 'checked' : ''; ?> aria-label="<?php echo e($t[1]); ?> aktiv"></td>
-                            <td><b><?php echo $t[0] . ' ' . e($t[1]); ?></b><br><small class="muted"><?php echo e($t[2]); ?></small></td>
+                            <td><b><?php echo gn_sym((string)$t[0]) . ' ' . e($t[1]); ?></b><br><small class="muted"><?php echo e($t[2]); ?></small></td>
                             <td><select name="task_every[<?php echo $tid; ?>]" style="width: auto; padding: 4px 6px;"><?php foreach (TASK_INTERVALS as $mins => $l): ?><option value="<?php echo $mins; ?>" <?php echo $c['every'] === $mins ? 'selected' : ''; ?>><?php echo $l; ?></option><?php endforeach; ?></select></td>
                             <td class="small"><?php if ($c['last']): ?><span class="<?php echo $c['ok'] ? '' : 'red'; ?>"><?php echo gn_ui($c['ok'] ? 'ok' : 'fehler'); ?> <?php echo e(date('d.m. H:i', $c['last'])); ?></span><br><small class="muted"><?php echo e(mb_substr($c['result'], 0, 70)); ?></small><?php else: ?><span class="muted">–</span><?php endif; ?></td>
                             <td><button class="btn btn-sm" name="task" value="<?php echo $tid; ?>" title="Jetzt ausführen" onclick="this.form.elements.action.value='task_run'">▶</button></td></tr>
@@ -2670,7 +2670,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <div class="panel-title"><span>// Meine Geräte (<?php echo count($my_sessions) + count($my_watches); ?>)</span></div>
                 <div class="sess-list scroll">
                 <?php foreach ($my_sessions as $se): [$dic, $dlb] = device_label($se['agent']); $this_one = $se['id'] === current_session_id(); ?>
-                    <div class="sess <?php echo $this_one ? 'this' : ''; ?>"><span class="sess-ic"><?php echo $dic; ?></span><div><b><?php echo e($dlb); ?></b><?php echo $this_one ? ' <span class="bdg ok">dieses Gerät</span>' : ''; ?><small><?php echo e($se['ip']); ?> · angemeldet <?php echo e(ago($se['created'])); ?> · aktiv <?php echo e(ago($se['last_seen'])); ?></small></div>
+                    <div class="sess <?php echo $this_one ? 'this' : ''; ?>"><span class="sess-ic"><?php echo gn_sym($dic); ?></span><div><b><?php echo e($dlb); ?></b><?php echo $this_one ? ' <span class="bdg ok">dieses Gerät</span>' : ''; ?><small><?php echo e($se['ip']); ?> · angemeldet <?php echo e(ago($se['created'])); ?> · aktiv <?php echo e(ago($se['last_seen'])); ?></small></div>
                         <?php if (!$this_one): ?><form method="POST"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="session_revoke"><input type="hidden" name="sid" value="<?php echo e($se['id']); ?>"><button class="btn btn-sm" title="Abmelden">⏻</button></form><?php endif; ?></div>
                 <?php endforeach; ?>
                 </div>

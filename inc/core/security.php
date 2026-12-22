@@ -71,7 +71,7 @@ function device_label(string $ua): array {
     $br = preg_match('/Edg\//', $ua) ? 'Edge' : (preg_match('/OPR\//', $ua) ? 'Opera' : (preg_match('/Firefox\//', $ua) ? 'Firefox'
         : (preg_match('/Chrome\//', $ua) ? 'Chrome' : (preg_match('/Safari\//', $ua) ? 'Safari' : ($ua === '' ? '' : 'Browser')))));
     $mobile = preg_match('/Mobile|iPhone|Android/i', $ua);
-    return [$mobile ? '📱' : '💻', trim($br . ' · ' . $os, ' ·')];
+    return [$mobile ? 'handy' : 'monitor', trim($br . ' · ' . $os, ' ·')];
 }
 
 // ---------- Ansicht als Rolle ----------
