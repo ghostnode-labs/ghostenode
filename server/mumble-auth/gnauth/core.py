@@ -342,6 +342,8 @@ class Core:
         ext = EXT_GROUP in groups
         # Ohne ersten Abgleich (Neustart, Webseite weg) ist die Regel unbekannt: laufende Code-Sitzungen bleiben, neue scheitern oben
         if (ext and synced) or (not ext and not is_nexus(user.release)):
+            if ext and ext_off:
+                return 'Andere Mumble-Programme sind gerade gesperrt – bitte VRC Nexus oder den Browser nutzen.'
             if ext and sync_u is not None and not sync_u['ext'] and not newer:
                 return 'Dein Zugang für andere Mumble-Programme wurde entzogen.'
             # nur was die Sitzung beim Anmelden bekam, zählt für die 18+-Regel (ohne Token-Stand trennt ohnehin unverifiable())
