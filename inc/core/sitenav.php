@@ -334,7 +334,8 @@ function sitenav_html(): string {
     // 6.6: installierbare Web-App (PWA) – Manifest + Service Worker (nur https, nur Offline-Hinweis, nichts Persönliches im Zwischenspeicher)
     $o .= '<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#040609"><script>if(location.protocol==="https:"&&"serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});</script>';
     $items = json_encode($search, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-    return $o . <<<'CSS'
+    // Stile VOR dem Menü: sonst zeigt der Browser das geschlossene „Mehr“-Fenster kurz an und lädt alle seine Bilder (lazy greift dann nicht)
+    $css = <<<'CSS'
 <style>
 .gn-nav{position:fixed;top:0;left:0;right:0;z-index:60;display:flex;align-items:center;gap:14px;padding:8px 18px;background:rgba(4,6,9,.88);backdrop-filter:blur(10px);border-bottom:1px solid rgba(56,213,230,.25);font-family:inherit;box-sizing:border-box}
 .gn-spacer{height:52px;flex:none;width:100%}
@@ -377,8 +378,8 @@ function sitenav_html(): string {
 .gn-nav.open .gn-menu{display:flex}.gn-menu>a,.gn-more>button{padding:11px 8px;text-align:left}.gn-drop{position:static;display:block;transform:none;width:auto;border:none;background:none;padding:4px 0;min-width:0;max-height:none;box-shadow:none;animation:none!important}.gn-nav .gn-more>button{display:none}.gn-drop-h{display:none}.gn-grp{margin:10px 0 6px}.gn-grp-h{margin:0 0 6px}.gn-tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.gn-tile{min-height:44px;padding:8px 10px}.gn-tile .gi{font-size:1.4rem}.gn-tile small{display:none}
 .gn-search{margin:6px 0}.gn-search input{width:100%;box-sizing:border-box}.gn-res{position:static;width:auto}}
 </style>
-CSS
-        . str_replace('__ITEMS__', (string)$items, <<<'JS'
+CSS;
+    return $css . $o . str_replace('__ITEMS__', (string)$items, <<<'JS'
 <script>
 (() => {
     const nav = document.querySelector('.gn-nav'); if (!nav) return;

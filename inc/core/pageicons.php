@@ -20,7 +20,7 @@ const GN_PAGE_IMAGES = [
     'ghostbot.php' => 'ghostbot', 'transparenz.php' => 'transparenz', 'lizenzen.php' => 'lizenzen', 'infrastruktur.php' => 'infrastruktur', 'downloads.php' => 'downloads', 'events.php' => 'events',
     'event.php' => 'events', 'search.php' => 'suche', 'status.php' => 'status', 'regeln.php' => 'regeln', 'me.php' => 'meinbereich', 'u.php' => 'profilkarte', 'wiki.php' => 'steckbriefe',
     'dashboard.php' => 'dashboard', 'vip.php' => 'vip', 'fed.php' => 'foederation', 'uebersetzen.php' => 'uebersetzen', 'themes.php' => 'themes', 'dev.php' => 'entwickler', 'fdroid.php' => 'fdroid',
-    'oauth.php' => 'ghostid', 'mcpconn.php' => 'konnektor', 'offline.php' => 'offline', 'bann.php' => 'bann', 'passwort-neu.php' => 'passwort',
+    'oauth.php' => 'ghostid', 'mcpconn.php' => 'konnektor', 'offline.php' => 'offline', 'bann.php' => 'stopp', 'passwort-neu.php' => 'passwort',
     'ghostext.php' => 'ghostext', 'nexuswarn.php' => 'warn', 'nexusacct.php' => 'nx-konten',
     // Vorlagen für eigene Seiten
     'tpl:links' => 'v-links', 'tpl:notes' => 'v-notizen', 'tpl:checklist' => 'v-checkliste', 'tpl:kanban' => 'v-kanban', 'tpl:table' => 'v-tabelle', 'tpl:journal' => 'v-tagebuch',

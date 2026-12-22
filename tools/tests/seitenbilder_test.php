@@ -154,6 +154,7 @@ else t(trim((string)shell_exec(escapeshellarg($node) . ' ' . escapeshellarg($js)
 pages_sync();
 $guest = sitenav_html();
 t(!preg_match('#pages/z\d\.svg#', $guest), 'Menü für Gäste: keines der neutralen Bilder');
+t(strpos($guest, '.gn-drop{display:none') < strpos($guest, 'class="gn-drop"') && !preg_match('#<img class="gn-pi[^>]*loading="eager"#', $guest), 'Bilder im geschlossenen „Mehr“ laden erst beim Öffnen (Stile vor dem Menü, lazy)');
 t(!array_filter(GN_PAGE_IMAGES + GN_EMOJI_IMAGES, fn($x) => preg_match('/^z\d$/', $x)), 'gemeinsame Liste nennt z1–z9 nicht');
 t(!preg_match('/(?<!i)18(?!n)|adult|nsfw|darkroom|ghoststrip|\bz\d/i', (string)file_get_contents($root . '/inc/core/pageicons.php')), 'gemeinsame Tabelle nennt keinen geschützten Bereich');
 $hit = [];
