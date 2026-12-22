@@ -369,9 +369,10 @@ function vo_auto_wanted(): array {
         $want = array_replace($want, clv_wanted());
     }
     if (vo_on('auto_role')) {
-        foreach (site_db()->query('SELECT id, name FROM roles WHERE is_system = 0 ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        foreach (site_db()->query('SELECT id, name, slug FROM roles WHERE is_system = 0 ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $g = 'gn_role_' . (int)$r['id'];
-            $want['role'][(string)(int)$r['id']] = [vo_name_clean((string)$r['name'], 60) ?: 'Rolle ' . (int)$r['id'], 0, [$g], [$g], ['gn_mod']];
+            // Raum der Rolle „Verified 18+“ = geschützter Raum: neutraler Name am Server, nur mit gn_v18 – nie im Browser oder in fremden Programmen
+            $want['role'][(string)(int)$r['id']] = [vo_name_clean((string)$r['name'], 60) ?: 'Rolle ' . (int)$r['id'], (string)$r['slug'] === 'verified18' ? 1 : 0, [$g], [$g], ['gn_mod']];
         }
     }
     if (vo_on('auto_vrcgroup')) {

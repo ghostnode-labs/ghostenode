@@ -152,6 +152,11 @@ $db->prepare("INSERT INTO voice_channels (name, kind, mumble_id, see, adult) VAL
 $sight = ['all' => vo_channels_all(), 'seen' => [$open => true, $adult => true], 'adult' => true];
 t(isset(vm_move_targets($sight, $mem, 0, 'app')[$adult]) && !isset(vm_move_targets($sight, $mem, 0, 'mumble')[$adult]) && isset(vm_move_targets($sight, $mem, 0, 'mumble')[$open]), 'Ziele für ein Mumble-Programm ohne 18+-Kanäle');
 
+vo_auto_sync(); $v18 = (int)$db->query("SELECT id FROM roles WHERE slug = 'verified18'")->fetchColumn();
+$ch = array_column(vo_sync_export()['channels'], null, 'id'); $rc = array_values(array_filter(vo_channels_all(), fn($c) => $c['kind'] === 'role' && $c['ref'] === (string)$v18))[0] ?? null;
+t($v18 > 0 && $rc && $rc['adult'] === 1 && $ch[$rc['id']]['server_name'] === 'R-' . $rc['id'] && $ch[$rc['id']]['acl']['require'] === ['gn_v18'] && !preg_grep('~18\s*\+~', array_column($ch, 'server_name')), 'Raum der Rolle „Verified 18+“: geschützt, am Sprachserver neutraler Name');
+t(!array_filter(vo_channels_all(), fn($c) => $c['kind'] === 'role' && $c['ref'] !== (string)$v18 && $c['adult']), '… andere Rollen-Räume unverändert');
+
 // ---------- Seite ----------
 $view = function (?array $me): string { ob_start(); include dirname(__DIR__, 2) . '/inc/views/gc/voice.php'; return (string)ob_get_clean(); };
 $html = $view($L($mem));
