@@ -24,6 +24,8 @@ function admin_nexus_cadm(string $actor, array $in): string {
         case 'sfw':   // falsch als NSFW eingestuft → zurück in den SFW-Feed (nur der Beitrag selbst)
             $p = nc_post_row((int)($in['id'] ?? 0));
             if (!$p || (!$m18 && nc_post_is18($p))) throw new InvalidArgumentException('Beitrag nicht gefunden.');
+            require_once __DIR__ . '/../modules/gwfmod.php';
+            if (gwf_comm_held((int)$p['id'])) throw new InvalidArgumentException('Wegen einer Meldung ausgeblendet – bitte zuerst dort entscheiden.');   // sonst könnte ihn danach die Moderation ohne 18+-Recht wieder zeigen
             $db->prepare("UPDATE comm_posts SET rating = 'sfw' WHERE id = ?")->execute([(int)$p['id']]);
             nw_log($actor, 'Admin: als SFW eingestuft', $p['author'], '#' . (int)$p['id']);
             nc_mod_audit(true, 'sfw #' . (int)$p['id']);

@@ -34,6 +34,8 @@ require_once $root . '/inc/modules/inbox.php';
 require_once $root . '/inc/admin/server_tab.php';
 require_once $root . '/inc/admin/nav.php';
 require_once $root . '/inc/admin/meld18_tab.php';
+require_once $root . '/inc/admin/nexus_cadm.php';
+require_once $root . '/inc/core/tasks.php';
 test_2fa_boot($tmp); ob_start();
 
 $fails = 0; $n = 0;
@@ -46,7 +48,7 @@ $tag = bin2hex(random_bytes(3));
 set_setting('discord_nsfw_off', ''); set_setting('maintenance', '0'); set_setting('adult_stage', ''); set_setting('darkroom_sperre', ''); set_setting('nsfw_cfg', '{}');
 set_setting(STRIP_ON_SETTING, '1'); set_setting(GWF_ON_SETTING, '1');
 if (db_is_mysql()) {   // gleiche Testdatenbank: frühere Läufe zählen nicht
-    foreach (['gwf_share', 'gwf_share_log', 'gwf_hidden', 'gwf_reports', 'gwf_report_block', 'gwf_notify', 'strip_optin', 'g18_optin', 'g18_consent'] as $tb) $db->exec('DELETE FROM ' . $tb);
+    foreach (['gwf_share', 'gwf_share_log', 'gwf_hidden', 'gwf_reports', 'gwf_report_block', 'gwf_notify', 'gwf_strike', 'strip_optin', 'g18_optin', 'g18_consent'] as $tb) $db->exec('DELETE FROM ' . $tb);
     $db->exec("DELETE FROM role_permissions WHERE permission = 'adult.moderate'");
     foreach (['comm_posts', 'comm_media', 'comm_reports', 'chat_blocks', 'comm_sanctions'] as $tb) $cdb->exec('DELETE FROM ' . $tb);
     foreach ([[$db, 'inbox_mail'], [$cdb, 'adult_tpl_reports'], [$cdb, 'adult_templates']] as [$h, $tb]) { try { $h->exec('DELETE FROM ' . $tb); } catch (Throwable $e) { /* noch nicht angelegt */ } }
@@ -125,7 +127,7 @@ $rep = function (int $uid, string $src, string $ref, string $reason = 'other', s
 $rid = function (string $src, string $ref) use ($db): int { $st = $db->prepare('SELECT MAX(id) FROM gwf_reports WHERE src = ? AND ref = ?'); $st->execute([$src, $ref]); $v = (int)$st->fetchColumn(); $st->closeCursor(); return $v; };
 $mails = function (int $uid): array { return array_values(array_filter(inbox_list($uid, 100), fn($m) => $m['subject'] === GWF_URGENT_SUBJECT)); };
 $gap = function () use ($db) { $db->exec('UPDATE gwf_notify SET at = at - ' . (GWF_URGENT_GAP + 1) . ' WHERE at > 0'); };
-$reset = function () use ($db, $cdb) { foreach (['gwf_hidden', 'gwf_reports', 'gwf_report_block', 'gwf_notify'] as $tb) $db->exec('DELETE FROM ' . $tb); $db->exec('DELETE FROM inbox_mail'); $cdb->exec('DELETE FROM comm_reports'); };
+$reset = function () use ($db, $cdb) { foreach (['gwf_hidden', 'gwf_reports', 'gwf_report_block', 'gwf_notify', 'gwf_strike'] as $tb) $db->exec('DELETE FROM ' . $tb); $db->exec('DELETE FROM inbox_mail'); $cdb->exec('DELETE FROM comm_reports'); };
 
 // ---------- @Namen ----------
 $uC = user_load($C)['username'];
@@ -170,6 +172,7 @@ file_put_contents($tmp . '/cfg.json', json_encode($GLOBALS['__db_cfg'] ?? null))
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_DIR", ' . var_export(SV_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . ');'
     . ' $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . '); $p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . ' require ' . var_export($root . '/inc/core/pages.php', true) . '; require_once ' . var_export($root . '/tools/tests/_2fa.php', true) . '; if (isset($_SERVER["HTTP_X_TEST_UID"])) test_2fa_login((int)$_SERVER["HTTP_X_TEST_UID"]);'
+    . ' if ($p === "/x-hinweis") { require_once ' . var_export($root . '/inc/modules/gwfmod.php', true) . '; gwf_urgent(); gwf_urgent(); echo "da"; exit; }'
     . ' $_SERVER["SCRIPT_NAME"] = $p; $_SERVER["PHP_SELF"] = $p; require ' . var_export($root, true) . ' . $p;');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)substr((string)strrchr(stream_socket_get_name($sock, false), ':'), 1); fclose($sock);
 $srv = proc_open([PHP_BINARY, '-d', 'display_errors=1', '-S', "127.0.0.1:$port", $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, $root);
@@ -226,6 +229,23 @@ $db->exec('UPDATE gwf_reports SET created = created - 90000 WHERE reporter_uid =
 $k8 = $post($vB, 'Testbeitrag B8', $now - 220); $rep($A, 'comm', $k8, 'consent');
 t($cst($k8) === 'hidden', '… nach 24 h wirkt sie wieder');
 
+// umgestufte ältere Meldungen in derselben Sekunde, neueste zuerst: die Bremse zählt trotzdem alle
+$reset(); $cdb->exec('DELETE FROM comm_posts'); $GLOBALS['__g18_now'] = time();
+$ids = []; for ($i = 1; $i <= 7; $i++) { $ids[$i] = $post($vB, 'Testbeitrag U' . $i, $now - 200 - $i); $rep($A, 'comm', $ids[$i], 'other'); }
+foreach (array_reverse($ids) as $id) $rep($A, 'comm', $id, 'minor');
+t(count(array_filter($ids, fn($x) => $cst($x) === 'hidden')) === 5 && $cnt('gwf_reports WHERE instant = 1') === 5, 'Bremse gilt auch für umgestufte Meldungen in derselben Sekunde');
+unset($GLOBALS['__g18_now']);
+// zweite GhostID derselben Person (gleiches VRChat-Konto) zählt mit
+$reset(); $cdb->exec('DELETE FROM comm_posts');
+$db->prepare("INSERT INTO gwf_reports (src, ref, author_uid, reporter_uid, reason, note, created, status, instant) SELECT 'comm', id, 0, ?, 'minor', '', ?, 'done', 1 FROM users ORDER BY id LIMIT 5")->execute([$D, time()]);
+vrc_db()->prepare('UPDATE accounts SET vrc_id = ? WHERE user_id = ?')->execute([$vidOf($A), $D]);
+$k8 = $post($vB, 'Testbeitrag Z', $now - 220); $it = ['src' => 'comm', 'ref' => $k8, 'uid' => $B];
+gwf_report_store($A, $it, 'minor', '');
+t($cst($k8) === 'visible' && $cnt("gwf_reports WHERE ref = '$k8' AND instant = 0") === 1, 'Bremse gilt je Person, nicht je GhostID');
+$db->exec('DELETE FROM gwf_reports WHERE reporter_uid = ' . $A); gwf_report_store($A, $it, 'minor', '', true);
+t($cst($k8) === 'hidden', 'Besitzerin/RootAdmin: ohne Bremse');
+vrc_db()->prepare('UPDATE accounts SET vrc_id = ? WHERE user_id = ?')->execute([$vidOf($D), $D]);
+
 // ---------- Entscheidungen ----------
 $reset(); $cdb->exec('DELETE FROM comm_posts');
 $K1 = $post($vB, 'Testbeitrag E1 <b>x</b>', $now - 50, [$m1]); $S4 = $sp(4, $B, 'Testbeitrag E2');
@@ -250,8 +270,14 @@ t($resp2[0] === 200 && !str_contains($resp2[1], 'Testbeitrag E1') && !str_contai
 $pic = $get("/admin.php?tab=meld18&r=$r1&gwf_img=$m1", $M); $pic2 = $get("/admin.php?tab=meld18&r=$r1&gwf_img=$m1", $K);
 t($pic[1] === $gif && str_contains($pic[2], 'no-store') && $pic2[1] !== $gif, 'Bild-Adresse: nur mit Recht, nicht zwischengespeichert');
 
+$lgB = fn() => (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = '18+-Meldung: Bild angesehen'")->fetchColumn();
+$b0 = $lgB(); $get("/admin.php?tab=meld18&r=$r1&gwf_img=$m1", $M); $get("/admin.php?tab=meld18&r=$r1&gwf_img=$m1", $K);
+t($lgB() === $b0 + 1, 'jeder Bild-Aufruf steht im 18+-Protokoll');
+t(substr_count($h, 'onclick="return confirm(') >= 1, 'Bild-Knopf bei „minderjährig“ erst nach Hinweis');
+t(throws(fn() => gwf_decide($as($M), $r1, 'show', $r1 - 1), '/neue Meldung/') && $cst($K1) === 'hidden', 'neue Meldung seit dem Laden der Karte: nicht ungesehen wieder zeigen');
 t(gwf_decide($as($M), $r1, 'show') !== '' && $cst($K1) === 'visible' && $seen($D, 'comm', $K1) && $cnt("gwf_reports WHERE ref = '$K1' AND status = 'done' AND result = 'wieder'") === 2, '„wieder zeigen“: beide Stellen, alle Meldungen zum Beitrag erledigt');
 t(throws(fn() => gwf_decide($as($M), $r1, 'hide'), '/schon entschieden/'), 'zweimal entscheiden geht nicht');
+t(gwf_mod_media($as($M), $r1, $m1) === null, 'entschieden: kein Bild mehr über die Meldung');
 $rep($A, 'comm', $K1, 'minor');
 t($cst($K1) === 'visible' && $cnt("gwf_reports WHERE ref = '$K1' AND status = 'open' AND instant = 0") === 1, 'nach „wieder zeigen“ blendet dieselbe Person ihn nicht erneut aus (Meldung geht in die normale Reihenfolge)');
 $rep($D, 'comm', $K1, 'consent');
@@ -276,6 +302,74 @@ $K4 = $post($vB, 'Testbeitrag E4', $now - 44); $rep($A, 'comm', $K4, 'animal');
 $cdb->prepare("INSERT INTO comm_reports (post_id, reporter, reason, created, status, resolver, result, prio) VALUES (?, ?, 'Test', ?, 'open', '', '', 0)")->execute([(int)$K4, $vidOf($C), time()]);
 gwf_decide($as($M), $rid('comm', $K4), 'delete');
 t($cst($K4) === 'deleted' && $cnt("gwf_reports WHERE ref = '$K4' AND status = 'open'") === 0 && (int)$cdb->query("SELECT COUNT(*) FROM comm_reports WHERE status = 'open'")->fetchColumn() === 0, '„an der Quelle löschen“ (Community), auch deren Meldungen erledigt');
+
+// ---------- Freigabe nach zwei Entzügen gesperrt ----------
+$reset(); strip_optin_set($as($B), true);
+$L1 = $post($vB, 'Testbeitrag Q1', $now - 43); $S5 = $sp(5, $B, 'Testbeitrag Q2');
+$rep($A, 'comm', $L1, 'minor'); $rep($A, 'strip', $S5, 'consent');
+gwf_decide($as($M), $rid('comm', $L1), 'revoke');
+t(!gwf_share_locked($B) && gwf_share_set($as($B), 'comm', true, true), 'eine entzogene Freigabe: selbst neu freigeben geht noch');
+gwf_decide($as($M), $rid('strip', $S5), 'revoke');
+gwf_share_set($as($B), 'comm', false);
+t(gwf_share_locked($B) && throws(fn() => gwf_share_set($as($B), 'comm', true, true), '/18\+-Moderation/') && throws(fn() => strip_optin_set($as($B), true), '/18\+-Moderation/') && !gwf_share_on($B, 'comm') && !strip_optin_on($B), 'zwei wegen minor/consent entzogen: weder Community noch GhostStrip selbst freigeben');
+gwf_share_wipe($B);
+t(gwf_share_locked($B) && !gwf_share_locked($C), '… auch „alle 18+-Daten löschen“ hebt das nicht auf; andere nicht betroffen');
+t((gwf_export($as($B))['entzogen'][1]['src'] ?? '') !== '', '… steht im eigenen Export');
+$h = admin_gwf_html($as($M));
+t(str_contains($h, 'Freigeben gesperrt') && str_contains($h, 'name="do" value="unlock"') && throws(fn() => gwf_share_unlock($as($K), $B)) && throws(fn() => gwf_share_unlock($as($B), $B)), 'Karte mit Knopf; aufheben nur mit wirksamem 18+-Moderator');
+gwf_cleanup(time() + 2 * GWF_KEEP_SECONDS);
+t(gwf_share_locked($B), 'die Sperre verjährt nicht');
+admin_gwf_post('gwf_mod', ['do' => 'unlock', 'id' => $B], $as($M));
+t(!gwf_share_locked($B) && gwf_share_set($as($B), 'comm', true, true) && strip_optin_set($as($B), true), 'nach „wieder erlauben“ gibt die Person selbst neu frei');
+$L2 = $post($vB, 'Testbeitrag Q3', $now - 42); $rep($A, 'comm', $L2, 'violence'); gwf_decide($as($M), $rid('comm', $L2), 'revoke');
+t($cnt('gwf_strike') === 0, 'andere Gründe zählen nicht');
+gwf_share_set($as($B), 'comm', true, true); $L3 = $post($vB, 'Testbeitrag Q4', $now - 41); $rep($D, 'comm', $L3, 'consent'); $q = $rid('comm', $L3);
+gwf_decide($as($M), $q, 'revoke'); $n1 = $cnt('gwf_strike'); gwf_decide($as($M), $q, 'show');
+t($n1 === 1 && $cnt('gwf_strike') === 0, 'zurückgenommene Entscheidung zählt nicht');
+gwf_share_set($as($B), 'comm', true, true);
+
+// ---------- eigene Beiträge und eigene Meldungen ----------
+$reset(); gwf_share_set($as($M), 'comm', true, true); $enter($SU); $vM = $vidOf($M);
+$O1 = $post($vM, 'Testbeitrag O1', $now - 40); $O2 = $post($vB, 'Testbeitrag O2', $now - 39);
+$rep($A, 'comm', $O1, 'consent', 'Notiz an andere'); $rep($M, 'comm', $O2, 'other'); $o1 = $rid('comm', $O1); $o2 = $rid('comm', $O2);
+$u = $as($M); $h = admin_gwf_html($u);
+t(throws(fn() => gwf_decide($u, $o1, 'show'), '/jemand anderes/') && throws(fn() => gwf_decide($u, $o2, 'hide'), '/jemand anderes/') && throws(fn() => gwf_reporter_block($u, $o1), '/jemand anderes/') && $cst($O1) === 'hidden', '18+-Moderation entscheidet nie über eigene Beiträge oder eigene Meldungen');
+t(!str_contains($h, 'Notiz an andere') && !str_contains($h, 'value="show"') && str_contains($h, GWF_OWN_TEXT), '… Karte ohne Knöpfe und ohne Notizen zum eigenen Beitrag');
+$W = function (int $uid) use ($as): array { $as($uid); return nxweb_who($uid); };
+foreach (['unhide', 'approve', 'hide'] as $do) t(throws(fn() => nc_mod($W($M), $do, ['id' => (int)$O1]), '/jemand anderes/') && $cst($O1) === 'hidden', "… auch nicht über die Community-Moderation ($do)");
+$as($M); $web = ['vrc_id' => 'web', '_mod' => true, '_nsfw' => true, '_mod18' => true];
+t(throws(fn() => nc_mod($web, 'unhide', ['id' => (int)$O1]), '/jemand anderes/') && $cst($O1) === 'hidden', '… auch nicht über die Zentrale (nx_cadm)');
+nc_mod($W($M), 'delete', ['id' => (int)$O1]);
+t($cst($O1) === 'deleted' && $cnt("gwf_reports WHERE ref = '$O1' AND status = 'open'") === 1 && gwf_mod_post('comm', $O1)['text'] === 'Testbeitrag O1', 'eigener Beitrag selbst gelöscht: Meldung bleibt offen, Inhalt für die Prüfung da');
+gwf_decide($as($owner), $o2, 'show'); gwf_decide($as($owner), $o1, 'hide');
+t($cnt("gwf_reports WHERE status = 'open'") === 0 && gwf_mod_post('comm', $O1)['text'] === '', 'Besitzerin entscheidet; danach ist der Rest weg');
+
+// ---------- Beweise: bearbeiten und selbst löschen ----------
+$reset(); $eM = $media($vB); $E1 = $post($vB, 'Testbeitrag V1', $now - 38, [$eM]); $rep($A, 'comm', $E1, 'consent');
+t(throws(fn() => nc_edit($W($B), (int)$E1, 'anderer Text')), 'ausgeblendeter Beitrag lässt sich nicht umschreiben');
+foreach ([$D, $B] as $x) t(throws(fn() => nc_media_get($W($x), $eM)), 'Bild auch über die Community-Adresse gesperrt');
+t(nc_media_get(['_mod18' => true, '_mod' => true, '_nsfw' => true] + $W($M), $eM)[1] === $gif, '… für die 18+-Moderation nicht');
+nc_delete($W($B), (int)$E1); $e1 = $rid('comm', $E1);
+$own = array_values(array_filter(nc_feed($W($B), 'nsfw')['posts'] ?? [], fn($p) => $p['id'] === (int)$E1));
+t($cst($E1) === 'deleted' && !$own && nc_thread($W($B), (int)$E1)['post']['text'] === '' && !str_contains(json_encode(nc_mod_queue($W($K))), 'Testbeitrag V1'), 'selbst gelöscht: für Urheber:in und alle anderen weg');
+$h = admin_gwf_html($as($M));
+t(str_contains($h, 'Testbeitrag V1') && str_contains($h, 'nur bis zur Entscheidung') && gwf_mod_media($as($M), $e1, $eM) !== null, '… 18+-Moderation kann bis zur Entscheidung prüfen');
+nc_delete($W($B), (int)$E1);
+t(gwf_mod_post('comm', $E1)['text'] !== '', 'zweites Löschen ändert daran nichts');
+gwf_decide($as($M), $e1, 'hide');
+t(gwf_mod_post('comm', $E1)['media'] === [] && gwf_mod_post('comm', $E1)['text'] === '' && !is_file(nc_dir() . '/' . $eM . '.bin'), 'entschieden: Text, Bildliste und Datei endgültig weg');
+$E2 = $post($vB, 'Testbeitrag V2', $now - 37); $rep($A, 'comm', $E2, 'other'); nc_edit($W($B), (int)$E2, 'Testbeitrag V2 neu'); $cdb->exec('UPDATE comm_posts SET edited = edited + 5 WHERE id = ' . (int)$E2);
+t(str_contains(admin_gwf_html($as($M)), 'nach der Meldung bearbeitet'), 'Karte zeigt spätere Bearbeitung');
+nc_delete($W($B), (int)$E2); gwf_cleanup(time() + 86400);
+t(gwf_mod_post('comm', $E2)['text'] !== '' && gwf_evidence_expire(time() + GWF_EVIDENCE_SECONDS + 60) === 1 && gwf_mod_post('comm', $E2)['text'] === '', 'ohne Entscheidung: Inhalt nach 90 Tagen weg');
+// Raum-Moderation des Hauptfeeds (rm_mod)
+$E3 = $post($vB, 'Testbeitrag V3', $now - 36, [$media($vB)]); $rep($A, 'comm', $E3, 'consent'); $lid = rm_legacy()['id'];
+rm_mod($W($M), $lid, 'approve', ['id' => (int)$E3]);
+t($cst($E3) === 'visible' && $seen($D, 'comm', $E3) && $cnt("gwf_reports WHERE ref = '$E3' AND status = 'open'") === 0, 'Raum-Moderation „freigeben“: beide Stellen gleich');
+$rep($D, 'comm', $E3, 'consent'); $e3m = gwf_mod_post('comm', $E3)['media'][0]; rm_mod($W($M), $lid, 'delete', ['id' => (int)$E3]);
+t($cst($E3) === 'deleted' && $cnt("gwf_reports WHERE ref = '$E3' AND status = 'open'") === 0 && nc_media_row($e3m)['status'] === 'rejected', 'Raum-Moderation „löschen“: Bilder gesperrt, Meldung erledigt');
+$E4 = $post($vB, 'Testbeitrag V4', $now - 35); $rep($A, 'comm', $E4, 'minor'); $as($M);
+t(throws(fn() => admin_nexus_cadm('web', ['do' => 'sfw', 'id' => (int)$E4]), '/zuerst dort/'), 'ausgeblendeter Beitrag lässt sich nicht als jugendfrei umstufen');
 
 // ---------- Community-Entscheidungen wirken auch hier ----------
 $reset(); $K5 = $post($vB, 'Testbeitrag C5', $now - 30); $K6 = $post($vB, 'Testbeitrag C6', $now - 31);
@@ -315,7 +409,7 @@ $reset(); $K8 = $post($vB, 'Testbeitrag X1', $now - 20); $K9 = $post($vB, 'Testb
 $rep($A, 'comm', $K8, 'other'); gwf_reporter_block($as($M), $rid('comm', $K8));
 $rep($A, 'comm', $K9, 'minor');
 t($cst($K9) === 'visible' && $cnt("gwf_reports WHERE ref = '$K9' AND instant = 0") === 1 && $cnt('inbox_mail') === 0 && $rep($A, 'comm', $K9, 'minor') === GWF_REPORT_THANKS, 'gebremste Person: Meldung bleibt, blendet nichts aus, kein Hinweis, gleiche Antwort');
-t(count(gwf_mod_data($as($M))['blocked']) === 1 && gwf_reporter_unblock($as($M), $A) !== '' && $cnt('gwf_report_block') === 0, 'Bremse aufheben');
+t(count(gwf_mod_data($as($M))['blocked']) === 1 && !str_contains(admin_gwf_html($as($M)), 'value="' . $A . '"') && throws(fn() => gwf_reporter_unblock($as($M), (string)$A)) && gwf_reporter_unblock($as($M), gwf_mod_data($as($M))['blocked'][0]['key']) !== '' && $cnt('gwf_report_block') === 0, 'Bremse aufheben – ohne Konto-Nummer im HTML');
 
 // ---------- Community-Meldungen (nc_report) und 18+-Vorlagen ----------
 $reset(); $db->exec('DELETE FROM inbox_mail');
@@ -327,6 +421,10 @@ t(count($mails($M)) === 1 && $ans === ['ok' => true, 'msg' => 'Gemeldet – dank
 t(gwf_open_count($as($M)) === 1 && str_contains(admin_gwf_html($as($M)), 'Community-Moderation: 1'), 'Zähler in der Zentrale nennt die Community');
 $gap(); $db->exec('DELETE FROM inbox_mail'); nc_report($wD, (int)$cB, 'Hass', 'hate_queer');
 t(count($mails($M)) === 1, 'nc_report mit Vorrang zu 18+: Hinweis');
+$gap(); $db->exec('DELETE FROM inbox_mail'); nc_report($wD, (int)$cB, 'Hass', 'hate_queer'); nc_report($W($A), (int)$cB, 'möglicherweise minderjährig');
+t($cnt('inbox_mail') === 0, 'dieselbe Meldung noch einmal: kein weiterer Hinweis');
+$cB2 = $post($vB, 'Testbeitrag N18b', $now - 9); nc_report($wD, (int)$cB2, 'Spam oder Werbung'); $a2 = nc_report($wD, (int)$cB2, 'möglicherweise minderjährig');
+t($a2['msg'] === 'Schon gemeldet.' && count($mails($M)) === 1 && str_contains((string)$cdb->query('SELECT reason FROM comm_reports WHERE post_id = ' . (int)$cB2)->fetchColumn(), 'minderjährig'), 'nachträglicher Verdacht zur eigenen Meldung: Hinweis und Grund für die Moderation sichtbar');
 $gap(); $db->exec('DELETE FROM inbox_mail');
 $as($B); $author = nxweb_who($B);
 ad_schema(); ad99_schema();
@@ -336,6 +434,27 @@ ad99_report($W($A), $tid, 'spam', '');
 t($cnt('inbox_mail') === 0, '18+-Vorlage, normaler Grund: kein Hinweis');
 ad99_report($wD, $tid, 'minor', 'Geheime Notiz');
 t(count($mails($M)) === 1 && !str_contains(json_encode(inbox_get($M, (int)$mails($M)[0]['id'])), 'Vorlage'), '18+-Vorlage, Grund „Minderjährige“: neutraler Hinweis');
+
+// ---------- Hinweis im Web: nach der Antwort, mit schon geschlossener Sitzung ----------
+$reset(); $w = $get('/x-hinweis', $SU);
+for ($i = 0; $i < 50 && !$cnt('inbox_mail'); $i++) usleep(100000);
+usleep(300000);
+t($w[1] === 'da' && $got() === [$owner, $M, $SU] && count($mails($SU)) === 1, 'Web-Anfrage: Hinweis geht an alle Berechtigten, einmal');
+
+// ---------- Hinweis nachholen ----------
+$reset(); $cdb->exec('DELETE FROM adult_tpl_reports');
+t(gwf_urgent_retry() === 0, 'nichts offen: nichts nachzuholen');
+$N1 = $post($vB, 'Testbeitrag N1', $now - 8); $N2 = $post($vB, 'Testbeitrag N2', $now - 7); $T0 = time();
+$rep($A, 'comm', $N1, 'minor'); $GLOBALS['__g18_now'] = $T0 + 60; $rep($A, 'comm', $N2, 'minor');
+t(count($mails($M)) === 1 && gwf_urgent_retry() === 0, 'zweite Meldung in der Bündelzeit: noch kein Hinweis');
+$GLOBALS['__g18_now'] = $T0 + GWF_URGENT_GAP + 60; $r = task_run('teamhinweis');
+t(count($mails($M)) === 2 && count($mails($owner)) === 2, 'Aufgabe holt ihn danach nach');
+$GLOBALS['__g18_now'] = $T0 + 5 * GWF_URGENT_GAP;
+t(gwf_urgent_retry() === 0, '… genau einmal');
+$db->exec("UPDATE gwf_notify SET at = 0 WHERE user_id = $M");
+t(gwf_urgent_retry() === 1 && count($mails($M)) === 3, 'fehlgeschlagener Versand wird nachgeholt');
+gwf_decide($as($owner), $rid('comm', $N1), 'show'); gwf_decide($as($owner), $rid('comm', $N2), 'show'); $db->exec('UPDATE gwf_notify SET at = 0');
+t(gwf_urgent_retry() === 0, 'alles entschieden: kein Hinweis mehr'); unset($GLOBALS['__g18_now']);
 
 // ---------- Konto löschen ----------
 $reset(); $KD = $post($vB, 'Testbeitrag L', $now - 5); $rep($A, 'comm', $KD, 'other'); gwf_reporter_block($as($M), $rid('comm', $KD)); gwf_urgent_send();

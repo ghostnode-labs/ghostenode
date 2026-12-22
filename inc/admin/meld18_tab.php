@@ -18,8 +18,9 @@ function admin_gwf_post(string $act, array $in, ?array $me = null): string {
     try {
         $do = (string)($in['do'] ?? ''); $id = (int)($in['id'] ?? 0);
         if ($do === 'block') return gwf_reporter_block($me, $id);
-        if ($do === 'unblock') return gwf_reporter_unblock($me, $id);
-        return gwf_decide($me, $id, $do);
+        if ($do === 'unblock') return gwf_reporter_unblock($me, (string)($in['key'] ?? ''));
+        if ($do === 'unlock') return gwf_share_unlock($me, $id);
+        return gwf_decide($me, $id, $do, (int)($in['seen'] ?? 0));
     } catch (GwfError $e) { throw new InvalidArgumentException($e->getMessage()); }
 }
 
@@ -31,9 +32,11 @@ function gwf_mod_image_response(?array $me, int $reportId, string $mediaId): arr
         "Content-Security-Policy: default-src 'none'; sandbox", 'Cross-Origin-Resource-Policy: same-origin', 'Referrer-Policy: no-referrer', 'X-Robots-Tag: noindex, noimageindex'], $m[1]];
 }
 
-function gwf_h_btn(string $do, int $id, string $label, string $cls = '', string $confirm = ''): string {
+function gwf_h_btn(string $do, int $id, string $label, string $cls = '', string $confirm = '', array $extra = []): string {
+    $x = '';
+    foreach ($extra as $k => $v) $x .= '<input type="hidden" name="' . e((string)$k) . '" value="' . e((string)$v) . '">';
     return '<form method="POST"' . ($confirm !== '' ? ' onsubmit="return confirm(\'' . e($confirm) . '\')"' : '') . '>' . csrf_field()
-        . '<input type="hidden" name="tab" value="meld18"><input type="hidden" name="action" value="gwf_mod"><input type="hidden" name="do" value="' . e($do) . '"><input type="hidden" name="id" value="' . $id . '">'
+        . '<input type="hidden" name="tab" value="meld18"><input type="hidden" name="action" value="gwf_mod"><input type="hidden" name="do" value="' . e($do) . '"><input type="hidden" name="id" value="' . $id . '">' . $x
         . '<button class="btn btn-sm ' . $cls . '" style="min-height:44px">' . $label . '</button></form>';
 }
 
@@ -58,17 +61,20 @@ function admin_gwf_html(?array $me): string {
         $h .= '<div class="panel sz-m"><div class="panel-title"><span>// ' . ($g['urgent'] ? '⚠ Dringend · ' : '') . e(GWF_SRC_LABEL[$g['src']] ?? $g['src']) . ' · ' . $when($g['created']) . '</span></div>';
         if ($minor) $h .= '<p role="alert"><b>⚠ ' . e(GWF_MINOR_HINT) . '</b></p>';
         $h .= '<p class="muted small">Konto: ' . e($a ? '@' . $a['username'] : 'nicht mehr vorhanden')
-            . ($p['exists'] ? ($g['src'] === 'comm' ? ' · Stand in der Community: ' . e($p['status'] === 'visible' ? 'sichtbar' : ($p['status'] === 'hidden' ? 'ausgeblendet' : $p['status'])) : '') : ' · Beitrag an der Quelle nicht mehr vorhanden') . '</p>';
+            . ($p['exists'] ? ($g['src'] === 'comm' ? ' · Stand in der Community: ' . e($p['status'] === 'visible' ? 'sichtbar' : ($p['status'] === 'hidden' ? 'ausgeblendet' : $p['status'])) : '')
+                : ' · Beitrag an der Quelle gelöscht' . ($p['text'] !== '' || $p['media'] ? ' – der Inhalt bleibt nur bis zur Entscheidung und nur hier sichtbar' : ''))
+            . ($p['edited'] > $g['created'] ? ' · <b>nach der Meldung bearbeitet</b>' : '') . '</p>';
         if ($p['text'] !== '') $h .= '<p style="overflow-wrap:anywhere">' . nl2br(e(mb_substr($p['text'], 0, 500))) . '</p>';
-        foreach ($p['media'] as $i => $m) $h .= '<a class="btn btn-sm" style="min-height:44px" href="admin.php?tab=meld18&amp;r=' . $g['id'] . '&amp;gwf_img=' . e($m) . '" target="_blank" rel="noopener noreferrer">Bild ' . ($i + 1) . ' ansehen</a> ';
+        foreach ($p['media'] as $i => $m) $h .= '<a class="btn btn-sm" style="min-height:44px" href="admin.php?tab=meld18&amp;r=' . $g['id'] . '&amp;gwf_img=' . e($m) . '" target="_blank" rel="noopener noreferrer"' . ($minor ? ' onclick="return confirm(\'' . e(GWF_MINOR_HINT) . '\')"' : '') . '>Bild ' . ($i + 1) . ' ansehen</a> ';
         $h .= '<ul>';
         foreach ($g['reports'] as $r) {
             $h .= '<li style="overflow-wrap:anywhere">' . e(GWF_REPORT_REASONS[$r['reason']] ?? $r['reason']) . ' · ' . $when($r['created']) . ($r['note'] !== '' ? ' · „' . e($r['note']) . '“' : '')
                 . ($r['dismissed'] ? ' <span class="muted small">(frühere Meldungen dieser Person ohne Befund: ' . $r['dismissed'] . ')</span>' : '')
                 . ($r['can_block'] ? gwf_h_btn('block', $r['id'], 'Melden dieser Person bremsen', '', 'Ihre Meldungen blenden dann nichts mehr sofort aus. Weiter?') : '') . '</li>';
         }
+        if ($g['own']) { $h .= '</ul><p class="muted">' . e(GWF_OWN_TEXT) . '</p></div>'; continue; }
         $h .= '</ul><div class="tools" style="display:flex;flex-wrap:wrap;gap:8px">'
-            . gwf_h_btn('show', $g['id'], 'Wieder zeigen') . gwf_h_btn('hide', $g['id'], 'Dauerhaft ausblenden', 'btn-gold')
+            . gwf_h_btn('show', $g['id'], $p['exists'] ? 'Wieder zeigen' : 'Kein Verstoß', '', '', ['seen' => $g['last']]) . gwf_h_btn('hide', $g['id'], 'Dauerhaft ausblenden', 'btn-gold')
             . ($g['author_uid'] > 0 ? gwf_h_btn('revoke', $g['id'], 'Freigabe entziehen', 'btn-danger', 'Freigabe dieser Quelle entziehen und Beitrag ausblenden?') : '')
             . ($g['src'] === 'comm' && $p['exists'] ? gwf_h_btn('delete', $g['id'], 'In der Community löschen', 'btn-danger', 'Beitrag endgültig löschen?') : '')
             . ($g['src'] === 'strip' && $drUrl !== '' && $p['user'] !== '' ? '<a class="btn btn-sm" style="min-height:44px" href="' . e($drUrl . rawurlencode($p['user'])) . '" target="_blank" rel="noopener noreferrer">In der GhostStrip-Verwaltung löschen ↗</a>' : '')
@@ -76,12 +82,20 @@ function admin_gwf_html(?array $me): string {
     }
     if ($d['hidden']) {
         $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Dauerhaft ausgeblendet</span></div>';
-        foreach ($d['hidden'] as $x) $h .= '<div>' . e(GWF_SRC_LABEL[$x['src']] ?? $x['src']) . ' · ' . $when($x['resolved']) . ($x['result'] === 'entzogen' ? ' · Freigabe entzogen' : '') . gwf_h_btn('show', $x['id'], 'Wieder zeigen') . '</div>';
+        foreach ($d['hidden'] as $x) $h .= '<div>' . e(GWF_SRC_LABEL[$x['src']] ?? $x['src']) . ' · ' . $when($x['resolved']) . ($x['result'] === 'entzogen' ? ' · Freigabe entzogen' : '') . ($x['own'] ? '' : gwf_h_btn('show', $x['id'], 'Wieder zeigen')) . '</div>';
         $h .= '</div>';
     }
     if ($d['blocked']) {
         $h .= '<div class="panel sz-s"><div class="panel-title"><span>// Gebremstes Melden</span></div>';
-        foreach ($d['blocked'] as $b) $h .= '<div>seit ' . $when((int)$b['at']) . gwf_h_btn('unblock', (int)$b['user_id'], 'Aufheben') . '</div>';
+        foreach ($d['blocked'] as $b) $h .= '<div>seit ' . $when((int)$b['at']) . gwf_h_btn('unblock', 0, 'Aufheben', '', '', ['key' => $b['key']]) . '</div>';
+        $h .= '</div>';
+    }
+    if ($d['locked']) {
+        $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Freigeben gesperrt</span></div><p class="muted small">Nach zwei wegen „minderjährig“ oder „ohne Einverständnis“ entzogenen Freigaben kann die Person nicht selbst neu freigeben.</p>';
+        foreach ($d['locked'] as $l) {
+            $a = user_load($l['user_id']);
+            $h .= '<div>' . e($a ? '@' . $a['username'] : 'Konto nicht mehr vorhanden') . ' · seit ' . $when($l['at']) . ($l['user_id'] === (int)$me['id'] && !roles_is_owner($me) ? '' : gwf_h_btn('unlock', $l['user_id'], 'Freigeben wieder erlauben', '', 'Die Person kann danach selbst neu freigeben. Weiter?')) . '</div>';
+        }
         $h .= '</div>';
     }
     return $h;

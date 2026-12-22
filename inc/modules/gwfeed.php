@@ -26,6 +26,8 @@ const GWF_HIDE_SELF = 'selbst';
 const GWF_HIDE_REASONS = [GWF_HIDE_SELF, 'minor', 'consent', 'mod'];
 const GWF_SHARE_VER = '1';                       // Stand des Einwilligungstexts; anderer Stand in der Zeile → Freigabe gilt nicht
 const GWF_SHARE_LABEL = ['comm' => 'der Community'];
+const GWF_STRIKES = 2;                           // so viele wegen minor/consent entzogene Freigaben → neu freigeben nur nach Erlaubnis der 18+-Moderation
+const GWF_LOCKED_TEXT = 'Deine Freigabe ist gesperrt, bis die 18+-Moderation sie wieder erlaubt.';
 const GWF_KEEP_SECONDS = 31536000;               // erledigte Meldungen und Nachweise widerrufener Freigaben: 1 Jahr
 
 final class GwfError extends RuntimeException {}
@@ -34,6 +36,7 @@ function gwf_now(): int { return (int)($GLOBALS['__g18_now'] ?? time()); }
 
 /** Module erst bei Bedarf laden (strip.php und ghost18vault.php binden diese Datei selbst ein) */
 function gwf_deps(): void {
+    require_once __DIR__ . '/../core/roles.php';
     require_once __DIR__ . '/ghost18.php';
     require_once __DIR__ . '/strip.php';
     require_once __DIR__ . '/ghostid.php';
@@ -46,7 +49,7 @@ function gwf_schema(): void {
     static $done = false;
     if ($done) return;
     $db = site_db();
-    if (setting('gwf_schema', '0') !== '2' || !in_array('gwf_notify', db_tables($db), true)) {
+    if (setting('gwf_schema', '0') !== '3' || !in_array('gwf_strike', db_tables($db), true)) {
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share (user_id INTEGER NOT NULL, src TEXT NOT NULL, uname TEXT NOT NULL DEFAULT '', ver TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, src))");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, src TEXT NOT NULL, action TEXT NOT NULL, ver TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0)");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_hidden (src TEXT NOT NULL, ref TEXT NOT NULL, reason TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, by_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref, reason))");
@@ -54,7 +57,8 @@ function gwf_schema(): void {
         if (!in_array('instant', db_columns($db, 'gwf_reports'), true)) $db->exec('ALTER TABLE gwf_reports ADD COLUMN instant INTEGER NOT NULL DEFAULT 0');
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_report_block (user_id INTEGER PRIMARY KEY, by_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_notify (user_id INTEGER PRIMARY KEY, at INTEGER NOT NULL DEFAULT 0)");
-        set_setting('gwf_schema', '2');
+        $db->exec("CREATE TABLE IF NOT EXISTS gwf_strike (src TEXT NOT NULL, ref TEXT NOT NULL, user_id INTEGER NOT NULL, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref))");   // wegen minor/consent entzogene Freigaben (gwfmod.php)
+        set_setting('gwf_schema', '3');
     }
     $done = true;
 }
@@ -165,6 +169,7 @@ function gwf_share_set(?array $u, string $src, bool $on, bool $confirmed = false
     if (gwf_reason($u) !== '' || !in_array($src, gwf_sources($u), true) || (int)($_SESSION['auth']['uid'] ?? 0) !== $uid) throw new GwfError('Kein Zugang.', 403);
     if (!$confirmed) throw new GwfError('Bitte bestätige zuerst den Einwilligungstext.', 400);
     if (gwf_share_on($uid, $src)) return false;
+    if (gwf_share_locked($uid)) throw new GwfError(GWF_LOCKED_TEXT, 403);
     $full = user_load($uid);
     if (!$full || (string)($full['username'] ?? '') === '') throw new GwfError('Kein Zugang.', 403);
     $db = site_db();
@@ -172,6 +177,26 @@ function gwf_share_set(?array $u, string $src, bool $on, bool $confirmed = false
     $db->prepare('INSERT INTO gwf_share (user_id, src, uname, ver, created) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $src, (string)$full['username'], GWF_SHARE_VER, gwf_now()]);
     gwf_share_log($uid, $src, 'an');
     return true;
+}
+
+/** Neu freigeben gesperrt (Community und GhostStrip)? Zählt über alle GhostIDs derselben Person; nie für die Besitzerin. Zurücknehmen geht immer. Wirft bei Lesefehler. */
+function gwf_share_locked(int $uid): bool {
+    require_once __DIR__ . '/../core/roles.php';
+    if ($uid <= 0 || $uid === roles_owner_id()) return false;
+    gwf_schema();
+    $ids = gwf_person_uids($uid);
+    $st = site_db()->prepare('SELECT COUNT(*) FROM gwf_strike WHERE user_id IN (' . implode(',', $ids) . ')'); $st->execute();
+    $n = (int)$st->fetchColumn(); $st->closeCursor();
+    return $n >= GWF_STRIKES;
+}
+/** Konto-Nummern derselben Person (auch weitere GhostIDs am selben VRChat-Konto); nicht prüfbar → nur dieses Konto */
+function gwf_person_uids(int $uid): array {
+    $out = [$uid => true];
+    try {
+        require_once __DIR__ . '/ghostid.php'; require_once __DIR__ . '/nexuscomm.php';
+        foreach (nc_person_ids(gid_cid($uid)) as $v) foreach (gid_uid_of($v) ? [$v] : nc_person_ids($v) as $c) if (($k = gid_uid_of($c)) > 0) $out[$k] = true;
+    } catch (Throwable $e) { error_log('gwfeed: Kennungen – ' . get_class($e)); }
+    return array_keys($out);
 }
 
 /** alle Freigaben dieser Person zurücknehmen (auch GhostStrip) → Zahl der geänderten */
@@ -212,6 +237,7 @@ function gwf_hide(string $src, string $ref, string $reason, int $authorUid = 0, 
 /** „wieder zeigen“ der Moderation: entfernt alle Gründe außer 'selbst' (die Entscheidung der Urheber:in bleibt) */
 function gwf_unhide(string $src, string $ref): int {
     gwf_schema();
+    site_db()->prepare('DELETE FROM gwf_strike WHERE src = ? AND ref = ?')->execute([$src, $ref]);   // zurückgenommene Entscheidung zählt nicht
     $st = site_db()->prepare('DELETE FROM gwf_hidden WHERE src = ? AND ref = ? AND reason <> ?'); $st->execute([$src, $ref, GWF_HIDE_SELF]);
     return $st->rowCount();
 }
@@ -467,7 +493,7 @@ function gwf_media(?array $u, string $id): ?array {
 
 // ---------------------------------------------------------------- Löschen, Export, Fristen
 
-/** „alle 18+-Daten löschen“: Freigaben (auch GhostStrip – sie gälte sonst nach dem nächsten Einschalten von NSFW still weiter) und Nachweise weg → Zahl der Zeilen */
+/** „alle 18+-Daten löschen“: Freigaben (auch GhostStrip – sie gälte sonst nach dem nächsten Einschalten von NSFW still weiter) und Nachweise weg → Zahl der Zeilen. gwf_strike bleibt (sonst wäre die Sperre so umgehbar). */
 function gwf_share_wipe(int $uid): int {
     if ($uid <= 0) return 0;
     require_once __DIR__ . '/strip.php';
@@ -488,7 +514,8 @@ function gwf_delete_user(int $uid): void {
               ["DELETE FROM gwf_hidden WHERE author_uid = ? AND reason = '" . GWF_HIDE_SELF . "'"], ['UPDATE gwf_hidden SET author_uid = 0 WHERE author_uid = ?'],
               ['UPDATE gwf_hidden SET by_id = 0 WHERE by_id = ?'], ['UPDATE gwf_reports SET reporter_uid = 0 WHERE reporter_uid = ?'],
               ['UPDATE gwf_reports SET author_uid = 0 WHERE author_uid = ?'], ['UPDATE gwf_reports SET resolver = 0 WHERE resolver = ?'],
-              ['DELETE FROM gwf_report_block WHERE user_id = ?'], ['UPDATE gwf_report_block SET by_id = 0 WHERE by_id = ?'], ['DELETE FROM gwf_notify WHERE user_id = ?']] as [$sql]) {
+              ['DELETE FROM gwf_report_block WHERE user_id = ?'], ['UPDATE gwf_report_block SET by_id = 0 WHERE by_id = ?'], ['DELETE FROM gwf_notify WHERE user_id = ?'],
+              ['DELETE FROM gwf_strike WHERE user_id = ?']] as [$sql]) {
         try { site_db()->prepare($sql)->execute([$uid]); } catch (Throwable $e) { error_log('gwfeed: Löschen beim Konto-Löschen – ' . get_class($e)); }
     }
 }
@@ -505,6 +532,7 @@ function gwf_export(?array $u): ?array {
             'freigaben' => $q('SELECT src, ver, created FROM gwf_share WHERE user_id = ? ORDER BY src'),
             'ghoststrip_freigabe' => $q('SELECT created FROM strip_optin WHERE user_id = ?'),
             'nachweise' => $q('SELECT src, action, ver, at FROM gwf_share_log WHERE user_id = ? ORDER BY id'),
+            'entzogen' => $q('SELECT src, at FROM gwf_strike WHERE user_id = ? ORDER BY at, src'),
             'ausgeblendet' => $q("SELECT src, ref, at FROM gwf_hidden WHERE author_uid = ? AND reason = '" . GWF_HIDE_SELF . "' ORDER BY at, ref"),
             'meldungen' => $q('SELECT src, ref, reason, note, created, status FROM gwf_reports WHERE reporter_uid = ? ORDER BY id'),
         ]);
@@ -519,6 +547,12 @@ function gwf_cleanup(?int $now = null): int {
     $db = site_db();
     $st = $db->prepare("DELETE FROM gwf_reports WHERE status <> 'open' AND resolved > 0 AND resolved < ?"); $st->execute([$cut]);
     $n = $st->rowCount();
+    foreach ($db->query('SELECT user_id FROM gwf_strike GROUP BY user_id HAVING COUNT(*) < ' . GWF_STRIKES)->fetchAll(PDO::FETCH_COLUMN) as $x) {   // ohne Sperre: nach einem Jahr verjährt
+        $del = $db->prepare('DELETE FROM gwf_strike WHERE user_id = ? AND at < ?'); $del->execute([(int)$x, $cut]);
+        $n += $del->rowCount();
+    }
+    require_once __DIR__ . '/gwfmod.php';
+    $n += gwf_evidence_expire($now ?? gwf_now());
     $st = $db->prepare("SELECT id, user_id, src FROM gwf_share_log WHERE action = 'aus' AND at < ?"); $st->execute([$cut]);
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $later = $db->prepare("SELECT COUNT(*) FROM gwf_share_log WHERE user_id = ? AND src = ? AND action = 'an' AND id > ?"); $later->execute([$r['user_id'], $r['src'], $r['id']]);
