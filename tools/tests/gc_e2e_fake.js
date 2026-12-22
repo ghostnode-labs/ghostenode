@@ -12,14 +12,18 @@
     const PKCS8 = '302e020100300506032b657004220420';
     const importSign = pkcs8 => S().importKey('pkcs8', C.unb64(pkcs8), { name: 'Ed25519' }, false, ['sign']);
 
+    const pins = new Map();   // Schein-Pins: jedes hier erzeugte Gerät gilt als von E5 gepinnt (Person + Kennung → Schlüssel)
     /** Gerät aus 32 Byte Startwert (Testschlüssel) oder neu */
     async function device(person, pkcs8, pub) {
         if (!pkcs8) {
-            const p = await S().generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+            const gen = () => S().generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+            const p = await gen().catch(gen).catch(gen);   // WebKit: seltener Aussetzer
             pkcs8 = C.b64(new Uint8Array(await S().exportKey('pkcs8', p.privateKey)));
             pub = C.b64(new Uint8Array(await S().exportKey('raw', p.publicKey)));
         }
-        return { person, id: (await C.sha256hex(C.unb64(pub))).slice(0, 16), pub, key: await importSign(pkcs8) };
+        const id = (await C.sha256hex(C.unb64(pub))).slice(0, 16);
+        pins.set(person + '|' + id, pub);
+        return { person, id, pub, key: await importSign(pkcs8) };
     }
 
     /** Schein-GnE2E. net = Set aller Attrappen (für sendPayload) */
@@ -40,6 +44,7 @@
             },
             on(t, fn) { handlers[t] = fn; },
             sign: bytes => C.sign(dev.key, bytes),
+            async pinnedKey(person, id) { return pins.get(person + '|' + id) || ''; },
             store: {
                 async get(n) { return json.has(n) ? JSON.parse(json.get(n)) : null; },
                 async put(n, v) { json.set(n, JSON.stringify(v)); },

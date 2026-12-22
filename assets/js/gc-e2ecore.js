@@ -115,18 +115,38 @@
     const seal = (key, iv, aad, plain) => gcm('encrypt', key, iv, aad, plain);
     const open = (key, iv, aad, ct) => gcm('decrypt', key, iv, aad, ct);
 
-    /** Ed25519 prüfen; pub/sig als Base64. Alles Ungültige → false */
+    /** y-Werte der Punkte kleiner Ordnung auf Edwards25519 (0, 1, −1, zwei der Ordnung 8), 32 Byte little-endian */
+    const LOW_ORDER = new Set(['00'.repeat(32), '01' + '00'.repeat(31), 'ec' + 'ff'.repeat(30) + '7f',
+        '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05', 'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a']);
+    /** kleine Ordnung oder nicht eindeutig kodiert (y ≥ p)? */
+    function weakPoint(b) {
+        const y = b.slice(0, 32);
+        y[31] &= 0x7f;
+        return LOW_ORDER.has(hex(y)) || (y[0] >= 0xed && y[31] === 0x7f && y.subarray(1, 31).every(x => x === 0xff));
+    }
+    /** Schlüssel, deren höchste 5 Bytes alle 0 sind (Zufall: 1 zu 2^39), bringen WebKit unter Linux zum Absturz → gar nicht erst übergeben */
+    const crashy = b => !(b[31] & 0x7f) && b.subarray(27, 31).every(x => x === 0);
+    /**
+     * Ed25519 prüfen; pub/sig als Base64. Alles Ungültige → false. Schwache Punkte in Schlüssel und Signatur lehnt die Webseite (libsodium)
+     * bei Meldungen ab, WebCrypto nicht überall: ohne diese Prüfung gäbe es „bestätigte“ Nachrichten, die sich nicht melden lassen.
+     */
     async function verify(pubB64, data, sigB64) {
         const pub = unb64(pubB64, 32), sig = unb64(sigB64, 64);
-        if (!pub || pub.length !== 32 || !sig || sig.length !== 64) return false;
+        if (!pub || pub.length !== 32 || !sig || sig.length !== 64 || weakPoint(pub) || weakPoint(sig) || crashy(pub)) return false;
         try {
             const k = await subtle().importKey('raw', pub, { name: 'Ed25519' }, false, ['verify']);
             return await subtle().verify({ name: 'Ed25519' }, k, sig, data);
         } catch (e) { return false; }
     }
+    /** nicht auslesbares Schlüsselpaar; WebKit bricht das Erzeugen selten ohne Grund mit OperationError ab → bis zu 4 Versuche */
+    async function newPair(name, usages) {
+        for (let left = 3; ; left--) {
+            try { return await subtle().generateKey({ name }, false, usages); } catch (e) { if (!left || !e || e.name !== 'OperationError') throw e; }
+        }
+    }
     /** neues Ed25519-Paar für eine Sender-Sitzung: privater Teil nicht auslesbar */
     async function newSigningKey() {
-        const pair = await subtle().generateKey({ name: 'Ed25519' }, false, ['sign', 'verify']);
+        const pair = await newPair('Ed25519', ['sign', 'verify']);
         return { privateKey: pair.privateKey, publicKey: new Uint8Array(await subtle().exportKey('raw', pair.publicKey)) };
     }
     const sign = async (privateKey, data) => new Uint8Array(await subtle().sign({ name: 'Ed25519' }, privateKey, data));
@@ -137,7 +157,7 @@
             const S = subtle(), probe = utf8('gc-e2e-probe');
             const ed = await newSigningKey();
             if (ed.publicKey.length !== 32 || !(await verify(b64(ed.publicKey), probe, b64(await sign(ed.privateKey, probe))))) throw new Error('ed');
-            const a = await S.generateKey({ name: 'X25519' }, false, ['deriveBits']), c = await S.generateKey({ name: 'X25519' }, false, ['deriveBits']);
+            const a = await newPair('X25519', ['deriveBits']), c = await newPair('X25519', ['deriveBits']);
             await S.deriveBits({ name: 'X25519', public: c.publicKey }, a.privateKey, 256);
             const okm = await hkdf(await hmac(new Uint8Array(32), probe), new Uint8Array(32), 'probe', 44);
             await open(okm.subarray(0, 32), okm.subarray(32), 'probe', await seal(okm.subarray(0, 32), okm.subarray(32), 'probe', probe));

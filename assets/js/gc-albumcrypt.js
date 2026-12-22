@@ -16,6 +16,8 @@
     'use strict';
 
     const FMT = 2, MAX_KEYS = 2000, REQ_GAP = 10 * 60000, MAX_CAPTION = 500, MAX_META = 8192;
+    const MAX_SEND = 200;             // Schlüssel je Chat-Nachricht: der Briefkasten nimmt 30 000 Zeichen und verwirft Größeres ohne Fehler
+    const REPORT_MS = 86400000;       // größere Abweichung zwischen signierter und Server-Zeit nimmt die Webseite bei Meldungen nicht an
     const KID = /^[0-9a-f]{16}$/, PID = /^[0-9a-f]{32}$/;
     const UID = /^(?:usr_[0-9a-f-]{36}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/;   // gn_ = Alben mit mv = 2
     const MIMES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -112,20 +114,35 @@
             if (gen < s.maxGen) throw new C.GcError('Album-Server meldet eine ältere Mitgliederliste als bekannt – zur Sicherheit wird nichts hochgeladen.', 'gen');
             s.maxGen = gen;
         }
+        /** Mitgliederliste merken; wer neu ist, bleibt vorgemerkt, bis photos() ihn meldet – auch wenn er nur kurz beim Hochladen in der Liste stand */
+        note(s, ids, me) {
+            const fresh = s.known ? ids.filter(v => v !== me && !s.known.includes(v)) : [];
+            s.news = [...new Set([...(s.news || []), ...fresh])];
+            s.known = ids;
+        }
+        /** höchstens MAX_SEND Schlüssel: der neue zuerst, dann benutzte, dann die neuesten; den Rest erfragen die anderen (akreq) */
+        pick(s, first) {
+            let rest = Object.keys(s.keys).filter(x => x !== first);
+            if (rest.length > MAX_SEND - 1) rest = rest.sort((p, q) => { const P = s.keys[p], Q = s.keys[q]; return ((Q.used || Q.mine ? 1 : 0) - (P.used || P.mine ? 1 : 0)) || (Q.at - P.at); }).slice(0, MAX_SEND - 1);
+            return [first].concat(rest).map(kid => ({ kid, k: s.keys[kid].k }));
+        }
 
         /** akey: von eigenen Geräten sofort, sonst nur von aktuellen Mitgliedern; nur zum Lesen */
         async onKeys(from, p) {
             if (typeof from !== 'string' || !p || !posInt(p.album) || !Array.isArray(p.keys) || !p.keys.length) return 0;
             from = from.toLowerCase();
             const { me } = await this.b.identity();
-            let gen = null;
+            let m = null;
             if (from !== me) {
-                const m = await this.info(p.album);
+                try { m = await this.info(p.album); } catch (e) { if (e && e.retry === true) throw e; return 0; }   // endgültig (kein Mitglied, Album weg) → nicht noch einmal zustellen
                 if (!m.ids.includes(from)) return 0;
-                gen = m.gen;
             }
             return this.update(p.album, async s => {
-                if (gen !== null) this.raise(s, gen);
+                if (m) {
+                    if (m.gen < s.maxGen) return 0;
+                    this.raise(s, m.gen);
+                    this.note(s, m.ids, me);
+                }
                 let n = 0;
                 for (const x of p.keys.slice(0, MAX_KEYS)) if (x && await this.addKey(s, x.kid, x.k, from, false)) n++;
                 this.trimKeys(s, me);
@@ -143,8 +160,8 @@
             this.answered.set(k, this.d.now());
             const m = await this.info(album);
             if (!m.ids.includes(from)) return 0;
-            const s = await this.state(album);
-            const keys = [...new Set(kids)].filter(x => Object.prototype.hasOwnProperty.call(s.keys, x)).map(kid => ({ kid, k: s.keys[kid].k }));
+            const s = await this.update(album, x => { this.raise(x, m.gen); this.note(x, m.ids, me); return x; });
+            const keys = [...new Set(kids)].slice(0, MAX_SEND).filter(x => Object.prototype.hasOwnProperty.call(s.keys, x)).map(kid => ({ kid, k: s.keys[kid].k }));
             if (!keys.length) return 0;
             await this.b.send(from, { t: 'akey', id: this.hex(8), at: this.d.now(), album, keys });
             return keys.length;
@@ -156,7 +173,7 @@
                 const k = author + '|' + album;
                 if (author === me || !UID.test(author) || this.d.now() - (this.asked.get(k) || 0) < REQ_GAP) continue;
                 this.asked.set(k, this.d.now());
-                try { await this.b.send(author, { t: 'akreq', id: this.hex(8), at: this.d.now(), album, kids: [...kids].slice(0, MAX_KEYS) }); out.push(author); } catch (e) { /* ohne Chat */ }
+                try { await this.b.send(author, { t: 'akreq', id: this.hex(8), at: this.d.now(), album, kids: [...kids].slice(0, MAX_SEND) }); out.push(author); } catch (e) { /* ohne Chat */ }
             }
             return out;
         }
@@ -170,34 +187,35 @@
                 const m = s.mine;
                 if (!force && m && m.done && Object.prototype.hasOwnProperty.call(s.keys, m.kid) && m.gen === gen && m.lh === lh && m.epoch === info.epoch) {
                     const k = s.keys[m.kid].k;
-                    await this.update(album, x => this.raise(x, gen));
-                    return { info, kid: m.kid, k, skipped: [] };
+                    s = await this.update(album, x => { this.raise(x, gen); this.note(x, ids, me); return x; });
+                    return { info, kid: m.kid, k, skipped: [], newMembers: s.news };
                 }
                 const k = C.b64(this.d.random(32)), kid = await kidOf(k);
                 s = await this.update(album, async x => {
                     this.raise(x, gen);
+                    this.note(x, ids, me);
                     await this.addKey(x, kid, k, me, true);
                     x.mine = { kid, gen, lh, epoch: info.epoch, at: this.d.now(), done: false };
                     this.trimKeys(x, me);
                     return x;
                 });
-                const keys = [{ kid, k }].concat(Object.keys(s.keys).filter(x => x !== kid).map(x => ({ kid: x, k: s.keys[x].k })));
+                const keys = this.pick(s, kid);
                 const skipped = [];
                 for (let i = 0; i < ids.length; i++) {
                     const v = ids[i];
                     if (v === me) continue;
                     if (!(info.members[i].devices || []).length) { skipped.push(v); continue; }
-                    try { await this.b.send(v, { t: 'akey', id: this.hex(8), at: this.d.now(), album, keys: keys.slice(0, MAX_KEYS) }); } catch (e) { skipped.push(v); }
+                    try { await this.b.send(v, { t: 'akey', id: this.hex(8), at: this.d.now(), album, keys }); } catch (e) { skipped.push(v); }
                 }
                 await this.update(album, x => { if (x.mine && x.mine.kid === kid) x.mine.done = true; });
-                return { info, kid, k, skipped };
+                return { info, kid, k, skipped, newMembers: s.news };
             });
         }
-        /** Bild bereinigen, verschlüsseln, hochladen → { id, pid, skipped, bytes } */
+        /** Bild bereinigen, verschlüsseln, hochladen → { id, pid, skipped, newMembers, bytes } */
         async upload(album, raw, caption, retry) {
             if (!posInt(album)) throw new C.GcError('Ungültiges Album.', 'format');
             const clean = IMG.stripImage(raw);
-            const { info, kid, k, skipped } = await this.ensure(album, !!retry);
+            const { info, kid, k, skipped, newMembers } = await this.ensure(album, !!retry);
             const { device } = await this.b.identity();
             const pid = this.hex(16), at = this.d.now(), sha = await C.sha256hex(clean.bytes);
             const meta = { v: FMT, mime: clean.mime, size: clean.bytes.length, at, cap: C.cut(typeof caption === 'string' ? caption : '', MAX_CAPTION), sha, dev: device,
@@ -206,7 +224,7 @@
             const mct = await seal(k, album, kid, pid, 'meta', C.utf8(JSON.stringify(meta)));
             try {
                 const d = await this.b.call('albumPut', { album, pid, kid, epoch: info.epoch, dev: device, meta: C.b64(mct), ct });
-                return { id: d.id, pid, skipped, bytes: clean.bytes.length };
+                return { id: d.id, pid, skipped, newMembers, bytes: clean.bytes.length };
             } catch (e) {
                 if (!retry && /epoch/.test(String(e && e.message))) return this.upload(album, raw, caption, true);
                 throw e;
@@ -229,7 +247,7 @@
             const author = String(row.author || '').toLowerCase();
             const dev = (devices || []).find(x => x && x.device === row.device);
             let confirmed = false;
-            if (dev && natInt(m.at) && typeof m.rs === 'string') {
+            if (dev && natInt(m.at) && Math.abs(m.at - row.created * 1000) <= REPORT_MS && typeof m.rs === 'string') {
                 const pub = await this.b.trustedKey(author, dev.device, dev.ik_sig);
                 confirmed = !!pub && await C.verify(pub, C.utf8(reportPayload(album, row.pid, m.at, m.sha)), m.rs);
             }
@@ -249,8 +267,9 @@
             const { info, ids, gen } = m;
             const { fresh, s } = await this.update(album, x => {
                 this.raise(x, gen);
-                const fresh = x.known ? ids.filter(v => !x.known.includes(v)) : [];
-                x.known = ids;
+                this.note(x, ids, me);
+                const fresh = x.news;
+                x.news = [];
                 return { fresh, s: x };
             });
             const names = new Map(), devices = new Map();
@@ -267,9 +286,8 @@
                     continue;
                 }
                 if (r.broken) { done.set(row, Object.assign(base, { status: 'broken', label: C.UNCONFIRMED, error: r.broken })); continue; }
-                const n = row.kid + '|' + row.pid;
-                if (seen.has(n)) continue;
-                seen.add(n);
+                if (seen.has(row.pid)) continue;   // auch unter anderer kid: die Signatur deckt nur die pid ab
+                seen.add(row.pid);
                 used.push(row.kid);
                 done.set(row, Object.assign(base, await this.describe(album, row, r.meta, devices.get(base.author))));
             }
@@ -318,7 +336,10 @@
             if (String(r.row.author || '').toLowerCase() === me) throw new C.GcError('Eigene Bilder kannst du nicht melden – lösche sie einfach.', 'report');
             return this.b.call('albumReport', { album, photo, plain: C.b64(r.body), ts: r.meta.at, rsig: typeof r.meta.rs === 'string' ? r.meta.rs : '', reason: C.cut(String(reason || ''), 300) });
         }
-        async forget(album) { await this.b.identity(); await this.b.drop('al_' + album); }
+        async forget(album) {
+            await this.b.identity();
+            await this.b.lock('al-send:' + album, () => this.b.lock('al-state:' + album, () => this.b.drop('al_' + album)));
+        }
     }
 
     return { AlbumCrypt, checkMembers, epochOf, listHash, kidOf, reportPayload, aadOf, keysFor, seal, open, MAX_KEYS, REQ_GAP, MAX_CAPTION };

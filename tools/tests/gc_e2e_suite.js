@@ -59,6 +59,12 @@
 
         await t('Fähigkeiten: Ed25519, X25519, HKDF, HMAC, AES-GCM', async () => { ok(await C.supported(), 'supported'); });
 
+        await t('Fähigkeiten: einzelner Aussetzer beim Erzeugen (WebKit) gilt nicht als „zu alt“', async () => {
+            const sub = S(), real = sub.generateKey;
+            let n = 0;
+            sub.generateKey = function (...x) { if (n++ % 2 === 0) { const e = new Error('x'); e.name = 'OperationError'; throw e; } return real.apply(sub, x); };
+            try { ok(await C.supported() && n === 6, 'Versuche ' + n); } finally { delete sub.generateKey; if (sub.generateKey !== real) sub.generateKey = real; }
+        });
         await t('Fähigkeiten: fehlt Ed25519, gibt es eine klare Meldung statt eines Ersatzes', async () => {
             const sub = S(), real = sub.generateKey;
             const { bridge } = rig(vdev[PERSON.a], {});
@@ -116,7 +122,7 @@
                 for (let k = 0; k < s.index; k++) ck = await C.hmac(ck, new Uint8Array([2]));
                 let sent;
                 const members = Object.keys(devList).sort().map(x => ({ vrc_id: x, devices: devList[x] }));
-                const lh = (await C.sha256hex(members.map(x => x.vrc_id).join(','))).slice(0, 32);
+                const lh = await R.listHash(members);
                 const { fake, bridge } = rig(dev, { enc_members: () => ({ epoch: 'e', members }), enc_send: d => { sent = d; return { id: 1 }; } });
                 // Geräte-Signatur aus dem Vektor einsetzen (WebKit signiert zufällig); echtes Signieren prüfen die übrigen Tests
                 fake.sign = async bytes => { eq(C.text(bytes), st.device_signature_payload, v.name + ' Signaturtext'); return C.unb64(st.device_signature); };
@@ -204,7 +210,7 @@
         await t('Streng: zu lange Felder werden beim Empfang gekürzt, nie mitten im Emoji', async () => {
             const long = 'T'.repeat(3998) + '👨‍👩‍👧' + 'x'.repeat(50);
             const o = (await openCrafted([await craft({ text: long, ref: 'r'.repeat(99), reply: 'p'.repeat(99), emoji: '🔥🔥🔥🔥🔥' })])).out[0];
-            eq([o.status, o.truncated, o.text], ['ok', true, 'T'.repeat(3998)], 'Text');
+            eq([o.status, o.truncated, o.text], ['unconfirmed', true, 'T'.repeat(3998)], 'Text (so nicht meldbar, also nicht bestätigt)');
             eq([o.ref.length, o.reply.length, o.emoji], [16, 16, '🔥🔥🔥🔥'], 'Felder');
             eq([C.cut('ab🦊', 3), C.cut('ab🦊', 4), C.cut('a👨‍👩‍👧', 5), C.cut('🇩🇪🇩🇪', 6), C.cut('abc', 2)], ['ab', 'ab🦊', 'a', '🇩🇪', 'ab'], 'cut');
         });
@@ -346,9 +352,9 @@
             }
         });
         await t('Signaturen: prüfen, signieren, Gerätekennung; ungültige abgelehnt', async () => {
-            const { bridge } = rig(vdev[PERSON.a], {});
+            const { fake, bridge } = rig(vdev[PERSON.a], {});
             for (const v of SG.vectors) {
-                if (v.op === 'device_id') { eq(await bridge.trustedKey('x', v.device, v.in.pub), v.in.pub, v.name); eq(await bridge.trustedKey('x', '0'.repeat(16), v.in.pub), '', 'falsche Kennung'); continue; }
+                if (v.op === 'device_id') { fake.pinnedKey = async () => v.in.pub; eq(await bridge.trustedKey('x', v.device, v.in.pub), v.in.pub, v.name); eq(await bridge.trustedKey('x', '0'.repeat(16), v.in.pub), '', 'falsche Kennung'); continue; }
                 ok(await C.verify(v.in.pub, C.utf8(v.in.payload), v.signature), v.name);
                 const sig = C.b64(await C.sign(await F.importSign(v.in.priv_pkcs8), C.utf8(v.in.payload)));
                 if (deterministic) eq(sig, v.signature, v.name); else ok(await C.verify(v.in.pub, C.utf8(v.in.payload), sig), v.name);
@@ -568,6 +574,143 @@
             s.maxGen = 9;
             w.c.fake.json.set('al_5', JSON.stringify(s));
             await rejects(() => w.c.album.upload(5, png, ''), 'ältere Liste', /ältere/);
+        });
+
+        // ---------------------------------------------------------------- bösartige Webseite, bösartiges Mitglied
+        const EVE = 'usr_eeeeeeee-1111-2222-3333-444444444444';
+        await t('Signaturen: Punkte kleiner Ordnung und mehrdeutige Kodierung abgelehnt (wie libsodium beim Melden)', async () => {
+            const one = '01' + '00'.repeat(31), zero = '00'.repeat(32), data = C.utf8('beliebig');
+            eq(await C.verify(C.b64(C.unhex(one)), data, C.b64(C.unhex(one + zero))), false, 'Schlüssel = neutrales Element');
+            // echter Schlüssel, R = neutrales Element, s = h·a (gültig nach reiner Gleichung)
+            eq(await C.verify('C5tFAP93vU92r0v5CaK8SdsuLMCUkA3FmWw9oc+C+1E=', data, 'AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADuiarriFQhdWsfvQqebBvzYImPrlPbOhSbQt19JbkBCA=='), false, 'R = neutrales Element');
+            let asked = 0;
+            const sub = S(), real = sub.importKey;
+            sub.importKey = function (...x) { asked++; return real.apply(sub, x); };
+            try {
+                eq(await C.verify(C.b64(C.unhex('98' + '11'.repeat(26) + '00'.repeat(4) + '80')), data, C.b64(C.random(64))), false, 'kleiner Schlüssel');
+                eq(asked, 0, 'WebKit stürzt daran ab: nie übergeben');
+            } finally { delete sub.importKey; if (sub.importKey !== real) sub.importKey = real; }
+            for (const y of ['ec' + 'ff'.repeat(30) + 'ff', 'ed' + 'ff'.repeat(30) + '7f', 'ee' + 'ff'.repeat(30) + 'ff', '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85']) {
+                eq(await C.verify(C.b64(C.unhex(y)), data, C.b64(C.unhex(one + zero))), false, y.slice(0, 4));
+            }
+        });
+        await t('Webseite schickt dieselbe Zeile zweimal: Reaktion bleibt, Nachricht erscheint einmal', async () => {
+            const w = await world();
+            await w.a.room.send(7, { text: 'x' });
+            await w.a.room.send(7, { t: 'react', ref: w.web.msgs[0].mid, emoji: '🔥' });
+            w.web.msgs.push(Object.assign({}, w.web.msgs[0]), Object.assign({}, w.web.msgs[1]));
+            const h = await w.c.room.history(7);
+            eq([h.items.length, h.discarded, h.items[0].reacts['🔥']], [1, 2, [PERSON.a]], 'einmal');
+            w.web.msgs = [Object.assign({}, w.web.msgs[0], { id: '1' })];
+            eq((await w.c.room.history(7)).items[0].status, 'broken', 'Nummer als Text');
+        });
+        await t('Zeit weit neben der Zeile → „nicht bestätigt“ (Webseite nähme die Meldung nicht an)', async () => {
+            const w = await world();
+            for (const off of [-2, 0, 2]) await new R.RoomCrypt(w.a.bridge, { now: () => Date.now() + off * 86400000 }).send(7, { text: 'x' });
+            eq((await w.c.room.history(7)).items.map(m => m.status), ['unconfirmed', 'ok', 'unconfirmed'], 'Raum');
+            for (const off of [-2, 0]) await new A.AlbumCrypt(w.a.bridge, { now: () => Date.now() + off * 86400000 }).upload(5, C.unb64(BB.vectors[0].in.image), '');
+            eq((await w.c.album.photos(5)).items.map(m => m.status), ['ok', 'unconfirmed'], 'Album');
+        });
+        await t('Melden nach Bearbeitung schickt den angezeigten Text', async () => {
+            const w = await world();
+            const a = await w.a.room.send(7, { text: 'harmlos' });
+            await w.a.room.send(7, { t: 'edit', ref: a.mid, text: 'umgeschrieben' });
+            const h = await w.c.room.history(7);
+            eq(h.items[0].text, 'umgeschrieben', 'Anzeige');
+            ok((await w.c.room.report(7, h.items[0].id, 'g')).verified, 'geprüft');
+            eq(w.web.reports[0].text, 'umgeschrieben', 'Meldung');
+        });
+        await t('Neues Gerät ohne Pin: gefälschtes Bild bleibt „nicht bestätigt“; ohne pinnedKey ist nichts bestätigt', async () => {
+            const w = await world();
+            await w.a.album.upload(5, C.unb64(BB.vectors[0].in.image), 'echt');
+            const st = JSON.parse(w.c.fake.json.get('al_5')), kid = Object.keys(st.keys)[0], k = st.keys[kid].k, pid = 'ab'.repeat(16), at = Date.now();
+            const evil = await F.device(EVE), bytes = C.unb64(BB.vectors[0].out), sha = await C.sha256hex(bytes);
+            w.web.devices[PERSON.a].push(evil);   // die Webseite schiebt Person a ein Gerät unter; ein Mitglied kennt den Schlüssel des Albums
+            const meta = { v: 2, mime: 'image/png', size: bytes.length, at, cap: '', sha, dev: evil.id, rs: C.b64(await C.sign(evil.key, C.utf8(A.reportPayload(5, pid, at, sha)))) };
+            w.web.photos.push({ id: 2, album: 5, pid, kid, author: PERSON.a, device: evil.id, meta: C.b64(await A.seal(k, 5, kid, pid, 'meta', C.utf8(JSON.stringify(meta)))), ct: await A.seal(k, 5, kid, pid, 'photo', bytes), created: Math.floor(at / 1000) });
+            eq((await w.d.album.photos(5)).items.map(x => x.status), ['unconfirmed', 'ok'], 'gefälscht');
+            // dasselbe Bild unter anderer kid (gleiche pid, gleiche Signatur, neue Unterschrift)
+            w.web.photos[1] = Object.assign({}, w.web.photos[0], { id: 2, kid: 'f'.repeat(16) });
+            await w.c.album.ensure(5);
+            const s2 = JSON.parse(w.c.fake.json.get('al_5')), kid2 = s2.mine.kid, row = w.web.photos[0];
+            const m2 = JSON.parse(C.text(await A.open(k, 5, kid, row.pid, 'meta', C.unb64(row.meta))));
+            m2.cap = 'untergeschoben';
+            Object.assign(w.web.photos[1], { kid: kid2, meta: C.b64(await A.seal(s2.keys[kid2].k, 5, kid2, row.pid, 'meta', C.utf8(JSON.stringify(m2)))) });
+            const l = await w.d.album.photos(5);
+            eq([l.items.map(x => x.caption), l.discarded], [['echt'], 1], 'gleiche pid');
+            delete w.d.fake.pinnedKey;
+            eq((await w.d.album.photos(5)).items.map(x => x.status), ['unconfirmed'], 'ohne Pin-Abfrage');
+        });
+        await t('Wer nur beim Senden/Hochladen kurz in der Liste steht, wird gemeldet (Raum und Album)', async () => {
+            const w = await world();
+            w.web.devices[EVE] = [await F.device(EVE)];
+            await w.a.room.history(7);
+            await w.a.album.photos(5);
+            w.web.rooms[7].push(EVE);
+            w.web.albums[5].members.push(EVE);
+            eq((await w.a.room.send(7, { text: 'x' })).newMembers, [EVE], 'Senden');
+            eq((await w.a.album.upload(5, C.unb64(BB.vectors[0].in.image), '')).newMembers, [EVE], 'Hochladen');
+            w.web.rooms[7].pop();
+            w.web.albums[5].members.pop();
+            eq([(await w.a.room.history(7)).newMembers, (await w.a.room.history(7)).newMembers], [[EVE], []], 'Verlauf, genau einmal');
+            eq([(await w.a.album.photos(5)).newMembers, (await w.a.album.photos(5)).newMembers], [[EVE], []], 'Bilderliste, genau einmal');
+        });
+        await t('Neues oder entferntes Gerät eines Mitglieds → neue Kette', async () => {
+            const w = await world();
+            await w.a.room.send(7, { text: '1' });
+            w.web.devices[PERSON.c].push(await F.device(PERSON.c));
+            await w.a.room.send(7, { text: '2' });
+            await w.a.room.send(7, { text: '3' });
+            w.web.devices[PERSON.c].shift();
+            await w.a.room.send(7, { text: '4' });
+            const s = w.web.msgs.map(m => m.env.s);
+            eq([s[0] !== s[1], s[1] === s[2], s[2] !== s[3]], [true, true, true], 'Ketten');
+        });
+        await t('Schlüsselflut: 510 fremde Ketten verdrängen keine fremden Schlüssel; akey bleibt klein genug für den Briefkasten', async () => {
+            const w = await world();
+            await w.a.room.send(7, { text: 'alt' });
+            const x = C.b64(new Uint8Array(32).fill(7)), st = JSON.parse(w.d.fake.json.get('rc_read:7'));
+            for (let i = 0; i < 499; i++) st.peers[PERSON.c + '|' + (4096 + i).toString(16).padStart(16, '0')] = { ck0: x, idx0: 0, sigPub: x, at: Date.now() + i };
+            w.d.fake.json.set('rc_read:7', JSON.stringify(st));
+            for (let i = 0; i < 11; i++) await w.d.room.onKey(PERSON.c, { room: 7, sid: i.toString(16).padStart(16, '0'), ck: x, sigPub: x });
+            eq((await w.d.room.history(7)).items.map(m => m.status), ['ok'], 'alte Nachricht lesbar');
+            ok(Object.keys(JSON.parse(w.d.fake.json.get('rc_read:7')).peers).length === 500, 'Grenze');
+            const keys = [];
+            for (let i = 0; i < 400; i++) { const k = C.b64(C.random(32)); keys.push({ kid: await A.kidOf(k), k }); }
+            eq(await w.a.album.onKeys(PERSON.c, { album: 5, keys }), 400, 'angenommen');
+            const before = w.a.fake.sent.length, r = await w.a.album.ensure(5);
+            const p = w.a.fake.sent[before].payload;
+            ok(JSON.stringify(p).length < 20000 && p.keys.length === 200 && p.keys[0].kid === r.kid, 'Größe ' + JSON.stringify(p).length);
+        });
+        await t('akey für ein Album ohne Mitgliedschaft: endgültig verworfen; vorübergehender Fehler: nicht bestätigen', async () => {
+            const { bridge } = rig(vdev[PERSON.a], { album_members: () => { throw new Error('Nur für Mitglieder dieses Albums.'); } });
+            const p = { album: 9, keys: [{ kid: '0'.repeat(16), k: 'x' }] };
+            eq(await new A.AlbumCrypt(bridge).onKeys(PERSON.c, p), 0, 'verworfen');
+            const net = rig(vdev[PERSON.a], { album_members: () => { throw Object.assign(new C.GcError('Kein Netz.'), { retry: true }); } });
+            await rejects(() => new A.AlbumCrypt(net.bridge).onKeys(PERSON.c, p), 'Netz');
+        });
+        await t('Absturz an jeder Stelle des Speicherns: nie zweimal derselbe (Sitzung, Index)', async () => {
+            const w = await world(), put = w.a.fake.store.put, putKey = w.a.fake.store.putKey;
+            let count = 0, at = 0, late = false;
+            const wrap = f => async (...x) => { const hit = ++count === at; if (hit && !late) throw new Error('Absturz'); await f(...x); if (hit) throw new Error('Absturz'); };
+            w.a.fake.store.put = wrap(put); w.a.fake.store.putKey = wrap(putKey);
+            for (let k = 1; k <= 16; k++) {
+                late = k % 2 === 0; at = (k + 1) >> 1; count = 0;
+                try { await new R.RoomCrypt(w.a.bridge).send(7, { text: 'a' + k }, k > 8); } catch (e) { /* Absturz */ }
+                at = 0;
+                await new R.RoomCrypt(w.a.bridge).send(7, { text: 'b' + k });
+            }
+            const slots = w.web.msgs.map(m => m.env.s + '|' + m.env.i);
+            ok(slots.length >= 16 && new Set(slots).size === slots.length, 'eindeutig');
+            eq((await w.c.room.history(7)).items.filter(m => m.status !== 'ok').length, 0, 'alle lesbar');
+        });
+        await t('Vergessen während eines laufenden Sendens lässt nichts zurück', async () => {
+            const w = await world();
+            let forgotten = null;
+            w.a.fake.fail = () => { forgotten = forgotten || w.a.room.forget(7); return false; };   // mitten in der Verteilung
+            await w.a.room.send(7, { text: 'x' });
+            await forgotten;
+            eq([w.a.fake.json.size, w.a.fake.keys.size], [0, 0], 'Raum');
         });
 
         await t('Schlüssel: nichts Auslesbares gespeichert, eigene Sende-Kette getrennt benannt', async () => {

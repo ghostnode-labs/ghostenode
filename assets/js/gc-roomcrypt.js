@@ -19,6 +19,7 @@
 
     const ROTATE_N = 100, ROTATE_MS = 7 * 86400000, MAX_STEPS = 2000;
     const MAX_TEXT = 4000, MAX_REF = 16, MAX_EMOJI = 8, MAX_ENV = 65536, MAX_PEERS = 500, MAX_SEEN = 5000, MAX_CACHE = 2000;
+    const REPORT_MS = 86400000;   // größere Abweichung zwischen signierter und Server-Zeit nimmt die Webseite bei Meldungen nicht an
     const HEX16 = /^[0-9a-f]{16}$/;
     const posInt = v => Number.isSafeInteger(v) && v > 0;
     const natInt = v => Number.isSafeInteger(v) && v >= 0;
@@ -44,6 +45,9 @@
         return !!ck && ck.length === 32 && !!pub && pub.length === 32 && (p.idx === undefined || natInt(p.idx));
     }
 
+    /** Prüfsumme über Personen UND ihre Geräte: ein neues Gerät bekommt sofort eine Kette, ein entferntes die nächste nicht mehr */
+    const listHash = async members => (await C.sha256hex(members.map(m => m.vrc_id.toLowerCase() + ':' + (m.devices || []).map(d => d && d.device).sort().join('+')).sort().join(','))).slice(0, 32);
+
     /** muss die eigene Sende-Kette erneuert werden? */
     function rotationDue(mine, epoch, lh, now, force) {
         return !!force || !mine || !mine.done || mine.epoch !== epoch || (mine.lh !== undefined && mine.lh !== lh)
@@ -67,14 +71,31 @@
             const s = await this.b.load('rc_read:' + room);
             return s && s.peers ? s : { v: 1, peers: {}, seen: {} };
         }
-        /** ersten Stand je Person + Sitzung behalten */
+        /** Mitgliederliste merken; wer neu ist, bleibt vorgemerkt, bis take ihn abholt – auch wenn er nur beim Senden kurz in der Liste stand */
+        async note(room, info, me, take) {
+            return this.b.lock('rc-read:' + room, async () => {
+                const s = await this.readState(room), before = JSON.stringify([s.known, s.news]);
+                const ids = info.members.map(m => m.vrc_id.toLowerCase());
+                const fresh = s.known ? ids.filter(v => v !== me && !s.known.includes(v)) : [];
+                const news = [...new Set([...(s.news || []), ...fresh])];
+                s.known = ids;
+                s.news = take ? [] : news;
+                if (JSON.stringify([s.known, s.news]) !== before) await this.b.save('rc_read:' + room, s);
+                return news;
+            });
+        }
+        /** ersten Stand je Person + Sitzung behalten; voll → zuerst bei der Person mit den meisten Sitzungen, dort die ältesten */
         async remember(room, key, peer) {
             await this.b.lock('rc-read:' + room, async () => {
                 const s = await this.readState(room);
                 if (s.peers[key]) return;
                 s.peers[key] = peer;
                 const ks = Object.keys(s.peers);
-                if (ks.length > MAX_PEERS) for (const x of ks.sort((a, c) => s.peers[a].at - s.peers[c].at).slice(0, ks.length - MAX_PEERS)) delete s.peers[x];
+                if (ks.length > MAX_PEERS) {
+                    const who = x => x.slice(0, x.lastIndexOf('|')), cnt = Object.create(null);
+                    for (const x of ks) cnt[who(x)] = (cnt[who(x)] || 0) + 1;
+                    for (const x of ks.sort((a, c) => (cnt[who(c)] - cnt[who(a)]) || (s.peers[a].at - s.peers[c].at)).slice(0, ks.length - MAX_PEERS)) delete s.peers[x];
+                }
                 await this.b.save('rc_read:' + room, s);
             });
         }
@@ -101,9 +122,9 @@
             const info = await this.members(room);
             const name = 'rcsend:' + room;
             let mine = await this.b.load(name), key = await this.b.loadKey(name);
-            const ids = info.members.map(x => x.vrc_id.toLowerCase());
-            const lh = (await C.sha256hex([...ids].sort().join(','))).slice(0, 32);
-            if (key && !rotationDue(mine, info.epoch, lh, this.d.now(), force)) return { info, mine, key, skipped: [] };
+            const lh = await listHash(info.members);
+            const newMembers = await this.note(room, info, id.me, false);
+            if (key && !rotationDue(mine, info.epoch, lh, this.d.now(), force)) return { info, mine, key, skipped: [], newMembers };
             const sid = this.rid();
             const ck = C.b64(this.d.random(32));
             const pair = await this.d.newSigningKey();
@@ -124,20 +145,20 @@
             }
             mine.done = true;   // vorher abgebrochen (Tab zu) → beim nächsten Mal neue Kette
             await this.b.save(name, mine);
-            return { info, mine, key, skipped };
+            return { info, mine, key, skipped, newMembers };
         }
         async ensure(room, force) {
             if (!posInt(room)) throw new C.GcError('Ungültiger Kanal.', 'format');
             const id = await this.b.identity();
             const r = await this.b.lock('rc-send:' + room, () => this.ensureLocked(room, id, force));
-            return { info: r.info, skipped: r.skipped };
+            return { info: r.info, skipped: r.skipped, newMembers: r.newMembers };
         }
 
         /** Nachricht bauen und Kette weiterschalten; der neue Stand ist gespeichert, BEVOR etwas das Gerät verlässt */
         async prepare(room, body, force) {
             const id = await this.b.identity();
             return this.b.lock('rc-send:' + room, async () => {
-                const { info, mine, key, skipped } = await this.ensureLocked(room, id, force);
+                const { info, mine, key, skipped, newMembers } = await this.ensureLocked(room, id, force);
                 const mid = this.rid(), at = this.d.now();
                 const str = v => (typeof v === 'string' ? v : '');
                 const text = C.cut(str(body.text), MAX_TEXT);
@@ -153,16 +174,16 @@
                 const env = { v: 1, s: mine.sid, i, c: C.b64(ct), sig: C.b64(await C.sign(key, C.concat(C.utf8(aad), ct))) };
                 const next = await C.hmac(C.unb64(mine.ck, 32), new Uint8Array([2]));
                 await this.b.save('rcsend:' + room, Object.assign({}, mine, { ck: C.b64(next), idx: i + 1, count: mine.count + 1 }));
-                return { request: { room, mid, dev: id.device, env, epoch: info.epoch }, msg, me: id.me, skipped };
+                return { request: { room, mid, dev: id.device, env, epoch: info.epoch }, msg, me: id.me, skipped, newMembers };
             });
         }
-        /** verschlüsselt senden: { t: 'msg'|'edit'|'react', text, ref, reply, emoji } → { id, mid, skipped } */
+        /** verschlüsselt senden: { t: 'msg'|'edit'|'react', text, ref, reply, emoji } → { id, mid, skipped, newMembers } */
         async send(room, body, retry) {
             if (!posInt(room)) throw new C.GcError('Ungültiger Kanal.', 'format');
             const p = await this.prepare(room, body || {}, !!retry);
             try {
                 const d = await this.b.call('roomSend', p.request);
-                return { id: d.id, mid: p.request.mid, skipped: p.skipped };
+                return { id: d.id, mid: p.request.mid, skipped: p.skipped, newMembers: p.newMembers };
             } catch (e) {
                 if (!retry && /epoch/.test(String(e && e.message))) return this.send(room, body, true);   // Mitglieder gerade geändert
                 throw e;
@@ -176,6 +197,7 @@
             const broken = why => Object.assign(base, { status: 'broken', label: C.UNCONFIRMED, error: why });
             if (row.deleted) { this.cache.delete(room + ':' + row.id); return Object.assign(base, { status: 'deleted' }); }
             const env = row.env;
+            if (!posInt(row.id)) return broken('Ungültige Nummer');
             if (!env || typeof env !== 'object' || env.v !== 1 || typeof env.s !== 'string' || !HEX16.test(env.s) || !natInt(env.i)) return broken('Unbekanntes Format');
             const slot = author + '|' + env.s;
             const peer = Object.prototype.hasOwnProperty.call(state.peers, slot) ? state.peers[slot] : null;
@@ -195,7 +217,9 @@
 
             let confirmed = false;
             const dev = (Object.prototype.hasOwnProperty.call(devices, author) ? devices[author] : []).find(x => x && x.device === row.device);
-            if (dev && natInt(p.at) && typeof p.rs === 'string' && (p.dev === undefined || p.dev === row.device)) {
+            // auch „nicht bestätigt“: Text über der Grenze oder Zeit weit neben der Zeile – beides sendet kein ehrliches Gerät und ließe sich nicht melden
+            const sane = p.text.length <= MAX_TEXT && Math.abs(p.at - row.created * 1000) <= REPORT_MS;
+            if (dev && sane && natInt(p.at) && typeof p.rs === 'string' && (p.dev === undefined || p.dev === row.device)) {
                 const pub = await this.b.trustedKey(author, dev.device, dev.ik_sig);
                 confirmed = !!pub && await C.verify(pub, C.utf8(await reportPayload(room, p.mid, p.at, p.text)), p.rs);
             }
@@ -205,7 +229,7 @@
                 t: p.t || 'msg', mid: p.mid, at: natInt(p.at) ? p.at : 0, text: shown.value, truncated: shown.truncated,
                 ref: C.received(p.ref, MAX_REF).value, reply: C.received(p.reply, MAX_REF).value, emoji: C.received(p.emoji, MAX_EMOJI).value,
             });
-            this.cache.set(room + ':' + row.id, { text: C.wellFormed(p.text), ts: out.at, rsig: typeof p.rs === 'string' ? p.rs : '' });
+            this.cache.set(room + ':' + row.id, { id: row.id, author, t: out.t, mid: out.mid, ref: out.ref, text: C.wellFormed(p.text), ts: out.at, rsig: typeof p.rs === 'string' ? p.rs : '' });
             if (this.cache.size > MAX_CACHE) this.cache.delete(this.cache.keys().next().value);
             return out;
         }
@@ -214,25 +238,31 @@
             return this.b.lock('rc-read:' + room, async () => {
                 const state = await this.readState(room);
                 if (!state.seen) state.seen = {};
-                const out = [];
-                for (const row of [...rows].sort((a, c) => a.id - c.id)) out.push(await this.openRow(room, row, devices, state));
+                const out = [], ids = new Set();
+                for (const row of [...rows].sort((a, c) => a.id - c.id)) {
+                    if (ids.has(row.id)) { out.push({ id: row.id, author: String(row.author || '').toLowerCase(), created: row.created, confirmed: false, label: '', status: 'duplicate' }); continue; }
+                    ids.add(row.id);
+                    out.push(await this.openRow(room, row, devices, state));
+                }
                 const ks = Object.keys(state.seen);
                 if (ks.length > MAX_SEEN) for (const x of ks.sort((a, c) => state.seen[a] - state.seen[c]).slice(0, ks.length - MAX_SEEN)) delete state.seen[x];
                 await this.b.save('rc_read:' + room, state);
                 return out;
             });
         }
-        /** Verlauf holen, öffnen, Bearbeitungen/Reaktionen anwenden */
+        /**
+         * Verlauf holen, öffnen, Bearbeitungen/Reaktionen anwenden. rows = alle geöffneten Zeilen dieser Seite: werden mehrere Seiten angezeigt,
+         * RoomCrypt.fold über alle rows zusammen aufrufen (sonst fehlt eine Bearbeitung aus der neueren Seite).
+         */
         async history(room, opts) {
             if (!posInt(room)) throw new C.GcError('Ungültiger Kanal.', 'format');
-            await this.b.identity();
-            const o = opts || {};
+            const o = opts || {}, id = await this.b.identity();
             const [h, info] = await Promise.all([this.b.call('roomHistory', { room, before: o.before || 0, quiet: o.quiet ? 1 : 0 }), this.members(room)]);
             const devices = Object.create(null);
             for (const m of info.members) devices[m.vrc_id.toLowerCase()] = m.devices || [];
             const rows = await this.openRows(room, h.items || [], devices);
             return {
-                items: RoomCrypt.fold(rows), discarded: rows.filter(r => r.status === 'duplicate').length,
+                items: RoomCrypt.fold(rows), rows, newMembers: await this.note(room, info, id.me, true), discarded: rows.filter(r => r.status === 'duplicate').length,
                 members: info.members.map(m => ({ vrc_id: m.vrc_id.toLowerCase(), devices: (m.devices || []).length })), epoch: info.epoch,
             };
         }
@@ -266,20 +296,27 @@
             }
             return out;
         }
-        /** nachprüfbare Meldung: nur diese eine Nachricht (Originaltext) + Signatur des Absenders */
+        /**
+         * nachprüfbare Meldung: nur diese eine Nachricht + Signatur des Absenders. Wurde sie bearbeitet, geht die letzte Bearbeitung hinaus
+         * (das ist der angezeigte Text) – sonst könnte man Harmloses schreiben, umschreiben und wäre nicht zu melden.
+         */
         async report(room, id, reason) {
-            const m = this.cache.get(room + ':' + id);
+            let m = this.cache.get(room + ':' + id);
+            if (m && m.t === 'msg') for (const [k, e] of this.cache) if (k.startsWith(room + ':') && e.t === 'edit' && e.ref === m.mid && e.author === m.author && e.id > id) { m = e; id = e.id; }
             if (!m || !m.rsig) throw new C.GcError('Nachricht nicht entschlüsselt – Melden geht nur mit lesbaren Nachrichten.', 'report');
             return this.b.call('roomReport', { room, id, text: m.text, ts: m.ts, rsig: m.rsig, reason: C.cut(String(reason || ''), 300) });
         }
         async forget(room) {
             for (const k of [...this.cache.keys()]) if (k.startsWith(room + ':')) this.cache.delete(k);
             await this.b.identity();
-            await this.b.drop('rc_read:' + room);
-            await this.b.drop('rcsend:' + room);
-            await this.b.dropKey('rcsend:' + room);
+            // unter beiden Sperren (Reihenfolge wie beim Senden): sonst legt ein laufendes Senden Schlüssel wieder ab
+            await this.b.lock('rc-send:' + room, () => this.b.lock('rc-read:' + room, async () => {
+                await this.b.drop('rc_read:' + room);
+                await this.b.drop('rcsend:' + room);
+                await this.b.dropKey('rcsend:' + room);
+            }));
         }
     }
 
-    return { RoomCrypt, reportPayload, messageKey, validKey, rotationDue, aadOf, ROTATE_N, ROTATE_MS, MAX_STEPS, MAX_TEXT };
+    return { RoomCrypt, reportPayload, messageKey, validKey, listHash, rotationDue, aadOf, ROTATE_N, ROTATE_MS, MAX_STEPS, MAX_TEXT };
 }));

@@ -13,8 +13,9 @@
  *   sign(bytes) → Uint8Array(64)         Ed25519 mit dem nicht auslesbaren Identitätsschlüssel DIESES Geräts
  *   store.get/put/del(name)              JSON-Werte, verschlüsselt im Browser, je Konto getrennt (get → null/undefined, wenn nichts da)
  *   store.getKey/putKey/delKey(name)     nicht auslesbare CryptoKey-Objekte (IndexedDB)
- *   pinnedKey(kennung, geraet)           freiwillig: der gepinnte öffentliche Ed25519-Schlüssel (Base64) oder ''/null. Weicht der Schlüssel
- *                                        der Webseite davon ab, gilt eine Signatur als „nicht bestätigt“.
+ *   pinnedKey(kennung, geraet)           PFLICHT, auch für das eigene Gerät: der gepinnte öffentliche Ed25519-Schlüssel (Base64) oder ''/null.
+ *                                        Ohne Pin gilt eine Signatur als „nicht bestätigt“: die Gerätekennung ist die Prüfsumme des Schlüssels,
+ *                                        ein untergeschobener Schlüssel erscheint also immer als neues, nicht gepinntes Gerät.
  *
  * Namen im Speicher:
  *   rc_read:<raum>    empfangene Ketten (nur Lesen) + gesehene (Sitzung, Index)   → darf in die Schlüssel-Sicherung
@@ -28,7 +29,8 @@
  *
  * Netz (vom Aufrufer, mit Sitzung + CSRF): net.call(aktion, daten) → JSON (wirft Error mit dem Text der Webseite),
  *   net.bin(aktion, daten) → Uint8Array. Aktionsnamen stehen unten in ACTIONS. Bei album_put ist daten.ct ein Uint8Array
- *   (als Datei-Feld „ct“ multipart senden), alles andere ist JSON.
+ *   (als Datei-Feld „ct“ multipart senden), alles andere ist JSON. Vorübergehende Fehler (kein Netz, Zeitablauf, HTTP 5xx) tragen
+ *   error.retry = true; alles andere gilt als endgültig, sonst blockierte ein akey für ein fremdes Album den Briefkasten für immer.
  */
 (function (root, factory) {
     'use strict';
@@ -48,7 +50,8 @@
     /** Reihenfolge erzwingen, auch über Tabs hinweg */
     function lock(name, fn) {
         const locks = root && root.navigator && root.navigator.locks;
-        if (locks) return locks.request(name, fn);
+        // Fehler als Wert durchreichen: Firefox meldet sie sonst zusätzlich als „unbehandelt“ auf der Konsole
+        if (locks) return locks.request(name, () => Promise.resolve().then(fn).then(v => ({ v }), e => ({ e }))).then(r => { if ('e' in r) throw r.e; return r.v; });
         if (root && root.document) return Promise.reject(new C.GcError(C.TOO_OLD, 'unsupported'));
         const run = (queues.get(name) || Promise.resolve()).then(fn);
         queues.set(name, run.catch(() => {}));
@@ -63,7 +66,7 @@
             async identity() {
                 // ohne Ed25519 & Co. gäbe es sonst nur unverständliche Fehler oder scheinbar falsche Signaturen
                 capable = capable || C.supported();
-                await capable;
+                try { await capable; } catch (e) { capable = null; throw e; }   // Fehlschlag nicht merken
                 const d = await e2e.open();
                 const me = d && typeof d.me === 'string' ? d.me.toLowerCase() : '';
                 const device = d && d.device && typeof d.device.id === 'string' ? d.device.id : '';
@@ -83,8 +86,8 @@
             async trustedKey(person, device, serverKey) {
                 const raw = C.unb64(serverKey, 32);
                 if (!raw || raw.length !== 32 || (await C.sha256hex(raw)).slice(0, 16) !== device) return '';   // Gerätekennung = Prüfsumme des Schlüssels
-                if (typeof e2e.pinnedKey === 'function') { const pin = await e2e.pinnedKey(person, device); if (pin && pin !== serverKey) return ''; }
-                return serverKey;
+                const pin = typeof e2e.pinnedKey === 'function' ? await e2e.pinnedKey(person, device) : '';
+                return pin === serverKey ? serverKey : '';
             },
             load: async name => { const v = await e2e.store.get(name); return v === undefined ? null : v; },
             save: (name, value) => e2e.store.put(name, value),
