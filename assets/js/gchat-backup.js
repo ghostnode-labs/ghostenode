@@ -23,7 +23,7 @@
  *               publish?(body, { instance }) → Promise   mit dem Ablauf: () => chat.publish(). Ohne ihn: body = GChatProto.bundle(core) + reset: true senden,
  *                                                        inst, protos usw. ergänzt der Aufrufer
  *               mergePin?(person, lokal, gesichert, streng) → pin   nur zum VERSCHÄRFEN: gelockert wird dadurch nie etwas
- *               prefs?() → JSON · onState?(ergebnis) · worker?: false|URL · minGapMs? · now? }
+ *               maxBytes? (was die Webseite annimmt, state.limits.backup_bytes) · prefs?() → JSON · onState?(ergebnis) · worker?: false|URL · minGapMs? · now? }
  *       Diese Funktionen laufen unter der Sperre der Sicherung: darin nie bk.* rufen.
  *       Fehler von net.call: e.code wie die Webseite ('conflict' mit e.ver, 'missing', 'rate', 'limit', 'foreign', 'off', 'locked'), e.retry.
  *
@@ -55,7 +55,7 @@
  *       eine Fassung von VOR der letzten hiesigen Sicherung (alter Stand, vielleicht mit einem früheren Passwort) – wird nie übernommen.
  *   bk.refresh({ force?, recreate? }) → { state: 'none'|'current'|'saved'|'deleted'|'password'|'off', ver?, trimmed?, added?, conflicts?, passwordChanged? }
  *       recreate (nur nach Klick): nach „deleted“ wieder anlegen; nach „password“ oder „damaged“ die Fassung der Webseite durch die hiesige ersetzen.
- *       trimmed: ab 200 KB weggelassen – erst 'prefs' (Einstellungen), dann 'seen' (Merkliste gegen doppelte Kanal-Nachrichten); nie Schlüssel oder Vertrauen.
+ *       trimmed: ab 56 KB unter der Obergrenze weggelassen – erst 'prefs' (Einstellungen), dann 'seen' (Merkliste gegen doppelte Kanal-Nachrichten); nie Schlüssel oder Vertrauen.
  *       conflicts: Personen, bei denen zwei Stände sich widersprachen (es gilt der strengere) → anzeigen.
  *   bk.changed()   nach Änderungen an Vertrauen oder Raum-/Album-Schlüsseln (und nach dem Öffnen): sichert gebremst (höchstens 1× je Minute,
  *                  40× je Tag; nur Gelesenes/Einstellungen höchstens alle 6 Stunden). Ergebnis bzw. { state: 'error', error } an onState.
@@ -81,10 +81,10 @@
     'use strict';
 
     const HEAD = 41, WRAP = 64, PART = 12 + WRAP, BLOCK = 4096, FIXED = HEAD + 2 * PART + 12 + 16;
-    const MAX_BYTES = 262144, LOGN_NEW = 17, LOGN_MAX_OPEN = 18, MIN_PASSWORD = 14, MAX_PASSWORD = 1000;
+    const MAX_BYTES = 2097152, SERVER_OLD = 262144, ROOM = 57344, LOGN_NEW = 17, LOGN_MAX_OPEN = 18, MIN_PASSWORD = 14, MAX_PASSWORD = 1000;
     const MIN_GAP_MS = 60000, DAY_MS = 86400000, AUTO_PER_DAY = 40, RETRY_MS = 5 * 60000, LATER_MS = 3600000;
-    const SOFT_BYTES = 204800, SEEN_STEPS = [500, 100, 0];   // ab hier Komfortdaten kürzen; Merkliste je Kanal
-    const AUTO_GETS = 3, QUIET_MS = 6 * 3600000, PER_MIN = 150;   // Abrufe sind knapp (10/Tag, für das Einspielen) · nur Gelesenes · Gerätelisten je Minute
+    const SEEN_STEPS = [500, 100, 0];   // ab hier Komfortdaten kürzen; Merkliste je Kanal
+    const AUTO_GETS = 3, QUIET_MS = 6 * 3600000, PER_MIN = 150, MANY_MAX = 50;   // Abrufe sind knapp (10/Tag, für das Einspielen) · nur Gelesenes · Gerätelisten je Minute
     const KINDS = { password: 1, code: 2 };
     const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
     const KEY = { dh: { name: 'X25519', use: ['deriveBits'] }, sig: { name: 'Ed25519', use: ['sign'] } };
@@ -103,7 +103,7 @@
         exists: 'In diesem Browser ist schon ein anderes Gerät eingerichtet. Es wird nicht überschrieben.',
         setup: 'In diesem Browser ist noch keine Sicherung eingerichtet.',
         weak: 'Das Passwort ist zu schwach.',
-        size: 'Die Sicherung wäre zu groß (höchstens 256 KB). Verlasse nicht mehr benötigte verschlüsselte Räume oder Alben.',
+        size: 'Die Sicherung wäre zu groß. Verlasse nicht mehr benötigte verschlüsselte Räume oder Alben.',
         conflict: 'Die Sicherung wurde gleichzeitig geändert. Bitte noch einmal versuchen.',
         missing: 'Keine Sicherung gefunden.',
         rate: 'Zu oft. Bitte später noch einmal versuchen.',
@@ -242,9 +242,9 @@
     }
     const unwrap = (part, kw, head, what, extractable) =>
         subtle().unwrapKey('pkcs8', part.data, kw, gcm(part.iv, aadOf(head, what)), { name: KEY[what].name }, extractable, KEY[what].use);
-    async function sealData(kd, head, payload) {
+    async function sealData(kd, head, payload, max) {
         const json = C.utf8(JSON.stringify(payload)), len = Math.max(1, Math.ceil(json.length / BLOCK)) * BLOCK;
-        if (FIXED + len > MAX_BYTES) throw fail('size');
+        if (FIXED + len > max) throw fail('size');
         const plain = new Uint8Array(len).fill(0x20);
         plain.set(json, 0);
         const iv = C.random(12);
@@ -351,8 +351,8 @@
     }
     const coreHash = c => contentHash({ name: c.name, pins: c.pins, kv: Object.fromEntries(Object.entries(c.kv).map(([id, v]) => [id, lasting(id, v)])) });
     /** ab 200 KB Komfortdaten weglassen, nie Schlüssel oder Vertrauen → { content, trimmed } */
-    function trim(content) {
-        const big = c => C.utf8(JSON.stringify(c)).length > SOFT_BYTES, trimmed = [];
+    function trim(content, soft) {
+        const big = c => C.utf8(JSON.stringify(c)).length > soft, trimmed = [];
         let c = content;
         if (!big(c)) return { content: c, trimmed };
         if (stable(c.prefs) !== '{}') { c = Object.assign({}, c, { prefs: {} }); trimmed.push('prefs'); }
@@ -373,6 +373,8 @@
         if (!store || !store.tx || !net || typeof net.call !== 'function') throw fail('args');
         const uid = String(store.uid).toLowerCase(), now = () => (e0.now ? e0.now() : Date.now());
         const gap = e0.minGapMs === undefined ? MIN_GAP_MS : e0.minGapMs;
+        // Obergrenze: das, was die Webseite annimmt (env.maxBytes aus „state“); ohne Angabe die bisherigen 256 KB, nie über MAX_BYTES
+        const cap = Math.min(MAX_BYTES, e0.maxBytes > 0 ? e0.maxBytes : SERVER_OLD), soft = cap - ROOM;
         let timer = null, stopped = false, last = null;   // last = zuletzt gebauter Block (Wiederholung nach verlorener Antwort)
 
         const lock = fn => globalThis.navigator.locks.request('gchat-bak:' + uid, () => Promise.resolve().then(fn).then(v => ({ v }), e => ({ e })))
@@ -425,7 +427,7 @@
             let kv;
             try { kv = await store.exportKv(); } catch (e) { throw ours(e) && e.code === 'damaged' ? fail('local') : e; }
             const prefs = e0.prefs ? await e0.prefs() : {};
-            return trim({ name: String(name || ''), pins: Object.fromEntries(pins.map(x => [x.id, x.value])), kv, prefs: prefs === undefined ? {} : prefs });
+            return trim({ name: String(name || ''), pins: Object.fromEntries(pins.map(x => [x.id, x.value])), kv, prefs: prefs === undefined ? {} : prefs }, soft);
         }
         const payloadOf = (core, device, content, rev) => ({ v: 1, uid, device, ik_dh: core.idDh.pub, ik_sig: core.idSig.pub, name: content.name, rev, at: now(), pins: content.pins, kv: content.kv, prefs: content.prefs });
         const about = (u, p) => ({ device: p.device, created: u.info.created, at: p.at, rev: p.rev, name: String(p.name || ''), kind: u.info.kind, pins: Object.keys(p.pins).length, kv: Object.keys(p.kv).length });
@@ -476,15 +478,38 @@
 
         // ------------------------------------------------------------ Geräte laut Webseite (nur beim Einspielen)
         /** → { person: { gerät: { ik_sig, ik_dh } } }; ohne Antwort der Webseite geht es nicht weiter, unbekannte Personen haben keine Geräte */
+        const devMap = devices => Object.fromEntries((Array.isArray(devices) ? devices : []).filter(d => isObj(d) && typeof d.device === 'string').map(d => [d.device, d]));
+        /** Sammelabfrage, höchstens MANY_MAX Personen je Aufruf. Kennt die Webseite sie nicht (oder fehlt eine Person in der Antwort), bleibt es
+         *  bei Einzelabfragen: nie gilt „nicht geantwortet“ als „hat keine Geräte“ */
+        async function fetchMany(people, o, out) {
+            for (let i = 0; i < people.length; i += MANY_MAX) {
+                if (o.signal && o.signal.aborted) throw fail('aborted');
+                if (o.progress) o.progress(i / people.length, 'devices');
+                const part = people.slice(i, i + MANY_MAX);
+                for (let left = 5; ; left--) {
+                    try {
+                        const r = await call('devices_many', { uids: part });
+                        if (r && isObj(r.items)) for (const id of part) if (own(r.items, id) && Array.isArray(r.items[id])) out[id] = devMap(r.items[id]);
+                        break;
+                    } catch (e) {
+                        if (e.code === 'rate' && left) { await new Promise(r => setTimeout(r, 15000)); continue; }
+                        if (e.retry || (e.status !== 400 && e.status !== 404)) throw e;
+                        return;   // gibt es dort (noch) nicht
+                    }
+                }
+            }
+        }
         async function fetchLists(pins, o) {
-            const people = Object.keys(pins).filter(x => isPin(pins[x]) && Object.keys(pins[x].dev).length), out = {};
+            const all = Object.keys(pins).filter(x => isPin(pins[x]) && Object.keys(pins[x].dev).length), out = {};
+            if (all.length > 1) await fetchMany(all, o, out);
+            const people = all.filter(x => !own(out, x));
             for (let i = 0; i < people.length; i++) {
                 if (o.signal && o.signal.aborted) throw fail('aborted');
                 if (o.progress) o.progress(i / people.length, 'devices');
                 for (let left = 5; ; left--) {
                     try {
                         const r = await call('devices', { uid: people[i] });
-                        out[people[i]] = Object.fromEntries((r && Array.isArray(r.devices) ? r.devices : []).filter(d => isObj(d) && typeof d.device === 'string').map(d => [d.device, d]));
+                        out[people[i]] = devMap(r && r.devices);
                         break;
                     } catch (e) {
                         if (e.code === 'rate' && left) { await new Promise(r => setTimeout(r, 15000)); continue; }
@@ -525,7 +550,7 @@
                 if (hash === b.hash && b.ver > 0 && !o.force && !b.off) return Object.assign({ state: 'current', ver: b.ver }, more);
                 const base = b.off === 'deleted' ? 0 : b.ver, rev = b.rev + 1;
                 let data = last && last.hash === hash && last.base === base && last.head === b.head ? last.data : null;
-                if (!data) data = C.b64(assemble(b, await sealData(b.kd, fromB64(b.head), payloadOf(rec.core, device, content, rev))));
+                if (!data) data = C.b64(assemble(b, await sealData(b.kd, fromB64(b.head), payloadOf(rec.core, device, content, rev), cap)));
                 last = { hash, base, head: b.head, data };
                 // vor dem Senden merken: geht die Antwort verloren, ist dieser Stand als eigener erkennbar
                 if (!(b.known || []).includes(hash)) await update(x => { if (x) x.known = (x.known || []).slice(-3).concat(hash); });
@@ -664,7 +689,7 @@
                     const b0 = (await self()).backup;
                     for (const x of (await mergeIn(payload, b0)).conflicts) conflicts.add(x);
                     const r2 = await self(), { content, trimmed } = await collect(r2.backup.name), rev = Math.max(r2.backup.rev, payload.rev) + 1, hash = await contentHash(content);
-                    const data = C.b64(assemble(mat, await sealData(k.kd, head, payloadOf(r2.core, device, content, rev))));
+                    const data = C.b64(assemble(mat, await sealData(k.kd, head, payloadOf(r2.core, device, content, rev), cap)));
                     await update(x => { x.next = mat; x.known = (x.known || []).slice(-3).concat(hash); });   // falls die Antwort verloren geht
                     let r;
                     try { r = await call('backup_put', { device, data, base: got.ver }); }
