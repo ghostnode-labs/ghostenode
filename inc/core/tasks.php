@@ -188,7 +188,8 @@ function task_run(string $id): string {
             return $n . ' abgelaufene Freigaben aufgeräumt' . ($pp ? ' · ' . $pp . ' weitere Stufe(n) beendet' : '');
         case 'nexuschat':   // 9.9: Chat-Briefkasten – abgelaufene Warte-Einträge, Chiffretexte (30 Tage) und alte Nachrichten
             require_once APP_ROOT . '/inc/modules/chatwait.php';
-            return cw_cron() . ' Einträge entfernt';
+            require_once APP_ROOT . '/inc/modules/gcchat.php';
+            return (cw_cron() + gcc_cron()) . ' Einträge entfernt';
         case 'federation':
             require_once APP_ROOT . '/inc/modules/federation.php';
             return fed_task();
