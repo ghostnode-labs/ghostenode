@@ -6,7 +6,7 @@ Der Server wird über einen Adapter angesprochen (iceglue.IceServer auf dem Serv
   get_channels() → {id: ChannelInfo}           add_channel(name, parent) → id
   set_channel(ChannelInfo)                     get_acl(id) → (acls: [core.Acl], groups: [Name], inherit)
   set_acl(id, acls, groups, inherit)           get_conf(key) → str      set_conf(key, value)
-  get_users() → [core.UserInfo]                kick(session, reason)
+  get_users() → [core.UserInfo]                kick(session, reason)          stop_listening(session) → [Kanal-IDs]
 Nichts wird gelöscht: Kanäle, die die Webseite nicht mehr kennt, werden nur noch für gn_admin geöffnet (gesperrt).
 """
 import logging
@@ -46,6 +46,8 @@ class Reconciler:
         mapping, used, report, require = {}, set(), [], {}
         groups = set(['gn_user', 'gn_admin', 'gn_mod'])
         groups.update(g for g in (data.get('groups') or {}) if isinstance(g, str) and core.tk.GROUP_RX.match(g))
+        for u in data.get('users') or []:                       # auch Gruppen, deren Kanal erst beim nächsten Abgleich kommt
+            groups.update(core.tk.clean_groups(u.get('groups')) if isinstance(u, dict) else ())
 
         def depth(c, n=0):
             p = byid.get(c.get('parent') or 0)
@@ -114,7 +116,8 @@ class Reconciler:
         if root_groups is None:
             want_groups = list(cur_groups)                       # vorhandene Gruppen des Kanals behalten
         else:
-            want_groups = sorted(set(cur_groups) | set(root_groups))   # Wurzel: alle gn_-Gruppen anlegen (Authenticator füllt sie je Sitzung)
+            # Wurzel: alle gn_-Gruppen anlegen (Authenticator füllt sie je Sitzung). Gruppen vergangener Events fallen weg, sonst kämen mit jedem Event welche dazu
+            want_groups = sorted({g for g in cur_groups if not g.startswith(core.EVENT_GROUP)} | set(root_groups))
         if not inherit and _norm_acl(cur_acls) == _norm_acl(acls) and set(cur_groups) == set(want_groups):
             return False
         self.s.set_acl(cid, acls, want_groups, False)
@@ -150,6 +153,13 @@ class Reconciler:
                     log.info('Sitzung %d (Mumble-ID %d) getrennt: %s', u.session, u.userid, why)
                 except Exception as e:   # Sitzung schon weg o. Ä.
                     log.warning('Sitzung %d ließ sich nicht trennen (%s)', u.session, type(e).__name__)
+                continue
+            try:
+                heard = self.s.stop_listening(u.session)
+                if heard:
+                    log.info('Sitzung %d: Mithören in %d Kanälen beendet', u.session, len(heard))
+            except Exception as e:       # Sitzung schon weg o. Ä. – die Prüfung der übrigen läuft weiter
+                log.warning('Sitzung %d: Mithören nicht prüfbar (%s)', u.session, type(e).__name__)
         return kicked
 
     def run(self, data, website=None):

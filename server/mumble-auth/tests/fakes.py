@@ -25,6 +25,7 @@ class FakeServer:
         self.conf = {'welcometext': 'alt', 'bandwidth': '72000', 'users': '100'}
         self.users = []
         self.kicked = []
+        self.listening = {}            # Sitzung → Kanäle, die sie von außen mithört
         self.calls = []
         self._next = 1
 
@@ -64,6 +65,9 @@ class FakeServer:
     def kick(self, session, reason):
         self.kicked.append((session, reason))
         self.users = [u for u in self.users if u.session != session]
+
+    def stop_listening(self, session):
+        return self.listening.pop(session, [])
 
 
 class FakeSite:

@@ -40,10 +40,12 @@ P_RESETUSERCONTENT = 0x100000
 P_ALL = (P_WRITE | P_TRAVERSE | P_ENTER | P_SPEAK | P_MUTEDEAFEN | P_MOVE | P_MAKECHANNEL | P_LINKCHANNEL | P_WHISPER
          | P_TEXTMESSAGE | P_MAKETEMPCHANNEL | P_LISTEN | P_KICK | P_BAN | P_REGISTER | P_SELFREGISTER | P_RESETUSERCONTENT)
 
-P_SEE = P_TRAVERSE | P_ENTER | P_LISTEN
+# Bewusst ohne P_LISTEN: „Kanal mithören“ (ab 1.4) prüft murmur nur beim Anmelden des Mithörers, danach nie wieder – es übersteht den Verlust der
+# Rechte, die Wiederverwendung eines Raums und sogar das Neuverbinden (Test 1.5.517). Mithören gibt es deshalb für niemanden (siehe reconcile.sessions).
+P_SEE = P_TRAVERSE | P_ENTER
 P_TALK = P_SPEAK | P_WHISPER | P_TEXTMESSAGE
 P_MOD = P_MUTEDEAFEN | P_MOVE | P_KICK
-P_REQUIRE_DENY = P_SEE | P_TALK | P_MOVE        # wer die Pflicht-Gruppe (gn_v18) nicht hat: weder rein noch reden noch hineinziehen
+P_REQUIRE_DENY = P_SEE | P_LISTEN | P_TALK | P_MOVE        # wer die Pflicht-Gruppe (gn_v18) nicht hat: weder rein noch reden noch hineinziehen
 
 # Eine ACL-Zeile (wie MumbleServer.ACL ohne „inherited“; userid immer -1 = Gruppen-Eintrag)
 Acl = namedtuple('Acl', 'apply_here apply_subs group allow deny')
