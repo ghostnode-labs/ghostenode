@@ -81,13 +81,13 @@ grep -q -- 'gn_libexec_install ghostnode-backup.sh .*' "$RSRC" && grep -qE -- '^
 R=$(newroot); mkbackup "$R" 1 sqlite
 rc=$(runbk "$R"); A=$(arch "$R")
 t $(( rc == 0 )) "Export ok: Code 0 (ist $rc: $(tail -n 3 "$R/out" | tr '\n' ' '))"
-[ -n "$A" ] && tar -tf "$A" | grep -qx './datenbank-sqlite/webseite/db/site_0123456789abcdef01234567.sqlite' && tar -tf "$A" | grep -qx './datenbank-sqlite/webseite/LIESMICH.txt'
+[ -n "$A" ] && grep -qx './datenbank-sqlite/webseite/db/site_0123456789abcdef01234567.sqlite' <<<"$(tar -tf "$A")" && grep -qx './datenbank-sqlite/webseite/LIESMICH.txt' <<<"$(tar -tf "$A")"
 t $(( $? == 0 )) "Export ok: datenbank-sqlite/webseite/ im Archiv"
 [ -n "$A" ] && tar -xOf "$A" ./datenbank-sqlite/webseite/db/site_0123456789abcdef01234567.sqlite | grep -qx 'SQLite-Daten'; t $(( $? == 0 )) "Export ok: Inhalt unverändert im Archiv"
-[ -n "$A" ] && tar -tf "$A" | grep -qx './webseite-data.tar.gz' && tar -tf "$A" | grep -qx './einstellungen.tar.gz'; t $(( $? == 0 )) "Export ok: übrige Teile wie bisher"
-[ -n "$A" ] && ! tar -tf "$A" | grep -q 'sqlite.log'; t $(( $? == 0 )) "Export ok: kein Protokoll der Kopie im Archiv"
+[ -n "$A" ] && grep -qx './webseite-data.tar.gz' <<<"$(tar -tf "$A")" && grep -qx './einstellungen.tar.gz' <<<"$(tar -tf "$A")"; t $(( $? == 0 )) "Export ok: übrige Teile wie bisher"
+[ -n "$A" ] && ! grep -q 'sqlite.log' <<<"$(tar -tf "$A")"; t $(( $? == 0 )) "Export ok: kein Protokoll der Kopie im Archiv"
 [ -n "$A" ] && tar -xOf "$A" ./webseite-data.tar.gz | tar -tzf - | grep -qx 'data/x' && ! tar -xOf "$A" ./webseite-data.tar.gz | tar -tzf - | grep -q '^data/cache'; t $(( $? == 0 )) "Export ok: data/cache (nur Zwischenspeicher) nicht in webseite-data, data/ sonst schon"
-[ -n "$A" ] && ! tar -tf "$A" | grep -q 'tar.err'; t $(( $? == 0 )) "Export ok: kein tar-Fehlerprotokoll im Archiv"
+[ -n "$A" ] && ! grep -q 'tar.err' <<<"$(tar -tf "$A")"; t $(( $? == 0 )) "Export ok: kein tar-Fehlerprotokoll im Archiv"
 grep -q '^SQLite-Kopie der Webseite: ok (Fertig: 7 SQLite-Dateien' "$R/out"; t $(( $? == 0 )) "Export ok: gemeldet mit Zusammenfassung"
 [ "$(cat "$T/up.args" 2>/dev/null)" = "--auto 0" ]; t $(( $? == 0 )) "Export ok: Cloud-Kopie mit Code 0"
 grep -qx "runuser -u gnweb -- php $R/www site/tools/db.php export-sqlite $R/bk-arbeit/\.arbeit\.[A-Za-z0-9]*/webseite" "$T/calls.log"
@@ -103,7 +103,7 @@ mk_old() { printf '[client]\nhost=alt.example\n' > "$1/etc/ghostnode/old-db.cnf"
 mk_old "$R"   # alte Zugangsdatei liegt noch herum → wird nie benutzt
 rc=$(runbk "$R"); A=$(arch "$R")
 t $(( rc == 0 )) "MariaDB: Code 0 (ist $rc: $(tail -n 3 "$R/out" | tr '\n' ' '))"
-[ -n "$A" ] && tar -tf "$A" | grep -qx './datenbank.sql.gz' && tar -tf "$A" | grep -qx './datenbank-sqlite/webseite/db/site_0123456789abcdef01234567.sqlite'
+[ -n "$A" ] && grep -qx './datenbank.sql.gz' <<<"$(tar -tf "$A")" && grep -qx './datenbank-sqlite/webseite/db/site_0123456789abcdef01234567.sqlite' <<<"$(tar -tf "$A")"
 t $(( $? == 0 )) "MariaDB: Dump (datenbank.sql.gz) bleibt, SQLite-Kopie zusätzlich"
 grep -q '^mysqldump ' "$T/calls.log" && ! grep -q '^mysql ' "$T/calls.log" && ! grep -q 'old-db' "$T/calls.log"; t $(( $? == 0 )) "MariaDB: old-db.cnf/mysql nicht benutzt (kein Spiegel)"
 
@@ -112,8 +112,8 @@ for mode in fail leer; do
     R=$(newroot); mkbackup "$R" 1 sqlite
     rc=$(runbk "$R" "$mode"); A=$(arch "$R")
     t $(( rc == 3 )) "Export $mode: Code 3 (ist $rc: $(tail -n 3 "$R/out" | tr '\n' ' '))"
-    [ -n "$A" ] && tar -tf "$A" | grep -qx './einstellungen.tar.gz' && tar -tf "$A" | grep -qx './webseite-data.tar.gz'; t $(( $? == 0 )) "Export $mode: Archiv trotzdem gespeichert"
-    [ -n "$A" ] && ! tar -tf "$A" | grep -q 'datenbank-sqlite'; t $(( $? == 0 )) "Export $mode: keine halbe Kopie im Archiv"
+    [ -n "$A" ] && grep -qx './einstellungen.tar.gz' <<<"$(tar -tf "$A")" && grep -qx './webseite-data.tar.gz' <<<"$(tar -tf "$A")"; t $(( $? == 0 )) "Export $mode: Archiv trotzdem gespeichert"
+    [ -n "$A" ] && ! grep -q 'datenbank-sqlite' <<<"$(tar -tf "$A")"; t $(( $? == 0 )) "Export $mode: keine halbe Kopie im Archiv"
     grep -q '^SQLite-Kopie der Webseiten-Datenbank fehlgeschlagen' "$R/out" && ! grep -q 'SQLite-Kopie der Webseite: ok' "$R/out"; t $(( $? == 0 )) "Export $mode: laut gemeldet"
     [ "$(cat "$T/up.args" 2>/dev/null)" = "--auto 3" ]; t $(( $? == 0 )) "Export $mode: Cloud-Kopie mit Code 3 (Backup-Code bleibt 3)"
     [ -z "$(ls -A "$R/tmp")" ]; t $(( $? == 0 )) "Export $mode: Arbeitsordner aufgeräumt"
@@ -196,7 +196,7 @@ rc=$(runbk "$R"); t $(( rc == 0 )) "Hook ohne Fehler: Code 0 (ist $rc: $(tail -n
 printf '{ false; } || { echo "Test-Backup fehlgeschlagen" >&2; TST_BACKUP_FEHLER=1; }\n' > "$R/etc/ghostnode/backup.d/b-kaputt.sh"; chmod 0640 "$R/etc/ghostnode/backup.d/b-kaputt.sh"
 rm -f "$R"/bk/ghostnode-*; rc=$(runbk "$R"); A=$(arch "$R")
 t $(( rc == 4 )) "Hook mit Fehler: Code 4 (ist $rc)"
-[ -n "$A" ] && tar -tf "$A" | grep -qx './teil-ok.txt' && grep -q 'unvollständig – Teil-Backup fehlgeschlagen: TST_BACKUP_FEHLER' "$R/out"; t $(( $? == 0 )) "Hook mit Fehler: Archiv gespeichert, Fehler mit Namen gemeldet"
+[ -n "$A" ] && grep -qx './teil-ok.txt' <<<"$(tar -tf "$A")" && grep -q 'unvollständig – Teil-Backup fehlgeschlagen: TST_BACKUP_FEHLER' "$R/out"; t $(( $? == 0 )) "Hook mit Fehler: Archiv gespeichert, Fehler mit Namen gemeldet"
 [ "$(cat "$T/up.args" 2>/dev/null)" = "--auto 4" ]; t $(( $? == 0 )) "Hook mit Fehler: Cloud-Kopie bekommt Code 4"
 printf 'TST_BACKUP_FEHLER=0\n' > "$R/etc/ghostnode/backup.d/b-kaputt.sh"; rc=$(runbk "$R"); t $(( rc == 0 )) "Variable = 0 gilt nicht als Fehler (ist $rc)"
 
