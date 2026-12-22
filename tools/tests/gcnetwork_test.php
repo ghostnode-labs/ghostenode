@@ -171,7 +171,12 @@ $club('q5', 'Offener Kreis', ['descr' => 'Selbsthilfe bei Depression']); $club('
 $club('ohnemich', 'Ohne mich', [], [$a, $b]);
 $r = $get();
 t($r['clubs'] === [['name' => 'Tanzabend', 'members' => [$pub($a), $pub($b)]]], 'nur der gelistete, jugendfreie, unkritische Club mit mir; C ohne net_on fehlt' . ' ' . json_encode($r['clubs'], JSON_UNESCAPED_UNICODE));
-foreach (['Transport & Logistik', 'Bike-Freunde', 'Christophs Bude', 'Gayer Weg'] as $ok) t(!gnet_sensitive(['name' => $ok, 'slug' => 'x', 'descr' => '', 'safe_space' => 0]), 'kein Fehlalarm: ' . $ok);
+foreach (['Transport & Logistik', 'Bike-Freunde', 'Christophs Bude', 'Christmas Party', 'Rainbow Six', 'Club sucht Mitglieder', 'Psytrance Nacht'] as $ok) t(!gq_club_sensitive(['name' => $ok, 'slug' => 'x', 'descr' => 'Keine Politik bitte', 'safe_space' => 0]), 'kein Fehlalarm: ' . $ok);
+foreach (['CSD Orga', 'Bi & Friends', 'Trans* Treff', 'Aromantisch', 'Inter* Runde', 'Regenbogen', 'Rainbow Room', 'Mental-Health Talk', 'Psychose-Austausch', 'Neurodivers', 'Bibelkreis', 'Kirchenchor', "kaputt \xff"] as $bad) t(gq_club_sensitive(['name' => $bad, 'slug' => 'x', 'descr' => '', 'safe_space' => 0]), 'sensibel: ' . mb_scrub($bad));
+t(gq_club_sensitive(['name' => 'Kreis', 'slug' => 'pride-fans', 'descr' => '', 'safe_space' => 0]) && !gq_loggable(['nolog' => 0, 'pride' => 0, 'safe_space' => 0, 'adult' => 0, 'listed' => 1, 'title' => 'Abend', 'descr' => '', 'club_name' => 'Kreis', 'club_slug' => 'pride-fans', 'club_descr' => '']), 'eine Erkennung für Netz und Log, auch über die Adresse');
+cl_db()->prepare("INSERT INTO club_events (club_id, title, starts, ends, created_by, created, nolog) VALUES (?, 'x', 1, 2, ?, 1, 1)")->execute([$good, $me['id']]);
+t($get()['clubs'] === [], 'Club mit dauerhaft gesperrtem Event (nolog) bleibt weg');
+$sql('DELETE FROM club_events WHERE club_id = ?', [$good]);
 cl_db()->prepare("UPDATE club_members SET status = 'pending' WHERE club_id = ? AND vrc_id = ?")->execute([$good, $b['id']]);
 t($get()['clubs'] === [['name' => 'Tanzabend', 'members' => [$pub($a)]]], 'nur aktive Mitglieder');
 cl_db()->prepare("UPDATE club_members SET status = 'banned' WHERE club_id = ? AND vrc_id = ?")->execute([$good, $me['id']]);

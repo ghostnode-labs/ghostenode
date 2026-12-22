@@ -9,7 +9,7 @@
  *  - Knoten: meine Freunde ohne Blockierte (beide Richtungen), Gesperrte und deaktivierte Konten; höchstens GN_MAX.
  *  - Kante B–C: nur bei gegenseitigem Folgen, net_on (gcprivacy.php) bei B UND C und ohne Blockierung zwischen den beiden.
  *  - Club-Gruppen: nur Clubs, in denen ich und die Person aktiv Mitglied sind, nur Personen mit net_on; nie 18+, nie nicht gelistet, nie mit
- *    queerem oder anderem sensiblen Bezug (Art. 9 DSGVO, gnet_sensitive).
+ *    queerem oder anderem sensiblen Bezug (Art. 9 DSGVO; eine Erkennung für alles: gq_club_sensitive und der Merker nolog in gcqueer.php).
  *  - Die Antwort sagt nichts darüber, wer net_on aus hat (keine Zahl verborgener Einträge).
  *  - Fail closed: Lässt sich eine Sperre oder Blockierung nicht prüfen, gibt es einen Fehler statt eines Netzes.
  * Abfragen sind gebündelt (ihre Zahl wächst nicht mit der Zahl der Freunde, nur je 500 Kennungen eine Runde). Bremse: GC_RATE (10/min).
@@ -19,10 +19,6 @@ require_once __DIR__ . '/gcprivacy.php';
 require_once __DIR__ . '/gchooks.php';
 
 const GN_MAX = 200;
-/** Clubs, deren Name, Adresse oder Beschreibung darauf passt, bilden nie eine Gruppe (lieber eine Gruppe zu wenig als eine Angabe zu viel). */
-const GN_SENSITIVE_RE = '/queer|lgbt|lsbt|schwul|lesb|\bgay\b|\bbi\b|bisex|pansex|asex|aromant|\btrans\b|trans[\s\-*]?(gender|ident|sex|mann|frau|person)|non[\s\-]?binar|non[\s\-]?binär|nichtbinär|\benby\b|\binter\*|intersex|\bpride\b|regenbogen|rainbow|🏳️‍🌈|🏳️‍⚧️'
-    . '|selbsthilfe|therap|depress|psych|autis|\badhs\b|neurodiver|sucht|mental\s?health|\bhiv\b|behinder|disabilit'
-    . '|\bchrist(en|lich|ian|ians|ianity)?\b|kirche|church|muslim|islam|jüdisch|jewish|buddhis|\bpartei\b|politi|gewerkschaft/iu';
 
 /** Ergebnis einer Abfrage mit „(?)“-Listen (je Platzhalter eine Liste), in Teilen zu 500 */
 function gnet_in(PDO $db, string $sql, array $ids, array $pre = []): array {
@@ -120,14 +116,10 @@ function gnet_hidden(array $ids): array {
     return $out;
 }
 
-/** Hat der Club einen Bezug, der besondere Daten (Art. 9 DSGVO) verraten könnte? $c = Zeile aus clubs */
-function gnet_sensitive(array $c): bool {
-    return !empty($c['safe_space']) || preg_match(GN_SENSITIVE_RE, $c['name'] . "\n" . str_replace('-', ' ', (string)$c['slug']) . "\n" . $c['descr']) !== 0;   // Fehler (false) zählt als sensibel
-}
-
 /**
  * Gemeinsame Clubs: [[name, members => [Kennung, …]], …] für die Personen in $on (alle mit net_on).
- * Nur aktive, gelistete, jugendfreie Clubs ohne sensiblen Bezug, in denen $me selbst aktiv ist.
+ * Nur aktive, gelistete, jugendfreie Clubs ohne sensiblen Bezug, in denen $me selbst aktiv ist. Ein Pride-Event oder ein dauerhaft gesperrtes
+ * Event (club_events.nolog: war einmal sensibel, 18+ oder nicht gelistet) genügt, damit der Club wegbleibt.
  */
 function gnet_clubs(string $me, array $on): array {
     if (!$on) return [];
@@ -135,10 +127,10 @@ function gnet_clubs(string $me, array $on): array {
     $db = cl_db();
     $st = $db->prepare("SELECT c.id, c.name, c.slug, c.descr, c.safe_space FROM club_members mine JOIN clubs c ON c.id = mine.club_id
         WHERE mine.vrc_id = ? AND mine.status = 'active' AND c.status = 'active' AND c.listed = 1 AND c.adult = 0 AND c.safe_space = 0
-        AND NOT EXISTS (SELECT 1 FROM club_events e WHERE e.club_id = c.id AND e.pride = 1) ORDER BY c.name, c.id");
+        AND NOT EXISTS (SELECT 1 FROM club_events e WHERE e.club_id = c.id AND (e.pride = 1 OR e.nolog = 1)) ORDER BY c.name, c.id");
     $st->execute([$me]);
     $clubs = [];
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $c) if (!gnet_sensitive($c)) $clubs[(int)$c['id']] = ['name' => (string)$c['name'], 'members' => []];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $c) if (!gq_club_sensitive($c)) $clubs[(int)$c['id']] = ['name' => (string)$c['name'], 'members' => []];
     if (!$clubs) return [];
     foreach (gnet_in($db, "SELECT club_id, vrc_id FROM club_members WHERE status = 'active' AND club_id IN (" . implode(', ', array_keys($clubs)) . ') AND vrc_id IN (?)', $on) as [$c, $v]) {
         $clubs[(int)$c]['members'][] = strtolower((string)$v);

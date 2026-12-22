@@ -53,23 +53,31 @@ function gq_schema(): void {
     set_setting('gcq_schema', '2');
 }
 
-// ---------------------------------------------------------------- Sensible Events nie in Logs anderer Personen (Art. 9 DSGVO)
+// ---------------------------------------------------------------- Sensible Events und Clubs: nie im Freundes-Log, nie im Gemeinsamen Netzwerk (Art. 9 DSGVO)
 
 /**
- * Hinweise auf sensible Themen in Event-Titel/-Text und Club-Name/-Text: zweites Netz neben den Merkmalen „Safe Space“ und „Pride“, weil Clubs sie
- * vergessen können. Lieber ein Eintrag zu wenig. Erkennt nicht alles – entscheidend bleibt das Merkmal.
+ * Hinweise auf sensible Themen in Event-Titel/-Text und Club-Name/-Adresse/-Text: zweites Netz neben den Merkmalen „Safe Space“ und „Pride“, weil
+ * Clubs sie vergessen können. Lieber ein Eintrag zu wenig. Erkennt nicht alles – entscheidend bleibt das Merkmal. Einzige Wortliste der Community.
+ * „Politik“ fehlt bewusst: „Keine Politik“ steht in vielen Club-Texten.
  */
-const GQ_SENSITIVE = '~queer|lgbt|lsbt|pride|\bcsd\b|\bgay|schwul|lesb|sapphic|bisex|pansex|asexu|\btrans\b|trans[ *_-]?(gender|ident|sex|frau|mann|mädchen|masc|fem)|\benby\b|non[ -]?bin|nicht[ -]?bin|coming[ -]?out'
-    . '|selbsthilfe|self[ -]?help|therap|depress|sui[zc]id|psychisch|mental health|\bhiv\b|autis|\badh[sd]\b|addict|\bsucht(hilfe|beratung|kranke)|traumati|essstörung'
-    . '|gottesdienst|\bgebet|bibel|islam|muslim|moschee|christlich|jüdisch|jewish|gewerkschaft|[\x{1F3F3}\x{1F308}\x{26A7}]~iu';
+const GQ_SENSITIVE = '~queer|lgbt|lsbt|pride|\bcsd\b|\bgay|schwul|lesb|sapphic|\bbi\b|bisex|pansex|asexu|aromant|intersex|\binter\*|\btrans\b|trans[ *_-]?(gender|ident|sex|frau|mann|mädchen|masc|fem|person)|\benby\b|non[ -]?bin|nicht[ -]?bin|coming[ -]?out|regenbogen|rainbow(?! ?six)'
+    . '|selbsthilfe|self[ -]?help|therap|depress|sui[zc]id|psychi|psychos|mental[ -]?health|neurodiver|behinder|disabilit|\bhiv\b|autis|\badh[sd]\b|addict|\bsucht(hilfe|beratung|kranke)|traumati|essstörung'
+    . '|gottesdienst|\bgebet|bibel|islam|muslim|moschee|\bchrist(en|lich|ian|ians|ianity)|kirche|church|jüdisch|jewish|synagog|buddhis|\bpartei\b|gewerkschaft|[\x{1F3F3}\x{1F308}\x{26A7}]~iu';
 
+/** Weist einer der Texte auf ein sensibles Thema hin? Nicht prüfbar (z. B. kaputtes UTF-8) → ja */
+function gq_sensitive_text(string ...$t): bool { return preg_match(GQ_SENSITIVE, implode("\n", $t)) !== 0; }
+/** Club mit sensiblem Bezug? $c = name, slug (Bindestriche zählen als Leerzeichen), descr, safe_space */
+function gq_club_sensitive(array $c): bool {
+    return !empty($c['safe_space']) || gq_sensitive_text((string)$c['name'], str_replace('-', ' ', (string)$c['slug']), (string)$c['descr']);
+}
 /** Darf dieses Event in ein Log? $e = Event mit club_name, club_descr, safe_space, adult, listed (GQ_LOG_COLS). Text nicht prüfbar → nein */
 function gq_loggable(array $e): bool {
     return empty($e['nolog']) && empty($e['pride']) && empty($e['safe_space']) && empty($e['adult']) && !empty($e['listed'])
-        && preg_match(GQ_SENSITIVE, implode("\n", [$e['title'], $e['descr'], $e['club_name'], $e['club_descr']])) === 0;
+        && !gq_sensitive_text((string)$e['title'], (string)$e['descr'])
+        && !gq_club_sensitive(['name' => $e['club_name'], 'slug' => $e['club_slug'] ?? '', 'descr' => $e['club_descr'], 'safe_space' => $e['safe_space']]);
 }
 /** Auswahl für gq_loggable(); $e und $c sind die Aliase in „FROM club_events e JOIN clubs c“ */
-const GQ_LOG_COLS = 'e.id, e.title, e.descr, e.ends, e.pride, e.nolog, c.name AS club_name, c.descr AS club_descr, c.safe_space, c.adult, c.listed';
+const GQ_LOG_COLS = 'e.id, e.title, e.descr, e.ends, e.pride, e.nolog, c.name AS club_name, c.slug AS club_slug, c.descr AS club_descr, c.safe_space, c.adult, c.listed';
 /**
  * Merkt dauerhaft (club_events.nolog), welche Events eines Clubs nie in ein Log dürfen. clubs.php ruft das VOR und NACH jeder Änderung an Club oder
  * Event auf – so bleibt ein Event gesperrt, auch wenn „Safe Space“, „Pride“, 18+ oder ein eindeutiger Titel später verschwindet.
