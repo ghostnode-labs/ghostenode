@@ -606,7 +606,7 @@ function inbox_push(int $uid, array $m, int $now): void {
         require_once APP_ROOT . '/inc/core/webpush.php';
         if (!webpush_list($uid)) return;
         set_setting('inbox_push_' . $uid, (string)$now);
-        webpush_send_user($uid, ['title' => 'Neue Nachricht im Postfach', 'body' => mb_substr(($m['from_name'] !== '' ? $m['from_name'] : ($m['from_addr'] ?: 'Dienst')) . ': ' . $m['subject'], 0, 120), 'tag' => 'postfach', 'url' => 'postfach.php']);
+        webpush_send_user($uid, ['title' => '📬 Neue Nachricht im Postfach', 'body' => mb_substr(($m['from_name'] !== '' ? $m['from_name'] : ($m['from_addr'] ?: 'Dienst')) . ': ' . $m['subject'], 0, 120), 'tag' => 'postfach', 'url' => 'postfach.php']);
     } catch (Throwable $e) { /* Push ist optional */ }
 }
 

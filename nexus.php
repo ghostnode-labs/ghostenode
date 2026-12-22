@@ -542,7 +542,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($act === 'push_sub') webpush_save($uid, (array)json_decode((string)($_POST['sub'] ?? ''), true), (string)($_POST['ua'] ?? ''));
                     if ($act === 'push_unsub') webpush_delete($uid, (string)($_POST['endpoint'] ?? ''), (int)($_POST['id'] ?? 0));
                     if ($act === 'push_prefs') nx_push_save_prefs($uid, $_POST);
-                    $sent = $act === 'push_test' ? webpush_send_user($uid, ['title' => 'VRC Nexus', 'body' => 'Push funktioniert! So sehen Meldungen über Freunde, Einladungen und Events aus.', 'tag' => 'test', 'url' => 'nexus.php']) : null;
+                    $sent = $act === 'push_test' ? webpush_send_user($uid, ['title' => '🔔 VRC Nexus', 'body' => 'Push funktioniert! So sehen Meldungen über Freunde, Einladungen und Events aus.', 'tag' => 'test', 'url' => 'nexus.php']) : null;
                     require_once __DIR__ . '/inc/core/tasks.php';
                     $tc = task_conf('vrcpush');
                     $out = ['key' => webpush_public_key(), 'subs' => webpush_list($uid), 'prefs' => nx_push_prefs($uid), 'task_on' => $tc['on'], 'task_last' => $tc['last'], 'tasks_mode' => tasks_mode(), 'is_admin' => can('admin.access')];
@@ -820,7 +820,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $g = vrc_call($acc, 'GET', '/groups/' . rawurlencode($valid($id, 'grp')));
                     $url = 'https://vrc.group/' . rawurlencode((string)($g['shortCode'] ?? '') . '.' . (string)($g['discriminator'] ?? ''));
                     botlink_send(['content' => mb_substr(trim((string)($in['text'] ?? '')), 0, 500), 'embeds' => [array_filter([
-                        'title' => ($g['name'] ?? 'Gruppe'), 'url' => !empty($g['shortCode']) ? $url : 'https://vrchat.com/home/group/' . rawurlencode($g['id']),
+                        'title' => '👥 ' . ($g['name'] ?? 'Gruppe'), 'url' => !empty($g['shortCode']) ? $url : 'https://vrchat.com/home/group/' . rawurlencode($g['id']),
                         'description' => mb_substr((string)($g['description'] ?? ''), 0, 600), 'color' => 0xf3c262,
                         'thumbnail' => !empty($g['iconUrl']) ? ['url' => $g['iconUrl']] : null, 'image' => !empty($g['bannerUrl']) ? ['url' => $g['bannerUrl']] : null,
                         'fields' => [['name' => 'Mitglieder', 'value' => (string)(int)($g['memberCount'] ?? 0), 'inline' => true], ['name' => 'Beitritt', 'value' => (string)($g['joinState'] ?? '–'), 'inline' => true]],
@@ -837,7 +837,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $w = vrc_worlds([$m[1]])[$m[1]] ?? ['name' => 'Welt', 'thumb' => ''];
                     $link = 'https://vrchat.com/home/launch?worldId=' . rawurlencode($m[1]) . '&instanceId=' . rawurlencode($m[2]);
                     botlink_send(['content' => mb_substr(trim((string)($in['text'] ?? '')), 0, 500), 'embeds' => [[
-                        'title' => $w['name'], 'url' => $link, 'description' => $l['access'] . ' · Region ' . $l['region'] . "\n[▶ Beitreten](" . $link . ')',
+                        'title' => '🥽 ' . $w['name'], 'url' => $link, 'description' => $l['access'] . ' · Region ' . $l['region'] . "\n[▶ Beitreten](" . $link . ')',
                         'color' => 0x38d5e6, 'thumbnail' => $w['thumb'] ? ['url' => $w['thumb']] : null, 'footer' => ['text' => 'geteilt von ' . $acc['display_name'] . ' über VRC Nexus']]]]);
                     audit('Instanz in Discord geteilt', $w['name']);
                     $out = ['msg' => 'In Discord geteilt.'];

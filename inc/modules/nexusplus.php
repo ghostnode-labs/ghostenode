@@ -296,7 +296,7 @@ function nxp_push_extra(int $uid, string $vrc_id, array $p, int $now): array {
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $e) {
             if (in_array((int)$e['id'], $done, true) || ((int)$e['adult'] && !$adult)) continue;
             $done[] = (int)$e['id'];
-            $msgs[] = ['title' => $e['title'], 'body' => 'beginnt um ' . date('H:i', (int)$e['starts']) . ' · ' . $e['club'] . ($e['place'] !== '' ? ' · ' . mb_substr((string)$e['place'], 0, 60) : ''), 'tag' => 'club-ev-' . $e['id'], 'url' => 'nexus.php'];
+            $msgs[] = ['title' => '🏠 ' . $e['title'], 'body' => 'beginnt um ' . date('H:i', (int)$e['starts']) . ' · ' . $e['club'] . ($e['place'] !== '' ? ' · ' . mb_substr((string)$e['place'], 0, 60) : ''), 'tag' => 'club-ev-' . $e['id'], 'url' => 'nexus.php'];
         }
         set_setting('push_cle_' . $uid, json_encode(array_slice($done, -200)));
     }
@@ -309,7 +309,7 @@ function nxp_push_extra(int $uid, string $vrc_id, array $p, int $now): array {
             $k = md5($d['kind'] . '|' . $d['name']);
             $now_low[$k] = 1;
             if (!empty($warned[$k])) continue;   // je Gerät nur einmal, bis es wieder geladen wurde
-            $msgs[] = ['title' => 'Akku schwach: ' . $d['name'], 'body' => 'Noch ' . (int)$d['battery'] . ' % – bald laden.', 'tag' => 'batt-' . $k, 'url' => 'nexus.php'];
+            $msgs[] = ['title' => '🔋 Akku schwach: ' . $d['name'], 'body' => 'Noch ' . (int)$d['battery'] . ' % – bald laden.', 'tag' => 'batt-' . $k, 'url' => 'nexus.php'];
         }
         set_setting('push_batt_' . $uid, json_encode($now_low));
     }
