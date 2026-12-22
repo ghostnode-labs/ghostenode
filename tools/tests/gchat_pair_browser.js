@@ -349,6 +349,25 @@ async function fakeServer() {
             assert.deepStrictEqual([catApp.trust.pin(cat.vrc, id).st, catApp.trust.pin(cat.vrc, id).how], ['no', 'rev']);
             await one.ctx.close(); await two.ctx.close();
         });
+        await t('Widerruf in beide Richtungen sichtbar: Kontakt im Browser sieht Zeile und „nicht mehr verglichen“; App-Entfernen kommt an', async () => {
+            const bobWeb = await tab(bob), catApp = appClient(cat), cat2 = appClient(cat), C = cat.vrc;
+            await catApp.device();
+            await bobWeb.run(async () => { await chat.setup(); });
+            await cat2.device();
+            await catApp.ownDevices(); await cat2.ownDevices();
+            const one = (await catApp.device()).id, two = (await cat2.device()).id;
+            catApp.decide(C, two, true); cat2.decide(C, one, true);
+            await bobWeb.run(async u => { const s = await chat.safety(u); await chat.verify(u, true, s.shown); }, C);
+            await catApp.send(B, 'vor dem Entfernen'); await bobWeb.run(async () => { await chat.poll(); });
+            await catApp.action('chat_device_remove', { device: two });
+            await catApp.revTick();
+            await bobWeb.run(async () => { await chat.poll(); });
+            const x = await bobWeb.run(async u => ({ s: await chat.safety(u), lines: (await chat.history(u)).filter(m => m.kind === 'rev').map(m => m.text), pin: await store.get('pin', u) }), C);
+            assert.deepStrictEqual([x.lines, x.s.verified, x.s.changed, x.s.why, x.pin.verified, x.pin.dev[two].st], [['Diese Person hat ein Gerät entfernt – neue Sicherheitsnummer.'], false, true, 'rev', true, 'no']);
+            const again = await bobWeb.run(async u => { const s = await chat.safety(u); await chat.verify(u, true, s.shown); return chat.safety(u); }, C);
+            assert.deepStrictEqual([again.verified, again.changed], [true, false]);
+            await bobWeb.ctx.close();
+        });
         await t('App wurde anderswo entfernt (410): Meldung, Schlüssel verworfen, Verlauf bleibt, neu nur auf Klick', async () => {
             app2 = appClient(ann);
             await app2.device();

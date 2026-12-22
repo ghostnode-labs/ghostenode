@@ -28,6 +28,8 @@
  *   chat.e2e                           → GcE2EBridge.create(chat.e2e, net)
  *
  * Verlauf (Ablage „msg“): { id, me, text, at, reply?, img?, voice?, hr?, reacts?: { emoji: ['me'|'them'] }, edited?, deleted?, read? } bzw.
+ *   Entfernte Geräte („devrev“): Zeile { sys, kind: 'rev', from, text } (Kontakt: in seiner Unterhaltung, eigene: 'system'), onChange('devices');
+ *   beim Kontakt liefert safety() verified = false, changed = true, why = 'rev', bis die Nummer neu verglichen ist.
  *   unsent: true = lag (für mindestens ein Gerät) noch im Ausgang, als dieses Gerät entfernt wurde: vielleicht nicht angekommen. Hinweiszeile { id, sys: true, text, at, n?, kind?, from? }; kind =
  *   'group'|'call'|'app' (gibt es nur in der App, ohne Inhalt) oder leer (Fehler). Unterhaltung = Kennung der Gegenseite; 'system' = Zeilen zu
  *   eigenen Geräten und zu Absendern, die dieser Browser nicht kennt. Je Unterhaltung höchstens LINES_MAX Hinweiszeilen.
@@ -75,6 +77,8 @@
         group: 'Nachricht in einem Gruppenchat – in der App ansehen.',
         call: 'Anruf – das geht nur in der App.',
         app: 'Etwas, das es nur in der App gibt – bitte dort ansehen.',
+        revoked: 'Diese Person hat ein Gerät entfernt – neue Sicherheitsnummer.',
+        ownRevoked: 'Ein Gerät wurde auf einem deiner Geräte aus dem Chat entfernt.',
     };
     function fail(code, text) { const e = new C.GcError(text || TEXT[code] || TEXT.args, code); e.retry = false; return e; }
     const obj = o => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -116,7 +120,7 @@
         const o = opts || {}, store = o.store, net = o.net, now = o.now || (() => Date.now());
         if (!store || !net || typeof net.call !== 'function') throw fail('args');
         const me = store.uid, late = new Map(), tried = new Map();   // tried: Vorgemerktes, das eben nicht ging → Zeit
-        let polling = null, ownAt = 0;
+        let polling = null, ownAt = 0, revoked = false;
         const changed = what => { if (o.onChange) { try { o.onChange(what); } catch (e) { /* Anzeige */ } } };
         const coreLock = fn => root.navigator.locks.request('gchat-core:' + me, () => Promise.resolve().then(fn).then(v => ({ v }), e => ({ e }))).then(r => { if ('e' in r) throw r.e; return r.v; });
         const person = p => { const u = low(p); if (!PERSON.test(u)) throw fail('args'); return u; };
@@ -573,7 +577,14 @@
             const only = p.t === 'gctl' ? 'group' : p.t === 'call' ? (p.op === 'offer' ? 'call' : '') : p.t === 'toykey' ? 'app' : null;
             if (only !== null) { if (only && !fromMe) await appLine(t, meta.from, only, meta.at); return false; }
             if (['hello', 'rkey', 'akey', 'akreq'].includes(p.t)) { await t.inbox({ type: p.t, from: meta.from, device: meta.device, data: p }); return false; }
-            if (p.t === 'devrev') { await T.revoke(t, { person: meta.from, keys: p.ik, now: now(), self: selfOf(rec) }); return false; }
+            if (p.t === 'devrev') {
+                const gone = await T.revoke(t, { me, person: meta.from, keys: p.ik, now: now(), self: selfOf(rec) });
+                if (gone.length) {   // sichtbar machen: eigene Geräte in „system“, Kontakte in ihrer Unterhaltung
+                    revoked = true;
+                    await line(t, await lineConv(t, meta.from), { id: 'rev:' + gone[0], kind: 'rev', from: meta.from, text: fromMe ? TEXT.ownRevoked : TEXT.revoked, at: Math.min(now(), int(meta.at) || now()) });
+                }
+                return false;
+            }
             if (!['msg', 'hr', 'react', 'edit', 'del', 'read'].includes(p.t)) { if (str(p.fb) && !fromMe) await appLine(t, meta.from, 'app', meta.at); return false; }
             const conv = fromMe ? low(p.conv) : meta.from;
             const added = await apply(t, conv, p, fromMe, meta.at);
@@ -735,6 +746,7 @@
                 await confirm();
             } finally { if (got) changed('messages'); }   // gespeichert ist es schon, auch wenn danach etwas scheitert
             await store.tx(t => releaseIn(t, rec));
+            if (revoked) { revoked = false; changed('devices'); }
             if (Array.isArray(res.msgs) && res.msgs.length) await trimInbox();
             kickInbox();   // nicht abwarten: Handler rufen selbst wieder e2e-Funktionen
             await maintain(Number.isSafeInteger(res.opks) ? res.opks : undefined);
@@ -814,7 +826,7 @@
             const key = d ? d.ik_sig : (T.pinOf(await store.get('pin', me), device) || {}).ik_sig;
             if (!key) return out;
             await store.tx(async t => {
-                await T.revoke(t, { person: me, keys: [key], now: now(), self: selfOf(rec) });
+                await T.revoke(t, { me, person: me, keys: [key], now: now(), self: selfOf(rec) });
                 const msg = { t: 'devrev', ik: [key], id: rid(), at: now() };
                 let n = 0;
                 for (const x of [{ id: me }].concat((await t.list('pin')).filter(y => y.id !== me))) t.put('redo', now() + '-' + String(n++).padStart(4, '0') + rid(), { to: x.id, device: '', payload: Object.assign({ conv: x.id }, msg) });

@@ -171,6 +171,7 @@
         if (on && !(Array.isArray(shown) && shown.length)) throw new C.GcError('Ohne Sicherheitsnummer gibt es nichts zu bestätigen.', 'args');
         const rec = (await t.get('pin', person)) || emptyPin(), info = (await t.get('info', person)) || emptyInfo();
         rec.verified = !!on;
+        delete info.renew;
         info.changed = false;
         info.why = '';
         if (on) {
@@ -182,21 +183,31 @@
         t.put('pin', person, rec);
         t.put('info', person, info);
     }
-    /** „devrev“ eines bestätigten Geräts der Person: diese Geräte nicht mehr beliefern (nimmt nur Vertrauen weg) */
+    /** „devrev“ eines bestätigten Geräts der Person: diese Geräte nicht mehr beliefern (nimmt nur Vertrauen weg). → IDs der bisher bekannten
+     *  Geräte, die dadurch wegfielen (nie gesehene stehen nicht darin). Bei einem Kontakt (ctx.me ≠ person) gilt die Sicherheitsnummer als
+     *  geändert: info.changed, why 'rev', renew (safety() meldet bis zum neuen Vergleich nicht „verified“; der Schutz vor neuen Geräten bleibt).
+     *  Wiederholungen verhindert die Sitzung. Das Feld „at“ der Meldung ist die Uhr des Absenders und wird nicht gegen eigene Entscheidungen
+     *  abgewogen: eine falsch gehende Uhr ließe sonst einen echten Widerruf verfallen. */
     async function revoke(t, ctx) {
-        const { person, keys, now, self } = ctx, rec = (await t.get('pin', person)) || emptyPin();
+        const { me, person, keys, now, self } = ctx, rec = (await t.get('pin', person)) || emptyPin(), gone = [];
         let changed = false, unseen = Object.values(rec.dev).filter(p => p.how === 'rev' && !p.ik_dh).length;
         for (const k of (Array.isArray(keys) ? keys : []).slice(0, REV_MAX)) {
             if (!key32(k)) continue;
             const id = await P.deviceId(k), p = pinOf(rec, id);
             // eigene Grenze für nie gesehene Geräte: eine mit erfundenen Geräten gefüllte Liste darf keinen Widerruf verhindern
             if (id === self.id || (p && p.st === 'no') || (!p && unseen >= PIN_MAX)) continue;
-            if (!p) unseen++;
+            if (!p) unseen++; else gone.push(id);
             rec.dev[id] = Object.assign(p || { ik_sig: k, ik_dh: '' }, { st: 'no', how: 'rev', at: now });
             distrust(rec, id, now);
             changed = true;
         }
         if (changed) t.put('pin', person, rec);
+        if (gone.length && me && person !== me) {
+            const info = (await t.get('info', person)) || emptyInfo();
+            Object.assign(info, { changed: true, why: 'rev', renew: true });
+            t.put('info', person, info);
+        }
+        return gone;
     }
     /** Hinweis auf geänderte Schlüssel ausblenden (am Vertrauen ändert sich nichts) */
     async function dismiss(t, person) {
@@ -284,7 +295,7 @@
     };
     /**
      * Sicherheitsnummer wie in der App: alle gelisteten Geräte der Gegenseite, von den eigenen nur die bestätigten und dieses (mit seinem
-     * eigenen Schlüssel). → { number: '' | 60 Ziffern, wait: eigene Geräte unentschieden, shown: Geräte-IDs, verified, changed, why }
+     * eigenen Schlüssel). → { number: '' | 60 Ziffern, wait: eigene Geräte unentschieden, shown: Geräte-IDs, verified, changed, why: ''|'cert'|'rev' }
      */
     async function safety(store, ctx) {
         const { me, self, person, list, ownList } = ctx;
@@ -295,7 +306,7 @@
         const ownKeys = others.map(d => pinOf(mineRec, d.device)).filter(p => p && p.st === 'ok').map(p => p.ik_sig).concat([self.ik_sig]);
         const bad = ids.some(id => info.warn[id] === 'bad' || info.warn[id] === 'nokey' || !pinOf(rec, id));
         const number = theirs.length && !bad && !wait ? await P.safetyNumber(ownKeys, theirs.map(d => d.ik_sig)) : '';
-        return { number, wait, shown: ids, verified: !!rec.verified, changed: !!info.changed, why: info.why };
+        return { number, wait, shown: ids, verified: !!rec.verified && !info.renew, changed: !!info.changed, why: info.why };
     }
 
     return {

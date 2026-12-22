@@ -64,8 +64,11 @@ const DEVREV = '7d1111aa069dfd53c578c918c9b08eddd8908cd32ba3bc2536c10d8dfdd377c3
     // „devrev“: dieselbe Wirkung wie in der App
     const rawRev = fs.readFileSync(path.join(__dirname, 'fixtures', 'chat-e2e', 'devrev.json')), r = JSON.parse(rawRev);
     assert.strictEqual(crypto.createHash('sha256').update(rawRev).digest('hex'), DEVREV);
-    const mem = { pin: { [r.person]: JSON.parse(JSON.stringify(r.pins)) } };
-    await T.revoke({ get: async (s, id) => mem[s] && mem[s][id], put: (s, id, val) => { mem[s][id] = val; } }, { person: r.person, keys: r.payload.ik, now: r.payload.at, self: { id: r.self.device } });
+    const mem = { pin: { [r.person]: JSON.parse(JSON.stringify(r.pins)) }, info: {} };
+    const gone = await T.revoke({ get: async (s, id) => mem[s][id], put: (s, id, val) => { mem[s][id] = val; } }, { me: v.uid, person: r.person, keys: r.payload.ik, now: r.payload.at, self: { id: r.self.device } });
+    assert.deepStrictEqual(gone.sort(), Object.keys(r.pins.dev).filter(id => r.expect[id][1] === 'rev').sort(), 'nur bisher bekannte');
+    const info = mem.info[r.person];
+    assert.deepStrictEqual([info.changed, info.why, info.renew, mem.pin[r.person].verified], [true, 'rev', true, true]);
     assert.deepStrictEqual(Object.fromEntries(Object.entries(mem.pin[r.person].dev).map(([id, p]) => [id, [p.st, p.how]])), r.expect);
     console.log('ok   Kopplung: Vektoren, Verfälschungen, Code aus der Adresse, Vertrauensliste');
 })().catch(e => { console.error('FAIL ' + e.stack); process.exit(1); });
