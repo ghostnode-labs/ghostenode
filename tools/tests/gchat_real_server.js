@@ -37,7 +37,7 @@ function appClient(p) {
         n++;
         try { const x = await fn(); console.log('ok   ' + label + (x ? ' – ' + x : '')); } catch (e) { fails++; console.log('FAIL ' + label + ' – ' + String(e.message).split('\n').slice(0, 6).join(' ')); }
     };
-    const expected = m => /favicon|Failed to load resource/.test(m) || (name === 'webkit' && /access control checks/.test(m));
+    const expected = m => /favicon|Failed to load resource/.test(m) || (name === 'webkit' && /access control checks|report-only mode/.test(m));   // Vorschlags-Richtlinie der Hauptseite
     const enter = async (page, hash) => {
         await page.goto(CHAT + '/gchat.php' + (hash || ''));
         const ask = page.getByRole('button', { name: 'Weiter zum Chat' }), app = page.locator('.gc-nav, h1[data-focus]');
