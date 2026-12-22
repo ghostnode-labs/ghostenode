@@ -258,7 +258,7 @@ hub_handle_post(__FILE__, $categories);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Generelle Linksammlung</title>
-    <?php echo emoji_favicon('🔗'); ?>
+    <?php echo emoji_favicon('linksammlung'); ?>
     <style>
         :root {
             --bg-color: #0b0e14;

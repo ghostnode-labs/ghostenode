@@ -160,7 +160,7 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
 <title><?php echo e($title); ?> · GhostNode</title>
 <meta name="description" content="Avatar-Basen für VRChat finden (Furry, Kemono, Mensch und mehr) und eigene Favoriten von Jinxxy, Gumroad und Booth sammeln.">
 <?php if ($view === 'share' || $view === 'fav' || $view === 'mod'): ?><meta name="robots" content="noindex"><?php endif; ?>
-<?php echo emoji_favicon('🧩'); ?>
+<?php echo emoji_favicon('marktplatz'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/avatarbasen.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/avatarbasen.css'); ?>">
 <script src="assets/js/avatarbasen.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/avatarbasen.js'); ?>" defer></script>

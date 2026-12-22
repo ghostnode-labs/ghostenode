@@ -46,7 +46,7 @@ $ttl = $one ? $one['title'] . ' (' . $one['label'] . ') · ' : '';
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?php echo e($ttl); ?>Archiv · GhostNode</title>
 <meta name="description" content="<?php echo $one ? e(ar_excerpt($one['body'], 180)) : 'Alle Versionen und Ankündigungen von VRC Nexus, D2 Nexus, Discord-Bot und Webseite – mit Filter, Suche und Dauerlinks.'; ?>">
-<?php echo emoji_favicon('🗄'); ?>
+<?php echo emoji_favicon('speicher'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.ar{padding:0;display:block}

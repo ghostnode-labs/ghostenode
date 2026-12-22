@@ -706,7 +706,7 @@ function g18_text_prompt_sex(string $group = ''): string {
 // ---------------------------------------------------------------- HTML
 
 /** Kopf jeder Ghost18-Seite – nur eigene Dateien, keine Inline-Skripte; „data-no-sitenav“: kein Menü-/Hilfs-Einschub mit Inline-Code */
-function g18_html_head(string $title, string $icon = '🔞', bool $dict = false, bool $vault = false, array $js = []): string {
+function g18_html_head(string $title, string $icon = 'sicherheit', bool $dict = false, bool $vault = false, array $js = []): string {
     $css = ['tokens', 'components', 'hud', 'hig', 'masonry', 'hubside', 'theme-warm', 'g18'];
     $h = '<!DOCTYPE html><html lang="de" data-no-sitenav><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
         . '<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="same-origin"><title>' . e($title) . '</title>';
@@ -762,7 +762,7 @@ const G18_LOCK_SIGNAL = '<div hidden data-g18v-cfg="{&quot;v&quot;:1,&quot;lock&
 
 /** neutrale Seite (kein Tor): nur Grund + Wege – nie Anzeigename, nie 18+-Inhalt, nie Anzahlen */
 function g18_render_neutral(string $why, bool $optedIn = false, string $extra = ''): string {
-    $h = g18_html_head(G18_SYS, '🔞', false, false, ['g18-tresor']) . '<body class="g18-body g18-neutral">' . G18_LOCK_SIGNAL . '<main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
+    $h = g18_html_head(G18_SYS, 'sicherheit', false, false, ['g18-tresor']) . '<body class="g18-body g18-neutral">' . G18_LOCK_SIGNAL . '<main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
         . '<h1 id="g18t">🔞 ***</h1><p>' . e(g18_reason_text($why)) . '</p><p class="g18-row">';
     if ($why === 'login') $h .= '<a class="btn btn-gold" href="admin.php?next=g18.php">Anmelden</a>';
     elseif (in_array($why, ['zweifaktor', 'zweifaktor_anmeldung', 'sicherheit', 'passwort'], true)) $h .= '<a class="btn btn-gold" href="' . e(DR_2FA_SETUP) . '">Mein Konto</a>';
@@ -775,7 +775,7 @@ function g18_render_neutral(string $why, bool $optedIn = false, string $extra = 
 
 /** Opt-in (Konto-Tor bestanden, noch nicht eingeschaltet): neutral, mit Volljährigkeits-Bestätigung */
 function g18_render_optin(string $msg = '', string $extra = ''): string {
-    return g18_html_head(G18_SYS, '🔞', false, false, ['g18-tresor']) . '<body class="g18-body g18-neutral">' . G18_LOCK_SIGNAL . '<main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
+    return g18_html_head(G18_SYS, 'sicherheit', false, false, ['g18-tresor']) . '<body class="g18-body g18-neutral">' . G18_LOCK_SIGNAL . '<main class="g18-wrap" id="main"><section class="panel g18-card" aria-labelledby="g18t">'
         . '<h1 id="g18t">' . gn_img(G18_IMG, 32) . ' Ghost18</h1>'
         . ($msg !== '' ? '<p class="g18-msg" role="alert">' . e($msg) . '</p>' : '')
         . '<p>Dieser Bereich ist für dein Konto aus, bis du ihn selbst einschaltest.</p>'
@@ -942,7 +942,7 @@ function g18_render_shell(array $ctx): string {
     $remote = $s === 'remote';   // E5: Fernsteuerung (Treiber + Live-Weg; Tresor nur für die Vertrauensliste, wenn „Vertrauen & Fürsorge“ eingewilligt)
     $vault = !$e3 && ((bool)g18v_kinds_of($s) || ($toys && g18_consent_has($uid, 'labor')) || ($remote && g18_consent_has($uid, 'remote') && g18_consent_has($uid, 'vertrauen')));
     $js = $remote ? ['g18-toys-core', 'g18-toys', 'g18-remote-core', 'g18-remote'] : ($toys ? ['g18-toys-core', 'g18-toys'] : ($e3 && in_array($s, ['profil', 'paar'], true) ? ['g18-crypto', 'g18-kink'] : ($s === GWF_SECTION ? ['g18-feed'] : [])));
-    $h = g18_html_head(G18_DISPLAY, '🔞', true, $vault, array_merge($js, ['g18-tresor'])) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
+    $h = g18_html_head(G18_DISPLAY, 'sicherheit', true, $vault, array_merge($js, ['g18-tresor'])) . '<body class="g18-body hs-page"><a class="g18-skip" href="#main">Zum Inhalt springen</a><div class="g18-wrap hs-wrap"><div class="hs-shell" id="g18Shell">'
         . g18_sidebar_html($s, $owner, $more, $rules, g18f_visible($me)) . '<main class="hs-main" id="main">' . g18_tlang_form($s, $tl);
     // feste Leiste oben: die eine hervorgehobene Aktion = Ein-Klick-Privat (Panik-Knopf der Seite); Ausschalten daneben
     $h .= '<div class="g18-top"><h1 class="g18-h1" data-no-i18n>' . gn_img(G18_IMG, 32) . ' ' . e(G18_DISPLAY) . '</h1><div class="g18-row">'

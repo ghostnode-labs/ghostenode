@@ -47,7 +47,7 @@ $pol = password_policy();
 <title>Neues Passwort · GhostNode</title>
 <meta name="robots" content="noindex">
 <meta name="referrer" content="same-origin">
-<?php echo emoji_favicon('🔑'); ?>
+<?php echo emoji_favicon('passwort'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/hig.css">
 <style>

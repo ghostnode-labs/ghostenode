@@ -188,7 +188,7 @@ $baseDir = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME']
 <title><?php echo e($title); ?> · GhostNode</title>
 <meta name="robots" content="<?php echo $index ? 'index, follow' : 'noindex, nofollow'; ?>">
 <?php if ($pr && $pr['live']): ?><link rel="canonical" href="<?php echo e(cr_share_url($pr['slug'])); ?>"><?php if ($pr['page']['headline'] !== ''): ?><meta name="description" content="<?php echo e($pr['page']['headline']); ?>"><?php endif; endif; ?>
-<?php echo emoji_favicon('🎨'); ?>
+<?php echo emoji_favicon('creator'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.cr{padding:0;display:block}

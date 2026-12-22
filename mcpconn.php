@@ -142,7 +142,7 @@ $_SESSION['mcc_nonce'] = bin2hex(random_bytes(16));
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CLAUDE-KONNEKTOR · GHOST NODE</title>
-<?php echo emoji_favicon('🔌'); ?>
+<?php echo emoji_favicon('konnektor'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .mcc-box{max-width:520px;margin:40px auto;background:var(--panel-bg);border:1px solid var(--border-color);padding:22px}

@@ -183,7 +183,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MARKTPLATZ · GHOST NODE</title>
 <meta name="description" content="Plugins, Widgets, Themes, Automationen und OSC-Szenen für VRC Nexus, D2 Nexus und das GhostNode-Dashboard – geprüft, bewertet, an einem Ort.">
-<?php echo emoji_favicon('🧩'); ?>
+<?php echo emoji_favicon('marktplatz'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .mk-wrap { padding-top: 20px; padding-bottom: 60px; }

@@ -201,7 +201,7 @@ $v = static fn(string $f): string => '?v=' . (int)@filemtime(__DIR__ . '/' . $f)
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title><?php echo e($title); ?> · GhostNode</title>
     <meta name="description" content="Filme, Serien und Anime entdecken, Release-Kalender und Streaming-Finder – Daten von TMDB, ohne Werbung und Tracking.">
-    <?php echo emoji_favicon('🎬'); ?>
+    <?php echo emoji_favicon('ghostmovie'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/community.css">
     <link rel="stylesheet" href="assets/css/hubside.css<?php echo $v('assets/css/hubside.css'); ?>">

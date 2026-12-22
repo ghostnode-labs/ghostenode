@@ -123,7 +123,7 @@ $resultCard = function (array $r) use ($h, $copy): string {
 <title><?php echo $view === 'report' ? 'Datei melden · ' : ($view === 'del' ? 'Datei löschen · ' : ''); ?>GhostDrop</title>
 <meta name="description" content="Bilder hochladen und teilen – Direktlink, BBCode, HTML und Markdown. Nur mit Link sichtbar, mit Ablaufdatum, ohne Metadaten.">
 <meta name="robots" content="noindex">
-<?php echo emoji_favicon('📤'); ?>
+<?php echo emoji_favicon('ghostdrop'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/upload.css">
 <script src="assets/js/upload.js" defer></script>

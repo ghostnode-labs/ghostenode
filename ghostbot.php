@@ -23,7 +23,7 @@ $invite = ghostbot_discord_invite();
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GhostBot · GhostNode</title>
 <meta name="description" content="GhostBot für Discord, GhostChat (Matrix) und Telegram: was er kann, wie du ihn einlädst und wo er arbeitet.">
-<?php echo emoji_favicon('🤖'); ?>
+<?php echo emoji_favicon('ghostbot'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .gb-wrap { padding-top: 20px; padding-bottom: 60px; }

@@ -260,7 +260,7 @@ header('Cache-Control: private, no-store');
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Postfach · GhostNode</title>
 <meta name="robots" content="noindex">
-<?php echo emoji_favicon('📬'); ?>
+<?php echo emoji_favicon(); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.pf{padding:0;display:block}

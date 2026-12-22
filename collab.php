@@ -59,7 +59,7 @@ header('Referrer-Policy: strict-origin-when-cross-origin');
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?php echo $post ? e($post['title']) . ' · ' : ''; ?>Kollab-Suche · GhostNode</title>
 <meta name="description" content="Leute für VRChat- und Creator-Projekte finden: Modelling, Rigging, Scripting, Welten-Bau, Kunst, Musik und Tests.">
-<?php echo emoji_favicon('🤝'); ?>
+<?php echo emoji_favicon(); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.cb{padding:0;display:block}

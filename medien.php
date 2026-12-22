@@ -135,7 +135,7 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
     <meta name="referrer" content="no-referrer">
     <meta name="description" content="Bilder und GIFs aus offenen Bilder-Quellen durchsuchen – Furry-Kunst, Anime-Kunst, Wallpaper und Reaktions-GIFs.">
     <title>Medien · GhostNode</title>
-    <?php echo emoji_favicon('🖼️'); ?>
+    <?php echo emoji_favicon('medien'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/community.css">
     <link rel="stylesheet" href="assets/css/medien.css">

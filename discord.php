@@ -105,7 +105,7 @@ $step = function (bool $done, string $title, string $body): string { return '<li
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Discord · ein Bot</title>
-    <?php echo emoji_favicon('💬'); ?>
+    <?php echo emoji_favicon('ghostchat'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <style>
     .ob-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:start}

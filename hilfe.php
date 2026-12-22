@@ -44,7 +44,7 @@ $title = $guide['title'] ?? $art['text']['title'] ?? 'Hilfe-Wiki';
 ?><!doctype html><html lang="<?php echo e($art ? $art['lang'] : $lang); ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?php echo e($title); ?> · Hilfe-Wiki · GhostNode</title>
 <meta name="description" content="<?php echo e($guide['summary'] ?? ($art ? ($art['text']['summary'] ?: 'Hilfe-Artikel') : 'Hilfe zu VRC Nexus und GhostNode – mehrsprachig, mit Suche und Kategorien.')); ?>">
-<?php echo emoji_favicon('📚'); ?>
+<?php echo emoji_favicon('hilfe'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.hw{padding:0;display:block}

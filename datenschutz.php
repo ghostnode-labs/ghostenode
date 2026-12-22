@@ -137,7 +137,7 @@ $ownCards = function (string $pos) use ($own, $pv): void {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Datenschutzerklärung · GhostNode</title>
 <meta name="description" content="Datenschutzerklärung für die GhostNode-Webseite und die Apps VRC Nexus, D2 Nexus und den GhostNode-Discord-Bot.">
-<?php echo emoji_favicon('🛡'); ?>
+<?php echo emoji_favicon('moderation'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .ds-wrap { padding-top: 20px; padding-bottom: 60px; }

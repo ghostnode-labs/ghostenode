@@ -21,7 +21,7 @@ $repo = 'https://github.com/ghostnode-labs/ghostenode';
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quellen &amp; Lizenzen · GhostNode</title>
-<?= emoji_favicon('📜') ?>
+<?= emoji_favicon('changelog') ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .lz-page { padding-block: 24px 60px; line-height: 1.55; overflow-wrap: anywhere; }

@@ -26,7 +26,7 @@ header('Referrer-Policy: same-origin');
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Community-Regeln 18+ · GhostNode</title>
 <meta name="robots" content="noindex">
-<?php echo emoji_favicon('📜'); ?>
+<?php echo emoji_favicon('changelog'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.r18{padding:0;display:block}

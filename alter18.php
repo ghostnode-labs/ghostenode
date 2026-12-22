@@ -91,7 +91,7 @@ $video = $vcOn || $preview;
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>18+ verifizieren · GhostNode</title>
 <meta name="robots" content="noindex, nofollow">
-<?php echo emoji_favicon('🪪'); ?>
+<?php echo emoji_favicon('ausweis'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/alter18.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/alter18.css'); ?>">
 <script src="assets/js/alter18.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/alter18.js'); ?>" defer></script>

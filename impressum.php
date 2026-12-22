@@ -22,7 +22,7 @@ $body = legal_fill(legal_md(legal_impressum_text(), 2), $pv);
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Impressum · GhostNode</title>
 <meta name="description" content="Impressum von GhostNode Labs: Anbieter, Kontakt und Geltungsbereich für die Webseite, die Dienste und die Auftritte auf anderen Plattformen.">
-<?php echo emoji_favicon('⚖'); ?>
+<?php echo emoji_favicon('impressum'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .ds-wrap { padding-top: 20px; padding-bottom: 60px; }

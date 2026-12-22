@@ -85,7 +85,7 @@ header('Referrer-Policy: strict-origin-when-cross-origin');
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?php echo $it ? e($it['title']) . ' · ' : ''; ?>Rückmelde-Center · GhostNode</title>
 <meta name="description" content="Ideen und Fehler für VRC Nexus, D2 Nexus, den Discord-Bot und die Webseite melden, Ideen unterstützen und den Stand verfolgen.">
-<?php echo emoji_favicon('💡'); ?>
+<?php echo emoji_favicon('feedback'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.fb{padding:0;display:block}

@@ -39,7 +39,7 @@ $p = $b ? ban_public($b) : null;
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Konto gesperrt · GhostNode</title>
 <meta name="robots" content="noindex">
-<?php echo emoji_favicon('🚫'); ?>
+<?php echo emoji_favicon('bann'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.bnp{padding:0;display:block}

@@ -266,7 +266,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo e($settings['site_title']); ?> // GHOST NODE</title>
-    <?php echo emoji_favicon('🛰️'); ?>
+    <?php echo emoji_favicon('foederation'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/index.css">
     <link rel="stylesheet" href="assets/css/format.css">

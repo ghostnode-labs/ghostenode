@@ -285,7 +285,7 @@ function gh_head(string $title, string $desc = '', string $extra = ''): void {
     header("Content-Security-Policy: object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
     echo '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         . '<title>' . e($title) . ' · GhostNode</title>' . ($desc !== '' ? '<meta name="description" content="' . e($desc) . '">' : '')
-        . emoji_favicon('🎮') . '<link rel="stylesheet" href="assets/css/hud.css"><link rel="stylesheet" href="assets/css/community.css"><link rel="stylesheet" href="assets/css/gamehub.css"><script src="assets/js/gamehub.js" defer></script>' . $extra . '</head>'
+        . emoji_favicon('ghostservers') . '<link rel="stylesheet" href="assets/css/hud.css"><link rel="stylesheet" href="assets/css/community.css"><link rel="stylesheet" href="assets/css/gamehub.css"><script src="assets/js/gamehub.js" defer></script>' . $extra . '</head>'
         . '<body class="cm"><main class="wrapper cm-wrap" id="main">' . gm_flash_html();
 }
 function gh_foot(): void { echo '</main></body></html>'; }

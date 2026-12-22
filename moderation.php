@@ -34,7 +34,7 @@ header('Referrer-Policy: strict-origin-when-cross-origin');
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Moderations-Hinweise · GhostNode</title>
 <meta name="robots" content="noindex">
-<?php echo emoji_favicon('🛡'); ?>
+<?php echo emoji_favicon('moderation'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.amp{padding:0;display:block}

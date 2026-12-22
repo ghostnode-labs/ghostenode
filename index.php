@@ -56,7 +56,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <meta property="og:description" content="Wir geben freie Software an euch weiter – kostenlos, auf eigenem Server in der EU, ohne Tracking.">
     <meta property="og:image" content="assets/img/landing/nexus-home.jpg">
     <?php foreach (LANDING_REL_ME as $rm) echo '<link rel="me" href="' . e($rm) . '">' . "\n    "; ?>
-<?php echo emoji_favicon('◈'); ?>
+<?php echo emoji_favicon(); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/landing.css">
     <link rel="stylesheet" href="assets/css/dcwidget.css">

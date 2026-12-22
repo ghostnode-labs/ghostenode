@@ -63,7 +63,7 @@ if ($data !== null) {
 <title>Anmeldung mit Telegram · GhostNode</title>
 <meta name="robots" content="noindex">
 <meta name="referrer" content="same-origin">
-<?php echo emoji_favicon('🔐'); ?>
+<?php echo emoji_favicon('sicherheit'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/hig.css">
 <style>

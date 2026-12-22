@@ -31,7 +31,7 @@ $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Unsere Infrastruktur · GhostNode</title>
 <meta name="description" content="Wo GhostNode läuft: eigene Server bei MC-HOST24, Speicher bei Hetzner, US-Dienste nur freiwillig.">
-<?php echo emoji_favicon('🏗'); ?>
+<?php echo emoji_favicon(); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .if-wrap { padding-top: 20px; padding-bottom: 60px; }

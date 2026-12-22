@@ -33,7 +33,7 @@ $rc = $pr && preg_match('/^#[0-9a-f]{6}$/i', $pr['role_color']) ? $pr['role_colo
 <title><?php echo e($name); ?> · GhostNode</title>
 <meta name="robots" content="<?php echo $index ? 'index, follow' : 'noindex, nofollow'; ?>">
 <?php if ($pr): ?><link rel="canonical" href="<?php echo e(me_profile_url($pr['slug'])); ?>"><?php if ($index && $pr['bio'] !== ''): ?><meta name="description" content="<?php echo e(mb_substr((string)preg_replace('/\s+/u', ' ', $pr['bio']), 0, 160)); ?>"><?php endif; endif; ?>
-<?php echo emoji_favicon('👤'); ?>
+<?php echo emoji_favicon('profilkarte'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.up{padding:0;display:block}

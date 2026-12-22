@@ -23,7 +23,7 @@ header('Referrer-Policy: strict-origin-when-cross-origin');
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Design-System · GhostNode</title>
 <meta name="description" content="Gemeinsame Design-Tokens und Bausteine von GhostNode-Webseite und VRC Nexus: Farben je Thema, Schrift, Abstände, Knöpfe, Chips, Schalter, Felder, Reiter, Hinweise.">
-<?php echo emoji_favicon('🎨'); ?>
+<?php echo emoji_favicon('creator'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.ds{padding:0;display:block}

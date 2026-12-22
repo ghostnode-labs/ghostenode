@@ -18,7 +18,7 @@ $fdDown = speicher_bereich_down('fdroid');
 $date = fn(int $t) => $t > 0 ? date('d.m.Y H:i', $t) : '–';
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>F-Droid · GhostNode</title>
 <meta name="description" content="Eigene F-Droid-Paketquelle von GhostNode: VRC Nexus, Nexus Watch, Zifferblatt und Nexus Pet mit automatischen Updates.">
-<?php echo emoji_favicon('📦'); ?>
+<?php echo emoji_favicon('assets'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .fdr-eyebrow{color:var(--accent-cyan);font-size:.75rem;letter-spacing:3px;font-weight:700}

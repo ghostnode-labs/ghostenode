@@ -1121,7 +1121,7 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VRC Nexus</title>
-    <?php echo emoji_favicon('🥽'); ?>
+    <?php echo emoji_favicon(); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/nexus.css">
     <link rel="stylesheet" href="assets/css/nexus-web.css">

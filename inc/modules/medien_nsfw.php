@@ -229,7 +229,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     <meta name="robots" content="noindex, nofollow">
     <meta name="referrer" content="no-referrer">
     <title>Medien · NSFW</title>
-    <?php echo emoji_favicon('🔞'); ?>
+    <?php echo emoji_favicon('sicherheit'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/nsfw.css">
     <link rel="stylesheet" href="assets/css/medien.css">
@@ -444,7 +444,7 @@ function medien_age_page(string $switch): void {
     <meta name="robots" content="noindex, nofollow">
     <meta name="referrer" content="no-referrer">
     <title>Medien · NSFW</title>
-    <?php echo emoji_favicon('🔞'); ?>
+    <?php echo emoji_favicon('sicherheit'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/nsfw.css">
     <link rel="stylesheet" href="assets/css/medien.css">

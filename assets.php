@@ -90,7 +90,7 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ASSET-SAMMLUNG · GHOST NODE</title>
 <meta name="description" content="Assets für VRChat-Creator – Avatare, Welten, Modelle, Texturen, Shader, Audio – mit klarer Lizenz-Angabe und Link zum Download oder Shop.">
-<?php echo emoji_favicon('📦'); ?>
+<?php echo emoji_favicon('assets'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .as-wrap { padding-top: 20px; padding-bottom: 60px; }

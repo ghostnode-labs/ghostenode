@@ -110,7 +110,7 @@ header('Referrer-Policy: strict-origin-when-cross-origin');
 <title><?php echo $s ? e($s['name']) . ' · ' : ''; ?>Community-Räume · GhostNode</title>
 <meta name="description" content="Verwaltete Räume für VRChat-Gruppen und Clubs: Mitglieder, Rollen, Termine, Regeln, Beitritts-Anfragen, Pinnwand und Moderation – mit Export und Löschen für die Community.">
 <?php if ($s && ($s['visibility'] === 'unlisted' || $s['status'] !== 'active')): ?><meta name="robots" content="noindex"><?php endif; ?>
-<?php echo emoji_favicon('🏘'); ?>
+<?php echo emoji_favicon('raeume'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.cs{padding:0;display:block}

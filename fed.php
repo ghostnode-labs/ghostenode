@@ -51,7 +51,7 @@ $peers = []; foreach (fed_peers() as $p) $peers[$p['url']] = $p;
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FÖDERATION · GHOST NODE</title>
-<?php echo emoji_favicon('🛰'); ?>
+<?php echo emoji_favicon('foederation'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .fd-wrap{max-width:1100px}.fd-eyebrow{color:var(--accent-cyan);font-size:.75rem;letter-spacing:3px;font-weight:700}

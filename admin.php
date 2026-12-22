@@ -1454,7 +1454,7 @@ function bytes(int $b): string {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
     <title>Zentrale · GhostNode</title>
-    <?php echo emoji_favicon('⚙️'); ?>
+    <?php echo emoji_favicon('einstellungen'); ?>
     <link rel="stylesheet" href="assets/css/hud.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/hud.css'); ?>">
     <?php if (($tab ?? '') === 'ghostchat'): ?>
     <link rel="stylesheet" href="assets/css/ghostchat-admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/ghostchat-admin.css'); ?>">

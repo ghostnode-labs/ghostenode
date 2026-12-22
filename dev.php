@@ -40,7 +40,7 @@ $card = fn(string $ic, string $title, string $text, array $links) => '<article c
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ENTWICKLER · GHOST NODE</title>
-<?php echo emoji_favicon('🛠'); ?>
+<?php echo emoji_favicon('wartung'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .dv-wrap{max-width:1100px}

@@ -1,0 +1,96 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Wächter (Besitzerin 2026-12-22): keine Emojis als Symbole in der ausgelieferten Bedien-Oberfläche.
+ * Rendert die wichtigsten Seiten und Ansichten als Gast, Mitglied, Admin und Besitzerin/RootAdmin (mit 18+) und prüft außerdem die Skripte.
+ * Inhalte von Menschen, Spielinhalt und Texte außerhalb der Webseite stehen in der begründeten Ausnahmeliste.
+ *   php tools/tests/emoji_test.php            (SQLite in einem Wegwerf-Ordner)
+ *   php tools/tests/emoji_test.php --liste    zusätzlich alle Funde
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$tmp = sys_get_temp_dir() . '/gnemo-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1'; $_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['SCRIPT_NAME'] = '/index.php';
+$root = realpath(__DIR__ . '/../..');
+require $root . '/inc/core/pages.php';
+require $root . '/tools/build-ui-icons.php';
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? 'ok   ' : 'FAIL ') . $name . "\n"; if (!$ok) $fails++; }
+$list = in_array('--liste', $argv, true);
+
+/** Emoji = Bildzeichen oder Flaggen; typografische Zeichen (✓ ✕ → ▶ © ™) zählen nicht */
+const EMOJI_RE = '/(?![©®™‼⁉↔↕↖↗↘↙↩↪▪▫▶◀◻◼◽◾✓✕✗★☆])(?:\p{Extended_Pictographic}|[\x{1F1E6}-\x{1F1FF}])/u';
+
+// ---------- Sprite ----------
+t(file_get_contents("$root/assets/img/ui.svg") === ui_sprite() && file_get_contents("$root/assets/css/ui.css") === ui_css(), 'Sprite und Stile entsprechen dem Generator (php tools/build-ui-icons.php)');
+t(count(UI_MOTIVE) >= 80 && count(UI_MOTIVE) <= 130 && @simplexml_load_string(ui_sprite()) !== false && !preg_match('/<(script|image|text)\b|href=/i', ui_sprite()), count(UI_MOTIVE) . ' Bedien-Zeichen, gültiges SVG ohne Skript/Text/Verweise');
+$missing = [];
+foreach (array_merge(glob("$root/*.php"), glob("$root/inc/*/*.php"), glob("$root/widgets/*/*.php"), glob("$root/assets/js/*.js")) as $f)
+    if (preg_match_all('/\b(?:gn_ui|gnUi|gnUiEl)\(\'([a-z0-9-]+)\'/', (string)file_get_contents($f), $m)) foreach ($m[1] as $x) if (!isset(UI_MOTIVE[$x])) $missing[] = basename($f) . ':' . $x;
+t(!$missing, 'jeder Aufruf nennt ein vorhandenes Zeichen ' . implode(' ', $missing));
+
+// ---------- Ausgabe ----------
+$db = site_db();
+$mk = static function (string $name, int $role) { return auth_create($name, 'Test-Passwort-123!', $role, ucfirst($name)); };
+$owner = $mk('besitzerin', 1);
+$db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['Waechterrolle']); $memberRole = (int)$db->lastInsertId();
+$member = $mk('mitglied', $memberRole);
+$admin = $mk('verwaltung', 1);
+file_put_contents(SV_SUPERUSERS_FILE, "besitzerin\n");
+pages_sync();
+
+$router = $tmp . '/router.php';
+file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); chdir(' . var_export($root, true) . ');
+$p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); $f = ltrim($p, "/"); if ($f === "") $f = "index.php";
+if ($f === "__login") { require ' . var_export("$root/inc/core/pages.php", true) . '; require ' . var_export("$root/tools/tests/_2fa.php", true) . '; auth_session(); test_2fa_login((int)$_GET["u"]); echo "ok"; exit; }
+if (!preg_match("/^[A-Za-z0-9_-]+\.php$/", $f) || !is_file($f)) return false;
+$_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
+$sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
+$proc = proc_open([PHP_BINARY, '-d', 'display_errors=1', '-S', '127.0.0.1:' . $port, '-t', $root, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, getenv());
+for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
+register_shutdown_function(static function () use (&$proc) { if (is_resource($proc)) proc_terminate($proc); });
+$get = static function (string $path, string $jar) use ($port): array {
+    $ch = curl_init('http://127.0.0.1:' . $port . '/' . $path);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_FOLLOWLOCATION => false, CURLOPT_COOKIEFILE => $jar, CURLOPT_COOKIEJAR => $jar,
+        CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0', 'Accept-Language: de']]);
+    $body = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); unset($ch);
+    return [$code, $body];
+};
+
+$pages = ['index.php', 'downloads.php', 'changelog.php', 'Roadmap.php', 'market.php', 'events.php', 'calendar.php', 'countdown.php', 'feed.php', 'hilfe.php', 'doku.php', 'status.php', 'regeln.php', 'search.php?q=a',
+    'furhub.php', 'gamehub.php', 'ghostmovie.php', 'medien.php', 'poster.php', 'tutorials.php', 'showcase.php', 'contests.php', 'collab.php', 'spaces.php', 'creator.php', 'creatorboard.php', 'assets.php', 'avatarbasen.php',
+    'wiki.php', 'api.php', 'dev.php', 'themes.php', 'uebersetzen.php', 'transparenz.php', 'lizenzen.php', 'infrastruktur.php', 'datenschutz.php', 'impressum.php', 'design.php', 'ghostbot.php', 'fdroid.php',
+    '1linkseite.php', '2VRchat.php', '3hueter-Zentrale.php', 'd2nexus.php', 'dashboard.php', 'dashboard.php?edit=1', 'me.php', 'me.php?tab=look', 'me.php?tab=age', 'me.php?tab=profile', 'me.php?tab=privacy', 'me.php?tab=notes',
+    'postfach.php', 'antrag.php', 'feedback.php', 'moderation.php', 'community.php', 'nexus.php', 'budget.php', 'conplan.php', 'upload.php', 'linkcheck.php', 'discord.php', 'socialbot.php', 'nsfw.php', 'g18.php',
+    'admin.php', 'admin.php?tab=overview', 'admin.php?tab=users', 'admin.php?tab=roles', 'admin.php?tab=invites', 'admin.php?tab=sessions', 'admin.php?tab=security', 'admin.php?tab=pages', 'admin.php?tab=audit',
+    'admin.php?tab=database', 'admin.php?tab=system', 'admin.php?tab=account', 'admin.php?tab=account&k=verknuepfungen', 'admin.php?tab=dienste', 'admin.php?tab=server', 'admin.php?tab=backup', 'admin.php?tab=legal', 'admin.php?tab=regeln', 'admin.php?tab=vip'];
+
+/** Ausgabe auf das Eigene reduzieren: Skripte, Stile, Kommentare und Inhalte von Menschen zählen hier nicht */
+function emoji_strip(string $html): string {
+    $html = preg_replace('#<!--.*?-->|<(script|style)\b[^>]*>.*?</\1>#is', '', $html) ?? $html;
+    return preg_replace('#<(\w+)\b[^>]*(?:class="[^"]*\b(?:user-content|emoji-wahl)\b[^"]*"|data-user-content)[^>]*>.*?</\1>#is', '', $html) ?? $html;
+}
+$found = []; $seen = 0; $broken = [];
+foreach (['gast' => 0, 'mitglied' => $member, 'verwaltung' => $admin, 'besitzerin' => $owner] as $who => $uid) {
+    $jar = "$tmp/$who.jar";
+    if ($uid) $get('__login?u=' . $uid, $jar);
+    foreach ($pages as $p) {
+        [$code, $html] = $get($p, $jar);
+        if ($code >= 500 || preg_match('/<b>(Fatal error|Warning|Parse error)<\/b>/', $html)) $broken[] = "$who $p ($code)";
+        if (stripos($html, '<html') === false) continue;
+        $seen++;
+        foreach (explode("\n", emoji_strip($html)) as $line) {
+            if (!preg_match_all(EMOJI_RE, $line, $m, PREG_OFFSET_CAPTURE)) continue;
+            foreach ($m[0] as [$e, $at]) $found[$e . ' ' . trim(mb_strcut($line, max(0, $at - 50), 100))][] = "$who $p";
+        }
+    }
+}
+proc_terminate($proc);
+t(!$broken, 'keine Fehlerseiten oder PHP-Meldungen ' . implode(', ', array_slice($broken, 0, 8)));
+t($seen > 150, "$seen Seitenansichten geprüft");
+if ($list) foreach ($found as $k => $at) echo '     ' . $k . '   [' . $at[0] . (count($at) > 1 ? ' +' . (count($at) - 1) : '') . "]\n";
+t(!$found, 'keine Emojis in der ausgelieferten Oberfläche (' . count($found) . ' Stellen; --liste zeigt sie)');
+echo "\n" . ($n - $fails) . " von $n Tests ok\n";
+exit($fails ? 1 : 0);

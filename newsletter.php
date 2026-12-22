@@ -54,7 +54,7 @@ $acctMail = $me ? (string)($me['email'] ?? '') : '';
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?php echo $one ? e($one['subject']) . ' · ' : ''; ?>Creator-Newsletter · GhostNode</title>
 <meta name="robots" content="<?php echo isset($_GET['u']) || isset($_GET['c']) ? 'noindex, nofollow' : 'index, follow'; ?>">
-<?php echo emoji_favicon('📰'); ?>
+<?php echo emoji_favicon('newsletter'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.nl{padding:0;display:block}

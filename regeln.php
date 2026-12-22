@@ -48,7 +48,7 @@ header('Referrer-Policy: same-origin');
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Regeln · GhostNode</title>
 <meta name="description" content="Die Regeln von GhostNode: allgemeiner Teil für alle Dienste und Ergänzungen für GhostSocials, GhostPictures, GhostChat und GhostBot.">
-<?php echo emoji_favicon('📜'); ?>
+<?php echo emoji_favicon('changelog'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .rg-wrap { padding-top: 20px; padding-bottom: 60px; }

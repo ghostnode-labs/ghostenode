@@ -150,7 +150,7 @@ $dups = vrc_duplicates();   // Besitzerin 2026-12-11: Altbestand – dieselbe VR
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Nexus-Konten · GhostNode</title>
-    <?php echo emoji_favicon('🪪'); ?>
+    <?php echo emoji_favicon('ausweis'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <style>
         a { color: #38d5e6; }

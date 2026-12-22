@@ -46,7 +46,7 @@ $noAcct = $why === '' && $opt > 0 && in_array((string)(int)$me['id'], (array)($s
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>18+ GhostChat-Räume · GhostNode</title>
 <meta name="robots" content="noindex, nofollow">
-<?php echo emoji_favicon('🔞'); ?>
+<?php echo emoji_favicon('sicherheit'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.c18{padding:0;display:block}

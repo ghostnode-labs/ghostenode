@@ -141,7 +141,7 @@ $cron = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'ht
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Live-Feed</title>
-    <?php echo emoji_favicon('📡'); ?>
+    <?php echo emoji_favicon('feed'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/feed.css">
 </head>

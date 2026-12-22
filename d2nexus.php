@@ -70,7 +70,7 @@ $side = ['app' => ['🎮', 'D2 Nexus', $sideApp], 'tools' => ['📚', 'Hüter-Ze
 if (can('system.manage')) $side['admin'] = ['⚙️', 'Verwaltung', [['admin', '🔑', 'Bungie-Schlüssel & Anmeldung']]];
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>D2 Nexus · GhostNode</title>
 <meta name="description" content="D2 Nexus – Destiny 2: Wochen-Reset, Xûr, die D2-Nexus-App für Windows und Linux sowie Builds, Guides und Tools der Hüter-Zentrale.">
-<?php echo emoji_favicon('🌌'); ?>
+<?php echo emoji_favicon(); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/format.css">
 <link rel="stylesheet" href="assets/css/hub-admin.css">

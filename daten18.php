@@ -75,7 +75,7 @@ $v18 = botsso_verified18($me);
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>18+: Privatsphäre & Daten · GhostNode</title>
 <meta name="robots" content="noindex">
-<?php echo emoji_favicon('🔒'); ?>
+<?php echo emoji_favicon('sicherheit'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.a94{padding:0;display:block}

@@ -73,7 +73,7 @@ $problems = $counts['dead'] + $counts['broken'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LINK-CHECK NODE</title>
-    <?php echo emoji_favicon('🩺'); ?>
+    <?php echo emoji_favicon('status'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <style>
         .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 20px; }

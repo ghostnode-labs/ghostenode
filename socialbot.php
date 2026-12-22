@@ -62,7 +62,7 @@ $v = static fn(string $f) => (int)@filemtime(__DIR__ . '/' . $f);
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?= e(mb_strtoupper($dash['title'])) ?> · GHOST NODE</title>
-<?php echo emoji_favicon('📣'); ?>
+<?php echo emoji_favicon('socialbot'); ?>
 <link rel="stylesheet" href="assets/css/hud.css?v=<?= $v('assets/css/hud.css') ?>">
 <link rel="stylesheet" href="assets/css/admin.css?v=<?= $v('assets/css/admin.css') ?>">
 <script src="assets/js/socialbot.js?v=<?= $v('assets/js/socialbot.js') ?>" defer></script>

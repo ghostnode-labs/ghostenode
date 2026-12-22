@@ -202,7 +202,7 @@ $owner = $req ? user_load((int)$req[0]['user_id']) : null;
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ANMELDEN MIT GHOST NODE</title>
-<?php echo emoji_favicon('🔗'); ?>
+<?php echo emoji_favicon('linksammlung'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .oa-box{max-width:460px;margin:40px auto;background:var(--panel-bg);border:1px solid var(--border-color);padding:22px}

@@ -128,7 +128,7 @@ function hb18_warn_html(?array $me, string $script): string {
     $acts .= $btn('index.php', 'Zurück');
     return '<!DOCTYPE html><html lang="de" data-no-sitenav><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
         . '<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="same-origin"><title>Altersprüfung nötig · GhostNode</title>'
-        . (function_exists('emoji_favicon') ? emoji_favicon('🔞') : '')
+        . (function_exists('emoji_favicon') ? emoji_favicon('sicherheit') : '')
         . '<link rel="stylesheet" href="assets/css/tokens.css"><link rel="stylesheet" href="assets/css/components.css"><link rel="stylesheet" href="assets/css/hud.css"><link rel="stylesheet" href="assets/css/hig.css">'
         . '<style>body.hb18{display:block;padding:0;margin:0;min-height:100vh}.hb18-wrap{box-sizing:border-box;width:100%;min-height:100vh;display:grid;place-items:center;padding:20px clamp(16px,4vw,64px)}'
         . '.hb18-card{box-sizing:border-box;width:100%;max-width:640px;border:1px solid #ff5d73;border-radius:12px;background:var(--panel-bg,#0e1620);padding:24px clamp(16px,4vw,32px)}'

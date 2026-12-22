@@ -67,7 +67,7 @@ $cat = (string)($_GET['cat'] ?? '');
 if (!isset(CR_CATS[$cat])) $cat = '';
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Auftrags-Board · GhostNode</title><meta name="robots" content="noindex, nofollow">
-<?php echo emoji_favicon('📋'); ?>
+<?php echo emoji_favicon('auftraege'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.crb{padding:0;display:block}

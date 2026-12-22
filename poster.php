@@ -94,7 +94,7 @@ $me = current_user();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VRCHAT-POSTER · GHOST NODE</title>
-    <?php echo emoji_favicon('🖼️'); ?>
+    <?php echo emoji_favicon('medien'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/poster.css">
 </head>

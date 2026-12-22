@@ -788,7 +788,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Budget – <?php echo e($data['month_name']); ?></title>
-    <?php echo emoji_favicon('💶'); ?>
+    <?php echo emoji_favicon('budget'); ?>
     <link rel="stylesheet" href="assets/css/budget.css">
     <style>
         :root {
