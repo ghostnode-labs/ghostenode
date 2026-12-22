@@ -172,7 +172,13 @@ try {
     $dev['b'] = call('publish', ['token' => $tok['b']] + pub(keys()))['device'] ?? '';
     call('send', ['token' => $tok['c'], 'device' => $dev['c'], 'msgs' => array_fill(0, 50, ['to' => $V['b'], 'dev' => $dev['b'], 'body' => 'CT-flood', 'eph' => 1])]);
     t((int)$q1('SELECT COUNT(*) FROM chat_eph WHERE body = ?', ['CT-flood']) === 50, 'eph: 50 in einem Aufruf (Gruppe) gehen durch');
-    for ($i = 0; $i < CH_EPH_RATE + 3; $i++) call('send', ['token' => $tok['c'], 'device' => $dev['c'], 'msgs' => [['to' => $V['b'], 'dev' => $dev['b'], 'body' => 'CT-flood2', 'eph' => 1]]]);
+    // Die Bremse (nw_rate_over) zählt je Uhr-Minute: wechselt die Minute mitten in der Reihe, gehen bis zu CH_EPH_RATE + 3 durch → mit leerem Zähler wiederholen
+    do {
+        foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) @unlink($f);
+        $db->prepare('DELETE FROM chat_eph WHERE body = ?')->execute(['CT-flood2']);
+        $minute = intdiv(time(), 60);
+        for ($i = 0; $i < CH_EPH_RATE + 3; $i++) call('send', ['token' => $tok['c'], 'device' => $dev['c'], 'msgs' => [['to' => $V['b'], 'dev' => $dev['b'], 'body' => 'CT-flood2', 'eph' => 1]]]);
+    } while (intdiv(time(), 60) !== $minute);
     t((int)$q1('SELECT COUNT(*) FROM chat_eph WHERE body = ?', ['CT-flood2']) <= CH_EPH_RATE, 'eph: höchstens ' . CH_EPH_RATE . ' Aufrufe je Minute');
 } finally {
     proc_terminate($proc); proc_close($proc);

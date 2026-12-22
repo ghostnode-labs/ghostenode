@@ -126,9 +126,11 @@ t($live($A) === 0 && ap_local_uid($A) === null && $cnt("SELECT COUNT(*) FROM ap_
 $mq = $db->query("SELECT * FROM ap_queue WHERE kind = 'move' AND user_id = $A")->fetchAll(PDO::FETCH_ASSOC);
 $mb = json_decode($mq[0]['body'], true);
 t(count($mq) === 85 && $mb['type'] === 'Move' && $mb['actor'] === $actA && $mb['object'] === $actA && $mb['target'] === 'https://social.test/users/anna' && !isset($mb['object']['type']), 'Move: 85 Aufträge; actor = object = alter Actor, target = GhostSocials-Actor');
-$times = array_count_values(array_map(fn($r) => (int)$r['next_at'] - (int)$mq[0]['next_at'], $mq));
-ksort($times);
-t(array_keys($times) === [0, 30, 60] && array_values($times) === [40, 40, 5], 'Staffelung: 40 Ziele sofort, 40 nach 30 s, 5 nach 60 s (' . json_encode($times) . ')');
+// next_at und created lesen die Uhr je einzeln: über eine Sekundengrenze hinweg darf der Abstand um 1 s abweichen – die Staffel selbst nicht
+$byId = $mq; usort($byId, fn($a, $b) => (int)$a['id'] <=> (int)$b['id']);
+$times = []; $off = [];
+foreach ($byId as $i => $r) { $want = intdiv($i, 40) * 30; $times[$want] = ($times[$want] ?? 0) + 1; if (abs((int)$r['next_at'] - (int)$r['created'] - $want) > 1) $off[] = $i; }
+t(!$off && $times === [0 => 40, 30 => 40, 60 => 5], 'Staffelung: 40 Ziele sofort, 40 nach 30 s, 5 nach 60 s (' . json_encode($times) . ($off ? ', falsch bei ' . implode(',', array_slice($off, 0, 5)) : '') . ')');
 t(count($NOTE) === 1 && $NOTE[0][0] === $A && str_contains($NOTE[0][2], '85'), 'Person bekommt eine Nachricht über den Umzug');
 $SENT = [];
 $res = ap_task();
