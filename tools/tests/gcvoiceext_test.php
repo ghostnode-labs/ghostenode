@@ -61,7 +61,9 @@ $db->prepare("INSERT INTO voice_locks (user_id, until, reason, by_id, created) V
 $code = fn(int $u) => vx_issue($L($u));
 $pl = fn(array $r) => vo_token_verify($r['password'], $AUTH, 'voice.test.invalid');
 $sync = function () { $d = vo_sync_export(); return [$d['server'], array_column($d['users'], null, 'uid')]; };
-$reset = function () use ($db) { try { $db->exec('DELETE FROM rate_limits'); } catch (Throwable $e) { foreach (db_tables($db) as $tb) if (str_contains($tb, 'rate')) $db->exec("DELETE FROM $tb"); } };
+// Die Mengenbremse (nw_rate_over) zählt je Uhr-Minute in Dateien: Zähler leeren; vor Zählprüfungen auf eine frische Minute warten
+$reset = function () { foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) @unlink($f); };
+$fresh = function () { if ((int)date('s') > 40) sleep(61 - (int)date('s')); };
 
 // ---------- Einstellung ----------
 t(vo_setting('foreign_clients') === 'admin' && vx_policy() === 'admin', 'ausgeliefert: nur Voice-Admins');
@@ -89,6 +91,7 @@ foreach (['GhostNode-Bann' => $banned, 'Community-Sperre' => $comm, 'deaktiviert
 $e = err(fn() => $code($locked));
 t($e[0] === 403 && str_starts_with($e[1], 'Sprach-Sperre'), 'Sprach-Sperre: kein Code, mit Grund');
 $reset();
+$fresh();
 foreach ([1, 2, 3] as $i) $code($many);
 t(err(fn() => $code($many))[0] === 429, 'Begrenzung: höchstens ' . VX_RATE . ' Codes je Konto und Minute');
 t(err(fn() => $code($mem))[0] === 0, '… andere Konten nicht betroffen');
@@ -147,6 +150,59 @@ $cp = (string)file_get_contents($root . '/community.php');
 t(strpos($cp, "guard_post('community.use')") < strpos($cp, "'voiceext_code'") && str_contains($cp, "header('Cache-Control: no-store')"), 'Aktion nur im POST-Zweig (CSRF, Recht), Antwort no-store');
 $js = (string)file_get_contents($root . '/assets/js/gc-voice-ext.js');
 t(!preg_match('~localStorage|sessionStorage|console\.|indexedDB~', $js) && str_contains($js, 'pagehide'), 'Skript: Code nur im Speicher der Seite');
+
+// ---------- über community.php per HTTP (CSRF, Sitzung, Kopfzeilen) ----------
+$router = $tmp . '/router.php';
+file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); ' . (db_is_mysql() ? '$GLOBALS["__db_cfg"] = ' . var_export(db_config(), true) . ';' : '')
+    . ' chdir(' . var_export($root, true) . '); $f = ltrim((string)parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH), "/");'
+    . ' if ($f === "__login") { require_once "inc/core/common.php"; require_once "inc/core/auth.php"; auth_start_session(user_load((int)$_GET["uid"])); if (!empty($_GET["preview"])) $_SESSION["auth"]["preview"] = (int)$_GET["preview"]; require_once "inc/core/websec.php"; echo csrf_token(); exit; }'
+    . ' if ($f === "community.php") { $_SERVER["SCRIPT_NAME"] = "/" . $f; $_SERVER["SCRIPT_FILENAME"] = ' . var_export($root . '/', true) . ' . $f; require $f; exit; }'
+    . ' http_response_code(404);');
+$sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
+$proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes);
+for ($i = 0; $i < 100 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
+$http = function (string $jar, string $path, ?array $post = null, array $head = []) use ($port, $tmp): array {
+    $ch = curl_init('http://127.0.0.1:' . $port . $path);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_TIMEOUT => 120, CURLOPT_COOKIEJAR => $tmp . '/jar-' . $jar, CURLOPT_COOKIEFILE => $tmp . '/jar-' . $jar, CURLOPT_HTTPHEADER => $head]);
+    if ($post !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, $post);
+    $r = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $len = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE); curl_close($ch);
+    return [$code, substr($r, $len), substr($r, 0, $len)];
+};
+$origin = 'Origin: http://127.0.0.1:' . $port;
+$client = function (string $jar, int $uid, int $preview = 0) use ($http, $origin): Closure {
+    [, $csrf] = $http($jar, '/__login?uid=' . $uid . ($preview ? '&preview=' . $preview : ''));
+    $head = ['X-CSRF-Token: ' . trim($csrf), $origin, 'Accept: application/json'];
+    return fn() => $http($jar, '/community.php', ['act' => 'voiceext_code'], $head);
+};
+$noCode = fn(array $r) => !str_contains($r[1], 'gnv1');
+$noStore = fn(array $r) => (bool)preg_match('/^Cache-Control:[^\r\n]*no-store/mi', $r[2]);
+$db->prepare("DELETE FROM voice_locks WHERE user_id = ?")->execute([$locked]);
+vo_set(['foreign_clients' => 'members']); $reset();
+$asMem = $client('mem', $mem); $asVad = $client('vad', $vad); $asNo = $client('no', $noperm);
+$r = $asMem(); $j = json_decode($r[1], true);
+t($r[0] === 200 && is_array($p = vo_token_verify((string)($j['password'] ?? ''), $AUTH, 'voice.test.invalid')) && in_array('gn_ext', $p['groups'], true) && !in_array('gn_v18', $p['groups'], true) && $j['ttl'] === 300 && $noStore($r), 'HTTP members: Code, gn_ext ohne gn_v18, no-store');
+t($j['username'] === vo_login_name(user_load($mem)), 'HTTP: Benutzername unverändert (keine Umschreibung der Antwort)');
+$r = $http('mem', '/community.php', ['act' => 'voiceext_code'], [$origin, 'Accept: application/json']);
+t($r[0] === 403 && $noCode($r), 'HTTP ohne CSRF-Token: 403, kein Code');
+$r = $http('gast', '/community.php', ['act' => 'voiceext_code'], [$origin, 'Accept: application/json']);
+t($r[0] !== 200 && $noCode($r), 'HTTP Gast: kein Code (' . $r[0] . ')');
+$r = $asNo(); t($r[0] === 403 && $noCode($r), 'HTTP ohne community.use: 403');
+$asPrev = $client('prev', $vad, $rMem); $r = $asPrev();
+t($r[0] === 403 && $noCode($r) && str_contains($r[1], 'Ansicht als Rolle'), 'HTTP „Ansicht als Rolle“: 403, kein Code');
+$lockedReq = $client('lock', $locked); $db->prepare("INSERT INTO voice_locks (user_id, until, reason, by_id, created) VALUES (?, 0, 'Zu laut', ?, ?)")->execute([$locked, $owner, time()]);
+$r = $lockedReq(); t($r[0] === 403 && $noCode($r) && str_contains($r[1], 'Zu laut') && $noStore($r), 'HTTP Sprach-Sperre: 403 mit Grund');
+$r = $client('comm', $comm)(); t($r[0] >= 400 && $noCode($r), 'HTTP Community-Sperre: kein Code (' . $r[0] . ')');
+$r = $client('ban', $banned)(); t($r[0] !== 200 && $noCode($r), 'HTTP GhostNode-Bann: kein Code (' . $r[0] . ')');
+vo_set(['foreign_clients' => 'admin']); $reset();
+$r = $asMem(); t($r[0] === 403 && $noCode($r), 'HTTP admin: Mitglied 403'); $r = $asVad(); t($r[0] === 200 && !$noCode($r) && $noStore($r), 'HTTP admin: Voice-Admin bekommt den Code');
+vo_set(['foreign_clients' => 'none']);
+$r = $asVad(); t($r[0] === 403 && $noCode($r), 'HTTP none: auch Voice-Admin 403');
+vo_set(['foreign_clients' => 'members']); $reset();
+$fresh(); $reset();
+$codes = []; foreach ([1, 2, 3, 4] as $i) $codes[] = $asMem()[0];
+t($codes === [200, 200, 200, 429], 'HTTP Begrenzung: ' . implode(',', $codes));
+t(!str_contains((string)@file_get_contents($tmp . '/srv.log'), 'gnv1'), 'Server-Protokoll ohne Code');
+proc_terminate($proc);
 
 // ---------- Sperrliste nicht lesbar (zuletzt) ----------
 vo_set(['foreign_clients' => 'members']); $reset();
