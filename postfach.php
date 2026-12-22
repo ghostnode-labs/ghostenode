@@ -53,7 +53,7 @@ $isPost = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
 $teamDeny = function (string $b, bool $write = false) use ($me): string {
     if (($why = team_mail_denied($me, $b, $write)) !== '') return $why;
     if (!twofa_session_proved($me)) return 'Diese Anmeldung lief ohne zweiten Faktor – Team-Postfächer erst nach „Mein Konto → Diese Anmeldung mit 2FA bestätigen“.';
-    return '';
+    return twofa_pk_outside_reason($me);
 };
 $bxRaw = $isPost ? (string)($_POST['box'] ?? '') : (string)($_GET['box'] ?? '');
 $bxRaw = preg_match('/^[a-z]{2,12}$/', $bxRaw) ? $bxRaw : '';

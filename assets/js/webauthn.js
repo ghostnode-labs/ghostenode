@@ -108,7 +108,7 @@
         if (text) n.textContent = text;
         return n;
     }
-    function showCodes(form, codes, next) {
+    function showCodes(form, codes) {
         var box = el('div', 'rec-new');
         box.setAttribute('role', 'region');
         box.setAttribute('aria-label', T('Notfall-Codes (Wiederherstellungscodes)'));
@@ -135,14 +135,22 @@
         label.appendChild(chk);
         label.appendChild(document.createTextNode(' ' + T('Ich habe die Codes gesichert')));
         box.appendChild(label);
+        // „Fertig“ bestätigt serverseitig (POST mit CSRF-Token), damit die Karte „nicht gesichert“ nicht mehr zeigt
+        var done = el('form');
+        done.method = 'post';
+        done.action = 'admin.php';
+        [['tab', 'account'], ['action', 'recovery_ack'], ['_csrf', csrf]].forEach(function (p) {
+            var i = el('input'); i.type = 'hidden'; i.name = p[0]; i.value = p[1]; done.appendChild(i);
+        });
         var go = el('button', 'btn btn-sm btn-gold', T('Fertig'));
-        go.type = 'button';
+        go.type = 'submit';
         go.disabled = true;
         var warn = function (ev) { ev.preventDefault(); ev.returnValue = ''; };
         chk.addEventListener('change', function () { go.disabled = !chk.checked; });
-        go.addEventListener('click', function () { window.removeEventListener('beforeunload', warn); location.href = next; });
+        done.addEventListener('submit', function () { window.removeEventListener('beforeunload', warn); });
         window.addEventListener('beforeunload', warn);
-        box.appendChild(go);
+        done.appendChild(go);
+        box.appendChild(done);
         form.hidden = true;
         form.parentNode.insertBefore(box, form.nextSibling);
         box.focus();
@@ -193,7 +201,7 @@
                 .then(function (cred) { return api('reg_finish', { credential: cred, name: name ? name.value : '' }); })
                 .then(function (j) {
                     var next = 'admin.php?tab=account&msg=' + encodeURIComponent(j.msg || T('Gespeichert.')) + '#passkeys';
-                    if (j.codes && j.codes.length && f.parentNode) showCodes(f, j.codes, next); else location.href = next;
+                    if (j.codes && j.codes.length && f.parentNode) showCodes(f, j.codes); else location.href = next;
                 })
                 .catch(function (e) { busy(btn, false); status(f, e.message, true); if (conf) conf.value = ''; });
         });

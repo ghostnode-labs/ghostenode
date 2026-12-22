@@ -18,6 +18,7 @@ if (!acc_discord_ready()) $back('admin.php', 'Die Anmeldung mit Discord ist nich
 if (isset($_GET['go'])) {
     $go = (string)$_GET['go'];
     if ($go === 'link' && !is_logged_in()) $back('admin.php?next=admin.php%3Ftab%3Daccount', 'Bitte zuerst anmelden.');
+    if (($c = current_user()) && ($why = twofa_link_reason(user_load((int)$c['id']) ?: $c)) !== '') $back('admin.php?tab=account&k=verknuepfungen', $why);
     if (auth_locked_seconds()) $back('admin.php', 'Zu viele Fehlversuche – bitte warten.');
     header('Location: ' . acc_discord_start($go, $next));
     exit;
@@ -35,6 +36,7 @@ $cur = current_user();
 try {
     if ($intent === 'link' || $cur) {
         if (!$cur) $back('admin.php', 'Bitte zuerst anmelden.');
+        if (($why = twofa_link_reason(user_load((int)$cur['id']) ?: $cur)) !== '') throw new InvalidArgumentException($why);
         acc_link_discord((int)$cur['id'], $me);
         audit('Discord verknüpft', acc_discord_label($me), 'security', $cur);
         $back('admin.php?tab=account&k=verknuepfungen', '🔗 Discord „' . acc_discord_label($me) . '“ verknüpft.', false);

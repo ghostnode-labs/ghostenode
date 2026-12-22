@@ -374,10 +374,10 @@ auth_clear_fails(); auth_account_clear((string)$cat['username']);
 file_put_contents($tmp . '/cfg.json', json_encode($cfg));
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
-    . ' $GLOBALS["__news_mail"] = function ($to, $subj) { file_put_contents(' . var_export($tmp . '/mail.log', true) . ', $to . "\\n", FILE_APPEND); return true; };'
+    . ' $GLOBALS["__news_mail"] = function ($to, $subj) { file_put_contents(' . var_export($tmp . '/mail.log', true) . ', $to . "\\n", FILE_APPEND); if (is_file(' . var_export($tmp . '/mail.die', true) . ')) exit; return true; };'
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); $_SESSION["auth"]["factors"] = ["password"]; echo "ok"; exit; }'
-    . ' $f = ltrim($u, "/"); if (!in_array($f, ["webauthn.php", "admin.php"], true)) { http_response_code(404); exit; }'
+    . ' $f = ltrim($u, "/"); if (!in_array($f, ["webauthn.php", "admin.php", "backup.php"], true)) { http_response_code(404); exit; }'
     . ' $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '2'] + getenv());
@@ -559,12 +559,14 @@ try {
     // Bremse: 5 Fehlversuche beenden die offene Anmeldung
     auth_clear_fails(); auth_account_clear((string)$ivy['username']);
     $login((string)$ivy['username'], $j1);
-    for ($i = 0; $i < 5; $i++) { $r = $step($j1, 'zzzz-zzz' . $i); auth_clear_fails(); auth_account_clear((string)$ivy['username']); }
+    $unbrake = fn() => $db->exec('DELETE FROM login_attempts');   // Test: alle Zähler leeren
+    $unbrake();
+    for ($i = 0; $i < 5; $i++) { $r = $step($j1, 'zzzz-zzz' . $i); auth_clear_fails(); }
     t($r['code'] === 302 && str_contains(urldecode($r['head']), 'Zu viele falsche Codes'), 'Bremse: nach 5 falschen Codes neu anmelden');
     $login((string)$ivy['username'], $j1);
     for ($i = 0; $i < 5; $i++) auth_account_fail((string)$ivy['username'], $ivy);
     if (auth_account_wait((string)$ivy['username']) > 0) t(str_contains($step($j1, $codes[1])['body'], 'Zu viele Fehlversuche') && recovery_left($iid) === 7, 'Bremse je Konto: auch ein richtiger Code wird nicht geprüft');
-    auth_clear_fails(); auth_account_clear((string)$ivy['username']);
+    $unbrake();
 
     // gleichzeitig: zwei offene Anmeldungen, derselbe Code
     $pa = $tmp . '/jar_pa'; $pb = $tmp . '/jar_pb';
@@ -610,7 +612,7 @@ try {
     t(str_contains($b, 'id="notfallcodes"') && str_contains($b, 'Notfall-Codes erstellen') && str_contains($b, 'noch keine Notfall-Codes'), 'Bestandskonto mit Passkey ohne Codes: Hinweis und Knopf');
     $make = fn(string $pw) => req('/admin.php', $sess, ['tab' => 'account', 'action' => 'totp_recovery', 'current' => $pw, 'wa_ok' => ''], ['Origin: ' . $HO]);
     $r = $make('falsch');
-    t(recovery_left($iid) === 0 && str_contains(urldecode($r['head']), 'Passwort ist falsch') && $count('Wiederherstellungscodes: Bestätigung falsch') === 1, 'Erstellen mit falschem Passwort: abgelehnt');
+    t(recovery_left($iid) === 0 && str_contains(urldecode($r['head']), 'ist falsch') && $count('Wiederherstellungscodes: Bestätigung falsch') === 1, 'Erstellen mit falschem Passwort: abgelehnt');
     auth_clear_fails(); auth_account_clear((string)$ivy['username']);
     $r = $make('');
     t(recovery_left($iid) === 0, 'Erstellen ohne Bestätigung: abgelehnt');
@@ -650,6 +652,163 @@ try {
     t(totp_check_login(user_load($iid), $ext[0]) === 'recovery' && auth_pending_add('recovery')[1], 'ohne Passwort: externe Anmeldung + Code genügt (wie mit der App)');
     unset($_SESSION['auth_pending']);
     auth_clear_fails(); auth_account_clear((string)$ivy['username']);
+    // ================================================================ 6. Härtung: zweite Stufe, Stufe „passkey“, Faktor-Schutz
+    $unbrake();
+    $key = function (array $u, string $name = 'K') use ($HO, $port): TestAuth {
+        $a = new TestAuth(-7); $_SERVER['HTTP_HOST'] = 'localhost:' . $port;
+        $o = webauthn_reg_options(user_load((int)$u['id'])); webauthn_reg_finish(user_load((int)$u['id']), mkreg($a, 'localhost', pk_b64u_dec($o['challenge']), $HO), $name);
+        $_SERVER['HTTP_HOST'] = 'ghostnode.test';
+        return $a;
+    };
+    $pkLogin = function (string $jar, TestAuth $a) use ($wa, $HO) {
+        $r = $wa('login_options', ['mode' => 'second'], $jar);
+        return $wa('login_finish', ['mode' => 'second', 'credential' => mkget($a, 'localhost', pk_b64u_dec($r['json']['options']['challenge'] ?? ''), $HO)], $jar);
+    };
+    $post = fn(string $jar, array $f) => req('/admin.php', $jar, ['tab' => 'account'] + $f, ['Origin: ' . $HO]);
+    $loc = fn(array $r) => urldecode((string)$r['head']);
+
+    // Zweiter-Faktor-Zähler: fremde Anmeldungen setzen ihn nicht zurück
+    $jon = $mk('jon'); $jid = (int)$jon['id']; $JK = $key($jon); recovery_issue($jid);
+    $other = $mk('kim');
+    $jj = $tmp . '/jar_jon'; $jo2 = $tmp . '/jar_kim';
+    $checked = fn() => (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = '2FA-Code falsch' AND user_id = " . $jid)->fetchColumn();
+    for ($i = 0; $i < 32; $i++) {
+        if ($i % 4 === 0) { $login((string)$other['username'], $jo2); $login((string)$jon['username'], $jj); }   // anderes Konto leert den IP-Zähler der ersten Stufe
+        $last = $step($jj, 'zzzz-zz' . str_pad((string)$i, 2, 'z', STR_PAD_LEFT));
+    }
+    $n32 = $checked();
+    t($n32 >= AUTH_ACC_FREE && $n32 <= AUTH_ACC_FREE + 1, '32 falsche Codes mit fremden Anmeldungen dazwischen: nur ' . $n32 . ' geprüft, dann Wartezeit');
+    t(auth_2fa_wait($jid) > 0 && auth_account_wait((string)$jon['username']) === 0, 'Wartezeit liegt im Zähler der zweiten Stufe, nicht in dem der ersten');
+    $login((string)$other['username'], $jo2);
+    $login((string)$jon['username'], $jj);
+    $fresh = recovery_issue($jid);
+    $r = $step($jj, $fresh[0]);
+    t(str_contains($r['body'], 'Zu viele falsche Codes') && recovery_left($jid) === 8, 'während der Wartezeit wird auch ein richtiger Code nicht geprüft');
+    $r = $pkLogin($jj, $JK);
+    t(!empty($r['json']['ok']) && empty($r['json']['more']) && $in($jj), 'Passkey-Anmeldung bleibt während der Wartezeit möglich');
+    t((int)$db->query("SELECT COUNT(*) FROM login_attempts WHERE ip = 'f2u:" . $jid . "'")->fetchColumn() === 0
+        && (int)$db->query("SELECT COUNT(*) FROM login_attempts WHERE ip LIKE 'f2i:%'")->fetchColumn() === 1, 'vollständige Anmeldung leert nur den Konto-Zähler');
+    $unbrake();
+
+    // Versand bricht ab: die Person ist trotzdem angemeldet
+    $db->prepare('UPDATE users SET email = ? WHERE id = ?')->execute(['jon@example.test', $jid]);
+    $login((string)$jon['username'], $jj);
+    file_put_contents($tmp . '/mail.die', '1');
+    $r = $step($jj, $fresh[1]);
+    unlink($tmp . '/mail.die');
+    t($r['code'] === 302 && $in($jj) && str_contains((string)@file_get_contents($tmp . '/mail.log'), 'jon@example.test'), 'Abbruch beim Mailversand: Anmeldung steht');
+
+    // Sitzung ohne zweiten Faktor (Konto MIT 2FA): weder Codes noch Faktoren noch Anmeldedaten
+    $ju = $tmp . '/jar_unproved'; req('/__testlogin/' . $jid, $ju);
+    $left = recovery_left($jid); $kid2 = (int)webauthn_find($JK->credId)['id'];
+    foreach ([['action' => 'totp_recovery', 'current' => $pwd], ['action' => 'wa_delete', 'id' => $kid2, 'confirm' => $pwd], ['action' => 'totp_begin', 'confirm' => $pwd],
+              ['action' => 'acc_email', 'email' => 'x@example.test', 'confirm' => $pwd], ['action' => 'sec_level', 'level' => '2fa', 'current' => $pwd]] as $f) {
+        $r = $post($ju, $f);
+        t(str_contains($loc($r), 'ohne zweiten Faktor'), 'ohne 2FA-Nachweis abgelehnt: ' . $f['action']);
+    }
+    $r = $wa('reg_options', ['confirm' => $pwd], $ju);
+    t($r['code'] === 403 && recovery_left($jid) === $left && webauthn_count($jid) === 1, '… auch kein neuer Passkey');
+
+    // Markierung „nicht gesichert“
+    $acc = fn(string $jar) => req('/admin.php?tab=account', $jar)['body'];
+    t(recovery_unsaved($jid) && str_contains($acc($jj), 'noch nicht als gesichert bestätigt'), 'Karte zeigt: noch nicht als gesichert bestätigt');
+    $post($jj, ['action' => 'recovery_ack']);
+    t(!str_contains($acc($jj), 'noch nicht als gesichert bestätigt'), '… nach der Bestätigung nicht mehr');
+
+    // CSRF, no-store
+    $r = req('/admin.php', $jj, ['tab' => 'account', 'action' => 'totp_recovery', 'current' => $pwd], ['Origin: ' . $HO], false);
+    t($r['code'] === 403 && recovery_left($jid) === $left, 'ohne CSRF-Token: abgelehnt');
+    $r = $post($jj, ['action' => 'totp_recovery', 'current' => $pwd]);
+    $r = req('/admin.php?tab=account&totp=codes', $jj);
+    t(str_contains($r['body'], 'id="recCodes"') && stripos($r['head'], 'no-store') !== false, 'Seite mit Codes: no-store');
+
+    // App einrichten: nur mit frischer Bestätigung
+    $r = $post($jj, ['action' => 'totp_begin']);
+    t(str_contains($loc($r), 'ist falsch'), 'totp_begin ohne Bestätigung abgelehnt');
+    $r = $post($jj, ['action' => 'totp_confirm', 'code' => '123456']);
+    t(str_contains($loc($r), 'neu starten') && (string)user_load($jid)['totp_secret'] === '', 'totp_confirm ohne totp_begin abgelehnt');
+    $unbrake();
+    $r = $post($jj, ['action' => 'totp_begin', 'confirm' => $pwd]);
+    t(str_contains($r['head'], 'totp=setup'), 'totp_begin mit Passwort');
+    preg_match('/<code class="secret">([A-Z2-7 ]+)<\/code>/', req('/admin.php?tab=account&totp=setup', $jj)['body'], $ms);
+    $sec6 = str_replace(' ', '', $ms[1] ?? '');
+    $post($jj, ['action' => 'totp_confirm', 'code' => totp_code($sec6, intdiv(time(), 30))]);
+    t((string)user_load($jid)['totp_secret'] !== '', '… totp_confirm danach');
+    // App ausschalten: Code genügt, falsche Eingaben werden gebremst
+    $r = $post($jj, ['action' => 'totp_disable', 'current' => 'falsch']);
+    t(str_contains($loc($r), 'ist falsch') && (int)$db->query("SELECT COUNT(*) FROM login_attempts WHERE ip LIKE 'u:%'")->fetchColumn() === 1, 'totp_disable: Fehlversuch zählt');
+    $r = $post($jj, ['action' => 'account_save', 'display_name' => 'J', 'password' => 'Neues-Passwort-987!', 'password2' => 'Neues-Passwort-987!', 'current' => 'falsch']);
+    t(str_contains($loc($r), 'aktuelle Passwort ist falsch') && (int)$db->query("SELECT count FROM login_attempts WHERE ip LIKE 'u:%'")->fetchColumn() === 2, 'Passwort ändern: Fehlversuch zählt');
+    for ($i = 0; $i < AUTH_ACC_FREE; $i++) auth_account_fail((string)$jon['username']);
+    $r = $post($jj, ['action' => 'totp_disable', 'current' => $pwd]);
+    t(str_contains($loc($r), 'Zu viele Fehlversuche') && (string)user_load($jid)['totp_secret'] !== '', '… und bremst');
+    $unbrake();
+    set_setting('totp_last_' . $jid, '0');
+    $post($jj, ['action' => 'totp_disable', 'current' => totp_code($sec6, intdiv(time(), 30))]);
+    t((string)user_load($jid)['totp_secret'] === '', 'App ausschalten mit App-Code');
+
+    // Codes ohne jeden zweiten Faktor: nein
+    $lea = $mk('lea'); $jl = $tmp . '/jar_lea'; req('/__testlogin/' . $lea['id'], $jl);
+    $r = $post($jl, ['action' => 'totp_recovery', 'current' => $pwd]);
+    t(str_contains($loc($r), 'gibt es erst') && recovery_left((int)$lea['id']) === 0, 'ohne 2FA keine Codes');
+
+    // Konto ohne Passwort und ohne 2FA: nur mit frischer externer Anmeldung
+    $db->prepare('UPDATE users SET pw_set = 0 WHERE id = ?')->execute([(int)$lea['id']]);
+    $_SESSION['auth'] = ['uid' => (int)$lea['id'], 'factors' => ['discord'], 'ext_at' => time() - 601];
+    t(!webauthn_reauth_ok($lea, '', false), 'ohne Passwort: externe Anmeldung älter als 10 Minuten reicht nicht');
+    $_SESSION['auth']['ext_at'] = time() - 30;
+    t(webauthn_reauth_ok($lea, '', false), '… frische externe Anmeldung reicht');
+    // Verknüpfen ohne 2FA: nur kurz nach der Anmeldung
+    $db->prepare('UPDATE users SET pw_set = 1 WHERE id = ?')->execute([(int)$lea['id']]);
+    $_SESSION['auth'] = ['uid' => (int)$lea['id'], 'factors' => ['password'], 'login_at' => time() - 601];
+    t(twofa_link_reason(user_load((int)$lea['id'])) !== '', 'Verknüpfen: alte Anmeldung ohne 2FA abgelehnt');
+    $_SESSION['auth']['login_at'] = time();
+    t(twofa_link_reason(user_load((int)$lea['id'])) === '', '… frische Anmeldung erlaubt');
+    $_SESSION['auth'] = ['uid' => $jid, 'factors' => ['password'], 'login_at' => time()];
+    t(twofa_link_reason(user_load($jid)) !== '', 'Verknüpfen: Konto mit 2FA nur aus 2FA-Anmeldung');
+
+    // Stufe „passkey“
+    $role = (int)$db->query('SELECT id FROM roles WHERE is_system = 0 ORDER BY id LIMIT 1')->fetchColumn();
+    set_setting('twofa_roles', json_encode([$role => 'passkey']));
+    $jid_u = user_load($jid);
+    $_SESSION['auth'] = ['uid' => $jid, 'factors' => ['password'], 'rec' => true];
+    t(twofa_level($jid_u) === 'passkey' && !twofa_session_proved($jid_u) && !twofa_session_2fa($jid_u) && dr_2fa_reason($jid_u, true) === 'zweifaktor_anmeldung', 'Stufe „passkey“: Notfall-Code zählt nicht als 2FA-Nachweis');
+    $_SESSION['auth'] = ['uid' => $jid, 'factors' => ['password', 'totp']]; unset($_SESSION['pk_uv']);
+    t(twofa_session_proved($jid_u) && twofa_pk_outside_reason($jid_u) !== '' && twofa_floor_reason($jid_u) !== '', 'Stufe „passkey“: App-Code allein öffnet außerhalb der Zentrale nichts');
+    twofa_pk_mark($jid_u);
+    t(twofa_floor_reason($jid_u) === '', '… mit Passkey-Bestätigung schon');
+    $login((string)$jon['username'], $jj); $left = recovery_issue($jid);
+    $step($jj, $left[0]);
+    $b = $acc($jj);
+    t(str_contains($b, 'auf dieser Stufe nicht') && !str_contains($b, 'id="passkeys"'), 'Code-Anmeldung auf dieser Stufe: Zentrale bleibt zu und erklärt es');
+    $post($jj, ['action' => 'totp_recovery', 'current' => $pwd]);
+    t(recovery_left($jid) === 7, '… und ändert keine Faktoren');
+    $wa('stepup_options', [], $jj);
+    $r = $wa('stepup_options', [], $jj);
+    $wa('stepup_finish', ['credential' => mkget($JK, 'localhost', pk_b64u_dec($r['json']['options']['challenge']), $HO)], $jj);
+    t(str_contains($acc($jj), 'öffnet ein Notfall-Code nicht die Zentrale'), 'nach Passkey-Bestätigung: Satz in der Karte');
+    set_setting('twofa_roles', '{}');
+    $_SESSION['auth'] = ['uid' => $jid, 'factors' => ['password'], 'rec' => true];
+    t(twofa_session_proved(user_load($jid)), 'ohne Stufe „passkey“ zählt der Code wie bisher');
+
+    // Vorschau-Sperre und Löschen beim Admin-Reset
+    $unbrake();
+    $own = user_load(auth_owner_id()); $oid = (int)$own['id'];
+    if ((string)$own['totp_secret'] === '' && webauthn_count($oid) === 0) $key($own, 'Chef');
+    foreach (webauthn_list($oid) as $k) $db->prepare('DELETE FROM webauthn_credentials WHERE id = ?')->execute([(int)$k['id']]);
+    $OK = $key($own, 'Chef2');
+    $jo3 = $tmp . '/jar_own'; $login((string)$own['username'], $jo3); $pkLogin($jo3, $OK);
+    recovery_issue($oid);
+    $keepO = recovery_stored($oid);
+    $post($jo3, ['action' => 'preview_start', 'id' => $role]);
+    $r = $post($jo3, ['action' => 'totp_recovery', 'current' => $pwd]);
+    t(str_contains($loc($r), 'Ansicht als Rolle') && recovery_stored($oid) === $keepO, '„Ansicht als Rolle“: keine Codes erzeugen');
+    $post($jo3, ['action' => 'preview_end']);
+    t(recovery_left($jid) === 7, 'vor dem Admin-Reset: Codes vorhanden');
+    req('/admin.php', $jo3, ['tab' => 'users', 'action' => 'user_2fa_reset', 'id' => $jid], ['Origin: ' . $HO]);
+    t(webauthn_count($jid) === 0 && recovery_left($jid) === 0, 'Admin-Reset löscht Passkeys und Codes');
+    $unbrake();
+
 } finally {
     proc_terminate($proc);
 }

@@ -47,12 +47,16 @@ try {
         if (!$me) wn_out(['error' => 'Bitte zuerst anmelden.'], 403);
         if (!empty($me['preview'])) wn_out(['error' => 'Nicht während „Ansicht als Rolle“.'], 403);
         $me = user_load((int)$me['id']);
+        if ($a === 'reg_options' && !twofa_factor_change_ok($me)) {   // reg_finish braucht die Challenge von hier
+            audit('Passkey hinzufügen: Sitzung ohne zweiten Faktor', '', 'security', $me);
+            wn_out(['error' => 'Diese Anmeldung lief ohne zweiten Faktor – bitte mit einem vorhandenen Passkey bestätigen (Feld leer lassen) oder mit 2FA neu anmelden.'], 403);
+        }
         if ($a === 'reg_options') {
             if (auth_account_wait((string)$me['username']) > 0 || auth_locked_seconds() > 0) wn_out(['error' => 'Zu viele Fehlversuche – bitte warten.'], 429);
             if (!webauthn_reauth_ok($me, (string)($in['confirm'] ?? ''), !empty($in['passkey']))) {
                 auth_register_fail(); auth_account_fail((string)$me['username'], $me);
                 audit('Passkey hinzufügen: Bestätigung falsch', '', 'security', $me);
-                wn_out(['error' => 'Passwort oder Code falsch – bitte zur Bestätigung eingeben.'], 403);
+                wn_out(['error' => (int)($me['pw_set'] ?? 1) === 0 && !user_has_2fa($me) ? 'Bitte ab- und neu mit Discord/Telegram anmelden (höchstens 10 Minuten alt) und dann erneut versuchen.' : 'Passwort oder Code falsch – bitte zur Bestätigung eingeben.'], 403);
             }
             wn_out(['options' => webauthn_reg_options($me)]);
         }
@@ -64,6 +68,8 @@ try {
                 require_once __DIR__ . '/inc/core/security.php';
                 $out['codes'] = recovery_issue((int)$me['id']);
                 audit('Neue Wiederherstellungscodes erzeugt', 'erster zweiter Faktor (Passkey)', 'security', $me);
+                // wie beim Einrichten der Authenticator-App: der erste Faktor wurde gerade in dieser Anmeldung bewiesen
+                twofa_session_mark(user_load((int)$me['id']) ?: $me, [webauthn_kind($row)]);
             }
             wn_out($out);
         }
@@ -120,7 +126,6 @@ try {
             }
             throw $e;
         }
-        auth_account_clear((string)$u['username']);
         $next = wn_next((string)($in['next'] ?? ''));
         $kind = webauthn_kind($row);
         if ($mode === 'passwordless') {

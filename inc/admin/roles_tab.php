@@ -314,6 +314,7 @@ function admin_twofa_gate_page(array $me, string $kind): void {
             . '<p class="tf-gate-act"><a class="btn btn-gold" href="admin.php?tab=account#tfa">🔐 2FA einrichten</a></p>';
     } elseif ($kind === 'relogin') {
         echo '<p>Diese Anmeldung lief <b>ohne zweiten Faktor</b>. Die Zentrale öffnet sich nur mit einer Zwei-Faktor-Anmeldung – bitte abmelden und mit 2FA (Code, Passkey oder Sicherheitsschlüssel) neu anmelden.</p>';
+        if (twofa_level(user_load((int)$me['id']) ?: $me) === 'passkey') echo '<p class="muted small">Ein Notfall-Code (Wiederherstellungscode) öffnet die Zentrale auf dieser Stufe nicht. Passkey verloren? Ein Admin kann die Zwei-Faktor-Anmeldung zurücksetzen; die Besitzerin nutzt auf dem Server <code>ghostnode login 2fa-hebel-zuruecksetzen</code>.</p>';
     } elseif ($kind === 'vpn') {
         echo '<p>🛡 Für dich gilt gerade die <b>GhostVPN-Pflicht</b>: die Zentrale öffnet sich nur über dein eigenes GhostVPN-Gerät. Verbinde es und lade die Seite neu.</p>'
             . '<p class="muted small">' . e(function_exists('vpn_wall_why') ? vpn_wall_why($me) : '') . '</p>';
@@ -323,6 +324,7 @@ function admin_twofa_gate_page(array $me, string $kind): void {
             . '<p class="tf-gate-act"><a class="btn btn-gold" href="admin.php?tab=account#passkeys">🔑 Passkey einrichten</a></p>';
     } else {
         echo '<p>Bitte mit deinem <b>Passkey oder Sicherheitsschlüssel</b> bestätigen – mit PIN, Fingerabdruck oder Gesicht (z. B. Windows Hello). Code aus der App und Passwort allein reichen hier nicht.</p>'
+            . '<p class="muted small">Ein Notfall-Code (Wiederherstellungscode) öffnet die Zentrale auf dieser Stufe nicht.</p>'
             . '<form method="GET" action="admin.php" class="tf-gate-act">';
         foreach (['tab', 'user', 'role'] as $k) if (isset($_GET[$k]) && is_scalar($_GET[$k])) echo '<input type="hidden" name="' . $k . '" value="' . e(mb_substr((string)$_GET[$k], 0, 60)) . '">';
         foreach (['passkey' => '🔑 Mit Passkey bestätigen', 'key' => '🗝️ Mit Sicherheitsschlüssel bestätigen'] as $c => $l)

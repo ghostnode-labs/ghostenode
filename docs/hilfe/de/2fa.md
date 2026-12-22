@@ -24,6 +24,12 @@ Die Codes gelten für dein Konto – egal, ob du eine Authenticator-App, einen P
 
 Beim Anmelden gibst du zuerst dein Passwort ein und dann einen Code. Ein Code ersetzt genau einen fehlenden zweiten Faktor, nie das Passwort, und gilt nur einmal. Du wirst benachrichtigt, wenn einer benutzt wurde (Postfach und, falls hinterlegt, E-Mail).
 
+Gilt für dein Konto die Stufe **Nur Passkey/Schlüssel**, öffnet ein Notfall-Code die Zentrale nicht und erlaubt keine Änderung an deinen Faktoren. Ist der Passkey verloren, setzt ein Admin die Zwei-Faktor-Anmeldung zurück. Die Besitzerin nutzt auf dem Server `ghostnode login 2fa-hebel-zuruecksetzen`, meldet sich neu an und richtet einen Passkey ein.
+
+Nach mehreren falschen Codes musst du kurz warten; die Wartezeit wächst. Die Anmeldung mit Passkey bleibt dabei möglich.
+
+Faktoren, Codes, E-Mail und Passwort änderst du nur aus einer Anmeldung mit zweitem Faktor und bestätigst mit Passwort, Code oder Passkey. Hat dein Konto kein Passwort und noch keinen zweiten Faktor, muss die Anmeldung mit Discord oder Telegram frisch sein (höchstens 10 Minuten). Ohne zweiten Faktor verknüpfst du Discord oder Telegram ebenfalls nur innerhalb von 10 Minuten nach der Anmeldung.
+
 ## Hilfe & Datenschutz
 
 Wird der Code abgelehnt, prüfe die automatische Uhrzeit auf dem Handy und versuche den nächsten Code. Bei Verlust des Handys oder Schlüssels hilft ein Wiederherstellungscode. Neue Codes erzeugst du unter **Mein Konto** mit **Neue Codes**; alle alten werden dabei ungültig. Ab zwei übrigen Codes erinnert dich die Seite daran. Statt der App kannst du dort auch einen Passkey oder Sicherheitsschlüssel nutzen. Teile weder QR-Code noch Schlüssel oder Codes mit anderen.

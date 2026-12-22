@@ -278,6 +278,36 @@ function auth_account_fail(string $username, ?array $row = null): void {
 }
 function auth_account_clear(string $username): void { site_db()->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([auth_acc_key($username)]); }
 
+/*
+ * Zähler der zweiten Anmeldestufe (App-Code, Wiederherstellungscode, Passkey): je Konto und je IP, getrennt von den Zählern oben. Er steigt nur,
+ * wenn die erste Stufe schon bestanden ist. Keine feste Sperre, nur eine wachsende Wartezeit auf Codes (Passkeys bleiben möglich). Den
+ * Konto-Zähler leert nur eine VOLLSTÄNDIGE Anmeldung dieses Kontos; der IP-Zähler läuft nur über die Zeit ab.
+ */
+function auth_2fa_keys(int $uid): array { return ['f2u:' . $uid, 'f2i:' . substr(hash('sha256', client_ip()), 0, 36)]; }
+function auth_2fa_wait(int $uid): int {
+    $left = 0;
+    foreach (auth_2fa_keys($uid) as $k) {
+        $st = site_db()->prepare('SELECT count, last FROM login_attempts WHERE ip = ?');
+        $st->execute([$k]);
+        $f = $st->fetch();
+        $st->closeCursor();
+        if ($f && (int)$f['count'] >= AUTH_ACC_FREE)
+            $left = max($left, (int)$f['last'] + min(AUTH_ACC_MAX_WAIT, 30 * (2 ** min(10, (int)$f['count'] - AUTH_ACC_FREE))) - time());
+    }
+    return $left;
+}
+function auth_2fa_fail(int $uid): void {
+    $db = site_db();
+    foreach (auth_2fa_keys($uid) as $k)
+        $db->prepare('INSERT INTO login_attempts (ip, count, last) VALUES (:ip, 1, :t)
+                      ON CONFLICT(ip) DO UPDATE SET count = CASE WHEN :t - last > 3600 THEN 1 ELSE count + 1 END, last = :t')
+           ->execute([':ip' => $k, ':t' => time()]);
+    $st = $db->prepare('SELECT count FROM login_attempts WHERE ip = ?'); $st->execute([auth_2fa_keys($uid)[0]]); $n = (int)$st->fetchColumn(); $st->closeCursor();
+    if ($n >= AUTH_ACC_FREE && $n % AUTH_ACC_FREE === 0 && ($u = user_load($uid)))
+        audit('Viele Fehlversuche für ein Konto', $n . ' Fehlversuche beim zweiten Faktor in kurzer Zeit – Codes werden gebremst', 'security', ['id' => $uid, 'username' => $u['username']]);
+}
+function auth_2fa_clear(int $uid): void { site_db()->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([auth_2fa_keys($uid)[0]]); }
+
 // ---------- Konten ----------
 
 /**
@@ -406,7 +436,6 @@ function auth_login(string $username, string $pass, bool $remember) {
         usleep(random_int(400000, 900000)); // bremst automatisches Durchprobieren
         return false;
     }
-    auth_account_clear($username);
     if (password_needs_rehash($row['password_hash'], PASSWORD_DEFAULT)) {
         site_db()->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($pass, PASSWORD_DEFAULT), $row['id']]);
     }
@@ -465,6 +494,10 @@ function auth_finish_login(array $u, bool $remember, string $how = '', array $fa
     $_SESSION['auth']['rec'] = $recovery;
     unset($_SESSION['auth']['no2fa'], $_SESSION['auth']['mfa_at'], $_SESSION['gn_lock']);   // neue Anmeldung: Stand nur aus DIESER Anmeldung (auth_login setzt no2fa danach)
     auth_clear_fails();
+    auth_account_clear((string)$u['username']);
+    auth_2fa_clear((int)$u['id']);
+    $_SESSION['auth']['login_at'] = time();   // Zeitpunkt DIESER Anmeldung (bleibt bei neuen Sitzungs-Zeilen erhalten)
+    if (array_intersect($factors, ['discord', 'telegram'])) $_SESSION['auth']['ext_at'] = time(); else unset($_SESSION['auth']['ext_at']);
     audit('Login', trim(($remember ? 'angemeldet bleiben' : '') . ($how ? ' · ' . $how : ''), ' ·'), 'info', $u);
 }
 
@@ -475,7 +508,7 @@ function auth_start_session(array $u, bool $remember = false): void {
     $_SESSION['auth'] = ['uid' => (int)$u['id'], 'version' => (int)$u['session_version'], 'last' => time(), 'since' => time(), 'remember' => $remember, 'sid' => session_row_create((int)$u['id'], $remember)];
     // 🔐 Review 2026-12-13: neue Sitzungs-Zeile für DASSELBE Konto (eigenes Passwort geändert, „andere Geräte abmelden“ …) behält, womit die
     // Anmeldung bewiesen wurde – vorher gingen Faktoren UND die Markierung „ohne 2FA“ verloren (Umgehung des 2FA-Hebels)
-    if ((int)($prev['uid'] ?? 0) === (int)$u['id']) foreach (['factors', 'rec', 'no2fa', 'mfa_at'] as $k) if (array_key_exists($k, $prev)) $_SESSION['auth'][$k] = $prev[$k];
+    if ((int)($prev['uid'] ?? 0) === (int)$u['id']) foreach (['factors', 'rec', 'no2fa', 'mfa_at', 'login_at', 'ext_at'] as $k) if (array_key_exists($k, $prev)) $_SESSION['auth'][$k] = $prev[$k];
     current_user(true);   // Zwischenspeicher auffrischen
     if ($remember) {
         $p = session_get_cookie_params();

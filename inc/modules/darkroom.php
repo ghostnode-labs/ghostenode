@@ -231,7 +231,8 @@ function dr_2fa_reason(array $u, bool $session = false): string {
         if ((int)($_SESSION['auth']['uid'] ?? 0) !== (int)($u['id'] ?? -1)) return 'zweifaktor_anmeldung';
         $f = $_SESSION['auth']['factors'] ?? null;
         if (!is_array($f)) return 'zweifaktor_anmeldung';
-        return (sec_done_types($f) || !empty($_SESSION['auth']['rec'])) ? '' : 'zweifaktor_anmeldung';
+        $rec = function_exists('twofa_rec_counts') ? twofa_rec_counts($u) : !empty($_SESSION['auth']['rec']);
+        return (sec_done_types($f) || $rec) ? '' : 'zweifaktor_anmeldung';
     } catch (Throwable $e) {
         error_log('darkroom: Zwei-Faktor-Prüfung fehlgeschlagen – ' . $e->getMessage());
         return 'fehler';

@@ -666,7 +666,8 @@ function webauthn_reauth_ok(array $u, string $confirm, bool $passkey): bool {
     $pwOk = !function_exists('twofa_session_unproved') || !twofa_session_unproved($full);
     if ($pwOk && $confirm !== '' && (string)$full['password_hash'] !== '' && (int)($full['pw_set'] ?? 1) !== 0 && password_verify($confirm, (string)$full['password_hash'])) return true;
     if (preg_match('/^\d{3}\s?\d{3}$/', trim($confirm)) && (string)$full['totp_secret'] !== '' && totp_check_login($full, $confirm) === 'totp') return true;
-    if ((int)($full['pw_set'] ?? 1) === 0 && !user_has_2fa($full)) return true;
+    // Konto ohne Passwort und ohne zweiten Faktor (nur Discord/Telegram): nur mit frischer externer Anmeldung (höchstens 10 Minuten)
+    if ((int)($full['pw_set'] ?? 1) === 0 && !user_has_2fa($full)) return twofa_external_fresh($full);
     return false;
 }
 
@@ -744,9 +745,10 @@ function webauthn_login_options(string $mode, int $uid = 0, array $classes = [],
  * Zählt Fehlversuche (je IP + je Konto) und schreibt das Sicherheitsprotokoll. Startet KEINE Sitzung (macht der Aufrufer).
  */
 function webauthn_login_finish(string $mode, array $resp, int $uid = 0): array {
-    $fail = function (string $why, ?array $u = null) {
+    $fail = function (string $why, ?array $u = null) use ($mode) {
         auth_register_fail();
-        if ($u) auth_account_fail((string)$u['username'], $u);
+        if ($u && $mode === 'passwordless') auth_account_fail((string)$u['username'], $u);
+        elseif ($u) auth_2fa_fail((int)$u['id']);   // zweite Stufe: eigener Zähler
         audit('Passkey-Anmeldung fehlgeschlagen', $why, 'security', $u ? ['id' => $u['id'], 'username' => $u['username']] : ['id' => null, 'username' => '']);
     };
     $ch = webauthn_challenge_take($mode);

@@ -252,8 +252,12 @@ function recovery_left(int $uid): int { return count(recovery_list(recovery_stor
 function recovery_issue(int $uid): array {
     [$plain, $hashes] = totp_recovery_new();
     site_db()->prepare('UPDATE users SET totp_recovery = ? WHERE id = ?')->execute([json_encode($hashes), $uid]);
+    set_setting('rec_unsaved_' . $uid, '1');   // bis die Person „gesichert“ bestätigt (recovery_ack)
     return $plain;
 }
+/** Neue Codes, deren Sicherung noch nicht bestätigt wurde? */
+function recovery_unsaved(int $uid): bool { return setting('rec_unsaved_' . $uid, '0') === '1'; }
+function recovery_ack(int $uid): void { set_setting('rec_unsaved_' . $uid, '0'); }
 /**
  * Code einlösen – gilt genau einmal, auch bei gleichzeitigen Anfragen: geschrieben wird nur, wenn die Liste noch so dasteht wie gelesen
  * (sonst neu lesen). Verglichen wird zeitkonstant gegen jeden gespeicherten Wert.
@@ -306,13 +310,17 @@ function totp_disable(int $uid): void {
 /** Code beim Login prüfen: '' (falsch), 'totp' oder 'recovery' (Code wird verbraucht) */
 function totp_check_login(array $u, string $code): string {
     $code = trim($code);
+    $uid = (int)$u['id'];
+    if (auth_2fa_wait($uid) > 0) return '';   // gebremst: gar nicht erst prüfen
     if (preg_match('/^\d{3}\s?\d{3}$/', $code)) {
         $step = totp_verify(totp_secret_of($u), $code);
-        if (!$step || $step <= (int)setting('totp_last_' . $u['id'], '0')) return '';   // kein zweimal benutzter Code
+        if (!$step || $step <= (int)setting('totp_last_' . $u['id'], '0')) { auth_2fa_fail($uid); return ''; }   // kein zweimal benutzter Code
         set_setting('totp_last_' . $u['id'], (string)$step);
         return 'totp';
     }
-    return recovery_redeem((int)$u['id'], $code) ? 'recovery' : '';
+    if (recovery_redeem($uid, $code)) return 'recovery';
+    auth_2fa_fail($uid);
+    return '';
 }
 
 // ---------- Einladungen ----------
