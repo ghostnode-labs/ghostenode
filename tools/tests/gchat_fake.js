@@ -158,7 +158,7 @@ function mailbox() {
         },
         fetch(uid, b) { const d = mine(uid, b); return { msgs: x.inbox.filter(m => m.to === b.device).slice(0, 200).map(m => ({ id: m.id, from: m.from, from_dev: m.from_dev, body: m.body, at: m.at })), opks: d.opks.length, sig_opks: 99, sig_kybers: 99 }; },
         ack(uid, b) { mine(uid, b); x.inbox = x.inbox.filter(m => !(m.to === b.device && b.ids.includes(m.id))); return { ok: true }; },
-        remove(uid, b) { if (!x.devs[b.device] || x.devs[b.device].uid !== uid) throw err(404, 'unreg'); delete x.devs[b.device]; x.gone.add(b.device); x.inbox = x.inbox.filter(m => m.to !== b.device); return { ok: true }; },
+        remove(uid, b) { if (!x.devs[b.device] || x.devs[b.device].uid !== uid) throw err(404, 'missing'); delete x.devs[b.device]; x.gone.add(b.device); x.inbox = x.inbox.filter(m => m.to !== b.device); return { ok: true }; },
     };
     function assertBody(body) { if (typeof body !== 'string' || !body || body.length > 30000) throw new Error('Body-Grenze verletzt'); }
     /**

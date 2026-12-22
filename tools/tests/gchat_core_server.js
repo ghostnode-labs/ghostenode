@@ -128,6 +128,38 @@ function appClient(p) {
             assert.deepStrictEqual([e.status, e.code, e.retry], [403, 'csrf', true]);
             await a.run(u => { window.csrf = 'tok-' + u; }, ann.user);
         });
+        await t('„miss“ für verschwundene Geräte; 403 preview und confirm ohne „später noch einmal“; schon Entferntes ist kein Fehler', async () => {
+            const gone = 'ab'.repeat(8), bobDev = (await bobApp.device()).id;
+            const r = await a.run(async ([w, d]) => net.call('send', { device: (await chat.status()).device, inst: await store.instance(), seq: await store.nextSeq(), msgs: [{ to: w, dev: d, body: '{}' }] }), [B, gone]);
+            assert.deepStrictEqual([r.ok, r.miss], [0, [gone]]);
+            assert.deepStrictEqual(await a.run(w => chat.e2e.sendPayload(w, { t: 'rkey' }), B), [bobDev]);
+            const view = [{ name: 'gcsview', value: '1', url: base }];
+            await a.ctx.addCookies(view);
+            const e = await a.run(w => tryIt(() => chat.send(w, { text: 'aus der Ansicht' })), B);
+            assert.deepStrictEqual([e.status, e.code, e.retry], [403, 'preview', false]);
+            await a.ctx.clearCookies({ name: 'gcsview' });
+            await poll(a); await bobApp.sync();
+            assert.strictEqual(bobApp.list2(false).filter(x => x === 'aus der Ansicht').length, 1);
+            const own = appClient(ann), ownId = (await own.device()).id;
+            const c = await a.run(d => tryIt(() => chat.removeDevice(d)), ownId);
+            assert.deepStrictEqual([c.status, c.code, c.retry], [403, 'confirm', false]);
+            await a.run(d => chat.removeDevice(d), gone);
+        });
+        await t('Gerät gehört zu einer anderen Anmeldung (403 foreign): neu einrichten statt kreisen, Verlauf bleibt', async () => {
+            const c = await tab(cat), n = await a.run(w => chat.history(w).then(h => h.length), B);
+            await c.run(w => chat.send(w, { text: 'von C' }), B); await bobApp.sync();
+            await c.login(ann.user);
+            await c.run(u => { window.csrf = 'tok-' + u; }, ann.user);
+            const e = await c.run(() => tryIt(() => chat.publish()));
+            assert.deepStrictEqual([e.status, e.code, e.retry], [403, 'foreign', false]);
+            assert.strictEqual((await c.run(() => chat.status())).gone, 'foreign');
+            assert.deepStrictEqual(await c.run(w => texts(w, true), B), ['von C']);
+            await c.login(cat.user);
+            await c.run(u => { window.csrf = 'tok-' + u; }, cat.user);
+            await c.run(() => chat.setup({ fresh: true }));
+            await c.run(w => chat.send(w, { text: 'wieder da' }), B); await bobApp.sync();
+            assert.ok(bobApp.list2(false).includes('wieder da') && n);
+        });
         await t('Anfragegrenze (429) beim Holen von Schlüsseln: vorübergehend, danach geht es weiter', async () => {
             const e = await a2.run(async w => { let r = null; for (let i = 0; i < 70 && !r; i++) r = await tryIt(() => net.call('bundles', { uid: w, skip: [] })); return r; }, B);
             assert.deepStrictEqual([e.status, e.code, e.retry], [429, 'rate', true]);

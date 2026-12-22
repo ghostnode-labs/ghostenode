@@ -45,7 +45,7 @@ if ($p === "/") { header("Content-Type: text/html; charset=utf-8"); header("Cont
 if (preg_match("#^/assets/js/g[a-z0-9-]+\.js$#D", $p)) { header("Content-Type: text/javascript; charset=utf-8"); readfile(' . $x($here) . ' . $p); exit; }
 if (!in_array($p, ["/gchatapi.php", "/nexuschat.php"], true)) { http_response_code(404); echo "<html>404"; exit; }
 chdir(' . $x($root) . '); $_SERVER["SCRIPT_NAME"] = $p;
-function gcc_tor_session(): array { $n = (int)($_COOKIE["gcstest"] ?? 0); return ["user" => $n ? user_load($n) : null, "csrf" => "tok-" . $n, "fresh" => 0]; }
+function gcc_tor_session(): array { $n = (int)($_COOKIE["gcstest"] ?? 0); $u = $n ? user_load($n) : null; if ($u && !empty($_COOKIE["gcsview"])) $u["preview"] = ["role" => 1]; return ["user" => $u, "csrf" => "tok-" . $n, "fresh" => 0]; }
 require "." . $p;');
 $srv = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $tmp . '/router.php'], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null,
     getenv() + ['PHP_CLI_SERVER_WORKERS' => '4', 'GN_GCHAT_HOST' => '127.0.0.1:' . $port]);
