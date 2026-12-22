@@ -8,7 +8,7 @@
  * stehen so in EINER Transaktion.
  *
  * Ablagen:
- *   pin      Person → { v: 1, verified, dev: { <Geräte-ID>: { ik_sig, ik_dh, st: 'ok'|'new'|'no', how: 'tofu'|'cert'|'pair'|'user'|'rev', at, by? } } }
+ *   pin      Person → { v: 1, verified, renew?, dev: { <Geräte-ID>: { ik_sig, ik_dh, st: 'ok'|'new'|'no', how: 'tofu'|'cert'|'pair'|'user'|'rev', at, by? } } }
  *            NUR Vertrauensdaten (jede Änderung ändert „trust“). Dieses Format gehört so in die Sicherung (B6) und in die Kopplung (B8).
  *   info     Person → { changed, why: ''|'cert', warn: { <Geräte-ID>: 'new'|'no'|'bad'|'nokey'|'cert'|'added' }, ses2: {}, created: {}, listed: [] }
  *   held     „Person|Gerät|Nummer“ → { at, from_at, mid, p }      heldinfo „Person|Gerät“ → { n, bytes, dropped, next, at }
@@ -171,7 +171,7 @@
         if (on && !(Array.isArray(shown) && shown.length)) throw new C.GcError('Ohne Sicherheitsnummer gibt es nichts zu bestätigen.', 'args');
         const rec = (await t.get('pin', person)) || emptyPin(), info = (await t.get('info', person)) || emptyInfo();
         rec.verified = !!on;
-        delete info.renew;
+        delete rec.renew;
         info.changed = false;
         info.why = '';
         if (on) {
@@ -185,7 +185,7 @@
     }
     /** „devrev“ eines bestätigten Geräts der Person: diese Geräte nicht mehr beliefern (nimmt nur Vertrauen weg). → IDs der bisher bekannten
      *  Geräte, die dadurch wegfielen (nie gesehene stehen nicht darin). Bei einem Kontakt (ctx.me ≠ person) gilt die Sicherheitsnummer als
-     *  geändert: info.changed, why 'rev', renew (safety() meldet bis zum neuen Vergleich nicht „verified“; der Schutz vor neuen Geräten bleibt).
+     *  geändert: info.changed, why 'rev', pin.renew (safety() meldet bis zum neuen Vergleich nicht „verified“; der Schutz vor neuen Geräten bleibt).
      *  Wiederholungen verhindert die Sitzung. Das Feld „at“ der Meldung ist die Uhr des Absenders und wird nicht gegen eigene Entscheidungen
      *  abgewogen: eine falsch gehende Uhr ließe sonst einen echten Widerruf verfallen. */
     async function revoke(t, ctx) {
@@ -204,7 +204,9 @@
         if (changed) t.put('pin', person, rec);
         if (gone.length && me && person !== me) {
             const info = (await t.get('info', person)) || emptyInfo();
-            Object.assign(info, { changed: true, why: 'rev', renew: true });
+            Object.assign(info, { changed: true, why: 'rev' });
+            rec.renew = true;   // steht in der Vertrauensliste: geht mit in Sicherung und Kopplung
+            t.put('pin', person, rec);
             t.put('info', person, info);
         }
         return gone;
@@ -306,7 +308,7 @@
         const ownKeys = others.map(d => pinOf(mineRec, d.device)).filter(p => p && p.st === 'ok').map(p => p.ik_sig).concat([self.ik_sig]);
         const bad = ids.some(id => info.warn[id] === 'bad' || info.warn[id] === 'nokey' || !pinOf(rec, id));
         const number = theirs.length && !bad && !wait ? await P.safetyNumber(ownKeys, theirs.map(d => d.ik_sig)) : '';
-        return { number, wait, shown: ids, verified: !!rec.verified && !info.renew, changed: !!info.changed, why: info.why };
+        return { number, wait, shown: ids, verified: !!rec.verified && !rec.renew, changed: !!info.changed, why: info.why };
     }
 
     return {

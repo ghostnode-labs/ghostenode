@@ -334,7 +334,8 @@
             const by = lost.pop();
             for (const [id, d] of Object.entries(dev)) if (d.st === 'ok' && d.how === 'cert' && d.by === by) { reopen(d); lost.push(id); }
         }
-        return { pin: Object.assign({}, a, { verified: !!(a.verified || b.verified), dev }), clash };
+        // renew („seit dem letzten Vergleich fiel ein Gerät weg“): gilt, wenn es einer der beiden Stände hat
+        return { pin: Object.assign({}, a, { verified: !!(a.verified || b.verified), dev }, a.renew || b.renew ? { renew: true } : {}), clash };
     }
     /** Kanal-/Album-Schlüssel vereinigen: Vorhandenes bleibt, nur Fehlendes kommt dazu */
     const fill = (a, b) => { const out = Object.assign({}, a); for (const k of Object.keys(b)) if (!own(out, k)) out[k] = b[k]; return out; };

@@ -294,6 +294,21 @@ const rnd = () => nc.randomBytes(8).toString('hex');
                 assert.strictEqual(s.pins.usr_bob.dev[BB].ik_dh, device(BB, 3).ik_dh, 'nie den neuen Schlüssel übernehmen');
             });
 
+            await scenario(engine + ': „renew“ (Gerät seit dem Vergleich weggefallen) übersteht Sicherung, Einspielen und Zusammenführen', async () => {
+                const a = await source(engine), b = await page(engine, a.uid, a.w);
+                await run(a.p, async () => { await s.tx(async t => { const p = await t.get('pin', 'usr_bob'); t.put('pin', 'usr_bob', Object.assign(p, { verified: true, renew: true })); }); });
+                assert.strictEqual(good(await run(a.p, () => T.run(() => bk.refresh()))).state, 'saved');
+                good(await restoreOn(b, a.device, CODE));
+                const got = (await state(b)).pins.usr_bob;
+                assert.deepStrictEqual([got.renew, got.verified], [true, true]);
+                // der andere Stand hat den Merker nicht: beim Zusammenführen gewinnt er trotzdem
+                await run(b, async () => { await s.tx(async t => { const p = await t.get('pin', 'usr_bob'); delete p.renew; t.put('pin', 'usr_bob', p); }); });
+                await run(a.p, async () => { await T.set('usr_neu_x', '0000000000000009', T.dev(9)); });
+                good(await run(a.p, () => T.run(() => bk.refresh())));
+                good(await run(b, () => T.run(() => bk.refresh())));
+                assert.strictEqual((await state(b)).pins.usr_bob.renew, true);
+            });
+
             await scenario(engine + ': zwei Geräte ändern gleichzeitig – ohne mergePin gilt die strengere Entscheidung', async () => {
                 const a = await source(engine), b = await page(engine, a.uid, a.w), w = world(a.w);
                 good(await restoreOn(b, a.device, CODE));

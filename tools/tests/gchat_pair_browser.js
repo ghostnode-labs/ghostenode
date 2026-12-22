@@ -368,6 +368,32 @@ async function fakeServer() {
             assert.deepStrictEqual([again.verified, again.changed], [true, false]);
             await bobWeb.ctx.close();
         });
+        await t('Browser entfernt ein Gerät: Blockierte bekommen keine Meldung; unpassender Schlüssel wird nie weitergemeldet', async () => {
+            const catApp = appClient(cat), C = cat.vrc;
+            await catApp.device();
+            const one = await tab(cat), two = await tab(cat);
+            // höchstens 4 Browser je Konto: die aus den Prüfungen davor entfernen
+            await one.run(async me => { for (const d of (await net.call('devices', { uid: me })).devices) if (d.kind === 'web') await net.call('remove', { device: d.device }); }, C);
+            await one.run(async () => { await chat.setup(); }); await two.run(async () => { await chat.setup(); });
+            const r = await one.run(async ([me, dev, bob]) => {
+                const real = net.call, sent = [];
+                await chat.ownDevices();
+                await net.call('block', { uid: bob, on: true }).catch(() => {});
+                net.call = (a, d, o) => (a === 'blocks' ? Promise.resolve({ items: [{ uid: bob }] }) : real(a, d, o));
+                await store.tx(async t => { t.put('pin', bob, { v: 1, verified: false, dev: {} }); });
+                const out = await chat.removeDevice(dev);
+                const to = (await store.list('redo')).map(x => x.value.to).concat((await chat.pending()).map(x => x.to));
+                // unter dieser ID ein anderer Schlüssel, kein Pin: entfernt, aber nichts gemeldet
+                await store.tx(async t => { const p = await t.get('pin', me); delete p.dev[dev]; t.put('pin', me, p); });
+                net.call = async (a, d, o) => { if (a === 'remove') return { ok: true, gone: true }; const x = await real(a, d, o); if (a === 'devices') x.devices = [{ device: dev, ik_sig: btoa('x'.repeat(32)) }]; return x; };
+                const bad = await chat.removeDevice(dev);
+                net.call = real;
+                await net.call('block', { uid: bob, on: false }).catch(() => {});
+                return { out, to, bad };
+            }, [C, await two.run(async () => (await chat.status()).device), B]);
+            assert.deepStrictEqual([r.out.told, r.to.includes(B), r.bad.told], [true, false, false], JSON.stringify(r));
+            await one.ctx.close(); await two.ctx.close();
+        });
         await t('App wurde anderswo entfernt (410): Meldung, Schlüssel verworfen, Verlauf bleibt, neu nur auf Klick', async () => {
             app2 = appClient(ann);
             await app2.device();

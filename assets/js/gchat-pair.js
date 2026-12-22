@@ -145,7 +145,7 @@
             if ((await P.deviceId(p.ik_sig)) !== id) continue;
             dev[id] = Object.assign({ ik_sig: p.ik_sig, ik_dh: bytes(p.ik_dh, 32) ? p.ik_dh : '', st: p.st, how: p.how, at: int(p.at) }, DEV.test(str(p.by)) ? { by: p.by } : {});
         }
-        return { v: 1, verified: r.verified === true, dev };
+        return Object.assign({ v: 1, verified: r.verified === true, dev }, r.renew === true ? { renew: true } : {});
     }
     function historyOf(h, me, now) {
         const out = [];

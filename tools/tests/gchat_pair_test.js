@@ -68,7 +68,13 @@ const DEVREV = '7d1111aa069dfd53c578c918c9b08eddd8908cd32ba3bc2536c10d8dfdd377c3
     const gone = await T.revoke({ get: async (s, id) => mem[s][id], put: (s, id, val) => { mem[s][id] = val; } }, { me: v.uid, person: r.person, keys: r.payload.ik, now: r.payload.at, self: { id: r.self.device } });
     assert.deepStrictEqual(gone.sort(), Object.keys(r.pins.dev).filter(id => r.expect[id][1] === 'rev').sort(), 'nur bisher bekannte');
     const info = mem.info[r.person];
-    assert.deepStrictEqual([info.changed, info.why, info.renew, mem.pin[r.person].verified], [true, 'rev', true, true]);
+    assert.deepStrictEqual([info.changed, info.why, mem.pin[r.person].renew, mem.pin[r.person].verified], [true, 'rev', true, true]);
+    // renew bleibt beim Übernehmen und Zusammenführen erhalten; Stände ohne renew bleiben wie sie sind
+    const B = require('../../assets/js/gchat-backup.js'), plain = { v: 1, verified: true, dev: {} }, marked = Object.assign({ renew: true }, plain);
+    for (const [x, y] of [[marked, plain], [plain, marked], [marked, marked]]) assert.deepStrictEqual([B.strictPin(x, y).pin.renew, B.strictPin(x, y).pin.verified], [true, true]);
+    assert.ok(!('renew' in B.strictPin(plain, plain).pin));
+    assert.strictEqual((await G.pinRecord(marked)).renew, true);
+    assert.ok(!('renew' in (await G.pinRecord(plain))));
     assert.deepStrictEqual(Object.fromEntries(Object.entries(mem.pin[r.person].dev).map(([id, p]) => [id, [p.st, p.how]])), r.expect);
     console.log('ok   Kopplung: Vektoren, Verfälschungen, Code aus der Adresse, Vertrauensliste');
 })().catch(e => { console.error('FAIL ' + e.stack); process.exit(1); });

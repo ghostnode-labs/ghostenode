@@ -22,7 +22,8 @@
  *   chat.remove(person, ref) · chat.sendRead(person) · chat.history(person) · chat.unread() · chat.markRead(person) · chat.pending()
  *   chat.learn(person) · chat.ownDevices() · chat.notices(person) · chat.dismiss(person) · chat.decide(person, geraet, on)
  *   chat.safety(person) → { number, wait, shown, verified, changed, why, devices } · chat.verify(person, on, shown)
- *   chat.removeDevice(geraet) → { gone }   eigenes Gerät (oder dieses) beim Server entfernen und den Kontakten melden („devrev“)
+ *   chat.removeDevice(geraet) → { gone, told? }   eigenes Gerät (oder dieses) beim Server entfernen und den Kontakten melden („devrev“;
+ *       Blockierte nicht). told = false: entfernt, aber nicht gemeldet – der Schlüssel ließ sich nicht diesem Gerät zuordnen
  *   chat.certify({ ik_sig, ik_dh }) → { by, sig, at }   dieses Gerät bestätigt ein anderes eigenes (B8, „Schlüssel erneuern“)
  *   chat.setCert(cert)                 eigenes Zertifikat (von einem bestätigten Gerät), geht mit dem nächsten publish zum Server
  *   chat.e2e                           → GcE2EBridge.create(chat.e2e, net)
@@ -823,17 +824,22 @@
             try { r = (await net.call('remove', { device })) || {}; } catch (e) { if (e.code !== 'missing' && e.code !== 'unreg') throw e; }   // schon weg (Antwort ging verloren)
             if (device === rec.id) { await retire('removed'); return { gone: true }; }
             const out = { gone: r.gone !== false };   // false: eine ältere App könnte sich dort von selbst wieder anmelden
-            const key = d ? d.ik_sig : (T.pinOf(await store.get('pin', me), device) || {}).ik_sig;
-            if (!key) return out;
+            // weitergemeldet wird nur ein Schlüssel, der nachweislich zu genau diesem Gerät gehört: erst der Pin, sonst die geprüfte Liste
+            const fits = async x => (x && x.ik_sig && C.unb64(x.ik_sig, 32) && (await P.deviceId(x.ik_sig)) === device ? x.ik_sig : '');
+            const key = (await fits(T.pinOf(await store.get('pin', me), device))) || (await fits(d));
+            if (!key) return Object.assign(out, { told: false });
+            // Blockierte bekommen keine Meldung (Liste gerade nicht zu holen → wie bisher an alle)
+            let blocked = new Set();
+            try { const b = await net.call('blocks', {}); blocked = new Set(((b && b.items) || []).map(x => low(x.uid))); } catch (e) { /* unbekannt */ }
             await store.tx(async t => {
                 await T.revoke(t, { me, person: me, keys: [key], now: now(), self: selfOf(rec) });
                 const msg = { t: 'devrev', ik: [key], id: rid(), at: now() };
                 let n = 0;
-                for (const x of [{ id: me }].concat((await t.list('pin')).filter(y => y.id !== me))) t.put('redo', now() + '-' + String(n++).padStart(4, '0') + rid(), { to: x.id, device: '', payload: Object.assign({ conv: x.id }, msg) });
+                for (const x of [{ id: me }].concat((await t.list('pin')).filter(y => y.id !== me && !blocked.has(low(y.id))))) t.put('redo', now() + '-' + String(n++).padStart(4, '0') + rid(), { to: x.id, device: '', payload: Object.assign({ conv: x.id }, msg) });
             });
             changed('devices');
             await work().catch(e => { if (!(e.retry || e.net || e.code === 'NODEV')) throw e; });
-            return out;
+            return Object.assign(out, { told: true });
         }
         async function certify(device) {
             const rec = await need();
