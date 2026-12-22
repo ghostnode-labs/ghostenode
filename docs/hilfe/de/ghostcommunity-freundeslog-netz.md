@@ -31,7 +31,7 @@ Aufgeschrieben wird erst ab dem Einschalten. Ältere Freundschaften werden **nic
 - Namen werden nicht im Log gespeichert. Sie werden beim Anzeigen frisch geholt.
 - Gesperrte oder deaktivierte Konten erscheinen nicht im Log.
 - **Events aus LGBTQIA+-Angeboten** (Pride-Events und Events aus Safe-Space-Clubs) werden nie notiert.
-- **18+-Clubs**, nicht gelistete Clubs und Events mit 18+-Bezug erscheinen nie im Log und nie im Netz.
+- **Geschützte Clubs**, nicht gelistete Clubs und geschützte Events erscheinen nie im Log und nie im Netz.
 - Andere Clubs mit sensiblem Bezug erkennen wir an Name und Beschreibung und lassen sie weg. Das kann im Einzelfall einen übersehen. Wenn dir etwas auffällt, melde es bitte.
 - Das Netz wird **nie gespeichert**. Es wird jedes Mal neu berechnet, wenn du es öffnest.
 

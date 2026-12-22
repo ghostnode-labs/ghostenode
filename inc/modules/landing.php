@@ -63,7 +63,7 @@ function landing_shot_html(string $k, string $alt, string $icon, string $color):
     if ($id !== '') { $t = gm_img_tag($id, $alt, 'ld-shot-img'); if ($t !== '') return '<div class="ld-shot">' . $t . '</div>'; }
     $f = landing_static_shot($k);
     if ($f !== '') return '<div class="ld-shot">' . img_pic($f, $alt, 'lazy', 'class="ld-shot-img"') . '</div>';
-    return '<div class="ld-shot ld-shot-ph" style="--svc:' . e($color) . '" aria-hidden="true"><span>' . e($icon) . '</span></div>';
+    return '<div class="ld-shot ld-shot-ph" style="--svc:' . e($color) . '" aria-hidden="true"><span>' . ($k === 'social' ? gn_wolf_img(96) : e($icon)) . '</span></div>';
 }
 
 /**

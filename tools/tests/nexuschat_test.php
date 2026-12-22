@@ -39,7 +39,7 @@ file_put_contents($tmp . '/cfg.json', json_encode($cfg));
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export(realpath(__DIR__ . '/../..'), true) . '); require "nexuschat.php";');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
-$proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes);
+$proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '6'] + getenv());
 for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
 function call(string $a, array $body): array {
     global $port;
@@ -92,6 +92,15 @@ try {
     t($r['devices'][0]['protos'] === ['nexus-v1'] && !isset($r['devices'][0]['sig_ik']), 'devices: altes Gerät nur nexus-v1');
     $r = call('devices', ['token' => $tok['b'], 'uid' => $users['c']]);
     t($r['devices'][0]['protos'] === ['nexus-v1'], 'devices: Gerät mit falscher Bindung nur nexus-v1');
+    // 4b) devices liefert den signierten Pre-Key mit: die Signatur verbindet ik_dh mit ik_sig; bisherige Felder bleiben
+    foreach (['a' => [$ka, $devA], 'b' => [$kb, $devB]] as $k => [$keys, $dv]) {
+        $d = call('devices', ['token' => $tok['c'], 'uid' => $users[$k]])['devices'][0] ?? [];
+        $spk = (array)($d['spk'] ?? []);
+        t($d['device'] === $dv && $d['ik_dh'] === base64_encode($keys['ikd']) && $d['ik_sig'] === base64_encode($keys['iks']) && is_int($d['created']) && !isset($d['last_seen']), "devices ($k): bisherige Felder unverändert");
+        t(($spk['id'] ?? 0) === 1 && ($spk['pub'] ?? '') === base64_encode($keys['spk'])
+            && sodium_crypto_sign_verify_detached((string)base64_decode((string)($spk['sig'] ?? '')), 'spk' . base64_decode((string)$spk['pub']) . base64_decode((string)$d['ik_dh']), (string)base64_decode((string)$d['ik_sig'])), "devices ($k): spk mit gültiger Signatur");
+    }
+    t(isset(call('devices', ['token' => $tok['a'], 'uid' => $users['a']])['devices'][0]['last_seen']), 'devices (eigene): last_seen bleibt');
     // 5) bundles ohne sig (alter Client) → wie bisher, nexus-Einmal-Schlüssel verbraucht, kein sig-Teil
     $r = call('bundles', ['token' => $tok['a'], 'uid' => $users['b']]);
     $b = $r['bundles'][0] ?? [];
@@ -117,12 +126,45 @@ try {
     t($r['sig_kybers'] === 1 && $r['sig_opks'] === 1, 'publish: Einmal-Schlüssel nachgelegt');
     $r = call('publish', ['token' => $tok['b']] + nexus_publish($kb));
     t($r['protos'] === ['nexus-v1', 'signal-v1'], 'publish ohne protos (z. B. älteres Backend): bestehende Angaben bleiben');
+    // 8b) nexus-ses2 (Hinweis eines nexus-v1-Geräts): gespeichert und ausgeliefert, auch ohne signal-v1; alte Prüfungen bleiben eindeutig
+    $r = call('publish', ['token' => $tok['a'], 'protos' => ['nexus-v1', 'nexus-ses2']] + nexus_publish($ka));
+    t($r['protos'] === ['nexus-v1', 'nexus-ses2'] && !isset($r['sig_error']) && !isset($r['reset']), 'publish: nexus-ses2 ohne signal-v1');
+    $d = call('devices', ['token' => $tok['b'], 'uid' => $users['a']])['devices'][0];
+    t($d['protos'] === ['nexus-v1', 'nexus-ses2'] && !isset($d['sig_ik']), 'devices: nexus-ses2 sichtbar, kein signal-v1');
+    $r = call('publish', ['token' => $tok['b'], 'protos' => ['nexus-v1', 'signal-v1', 'nexus-ses2'], 'sig' => $more] + nexus_publish($kb));
+    t($r['protos'] === ['nexus-v1', 'signal-v1', 'nexus-ses2'], 'publish: signal-v1 und nexus-ses2 zusammen');
+    // 8c) reset: alte Einmal-Schlüssel dieses Geräts weg, nur die neuen bleiben; andere Geräte unberührt
+    $cnt = fn(string $t, string $dv) => (function () use ($t, $db, $dv) { $s = $db->prepare('SELECT COUNT(*) FROM ' . $t . ' WHERE device_id = ?'); $s->execute([$dv]); return (int)$s->fetchColumn(); })();
+    $aOpk = $cnt('chat_opks', $devA);
+    $np = nexus_publish($kb); $np['opks'] = [['id' => 900001, 'pub' => base64_encode(random_bytes(32))]];
+    $sn = sig_part($kb); $sn['opks'] = [['id' => 800001, 'pub' => base64_encode("\x05" . random_bytes(32))]]; $sn['kybers'] = [];
+    $r = call('publish', ['token' => $tok['b'], 'reset' => 1, 'protos' => ['nexus-v1', 'signal-v1'], 'sig' => $sn] + $np);
+    t(($r['reset'] ?? false) === true && $r['opks'] === 1 && $r['sig_opks'] === 1 && $r['sig_kybers'] === 0, 'publish reset: nur neue Einmal-Schlüssel ' . json_encode($r));
+    t($aOpk > 0 && $cnt('chat_opks', $devA) === $aOpk, 'publish reset: anderes Gerät unberührt');
+    t((call('bundles', ['token' => $tok['a'], 'uid' => $users['b']])['bundles'][0]['opk']['id'] ?? 0) === 900001, 'publish reset: bundles gibt nur neue Schlüssel aus');
+    $r = call('publish', ['token' => $tok['a'], 'reset' => 1] + nexus_publish($kb));
+    t(isset($r['error']) && !isset($r['reset']) && $cnt('chat_sig_opks', $devB) === 1, 'publish reset: Gerät eines anderen Kontos bleibt unberührt');
     // 9) fremdes Gerät kann nichts überschreiben; zu große Schlüssel abgelehnt
     $r = call('publish', ['token' => $tok['a'], 'protos' => ['nexus-v1', 'signal-v1'], 'sig' => sig_part($kb)] + nexus_publish($kb));
     t(strpos((string)($r['error'] ?? ''), 'anderen Konto') !== false, 'publish: Gerät eines anderen Kontos abgelehnt');
     $bad = sig_part($kb); $bad['kyber']['pub'] = base64_encode(random_bytes(5000));
     $r = call('publish', ['token' => $tok['b'], 'protos' => ['nexus-v1', 'signal-v1'], 'sig' => $bad] + nexus_publish($kb));
     t(isset($r['sig_error']) && $r['protos'] === ['nexus-v1'], 'publish: ungültiger Kyber-Schlüssel → sig_error, Rückfall');
+    // gleichzeitige Anfragen: jeder Einmal-Schlüssel genau einmal, kein „database is locked“
+    $kc = nexus_keys(); $pc = nexus_publish($kc);
+    $pc['opks'] = array_map(fn($i) => ['id' => 5000 + $i, 'pub' => base64_encode(random_bytes(32))], range(1, 40));
+    $devC2 = call('publish', ['token' => $tok['c']] + $pc)['device'];
+    $devA2 = call('publish', ['token' => $tok['a']] + nexus_publish(nexus_keys()))['device'];
+    $mh = curl_multi_init(); $hs = [];
+    for ($i = 0; $i < 48; $i++) {
+        [$act, $bd] = $i % 2 ? ['bundles', ['token' => $tok['a'], 'uid' => $users['c']]] : ['send', ['token' => $tok['a'], 'device' => $devA2, 'msgs' => [['to' => $users['c'], 'dev' => $devC2, 'body' => 'x' . $i]]]];
+        $h = curl_init('http://127.0.0.1:' . $port . '/nexuschat.php?a=' . $act);
+        curl_setopt_array($h, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($bd), CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60]); curl_multi_add_handle($mh, $h); $hs[] = [$act, $h];
+    }
+    do { curl_multi_exec($mh, $run); curl_multi_select($mh, 0.2); } while ($run > 0);
+    $got = []; $bad = 0;
+    foreach ($hs as [$act, $h]) { $r = json_decode((string)curl_multi_getcontent($h), true); if (!is_array($r) || isset($r['error'])) $bad++; elseif ($act === 'bundles') foreach ($r['bundles'] as $x) if ($x['device'] === $devC2) $got[] = $x['opk']['id'] ?? 0; }
+    t($bad === 0 && count($got) === 24 && count(array_unique($got)) === 24 && !in_array(0, $got, true), 'gleichzeitig: jeder Einmal-Schlüssel genau einmal, keine Fehler (' . $bad . ' Fehler, ' . count(array_unique($got)) . '/' . count($got) . ')');
     // 10) entfernen löscht auch die neuen Tabellen
     call('publish', ['token' => $tok['b'], 'protos' => ['nexus-v1', 'signal-v1'], 'sig' => sig_part($kb) + []] + nexus_publish($kb));
     $q = fn(string $t) => (function () use ($t, $db, $devB) { $s = $db->prepare('SELECT COUNT(*) FROM ' . $t . ' WHERE device_id = ?'); $s->execute([$devB]); return (int)$s->fetchColumn(); })();

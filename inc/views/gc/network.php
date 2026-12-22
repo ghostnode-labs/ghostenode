@@ -23,5 +23,5 @@ $gnPrev = !empty($me['preview']);
   <p id="gnState" role="status"></p>
   <p class="muted">Eine Verbindung zwischen zwei Personen erscheint nur, wenn beide das eingeschaltet haben. Wenn du es einschaltest, sehen gemeinsame Freunde, mit wem aus ihrer Freundesliste du befreundet bist und in welchen gemeinsamen Clubs du bist. Du kannst es jederzeit wieder ausschalten.</p>
   <p class="muted">Wenn du VRChat verbindest, trennst oder wechselst, endet diese Einwilligung und du wirst neu gefragt.</p>
-  <p class="muted">18+-Clubs, nicht gelistete Clubs, Safe-Space-Clubs und Clubs mit Pride-Events erscheinen hier nie. Andere sensible Clubs erkennen wir an Name und Beschreibung und lassen sie weg – das kann im Einzelfall einen übersehen. Das Netz wird bei jedem Öffnen neu berechnet und nicht gespeichert.</p>
+  <p class="muted">Geschützte Clubs, nicht gelistete Clubs, Safe-Space-Clubs und Clubs mit Pride-Events erscheinen hier nie. Andere sensible Clubs erkennen wir an Name und Beschreibung und lassen sie weg – das kann im Einzelfall einen übersehen. Das Netz wird bei jedem Öffnen neu berechnet und nicht gespeichert.</p>
 </div></div>

@@ -123,7 +123,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
         <?php foreach ($services as $s): $own = $s['project'] === 'eigener Code'; ?>
             <article class="ld-card ld-svc sz-m" id="dienst-<?php echo e($s['key']); ?>">
                 <?php echo landing_shot_html($s['key'], $shotAlt($s['name']), $s['icon'], $s['color']); ?>
-                <h3><span aria-hidden="true"><?php echo e($s['icon']); ?></span> <?php echo e($s['name']); ?></h3>
+                <h3><span aria-hidden="true"><?php echo gn_icon_html($s['icon'], $s['name'], 24); ?></span> <?php echo e($s['name']); ?></h3>
                 <p><?php echo e($s['text']); ?></p>
                 <p class="ld-oss"><span class="ld-oss-k"><?php echo $own ? 'Gebaut von uns' : 'Basiert auf'; ?></span>
                     <a href="<?php echo e($s['purl']); ?>" target="_blank" rel="noopener"><?php echo e($s['project']); ?></a> · <span data-no-i18n><?php echo e($s['license']); ?></span></p>

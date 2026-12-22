@@ -9,6 +9,7 @@ require_once __DIR__ . '/../modules/gwfmod.php';
 const GWF_ADMIN_TABS = ['meld18' => ['🔞', 'Meldungen', 'adult.moderate']];
 const GWF_ADMIN_ACTIONS = ['gwf_mod' => 'adult.moderate'];
 const GWF_SRC_LABEL = ['strip' => 'GhostStrip', 'comm' => 'Community', 'social' => 'GhostSocials'];
+const GWF_ER_SHOW = 60;   // so viele Karten aus Räumen und Alben auf einmal
 const GWF_MINOR_HINT = 'Verdacht auf Minderjährige: nichts weitergeben – nicht herunterladen, nicht speichern, keine Bildschirmfotos, nicht weiterleiten und nicht vervielfältigen.';
 
 function gwf_tab_visible(?array $me): bool { return gwf_mod_may($me); }
@@ -17,6 +18,7 @@ function admin_gwf_post(string $act, array $in, ?array $me = null): string {
     $me = $me ?? current_user();
     try {
         $do = (string)($in['do'] ?? ''); $id = (int)($in['id'] ?? 0);
+        if (str_starts_with($do, 'er_')) { require_once __DIR__ . '/../modules/encreport.php'; return er_team_decide($me, $id, substr($do, 3), (string)($in['note'] ?? '')); }
         if ($do === 'block') return gwf_reporter_block($me, $id);
         if ($do === 'unblock') return gwf_reporter_unblock($me, (string)($in['key'] ?? ''));
         if ($do === 'unlock') return gwf_share_unlock($me, $id);
@@ -40,24 +42,66 @@ function gwf_h_btn(string $do, int $id, string $label, string $cls = '', string 
         . '<button class="btn btn-sm ' . $cls . '" style="min-height:44px">' . $label . '</button></form>';
 }
 
-function admin_gwf_view(?array $me): void { echo admin_gwf_html($me); }
+/** [Status, Kopfzeilen, Inhalt] für admin.php?tab=meld18&er_img=… (geprüftes Bild zu einer Album-Meldung) */
+function gwf_er_image_response(?array $me, int $id): array {
+    require_once __DIR__ . '/../modules/encreport.php';
+    $m = er_team_image($me, $id);
+    if (!$m) return [404, ['Cache-Control: no-store'], ''];
+    return [200, ['Content-Type: ' . $m[0], 'Cache-Control: private, no-store', 'X-Content-Type-Options: nosniff', 'Content-Disposition: inline',
+        "Content-Security-Policy: default-src 'none'; sandbox", 'Cross-Origin-Resource-Policy: same-origin', 'Referrer-Policy: no-referrer', 'X-Robots-Tag: noindex, noimageindex'], $m[1]];
+}
+
+/** Karten der dringenden Meldungen aus verschlüsselten Räumen und Alben; $open = bewusst geöffnete Meldung. Nie mit der meldenden Person. */
+function gwf_er_html(array $me, int $open): string {
+    require_once __DIR__ . '/../modules/encreport.php';
+    $h = '';
+    $rows = er_team_open($me); $more = count($rows) - GWF_ER_SHOW;
+    if ($more > 0 && !in_array($open, array_column(array_slice($rows, 0, GWF_ER_SHOW), 'id'))) usort($rows, fn($a, $b) => ((int)$b['id'] === $open) <=> ((int)$a['id'] === $open));   // die geöffnete bleibt sichtbar
+    foreach (array_slice($rows, 0, GWF_ER_SHOW) as $r) {
+        $id = (int)$r['id']; $album = $r['kind'] === 'album';
+        $h .= '<div class="panel sz-m" id="er-' . $id . '"><div class="panel-title"><span>// ⚠ Dringend · ' . ($album ? 'Album' : 'Raum') . ' · ' . e(date('d.m.Y H:i', (int)$r['created'])) . '</span></div>'
+            . '<p role="alert"><b>⚠ ' . e(GWF_MINOR_HINT) . '</b></p>'
+            . '<p>' . ((int)$r['verified'] ? '✔ bestätigt' : '<b>⚠ nicht bestätigt</b> <span class="muted small">– Angaben der meldenden Person, nicht nachgeprüft</span>') . '</p>'
+            . '<p style="overflow-wrap:anywhere">Begründung: ' . nl2br(e((string)$r['reason'])) . '</p>';
+        if ($open === $id && ($full = er_team_view($me, $id))) {
+            $a = er_team_account($me, $full);
+            $h .= '<p style="overflow-wrap:anywhere">Gemeldetes Konto: <b data-no-i18n>' . e($a['name']) . '</b>' . ($a['user'] !== '' ? ' <span class="muted" data-no-i18n>@' . e($a['user']) . '</span>' : '');
+            foreach ($a['links'] as $t => $url) $h .= ' <a class="btn btn-sm" style="min-height:44px" href="' . e($url) . '">' . e($t) . '</a>';
+            $h .= '</p>';
+            if ($album) $h .= (int)$r['size'] > 0 ? '<p><a class="btn btn-sm" style="min-height:44px" href="admin.php?tab=meld18&amp;er_img=' . $id . '" target="_blank" rel="noopener noreferrer" onclick="return confirm(\'' . e(GWF_MINOR_HINT) . '\')">Bild ansehen</a></p>'
+                : '<p class="muted">Kein Bild gespeichert – nur der Verweis: Album #' . (int)$r['place'] . ', Bild #' . (int)$r['item'] . '.</p>';
+            else $h .= '<blockquote style="overflow-wrap:anywhere;margin:8px 0">' . nl2br(e((string)$full['content'])) . '</blockquote>';
+        } else $h .= '<p><a class="btn btn-sm" style="min-height:44px" href="admin.php?tab=meld18&amp;er=' . $id . '#er-' . $id . '">Inhalt öffnen</a></p>';
+        $h .= '<form method="POST" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">' . csrf_field()
+            . '<input type="hidden" name="tab" value="meld18"><input type="hidden" name="action" value="gwf_mod"><input type="hidden" name="do" value="er_done"><input type="hidden" name="id" value="' . $id . '">'
+            . '<input type="text" name="note" maxlength="200" required placeholder="kurzer Vermerk" aria-label="Vermerk" style="min-height:44px;flex:1;min-width:160px">'
+            . '<button class="btn btn-sm" style="min-height:44px">Erledigt</button></form>'
+            . gwf_h_btn('er_remove', $id, 'Beitrag entfernen', 'btn-danger', 'Beitrag endgültig entfernen?') . '</div>';
+    }
+    if ($more > 0) $h .= '<div class="panel sz-m"><p>⚠ ' . $more . ' weitere dringende Meldungen – sie erscheinen, sobald die ersten entschieden sind.</p></div>';
+    return $h;
+}
+
+function admin_gwf_view(?array $me): void { echo admin_gwf_html($me, (int)($_GET['er'] ?? 0)); }
 
 /** '' ohne Recht */
-function admin_gwf_html(?array $me): string {
+function admin_gwf_html(?array $me, int $erOpen = 0): string {
     if (!gwf_mod_may($me)) return '';
     $d = gwf_mod_data($me);
     $when = fn(int $t) => e(date('d.m.Y H:i', $t));
     $drUrl = '';
     try { require_once __DIR__ . '/../modules/darkroom.php'; $drUrl = dr_link_url($me); } catch (Throwable $e) { /* ohne Link */ }
     $h = '<div class="panel sz-xl"><div class="panel-title"><span>// 🔞 Hinweis</span></div><p><b>' . e(GWF_MINOR_HINT) . '</b></p>'
-        . '<p class="muted small">Gespeichert werden nur Quelle, Nummer, Grund und Notiz – keine Kopie. Wer gemeldet hat, wird nicht angezeigt.</p>';
+        . '<p class="muted small">Gespeichert werden nur Quelle, Nummer, Grund und Notiz – keine Kopie. Ausnahme: dringende Meldungen aus verschlüsselten Räumen und Alben, dort liegt der gemeldete Inhalt bis zur Entscheidung bei (höchstens 90 Tage). Wer gemeldet hat, wird nicht angezeigt.</p>';
     if ($d['other']['community']) $h .= '<p>Community-Moderation: ' . (int)$d['other']['community'] . ' Beiträge mit dringender 18+-Meldung – <a href="admin.php?tab=nx_comm">öffnen</a></p>';
     if ($d['other']['vorlagen']) $h .= '<p>18+-Vorlagen (Moderation in der App): ' . (int)$d['other']['vorlagen'] . ' mit Hinweis auf Minderjährige</p>';
     $h .= '</div>';
     // dringend aus GhostSocials: auch hier zeigen – die Karte unter „Dienste“ erreicht nicht jede 18+-Moderation, der Hinweis führt aber in die Zentrale
+    $er = gwf_er_html($me, $erOpen);
+    $h .= $er;
     require_once __DIR__ . '/sozapi_card.php';
     if (array_filter(sozapi_adult_reports_list($me), fn($r) => !empty($r['urgent']) && empty($r['done']))) $h .= sv_sozapi_adult_card($me);
-    if (!$d['open']) $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Offene Meldungen</span></div><p class="muted">Keine offenen Meldungen.</p></div>';
+    if (!$d['open'] && $er === '') $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Offene Meldungen</span></div><p class="muted">Keine offenen Meldungen.</p></div>';
     foreach ($d['open'] as $g) {
         $p = $g['post']; $minor = in_array('minor', array_column($g['reports'], 'reason'), true);
         $a = $g['author_uid'] > 0 ? user_load($g['author_uid']) : null;

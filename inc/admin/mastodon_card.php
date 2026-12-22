@@ -44,7 +44,7 @@ function sv_mastodon_card(?array $m, ?callable $btn = null, bool $super = false,
     $row = fn(string $k, string $v, string $cls = '') => '<div class="sv-k"><span>' . e($k) . '</span><b' . ($cls ? ' class="' . $cls . '"' : '') . '>' . $v . '</b></div>';
     $reg = (string)($m['registrations'] ?? '');
     $c = is_array($m['containers'] ?? null) ? $m['containers'] : null;
-    $h = '<div class="panel sv-mastodon sz-m"><div class="panel-title"><span>// 🐘 GhostSocials (Mastodon)</span></div>'
+    $h = '<div class="panel sv-mastodon sz-m"><div class="panel-title"><span>// ' . gn_wolf_img(18) . ' GhostSocials (Mastodon)</span></div>'
         . $row('Adresse', e($dom))
         . $row('Version', e((string)($m['version'] ?? '?')));
     if (array_key_exists('unit', $m) && $m['unit'] !== null) $h .= $row('Dienst', $m['unit'] ? '● läuft' : '● aus', $m['unit'] ? 'sv-ok' : 'sv-bad');
@@ -77,7 +77,7 @@ function sv_mstdn_admin_card(bool $super): string {
     $map = mstdn_role_map(); $ov = mstdn_gate_overview();
     $dis = $super ? '' : ' disabled';
     $f = fn(string $d) => '' . zs_tab_fields() . '<input type="hidden" name="action" value="' . $d . '">';
-    $h = '<div class="panel sv-mastodon-gate sz-m"><div class="panel-title"><span>// 🐘 GhostSocials: Rollen, Alter, Sperrliste</span></div>'
+    $h = '<div class="panel sv-mastodon-gate sz-m"><div class="panel-title"><span>// ' . gn_wolf_img(18) . ' GhostSocials: Rollen, Alter, Sperrliste</span></div>'
         . '<form method="POST">' . $f('mstdn_save')
         . '<p class="muted small">Rollen in Mastodon (nur über GhostID verknüpfte Konten, Abgleich jede Minute): Recht „social.moderate“ → Moderator, Administratoren der Webseite → Admin, Besitzerin → Owner. Entzogen wird nur, was der Abgleich selbst vergeben hat; der letzte Owner bleibt immer.</p>';
     foreach (MSTDN_ROLE_LEVELS as $k => $def) $h .= '<label class="muted small" style="display:block;margin:4px 0">' . e($def) . ' → Name in Mastodon <input type="text" maxlength="40" name="mstdn_role[' . $k . ']" value="' . e($map[$k]) . '" style="min-height:28px"' . $dis . '></label>';

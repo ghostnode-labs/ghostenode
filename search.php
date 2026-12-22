@@ -128,6 +128,6 @@ if (!empty($_GET['json'])) {
 <form method="GET" style="display:flex;gap:8px"><input type="search" name="q" value="<?php echo e($q); ?>" placeholder="Seiten, Changelog, Termine, Plugins, Tutorials …" autofocus><button class="btn">Suchen</button></form>
 <?php if ($q !== '' && mb_strlen($q) < 2): ?><p class="muted">Mindestens 2 Zeichen.</p><?php endif; ?>
 <?php if (mb_strlen($q) >= 2): ?><p class="muted"><?php echo count($hits); ?> Treffer für „<?php echo e($q); ?>“</p>
-<?php foreach ($hits as $h): ?><a class="sr-hit" href="<?php echo e($h['h']); ?>"<?php echo !empty($h['ext']) ? ' target="_blank" rel="noopener noreferrer"' : ''; ?>><span style="font-size:1.3rem"><?php echo e($h['icon']); ?></span><span><span class="sr-k"><?php echo e($h['k']); ?></span><b><?php echo e($h['t']); ?></b><?php if ($h['s'] !== ''): ?><small><?php echo e($h['s']); ?></small><?php endif; ?></span></a><?php endforeach; ?>
+<?php foreach ($hits as $h): ?><a class="sr-hit" href="<?php echo e($h['h']); ?>"<?php echo !empty($h['ext']) ? ' target="_blank" rel="noopener noreferrer"' : ''; ?>><span style="font-size:1.3rem"><?php echo gn_icon_html($h['icon'], $h['h'], 24); ?></span><span><span class="sr-k"><?php echo e($h['k']); ?></span><b><?php echo e($h['t']); ?></b><?php if ($h['s'] !== ''): ?><small><?php echo e($h['s']); ?></small><?php endif; ?></span></a><?php endforeach; ?>
 <?php endif; ?>
 </div></body></html>
