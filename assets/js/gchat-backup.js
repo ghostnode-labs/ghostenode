@@ -11,40 +11,57 @@
  *   iv(12) | AES-GCM(JSON, mit Leerzeichen auf Vielfache von 4096 Byte) + 16    AAD = Kopf ‖ "data"
  * JSON: { v:1, uid, device, ik_dh, ik_sig, name, rev, at, pins, kv, prefs } – nie Sitzungen, Pre-Keys, rcsend:*, Verlauf oder Passwort.
  * KB = scrypt(NFKC(Passwort bzw. Code), Salz) → HKDF-SHA256(Salz = Kopf) → Kw („gcb1|wrap“) und Kd („gcb1|data“), beide nicht auslesbar.
- * Beim Ändern der Vertrauensliste wird nur der dritte Teil mit neuem IV ersetzt (Kopf, Kd und die umhüllten Schlüssel liegen dafür in dev.backup).
+ * Beim Ändern der Vertrauensliste wird nur der dritte Teil mit neuem IV ersetzt (Kopf, Kd und die umhüllten Schlüssel liegen dafür im Geräte-Eintrag, backup).
  *
  * ---------------------------------------------------------------- Schnittstelle
  *   GChatBackup.generateCode() → 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX' (120 Bit) · normalizeCode(text) → 24 Zeichen oder '' · lastGroupOk(code, eingabe)
  *   GChatBackup.checkPassword(passwort, { names?: [Benutzername, Anzeigename] }) → { ok, problems: [deutsche Sätze] }
  *   GChatBackup.header(bytes) → { logN, r, p, kind: 'password'|'code', device, created } (ohne Passwort; wirft wie beim Öffnen)
+ *   GChatBackup.strictPin(a, b) → { pin, clash }   zwei Stände derselben Person: je Gerät gilt die strengere Entscheidung
  *   GChatBackup.create(env) → bk
- *       env = { store, net: { call(aktion, daten) → Promise },
- *               publish?(body, { instance }) → Promise   body = GChatProto.bundle(dev) + reset: true; inst, protos usw. ergänzt der Aufrufer
- *               helloTargets?(pins) → [{ person, device }]  die bestätigten Geräte (B5 entscheidet). Pflicht fürs Einspielen
- *               mergePin?(name, lokal, gesichert) → pin     bei Widerspruch nach gleichzeitiger Änderung (ohne: lokal gilt, Name steht in conflicts)
+ *       env = { store, net: { call(aktion, daten) → Promise },      dieselbe Schnittstelle wie der Chat (auch „devices“). Muss Zeitgrenzen haben.
+ *               publish?(body, { instance }) → Promise   body = GChatProto.bundle(core) + reset: true; inst, protos usw. ergänzt der Aufrufer
+ *               mergePin?(person, lokal, gesichert, streng) → pin   nur zum VERSCHÄRFEN: gelockert wird dadurch nie etwas
  *               prefs?() → JSON · onState?(ergebnis) · worker?: false|URL · minGapMs? · now? }
+ *       Diese Funktionen laufen unter der Sperre der Sicherung: darin nie bk.* rufen.
  *       Fehler von net.call: e.code wie die Webseite ('conflict' mit e.ver, 'missing', 'rate', 'limit', 'foreign', 'off', 'locked'), e.retry.
  *
- *   bk.status() → { configured, ver, at, off }                                     ohne Netz
+ *   Geräte-Eintrag 'dev'/'self' wie im Ablauf (gchat-core.js): { v: 1, core: Gerät des Protokollkerns, id, published, dirty, reset?, restoredAt?, … },
+ *   dazu von hier backup und backupAt. Vertrauensliste 'pin' wie in gchat-trust.js: Person → { v: 1, verified, dev: { id: { ik_sig, ik_dh, st, how, at } } }.
+ *
+ *   bk.status() → { configured, ver, at, off, kind, trimmed }                       ohne Netz
  *   bk.list() → Sicherungen des Kontos (Webseite)
  *   bk.create({ secret, kind: 'code'|'password', names?, name?, replace?, progress?, signal? }) → { device, uploaded, error? }
  *       Neues Gerät MIT Sicherung einrichten (Passwort vorher abfragen). 'exists', wenn schon eingerichtet (replace: true löscht alles Lokale).
  *       uploaded = false: Gerät steht, Hochladen holt bk.refresh() nach. Danach ganz normal „publish“.
- *   bk.restore({ device, secret, progress?, signal? }) → { mode: 'restored'|'merged', device, published, added: { kv, pins }, error? }
- *       Abbruchsicher: bis zur einen Speicher-Transaktion ändert sich nichts. Solange dev.publishReset steht, NICHTS senden → bk.resume().
+ *   bk.restore({ device, secret, confirm?, progress?, signal? }) → { mode: 'restored'|'merged', device, at, opened, published, added: { kv, pins }, error? }
+ *       confirm({ device, at, created, name, kind, rev, pins, kv }) → bool   „Sicherung vom … einspielen?“, nach dem Öffnen, vor jeder Änderung.
+ *       Einen alten, echten Stand der Sicherung erkennt niemand: at (steht authentisiert darin) IMMER zeigen.
+ *       Die Webseite wird nach den Geräten der Vertrauensliste gefragt (progress(anteil, 'devices')); was dort fehlt oder einen anderen Schlüssel
+ *       hat, gilt danach als offen (opened = Zahl). Abbruchsicher: bis zur einen Speicher-Transaktion ändert sich nichts. Solange im Eintrag
+ *       reset steht, NICHTS senden → bk.resume(). error.code 'removed': Gerät wurde entfernt, diese Sicherung ist wertlos.
  *   bk.resume() → { published }      nach jedem Öffnen rufen: holt „publish mit reset“ nach (wiederholbar)
- *       Die „hello“ stehen in store.hellos(); B5/B7 senden sie NACH dem publish. dev.restored = { at } (für „n Nachrichten nicht lesbar“).
- *   bk.probe({ device, secret, progress?, signal? }) → { device, created, at, rev, name, pins, kv, thisDevice }   ändert nichts
+ *       Die „hello“ stehen in store.hellos(); der Ablauf sendet sie NACH dem publish. restoredAt für „n Nachrichten nicht lesbar“, backupAt = Stand.
+ *   bk.probe({ device, secret, progress?, signal? }) → { device, created, at, rev, name, kind, pins, kv, thisDevice }   ändert nichts
  *   bk.changePassword({ oldSecret, newSecret, kind, names?, progress?, signal? }) → { ver }
+ *       Fehler mit retry (Antwort verloren): offen, welches Passwort gilt → bk.refresh(): passwordChanged = true heißt das neue, sonst das alte.
  *   bk.reconnect({ secret }) → { ver }   nach „password“: Passwort wurde anderswo geändert (gleiches Gerät)
- *   bk.refresh({ force?, recreate? }) → { state: 'none'|'current'|'saved'|'deleted'|'password'|'off', ver?, added?, conflicts? }
+ *   bk.refresh({ force?, recreate? }) → { state: 'none'|'current'|'saved'|'deleted'|'password'|'off', ver?, trimmed?, added?, conflicts?, passwordChanged? }
+ *       trimmed: ab 200 KB weggelassen – erst 'prefs' (Einstellungen), dann 'seen' (Merkliste gegen doppelte Kanal-Nachrichten); nie Schlüssel oder Vertrauen.
+ *       conflicts: Personen, bei denen zwei Stände sich widersprachen (es gilt der strengere) → anzeigen.
  *   bk.changed()   nach Änderungen an Vertrauen oder Raum-/Album-Schlüsseln (und nach dem Öffnen): sichert gebremst (höchstens 1× je Minute,
- *                  40× je Tag). Ergebnis bzw. { state: 'error', error } an onState. bk.stop() beim Sperren/Abmelden.
+ *                  40× je Tag; nur Gelesenes/Einstellungen höchstens alle 6 Stunden). Ergebnis bzw. { state: 'error', error } an onState.
+ *                  bk.stop() beim Sperren/Abmelden und bei „anderswo“/„removed“.
  *   bk.remove({ device } | { all: true }) → { deleted }
+ *
+ * Zusammenführen (gleichzeitige Änderung, Einspielen ins selbe Gerät): je Gerät abgelehnt > offen > angenommen, geänderter Schlüssel höchstens
+ *   offen, Kanal-/Album-Schlüssel vereinigt. Ein eigener früherer Stand (verlorene Antwort) oder ein älterer als der zuletzt gesicherte
+ *   (die Webseite wurde zurückgesetzt) ändert lokal nichts: sonst nähme er eigene, neuere Entscheidungen zurück.
  *
  * Fehler: GcError, code 'password' (falsch – oder Kopf verändert, das lässt sich nicht unterscheiden) | 'damaged' | 'newer' | 'older' |
  *   'toobig' (logN > 18) | 'params' (zu schwach/ungültig) | 'account' | 'device' | 'exists' | 'setup' | 'weak' (e.problems) | 'size' | 'conflict' |
- *   'missing' | 'rate' | 'net' | 'server' | 'foreign' | 'off' | 'locked' | 'memory' | 'worker' | 'aborted' | 'args' – e.retry wie gewohnt.
+ *   'local' (Eintrag in DIESEM Browser beschädigt, die Sicherung bleibt wie sie ist) | 'missing' | 'rate' | 'limit' | 'net' | 'server' | 'foreign' |
+ *   'off' | 'locked' | 'memory' | 'worker' | 'aborted' | 'args' – e.retry wie gewohnt.
  */
 (function (root, factory) {
     'use strict';
@@ -58,6 +75,8 @@
     const HEAD = 41, WRAP = 64, PART = 12 + WRAP, BLOCK = 4096, FIXED = HEAD + 2 * PART + 12 + 16;
     const MAX_BYTES = 262144, LOGN_NEW = 17, LOGN_MAX_OPEN = 18, MIN_PASSWORD = 14, MAX_PASSWORD = 1000;
     const MIN_GAP_MS = 60000, DAY_MS = 86400000, AUTO_PER_DAY = 40, RETRY_MS = 5 * 60000, LATER_MS = 3600000;
+    const SOFT_BYTES = 204800, SEEN_STEPS = [500, 100, 0];   // ab hier Komfortdaten kürzen; Merkliste je Kanal
+    const AUTO_GETS = 3, QUIET_MS = 6 * 3600000, PER_MIN = 150;   // Abrufe sind knapp (10/Tag, für das Einspielen) · nur Gelesenes · Gerätelisten je Minute
     const KINDS = { password: 1, code: 2 };
     const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
     const KEY = { dh: { name: 'X25519', use: ['deriveBits'] }, sig: { name: 'Ed25519', use: ['sign'] } };
@@ -65,6 +84,7 @@
     const TEXT = {
         password: 'Das Passwort bzw. der Code passt nicht zu dieser Sicherung (oder ihr Kopf ist beschädigt).',
         damaged: 'Die Sicherung ist beschädigt und lässt sich nicht verwenden.',
+        local: 'Ein gespeicherter Eintrag des Chats in diesem Browser ist beschädigt. Die Sicherung auf der Webseite bleibt unverändert.',
         newer: 'Diese Sicherung stammt aus einer neueren Version. Lade die Seite neu.',
         older: 'Diese Sicherung ist zu alt für diese Version.',
         toobig: 'Diese Sicherung verlangt mehr Arbeitsspeicher, als ein Browser verlässlich hat. Sie lässt sich hier nicht öffnen.',
@@ -102,6 +122,7 @@
         if (!isObj(v)) return JSON.stringify(v === undefined ? null : v);
         return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
     }
+    const own = (o, k) => isObj(o) && Object.prototype.hasOwnProperty.call(o, k);
     const contentHash = c => C.sha256hex(stable({ name: c.name, pins: c.pins, kv: c.kv, prefs: c.prefs }));
 
     // ---------------------------------------------------------------- Code und Passwort
@@ -115,34 +136,43 @@
     }
     const lastGroupOk = (code, input) => { const c = normalizeCode(code); return !!c && normalizeCode(c.slice(0, 20) + String(input)) === c; };
 
-    // eine kleine eigene Liste: Grundwörter, die allein oder aneinandergehängt kein Passwort sind
-    const COMMON = ['passwort', 'password', 'kennwort', 'geheim', 'hallo', 'hello', 'qwertz', 'qwerty', 'asdf', 'asdfgh', 'yxcvbn', 'willkommen',
-        'welcome', 'schatz', 'sonne', 'sommer', 'winter', 'admin', 'login', 'letmein', 'iloveyou', 'ichliebedich', 'dragon', 'monkey', 'master',
-        'vrchat', 'nexus', 'ghostnode', 'ghost', 'chat', 'sicherung', 'backup', 'test', 'abc', 'super', 'mein', 'dein', 'liebe', 'schalke', 'bayern',
-        'berlin', 'hamburg', 'fussball', 'football', 'computer', 'internet', 'start', 'danke'];
-    const letters = s => s.toLowerCase().replace(/[^a-zäöüß]/g, '');
-    const onlyCommon = s => {
-        if (!s) return true;
-        const reach = new Array(s.length + 1).fill(false);
-        reach[0] = true;
-        for (let i = 0; i < s.length; i++) if (reach[i]) for (const w of COMMON) if (s.startsWith(w, i)) reach[i + w.length] = true;
-        return reach[s.length];
-    };
+    // eine kleine eigene Liste: häufige Grundwörter und Tastatur-Reihen zählen nicht zum Passwort, auch nicht als „P@ssw0rt“
+    const COMMON = ['passwort', 'password', 'kennwort', 'geheim', 'hallo', 'hello', 'qwertz', 'qwerty', 'asdf', 'yxcv', 'willkommen', 'welcome', 'schatz',
+        'sonne', 'sommer', 'winter', 'admin', 'login', 'letmein', 'iloveyou', 'ichliebedich', 'dragon', 'monkey', 'master', 'vrchat', 'nexus', 'ghostnode',
+        'ghost', 'chat', 'sicherung', 'backup', 'test', 'super', 'schalke', 'bayern', 'berlin', 'hamburg', 'fussball', 'football', 'computer', 'internet',
+        'start', 'danke'];
+    const ROWS = ['1234567890', 'abcdefghijklmnopqrstuvwxyz', 'qwertzuiopü', 'qwertyuiop', 'asdfghjklöä', 'yxcvbnm', 'zxcvbnm', '1qay2wsx3edc4rfv5tgb6zhn7ujm8ik9ol0p',
+        '1qaz2wsx3edc4rfv5tgb6yhn7ujm8ik9ol0p', '1q2w3e4r5t6z7u8i9o0p', '1q2w3e4r5t6y7u8i9o0p', 'q1w2e3r4t5z6u7i8o9p0', 'q1w2e3r4t5y6u7i8o9p0'];
+    const WALKS = ROWS.concat(ROWS.map(r => Array.from(r).reverse().join('')));
+    const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i', '€': 'e' };
+    /** Zahl der verschiedenen Zeichen, die nach Abzug von Häufigem, Namen, Reihen und Jahreszahlen übrig bleiben */
+    function remaining(low, names) {
+        const chars = Array.from(low), gone = new Array(chars.length).fill(false), plain = chars.map(c => LEET[c] || c);
+        const hide = (list, word) => { const w = Array.from(word); for (let i = 0; i + w.length <= list.length; i++) if (w.every((c, k) => list[i + k] === c)) gone.fill(true, i, i + w.length); };
+        for (const w of COMMON.concat(names)) { hide(chars, w); hide(plain, w); }
+        for (let i = 0; i + 4 <= chars.length; i++) {
+            const part = chars.slice(i, i + 4).join('');
+            if (WALKS.some(r => r.includes(part)) || /^(19|20)\d\d$/.test(part)) gone.fill(true, i, i + 4);
+        }
+        return new Set(chars.filter((c, i) => !gone[i] && !/\s/.test(c))).size;
+    }
+    /** Offline-Raten: ein, zwei Wörter mit Jahreszahl hält auch scrypt nicht auf. Also drei verschiedene Wörter oder ein echtes Durcheinander */
+    function mixed(pw) {
+        const words = new Set((pw.match(/\p{Lu}?\p{Ll}{2,}|\p{Lu}{3,}/gu) || []).filter(w => w.length > 2).map(w => w.toLowerCase()));
+        const tokens = (pw.match(/\p{Lu}?\p{Ll}+|\p{Lu}+|\p{Nd}+|[^\p{L}\p{Nd}]+/gu) || []).length;
+        const wide = new Set((pw.match(/\p{Lo}|\p{Extended_Pictographic}/gu) || [])).size;   // Schriften ohne Groß/klein, Bildzeichen
+        return words.size >= 3 || tokens >= 8 || wide >= 8;
+    }
     function checkPassword(password, opts) {
         const pw = typeof password === 'string' ? password.normalize('NFKC') : '', low = pw.toLowerCase(), chars = Array.from(pw), problems = [];
         if (chars.length < MIN_PASSWORD) problems.push('Mindestens ' + MIN_PASSWORD + ' Zeichen.');
         if (chars.length > MAX_PASSWORD) problems.push('Höchstens ' + MAX_PASSWORD + ' Zeichen.');
-        const names = ['ghostnode'].concat((opts && opts.names) || []).map(n => String(n || '').normalize('NFKC').toLowerCase().trim()).filter(n => n.length >= 3);
-        let rest = low;
-        for (const n of names) rest = rest.split(n).join('');
-        if (names.some(n => low.includes(n)) && Array.from(rest.replace(/[\s\d\p{P}\p{S}]/gu, '')).length < 8) problems.push('Nicht aus deinem Namen oder „GhostNode“ bauen.');
-        if (chars.length >= MIN_PASSWORD) {
-            let steps = 0;
-            for (let i = 1; i < chars.length; i++) if (Math.abs(chars[i].codePointAt(0) - chars[i - 1].codePointAt(0)) <= 1) steps++;
-            const repeated = /^(.{1,6}?)\1+.{0,5}$/su.test(low) && /^(.{1,6}?)\1{2,}/su.test(low);
-            if (new Set(Array.from(low)).size < 6 || repeated || steps > chars.length * 0.7) problems.push('Zu eintönig: keine Wiederholungen oder Zeichenfolgen wie „123456“.');
-            else if (onlyCommon(letters(low))) problems.push('Zu leicht zu erraten: nicht nur häufige Wörter und Zahlen.');
-        }
+        if (problems.length) return { ok: false, problems };
+        const names = ((opts && opts.names) || []).map(n => String(n || '').normalize('NFKC').toLowerCase().trim()).filter(n => n.length >= 3);
+        const repeated = /^(.{1,8}?)\1+.{0,7}$/su.test(low);
+        if (new Set(Array.from(low)).size < 6 || repeated) problems.push('Zu eintönig: keine Wiederholungen.');
+        else if (remaining(low, names) < 7) problems.push('Zu leicht zu erraten: nicht nur häufige Wörter, Namen, Jahreszahlen und Reihen wie „123456“ oder „qwertz“.');
+        else if (!mixed(pw)) problems.push('Ein Wort mit Zahlen reicht nicht: nimm mindestens drei Wörter, die nichts miteinander zu tun haben, oder lass dir einen Code erzeugen.');
         return { ok: problems.length === 0, problems };
     }
     /** → die Zeichenfolge, aus der abgeleitet wird; prüft die Stärke beim Festlegen */
@@ -150,7 +180,7 @@
         if (!KINDS[kind] || typeof secret !== 'string') throw fail('args');
         if (kind === 'code') {
             const c = normalizeCode(secret);
-            if (!c) throw fail('args');
+            if (!c || new Set(c).size < 8) throw fail('args');   // nur erzeugte Codes (Zufall trifft das nie)
             return c;
         }
         const r = checkPassword(secret, { names });
@@ -262,6 +292,72 @@
         return { info: x, payload, kw, kd, dhKey: dh.v, sigKey: sig.v };
     }
 
+    // ---------------------------------------------------------------- Zusammenführen
+    const RANK = { ok: 0, new: 1, no: 2 };
+    const rank = d => (own(RANK, d.st) ? RANK[d.st] : 1);
+    const isPin = p => isObj(p) && isObj(p.dev) && Object.values(p.dev).every(isObj);
+    const differs = (a, b) => !!a && !!b && a !== b;
+    /** wartet wieder auf eine Entscheidung der Person; 'user': das hebt auch kein Zertifikat auf */
+    const reopen = d => Object.assign(d, { st: 'new', how: 'user' });
+    /**
+     * Zwei Stände der Vertrauensliste EINER Person (Format gchat-trust.js) → { pin, clash }. Je Gerät gilt die strengere Entscheidung, bei
+     * verschiedenen Schlüsseln der eigene und höchstens „offen“. „verified“ bleibt, wenn es einer der beiden hat (sonst nähme der Chat neue
+     * Geräte wieder ungefragt an), dafür sind Geräte, die nur der andere kennt, offen: verglichen wurden sie nicht.
+     */
+    function strictPin(a, b) {
+        if (!isPin(a) || !isPin(b)) return { pin: a, clash: stable(a) !== stable(b) };
+        const dev = {};
+        let clash = !!a.verified !== !!b.verified;
+        for (const id of new Set(Object.keys(a.dev).concat(Object.keys(b.dev)))) {
+            const x = own(a.dev, id) ? a.dev[id] : null, y = own(b.dev, id) ? b.dev[id] : null, d = Object.assign({}, !x || (y && rank(y) > rank(x)) ? y : x);
+            if (x && y) {
+                if (rank(x) !== rank(y)) clash = true;
+                if (d.st === 'new' && (x.how === 'user' || y.how === 'user')) d.how = 'user';
+                if (differs(x.ik_sig, y.ik_sig) || differs(x.ik_dh, y.ik_dh)) { clash = true; Object.assign(d, { ik_sig: x.ik_sig, ik_dh: x.ik_dh }); if (rank(d) < 1) reopen(d); }
+                else if (!d.ik_dh) d.ik_dh = x.ik_dh || y.ik_dh || '';
+            } else if (rank(d) < 1 && (x ? b : a).verified && !(x ? a : b).verified) { clash = true; reopen(d); }
+            dev[id] = d;
+        }
+        // was ein abgelehntes Gerät bestätigt hat, ist damit auch wieder offen, weiter in der Kette (wie distrust in gchat-trust.js)
+        const lost = Object.keys(dev).filter(id => dev[id].st === 'no');
+        while (lost.length) {
+            const by = lost.pop();
+            for (const [id, d] of Object.entries(dev)) if (d.st === 'ok' && d.how === 'cert' && d.by === by) { reopen(d); lost.push(id); }
+        }
+        return { pin: Object.assign({}, a, { verified: !!(a.verified || b.verified), dev }), clash };
+    }
+    /** Kanal-/Album-Schlüssel vereinigen: Vorhandenes bleibt, nur Fehlendes kommt dazu */
+    const fill = (a, b) => { const out = Object.assign({}, a); for (const k of Object.keys(b)) if (!own(out, k)) out[k] = b[k]; return out; };
+    function mergeKv(id, a, b) {
+        if (!isObj(a) || !isObj(b)) return a;
+        if (id.startsWith('rc_read:') && isObj(a.peers) && isObj(b.peers)) return Object.assign({}, a, { peers: fill(a.peers, b.peers) }, isObj(a.seen) && isObj(b.seen) ? { seen: fill(a.seen, b.seen) } : {});
+        if (id.startsWith('al_') && a.v === b.v && isObj(a.keys) && isObj(b.keys)) return Object.assign({}, a, { keys: fill(a.keys, b.keys), maxGen: Math.max(a.maxGen || 0, b.maxGen || 0) });
+        return a;
+    }
+    /** ohne das, was schon das bloße Lesen ändert: danach allein wird nicht jede Minute gesichert */
+    function lasting(id, v) {
+        if (!isObj(v)) return v;
+        if (id.startsWith('rc_read:')) return Object.assign({}, v, { seen: undefined, news: undefined, newsDev: undefined });
+        return isObj(v.keys) ? Object.assign({}, v, { keys: Object.fromEntries(Object.entries(v.keys).map(([k, x]) => [k, isObj(x) ? Object.assign({}, x, { used: undefined }) : x])) }) : v;
+    }
+    const coreHash = c => contentHash({ name: c.name, pins: c.pins, kv: Object.fromEntries(Object.entries(c.kv).map(([id, v]) => [id, lasting(id, v)])) });
+    /** ab 200 KB Komfortdaten weglassen, nie Schlüssel oder Vertrauen → { content, trimmed } */
+    function trim(content) {
+        const big = c => C.utf8(JSON.stringify(c)).length > SOFT_BYTES, trimmed = [];
+        let c = content;
+        if (!big(c)) return { content: c, trimmed };
+        if (stable(c.prefs) !== '{}') { c = Object.assign({}, c, { prefs: {} }); trimmed.push('prefs'); }
+        for (const keep of SEEN_STEPS) {
+            if (!big(c)) break;
+            c = Object.assign({}, c, { kv: Object.fromEntries(Object.entries(c.kv).map(([id, v]) => {
+                if (!id.startsWith('rc_read:') || !isObj(v) || !isObj(v.seen) || Object.keys(v.seen).length <= keep) return [id, v];
+                if (!trimmed.includes('seen')) trimmed.push('seen');
+                return [id, Object.assign({}, v, { seen: Object.fromEntries(Object.entries(v.seen).sort((p, q) => q[1] - p[1]).slice(0, keep)) })];
+            })) });
+        }
+        return { content: c, trimmed };
+    }
+
     // ---------------------------------------------------------------- Ablauf
     function create(env) {
         const e0 = env || {}, store = e0.store, net = e0.net;
@@ -275,7 +371,8 @@
         async function call(action, data) {
             try { return await net.call(action, data); }
             catch (e) {
-                const code = e && ['conflict', 'missing', 'rate', 'limit', 'foreign', 'off', 'locked'].includes(e.code) ? e.code : e && (e.retry || e.net || e.name === 'TypeError') ? 'net' : 'server';
+                const passing = e && (e.retry || e.net || e.name === 'TypeError' || (typeof DOMException === 'function' && e instanceof DOMException));   // auch Zeitablauf und Abbruch
+                const code = e && ['conflict', 'missing', 'rate', 'limit', 'foreign', 'off', 'locked'].includes(e.code) ? e.code : passing ? 'net' : 'server';
                 const out = fail(code === 'limit' ? 'server' : code, code === 'limit' || code === 'server' ? String((e && e.message) || TEXT.server).slice(0, 200) : undefined);
                 if (code === 'limit') out.code = 'limit';
                 if (e && Number.isInteger(e.ver)) out.ver = e.ver;
@@ -291,90 +388,177 @@
             return { bytes, ver: r.ver };
         }
         const self = () => store.get('dev', 'self');
-        const ownId = dev => P.deviceId(dev.idSig.pub);
-        /** dev.backup in einer Speicher-Transaktion ändern; fn(backup, dev) */
-        const update = fn => store.tx(async t => {
-            const dev = await t.get('dev', 'self');
-            if (!dev) throw fail('setup');
-            fn(dev.backup, dev);
-            t.put('dev', 'self', dev);
+        const ownId = rec => P.deviceId(rec.core.idSig.pub);
+        /** Module schreiben einzelne Werte ohne die Konto-Sperre: dann noch einmal auf dem neuen Stand */
+        async function change(fn) {
+            for (let left = 4; ; left--) { try { return await store.tx(fn); } catch (e) { if (!ours(e) || e.code !== 'conflict' || !left) throw e; } }
+        }
+        /** Geräte-Eintrag in einer Speicher-Transaktion ändern; fn(backup, eintrag) */
+        const update = fn => change(async t => {
+            const rec = await t.get('dev', 'self');
+            if (!rec) throw fail('setup');
+            fn(rec.backup, rec);
+            t.put('dev', 'self', rec);
         });
+        const newRecord = async (identity, extra) => {
+            const core = await P.newDevice({ keys: store.keys, identity, randomIds: true, now: now() });   // neuer SPK, 50 neue OPKs, zufällige Nummern
+            return Object.assign({ v: 1, core, id: await P.deviceId(core.idSig.pub), published: 0, dirty: true }, extra);
+        };
 
-        /** was in die Sicherung gehört – und sonst nichts */
+        /** was in die Sicherung gehört – und sonst nichts → { content, trimmed } */
         async function collect(name) {
             const pins = await store.list('pin');
-            if (pins.damaged.length) throw fail('damaged');   // nie eine gute Sicherung durch eine lückenhafte ersetzen
+            if (pins.damaged.length) throw fail('local');   // nie eine gute Sicherung durch eine lückenhafte ersetzen
+            let kv;
+            try { kv = await store.exportKv(); } catch (e) { throw ours(e) && e.code === 'damaged' ? fail('local') : e; }
             const prefs = e0.prefs ? await e0.prefs() : {};
-            return { name: String(name || ''), pins: Object.fromEntries(pins.map(x => [x.id, x.value])), kv: await store.exportKv(), prefs: prefs === undefined ? {} : prefs };
+            return trim({ name: String(name || ''), pins: Object.fromEntries(pins.map(x => [x.id, x.value])), kv, prefs: prefs === undefined ? {} : prefs });
         }
-        const payloadOf = (dev, device, content, rev) => ({ v: 1, uid, device, ik_dh: dev.idDh.pub, ik_sig: dev.idSig.pub, name: content.name, rev, at: now(), pins: content.pins, kv: content.kv, prefs: content.prefs });
+        const payloadOf = (core, device, content, rev) => ({ v: 1, uid, device, ik_dh: core.idDh.pub, ik_sig: core.idSig.pub, name: content.name, rev, at: now(), pins: content.pins, kv: content.kv, prefs: content.prefs });
+        const about = (u, p) => ({ device: p.device, created: u.info.created, at: p.at, rev: p.rev, name: String(p.name || ''), kind: u.info.kind, pins: Object.keys(p.pins).length, kv: Object.keys(p.kv).length });
+        const kvOf = payload => Object.entries(payload.kv).filter(([n]) => /^(rc_read:|al_)/.test(n));
+        /** Dieser Stand ist hier schon enthalten: selbst geschrieben, schon zusammengeführt oder älter als der zuletzt gesicherte */
+        const known = async (b, payload) => !!b && (payload.rev < b.rev || (b.known || []).includes(await contentHash(payload)));
 
         /**
-         * Gesicherten Stand in den lokalen übernehmen, ohne etwas zu überschreiben (außer mergePin verlangt es für Pins).
-         * → { added: { kv, pins }, conflicts: [Pin-Namen] }
+         * Gesicherten Stand in den lokalen übernehmen, in EINER Transaktion mit frisch gelesenen Werten. b = backup des Geräte-Eintrags;
+         * lists (nur beim Einspielen): Geräte laut Webseite – dann wird auch aus einem schon bekannten Stand Fehlendes ergänzt.
+         * → { added: { kv, pins }, conflicts: [Personen], opened }
          */
-        async function mergeIn(payload) {
-            const kv = Object.fromEntries(Object.entries(payload.kv).filter(([n]) => /^(rc_read:|al_)/.test(n)));
-            const conflicts = [], stronger = [];
-            for (const x of await store.list('pin')) {
-                if (!Object.prototype.hasOwnProperty.call(payload.pins, x.id) || stable(payload.pins[x.id]) === stable(x.value)) continue;
-                conflicts.push(x.id);
-                const chosen = e0.mergePin ? await e0.mergePin(x.id, x.value, payload.pins[x.id]) : undefined;
-                if (chosen !== undefined && stable(chosen) !== stable(x.value)) stronger.push([x.id, chosen]);
-            }
-            const added = await store.importBackup({ kv, pins: payload.pins });
-            if (stronger.length) await store.tx(async t => { for (const [id, v] of stronger) t.put('pin', id, v); });
-            return { added, conflicts };
+        async function mergeIn(payload, b, lists) {
+            const seen = await known(b, payload);
+            if (seen && !lists) return { added: { kv: 0, pins: 0 }, conflicts: [], opened: 0 };
+            return change(async t => {
+                const added = { kv: 0, pins: 0 }, conflicts = [];
+                let opened = 0, changed = false;
+                const read = async (space, id) => { try { return await t.get(space, id); } catch (e) { if (ours(e) && e.code === 'damaged') return undefined; throw e; } };   // Beschädigtes nie still ersetzen
+                for (const [id, value] of Object.entries(payload.pins)) {
+                    const mine = await read('pin', id);
+                    if (mine === undefined) continue;
+                    let theirs = value;
+                    if (lists) { const r = await checkListed(id, theirs, lists, mine); theirs = r.pin; opened += r.opened; }
+                    if (mine === null) { t.put('pin', id, theirs); added.pins++; continue; }
+                    if (seen || stable(mine) === stable(theirs)) continue;
+                    let r = strictPin(mine, theirs);
+                    if (e0.mergePin) {
+                        const wish = await e0.mergePin(id, mine, theirs, r.pin);
+                        if (isPin(wish) && isPin(r.pin)) r = { pin: strictPin(r.pin, Object.assign({}, wish, { dev: Object.fromEntries(Object.entries(wish.dev).filter(([d]) => own(r.pin.dev, d))) })).pin, clash: r.clash };
+                    }
+                    if (r.clash) conflicts.push(id);
+                    if (stable(r.pin) !== stable(mine)) t.put('pin', id, r.pin);
+                }
+                for (const [id, value] of kvOf(payload)) {
+                    const mine = await read('kv', id);
+                    if (mine === undefined) continue;
+                    const next = mine === null ? value : mergeKv(id, mine, value);
+                    if (mine !== null && stable(next) === stable(mine)) continue;
+                    t.put('kv', id, next);
+                    added.kv++;
+                    changed = true;
+                }
+                if (changed || lists) t.bumpTrust();
+                return { added, conflicts, opened };
+            });
         }
+
+        // ------------------------------------------------------------ Geräte laut Webseite (nur beim Einspielen)
+        /** → { person: { gerät: { ik_sig, ik_dh } } }; ohne Antwort der Webseite geht es nicht weiter, unbekannte Personen haben keine Geräte */
+        async function fetchLists(pins, o) {
+            const people = Object.keys(pins).filter(x => isPin(pins[x]) && Object.keys(pins[x].dev).length), out = {};
+            for (let i = 0; i < people.length; i++) {
+                if (o.signal && o.signal.aborted) throw fail('aborted');
+                if (o.progress) o.progress(i / people.length, 'devices');
+                for (let left = 5; ; left--) {
+                    try {
+                        const r = await call('devices', { uid: people[i] });
+                        out[people[i]] = Object.fromEntries((r && Array.isArray(r.devices) ? r.devices : []).filter(d => isObj(d) && typeof d.device === 'string').map(d => [d.device, d]));
+                        break;
+                    } catch (e) {
+                        if (e.code === 'rate' && left) { await new Promise(r => setTimeout(r, 15000)); continue; }
+                        if (e.retry) throw e;
+                        out[people[i]] = {}; break;
+                    }
+                }
+                if (people.length > PER_MIN) await new Promise(r => setTimeout(r, 60000 / PER_MIN));   // unter der Anfragegrenze bleiben
+            }
+            return out;
+        }
+        /** In der Sicherung angenommen, auf der Webseite unbekannt oder mit anderem Schlüssel → offen. have = lokaler Eintrag: was dort steht, bleibt */
+        function checkListed(id, pin, lists, have) {
+            if (!isPin(pin)) return { pin, opened: 0 };
+            const dev = {};
+            let opened = 0;
+            for (const [d, x] of Object.entries(pin.dev)) {
+                const s = own(lists, id) && own(lists[id], d) ? lists[id][d] : null;
+                dev[d] = Object.assign({}, x);
+                if (rank(x) > 0 || (isPin(have) && own(have.dev, d)) || (s && s.ik_sig === x.ik_sig && (!x.ik_dh || s.ik_dh === x.ik_dh))) continue;
+                reopen(dev[d]); opened++;
+            }
+            return { pin: Object.assign({}, pin, { dev }), opened };
+        }
+        /** nur vorgemerkt: gesendet wird erst nach dem publish, und an offene Geräte erst nach dem Annehmen */
+        const helloFor = (pins, device) => Object.entries(pins).flatMap(([person, p]) => (!isPin(p) || !person || person.includes('|') ? [] : Object.entries(p.dev)
+            .filter(([d, x]) => x.st !== 'no' && x.ik_dh && !d.includes('|') && !(person === uid && d === device)).map(([d]) => ({ person, device: d }))));
 
         /** sichern; der Aufrufer hält die Sperre */
         async function push(opts) {
-            const o = opts || {};
-            let added = null, conflicts = [];
+            const o = opts || {}, more = {};
             for (let round = 0; round < 2; round++) {
-                const dev = await self(), b = dev && dev.backup;
+                const rec = await self(), b = rec && rec.backup;
                 if (!b) return { state: 'none' };
                 if (b.off && !o.recreate) return { state: b.off };
-                const device = await ownId(dev), content = await collect(b.name), hash = await contentHash(content);
-                if (hash === b.hash && b.ver > 0 && !o.force && !b.off) return Object.assign({ state: 'current', ver: b.ver }, added ? { added, conflicts } : {});
+                const device = await ownId(rec), { content, trimmed } = await collect(b.name), hash = await contentHash(content), core = await coreHash(content);
+                if (trimmed.length) more.trimmed = trimmed;
+                if (hash === b.hash && b.ver > 0 && !o.force && !b.off) return Object.assign({ state: 'current', ver: b.ver }, more);
                 const base = b.off === 'deleted' ? 0 : b.ver, rev = b.rev + 1;
                 let data = last && last.hash === hash && last.base === base && last.head === b.head ? last.data : null;
-                if (!data) data = C.b64(assemble(b, await sealData(b.kd, fromB64(b.head), payloadOf(dev, device, content, rev))));
+                if (!data) data = C.b64(assemble(b, await sealData(b.kd, fromB64(b.head), payloadOf(rec.core, device, content, rev))));
                 last = { hash, base, head: b.head, data };
-                try {
-                    const r = await call('backup_put', { device, data, base });
-                    last = null;
-                    await update(x => { if (x && x.head === b.head) Object.assign(x, { ver: r.ver, rev, hash, at: now(), off: '' }); });
-                    return Object.assign({ state: 'saved', ver: r.ver }, added ? { added, conflicts } : {});
-                } catch (e) {
+                // vor dem Senden merken: geht die Antwort verloren, ist dieser Stand als eigener erkennbar
+                if (!(b.known || []).includes(hash)) await update(x => { if (x) x.known = (x.known || []).slice(-3).concat(hash); });
+                let r = null;
+                try { r = await call('backup_put', { device, data, base }); }
+                catch (e) {
                     if (e.code !== 'conflict') throw e;
                     last = null;
                     // Der Server hat keine (mehr): gelöscht – nicht von selbst wieder anlegen
                     if (e.ver === 0) { await update(x => { if (x) Object.assign(x, { off: 'deleted', ver: 0, hash: '' }); }); return { state: 'deleted' }; }
                     if (round) throw e;
-                    const got = await fetchBlob(device), x = parse(got.bytes), head = C.b64(x.head);
-                    let use = null;
-                    if (head === b.head) use = b;
-                    else if (b.next && head === b.next.head) use = b.next;   // Passwortwechsel kam an, nur die Antwort nicht
-                    if (!use) { await update(y => { if (y) y.off = 'password'; }); return { state: 'password' }; }
-                    const payload = await openData(use.kd, x.head, x.data);
-                    if (payload.uid.toLowerCase() !== uid || payload.device !== device) throw fail('damaged');
-                    const merged = await mergeIn(payload);
-                    added = merged.added; conflicts = merged.conflicts;
-                    await update(y => {
-                        if (!y) return;
-                        if (use !== y && y.next && y.next.head === use.head) { Object.assign(y, { head: use.head, dh: use.dh, sig: use.sig, kd: use.kd }); delete y.next; }
-                        Object.assign(y, { ver: got.ver, rev: Math.max(y.rev, payload.rev), hash: '' });
-                    });
                 }
+                if (r) {
+                    last = null;
+                    // unter dem bisherigen Kopf gelungen → ein nie bestätigter Passwortwechsel (next) ist beim Server nicht angekommen
+                    await update(x => { if (x && x.head === b.head) { Object.assign(x, { ver: r.ver, rev, hash, core, known: [hash], at: now(), off: '', trimmed }); delete x.next; } });
+                    return Object.assign({ state: 'saved', ver: r.ver }, more);
+                }
+                if (o.auto) {
+                    // Abrufe sind auf 10 je Tag begrenzt und müssen fürs Einspielen übrig bleiben
+                    let over = false;
+                    await update(x => { if (x && x.day) { over = (x.day.g || 0) >= AUTO_GETS; if (!over) x.day.g = (x.day.g || 0) + 1; } });
+                    if (over) throw Object.assign(fail('conflict'), { later: true });
+                }
+                const got = await fetchBlob(device), x = parse(got.bytes), head = C.b64(x.head);
+                let use = null;
+                if (head === b.head) use = b;
+                else if (b.next && head === b.next.head) { use = b.next; more.passwordChanged = true; }   // Passwortwechsel kam an, nur die Antwort nicht
+                if (!use) { await update(y => { if (y) y.off = 'password'; }); return { state: 'password' }; }
+                const payload = await openData(use.kd, x.head, x.data);
+                if (payload.uid.toLowerCase() !== uid || payload.device !== device) throw fail('damaged');
+                const merged = await mergeIn(payload, b), theirs = await contentHash(payload);
+                more.added = merged.added; more.conflicts = merged.conflicts;
+                await update(y => {
+                    if (!y) return;
+                    if (use === b.next && y.next && y.next.head === use.head) { Object.assign(y, y.next); delete y.next; }
+                    Object.assign(y, { ver: got.ver, rev: Math.max(y.rev, payload.rev), hash: '', core: '', known: (y.known || []).slice(-2).concat(theirs) });
+                });
             }
             throw fail('conflict');
         }
 
         const api = {
             async status() {
-                const dev = await self(), b = dev && dev.backup;
-                return b ? { configured: true, ver: b.ver, at: b.at, off: b.off || '' } : { configured: false, ver: 0, at: 0, off: '' };
+                const rec = await self(), b = rec && rec.backup;
+                return b ? { configured: true, ver: b.ver, at: b.at, off: b.off || '', kind: fromB64(b.head)[7] === 1 ? 'password' : 'code', trimmed: b.trimmed || [] } : { configured: false, ver: 0, at: 0, off: '', kind: '', trimmed: [] };
             },
             async list() { const r = await call('backup_list', {}); return (r && r.items) || []; },
 
@@ -393,58 +577,59 @@
                     idDh: { pub: pub.dh, priv: await store.keys.restore({ data: dh.data, iv: dh.iv, aad: aadOf(head, 'dh'), key: kw }) },
                     idSig: { pub: pub.sig, priv: await unwrap(sig, kw, head, 'sig', false) },
                 };
-                const dev = await P.newDevice({ keys: store.keys, identity, randomIds: true });
-                dev.backup = Object.assign(material(head, dh, sig, kd), { ver: 0, rev: 0, hash: '', at: 0, off: '', name: String(o.name || '').slice(0, 80) });
-                await store.setup({ dev });
+                const rec = await newRecord(identity, { backup: Object.assign(material(head, dh, sig, kd), { ver: 0, rev: 0, hash: '', at: 0, off: '', name: String(o.name || '').slice(0, 80) }) });
+                if (!o.replace && (await store.isSetUp())) throw fail('exists');   // inzwischen anders eingerichtet (Kopplung in einem anderen Tab)
+                await store.setup({ dev: rec });
                 try { const r = await push({ force: true }); return { device, uploaded: r.state === 'saved' }; }
                 catch (e) { return { device, uploaded: false, error: e }; }
             }),
 
             restore: opts => lock(async () => {
-                const o = opts || {};
-                if (!e0.helloTargets) throw fail('args');
-                const local = await self();
+                const o = opts || {}, local = await self();
                 if (local && (await ownId(local)) !== o.device) throw fail('exists');   // vor dem Abruf: kostet keinen Versuch
                 const got = await fetchBlob(o.device), u = await unlock(got.bytes, o.secret, uid, e0, o), p = u.payload;
-                const mat = material(u.info.head, u.info.dh, u.info.sig, u.kd);
-                const targets = async pins => (await e0.helloTargets(pins)).filter(t => t && typeof t.person === 'string' && typeof t.device === 'string'
-                    && !(t.person === uid && t.device === p.device));
+                if (o.confirm && !(await o.confirm(about(u, p)))) throw fail('aborted');
+                const mat = material(u.info.head, u.info.dh, u.info.sig, u.kd), hash = await contentHash(p), lists = await fetchLists(p.pins, o);
+                const core = await coreHash(p), backup = Object.assign({}, mat, { ver: got.ver, rev: p.rev, hash, core, known: [hash], at: p.at, off: '', name: String(p.name || '') });
+                const done = { device: p.device, at: p.at };
+                const now2 = await self();
+                if (!!now2 !== !!local || (now2 && (await ownId(now2)) !== p.device)) throw fail('exists');   // inzwischen anders eingerichtet
                 if (local) {
-                    // dasselbe Gerät ist schon da: nur Fehlendes ergänzen, nie Schlüssel, Sitzungen oder Vorhandenes anfassen
-                    const merged = await mergeIn(p), all = await store.list('pin'), hello = await targets(Object.fromEntries(all.map(x => [x.id, x.value])));
-                    await store.tx(async t => {
-                        for (const h of hello) await t.hello(h.person, h.device);
-                        const dev = await t.get('dev', 'self');
-                        if (!dev.backup || dev.backup.off) { dev.backup = Object.assign({}, mat, { ver: got.ver, rev: p.rev, hash: '', at: now(), off: '', name: p.name }); t.put('dev', 'self', dev); }
+                    // dasselbe Gerät ist schon da: nur Fehlendes ergänzen, nie Schlüssel oder Sitzungen anfassen
+                    const merged = await mergeIn(p, now2.backup, lists), pins = Object.fromEntries((await store.list('pin')).map(x => [x.id, x.value]));
+                    await change(async t => {
+                        for (const h of helloFor(pins, p.device)) await t.hello(h.person, h.device);
+                        const rec = await t.get('dev', 'self'), b = rec.backup;
+                        if (!b || b.off) { rec.backup = Object.assign({}, backup, { hash: '', core: '', rev: Math.max(b ? b.rev : 0, p.rev) }); t.put('dev', 'self', rec); }
                     });
-                    return Object.assign({ mode: 'merged', device: p.device, added: merged.added, conflicts: merged.conflicts }, await finish());
+                    return Object.assign({ mode: 'merged', added: merged.added, conflicts: merged.conflicts, opened: merged.opened }, done, await finish());
                 }
                 const identity = {
                     idDh: { pub: p.ik_dh, priv: await store.keys.restore({ data: u.info.dh.data, iv: u.info.dh.iv, aad: aadOf(u.info.head, 'dh'), key: u.kw }) },
                     idSig: { pub: p.ik_sig, priv: u.sigKey },
                 };
-                const dev = await P.newDevice({ keys: store.keys, identity, randomIds: true });   // neuer SPK, 50 neue OPKs, zufällige Nummern
-                const kv = Object.fromEntries(Object.entries(await store.exportKv()).concat(Object.entries(p.kv).filter(([n]) => /^(rc_read:|al_)/.test(n))));
-                const content = { name: String(p.name || ''), pins: p.pins, kv, prefs: p.prefs };
-                dev.backup = Object.assign({}, mat, { ver: got.ver, rev: p.rev, hash: await contentHash(content), at: now(), off: '', name: content.name });
-                dev.publishReset = true;          // steht, bis die Webseite die neuen Schlüssel hat – übersteht Neuladen und Schließen
-                dev.restored = { at: now() };
-                await store.setup({ dev, pins: p.pins, kv, hello: await targets(p.pins) });   // EINE Transaktion: ganz oder gar nicht
-                return Object.assign({ mode: 'restored', device: p.device, added: { kv: Object.keys(kv).length, pins: Object.keys(p.pins).length }, prefs: p.prefs }, await finish());
+                // reset steht, bis die Webseite die neuen Schlüssel hat – übersteht Neuladen und Schließen
+                const rec = await newRecord(identity, { reset: true, restoredAt: now(), backupAt: p.at, backup }), pins = {}, kv = Object.fromEntries(kvOf(p));
+                let opened = 0;
+                for (const [id, value] of Object.entries(p.pins)) { const r = checkListed(id, value, lists, null); pins[id] = r.pin; opened += r.opened; }
+                // Gerät weg, Vertrauensliste noch da (Schlüssel verworfen nach „anderswo“, beschädigter Eintrag entfernt): ihre Entscheidungen zählen weiter
+                for (const x of await store.list('pin')) pins[x.id] = own(pins, x.id) ? strictPin(x.value, pins[x.id]).pin : x.value;
+                for (const x of await store.list('kv')) if (/^(rc_read:|al_)/.test(x.id)) kv[x.id] = own(kv, x.id) ? mergeKv(x.id, x.value, kv[x.id]) : x.value;
+                await store.setup({ dev: rec, pins, kv, hello: helloFor(pins, p.device) });   // EINE Transaktion: ganz oder gar nicht
+                return Object.assign({ mode: 'restored', opened, added: { kv: Object.keys(kv).length, pins: Object.keys(pins).length }, prefs: p.prefs }, done, await finish());
             }),
 
             resume: () => lock(finish),
 
             probe: opts => lock(async () => {
-                const o = opts || {}, got = await fetchBlob(o.device), u = await unlock(got.bytes, o.secret, uid, e0, o), p = u.payload, local = await self();
-                return { device: p.device, created: u.info.created, at: p.at, rev: p.rev, name: String(p.name || ''), kind: u.info.kind,
-                    pins: Object.keys(p.pins).length, kv: Object.keys(p.kv).length, thisDevice: !!local && (await ownId(local)) === p.device };
+                const o = opts || {}, got = await fetchBlob(o.device), u = await unlock(got.bytes, o.secret, uid, e0, o), local = await self();
+                return Object.assign(about(u, u.payload), { thisDevice: !!local && (await ownId(local)) === u.payload.device });
             }),
 
             changePassword: opts => lock(async () => {
-                const o = opts || {}, word = newSecret(o.newSecret, o.kind, o.names), dev = await self();
-                if (!dev || !dev.backup) throw fail('setup');
-                const device = await ownId(dev);
+                const o = opts || {}, word = newSecret(o.newSecret, o.kind, o.names), rec = await self();
+                if (!rec || !rec.backup) throw fail('setup');
+                const device = await ownId(rec);
                 let got = await fetchBlob(device);
                 const u = await unlock(got.bytes, o.oldSecret, uid, e0, o);
                 if (u.payload.device !== device) throw fail('device');
@@ -455,39 +640,42 @@
                 const mat = material(head, await rewrap(u.info.dh, 'dh'), await rewrap(u.info.sig, 'sig'), k.kd);
                 let payload = u.payload;
                 for (let round = 0; ; round++) {
-                    await mergeIn(payload);
-                    const now2 = await self(), content = await collect(now2.backup.name), rev = Math.max(now2.backup.rev, payload.rev) + 1;
-                    const data = C.b64(assemble(mat, await sealData(k.kd, head, payloadOf(now2, device, content, rev))));
-                    await update(x => { x.next = mat; });   // falls die Antwort verloren geht
-                    try {
-                        const r = await call('backup_put', { device, data, base: got.ver }), hash = await contentHash(content);
-                        await update(x => { Object.assign(x, mat, { ver: r.ver, rev, hash, at: now(), off: '' }); delete x.next; });
-                        last = null;
-                        return { ver: r.ver };
-                    } catch (e) {
+                    const b0 = (await self()).backup;
+                    await mergeIn(payload, b0);
+                    const r2 = await self(), { content, trimmed } = await collect(r2.backup.name), rev = Math.max(r2.backup.rev, payload.rev) + 1, hash = await contentHash(content);
+                    const data = C.b64(assemble(mat, await sealData(k.kd, head, payloadOf(r2.core, device, content, rev))));
+                    await update(x => { x.next = mat; x.known = (x.known || []).slice(-3).concat(hash); });   // falls die Antwort verloren geht
+                    let r;
+                    try { r = await call('backup_put', { device, data, base: got.ver }); }
+                    catch (e) {
                         if (e.code !== 'conflict' || round || e.ver === 0) throw e;
                         got = await fetchBlob(device);
                         if (C.b64(parse(got.bytes).head) !== C.b64(u.info.head)) throw e;   // gleichzeitig anderswo geändert
                         payload = await openData(u.kd, u.info.head, parse(got.bytes).data);
+                        continue;
                     }
+                    last = null;
+                    const core = await coreHash(content);
+                    await update(x => { Object.assign(x, mat, { ver: r.ver, rev, hash, core, known: [hash], at: now(), off: '', trimmed }); delete x.next; });
+                    return { ver: r.ver };
                 }
             }),
 
             reconnect: opts => lock(async () => {
-                const o = opts || {}, dev = await self();
-                if (!dev) throw fail('setup');
-                const device = await ownId(dev), got = await fetchBlob(device), u = await unlock(got.bytes, o.secret, uid, e0, o);
+                const o = opts || {}, rec = await self();
+                if (!rec) throw fail('setup');
+                const device = await ownId(rec), got = await fetchBlob(device), u = await unlock(got.bytes, o.secret, uid, e0, o);
                 if (u.payload.device !== device) throw fail('device');
-                await mergeIn(u.payload);
-                const mat = material(u.info.head, u.info.dh, u.info.sig, u.kd);
-                await update((b, d) => {
-                    d.backup = Object.assign({}, mat, { ver: got.ver, rev: Math.max(b ? b.rev : 0, u.payload.rev), hash: '', at: b ? b.at : 0, off: '', name: b ? b.name : u.payload.name });
+                await mergeIn(u.payload, rec.backup);
+                const mat = material(u.info.head, u.info.dh, u.info.sig, u.kd), hash = await contentHash(u.payload);
+                await update((b, r) => {
+                    r.backup = Object.assign({}, mat, { ver: got.ver, rev: Math.max(b ? b.rev : 0, u.payload.rev), hash: '', core: '', known: [hash], at: b ? b.at : 0, off: '', name: b ? b.name : u.payload.name }, b && b.day ? { day: b.day, tried: b.tried } : {});
                 });
                 last = null;
                 return { ver: got.ver };
             }),
 
-            refresh: opts => lock(() => push(opts)),
+            refresh: opts => lock(() => push(Object.assign({}, opts, { auto: false }))),
 
             changed() {
                 stopped = false;
@@ -501,8 +689,8 @@
                 const r = await call('backup_del', o.all ? { all: 1 } : { device: o.device });
                 // ohne eingerichtetes Gerät (oder gesperrt) ist lokal nichts zu vergessen – gelöscht ist trotzdem
                 try {
-                    const dev = await self();
-                    if (dev && dev.backup && (o.all || (await ownId(dev)) === o.device)) await update((b, d) => { delete d.backup; });
+                    const rec = await self();
+                    if (rec && rec.backup && (o.all || (await ownId(rec)) === o.device)) await update((b, d) => { delete d.backup; });
                 } catch (e) { if (!ours(e) || e.code !== 'locked') throw e; }
                 last = null;
                 return { deleted: (r && r.deleted) || 0 };
@@ -510,16 +698,20 @@
         };
 
         async function finish() {
-            const dev = await self();
-            if (!dev || !dev.publishReset) return { published: !!dev };
+            const rec = await self();
+            if (!rec || !rec.reset) return { published: !!rec };
             if (!e0.publish) return { published: false };
-            const body = Object.assign(P.bundle(dev), { reset: true });
+            const body = Object.assign(P.bundle(rec.core), { reset: true });
             try { await e0.publish(body, { instance: await store.instance() }); }
             catch (e) { return { published: false, error: e }; }
-            await store.tx(async t => {
-                const d = P.published(await t.get('dev', 'self'), body);
-                delete d.publishReset;
-                t.put('dev', 'self', d);
+            await change(async t => {
+                const r = await t.get('dev', 'self');
+                if (!r || !r.reset || r.id !== rec.id) return;   // der Ablauf hat selbst angemeldet und es schon vermerkt
+                r.core = P.published(r.core, body);
+                r.published = now();
+                r.dirty = r.core.spk.id !== body.spk.id || r.core.pendingOpks.length > 0;
+                delete r.reset;
+                t.put('dev', 'self', r);
             });
             return { published: true };
         }
@@ -535,25 +727,28 @@
             if (stopped) return;
             try {
                 const r = await lock(async () => {
-                    const dev = await self(), b = dev && dev.backup;
-                    if (!b || b.off) return null;
-                    if ((await contentHash(await collect(b.name))) === b.hash && b.ver > 0) return null;
-                    const t = now(), day = b.day && t - b.day.from < DAY_MS && t >= b.day.from ? b.day : { from: t, n: 0 };
+                    const rec = await self(), b = rec && rec.backup;
+                    if (stopped || !b || b.off) return null;
+                    const { content } = await collect(b.name), t = now();
+                    if (b.ver > 0 && b.hash && (await contentHash(content)) === b.hash) return null;
+                    // nur Gelesenes und Einstellungen: selten, sonst fehlte die Tagesmenge für Schlüssel und Entscheidungen
+                    if (b.ver > 0 && b.core && (await coreHash(content)) === b.core && Math.abs(t - b.at) < QUIET_MS) return null;
+                    const day = b.day && t - b.day.from < DAY_MS && t >= b.day.from ? b.day : { from: t, n: 0, g: 0 };
                     const wait = Math.max(b.tried && t >= b.tried ? b.tried + gap - t : 0, day.n >= AUTO_PER_DAY ? day.from + DAY_MS - t : 0);
                     if (wait > 0) return { wait };
-                    await update(x => { if (x) Object.assign(x, { tried: t, day: { from: day.from, n: day.n + 1 } }); });
-                    return push();
+                    await update(x => { if (x) Object.assign(x, { tried: t, day: { from: day.from, n: day.n + 1, g: day.g || 0 } }); });
+                    return push({ auto: true });
                 });
                 if (!r) return;
                 if (r.wait) schedule(r.wait); else tell(r);
             } catch (e) {
                 if (e && e.code === 'locked') return;
                 tell({ state: 'error', error: e });
-                if (e && e.retry) schedule(e.code === 'rate' ? LATER_MS : RETRY_MS);
+                if (e && e.retry) schedule(e.code === 'rate' || e.later ? LATER_MS : RETRY_MS);
             }
         }
         return api;
     }
 
-    return { create, generateCode, normalizeCode, lastGroupOk, checkPassword, header, MIN_PASSWORD, MAX_BYTES, LOGN_NEW, LOGN_MAX_OPEN, TEXT: Object.freeze(Object.assign({}, TEXT)) };
+    return { create, generateCode, normalizeCode, lastGroupOk, checkPassword, header, strictPin, MIN_PASSWORD, MAX_BYTES, LOGN_NEW, LOGN_MAX_OPEN, TEXT: Object.freeze(Object.assign({}, TEXT)) };
 }));

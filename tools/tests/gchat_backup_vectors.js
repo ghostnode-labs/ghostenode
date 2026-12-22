@@ -59,7 +59,7 @@ function vectors() {
         format: 'GCB1',
         cases: CASES.map(c => {
             const idDh = pair('X25519', 16 + c.n), idSig = pair('Ed25519', 32 + c.n);
-            const payload = { uid: UID, name: 'Testbrowser ' + c.n, rev: 3, at: 1766400000000, pins: { 'usr_b|0011223344556677': { ik_sig: b64(fill(5)), ik_dh: b64(fill(6)), wie: 'tofu' } }, kv: { 'rc_read:r1': { n: 1 }, al_a1: { g: 2 } }, prefs: {} };
+            const payload = { uid: UID, name: 'Testbrowser ' + c.n, rev: 3, at: 1766400000000, pins: { usr_b: { v: 1, verified: false, dev: { '0011223344556677': { ik_sig: b64(fill(5)), ik_dh: b64(fill(6)), st: 'ok', how: 'tofu', at: 1766300000000 } } } }, kv: { 'rc_read:r1': { n: 1 }, al_a1: { g: 2 } }, prefs: {} };
             const r = build({ secret: c.secret, art: c.art, salt: Buffer.alloc(16, 40 + c.n), ivs: [1, 2, 3].map(i => Buffer.alloc(12, 10 * c.n + i)), idDh, idSig, created: 1766400000, payload });
             return { name: c.name, kind: c.art === 1 ? 'password' : 'code', typed: c.typed, uid: UID, device: r.device, kb: b64(r.kb), kw: b64(r.kw), kd: b64(r.kd), idDh_pub: b64(idDh.pub), idSig_pub: b64(idSig.pub), payload, blob: b64(r.blob) };
         }),

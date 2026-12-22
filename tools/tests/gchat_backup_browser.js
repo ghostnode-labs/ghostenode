@@ -16,15 +16,18 @@ const FILES = ['assets/js/gc-e2ecore.js', 'assets/js/gchat-proto.js', 'assets/js
 const CSP = "default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'; require-trusted-types-for 'script'";
 
 // ---------------------------------------------------------------- Schein-Webseite
+const AA = '00112233445566aa', BB = '00112233445566bb', CC = '00112233445566cc';
+const device = (id, n) => ({ device: id, ik_sig: Buffer.alloc(32, n).toString('base64'), ik_dh: Buffer.alloc(32, n + 1).toString('base64') });
 const worlds = new Map();
 const world = w => {
-    if (!worlds.has(w)) worlds.set(w, { items: new Map(), log: [], published: [], hang: {}, lose: {}, fail: {} });
+    if (!worlds.has(w)) worlds.set(w, { items: new Map(), log: [], published: [], hang: {}, lose: {}, fail: {}, devices: { usr_bob: [device(AA, 1), device(BB, 3)], usr_eve: [device(CC, 5)] } });
     return worlds.get(w);
 };
 function api(w, action, d) {
     const x = world(w), err = (status, code, more) => ({ status, body: Object.assign({ error: code, code }, more) });
     const ok = body => ({ status: 200, body });
     if (x.fail[action]) return err(x.fail[action][0], x.fail[action][1]);
+    if (action === 'devices') return ok({ devices: x.devices[d.uid] || [] });
     if (action === 'publish') { x.published.push(d); return ok({}); }
     if (action === 'backup_list') return ok({ items: [...x.items].map(([device, r]) => ({ device, ver: r.ver })) });
     if (action === 'backup_get') { const r = x.items.get(d.device); return r ? ok({ data: r.data, ver: r.ver }) : err(404, 'missing'); }
@@ -90,6 +93,7 @@ const rnd = () => nc.randomBytes(8).toString('hex');
     const good = r => { assert.ok(!r.code, r.code + ' ' + r.message); return r.v; };
     const createOn = (p, opts) => run(p, o => T.run(() => bk.create(o)), Object.assign({ kind: 'code' }, opts));
     const restoreOn = (p, device, secret) => run(p, o => T.run(() => bk.restore(o)), { device, secret });
+    const T_set = (p, who, dev, n, extra) => run(p, ([w, d, k, x]) => T.set(w, d, T.dev(k, x)), [who, dev, n, extra || {}]);
     const CODE = '0123-4567-89AB-CDEF-GHJK-MNPQ', CODEKEY = '0123456789ABCDEFGHJKMNPQ';
     /** Browser A: einrichten mit Sicherung, Vertrauensliste und Schlüssel dazu, gesichert */
     const source = async (engine, opts) => {
@@ -137,9 +141,10 @@ const rnd = () => nc.randomBytes(8).toString('hex');
                     assert.deepStrictEqual([r.mode, r.published, r.device], ['restored', true, a.device], at);
                     const s = await state(b);
                     checkRestored(s, before);
-                    assert.deepStrictEqual(s.hellos, ['usr_bob|00112233445566aa', 'usr_bob|00112233445566bb'], 'hello nur an bestätigte Geräte');
+                    assert.deepStrictEqual(s.hellos, ['usr_bob|' + AA, 'usr_bob|' + BB], 'hello nie an abgelehnte Geräte');
+                    assert.deepStrictEqual([s.id, s.dirty, r.opened, r.at, s.backupAt], [a.device, false, 0, V.read(blobOf(a.w, a.device), CODEKEY).payload.at, r.at]);
                     assert.ok(s.trust && s.trust !== before.trust && s.instance && s.instance !== before.instance, 'neue trust- und Instanz-Kennung');
-                    assert.ok(!s.publishReset && s.restored && s.pending === 0, at + ' ' + JSON.stringify([s.publishReset, s.pending]));
+                    assert.ok(!s.reset && s.restored && s.pending === 0, at + ' ' + JSON.stringify([s.reset, s.pending]));
                     assert.ok(s.spk !== before.spk && s.spkPub !== before.spkPub && s.opks.length === 50 && !s.opks.some(x => before.opks.includes(x)), 'neue Pre-Keys, neue Nummern');
                     assert.ok([s.spk, ...s.opks].every(x => Number.isSafeInteger(x) && x > 0));
                     const body = world(a.w).published[pubs];
@@ -161,7 +166,7 @@ const rnd = () => nc.randomBytes(8).toString('hex');
                 const o = V.read(blob, CODEKEY), json = JSON.stringify(o.payload);
                 assert.deepStrictEqual(Object.keys(o.payload).sort(), ['at', 'device', 'ik_dh', 'ik_sig', 'kv', 'name', 'pins', 'prefs', 'rev', 'uid', 'v']);
                 assert.deepStrictEqual(Object.keys(o.payload.kv).sort(), ALLOWED.slice().sort());
-                assert.strictEqual(Object.keys(o.payload.pins).length, 3, 'auch die Ablehnung wird gesichert');
+                assert.strictEqual(o.payload.pins.usr_eve.dev[CC].st, 'no', 'auch die Ablehnung wird gesichert');
                 for (const word of ['SITZUNG-GEHEIM', 'META-GEHEIM', 'AUSGANG-GEHEIM', 'EINGANG-GEHEIM', 'VERLAUF-GEHEIM', 'SENDEKETTE', 'SENDEINDEX', 'MERKLISTE', 'rcsend', '"spk', '"opks', '"priv']) assert.ok(!json.includes(word), 'Verbotenes: ' + word);
                 assert.ok(o.idDh.length === 48 && o.idSig.length === 48 && !blob.includes(o.idDh.subarray(16)) && !blob.includes(o.idSig.subarray(16)));
                 assert.strictEqual((blob.length - 221) % 4096, 0);
@@ -197,7 +202,7 @@ const rnd = () => nc.randomBytes(8).toString('hex');
                     }
                     s = await state(q);
                     checkRestored(s, want);
-                    assert.ok(!s.publishReset, stage + ': publish offen');
+                    assert.ok(!s.reset, stage + ': publish offen');
                     assert.strictEqual(w.published[w.published.length - 1].instance, s.instance, stage + ': veröffentlichte Instanz');
                     await q.ctx.close(); n++;
                 };
@@ -209,11 +214,11 @@ const rnd = () => nc.randomBytes(8).toString('hex');
                         await run(b, o => { window.ticks = 0; bk.restore(Object.assign(o, { progress: () => ticks++ })).catch(() => {}); }, { device: a.device, secret: CODE });
                         await b.waitForFunction(() => ticks > 1, null, { timeout: 60000, polling: 10 });
                     });
-                    await attempt('geprüft, vor dem Speichern', how, async b => { await run(b, () => { T.hang = 'targets'; }); await start(b); await waitFor(b, 'targets'); });
+                    await attempt('geprüft, vor dem Speichern', how, async (b, w) => { w.hang.devices = true; const n0 = w.log.length; await start(b); for (let i = 0; i < 600 && !w.log.slice(n0).includes('devices'); i++) await b.waitForTimeout(50); assert.ok(w.log.slice(n0).includes('devices')); });
                     await attempt('vor publish', how, async b => { await run(b, () => { T.hang = 'publish-before'; }); await start(b); await waitFor(b, 'publish-before'); });
                     await attempt('nach publish, vor dem Vermerk', how, async b => { await run(b, () => { T.hang = 'publish-after'; }); await start(b); await waitFor(b, 'publish-after'); });
                 }
-                for (const ms of [0, 2, 5, 9, 14, 20, 30, 60]) await attempt('beim Speichern +' + ms + ' ms', 'reload', async b => { await start(b); await waitFor(b, 'targets-done'); if (ms) await b.waitForTimeout(ms); });
+                for (const ms of [0, 2, 5, 9, 14, 20, 30, 60]) await attempt('beim Speichern +' + ms + ' ms', 'reload', async b => { await start(b); await waitFor(b, 'listed'); if (ms) await b.waitForTimeout(ms); });
                 return n + ' Abbrüche; danach nichts gespeichert: ' + seen.nichts + '×, vollständig: ' + seen.fertig + '×';
             });
 
@@ -248,42 +253,133 @@ const rnd = () => nc.randomBytes(8).toString('hex');
                 assert.strictEqual((await createOn(a.p, { secret: CODE })).code, 'exists');
                 const before = await state(a.p);
                 const probe = good(await run(a.p, o => T.run(() => bk.probe(o)), { device: a.device, secret: CODE }));
-                assert.deepStrictEqual([probe.device, probe.thisDevice, probe.pins, probe.kv, probe.name], [a.device, true, 3, 2, 'Testbrowser']);
+                assert.deepStrictEqual([probe.device, probe.thisDevice, probe.pins, probe.kv, probe.name], [a.device, true, 2, 2, 'Testbrowser']);
                 assert.deepStrictEqual(await state(a.p), before);
-                // dasselbe Gerät: nur Fehlendes dazu, Sitzungen und Vorhandenes bleiben
-                await run(a.p, async () => { await s.tx(async t => { t.del('pin', 'usr_bob|00112233445566bb'); t.put('pin', 'usr_bob|00112233445566aa', T.pin(1, { wie: 'user' })); }); await s.module.del('al_album1'); });
+                // dasselbe Gerät, eigener früherer Stand: nur Fehlendes dazu; die eigene, neuere Entscheidung (Eve doch angenommen) bleibt
+                await run(a.p, async () => { await T.set('usr_eve', T.CC, T.dev(5, { how: 'user' })); await s.tx(async t => { t.del('pin', 'usr_bob'); }); await s.module.del('al_album1'); });
                 const r = good(await restoreOn(a.p, a.device, CODE));
                 assert.strictEqual(r.mode, 'merged');
                 const s = await state(a.p);
-                assert.strictEqual(s.pins['usr_bob|00112233445566aa'].wie, 'user', 'lokal gewinnt');
-                assert.ok(s.pins['usr_bob|00112233445566bb'] && s.kv.al_album1, 'Fehlendes ergänzt');
+                assert.strictEqual(s.pins.usr_eve.dev[CC].st, 'ok', 'eigene neuere Entscheidung');
+                assert.ok(s.pins.usr_bob.dev[AA] && s.kv.al_album1, 'Fehlendes ergänzt');
                 assert.deepStrictEqual([s.peers, s.msgs, s.spk, s.spkPub], [before.peers, before.msgs, before.spk, before.spkPub]);
-                assert.deepStrictEqual(r.conflicts, ['usr_bob|00112233445566aa']);
-                assert.ok(s.trust !== before.trust && s.hellos.length === 2);
+                assert.deepStrictEqual(r.conflicts, []);
+                assert.ok(s.trust !== before.trust && s.hellos.length === 3);
             });
 
-            await scenario(engine + ': zwei Geräte ändern gleichzeitig – zusammengeführt, nie still überschrieben', async () => {
-                const a = await source(engine), b = await page(engine, a.uid, a.w);
+            await scenario(engine + ': Rückfrage mit Zeitpunkt; auf der Webseite Unbekanntes oder Geändertes gilt danach als offen', async () => {
+                const a = await source(engine), w = world(a.w), b = await page(engine, a.uid, a.w);
+                w.devices.usr_bob = [device(AA, 1), Object.assign(device(BB, 3), { ik_dh: Buffer.alloc(32, 99).toString('base64') })];
+                await T_set(a.p, 'usr_weg', '00112233445566dd', 7);
+                good(await run(a.p, () => T.run(() => bk.refresh())));
+                const at = V.read(blobOf(a.w, a.device), CODEKEY).payload.at;
+                const no = await run(b, o => T.run(() => bk.restore(Object.assign(o, { confirm: i => { window.info = i; return false; } }))), { device: a.device, secret: CODE });
+                assert.strictEqual(no.code, 'aborted');
+                const info = await run(b, () => window.info);
+                assert.deepStrictEqual([info.at, info.device, info.kind, info.pins], [at, a.device, 'code', 3]);
+                assert.strictEqual((await state(b)).setUp, false);
+                // Webseite nicht erreichbar: nichts geschieht
+                w.fail.devices = [503, 'x'];
+                assert.strictEqual((await restoreOn(b, a.device, CODE)).code, 'net');
+                assert.strictEqual((await state(b)).setUp, false);
+                w.fail = {};
+                const r = good(await restoreOn(b, a.device, CODE)), s = await state(b);
+                assert.deepStrictEqual([r.opened, r.at], [2, at]);
+                const st = (who, d) => s.pins[who].dev[d].st + '/' + s.pins[who].dev[d].how;
+                assert.deepStrictEqual([st('usr_bob', AA), st('usr_bob', BB), st('usr_weg', '00112233445566dd'), st('usr_eve', CC)], ['ok/tofu', 'new/user', 'new/user', 'no/user']);
+                assert.strictEqual(s.pins.usr_bob.dev[BB].ik_dh, device(BB, 3).ik_dh, 'nie den neuen Schlüssel übernehmen');
+            });
+
+            await scenario(engine + ': zwei Geräte ändern gleichzeitig – ohne mergePin gilt die strengere Entscheidung', async () => {
+                const a = await source(engine), b = await page(engine, a.uid, a.w), w = world(a.w);
                 good(await restoreOn(b, a.device, CODE));
-                await run(a.p, async () => { await s.tx(async t => { t.put('pin', 'usr_neu_a|0000000000000001', T.pin(7)); t.put('pin', 'usr_bob|00112233445566aa', T.pin(1, { wie: 'user' })); }); await s.module.put('al_nur_a', 1); });
-                await run(b, async () => { await s.tx(async t => { t.put('pin', 'usr_neu_b|0000000000000002', T.pin(9)); t.put('pin', 'usr_bob|00112233445566aa', T.pin(1, { state: 'rejected' })); }); await s.module.put('al_nur_b', 2); });
+                await run(a.p, async () => { await T.set('usr_neu_a', '0000000000000001', T.dev(7)); await T.set('usr_bob', T.BB, T.dev(3, { st: 'no', how: 'user' })); await s.module.put('al_nur_a', 1); await s.module.put('rc_read:beide', { v: 1, peers: { x: { ck0: 'A' }, a: { ck0: 'a' } }, seen: {} }); await s.module.put('al_beide', { v: 2, keys: { a: { k: 'a' } }, maxGen: 7 }); });
+                await run(b, async () => { await T.set('usr_neu_b', '0000000000000002', T.dev(9)); await T.set('usr_bob', T.AA, T.dev(1, { st: 'no', how: 'user' })); await s.module.put('al_nur_b', 2); await s.module.put('rc_read:beide', { v: 1, peers: { x: { ck0: 'B' }, b: { ck0: 'b' } }, seen: { q: 5 } }); await s.module.put('al_beide', { v: 2, keys: { b: { k: 'b' } }, maxGen: 9 }); });
                 assert.strictEqual(good(await run(b, () => T.run(() => bk.refresh()))).state, 'saved');
-                // A rechnet noch mit dem alten Stand; mergePin: die strengere Entscheidung (abgelehnt) gewinnt
-                await run(a.p, u => T.open(u[0], u[1], false, { mergePin: (n, mine, theirs) => (theirs.state === 'rejected' ? theirs : mine) }), [a.uid, a.w]);
+                // mergePin darf nur verschärfen: „alles annehmen“ bleibt wirkungslos
+                await run(a.p, u => T.open(u[0], u[1], false, { mergePin: (n, mine) => T.pin({ [T.AA]: T.dev(1), [T.BB]: T.dev(3), '00112233445566ee': T.dev(11) }) }), [a.uid, a.w]);
                 const r = good(await run(a.p, () => T.run(() => bk.refresh())));
-                assert.deepStrictEqual([r.state, r.conflicts], ['saved', ['usr_bob|00112233445566aa']]);
+                assert.deepStrictEqual([r.state, r.conflicts], ['saved', ['usr_bob']]);
                 const s = await state(a.p), server = V.read(blobOf(a.w, a.device), CODEKEY).payload;
-                for (const n of ['usr_neu_a|0000000000000001', 'usr_neu_b|0000000000000002']) assert.ok(s.pins[n] && server.pins[n], n);
-                assert.strictEqual(s.pins['usr_bob|00112233445566aa'].state, 'rejected');
-                assert.strictEqual(server.pins['usr_bob|00112233445566aa'].state, 'rejected');
-                for (const n of ['al_nur_a', 'al_nur_b']) assert.ok(s.kv[n] && server.kv[n], n);
+                for (const x of [s, server]) {
+                    assert.ok(x.pins.usr_neu_a && x.pins.usr_neu_b && x.kv.al_nur_a && x.kv.al_nur_b);
+                    assert.deepStrictEqual([x.pins.usr_bob.dev[AA].st, x.pins.usr_bob.dev[BB].st, Object.keys(x.pins.usr_bob.dev).length], ['no', 'no', 2]);
+                    assert.deepStrictEqual([x.kv['rc_read:beide'].peers, x.kv['rc_read:beide'].seen], [{ x: { ck0: 'A' }, a: { ck0: 'a' }, b: { ck0: 'b' } }, { q: 5 }], 'kein Kanal-Schlüssel geht verloren');
+                    assert.deepStrictEqual([Object.keys(x.kv.al_beide.keys).sort(), x.kv.al_beide.maxGen], [['a', 'b'], 9]);
+                }
                 const t = good(await run(b, () => T.run(() => bk.refresh({ force: true }))));
                 assert.strictEqual(t.state, 'saved');
-                assert.ok((await state(b)).pins['usr_neu_a|0000000000000001']);
+                const sb = await state(b);
+                assert.ok(sb.pins.usr_neu_a && sb.pins.usr_bob.dev[BB].st === 'no' && sb.kv['rc_read:beide'].peers.a);
                 // unverändert → kein Hochladen
-                const puts = world(a.w).log.filter(x => x === 'backup_put').length;
+                const puts = w.log.filter(x => x === 'backup_put').length;
                 assert.strictEqual(good(await run(b, () => T.run(() => bk.refresh()))).state, 'current');
-                assert.strictEqual(world(a.w).log.filter(x => x === 'backup_put').length, puts);
+                assert.strictEqual(w.log.filter(x => x === 'backup_put').length, puts);
+            });
+
+            await scenario(engine + ': eigener früherer Stand (Antwort verloren) und zurückgesetzte Webseite nehmen keine Entscheidung zurück', async () => {
+                const a = await source(engine), w = world(a.w), old = Object.assign({}, w.items.get(a.device));
+                w.lose.backup_put = 1;
+                await T_set(a.p, 'usr_neu', '0000000000000003', 9, { st: 'new' });
+                assert.strictEqual((await run(a.p, () => T.run(() => bk.refresh()))).code, 'net');
+                await a.p.reload(); await a.p.reopen();                                                      // auch über das Neuladen hinweg
+                await T_set(a.p, 'usr_neu', '0000000000000003', 9, { st: 'ok', how: 'user' });
+                let r = good(await run(a.p, () => T.run(() => bk.refresh())));
+                assert.deepStrictEqual([r.state, r.conflicts], ['saved', []]);
+                assert.strictEqual((await state(a.p)).pins.usr_neu.dev['0000000000000003'].st, 'ok');
+                // Datenbank der Webseite aus einer älteren Sicherung zurückgespielt (oder böswillig): Eve war dort noch angenommen bzw. unbekannt
+                w.items.set(a.device, Object.assign(old, { ver: 1 }));
+                await T_set(a.p, 'usr_eve', CC, 5, { how: 'user' });
+                r = good(await run(a.p, () => T.run(() => bk.refresh())));
+                assert.deepStrictEqual([r.state, r.conflicts], ['saved', []]);
+                const p = V.read(blobOf(a.w, a.device), CODEKEY).payload.pins;
+                assert.deepStrictEqual([p.usr_neu.dev['0000000000000003'].st, p.usr_eve.dev[CC].st, (await state(a.p)).pins.usr_eve.dev[CC].st], ['ok', 'ok', 'ok']);
+            });
+
+            await scenario(engine + ': Modul schreibt während des Zusammenführens; Entscheidung dazwischen geht nicht verloren', async () => {
+                const a = await source(engine), b = await page(engine, a.uid, a.w);
+                good(await restoreOn(b, a.device, CODE));
+                await run(b, async () => { await s.module.put('rc_read:raum1', { peers: { b: 1 } }); await T.set('usr_neu_b', '0000000000000002', T.dev(9)); await T.set('usr_bob', T.AA, T.dev(1, { st: 'new', how: 'user' })); });
+                good(await run(b, () => T.run(() => bk.refresh())));
+                await run(a.p, async () => { await s.module.put('rc_read:raum1', { peers: { a: 1 } }); });
+                await run(a.p, u => T.open(u[0], u[1], false, { mergePin: async () => { if (!window.once) { window.once = 1; await s.module.put('rc_read:raum1', { peers: { a: 1, spaet: 1 } }); window.reject = T.set('usr_bob', T.BB, T.dev(3, { st: 'no', how: 'user' })); await new Promise(r => setTimeout(r, 50)); } } }), [a.uid, a.w]);
+                assert.strictEqual(good(await run(a.p, () => T.run(() => bk.refresh()))).state, 'saved');
+                await run(a.p, () => window.reject);
+                const s = await state(a.p);
+                assert.deepStrictEqual(Object.keys(s.kv['rc_read:raum1'].peers).sort(), ['a', 'b', 'spaet']);
+                assert.deepStrictEqual([s.pins.usr_bob.dev[AA].st, s.pins.usr_bob.dev[BB].st], ['new', 'no']);
+            });
+
+            await scenario(engine + ': Schlüssel verworfen („anderswo“), Vertrauensliste noch da: ihre Ablehnungen überstehen das Einspielen', async () => {
+                const a = await source(engine);
+                await run(a.p, async () => { await T.set('usr_bob', T.BB, T.dev(3, { st: 'no', how: 'user' })); await s.tx(async t => { t.del('dev', 'self'); }); });
+                assert.strictEqual(good(await restoreOn(a.p, a.device, CODE)).mode, 'restored');
+                const s = await state(a.p);
+                assert.deepStrictEqual([s.pins.usr_bob.dev[AA].st, s.pins.usr_bob.dev[BB].st, s.peers], ['ok', 'no', 0]);
+            });
+
+            await scenario(engine + ': zu groß → erst Einstellungen und Merkliste kürzen, nie Schlüssel; nur Gelesenes sichert nicht jedes Mal', async () => {
+                const a = await source(engine), w = world(a.w), puts = () => w.log.filter(x => x === 'backup_put').length;
+                await run(a.p, u => T.open(u[0], u[1], false, { minGapMs: 200, prefs: () => ({ breite: 'x'.repeat(3000) }) }), [a.uid, a.w]);
+                await run(a.p, async () => {
+                    const seen = {}, peers = {};
+                    for (let i = 0; i < 5000; i++) seen['0123456789abcdef|' + i] = i;
+                    for (let i = 0; i < 300; i++) peers['usr_' + i + '|s'] = { ck0: 'K'.repeat(44), sigPub: 'P'.repeat(44), at: i };
+                    await s.module.put('rc_read:voll', { v: 1, peers, seen }); await s.module.put('rc_read:voll2', { v: 1, peers, seen });
+                });
+                const r = good(await run(a.p, () => T.run(() => bk.refresh()))), p = V.read(blobOf(a.w, a.device), CODEKEY).payload;
+                assert.deepStrictEqual([r.state, r.trimmed, p.prefs], ['saved', ['prefs', 'seen'], {}]);
+                assert.deepStrictEqual([Object.keys(p.kv['rc_read:voll'].peers).length, Object.keys(p.kv['rc_read:voll'].seen).length, p.kv['rc_read:voll'].seen['0123456789abcdef|4999']], [300, 500, 4999]);
+                assert.strictEqual(Object.keys((await state(a.p)).kv['rc_read:voll'].seen).length, 5000, 'lokal bleibt alles');
+                assert.deepStrictEqual((await run(a.p, () => bk.status())).trimmed, ['prefs', 'seen']);
+                assert.strictEqual(good(await run(a.p, () => T.run(() => bk.refresh()))).state, 'current');
+                const n = puts();
+                await run(a.p, async () => { const x = await s.module.get('rc_read:raum1'); await s.module.put('rc_read:raum1', Object.assign(x, { seen: { 'a|1': 1 }, news: ['usr_x'] })); bk.changed(); });
+                await a.p.waitForTimeout(1200);
+                assert.strictEqual(puts(), n, 'nur Gelesenes');
+                await run(a.p, async () => { await s.module.put('al_neu', 1); bk.changed(); });
+                await a.p.waitForTimeout(1500);
+                assert.strictEqual(puts(), n + 1, 'Schlüssel');
             });
 
             await scenario(engine + ': Passwort ändern, verlorene Antwort, anderswo geändert', async () => {
@@ -299,6 +395,7 @@ const rnd = () => nc.randomBytes(8).toString('hex');
                 const second = blobOf(a.w, a.device);
                 assert.ok(!second.subarray(0, 41).equals(first.subarray(0, 41)) && !second.subarray(9, 25).equals(first.subarray(9, 25)), 'neues Salz');
                 assert.strictEqual((await state(a.p)).backup.next, true);
+                assert.strictEqual((await run(a.p, () => bk.status())).kind, 'code');
                 await run(a.p, async () => { await s.module.put('al_danach', 1); });
                 assert.strictEqual(good(await run(a.p, () => T.run(() => bk.refresh()))).state, 'saved');
                 assert.deepStrictEqual([(await state(a.p)).backup.next, V.read(blobOf(a.w, a.device), PW1).payload.kv.al_danach], [false, 1]);
@@ -353,7 +450,7 @@ const rnd = () => nc.randomBytes(8).toString('hex');
                 await p.waitForTimeout(2500);
                 assert.strictEqual(puts(), n2, 'ohne Änderung kein Hochladen');
                 // Tagesmenge erschöpft
-                await run(p, async () => { await s.tx(async t => { const d = await t.get('dev', 'self'); d.backup.day = { from: Date.now(), n: 40 }; t.put('dev', 'self', d); }); await s.module.put('al_spaet', 1); bk.changed(); });
+                await run(p, async () => { await s.tx(async t => { const d = await t.get('dev', 'self'); d.backup.day = { from: Date.now(), n: 40, g: 0 }; t.put('dev', 'self', d); }); await s.module.put('al_spaet', 1); bk.changed(); });
                 await p.waitForTimeout(3000);
                 assert.strictEqual(puts(), n2, 'Tagesmenge');
                 await run(p, () => bk.stop());

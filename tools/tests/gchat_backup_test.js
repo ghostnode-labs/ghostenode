@@ -114,13 +114,44 @@ function probe(blob, secret, device, uid) {
     });
     await t('Passwortstärke', () => {
         const names = { names: ['Mondkatze', 'mk_2001'] };
-        for (const bad of ['kurz', '13zeichen!!ab', 'aaaaaaaaaaaaaaaa', 'abababababababab', '12345678901234567', 'abcdefghijklmnop', 'passwort passwort1', 'Sommer2024Sommer!', 'qwertzqwertz123456', 'ghostnode123456!', 'Mondkatze1234567', 'mk_2001mk_2001mk', 'hallohallohallo!', undefined]) {
+        for (const bad of ['kurz', '13zeichen!!ab', 'aaaaaaaaaaaaaaaa', 'abababababababab', '12345678901234567', 'abcdefghijklmnop', 'passwort passwort1', 'Sommer2024Sommer!', 'qwertzqwertz123456', 'ghostnode123456!', 'Mondkatze1234567', 'mk_2001mk_2001mk', 'hallohallohallo!', undefined,
+            // ein Wort mit Zahlen, Leetspeak, Tastatur-Reihen, Datum, zwei Wörter
+            'Deutschland2024!', 'P@ssw0rt12345678', 'Passw0rd!!2025xy', 'qwertzuiopasdfgh', '1qay2wsx3edc4rfv', '1q2w3e4r5t6z7u8i', 'poiuztrewqlkjhgf', '15.08.1987 Berlin', '0151 23456789 01', 'Schmetterling1987', 'fussballverein04', 'Kirschbaum wandert', 'hund hund hund katze'.slice(0, 15)]) {
             const r = B.checkPassword(bad, names);
             assert.ok(!r.ok && r.problems.length, 'angenommen: ' + bad);
         }
-        for (const good of ['Kirschbaum wandert nachts', 'vier Enten suchen Regen', 'Zx9!qLm2#vB7pRt4', 'Mondkatze mag Lakritz und Regenschirme']) {
+        for (const good of ['Kirschbaum wandert nachts', 'vier Enten suchen Regen', 'Zx9!qLm2#vB7pRt4', 'Mondkatze mag Lakritz und Regenschirme', 'kR7-pq2-Vw9-tz4x', 'Super Berlin Igel tanzt barfuß', 'восемь лис поют зимой', '猫が静かに夜の海を泳いで帰る朝']) {
             assert.deepStrictEqual(B.checkPassword(good, names), { ok: true, problems: [] }, good);
         }
+    });
+    await t('Zwei Stände der Vertrauensliste: je Gerät gilt der strengere', () => {
+        const d = (st, how, n, more) => Object.assign({ ik_sig: 'S' + (n || 1), ik_dh: 'D' + (n || 1), st, how: how || 'tofu', at: 1 }, more), pin = (dev, verified) => ({ v: 1, verified: !!verified, dev });
+        const st = (a, b) => { const x = B.strictPin(pin({ g: a }), pin({ g: b })); return [x.pin.dev.g.st, x.pin.dev.g.how, x.clash]; };
+        for (const [a, b, want] of [['ok', 'no', 'no'], ['no', 'ok', 'no'], ['ok', 'new', 'new'], ['new', 'ok', 'new'], ['new', 'no', 'no'], ['no', 'new', 'no'], ['ok', 'ok', 'ok']]) {
+            const r = st(d(a), d(b));
+            assert.deepStrictEqual([r[0], r[2]], [want, a !== b], a + '+' + b);
+        }
+        assert.deepStrictEqual(st(d('new', 'tofu'), d('new', 'user')), ['new', 'user', false], 'eine eigene Entscheidung hebt kein Zertifikat auf');
+        // geänderter Schlüssel: der eigene bleibt, höchstens offen
+        let r = B.strictPin(pin({ g: d('ok') }), pin({ g: d('ok', 'user', 2) }));
+        assert.deepStrictEqual([r.pin.dev.g.st, r.pin.dev.g.how, r.pin.dev.g.ik_sig, r.pin.dev.g.ik_dh, r.clash], ['new', 'user', 'S1', 'D1', true]);
+        r = B.strictPin(pin({ g: d('ok') }), pin({ g: d('no', 'user', 2) }));
+        assert.deepStrictEqual([r.pin.dev.g.st, r.pin.dev.g.ik_sig], ['no', 'S1']);
+        assert.strictEqual(B.strictPin(pin({ g: d('ok', 'tofu', 1, { ik_dh: '' }) }), pin({ g: d('ok') })).pin.dev.g.ik_dh, 'D1');
+        // nur einer kennt das Gerät; hatte der andere die Sicherheitsnummer verglichen, ist es offen
+        assert.strictEqual(B.strictPin(pin({}), pin({ g: d('ok') })).pin.dev.g.st, 'ok');
+        for (const [a, b] of [[pin({}, true), pin({ g: d('ok') })], [pin({ g: d('ok') }), pin({}, true)]]) { r = B.strictPin(a, b); assert.deepStrictEqual([r.pin.dev.g.st, r.pin.verified, r.clash], ['new', true, true]); }
+        assert.strictEqual(B.strictPin(pin({ g: d('ok') }, true), pin({}, true)).pin.dev.g.st, 'ok');
+        // Zertifikat eines jetzt abgelehnten Geräts trägt nicht mehr, auch in der Kette
+        r = B.strictPin(pin({ a: d('ok', 'user'), b: d('ok', 'cert', 2, { by: 'a' }), c: d('ok', 'cert', 3, { by: 'b' }) }), pin({ a: d('no', 'user') }));
+        assert.deepStrictEqual([r.pin.dev.a.st, r.pin.dev.b.st, r.pin.dev.c.st], ['no', 'new', 'new']);
+        // Eingaben unverändert, Reihenfolge egal, wiederholbar
+        const x = pin({ g: d('ok') }), y = pin({ g: d('no'), h: d('ok', 'tofu', 3) }), before = JSON.stringify([x, y]), one = B.strictPin(x, y).pin;
+        assert.strictEqual(JSON.stringify([x, y]), before);
+        assert.deepStrictEqual(B.strictPin(y, x).pin, one);
+        assert.deepStrictEqual(B.strictPin(one, y), { pin: one, clash: false });
+        // unbekannte Form: das Eigene bleibt, der Widerspruch wird gemeldet
+        assert.deepStrictEqual(B.strictPin({ v: 9 }, y), { pin: { v: 9 }, clash: true });
     });
     console.log((n - fails) + '/' + n + ' Tests bestanden');
     process.exit(fails ? 1 : 0);

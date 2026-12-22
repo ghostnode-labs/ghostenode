@@ -11,18 +11,17 @@
         async call(action, data) {
             const r = await fetch('/api/' + action + '?w=' + T.world, { method: 'POST', body: JSON.stringify(data) });
             const j = await r.json();
+            if (action === 'devices' && data.uid === 'usr_eve') T.reached = 'listed';
             if (!r.ok) throw Object.assign(new Error(j.error || 'x'), { code: j.code, ver: j.ver, retry: r.status === 429 || r.status >= 500 });
             return j;
         },
     };
-    const targets = pins => Object.keys(pins).filter(k => pins[k].state !== 'rejected').map(k => ({ person: k.split('|')[0], device: k.split('|')[1] }));
 
     T.open = async (uid, world, forceWrap, extra) => {
         T.world = world;
         window.s = await St.open({ uid, confirmedAt: Date.now(), forceWrap: !!forceWrap, unlock: true });
         window.bk = B.create(Object.assign({
             store: s, net,
-            helloTargets: async pins => { if (T.hang === 'targets') { T.reached = 'targets'; await never(); } T.reached = 'targets-done'; return targets(pins); },
             publish: async (body, more) => {
                 if (T.hang === 'publish-before') { T.reached = 'publish-before'; await never(); }
                 await net.call('publish', Object.assign({}, body, more));
@@ -35,13 +34,17 @@
     /** Fehler als Wert: { code, message, problems } */
     T.run = fn => Promise.resolve().then(fn).then(v => ({ v }), e => ({ code: e.code || e.name, message: e.message, problems: e.problems }));
 
-    T.pin = (n, extra) => Object.assign({ ik_sig: C.b64(new Uint8Array(32).fill(n)), ik_dh: C.b64(new Uint8Array(32).fill(n + 1)), seit: 1, wie: 'tofu' }, extra || {});
+    /** Vertrauensliste wie in gchat-trust.js */
+    T.dev = (n, extra) => Object.assign({ ik_sig: C.b64(new Uint8Array(32).fill(n)), ik_dh: C.b64(new Uint8Array(32).fill(n + 1)), st: 'ok', how: 'tofu', at: 1 }, extra || {});
+    T.pin = (dev, verified) => ({ v: 1, verified: !!verified, dev });
+    T.AA = '00112233445566aa'; T.BB = '00112233445566bb'; T.CC = '00112233445566cc';
+    /** ein Gerät einer Person ändern bzw. dazulegen */
+    T.set = (who, device, value) => s.tx(async t => { const p = (await t.get('pin', who)) || T.pin({}); p.dev[device] = value; t.put('pin', who, p); });
     /** Vertrauensliste, erlaubte Schlüssel – und alles, was NIE in die Sicherung darf */
     T.plant = async () => {
         await s.tx(async t => {
-            t.put('pin', 'usr_bob|00112233445566aa', T.pin(1));
-            t.put('pin', 'usr_bob|00112233445566bb', T.pin(3, { wie: 'user' }));
-            t.put('pin', 'usr_eve|00112233445566cc', T.pin(5, { state: 'rejected' }));
+            t.put('pin', 'usr_bob', T.pin({ [T.AA]: T.dev(1), [T.BB]: T.dev(3, { how: 'user' }) }));
+            t.put('pin', 'usr_eve', T.pin({ [T.CC]: T.dev(5, { st: 'no', how: 'user' }) }));
             t.put('peer', 'usr_bob|00112233445566aa', { marke: 'SITZUNG-GEHEIM' });
             t.put('meta', 'sonstiges', 'META-GEHEIM');
             await t.outbox({ to: 'usr_bob', device: '00112233445566aa', body: 'AUSGANG-GEHEIM' });
@@ -57,18 +60,18 @@
     };
     /** Stand des Speichers – ohne private Schlüssel */
     T.state = async () => {
-        const dev = await s.get('dev', 'self');
+        const rec = await s.get('dev', 'self'), dev = rec && rec.core;
         const obj = async sp => Object.fromEntries((await s.list(sp)).map(x => [x.id, x.value]));
         const out = {
             setUp: !!dev, pins: await obj('pin'), kv: await obj('kv'), hellos: (await s.list('hello')).filter(x => x.value.open).map(x => x.id).sort(),
             peers: (await s.list('peer')).length, outbox: (await s.list('outbox')).length, msgs: (await s.list('msg')).length, trust: await s.trust(), instance: await s.instance(),
         };
         if (dev) {
-            const b = dev.backup;
+            const b = rec.backup;
             Object.assign(out, {
                 ik_dh: dev.idDh.pub, ik_sig: dev.idSig.pub, device: await P.deviceId(dev.idSig.pub), spk: dev.spk.id, spkPub: dev.spk.pub,
-                opks: Object.keys(dev.opks).map(Number).sort((a, c) => a - c), pending: dev.pendingOpks.length, publishReset: !!dev.publishReset, restored: !!dev.restored,
-                backup: b ? { ver: b.ver, rev: b.rev, off: b.off, next: !!b.next, kdExtractable: b.kd.extractable } : null,
+                opks: Object.keys(dev.opks).map(Number).sort((a, c) => a - c), pending: dev.pendingOpks.length, reset: !!rec.reset, restored: !!rec.restoredAt, backupAt: rec.backupAt, id: rec.id, dirty: rec.dirty,
+                backup: b ? { ver: b.ver, rev: b.rev, at: b.at, off: b.off, next: !!b.next, kdExtractable: b.kd.extractable } : null,
                 extractable: [dev.idDh.priv, dev.idSig.priv].filter(k => k && k.extractable === true).length,
             });
         }
@@ -76,7 +79,7 @@
     };
     /** rechnet der (nicht auslesbare) Identitätsschlüssel wie das Original? DH mit festem Gegenüber + Signatur gegen ik_sig */
     T.proveKeys = async peerPub => {
-        const dev = await s.get('dev', 'self'), data = C.utf8('probe');
+        const dev = (await s.get('dev', 'self')).core, data = C.utf8('probe');
         const dh = C.hex(await s.keys.dh(dev.idDh.priv, C.unb64(peerPub, 32)));
         const ok = await C.verify(dev.idSig.pub, data, C.b64(await C.sign(dev.idSig.priv, data)));
         let exported = 0;
