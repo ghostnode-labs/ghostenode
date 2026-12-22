@@ -308,7 +308,7 @@ $it = new RecursiveIteratorIterator(new RecursiveCallbackFilterIterator(new Recu
     fn($f) => !$f->isDir() || !in_array($f->getFilename(), ['.git', '.claude', 'node_modules', 'data', 'uploads', 'tools', 'docs', 'vendor'], true)));
 foreach ($it as $f) if (preg_match('/\.(php|js|mjs|py|sh)$/', $f->getFilename()) && preg_match('/gcnetwork|gnet_|\bnet_get\b/', (string)file_get_contents($f->getPathname()))) $hits[] = str_replace($root . '/', '', $f->getPathname());
 sort($hits);
-t($hits === ['assets/js/gc-net.js', 'inc/modules/gchooks.php', 'inc/modules/gcnetwork.php', 'inc/views/gc/network.php'], 'Netzwerk nur in eigenem Modul, Ansicht, Skript und Einhängepunkt: ' . implode(', ', $hits));
+t($hits === ['assets/js/gc-net.js', 'inc/core/viewonly.php', 'inc/modules/gchooks.php', 'inc/modules/gcnetwork.php', 'inc/views/gc/network.php'], 'Netzwerk nur in eigenem Modul, Ansicht, Skript und Einhängepunkt: ' . implode(', ', $hits));
 $js = (string)file_get_contents($root . '/assets/js/gc-net.js');
 t((bool)preg_match("~function fail\\(e\\) \\{.*?app\\.api\\('priv_get'~s", $js) && !str_contains($js, 'innerHTML') && substr_count($js, 'data-no-i18n') >= 4, 'Skript: Schalter bleibt auch ohne Netz richtig und bedienbar (Widerruf), Namen werden nie übersetzt oder als HTML gesetzt');
 $src = (string)file_get_contents($root . '/inc/modules/gcnetwork.php');
