@@ -24,7 +24,8 @@ const assert = require('assert');
         const url = q.url.split('?')[0].slice(1);
         if (FILES.includes(url)) {
             r.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'content-security-policy': CSP });
-            r.end(fs.readFileSync(url === 'proto.js' ? PROTO : path.join(ROOT, url)));
+            // der Kern bringt seinen Stand von gc-e2ecore.js mit (liegt daneben)
+            r.end(fs.readFileSync(url === 'proto.js' ? PROTO : url === 'assets/js/gc-e2ecore.js' ? path.join(path.dirname(PROTO), 'gc-e2ecore.js') : path.join(ROOT, url)));
         } else if (url === '') {
             r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP });
             r.end('<!doctype html><meta charset="utf-8"><title>test</title>' + FILES.map(f => '<script src="/' + f + '?v=1"></script>').join(''));
@@ -51,7 +52,7 @@ const assert = require('assert');
 
         const scenario = async (label, fn) => {
             if (filter && !label.includes(filter)) return;
-            try { const info = await fn(); out(true, label, info); } catch (e) { out(false, label, e.message.split('\n')[0]); }
+            try { const info = await fn(); out(true, label, info); } catch (e) { out(false, label, e.message.split('\n').slice(0, 1).join('') + (e.actual ? ' ' + JSON.stringify(e.actual) : '')); }
         };
 
         await scenario('scrypt: RFC 7914 und Worker unter strenger CSP, Zeit für N=2^17', async () => {
@@ -167,9 +168,11 @@ const assert = require('assert');
                 });
             });
             await Promise.all([start(a), start(b)]);
-            await a.waitForFunction(async () => (await s.list('inbox')).length === 0, null, { timeout: 10000, polling: 100 });
+            // (waitForFunction taugt hier nicht: ein Promise gilt sofort als erfüllt)
+            for (let i = 0; i < 100 && (await a.evaluate(async () => (await s.list('inbox')).length)) > 0; i++) await a.waitForTimeout(100);
+            await a.waitForTimeout(200);
             const ga = await a.evaluate(() => [got, parallel]), gb = await b.evaluate(() => [got, parallel]);
-            assert.deepStrictEqual(ga[0].concat(gb[0]).sort(), [0, 1, 2, 3, 4]);
+            assert.deepStrictEqual(ga[0].concat(gb[0]).sort(), [0, 1, 2, 3, 4], 'zugestellt ' + JSON.stringify([ga, gb]));
             assert.strictEqual(ga[1] + gb[1], 0, 'gleichzeitig zugestellt');
             await a.close(); await b.close();
         });
@@ -187,7 +190,7 @@ const assert = require('assert');
             await a.close(); await b.close();
         });
     } finally { await browser.close(); server.close(); }
-    const bad = noisy.filter(x => x);
+    const bad = noisy.filter(x => !/favicon\.ico/.test(x));   // die Testseite hat bewusst kein Symbol
     out(bad.length === 0, 'keine Fehler oder Warnungen auf der Konsole', bad.slice(0, 5).join(' | '));
     console.log((total - fails) + '/' + total + ' Prüfungen bestanden');
     process.exit(fails ? 1 : 0);

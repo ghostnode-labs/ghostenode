@@ -68,6 +68,13 @@
     }
 
     const subtle = () => root.crypto.subtle;
+    /** WebKit bricht das Erzeugen selten ohne Grund mit OperationError ab → bis zu 4 Versuche */
+    async function xPair(extractable) {
+        for (let left = 3; ; left--) {
+            try { return await subtle().generateKey({ name: 'X25519' }, extractable, ['deriveBits']); }
+            catch (e) { if (!left || !e || e.name !== 'OperationError') throw e; }
+        }
+    }
     const stampNew = () => C.hex(C.random(8));
     const pad = (n, w) => String(n).padStart(w, '0');
     const isKey = v => !!v && typeof v === 'object' && Object.prototype.toString.call(v) === '[object CryptoKey]';
@@ -180,7 +187,8 @@
         tx.objectStore('rec').delete(acctRange(acct));
         ctl.delete('acct:' + acct);
         const q = ctl.get('current');
-        q.onsuccess = () => { if (q.result && q.result.acct === acct) ctl.put({ acct: '', gen: stampNew() }, 'current'); };
+        // nur löschen, nie schreiben: Löschen muss auch bei vollem Speicher gehen (ohne „current“ sind alle Instanzen gesperrt)
+        q.onsuccess = () => { if (q.result && q.result.acct === acct) ctl.delete('current'); };
     }
     async function wipe(uid) {
         environment();
@@ -449,10 +457,16 @@
             const iv = C.random(12);
             return { w: C.b64(new Uint8Array(await subtle().wrapKey('pkcs8', privateKey, key, gcm(iv)))), iv: C.b64(iv) };
         }
+        /** umhüllen und sofort gegenprüfen: ein Schlüssel, den der Browser nicht mehr laden kann, darf nie gespeichert werden */
+        async function wrapChecked(privateKey, key) {
+            const blob = await wrapX(privateKey, key);
+            await unwrapX(blob, key, false);
+            return blob;
+        }
         const keyGuard = async fn => { try { await alive(); return await fn(); } catch (e) { throw ours(e) ? e : fail('keys'); } };
         async function adoptKey(privateKey) {
             if (!isKey(privateKey) || privateKey.extractable !== true) throw fail('args');
-            if (mode === 'w') return wrapX(privateKey, await loadKek());
+            if (mode === 'w') return wrapChecked(privateKey, await loadKek());
             const once = await subtle().generateKey({ name: 'AES-GCM', length: 256 }, false, ['wrapKey', 'unwrapKey']);
             return unwrapX(await wrapX(privateKey, once), once, false);
         }
@@ -460,12 +474,12 @@
             get mode() { return mode; },
             gen: () => keyGuard(async () => {
                 if (mode === 'n') {
-                    const p = await C.newPair('X25519', ['deriveBits']);
+                    const p = await xPair(false);
                     return { pub: C.b64(new Uint8Array(await subtle().exportKey('raw', p.publicKey))), priv: p.privateKey };
                 }
                 const k = await loadKek();
                 for (let left = 20; left; left--) {
-                    const p = await subtle().generateKey(X, true, ['deriveBits']);
+                    const p = await xPair(true);
                     const priv = await wrapX(p.privateKey, k);
                     // WebKit lädt private Schlüssel, die mit 0x00 beginnen, nicht: sofort gegenprüfen und sonst neu würfeln
                     try { await unwrapX(priv, k, false); } catch (e) { continue; }
@@ -482,7 +496,7 @@
             /** X25519-Schlüssel aus der Sicherung (PKCS#8, AES-GCM-umhüllt mit key, Verwendung 'unwrapKey') */
             restore: ({ data, iv, aad: aadBytes, key }) => keyGuard(async () => {
                 const k = await subtle().unwrapKey('pkcs8', data, key, gcm(iv, aadBytes), X, mode === 'w', ['deriveBits']);
-                return mode === 'w' ? wrapX(k, await loadKek()) : k;
+                return mode === 'w' ? wrapChecked(k, await loadKek()) : k;
             }),
         };
 
@@ -490,7 +504,7 @@
         async function probe() {
             const at = rec(acct, 'meta', 'probe');
             try {
-                const p = await C.newPair('X25519', ['deriveBits']), other = await C.newPair('X25519', ['deriveBits']);
+                const p = await xPair(false), other = await xPair(false);
                 await txRun('readwrite', s => { s.put({ v: stampNew(), key: p.privateKey }, at); });
                 const got = await readRaw('meta', 'probe');
                 await subtle().deriveBits({ name: 'X25519', public: other.publicKey }, got.key, 256);
@@ -611,6 +625,11 @@
             ctl.get('current').onsuccess = cb(cur => {
                 if (cur && cur.acct === acct) ctl.put({ acct: what === 'signout' ? '' : acct, gen: stampNew() }, 'current');
             });
+        }).catch(async e => {
+            if (!ours(e) || e.code !== 'quota') throw e;
+            // voller Speicher: wenigstens alle offenen Instanzen sperren (Löschen braucht keinen Platz); nach dem Neuladen nicht mehr gesperrt
+            await setCtl(what, tx2 => { tx2.objectStore('ctl').delete('current'); });
+            throw e;
         });
 
         // ------------------------------------------------------------ Modul-Speicher (GnE2E.store)
@@ -728,9 +747,9 @@
                     } else if (!box) {
                         mode = (await probe()) ? 'n' : 'w';
                         await change(async t => { t.put('meta', 'keybox', { mode }); });
-                    } else if (mode === 'w' && (await probe())) {
-                        await migrate();
-                        mode = 'n';
+                    } else if (mode === 'w' && (await probe().catch(() => false))) {
+                        // Umzug ist EINE Transaktion: scheitert er (beschädigter Eintrag, voller Speicher), bleibt alles im Ersatzmodus benutzbar
+                        try { await migrate(); mode = 'n'; } catch (e) { if (e && e.code === 'locked') throw e; }
                     }
                     await change(async t => {
                         const old = (await t.list('seen')).filter(x => Date.now() - x.at > SEEN_MS);

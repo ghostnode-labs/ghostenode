@@ -14,7 +14,11 @@
     const until = async (fn, msg) => { for (let i = 0; i < 200; i++) { if (await fn()) return; await sleep(25); } throw new Error('Zeitablauf: ' + msg); };
 
     // ---------------------------------------------------------------- Rohinhalt der Datenbank
-    const openRaw = () => new Promise((res, rej) => { const r = indexedDB.open('gchat'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const openRaw = () => new Promise((res, rej) => {
+        const r = indexedDB.open('gchat');
+        r.onupgradeneeded = () => { for (const n of ['ctl', 'rec']) r.result.createObjectStore(n); };   // nach destroy(): nie eine leere Datenbank hinterlassen
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
     async function raw(acct) {
         const db = await openRaw(), out = [];
         for (const name of ['ctl', 'rec']) {
@@ -189,6 +193,21 @@
         eq(C.hex(await s.keys.dh(d2.idDh.priv, C.unb64(probe.pub, 32))), want, 'nach dem Umzug');
         window.__modes = (window.__modes || []).concat(s.keys.mode);
         s.close(); other.close();
+    });
+
+    t('Umzug scheitert an einem beschädigten Eintrag: Chat bleibt im Ersatzmodus benutzbar', async () => {
+        const u = uid();
+        let s = await St.open({ uid: u, forceWrap: true });
+        const dev = await device(s), acct = await acctOf(u);
+        await s.tx(async x => { x.put('peer', 'kaputt', { v: 1, list: [] }); });
+        await rawWrite([acct, 'peer', 'kaputt'], r => { r.ct[0] ^= 1; return r; });
+        s.close();
+        s = await St.open({ uid: u });
+        eq(s.keys.mode, 'w');
+        const k = await s.keys.gen();
+        eq((await s.keys.dh(dev.idDh.priv, C.unb64(k.pub, 32))).length, 32);
+        eq(typeof (await s.get('dev', 'self')).idDh.priv.w, 'string', 'nichts halb umgezogen');
+        s.close();
     });
 
     t('Protokollkern mit dem Speicher: Hin und Her, kein Klartext und kein auslesbarer Schlüssel in IndexedDB', async () => {
@@ -440,6 +459,15 @@
         eq([await s.get('dev', 'self'), await s.get('peer', 'a'), (await s.list('outbox')).length], [{ n: 1 }, null, 0]);
         await s.module.put('a', 2);
         eq(await s.module.get('a'), 2);
+        // Sperren und Löschen auch bei vollem Speicher
+        const full = () => { throw new DOMException('voll', 'QuotaExceededError'); };
+        IDBObjectStore.prototype.put = full;
+        try {
+            await code(() => s.lock(), 'quota');
+            await code(() => s.get('dev', 'self'), 'locked', 'trotzdem zu');
+            await St.wipe(s.uid);
+        } finally { IDBObjectStore.prototype.put = real; }
+        eq((await raw(await acctOf(s.uid))).length, 0, 'gelöscht');
         s.close();
     });
 
@@ -447,7 +475,8 @@
         const real = IDBFactory.prototype.open;
         IDBFactory.prototype.open = () => { throw new DOMException('gesperrt', 'InvalidStateError'); };
         try { await code(() => St.open({ uid: 'usr_x' }), 'storage'); } finally { IDBFactory.prototype.open = real; }
-        ok(typeof (await St.persist()) === 'boolean', 'persist');
+        // Firefox fragt nach: ohne Antwort bleibt das Versprechen offen – darum mit Zeitgrenze
+        ok(['boolean', 'string'].includes(typeof (await Promise.race([St.persist(), sleep(1000).then(() => 'Nachfrage offen')]))), 'persist');
     });
 
     t('Löschen: ein Konto (auch gesperrt) und alles', async () => {
