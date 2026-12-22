@@ -9,6 +9,7 @@
  *            reset = 1: die bisher gespeicherten Einmal-Schlüssel DIESES Geräts vorher löschen (App nach eingespielter Sicherung)
  *   devices  {token, uid}                     → Geräte (öffentliche Identitäten, spk:{id,pub,sig}, protos, sig_ik, sig_bind) – für Sicherheitsnummern
  *            und Geräteprüfung in der App (die Signatur in spk verbindet ik_dh mit ik_sig)
+ *   devices_many {token, uids:[…]} (≤ 50)     → {items:{uid:[Geräte wie devices]}} – unbekannt/ohne Gerät = []
  *   bundles  {token, uid, skip:[device…], sig?} → je Gerät ein Paket inkl. EINEM Einmal-Pre-Key (wird verbraucht)
  *   send     {token, device, msgs:[{to, dev, body}]}
  *   fetch    {token, device}                  → {msgs:[{id, from, from_dev, body, at}], opks, sig_opks, sig_kybers}

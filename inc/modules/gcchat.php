@@ -16,9 +16,9 @@ const GCC_COOKIE = '__Host-gn-gchat';          // eigenes Cookie der Chat-Adress
 const GCC_SETTING = 'gchat_enabled';
 const GCC_REQ_PER_MIN = 240;
 const GCC_FRESH = 600;                         // so lange gilt eine Anmeldung als „frisch“ (App-Gerät aus dem Browser entfernen)
-/** größte JSON-Anfrage je Aktion (sonst 1 MB): Anhang 7 MB bzw. gemeldetes Album-Bild (Klartext) als Base64 */
-const GCC_BODY_MAX = ['blob_put' => 10 * 1048576, 'album_report' => 18 * 1048576];
-const GCC_BACKUP_MAX = 262144;                 // Byte (entschlüsselt aus Base64)
+/** größte JSON-Anfrage je Aktion (sonst 1 MB): Anhang 7 MB, gemeldetes Album-Bild (Klartext) bzw. Sicherung 2 MB als Base64 */
+const GCC_BODY_MAX = ['blob_put' => 10 * 1048576, 'album_report' => 18 * 1048576, 'backup_put' => 4 * 1048576];
+const GCC_BACKUP_MAX = 2097152;                // Byte (entschlüsselt aus Base64); Spalte: TEXT → unter MySQL MEDIUMTEXT
 const GCC_BACKUP_COUNT = 4;
 const GCC_BACKUP_PUT_PER_DAY = 60;
 const GCC_BACKUP_GET_PER_DAY = 10;
@@ -29,12 +29,12 @@ const GCC_PAIR_MSG_MAX = 16384;
 const GCC_PAIR_M4_MAX = 524288;
 
 /** Aktionen der Browser-Schnittstelle (Räume/Alben: enc_…/album_… kommen über gid_action) */
-const GCC_WEB_ACTS = ['state', 'publish', 'devices', 'bundles', 'send', 'fetch', 'ack', 'remove', 'blob_put', 'blob_get', 'blob_del', 'blocks', 'block',
+const GCC_WEB_ACTS = ['state', 'publish', 'devices', 'devices_many', 'bundles', 'send', 'fetch', 'ack', 'remove', 'blob_put', 'blob_get', 'blob_del', 'blocks', 'block',
     'pair_put', 'pair_get', 'backup_list', 'backup_put', 'backup_get', 'backup_del'];
 /** Server-/Kanal-Liste für die 🔒-Ansichten (nur lesen; läuft wie in community.php über gid_action) */
 const GCC_ROOM_ACTS = ['room_list'];
 /** in „Ansicht als Rolle“ erlaubt (nichts wird verändert, verbraucht oder gelesen, was Inhalt ist) */
-const GCC_PREVIEW_ACTS = ['state', 'devices', 'blocks', 'backup_list'];
+const GCC_PREVIEW_ACTS = ['state', 'devices', 'devices_many', 'blocks', 'backup_list'];
 
 function gcc_enabled(): bool { return setting(GCC_SETTING, '0') === '1'; }
 

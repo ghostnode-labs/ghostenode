@@ -38,6 +38,7 @@ const CH_WEB_DEVICES = 4;
 const CH_WEB_NEW_PER_DAY = 5;
 const CH_BUNDLES_PER_HOUR = 60;   // Einmal-Schlüssel je Zielperson (nie für eigene Geräte): Browser danach 429, App danach Pakete ohne Einmal-Schlüssel
 const CH_REMOVE_PER_HOUR = 20;
+const CH_DEVICES_MANY = 50;       // Personen je devices_many
 const CH_BODY_MAX = 30000;        // eine Nachricht (wie BODY_MAX in assets/js/gchat-store.js)
 const CH_GONE_KEEP = 400 * 86400;
 const CH_WEB_IDLE = 60 * 86400;
@@ -214,6 +215,21 @@ function ch_sig_bundle(PDO $db, array $d, bool $take = true): array {
         'opk' => $opk ? ['id' => (int)$opk['opk_id'], 'pub' => $opk['pub']] : null];
 }
 /** $gn !== null: nur Geräte, die über diese GhostID angemeldet wurden (9.9 Warte-Zustellung) */
+/** Geräte mehrerer Personen in EINER Abfrage – dieselben Bedingungen wie ch_devices() */
+function ch_devices_of(array $uids): array {
+    if (!$uids) return [];
+    $st = ch_db()->prepare('SELECT * FROM chat_devices WHERE vrc_id IN (' . implode(',', array_fill(0, count($uids), '?')) . ') AND last_seen > ? AND (shared = 0 OR created > ?) ORDER BY created');
+    $st->execute(array_merge($uids, [time() - 60 * 86400, time() - CH_SHARED_TTL]));
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+/** öffentliche Angaben eines Geräts (devices / devices_many); „zuletzt aktiv“ nur für die eigenen ($own) */
+function ch_device_out(array $d, bool $own): array {
+    return ['device' => $d['device_id'], 'ik_dh' => $d['ik_dh'], 'ik_sig' => $d['ik_sig'],
+        'spk' => ['id' => (int)$d['spk_id'], 'pub' => $d['spk_pub'], 'sig' => $d['spk_sig']], 'created' => (int)$d['created'], 'protos' => ch_protos_out($d)] + ($own ? ['last_seen' => (int)$d['last_seen']] : [])
+        + (ch_sig_ok($d) ? ['sig_ik' => $d['sig_ik'], 'sig_bind' => $d['sig_bind'], 'reg' => (int)$d['reg_id']] : [])
+        + ($d['kind'] !== '' ? ['kind' => $d['kind']] : [])
+        + ($d['cert_by'] !== '' ? ['cert' => ['by' => $d['cert_by'], 'sig' => $d['cert_sig'], 'at' => (int)$d['cert_at']]] : []);
+}
 function ch_devices(string $uid, ?int $gn = null): array {
     $st = ch_db()->prepare('SELECT * FROM chat_devices WHERE vrc_id = ? AND last_seen > ? AND (shared = 0 OR created > ?)' . ($gn !== null ? ' AND gn_uid = ?' : '') . ' ORDER BY created');
     $st->execute($gn !== null ? [$uid, time() - 60 * 86400, time() - CH_SHARED_TTL, $gn] : [$uid, time() - 60 * 86400, time() - CH_SHARED_TTL]);
@@ -345,11 +361,23 @@ function ch_action(array $acc, string $a, array $in): array {
             $uid = strtolower((string)($in['uid'] ?? ''));
             if (!nx_uid_ok($uid)) throw new NxError('Ungültige VRChat-User-ID.');
             $own = $uid === strtolower((string)$acc['vrc_id']);   // „zuletzt aktiv“ nur für die eigenen Geräte (3.4 Geräte-Übersicht)
-            return (['devices' => array_map(fn($d) => ['device' => $d['device_id'], 'ik_dh' => $d['ik_dh'], 'ik_sig' => $d['ik_sig'],
-                'spk' => ['id' => (int)$d['spk_id'], 'pub' => $d['spk_pub'], 'sig' => $d['spk_sig']], 'created' => (int)$d['created'], 'protos' => ch_protos_out($d)] + ($own ? ['last_seen' => (int)$d['last_seen']] : [])
-                + (ch_sig_ok($d) ? ['sig_ik' => $d['sig_ik'], 'sig_bind' => $d['sig_bind'], 'reg' => (int)$d['reg_id']] : [])
-                + ($d['kind'] !== '' ? ['kind' => $d['kind']] : [])
-                + ($d['cert_by'] !== '' ? ['cert' => ['by' => $d['cert_by'], 'sig' => $d['cert_sig'], 'at' => (int)$d['cert_at']]] : []), ch_devices_for($db, $acc, $uid, $in))]);
+            return ['devices' => array_map(fn($d) => ch_device_out($d, $own), ch_devices_for($db, $acc, $uid, $in))];
+        }
+        case 'devices_many': {   // wie „devices“ für bis zu CH_DEVICES_MANY Personen in EINER Abfrage (ohne wait); ohne Gerät/unbekannt = leere Liste
+            $uids = $in['uids'] ?? null;
+            if (!is_array($uids) || !$uids || count($uids) > CH_DEVICES_MANY) throw new CcError(400, '1 bis ' . CH_DEVICES_MANY . ' Personen je Aufruf.', 'format');
+            $items = []; $ask = [];
+            foreach ($uids as $u) {
+                $u = is_string($u) ? strtolower($u) : '';
+                if (nx_uid_ok($u)) $ask[$u] = true; elseif (!gid_pub_ok($u)) throw new NxError('Ungültige VRChat-User-ID.');   // GhostID ohne VRChat: kein Chat-Gerät
+                $items[$u] = [];
+            }
+            $me = strtolower((string)$acc['vrc_id']);
+            foreach (ch_devices_of(array_map('strval', array_keys($ask))) as $d) {
+                $u = strtolower((string)$d['vrc_id']);
+                $items[$u][] = ch_device_out($d, $u === $me);
+            }
+            return ['items' => (object)$items];
         }
         case 'bundles': {
             $uid = strtolower((string)($in['uid'] ?? ''));

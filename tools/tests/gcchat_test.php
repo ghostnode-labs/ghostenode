@@ -397,6 +397,21 @@ try {
     for ($i = 0, $hit = false; $i < CH_REMOVE_PER_HOUR && !$hit; $i++) { $k = keys(); app('bob', 'publish', pubb($k)); $hit = (app('bob', 'remove', ['device' => $k['dev']])['_code'] === 429); }
     t($hit, 'höchstens 20 Entfernungen je Stunde');
 
+    // ---------- viele Personen auf einmal ----------
+    $usrX = 'usr_eeeeeeee-1111-2222-3333-444444444444'; $gnX = 'gn_abcdefghijkl';
+    $m = web('ann', 'devices_many', ['uids' => [$V['bob'], strtoupper($V['bob']), $V['ann'], $V['cat'], $usrX, $gnX]]);
+    $one = fn(string $k, string $u) => web($k, 'devices', ['uid' => $u])['devices'] ?? [];
+    t($m['_code'] === 200 && count($m['items']) === 5 && $m['items'][$V['bob']] === $one('ann', $V['bob']) && $m['items'][$V['ann']] === $one('ann', $V['ann']) && $m['items'][$V['bob']] !== [],
+        'devices_many: je Person genau wie devices ' . $m['_code']);
+    t($m['items'][$usrX] === [] && $m['items'][$gnX] === [] && $m['items'][$V['cat']] === $one('ann', $V['cat']), 'devices_many: unbekannt / ohne Gerät / GhostID ohne VRChat → leer');
+    t(isset($m['items'][$V['ann']][0]['last_seen']) && !isset($m['items'][$V['bob']][0]['last_seen']), 'devices_many: „zuletzt aktiv“ nur für die eigenen');
+    t(app('ann', 'devices_many', ['uids' => [$V['bob']]])['items'][$V['bob']] === app('ann', 'devices', ['uid' => $V['bob']])['devices'], 'devices_many geht auch für die App');
+    $many = fn(int $n) => array_map(fn($i) => sprintf('usr_%08d-1111-2222-3333-444444444444', $i), range(1, $n));
+    t(count(web('ann', 'devices_many', ['uids' => $many(50)])['items']) === 50, 'devices_many: 50 Personen');
+    foreach (['51 Personen' => $many(51), 'keine' => [], 'ungültige Kennung' => [$V['bob'], 'x'], 'keine Liste' => 'x'] as $why => $bad)
+        t(web('ann', 'devices_many', ['uids' => $bad])['_code'] === 400, "devices_many: $why → 400");
+    t(web('nob', 'devices_many', ['uids' => [$V['bob']]])['_code'] === 403 && web('gnn', 'devices_many', ['uids' => [$V['bob']]])['code'] === 'need_vrc', 'devices_many: gleiche Zugangsprüfungen');
+
     // ---------- Sicherung ----------
     $dev = bin2hex(random_bytes(8));
     $blk = fn(string $dev, int $logN = 17, int $len = 300) => base64_encode('GCB1' . chr($logN) . chr(8) . chr(1) . chr(2) . chr(0) . random_bytes(16) . hex2bin($dev) . pack('J', time()) . random_bytes($len));
@@ -407,6 +422,12 @@ try {
     $r = web('ann', 'backup_put', ['device' => $dev, 'base' => 0, 'data' => $blk($dev)]);
     t($r['_code'] === 409 && $r['code'] === 'conflict' && $r['ver'] === 1, 'veraltete Version → 409 conflict');
     t(web('ann', 'backup_put', ['device' => $dev, 'base' => 1, 'data' => $d1])['ver'] === 2, 'neue Version');
+    $dBig = bin2hex(random_bytes(8)); $big = $blk($dBig, 17, GCC_BACKUP_MAX - 41);   // Kopf 41 Byte → genau 2 MB
+    t(GCC_BACKUP_MAX === 2097152 && web('bob', 'backup_put', ['device' => $dBig, 'base' => 0, 'data' => $big])['ver'] === 1 && web('bob', 'backup_get', ['device' => $dBig])['data'] === $big, 'Sicherung mit genau 2 MB geht und kommt vollständig zurück');
+    $st = web('bob', 'state'); $lb = array_column(web('bob', 'backup_list')['items'], null, 'device');
+    t(!str_contains(json_encode([$st, $lb]), substr($big, 100, 60)) && abs($lb[$dBig]['size'] - GCC_BACKUP_MAX) <= 3 && $st['limits']['backup_bytes'] === GCC_BACKUP_MAX, 'state und backup_list: nur Größe, nie der Block');
+    if (db_is_mysql()) t((string)$q("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE '%gcc_backup' AND COLUMN_NAME = 'data'") === 'mediumtext', 'MySQL: Spalte fasst 2 MB (mediumtext)');
+    web('bob', 'backup_del', ['device' => $dBig]);
     $l = web('ann', 'backup_list')['items'];
     t(count($l) === 1 && array_keys($l[0]) === ['device', 'ver', 'created', 'updated', 'size'], 'Liste ohne Inhalt');
     t(web('bob', 'backup_get', ['device' => $dev])['code'] === 'missing' && web('bob', 'backup_put', ['device' => $dev, 'base' => 2, 'data' => $blk($dev)])['ver'] === 0 && web('bob', 'backup_del', ['device' => $dev])['deleted'] === 0, 'fremde Sicherung: weder lesen noch ändern noch löschen');
