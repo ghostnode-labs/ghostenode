@@ -28,8 +28,9 @@ const EVIL = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script
         const ctx = x.ctx || await browser.newContext({ viewport: x.viewport || { width: 1024, height: 700 }, hasTouch: !!x.touch, locale: x.locale || 'de-DE' });
         await ctx.addCookies([{ name: 'gcu', value: uid, url: srv.url }]);
         const page = await ctx.newPage();
-        page.on('console', m => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) noisy.push(m.text()); });
-        page.on('pageerror', e => noisy.push(String(e)));
+        // WebKit meldet eine beim Neuladen abgebrochene Anfrage derselben Herkunft als „access control checks“
+        page.on('console', m => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text()) && !(name === 'webkit' && /access control checks/.test(m.text()))) noisy.push(m.text()); });
+        page.on('pageerror', e => { if (!(name === 'webkit' && /access control checks/.test(String(e)))) noisy.push(String(e)); });
         page.on('dialog', d => { noisy.push('Browser-Dialog: ' + d.message()); d.dismiss(); });
         await page.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI)); });
         await page.goto(srv.url + 'gchat.php' + (x.hash || ''));
