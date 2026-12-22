@@ -421,8 +421,8 @@ $db->exec('DELETE FROM sozapi_outbox');
 sozapi_state_changed('panic'); sozapi_state_changed('lever'); sozapi_state_changed('maintenance'); sozapi_state_changed('quatsch'); t((int)$one('SELECT COUNT(*) FROM sozapi_outbox') === 3, 'Haken state_changed: Not-Aus, 18+-Sperre, Wartung eingereiht');
 $db->exec('DELETE FROM sozapi_outbox');
 $hb = ['inc/modules/botlink.php' => "sozapi_state_changed('panic')", 'inc/modules/hebel18.php' => "sozapi_state_changed('lever')", 'inc/modules/admindev.php' => "sozapi_state_changed('maintenance')", 'inc/modules/freigabe.php' => "sozapi_state_changed('maintenance')", 'admin.php' => "sozapi_state_changed('maintenance')",
-       'inc/core/auth.php' => "sozapi_user_changed(\$uid, 'sessions')", 'inc/core/roles.php' => "sozapi_user_changed(\$uid, 'roles')", 'inc/modules/bans.php' => "sozapi_user_changed(\$uid, 'ban')", 'inc/modules/me.php' => "sozapi_user_changed(\$uid, 'deleted')"];
-t(substr_count((string)file_get_contents(__DIR__ . '/../../admin.php'), "sozapi_user_changed(\$uid, 'deleted')") === 2, 'Haken: beide Lösch-Wege der Zentrale (einzeln + Sammelaktion) melden user.changed deleted');
+       'inc/core/auth.php' => "sozapi_user_changed(\$uid, 'sessions')", 'inc/core/roles.php' => "sozapi_user_changed(\$uid, 'roles')", 'inc/modules/bans.php' => "sozapi_user_changed(\$uid, 'ban')", 'inc/modules/konto_loeschen.php' => "sozapi_user_changed(\$x['uid'], 'deleted')"];
+t(substr_count((string)file_get_contents(__DIR__ . '/../../admin.php'), 'konto_loeschen($u)') === 2 && str_contains((string)file_get_contents(__DIR__ . '/../../inc/modules/konto_loeschen.php'), "sozapi_user_changed(\$x['uid'], 'deleted')"), 'Haken: beide Lösch-Wege der Zentrale (einzeln + Sammelaktion) melden user.changed deleted');
 $miss = []; foreach ($hb as $f => $needle) if (!str_contains((string)file_get_contents(__DIR__ . '/../../' . $f), $needle)) $miss[] = $f;
 t(!$miss, 'Haken sind an Bann, Rollen, Sitzungen, Not-Aus, 18+-Sperre und Wartung angeschlossen' . ($miss ? ' – fehlt: ' . implode(', ', $miss) : ''));
 // Hook am Not-Aus wirklich ausführen

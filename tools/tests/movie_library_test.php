@@ -180,7 +180,7 @@ $left = 0; foreach (['watchlist', 'progress', 'user_prefs', 'feed_tokens'] as $t
 t($left === 0 && mv_feed_resolve($tok) === 0, 'Löschung: alles des Kontos weg (Liste, Fortschritt, Einstellungen, Tokens); Feed-Adresse tot');
 t($cntB() === $beforeB && $beforeB[0] > 0 && $beforeB[1] > 0 && $beforeB[2] > 0 && $beforeB[3] > 0, 'Löschung berührt andere Konten nicht');
 $code = file_get_contents($root . '/inc/modules/me.php') . file_get_contents($root . '/admin.php');
-t(substr_count($code, 'mv_delete_user($uid)') === 3 && substr_count($code, 'mv_export_user($uid)') === 1, 'Einhängestellen: me_delete, 2× admin.php (Löschung) und me_export');
+t(substr_count($code, 'konto_loeschen($u)') === 3 && str_contains((string)file_get_contents($root . '/inc/modules/konto_loeschen.php'), "'mv_delete_user'") && substr_count($code, 'mv_export_user($uid)') === 1, 'Einhängestellen: me_delete, 2× admin.php (Löschung) und me_export');
 
 // ---------- Seite über HTTP ----------
 file_put_contents($tmp . '/cfg.json', json_encode($cfg));

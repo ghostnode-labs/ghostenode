@@ -304,7 +304,7 @@ t(count($exp) >= 1 && isset($exp[0]['kind']) && !str_contains(json_encode($exp),
 gsa_delete_user($U['i']); gsa_delete_user($U['a']);
 t((int)$one('SELECT COUNT(*) FROM gsa_requests WHERE user_id IN (?, ?)', [$U['a'], $U['i']]) === 0, 'Kontolöschung entfernt die Anträge');
 $me = (string)file_get_contents(__DIR__ . '/../../inc/modules/me.php');
-t(str_contains($me, 'gsa_export($uid)') && str_contains($me, 'gsa_delete_user($uid)'), 'Datenexport/Kontolöschung rufen die Anträge auf');
+t(str_contains($me, 'gsa_export($uid)') && str_contains($me, 'konto_loeschen($u)') && str_contains((string)file_get_contents(__DIR__ . '/../../inc/modules/konto_loeschen.php'), "'gsa_delete_user'"), 'Datenexport/Kontolöschung rufen die Anträge auf');
 
 // ---------- Zentrale ----------
 $rx = $req($actor($U['i']), 'gameserver', ['game' => '<script>alert(1)</script>', 'reason' => '<img src=x onerror=alert(1)> Begründung lang genug']);

@@ -415,7 +415,7 @@ me_delete(user_load((int)$M4['id']), $M4['username'], $PW);
 t(!is_file($p4) && $row($r4['rid']) === null && !user_load((int)$M4['id']), 'Kontolöschung: offene Kopie sofort gelöscht, Einträge weg');
 auth_start_session($uO); current_user(true);
 $src = (string)file_get_contents(__DIR__ . '/../../admin.php');
-t(substr_count($src, 'idc_delete_user($uid);') === 2, 'Admin löscht Konto (einzeln + Sammelaktion) → Ausweis-Kopie mit weg');
+t(substr_count($src, 'konto_loeschen($u)') === 2 && str_contains((string)file_get_contents(__DIR__ . '/../../inc/modules/me.php'), 'konto_loeschen($u)') && str_contains((string)file_get_contents(__DIR__ . '/../../inc/modules/konto_loeschen.php'), "'idc_delete_user'"), 'Admin löscht Konto (einzeln + Sammelaktion) → Ausweis-Kopie mit weg');
 
 // ---------- HTTP (eingebauter PHP-Server, gleiche Datenbank): angemeldet, CSRF, echter Upload, Bild-Abruf ----------
 $root = realpath(__DIR__ . '/../..');

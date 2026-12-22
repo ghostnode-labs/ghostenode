@@ -275,7 +275,9 @@ $db->prepare("UPDATE admin_audit SET detail = 'manipuliert' WHERE id = (SELECT i
 t(!log_audit_verify()['ok'], 'nachträgliche Änderung am Audit-Log wird erkannt');
 $src = '';
 foreach (array_merge(glob($root . '/*.php'), glob($root . '/inc/*/*.php'), glob($root . '/tools/*.php')) as $f) $src .= file_get_contents($f);
-t(!preg_match('/(UPDATE|DELETE\s+FROM)\s+admin_audit/i', $src), 'kein Code ändert oder löscht Zeilen im Audit-Log (nur anhängen)');
+// einzige Ausnahme: Pseudonymisieren bei einer Kontolöschung (Art. 17 DSGVO) in log_audit_pseudonym – ändert nur, löscht nie
+$rest = preg_replace('/function log_audit_pseudonym\(.*?\n}\n/s', '', $src);
+t($rest !== $src && !preg_match('/(UPDATE|DELETE\s+FROM)\s+admin_audit/i', $rest) && !preg_match('/DELETE\s+FROM\s+admin_audit/i', $src), 'kein Code ändert oder löscht Zeilen im Audit-Log (nur anhängen; Ausnahme Pseudonymisieren)');
 log_cleanup();
 t((int)$one('SELECT COUNT(*) FROM admin_audit') >= 5, 'Aufräumen kürzt das Audit-Log nie');
 

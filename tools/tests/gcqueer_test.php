@@ -96,7 +96,7 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, Fil
     if (str_contains($src, 'gc_queer') || str_contains($src, 'gcqueer.php')) $leak[] = $rel;
 }
 sort($leak);
-t($leak === ['inc/modules/clubs.php', 'inc/modules/gcqueer.php', 'inc/modules/ghostid.php', 'inc/modules/me.php', 'inc/modules/nexuscomm.php', 'inc/modules/rooms.php'], 'nur Community-Kern, Export und Löschung greifen darauf zu – nie siteapi/webapi/MCP/Bot/Suche/Föderation (' . implode(', ', $leak) . ')');
+t($leak === ['inc/modules/clubs.php', 'inc/modules/gcqueer.php', 'inc/modules/ghostid.php', 'inc/modules/konto_loeschen.php', 'inc/modules/me.php', 'inc/modules/nexuscomm.php', 'inc/modules/rooms.php'], 'nur Community-Kern, Export und Löschung greifen darauf zu – nie siteapi/webapi/MCP/Bot/Suche/Föderation (' . implode(', ', $leak) . ')');
 
 // ---------- nie föderieren (ActivityPub der GhostCommunity, GhostNode-Föderation) ----------
 t(GQ_FEDERATE === false, 'GQ_FEDERATE ist false – LGBTQIA+-Angaben werden nie föderiert');

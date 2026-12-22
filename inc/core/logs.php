@@ -6,7 +6,7 @@
  *  • Ereignis-Log (event_log): Betrieb, Dienste, Sicherheit, Fehler – einheitliches Format: Zeit, Bereich, Aktion, wer, Ziel, Ergebnis,
  *    Stufe (info|warn|error). Jeder bisherige audit()-Aufruf landet automatisch auch hier (Bereich wird aus dem Text abgeleitet).
  *  • Audit-Log (admin_audit): wer hat was in der Verwaltung getan (Rechte, Rollen, Banne, Einstellungen, Freigaben). NUR ANHÄNGEN:
- *    dieser Code ändert und löscht dort nie etwas; jede Zeile trägt eine SHA-256-Kette (prev_hash → row_hash), log_audit_verify()
+ *    dieser Code ändert und löscht dort nichts (einzige Ausnahme: Pseudonymisieren bei einer Kontolöschung, log_audit_pseudonym); jede Zeile trägt eine SHA-256-Kette (prev_hash → row_hash), log_audit_verify()
  *    zeigt nachträgliche Änderungen an. Zeilen kommen aus log_admin() und aus audit()-Aufrufen bei Verwaltungs-Aktionen in admin.php.
  *  • Das alte Protokoll (audit_log) bleibt unverändert bestehen – alte Einträge gehen nicht verloren, die Ansicht „📜 Protokoll“ bleibt.
  *
@@ -181,6 +181,51 @@ function log_admin(string $area, string $action, array $o = []): int {
         }
     } catch (Throwable $e) { /* Protokoll darf nie die Seite stoppen */ }
     return 0;
+}
+
+/**
+ * EINZIGE Ausnahme vom „nur anhängen“ (Art. 17 DSGVO, inc/modules/konto_loeschen.php): Name/ID eines gelöschten Kontos durch ein Pseudonym ersetzen.
+ * $map bekommt jede Zeile und gibt sie (geändert) zurück. War die Kette vorher unversehrt, wird sie ab der ersten geänderten Zeile neu berechnet und
+ * das mit dem alten Kettenende als neuer Eintrag festgehalten; war sie schon beschädigt, bleiben die Prüfsummen, wie sie sind (nichts überdecken).
+ * Wirft bei Fehlern (nichts geändert) → Zahl der geänderten Zeilen.
+ */
+function log_audit_pseudonym(callable $map, string $label): int {
+    $db = site_db();
+    $mysql = db_is_mysql();
+    $lock = $mysql ? 'gn_audit_' . substr(sha1($db->globalPrefix ?? ''), 0, 12) : '';
+    $own = false; $locked = false; $n = 0; $head = ''; $ok = true;
+    try {
+        if ($mysql) {
+            $st = $db->rawQuery("SELECT GET_LOCK('" . $lock . "', 10)"); $locked = (int)$st->fetchColumn() === 1; $st->closeCursor();
+            if (!$locked) throw new RuntimeException('Audit-Log gerade belegt');
+            if (!$db->inTransaction()) { $db->beginTransaction(); $own = true; }
+        } elseif (!$db->inTransaction()) { $db->rawExec('BEGIN IMMEDIATE'); $own = true; }
+        $v = log_audit_verify(); $ok = $v['ok'];
+        $rows = $db->query('SELECT * FROM admin_audit ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+        $up = $db->prepare('UPDATE admin_audit SET action = ?, actor_id = ?, actor = ?, target = ?, detail = ?, prev_hash = ?, row_hash = ? WHERE id = ?');
+        $prev = ''; $dirty = false;
+        foreach ($rows as $row) {
+            $head = (string)$row['row_hash'];
+            $r = ['ts' => (int)$row['ts'], 'area' => (string)$row['area'], 'action' => (string)$row['action'], 'actor_id' => $row['actor_id'] === null ? null : (int)$row['actor_id'],
+                  'actor' => (string)$row['actor'], 'target' => (string)$row['target'], 'result' => (string)$row['result'], 'level' => (string)$row['level'], 'detail' => (string)$row['detail'], 'nsfw' => (int)$row['nsfw']];
+            $new = $map($r);
+            $changed = $new !== $r;
+            if ($changed) { $n++; $dirty = true; }
+            $ph = (string)$row['prev_hash']; $h = (string)$row['row_hash'];
+            if ($ok && $dirty) { $ph = $prev; $h = log_audit_hash($prev, $new); }
+            if ($changed || $h !== (string)$row['row_hash']) $up->execute([$new['action'], $new['actor_id'], $new['actor'], $new['target'], $new['detail'], $ph, $h, $row['id']]);
+            $prev = $h;
+        }
+        if ($own) { if ($mysql) $db->commit(); else $db->rawExec('COMMIT'); $own = false; }
+    } catch (Throwable $e) {
+        if ($own) { try { if ($mysql) $db->rollBack(); else $db->rawExec('ROLLBACK'); } catch (Throwable $x) { /* schon zu */ } }
+        throw $e;
+    } finally {
+        if ($locked) { try { $db->rawQuery("SELECT RELEASE_LOCK('" . $lock . "')")->closeCursor(); } catch (Throwable $x) { /* egal */ } }
+    }
+    if ($n > 0) log_admin('system', 'Audit-Log pseudonymisiert (Kontolöschung)', ['actor' => 'System', 'actor_id' => null, 'target' => $label, 'level' => $ok ? 'info' : 'warn',
+        'detail' => $n . ' Zeile(n) · Kettenende vorher ' . substr($head, 0, 16) . ($ok ? ' · Kette neu berechnet' : ' · Kette war schon beschädigt, nicht neu berechnet')]);
+    return $n;
 }
 
 /** Kette des Audit-Logs prüfen → ['ok' => bool, 'rows' => n, 'bad' => erste auffällige id oder 0] */

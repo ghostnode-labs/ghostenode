@@ -258,7 +258,7 @@ gid_forget_user((int)$U['dan']);
 t(upl_row($delId)['status'] !== 'active' && fy_row((int)$U['dan']) === null, 'gid_forget_user: Ref-Sheet bei GhostDrop gelöscht, Fursona-Zeile weg');
 gid_forget_user((int)$U['dan']);
 t(true, 'gid_forget_user: zweimal aufrufen ist harmlos');
-t(str_contains((string)file_get_contents($root . '/inc/modules/ghostid.php'), 'fy_forget_account($uid)') && substr_count((string)file_get_contents($root . '/admin.php') . (string)file_get_contents($root . '/inc/modules/me.php'), 'gid_forget_user($uid)') === 3, 'alle drei Löschwege (me.php, admin.php ×2) rufen gid_forget_user');
+t(substr_count((string)file_get_contents($root . '/admin.php'), 'konto_loeschen($u)') === 2 && str_contains((string)file_get_contents($root . '/inc/modules/me.php'), 'konto_loeschen($u)') && str_contains((string)file_get_contents($root . '/inc/modules/konto_loeschen.php'), 'gid_forget_user($x[\'uid\'])'), 'alle drei Löschwege (me.php, admin.php ×2) laufen über konto_loeschen mit gid_forget_user');
 
 // ---------- HTTP (eingebauter Server, Sitzung + CSRF) ----------
 $router = $tmp . '/router.php';

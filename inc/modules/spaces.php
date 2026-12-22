@@ -645,9 +645,15 @@ function cs_delete_user(int $uid): array {
             cs_log($s, 0, 'Raum übertragen (Konto der Besitzer:in gelöscht)', $next); $moved++;
         } else { cs_purge($s); $deleted++; }
     }
-    $p = $db->prepare('SELECT id, parent_id FROM cs_posts WHERE user_id = ?'); $p->execute([$uid]);
-    foreach ($p->fetchAll(PDO::FETCH_ASSOC) as $x) { am_content_gone((int)$x['parent_id'] ? 'space_comment' : 'space_post', (int)$x['id']); $db->prepare('DELETE FROM cs_posts WHERE parent_id = ?')->execute([(int)$x['id']]); }
-    foreach (['DELETE FROM cs_posts WHERE user_id = ?', 'DELETE FROM cs_members WHERE user_id = ?', 'DELETE FROM cs_reports WHERE user_id = ?', 'UPDATE cs_log SET actor_id = 0 WHERE actor_id = ?', 'UPDATE cs_log SET target_id = 0 WHERE target_id = ?',
+    // Eigene Beiträge weg; hängen Antworten anderer daran, bleiben diese und der Beitrag wird ein leerer Platzhalter ohne Personenbezug
+    $p = $db->prepare('SELECT id, parent_id FROM cs_posts WHERE user_id = ? ORDER BY parent_id DESC, id DESC'); $p->execute([$uid]);
+    foreach ($p->fetchAll(PDO::FETCH_ASSOC) as $x) {
+        am_content_gone((int)$x['parent_id'] ? 'space_comment' : 'space_post', (int)$x['id']);
+        $k = $db->prepare('SELECT COUNT(*) FROM cs_posts WHERE parent_id = ? AND user_id <> ?'); $k->execute([(int)$x['id'], $uid]); $others = (int)$k->fetchColumn(); $k->closeCursor();
+        if ($others) $db->prepare("UPDATE cs_posts SET user_id = 0, body = '', mod_note = '', updated = ? WHERE id = ?")->execute([time(), (int)$x['id']]);
+        else $db->prepare('DELETE FROM cs_posts WHERE id = ?')->execute([(int)$x['id']]);
+    }
+    foreach (['DELETE FROM cs_members WHERE user_id = ?', 'DELETE FROM cs_reports WHERE user_id = ?', 'UPDATE cs_log SET actor_id = 0 WHERE actor_id = ?', 'UPDATE cs_log SET target_id = 0 WHERE target_id = ?',
         'UPDATE cs_members SET decided_by = 0 WHERE decided_by = ?', 'UPDATE cs_invites SET created_by = 0 WHERE created_by = ?', 'UPDATE cs_events SET created_by = 0 WHERE created_by = ?'] as $q) $db->prepare($q)->execute([$uid]);
     return ['moved' => $moved, 'deleted' => $deleted];
 }

@@ -179,7 +179,7 @@ foreach (['vrc_disconnect' => fn() => vrc_disconnect($H, false), 'msl_forget' =>
     t((int)$db->query("SELECT COUNT(*) FROM mkt_seller_badge WHERE user_id = $H")->fetchColumn() === 0 && !$can($H) && (int)mkt_asset($idH)['sell_hidden'] === 1, "Trennen ($name): Abzeichen-Zeile gelöscht, Recht weg, Angebot ausgeblendet");
 }
 t(str_contains((string)file_get_contents(APP_ROOT . '/inc/modules/vrchat.php'), 'msl_forget((int)$acc[\'user_id\'])') && substr_count((string)file_get_contents(APP_ROOT . '/inc/modules/vrchat.php'), 'msl_forget(') >= 4
-  && str_contains((string)file_get_contents(APP_ROOT . '/admin.php'), 'msl_forget((int)$uid)') && str_contains((string)file_get_contents(APP_ROOT . '/inc/modules/me.php'), 'msl_forget((int)$uid)') && str_contains((string)file_get_contents(APP_ROOT . '/nexus.php'), 'msl_forget((int)$uid)'), 'Haken an abgelaufener Sitzung, Löschen (Admin, selbst) und nexus.php vorhanden');
+  && substr_count((string)file_get_contents(APP_ROOT . '/admin.php'), 'konto_loeschen($u)') === 2 && str_contains((string)file_get_contents(APP_ROOT . '/inc/modules/me.php'), 'konto_loeschen($u)') && str_contains((string)file_get_contents(APP_ROOT . '/inc/modules/konto_loeschen.php'), "msl_forget(\$x['uid'])") && str_contains((string)file_get_contents(APP_ROOT . '/nexus.php'), 'msl_forget((int)$uid)'), 'Haken an abgelaufener Sitzung, Löschen (Admin, selbst) und nexus.php vorhanden');
 $link($H, $vid('h'));
 // 4. Rollenvergabe/-entzug blendet aus/ein
 $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['Verk' . $sfx]); $vr = (int)$db->lastInsertId();
