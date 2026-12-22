@@ -111,6 +111,7 @@ function medien_video_post(string $p, string $id, string $title, string $thumb, 
 }
 /** Titel gegen die feste Sperrliste (Wörter) */
 function medien_video_title_ok(string $t): bool {
+    if (nsfw_minor_defr($t)) return false;
     foreach (preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($t)) ?: [] as $w) if (in_array($w, NSFW_FORCED_BLACKLIST, true)) return false;
     return true;
 }

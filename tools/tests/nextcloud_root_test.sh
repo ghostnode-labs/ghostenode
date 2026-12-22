@@ -420,7 +420,7 @@ has "$OUT" '^OK https://cloud.example.org/status.php → eingerichtet'; t $(( $?
 W=$T/bk; mkdir -p "$W"
 ( set -euo pipefail; . "$HK" ) 2>"$T/hook.err"; rc=$?
 is "$rc" "0" "Backup-Hook läuft unter set -euo pipefail $(head -c 200 "$T/hook.err")"
-[ -s "$W/nextcloud-datenbank.sql.gz" ] && tar -tzf "$W/nextcloud-config.tar.gz" | grep -q '^config/config.php$' && tar -tzf "$W/nextcloud-einstellungen.tar.gz" | grep -q '^nextcloud.conf$' && [ ! -e "$W/nextcloud-daten.tar.gz" ] && [ "$(python3 -I "$NCCFG" config:system:get maintenance)" = false ]
+[ -s "$W/nextcloud-datenbank.sql.gz" ] && tar -tzf "$W/nextcloud-config.tar.gz" | grep '^config/config.php$' >/dev/null && tar -tzf "$W/nextcloud-einstellungen.tar.gz" | grep '^nextcloud.conf$' >/dev/null && [ ! -e "$W/nextcloud-daten.tar.gz" ] && [ "$(python3 -I "$NCCFG" config:system:get maintenance)" = false ]
 t $(( $? == 0 )) "Backup: Datenbank + config, ohne Datenordner, Wartungsmodus danach wieder aus"
 
 # ---- zweiter Lauf: idempotent
@@ -428,6 +428,36 @@ cp "$NC_ENV" "$T/env.1"; : > "$OUT"; : > "$LOG"; : > "$ARGV"
 ( ARGS=(update); cmd_nextcloud ) > "$T/screen2.txt" 2>&1; is "$?" "0" "zweiter Lauf (update, gleiche Version)"
 ! has "$ARGV" 'maintenance:install' && ! has "$ARGV" 'ensure .*--rotate' && cmp -s "$NC_ENV" "$T/env.1" && ! has "$LOG" '^BACKUP$'; t $(( $? == 0 )) "idempotent: keine neue Installation, kein neues Geheimnis, kein Backup ohne Versionswechsel"
 ! grep -qF "$ADPW" "$T/screen2.txt" && ! has "$ARGV" '^curl .*user_oidc'; t $(( $? == 0 )) "zweiter Lauf: Admin-Passwort nicht erneut gezeigt, user_oidc nicht erneut geladen"
+
+# ---- Datenschutz: Aufbewahrung nur setzen, wenn nichts eingetragen ist
+G1() { python3 -I "$NCCFG" config:system:get "$1"; }
+is "$(G1 trashbin_retention_obligation)/$(G1 versions_retention_obligation)/$(G1 log_rotate_size)" "30, 60/auto, 180/10485760" "Papierkorb 30–60 T, Versionen 180 T, Protokoll 10 MB"
+python3 -I "$NCCFG" config:system:set trashbin_retention_obligation --value=disabled
+python3 -I "$NCCFG" config:system:delete log_rotate_size
+: > "$ARGV"; ( ARGS=(update); cmd_nextcloud ) >/dev/null 2>&1
+is "$(G1 trashbin_retention_obligation)/$(G1 log_rotate_size)" "disabled/10485760" "eigener Wert bleibt, fehlender wird ergänzt"
+! has "$ARGV" 'config:system:set versions_retention_obligation'; t $(( $? == 0 )) "vorhandene Werte werden nicht erneut gesetzt"
+grep -qx "NC_AUFBEWAHRUNG='an'" "$NC_CONF"; t $(( $? == 0 )) "Neuinstallation: Löschfristen an (in nextcloud.conf)"
+# Bestandsinstallation (kein Eintrag): update setzt NICHTS, check weist hin, erst der Befehl mit Bestätigung
+retm() { mysql() { local q; q=$(cat); case "$q" in *files_trashbin*) printf '3\t1048576\n' ;; *files_versions*) printf '7\t2097152\n' ;; esac; echo "$q" >> "$T/ret.sql"; }; }
+sed -i '/^NC_AUFBEWAHRUNG=/d' "$NC_CONF"
+for k in trashbin_retention_obligation versions_retention_obligation log_rotate_size; do python3 -I "$NCCFG" config:system:delete "$k"; done
+( ARGS=(update); cmd_nextcloud ) >/dev/null 2>&1
+! G1 trashbin_retention_obligation >/dev/null && ! G1 versions_retention_obligation >/dev/null && is "$(G1 log_rotate_size)" 10485760 "Bestand: Protokollgröße automatisch"; t $(( $? == 0 )) "Bestand: update setzt keine Löschfristen"
+: > "$OUT"; ( nc_check ) >> "$OUT" 2>&1; has "$OUT" 'WARN .*ghostnode nextcloud aufbewahrung status'; t $(( $? == 0 )) "check: Hinweis mit Befehl"
+( retm; ARGS=(aufbewahrung status); cmd_nextcloud ) > "$T/ret" 2>&1
+has "$T/ret" '3 Einträge, 1[.,]0MB' && has "$T/ret" '7 Einträge, 2[.,]0MB' && ! G1 trashbin_retention_obligation >/dev/null; t $(( $? == 0 )) "status: nennt Anzahl und Größe, ändert nichts"
+grep -q 'FROM oc_filecache' "$T/ret.sql"; t $(( $? == 0 )) "Zählung aus der Nextcloud-Datenbank"
+( retm; ARGS=(aufbewahrung einrichten); cmd_nextcloud ) < /dev/null > "$T/ret" 2>&1; t $(( $? != 0 )) "einrichten ohne Terminal und ohne --ja → abgelehnt"
+! G1 trashbin_retention_obligation >/dev/null && ! G1 versions_retention_obligation >/dev/null; t $(( $? == 0 )) "… nichts gesetzt"
+( retm; ARGS=(aufbewahrung einrichten --ja); cmd_nextcloud ) >/dev/null 2>&1; is "$?" 0 "einrichten --ja"
+is "$(G1 trashbin_retention_obligation)/$(G1 versions_retention_obligation)" "30, 60/auto, 180" "… setzt beide Fristen"
+python3 -I "$NCCFG" config:system:set versions_retention_obligation --value=disabled
+( ARGS=(aufbewahrung aus); cmd_nextcloud ) >/dev/null 2>&1
+! G1 trashbin_retention_obligation >/dev/null && is "$(G1 versions_retention_obligation)" disabled "aus: eigener Wert bleibt"; t $(( $? == 0 )) "aus: unsere Frist entfernt"
+( ARGS=(update); cmd_nextcloud ) >/dev/null 2>&1; : > "$OUT"; ( nc_check ) >> "$OUT" 2>&1
+! G1 trashbin_retention_obligation >/dev/null && ! has "$OUT" 'aufbewahrung status'; t $(( $? == 0 )) "aus bleibt: kein Setzen, kein Hinweis"
+python3 -I "$NCCFG" config:system:delete versions_retention_obligation; ( ARGS=(aufbewahrung einrichten --ja); cmd_nextcloud ) >/dev/null 2>&1
 
 # ---- Office (Collabora): gepinnt, Compose, nginx, an/aus/status, bereits installiertes richdocuments
 ! grep -E '^NC_OFFICE_(IMAGE|APP_VERSION|APP_URL|APP_SHA256)=.*(TODO|latest)' "$RSRC" && grep -q '^NC_OFFICE_IMAGE=docker\.io/collabora/code:26\.04\.6\.2\.1@sha256:[0-9a-f]\{64\}$' "$RSRC" \
@@ -1247,7 +1277,7 @@ grep -q '^    nextcloud|nc) \[ -f "\$CONF" \] || die .*cmd_nextcloud ;;' "$E"; t
 grep -q '^        if nc_installed; then ( nc_install ) || warn ' "$E"; t $(( $? == 0 )) "ghostnode update hält Nextcloud aktuell (eigene Subshell)"
 grep -q 'nc_installed; then nc_check; fi' "$HERE/../../server/module/28-check.sh"; t $(( $? == 0 )) "ghostnode check prüft Nextcloud"
 out=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$E" hilfe 2>/dev/null); grep -q '  nextcloud \[status|install' <<<"$out" && grep -q 'speicher \[status|an --host=H --user=U' <<<"$out"; t $(( $? == 0 )) "Hilfe nennt nextcloud"
-grep -q 'compgen -W "status install update remove logs occ werkzeug sso speicher hauptspeicher sync push office"' "$E" && grep -q '= office \]; then COMPREPLY=.*an aus ersatz auto status pruefen' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung für nextcloud"
+grep -q 'compgen -W "status install update remove logs occ werkzeug sso speicher hauptspeicher sync push office aufbewahrung"' "$E" && grep -q '= office \]; then COMPREPLY=.*an aus ersatz auto status pruefen' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung für nextcloud"
 AG=$HERE/../../server/libexec/ghostnode-agent.py
 grep -q "if n.get('hauptspeicher') == 'storagebox' and re.fullmatch" "$AG" && grep -q "l.split()\[2\] == 'cifs' for l in open('/proc/self/mounts')" "$AG"; t $(( $? == 0 )) "Agent: Hauptspeicher eingehängt live aus /proc/self/mounts (nie ein Zugriff auf die Freigabe)"
 grep -q "rc, o = sh(\['df', '-PB1', hp\], 15)" "$AG" && grep -q "u = json.load(open(S + '/nextcloud-nutzung.json'))" "$AG"; t $(( $? == 0 )) "Agent: Füllstand der Box live (df mit Zeitgrenze, nur wenn eingehängt) + Nutzung/Quotas"

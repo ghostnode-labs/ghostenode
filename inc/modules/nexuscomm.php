@@ -547,6 +547,8 @@ function nc_media_owned(array $who, string $id, string $rating): bool { $m = nc_
 function nc_media_get(array $who, string $id): array {
     $m = nc_media_row($id);
     if (!$m || $m['status'] === 'rejected') throw new NcError('Bild nicht gefunden.');
+    require_once __DIR__ . '/gwfmod.php';
+    if (!nc_mod18($who) && gwf_comm_media_held((string)$m['id'])) throw new NcError('Bild nicht gefunden.');   // wegen einer 18+-Meldung ausgeblendet – auch an anderen Beiträgen und mit bekannter Adresse
     if ($m['rating'] === 'nsfw' && $m['status'] === 'pending' && $m['owner'] !== $who['vrc_id'] && !nc_mod18($who)) throw new NcError('Bild nicht gefunden.');
     if ($m['rating'] === 'nsfw') nc_need_nsfw($who);
     if ($m['status'] === 'pending' && $m['owner'] !== $who['vrc_id'] && !$who['_mod']) throw new NcError('Bild wartet auf Freigabe.');
@@ -681,6 +683,8 @@ function nc_create(array $who, array $in): array {
 function nc_edit(array $who, int $id, string $text): array {
     $p = nc_post_row($id);
     if (!$p || $p['author'] !== $who['vrc_id'] || $p['status'] === 'deleted') throw new NcError('Nur eigene Beiträge.');
+    require_once __DIR__ . '/gwfmod.php';
+    if (gwf_comm_held($id)) throw new NcError('Der Beitrag ist ausgeblendet und lässt sich gerade nicht bearbeiten.');   // sonst ließe sich der gemeldete Text vor der Prüfung austauschen
     nc_can_post($who);
     $room = rm_of_post($p);
     if ((int)($p['room_id'] ?? 0) === 0 && $p['rating'] === 'sfw' && nc_microblog_frozen()) throw new NcError(nc_microblog_msg());   // R6b
@@ -697,7 +701,9 @@ function nc_edit(array $who, int $id, string $text): array {
 function nc_delete(array $who, int $id): array {
     $p = nc_post_row($id);
     if (!$p || ($p['author'] !== $who['vrc_id'] && (!rm_can_mod_post($who, $p) || (nc_post_is18($p) && !nc_mod18($who))))) throw new NcError('Nur eigene Beiträge.');   // 9.5: Moderation je Raum
-    nc_db()->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]', rating = ? WHERE id = ?")->execute([nc_post_is18($p) ? 'nsfw' : 'sfw', $id]);   // SFW-Beitrag mit 18+-Bild: die Einstufung bleibt für Meldung und Protokoll erhalten
+    require_once __DIR__ . '/gwfmod.php';
+    $keep = gwf_comm_before_delete($id, $p['author'] === $who['vrc_id'] || gwf_comm_own($who, $id));   // gemeldet bzw. von der Moderation ausgeblendet: die Bilder bleiben gesperrt; offene 18+-Meldung → Inhalt bis zur Entscheidung nur für die 18+-Moderation
+    nc_db()->prepare("UPDATE comm_posts SET status = 'deleted'" . ($keep ? '' : ", text = '', media = '[]'") . ', rating = ? WHERE id = ?')->execute([nc_post_is18($p) ? 'nsfw' : 'sfw', $id]);   // SFW-Beitrag mit 18+-Bild: die Einstufung bleibt für Meldung und Protokoll erhalten
     try { require_once __DIR__ . '/automod.php'; am_content_gone('room_msg', $id); } catch (Throwable $e) { /* egal */ }
     nc_ap($id);
     rm_live_post($p, 'del');
@@ -729,8 +735,11 @@ function nc_report(array $who, int $id, string $reason, string $category = ''): 
         $pc = nc_db()->prepare("SELECT COUNT(*) FROM comm_reports WHERE reporter = ? AND prio = 1 AND status = 'open' AND created > ?"); $pc->execute([$who['vrc_id'], time() - 86400]);
         if ((int)$pc->fetchColumn() >= GQ_PRIO_PER_DAY) $prio = 0;
     }
-    $ex = nc_db()->prepare("SELECT COUNT(*) FROM comm_reports WHERE post_id = ? AND reporter = ? AND status = 'open'"); $ex->execute([$id, $who['vrc_id']]);
-    if ((int)$ex->fetchColumn()) {
+    $ex = nc_db()->prepare("SELECT * FROM comm_reports WHERE post_id = ? AND reporter = ? AND status = 'open' ORDER BY id LIMIT 1"); $ex->execute([$id, $who['vrc_id']]);
+    $old = $ex->fetch(PDO::FETCH_ASSOC) ?: null; $ex->closeCursor();
+    // dringende Meldung (Vorrang bzw. Verdacht Minderjährige) zu einem 18+-Beitrag: neutraler Hinweis ans Team – ändert die Antwort nicht
+    try { require_once __DIR__ . '/gwfmod.php'; gwf_comm_report_urgent($p, $reason, $category, $prio, $old); } catch (Throwable $e) { error_log('nexus report: ' . get_class($e)); }
+    if ($old) {
         if ($prio) nc_db()->prepare("UPDATE comm_reports SET prio = 1 WHERE post_id = ? AND reporter = ? AND status = 'open'")->execute([$id, $who['vrc_id']]);
         return ['ok' => true, 'msg' => 'Schon gemeldet.'];
     }
@@ -765,6 +774,7 @@ function nc_mod(array $who, string $do, array $in): array {
     $m18 = nc_mod18($who);
     if ($p && !$m18 && nc_post_is18($p)) $p = null;   // 🔞 ohne 18+-Moderator: wie „nicht gefunden“ – für jede Aktion
     if ($p && !rm_is_public_post($p)) throw new NcError('Diese Nachricht gehört zu einem Community-Raum – dort moderiert dessen Team.');   // 9.5
+    if ($p && in_array($do, ['hide', 'unhide', 'approve'], true)) { require_once __DIR__ . '/gwfmod.php'; gwf_comm_guard($who, $id); }   // gemeldeter eigener 18+-Beitrag: entscheidet jemand anderes
     if ($p && in_array($do, ['hide', 'unhide', 'approve'], true)) { try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', $id, $do !== 'hide', 'app'); } catch (Throwable $e) { /* egal */ } rm_live_post($p, $do === 'hide' ? 'del' : 'new'); }
     switch ($do) {
         case 'hide': case 'unhide': case 'approve':
@@ -776,7 +786,8 @@ function nc_mod(array $who, string $do, array $in): array {
             break;
         case 'nsfw':   // falsch als SFW gepostet → in den NSFW-Feed (inkl. Antworten und Bilder)
             if (!$p) throw new NcError('Beitrag nicht gefunden.');
-            $db->prepare("UPDATE comm_posts SET rating = 'nsfw' WHERE id = ? OR parent = ?")->execute([$id, $id]);
+            // rated_by_mod zuerst setzen (MySQL wertet SET von links aus): was die Person nicht selbst als 18+ eingestuft hat, bleibt aus der gemeinsamen Ansicht
+            $db->prepare("UPDATE comm_posts SET rated_by_mod = CASE WHEN rating <> 'nsfw' THEN 1 ELSE rated_by_mod END, rating = 'nsfw' WHERE id = ? OR parent = ?")->execute([$id, $id]);
             $rm = $db->prepare('SELECT media FROM comm_posts WHERE id = ? OR parent = ?'); $rm->execute([$id, $id]);
             foreach ($rm->fetchAll(PDO::FETCH_COLUMN) as $ms) foreach (json_decode((string)$ms ?: '[]', true) ?: [] as $m) $db->prepare("UPDATE comm_media SET rating = 'nsfw' WHERE id = ?")->execute([$m]);
             nw_log($who['vrc_id'], 'Mod: als NSFW umgestuft', $p['author'], '#' . $id);
@@ -785,6 +796,7 @@ function nc_mod(array $who, string $do, array $in): array {
         case 'delete':
             $r = nc_delete($who, $id);
             if ($p && $p['author'] !== $who['vrc_id']) $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = 'delete' WHERE post_id = ? AND status = 'open'")->execute([$who['vrc_id'], $id]);   // eigener Beitrag: Meldung bleibt offen
+            require_once __DIR__ . '/gwfmod.php'; gwf_comm_decided($id, 'delete', $m18, $who);
             return $r;
         case 'media_ok': case 'media_reject':
             $m = nc_media_row((string)($in['media'] ?? ''));
@@ -846,6 +858,7 @@ function nc_mod(array $who, string $do, array $in): array {
     }
     // Umgestuft ohne 18+-Recht: Alle Meldungen bleiben offen – ab jetzt kann nur noch die berechtigte Moderation den Beitrag prüfen
     $offen = $do === 'nsfw' && !$m18;
+    if ($p && in_array($do, ['hide', 'unhide', 'approve'], true)) { require_once __DIR__ . '/gwfmod.php'; gwf_comm_decided($id, $do, $m18, $who); }   // beide Stellen gleich halten
     if (in_array($do, ['hide', 'nsfw'], true) && $id && !$offen) $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = ? WHERE post_id = ? AND status = 'open'")->execute([$who['vrc_id'], $do, $id]);
     return ['ok' => true, 'msg' => 'Erledigt.'];
 }

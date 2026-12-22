@@ -2404,7 +2404,6 @@ Space-Baum	Space tree	Arborescence des espaces	スペースツリー
 Meldungen	Reports	Signalements	通報
 Server-Mitteilung	Server notice	Annonce du serveur	サーバー通知
 Raum anlegen	Create room	Créer un salon	ルームを作成
-🔞 GhostStrip Chat	🔞 GhostStrip Chat	🔞 GhostStrip Chat	🔞 GhostStrip Chat
 wird separat gebaut	Built separately	Développement séparé	別途開発予定
 Konto dauerhaft deaktivieren	Permanently deactivate account	Désactiver définitivement le compte	アカウントを永久に無効化
 Gerät abmelden	Sign out device	Déconnecter l’appareil	端末をログアウト
@@ -2460,8 +2459,8 @@ Für diese Funktion fehlt noch deine Einwilligung.	Your consent for this feature
 Diesen Bereich gibt es nicht.	This area does not exist.	Cette zone n’existe pas.	このエリアは存在しません。
 Die Prüfung ist gerade nicht möglich – bitte später erneut versuchen.	The check is not possible right now – please try again later.	La vérification n’est pas possible pour le moment – réessaie plus tard.	現在確認できません – 後でもう一度お試しください。
 Kein Zugang.	No access.	Pas d’accès.	アクセスできません。
-Ghost18 ausschalten	Turn off Ghost18	Désactiver Ghost18	Ghost18 をオフにする
-Ghost18 einschalten	Turn on Ghost18	Activer Ghost18	Ghost18 をオンにする
+Bereich ausschalten	Turn this area off	Désactiver cette zone	このエリアをオフにする
+Bereich einschalten	Turn this area on	Activer cette zone	このエリアをオンにする
 Dieser Bereich ist für dein Konto aus, bis du ihn selbst einschaltest.	This area stays off for your account until you turn it on yourself.	Cette zone reste désactivée pour ton compte jusqu’à ce que tu l’actives toi-même.	このエリアは、あなたが自分でオンにするまでオフのままです。
 Ausschalten geht jederzeit – dabei werden auch alle Einwilligungen gelöscht.	You can turn it off at any time – this also deletes all consents.	Tu peux la désactiver à tout moment – tous les consentements sont alors supprimés.	いつでもオフにできます – その際すべての同意も削除されます。
 Ich bin volljährig (18+) und schalte den Bereich bewusst für mein Konto ein.	I am an adult (18+) and deliberately turn this area on for my account.	Je suis majeur·e (18+) et j’active délibérément cette zone pour mon compte.	私は成人（18歳以上）であり、自分のアカウントでこのエリアを意図的にオンにします。
@@ -2530,3 +2529,7 @@ Verknüpfungen	Connections	Liaisons	連携
 Geräte & Aktivität	Devices & activity	Appareils et activité	デバイスとアクティビティ
 Wartung & Aufgaben	Maintenance & tasks	Maintenance et tâches	メンテナンスとタスク
 Domains & Weiterleitungen	Domains & redirects	Domaines et redirections	ドメインとリダイレクト
+Weitere GhostNode-Dienste	More GhostNode services	Autres services GhostNode	その他の GhostNode サービス
+18+ per manueller Freigabe	18+ via manual approval	18+ par validation manuelle	手動承認による 18+
+Bitte keine Daten aus Ausweisen eintragen (Name, Geburtsdatum, Ausweisnummer).	Please do not enter any data from ID documents (name, date of birth, ID number).	Merci de ne saisir aucune donnée issue d’une pièce d’identité (nom, date de naissance, numéro).	身分証の情報（氏名、生年月日、番号）は入力しないでください。
+IP-Adresse und Browser-Kennung im Protokoll werden nach 90 Tagen geleert. Das Audit-Log der Verwaltung wird nie gekürzt (Prüfsummen-Kette).	IP address and browser identifier in the log are cleared after 90 days. The administration audit log is never shortened (checksum chain).	L’adresse IP et l’identifiant du navigateur sont effacés du journal après 90 jours. Le journal d’audit de l’administration n’est jamais raccourci (chaîne de contrôle).	ログの IP アドレスとブラウザ識別子は 90 日後に消去されます。管理監査ログは短縮されません（チェックサム連鎖）。

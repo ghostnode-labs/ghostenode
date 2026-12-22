@@ -72,6 +72,11 @@ const KL_REGELN = [
     'site.gm_images' => [['u', 'user_id', ['user_id' => 0]]],   // unbenutzte Bilder samt Datei löscht der Schritt „inhalte“, verwendete (Team-Inhalte) bleiben ohne Bezug
     'site.gm_reports' => [['u', 'user_id', ['user_id' => 0]]],
     'site.gn_reviews' => [['u', 'user_id', null]],
+    // interne Ansicht (gwfeed.php gwf_delete_user löscht zuerst; hier als Netz darunter)
+    'site.gwf_share' => [['u', 'user_id', null]], 'site.gwf_share_log' => [['u', 'user_id', null]], 'site.gwf_notify' => [['u', 'user_id', null]], 'site.gwf_strike' => [['u', 'user_id', null]],
+    'site.gwf_hidden' => [['u', 'author_uid', null, "reason = 'selbst'"], ['u', 'author_uid', ['author_uid' => 0]], ['u', 'by_id', ['by_id' => 0]]],
+    'site.gwf_reports' => [['u', 'reporter_uid', ['reporter_uid' => 0]], ['u', 'author_uid', ['author_uid' => 0]], ['u', 'resolver', ['resolver' => 0]]],
+    'site.gwf_report_block' => [['u', 'user_id', null], ['u', 'by_id', ['by_id' => 0]]],
     'site.gsa_requests' => [['u', 'user_id', null], ['u', 'decided_by', ['decided_by' => 0]]],
     'site.help_revs' => [['u', 'user_id', ['user_id' => 0]]], 'site.help_texts' => [['u', 'updated_by', ['updated_by' => 0]]],
     'site.i18n_suggest' => [['u', 'user_id', null], ['u', 'decided_by', ['decided_by' => 0]]],
@@ -225,6 +230,7 @@ const KL_BLEIBT = [
     'site.ap_queue' => 'ap_actor_off: enthält danach nur noch die Delete(Actor)-Zustellung',
     'site.ap_followers.actor' => 'Adresse eines fremden Fediverse-Kontos',
     'site.ap_move.target' => 'Zeile wird über user_id gelöscht',
+    'site.gwf_share.uname' => 'Zeile wird über user_id gelöscht',
     'site.ap_reactions.actor' => 'Adresse eines fremden Fediverse-Kontos',
     'site.ban_jobs.target' => 'Sanktion (Bann-Aufträge an Dienste)',
     'site.bans.user_id' => 'Sanktion bleibt wirksam',

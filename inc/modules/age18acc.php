@@ -110,6 +110,31 @@ function v18_valid_uid(int $uid): bool {
         return acc18_active($uid) && acc18_account_ok($uid);
     } catch (Throwable $e) { return false; }
 }
+/**
+ * Alle Kennungen, an denen für dieses Konto ein Ein-Klick-Privat liegen kann: gn_<Konto>, die auf der Webseite verbundene VRChat-ID (auch bei
+ * doppeltem Altbestand – im Zweifel privat) und jede über die App („Mit GhostID verbinden“) gültig verbundene. Eine tote Geräte-Zeile (die
+ * VRChat-ID hängt inzwischen nur an einem anderen Konto, nx_gn_device_ok) zählt nicht – sonst ließe sich „Privat“ nie mehr selbst beenden.
+ * Wirft bei Lesefehlern (Aufrufer: zu).
+ */
+function acc18_linked_vids(int $uid): array {
+    require_once __DIR__ . '/ghostid.php';
+    $ids = [gid_cid($uid) => true];
+    $st = nx_db()->prepare('SELECT vrc_id FROM accounts WHERE user_id = ?'); $st->execute([$uid]);   // ohne vrc_account(): läuft in Listen je Person
+    $web = strtolower(trim((string)$st->fetchColumn())); $st->closeCursor();
+    if ($web !== '') $ids[$web] = true;
+    $st = nx_db()->prepare('SELECT DISTINCT vrc_id FROM nexus_devices WHERE gn_uid = ?'); $st->execute([$uid]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $v) {
+        $v = strtolower((string)$v);
+        if ($v !== '' && !isset($ids[$v]) && nx_gn_device_ok($uid, $v)) $ids[$v] = true;
+    }
+    return array_map('strval', array_keys($ids));
+}
+/** Ein-Klick-Privat an irgendeiner Kennung dieses Kontos? (zentral für alle 18+-Tore über v18_allowed) */
+function acc18_private(int $uid): bool {
+    if ($uid <= 0) return false;
+    foreach (acc18_linked_vids($uid) as $v) if (nx_private_on($v)) return true;
+    return false;
+}
 /** Darf das Konto JETZT 18+-Inhalte bekommen? (Verified 18+, eigener NSFW-Schalter, Ein-Klick-Privat, Not-Aus) – fail closed */
 function v18_allowed(array $u, bool $ignorePanic = false): bool {
     try {
@@ -123,15 +148,14 @@ function v18_allowed(array $u, bool $ignorePanic = false): bool {
         if (!$ignorePanic && az18_blocked($uid)) return false;
         if (!$ignorePanic && nx_panic_on()) return false;
         if (acc18_service_flag($uid)) return false;   // Dienst-/Bot-Konto (Kennzeichen) → nie
+        if (acc18_private($uid)) return false;   // Ein-Klick-Privat: Webseiten- UND App-Kennung, für jeden Weg (auch Besitzerin: ihr eigener Schalter)
         $a = acc18_nexus($uid);
         if ($a && !empty($a['banned'])) return false;
         if ($a && nx_verified18($a)) return nx_nsfw_allowed($a, $ignorePanic);
         if (empty($u['preview']) && acc18_owner_uid($uid)) {   // 👑 Besitzerin: Verified 18+ ohne Datensatz – ihr eigener NSFW-Schalter und Ein-Klick-Privat gelten weiter
-            if ($a && nx_private_on((string)$a['vrc_id'])) return false;
             return (int)(acc18_row($uid)['nsfw_on'] ?? 0) === 1;
         }
         if (!acc18_active($uid) || !acc18_account_ok($uid)) return false;   // Konto-Freigabe: zusätzlich Konto aktiv, nicht abgelaufen, nicht gebannt, kein Bot
-        if ($a && nx_private_on((string)$a['vrc_id'])) return false;
         return (int)(acc18_row($uid)['nsfw_on'] ?? 0) === 1;
     } catch (Throwable $e) { return false; }
 }

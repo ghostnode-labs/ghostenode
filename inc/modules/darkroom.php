@@ -259,6 +259,28 @@ function dr_reason_text(string $why): string {
     ][$why] ?? 'Kein Zugang.';
 }
 
+// ---------------------------------------------------------------- Datenschutz-Angaben (daten18.php)
+
+/**
+ * Karte „welche Daten, wozu, wie lange, wie löschen“ für daten18.php. Gleiches Tor wie der Link zum Dienst (dr_link_url): für alle anderen ''
+ * – nichts davon im HTML. data-no-i18n: die Texte gehören nie ins öffentliche Wörterbuch (site-dict.js). Jede Angabe steht so im Code
+ * (dieses Modul, inc/modules/oidc.php, inc/modules/strip.php, server/module/68-darkroom.sh) – bei Änderungen dort hier mitziehen.
+ */
+function dr_daten18_card(?array $u): string {
+    if (dr_link_url($u) === '') return '';
+    return '<section class="a94-card sz-xl" id="darkroom" data-no-i18n><h2>🔞 Darkroom: deine Daten dort</h2><ul class="a94-list">'
+        . '<li><b>Zweck:</b> ein eigener 18+-Bilderdienst auf unserem Server, getrennt von der übrigen Webseite und ohne Föderation mit anderen Servern.</li>'
+        . '<li><b>Konto:</b> entsteht bei der Anmeldung mit GhostID: Konto-Nummer, Name, Benutzername, Profilbild und deine interne Postfach-Adresse.</li>'
+        . '<li><b>Inhalte:</b> was du dort hochlädst und schreibst. Diese Angaben können dein Sexualleben betreffen (Art. 9 DSGVO); du entscheidest selbst, was du einstellst.</li>'
+        . '<li><b>Zugang:</b> ein Einlass-Ticket (einmalig, höchstens ' . DR_TICKET_TTL . ' Sekunden) und eine Sitzung (gespeichert: Prüfsumme des Cookies, Konto, Sitzung der Webseite, Zeitpunkte). Sie endet nach ' . (int)(DR_IDLE / 60) . ' Minuten ohne Aktivität, spätestens nach ' . (int)(DR_MAX / 3600) . ' Stunden; Reste werden beim Aufräumen gelöscht.</li>'
+        . '<li><b>Server-Protokoll:</b> IP-Adresse, Zeitpunkt, aufgerufene Adresse und Browser-Kennung, in einer eigenen Datei auf unserem Server; Löschung wie bei den <a href="datenschutz.php#sicherung">Protokollen der Webseite</a>.</li>'
+        . '<li><b>E-Mails:</b> nur zur Bestätigung, falls dort eine eigene Registrierung eingeschaltet ist.</li>'
+        . '<li><b>GhostStrip (nur mit deiner Freigabe, Standard aus):</b> deine öffentlichen Beiträge mit Bildern, Anzeigename, Benutzername, Text und Zeit erscheinen auch im 18+-Bereich der Webseite und über den GhostNode-Bot im 18+-Discord (Discord: US-Anbieter, CLOUD Act). Freigabe zurücknehmen wirkt beim nächsten Abruf.</li>'
+        . '<li><b>Speicherdauer:</b> Konto und Inhalte, bis sie gelöscht werden. Ohne Zugang (z. B. abgelaufene Altersbestätigung, Bann) wird das Konto dort gesperrt, nicht gelöscht. Sicherungen nur verschlüsselt; die tägliche Server-Sicherung wird nach 14 Tagen gelöscht (Voreinstellung).</li>'
+        . '<li><b>Löschen:</b> eigene Beiträge löschst du im Dienst selbst. Für das ganze Konto wende dich an den <a href="datenschutz.php#verantwortlicher">Datenschutz-Kontakt</a>. Achtung: „Alle 18+-Daten löschen“ auf dieser Seite und das Löschen deines GhostNode-Kontos entfernen die Daten dort <b>nicht</b>.</li>'
+        . '</ul></section>';
+}
+
 // ---------------------------------------------------------------- Rücksprung (nur Pfade auf darkroom.<domain>)
 
 /** Pfad + Abfrage dieses Hosts oder „/“ – nie eine andere Adresse (kein offener Redirect), nie die Tor-Pfade selbst */

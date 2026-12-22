@@ -124,6 +124,14 @@ try {
     $r = req('/nexusacct.php?a=private', '', json_encode(['token' => $tokA, 'on' => true]), ['Content-Type: application/json']);
     $j = json_decode($r['body'], true);
     t($r['code'] === 200 && ($j['account']['private'] ?? null) === true && fresh_setting('nx_priv_' . strtolower($vA)) !== '' && a94_private($vA), 'App schaltet privat (a=private) ' . $r['code']);
+    // Gerät mit GhostID: alle Kennungen der Person (auch gn_<Konto>), aus nimmt sie zurück; Konto ohne VRChat: Knopf auf der Seite geht
+    nx_db()->prepare('UPDATE nexus_devices SET gn_uid = ? WHERE vrc_id = ?')->execute([$A, $vA]);
+    $r = req('/nexusacct.php?a=private', '', json_encode(['token' => $tokA, 'on' => true]), ['Content-Type: application/json']); fresh_setting('x');
+    $x = a94_private($vA) && a94_private('gn_' . $A) && !a94_private('gn_' . $B);
+    $r = req('/nexusacct.php?a=private', '', json_encode(['token' => $tokA, 'on' => false]), ['Content-Type: application/json']); fresh_setting('x');
+    t($x && $r['code'] === 200 && !a94_private($vA) && !a94_private('gn_' . $A), 'App: privat an/aus an allen Kennungen der Person');
+    nx_db()->prepare('UPDATE nexus_devices SET gn_uid = 0 WHERE vrc_id = ?')->execute([$vA]);
+    $r = req('/nexusacct.php?a=private', '', json_encode(['token' => $tokA, 'on' => true]), ['Content-Type: application/json']); fresh_setting('x');
     $r = req('/nexusacct.php?a=me', '', json_encode(['token' => $tokA]), ['Content-Type: application/json']);
     t((json_decode($r['body'], true)['account']['private'] ?? null) === true, 'a=me meldet „privat“ an andere Geräte');
     $r = req('/nexusacct.php?a=private', '', json_encode(['token' => str_repeat('0', 64), 'on' => true]), ['Content-Type: application/json']);
@@ -136,6 +144,30 @@ try {
     t($r['code'] === 200 && str_contains($r['body'], 'Einverständnis zuerst') && preg_match('/class="r18-card sz-(m|xl)/', $r['body']) && str_contains($r['body'], 'nx-masonry'), 'Regeln für Verified 18+ im 4er-Raster');
     $r = req('/regeln18.php');
     t($r['code'] === 302 || $r['code'] === 303 || str_contains($r['head'], 'Location: admin.php'), 'Regeln ohne Anmeldung → Anmeldung');
+    // Daten-Seite: Angaben zum getrennten 18+-Bilderdienst nur hinter dessen Tor
+    require_once $root . '/inc/modules/oidc.php';
+    $keepSperre = setting('darkroom_sperre', ''); $keepApp = setting('darkroom_oidc_client', '');
+    $none = fn(array $r) => !preg_match('/darkroom|ghoststrip/i', $r['body']);
+    $r = req('/daten18.php', $jb);
+    t($r['code'] === 200 && $none($r), 'Daten-Seite ohne eingerichteten Dienst: nichts davon');
+    oidc_darkroom_client('https://darkroom.site.test/auth/oidc/callback');
+    set_setting('darkroom_sperre', 'hart');
+    $r = req('/daten18.php', $jb);
+    t($r['code'] === 200 && $none($r), 'Daten-Seite: Verified 18+ ohne Zugangsrecht (Sperre hart) → nichts im HTML');
+    set_setting('darkroom_sperre', 'weich');
+    $r = req('/daten18.php', $jb);
+    t($r['code'] === 200 && str_contains($r['body'], 'id="darkroom" data-no-i18n') && str_contains($r['body'], 'Speicherdauer:') && str_contains($r['body'], 'Löschen:') && str_contains($r['body'], 'höchstens 60 Sekunden')
+        && str_contains($r['body'], '15 Minuten') && str_contains($r['body'], '12 Stunden'), 'Daten-Seite hinter dem Tor: Daten, Zweck, Frist, Löschweg');
+    set_setting('discord_nsfw_off', '1');
+    $r = req('/daten18.php', $jb);
+    t($none($r), 'Daten-Seite bei Not-Aus: nichts davon');
+    set_setting('discord_nsfw_off', '');
+    $r = req('/daten18.php', $ja);
+    t($r['code'] === 200 && $none($r), 'Daten-Seite im Privat-Modus: nichts davon');
+    $r = req('/daten18.php');
+    t($none($r), 'Daten-Seite ohne Anmeldung: nichts davon');
+    t(!str_contains((string)file_get_contents($root . '/assets/js/site-dict.js'), 'Darkroom: deine Daten'), 'Texte der Karte nicht im öffentlichen Wörterbuch');
+    set_setting('darkroom_sperre', $keepSperre); set_setting('darkroom_oidc_client', $keepApp);
     // Daten-Seite: Privat beenden (POST + CSRF)
     $r = req('/daten18.php', $ja);
     t($r['code'] === 200 && str_contains($r['body'], 'Privat ist an') && str_contains($r['body'], 'Partner-Verbindungen') && !str_contains($r['body'], 'Geheimes Paar'), 'Daten-Seite: Status + Anzahlen, keine Inhalte');
@@ -169,6 +201,16 @@ t($r['code'] === 200 && a94_private($vA) && str_contains($r['body'], 'value="a94
     t((int)q1('SELECT COUNT(*) FROM toy_links WHERE id = ?', ['l2' . $tag]) === 1, 'Daten anderer bleiben');
     $a2 = nx_account($vA);
     t((int)$a2['nsfw_on'] === 0 && nx_verified18($a2), 'NSFW aus, Altersstatus bleibt');
+    // Konto ganz ohne VRChat (Konto-Freigabe): Ein-Klick-Privat geht, „alles löschen“ schaltet auch diesen NSFW-Schalter aus
+    $C = auth_create('a94c' . $tag, 'Test-Passwort-123!', $role, 'Cleo');
+    $db->prepare("INSERT INTO age_manual_acc (user_id, status, valid_until, granted_at, granted_by, nsfw_on) VALUES (?, 'aktiv', ?, ?, 'Test', 1)")->execute([$C, time() + 86400, time()]);
+    $jc = $login($C); $x = botsso_verified18(user_load($C));
+    $r = req('/daten18.php', $jc, ['action' => A94_PRIVATE_ON_ACT], $same); fresh_setting('x');
+    t($x && $r['code'] === 200 && str_contains($r['body'], 'Privat ist an') && a94_private('gn_' . $C) && !botsso_verified18(user_load($C)), 'ohne VRChat-Konto: Ein-Klick-Privat wirkt');
+    $r = req('/daten18.php', $jc, ['action' => 'private_off'], $same); fresh_setting('x');
+    t(!a94_private('gn_' . $C) && botsso_verified18(user_load($C)), '… und lässt sich selbst beenden');
+    $r = req('/daten18.php', $jc, ['action' => 'delete', 'sure' => '1', 'confirm' => 'LÖSCHEN'], $same);
+    t(str_contains($r['body'], 'Gelöscht') && !botsso_verified18(user_load($C)), 'alles gelöscht → NSFW-Schalter der Konto-Freigabe ist aus');
     // Seiten im Register ausgeblendet
     t(in_array('daten18.php', PAGE_IGNORE, true) && in_array('regeln18.php', PAGE_IGNORE, true), '18+-Seiten nie im öffentlichen Menü');
 } finally {

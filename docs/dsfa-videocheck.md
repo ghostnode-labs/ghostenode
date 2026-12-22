@@ -4,8 +4,8 @@ Stand 2026-12-11 (überarbeitet nach der Sicherheitsprüfung) · gilt für `inc/
 `server/module/63-videocheck.sh`. Kurzfassung nach Art. 35 DSGVO – ersetzt keine Rechtsberatung. Verantwortlich: die Besitzerin von GhostNode.
 
 ## 1. Beschreibung
-- **Zweck:** die persönliche Altersprüfung der Besitzerin (Ausweis-Kopie, Rückfall-Weg zu VRChat) schneller und sicherer machen. Das
-  Ergebnis ist **nur eine Hilfe**; Verified 18+ vergibt weiter ausschließlich die Besitzerin von Hand (2FA-Anmeldung, höchstens 183 Tage – Besitzerin 2026-12-19,
+- **Zweck:** die persönliche Altersprüfung durch die Besitzerin oder einen RootAdmin (Ausweis-Kopie, Rückfall-Weg zu VRChat) schneller und sicherer machen. Das
+  Ergebnis ist **nur eine Hilfe**; Verified 18+ vergibt weiter nur ein Mensch (Besitzerin oder RootAdmin) von Hand (2FA-Anmeldung, höchstens 183 Tage – Besitzerin 2026-12-19,
   Panik gilt, Protokoll). Keine automatische Entscheidung im Sinne von Art. 22 DSGVO.
 - **Daten:** 10–20 JPEG-Einzelbilder des Gesichts (≤ 640 px, Zeitstempel), die vorhandene Ausweis-Kopie, daraus abgeleitet: Ähnlichkeitswert
   (Kosinus), Ampel, Flags zur Kopfbewegung („Aufgabe erfüllt“), Alter in Jahren, Quelle des Datums; Zeitpunkte geholter Aufgaben (24 h). **Nicht gespeichert:** Geburtsdatum, Gesichtsmerkmale
@@ -21,7 +21,7 @@ Stand 2026-12-11 (überarbeitet nach der Sicherheitsprüfung) · gilt für `inc/
   (getUserMedia, ohne Ton), Bilder nur im Arbeitsspeicher → Upload zusammen mit der Kopie → GD kodiert neu (ohne Metadaten)
   → sofort AES-256-GCM (Schlüssel je Anfrage, verschlüsselt mit dem Server-Schlüssel „idcheck“) → lokale Auswertung über einen Unix-Socket
   → Ergebnis (nur bekannte Felder, `vc_clean_result`), verschlüsselt mit einem eigenen Schlüssel, der nur als Datei neben den Bildern liegt
-  (nie im Backup) → Besitzerin entscheidet → alles gelöscht. Bei Not-Aus wird nichts ausgewertet (Stand bleibt „wartet“).
+  (nie im Backup) → Besitzerin oder RootAdmin entscheidet → alles gelöscht. Bei Not-Aus wird nichts ausgewertet (Stand bleibt „wartet“).
 - **Empfänger:** niemand. Verarbeitung nur auf dem eigenen Server (Deutschland), kein Cloud-Dienst, kein US-Anbieter.
 
 ## 2. Notwendigkeit und Verhältnismäßigkeit
@@ -35,11 +35,11 @@ Stand 2026-12-11 (überarbeitet nach der Sicherheitsprüfung) · gilt für `inc/
 ## 3. Risiken und Maßnahmen
 | Risiko | Bewertung | Maßnahmen |
 |---|---|---|
-| Unbefugter Zugriff auf Gesichtsbilder | hoch (Art. 9) | Verschlüsselung im Ruhezustand je Anfrage, Ansehen nur Besitzerin + Step-up (Passwort + 2FA, 5 min) + Einmal-Link, no-store/CSP sandbox, Protokoll jedes Abrufs (18+-markiert, ohne Werte), keine API/Bot/Admin-App; Liste vor dem Step-up zeigt nur „🎥 ja/wartet“ |
+| Unbefugter Zugriff auf Gesichtsbilder | hoch (Art. 9) | Verschlüsselung im Ruhezustand je Anfrage, Ansehen nur Besitzerin und RootAdmins (Anmeldung mit 2FA, RootAdmins nur mit eigenem gültigem Verified 18+) + Einmal-Link; Anfragen unter der früheren Einwilligung nur Besitzerin, no-store/CSP sandbox, Protokoll jedes Abrufs (18+-markiert, ohne Werte), keine API/Bot/Admin-App; Liste vor dem Step-up zeigt nur „🎥 ja/wartet“ |
 | Ergebnis in Datenbank-Backups | mittel | Ergebnis nur verschlüsselt in der Datenbank; Schlüssel als Datei in `data/idcheck` (nie im Backup) → Backups (14 Tage) enthalten nur Chiffretext |
 | Abfluss über den Auswerte-Dienst | mittel | eigener Benutzer, kein Netz (PrivateNetwork, IPAddressDeny, RestrictAddressFamilies=none ab systemd 249, sonst AF_UNIX), kein Zugriff auf /run/mysqld, /run/php, /etc/ghostnode, Webseite; nichts beschreibbar (ProtectSystem=strict, LimitFSIZE=0), nicht „dumpable“ (prctl) und keine Core-Dumps (auch nicht für Tesseract), MemoryMax/Zeitlimit, Socket nur für den Web-Benutzer (0660), Modelle per SHA-256 geprüft, Pakete mit Hash gepinnt; Selbsttest prüft Merkmale und Texterkennung |
-| Fehlentscheidung durch falschen Abgleich (Bias, altes Passbild) | mittel | nur Hinweis mit Ampel + Klartext, Besitzerin prüft selbst und bestätigt mit eigenem Häkchen; „Aufgabe erfüllt“ ausdrücklich nur Hinweis; Datum „unsicher“ statt raten; MRZ nie grün („Lesefehler unwahrscheinlich – Echtheit nicht geprüft“) |
-| Täuschung (Foto/Video einer anderen Person) | mittel | Zufallsaufgabe (3 Bewegungen, zufällige Einsatzfenster), kurz gültig und einmalig, Neu-Würfeln auf 3 in 24 h begrenzt und für die Besitzerin sichtbar, Reihenfolge und Fenster geprüft, ein Gesicht in allen Bildern, dieselbe Person über die Bilder. Grenze: die Zeitstempel kommen vom Browser und sind fälschbar – die Fensterprüfung ist daher nur ein Hinweis. Restrisiko (z. B. Deepfake in Echtzeit, vorbereitete Bildserien) bleibt – deshalb keine automatische Freigabe |
+| Fehlentscheidung durch falschen Abgleich (Bias, altes Passbild) | mittel | nur Hinweis mit Ampel + Klartext, die prüfende Person prüft selbst und bestätigt mit eigenem Häkchen; „Aufgabe erfüllt“ ausdrücklich nur Hinweis; Datum „unsicher“ statt raten; MRZ nie grün („Lesefehler unwahrscheinlich – Echtheit nicht geprüft“) |
+| Täuschung (Foto/Video einer anderen Person) | mittel | Zufallsaufgabe (3 Bewegungen, zufällige Einsatzfenster), kurz gültig und einmalig, Neu-Würfeln auf 3 in 24 h begrenzt und für die prüfende Person sichtbar, Reihenfolge und Fenster geprüft, ein Gesicht in allen Bildern, dieselbe Person über die Bilder. Grenze: die Zeitstempel kommen vom Browser und sind fälschbar – die Fensterprüfung ist daher nur ein Hinweis. Restrisiko (z. B. Deepfake in Echtzeit, vorbereitete Bildserien) bleibt – deshalb keine automatische Freigabe |
 | Zweckentfremdung (Profiling, Training) | gering | kein Speichern von Merkmalen, kein Abgleich mit anderen Personen, kein Training; Löschung nach Entscheidung |
 | Klartext auf der Platte beim Hochladen | gering | wie bei der Kopie: nur kurz im Puffer von nginx/PHP; gespeicherte Daten nur verschlüsselt, Schlüssel wird mit gelöscht |
 | Dienst fällt aus | gering | ohne Dienst kein Video-Angebot; vorhandene Anfragen bleiben von Hand prüfbar (Hinweis in der Zentrale) |

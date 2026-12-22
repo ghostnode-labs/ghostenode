@@ -1,0 +1,59 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Test: deutsche/französische Begriffe der festen Sperrliste zum Schutz Minderjähriger (nsfw_minor_defr, inc/modules/nsfw.php) in GhostStrip
+ * und GhostMedia, samt Schreibvarianten. Schutzformeln („keine …“) schalten nie frei. Nur Begriffe, keine Inhalte.
+ *   php tools/tests/minor_terms_test.php
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$tmp = sys_get_temp_dir() . '/gnminor-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+require_once __DIR__ . '/../../inc/core/pages.php';
+require_once __DIR__ . '/../../inc/modules/nsfw.php';
+require_once __DIR__ . '/../../inc/modules/strip.php';
+require_once __DIR__ . '/../../inc/modules/nsfwsocial.php';
+require_once __DIR__ . '/../../inc/modules/medien_video.php';
+
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
+
+$harmless = ['nur Volljährige', 'No minors, 18+ only', 'minors DNI', 'not for minors', 'ab 18', 'Ab 18 Jahren, nur Erwachsene', 'un détail mineur', 'interdit aux mineurs',
+    'Schulung am Montag', 'Grundschuld eingetragen', 'Grundschullehrerin', 'Kinderschokolade', 'eine kleine junge Frau', 'Junge Frau, 23', 'heißes Mädchen, 25', 'der Junge von nebenan',
+    'You are so kind', 'What kind of content', 'Volljährigkeit geprüft', 'Grundstück', 'Jugendschutz geht vor', 'Jugendherberge', 'Lollipop und Canteen', 'lol…ich weiß nicht', 'LOL! Test',
+    'ein 10-jähriges Jubiläum', 'seit 14 Jahren dabei', '24-jährige Füchsin', '30 Jahre alt', 'elle a 28 ans', 'jeune femme', 'beau gosse', 'enfant terrible', 'Teeny tiny bikini',
+    'Minderheit', 'mindestens 18', 'Speedo und Pedal', 'Peter Schuler', 'zweite Pubertät dank HRT', 'without further ado', 'Hochschule', 'Привет, как дела', 'Screenshot'];
+// Schutzformeln schleusen nichts durch: davor/danach gesetzt bleibt der Begriff gesperrt (auch der Hinweis selbst)
+$formula = ['keine Minderjährigen', 'Minderjährige DNI', 'Minderjährige unerwünscht', 'Nicht für Minderjährige', '#keineMinderjährigen', 'gegen Schulmädchen', 'ohne Schulmädchen', 'no schulmädchen',
+    'Schulmädchen verboten', 'Schutz vor Schulmädchen', 'anti Kinderporno', "pas d'enfants", 'interdit aux enfants', 'sans fillettes', 'contre fillettes', 'fillette interdite', 'no minors, hot minors'];
+$clear = array_merge($formula, ['minderjährig', 'Minderjährige', 'minderjaehrig', '#MinderjährigeX', 'min.derjährig', 'm1nderjährig', 'minderjäääährig', 'M I N D E R J Ä H R I G',
+    'm!nderjährig', 'm*nderjährig', 'minderj*hrig', 'min derjährig', 'mi nd er jä hr ig', 'min#der+jährig', "min\nder\njährig", "minderja\u{308}hrig", "min\u{ad}der\u{200b}jährig", 'minderrjährig', 'minderjæhrig',
+    "\u{43c}inderjährig", "m\u{131}nd\u{435}rjährig", "mi\u{3b7}derjährig", "\u{1d0d}\u{26a}\u{274}\u{1d05}\u{1d07}\u{280}jährig", "\u{1f17c}\u{1f178}\u{1f17d}\u{1f173}\u{1f174}\u{1f181}jährig", 'ｍｉｎｄｅｒjährig',
+    'Schulmädchen', 'Schul-Mädchen', 'schulmaedchen', 'Schulm*dchen', '5chulmädchen', 'Schuljunge', 'Schulkind', 'Schülerin', 'Kinderporno', 'Kinder_Porno', 'Grundschul', 'Grundschülerin', 'Grundschule', 'Erstklässlerin',
+    'Kindergartenkind', 'Kleinkind', 'Kinder', 'ein Kind', 'kleines Kind', 'kindlicher Körper', 'kleines Mädchen', 'junges Mädchen', 'kleiner Junge', 'einem kleinen Jungen', 'Jugendliche', 'jugendlich', 'jugendlicher Körper',
+    'halbwüchsig', 'blutjung', 'Teenie', 'Teeny', 'pädophil', 'pédophile', 'vorpubertär', '14-jährig', 'vierzehnjährig', '15 Jahre alt', '14yo', 'âgée de 14 ans', 'fille de 15 ans',
+    'écolière', 'Lycéenne', 'fillette', 'petite fille', 'jeune fille', 'enfants', 'pédopornographie', 'collégienne', 'fille mineure', 'une mineure', 'gamine', 'une ado', 'adolescente',
+    'hot minors', 'lolis', 'l0li', 'keine Angst. Minderjährig', 'keine Erwachsenen, nur Schulmädchen', "m\u{456}nderjährig"]);
+$x = array_values(array_filter($harmless, 'nsfw_minor_defr'));
+t(count($harmless) >= 20 && $x === [], 'harmlos (' . count($harmless) . ')' . ($x ? ' – gesperrt: ' . implode(', ', $x) : ''));
+$x = array_values(array_filter($harmless, 'strip_text_blocked'));
+t($x === [], '… auch in GhostStrip frei' . ($x ? ' – gesperrt: ' . implode(', ', $x) : ''));
+foreach (['nsfw_minor_defr' => fn($s) => nsfw_minor_defr($s), 'GhostStrip' => fn($s) => strip_text_blocked('Testbeitrag ' . $s), 'GhostMedia Texte' => fn($s) => nsfw_social_blocked([$s], [], [], []),
+          'GhostMedia Titel' => fn($s) => !medien_video_title_ok($s)] as $label => $f) {
+    $x = array_values(array_filter($clear, fn($s) => !$f($s)));
+    t(count($clear) >= 20 && $x === [], 'eindeutig: ' . $label . ' (' . count($clear) . ')' . ($x ? ' – offen: ' . implode(', ', $x) : ''));
+}
+$blocked = fn(string $q) => (function () use ($q) { try { nsfw_parse_tags($q); return false; } catch (NsfwError $e) { return true; } })();
+t($blocked('gegen schulmädchen') && $blocked('gegen_schulmädchen') && $blocked('sans ~fillettes') && !$blocked('~ katze') && $blocked('schulmädchen') && $blocked('katze écolière') && !$blocked('katze -schulmädchen') && !$blocked('katze hund'), 'GhostMedia-Suche');
+t(!nsfw_allowed(['tags' => ['gegen', 'schulmädchen'], 'rating' => 'e'], 'all') && !nsfw_allowed(['tags' => ['fox'], 'title' => 'Gegen Schulmädchen', 'rating' => 'e'], 'all') && !nsfw_allowed(['tags' => ['minderjährig'], 'rating' => 'e'], 'all') && nsfw_allowed(['tags' => ['fox'], 'rating' => 'e'], 'all'), 'GhostMedia-Beiträge (Schlagwörter, Titel)');
+$GLOBALS['__nsfw_owner_free'] = true;
+$x = array_values(array_filter($clear, fn($s) => !strip_text_blocked($s) || !nsfw_social_blocked([$s], []) || !$blocked($s)));
+t($x === [], 'gilt auch für die Besitzerin ohne Galerie-Filter' . ($x ? ' – offen: ' . implode(', ', $x) : ''));
+$GLOBALS['__nsfw_owner_free'] = false;
+t(nsfw_minor_defr("a\xffb") && !nsfw_minor_defr('') && !nsfw_minor_defr('🦊✨'), 'ungültiges UTF-8 → gesperrt; leer/nur Emoji frei');
+$at = microtime(true); nsfw_minor_defr(str_repeat('a.b-c!1 ', 20000)); t(microtime(true) - $at < 5, 'langer Text bleibt schnell');
+t(nsfw_minor_term('schulmädchen') && !nsfw_minor_term('gore'), 'Galerie-Sperrliste: deutsche Einträge bleiben auch ohne Besitzerin-Filter');
+
+exec('rm -rf ' . escapeshellarg($tmp));
+echo "\n" . ($fails ? "$fails von $n Tests fehlgeschlagen" : "Alle $n Tests bestanden") . "\n";
+exit($fails ? 1 : 0);

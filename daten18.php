@@ -12,6 +12,7 @@ require_once __DIR__ . '/inc/core/pages.php';
 auth_require_setup();
 require_once __DIR__ . '/inc/modules/adult94.php';
 require_once __DIR__ . '/inc/modules/botsso.php';
+require_once __DIR__ . '/inc/modules/darkroom.php';   // Datenschutz-Karte, nur hinter dem Tor des Dienstes
 require_once __DIR__ . '/inc/modules/auszeit18.php';   // 18+-Auszeit: Einstellung hier; gesperrt → Startseite (az18_enforce, außer Ein-Klick-Privat)
 
 $me = current_user();
@@ -22,6 +23,7 @@ $uid = (int)$me['id'];
 $va = vrc_account($uid);
 $vid = strtolower((string)($va['vrc_id'] ?? ''));
 if (!nx_uid_ok($vid)) $vid = '';
+require_once __DIR__ . '/inc/modules/age18acc.php';
 $msg = ''; $bad = false;
 /** 18+-Protokoll: Details nur ins 18+-Protokoll (log_record_nsfw) – im allgemeinen Audit steht nur „🔞 ***“ */
 function d18_log(string $action, array $me, string $detail = '', string $level = 'info'): void {
@@ -36,16 +38,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if ($act === 'private_on') $act = A94_PRIVATE_ON_ACT;   // alter Name (offene Seiten) – ohne 2FA-Ausnahme
         if (in_array($act, [A94_PRIVATE_ON_ACT, 'private_off'], true)) {
-            if ($vid === '') throw new NxError('Erst ein VRChat-Konto verbinden.');
-            a94_private_set($vid, $act === A94_PRIVATE_ON_ACT, 'web');
+            a94_private_person($uid, $act === A94_PRIVATE_ON_ACT, 'web');   // alle eigenen Kennungen (GhostID, Webseite, App) – geht auch ohne VRChat-Konto
             d18_log('Ein-Klick-Privat ' . ($act === A94_PRIVATE_ON_ACT ? 'an' : 'aus'), $me);
             $msg = $act === A94_PRIVATE_ON_ACT ? '🕶 Privat ist an – 18+ ist auf der Webseite aus, deine Apps übernehmen es in wenigen Minuten.' : 'Privat auf der Webseite beendet (deine Geräte beendest du je Gerät).';
         } elseif ($act === 'az18_set') {
             try { $m = az18_set($me, (string)($_POST['az18_min'] ?? ''), !empty($_POST['az18_ok'])); }
             catch (InvalidArgumentException $e) { throw new NxError($e->getMessage()); }
             $msg = $m === 0 ? '⏱ 18+-Auszeit ist aus – du bist selbst verantwortlich, wer an deinen PC geht.' : '⏱ 18+-Auszeit: Sperre nach ' . $m . ' Minuten ohne Aktivität.';
+        } elseif ($act === 'g18f_revoke') {   // eigene Freigaben zurücknehmen – geht immer (kein 18+-Tor)
+            require_once __DIR__ . '/inc/modules/gwfeed.php';
+            gwf_share_revoke_all($me);
+            $msg = 'Freigabe zurückgenommen – wirkt ab dem nächsten Abruf.';
         } elseif ($act === 'export') {
-            $bin = a94_seal(a94_collect($uid, $vid), (string)($_POST['pass'] ?? ''));
+            $data = a94_collect($uid, $vid);
+            require_once __DIR__ . '/inc/modules/gwfeed.php';
+            if (($x = gwf_export($me)) !== null) { $data['data']['gwf'] = $x; $data['areas'][] = 'gwf'; }
+            $bin = a94_seal($data, (string)($_POST['pass'] ?? ''));
             d18_log('Daten exportiert', $me);
             header('Content-Type: application/octet-stream');
             header('Content-Disposition: attachment; filename="ghostnode-18plus-' . date('Y-m-d') . '.gn18"');
@@ -61,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (NxError $e) { $msg = '⚠ ' . $e->getMessage(); $bad = true; }
 }
 if (az18_blocked($uid)) { header('Location: index.php', true, 303); exit; }   // nach Ein-Klick-Privat während der Auszeit: nichts von hier zeigen
-$priv = $vid !== '' && a94_private($vid);
+$priv = acc18_private($uid);
 $counts = a94_counts($uid, $vid);
 $v18 = botsso_verified18($me);
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -108,7 +116,7 @@ body.a94{padding:0;display:block}
     <p class="a94-muted">Blendet 18+ hier aus, deine Partner sehen dich als „nicht verfügbar“, und VRC Nexus auf PC, Laptop, Uhr und Handy schaltet in den Privat-Modus. Beenden geht je Gerät – hier nur für die Webseite.</p>
     <form method="post" class="a94-row">
         <?php if ($priv): ?><input type="hidden" name="action" value="private_off"><span>🕶 <b>Privat ist an</b></span><button class="btn">Privat hier beenden</button>
-        <?php else: ?><input type="hidden" name="action" value="a94_private_on"><button class="btn btn-gold"<?php echo $vid === '' ? ' disabled' : ''; ?>>🕶 Jetzt privat</button><?php endif; ?>
+        <?php else: ?><input type="hidden" name="action" value="a94_private_on"><button class="btn btn-gold">🕶 Jetzt privat</button><?php endif; ?>
     </form>
 </section>
 <?php echo az18_settings_card($me); ?>
@@ -119,6 +127,13 @@ body.a94{padding:0;display:block}
         foreach ($counts as $k => $c) echo '<li>' . e($lbl[$k] ?? $k) . ': ' . (int)$c . '</li>'; ?></ul>
     <?php else: ?><p class="a94-muted">Keine 18+-Daten gespeichert.</p><?php endif; ?>
 </section>
+<?php require_once __DIR__ . '/inc/modules/ghost18feed.php'; if (g18f_has_share($me)): ?>
+<section class="a94-card sz-m">
+    <h2>Meine Freigaben</h2>
+    <p class="a94-muted">Deine Freigaben zum Zeigen deiner Beiträge bleiben bestehen, bis du sie zurücknimmst.</p>
+    <form method="post" class="a94-row"><?php echo csrf_field(); ?><input type="hidden" name="action" value="g18f_revoke"><button class="btn">Auch meine Freigaben zurücknehmen</button></form>
+</section>
+<?php endif; ?>
 <section class="a94-card sz-m">
     <h2>📦 Exportieren (verschlüsselt)</h2>
     <p class="a94-muted">Alle oben gezählten Daten als Datei, verschlüsselt mit einem Passwort, das du hier wählst (mind. 10 Zeichen, wird nicht gespeichert). Gleiches Format wie der Export in VRC Nexus.</p>
@@ -133,6 +148,7 @@ body.a94{padding:0;display:block}
         <label class="a94-check"><input type="checkbox" name="sure" value="1" required> Ich möchte alle meine 18+-Daten auf GhostNode endgültig löschen.</label>
         <div class="a94-row"><input type="text" name="confirm" required autocomplete="off" placeholder="LÖSCHEN" aria-label="Zum Bestätigen LÖSCHEN eintippen"><button class="btn btn-danger">Endgültig löschen</button></div></form>
 </section>
+<?php echo dr_daten18_card($me); ?>
 <section class="a94-card sz-xl">
     <p class="a94-muted" style="margin:0"><?php if ($v18): ?><a href="regeln18.php">📜 Community-Regeln 18+</a> · <a href="chat18.php">🔞 GhostChat-Räume</a> · <?php endif; ?><a href="me.php#age">🪪 Altersstatus in „Mein Bereich“</a> · Daten in der App: VRC Nexus → 18+ → 🧭 18+-Zentrale → Export & Löschen.</p>
 </section>

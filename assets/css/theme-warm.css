@@ -899,6 +899,9 @@
 :root[data-site-theme="warm"] .g18-dl dt { color: var(--text-muted, #56544d); }
 :root[data-site-theme="warm"] .g18v-f input[type=url] { background: rgba(255,255,255,0.1); border: 1px solid var(--border-color, #b0aea5); }
 :root[data-site-theme="warm"] .g18r-item { border: 1px solid var(--border-color, #b0aea5); }
+:root[data-site-theme="warm"] .g18f-ph { border: 1px dashed var(--border-color, #b0aea5); }
+:root[data-site-theme="warm"] .g18f-tab[aria-pressed="true"]:is(:hover, :focus-visible) { color: #141413; }
+:root[data-site-theme="warm"] .g18f-share { border-top: 1px solid var(--border-color, #b0aea5); }
 /* ---- gamehub.css ---- */
 :root[data-site-theme="warm"] .gh-cover { color: #141413; }
 :root[data-site-theme="warm"] .gh-cover > span { text-shadow: none; }

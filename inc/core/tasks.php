@@ -40,6 +40,7 @@ const TASKS = [
     'vrcstats'  => ['🌍', 'VRChat-Spielerzahl', 'Spieler online bei VRChat messen (öffentlich, ohne Anmeldung) – für die Kurve im Nexus.', 15, true],
     'ext'       => ['🧩', 'Zusatzmodule', 'Aufgaben optionaler Module, z. B. 📸 Instagram: neue Releases (Auto-Post) einreihen und fällige Beiträge senden (Grenzen, Wiederholung mit Wartezeit, Pause/Not-Aus). Ohne Modul passiert nichts.', 5, true],
     'bans'      => ['🚫', 'Banne & Sperren', 'Abgelaufene zeitliche Sperren aufheben (Konto, Nexus, Discord, Mastodon wieder frei) und Bann-Aufträge an den Discord-Bot senden (Wiederholung mit Wartezeit).', 1, true],
+    'teamhinweis' => ['🔔', 'Hinweise ans Team', 'Wartet eine dringende Meldung und der Hinweis kam noch nicht an, wird er nachgeholt (ohne Inhalt, gebündelt).', 5, true],
     'logs'      => ['📣', 'Logs → Discord', 'Audit-Log und Ereignis-Log über den GhostNode-Bot in die eingestellten Discord-Kanäle senden (sofort oder gesammelt; Wiederholung, wenn der Bot nicht erreichbar ist). Ohne Einstellung passiert nichts.', 1, true],
     'bkwatch'   => ['💾', 'Backup-Wächter', 'Server-Backups, Prüfung, Verschlüsselung, Speicherplatz und Cloud-Kopie beobachten (wie Admin → 💾 Backup) und jedes neue Problem einmal ins Ereignis-Log schreiben (Bereich 💾 Backups – mit „📣 Logs → Discord“ auch nach Discord), dazu „wieder in Ordnung“.', 15, true],
     'kofirole'  => ['💖', 'Ko-fi-Supporter', 'Ko-fi-Mitgliedschaften: Supporter-Rolle 35 Tage nach der letzten Zahlung entziehen (nur die von Ko-fi vergebene), während des Not-Aus vorgemerkte Zahlungen anwenden, alte Codes/Einträge aufräumen.', 1440, true],
@@ -98,6 +99,9 @@ function task_run(string $id): string {
             try {   // 🛠 GhostChat-Admin: abgelaufene Einlass-Tickets und Tor-Sitzungen (inc/modules/chatadmin.php)
                 if (setting('chatadmin_schema', '0') === '1') { require_once APP_ROOT . '/inc/modules/chatadmin.php'; $n = mxa_cleanup(); if ($n) $out .= ' · ' . $n . ' abgelaufene GhostChat-Admin-Einträge entfernt'; }
             } catch (Throwable $e) { error_log('mxa_cleanup: ' . $e->getMessage()); }
+            try {   // Fristen der internen Ansicht (inc/modules/gwfeed.php)
+                if (setting('gwf_schema', '0') !== '0') { require_once APP_ROOT . '/inc/modules/gwfeed.php'; $n = gwf_cleanup(); if ($n) $out .= ' · ' . $n . ' abgelaufene Einträge entfernt'; }
+            } catch (Throwable $e) { error_log('gwf_cleanup: ' . $e->getMessage()); }
             return $out;
         case 'mailcow':   // 9.6: Mailcow statt eigenem Mail-Stack (inc/modules/mailcow.php) – ohne /etc/ghostnode/mailcow.env nichts zu tun
             require_once APP_ROOT . '/inc/modules/mailcow.php';
@@ -114,6 +118,10 @@ function task_run(string $id): string {
         case 'bkwatch':   // 💾 Backup-Wächter (inc/admin/backup_tab.php → Ereignis-Log → Logs → Discord)
             require_once APP_ROOT . '/inc/admin/backup_tab.php';
             return bk_watch_task();
+        case 'teamhinweis':   // 🔔 inc/modules/gwfmod.php (nur wenn eingerichtet)
+            if (setting('gwf_schema', '0') === '0' && setting('sozapi_schema', '0') === '0') return 'nichts zu tun';   // oder dringend aus GhostSocials
+            require_once APP_ROOT . '/inc/modules/gwfmod.php';
+            return gwf_urgent_retry() . ' nachgeholt';
         case 'logs':   // 9.6: Logs → Discord (inc/core/logs.php)
             require_once __DIR__ . '/logs.php';
             return log_send_due();
@@ -220,12 +228,23 @@ function tasks_cleanup(): string {
     $db = site_db();
     $st = $db->prepare("DELETE FROM user_sessions WHERE last_seen < datetime('now','localtime','-31 days')"); $st->execute(); $n['Sitzungen'] = $st->rowCount();
     $st = $db->prepare('DELETE FROM login_attempts WHERE last < ?'); $st->execute([time() - 86400]); $n['Sperren'] = $st->rowCount();
-    $keep = max(30, (int)setting('audit_keep_days', '365'));
-    $st = $db->prepare("DELETE FROM audit_log WHERE ts < datetime('now','localtime','-" . $keep . " days')"); $st->execute(); $n['Protokoll'] = $st->rowCount();
+    try { require_once __DIR__ . '/logs.php'; $n['Protokoll'] = log_prune_audit(); } catch (Throwable $e) { /* IP und Browser-Kennung nach 90 Tagen leeren, Einträge nach der Frist */ }
     try {
         require_once APP_ROOT . '/inc/modules/vrchat.php';
         $st = vrc_db()->prepare('DELETE FROM osc_queue WHERE created < ?'); $st->execute([time() - 7 * 86400]); $n['OSC'] = $st->rowCount();
+        // Fristen auch für getrennte Verbindungen (vrc_sync räumt nur bei verbundenen Konten auf)
+        $st = vrc_db()->prepare('DELETE FROM feed WHERE ts < ?'); $st->execute([time() - VRC_FEED_KEEP_DAYS * 86400]); $n['Verlauf'] = $st->rowCount();
+        $st = vrc_db()->prepare('DELETE FROM stats WHERE ts < ?'); $st->execute([time() - 90 * 86400]); $n['Statistik'] = $st->rowCount();
     } catch (Throwable $e) { /* Nexus nie benutzt */ }
+    // Fristen aus der Datenschutzerklärung, die sonst nur zufällig bei Benutzung aufgeräumt werden
+    try { $st = $db->prepare('DELETE FROM tg_replay WHERE seen < ?'); $st->execute([time() - 86400]); $n['Telegram-Prüfsummen'] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle fehlt */ }
+    try { $st = $db->prepare('DELETE FROM vpn_versuche WHERE ts < ?'); $st->execute([time() - LOG_IP_KEEP_DAYS * 86400]); $n['VPN-Versuche'] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle fehlt */ }
+    $n['Bremsen'] = 0;
+    foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) if ((int)@filemtime($f) < time() - 86400 && @unlink($f)) $n['Bremsen']++;
+    try {
+        require_once APP_ROOT . '/inc/modules/d2chat.php';
+        if (db_is_mysql() || glob(DATA_DIR . '/db/d2*.sqlite')) { $st = d2c_db()->prepare('DELETE FROM msgs WHERE ts < ?'); $st->execute([time() - D2C_KEEP_DAYS * 86400]); $n['D2-Chat'] = $st->rowCount(); }
+    } catch (Throwable $e) { /* D2-Chat nie benutzt */ }
     try {
         require_once APP_ROOT . '/inc/modules/furhub.php';
         if (fh_db_present()) { $st = fh_db()->prepare('DELETE FROM rate WHERE minute < ?'); $st->execute([(int)floor(time() / 60) - 60]); $n['Zähler'] = $st->rowCount(); }

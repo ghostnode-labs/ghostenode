@@ -18,6 +18,8 @@ install() { local a=() ; while [ $# -gt 0 ]; do case "$1" in -d) shift ;; -m|-o|
 save_kv() { local f=$1 v; shift; : > "$f"; for v in "$@"; do printf "%s='%s'\n" "$v" "${!v:-}" >> "$f"; done; }
 mx_dc() { echo "dc $*" >> "$T/dc"; }
 mx_hs_yaml() { echo "# stub"; echo "server_name: x"; mx_std_yaml; }   # echter Block-Aufruf: ${std} in mx_hs_yaml, unten gegen den Quelltext geprüft
+MX_COMPOSE_DIR=$T/compose
+mx_calls_files() { :; }; mx_raum_files() { :; }; mx_compose_yml() { echo "# compose stub"; }   # mx_std_apply geht über das echte mx_files
 mkdir -p "$T/data/synapse"; echo "# alt" > "$T/data/synapse/homeserver.yaml"
 : > "$MX_CONF"
 printf "MX_ADMIN_TOKEN='Platzhalter-Zugang'\n" > "$MX_ENV"

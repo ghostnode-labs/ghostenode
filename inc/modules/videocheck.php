@@ -22,7 +22,7 @@ declare(strict_types=1);
  *     Zurück kommen nur Zahlen/Flags und das Alter in Jahren (nie das Geburtsdatum, nie Gesichtsmerkmale) – vc_clean_result() lässt nur
  *     bekannte Felder durch. Läuft direkt nach dem Hochladen (nach fastcgi_finish_request), sonst in der Aufgabe „idcheck“ oder per
  *     Knopf in der Zentrale. Fehlt der Dienst (z. B. Plesk), ist der Ausweis-Weg geschlossen (IDC_CLOSED) – dann nur über VRChat.
- *  4. Zentrale → 🪪 Ausweis-Prüfung (nur die Besitzerin): Ergebnis-Karte mit Ampel und Klartext, Einzelbilder nur nach Step-up über
+ *  4. Zentrale → 🪪 Ausweis-Prüfung (Besitzerin und RootAdmins; alte Einwilligung: nur Besitzerin): Ergebnis-Karte mit Ampel und Klartext, Einzelbilder nur nach Step-up über
  *     einen Einmal-Link (vc_image_response, im Speicher zu einem Übersichtsbild zusammengesetzt). Bestätigen bleibt der bestehende Weg.
  *
  * Eigene Umsetzung für GhostNode Labs. Tabelle additiv beim ersten Gebrauch (SQLite + MySQL/MariaDB), Protokoll über idc_log (18+-markiert).
@@ -523,6 +523,7 @@ function vc_summary(array $res): array {
 function vc_view_token(?array $me, string $rid): string {
     idc_need_owner($me, 'Video ansehen vorbereiten', $rid);
     $r = idc_open_row($rid);
+    idc_need_consent($me, $r, 'Video ansehen vorbereiten');
     $v = vc_for_request((int)$r['id']);
     if (!$v || (string)$v['file'] === '') throw new IdcError('Zu dieser Anfrage gibt es keine Video-Bilder.', 404);
     $n = bin2hex(random_bytes(16));
@@ -568,6 +569,7 @@ function vc_image_response(?array $me, string $rid, string $nonce): array {
         if (!is_array($vv) || (int)$vv['until'] < idc_now() || !preg_match('/^[0-9a-f]{32}$/', $nonce) || !hash_equals((string)$vv['n'], hash('sha256', $nonce)))
             throw new IdcError('Der Ansichts-Link ist abgelaufen – bitte die Seite neu laden.', 403);
         $r = idc_open_row($rid);
+        idc_need_consent($me, $r, 'Video ansehen');
         $v = vc_for_request((int)$r['id']);
         $frames = $v ? vc_frames($v) : null;
         if (!$frames) throw new IdcError('Die Video-Bilder fehlen oder sind nicht lesbar.', 410);
@@ -585,10 +587,11 @@ function vc_unreadable_reset(array $v): array {
     try { idc_wipe_file(vc_rk_path($v)); } catch (Throwable $e) { /* nichts */ }
     return ['status' => 'stored', 'result' => '', 'err' => 'unlesbar', 'tries' => 0] + $v;
 }
-/** Besitzerin: Auswertung jetzt (erneut) anstoßen – Step-up nötig */
+/** Besitzerin/RootAdmin: Auswertung jetzt (erneut) anstoßen – Step-up nötig */
 function vc_analyse_now(?array $me, string $rid): string {
     idc_need_owner($me, 'Video auswerten', $rid);
     $r = idc_open_row($rid);
+    idc_need_consent($me, $r, 'Video auswerten');
     $v = vc_for_request((int)$r['id']);
     if (!$v || (string)$v['file'] === '') throw new IdcError('Zu dieser Anfrage gibt es kein Video.', 404);
     if (vc_panic_fresh()) throw new IdcError('Not-Aus (Panik) ist an – solange wird nichts ausgewertet.', 423);

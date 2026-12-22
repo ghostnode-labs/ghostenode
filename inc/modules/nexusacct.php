@@ -19,7 +19,7 @@
  *    (10–300 Zeichen, nie Ausweisbilder), Haken „nachweislich volljährig“, 1–NX_MANUAL_MAX_DAYS Tage; sind Freigabe-Geräte auf dem
  *    Server eingetragen, zusätzlich mit Geräte-Freigabe (inc/modules/freigabe.php, Auftrag „age_grant“). Panik gilt auch hier, alles
  *    wird protokolliert; NSFW schaltet die Person selbst ein. Bestätigt sie später über VRChat, ersetzt „web“ die manuelle Freigabe.
- *    Grund (Besitzerin 2026-12-05): Vertrauen und persönliche Kenntnis – z. B. Freunde, deren Alter sie sicher kennt –
+ *    Grund (Besitzerin 2026-12-05): Vertrauen und persönliche Kenntnis – z. B. Freunde, deren Alter man sicher kennt –
  *    und als Rückfall, wenn die automatische VRChat-Prüfung einmal nicht funktioniert.
  *    Die Verantwortung für die Altersprüfung trägt die Besitzerin persönlich.
  *  - NSFW ist standardmäßig aus und nur mit gültiger Freigabe einschaltbar. NXK1 schaltet NSFW NICHT frei
@@ -321,6 +321,7 @@ function nx_auth(string $token): array {
     nx_db()->prepare('UPDATE nexus_devices SET last_seen = ? WHERE token_hash = ?')->execute([nx_now(), $h]);
     nx_db()->prepare('UPDATE nexus_accounts SET last_seen = ? WHERE vrc_id = ?')->execute([nx_now(), $id]);
     $a['_token_hash'] = $h;
+    $a['_gn_uid'] = max(0, (int)($dev['gn_uid'] ?? 0));   // GhostID, über die das Gerät angemeldet wurde (oben mit nx_gn_device_ok geprüft; 0 = altes Gerät)
     return $a;
 }
 

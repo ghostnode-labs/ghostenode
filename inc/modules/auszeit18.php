@@ -19,7 +19,7 @@ declare(strict_types=1);
  *   - g18_gate_base → Grund „auszeit“; nxweb_who (Nexus Web) und nx_nsfw_allowed für das eigene Nexus-Konto der Sitzung → kein NSFW,
  *   - Darkroom: Tor-Sitzungen dieser Anmeldung enden sofort (dr_revoke_ws), neuer Einlass nur über darkroom-gate.php (gesperrt).
  *   Prüfungen „Not-Aus aufheben“ / Verwaltung ($ignorePanic = true in v18_allowed/nx_nsfw_allowed) sind KEIN 18+-Inhalt und bleiben offen.
- *   Ausnahme: Ein-Klick-Privat (daten18.php, schaltet nur ab) und der Not-Aus (discord.php) gehen immer.
+ *   Ausnahme: Ein-Klick-Privat (daten18.php, schaltet nur ab), das Zurücknehmen eigener Freigaben (az18_exempt, auch auf auszeit18.php) und der Not-Aus (discord.php) gehen immer.
  * Wieder öffnen: NUR mit dem Passwort (auszeit18.php) – Neuladen/Zurück öffnet nie. Fehlversuche: eigene Bremse je Sperre + die
  *   Login-Bremse (auth_register_fail je IP, auth_account_fail je Konto). Panik/Not-Aus, Ein-Klick-Privat und Tresor-Sperre wirken zusätzlich.
  * Protokoll: nur das 18+-Protokoll (log_record_nsfw) – im allgemeinen Audit steht nur „🔞 ***“.
@@ -288,13 +288,15 @@ function az18_is_activity(): bool {
     }
     return !az18_wants_json();
 }
-/** darf trotz Sperre durch? Nur, was 18+ ABSCHALTET: Ein-Klick-Privat */
+/** darf trotz Sperre durch? Nur, was 18+ ABSCHALTET: Ein-Klick-Privat und das Zurücknehmen eigener Freigaben (die Antwort leitet nur weiter, danach greift die Sperre wieder) */
 function az18_exempt(): bool {
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') return false;
     if (az18_script() === 'daten18.php') {
         require_once __DIR__ . '/adult94.php';
-        return in_array((string)($_POST['action'] ?? ''), [A94_PRIVATE_ON_ACT, 'private_on'], true);
+        return in_array($_POST['action'] ?? '', [A94_PRIVATE_ON_ACT, 'private_on', 'g18f_revoke'], true);
     }
+    if (az18_script() === 'g18.php' && ($_POST['act'] ?? '') === 'g18f_revoke') { require_once __DIR__ . '/ghost18.php'; return g18f_any_row(az18_session_uid()); }   // ohne Freigabe: gesperrt wie jede andere Aktion
+    if (az18_script() === 'strip.php') return ($_POST['act'] ?? '') === 'strip_optout';
     return false;
 }
 /** Antwort bei Sperre: Seite → 303 Startseite, Skript → 403 JSON. Nie 18+-Inhalt. */

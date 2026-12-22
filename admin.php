@@ -18,7 +18,7 @@ require_once __DIR__ . '/inc/admin/lic_tab.php';   // 9.0: Lizenzen & Tags (Rech
 require_once __DIR__ . '/inc/admin/ghostchat_tab.php';
 require_once __DIR__ . '/inc/admin/pma_tab.php';   // phpMyAdmin über die Anmeldung der Webseite (Recht database.admin)
 require_once __DIR__ . '/inc/admin/vrcgruppe_tab.php';   // 👥 VRChat-Gruppenkonto (Besitzerin + Step-up) und 🛡 Gruppen-Moderation (vrcgroup.moderate / vrcgroup.ban)
-require_once __DIR__ . '/inc/admin/idcheck_tab.php';   // 🪪 Ausweis-Prüfung (18+ per Ausweis-Kopie, NUR die Besitzerin + Step-up)
+require_once __DIR__ . '/inc/admin/idcheck_tab.php';   // 🪪 Ausweis-Prüfung (18+ per Ausweis-Kopie, nur Besitzerin und RootAdmins mit 2FA-Anmeldung)
 require_once __DIR__ . '/inc/admin/voice_tab.php';   // Voice 2.0: Sprachräume (Recht voice.admin)
 require_once __DIR__ . '/inc/admin/voicemod_tab.php';   // 🔇 Sprach-Moderation (voice.moderate oder voice.admin)
 require_once __DIR__ . '/inc/admin/market_tab.php';   // 9.3: Marktplatz 2.0 – Prüfung, Meldungen, Einstellungen (Recht market.manage)
@@ -31,6 +31,7 @@ require_once __DIR__ . '/inc/admin/c93_tab.php';     // 9.3: Wettbewerbe, Showca
 require_once __DIR__ . '/inc/admin/w94b_tab.php';    // 9.4: Statistik (stats.view) + Hilfe-Wiki (help.edit)
 require_once __DIR__ . '/inc/admin/w94_tab.php';     // 9.4: Rückmeldungen (feedback.manage) + Archiv (archive.manage)
 require_once __DIR__ . '/inc/admin/avatar_tab.php';  // 9.6: Profilbilder moderieren (avatars.moderate)
+require_once __DIR__ . '/inc/admin/meld18_tab.php';   // 🔞 Meldungen (nur wirksame 18+-Moderation)
 require_once __DIR__ . '/inc/admin/adultpp_tab.php';   // 🔞 18++ (NUR die Besitzerin) und 📨 Team-Tickets (feedback.manage)
 require_once __DIR__ . '/inc/admin/gsantrag_tab.php';  // 🎮 Anträge: Gameserver und mehr Speicher (gameserver.approve / Besitzerin)
 require_once __DIR__ . '/inc/admin/legal_tab.php';   // 📜 Rechtstexte: Impressum + eigene Datenschutz-Abschnitte (system.manage / Besitzerin)
@@ -265,6 +266,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $perm_for += ROLES_ADMIN_ACTIONS;   // 🛡️ Rollen (inc/admin/roles_tab.php)
     $perm_for += array_fill_keys(VM_ADMIN_ACTIONS, can('voice.moderate') ? 'voice.moderate' : 'voice.admin');   // 🔇 eines der beiden Rechte genügt
     $perm_for += DEBUG_ADMIN_ACTIONS;   // 🐞 Debug: jede Aktion mit ihrem eigenen debug.*-Recht
+    $perm_for += GWF_ADMIN_ACTIONS;   // 🔞 Meldungen (inc/admin/meld18_tab.php; das Modul prüft adult_mod_ok + 2FA)
     $perm_for += PP_ADMIN_ACTIONS;   // 🔞 18++ / 📨 Team-Tickets (Besitzerin bzw. Ticket-Recht prüft das Modul, Ablehnung wird protokolliert)
     $perm_for += LEGAL_ADMIN_ACTIONS;   // 📜 Rechtstexte
     $perm_for += RZ_ADMIN_ACTIONS;   // 📜 Regel-Zentrale (inc/admin/regeln_tab.php; 🔞 prüft das Modul: rz18_guard)
@@ -327,6 +329,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $act = '__done';
         }
         if (isset($perm_for[$act]) && strpos($act, 'nx_') === 0) { $msg = admin_nexus_post($act, $_POST); $act = '__done'; }
+        if (isset(GWF_ADMIN_ACTIONS[$act])) { $msg = admin_gwf_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && strpos($act, 'ps_') === 0) { $msg = admin_poster_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && strpos($act, 'sv_') === 0) { $msg = admin_server_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && strpos($act, 'vip_') === 0) { $msg = admin_vip_post($act, $_POST); $act = '__done'; }
@@ -356,7 +359,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(MCP_ADMIN_ACTIONS[$act])) { $msg = admin_mcp_post($act, $_POST); $act = '__done'; }   // 🧠 MCP-Zugänge (RootAdmin-Prüfung in admin_mcp_post)
         if (isset(VG_ADMIN_ACTIONS[$act])) { $msg = admin_vg_post($act, $_POST); $act = '__done'; }   // 👥 VRChat-Gruppenkonto (Besitzerin/Step-up/Rechte prüft das Modul)
         if (isset(IDC_ADMIN_ACTIONS[$act])) { $msg = admin_idc_post($act, $_POST); $act = '__done'; }
-        if (isset(PP_ADMIN_ACTIONS[$act])) { $msg = admin_pp_post($act, $_POST); $act = '__done'; }   // 🔞 18++ / 📨 Team-Tickets   // 🪪 Ausweis-Prüfung (Besitzerin/Step-up prüft das Modul, Ablehnung wird protokolliert)
+        if (isset(PP_ADMIN_ACTIONS[$act])) { $msg = admin_pp_post($act, $_POST); $act = '__done'; }   // 🔞 18++ / 📨 Team-Tickets   // 🪪 Ausweis-Prüfung (Besitzerin/RootAdmin + 2FA prüft das Modul, Ablehnung wird protokolliert)
         if (isset($perm_for[$act]) && ext_module_for_action($act) !== null) { $msg = admin_ext_post($act, $_POST); $act = '__done'; }   // 9.6: Zusatzmodule
         if (isset(PLIM_ADMIN_ACTIONS[$act])) { $msg = admin_plim_post($act, $_POST); $act = '__done'; }   // 9.6: Panel-Grenzen je Rolle (Server-Bereich)
         if (isset(DOCS_ADMIN_ACTIONS[$act])) { $msg = admin_docs_post($act, $_POST); $act = '__done'; }   // 📝 Dokumente: Supporter-Speicher
@@ -1157,7 +1160,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + DST_ADMIN_TABS + BK_ADMIN_TABS + SYS_ADMIN_TABS + DNS_ADMIN_TABS + DEBUG_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + VM_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + MRG_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
+    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + DST_ADMIN_TABS + BK_ADMIN_TABS + SYS_ADMIN_TABS + DNS_ADMIN_TABS + DEBUG_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (gwf_tab_visible($me) ? GWF_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + VM_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GSA_ADMIN_TABS + MRG_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     if (mxa_is_rootadmin($me)) {   // 💬 GhostChat: nur RootAdmins/Besitzerin (Regel „A“ und Bestätigung prüft der Reiter selbst, gc_view)
@@ -1184,13 +1187,17 @@ if ($mode === 'panel') {
         if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['to'] ?? '')) { $where[] = 'ts <= :to'; $args[':to'] = $_GET['to'] . ' 23:59:59'; }
         return [$where ? ' WHERE ' . implode(' AND ', $where) : '', $args];
     };
-    if (isset($_GET['idc_img'])) {   // 🪪 Ausweis-Kopie: nur Besitzerin + Step-up + Einmal-Link, nur im Speicher entschlüsselt, no-store (inc/modules/idcheck.php)
+    if (isset($_GET['idc_img'])) {   // 🪪 Ausweis-Kopie: nur Besitzerin/RootAdmin + 2FA + Einmal-Link (alte Einwilligung: nur Besitzerin), nur im Speicher entschlüsselt, no-store (inc/modules/idcheck.php)
         [$ic, $ih, $ib] = idc_image_response($me, (string)$_GET['idc_img'], (string)($_GET['n'] ?? ''));
         http_response_code($ic); foreach ($ih as $hl) header($hl); echo $ib; exit;
     }
-    if (isset($_GET['vc_img'])) {   // 🎥 Einzelbilder der Video-Hilfe: gleiche Regeln (Besitzerin + Step-up + Einmal-Link, nur im Speicher), inc/modules/videocheck.php
+    if (isset($_GET['vc_img'])) {   // 🎥 Einzelbilder der Video-Hilfe: gleiche Regeln (Besitzerin/RootAdmin + 2FA + Einmal-Link, nur im Speicher), inc/modules/videocheck.php
         [$ic, $ih, $ib] = vc_image_response($me, (string)$_GET['vc_img'], (string)($_GET['n'] ?? ''));
         http_response_code($ic); foreach ($ih as $hl) header($hl); echo $ib; exit;
+    }
+    if ($tab === 'meld18' && isset($_GET['gwf_img'])) {   // 🔞 Bild eines gemeldeten Beitrags – nur wirksame 18+-Moderation mit 2FA, nur Ansicht, nichts zwischengespeichert
+        [$mc, $mh, $mb] = gwf_mod_image_response($me, (int)($_GET['r'] ?? 0), (string)$_GET['gwf_img']);
+        http_response_code($mc); foreach ($mh as $hl) header($hl); echo $mb; exit;
     }
     if ($tab === 'nx_comm' && isset($_GET['nx_img'])) {   // Vorschau für die Bild-Freigabe (nur Admins)
         try { $m18 = nc_mod18_session(); [$mime, $bin] = nc_media_get(['vrc_id' => 'web', '_mod' => true, '_nsfw' => $m18, '_mod18' => $m18], (string)$_GET['nx_img']); }
@@ -1285,7 +1292,7 @@ if ($mode === 'panel') {
             $st->execute([$detail_id, $detail['username']]);
             $detail_log = $st->fetchAll();
             $detail_sessions = sessions_list($detail_id);
-            $detail_ips = $db->prepare("SELECT ip, COUNT(*) AS n, MAX(ts) AS last FROM audit_log WHERE user_id = ? AND action = 'Login' GROUP BY ip ORDER BY last DESC LIMIT 10");
+            $detail_ips = $db->prepare("SELECT ip, COUNT(*) AS n, MAX(ts) AS last FROM audit_log WHERE user_id = ? AND action = 'Login' AND ip <> '' GROUP BY ip ORDER BY last DESC LIMIT 10");
             $detail_ips->execute([$detail_id]);
             $detail_ips = $detail_ips->fetchAll();
         }
@@ -2212,7 +2219,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                         <small class="muted">Signatur-Schlüssel: <?php echo setting('status_webhook_secret', '') !== '' ? '<code style="user-select:all">' . e(setting('status_webhook_secret', '')) . '</code>' : 'keiner'; ?> <label><input type="checkbox" name="status_webhook_secret" value="new"> neu erzeugen</label></small>
                         <label class="field" style="margin-top:6px">✉ Störungen auch per E-Mail an</label><input type="email" name="status_email" placeholder="du@beispiel.de" value="<?php echo e(setting('status_email', '')); ?>"></div>
                     <div><label class="field">Automatische Backups behalten</label><input type="number" name="backup_keep" min="1" max="60" value="<?php echo (int)setting('backup_keep', '7'); ?>"></div>
-                    <div><label class="field">Protokoll aufbewahren (Tage)</label><input type="number" name="audit_keep_days" min="30" max="3650" value="<?php echo (int)setting('audit_keep_days', '365'); ?>"></div>
+                    <div><label class="field">Protokoll aufbewahren (Tage)</label><input type="number" name="audit_keep_days" min="30" max="3650" value="<?php echo (int)setting('audit_keep_days', '365'); ?>">
+                        <small class="muted">IP-Adresse und Browser-Kennung im Protokoll werden nach 90 Tagen geleert. Das Audit-Log der Verwaltung wird nie gekürzt (Prüfsummen-Kette).</small></div>
                 </div>
                 <button class="btn btn-gold" style="margin-top: 12px;">Speichern</button>
                 <details style="margin-top: 12px;"><summary class="muted small">Echten Cron einrichten</summary>
@@ -2359,6 +2367,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_pma_view(); ?>
 <?php elseif ($tab === 'idcheck'): ?>
         <?php admin_idc_view($me); ?>
+<?php elseif ($tab === 'meld18'): ?>
+        <?php admin_gwf_view($me); ?>
 <?php elseif ($tab === 'pp18'): ?>
         <?php admin_pp_view($me); ?>
 <?php elseif ($tab === 'tickets'): ?>
