@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // GhostCommunity E5-B3 – Speicher und Schlüsselableitung in echten Browsern (Playwright). Aufruf:
 //   node tools/tests/gchat_store_browser.js [chromium|firefox|webkit] [Filter]
-// GCHAT_PROTO=<Pfad zu gchat-proto.js>, solange der Protokollkern noch nicht in assets/js liegt. PLAYWRIGHT_BROWSERS_PATH wie üblich.
+// GCHAT_PROTO=<Pfad> prüft gegen einen anderen Stand von gchat-proto.js. PLAYWRIGHT_BROWSERS_PATH wie üblich.
 // Die Testseite kommt von einem eigenen kleinen Server auf localhost mit strenger CSP (auch Trusted Types); nichts geht ins Netz.
 'use strict';
 const fs = require('fs');

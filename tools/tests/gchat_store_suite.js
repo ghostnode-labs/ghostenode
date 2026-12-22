@@ -707,6 +707,33 @@
         s.close();
     });
 
+    t('Sitzungen verwerfen: eks bleibt, „hello“ vorgemerkt bis gesendet, Ausgang kommt zurück; Mindestabstand', async () => {
+        const { u, s } = await fresh();
+        await s.setup({ dev: { eks: { a: [1, 2] } }, hello: [{ person: 'usr_z', device: 'zz' }] });
+        await s.tx(async x => {
+            x.put('peer', 'usr_b|d1', 1); x.put('peer', 'usr_b|d2', 1); x.put('peer', 'usr_c|d3', 1);
+            await x.outbox({ to: 'usr_b', device: 'd1', body: 'b' }); await x.outbox({ to: 'usr_c', device: 'd3', body: 'c' });
+        });
+        const names = async st => st.tx(async x => (await x.hellos()).map(h => h.person + '|' + h.device));
+        const r = await s.tx(x => x.dropSessions('usr_b'));
+        eq([r.peers, r.outbox.map(e => e.body)], [['usr_b|d1', 'usr_b|d2'], ['b']]);
+        eq([(await s.list('peer')).map(x => x.id), (await s.list('outbox')).map(x => x.value.body), await s.get('dev', 'self')], [['usr_c|d3'], ['c'], { eks: { a: [1, 2] } }]);
+        s.close();
+        const s2 = await open({ uid: u });
+        eq(await names(s2), ['usr_b|d1', 'usr_b|d2', 'usr_z|zz'], 'nach dem Neuladen noch vorgemerkt');
+        await code(() => s2.tx(async x => { x.helloDone('usr_b', 'd1'); await x.outbox({ to: 'usr_b', device: 'd1', body: 'x'.repeat(30001) }); }), 'long');
+        eq((await names(s2)).length, 3, 'nicht im Ausgang → bleibt vorgemerkt');
+        await s2.tx(async x => { x.helloDone('usr_b', 'd1'); await x.outbox({ to: 'usr_b', device: 'd1', body: 'hello' }); });
+        eq(await names(s2), ['usr_b|d2', 'usr_z|zz']);
+        eq([await s2.tx(x => x.hello('usr_b', 'd1', 6 * 3600000)), (await names(s2)).length], [false, 2], 'höchstens alle 6 Stunden');
+        eq([await s2.tx(x => x.hello('usr_b', 'd1')), (await names(s2)).length], [true, 3], 'ohne Abstand (Wieder-Annehmen)');
+        eq((await s2.tx(x => x.dropSessions())).peers, ['usr_c|d3'], 'alle');
+        eq([(await names(s2)).length, (await s2.list('outbox')).length], [4, 0]);
+        eq(await St.bodyHash('abc'), await C.sha256hex('abc'));
+        await code(() => St.bodyHash('x'.repeat(30001)), 'long');
+        s2.close();
+    });
+
     window.StoreSuite = {
         ok, eq, code, uid, raw,
         async run(filter) {

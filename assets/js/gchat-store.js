@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /*
  * GhostCommunity E5-B3 – Speicher des verschlüsselten Chats im Browser (IndexedDB), Schlüsselkasten, Ausgang und Eingang.
- * Eigene Umsetzung, ohne fremde Bibliothek. Vertrag: Kopf von gc-e2e-bridge.js. Vorher laden: gc-e2ecore.js.
+ * Eigene Umsetzung, ohne fremde Bibliothek. Vertrag: Kopf von gc-e2e-bridge.js. Vorher laden: gc-e2ecore.js, gchat-proto.js.
  *
  * Aufbau: EINE Datenbank „gchat“ mit zwei Ablagen.
  *   ctl  'current' = { acct, gen, at } (angemeldetes Konto, at = wann der Server die Kennung bestätigt hat),
@@ -29,12 +29,16 @@
  *       t.get(ablage, id) · t.has(ablage, id) · t.list(ablage, präfix?) → [{ id, at, value }] · t.put(ablage, id, wert, at?) · t.del(ablage, id)
  *       t.bumpTrust() · t.nextSeq() → Sendezähler · t.outbox({ to, device, body, … }) → id · t.inbox({ type, from, device, data }) → id
  *       t.seen(hash) → bool · t.markSeen(hash) · t.message(conv, { id, at, … }) · t.delMessage(conv, msg)
+ *       t.hello(person, gerät, abstandMs?) · t.hellos() → [{ person, device, at }] · t.helloDone(person, gerät)
+ *       t.dropSessions(person?) → { peers, outbox }   Sitzungen verwerfen („rueckgespult“, Wieder-Annehmen): merkt je Gerät ein „hello“ vor und
+ *           nimmt noch nicht Gesendetes aus dem Ausgang (sein Schlüssel kann schon benutzt sein): aus dem Verlauf NEU verschlüsseln.
+ *           'dev' samt eks bleibt unberührt. 'peer'-Einträge heißen deshalb „Person|Gerät“.
  *       ablage: [a-z]{1,20}. ids mit „Person|…“ beginnen lassen: Präfix „Person|“ liest dann nur diese Gruppe, andere Präfixe alles.
  *       Geänderte 'pin'-Einträge ändern „trust“ in derselben Transaktion von selbst: in 'pin' gehören nur Vertrauensdaten.
  *       Schlüssel aus store.keys nur in 'dev' und 'peer' und nur als { priv } ablegen (sonst gehen sie beim Umzug w → n verloren).
  *       In fn: kein Netz, kein store.tx, keine Module rufen; nach 60 s wird abgebrochen. Wirft fn oder fehlt ein await: nichts gespeichert.
  *   store.get/list wie oben, einzeln ohne Sperre · store.history(conv, limit?) · store.trust() · store.nextSeq()
- *   store.isSetUp() · store.setup({ dev, pins?, kv? }) (leert das Konto, neues Gerät) · store.instance() → Instanz-Kennung
+ *   store.isSetUp() · store.setup({ dev, pins?, kv?, hello? }) (leert das Konto, neues Gerät) · store.instance() → Instanz-Kennung
  *   store.exportKv() → { rc_read:…, al_… } · store.importBackup({ kv, pins }) (nur neue Namen) → { kv, pins } Anzahl
  *   store.dropDamaged(ablage) → Anzahl   nicht mehr lesbare Einträge entfernen (nur auf Wunsch der Person)
  *   store.module = { get, put, del, getKey, putKey, delKey }   → GnE2E.store
@@ -49,22 +53,28 @@
  *       Ohne Tor wird nichts zugestellt. Von selbst nur nach neuem Eingang, on() und setGate(): bei jedem Abruf deliver() rufen, sonst bleibt
  *       liegen, was einmal scheiterte. Tor/Handler länger als 60 s = gescheitert (kommt noch einmal, also doppelte Zustellung vertragen).
  *       Aus einem Handler nie auf deliver() warten.
+ *
+ * Empfang, je Nachricht EINE store.tx (nicht eine für den ganzen Abruf): GChatStore.bodyHash(body) (> 30 000 Zeichen: 'long' → bestätigen,
+ *   nicht lesen) → in der tx: t.seen(hash)? → GChatProto.receive mit frisch gelesenem dev und peer → t.put dev, peer · t.inbox bzw. t.message ·
+ *   t.markSeen(hash) → erst danach beim Server bestätigen. So ist der Klartext entweder ganz gespeichert oder die Nachricht noch da.
+ *
  *   store.onLock(fn(was)) · store.lock() · store.signOut() · store.wipe() · store.close()
  *       was = 'setup': das Konto ist noch offen, diese Instanz aber überholt → neu öffnen (ohne unlock).
  *
- * Fehler: GcError mit code 'locked' | 'quota' | 'storage' | 'damaged' | 'conflict' | 'keys' | 'unsupported' | 'args'; alle außer
- * 'args' haben retry = true (nie ist die Nachricht schuld – der Protokollkern darf sie deshalb nicht verwerfen).
+ * Fehler: GcError mit code 'locked' | 'quota' | 'storage' | 'damaged' | 'conflict' | 'keys' | 'unsupported' | 'long' | 'args'; alle außer
+ * 'long' und 'args' haben retry = true (nie ist die Nachricht schuld – der Protokollkern darf sie deshalb nicht verwerfen).
  */
 (function (root, factory) {
     'use strict';
     const node = typeof module === 'object' && module.exports;
-    const api = factory(root, node ? require('./gc-e2ecore.js') : root.GcE2ECore);
+    const api = factory(root, node ? require('./gc-e2ecore.js') : root.GcE2ECore, node ? require('./gchat-proto.js') : root.GChatProto);
     if (node) module.exports = api; else root.GChatStore = api;
-}(typeof self !== 'undefined' ? self : this, function (root, C) {
+}(typeof self !== 'undefined' ? self : this, function (root, C, P) {
     'use strict';
 
     const DB = 'gchat', DB_VERSION = 1, CHANNEL = 'gchat', OPEN_TIMEOUT_MS = 15000;
     const DAY_MS = 86400000, INBOX_MS = 30 * DAY_MS, SEEN_MS = 40 * DAY_MS, HISTORY_MAX = 500, HISTORY_SLACK = 50, NET_STOP = 3;
+    const BODY_MAX = 30000;   // Grenze des Briefkastens: längere Texte weder lesen noch vormerken (der Server nähme sie nie an)
     /** Zeitgrenze für alles, was unter einer Sperre auf fremden Code wartet: fn von tx, Senden, Tor, Handler */
     const WAIT_MS = 60000;
     const LOADED = Date.now();   // Seite geladen = die Kennung war spätestens jetzt vom Server bestätigt (bfcache: bleibt alt, das ist gewollt)
@@ -78,9 +88,10 @@
         conflict: 'Der Stand wurde gleichzeitig geändert. Bitte noch einmal versuchen.',
         keys: 'Die Schlüssel dieses Browsers lassen sich gerade nicht benutzen.',
         unsupported: C.TOO_OLD,
+        long: 'Die Nachricht ist zu lang.',
         args: 'Ungültiger Aufruf des Chat-Speichers.',
     };
-    function fail(code) { const e = new C.GcError(TEXT[code], code); e.retry = code !== 'args'; return e; }
+    function fail(code) { const e = new C.GcError(TEXT[code], code); e.retry = code !== 'args' && code !== 'long'; return e; }
     const ours = e => e instanceof C.GcError;
     function mapError(e) {
         if (ours(e)) return e;
@@ -444,6 +455,7 @@
                 },
                 async outbox(entry) {
                     if (!entry || typeof entry.to !== 'string' || typeof entry.device !== 'string' || typeof entry.body !== 'string') throw fail('args');
+                    if (entry.body.length > BODY_MAX) throw fail('long');
                     const id = pad(await t._count('out'), 16);
                     t.put('outbox', id, entry);
                     return id;
@@ -454,13 +466,33 @@
                     t.put('inbox', id, entry);
                     return id;
                 },
+                /** „hello“ vormerken → vorgemerkt? gapMs: nicht, wenn das letzte an dieses Gerät jünger ist (Neuaufbau kann der Server auslösen) */
+                async hello(person, device, gapMs) {
+                    const id = peerId(person, device), old = await t.get('hello', id), now = Date.now();
+                    if (old && (old.open || (gapMs && Math.abs(now - old.at) < gapMs))) return old.open;
+                    t.put('hello', id, { open: true, at: now });
+                    return true;
+                },
+                hellos: async () => (await t.list('hello')).filter(x => x.value.open).map(x => { const i = x.id.lastIndexOf('|'); return { person: x.id.slice(0, i), device: x.id.slice(i + 1), at: x.value.at }; }),
+                /** in derselben Änderung rufen, die das „hello“ in den Ausgang legt */
+                helloDone(person, device) { t.put('hello', peerId(person, device), { open: false, at: Date.now() }); },
+                async dropSessions(person) {
+                    const of = person === undefined ? '' : peerId(person, ''), peers = (await t.list('peer', of)).map(x => x.id), outbox = [];
+                    for (const id of peers) {
+                        t.del('peer', id);
+                        const i = id.lastIndexOf('|');
+                        if (i > 0) await t.hello(id.slice(0, i), id.slice(i + 1));
+                    }
+                    for (const x of await t.list('outbox')) if (!of || x.value.to + '|' === of) { outbox.push(x.value); t.del('outbox', x.id); }
+                    return { peers, outbox };
+                },
                 seen: hash => t.has('seen', hash),
                 markSeen(hash) { t.put('seen', hash, 1); },
                 message(conv, msg) { t.put('msg', msgId(conv, msg), msg, msg.at); },
                 delMessage(conv, msg) { t.del('msg', msgId(conv, msg)); },
             };
             // Vergessenes await: der Sitzungsstand wäre gespeichert, die Nachricht nicht → dann lieber nichts speichern
-            for (const n of ['get', 'list', 'has', '_count', 'outbox', 'inbox']) {
+            for (const n of ['get', 'list', 'has', '_count', 'outbox', 'inbox', 'hello', 'hellos', 'dropSessions']) {
                 const f = t[n];
                 t[n] = (...a) => { pending++; return f(...a).finally(() => { pending--; }); };
             }
@@ -499,6 +531,10 @@
         function msgId(conv, msg) {
             if (typeof conv !== 'string' || !conv || conv.includes('|') || !msg || !Number.isSafeInteger(msg.at) || msg.at < 0 || typeof msg.id !== 'string') throw fail('args');
             return conv + '|' + pad(msg.at, 15) + '|' + msg.id;
+        }
+        function peerId(person, device) {
+            if (typeof person !== 'string' || !person || person.includes('|') || typeof device !== 'string' || device.includes('|')) throw fail('args');
+            return person + '|' + device;
         }
         const tx = fn => lock('gchat:' + acct, () => change(fn));
 
@@ -540,10 +576,7 @@
         const keys = {
             get mode() { return mode; },
             gen: () => keyGuard(async () => {
-                if (mode === 'n') {
-                    const p = await xPair(false);
-                    return { pub: C.b64(new Uint8Array(await subtle().exportKey('raw', p.publicKey))), priv: p.privateKey };
-                }
+                if (mode === 'n') return P.webKeys.gen();
                 const k = await loadKek();
                 for (let left = 20; left; left--) {
                     const p = await xPair(true);
@@ -556,8 +589,7 @@
             }),
             dh: (priv, pub) => keyGuard(async () => {
                 const key = isKey(priv) ? priv : await unwrapX(priv, await loadKek(), false);
-                const peer = await subtle().importKey('raw', pub, X, false, []);
-                return new Uint8Array(await subtle().deriveBits({ name: 'X25519', public: peer }, key, 256));
+                return P.webKeys.dh(key, pub);
             }),
             adopt: privateKey => keyGuard(() => adoptKey(privateKey)),
             /** X25519-Schlüssel aus der Sicherung (PKCS#8, AES-GCM-umhüllt mit key, Verwendung 'unwrapKey') */
@@ -738,7 +770,8 @@
             /**
              * Gerät einrichten oder wiederherstellen: löscht in EINER Transaktion alles Bisherige des Kontos (außer dem Schlüsselkasten),
              * legt dev, die Vertrauensliste und die gesicherten Namen an. Andere Tabs müssen danach neu öffnen.
-             * @param {{dev:object, pins?:object, kv?:object}} data  pins/kv: { name: wert }
+             * @param {{dev:object, pins?:object, kv?:object, hello?:Array<{person:string, device:string}>}} data  pins/kv: { name: wert };
+             *        hello: an diese Geräte „hello“ vormerken (nach einer eingespielten Sicherung)
              */
             setup(data) {
                 const d = data || {};
@@ -746,6 +779,7 @@
                 return lock('gchat:' + acct, async () => {
                     const rows = [['dev', 'self', d.dev], ['meta', 'keybox', { mode }], ['meta', 'trust', { t: C.hex(C.random(16)) }], ['meta', 'instance', { id: C.hex(C.random(16)) }]];
                     for (const [n, v] of Object.entries(d.kv || {})) { if (!KV_BACKUP.test(n)) throw fail('args'); rows.push(['kv', name(n), v]); }
+                    for (const x of d.hello || []) rows.push(['hello', peerId(x.person, x.device), { open: true, at: Date.now() }]);
                     for (const [n, v] of Object.entries(d.pins || {})) rows.push(['pin', name(n), v]);
                     const sealed = await Promise.all(rows.map(([space, id, value]) => seal(space, id, value, Date.now())));
                     const next = stampNew(), kekAt = (await keyOf('meta', 'kek')).join('|');
@@ -834,5 +868,12 @@
         return store;
     }
 
-    return { open, wipe, destroy, persist, TEXT: Object.freeze(Object.assign({}, TEXT)), INBOX_DAYS: 30, HISTORY_MAX };
+    /** Prüfsumme eines empfangenen Textes für seen/markSeen; zu lange werden gar nicht erst gelesen */
+    async function bodyHash(body) {
+        if (typeof body !== 'string') throw fail('args');
+        if (body.length > BODY_MAX) throw fail('long');
+        return C.sha256hex(body);
+    }
+
+    return { open, wipe, destroy, persist, bodyHash, BODY_MAX, TEXT: Object.freeze(Object.assign({}, TEXT)), INBOX_DAYS: 30, HISTORY_MAX };
 }));
