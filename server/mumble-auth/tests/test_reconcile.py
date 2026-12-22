@@ -138,6 +138,7 @@ class ReconcileTest(unittest.TestCase):
         self.r.run(sample(), self.site)
         for cid in self.s.acl:
             self.assertFalse([a for a in self.s.acl[cid][0] if a.allow & core.P_LISTEN], cid)
+        self.c.restore({'1000042': ['gn_user'], '1000043': ['gn_user']})
         self.s.users = [user(1, 1000042), user(2, 1000043)]
         self.s.listening = {1: [2, 3], 2: [2]}
         self.assertEqual(self.r.sessions(), [2])                     # Gesperrte fliegen ohnehin

@@ -144,8 +144,14 @@ class Reconciler:
     def sessions(self, users=None):
         """Alle verbundenen Personen prüfen (gesperrt, Rechte weg, fremdes Programm, 18+-Kanal ohne gn_v18) → Liste gekickter Sitzungen."""
         kicked = []
-        for u in users if users is not None else self.s.get_users():
-            why = self.core.check_user(u, self.require)
+        if users is None:
+            users = self.s.get_users()
+            self.core.observe(users)
+            lost = self.core.unverifiable(users) if self.core.synced else ()
+        else:
+            lost = ()
+        for u in users:
+            why = self.core.check_user(u, self.require) or ('Bitte neu verbinden.' if u.userid in lost else None)
             if why:
                 try:
                     self.s.kick(u.session, why)

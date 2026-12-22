@@ -10,6 +10,8 @@ require_once __DIR__ . '/voice.php';
 
 const GV_STALE = 90;                    // Sekunden, die eine Meldung des Sprachdienstes gilt
 const GV_COMMAND_KEEP = 90 * 86400;     // Befehle (wie voice_audit)
+const GV_COMMAND_TTL = 60;              // nicht abgeholte Befehle verfallen (ein altes „trennen“ soll nicht Stunden später wirken)
+const GV_CONFIRM = 30;                  // ausgegebene Befehle ohne Bestätigung gelten dann als gescheitert
 const GV_LOCK_KEEP = 90 * 86400;        // abgelaufene Sperren
 
 function gv_db(): PDO { vo_schema(); return vo_db(); }
@@ -46,11 +48,19 @@ function gv_action(array $who, string $sub, array $in, array $user): array {
     throw new GidError('Unbekannte Aktion.');
 }
 
+/** Offene Befehle abschließen: nie abgeholt → „expired“, nie bestätigt → „failed“ (bei „sent“ ist done_at die Ausgabezeit) */
+function gv_commands_expire(?int $now = null): void {
+    $now = $now ?? time(); $db = gv_db();
+    $db->prepare("UPDATE voice_commands SET state = 'expired', done_at = ? WHERE state = 'new' AND created < ?")->execute([$now, $now - GV_COMMAND_TTL]);
+    $db->prepare("UPDATE voice_commands SET state = 'failed', result = 'no_confirm', done_at = ? WHERE state = 'sent' AND done_at < ?")->execute([$now, $now - GV_CONFIRM]);
+}
+
 /** Aufgabe „gccare“: veraltete Anwesenheit, alte Befehle, lange abgelaufene Sperren (until = 0 bleibt) */
 function gv_care(): int {
     $n = gv_presence_purge();
     $st = gv_db()->prepare('DELETE FROM voice_commands WHERE created < ?'); $st->execute([time() - GV_COMMAND_KEEP]);
     $n += $st->rowCount();
+    gv_commands_expire();   // auch wenn der Sprachdienst steht, bleibt nichts als „offen“ stehen
     $st = gv_db()->prepare('DELETE FROM voice_locks WHERE until > 0 AND until < ?'); $st->execute([time() - GV_LOCK_KEEP]);
     return $n + $st->rowCount();
 }
