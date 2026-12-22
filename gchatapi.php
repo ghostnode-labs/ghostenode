@@ -46,7 +46,7 @@ try {
     if ((string)$s['csrf'] === '' || !hash_equals((string)$s['csrf'], $given)) gca_err(403, 'Anfrage abgelehnt – bitte die Seite neu laden.', 'csrf');
     if ($a === 'logout') {   // nur die Sitzung dieser Adresse beenden (die Webseite bleibt angemeldet) – geht immer
         gct_session_delete((string)($_COOKIE[GCC_COOKIE] ?? ''));
-        header('Set-Cookie: ' . gct_cookie_header(''), false);
+        header('Set-Cookie: ' . gct_cookie_header('out'), false);   // Merker statt Löschen: neu hinein nur auf Klick
         gca_out(['ok' => true]);
     }
     if (!empty($user['must_change_pw']) && empty($user['preview'])) gca_err(403, 'Bitte zuerst dein Passwort ändern.', 'forbidden');
@@ -75,6 +75,7 @@ try {
         gca_out(gcc_backup_del(ch_db(), $uid, $vid !== '' ? $vid : 'gn_' . $uid, $in));
     }
     $acc = gcc_who($user, $s['fresh']);
+    if ($a === 'album_get' && nx_panic_on()) gca_err(503, 'Not-Aus: Bilder und Sprachnachrichten sind gerade gesperrt.', 'panic');   // wie blob_get
     if ($pack !== '' || in_array($a, GCC_ROOM_ACTS, true)) {   // verschlüsselte Räume und Alben (und die Kanal-Liste dazu): dieselbe Weiche wie community.php
         // ohne laufende VRChat-Verbindung wäre man hier eine andere Kennung als im Chat
         if (!$acc['_web']['linked']) gca_err(403, 'Melde dich auf der Webseite neu mit VRChat an (Dashboard → VRC Nexus).', 'need_vrc');

@@ -27,6 +27,8 @@ const GCT_BIND_TTL = 600;           // Zeit für Anmeldung + zweiten Faktor auf 
 const GCT_IDLE = 900;               // so lange ganz ohne Anfrage (Tab zu) → neu über die Hauptseite
 const GCT_MAX = 43200;              // spätestens nach 12 h neu über die Hauptseite
 const GCT_SEEN_STEP = 30;
+const GCT_TICKETS_PER_10MIN = 20;   // Einlass-Tickets je Konto
+const GCT_COOKIE_AGE = 2592000;    // so lange merkt sich der Browser, dass er angemeldet war (gültig bleibt die Sitzung höchstens GCT_MAX): ohne Klick kein neuer Einlass
 const GCT_ACTIVE_HEADER = 'HTTP_X_GN_ACTIVE';   // „die Person hat gerade etwas getan“ (B7); Abrufe im Hintergrund zählen nie
 /** Richtlinie der Chat-Seite: nur eigene Dateien, keine Inline-Skripte/-Stile, Trusted Types (einzige Policy: gn-scrypt für den Worker) */
 const GCT_CSP = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; connect-src 'self'; font-src 'self'; "
@@ -160,7 +162,7 @@ function gct_bind_cookie_header(string $raw): string {
     return GCT_BIND_COOKIE . '=' . ($raw === '' ? 'x; Max-Age=0' : $raw . '; Max-Age=' . GCT_BIND_TTL) . '; Path=/; Secure; HttpOnly; SameSite=Lax';
 }
 function gct_cookie_header(string $raw): string {
-    return GCC_COOKIE . '=' . ($raw === '' ? 'x; Max-Age=0' : $raw . '; Max-Age=' . GCT_MAX) . '; Path=/; Secure; HttpOnly; SameSite=Lax';
+    return GCC_COOKIE . '=' . ($raw === '' ? 'x; Max-Age=0' : $raw . '; Max-Age=' . GCT_COOKIE_AGE) . '; Path=/; Secure; HttpOnly; SameSite=Lax';
 }
 /** Zeitpunkt der letzten echten Anmeldung dieser Sitzung (Passwort/2FA/Passkey) – 0 = unbekannt */
 function gct_login_time(): int {
@@ -278,6 +280,27 @@ function gct_selftest_answer(string $nonce): string {
     require_once __DIR__ . '/../core/crypto.php';
     return 'gn-gchat ' . hash_hmac('sha256', 'gchat-selftest-v1|' . $nonce, crypto_key('csrf'));
 }
+/** Adressen eines Namens (IPv4 + IPv6); Tests: $GLOBALS['__gct_resolve'] */
+function gct_addresses(string $host): array {
+    if (isset($GLOBALS['__gct_resolve'])) return $GLOBALS['__gct_resolve']($host);
+    $ips = gethostbynamel($host) ?: [];
+    foreach ((function_exists('dns_get_record') ? @dns_get_record($host, DNS_AAAA) : []) ?: [] as $r) if (!empty($r['ipv6'])) $ips[] = (string)$r['ipv6'];
+    return array_values(array_unique($ips));
+}
+/** Adressen dieses Servers: Netzwerkkarten, die angesprochene Adresse und die der Hauptadresse der Webseite (Server hinter NAT/Vorschaltung) */
+function gct_own_addresses(): array {
+    $ips = gct_addresses((string)parse_url(gct_site_url(), PHP_URL_HOST));
+    if (!empty($_SERVER['SERVER_ADDR'])) $ips[] = (string)$_SERVER['SERVER_ADDR'];
+    foreach ((function_exists('net_get_interfaces') ? @net_get_interfaces() : []) ?: [] as $if)
+        foreach ($if['unicast'] ?? [] as $u) if (!empty($u['address']) && !preg_match('/^(127\.|::1$|fe80)/i', (string)$u['address'])) $ips[] = (string)$u['address'];
+    return array_values(array_unique($ips));
+}
+/** Zeigt die Chat-Adresse nur auf diesen Server? → [ja/nein, aufgelöste Adressen] */
+function gct_points_here(string $host): array {
+    $ips = gct_addresses($host);
+    $norm = fn(array $l) => array_map(fn($i) => bin2hex((string)@inet_pton($i)), $l);
+    return [$ips && !array_diff($norm($ips), $norm(gct_own_addresses())), $ips];
+}
 /** Abruf für den Selbsttest, Zertifikat immer geprüft → ['code', 'headers' (klein), 'body']; Tests: $GLOBALS['__gct_fetch'] */
 function gct_fetch(string $url): array {
     if (isset($GLOBALS['__gct_fetch'])) return $GLOBALS['__gct_fetch']($url);
@@ -285,7 +308,7 @@ function gct_fetch(string $url): array {
     if (!function_exists('curl_init')) return $none;
     $host = (string)parse_url($url, PHP_URL_HOST);
     foreach ([[], [CURLOPT_RESOLVE => [$host . ':443:127.0.0.1']]] as $extra) {   // zweiter Versuch: Server hinter NAT erreicht sich nur lokal
-        if ($extra && gethostbyname($host) === $host) break;   // ohne DNS-Eintrag nie „erreichbar“
+        if ($extra && !gct_points_here($host)[0]) break;   // nur wenn der Name auf diesen Server zeigt, zählt der lokale Weg
         $head = [];
         $ch = curl_init($url);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_FOLLOWLOCATION => false,
@@ -303,6 +326,8 @@ function gct_selftest(): array {
     $add = function (bool $ok, string $text) use (&$checks) { $checks[] = [$ok, $text]; return $ok; };
     if (!$add(gcc_host() !== '' && str_starts_with(gct_site_url(), 'https://'), 'Adresse der Webseite ist mit https eingetragen')) return [false, $checks];
     $base = gct_chat_url('');
+    [$here, $ips] = gct_points_here((string)preg_replace('/:\d+$/', '', gcc_host()));
+    $add($here, gcc_host() . ' → ' . ($ips ? implode(', ', $ips) : 'keine Adresse (DNS-Eintrag fehlt)') . ($ips && !$here ? ' – gehört nicht zu diesem Server' : ''));
     $nonce = bin2hex(random_bytes(16));
     $r = gct_fetch($base . 'gchat.php?selftest=' . $nonce);
     if (!$add($r['code'] === 200 && hash_equals(gct_selftest_answer($nonce), trim($r['body'])), gcc_host() . ' erreichbar (Zertifikat gültig) und zeigt auf diese Webseite')) return [false, $checks];
@@ -328,5 +353,5 @@ function gct_switch(?array $me, bool $on): string {
     }
     set_setting(GCC_SETTING, $on ? '1' : '0');
     audit('Browser-Chat ' . ($on ? 'an' : 'aus'), gcc_host(), 'security', $me);
-    return $on ? 'Browser-Chat ist jetzt an.' : 'Browser-Chat ist jetzt aus.';
+    return $on ? 'Browser-Chat ist jetzt an (' . $checks[1][1] . ').' : 'Browser-Chat ist jetzt aus.';
 }

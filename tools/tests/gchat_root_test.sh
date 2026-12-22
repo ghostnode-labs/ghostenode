@@ -40,9 +40,11 @@ GCH_ENV=$CONF_DIR/gchat.env
 OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
 die() { echo "DIE $*" >> "$OUT"; exit 1; }
+runuser() { echo "runuser $*" >> "$LOG"; }
 chown() { :; }; svc() { echo "svc $*" >> "$LOG"; }
 NGINX_OK=1; nginx() { echo "nginx $*" >> "$LOG"; [ "$NGINX_OK" = 1 ]; }
-certbot() { echo "certbot $*" >> "$LOG"; [ "${CERT_OK:-0}" = 1 ] || return 1; local h=${*: -1}; mkdir -p "$GCH_LE_LIVE/$h"; echo x > "$GCH_LE_LIVE/$h/fullchain.pem"; echo x > "$GCH_LE_LIVE/$h/privkey.pem"; }
+certbot() { echo "certbot $*" >> "$LOG"; [ "$1" != delete ] || return 0; [ "${CERT_OK:-0}" = 1 ] || return 1; local h=${*: -1}; mkdir -p "$GCH_LE_LIVE/$h"; echo x > "$GCH_LE_LIVE/$h/fullchain.pem"; echo x > "$GCH_LE_LIVE/$h/privkey.pem"; }
+gch_web_switch_off() { echo "switch-off" >> "$LOG"; }
 DNS=0; dns_ok() { [ "$DNS" = 1 ]; }; public_ip() { echo 203.0.113.7; }
 php_ver() { echo 8.3; }; nginx_h2_listen() { :; }; nginx_h2_on() { :; }
 curl() { echo "curl $*" >> "$LOG"; case "$*" in *index.php) printf 404 ;; *gchatapi.php) printf 405 ;; *) printf 503 ;; esac; }
@@ -72,7 +74,7 @@ cmp -s "$T/soll" "$T/ist"; t $(( $? == 0 )) "Freigabeliste = inc/data/gchat-file
 has "$NG" 'location / \{ return 404; \}' && ! has "$NG" 'proxy_pass' && ! has "$NG" 'try_files' && ! has "$NG" '^ *root [^$]*web' && ! has "$NG" 'location (~|\^~)'; t $(( $? == 0 )) "sonst 404: keine Muster, kein Proxy, kein Apache, keine Ordnerfreigabe"
 is "$(grep -c 'access_log off;' "$NG")" "2" "kein Zugriffsprotokoll (80 + 443)"
 ! grep -v crit "$NG" | grep -q 'error_log'; t $(( $? == 0 )) "Fehlerprotokoll nur crit"
-! has "$NG" 'return 301 .*\$request_uri'; t $(( $? == 0 )) "Weiterleitung auf https ohne Query"
+! grep -qE '\$(request_)?uri\b' "$NG" && has "$NG" 'return 301 https://dm\.example\.org/gchat\.php;'; t $(( $? == 0 )) "Weiterleitung auf https: festes Ziel, nie \$uri oder \$request_uri"
 is "$(grep -c 'fastcgi_pass unix:' "$NG")" "3" "PHP nur über die drei Skripte"
 has "$NG" "fastcgi_param SCRIPT_FILENAME $WEB_DIR/gchatapi\.php;" && has "$NG" 'client_max_body_size 20m;' && has "$NG" 'fastcgi_param HTTPS on;'; t $(( $? == 0 )) "fester SCRIPT_FILENAME, Uploads nur an der Schnittstelle"
 cp "$NG" "$T/ng.good"; ( gch_update ) >/dev/null 2>&1; cmp -s "$NG" "$T/ng.good" && is "$(grep -c GN_GCHAT_HOST "$GCH_POOL")" "1" "update wiederholbar"
@@ -92,9 +94,31 @@ is "$(ARGS=(--host=Chat.Example.org); gch_host)" "chat.example.org" "--host="
 ( ARGS=(quatsch); cmd_gchat ) >/dev/null 2>&1; t $(( $? != 0 )) "unbekannter Unterbefehl"
 ( ARGS=(status --x); cmd_gchat ) >/dev/null 2>&1; t $(( $? != 0 )) "unbekannte Option"
 cp "$NG" "$T/ng.live"
+# leerer Host bricht ab, gchat.env bleibt
+cp "$GCH_ENV" "$T/env.before"
+for a in einrichten entfernen status update; do ( ARGS=("$a" --host=); cmd_gchat ) >/dev/null 2>&1; [ $? != 0 ] && cmp -s "$GCH_ENV" "$T/env.before" && [ -e "$NG" ]; t $(( $? == 0 )) "--host= leer: $a bricht ab, nichts geändert"; done
+( gch_env_write '' 1 ) >/dev/null 2>&1; [ $? != 0 ] && cmp -s "$GCH_ENV" "$T/env.before"; t $(( $? == 0 )) "leere Adresse wird nie gespeichert"
+# Kollision mit einem anderen nginx-Block
+printf 'server {\n  listen 443 ssl;\n  server_name www.shop.example\n      Chat.Example.org;\n}\n# server_name frei.example.org;\n' > "$GCH_NGINX_DIR/sites-enabled/anderer.conf"
+: > "$OUT"; ( ARGS=(einrichten --host=chat.example.org); cmd_gchat ) >/dev/null 2>&1; [ $? != 0 ] && has "$OUT" 'wird schon von .*anderer\.conf bedient' && cmp -s "$GCH_ENV" "$T/env.before" && cmp -s "$NG" "$T/ng.live"; t $(( $? == 0 )) "--host eines anderen Blocks abgelehnt, nichts geändert"
+! gch_collision frei.example.org >/dev/null && ! gch_collision dm.example.org >/dev/null && ! gch_collision example.org >/dev/null; t $(( $? == 0 )) "Kommentare und der eigene Block zählen nicht"
+rm -f "$GCH_NGINX_DIR/sites-enabled/anderer.conf"
+# entfernen: eigenes Zertifikat gezielt
+mkcert() { openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=x -addext "subjectAltName=$1" -keyout "$GCH_LE_LIVE/dm.example.org/privkey.pem" -out "$GCH_LE_LIVE/dm.example.org/fullchain.pem" >/dev/null 2>&1; }
+GCH_APACHE_DIR=$T/apache; mkdir -p "$GCH_APACHE_DIR"
+if command -v openssl >/dev/null 2>&1; then
+    mkcert 'DNS:dm.example.org,DNS:example.org'; : > "$LOG"; : > "$OUT"; gch_cert_remove dm.example.org
+    ! has "$LOG" '^certbot delete' && has "$OUT" 'WARN Zertifikat für dm\.example\.org bleibt'; t $(( $? == 0 )) "geteiltes Zertifikat: nie löschen, Hinweis"
+    mkcert 'DNS:dm.example.org'; echo "ssl_certificate $GCH_LE_LIVE/live/dm.example.org/fullchain.pem;" > "$GCH_NGINX_DIR/sites-enabled/x.conf"; : > "$LOG"; gch_cert_remove dm.example.org
+    ! has "$LOG" '^certbot delete'; t $(( $? == 0 )) "von einem anderen Block benutzt: bleibt"
+    rm -f "$GCH_NGINX_DIR/sites-enabled/x.conf"
+fi
+: > "$LOG"; : > "$OUT"
 ( ARGS=(entfernen); cmd_gchat ) >/dev/null 2>&1; is "$?" "0" "entfernen"
+has "$LOG" '^switch-off$'; t $(( $? == 0 )) "entfernen schaltet den Schalter aus"
+command -v openssl >/dev/null 2>&1 && { has "$LOG" '^certbot delete --non-interactive --cert-name dm\.example\.org$'; t $(( $? == 0 )) "eigenes Zertifikat gezielt gelöscht"; }
 [ ! -e "$NG" ] && [ ! -e "$GCH_NGINX_DIR/sites-enabled/ghostnode-gchat.conf" ] && ! has "$GCH_POOL" 'GN_GCHAT_HOST' && ! has "$CONF_DIR/web.env" 'GN_GCHAT_HOST'; t $(( $? == 0 )) "entfernen: vhost und Werte der Webseite weg"
-: > "$OUT"; : > "$LOG"; gch_auto; [ ! -e "$NG" ] && [ ! -s "$LOG" ]; t $(( $? == 0 )) "abgewählt bleibt beim update abgewählt"
+: > "$OUT"; : > "$LOG"; gch_auto; [ ! -e "$NG" ] && ! grep -v '^$' "$LOG" | grep -q .; t $(( $? == 0 )) "abgewählt bleibt beim update abgewählt"
 ( ARGS=(einrichten); cmd_gchat ) >/dev/null 2>&1; [ -e "$NG" ] && [ "$(gch_val GCHAT_AUS)" = 0 ]; t $(( $? == 0 )) "einrichten holt es zurück"
 
 # ---- 3. Einbindung
@@ -135,10 +159,12 @@ EOS
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=dm.example.org -addext 'subjectAltName=DNS:dm.example.org' \
         -keyout "$GCH_LE_LIVE/dm.example.org/privkey.pem" -out "$GCH_LE_LIVE/dm.example.org/fullchain.pem" >/dev/null 2>&1
     mkdir -p "$T/ngx/tmp" "$T/ngx/logs"; cp /etc/nginx/fastcgi_params "$T/ngx/"
+    HP=$(node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
+    awk '/^server \{/ {n++} n == 1' "$T/ng.live" | sed -e "s/listen 80;/listen 127.0.0.1:$HP;/" -e '/listen \[::\]/d' -e "s#/var/log/nginx/#$T/ngx/logs/#" > "$T/ngx/http.conf"
     awk '/^server \{/ {n++} n == 2' "$T/ng.live" | sed -e "s/listen 443 ssl;/listen 127.0.0.1:$P ssl;/" -e '/listen \[::\]/d' -e "s#/var/log/nginx/#$T/ngx/logs/#" > "$T/ngx/site.conf"
     { echo "daemon off; pid $T/ngx/pid; error_log $T/ngx/logs/main.log crit;"; [ "$(id -u)" = 0 ] && echo "user root;"
       echo "events {}"; echo "http { include /etc/nginx/mime.types; client_body_temp_path $T/ngx/tmp; fastcgi_temp_path $T/ngx/tmp; proxy_temp_path $T/ngx/tmp; uwsgi_temp_path $T/ngx/tmp; scgi_temp_path $T/ngx/tmp;"
-      echo "include $T/ngx/site.conf; }"; } > "$T/ngx/nginx.conf"
+      echo "include $T/ngx/http.conf; include $T/ngx/site.conf; }"; } > "$T/ngx/nginx.conf"
     "$NGBIN" -p "$T/ngx/" -c "$T/ngx/nginx.conf" > "$T/ngx/start.log" 2>&1 & NG_PID=$!
     for _ in $(seq 1 50); do (exec 3<>"/dev/tcp/127.0.0.1/$P") 2>/dev/null && break; command sleep 0.1; done
     g() { command curl --noproxy '*' -s --path-as-is --cacert "$GCH_LE_LIVE/dm.example.org/fullchain.pem" --resolve "dm.example.org:$P:127.0.0.1" -D "$T/h" -o "$T/b" -w '%{http_code}' "$@"; }
@@ -158,6 +184,11 @@ EOS
     done
     is "$bad" "" "nginx: alles andere 404"
     is "$(g "$u/admin.php")" "404" "nginx: admin.php ausdrücklich 404"
+    for p in '/%0d%0aSet-Cookie:%20boese=1' '/a%0d%0aLocation:%20https://boese.example' '/x?y=%0d%0aSet-Cookie:%20boese=1' '/gchat.php%0d%0aX-Boese:%201'; do
+        command curl --noproxy '*' -s --path-as-is -D "$T/h" -o "$T/b" -H 'Host: dm.example.org' "http://127.0.0.1:$HP$p"
+        has "$T/h" '^HTTP/1\.1 301' && has "$T/h" '^Location: https://dm\.example\.org/gchat\.php.?$' && ! grep -qiE '^(Set-Cookie|X-Boese)' "$T/h" && [ "$(grep -ci '^Location' "$T/h")" = 1 ]
+        t $(( $? == 0 )) "nginx Port 80: keine eingeschleusten Kopfzeilen ($p)"
+    done
     g "$u/gchat-einlass.php?t=TICKET123" >/dev/null; ! grep -rq 'TICKET123' "$T/ngx/logs"; t $(( $? == 0 )) "nginx: Ticket steht in keinem Protokoll"
     kill "$NG_PID" "$FC_PID" 2>/dev/null; wait "$NG_PID" "$FC_PID" 2>/dev/null; NG_PID=''; FC_PID=''
 else

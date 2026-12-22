@@ -45,6 +45,8 @@ if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'POST') {
         . '<button type="submit">Weiter zum Chat</button></form></main></body></html>';
     exit;
 }
+require_once __DIR__ . '/inc/modules/nexuschat_core.php';
+if (ch_over(ch_db(), 'gate', (string)(int)$me['id'], GCT_TICKETS_PER_10MIN, 600)) { header('Retry-After: 600'); render_notice_page(429, '⏳', 'Chat', 'Zu viele Anläufe – bitte ein paar Minuten warten.'); exit; }
 try { $tok = gct_ticket_issue($me, $bind); }
 catch (Throwable $e) { error_log('gchat-gate: ' . get_class($e)); render_notice_page(503, '⚠️', 'Chat', gct_reason_text('fehler')); exit; }
 if (session_status() === PHP_SESSION_ACTIVE) session_write_close();

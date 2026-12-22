@@ -48,7 +48,7 @@ file_put_contents($tmp . '/router.php', '<?php define("DATA_DIR", ' . var_export
     . ' if (strpos($p, "/__") === 0) { require $root . "/inc/core/pages.php"; require_once $root . "/inc/core/security.php"; auth_session();'
     . '   if ($p === "/__login") { auth_finish_login(user_load((int)$_GET["u"]), false, "", explode(",", $_GET["f"] ?? "password")); if (!empty($_GET["no2fa"])) $_SESSION["auth"]["no2fa"] = true; }'
     . '   if ($p === "/__logout") auth_logout(); if ($p === "/__preview") $_SESSION["auth"]["preview"] = (int)$_GET["r"]; echo "ok"; exit; }'
-    . ' if (!in_array($p, ["/gchat.php", "/gchat-gate.php", "/gchat-einlass.php", "/gchatapi.php", "/datenschutz.php"], true)) { http_response_code(404); exit; } require $root . $p;');
+    . ' if (!in_array($p, ["/gchat.php", "/gchat-gate.php", "/gchat-einlass.php", "/gchatapi.php", "/datenschutz.php", "/me.php"], true)) { http_response_code(404); exit; } require $root . $p;');
 $PORT = $free();
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $PORT, $tmp . '/router.php'], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null,
     getenv() + ['PHP_CLI_SERVER_WORKERS' => '4', 'GN_GCHAT_HOST' => 'dm.test']);
@@ -80,7 +80,9 @@ function loc(array $r): string { $u = (string)($r[1]['location'] ?? ''); return 
 function login(array &$jar, int $uid, string $factors = 'password', bool $no2fa = false): void { req($jar, 'site.test', '/__login?u=' . $uid . '&f=' . $factors . ($no2fa ? '&no2fa=1' : '')); }
 /** Chat öffnen wie ein Browser: gchat → gate → einlass. → ['gate' => …, 'einlass' => …, 'ticket' => Pfad] */
 function enter(array &$jar, bool $redeem = true): array {
+    ch_db()->exec("DELETE FROM chat_wait_rate WHERE k LIKE 'gcc600|%'");   // Einlass-Bremse: eigene Prüfung unten
     $a = req($jar, 'dm.test', '/gchat.php');
+    if (str_contains($a[2], 'id="gch-ask"')) $a = req($jar, 'dm.test', '/gchat.php?weiter=1');   // schon einmal angemeldet gewesen: Klick
     $g = req($jar, 'site.test', go($a), ['h' => ['Sec-Fetch-Site' => 'same-site']]);
     $out = ['start' => $a, 'gate' => $g, 'ticket' => loc($g)];
     if ($redeem && str_starts_with(loc($g), '/gchat-einlass.php')) $out['einlass'] = req($jar, 'dm.test', loc($g));
@@ -162,8 +164,10 @@ try {
     login($ann, $U['ann']); enter($ann); $tok = csrf($ann); t(api($ann, 'state', $tok)['_code'] === 200, 'neu eingelassen');
     user_bump_sessions($U['ann']); t(api($ann, 'state', $tok)['_code'] === 401, 'Passwortwechsel / überall abmelden beendet hier');
     login($ann, $U['ann']); enter($ann); $tok = csrf($ann);
-    $r = api($ann, 'logout', $tok); t($r['_code'] === 200 && !isset($ann['dm.test'][GCC_COOKIE]) && api($ann, 'state', $tok)['_code'] === 401, 'logout: nur die Sitzung hier');
-    $r = req($ann, 'dm.test', '/gchat.php'); t(go($r) !== '' && (int)$q('SELECT COUNT(*) FROM user_sessions WHERE user_id = ?', [$U['ann']]) === 1, 'die Webseite bleibt angemeldet');
+    $r = api($ann, 'logout', $tok); t($r['_code'] === 200 && ($ann['dm.test'][GCC_COOKIE] ?? '') === 'out' && api($ann, 'state', $tok)['_code'] === 401, 'logout: nur die Sitzung hier');
+    $r = req($ann, 'dm.test', '/gchat.php');
+    t($r[0] === 200 && go($r) === '' && str_contains($r[2], 'id="gch-ask" href="gchat.php?weiter=1"') && !str_contains($r[2], 'gchat-gate.php'), 'nach Abmelden/Ablauf: nie von selbst zur Hauptseite, nur auf Klick');
+    $r = req($ann, 'dm.test', '/gchat.php?weiter=1'); t(go($r) !== '' && (int)$q('SELECT COUNT(*) FROM user_sessions WHERE user_id = ?', [$U['ann']]) === 1, 'die Webseite bleibt angemeldet');
 
     // ---------- Konto: deaktiviert, Bann, Recht, Community-Sperre ----------
     enter($ann); $tok = csrf($ann);
@@ -240,22 +244,26 @@ function page(url, start) {
     const u = new URL(url), seen = { replaced: null, hash: u.hash };
     const location = { get hash() { return seen.hash; }, pathname: u.pathname, search: u.search, replace: x => { seen.replaced = x; } };
     const history = { replaceState: (a, b, to) => { seen.hash = new URL(to, u).hash; seen.url = to; } };
-    new Function('window', 'document', 'location', 'history', 'Date', src)({ sessionStorage: store }, { getElementById: () => start ? { href: 'https://site.test/gchat-gate.php?b=x' } : null }, location, history, { now: () => now });
+    new Function('window', 'document', 'location', 'history', 'Date', src)({ sessionStorage: store }, { getElementById: id => id === (start === 'ask' ? 'gch-ask' : start ? 'gch-go' : '') ? { href: 'https://site.test/gchat-gate.php?b=x' } : null }, location, history, { now: () => now });
     return seen;
 }
 const a = page('https://dm.test/gchat.php#k=ABCDEFGH234567', true);
 out.push(a.replaced === 'https://site.test/gchat-gate.php?b=x' && a.hash === '' && data.size === 1);
 const b = page('https://dm.test/gchat.php?neu=1', false);
 out.push(b.hash === '#k=ABCDEFGH234567' && data.size === 0);
-page('https://dm.test/gchat.php#k=ABC', true); now += 300001;
+page('https://dm.test/gchat.php#k=ABC', true); now += 180001;
 out.push(page('https://dm.test/gchat.php', false).hash === '' && data.size === 0);
 page('https://dm.test/gchat.php#<img>', true);
 out.push(data.size === 0 && page('https://dm.test/gchat.php', false).hash === '');
+const c = page('https://dm.test/gchat.php#k=KLICK', 'ask');
+out.push(c.replaced === null && c.hash === '' && data.size === 1);
+const d = page('https://dm.test/gchat.php?weiter=1', true), e = page('https://dm.test/gchat.php?weiter=1', false);
+out.push(d.replaced !== null && e.hash === '#k=KLICK' && e.url === '/gchat.php#k=KLICK');
 console.log(out.join(','));
 JS;
         file_put_contents($tmp . '/frag.js', $js);
         $res = trim((string)shell_exec('node ' . escapeshellarg($tmp . '/frag.js') . ' ' . escapeshellarg($root . '/assets/js/gchat-start.js') . ' 2>&1'));
-        t($res === 'true,true,true,true', 'Start-Skript: Code gemerkt, nie weitergegeben, nach der Anmeldung wieder da, nach 5 Minuten weg, nur Code-Form: ' . $res);
+        t($res === 'true,true,true,true,true,true', 'Start-Skript: Code gemerkt, nie weitergegeben, nach 3 Minuten weg, nur Code-Form; nach 401 erst auf Klick, „?weiter=1“ verschwindet: ' . $res);
     }
 
     // ---------- Selbsttest und Schalter ----------
@@ -268,6 +276,8 @@ JS;
         return ['code' => 404, 'headers' => [], 'body' => ''];
     };
     $me = user_load($boss);
+    $dns = ['site.test' => ['192.0.2.10'], 'dm.test' => ['192.0.2.10']];
+    $GLOBALS['__gct_resolve'] = function (string $h) use (&$dns) { return $dns[$h] ?? []; };
     $GLOBALS['__gct_fetch'] = fn(string $u) => ['code' => 0, 'headers' => [], 'body' => ''];
     $err = ''; try { gct_switch($me, true); } catch (InvalidArgumentException $ex) { $err = $ex->getMessage(); }
     t($err !== '' && !gcc_enabled(), 'nicht erreichbar → bleibt aus');
@@ -277,15 +287,31 @@ JS;
     $GLOBALS['__gct_fetch'] = $good;
     $err = ''; try { gct_switch(['preview' => ['role' => 1]] + $me, true); } catch (InvalidArgumentException $ex) { $err = $ex->getMessage(); }
     t($err !== '' && !gcc_enabled(), '„Ansicht als Rolle“ schaltet nicht');
-    gct_switch($me, true); t(gcc_enabled(), 'Selbsttest gut → an');
+    $dns['dm.test'] = ['198.51.100.7'];
+    $err = ''; try { gct_switch($me, true); } catch (InvalidArgumentException $ex) { $err = $ex->getMessage(); }
+    t(str_contains($err, '198.51.100.7') && str_contains($err, 'gehört nicht zu diesem Server') && !gcc_enabled(), 'DNS zeigt woanders hin → gemeldet, bleibt aus');
+    $dns['dm.test'] = [];
+    $err = ''; try { gct_switch($me, true); } catch (InvalidArgumentException $ex) { $err = $ex->getMessage(); }
+    t(str_contains($err, 'DNS-Eintrag fehlt') && !gcc_enabled(), 'ohne DNS-Eintrag → gemeldet');
+    $dns['dm.test'] = ['192.0.2.10'];
+    t(str_contains(gct_switch($me, true), 'dm.test → 192.0.2.10') && gcc_enabled(), 'Selbsttest gut → an, nennt die Adresse');
     gct_switch($me, false); t(!gcc_enabled(), 'aus geht immer');
     $menu = function (): array { require_once dirname(__DIR__, 2) . '/inc/modules/community.php'; foreach (gc_menu()['austausch'][2] as $e) if ($e[0] === 'chat') return $e; return []; };
     t($menu()[4] === 'soon', 'Menü: aus → nur Platzhalter');
     set_setting(GCC_SETTING, '1'); t($menu()[3] === 'https://dm.test/gchat.php' && $menu()[4] === 'reuse', 'Menü: an → Verweis auf die Chat-Adresse');
 
+    // ---------- Einlass-Bremse ----------
+    set_setting(GCC_SETTING, '1'); set_setting('site_url', 'http://site.test');
+    $br = []; login($br, $U['bob']); $codes = [];
+    ch_db()->exec("DELETE FROM chat_wait_rate WHERE k LIKE 'gcc600|%'");
+    while (time() % 600 > 540) sleep(1);
+    for ($i = 0; $i <= GCT_TICKETS_PER_10MIN; $i++) { $x = req($br, 'site.test', '/gchat-gate.php?b=' . str_repeat('a', 43), ['h' => ['Sec-Fetch-Site' => 'same-site']]); $codes[] = $x[0]; }
+    t(array_count_values($codes) === [303 => 20, 429 => 1], 'höchstens 20 Tickets je Konto in 10 Minuten ' . json_encode(array_count_values($codes)));
+    set_setting(GCC_SETTING, '0');
+
     // ---------- Datenschutz und Export ----------
     set_setting('site_url', 'http://site.test');
-    $anon = []; $on = req($anon, 'site.test', '/datenschutz.php');
+    set_setting(GCC_SETTING, '1'); $anon = []; $on = req($anon, 'site.test', '/datenschutz.php');
     t($on[0] === 200 && str_contains($on[2], 'id="browser-chat"') && str_contains($on[2], 'höchstens ' . CH_WEB_DEVICES . ' Browser'), 'Datenschutz: eingeschaltet → Abschnitt mit Fristen aus dem Code');
     set_setting(GCC_SETTING, '0'); $off = req($anon, 'site.test', '/datenschutz.php');
     t($off[0] === 200 && !str_contains($off[2], 'browser-chat') && !str_contains($off[2], 'dm.test'), 'Datenschutz: aus → nichts davon');
@@ -299,6 +325,28 @@ JS;
     t(count($x['devices'] ?? []) === 1 && ($x['backups'][0]['data'] ?? '') === 'R0NCMQ==' && count($x['removed_devices'] ?? []) === 1 && count($x['pairings'] ?? []) === 1 && count($x['attachments'] ?? []) === 1, 'Export: Geräte, Sicherung (Chiffretext), Vermerke, Kopplungen, Anhänge');
     t(!str_contains(json_encode($x), $V['bob']), 'Export: keine fremden Kennungen');
     t(!isset(me_export(user_load($U['bob']))['browser_chat']['backups'][0]), 'Export: nur das eigene Konto');
+    // ---------- Löschen auf der Hauptseite, unabhängig vom Schalter ----------
+    $stored = req($anon, 'site.test', '/datenschutz.php');
+    t(!gcc_enabled() && str_contains($stored[2], 'id="browser-chat"') && str_contains($stored[2], 'gerade abgeschaltet') && str_contains($stored[2], 'Kennung der Webseiten-Sitzung') && str_contains($stored[2], 'Blockierliste')
+        && str_contains($stored[2], '14 Tage') && str_contains($stored[2], 'Encrypted browser chat'), 'Datenschutz: aus, aber Daten gespeichert → Abschnitt bleibt (mit englischem Satz)');
+    $appDev = bin2hex(random_bytes(8));
+    $cdb->prepare("INSERT INTO chat_devices (device_id, vrc_id, ik_dh, ik_sig, spk_pub, spk_sig, created, last_seen, gn_uid, kind) VALUES (?, ?, 'x', 'y', 'p', 's', ?, ?, ?, '')")->execute([$appDev, $V['ann'], time(), time(), $U['ann']]);
+    $mine = []; login($mine, $U['ann']); $page = req($mine, 'site.test', '/me.php?tab=privacy');
+    t($page[0] === 200 && str_contains($page[2], 'Chat-Sicherungen und Geräte löschen') && str_contains($page[2], '1 Browser-Gerät(e), 1 verschlüsselte'), 'Knopf da, wenn Daten da sind (auch abgeschaltet)');
+    $csrfMain = preg_match('/name="_csrf" value="([^"]+)"/', $page[2], $m) ? $m[1] : '';
+    $post = ['tab' => 'privacy', 'action' => 'priv', 'do' => 'gchat_erase', 'confirm' => '1'];
+    $left = fn() => [count(array_filter(gcc_web_data($U['ann']))), (int)ch_db()->query("SELECT COUNT(*) FROM chat_devices WHERE device_id = '$appDev'")->fetchColumn()];
+    req($mine, 'site.test', '/me.php', ['post' => http_build_query($post), 'h' => ['Origin' => 'http://site.test']]);
+    t($left() === [2, 1], 'ohne CSRF-Schlüssel wird nichts gelöscht');
+    req($mine, 'site.test', '/me.php', ['post' => http_build_query(['_csrf' => $csrfMain, 'confirm' => '0'] + $post), 'h' => ['Origin' => 'http://site.test']]);
+    t($left() === [2, 1], 'ohne Bestätigung wird nichts gelöscht');
+    req($mine, 'site.test', '/me.php', ['post' => http_build_query(['_csrf' => $csrfMain] + $post), 'h' => ['Origin' => 'http://site.test']]);
+    t($left() === [0, 1], 'gelöscht: Browser-Geräte und Sicherungen; das App-Gerät bleibt');
+    $st = $db->prepare("SELECT detail FROM audit_log WHERE user_id = ? AND action = 'Datenschutz' ORDER BY id DESC LIMIT 1"); $st->execute([$U['ann']]); $detail = (string)$st->fetchColumn(); $st->closeCursor();
+    t($detail === 'Chat-Sicherungen und Browser-Geräte gelöscht (1 Geräte, 1 Sicherungen)', 'Audit ohne Inhalte: ' . $detail);
+    t(!str_contains(req($mine, 'site.test', '/me.php?tab=privacy')[2], 'Chat-Sicherungen und Geräte löschen'), 'danach kein Knopf mehr');
+    $gone = req($anon, 'site.test', '/datenschutz.php'); t(!str_contains($gone[2], 'browser-chat'), 'Datenschutz: aus und nichts gespeichert → Abschnitt weg');
+
     $log = (string)@file_get_contents($tmp . '/srv.log');
     t(!preg_match('/PHP (Warning|Fatal|Parse|Notice|Deprecated)/', $log), 'Server-Protokoll ohne PHP-Meldungen ' . (preg_match('/PHP .{0,200}/', $log, $m) ? $m[0] : ''));
 } catch (Throwable $e) {

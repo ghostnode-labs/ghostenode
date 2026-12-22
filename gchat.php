@@ -39,11 +39,15 @@ if (!$user) {
     if (!dr_bind_ok($bind)) $bind = dr_b64u(random_bytes(32));   // vorhandenes weiter nutzen (mehrere Tabs)
     header('Set-Cookie: ' . gct_bind_cookie_header($bind), false);
     // Keine HTTP-Weiterleitung: die nähme den Teil hinter „#“ (Kopplungs-Code) mit zur Hauptseite. Das Start-Skript merkt ihn hier und geht weiter.
+    // Schon einmal angemeldet gewesen (Sitzung abgelaufen, gesperrt, abgemeldet): nie von selbst zur Hauptseite, nur auf Klick
+    $ask = isset($_COOKIE[GCC_COOKIE]) && !isset($_GET['weiter']);
     $next = gct_site_url() . '/gchat-gate.php?b=' . gct_bind_hash($bind);
     header('Content-Type: text/html; charset=utf-8');
     echo '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">'
         . '<title>Chat öffnen – GhostNode</title><link rel="stylesheet" href="assets/css/gchat.css"><script src="assets/js/gchat-start.js?v=' . (int)@filemtime(__DIR__ . '/assets/js/gchat-start.js') . '" defer></script>'
-        . '</head><body><main class="gch-note"><h1>Chat wird geöffnet</h1><p>Kurz zur Anmeldung auf der Webseite.</p><a id="gch-go" href="' . e($next) . '">Weiter</a></main></body></html>';
+        . '</head><body><main class="gch-note">' . ($ask
+            ? '<h1>Bitte neu anmelden</h1><p>Deine Anmeldung auf dieser Adresse ist beendet.</p><a id="gch-ask" href="gchat.php?weiter=1">Neu anmelden</a>'
+            : '<h1>Chat wird geöffnet</h1><p>Kurz zur Anmeldung auf der Webseite.</p><a id="gch-go" href="' . e($next) . '">Weiter</a>') . '</main></body></html>';
     exit;
 }
 $why = gct_entry_reason($user);

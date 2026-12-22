@@ -602,10 +602,18 @@ function me_privacy(int $uid): array {
     try { $vid = me_rooms_vrc($uid); if ($vid !== '') { require_once APP_ROOT . '/inc/modules/rooms.php'; $out['chatrooms'] = rm_count_vrc($vid); } else $out['chatrooms'] = null; } catch (Throwable $e) { $out['chatrooms'] = null; }   // 9.5
     // 9.9 Discord ↔ Nexus: Rollen-Abgleich (Standard an, abschaltbar) und „online in VRChat“ im Discord (Standard aus)
     try { require_once __DIR__ . '/dcsync.php'; $out['discord'] = ['linked' => (string)(user_load($uid)['discord_id'] ?? '') !== ''] + dcs_prefs_from($d); } catch (Throwable $e) { $out['discord'] = null; }
+    try { require_once __DIR__ . '/gcchat.php'; $g = gcc_web_data($uid); $out['gchat'] = $g['devices'] || $g['backups'] ? $g : null; } catch (Throwable $e) { error_log('me_privacy (chat): ' . get_class($e)); $out['gchat'] = null; }
     return $out;
 }
 function me_privacy_act(int $uid, string $act, array $in): string {
     switch ($act) {
+        case 'gchat_erase':   // 💬 Browser-Chat: Sicherungen und Browser-Geräte löschen (geht auch bei abgeschaltetem Chat)
+            if (!empty(current_user()['preview'])) return 'Nicht während „Ansicht als Rolle“.';
+            if (($in['confirm'] ?? '') !== '1') return 'Nichts gelöscht – bitte erst „Ja, endgültig löschen“ ankreuzen.';
+            require_once __DIR__ . '/gcchat.php';
+            $n = gcc_web_erase($uid);
+            audit('Datenschutz', 'Chat-Sicherungen und Browser-Geräte gelöscht (' . $n['devices'] . ' Geräte, ' . $n['backups'] . ' Sicherungen)', 'info');
+            return 'Gelöscht: ' . $n['devices'] . ' Browser-Gerät(e) und ' . $n['backups'] . ' Sicherung(en). Geräte der App bleiben.';
         case 'public_off':
             me_schema();
             site_db()->prepare('UPDATE user_prefs SET public = 0, updated = ? WHERE user_id = ?')->execute([time(), $uid]);

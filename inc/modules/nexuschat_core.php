@@ -39,17 +39,23 @@ const CH_WEB_NEW_PER_DAY = 5;
 const CH_BUNDLES_PER_HOUR = 60;   // Einmal-Schlüssel je Zielperson (nie für eigene Geräte): Browser danach 429, App danach Pakete ohne Einmal-Schlüssel
 const CH_REMOVE_PER_HOUR = 20;
 const CH_DEVICES_MANY = 50;       // Personen je devices_many
+const CH_LOOKUPS_PER_MIN = 1500;  // abgefragte Personen (devices + devices_many) je Konto
 const CH_BODY_MAX = 30000;        // eine Nachricht (wie BODY_MAX in assets/js/gchat-store.js)
 const CH_GONE_KEEP = 400 * 86400;
 const CH_WEB_IDLE = 60 * 86400;
 /** Kurzzeit-Zähler (Fenster in Sekunden) in chat_wait_rate; Schlüssel nur als Prüfsumme (keine Kontaktlisten). true = über $max */
-function ch_over(PDO $db, string $what, string $subject, int $max, int $window): bool {
+function ch_over(PDO $db, string $what, string $subject, int $max, int $window, int $add = 1): bool {
     $win = intdiv(time(), $window);
     $k = 'gcc' . $window . '|' . substr(hash('sha256', $what . '|' . $subject), 0, 40);
     $db->prepare('INSERT OR IGNORE INTO chat_wait_rate (k, day, n) VALUES (?, ?, 0)')->execute([$k, $win]);
-    $st = $db->prepare('UPDATE chat_wait_rate SET n = CASE WHEN day = ? THEN n + 1 ELSE 1 END, day = ? WHERE k = ? AND (day <> ? OR n < ?)');
-    $st->execute([$win, $win, $k, $win, $max]);
+    // $add auf einmal: nur wenn ALLE noch hineinpassen (sonst nichts gezählt). Grenze vorher abgezogen – „n + ?“ vergliche SQLite als Text
+    $st = $db->prepare('UPDATE chat_wait_rate SET n = CASE WHEN day = ? THEN n + ' . $add . ' ELSE ' . $add . ' END, day = ? WHERE k = ? AND (day <> ? OR n <= ?)');
+    $st->execute([$win, $win, $k, $win, $max - $add]);
     return $st->rowCount() < 1;
+}
+/** Geräte-Abfragen: gezählt werden Personen (devices = 1, devices_many = Anzahl), für Web und App eines Kontos gemeinsam */
+function ch_lookup_brake(PDO $db, array $acc, int $persons): void {
+    if (ch_over($db, 'lookup', strtolower((string)$acc['vrc_id']), CH_LOOKUPS_PER_MIN, 60, $persons)) throw new CcError(429, 'Zu viele Geräte-Abfragen – kurz warten.', 'rate');
 }
 /** Nacheinander ausführen (Zählen + Anlegen ohne Lücke), über alle PHP-Prozesse dieses Servers */
 function ch_locked(string $name, callable $fn) {
@@ -102,7 +108,7 @@ function ch_web_cleanup(): int {
     $st = $db->prepare("SELECT device_id FROM chat_devices WHERE kind = 'web' AND last_seen < ?"); $st->execute([$now - CH_WEB_IDLE]);
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $dev) { ch_delete_device($db, (string)$dev); $n++; }
     $st = $db->prepare('DELETE FROM chat_dev_gone WHERE at < ?'); $st->execute([$now - CH_GONE_KEEP]); $n += $st->rowCount();
-    $db->prepare("DELETE FROM chat_wait_rate WHERE k LIKE 'gcc3600|%' AND day < ?")->execute([intdiv($now, 3600) - 1]);
+    foreach ([60, 600, 3600] as $w) $db->prepare("DELETE FROM chat_wait_rate WHERE k LIKE 'gcc" . $w . "|%' AND day < ?")->execute([intdiv($now, $w) - 1]);
     return $n;
 }
 /** Instanz-Kennung eines Browsers (Zufall, liegt nur dort): gespeichert wird die Prüfsumme */
@@ -361,6 +367,7 @@ function ch_action(array $acc, string $a, array $in): array {
             $uid = strtolower((string)($in['uid'] ?? ''));
             if (!nx_uid_ok($uid)) throw new NxError('Ungültige VRChat-User-ID.');
             $own = $uid === strtolower((string)$acc['vrc_id']);   // „zuletzt aktiv“ nur für die eigenen Geräte (3.4 Geräte-Übersicht)
+            ch_lookup_brake($db, $acc, 1);
             return ['devices' => array_map(fn($d) => ch_device_out($d, $own), ch_devices_for($db, $acc, $uid, $in))];
         }
         case 'devices_many': {   // wie „devices“ für bis zu CH_DEVICES_MANY Personen in EINER Abfrage (ohne wait); ohne Gerät/unbekannt = leere Liste
@@ -372,6 +379,7 @@ function ch_action(array $acc, string $a, array $in): array {
                 if (nx_uid_ok($u)) $ask[$u] = true; elseif (!gid_pub_ok($u)) throw new NxError('Ungültige VRChat-User-ID.');   // GhostID ohne VRChat: kein Chat-Gerät
                 $items[$u] = [];
             }
+            ch_lookup_brake($db, $acc, count($items));
             $me = strtolower((string)$acc['vrc_id']);
             foreach (ch_devices_of(array_map('strval', array_keys($ask))) as $d) {
                 $u = strtolower((string)$d['vrc_id']);

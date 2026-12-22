@@ -20,11 +20,20 @@ GCH_NAME=ghostnode-gchat
 gch_val() { [ -f "$GCH_ENV" ] || return 0; sed -n "s/^$1='\(.*\)'\$/\1/p" "$GCH_ENV" | tail -n 1; }   # Wert lesen, ohne die Datei auszuführen
 gch_opt() { local a; for a in "${ARGS[@]}"; do case "$a" in "--$1="*) printf '%s' "${a#--"$1"=}"; return 0 ;; esac; done; return 0; }
 gch_host() {   # --host= > gespeichert > dm.<domain>; nie die Adresse der Webseite selbst
-    local h; h=$(gch_opt host); [ -n "$h" ] || h=$(gch_val GCHAT_HOST); [ -n "$h" ] || h="dm.$DOMAIN"
+    local h a; for a in "${ARGS[@]}"; do [ "$a" != "--host=" ] || die "--host= ist leer – nichts geändert."; done
+    h=$(gch_opt host); [ -n "$h" ] || h=$(gch_val GCHAT_HOST); [ -n "$h" ] || h="dm.$DOMAIN"
     h=$(printf '%s' "$h" | tr 'A-Z' 'a-z')
     [[ "$h" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || die "Ungültige Chat-Adresse: $h"
     [ "$h" != "$DOMAIN" ] && [ "$h" != "www.$DOMAIN" ] || die "Die Chat-Adresse muss eine EIGENE Adresse sein, nicht die der Webseite ($h)."
     printf '%s' "$h"
+}
+gch_collision() {   # gch_collision HOST → 0 = ein ANDERER nginx-Block bedient diesen Namen schon (Fundstelle auf stdout)
+    local f
+    for f in "$GCH_NGINX_DIR"/sites-enabled/* "$GCH_NGINX_DIR"/conf.d/*.conf; do
+        [ -f "$f" ] && [ "${f##*/}" != "$GCH_NAME.conf" ] || continue
+        if awk -v h="$1" '{ sub(/#.*/, "") } /(^|[;{}])[ \t]*server_name[ \t]/ { on = 1 } on { line = $0; gsub(/;/, " ; ", line); n = split(line, w, /[ \t{}]+/); for (i = 1; i <= n; i++) { if (w[i] == ";") on = 0; else if (on && tolower(w[i]) == h) found = 1 } } END { exit !found }' "$f"; then printf '%s' "$f"; return 0; fi
+    done
+    return 1
 }
 gch_installed() { [ -f "$GCH_ENV" ] && [ "$(gch_val GCHAT_AUS)" != 1 ]; }
 gch_removed() { [ "$(gch_val GCHAT_AUS)" = 1 ]; }
@@ -40,6 +49,7 @@ gch_web_ready() { [ -f "${WEB_DIR:-/nonexistent}/gchat.php" ] && [ -n "$(gch_fil
 # shellcheck disable=SC2034   # save_kv liest die Werte über den Namen
 gch_env_write() {   # gch_env_write HOST AUS
     local GCHAT_HOST=$1 GCHAT_AUS=$2
+    [ -n "$GCHAT_HOST" ] || { warn "Browser-Chat: keine Adresse – gchat.env bleibt unverändert."; return 1; }
     install -d -m 0750 "$CONF_DIR"
     ( umask 077; save_kv "$GCH_ENV" GCHAT_HOST GCHAT_AUS )
     chmod 640 "$GCH_ENV"
@@ -103,7 +113,7 @@ gch_nginx_conf() {   # gch_nginx_conf HOST TLS(0|1) → vhost; ohne Zertifikat n
     echo "    access_log off;"
     echo "    error_log /var/log/nginx/$GCH_NAME.error.log crit;"
     echo "    location /.well-known/acme-challenge/ { root $GCH_ACME; }"
-    if [ "$2" = 1 ]; then echo "    location / { return 301 https://$host\$uri; }"; else echo "    location / { return 503; }"; fi   # ohne Query
+    if [ "$2" = 1 ]; then echo "    location / { return 301 https://$host/gchat.php; }"; else echo "    location / { return 503; }"; fi   # festes Ziel: nichts aus der Anfrage (sonst %0d%0a → eigene Kopfzeilen)
     echo "}"
     [ "$2" = 1 ] || return 0
     echo "server {"
@@ -147,15 +157,17 @@ gch_nginx() {   # vhost schreiben, prüfen, bei Fehler zurücknehmen (nginx läu
 }
 gch_dns_hint() { echo "DNS: A-Eintrag „${1%%.*}“ ($1) → $(public_ip 2>/dev/null) (oder Wildcard „*“)"; }
 gch_apply() {   # gemeinsamer Teil von einrichten und update: Umgebung, Zertifikat, nginx – wiederholbar
-    local host=$1
-    gch_env_write "$host" 0
+    local host=$1 other
+    [ -n "$host" ] || return 1
+    if other=$(gch_collision "$host"); then warn "Browser-Chat: $host wird schon von $other bedient – nichts geändert. Andere Adresse: ghostnode gchat einrichten --host=NAME"; return 1; fi
+    gch_env_write "$host" 0 || return 1
     gch_web_env "$host"
     if dns_ok "$host"; then gch_cert "$host" || true
     else warn "Browser-Chat: $host zeigt (noch) nicht auf diesen Server – $(gch_dns_hint "$host"). Danach: ghostnode gchat einrichten (oder ghostnode update)."; fi
     gch_nginx "$host"
 }
 gch_install() {
-    local host; host=$(gch_host)
+    local host; host=$(gch_host) || return 1; [ -n "$host" ] || return 1
     step "💬 Browser-Chat – $host"
     [ -n "${DOMAIN:-}" ] || die "Keine Domain eingerichtet – zuerst: ghostnode install"
     [ "${FRONT:-nginx}" = nginx ] || die "Der Browser-Chat braucht nginx vorne."
@@ -170,14 +182,15 @@ gch_update() {
     gch_installed || return 0
     gch_web_ready || { warn "Browser-Chat: Dateien der Webseite fehlen – nginx unverändert."; return 1; }
     step "💬 Browser-Chat"
-    gch_apply "$(gch_host)"
+    local host; host=$(gch_host) || return 1
+    gch_apply "$host"
 }
 gch_auto() {   # aus „install“/„update“: vorhandenen Stand nachziehen; neu einrichten nur, wenn der DNS schon passt; abgewählt bleibt abgewählt
     gch_removed && return 0
     gch_web_ready || return 0
     [ "${FRONT:-nginx}" = nginx ] && [ -n "${DOMAIN:-}" ] || return 0
     if gch_installed; then ( gch_update ) || warn "Browser-Chat: nicht aktualisiert – Details: $0 gchat status"; return 0; fi
-    local host; host=$(gch_host)
+    local host; host=$(gch_host) || return 0; [ -n "$host" ] || return 0
     if dns_ok "$host"; then ( gch_install ) || warn "Browser-Chat: nicht eingerichtet – Details: $0 gchat status"
     else ok "Browser-Chat (optional, noch nicht eingerichtet): $(gch_dns_hint "$host"), dann: ghostnode gchat einrichten"; fi
     return 0
@@ -186,7 +199,7 @@ gch_code() {   # gch_code HOST PFAD → HTTP-Status über diesen Server (Zertifi
     curl -s -o /dev/null -m 8 -w '%{http_code}' --resolve "$1:443:127.0.0.1" "https://$1/$2" 2>/dev/null || true
 }
 gch_status() {
-    local host; host=$(gch_host)
+    local host; host=$(gch_host) || return 1
     step "💬 Browser-Chat"
     if ! gch_installed; then warn "nicht eingerichtet – ghostnode gchat einrichten"; return 0; fi
     ok "Adresse: $host"
@@ -203,20 +216,37 @@ gch_status() {
 }
 gch_check() {   # für „ghostnode check“ (nur lesen)
     gch_installed || return 0
-    local host; host=$(gch_host)
+    local host; host=$(gch_host) || return 0
     [ -f "$GCH_NGINX_DIR/sites-enabled/$GCH_NAME.conf" ] && ok "Browser-Chat: $host eingerichtet" || fail "Browser-Chat: nginx-Block fehlt – ghostnode gchat einrichten"
 }
-gch_remove() {   # vhost und Werte der Webseite weg; Daten der Webseite und Zertifikat bleiben
-    local host; host=$(gch_host)
+gch_web_switch_off() {   # Schalter „gchat_enabled“ der Webseite aus (Tests ersetzen die Funktion)
+    [ -n "${WEB_DIR:-}" ] && [ -f "$WEB_DIR/inc/core/common.php" ] && command -v php >/dev/null 2>&1 || return 1
+    # shellcheck disable=SC2016   # PHP-Code, keine Shell-Variablen
+    GN_GCH_WEB=$WEB_DIR runuser -u "${APP_USER:-ghostnode}" -- timeout 20 php -d display_errors=0 -r '
+        chdir(getenv("GN_GCH_WEB")); $_SERVER["REMOTE_ADDR"] = "127.0.0.1";
+        require_once "inc/core/common.php"; require_once "inc/core/site.php"; set_setting("gchat_enabled", "0"); echo "ok";' >/dev/null 2>&1
+}
+gch_cert_remove() {   # nur das eigene Zertifikat: gleicher Name, gilt nur für diese Adresse, von keinem anderen Dienst benutzt
+    local host=$1 pem="$GCH_LE_LIVE/$1/fullchain.pem" names used
+    [ -e "$pem" ] || return 0
+    names=$(openssl x509 -in "$pem" -noout -ext subjectAltName 2>/dev/null | grep -oE 'DNS:[^, ]+' | sort -u)
+    used=$(grep -rlF "/live/$host/" "$GCH_NGINX_DIR/sites-enabled" "$GCH_NGINX_DIR/conf.d" "${GCH_APACHE_DIR:-/etc/apache2/sites-enabled}" 2>/dev/null | head -n 1)
+    if [ "$host" != ghostnode ] && [ "$names" = "DNS:$host" ] && [ -z "$used" ] && certbot delete --non-interactive --cert-name "$host" >/dev/null 2>&1; then ok "Zertifikat für $host gelöscht"
+    else warn "Zertifikat für $host bleibt (geteilt, noch benutzt${used:+ in $used} oder nicht eindeutig) – bei Bedarf von Hand: certbot delete --cert-name $host"; fi
+}
+gch_remove() {   # Schalter aus, vhost, Werte der Webseite und eigenes Zertifikat weg; Daten in der Datenbank bleiben
+    local host; host=$(gch_host) || return 1; [ -n "$host" ] || return 1
     step "💬 Browser-Chat entfernen"
     if [ -f "$GCH_NGINX_DIR/sites-available/$GCH_NAME.conf" ]; then
         rm -f "$GCH_NGINX_DIR/sites-enabled/$GCH_NAME.conf" "$GCH_NGINX_DIR/sites-available/$GCH_NAME.conf"
         nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
     fi
+    if gch_web_switch_off; then ok "Schalter in der Zentrale ausgeschaltet"
+    else warn "Schalter ließ sich nicht setzen – bitte in der Zentrale (Server → „Browser-Chat“) ausschalten."; fi
     gch_web_env ''
-    gch_env_write "$host" 1
-    ok "nginx-Block entfernt – „ghostnode update“ richtet ihn nicht wieder ein. Daten in der Datenbank und das Zertifikat bleiben. Wieder an: ghostnode gchat einrichten"
-    echo "  Den Schalter in der Zentrale (Server → „Browser-Chat“) bitte ausschalten, falls er an ist."
+    gch_cert_remove "$host"
+    gch_env_write "$host" 1 || return 1
+    ok "nginx-Block entfernt – „ghostnode update“ richtet ihn nicht wieder ein. Daten in der Datenbank bleiben (Mitglieder löschen sie unter „Mein Bereich → Datenschutz“). Wieder an: ghostnode gchat einrichten"
 }
 cmd_gchat() {   # ghostnode gchat [status|einrichten|update|entfernen] [--host=…]
     local pos=() a use="Aufruf: ghostnode gchat [status|einrichten|update|entfernen] [--host=dm.DOMAIN]"
@@ -231,7 +261,7 @@ cmd_gchat() {   # ghostnode gchat [status|einrichten|update|entfernen] [--host=�
         status) gch_status ;;
         einrichten|install|an) gch_install || exit 1 ;;
         update) gch_update || exit 1 ;;
-        entfernen|remove|aus) gch_remove ;;
+        entfernen|remove|aus) gch_remove || exit 1 ;;
         *) die "$use" ;;
     esac
 }
