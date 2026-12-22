@@ -156,6 +156,7 @@ t(isset(vm_move_targets($sight, $mem, 0, 'app')[$adult]) && !isset(vm_move_targe
 $view = function (?array $me): string { ob_start(); include dirname(__DIR__, 2) . '/inc/views/gc/voice.php'; return (string)ob_get_clean(); };
 $html = $view($L($mem));
 t(str_contains($html, 'id="gvxGet"') && str_contains($html, 'Nach jeder Trennung') && str_contains($html, 'nur mit Zustimmung') && !str_contains($html, 'gnv1') && !preg_match('~<script|\son\w+=~i', $html), 'Karte mit Hinweisen, ohne Code und ohne Inline-Skript');
+t(!preg_match('~18\s*\+|🔞|nsfw~iu', $html) && !preg_match('~18\s*\+|🔞|nsfw~iu', (string)file_get_contents($root . '/docs/hilfe/de/ghostvoice.md') . file_get_contents($root . '/assets/i18n/site-gc-v5.tsv')), 'Karte, Hilfe und Wörterbuch verraten nichts von geschützten Räumen');
 vo_set(['foreign_clients' => 'admin']);
 t(!str_contains($view($L($mem)), 'gvx') && !str_contains($view($L($mem)), 'Mumble-Programm') && str_contains($view($L($vad)), 'id="gvxGet"'), 'ohne Recht steht nichts davon im HTML');
 vo_set(['foreign_clients' => 'none']); t(!str_contains($view($L($vad)), 'gvx'), 'none: auch für Admins nichts');
@@ -208,6 +209,10 @@ $r = $client('comm', $comm)(); t($r[0] >= 400 && $noCode($r), 'HTTP Community-Sp
 $r = $client('ban', $banned)(); t($r[0] !== 200 && $noCode($r), 'HTTP GhostNode-Bann: kein Code (' . $r[0] . ')');
 vo_set(['foreign_clients' => 'admin']); $reset();
 $r = $asMem(); t($r[0] === 403 && $noCode($r), 'HTTP admin: Mitglied 403'); $r = $asVad(); t($r[0] === 200 && !$noCode($r) && $noStore($r), 'HTTP admin: Voice-Admin bekommt den Code');
+$tok = $db->query('SELECT COUNT(*) FROM voice_tokens WHERE user_id = ' . $vad)->fetchColumn();
+set_setting('twofa_perms', '["voice.admin"]');
+$r = $asVad(); t($r[0] === 403 && $noCode($r) && $db->query('SELECT COUNT(*) FROM voice_tokens WHERE user_id = ' . $vad)->fetchColumn() == $tok, 'HTTP Sprach-Recht auf der 2FA-Liste, Anmeldung ohne 2FA: kein Code (' . $r[0] . ')');
+set_setting('twofa_perms', '');
 vo_set(['foreign_clients' => 'none']);
 $r = $asVad(); t($r[0] === 403 && $noCode($r), 'HTTP none: auch Voice-Admin 403');
 vo_set(['foreign_clients' => 'members']); $reset();

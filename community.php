@@ -20,6 +20,8 @@ require_once __DIR__ . '/inc/modules/community.php';
 // ---------- Schnittstelle für assets/js/community-app.js ----------
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !isset($_POST['gcweb']) && !isset($_POST['gcfury']) && !isset($_POST['gcpriv'])) {
     guard_post('community.use');   // angemeldet, eigene Herkunft + CSRF-Token, Recht – sonst Abbruch
+    // Code für ein Mumble-Programm: dort moderiert das Konto mit seinen Sprach-Rechten außerhalb der Webseite → deren 2FA-Regel gilt schon hier
+    if (($_POST['act'] ?? '') === 'voiceext_code') foreach (['voice.admin', 'voice.moderate'] as $p) if (can($p)) guard_post($p);
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     $me = current_user();

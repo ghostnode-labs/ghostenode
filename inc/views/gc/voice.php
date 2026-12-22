@@ -46,7 +46,8 @@ try { $gvExt = vx_visible($me); } catch (Throwable $e) { error_log('voiceext: ' 
     <li>Pro Konto geht nur eine Verbindung: Verbindest du dich mit Mumble, wird deine Verbindung in VRC Nexus oder im Browser getrennt – und umgekehrt.</li>
     <li>In Mumble fragt das Programm nach dem Passwort: Dort fügst du den Code ein. Ist Mumble schon mit dem Server verbunden, trenne zuerst.</li>
     <li>Aufnehmen nur mit Zustimmung aller.</li>
-    <li>18+-Räume gibt es in fremden Programmen nie.</li>
+    <li>Gib den Code niemandem: Wer ihn hat, ist unter deinem Namen im Sprachraum.</li>
+    <li>Du findest dort nur Räume, die es auch im Browser gibt.</li>
   </ul>
   <p><button type="button" class="btn" id="gvxGet">Code holen</button></p>
   <p id="gvxState" role="status" aria-live="polite"></p>
