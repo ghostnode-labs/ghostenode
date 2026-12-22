@@ -94,6 +94,9 @@ function task_run(string $id): string {
             try {   // 🛠 GhostChat-Admin: abgelaufene Einlass-Tickets und Tor-Sitzungen (inc/modules/chatadmin.php)
                 if (setting('chatadmin_schema', '0') === '1') { require_once APP_ROOT . '/inc/modules/chatadmin.php'; $n = mxa_cleanup(); if ($n) $out .= ' · ' . $n . ' abgelaufene GhostChat-Admin-Einträge entfernt'; }
             } catch (Throwable $e) { error_log('mxa_cleanup: ' . $e->getMessage()); }
+            try {   // Fristen der internen Ansicht (inc/modules/gwfeed.php)
+                if (setting('gwf_schema', '0') !== '0') { require_once APP_ROOT . '/inc/modules/gwfeed.php'; $n = gwf_cleanup(); if ($n) $out .= ' · ' . $n . ' abgelaufene Einträge entfernt'; }
+            } catch (Throwable $e) { error_log('gwf_cleanup: ' . $e->getMessage()); }
             return $out;
         case 'mailcow':   // 9.6: Mailcow statt eigenem Mail-Stack (inc/modules/mailcow.php) – ohne /etc/ghostnode/mailcow.env nichts zu tun
             require_once APP_ROOT . '/inc/modules/mailcow.php';

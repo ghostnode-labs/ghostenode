@@ -45,7 +45,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             catch (InvalidArgumentException $e) { throw new NxError($e->getMessage()); }
             $msg = $m === 0 ? '⏱ 18+-Auszeit ist aus – du bist selbst verantwortlich, wer an deinen PC geht.' : '⏱ 18+-Auszeit: Sperre nach ' . $m . ' Minuten ohne Aktivität.';
         } elseif ($act === 'export') {
-            $bin = a94_seal(a94_collect($uid, $vid), (string)($_POST['pass'] ?? ''));
+            $data = a94_collect($uid, $vid);
+            require_once __DIR__ . '/inc/modules/gwfeed.php';
+            if (($x = gwf_export($me)) !== null) { $data['data']['gwf'] = $x; $data['areas'][] = 'gwf'; }
+            $bin = a94_seal($data, (string)($_POST['pass'] ?? ''));
             d18_log('Daten exportiert', $me);
             header('Content-Type: application/octet-stream');
             header('Content-Disposition: attachment; filename="ghostnode-18plus-' . date('Y-m-d') . '.gn18"');

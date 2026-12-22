@@ -154,6 +154,7 @@ function a94_delete(int $uid, string $vid, string $by = 'web'): array {
         if (function_exists('nw_log')) nw_log($vid, '18+: alle 18+-Daten gelöscht', $vid, $by);
     }
     foreach (a94_site_keys($uid) as $k) if ((string)setting($k, '') !== '') { set_setting($k, ''); $n[$k] = 1; }
+    if ($uid > 0) try { require_once __DIR__ . '/gwfeed.php'; $n['gwf'] = gwf_share_wipe($uid); } catch (Throwable $e) { error_log('adult94: Freigaben – ' . get_class($e)); }
     a94_g18_lock($uid);   // Ghost18-Tresor: gespeicherte Schlüssel in allen Browsern verwerfen
     if ($uid > 0 && function_exists('g18r_end_all')) g18r_end_all($uid, 'Daten gelöscht');   // E5: Gegenseiten sofort stoppen, Live-Verbindungen zu (vor dem Löschen der Zeilen)
     if ($uid > 0) foreach (a94_g18_sources() as $k => [, $del]) {

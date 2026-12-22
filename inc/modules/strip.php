@@ -290,11 +290,13 @@ function strip_visible_posts(?int $now = null): array {
     $ix = strip_index($now);
     if (!$ix['posts']) return [];
     $opt = strip_optin_users();
+    require_once __DIR__ . '/gwfeed.php';
+    $gone = gwf_moderated_refs('strip');   // von der Moderation ausgeblendet – gilt für alle Wege
     $ok = [];
     $out = [];
     foreach ($ix['posts'] as $p) {
         $uid = (int)$p['sub'];
-        if (!isset($opt[$uid])) continue;
+        if (!isset($opt[$uid]) || isset($gone[$p['id']])) continue;
         if (!array_key_exists($uid, $ok)) $ok[$uid] = dr_deny_reason($opt[$uid], true) === '';
         // feste Sperrliste (Minderjährige) für ALLE Wege – Bereich der NSFW-Seite, strip.php, Bild-Proxy, Galerie-Quelle, Bot (Review 2026-12-19)
         if ($ok[$uid] && !strip_text_blocked($p['name'] . "\n" . $p['caption'] . "\n" . implode("\n", array_column($p['media'], 'alt')))) $out[] = $p;

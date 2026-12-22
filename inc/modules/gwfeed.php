@@ -1,0 +1,498 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 🔞 Interne Ansicht – Kern (Tore, Freigaben, Quellen, Mischen, Sperren, Löschen, Export). Eigene Umsetzung, keine Oberfläche in dieser Datei.
+ * Alles hier läuft nur serverseitig; kopiert wird nichts, gelesen werden nur lokale Beiträge.
+ *
+ * Tore (keine eigenen Regeln, im Zweifel zu): gwf_reason() = Schalter + g18_gate() + Einwilligung (g18_consent, Schlüssel GWF_SECTION)
+ *   + Not-Aus/Wartung für ALLE (auch die Besitzerin). Zusätzlich je Quelle ihr eigenes Tor (gwf_sources):
+ *     strip  strip_viewer_reason() === ''          Freigabe der Urheber:innen = GhostStrip-Freigabe (strip_optin, strip.php)
+ *     comm   v18_allowed() ohne Community-Sperre   Freigabe = gwf_share (Standard aus)
+ * Harte Grenzen (strip_text_blocked, feste Liste) gelten für alle, auch Besitzerin und RootAdmin.
+ *
+ * Schnittstellen: Ansicht → gwf_page(), gwf_media(), gwf_share_set(), gwf_share_state(), gwf_own_hide(), gwf_strip_hint_*().
+ * Moderation → gwf_find(), gwf_hide(), gwf_unhide(), gwf_hidden_rows(), Tabelle gwf_reports.
+ *
+ * gwf_hidden: je Grund eine Zeile. 'selbst' (Urheber:in, „Hier nicht zeigen“) wirkt nur in dieser Ansicht; jeder andere Grund (Moderation)
+ * wirkt auch in GhostStrip selbst (strip_visible_posts → gwf_moderated_refs).
+ */
+
+const GWF_ON_SETTING = 'gwf_on';                 // Standard aus
+const GWF_SECTION = 'beitraege';                 // Schlüssel der Einwilligung (g18_consent.feature)
+const GWF_SOURCES = ['strip', 'comm'];           // Quellen der Ansicht
+const GWF_SHARE_SOURCES = ['comm'];              // Quellen mit eigener Freigabe (gwf_share); strip nutzt strip_optin
+const GWF_PAGE = 24;
+const GWF_HIDE_SELF = 'selbst';
+const GWF_HIDE_REASONS = [GWF_HIDE_SELF, 'minor', 'consent', 'mod'];
+const GWF_SHARE_VER = '1';                       // Stand des Einwilligungstexts; anderer Stand in der Zeile → Freigabe gilt nicht
+const GWF_SHARE_LABEL = ['comm' => 'der Community'];
+const GWF_KEEP_SECONDS = 31536000;               // erledigte Meldungen und Nachweise widerrufener Freigaben: 1 Jahr
+
+final class GwfError extends RuntimeException {}
+
+function gwf_now(): int { return (int)($GLOBALS['__g18_now'] ?? time()); }
+
+/** Module erst bei Bedarf laden (strip.php und ghost18vault.php binden diese Datei selbst ein) */
+function gwf_deps(): void {
+    require_once __DIR__ . '/ghost18.php';
+    require_once __DIR__ . '/strip.php';
+    require_once __DIR__ . '/ghostid.php';
+    require_once __DIR__ . '/nsfw.php';
+    require_once __DIR__ . '/bans.php';
+}
+
+/** eigene Tabellen (additiv, SQLite + MySQL, einmal angelegt) */
+function gwf_schema(): void {
+    static $done = false;
+    if ($done) return;
+    $db = site_db();
+    if (setting('gwf_schema', '0') !== '1' || !in_array('gwf_reports', db_tables($db), true)) {
+        $db->exec("CREATE TABLE IF NOT EXISTS gwf_share (user_id INTEGER NOT NULL, src TEXT NOT NULL, uname TEXT NOT NULL DEFAULT '', ver TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, src))");
+        $db->exec("CREATE TABLE IF NOT EXISTS gwf_share_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, src TEXT NOT NULL, action TEXT NOT NULL, ver TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0)");
+        $db->exec("CREATE TABLE IF NOT EXISTS gwf_hidden (src TEXT NOT NULL, ref TEXT NOT NULL, reason TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, by_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref, reason))");
+        $db->exec("CREATE TABLE IF NOT EXISTS gwf_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, src TEXT NOT NULL, ref TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, reporter_uid INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'open', resolver INTEGER NOT NULL DEFAULT 0, resolved INTEGER NOT NULL DEFAULT 0, result TEXT NOT NULL DEFAULT '')");
+        set_setting('gwf_schema', '1');
+    }
+    $done = true;
+}
+
+// ---------------------------------------------------------------- Tore
+
+/** '' = darf die Ansicht sehen, sonst Grund. Jede Anfrage neu, jeder Fehler = zu. */
+function gwf_reason(?array $u): string {
+    try {
+        gwf_deps();
+        if (setting(GWF_ON_SETTING, '0') !== '1') return 'aus';
+        $r = g18_gate($u);
+        if ($r !== '') return $r;
+        // g18_gate lässt die Besitzerin beim Not-Aus hinein (zum Aufheben) – Beiträge gibt es dann trotzdem für niemanden
+        if (setting('maintenance', '0') === '1') return 'wartung';
+        if (nx_panic_on()) return 'panik';
+        return g18_consent_has((int)$u['id'], GWF_SECTION) ? '' : 'einwilligung';
+    } catch (Throwable $e) {
+        error_log('gwfeed: Prüfung fehlgeschlagen – ' . $e->getMessage());
+        return 'fehler';
+    }
+}
+
+/** globale Community-Sperre an irgendeiner Kennung des Kontos (Stummschalten zählt nicht). Wirft, wenn nicht prüfbar. */
+function gwf_community_banned(int $uid): bool {
+    return nc_person_banned(gid_cid($uid)) || !empty(nc_sanction(gid_cid($uid))['banned']);
+}
+
+/** offene Quellen dieser Person – leer, wenn das Tor der Ansicht zu ist; eine Quelle mit zuem Tor fehlt ohne Hinweis */
+function gwf_sources(?array $u): array {
+    if (gwf_reason($u) !== '') return [];
+    $out = [];
+    try { if (strip_viewer_reason($u) === '') $out[] = 'strip'; } catch (Throwable $e) { error_log('gwfeed: Quelle strip – ' . $e->getMessage()); }
+    try { if (v18_allowed($u) && !gwf_community_banned((int)$u['id'])) $out[] = 'comm'; } catch (Throwable $e) { error_log('gwfeed: Quelle comm – ' . $e->getMessage()); }
+    return $out;
+}
+
+/** Darf von diesem Konto JETZT etwas gezeigt werden? (aktiv, nicht abgelaufen/gebannt, kein Dienst-Konto, weiter 18+, keine Community-Sperre) */
+function gwf_author_ok(?array $a): bool {
+    try {
+        if (!$a || empty($a['id']) || empty($a['active']) || user_expired($a)) return false;
+        $uid = (int)$a['id'];
+        if (ban_user_banned($uid) || acc18_excluded($a)) return false;
+        return v18_allowed($a) && !gwf_community_banned($uid);
+    } catch (Throwable $e) { return false; }
+}
+
+// ---------------------------------------------------------------- Freigaben
+
+/** Einwilligungstext je Quelle (fest im Code; bei Änderung GWF_SHARE_VER erhöhen) */
+function gwf_share_text(string $src): string {
+    if (!isset(GWF_SHARE_LABEL[$src])) return '';
+    return 'Meine öffentlichen, als 18+ markierten Beiträge aus ' . GWF_SHARE_LABEL[$src] . ' dürfen in der gemeinsamen 18+-Ansicht gezeigt werden. '
+        . 'Ich bin auf allen Bildern volljährig, und alle Abgebildeten sind volljährig und einverstanden.';
+}
+
+/** gültige Freigabe (Konto-Nummer UND Benutzername wie beim Erteilen, aktueller Text) */
+function gwf_share_on(int $uid, string $src): bool {
+    if ($uid <= 0 || !in_array($src, GWF_SHARE_SOURCES, true)) return false;
+    try {
+        gwf_deps(); gwf_schema();
+        $st = site_db()->prepare('SELECT uname, ver FROM gwf_share WHERE user_id = ? AND src = ?'); $st->execute([$uid, $src]);
+        $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+        return $r && (string)$r['ver'] === GWF_SHARE_VER && strip_optin_match(user_load($uid), (string)$r['uname']);
+    } catch (Throwable $e) { return false; }
+}
+
+/** Stand für „Meine Freigaben“: [Quelle => an?] */
+function gwf_share_state(?array $u): array {
+    $uid = (int)($u['id'] ?? 0);
+    gwf_deps();
+    $out = ['strip' => strip_optin_on($uid)];
+    foreach (GWF_SHARE_SOURCES as $s) $out[$s] = gwf_share_on($uid, $s);
+    return $out;
+}
+
+function gwf_share_log(int $uid, string $src, string $action): void {
+    site_db()->prepare('INSERT INTO gwf_share_log (user_id, src, action, ver, at) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $src, $action, GWF_SHARE_VER, gwf_now()]);
+}
+
+/** angemeldete Person selbst (nie „Ansicht als Rolle“) → Konto-Nummer, sonst GwfError */
+function gwf_self(?array $u): int {
+    if (!$u || empty($u['id'])) throw new GwfError('Bitte zuerst anmelden.', 403);
+    if (!empty($u['preview'])) throw new GwfError('Nicht während „Ansicht als Rolle“.', 403);
+    return (int)$u['id'];
+}
+
+/**
+ * Freigabe setzen → true = geändert. Zurücknehmen geht IMMER (auch bei Not-Aus, ohne 2FA, Schalter aus) und wirkt beim nächsten Abruf.
+ * Erteilen: volles Tor der Ansicht und der Quelle, eigene Sitzung, ausdrücklicher Haken ($confirmed). Für „strip“ geht hier nur das Zurücknehmen
+ * (erteilt wird in GhostStrip selbst). Nichts davon kommt ins Audit-Log: wer freigegeben hat, steht nur in gwf_share/gwf_share_log.
+ */
+function gwf_share_set(?array $u, string $src, bool $on, bool $confirmed = false): bool {
+    $uid = gwf_self($u);
+    gwf_deps(); gwf_schema();
+    if (!$on) {
+        if ($src === 'strip') return strip_optin_set($u, false);
+        if (!in_array($src, GWF_SHARE_SOURCES, true)) throw new GwfError('Unbekannte Quelle.', 400);
+        $st = site_db()->prepare('DELETE FROM gwf_share WHERE user_id = ? AND src = ?'); $st->execute([$uid, $src]);
+        if ($st->rowCount() < 1) return false;
+        gwf_share_log($uid, $src, 'aus');
+        return true;
+    }
+    if (!in_array($src, GWF_SHARE_SOURCES, true)) throw new GwfError('Unbekannte Quelle.', 400);
+    if (gwf_reason($u) !== '' || !in_array($src, gwf_sources($u), true) || (int)($_SESSION['auth']['uid'] ?? 0) !== $uid) throw new GwfError('Kein Zugang.', 403);
+    if (!$confirmed) throw new GwfError('Bitte bestätige zuerst den Einwilligungstext.', 400);
+    if (gwf_share_on($uid, $src)) return false;
+    $full = user_load($uid);
+    if (!$full || (string)($full['username'] ?? '') === '') throw new GwfError('Kein Zugang.', 403);
+    $db = site_db();
+    $db->prepare('DELETE FROM gwf_share WHERE user_id = ? AND src = ?')->execute([$uid, $src]);   // alte, nicht mehr passende Zeile
+    $db->prepare('INSERT INTO gwf_share (user_id, src, uname, ver, created) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $src, (string)$full['username'], GWF_SHARE_VER, gwf_now()]);
+    gwf_share_log($uid, $src, 'an');
+    return true;
+}
+
+/** alle Freigaben dieser Person zurücknehmen (auch GhostStrip) → Zahl der geänderten */
+function gwf_share_revoke_all(?array $u): int {
+    $n = 0;
+    foreach (array_merge(['strip'], GWF_SHARE_SOURCES) as $s) $n += gwf_share_set($u, $s, false) ? 1 : 0;
+    return $n;
+}
+
+/** Bestehende GhostStrip-Freigabe gilt auch hier – einmaliger Hinweis (mit Zurücknehmen) noch offen? Unabhängig vom Tor der Ansicht. */
+function gwf_strip_hint_needed(?array $u): bool {
+    try {
+        $uid = gwf_self($u);
+        gwf_deps(); gwf_schema();
+        if (!strip_optin_on($uid)) return false;
+        $st = site_db()->prepare("SELECT COUNT(*) FROM gwf_share_log WHERE user_id = ? AND src = 'strip' AND action = 'hinweis'"); $st->execute([$uid]);
+        $n = (int)$st->fetchColumn(); $st->closeCursor();
+        return $n === 0;
+    } catch (Throwable $e) { return false; }
+}
+function gwf_strip_hint_seen(?array $u): void {
+    if (gwf_strip_hint_needed($u)) gwf_share_log((int)$u['id'], 'strip', 'hinweis');
+}
+
+// ---------------------------------------------------------------- Ausblenden (Urheber:in und Moderation)
+
+function gwf_ref_ok(string $src, string $ref): bool {
+    if ($src === 'strip') return (bool)preg_match('/^[0-9a-f]{24}$/D', $ref);
+    return ($src === 'comm' || $src === 'social') && preg_match('/^[1-9][0-9]{0,17}$/D', $ref);
+}
+
+/** Beitrag ausblenden (ohne Rechteprüfung – die macht der Aufrufer). Je Grund eine Zeile, doppelt ist folgenlos. */
+function gwf_hide(string $src, string $ref, string $reason, int $authorUid = 0, int $byId = 0): void {
+    if (!gwf_ref_ok($src, $ref) || !in_array($reason, GWF_HIDE_REASONS, true)) throw new GwfError('Ungültige Angabe.', 400);
+    gwf_schema();
+    site_db()->prepare('INSERT OR IGNORE INTO gwf_hidden (src, ref, reason, author_uid, by_id, at) VALUES (?, ?, ?, ?, ?, ?)')->execute([$src, $ref, $reason, $authorUid, $byId, gwf_now()]);
+}
+/** „wieder zeigen“ der Moderation: entfernt alle Gründe außer 'selbst' (die Entscheidung der Urheber:in bleibt) */
+function gwf_unhide(string $src, string $ref): int {
+    gwf_schema();
+    $st = site_db()->prepare('DELETE FROM gwf_hidden WHERE src = ? AND ref = ? AND reason <> ?'); $st->execute([$src, $ref, GWF_HIDE_SELF]);
+    return $st->rowCount();
+}
+function gwf_hidden_rows(string $src, string $ref): array {
+    gwf_schema();
+    $st = site_db()->prepare('SELECT reason, author_uid, by_id, at FROM gwf_hidden WHERE src = ? AND ref = ? ORDER BY reason'); $st->execute([$src, $ref]);
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+/** [ref => true]; $moderatedOnly = ohne 'selbst'. Wirft bei Lesefehler (Aufrufer liefern dann nichts). */
+function gwf_hidden_set(string $src, bool $moderatedOnly): array {
+    gwf_schema();
+    $st = site_db()->prepare('SELECT ref FROM gwf_hidden WHERE src = ?' . ($moderatedOnly ? " AND reason <> '" . GWF_HIDE_SELF . "'" : ''));
+    $st->execute([$src]);
+    return array_fill_keys(array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN)), true);
+}
+function gwf_moderated_refs(string $src): array { return gwf_hidden_set($src, true); }
+
+/** eigene Community-Kennungen – streng: gn_<Konto> und die VRChat-ID nur, wenn sie zu keinem anderen Konto gehört */
+function gwf_author_ids(int $uid): array {
+    $ids = [gid_cid($uid)];
+    try {
+        $v = gid_linked_vid($uid);
+        if ($v !== '') {
+            $st = nx_db()->prepare('SELECT DISTINCT gn_uid FROM nexus_devices WHERE LOWER(vrc_id) = ? AND gn_uid > 0'); $st->execute([$v]);
+            $others = array_diff(array_merge(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)), vrc_users_for($v)), [$uid]);
+            if (!$others) $ids[] = $v;
+        }
+    } catch (Throwable $e) { error_log('gwfeed: Kennungen – ' . $e->getMessage()); }
+    return $ids;
+}
+
+/**
+ * Urheber:in: eigenen Beitrag „hier nicht zeigen“ (geht immer) bzw. wieder zeigen (nur mit offenem Tor). Fremde oder unbekannte Beiträge
+ * → dieselbe Meldung.
+ */
+function gwf_own_hide(?array $u, string $src, string $ref, bool $hide): void {
+    $uid = gwf_self($u);
+    gwf_deps(); gwf_schema();
+    if (!gwf_ref_ok($src, $ref)) throw new GwfError('Beitrag nicht gefunden.', 404);
+    if (!$hide) {
+        if (gwf_reason($u) !== '') throw new GwfError('Kein Zugang.', 403);
+        $st = site_db()->prepare('DELETE FROM gwf_hidden WHERE src = ? AND ref = ? AND reason = ? AND author_uid = ?'); $st->execute([$src, $ref, GWF_HIDE_SELF, $uid]);
+        if ($st->rowCount() < 1) throw new GwfError('Beitrag nicht gefunden.', 404);
+        return;
+    }
+    $own = false;
+    if ($src === 'strip') {
+        foreach (strip_index()['posts'] as $p) if ($p['id'] === $ref && (int)$p['sub'] === $uid) $own = true;
+    } elseif ($src === 'comm') {
+        $p = nc_post_row((int)$ref);
+        $own = $p && in_array(strtolower((string)$p['author']), gwf_author_ids($uid), true);
+    }
+    if (!$own) throw new GwfError('Beitrag nicht gefunden.', 404);
+    gwf_hide($src, $ref, GWF_HIDE_SELF, $uid, $uid);
+}
+
+// ---------------------------------------------------------------- Quellen
+
+/** alle Kennungen, die gegenseitig blockiert sind (beide Richtungen, über alle Kennungen der betrachtenden Person) + Sperrliste */
+function gwf_viewer_ctx(array $u): array {
+    $bl = [];
+    foreach (nc_person_ids(gid_cid((int)$u['id'])) as $id) $bl += gid_block_set($id);
+    return ['uid' => (int)$u['id'], 'blocked' => $bl, 'own' => nsfw_user_blacklist_active()];
+}
+
+/** Filter für jede Quelle: ausgeblendet, blockiert (beidseitig), harte Grenzen + Sperrliste */
+function gwf_item_ok(array $ctx, array $item, array $authorIds, array $hidden): bool {
+    if (isset($hidden[$item['ref']])) return false;
+    foreach ($authorIds as $a) if (isset($ctx['blocked'][strtolower($a)])) return false;
+    return !strip_text_blocked($item['name'] . "\n" . $item['user'] . "\n" . $item['text'] . "\n" . implode("\n", array_column($item['media'], 'alt')), $ctx['own']);
+}
+
+/** Reihenfolge innerhalb einer Quelle: neueste zuerst, bei gleicher Zeit die höhere Nummer */
+function gwf_ref_cmp(string $src, string $a, string $b): int { return $src === 'strip' ? strcmp($a, $b) : (int)$a <=> (int)$b; }
+function gwf_cmp(array $x, array $y): int {
+    return ($y['at'] <=> $x['at']) ?: strcmp($x['src'], $y['src']) ?: gwf_ref_cmp($x['src'], $y['ref'], $x['ref']);
+}
+
+/** GhostStrip über den Verbraucher „web“ (Schlüssel, Bereich, Zähler wie strip_api – nur ohne dessen 50er-Grenze) */
+function gwf_list_strip(array $ctx, ?array $after, int $limit, ?string $only): array {
+    $c = strip_conf();
+    if (!$c || !strip_auth('web', STRIP_SCOPE, $c['web'])) return [];
+    $posts = strip_visible_posts();
+    strip_count('web');
+    usort($posts, fn($a, $b) => ($b['at'] <=> $a['at']) ?: strcmp($b['id'], $a['id']));
+    $hidden = gwf_hidden_set('strip', false);
+    $authors = []; $out = [];
+    foreach ($posts as $p) {
+        if ($only !== null && $p['id'] !== $only) continue;
+        if ($after && ($p['at'] > $after[0] || ($p['at'] === $after[0] && strcmp($p['id'], $after[1]) >= 0))) continue;
+        $uid = (int)$p['sub'];
+        if (!array_key_exists($uid, $authors)) $authors[$uid] = gwf_author_ok(user_load($uid)) ? nc_person_ids(gid_cid($uid)) : null;
+        if ($authors[$uid] === null) continue;
+        $item = ['src' => 'strip', 'ref' => $p['id'], 'uid' => $uid, 'own' => $uid === $ctx['uid'], 'name' => $p['name'], 'user' => $p['user'], 'at' => $p['at'], 'text' => $p['caption'],
+            'media' => array_map(fn($m) => ['id' => $m['f'], 'alt' => $m['alt'], 'w' => $m['w'], 'h' => $m['h']], $p['media'])];
+        if (!gwf_item_ok($ctx, $item, $authors[$uid], $hidden)) continue;
+        $out[] = $item;
+        if (count($out) >= $limit) break;
+    }
+    return $out;
+}
+
+/** [Kennung => Konto-Nummer] aller Konten mit gültiger Community-Freigabe, die gerade gezeigt werden dürfen */
+function gwf_comm_authors(): array {
+    gwf_schema();
+    $st = site_db()->prepare("SELECT user_id, uname FROM gwf_share WHERE src = 'comm' AND ver = ?"); $st->execute([GWF_SHARE_VER]);
+    $out = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $uid = (int)$r['user_id']; $a = $uid > 0 ? user_load($uid) : null;
+        if (!strip_optin_match($a, (string)$r['uname']) || !gwf_author_ok($a)) continue;
+        foreach (gwf_author_ids($uid) as $id) {
+            if (nx_private_on($id)) continue;   // Ein-Klick-Privat an genau dieser Kennung
+            $out[$id] = $uid;
+        }
+    }
+    return $out;
+}
+
+/** Bilder eines Beitrags: nur freigegebene (status ok), nur eigene der Autorin, nur vorhandene Dateien */
+function gwf_comm_media(array $p): array {
+    $out = [];
+    foreach (array_slice((array)(json_decode((string)$p['media'] ?: '[]', true) ?: []), 0, 10) as $id) {
+        if (!is_string($id)) continue;
+        $m = nc_media_row($id);
+        if (!$m || $m['status'] !== 'ok' || (string)$m['owner'] !== (string)$p['author'] || !isset(NC_MIMES[$m['mime']]) || !is_file(nc_dir() . '/' . $m['id'] . '.bin')) continue;
+        $out[] = ['id' => (string)$m['id'], 'alt' => '', 'w' => 0, 'h' => 0];
+    }
+    return $out;
+}
+
+/** Community: nur 18+-Beiträge des Hauptfeeds (Raum 0), keine Antworten, nur sichtbare, nur lokale Konten mit Freigabe. $mediaId: nur Beiträge mit diesem Bild */
+function gwf_list_comm(array $ctx, ?array $after, int $limit, ?string $only, ?string $mediaId = null): array {
+    $authors = gwf_comm_authors();
+    if (!$authors) return [];
+    $hidden = gwf_hidden_set('comm', false);
+    $ids = array_keys($authors);
+    $persons = []; $names = []; $out = [];
+    do {
+        $sql = "SELECT id, author, text, media, created FROM comm_posts WHERE rating = 'nsfw' AND parent = 0 AND status = 'visible' AND room_id = 0 AND author IN (" . implode(',', array_fill(0, count($ids), '?')) . ')';
+        $args = $ids;
+        if ($only !== null) { $sql .= ' AND id = ?'; $args[] = (int)$only; }
+        if ($mediaId !== null) { $sql .= ' AND media LIKE ?'; $args[] = '%"' . $mediaId . '"%'; }
+        if ($after) { $sql .= ' AND (created < ? OR (created = ? AND id < ?))'; array_push($args, $after[0], $after[0], (int)$after[1]); }
+        $st = nc_db()->prepare($sql . ' ORDER BY created DESC, id DESC LIMIT 100'); $st->execute($args);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $p) {
+            $after = [(int)$p['created'], (string)(int)$p['id']];
+            $a = (string)$p['author']; $uid = $authors[$a] ?? 0;
+            if (!$uid) continue;   // Groß/Klein der Datenbank-Sortierung: nur exakt freigegebene Kennungen
+            $persons[$a] ??= array_values(array_unique(array_merge(nc_person_ids(gid_cid($uid)), nc_person_ids($a))));
+            $names[$a] ??= (string)(nx_account($a)['display_name'] ?? '');
+            $item = ['src' => 'comm', 'ref' => (string)(int)$p['id'], 'uid' => $uid, 'own' => $uid === $ctx['uid'], 'name' => $names[$a], 'user' => '', 'at' => (int)$p['created'],
+                'text' => (string)$p['text'], 'media' => gwf_comm_media($p)];
+            if (($item['text'] === '' && !$item['media']) || !gwf_item_ok($ctx, $item, $persons[$a], $hidden)) continue;
+            $out[] = $item;
+            if (count($out) >= $limit) break 2;
+        }
+    } while (count($rows) === 100);
+    return $out;
+}
+
+/** Beiträge einer Quelle – jeder Fehler = Quelle leer (die anderen bleiben) */
+function gwf_list(array $ctx, string $src, ?array $after, int $limit, ?string $only = null): array {
+    try {
+        if ($src === 'strip') return gwf_list_strip($ctx, $after, $limit, $only);
+        if ($src === 'comm') return gwf_list_comm($ctx, $after, $limit, $only);
+    } catch (Throwable $e) { error_log('gwfeed: Quelle ' . $src . ' – ' . $e->getMessage()); }
+    return [];
+}
+
+// ---------------------------------------------------------------- Mischen und Blättern
+
+/** Blättermarke „s<Zeit>.<Nummer>_c<Zeit>.<Nummer>“ (je Quelle der letzte gezeigte Beitrag) – bei jeder Abweichung: leer (erste Seite) */
+function gwf_cursor_parse(string $c): array {
+    if ($c === '' || !preg_match('/^(?:s(\d{1,12})\.([0-9a-f]{24})(?:_(?=c)|$))?(?:c(\d{1,12})\.([1-9]\d{0,17}))?$/D', $c, $m)) return [];
+    $out = [];
+    if (($m[2] ?? '') !== '') $out['strip'] = [(int)$m[1], $m[2]];
+    if (($m[4] ?? '') !== '') $out['comm'] = [(int)$m[3], $m[4]];
+    return $out;
+}
+function gwf_cursor_make(array $cur): string {
+    $p = [];
+    if (isset($cur['strip'])) $p[] = 's' . $cur['strip'][0] . '.' . $cur['strip'][1];
+    if (isset($cur['comm'])) $p[] = 'c' . $cur['comm'][0] . '.' . $cur['comm'][1];
+    return implode('_', $p);
+}
+
+/**
+ * Eine Seite, nach Zeit gemischt → ['why' => Grund|'', 'sources' => offene Quellen, 'items' => [...], 'next' => Blättermarke|''].
+ * Eintrag: src, ref, uid (intern, nie ausgeben), own, name, user, at, text (roh, beim Ausgeben escapen), media [id, alt, w, h].
+ * $filter: '' (alle offenen) | 'strip' | 'comm'; eine geschlossene oder unbekannte Quelle ergibt eine leere Liste.
+ */
+function gwf_page(?array $u, string $filter = '', string $cursor = ''): array {
+    $none = ['why' => '', 'sources' => [], 'items' => [], 'next' => ''];
+    if (($why = gwf_reason($u)) !== '') return ['why' => $why] + $none;
+    try { $ctx = gwf_viewer_ctx($u); }
+    catch (Throwable $e) { error_log('gwfeed: Sperren nicht lesbar – ' . $e->getMessage()); return ['why' => 'fehler'] + $none; }
+    $open = gwf_sources($u);
+    $cur = gwf_cursor_parse($cursor);
+    $all = [];
+    foreach ($filter === '' ? $open : array_intersect($open, [$filter]) as $src) $all = array_merge($all, gwf_list($ctx, $src, $cur[$src] ?? null, GWF_PAGE + 1));
+    usort($all, 'gwf_cmp');
+    $items = array_slice($all, 0, GWF_PAGE);
+    foreach ($items as $i) $cur[$i['src']] = [$i['at'], $i['ref']];
+    return ['why' => '', 'sources' => $open, 'items' => $items, 'next' => count($all) > GWF_PAGE ? gwf_cursor_make($cur) : ''];
+}
+
+/** genau ein sichtbarer Beitrag (z. B. zum Melden) – null für „gibt es nicht“, „nicht freigegeben“, „blockiert“ und „kein Zugang“ gleichermaßen */
+function gwf_find(?array $u, string $src, string $ref): ?array {
+    if (!gwf_ref_ok($src, $ref) || !in_array($src, gwf_sources($u), true)) return null;
+    try { $ctx = gwf_viewer_ctx($u); } catch (Throwable $e) { return null; }
+    return gwf_list($ctx, $src, null, 1, $ref)[0] ?? null;
+}
+
+/** Community-Bild: volles Tor, Freigabe und sichtbarer Beitrag je Abruf neu → [Typ, Inhalt] oder null. GhostStrip-Bilder laufen über strip.php. */
+function gwf_media(?array $u, string $id): ?array {
+    if (!preg_match('/^[0-9a-f]{24}$/D', $id) || !in_array('comm', gwf_sources($u), true)) return null;
+    try {
+        foreach (gwf_list_comm(gwf_viewer_ctx($u), null, 20, null, $id) as $item) {
+            if (!in_array($id, array_column($item['media'], 'id'), true)) continue;
+            $m = nc_media_row($id);
+            $bin = @file_get_contents(nc_dir() . '/' . $id . '.bin');
+            return $m && is_string($bin) && $bin !== '' ? [$m['mime'], $bin] : null;
+        }
+    } catch (Throwable $e) { error_log('gwfeed: Bild – ' . $e->getMessage()); }
+    return null;
+}
+
+// ---------------------------------------------------------------- Löschen, Export, Fristen
+
+/** Freigaben und Nachweise dieses Kontos in dieser Ansicht weg (auch „alle 18+-Daten löschen“) → Zahl der Zeilen */
+function gwf_share_wipe(int $uid): int {
+    if ($uid <= 0) return 0;
+    gwf_schema();
+    $n = 0;
+    foreach (['gwf_share', 'gwf_share_log'] as $t) { $st = site_db()->prepare('DELETE FROM ' . $t . ' WHERE user_id = ?'); $st->execute([$uid]); $n += $st->rowCount(); }
+    return $n;
+}
+
+/**
+ * Konto gelöscht (aus g18_delete_user, alle Löschwege): Freigaben (auch GhostStrip), Nachweise, eigene „Hier nicht zeigen“ weg; in Meldungen
+ * und Moderations-Ausblendungen verschwindet die Konto-Nummer (die Ausblendung selbst bleibt, solange es den Beitrag geben könnte). Nie werfend.
+ */
+function gwf_delete_user(int $uid): void {
+    if ($uid <= 0) return;
+    try { gwf_schema(); } catch (Throwable $e) { error_log('gwfeed: Löschen beim Konto-Löschen – ' . get_class($e)); }
+    foreach ([['DELETE FROM strip_optin WHERE user_id = ?'], ['DELETE FROM gwf_share WHERE user_id = ?'], ['DELETE FROM gwf_share_log WHERE user_id = ?'],
+              ["DELETE FROM gwf_hidden WHERE author_uid = ? AND reason = '" . GWF_HIDE_SELF . "'"], ['UPDATE gwf_hidden SET author_uid = 0 WHERE author_uid = ?'],
+              ['UPDATE gwf_hidden SET by_id = 0 WHERE by_id = ?'], ['UPDATE gwf_reports SET reporter_uid = 0 WHERE reporter_uid = ?'],
+              ['UPDATE gwf_reports SET author_uid = 0 WHERE author_uid = ?'], ['UPDATE gwf_reports SET resolver = 0 WHERE resolver = ?']] as [$sql]) {
+        try { site_db()->prepare($sql)->execute([$uid]); } catch (Throwable $e) { error_log('gwfeed: Löschen beim Konto-Löschen – ' . get_class($e)); }
+    }
+}
+
+/** eigene Daten dieser Ansicht – nur mit offenem Tor (g18_gate), sonst bzw. ohne Daten null. Nie Angaben über andere. */
+function gwf_export(?array $u): ?array {
+    try {
+        gwf_deps();
+        if (g18_gate($u) !== '') return null;
+        gwf_schema(); strip_schema();
+        $uid = (int)$u['id'];
+        $q = function (string $sql) use ($uid): array { $st = site_db()->prepare($sql); $st->execute([$uid]); return $st->fetchAll(PDO::FETCH_ASSOC); };
+        $out = array_filter([
+            'freigaben' => $q('SELECT src, ver, created FROM gwf_share WHERE user_id = ? ORDER BY src'),
+            'ghoststrip_freigabe' => $q('SELECT created FROM strip_optin WHERE user_id = ?'),
+            'nachweise' => $q('SELECT src, action, ver, at FROM gwf_share_log WHERE user_id = ? ORDER BY id'),
+            'ausgeblendet' => $q("SELECT src, ref, at FROM gwf_hidden WHERE author_uid = ? AND reason = '" . GWF_HIDE_SELF . "' ORDER BY at, ref"),
+            'meldungen' => $q('SELECT src, ref, reason, note, created, status FROM gwf_reports WHERE reporter_uid = ? ORDER BY id'),
+        ]);
+        return $out ?: null;
+    } catch (Throwable $e) { error_log('gwfeed: Export – ' . $e->getMessage()); return null; }
+}
+
+/** Fristen (Aufgabe „cleanup“): erledigte Meldungen und Nachweise widerrufener Freigaben nach einem Jahr → Zahl der Zeilen */
+function gwf_cleanup(?int $now = null): int {
+    gwf_schema();
+    $cut = ($now ?? gwf_now()) - GWF_KEEP_SECONDS;
+    $db = site_db();
+    $st = $db->prepare("DELETE FROM gwf_reports WHERE status <> 'open' AND resolved > 0 AND resolved < ?"); $st->execute([$cut]);
+    $n = $st->rowCount();
+    $st = $db->prepare("SELECT id, user_id, src FROM gwf_share_log WHERE action = 'aus' AND at < ?"); $st->execute([$cut]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $later = $db->prepare("SELECT COUNT(*) FROM gwf_share_log WHERE user_id = ? AND src = ? AND action = 'an' AND id > ?"); $later->execute([$r['user_id'], $r['src'], $r['id']]);
+        $again = (int)$later->fetchColumn() > 0; $later->closeCursor();
+        if ($again) continue;
+        $del = $db->prepare('DELETE FROM gwf_share_log WHERE user_id = ? AND src = ? AND id <= ?'); $del->execute([$r['user_id'], $r['src'], $r['id']]);
+        $n += $del->rowCount();
+    }
+    return $n;
+}
