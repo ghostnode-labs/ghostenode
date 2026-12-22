@@ -53,7 +53,7 @@ $act = fn(array $p, string $a, array $in = [], array $extra = []) => gid_action(
 $fake = fn(string $file, string $body) => file_put_contents($tmp . '/mod/' . $file, "<?php\n" . $body);
 $GLOBALS['__gc_dir'] = $tmp . '/mod';
 foreach (array_keys(GC_ACTS) as $p) t(err(fn() => $act($gn, $p . 'x')) === 'Unbekannte Aktion.', "fehlende Datei: {$p}x → Unbekannte Aktion.");
-$fakes = array_diff_key(GC_ACTS, ['priv_' => 1, 'voice_' => 1]);   // gcprivacy.php und gcvoice.php sind echt (Aufgabe „gccare“ lädt sie: keine Attrappe mit gleichen Namen)
+$fakes = array_diff_key(GC_ACTS, ['priv_' => 1, 'voice_' => 1, 'flog_' => 1]);   // gcprivacy.php, gcvoice.php und gcfriendlog.php sind echt (Aufgabe „gccare“ lädt sie: keine Attrappe mit gleichen Namen; Tests: gcfriendlog_test.php)
 foreach ($fakes as $p => [$file, $fn]) $fake($file, "function $fn(array \$who, string \$sub, array \$in, array \$user): array { if (\$sub === 'bin') return ['__bin' => ['application/octet-stream', \"\\x00\\x01gn_1\"]];\n"
     . " return ['fn' => '$fn', 'sub' => \$sub, 'who' => (string)\$who['vrc_id'], 'uid' => (int)\$user['id'], 'x' => \$in['x'] ?? '']; }\n");
 foreach ($fakes as $p => [, $fn]) { $r = $act($gn, $p . 'list_it', ['x' => '7']); t($r['fn'] === $fn && $r['sub'] === 'list_it' && $r['uid'] === $gn['uid'] && $r['x'] === '7' && $r['who'] === nx_cid_out($gn['id']), "Weiterleitung $p → $fn (öffentliche Kennung in der Antwort)"); }
@@ -91,7 +91,8 @@ $GLOBALS['ev'] = []; $r = gp_set(gid_who($user($vr)), 'net_on', '1', $user($vr))
 t($r['privacy']['net_on'] === true && $GLOBALS['ev'] === [['privacy', $vr['id'], 'net_on', '0', '1']], 'Ereignis privacy; ein Fehler darin stört nicht');
 gp_set(gid_who($user($vr)), 'net_on', '0', $user($vr));
 t(gch_care() === 'gf_care: 3', 'gccare ruft vorhandene Module (fehlende übergangen)');
-unset($GLOBALS['__gc_dir']);
+file_put_contents($tmp . '/hook/gcprivacy.php', '<?php // echte Funktionen sind schon geladen');
+$GLOBALS['__gc_dir'] = $tmp . '/hook';   // nie zurück auf inc/modules: die echte gcfriendlog.php hätte dieselben Funktionsnamen wie die Attrappe
 
 // ---------- Einwilligung ----------
 $def = ['log_on' => false, 'follow_visible' => false, 'meet_on' => false, 'net_on' => false, 'voice_show' => 'none', 'log_days' => 90];
@@ -199,7 +200,7 @@ t(str_contains(err(fn() => $act($b, 'priv_set', ['k' => 'log_on', 'v' => '0'])),
 t(err(fn() => gp_revoke_all(['preview' => 5] + $user($b))) !== '' && count(gp_open($b['uid'])) === 2, 'Widerruf nie in „Ansicht als Rolle“');
 $GLOBALS['ev'] = [];
 t(gp_revoke_all($user($b)) === 2 && $allOff($b['id']) && gp_open($b['uid']) === [] && count($GLOBALS['ev']) === 2 && gp_revoke_all($user($b)) === 0, 'gesperrt: alles widerrufen, wirkt sofort, wiederholbar');
-unset($GLOBALS['__gc_dir']);
+$GLOBALS['__gc_dir'] = $tmp . '/hook';   // nie zurück auf inc/modules: die echte gcfriendlog.php hätte dieselben Funktionsnamen wie die Attrappe
 
 // ---------- Aufräumen ----------
 gp_db()->prepare('INSERT INTO gc_privacy_log (uid, vrc_id, k, v, ver, at) VALUES (?, ?, ?, ?, ?, ?)')->execute([$gn['uid'], $gn['id'], 'net_on', '1', '1', time() - GP_LOG_KEEP - 100]);
@@ -214,7 +215,7 @@ foreach ([$gn['id'], $other['id']] as $c) rm_db()->prepare("INSERT INTO comm_roo
 $act($other, 'priv_set', ['k' => 'net_on', 'v' => '1']);
 $x = me_export($user($gn))['ghostcommunity'] ?? [];
 $json = json_encode($x, JSON_UNESCAPED_UNICODE);
-t(isset($x['privacy']['settings'], $x['privacy']['consent_log'], $x['albums']['owned'], $x['encrypted_rooms']['messages']) && !isset($x['friendlog']), 'Export: Einstellungen, Nachweis, Alben, 🔒-Metadaten');
+t(isset($x['privacy']['settings'], $x['privacy']['consent_log'], $x['albums']['owned'], $x['encrypted_rooms']['messages']) && isset($x['friendlog']['ids']), 'Export: Einstellungen, Nachweis, Alben, 🔒-Metadaten');
 t(count($x['albums']['owned']) === 1 && $x['albums']['owned'][0]['name'] === 'Meins' && count($x['encrypted_rooms']['messages']) === 1, 'Export auch für Konten ohne VRChat');
 t(!str_contains($json, 'geheim') && !str_contains($json, '"' . $other['id'] . '"'), 'Export: kein Chiffretext, nichts von anderen');
 $xm = gch_export($m['uid']);
@@ -294,7 +295,7 @@ t($c === 403 && gp_on($h['id'], 'net_on'), 'HTTP: Widerruf ohne CSRF-Token abgel
 t($c === 303 && !gp_on($h['id'], 'net_on') && gp_open($h['uid']) === [], 'HTTP: ohne Recht alles widerrufen');
 proc_terminate($proc);
 @unlink($tmp . '/jar');
-t(gch_view_file('../x') === '' && gch_view_file('friendlog') === '', 'keine Ansichten ohne Datei, keine Pfade');
+t(gch_view_file('../x') === '' && gch_view_file('gibtsnicht') === '', 'keine Ansichten ohne Datei, keine Pfade');
 
 echo "\n$n Prüfungen, $fails Fehler\n";
 if (!$fails) { $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST); foreach ($it as $f) $f->isDir() ? @rmdir($f->getPathname()) : @unlink($f->getPathname()); @rmdir($tmp); }

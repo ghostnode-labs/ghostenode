@@ -144,9 +144,11 @@ function cl_update(array $who, string $key, array $in): array {
     $d = cl_clean($in + $old, false); // fehlende Felder behalten ihren alten Wert
     $adult = ad_club_flag($who, $in, $d, $c);
     $plan = plan_prepare($c, $who, $in);   // prüft vor jeder Änderung (null = Feld fehlt → unverändert)
+    gq_mark_events((int)$c['id']);   // Events sensibler Clubs bleiben für Logs gesperrt, auch wenn das Merkmal jetzt wegfällt (gcqueer.php)
     cl_db()->prepare('UPDATE clubs SET name=?, descr=?, rules=?, lang=?, topic=?, join_mode=?, questions=?, banner=?, color=?, listed=?, safe_space=? WHERE id = ?')
         ->execute([$d['name'], $d['descr'], $d['rules'], $d['lang'], $d['topic'], $d['join_mode'], $d['questions'], $d['banner'], $d['color'], $d['listed'], $d['safe_space'], $c['id']]);
     cl_db()->prepare('UPDATE clubs SET adult = ? WHERE id = ?')->execute([$adult, $c['id']]);
+    gq_mark_events((int)$c['id']);
     plan_store_club($c, $who, $plan);
     return ['club' => cl_pub(cl_get((string)$c['id']), $who), 'msg' => 'Gespeichert.'];
 }
@@ -286,6 +288,7 @@ function cl_event_save(array $who, string $key, array $in): array {
     $hasVoice = $voice;
     if ($id && $voice === null) { $st = $db->prepare('SELECT voice FROM club_events WHERE id = ? AND club_id = ?'); $st->execute([$id, $c['id']]); $hasVoice = (bool)(int)$st->fetchColumn(); $st->closeCursor(); }
     if ($hasVoice) clv_event_check((int)$c['id'], $id, $s, $e);   // vor jeder Änderung prüfen
+    gq_mark_events((int)$c['id']);   // vor und nach der Änderung: einmal sensibel = nie in Logs (gcqueer.php)
     if ($id) { $chk = $db->prepare('SELECT 1 FROM club_events WHERE id = ? AND club_id = ?'); $chk->execute([$id, $c['id']]); if (!$chk->fetch()) throw new NcError('Event nicht gefunden.');
         $db->prepare('UPDATE club_events SET title=?, descr=?, starts=?, ends=?, place=?, capacity=?, members_only=? WHERE id = ?')->execute(array_merge($d, [$id])); cl_promote($id); }
     else { $db->prepare('INSERT INTO club_events (title, descr, starts, ends, place, capacity, members_only, club_id, created_by, created) VALUES (?,?,?,?,?,?,?,?,?,?)')->execute(array_merge($d, [$c['id'], $who['vrc_id'], time()])); $id = (int)$db->lastInsertId(); }
@@ -294,6 +297,7 @@ function cl_event_save(array $who, string $key, array $in): array {
     if ($voice !== null) clv_event_flag($id, $voice);
     clv_dirty();
     if (array_key_exists('con', $in)) $db->prepare('UPDATE club_events SET con = ? WHERE id = ?')->execute([!empty($in['con']) && $in['con'] !== '0' ? 1 : 0, $id]);   // Tag „Con“ (nur wenn mitgeschickt)
+    gq_mark_events((int)$c['id']);
     return ['msg' => '📅 Event gespeichert.', 'id' => $id];
 }
 function cl_event_cancel(array $who, int $id): array {

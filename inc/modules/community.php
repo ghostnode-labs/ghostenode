@@ -34,7 +34,7 @@ function gc_menu_base(): array {
         ]],
         'freunde' => ['👥', 'Freunde', [
             ['friends',   '👥', 'Freundesliste',          '#a-friends',  'app',  'Leute, denen du folgst und die dir folgen.', 'community.use', 'm'],
-            ['friendlog', '📜', 'Freundes-Log',           'Etappe 7',    'soon', 'Verlauf: neue Freundschaften und Folgende.', '', 's'],
+            ['friendlog', '📜', 'Freundes-Log',           '#a-friendlog', 'app', 'Verlauf: neue Freundschaften und Folgende.', 'community.use', 's'],
             ['network',   '🕸️', 'Gemeinsames Netzwerk',   'Etappe 7',    'soon', 'Gemeinsame Freunde als Netz.', '', 's'],
             ['blocked',   '🚫', 'Blockiert & stumm',      '#a-blocked',  'app',  'Wen du blockiert hast – gilt in beide Richtungen.', 'community.use', 'xl'],
         ]],

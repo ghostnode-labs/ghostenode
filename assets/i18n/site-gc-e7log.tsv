@@ -1,0 +1,26 @@
+Aufgeschrieben wird erst ab dem Einschalten, nichts wird nachgetragen. Beim Ausschalten wird dein Log sofort gelöscht.	Entries are only recorded from the moment you switch it on; nothing is added retroactively. Switching it off deletes your log immediately.	L’enregistrement ne commence qu’à l’activation, rien n’est ajouté après coup. La désactivation supprime immédiatement ton journal.	オンにした時点から記録され、過去にさかのぼって追加されることはありません。オフにするとログはすぐに削除されます。
+Aufbewahrung (höchstens 500 Einträge)	Retention (500 entries at most)	Conservation (500 entrées au maximum)	保存期間（最大500件）
+90 Tage	90 days	90 jours	90日
+365 Tage	365 days	365 jours	365日
+Wenn du VRChat verbindest, trennst oder wechselst, enden deine Einwilligungen. Das laufende Log wird dann gelöscht und du wirst neu gefragt.	If you connect, disconnect or switch VRChat, your consents end. The current log is then deleted and you are asked again.	Si tu connectes, déconnectes ou changes de compte VRChat, tes consentements prennent fin. Le journal en cours est alors supprimé et on te redemande ton accord.	VRChatを接続・解除・切り替えすると、同意は終了します。現在のログは削除され、改めて確認されます。
+Was andere sehen	What others see	Ce que les autres voient	ほかの人に表示される内容
+Dann steht in ihrem Log, dass du ihnen folgst – nur wenn sie selbst eins führen. Folgt ihr euch gegenseitig, steht die Freundschaft auch ohne diesen Schalter im Log von euch beiden.	Their log then says that you follow them – only if they keep one themselves. If you follow each other, the friendship appears in both your logs even without this switch.	Leur journal indique alors que tu les suis – seulement s’ils en tiennent un. Si vous vous suivez mutuellement, l’amitié figure dans vos deux journaux même sans cette option.	相手がログを記録している場合にだけ、あなたがフォローしたことが相手のログに表示されます。相互フォローの場合は、この設定がオフでも、フレンドになったことが両方のログに表示されます。
+Nur wenn ihr befreundet seid, beide das eingeschaltet und beide zugesagt habt. Notiert wird die Zusage, nicht ob jemand da war. Pride-Events und Events aus Safe-Space-Clubs werden nie notiert.	Only if you are friends, both switched this on and both said you would attend. It records that you said yes, not whether anyone was there. Pride events and events of Safe Space clubs are never recorded.	Uniquement si vous êtes amis, l’avez tous deux activé et avez tous deux confirmé. On note la confirmation, pas la présence. Les événements Pride et ceux des clubs Safe Space ne sont jamais notés.	フレンド同士で、二人ともオンにしていて、二人とも参加予定にした場合だけです。記録されるのは参加予定であり、実際に来たかどうかではありません。プライドイベントとセーフスペースのクラブのイベントは記録されません。
+Im Log steht nie, dass dir jemand nicht mehr folgt oder dich blockiert hat. Blockieren löscht die Einträge übereinander auf beiden Seiten.	The log never says that someone stopped following you or blocked you. Blocking deletes the entries about each other on both sides.	Le journal n’indique jamais que quelqu’un ne te suit plus ou t’a bloqué. Le blocage supprime les entrées vous concernant des deux côtés.	誰かがあなたのフォローを外したことや、あなたをブロックしたことは、ログに表示されません。ブロックすると、お互いに関する項目が双方で削除されます。
+Verlauf	History	Historique	履歴
+Neue Freundschaften	New friendships	Nouvelles amitiés	新しいフレンド
+Ich folge	I follow	Je suis	自分のフォロー
+Folgt mir	Follows me	Me suit	フォロワー
+Alles löschen	Delete everything	Tout supprimer	すべて削除
+Du folgst jetzt:	You now follow:	Tu suis désormais :	フォローしました：
+Du folgst nicht mehr:	You no longer follow:	Tu ne suis plus :	フォローを解除しました：
+Ihr seid jetzt befreundet:	You are now friends:	Vous êtes désormais amis :	フレンドになりました：
+Folgt dir jetzt:	Now follows you:	Te suit désormais :	あなたをフォローしました：
+Ihr hattet beide zugesagt:	You had both said you would attend:	Vous aviez tous deux confirmé :	二人とも参加予定でした：
+Unbekannt	Unknown	Inconnu	不明
+Dein Freundes-Log ist aus. Es wird nichts gespeichert.	Your friends log is off. Nothing is stored.	Ton journal des amis est désactivé. Rien n’est enregistré.	フレンドログはオフです。何も保存されません。
+Keine Einträge dieser Art.	No entries of this kind.	Aucune entrée de ce type.	この種類の項目はありません。
+Dein Freundes-Log wird jetzt gelöscht. Ausschalten?	Your friends log will now be deleted. Switch off?	Ton journal des amis va être supprimé. Désactiver ?	フレンドログが削除されます。オフにしますか？
+Wirklich den ganzen Verlauf löschen? Das lässt sich nicht rückgängig machen.	Really delete the whole history? This cannot be undone.	Supprimer vraiment tout l’historique ? C’est irréversible.	履歴をすべて削除しますか？元に戻せません。
+Verlauf gelöscht.	History deleted.	Historique supprimé.	履歴を削除しました。
+„Ansicht als Rolle“: Du kannst hier nur lesen.	“View as role”: you can only read here.	« Voir en tant que rôle » : lecture seule ici.	「ロールとして表示」中は閲覧のみです。
