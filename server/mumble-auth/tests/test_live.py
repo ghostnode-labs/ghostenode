@@ -3,6 +3,8 @@
 import logging
 import os
 import tempfile
+import threading
+import time
 import unittest
 
 from gnauth import core, live, reconcile
@@ -335,6 +337,49 @@ class ServiceLiveTest(unittest.TestCase):
         with self.assertLogs('gnauth', logging.WARNING):
             svc.run()
         self.assertTrue(svc.connected)          # Webseite weg ≠ Neuverbindung
+
+    def test_slow_website_does_not_stop_checks(self):
+        """voice/sync antwortet lange nicht: fremde Programme mit 18+-Token fliegen trotzdem sofort, alle anderen bleiben, es läuft nur eine Abfrage."""
+        site, srv, gate, calls = FakeSite(sample()), FakeServer(), threading.Event(), []
+        fetch = site.fetch
+        site.fetch = lambda: (calls.append(1), gate.wait(20), fetch())[2]
+
+        class Link:
+            module = 'x'
+            uptime = staticmethod(lambda: 1)
+            connect = staticmethod(lambda core_, on_event: None)
+            close = staticmethod(lambda: None)
+
+        svc = Service({'auth_secret': AUTH, 'host': HOST, 'state_dir': '', 'interval': 60}, Link(), site, clock=lambda: NOW, server_factory=lambda link: srv)
+        ids = {}
+        for uid, groups in ((42, sample()['users'][0]['groups'] + ['gn_v18', 'gn_admin']), (43, ['gn_user'])):
+            p = {'v': 1, 'uid': uid, 'name': 'P%d' % uid, 'groups': groups, 'iat': NOW, 'exp': NOW + 120, 'jti': str(uid) * 11, 'aud': HOST}
+            ids[uid] = svc.core.authenticate('x', tk.make(p, AUTH))[0]
+        t = threading.Thread(target=svc.run, daemon=True)
+        t.start()
+
+        def until(f):
+            end = time.time() + 10
+            while not f() and time.time() < end:
+                time.sleep(.02)
+            return f()
+        try:
+            self.assertTrue(until(lambda: calls))
+            srv.users = [user(7, ids[42], release='Mumble 1.5'), user(8, ids[43])]
+            for u in srv.users:
+                svc.on_event('user', u)
+            self.assertTrue(until(lambda: srv.kicked))
+            time.sleep(1.2)
+            self.assertEqual([k[0] for k in srv.kicked], [7])
+            self.assertEqual((len(calls), svc.core.synced), (1, False))
+            gate.set()
+            self.assertTrue(until(lambda: svc.last_sync))
+            self.assertTrue(svc.core.synced)
+        finally:
+            gate.set()
+            svc.stop.set()
+            t.join(5)
+        self.assertFalse(t.is_alive())
 
 
 if __name__ == '__main__':

@@ -117,6 +117,7 @@ class Service:
         self.last_sync = 0
         self.last_attach = 0
         self._uptime = None
+        self._fetch = None              # laufende Abfrage voice/sync: Queue, in die ihr Ergebnis kommt
 
     def _fatal(self, e):
         f = getattr(self.link, 'fatal', None)
@@ -134,10 +135,35 @@ class Service:
         self.connected = True
         self.last_attach = int(self.clock())
         self._uptime = None
+        self._fetch = None              # Antwort auf eine Frage von vor der Unterbrechung nicht mehr anwenden
         self.live.reset()
 
-    def _sync(self):
-        data = self.site.fetch()
+    def _fetch_start(self):
+        """voice/sync neben der Hauptschleife holen: Antwortet die Webseite langsam, werden Sitzungen (fremdes Programm, 18+-Raum, Rechte) trotzdem
+        weiter sofort geprüft und Befehle ausgeführt. Es läuft immer höchstens eine Abfrage, angewendet wird nur in der Hauptschleife."""
+        out = self._fetch = queue.Queue(1)
+
+        def work():
+            try:
+                out.put((self.site.fetch(), None))
+            except Exception as e:
+                out.put((None, e))
+        threading.Thread(target=work, name='voice-sync', daemon=True).start()
+
+    def _fetched(self, timeout):
+        """→ Daten oder None (noch unterwegs); Fehler der Abfrage kommen hier heraus."""
+        try:
+            data, err = self._fetch.get(timeout=timeout) if timeout > 0 else self._fetch.get_nowait()
+        except queue.Empty:
+            return None
+        self._fetch = None
+        if err is not None:
+            raise err
+        return data
+
+    def _sync(self, data=None):
+        if data is None:
+            data = self.site.fetch()
         report = self.rec.run(data, self.site)
         self._save()
         self.last_sync = int(self.clock())
@@ -190,9 +216,15 @@ class Service:
                     next_hb = self.clock() + 5
                 # vor dem Abgleich: nach einem Neustart kennt die Webseite so schon alle Verbundenen
                 self.live.tick(self.rec.s, self.rec.require if self.rec.known_groups else None, self._fatal)
-                if self.clock() >= next_sync:
+                wait = 0.0
+                if self._fetch is None and self.clock() >= next_sync:
+                    self._fetch_start()
+                    wait = 1.0                  # meist ist die Antwort gleich da
+                if self._fetch is not None:
                     try:
-                        self._sync()
+                        data = self._fetched(wait)
+                        if data is not None:
+                            self._sync(data)
                     except website.SyncError as e:
                         # Webseite weg: Anmeldungen scheitern ohnehin (consume), vorhandene ACL bleibt (fail closed)
                         log.warning('Abgleich mit der Webseite fehlgeschlagen: %s', e)
@@ -201,8 +233,9 @@ class Service:
                             raise
                         # z. B. unerwartete Daten oder eine abgelehnte Ice-Aktion: nicht neu verbinden (sonst wäre der Authenticator kurz weg)
                         log.error('Abgleich unvollständig: %s', type(e).__name__ + (': ' + str(e)[:200] if str(e) else ''))
-                    next_sync = self.clock() + self.cfg['interval']
-                    next_hb = 0
+                    if self._fetch is None:     # beantwortet oder gescheitert
+                        next_sync = self.clock() + self.cfg['interval']
+                        next_hb = 0
                 self._events(timeout=1.0)
                 if self.core.sessions_dirty:
                     self._save()

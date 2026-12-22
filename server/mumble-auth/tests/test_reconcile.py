@@ -34,6 +34,15 @@ class AclTest(unittest.TestCase):
         self.assertIn(('gn_admin', core.P_MOD), allow)
         self.assertNotIn('gn_user', [x.group for x in a])   # nicht für alle Konten
 
+    def test_nobody_is_dragged_into_adult_rooms(self):
+        """murmur zieht jemanden auch ohne dessen „Betreten“ hinein, wenn die ziehende Person dort „Verschieben“ hat → in 18+-Räumen hat es niemand."""
+        a = core.channel_acl({'enter': ['gn_user', 'gn_admin'], 'moderate': ['gn_admin', 'gn_mod'], 'require': ['gn_v18']})
+        last = max(i for i, x in enumerate(a) if x.allow & core.P_MOVE)
+        self.assertTrue([x for x in a[last + 1:] if x.group == 'all' and x.deny == core.P_MOVE and x.apply_subs])
+        self.assertTrue([x for x in a if x.group == 'gn_mod' and x.allow & core.P_KICK])
+        for req in ([], ['gn_ev_5']):                 # überall sonst bleibt „Verschieben“
+            self.assertFalse([x for x in core.channel_acl({'moderate': ['gn_mod'], 'require': req})[1:] if x.group == 'all'])
+
     def test_channel_bad_input(self):
         a = core.channel_acl({'enter': ['gn_x', 'evil group', '@all', None], 'speak': 'gn_user', 'require': ['!gn_v18']})
         self.assertEqual(rules(a), [('all', 0, core.P_ALL, True), ('gn_x', core.P_SEE, 0, False)])

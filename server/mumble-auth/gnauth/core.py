@@ -92,13 +92,19 @@ def channel_acl(spec):
 
     Reihenfolge zählt (spätere Zeilen gewinnen): zuerst @all alles verweigern, dann erlauben, zuletzt die Pflicht-Gruppen
     (z. B. gn_v18) als Verweigerung für alle, die sie NICHT haben (Gruppe mit „!“ = umgekehrt) – gilt auch für Admins.
+    18+-Räume (gn_v18): „Verschieben“ hat dort niemand. murmur prüft beim Hineinziehen sonst nur dieses Recht der ziehenden Person, nicht
+    „Betreten“ der gezogenen – so käme jemand ohne Freigabe hinein, bis die Sitzungsprüfung ihn trennt (Test 1.5.517). Ohne das Recht zählt
+    „Betreten“. Hinauswerfen geht weiter; aus dem Raum heraus verschiebt die Sprach-Moderation der Zentrale (Ice).
     """
     spec = spec if isinstance(spec, dict) else {}
     out = [Acl(True, True, 'all', 0, P_ALL)]
     for key, bits in (('enter', P_SEE), ('speak', P_TALK), ('moderate', P_MOD)):
         for g in _groups(spec.get(key)):
             out.append(Acl(True, False, g, bits, 0))
-    for g in _groups(spec.get('require')):
+    need = _groups(spec.get('require'))
+    if ADULT_GROUP in need:
+        out.append(Acl(True, True, 'all', 0, P_MOVE))
+    for g in need:
         out.append(Acl(True, True, '!' + g, 0, P_REQUIRE_DENY))
     return out
 
