@@ -21,6 +21,8 @@
  * ---------------------------------------------------------------- Schnittstelle für die Oberfläche
  *   GChatPair.normalizeCode(text) → 20 Zeichen oder ''        (Trennstriche, Leerzeichen, klein, O/I/L erlaubt)
  *   GChatPair.takeCode(location, history) → Code oder ''      liest „#k=…“ und entfernt es SOFORT aus der Adresse (auch ungültige)
+ *       Auf der Chat-Adresse ohne Sitzung merkt gchat-start.js (B10) den Teil hinter „#“, nimmt ihn aus der Adresse und hängt ihn nach der
+ *       Anmeldung unverändert wieder als „#k=…“ an – takeCode läuft also erst danach, auf der Chat-Seite.
  *   GChatPair.create({ store, chat, net, onState?, name?, shared?, backup?, now?, pollMs? }) → pair
  *       store = offene GChatStore-Instanz, chat = GChatCore.create(...) darauf, net = dieselbe wie im Chat
  *       backup?: async (fehler) → { bk, secret, kind: 'code'|'password', names?, name? } | null

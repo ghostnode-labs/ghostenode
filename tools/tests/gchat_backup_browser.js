@@ -28,13 +28,14 @@ function api(w, action, d) {
     const ok = body => ({ status: 200, body });
     if (x.fail[action]) return err(x.fail[action][0], x.fail[action][1]);
     if (action === 'devices') return ok({ devices: x.devices[d.uid] || [] });
+    if (action === 'state') return ok(x.limit ? { limits: { backup_bytes: x.limit } } : {});   // ältere Webseite: 262144
     if (action === 'publish') { x.published.push(d); return ok({}); }
     if (action === 'backup_list') return ok({ items: [...x.items].map(([device, r]) => ({ device, ver: r.ver })) });
     if (action === 'backup_get') { const r = x.items.get(d.device); return r ? ok({ data: r.data, ver: r.ver }) : err(404, 'missing'); }
     if (action === 'backup_del') { const n = d.all ? x.items.size : Number(x.items.has(d.device)); if (d.all) x.items.clear(); else x.items.delete(d.device); return ok({ deleted: n }); }
     if (action === 'backup_put') {
         const bin = Buffer.from(String(d.data), 'base64'), have = x.items.has(d.device) ? x.items.get(d.device).ver : 0;
-        if (bin.length < 64 || bin.length > 262144 || bin.toString('latin1', 0, 4) !== 'GCB1' || bin[4] < 17 || bin[4] > 20 || bin[5] !== 8 || bin[6] < 1 || bin[6] > 4
+        if (bin.length < 64 || bin.length > 2097152 || bin.toString('latin1', 0, 4) !== 'GCB1' || bin[4] < 17 || bin[4] > 20 || bin[5] !== 8 || bin[6] < 1 || bin[6] > 4
             || bin.toString('hex', 25, 33) !== d.device || !Number.isInteger(d.base) || d.base < 0) return err(400, 'format');
         if (d.base !== have && have === d.base + 1 && x.items.get(d.device).data === d.data) return ok({ ver: have });
         if (d.base !== have) return err(409, 'conflict', { ver: have });
@@ -373,6 +374,7 @@ const rnd = () => nc.randomBytes(8).toString('hex');
 
             await scenario(engine + ': zu groß → erst Einstellungen und Merkliste kürzen, nie Schlüssel; nur Gelesenes sichert nicht jedes Mal', async () => {
                 const a = await source(engine), w = world(a.w), puts = () => w.log.filter(x => x === 'backup_put').length;
+                w.limit = 262144;   // die Webseite erlaubt weniger als der Browser: es gilt die kleinere Grenze
                 await run(a.p, u => T.open(u[0], u[1], false, { minGapMs: 200, prefs: () => ({ breite: 'x'.repeat(3000) }) }), [a.uid, a.w]);
                 await run(a.p, async () => {
                     const seen = {}, peers = {};
@@ -393,6 +395,11 @@ const rnd = () => nc.randomBytes(8).toString('hex');
                 await run(a.p, async () => { await s.module.put('al_neu', 1); bk.changed(); });
                 await a.p.waitForTimeout(1500);
                 assert.strictEqual(puts(), n + 1, 'Schlüssel');
+                w.limit = 2097152;   // heutige Webseite (2 MB): derselbe Bestand geht ungekürzt hinein
+                await run(a.p, u => T.open(u[0], u[1], false, { minGapMs: 200, prefs: () => ({ breite: 'x'.repeat(3000) }) }), [a.uid, a.w]);
+                const big = good(await run(a.p, () => T.run(() => bk.refresh({ force: true })))), q = V.read(blobOf(a.w, a.device), CODEKEY).payload;
+                assert.deepStrictEqual([big.state, big.trimmed, Object.keys(q.prefs), Object.keys(q.kv['rc_read:voll'].seen).length], ['saved', undefined, ['breite'], 5000]);
+                assert.ok(blobOf(a.w, a.device).length > 262144, 'größer als die alte Grenze');
             });
 
             await scenario(engine + ': Passwort ändern, verlorene Antwort, anderswo geändert', async () => {
@@ -465,6 +472,7 @@ const rnd = () => nc.randomBytes(8).toString('hex');
                 // zu groß: nichts wird hochgeladen
                 const puts = () => x.log.filter(a => a === 'backup_put').length;
                 const n0 = puts();
+                x.limit = 262144;
                 await run(p, async () => { await s.module.put('al_riesig', 'x'.repeat(300000)); });
                 assert.strictEqual((await run(p, () => T.run(() => bk.refresh()))).code, 'size');
                 assert.strictEqual(puts(), n0);

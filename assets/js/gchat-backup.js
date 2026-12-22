@@ -56,7 +56,7 @@
  *       eine Fassung von VOR der letzten hiesigen Sicherung (alter Stand, vielleicht mit einem früheren Passwort) – wird nie übernommen.
  *   bk.refresh({ force?, recreate? }) → { state: 'none'|'current'|'saved'|'deleted'|'password'|'off', ver?, trimmed?, added?, conflicts?, passwordChanged? }
  *       recreate (nur nach Klick): nach „deleted“ wieder anlegen; nach „password“ oder „damaged“ die Fassung der Webseite durch die hiesige ersetzen.
- *       trimmed: ab 200 KB weggelassen – erst 'prefs' (Einstellungen), dann 'seen' (Merkliste gegen doppelte Kanal-Nachrichten); nie Schlüssel oder Vertrauen.
+ *       trimmed: kurz vor der Grenze (2 MB bzw. state.limits.backup_bytes, es gilt die kleinere) weggelassen – erst 'prefs' (Einstellungen), dann 'seen' (Merkliste gegen doppelte Kanal-Nachrichten); nie Schlüssel oder Vertrauen.
  *       conflicts: Personen, bei denen zwei Stände sich widersprachen (es gilt der strengere) → anzeigen.
  *   bk.changed()   nach Änderungen an Vertrauen oder Raum-/Album-Schlüsseln (und nach dem Öffnen): sichert gebremst (höchstens 1× je Minute,
  *                  40× je Tag; nur Gelesenes/Einstellungen höchstens alle 6 Stunden). Ergebnis bzw. { state: 'error', error } an onState.
@@ -82,9 +82,9 @@
     'use strict';
 
     const HEAD = 41, WRAP = 64, PART = 12 + WRAP, BLOCK = 4096, FIXED = HEAD + 2 * PART + 12 + 16;
-    const MAX_BYTES = 262144, LOGN_NEW = 17, LOGN_MAX_OPEN = 18, MIN_PASSWORD = 14, MAX_PASSWORD = 1000;
+    const MAX_BYTES = 2097152, LOGN_NEW = 17, LOGN_MAX_OPEN = 18, MIN_PASSWORD = 14, MAX_PASSWORD = 1000;
     const MIN_GAP_MS = 60000, DAY_MS = 86400000, AUTO_PER_DAY = 40, RETRY_MS = 5 * 60000, LATER_MS = 3600000;
-    const SOFT_BYTES = 204800, SEEN_STEPS = [500, 100, 0];   // ab hier Komfortdaten kürzen; Merkliste je Kanal
+    const SOFT_GAP = 57344, SAFE_BYTES = 262144, SEEN_STEPS = [500, 100, 0];   // Komfortdaten ab (Grenze − SOFT_GAP) kürzen; bis SAFE_BYTES nimmt jede Webseite an; Merkliste je Kanal
     const AUTO_GETS = 3, QUIET_MS = 6 * 3600000, PER_MIN = 150;   // Abrufe sind knapp (10/Tag, für das Einspielen) · nur Gelesenes · Gerätelisten je Minute
     const KINDS = { password: 1, code: 2 };
     const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -104,7 +104,7 @@
         exists: 'In diesem Browser ist schon ein anderes Gerät eingerichtet. Es wird nicht überschrieben.',
         setup: 'In diesem Browser ist noch keine Sicherung eingerichtet.',
         weak: 'Das Passwort ist zu schwach.',
-        size: 'Die Sicherung wäre zu groß (höchstens 256 KB). Verlasse nicht mehr benötigte verschlüsselte Räume oder Alben.',
+        size: 'Die Sicherung wäre zu groß. Verlasse nicht mehr benötigte verschlüsselte Räume oder Alben.',
         conflict: 'Die Sicherung wurde gleichzeitig geändert. Bitte noch einmal versuchen.',
         missing: 'Keine Sicherung gefunden.',
         rate: 'Zu oft. Bitte später noch einmal versuchen.',
@@ -243,9 +243,9 @@
     }
     const unwrap = (part, kw, head, what, extractable) =>
         subtle().unwrapKey('pkcs8', part.data, kw, gcm(part.iv, aadOf(head, what)), { name: KEY[what].name }, extractable, KEY[what].use);
-    async function sealData(kd, head, payload) {
+    async function sealData(kd, head, payload, max) {
         const json = C.utf8(JSON.stringify(payload)), len = Math.max(1, Math.ceil(json.length / BLOCK)) * BLOCK;
-        if (FIXED + len > MAX_BYTES) throw fail('size');
+        if (FIXED + len > (max || MAX_BYTES)) throw fail('size');
         const plain = new Uint8Array(len).fill(0x20);
         plain.set(json, 0);
         const iv = C.random(12);
@@ -351,9 +351,9 @@
         return isObj(v.keys) ? Object.assign({}, v, { keys: Object.fromEntries(Object.entries(v.keys).map(([k, x]) => [k, isObj(x) ? Object.assign({}, x, { used: undefined }) : x])) }) : v;
     }
     const coreHash = c => contentHash({ name: c.name, pins: c.pins, kv: Object.fromEntries(Object.entries(c.kv).map(([id, v]) => [id, lasting(id, v)])) });
-    /** ab 200 KB Komfortdaten weglassen, nie Schlüssel oder Vertrauen → { content, trimmed } */
-    function trim(content) {
-        const big = c => C.utf8(JSON.stringify(c)).length > SOFT_BYTES, trimmed = [];
+    /** nahe der Grenze Komfortdaten weglassen, nie Schlüssel oder Vertrauen → { content, trimmed } */
+    function trim(content, max) {
+        const big = c => C.utf8(JSON.stringify(c)).length > max - SOFT_GAP, trimmed = [];
         let c = content;
         if (!big(c)) return { content: c, trimmed };
         if (stable(c.prefs) !== '{}') { c = Object.assign({}, c, { prefs: {} }); trimmed.push('prefs'); }
@@ -420,13 +420,28 @@
         };
 
         /** was in die Sicherung gehört – und sonst nichts → { content, trimmed } */
+        /** Größengrenze: die kleinere aus der eigenen und der der Webseite (state.limits.backup_bytes). Gefragt wird nur, wenn es darauf
+         *  ankommt; ist die Webseite gerade nicht zu fragen, gilt die eigene (sie lehnt Zu-Großes selbst ab) */
+        let cap = 0;
+        async function limit(bytes) {
+            if (bytes <= SAFE_BYTES - SOFT_GAP) return MAX_BYTES;
+            if (!cap) {
+                let r;
+                try { r = await call('state', {}); } catch (e) { return MAX_BYTES; }
+                const v = r && r.limits && r.limits.backup_bytes;
+                cap = Number.isSafeInteger(v) && v >= SAFE_BYTES ? Math.min(v, MAX_BYTES) : MAX_BYTES;
+            }
+            return cap;
+        }
         async function collect(name) {
             const pins = await store.list('pin');
             if (pins.damaged.length) throw fail('local');   // nie eine gute Sicherung durch eine lückenhafte ersetzen
             let kv;
             try { kv = await store.exportKv(); } catch (e) { throw ours(e) && e.code === 'damaged' ? fail('local') : e; }
             const prefs = e0.prefs ? await e0.prefs() : {};
-            return trim({ name: String(name || ''), pins: Object.fromEntries(pins.map(x => [x.id, x.value])), kv, prefs: prefs === undefined ? {} : prefs });
+            const content = { name: String(name || ''), pins: Object.fromEntries(pins.map(x => [x.id, x.value])), kv, prefs: prefs === undefined ? {} : prefs };
+            const max = await limit(C.utf8(JSON.stringify(content)).length);
+            return Object.assign(trim(content, max), { max });
         }
         const payloadOf = (core, device, content, rev) => ({ v: 1, uid, device, ik_dh: core.idDh.pub, ik_sig: core.idSig.pub, name: content.name, rev, at: now(), pins: content.pins, kv: content.kv, prefs: content.prefs });
         const about = (u, p) => ({ device: p.device, created: u.info.created, at: p.at, rev: p.rev, name: String(p.name || ''), kind: u.info.kind, pins: Object.keys(p.pins).length, kv: Object.keys(p.kv).length });
@@ -521,12 +536,12 @@
                 const rec = await self(), b = rec && rec.backup;
                 if (!b) return { state: 'none' };
                 if (b.off && !o.recreate) return { state: b.off };
-                const device = await ownId(rec), { content, trimmed } = await collect(b.name), hash = await contentHash(content), core = await coreHash(content);
+                const device = await ownId(rec), { content, trimmed, max } = await collect(b.name), hash = await contentHash(content), core = await coreHash(content);
                 if (trimmed.length) more.trimmed = trimmed;
                 if (hash === b.hash && b.ver > 0 && !o.force && !b.off) return Object.assign({ state: 'current', ver: b.ver }, more);
                 const base = b.off === 'deleted' ? 0 : b.ver, rev = b.rev + 1;
                 let data = last && last.hash === hash && last.base === base && last.head === b.head ? last.data : null;
-                if (!data) data = C.b64(assemble(b, await sealData(b.kd, fromB64(b.head), payloadOf(rec.core, device, content, rev))));
+                if (!data) data = C.b64(assemble(b, await sealData(b.kd, fromB64(b.head), payloadOf(rec.core, device, content, rev), max)));
                 last = { hash, base, head: b.head, data };
                 // vor dem Senden merken: geht die Antwort verloren, ist dieser Stand als eigener erkennbar
                 if (!(b.known || []).includes(hash)) await update(x => { if (x) x.known = (x.known || []).slice(-3).concat(hash); });
@@ -671,8 +686,8 @@
                 for (let round = 0; ; round++) {
                     const b0 = (await self()).backup;
                     for (const x of (await mergeIn(payload, b0)).conflicts) conflicts.add(x);
-                    const r2 = await self(), { content, trimmed } = await collect(r2.backup.name), rev = Math.max(r2.backup.rev, payload.rev) + 1, hash = await contentHash(content);
-                    const data = C.b64(assemble(mat, await sealData(k.kd, head, payloadOf(r2.core, device, content, rev))));
+                    const r2 = await self(), { content, trimmed, max } = await collect(r2.backup.name), rev = Math.max(r2.backup.rev, payload.rev) + 1, hash = await contentHash(content);
+                    const data = C.b64(assemble(mat, await sealData(k.kd, head, payloadOf(r2.core, device, content, rev), max)));
                     await update(x => { x.next = mat; x.known = (x.known || []).slice(-3).concat(hash); });   // falls die Antwort verloren geht
                     let r;
                     try { r = await call('backup_put', { device, data, base: got.ver }); }

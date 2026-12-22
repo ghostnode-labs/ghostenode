@@ -72,7 +72,7 @@ function probe(blob, secret, device, uid) {
         assert.strictEqual(B.header(new Uint8Array(set(6, 4))).p, 4);
     });
     await t('Längen: abgeschnitten, verlängert, leer, zu groß', async () => {
-        for (const bad of [blob.subarray(0, 40), blob.subarray(0, 41), blob.subarray(0, blob.length - 1), Buffer.concat([blob, Buffer.alloc(1)]), Buffer.concat([blob, Buffer.alloc(4095)]), blob.subarray(0, blob.length - 4096), Buffer.alloc(0), Buffer.concat([blob, Buffer.alloc(4096 * 64)])]) {
+        for (const bad of [blob.subarray(0, 40), blob.subarray(0, 41), blob.subarray(0, blob.length - 1), Buffer.concat([blob, Buffer.alloc(1)]), Buffer.concat([blob, Buffer.alloc(4095)]), blob.subarray(0, blob.length - 4096), Buffer.alloc(0), Buffer.concat([blob, Buffer.alloc(4096 * 64)]), Buffer.concat([blob, Buffer.alloc(4096 * 512)])]) {
             await code(() => probe(bad, pw, c.device), bad.length > 350000 ? 'damaged' : 'damaged', 'Länge ' + bad.length);
         }
         // ein ganzer Block mehr ist der Form nach möglich, fällt aber bei der Prüfsumme auf
