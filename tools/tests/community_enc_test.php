@@ -40,7 +40,7 @@ $mkRole = function (string $name, array $perms) use ($db, $tag): int {
 };
 $rUse = $mkRole('EncUse', ['community.use']); $rNone = $mkRole('EncNone', []);
 $U = [];
-foreach (['ann', 'bob', 'cat', 'vic', 'eve', 'fay', 'dan', 'nob'] as $k) {
+foreach (['ann', 'bob', 'cat', 'vic', 'eve', 'fay', 'dan', 'nob', 'gus'] as $k) {
     $U[$k] = auth_create('ce' . $k . $tag, 'Test-Passwort-123!', $k === 'nob' ? $rNone : $rUse, 'CE ' . ucfirst($k));
     $db->prepare('UPDATE users SET created_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', time() - 60 * 86400), $U[$k]]);
 }
@@ -50,7 +50,7 @@ foreach ($VRC as $k => $v) vrc_db()->prepare("INSERT INTO accounts (user_id, vrc
 $user = fn(string $k) => user_load($U[$k]);
 $A = fn(string $k, string $act, array $in = [], array $extra = []) => gid_action($extra + $user($k), $act, $in);
 $gn = fn(string $k) => 'gn_' . $U[$k];
-foreach (array_keys($U) as $k) if ($k !== 'nob') gid_who($user($k));
+foreach (array_keys($U) as $k) if (!in_array($k, ['nob', 'gus'], true)) gid_who($user($k));
 $ID = []; foreach ($U as $k => $u) $ID[$k] = $VRC[$k] ?? 'gn_' . $u;
 $PUB = fn(string $k) => nx_cid_out($ID[$k]);
 $KEYS = [];
@@ -211,6 +211,44 @@ t($items[$r1['id']]['author'] === $PUB('bob') && no_uid($items), 'alte Nachricht
 t(has(err(fn() => $A('bob', 'enc_report', $rep($m1, $r1['id']))), 'Eigene'), 'alte eigene Nachricht nicht meldbar');
 $A('bob', 'enc_delete', ['room' => $ENC, 'id' => (string)$r1['id']]);
 t($nc->query('SELECT status FROM comm_room_enc WHERE id = ' . (int)$r1['id'])->fetchColumn() === 'deleted', '… aber löschbar (auch ohne Moderations-Recht)');
+
+// ---------- VRChat-ID wechselt das Konto: fremde Nachrichten bleiben fremd ----------
+vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$U['bob']]); set_setting('vrc_last_' . $U['bob'], $vBob);   // bob hat getrennt …
+vrc_db()->prepare("INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, '', '', ?)")->execute([$U['fay'], $vBob, time()]);   // … die ID gehört jetzt zu fays Konto
+$A('fay', 'room_join', ['code' => $code]); $device('fay', $vBob);
+$mf = $mk('fay', 'von fay', $A('fay', 'enc_members', ['room' => $ENC])['epoch']); $rf = $A('fay', 'enc_send', $mf['body']);
+t(in_array($vBob, nc_person_ids($gn('bob')), true) && gid_who($user('bob'))['vrc_id'] === $gn('bob') && $nc->query('SELECT author FROM comm_room_enc WHERE id = ' . (int)$rf['id'])->fetchColumn() === $vBob, 'Ausgangslage: Nachricht unter der gewechselten VRChat-ID');
+t(has(err(fn() => $A('bob', 'enc_delete', ['room' => $ENC, 'id' => (string)$rf['id']])), 'Nur eigene'), 'früheres Konto kann sie nicht löschen');
+t(($A('bob', 'enc_report', $rep($mf, (int)$rf['id']))['verified'] ?? false) === true, '… aber melden');
+$san('ann', ['do' => 'ban', 'vrc_id' => $PUB('bob')]);
+t($denied('bob', $ENC) === [] && $denied('fay', $ENC) === [], 'Sperre wirkt weiter über die gemeinsame VRChat-ID (nie Umgehung durch Wechsel)');
+$san('ann', ['do' => 'unban', 'vrc_id' => $PUB('bob')]);
+vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$U['fay']]); set_setting('vrc_last_' . $U['fay'], ''); $A('fay', 'room_leave', ['server' => $SID]);
+vrc_db()->prepare("INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, '', '', ?)")->execute([$U['bob'], $vBob, time()]);
+
+// ---------- VRChat nur über die App verknüpft (nexus_devices, nicht accounts) ----------
+$vGus = $vrcId('d');
+nx_account_ensure($vGus, 'Gus', 'Test'); nx_device_token($vGus, 'Test-App'); nx_db()->prepare('UPDATE nexus_devices SET gn_uid = ? WHERE vrc_id = ?')->execute([$U['gus'], $vGus]);
+t(gid_who($user('gus'))['vrc_id'] === $vGus && rm_site_uid($vGus) === 0, 'Ausgangslage: nur über die App verknüpft');
+$inList = fn(): bool => in_array($vGus, array_column($A('ann', 'enc_members', ['room' => $ENC])['members'], 'vrc_id'), true);
+t(!$inList() && $denied('gus', $ENC) === [], 'die Verknüpfung allein gibt keinen Zugriff');
+$A('gus', 'room_join', ['code' => $code]);
+$seenBy = array_merge(...array_column($A('ann', 'room_members', ['room' => $TXT])['groups'], 'members'));
+t($inList() && in_array($vGus, array_column($seenBy, 'vrc_id'), true) && isset($A('gus', 'room_feed', ['room' => $TXT])['items']), 'beitreten mit Code; Mitglied in 🔒- und Text-Kanälen und in der Mitgliederliste sichtbar');
+t(err(fn() => $san('gus', ['do' => 'kick', 'vrc_id' => $PUB('vic')])) !== '', 'kein Rang durch die Verknüpfung');
+$san('ann', ['do' => 'kick', 'vrc_id' => $vGus]);
+t(!$inList() && $denied('gus', $ENC) === [] && err(fn() => $A('gus', 'room_feed', ['room' => $TXT])) !== '', 'entfernen wirkt auch dort');
+$A('gus', 'room_join', ['code' => $code]); $san('ann', ['do' => 'ban', 'vrc_id' => $vGus]);
+t(!$inList() && $denied('gus', $ENC) === [], 'sperren ebenso');
+$san('ann', ['do' => 'unban', 'vrc_id' => $vGus]); $san('ann', ['do' => 'kick', 'vrc_id' => $vGus]);
+
+// ---------- „Ansicht als Rolle“: Text-Kanäle ----------
+$pv = ['preview' => 5]; $open = [];
+foreach (NW_ROOM_ACTS as $act) { if (in_array($act, NW_ROOM_READ, true)) continue; if (!has(err(fn() => $A('ann', $act, ['room' => $TXT, 'server' => $SID, 'do' => 'queue', 'name' => 'x', 'text' => 'x'], $pv)), 'Ansicht als Rolle')) $open[] = $act; }
+t($open === [], '„Ansicht als Rolle“: keine schreibende room_-Aktion, keine Moderation' . ($open ? ' – offen: ' . implode(', ', $open) : ''));
+$nc->prepare('DELETE FROM comm_room_seen WHERE room_id = ? AND vrc_id = ?')->execute([$TXT, $VRC['ann']]);
+$A('ann', 'room_feed', ['room' => $TXT], $pv);
+t(isset($A('ann', 'room_list', [], $pv)['servers']) && (int)$nc->query("SELECT COUNT(*) FROM comm_room_seen WHERE room_id = $TXT AND vrc_id = '" . $VRC['ann'] . "'")->fetchColumn() === 0, '… lesen ja, ohne Anwesenheit zu schreiben');
 
 // ---------- 18+: nie, auch keine Spur ----------
 $nc->prepare("UPDATE nexus_accounts SET nsfw_on = 1, age_status = '18+', age_checked = ?, age_until = ? WHERE vrc_id = ?")->execute([time(), time() + 86400, $VRC['ann']]);

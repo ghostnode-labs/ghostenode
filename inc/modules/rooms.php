@@ -443,14 +443,14 @@ function rm_members(array $who, int $roomId): array {
     $on = $db->prepare('SELECT s.vrc_id, MAX(s.at) AS at FROM comm_room_seen s JOIN comm_rooms c ON c.id = s.room_id WHERE c.space_id = ? AND s.at > ? GROUP BY s.vrc_id'); $on->execute([$sid, time() - RM_ONLINE_SECS]);
     $online = array_column($on->fetchAll(PDO::FETCH_ASSOC), 'at', 'vrc_id');
     if ($sid === 0) $ids = array_map('strval', array_keys($online));   // GhostNode: alle sind Mitglied → nur wer gerade da ist
-    else { $ids = []; foreach (rm_space_uids($sid) as $u) { $v = rm_vrc_of_uid($u, true); if ($v !== '') $ids[] = $v; } $ids = array_values(array_unique($ids)); }
+    else { $ids = []; foreach (rm_space_uids($sid) as $u) { $v = rm_vrc_of_uid($u, true); if ($v !== '') { $ids[] = $v; $gid[$v] = $u; } } $ids = array_values(array_unique($ids)); }
     $roles = rm_roles($sid);
-    $names = [];
+    $names = []; $gid ??= [];
     if ($ids) { $q = $db->prepare('SELECT vrc_id, display_name FROM nexus_accounts WHERE vrc_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'); $q->execute($ids); $names = $q->fetchAll(PDO::FETCH_KEY_PAIR); }
     $groups = [];
-    nc_person_cached(function () use ($ids, $r, $sid, $roles, $names, $online, $who, &$groups) {   // Kennungen je Person nur einmal je Liste auflösen (rm_perms → rm_sanction/nc_sanction je Mitglied)
+    nc_person_cached(function () use ($ids, $gid, $r, $sid, $roles, $names, $online, $who, &$groups) {   // Kennungen je Person nur einmal je Liste auflösen (rm_perms → rm_sanction/nc_sanction je Mitglied)
     foreach (array_slice($ids, 0, 500) as $v) {
-        $w = ['vrc_id' => $v, '_mod' => false];
+        $w = ['vrc_id' => $v, '_mod' => false] + (isset($gid[$v]) ? ['_gid' => $gid[$v]] : []);
         if (!(rm_perms($w, $r) & RM_P['view'])) continue;
         $mine = rm_user_role_ids($sid, $v); $top = null;
         foreach ($roles as $x) if (!$x['everyone'] && in_array($x['id'], $mine, true)) { $top = $x; break; }
@@ -538,8 +538,11 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
             $mins = max(1, min(RM_TIMEOUT_MAX, (int)($in['minutes'] ?? 10)));
             if ($do === 'kick') {
                 if ($sid === 0) throw new NcError('Im GhostNode-Server kann niemand entfernt werden – dafür gibt es Auszeit oder Sperre.');
-                cs_db()->prepare('DELETE FROM cs_members WHERE space_id = ? AND user_id = ?')->execute([$sid, rm_site_uid($t)]);
                 $kal = rm_aliases($t) ?: [$t];   // Rollen unter jeder Kennung der Person (VRChat-ID, gn_<Konto>) entfernen, nicht nur unter der eingegebenen
+                // Konto zur Kennung: auch wenn die VRChat-ID nur über die App verknüpft ist (steht nicht in accounts) – aber nur, wenn das Konto sie heute benutzt
+                $uids = [rm_site_uid($t) => true];
+                foreach ($kal as $x) if (nx_gn_ok($x) && rm_vrc_of_uid($u = (int)substr($x, 3), true) === $t) $uids[$u] = true;
+                foreach (array_keys($uids) as $u) cs_db()->prepare('DELETE FROM cs_members WHERE space_id = ? AND user_id = ?')->execute([$sid, $u]);
                 $db->prepare('DELETE FROM comm_role_members WHERE server_id = ? AND vrc_id IN (' . implode(',', array_fill(0, count($kal), '?')) . ')')->execute(array_merge([$sid], $kal));
                 rm_audit($sid, $me, 'Mitglied entfernt', $t, $note);
                 require_once __DIR__ . '/toybox.php'; rm_live_server($sid, tb_hash($t));
@@ -752,7 +755,7 @@ function rm_invite_new(array $who, int $sid, int $uses, int $days): array {
     $b = rm_base($who, $sid);
     if (!$b['member'] || (!rm_can($b['perms'], 'manage_server') && $b['rank'] < 2)) throw new NcError('Einladungen erstellen darf das Team des Servers.');
     $s = rm_space($sid);
-    $uid = rm_site_uid((string)$who['vrc_id']);
+    $uid = (int)($who['_gid'] ?? 0) ?: rm_site_uid((string)$who['vrc_id']);
     try { cs_invite_new($uid, $s, max(1, min(100, $uses)), max(1, min(30, $days))); } catch (CsError $e) { throw new NcError($e->getMessage()); }
     $st = cs_db()->prepare('SELECT code, max_uses, uses, expires FROM cs_invites WHERE space_id = ? ORDER BY id DESC LIMIT 1'); $st->execute([$sid]);
     $inv = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
@@ -760,7 +763,7 @@ function rm_invite_new(array $who, int $sid, int $uses, int $days): array {
     return ['ok' => true, 'code' => (string)($inv['code'] ?? ''), 'uses' => (int)($inv['max_uses'] ?? 0), 'expires' => (int)($inv['expires'] ?? 0), 'msg' => 'Einladung erstellt.'];
 }
 function rm_join(array $who, string $code): array {
-    $uid = rm_site_uid((string)$who['vrc_id']);
+    $uid = (int)($who['_gid'] ?? 0) ?: rm_site_uid((string)$who['vrc_id']);
     if ($uid <= 0) throw new NcError('Für Community-Server brauchst du eine GhostID mit verbundenem VRChat (Dashboard → VRC Nexus).');
     require_once __DIR__ . '/spaces.php';
     $inv = cs_invite_find($code);
@@ -805,6 +808,9 @@ function rm_enc_members(array $who, int $roomId): array {
  * Würde nur ihretwegen die Grenze überschritten, fallen die ohne Chat-Gerät weg – sie könnten ohnehin nichts lesen.
  */
 function rm_enc_member_ids(array $r): array {
+    return nc_person_cached(fn() => rm_enc_member_ids_x($r));   // Kennungen je Person nur einmal auflösen
+}
+function rm_enc_member_ids_x(array $r): array {
     require_once __DIR__ . '/ghostid.php';   // gid_ident: App und Web müssen dieselbe Liste (und Epoche) bekommen
     $ids = [];
     foreach (rm_space_uids($r['server']) as $u) { $v = rm_vrc_of_uid($u, true); if ($v !== '' && (rm_perms(['vrc_id' => $v, '_mod' => false, '_gid' => $u], $r) & RM_P['view'])) $ids[] = $v; }
@@ -865,7 +871,7 @@ function rm_enc_delete(array $who, int $roomId, int $id): array {
     $e = rm_enc_row($id);
     if (!$e || $e['room_id'] !== $r['id']) throw new NcError('Nachricht nicht gefunden.');
     $vrc = strtolower((string)$who['vrc_id']);
-    $own = in_array(strtolower((string)$e['author']), er_ids($vrc), true);   // auch unter einer früheren Kennung (gn_<Konto> ↔ VRChat)
+    $own = in_array(strtolower((string)$e['author']), er_own_ids($who), true);   // auch Nachrichten von vor dem Verbinden mit VRChat (gn_<Konto>)
     if (!$own && !$a['mod']) throw new NcError('Nur eigene Nachrichten.');
     rm_enc_remove($r, $e, $own ? (string)$e['author'] : $vrc);
     return ['ok' => true, 'msg' => 'Gelöscht.'];
@@ -910,7 +916,7 @@ function rm_enc_report(array $who, int $roomId, array $in): array {
     }
     if (!$ok && $deny !== '') throw new NcError($deny);
     $ids = er_ids($vrc);
-    if (in_array(strtolower((string)$e['author']), $ids, true)) throw new NcError('Eigene Nachrichten kannst du nicht melden.');
+    if (in_array(strtolower((string)$e['author']), er_own_ids($who), true)) throw new NcError('Eigene Nachrichten kannst du nicht melden.');
     $reason = nc_cut((string)($in['reason'] ?? ''), 300);
     if ($reason === '') throw new NcError('Bitte kurz den Grund angeben.');
     if (!$ok && !$allow) throw new NcError(abs($ts - $e['created'] * 1000) > 86400000 ? 'Zeitstempel passt nicht zur Nachricht.' : 'Signatur ungültig – die Meldung lässt sich nicht nachprüfen.');

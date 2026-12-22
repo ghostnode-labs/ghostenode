@@ -27,6 +27,8 @@ const NW_ROOM_MOD = ['queue', 'delete', 'approve', 'hide', 'timeout', 'ban', 'un
 const NW_ROOM_ACTS = ['room_list', 'room_discover', 'room_join', 'room_leave', 'room_server_create', 'room_feed', 'room_send', 'room_delete', 'room_members',
     'room_pins', 'room_mod', 'room_audit', 'room_info', 'room_category_save', 'room_category_delete', 'room_channel_save', 'room_channel_delete',
     'room_role_save', 'room_role_delete', 'room_role_assign', 'room_overwrite', 'room_invite'];
+/** nur lesen; alles andere (auch die Moderation samt Warteschlange) nie in „Ansicht als Rolle“ */
+const NW_ROOM_READ = ['room_list', 'room_discover', 'room_feed', 'room_members', 'room_pins', 'room_audit', 'room_info'];
 const NW_ROOM_ENC = '🔒 nur in der App';
 
 /** JSON-Feld (aus POST als Text) → Liste */
@@ -153,7 +155,6 @@ function nw_room_channel_save(array $who, array $in): array {
     unset($in['enc']);
     $sid = (int)($in['server'] ?? 0);
     if ($enc && (int)($in['id'] ?? 0) === 0) {
-        gch_need_real(['preview' => $who['_preview'] ?? false]);
         if ($sid > 0) {   // der GhostNode-Server lehnt 🔒 in rm_channel_save ab
             $st = rm_db()->prepare('SELECT COUNT(*) FROM chat_devices WHERE vrc_id = ?'); $st->execute([strtolower((string)$who['vrc_id'])]);
             if (!(int)$st->fetchColumn()) throw new GidError('🔒 Für verschlüsselte Kanäle richte zuerst die Verschlüsselung in diesem Browser ein – oder lege den Kanal in der App an.');
@@ -177,6 +178,8 @@ function nw_room_invite(array $who, array $in): array { return rm_invite_new($wh
 /** Einstieg aus gid_action(): $who kommt von gid_who() (Sitzung), $in sind die POST-Felder */
 function nw_room_action(array $who, string $act, array $in): array {
     if (!in_array($act, NW_ROOM_ACTS, true)) throw new GidError('Unbekannte Aktion.');
+    if (!in_array($act, NW_ROOM_READ, true)) gch_need_real(['preview' => $who['_preview'] ?? false]);
+    elseif (!empty($who['_preview'])) $in['quiet'] = 1;   // ohne Anwesenheit zu schreiben
     try {
         return ('nw_' . $act)($who, $in);
     } catch (CsError $e) {

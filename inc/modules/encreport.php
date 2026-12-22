@@ -45,6 +45,16 @@ function er_schema(): void {
 }
 /** alle Kennungen der Person – Doppel-Prüfung und Tagesgrenze lassen sich so nicht über eine zweite Kennung umgehen */
 function er_ids(string $vrc): array { return array_values(array_unique(array_merge([strtolower($vrc)], array_map('strtolower', nc_person_ids($vrc))))); }
+/**
+ * Kennungen, unter denen diese Person heute selbst schreibt: die eigene und gn_<Konto> (Inhalte von vor dem Verbinden mit VRChat). Bewusst enger
+ * als er_ids(): eine frühere VRChat-ID kann inzwischen zu einem anderen Konto gehören – darüber darf niemand fremde Inhalte löschen, und sie
+ * darf keine Meldung als „eigener Inhalt“ verhindern.
+ */
+function er_own_ids(array $who): array {
+    $v = strtolower((string)$who['vrc_id']); $uid = (int)($who['_gid'] ?? 0);
+    if ($uid <= 0 && nx_uid_ok($v)) { require_once __DIR__ . '/vrchat.php'; $u = vrc_users_for($v); $uid = count($u) === 1 ? $u[0] : 0; }   // App: Konto über die verbundene VRChat-ID
+    return $uid > 0 ? array_values(array_unique([$v, 'gn_' . $uid])) : [$v];
+}
 function er_in(array $ids): string { return implode(',', array_fill(0, count($ids), '?')); }
 /** Kennungen, deren Meldungen diese Person nicht bearbeiten darf: alle eigenen ([] = keine: Besitzerin und RootAdmin, wie in gwfmod) */
 function er_self_ids(array $who): array {
