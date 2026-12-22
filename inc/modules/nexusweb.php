@@ -27,6 +27,7 @@ function nxweb_who(int $uid): array {
     // 9.4: Altersstatus wird hier nicht mehr übernommen – nur über „18+ über VRChat bestätigen“ auf dem eigenen Profil (me.php#age)
     nx_db()->prepare('UPDATE nexus_accounts SET last_seen = ? WHERE vrc_id = ?')->execute([nx_now(), $vid]);
     $a['_mod'] = function_exists('can') && can('nexus.community');
+    $a['_mod18'] = $a['_mod'] && nc_mod18_session($uid);   // 🔞 18+-Einträge der Moderation: nur wirksame 18+-Moderatoren
     require_once __DIR__ . '/auszeit18.php';
     $a['_nsfw'] = nx_nsfw_allowed($a) && !az18_blocked($uid);   // 🔞 18+-Auszeit dieser Sitzung
     $a['_docs'] = function_exists('can') && can('docs.access');   // Planungs-Boards der Clubs (CryptPad-Links) sehen nur Mitglieder mit diesem Recht

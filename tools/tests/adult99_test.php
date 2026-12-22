@@ -26,7 +26,7 @@ function rmrf(string $d): void { foreach (glob($d . '/{,.}[!.,!..]*', GLOB_BRACE
 $engine = db_is_mysql() ? 'MySQL' : 'SQLite';
 $tag = bin2hex(random_bytes(3));
 $id = fn(string $c) => 'usr_' . substr(md5($c . $tag), 0, 8) . '-1111-2222-3333-444444444444';
-$who = fn(string $c, bool $nsfw = true, bool $mod = false) => ['vrc_id' => $id($c), '_nsfw' => $nsfw, '_mod' => $mod];
+$who = fn(string $c, bool $nsfw = true, bool $mod = false) => ['vrc_id' => $id($c), '_nsfw' => $nsfw, '_mod' => $mod, '_mod18' => $mod && $nsfw];
 $A = $who('a'); $B = $who('b'); $C = $who('c'); $D = $who('d'); $M = $who('m', true, true); $Mx = $who('mx', false, true); $L = $who('l', false);
 $act = fn(array $w, string $a, array $in = []) => cl_action($w, $a, $in);
 $sc = fn(int $sec) => ['steps' => [['pattern' => 'puls', 'strength' => 50, 'speed' => 1, 'seconds' => $sec]], 'rounds' => 1, 'ramp' => 0];   // eindeutiger Inhalt je Dauer

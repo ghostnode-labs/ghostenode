@@ -276,6 +276,35 @@ function am_need_review(array $u, int $scope): void {
         throw new AmError('Dafür fehlen dir die Prüfrechte in diesem Bereich.');
     }
 }
+/** 🔞 Darf $u 18+-Einträge prüfen? (adult_mod_ok; „Ansicht als Rolle“ der Sitzung zählt mit) */
+function am_mod18(?array $u): bool {
+    try {
+        if (!$u || empty($u['id'])) return false;
+        $c = current_user();
+        if ($c && (int)$c['id'] === (int)$u['id'] && !empty($c['preview'])) return false;
+        require_once __DIR__ . '/age18acc.php';
+        return adult_mod_ok($u);
+    } catch (Throwable $e) { return false; }
+}
+/** Eintrag zu einem 18+-Beitrag? (nur room_msg kann das sein; die aktuelle Einstufung zählt; Beitrag weg oder Lesefehler → ja) */
+function am_is18(array $e): bool {
+    if (($e['kind'] ?? '') !== 'room_msg') return false;
+    try { require_once __DIR__ . '/vrchat.php'; require_once __DIR__ . '/nexuscomm.php'; $p = nc_post_row((int)$e['ref']); return $p === null || nc_post_is18($p); }
+    catch (Throwable $x) { return true; }
+}
+/** SQL-Zusatz, der 18+-Einträge weglässt ('' für 18+-Moderatoren) */
+function am_sql18(?array $u, int $scope): string {
+    if (am_mod18($u)) return '';
+    $st = am_db()->prepare("SELECT DISTINCT ref FROM am_queue WHERE scope_id = ? AND kind = 'room_msg'"); $st->execute([$scope]);
+    $no = array_filter(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)), fn($r) => am_is18(['kind' => 'room_msg', 'ref' => $r]));
+    return $no ? " AND NOT (kind = 'room_msg' AND ref IN (" . implode(',', $no) . '))' : '';
+}
+/** Offene 18+-Einträge im Bereich? (nur für den neutralen Hinweis der Zentrale, ohne Anzahl) */
+function am_wait18(int $scope): bool {
+    $st = am_db()->prepare("SELECT kind, ref FROM am_queue WHERE scope_id = ? AND kind = 'room_msg' AND (status = 'open' OR appeal_status = 'open')"); $st->execute([$scope]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $e) if (am_is18($e)) return true;
+    return false;
+}
 function am_can_configure(array $u, int $scope): bool {
     if ($scope === 0) return am_user_perm($u, 'automod.manage');
     require_once __DIR__ . '/spaces.php';
@@ -307,13 +336,14 @@ function am_scope_label(int $scope): string {
 function am_log(array $e, array $u, string $what): void {
     $line = '#' . (int)$e['id'] . ' ' . (AM_KINDS[$e['kind']][0] ?? $e['kind']) . ' ' . (int)$e['ref'] . ' · ' . $what;
     if ((int)$e['scope_id'] > 0) { require_once __DIR__ . '/spaces.php'; $s = cs_space_by_id((int)$e['scope_id']); if ($s) cs_log($s, (int)$u['id'], 'Auto-Moderation', (int)$e['user_id'], $line); }
+    if (am_is18($e)) { require_once __DIR__ . '/../core/logs.php'; log_record_nsfw('Auto-Moderation', ['actor_id' => (int)$u['id'], 'actor' => (string)($u['username'] ?? ''), 'detail' => $line]); return; }
     if (function_exists('audit')) audit('Auto-Moderation', am_scope_label((int)$e['scope_id']) . ' · ' . $line, 'info', $u);
 }
 
 /** Freigeben oder ablehnen (Ablehnen: Grund Pflicht, Inhalt bleibt verborgen, wird NICHT gelöscht) */
 function am_decide(int $id, array $u, string $decision, string $reason): string {
     $e = am_entry($id);
-    if (!$e) throw new AmError('Eintrag nicht gefunden.');
+    if (!$e || (am_is18($e) && !am_mod18($u))) throw new AmError('Eintrag nicht gefunden.');
     am_need_review($u, (int)$e['scope_id']);
     if ($e['status'] !== 'open') throw new AmError('Darüber wurde schon entschieden.');
     if ((int)$e['user_id'] === (int)$u['id']) throw new AmError('Über eigene Inhalte entscheidet jemand anderes.');
@@ -342,7 +372,7 @@ function am_appeal(int $id, int $uid, string $text): string {
 }
 function am_appeal_decide(int $id, array $u, bool $accept, string $note): string {
     $e = am_entry($id);
-    if (!$e) throw new AmError('Eintrag nicht gefunden.');
+    if (!$e || (am_is18($e) && !am_mod18($u))) throw new AmError('Eintrag nicht gefunden.');
     am_need_review($u, (int)$e['scope_id']);
     if ($e['appeal_status'] !== 'open') throw new AmError('Kein offener Einspruch.');
     if ((int)$e['user_id'] === (int)$u['id']) throw new AmError('Über den eigenen Einspruch entscheidet jemand anderes.');
@@ -359,14 +389,16 @@ function am_appeal_decide(int $id, array $u, bool $accept, string $note): string
 /** Warteschlange eines Bereichs (nur nach Prüfrechte-Check aufrufen) */
 function am_queue(array $u, int $scope, string $filter = 'open', int $limit = 200): array {
     am_need_review($u, $scope);
+    $no18 = am_sql18($u, $scope);   // 🔞 nur für wirksame 18+-Moderatoren
     $where = ['open' => "status = 'open'", 'appeals' => "appeal_status = 'open'", 'done' => "status <> 'open'"][$filter] ?? "status = 'open'";
-    $st = am_db()->prepare('SELECT * FROM am_queue WHERE scope_id = ? AND ' . $where . ' ORDER BY id DESC LIMIT ' . max(1, min(500, $limit)));
+    $st = am_db()->prepare('SELECT * FROM am_queue WHERE scope_id = ? AND ' . $where . $no18 . ' ORDER BY id DESC LIMIT ' . max(1, min(500, $limit)));
     $st->execute([$scope]);
     return array_map('am_row_out', $st->fetchAll(PDO::FETCH_ASSOC));
 }
-function am_counts(int $scope): array {
-    $db = am_db();
-    $q = fn(string $w) => (function () use ($db, $w, $scope) { $st = $db->prepare('SELECT COUNT(*) FROM am_queue WHERE scope_id = ? AND ' . $w); $st->execute([$scope]); return (int)$st->fetchColumn(); })();
+/** Zähler; 18+-Einträge zählen nur für $u = wirksamer 18+-Moderator (ohne $u nie) */
+function am_counts(int $scope, ?array $u = null): array {
+    $db = am_db(); $no18 = am_sql18($u, $scope);
+    $q = fn(string $w) => (function () use ($db, $w, $scope, $no18) { $st = $db->prepare('SELECT COUNT(*) FROM am_queue WHERE scope_id = ? AND ' . $w . $no18); $st->execute([$scope]); return (int)$st->fetchColumn(); })();
     return ['open' => $q("status = 'open'"), 'appeals' => $q("appeal_status = 'open'"), 'done' => $q("status <> 'open'")];
 }
 function am_row_out(array $r): array {
@@ -423,7 +455,7 @@ function am_delete_user(int $uid): void {
 }
 function am_scope_export(int $scope): array {
     $db = am_db();
-    $q = $db->prepare('SELECT * FROM am_queue WHERE scope_id = ? ORDER BY id'); $q->execute([$scope]);
+    $q = $db->prepare('SELECT * FROM am_queue WHERE scope_id = ?' . am_sql18(null, $scope) . ' ORDER BY id'); $q->execute([$scope]);
     $r = $db->prepare('SELECT kind, ref, user_id, reason, created FROM am_reports WHERE scope_id = ? ORDER BY id'); $r->execute([$scope]);
     return ['rules' => am_config($scope), 'queue' => $q->fetchAll(PDO::FETCH_ASSOC), 'reports' => $r->fetchAll(PDO::FETCH_ASSOC)];
 }

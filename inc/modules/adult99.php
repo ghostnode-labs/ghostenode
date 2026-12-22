@@ -95,7 +95,9 @@ function ad99_unblock(string $hash, string $by): void {
     if ($st->rowCount()) ad99_audit('Sperre aufgehoben (Mod-Freigabe)', substr($hash, 0, 12), 'von ' . $by, 'warn', true);
 }
 function ad99_license(array $r): string { $l = (string)($r['license'] ?? 'adapt'); return isset(AD99_LIC[$l]) ? $l : 'adapt'; }
-function ad99_is_mod18(array $who): bool { return !empty($who['_mod']) && !empty($who['_nsfw']); }
+function ad99_is_mod18(array $who): bool { return nc_mod18($who) && !empty($who['_nsfw']); }   // wirksamer 18+-Moderator (adult_mod_ok) mit eigenem NSFW
+/** Mod-Listen und -Entscheidungen zu Vorlagen (immer 18+) */
+function ad99_need_mod18(array $who): void { nc_require_mod($who); nc_need_nsfw($who); if (!nc_mod18($who)) throw new NcError('Dafür brauchst du das Recht „18+-Moderator“.'); }
 
 /** Felder für ad_tpl_pub(): Lizenz, eigene Meldung, offene Meldungen (nur Mods mit 18+-Freigabe) */
 function ad99_pub(array $r, array $who): array {
@@ -193,7 +195,7 @@ function ad99_report(array $who, int $id, string $reason, string $note): array {
 
 /** Mods (mit 18+-Freigabe): gemeldete Vorlagen – auch noch sichtbare und weich gelöschte; Minderjährigen-Hinweise zuerst */
 function ad99_reports(array $who): array {
-    nc_require_mod($who); nc_need_nsfw($who); ad99_schema();
+    ad99_need_mod18($who); ad99_schema();
     ad99_cleanup();
     $st = nc_db()->prepare("SELECT tpl_id, MAX(CASE WHEN reason = 'minor' THEN 1 ELSE 0 END) AS urgent FROM adult_tpl_reports WHERE resolved = 0 GROUP BY tpl_id ORDER BY urgent DESC, tpl_id LIMIT 100");
     $st->execute();

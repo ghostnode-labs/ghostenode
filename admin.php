@@ -1212,7 +1212,7 @@ if ($mode === 'panel') {
         http_response_code($ic); foreach ($ih as $hl) header($hl); echo $ib; exit;
     }
     if ($tab === 'nx_comm' && isset($_GET['nx_img'])) {   // Vorschau für die Bild-Freigabe (nur Admins)
-        try { [$mime, $bin] = nc_media_get(['vrc_id' => 'web', '_mod' => true, '_nsfw' => true], (string)$_GET['nx_img']); }
+        try { $m18 = nc_mod18_session(); [$mime, $bin] = nc_media_get(['vrc_id' => 'web', '_mod' => true, '_nsfw' => $m18, '_mod18' => $m18], (string)$_GET['nx_img']); }
         catch (Throwable $e) { http_response_code(404); exit; }
         header('Content-Type: ' . $mime); header('Cache-Control: private, no-store'); header('X-Content-Type-Options: nosniff'); echo $bin; exit;
     }

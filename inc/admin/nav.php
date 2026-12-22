@@ -91,7 +91,7 @@ function admin_quick_actions(): array {
 function admin_open_items(array $tabs): array {
     $src = [
         'feedback' => ['💡', 'neue Rückmeldungen', fn() => function_exists('fb_counts') ? (int)fb_counts()['new'] : 0],
-        'automod'  => ['🤖', 'zur Prüfung (Auto-Moderation)', function () { if (!function_exists('am_counts')) return 0; $c = am_counts(0); return (int)$c['open'] + (int)$c['appeals']; }],
+        'automod'  => ['🤖', 'zur Prüfung (Auto-Moderation)', function () { if (!function_exists('am_counts')) return 0; $c = am_counts(0, current_user()); return (int)$c['open'] + (int)$c['appeals']; }],
         'market'   => ['🧩', 'Marktplatz: Meldungen & Prüfungen', fn() => function_exists('mkt_report_count') ? mkt_report_count() + count(mkt_pkgs('pending')) : 0],
         'vip'      => ['⭐', 'VIP-Einträge warten', fn() => function_exists('vip_lists') ? array_sum(array_map(fn($l) => (int)$l['pending'], vip_lists())) : 0],
         'creator'  => ['🎨', 'Creator-Meldungen', fn() => function_exists('cr_reports') ? count(cr_reports('open')) : 0],

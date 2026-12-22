@@ -469,9 +469,9 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
     $base = rm_base($who, $sid); $p = rm_perms($who, $r, $base);
     $need = function (string $perm) use ($p) { if (!rm_can($p, $perm)) throw new NcError('Dafür fehlt dir das Recht „' . (RM_P_LABEL[$perm] ?? $perm) . '“.'); };
     $me = strtolower((string)$who['vrc_id']);
-    $post = function () use ($in, $r): array {
+    $post = function () use ($in, $r, $who): array {   // 🔞 (nachträglich umgestuft) nur für wirksame 18+-Moderatoren, sonst wie „nicht da“
         $x = nc_post_row((int)($in['id'] ?? 0));
-        if (!$x || (int)$x['room_id'] !== rm_pid($r)) throw new NcError('Nachricht nicht in diesem Kanal.');
+        if (!$x || (int)$x['room_id'] !== rm_pid($r) || (nc_post_is18($x) && !nc_mod18($who))) throw new NcError('Nachricht nicht in diesem Kanal.');
         return $x;
     };
     $tvia = '';
@@ -479,7 +479,7 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
         $t = trim((string)($in['vrc_id'] ?? ''));
         if ($t !== '') { [$t, $tvia] = nc_resolve_target($t); if ($tvia !== '') $note = nc_cut($tvia . ($note !== '' ? ' · ' . $note : ''), 300); }   // Kennung oder @Benutzername
         $t = nx_cid_norm($t);
-        if ($t === '' && !empty($in['id'])) { $x = $r['enc'] ? rm_enc_row((int)$in['id']) : nc_post_row((int)$in['id']); $t = $x ? strtolower((string)$x['author']) : ''; }
+        if ($t === '' && !empty($in['id'])) { $x = $r['enc'] ? rm_enc_row((int)$in['id']) : nc_post_row((int)$in['id']); if ($x && !$r['enc'] && nc_post_is18($x) && !nc_mod18($who)) $x = null; $t = $x ? strtolower((string)$x['author']) : ''; }
         rm_need_above($who, $sid, $t, $base);
         return $t;
     };
@@ -489,9 +489,10 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
             $held = []; $rep = [];
             if (!$r['enc']) {
                 $pid = rm_pid($r);
-                $pend = $db->prepare("SELECT * FROM comm_posts WHERE room_id = ? AND status IN ('pending', 'hidden') ORDER BY id DESC LIMIT 100"); $pend->execute([$pid]); $held = nc_decorate($pend->fetchAll(PDO::FETCH_ASSOC), $who);
+                $pend = $db->prepare("SELECT * FROM comm_posts WHERE room_id = ? AND status IN ('pending', 'hidden') ORDER BY id DESC LIMIT 100"); $pend->execute([$pid]); $ok18 = fn(array $x) => nc_mod18($who) || !nc_post_is18($x); $held = nc_decorate(array_values(array_filter($pend->fetchAll(PDO::FETCH_ASSOC), $ok18)), $who);
                 require_once __DIR__ . '/gcqueer.php'; gq_schema();
-                $rq = $db->prepare("SELECT r.id, r.post_id, r.reason, r.created, r.prio, p.author, p.text FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE p.room_id = ? AND r.status = 'open' ORDER BY r.prio DESC, r.id LIMIT 100"); $rq->execute([$pid]); $rep = $rq->fetchAll(PDO::FETCH_ASSOC);
+                $rq = $db->prepare("SELECT r.id, r.post_id, r.reason, r.created, r.prio, p.author, p.text, p.rating, p.media FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE p.room_id = ? AND r.status = 'open' ORDER BY r.prio DESC, r.id LIMIT 100"); $rq->execute([$pid]);
+                $rep = array_map(fn($x) => array_diff_key($x, ['rating' => 1, 'media' => 1]), array_values(array_filter($rq->fetchAll(PDO::FETCH_ASSOC), $ok18)));
             } else { $rq = $db->prepare("SELECT id, enc_id, author, reason, plaintext, verdict, created FROM comm_room_enc_reports WHERE room_id = ? AND status = 'open' ORDER BY id LIMIT 100"); $rq->execute([$r['id']]); $rep = $rq->fetchAll(PDO::FETCH_ASSOC); }
             $san = $db->prepare('SELECT s.vrc_id, s.mute_until, s.banned, s.note, a.display_name AS name FROM comm_srv_sanctions s LEFT JOIN nexus_accounts a ON a.vrc_id = s.vrc_id WHERE s.server_id = ? AND (s.banned = 1 OR s.mute_until > ?)'); $san->execute([$sid, time()]);
             return ['held' => $held, 'reports' => $rep, 'sanctions' => $san->fetchAll(PDO::FETCH_ASSOC), 'encrypted' => (bool)$r['enc']];
@@ -576,14 +577,19 @@ function rm_pins(array $who, int $roomId): array {
     $st = rm_db()->prepare('SELECT ref FROM comm_pins WHERE room_id = ? ORDER BY at DESC'); $st->execute([$r['id']]);
     $refs = $st->fetchAll(PDO::FETCH_COLUMN);
     if ($r['enc']) { $b = rm_base($who, $r['server']); return ['encrypted' => true, 'items' => array_values(array_filter(array_map(fn($x) => rm_enc_out(rm_enc_row((int)ltrim($x, 'e'))), $refs), fn($m) => $m && $m['created'] >= $b['joined']))]; }
-    $rows = array_values(array_filter(array_map(fn($x) => nc_post_row((int)$x), $refs), fn($p) => $p && $p['status'] === 'visible'));
+    $rows = array_values(array_filter(array_map(fn($x) => nc_post_row((int)$x), $refs), fn($p) => $p && $p['status'] === 'visible' && !nc_post_is18($p)));   // Chaträume sind nie 18+ (nachträglich umgestufte fehlen)
     return ['encrypted' => false, 'items' => nc_decorate($rows, $who)];
 }
 function rm_audit_list(array $who, int $sid, int $before = 0): array {
     rm_need_srv($who, $sid, 'audit');
     $st = rm_db()->prepare('SELECT a.*, x.display_name AS actor_name, y.display_name AS target_name FROM comm_audit a LEFT JOIN nexus_accounts x ON x.vrc_id = a.actor LEFT JOIN nexus_accounts y ON y.vrc_id = a.target WHERE a.server_id = ?' . ($before > 0 ? ' AND a.id < ' . (int)$before : '') . ' ORDER BY a.id DESC LIMIT 100');
     $st->execute([$sid]);
-    return ['items' => array_map(fn($a) => ['id' => (int)$a['id'], 'actor' => $a['actor'], 'actor_name' => (string)$a['actor_name'], 'action' => $a['action'], 'target' => $a['target'], 'target_name' => (string)$a['target_name'], 'detail' => nx_text_out((string)$a['detail']), 'at' => (int)$a['at']], $st->fetchAll(PDO::FETCH_ASSOC))];
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    if ($sid === 0 && !nc_mod18($who)) $rows = array_values(array_filter($rows, function (array $a): bool {   // Zeilen zu 18+-Beiträgen nur für 18+-Moderatoren
+        if (!preg_match('/^(Nachricht gelöscht|freigegeben|ausgeblendet) in /u', (string)$a['action']) || !preg_match('/^#(\d+)/', (string)$a['detail'], $m)) return true;
+        $p = nc_post_row((int)$m[1]); return $p !== null && !nc_post_is18($p);
+    }));
+    return ['items' => array_map(fn($a) => ['id' => (int)$a['id'], 'actor' => $a['actor'], 'actor_name' => (string)$a['actor_name'], 'action' => $a['action'], 'target' => $a['target'], 'target_name' => (string)$a['target_name'], 'detail' => nx_text_out((string)$a['detail']), 'at' => (int)$a['at']], $rows)];
 }
 
 // ---------- Verwaltung: Kategorien, Kanäle, Rollen, Ausnahmen, Einladungen ----------

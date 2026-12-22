@@ -239,7 +239,7 @@ function ad_tpl_list(array $who, array $in): array {
 function ad_tpl_get(array $who, int $id, bool $use = false): array {
     nc_need_nsfw($who);
     $r = ad_tpl_row($id);
-    if ($r['status'] !== 'ok' && empty($who['_mod']) && ($r['author'] !== $who['vrc_id'] || $r['status'] === 'deleted')) throw new NcError('Vorlage nicht gefunden.');
+    if ($r['status'] !== 'ok' && !ad99_is_mod18($who) && ($r['author'] !== $who['vrc_id'] || $r['status'] === 'deleted')) throw new NcError('Vorlage nicht gefunden.');
     if ($use && $r['author'] !== $who['vrc_id']) nc_db()->prepare('UPDATE adult_templates SET uses = uses + 1 WHERE id = ?')->execute([$id]);
     return ['item' => ad_tpl_pub(ad_tpl_row($id), $who, true)];
 }
@@ -255,9 +255,9 @@ function ad_tpl_rate(array $who, int $id, int $stars): array {
 function ad_tpl_del(array $who, int $id): array {
     $r = ad_tpl_row($id);
     $own = $r['author'] === $who['vrc_id'];
-    if (!$own) { if (empty($who['_mod'])) throw new NcError('Nur die eigene Vorlage lässt sich löschen.'); nc_need_nsfw($who); }   // 9.9: Mods nur mit eigener 18+-Freigabe
+    if (!$own) { if (empty($who['_mod'])) throw new NcError('Nur die eigene Vorlage lässt sich löschen.'); ad99_need_mod18($who); }   // 9.9: Mods nur mit eigener 18+-Freigabe
     if ($own && $r['status'] === 'deleted') throw new NcError('Vorlage nicht gefunden.');
-    if ($own && empty($who['_mod']) && ad99_soft_needed($r)) {   // 9.9: gemeldet/ausgeblendet → nur weich löschen, die Mods prüfen weiter
+    if ($own && !ad99_is_mod18($who) && ad99_soft_needed($r)) {   // 9.9: gemeldet/ausgeblendet → nur weich löschen, die Mods prüfen weiter
         nc_db()->prepare("UPDATE adult_templates SET status = 'deleted', updated = ? WHERE id = ?")->execute([time(), $id]);   // fest gesperrt wird nur, was Mods bestätigt haben
         return ['msg' => 'Vorlage gelöscht.'];
     }
@@ -268,7 +268,7 @@ function ad_tpl_del(array $who, int $id): array {
     return ['msg' => 'Vorlage gelöscht.'];
 }
 function ad_tpl_queue(array $who, ?int $id = null, bool $ok = false): array {
-    nc_require_mod($who); nc_need_nsfw($who);   // 9.9: 18+-Inhalte prüfen nur Mods mit eigener 18+-Freigabe
+    ad99_need_mod18($who);   // 9.9: 18+-Inhalte prüfen nur Mods mit eigener 18+-Freigabe
     if ($id) {
         $r = ad_tpl_row($id);
         $n = ad99_open_reports($id);

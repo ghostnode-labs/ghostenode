@@ -85,11 +85,13 @@ function admin_nexus_post(string $act, array $in): string {
                 return (string)($r['msg'] ?? 'Gespeichert.');
             // --- Community ---
             case 'nx_comm':
-                $who = ['vrc_id' => $actor, '_mod' => true, '_nsfw' => true, '_rank' => 2, '_uid' => (int)(current_user()['id'] ?? 0)];   // Admins der Webseite moderieren alles – Rang der Rollen gilt
+                $m18 = nc_mod18_session();
+                $who = ['vrc_id' => $actor, '_mod' => true, '_nsfw' => $m18, '_mod18' => $m18, '_rank' => 2, '_uid' => (int)(current_user()['id'] ?? 0)];   // Admins der Webseite moderieren alles – Rang der Rollen gilt
                 $do = (string)($in['do'] ?? '');
                 if (in_array($do, ['mute', 'ban', 'unban'], true) && !nx_cid_ok($id) && empty($in['id'])) throw new InvalidArgumentException('Ungültige VRChat-User-ID.');
+                $is18 = nc_mod_target18($in);
                 $r = nc_mod($who, $do, $in);
-                audit('Nexus-Community', $do . ' ' . ($in['id'] ?? $id));
+                nc_mod_audit($is18, $do . ' ' . ($in['id'] ?? $id));
                 return (string)($r['msg'] ?? 'Erledigt.');
             // --- Nexus Pulse (9.6): Subreddit-Liste ---
             case 'nx_pulse_subs': {
@@ -305,7 +307,7 @@ function admin_nexus_view(string $tab): void {
         return;
     }
     if ($tab === 'nx_warn') {
-        $d = nw_admin_data();
+        $d = nw_admin_data(nc_mod18_session());
         $by = []; foreach ($d['reports'] as $r) $by[$r['target']][] = $r;
         $open = array_filter($d['appeals'], fn($a) => $a['status'] === 'open');
         $reasons = function (string $cur) { $h = '<select name="reason">'; foreach (NW_REASONS as $k => $v) $h .= '<option value="' . e($k) . '"' . ($k === $cur ? ' selected' : '') . '>' . e($v[0] . ' ' . $v[1]) . '</option>'; return $h . '</select>'; };
@@ -337,15 +339,16 @@ function admin_nexus_view(string $tab): void {
         return;
     }
     if ($tab === 'nx_comm') {
-        $q = nc_mod_queue(['vrc_id' => 'web', '_mod' => true, '_nsfw' => true]);
-        $posts = (int)$db->query("SELECT COUNT(*) FROM comm_posts WHERE status = 'visible'")->fetchColumn();
+        $m18 = nc_mod18_session();
+        $q = nc_mod_queue(['vrc_id' => 'web', '_mod' => true, '_nsfw' => $m18, '_mod18' => $m18]);
+        $posts = (int)$db->query("SELECT COUNT(*) FROM comm_posts WHERE status = 'visible'" . ($m18 ? '' : " AND rating = 'sfw'"))->fetchColumn();
         echo '<div class="kpis"><div class="kpi"><span class="k">Beiträge</span><span class="v">' . $posts . '</span></div><div class="kpi"><span class="k">Offene Meldungen</span><span class="v">' . count($q['reports']) . '</span></div>'
             . '<div class="kpi"><span class="k">Bilder zur Freigabe</span><span class="v">' . count($q['media']) . '</span></div><div class="kpi"><span class="k">Sanktionen</span><span class="v">' . count($q['sanctions']) . '</span></div></div>';
         $mod = function (string $do, string $label, array $f, string $cls = '', string $confirm = '') {
             $h = '<input type="hidden" name="do" value="' . e($do) . '">'; foreach ($f as $k => $v) $h .= '<input type="hidden" name="' . e($k) . '" value="' . e((string)$v) . '">';
             return nx_adm_form('nx_comm', 'nx_comm', $h . '<button class="btn btn-sm ' . $cls . '"' . ($confirm ? ' onclick="return confirm(\'' . e($confirm) . '\')"' : '') . '>' . $label . '</button>');
         };
-        echo '<div class="panel"><div class="panel-title"><span>// Meldungen</span></div>';
+        echo '<div class="panel"><div class="panel-title"><span>// Meldungen</span></div>' . nc_mod18_hint($m18);
         if (!$q['reports']) echo '<p class="muted">Keine offenen Meldungen.</p>';
         foreach ($q['reports'] as $r) {
             echo '<div class="nx-item"><div class="muted small">Beitrag #' . (int)$r['post_id'] . ' · ' . e(nx_adm_when($r['created'])) . ' · Grund: ' . e($r['reason']) . ($r['rating'] === 'nsfw' ? ' · 🔞' : '') . ' · von <code>' . e($r['author']) . '</code></div>'
@@ -354,7 +357,7 @@ function admin_nexus_view(string $tab): void {
                 . $mod('delete', '🗑 Löschen', ['id' => $r['post_id']], 'btn-danger', 'Beitrag löschen?') . $mod('mute', '🔇 24 h', ['vrc_id' => $r['author'], 'hours' => 24])
                 . $mod('ban', '⛔ Sperren', ['vrc_id' => $r['author']], 'btn-danger', 'Konto in der Community sperren?') . $mod('resolve', '✔ Erledigt', ['report' => $r['id']]) . '</div></div>';
         }
-        echo '</div><div class="panel"><div class="panel-title"><span>// NSFW-Bilder zur Freigabe</span></div>';
+        echo '</div><div class="panel"><div class="panel-title"><span>// ' . ($m18 ? 'NSFW-Bilder' : 'Bilder') . ' zur Freigabe</span></div>';
         if (!$q['media']) echo '<p class="muted">Nichts zu prüfen.</p>';
         echo '<div class="nx-media">';
         foreach ($q['media'] as $m) echo '<figure><img loading="lazy" src="admin.php?tab=nx_comm&nx_img=' . e($m['id']) . '" alt=""><figcaption>' . $mod('media_ok', '✔', ['media' => $m['id']], 'btn-gold') . $mod('media_reject', '✖', ['media' => $m['id']], 'btn-danger') . '</figcaption></figure>';

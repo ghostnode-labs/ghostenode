@@ -34,7 +34,87 @@ function nc_who(array $in): array {
     if (!empty($in['key'])) { try { $k = nw_auth((string)$in['key']); $mod = $k['admin'] && in_array(strtolower((string)$a['vrc_id']), $k['uids'] ?? [$k['uid']], true); /* 3.4: auch Zweitkonten eines Multiaccount-Schlüssels */ } catch (Throwable $e) { $mod = false; } }
     $a['_mod'] = $mod;
     $a['_nsfw'] = nx_nsfw_allowed($a);
+    $a['_mod18'] = $mod && nc_mod18_app($a);
     return $a;
+}
+
+// ---------- 🔞 in der Moderation: nur wirksame 18+-Moderatoren (adult_mod_ok) ----------
+/**
+ * Darf diese Anfrage 18+-Einträge moderieren? EINE Regel: adult_mod_ok (inc/modules/age18acc.php). Den Schalter „_mod18“ setzen nur die Einstiege
+ * nc_who (App), nxweb_who (Webseite) und die Zentrale (nc_mod18_session) – fehlt er, gilt nein. Wer ihn nicht hat, bekommt 18+-Einträge weder
+ * in Listen, Zählern, Bildern und Protokoll zu sehen noch wirken Aktionen darauf (Antwort wie „nicht gefunden“).
+ */
+function nc_mod18(array $who): bool { return !empty($who['_mod']) && ($who['_mod18'] ?? false) === true; }
+/** Webseite: die Person der Sitzung (inkl. „Ansicht als Rolle“ → nein); $uid = muss genau dieses Konto sein */
+function nc_mod18_session(int $uid = 0): bool {
+    try {
+        $u = function_exists('current_user') ? current_user() : null;
+        if (!$u || ($uid > 0 && (int)$u['id'] !== $uid)) return false;
+        require_once __DIR__ . '/age18acc.php';
+        return adult_mod_ok($u);
+    } catch (Throwable $e) { return false; }
+}
+/** App: das Webseiten-Konto des Geräts („Mit GhostID verbinden“, eindeutig verknüpft – nx_device_site_uid); alte/mehrdeutige Geräte und Fehler → nein */
+function nc_mod18_app(array $acc): bool {
+    try {
+        $uid = nx_device_site_uid($acc);
+        if ($uid <= 0) return false;
+        require_once __DIR__ . '/age18acc.php';
+        $u = user_load($uid);
+        return $u !== null && acc18_block($u) === '' && adult_mod_ok($u);   // ohne Web-Sitzung: Konto-Zustand (aktiv, nicht abgelaufen/gesperrt) hier prüfen
+    } catch (Throwable $e) { return false; }
+}
+/** 18+-Eintrag? Einstufung des Beitrags oder eines seiner Bilder (nach „zurück zu SFW“ können Bilder 18+ bleiben) */
+function nc_post_is18(array $p): bool {
+    if (($p['rating'] ?? 'nsfw') !== 'sfw') return true;
+    foreach (json_decode((string)($p['media'] ?? '') ?: '[]', true) ?: [] as $m) { $r = nc_media_row((string)$m); if ($r && $r['rating'] !== 'sfw') return true; }
+    return false;
+}
+/** Beitrag zu einer Meldung (comm_reports.id) oder null */
+function nc_report_post(int $report): ?array {
+    $st = nc_db()->prepare('SELECT p.* FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE r.id = ?'); $st->execute([$report]);
+    return $st->fetch(PDO::FETCH_ASSOC) ?: null;
+}
+/** Protokollzeilen ohne 18+-Bezug (für alle ohne nc_mod18). Nicht (mehr) zuzuordnen → weglassen. */
+function nc_log_sfw(array $rows): array {
+    return array_values(array_filter($rows, function (array $l): bool {
+        $a = (string)$l['action']; $d = (string)$l['detail'];
+        if (in_array($a, ['Mod: als NSFW umgestuft', 'Admin: als SFW eingestuft', 'Mod: Weltbeschreibung entfernt'], true)) return false;
+        if ($a === 'Admin: Profil zurückgesetzt') return !preg_match('/^[a-z, ]*\bnsfw\b/', $d);
+        $id = preg_match('/^#(\d+)/', $d, $m) ? (int)$m[1] : 0;
+        if (strncmp($a, 'Mod: Beitrag ', 13) === 0) { $p = $id ? nc_post_row($id) : null; return $p !== null && !nc_post_is18($p); }
+        if ($a === 'Mod: Meldung erledigt') { $p = $id ? nc_report_post($id) : null; return $p !== null && !nc_post_is18($p); }
+        if (strncmp($a, 'Mod: Bild ', 10) === 0) { $r = nc_media_row($d); return $r !== null && $r['rating'] === 'sfw'; }
+        return true;
+    }));
+}
+/** Liegt etwas Offenes, das nur 18+-Moderatoren sehen? Nur für den neutralen Hinweis der Zentrale – nie mit Anzahl oder Art */
+function nc_mod18_waiting(): bool {
+    require_once __DIR__ . '/gcqueer.php'; gq_schema();
+    $db = nc_db(); $pub = rm_in(rm_public_pids());
+    $any = function (string $sql) use ($db): bool { foreach ($db->query($sql)->fetchAll(PDO::FETCH_ASSOC) as $p) if (nc_post_is18($p)) return true; return false; };
+    if ((int)$db->query("SELECT COUNT(*) FROM comm_media WHERE status = 'pending' AND rating <> 'sfw'")->fetchColumn() > 0) return true;
+    return $any("SELECT DISTINCT p.id, p.rating, p.media FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE r.status = 'open' AND p.room_id IN ($pub) AND (p.rating <> 'sfw' OR p.media <> '[]')")
+        || $any("SELECT id, rating, media FROM comm_posts WHERE status = 'pending' AND room_id IN ($pub) AND (rating <> 'sfw' OR media <> '[]')");
+}
+/** Betrifft diese Moderations-Eingabe einen 18+-Eintrag (Beitrag, Bild, Meldung)? – vor der Aktion fragen; auch Umstufen zählt */
+function nc_mod_target18(array $in): bool {
+    if (in_array((string)($in['do'] ?? ''), ['nsfw', 'sfw', 'wnote_del'], true)) return true;
+    $p = !empty($in['id']) ? nc_post_row((int)$in['id']) : (!empty($in['report']) ? nc_report_post((int)$in['report']) : null);
+    $m = !empty($in['media']) && is_string($in['media']) ? nc_media_row($in['media']) : null;
+    return ($p && nc_post_is18($p)) || ($m && $m['rating'] !== 'sfw');
+}
+/** Admin-Protokoll der Zentrale: 18+ nur im geschützten 18+-Protokoll (altes Protokoll „🔞 ***“), alles andere wie bisher */
+function nc_mod_audit(bool $is18, string $detail): void {
+    if (!$is18) { audit('Nexus-Community', $detail, 'info'); return; }
+    require_once __DIR__ . '/../core/logs.php';
+    $u = current_user();
+    log_record_nsfw('Nexus-Community', ['actor_id' => isset($u['id']) ? (int)$u['id'] : null, 'actor' => (string)($u['username'] ?? ''), 'detail' => $detail]);
+}
+/** Neutrale Zeile der Zentrale (oder '') */
+function nc_mod18_hint(bool $m18): string {
+    if ($m18) return '';
+    try { return nc_mod18_waiting() ? '<p class="muted">Weitere Einträge warten auf berechtigte Moderation</p>' : ''; } catch (Throwable $e) { return ''; }
 }
 /** gid_merges (Sicherung beim Zusammenführen gn_<Konto> → VRChat-ID, ghostid.php) – bei Bedarf angelegt; auch Quelle der Verbindungs-Geschichte */
 function nc_gid_merges_schema(): void { vrc_gid_merges_schema(); }
@@ -390,7 +470,7 @@ function nc_upload(array $who, array $in): array {
     $id = bin2hex(random_bytes(12));
     file_put_contents(nc_dir() . '/' . $id . '.bin', $bin);
     // NSFW-Bilder: erst nach Moderator-Freigabe sichtbar
-    $status = $rating === 'nsfw' && !$who['_mod'] ? 'pending' : 'ok';
+    $status = $rating === 'nsfw' && !nc_mod18($who) ? 'pending' : 'ok';   // ohne Prüfung nur 18+-Moderatoren
     nc_db()->prepare('INSERT INTO comm_media (id, owner, mime, size, rating, status, created) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$id, $who['vrc_id'], $mime, strlen($bin), $rating, $status, time()]);
     return ['id' => $id, 'status' => $status, 'rating' => $rating];
 }
@@ -404,6 +484,7 @@ function nc_media_owned(array $who, string $id, string $rating): bool { $m = nc_
 function nc_media_get(array $who, string $id): array {
     $m = nc_media_row($id);
     if (!$m || $m['status'] === 'rejected') throw new NcError('Bild nicht gefunden.');
+    if ($m['rating'] === 'nsfw' && $m['status'] === 'pending' && $m['owner'] !== $who['vrc_id'] && !nc_mod18($who)) throw new NcError('Bild nicht gefunden.');
     if ($m['rating'] === 'nsfw') nc_need_nsfw($who);
     if ($m['status'] === 'pending' && $m['owner'] !== $who['vrc_id'] && !$who['_mod']) throw new NcError('Bild wartet auf Freigabe.');
     $f = nc_dir() . '/' . $m['id'] . '.bin';
@@ -473,7 +554,7 @@ function nc_visible(array $who, array $p): void {
     $room = rm_of_post($p);   // 9.5: Raum lesen dürfen (Community-Räume nur Mitglieder, ausgeschlossen = kein Zugriff)
     if (!$room) throw new NcError('Beitrag nicht verfügbar.');
     $acc = rm_need($who, $room, 'read');
-    if ($p['status'] !== 'visible' && $p['author'] !== $who['vrc_id'] && !$acc['mod']) throw new NcError('Beitrag nicht verfügbar.');
+    if ($p['status'] !== 'visible' && $p['author'] !== $who['vrc_id'] && (!$acc['mod'] || (nc_post_is18($p) && !nc_mod18($who)))) throw new NcError('Beitrag nicht verfügbar.');
 }
 function nc_thread(array $who, int $id): array {
     $p = nc_post_row($id);
@@ -547,7 +628,7 @@ function nc_edit(array $who, int $id, string $text): array {
 }
 function nc_delete(array $who, int $id): array {
     $p = nc_post_row($id);
-    if (!$p || ($p['author'] !== $who['vrc_id'] && !rm_can_mod_post($who, $p))) throw new NcError('Nur eigene Beiträge.');   // 9.5: Moderation je Raum
+    if (!$p || ($p['author'] !== $who['vrc_id'] && (!rm_can_mod_post($who, $p) || (nc_post_is18($p) && !nc_mod18($who))))) throw new NcError('Nur eigene Beiträge.');   // 9.5: Moderation je Raum
     nc_db()->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]' WHERE id = ?")->execute([$id]);
     try { require_once __DIR__ . '/automod.php'; am_content_gone('room_msg', $id); } catch (Throwable $e) { /* egal */ }
     nc_ap($id);
@@ -591,16 +672,20 @@ function nc_report(array $who, int $id, string $reason, string $category = ''): 
 }
 
 // ---------- Moderation ----------
+/** Offene Meldungen, wartende Beiträge und Bilder, Sperren, Protokoll – 18+-Einträge nur für wirksame 18+-Moderatoren (nc_mod18), sonst fehlen sie ganz; Format immer gleich */
 function nc_mod_queue(array $who): array {
     nc_require_mod($who);
     require_once __DIR__ . '/gcqueer.php'; gq_schema();
     $db = nc_db();
+    $m18 = nc_mod18($who); $sfw = $m18 ? '' : " AND rating = 'sfw'"; $sfwP = $m18 ? '' : " AND p.rating = 'sfw'";
     $pub = rm_in(rm_public_pids());   // 9.5: Community-Räume moderiert ihr eigenes Team – nie die globale Community-Moderation
-    $reports = $db->query("SELECT r.*, p.author, p.rating, p.text, p.status AS post_status, p.media, p.room_id FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE r.status = 'open' AND p.room_id IN ($pub) ORDER BY r.prio DESC, r.id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
-    $pending = $db->query("SELECT * FROM comm_posts WHERE status = 'pending' AND room_id IN ($pub) ORDER BY id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
-    $media = $db->query("SELECT id, owner, mime, size, rating, created FROM comm_media WHERE status = 'pending' ORDER BY created LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
+    $reports = $db->query("SELECT r.*, p.author, p.rating, p.text, p.status AS post_status, p.media, p.room_id FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE r.status = 'open' AND p.room_id IN ($pub)$sfwP ORDER BY r.prio DESC, r.id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
+    $pending = $db->query("SELECT * FROM comm_posts WHERE status = 'pending' AND room_id IN ($pub)$sfw ORDER BY id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
+    $media = $db->query("SELECT id, owner, mime, size, rating, created FROM comm_media WHERE status = 'pending'$sfw ORDER BY created LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
+    if (!$m18) { $ok = fn(array $x) => !nc_post_is18($x); $reports = array_values(array_filter($reports, $ok)); $pending = array_values(array_filter($pending, $ok)); }
     $sanctions = $db->query('SELECT * FROM comm_sanctions WHERE banned = 1 OR mute_until > ' . time())->fetchAll(PDO::FETCH_ASSOC);
-    $log = $db->query("SELECT * FROM warn_log WHERE action LIKE 'Mod:%' ORDER BY id DESC LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
+    $log = $db->query("SELECT * FROM warn_log WHERE action LIKE 'Mod:%' ORDER BY id DESC LIMIT " . ($m18 ? 200 : 600))->fetchAll(PDO::FETCH_ASSOC);
+    if (!$m18) $log = array_slice(nc_log_sfw($log), 0, 200);
     return ['reports' => $reports, 'pending' => nc_decorate($pending, $who), 'media' => $media, 'sanctions' => $sanctions, 'log' => $log];
 }
 function nc_mod(array $who, string $do, array $in): array {
@@ -609,6 +694,8 @@ function nc_mod(array $who, string $do, array $in): array {
     $id = (int)($in['id'] ?? 0);
     $note = nc_cut((string)($in['note'] ?? ''), 300);
     $p = $id ? nc_post_row($id) : null;
+    $m18 = nc_mod18($who);
+    if ($p && !$m18 && nc_post_is18($p)) $p = null;   // 🔞 ohne 18+-Moderator: wie „nicht gefunden“ – für jede Aktion
     if ($p && !rm_is_public_post($p)) throw new NcError('Diese Nachricht gehört zu einem Community-Raum – dort moderiert dessen Team.');   // 9.5
     if ($p && in_array($do, ['hide', 'unhide', 'approve'], true)) { try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', $id, $do !== 'hide', 'app'); } catch (Throwable $e) { /* egal */ } rm_live_post($p, $do === 'hide' ? 'del' : 'new'); }
     switch ($do) {
@@ -629,13 +716,14 @@ function nc_mod(array $who, string $do, array $in): array {
         case 'delete': return nc_delete($who, $id);
         case 'media_ok': case 'media_reject':
             $m = nc_media_row((string)($in['media'] ?? ''));
-            if (!$m) throw new NcError('Bild nicht gefunden.');
+            if (!$m || (!$m18 && $m['rating'] !== 'sfw')) throw new NcError('Bild nicht gefunden.');
             $db->prepare('UPDATE comm_media SET status = ? WHERE id = ?')->execute([$do === 'media_ok' ? 'ok' : 'rejected', $m['id']]);
             if ($do === 'media_reject') @unlink(nc_dir() . '/' . $m['id'] . '.bin');
             // Beiträge, deren Bilder jetzt alle geprüft sind, erscheinen
-            foreach ($db->query("SELECT id, media FROM comm_posts WHERE status = 'pending'")->fetchAll(PDO::FETCH_ASSOC) as $pp) {
+            foreach ($db->query("SELECT id, rating, media FROM comm_posts WHERE status = 'pending'")->fetchAll(PDO::FETCH_ASSOC) as $pp) {
                 $ms = json_decode($pp['media'] ?: '[]', true) ?: [];
                 if (!in_array($m['id'], $ms, true)) continue;
+                if (!$m18 && nc_post_is18(['rating' => $pp['rating'], 'media' => $pp['media']])) continue;
                 $left = 0; foreach ($ms as $x) { $r = nc_media_row($x); if ($r && $r['status'] === 'pending') $left++; }
                 if (!$left) { $db->prepare("UPDATE comm_posts SET status = 'visible', media = ? WHERE id = ?")->execute([json_encode(array_values(array_filter($ms, function ($x) { $r = nc_media_row($x); return $r && $r['status'] === 'ok'; }))), $pp['id']]); nc_ap((int)$pp['id']); }
             }
@@ -656,6 +744,9 @@ function nc_mod(array $who, string $do, array $in): array {
             if (nc_mod_rank($who) < 2 && !nw_is_owner((string)$who['vrc_id']) && nc_target_is_mod($target))   // Rangordnung: Mods sperren keine Mods
                 throw new NcError('Andere Moderatoren können nur Admins der Zentrale oder die Besitzerin sperren.');
             if (!empty($who['_uid'])) nc_rank_guard((int)$who['_uid'], $target);   // Zentrale: nur Konten unter dem eigenen Rang
+            // 🔞 Sperre aus einem 18+-Eintrag heraus: die Notiz steht nur an der Zeile des Beitrags (nc_log_sfw), nicht in der Liste der Sperren, die alle Mods sehen
+            $src = $p ?? (!empty($in['report']) ? nc_report_post((int)$in['report']) : null);
+            if ($m18 && $src && $note !== '' && nc_post_is18($src)) { nw_log($who['vrc_id'], 'Mod: Beitrag – Notiz zur Sperre', $target, '#' . (int)$src['id'] . ' – ' . $note); $note = $via; }
             $s = nc_sanction($target);   // über alle Kennungen der Person (VRChat-ID ↔ gn_<Konto>)
             $mute = $do === 'mute' ? time() + max(1, min(24 * 90, (int)($in['hours'] ?? 24))) * 3600 : ($do === 'unban' ? 0 : (int)$s['mute_until']);
             $ban = $do === 'ban' ? 1 : ($do === 'unban' ? 0 : (int)$s['banned']);
@@ -668,16 +759,23 @@ function nc_mod(array $who, string $do, array $in): array {
             break;
         case 'wnote_del':   // 3.2: NSFW-Weltbeschreibung entfernen
             $w = nc_world_id((string)($in['world'] ?? '')); $a = nx_cid_norm((string)($in['vrc_id'] ?? ''));
-            $db->prepare('DELETE FROM comm_world_notes WHERE world_id = ? AND author = ?')->execute([$w, $a]);
+            $wd = $m18 ? $db->prepare('DELETE FROM comm_world_notes WHERE world_id = ? AND author = ?') : null;   // immer 18+
+            if ($wd) $wd->execute([$w, $a]);
+            if (!$wd || !$wd->rowCount()) throw new NcError('Weltbeschreibung nicht gefunden.');
             nw_log($who['vrc_id'], 'Mod: Weltbeschreibung entfernt', $a, $w . ($note ? ' – ' . $note : ''));
             break;
         case 'resolve':
+            $rp = nc_report_post((int)($in['report'] ?? 0));
+            if (!$rp || (!$m18 && nc_post_is18($rp))) throw new NcError('Meldung nicht gefunden.');
             $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = ? WHERE id = ?")->execute([$who['vrc_id'], $note ?: 'erledigt', (int)($in['report'] ?? 0)]);
             nw_log($who['vrc_id'], 'Mod: Meldung erledigt', '', '#' . (int)($in['report'] ?? 0));
             break;
         default: throw new NcError('Unbekannte Aktion.');
     }
-    if (in_array($do, ['hide', 'delete', 'nsfw'], true) && $id) $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = ? WHERE post_id = ? AND status = 'open'")->execute([$who['vrc_id'], $do, $id]);
+    // Umstufen ohne 18+-Moderator: dringende Meldungen (prio) bleiben offen – die umstufende Person sieht den Beitrag danach nicht mehr, berechtigte schon
+    $keep = '';
+    if ($do === 'nsfw' && !$m18) { require_once __DIR__ . '/gcqueer.php'; gq_schema(); $keep = ' AND prio = 0'; }
+    if (in_array($do, ['hide', 'delete', 'nsfw'], true) && $id) $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = ? WHERE post_id = ? AND status = 'open'$keep")->execute([$who['vrc_id'], $do, $id]);
     return ['ok' => true, 'msg' => 'Erledigt.'];
 }
 

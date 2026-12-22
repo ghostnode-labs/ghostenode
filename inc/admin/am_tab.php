@@ -52,10 +52,11 @@ function admin_am_view(string $tab): void {
         . '.am-tabs a[aria-current=page]{border-color:var(--accent-gold);color:var(--accent-gold)}</style>';
     if ($tab === 'spaces') { admin_am_spaces(); return; }
     $me = current_user() ?? [];
-    $cnt = am_counts(0);
+    $cnt = am_counts(0, $me);
     echo '<div class="kpis"><div class="kpi"><span class="k">Offen</span><span class="v"' . ($cnt['open'] ? ' style="color:var(--accent-gold)"' : '') . '>' . $cnt['open'] . '</span></div>'
         . '<div class="kpi"><span class="k">Einsprüche</span><span class="v">' . $cnt['appeals'] . '</span></div><div class="kpi"><span class="k">Entschieden</span><span class="v">' . $cnt['done'] . '</span></div>'
         . '<div class="kpi"><span class="k">Bereich</span><span class="v small">Webseite (Rückmeldungen, Profiltexte)</span></div></div><div class="grid2">';
+    $more = !am_mod18($me) && am_wait18(0);
     if (can('automod.review')) {
         $mode = in_array($_GET['q'] ?? '', ['appeals', 'done'], true) ? (string)$_GET['q'] : 'open';
         $rows = am_queue($me, 0, $mode);
@@ -64,6 +65,7 @@ function admin_am_view(string $tab): void {
             echo '<a href="admin.php?tab=automod' . ($k !== 'open' ? '&amp;q=' . $k : '') . '"' . ($mode === $k ? ' aria-current="page"' : '') . '>' . e($l) . '</a>';
         echo '</nav><p class="am-note">Freigeben macht den Inhalt sichtbar, Ablehnen lässt ihn verborgen (nichts wird gelöscht). Die Person sieht Grund und Stand unter „Moderations-Hinweise“ und kann einmal Einspruch einlegen; '
             . 'über Einsprüche entscheidet jemand anderes als die ablehnende Person (wenn es mehrere Prüfende gibt). Warteschlangen der Community-Räume sind nur in den Räumen selbst sichtbar.</p>';
+        if ($more) echo '<p class="am-note">Weitere Einträge warten auf berechtigte Moderation</p>';
         echo am_ui_queue($rows, fn(string $act, int $id) => am_admin_form($act === 'am_decide' ? 'amq_decide' : 'amq_appeal', 'automod', ['id' => $id]), 'cs_name', $mode) . '</div>';
     }
     if (can('automod.manage')) {

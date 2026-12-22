@@ -61,7 +61,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $msg = (string)($r['msg'] ?? 'Gespeichert.');
     } catch (NwError $e) { $msg = '⚠ ' . $e->getMessage(); }
 }
-$d = nw_admin_data();
+require_once __DIR__ . '/inc/modules/nexuscomm.php';
+$d = nw_admin_data(nc_mod18_session());
 $by = [];
 foreach ($d['reports'] as $r) $by[$r['target']][] = $r;
 $when = fn($t) => $t ? date('d.m.Y H:i', (int)$t) : '–';

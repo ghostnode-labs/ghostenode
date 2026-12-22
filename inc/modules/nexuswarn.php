@@ -252,13 +252,16 @@ function nw_me(array $who): array {
 }
 
 // ---------- Admin ----------
-function nw_admin_data(): array {
+/** $m18 = wirksamer 18+-Moderator (nur die Webseite kann das feststellen); sonst fehlen Protokollzeilen mit 18+-Bezug */
+function nw_admin_data(bool $m18 = false): array {
     $db = nw_db();
+    $log = $db->query('SELECT * FROM warn_log ORDER BY id DESC LIMIT ' . ($m18 ? 300 : 900))->fetchAll(PDO::FETCH_ASSOC);
+    if (!$m18) { require_once __DIR__ . '/nexuscomm.php'; $log = array_slice(nc_log_sfw($log), 0, 300); }
     return [
         'min' => nw_min(), 'revoked' => nw_revoked(), 'reasons' => NW_REASONS,
         'reports' => $db->query('SELECT * FROM warn_reports ORDER BY target, updated DESC')->fetchAll(PDO::FETCH_ASSOC),
         'appeals' => $db->query('SELECT * FROM warn_appeals ORDER BY (status = \'open\') DESC, id DESC LIMIT 200')->fetchAll(PDO::FETCH_ASSOC),
-        'log' => $db->query('SELECT * FROM warn_log ORDER BY id DESC LIMIT 300')->fetchAll(PDO::FETCH_ASSOC),
+        'log' => $log,
     ];
 }
 function nw_admin(string $actor, string $a, array $in): array {
