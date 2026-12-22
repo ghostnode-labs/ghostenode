@@ -154,8 +154,9 @@ function pages_sync(): void {
             $db->prepare("UPDATE pages SET title = ?, description = ? WHERE slug = ? AND title IN ('VRCX', 'VRCX Lite')")->execute([PAGE_DEFAULTS[$new][0], PAGE_DEFAULTS[$new][2], $new]);
         }
     }
-    // alte, automatisch erzeugte Titel der Roadmap (aus <title>) einmal auf den Standard bringen
-    $db->prepare("UPDATE pages SET title = ?, icon = ?, description = ?, category_id = COALESCE(?, category_id) WHERE slug = 'Roadmap.php' AND kind = 'file' AND icon = '📄'")
+    // alte, automatisch erzeugte Titel der Roadmap (aus <title>) einmal auf den Standard bringen. „📄“ als HEX verglichen: MySQL hält sonst
+    // je nach Sortierung alle Emojis für gleich und überschriebe eigene Titel
+    $db->prepare("UPDATE pages SET title = ?, icon = ?, description = ?, category_id = COALESCE(?, category_id) WHERE slug = 'Roadmap.php' AND kind = 'file' AND HEX(icon) = 'F09F9384'")
        ->execute([PAGE_DEFAULTS['Roadmap.php'][0], PAGE_DEFAULTS['Roadmap.php'][1], PAGE_DEFAULTS['Roadmap.php'][2], is_file(APP_ROOT . '/Roadmap.php') ? page_category_id('Community') : null]);
     // Discord-Zentrale → „Discord“ (einmal; vom Admin selbst vergebene Titel bleiben)
     $db->prepare("UPDATE pages SET title = ?, icon = ?, description = ? WHERE slug = 'discord.php' AND kind = 'file' AND title = 'Discord-Zentrale'")
