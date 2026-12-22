@@ -57,7 +57,7 @@ function ch_key(string $b64): string { $r = base64_decode($b64, true); if ($r ==
 function ch_dev(array $acc, string $dev): array {
     $st = ch_db()->prepare('SELECT * FROM chat_devices WHERE device_id = ? AND vrc_id = ?');
     $st->execute([$dev, $acc['vrc_id']]);
-    $d = $st->fetch(PDO::FETCH_ASSOC);
+    $d = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();   // offener Lesezeiger + anderer Schreibzugriff = „database is locked“ beim nächsten Schreiben (SQLite)
     if (!$d) throw new NxError('Gerät nicht registriert.');
     ch_db()->prepare('UPDATE chat_devices SET last_seen = ? WHERE device_id = ?')->execute([time(), $dev]);
     return $d;
@@ -108,14 +108,22 @@ function ch_sig_publish(PDO $db, string $dev, string $iks, array $sig, array $pr
         $ik2->execute([$dev, (int)($o['id'] ?? 0), base64_encode(ch_bin((string)($o['pub'] ?? ''), 1000, 2000, 'Kyber-Pre-Key')), base64_encode(ch_bin((string)($o['sig'] ?? ''), 64, 64, 'Kyber-Signatur'))]);
 }
 /** libsignal-Paket für ein Gerät; verbraucht je einen Einmal-EC- und Einmal-Kyber-Schlüssel (sonst Last-Resort-Kyber) */
+/** einen Einmal-Schlüssel entnehmen: gilt nur, wenn genau diese Anfrage ihn gelöscht hat – zwei gleichzeitige Anfragen bekommen nie denselben */
+function ch_take(PDO $db, string $table, string $id, string $dev): ?array {
+    for ($i = 0; $i < 20; $i++) {
+        $st = $db->prepare('SELECT * FROM ' . $table . ' WHERE device_id = ? ORDER BY ' . $id . ' LIMIT 1'); $st->execute([$dev]);
+        $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+        if (!$r) return null;
+        $del = $db->prepare('DELETE FROM ' . $table . ' WHERE device_id = ? AND ' . $id . ' = ?'); $del->execute([$dev, $r[$id]]);
+        if ($del->rowCount() > 0) return $r;
+    }
+    return null;   // dann ohne Einmal-Schlüssel, wie bei leerem Vorrat
+}
 function ch_sig_bundle(PDO $db, array $d): array {
     $dev = $d['device_id'];
-    $o = $db->prepare('SELECT opk_id, pub FROM chat_sig_opks WHERE device_id = ? ORDER BY opk_id LIMIT 1'); $o->execute([$dev]);
-    $opk = $o->fetch(PDO::FETCH_ASSOC);
-    if ($opk) $db->prepare('DELETE FROM chat_sig_opks WHERE device_id = ? AND opk_id = ?')->execute([$dev, $opk['opk_id']]);
-    $k = $db->prepare('SELECT key_id, pub, sig FROM chat_kyber_keys WHERE device_id = ? ORDER BY key_id LIMIT 1'); $k->execute([$dev]);
-    $ky = $k->fetch(PDO::FETCH_ASSOC);
-    if ($ky) { $db->prepare('DELETE FROM chat_kyber_keys WHERE device_id = ? AND key_id = ?')->execute([$dev, $ky['key_id']]); $ky = ['id' => (int)$ky['key_id'], 'pub' => $ky['pub'], 'sig' => $ky['sig']]; }
+    $opk = ch_take($db, 'chat_sig_opks', 'opk_id', $dev);
+    $ky = ch_take($db, 'chat_kyber_keys', 'key_id', $dev);
+    if ($ky) $ky = ['id' => (int)$ky['key_id'], 'pub' => $ky['pub'], 'sig' => $ky['sig']];
     else $ky = json_decode((string)$d['sig_kyber'], true);
     return ['reg' => (int)$d['reg_id'], 'ik' => $d['sig_ik'], 'bind' => $d['sig_bind'], 'spk' => json_decode((string)$d['sig_spk'], true), 'kyber' => $ky,
         'opk' => $opk ? ['id' => (int)$opk['opk_id'], 'pub' => $opk['pub']] : null];
@@ -145,7 +153,7 @@ try {
             if ($sig === false || strlen($sig) !== 64 || !sodium_crypto_sign_verify_detached($sig, 'spk' . $sp . $ikd, $iks)) throw new NxError('Signatur des Pre-Keys ungültig.');
             $dev = substr(hash('sha256', $iks), 0, 16);
             $ex = $db->prepare('SELECT vrc_id FROM chat_devices WHERE device_id = ?'); $ex->execute([$dev]);
-            $owner = (string)$ex->fetchColumn();
+            $owner = (string)$ex->fetchColumn(); $ex->closeCursor();
             if ($owner !== '' && $owner !== $acc['vrc_id']) throw new NxError('Gerät gehört zu einem anderen Konto.');
             if ($owner === '') {
                 if (count(ch_devices($acc['vrc_id'])) >= 10) throw new NxError('Höchstens 10 Geräte – erst ein altes entfernen.');
@@ -169,7 +177,7 @@ try {
                 if ($sigErr !== '' || !is_array($in['sig'] ?? null)) $db->prepare('UPDATE chat_devices SET protos = ? WHERE device_id = ?')->execute([implode(',', array_diff($protos, ['signal-v1'])), $dev]);
             }
             $st = $db->prepare('SELECT * FROM chat_devices WHERE device_id = ?'); $st->execute([$dev]);
-            $row = (array)$st->fetch(PDO::FETCH_ASSOC);
+            $row = (array)$st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
             $out(['device' => $dev, 'opks' => ch_opks($dev), 'protos' => ch_protos_out($row)] + ch_sig_counts($dev) + (!empty($sigErr) ? ['sig_error' => $sigErr] : []) + ($reset ? ['reset' => true] : []));
         }
         case 'turn': {
@@ -207,12 +215,7 @@ try {
             foreach (ch_devices_for($db, $acc, $uid, $in) as $d) {
                 if (in_array($d['device_id'], $skip, true)) continue;
                 $useSig = $wantSig && ch_sig_ok($d);
-                $opk = false;
-                if (!$useSig) {   // nexus-v1-Einmal-Schlüssel nur verbrauchen, wenn er gebraucht wird
-                    $o = $db->prepare('SELECT opk_id, pub FROM chat_opks WHERE device_id = ? ORDER BY opk_id LIMIT 1'); $o->execute([$d['device_id']]);
-                    $opk = $o->fetch(PDO::FETCH_ASSOC);
-                    if ($opk) $db->prepare('DELETE FROM chat_opks WHERE device_id = ? AND opk_id = ?')->execute([$d['device_id'], $opk['opk_id']]);
-                }
+                $opk = $useSig ? null : ch_take($db, 'chat_opks', 'opk_id', $d['device_id']);   // nexus-v1-Einmal-Schlüssel nur verbrauchen, wenn er gebraucht wird
                 $res[] = ['device' => $d['device_id'], 'ik_dh' => $d['ik_dh'], 'ik_sig' => $d['ik_sig'], 'spk' => ['id' => (int)$d['spk_id'], 'pub' => $d['spk_pub'], 'sig' => $d['spk_sig']],
                     'opk' => $opk ? ['id' => (int)$opk['opk_id'], 'pub' => $opk['pub']] : null, 'protos' => ch_protos($d)] + ($useSig ? ['sig' => ch_sig_bundle($db, $d)] : []);
             }
@@ -223,7 +226,8 @@ try {
             $msgs = (array)($in['msgs'] ?? []);
             if (!$msgs || count($msgs) > 50) throw new NxError('1 bis 50 Nachrichten je Aufruf.');
             $n = $db->prepare('SELECT COUNT(*) FROM chat_inbox WHERE from_uid = ? AND created > ?'); $n->execute([$acc['vrc_id'], time() - 3600]);
-            if ((int)$n->fetchColumn() > 3000) throw new NxError('Zu viele Nachrichten – kurz Pause.');
+            $cnt = (int)$n->fetchColumn(); $n->closeCursor();
+            if ($cnt > 3000) throw new NxError('Zu viele Nachrichten – kurz Pause.');
             $chk = $db->prepare('SELECT * FROM chat_devices WHERE device_id = ? AND vrc_id = ?');
             $ins = $db->prepare('INSERT INTO chat_inbox (to_device, to_uid, from_uid, from_device, body, created) VALUES (?, ?, ?, ?, ?, ?)');
             $ok = 0; $blk = []; $poke = []; $ment = [];
@@ -271,7 +275,8 @@ try {
             foreach (array_slice((array)($in['allow'] ?? []), 0, 60) as $u) { $u = strtolower((string)$u); if (nx_uid_ok($u)) $allow[$u] = true; }
             $allow[strtolower($acc['vrc_id'])] = true;
             $n = $db->prepare('SELECT COALESCE(SUM(size), 0) FROM chat_blobs WHERE owner = ? AND created > ?'); $n->execute([$acc['vrc_id'], time() - 86400]);
-            if ((int)$n->fetchColumn() + strlen($bin) > 200 * 1048576) throw new NxError('Tageslimit für Bilder erreicht (200 MB).');
+            $day = (int)$n->fetchColumn(); $n->closeCursor();
+            if ($day + strlen($bin) > 200 * 1048576) throw new NxError('Tageslimit für Bilder erreicht (200 MB).');
             $id = bin2hex(random_bytes(16));
             if (@file_put_contents(ch_blob_dir() . '/' . $id . '.bin', $bin) === false) throw new NxError('Speichern fehlgeschlagen.');
             $db->prepare('INSERT INTO chat_blobs (id, owner, allow, size, created) VALUES (?, ?, ?, ?, ?)')->execute([$id, $acc['vrc_id'], implode(',', array_keys($allow)), strlen($bin), time()]);
@@ -313,7 +318,8 @@ try {
         case 'remove': {
             $dev = (string)($in['device'] ?? '');
             $own = $db->prepare('SELECT 1 FROM chat_devices WHERE device_id = ? AND vrc_id = ?'); $own->execute([$dev, $acc['vrc_id']]);
-            if (!$own->fetchColumn()) throw new NxError('Gerät nicht gefunden.');
+            $have = $own->fetchColumn(); $own->closeCursor();
+            if (!$have) throw new NxError('Gerät nicht gefunden.');
             foreach (['chat_opks WHERE device_id', 'chat_sig_opks WHERE device_id', 'chat_kyber_keys WHERE device_id', 'chat_inbox WHERE to_device', 'chat_eph WHERE to_device', 'chat_devices WHERE device_id'] as $t) $db->prepare('DELETE FROM ' . $t . ' = ?')->execute([$dev]);
             nw_log($acc['vrc_id'], 'Chat-Gerät entfernt', $acc['vrc_id'], $dev);
             $out(['ok' => true]);
