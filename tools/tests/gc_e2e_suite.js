@@ -775,6 +775,9 @@
                 ['Album', 5, () => new A.AlbumCrypt(w.a.bridge, { pauseMs: 5 }), c => c.upload(5, png1(), ''), 'akey']]) {
                 const list = () => (id === 7 ? w.web.rooms[7] : w.web.albums[5].members);
                 const set = l => { if (id === 7) w.web.rooms[7] = l; else w.web.albums[5].members = l; };
+                // Umstellen nur zwischen zwei Schüben: ein Schub, der die Liste schon geprüft hat, darf noch zu Ende senden (wer in diesem Augenblick
+                // geht, war beim Prüfen noch Mitglied; das nächste Senden macht ohnehin eine neue Kette)
+                const between = fn => w.a.bridge.lock((id === 7 ? 'rc-send:' : 'al-send:') + id, async () => { fn(); from = w.a.fake.sent.length; w.a.fake.fail = null; });
                 const x = make();
                 let tries = 0;
                 w.a.fake.fail = () => { tries++; return net(); };
@@ -789,19 +792,16 @@
                 set([PERSON.a].concat(many.slice(0, 29)));
                 w.a.fake.fail = () => net();
                 await run(y);
-                set([PERSON.a].concat(many.slice(0, 28)));
-                from = w.a.fake.sent.length;
-                w.a.fake.fail = null;
+                await between(() => set([PERSON.a].concat(many.slice(0, 28))));
                 await y.flushing.get(id);
                 eq(got(w.a, type, from), [], kind + ' Liste geändert → nichts mehr');
                 const z = make();
                 set(list().concat(many[29]));
                 w.a.fake.fail = () => net();
                 await run(z);
-                z.clear();
-                from = w.a.fake.sent.length;
-                w.a.fake.fail = null;
-                await z.flushing.get(id);
+                const run2 = z.flushing.get(id);   // clear() vergisst den Lauf, enden muss er trotzdem
+                await between(() => z.clear());
+                await run2;
                 eq(got(w.a, type, from), [], kind + ' gesperrt');
             }
         });
