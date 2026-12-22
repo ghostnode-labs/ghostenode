@@ -38,7 +38,7 @@ $schema = [];
 foreach (array_keys(DB_MODULES) as $m) foreach (db_tables(db_get($m)) as $tb) $schema[$m . '.' . $tb] = db_columns(db_get($m), $tb);
 
 // ---------- 1. Wächter ----------
-const KONTO_SPALTE = '/^(user_id|uid|gn_uid|owner|owner_id|author|author_id|creator_id|created_by|updated_by|decided_by|handled_by|reviewed_by|resolver|resolved_by|by_uid|by_id|by_user|set_by|added_by|granted_by|ended_by|revoked_by|removed_by|lifted_name|created_name|mod_by|linked_by|connected_by|opened_by|optin_by|done_by|requester_id|submitted_by|reviewer_id|actor|actor_id|target|target_id|vrc_id|vrc_user|from_uid|to_uid|from_id|to_id|from_vrc|to_vrc|reporter|voter|sona_user|liker|peer|partner|assignee|a|b|a_id|b_id|konto_id|channel_id|sender_id|player_id|uname|mxid|email|username|user_name|display_name|link_uid|blocked)$/';
+const KONTO_SPALTE = '/^(user_id|uid|gn_uid|owner|owner_id|author|author_id|creator_id|created_by|updated_by|decided_by|handled_by|reviewed_by|resolver|resolved_by|by_uid|by_id|by_user|set_by|added_by|granted_by|ended_by|revoked_by|removed_by|lifted_name|created_name|mod_by|linked_by|connected_by|opened_by|optin_by|done_by|requester_id|submitted_by|reviewer_id|actor|actor_id|target|target_id|vrc_id|vrc_user|from_uid|to_uid|from_id|to_id|from_vrc|to_vrc|reporter|voter|sona_user|liker|peer|partner|assignee|a|b|a_id|b_id|konto_id|channel_id|sender_id|player_id|uname|mxid|email|username|user_name|display_name|link_uid|blocked|owner_ref|[a-z0-9_]+_(by|uid|user))$/';
 $open = [];
 foreach ($schema as $key => $cols) {
     if (isset(KL_BLEIBT[$key])) continue;
@@ -65,6 +65,14 @@ foreach (array_merge(array_keys(KL_REGELN), array_keys(KL_BLEIBT)) as $k) { $p =
 foreach (KL_REGELN as $k => $rules) foreach ($rules as $r) if (isset($schema[$k]) && !in_array($r[1], $schema[$k], true)) $stale[] = $k . '.' . $r[1];
 t($stale === [], 'Regeln und Ausnahmen nennen nur vorhandene Tabellen/Spalten' . ($stale ? ': ' . implode(', ', $stale) : ''));
 
+// persönliche Einstellungen: jeder Schlüssel „Vorsilbe + Konto-Nummer“ im Quelltext muss in KL_EINSTELLUNGEN stehen
+$keys = [];
+foreach (array_merge(glob($root . '/*.php'), glob($root . '/inc/*/*.php')) as $f)
+    if (basename($f) !== 'konto_loeschen.php' && preg_match_all("/(?:setting|_key)\(['\"]?([a-z0-9_]+_u?)' \. (?:\(int\))?(?:\\\$uid|\\\$this->uid|\\\$u\['id'\]|\\\$id\b|\\\$me\['id'\]|current_user\(\)\['id'\])/", (string)file_get_contents($f), $mm)) foreach ($mm[1] as $k) $keys[$k] = basename($f);
+if (preg_match("/return '(az18_)' \. \\\$uid/", (string)file_get_contents($root . '/inc/modules/auszeit18.php'), $mm)) $keys[$mm[1]] = 'auszeit18.php';
+$offen = array_diff(array_keys($keys), KL_EINSTELLUNGEN, ['vrc_last_']);
+t(count($keys) >= 15 && $offen === [], 'Wächter: jede Einstellung je Konto steht in KL_EINSTELLUNGEN (' . count($keys) . ' gefunden)' . ($offen ? ' – offen: ' . implode(', ', $offen) : ''));
+
 // ---------- Konten ----------
 $PW = 'Test-Passwort-123!';
 $tag = bin2hex(random_bytes(3));
@@ -77,8 +85,8 @@ $mk = function (string $k, bool $link = true) use ($PW, $tag, $role): array {
     $vid = 'usr_' . substr(md5($name), 0, 8) . '-1111-2222-3333-' . substr(md5($name), 8, 12);
     if ($link) vrc_save_account($uid, ['id' => $vid, 'displayName' => 'VR ' . $k], ['auth' => 'x']);
     else $vid = 'gn_' . $uid;
-    site_db()->prepare('UPDATE users SET email = ? WHERE id = ?')->execute([$name . '@example.org', $uid]);
-    return ['uid' => $uid, 'name' => $name, 'vid' => $vid, 'email' => $name . '@example.org'];
+    site_db()->prepare('UPDATE users SET email = ?, email_verified = 1 WHERE id = ?')->execute([$name . '@example.org', $uid]);
+    return ['uid' => $uid, 'name' => $name, 'vid' => $vid, 'email' => $name . '@example.org', 'anzeige' => 'Name ' . $k];
 };
 
 /** Eine Zeile mit Platzhalterwerten für alle Spalten einfügen */
@@ -126,7 +134,7 @@ function kl_echt(array $p): array {
     return $files;
 }
 function kl_value(string $kind, array $p) {
-    return match ($kind) { 'u' => $p['uid'], 'c' => $p['vid'], 'n' => $p['name'], 'v' => 'u:' . $p['uid'], 'e' => $p['email'] };
+    return match ($kind) { 'u' => $p['uid'], 'c' => $p['vid'], 'n' => $p['name'], 'v' => 'u:' . $p['uid'], 'e' => $p['email'], 'w' => 'web:' . $p['anzeige'] };
 }
 /** Für jede Regel eine Zeile dieses Kontos anlegen */
 function kl_fill(array $p): array {
@@ -260,7 +268,27 @@ $A = $a['vid']; $O = $o['vid']; $M = $m['vid'];
 $post = function (string $author, int $parent, string $text) use ($nc): int { $nc->prepare('INSERT INTO comm_posts (author, text, parent, created) VALUES (?, ?, ?, ?)')->execute([$author, $text, $parent, time()]); return (int)$nc->lastInsertId(); };
 $p1 = $post($A, 0, 'geheim eins'); $r1 = $post($A, $p1, 'eigene Antwort'); $r2 = $post($O, $r1, 'fremde Antwort'); $p2 = $post($A, 0, 'allein'); $r3 = $post($A, $p2, 'auch allein');
 $row = function (int $id) use ($nc) { $st = $nc->prepare('SELECT * FROM comm_posts WHERE id = ?'); $st->execute([$id]); return $st->fetch(PDO::FETCH_ASSOC) ?: null; };
+$q1 = $post($A, 0, 'oben mit Antwort'); $q2 = $post($O, $q1, 'noch eine fremde Antwort'); $q3 = $post($A, 0, 'verborgen'); $post($O, $q3, 'Antwort darunter');
+$nc->prepare("UPDATE comm_posts SET status = 'hidden' WHERE id = ?")->execute([$q3]);
 file_put_contents(nc_dir() . '/' . str_repeat('a', 24) . '.bin', 'x');
+// Chat: Gerät der Person ohne gn_uid (alte App), Dateianhang samt Datei; Gegenstück der anderen Person
+@mkdir(DATA_DIR . '/chatblobs', 0700, true);
+foreach ([[$A, 'd1' . $tag, str_repeat('b', 32)], [$O, 'd2' . $tag, str_repeat('c', 32)]] as [$v, $dv, $bl]) {
+    $nc->prepare("INSERT INTO chat_devices (device_id, vrc_id, ik_dh, ik_sig, spk_id, spk_pub, spk_sig, created, last_seen, gn_uid) VALUES (?, ?, 'a', 'b', 1, 'c', 'd', 1, 1, 0)")->execute([$dv, $v]);
+    $nc->prepare("INSERT INTO chat_opks (device_id, opk_id, pub) VALUES (?, 1, 'p')")->execute([$dv]);
+    $nc->prepare("INSERT INTO chat_blobs (id, owner, allow, size, created) VALUES (?, ?, '', 1, 1)")->execute([$bl, $v]);
+    file_put_contents(DATA_DIR . '/chatblobs/' . $bl . '.bin', 'x');
+}
+// Community-Räume: Nachfolge nach Rang bzw. Dauer; ohne weitere Mitglieder wird gelöscht
+cs_db();
+$raum = function (string $slug, array $m) use ($db, $a): int {
+    $db->prepare("INSERT INTO cs_spaces (slug, name, owner_id, status, created, updated) VALUES (?, ?, ?, 'active', 1, 1)")->execute([$slug, $slug, $a['uid']]); $id = (int)$db->lastInsertId();
+    foreach (array_merge([[$a['uid'], 'owner', 1]], $m) as [$u, $r, $j]) $db->prepare("INSERT INTO cs_members (space_id, user_id, role, status, joined) VALUES (?, ?, ?, 'active', ?)")->execute([$id, $u, $r, $j]);
+    return $id;
+};
+$z = $mk('z'); $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$z['uid']]);
+$s1 = $raum('r1' . $tag, [[$o['uid'], 'member', 5], [$m['uid'], 'mod', 9]]); $s2 = $raum('r2' . $tag, [[$m['uid'], 'member', 7], [$o['uid'], 'member', 6], [$z['uid'], 'admin', 2]]);
+$s3 = $raum('r3' . $tag, []); $s4 = $raum('r4' . $tag, [[$z['uid'], 'member', 2]]);
 $nc->prepare('INSERT INTO comm_media (id, owner, mime, size, created) VALUES (?, ?, ?, 1, 1)')->execute([str_repeat('a', 24), $A, 'image/png']);
 // Clubs: einer mit Mitgliedern, einer allein
 $club = function (string $slug, string $owner) use ($nc): int {
@@ -289,11 +317,88 @@ $st = $nc->prepare('SELECT (SELECT COUNT(*) FROM clubs WHERE id = ?) + (SELECT C
 t((int)$st->fetchColumn() === 0, 'Club ohne weitere Mitglieder ist samt Inhalt gelöscht');
 $st = $db->prepare('SELECT * FROM cs_posts WHERE id = ?'); $st->execute([$sp]); $s = $st->fetch(PDO::FETCH_ASSOC);
 $st->execute([$sk]); $k = $st->fetch(PDO::FETCH_ASSOC);
+$L = fn(array $p) => ['vrc_id' => $p['vid'], 'uid' => $p['vid'], '_mod' => false, '_nsfw' => false];
+$nc->exec("DELETE FROM comm_rooms WHERE slug LIKE 'z%' AND archived = 1");   // Füllzeilen aus Abschnitt 2
+$th = nc_thread($L($o), $r1); $feed = array_column(nc_feed($L($o), 'sfw'), null, 'id');
+t(count($th['replies']) === 1 && $th['replies'][0]['text'] === 'fremde Antwort' && $th['post']['text'] === 'Beitrag gelöscht' && $th['post']['author'] === '' && $th['post']['name'] === 'Gelöschtes Konto', 'Verlauf unter dem Platzhalter ist lesbar: „Beitrag gelöscht“ ohne Personenbezug, Antwort anderer da');
+$thrown = 0; foreach ([fn() => nc_create($L($o), ['text' => 'x', 'parent' => $r1]), fn() => nc_react($L($o), $r1, NC_REACTIONS[0])] as $fn) { try { $fn(); } catch (NcError $e) { $thrown++; } }
+t($thrown === 2, 'Platzhalter: weder Antworten noch Reaktionen möglich');
+t(isset($feed[$q1]) && $feed[$q1]['replies'] === 1 && !isset($feed[$p2]) && !isset($feed[$q3]), 'Feed: Platzhalter nur, wenn sichtbare Antworten anderer darunter hängen; von der Moderation Verborgenes bleibt verborgen');
+t($row($q3) && $row($q3)['status'] === 'hidden' && $row($q3)['author'] === '' && $row($q3)['text'] === '', 'verborgener Beitrag mit Antwort: leer, ohne Autor, weiter verborgen');
+$own = function (int $id) use ($db) { $q = $db->prepare('SELECT owner_id FROM cs_spaces WHERE id = ?'); $q->execute([$id]); $r = $q->fetchColumn(); $q->closeCursor(); return $r === false ? null : (int)$r; };
+t($own($s1) === $m['uid'] && $own($s2) === $o['uid'] && $own($s4) === $z['uid'] && $own($s3) === null, 'Community-Räume: Moderation vor Mitglied, sonst am längsten dabei, abgeschaltete Konten zuletzt; nur der leere Raum ist weg');
+$cnt = function (string $t, string $c, $v) use ($nc) { $q = $nc->prepare('SELECT COUNT(*) FROM ' . $t . ' WHERE ' . $c . ' = ?'); $q->execute([$v]); $n = (int)$q->fetchColumn(); $q->closeCursor(); return $n; };
+t($cnt('chat_devices', 'device_id', 'd1' . $tag) + $cnt('chat_opks', 'device_id', 'd1' . $tag) + $cnt('chat_blobs', 'owner', $A) === 0 && !is_file(DATA_DIR . '/chatblobs/' . str_repeat('b', 32) . '.bin'), 'Chat: Gerät ohne gn_uid samt Schlüsseln, Anhang samt Datei gelöscht');
+t($cnt('chat_devices', 'device_id', 'd2' . $tag) === 1 && $cnt('chat_opks', 'device_id', 'd2' . $tag) === 1 && is_file(DATA_DIR . '/chatblobs/' . str_repeat('c', 32) . '.bin'), 'Chat: Gerät und Anhang der anderen Person bleiben');
 t($s && (int)$s['user_id'] === 0 && $s['body'] === '' && $k && $k['body'] === 'bleibt', 'Community-Raum: Platzhalter, fremder Kommentar bleibt');
 $st = $nc->prepare('SELECT COUNT(*) FROM comm_sanctions WHERE vrc_id = ? AND banned = 1'); $st->execute([$A]);
 t((int)$st->fetchColumn() === 1 && in_array('gn_' . $a['uid'], nc_person_ids($A), true), 'Sanktion und Zuordnung bleiben wirksam');
 
+// ---------- 4. Nie zu viel ----------
+// fremde VRChat-ID: ein anderes Konto hatte sie zuletzt verbunden (nur noch vrc_last_) bzw. nutzt sie über ein Chat-Gerät → ihre Daten bleiben
+$g = $mk('g'); $h = $mk('h', false); $k2 = $mk('k'); $j = $mk('j', false);
+set_setting('vrc_last_' . $h['uid'], $g['vid']);
+$nc->prepare("INSERT INTO comm_profiles (vrc_id, bio, updated) VALUES (?, 'bleibt', 1)")->execute([$g['vid']]);
+konto_loeschen(user_load($g['uid']));
+t($cnt('comm_profiles', 'vrc_id', $g['vid']) === 1, 'VRChat-ID, die zuletzt auch an einem anderen Konto hing: deren Community-Daten bleiben');
+$nc->prepare("INSERT INTO comm_profiles (vrc_id, bio, updated) VALUES (?, 'bleibt', 1)")->execute([$k2['vid']]);
+$nc->prepare("INSERT INTO chat_devices (device_id, vrc_id, ik_dh, ik_sig, spk_id, spk_pub, spk_sig, created, last_seen, gn_uid) VALUES (?, ?, 'a', 'b', 1, 'c', 'd', 1, 1, ?)")->execute(['d3' . $tag, $k2['vid'], $j['uid']]);
+konto_loeschen(user_load($k2['uid']));
+t($cnt('comm_profiles', 'vrc_id', $k2['vid']) === 1 && $cnt('chat_devices', 'device_id', 'd3' . $tag) === 1, 'VRChat-ID mit Chat-Gerät eines anderen Kontos: Daten bleiben');
+// leere/ungültige Kennungen
+set_setting('vrc_last_' . $j['uid'], '0'); $nc->prepare('INSERT INTO gid_merges (user_id, gn_id, vrc_id, at, snapshot) VALUES (?, ?, ?, 1, ?)')->execute([$j['uid'], 'gn_' . $j['uid'], '', '{}']);
+t(kl_vids($j['uid']) === [], 'leere oder ungültige VRChat-Kennungen zählen nie');
+// unbestätigte E-Mail-Adresse einer anderen Person: deren Newsletter-Eintrag bleibt
+news_db(); $db->prepare("INSERT INTO news_subs (email, status, salt, created) VALUES (?, 'active', 's', 1)")->execute(['opfer' . $tag . '@example.org']);
+$db->prepare('UPDATE users SET email = ?, email_verified = 0 WHERE id = ?')->execute(['opfer' . $tag . '@example.org', $j['uid']]);
+
+// Protokolle: ähnlich beginnende Namen und Nummern, alte Einträge, Allerweltswort als Name
+$kurz = 'Än' . $tag; $q = $db->prepare('UPDATE users SET username = ?, created_at = ? WHERE id = ?'); $q->execute([$kurz, date('Y-m-d H:i:s', time() - 5 * 86400), $j['uid']]);
+$ev = function (string $action, string $detail, int $ts) use ($db): int { $db->prepare("INSERT INTO event_log (ts, area, action, detail) VALUES (?, 'system', ?, ?)")->execute([$ts, $action, $detail]); return (int)$db->lastInsertId(); };
+$e1 = $ev('x', $kurz . ' und ' . $kurz . '.muster, ' . $kurz . '-2, @' . $kurz . ' gn_' . $j['uid'] . ' gn_' . $j['uid'] . '7', time());
+$e2 = $ev('x', 'alt: ' . mb_strtoupper($kurz) . '9 ' . 'vor dem Konto', time() - 20 * 86400);
+$db->prepare("INSERT INTO audit_log (user_id, username, action, detail, ip, agent) VALUES (?, ?, 'x', 'y', '203.0.113.9', 'Browser/1')")->execute([$j['uid'], $kurz]); $al = (int)$db->lastInsertId();
+log_admin('system', 'Probe', ['actor' => $kurz, 'actor_id' => $j['uid'], 'target' => '@' . $kurz, 'detail' => 'x']); log_admin('system', 'Probe danach', ['actor' => 'System']);
+$kette = $db->query('SELECT id, prev_hash, row_hash FROM admin_audit ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+$jp = kl_pseudonym($j['uid']);
+konto_loeschen(user_load($j['uid']));
+$txt = function (string $t, int $id) use ($db): array { $q = $db->prepare('SELECT * FROM ' . $t . ' WHERE id = ?'); $q->execute([$id]); return $q->fetch(PDO::FETCH_ASSOC) ?: []; };
+t($txt('event_log', $e1)['detail'] === $jp . ' und ' . $kurz . '.muster, ' . $kurz . '-2, @' . $jp . ' ' . $jp . ' gn_' . $j['uid'] . '7', 'Protokoll: genau der Name und die Nummer, nie ähnliche (…muster, …-2, gn_…7), auch mit Umlaut');
+t(str_contains($txt('event_log', $e2)['detail'], 'vor dem Konto') && $txt('audit_log', $al)['ip'] === '' && $txt('audit_log', $al)['agent'] === '' && $txt('audit_log', $al)['username'] === $jp, 'audit_log: IP und Browser-Kennung geleert, Name pseudonym');
+t((int)$db->query("SELECT COUNT(*) FROM news_subs WHERE email = 'opfer" . $tag . "@example.org'")->fetchColumn() === 1, 'unbestätigte E-Mail-Adresse: Newsletter-Eintrag einer anderen Person bleibt');
+$nach = array_slice($db->query('SELECT id, prev_hash, row_hash FROM admin_audit ORDER BY id')->fetchAll(PDO::FETCH_ASSOC), 0, count($kette));
+$v = log_audit_verify();
+t($nach === $kette && $v['ok'] && $v['red'] > 0, 'Audit-Kette: alle ursprünglichen Prüfsummen unverändert, Pseudonymisierung belegt (' . $v['red'] . ' Zeilen)');
+$w = $mk('wort', false); $wort = 'Gesperrt' . $tag; $db->prepare('UPDATE users SET username = ? WHERE id = ?')->execute([$wort, $w['uid']]);
+$e3 = $ev($wort, 'Rolle · ' . $wort, time() - 20 * 86400); $e4 = $ev($wort, 'Rolle · ' . $wort . ' · @' . $wort, time());
+konto_loeschen(user_load($w['uid']));
+t($txt('event_log', $e3)['detail'] === 'Rolle · ' . $wort && $txt('event_log', $e4)['action'] === $wort && $txt('event_log', $e4)['detail'] === 'Rolle · ' . $wort . ' · @' . kl_pseudonym($w['uid']), 'Name, der schon vor dem Konto als Wort vorkam: nur eindeutige Schreibweisen (@…), alte Einträge und Aktionstexte unverändert');
+// Manipulation bleibt erkennbar – auch an pseudonymisierten Zeilen und an den Nachweisen
+$rid = (int)$db->query('SELECT MAX(audit_id) FROM admin_audit_red')->fetchColumn(); $alt = $txt('admin_audit', $rid);
+$db->prepare('UPDATE admin_audit SET detail = ? WHERE id = ?')->execute(['gefälscht', $rid]); $x1 = log_audit_verify();
+$fake = log_audit_hash((string)$alt['prev_hash'], log_audit_fields(['detail' => 'gefälscht'] + $alt));
+$hold = $db->query('SELECT id, hash FROM admin_audit_red WHERE audit_id = ' . $rid . ' ORDER BY id DESC LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+$db->prepare('UPDATE admin_audit_red SET hash = ? WHERE id = ?')->execute([$fake, $hold['id']]); $x2 = log_audit_verify();
+$db->prepare('UPDATE admin_audit_red SET hash = ? WHERE id = ?')->execute([$hold['hash'], $hold['id']]); $db->prepare('UPDATE admin_audit SET detail = ? WHERE id = ?')->execute([$alt['detail'], $rid]);
+t(!$x1['ok'] && $x1['bad'] === $rid && !$x2['ok'] && log_audit_verify()['ok'], 'Audit-Kette: gefälschte Zeile fällt auf, auch mit gefälschtem Nachweis');
+
 // ---------- Nachholen nach Fehler ----------
+// Abbruch mitten drin: ein frischer Lauf wird nicht doppelt gestartet, ein alter übernommen; anderes Konto unter der Nummer wird nie angefasst
+$ab = $mk('ab'); $abu = user_load($ab['uid']);
+$auftrag = ['uid' => $ab['uid'], 'name' => $ab['name'], 'namen' => [$ab['name']], 'email' => '', 'seit' => $abu['created_at'], 'vids' => [$ab['vid']], 'pub' => '', 'offen' => [], 'versuche' => 0, 'zeit' => time()];
+kl_merken($auftrag);
+t(kl_nachholen() === 0 && konto_loeschen($abu) === ['läuft schon'] && user_load($ab['uid']) !== null, 'laufende Löschung wird weder von der Aufgabe noch von einem zweiten Klick doppelt gestartet');
+kl_merken(['seit' => '2001-01-01 00:00:00', 'zeit' => 1] + $auftrag);
+t(kl_nachholen() === 0 && user_load($ab['uid']) !== null && (int)user_load($ab['uid'])['active'] === 1, 'Nummer gehört inzwischen einem anderen Konto: nichts wird angefasst');
+kl_merken(['zeit' => time() - 3600] + $auftrag); $nc->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$ab['uid']]);   // Quelle der VRChat-ID schon weg
+$nc->prepare("INSERT INTO comm_profiles (vrc_id, bio, updated) VALUES (?, 'weg', 1)")->execute([$ab['vid']]);
+t(kl_nachholen() === 1 && !user_load($ab['uid']) && $cnt('comm_profiles', 'vrc_id', $ab['vid']) === 0 && kl_auftrag($ab['uid']) === null, 'abgebrochener Lauf wird vollständig übernommen, auch mit den vorgemerkten Kennungen');
+// scheitert der Schritt mit den Dateien, bleiben seine Tabellen (Wegweiser) bis zum Nachholen stehen
+$aw = $mk('aw'); idc_db(); kl_seed('site.idcheck_requests', ['user_id' => $aw['uid'], 'vrc_id' => $aw['vid']]);
+$job = ['uid' => $aw['uid'], 'name' => $aw['name'], 'email' => '', 'cids' => ['gn_' . $aw['uid']], 'schonen' => ['site.idcheck_']];
+$thrown = false; try { kl_tabellen('site', $job); } catch (RuntimeException $e) { $thrown = str_contains($e->getMessage(), 'zurückgestellt'); }
+$q = $db->prepare('SELECT COUNT(*) FROM idcheck_requests WHERE user_id = ?'); $q->execute([$aw['uid']]); $n1 = (int)$q->fetchColumn(); $q->closeCursor();
+t($thrown && $n1 === 1 && konto_loeschen(user_load($aw['uid'])) === [], 'Tabellen eines gescheiterten Datei-Schritts werden zurückgestellt, nicht geleert');
 $f = $mk('f');
 $db->prepare('INSERT INTO api_keys (user_id, name, prefix, key_hash, scopes, created) VALUES (?, ?, ?, ?, ?, 1)')->execute([$f['uid'], 'k', 'p', 'h' . $tag, '']);
 $db->rawExec(db_is_mysql() ? "CREATE TRIGGER kl_stopp BEFORE DELETE ON api_keys FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Teststopp'"
@@ -310,6 +415,8 @@ t(str_contains((string)file_get_contents($root . '/inc/core/tasks.php'), 'kl_nac
 // ---------- Besitzerin ----------
 $thrown = false; try { konto_loeschen(user_load($owner)); } catch (RuntimeException $e) { $thrown = true; }
 $thrown2 = false; try { me_delete(user_load($owner), 'chefin' . $tag, $PW); } catch (RuntimeException $e) { $thrown2 = true; }
+$v3 = $mk('v3'); $thrown3 = false; try { me_delete(user_load($v3['uid']) + ['preview' => ['role' => 'x']], $v3['name'], $PW); } catch (RuntimeException $e) { $thrown3 = true; }
+t($thrown3 && user_load($v3['uid']) !== null, '„Ansicht als Rolle“ löscht kein Konto');
 t($thrown && $thrown2 && user_load($owner) !== null, 'Besitzerin ist auf keinem Weg löschbar');
 
 echo "\n$n Prüfungen, $fails fehlgeschlagen ($engine)\n";

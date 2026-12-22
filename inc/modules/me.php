@@ -574,6 +574,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     if ((string)($u['password_hash'] ?? '') !== '' && !password_verify($password, (string)$u['password_hash'])) throw new RuntimeException('Passwort falsch.');
     $uid = (int)$u['id'];
     require_once __DIR__ . '/konto_loeschen.php';
+    if (!empty($u['preview'])) throw new RuntimeException('Nicht während „Ansicht als Rolle“.');
     if ($why = kl_verboten($uid)) throw new RuntimeException($why);
     audit('Konto gelöscht', 'auf eigenen Wunsch', 'warn', $u);   // wird beim Löschen mit pseudonymisiert
     konto_loeschen($u);   // alle Daten; Fehlgeschlagenes holt die Aufgabe „cleanup“ nach
