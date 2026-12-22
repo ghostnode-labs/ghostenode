@@ -233,7 +233,7 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
             <table class="as-tbl"><thead><tr><th>Asset</th><th>Lizenz</th><th>Status</th><th></th></tr></thead><tbody>
             <?php foreach ($mine as $a): ?>
                 <tr><td><?= e($a['title']) ?></td><td><?= e(MKT_LICENCES[$a['licence']][0] ?? $a['licence']) ?></td><td><?= e(MKT_STATUS[$a['status']] ?? $a['status']) ?><?= $a['for_sale'] ? ' · Verkauf' : '' ?><?= $a['sell_hidden'] ? '<br><small class="muted">ausgeblendet – das Verkaufsrecht fehlt gerade; nichts ist gelöscht, es kommt mit dem Recht zurück.</small>' : '' ?><?= $a['note'] !== '' ? '<br><small class="muted">' . e($a['note']) . '</small>' : '' ?></td>
-                    <td><a class="btn btn-sm" href="assets.php?edit=<?= (int)$a['id'] ?>#eintragen">✎</a> <?php if ($a['for_sale'] && !$canSell): ?><button type="button" class="btn btn-sm" data-free="<?= (int)$a['id'] ?>">Als kostenlos weiterführen</button> <?php endif; ?><button type="button" class="btn btn-sm btn-danger" data-del="<?= (int)$a['id'] ?>" aria-label="<?= e($a['title']) ?> löschen">Löschen</button></td></tr>
+                    <td><a class="btn btn-sm" href="assets.php?edit=<?= (int)$a['id'] ?>#eintragen" title="Bearbeiten" aria-label="Bearbeiten"><?= gn_ui('bearbeiten') ?></a> <?php if ($a['for_sale'] && !$canSell): ?><button type="button" class="btn btn-sm" data-free="<?= (int)$a['id'] ?>">Als kostenlos weiterführen</button> <?php endif; ?><button type="button" class="btn btn-sm btn-danger" data-del="<?= (int)$a['id'] ?>" aria-label="<?= e($a['title']) ?> löschen">Löschen</button></td></tr>
             <?php endforeach; ?>
             </tbody></table>
         </section>
