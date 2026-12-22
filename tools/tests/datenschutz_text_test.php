@@ -106,7 +106,7 @@ $has = fn(string $s) => str_contains($text, $s);
 t($has('höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage') && $has('at most ' . NX_MANUAL_MAX_DAYS . ' days') && !$has('höchstens 90 Tage, danach neu'), 'manuelle Freigabe: ' . NX_MANUAL_MAX_DAYS . ' Tage wie NX_MANUAL_MAX_DAYS');
 t($has('nur die Besitzerin und RootAdmins') && !$has('nach erneuter Anmeldung') && !$has('ausschließlich die Besitzerin'), 'wer vergibt/prüft: Besitzerin und RootAdmins, Login mit 2FA statt erneuter Abfrage');
 t($has('spätestens nach ' . IDC_KEEP_DAYS . ' Tagen ohne Entscheidung') && $has('werden nach ' . IDC_PURGE_DAYS . ' Tagen ganz gelöscht'), 'Ausweis: IDC_KEEP_DAYS / IDC_PURGE_DAYS');
-t($has('IP-Adresse und Browser-Kennung werden nach ' . LOG_IP_KEEP_DAYS . ' Tagen geleert, der Eintrag nach 222 Tagen gelöscht') && $has('after 222 days') && !$has('365 Tage'), 'Protokoll: LOG_IP_KEEP_DAYS und eingestellte Frist');
+t($has('IP-Adresse und Browser-Kennung werden nach ' . LOG_IP_KEEP_DAYS . ' Tagen geleert, der Eintrag nach 222 Tagen gelöscht') && $has('after 222 days') && !$has('Eintrag nach 365 Tagen') && !$has('after 365 days'), 'Protokoll: LOG_IP_KEEP_DAYS und eingestellte Frist');
 t($has('wird derzeit nicht automatisch gelöscht'), 'Audit-Log der Verwaltung: ehrlich ohne Frist');
 t($has('in der Webseite ' . INBOX_RETENTION_DAYS . ' Tage, Papierkorb ' . INBOX_TRASH_DAYS . ' Tage'), 'Postfach: INBOX_RETENTION_DAYS / INBOX_TRASH_DAYS');
 t($has('abgelehnter Einträge ' . FB_SHOT_KEEP_DAYS . ' Tage'), 'Rückmeldungen: FB_SHOT_KEEP_DAYS');
@@ -116,6 +116,9 @@ t($has('14 Tage, dann gelöscht (Protokollverwaltung des Servers)') && $has('IP-
 if (str_contains($srv('04-web.sh'), 'WL_TAGE')) t(str_contains($srv('04-web.sh'), 'WL_TAGE=14') && str_contains($srv('37-mastodon.sh'), 'IP_RETENTION_PERIOD 7776000') && str_contains($srv('71-matrix.sh'), 'MX_IPS_DAYS:-7') && str_contains($srv('71-matrix.sh'), 'MX_RET_REMOTE_DAYS:-90'), 'Fristen der Server-Dienste wie im Server-Skript');
 $voice = (string)file_get_contents($root . '/inc/modules/voice.php');
 t($has('Protokoll 90 Tage') && str_contains($voice, 'time() - 90 * 86400') && $has('Einmal-Token gelten 2 Minuten') && str_contains($voice, 'const VO_TTL = 120;'), 'GhostVoice: Fristen wie im Code');
+require_once $root . '/inc/modules/gcvoice.php';
+t($has('höchstens ' . GV_STALE . ' Sekunden') && $has('Befehle ' . intdiv(GV_COMMAND_KEEP, 86400) . ' Tage') && $has('verfallen nach ' . GV_COMMAND_TTL . ' Sekunden') && $has('eine abgelaufene nach ' . intdiv(GV_LOCK_KEEP, 86400) . ' Tagen')
+    && $has('at most ' . GV_STALE . ' seconds') && $has('ohne Namen'), 'Sprachräume: Anwesenheit, Befehle, Sperren und Sitzungen am Sprachserver mit den Fristen aus dem Code');
 t($has('nach 7 Tagen endgültig entfernt') && str_contains((string)file_get_contents($root . '/server/module/71-matrix.sh'), 'redaction_retention_period: 7d'), 'GhostChat: redaction_retention_period');
 foreach (['GhostChat (Matrix)', 'GhostChat-Brücken', 'GhostMail', 'GhostPad', 'GhostVoice', 'GhostServers', 'GhostVPN', 'GhostCloud', 'Social-Bot', 'Meta Platforms', 'Telegram', 'LGBTQIA+', 'Art. 9 Abs. 2 lit. a', 'Verkaufsrecht', 'Rückmeldungen', 'support@'] as $k)
     t($has($k), 'Dienst/Angabe vorhanden: ' . $k);
