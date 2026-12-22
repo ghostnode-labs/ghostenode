@@ -277,7 +277,7 @@ function admin_nexus_view(string $tab): void {
         $owner = nx_age_is_owner(current_user());
         if ($owner && !function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
         $fresh = $owner && sv_stepup_ok(current_user());
-        $gstate = $owner ? fg_approvers()['state'] : 'aus';
+        $gstate = $owner ? fg_approvers_for(current_user())['state'] : 'aus';
         // Rollen-Editor („🔞 Verified 18+“ → „＋ 18+ manuell freigeben…“) springt mit ?age_grant_user=<Konto-ID> hierher: Formular dieses Kontos aufklappen
         $preVrc = '';
         if ($owner && ($gu = (int)($_GET['age_grant_user'] ?? 0)) > 0) { $acc = vrc_account($gu); $preVrc = strtolower((string)($acc['vrc_id'] ?? '')); }
