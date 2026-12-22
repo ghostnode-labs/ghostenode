@@ -195,6 +195,7 @@ check_all() {
     want web && fd_check   # 9.6: F-Droid-Paketquelle (nur wenn eingerichtet)
     want web && mv_check   # 🎬 GhostMovie: Zeitplan und Zugang (nur lesen)
     want web && gh_check   # 🎮 Game Hub: Zeitplan und letzter News-Abruf (nur lesen)
+    want web && gch_check   # 💬 Browser-Chat (Block „gn-gchat“) – nur wenn eingerichtet
     if [ -d /etc/letsencrypt/live/ghostnode ]; then
         local exp; exp=$(openssl x509 -enddate -noout -in /etc/letsencrypt/live/ghostnode/fullchain.pem | cut -d= -f2)
         ok "Zertifikat gültig bis $exp"
