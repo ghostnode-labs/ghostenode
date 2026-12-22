@@ -257,7 +257,7 @@ try {
     set_setting(HB18_KEY, '1');
     $r = $req('/regeln18.php', $jm); t($r['code'] === 403 && !$isWarn($r) && !str_contains($r['body'], 'Community-Regeln 18+'), 'HTTP Stufe 1: verifiziertes Nicht-Team → kein Inhalt');
     $r = $req('/regeln18.php', $jt); t($r['code'] === 200 && str_contains($r['body'], 'Community-Regeln 18+'), 'HTTP Stufe 1: verifiziertes Team → Inhalt');
-    $r = $req('/g18.php', $jm); t($r['code'] === 403 && str_contains($r['body'], 'nur für das Team') && !$isWarn($r), 'HTTP Stufe 1: g18.php für Nicht-Team → neutrale Seite „nur für das Team“');
+    $r = $req('/g18.php', $jm); t($r['code'] === 404 && !str_contains($r['body'], 'nur für das Team') && !$isWarn($r), 'HTTP Stufe 1: g18.php für Nicht-Team ohne das Recht → nicht gefunden, ohne Hinweis');
     $r = $req('/g18.php', $jg); t(!$isWarn($r) && $r['code'] === 302, 'HTTP Stufe 1: Gast → wie bisher (keine Warnseite)');
 } finally { if (is_resource($proc)) { proc_terminate($proc); proc_close($proc); } }
 

@@ -276,11 +276,11 @@ function bk_overview_card(?array $s, array $web, int $now, bool $limited = false
     if ($limited) $s = null;
     $hl = bk_health($s, $web, $now);
     [$cls, $sym, $txt] = ['ok' => ['sv-ok', '✔', 'Alles in Ordnung'], 'warn' => ['sv-warn', '▲', 'Achtung – bitte prüfen'], 'bad' => ['sv-bad', '✖', 'Handlungsbedarf']][$hl['level']];
-    $h = '<div class="panel sz-xl bk-ov"><div class="panel-title"><span>// Übersicht</span><span class="bk-health ' . $cls . '" role="status"><span aria-hidden="true">' . $sym . '</span> ' . $txt . '</span></div><div class="bk-kv">';
+    $h = '<div class="panel sz-xl bk-ov"><div class="panel-title"><span>// Übersicht</span><span class="bk-health ' . $cls . '" role="status"><span aria-hidden="true">' . gn_sym((string)$sym) . '</span> ' . $txt . '</span></div><div class="bk-kv">';
     if ($s) {
         $arch = bk_archives($s); $last = bk_last_run($s); $a0 = $arch[0] ?? null;
-        $state = !$last ? ['', '–'] : ($last['rc'] === 0 ? ['sv-ok', '✔ ok'] : ($last['rc'] === 3 ? ['sv-warn', '▲ ok, SQLite-Kopie fehlte'] : ['sv-bad', '✖ Fehler (Code ' . $last['rc'] . ')']));
-        $h .= '<div class="sv-k"><span>Letztes Server-Backup</span><b>' . ($a0 ? bk_when($a0['time']) . ' · ' . e(sv_bytes((float)$a0['size'])) . ($a0['enc'] ? ' · 🔒 verschlüsselt' : ' · ⚠ unverschlüsselt') : 'noch keins') . '</b></div>'
+        $state = !$last ? ['', '–'] : ($last['rc'] === 0 ? ['sv-ok', 'ok'] : ($last['rc'] === 3 ? ['sv-warn', '▲ ok, SQLite-Kopie fehlte'] : ['sv-bad', 'Fehler (Code ' . $last['rc'] . ')']));
+        $h .= '<div class="sv-k"><span>Letztes Server-Backup</span><b>' . ($a0 ? bk_when($a0['time']) . ' · ' . e(sv_bytes((float)$a0['size'])) . ($a0['enc'] ? ' · verschlüsselt' : ' · unverschlüsselt') : 'noch keins') . '</b></div>'
             . '<div class="sv-k"><span>Letzter Lauf</span><b class="' . $state[0] . '">' . ($last ? bk_when($last['time']) . ' · ' : '') . $state[1] . '</b></div>'
             . '<div class="sv-k"><span>Nächster Lauf</span><b>' . bk_when(bk_next_run($now, bk_schedule($s))) . ' (täglich ' . bk_hm(bk_schedule($s)) . ')</b></div>'
             . '<div class="sv-k"><span>Aufbewahrung Server</span><b>' . bk_keep_days($s) . ' Tage · ' . count($arch) . ' Archive</b></div>';
@@ -298,9 +298,9 @@ function bk_overview_card(?array $s, array $web, int $now, bool $limited = false
         . '<div class="sv-k"><span>Aufbewahrung Webseite</span><b>die neuesten ' . max(1, (int)setting('backup_keep', '7')) . ' · ' . count($web) . ' vorhanden</b></div></div>';
     if ($hl['items']) {
         $h .= '<ul class="bk-issues">';
-        foreach ($hl['items'] as [$l, $t]) $h .= '<li class="' . ($l === 'bad' ? 'sv-bad' : 'sv-warn') . '"><span aria-hidden="true">' . ($l === 'bad' ? '✖' : '▲') . '</span> ' . e($t) . '</li>';
+        foreach ($hl['items'] as [$l, $t]) $h .= '<li class="' . ($l === 'bad' ? 'sv-bad' : 'sv-warn') . '"><span aria-hidden="true">' . ($l === 'bad' ? gn_ui('fehler') : '▲') . '</span> ' . e($t) . '</li>';
         $h .= '</ul>';
-    } else $h .= $s ? '<p class="sv-ok small"><span aria-hidden="true">✔</span> Server-Backup aktuell, verschlüsselt und in der Cloud.</p>' : '<p class="sv-ok small"><span aria-hidden="true">✔</span> Webseiten-Backup aktuell.</p>';
+    } else $h .= $s ? '<p class="sv-ok small"><span aria-hidden="true">' . gn_ui('ok') . '</span> Server-Backup aktuell, verschlüsselt und in der Cloud.</p>' : '<p class="sv-ok small"><span aria-hidden="true">' . gn_ui('ok') . '</span> Webseiten-Backup aktuell.</p>';
     return $h . '</div>';
 }
 
@@ -311,23 +311,23 @@ function bk_server_card(array $s, array $pend): string {
     $h = '<div class="panel sz-l"><div class="panel-title"><span>// Server-Backups</span><span class="muted small">' . e((string)($s['backup']['dir'] ?? '/var/backups/ghostnode')) . ' · ' . count($arch) . ' · ' . e(sv_bytes((float)$total)) . '</span></div>';
     $h .= '<div class="sv-p-scroll"><table class="sv-t bk-t"><thead><tr><th scope="col">Archiv</th><th scope="col">Datum</th><th scope="col">Größe</th><th scope="col">Schutz</th></tr></thead><tbody>';
     foreach (array_slice($arch, 0, 15) as $a)
-        $h .= '<tr><td><code>' . e($a['name']) . '</code></td><td>' . bk_when($a['time']) . '</td><td>' . e(sv_bytes((float)$a['size'])) . '</td><td class="' . ($a['enc'] ? 'sv-ok' : 'sv-warn') . '">' . ($a['enc'] ? '🔒 verschlüsselt' : '⚠ unverschlüsselt') . '</td></tr>';
+        $h .= '<tr><td><code>' . e($a['name']) . '</code></td><td>' . bk_when($a['time']) . '</td><td>' . e(sv_bytes((float)$a['size'])) . '</td><td class="' . ($a['enc'] ? 'sv-ok' : 'sv-warn') . '">' . ($a['enc'] ? 'verschlüsselt' : 'unverschlüsselt') . '</td></tr>';
     if (!$arch) $h .= '<tr><td colspan="4" class="muted">Noch keine Archive.</td></tr>';
     $h .= '</tbody></table></div>';
     $h .= '<p class="muted small">Die Archive liegen nur auf dem Server (nur root) und werden mit age verschlüsselt – der private Schlüssel liegt nie auf dem Server. Sie enthalten alles und sind sehr groß, deshalb gibt es <b>keinen Download über die Webseite</b>. Holen: per SSH/SFTP aus <code>/var/backups/ghostnode</code> oder aus einem Cloud-Ziel.</p>';
     $wait = array_filter($pend, fn($p) => ($p['action'] ?? '') === 'backup');
     $h .= '<div class="bk-row">';
     if ($can) $h .= '<form method="POST"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_do"><input type="hidden" name="do" value="backup">'
-        . bk_otp_field('backup') . '<button class="btn btn-sm btn-gold">💾 Jetzt sichern</button></form>';
-    else $h .= '<button class="btn btn-sm" disabled title="' . e($why) . '">💾 Jetzt sichern</button> <span class="muted small">' . e($why) . '</span>';
-    if ($wait) $h .= '<span class="sv-warn small">⏳ Backup-Auftrag wartet – der Server holt ihn innerhalb einer Minute ab.</span>';
+        . bk_otp_field('backup') . '<button class="btn btn-sm btn-gold">Jetzt sichern</button></form>';
+    else $h .= '<button class="btn btn-sm" disabled title="' . e($why) . '">Jetzt sichern</button> <span class="muted small">' . e($why) . '</span>';
+    if ($wait) $h .= '<span class="sv-warn small">Backup-Auftrag wartet – der Server holt ihn innerhalb einer Minute ab.</span>';
     return $h . '</div></div>';
 }
 
 function bk_parts_card(array $s): string {
     $h = '<div class="panel sz-s"><div class="panel-title"><span>// Enthalten</span></div><ul class="bk-list">';
-    foreach (BK_BASE_PARTS as $p) $h .= '<li>✔ ' . e($p) . '</li>';
-    foreach (bk_hooks($s) as $k => $l) $h .= '<li>✔ ' . e($l) . (isset(BK_HOOK_LABELS[$k]) ? '' : ' <span class="muted small">(backup.d/' . e($k) . '.sh)</span>') . '</li>';
+    foreach (BK_BASE_PARTS as $p) $h .= '<li>' . gn_ui('ok') . ' ' . e($p) . '</li>';
+    foreach (bk_hooks($s) as $k => $l) $h .= '<li>' . gn_ui('ok') . ' ' . e($l) . (isset(BK_HOOK_LABELS[$k]) ? '' : ' <span class="muted small">(backup.d/' . e($k) . '.sh)</span>') . '</li>';
     $h .= '</ul>';
     if (!isset($s['backup']['hooks'])) $h .= '<p class="muted small">Zusatzteile (Mastodon, Mailcow, Pelican …) meldet der Agent nach dem nächsten <code>ghostnode update</code>.</p>';
     return $h . '<p class="muted small">Zusatzrollen hängen sich über <code>/etc/ghostnode/backup.d/*.sh</code> ein. Pelican-Gameserver sichert das Panel selbst.</p></div>';
@@ -337,13 +337,13 @@ function bk_cloud_card(array $s, int $now): string {
     [$can, $why] = bk_can_act();
     $c = $s['cloud'] ?? null;
     $targets = sv_cloud_targets($c);
-    $h = '<div class="panel sz-l"><div class="panel-title"><span>// ☁ Cloud-Ziele</span><span class="muted small">' . ($targets ? count(array_filter($targets, fn($t) => $t['enabled'])) . ' von ' . count($targets) . ' Zielen an' : 'nicht eingerichtet') . '</span></div>';
+    $h = '<div class="panel sz-l"><div class="panel-title"><span>// ' . gn_img('ghostcloud', 22) . ' Cloud-Ziele</span><span class="muted small">' . ($targets ? count(array_filter($targets, fn($t) => $t['enabled'])) . ' von ' . count($targets) . ' Zielen an' : 'nicht eingerichtet') . '</span></div>';
     if (!$targets) return $h . '<p class="muted">Noch kein Cloud-Ziel. Eine zweite, verschlüsselte Kopie in Google Drive, OneDrive, Dropbox, S3/B2 oder einer Storage Box schützt auch, wenn der Server ausfällt.</p>'
         . '<p class="muted small">Einrichten nur im Terminal des Servers (rclone fragt den Zugang interaktiv ab): <code>ghostnode cloud einrichten NAME</code></p></div>';
     $h .= '<div class="sv-p-scroll"><table class="sv-t bk-t"><thead><tr><th scope="col">Ziel</th><th scope="col">Zustand</th><th scope="col">Letzter Upload</th><th scope="col">Anzahl</th><th scope="col">Aktionen</th></tr></thead><tbody>';
     foreach ($targets as $t) {
         $label = CLOUD_CARD_TYPES[$t['type']] ?? ($t['type'] !== '' ? $t['type'] : '?');
-        $res = $t['last'] === null ? ['sv-warn', 'noch keiner'] : ($t['rc'] === 0 ? ['sv-ok', '✔ ok'] : ($t['rc'] === 2 ? ['sv-bad', '✖ abgelehnt'] : ['sv-bad', '✖ Fehler']));
+        $res = $t['last'] === null ? ['sv-warn', 'noch keiner'] : ($t['rc'] === 0 ? ['sv-ok', 'ok'] : ($t['rc'] === 2 ? ['sv-bad', 'abgelehnt'] : ['sv-bad', 'Fehler']));
         $size = is_int($t['last']['size'] ?? null) && $t['last']['size'] > 0 ? ' · ' . e(sv_bytes((float)$t['last']['size'])) : '';
         $stale = $t['enabled'] && ($t['ok_time'] === 0 || $now - $t['ok_time'] > CLOUD_CARD_MAX_AGE);
         $h .= '<tr><td><b>' . e($t['name']) . '</b> · ' . e($label) . '<br><code class="small">' . e($t['remote'] . ':' . $t['dir']) . '</code>'
@@ -367,9 +367,9 @@ function bk_cloud_card(array $s, int $now): string {
     }
     $h .= '</tbody></table></div>';
     $h .= bk_cloud_details($targets, bk_archives($s), $can, $now);
-    if (!empty($c) && empty($c['rclone']) && array_filter($targets, fn($t) => $t['enabled'])) $h .= '<p class="sv-warn small" role="alert">⚠ rclone fehlt auf dem Server – <code>ghostnode update</code></p>';
+    if (!empty($c) && empty($c['rclone']) && array_filter($targets, fn($t) => $t['enabled'])) $h .= '<p class="sv-warn small" role="alert">' . gn_ui('warnung') . ' rclone fehlt auf dem Server – <code>ghostnode update</code></p>';
     if (!$can) $h .= '<p class="muted small">' . e($why) . '.</p>';
-    if ($can && sv_is_superuser()) $h .= '<details class="bk-ed"><summary class="sv-bad small">✖ Alle Cloud-Zugänge löschen …</summary><form method="POST" class="bk-form">'
+    if ($can && sv_is_superuser()) $h .= '<details class="bk-ed"><summary class="sv-bad small">' . gn_img('loeschen', 22) . ' Alle Cloud-Zugänge löschen …</summary><form method="POST" class="bk-form">'
         . '<input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_cloud_wipe">'
         . '<p class="small">Schaltet alle Ziele aus und löscht alle gespeicherten Zugänge (rclone.conf) und die SSH-Schlüssel der Ziele. Backups in der Cloud bleiben. Danach den Zugriff auch beim Anbieter widerrufen. Nötig: Bestätigung oben (5 Minuten).</p>'
         . '<label class="bk-f">Zum Bestätigen LÖSCHEN eintippen<input name="confirm" autocomplete="off" required pattern="LÖSCHEN"></label>'
@@ -443,7 +443,7 @@ function bk_cloud_add_card(array $s): string {
         . '<label class="bk-f">Benutzer<input name="user" required maxlength="64" placeholder="u123456"></label>'
         . '<label class="bk-f">Port<input name="port" type="number" min="1" max="65535" value="23"></label></div>'
         . bk_otp_field('cloud_add') . '<button class="btn btn-sm btn-gold"' . ($su ? '' : ' disabled title="Erst oben bestätigen"') . '>Ziel anlegen</button>'
-        . '<p class="muted small">Der Server erzeugt für dieses Ziel einen eigenen SSH-Schlüssel (nur root) und merkt sich den Host-Schlüssel der Box. Ein Kennwort der Box wird hier nie eingegeben. Danach erscheint der öffentliche Schlüssel mit Anleitung bei „☁ Cloud-Ziele“; das Ziel bleibt aus, bis der Test klappt.</p></form></details>';
+        . '<p class="muted small">Der Server erzeugt für dieses Ziel einen eigenen SSH-Schlüssel (nur root) und merkt sich den Host-Schlüssel der Box. Ein Kennwort der Box wird hier nie eingegeben. Danach erscheint der öffentliche Schlüssel mit Anleitung bei „Cloud-Ziele“; das Ziel bleibt aus, bis der Test klappt.</p></form></details>';
     $pem = bk_seal_pub($s);
     $h .= '<details class="bk-ed"><summary><b>S3-kompatibel</b> (Hetzner Object Storage, Backblaze B2 S3, …)</summary>';
     if ($pem === '') $h .= '<p class="sv-warn small">▲ Der Server meldet noch keinen Schlüssel für verschlüsselte Zugänge – auf dem Server <code>ghostnode update</code> ausführen.</p>';
@@ -466,21 +466,21 @@ function bk_oauth_hint(): string {
 function bk_plan_card(array $s, array $pend): string {
     [$can, $why] = bk_can_act();
     $hm = bk_schedule($s); $keep = bk_keep_days($s); $v = bk_verify($s); $arch = bk_archives($s);
-    $h = '<div class="panel sz-m"><div class="panel-title"><span>// ⚙ Plan &amp; Prüfung</span><span class="muted small">täglich ' . bk_hm($hm) . ' · ' . $keep . ' Tage</span></div>';
+    $h = '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('einstellungen', 22) . ' Plan &amp; Prüfung</span><span class="muted small">täglich ' . bk_hm($hm) . ' · ' . $keep . ' Tage</span></div>';
     if ($can) $h .= '<form method="POST" class="bk-form"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_plan"><div class="bk-fields">'
         . '<label class="bk-f">Aufbewahrung (Tage, 3–365)<input name="tage" type="number" min="3" max="365" value="' . $keep . '" required></label>'
         . '<label class="bk-f">Uhrzeit (Serverzeit)<input name="zeit" type="time" value="' . bk_hm($hm) . '" required></label></div>'
         . (sv_is_superuser() ? '' : '<p class="muted small">Eine kürzere Aufbewahrung dürfen nur RootAdmins.</p>')
         . bk_otp_field('backup_plan') . '<button class="btn btn-sm" onclick="return confirm(' . e(json_encode('Plan speichern? Wird die Aufbewahrung kürzer, löscht der nächste Lauf ältere Archive auf dem Server.', JSON_UNESCAPED_UNICODE)) . ')">Plan speichern</button></form>';
     $h .= '<div class="sv-k" style="margin-top:10px"><span>Letzte Prüfung</span><b class="' . (!$v ? 'muted' : ($v['rc'] === 0 ? 'sv-ok' : ($v['rc'] === 2 ? 'sv-warn' : 'sv-bad'))) . '">'
-        . ($v ? bk_when($v['time']) . ' · ' . ($v['rc'] === 0 ? '✔ ok' : ($v['rc'] === 2 ? '▲ Warnung' : '✖ Fehler')) : 'noch keine') . '</b></div>';
+        . ($v ? bk_when($v['time']) . ' · ' . ($v['rc'] === 0 ? 'ok' : ($v['rc'] === 2 ? '▲ Warnung' : 'Fehler')) : 'noch keine') . '</b></div>';
     if ($v) $h .= '<p class="small muted">' . e($v['file']) . ($v['msg'] !== '' ? ' – ' . e($v['msg']) : '') . (($arch[0]['name'] ?? '') !== '' && $v['file'] !== $arch[0]['name'] ? ' <span class="sv-warn">(nicht das neueste Archiv)</span>' : '') . '</p>';
     if ($can) $h .= '<div class="bk-row"><form method="POST"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_do"><input type="hidden" name="do" value="verify">'
-        . '<button class="btn btn-sm">🔍 Neuestes Archiv prüfen</button></form>' . (array_filter($pend, fn($p) => ($p['action'] ?? '') === 'backup_verify') ? '<span class="sv-warn small">⏳ wartet</span>' : '') . '</div>';
+        . '<button class="btn btn-sm">Neuestes Archiv prüfen</button></form>' . (array_filter($pend, fn($p) => ($p['action'] ?? '') === 'backup_verify') ? '<span class="sv-warn small">wartet</span>' : '') . '</div>';
     elseif ($why !== '') $h .= '<p class="muted small">' . e($why) . '.</p>';
     $h .= '<p class="muted small">Geprüft wird ohne Entschlüsseln: echte Datei, Größe, age-Kopf (Empfänger + Prüfzeile), Vergleich mit dem vorigen Archiv. Ob sich ein Archiv wirklich entschlüsseln lässt, prüfst du nur auf deinem PC (Schlüssel nie auf dem Server).</p>';
     $keys = array_values(array_filter((array)($s['backup']['recipient_keys'] ?? []), fn($k) => is_string($k) && preg_match('/^[A-Za-z0-9 +\/=…-]{6,60}$/u', $k)));
-    $h .= '<div class="sv-k"><span>Verschlüsselung (age)</span><b class="' . ($keys || !empty($s['backup']['recipients']) ? 'sv-ok' : 'sv-bad') . '">' . ($keys ? count($keys) . ' öffentliche Schlüssel' : (!empty($s['backup']['recipients']) ? 'eingetragen' : '✖ kein Schlüssel')) . '</b></div>';
+    $h .= '<div class="sv-k"><span>Verschlüsselung (age)</span><b class="' . ($keys || !empty($s['backup']['recipients']) ? 'sv-ok' : 'sv-bad') . '">' . ($keys ? count($keys) . ' öffentliche Schlüssel' : (!empty($s['backup']['recipients']) ? 'eingetragen' : 'kein Schlüssel')) . '</b></div>';
     if ($keys) $h .= '<p class="small muted">' . implode(' · ', array_map(fn($k) => '<code>' . e($k) . '</code>', $keys)) . '</p>';
     $h .= '<p class="muted small">Schlüssel ändern nur als root auf dem Server: öffentlichen Schlüssel (age1…) in <code>/etc/ghostnode/backup-recipients.txt</code> eintragen (server/SECURITY.md) – absichtlich nicht über die Webseite, damit niemand mit Webseiten-Zugang die Backups für sich lesbar machen kann.</p>';
     // 2026-12-08: statt des Spiegels in die alte MySQL (gibt es nicht mehr) enthält jedes Backup eine SQLite-Kopie der Webseite
@@ -500,21 +500,21 @@ function bk_restore_card(): string {
 /** Webseiten-Backups (data/backups) – gleiche Formulare, Rechte und Bestätigungen wie bisher im Bereich „System“ */
 function bk_web_card(array $web, ?array $me): string {
     $dl = can('backup.download'); $owner = !empty($me['role_is_system']);
-    $h = '<div class="panel sz-m"><div class="panel-title"><span>// 💾 Webseiten-Backups</span><span class="muted small">data/backups · ' . count($web) . '</span></div>';
+    $h = '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('backup', 22) . ' Webseiten-Backups</span><span class="muted small">data/backups · ' . count($web) . '</span></div>';
     // 🧱 fester Boden: Herunterladen und Wiederherstellen nur frisch mit Passwort + 2FA (inc/core/twofa.php)
     if (($dl || $owner) && $me && ($fw = twofa_floor_reason($me)) !== '') {
-        $h .= '<p class="muted small">🔐 ' . e($fw) . '</p>';   // 2026-12-19: nur Hinweis – keine erneute Abfrage
+        $h .= '<p class="muted small">' . gn_ui('schloss') . ' ' . e($fw) . '</p>';   // 2026-12-19: nur Hinweis – keine erneute Abfrage
     }
     if (!$web) $h .= '<p class="muted small">Noch keine. Aufgabe „Automatisches Backup“ einschalten oder jetzt eines erstellen.</p>';
     foreach (array_slice($web, 0, 15) as $b) {
-        $h .= '<div class="stor"><span>📦 ' . e(date('d.m.Y H:i', (int)$b['time'])) . '</span><span class="mono small">' . e(sv_bytes((float)$b['size'])) . '</span><span class="tools">';
+        $h .= '<div class="stor"><span>' . gn_ui('paket') . ' ' . e(date('d.m.Y H:i', (int)$b['time'])) . '</span><span class="mono small">' . e(sv_bytes((float)$b['size'])) . '</span><span class="tools">';
         if ($dl) $h .= '<a class="btn btn-sm" href="backup.php?auto=' . urlencode((string)$b['name']) . '" aria-label="Herunterladen" title="Herunterladen">⇩</a>'
             . '<form method="POST" onsubmit="return confirm(\'Backup löschen?\');"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="backup_delete"><input type="hidden" name="name" value="' . e((string)$b['name']) . '"><button class="btn btn-sm btn-danger" aria-label="Löschen" title="Löschen">×</button></form>';
         if ($owner) $h .= '<form method="POST" onsubmit="var c=prompt(\'Datenbank und JSON-Daten auf den Stand vom ' . e(date('d.m.Y H:i', (int)$b['time'])) . ' zurücksetzen? Vorher wird automatisch ein Sicherheits-Backup angelegt. Zum Bestätigen WIEDERHERSTELLEN eintippen:\');if(c===null)return false;this.confirm.value=c;return true;">'
             . '<input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="backup_restore"><input type="hidden" name="confirm" value=""><input type="hidden" name="parts[]" value="db"><input type="hidden" name="parts[]" value="json"><input type="hidden" name="name" value="' . e((string)$b['name']) . '"><button class="btn btn-sm" title="Wiederherstellen" aria-label="Wiederherstellen">↺</button></form>';
         $h .= '</span></div>';
     }
-    if ($dl) $h .= '<div class="bk-row"><form method="POST"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="backup_now"><button class="btn btn-sm">💾 Jetzt Backup erstellen</button></form>'
+    if ($dl) $h .= '<div class="bk-row"><form method="POST"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="backup_now"><button class="btn btn-sm">Jetzt Backup erstellen</button></form>'
         . '<a href="backup.php" class="btn btn-sm">⇩ Vollständiges Backup herunterladen</a></div>';
     if ($owner) $h .= '<details style="margin-top: 12px;"><summary class="small">↺ Backup-Datei hochladen und wiederherstellen</summary>'
         . '<form method="POST" enctype="multipart/form-data" style="margin-top: 8px;"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="backup_restore">'
@@ -530,12 +530,12 @@ function bk_jobs_card(array $res, array $pend): string {
     $pend = array_values(array_filter($pend, fn($p) => in_array((string)($p['action'] ?? ''), BK_JOB_ACTIONS, true)));
     $out = can('system.manage');   // Ausgabe der Aufträge nur mit dem Recht „System“ (wie im Bereich Server)
     $h = '<div class="panel sz-m"><div class="panel-title"><span>// Letzte Aufträge</span><span class="muted small">Backup &amp; Cloud</span></div>';
-    if ($pend) $h .= '<p class="sv-warn small">⏳ Wartet: ' . e(implode(', ', array_map(fn($p) => (string)($p['action'] ?? '') . (($p['arg'] ?? '') !== '' ? ' ' . $p['arg'] : ''), $pend))) . '</p>';
+    if ($pend) $h .= '<p class="sv-warn small">Wartet: ' . e(implode(', ', array_map(fn($p) => (string)($p['action'] ?? '') . (($p['arg'] ?? '') !== '' ? ' ' . $p['arg'] : ''), $pend))) . '</p>';
     if (!$res) $h .= '<p class="muted small">Noch keine.</p>';
     foreach (array_slice($res, 0, 8) as $r) {
         $st = (string)($r['state'] ?? '');
         [$c, $sy] = $st === 'ok' ? ['sv-ok', '✔'] : ($st === 'läuft' ? ['sv-warn', '⏳'] : ['sv-bad', '✖']);
-        $line = '<b class="' . $c . '">' . $sy . ' ' . e($st) . '</b> ' . e((string)($r['action'] ?? '')) . (!empty($r['arg']) ? ' ' . e((string)$r['arg']) : '')
+        $line = '<b class="' . $c . '">' . gn_sym((string)$sy) . ' ' . e($st) . '</b> ' . e((string)($r['action'] ?? '')) . (!empty($r['arg']) ? ' ' . e((string)$r['arg']) : '')
             . ' · ' . bk_when((int)($r['started'] ?? 0)) . ' · von ' . e((string)($r['by'] ?? '')) . (isset($r['finished']) ? ' · ' . max(0, (int)$r['finished'] - (int)($r['started'] ?? 0)) . ' s' : '');
         $h .= $out && !empty($r['out']) ? '<details' . ($st === 'läuft' ? ' open' : '') . '><summary>' . $line . '</summary><div class="sv-log">' . e((string)$r['out']) . '</div></details>' : '<p class="small">' . $line . '</p>';
     }
@@ -608,7 +608,7 @@ function admin_speicher_view(): void {
     echo bk_css() . bk_stepup_panel($s, $me);
     if (!can('system.manage')) { echo '<div class="panel"><p class="muted">Der Zusatzspeicher ist nur mit dem Recht „System“ (system.manage) sichtbar.</p></div>'; return; }
     if (!$s) {
-        echo '<div class="gna-grid nx-masonry"><div class="panel sz-xl"><div class="panel-title"><span>// 🗄 Zusatzspeicher</span></div><p>Den Zusatzspeicher gibt es auf dem <b>GhostNode-Root-Server</b> – hier wurde kein Status des Server-Agents gefunden (Plesk/Webhosting).</p></div></div>';
+        echo '<div class="gna-grid nx-masonry"><div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('speicher', 22) . ' Zusatzspeicher</span></div><p>Den Zusatzspeicher gibt es auf dem <b>GhostNode-Root-Server</b> – hier wurde kein Status des Server-Agents gefunden (Plesk/Webhosting).</p></div></div>';
         return;
     }
     echo bk_speicher_section($s, $now) . zs_legacy_script();

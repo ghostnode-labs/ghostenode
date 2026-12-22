@@ -18,7 +18,7 @@ const ADMIN_NAV_GROUPS = [
     'start'     => ['📊', 'Übersicht', ['overview', 'stats']],
     'people'    => ['👥', 'Benutzer & Rechte', ['users', 'roles', 'rootadmin', 'invites', 'sessions', 'disposable', 'bans', 'mailreg']],
     'content'   => ['🗂️', 'Inhalte & Seiten', ['pages', 'regeln', 'posters', 'vip', 'help', 'newsletter', 'market', 'instagram', 'archive']],
-    'community' => ['🫂', 'Community & Moderation', ['community', 'gamehub', 'creator', 'collab', 'feedback', 'tickets', 'automod', 'avatars', 'uploads', 'spaces']],
+    'community' => ['🫂', 'Community & Moderation', ['community', 'voicemod', 'gamehub', 'creator', 'collab', 'feedback', 'tickets', 'automod', 'avatars', 'uploads', 'spaces']],
     'nexus'     => ['🥽', 'Nexus & Apps', ['nx_accounts', 'nx_warn', 'nx_comm', 'nx_cadm', 'nx_chat', 'nx_lic', 'idcheck', 'pp18', 'meld18', 'vrcgruppe', 'vrcg_mod']],
     'server'    => ['🖥️', 'System', ['server', 'backup', 'speicher', 'dienste', 'vpn', 'debug']],
     'system'    => ['🛡️', 'Sicherheit & Protokolle', ['system', 'status_notes', 'security', 'audit', 'events', 'adminaudit', 'logsend', 'admindev', 'mcp']],
@@ -60,6 +60,14 @@ function admin_member_links(?array $u, bool $tiles = false): array {
     }
     if ($tiles) { $l[] = ['🧭', 'Dashboard', 'dashboard.php', 'Deine Startseite mit Widgets']; $l[] = ['⬇', 'Downloads', 'downloads.php', 'Alle Apps und Tools']; }
     return $l;
+}
+
+/** Bild eines Eintrags in „Mein Bereich“: nach Ziel (Seite oder Dienst), sonst wie übergeben (Wolfskopf ist schon HTML) */
+function gn_member_icon(string $icon, string $href, int $px): string {
+    if ($icon !== '' && $icon[0] === '<') return $icon;
+    $byIcon = ['💬' => '@chat', '🎮' => '@panel', '📝' => '@docs', '📸' => '@pixel'];
+    $key = $href === 'me.php' ? 'GhostProfile' : (gn_img_key($href) !== null ? $href : ($byIcon[$icon] ?? $href));
+    return gn_icon_html($icon, $key, $px);
 }
 
 /** Name der Gruppe eines Bereichs (für die Brotkrume über der Überschrift) */
@@ -152,13 +160,13 @@ function admin_info_view(array $info, array $settings): void {
     // Status der Webseite (immer)
     $maint = !empty($settings['maintenance']);
     echo '<section class="ai-sec" aria-labelledby="aiSt"><h2 id="aiSt">Status</h2><ul class="ai-kv">'
-        . '<li><span>Webseite</span><b class="' . ($maint ? 'gold' : 'green') . '">' . ($maint ? '🛠️ Wartung' : '● Online') . '</b></li>'
+        . '<li><span>Webseite</span><b class="' . ($maint ? 'gold' : 'green') . '">' . ($maint ? 'Wartung' : '● Online') . '</b></li>'
         . '<li><span>Datenbank</span><b>' . (db_is_mysql() ? 'MySQL/MariaDB' : 'SQLite') . '</b></li>'
         . '<li><span>PHP</span><b>' . $h(PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION) . '</b></li>';
     if ($info['fails']) echo '<li><span>Fehlversuche 24 Std.</span><b class="red">' . (int)$info['fails'] . '</b></li>';
     if ($info['server']) {
         $s = $info['server'];
-        echo '<li><span>Server-Agent</span><b class="' . ($s['age'] > 180 ? 'red' : 'green') . '">' . ($s['age'] > 180 ? '⚠ veraltet' : '● aktuell') . '</b></li>'
+        echo '<li><span>Server-Agent</span><b class="' . ($s['age'] > 180 ? 'red' : 'green') . '">' . ($s['age'] > 180 ? 'veraltet' : '● aktuell') . '</b></li>'
             . '<li><span>Dienste</span><b class="' . ($s['up'] < $s['all'] ? 'red' : 'green') . '">' . $s['up'] . ' / ' . $s['all'] . ' aktiv</b></li>'
             . '<li><span>CPU-Last</span><b>' . $h(number_format($s['load'], 2, ',', '')) . ' · ' . $s['cpus'] . ' Kerne</b></li>'
             . ($s['reboot'] ? '<li><span>Neustart</span><b class="gold">nötig</b></li>' : '');
@@ -171,7 +179,7 @@ function admin_info_view(array $info, array $settings): void {
     echo '<section class="ai-sec" aria-labelledby="aiOpen"><h2 id="aiOpen">Offen</h2>';
     if ($info['open']) {
         echo '<ul class="ai-list">';
-        foreach ($info['open'] as $tab => [$ic, $label, $n]) echo '<li><a href="admin.php?tab=' . $h($tab) . '"><span class="ai-ic" aria-hidden="true">' . $ic . '</span><span class="ai-t">' . $h($label) . '</span><span class="gna-badge">' . (int)$n . '</span></a></li>';
+        foreach ($info['open'] as $tab => [$ic, $label, $n]) echo '<li><a href="admin.php?tab=' . $h($tab) . '"><span class="ai-ic" aria-hidden="true">' . gn_icon_html($ic, 'tab:' . $tab, 20) . '</span><span class="ai-t">' . $h($label) . '</span><span class="gna-badge">' . (int)$n . '</span></a></li>';
         echo '</ul>';
     } else echo '<p class="ai-empty">✓ Nichts offen</p>';
     echo '</section>';
@@ -190,7 +198,7 @@ function admin_info_view(array $info, array $settings): void {
         echo '<section class="ai-sec" aria-labelledby="aiLog"><h2 id="aiLog">Zuletzt im Protokoll</h2>';
         if ($info['recent']) {
             echo '<ul class="ai-log">';
-            foreach ($info['recent'] as $r) echo '<li class="lv-' . $h($r['level']) . '"><span class="fl-dot" aria-hidden="true"></span><span class="ai-t"><b>' . $h($r['action']) . '</b><small>' . $h($r['username'] ?: 'System') . ' · ' . $h($ago($r['ts'])) . '</small></span></li>';
+            foreach ($info['recent'] as $r) echo '<li class="lv-' . $h($r['level']) . '"><span class="fl-dot" aria-hidden="true"></span><span class="ai-t"><b>' . $h(gn_klar((string)$r['action'])) . '</b><small>' . $h($r['username'] ?: 'System') . ' · ' . $h($ago($r['ts'])) . '</small></span></li>';
             echo '</ul><a class="ai-more" href="admin.php?tab=audit">Ganzes Protokoll →</a>';
         } else echo '<p class="ai-empty">Noch keine Einträge</p>';
         echo '</section>';
@@ -200,7 +208,7 @@ function admin_info_view(array $info, array $settings): void {
     $qa = admin_quick_actions();
     if ($qa) {
         echo '<section class="ai-sec" aria-labelledby="aiQa"><h2 id="aiQa">Schnellaktionen</h2><ul class="ai-qa">';
-        foreach ($qa as [$ic, $label, $href]) echo '<li><a href="' . $h($href) . '"><span aria-hidden="true">' . $ic . '</span>' . $h($label) . '</a></li>';
+        foreach ($qa as [$ic, $label, $href]) echo '<li><a href="' . $h($href) . '"><span aria-hidden="true">' . gn_emoji_img($ic, 20) . '</span>' . $h($label) . '</a></li>';
         echo '</ul></section>';
     }
     echo '</div>';

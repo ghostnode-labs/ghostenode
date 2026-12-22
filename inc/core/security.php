@@ -71,7 +71,7 @@ function device_label(string $ua): array {
     $br = preg_match('/Edg\//', $ua) ? 'Edge' : (preg_match('/OPR\//', $ua) ? 'Opera' : (preg_match('/Firefox\//', $ua) ? 'Firefox'
         : (preg_match('/Chrome\//', $ua) ? 'Chrome' : (preg_match('/Safari\//', $ua) ? 'Safari' : ($ua === '' ? '' : 'Browser')))));
     $mobile = preg_match('/Mobile|iPhone|Android/i', $ua);
-    return [$mobile ? '📱' : '💻', trim($br . ' · ' . $os, ' ·')];
+    return [$mobile ? 'handy' : 'monitor', trim($br . ' · ' . $os, ' ·')];
 }
 
 // ---------- Ansicht als Rolle ----------
@@ -337,19 +337,19 @@ function site_banners(): void {
     $a = announcement();
     $out = '';
     if ($u && !empty($u['preview'])) {
-        $out .= '<div class="sb sb-preview">👁 Vorschau als Rolle <b>' . e($u['preview']['role']) . '</b> – du siehst die Seite mit deren Rechten.'
+        $out .= '<div class="sb sb-preview">Vorschau als Rolle <b>' . e($u['preview']['role']) . '</b> – du siehst die Seite mit deren Rechten.'
               . '<form method="POST" action="admin.php"><input type="hidden" name="action" value="preview_end"><button>Vorschau beenden</button></form></div>';
     }
     // 🔐 Besitzerin ohne zweiten Faktor angemeldet (Schalter, inc/core/twofa.php): sichtbarer Hinweis + Weg zur Bestätigung
     if ($u && empty($u['preview']) && function_exists('twofa_session_unproved') && twofa_session_unproved($u)) {
-        $out .= '<div class="sb sb-warn"><span>🔐</span><span class="sb-t">Ohne zweiten Faktor angemeldet – Änderungen mit Rechten fragen 2FA ab.</span><a href="admin.php?tab=account#tfa-session" style="color:inherit">Jetzt bestätigen</a></div>';
+        $out .= '<div class="sb sb-warn"><span>' . gn_ui('schloss') . '</span><span class="sb-t">Ohne zweiten Faktor angemeldet – Änderungen mit Rechten fragen 2FA ab.</span><a href="admin.php?tab=account#tfa-session" style="color:inherit">Jetzt bestätigen</a></div>';
     }
     if ($mn = maintenance_notice()) {   // 9.0: Vorankündigung einer geplanten Wartung
-        $out .= '<div class="sb sb-warn" data-sb="maint-' . e(md5($mn['from'])) . '"><span>🛠️</span><span class="sb-t">' . e($mn['text']) . '</span><button type="button" class="sb-x" aria-label="Ausblenden">×</button></div>';
+        $out .= '<div class="sb sb-warn" data-sb="maint-' . e(md5($mn['from'])) . '"><span>' . gn_ui('werkzeug') . '</span><span class="sb-t">' . e($mn['text']) . '</span><button type="button" class="sb-x" aria-label="Ausblenden">×</button></div>';
     }
     if (announcement_active($a)) {
         $ic = ['info' => 'ℹ️', 'success' => '✅', 'warn' => '⚠️', 'danger' => '🚨'][$a['level']] ?? 'ℹ️';
-        $out .= '<div class="sb sb-' . e($a['level']) . '" data-sb="' . e($a['id']) . '"><span>' . $ic . '</span><span class="sb-t">' . nl2br(e($a['text'])) . '</span>'
+        $out .= '<div class="sb sb-' . e($a['level']) . '" data-sb="' . e($a['id']) . '"><span>' . gn_sym((string)$ic) . '</span><span class="sb-t">' . nl2br(e($a['text'])) . '</span>'
               . (!empty($a['dismissible']) ? '<button type="button" class="sb-x" aria-label="Ausblenden">×</button>' : '') . '</div>';
     }
     if ($out === '') return;

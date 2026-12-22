@@ -588,8 +588,8 @@
                 <div class="f2"><label>Lieblingsessen <select id="tcFav">${Object.entries(FOODS).filter(([k]) => k !== 'kibble').map(([k, [ic, l]]) => `<option value="${k}" ${s.fav === k ? 'selected' : ''}>${ic} ${l}</option>`).join('')}</select></label>
                 <label>Stimme <span class="inl"><select id="tcVoice">${Object.entries(VOICES).map(([k, l]) => `<option value="${k}" ${s.voice === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="fh-btn sm" id="tcVoiceTest">▶</button></span></label></div>
                 <div class="sub">Aussehen</div>
-                <div class="mode-switch four"><button type="button" data-src="avatar" class="${s.lookSrc === 'avatar' ? 'on' : ''}">🧑‍🎨 Mein Avatar</button><button type="button" data-src="sona" class="${s.lookSrc === 'sona' ? 'on' : ''}">🎨 Fursona-Bilder</button><button type="button" data-src="random" class="${s.lookSrc === 'random' ? 'on' : ''}">🎲 Zufallstier</button><button type="button" data-src="custom" class="${s.lookSrc === 'custom' ? 'on' : ''}">🖼️ Eigene Bilder</button></div>
-                ${s.lookSrc === 'random' ? `<div class="f2"><label>Tierart <select id="tcSpecies">${Object.entries(K.SPECIES || {}).map(([k, v]) => `<option value="${k}" ${(s.randomLook.species || '') === k ? 'selected' : ''}>${esc(v[0])}</option>`).join('')}</select></label></div><button type="button" class="fh-btn sm" id="tcReroll">🎲 Neue Farben</button>` : ''}
+                <div class="mode-switch four"><button type="button" data-src="avatar" class="${s.lookSrc === 'avatar' ? 'on' : ''}">Mein Avatar</button><button type="button" data-src="sona" class="${s.lookSrc === 'sona' ? 'on' : ''}">Fursona-Bilder</button><button type="button" data-src="random" class="${s.lookSrc === 'random' ? 'on' : ''}">Zufallstier</button><button type="button" data-src="custom" class="${s.lookSrc === 'custom' ? 'on' : ''}">Eigene Bilder</button></div>
+                ${s.lookSrc === 'random' ? `<div class="f2"><label>Tierart <select id="tcSpecies">${Object.entries(K.SPECIES || {}).map(([k, v]) => `<option value="${k}" ${(s.randomLook.species || '') === k ? 'selected' : ''}>${esc(v[0])}</option>`).join('')}</select></label></div><button type="button" class="fh-btn sm" id="tcReroll">Neue Farben</button>` : ''}
                 ${s.lookSrc === 'sona' ? '<p class="muted small">Benutzt deine Fursona – mit deinen eigenen Bildern, falls du dort welche hochgeladen hast.</p>' : ''}
                 ${s.lookSrc === 'avatar' ? `<p class="muted small">${K.currentLook() ? 'Dein gezeichneter Avatar – mit allen 6 Emotionen, passend zur Laune.' : 'Du hast noch keinen Avatar – solange wird das Zufallstier gezeigt.'} <a href="#avatar" data-goto="avatar">Avatar bearbeiten →</a></p>` : ''}
                 <div class="emo-slots" id="tcSlots" ${s.lookSrc === 'custom' ? '' : 'hidden'}></div>
@@ -622,7 +622,7 @@
                 + `<div class="sub">🃏 Cheats ${H_ ? '<small class="muted">(im Hardcore-Modus gesperrt)</small>' : ''}</div>`
                 + (H_ ? '<p class="muted small">Ehrlich spielen! 💀</p>' : `<form class="cheat-form" id="cheatForm"><input id="cheatIn" maxlength="20" placeholder="Code eingeben …" autocomplete="off" spellcheck="false"><button class="fh-btn sm">Aktivieren</button></form>
                     ${cheatsOn.length ? `<p class="small">Aktiv: ${cheatsOn.map(k => `<span class="cheat-on">${esc(k)}</span>`).join(' ')}</p>` : ''}
-                    <details class="cheat-list"><summary>📜 Cheat-Liste (Spoiler!)</summary>${Object.entries(CHEATS).map(([k, [d]]) => `<div><code>${k}</code> <span class="muted small">${d}</span>${s.cheats.includes(k) ? ' ✓' : ''}</div>`).join('')}</details>
+                    <details class="cheat-list"><summary>Cheat-Liste (Spoiler!)</summary>${Object.entries(CHEATS).map(([k, [d]]) => `<div><code>${k}</code> <span class="muted small">${d}</span>${s.cheats.includes(k) ? ' ✓' : ''}</div>`).join('')}</details>
                     <p class="muted small">Benutzte Cheats markieren den Spielstand mit 🃏.</p>`);
             const cf = $('#cheatForm');
             if (cf) cf.onsubmit = e => { e.preventDefault(); cheat($('#cheatIn').value); };
@@ -652,7 +652,7 @@
             <div class="f2"><label>Name <input name="name" maxlength="20" placeholder="${esc(genName().split(' ')[0])}"></label>
             <label>Modus <select name="mode">${Object.entries(DIFFS).map(([k, [l]]) => `<option value="${k}" ${k === 'normal' ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
             <p class="muted small" id="modeHint">Normal: Werte sinken in normalem Tempo, niemand stirbt.</p>
-            <button class="fh-btn gold">🥚 Ei legen</button></form>` : `<p class="muted small">Alle ${MAX_SLOTS} Plätze belegt – lösche oder exportiere einen Spielstand.</p>`}
+            <button class="fh-btn gold">Ei legen</button></form>` : `<p class="muted small">Alle ${MAX_SLOTS} Plätze belegt – lösche oder exportiere einen Spielstand.</p>`}
         <div class="slot-tools"><button type="button" class="fh-btn sm" id="slotImport">⬆ Spielstand importieren</button><input type="file" id="slotFile" accept="application/json,.json" hidden>
             <button type="button" class="fh-btn sm" id="slotExportAll">⬇ Alle exportieren</button></div>
         ${FH.me ? `<div class="sub">⌚ Auf der Uhr spielen</div><p class="muted small">Mit der Nexus-Watch-App (Wear OS) läuft dein Fluffogotchi auch auf der Uhr – offline, abgeglichen sobald Internet da ist (was neuer ist, gewinnt). Verbinden: <a href="admin.php?tab=account#uhr">Zentrale → Mein Konto → ⌚ Uhr verbinden</a></p><div id="tamaBackups"></div>` : ''}`;

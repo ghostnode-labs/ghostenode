@@ -81,7 +81,7 @@ function cl4_task_add(array $who, array $c, int $eventId, string $title, string 
     elseif ($assignee !== '') { cl_need_staff($c, $who); $a = cl4_active_member($c, $assignee); }
     nc_db()->prepare('INSERT INTO club_tasks (club_id, event_id, title, assignee, done, done_by, created_by, created) VALUES (?, ?, ?, ?, 0, \'\', ?, ?)')
         ->execute([(int)$c['id'], $eventId, $t, $a, (string)$who['vrc_id'], time()]);
-    return ['msg' => '✅ Aufgabe eingetragen.'] + cl4_tasks($who, $c, $eventId);
+    return ['msg' => 'Aufgabe eingetragen.'] + cl4_tasks($who, $c, $eventId);
 }
 function cl4_active_member(array $c, string $vid): string {
     $vid = strtolower(trim($vid));
@@ -162,7 +162,7 @@ function cl4_goal_save(array $who, array $c, array $in): array {
         $db->prepare('INSERT INTO club_goals (club_id, title, url, current_val, target_val, unit, updated) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([(int)$c['id'], $title, $url, $cur, $target, $unit, time()]);
     }
     cl3_log($c, $who, 'Ziel gespeichert', '', $title);   // nie die Adresse ins Protokoll
-    return ['msg' => '🎯 Ziel gespeichert.', 'goals' => cl4_goals($c)];
+    return ['msg' => 'Ziel gespeichert.', 'goals' => cl4_goals($c)];
 }
 function cl4_goal_delete(array $who, array $c, int $id): array {
     cl_need_ok($who); cl_need_staff($c, $who);
@@ -196,7 +196,7 @@ function cl4_attend_set(array $who, array $c, bool $on): array {
     if ($on) {
         $db->prepare('DELETE FROM club_attend_opt WHERE club_id = ? AND vrc_id = ?')->execute([$cid, $me]);
         $db->prepare('INSERT INTO club_attend_opt (club_id, vrc_id, since) VALUES (?, ?, ?)')->execute([$cid, $me, time()]);
-        return ['msg' => '⭐ Dabei – ab jetzt zählen Einlass-Haken der Leitung als Anwesenheit.'] + cl4_attend($who, $c);
+        return ['msg' => 'Dabei – ab jetzt zählen Einlass-Haken der Leitung als Anwesenheit.'] + cl4_attend($who, $c);
     }
     cl4_purge($cid, $me);
     return ['msg' => 'Abgemeldet – alle deine Punkte und Anwesenheiten in diesem Club sind gelöscht.'] + cl4_attend($who, $c);
@@ -260,7 +260,7 @@ function cl4_chat_link(array $who, array $c, string $slug): array {
     $db->prepare('DELETE FROM club_chat_link WHERE club_id = ?')->execute([(int)$c['id']]);
     $db->prepare('INSERT INTO club_chat_link (club_id, space_id, set_by, at) VALUES (?, ?, ?, ?)')->execute([(int)$c['id'], (int)$sp['id'], (string)$who['vrc_id'], time()]);
     cl3_log($c, $who, 'Chat-Raum verknüpft', '', (string)$sp['slug']);
-    return ['msg' => '💬 Chat-Raum verknüpft.'] + cl4_chat($who, $c);
+    return ['msg' => 'Chat-Raum verknüpft.'] + cl4_chat($who, $c);
 }
 
 // ---------------------------------------------------------------- 🎤 Bühnen-Modus (Absprache-Ebene)
@@ -298,7 +298,7 @@ function cl4_stage_open(array $who, array $c, int $eventId, bool $open): array {
     if ($open) $db->prepare('INSERT INTO club_stage_state (event_id, opened_by, opened) VALUES (?, ?, ?)')->execute([$eventId, (string)$who['vrc_id'], time()]);
     else $db->prepare('DELETE FROM club_stage WHERE event_id = ?')->execute([$eventId]);
     cl3_log($c, $who, $open ? 'Bühne geöffnet' : 'Bühne geschlossen', '', 'Event #' . $eventId);
-    return ['msg' => $open ? '🎤 Bühne offen – alle Mitglieder sind Zuhörer, bis die Leitung Sprechrecht gibt.' : 'Bühne geschlossen.'] + cl4_stage($who, $c, $eventId);
+    return ['msg' => $open ? 'Bühne offen – alle Mitglieder sind Zuhörer, bis die Leitung Sprechrecht gibt.' : 'Bühne geschlossen.'] + cl4_stage($who, $c, $eventId);
 }
 function cl4_stage_needs_open(int $eventId): void {
     $s = nc_db()->prepare('SELECT 1 FROM club_stage_state WHERE event_id = ?'); $s->execute([$eventId]);
@@ -318,7 +318,7 @@ function cl4_stage_hand(array $who, array $c, int $eventId, bool $on): array {
         $at = max(time(), (int)$mx->fetchColumn() + 1);
     }
     $db->prepare('INSERT INTO club_stage (event_id, vrc_id, role, hand, hand_at) VALUES (?, ?, ?, ?, ?)')->execute([$eventId, $me, $role, $on ? 1 : 0, $at]);
-    return ['msg' => $on ? '✋ Hand oben – die Leitung sieht dich in der Liste.' : 'Hand unten.'] + cl4_stage($who, $c, $eventId);
+    return ['msg' => $on ? 'Hand oben – die Leitung sieht dich in der Liste.' : 'Hand unten.'] + cl4_stage($who, $c, $eventId);
 }
 function cl4_stage_grant(array $who, array $c, int $eventId, string $target, string $role): array {
     cl_need_ok($who); cl_need_staff($c, $who); cl4_event_of($c, $eventId); cl4_stage_needs_open($eventId);
@@ -331,7 +331,7 @@ function cl4_stage_grant(array $who, array $c, int $eventId, string $target, str
     $db->prepare('DELETE FROM club_stage WHERE event_id = ? AND vrc_id = ?')->execute([$eventId, $t]);
     $db->prepare('INSERT INTO club_stage (event_id, vrc_id, role, hand, hand_at) VALUES (?, ?, ?, 0, 0)')->execute([$eventId, $t, $role]);   // Sprechrecht gibt die Hand zurück
     cl3_log($c, $who, $role === 'speaker' ? 'Sprechrecht gegeben' : 'Sprechrecht entzogen', $t, 'Event #' . $eventId);
-    return ['msg' => $role === 'speaker' ? '🎤 Sprechrecht gegeben.' : '🔇 Wieder Zuhörer.'] + cl4_stage($who, $c, $eventId);
+    return ['msg' => $role === 'speaker' ? 'Sprechrecht gegeben.' : 'Wieder Zuhörer.'] + cl4_stage($who, $c, $eventId);
 }
 /** Für Clients: bin ich auf der Bühne eines laufenden Events Zuhörer? → { event, listener } (Stummschaltung setzt der Client um) */
 function cl4_stage_now(array $who): array {

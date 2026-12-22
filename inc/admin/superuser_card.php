@@ -22,7 +22,7 @@ require_once __DIR__ . '/system_pages.php';   // Rücksprung auf die richtige Se
  * Admins in Panel/Mastodon/Pixelfed/Darkroom ab (ghostnode sso admin-sync, wie im Terminal).
  */
 const SV_SU_ACTIONS = ['superuser_add', 'superuser_del'];
-const SV_SU_OWNER_ADD = 'RootAdmin ernennt nur die Besitzerin (oder root im Terminal) – RootAdmin haben immer alle Rechte, auch „🔞 Darkroom“.';
+const SV_SU_OWNER_ADD = 'RootAdmin ernennt nur die Besitzerin (oder root im Terminal) – RootAdmin haben immer alle Rechte, auch „18+ Darkroom“.';
 /** Aktionen der Karte → Recht (admin.php $perm_for); RootAdmin, Step-up und Server-Code prüfen sv_su_post/sv_request/der Agent */
 const SV_SU_ADMIN_ACTIONS = ['sv_su_add' => 'system.manage', 'sv_su_del' => 'system.manage'];
 /** Benutzername wie auf der Webseite (auth.php), aber nie mit „.“ oder „-“ am Anfang (gleiche Regel im Agent und im Root-Script) */
@@ -134,8 +134,8 @@ function sv_su_card(): string {
     $me = current_user() ?: [];
     $list = sv_su_list(); $su = sv_is_superuser($me ?: null); $ok = sv_stepup_ok($me ?: null, 'rootadmin');   // 🛡 Besitzerin 2026-12-19: immer Passwort + echte 2FA (GhostVPN zählt hier nicht; Terminal frei)
     $pend = array_values(array_filter(sv_pending(), fn($p) => in_array((string)($p['action'] ?? ''), SV_SU_ACTIONS, true)));
-    $h = '<div class="panel sz-m sv-su" id="sv-su"><div class="panel-title"><span>// 👑 RootAdmin</span><span class="muted small">' . count($list) . ' eingetragen</span></div>'
-        . '<p class="muted small">RootAdmin dürfen Server-Aufträge geben und werden über „Mit GhostID anmelden“ auch Admin im Gameserver-Panel, in Mastodon, Pixelfed und im Darkroom. Sie haben auf der Webseite immer <b>alle Rechte</b> – auch ohne Rolle und auch „🔞 Darkroom“ (hinein nur mit eigenem Verified 18+ und 2FA; weitergeben können sie es nicht). Entfernen nimmt die Rechte sofort.</p>';
+    $h = '<div class="panel sz-m sv-su" id="sv-su"><div class="panel-title"><span>// ' . gn_img('rootadmin', 22) . ' RootAdmin</span><span class="muted small">' . count($list) . ' eingetragen</span></div>'
+        . '<p class="muted small">RootAdmin dürfen Server-Aufträge geben und werden über „Mit GhostID anmelden“ auch Admin im Gameserver-Panel, in Mastodon, Pixelfed und im Darkroom. Sie haben auf der Webseite immer <b>alle Rechte</b> – auch ohne Rolle und auch „Darkroom“ (hinein nur mit eigenem Verified 18+ und 2FA; weitergeben können sie es nicht). Entfernen nimmt die Rechte sofort.</p>';
     if (!$list) return $h . '<p class="sv-warn small">▲ Noch kein RootAdmin. Den ersten trägt immer root im Terminal ein: <code>ghostnode rootadmin @' . e((string)($me['username'] ?? 'name')) . '</code></p></div>';
     $owner = auth_account(); $ownerN = $owner ? sv_su_norm((string)$owner['username']) : '';
     $pdel = sv_su_pending_dels();
@@ -144,7 +144,7 @@ function sv_su_card(): string {
     foreach ($list as $n) {
         $u = sv_su_user($n); $why = sv_su_ineligible($u);
         $self = $n === sv_su_norm((string)($me['username'] ?? ''));
-        $tags = ($self ? ' <span class="sv-su-tag">du</span>' : '') . ($n === $ownerN ? ' <span class="sv-su-tag">Besitzerin</span>' : '') . (in_array($n, $pdel, true) ? ' <span class="sv-warn small">⏳ wird entfernt</span>' : '');
+        $tags = ($self ? ' <span class="sv-su-tag">du</span>' : '') . ($n === $ownerN ? ' <span class="sv-su-tag">Besitzerin</span>' : '') . (in_array($n, $pdel, true) ? ' <span class="sv-warn small">wird entfernt</span>' : '');
         $act = '';
         if ($can && !in_array($n, $pdel, true)) {
             if (!array_diff($list, $pdel, [$n])) $act = '<span class="muted small">letzter – nur im Terminal</span>';
@@ -154,15 +154,15 @@ function sv_su_card(): string {
                 . ($self ? '<input name="confirm_self" required autocomplete="off" placeholder="eigenen Namen eintippen" aria-label="Zum Bestätigen deinen Benutzernamen eintippen" style="width:11em"> ' : '')
                 . '<button class="btn btn-sm btn-danger">Entfernen</button></form>';
         }
-        $h .= '<tr><td><b>' . e($u ? (string)$u['username'] : $n) . '</b>' . $tags . ($why !== '' ? '<br><span class="sv-warn small">⚠ ' . e($why) . '</span>' : '') . '</td><td style="text-align:right">' . $act . '</td></tr>';
+        $h .= '<tr><td><b>' . e($u ? (string)$u['username'] : $n) . '</b>' . $tags . ($why !== '' ? '<br><span class="sv-warn small">' . gn_ui('warnung') . ' ' . e($why) . '</span>' : '') . '</td><td style="text-align:right">' . $act . '</td></tr>';
     }
     $h .= '</tbody></table>';
-    if ($pend) $h .= '<p class="sv-warn small">⏳ Wartet: ' . e(implode(', ', array_map(fn($p) => ($p['action'] === 'superuser_add' ? 'ernennen ' : 'entfernen ') . (string)($p['arg'] ?? ''), $pend))) . ' – der Server holt den Auftrag innerhalb einer Minute ab.</p>';
-    if (!$su) return $h . '<p class="muted small">👁 Ernennen und entfernen können nur RootAdmins – auch mit Server-Code nicht (hier oder als root: <code>ghostnode rootadmin @name</code> / <code>-d @name</code>).</p></div>';
+    if ($pend) $h .= '<p class="sv-warn small">Wartet: ' . e(implode(', ', array_map(fn($p) => ($p['action'] === 'superuser_add' ? 'ernennen ' : 'entfernen ') . (string)($p['arg'] ?? ''), $pend))) . ' – der Server holt den Auftrag innerhalb einer Minute ab.</p>';
+    if (!$su) return $h . '<p class="muted small">Ernennen und entfernen können nur RootAdmins – auch mit Server-Code nicht (hier oder als root: <code>ghostnode rootadmin @name</code> / <code>-d @name</code>).</p></div>';
     if (!$ok) return $h . '<p class="muted small">Ernennen und entfernen geht nur aus einer Anmeldung mit 2FA (keine erneute Abfrage). Ohne 2FA nur als root im Terminal: <code>ghostnode rootadmin …</code></p>'
         . '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px">' . zs_tab_fields() . '<input type="hidden" name="action" value="sv_reauth"><input type="hidden" name="scope" value="rootadmin">'
         . sv_stepup_fields($me, 'rootadmin') . '</form></div>';
-    if (!roles_is_owner($me)) return $h . '<p class="muted small">👑 Ernennen kann nur die Besitzerin (oder root: <code>ghostnode rootadmin @name</code>) – RootAdmin haben immer alle Rechte.</p></div>';
+    if (!roles_is_owner($me)) return $h . '<p class="muted small">Ernennen kann nur die Besitzerin (oder root: <code>ghostnode rootadmin @name</code>) – RootAdmin haben immer alle Rechte.</p></div>';
     $h .= '<form method="POST" class="sv-su-add">' . zs_tab_fields() . '<input type="hidden" name="action" value="sv_su_add">'
         . '<label class="field" for="sv-su-name">RootAdmin ernennen (Konto mit 2FA und dem Recht „System“)</label>'
         . '<div class="sv-su-row"><input id="sv-su-name" name="name" required minlength="3" maxlength="33" autocomplete="off" spellcheck="false" pattern="@?[\p{L}\p{N}_][\p{L}\p{N}_.\-]{2,31}" placeholder="Benutzername" style="flex:1;min-width:10em"> '

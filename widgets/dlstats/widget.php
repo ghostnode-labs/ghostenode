@@ -3,12 +3,12 @@
 require_once APP_ROOT . '/inc/modules/changelog.php';
 if (!function_exists('dls_kind')) {
     function dls_kind(string $n): string {
-        if (str_ends_with($n, '-Setup.exe')) return '🪟 Windows';
-        if (str_ends_with($n, '-portable.exe')) return '🧳 Portable';
-        if (str_contains($n, 'Watch') && str_ends_with($n, '.apk')) return '⌚ Wear OS';
-        if (str_starts_with($n, 'Nexus-Pet') && str_ends_with($n, '.apk')) return '🐾 Nexus Pet';
-        if (str_ends_with($n, '.apk')) return '📱 Android';
-        if (str_ends_with($n, '.streamDeckPlugin')) return '🎛 Stream Deck';
+        if (str_ends_with($n, '-Setup.exe')) return 'Windows';
+        if (str_ends_with($n, '-portable.exe')) return 'Portable';
+        if (str_contains($n, 'Watch') && str_ends_with($n, '.apk')) return 'Wear OS';
+        if (str_starts_with($n, 'Nexus-Pet') && str_ends_with($n, '.apk')) return 'Nexus Pet';
+        if (str_ends_with($n, '.apk')) return 'Android';
+        if (str_ends_with($n, '.streamDeckPlugin')) return 'Stream Deck';
         return '';
     }
     /** Zusammenfassung: [total, latest[v, sum, kinds[]], per_version[[v, sum]]] */

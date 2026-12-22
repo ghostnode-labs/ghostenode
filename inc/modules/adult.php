@@ -12,7 +12,7 @@ declare(strict_types=1);
  * Alles läuft über nc_db() und damit auch unter MySQL (Übersetzung in inc/core/database.php).
  */
 
-const AD_KINDS = ['fantasy' => '🎭 Fantasie', 'scene' => '🧱 Szene'];
+const AD_KINDS = ['fantasy' => 'Fantasie', 'scene' => 'Szene'];
 require_once __DIR__ . '/adult99.php';   // 9.9: Lizenz & Melden
 
 function ad_schema(): void {
@@ -84,7 +84,7 @@ function ad_door_check(array $who, int $id, string $target, bool $on): array {
     if ($on && !empty($c['adult'])) { $acc = nx_account($target); if (!$acc || !nx_nsfw_allowed($acc)) throw new NcError('Diese Person hat gerade keine 18+-Freigabe – kein Einlass.'); }
     if ($on) $db->prepare('INSERT OR REPLACE INTO club_checkins (event_id, vrc_id, by_id, at) VALUES (?, ?, ?, ?)')->execute([$id, $target, $who['vrc_id'], time()]);
     else $db->prepare('DELETE FROM club_checkins WHERE event_id = ? AND vrc_id = ?')->execute([$id, $target]);
-    return ad_door($who, $id) + ['msg' => $on ? '✅ Eingelassen.' : 'Zurückgenommen.'];
+    return ad_door($who, $id) + ['msg' => $on ? 'Eingelassen.' : 'Zurückgenommen.'];
 }
 
 // ---------------- Paar-Profile ----------------
@@ -121,7 +121,7 @@ function ad_couple_invite(array $who, string $partner, array $in): array {
     $d = ad_couple_clean($in);
     nc_db()->prepare("INSERT INTO adult_couples (a, b, name, bio, looking, status, created, updated) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)")
         ->execute([$who['vrc_id'], $partner, $d['name'], $d['bio'], $d['looking'], time(), time()]);
-    return ['couple' => ad_couple_pub(ad_couple_of($who['vrc_id']), $who), 'msg' => '💞 Einladung geschickt – das Profil erscheint, sobald ihr beide bestätigt habt.'];
+    return ['couple' => ad_couple_pub(ad_couple_of($who['vrc_id']), $who), 'msg' => 'Einladung geschickt – das Profil erscheint, sobald ihr beide bestätigt habt.'];
 }
 function ad_couple_answer(array $who, bool $yes): array {
     ad_need($who);
@@ -130,13 +130,13 @@ function ad_couple_answer(array $who, bool $yes): array {
     $db = nc_db();
     if ($r['status'] === 'pending') {
         if ($r['b'] !== $who['vrc_id']) throw new NcError('Die Einladung muss dein Gegenüber bestätigen.');
-        if ($yes) { $db->prepare("UPDATE adult_couples SET status = 'active', updated = ? WHERE id = ?")->execute([time(), $r['id']]); return ['couple' => ad_couple_pub(ad_couple_of($who['vrc_id']), $who), 'msg' => '💞 Euer Paar-Profil ist sichtbar.']; }
+        if ($yes) { $db->prepare("UPDATE adult_couples SET status = 'active', updated = ? WHERE id = ?")->execute([time(), $r['id']]); return ['couple' => ad_couple_pub(ad_couple_of($who['vrc_id']), $who), 'msg' => 'Euer Paar-Profil ist sichtbar.']; }
         $db->prepare('DELETE FROM adult_couples WHERE id = ?')->execute([$r['id']]); return ['couple' => null, 'msg' => 'Einladung abgelehnt.'];
     }
     if ($r['draft'] === '' || $r['draft_by'] === $who['vrc_id']) throw new NcError('Keine Änderung, die du bestätigen musst.');
     if ($yes) { $d = json_decode($r['draft'], true) ?: []; $db->prepare("UPDATE adult_couples SET name = ?, bio = ?, looking = ?, draft = '', draft_by = '', updated = ? WHERE id = ?")->execute([$d['name'], $d['bio'], $d['looking'], time(), $r['id']]); }
     else $db->prepare("UPDATE adult_couples SET draft = '', draft_by = '' WHERE id = ?")->execute([$r['id']]);
-    return ['couple' => ad_couple_pub(ad_couple_of($who['vrc_id']), $who), 'msg' => $yes ? '✅ Änderung übernommen.' : 'Änderung verworfen.'];
+    return ['couple' => ad_couple_pub(ad_couple_of($who['vrc_id']), $who), 'msg' => $yes ? 'Änderung übernommen.' : 'Änderung verworfen.'];
 }
 function ad_couple_edit(array $who, array $in): array {
     ad_need($who);
@@ -144,7 +144,7 @@ function ad_couple_edit(array $who, array $in): array {
     if (!$r || $r['status'] !== 'active') throw new NcError('Erst wenn beide bestätigt haben, lässt sich das Profil ändern.');
     $d = ad_couple_clean($in);
     nc_db()->prepare('UPDATE adult_couples SET draft = ?, draft_by = ? WHERE id = ?')->execute([json_encode($d, JSON_UNESCAPED_UNICODE), $who['vrc_id'], $r['id']]);
-    return ['couple' => ad_couple_pub(ad_couple_of($who['vrc_id']), $who), 'msg' => '📝 Änderung vorgeschlagen – sichtbar, sobald dein Gegenüber bestätigt.'];
+    return ['couple' => ad_couple_pub(ad_couple_of($who['vrc_id']), $who), 'msg' => 'Änderung vorgeschlagen – sichtbar, sobald dein Gegenüber bestätigt.'];
 }
 function ad_couple_end(array $who): array {
     $r = ad_couple_of($who['vrc_id']);
@@ -222,7 +222,7 @@ function ad_tpl_save(array $who, array $in): array {
         ad99_set_hash($id, $hash);
         if (isset($in['license']) && isset(AD99_LIC[(string)$in['license']])) { ad99_schema(); $db->prepare('UPDATE adult_templates SET license = ? WHERE id = ?')->execute([(string)$in['license'], $id]); }   // 9.9
     }
-    return ['item' => ad_tpl_pub(ad_tpl_row($id), $who, true), 'msg' => $blocked ? '⏳ Gespeichert – dieser Inhalt wurde früher gesperrt und wird erst geprüft.' : ($held ? '⏳ Gespeichert – wird wegen des Wortfilters erst geprüft.' : '📚 Vorlage geteilt.')];
+    return ['item' => ad_tpl_pub(ad_tpl_row($id), $who, true), 'msg' => $blocked ? 'Gespeichert – dieser Inhalt wurde früher gesperrt und wird erst geprüft.' : ($held ? 'Gespeichert – wird wegen des Wortfilters erst geprüft.' : 'Vorlage geteilt.')];
 }
 function ad_tpl_list(array $who, array $in): array {
     nc_need_nsfw($who);
@@ -250,7 +250,7 @@ function ad_tpl_rate(array $who, int $id, int $stars): array {
     if ($r['author'] === $who['vrc_id']) throw new NcError('Die eigene Vorlage kannst du nicht bewerten.');
     if ($stars < 1 || $stars > 5) throw new NcError('1 bis 5 Sterne.');
     nc_db()->prepare('INSERT OR REPLACE INTO adult_tpl_votes (tpl_id, vrc_id, stars, created) VALUES (?, ?, ?, ?)')->execute([$id, $who['vrc_id'], $stars, time()]);
-    return ['item' => ad_tpl_pub(ad_tpl_row($id), $who), 'msg' => '⭐ Danke!'];
+    return ['item' => ad_tpl_pub(ad_tpl_row($id), $who), 'msg' => 'Danke!'];
 }
 function ad_tpl_del(array $who, int $id): array {
     $r = ad_tpl_row($id);

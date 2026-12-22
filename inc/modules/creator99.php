@@ -21,7 +21,7 @@ const CR99_SCHEMA = '1';
 const CV_NOTE_MIN = 20;
 const CV_NOTE_MAX = 600;
 const CV_COOLDOWN = 14 * 86400;
-const CV_STATUS = ['requested' => '⏳ wartet auf Prüfung', 'verified' => '✔ verifiziert', 'rejected' => '✖ abgelehnt', 'revoked' => '⛔ entzogen'];
+const CV_STATUS = ['requested' => 'wartet auf Prüfung', 'verified' => 'verifiziert', 'rejected' => 'abgelehnt', 'revoked' => 'entzogen'];
 /** Bewertungen: Text höchstens so lang; je Konto und Tag höchstens so viele neue Berichte */
 const RVW_TEXT_MAX = 1500;
 const RVW_TEXT_MIN = 10;
@@ -66,7 +66,7 @@ function cv_badge_on(int $uid): bool {
     return cr_live(cr_page($uid));
 }
 function cv_badge_html(int $uid): string {
-    return cv_badge_on($uid) ? '<span class="cr-chip cr-ok" title="Von der Moderation geprüft">✔ Verifizierter Creator</span>' : '';
+    return cv_badge_on($uid) ? '<span class="cr-chip cr-ok" title="Von der Moderation geprüft">Verifizierter Creator</span>' : '';
 }
 /** Antrag stellen (nur Creator mit angelegter Seite; nicht gesperrt) */
 function cv_request(array $user, string $note): void {

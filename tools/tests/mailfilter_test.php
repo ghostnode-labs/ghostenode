@@ -229,7 +229,7 @@ function req(string $path, string $jar = '', ?array $post = null): array {
 try {
     $jar = $tmp . '/jar'; req('/__testlogin/' . $UA, $jar);
     $r = req('/postfach.php?ordner=filter', $jar);
-    t($r['code'] === 200 && str_contains($r['body'], 'aria-current="page">⚙ Filter') && str_contains($r['body'], 'value="rule_save"') && str_contains($r['body'], 'value="folder_add"') && str_contains($r['body'], 'value="sender_add"') && str_contains($r['body'], 'value="vacation_save"')
+    t($r['code'] === 200 && str_contains($r['body'], 'aria-current="page">Filter') && str_contains($r['body'], 'value="rule_save"') && str_contains($r['body'], 'value="folder_add"') && str_contains($r['body'], 'value="sender_add"') && str_contains($r['body'], 'value="vacation_save"')
         && preg_match_all('/class="pf-card sz-m"/', $r['body']) === 4 && !preg_match('/\son[a-z]+="/i', $r['body']), 'HTTP: ⚙ Filter mit Regeln, Formular, Ordnern, Listen (je M) und Abwesenheitsnotiz, ohne Inline-Handler');
     $r = req('/postfach.php', $jar, ['action' => 'rule_save', 'rule_action' => 'star', 'field' => 'subject', 'op' => 'contains', 'value' => 'testmail', 'arg' => 0, 'enabled' => 1, 'id' => 0]);
     $mine = inbox_rules($UA);
@@ -247,7 +247,7 @@ try {
     $r = req('/postfach.php', $jar, ['action' => 'vacation_save', 'enabled' => 1, 'subject' => 'Weg', 'body' => 'Bis bald', 'date_from' => '', 'date_to' => '']);
     t((int)inbox_vacation($UA)['enabled'] === 1 && inbox_vacation($UA)['body'] === 'Bis bald', 'HTTP: Abwesenheitsnotiz gespeichert');
     $r = req('/postfach.php?ordner=f' . $F1, $jar);
-    t(str_contains($r['body'], 'Rechnung') && str_contains($r['body'], 'aria-current="page" data-no-i18n>📁 Rechnungen'), 'HTTP: eigener Ordner als Reiter mit seinen Mails');
+    t(str_contains($r['body'], 'Rechnung') && str_contains($r['body'], 'aria-current="page" data-no-i18n>Rechnungen'), 'HTTP: eigener Ordner als Reiter mit seinen Mails');
     $r = req('/inc/modules/inbox_filter_view.php', '');
     t($r['code'] === 404, 'Filter-Ansicht nicht direkt aufrufbar');
 } finally { proc_terminate($proc); proc_close($proc); }

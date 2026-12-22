@@ -41,7 +41,7 @@
     var S = coarse ? 44 : 32;
     var hasL = typeof window.L !== 'undefined' && D.w > 0 && D.h > 0 && $('gh-map');
     function pinIcon(m) {
-        var c = cats[m.cat] || { color: '#3aa0ff', icon: '📍' };
+        var c = cats[m.cat] || { color: '#3aa0ff', icon: '' };
         var el = document.createElement('div');
         el.className = 'gh-pin';
         el.style.width = el.style.height = S + 'px';
@@ -56,7 +56,7 @@
         var k = document.createElement('p'); k.className = 'gh-pop-cat'; k.textContent = c.icon + ' ' + c.name + (m.s ? ' · Spoiler' : ''); box.appendChild(k);
         if (m.d) { var d = document.createElement('p'); d.className = 'gh-pop-body'; d.textContent = m.d; box.appendChild(d); }
         var b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-sm';
-        function lab() { b.textContent = found[m.id] ? '✔ Gefunden – zurücknehmen' : '☐ Als gefunden markieren'; b.setAttribute('aria-pressed', found[m.id] ? 'true' : 'false'); }
+        function lab() { b.textContent = found[m.id] ? 'Gefunden – zurücknehmen' : 'Als gefunden markieren'; b.setAttribute('aria-pressed', found[m.id] ? 'true' : 'false'); }
         lab();
         b.addEventListener('click', function () { toggle(m.id, !found[m.id]); lab(); });
         box.appendChild(b);

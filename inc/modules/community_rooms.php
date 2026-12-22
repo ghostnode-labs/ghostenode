@@ -29,7 +29,7 @@ const NW_ROOM_ACTS = ['room_list', 'room_discover', 'room_join', 'room_leave', '
     'room_role_save', 'room_role_delete', 'room_role_assign', 'room_overwrite', 'room_invite'];
 /** nur lesen; alles andere (auch die Moderation samt Warteschlange) nie in „Ansicht als Rolle“ */
 const NW_ROOM_READ = ['room_list', 'room_discover', 'room_feed', 'room_members', 'room_pins', 'room_audit', 'room_info'];
-const NW_ROOM_ENC = '🔒 nur in der App';
+const NW_ROOM_ENC = 'nur in der App';
 
 /** JSON-Feld (aus POST als Text) → Liste */
 function nw_room_arr(array $in, string $k): array { $v = $in[$k] ?? []; if (is_array($v)) return $v; $d = json_decode((string)$v, true); return is_array($d) ? $d : []; }

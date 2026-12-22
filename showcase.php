@@ -57,7 +57,7 @@ $weeks = sc_weeks($canEdit);
 $prev = gm_week_shift($week, -1);
 $next = gm_week_shift($week, 1);
 gm_page_head('Showcase', '✨', 'Wöchentliche Highlights aus der GhostNode-Community: Gewinner, Welten, Avatare, Tutorials und Projekte.');
-echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Community · Highlights der Woche</div><h1>✨ Showcase</h1>'
+echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Community · Highlights der Woche</div><h1>Showcase</h1>'
     . '<p class="cm-lead">Jede Woche wählt die Redaktion besondere Werke aus der Community: Wettbewerbs-Gewinner, Welten, Avatare, Tutorials und Projekte.</p>'
     . '<div class="cm-weeknav" style="margin-top:12px"><a class="btn btn-sm" href="showcase.php?w=' . e($prev) . '" rel="prev">← Vorwoche</a><b>' . e(gm_week_label($week)) . ($week === $now ? ' <span class="cm-chip on">diese Woche</span>' : '') . '</b>'
     . ($canEdit || strcmp($next, $now) <= 0 ? '<a class="btn btn-sm" href="showcase.php?w=' . e($next) . '" rel="next">Nächste Woche →</a>' : '<span></span>') . '</div></section>';
@@ -68,11 +68,11 @@ foreach ($items as $i => $it) {
     [$ic, $kl] = SC_KINDS[$it['kind']] ?? ['🔗', 'Link'];
     $ext = !str_starts_with((string)$it['url'], 'contests.php') && !str_starts_with((string)$it['url'], 'tutorials.php') && !str_starts_with((string)$it['url'], 'market.php');
     $h = '<article class="cm-tile" id="h' . (int)$it['id'] . '">' . gm_img_tag((string)$it['image'], $it['title'], 'cm-img')
-        . '<span class="cm-chip' . ($it['kind'] === 'contest' ? ' gold' : '') . '">' . $ic . ' ' . e($kl) . '</span>'
+        . '<span class="cm-chip' . ($it['kind'] === 'contest' ? ' gold' : '') . '">' . gn_sym((string)$ic) . ' ' . e($kl) . '</span>'
         . '<a class="cm-title" href="' . e($it['url']) . '"' . ($ext ? ' target="_blank" rel="noopener noreferrer nofollow"' : '') . '><h3 data-no-i18n>' . e($it['title']) . ($ext ? ' ↗' : '') . '</h3></a>'
         . ($it['description'] !== '' ? '<p class="small muted" style="margin:0" data-no-i18n>' . e($it['description']) . '</p>' : '');
     if ($canEdit) {
-        $h .= '<details><summary class="small">✎ Bearbeiten</summary>' . gm_form('sc_save', ['id' => (int)$it['id'], 'src' => $it['src'], 'kind' => $it['kind']], ' class="cm-form" style="margin-top:8px"', true)
+        $h .= '<details><summary class="small">Bearbeiten</summary>' . gm_form('sc_save', ['id' => (int)$it['id'], 'src' => $it['src'], 'kind' => $it['kind']], ' class="cm-form" style="margin-top:8px"', true)
             . '<label class="field" for="hw' . (int)$it['id'] . '">Woche</label><input id="hw' . (int)$it['id'] . '" name="week" value="' . e($it['week']) . '" pattern="\d{4}-W\d{2}" required>'
             . '<label class="field" for="ht' . (int)$it['id'] . '">Titel</label><input id="ht' . (int)$it['id'] . '" name="title" maxlength="100" value="' . e($it['title']) . '" required>'
             . '<label class="field" for="hd' . (int)$it['id'] . '">Beschreibung</label><input id="hd' . (int)$it['id'] . '" name="description" maxlength="300" value="' . e($it['description']) . '">'
@@ -94,7 +94,7 @@ echo '</div>';
 if ($canEdit) {
     echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-m">' . gm_form('sc_save', ['week' => $week, 'back' => $self], ' class="cm-form"', true) . '<h2>＋ Highlight hinzufügen</h2>'
         . '<div class="cm-f2"><div><label class="field" for="n-kind">Art</label><select id="n-kind" name="kind">';
-    foreach (SC_KINDS as $k => [$ic, $l]) if (!in_array($k, ['contest', 'tutorial', 'plugin'], true)) echo '<option value="' . e($k) . '">' . $ic . ' ' . e($l) . '</option>';
+    foreach (SC_KINDS as $k => [$ic, $l]) if (!in_array($k, ['contest', 'tutorial', 'plugin'], true)) echo '<option value="' . e($k) . '">' . e($l) . '</option>';
     echo '</select></div><div><label class="field" for="n-week">Woche</label><input id="n-week" name="week" value="' . e($week) . '" pattern="\d{4}-W\d{2}" required></div></div>'
         . '<label class="field" for="n-title">Titel</label><input id="n-title" name="title" maxlength="100" required>'
         . '<label class="field" for="n-desc">Beschreibung</label><input id="n-desc" name="description" maxlength="300">'
@@ -103,7 +103,7 @@ if ($canEdit) {
         . '<p class="cm-hint">Bilder bitte hochladen (mit Erlaubnis der Urheber:innen) – fremde Bilder werden nie direkt eingebunden. Keine 18+-Inhalte.</p>'
         . '<div class="cm-row"><button class="btn btn-gold">Hinzufügen</button></div></form></section>';
     $sug = sc_suggestions($week);
-    echo '<section class="cm-card sz-m"><h2>💡 Vorschläge</h2>';
+    echo '<section class="cm-card sz-m"><h2>Vorschläge</h2>';
     if (setting('sc_suggest', '1') !== '1') echo '<p class="cm-empty">Vorschläge sind in der Admin-Zentrale ausgeschaltet.</p>';
     elseif (!$sug) echo '<p class="cm-empty">Gerade keine Vorschläge – sie kommen aus beendeten Wettbewerben, hilfreichen/meistgesehenen Tutorials und beliebten Plugins.</p>';
     else {
@@ -115,7 +115,7 @@ if ($canEdit) {
 }
 
 if ($weeks) {
-    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><h2>🗂 Archiv</h2><nav class="cm-arch" aria-label="Archiv">';
+    echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><h2>Archiv</h2><nav class="cm-arch" aria-label="Archiv">';
     foreach ($weeks as $r) echo '<a class="cm-chip' . ($r['week'] === $week ? ' on' : '') . '" href="showcase.php?w=' . e($r['week']) . '"' . ($r['week'] === $week ? ' aria-current="page"' : '') . '>' . e(gm_week_label((string)$r['week'])) . ' · ' . (int)$r['n'] . '</a>';
     echo '</nav></section></div>';
 }

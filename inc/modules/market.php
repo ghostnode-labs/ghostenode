@@ -20,8 +20,8 @@ const MK_PERMS = ['chatbox' => ['💬', 'Chatbox schreiben'], 'osc' => ['🎛', 
 const MK_APPS = ['vrc' => ['🥽', 'VRChat', 'VRC Nexus'], 'd2' => ['💠', 'Destiny 2', 'D2 Nexus']];
 /** Rechte, die nur eine App kennt (die andere ignoriert sie) */
 const MK_PERM_APPS = ['chatbox' => ['vrc'], 'osc' => ['vrc'], 'game' => ['vrc'], 'vrchat' => ['vrc'], 'destiny' => ['d2']];
-const MK_CATS = ['tools' => '🛠 Werkzeuge', 'chatbox' => '💬 Chatbox', 'osc' => '🎛 OSC & Avatar', 'social' => '👥 Freunde, Clan & Gruppen', 'stream' => '📺 Stream',
-    'inventory' => '🎒 Inventar & Loadouts', 'stats' => '📊 Statistik', 'admin' => '🛡 Admin & Moderation', 'fun' => '🎉 Spaß', 'other' => '🧩 Sonstiges'];
+const MK_CATS = ['tools' => 'Werkzeuge', 'chatbox' => 'Chatbox', 'osc' => 'OSC & Avatar', 'social' => 'Freunde, Clan & Gruppen', 'stream' => 'Stream',
+    'inventory' => 'Inventar & Loadouts', 'stats' => 'Statistik', 'admin' => 'Admin & Moderation', 'fun' => 'Spaß', 'other' => 'Sonstiges'];
 const MK_TAG = '/^[a-z0-9äöüß][a-z0-9äöüß-]{1,19}$/u';
 /** 9.4 Plugins 2.0: erlaubte plugin.json-"format"-Werte (1 = bisher, 2 = Einstellungs-Seite + eigenes Panel, VRC Nexus ab 9.4) */
 const MK_FORMATS = [1, 2];

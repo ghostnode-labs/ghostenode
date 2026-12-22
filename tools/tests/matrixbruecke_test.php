@@ -81,8 +81,8 @@ $db->prepare('INSERT INTO chat18_rooms (rkey, kind, name, room_id, status) VALUE
 
 // normaler Admin
 $login($ADM); $stepup();
-$b = $audits('🔗 GhostChat-Brücken: abgelehnt');
-t(throws(fn() => admin_mxb_post(current_user(), ['bruecke' => 'discord', 'op' => 'an']), '/RootAdmins und die Besitzerin/') && !$reqs() && $audits('🔗 GhostChat-Brücken: abgelehnt') === $b + 1,
+$b = $audits('GhostChat-Brücken: abgelehnt');
+t(throws(fn() => admin_mxb_post(current_user(), ['bruecke' => 'discord', 'op' => 'an']), '/RootAdmins und die Besitzerin/') && !$reqs() && $audits('GhostChat-Brücken: abgelehnt') === $b + 1,
   'normaler Admin (mit Step-up): abgelehnt + protokolliert');
 t(throws(fn() => sv_request('matrix_bruecke', 'discord an', '123456')) && throws(fn() => admin_server_post('sv_do', ['do' => 'matrix_bruecke', 'arg' => 'discord an', 'otp' => '123456']))
   && throws(fn() => fg_request(current_user(), 'matrix_bruecke', 'discord an')) && !$reqs(), 'normaler Admin: auch mit Server-Code, „sv_do“ oder Freigabe-Anfrage nie');
@@ -100,7 +100,7 @@ $r = $reqs(); $lvl = $db->query("SELECT level FROM audit_log WHERE action = 'Ser
 t(count($r) === 1 && $r[0]['action'] === 'matrix_bruecke' && $r[0]['arg'] === "discord verbinden $R 112233445566778899" && $r[0]['by'] === $suName && !isset($r[0]['otp'])
   && $audits('Server: Auftrag') === $b2 + 1 && $lvl === 'security', 'Superuser mit Step-up: Verbinden abgelegt, Audit „security“');
 $clear();
-t(throws(fn() => admin_mxb_post(current_user(), ['bruecke' => 'discord', 'op' => 'verbinden', 'raum' => $R18, 'fern' => '112233445566778899']), '/🔞/') && !$reqs(), '🔞-Raum (Liste der Webseite) → nie verbunden');
+t(throws(fn() => admin_mxb_post(current_user(), ['bruecke' => 'discord', 'op' => 'verbinden', 'raum' => $R18, 'fern' => '112233445566778899']), '/18\+/') && !$reqs(), '🔞-Raum (Liste der Webseite) → nie verbunden');
 t(throws(fn() => admin_mxb_post(current_user(), ['bruecke' => 'discord', 'op' => 'verbinden', 'raum' => 'kein-raum', 'fern' => '1'])) && throws(fn() => admin_mxb_post(current_user(), ['bruecke' => 'slack', 'op' => 'an']))
   && throws(fn() => admin_mxb_post(current_user(), ['bruecke' => 'discord', 'op' => 'zugang'])) && !$reqs(), 'ungültige Raum-ID, fremde Brücke, „zugang“ (Token) über die Webseite → abgelehnt');
 set_setting('discord_nsfw_off', '1');
@@ -125,7 +125,7 @@ $mh = sv_matrix_card($st, null, current_user());
 t(str_contains($mh, 'Integrations-Manager') && str_contains($mh, 'Scalar – externer Dienst (Element)') && str_contains($mh, 'erweiterungen ghostextensions') && str_contains($mh, 'JEDEM neuen Raum') && str_contains($mh, '--verschluesselung=alle|privat'),
   'GhostChat-Karte: Integrations-Manager (Scalar, extern) und Verschlüsselung „alle“');
 $mh = sv_matrix_card(['integrations' => false, 'extensions' => 'ghostextensions', 'e2e' => 'privat'] + $st, null, current_user());
-t(str_contains($mh, '🧩 GhostExtensions') && str_contains($mh, 'privaten Räumen und Direktnachrichten'), 'GhostChat-Karte: Standard (GhostExtensions / privat)');
+t(str_contains($mh, 'GhostExtensions') && str_contains($mh, 'privaten Räumen und Direktnachrichten'), 'GhostChat-Karte: Standard (GhostExtensions / privat)');
 $mh = sv_matrix_card(['integrations' => false, 'extensions' => 'aus'] + $st, null, current_user());
 t(str_contains($mh, 'aus – keine Widgets') && !str_contains($mh, 'GhostExtensions – eigener'), 'GhostChat-Karte: Integrations-Manager aus');
 $tab = (string)file_get_contents($root . '/inc/admin/server_tab.php');

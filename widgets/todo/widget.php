@@ -27,11 +27,11 @@ return [
             $h .= '<li class="' . ($i['done'] ? 'done' : '') . '">'
                 . ($edit ? '<button type="button" class="td-chk" data-wg-action="toggle" data-id="' . e($i['id']) . '" aria-label="Abhaken">' . ($i['done'] ? '✓' : '') . '</button>' : '<span class="td-chk">' . ($i['done'] ? '✓' : '') . '</span>')
                 . '<span class="td-t">' . ($i['prio'] ? '<b class="td-prio">!</b> ' : '') . e($i['text'])
-                . ($i['due'] ? ' <small class="' . ($late ? 'late' : '') . '">📅 ' . e(date('d.m.', strtotime($i['due']))) . '</small>' : '') . '</span>'
+                . ($i['due'] ? ' <small class="' . ($late ? 'late' : '') . '">' . e(date('d.m.', strtotime($i['due']))) . '</small>' : '') . '</span>'
                 . ($edit ? '<button type="button" class="td-x" data-wg-action="delete" data-id="' . e($i['id']) . '" aria-label="Löschen">×</button>' : '') . '</li>';
         }
         $h .= '</ul>';
-        if (!$items) $h .= '<div class="wg-empty">Nichts zu tun. 🎉</div>';
+        if (!$items) $h .= '<div class="wg-empty">Nichts zu tun.</div>';
         if ($edit) $h .= '<form class="td-add" data-wg-action="add"><input type="text" name="text" placeholder="Neue Aufgabe … (! am Anfang = wichtig)" maxlength="200" required><input type="date" name="due" title="Fällig am"><button class="btn btn-sm">＋</button></form>';
         return $h;
     },

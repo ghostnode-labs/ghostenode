@@ -32,21 +32,21 @@ $shown = array_slice($items, ($page - 1) * AR_PER_PAGE, AR_PER_PAGE);
 $qs = fn(array $o = []) => http_build_query(array_filter(array_merge(['p' => $f['p'], 'year' => $f['year'] ?: '', 'q' => $f['q']], $o), fn($v) => $v !== '' && $v !== null && $v !== 0));
 $fmt = fn(int $ts) => $ts > 0 ? date('d.m.Y', $ts) : '';
 $kind = function (string $name): string {
-    if (str_contains($name, 'Watch')) return '⌚ Wear OS';
-    if (str_starts_with($name, 'Nexus-Pet')) return '🐾 Nexus Pet';
-    if (str_contains($name, 'Twitch-Extension')) return '🟣 Twitch-Panel';
-    if (str_ends_with($name, '.apk')) return '📱 Android';
-    if (str_contains($name, 'Setup')) return '🪟 Windows-Installer';
-    if (str_contains($name, 'portable')) return '🪟 Windows portable';
-    if (str_contains($name, 'streamDeck')) return '🎛 Stream Deck';
-    return '📦 ' . $name;
+    if (str_contains($name, 'Watch')) return 'Wear OS';
+    if (str_starts_with($name, 'Nexus-Pet')) return 'Nexus Pet';
+    if (str_contains($name, 'Twitch-Extension')) return 'Twitch-Panel';
+    if (str_ends_with($name, '.apk')) return 'Android';
+    if (str_contains($name, 'Setup')) return 'Windows-Installer';
+    if (str_contains($name, 'portable')) return 'Windows portable';
+    if (str_contains($name, 'streamDeck')) return 'Stream Deck';
+    return $name;
 };
 header('Referrer-Policy: strict-origin-when-cross-origin');
 $ttl = $one ? $one['title'] . ' (' . $one['label'] . ') · ' : '';
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?php echo e($ttl); ?>Archiv · GhostNode</title>
 <meta name="description" content="<?php echo $one ? e(ar_excerpt($one['body'], 180)) : 'Alle Versionen und Ankündigungen von VRC Nexus, D2 Nexus, Discord-Bot und Webseite – mit Filter, Suche und Dauerlinks.'; ?>">
-<?php echo emoji_favicon('🗄'); ?>
+<?php echo emoji_favicon('speicher'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.ar{padding:0;display:block}
@@ -87,11 +87,11 @@ body.ar{padding:0;display:block}
 
 <?php if ($view === 'list'): ?>
 <section class="ar-card sz-xl">
-    <h1>🗄 Archiv</h1>
+    <h1>Archiv</h1>
     <p class="ar-muted" style="margin:0">Alle Versionen und Ankündigungen an einem Ort – <?php echo count($all); ?> Einträge aus VRC Nexus, D2 Nexus, Discord-Bot und Webseite. Jeder Eintrag hat einen Dauerlink. Details zu 🔞-Funktionen stehen hier nie (dort steht „🔞 ***“).</p>
     <nav class="ar-chips" aria-label="Produkt">
         <a class="ar-chip<?php echo $f['p'] === '' ? ' on' : ''; ?>" href="archiv.php?<?php echo e($qs(['p' => ''])); ?>"<?php echo $f['p'] === '' ? ' aria-current="true"' : ''; ?>>Alle <small>(<?php echo count($all); ?>)</small></a>
-        <?php foreach (AR_PRODUCTS as $k => [$ic, $nm]): ?><a class="ar-chip<?php echo $f['p'] === $k ? ' on' : ''; ?>" href="archiv.php?<?php echo e($qs(['p' => $k, 'page' => ''])); ?>"<?php echo $f['p'] === $k ? ' aria-current="true"' : ''; ?>><?php echo $ic . ' ' . e($nm); ?> <small>(<?php echo (int)($counts[$k] ?? 0); ?>)</small></a><?php endforeach; ?>
+        <?php foreach (AR_PRODUCTS as $k => [$ic, $nm]): ?><a class="ar-chip<?php echo $f['p'] === $k ? ' on' : ''; ?>" href="archiv.php?<?php echo e($qs(['p' => $k, 'page' => ''])); ?>"<?php echo $f['p'] === $k ? ' aria-current="true"' : ''; ?>><?php echo gn_sym((string)$ic) . ' ' . e($nm); ?> <small>(<?php echo (int)($counts[$k] ?? 0); ?>)</small></a><?php endforeach; ?>
     </nav>
     <form class="ar-filter" method="GET" action="archiv.php" role="search" aria-label="Archiv durchsuchen">
         <input type="hidden" name="p" value="<?php echo e($f['p']); ?>">
@@ -117,13 +117,13 @@ body.ar{padding:0;display:block}
 </nav><?php endif; ?>
 
 <?php elseif (!$one): ?>
-<section class="ar-card sz-xl"><h1>🔍 Eintrag nicht gefunden</h1><p class="ar-muted">Diese Version oder Ankündigung gibt es im Archiv nicht (mehr).</p><a class="btn" href="archiv.php">← Zum Archiv</a></section>
+<section class="ar-card sz-xl"><h1>Eintrag nicht gefunden</h1><p class="ar-muted">Diese Version oder Ankündigung gibt es im Archiv nicht (mehr).</p><a class="btn" href="archiv.php">← Zum Archiv</a></section>
 
 <?php else: [$ptitle, $html] = ar_render($one); $pd = AR_PRODUCTS[$one['p']]; $perma = (((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'ghostnode-labs.dev')) . '/' . ar_link($one); ?>
 <article class="ar-card sz-l">
     <div class="ar-row" style="margin-bottom:6px"><a class="btn btn-sm" href="archiv.php?p=<?php echo e($one['p']); ?>">← <?php echo e($pd[1]); ?></a><span class="sp"></span><?php if ($one['pre']): ?><span class="ar-tag pre">Vorabversion</span><?php endif; ?></div>
-    <h1 data-no-i18n><?php echo e($ptitle); ?></h1>
-    <div class="ar-body" data-no-i18n><?php echo $html ?: '<p class="ar-muted">Keine Beschreibung.</p>'; ?></div>
+    <h1 data-no-i18n><?php echo gn_klar(e($ptitle)); ?></h1>
+    <div class="ar-body" data-no-i18n><?php echo $html ? gn_klar($html) : '<p class="ar-muted">Keine Beschreibung.</p>'; ?></div>
 </article>
 <section class="ar-card sz-s"><h2>Details</h2>
     <dl class="ar-dl"><dt>Produkt</dt><dd><?php echo $pd[0] . ' ' . e($pd[1]); ?></dd>

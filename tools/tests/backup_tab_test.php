@@ -109,7 +109,7 @@ t(!bk_can_act()[0], 'nur backup.download: keine Server-Aufträge');
 ob_start(); admin_bk_view(); $v = ob_get_clean();
 preg_match_all('/<div class="panel (?:[a-z-]+ )?sz-(s|m|l|xl)\b/', $v, $m);
 t($m[1] === ['xl', 'm', 'm'] && !str_contains($v, 'value="bk_do"'), 'nur backup.download: Übersicht + Webseiten-Backups + Hinweis (XL | M+M), keine Aufträge');
-t(!str_contains($v, 'ghostnode-2026-12-05') && !str_contains($v, 'hetzner') && !str_contains($v, 'bucket/gn') && !str_contains($v, '☁ Cloud-Ziele') && !str_contains($v, 'Enthalten')
+t(!str_contains($v, 'ghostnode-2026-12-05') && !str_contains($v, 'hetzner') && !str_contains($v, 'bucket/gn') && !str_contains($v, 'Cloud-Ziele</span>') && !str_contains($v, 'Enthalten')
   && !str_contains($v, 'Letzte Aufträge') && !str_contains($v, 'cloud_upload') && !str_contains($v, 'Mastodon'), 'nur backup.download: keine Archive, Ziele, Remotes/Ordner, Hooks, Aufträge');
 t(str_contains($v, 'Details nur mit dem Recht „System“') && str_contains($v, 'system.manage') && str_contains($v, 'Letztes Webseiten-Backup') && !str_contains($v, 'Letztes Server-Backup'),
     'nur backup.download: Übersicht nur Webseite + neutraler Hinweis');
@@ -126,7 +126,7 @@ t(substr_count($w, 'name="tab" value="backup"') === 2 && str_contains($w, 'sz-m'
 
 $login($SYS);
 $w = bk_web_card([['name' => 'auto_2026.zip', 'time' => $now, 'size' => 4096]], current_user());
-t(bk_tab_visible() && !str_contains($w, 'backup_delete') && !str_contains($w, 'backup_restore') && !str_contains($w, 'href="backup.php') && str_contains($w, '📦'),
+t(bk_tab_visible() && !str_contains($w, 'backup_delete') && !str_contains($w, 'backup_restore') && !str_contains($w, 'href="backup.php') && str_contains($w, '#paket'),
     'system.manage ohne backup.download: Liste sichtbar, kein Download/Löschen/Wiederherstellen');
 t(!bk_can_act()[0] && str_contains(bk_can_act()[1], 'RootAdmin'), 'system.manage ohne RootAdmin-Eintrag: nur Ansicht');
 t(throws(fn() => admin_bk_post('bk_do', ['do' => 'backup']), '/kein RootAdmin.*Server-Code/') && !$reqs(), 'ohne RootAdmin und ohne eingerichteten Server-Code: kein Auftrag');
@@ -198,9 +198,9 @@ unset($_SESSION['auth']['preview']); $login($OWN);
 
 // ---------- Darstellung
 $o = bk_overview_card($good, $web, $now);
-t(str_contains($o, 'sz-xl') && str_contains($o, 'Letztes Server-Backup') && str_contains($o, '2,0 GB') && str_contains($o, '🔒 verschlüsselt') && str_contains($o, '14 Tage · 2 Archive')
+t(str_contains($o, 'sz-xl') && str_contains($o, 'Letztes Server-Backup') && str_contains($o, '2,0 GB') && str_contains($o, ' · verschlüsselt') && str_contains($o, '14 Tage · 2 Archive')
   && str_contains($o, '(täglich 03:17)') && str_contains($o, '2 von 3 Zielen an') && str_contains($o, 'Letztes Webseiten-Backup'), 'Übersicht: letztes Backup, nächster Lauf, Aufbewahrung, Cloud, Webseite');
-t(str_contains($o, 'role="status"') && preg_match('/<span aria-hidden="true">[✔▲✖]<\/span> (Alles in Ordnung|Achtung – bitte prüfen|Handlungsbedarf)/u', $o), 'Übersicht: Zustand mit Symbol UND Text (nicht nur Farbe)');
+t(str_contains($o, 'role="status"') && preg_match('/<span aria-hidden="true">(?:▲|<svg class="gn-ui".{0,200}?<\/svg>)<\/span> (Alles in Ordnung|Achtung – bitte prüfen|Handlungsbedarf)/u', $o), 'Übersicht: Zustand mit Symbol UND Text (nicht nur Farbe)');
 t(str_contains(bk_overview_card($g2, $web, $now), 'Alles in Ordnung') && str_contains(bk_overview_card(null, [], $now), 'Handlungsbedarf'), 'Übersicht: grün/rot als Text');
 $sc = bk_server_card($good, []);
 t(str_contains($sc, 'sz-l') && str_contains($sc, 'ghostnode-2026-12-05_0317.tar.age') && str_contains($sc, 'keinen Download über die Webseite') && !preg_match('/href="[^"]*ghostnode-2026/', $sc),
@@ -215,7 +215,7 @@ t(str_contains($cc, 'Object Lock 30 Tage') && str_contains($cc, '14 / 14') && st
     'Cloud-Ziele: Object Lock, Anzahl, Größe, Einrichten-Hinweis, keine Zugangsdaten');
 t(str_contains(bk_cloud_card(['cloud' => ['configured' => false]], $now), 'Noch kein Cloud-Ziel') && str_contains(bk_cloud_card([], $now), 'ghostnode cloud einrichten NAME'), 'Cloud-Ziele: nicht eingerichtet → Terminal-Hinweis');
 $bad = $good; $bad['cloud']['targets'][0] = ['name' => '<b>x', 'enabled' => true, 'remote' => '<script>x</script>', 'type' => '<b>', 'dir' => '"><img src=x>', 'last' => ['time' => 1, 'rc' => 1, 'msg' => '<script>alert(1)</script>']];
-$cc = bk_cloud_card($bad, $now);
+$cc = preg_replace('#<img class="gn-pi"[^>]*>#', '', bk_cloud_card($bad, $now));   // Kartenbilder gehören zur Seite
 t(!str_contains($cc, '<script') && !str_contains($cc, '<img') && str_contains($cc, '&lt;script&gt;') && !str_contains($cc, 'value="&lt;b&gt;x"'), 'Cloud-Ziele: fremde Werte escaped');
 t(str_contains(bk_restore_card(), 'age -d') && str_contains(bk_restore_card(), 'sz-s'), 'Zurückholen: Anleitung (S)');
 // 4er-Raster: Zeilen füllen sich (XL | L+S | L+S | M+M)
@@ -344,7 +344,7 @@ t(str_contains($ac, 'sz-m') && str_contains($ac, 'value="sftp"') && str_contains
 t(str_contains(bk_cloud_add_card(['cloud' => []] + $good), 'ghostnode update'), 'Hinzufügen: ohne Schlüssel vom Agent → Hinweis statt S3-Formular');
 $writeStatus($ext);
 $pc = bk_plan_card($ext, []);
-t(str_contains($pc, 'sz-m') && str_contains($pc, 'value="30"') && str_contains($pc, 'value="02:05"') && str_contains($pc, 'value="verify"') && str_contains($pc, 'age1k3yaj2yf…vsau93') && str_contains($pc, 'SQLite-Kopie der Webseite') && str_contains($pc, 'datenbank-sqlite/webseite') && !str_contains($pc, 'alte MySQL') && str_contains($pc, '✔ ok'),
+t(str_contains($pc, 'sz-m') && str_contains($pc, 'value="30"') && str_contains($pc, 'value="02:05"') && str_contains($pc, 'value="verify"') && str_contains($pc, 'age1k3yaj2yf…vsau93') && str_contains($pc, 'SQLite-Kopie der Webseite') && str_contains($pc, 'datenbank-sqlite/webseite') && !str_contains($pc, 'alte MySQL') && str_contains($pc, 'ok'),
     'Plan & Prüfung: Formular, Prüfen-Knopf, letzte Prüfung, öffentliche Schlüssel, Hinweis SQLite-Kopie (kein Spiegel mehr)');
 $login($DL); t(!str_contains(bk_plan_card($ext, []), 'name="tage"') && !str_contains(bk_cloud_add_card($ext), 'name="host"'), 'ohne Recht: Plan/Anlegen nur Ansicht'); $login($OWN);
 // Warnungen

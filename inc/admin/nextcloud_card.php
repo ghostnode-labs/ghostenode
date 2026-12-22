@@ -45,7 +45,7 @@ function sv_nextcloud_card(?array $d, ?array $u): string {
     $on = fn($v) => $v === null ? ['–', ''] : ($v ? ['● läuft', 'sv-ok'] : ['● aus', 'sv-bad']);
     [$st, $sc] = $on(array_key_exists('unit', $d) ? $d['unit'] : null);
     $sso = !empty($d['sso']); $auto = !empty($d['sso_auto']);
-    $h = '<div class="panel sv-nextcloud sz-m"><div class="panel-title"><span>// ☁️ GhostCloud (Nextcloud)</span></div>'
+    $h = '<div class="panel sv-nextcloud sz-m"><div class="panel-title"><span>// ' . gn_img('ghostcloud', 22) . ' GhostCloud (Nextcloud)</span></div>'
         . $row('Adresse', $url !== '' ? e(substr($url, 8)) : '?')
         . $row('Version', e($ver($d['version'] ?? null)) . ($ver($d['pinned'] ?? null) !== '?' && $ver($d['pinned'] ?? null) !== $ver($d['version'] ?? null) ? ' <span class="muted small">(fest: ' . e($ver($d['pinned'])) . ')</span>' : ''))
         . $row('Dienst', $st, $sc);
@@ -93,7 +93,7 @@ function sv_nextcloud_card(?array $d, ?array $u): string {
     if (!$roles) $h .= '<p class="muted small">keine Rolle – niemand kann sich mit GhostID anmelden.</p>';
     else {
         $h .= '<ul class="sv-nc-roles" style="margin:0;padding-left:18px">';
-        foreach ($roles as $r) $h .= '<li>' . e(trim($r['icon'] . ' ' . $r['name'])) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';
+        foreach ($roles as $r) $h .= '<li>' . gn_sym((string)$r['icon']) . ' ' . e($r['name']) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';
         $h .= '</ul>';
     }
     if (!empty($d['updated'])) $h .= '<p class="muted small">Stand: ' . e(date('d.m.Y H:i', (int)$d['updated'])) . ' · Updates mit <code>ghostnode update</code> (feste Version, Backup + Sicherungspunkt, Rücknahme bei Fehlern)</p>';

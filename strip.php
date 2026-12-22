@@ -11,6 +11,7 @@
  *                          – CSRF + eigene Herkunft (guard_post)
  */
 require_once __DIR__ . '/inc/core/pages.php';
+require_once __DIR__ . '/inc/core/brand.php';
 require_once __DIR__ . '/inc/modules/strip.php';
 
 ip_block_check();
@@ -75,7 +76,7 @@ if ($why !== '') {
         http_response_code(403);
         header('Content-Type: text/html; charset=utf-8');
         echo '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">'
-            . '<title>GhostStrip</title><link rel="stylesheet" href="assets/css/hud.css"></head><body><div class="wrapper"><div class="panel"><h1>🔞 GhostStrip</h1><p>'
+            . '<title>GhostStrip</title><link rel="stylesheet" href="assets/css/hud.css"></head><body><div class="wrapper"><div class="panel"><h1>' . gn_img(DR_IMG, 32) . ' GhostStrip</h1><p>'
             . e(strip_reason_text($why)) . '</p>' . strip_optin_form_html((int)$me['id'], 'strip') . '</div></div></body></html>';
         exit;
     }
@@ -94,7 +95,7 @@ if ($one !== '' && !$posts) { render_notice_page(404, '🔞', 'GhostStrip', 'Die
     <meta name="robots" content="noindex, nofollow">
     <meta name="referrer" content="same-origin">
     <title>GhostStrip</title>
-    <?php echo emoji_favicon('🔞'); ?>
+    <?php echo emoji_favicon('sicherheit'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/nsfw.css">
 </head>
@@ -102,7 +103,7 @@ if ($one !== '' && !$posts) { render_notice_page(404, '🔞', 'GhostStrip', 'Die
 <?php auth_corner(); ?>
 <div class="wrapper">
     <div class="nav-bar"><a href="medien.php" class="nav-back">&larr; ZU DEN MEDIEN</a></div>
-    <header class="ns-head"><div><div class="hud-tag">Medien // NSFW</div><h1>🔞 GhostStrip</h1></div></header>
+    <header class="ns-head"><div><div class="hud-tag">Medien // NSFW</div><h1><?php echo gn_img(DR_IMG, 32); ?> GhostStrip</h1></div></header>
     <div class="nl-grid">
         <section class="panel sz-xl" aria-label="GhostStrip">
             <?php if ($one === ''): echo strip_optin_form_html((int)$me['id'], 'strip'); endif; ?>

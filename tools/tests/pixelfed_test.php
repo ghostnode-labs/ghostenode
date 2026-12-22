@@ -171,6 +171,7 @@ t(str_contains(sv_pixelfed_card(['pinned' => 'v0.16.0'] + $st, null, $admin), 'w
 t(sv_pixelfed_card($st, $btn, ['id' => 2, 'permissions' => ['admin.access']]) === '' && sv_pixelfed_card($st, $btn, null) === '' && sv_pixelfed_card($st, $btn, ['preview' => 3] + $admin) === '', 'Admin-Karte: nur mit system.manage (nicht in „Ansicht als Rolle“)');
 t(sv_pixelfed_card(null, $btn, $admin) === '' && sv_pixelfed_card(['installed' => false], $btn, $admin) === '', 'Admin-Karte: unsichtbar ohne Pixelfed');
 $bad = sv_pixelfed_card(['installed' => true, 'url' => 'javascript:alert(1)', 'version' => '1<b>', 'commit' => '"><x', 'php' => '<i>'], null, $admin);
+$bad = preg_replace('#<svg class="gn-ui".*?</svg>#', '', $bad);   // Bedien-Zeichen verweisen auf das eigene Sprite (href)
 t(!str_contains($bad, 'href=') && !str_contains($bad, '1<b>') && !str_contains($bad, '1&lt;b') && !str_contains($bad, '"><x') && !str_contains($bad, '<i>') && str_contains($bad, '>?<'), 'Admin-Karte: fremdes Schema nie als Link, ungültige Werte als „?“');
 $roleIds = array_column(sv_pxf_access_roles(), 'id');
 t(in_array($RP, $roleIds, true) && !in_array((int)user_load($UO)['role_id'], $roleIds, true), 'Rollen mit Zugang: genau die mit pixelfed.access (+ Systemrolle)');

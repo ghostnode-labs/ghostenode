@@ -130,6 +130,7 @@ t(str_contains($html3, '(fest: 35.0.3)'), 'Admin-Karte: feste Version, wenn sie 
 t(sv_nextcloud_card($st, ['id' => 2, 'permissions' => ['admin.access']]) === '' && sv_nextcloud_card($st, null) === '' && sv_nextcloud_card($st, ['preview' => 3] + $admin) === '', 'Admin-Karte: nur mit system.manage (nicht in „Ansicht als Rolle“)');
 t(sv_nextcloud_card(null, $admin) === '' && sv_nextcloud_card(['installed' => false], $admin) === '', 'Admin-Karte: unsichtbar ohne Nextcloud');
 $bad = sv_nextcloud_card(['installed' => true, 'url' => 'javascript:alert(1)', 'version' => '34<b>'], $admin);
+$bad = preg_replace('#<svg class="gn-ui".*?</svg>#', '', $bad);   // Bedien-Zeichen verweisen auf das eigene Sprite (href)
 t(!str_contains($bad, 'href=') && !str_contains($bad, '34<b>') && !str_contains($bad, '34&lt;b') && str_contains($bad, '>?<'), 'Admin-Karte: fremdes Schema nie als Link, ungültige Werte als „?“');
 $roleNames = array_column(sv_nc_access_roles(), 'id');
 t(in_array($RC, $roleNames, true) && !in_array((int)user_load($UD)['role_id'], $roleNames, true), 'Rollen mit Zugang: genau die mit cloud.access (+ Systemrolle)');

@@ -178,6 +178,7 @@ $h5 = sv_matrix_card(['calls' => ['turn_host' => 'x"><script>'] + $cOn] + $st, n
 t(!str_contains($h5, 'script') && str_contains($h5, '● erreichbar'), 'Admin-Karte: ungültige TURN-Werte nie ausgegeben');
 t(str_contains($html, 'Anrufe 1:1</span><b>–'), 'Admin-Karte: älterer Stand ohne Anruf-Angaben → „–“');
 $bad = sv_matrix_card(['installed' => true, 'url' => 'javascript:alert(1)', 'web_url' => 'https://x.test/"><b>', 'version' => '1<b>', 'server_name' => '<i>'], null, $admin);
+$bad = preg_replace('#<svg class="gn-ui".*?</svg>#', '', $bad);   // Bedien-Zeichen verweisen auf das eigene Sprite (href)
 t(!str_contains($bad, 'href=') && !str_contains($bad, '1<b>') && !str_contains($bad, '<i>') && str_contains($bad, '>?<'), 'Admin-Karte: fremdes Schema nie als Link, ungültige Werte als „?“');
 t(in_array($RC, array_column(sv_mx_access_roles(), 'id'), true), 'Rollen mit Zugang: die mit chat.access (+ Systemrolle)');
 $tab = (string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php');

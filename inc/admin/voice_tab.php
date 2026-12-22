@@ -27,7 +27,7 @@ function admin_voice_post(string $act, array $in): string {
                 'welcome' => mb_substr(trim(preg_replace('/[\x00-\x09\x0B-\x1F\x7F]+/u', '', (string)($in['welcome'] ?? '')) ?? ''), 0, 1000),
                 'bandwidth' => (string)max(8000, min(320000, (int)($in['bandwidth'] ?? 72000))), 'max_users' => (string)max(1, min(5000, (int)($in['max_users'] ?? 100))),
                 'token_rate' => (string)max(1, min(120, (int)($in['token_rate'] ?? 10))), 'sync_ips' => $ips,
-                'foreign_clients' => ($in['foreign_clients'] ?? '') === 'none' ? 'none' : 'admin',
+                'foreign_clients' => in_array($in['foreign_clients'] ?? '', ['none', 'members'], true) ? $in['foreign_clients'] : 'admin',
             ]);
             vo_auto_sync();
             vo_audit((int)(current_user()['id'] ?? 0), 'settings', 'Einstellungen gespeichert');
@@ -113,7 +113,7 @@ function vo_channel_form(?array $c, array $all): string {
     }
     $h .= '<div class="vo-row vo-row2"><div><label for="' . $p . 'position">Reihenfolge</label><input id="' . $p . 'position" type="number" name="position" min="-1000" max="1000" value="' . (int)($c['position'] ?? 0) . '"></div>'
         . '<div><label for="' . $p . 'descr">Beschreibung</label><input id="' . $p . 'descr" type="text" name="descr" maxlength="200" value="' . e($c['descr'] ?? '') . '"></div></div>';
-    $h .= '<div class="vo-checks">' . vo_check('adult', !empty($c['adult']) || ($c['kind'] ?? '') === 'adult', '🔞 18+', 'nur Verified 18+ mit NSFW-Freigabe (gilt auch für Admins), am Server neutral benannt', ($c['kind'] ?? '') === 'adult')
+    $h .= '<div class="vo-checks">' . vo_check('adult', !empty($c['adult']) || ($c['kind'] ?? '') === 'adult', '18+', 'nur Verified 18+ mit NSFW-Freigabe (gilt auch für Admins), am Server neutral benannt', ($c['kind'] ?? '') === 'adult')
         . ($c ? vo_check('archived', !empty($c['archived']), 'Archiviert', 'unsichtbar, nur gn_admin kommt hinein') : '') . '</div>';
     $h .= '<button class="btn btn-sm btn-gold">' . ($c ? 'Speichern' : '＋ Kanal anlegen') . '</button></form>';
     return $h;
@@ -127,7 +127,7 @@ function admin_voice_view(): void {
     $stats = vo_token_stats();
     $labels = vo_group_labels();
     $me = current_user();
-    $src = fn($w) => ($x = vo_secret_source($w)) === 'env' ? vo_chip('✔ Server-Secret (Umgebung)', 'ok') : ($x === 'file' ? vo_chip('✔ Schlüsseldatei', 'ok') : vo_chip('✖ fehlt', 'bad'));
+    $src = fn($w) => ($x = vo_secret_source($w)) === 'env' ? vo_chip('Server-Secret (Umgebung)', 'ok') : ($x === 'file' ? vo_chip('Schlüsseldatei', 'ok') : vo_chip('fehlt', 'bad'));
     $ready = vo_secret('auth') !== '' && vo_host() !== '' && vo_on('enabled');
     echo '<style>.vo-grid p{line-height:1.55}.vo-grid .kv b{overflow-wrap:anywhere;text-align:right}'
         . '.vo-chip{display:inline-block;padding:2px 8px;font-size:.75rem;border:1px solid rgba(56,213,230,.35);border-radius:999px;margin:0 4px 2px 0;color:var(--text,#dce6f2)}'
@@ -146,8 +146,8 @@ function admin_voice_view(): void {
     echo '<div class="grid2 vo-grid">';
 
     // ---- Status
-    echo '<div class="panel sz-s"><div class="panel-title"><span>// 🎙 Status</span></div>'
-        . '<div class="kv"><span class="muted">Sprachräume</span><b>' . ($ready ? vo_chip('✔ bereit', 'ok') : vo_chip(vo_on('enabled') ? '✖ nicht eingerichtet' : 'aus', 'bad')) . '</b></div>'
+    echo '<div class="panel sz-s"><div class="panel-title"><span>// ' . gn_img('ghostvoice', 22) . ' Status</span></div>'
+        . '<div class="kv"><span class="muted">Sprachräume</span><b>' . ($ready ? vo_chip('bereit', 'ok') : vo_chip(vo_on('enabled') ? 'nicht eingerichtet' : 'aus', 'bad')) . '</b></div>'
         . '<div class="kv"><span class="muted">Server</span><b class="mono">' . e(vo_host() !== '' ? vo_host() . ':' . vo_port() : '–') . '</b></div>'
         . '<div class="kv"><span class="muted">Token-Schlüssel</span><b>' . $src('auth') . '</b></div>'
         . '<div class="kv"><span class="muted">Abgleich-Schlüssel</span><b>' . $src('sync') . '</b></div>'
@@ -157,7 +157,7 @@ function admin_voice_view(): void {
         . ' <code>GN_VOICE_HOST</code> hat Vorrang vor der Adresse unten. Verbindung verschlüsselt, <b>nicht Ende-zu-Ende</b>.</p></div>';
 
     // ---- Einstellungen
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// ⚙ Einstellungen</span></div>' . vo_form('vo_settings_save')
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('einstellungen', 22) . ' Einstellungen</span></div>' . vo_form('vo_settings_save')
         . vo_check('enabled', vo_on('enabled'), 'Sprachräume eingeschaltet', 'aus = keine neuen Sprach-Tokens')
         . '<div class="vo-row vo-row2"><div><label for="vo-port">Port</label><input id="vo-port" type="number" name="port" min="1" max="65535" value="' . vo_port() . '"></div>'
         . '<div><label for="vo-host">Server-Adresse (Host)</label><input id="vo-host" type="text" name="host" maxlength="253" placeholder="voice.example.org" value="' . e($s['host']) . '"' . (getenv('GN_VOICE_HOST') ? ' disabled title="aus GN_VOICE_HOST"' : '') . '></div></div>'
@@ -174,8 +174,8 @@ function admin_voice_view(): void {
         . '<div class="vo-row"><label for="vo-welcome">Willkommenstext</label><textarea id="vo-welcome" name="welcome" rows="2" maxlength="1000">' . e($s['welcome']) . '</textarea></div>'
         . '<div class="vo-row vo-row2"><div><label for="vo-max">Max. Nutzer</label><input id="vo-max" type="number" name="max_users" min="1" max="5000" value="' . (int)$s['max_users'] . '"></div>'
         . '<div><label for="vo-bw">Bandbreite je Person (Bit/s)</label><input id="vo-bw" type="number" name="bandwidth" min="8000" max="320000" step="1000" value="' . (int)$s['bandwidth'] . '"></div></div>'
-        . '<div class="vo-row"><label for="vo-foreign">Andere Mumble-Programme <small>Kennung ist fälschbar – Schutz vor Versehen</small></label><select id="vo-foreign" name="foreign_clients">'
-        . '<option value="admin"' . ($s['foreign_clients'] !== 'none' ? ' selected' : '') . '>nur Voice-Admins</option><option value="none"' . ($s['foreign_clients'] === 'none' ? ' selected' : '') . '>niemand (nur VRC Nexus)</option></select></div>'
+        . '<div class="vo-row"><label for="vo-foreign">Andere Mumble-Programme <small>„alle Mitglieder“ erst einschalten, wenn die Sprach-Moderation läuft. Wirkt nach höchstens einer Minute; 18+-Räume bleiben dort immer zu.</small></label><select id="vo-foreign" name="foreign_clients">'
+        . '<option value="admin"' . (!in_array($s['foreign_clients'], ['none', 'members'], true) ? ' selected' : '') . '>nur Voice-Admins</option><option value="members"' . ($s['foreign_clients'] === 'members' ? ' selected' : '') . '>alle Mitglieder (GhostCommunity)</option><option value="none"' . ($s['foreign_clients'] === 'none' ? ' selected' : '') . '>niemand (nur VRC Nexus und Browser)</option></select></div>'
         . '<div class="vo-row vo-row2"><div><label for="vo-rate">Tokens je Minute</label><input id="vo-rate" type="number" name="token_rate" min="1" max="120" value="' . (int)$s['token_rate'] . '"></div>'
         . '<div><label for="vo-ips">Abgleich erlaubt von <small>IP-Adressen, * = alle; eigener Host immer</small></label><input id="vo-ips" type="text" name="sync_ips" value="' . e($s['sync_ips']) . '"></div></div>'
         . vo_check('guests', false, 'Gäste ohne GhostID', 'immer aus (Entscheidung der Besitzerin) – nicht einstellbar', true)
@@ -184,8 +184,8 @@ function admin_voice_view(): void {
     // ---- GhostVoice Web (Browser)
     require_once __DIR__ . '/../modules/voiceweb.php';
     $wsel = (int)setting('voiceweb_channel', '0');
-    echo '<div class="panel sz-s"><div class="panel-title"><span>// 🌐 Sprachraum im Browser</span></div>' . vo_form('vo_web_save')
-        . '<div class="kv"><span class="muted">Brücke</span><b>' . (vw_ready() ? vo_chip('✔ eingerichtet', 'ok') : vo_chip('✖ nicht eingerichtet', 'bad')) . '</b></div>'
+    echo '<div class="panel sz-s"><div class="panel-title"><span>// ' . gn_img('domains', 22) . ' Sprachraum im Browser</span></div>' . vo_form('vo_web_save')
+        . '<div class="kv"><span class="muted">Brücke</span><b>' . (vw_ready() ? vo_chip('eingerichtet', 'ok') : vo_chip('nicht eingerichtet', 'bad')) . '</b></div>'
         . vo_check('voiceweb_enabled', vw_enabled(), 'Sprachraum im Browser eingeschaltet', 'aus = keine neuen Browser-Zugänge; Verbundene werden binnen Sekunden getrennt')
         . '<div class="vo-row"><label for="vo-vwch">Standardkanal <small>wird vorgewählt; leer = „GhostNode“</small></label><select id="vo-vwch" name="voiceweb_channel"><option value="0">(allgemeiner Kanal „GhostNode“)</option>';
     foreach ($all as $c) if (!$c['archived'] && !vo_is_adult($c, $all)) echo '<option value="' . (int)$c['id'] . '"' . ($wsel === (int)$c['id'] ? ' selected' : '') . '>' . e($c['name']) . '</option>';
@@ -196,28 +196,28 @@ function admin_voice_view(): void {
     $view = (string)($_GET['vview'] ?? 'all');
     $prev = null; $perr = '';
     try { $prev = $me ? vo_channels_for($me, $view) : null; } catch (Throwable $e) { $perr = $e instanceof WaError || $e instanceof InvalidArgumentException ? $e->getMessage() : 'Vorschau nicht möglich.'; }
-    echo '<div class="panel sz-s"><div class="panel-title"><span>// 👁 Ansicht als …</span></div>'
+    echo '<div class="panel sz-s"><div class="panel-title"><span>// ' . gn_img('transparenz', 22) . ' Ansicht als …</span></div>'
         . '<form method="GET"><input type="hidden" name="tab" value="voice"><div class="vo-row"><label for="vo-view">Sicht</label><select id="vo-view" name="vview">';
     $opts = ['all' => 'alle Kanäle (Admin)', 'self' => 'meine eigenen Rechte', 'member' => 'normales Mitglied'];
     foreach (site_db()->query('SELECT id, name FROM roles ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) as $r) $opts['role:' . (int)$r['id']] = 'Rolle „' . $r['name'] . '“';
-    foreach ($all as $c) { if ($c['kind'] === 'club') $opts['club:' . $c['ref']] = 'Mitglied im Club „' . $c['name'] . '“'; if ($c['kind'] === 'vrcgroup') $opts['vrcgroup:' . $c['ref']] = 'VRChat-Gruppe „' . $c['name'] . '“'; }
+    foreach ($all as $c) { if ($c['kind'] === 'club' && ctype_digit($c['ref'])) $opts['club:' . $c['ref']] = 'Mitglied im Club „' . $c['name'] . '“'; if ($c['kind'] === 'vrcgroup') $opts['vrcgroup:' . $c['ref']] = 'VRChat-Gruppe „' . $c['name'] . '“'; }
     foreach ($opts as $k => $l) echo '<option value="' . e($k) . '"' . ($k === $view ? ' selected' : '') . '>' . e($l) . '</option>';
     echo '</select></div><button class="btn btn-sm">Anzeigen</button></form>';
     if ($perr !== '') echo '<p class="muted">' . e($perr) . '</p>';
     elseif ($prev) {
-        echo '<p class="muted small">' . count($prev['channels']) . ' Kanäle sichtbar' . ($prev['adult_allowed'] ? '' : ' · 🔞 ausgeblendet (deine 18+-Freigabe fehlt – die Regel gilt auch für Admins)') . '</p><ul class="small" style="margin:4px 0 0 18px;line-height:1.6">';
+        echo '<p class="muted small">' . count($prev['channels']) . ' Kanäle sichtbar' . ($prev['adult_allowed'] ? '' : ' · ausgeblendet (deine 18+-Freigabe fehlt – die Regel gilt auch für Admins)') . '</p><ul class="small" style="margin:4px 0 0 18px;line-height:1.6">';
         foreach (array_slice($prev['channels'], 0, 60) as $c) echo '<li>' . e($c['name']) . ($c['adult'] ? ' ' . vo_chip('18+', 'adult') : '') . ($c['can_speak'] ? '' : ' <span class="muted">(nur hören)</span>') . '</li>';
         echo '</ul>';
     }
     echo '</div>';
 
     // ---- Kanäle
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🗂 Kanäle</span><span class="muted small">' . count($all) . ' insgesamt · Mumble-ID −1 = am Server noch nicht angelegt</span></div>'
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('seiten', 22) . ' Kanäle</span><span class="muted small">' . count($all) . ' insgesamt · Mumble-ID −1 = am Server noch nicht angelegt</span></div>'
         . '<div class="vo-scroll"><table class="vo-tbl"><thead><tr><th>Kanal</th><th>Art</th><th>Sehen</th><th>Sprechen</th><th>Moderieren</th><th>Mumble</th><th></th></tr></thead><tbody>';
     foreach ($all as $c) {
         $chips = fn(array $l, string $empty) => $l ? implode('', array_map(fn($g) => '<span class="vo-chip mono" title="' . e($labels[$g] ?? '') . '">' . e($g) . '</span>', $l)) : '<span class="muted small">' . e($empty) . '</span>';
         $depth = 0; for ($p = $c['parent']; $p && $depth < 8; $depth++) $p = $all[$p]['parent'] ?? 0;
-        echo '<tr class="' . ($c['archived'] ? 'vo-arch' : '') . '"><td>' . str_repeat('↳ ', $depth) . '<b>' . e($c['name']) . '</b>' . ($c['adult'] || vo_is_adult($c, $all) ? ' ' . vo_chip('🔞 18+', 'adult') : '')
+        echo '<tr class="' . ($c['archived'] ? 'vo-arch' : '') . '"><td>' . str_repeat('↳ ', $depth) . '<b>' . e($c['name']) . '</b>' . ($c['adult'] || vo_is_adult($c, $all) ? ' ' . vo_chip('18+', 'adult') : '')
             . ($c['archived'] ? ' ' . vo_chip('archiviert') : '') . ($c['custom'] ? ' ' . vo_chip('angepasst') : '') . '</td>'
             . '<td>' . e(VO_KINDS[$c['kind']] ?? $c['kind']) . ($c['auto'] ? ' <span class="muted small">auto</span>' : '') . '</td>'
             . '<td>' . $chips($c['see'], 'alle Konten') . '</td><td>' . $chips($c['speak'], 'wie Sehen') . '</td><td>' . $chips($c['moderate'], 'gn_admin, gn_mod') . '</td>'
@@ -236,19 +236,19 @@ function admin_voice_view(): void {
         . '<p class="muted small">Gruppen: <code>gn_user</code> alle Konten, <code>gn_role_&lt;ID&gt;</code> Rolle, <code>gn_club_&lt;ID&gt;</code> Club (<code>…_mod</code> Leitung), <code>gn_vrcg_…</code> VRChat-Gruppe, <code>gn_v18</code> 18+. Vorschläge erscheinen beim Tippen.</p></div>';
 
     // ---- Tokens
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔑 Sprach-Tokens</span><span class="muted small">120 s gültig, einmalig, nur als Prüfsumme gespeichert</span></div>'
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('passwort', 22) . ' Sprach-Tokens</span><span class="muted small">120 s gültig, einmalig, nur als Prüfsumme gespeichert</span></div>'
         . '<div class="kv"><span class="muted">offen</span><b>' . $stats['open'] . '</b></div><div class="kv"><span class="muted">eingelöst</span><b>' . $stats['used'] . '</b></div><div class="kv"><span class="muted">abgelaufen</span><b>' . $stats['expired'] . '</b></div>'
         . '<div class="vo-scroll"><table class="vo-tbl"><thead><tr><th>Konto</th><th>Ausgestellt</th><th>Gültig bis</th><th>Status</th></tr></thead><tbody>';
     foreach (vo_tokens_recent(15) as $t) {
         $st = (int)$t['used'] ? 'eingelöst' : ((int)$t['expires'] < time() ? 'abgelaufen' : 'offen');
         echo '<tr><td>' . e((string)($t['username'] ?? ('#' . $t['user_id']))) . '</td><td>' . e(date('d.m. H:i:s', (int)$t['created'])) . '</td><td>' . e(date('H:i:s', (int)$t['expires'])) . '</td><td>' . $st . '</td></tr>';
     }
-    echo '</tbody></table></div><div class="vo-actions">' . vo_form('vo_tokens_cleanup') . '<button class="btn btn-sm">🧹 Abgelaufene löschen</button></form>'
+    echo '</tbody></table></div><div class="vo-actions">' . vo_form('vo_tokens_cleanup') . '<button class="btn btn-sm">Abgelaufene löschen</button></form>'
         . vo_form('vo_tokens_revoke', [], ' onsubmit="return confirm(\'Alle offenen Sprach-Tokens widerrufen?\')"') . '<button class="btn btn-sm btn-danger">Offene widerrufen</button></form></div>'
-        . '<p class="muted small">Aufräumen läuft automatisch über die Aufgabe „🎙 Sprachräume“ (Admin → System → Aufgaben bzw. <code>php cron.php --task=voice</code>).</p></div>';
+        . '<p class="muted small">Aufräumen läuft automatisch über die Aufgabe „Sprachräume“ (Admin → System → Aufgaben bzw. <code>php cron.php --task=voice</code>).</p></div>';
 
     // ---- Protokoll
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// 📜 Protokoll</span><span class="muted small">90 Tage</span></div><div class="vo-scroll"><table class="vo-tbl"><thead><tr><th>Zeit</th><th>Konto</th><th>Aktion</th><th>Details</th></tr></thead><tbody>';
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('changelog', 22) . ' Protokoll</span><span class="muted small">90 Tage</span></div><div class="vo-scroll"><table class="vo-tbl"><thead><tr><th>Zeit</th><th>Konto</th><th>Aktion</th><th>Details</th></tr></thead><tbody>';
     foreach (vo_audit_recent(25) as $a) {
         echo '<tr><td>' . e(date('d.m. H:i', (int)$a['at'])) . '</td><td>' . e((int)$a['user_id'] ? (string)($a['username'] ?? '#' . $a['user_id']) : 'System') . '</td><td class="mono">' . e($a['action']) . '</td><td>' . e($a['detail']) . '</td></tr>';
     }

@@ -411,11 +411,11 @@ try {
     // Admin
     $jr = $login('rev');
     $r = req('/admin.php?tab=automod', $jr);
-    t($r['code'] === 200 && str_contains($r['body'], '// 🛡 Prüf-Warteschlange') && !str_contains($r['body'], 'schlimmwort') && !str_contains($r['body'], 'name="reports_n"'), 'Admin Auto-Moderation: Warteschlange der Webseite, keine Raum-Einträge, keine Regeln ohne automod.manage');
+    t($r['code'] === 200 && preg_match('#// (<img class="gn-pi"[^>]*> )?Prüf-Warteschlange#', $r['body']) && !str_contains($r['body'], 'schlimmwort') && !str_contains($r['body'], 'name="reports_n"'), 'Admin Auto-Moderation: Warteschlange der Webseite, keine Raum-Einträge, keine Regeln ohne automod.manage');
     $r = req('/admin.php?tab=automod', $login('man'));
     t(str_contains($r['body'], 'name="reports_n"') && !str_contains($r['body'], 'Prüf-Warteschlange</span>'), 'mit automod.manage: Regeln');
     $r = req('/admin.php?tab=automod', $login('gus'));
-    t(!str_contains($r['body'], '// 🛡 Prüf-Warteschlange'), 'ohne Recht kein Tab');
+    t(!preg_match('#// (<img class="gn-pi"[^>]*> )?Prüf-Warteschlange#', $r['body']), 'ohne Recht kein Tab');
     $fid3 = fb_create($U['gus'], ['kind' => 'idea', 'product' => 'web', 'title' => 'Mit vielen Links hier', 'body' => 'https://a.example/1 https://a.example/2 https://a.example/3 https://a.example/4 bitte', 'app_version' => '']);
     $qf3 = $entry($fid3, 'feedback');
     $r = req('/admin.php', $jr, ['action' => 'amq_decide', 'tab' => 'automod', 'id' => $qA2, 'decision' => 'approve', 'reason' => ''], $same);

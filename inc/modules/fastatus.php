@@ -138,21 +138,21 @@ function fastatus_card_html(?array $res = null, string $style = 'cm'): string {
     $cls = ['cm' => 'cm-card sz-m', 'panel' => 'panel sz-m', 'fh' => 'fh-card'][$style] ?? 'cm-card sz-m';
     $id = 'faTitle' . preg_replace('/[^a-z]/', '', $style);
     $link = '<a href="' . FASTATUS_PAGE . '" target="_blank" rel="noopener noreferrer">Status-Seite</a>';
-    $h = '<section class="' . $cls . ' fa-card" aria-labelledby="' . $id . '"><h2 id="' . $id . '" class="fa-title">🐾 Fur Affinity – Status</h2>';
+    $h = '<section class="' . $cls . ' fa-card" aria-labelledby="' . $id . '"><h2 id="' . $id . '" class="fa-title">Fur Affinity – Status</h2>';
     $d = $res['data'] ?? null;
     if (!$d) return $h . '<p class="fa-muted">Status gerade nicht abrufbar.</p><p class="fa-foot">' . $link . '</p></section>';
     $lv = fastatus_level($d);
     [$ic, $txt] = FASTATUS_LEVELS[$lv];
-    $h .= '<p class="fa-line"><span class="fa-pill fa-' . $lv . '"><span aria-hidden="true">' . $ic . '</span><span>' . $txt . '</span></span>';
+    $h .= '<p class="fa-line"><span class="fa-pill fa-' . $lv . '"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span><span>' . $txt . '</span></span>';
     if (!empty($res['stale'])) $h .= '<span class="fa-stale">veraltet – Abruf gerade nicht möglich</span>';
     $h .= '</p>';
-    foreach ($d['alerts'] as $a) $h .= '<p class="fa-note"><span aria-hidden="true">📢</span> ' . fastatus_ext($a['title']) . '</p>';
+    foreach ($d['alerts'] as $a) $h .= '<p class="fa-note"><span aria-hidden="true">' . gn_ui('glocke') . '</span> ' . fastatus_ext($a['title']) . '</p>';
     foreach ($d['incidents'] as $i) {
         $h .= '<div class="fa-evt"><span aria-hidden="true">▲</span> <b>' . fastatus_ext($i['title']) . '</b> <span class="fa-muted"><span>' . FASTATUS_INC_TXT[$i['status']] . '</span>'
             . ($i['since'] ? ' · <span>seit</span> ' . fastatus_ext(fastatus_time($i['since'])) : '') . '</span></div>';
     }
     foreach ($d['maintenance'] as $w) {
-        $h .= '<div class="fa-evt"><span aria-hidden="true">🛠</span> <b>' . fastatus_ext($w['title']) . '</b> <span class="fa-muted">'
+        $h .= '<div class="fa-evt"><span aria-hidden="true">' . gn_ui('werkzeug') . '</span> <b>' . fastatus_ext($w['title']) . '</b> <span class="fa-muted">'
             . ($w['from'] ? fastatus_ext(fastatus_time($w['from'])) : '') . ($w['to'] ? ' <span>bis</span> ' . fastatus_ext(fastatus_time($w['to'])) : '') . '</span></div>';
     }
     $groups = [];
@@ -162,7 +162,7 @@ function fastatus_card_html(?array $res = null, string $style = 'cm'): string {
         $h .= '<h3 class="fa-group">' . fastatus_ext(substr($key, strpos($key, '|') + 1)) . '</h3><ul class="fa-list">';
         foreach ($list as $m) {
             [$mi, $mt] = FASTATUS_MON_TXT[$m['status']];
-            $h .= '<li class="fa-mon fa-m-' . $m['status'] . '"><span class="fa-name">' . fastatus_ext($m['name']) . '</span><span class="fa-st"><span aria-hidden="true">' . $mi . '</span> <span>' . $mt . '</span></span>'
+            $h .= '<li class="fa-mon fa-m-' . $m['status'] . '"><span class="fa-name">' . fastatus_ext($m['name']) . '</span><span class="fa-st"><span aria-hidden="true">' . gn_sym((string)$mi) . '</span> <span>' . $mt . '</span></span>'
                 . '<span class="fa-up">' . ($m['up24'] !== null ? fastatus_ext(number_format($m['up24'], 1, ',', '') . ' %') . ' <span>24 h</span>' : '–') . '</span></li>';
         }
         $h .= '</ul>';

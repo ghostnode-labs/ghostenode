@@ -10,7 +10,7 @@
 require_once __DIR__ . '/../modules/oidc.php';
 
 /** feste Aufträge dieser Karte (Agent: ACTIONS „pixelfed_update“/„pixelfed_backup“ → ghostnode pixelfed update|backup) */
-const SV_PXF_ACTIONS = ['pixelfed_update' => '⬆ Pixelfed-Update einspielen', 'pixelfed_backup' => '💾 Pixelfed-Backup jetzt'];
+const SV_PXF_ACTIONS = ['pixelfed_update' => 'Pixelfed-Update einspielen', 'pixelfed_backup' => 'Pixelfed-Backup jetzt'];
 const PXF_CARD_SERVICES = ['horizon' => 'Horizon (Warteschlange)', 'kv' => 'Valkey (Cache/Warteschlange)', 'wache' => 'Not-Aus-Wache (1 min)', 'sync' => 'Zugangs-Abgleich (10 min)'];
 
 /** Rollen mit dem Recht pixelfed.access (+ Systemrollen, die alle Rechte haben) → [['id','name','icon','members','system'], …] */
@@ -45,7 +45,7 @@ function sv_pixelfed_card(?array $d, ?callable $btn, ?array $u): string {
     $v = $ver($d['version'] ?? null); $pin = $ver($d['pinned'] ?? null);
     $c = $hash($d['commit'] ?? null); $pc = $hash($d['pinned_commit'] ?? null);
     $panik = !empty($d['panik']); $down = !empty($d['down']); $sso = !empty($d['sso']);
-    $h = '<div class="panel sv-pixelfed sz-m"><div class="panel-title"><span>// 📸 GhostPictures (Pixelfed)</span></div>'
+    $h = '<div class="panel sv-pixelfed sz-m"><div class="panel-title"><span>// ' . gn_img('ghostpictures', 22) . ' GhostPictures (Pixelfed)</span></div>'
         . $row('Adresse', $url !== '' ? e(substr($url, 8)) : '?')
         . $row('Version', e($v) . ($c !== '' ? ' <span class="muted small">· <code>' . e($c) . '</code></span>' : '')
             . ($pin !== '?' && ($pin !== $v || ($pc !== '' && $c !== '' && $pc !== $c)) ? ' <span class="sv-warn small">(fest eingetragen: ' . e($pin) . ' – wartet auf „Update einspielen“)</span>' : ''))
@@ -60,7 +60,7 @@ function sv_pixelfed_card(?array $d, ?callable $btn, ?array $u): string {
         . $row('Föderation (ActivityPub)', !empty($d['federation']) ? 'an – mit IFTAS-Sperrliste' . (isset($d['iftas_domains']) && is_int($d['iftas_domains']) ? ' (' . e((string)$d['iftas_domains']) . ' Domains)' : '') : 'aus (Standard – nur bewusst: ghostnode pixelfed install --foederation=an)', !empty($d['federation']) ? 'sv-warn' : '')
         . $row('Backup', 'täglich: Datenbank + Medien + .env');
     $over = isset($d['sync_over']) && is_int($d['sync_over']) ? $d['sync_over'] : 0;
-    if ($over > 0) $h .= '<p class="sv-bad small" style="margin:8px 0">⚠ Zugangs-Abgleich: ' . e((string)$over) . ' Konten ohne Recht auf einmal – mehr als 25, darum NICHT gesperrt (gesperrte/gebannte Konten schon). Rollen prüfen, dann sperrt der nächste Abgleich (10 min).</p>';
+    if ($over > 0) $h .= '<p class="sv-bad small" style="margin:8px 0">' . gn_ui('warnung') . ' Zugangs-Abgleich: ' . e((string)$over) . ' Konten ohne Recht auf einmal – mehr als 25, darum NICHT gesperrt (gesperrte/gebannte Konten schon). Rollen prüfen, dann sperrt der nächste Abgleich (10 min).</p>';
     elseif (!empty($d['sync_time']) && is_int($d['sync_time'])) $h .= $row('Zugangs-Abgleich', 'zuletzt ' . e(date('d.m.Y H:i', $d['sync_time'])));
     $roles = [];
     try { $roles = sv_pxf_access_roles(); } catch (Throwable $e) { $roles = []; }
@@ -69,7 +69,7 @@ function sv_pixelfed_card(?array $d, ?callable $btn, ?array $u): string {
     if (!$roles) $h .= '<p class="muted small">keine Rolle – niemand kann sich mit GhostID anmelden.</p>';
     else {
         $h .= '<ul class="sv-pxf-roles" style="margin:0;padding-left:18px">';
-        foreach ($roles as $r) $h .= '<li>' . e(trim($r['icon'] . ' ' . $r['name'])) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';
+        foreach ($roles as $r) $h .= '<li>' . gn_sym((string)$r['icon']) . ' ' . e($r['name']) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';
         $h .= '</ul>';
     }
     $h .= '<p class="muted small">Jugendfrei: keine 18+-Inhalte (Regeln der Instanz); bei Not-Aus der Webseite geht Pixelfed innerhalb einer Minute in Wartung.</p>';

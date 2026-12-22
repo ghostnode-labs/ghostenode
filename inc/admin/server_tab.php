@@ -9,8 +9,8 @@
 const SV_ADMIN_TABS = ['server' => ['🖥', 'Server', 'system.manage']];
 if (!defined('SV_DIR')) define('SV_DIR', '/var/lib/ghostnode');   // Tests lenken auf einen Wegwerf-Ordner um
 const SV_SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon', 'postfix', 'rspamd'];
-const SV_ACTIONS = ['backup' => '💾 Backup jetzt', 'update' => '⬆ Alles aktualisieren (GitHub)', 'update_dienste' => '⬆ Nur Dienste (ohne Systempakete)', 'check' => '🩺 Prüfung', 'certs' => '🔒 Zertifikate erneuern', 'watchdog' => '🐕 Wächter jetzt',
-    'apt_upgrade' => '🧩 System-Updates einspielen', 'reboot' => '🔁 Server neu starten'];
+const SV_ACTIONS = ['backup' => 'Backup jetzt', 'update' => 'Alles aktualisieren (GitHub)', 'update_dienste' => 'Nur Dienste (ohne Systempakete)', 'check' => 'Prüfung', 'certs' => 'Zertifikate erneuern', 'watchdog' => 'Wächter jetzt',
+    'apt_upgrade' => 'System-Updates einspielen', 'reboot' => 'Server neu starten'];
 /** ⬆️ „ghostnode update <dienst>“: nur diese festen Namen (Erlaubt-Liste; Agent: UPD_DIENSTE, Root-Script: UPD_DIENSTE im Block gn-update – ein Test vergleicht alle drei) */
 const SV_UPD_DIENSTE = ['webseite', 'bot', 'lavalink', 'nexus-live', 'hyperate', 'mumble', 'pma', 'mastodon', 'pixelfed', 'darkroom', 'matrix', 'nextcloud', 'cryptpad', 'mailcow', 'pelican', 'wings', 'nitter', 'socialapi', 'mcp', 'instagram', 'fdroid', 'sylvan', 'dns', 'zweitdomain', 'webmail', 'postfach', 'freigabe', 'upload', 'videocheck', 'gamehub'];
 /** Aufträge mit Argument (geprüft hier und noch einmal im Agent) */
@@ -183,7 +183,7 @@ function sv_stepup(array $u, string $pass = '', string $code = '', bool $passkey
  */
 function sv_stepup_fields(array $u, string|bool $scope = ''): string {
     if (sv_stepup_ok($u ?: null)) return '';
-    return '<span class="muted small" role="status">🔐 ' . e(twofa_admin_reason($u ?: null)) . '</span>';
+    return '<span class="muted small" role="status">' . gn_ui('schloss') . ' ' . e(twofa_admin_reason($u ?: null)) . '</span>';
 }
 
 /** bekannter Auftrag? (fest erlaubte Liste – der Agent hat seine eigene) */
@@ -227,7 +227,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     if ($action === 'nc_tool') nct_request_check($arg, $as, $me);   // ☁️ geschützte Konten nur RootAdmins; Ändern immer mit Passwort + 2FA, nie Admin-App, nicht bei Not-Aus
     if ($action === 'dienst') dst_request_check($arg, $as, $me);   // 🧩 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; Darkroom: Tor-Prüfung der Person
     if ($action === 'matrix_bruecke') mxb_request_check($arg, $as, $me);   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
-    if ($action === 'regeln' && rz_arg_is18($arg) && ($as !== null || !rz_is_owner($me))) throw new InvalidArgumentException('🔞-Regeln verteilt nur die Besitzerin bzw. RootAdmin – in der Zentrale (Regeln).');   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
+    if ($action === 'regeln' && rz_arg_is18($arg) && ($as !== null || !rz_is_owner($me))) throw new InvalidArgumentException('18+-Regeln verteilt nur die Besitzerin bzw. RootAdmin – in der Zentrale (Regeln).');   // 🔗 nur RootAdmins/Besitzerin, immer Passwort + 2FA, nie Admin-App; 🔞-Prüfung, Not-Aus
     if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (2FA-Anmeldung).' : twofa_admin_reason(current_user()));
     if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Prüfung ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben (2FA-Anmeldung).' : twofa_admin_reason(current_user()));
     if (sv_needs_code($action, $me)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
@@ -240,7 +240,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
         // der Agent nimmt sie sonst nicht an (schützt gegen eine übernommene Webseite, die sich als RootAdmin ausgibt).
         $r = fg_create($me, $action, $arg, true, $extra);
         return !empty($r['existing']) ? 'Diese Bestätigung wartet schon – bitte in der Admin-App (Handy/Uhr) unter „Freigaben“ bestätigen.'
-            : '🔐 Bestätige in der Admin-App: dieser Auftrag braucht deine Freigabe auf dem Handy oder der Uhr („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann führt der Server ihn aus.';
+            : 'Bestätige in der Admin-App: dieser Auftrag braucht deine Freigabe auf dem Handy oder der Uhr („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann führt der Server ihn aus.';
     }
     foreach (sv_pending() as $p) if (($p['action'] ?? '') === $action && ($p['arg'] ?? '') === $arg) return 'Auftrag wartet schon – der Server holt ihn innerhalb einer Minute ab.';
     $u = $me;
@@ -267,12 +267,12 @@ function admin_server_post(string $act, array $in): string {
     if ($act === 'sv_dr_strip') return admin_darkroom_strip_post(current_user(), $in);   // 🔞 GhostStrip: an nur die Besitzerin (Passwort + 2FA), aus jede Person mit system.manage
     if ($act === 'sv_ch18') return admin_chat18_post(current_user(), $in);   // 🔞 GhostStrip Chat: nur die Besitzerin (prüft die Karte)
     if ($act === 'sv_mxb') return admin_mxb_post(current_user(), $in);   // 🔗 GhostChat-Brücken (prüft die Karte: RootAdmins/Besitzerin + Step-up)
-    if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_MXB_ACTIONS, true)) throw new InvalidArgumentException('GhostChat-Brücken bitte über die Karte „🔗 GhostChat-Brücken“ (mit Bestätigung).');
+    if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_MXB_ACTIONS, true)) throw new InvalidArgumentException('GhostChat-Brücken bitte über die Karte „GhostChat-Brücken“ (mit Bestätigung).');
     if (isset(SV_SU_ADMIN_ACTIONS[$act])) return sv_su_post($act, $in);   // 👑 RootAdmin ernennen/entfernen
     if (isset(VPN_ADMIN_ACTIONS[$act])) return admin_vpn_post($act, $in);   // 🛡 GhostVPN (Besitzerin/eigene Geräte + echte 2FA prüft die Karte)
     if (isset(UF_ADMIN_ACTIONS[$act])) return sv_upd_post($in);   // ⬆️ Update-Freigabe anfragen (freigegeben wird nur per Passkey)
-    if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_DST_ACTIONS, true)) throw new InvalidArgumentException('Dienste-Aufträge bitte über „🧩 Dienste“ (mit Bestätigung).');
-    if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_NCT_ACTIONS, true)) throw new InvalidArgumentException('Nextcloud-Werkzeuge bitte über „☁️ Nextcloud → Werkzeuge“ (mit Bestätigung).');
+    if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_DST_ACTIONS, true)) throw new InvalidArgumentException('Dienste-Aufträge bitte über „Dienste“ (mit Bestätigung).');
+    if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_NCT_ACTIONS, true)) throw new InvalidArgumentException('Nextcloud-Werkzeuge bitte über „Nextcloud → Werkzeuge“ (mit Bestätigung).');
     if ($act === 'sv_do' && !empty($in['fg'])) return fg_request(current_user(), (string)($in['do'] ?? ''), (string)($in['arg'] ?? ''));   // 🔐 statt Server-Code
     if ($act === 'sv_do') return sv_request((string)($in['do'] ?? ''), (string)($in['arg'] ?? ''), (string)($in['otp'] ?? ''));
     throw new InvalidArgumentException('Unbekannte Aktion.');
@@ -313,12 +313,12 @@ function sv_usage_warnings(array $mem, array $disks, float $limit = SV_WARN_PCT)
     $w = [];
     $total = (float)($mem['total'] ?? 0); $used = max(0.0, $total - (float)($mem['avail'] ?? 0));
     if ($total > 0 && ($p = sv_usage_pct($used, $total)) >= $limit)
-        $w[] = [$p >= 95 ? 'err' : 'warn', '⚠ Arbeitsspeicher zu ' . (int)floor($p) . ' % belegt (' . sv_bytes($used) . ' von ' . sv_bytes($total) . ') – Prozesse unten prüfen; die PHP- und Datenbank-Grenzen stellt „ghostnode update“ nach dem RAM ein (eigene Werte: /etc/ghostnode/tune.conf).'];
+        $w[] = [$p >= 95 ? 'err' : 'warn', 'Arbeitsspeicher zu ' . (int)floor($p) . ' % belegt (' . sv_bytes($used) . ' von ' . sv_bytes($total) . ') – Prozesse unten prüfen; die PHP- und Datenbank-Grenzen stellt „ghostnode update“ nach dem RAM ein (eigene Werte: /etc/ghostnode/tune.conf).'];
     foreach ($disks as $d) {
         $p = sv_usage_pct((float)$d['used'], (float)$d['total'], $d['free'] ?? null);
         if ($p < $limit) continue;
         $free = $d['free'] ?? max(0, $d['total'] - $d['used']);
-        $w[] = [$p >= 95 ? 'err' : 'warn', '⚠ Festplatte ' . ($d['mount'] !== '' ? $d['mount'] . ' ' : '') . '(' . $d['label'] . ') zu ' . (int)floor($p) . ' % voll – noch ' . sv_bytes((float)$free) . ' frei. Alte Backups in /var/backups/ghostnode löschen oder die Platte vergrößern.'];
+        $w[] = [$p >= 95 ? 'err' : 'warn', 'Festplatte ' . ($d['mount'] !== '' ? $d['mount'] . ' ' : '') . '(' . $d['label'] . ') zu ' . (int)floor($p) . ' % voll – noch ' . sv_bytes((float)$free) . ' frei. Alte Backups in /var/backups/ghostnode löschen oder die Platte vergrößern.'];
     }
     return $w;
 }
@@ -360,13 +360,13 @@ function sv_fg_card(): string {
     $me = current_user(); if (!$me) return '';
     try { fg_expire(); fg_sync(); } catch (Throwable $e) { return ''; }
     $ap = fg_approvers(); $su = sv_is_superuser($me);
-    $h = '<div class="panel sv-fg"><div class="panel-title"><span>// 🔐 Freigaben (Admin-App)</span><span class="' . ($ap['state'] === 'an' ? 'sv-ok' : ($ap['state'] === 'fehler' ? 'sv-bad' : 'sv-warn')) . '">'
+    $h = '<div class="panel sv-fg"><div class="panel-title"><span>// ' . gn_img('sicherheit', 22) . ' Freigaben (Admin-App)</span><span class="' . ($ap['state'] === 'an' ? 'sv-ok' : ($ap['state'] === 'fehler' ? 'sv-bad' : 'sv-warn')) . '">'
         . ($ap['state'] === 'an' ? '● ' . $ap['count'] . ' Gerät' . ($ap['count'] === 1 ? '' : 'e') . ' eingetragen' : ($ap['state'] === 'fehler' ? '● Fehler' : '● keine Geräte')) . '</span></div>';
-    if ($ap['state'] === 'fehler') $h .= '<p class="sv-bad small" role="alert">⚠ ' . e($ap['error'] ?: 'Freigabe-Liste auf dem Server ist nicht in Ordnung.') . ' Kritische Aufträge nimmt der Server so nicht an – als root: <code>ghostnode freigabe status</code></p>';
+    if ($ap['state'] === 'fehler') $h .= '<p class="sv-bad small" role="alert">' . gn_ui('warnung') . ' ' . e($ap['error'] ?: 'Freigabe-Liste auf dem Server ist nicht in Ordnung.') . ' Kritische Aufträge nimmt der Server so nicht an – als root: <code>ghostnode freigabe status</code></p>';
     if ($su) {
         $h .= $ap['state'] === 'an'
             ? '<p class="muted small">RootAdmin-Aufträge (Zugänge, RootAdmin, Ports öffnen, DNS ändern) bestätigst du zusätzlich in der Admin-App – der Server prüft die Signatur deines Geräts selbst. Neustarts, Backups usw. bleiben ohne.</p>'
-            : '<p class="sv-warn small">Empfehlung: ein Freigabe-Gerät auf dem Server eintragen. Dann nimmt der Server RootAdmin-Aufträge nur noch mit Bestätigung auf deinem Handy/deiner Uhr an (Schutz, falls jemand die Webseite übernimmt), und normale Admins können „🔐 Freigabe anfragen“. Als root: <code>ghostnode freigabe geraet add &lt;fingerabdruck&gt;</code></p>';
+            : '<p class="sv-warn small">Empfehlung: ein Freigabe-Gerät auf dem Server eintragen. Dann nimmt der Server RootAdmin-Aufträge nur noch mit Bestätigung auf deinem Handy/deiner Uhr an (Schutz, falls jemand die Webseite übernimmt), und normale Admins können „Freigabe anfragen“. Als root: <code>ghostnode freigabe geraet add &lt;fingerabdruck&gt;</code></p>';
         // Geräte der RootAdmin mit Freigabe „approve“ (Fingerabdruck wie in der App unter „Gerät“)
         $rows = '';
         try {
@@ -377,17 +377,17 @@ function sv_fg_card(): string {
                 $on = in_array((string)$d['key_fp'], $ap['fps'], true);
                 $rows .= '<tr><td><b>' . e((string)$d['name']) . '</b> <span class="muted small">' . e(adm_kind_label((string)$d['kind'])) . ' · @' . e((string)$ou['username']) . '</span><br><code class="small" style="word-break:break-all">' . e(fg_fp_show((string)$d['key_fp'])) . '</code>'
                     . ($on ? '' : '<br><span class="muted small">als root: </span><code class="small" style="word-break:break-all">ghostnode freigabe geraet add ' . e((string)$d['key_fp']) . '</code>') . '</td>'
-                    . '<td style="text-align:right" class="' . ($on ? 'sv-ok' : 'sv-warn') . '">' . ($on ? '✔ eingetragen' : 'nicht eingetragen') . '</td></tr>';
+                    . '<td style="text-align:right" class="' . ($on ? 'sv-ok' : 'sv-warn') . '">' . ($on ? 'eingetragen' : 'nicht eingetragen') . '</td></tr>';
             }
         } catch (Throwable $e) { $rows = ''; }
         $h .= '<div class="panel-title" style="margin-top:10px"><span>// Geräte der RootAdmin</span></div>'
             . ($rows !== '' ? '<table class="sv-t">' . $rows . '</table><p class="muted small">Fingerabdruck vor dem Eintragen mit der Anzeige in der App vergleichen (Handy: Einstellungen, Uhr: Gerät) – nur root kann Geräte eintragen, nie die Webseite.</p>'
-                : '<p class="muted small">Kein RootAdmin-Gerät mit der Freigabe „approve“ gekoppelt (📱 Admin-Geräte).</p>');
+                : '<p class="muted small">Kein RootAdmin-Gerät mit der Freigabe „approve“ gekoppelt (Admin-Geräte).</p>');
         $open = fg_open();
         if ($open) {
             $h .= '<div class="panel-title" style="margin-top:10px"><span>// Offen – in der Admin-App bestätigen</span></div><table class="sv-t">';
             $drok = null;
-            foreach ($open as $r) $h .= '<tr><td>' . e(fg_label((string)$r['action'])) . ($r['arg'] !== '' ? ' <code class="small">' . e(fg_dr_dienst($r) && !($drok ??= fg_dr_viewer_ok($me)) ? 'darkroom …' : mb_substr((string)$r['arg'], 0, 60)) . '</code>' : '') . '<br><span class="muted small">von @' . e((string)$r['requester']) . ((int)$r['self_req'] === FG_SELF_CLAUDE ? ' (🔌 Claude – entscheidet nur die Besitzerin)' : ((int)$r['self_req'] ? ' (eigene Bestätigung)' : '')) . ' · bis ' . e(date('H:i', (int)$r['expires'])) . '</span></td></tr>';
+            foreach ($open as $r) $h .= '<tr><td>' . e(fg_label((string)$r['action'])) . ($r['arg'] !== '' ? ' <code class="small">' . e(fg_dr_dienst($r) && !($drok ??= fg_dr_viewer_ok($me)) ? 'darkroom …' : mb_substr((string)$r['arg'], 0, 60)) . '</code>' : '') . '<br><span class="muted small">von @' . e((string)$r['requester']) . ((int)$r['self_req'] === FG_SELF_CLAUDE ? ' (Claude – entscheidet nur die Besitzerin)' : ((int)$r['self_req'] ? ' (eigene Bestätigung)' : '')) . ' · bis ' . e(date('H:i', (int)$r['expires'])) . '</span></td></tr>';
             $h .= '</table>';
         }
     }
@@ -396,7 +396,7 @@ function sv_fg_card(): string {
         $h .= '<div class="panel-title" style="margin-top:10px"><span>// Deine Anfragen</span></div><table class="sv-t" aria-live="polite">';
         foreach ($mine as $r) {
             $st = (string)$r['status'];
-            $ag = $r['agent_state'] === 'angenommen' ? ' · Server: ✔ angenommen' : ($r['agent_state'] === 'abgelehnt' ? ' · Server: ✖ abgelehnt' . ($r['agent_note'] !== '' ? ' (' . $r['agent_note'] . ')' : '') : ($st === 'freigegeben' ? ' · Server prüft …' : ''));
+            $ag = $r['agent_state'] === 'angenommen' ? ' · Server: angenommen' : ($r['agent_state'] === 'abgelehnt' ? ' · Server: abgelehnt' . ($r['agent_note'] !== '' ? ' (' . $r['agent_note'] . ')' : '') : ($st === 'freigegeben' ? ' · Server prüft …' : ''));
             $h .= '<tr><td>' . e(fg_label((string)$r['action'])) . ($r['arg'] !== '' ? ' <code class="small">' . e(mb_substr((string)$r['arg'], 0, 60)) . '</code>' : '') . '<br><span class="muted small">' . e(date('d.m. H:i', (int)$r['created']))
                 . ($r['decided_by'] !== '' ? ' · ' . e((string)$r['decided_by']) : '') . e($ag) . '</span></td><td style="text-align:right" class="' . ($st === 'freigegeben' ? 'sv-ok' : ($st === 'offen' ? 'sv-warn' : 'sv-bad')) . '">' . e(FG_STATES[$st] ?? $st) . '</td></tr>';
         }
@@ -417,7 +417,7 @@ function sv_btn_factory(): callable {
             . ($crit ? '<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" size="7" required placeholder="Server-Code" aria-label="Server-Code (6 Ziffern)" style="width:7.5em"> ' : '')
             . ($crit || !$fg ? '<button class="btn btn-sm">' . e($label) . '</button>' : '')
             . ($fg ? ($crit ? ' ' : '') . '<button class="btn btn-sm" name="fg" value="1" formnovalidate title="' . e(fg_label($do) . ': statt Server-Code eine Freigabe anfragen – ein RootAdmin bestätigt in der Admin-App') . '">'
-                . ($crit ? '🔐 Freigabe anfragen' : '🔐 ' . e($label)) . '</button>' : '')
+                . ($crit ? 'Freigabe anfragen' : e($label)) . '</button>' : '')
             . '</form>';
     };
 }
@@ -442,8 +442,8 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
     $su = sv_stepup_ok();
     if (($vb = vpn_banner(current_user())) !== '') echo '<div class="panel"><p class="sv-warn" role="status">' . e($vb) . '</p></div>';   // 🛡 GhostVPN-Wand
     if (!sv_is_superuser()) echo '<div class="panel"><p class="sv-warn">' . (sv_can_act()
-            ? '🔢 Du bist kein RootAdmin: Server-Aufträge gehen für dich nur mit dem <b>Server-Code</b> (Authenticator-Eintrag „GhostNode Server“)' . (fg_active() ? ' oder per <b>🔐 Freigabe anfragen</b> – ein RootAdmin bestätigt dann in der Admin-App' : '') . '. Zugänge, RootAdmin und Ports öffnen bleiben RootAdmins vorbehalten.'
-            : '👁 Nur Ansicht: Du bist auf diesem Server kein RootAdmin. Mit dem Server-Code könntest du Server-Aufträge geben, sobald root ihn einrichtet (<code>ghostnode agent-2fa</code>); RootAdmin freischalten (als root): <code>ghostnode rootadmin @' . e((string)(current_user()['username'] ?? 'name')) . '</code>')
+            ? 'Du bist kein RootAdmin: Server-Aufträge gehen für dich nur mit dem <b>Server-Code</b> (Authenticator-Eintrag „GhostNode Server“)' . (fg_active() ? ' oder per <b>Freigabe anfragen</b> – ein RootAdmin bestätigt dann in der Admin-App' : '') . '. Zugänge, RootAdmin und Ports öffnen bleiben RootAdmins vorbehalten.'
+            : 'Nur Ansicht: Du bist auf diesem Server kein RootAdmin. Mit dem Server-Code könntest du Server-Aufträge geben, sobald root ihn einrichtet (<code>ghostnode agent-2fa</code>); RootAdmin freischalten (als root): <code>ghostnode rootadmin @' . e((string)(current_user()['username'] ?? 'name')) . '</code>')
         . '</p></div>';
     if (sv_strict()) echo '<div class="panel" id="sv-stepup"><div class="panel-title"><span>// Zusatz-Prüfung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● 2FA-Anmeldung' : '● gesperrt') . '</span></div>'
         . '<p class="muted small">Alles, was den Server verändert (Updates, Neustarts, SSH, Firewall-Sperren), geht nur aus einer Anmeldung mit 2FA' . (sv_is_superuser() ? '.' : ' und je Auftrag mit dem <b>Server-Code</b> aus dem Authenticator-Eintrag „GhostNode Server“ (<code>ghostnode agent-2fa</code>). Den Server-Code prüft der Server selbst – ohne ihn führt er nichts aus.') . '</p>'
@@ -517,10 +517,10 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
     $ssh = $s['ssh'] ?? null; $cu = current_user(); $uid = (int)($cu['id'] ?? 0); $su_ = sv_is_superuser();
     ?>
     <?php if ($page === 'server'): ?>
-    <?php if ($age > 180): ?><p class="flash err">⚠ Der Status ist <?= e(sv_dur($age)) ?> alt – läuft der Agent? (Cron: <code>* * * * * root /usr/local/sbin/ghostnode-agent</code>)</p><?php endif; ?>
-    <?php if ($down): ?><p class="flash err">✖ Nicht aktiv: <?= e(implode(', ', array_map(fn($x) => SV_LABELS[$x['name']] ?? $x['name'], $down))) ?> – der Wächter startet Dienste nach 2 Fehlversuchen selbst neu, oder unten „↻“.</p><?php endif; ?>
+    <?php if ($age > 180): ?><p class="flash err">Der Status ist <?= e(sv_dur($age)) ?> alt – läuft der Agent? (Cron: <code>* * * * * root /usr/local/sbin/ghostnode-agent</code>)</p><?php endif; ?>
+    <?php if ($down): ?><p class="flash err">Nicht aktiv: <?= e(implode(', ', array_map(fn($x) => SV_LABELS[$x['name']] ?? $x['name'], $down))) ?> – der Wächter startet Dienste nach 2 Fehlversuchen selbst neu, oder unten „↻“.</p><?php endif; ?>
     <?= sv_usage_flash(sv_usage_warnings($mem, $disks)) ?>
-    <?php if (!empty($s['reboot_required'])): ?><p class="flash err">🔁 Ein Sicherheitsupdate braucht einen Neustart des Servers (per SSH: <code>reboot</code>).</p><?php endif; ?>
+    <?php if (!empty($s['reboot_required'])): ?><p class="flash err">Ein Sicherheitsupdate braucht einen Neustart des Servers (per SSH: <code>reboot</code>).</p><?php endif; ?>
 
     <div class="sv-grid">
         <div class="panel sz-m"><div class="panel-title"><span>// System</span></div>
@@ -559,12 +559,12 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
                     'reboot' => 'Server in 1 Minute neu starten? Webseite, Bot und alle Dienste sind dann kurz nicht erreichbar.'];
                 foreach (SV_ACTIONS as $k => $label) echo $btn($k, $label, $confirms[$k] ?? ''); ?>
             </div>
-            <details style="margin-top:8px"><summary class="small">⬆ Nur einen Dienst aktualisieren (ohne Systempakete)</summary>
+            <details style="margin-top:8px"><summary class="small"><?= gn_img('ghostdrop', 22) ?> Nur einen Dienst aktualisieren (ohne Systempakete)</summary>
                 <div class="sv-actions" style="margin-top:6px">
-                <?php foreach (SV_UPD_DIENSTE as $d) echo $btn('update_dienst', '⬆ ' . $d, 'Dienst „' . $d . '“ aktualisieren? Nur dieser Dienst, keine Systempakete; nicht eingerichtete Dienste werden übersprungen.', $d); ?>
+                <?php foreach (SV_UPD_DIENSTE as $d) echo $btn('update_dienst', $d, 'Dienst „' . $d . '“ aktualisieren? Nur dieser Dienst, keine Systempakete; nicht eingerichtete Dienste werden übersprungen.', $d); ?>
                 </div>
             </details>
-            <?php if ($pend): ?><p class="sv-warn small" style="margin-top:10px">⏳ Wartet: <?= e(implode(', ', array_map(fn($p) => (string)($p['action'] ?? ''), $pend))) ?> – wird innerhalb einer Minute ausgeführt.</p><?php endif; ?>
+            <?php if ($pend): ?><p class="sv-warn small" style="margin-top:10px">Wartet: <?= e(implode(', ', array_map(fn($p) => (string)($p['action'] ?? ''), $pend))) ?> – wird innerhalb einer Minute ausgeführt.</p><?php endif; ?>
             <div class="panel-title" style="margin-top:14px"><span>// Versionen</span></div>
             <table class="sv-t">
             <?php foreach (['webseite' => 'Webseite', 'bot' => 'Discord-Bot', 'hyperate' => 'HypeRate + Live', 'installer' => 'Installer'] as $k => $n): $v = $s['versions'][$k] ?? null; ?>
@@ -576,12 +576,12 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
 
         <div class="panel sz-m"><div class="panel-title"><span>// Geplante Aufgaben</span></div>
             <table class="sv-t">
-            <?php $names = ['aufgaben' => 'Aufgaben der Webseite (5 min)', 'waechter' => 'Wächter (5 min)', 'backup' => 'Backup (täglich, Zeit unter 💾 Backup)', 'update' => 'Auto-Update (04:41)'];
+            <?php $names = ['aufgaben' => 'Aufgaben der Webseite (5 min)', 'waechter' => 'Wächter (5 min)', 'backup' => 'Backup (täglich, Zeit unter Backup)', 'update' => 'Auto-Update (04:41)'];
             foreach ($s['cron'] ?? [] as $c): if (strpos($c['name'], 'web-') === 0) continue; ?>
-                <tr><td><?= e($names[$c['name']] ?? $c['name']) ?></td><td><?= e($when($c['time'])) ?></td><td class="<?= (int)$c['rc'] === 0 ? 'sv-ok' : 'sv-bad' ?>"><?= (int)$c['rc'] === 0 ? '✔' : '✖ ' . (int)$c['rc'] ?></td></tr>
+                <tr><td><?= e($names[$c['name']] ?? $c['name']) ?></td><td><?= e($when($c['time'])) ?></td><td class="<?= (int)$c['rc'] === 0 ? 'sv-ok' : 'sv-bad' ?>"><?= (int)$c['rc'] === 0 ? '✔' : (int)$c['rc'] ?></td></tr>
             <?php endforeach; ?>
             </table>
-            <div class="panel-title" style="margin-top:14px"><span>// Backups (/var/backups/ghostnode)</span><?php if (function_exists('bk_tab_visible') && bk_tab_visible()): ?><a class="btn btn-sm" href="admin.php?tab=backup">💾 Alles zu Backups</a><?php endif; ?></div>
+            <div class="panel-title" style="margin-top:14px"><span>// Backups (/var/backups/ghostnode)</span><?php if (function_exists('bk_tab_visible') && bk_tab_visible()): ?><a class="btn btn-sm" href="admin.php?tab=backup">Alles zu Backups</a><?php endif; ?></div>
             <table class="sv-t">
             <?php foreach (array_slice($s['backups'] ?? [], 0, 8) as $b): ?>
                 <tr><td><code><?= e($b['name']) ?></code></td><td><?= $b['size'] ? e(sv_bytes($b['size'])) : 'Ordner' ?></td><td><?= e($when($b['time'])) ?></td></tr>
@@ -602,7 +602,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
 
         <div class="panel sz-m"><div class="panel-title"><span>// Protokolle ansehen</span></div>
             <p class="muted small">Die letzten 80 Zeilen eines Dienstes – erscheinen unten bei „Aufträge“.</p>
-            <div class="sv-actions"><?php foreach ($s['services'] ?? [] as $x) echo $btn('logs', '📜 ' . (SV_LABELS[$x['name']] ?? $x['name']), '', $x['name']); ?></div>
+            <div class="sv-actions"><?php foreach ($s['services'] ?? [] as $x) echo $btn('logs', (SV_LABELS[$x['name']] ?? $x['name']), '', $x['name']); ?></div>
             <div class="panel-title" style="margin-top:14px"><span>// Letzte SSH-Anmeldungen</span></div>
             <div class="sv-log" style="max-height:200px"><?= e(implode("\n", $ssh['logins'] ?? [])) ?: 'keine Angaben' ?></div>
         </div>
@@ -647,11 +647,11 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
             <?php if (!$ssh || !empty($ssh['error'])): ?><p class="muted">Noch keine SSH-Angaben – nach dem nächsten Update des Servers verfügbar.</p><?php else: ?>
             <div class="sv-k"><span>Port</span><b><?= e($ssh['port'] ?: '22') ?></b></div>
             <div class="sv-k"><span>Anmeldung als root</span><b><?= e(['yes' => 'erlaubt', 'prohibit-password' => 'nur mit Schlüssel', 'without-password' => 'nur mit Schlüssel', 'no' => 'aus'][$ssh['root']] ?? ($ssh['root'] ?: '?')) ?></b></div>
-            <div class="sv-k"><span>Passwort-Login</span><b class="<?= $ssh['password'] === 'no' ? 'sv-ok' : 'sv-warn' ?>"><?= $ssh['password'] === 'no' ? 'aus (nur Schlüssel) ✔' : 'an' ?></b></div>
+            <div class="sv-k"><span>Passwort-Login</span><b class="<?= $ssh['password'] === 'no' ? 'sv-ok' : 'sv-warn' ?>"><?= $ssh['password'] === 'no' ? 'aus (nur Schlüssel)' : 'an' ?></b></div>
             <div class="sv-k"><span>Fehlversuche (24 h)</span><b class="<?= (int)($ssh['failed_24h'] ?? 0) > 50 ? 'sv-warn' : '' ?>"><?= $ssh['failed_24h'] === null ? '–' : (int)$ssh['failed_24h'] ?></b></div>
             <div class="sv-actions" style="margin:10px 0">
-                <?= $ssh['password'] === 'no' ? $btn('ssh_password', '🔓 Passwort-Login wieder erlauben', 'Passwort-Login per SSH wieder erlauben?', 'on')
-                    : $btn('ssh_password', '🔐 Passwort-Login abschalten (nur Schlüssel)', 'Passwort-Login abschalten? Danach geht SSH nur noch mit einem hinterlegten Schlüssel. Vorher prüfen, dass dein Schlüssel funktioniert!', 'off') ?>
+                <?= $ssh['password'] === 'no' ? $btn('ssh_password', 'Passwort-Login wieder erlauben', 'Passwort-Login per SSH wieder erlauben?', 'on')
+                    : $btn('ssh_password', 'Passwort-Login abschalten (nur Schlüssel)', 'Passwort-Login abschalten? Danach geht SSH nur noch mit einem hinterlegten Schlüssel. Vorher prüfen, dass dein Schlüssel funktioniert!', 'off') ?>
             </div>
             <p class="muted small">Tipp: mit Schlüssel anmelden und den Passwort-Login abschalten – das stoppt die meisten Angriffe. Notfall-Zugang zur Webseite: <code>ghostnode-root.sh login …</code></p>
             <?php endif; ?>
@@ -670,7 +670,7 @@ function admin_server_view(string $page = 'server', string $sub = ''): void {
                 <textarea id="sv-key" name="arg" rows="3" placeholder="ssh-ed25519 AAAA… dein-pc" style="width:100%;font-family:monospace;font-size:.78rem"></textarea>
                 <button class="btn btn-sm" style="margin-top:6px"<?= sv_is_superuser() ? '' : ' disabled title="Nur RootAdmins"' ?>>＋ Schlüssel hinzufügen</button> <span class="muted small">nur RootAdmins</span></form>
             <p class="muted small">Schlüssel erzeugen (Windows/Mac/Linux): <code>ssh-keygen -t ed25519</code> – dann den Inhalt der <b>.pub</b>-Datei einfügen. Den privaten Schlüssel nie hier eintragen.</p>
-            <p class="muted small">🔑 Mit Sicherheitsschlüssel (Stick, z. B. YubiKey): Stick einstecken und <code>ssh-keygen -t ed25519-sk</code> (ältere Sticks: <code>ssh-keygen -t ecdsa-sk</code>; mit <code>-O resident</code> liegt der Schlüssel auf dem Stick) – dann die <b>.pub</b>-Datei (beginnt mit <code>sk-ssh-ed25519@openssh.com</code>) einfügen. Bei jeder SSH-Anmeldung den Stick berühren.</p>
+            <p class="muted small">Mit Sicherheitsschlüssel (Stick, z. B. YubiKey): Stick einstecken und <code>ssh-keygen -t ed25519-sk</code> (ältere Sticks: <code>ssh-keygen -t ecdsa-sk</code>; mit <code>-O resident</code> liegt der Schlüssel auf dem Stick) – dann die <b>.pub</b>-Datei (beginnt mit <code>sk-ssh-ed25519@openssh.com</code>) einfügen. Bei jeder SSH-Anmeldung den Stick berühren.</p>
             <?php else: ?><p class="muted">Nach dem nächsten Update des Servers verfügbar.</p><?php endif; ?>
         </div>
 

@@ -30,7 +30,7 @@ $card = function (array $byLang, string $cls = 'sz-m') use (&$missing) {
         foreach ($byLang as $l => $items) {
             $it = $items[$i] ?? $de;
             if (($it['tr'] ?? '') === 'fehlt') $missing[$l] = true;
-            $h .= '<div class="rz-v rz-v-' . e($l) . '" lang="' . e($l) . '"><div lang="' . e($it['lang'] ?? 'de') . '" data-no-i18n><h2>' . e(trim($it['icon'] . ' ' . ($it['titel'] !== '' ? $it['titel'] : 'Regel'))) . '</h2><p>' . nl2br(e($it['text']), false) . '</p>'
+            $h .= '<div class="rz-v rz-v-' . e($l) . '" lang="' . e($l) . '"><div lang="' . e($it['lang'] ?? 'de') . '" data-no-i18n><h2>' . gn_sym((string)$it['icon']) . ' ' . e($it['titel'] !== '' ? $it['titel'] : 'Regel') . '</h2><p>' . nl2br(e($it['text']), false) . '</p>'
                 . ($it['hint'] !== '' ? '<p class="rg-muted">' . nl2br(e($it['hint']), false) . '</p>' : '') . '</div>'
                 . (($it['tr'] ?? '') === 'veraltet' ? '<p class="rg-muted rz-alt">Übersetzung veraltet – maßgeblich ist die deutsche Fassung.</p>' : '') . '</div>';
         }
@@ -48,7 +48,7 @@ header('Referrer-Policy: same-origin');
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Regeln · GhostNode</title>
 <meta name="description" content="Die Regeln von GhostNode: allgemeiner Teil für alle Dienste und Ergänzungen für GhostSocials, GhostPictures, GhostChat und GhostBot.">
-<?php echo emoji_favicon('📜'); ?>
+<?php echo emoji_favicon('changelog'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .rg-wrap { padding-top: 20px; padding-bottom: 60px; }
@@ -75,7 +75,7 @@ html:not([lang="en"]):not([lang="fr"]):not([lang="ja"]) .rz-v-de, html[lang="en"
 <body>
 <main class="wrapper rg-wrap" id="main">
     <div class="rg-eyebrow">GHOST NODE // REGELN</div>
-    <h1>📜 Regeln</h1>
+    <h1>Regeln</h1>
     <p class="rg-lead">Diese Regeln gelten für die Webseite und alle Dienste von GhostNode. Für einzelne Dienste kommen Ergänzungen dazu. <span data-no-i18n>Stand: <?php echo e(date('d.m.Y', $stand ?: time())); ?>.</span></p>
 <?php foreach (RZ_TR_SPRACHEN as $l) if (!empty($missing[$l])): ?>
     <p class="rg-muted rz-v rz-v-<?php echo e($l); ?>">Einige Regeln sind noch nicht übersetzt – dort steht der deutsche Text.</p>
@@ -85,7 +85,7 @@ html:not([lang="en"]):not([lang="fr"]):not([lang="ja"]) .rz-v-de, html[lang="en"
 <?php echo $body; ?>
     </div>
 <?php foreach ($extra as $d => $items): ?>
-    <h2 class="rg-sec" id="<?php echo e($d); ?>"><?php echo gn_icon_html(RZ_DIENSTE[$d][0], RZ_DIENSTE[$d][1], 26) . ' ' . e(RZ_DIENSTE[$d][1]); ?></h2>
+    <h2 class="rg-sec" id="<?php echo e($d); ?>"><?php echo gn_icon_html(RZ_DIENSTE[$d][0], 'rz:' . $d, 26) . ' ' . e(RZ_DIENSTE[$d][1]); ?></h2>
     <div class="rg-grid nx-masonry">
 <?php echo $bodyExtra[$d]; ?>
     </div>

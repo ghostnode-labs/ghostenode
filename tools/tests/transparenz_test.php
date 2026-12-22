@@ -22,6 +22,8 @@ $page = ob_get_clean();
 // Die gemeinsame Navigation hat eigene Inline-Skripte. Die Seite selbst darf keine ergänzen.
 if (preg_match('~<script\b(?![^>]*\bsrc=)~i', $page)) throw new RuntimeException('Inline-Skript');
 $html = sitenav_inject($page);
+if (!preg_match('#<h1><img class="gn-pi gn-pi-h1" src="assets/img/pages/transparenz\.svg#', $html)) throw new RuntimeException('Fehlt: Seitenbild im Kopf');
+$html = preg_replace('#<img class="gn-pi[^>]*> #', '', $html);
 foreach (['<h1>Transparenz', 'href="transparenz.php"', 'GhostSocials', 'GhostPictures', 'GhostChat', 'GhostCloud',
           'GhostPad', 'GhostMail', 'GhostDrop', 'GhostVoice', 'GhostServers', 'GhostBot', 'CLOUD Act', 'keine Tracker',
           'Discord', 'GitHub', 'in der EU', 'Ghost steht für', 'Node steht für', 'Labs steht für'] as $required) {

@@ -120,11 +120,11 @@ function st_public_services(): array {
     // 📝 GhostPad (CryptPad, Block gn-docs): Startseite des CryptPad-Hosts
     $dc = $ag['docs'] ?? null;
     if (is_array($dc) && !empty($dc['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($dc['url'] ?? ''))) $out['cryptpad'] = ['📝', 'GhostPad (CryptPad)', 'http', $dc['url'] . '/', '2xx3xx'];
-    // 📤 GhostDrop (Block gn-upload): eingerichtet = upload.conf da; geprüft wird die statische Stilvorlage der eigenen Herkunft up.<domain>
+    // 📤 GhostDrop (Block gn-upload): eingerichtet = upload.conf da; geprüft wird die statische Stilvorlage (/assets/up.css) der eigenen Herkunft up.<domain>
     if (is_file(APP_ROOT . '/inc/modules/upload.php')) {
         try {
             require_once APP_ROOT . '/inc/modules/upload.php';
-            if (function_exists('upl_configured') && upl_configured()) $out['ghostdrop'] = ['📤', 'GhostDrop', 'http', upl_base() . '/up.css', '2xx'];
+            if (function_exists('upl_configured') && upl_configured()) $out['ghostdrop'] = ['📤', 'GhostDrop', 'http', upl_base() . '/assets/up.css', '2xx'];
         } catch (Throwable $e) { /* nicht eingerichtet */ }
     }
     if (st_agent_unit($ag, 'mumble-server') !== null && $host !== '') $out['mumble'] = ['🎙', 'GhostVoice (Mumble)', 'tcp', $host, 64738];
@@ -148,8 +148,10 @@ function st_http(string $url, string $codes, ?callable $fetch = null): array {
         if ($fetch) { $fr = $fetch($url); $code = (int)($fr[0] ?? 0); $body = (string)($fr[1] ?? ''); }
         else {
             $ch = curl_init($url);
-            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_FOLLOWLOCATION => false, CURLOPT_NOBODY => false, CURLOPT_RANGE => '0-16383', CURLOPT_USERAGENT => 'GhostNode-Status']);
-            $body = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_FOLLOWLOCATION => false, CURLOPT_NOBODY => false, CURLOPT_USERAGENT => 'GhostNode-Status',
+                // ganz normaler Abruf ohne Range (sonst 206 bzw. Fehler je nach Dienst), nach 16 KB wird abgebrochen
+                CURLOPT_WRITEFUNCTION => function ($c, string $d) use (&$body): int { $body .= $d; return strlen($body) > 16384 ? 0 : strlen($d); }]);
+            curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
             if ($code === 0) return [false, (int)round((microtime(true) - $t0) * 1000), $err !== '' ? mb_substr($err, 0, 80) : 'keine Antwort'];
         }
     } catch (Throwable $e) { return [false, (int)round((microtime(true) - $t0) * 1000), mb_substr($e->getMessage(), 0, 80)]; }
@@ -157,7 +159,7 @@ function st_http(string $url, string $codes, ?callable $fetch = null): array {
     if ($codes === 'nextcloud') {   // GhostCloud: öffentliches status.php (JSON) – installed:true + maintenance:false = ok; Wartung (auch als 503) = gestört
         $j = json_decode(substr($body, 0, 16384), true);
         if (is_array($j) && !empty($j['maintenance'])) return [false, $ms, 'Wartung'];
-        if ($code === 200 && is_array($j) && ($j['installed'] ?? null) === true && ($j['maintenance'] ?? null) === false) return [true, $ms, $ms > 3000 ? 'langsam' : 'ok'];
+        if (($code === 200 || $code === 206) && is_array($j) && ($j['installed'] ?? null) === true && ($j['maintenance'] ?? null) === false) return [true, $ms, $ms > 3000 ? 'langsam' : 'ok'];
         return [false, $ms, $code === 200 ? 'ungültig' : 'HTTP ' . $code];
     }
     $good = $codes === '405' ? $code === 405 : ($code >= 200 && $code < ($codes === '2xx3xx' ? 400 : 300) || $code === 206);
@@ -347,5 +349,5 @@ function st_task(?callable $fetch = null, ?callable $notify = null, ?callable $s
         elseif ($hook !== '') { me_hook_send($hook, $txt, [], setting('status_webhook_secret', '')); }
     }
     $down = count(array_filter($res, fn($x) => !$x[2]));
-    return count($res) . ' Dienste geprüft' . ($down ? ' · ⚠ ' . $down . ' gestört' : ' · alle ok') . ($changes ? ' · ' . count($changes) . ' Wechsel gemeldet' : '');
+    return count($res) . ' Dienste geprüft' . ($down ? ' · ' . $down . ' gestört' : ' · alle ok') . ($changes ? ' · ' . count($changes) . ' Wechsel gemeldet' : '');
 }

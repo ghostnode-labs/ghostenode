@@ -61,13 +61,13 @@ function admin_poster_view(): void {
         . '<button class="btn btn-gold" style="margin-top:10px">Speichern</button></form>';
     echo '<div class="panel"><div class="panel-title"><span>// Rechte nach Rolle</span></div><p class="muted small">Vergeben unter <a href="admin.php?tab=roles">Rollen &amp; Rechte</a> (Gruppe „Poster“). Zusätzlich kann jeder Besitzer seinen Slot und einzelne Bilder für bestimmte Benutzer freigeben. Gäste sehen nur Slots mit „Öffentlich“.</p><table class="tbl"><tr><th>Rolle</th><th>Poster-Rechte</th></tr>';
     foreach ($perm_roles as $r) echo '<tr><td>' . e($r['name']) . '</td><td>' . ((int)$r['is_system'] ? 'alle (Administrator)' : e(str_replace('posters.', '', (string)$r['perms']) ?: '–')) . '</td></tr>';
-    echo '</table><form method="POST" style="margin-top:12px"><input type="hidden" name="tab" value="posters"><input type="hidden" name="action" value="ps_run"><button class="btn btn-sm">📥 FTP-Eingang &amp; Live-Links jetzt abarbeiten</button></form>'
-        . '<p class="muted small">Läuft sonst automatisch über den Aufgabenplaner (Aufgabe „VRChat-Poster“, alle 15 min).</p><p><a class="btn btn-sm btn-gold" href="poster.php">🖼 Zum Poster-Dashboard</a></p></div></div>';
+    echo '</table><form method="POST" style="margin-top:12px"><input type="hidden" name="tab" value="posters"><input type="hidden" name="action" value="ps_run"><button class="btn btn-sm">FTP-Eingang &amp; Live-Links jetzt abarbeiten</button></form>'
+        . '<p class="muted small">Läuft sonst automatisch über den Aufgabenplaner (Aufgabe „VRChat-Poster“, alle 15 min).</p><p><a class="btn btn-sm btn-gold" href="poster.php">Zum Poster-Dashboard</a></p></div></div>';
     echo '<div class="panel"><div class="panel-title"><span>// Alle Slots (' . count($slots) . ')</span></div><div class="tbl-wrap"><table class="tbl"><tr><th>Slot</th><th>Ordner</th><th>Besitzer</th><th>Bilder</th><th>Speicher</th><th>Abrufe</th><th>Zuletzt</th><th>Sichtbar</th><th></th></tr>';
     foreach ($slots as $s) {
         echo '<tr><td><b>' . e($s['title']) . '</b><br><a href="' . e(ps_public_url($s)) . '" target="_blank" rel="noopener"><code>' . e($s['slug']) . '</code></a></td><td>' . e($s['folder']) . '</td><td>' . e(ps_user_name((int)$s['owner'])) . '</td><td>' . (int)$s['n'] . '</td><td>' . $mb((int)$s['bytes']) . '</td>'
-            . '<td>' . (int)$s['hits'] . '</td><td>' . ($s['last_hit'] ? e(date('d.m. H:i', (int)$s['last_hit'])) : '–') . '</td><td>' . e(explode(' ', PS_VIS[$s['visibility']] ?? $s['visibility'])[0]) . '</td>'
-            . '<td><form method="POST"><input type="hidden" name="tab" value="posters"><input type="hidden" name="action" value="ps_slot_toggle"><input type="hidden" name="id" value="' . (int)$s['id'] . '"><button class="btn btn-sm' . ((int)$s['enabled'] ? '' : ' btn-gold') . '">' . ((int)$s['enabled'] ? '⏸ Aus' : '▶ An') . '</button></form></td></tr>';
+            . '<td>' . (int)$s['hits'] . '</td><td>' . ($s['last_hit'] ? e(date('d.m. H:i', (int)$s['last_hit'])) : '–') . '</td><td>' . e(PS_VIS[$s['visibility']] ?? $s['visibility']) . '</td>'
+            . '<td><form method="POST"><input type="hidden" name="tab" value="posters"><input type="hidden" name="action" value="ps_slot_toggle"><input type="hidden" name="id" value="' . (int)$s['id'] . '"><button class="btn btn-sm' . ((int)$s['enabled'] ? '' : ' btn-gold') . '">' . ((int)$s['enabled'] ? 'Aus' : '▶ An') . '</button></form></td></tr>';
     }
     echo '</table></div></div>';
 }

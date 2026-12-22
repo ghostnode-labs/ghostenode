@@ -15,7 +15,7 @@ function mv_fsk(string $c): string { return $c === '' ? '' : (preg_match('/^\d{1
 /** <img> über den Bild-Proxy oder ein ruhiger Platzhalter; Größe fest (kein Layout-Sprung) */
 function mv_img_html(string $file, string $size, int $w, int $h, string $alt = '', string $cls = 'mv-img'): string {
     $u = mv_img_url($file, $size);
-    if ($u === '') return '<span class="' . e($cls) . ' mv-noimg" role="img" aria-label="Kein Bild" style="aspect-ratio:' . $w . '/' . $h . '"><span aria-hidden="true">🎬</span></span>';
+    if ($u === '') return '<span class="' . e($cls) . ' mv-noimg" role="img" aria-label="Kein Bild" style="aspect-ratio:' . $w . '/' . $h . '"><span aria-hidden="true">' . gn_ui('video') . '</span></span>';
     return '<img class="' . e($cls) . '" src="' . e($u) . '" width="' . $w . '" height="' . $h . '" loading="lazy" decoding="async" alt="' . e($alt) . '">';
 }
 /** Eine Kachel im Poster-Raster */
@@ -112,7 +112,7 @@ function mv_detail_hero(array $d): string {
     $anime = '';
     if ($d['cls'] === 'anime') {
         $why = $d['cls_src'] === 'manual' ? 'von der Moderation eingestuft' : 'erkannt über Genre Animation und Originalsprache Japanisch';
-        $anime = '<p class="mv-animebox"><span class="mv-kind mv-anime">🌸 Anime</span> <span class="cm-hint">' . e($why) . '</span></p>';
+        $anime = '<p class="mv-animebox"><span class="mv-kind mv-anime">Anime</span> <span class="cm-hint">' . e($why) . '</span></p>';
     }
     $gl = [];
     foreach ((array)$d['genres'] as $g) {

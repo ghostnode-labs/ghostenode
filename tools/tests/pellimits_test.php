@@ -147,10 +147,10 @@ $stat = ['updated' => time() - 60, 'plugin' => true, 'suspended_total' => 1, 'er
     'users' => [['id' => 12, 'username' => '<b>evil</b>', 'sub' => (string)$uR, 'tier' => 'redakteure', 'servers' => 6, 'over' => true, 'suspended' => 0, 'manual' => true],
                 ['id' => 13, 'username' => 'bert', 'sub' => '999999', 'tier' => '', 'servers' => 2, 'over' => false, 'suspended' => 2, 'manual' => false]]];
 $h = sv_plim_card(['installed' => true], $stat, true);
-t(strpos($h, '🎮 Panel-Grenzen je Rolle') !== false && strpos($h, 'name="action" value="plim_save"') !== false && strpos($h, ' disabled') === false, 'Karte: Formular für RootAdmin');
+t(strpos($h, 'Panel-Grenzen je Rolle') !== false && strpos($h, 'name="action" value="plim_save"') !== false && strpos($h, ' disabled') === false, 'Karte: Formular für RootAdmin');
 t(strpos($h, '<b>evil</b>') === false && strpos($h, '&lt;b&gt;evil&lt;/b&gt;') !== false, 'Karte: Namen aus dem Panel werden maskiert');
 t(strpos($h, 'value="12" checked') !== false && strpos($h, 'value="13">') !== false && strpos($h, 'name="plim_manual_extra"') !== false && strpos($h, 'value="40"') !== false, 'Karte: manuelle Häkchen + weitere Nummern (40 nicht in der Liste)');
-t(strpos($h, '⚠ mehr als erlaubt') !== false && strpos($h, 'kein Panel-Recht · Server gesperrt') !== false && strpos($h, '@pr' . $sfx) !== false, 'Karte: zu viele Server, gesperrte Person, Webseiten-Name');
+t(strpos($h, 'mehr als erlaubt') !== false && strpos($h, 'kein Panel-Recht · Server gesperrt') !== false && strpos($h, '@pr' . $sfx) !== false, 'Karte: zu viele Server, gesperrte Person, Webseiten-Name');
 t(strpos($h, 'name="plim[redakteure][servers]" value="5"') !== false && strpos($h, 'name="plim[redakteure][ram_gb]" value="16"') !== false, 'Karte: Werte der Stufen');
 $h2 = sv_plim_card(['installed' => true], null, false);
 t(substr_count($h2, ' disabled') >= 10 && strpos($h2, 'noch kein Abgleich') !== false && strpos($h2, 'Noch keine Liste vom Server') !== false, 'Karte: ohne RootAdmin nur Ansicht, ohne Abgleich Hinweis');

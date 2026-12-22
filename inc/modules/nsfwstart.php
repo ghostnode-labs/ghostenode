@@ -9,7 +9,7 @@
  *    ausgegeben wird immer maskiert (e()). Unbekannte Schlüssel oder Sprachen werden abgelehnt.
  *  - safety_footer und panic_notice bekommen einen festen Kernsatz vom Code angehängt, den kein Text entfernen kann.
  *  - Gespeichert in der Einstellung „nsfw_start_texts“ (SQLite und MySQL/MariaDB über setting()/set_setting()), Änderungen im Audit-Log.
- *  - Bearbeiten nur die Besitzerin (nsfw_social_owner(): RootAdmin-Sitzung) – ✎ Texte bearbeiten auf der Startansicht.
+ *  - Bearbeiten nur die Besitzerin (nsfw_social_owner(): RootAdmin-Sitzung) – Texte bearbeiten auf der Startansicht.
  * Sprache: der Browser zeigt Deutsch oder Englisch nach der Sprachwahl der Seite (localStorage „gnLang“, sonst Browsersprache);
  * alles außer Englisch fällt auf Deutsch zurück. Ohne JavaScript bleibt Deutsch sichtbar.
  */
@@ -200,22 +200,22 @@ function nsfw_start_render(array $providers, array $ctx): string {
     $until = (int)($ctx['until'] ?? 0);
     $h = '<div class="nl-grid" id="nlGrid" data-no-i18n>';
     // Hero (XL) – die eine hervorgehobene Aktion: zur Suche
-    $h .= '<section class="panel sz-xl nl-hero" aria-labelledby="nlTitle"><h2 id="nlTitle">🔞 ' . $T('hero_title') . '</h2>'
+    $h .= '<section class="panel sz-xl nl-hero" aria-labelledby="nlTitle"><h2 id="nlTitle">18+ ' . $T('hero_title') . '</h2>'
         . '<p class="nl-sub">' . $T('hero_subtitle') . '</p><div class="nl-intro">' . $T('intro') . '</div>'
-        . '<div class="nl-rules">' . $T('rules_summary') . '<a class="nl-link" href="regeln18.php">📜 Regeln 18+ lesen</a></div>'
+        . '<div class="nl-rules">' . $T('rules_summary') . '<a class="nl-link" href="regeln18.php">Regeln 18+ lesen</a></div>'
         . '<ul class="nl-chips" aria-label="Status">'
-        . '<li class="nl-chip ok">✔ Verified 18+' . ($until > 0 ? ' bis ' . e(date('d.m.Y', $until)) : '') . '</li>'
-        . '<li class="nl-chip ok">✔ Panik aus</li>'
-        . '<li class="nl-chip">🚫 deine Sperrliste: ' . count($own) . ' Begriff' . (count($own) === 1 ? '' : 'e') . ' (+ ' . count(NSFW_FORCED_BLACKLIST) . ' feste)</li></ul>'
-        . '<div class="nl-acts"><button type="button" class="btn btn-gold nl-go" data-tabgo="search">🔎 Zur Suche</button>'
-        . (!empty($ctx['owner']) ? '<button type="button" class="btn btn-sm" id="nlEditBtn" aria-expanded="false" aria-controls="nlEditor">✎ Texte bearbeiten</button>' : '') . '</div></section>';
+        . '<li class="nl-chip ok">Verified 18+' . ($until > 0 ? ' bis ' . e(date('d.m.Y', $until)) : '') . '</li>'
+        . '<li class="nl-chip ok">Panik aus</li>'
+        . '<li class="nl-chip">deine Sperrliste: ' . count($own) . ' Begriff' . (count($own) === 1 ? '' : 'e') . ' (+ ' . count(NSFW_FORCED_BLACKLIST) . ' feste)</li></ul>'
+        . '<div class="nl-acts"><button type="button" class="btn btn-gold nl-go" data-tabgo="search">Zur Suche</button>'
+        . (!empty($ctx['owner']) ? '<button type="button" class="btn btn-sm" id="nlEditBtn" aria-expanded="false" aria-controls="nlEditor">Texte bearbeiten</button>' : '') . '</div></section>';
     // Schnellstarts (M)
-    $h .= '<section class="panel sz-m nl-quick" aria-labelledby="nlQ"><h3 id="nlQ">⚡ Schnellstart</h3><p class="ns-small">' . $T('quickstart_hint') . '</p>';
+    $h .= '<section class="panel sz-m nl-quick" aria-labelledby="nlQ"><h3 id="nlQ">Schnellstart</h3><p class="ns-small">' . $T('quickstart_hint') . '</p>';
     $saved = array_slice(array_values(array_filter((array)($ctx['saved'] ?? []), fn($s) => is_array($s) && isset($providers[$s['provider'] ?? '']))), 0, 6);
-    $h .= '<h4>📌 Gespeicherte Suchen</h4>' . ($saved ? '<div class="nl-row">' . implode('', array_map(fn($s) => '<button type="button" class="ns-chip" data-runsaved="' . e((string)$s['id']) . '">' . e(($providers[$s['provider']]['icon'] ?? '') . ' ' . $s['name']) . '</button>', $saved)) . '</div>'
+    $h .= '<h4>Gespeicherte Suchen</h4>' . ($saved ? '<div class="nl-row">' . implode('', array_map(fn($s) => '<button type="button" class="ns-chip" data-runsaved="' . e((string)$s['id']) . '">' . e(($providers[$s['provider']]['icon'] ?? '') . ' ' . $s['name']) . '</button>', $saved)) . '</div>'
         : '<p class="ns-small">' . $T('empty_saved') . '</p>');
     $favs = (array)($ctx['favs'] ?? []);
-    $h .= '<h4>⭐ Favoriten <span class="nl-count">' . count($favs) . '</span></h4>';
+    $h .= '<h4>Favoriten <span class="nl-count">' . count($favs) . '</span></h4>';
     if ($favs) {
         $h .= '<div class="nl-favs">';
         foreach (array_slice($favs, 0, 4) as $f) {
@@ -225,34 +225,34 @@ function nsfw_start_render(array $providers, array $ctx): string {
         $h .= '</div>';
     } else $h .= '<p class="ns-small">' . $T('empty_favorites') . '</p>';
     $chips = [];
-    if (isset($providers['redgifs']) && defined('NSFW_REDGIFS_FURRY_TAGS')) foreach (NSFW_REDGIFS_FURRY_TAGS as $t) $chips[] = ['redgifs', $t, '🎬 ' . $t];
-    if (isset($providers['pixiv'])) $chips[] = ['pixiv', '', '🅿 Rangliste'];
+    if (isset($providers['redgifs']) && defined('NSFW_REDGIFS_FURRY_TAGS')) foreach (NSFW_REDGIFS_FURRY_TAGS as $t) $chips[] = ['redgifs', $t, $t];
+    if (isset($providers['pixiv'])) $chips[] = ['pixiv', '', 'Rangliste'];
     foreach (array_slice((array)($ctx['reddit']['subs'] ?? []), 0, 8) as $s) $chips[] = ['reddit', (string)$s['name'], 'r/' . $s['name']];
     foreach (array_slice((array)($ctx['x']['accounts'] ?? []), 0, 8) as $a) $chips[] = ['x', (string)$a['name'], '@' . $a['name']];
     if (!empty($ctx['x']['tags_on'])) foreach (array_slice((array)($ctx['x']['tags'] ?? []), 0, 8) as $t) $chips[] = ['x', '#' . $t, '#' . $t];
-    if ($chips) $h .= '<h4>🚀 Direkt los</h4><div class="nl-row">' . implode('', array_map(fn($c) => '<button type="button" class="ns-chip" data-quick="' . e($c[0]) . '" data-q="' . e($c[1]) . '">' . e($c[2]) . '</button>', $chips)) . '</div>';
+    if ($chips) $h .= '<h4>Direkt los</h4><div class="nl-row">' . implode('', array_map(fn($c) => '<button type="button" class="ns-chip" data-quick="' . e($c[0]) . '" data-q="' . e($c[1]) . '">' . e($c[2]) . '</button>', $chips)) . '</div>';
     $h .= '</section>';
     // Einstellungen (M)
     $missing = (array)($ctx['keys_missing'] ?? []);
-    $h .= '<section class="panel sz-m nl-set" aria-labelledby="nlS"><h3 id="nlS">⚙ Einstellungen</h3>'
+    $h .= '<section class="panel sz-m nl-set" aria-labelledby="nlS"><h3 id="nlS">Einstellungen</h3>'
         . '<label class="ns-check"><input type="checkbox" id="nlBlur"' . (!empty($ctx['blur']) ? ' checked' : '') . '> Unschärfe für Vorschaubilder</label>'
-        . '<div class="nl-row"><button type="button" class="btn btn-sm" data-tabgo="settings" data-focus="blacklist">🚫 Sperrliste (' . count($own) . ')</button>'
-        . '<button type="button" class="btn btn-sm" data-tabgo="settings">🔑 API-Schlüssel</button></div>'
-        . ($missing ? '<p class="ns-small">🔑 ' . e(implode(' und ', $missing)) . ' brauch' . (count($missing) === 1 ? 't' : 'en') . ' einen kostenlosen API-Schlüssel – unter ⚙ Einstellungen eintragen.</p>' : '')
-        . '<h4>🛡 Privatsphäre</h4><p class="ns-small">' . $T('privacy_hint') . '</p>'
-        . '<div class="nl-row"><a class="btn btn-sm" href="daten18.php">🕶 Ein-Klick-Privat</a><button type="button" class="btn btn-sm" data-tabgo="settings">Bilder über deinen Server</button></div></section>';
+        . '<div class="nl-row"><button type="button" class="btn btn-sm" data-tabgo="settings" data-focus="blacklist">Sperrliste (' . count($own) . ')</button>'
+        . '<button type="button" class="btn btn-sm" data-tabgo="settings">API-Schlüssel</button></div>'
+        . ($missing ? '<p class="ns-small">' . gn_ui('schluessel') . ' ' . e(implode(' und ', $missing)) . ' brauch' . (count($missing) === 1 ? 't' : 'en') . ' einen kostenlosen API-Schlüssel – unter Einstellungen eintragen.</p>' : '')
+        . '<h4>Privatsphäre</h4><p class="ns-small">' . $T('privacy_hint') . '</p>'
+        . '<div class="nl-row"><a class="btn btn-sm" href="daten18.php">Ein-Klick-Privat</a><button type="button" class="btn btn-sm" data-tabgo="settings">Bilder über deinen Server</button></div></section>';
     // Quellen (S-Kacheln)
     foreach ($providers as $id => $p) {
         [$bt, $bk] = nsfw_start_badge($id);
         $desc = isset(NSFW_START_KEYS['source_' . $id]) ? $T('source_' . $id) : e($p['hint']);
         $h .= '<article class="panel sz-s nl-src" aria-labelledby="nls-' . e($id) . '"><h3 id="nls-' . e($id) . '"><span aria-hidden="true">' . e($p['icon']) . '</span> ' . e($p['name']) . '</h3>'
-            . '<p class="nl-badges"><span class="nl-badge ' . $bk . '">' . e($bt) . '</span>' . (!empty($p['needs_key']) ? '<span class="nl-badge key">🔑 Schlüssel nötig</span>' : '') . '</p>'
+            . '<p class="nl-badges"><span class="nl-badge ' . $bk . '">' . e($bt) . '</span>' . (!empty($p['needs_key']) ? '<span class="nl-badge key">Schlüssel nötig</span>' : '') . '</p>'
             . '<p class="ns-small">' . $desc . '</p>'
             . '<button type="button" class="btn btn-sm" data-open="' . e($id) . '" aria-label="' . e($p['name']) . ' in der Suche öffnen">Öffnen</button></article>';
     }
     // Sicherheit (XL)
-    $h .= '<footer class="panel sz-xl nl-safe" aria-label="Sicherheit"><p>🛡 ' . $T('safety_footer') . '</p>'
-        . '<p class="ns-small"><kbd>⇧</kbd> + <kbd>P</kbd> = sofort weg · <a href="regeln18.php">⚠ Melden &amp; Hilfe (Regeln 18+)</a> · <a href="daten18.php">🕶 Ein-Klick-Privat</a></p></footer>';
+    $h .= '<footer class="panel sz-xl nl-safe" aria-label="Sicherheit"><p>' . gn_ui('schild') . ' ' . $T('safety_footer') . '</p>'
+        . '<p class="ns-small"><kbd>⇧</kbd> + <kbd>P</kbd> = sofort weg · <a href="regeln18.php">' . gn_ui('warnung') . ' Melden &amp; Hilfe (Regeln 18+)</a> · <a href="daten18.php">Ein-Klick-Privat</a></p></footer>';
     $h .= '</div>';
     return $h;
 }
@@ -299,14 +299,14 @@ function nsfw_start_editor_html(): string {
         }
         $rows .= '</div>';
     }
-    return '<section class="panel sz-xl nl-editor" id="nlEditor" hidden aria-labelledby="nlEd"><h3 id="nlEd">✎ Texte der Startansicht (nur du)</h3>'
+    return '<section class="panel sz-xl nl-editor" id="nlEditor" hidden aria-labelledby="nlEd"><h3 id="nlEd">Texte der Startansicht (nur du)</h3>'
         . '<p class="ns-small">Nur reiner Text – HTML wird entfernt. Leeres Feld = Platzhalter. Der Kernsatz bei safety_footer und panic_notice wird immer angehängt.</p>'
         . '<label class="field" for="nlJson">JSON einfügen (de/en)</label>'
         . '<textarea id="nlJson" rows="6" spellcheck="false" placeholder="{&quot;de&quot;: {&quot;hero_title&quot;: &quot;…&quot;}, &quot;en&quot;: {&quot;hero_title&quot;: &quot;…&quot;}}"></textarea>'
-        . '<div class="nl-row"><button type="button" class="btn btn-sm" id="nlPreview">👁 Vorschau</button><button type="button" class="btn btn-sm btn-gold" id="nlSaveJson">JSON speichern</button><span class="ns-small" id="nlEdMsg" role="status" aria-live="polite"></span></div>'
-        . '<details class="nl-fields"><summary>🤖 Auftrag für Grok (DE + EN) – kopieren, Antwort oben einfügen</summary><textarea readonly rows="10" class="nl-prompt" aria-label="Auftrag für den Textgenerator">' . e(nsfw_start_prompt()) . '</textarea></details>'
+        . '<div class="nl-row"><button type="button" class="btn btn-sm" id="nlPreview">Vorschau</button><button type="button" class="btn btn-sm btn-gold" id="nlSaveJson">JSON speichern</button><span class="ns-small" id="nlEdMsg" role="status" aria-live="polite"></span></div>'
+        . '<details class="nl-fields"><summary>Auftrag für Grok (DE + EN) – kopieren, Antwort oben einfügen</summary><textarea readonly rows="10" class="nl-prompt" aria-label="Auftrag für den Textgenerator">' . e(nsfw_start_prompt()) . '</textarea></details>'
         . '<details class="nl-fields"><summary>Einzelne Felder bearbeiten</summary><div class="nl-erows">' . $rows . '</div>'
-        . '<div class="nl-row"><button type="button" class="btn btn-sm" id="nlPreviewF">👁 Vorschau</button><button type="button" class="btn btn-sm btn-gold" id="nlSaveF">Felder speichern</button></div></details></section>';
+        . '<div class="nl-row"><button type="button" class="btn btn-sm" id="nlPreviewF">Vorschau</button><button type="button" class="btn btn-sm btn-gold" id="nlSaveF">Felder speichern</button></div></details></section>';
 }
 
 /** Seite bei Panik: nur „18+ ist gerade aus (Panik)“ + Text (beide Sprachen) – keine Quelle, kein Bild, keine Liste */

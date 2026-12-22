@@ -136,8 +136,8 @@ function tpl_table_live(array $c): string {
 function tpl_table_render(array $c, array $page, bool $can_edit): void {
     $cols = $c['cols'] ?? [];
     $rows = $c['rows'] ?? [];
-    $extra = '<a class="btn" href="page.php?p=' . e(rawurlencode($page['slug'])) . '&amp;export=csv" title="Für Excel / LibreOffice">⬇ CSV</a>';
-    if ($can_edit) $extra .= '<button type="button" class="btn" data-open="colsModal">⚙ Spalten</button>'
+    $extra = '<a class="btn" href="page.php?p=' . e(rawurlencode($page['slug'])) . '&amp;export=csv" title="Für Excel / LibreOffice">CSV</a>';
+    if ($can_edit) $extra .= '<button type="button" class="btn" data-open="colsModal">Spalten</button>'
                            . '<button type="button" class="btn btn-gold" data-open="rowModal" data-title="Neue Zeile" data-fill="' . tpl_fill(['id' => '']) . '">＋ Zeile</button>';
     tpl_filter_bar('#dt tbody tr', 'Tabelle durchsuchen …', [], $extra); ?>
     <div class="panel dt-wrap">
@@ -164,7 +164,7 @@ function tpl_table_render(array $c, array $page, bool $can_edit): void {
                         <?php endforeach; ?>
                         <?php if ($can_edit): ?>
                             <td class="dt-acts"><span class="acts">
-                                <button type="button" class="ic" title="Bearbeiten" aria-label="Bearbeiten" data-open="rowModal" data-title="Zeile bearbeiten" data-fill="<?php echo tpl_fill($fill); ?>">✎</button>
+                                <button type="button" class="ic" title="Bearbeiten" aria-label="Bearbeiten" data-open="rowModal" data-title="Zeile bearbeiten" data-fill="<?php echo tpl_fill($fill); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                                 <?php if ($ri > 0) echo tpl_button('row_move', ['id' => $r['id'], 'dir' => -1], '↑', 'Nach oben');
                                       if ($ri < count($rows) - 1) echo tpl_button('row_move', ['id' => $r['id'], 'dir' => 1], '↓', 'Nach unten');
                                       echo tpl_button('row_dup', ['id' => $r['id']], '⧉', 'Kopieren');
@@ -238,7 +238,7 @@ function tpl_table_render(array $c, array $page, bool $can_edit): void {
                 </div>
             <?php endforeach; ?>
         </div>
-        <?php if (!$cols): ?><p class="muted">Bitte zuerst unter „⚙ Spalten“ Spalten anlegen.</p><?php endif; ?>
+        <?php if (!$cols): ?><p class="muted">Bitte zuerst unter „Spalten“ Spalten anlegen.</p><?php endif; ?>
     <?php tpl_modal_close(); ?>
 
     <div class="pm" id="colsModal" role="dialog" aria-modal="true" aria-labelledby="colsModalT" hidden>
@@ -251,7 +251,7 @@ function tpl_table_render(array $c, array $page, bool $can_edit): void {
                         <input type="hidden" name="action" value="col_save"><input type="hidden" name="id" value="<?php echo e($col['id']); ?>">
                         <input type="text" name="name" value="<?php echo e($col['name']); ?>" maxlength="60" required aria-label="Spaltenname">
                         <select name="type" aria-label="Typ"><?php foreach (TPL_TABLE_TYPES as $tk => $tn): ?><option value="<?php echo $tk; ?>" <?php echo $tk === $col['type'] ? 'selected' : ''; ?>><?php echo e($tn); ?></option><?php endforeach; ?></select>
-                        <button class="ic" title="Speichern" aria-label="Speichern">💾</button>
+                        <button class="ic" title="Speichern" aria-label="Speichern"><?= gn_ui('speichern') ?></button>
                     </form>
                     <?php if ($k > 0) echo tpl_button('col_move', ['id' => $col['id'], 'dir' => -1], '←', 'Nach links');
                           if ($k < count($cols) - 1) echo tpl_button('col_move', ['id' => $col['id'], 'dir' => 1], '→', 'Nach rechts');

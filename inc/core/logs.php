@@ -384,7 +384,7 @@ function log_discord_save(array $in, ?array $who = null): array {
     if ($c['nsfw_channel'] !== '' && $c['nsfw_channel'] !== log_discord_conf()['nsfw_channel']) {
         require_once APP_ROOT . '/inc/modules/age18acc.php';
         if (!$who) throw new InvalidArgumentException('Den 18+-Kanal ändert nur ein angemeldetes Konto.');
-        try { adult_stepup_require($who, [], 'den 🔞 18+-Log-Kanal'); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }
+        try { adult_stepup_require($who, [], 'den 18+-Log-Kanal'); } catch (Acc18Error $e) { throw new InvalidArgumentException($e->getMessage()); }
         $L = log_discord_channels();
         if (!$L['ok']) throw new InvalidArgumentException('Der 18+-Kanal kann gerade nicht geprüft werden (Bot nicht erreichbar) – bitte später nochmal versuchen.');
         $okNsfw = false;
@@ -434,7 +434,7 @@ function log_queue(string $stream, int $id, array $r): void {
  * Antworten auf Anträge, Vorlagen-Meldungen mit Melder-ID, über audit() als 18+ erkannte Einträge, künftige Aufrufer …) gehen ohne „detail“
  * hinaus – fail closed: Neues kommt erst nach Prüfung auf diese Liste.
  */
-const LOG_NSFW_DETAIL_OK = ['Ghost18: ', '18+-Auszeit: ', 'Telegram 18+: ', 'Regeln 18+: ', '🔞 GhostStrip Chat: ', 'GhostBot Telegram: '];
+const LOG_NSFW_DETAIL_OK = ['Ghost18: ', '18+-Auszeit: ', 'Telegram 18+: ', 'Regeln 18+: ', '18+ GhostStrip Chat: ', '🔞 GhostStrip Chat: ', 'GhostBot Telegram: '];
 function log_nsfw_detail_ok(string $action): bool {
     foreach (LOG_NSFW_DETAIL_OK as $p) if (strncmp($action, $p, strlen($p)) === 0) return true;
     return false;

@@ -10,7 +10,7 @@ $mpList = mp_pw_list($uid);
 $mpDate = fn($t) => $t ? date('d.m.Y H:i', (int)$t) : '';
 $mpSvc = ['imap' => 'IMAP', 'pop3' => 'POP3', 'smtp' => 'SMTP', 'sieve' => 'Filter'];
 ?>
-<section class="pf-card sz-m" aria-labelledby="pf-mp-h"><h2 id="pf-mp-h">📱 Mail-Programm einrichten</h2>
+<section class="pf-card sz-m" aria-labelledby="pf-mp-h"><h2 id="pf-mp-h">Mail-Programm einrichten</h2>
     <p class="pf-muted">Lies und schreibe deine Mails auch in Thunderbird, Outlook oder der Mail-App auf dem Handy. Viele Programme finden die Angaben von selbst, wenn du deine Adresse eingibst.</p>
     <dl class="pf-mp-dl">
         <dt>Benutzername</dt><dd><code data-no-i18n><?php echo e($mpc['address']); ?></code> <button type="button" class="btn btn-sm" data-pf-copy="<?php echo e($mpc['address']); ?>" aria-label="Adresse kopieren">⧉</button></dd>
@@ -22,12 +22,12 @@ $mpSvc = ['imap' => 'IMAP', 'pop3' => 'POP3', 'smtp' => 'SMTP', 'sieve' => 'Filt
     </dl>
     <?php if (!$mpc['can_send']): ?><p class="pf-muted pf-deny">Senden über ein Mail-Programm geht erst, wenn du auch im Postfach schreiben darfst (Recht „mail.send“). Lesen geht sofort.</p><?php endif; ?>
     <div class="pf-acts">
-        <?php if ($mpc['webmail'] !== ''): ?><a class="btn btn-sm" href="<?php echo e($mpc['webmail']); ?>" target="_blank" rel="noopener">🌐 Webmail öffnen</a><?php endif; ?>
-        <a class="btn btn-sm" href="mailconfig.php?t=apple">🍎 Profil für iPhone, iPad und Mac</a>
+        <?php if ($mpc['webmail'] !== ''): ?><a class="btn btn-sm" href="<?php echo e($mpc['webmail']); ?>" target="_blank" rel="noopener">Webmail öffnen</a><?php endif; ?>
+        <a class="btn btn-sm" href="mailconfig.php?t=apple">Profil für iPhone, iPad und Mac</a>
     </div>
     <p class="pf-muted" style="margin:10px 0 0">Das Apple-Profil enthält nur Server und Adresse, kein Passwort. Das App-Passwort gibst du danach am Gerät ein.</p>
 </section>
-<section class="pf-card sz-m" aria-labelledby="pf-mpw-h"><h2 id="pf-mpw-h">🔑 App-Passwörter</h2>
+<section class="pf-card sz-m" aria-labelledby="pf-mpw-h"><h2 id="pf-mpw-h">App-Passwörter</h2>
     <?php if (is_string($appPw ?? null) && $appPw !== ''): ?>
     <div class="pf-mp-pw" role="status">
         <p style="margin:0 0 8px"><b>Dein neues App-Passwort</b></p>
@@ -41,14 +41,14 @@ $mpSvc = ['imap' => 'IMAP', 'pop3' => 'POP3', 'smtp' => 'SMTP', 'sieve' => 'Filt
     <?php foreach ($mpList as $r): ?>
         <li><span><b data-no-i18n><?php echo e((string)$r['name']); ?></b> <span class="pf-muted" data-no-i18n><?php echo e((string)$r['selector']); ?>…</span><br>
             <span class="pf-muted"><span>erstellt</span> <span data-no-i18n><?php echo e($mpDate($r['created'])); ?></span> · <?php if ($r['last_used']): ?><span>zuletzt benutzt</span> <span data-no-i18n><?php echo e($mpDate($r['last_used']) . ' (' . ($mpSvc[(string)$r['last_service']] ?? '?') . ((string)$r['last_ip'] !== '' ? ', ' . $r['last_ip'] : '') . ')'); ?></span><?php else: ?><span>noch nie benutzt</span><?php endif; ?></span></span>
-            <form method="POST" action="postfach.php"><input type="hidden" name="action" value="apppw_revoke"><input type="hidden" name="id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-sm btn-danger" aria-label="App-Passwort widerrufen: <?php echo e((string)$r['name']); ?>">🗑 Widerrufen</button></form></li>
+            <form method="POST" action="postfach.php"><input type="hidden" name="action" value="apppw_revoke"><input type="hidden" name="id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-sm btn-danger" aria-label="App-Passwort widerrufen: <?php echo e((string)$r['name']); ?>">Widerrufen</button></form></li>
     <?php endforeach; ?>
     </ul>
     <?php else: ?><p class="pf-muted">Noch kein App-Passwort.</p><?php endif; ?>
     <?php if (count($mpList) < MP_MAX_APP_PW): ?>
     <form method="POST" action="postfach.php" class="pf-form"><input type="hidden" name="action" value="apppw_create">
         <label>Name (z. B. „Handy“ oder „Thunderbird“)<input name="name" maxlength="40" autocomplete="off"></label>
-        <div class="pf-acts" style="margin:0"><button class="btn btn-gold">🔑 App-Passwort erstellen</button></div>
+        <div class="pf-acts" style="margin:0"><button class="btn btn-gold">App-Passwort erstellen</button></div>
     </form>
     <?php else: ?><p class="pf-muted">Höchstens <?php echo MP_MAX_APP_PW; ?> App-Passwörter – bitte erst eines widerrufen.</p><?php endif; ?>
 </section>

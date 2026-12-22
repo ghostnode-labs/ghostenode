@@ -670,7 +670,7 @@ function nl_transfer_start(int $uid, string $kid, string $to, string $actor): ar
     nl_log($actor, 'Übertragung angefragt', (string)$r['id'], (string)$r['uid'], 'an GhostID #' . $toUid);
     audit('Nexus-Lizenz: Übertragung angefragt', (string)$r['id'] . ' → Konto #' . $toUid, 'security');
     nl_notify($toUid, 'Lizenz-Übertragung wartet auf dich', "Jemand möchte dir einen VRC-Nexus-Freischalt-Schlüssel (" . implode(', ', array_map(fn($t) => NL_TAGS[$t][1], nl_tag_list((string)$r['roles'])))
-        . ") übertragen.\n\nAnnehmen oder ablehnen: Mein Bereich → 🔑 Lizenzen (me.php?tab=lic). Die Anfrage gilt " . NL_XFER_DAYS . " Tage.");
+        . ") übertragen.\n\nAnnehmen oder ablehnen: Mein Bereich → Lizenzen (me.php?tab=lic). Die Anfrage gilt " . NL_XFER_DAYS . " Tage.");
     return ['id' => $tid, 'to' => (string)$u['username']];
 }
 /** Übertragung beantworten: accept/decline (Empfänger) oder cancel (Absender) */
@@ -786,7 +786,7 @@ function nl_remind_cron(int $max = 50, ?callable $send = null): int {
         $left = max(1, (int)ceil(((int)$r['exp'] - $now) / 86400));
         $tags = implode(', ', array_map(fn($t) => NL_TAGS[$t][1], nl_tag_list((string)$r['roles']))) ?: 'ohne Tags';
         $subj = 'Dein VRC-Nexus-Schlüssel läuft in ' . $left . ($left === 1 ? ' Tag' : ' Tagen') . ' ab';
-        $text = 'Dein Freischalt-Schlüssel ' . $r['id'] . ' (' . $tags . ') ist noch bis ' . date('d.m.Y', (int)$r['exp']) . " gültig.\n\nÜbersicht und Geräte: Mein Bereich → 🔑 Lizenzen (me.php?tab=lic). Die Erinnerung stellst du dort ein.";
+        $text = 'Dein Freischalt-Schlüssel ' . $r['id'] . ' (' . $tags . ') ist noch bis ' . date('d.m.Y', (int)$r['exp']) . " gültig.\n\nÜbersicht und Geräte: Mein Bereich → Lizenzen (me.php?tab=lic). Die Erinnerung stellst du dort ein.";
         $ok = $send ? (bool)$send($uid, $subj, $text) : nl_notify($uid, $subj, $text);
         if (!$ok) continue;   // nächster Lauf versucht es erneut
         $add->execute([(string)$r['id'], $uid, (int)$r['exp'], $now]);

@@ -33,7 +33,7 @@ $rc = $pr && preg_match('/^#[0-9a-f]{6}$/i', $pr['role_color']) ? $pr['role_colo
 <title><?php echo e($name); ?> · GhostNode</title>
 <meta name="robots" content="<?php echo $index ? 'index, follow' : 'noindex, nofollow'; ?>">
 <?php if ($pr): ?><link rel="canonical" href="<?php echo e(me_profile_url($pr['slug'])); ?>"><?php if ($index && $pr['bio'] !== ''): ?><meta name="description" content="<?php echo e(mb_substr((string)preg_replace('/\s+/u', ' ', $pr['bio']), 0, 160)); ?>"><?php endif; endif; ?>
-<?php echo emoji_favicon('👤'); ?>
+<?php echo emoji_favicon('profilkarte'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.up{padding:0;display:block}
@@ -63,7 +63,7 @@ body.up{padding:0;display:block}
 <main class="wrapper up-wrap" id="main">
 <div class="up-grid nx-masonry">
 <?php if (!$pr): ?>
-<section class="up-card sz-xl"><h1>🔍 Profil nicht gefunden</h1><p class="muted">Diese Adresse gibt es nicht oder das Profil ist nicht öffentlich.</p></section>
+<section class="up-card sz-xl"><h1>Profil nicht gefunden</h1><p class="muted">Diese Adresse gibt es nicht oder das Profil ist nicht öffentlich.</p></section>
 <?php else: ?>
 <?php
 // 9.3: Karten nach der Anordnung der Person (eigene oder Standard); Karten ohne Inhalt bzw. Freigabe fehlen immer
@@ -87,20 +87,20 @@ $head = (isset($_GET['gemeldet']) ? '<p class="muted" role="status">✓ Danke f�
     . ($pr['since'] !== '' ? '<div class="muted">Mitglied seit <span data-no-i18n>' . e(date('m/Y', strtotime($pr['since']) ?: time())) . '</span></div>' : '') . $avRep . '</div></div>';
 $html = ['head' => $head];
 if ($pr['bio'] !== '') $html['bio'] = '<h2>Über mich</h2><p class="up-bio user-content">' . e($pr['bio']) . '</p>';
-if ($pr['links']) { $h = ''; foreach ($pr['links'] as $l) $h .= '<a href="' . e($l) . '" target="_blank" rel="noopener noreferrer nofollow ugc">🔗 ' . e((string)preg_replace('#^https://#', '', $l)) . '</a>'; $html['links'] = '<h2>Links</h2><div class="up-links user-content">' . $h . '</div>'; }
+if ($pr['links']) { $h = ''; foreach ($pr['links'] as $l) $h .= '<a href="' . e($l) . '" target="_blank" rel="noopener noreferrer nofollow ugc">' . e((string)preg_replace('#^https://#', '', $l)) . '</a>'; $html['links'] = '<h2>Links</h2><div class="up-links user-content">' . $h . '</div>'; }
 if ($pr['vrc_name'] !== '' || $pr['vrc_url'] !== '') $html['vrchat'] = '<h2>VRChat</h2>' . ($pr['vrc_name'] !== '' ? '<p style="margin:0 0 6px" data-no-i18n>' . e($pr['vrc_name']) . '</p>' : '')
     . ($pr['vrc_url'] !== '' ? '<a class="btn btn-sm" href="' . e($pr['vrc_url']) . '" target="_blank" rel="noopener noreferrer nofollow">Profil auf VRChat öffnen ↗</a>' : '');
 if ($pr['online'] !== null) $html['status'] = '<h2>Status</h2><p style="margin:0"><span class="up-dot' . ($pr['online'] ? ' on' : '') . '" aria-hidden="true"></span>' . ($pr['online'] ? 'Gerade in VRChat' : 'Gerade nicht in VRChat') . '</p>';
-if ($pr['projects']) { $h = ''; foreach ($pr['projects'] as $x) $h .= '<a href="collab.php?id=' . (int)$x['id'] . '" data-no-i18n>🤝 ' . e($x['title']) . '</a>'; $html['projects'] = '<h2>Kollab-Gesuche</h2><div class="up-links">' . $h . '</div>'; }
+if ($pr['projects']) { $h = ''; foreach ($pr['projects'] as $x) $h .= '<a href="collab.php?id=' . (int)$x['id'] . '" data-no-i18n>' . e($x['title']) . '</a>'; $html['projects'] = '<h2>Kollab-Gesuche</h2><div class="up-links">' . $h . '</div>'; }
 // 9.3: öffentliche Creator-Seite unter derselben Adresse (nur wenn sie veröffentlicht ist)
 try { require_once __DIR__ . '/inc/modules/creator.php'; $crp = cr_on() ? cr_public($pr['slug'], null) : null; } catch (Throwable $e) { $crp = null; }
-if ($crp) $html['creator'] = '<h2>🎨 Creator</h2><p style="margin:0 0 8px">' . ($crp['page']['comm_status'] === 'open' ? 'Nimmt gerade Aufträge an.' : 'Portfolio, Shops und Warteliste.') . '</p><a class="btn btn-sm" href="' . e(cr_url($crp['slug'])) . '">Creator-Seite öffnen</a>';
+if ($crp) $html['creator'] = '<h2>Creator</h2><p style="margin:0 0 8px">' . ($crp['page']['comm_status'] === 'open' ? 'Nimmt gerade Aufträge an.' : 'Portfolio, Shops und Warteliste.') . '</p><a class="btn btn-sm" href="' . e(cr_url($crp['slug'])) . '">Creator-Seite öffnen</a>';
 // PN über Signal / GhostChat: nur für angemeldete Mitglieder, nur wenn die Person es freigegeben hat (inc/modules/signalpn.php)
 if ($puid > 0) {
     $sgc = sg_card($puid, $viewer);
     if ($viewer && in_array('automod.review', (array)($viewer['permissions'] ?? []), true)) {
         if (!empty(me_get($puid)['d']['signal']))
-            $sgc .= '<details class="up-rep"><summary>🛡 Signal-Eintrag leeren (Moderation)</summary><form method="POST" action="u.php?do=signal_clear"><input type="hidden" name="u" value="' . $puid . '">'
+            $sgc .= '<details class="up-rep"><summary>Signal-Eintrag leeren (Moderation)</summary><form method="POST" action="u.php?do=signal_clear"><input type="hidden" name="u" value="' . $puid . '">'
                 . '<input type="text" name="reason" maxlength="200" placeholder="Grund" aria-label="Grund" required><button class="btn btn-sm">Leeren</button></form></details>';
     }
     if ($sgMsg !== '') $sgc .= '<p class="muted" role="status">' . e($sgMsg) . '</p>';

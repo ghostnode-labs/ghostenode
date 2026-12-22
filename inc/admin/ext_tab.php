@@ -21,7 +21,7 @@ function ext_admin_card(string $id): string {
     [$icon, $name] = EXT_MODULES[$id];
     $st = ext_state($id);
     $h = '<style>.sv-ok{color:var(--accent-green,#51e57e)}.sv-bad{color:#ff5c5c}.sv-warn{color:var(--accent-gold)}</style>'   // wie im Bereich „🖥 Server“ (Warm-Theme überschreibt)
-       . '<div class="panel sz-m"><div class="panel-title"><span>// ' . e($icon . ' ' . $name) . '</span>';
+       . '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_sym((string)$icon) . ' ' . e($name) . '</span>';
     if ($st['state'] === 'missing') {
         return $h . '<span class="sv-bad">● nicht installiert</span></div><p>Modul nicht installiert.</p>'
             . '<p class="muted small">Das Modul liegt in einem eigenen, privaten Repository. Einrichten auf dem Server (als root): <code>ghostnode instagram schluessel</code> '
@@ -39,9 +39,9 @@ function admin_ext_view(string $tab): void {
     $card = ext_admin_card($tab);
     if ($card !== '') { echo '<div class="grid2">' . $card . '</div>'; return; }
     $st = ext_state($tab);
-    if (!empty($st['writable'])) echo '<div class="flash warn" role="status">⚠ Die Moduldateien sind für den Webserver beschreibbar – auf dem Server mit <code>ghostnode instagram update</code> root-eigen einspielen.</div>';
+    if (!empty($st['writable'])) echo '<div class="flash warn" role="status">Die Moduldateien sind für den Webserver beschreibbar – auf dem Server mit <code>ghostnode instagram update</code> root-eigen einspielen.</div>';
     if ($d = ext_dashboard($tab))   // 9.8: eigene Seite des Moduls (z. B. Social-Bot-Dashboard) – gleiche Rechte, alle Einstellungen an einer Stelle
-        echo '<div class="flash ok" role="note">🧭 Alle Einstellungen, Kalender, Statistik und Protokoll gibt es jetzt auf einer eigenen Seite: <a href="' . e($d['page']) . '"><b>' . e($d['title']) . ' öffnen →</b></a></div>';
+        echo '<div class="flash ok" role="note">Alle Einstellungen, Kalender, Statistik und Protokoll gibt es jetzt auf einer eigenen Seite: <a href="' . e($d['page']) . '"><b>' . e($d['title']) . ' öffnen →</b></a></div>';
     $fn = ext_info($tab)['admin_view'] ?? null;
     if (is_string($fn) && function_exists($fn)) $fn(current_user());
 }

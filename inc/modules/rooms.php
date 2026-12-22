@@ -28,7 +28,7 @@ const RM_P = ['view' => 1, 'send' => 2, 'links' => 4, 'mention_all' => 8, 'manag
     'manage_channels' => 512, 'manage_roles' => 1024, 'manage_server' => 2048, 'audit' => 4096, 'encrypted' => 8192, 'react' => 16384, 'admin' => 32768];
 const RM_P_LABEL = ['view' => 'Kanal sehen', 'send' => 'Nachrichten senden', 'links' => 'Links und Bilder', 'mention_all' => '@alle und Rollen erwähnen', 'manage_messages' => 'Nachrichten verwalten',
     'pin' => 'Anheften', 'timeout' => 'Auszeit geben', 'kick' => 'Mitglieder entfernen', 'ban' => 'Mitglieder sperren', 'manage_channels' => 'Kanäle verwalten', 'manage_roles' => 'Rollen verwalten (unter der eigenen)',
-    'manage_server' => 'Server verwalten', 'audit' => 'Protokoll sehen', 'encrypted' => '🔒 verschlüsselte Kanäle nutzen', 'react' => 'Reagieren', 'admin' => 'Administrator (alle Rechte)'];
+    'manage_server' => 'Server verwalten', 'audit' => 'Protokoll sehen', 'encrypted' => 'verschlüsselte Kanäle nutzen', 'react' => 'Reagieren', 'admin' => 'Administrator (alle Rechte)'];
 const RM_ALL = 65535;
 const RM_EVERYONE = 1 | 2 | 4 | 8192 | 16384;   // sehen, senden, Links, 🔒, reagieren
 const RM_MOD_SET = 16 | 32 | 64 | 128 | 256 | 4096;
@@ -890,7 +890,7 @@ function rm_enc_remove(array $r, array $e, string $actor): void {
     $id = (int)$e['id'];
     rm_db()->prepare("UPDATE comm_room_enc SET status = 'deleted', env = '' WHERE id = ?")->execute([$id]);
     rm_db()->prepare('DELETE FROM comm_pins WHERE room_id = ? AND ref = ?')->execute([$r['id'], 'e' . $id]);
-    if ($e['author'] !== $actor) rm_audit($r['server'], $actor, '🔒 Nachricht gelöscht in ' . $r['name'], $e['author'], '#' . $id);
+    if ($e['author'] !== $actor) rm_audit($r['server'], $actor, 'Nachricht gelöscht in ' . $r['name'], $e['author'], '#' . $id);
     rm_live($r, 'del', $id);
 }
 /** Entfernen durch das Team der Webseite (Zentrale) → false = war schon weg */
@@ -1027,7 +1027,7 @@ function rm_export_vrc(string $vrc): array {
     $sn = $db->prepare('SELECT server_id, mute_until, banned, note, at FROM comm_srv_sanctions WHERE vrc_id = ?'); $sn->execute([$vrc]);
     $ro = $db->prepare('SELECT r.server_id, r.name FROM comm_role_members m JOIN comm_roles r ON r.id = m.role_id WHERE m.vrc_id = ?'); $ro->execute([$vrc]);
     return ['messages' => $msgs, 'encrypted_messages' => $enc, 'encrypted_reports' => er_export('comm_room_enc_reports', $vrc), 'roles' => $ro->fetchAll(PDO::FETCH_ASSOC), 'sanctions' => $sn->fetchAll(PDO::FETCH_ASSOC),
-        'note' => '🌐-Kanäle sind Community-Chat (nicht Ende-zu-Ende-verschlüsselt). Von 🔒-Kanälen speichert die Webseite nur Chiffretext und Metadaten – den Inhalt kennt nur deine App.'];
+        'note' => 'Offene Kanäle sind Community-Chat (nicht Ende-zu-Ende-verschlüsselt). Von verschlüsselten Kanälen speichert die Webseite nur Chiffretext und Metadaten – den Inhalt kennt nur deine App.'];
 }
 function rm_count_vrc(string $vrc): int {
     $st = rm_db()->prepare("SELECT (SELECT COUNT(*) FROM comm_posts WHERE author = ? AND rating = 'sfw' AND status <> 'deleted') + (SELECT COUNT(*) FROM comm_room_enc WHERE author = ? AND status = 'visible')"); $st->execute([strtolower($vrc), strtolower($vrc)]);

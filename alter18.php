@@ -91,27 +91,27 @@ $video = $vcOn || $preview;
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>18+ verifizieren · GhostNode</title>
 <meta name="robots" content="noindex, nofollow">
-<?php echo emoji_favicon('🪪'); ?>
+<?php echo emoji_favicon('ausweis'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/alter18.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/alter18.css'); ?>">
 <script src="assets/js/alter18.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/alter18.js'); ?>" defer></script>
 </head><body class="a18">
 <main class="wrapper a18-wrap" id="main">
 <div class="a18-grid nx-masonry">
-<?php if ($preview): ?><div class="a18-card sz-xl a18-msg a18-pv" role="status"><b>👁 Vorschau</b> – so sieht die Seite für Personen aus. Hochladen und Video-Senden sind abgeschaltet, nichts wird gespeichert oder gezählt.
+<?php if ($preview): ?><div class="a18-card sz-xl a18-msg a18-pv" role="status"><b>Vorschau</b> – so sieht die Seite für Personen aus. Hochladen und Video-Senden sind abgeschaltet, nichts wird gespeichert oder gezählt.
     <span class="a18-pvnav">Ansicht: <?php foreach (['1' => 'Formular', 'vrchat' => 'ohne VRChat', 'zu' => 'Weg geschlossen'] as $k => $l): ?><a href="alter18.php?vorschau=<?php echo $k; ?>"<?php echo $k === $pv ? ' aria-current="page"' : ''; ?>><?php echo $h($l); ?></a> <?php endforeach; ?>· <a href="admin.php?tab=idcheck">← Zentrale</a></span></div><?php endif; ?>
 <?php if ($msg): ?><div class="a18-card sz-xl a18-msg<?php echo $msg[0] === 'err' ? ' err' : ''; ?>" role="<?php echo $msg[0] === 'err' ? 'alert' : 'status'; ?>"><?php echo $msg[0] === 'err' ? '⚠ ' : '✓ '; ?><?php echo $h($msg[1]); ?></div><?php endif; ?>
 
 <section class="a18-card sz-xl a18-hero">
-    <h1>🪪 18+ verifizieren</h1>
+    <h1><?php echo gn_img('ausweis', 32, '', 'gn-pi-h1', false); ?> 18+ verifizieren</h1>
     <p>Ausweis-Prüfung mit kurzem Video durch die Besitzerin oder einen RootAdmin von GhostNode – ein <b>freiwilliger Rückfall-Weg</b>, falls die Bestätigung über VRChat bei dir nicht klappt.</p>
     <p class="a18-state">
     <?php if ($preview): ?><span class="a18-muted">Vorschau – hier steht sonst der Stand der eigenen Anfrage.</span>
-    <?php elseif (!empty($st['verified'])): ?><span class="a18-ok">✔ Du bist Verified 18+ – gültig bis <?php echo $h(date('d.m.Y', (int)$st['until'])); ?>.</span>
-    <?php elseif ($open): ?><span class="a18-wait">⏳ Deine Anfrage<?php echo ($ov = vc_for_request((int)$open['id'])) && (string)$ov['file'] !== '' ? ' (mit Video)' : ''; ?> vom <?php echo $h(date('d.m.Y H:i', (int)$open['created'])); ?> wartet auf die Prüfung. Spätestens am <?php echo $h(date('d.m.Y', (int)$open['created'] + IDC_KEEP_DAYS * 86400)); ?> wird die Kopie gelöscht.</span>
-    <?php elseif ($last && $last['status'] === 'rejected'): ?><span class="a18-bad">✖ Zuletzt nicht bestätigt (<?php echo $h(date('d.m.Y', (int)$last['decided_at'])); ?>): <?php echo $h($last['reason']); ?> – die Kopie ist gelöscht.</span>
-    <?php elseif ($last && $last['status'] === 'expired'): ?><span class="a18-bad">⌛ Deine letzte Anfrage wurde nach <?php echo IDC_KEEP_DAYS; ?> Tagen ohne Entscheidung gelöscht.</span>
-    <?php elseif ($last && $last['status'] === 'approved' && (int)$last['valid_until'] === 0): ?><span class="a18-wait">⏳ Geprüft – Verified 18+ wird eingetragen, sobald die Besitzerin es auf ihrem Gerät bestätigt hat.</span>
+    <?php elseif (!empty($st['verified'])): ?><span class="a18-ok">Du bist Verified 18+ – gültig bis <?php echo $h(date('d.m.Y', (int)$st['until'])); ?>.</span>
+    <?php elseif ($open): ?><span class="a18-wait">Deine Anfrage<?php echo ($ov = vc_for_request((int)$open['id'])) && (string)$ov['file'] !== '' ? ' (mit Video)' : ''; ?> vom <?php echo $h(date('d.m.Y H:i', (int)$open['created'])); ?> wartet auf die Prüfung. Spätestens am <?php echo $h(date('d.m.Y', (int)$open['created'] + IDC_KEEP_DAYS * 86400)); ?> wird die Kopie gelöscht.</span>
+    <?php elseif ($last && $last['status'] === 'rejected'): ?><span class="a18-bad">Zuletzt nicht bestätigt (<?php echo $h(date('d.m.Y', (int)$last['decided_at'])); ?>): <?php echo $h($last['reason']); ?> – die Kopie ist gelöscht.</span>
+    <?php elseif ($last && $last['status'] === 'expired'): ?><span class="a18-bad">Deine letzte Anfrage wurde nach <?php echo IDC_KEEP_DAYS; ?> Tagen ohne Entscheidung gelöscht.</span>
+    <?php elseif ($last && $last['status'] === 'approved' && (int)$last['valid_until'] === 0): ?><span class="a18-wait">Geprüft – Verified 18+ wird eingetragen, sobald die Besitzerin es auf ihrem Gerät bestätigt hat.</span>
     <?php else: ?><span class="a18-muted">Noch nicht bestätigt.</span><?php endif; ?>
     </p>
 </section>
@@ -180,13 +180,13 @@ $info = []; ?>
 <?php elseif ($mode === 'state'): ?>
 <section class="a18-card a18-main" id="a18-main">
     <h2>Dein Stand</h2>
-    <?php if (!empty($st['verified'])): ?><p class="a18-ok">✔ Du bist schon „Verified 18+“ – eine Ausweis-Prüfung ist nicht nötig.</p><p class="a18-act"><a class="btn a18-big" href="me.php?tab=age#age">Zu Mein Bereich → Altersfreigabe</a></p>
-    <?php elseif ($open): ?><p class="a18-wait">⏳ Deine Anfrage wartet auf die persönliche Prüfung durch die Besitzerin oder einen RootAdmin (höchstens <?php echo IDC_KEEP_DAYS; ?> Tage). Du bekommst Bescheid im Postfach.</p>
+    <?php if (!empty($st['verified'])): ?><p class="a18-ok">Du bist schon „Verified 18+“ – eine Ausweis-Prüfung ist nicht nötig.</p><p class="a18-act"><a class="btn a18-big" href="me.php?tab=age#age">Zu Mein Bereich → Altersfreigabe</a></p>
+    <?php elseif ($open): ?><p class="a18-wait">Deine Anfrage wartet auf die persönliche Prüfung durch die Besitzerin oder einen RootAdmin (höchstens <?php echo IDC_KEEP_DAYS; ?> Tage). Du bekommst Bescheid im Postfach.</p>
     <form method="POST" action="alter18.php" data-a18-confirm="Anfrage zurückziehen und Kopie + Video sofort löschen?"><input type="hidden" name="action" value="withdraw"><button class="btn btn-danger">Anfrage zurückziehen &amp; Kopie löschen</button></form>
-    <?php else: ?><p class="a18-bad" role="alert">⚠ <?php echo $h($why); ?></p><p class="a18-act"><a class="btn a18-big" href="me.php?tab=age#age">Zu Mein Bereich → Altersfreigabe</a></p><?php endif; ?>
+    <?php else: ?><p class="a18-bad" role="alert"><?= gn_ui('warnung') ?> <?php echo $h($why); ?></p><p class="a18-act"><a class="btn a18-big" href="me.php?tab=age#age">Zu Mein Bereich → Altersfreigabe</a></p><?php endif; ?>
 </section>
 <?php else: ?>
-<noscript><div class="a18-card a18-msg err" role="alert">⚠ Zum Schwärzen, für das Video und zum Hochladen braucht diese Seite JavaScript – ohne JavaScript wird kein Bild angenommen, damit nie ein ungeschwärztes Original übertragen wird.</div></noscript>
+<noscript><div class="a18-card a18-msg err" role="alert"><?= gn_ui('warnung') ?> Zum Schwärzen, für das Video und zum Hochladen braucht diese Seite JavaScript – ohne JavaScript wird kein Bild angenommen, damit nie ein ungeschwärztes Original übertragen wird.</div></noscript>
 <form class="a18-card a18-tool a18-main" id="a18-form" method="POST" action="alter18.php" enctype="multipart/form-data" hidden data-max="<?php echo IDC_MAX_BYTES; ?>" data-mark="<?php echo $h(IDC_WATERMARK); ?>"<?php echo $preview ? ' data-preview="1"' : ''; ?>>
     <h2>Ausweis-Vorderseite vorbereiten</h2>
     <p class="a18-small">Vier Schritte: Bild wählen, schwärzen, einwilligen, kurzes Video aufnehmen – dann hochladen. <b>Das Video ist Pflicht.</b></p>
@@ -211,8 +211,8 @@ $info = []; ?>
         <p class="a18-small">Gespeichert werden 10–20 Einzelbilder (kein Ton, keine Videodatei), sofort verschlüsselt, gelöscht mit der Kopie: nach der Entscheidung, spätestens nach <?php echo IDC_KEEP_DAYS; ?> Tagen. Möchtest du kein Video: bestätige über VRChat (<a href="me.php?tab=age#age">Mein Bereich → Altersfreigabe</a>). Mehr: <a href="datenschutz.php#ausweis-video">Datenschutz → Video</a></p>
         <label><input type="checkbox" name="vc_consent" value="1" id="a18-vc-consent" required> <span>Ich willige <b>ausdrücklich</b> ein, dass GhostNode die Einzelbilder meines Gesichts und das Foto auf der Kopie <b>automatisch vergleicht</b> (biometrische Daten, Art. 9 Abs. 2 lit. a DSGVO) und das Geburtsdatum ausliest – nur zur Altersprüfung, nur auf dem eigenen Server, ohne Weitergabe. Freiwillig; widerrufen kann ich jederzeit (Anfrage zurückziehen = alles gelöscht).</span></label>
         <div class="a18-bar" role="toolbar" aria-label="Video">
-            <button type="button" class="btn btn-sm" data-vc="start" disabled>📷 Kamera starten</button>
-            <button type="button" class="btn btn-sm" data-vc="rec" disabled>⏺ Aufnahme starten</button>
+            <button type="button" class="btn btn-sm" data-vc="start" disabled>Kamera starten</button>
+            <button type="button" class="btn btn-sm" data-vc="rec" disabled>Aufnahme starten</button>
             <button type="button" class="btn btn-sm" data-vc="drop" disabled>Video verwerfen</button>
         </div>
         <div class="a18-cam" id="a18-cam" hidden>

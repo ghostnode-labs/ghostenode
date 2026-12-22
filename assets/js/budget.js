@@ -31,7 +31,7 @@
         const go = e.target.closest('[data-goal]');
         if (go) {
             const x = JSON.parse(go.dataset.goal), f = $('#goalModal form');
-            f.reset(); f.goal_id.value = x.goal_id || ''; f.name.value = x.name || ''; f.icon.value = x.icon || '🎯'; f.target.value = x.target || ''; f.deadline.value = x.deadline || '';
+            f.reset(); f.goal_id.value = x.goal_id || ''; f.name.value = x.name || ''; f.icon.value = x.icon || ''; f.target.value = x.target || ''; f.deadline.value = x.deadline || '';
             $('.bd-newonly', f).hidden = !!x.goal_id;
             open('goalModal');
         }
@@ -130,7 +130,7 @@
         });
         svg += `<text x="60" y="58" class="money">${esc(eur(total).replace(/,\d+$/, ''))} €</text><text x="60" y="69" class="s">AUSGABEN</text>`;
         donut.innerHTML = svg;
-        $('#catLegend').innerHTML = cats.map((c, i) => `<button type="button" data-i="${i}" data-cat="${esc(c.rest ? '' : c.name)}"><i style="background:${esc(c.color)}"></i><span>${esc(c.icon + ' ' + c.name)}</span><b class="money">${eur(c.value)} €</b><em>${Math.round(c.value / total * 100)} %</em></button>`).join('');
+        $('#catLegend').innerHTML = cats.map((c, i) => `<button type="button" data-i="${i}" data-cat="${esc(c.rest ? '' : c.name)}"><i style="background:${esc(c.color)}"></i><span>${gnSym(c.icon) + ' ' + esc(c.name)}</span><b class="money">${eur(c.value)} €</b><em>${Math.round(c.value / total * 100)} %</em></button>`).join('');
         const hi = i => { donut.classList.toggle('dim', i !== null); $$('path', donut).forEach(p => p.classList.toggle('hi', +p.dataset.i === i)); };
         $$('#catLegend button, #catDonut path').forEach(el => {
             el.addEventListener('mouseenter', () => hi(+el.dataset.i));

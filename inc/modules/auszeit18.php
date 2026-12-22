@@ -383,7 +383,7 @@ function az18_settings_card(array $u): string {
     $state = $min > 0 ? 'An – nach ' . $min . ' Minuten ohne Aktivität' : 'Aus';
     $hint = $tfa ? 'Deine Anmeldung lief mit Zwei-Faktor – die Auszeit ist für dich freiwillig' . ($stored ? '' : ' (Standard: aus)') . '.'
                  : 'Ohne Zwei-Faktor-Anmeldung ist die Auszeit standardmäßig an (30 Minuten).';
-    return '<section class="a94-card sz-xl" id="auszeit"><h2>⏱ 18+-Auszeit (Kinderschutz)</h2>'
+    return '<section class="a94-card sz-xl" id="auszeit"><h2>' . gn_img('countdown', 22) . ' 18+-Auszeit (Kinderschutz)</h2>'
         . '<p class="a94-muted">Ohne Aktivität (Klicken, Tippen, Scrollen, Tastatur, Touch) auf 18+-Seiten geht es nach der eingestellten Zeit automatisch zur Startseite, und 18+ ist in dieser Anmeldung gesperrt – wieder öffnen nur mit deinem Passwort. ' . e($hint) . '</p>'
         . '<p class="a94-muted"><b>Gerade:</b> ' . e($state) . '</p>'
         . '<form method="post" action="daten18.php#auszeit"><input type="hidden" name="action" value="az18_set">'
@@ -394,5 +394,5 @@ function az18_settings_card(array $u): string {
 /** Hinweis für „Mein Bereich“, solange gesperrt (sonst '') – neutral, nur ein Link */
 function az18_me_hint(?array $u): string {
     if (!$u || empty($u['id']) || !az18_blocked((int)$u['id'])) return '';
-    return '<div class="me-card">🔒 Nach Inaktivität gesperrt. <a href="auszeit18.php">Wieder öffnen</a> (mit deinem Passwort).</div>';
+    return '<div class="me-card">Nach Inaktivität gesperrt. <a href="auszeit18.php">Wieder öffnen</a> (mit deinem Passwort).</div>';
 }

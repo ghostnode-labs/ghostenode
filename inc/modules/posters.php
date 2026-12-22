@@ -13,9 +13,9 @@ require_once __DIR__ . '/../core/common.php';
 require_once __DIR__ . '/../core/auth.php';
 
 const PS_LEVELS = ['none' => 0, 'view' => 1, 'upload' => 2, 'edit' => 3, 'manage' => 4];
-const PS_LEVEL_LABEL = ['view' => '👁 Ansehen', 'upload' => '⬆ Hochladen', 'edit' => '✎ Bearbeiten', 'manage' => '👑 Verwalten'];
-const PS_VIS = ['public' => '🌍 Öffentlich (auch Gäste)', 'users' => '🔑 Angemeldete mit Poster-Recht', 'private' => '🔒 Nur freigegebene Benutzer'];
-const PS_MODES = ['fixed' => '📌 Festes Bild', 'rotate' => '🔁 Rotation', 'schedule' => '🗓 Nach Zeitplan'];
+const PS_LEVEL_LABEL = ['view' => 'Ansehen', 'upload' => 'Hochladen', 'edit' => 'Bearbeiten', 'manage' => 'Verwalten'];
+const PS_VIS = ['public' => 'Öffentlich (auch Gäste)', 'users' => 'Angemeldete mit Poster-Recht', 'private' => 'Nur freigegebene Benutzer'];
+const PS_MODES = ['fixed' => 'Festes Bild', 'rotate' => 'Rotation', 'schedule' => 'Nach Zeitplan'];
 const PS_FITS = ['none' => 'Original (max. Größe)', 'contain' => 'Einpassen (Rand in Hintergrundfarbe)', 'cover' => 'Füllen (zuschneiden)', 'stretch' => 'Strecken'];
 const PS_TYPES = [IMAGETYPE_PNG => 'image/png', IMAGETYPE_JPEG => 'image/jpeg', IMAGETYPE_GIF => 'image/gif', IMAGETYPE_WEBP => 'image/webp'];
 
@@ -822,8 +822,8 @@ function ps_stats(): array {
 }
 
 // ---------- 9.3: Freigaben für Gruppen (Rolle der Webseite oder Nexus-Club) ----------
-const PS_GROUP_KINDS = ['role' => '🎭 Rolle', 'club' => '🏠 Nexus-Club'];
-const PS_GROUP_LEVELS = ['view' => '👁 Ansehen', 'upload' => '⬆ Hochladen', 'edit' => '✎ Bearbeiten'];   // nie „Verwalten“ über Gruppen
+const PS_GROUP_KINDS = ['role' => 'Rolle', 'club' => 'Nexus-Club'];
+const PS_GROUP_LEVELS = ['view' => 'Ansehen', 'upload' => 'Hochladen', 'edit' => 'Bearbeiten'];   // nie „Verwalten“ über Gruppen
 
 /** Aktive, nicht-18+ Nexus-Clubs, in denen das Konto (über die verbundene VRChat-ID) Mitglied ist → [club_id => Name] */
 function ps_user_clubs(int $uid): array {

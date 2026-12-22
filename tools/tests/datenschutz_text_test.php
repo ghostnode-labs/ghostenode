@@ -116,6 +116,9 @@ t($has('14 Tage, dann gelöscht (Protokollverwaltung des Servers)') && $has('IP-
 if (str_contains($srv('04-web.sh'), 'WL_TAGE')) t(str_contains($srv('04-web.sh'), 'WL_TAGE=14') && str_contains($srv('37-mastodon.sh'), 'IP_RETENTION_PERIOD 7776000') && str_contains($srv('71-matrix.sh'), 'MX_IPS_DAYS:-7') && str_contains($srv('71-matrix.sh'), 'MX_RET_REMOTE_DAYS:-90'), 'Fristen der Server-Dienste wie im Server-Skript');
 $voice = (string)file_get_contents($root . '/inc/modules/voice.php');
 t($has('Protokoll 90 Tage') && str_contains($voice, 'time() - 90 * 86400') && $has('Einmal-Token gelten 2 Minuten') && str_contains($voice, 'const VO_TTL = 120;'), 'GhostVoice: Fristen wie im Code');
+require_once $root . '/inc/modules/gcvoice.php';
+t($has('höchstens ' . GV_STALE . ' Sekunden') && $has('Befehle ' . intdiv(GV_COMMAND_KEEP, 86400) . ' Tage') && $has('verfallen nach ' . GV_COMMAND_TTL . ' Sekunden') && $has('eine abgelaufene nach ' . intdiv(GV_LOCK_KEEP, 86400) . ' Tagen')
+    && $has('at most ' . GV_STALE . ' seconds') && $has('ohne Namen'), 'Sprachräume: Anwesenheit, Befehle, Sperren und Sitzungen am Sprachserver mit den Fristen aus dem Code');
 t($has('nach 7 Tagen endgültig entfernt') && str_contains((string)file_get_contents($root . '/server/module/71-matrix.sh'), 'redaction_retention_period: 7d'), 'GhostChat: redaction_retention_period');
 foreach (['GhostChat (Matrix)', 'GhostChat-Brücken', 'GhostMail', 'GhostPad', 'GhostVoice', 'GhostServers', 'GhostVPN', 'GhostCloud', 'Social-Bot', 'Meta Platforms', 'Telegram', 'LGBTQIA+', 'Art. 9 Abs. 2 lit. a', 'Verkaufsrecht', 'Rückmeldungen', 'support@'] as $k)
     t($has($k), 'Dienst/Angabe vorhanden: ' . $k);

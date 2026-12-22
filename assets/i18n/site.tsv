@@ -110,8 +110,7 @@ Meine Plugins	My plugins	Mes plugins	マイプラグイン
 Sprache	Language	Langue	言語
 Automatisch	Automatic	Automatique	自動
 Die App für Wear-OS-Uhren (z. B. Galaxy Watch 4 und neuer, Pixel Watch): Puls direkt vom Uhr-Sensor an VRC Nexus – ohne HypeRate- oder Pulsoid-Konto –, Schlafmodus mit Wecker, sechs Themen, eigener Hintergrund aus der Galerie der Uhr und Updates von selbst. Verbindet sich im Heimnetz direkt mit der Windows-App, gekoppelt mit einem 6-stelligen Code.	The app for Wear OS watches (e.g. Galaxy Watch 4 and newer, Pixel Watch): heart rate straight from the watch sensor to VRC Nexus – no HypeRate or Pulsoid account needed –, sleep mode with alarm, six themes, your own background from the watch gallery and automatic updates. Connects directly to the Windows app on your home network, paired with a 6-digit code.	L'app pour montres Wear OS (p. ex. Galaxy Watch 4 et plus récentes, Pixel Watch) : le pouls directement du capteur de la montre vers VRC Nexus – sans compte HypeRate ni Pulsoid –, mode sommeil avec réveil, six thèmes, ton propre fond depuis la galerie de la montre et mises à jour automatiques. Se connecte directement à l'app Windows sur le réseau local, associée avec un code à 6 chiffres.	Wear OS ウォッチ用アプリ（Galaxy Watch 4 以降、Pixel Watch など）：ウォッチのセンサーから心拍を VRC Nexus へ直接送信 ― HypeRate や Pulsoid のアカウント不要 ―、アラーム付きスリープモード、6 つのテーマ、ウォッチのギャラリーから背景、自動アップデート。6 桁のコードでペアリングし、ホームネットワーク内で Windows アプリと直接接続します。
-Screenshots mit Testdaten; Uhr-Ansichten nachgestellt (gleiche Oberfläche wie in der App). 🔒 Dein VRChat-Passwort wird nie gespeichert – nur das verschlüsselte Sitzungs-Cookie, alles lokal.	Screenshots with test data; watch views recreated (same interface as in the app). 🔒 Your VRChat password is never stored – only the encrypted session cookie, all local.	Captures avec des données de test ; vues de la montre reconstituées (même interface que dans l'app). 🔒 Ton mot de passe VRChat n'est jamais enregistré – seulement le cookie de session chiffré, tout en local.	スクリーンショットはテストデータです。ウォッチの画面は再現したものです（アプリと同じ UI）。🔒 VRChat のパスワードは保存されません ― 暗号化されたセッション Cookie のみ、すべてローカルです。
-Nexus im Browser 🔒	Nexus in the browser 🔒	Nexus dans le navigateur 🔒	ブラウザで Nexus 🔒
+Screenshots mit Testdaten; Uhr-Ansichten nachgestellt (gleiche Oberfläche wie in der App). Dein VRChat-Passwort wird nie gespeichert – nur das verschlüsselte Sitzungs-Cookie, alles lokal.	Screenshots with test data; watch views recreated (same interface as in the app). Your VRChat password is never stored – only the encrypted session cookie, all local.	Captures avec des données de test ; vues de la montre reconstituées (même interface que dans l'app). Ton mot de passe VRChat n'est jamais enregistré – seulement le cookie de session chiffré, tout en local.	スクリーンショットはテストデータです。ウォッチの画面は再現したものです（アプリと同じ UI）。 VRChat のパスワードは保存されません ― 暗号化されたセッション Cookie のみ、すべてローカルです。
 Tamagotchi, Fursona mit eigenen Bildern, Karten-Editor, Minispiele, Con-Bingo, Quiz, Soundboard & mehr	Tamagotchi, fursona with your own images, card editor, mini games, con bingo, quiz, soundboard & more	Tamagotchi, fursona avec tes propres images, éditeur de cartes, mini-jeux, bingo de con, quiz, soundboard et plus	たまごっち、自作画像のファーソナ、カードエディター、ミニゲーム、コンビンゴ、クイズ、サウンドボードなど
 Assets, Prefabs, Shader & Tutorials für VRChat-Creator	Assets, prefabs, shaders & tutorials for VRChat creators	Assets, prefabs, shaders et tutoriels pour créateurs VRChat	VRChat クリエイター向けのアセット、プレハブ、シェーダー、チュートリアル
 Cons, Stammtische, Shops & Kunst aus der Community	Cons, meetups, shops & art from the community	Conventions, rencontres, boutiques et art de la communauté	コンベンション、オフ会、ショップ、コミュニティのアート
@@ -135,7 +134,7 @@ Lesen	Read	Lecture	読み取り
 Profil, Seiten, Kalender, Changelog, News	Profile, pages, calendar, changelog, news	Profil, pages, calendrier, changelog, actualités	プロフィール、ページ、カレンダー、更新履歴、ニュース
 Community	Community	Communauté	コミュニティ
 Nexus-Community lesen und posten (braucht ein verbundenes VRChat-Konto in VRC Nexus Web)	Read and post in the Nexus community (needs a linked VRChat account in VRC Nexus Web)	Lire et publier dans la communauté Nexus (nécessite un compte VRChat lié dans VRC Nexus Web)	Nexus コミュニティの閲覧と投稿（VRC Nexus Web で VRChat アカウントの連携が必要）
-Kein Zugriff auf Passwort, E-Mail, 🔞-Bereiche oder Einstellungen. Weiterleitung an	No access to password, email, 🔞 areas or settings. Redirects to	Aucun accès au mot de passe, à l'e-mail, aux zones 🔞 ou aux paramètres. Redirection vers	パスワード、メール、🔞 エリア、設定へのアクセスはありません。リダイレクト先：
+Kein Zugriff auf Passwort, E-Mail, 18+-Bereiche oder Einstellungen. Weiterleitung an	No access to password, email, 18+ areas or settings. Redirects to	Aucun accès au mot de passe, à l'e-mail, aux zones 18+ ou aux paramètres. Redirection vers	パスワード、メール、18+ エリア、設定へのアクセスはありません。リダイレクト先：
 App von	App by	App de	アプリ作成者：
 Widerrufen jederzeit unter	Revoke any time under	Révocable à tout moment dans	いつでも取り消し可能：
 Mein Profil → Datenschutz	My profile → Privacy	Mon profil → Confidentialité	マイプロフィール → プライバシー
@@ -172,14 +171,14 @@ GhostNode · Software & Programmierung	GhostNode · Software & programming	Ghost
 Technik	Tech	Technique	技術
 SOFTWARE // PROGRAMMIERUNG // OPEN RELEASES	SOFTWARE // PROGRAMMING // OPEN RELEASES	LOGICIELS // PROGRAMMATION // VERSIONS PUBLIQUES	ソフトウェア // プログラミング // 公開リリース
 Wir programmieren eigene Software – Desktop- und Handy-Apps, Discord-Bots, Echtzeit-Server, Web-Plattformen und Server-Automatisierung. Alles selbst geschrieben, getestet und mit Auto-Updates.	We build our own software – desktop and mobile apps, Discord bots, real-time servers, web platforms and server automation. All written in-house, tested and with auto-updates.	Nous développons nos propres logiciels – applications de bureau et mobiles, bots Discord, serveurs temps réel, plateformes web et automatisation de serveurs. Tout est écrit par nous, testé et mis à jour automatiquement.	デスクトップ／スマホアプリ、Discordボット、リアルタイムサーバー、Webプラットフォーム、サーバー自動化まで、自社でソフトウェアを開発しています。すべて自作・テスト済みで自動更新に対応。
-🧩 Projekte ansehen	🧩 View projects	🧩 Voir les projets	🧩 プロジェクトを見る
+Projekte ansehen	View projects	Voir les projets	プロジェクトを見る
 eigene Projekte	own projects	projets maison	自社プロジェクト
 Sprachen & Plattformen	languages & platforms	langages & plateformes	言語とプラットフォーム
 Werkzeuge auf dieser Seite	tools on this site	outils sur ce site	このサイトのツール
 Community-Konten	community accounts	comptes communauté	コミュニティアカウント
 fremde Laufzeit-Pakete*	third-party runtime packages*	paquets tiers à l’exécution*	外部ランタイムパッケージ*
 PROJEKTE	PROJECTS	PROJETS	プロジェクト
-🧩 Was wir programmiert haben	🧩 What we have built	🧩 Ce que nous avons développé	🧩 開発したもの
+Was wir programmiert haben	What we have built	Ce que nous avons développé	開発したもの
 Jedes Projekt mit eigenem Repository, automatischen Tests und Releases auf GitHub.	Every project has its own repository, automated tests and releases on GitHub.	Chaque projet a son dépôt, des tests automatiques et des versions sur GitHub.	各プロジェクトに専用リポジトリ、自動テスト、GitHubリリースがあります。
 Download →	Download →	Télécharger →	ダウンロード →
 Downloads →	Downloads →	Téléchargements →	ダウンロード →
@@ -204,7 +203,7 @@ VRC Nexus – Desktop-App	VRC Nexus – desktop app	VRC Nexus – application de
 VRC Nexus – OSC & Chatbox	VRC Nexus – OSC & chatbox	VRC Nexus – OSC & chatbox	VRC Nexus – OSC & チャットボックス
 VRC Nexus – Statistik	VRC Nexus – statistics	VRC Nexus – statistiques	VRC Nexus – 統計
 TECHNIK	TECH	TECHNIQUE	技術
-⚙ Wie wir programmieren	⚙ How we build software	⚙ Notre façon de programmer	⚙ 開発の方針
+Wie wir programmieren	How we build software	Notre façon de programmer	開発の方針
 Ein paar Regeln, an die sich jedes Projekt hält.	A few rules every project follows.	Quelques règles que chaque projet respecte.	すべてのプロジェクトが守るルール。
 Ohne fremde Pakete	No third-party packages	Sans paquets tiers	外部パッケージなし
 Apps, Bot und Server laufen mit den Bordmitteln von Node.js, PHP und Android. Weniger Abhängigkeiten, weniger Sicherheitslücken, schnellere Updates.	Apps, bot and servers run on the built-in tools of Node.js, PHP and Android. Fewer dependencies, fewer security holes, faster updates.	Applis, bot et serveurs utilisent uniquement les outils intégrés de Node.js, PHP et Android. Moins de dépendances, moins de failles, des mises à jour plus rapides.	アプリ、ボット、サーバーはNode.js・PHP・Androidの標準機能だけで動作。依存が少なく、脆弱性も少なく、更新も速い。
@@ -224,9 +223,9 @@ Barrierearm	Accessible	Accessible	アクセシビリティ
 Tastaturbedienung, Kontraste, Screenreader-Texte und Hinweise beim Überfahren.	Keyboard control, contrast, screen reader texts and hover hints.	Navigation au clavier, contrastes, textes pour lecteurs d’écran et infobulles.	キーボード操作、コントラスト、スクリーンリーダー用テキスト、ホバーヒント。
 Die Apps sprechen direkt mit den offiziellen Diensten – ohne Umweg über unsere Server.	The apps talk directly to the official services – without going through our servers.	Les applis communiquent directement avec les services officiels – sans passer par nos serveurs.	アプリは公式サービスと直接通信し、当社サーバーを経由しません。
 * zur Laufzeit; zum Bauen der Desktop-Apps nutzen wir Electron und electron-builder, für Android Gradle.	* at runtime; to build the desktop apps we use Electron and electron-builder, Gradle for Android.	* à l’exécution ; pour construire les applis de bureau nous utilisons Electron et electron-builder, Gradle pour Android.	* 実行時の話です。デスクトップアプリのビルドにはElectronとelectron-builder、AndroidにはGradleを使用。
-📰 Letzte Versionen	📰 Latest versions	📰 Dernières versions	📰 最新バージョン
+Letzte Versionen	Latest versions	Dernières versions	最新バージョン
 AUF DIESER SEITE	ON THIS SITE	SUR CE SITE	このサイトで
-🧰 Werkzeuge & Seiten	🧰 Tools & pages	🧰 Outils & pages	🧰 ツールとページ
+Werkzeuge & Seiten	Tools & pages	Outils & pages	ツールとページ
 Vieles öffentlich, manches nur mit Konto.	Much is public, some things need an account.	Beaucoup est public, certaines choses nécessitent un compte.	多くは公開、一部はアカウントが必要です。
 Quelltext-Projekte, Downloads, Fehler melden	Projects, downloads, bug reports	Projets, téléchargements, signaler un bug	プロジェクト、ダウンロード、不具合報告
 Für Entwickler: Web- und Client-API mit Doku	For developers: web and client API with docs	Pour les développeurs : API web et client avec doc	開発者向け：WebおよびクライアントAPIとドキュメント
@@ -296,8 +295,8 @@ Rolle	Role	Rôle	ロール
 VRChat-Anzeigename	VRChat display name	Nom d’affichage VRChat	VRChat表示名
 Link zum VRChat-Profil (enthält deine VRChat-ID)	Link to your VRChat profile (contains your VRChat ID)	Lien vers ton profil VRChat (contient ton ID VRChat)	VRChatプロフィールへのリンク（VRChat IDを含みます）
 Online-Status (VRChat läuft gerade, über VRC Nexus – ohne Welt)	Online status (VRChat is running, via VRC Nexus – no world)	Statut en ligne (VRChat est lancé, via VRC Nexus – sans monde)	オンライン状態（VRC Nexus経由でVRChat起動中 – ワールドは表示しません）
-🔎 Suchmaschinen dürfen die Seite aufnehmen (sonst „noindex“)	🔎 Search engines may index the page (otherwise “noindex”)	🔎 Les moteurs de recherche peuvent indexer la page (sinon « noindex »)	🔎 検索エンジンへの掲載を許可（許可しない場合は「noindex」）
-Der Anzeigename ist immer zu sehen. Nie gezeigt werden E-Mail, 🔞-Einstellungen, Geräte oder deine Welt. Die VRChat-ID steckt nur im Link zum VRChat-Profil – den gibt es nur, wenn du ihn freigibst.	Your display name is always visible. E-mail, 🔞 settings, devices and your world are never shown. Your VRChat ID is only part of the link to your VRChat profile – which only appears if you allow it.	Ton nom d’affichage est toujours visible. L’e-mail, les réglages 🔞, les appareils et ton monde ne sont jamais affichés. Ton ID VRChat n’apparaît que dans le lien vers ton profil VRChat – seulement si tu l’autorises.	表示名は常に表示されます。メールアドレス、🔞設定、デバイス、ワールドは表示されません。VRChat IDはVRChatプロフィールへのリンクにのみ含まれ、許可した場合のみ表示されます。
+Suchmaschinen dürfen die Seite aufnehmen (sonst „noindex“)	Search engines may index the page (otherwise “noindex”)	Les moteurs de recherche peuvent indexer la page (sinon « noindex »)	検索エンジンへの掲載を許可（許可しない場合は「noindex」）
+Der Anzeigename ist immer zu sehen. Nie gezeigt werden E-Mail, 18+-Einstellungen, Geräte oder deine Welt. Die VRChat-ID steckt nur im Link zum VRChat-Profil – den gibt es nur, wenn du ihn freigibst.	Your display name is always visible. E-mail, 18+ settings, devices and your world are never shown. Your VRChat ID is only part of the link to your VRChat profile – which only appears if you allow it.	Ton nom d’affichage est toujours visible. L’e-mail, les réglages 18+, les appareils et ton monde ne sont jamais affichés. Ton ID VRChat n’apparaît que dans le lien vers ton profil VRChat – seulement si tu l’autorises.	表示名は常に表示されます。メールアドレス、18+設定、デバイス、ワールドは表示されません。VRChat IDはVRChatプロフィールへのリンクにのみ含まれ、許可した場合のみ表示されます。
 Foren-Kopplung	Forum link	Liaison de forum	フォーラム連携
 Nur Name und die Profil-Felder, die du freigegeben hast (Online-Status, VRChat-Name/-Profil, Profilseite) – z. B. für ein WoltLab-Forum	Only your name and the profile fields you allowed (online status, VRChat name/profile, profile page) – e.g. for a WoltLab forum	Seulement ton nom et les champs de profil autorisés (statut en ligne, nom/profil VRChat, page de profil) – p. ex. pour un forum WoltLab	名前と許可したプロフィール項目のみ（オンライン状態、VRChat名/プロフィール、プロフィールページ）– 例：WoltLabフォーラム用
 // 9.2 Fediverse (ActivityPub)
@@ -361,9 +360,8 @@ Beste Bewertung	Best rated	Mieux notés	評価が高い順
 Neueste zuerst	Newest first	Plus récents d’abord	新しい順
 Name A–Z	Name A–Z	Nom A–Z	名前 A–Z
 noch keine Bewertung	no rating yet	pas encore noté	まだ評価なし
-👁 Vorschau: Was macht das Paket?	👁 Preview: what does the package do?	👁 Aperçu : que fait le paquet ?	👁 プレビュー：このパッケージの動作
-★ Bewerten · ⚑ Melden	★ Rate · ⚑ Report	★ Noter · ⚑ Signaler	★ 評価 · ⚑ 報告
-⚑ Melden	⚑ Report	⚑ Signaler	⚑ 報告
+Vorschau: Was macht das Paket?	Preview: what does the package do?	Aperçu : que fait le paquet ?	プレビュー：このパッケージの動作
+★ Bewerten · Melden	★ Rate · Report	★ Noter · Signaler	★ 評価 · 報告
 Grund wählen …	Choose a reason …	Choisir un motif …	理由を選択 …
 Funktioniert nicht	Doesn’t work	Ne fonctionne pas	動作しない
 Schädlich oder irreführend	Harmful or misleading	Nuisible ou trompeur	有害または誤解を招く
@@ -371,24 +369,21 @@ Schädlich oder irreführend	Harmful or misleading	Nuisible ou trompeur	有害�
 Lizenz / Urheberrecht verletzt	Licence / copyright violation	Violation de licence / droit d’auteur	ライセンス／著作権の侵害
 Spam / Werbung	Spam / advertising	Spam / publicité	スパム／広告
 Sonstiges	Other	Autre	その他
-⬆ Einreichen	⬆ Submit	⬆ Proposer	⬆ 投稿
-👤 Meine Einträge	👤 My entries	👤 Mes entrées	👤 自分の投稿
-🛡 So läuft die Prüfung	🛡 How review works	🛡 Comment se passe la vérification	🛡 審査の流れ
-👁 Prüfen & Vorschau	👁 Check & preview	👁 Vérifier & aperçu	👁 チェック＆プレビュー
+Meine Einträge	My entries	Mes entrées	自分の投稿
+So läuft die Prüfung	How review works	Comment se passe la vérification	審査の流れ
 Beispiel einfügen	Insert example	Insérer un exemple	例を挿入
 Nichts gefunden – andere Suche oder anderer Typ?	Nothing found – try another search or type?	Rien trouvé – autre recherche ou autre type ?	見つかりません – 別の検索や種類を試してください
-⬇ JSON herunterladen	⬇ Download JSON	⬇ Télécharger le JSON	⬇ JSON をダウンロード
-⬇ Theme-Datei	⬇ Theme file	⬇ Fichier de thème	⬇ テーマファイル
+JSON herunterladen	Download JSON	Télécharger le JSON	JSON をダウンロード
+Theme-Datei	Theme file	Fichier de thème	テーマファイル
 ＋ Zum Dashboard	＋ Add to dashboard	＋ Au tableau de bord	＋ ダッシュボードへ
-📦 Asset-Sammlung	📦 Asset collection	📦 Collection d’assets	📦 アセットコレクション
-📦 Asset-Sammlung ↗	📦 Asset collection ↗	📦 Collection d’assets ↗	📦 アセットコレクション ↗
+Asset-Sammlung ↗	Asset collection ↗	Collection d’assets ↗	アセットコレクション ↗
 Alle Lizenzen	All licences	Toutes les licences	すべてのライセンス
 Keine Assets gefunden.	No assets found.	Aucun asset trouvé.	アセットが見つかりません。
 ↗ Zum Download / Shop	↗ To download / shop	↗ Vers le téléchargement / la boutique	↗ ダウンロード／ショップへ
 ＋ Asset eintragen	＋ Add asset	＋ Ajouter un asset	＋ アセットを登録
-✎ Asset bearbeiten	✎ Edit asset	✎ Modifier l’asset	✎ アセットを編集
-⚖ Lizenzen kurz erklärt	⚖ Licences explained briefly	⚖ Licences en bref	⚖ ライセンスの簡単な説明
-👤 Meine Assets	👤 My assets	👤 Mes assets	👤 自分のアセット
+Asset bearbeiten	Edit asset	Modifier l’asset	アセットを編集
+Lizenzen kurz erklärt	Licences explained briefly	Licences en bref	ライセンスの簡単な説明
+Meine Assets	My assets	Mes assets	自分のアセット
 Nur ansehen	View only	Consultation uniquement	閲覧のみ
 Eigene Bedingungen	Own terms	Conditions propres	独自の条件
 Lizenztext lesen ↗	Read licence text ↗	Lire le texte de licence ↗	ライセンス文を読む ↗
@@ -660,7 +655,6 @@ Anfrage senden	Send request	Envoyer la demande	リクエストを送信
 Anfrage zurückziehen	Withdraw request	Retirer la demande	リクエストを取り下げる
 Annehmen – Kontakte tauschen	Accept – exchange contacts	Accepter – échanger les contacts	承認して連絡先を交換
 Problem mit diesem Gesuch?	Problem with this post?	Un problème avec cette annonce ?	この募集に問題がありますか？
-🚀 Veröffentlichen	🚀 Publish	🚀 Publier	🚀 公開する
 3D-Modelling	3D modelling	Modélisation 3D	3D モデリング
 Rigging	Rigging	Rigging	リギング
 Welten-Bau	World building	Création de mondes	ワールド制作
@@ -683,7 +677,7 @@ Abgemeldet	Unsubscribed	Désabonné	登録解除しました
 Bestätigt	Confirmed	Confirmé	確認済み
 Mod-Dashboard	Mod dashboard	Tableau de modération	モデレーション画面
 Mitglieder & Rollen	Members & roles	Membres et rôles	メンバーと役割
-Sperren	Bans	Bannissements	BAN
+Sperren	Ban	Bannir	利用停止
 Moderations-Protokoll	Moderation log	Journal de modération	モデレーションログ
 Rolle setzen	Set role	Définir le rôle	役割を設定
 Aufnehmen	Admit	Admettre	承認
@@ -740,7 +734,6 @@ In der Spielwiese öffnen	Open in playground	Ouvrir dans le bac à sable	プレ�
 Eigene Einträge	Own entries	Entrées propres	独自エントリ
 // 9.4 Design-System, Widget-Layout
 ⇄ Layout für VRC Nexus	⇄ Layout for VRC Nexus	⇄ Disposition pour VRC Nexus	⇄ VRC Nexus 用レイアウト
-🎨 Design-System	🎨 Design system	🎨 Système de design	🎨 デザインシステム
 Design-System	Design system	Système de design	デザインシステム
 Knöpfe	Buttons	Boutons	ボタン
 Chips, Abzeichen, Schalter	Chips, badges, switches	Puces, badges, interrupteurs	チップ・バッジ・スイッチ
@@ -763,55 +756,42 @@ Schrift	Text	Texte	文字
 Verhältnis	Ratio	Rapport	比率
 // 9.4 Community-Räume, Auto-Moderation, Moderations-Hinweise
 Community-Räume	Community spaces	Espaces communautaires	コミュニティスペース
-🏘 Community-Räume	🏘 Community spaces	🏘 Espaces communautaires	🏘 コミュニティスペース
 ＋ Raum anlegen	＋ Create space	＋ Créer un espace	＋ スペースを作成
-🏘 Raum anlegen	🏘 Create space	🏘 Créer l'espace	🏘 スペースを作成
 ＋ Community-Raum anlegen	＋ Create community space	＋ Créer un espace communautaire	＋ コミュニティスペースを作成
 Meine Räume	My spaces	Mes espaces	マイスペース
 ← Alle Räume	← All spaces	← Tous les espaces	← すべてのスペース
-🏠 Überblick	🏠 Overview	🏠 Aperçu	🏠 概要
-📜 Regeln	📜 Rules	📜 Règles	📜 ルール
-💬 Pinnwand	💬 Board	💬 Tableau	💬 掲示板
-👥 Mitglieder	👥 Members	👥 Membres	👥 メンバー
-📅 Termine	📅 Events	📅 Événements	📅 イベント
-🛡 Prüfen	🛡 Review	🛡 Vérifier	🛡 確認
-🧾 Protokoll	🧾 Log	🧾 Journal	🧾 ログ
-🔗 Einladungen	🔗 Invites	🔗 Invitations	🔗 招待
-⚙ Einstellungen	⚙ Settings	⚙ Paramètres	⚙ 設定
-📦 Daten	📦 Data	📦 Données	📦 データ
+Überblick	Overview	Aperçu	概要
+Pinnwand	Board	Tableau	掲示板
+Einladungen	Invites	Invitations	招待
+Daten	Data	Données	データ
 Über den Raum	About this space	À propos de l'espace	このスペースについて
 Eckdaten	Key facts	Informations clés	基本情報
-📅 Nächste Termine	📅 Upcoming events	📅 Prochains événements	📅 今後のイベント
+Nächste Termine	Upcoming events	Prochains événements	今後のイベント
 Beitreten	Join	Rejoindre	参加
 Austreten	Leave	Quitter	退出
 Anfrage schicken	Send request	Envoyer la demande	リクエストを送信
-💬 Neuer Beitrag	💬 New post	💬 Nouveau message	💬 新しい投稿
+Neuer Beitrag	New post	Nouveau message	新しい投稿
 Antworten	Reply	Répondre	返信
-🗑 Löschen	🗑 Delete	🗑 Supprimer	🗑 削除
 Ausblenden	Hide	Masquer	非表示
-📨 Offene Beitritts-Anfragen	📨 Open join requests	📨 Demandes d'adhésion en attente	📨 未処理の参加リクエスト
+Offene Beitritts-Anfragen	Open join requests	Demandes d'adhésion en attente	未処理の参加リクエスト
 ✓ Annehmen	✓ Accept	✓ Accepter	✓ 承認
 ✕ Ablehnen	✕ Reject	✕ Refuser	✕ 拒否
 Sperre aufheben	Lift ban	Lever le bannissement	禁止を解除
 Raum übertragen	Transfer space	Transférer l'espace	スペースを譲渡
-📅 Anstehend	📅 Upcoming	📅 À venir	📅 予定
+Anstehend	Upcoming	À venir	予定
 ＋ Neuer Termin	＋ New event	＋ Nouvel événement	＋ 新しいイベント
-✏ Termin bearbeiten	✏ Edit event	✏ Modifier l'événement	✏ イベントを編集
 Absagen	Cancel	Annuler	中止
-🛡 Prüf-Warteschlange dieses Raums	🛡 Review queue of this space	🛡 File de vérification de cet espace	🛡 このスペースの確認キュー
-🧾 Moderations-Protokoll	🧾 Moderation log	🧾 Journal de modération	🧾 モデレーションログ
+Prüf-Warteschlange dieses Raums	Review queue of this space	File de vérification de cet espace	このスペースの確認キュー
 ＋ Einladungslink	＋ Invite link	＋ Lien d'invitation	＋ 招待リンク
-🔗 Einladungslinks	🔗 Invite links	🔗 Liens d'invitation	🔗 招待リンク
+Einladungslinks	Invite links	Liens d'invitation	招待リンク
 Erstellen	Create	Créer	作成
-🤖 Auto-Moderation dieses Raums	🤖 Auto-moderation of this space	🤖 Modération automatique de cet espace	🤖 このスペースの自動モデレーション
-💾 Regeln speichern	💾 Save rules	💾 Enregistrer les règles	💾 ルールを保存
-📦 Alles exportieren	📦 Export everything	📦 Tout exporter	📦 すべてエクスポート
-⬇ Export herunterladen	⬇ Download export	⬇ Télécharger l'export	⬇ エクスポートをダウンロード
-🔁 Raum übertragen	🔁 Transfer space	🔁 Transférer l'espace	🔁 スペースを譲渡
-🗑 Raum endgültig löschen	🗑 Delete space permanently	🗑 Supprimer définitivement l'espace	🗑 スペースを完全に削除
+Auto-Moderation dieses Raums	Auto-moderation of this space	Modération automatique de cet espace	このスペースの自動モデレーション
+Regeln speichern	Save rules	Enregistrer les règles	ルールを保存
+Alles exportieren	Export everything	Tout exporter	すべてエクスポート
+Export herunterladen	Download export	Télécharger l'export	エクスポートをダウンロード
+Raum endgültig löschen	Delete space permanently	Supprimer définitivement l'espace	スペースを完全に削除
 Endgültig löschen	Delete permanently	Supprimer définitivement	完全に削除
 Übertragen	Transfer	Transférer	譲渡
-🛡 Moderations-Hinweise	🛡 Moderation notices	🛡 Avis de modération	🛡 モデレーション通知
 Moderations-Hinweise	Moderation notices	Avis de modération	モデレーション通知
 Einspruch einlegen	File an appeal	Faire appel	異議を申し立てる
 Maßnahme	Measure	Mesure	措置
@@ -828,14 +808,13 @@ zurückhalten bis zur Prüfung	hold until reviewed	retenir jusqu'à vérificatio
 ausblenden bis zur Prüfung	hide until reviewed	masquer jusqu'à vérification	確認まで非表示
 Auto-Moderation eingeschaltet	Auto-moderation on	Modération automatique activée	自動モデレーション有効
 // 9.4 Marktplatz-Startseite
-⭐ Start	⭐ Start	⭐ Accueil	⭐ スタート
-⭐ Hauptdownloads	⭐ Main downloads	⭐ Téléchargements principaux	⭐ メインダウンロード
-✨ Neu im Marktplatz	✨ New in the marketplace	✨ Nouveau sur la place de marché	✨ マーケットの新着
-🔥 Beliebt	🔥 Popular	🔥 Populaire	🔥 人気
-📦 Neue Assets	📦 New assets	📦 Nouveaux assets	📦 新しいアセット
+Hauptdownloads	Main downloads	Téléchargements principaux	メインダウンロード
+Neu im Marktplatz	New in the marketplace	Nouveau sur la place de marché	マーケットの新着
+Beliebt	Popular	Populaire	人気
+Neue Assets	New assets	Nouveaux assets	新しいアセット
 Stöbern	Browse	Parcourir	見て回る
-⬇ Alle Downloads mit Prüfsummen ↗	⬇ All downloads with checksums ↗	⬇ Tous les téléchargements avec sommes de contrôle ↗	⬇ チェックサム付きのすべてのダウンロード ↗
-🔏 .sig vorhanden ✓	🔏 .sig present ✓	🔏 .sig présent ✓	🔏 .sig あり ✓
+Alle Downloads mit Prüfsummen ↗	All downloads with checksums ↗	Tous les téléchargements avec sommes de contrôle ↗	チェックサム付きのすべてのダウンロード ↗
+.sig vorhanden ✓	.sig present ✓	.sig présent ✓	.sig あり ✓
 Release-Notizen	Release notes	Notes de version	リリースノート
 Gerade keine Versionen erreichbar (GitHub). Bitte später erneut versuchen.	No versions reachable right now (GitHub). Please try again later.	Aucune version accessible pour le moment (GitHub). Réessayez plus tard.	現在バージョンを取得できません(GitHub)。後でもう一度お試しください。
 Chaträume (VRC Nexus)	Chat rooms (VRC Nexus)	Salons de discussion (VRC Nexus)	チャットルーム (VRC Nexus)
@@ -882,10 +861,10 @@ Zustand	State	État	状態
 Anzahl	Count	Nombre	件数
 Größe	Size	Taille	サイズ
 # von # Zielen an	# of # destinations on	# destinations actives sur #	# / # 件の保存先がオン
-● an · ✔ ok	● on · ✔ ok	● activée · ✔ ok	● オン · ✔ OK
+● an · ok	● on · ok	● activée · ok	● オン · OK
 ● an · noch keiner	● on · none yet	● activée · aucune pour l’instant	● オン · まだありません
-● an · ✖ Fehler	● on · ✖ error	● activée · ✖ erreur	● オン · ✖ エラー
-● an · ✖ abgelehnt	● on · ✖ rejected	● activée · ✖ refusée	● オン · ✖ 拒否
+● an · Fehler	● on · error	● activée · erreur	● オン · エラー
+● an · abgelehnt	● on · rejected	● activée · refusée	● オン · 拒否
 Object Lock # Tage	Object Lock # days	Object Lock # jours	Object Lock # 日
 Object Lock aktiv – ältere Backups werden erst nach Ablauf der Sperrtage gelöscht	Object Lock active – older backups are only deleted after the lock days have passed	Object Lock actif – les anciennes sauvegardes ne sont supprimées qu’après la période de verrouillage	Object Lock有効 – 古いバックアップはロック期間の経過後にのみ削除されます
 Tipp für S3: Object Lock im Bucket (beim Anlegen einschalten) schützt die Backups auch bei gestohlenem Zugang, alte Versionen räumt eine Lebenszyklus-Regel im Bucket auf. Sperrtage eintragen	Tip for S3: Object Lock in the bucket (enable it when creating the bucket) protects the backups even if the access key is stolen; a lifecycle rule in the bucket cleans up old versions. Enter the lock days	Astuce pour S3 : Object Lock dans le bucket (à activer à sa création) protège les sauvegardes même si l’accès est volé ; une règle de cycle de vie du bucket supprime les anciennes versions. Saisir les jours de verrouillage	S3のヒント：バケットのObject Lock(作成時に有効化)は、アクセスキーが盗まれてもバックアップを守ります。古いバージョンはバケットのライフサイクルルールで削除されます。ロック日数を入力
@@ -1005,7 +984,7 @@ Modul nicht installiert.	Module not installed.	Module non installé.	モジュ�
 ● Fehler	● Error	● Erreur	● エラー
 Beitrag erstellen	Create post	Créer une publication	投稿を作成
 Kommentare	Comments	Commentaires	コメント
-⏸ Pausieren	⏸ Pause	⏸ Mettre en pause	⏸ 一時停止
+Pausieren	Pause	Mettre en pause	一時停止
 ▶ Pause beenden	▶ End pause	▶ Reprendre	▶ 一時停止を解除
 In die Warteschlange	Add to queue	Ajouter à la file	キューに追加
 Sofort posten	Post now	Publier maintenant	今すぐ投稿
@@ -1050,11 +1029,11 @@ VIP-Einträge warten	VIP entries waiting	Entrées VIP en attente	VIP エント�
 Creator-Meldungen	Creator reports	Signalements créateurs	クリエイターの報告
 Fehlversuche (# Std.) · # IP gesperrt	Failed attempts (# h) · # IP blocked	Échecs (# h) · # IP bloquée(s)	失敗（# 時間）· # IP ブロック
 // 9.7 Passkeys & Sicherheitsschlüssel, Sicherheitsstufen
-🔑 Mit Passkey anmelden	🔑 Sign in with a passkey	🔑 Se connecter avec une clé d'accès	🔑 パスキーでサインイン
-🗝️ Mit Sicherheitsschlüssel anmelden	🗝️ Sign in with a security key	🗝️ Se connecter avec une clé de sécurité	🗝️ セキュリティキーでサインイン
+Mit Passkey anmelden	Sign in with a passkey	Se connecter avec une clé d'accès	パスキーでサインイン
+Mit Sicherheitsschlüssel anmelden	Sign in with a security key	Se connecter avec une clé de sécurité	セキュリティキーでサインイン
 Ohne Passwort nur mit PIN, Fingerabdruck oder Gesicht am Gerät bzw. Stick. Stick ohne gespeicherte Anmeldung? Erst oben den Benutzernamen eintragen.	Without a password only with PIN, fingerprint or face on the device or key. Key without a stored sign-in? Enter your username above first.	Sans mot de passe uniquement avec PIN, empreinte ou visage sur l'appareil ou la clé. Clé sans connexion enregistrée ? Saisissez d'abord votre nom d'utilisateur ci-dessus.	パスワードなしは端末またはキーのPIN・指紋・顔認証がある場合のみ。サインイン情報が保存されていないキーの場合は、先に上でユーザー名を入力してください。
-🔑 Mit Passkey bestätigen	🔑 Confirm with a passkey	🔑 Confirmer avec une clé d'accès	🔑 パスキーで確認
-🗝️ Mit Sicherheitsschlüssel bestätigen	🗝️ Confirm with a security key	🗝️ Confirmer avec une clé de sécurité	🗝️ セキュリティキーで確認
+Mit Passkey bestätigen	Confirm with a passkey	Confirmer avec une clé d'accès	パスキーで確認
+Mit Sicherheitsschlüssel bestätigen	Confirm with a security key	Confirmer avec une clé de sécurité	セキュリティキーで確認
 // 🔑 Passkeys & Sicherheitsschlüssel	// 🔑 Passkeys & security keys	// 🔑 Clés d'accès et clés de sécurité	// 🔑 パスキーとセキュリティキー
 Tipp: Richte zwei ein (z. B. Handy und Stick), falls einer verloren geht.	Tip: set up two (e.g. phone and key) in case you lose one.	Astuce : configurez-en deux (p. ex. téléphone et clé) au cas où vous en perdriez une.	ヒント：紛失に備えて2つ（例：スマホとキー）登録しましょう。
 Dieser Browser kann keine Passkeys – zum Einrichten bitte einen aktuellen Browser nutzen.	This browser does not support passkeys – please use an up-to-date browser to set one up.	Ce navigateur ne prend pas en charge les clés d'accès – utilisez un navigateur à jour pour en configurer une.	このブラウザーはパスキーに対応していません。最新のブラウザーで設定してください。
@@ -1071,8 +1050,8 @@ noch nie benutzt	never used	jamais utilisée	未使用
 Stufe wählen	Choose level	Choisir le niveau	レベルを選択
 Stufe speichern	Save level	Enregistrer le niveau	レベルを保存
 Standard	Standard	Standard	標準
-🔑 Passkey bestätigen	🔑 Confirm passkey	🔑 Confirmer la clé d'accès	🔑 パスキーを確認
-🗝️ Sicherheitsschlüssel bestätigen	🗝️ Confirm security key	🗝️ Confirmer la clé de sécurité	🗝️ セキュリティキーを確認
+Passkey bestätigen	Confirm passkey	Confirmer la clé d'accès	パスキーを確認
+Sicherheitsschlüssel bestätigen	Confirm security key	Confirmer la clé de sécurité	セキュリティキーを確認
 Bitte Passkey bestätigen bzw. Sicherheitsschlüssel berühren …	Please confirm the passkey or touch the security key …	Veuillez confirmer la clé d'accès ou toucher la clé de sécurité …	パスキーを確認するか、セキュリティキーに触れてください…
 Bitte den neuen Passkey bzw. Sicherheitsschlüssel bestätigen …	Please confirm the new passkey or security key …	Veuillez confirmer la nouvelle clé d'accès ou de sécurité …	新しいパスキーまたはセキュリティキーを確認してください…
 Erst mit einem vorhandenen Passkey bestätigen …	First confirm with an existing passkey …	Confirmez d'abord avec une clé d'accès existante …	まず既存のパスキーで確認してください…
@@ -1130,7 +1109,7 @@ täglich aktualisiert	updated daily	mis à jour chaque jour	毎日更新
 Direkt-Downloads	Direct downloads	Téléchargements directs	直接ダウンロード
 Apps in der Paketquelle	Apps in the repository	Applis du dépôt	リポジトリ内のアプリ
 Noch keine Apps veröffentlicht	No apps published yet	Aucune appli publiée pour l’instant	まだアプリは公開されていません
-Hinweise wie „nicht freier Netzdienst“ zeigt auch F-Droid an. 🔞 *** gibt es in VRC Nexus nur nach Altersprüfung.	F-Droid also shows notes such as “non-free network service”. 🔞 *** in VRC Nexus only after age verification.	F-Droid affiche aussi des mentions comme « service réseau non libre ». 🔞 *** dans VRC Nexus uniquement après vérification de l’âge.	F-Droid にも「非フリーのネットワークサービス」などの注意が表示されます。VRC Nexus の 🔞 *** は年齢確認後のみです。
+Hinweise wie „nicht freier Netzdienst“ zeigt auch F-Droid an. 18+ *** gibt es in VRC Nexus nur nach Altersprüfung.	F-Droid also shows notes such as “non-free network service”. 18+ *** in VRC Nexus only after age verification.	F-Droid affiche aussi des mentions comme « service réseau non libre ». 18+ *** dans VRC Nexus uniquement après vérification de l’âge.	F-Droid にも「非フリーのネットワークサービス」などの注意が表示されます。VRC Nexus の 18+ *** は年齢確認後のみです。
 nicht freier Netzdienst	non-free network service	service réseau non libre	非フリーのネットワークサービス
 Alle GhostNode-Android-Apps (VRC Nexus, Nexus Watch, Zifferblatt, Nexus Pet) über die F-Droid-App: einmal per QR-Code hinzufügen, Updates kommen automatisch	All GhostNode Android apps (VRC Nexus, Nexus Watch, watch face, Nexus Pet) via the F-Droid app: add once with the QR code, updates arrive automatically	Toutes les applis Android GhostNode (VRC Nexus, Nexus Watch, cadran, Nexus Pet) via l’appli F-Droid : à ajouter une fois par code QR, les mises à jour arrivent automatiquement	GhostNode の全 Android アプリ（VRC Nexus、Nexus Watch、ウォッチフェイス、Nexus Pet）を F-Droid アプリで：QR コードで一度追加すれば、更新は自動で届きます
 Die F-Droid-Paketquelle ist gerade nicht verfügbar – die APKs oben funktionieren wie gewohnt	The F-Droid repository is currently unavailable – the APKs above work as usual	Le dépôt F-Droid n’est pas disponible pour le moment – les APK ci-dessus fonctionnent comme d’habitude	F-Droid リポジトリは現在利用できません。上の APK は通常どおり使えます
@@ -1148,8 +1127,8 @@ Eigene Anmeldung ausblenden	Hide own sign-in	Masquer la connexion propre	独自�
 RootAdmin = Panel-Admin (über GhostID-Anmeldung)	RootAdmin = panel admin (via GhostNode sign-in)	RootAdmin = admin du panneau (via la connexion GhostNode)	RootAdmin = パネル管理者（GhostNode ログイン経由）
 RootAdmin = Mastodon-Admin (über GhostID-Anmeldung)	RootAdmin = Mastodon admin (via GhostNode sign-in)	RootAdmin = admin Mastodon (via la connexion GhostNode)	RootAdmin = Mastodon 管理者（GhostNode ログイン経由）
 # verknüpft	# linked	# lié(s)	# 件連携
-🔑 Panel-Admin öffnen ↗	🔑 Open panel admin ↗	🔑 Ouvrir l’admin du panneau ↗	🔑 パネル管理を開く ↗
-🔑 Mastodon-Verwaltung öffnen ↗	🔑 Open Mastodon administration ↗	🔑 Ouvrir l’administration Mastodon ↗	🔑 Mastodon 管理を開く ↗
+Panel-Admin öffnen ↗	Open panel admin ↗	Ouvrir l’admin du panneau ↗	パネル管理を開く ↗
+Mastodon-Verwaltung öffnen ↗	Open Mastodon administration ↗	Ouvrir l’administration Mastodon ↗	Mastodon 管理を開く ↗
 Panel öffnen ↗	Open panel ↗	Ouvrir le panneau ↗	パネルを開く ↗
 // Leiste (nur das Wichtige, „Mehr ▾“ gruppiert) + Zentrale für alle Mitglieder (inc/core/sitenav.php, admin.php, inc/admin/nav.php)
 Sozial	Social	Social	ソーシャル
@@ -1233,7 +1212,7 @@ Monatsbudget und Sparziele	Monthly budget and savings goals	Budget mensuel et ob
 Con-Budget und Planung	Con budget and planning	Budget et planning de convention	コンベンションの予算と計画
 // 🧱 Firewall (9.8: Admin → Server, inc/admin/fw_card.php)
 Port	Port	Port	ポート
-Protokoll	Protocol	Protocole	プロトコル
+Protokoll	Log	Journal	ログ
 Quelle	Source	Source	送信元
 Kommentar	Comment	Commentaire	コメント
 Herkunft	Origin	Origine	由来
@@ -1243,7 +1222,6 @@ alle	all	toutes	すべて
 beide	both	les deux	両方
 aktiv	active	actif	有効
 geschützt	protected	protégé	保護済み
-System 🔒	System 🔒	Système 🔒	システム 🔒
 TCP + UDP	TCP + UDP	TCP + UDP	TCP + UDP
 Vorlagen:	Presets:	Modèles :	テンプレート:
 Port freigeben	Open port	Ouvrir le port	ポートを開放
@@ -1283,7 +1261,7 @@ Panel-Konten (mit GhostID verknüpft)	Panel accounts (linked with GhostNode)	Com
 Panel-Konto	Panel account	Compte du panneau	パネルアカウント
 manuell	manual	manuel	手動
 kein Panel-Recht · Server gesperrt	no panel access · servers suspended	pas d'accès au panneau · serveurs suspendus	パネル権限なし · サーバー停止中
-⚠ mehr als erlaubt	⚠ more than allowed	⚠ plus que permis	⚠ 上限超過
+mehr als erlaubt	more than allowed	plus que permis	上限超過
 Weitere manuelle Panel-Benutzer-Nummern	More manual panel user numbers	Autres numéros d'utilisateurs du panneau manuels	その他の手動パネルユーザー番号
 „Manuell“: Grenzen und Sperren dieses Panel-Kontos stellst du im Panel selbst ein – der Abgleich ändert dort nichts.	“Manual”: you set the limits and suspensions of this panel account in the panel yourself – the sync changes nothing there.	« Manuel » : tu règles toi-même les limites et suspensions de ce compte dans le panneau – la synchronisation n'y change rien.	「手動」:このパネルアカウントの上限と停止はパネルで自分で設定します。同期では何も変更しません。
 Grenzen speichern	Save limits	Enregistrer les limites	上限を保存
@@ -1291,7 +1269,7 @@ Plugin „User Creatable Servers“	Plugin “User Creatable Servers”	Plugin �
 nicht installiert – nur Sperren aktiv	not installed – only suspensions active	non installé – seules les suspensions sont actives	未インストール – 停止のみ有効
 Von uns gesperrte Server	Servers suspended by us	Serveurs suspendus par nous	こちらで停止したサーバー
 Mehr Server als erlaubt	More servers than allowed	Plus de serveurs que permis	上限を超えるサーバー
-⚠ Der letzte Abgleich ist über 2 Stunden alt – läuft der Agent?	⚠ The last sync is more than 2 hours old – is the agent running?	⚠ La dernière synchronisation date de plus de 2 heures – l'agent tourne-t-il ?	⚠ 前回の同期から2時間以上経過しています – エージェントは動いていますか?
+Der letzte Abgleich ist über 2 Stunden alt – läuft der Agent?	The last sync is more than 2 hours old – is the agent running?	La dernière synchronisation date de plus de 2 heures – l'agent tourne-t-il ?	前回の同期から2時間以上経過しています – エージェントは動いていますか?
 Panel-Grenzen gespeichert – der Server übernimmt sie innerhalb einer Minute.	Panel limits saved – the server applies them within a minute.	Limites du panneau enregistrées – le serveur les applique en moins d'une minute.	パネル上限を保存しました – サーバーが1分以内に反映します。
 Panel-Grenzen unverändert.	Panel limits unchanged.	Limites du panneau inchangées.	パネル上限は変更されていません。
 Nur RootAdmins können die Panel-Grenzen ändern (ghostnode rootadmin @name).	Only RootAdmins can change the panel limits (ghostnode rootadmin @name).	Seuls les RootAdmins peuvent modifier les limites du panneau (ghostnode rootadmin @name).	パネル上限を変更できるのはRootAdminのみです(ghostnode rootadmin @name)。
@@ -1354,7 +1332,7 @@ VRChat verbinden	Connect VRChat	Connecter VRChat	VRChat を連携
 Übernommen wird eine Kopie – spätere Änderungen bei Discord oder VRChat kommen nicht automatisch nach. Jede Übernahme zählt als Wechsel.	A copy is taken – later changes on Discord or VRChat are not picked up automatically. Each import counts as a change.	Une copie est reprise – les modifications ultérieures sur Discord ou VRChat ne sont pas reprises automatiquement. Chaque reprise compte comme un changement.	コピーが取り込まれます。Discord や VRChat での後の変更は自動では反映されません。取り込みは毎回 1 回の変更として数えます。
 Wo erscheint es?	Where does it appear?	Où apparaît-elle ?	どこに表示されますか？
 Menü oben, Zentrale, Postfach, Nexus Web und dein öffentliches Profil	Top menu, Zentrale, mailbox, Nexus Web and your public profile	Menu du haut, Zentrale, boîte de réception, Nexus Web et ton profil public	上部メニュー、Zentrale、受信箱、Nexus Web、公開プロフィール
-Mastodon und 🎮 Gameserver-Panel (wenn du dort mit GhostID angemeldet bist)	Mastodon and 🎮 game server panel (if you signed in there with GhostNode)	Mastodon et 🎮 panneau des serveurs de jeu (si tu t'y connectes avec GhostNode)	Mastodon と 🎮 ゲームサーバーパネル（GhostID でログインしている場合）
+Mastodon und Gameserver-Panel (wenn du dort mit GhostID angemeldet bist)	Mastodon and game server panel (if you signed in there with GhostNode)	Mastodon et panneau des serveurs de jeu (si tu t'y connectes avec GhostNode)	Mastodon と ゲームサーバーパネル（GhostID でログインしている場合）
 Apps mit „Mit GhostID anmelden“ und die VRC-Nexus-App	Apps with “Sign in with GhostID” and the VRC Nexus app	Les applis avec « Se connecter avec GhostID » et l'appli VRC Nexus	「GhostID でログイン」対応アプリと VRC Nexus アプリ
 GhostNode ist die einzige Quelle	GhostNode is the only source	GhostNode est la seule source	GhostNode が唯一の元データです
 Bilder, die du direkt in Mastodon oder im Panel änderst, werden beim nächsten Abgleich wieder durch dieses Bild ersetzt. Profilbilder sind öffentlich sichtbar –	Pictures you change directly in Mastodon or in the panel are replaced by this picture again at the next sync. Profile pictures are publicly visible –	Les images que tu modifies directement dans Mastodon ou dans le panneau sont remplacées par celle-ci à la prochaine synchronisation. Les photos de profil sont publiques –	Mastodon やパネルで直接変更した画像は、次の同期でこの画像に戻ります。プロフィール画像は公開されます –
@@ -1382,8 +1360,8 @@ Grund (sieht die Person)	Reason (shown to the person)	Raison (visible par la per
 gemeldete Profilbilder	reported profile pictures	photos de profil signalées	通報されたプロフィール画像
 Profilbild entfernt – das Konto zeigt jetzt den Geistling.	Profile picture removed – the account now shows the Geistling.	Photo de profil retirée – le compte affiche maintenant le Geistling.	プロフィール画像を削除しました。アカウントにはゴーストリングが表示されます。
 Meldungen geschlossen – das Bild bleibt.	Reports closed – the picture stays.	Signalements clos – l'image reste.	通報を閉じました。画像はそのままです。
-🔏 signiert ✓	🔏 signed ✓	🔏 signé ✓	🔏 署名済み ✓
-🔏 Prüfliste	🔏 Check list	🔏 Liste de contrôle	🔏 検証リスト
+signiert ✓	signed ✓	signé ✓	署名済み ✓
+Prüfliste	Check list	Liste de contrôle	検証リスト
 Diese Datei steht in der signierten Prüfliste des Releases; die App prüft sie.	This file is in the release's signed check list; the app verifies it.	Ce fichier figure dans la liste de contrôle signée de la version ; l'application la vérifie.	このファイルはリリースの署名付き検証リストに載っています。アプリが確認します。
 Signierte Prüfliste (Größe + SHA-256 aller Dateien) am Release	Signed check list (size + SHA-256 of all files) on the release	Liste de contrôle signée (taille + SHA-256 de tous les fichiers) de la version	署名付き検証リスト(全ファイルのサイズと SHA-256)
 // ✉️ Mailcow (9.6: Karte „✉️ Mail“ in der Zentrale, reservierte Benutzernamen, Aufgabe „Mailcow-Abgleich“)
@@ -1397,8 +1375,8 @@ Mailcow läuft noch neben dem bisherigen Mailserver. Bis zum Umschalten bleibt a
 Webmail, Kalender & Kontakte öffnen	Open webmail, calendar & contacts	Ouvrir le webmail, l'agenda et les contacts	ウェブメール・カレンダー・連絡先を開く
 Postfach-Einstellungen & App-Passwörter	Mailbox settings & app passwords	Réglages de la boîte et mots de passe d'application	メールボックス設定とアプリパスワード
 Mailcow-Verwaltung	Mailcow administration	Administration Mailcow	Mailcow 管理
-📱 Mail-Programm, Kalender und Kontakte einrichten	📱 Set up mail app, calendar and contacts	📱 Configurer messagerie, agenda et contacts	📱 メールアプリ・カレンダー・連絡先の設定
-🛡️ Admin-Postfach	🛡️ Admin mailbox	🛡️ Boîte d'administration	🛡️ 管理用メールボックス
+Mail-Programm, Kalender und Kontakte einrichten	Set up mail app, calendar and contacts	Configurer messagerie, agenda et contacts	メールアプリ・カレンダー・連絡先の設定
+Admin-Postfach	Admin mailbox	Boîte d'administration	管理用メールボックス
 Noch kein Abgleich gelaufen	No sync has run yet	Aucune synchronisation effectuée pour l'instant	まだ同期は実行されていません
 Dieser Benutzername ist für Systemadressen reserviert – bitte einen anderen wählen	This username is reserved for system addresses – please choose another one	Ce nom d'utilisateur est réservé aux adresses système – choisis-en un autre	このユーザー名はシステムアドレス用に予約されています。別の名前を選んでください
 Mailcow-Abgleich	Mailcow sync	Synchronisation Mailcow	Mailcow 同期
@@ -1422,7 +1400,7 @@ Eigenes Ende	Custom end	Fin personnalisée	終了日時を指定
 Eigenes Ende (Datum unten)	Custom end (date below)	Fin personnalisée (date ci-dessous)	終了日時を指定（下の日付）
 Grund-Art	Reason type	Type de motif	理由の種類
 Interne Notiz / Beweise (sieht nur das Team, bleibt nach dem Aufheben)	Internal note / evidence (team only, kept after lifting)	Note interne / preuves (équipe uniquement, conservées après la levée)	内部メモ／証拠（チームのみ、解除後も保持）
-🚫 Bannen / sperren	🚫 Ban / suspend	🚫 Bannir / suspendre	🚫 BAN／一時停止
+Bannen / sperren	Ban / suspend	Bannir / suspendre	BAN／一時停止
 Null-Toleranz (immer dauerhaft)	Zero tolerance (always permanent)	Tolérance zéro (toujours définitif)	ゼロトレランス（常に永久）
 Weitere Gründe	Other reasons	Autres motifs	その他の理由
 Diskriminierung	Discrimination	Discrimination	差別
@@ -1455,9 +1433,8 @@ Bann-Protokoll	Ban log	Journal du bannissement	BAN ログ
 Antwort (sieht die Person)	Answer (shown to the person)	Réponse (visible par la personne)	回答（本人に表示）
 Einsprüche gegen Banne	Appeals against bans	Recours contre des bannissements	BAN への異議申し立て
 Konto gesperrt	Account suspended	Compte suspendu	アカウント停止中
-🚫 Konto gesperrt	🚫 Account suspended	🚫 Compte suspendu	🚫 アカウント停止中
-🚫 Dein Konto ist gebannt	🚫 Your account is banned	🚫 Ton compte est banni	🚫 あなたのアカウントは BAN されています
-🚫 Dein Konto ist vorübergehend gesperrt	🚫 Your account is temporarily suspended	🚫 Ton compte est temporairement suspendu	🚫 あなたのアカウントは一時停止中です
+Dein Konto ist gebannt	Your account is banned	Ton compte est banni	あなたのアカウントは BAN されています
+Dein Konto ist vorübergehend gesperrt	Your account is temporarily suspended	Ton compte est temporairement suspendu	あなたのアカウントは一時停止中です
 Was gilt	What applies	Ce qui s'applique	適用内容
 Erklärung	Explanation	Explication	説明
 kein Ende	no end	sans fin	終了なし
@@ -1483,7 +1460,7 @@ Teilausfall: # von # Diensten gestört.	Partial outage: # of # services disrupte
 Größere Störung: Alle Dienste sind gestört.	Major outage: all services are disrupted.	Panne majeure : tous les services sont perturbés.	大規模障害: すべてのサービスに障害があります。
 langsam	slow	lent	低速
 (letzte Messung älter als 1 Stunde)	(last check older than 1 hour)	(dernière mesure datant de plus d'1 heure)	(最終チェックから1時間以上経過)
-📣 Hinweise	📣 Notices	📣 Avis	📣 お知らせ
+Hinweise	Notices	Avis	お知らせ
 Wir untersuchen	We are investigating	Nous enquêtons	調査中
 Behoben – wird beobachtet	Fixed – monitoring	Corrigé – sous surveillance	修正済み – 経過観察中
 # h	# h	# h	# 時間
@@ -1503,7 +1480,7 @@ Alle öffentlichen Dienste prüfen (Website, Datenbank, Nexus, Live, Mastodon, M
 // Mastodon (9.6): Altersfrage, Rollen, IP-Sperre, Sperrliste
 Bevor du Mastodon nutzt, brauchen wir eine kurze Angabe:	Before you use Mastodon we need a short confirmation:	Avant d'utiliser Mastodon, nous avons besoin d'une courte confirmation :	Mastodon を使う前に、簡単な確認が必要です:
 Bist du mindestens 18 Jahre alt?	Are you at least 18 years old?	As-tu au moins 18 ans ?	あなたは18歳以上ですか?
-Das ist nur für Mastodon und ersetzt keine Altersprüfung (Verified 18+) – es schaltet nirgends 🔞-Inhalte frei.	This is only for Mastodon and is not an age verification (Verified 18+) – it unlocks no 🔞 content anywhere.	Cela ne concerne que Mastodon et ne remplace pas la vérification d'âge (Verified 18+) – cela ne débloque aucun contenu 🔞.	これは Mastodon 専用で、年齢確認(Verified 18+)の代わりにはならず、🔞コンテンツは一切解除されません。
+Das ist nur für Mastodon und ersetzt keine Altersprüfung (Verified 18+) – es schaltet nirgends 18+-Inhalte frei.	This is only for Mastodon and is not an age verification (Verified 18+) – it unlocks no 18+ content anywhere.	Cela ne concerne que Mastodon et ne remplace pas la vérification d'âge (Verified 18+) – cela ne débloque aucun contenu 18+.	これは Mastodon 専用で、年齢確認(Verified 18+)の代わりにはならず、18+コンテンツは一切解除されません。
 Bei „Nein“ bleibt Mastodon für dein Konto dauerhaft aus; zum Schutz vor Umgehung merken wir uns deine Verbindung für begrenzte Zeit nur als nicht rückrechenbaren Hash. Bitte antworte ehrlich.	With “No”, Mastodon stays off for your account permanently; to prevent circumvention we remember your connection for a limited time only as a hash that cannot be reversed. Please answer honestly.	Avec « Non », Mastodon reste désactivé pour ton compte ; pour éviter les contournements, nous conservons ta connexion un temps limité, uniquement sous forme de hachage irréversible. Réponds honnêtement.	「いいえ」の場合、あなたのアカウントでは Mastodon が恒久的に無効になります。回避防止のため、接続情報は元に戻せないハッシュとして一定期間のみ保存します。正直にお答えください。
 Hilfe und Regeln	Help and rules	Aide et règles	ヘルプとルール
 Nein	No	Non	いいえ
@@ -1515,7 +1492,7 @@ alle IP-Sperren entfernen	remove all IP blocks	retirer tous les blocages d'IP	�
 Ändern: nur RootAdmins.	Changing: RootAdmins only.	Modification : RootAdmins uniquement.	変更: RootAdminのみ。
 // Reddit (privat) – nur Besitzerin (assets/js/reddit-private.js, inc/modules/redditprivate.php)
 Reddit (privat)	Reddit (private)	Reddit (privé)	Reddit（非公開）
-🎲 Zufälliger Beitrag	🎲 Random post	🎲 Publication au hasard	🎲 ランダムな投稿
+Zufälliger Beitrag	Random post	Publication au hasard	ランダムな投稿
 Subreddit	Subreddit	Subreddit	サブレディット
 Zeitraum:	Period:	Période :	期間:
 Gesamt	All time	Tout	全期間
@@ -1523,7 +1500,7 @@ Gesamt	All time	Tout	全期間
 Keine Beiträge gefunden.	No posts found.	Aucune publication trouvée.	投稿が見つかりません。
 Kein passender Beitrag.	No matching post.	Aucune publication correspondante.	該当する投稿がありません。
 18+ ausgeblendet	18+ hidden	18+ masqué	18+ 非表示
-🔞 18+ eingeblendet (Verified 18+)	🔞 18+ shown (Verified 18+)	🔞 18+ affiché (Verified 18+)	🔞 18+ 表示中（Verified 18+）
+18+ eingeblendet (Verified 18+)	18+ shown (Verified 18+)	18+ affiché (Verified 18+)	18+ 表示中（Verified 18+）
 Bitte zuerst einen Subreddit wählen.	Please choose a subreddit first.	Choisissez d'abord un subreddit.	先にサブレディットを選んでください。
 Subreddit eingeben oder aus den Vorschlägen wählen.	Enter a subreddit or pick one from the suggestions.	Saisissez un subreddit ou choisissez une suggestion.	サブレディットを入力するか、候補から選んでください。
 Die Liste war durch – es geht von vorn los.	The list is done – starting over.	La liste est épuisée – on recommence.	リストを見終わりました。最初から始めます。
@@ -1546,7 +1523,7 @@ Uhr	Watch	Montre	ウォッチ
 Aktiv	Active	Actif	有効
 Wartet	Waiting	En attente	待機中
 Gerät sperren	Block device	Bloquer l'appareil	デバイスをブロック
-📱 Gerät ausstellen	📱 Issue device	📱 Émettre l'appareil	📱 デバイスを発行
+Gerät ausstellen	Issue device	Émettre l'appareil	デバイスを発行
 Noch keine Geräte.	No devices yet.	Aucun appareil pour l'instant.	デバイスはまだありません。
 Ansehen (Übersicht, Logs, Banne, Geräte)	View (overview, logs, bans, devices)	Consulter (aperçu, journaux, bannissements, appareils)	閲覧（概要、ログ、BAN、デバイス）
 Panik-Schalter	Panic switch	Bouton panique	パニックスイッチ
@@ -1597,7 +1574,7 @@ Name des Clients	Client name	Nom du client	クライアント名
 Noch keine Tokens.	No tokens yet.	Aucun jeton pour l'instant.	トークンはまだありません。
 Noch keine Änderungen.	No changes yet.	Aucune modification pour l'instant.	変更はまだありません。
 So verbindest du einen Client	How to connect a client	Comment connecter un client	クライアントの接続方法
-🧠 Token ausstellen	🧠 Issue token	🧠 Émettre un jeton	🧠 トークンを発行
+Token ausstellen	Issue token	Émettre un jeton	トークンを発行
 MCP-Server ist nicht eingerichtet	MCP server is not set up	Le serveur MCP n'est pas configuré	MCP サーバーは未設定です
 Diesen Bereich verwalten nur RootAdmins.	Only RootAdmins manage this area.	Seuls les RootAdmins gèrent cette section.	この領域はRootAdminのみが管理します。
 Nur lesen (suchen, lesen, Verlauf – keine Änderungen)	Read only (search, read, history – no changes)	Lecture seule (recherche, lecture, historique – aucune modification)	読み取り専用（検索・閲覧・履歴のみ、変更不可）
@@ -1686,7 +1663,7 @@ Plan & Prüfung	Schedule & check	Planification et vérification	スケジュー�
 Aufbewahrung (Tage, 3–365)	Retention (days, 3–365)	Conservation (jours, 3–365)	保存期間（日数、3〜365）
 Uhrzeit (Serverzeit)	Time (server time)	Heure (heure du serveur)	時刻（サーバー時間）
 Plan speichern	Save schedule	Enregistrer la planification	スケジュールを保存
-🔍 Neuestes Archiv prüfen	🔍 Check newest archive	🔍 Vérifier la dernière archive	🔍 最新のアーカイブを確認
+Neuestes Archiv prüfen	Check newest archive	Vérifier la dernière archive	最新のアーカイブを確認
 Letzte Prüfung	Last check	Dernière vérification	最終確認
 Verschlüsselung (age)	Encryption (age)	Chiffrement (age)	暗号化（age）
 SQLite-Kopie der Webseite	SQLite copy of the website	Copie SQLite du site	Web サイトの SQLite コピー
@@ -1695,7 +1672,7 @@ SQLite-Kopie der Webseite	SQLite copy of the website	Copie SQLite du site	Web �
 Ziel entfernen	Remove destination	Supprimer la destination	保存先を削除
 Name zum Bestätigen	Name to confirm	Nom pour confirmer	確認のための名前
 Alle Zugänge löschen	Delete all credentials	Supprimer tous les accès	すべての認証情報を削除
-✖ Alle Cloud-Zugänge löschen …	✖ Delete all cloud credentials …	✖ Supprimer tous les accès cloud …	✖ すべてのクラウド認証情報を削除…
+Alle Cloud-Zugänge löschen …	Delete all cloud credentials …	Supprimer tous les accès cloud …	すべてのクラウド認証情報を削除…
 Zum Bestätigen LÖSCHEN eintippen	Type LÖSCHEN to confirm	Tape LÖSCHEN pour confirmer	確認のため LÖSCHEN と入力
 Nur in der Cloud: #	Only in the cloud: #	Uniquement dans le cloud : #	クラウドのみ: #
 Nur lokal: #	Only local: #	Uniquement en local : #	ローカルのみ: #
@@ -1706,19 +1683,18 @@ Backup-Wächter	Backup watchdog	Surveillance des sauvegardes	バックアップ�
 noch keine	none yet	aucune pour l’instant	まだありません
 // 🗄 Zusatzspeicher (inc/admin/speicher_card.php, fdroid.php)
 Zusatzspeicher	Extra storage	Stockage supplémentaire	追加ストレージ
-🗄 Zusatzspeicher	🗄 Extra storage	🗄 Stockage supplémentaire	🗄 追加ストレージ
 Backup & Speicher	Backup & storage	Sauvegarde et stockage	バックアップとストレージ
 Auslagern	Move out	Externaliser	移動する
 Alle Bereiche auslagern	Move out all areas	Externaliser toutes les zones	すべての領域を移動
 Ordner auf der Box	Folder on the box	Dossier sur la box	ボックス上のフォルダー
 Letzter Umzug	Last move	Dernier déplacement	前回の移動
 Zusatzspeicher nicht erreichbar	Extra storage unreachable	Stockage supplémentaire injoignable	追加ストレージに接続できません
-🔌 Verbindung testen	🔌 Test connection	🔌 Tester la connexion	🔌 接続をテスト
-✔ ausgelagert	✔ moved out	✔ externalisé	✔ 移動済み
+Verbindung testen	Test connection	Tester la connexion	接続をテスト
+ausgelagert	moved out	externalisé	移動済み
 ● lokal	● local	● local	● ローカル
 Dokumente	Documents	Documents	ドキュメント
 Meine Dokumente	My documents	Mes documents	マイドキュメント
-📁 Meine Dokumente ↗	📁 My documents ↗	📁 Mes documents ↗	📁 マイドキュメント ↗
+Meine Dokumente ↗	My documents ↗	Mes documents ↗	マイドキュメント ↗
 Dokumente öffnen ↗	Open documents ↗	Ouvrir les documents ↗	ドキュメントを開く ↗
 CryptPad-Verwaltung ↗	CryptPad administration ↗	Administration CryptPad ↗	CryptPad 管理 ↗
 GhostPad (CryptPad)	Documents (CryptPad)	Documents (CryptPad)	ドキュメント（CryptPad）
@@ -1741,24 +1717,24 @@ Office (Tabellen, Word, Präsentationen)	Office (spreadsheets, Word, presentatio
 Pflicht (Schlüssel nur bei der Person)	Required (keys stay with the person)	Obligatoire (les clés restent chez la personne)	必須（鍵は本人だけが持つ）
 Ende-zu-Ende-verschlüsselte Texte, Tabellen und Whiteboards (CryptPad)	End-to-end encrypted texts, spreadsheets and whiteboards (CryptPad)	Textes, tableurs et tableaux blancs chiffrés de bout en bout (CryptPad)	エンドツーエンド暗号化されたテキスト・表・ホワイトボード（CryptPad）
 Text	Text	Texte	テキスト
-🗂️ Neues Board (Kanban)	🗂️ New board (Kanban)	🗂️ Nouveau tableau (Kanban)	🗂️ 新しいボード（カンバン）
-📝 Neues Dokument	📝 New document	📝 Nouveau document	📝 新しいドキュメント
-📊 Neue Tabelle	📊 New spreadsheet	📊 Nouveau tableur	📊 新しいスプレッドシート
-📋 Neues Formular	📋 New form	📋 Nouveau formulaire	📋 新しいフォーム
+Neues Board (Kanban)	New board (Kanban)	Nouveau tableau (Kanban)	新しいボード（カンバン）
+Neues Dokument	New document	Nouveau document	新しいドキュメント
+Neue Tabelle	New spreadsheet	Nouveau tableur	新しいスプレッドシート
+Neues Formular	New form	Nouveau formulaire	新しいフォーム
 Vorlagen	Templates	Modèles	テンプレート
 Event-Planung (Board)	Event planning (board)	Planification d'événement (tableau)	イベント計画（ボード）
 Meeting-Notizen	Meeting notes	Notes de réunion	会議メモ
 Dienstplan fürs Event	Event duty roster	Planning de service pour l'événement	イベントのシフト表
 Checkliste Welt-Update	World update checklist	Liste de contrôle de mise à jour du monde	ワールド更新チェックリスト
 Vorlage herunterladen, neues Dokument öffnen, dort „Datei ▸ Importieren“ wählen.	Download a template, open a new document and choose “File ▸ Import” there.	Téléchargez un modèle, ouvrez un nouveau document et choisissez « Fichier ▸ Importer ».	テンプレートをダウンロードし、新しいドキュメントを開いて「ファイル ▸ インポート」を選びます。
-🔑 CryptPad-Schlüssel	🔑 CryptPad key	🔑 Clé CryptPad	🔑 CryptPad キー
+CryptPad-Schlüssel	CryptPad key	Clé CryptPad	CryptPad キー
 Öffentlicher Signaturschlüssel	Public signing key	Clé de signature publique	公開署名キー
 Schlüssel löschen	Delete key	Supprimer la clé	キーを削除
 CryptPad-Schlüssel gespeichert.	CryptPad key saved.	Clé CryptPad enregistrée.	CryptPad キーを保存しました。
 CryptPad-Schlüssel gelöscht.	CryptPad key deleted.	Clé CryptPad supprimée.	CryptPad キーを削除しました。
 Dieser Schlüssel ist schon einem anderen Konto zugeordnet.	This key is already assigned to another account.	Cette clé est déjà attribuée à un autre compte.	このキーはすでに別のアカウントに割り当てられています。
 Speicher je genehmigtem Antrag (MB)	Storage per approved request (MB)	Stockage par demande validée (Mo)	承認済み申請ごとの容量 (MB)
-📝 GhostPad (CryptPad) – Speicher	📝 Documents (CryptPad) – storage	📝 Documents (CryptPad) – stockage	📝 ドキュメント (CryptPad) – 容量
+GhostPad (CryptPad) – Speicher	Documents (CryptPad) – storage	Documents (CryptPad) – stockage	ドキュメント (CryptPad) – 容量
 Medien	Media	Médias	メディア
 Community · Bilder & GIFs	Community · Pictures & GIFs	Communauté · Images & GIF	コミュニティ · 画像と GIF
 Stöbere in offenen Bilder-Quellen: Furry- und Anime-Kunst, Wallpaper und Reaktions-GIFs. Alles wird vor der Anzeige auf unserem Server geprüft.	Browse open image sources: furry and anime art, wallpapers and reaction GIFs. Everything is checked on our server before it is shown.	Parcourez des sources d'images ouvertes : art furry et anime, fonds d'écran et GIF de réaction. Tout est vérifié sur notre serveur avant l'affichage.	オープンな画像ソースを閲覧：ファーリー・アニメアート、壁紙、リアクション GIF。表示前にすべて当サーバーで確認します。
@@ -1800,9 +1776,9 @@ bis	until	jusqu'à	終了
 Stand:	As of:	État :	時点:
 Status gerade nicht abrufbar.	Status currently unavailable.	Statut actuellement indisponible.	ステータスを現在取得できません。
 veraltet – Abruf gerade nicht möglich	outdated – fetching is not possible right now	obsolète – récupération impossible pour le moment	古い情報 – 現在は取得できません
-🐾 Fur Affinity – Status	🐾 Fur Affinity – Status	🐾 Fur Affinity – Statut	🐾 Fur Affinity – ステータス
-💬 Discord beitreten	💬 Join Discord	💬 Rejoindre Discord	💬 Discordに参加
-💬 Discord-Server	💬 Discord server	💬 Serveur Discord	💬 Discordサーバー
+Fur Affinity – Status	Fur Affinity – Status	Fur Affinity – Statut	Fur Affinity – ステータス
+Discord beitreten	Join Discord	Rejoindre Discord	Discordに参加
+Discord-Server	Discord server	Serveur Discord	Discordサーバー
 Live-Widget von Discord laden	Load live widget from Discord	Charger le widget en direct de Discord	Discordのライブウィジェットを読み込む
 Lädt Inhalte von Discord (US-Anbieter, CLOUD Act) – dabei wird deine IP-Adresse an Discord übertragen.	Loads content from Discord (US provider, CLOUD Act) – your IP address is sent to Discord.	Charge du contenu de Discord (fournisseur américain, CLOUD Act) – votre adresse IP est transmise à Discord.	Discord(米国のプロバイダー、CLOUD Act)からコンテンツを読み込みます。その際、あなたのIPアドレスがDiscordに送信されます。
 Server-Status gerade nicht abrufbar.	Server status currently unavailable.	État du serveur actuellement indisponible.	サーバーの状態を現在取得できません。
@@ -1873,9 +1849,9 @@ Läuft ab nach	Expires after	Expire après	有効期限
 7 Tage	7 days	7 jours	7日
 30 Tage	30 days	30 jours	30日
 Sichtbarkeit	Visibility	Visibilité	公開範囲
-🔗 Nur mit Link (keine öffentliche Galerie)	🔗 Link only (no public gallery)	🔗 Uniquement avec le lien (pas de galerie publique)	🔗 リンクを知っている人のみ（公開ギャラリーなし）
+Nur mit Link (keine öffentliche Galerie)	Link only (no public gallery)	Uniquement avec le lien (pas de galerie publique)	リンクを知っている人のみ（公開ギャラリーなし）
 Regeln & Schutz	Rules & protection	Règles et protection	ルールと保護
-🗂 Meine Uploads (#)	🗂 My uploads (#)	🗂 Mes fichiers (#)	🗂 マイアップロード (#)
+Meine Uploads (#)	My uploads (#)	Mes fichiers (#)	マイアップロード (#)
 Noch nichts hochgeladen.	Nothing uploaded yet.	Rien téléversé pour l’instant.	まだアップロードはありません。
 Kopieren	Copy	Copier	コピー
 Kopiert ✓	Copied ✓	Copié ✓	コピーしました ✓
@@ -1885,11 +1861,11 @@ Ansichtsseite	Viewer page	Page d’affichage	表示ページ
 BBCode (Vorschau mit Link)	BBCode (thumbnail with link)	BBCode (miniature avec lien)	BBCode（リンク付きサムネイル）
 Lösch-Link – wird nur jetzt angezeigt, bitte aufheben	Delete link – shown only now, please keep it	Lien de suppression – affiché une seule fois, conservez-le	削除リンク – 今だけ表示されます。保存してください
 Anmelden zum Hochladen	Sign in to upload	Se connecter pour téléverser	ログインしてアップロード
-⚑ Datei melden	⚑ Report file	⚑ Signaler le fichier	⚑ ファイルを報告
-⚑ Meldung gesendet	⚑ Report sent	⚑ Signalement envoyé	⚑ 報告を送信しました
+Datei melden	Report file	Signaler le fichier	ファイルを報告
+Meldung gesendet	Report sent	Signalement envoyé	報告を送信しました
 Was passiert dann?	What happens next?	Que se passe-t-il ensuite ?	この後どうなりますか？
-🗑 Datei löschen	🗑 Delete file	🗑 Supprimer le fichier	🗑 ファイルを削除
-🔍 Datei nicht gefunden	🔍 File not found	🔍 Fichier introuvable	🔍 ファイルが見つかりません
+Datei löschen	Delete file	Supprimer le fichier	ファイルを削除
+Datei nicht gefunden	File not found	Fichier introuvable	ファイルが見つかりません
 Kontakt & Impressum	Contact & legal notice	Contact et mentions légales	お問い合わせ・運営者情報
 Gemeldete Uploads	Reported uploads	Fichiers signalés	報告されたアップロード
 Uploads moderieren	Moderate uploads	Modérer les fichiers	アップロードを管理
@@ -1920,20 +1896,19 @@ Video	Video	Vidéo	動画
 Zuerst: VRChat verbinden	First: connect VRChat	D'abord : connecter VRChat	まず VRChat を連携
 Ausweis-Prüfung gerade nicht verfügbar	ID check currently unavailable	Vérification d'identité indisponible pour le moment	身分証の確認は現在利用できません
 Dein Stand	Your status	Ton statut	あなたの状況
-👁 Formular-Vorschau	👁 Form preview	👁 Aperçu du formulaire	👁 フォームのプレビュー
-🪪 Per Ausweis prüfen (mit Video)	🪪 Verify by ID (with video)	🪪 Vérifier par pièce d'identité (avec vidéo)	🪪 身分証で確認（動画付き）
-🪪 Ausweis-Anfrage ansehen	🪪 View ID request	🪪 Voir la demande d'identité	🪪 身分証の申請を見る
+Formular-Vorschau	Form preview	Aperçu du formulaire	フォームのプレビュー
+Per Ausweis prüfen (mit Video)	Verify by ID (with video)	Vérifier par pièce d'identité (avec vidéo)	身分証で確認（動画付き）
+Ausweis-Anfrage ansehen	View ID request	Voir la demande d'identité	身分証の申請を見る
 Hochladen (in der Vorschau aus)	Upload (off in preview)	Envoyer (désactivé dans l'aperçu)	アップロード（プレビューでは無効）
 18+ über VRChat bestätigen	Confirm 18+ via VRChat	Confirmer 18+ via VRChat	VRChat で 18+ を確認
 Zu Mein Bereich → Altersfreigabe	To My area → Age release	Vers Mon espace → Validation d'âge	マイエリア → 年齢確認へ
-📷 Kamera starten	📷 Start camera	📷 Démarrer la caméra	📷 カメラを起動
-⏺ Aufnahme starten	⏺ Start recording	⏺ Démarrer l'enregistrement	⏺ 録画を開始
+Kamera starten	Start camera	Démarrer la caméra	カメラを起動
+Aufnahme starten	Start recording	Démarrer l'enregistrement	録画を開始
 Video verwerfen	Discard video	Supprimer la vidéo	動画を破棄
-🎥 Jetzt auswerten	🎥 Evaluate now	🎥 Analyser maintenant	🎥 今すぐ解析
-💖 Ko-fi-Supporter	💖 Ko-fi supporter	💖 Supporter Ko-fi	💖 Ko-fi サポーター
-🔗 Ko-fi verknüpfen	🔗 Link Ko-fi	🔗 Lier Ko-fi	🔗 Ko-fi を連携
-💖 Ko-fi verknüpfen	💖 Link Ko-fi	💖 Lier Ko-fi	💖 Ko-fi を連携
-💖 Neuen Code erzeugen	💖 Create new code	💖 Générer un nouveau code	💖 新しいコードを作成
+Jetzt auswerten	Evaluate now	Analyser maintenant	今すぐ解析
+Ko-fi-Supporter	Ko-fi supporter	Supporter Ko-fi	Ko-fi サポーター
+Ko-fi verknüpfen	Link Ko-fi	Lier Ko-fi	Ko-fi を連携
+Neuen Code erzeugen	Create new code	Générer un nouveau code	新しいコードを作成
 Verknüpfung lösen	Unlink	Délier	連携を解除
 Neuer Ko-fi-Code erzeugt.	New Ko-fi code created.	Nouveau code Ko-fi généré.	新しい Ko-fi コードを作成しました。
 Ko-fi-Verknüpfung gelöst – künftige Zahlungen werden nicht mehr automatisch zugeordnet.	Ko-fi unlinked – future payments will no longer be matched automatically.	Ko-fi délié – les paiements futurs ne seront plus attribués automatiquement.	Ko-fi の連携を解除しました – 今後の支払いは自動で割り当てられません。
@@ -1946,7 +1921,7 @@ Unser Grundsatz	Our principle	Notre principe	私たちの方針
 Unsere Server und unser Speicher stehen bei Anbietern mit Sitz in Deutschland, nicht bei einer US-Cloud.	Our servers and storage are with providers based in Germany, not with a US cloud.	Nos serveurs et notre stockage sont chez des hébergeurs établis en Allemagne, pas dans un cloud américain.	サーバーとストレージは米国のクラウドではなく、ドイツに本社を置く事業者のものです。
 Der Grund: Der US CLOUD Act und FISA (Section 702) geben US-Behörden Zugriff auf Daten, die US-Unternehmen halten – auch auf Servern in der EU.	The reason: the US CLOUD Act and FISA (Section 702) give US authorities access to data held by US companies – even on servers in the EU.	La raison : le CLOUD Act américain et le FISA (section 702) donnent aux autorités américaines accès aux données détenues par des entreprises américaines – même sur des serveurs dans l'UE.	理由：米国の CLOUD Act と FISA（702条）により、米国企業が保有するデータには EU 内のサーバー上でも米国当局がアクセスできるためです。
 Deshalb ist kein US-Dienst Pflicht: Wer einen nutzt, entscheidet das selbst und sieht es gekennzeichnet.	That is why no US service is required: whoever uses one decides for themselves and sees it labelled.	C'est pourquoi aucun service américain n'est obligatoire : qui en utilise un le décide lui-même et le voit signalé.	そのため米国のサービスは必須ではありません。利用するかどうかは自分で決め、表示で分かるようにしています。
-🖥 MC-HOST24 – unsere Server	🖥 MC-HOST24 – our servers	🖥 MC-HOST24 – nos serveurs	🖥 MC-HOST24 – 私たちのサーバー
+MC-HOST24 – unsere Server	MC-HOST24 – our servers	MC-HOST24 – nos serveurs	MC-HOST24 – 私たちのサーバー
 Hier laufen die Webseite, unsere Dienste, Mastodon, Nextcloud und die Gameserver.	The website, our services, Mastodon, Nextcloud and the game servers run here.	Ici tournent le site web, nos services, Mastodon, Nextcloud et les serveurs de jeu.	ウェブサイト、各サービス、Mastodon、Nextcloud、ゲームサーバーがここで動いています。
 MC-HOST24 ist ein Label der Gericke KG (Kommanditgesellschaft) mit Postanschrift in Berlin.	MC-HOST24 is a label of Gericke KG (a limited partnership) with a postal address in Berlin.	MC-HOST24 est un label de Gericke KG (société en commandite) avec une adresse postale à Berlin.	MC-HOST24 は、ベルリンに郵送先住所を持つ Gericke KG（合資会社）のレーベルです。
 Nach eigener Darstellung gibt es MC-HOST24 seit September 2013; seit Oktober 2020 stehen die Server in einem Maincubes-Rechenzentrum.	By its own account MC-HOST24 has existed since September 2013; since October 2020 the servers have been in a Maincubes data center.	Selon ses propres indications, MC-HOST24 existe depuis septembre 2013 ; depuis octobre 2020, les serveurs se trouvent dans un centre de données Maincubes.	MC-HOST24 の説明によると、2013年9月から事業を行っており、2020年10月からサーバーは Maincubes のデータセンターにあります。
@@ -1955,14 +1930,14 @@ Welche Zertifizierungen das Rechenzentrum hat und an welchem Ort es steht, nennt
 Affiliate-Link	Affiliate link	Lien d'affiliation	アフィリエイトリンク
 Serverkosten direkt unterstützen	Support server costs directly	Soutenir directement les frais de serveur	サーバー費用を直接支援する
 Über MC-HOST24	About MC-HOST24	À propos de MC-HOST24	MC-HOST24 について
-💾 Hetzner – unser Speicher	💾 Hetzner – our storage	💾 Hetzner – notre stockage	💾 Hetzner – 私たちのストレージ
+Hetzner – unser Speicher	Hetzner – our storage	Hetzner – notre stockage	Hetzner – 私たちのストレージ
 Backups, Zusatzspeicher und der Speicher von Nextcloud liegen auf einer Storage Box in Falkenstein (Sachsen).	Backups, extra storage and the Nextcloud storage are on a Storage Box in Falkenstein (Saxony).	Les sauvegardes, le stockage supplémentaire et le stockage de Nextcloud se trouvent sur une Storage Box à Falkenstein (Saxe).	バックアップ、追加ストレージ、Nextcloud のストレージは、ファルケンシュタイン（ザクセン州）の Storage Box にあります。
 Anbieter ist die Hetzner Online GmbH mit Sitz in Gunzenhausen.	The provider is Hetzner Online GmbH, based in Gunzenhausen.	Le fournisseur est Hetzner Online GmbH, dont le siège est à Gunzenhausen.	事業者は、グンツェンハウゼンに本社を置く Hetzner Online GmbH です。
 Hetzner betreibt Rechenzentrumsparks in Nürnberg, Falkenstein und Helsinki; eine Storage Box steht wahlweise in Deutschland oder Finnland.	Hetzner runs data center parks in Nuremberg, Falkenstein and Helsinki; a Storage Box is located in Germany or Finland, as chosen.	Hetzner exploite des parcs de centres de données à Nuremberg, Falkenstein et Helsinki ; une Storage Box se trouve au choix en Allemagne ou en Finlande.	Hetzner はニュルンベルク、ファルケンシュタイン、ヘルシンキにデータセンターパークを運営しており、Storage Box の場所はドイツかフィンランドから選べます。
 Hetzner nennt auf seiner Webseite eine Zertifizierung nach DIN ISO/IEC 27001:2022 für alle Rechenzentrumsparks.	Hetzner states on its website a certification to DIN ISO/IEC 27001:2022 for all its data center parks.	Hetzner indique sur son site une certification DIN ISO/IEC 27001:2022 pour tous ses parcs de centres de données.	Hetzner は自社サイトで、全データセンターパークが DIN ISO/IEC 27001:2022 の認証を受けていると述べています。
 Hetzner hat auch Standorte in den USA und in Singapur – die nutzen wir nicht.	Hetzner also has locations in the USA and Singapore – we do not use them.	Hetzner a aussi des sites aux États-Unis et à Singapour – nous ne les utilisons pas.	Hetzner は米国とシンガポールにも拠点がありますが、私たちは利用していません。
 Rechenzentren bei Hetzner	Data centers at Hetzner	Centres de données chez Hetzner	Hetzner のデータセンター
-🇺🇸 Optionale Dienste außerhalb der EU	🇺🇸 Optional services outside the EU	🇺🇸 Services facultatifs hors de l'UE	🇺🇸 EU 外の任意サービス
+Optionale Dienste außerhalb der EU	Optional services outside the EU	Services facultatifs hors de l'UE	EU 外の任意サービス
 nur freiwillig	voluntary only	strictement facultatif	任意利用のみ
 Diese Dienste brauchst du für keine Funktion von GhostNode. Sie sind nur Angebote, die du selbst aufrufst.	You do not need these services for any GhostNode function. They are only offers that you open yourself.	Tu n'as besoin de ces services pour aucune fonction de GhostNode. Ce sont seulement des offres que tu ouvres toi-même.	これらのサービスは GhostNode のどの機能にも必要ありません。自分で開く場合の案内にすぎません。
 Ko-fi, PayPal, Stripe	Ko-fi, PayPal, Stripe	Ko-fi, PayPal, Stripe	Ko-fi, PayPal, Stripe
@@ -2129,28 +2104,24 @@ Link zu deiner Seite (https, z. B. Ko-fi)	Link to your page (https, e.g. Ko-fi)	
 Einheit	Unit	Unité	単位
 Unterstützer-Ziele zeigen einen Link zu deiner eigenen Seite und einen Fortschrittsbalken, den du selbst pflegst. GhostNode wickelt keine Zahlung ab, prüft keine Beträge und nimmt keine Provision. Höchstens 3 Ziele.	Supporter goals show a link to your own page and a progress bar you maintain yourself. GhostNode handles no payment, checks no amounts and takes no commission. At most 3 goals.	Les objectifs de soutien affichent un lien vers ta propre page et une barre de progression que tu tiens à jour toi-même. GhostNode ne traite aucun paiement, ne vérifie aucun montant et ne prélève aucune commission. 3 objectifs au maximum.	サポーター目標には、あなた自身のページへのリンクと、あなたが手動で更新する進捗バーが表示されます。GhostNodeは支払いを処理せず、金額も確認せず、手数料も取りません。目標は最大3つです。
 Neues Ziel	New goal	Nouvel objectif	新しい目標
-💬 Chat	💬 Chat	💬 Chat	💬 チャット
-✅ Planung	✅ Planning	✅ Planification	✅ プランニング
-🎤 Bühne	🎤 Stage	🎤 Scène	🎤 ステージ
-⭐ Punkte	⭐ Points	⭐ Points	⭐ ポイント
-🎯 Ziele	🎯 Goals	🎯 Objectifs	🎯 目標
+Planung	Planning	Planification	プランニング
+Bühne	Stage	Scène	ステージ
+Ziele	Goals	Objectifs	目標
 Event nicht gefunden	Event not found	Événement introuvable	イベントが見つかりません
 Dieses Event gibt es nicht, es ist nur für Mitglieder oder der Club ist nicht öffentlich gelistet.	This event does not exist, it is members-only or the club is not publicly listed.	Cet événement n'existe pas, il est réservé aux membres ou le club n'est pas listé publiquement.	このイベントは存在しないか、メンバー限定、またはクラブが公開されていません。
-✅ Dabei	✅ I'm in	✅ J'en suis	✅ 参加する
-🤔 Vielleicht	🤔 Maybe	🤔 Peut-être	🤔 たぶん
-📆 In meinen Kalender (iCal)	📆 Add to my calendar (iCal)	📆 Ajouter à mon calendrier (iCal)	📆 カレンダーに追加(iCal)
+Dabei	I'm in	J'en suis	参加する
+Vielleicht	Maybe	Peut-être	たぶん
+In meinen Kalender (iCal)	Add to my calendar (iCal)	Ajouter à mon calendrier (iCal)	カレンダーに追加(iCal)
 ← Alle Events	← All events	← Tous les événements	← すべてのイベント
-🔗 Mit VRChat verbinden und anmelden	🔗 Connect VRChat and sign up	🔗 Connecter VRChat et s'inscrire	🔗 VRChatを接続して申し込む
-🔑 Anmelden und zusagen	🔑 Sign in and RSVP	🔑 Se connecter et s'inscrire	🔑 ログインして参加する
+Mit VRChat verbinden und anmelden	Connect VRChat and sign up	Connecter VRChat et s'inscrire	VRChatを接続して申し込む
+Anmelden und zusagen	Sign in and RSVP	Se connecter et s'inscrire	ログインして参加する
 // 🧩 Avatar-Basen & ⭐ Favoriten (avatarbasen.php)
 Avatar-Basen	Avatar bases	Bases d'avatar	アバター素体
 Avatar-Basen und Favoriten	Avatar bases and favourites	Bases d'avatar et favoris	アバター素体とお気に入り
 Meine Favoriten	My favourites	Mes favoris	マイお気に入り
-⭐ Meine Favoriten	⭐ My favourites	⭐ Mes favoris	⭐ マイお気に入り
-🧩 Avatar-Basen	🧩 Avatar bases	🧩 Bases d'avatar	🧩 アバター素体
-🧩 Community-Datenbank	🧩 Community database	🧩 Base de données communautaire	🧩 コミュニティデータベース
-🛡 Moderation	🛡 Moderation	🛡 Modération	🛡 モデレーション
-🛡 Avatar-Basen: Moderation	🛡 Avatar bases: moderation	🛡 Bases d'avatar : modération	🛡 アバター素体：モデレーション
+Community-Datenbank	Community database	Base de données communautaire	コミュニティデータベース
+Moderation	Moderation	Modération	モデレーション
+Avatar-Basen: Moderation	Avatar bases: moderation	Bases d'avatar : modération	アバター素体：モデレーション
 Plattform	Platform	Plateforme	プラットフォーム
 Preis	Price	Prix	価格
 Shop	Shop	Boutique	ショップ
@@ -2164,22 +2135,19 @@ Im Store ansehen ↗	View in store ↗	Voir dans la boutique ↗	ストアで見
 Im Store ↗	In store ↗	Boutique ↗	ストア ↗
 Externer Shop – Kauf und Lizenz laufen dort, nicht bei GhostNode.	External shop – purchase and licence are handled there, not by GhostNode.	Boutique externe – l'achat et la licence se font là-bas, pas chez GhostNode.	外部ショップです。購入とライセンスはGhostNodeではなくショップで行われます。
 ← Alle Avatar-Basen	← All avatar bases	← Toutes les bases d'avatar	← すべてのアバター素体
-⭐ Merken	⭐ Save	⭐ Enregistrer	⭐ 保存
-⭐ Zu meinen Favoriten	⭐ Add to my favourites	⭐ Ajouter à mes favoris	⭐ お気に入りに追加
-⭐ Speichern	⭐ Save	⭐ Enregistrer	⭐ 保存
+Zu meinen Favoriten	Add to my favourites	Ajouter à mes favoris	お気に入りに追加
 Listen	Lists	Listes	リスト
 Sterne	Stars	Étoiles	星評価
 Liste	List	Liste	リスト
 Eigene Notiz	Own note	Note personnelle	自分のメモ
 Tags (mit Komma getrennt)	Tags (comma-separated)	Tags (séparés par des virgules)	タグ（カンマ区切り）
-💭 Wunschliste	💭 Wish list	💭 Liste de souhaits	💭 欲しいものリスト
-✅ gekauft	✅ bought	✅ acheté	✅ 購入済み
+gekauft	bought	acheté	購入済み
 Alle speichern	Save all	Tout enregistrer	すべて保存
 ↻ Preis aktualisieren	↻ Update price	↻ Actualiser le prix	↻ 価格を更新
-🧩 Für die Community-Datenbank vorschlagen	🧩 Suggest for the community database	🧩 Proposer pour la base communautaire	🧩 コミュニティデータベースに提案
-🔗 Öffentlich teilen	🔗 Share publicly	🔗 Partager publiquement	🔗 公開して共有
-🔒 Wieder privat	🔒 Make private again	🔒 Rendre privé	🔒 非公開に戻す
-🗑 Liste löschen	🗑 Delete list	🗑 Supprimer la liste	🗑 リストを削除
+Für die Community-Datenbank vorschlagen	Suggest for the community database	Proposer pour la base communautaire	コミュニティデータベースに提案
+Öffentlich teilen	Share publicly	Partager publiquement	公開して共有
+Wieder privat	Make private again	Rendre privé	非公開に戻す
+Liste löschen	Delete list	Supprimer la liste	リストを削除
 Liste verwalten: umbenennen, teilen, löschen	Manage list: rename, share, delete	Gérer la liste : renommer, partager, supprimer	リストの管理：名前変更・共有・削除
 Bearbeiten: Notiz, Kategorie, Plattform, Features, Tags, Sterne	Edit: note, category, platform, features, tags, stars	Modifier : note, catégorie, plateforme, fonctionnalités, tags, étoiles	編集：メモ・カテゴリー・プラットフォーム・機能・タグ・星
 ⇅ JSON-Import / -Export deiner Listen	⇅ JSON import / export of your lists	⇅ Import / export JSON de tes listes	⇅ リストのJSONインポート／エクスポート
@@ -2187,33 +2155,32 @@ Bearbeiten: Notiz, Kategorie, Plattform, Features, Tags, Sterne	Edit: note, cate
 Letzte Importe	Recent imports	Imports récents	最近のインポート
 Jetzt importieren	Import now	Importer maintenant	今すぐインポート
 Trockenlauf / Vorschau	Dry run / preview	Simulation / aperçu	テスト実行／プレビュー
-✔ Freigeben	✔ Approve	✔ Approuver	✔ 承認
 Meldungen erledigt	Reports resolved	Signalements traités	報告を処理済み
 Angaben bearbeiten	Edit details	Modifier les informations	詳細を編集
 Stimmt etwas nicht?	Something wrong?	Un problème ?	問題がありますか？
 Falsche Angaben	Wrong details	Informations erronées	誤った情報
 Link geht nicht	Link broken	Lien cassé	リンク切れ
-💸 günstiger geworden: 	💸 cheaper now: 	💸 moins cher : 	💸 値下がり：
-📈 teurer geworden: 	📈 more expensive now: 	📈 plus cher : 	📈 値上がり：
-🔒 Liste nicht gefunden	🔒 List not found	🔒 Liste introuvable	🔒 リストが見つかりません
+günstiger geworden:	cheaper now:	moins cher :	値下がり：
+teurer geworden:	more expensive now:	plus cher :	値上がり：
+Liste nicht gefunden	List not found	Liste introuvable	リストが見つかりません
 Diese Liste ist privat oder der Link ist nicht mehr gültig.	This list is private or the link is no longer valid.	Cette liste est privée ou le lien n'est plus valide.	このリストは非公開か、リンクが無効です。
 Noch nichts in dieser Liste – füge oben einen Link ein.	Nothing in this list yet – paste a link above.	Rien dans cette liste pour l'instant – colle un lien ci-dessus.	このリストはまだ空です。上にリンクを貼り付けてください。
 kostenlos	free	gratuit	無料
 Preis unbekannt	Price unknown	Prix inconnu	価格不明
 // ⌚ Fluffogotchi auf der Uhr (Zentrale → Mein Konto, Furry Hub)
 Code prüfen	Check code	Vérifier le code	コードを確認
-⌚ Diese Uhr verbinden	⌚ Connect this watch	⌚ Connecter cette montre	⌚ このウォッチを接続
+Diese Uhr verbinden	Connect this watch	Connecter cette montre	このウォッチを接続
 Uhr · Fluffogotchi	Watch · Fluffogotchi	Montre · Fluffogotchi	ウォッチ · Fluffogotchi
 Trennen	Disconnect	Déconnecter	接続解除
 Älteren Stand wiederherstellen	Restore older state	Restaurer l'ancien état	以前の状態を復元
-🛟 Ältere Stände	🛟 Older states	🛟 Anciens états	🛟 以前の状態
-⌚ Auf der Uhr spielen	⌚ Play on the watch	⌚ Jouer sur la montre	⌚ ウォッチで遊ぶ
-⚠ Gib nur Codes ein, die deine eigene Uhr gerade anzeigt.	⚠ Only enter codes that your own watch is showing right now.	⚠ Ne saisis que des codes affichés en ce moment par ta propre montre.	⚠ 自分のウォッチが今表示しているコードだけを入力してください。
+Ältere Stände	Older states	Anciens états	以前の状態
+Auf der Uhr spielen	Play on the watch	Jouer sur la montre	ウォッチで遊ぶ
+Gib nur Codes ein, die deine eigene Uhr gerade anzeigt.	Only enter codes that your own watch is showing right now.	Ne saisis que des codes affichés en ce moment par ta propre montre.	自分のウォッチが今表示しているコードだけを入力してください。
 Angefordert	Requested	Demandé	リクエスト日時
 Herkunft (grob)	Origin (approx.)	Origine (approx.)	接続元（おおよそ）
 // 9.9 Lizenzen 2.0 (Mein Bereich → 🔑 Lizenzen)
-🔑 Meine Lizenzen	🔑 My licences	🔑 Mes licences	🔑 マイライセンス
-⏰ Ablauf-Erinnerung	⏰ Expiry reminder	⏰ Rappel d'expiration	⏰ 期限切れのリマインダー
+Meine Lizenzen	My licences	Mes licences	マイライセンス
+Ablauf-Erinnerung	Expiry reminder	Rappel d'expiration	期限切れのリマインダー
 Erinnern	Remind	Rappeler	通知
 nie	never	jamais	しない
 # Tage vor Ablauf	# days before expiry	# jours avant l'expiration	期限の#日前
@@ -2223,11 +2190,9 @@ nie	never	jamais	しない
 GhostNode-Benutzername	GhostNode username	Nom d'utilisateur GhostNode	GhostNode ユーザー名
 gültig bis	valid until	valable jusqu'au	有効期限
 abgelaufen	expired	expiré	期限切れ
-⛔ gesperrt	⛔ revoked	⛔ révoquée	⛔ 無効化済み
-⏳ läuft bald ab	⏳ expires soon	⏳ expire bientôt	⏳ まもなく期限切れ
 ✓ gültig	✓ valid	✓ valable	✓ 有効
-💻 Geräte (#)	💻 Devices (#)	💻 Appareils (#)	💻 デバイス (#)
-📨 Übertragung an dich	📨 Transfer to you	📨 Transfert pour toi	📨 あなたへの譲渡
+Geräte (#)	Devices (#)	Appareils (#)	デバイス (#)
+Übertragung an dich	Transfer to you	Transfert pour toi	あなたへの譲渡
 Annehmen oder ablehnen	Accept or decline	Accepter ou refuser	承認または拒否
 Gerät entfernt – die App auf diesem Gerät legt den Schlüssel bei der nächsten Prüfung weg.	Device removed – the app on this device drops the key at the next check.	Appareil retiré – l'application sur cet appareil supprime la clé à la prochaine vérification.	デバイスを削除しました – このデバイスのアプリは次回の確認時にキーを破棄します。
 Gerät wieder zugelassen.	Device allowed again.	Appareil à nouveau autorisé.	デバイスを再許可しました。
@@ -2236,14 +2201,14 @@ Gerät wieder zugelassen.	Device allowed again.	Appareil à nouveau autorisé.	�
 Schlüssel übernommen – er erscheint in der App über dein Nexus-Konto automatisch.	Key accepted – it appears automatically in the app via your Nexus account.	Clé acceptée – elle apparaît automatiquement dans l'application via ton compte Nexus.	キーを受け取りました – Nexus アカウント経由でアプリに自動的に表示されます。
 Erinnerung ausgeschaltet.	Reminder turned off.	Rappel désactivé.	リマインダーをオフにしました。
 // 9.9 Discord ↔ Nexus (Datenschutz-Center)
-💬 Discord-Abgleich	💬 Discord sync	💬 Synchronisation Discord	💬 Discord 同期
-🟢 Online in VRChat (Discord)	🟢 Online in VRChat (Discord)	🟢 En ligne sur VRChat (Discord)	🟢 VRChat オンライン（Discord）
+Discord-Abgleich	Discord sync	Synchronisation Discord	Discord 同期
+Online in VRChat (Discord)	Online in VRChat (Discord)	En ligne sur VRChat (Discord)	VRChat オンライン（Discord）
 Abschalten	Turn off	Désactiver	オフにする
 Einschalten	Turn on	Activer	オンにする
 Nicht mehr zeigen	Stop showing	Ne plus afficher	表示しない
 nicht freigegeben (Standard)	not shared (default)	non partagé (par défaut)	共有しない（既定）
-💖 Supporter-Rolle (Discord)	💖 Supporter role (Discord)	💖 Rôle de soutien (Discord)	💖 サポーターロール（Discord）
-🚩 Warnlisten-Hinweis (Discord)	🚩 Warning-list notice (Discord)	🚩 Avis de liste d'alerte (Discord)	🚩 警告リスト通知（Discord）
+Supporter-Rolle (Discord)	Supporter role (Discord)	Rôle de soutien (Discord)	サポーターロール（Discord）
+Warnlisten-Hinweis (Discord)	Warning-list notice (Discord)	Avis de liste d'alerte (Discord)	警告リスト通知（Discord）
 Widersprechen	Object	S'opposer	拒否する
 Cheats importieren / exportieren	Import / export cheats	Importer / exporter des cheats	チートのインポート／エクスポート
 Format „ghostnode-cheats-v1“ (nur Text, keine Links; Einzelspieler/Offline). Erst prüfen, dann importieren – neue Beiträge landen in der Warteschlange.	Format “ghostnode-cheats-v1” (text only, no links; single-player/offline). Check first, then import – new posts go to the review queue.	Format « ghostnode-cheats-v1 » (texte uniquement, sans liens ; solo/hors ligne). Vérifier d’abord, puis importer – les nouvelles contributions vont dans la file d’attente.	形式「ghostnode-cheats-v1」（テキストのみ・リンクなし・シングルプレイ／オフライン）。先に確認してからインポートします。新しい投稿は確認待ちになります。
@@ -2300,8 +2265,8 @@ Domain-Sperren anzeigen	Show domain blocks	Afficher les domaines bloqués	ドメ
 keine Rolle	no role	aucun rôle	ロールなし
 Sperre	Lock	Verrou	ロック
 Private Nachricht	Private message	Message privé	プライベートメッセージ
-✉️ PN über Signal	✉️ DM via Signal	✉️ MP via Signal	✉️ Signalでメッセージ
-💬 In GhostChat schreiben	💬 Write in GhostChat	💬 Écrire dans GhostChat	💬 GhostChatで書く
+PN über Signal	DM via Signal	MP via Signal	Signalでメッセージ
+In GhostChat schreiben	Write in GhostChat	Écrire dans GhostChat	GhostChatで書く
 Signal (freiwillig)	Signal (optional)	Signal (facultatif)	Signal（任意）
 Wer sieht Signal?	Who sees Signal?	Qui voit Signal ?	Signalを見られる人
 niemand	nobody	personne	誰にも見せない
@@ -2425,8 +2390,6 @@ Nachricht	Message	Message	メッセージ
 Name	Name	Nom	名前
 Keine Einträge auf dieser Seite.	No entries on this page.	Aucune entrée sur cette page.	このページに項目はありません。
 Raumfilter	Room filter	Filtre des salons	ルームフィルター
-🟢 Aktiv	🟢 Active	🟢 Actif	🟢 有効
-🔴 Gesperrt	🔴 Blocked	🔴 Bloqué	🔴 ブロック中
 Konten mit Medien	Accounts with media	Comptes avec médias	メディアのあるアカウント
 Angemeldet als	Signed in as	Connecté en tant que	ログイン中
 Deaktiviert	Deactivated	Désactivé	無効
@@ -2437,8 +2400,7 @@ Ansicht nicht verfügbar. Bitte Zugang und Serverstatus prüfen.	View unavailabl
 Geräte	Devices	Appareils	端末
 Sitzungen · zuletzt aktiv	Sessions · last active	Sessions · dernière activité	セッション・最終利用
 Gesundheit und Statistik	Health and statistics	Santé et statistiques	稼働状況と統計
-🟢 Bereit	🟢 Ready	🟢 Prêt	🟢 利用可能
-🟡 Raumfunktionen gesperrt	🟡 Room features unavailable	🟡 Fonctions des salons bloquées	🟡 ルーム機能停止中
+Raumfunktionen gesperrt	Room features unavailable	Fonctions des salons bloquées	ルーム機能停止中
 Ansehen geht sofort. Ändern erst nach frischer Bestätigung mit Passwort und 2FA (bzw. Passkey) – sie gilt 5 Minuten.	Viewing works right away. Changes need a fresh confirmation with password and 2FA (or passkey) – it is valid for 5 minutes.	La consultation fonctionne tout de suite. Les modifications exigent une confirmation récente avec mot de passe et 2FA (ou passkey) – valable 5 minutes.	閲覧はすぐにできます。変更にはパスワードと2FA（またはパスキー）による新しい確認が必要です（5分間有効）。
 Synapse	Synapse	Synapse	Synapse
 // 🔞 Ghost18 E0 (g18.php, inc/modules/ghost18.php) – Tor, Opt-in, Einwilligungen, Seitenleiste
@@ -2447,7 +2409,7 @@ Nicht während „Ansicht als Rolle“ – erst die Vorschau beenden.	Not during
 Für dein Konto gilt ein Bann.	A ban applies to your account.	Un bannissement s’applique à ton compte.	あなたのアカウントには BAN が適用されています。
 Dienst- und Bot-Konten haben hier nie Zugang.	Service and bot accounts never have access here.	Les comptes de service et les bots n’ont jamais accès ici.	サービスアカウントとボットはここに一切アクセスできません。
 Die Webseite ist gerade in Wartung – dieser Bereich ist so lange geschlossen.	The website is under maintenance – this area is closed until then.	Le site est en maintenance – cette zone reste fermée jusque-là.	ウェブサイトはメンテナンス中です – その間このエリアは閉鎖されています。
-Der Not-Aus der Webseite ist aktiv – alle 🔞-Bereiche sind geschlossen.	The website’s emergency stop is active – all 🔞 areas are closed.	L’arrêt d’urgence du site est actif – toutes les zones 🔞 sont fermées.	ウェブサイトの緊急停止が有効です – すべての 🔞 エリアは閉鎖されています。
+Der Not-Aus der Webseite ist aktiv – alle 18+-Bereiche sind geschlossen.	The website’s emergency stop is active – all 18+ areas are closed.	L’arrêt d’urgence du site est actif – toutes les zones 18+ sont fermées.	ウェブサイトの緊急停止が有効です – すべての 18+ エリアは閉鎖されています。
 Deinem Konto fehlt das Recht dafür (vergibt nur die Besitzerin).	Your account lacks the permission for this (only the owner grants it).	Ton compte n’a pas l’autorisation nécessaire (seule la propriétaire l’accorde).	あなたのアカウントにはこの権限がありません（付与できるのはオーナーのみ）。
 Nur mit „Verified 18+“ und eingeschaltetem NSFW-Schalter (Mein Bereich → 18+), nicht im Ein-Klick-Privat. Rollen oder Rechte allein reichen nie.	Only with “Verified 18+” and the NSFW switch turned on (My area → 18+), not in one-click private mode. Roles or permissions alone are never enough.	Uniquement avec « Verified 18+ » et l’interrupteur NSFW activé (Mon espace → 18+), pas en mode privé en un clic. Les rôles ou droits seuls ne suffisent jamais.	「Verified 18+」と NSFW スイッチのオン（マイエリア → 18+）が必要で、ワンクリック・プライベート中は不可です。ロールや権限だけでは決して足りません。
 Bitte zuerst dein Passwort ändern.	Please change your password first.	Veuillez d’abord changer ton mot de passe.	まずパスワードを変更してください。
@@ -2470,8 +2432,8 @@ Ein-Klick-Privat	One-click private	Privé en un clic	ワンクリック・プラ
 Bitte bestätige zuerst, dass du volljährig bist und den Bereich bewusst einschalten willst.	Please first confirm that you are an adult and want to turn this area on deliberately.	Confirme d’abord que tu es majeur·e et que tu veux activer cette zone délibérément.	まず、成人であり、このエリアを意図的にオンにすることを確認してください。
 Für diesen Bereich gibt es keine Einwilligung.	There is no consent for this area.	Il n’y a pas de consentement pour cette zone.	このエリアには同意がありません。
 Unbekannte Aktion.	Unknown action.	Action inconnue.	不明な操作です。
-🛡 GhostVPN-Gerät ersetzt den 2FA-Code	🛡 GhostVPN device replaces the 2FA code	🛡 L’appareil GhostVPN remplace le code 2FA	🛡 GhostVPN デバイスが 2FA コードの代わりになります
-🛡 Freigeben nach einem Not-Aus geht nur über dein eigenes GhostVPN-Gerät – verbinde es und lade die Seite neu.	🛡 Releasing after an emergency stop only works through your own GhostVPN device – connect it and reload the page.	🛡 Après un arrêt d’urgence, la libération ne fonctionne que via ton propre appareil GhostVPN – connecte-le et recharge la page.	🛡 緊急停止後の解除は、自分の GhostVPN デバイス経由でのみ可能です。接続してページを再読み込みしてください。
+GhostVPN-Gerät ersetzt den 2FA-Code	GhostVPN device replaces the 2FA code	L’appareil GhostVPN remplace le code 2FA	GhostVPN デバイスが 2FA コードの代わりになります
+Freigeben nach einem Not-Aus geht nur über dein eigenes GhostVPN-Gerät – verbinde es und lade die Seite neu.	Releasing after an emergency stop only works through your own GhostVPN device – connect it and reload the page.	Après un arrêt d’urgence, la libération ne fonctionne que via ton propre appareil GhostVPN – connecte-le et recharge la page.	緊急停止後の解除は、自分の GhostVPN デバイス経由でのみ可能です。接続してページを再読み込みしてください。
 // Transparenz
 Transparenz	Transparency	Transparence	透明性
 Transparenz · GhostNode	Transparency · GhostNode	Transparence · GhostNode	透明性 · GhostNode
@@ -2533,3 +2495,7 @@ Weitere GhostNode-Dienste	More GhostNode services	Autres services GhostNode	そ�
 18+ per manueller Freigabe	18+ via manual approval	18+ par validation manuelle	手動承認による 18+
 Bitte keine Daten aus Ausweisen eintragen (Name, Geburtsdatum, Ausweisnummer).	Please do not enter any data from ID documents (name, date of birth, ID number).	Merci de ne saisir aucune donnée issue d’une pièce d’identité (nom, date de naissance, numéro).	身分証の情報（氏名、生年月日、番号）は入力しないでください。
 IP-Adresse und Browser-Kennung im Protokoll werden nach 90 Tagen geleert. Das Audit-Log der Verwaltung wird nie gekürzt (Prüfsummen-Kette).	IP address and browser identifier in the log are cleared after 90 days. The administration audit log is never shortened (checksum chain).	L’adresse IP et l’identifiant du navigateur sont effacés du journal après 90 jours. Le journal d’audit de l’administration n’est jamais raccourci (chaîne de contrôle).	ログの IP アドレスとブラウザ識別子は 90 日後に消去されます。管理監査ログは短縮されません（チェックサム連鎖）。
+Darstellung	Appearance	Apparence	表示
+Altersfreigabe	Age rating	Classification d’âge	年齢制限
+Öffentliches Profil	Public profile	Profil public	公開プロフィール
+Community-Raum anlegen	Create space	Créer un espace	スペースを作成

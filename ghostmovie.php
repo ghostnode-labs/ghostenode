@@ -92,7 +92,7 @@ if ($limited) {
     $status = 429; header('Retry-After: 60');
     $content .= '<section class="cm-card sz-xl"><h1>Zu viele Anfragen</h1><p class="cm-empty">Zu viele Anfragen – bitte kurz warten.</p></section>';
 } elseif ($view === 'start') {
-    $content .= '<section class="cm-card sz-xl"><div class="cm-eyebrow">Filme · Serien · Anime</div><h1>🎬 GhostMovie</h1>'
+    $content .= '<section class="cm-card sz-xl"><div class="cm-eyebrow">Filme · Serien · Anime</div><h1>' . gn_img('ghostmovie', 32, '', '', false) . ' GhostMovie</h1>'
         . '<p class="cm-lead">Entdecken, merken und nichts verpassen: Filme, Serien und Anime mit Release-Kalender und Streaming-Finder – ohne Werbung, ohne Tracking.</p></section>';
     $content .= mv_search_card();
     if (!mv_enabled()) $content .= '<section class="cm-card sz-xl"><h2>Gerade ausgeschaltet</h2><p class="cm-empty">GhostMovie ist im Moment ausgeschaltet.</p></section>';
@@ -113,7 +113,7 @@ if ($limited) {
     $f = ['page' => $p, 'sort' => $sort, 'genre' => $genre, 'typ' => $typ === 'film' ? 'film' : 'serie'];
     $titles = ['filme' => 'Filme', 'serien' => 'Serien', 'anime' => 'Anime'];
     $mtView = $view === 'filme' ? 'movie' : ($view === 'serien' ? 'tv' : ($f['typ'] === 'film' ? 'movie' : 'tv'));
-    $content .= '<section class="cm-card sz-xl"><div class="cm-eyebrow">' . e($titles[$view]) . '</div><h1>' . $viewDef[0] . ' ' . e($titles[$view]) . '</h1><p class="cm-lead">' . e($viewDef[2]) . '.</p></section>';
+    $content .= '<section class="cm-card sz-xl"><div class="cm-eyebrow">' . e($titles[$view]) . '</div><h1>' . gn_img(gn_img_key('mv:' . $view) ?? 'ghostmovie', 32, '', '', false) . ' ' . e($titles[$view]) . '</h1><p class="cm-lead">' . e($viewDef[2]) . '.</p></section>';
     $content .= mv_search_card('', $view === 'anime' ? 'anime' : ($view === 'filme' ? 'film' : 'serie'));
     if (!mv_enabled()) $content .= '<section class="cm-card sz-xl"><p class="cm-empty">GhostMovie ist im Moment ausgeschaltet.</p></section>';
     else {
@@ -183,7 +183,7 @@ if ($limited) {
         . '<li><b>Datenschutz:</b> Deine IP-Adresse und deine Kontodaten gehen nie an TMDB. Suchbegriffe werden nicht gespeichert.</li></ul></section>';
 } else {
     [$ic, $label, $what] = $viewDef;
-    $content .= '<section class="cm-card sz-xl"><div class="cm-eyebrow">' . e($label) . '</div><h1>' . $ic . ' ' . e($label) . '</h1><p class="cm-lead">' . e($what) . '.</p>'
+    $content .= '<section class="cm-card sz-xl"><div class="cm-eyebrow">' . e($label) . '</div><h1>' . gn_img(gn_img_key('mv:' . $view) ?? 'ghostmovie', 32, '', '', false) . ' ' . e($label) . '</h1><p class="cm-lead">' . e($what) . '.</p>'
         . '<p class="cm-empty">Dieser Bereich kommt in P1b–P1d.</p></section>';
 }
 if ($status !== 200) http_response_code($status);
@@ -201,7 +201,7 @@ $v = static fn(string $f): string => '?v=' . (int)@filemtime(__DIR__ . '/' . $f)
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title><?php echo e($title); ?> · GhostNode</title>
     <meta name="description" content="Filme, Serien und Anime entdecken, Release-Kalender und Streaming-Finder – Daten von TMDB, ohne Werbung und Tracking.">
-    <?php echo emoji_favicon('🎬'); ?>
+    <?php echo emoji_favicon('ghostmovie'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/community.css">
     <link rel="stylesheet" href="assets/css/hubside.css<?php echo $v('assets/css/hubside.css'); ?>">
@@ -214,12 +214,12 @@ $v = static fn(string $f): string => '?v=' . (int)@filemtime(__DIR__ . '/' . $f)
 <div class="wrapper hs-wrap">
 <div class="hs-shell" data-hs-anchors>
     <aside class="hs-side" aria-label="GhostMovie Navigation">
-        <button type="button" class="hs-side-toggle" aria-expanded="false" aria-controls="mvTabs"><span aria-hidden="true">☰</span> <b data-hs-now><?php echo e(MV_VIEWS[$navView][1]); ?></b></button>
+        <button type="button" class="hs-side-toggle" aria-expanded="false" aria-controls="mvTabs"><span aria-hidden="true"><?php echo gn_ui('menue'); ?></span> <b data-hs-now><?php echo e(MV_VIEWS[$navView][1]); ?></b></button>
         <nav class="hs-tabs" id="mvTabs" aria-label="Bereiche">
             <div class="hs-sgroup" role="group" aria-labelledby="mvSg">
-                <div class="hs-shead" id="mvSg"><span aria-hidden="true">🎬</span>GhostMovie</div>
+                <div class="hs-shead" id="mvSg"><span aria-hidden="true"><?= gn_ui('video') ?></span>GhostMovie</div>
                 <?php foreach (MV_VIEWS as $k => [$ic, $label]): ?>
-                <a href="ghostmovie.php<?php echo $k === 'start' ? '' : '?v=' . $k; ?>"<?php echo $k === $navView ? ($view === 'detail' ? ' aria-current="true" class="active"' : ' aria-current="page" class="active"') : ''; ?>><span aria-hidden="true"><?php echo $ic; ?></span><b><?php echo e($label); ?></b></a>
+                <a href="ghostmovie.php<?php echo $k === 'start' ? '' : '?v=' . $k; ?>"<?php echo $k === $navView ? ($view === 'detail' ? ' aria-current="true" class="active"' : ' aria-current="page" class="active"') : ''; ?>><span aria-hidden="true"><?php echo gn_sym((string)$ic); ?></span><b><?php echo e($label); ?></b></a>
                 <?php endforeach; ?>
             </div>
         </nav>

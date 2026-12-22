@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # GhostNode Mumble-Authenticator – Copyright (C) 2026 GhostNode. Lizenz: GPL-2.0-or-later (siehe COPYING).
-"""Hauptschleife: Ice verbinden, Authenticator anhängen, alle 60 s voice/sync holen und anwenden, Ereignisse prüfen.
+"""Hauptschleife: Ice verbinden, Authenticator anhängen, alle 3 s Anwesenheit und Befehle (live.py), alle 60 s voice/sync holen und
+anwenden, Ereignisse prüfen.
 
 Konfiguration nur aus der Umgebung (systemd EnvironmentFile /etc/ghostnode/mumble-auth.env, root-only):
   GN_VOICE_AUTH_SECRET, GN_VOICE_SYNC_SECRET (verschieden, je ≥ 32 Zeichen), GN_VOICE_HOST, GN_VOICE_SYNC_URL,
@@ -17,7 +18,7 @@ import sys
 import threading
 import time
 
-from . import core, reconcile, website
+from . import core, live, reconcile, website
 
 log = logging.getLogger('gnauth')
 EX_CONFIG = 78          # systemd: RestartPreventExitStatus=78 (falsche Einrichtung → nicht endlos neu starten)
@@ -63,19 +64,25 @@ def load_config(env):
 
 
 class State:
-    """Kleine Zustandsdatei (verwaltete Kanal-IDs, letzter Abgleich) – keine Geheimnisse, keine Tokens."""
+    """Kleine Zustandsdatei (verwaltete Kanal-IDs, Gruppen der laufenden Sitzungen, letzter Abgleich) – keine Geheimnisse, keine Tokens, keine Namen."""
 
     def __init__(self, d):
         self.path = os.path.join(d, 'state.json') if d else ''
         self.status_path = os.path.join(d, 'status.json') if d else ''
 
-    def load(self):
+    def _read(self):
         try:
             with open(self.path, encoding='utf-8') as f:
                 d = json.load(f)
-            return [int(x) for x in d.get('managed', []) if isinstance(x, int)]
+            return d if isinstance(d, dict) else {}
         except (OSError, ValueError):
-            return []
+            return {}
+
+    def load(self):
+        return [int(x) for x in self._read().get('managed') or [] if isinstance(x, int)]
+
+    def load_sessions(self):
+        return self._read().get('sessions') or {}
 
     def _write(self, path, data):
         if not path:
@@ -88,8 +95,8 @@ class State:
         except OSError as e:
             log.warning('Zustand nicht gespeichert (%s)', type(e).__name__)
 
-    def save(self, managed):
-        self._write(self.path, {'managed': sorted(managed)})
+    def save(self, managed, sessions):
+        self._write(self.path, {'managed': sorted(managed), 'sessions': sessions})
 
     def status(self, **kv):
         self._write(self.status_path, dict(kv, time=int(time.time())))
@@ -101,6 +108,8 @@ class Service:
         self.server_factory = server_factory
         self.core = core.Core(cfg['auth_secret'], cfg['host'], site.consume, clock)
         self.state = State(cfg['state_dir'])
+        self.core.restore(self.state.load_sessions())
+        self.live = live.Live(self.core, site, clock)
         self.rec = None
         self.events = queue.Queue()
         self.stop = threading.Event()
@@ -108,6 +117,7 @@ class Service:
         self.last_sync = 0
         self.last_attach = 0
         self._uptime = None
+        self._fetch = None              # laufende Abfrage voice/sync: Queue, in die ihr Ergebnis kommt
 
     def _fatal(self, e):
         f = getattr(self.link, 'fatal', None)
@@ -125,14 +135,43 @@ class Service:
         self.connected = True
         self.last_attach = int(self.clock())
         self._uptime = None
+        self._fetch = None              # Antwort auf eine Frage von vor der Unterbrechung nicht mehr anwenden
+        self.live.reset()
 
-    def _sync(self):
-        data = self.site.fetch()
+    def _fetch_start(self):
+        """voice/sync neben der Hauptschleife holen: Antwortet die Webseite langsam, werden Sitzungen (fremdes Programm, 18+-Raum, Rechte) trotzdem
+        weiter sofort geprüft und Befehle ausgeführt. Es läuft immer höchstens eine Abfrage, angewendet wird nur in der Hauptschleife."""
+        out = self._fetch = queue.Queue(1)
+
+        def work():
+            try:
+                out.put((self.site.fetch(), None))
+            except Exception as e:
+                out.put((None, e))
+        threading.Thread(target=work, name='voice-sync', daemon=True).start()
+
+    def _fetched(self, timeout):
+        """→ Daten oder None (noch unterwegs); Fehler der Abfrage kommen hier heraus."""
+        try:
+            data, err = self._fetch.get(timeout=timeout) if timeout > 0 else self._fetch.get_nowait()
+        except queue.Empty:
+            return None
+        self._fetch = None
+        if err is not None:
+            raise err
+        return data
+
+    def _sync(self, data=None):
+        if data is None:
+            data = self.site.fetch()
         report = self.rec.run(data, self.site)
-        self.state.save(self.rec.managed)
+        self._save()
         self.last_sync = int(self.clock())
         if report:
             log.info('Kanal-IDs an die Webseite gemeldet: %d', len(report))
+
+    def _save(self):
+        self.state.save(self.rec.managed, self.core.dump_sessions())
 
     def _heartbeat(self):
         """murmur neu gestartet? (Uptime kleiner) → Authenticator und Rückrufe neu anhängen."""
@@ -157,9 +196,10 @@ class Service:
                 break
         for kind, u in items:
             if kind == 'user' and self.rec is not None and u is not None:
+                self.core.joined(u)
                 self.rec.sessions([u])          # fremdes Programm / 18+-Kanal ohne gn_v18 → sofort trennen
             elif kind == 'gone' and u is not None:
-                self.core.forget(u.userid)
+                self.core.forget(u.userid, u.session)
 
     def run(self):
         backoff = 5
@@ -174,9 +214,17 @@ class Service:
                     self._heartbeat()
                     self.state.status(ok=True, module=getattr(self.link, 'module', ''), attached=self.last_attach, synced=self.last_sync)
                     next_hb = self.clock() + 5
-                if self.clock() >= next_sync:
+                # vor dem Abgleich: nach einem Neustart kennt die Webseite so schon alle Verbundenen
+                self.live.tick(self.rec.s, self.rec.require if self.rec.known_groups else None, self._fatal)
+                wait = 0.0
+                if self._fetch is None and self.clock() >= next_sync:
+                    self._fetch_start()
+                    wait = 1.0                  # meist ist die Antwort gleich da
+                if self._fetch is not None:
                     try:
-                        self._sync()
+                        data = self._fetched(wait)
+                        if data is not None:
+                            self._sync(data)
                     except website.SyncError as e:
                         # Webseite weg: Anmeldungen scheitern ohnehin (consume), vorhandene ACL bleibt (fail closed)
                         log.warning('Abgleich mit der Webseite fehlgeschlagen: %s', e)
@@ -185,9 +233,12 @@ class Service:
                             raise
                         # z. B. unerwartete Daten oder eine abgelehnte Ice-Aktion: nicht neu verbinden (sonst wäre der Authenticator kurz weg)
                         log.error('Abgleich unvollständig: %s', type(e).__name__ + (': ' + str(e)[:200] if str(e) else ''))
-                    next_sync = self.clock() + self.cfg['interval']
-                    next_hb = 0
+                    if self._fetch is None:     # beantwortet oder gescheitert
+                        next_sync = self.clock() + self.cfg['interval']
+                        next_hb = 0
                 self._events(timeout=1.0)
+                if self.core.sessions_dirty:
+                    self._save()
             except Exception as e:     # Ice weg o. Ä. → neu verbinden; Logins sind solange ohne Authenticator gesperrt
                 log.warning('Verbindung zu mumble-server (Ice) verloren: %s – neuer Versuch in %d s', type(e).__name__ + (': ' + str(e)[:200] if str(e) else ''), backoff)
                 self.state.status(ok=False, error=type(e).__name__, attached=self.last_attach, synced=self.last_sync)

@@ -53,7 +53,7 @@ $act = fn(array $p, string $a, array $in = [], array $extra = []) => gid_action(
 $fake = fn(string $file, string $body) => file_put_contents($tmp . '/mod/' . $file, "<?php\n" . $body);
 $GLOBALS['__gc_dir'] = $tmp . '/mod';
 foreach (array_keys(GC_ACTS) as $p) t(err(fn() => $act($gn, $p . 'x')) === 'Unbekannte Aktion.', "fehlende Datei: {$p}x → Unbekannte Aktion.");
-$fakes = array_diff_key(GC_ACTS, ['priv_' => 1, 'flog_' => 1]);   // gcprivacy.php und gcfriendlog.php sind echt (Tests: gcfriendlog_test.php)
+$fakes = array_diff_key(GC_ACTS, ['priv_' => 1, 'voice_' => 1, 'flog_' => 1]);   // gcprivacy.php, gcvoice.php und gcfriendlog.php sind echt (Aufgabe „gccare“ lädt sie: keine Attrappe mit gleichen Namen; Tests: gcfriendlog_test.php)
 foreach ($fakes as $p => [$file, $fn]) $fake($file, "function $fn(array \$who, string \$sub, array \$in, array \$user): array { if (\$sub === 'bin') return ['__bin' => ['application/octet-stream', \"\\x00\\x01gn_1\"]];\n"
     . " return ['fn' => '$fn', 'sub' => \$sub, 'who' => (string)\$who['vrc_id'], 'uid' => (int)\$user['id'], 'x' => \$in['x'] ?? '']; }\n");
 foreach ($fakes as $p => [, $fn]) { $r = $act($gn, $p . 'list_it', ['x' => '7']); t($r['fn'] === $fn && $r['sub'] === 'list_it' && $r['uid'] === $gn['uid'] && $r['x'] === '7' && $r['who'] === nx_cid_out($gn['id']), "Weiterleitung $p → $fn (öffentliche Kennung in der Antwort)"); }

@@ -72,7 +72,7 @@ $writeStatus($st);
 $writeStatus(['otp' => true] + $st);
 $login($SYS);
 $c = bk_speicher_section(sv_status(), $now);
-t(str_contains($c, '🗄 Zusatzspeicher') && str_contains($c, 'u1-sub2@u1-sub2.your-storagebox.de:23') && str_contains($c, 'value="test"') && !str_contains($c, 'value="an"') && !str_contains($c, 'value="aus"') && !str_contains($c, 'value="alle"'),
+t(str_contains($c, 'Zusatzspeicher') && str_contains($c, 'u1-sub2@u1-sub2.your-storagebox.de:23') && str_contains($c, 'value="test"') && !str_contains($c, 'value="an"') && !str_contains($c, 'value="aus"') && !str_contains($c, 'value="alle"'),
     'normaler Admin: Zustand + Test, keine Umzugs-Knöpfe');
 t(str_contains($c, 'nur RootAdmins'), '… mit Hinweis');
 admin_bk_post('bk_speicher', ['do' => 'test', 'otp' => '123456']);
@@ -148,8 +148,8 @@ $login($OWN);
 $c = bk_speicher_section(sv_status(), $now);
 preg_match_all('/<div class="panel (?:[a-z-]+ )?sz-(s|m|l|xl)\b/', $c, $m);
 t($m[1] === ['m', 'm', 'xl'] && substr_count($c, '<div') === substr_count($c, '</div>') && substr_count($c, 'gna-grid nx-masonry') === 1, 'Import-Karte: XL nach M+M im selben Raster, div-Tags ausgeglichen');
-t(str_contains($c, '📥 Umzug aus einer Cloud') && str_contains($c, 'OneDrive (Microsoft)') && str_contains($c, 'US-Anbieter (CLOUD Act)') && str_contains($c, 'u1-sub3@u1-sub3.your-storagebox.de:23 → onedrive'), 'Import-Karte: Quelle, US-Hinweis, Ziel');
-t(str_contains($c, '37 % · 120.5 GiB von 325 GiB · 48.2 MiB/s · noch 1h12m · 2 Fehler') && str_contains($c, 'aria-valuenow="37"') && str_contains($c, '⏳') && str_contains($c, 'kopiert'), 'Import-Karte: Fortschritt, Fehlerzahl, Balken');
+t(str_contains($c, 'Umzug aus einer Cloud') && str_contains($c, 'OneDrive (Microsoft)') && str_contains($c, 'US-Anbieter (CLOUD Act)') && str_contains($c, 'u1-sub3@u1-sub3.your-storagebox.de:23 → onedrive'), 'Import-Karte: Quelle, US-Hinweis, Ziel');
+t(str_contains($c, '37 % · 120.5 GiB von 325 GiB · 48.2 MiB/s · noch 1h12m · 2 Fehler') && str_contains($c, 'aria-valuenow="37"') && str_contains($c, '#sanduhr') && str_contains($c, 'kopiert'), 'Import-Karte: Fortschritt, Fehlerzahl, Balken');
 t(str_contains($c, 'Persönlicher Tresor') && str_contains($c, 'OneNote') && str_contains($c, 'Weder der Import-Zugang (Token) noch die importierten Dateien sind im täglichen Backup'), 'Import-Karte: was nicht mitkommt + Backup-Hinweis');
 t(!preg_match('/<form[^>]*>(?:(?!<\/form>).)*speicher_import/s', $c) && !str_contains($c, 'value="import'), 'Import-Karte: nur Anzeige, keine Aufträge');
 $y = $imp; $y['safety_warn'] = 'Not-Aus und Wartung'; $writeStatus($st + ['speicher_import' => $y]); $c = bk_speicher_section(sv_status(), $now);
@@ -158,10 +158,10 @@ t(sv_speicher_import_info(['speicher_import' => ['configured' => true, 'safety_w
 $x = $imp; $x['running'] = false; $x['complete'] = true; $x['job'] = ['time' => $now - 60, 'state' => 'ok', 'msg' => 'Prüfung: vollständig – 0 Unterschiede', 'phase' => 'pruefen'];
 $x['check'] = ['time' => $now - 60, 'rc' => 0, 'ok' => 1, 'missing' => 0, 'differ' => 0, 'errors' => 0, 'src_count' => 15234, 'src_bytes' => 348966092800, 'dst_count' => 15234, 'dst_bytes' => 348966092800];
 $writeStatus($st + ['speicher_import' => $x]); $c = bk_speicher_section(sv_status(), $now);
-t(str_contains($c, '✔ vollständig – 0 Unterschiede') && str_contains($c, 'Quelle 15234 Dateien') && str_contains($c, 'ghostnode speicher import entfernen') && !str_contains($c, 'role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="37"'), 'Import-Karte: vollständig, Zahlen, Hinweis Zugang löschen');
+t(str_contains($c, 'vollständig – 0 Unterschiede') && str_contains($c, 'Quelle 15234 Dateien') && str_contains($c, 'ghostnode speicher import entfernen') && !str_contains($c, 'role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="37"'), 'Import-Karte: vollständig, Zahlen, Hinweis Zugang löschen');
 $x['complete'] = false; $x['check'] = ['time' => $now - 60, 'rc' => 1, 'ok' => 0, 'missing' => 4, 'differ' => 1, 'errors' => 0]; $x['job']['state'] = 'Fehler';
 $writeStatus($st + ['speicher_import' => $x]); $c = bk_speicher_section(sv_status(), $now);
-t(str_contains($c, '✖ 4 fehlen, 1 abweichend, 0 Fehler') && str_contains($c, 'sv-bad'), 'Import-Karte: nicht vollständig deutlich');
+t(str_contains($c, '4 fehlen, 1 abweichend, 0 Fehler') && str_contains($c, 'sv-bad'), 'Import-Karte: nicht vollständig deutlich');
 $writeStatus(['otp' => false, 'speicher' => ['configured' => false], 'speicher_import' => ['configured' => false]]); $c = bk_speicher_section(sv_status(), $now);
 preg_match_all('/<div class="panel (?:[a-z-]+ )?sz-(s|m|l|xl)\b/', $c, $m);
 t($m[1] === ['xl', 'xl'] && str_contains($c, 'ghostnode speicher import einrichten onedrive') && str_contains($c, 'CLOUD Act') && substr_count($c, '<div') === substr_count($c, '</div>'), 'Import nicht eingerichtet: Hinweis (XL), Zusatzspeicher-Hinweis bleibt XL');

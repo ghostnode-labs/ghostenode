@@ -41,7 +41,7 @@ function sv_plim_card(?array $pel, ?array $st = null, bool $super = false, ?int 
     $h = '<style>.sv-plim{grid-column:span 2;min-width:0}@media (max-width:760px){.sv-plim{grid-column:auto}}'
         . '.sv-plim input[type=number]{width:6.5em;min-height:28px}.sv-plim input[type=text]{width:100%;min-width:9em;min-height:28px}.sv-plim .sv-t th{text-align:left;color:var(--text-muted);font-size:.78rem;padding:4px}'
         . '.sv-plim-scroll{overflow-x:auto}.sv-plim-scroll .sv-t{min-width:680px}.sv-plim label{display:inline-flex;gap:6px;align-items:center;min-height:28px}</style>'
-        . '<div class="panel sv-plim sz-l"><div class="panel-title"><span>// 🎮 Panel-Grenzen je Rolle</span>';
+        . '<div class="panel sv-plim sz-l"><div class="panel-title"><span>// ' . gn_img('ghostservers', 22) . ' Panel-Grenzen je Rolle</span>';
     if (!$st) $h .= '<span class="sv-warn">● noch kein Abgleich</span>';
     elseif (empty($st['plugin'])) $h .= '<span class="sv-warn">● Plugin fehlt</span>';
     else $h .= '<span class="' . (empty($st['errors']) ? 'sv-ok' : 'sv-bad') . '">' . (empty($st['errors']) ? '● abgeglichen' : '● Fehler') . '</span>';
@@ -56,7 +56,7 @@ function sv_plim_card(?array $pel, ?array $st = null, bool $super = false, ?int 
         $num = fn(string $f) => '<input type="number" min="0" max="' . PLIM_MAX[$f] . '" step="1" name="' . $n . '[' . $f . ']" value="' . (int)$t[$f] . '" aria-label="' . e($label . ': ' . $f) . '"' . $dis . '>';
         $grant = in_array($k, PLIM_GRANT_TIERS, true);
         $h .= '<tr><th scope="row">' . e($label) . '</th>'
-            . '<td>' . ($grant ? '<span class="muted small">hängt am genehmigten Antrag (Admin → 🎮 Anträge), nicht an Rollen' . ($k === 'supporter' ? ' – Bestand' : ($k === 'redakteure' ? ' – nur ausdrücklich per „Stufe setzen“ oder Bestand' : ($k === 'genehmigt' ? ' – jede Genehmigung' : ''))) . '</span>'
+            . '<td>' . ($grant ? '<span class="muted small">hängt am genehmigten Antrag (Admin → Anträge), nicht an Rollen' . ($k === 'supporter' ? ' – Bestand' : ($k === 'redakteure' ? ' – nur ausdrücklich per „Stufe setzen“ oder Bestand' : ($k === 'genehmigt' ? ' – jede Genehmigung' : ''))) . '</span>'
                 : '<input type="text" maxlength="400" name="' . $n . '[roles]" value="' . e(implode(', ', $t['roles'])) . '" aria-label="' . e($label . ': Rollen') . '"' . $dis . '>')
             . ($k === 'mitglied' ? '<div class="muted small">+ alle anderen mit Panel-Recht: Panel nutzen und eingeladene Server bedienen, aber keine eigenen anlegen</div>' : ($k === 'admin' ? '<div class="muted small">+ RootAdmin</div>' : '')) . '</td>'
             . '<td><label><input type="checkbox" name="' . $n . '[unlimited]" value="1"' . (!empty($t['unlimited']) ? ' checked' : '') . $dis . '> ja</label></td>'
@@ -79,7 +79,7 @@ function sv_plim_card(?array $pel, ?array $st = null, bool $super = false, ?int 
             $tier = (string)($u['tier'] ?? '');
             $man = in_array($id, $cfg['manual'], true);
             $state = $tier === '' ? '<span class="sv-bad">kein Panel-Recht · Server gesperrt</span>' : e(PLIM_TIERS[$tier] ?? $tier);
-            $srv = (int)($u['servers'] ?? 0) . (!empty($u['over']) ? ' <span class="sv-warn">⚠ mehr als erlaubt</span>' : '') . (!empty($u['suspended']) ? ' · ' . (int)$u['suspended'] . ' gesperrt' : '');
+            $srv = (int)($u['servers'] ?? 0) . (!empty($u['over']) ? ' <span class="sv-warn">' . gn_ui('warnung') . ' mehr als erlaubt</span>' : '') . (!empty($u['suspended']) ? ' · ' . (int)$u['suspended'] . ' gesperrt' : '');
             $h .= '<tr><td>#' . $id . ' ' . e(mb_substr((string)($u['username'] ?? ''), 0, 60)) . '</td><td>' . ($web ? '@' . e((string)$web['username']) : '–') . '</td><td>' . ($man ? '<span class="muted">manuell</span>' : $state) . '</td><td>' . $srv . '</td>'
                 . '<td><label><input type="checkbox" name="plim_manual[]" value="' . $id . '"' . ($man ? ' checked' : '') . $dis . '> manuell</label></td></tr>';
         }
@@ -101,7 +101,7 @@ function sv_plim_card(?array $pel, ?array $st = null, bool $super = false, ?int 
             . $row('Mehr Server als erlaubt', e((string)count($over)), $over ? 'sv-warn' : '')
             . '</div>';
         foreach (array_slice((array)($st['errors'] ?? []), 0, 5) as $err) $h .= '<p class="sv-bad small">' . e(mb_substr((string)$err, 0, 300)) . '</p>';
-        if ($now - (int)($st['updated'] ?? 0) > 7200) $h .= '<p class="sv-warn small">⚠ Der letzte Abgleich ist über 2 Stunden alt – läuft der Agent?</p>';
+        if ($now - (int)($st['updated'] ?? 0) > 7200) $h .= '<p class="sv-warn small">' . gn_ui('warnung') . ' Der letzte Abgleich ist über 2 Stunden alt – läuft der Agent?</p>';
     }
     return $h . '<p class="muted small">Sofort abgleichen (auf dem Server): <code>ghostnode pelican grenzen sync</code> · Stand: <code>ghostnode pelican grenzen status</code></p></div>';
 }

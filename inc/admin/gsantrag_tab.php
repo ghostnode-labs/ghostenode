@@ -49,7 +49,7 @@ function admin_gsa_view(): void {
     $cnt = gsa_counts(); $used = gsa_used(); $max = gsa_max();
     echo '<div class="grid">';
     // Übersicht
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// 🎮 Anträge</span></div><dl class="gsa-kv">'
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('ghostservers', 22) . ' Anträge</span></div><dl class="gsa-kv">'
         . '<dt>Offen</dt><dd>' . (int)$cnt['offen'] . ' · Warteliste ' . (int)$cnt['warteliste'] . '</dd>'
         . '<dt>Genehmigt</dt><dd>' . (int)$cnt['genehmigt'] . '</dd><dt>Abgelehnt/zurückgezogen</dt><dd>' . (int)$cnt['abgelehnt'] . '</dd>'
         . '<dt>Gameserver-Plätze</dt><dd><b>' . $used . ' von ' . $max . '</b> belegt (' . gsa_free() . ' frei)</dd></dl>';
@@ -58,12 +58,12 @@ function admin_gsa_view(): void {
         . 'der Abgleich im Panel läuft jede Minute. Panel-Konten ohne genehmigten Antrag können sich anmelden und eingeladene Server bedienen, aber keine eigenen anlegen.</p>';
     if ($sys) echo $f('gsa_upload') . '<label for="gsaUp">Upload-Kontingent bei „Mehr Speicher“ (MB)</label><input type="number" id="gsaUp" name="upload_mb" min="1" max="' . GSA_UPLOAD_MAX_MB . '" step="1" value="' . gsa_upload_mb() . '" style="max-width:9em"><button class="btn btn-sm">Speichern</button></form>'
         . '<p class="muted small">CryptPad-Speicher bei „Mehr Speicher“: ' . $h(docs_fmt_mb(docs_supporter_mb())) . ' (Admin → Server → Dokumente).</p>';
-    if (!gsa_role_ok()) echo '<p class="sv-bad small" role="alert">⚠ Die Rolle „Gameserver (genehmigt)“ hat mehr als das Recht panel.access – Genehmigungen vergeben sie so nicht, bis das korrigiert ist (Admin → Rollen).</p>';
+    if (!gsa_role_ok()) echo '<p class="sv-bad small" role="alert">' . gn_ui('warnung') . ' Die Rolle „Gameserver (genehmigt)“ hat mehr als das Recht panel.access – Genehmigungen vergeben sie so nicht, bis das korrigiert ist (Admin → Rollen).</p>';
     echo '</div>';
     // Offene
     $open = gsa_list('offen');
     echo '<div class="panel sz-xl"><div class="panel-title"><span>// Offene Anträge (' . count($open) . ')</span></div>';
-    if (!$open) echo '<p class="muted">Keine offenen Anträge. 🎉</p>';
+    if (!$open) echo '<p class="muted">Keine offenen Anträge.</p>';
     foreach ($open as $r) {
         $id = (int)$r['id']; $k = GSA_KINDS[(string)$r['kind']] ?? ['', $r['kind']];
         $blocked = ($r['kind'] === 'gameserver' && gsa_free() <= 0);
@@ -74,7 +74,7 @@ function admin_gsa_view(): void {
         if ($blocked) echo '<p class="muted small" style="max-width:26em">Alle ' . $max . ' Plätze belegt – Genehmigen erst nach einem freien Platz oder höherer Höchstzahl.</p>';
         else echo $f('gsa_approve', $id) . '<input type="text" name="note" maxlength="' . GSA_NOTE_MAX . '" placeholder="Hinweis an die Person (optional)" aria-label="Hinweis an die Person (optional)"><button class="btn btn-gold">✓ Genehmigen</button></form>';
         echo $f('gsa_reject', $id) . '<input type="text" name="note" required minlength="3" maxlength="' . GSA_NOTE_MAX . '" placeholder="Grund (sieht die Person)" aria-label="Grund der Ablehnung"><button class="btn btn-danger">✕ Ablehnen</button></form>';
-        if ($r['status'] === 'offen' && $r['kind'] === 'gameserver') echo $f('gsa_wait', $id) . '<button class="btn">⏳ Auf die Warteliste</button></form>';
+        if ($r['status'] === 'offen' && $r['kind'] === 'gameserver') echo $f('gsa_wait', $id) . '<button class="btn">Auf die Warteliste</button></form>';
         echo '</div></div>';
     }
     echo '</div>';

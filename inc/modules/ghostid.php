@@ -154,7 +154,7 @@ function gid_block(array $who, string $target, bool $on): array {
     if ($on && nw_is_owner($t)) throw new GidError('Die Besitzerin lässt sich nicht blockieren – melde Probleme bitte an das Team.');
     $r = cw_block(nx_db(), $who, $t, $on);
     if ($on) nc_db()->prepare('DELETE FROM comm_follows WHERE (vrc_id = ? AND target = ?) OR (vrc_id = ? AND target = ?)')->execute([$me, $t, $t, $me]);
-    return $r + ['msg' => $on ? '🚫 Blockiert.' : 'Nicht mehr blockiert.'];
+    return $r + ['msg' => $on ? 'Blockiert.' : 'Nicht mehr blockiert.'];
 }
 
 // ---------------------------------------------------------------- Freunde (ohne VRChat): gegenseitiges Folgen
@@ -182,7 +182,7 @@ const GID_CLUB_ACTS = ['list', 'view', 'create', 'update', 'join', 'leave', 'man
     'event_cancel', 'event_plan', 'rsvp', 'calendar', 'ban', 'unban', 'appeal', 'appeal_decide', 'queue', 'queue_decide', 'wordfilter', 'ticket_new',
     'tickets', 'ticket_view', 'ticket_reply', 'partners', 'partner_request', 'partner_answer', 'invite_new', 'invites', 'invite_delete', 'stats',
     'moddash', 'mod_role', 'mod_ban', 'mod_unban', 'task_list', 'task_add', 'task_set', 'task_delete', 'goals', 'goal_save', 'goal_delete',
-    'attend', 'attend_set', 'event_ics'];
+    'attend', 'attend_set', 'event_ics', 'voice_info', 'voice_set', 'voice_room', 'voice_room_del', 'event_voice'];
 /** Aktionen, die VRChat brauchen – gibt es in GhostCommunity nicht (klare Ablehnung statt „unbekannt“) */
 const GID_VRC_ACTS = ['vrc_friends', 'friends_vrc', 'locations', 'location', 'instance', 'instances', 'invite_vrc', 'world', 'world_note', 'groups', 'group', 'pulse'];
 
@@ -220,7 +220,11 @@ function gid_action_raw(?array $user, string $act, array $in): array {
         $data = $J('data');
         unset($data['adult']);   // 18+-Clubs nie über diesen Weg (ad_club_flag würde ohnehin ablehnen)
         require_once __DIR__ . '/clubs.php';
-        return cl_action($who, $sub, $data);
+        if (clv_writes($sub, $data)) gch_need_real((array)$user);   // Sprachräume ändern: nicht in „Ansicht als Rolle“
+        $res = cl_action($who, $sub, $data);
+        if ($sub !== 'list' && $sub !== 'calendar') return $res;
+        require_once __DIR__ . '/gcvoice.php';
+        return gv_club_lines($who, (array)$user, $sub, $res);   // „🎙 n im Sprachraum“ je eigenem Club bzw. Event
     }
     switch ($act) {
         case 'me':
@@ -360,6 +364,17 @@ function gid_ids_sanctioned(array $al): bool {
 function gid_person_sanctioned(string $gn): bool {
     return gid_ids_sanctioned(nc_person_ids($gn));   // nc_person_ids wirft NcError, wenn sich Sperren nicht prüfen lassen (fail closed)
 }
+/**
+ * Muss die Zuordnung GhostID ↔ VRChat eines gelöschten Kontos bleiben? Ja bei jeder Sanktion und zusätzlich bei einer aktiven Sprach-Sperre
+ * (voice_locks, hängt an der Konto-Nummer): sonst höbe Löschen + Neuanlegen sie auf. Nur dafür – eine Sprach-Sperre sperrt allein die Sprache und
+ * zählt deshalb NICHT in gid_ids_sanctioned() (Fursona, freiwillige Angaben …). Lesefehler werfen.
+ */
+function gid_keep_link(array $al): bool {
+    if (gid_ids_sanctioned($al)) return true;
+    require_once __DIR__ . '/gcvoice.php';
+    foreach (gv_active_locks() as $l) if (in_array('gn_' . (int)$l['user_id'], $al, true)) return true;
+    return false;
+}
 function gid_forget_user(int $uid): void {
     if ($uid <= 0) return;
     try { require_once __DIR__ . '/gcqueer.php'; gq_delete_user($uid); } catch (Throwable $e) { error_log('gid_forget_user (queer): ' . $e->getMessage()); }   // 🏳️‍🌈 Art.-9-Angaben + Einwilligungsprotokoll weg (vor dem Trennen der VRChat-Verbindung)
@@ -373,7 +388,7 @@ function gid_forget_user(int $uid): void {
         $db = nc_db();
         $gn = 'gn_' . $uid;
         try {
-            $keep = gid_person_sanctioned($gn);
+            $keep = gid_keep_link(nc_person_ids($gn));
         } catch (Throwable $e) { error_log('gid_forget_user: ' . $e->getMessage()); $keep = true; }
         if ($keep) {
             // Zuordnung aus den direkten Quellen sichern, bevor Konto/Geräte/vrc_last wegfallen (auch wenn die Sperrenprüfung gescheitert ist)
@@ -402,7 +417,7 @@ function gid_orphans_cron(): int {
         $alive = function (int $u) use ($st): bool { $st->execute([$u]); $x = (int)$st->fetchColumn() > 0; $st->closeCursor(); return $x; };
         foreach ($db->query('SELECT DISTINCT user_id FROM gid_merges WHERE user_id > 0')->fetchAll(PDO::FETCH_COLUMN) as $u) {   // Altbestand
             $u = (int)$u; if ($u <= 0 || $alive($u)) continue;
-            try { $keep = gid_person_sanctioned('gn_' . $u); } catch (Throwable $e) { continue; }
+            try { $keep = gid_keep_link(nc_person_ids('gn_' . $u)); } catch (Throwable $e) { continue; }
             if ($keep) $db->prepare('UPDATE gid_merges SET snapshot = ?, user_id = 0, gn_id = ? WHERE user_id = ?')->execute(['{"verbindung":"frueher"}', 'gn_' . $u, $u]);
             else { $db->prepare('DELETE FROM gid_merges WHERE user_id = ?')->execute([$u]); $n++; }
         }
@@ -413,7 +428,7 @@ function gid_orphans_cron(): int {
                 $q = $db->prepare('SELECT DISTINCT vrc_id FROM gid_merges WHERE user_id = 0 AND gn_id = ?'); $q->execute([$g]); $vs = $q->fetchAll(PDO::FETCH_COLUMN); $q->closeCursor();
                 // gibt es die Nummer wieder (neues Konto), zählt nur die gelöschte Person: ihre VRChat-IDs samt deren echten Verbindungen, nie gn_<K> selbst
                 $al = $alive((int)$m[1]) ? array_merge(...array_map(fn($v) => nc_person_ids((string)$v), $vs ?: [])) : nc_person_ids($g);
-                if (gid_ids_sanctioned($al)) continue;
+                if (gid_keep_link($al)) continue;
             } catch (Throwable $e) { continue; }
             $db->prepare('DELETE FROM gid_merges WHERE user_id = 0 AND gn_id = ?')->execute([$g]);
             $n++;

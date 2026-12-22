@@ -19,7 +19,7 @@ return [
         foreach (preg_split('/\R/u', (string)$w->cfg['images']) as $l) { $l = trim($l); if (preg_match('#^(https://\S+|uploads/[\w.\-]+)$#i', $l)) $list[] = $l; }
         if ($w->cfg['uploads']) foreach (glob(dirname(__DIR__, 2) . '/uploads/*.{jpg,jpeg,png,gif,webp}', GLOB_BRACE) ?: [] as $f) $list[] = 'uploads/' . basename($f);
         $list = array_values(array_unique($list));
-        if (!$list) return '<div class="wg-empty">Noch keine Bilder – im ⚙ Bild-Adressen eintragen oder in einer Galerie-Seite Bilder hochladen.</div>';
+        if (!$list) return '<div class="wg-empty">Noch keine Bilder – im Bild-Adressen eintragen oder in einer Galerie-Seite Bilder hochladen.</div>';
         shuffle($list);
         return '<div class="ph" style="height:' . (int)$w->cfg['height'] . 'px" data-sec="' . (int)$w->cfg['seconds'] . '" data-fit="' . e($w->cfg['fit']) . '" data-imgs="' . e(json_encode(array_slice($list, 0, 100), JSON_UNESCAPED_SLASHES)) . '">'
              . '<img alt="" referrerpolicy="no-referrer"><img alt="" referrerpolicy="no-referrer"><span class="ph-n"></span><button type="button" class="ph-prev" aria-label="Zurück">‹</button><button type="button" class="ph-next" aria-label="Weiter">›</button></div>';

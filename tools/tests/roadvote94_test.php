@@ -79,7 +79,7 @@ w94b_server(['Roadmap.php', 'admin.php']);
 $jA = w94b_login($U['a']); $jB = w94b_login($U['b']); $jE = w94b_login($U['ed']);
 $g = req('/Roadmap.php');
 t($g['code'] === 200 && str_contains($g['body'], 'class="rm-vb"') && str_contains($g['body'], 'zum Abstimmen anmelden') && !str_contains($g['body'], 'name="rm_act"'), 'Gast: Stimmen-Anzeige mit Anmelde-Link, keine Formulare');
-t(str_contains($g['body'], '🔞 ***') && !str_contains($g['body'], 'Erweiterungen für Spielzeug') && !str_contains($g['body'], 'Gemeinsames Safeword') && !str_contains($g['body'], 'Szenen-Vorlagen mit Zeitplan'), '18+-Punkte nur als „🔞 ***“');
+t(str_contains($g['body'], '18+ ***') && !str_contains($g['body'], 'Erweiterungen für Spielzeug') && !str_contains($g['body'], 'Gemeinsames Safeword') && !str_contains($g['body'], 'Szenen-Vorlagen mit Zeitplan'), '18+-Punkte nur als „🔞 ***“');
 t(!str_contains($g['body'], 'Muster am Musik-Takt ausrichten') && !str_contains($g['body'], 'Lokaler Szenen-Begleiter ohne Cloud') && !str_contains($g['body'], 'Ein-Klick-Privat für alle Geräte'), 'Ausblick 6.0–10.0: Punkte der Spalte „🔞 NSFW-Major“ nur als „🔞 ***“');
 preg_match_all('/id="v([0-9a-f]{16})"/', $g['body'], $m);
 $ids = array_values(array_unique($m[1]));

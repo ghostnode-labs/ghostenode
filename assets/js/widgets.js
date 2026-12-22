@@ -155,8 +155,8 @@
     $('#wgAdd').addEventListener('click', () => {
         call('catalog', {}, true).then(r => {
             open('<div class="panel-title">// Widget hinzufügen</div><p class="side-note">Widgets liegen im Ordner <code>widgets/</code>. Eigene Widgets: <code>widgets/_vorlage</code> kopieren und anpassen – sie erscheinen dann hier.</p><div class="wg-cat">'
-                + r.widgets.map(w => '<button type="button" class="wg-pick' + (w.error ? ' err' : '') + '" data-type="' + esc(w.type) + '"' + (w.error ? ' disabled' : '') + '><span class="wg-pick-ic">' + esc(w.icon) + '</span><span><b>' + esc(w.name) + '</b>'
-                    + '<small>' + esc(w.description) + '</small><em>' + esc('widgets/' + w.type + ' · v' + w.version + (w.author ? ' · ' + w.author : '') + (w.permission ? ' · 🔑 ' + w.permission : w.login ? ' · 🔑 angemeldet' : '') + (w.used ? ' · ' + w.used + '× auf der Startseite' : '')) + '</em></span></button>').join('') + '</div>');
+                + r.widgets.map(w => '<button type="button" class="wg-pick' + (w.error ? ' err' : '') + '" data-type="' + esc(w.type) + '"' + (w.error ? ' disabled' : '') + '><span class="wg-pick-ic">' + gnSym(w.icon) + '</span><span><b>' + esc(w.name) + '</b>'
+                    + '<small>' + esc(w.description) + '</small><em>' + esc('widgets/' + w.type + ' · v' + w.version + (w.author ? ' · ' + w.author : '') + (w.permission ? ' · ' + w.permission : w.login ? ' · angemeldet' : '') + (w.used ? ' · ' + w.used + '× auf der Startseite' : '')) + '</em></span></button>').join('') + '</div>');
             $$('.wg-pick', mbody).forEach(b => b.addEventListener('click', () => call('add', { type: b.dataset.type }).then(async x => {
                 await loadAssets(x.assets || {});
                 grid.insertAdjacentHTML('beforeend', x.html);

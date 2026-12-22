@@ -132,7 +132,7 @@ function tpl_gallery_render(array $c, array $page, bool $can_edit): void {
                 <?php if ($can_edit): ?>
                     <div class="acts gal-acts">
                         <?php if ($k > 0) echo tpl_button('img_move', ['id' => $im['id'], 'dir' => -1], '◀', 'Nach vorne'); ?>
-                        <button type="button" class="ic" title="Bearbeiten" aria-label="Bearbeiten" data-open="imgModal" data-fill="<?php echo tpl_fill(['id' => $im['id'], 'title' => $im['title'], 'caption' => $im['caption'], 'src' => $im['src']]); ?>">✎</button>
+                        <button type="button" class="ic" title="Bearbeiten" aria-label="Bearbeiten" data-open="imgModal" data-fill="<?php echo tpl_fill(['id' => $im['id'], 'title' => $im['title'], 'caption' => $im['caption'], 'src' => $im['src']]); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                         <?php echo tpl_button('img_delete', ['id' => $im['id']], '✕', 'Entfernen', 'ic danger', 'Bild „' . ($im['title'] ?: 'ohne Titel') . '“ entfernen?' . (strpos($im['src'], 'uploads/') === 0 ? ' Die hochgeladene Datei wird gelöscht.' : ''));
                               if ($k < count($imgs) - 1) echo tpl_button('img_move', ['id' => $im['id'], 'dir' => 1], '▶', 'Nach hinten'); ?>
                     </div>

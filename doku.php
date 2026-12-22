@@ -20,8 +20,8 @@ auth_require_setup();
     <h1>DOKUMENTATION</h1>
     <p>Hier findest du eine Anleitung zu <b>VRC Nexus</b> (dem Begleiter für VRChat auf Windows, Android und Wear OS) und zu <b>D2 Nexus</b> (dem Begleiter für Destiny 2 auf Windows und Linux). Beide Apps arbeiten auf deinem eigenen Gerät. Wähle unten die App aus.</p>
     <nav class="dk-tabs" aria-label="App wählen">
-        <a class="dk-tab" href="#vrc">🥽 VRC Nexus</a>
-        <a class="dk-tab" href="#d2">💠 D2 Nexus</a>
+        <a class="dk-tab" href="#vrc">VRC Nexus</a>
+        <a class="dk-tab" href="#d2">D2 Nexus</a>
     </nav>
 </header>
 
@@ -29,7 +29,7 @@ auth_require_setup();
     <h2 class="dk-toc-h" id="dk-toc-h">Inhalt</h2>
     <div class="dk-toc-cols">
         <div>
-            <h3><a href="#vrc">🥽 VRC Nexus</a></h3>
+            <h3><a href="#vrc">VRC Nexus</a></h3>
             <ul>
                 <li><a href="#vrc-ueberblick">Überblick</a></li>
                 <li><a href="#vrc-installation">Installation</a></li>
@@ -42,7 +42,7 @@ auth_require_setup();
             </ul>
         </div>
         <div>
-            <h3><a href="#d2">💠 D2 Nexus</a></h3>
+            <h3><a href="#d2">D2 Nexus</a></h3>
             <ul>
                 <li><a href="#d2-ueberblick">Überblick</a></li>
                 <li><a href="#d2-installation">Installation</a></li>
@@ -59,7 +59,7 @@ auth_require_setup();
 
 <!-- ===================================================== VRC NEXUS ===================================================== -->
 <section class="dk-app" id="vrc" aria-labelledby="vrc-h">
-<h2 id="vrc-h">🥽 VRC Nexus</h2>
+<h2 id="vrc-h">VRC Nexus</h2>
 <div class="dk-grid">
 
 <article class="panel dk-card sz-m" id="vrc-ueberblick">
@@ -92,7 +92,7 @@ auth_require_setup();
         <li><b>Starten und anmelden:</b> Melde dich mit deinem VRChat-Konto an. Dein Passwort wird nicht gespeichert, nur das verschlüsselte Sitzungs-Cookie.</li>
         <li><b>Im Hintergrund bleiben:</b> Wenn du das Fenster schließt, läuft die App im Infobereich (Tray) weiter. Optional startet sie zusammen mit Windows.</li>
         <li><b>Spiel verbinden:</b> VRC Nexus liest die VRChat-Logs automatisch. Für Chatbox und Avatar-Parameter nutzt es OSC; die Einstellungen dafür findest du im Bereich zu Spiel und OSC.</li>
-        <li><b>Android:</b> Nach der Anmeldung nutzt du die App wie am PC. Für die PC-Fernbedienung trägst du Adresse und Geräte-Token unter „Einstellungen → 🔗 Dashboard“ ein.</li>
+        <li><b>Android:</b> Nach der Anmeldung nutzt du die App wie am PC. Für die PC-Fernbedienung trägst du Adresse und Geräte-Token unter „Einstellungen → Dashboard“ ein.</li>
         <li><b>Uhr koppeln:</b> Öffne in VRC Nexus den Bereich „Puls“, aktiviere „VRC Nexus Watch“ und notiere den 6-stelligen Code. Auf der Uhr tippst du auf „Koppeln“ und gibst den Code ein. PC und Uhr müssen im selben Netzwerk sein. Findet die Uhr den PC nicht, gibst du die Adresse aus VRC Nexus im Format <code>IP:17874</code> ein.</li>
     </ol>
 </article>
@@ -110,13 +110,13 @@ auth_require_setup();
         <li><b>VR:</b> Overlay bzw. HUD mit Infos und Untertiteln; SteamVR-Werkzeuge mit Geräten, Akkus und Akkuwarnungen, Render-Auflösung und Spielbereich-Profilen.</li>
         <li><b>Streaming:</b> Stream-Deck-Plugin (Tasten für Avatar, Instanz und Freunde, Chatbox, Makros) und Stream-Bot für Twitch- und YouTube-Chat.</li>
         <li><b>Weiteres:</b> Shop, „VRChat weltweit“ mit Spielerzahlen, Suche, Profil und Status bearbeiten.</li>
-        <li>🔞 Ein optionaler 18+-Bereich (nur mit VRChat-Altersverifikation „Verified 18+“, standardmäßig aus).</li>
+        <li>Ein optionaler 18+-Bereich (nur mit VRChat-Altersverifikation „Verified 18+“, standardmäßig aus).</li>
     </ul>
     <h4>Android-App</h4>
     <ul>
         <li>Freunde, Favoriten, Verlauf, Suche, Welten, Avatare, Gruppen mit Moderation und Kalender, Galerie und Inventar.</li>
         <li>Benachrichtigungen als Android-Benachrichtigung; Exporte (CSV, ICS, JSON) über „Teilen“.</li>
-        <li>Übersetzen mit DeepL oder Google (Text markieren, dann 🌐).</li>
+        <li>Übersetzen mit DeepL oder Google (Text markieren, dann den Übersetzen-Knopf drücken).</li>
         <li>PC-Fernbedienung: Chatbox, Eingaben und Avatar-Parameter am PC über das Dashboard steuern.</li>
         <li>Nicht dabei, weil sie den PC mit VRChat brauchen: Spiel-Log, OSC und Chatbox, Stream Deck, VR-Overlay und weitere PC-Funktionen.</li>
     </ul>
@@ -133,9 +133,9 @@ auth_require_setup();
 <article class="panel dk-card sz-m" id="vrc-einstellungen">
     <h3>Einstellungen &amp; Themes</h3>
     <ul>
-        <li><b>Themes:</b> mehrere Designs und eigene Hintergründe. Das helle Theme „Warm“ findest du unter „Einstellungen → 🎨 Oberfläche“ (oder über 🎨 unten rechts).</li>
+        <li><b>Themes:</b> mehrere Designs und eigene Hintergründe. Das helle Theme „Warm“ findest du unter „Einstellungen → Oberfläche“ (oder über unten rechts).</li>
         <li><b>Sprache:</b> Deutsch, Englisch, Französisch und Japanisch.</li>
-        <li><b>Layout:</b> Mit dem Knopf „🧩 Layout“ in der Kopfzeile legst du jede Karte als S, M, L oder XL fest. Die Auswahl merkt sich jede Seite. „Zurücksetzen“ stellt die Standardgrößen wieder her.</li>
+        <li><b>Layout:</b> Mit dem Knopf „Layout“ in der Kopfzeile legst du jede Karte als S, M, L oder XL fest. Die Auswahl merkt sich jede Seite. „Zurücksetzen“ stellt die Standardgrößen wieder her.</li>
         <li><b>Barrierefreiheit:</b> Die App folgt den Windows-Einstellungen für weniger Bewegung, weniger Transparenz und höheren Kontrast.</li>
         <li><b>Start:</b> Autostart mit Windows; VR-Einstellungen unter „Einstellungen → VR“.</li>
     </ul>
@@ -151,7 +151,7 @@ auth_require_setup();
     <h4>Windows zeigt eine SmartScreen-Warnung. Was tue ich?</h4>
     <p>Wähle „Weitere Informationen“ und dann „Trotzdem ausführen“.</p>
     <h4>Wie bekomme ich Updates?</h4>
-    <p>VRC Nexus aktualisiert sich automatisch. Unter „Einstellungen → ℹ️ Über“ siehst du die Version und kannst selbst nach Updates suchen.</p>
+    <p>VRC Nexus aktualisiert sich automatisch. Unter „Einstellungen → Über“ siehst du die Version und kannst selbst nach Updates suchen.</p>
     <h4>Brauche ich ein Konto bei GhostNode?</h4>
     <p>Nein. Du meldest dich nur mit deinem VRChat-Konto an, deine Daten bleiben auf deinem PC. Eine GhostID ist optional (z. B. für Community, Cloud-Sicherung oder Lizenzen).</p>
     <h4>Wird mein VRChat-Passwort gespeichert?</h4>
@@ -178,7 +178,7 @@ auth_require_setup();
 
 <!-- ===================================================== D2 NEXUS ===================================================== -->
 <section class="dk-app" id="d2" aria-labelledby="d2-h">
-<h2 id="d2-h">💠 D2 Nexus</h2>
+<h2 id="d2-h">D2 Nexus</h2>
 <div class="dk-grid">
 
 <article class="panel dk-card sz-m" id="d2-ueberblick">
@@ -217,7 +217,7 @@ auth_require_setup();
         <li>Ausrüsten, sperren, Sockel tauschen; Tags und Notizen.</li>
         <li>Suche mit Filtern, zum Beispiel <code>is:exotic</code>, <code>power:&gt;2000</code> oder <code>tag:…</code>; CSV-Export.</li>
         <li>Loadouts speichern, auf jeden Charakter anwenden und als Code teilen; Ingame-Loadouts ausrüsten, speichern oder leeren.</li>
-        <li>Zufalls-Loadout 🎲 aus deiner ganzen Sammlung (höchstens ein Exot).</li>
+        <li>Zufalls-Loadout aus deiner ganzen Sammlung (höchstens ein Exot).</li>
     </ul>
     <h4>Tresor-Aufräumen</h4>
     <ul>
@@ -227,7 +227,7 @@ auth_require_setup();
     <h4>Rüstung &amp; Waffen</h4>
     <ul>
         <li><b>Rüstungs-Optimierer:</b> beste Kombinationen aus Helm, Armschienen, Brust, Beinen und Klassenteil; Mindestwerte und Gewichtung einstellbar.</li>
-        <li><b>Godrolls und gute Rolls:</b> ⭐ für Waffen mit einem empfohlenen Roll aus der offenen Community-Wunschliste, ◆ für gute Rolls. Suche mit <code>is:godroll</code> oder <code>is:gut</code>.</li>
+        <li><b>Godrolls und gute Rolls:</b> für Waffen mit einem empfohlenen Roll aus der offenen Community-Wunschliste, ◆ für gute Rolls. Suche mit <code>is:godroll</code> oder <code>is:gut</code>.</li>
         <li>Großansicht jeder Waffe mit allen möglichen Perks und deinen Kopien; Waffen-Datenbank zum Suchen ohne Anmeldung.</li>
         <li>Bis zu vier Waffen nebeneinander vergleichen; Perk-Suche in deinem Bestand.</li>
     </ul>

@@ -148,7 +148,7 @@ function provstatus_card_html(?array $res = null): string {
     if (!$d) return $h . '<p class="ps-muted">Status von MC-HOST24 gerade nicht abrufbar</p><p class="ps-foot">' . $link . '</p></section>';
     $lv = provstatus_level($d);
     [$ic, $txt] = PROVSTATUS_LEVELS[$lv];
-    $h .= '<p class="ps-line"><span class="ps-pill ps-' . $lv . '" role="status"><span aria-hidden="true">' . $ic . '</span><span>' . $txt . '</span></span>';
+    $h .= '<p class="ps-line"><span class="ps-pill ps-' . $lv . '" role="status"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span><span>' . $txt . '</span></span>';
     if (!empty($res['stale'])) $h .= '<span class="ps-muted">veraltet – Abruf gerade nicht möglich</span>';
     $h .= '</p>';
     foreach ($d['incidents'] as $i) {
@@ -156,13 +156,13 @@ function provstatus_card_html(?array $res = null): string {
             . ($i['since'] ? ' <span class="ps-muted"><span>seit</span> ' . provstatus_ext(date('d.m.Y H:i', $i['since']) . ' Uhr') . '</span>' : '')
             . ($i['text'] !== '' ? '<p>' . provstatus_ext($i['text']) . '</p>' : '') . '</div>';
     }
-    foreach ($d['maintenance'] as $w) $h .= '<div class="ps-evt"><span aria-hidden="true">🛠</span> <b>' . provstatus_ext($w['title']) . '</b></div>';
+    foreach ($d['maintenance'] as $w) $h .= '<div class="ps-evt"><span aria-hidden="true">' . gn_ui('werkzeug') . '</span> <b>' . provstatus_ext($w['title']) . '</b></div>';
     $h .= '<div class="ps-groups">';
     foreach ($d['groups'] as $g) {
         $h .= '<div><h3 class="ps-group">' . provstatus_ext($g['name']) . '</h3><ul class="ps-list">';
         foreach ($g['monitors'] as $m) {
             [$mi, $mt] = PROVSTATUS_MON_TXT[$m['status']];
-            $h .= '<li class="ps-mon ps-m-' . $m['status'] . '"><span class="ps-name">' . provstatus_ext($m['name']) . '</span><span class="ps-st"><span aria-hidden="true">' . $mi . '</span> <span>' . $mt . '</span></span>'
+            $h .= '<li class="ps-mon ps-m-' . $m['status'] . '"><span class="ps-name">' . provstatus_ext($m['name']) . '</span><span class="ps-st"><span aria-hidden="true">' . gn_sym((string)$mi) . '</span> <span>' . $mt . '</span></span>'
                 . '<span class="ps-up">' . ($m['up24'] !== null ? provstatus_ext(number_format($m['up24'], 1, ',', '') . ' %') . ' <span>24 h</span>' : '–') . '</span></li>';
         }
         $h .= '</ul></div>';

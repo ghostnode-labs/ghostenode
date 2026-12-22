@@ -101,7 +101,7 @@ t(abs(sm_moon(strtotime('2000-01-06 18:14:00 UTC'))) < 0.001 && sm_moon_name(0.5
 t(abs(sm_moon(strtotime('2026-11-24 14:53:00 UTC')) - 0.5) < 0.03, 'sunmoon: Vollmond 24.11.2026');
 $ds = dls_summary([['v' => '2.0.0', 'pre' => false, 'assets' => [['name' => 'VRC-Nexus-2.0.0-Setup.exe', 'downloads' => 10], ['name' => 'VRC-Nexus-2.0.0-android.apk', 'downloads' => 5], ['name' => 'latest.yml', 'downloads' => 99]]],
                    ['v' => '1.9.0', 'pre' => false, 'assets' => [['name' => 'VRC-Nexus-1.9.0-Setup.exe', 'downloads' => 3]]], ['v' => '2.1.0', 'pre' => true, 'assets' => [['name' => 'x-Setup.exe', 'downloads' => 50]]]]);
-t($ds['total'] === 18 && $ds['latest']['v'] === '2.0.0' && $ds['latest']['kinds'] === ['🪟 Windows' => 10, '📱 Android' => 5], 'dlstats: Summen ohne Vorabversionen und Hilfsdateien');
+t($ds['total'] === 18 && $ds['latest']['v'] === '2.0.0' && $ds['latest']['kinds'] === ['Windows' => 10, 'Android' => 5], 'dlstats: Summen ohne Vorabversionen und Hilfsdateien');
 
 // ---------- persönliche Ansicht ----------
 $pc = widgets_prefs_clean(['order' => ['a1', 'b<2>', 'a1', ''], 'hidden' => 'x', 'group' => 'nope']);

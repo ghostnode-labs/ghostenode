@@ -253,7 +253,7 @@ function al_create(array $who, array $in): array {
             $e = al_event((int)($in['event'] ?? 0));
             if (!$e || $e['status'] !== 'active') throw new AlbumError('Event nicht gefunden.');
             $eid = (int)$e['id']; $cid = (int)$e['club_id'];
-            if ($name === '') $name = '📸 ' . nc_cut((string)$e['title'], 70);
+            if ($name === '') $name = nc_cut((string)$e['title'], 70);
         } else $cid = (int)($in['club'] ?? 0);
         $c = al_club($cid);
         // GhostCommunity: 18+-Clubs und ihre Events gibt es dort nicht – gleiche Antwort wie bei unbekannter Nummer
@@ -264,7 +264,7 @@ function al_create(array $who, array $in): array {
             $ex = $db->prepare("SELECT id FROM album_albums WHERE event_id = ? AND kind = 'event' AND status = 'active'"); $ex->execute([$eid]);
             if ($ex->fetchColumn()) throw new AlbumError('Für dieses Event gibt es schon eine Foto-Wand.');
         }
-        if ($name === '') $name = '📸 ' . nc_cut((string)$c['name'], 70);
+        if ($name === '') $name = nc_cut((string)$c['name'], 70);
     }
     if (mb_strlen($name) < 2) throw new AlbumError('Name: mindestens 2 Zeichen.');
     $db->prepare("INSERT INTO album_albums (name, kind, owner, club_id, event_id, gen, created, status, mv) VALUES (?, ?, ?, ?, ?, 0, ?, 'active', ?)")->execute([$name, $kind, $v, $cid, $eid, time(), $mv]);
@@ -459,7 +459,7 @@ function al_photo_delete(array $who, int $id, int $photo): array {
     // Löscht die Leitung/Moderation, ist die Meldung erledigt und der Beweis nicht mehr nötig. Löscht die gemeldete Person selbst, bleibt sie offen (samt
     // geprüftem Bild, höchstens ER_OPEN_DAYS) – sonst könnte sie jede Meldung über sich wegräumen.
     if (!in_array(strtolower((string)$p['author']), er_ids($v), true)) al_photo_reports_close($p['id'], $v);
-    if (!$own && $a['club_id']) { try { $c = al_club($a['club_id']); if ($c && function_exists('cl3_log')) cl3_log($c, $who, '📸 Album-Bild gelöscht', $p['author'], $a['name'] . ' #' . $p['id']); } catch (Throwable $e) { /* Protokoll egal */ } }
+    if (!$own && $a['club_id']) { try { $c = al_club($a['club_id']); if ($c && function_exists('cl3_log')) cl3_log($c, $who, 'Album-Bild gelöscht', $p['author'], $a['name'] . ' #' . $p['id']); } catch (Throwable $e) { /* Protokoll egal */ } }
     return ['ok' => true, 'msg' => 'Bild gelöscht.'];
 }
 

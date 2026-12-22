@@ -221,12 +221,12 @@
     Receiver.prototype.halt = function (why) {
         var had = !!this.active; this.active = ''; this.lastAt = 0;
         if (this.player) this.player.stop(true);
-        if (why) this.note('⏹ ' + why);
+        if (why) this.note('' + why);
         this.emit('state');
         return this.d.stopAll('stopp').then(function () { return had; });
     };
     /** Ampel Rot / Safeword: stoppt und sperrt, bis bewusst Grün */
-    Receiver.prototype.setRed = function (on) { this.red = !!on; if (on) { this.v.forget(); this.halt('Rot – gesperrt bis Grün'); } else { this.note('🟢 Grün'); this.emit('state'); } };
+    Receiver.prototype.setRed = function (on) { this.red = !!on; if (on) { this.v.forget(); this.halt('Rot – gesperrt bis Grün'); } else { this.note('Grün'); this.emit('state'); } };
     /** Totmann der Gegenseite: ohne Lebenszeichen ≤ 5 s → anhalten */
     Receiver.prototype.tick = function () { if (this.active && this.now() - this.lastAt > IDLE_MS) this.halt('Keine Lebenszeichen der steuernden Person'); };
     /** neue Freigabe-Liste: entfernte, geänderte oder gesenkte Freigaben → sofort anhalten */
@@ -241,21 +241,21 @@
         if (!this.on) return Promise.resolve({ ok: false, why: 'Empfang ist aus.' });
         if (this.red) return Promise.resolve({ ok: false, why: 'Rot – gesperrt bis Grün.' });
         return this.v.verify(m, from).then(function (r) {
-            if (!r.ok) { self.note('⛔ ' + r.why); return r; }
+            if (!r.ok) { self.note('' + r.why); return r; }
             if (!self.on || self.red) return { ok: false, why: 'Empfang ist aus.' };
             var g = r.grant;
             if (self.active && self.active !== g.id && self.now() - self.lastAt <= IDLE_MS) return { ok: false, why: 'Gerade steuert jemand anderes.' };
-            if (self.active !== g.id) self.note('🔗 ' + (g.name || 'Freigabe') + ' steuert');
+            if (self.active !== g.id) self.note('' + (g.name || 'Freigabe') + ' steuert');
             self.active = g.id; self.lastAt = self.now();
             if (r.c === 'ping') { self.emit('state'); return { ok: true }; }
             if (r.c === 'set') {
                 if (self.player) self.player.stop(true);
-                return self.d.command({ src: 'remote', device: 'all', type: 'level', value: Math.min(r.a.lv, g.cap) }).then(function (x) { if (!x.ok) self.note('⛔ ' + x.why); self.emit('state'); return x; });
+                return self.d.command({ src: 'remote', device: 'all', type: 'level', value: Math.min(r.a.lv, g.cap) }).then(function (x) { if (!x.ok) self.note('' + x.why); self.emit('state'); return x; });
             }
             if (r.c === 'pattern') {
                 var fn = null; try { fn = self.patFn ? self.patFn(r.a.id) : null; } catch (e) { fn = null; }   // nur eingebaute Muster (die Ansicht übergibt sie)
                 if (!fn || !self.player) return { ok: false, why: 'Unbekanntes Muster.' };
-                var why = self.d.reason('remote'); if (why) { self.note('⛔ ' + why); return { ok: false, why: why }; }
+                var why = self.d.reason('remote'); if (why) { self.note('' + why); return { ok: false, why: why }; }
                 self.player.play(fn, { src: 'remote', speed: r.a.speed, strength: Math.min(r.a.strength, g.cap), seconds: r.a.seconds, name: r.a.id });
                 self.emit('state');
                 return { ok: true };

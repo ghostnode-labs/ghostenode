@@ -11,7 +11,7 @@
     let sort = 'cpu', timer = null, busy = false, q = '';
 
     function paint(d) {
-        if (d.error) { $('svpState').textContent = '⚠ ' + d.error; $('svpRows').innerHTML = '<tr><td colspan="7" class="muted">' + esc(d.error) + '</td></tr>'; return; }
+        if (d.error) { $('svpState').textContent = '' + d.error; $('svpRows').innerHTML = '<tr><td colspan="7" class="muted">' + esc(d.error) + '</td></tr>'; return; }
         $('svpState').textContent = d.live ? '● live · ' + new Date().toLocaleTimeString('de-DE') : 'Stand: ' + new Date(d.at * 1000).toLocaleString('de-DE') + ' (Schnappschuss des Server-Agents)';
         $('svpCores').innerHTML = (d.cores || []).map((p, i) => '<div class="sv-p-core"><span>' + (i + 1) + '</span><div class="sv-bar"><i style="width:' + p + '%;background:' + col(p) + '"></i></div><b>' + num(p) + '%</b></div>').join('');
         $('svpLoad').textContent = (d.load || []).map(x => (+x).toFixed(2).replace('.', ',')).join(' · ');
@@ -28,7 +28,7 @@
         if (busy || document.hidden || $('svpPause').checked) return;
         busy = true;
         fetch('admin.php?sv_procs=1&sort=' + encodeURIComponent(sort) + '&q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-            .then(r => r.json()).then(paint).catch(e => { $('svpState').textContent = '⚠ ' + e.message; }).finally(() => { busy = false; });
+            .then(r => r.json()).then(paint).catch(e => { $('svpState').textContent = '' + e.message; }).finally(() => { busy = false; });
     }
     box.querySelector('thead').addEventListener('click', e => {
         const th = e.target.closest('th[data-s]');

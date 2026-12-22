@@ -266,7 +266,7 @@ function nsfw_x_search(array $P, string $q, string $rating, int $page, int $limi
     if ($q !== '' && $q[0] === '#') {   // ein Hashtag aus der eigenen Liste
         $t = nsfw_x_tag($q);
         if ($t === '') throw new NsfwError('Ungültiger Hashtag.');
-        if (!in_array($t, $cfg['tags'], true)) throw new NsfwError('#' . $t . ' steht nicht in deiner Liste – unter ⚙ Einstellungen → X hinzufügen.');
+        if (!in_array($t, $cfg['tags'], true)) throw new NsfwError('#' . $t . ' steht nicht in deiner Liste – unter Einstellungen → X hinzufügen.');
         if (nsfw_x_tag_blocked($t, $cfg['block'])) throw new NsfwError('#' . $t . ' steht auf einer Sperrliste.');
         if (!$apiOk && !$nit) throw new NsfwError(($owner ? NSFW_X_TAGS_SETUP : 'Hashtags bei X sind gerade nicht freigegeben.') . $nitHint);
         $tags = $apiOk ? [$t] : []; $ntags = $nit ? [$t] : []; $tagKey = '#' . $t;
@@ -274,11 +274,11 @@ function nsfw_x_search(array $P, string $q, string $rating, int $page, int $limi
         $n = nsfw_x_name($q);
         if ($n === '') throw new NsfwError('Ungültiger X-Name.');
         $acc = array_values(array_filter($cfg['accounts'], fn($a) => strcasecmp($a['name'], $n) === 0));
-        if (!$acc) throw new NsfwError('@' . $n . ' steht nicht in deiner Liste – unter ⚙ Einstellungen → X hinzufügen.');
+        if (!$acc) throw new NsfwError('@' . $n . ' steht nicht in deiner Liste – unter Einstellungen → X hinzufügen.');
         if (!nsfw_x_acc_on() && !$nit) throw new NsfwError('X-Konten sind gerade nur für die Besitzerin freigegeben – Hashtags gehen weiter.');
         if (!$fxOk && !$nit) throw new NsfwError(($owner ? NSFW_X_SETUP : 'X ist gerade nicht erreichbar.') . $nitHint);
     } else {                            // alle gemischt: Konten (FxTwitter/Nitter) + alle Hashtags in einer Abfrage (X-API/Nitter)
-        if (!$cfg['accounts'] && !$cfg['tags']) throw new NsfwError('Noch keine X-Konten oder Hashtags – unter ⚙ Einstellungen → X hinzufügen.');
+        if (!$cfg['accounts'] && !$cfg['tags']) throw new NsfwError('Noch keine X-Konten oder Hashtags – unter Einstellungen → X hinzufügen.');
         if ($cfg['accounts'] && (nsfw_x_acc_on() || $nit)) {
             if ($fxOk || $nit) $acc = array_slice($cfg['accounts'], 0, NSFW_X_MIX);
             elseif ($page === 1) $notes[] = 'Konten: ' . ($owner ? NSFW_X_SETUP : 'X ist gerade nicht erreichbar.');

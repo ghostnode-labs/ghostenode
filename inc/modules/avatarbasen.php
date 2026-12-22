@@ -27,12 +27,12 @@ const AB_STORES = [
     'booth'   => ['label' => 'Booth',   'pages' => ['booth.pm'],    'img' => ['booth.pximg.net']],
 ];
 const AB_STORE_OTHER = 'other';   // nur über den JSON-Import der Moderation (beliebige https-Adresse, keine Abrufe)
-const AB_CATS = ['furry' => '🦊 Furry', 'kemono' => '🐾 Kemono', 'mensch' => '🧑 Mensch', 'roboter' => '🤖 Roboter', 'fantasy' => '🧚 Fantasy', 'sonstiges' => '✨ Sonstiges'];
+const AB_CATS = ['furry' => 'Furry', 'kemono' => 'Kemono', 'mensch' => 'Mensch', 'roboter' => 'Roboter', 'fantasy' => 'Fantasy', 'sonstiges' => 'Sonstiges'];
 const AB_PLATFORMS = ['pc' => 'PC', 'quest' => 'Quest', 'beide' => 'PC + Quest', 'unbekannt' => 'unbekannt'];
 const AB_PERF = ['excellent' => 'Excellent', 'good' => 'Good', 'medium' => 'Medium', 'poor' => 'Poor', 'verypoor' => 'Very Poor'];
 const AB_FEATURES = ['physbones' => 'Phys Bones', 'facetracking' => 'Face Tracking', 'eyetracking' => 'Eye Tracking', 'toggles' => 'Toggles',
     'customizer' => 'Customizer / Swaycraft-frei', 'questversion' => 'Quest-Version', 'contacts' => 'Avatar-Dynamics-Contacts', 'digits' => 'Zehen / Finger', 'gogoloco' => 'GoGo Loco kompatibel'];
-const AB_STATES = ['wish' => '💭 Wunschliste', 'bought' => '✅ gekauft'];
+const AB_STATES = ['wish' => 'Wunschliste', 'bought' => 'gekauft'];
 const AB_STATUS = ['pending' => 'wird geprüft', 'approved' => 'freigegeben', 'rejected' => 'abgelehnt', 'hidden' => 'ausgeblendet'];
 const AB_REPORT = ['wrong' => 'Falsche Angaben', 'dead' => 'Link geht nicht', 'nsfw' => '18+-Inhalt', 'spam' => 'Spam / Werbung', 'other' => 'Sonstiges'];
 /** feste 18+-Begriffe (ganze Wörter, Kleinbuchstaben) – Treffer → nicht übernommen */

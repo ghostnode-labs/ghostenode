@@ -239,13 +239,16 @@ $as($N); g18_optin_set(user_load($N), false);
 t(!g18_optin_on($N), 'Ausschalten geht immer (auch ohne Tor)');
 $as($A); g18_optin_set($uA, true, true);
 
+// ---------- ohne Recht: verborgene Seite (nicht gefunden), außer es gibt noch etwas zurückzunehmen ----------
+// der echte Aufruf (Status 404, auch bei Not-Aus, Wartung und „Nur Team“) steht in g18_404_test.php
+
 // ---------- Anzeigename nur hinter dem Tor, Kopfzeilen, kein Inline-Code ----------
 $neutral = '';
 foreach (['login', 'vorschau', 'gesperrt', 'abgelaufen', 'gebannt', 'dienst', 'wartung', 'panik', 'recht', 'alter', 'passwort', 'sicherheit', 'zweifaktor', 'zweifaktor_anmeldung', 'optin', 'einwilligung', 'fehler', 'xyz'] as $w) {
     $neutral .= g18_render_neutral($w, true) . g18_reason_text($w);
 }
 $neutral .= g18_render_optin('Hinweis');
-t(!str_contains($neutral, G18_DISPLAY) && str_contains($neutral, '🔞 ***'), 'neutrale Seiten + Opt-in: nie der Anzeigename, nur „🔞 ***“/Ghost18');
+t(!str_contains($neutral, G18_DISPLAY) && str_contains($neutral, '18+ ***'), 'neutrale Seiten + Opt-in: nie der Anzeigename, nur „18+ ***“/Ghost18');
 $as($N);
 $shellN = g18_render_shell(['me' => user_load($N), 's' => 'overview']);
 t(!str_contains($shellN, G18_DISPLAY), 'Seite hinter dem Tor ohne Tor (fail closed) → neutral, kein Anzeigename');
@@ -486,7 +489,7 @@ t(g18_text_prompt_sex('fern') === '' && !array_filter(g18_text_group_keys('fern'
 t(g18_text_prompt_sex('consent') === '' && !str_contains(g18_text_prompt_sex('overview'), '- private_hint (') && str_contains(g18_text_prompt_sex('overview'), '- intro ('), 'Auftrag „de Sexuel“ je Seite; Seite nur mit Sicherheitstexten → kein Auftrag');
 $as($owner); $uO = user_load($owner);
 $edS = g18_render_shell(['me' => $uO, 's' => 'texte', 'owner' => true, 'preview' => g18_text_parse('{"sex":{"intro":"<i>frech</i>"}}') + ['json' => '{}']]);
-t(str_contains($edS, 'id="g18PromptSex"') && str_contains($edS, 'data-g18-copy="g18PromptSex"') && str_contains($edS, '<td>frech</td>') && !str_contains($edS, '<i>frech') && str_contains($edS, '🔒 normal (Sicherheitstext)') && $noInline($edS),
+t(str_contains($edS, 'id="g18PromptSex"') && str_contains($edS, 'data-g18-copy="g18PromptSex"') && str_contains($edS, '<td>frech</td>') && !str_contains($edS, '<i>frech') && str_contains($edS, 'normal (Sicherheitstext)') && $noInline($edS),
   'Editor: Auftrag „de Sexuel“ wählbar, Vorschau mit dritter Spalte (maskiert), Sicherheitstexte als gesperrt markiert');
 $edC = g18_render_shell(['me' => $uO, 's' => 'texte', 'owner' => true, 'g' => 'consent']);
 t(!str_contains($edC, 'id="g18PromptSex"') && str_contains($edC, 'nur Sicherheitstexte'), 'Editor Seite „Einwilligungen“: kein Auftrag „de Sexuel“');

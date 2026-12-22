@@ -532,7 +532,7 @@
         const box = $('#sotd');
         if (!list.length) { box.innerHTML = '<span class="muted">Noch keine Community-Sonas. <a href="#sona" data-goto="sona">Sei die erste!</a></span>'; return; }
         const s = list[hash(new Date().toDateString()) % list.length];
-        box.innerHTML = `<div class="sotd-face" data-face="${s.user_id}">${face(s.look, 'happy')}</div><div><b>${esc(s.name)}</b><small>${s.look.gender && GENDERS[s.look.gender] && s.look.gender !== 'neutral' ? GENDERS[s.look.gender][0] + ' ' : ''}${esc(s.species)}${s.pronouns ? ' · ' + esc(s.pronouns) : ''}</small><small>von ${esc(s.owner)}</small><button type="button" class="fh-btn sm" data-boop-sona="${s.user_id}">👃 Boopen</button></div>`;
+        box.innerHTML = `<div class="sotd-face" data-face="${s.user_id}">${face(s.look, 'happy')}</div><div><b>${esc(s.name)}</b><small>${s.look.gender && GENDERS[s.look.gender] && s.look.gender !== 'neutral' ? GENDERS[s.look.gender][0] + ' ' : ''}${esc(s.species)}${s.pronouns ? ' · ' + esc(s.pronouns) : ''}</small><small>von ${esc(s.owner)}</small><button type="button" class="fh-btn sm" data-boop-sona="${s.user_id}">Boopen</button></div>`;
     }
     // Fremde Sonas boopen (Community, Sona des Tages)
     document.addEventListener('click', e => {
@@ -562,7 +562,7 @@
                 <div class="ov-mosaic">${list.slice(0, 14).map(s => `<button type="button" data-boop-ov="${s.user_id}" title="${esc(s.name)} boopen">${face4(s)}</button>`).join('') || '<span class="ov-empty">🦊🐺🐱🦦🐉</span>'}</div>
                 <div class="ov-text"><h2>${FH.me ? 'Willkommen zurück, ' + esc(FH.me.name) + '!' : 'Willkommen im Furry Hub!'}</h2>
                     <p>Der Treffpunkt der Community: Fursonas mit eigenen Bildern und Avataren, ein eigenes Tamagotchi, Sammelkarten, Minispiele und jede Menge Spielzeug. Jeder Boop zählt für alle!</p>
-                    <div class="ov-btns">${FH.me ? '<button type="button" class="fh-btn gold" data-goto="start">🏠 Mein Bereich</button>' : '<a class="fh-btn gold" href="admin.php?next=furhub.php">🔑 Anmelden</a><a class="fh-btn" href="admin.php?invite=-">🎟️ Mit Einladung registrieren</a>'}<button type="button" class="fh-btn" data-goto="gallery">🐾 Community ansehen</button></div></div>
+                    <div class="ov-btns">${FH.me ? '<button type="button" class="fh-btn gold" data-goto="start">Mein Bereich</button>' : '<a class="fh-btn gold" href="admin.php?next=furhub.php">🔑 Anmelden</a><a class="fh-btn" href="admin.php?invite=-">🎟️ Mit Einladung registrieren</a>'}<button type="button" class="fh-btn" data-goto="gallery">Community ansehen</button></div></div>
             </div>
             <div class="ov-kpis">
                 <div><b>${(t.boop || 0).toLocaleString('de-DE')}</b><span>👃 Boops</span></div><div><b>${(c.sonas || 0).toLocaleString('de-DE')}</b><span>🎨 Fursonas</span></div>
@@ -735,7 +735,7 @@
         $('#mainSlot').after(mainIn);
         const renderMain = () => {
             const u = safeImg(sona.look.mainImg);
-            $('#mainSlot').innerHTML = u ? `<div class="main-pic"><img src="${esc(u)}" alt="" data-main-view><div class="main-acts"><button type="button" class="fh-btn sm" data-main-up>🔄 Ersetzen</button><button type="button" class="fh-btn sm danger" data-main-x>Entfernen</button></div></div>`
+            $('#mainSlot').innerHTML = u ? `<div class="main-pic"><img src="${esc(u)}" alt="" data-main-view><div class="main-acts"><button type="button" class="fh-btn sm" data-main-up>Ersetzen</button><button type="button" class="fh-btn sm danger" data-main-x>Entfernen</button></div></div>`
                 : `<button type="button" class="main-drop" data-main-up><span>⬆</span><b>Hauptbild hochladen</b><small>z. B. dein Ref-Sheet oder Lieblingsbild deiner Sona – oder hierher ziehen</small></button>`;
         };
         const takeMain = async file => {
@@ -917,8 +917,8 @@
                 ${s.bio ? `<p>${esc(s.bio)}</p>` : ''}
                 <div class="com-foot"><span class="owner" style="color:${esc(s.owner_color)}">von ${esc(s.owner)}</span>
                 ${s.ref_url ? `<a href="${esc(s.ref_url)}" target="_blank" rel="noopener noreferrer nofollow" class="fh-btn sm">📄 Ref</a>` : ''}
-                ${sonaPics(s).length ? `<button type="button" class="fh-btn sm" data-pics="${s.user_id}" title="Bilder ansehen">📷 ${sonaPics(s).length}</button>` : ''}
-                <button type="button" class="fh-btn sm" data-boop-sona="${s.user_id}">👃</button>
+                ${sonaPics(s).length ? `<button type="button" class="fh-btn sm" data-pics="${s.user_id}" title="Bilder ansehen" aria-label="Bilder ansehen">${gnUi('kamera')} ${sonaPics(s).length}</button>` : ''}
+                <button type="button" class="fh-btn sm" data-boop-sona="${s.user_id}" title="Boopen" aria-label="Boopen">${gnUi("pfote")}</button>
                 <button type="button" class="fh-btn sm like ${s.liked ? 'on' : ''}" data-like="${s.user_id}" ${s.mine || !FH.me ? 'disabled' : ''} title="${s.mine ? 'Deine eigene Sona' : FH.me ? 'Gefällt mir' : 'Zum Liken anmelden'}">💖 <i>${s.likes}</i></button>
                 ${FH.canModerate && !s.mine ? `<button type="button" class="fh-btn sm danger" data-mod-del="${s.user_id}" title="Entfernen (Moderation)">✕</button>` : ''}</div></div></article>`).join('')
                 || `<div class="fh-card empty">Noch keine Sonas hier. ${FH.me ? '<a href="#sona" data-goto="sona">Bau deine und speichere sie!</a>' : 'Melde dich an und zeig deine Fursona!'}</div>`;
@@ -1014,7 +1014,7 @@
             const top = Object.entries(score).sort((a, b) => b[1] - a[1]).slice(0, 3);
             box.innerHTML = `<div class="quiz-res"><div class="quiz-face">${sonaSVG(randomLook(preset), 'happy')}</div><div><div class="quiz-n">Du bist …</div><h2>${ic} ${esc(name)}</h2><p>${esc(desc)}</p>
                 <div class="quiz-bars">${top.map(([k, v]) => `<div><span>${FH.quizResults[k][0]} ${esc(FH.quizResults[k][1])}</span><i style="width:${v / top[0][1] * 100}%"></i></div>`).join('')}</div>
-                <div class="quiz-a"><button type="button" class="fh-btn gold" id="quizUse">🎨 Als Sona-Vorlage nehmen</button><button type="button" class="fh-btn" id="quizAgain">↺ Nochmal</button></div></div></div>`;
+                <div class="quiz-a"><button type="button" class="fh-btn gold" id="quizUse">Als Sona-Vorlage nehmen</button><button type="button" class="fh-btn" id="quizAgain">↺ Nochmal</button></div></div></div>`;
             $('#quizAgain').onclick = start;
             $('#quizUse').onclick = () => {
                 showTab('avatar');

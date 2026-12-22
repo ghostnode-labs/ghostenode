@@ -26,7 +26,7 @@ function admin_gb_view(): void {
         . '.gb-f input{min-height:36px;box-sizing:border-box}.gb-f .btn{min-height:36px}.gb-tbl{width:100%;border-collapse:collapse;font-size:.875rem}.gb-tbl th,.gb-tbl td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--border-color);vertical-align:top;overflow-wrap:anywhere}'
         . '@media (pointer:coarse){.gb-f input,.gb-f .btn{min-height:44px}}</style>';
     echo '<div class="grid">';
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🤖 Telegram – freigegebene Gruppen (' . count($list) . ')</span><a class="small" href="ghostbot.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>'
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('ghostbot', 22) . ' Telegram – freigegebene Gruppen (' . count($list) . ')</span><a class="small" href="ghostbot.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>'
         . '<p class="small">GhostBot arbeitet in Telegram <b>nur in Gruppen auf dieser Liste</b>; ist sie leer, in keiner. Die Chat-ID ist eine Zahl (Gruppen meist mit „-“, z. B. <code>-1001234567890</code>) – sie steht in der Telegram-Gruppeninfo oder zeigt der Bot nach dem Einladen.</p>';
     if (!$list) echo '<p class="muted" role="status">Noch keine Gruppe freigegeben.</p>';
     else {
@@ -51,9 +51,9 @@ function admin_gb_view(): void {
         . '<label>Bot-Name (ohne @, wird auf der Seite angezeigt)<input name="bot" value="' . $h(ghostbot_telegram_bot()) . '" maxlength="33" placeholder="GhostBotName_bot"></label><button class="btn">Speichern</button></form>'
         . '<p class="small muted">Das Bot-Token bleibt auf dem Server des Bots – nie hier.</p></div>';
 
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// 💬 GhostChat (Matrix) – nur lesen</span></div>';
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('ghostchat', 22) . ' GhostChat (Matrix) – nur lesen</span></div>';
     if (!$mx['configured']) echo '<p class="muted">Matrix ist auf dieser Webseite nicht eingerichtet (Einstellung matrix_host fehlt).</p>';
     else echo '<ul class="small" style="line-height:1.7;margin:0;padding-left:18px"><li>Homeserver: <code>' . $h($mx['host']) . '</code></li><li>Föderation: ' . ($mx['federation'] ? 'an' : 'aus') . '</li><li>Bot-Konto: <code>' . $h($mx['bot']) . '</code></li>'
-        . '<li>Räume: nie 🔞-Räume, nie Räume auf der Ausschluss-Liste (Prüfung <code>matrix.room_allowed</code>)</li></ul>';
+        . '<li>Räume: nie 18+-Räume, nie Räume auf der Ausschluss-Liste (Prüfung <code>matrix.room_allowed</code>)</li></ul>';
     echo '<p class="small muted">Geändert wird Matrix im Reiter „GhostChat“.</p></div></div>';
 }

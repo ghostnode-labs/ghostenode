@@ -228,7 +228,12 @@ $db->prepare('UPDATE voice_tokens SET expires = ? WHERE jti_hash = ?')->execute(
 t(vo_sync_post(['op' => 'consume', 'jti' => $p2['jti'], 'uid' => $U['adult']]) === ['ok' => false], 'abgelaufenes Token nicht einlösbar');
 // Rate-Limit
 vo_set(['token_rate' => '3']);
-$codes = []; for ($i = 0; $i < 5; $i++) $codes[] = thrown(fn() => vo_issue($user('mod')), 429) !== '' ? 429 : 200;
+// Die Bremse (nw_rate_over) zählt je Uhr-Minute: wechselt die Minute mitten in der Reihe, beginnt der Zähler neu → Reihe mit leerem Zähler wiederholen
+do {
+    foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) @unlink($f);
+    $minute = intdiv(time(), 60);
+    $codes = []; for ($i = 0; $i < 5; $i++) $codes[] = thrown(fn() => vo_issue($user('mod')), 429) !== '' ? 429 : 200;
+} while (intdiv(time(), 60) !== $minute);
 t($codes === [200, 200, 200, 429, 429], 'Rate-Limit je Konto (3/min eingestellt): ' . implode(',', $codes));
 t(thrown(fn() => vo_issue($user('staff'))) === '', 'Rate-Limit gilt je Konto, nicht für alle');
 vo_set(['token_rate' => '10']);
@@ -385,7 +390,11 @@ try {
     for ($i = 0; $i < 35; $i++) { $b = json_encode(['op' => 'consume', 'jti' => vo_b64u(random_bytes(16)), 'uid' => 1]); $codes[] = call('POST', 'voice/sync', null, $b, $signed('POST', $b))['_code']; }
     t(!in_array(429, $codes, true) && count(array_unique($codes)) === 1 && $codes[0] === 200, 'HTTP: 35 consume-Aufrufe in einer Minute ohne 429 (eigenes Limit für voice/sync)');
     vo_set(['token_rate' => '2']);
-    $codes = []; for ($i = 0; $i < 4; $i++) $codes[] = call('POST', 'voice/token', $K['clubber'], '{}')['_code'];
+    do {   // wie oben: die Reihe muss in EINE Uhr-Minute fallen
+        foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) @unlink($f);
+        $minute = intdiv(time(), 60);
+        $codes = []; for ($i = 0; $i < 4; $i++) $codes[] = call('POST', 'voice/token', $K['clubber'], '{}')['_code'];
+    } while (intdiv(time(), 60) !== $minute);
     t(in_array(429, $codes, true) && $codes[0] === 200, 'HTTP: Rate-Limit je Konto → 429 (' . implode(',', $codes) . ')');
     $log = (string)@file_get_contents($tmp . '/srv.log');
     t(!str_contains($log, 'gnv1.') && !str_contains($log, $AUTH), 'Server-Protokoll ohne Tokens/Schlüssel');

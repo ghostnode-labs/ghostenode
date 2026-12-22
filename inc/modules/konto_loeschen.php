@@ -122,6 +122,8 @@ const KL_REGELN = [
     'site.user_sessions' => [['u', 'user_id', null]],
     'site.voice_audit' => [['u', 'user_id', null]], 'site.voice_tokens' => [['u', 'user_id', null]], 'site.voice_vrcgroups' => [['u', 'user_id', null]],
     'site.voiceweb_tokens' => [['u', 'user_id', null]],
+    'site.voice_presence' => [['u', 'user_id', null]],
+    'site.voice_commands' => [['u', 'user_id', null], ['u', 'by_id', ['by_id' => 0]]],
     'site.vpn_entzug' => [['u', 'konto_id', ['konto_id' => 0, 'name' => '@']], ['u', 'by_uid', ['by_uid' => 0]]],   // der gesperrte Schlüssel bleibt gesperrt
     'site.vpn_versuche' => [['u', 'user_id', null]],
     'site.vrcg_account' => [['u', 'connected_by', ['connected_by' => 0]]],
@@ -155,6 +157,7 @@ const KL_REGELN = [
     'vrchat.club_stage' => [['c', 'vrc_id', null]], 'vrchat.club_stage_state' => [['c', 'opened_by', ['opened_by' => '']]],
     'vrchat.club_tasks' => [['c', 'assignee', ['assignee' => '']], ['c', 'done_by', ['done_by' => '']], ['c', 'created_by', ['created_by' => '']]],
     'vrchat.club_ticket_msgs' => [['c', 'author', null]], 'vrchat.club_tickets' => [['c', 'author', null]],
+    'vrchat.club_voice_rooms' => [['c', 'created_by', ['created_by' => '']]],
     'vrchat.clubs' => [['c', 'owner', ['owner' => '']]],   // Übertragen/Löschen: Schritt „clubs“
     'vrchat.comm_audit' => [['c', 'actor', ['actor' => '']], ['c', 'target', ['target' => '', 'detail' => '']]],
     'vrchat.comm_follows' => [['c', 'vrc_id', null], ['c', 'target', null]],
@@ -253,6 +256,8 @@ const KL_BLEIBT = [
     'site.vrcg_account.display_name' => 'Dienstkonto der VRChat-Gruppe',
     'site.vrcg_requests.display_name' => 'Zeile wird über vrc_user gelöscht',
     'site.voiceweb_tokens.channel_id' => 'Sprachkanal, keine Person',
+    'site.voice_locks' => 'Sanktion (Sprach-Sperre): aktive bleiben, abgelaufene und „von wem“ räumt der Schritt „sprachsperren“',
+    'site.voice_presence.channel_id' => 'Sprachkanal, keine Person', 'site.voice_commands.channel_id' => 'Sprachkanal, keine Person',
     'site.tg_links.username' => 'Zeile wird über user_id gelöscht',
     'site.strip_optin.uname' => 'Zeile wird über user_id gelöscht',
     'feed.items.author' => 'Autor eines RSS-Beitrags von außen',
@@ -473,6 +478,7 @@ function kl_schritte(): array {
         'clubs' => 'kl_clubs',
         'inhalte' => 'kl_inhalte',
     ];
+    $s['sprachsperren'] = $mod('gcvoice.php', 'gv_forget_locks');   // nach „ghostid“: dort zählt die Sperre noch als Sanktion
     foreach (array_keys(DB_MODULES) as $m) $s['tabellen.' . $m] = fn($x) => kl_tabellen($m, $x);
     $s += [
         'bilder' => 'kl_bilder',
@@ -630,7 +636,7 @@ function kl_club_weg(PDO $db, int $cid, array $have): void {
     kl_kinder($db, ['club_ticket_msgs' => 'ticket_id'], kl_ids($db, 'club_tickets', 'club_id', [$cid]));
     $map = [];
     foreach (['club_members', 'club_posts', 'club_gallery', 'club_events', 'club_tickets', 'club_invites', 'club_modlog', 'club_tasks', 'club_goals', 'club_attend_opt', 'club_points',
-              'club_chat_link', 'club_partners', 'club_bans'] as $t) $map[$t] = 'club_id';
+              'club_chat_link', 'club_partners', 'club_bans', 'club_voice', 'club_voice_rooms'] as $t) $map[$t] = 'club_id';
     kl_kinder($db, $map + ['clubs' => 'id'], [$cid]);
     if (isset($have['club_partners'])) $db->prepare('DELETE FROM club_partners WHERE partner_id = ?')->execute([$cid]);
     try { require_once __DIR__ . '/clubfedi.php'; cfd_notify($cid); } catch (Throwable $e) { /* Fediverse: der Abgleich holt es nach */ }

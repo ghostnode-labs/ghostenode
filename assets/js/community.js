@@ -21,7 +21,8 @@
         res.textContent = '';
         list.forEach(function (it) {
             var li = document.createElement('li'), a = document.createElement('a');
-            a.href = it.h; a.textContent = it.i + ' ' + it.l + ' · ' + it.g;
+            a.href = it.h; if (it.m) { const m = document.createElement('img'); m.className = 'gn-pi'; m.src = it.m; m.width = 18; m.height = 18; m.alt = ''; a.append(m, ' ' + it.l + ' · ' + it.g); }
+            else a.textContent = it.i + ' ' + it.l + ' · ' + it.g;
             li.appendChild(a); res.appendChild(li);
         });
         res.hidden = !list.length;

@@ -101,9 +101,10 @@ try {
     $r = req('/ghostbot.php'); $b = $r['body'];
     t($r['code'] === 200 && str_contains($b, '<title>GhostBot · GhostNode</title>') && str_contains($b, 'id="main"'), 'ghostbot.php: Gast sieht die Seite (200)');
     t(str_contains($b, 'id="discord"') && str_contains($b, 'id="matrix"') && str_contains($b, 'id="telegram"') && substr_count($b, 'gb-card sz-') >= 6, 'Seite: Karten für Discord, Matrix, Telegram + Befehle im Raster (sz-*)');
-    t(str_contains($b, 'href="' . GHOSTBOT_DISCORD_DEFAULT . '"') && str_contains($b, '@ghostbot') && str_contains($b, 'Nicht in 🔞-Räumen') && str_contains($b, 'Nicht in verschlüsselten Räumen') && str_contains($b, 'nur in freigegebenen Gruppen'), 'Seite: Einladungslink, @ghostbot-Hinweise, Telegram „nur in freigegebenen Gruppen“');
+    t(str_contains($b, 'href="' . GHOSTBOT_DISCORD_DEFAULT . '"') && str_contains($b, '@ghostbot') && str_contains($b, 'Nicht in 18+-Räumen') && str_contains($b, 'Nicht in verschlüsselten Räumen') && str_contains($b, 'nur in freigegebenen Gruppen'), 'Seite: Einladungslink, @ghostbot-Hinweise, Telegram „nur in freigegebenen Gruppen“');
     t(str_contains($b, '<code>/hilfe</code>') && str_contains($b, '<code>/rang</code>') && !str_contains($b, '<code>/bild</code>'), 'Seite: Befehle sichtbar, /bild nicht');
     $bodyText = strip_tags(preg_replace('#<(script|style)\b.*?</\1>#s', '', $b));
+    $bodyText = str_replace('Nicht in 18+-Räumen', '', $bodyText);
     t(!preg_match('/18\s*\+|nsfw|hentai|porn|erotik/i', $bodyText), 'Seite: keine 18+-Befehle/-Begriffe (außer dem Hinweis „nicht in 🔞-Räumen“)');
     t(!preg_match('#<(?:script|img|iframe|embed|object)\b[^>]*\b(?:src|data)\s*=\s*["\']?(?:https?:)?//#i', $b) && str_contains($b, 'noch nicht eingetragen'), 'Seite: keine fremden Skripte/Bilder; ohne Bot-Name der Hinweis „noch nicht eingetragen“');
     set_setting('ghostbot_telegram_bot', 'GhostNode_bot'); set_setting('ghostbot_discord_invite', 'https://discord.gg/abc123'); set_setting('matrix_host', 'matrix.site.test');

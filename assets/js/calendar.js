@@ -22,8 +22,8 @@
         const it = C.items[key];
         if (!it) return;
         const m = $('#detailModal');
-        $('#dType').textContent = (typeLabel[it.type] || '') + (it.category && it.type === 'event' ? ' · ' + it.category : '') + (it.private ? ' · 🔒 privat' : '') + (it.cancelled ? ' · ABGESAGT' : '');
-        $('#dTitle').textContent = (it.icon ? it.icon + ' ' : '') + it.title;
+        $('#dType').textContent = (typeLabel[it.type] || '') + (it.category && it.type === 'event' ? ' · ' + it.category : '') + (it.private ? ' · privat' : '') + (it.cancelled ? ' · ABGESAGT' : '');
+        $('#dTitle').textContent = (window.gnKlar(it.icon) ? window.gnKlar(it.icon) + ' ' : '') + it.title;
         $('#dTitle').classList.toggle('cancelled', !!it.cancelled);
         $('#dTitle').style.setProperty('--dc', it.color);
         $('#dWhen').textContent = it.when;
@@ -35,8 +35,8 @@
                                : 'https://www.openstreetmap.org/search?query=' + encodeURIComponent(it.location);
             rows.push(['Ort', esc(it.location || it.geo.replace(';', ', ')) + ' · <a href="' + esc(map) + '" target="_blank" rel="noopener noreferrer">Karte ↗</a>']);
         }
-        if (it.reminder_label) rows.push(['Erinnerung', '🔔 ' + esc(it.reminder_label)]);
-        if (it.source) rows.push(['Quelle', '📡 Abo „' + esc(it.source.name) + '“' + (it.ext_category ? ' · ' + esc(it.ext_category) : '') + ' – schreibgeschützt']);
+        if (it.reminder_label) rows.push(['Erinnerung', '' + esc(it.reminder_label)]);
+        if (it.source) rows.push(['Quelle', 'Abo „' + esc(it.source.name) + '“' + (it.ext_category ? ' · ' + esc(it.ext_category) : '') + ' – schreibgeschützt']);
         if (it.url) rows.push(['Link', '<a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">' + esc(it.url) + '</a>']);
         if (it.description) rows.push([it.type === 'countdown' ? 'Notiz' : 'Notizen', '<div class="fmt">' + (it.description_html || esc(it.description)) + '</div>']);
         if (it.type === 'countdown') rows.push(['Hinweis', 'Kommt von der Countdown-Seite und wird dort verwaltet.']);
@@ -44,13 +44,13 @@
 
         const a = $('#dActions');
         a.innerHTML = '';
-        if (it.type === 'countdown') a.innerHTML = '<a class="btn btn-sm btn-gold" href="countdown.php">⏳ Zum Countdown</a>';
-        if (it.type === 'event') a.innerHTML = '<a class="btn btn-sm" href="calendar.php?ics_event=' + it.id + '" title="In anderen Kalender übernehmen">📥 .ics</a>';
+        if (it.type === 'countdown') a.innerHTML = '<a class="btn btn-sm btn-gold" href="countdown.php">Zum Countdown</a>';
+        if (it.type === 'event') a.innerHTML = '<a class="btn btn-sm" href="calendar.php?ics_event=' + it.id + '" title="In anderen Kalender übernehmen">.ics</a>';
         if (it.type === 'event' && C.admin && it.source) {
             a.innerHTML += '<button type="button" class="btn btn-sm btn-gold" data-act="dup" title="Als eigenen, bearbeitbaren Termin kopieren">⧉ Als eigenen Termin kopieren</button>';
             a.onclick = e => { if ((e.target.closest('[data-act]') || {}).dataset?.act === 'dup') openForm(Object.assign({}, it, { rec: 'none', recur_byday: '', recur_count: '' }), true); };
         } else if (it.type === 'event' && C.admin) {
-            a.innerHTML += '<button type="button" class="btn btn-sm btn-gold" data-act="edit">✎ Bearbeiten</button>'
+            a.innerHTML += '<button type="button" class="btn btn-sm btn-gold" data-act="edit">Bearbeiten</button>'
                 + '<button type="button" class="btn btn-sm" data-act="dup">⧉ Duplizieren</button>'
                 + (it.rec !== 'none' ? '<button type="button" class="btn btn-sm btn-danger" data-act="del-one">Nur diesen Termin löschen</button>' : '')
                 + '<button type="button" class="btn btn-sm btn-danger" data-act="del-all">' + (it.rec !== 'none' ? 'Ganze Serie löschen' : 'Löschen') + '</button>';
@@ -83,7 +83,7 @@
         $('#dayTitle').textContent = '// ' + fmtDay(day);
         $('#dayList').innerHTML = keys.length ? keys.map(k => {
             const it = C.items[k];
-            return '<button type="button" class="side-item" style="--c:' + esc(it.color) + '" data-key="' + esc(k) + '"><span>' + esc(it.when) + '</span><b>' + esc((it.icon ? it.icon + ' ' : '') + it.title) + '</b></button>';
+            return '<button type="button" class="side-item" style="--c:' + esc(it.color) + '" data-key="' + esc(k) + '"><span>' + esc(it.when) + '</span><b>' + esc((window.gnKlar(it.icon) ? window.gnKlar(it.icon) + ' ' : '') + it.title) + '</b></button>';
         }).join('') : '<div class="side-empty">Keine Einträge.</div>';
         const nb = $('#dayNew');
         if (nb) nb.onclick = () => openForm({ start_date: day, end_date: day }, true);

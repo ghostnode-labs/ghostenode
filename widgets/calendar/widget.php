@@ -45,7 +45,7 @@ return [
             foreach (array_slice($next, 0, (int)$w->cfg['count']) as $it) {
                 $s = $it['start'];
                 $when = $s->format('Y-m-d') === $today->format('Y-m-d') ? 'Heute' : ($s->format('Y-m-d') === $today->modify('+1 day')->format('Y-m-d') ? 'Morgen' : $s->format('d.m.'));
-                $h .= '<div class="mc-ev" style="--c:' . e($it['color'] ?? '#38d5e6') . '"><span>' . $when . (!empty($it['all_day']) ? '' : '<small>' . $s->format('H:i') . '</small>') . '</span><b>' . e(trim(($it['icon'] ?? '') . ' ' . $it['title'])) . '</b></div>';
+                $h .= '<div class="mc-ev" style="--c:' . e($it['color'] ?? '#38d5e6') . '"><span>' . $when . (!empty($it['all_day']) ? '' : '<small>' . $s->format('H:i') . '</small>') . '</span><b>' . (($it['icon'] ?? '') !== '' ? gn_sym((string)$it['icon']) . ' ' : '') . e($it['title']) . '</b></div>';
             }
             if (!$next) $h .= '<div class="wg-empty">Keine Termine.</div>';
             $h .= '</div>';

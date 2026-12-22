@@ -23,7 +23,7 @@ $invite = ghostbot_discord_invite();
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GhostBot · GhostNode</title>
 <meta name="description" content="GhostBot für Discord, GhostChat (Matrix) und Telegram: was er kann, wie du ihn einlädst und wo er arbeitet.">
-<?php echo emoji_favicon('🤖'); ?>
+<?php echo emoji_favicon('ghostbot'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .gb-wrap { padding-top: 20px; padding-bottom: 60px; }
@@ -53,12 +53,12 @@ $invite = ghostbot_discord_invite();
 <body>
 <main class="wrapper gb-wrap" id="main">
     <div class="gb-eyebrow">GHOST NODE // GHOSTBOT</div>
-    <h1>🤖 GhostBot</h1>
+    <h1>GhostBot</h1>
     <p class="gb-lead">Ein Bot, drei Orte: Discord, GhostChat (Matrix) und Telegram. Er bringt GhostNode, VRChat, Level, Musik und Werkzeuge in deinen Chat – ohne Tracking, auf unseren eigenen Servern.</p>
 
     <div class="gb-grid nx-masonry">
         <section class="gb-card sz-m" id="discord">
-            <h2>💬 Discord</h2>
+            <h2>Discord</h2>
             <p>Hier kann GhostBot alles: Slash-Befehle, Level, Moderation, Musik, Umfragen, Tickets und mehr (siehe Liste unten).</p>
             <ul>
                 <li>Auf dem GhostNode-Server ist er schon da – tippe <code>/hilfe</code>.</li>
@@ -69,14 +69,14 @@ $invite = ghostbot_discord_invite();
         </section>
 
         <section class="gb-card sz-m" id="matrix">
-            <h2>🗨 GhostChat (Matrix)</h2>
+            <h2>GhostChat (Matrix)</h2>
             <?php if ($mx['configured']): ?>
             <p>Lade <code>@ghostbot</code> in einen Raum ein (Konto: <code><?= $h($mx['bot']) ?></code>), dann hört er dort auf seine Befehle.</p>
             <?php else: ?>
             <p>Lade <code>@ghostbot</code> in einen Raum ein, dann hört er dort auf seine Befehle.</p>
             <?php endif; ?>
             <ul>
-                <li><b>Nicht in 🔞-Räumen:</b> dort arbeitet GhostBot nie.</li>
+                <li><b>Nicht in 18+-Räumen:</b> dort arbeitet GhostBot nie.</li>
                 <li><b>Nicht in verschlüsselten Räumen:</b> er kann sie nicht mitlesen – GhostChat-Räume mit Ende-zu-Ende-Verschlüsselung bleiben für ihn geschlossen.</li>
                 <li>Räume auf der Ausschluss-Liste des Servers werden ebenfalls übersprungen.</li>
             </ul>
@@ -84,7 +84,7 @@ $invite = ghostbot_discord_invite();
         </section>
 
         <section class="gb-card sz-m" id="telegram">
-            <h2>✈️ Telegram</h2>
+            <h2>Telegram</h2>
             <?php if ($tg !== ''): ?>
             <p>Der Bot heißt <a href="https://t.me/<?= $h($tg) ?>" target="_blank" rel="noopener noreferrer">@<?= $h($tg) ?></a>.</p>
             <?php else: ?>
@@ -96,7 +96,7 @@ $invite = ghostbot_discord_invite();
         </section>
 
         <section class="gb-card sz-m" id="regeln">
-            <h2>🛡 Gilt überall</h2>
+            <h2>Gilt überall</h2>
             <ul>
                 <li>Jugendfrei: Der Bot liefert in den öffentlichen Räumen nur Inhalte für alle.</li>
                 <li>Der Not-Aus der Webseite stoppt den Bot sofort.</li>
@@ -111,10 +111,10 @@ $invite = ghostbot_discord_invite();
         </section>
         <?php foreach ($groups as $key => [$ic, $title, $items]): ?>
         <section class="gb-card sz-m" id="befehle-<?= $h($key) ?>">
-            <h2><?= $h($ic) ?> <?= $h($title) ?></h2>
+            <h2><?= gn_sym((string)$ic) ?> <?= $h($title) ?></h2>
             <ul class="gb-cmds">
                 <?php foreach ($items as $name => $desc): ?>
-                <li><code>/<?= $h($name) ?></code><span><?= $h($desc) ?></span></li>
+                <li><code>/<?= $h($name) ?></code><span><?= gn_klar($h($desc)) ?></span></li>
                 <?php endforeach; ?>
             </ul>
         </section>

@@ -41,7 +41,7 @@ $req = function (string $path, string $jar, $post = null, bool $origin = true) u
 $jar = $tmp . '/jar-a'; $guest = $tmp . '/jar-g';
 $req('/_login?u=' . $A, $jar);
 $p = $req('/g18.php?s=beitraege', $jar);
-t($p['code'] === 200 && str_contains($p['body'], 'g18f-bar') && !str_contains($p['body'], '<img'), 'HTTP: Ansicht mit Tor, ohne Bilder');
+t($p['code'] === 200 && str_contains($p['body'], 'g18f-bar') && !preg_match('/<img(?! class="gn-pi)/', $p['body']), 'HTTP: Ansicht mit Tor, ohne Bilder');
 $hd = strtolower($p['head']);
 t(str_contains($hd, 'cache-control: no-store, private') && str_contains($hd, 'x-robots-tag: noindex') && str_contains($hd, 'referrer-policy: same-origin')
     && preg_match("/content-security-policy: default-src 'self'; script-src 'self';/", $hd) === 1 && !str_contains($hd, 'content-security-policy-report-only'), 'HTTP: no-store, private, noindex, strenge CSP');

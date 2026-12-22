@@ -54,9 +54,9 @@ function gc_menu_base(): array {
             ['lgbtq', '🏳️‍🌈', 'LGBTQIA+', '#lgbtqia',    'here',  'Safe Space, Hilfe- und Beratungslinks.', '', 'm'],
         ]],
         'austausch' => ['💬', 'Austausch', [
-            ['rooms',  '🏘️', 'Chaträume',    '#a-rooms',   'app',  'Server, Kanäle, Rollen und Moderation – Text-Kanäle im Browser, 🔒 verschlüsselte Kanäle nur in der App.', 'community.use', 'xl'],
+            ['rooms',  '🏘️', 'Chaträume',    '#a-rooms',   'app',  'Server, Kanäle, Rollen und Moderation – Text-Kanäle im Browser, verschlüsselte Kanäle nur in der App.', 'community.use', 'xl'],
             ['chat',   '💬', 'Chat',         'Etappe 5',   'soon', 'Verschlüsselte Einzelchats im Browser.', '', 'm'],
-            ['voice',  '🎙️', 'Sprachräume',  'Etappe 3–4', 'soon', 'GhostVoice im Browser.', '', 's'],
+            ['voice',  '🎙️', 'Sprachräume',  '#a-voice',   'app',  'Wer ist da? und Sprachraum im Browser (GhostVoice).', 'community.use', 's'],
             ['albums', '🖼️', 'Foto-Alben',   'Etappe 6',   'soon', 'Verschlüsselte gemeinsame Alben.', '', 's'],
         ]],
     ];
@@ -94,7 +94,7 @@ function gc_items(): array {
 
 /** Daten für den Direkt-Zugriff im Browser (nur Beschriftung + Ziel, nichts Persönliches) */
 function gc_direct_data(): array {
-    return array_map(fn($i) => ['id' => $i['id'], 'g' => $i['group'], 'i' => $i['icon'], 'l' => $i['label'], 'h' => $i['href']], gc_items());
+    return array_map(fn($i) => ['id' => $i['id'], 'g' => $i['group'], 'i' => gn_img_key('gc:' . $i['id']) !== null ? '' : $i['icon'], 'l' => $i['label'], 'h' => $i['href']] + (($n = gn_img_key('gc:' . $i['id'])) ? ['m' => gn_img_url($n)] : []), gc_items());
 }
 
 /** Seriöse öffentliche Stellen (DE/EU) für den LGBTQIA+-Bereich; reine Links ohne Skripte/Tracking, Prüfung der Adressen: siehe docs. */

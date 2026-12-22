@@ -29,7 +29,7 @@ return [
         }
         try { $list = pel_servers($key); }
         catch (Throwable $e) {
-            return '<p class="gs-err" role="alert">⚠ ' . e($e->getMessage()) . '</p><div class="gs-foot">' . $open
+            return '<p class="gs-err" role="alert">' . gn_ui('warnung') . ' ' . e($e->getMessage()) . '</p><div class="gs-foot">' . $open
                 . '<button type="button" class="btn btn-sm" data-wg-action="key_delete" data-confirm="Gespeicherten API-Schlüssel entfernen?">Schlüssel entfernen</button></div>';
         }
         $h = '';

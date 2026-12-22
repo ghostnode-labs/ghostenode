@@ -13,12 +13,12 @@ require_once APP_ROOT . '/inc/core/common.php';
 require_once APP_ROOT . '/inc/core/accounts.php';
 
 const ME_THEMES = [
-    'cyber'  => ['🌃 Cyber (Standard)', []],
-    'neon'   => ['💜 Neon', ['--accent-cyan' => '#ff4fd8', '--accent-gold' => '#9b8cff', '--border-color' => 'rgba(255,79,216,.35)', '--accent-glow' => 'rgba(255,79,216,.3)']],
-    'ocean'  => ['🌊 Ozean', ['--accent-cyan' => '#3ba7ff', '--accent-gold' => '#5ef2d6', '--border-color' => 'rgba(59,167,255,.35)', '--bg-color' => '#030a14', '--accent-glow' => 'rgba(59,167,255,.3)']],
-    'forest' => ['🌲 Wald', ['--accent-cyan' => '#4ade80', '--accent-gold' => '#d9c26a', '--border-color' => 'rgba(74,222,128,.32)', '--bg-color' => '#04100a', '--accent-glow' => 'rgba(74,222,128,.3)']],
-    'sunset' => ['🌅 Sonnenuntergang', ['--accent-cyan' => '#ff8a4c', '--accent-gold' => '#ff4f7b', '--border-color' => 'rgba(255,138,76,.35)', '--bg-color' => '#12060a', '--accent-glow' => 'rgba(255,138,76,.3)']],
-    'amoled' => ['⚫ AMOLED', ['--bg-color' => '#000000', '--panel-bg' => 'rgba(0,0,0,.92)', '--panel-hover' => 'rgba(16,16,16,.95)']],
+    'cyber'  => ['Cyber (Standard)', []],
+    'neon'   => ['Neon', ['--accent-cyan' => '#ff4fd8', '--accent-gold' => '#9b8cff', '--border-color' => 'rgba(255,79,216,.35)', '--accent-glow' => 'rgba(255,79,216,.3)']],
+    'ocean'  => ['Ozean', ['--accent-cyan' => '#3ba7ff', '--accent-gold' => '#5ef2d6', '--border-color' => 'rgba(59,167,255,.35)', '--bg-color' => '#030a14', '--accent-glow' => 'rgba(59,167,255,.3)']],
+    'forest' => ['Wald', ['--accent-cyan' => '#4ade80', '--accent-gold' => '#d9c26a', '--border-color' => 'rgba(74,222,128,.32)', '--bg-color' => '#04100a', '--accent-glow' => 'rgba(74,222,128,.3)']],
+    'sunset' => ['Sonnenuntergang', ['--accent-cyan' => '#ff8a4c', '--accent-gold' => '#ff4f7b', '--border-color' => 'rgba(255,138,76,.35)', '--bg-color' => '#12060a', '--accent-glow' => 'rgba(255,138,76,.3)']],
+    'amoled' => ['AMOLED', ['--bg-color' => '#000000', '--panel-bg' => 'rgba(0,0,0,.92)', '--panel-hover' => 'rgba(16,16,16,.95)']],
 ];
 const ME_FONTS = [
     ''          => 'Standard',
@@ -32,8 +32,8 @@ const ME_FONT_CSS = [
     'system' => '"Segoe UI", Roboto, -apple-system, sans-serif', 'rounded' => '"Nunito", "Varela Round", "Segoe UI", sans-serif',
     'serif' => 'Georgia, "Times New Roman", serif', 'mono' => '"Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace', 'readable' => '"Atkinson Hyperlegible", Verdana, Tahoma, sans-serif',
 ];
-const ME_STARTS = ['' => 'Wie bisher', 'dashboard.php' => '🧭 Dashboard', 'nexus.php' => '🥽 VRC Nexus', 'me.php' => '👤 Mein Bereich', 'changelog.php' => '📜 Changelog', 'market.php' => '🧩 Marktplatz', 'calendar.php' => '📅 Kalender'];
-const ME_HOOK_EVENTS = ['release' => '📦 Neue VRC-Nexus-Version', 'event' => '📅 Termine (Start in der nächsten Stunde)'];
+const ME_STARTS = ['' => 'Wie bisher', 'dashboard.php' => 'Dashboard', 'nexus.php' => 'VRC Nexus', 'me.php' => 'Mein Bereich', 'changelog.php' => 'Changelog', 'market.php' => 'Marktplatz', 'calendar.php' => 'Kalender'];
+const ME_HOOK_EVENTS = ['release' => 'Neue VRC-Nexus-Version', 'event' => 'Termine (Start in der nächsten Stunde)'];
 
 function me_schema(): void {
     static $done = false;
@@ -243,10 +243,10 @@ function me_profile_form(int $uid, array $hidden, ?array $in = null, string $act
     $hid = '';
     foreach ($hidden as $k => $v) $hid .= '<input type="hidden" name="' . e((string)$k) . '" value="' . e((string)$v) . '">';
     ob_start(); ?>
-<form method="POST" class="me-card"<?php echo $action; ?>><?php echo $hid; ?><h3>🌐 Öffentliches Profil (freiwillig)</h3>
+<form method="POST" class="me-card"<?php echo $action; ?>><?php echo $hid; ?><h3><?= gn_img('domains', 22) ?> Öffentliches Profil (freiwillig)</h3>
 <div class="me-row"><label><input type="checkbox" name="public" value="1"<?php echo $p['public'] ? ' checked' : ''; ?>> Profil öffentlich zeigen</label></div>
 <div class="me-row"><label for="me-slug">Adresse</label><code data-no-i18n><?php echo e(me_site()); ?>/u/</code><input type="text" id="me-slug" name="slug" maxlength="24" value="<?php echo e($p['slug']); ?>" placeholder="dein-name"></div>
-<div class="me-row"><label for="me-bio">Über mich</label><textarea id="me-bio" name="bio" rows="4" maxlength="600" style="flex:1"><?php echo e($d['bio'] ?? ''); ?></textarea></div><?php if (me_bio_held($d)): ?><p class="muted small" role="status">⏳ Dein „Über mich“-Text wird kurz von einem Menschen geprüft und ist bis dahin nicht öffentlich. Grund und Stand: <a href="moderation.php">Moderations-Hinweise</a>.</p><?php endif; ?>
+<div class="me-row"><label for="me-bio">Über mich</label><textarea id="me-bio" name="bio" rows="4" maxlength="600" style="flex:1"><?php echo e($d['bio'] ?? ''); ?></textarea></div><?php if (me_bio_held($d)): ?><p class="muted small" role="status">Dein „Über mich“-Text wird kurz von einem Menschen geprüft und ist bis dahin nicht öffentlich. Grund und Stand: <a href="moderation.php">Moderations-Hinweise</a>.</p><?php endif; ?>
 <div class="me-row"><label for="me-links">Links (https, max. 4)</label><input type="text" id="me-links" name="links" value="<?php echo e(implode(' ', (array)($d['links'] ?? []))); ?>" placeholder="https://… https://…"></div>
 <?php $sg = sg_get($d); if ($in !== null) { $sg = ['value' => trim((string)($in['signal'] ?? '')), 'vis' => isset(SG_VIS[(string)($in['signal_vis'] ?? '')]) ? (string)$in['signal_vis'] : $sg['vis']]; } ?>
 <div class="me-row"><label for="me-signal">Signal (freiwillig)</label><input type="text" id="me-signal" name="signal" maxlength="200" value="<?php echo e($sg['value']); ?>" placeholder="name.42 oder https://signal.me/#eu/…" autocomplete="off" style="flex:1"></div>
@@ -254,11 +254,11 @@ function me_profile_form(int $uid, array $hidden, ?array $in = null, string $act
 <p class="muted small">Nur Signal-Benutzername oder -Link, <b>keine Telefonnummer</b> (Datenschutz). Nie für Gäste sichtbar. <?php echo e(SG_NOTE); ?> Die Webseite sendet nichts an Signal.</p>
 <fieldset class="me-row" style="border:0;padding:0;margin:12px 0"><legend class="muted" style="padding:0;margin-bottom:6px">Was andere sehen dürfen – jedes Feld einzeln (gilt für deine Profilseite und für Foren, die du mit deinem Konto verbindest):</legend>
 <div class="me-themes"><?php foreach (ME_PUB_FIELDS as $k => $l) { if ($noVrc && in_array($k, ['vrc_name', 'vrc_link', 'online'], true)) { if (in_array($k, $pubF, true)) echo '<input type="hidden" name="pub[]" value="' . e($k) . '">'; continue; } echo '<label><input type="checkbox" name="pub[]" value="' . e($k) . '"' . (in_array($k, $pubF, true) ? ' checked' : '') . (!$hasVrc && in_array($k, ['vrc_name', 'vrc_link'], true) ? ' title="Erst ein VRChat-Konto in VRC Nexus Web verbinden"' : '') . '> ' . e($l) . '</label>'; } ?></div></fieldset>
-<div class="me-row"><label><input type="checkbox" name="index" value="1"<?php echo !empty($d['index']) ? ' checked' : ''; ?>> 🔎 Suchmaschinen dürfen die Seite aufnehmen (sonst „noindex“)</label></div>
-<div class="me-row"><label><input type="checkbox" name="federate" value="1"<?php echo !empty($d['federate']) ? ' checked' : ''; ?>> 🛰 Auch auf Partner-Servern zeigen (Föderation – nur Name, Text und Link)</label></div>
-<button class="btn btn-gold">💾 Speichern</button>
-<?php if ($p['public'] && $p['slug']): ?> <a class="btn" href="u/<?php echo e(rawurlencode($p['slug'])); ?>" target="_blank" rel="noopener">👁 Ansehen</a><?php endif; ?>
-<p class="muted">Der Anzeigename ist immer zu sehen. Nie gezeigt werden E-Mail, 🔞-Einstellungen, Geräte oder deine Welt.<?php if (!$noVrc): ?> Die VRChat-ID steckt nur im Link zum VRChat-Profil – den gibt es nur, wenn du ihn freigibst.<?php endif; ?></p></form>
+<div class="me-row"><label><input type="checkbox" name="index" value="1"<?php echo !empty($d['index']) ? ' checked' : ''; ?>> Suchmaschinen dürfen die Seite aufnehmen (sonst „noindex“)</label></div>
+<div class="me-row"><label><input type="checkbox" name="federate" value="1"<?php echo !empty($d['federate']) ? ' checked' : ''; ?>> Auch auf Partner-Servern zeigen (Föderation – nur Name, Text und Link)</label></div>
+<button class="btn btn-gold">Speichern</button>
+<?php if ($p['public'] && $p['slug']): ?> <a class="btn" href="u/<?php echo e(rawurlencode($p['slug'])); ?>" target="_blank" rel="noopener">Ansehen</a><?php endif; ?>
+<p class="muted">Der Anzeigename ist immer zu sehen. Nie gezeigt werden E-Mail, 18+-Einstellungen, Geräte oder deine Welt.<?php if (!$noVrc): ?> Die VRChat-ID steckt nur im Link zum VRChat-Profil – den gibt es nur, wenn du ihn freigibst.<?php endif; ?></p></form>
 <?php return (string)ob_get_clean();
 }
 /** 9.4: neuer/geänderter Profiltext → Regeln der Auto-Moderation (Bereich Webseite). Zurückgehalten heißt: öffentlich leer, bis ein Mensch prüft. */
@@ -698,11 +698,11 @@ function me_age_card(int $uid, array $ag, string $tab): string {
     require_once APP_ROOT . '/inc/modules/age18acc.php';
     if ($acc = acc18_self_state($uid)) {   // 2026-12-18: Freigabe der Besitzerin am Konto (ohne Nexus) – hier wie normales Verified 18+, NSFW schaltet die Person selbst
         return '<form method="POST" class="me-card" id="age"><input type="hidden" name="tab" value="' . e($tab) . '"><input type="hidden" name="action" value="age18_nsfw"><input type="hidden" name="on" value="' . ($acc['nsfw'] ? '0' : '1') . '">'
-            . '<h3>🔞 Altersfreigabe (Verified 18+)</h3><p><span class="ok">✔ Verified 18+</span> – ' . (!empty($acc['owner']) ? 'Besitzerin, ohne Ablauf' : 'gültig bis ' . e(date('d.m.Y', $acc['until']))) . ' · NSFW ' . ($acc['nsfw'] ? 'an' : 'aus') . '</p>'
+            . '<h3>Altersfreigabe (Verified 18+)</h3><p><span class="ok">Verified 18+</span> – ' . (!empty($acc['owner']) ? 'Besitzerin, ohne Ablauf' : 'gültig bis ' . e(date('d.m.Y', $acc['until']))) . ' · NSFW ' . ($acc['nsfw'] ? 'an' : 'aus') . '</p>'
             . '<p class="muted">18+-Inhalte der Webseite siehst du nur, wenn NSFW an ist. Not-Aus schaltet alles ab.</p>'
             . '<div class="me-age-acts"><button class="btn' . ($acc['nsfw'] ? '' : ' btn-gold') . ' me-age-btn">' . ($acc['nsfw'] ? 'NSFW ausschalten' : 'NSFW einschalten') . '</button></div></form>';
     }
-    $o = '<form method="POST" class="me-card" id="age"><input type="hidden" name="tab" value="' . e($tab) . '"><input type="hidden" name="action" value="age18"><h3>🔞 Altersfreigabe (Verified 18+)</h3>';
+    $o = '<form method="POST" class="me-card" id="age"><input type="hidden" name="tab" value="' . e($tab) . '"><input type="hidden" name="action" value="age18"><h3>Altersfreigabe (Verified 18+)</h3>';
     if (empty($ag['linked'])) {
         return $o . '<p>Für „Verified 18+“ (18+-Bereich der Webseite, VRC Nexus, Discord-Bot) braucht die Webseite dein VRChat-Konto. Danach gibt es zwei Wege:</p>'
             . '<ul><li><b>Über VRChat</b> – VRChats eigene Altersverifizierung wird übernommen, ohne Ausweis (ein Klick hier).</li>'
@@ -714,16 +714,16 @@ function me_age_card(int $uid, array $ag, string $tab): string {
     $o .= '<p>';
     if (!empty($ag['banned'])) $o .= '<span class="bad">Dein Nexus-Konto ist gesperrt.</span>';
     // Besitzerin 2026-12-18: eine manuelle Freigabe erscheint NUR in der Zentrale als „Verified 18+ (* bis …)“ – hier wie normales Verified 18+
-    elseif (!empty($ag['verified'])) $o .= '<span class="ok">✔ Verified 18+</span> – gültig bis ' . e(date('d.m.Y', (int)$ag['until'])) . (!empty($ag['nsfw']) ? ' · NSFW an' : ' · NSFW aus (in der App oder Nexus Web einschalten)');
+    elseif (!empty($ag['verified'])) $o .= '<span class="ok">Verified 18+</span> – gültig bis ' . e(date('d.m.Y', (int)$ag['until'])) . (!empty($ag['nsfw']) ? ' · NSFW an' : ' · NSFW aus (in der App oder Nexus Web einschalten)');
     else $o .= '<span class="muted">Noch nicht bestätigt' . ((string)($ag['status'] ?? '') !== '' ? ' (' . e($ag['status']) . ')' : '') . '.</span>';
     $o .= '</p><p class="muted">Die Webseite fragt dein verbundenes VRChat-Konto (<code data-no-i18n>' . e((string)(($ag['name'] ?? '') ?: ($ag['vrc_id'] ?? ''))) . '</code>) selbst ab und übernimmt nur VRChats eigene Altersverifizierung. Es wird kein Ausweis und kein Geburtsdatum gespeichert – nur „bestätigt“ und das Datum. Gültig ' . (int)(nx_age_valid() / 86400) . ' Tage, danach hier neu bestätigen.</p>';
     if (!empty($ag['banned'])) return $o . '</form>';
     $id = empty($ag['verified']);   // Ausweis-Weg nur, solange nicht bestätigt
-    if ($id && $open) $o .= '<p class="me-age-st">⏳ Deine Ausweis-Anfrage vom ' . e(date('d.m.Y H:i', (int)$open['created'])) . ' ist <b>offen</b> – die Besitzerin oder ein RootAdmin prüft persönlich, spätestens am ' . e(date('d.m.Y', (int)$open['created'] + IDC_KEEP_DAYS * 86400)) . ' wird die Kopie gelöscht.</p>';
-    elseif ($id && $last && $last['status'] === 'rejected') $o .= '<p class="me-age-st bad">✖ Ausweis-Anfrage abgelehnt (' . e(date('d.m.Y', (int)$last['decided_at'])) . '): ' . e((string)$last['reason']) . ' – Kopie und Video sind gelöscht.</p>';
+    if ($id && $open) $o .= '<p class="me-age-st">Deine Ausweis-Anfrage vom ' . e(date('d.m.Y H:i', (int)$open['created'])) . ' ist <b>offen</b> – die Besitzerin oder ein RootAdmin prüft persönlich, spätestens am ' . e(date('d.m.Y', (int)$open['created'] + IDC_KEEP_DAYS * 86400)) . ' wird die Kopie gelöscht.</p>';
+    elseif ($id && $last && $last['status'] === 'rejected') $o .= '<p class="me-age-st bad">Ausweis-Anfrage abgelehnt (' . e(date('d.m.Y', (int)$last['decided_at'])) . '): ' . e((string)$last['reason']) . ' – Kopie und Video sind gelöscht.</p>';
     $o .= '<div class="me-age-acts"><button class="btn btn-gold me-age-btn">18+ über VRChat bestätigen</button>';
-    if ($id) $o .= $closed !== '' ? '<span class="btn me-age-btn" aria-disabled="true">🪪 Per Ausweis prüfen (mit Video)</span>'
-        : '<a class="btn me-age-btn" href="alter18.php">' . ($open ? '🪪 Ausweis-Anfrage ansehen' : '🪪 Per Ausweis prüfen (mit Video)') . '</a>';
+    if ($id) $o .= $closed !== '' ? '<span class="btn me-age-btn" aria-disabled="true">Per Ausweis prüfen (mit Video)</span>'
+        : '<a class="btn me-age-btn" href="alter18.php">' . ($open ? 'Ausweis-Anfrage ansehen' : 'Per Ausweis prüfen (mit Video)') . '</a>';
     $o .= '</div>';
     if ($id && $closed !== '') $o .= '<p class="muted">' . e($closed) . '</p>';
     elseif ($id && !$open) $o .= '<p class="muted">Klappt VRChat nicht? Per Ausweis: geschwärzte Vorderseite + kurzes Video (Pflicht), die Besitzerin oder ein RootAdmin prüft persönlich, danach wird alles gelöscht.</p>';

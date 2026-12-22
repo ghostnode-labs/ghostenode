@@ -92,7 +92,7 @@ function admin_admindev_view(): void {
             . '<fieldset><legend>Freigaben (leer = Vorgabe: Uhr ansehen + Panik + Bestätigen · Handy alles, begrenzt durch die Rechte der Person)</legend>' . $scopes
             . '<label class="ad-cb"><input type="checkbox" name="watch_dangerous" value="1"> Uhr darf gefährliche Aktionen (nur mit Freigabe „Gefährliche Aktionen“)</label></fieldset>'
             . sv_stepup_fields($me)   /* 🔐 2026-12-19: keine erneute Abfrage – '' bei 2FA-Anmeldung, sonst Hinweis */
-            . '<button class="btn btn-gold">📱 Gerät ausstellen</button></form>'
+            . '<button class="btn btn-gold">Gerät ausstellen</button></form>'
             . '<p class="muted small">Auch auf dem Server: <code>ghostnode admin-geraet neu</code>. Die App erzeugt ihren Schlüssel selbst – die Webseite sieht nie den privaten Teil.</p></div>';
         echo '<div class="panel sz-xl"><div class="panel-title"><span>// Alle Admin-Geräte</span></div>' . $table(adm_devices(0), true) . '</div>';
     } else {
@@ -106,14 +106,14 @@ function admin_wa_panic_card(array $me, callable $h, callable $form): string {
     $owner = wa_is_owner_session($me);
     $dt = fn($t) => (int)$t > 0 ? date('d.m.Y H:i', (int)$t) : '–';
     $keys = wa_panic_keys();
-    $o = '<div class="panel sz-m"><div class="panel-title"><span>// 🛑 Not-Aus-Schlüssel (Web-API)</span></div>'
+    $o = '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('stopp', 22) . ' Not-Aus-Schlüssel (Web-API)</span></div>'
         . '<p class="muted small">API-Schlüssel mit dem Recht <code>admin.panic</code> dürfen den Not-Aus nur <b>einschalten</b> (z. B. das iCUE-Widget auf dem Xeneon Edge) – aufheben geht nie über die API. Vergeben darf es nur die Besitzerin.</p>';
     if (!$keys) $o .= '<p class="muted">Kein Schlüssel hat das Not-Aus-Recht.</p>';
     else {
         $o .= '<div class="ad-scroll"><table class="ad-tbl"><thead><tr><th scope="col">Schlüssel</th><th scope="col">Konto</th><th scope="col">Zuletzt benutzt</th><th scope="col">Aktion</th></tr></thead><tbody>';
         foreach ($keys as $k) {
             $may = $owner || (int)$k['user_id'] === (int)$me['id'];
-            $o .= '<tr><td><span class="ad-st gesperrt" style="color:var(--accent-red,#ff5d73)">🛑 Not-Aus</span> ' . $h($k['name']) . '<br><code class="small">#' . (int)$k['id'] . ' · ' . $h($k['prefix']) . '…</code></td>'
+            $o .= '<tr><td><span class="ad-st gesperrt" style="color:var(--accent-red,#ff5d73)">' . gn_ui('stopp') . ' Not-Aus</span> ' . $h($k['name']) . '<br><code class="small">#' . (int)$k['id'] . ' · ' . $h($k['prefix']) . '…</code></td>'
                 . '<td>@' . $h($k['username'] ?? '?') . '</td><td>' . $h($dt($k['last_used'])) . '</td><td>'
                 . ($may ? '<div class="ad-inline">' . $form('wa_panic_drop') . '<input type="hidden" name="key" value="' . (int)$k['id'] . '"><button class="btn btn-sm" aria-label="Not-Aus-Recht von „' . $h($k['name']) . '“ entziehen">Recht entziehen</button></form>'
                     . $form('wa_panic_delete') . '<input type="hidden" name="key" value="' . (int)$k['id'] . '"><button class="btn btn-sm btn-danger" aria-label="Schlüssel „' . $h($k['name']) . '“ widerrufen">Schlüssel widerrufen</button></form></div>' : '')
@@ -129,7 +129,7 @@ function admin_wa_panic_card(array $me, callable $h, callable $form): string {
             foreach ($cand as $k) $opt .= '<option value="' . (int)$k['id'] . '">#' . (int)$k['id'] . ' ' . $h($k['name']) . ' (@' . $h($k['username']) . ', ' . $h($k['prefix']) . '…)</option>';
             $o .= $form('wa_panic_grant') . '<label>Schlüssel (mit Recht „Admin“)<select name="key" required>' . $opt . '</select></label>'
                 . sv_stepup_fields($me)   /* 🔐 2026-12-19: keine erneute Abfrage – '' bei 2FA-Anmeldung, sonst Hinweis */
-                . '<button class="btn btn-danger">🛑 Not-Aus-Recht vergeben</button></form>';
+                . '<button class="btn btn-danger">' . gn_img('stopp', 20) . ' Not-Aus-Recht vergeben</button></form>';
         }
     }
     return $o . '</div>';

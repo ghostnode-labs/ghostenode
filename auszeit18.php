@@ -59,7 +59,7 @@ $hasPw = az18_has_password($full);
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Wieder öffnen · GhostNode</title>
 <meta name="robots" content="noindex">
-<?php echo emoji_favicon('🔒'); ?>
+<?php echo emoji_favicon('sicherheit'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.az18{padding:0;display:block}
@@ -82,7 +82,7 @@ body.az18{padding:0;display:block}
 <main class="wrapper az18-wrap" id="main">
 <div class="az18-grid nx-masonry">
 <section class="az18-card sz-xl">
-    <h1>🔒 Gesperrt nach Inaktivität</h1>
+    <h1><?php echo gn_img('z8', 32); ?> Gesperrt nach Inaktivität</h1>
     <p class="az18-muted" style="margin:0">Dieser Bereich wurde nach längerer Zeit ohne Aktivität für diese Anmeldung gesperrt. Zum Wieder öffnen bitte dein Passwort eingeben.</p>
     <?php if ($msg !== ''): ?><p class="az18-msg" role="alert"><?php echo e($msg); ?></p><?php endif; ?>
     <?php if ($hasPw): ?>

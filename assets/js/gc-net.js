@@ -146,7 +146,7 @@
     }
     // Das Netz lässt sich nicht laden (z. B. Mengenbremse): Der Schalter muss trotzdem stimmen und bedienbar sein – widerrufen geht immer.
     function fail(e) {
-        list.textContent = ''; list.setAttribute('aria-busy', 'false'); list.appendChild(el('p', 'gc-err', '⚠ ' + e.message));
+        list.textContent = ''; list.setAttribute('aria-busy', 'false'); list.appendChild(el('p', 'gc-err', '' + e.message));
         return app.api('priv_get', {}).then(function (r) { box.checked = !!r.privacy.net_on; box.disabled = preview; hint(box.checked); }).catch(function () { /* bleibt gesperrt, ohne Behauptung über den Stand */ });
     }
 
@@ -156,7 +156,7 @@
         box.disabled = true;
         app.api('priv_set', { k: 'net_on', v: want ? '1' : '0' })
             .then(function (r) { box.checked = !!r.privacy.net_on; hint(box.checked); })
-            .catch(function (e) { box.checked = !want; app.say('⚠ ' + e.message); })
+            .catch(function (e) { box.checked = !want; app.say('' + e.message); })
             .then(function () { box.disabled = preview; if (!document.activeElement || document.activeElement === document.body) box.focus(); });   // nur zurückholen, wenn niemand weitergegangen ist
     });
     var timer = 0;

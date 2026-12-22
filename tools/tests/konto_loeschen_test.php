@@ -300,6 +300,10 @@ $c1 = $club('mit' . $tag, $A); $c2 = $club('solo' . $tag, $A);
 $nc->prepare("INSERT INTO club_members (club_id, vrc_id, role, status, joined) VALUES (?, ?, 'member', 'active', 2)")->execute([$c1, $O]);
 $nc->prepare("INSERT INTO club_members (club_id, vrc_id, role, status, joined) VALUES (?, ?, 'mod', 'active', 9)")->execute([$c1, $M]);
 $nc->prepare('INSERT INTO club_posts (club_id, author, text, created) VALUES (?, ?, ?, 1)')->execute([$c2, $O, 'x']);
+foreach ([$c1, $c2] as $c) {   // Sprachräume des Clubs
+    $nc->prepare('INSERT INTO club_voice (club_id, enabled) VALUES (?, 1)')->execute([$c]);
+    $nc->prepare("INSERT INTO club_voice_rooms (club_id, name, created_by) VALUES (?, 'Ecke', ?)")->execute([$c, $M]);
+}
 // Community-Raum: eigener Beitrag mit fremdem Kommentar
 cs_db();
 $db->prepare("INSERT INTO cs_posts (space_id, user_id, parent_id, body, state, created, updated) VALUES (1, ?, 0, 'Raumtext', 'visible', 1, 1)")->execute([$a['uid']]); $sp = (int)$db->lastInsertId();
@@ -315,6 +319,8 @@ $st = $nc->prepare('SELECT owner FROM clubs WHERE id = ?'); $st->execute([$c1]);
 t($neu === $M, 'Club geht an das ranghöchste Mitglied (Moderation vor längerem Mitglied)');
 $st = $nc->prepare('SELECT (SELECT COUNT(*) FROM clubs WHERE id = ?) + (SELECT COUNT(*) FROM club_posts WHERE club_id = ?) + (SELECT COUNT(*) FROM club_members WHERE club_id = ?)'); $st->execute([$c2, $c2, $c2]);
 t((int)$st->fetchColumn() === 0, 'Club ohne weitere Mitglieder ist samt Inhalt gelöscht');
+$vr = function (int $c) use ($nc): int { $st = $nc->prepare('SELECT (SELECT COUNT(*) FROM club_voice WHERE club_id = ?) + (SELECT COUNT(*) FROM club_voice_rooms WHERE club_id = ?)'); $st->execute([$c, $c]); $n = (int)$st->fetchColumn(); $st->closeCursor(); return $n; };
+t($vr($c2) === 0 && $vr($c1) === 2, 'mit dem Club verschwinden seine Sprachräume; beim weitergegebenen Club bleiben sie');
 $st = $db->prepare('SELECT * FROM cs_posts WHERE id = ?'); $st->execute([$sp]); $s = $st->fetch(PDO::FETCH_ASSOC);
 $st->execute([$sk]); $k = $st->fetch(PDO::FETCH_ASSOC);
 $L = fn(array $p) => ['vrc_id' => $p['vid'], 'uid' => $p['vid'], '_mod' => false, '_nsfw' => false];

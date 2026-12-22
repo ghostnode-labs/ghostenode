@@ -259,9 +259,9 @@ function dns_ns_set(array $st): array {
 }
 /** Stand eines externen NS für eine Zone → [CSS-Klasse, Text] */
 function dns_ext_badge(string $v, string $serial): array {
-    if (preg_match('/^[0-9]{1,10}$/', $v)) return $v === $serial ? ['sv-ok', '✔ ' . $v] : ['sv-warn', '⚠ ' . $v . ' (nicht synchron)'];
-    if (str_starts_with($v, 'lehnt ab')) return ['sv-bad', '✖ ' . $v];
-    if ($v === 'keine Antwort') return ['sv-bad', '✖ keine Antwort'];
+    if (preg_match('/^[0-9]{1,10}$/', $v)) return $v === $serial ? ['sv-ok', $v] : ['sv-warn', $v . ' (nicht synchron)'];
+    if (str_starts_with($v, 'lehnt ab')) return ['sv-bad', $v];
+    if ($v === 'keine Antwort') return ['sv-bad', 'keine Antwort'];
     return ['muted', '–'];
 }
 /** Zonen (geprüfte Namen) → [domain => zone] */
@@ -417,19 +417,19 @@ function dns_form(string $do, string $domain = '', string $extra = ''): string {
     return '<form method="POST" action="admin.php?tab=dns' . ($domain !== '' ? '&amp;zone=' . e(rawurlencode($domain)) : '') . '"' . $extra . '><input type="hidden" name="tab" value="dns"><input type="hidden" name="action" value="dns_do">'
         . '<input type="hidden" name="do" value="' . e($do) . '">' . ($domain !== '' ? '<input type="hidden" name="domain" value="' . e($domain) . '"><input type="hidden" name="back_q" value="zone=' . e($domain) . '">' : '');
 }
-function dns_lvl(string $l): string { return ['ok' => '<span class="sv-ok">✔</span>', 'warn' => '<span class="sv-warn">⚠</span>', 'bad' => '<span class="sv-bad">✖</span>', 'step' => '<span class="dns-step">→</span>'][$l] ?? '•'; }
+function dns_lvl(string $l): string { return ['ok' => '<span class="sv-ok">' . gn_ui('ok') . '</span>', 'warn' => '<span class="sv-warn">' . gn_ui('warnung') . '</span>', 'bad' => '<span class="sv-bad">' . gn_ui('kreuz') . '</span>', 'step' => '<span class="dns-step">→</span>'][$l] ?? '•'; }
 function dns_when(int $t): string { return $t > 0 ? e(date('d.m.Y H:i', $t)) : '–'; }
 
 function dns_overview_card(array $st, bool $can, string $why): string {
     $knot = !empty($st['knot']);
-    $h = '<div class="panel sz-m"><div class="panel-title"><span>// 🌐 Eigene Nameserver</span><span class="' . ($knot ? 'sv-ok' : 'sv-bad') . '">' . ($knot ? '● Knot läuft' : '● Knot läuft nicht') . '</span></div>';
+    $h = '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('domains', 22) . ' Eigene Nameserver</span><span class="' . ($knot ? 'sv-ok' : 'sv-bad') . '">' . ($knot ? '● Knot läuft' : '● Knot läuft nicht') . '</span></div>';
     $h .= '<div class="sv-k"><span>ns1 (dieser Server, primär)</span><b>' . e((string)($st['ns1'] ?? '')) . ' · ' . e((string)($st['ip4'] ?? '')) . (($st['ip6'] ?? '') !== '' ? ' · ' . e((string)$st['ip6']) : '') . '</b></div>';
     $ext = dns_externals($st);
     if (($st['peer_ip'] ?? '') !== '' || !$ext) $h .= '<div class="sv-k"><span>ns2 (zweiter Server, sekundär)</span><b>' . e((string)($st['ns2'] ?? '')) . ' · ' . (($st['peer_ip'] ?? '') !== '' ? e((string)$st['peer_ip']) : '<span class="sv-warn">noch nicht gekoppelt</span>') . '</b></div>';
     if ($ext) $h .= '<div class="sv-k"><span>extern (sekundär beim Anbieter)</span><b>' . e(implode(', ', array_keys($ext))) . '</b></div>';
     $h .= '<div class="sv-k"><span>NS-Einträge der Zonen</span><b>' . e(implode(' · ', dns_ns_set($st))) . '</b></div>';
     $h .= '<div class="sv-k"><span>Kopplung</span><b>' . (!empty($st['peer_ssh']) ? 'automatisch (neue Zonen werden gemeldet)' : 'von Hand (Kopplungsdatei)') . '</b></div>';
-    $h .= '<div class="sv-k"><span>Übertragung ns1 → ns2</span><b>' . (!empty($st['tsig']) ? '🔒 nur mit TSIG-Schlüssel' : '<span class="sv-bad">Schlüssel fehlt</span>') . '</b></div>';
+    $h .= '<div class="sv-k"><span>Übertragung ns1 → ns2</span><b>' . (!empty($st['tsig']) ? 'nur mit TSIG-Schlüssel' : '<span class="sv-bad">Schlüssel fehlt</span>') . '</b></div>';
     $h .= '<div class="sv-k"><span>Stand</span><b>' . dns_when((int)($st['time'] ?? 0)) . '</b></div>';
     $h .= '<p class="muted small">Der Schlüssel für die Zonenübertragung bleibt auf den Servern (nur root/knot) und wird hier nie angezeigt. Koppeln von ns2 nur im Terminal: <code>ghostnode dns sekundaer verbinden root@HOST</code>.</p>';
     if ($can) {
@@ -446,14 +446,14 @@ function dns_zones_card(array $st, string $sel, bool $can): string {
     $h .= '<div class="sv-p-scroll"><table class="sv-t dns-t"><thead><tr><th scope="col">Domain</th><th scope="col">Serial ns1</th><th scope="col">ns2</th>' . ($ext ? '<th scope="col">extern</th>' : '') . '<th scope="col">DNSSEC</th></tr></thead><tbody>';
     foreach ($zones as $d => $z) {
         $s1 = (string)($z['serial'] ?? ''); $s2 = (string)($z['serial_ns2'] ?? '');
-        $sync = ($st['peer_ip'] ?? '') === '' ? '<span class="muted">–</span>' : ($s2 === '' ? '<span class="sv-bad">✖ keine Antwort</span>' : ($s2 === $s1 ? '<span class="sv-ok">✔ ' . e($s2) . '</span>' : '<span class="sv-warn">⚠ ' . e($s2) . '</span>'));
+        $sync = ($st['peer_ip'] ?? '') === '' ? '<span class="muted">–</span>' : ($s2 === '' ? '<span class="sv-bad">keine Antwort</span>' : ($s2 === $s1 ? '<span class="sv-ok">' . gn_ui('ok') . ' ' . e($s2) . '</span>' : '<span class="sv-warn">' . gn_ui('warnung') . ' ' . e($s2) . '</span>'));
         $ex = '';
         foreach ($ext as $n => $_) { [$c, $tx] = dns_ext_badge((string)(((array)($z['ext'] ?? []))[$n] ?? ''), $s1); $ex .= '<div class="small"><span class="muted">' . e($n) . '</span> <span class="' . $c . '">' . e($tx) . '</span></div>'; }
-        $h .= '<tr' . ($d === $sel ? ' class="dns-sel"' : '') . '><td><a href="admin.php?tab=dns&amp;zone=' . e(rawurlencode($d)) . '"' . ($d === $sel ? ' aria-current="true"' : '') . '>' . e($d) . '</a></td><td><code>' . e($s1 !== '' ? $s1 : '–') . '</code></td><td>' . $sync . '</td>' . ($ext ? '<td>' . $ex . '</td>' : '') . '<td>' . (!empty($z['dnssec']) ? '🔏 an' : 'aus') . '</td></tr>';
+        $h .= '<tr' . ($d === $sel ? ' class="dns-sel"' : '') . '><td><a href="admin.php?tab=dns&amp;zone=' . e(rawurlencode($d)) . '"' . ($d === $sel ? ' aria-current="true"' : '') . '>' . e($d) . '</a></td><td><code>' . e($s1 !== '' ? $s1 : '–') . '</code></td><td>' . $sync . '</td>' . ($ext ? '<td>' . $ex . '</td>' : '') . '<td>' . (!empty($z['dnssec']) ? 'an' : 'aus') . '</td></tr>';
     }
     if (!$zones) $h .= '<tr><td colspan="' . ($ext ? 5 : 4) . '" class="muted">Noch keine Zone.</td></tr>';
     $h .= '</tbody></table></div>';
-    if ($can) $h .= '<details class="dns-more"><summary>➕ Zone anlegen</summary>' . dns_form('zone_add', '', ' class="dns-f"')
+    if ($can) $h .= '<details class="dns-more"><summary>' . gn_img('plus', 22) . ' Zone anlegen</summary>' . dns_form('zone_add', '', ' class="dns-f"')
         . '<label>Domain<input name="domain" required maxlength="200" placeholder="example.org" pattern="[a-z0-9.\-]+" autocomplete="off"></label>'
         . '<label>Vorlage<select name="vorlage"><option value="ghostnode">GhostNode (Server-Adresse, www, Dienste, Mail)</option><option value="leer">leer (nur SOA/NS)</option></select></label>'
         . dns_otp('dns_zone_add') . '<button class="btn btn-sm">Anlegen</button></form>'
@@ -477,7 +477,7 @@ function dns_takeover_card(array $st, string $sel, bool $can): string {
     $h .= '<p class="small">Fragt die <b>aktuell öffentlichen</b> Einträge einer Domain beim bisherigen Anbieter ab (z. B. netcup – dort gibt es keinen Zonen-Export per AXFR). Erst eine Vorschau, aktiviert wird nur auf Knopfdruck. NS/SOA werden durch ns1/ns2 ersetzt, DKIM kommt vom Server (Mailcow) statt aus dem DNS.</p>';
     if ($can) $h .= dns_form('takeover', '', ' class="dns-f"') . '<label>Domain<input name="domain" required maxlength="200" value="' . e($sel) . '" placeholder="example.org" autocomplete="off"></label>'
         . '<label>Zusätzliche Namen (optional, durch Komma)<input name="namen" maxlength="900" placeholder="spiel1, _minecraft._tcp.spiel1" autocomplete="off"></label>'
-        . dns_otp('dns_takeover') . '<button class="btn btn-sm">🔎 Vorschau holen</button></form>';
+        . dns_otp('dns_takeover') . '<button class="btn btn-sm">Vorschau holen</button></form>';
     $h .= '<p class="muted small">Gefunden wird nur, was in der Suchliste steht (übliche Namen, Namen aus der Server-Einrichtung, Platzhalter *). Fehlt in der Vorschau etwas aus der Verwaltung des Anbieters: unter „Zusätzliche Namen“ eintragen und neu holen.</p>';
     $list = [];
     foreach (dns_zones($st) as $d => $z) if (is_array($z['preview'] ?? null)) $list[$d] = $z['preview'];
@@ -486,16 +486,16 @@ function dns_takeover_card(array $st, string $sel, bool $can): string {
         $zone = dns_zones($st)[$d] ?? null;
         $h .= '<details class="dns-more"' . ($d === $sel ? ' open' : '') . '><summary>Vorschau ' . e($d) . ' · ' . count((array)($pv['records'] ?? [])) . ' Einträge · ' . dns_when((int)($pv['time'] ?? 0)) . ' · von ' . e((string)($pv['source'] ?? '')) . '</summary>';
         if (!empty($pv['wildcard'])) $h .= '<p class="small">Platzhalter <code>*</code> erkannt.' . (($pv['covered'] ?? []) ? ' Nur von * beantwortet (nicht einzeln übernommen): ' . e(implode(', ', array_slice(array_map('strval', (array)$pv['covered']), 0, 60))) : '') . '</p>';
-        foreach (array_slice((array)($pv['errors'] ?? []), 0, 10) as $er) $h .= '<p class="sv-warn small">⚠ ' . e((string)$er) . '</p>';
+        foreach (array_slice((array)($pv['errors'] ?? []), 0, 10) as $er) $h .= '<p class="sv-warn small">' . gn_ui('warnung') . ' ' . e((string)$er) . '</p>';
         $h .= dns_preview_table($pv, $zone);
-        if ($can) $h .= dns_form('takeover_on', $d, ' class="dns-row"') . dns_otp('dns_takeover_on') . '<button class="btn btn-sm">✔ Als Zone ' . e($d) . ' aktivieren</button></form>'
+        if ($can) $h .= dns_form('takeover_on', $d, ' class="dns-row"') . dns_otp('dns_takeover_on') . '<button class="btn btn-sm">Als Zone ' . e($d) . ' aktivieren</button></form>'
             . '<p class="muted small">Aktivieren ändert nur die Zone auf ns1/ns2. Wirksam wird sie erst, wenn beim Registrar die Nameserver umgestellt sind (Karte „Prüfen“).</p>';
         $h .= '</details>';
     }
     return $h . '</div>';
 }
 function dns_import_card(bool $can, string $sel): string {
-    $h = '<div class="panel sz-s"><div class="panel-title"><span>// 📄 Zonendatei importieren</span></div>';
+    $h = '<div class="panel sz-s"><div class="panel-title"><span>// ' . gn_img('seite', 22) . ' Zonendatei importieren</span></div>';
     $h .= '<p class="small">BIND-Format (z. B. Export aus der Verwaltung des Anbieters). Wird auf dem Server geprüft (kzonecheck); NS/SOA werden ersetzt. Gibt es die Zone schon, wird sie ersetzt – die alte Fassung bleibt als Kopie.</p>';
     if ($can) $h .= '<form method="POST" action="admin.php?tab=dns" enctype="multipart/form-data" class="dns-f"><input type="hidden" name="tab" value="dns"><input type="hidden" name="action" value="dns_upload">'
         . '<label>Domain<input name="domain" required maxlength="200" value="' . e($sel) . '" placeholder="example.org" autocomplete="off"></label>'
@@ -517,14 +517,14 @@ function dns_records_card(string $d, array $z, bool $can, array $nsSet = []): st
                 . '<label>Wert<input name="value" required maxlength="1000" value="' . e($v) . '" aria-label="Neuer Wert für ' . e($n . ' ' . $t) . '"></label>'
                 . '<label>TTL<input name="ttl" inputmode="numeric" pattern="[0-9]{2,6}" value="' . $ttl . '" size="7"></label>' . dns_otp('dns_rr_edit') . '<button class="btn btn-sm">Speichern</button></form>'
                 . dns_form('rr_del', $d, ' class="dns-row"') . '<input type="hidden" name="name" value="' . e($n) . '"><input type="hidden" name="type" value="' . e($t) . '"><input type="hidden" name="value" value="' . e($v) . '">'
-                . dns_otp('dns_rr_del') . '<button class="btn btn-sm btn-danger" aria-label="' . e('Eintrag ' . $n . ' ' . $t . ' löschen') . '">🗑 Löschen</button></form></details></td>';
+                . dns_otp('dns_rr_del') . '<button class="btn btn-sm btn-danger" aria-label="' . e('Eintrag ' . $n . ' ' . $t . ' löschen') . '">Löschen</button></form></details></td>';
         }
         $h .= '</tr>';
     }
     $h .= '</tbody></table></div>';
     if ($can) {
         $opts = ''; foreach (DNS_TYPES as $t) $opts .= '<option value="' . $t . '">' . $t . '</option>';
-        $h .= '<h3 class="dns-h">➕ Eintrag anlegen</h3>' . dns_form('rr_add', $d, ' class="dns-f dns-add"')
+        $h .= '<h3 class="dns-h">' . gn_img('plus', 22) . ' Eintrag anlegen</h3>' . dns_form('rr_add', $d, ' class="dns-f dns-add"')
             . '<label>Name<input name="name" required maxlength="253" placeholder="@, www, _dmarc, *.test" autocomplete="off"></label>'
             . '<label>Typ<select name="type">' . $opts . '</select></label>'
             . '<label>TTL<input name="ttl" inputmode="numeric" pattern="[0-9]{2,6}" value="3600" size="7"></label>'
@@ -538,9 +538,9 @@ function dns_records_card(string $d, array $z, bool $can, array $nsSet = []): st
 function dns_spiel_card(string $d, array $z, bool $can): string {
     $recs = array_values(array_filter((array)($z['records'] ?? []), 'is_array'));
     $def = dns_spiel_default_target($recs, $d);
-    $h = '<div class="panel sz-xl" id="spiele"><div class="panel-title"><span>// 🎮 Spiel-Adresse ohne Port · ' . e($d) . '</span><span class="muted small">' . ($def !== '' ? 'Ziel: ' . e(dns_spiel_full($d, $def)) : 'Ziel fehlt') . '</span></div>';
+    $h = '<div class="panel sz-xl" id="spiele"><div class="panel-title"><span>// ' . gn_img('ghostservers', 22) . ' Spiel-Adresse ohne Port · ' . e($d) . '</span><span class="muted small">' . ($def !== '' ? 'Ziel: ' . e(dns_spiel_full($d, $def)) : 'Ziel fehlt') . '</span></div>';
     $h .= '<p class="small">Spieler tippen <code>mc.' . e($d) . '</code> statt <code>host:25565</code>. Ein SRV-Eintrag (<code>_dienst._protokoll.name</code> → Ziel + Port) sagt dem Spiel, wohin es sich verbinden soll; dazu kommt ein CNAME auf den Namen, damit er auch ohne SRV-Unterstützung auflöst. Es wird nie ein vorhandener Eintrag überschrieben.</p>';
-    $h .= '<p class="small sv-warn">⚠ Nur Dienste, die SRV selbst auflösen: Minecraft Java, TeamSpeak 3, Mumble. <b>Minecraft Bedrock und die meisten Steam-Spiele (Valheim, Rust, ARK, CS2 …) unterstützen kein SRV</b> – dort bleibt der Port nötig.</p>';
+    $h .= '<p class="small sv-warn">' . gn_ui('warnung') . ' Nur Dienste, die SRV selbst auflösen: Minecraft Java, TeamSpeak 3, Mumble. <b>Minecraft Bedrock und die meisten Steam-Spiele (Valheim, Rust, ARK, CS2 …) unterstützen kein SRV</b> – dort bleibt der Port nötig.</p>';
     if ($can) {
         if ($def === '') $h .= '<p class="sv-warn small">Noch kein Ziel bekannt (kein A/AAAA-Eintrag node2, node, play oder game in dieser Zone). Einmal eintragen – danach genügt Spiel + Port:</p>';
         $h .= dns_form('spiel_ziel', $d, ' class="dns-f"') . '<label>Standard-Ziel für Spiele<input name="ziel" required maxlength="253" value="' . e($def !== '' ? dns_spiel_full($d, $def) . '.' : '') . '" placeholder="node2" autocomplete="off"></label>'
@@ -552,7 +552,7 @@ function dns_spiel_card(string $d, array $z, bool $can): string {
             $h .= '<div class="dns-game">' . dns_form('spiel_add', $d, ' class="dns-f"') . '<input type="hidden" name="dienst" value="' . e($k) . '">'
                 . '<div class="dns-wide"><b>' . e($sp['label']) . '</b><div class="small">Spieler verbinden sich mit <code>' . e($adr) . '</code></div></div>'
                 . '<label>Port<input name="port" inputmode="numeric" pattern="[0-9]{1,5}" value="' . (int)$sp['port'] . '" size="7" required></label>'
-                . dns_otp('dns_spiel_add') . '<button class="btn btn-sm">➕ Anlegen</button>'
+                . dns_otp('dns_spiel_add') . '<button class="btn btn-sm">Anlegen</button>'
                 . '<details class="dns-more dns-wide"><summary>Erweitert</summary>'
                 . '<label>Name<input name="name" maxlength="253" placeholder="' . e($free ?? $sp['base']) . '" autocomplete="off"></label>'
                 . '<label>Ziel<input name="ziel" maxlength="253" placeholder="' . e($def !== '' ? dns_spiel_full($d, $def) : 'node2') . '" autocomplete="off"></label>'
@@ -570,9 +570,9 @@ function dns_spiel_card(string $d, array $z, bool $can): string {
         foreach ($list as $g) {
             $h .= '<tr><td><code>' . e($g['fq']) . '</code></td><td class="dns-v"><code>' . e($g['target_full'] . ':' . $g['port']) . '</code></td><td>' . e($g['label']) . '</td>';
             if ($can) $h .= '<td><div class="dns-row">' . dns_form('spiel_check', $d, ' class="dns-row"') . '<input type="hidden" name="dienst" value="' . e($g['dienst']) . '"><input type="hidden" name="name" value="' . e($g['name']) . '">'
-                . dns_otp('dns_spiel_check') . '<button class="btn btn-sm" aria-label="' . e('Prüfen: ' . $g['fq']) . '">🩺 Prüfen</button></form>'
+                . dns_otp('dns_spiel_check') . '<button class="btn btn-sm" aria-label="' . e('Prüfen: ' . $g['fq']) . '">Prüfen</button></form>'
                 . dns_form('rr_del', $d, ' class="dns-row"') . '<input type="hidden" name="name" value="' . e($g['owner']) . '"><input type="hidden" name="type" value="SRV"><input type="hidden" name="value" value="' . e($g['value']) . '">'
-                . dns_otp('dns_rr_del') . '<button class="btn btn-sm btn-danger" aria-label="' . e('Spiel-Adresse ' . $g['fq'] . ' löschen') . '">🗑 Löschen</button></form></div></td>';
+                . dns_otp('dns_rr_del') . '<button class="btn btn-sm btn-danger" aria-label="' . e('Spiel-Adresse ' . $g['fq'] . ' löschen') . '">Löschen</button></form></div></td>';
             $h .= '</tr>';
         }
         $h .= '</tbody></table></div><p class="muted small">Löschen entfernt den SRV-Eintrag; ein angelegter CNAME bleibt (unter „Einträge“ löschbar). „Prüfen“ fragt ns1/ns2 nach SRV und Ziel – das Ergebnis steht unter „Letzte DNS-Aufträge“. Von außen: <code>dig +short SRV _minecraft._tcp.mc.' . e($d) . '</code></p>';
@@ -581,24 +581,24 @@ function dns_spiel_card(string $d, array $z, bool $can): string {
 }
 function dns_dnssec_card(string $d, array $z, bool $can): string {
     $on = !empty($z['dnssec']);
-    $h = '<div class="panel sz-m"><div class="panel-title"><span>// 🔏 DNSSEC · ' . e($d) . '</span><span class="' . ($on ? 'sv-ok' : 'muted') . '">' . ($on ? '● an' : '○ aus') . '</span></div>';
+    $h = '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('lizenzen', 22) . ' DNSSEC · ' . e($d) . '</span><span class="' . ($on ? 'sv-ok' : 'muted') . '">' . ($on ? '● an' : '○ aus') . '</span></div>';
     if ($on) {
         $h .= '<p class="small">Knot signiert automatisch (ECDSAP256SHA256, Zonenschlüssel wechselt alle 30 Tage). DS-Eintrag für den Registrar (öffentlich – einer genügt, SHA-256 = Typ 2):</p>';
         foreach (array_slice((array)($z['ds'] ?? []), 0, 4) as $ds) $h .= '<code class="dns-code">' . e((string)$ds) . '</code>';
-        if (!($z['ds'] ?? [])) $h .= '<p class="sv-warn small">⚠ Noch kein DS – „Stand aktualisieren“.</p>';
+        if (!($z['ds'] ?? [])) $h .= '<p class="sv-warn small">' . gn_ui('warnung') . ' Noch kein DS – „Stand aktualisieren“.</p>';
         $h .= '<p class="muted small">Erst eintragen, wenn die Nameserver beim Registrar umgestellt sind. Danach auf dem Server: <code>knotc zone-ksk-submitted ' . e($d) . '</code></p>';
         if ($can) $h .= dns_form('dnssec', $d, ' class="dns-f"') . '<input type="hidden" name="op" value="aus">'
             . '<label class="dns-cb"><input type="checkbox" name="ds_removed" value="1" required> DS-Eintrag beim Registrar gelöscht und 48 Stunden gewartet</label>'
             . dns_otp('dns_dnssec') . '<button class="btn btn-sm btn-danger">DNSSEC ausschalten</button></form>';
     } else {
         $h .= '<p class="small">Signiert die Zone automatisch. Reihenfolge: Nameserver beim Registrar umstellen → warten → DNSSEC an → DS-Eintrag beim Registrar eintragen.</p>';
-        if ($can) $h .= dns_form('dnssec', $d, ' class="dns-row"') . '<input type="hidden" name="op" value="an">' . dns_otp('dns_dnssec') . '<button class="btn btn-sm">🔏 DNSSEC einschalten</button></form>';
+        if ($can) $h .= dns_form('dnssec', $d, ' class="dns-row"') . '<input type="hidden" name="op" value="an">' . dns_otp('dns_dnssec') . '<button class="btn btn-sm">DNSSEC einschalten</button></form>';
     }
     return $h . '</div>';
 }
 function dns_check_card(string $d, array $z, bool $can): string {
     $c = is_array($z['check'] ?? null) ? $z['check'] : null;
-    $h = '<div class="panel sz-m"><div class="panel-title"><span>// 🩺 Prüfen · ' . e($d) . '</span><span class="muted small">' . ($c ? dns_when((int)($c['time'] ?? 0)) : 'noch nie') . '</span></div>';
+    $h = '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('status', 22) . ' Prüfen · ' . e($d) . '</span><span class="muted small">' . ($c ? dns_when((int)($c['time'] ?? 0)) : 'noch nie') . '</span></div>';
     $h .= '<p class="small">Serial auf ns1/ns2 und den externen Nameservern, Delegation und Glue beim Eltern-Server, DNSSEC-Kette, Rekursion aus. Beim Registrar ändert GhostNode nie etwas – hier stehen die Schritte.</p>';
     if ($c) {
         $steps = array_filter((array)($c['items'] ?? []), fn($i) => is_array($i) && ($i['level'] ?? '') === 'step');
@@ -607,7 +607,7 @@ function dns_check_card(string $d, array $z, bool $can): string {
         $h .= '</ul>';
         if ($steps) { $h .= '<h3 class="dns-h">Schritte beim Registrar</h3><ul class="dns-list">'; foreach ($steps as $i) $h .= '<li>' . e((string)($i['text'] ?? '')) . '</li>'; $h .= '</ul>'; }
     }
-    if ($can) $h .= dns_form('check', $d, ' class="dns-row"') . dns_otp('dns_check') . '<button class="btn btn-sm">🩺 Jetzt prüfen</button></form>';
+    if ($can) $h .= dns_form('check', $d, ' class="dns-row"') . dns_otp('dns_check') . '<button class="btn btn-sm">Jetzt prüfen</button></form>';
     return $h . '</div>';
 }
 function dns_zone_del_card(string $d, bool $can): string {
@@ -618,17 +618,17 @@ function dns_zone_del_card(string $d, bool $can): string {
 }
 function dns_extern_card(array $st, bool $can): string {
     $ext = dns_externals($st);
-    $h = '<div class="panel sz-m" id="extern"><div class="panel-title"><span>// 🛰 Externe Sekundär-Nameserver</span><span class="muted small">' . count($ext) . '</span></div>';
+    $h = '<div class="panel sz-m" id="extern"><div class="panel-title"><span>// ' . gn_img('foederation', 22) . ' Externe Sekundär-Nameserver</span><span class="muted small">' . count($ext) . '</span></div>';
     $h .= '<p class="small">Fremde Nameserver (z. B. die des Hosters) holen die Zonen per Zonenübertragung (AXFR/IXFR, TCP 53) von ns1 und werden bei jeder Änderung per NOTIFY benachrichtigt. Sie stehen dann als NS in jeder Zone.</p>';
     if ($ext) {
         $h .= '<div class="sv-p-scroll"><table class="sv-t dns-t"><thead><tr><th scope="col">Name</th><th scope="col">Adressen</th><th scope="col">Übertragung von</th><th scope="col">Schutz</th></tr></thead><tbody>';
         foreach ($ext as $n => $x) $h .= '<tr><td><code>' . e($n) . '</code></td><td class="dns-v"><code>' . e(implode(' ', $x['ips'])) . '</code></td><td class="dns-v"><code>' . e(implode(' ', $x['xfr'])) . '</code></td><td>'
-            . ($x['tsig'] ? (!empty($st['ext_tsig']) ? '🔒 TSIG' : '<span class="sv-bad">✖ TSIG-Schlüssel fehlt – gesperrt</span>') : '<span class="sv-warn">⚠ nur IP</span>') . '</td></tr>';
+            . ($x['tsig'] ? (!empty($st['ext_tsig']) ? 'TSIG' : '<span class="sv-bad">TSIG-Schlüssel fehlt – gesperrt</span>') : '<span class="sv-warn">' . gn_ui('warnung') . ' nur IP</span>') . '</td></tr>';
         $h .= '</tbody></table></div>';
     } else $h .= '<p class="muted small">Keine eingetragen.</p>';
-    if (!empty($st['ext_keyfile'])) $h .= '<p class="sv-warn small">⚠ Die Schlüsseldatei für den Anbieter liegt noch auf dem Server (<code>/root/ghostnode-dns-extern-tsig.txt</code>, nur root). Sicher weitergeben, dann löschen.</p>';
+    if (!empty($st['ext_keyfile'])) $h .= '<p class="sv-warn small">' . gn_ui('warnung') . ' Die Schlüsseldatei für den Anbieter liegt noch auf dem Server (<code>/root/ghostnode-dns-extern-tsig.txt</code>, nur root). Sicher weitergeben, dann löschen.</p>';
     if ($can) {
-        $h .= '<details class="dns-more"><summary>➕ Externen Nameserver eintragen</summary>' . dns_form('ext_add', '', ' class="dns-f"')
+        $h .= '<details class="dns-more"><summary>' . gn_img('plus', 22) . ' Externen Nameserver eintragen</summary>' . dns_form('ext_add', '', ' class="dns-f"')
             . '<label>Name<input name="ns" required maxlength="200" placeholder="ns1.anbieter.example" pattern="[A-Za-z0-9.\-]+" autocomplete="off"></label>'
             . '<label>Adressen (NOTIFY)<input name="ips" required maxlength="200" placeholder="192.0.2.53, 2001:db8::53" autocomplete="off"></label>'
             . '<label>Übertragung von (optional)<input name="xfr" maxlength="200" placeholder="leer = wie Adressen" autocomplete="off"></label>'
@@ -646,12 +646,12 @@ function dns_jobs_card(): string {
     $res = array_values(array_filter(sv_results(40), fn($r) => str_starts_with((string)($r['action'] ?? ''), 'dns_')));
     $pend = array_values(array_filter(sv_pending(), fn($p) => str_starts_with((string)($p['action'] ?? ''), 'dns_')));
     $h = '<div class="panel sz-m"><div class="panel-title"><span>// Letzte DNS-Aufträge</span><a class="btn btn-sm" href="admin.php?tab=dns">↻</a></div>';
-    if ($pend) $h .= '<p class="sv-warn small">⏳ Wartet: ' . e(implode(', ', array_map(fn($p) => (string)($p['action'] ?? '') . (($p['arg'] ?? '') !== '' ? ' ' . mb_substr((string)$p['arg'], 0, 80) : ''), $pend))) . '</p>';
+    if ($pend) $h .= '<p class="sv-warn small">Wartet: ' . e(implode(', ', array_map(fn($p) => (string)($p['action'] ?? '') . (($p['arg'] ?? '') !== '' ? ' ' . mb_substr((string)$p['arg'], 0, 80) : ''), $pend))) . '</p>';
     if (!$res) $h .= '<p class="muted small">Noch keine.</p>';
     foreach (array_slice($res, 0, 8) as $r) {
         $s = (string)($r['state'] ?? '');
         [$c, $sy] = $s === 'ok' ? ['sv-ok', '✔'] : ($s === 'läuft' ? ['sv-warn', '⏳'] : ['sv-bad', '✖']);
-        $line = '<b class="' . $c . '">' . $sy . ' ' . e($s) . '</b> ' . e((string)($r['action'] ?? '')) . (!empty($r['arg']) ? ' ' . e(mb_substr((string)$r['arg'], 0, 100)) : '') . ' · ' . dns_when((int)($r['started'] ?? 0)) . ' · von ' . e((string)($r['by'] ?? ''));
+        $line = '<b class="' . $c . '">' . gn_sym((string)$sy) . ' ' . e($s) . '</b> ' . e((string)($r['action'] ?? '')) . (!empty($r['arg']) ? ' ' . e(mb_substr((string)$r['arg'], 0, 100)) : '') . ' · ' . dns_when((int)($r['started'] ?? 0)) . ' · von ' . e((string)($r['by'] ?? ''));
         $h .= !empty($r['out']) ? '<details' . ($s === 'läuft' ? ' open' : '') . '><summary>' . $line . '</summary><div class="sv-log">' . e((string)$r['out']) . '</div></details>' : '<p class="small">' . $line . '</p>';
     }
     return $h . '</div>';
@@ -674,11 +674,11 @@ function admin_dns_view(): void {
         . '@media (pointer:coarse){.dns-f input:not([type=checkbox]),.dns-f select,.btn,.dns-more>summary,.dns-otp{min-height:44px}}</style>';
     if (!can('system.manage')) { echo '<div class="gna-grid nx-masonry"><div class="panel sz-m"><p>Nur mit dem Recht „System“ (system.manage).</p></div></div>'; return; }
     if (!$s) {
-        echo '<div class="gna-grid nx-masonry"><div class="panel sz-l"><div class="panel-title"><span>// 🌐 DNS</span></div><p>Eigene Nameserver gibt es nur auf dem <b>GhostNode-Root-Server</b> (der Server-Agent meldet hier keinen Stand).</p></div></div>';
+        echo '<div class="gna-grid nx-masonry"><div class="panel sz-l"><div class="panel-title"><span>// ' . gn_img('domains', 22) . ' DNS</span></div><p>Eigene Nameserver gibt es nur auf dem <b>GhostNode-Root-Server</b> (der Server-Agent meldet hier keinen Stand).</p></div></div>';
         return;
     }
     if (!$st) {
-        echo '<div class="gna-grid nx-masonry"><div class="panel sz-l"><div class="panel-title"><span>// 🌐 Eigene Nameserver – nicht eingerichtet</span></div>'
+        echo '<div class="gna-grid nx-masonry"><div class="panel sz-l"><div class="panel-title"><span>// ' . gn_img('domains', 22) . ' Eigene Nameserver – nicht eingerichtet</span></div>'
             . '<p>ns1 läuft auf diesem Server, ns2 auf einem zweiten Server (z. B. bei MCHost24). Einrichten im Terminal als root:</p>'
             . '<code class="dns-code">ghostnode dns install --sekundaer-ip=IP-DES-ZWEITEN-SERVERS</code><code class="dns-code">ghostnode dns sekundaer verbinden root@ZWEITER-SERVER</code>'
             . '<p class="small">Ohne zweiten eigenen Server übernehmen die Nameserver des Hosters die Rolle von ns2:</p><code class="dns-code">ghostnode dns sekundaer extern add ns1.anbieter.example --ip=IP [--transfer-ip=IP] --tsig</code>'
@@ -695,7 +695,7 @@ function admin_dns_view(): void {
     $zones = dns_zones($st);
     $sel = strtolower((string)($_GET['zone'] ?? ''));
     if (!isset($zones[$sel])) $sel = (string)(array_key_first($zones) ?? '');
-    if (time() - (int)($st['time'] ?? 0) > 1800) echo '<p class="sv-warn small">⚠ Der DNS-Stand ist älter als 30 Minuten – „Stand aktualisieren“ oder auf dem Server: ghostnode dns export</p>';
+    if (time() - (int)($st['time'] ?? 0) > 1800) echo '<p class="sv-warn small">' . gn_ui('warnung') . ' Der DNS-Stand ist älter als 30 Minuten – „Stand aktualisieren“ oder auf dem Server: ghostnode dns export</p>';
     echo '<div class="gna-grid nx-masonry">' . dns_overview_card($st, $can, $why) . dns_zones_card($st, $sel, $can);
     if ($sel !== '') echo dns_records_card($sel, $zones[$sel], $can, dns_ns_set($st)) . dns_spiel_card($sel, $zones[$sel], $can) . dns_check_card($sel, $zones[$sel], $can) . dns_dnssec_card($sel, $zones[$sel], $can);
     echo dns_extern_card($st, $can) . dns_takeover_card($st, $sel, $can) . dns_import_card($can, $sel) . dns_jobs_card() . ($sel !== '' ? dns_zone_del_card($sel, $can) : '') . '</div>';

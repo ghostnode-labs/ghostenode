@@ -138,9 +138,9 @@ t(str_contains($m, 'vergeben') && in_array('admin.panic', $scopesOf($kAdm), true
 t(str_contains(wa_panic_grant($meO, $kid($kAdm), []), 'schon'), 'zweite Vergabe: schon vorhanden (keine Doppel-Einträge)');
 // Zentrale markiert den Schlüssel
 ob_start(); admin_admindev_view(); $html = (string)ob_get_clean();
-t(str_contains($html, '🛑 Not-Aus</span> Edge') && str_contains($html, 'Not-Aus-Recht vergeben') && str_contains($html, 'Schlüssel widerrufen'), 'Zentrale (Besitzerin): Schlüssel markiert, Vergabe + Widerruf sichtbar');
+t(str_contains($html, 'Not-Aus</span> Edge') && str_contains($html, 'Not-Aus-Recht vergeben') && str_contains($html, 'Schlüssel widerrufen'), 'Zentrale (Besitzerin): Schlüssel markiert, Vergabe + Widerruf sichtbar');
 $as($adm); ob_start(); admin_admindev_view(); $htmlA = (string)ob_get_clean();
-t(str_contains($htmlA, '🛑 Not-Aus</span> Edge') && !str_contains($htmlA, 'Not-Aus-Recht vergeben</button>'), 'Zentrale (Admin): markiert, aber keine Vergabe-Option');
+t(str_contains($htmlA, 'Not-Aus</span> Edge') && !str_contains($htmlA, 'Not-Aus-Recht vergeben</button>'), 'Zentrale (Admin): markiert, aber keine Vergabe-Option');
 
 // ---------- safety mit Scope ----------
 [$c, $j] = $call('GET', 'admin/safety', $kAdm);

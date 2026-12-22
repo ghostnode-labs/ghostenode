@@ -187,9 +187,9 @@ $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')
 $act = array_replace(user_load($owner), ['permissions' => roles_user_permissions($owner)]);
 $F = auth_create('f' . $sfx, $PW, $mem, 'F'); $idF = $asset($F, 1);
 $db->prepare('UPDATE mkt_assets SET sell_hidden = 1 WHERE id = ?')->execute([$idF]);
-$a0 = $audit('🛒 Angebote wieder sichtbar');
+$a0 = $audit('Angebote wieder sichtbar');
 try { roles_assign($act, $F, $vr); } catch (Throwable $e) { echo "assign: " . $e->getMessage() . "\n"; }
-t($can($F) && (int)mkt_asset($idF)['sell_hidden'] === 0 && $audit('🛒 Angebote wieder sichtbar') === $a0 + 1, 'Rollenvergabe blendet Angebote ein + Audit „🛒 Angebote wieder sichtbar“');
+t($can($F) && (int)mkt_asset($idF)['sell_hidden'] === 0 && $audit('Angebote wieder sichtbar') === $a0 + 1, 'Rollenvergabe blendet Angebote ein + Audit „🛒 Angebote wieder sichtbar“');
 try { roles_remove($act, $F, $vr); } catch (Throwable $e) { echo "remove: " . $e->getMessage() . "\n"; }
 t(!$can($F) && (int)mkt_asset($idF)['sell_hidden'] === 1, 'Rollenentzug blendet Angebote aus');
 roles_assign($act, $F, $vr);

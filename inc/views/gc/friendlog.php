@@ -5,7 +5,7 @@ $flPrev = !empty($me['preview']);
 ?>
 <?php if ($flPrev): ?><div class="gc-card sz-xl"><div class="bd"><p role="status">„Ansicht als Rolle“: Du kannst hier nur lesen.</p></div></div><?php endif; ?>
 <div class="gc-card sz-m" id="a-friendlog" tabindex="-1" aria-labelledby="fl-h1"><div class="bd">
-  <h3 id="fl-h1"><span aria-hidden="true">📜</span> Freundes-Log</h3>
+  <h3 id="fl-h1"><span aria-hidden="true"><?= gn_emoji_img('📜', 22) ?></span> Freundes-Log</h3>
   <form class="gc-form" id="flMine" novalidate>
     <label class="gc-chk"><input type="checkbox" id="fl-log_on" data-fl="log_on" aria-describedby="fl-d1" disabled> <span>Freundes-Log führen</span></label>
     <p class="muted" id="fl-d1">Aufgeschrieben wird erst ab dem Einschalten, nichts wird nachgetragen. Beim Ausschalten wird dein Log sofort gelöscht.</p>
@@ -17,7 +17,7 @@ $flPrev = !empty($me['preview']);
   <p class="muted">Wenn du VRChat verbindest, trennst oder wechselst, enden deine Einwilligungen. Das laufende Log wird dann gelöscht und du wirst neu gefragt.</p>
 </div></div>
 <div class="gc-card sz-m" aria-labelledby="fl-h2"><div class="bd">
-  <h3 id="fl-h2"><span aria-hidden="true">👁️</span> Was andere sehen</h3>
+  <h3 id="fl-h2"><span aria-hidden="true"><?= gn_emoji_img('👁️', 22) ?></span> Was andere sehen</h3>
   <form class="gc-form" novalidate>
     <label class="gc-chk"><input type="checkbox" id="fl-follow_visible" data-fl="follow_visible" aria-describedby="fl-d2" disabled> <span>Leute sehen, dass ich ihnen neu folge</span></label>
     <p class="muted" id="fl-d2">Dann steht in ihrem Log, dass du ihnen folgst – nur wenn sie selbst eins führen. Folgt ihr euch gegenseitig, steht die Freundschaft auch ohne diesen Schalter im Log von euch beiden.</p>
@@ -27,7 +27,7 @@ $flPrev = !empty($me['preview']);
   <p class="muted">Im Log steht nie, dass dir jemand nicht mehr folgt oder dich blockiert hat. Blockieren löscht die Einträge übereinander auf beiden Seiten.</p>
 </div></div>
 <div class="gc-card sz-xl" aria-labelledby="fl-h3"><div class="bd">
-  <h3 id="fl-h3"><span aria-hidden="true">🕘</span> Verlauf</h3>
+  <h3 id="fl-h3"><span aria-hidden="true"><?= gn_emoji_img('🕘', 22) ?></span> Verlauf</h3>
   <div class="gc-row fl-tools">
     <label for="flFilter">Anzeigen</label>
     <select id="flFilter" class="fl-select">

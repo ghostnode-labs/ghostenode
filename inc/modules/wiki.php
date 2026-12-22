@@ -7,7 +7,7 @@ declare(strict_types=1);
  */
 require_once __DIR__ . '/nexuscomm.php';
 
-const SB_KINDS = ['world' => '🌐 Welt', 'avatar' => '🎭 Avatar'];
+const SB_KINDS = ['world' => 'Welt', 'avatar' => 'Avatar'];
 const SB_SHOPS = ['booth.pm' => 'Booth', 'gumroad.com' => 'Gumroad', 'jinxxy.com' => 'Jinxxy', 'ko-fi.com' => 'Ko-fi', 'patreon.com' => 'Patreon', 'payhip.com' => 'Payhip', 'itch.io' => 'itch.io', 'vrchat.com' => 'VRChat', 'x.com' => 'X', 'bsky.app' => 'Bluesky', 'youtube.com' => 'YouTube', 'twitch.tv' => 'Twitch'];
 
 function sb_db(): PDO {
@@ -91,7 +91,7 @@ function sb_save(array $who, array $in): array {
         if (nw_rate_over('sbn|' . $who['vrc_id'], 20)) throw new NcError('Zu viele neue Steckbriefe – kurz warten.');
         $db->prepare('INSERT INTO sb_items (name, creator_id, creator_name, descr, image, updated, kind, id, created_by, created) VALUES (?,?,?,?,?,?,?,?,?,?)')->execute(array_merge($vals, [$kind, $id, $who['vrc_id'], $t]));
     }
-    return ['msg' => '📝 Steckbrief gespeichert.'] + sb_get($who, $kind, $id);
+    return ['msg' => 'Steckbrief gespeichert.'] + sb_get($who, $kind, $id);
 }
 function sb_review(array $who, array $in): array {
     nc_can_post($who);
@@ -104,7 +104,7 @@ function sb_review(array $who, array $in): array {
     $held = $text !== '' && sb_filtered($text);
     $db->prepare('DELETE FROM sb_reviews WHERE kind = ? AND id = ? AND vrc_id = ?')->execute([$kind, $id, $who['vrc_id']]);
     $db->prepare('INSERT INTO sb_reviews (kind, id, vrc_id, stars, text, status, created) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$kind, $id, $who['vrc_id'], $stars, $text, $held ? 'pending' : 'ok', time()]);
-    return ['msg' => $held ? '⏳ Bewertung wird geprüft (Wortfilter).' : '⭐ Danke für deine Bewertung!'] + sb_get($who, $kind, $id);
+    return ['msg' => $held ? 'Bewertung wird geprüft (Wortfilter).' : 'Danke für deine Bewertung!'] + sb_get($who, $kind, $id);
 }
 function sb_tag(array $who, array $in): array {
     nc_can_post($who);
@@ -167,7 +167,7 @@ function sb_creator_save(array $who, array $in): array {
     $db = sb_db();
     $db->prepare('DELETE FROM sb_creators WHERE vrc_id = ?')->execute([$who['vrc_id']]);
     $db->prepare('INSERT INTO sb_creators (vrc_id, bio, links, skills, updated) VALUES (?, ?, ?, ?, ?)')->execute([$who['vrc_id'], $bio, json_encode(sb_links((array)$links), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $skills, time()]);
-    return ['msg' => '🎨 Creator-Profil gespeichert.'] + sb_creator($who, $who['vrc_id']);
+    return ['msg' => 'Creator-Profil gespeichert.'] + sb_creator($who, $who['vrc_id']);
 }
 /** Seiten-Moderation: wartende Bewertungen (Wortfilter) */
 function sb_queue(array $who): array {

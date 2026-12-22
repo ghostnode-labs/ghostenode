@@ -205,7 +205,7 @@ a_priv=$(grep -n 'location ^~ /gn-private/' <<<"$https1" | cut -d: -f1); a_root=
 ! grep -q 'location ^~ /system/' <<<"$priv1" && ! grep -q "alias $MSTDN_DATA/system" <<<"$https1"; t $(( $? == 0 )) "R5d: privater Ordner nie unter /system/"
 grep -q 'private_media' <<<"$H" && grep -q 'mastodon-private-medien.tar.gz' <<<"$H" && grep -q "mastodon-private-medien.tar.gz\" -C $MSTDN_DATA private_media" <<<"$H"; t $(( $? == 0 )) "R5d: Backup-Hook sichert private_media immer (nicht nur mit MSTDN_MEDIA_BACKUP)"
 ( W=$T/bw2; mkdir -p "$W" "$MSTDN_DATA/private_media" "$MSTDN_COMPOSE_DIR"; echo geheim > "$MSTDN_DATA/private_media/x.bin"; mstdn_compose_yml > "$MSTDN_COMPOSE_DIR/docker-compose.yml"
-  MSTDN_BACKUP_FEHLER=0; docker() { return 1; }; eval "$H" 2>/dev/null; [ "$MSTDN_BACKUP_FEHLER" = 1 ] && [ "$(stat -c %a "$W/mastodon-private-medien.tar.gz")" = 600 ] && tar -tzf "$W/mastodon-private-medien.tar.gz" | grep -q '^private_media/x.bin$' )
+  MSTDN_BACKUP_FEHLER=0; docker() { return 1; }; eval "$H" 2>/dev/null; [ "$MSTDN_BACKUP_FEHLER" = 1 ] && [ "$(stat -c %a "$W/mastodon-private-medien.tar.gz")" = 600 ] && grep -q '^private_media/x.bin$' <<<"$(tar -tzf "$W/mastodon-private-medien.tar.gz")" )
 t $(( $? == 0 )) "R5d: Backup-Hook: private Medien im Archiv (0600), auch wenn die Datenbank-Sicherung scheitert"
 ( MSTDN_DATA=$T/pm2/data; MSTDN_COMPOSE_DIR=$T/pm2/opt; MSTDN_PRIVATE_GROUP=$(id -gn); mkdir -p "$T/pm2"; mstdn_files >/dev/null 2>&1; mstdn_files >/dev/null 2>&1
   [ "$(stat -c %a "$MSTDN_DATA")" = 710 ] && [ "$(stat -c %G "$MSTDN_DATA")" = "$MSTDN_PRIVATE_GROUP" ] && [ "$(stat -c %a "$MSTDN_DATA/private_media")" = 2750 ] && [ "$(stat -c %a "$MSTDN_DATA/postgres17")" = 700 ] && [ "$(stat -c %a "$MSTDN_COMPOSE_DIR")" = 750 ] )

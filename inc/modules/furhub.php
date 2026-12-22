@@ -540,11 +540,11 @@ function fh_guestbook($as = false): array {
 
 function fh_guestbook_add(int $uid, string $msg, string $paw): void {
     $msg = trim(preg_replace('/\s+/u', ' ', $msg));
-    if (mb_strlen($msg) < 2) throw new InvalidArgumentException('Schreib ein paar Worte. 🐾');
+    if (mb_strlen($msg) < 2) throw new InvalidArgumentException('Schreib ein paar Worte.');
     if (mb_strlen($msg) > 280) throw new InvalidArgumentException('Maximal 280 Zeichen.');
     $st = fh_db()->prepare('SELECT MAX(ts) FROM guestbook WHERE user_id = ?');
     $st->execute([$uid]);
-    if (time() - (int)$st->fetchColumn() < 30) throw new InvalidArgumentException('Nicht so schnell – warte ein paar Sekunden. 🐾');
+    if (time() - (int)$st->fetchColumn() < 30) throw new InvalidArgumentException('Nicht so schnell – warte ein paar Sekunden.');
     fh_db()->prepare('INSERT INTO guestbook (user_id, msg, paw, ts) VALUES (?, ?, ?, ?)')
            ->execute([$uid, $msg, preg_match('/^#[0-9a-f]{6}$/i', $paw) ? $paw : '#f3c262', time()]);
 }
@@ -613,7 +613,7 @@ const FH_GLOSSARY = [
     ['Furwalk / Parade', 'Gemeinsamer Spaziergang vieler Suiter, z. B. durch die Stadt oder über das Con-Gelände.'],
     ['Stammtisch', 'Regelmäßiges, lockeres Treffen der lokalen Community – oft in einem Lokal.'],
     ['Badge', 'Namensschild mit gezeichneter Fursona, auf Cons beliebt zum Tauschen und Sammeln.'],
-    ['Boop', 'Ein sanftes Antippen der Nase. Sehr wichtig. Sehr ernst gemeint. 👃'],
+    ['Boop', 'Ein sanftes Antippen der Nase. Sehr wichtig. Sehr ernst gemeint.'],
     ['Headpat', 'Ein liebevolles Tätscheln des Kopfes – nur mit Zustimmung!'],
     ['Awoo', 'Das klassische Wolfsgeheul, oft als fröhlicher Ruf in Chats oder auf Cons.'],
     ['OwO / UwU', 'Emoticons für überraschte bzw. niedliche Gesichter – oft scherzhaft übertrieben verwendet.'],

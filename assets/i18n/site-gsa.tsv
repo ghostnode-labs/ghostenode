@@ -1,15 +1,13 @@
 // Gameserver- und Speicher-Anträge, Ko-fi ohne Gegenleistung (Besitzerin 2026-12-12). Gleiches Format wie site.tsv; tools/i18n-build.php liest alle assets/i18n/site*.tsv.
 Gameserver	Game server	Serveur de jeu	ゲームサーバー
 Mehr Speicher	More storage	Plus de stockage	追加ストレージ
-🎮 Gameserver	🎮 Game server	🎮 Serveur de jeu	🎮 ゲームサーバー
-💾 Mehr Speicher	💾 More storage	💾 Plus de stockage	💾 追加ストレージ
 Eigene Server im Gameserver-Panel gibt es nur auf Antrag und nach Genehmigung – nicht für Geld. Wer sich im Panel anmeldet, kann auch ohne eigenen Server eingeladene Server bedienen.	Your own servers in the game server panel are only available on request and after approval – not for money. Anyone who signs in to the panel can also operate servers they are invited to, without a server of their own.	Les serveurs personnels du panneau de serveurs de jeu ne sont disponibles que sur demande et après validation – pas contre de l'argent. Qui se connecte au panneau peut aussi gérer les serveurs auxquels il est invité, sans serveur à soi.	ゲームサーバーパネルの専用サーバーは、申請と承認が必要で、お金では得られません。パネルにログインすれば、自分のサーバーがなくても招待されたサーバーを操作できます。
 Genehmigt	Approved	Validé	承認済み
  – du kannst im Panel einen Server anlegen.	 – you can create a server in the panel.	 – tu peux créer un serveur dans le panneau.	 – パネルでサーバーを作成できます。
-🎮 Zum Gameserver-Panel ↗	🎮 To the game server panel ↗	🎮 Vers le panneau de serveurs de jeu ↗	🎮 ゲームサーバーパネルへ ↗
+Zum Gameserver-Panel ↗	To the game server panel ↗	Vers le panneau de serveurs de jeu ↗	ゲームサーバーパネルへ ↗
 Die Genehmigung kann bei Missbrauch zurückgezogen werden; deine eigenen Server werden dann gesperrt, aber nicht gelöscht. Bei einer Sperre deines Kontos gilt dasselbe, bis die Sperre endet.	The approval can be withdrawn in case of abuse; your own servers are then suspended, but not deleted. The same applies if your account is banned, until the ban ends.	La validation peut être retirée en cas d'abus ; tes propres serveurs sont alors suspendus, mais pas supprimés. Il en va de même en cas de blocage de ton compte, jusqu'à la fin du blocage.	不正があった場合は承認が取り消されることがあり、その場合あなた自身のサーバーは停止されますが削除はされません。アカウントが停止された場合も、停止が終わるまで同様です。
 Dein Antrag ist offen	Your request is open	Ta demande est en cours	申請は受付中です
-📝 Antrag stellen	📝 Submit a request	📝 Faire une demande	📝 申請する
+Antrag stellen	Submit a request	Faire une demande	申請する
 Spiel	Game	Jeu	ゲーム
 Regeln:	Rules:	Règles :	ルール:
 Ich habe die Regeln gelesen und bestätige sie.	I have read the rules and confirm them.	J'ai lu les règles et je les confirme.	ルールを読み、同意します。

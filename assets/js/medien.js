@@ -52,14 +52,14 @@
 
     // ---------- Suche
     const form = $('#mdForm'), prov = $('#mdProv');
-    prov.innerHTML = Object.entries(SRC).map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.icon + ' ' + p.name) + '</option>').join('');
+    prov.innerHTML = Object.entries(SRC).map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.name) + '</option>').join('');
     const last = store.get('last', null);
     prov.value = last && SRC[last.provider] ? last.provider : (D.default || Object.keys(SRC)[0] || '');
     if (last && SRC[last.provider]) { form.q.value = last.q || ''; form.order.value = last.order || 'new'; }
     function provChanged() {
         const p = SRC[prov.value];
         if (!p) return;
-        $('#mdHint').textContent = p.icon + ' ' + p.hint;
+        $('#mdHint').textContent = p.hint;
         const cats = $('#mdCats');
         if (p.cats) {
             cats.hidden = false;
@@ -86,7 +86,7 @@
             else renderGrid(box, posts);
             if (r.notes && r.notes.length) toast(r.notes.join(' · '), true);
             $('#mdMore').hidden = !r.more;
-        }).catch(x => { if (!more) box.innerHTML = '<p class="md-error" role="alert">⚠ ' + esc(x.message) + '</p>'; else toast(x.message, true); page = Math.max(1, page - 1); })
+        }).catch(x => { if (!more) box.innerHTML = '<p class="md-error" role="alert">' + gnUi('warnung') + ' ' + esc(x.message) + '</p>'; else toast(x.message, true); page = Math.max(1, page - 1); })
             .finally(() => { busy = false; });
     }
     form.addEventListener('submit', e => { e.preventDefault(); search(false); });
@@ -109,7 +109,7 @@
     function renderGrid(box, list) {
         box.innerHTML = list.map((p, i) => '<button type="button" class="md-item" data-i="' + i + '" aria-label="' + esc((SRC[p.provider] || { name: p.provider }).name + ' #' + p.id) + '">'
             + media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"')
-            + '<span class="md-badges">' + (p.provider === 'twitch' ? '<b>● Live</b>' : p.provider === 'youtube' ? '<b>▶ Video</b>' : '') + (p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b>⭐</b>' : '') + '</span></button>').join('');
+            + '<span class="md-badges">' + (p.provider === 'twitch' ? '<b>● Live</b>' : p.provider === 'youtube' ? '<b>▶ Video</b>' : '') + (p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b>' + gnUi('stern') + '</b>' : '') + '</span></button>').join('');
         box._list = list;
     }
     ['#mdResults', '#mdFavs'].forEach(s => { const b = $(s); if (b) b.addEventListener('click', e => { const it = e.target.closest('[data-i]'); if (it) openLb(e.currentTarget._list, +it.dataset.i, it); }); });
@@ -132,10 +132,10 @@
             : p.video ? media('video', sources(p, 'url'), 'controls playsinline loop muted' + (calm ? '' : ' autoplay'))
             : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"');
         $('#mdLbSide').innerHTML = '<h2 class="md-lbtitle">' + esc(P.icon + ' ' + P.name) + ' #' + esc(p.id) + '</h2>' + (p.title ? '<p class="small">' + esc(p.title) + '</p>' : '')
-            + '<p class="muted small">' + (p.w ? esc(p.w + '×' + p.h) + ' · ' : '') + esc(String(p.ext || '').toUpperCase()) + (p.score ? ' · ⬆ ' + esc(p.score) : '') + '</p>'
-            + '<div class="md-acts">' + (D.member ? '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav" aria-pressed="' + (p.fav ? 'true' : 'false') + '">' + (p.fav ? '⭐ Favorit' : '☆ Favorit') + '</button>' : '')
-            + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">🔗 Zur Quelle</a></div>'
-            + (p.artists && p.artists.length ? '<h3>🎨 Künstler</h3><p class="small">' + p.artists.map(esc).join(', ') + '</p>' : '')
+            + '<p class="muted small">' + (p.w ? esc(p.w + '×' + p.h) + ' · ' : '') + esc(String(p.ext || '').toUpperCase()) + (p.score ? ' · ' + esc(p.score) : '') + '</p>'
+            + '<div class="md-acts">' + (D.member ? '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav" aria-pressed="' + (p.fav ? 'true' : 'false') + '">' + (p.fav ? 'Favorit' : '☆ Favorit') + '</button>' : '')
+            + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">Zur Quelle</a></div>'
+            + (p.artists && p.artists.length ? '<h3>Künstler</h3><p class="small">' + p.artists.map(esc).join(', ') + '</p>' : '')
             + (p.tags && p.tags.length ? '<h3>Tags</h3><div class="md-tags">' + p.tags.slice(0, 60).map(t => '<button type="button" class="md-chip" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' : '')
             + '<p class="muted small">← → blättern · Esc schließen</p>';
         $$('.md-nav', lb).forEach(b => { b.hidden = lbList.length < 2; });
@@ -182,13 +182,13 @@
     function loadFavs() {
         const box = $('#mdFavs'); if (!box) return;
         box.innerHTML = '<p class="muted">Lade …</p>';
-        api('favs').then(r => { if (!r.posts.length) box.innerHTML = '<p class="muted">Noch keine Favoriten.</p>'; else renderGrid(box, r.posts); }).catch(x => { box.innerHTML = '<p class="md-error" role="alert">⚠ ' + esc(x.message) + '</p>'; });
+        api('favs').then(r => { if (!r.posts.length) box.innerHTML = '<p class="muted">Noch keine Favoriten.</p>'; else renderGrid(box, r.posts); }).catch(x => { box.innerHTML = '<p class="md-error" role="alert">' + gnUi('warnung') + ' ' + esc(x.message) + '</p>'; });
     }
     function renderSaved(items) {
         D.saved = items;
         const box = $('#mdSavedBox'); if (!box) return;
         box.innerHTML = items.length ? '<ul class="md-saved">' + items.map(s => '<li><button type="button" class="btn btn-sm" data-run="' + esc(s.id) + '">' + esc(((SRC[s.provider] || {}).icon || '') + ' ' + s.name) + '</button>'
-            + '<button type="button" class="btn btn-sm" data-del="' + esc(s.id) + '" aria-label="' + esc('„' + s.name + '“ löschen') + '">✕</button></li>').join('') + '</ul>' : '<p class="muted">Noch keine gespeicherten Suchen – in der Suche mit 📌 merken.</p>';
+            + '<button type="button" class="btn btn-sm" data-del="' + esc(s.id) + '" aria-label="' + esc('„' + s.name + '“ löschen') + '">✕</button></li>').join('') + '</ul>' : '<p class="muted">Noch keine gespeicherten Suchen – in der Suche mit merken.</p>';
     }
     function loadSaved() { if ($('#mdSavedBox')) api('saved').then(r => renderSaved(r.items)).catch(x => toast(x.message, true)); }
     const sb = $('#mdSavedBox');

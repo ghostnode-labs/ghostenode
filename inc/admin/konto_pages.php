@@ -68,7 +68,7 @@ function kp_submenu_html(string $tab, array $pages, array $visible, string $cur,
     $h = zs_css() . '<nav class="zs-sub" aria-label="' . htmlspecialchars($label, ENT_QUOTES) . '"><ul>';
     foreach ($visible as $k) {
         [$ic, $n] = $pages[$k];
-        $h .= '<li><a href="' . htmlspecialchars(kp_url($tab, $k)) . '"' . ($k === $cur ? ' class="on" aria-current="page"' : '') . '><span aria-hidden="true">' . $ic . '</span> ' . htmlspecialchars($n) . '</a></li>';
+        $h .= '<li><a href="' . htmlspecialchars(kp_url($tab, $k)) . '"' . ($k === $cur ? ' class="on" aria-current="page"' : '') . '><span aria-hidden="true">' . gn_icon_html($ic, 'kp:' . $k, 18) . '</span> ' . htmlspecialchars($n) . '</a></li>';
     }
     return $h . '</ul></nav>';
 }

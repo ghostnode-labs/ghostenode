@@ -256,13 +256,13 @@ t((bool)preg_match('/^[0-9A-F]{8}-[0-9A-F]{4}-5[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-
 $render = function (int $uidX, ?string $appPw) { $uid = $uidX; $me = user_load($uidX); ob_start(); require __DIR__ . '/../../inc/modules/mailprog_view.php'; return ob_get_clean(); };
 [$idC, $pwC] = mp_pw_create(user_load($UC), 'Tab<let>');
 $html = $render($UC, mp_pw_format($pwC));
-t(strpos($html, '📱 Mail-Programm einrichten') !== false && strpos($html, 'mail.example.org') !== false && strpos($html, e($lc)) !== false && strpos($html, 'Port 993') !== false && strpos($html, 'Port 995') !== false
+t(strpos($html, 'Mail-Programm einrichten') !== false && strpos($html, 'mail.example.org') !== false && strpos($html, e($lc)) !== false && strpos($html, 'Port 993') !== false && strpos($html, 'Port 995') !== false
     && strpos($html, 'Port 465') !== false && strpos($html, 'Port 587') !== false && substr_count($html, 'class="pf-card sz-m"') === 2, 'Karte: Server, Ports, Benutzername, zwei Karten sz-m');
-t(strpos($html, mp_pw_format($pwC)) !== false && strpos($html, 'Tab let') !== false && strpos($html, 'Tab<let>') === false && strpos($html, '🌐 Webmail öffnen') !== false && strpos($html, 'value="apppw_revoke"') !== false && strpos($html, 'value="apppw_create"') !== false, 'Karte: neues Passwort einmal, Liste + Widerrufen, Webmail-Link (mail.webmail)');
+t(strpos($html, mp_pw_format($pwC)) !== false && strpos($html, 'Tab let') !== false && strpos($html, 'Tab<let>') === false && strpos($html, 'Webmail öffnen') !== false && strpos($html, 'value="apppw_revoke"') !== false && strpos($html, 'value="apppw_create"') !== false, 'Karte: neues Passwort einmal, Liste + Widerrufen, Webmail-Link (mail.webmail)');
 $html2 = $render($UB, null);
-t(strpos($html2, '🌐 Webmail öffnen') === false && strpos($html2, 'pf-mp-pw') === false && strpos($html2, 'Recht „mail.send“') !== false && strpos($html2, $pwB) === false && !preg_match('/\$2y\$/', $html2), 'Karte: ohne Rechte kein Webmail-Link, Hinweis zum Senden, nie ein altes Passwort oder Hash');
+t(strpos($html2, 'Webmail öffnen') === false && strpos($html2, 'pf-mp-pw') === false && strpos($html2, 'Recht „mail.send“') !== false && strpos($html2, $pwB) === false && !preg_match('/\$2y\$/', $html2), 'Karte: ohne Rechte kein Webmail-Link, Hinweis zum Senden, nie ein altes Passwort oder Hash');
 $pf = (string)file_get_contents($root . '/postfach.php');
-t(strpos($pf, "case 'apppw_create': case 'apppw_revoke':") !== false && strpos($pf, 'unset($_SESSION[\'pf_apppw\'])') !== false && strpos($pf, "'programme', '📱 Mail-Programm'") !== false, 'postfach.php: Aktionen, Ordner „📱 Mail-Programm“, Passwort nur einmal aus der Sitzung');
+t(strpos($pf, "case 'apppw_create': case 'apppw_revoke':") !== false && strpos($pf, 'unset($_SESSION[\'pf_apppw\'])') !== false && strpos($pf, "'programme', 'Mail-Programm'") !== false, 'postfach.php: Aktionen, Ordner „📱 Mail-Programm“, Passwort nur einmal aus der Sitzung');
 
 // ---------- Endpunkte über einen Mock-Server (php -S) ----------
 $router = $tmp . '/router.php';

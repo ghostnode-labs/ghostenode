@@ -553,7 +553,7 @@ $jarOf = function (int $uid, string $k) use ($req, $tmp) { $jar = $tmp . '/jar_'
 try {
     $jo = $jarOf($owner, 'o'); $ja = $jarOf($adm2, 'a'); $jm = $jarOf($mod, 'm'); $jb = $jarOf($banr, 'b');
     $r = $req('/admin.php?tab=vrcgruppe', $jo);
-    t($r['code'] === 200 && strpos($r['body'], '// 👥 Gruppenkonto') !== false && strpos($r['body'], 'value="vg_reauth"') === false && strpos($r['body'], 'value="vg_login"') !== false, 'HTTP: Besitzerin (2FA-Anmeldung) sieht direkt die Anmeldung – kein „Bestätigen“');
+    t($r['code'] === 200 && preg_match('#// <img class="gn-pi" src="assets/img/pages/freunde\.svg[^>]*> Gruppenkonto#', $r['body']) === 1 && strpos($r['body'], 'value="vg_reauth"') === false && strpos($r['body'], 'value="vg_login"') !== false, 'HTTP: Besitzerin (2FA-Anmeldung) sieht direkt die Anmeldung – kein „Bestätigen“');
     $r = $req('/admin.php?tab=vrcgruppe', $ja);
     t($r['code'] === 200 && strpos($r['body'], 'Nur ansehen') !== false && strpos($r['body'], 'value="vg_reauth"') === false, 'HTTP: Admin sieht den Stand nur lesend');
     $r = $req('/admin.php', $ja, ['tab' => 'vrcgruppe', 'action' => 'vg_login', 'vrc_user' => 'grp', 'vrc_pass' => 'x']);

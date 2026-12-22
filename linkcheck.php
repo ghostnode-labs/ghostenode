@@ -73,7 +73,7 @@ $problems = $counts['dead'] + $counts['broken'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LINK-CHECK NODE</title>
-    <?php echo emoji_favicon('🩺'); ?>
+    <?php echo emoji_favicon('status'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <style>
         .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 20px; }
@@ -121,13 +121,13 @@ $problems = $counts['dead'] + $counts['broken'];
     </header>
 
     <?php if (isset($_GET['done'])): ?>
-        <div class="notice">Prüfung abgeschlossen. <?php echo $problems ? "<strong>$problems</strong> Link(s) sind kaputt – sie werden in den Hubs jetzt mit ⚠ markiert." : 'Alle Links sind erreichbar. 🎉'; ?></div>
+        <div class="notice">Prüfung abgeschlossen. <?php echo $problems ? "<strong>$problems</strong> Link(s) sind kaputt – sie werden in den Hubs jetzt mit markiert." : 'Alle Links sind erreichbar.'; ?></div>
     <?php elseif (isset($_GET['offline'])): ?>
-        <div class="notice" style="border-color: var(--accent-red);">⚠ Kein einziger Link war erreichbar. Sehr wahrscheinlich blockiert dein Hoster ausgehende Verbindungen
+        <div class="notice" style="border-color: var(--accent-red);"><?= gn_ui('warnung') ?> Kein einziger Link war erreichbar. Sehr wahrscheinlich blockiert dein Hoster ausgehende Verbindungen
             (bei manchen Gratis-Hostern üblich) – dann funktionieren auch Feed, Kalender-Abos und Bank-Sync nicht. Bitte beim Hoster nachfragen, ob „ausgehende HTTP-Verbindungen / cURL“ erlaubt sind.</div>
     <?php endif; ?>
     <?php if (!function_exists('curl_init') && !ini_get('allow_url_fopen')): ?>
-        <div class="notice" style="border-color: var(--accent-red);">⚠ Auf diesem Server sind weder cURL noch <code>allow_url_fopen</code> aktiv – Links können so nicht geprüft werden. Bitte beim Hoster die PHP-Erweiterung cURL aktivieren lassen.</div>
+        <div class="notice" style="border-color: var(--accent-red);"><?= gn_ui('warnung') ?> Auf diesem Server sind weder cURL noch <code>allow_url_fopen</code> aktiv – Links können so nicht geprüft werden. Bitte beim Hoster die PHP-Erweiterung cURL aktivieren lassen.</div>
     <?php endif; ?>
 
     <div class="panel">
@@ -142,7 +142,7 @@ $problems = $counts['dead'] + $counts['broken'];
                 <button type="submit" name="run_check" value="1" class="btn btn-gold" id="lcBtn">Jetzt prüfen</button>
             </form>
             <?php else: ?>
-            <a href="admin.php?next=linkcheck.php" class="btn">🔒 Zum Prüfen anmelden</a>
+            <a href="admin.php?next=linkcheck.php" class="btn">Zum Prüfen anmelden</a>
             <?php endif; ?>
         </div>
     </div>

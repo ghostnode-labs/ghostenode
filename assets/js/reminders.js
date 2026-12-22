@@ -44,13 +44,13 @@
         t.className = 'rem-toast';
         t.style.setProperty('--c', it.color || '#38d5e6');
         t.innerHTML = '<b></b><small></small><button type="button" aria-label="Schließen">×</button>';
-        t.querySelector('b').textContent = '🔔 ' + it.title;
+        t.querySelector('b').textContent = '' + it.title;
         t.querySelector('small').textContent = when + (it.location ? ' · ' + it.location : '');
         t.querySelector('button').onclick = () => t.remove();
         box.appendChild(t);
         setTimeout(() => t.remove(), 60000);
         if ('Notification' in window && Notification.permission === 'granted') {
-            try { new Notification('🔔 ' + it.title, { body: when + (it.location ? '\n' + it.location : ''), tag: id }); } catch (e) { /* manche Browser nur über Service Worker */ }
+            try { new Notification('' + it.title, { body: when + (it.location ? '\n' + it.location : ''), tag: id }); } catch (e) { /* manche Browser nur über Service Worker */ }
         }
     }
 

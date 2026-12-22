@@ -56,7 +56,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <meta property="og:description" content="Wir geben freie Software an euch weiter – kostenlos, auf eigenem Server in der EU, ohne Tracking.">
     <meta property="og:image" content="assets/img/landing/nexus-home.jpg">
     <?php foreach (LANDING_REL_ME as $rm) echo '<link rel="me" href="' . e($rm) . '">' . "\n    "; ?>
-<?php echo emoji_favicon('◈'); ?>
+<?php echo emoji_favicon(); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/landing.css">
     <link rel="stylesheet" href="assets/css/dcwidget.css">
@@ -71,10 +71,10 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <?php echo sitenav_theme_switch($user !== null); ?>
     <div class="ld-acc">
         <?php if ($user): ?>
-            <a href="dashboard.php" class="btn btn-sm" title="Dashboard" aria-label="Dashboard">🧭<span class="ld-bt"> Dashboard</span></a>
-            <?php if (can('admin.access')): ?><a href="admin.php" class="btn btn-sm" title="Zentrale" aria-label="Zentrale">⚙<span class="ld-bt"> Zentrale</span></a><?php endif; ?>
+            <a href="dashboard.php" class="btn btn-sm" title="Dashboard" aria-label="Dashboard"><?php echo gn_ui('ort'); ?><span class="ld-bt"> Dashboard</span></a>
+            <?php if (can('admin.access')): ?><a href="admin.php" class="btn btn-sm" title="Zentrale" aria-label="Zentrale"><?php echo gn_ui('zahnrad'); ?><span class="ld-bt"> Zentrale</span></a><?php endif; ?>
         <?php else: ?>
-            <a href="admin.php?next=dashboard.php" class="btn btn-sm" title="Anmelden" aria-label="Anmelden">🔒<span class="ld-bt"> Anmelden</span></a>
+            <a href="admin.php?next=dashboard.php" class="btn btn-sm" title="Anmelden" aria-label="Anmelden"><?php echo gn_ui('schloss'); ?><span class="ld-bt"> Anmelden</span></a>
         <?php endif; ?>
     </div>
     </div>
@@ -87,7 +87,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <p class="ld-slogan">Wir sind eine Community. Kostenlos. Offen. Fair.</p>
     <p class="ld-lead">Wir betreiben freie Dienste auf unserem eigenen Server in der EU und geben sie an euch weiter. Ohne Tracking. Mit einer GhostID für alles.</p>
     <ul class="ld-chips" aria-label="Das Wichtigste in Kürze">
-        <li>🫂 Community</li><li>🆓 Kostenlos</li><li>🔓 Open Source</li><li>🇪🇺 Server in der EU</li><li>🙈 Kein Tracking</li><li>🔑 Eine GhostID für alles</li>
+        <li>Community</li><li>Kostenlos</li><li>Open Source</li><li>Server in der EU</li><li>Kein Tracking</li><li>Eine GhostID für alles</li>
     </ul>
     <div class="ld-cta">
         <a class="btn btn-gold ld-big" href="<?php echo e($joinHref); ?>"><?php echo e($joinText); ?></a>
@@ -100,7 +100,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <div class="ld-grid">
         <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">◈</span><h2 id="h-bedeutung" class="ld-mean-h"><?php echo e(GN_MEANING_TITLE); ?></h2></div>
         <?php foreach (GN_MEANING as [$mi, $mw, $mt]): ?>
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?php echo e($mi); ?></span><b><?php echo e($mw); ?></b><p><?php echo e($mt); ?></p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?php echo gn_img(['Ghost' => 'ghostvpn', 'Node' => 'verknuepfungen', 'Labs' => 'labor'][$mw] ?? 'startseite', 36); ?></span><b><?php echo e($mw); ?></b><p><?php echo e($mt); ?></p></div>
         <?php endforeach; ?>
     </div>
 </section>
@@ -109,10 +109,10 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <div class="ld-head"><span class="ld-eyebrow">ÜBER UNS</span><h2 id="h-was">Was ist GhostNode?</h2>
         <p>GhostNode ist ein Zuhause im Netz für Leute, die gern zusammen spielen, bauen und quatschen. Wir betreiben freie Software auf unserem Server. Du meldest dich einmal an und kannst alles nutzen.</p></div>
     <div class="ld-grid">
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🫂</span><b>Eine Community</b><p>Hier sind Menschen, keine Zahlen. Wir helfen uns gegenseitig.</p></div>
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🆓</span><b>Kostenlos</b><p>Die Dienste kosten dich nichts. Spenden sind freiwillig.</p></div>
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🔓</span><b>Open Source</b><p>Die Software kommt aus der Open-Source-Welt. Der Quelltext ist offen.</p></div>
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🔑</span><b>Eine GhostID</b><p>Ein Login für alle Dienste. Einmal anmelden, überall drin.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('personen') ?></span><b>Eine Community</b><p>Hier sind Menschen, keine Zahlen. Wir helfen uns gegenseitig.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('geschenk') ?></span><b>Kostenlos</b><p>Die Dienste kosten dich nichts. Spenden sind freiwillig.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('offen') ?></span><b>Open Source</b><p>Die Software kommt aus der Open-Source-Welt. Der Quelltext ist offen.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('schluessel') ?></span><b>Eine GhostID</b><p>Ein Login für alle Dienste. Einmal anmelden, überall drin.</p></div>
     </div>
 </section>
 
@@ -146,42 +146,42 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <div class="ld-grid">
         <article class="ld-card ld-svc sz-m">
             <?php echo landing_shot_html('app-vrc', 'Die Desktop-App VRC Nexus mit Freunden, Welten und Verlauf', '🥽', '#38d5e6'); ?>
-            <h3><span aria-hidden="true">🥽</span> VRC Nexus</h3>
+            <h3><span aria-hidden="true"><?php echo gn_img('nexus', 24); ?></span> VRC Nexus</h3>
             <p>Der Begleiter für VRChat. Am PC, auf dem Handy und an der Uhr.</p>
             <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Downloads →</a></div>
         </article>
         <article class="ld-card ld-svc sz-m">
             <?php echo landing_shot_html('app-d2', 'Die App D2 Nexus für Destiny 2', '💠', '#6a9bcc'); ?>
-            <h3><span aria-hidden="true">💠</span> D2 Nexus</h3>
+            <h3><span aria-hidden="true"><?php echo gn_img('d2nexus', 24); ?></span> D2 Nexus</h3>
             <p>Inventar, Loadouts und Builds für Destiny 2.</p>
             <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Downloads →</a></div>
         </article>
         <article class="ld-card ld-svc sz-m">
             <?php echo landing_shot_html('app-bot', 'Das Dashboard des GhostNode-Bots für Discord', '🤖', '#8b95ff'); ?>
-            <h3><span aria-hidden="true">🤖</span> Discord-Bot</h3>
+            <h3><span aria-hidden="true"><?php echo gn_img('ghostbot', 24); ?></span> Discord-Bot</h3>
             <p>Willkommen, Rollen, Level und Moderation für euren Discord-Server.</p>
             <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Mehr →</a></div>
         </article>
         <article class="ld-card ld-svc sz-m">
             <?php echo landing_shot_html('app-all', 'Die Downloadseite mit allen Apps und Werkzeugen', '⬇️', '#f3c262'); ?>
-            <h3><span aria-hidden="true">⬇️</span> Alle Downloads</h3>
+            <h3><span aria-hidden="true"><?= gn_ui('herunterladen') ?></span> Alle Downloads</h3>
             <p>Android, Uhr, Stream Deck, Twitch und Unity-Werkzeuge. Alles an einem Ort.</p>
             <div class="ld-svc-foot"><a class="btn btn-sm" href="downloads.php">Zu den Downloads →</a><a class="btn btn-sm" href="market.php">Marktplatz →</a></div>
         </article>
     </div>
-    <p class="ld-note ld-sign">🔏 <span data-no-i18n lang="en">Free code signing provided by <a href="https://about.signpath.io/" target="_blank" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener">SignPath Foundation</a></span> · <a href="<?php echo e(LANDING_LINKS['signing']); ?>" target="_blank" rel="noopener">Code-Signing-Richtlinie</a></p>
+    <p class="ld-note ld-sign"><span data-no-i18n lang="en">Free code signing provided by <a href="https://about.signpath.io/" target="_blank" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener">SignPath Foundation</a></span> · <a href="<?php echo e(LANDING_LINKS['signing']); ?>" target="_blank" rel="noopener">Code-Signing-Richtlinie</a></p>
 </section>
 
 <section class="ld-sec" id="werte" aria-labelledby="h-werte">
     <div class="ld-head"><span class="ld-eyebrow">WOFÜR WIR STEHEN</span><h2 id="h-werte">Unsere Regeln für uns</h2></div>
     <div class="ld-grid">
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🇪🇺</span><b>Server in der EU</b><p>Unsere Daten liegen auf eigenen Servern in Deutschland.</p></div>
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">☁️</span><b>Keine US-Cloud</b><p>Wegen CLOUD Act und FISA nutzen wir keine US-Dienste als Pflicht. Sie sind nur freiwillig und klar benannt.</p></div>
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">🛡</span><b>Datenschutz</b><p>Kein Tracking, keine Werbung. Du bestimmst, was du teilst.</p></div>
-        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true">📖</span><b>Offener Quelltext</b><p>Unser Code steht unter AGPL-3.0. Jede und jeder darf nachlesen.</p></div>
-        <div class="ld-card sz-m"><span class="ld-ic" aria-hidden="true">🤝</span><b>Moderation aus der Community</b><p>Ein Team aus Moderatorinnen, Moderatoren und Admins achtet auf einen freundlichen Ton. Entscheidungen sind nachvollziehbar, und du kannst Einspruch einlegen.</p>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('server') ?></span><b>Server in der EU</b><p>Unsere Daten liegen auf eigenen Servern in Deutschland.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('wolke') ?></span><b>Keine US-Cloud</b><p>Wegen CLOUD Act und FISA nutzen wir keine US-Dienste als Pflicht. Sie sind nur freiwillig und klar benannt.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('schild') ?></span><b>Datenschutz</b><p>Kein Tracking, keine Werbung. Du bestimmst, was du teilst.</p></div>
+        <div class="ld-card sz-s"><span class="ld-ic" aria-hidden="true"><?= gn_ui('buch') ?></span><b>Offener Quelltext</b><p>Unser Code steht unter AGPL-3.0. Jede und jeder darf nachlesen.</p></div>
+        <div class="ld-card sz-m"><span class="ld-ic" aria-hidden="true"><?= gn_ui('personen') ?></span><b>Moderation aus der Community</b><p>Ein Team aus Moderatorinnen, Moderatoren und Admins achtet auf einen freundlichen Ton. Entscheidungen sind nachvollziehbar, und du kannst Einspruch einlegen.</p>
             <p><a href="moderation.php">Moderations-Hinweise</a></p></div>
-        <div class="ld-card sz-m"><span class="ld-ic" aria-hidden="true">☕</span><b>Spenden sind freiwillig</b><p>Alles hier ist kostenlos und bleibt es. Wer mag, hilft bei den Serverkosten. Dafür gibt es keine Gegenleistung.</p>
+        <div class="ld-card sz-m"><span class="ld-ic" aria-hidden="true"><?= gn_ui('herz') ?></span><b>Spenden sind freiwillig</b><p>Alles hier ist kostenlos und bleibt es. Wer mag, hilft bei den Serverkosten. Dafür gibt es keine Gegenleistung.</p>
             <p><a href="<?php echo e($support['kofi']); ?>" target="_blank" rel="noopener noreferrer">Ko-fi (US-Anbieter, freiwillig)</a></p></div>
     </div>
 </section>

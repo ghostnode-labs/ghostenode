@@ -23,7 +23,7 @@ return [
         $city = trim((string)$w->cfg['city']) ?: 'Berlin';
         $geo = $w->cached_json('https://geocoding-api.open-meteo.com/v1/search?' . http_build_query(['name' => $city, 'count' => 1, 'language' => 'de', 'format' => 'json']), 7 * 86400);
         $place = $geo['results'][0] ?? null;
-        if (!$place) return '<div class="wg-empty">Ort „' . e($city) . '“ nicht gefunden – im ⚙ einen anderen Namen eintragen.</div>';
+        if (!$place) return '<div class="wg-empty">Ort „' . e($city) . '“ nicht gefunden – im einen anderen Namen eintragen.</div>';
         $days = (int)$w->cfg['days'];
         $d = $w->cached_json('https://api.open-meteo.com/v1/forecast?' . http_build_query([
             'latitude' => $place['latitude'], 'longitude' => $place['longitude'], 'timezone' => 'auto', 'forecast_days' => max(1, $days),
@@ -34,18 +34,18 @@ return [
         $u = $w->cfg['unit'] === 'fahrenheit' ? '°F' : '°C';
         [$ic, $txt] = WG_WEATHER_CODES[(int)($c['weather_code'] ?? 0)] ?? ['🌡️', ''];
         if (empty($c['is_day']) && in_array((int)($c['weather_code'] ?? 0), [0, 1], true)) $ic = '🌙';
-        $h = '<div class="wt-now"><span class="wt-icon">' . $ic . '</span><div><b>' . round((float)($c['temperature_2m'] ?? 0)) . $u . '</b><span>' . e($txt) . '</span></div></div>'
-           . '<div class="wt-place">📍 ' . e($place['name'] . (isset($place['admin1']) ? ', ' . $place['admin1'] : '')) . '</div>'
-           . '<div class="wt-meta">gefühlt ' . round((float)($c['apparent_temperature'] ?? 0)) . $u . ' · 💧 ' . (int)($c['relative_humidity_2m'] ?? 0) . ' % · 💨 ' . round((float)($c['wind_speed_10m'] ?? 0)) . ' km/h';
-        if (!empty($d['daily']['sunrise'][0])) $h .= ' · 🌅 ' . substr($d['daily']['sunrise'][0], 11, 5) . ' · 🌇 ' . substr($d['daily']['sunset'][0], 11, 5);
+        $h = '<div class="wt-now"><span class="wt-icon">' . gn_sym((string)$ic) . '</span><div><b>' . round((float)($c['temperature_2m'] ?? 0)) . $u . '</b><span>' . e($txt) . '</span></div></div>'
+           . '<div class="wt-place">' . gn_ui('ort') . ' ' . e($place['name'] . (isset($place['admin1']) ? ', ' . $place['admin1'] : '')) . '</div>'
+           . '<div class="wt-meta">gefühlt ' . round((float)($c['apparent_temperature'] ?? 0)) . $u . ' · Feuchte ' . (int)($c['relative_humidity_2m'] ?? 0) . ' % · Wind ' . round((float)($c['wind_speed_10m'] ?? 0)) . ' km/h';
+        if (!empty($d['daily']['sunrise'][0])) $h .= ' · Sonne ' . substr($d['daily']['sunrise'][0], 11, 5) . '–' . substr($d['daily']['sunset'][0], 11, 5);
         $h .= '</div>';
         if ($days > 0) {
             $h .= '<div class="wt-days">';
             $wd = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
             foreach ((array)($d['daily']['time'] ?? []) as $i => $day) {
-                [$di] = WG_WEATHER_CODES[(int)($d['daily']['weather_code'][$i] ?? 0)] ?? ['🌡️'];
-                $h .= '<div><span>' . ($i === 0 ? 'Heute' : $wd[(int)date('w', strtotime($day))]) . '</span><i>' . $di . '</i><b>' . round((float)$d['daily']['temperature_2m_max'][$i]) . '°</b><small>' . round((float)$d['daily']['temperature_2m_min'][$i]) . '°'
-                    . ((int)($d['daily']['precipitation_probability_max'][$i] ?? 0) >= 30 ? ' · ☔' . (int)$d['daily']['precipitation_probability_max'][$i] . '%' : '') . '</small></div>';
+                [$di, $dt] = WG_WEATHER_CODES[(int)($d['daily']['weather_code'][$i] ?? 0)] ?? ['🌡️', ''];
+                $h .= '<div><span>' . ($i === 0 ? 'Heute' : $wd[(int)date('w', strtotime($day))]) . '</span><i role="img" aria-label="' . e($dt) . '" title="' . e($dt) . '">' . gn_sym($di) . '</i><b>' . round((float)$d['daily']['temperature_2m_max'][$i]) . '°</b><small>' . round((float)$d['daily']['temperature_2m_min'][$i]) . '°'
+                    . ((int)($d['daily']['precipitation_probability_max'][$i] ?? 0) >= 30 ? ' ·' . (int)$d['daily']['precipitation_probability_max'][$i] . '%' : '') . '</small></div>';
             }
             $h .= '</div>';
         }

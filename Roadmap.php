@@ -1004,7 +1004,7 @@ arsort($rm_top); $rm_top = array_slice($rm_top, 0, 10, true);
 $rm_v18 = false;
 if ($rm_user) { try { require_once __DIR__ . '/inc/modules/botsso.php'; $rm_v18 = botsso_verified18($rm_user); } catch (Throwable $e) { $rm_v18 = false; } }
 if ($rm_v18 && !headers_sent()) header('Cache-Control: private, no-store');
-$txt = fn(string $it, string $k) => isset($rm_adult[$k]) ? ($rm_v18 ? '🔞 ' . e($it) : '🔞 ***') : e($it);
+$txt = fn(string $it, string $k) => isset($rm_adult[$k]) ? ($rm_v18 ? '18+ ' . gn_klar(e($it)) : '18+ ***') : gn_klar(e($it));
 /** Stimmen-Knopf bzw. -Anzeige je Punkt (nicht für 18+) */
 $voteUi = function (string $k, string $s) use ($rm_adult, $rm_votable, $rm_counts, $rm_mine, $rm_locks, $rm_user, $rm_sort, $edit_mode): string {
     if (isset($rm_adult[$k])) return '';
@@ -1061,9 +1061,9 @@ $rm_topics = function (string $state) use ($rm_cols, $rm_adult, $rm_v18, $edit_m
         $allAdult = count($t['rows']) > 0 && count(array_filter($t['rows'], fn($r) => isset($rm_adult[$r[2]]))) === count($t['rows']);
         $title = ($allAdult && !$rm_v18) ? '***' : $label;   // 🔞 steht schon als Symbol davor
         $open = $state !== 'done';
-        $h .= '<details class="rm-topic"' . ($open ? ' open' : '') . ' data-o="' . ($open ? '1' : '0') . '"><summary><span class="ic" aria-hidden="true">' . ($allAdult && !$rm_v18 ? '🔞' : $t['ic']) . '</span><b>' . e($title) . '</b><small>' . count($t['rows']) . '</small></summary><ul class="rm-l1">';
+        $h .= '<details class="rm-topic"' . ($open ? ' open' : '') . ' data-o="' . ($open ? '1' : '0') . '"><summary><span class="ic" aria-hidden="true">' . ($allAdult && !$rm_v18 ? '18+' : gn_sym((string)$t['ic'])) . '</span><b>' . gn_klar(e($title)) . '</b><small>' . count($t['rows']) . '</small></summary><ul class="rm-l1">';
         foreach ($rows as $r) $h .= $rm_li($r);
-        if ($adultN) $h .= '<li class="s-' . $state . '" data-s="' . $state . '"><span class="t">🔞 ***</span><small class="rm-cnt">' . $adultN . ' ' . ($adultN === 1 ? 'Punkt' : 'Punkte') . '</small></li>';
+        if ($adultN) $h .= '<li class="s-' . $state . '" data-s="' . $state . '"><span class="t">18+ ***</span><small class="rm-cnt">' . $adultN . ' ' . ($adultN === 1 ? 'Punkt' : 'Punkte') . '</small></li>';
         $h .= '</ul></details>';
     }
     return $h !== '' ? $h : '<p class="rm-note">Hier ist gerade nichts.</p>';
@@ -1154,7 +1154,7 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
 <div class="rm-top">
     <a href="index.php" class="nav-back">&larr; STARTSEITE</a><a href="dashboard.php" class="nav-back">DASHBOARD</a><span class="sp"></span>
     <?php if ($edit_mode): ?><span class="rm-st rm-st-wip">Bearbeitungsmodus</span><a class="btn btn-sm" href="Roadmap.php">Bearbeiten beenden</a>
-    <?php elseif ($can_edit): ?><a class="btn btn-sm" href="?edit=1">✎ Bearbeiten</a><?php endif; ?>
+    <?php elseif ($can_edit): ?><a class="btn btn-sm" href="?edit=1">Bearbeiten</a><?php endif; ?>
 </div>
 <?php if ($show_edit_login): ?><div class="rm-login"><b>Bearbeiten</b><p class="rm-note"><?php if ($rm_user): ?>Deinem Konto fehlt das Recht „Roadmap bearbeiten“ (Admin → Rollen &amp; Rechte).<?php else: ?>Die Roadmap ist öffentlich lesbar. Zum Ändern des Status mit deiner GhostID anmelden.<?php endif; ?></p><?php if (!$rm_user): ?><a class="btn btn-sm btn-gold" href="admin.php?next=<?= e(rawurlencode('Roadmap.php?edit=1')) ?>">Anmelden</a><?php endif; ?></div><?php endif; ?>
 
@@ -1175,11 +1175,11 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
 </div>
 
 <nav class="rm-tabs" role="tablist" aria-label="Bereiche der Roadmap">
-    <button type="button" class="on" data-tab="board">🗺 Übersicht</button>
-    <button type="button" data-tab="versions">📦 Versionen</button>
-    <button type="button" data-tab="web">🌐 Webseite</button>
-    <button type="button" data-tab="ideas">💡 Ideen-Pool</button>
-    <button type="button" data-tab="rules">🧭 Grundsätze</button>
+    <button type="button" class="on" data-tab="board">Übersicht</button>
+    <button type="button" data-tab="versions">Versionen</button>
+    <button type="button" data-tab="web">Webseite</button>
+    <button type="button" data-tab="ideas">Ideen-Pool</button>
+    <button type="button" data-tab="rules">Grundsätze</button>
 </nav>
 
 <section class="rm-pane" data-pane="board">
@@ -1191,7 +1191,7 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
 
     <div class="rm-board nx-masonry">
         <section class="rm-col rm-col-fol sz-s" aria-labelledby="rmH0">
-            <h2 class="rm-colh" id="rmH0">👀 Verfolgt <small><?= count($rm_follow) ?></small></h2>
+            <h2 class="rm-colh" id="rmH0">Verfolgt <small><?= count($rm_follow) ?></small></h2>
             <p class="rm-colnote">Ideen aus der Community, die das Team mit „gefällt mir“ markiert hat.</p>
             <?php if ($rm_follow): ?>
             <ul class="rm-fol"><?php foreach ($rm_follow as $f): ?><li><a href="feedback.php?id=<?= (int)$f['id'] ?>" data-no-i18n><?= e($f['title']) ?></a><span class="rm-fmeta"><?= e($f['product_label']) ?> · ▲ <?= (int)$f['votes'] ?></span></li><?php endforeach; ?></ul>
@@ -1200,17 +1200,17 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
             <a class="btn btn-sm" href="feedback.php">Ideen ansehen oder melden</a>
         </section>
         <section class="rm-col rm-col-plan sz-s" aria-labelledby="rmH1">
-            <h2 class="rm-colh" id="rmH1">🗺️ Planung <small><?= (int)$rm_n['planned'] ?></small></h2>
+            <h2 class="rm-colh" id="rmH1">Planung <small><?= (int)$rm_n['planned'] ?></small></h2>
             <p class="rm-colnote">Beschlossen, aber noch nicht begonnen.</p>
             <?= $rm_topics('planned') ?>
         </section>
         <section class="rm-col rm-col-wip sz-s" aria-labelledby="rmH2">
-            <h2 class="rm-colh" id="rmH2">🛠 In Arbeit <small><?= (int)$rm_n['wip'] ?></small></h2>
+            <h2 class="rm-colh" id="rmH2">In Arbeit <small><?= (int)$rm_n['wip'] ?></small></h2>
             <p class="rm-colnote">Wird gerade gebaut.</p>
             <?= $rm_topics('wip') ?>
         </section>
         <section class="rm-col rm-col-done sz-s" aria-labelledby="rmH3">
-            <h2 class="rm-colh" id="rmH3">✅ Fertig <small><?= (int)$rm_n['done'] ?></small></h2>
+            <h2 class="rm-colh" id="rmH3">Fertig <small><?= (int)$rm_n['done'] ?></small></h2>
             <p class="rm-colnote">Schon umgesetzt – nach Themen, jüngste zuerst.</p>
             <?= $rm_topics('done') ?>
         </section>
@@ -1220,15 +1220,15 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
 </section>
 
 <section class="rm-pane" data-pane="versions" hidden>
-    <p class="rm-note">Welche Versionen von VRC Nexus erschienen sind und was jeweils drinsteckt – neueste zuerst. Die ganze Liste mit Downloads steht im <a href="changelog.php" style="color:var(--accent-cyan)">Changelog</a>. 🔞-Inhalte stehen hier nie im Klartext.</p>
+    <p class="rm-note">Welche Versionen von VRC Nexus erschienen sind und was jeweils drinsteckt – neueste zuerst. Die ganze Liste mit Downloads steht im <a href="changelog.php" style="color:var(--accent-cyan)">Changelog</a>. 18+-Inhalte stehen hier nie im Klartext.</p>
     <?php if (!$rm_rel): ?>
         <p class="rm-note">Die Versionsliste ist gerade nicht geladen – bitte direkt im <a href="changelog.php" style="color:var(--accent-cyan)">Changelog</a> nachsehen.</p>
     <?php else: ?>
     <div class="rm-vers">
     <?php foreach (array_slice($rm_rel, 0, 40) as $i => $r): [$t, $h] = rm_release_highlights((string)($r['body'] ?? '')); ?>
         <details class="rm-ver" id="ver<?= e($r['v']) ?>"<?= $i < 2 ? ' open' : '' ?>>
-            <summary><span class="rm-v"><?= e(cl_ver($r['v'])) ?></span><b><?= e($t !== '' ? $t : 'VRC Nexus ' . cl_ver($r['v'])) ?></b><small><?= e(!empty($r['date']) ? date('d.m.Y', (int)strtotime((string)$r['date'])) : '') ?></small></summary>
-            <div class="rm-vbody"><?= $h !== '' ? $h : '<p class="rm-note">Keine Kurzbeschreibung.</p>' ?><a href="changelog.php#v<?= e($r['v']) ?>">Alle Details und Downloads im Changelog →</a></div>
+            <summary><span class="rm-v"><?= e(cl_ver($r['v'])) ?></span><b><?= gn_klar(e($t !== '' ? $t : 'VRC Nexus ' . cl_ver($r['v']))) ?></b><small><?= e(!empty($r['date']) ? date('d.m.Y', (int)strtotime((string)$r['date'])) : '') ?></small></summary>
+            <div class="rm-vbody"><?= $h !== '' ? gn_klar($h) : '<p class="rm-note">Keine Kurzbeschreibung.</p>' ?><a href="changelog.php#v<?= e($r['v']) ?>">Alle Details und Downloads im Changelog →</a></div>
         </details>
     <?php endforeach; ?>
     </div>
@@ -1240,7 +1240,7 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
     <p class="rm-note">Die GhostNode-Website in Etappen. Die einzelnen Punkte stehen mit ihrem Stand auch in der Übersicht – hier sind sie nach Themen zusammengefasst.</p>
     <?php foreach ($planWeb as $rel => [$ic, $desc, $items]): $r = $rowsWeb[$rel]; $d = count(array_filter($r, fn($x) => $x[1] === 'done')); ?>
         <article class="rm-phase">
-            <header><span aria-hidden="true"><?= $ic ?></span><h3><?= e(rm_topic_label($rel)) ?></h3><small><?= $d ?>/<?= count($r) ?> fertig</small></header>
+            <header><span aria-hidden="true"><?= gn_sym((string)$ic) ?></span><h3><?= gn_klar(e(rm_topic_label($rel))) ?></h3><small><?= $d ?>/<?= count($r) ?> fertig</small></header>
             <p><?= e($desc) ?></p>
             <ul><?php foreach ($r as [$it, $s, $k]): ?><li><span><?= $txt($it, $k) ?></span><?= $chip($s) ?></li><?php endforeach; ?></ul>
         </article>
@@ -1248,11 +1248,11 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
 </section>
 
 <section class="rm-pane" data-pane="ideas" hidden>
-    <h3 class="rm-sub">🗓 Für die Zukunft geplant</h3>
-    <div class="rm-list"><?php foreach ($planned as $p): ?><div>📌 <?= e($p) ?></div><?php endforeach; ?></div>
-    <h3 class="rm-sub">💡 Ideen-Pool</h3>
+    <h3 class="rm-sub">Für die Zukunft geplant</h3>
+    <div class="rm-list"><?php foreach ($planned as $p): ?><div><?= gn_ui('anheften') ?> <?= gn_klar(e($p)) ?></div><?php endforeach; ?></div>
+    <h3 class="rm-sub">Ideen-Pool</h3>
     <p class="rm-note">Ideen ohne festen Termin – Wünsche gern im <a href="feedback.php" style="color:var(--accent-cyan)">Rückmelde-Center</a> oder im Discord melden.</p>
-    <div class="rm-list"><?php foreach ($ideas as $p): ?><div><?= in_array($p, $ideas_done, true) ? '✅ <s>' . e($p) . '</s> <small>schon drin</small>' : '💡 ' . e($p) ?></div><?php endforeach; ?></div>
+    <div class="rm-list"><?php foreach ($ideas as $p): ?><div><?= in_array($p, $ideas_done, true) ? gn_ui('ok') . ' <s>' . gn_klar(e($p)) . '</s> <small>schon drin</small>' : gn_klar(e($p)) ?></div><?php endforeach; ?></div>
 </section>
 
 <section class="rm-pane" data-pane="rules" hidden>

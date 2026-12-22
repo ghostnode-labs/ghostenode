@@ -34,6 +34,15 @@ class AclTest(unittest.TestCase):
         self.assertIn(('gn_admin', core.P_MOD), allow)
         self.assertNotIn('gn_user', [x.group for x in a])   # nicht für alle Konten
 
+    def test_nobody_is_dragged_into_adult_rooms(self):
+        """murmur zieht jemanden auch ohne dessen „Betreten“ hinein, wenn die ziehende Person dort „Verschieben“ hat → in 18+-Räumen hat es niemand."""
+        a = core.channel_acl({'enter': ['gn_user', 'gn_admin'], 'moderate': ['gn_admin', 'gn_mod'], 'require': ['gn_v18']})
+        last = max(i for i, x in enumerate(a) if x.allow & core.P_MOVE)
+        self.assertTrue([x for x in a[last + 1:] if x.group == 'all' and x.deny == core.P_MOVE and x.apply_subs])
+        self.assertTrue([x for x in a if x.group == 'gn_mod' and x.allow & core.P_KICK])
+        for req in ([], ['gn_ev_5']):                 # überall sonst bleibt „Verschieben“
+            self.assertFalse([x for x in core.channel_acl({'moderate': ['gn_mod'], 'require': req})[1:] if x.group == 'all'])
+
     def test_channel_bad_input(self):
         a = core.channel_acl({'enter': ['gn_x', 'evil group', '@all', None], 'speak': 'gn_user', 'require': ['!gn_v18']})
         self.assertEqual(rules(a), [('all', 0, core.P_ALL, True), ('gn_x', core.P_SEE, 0, False)])
@@ -134,10 +143,11 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(sorted(kicked), [1, 2, 4])                  # gesperrt, Mitglied mit Mumble, Admin ohne 18+ im 18+-Kanal
 
     def test_listeners_stopped(self):
-        """Mithören gibt es für niemanden, vorhandene Mithörer werden abgemeldet."""
+        """murmur prüft Mithörer nie wieder und stellt sie beim Verbinden her → niemand darf mithören, vorhandene werden abgemeldet."""
         self.r.run(sample(), self.site)
         for cid in self.s.acl:
             self.assertFalse([a for a in self.s.acl[cid][0] if a.allow & core.P_LISTEN], cid)
+        self.c.restore({'1000042': ['gn_user'], '1000043': ['gn_user']})
         self.s.users = [user(1, 1000042), user(2, 1000043)]
         self.s.listening = {1: [2, 3], 2: [2]}
         self.assertEqual(self.r.sessions(), [2])                     # Gesperrte fliegen ohnehin
@@ -147,6 +157,23 @@ class ReconcileTest(unittest.TestCase):
             raise ValueError('Sitzung weg')
         self.s.stop_listening = gone
         self.assertEqual(self.r.sessions([user(1, 1000042), user(2, 1000043)]), [2])   # ein Fehler stoppt die Prüfung der übrigen nicht
+
+    def test_report_failure_does_not_skip_sessions(self):
+        self.s.users = [user(2, 1000043)]
+        self.site.report_map = lambda m: (_ for _ in ()).throw(OSError('weg'))
+        with self.assertRaises(OSError):
+            self.r.run(sample(), self.site)
+        self.assertEqual([x for x, _ in self.s.kicked], [2])
+
+    def test_event_groups_do_not_pile_up(self):
+        d = sample()
+        d['groups']['gn_ev_5'] = 'Event'
+        d['users'][0]['groups'] = ['gn_user', 'gn_ev_7']            # Kanal zu Event 7 kommt erst beim nächsten Abgleich
+        self.r.run(d, self.site)
+        self.assertTrue({'gn_ev_5', 'gn_ev_7'} <= set(self.s.acl[0][1]))
+        self.r.run(sample(), self.site)
+        self.assertFalse([g for g in self.s.acl[0][1] if g.startswith('gn_ev_')])
+        self.assertIn('gn_club_7', self.s.acl[0][1])
 
     def test_one_bad_channel_does_not_stop_the_rest(self):
         orig = self.s.add_channel

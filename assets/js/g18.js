@@ -20,12 +20,12 @@
             var menu = box.querySelector('.gn-lang-menu');
             if (!menu || menu.querySelector('[data-g18-tl]')) return;
             var b = document.createElement('button');
-            b.type = 'button'; b.setAttribute('role', 'menuitem'); b.setAttribute('data-g18-tl', 'sex'); b.textContent = '🔥 ' + tLabel;
+            b.type = 'button'; b.setAttribute('role', 'menuitem'); b.setAttribute('data-g18-tl', 'sex'); b.textContent = '' + tLabel;
             var shown = tOn && curLang() === 'de';
             if (shown) {
                 b.className = 'on';
                 var de = menu.querySelector('[data-l="de"]'); if (de) de.classList.remove('on');
-                var btn = box.querySelector('.gn-lang-btn'); if (btn) { btn.textContent = '🔥 DE'; btn.title = tLabel; }
+                var btn = box.querySelector('.gn-lang-btn'); if (btn) { btn.textContent = 'DE'; btn.title = tLabel; }
             }
             menu.appendChild(b);
         };
@@ -55,7 +55,7 @@
         b.addEventListener('click', function () {
             var t = document.getElementById(b.getAttribute('data-g18-copy')); if (!t) return;
             t.select();
-            var done = function () { b.textContent = '✔ Kopiert'; };
+            var done = function () { b.textContent = 'Kopiert'; };
             if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(done, function () { try { document.execCommand('copy'); done(); } catch (e) { /* leer */ } });
             else { try { document.execCommand('copy'); done(); } catch (e) { /* leer */ } }
         });

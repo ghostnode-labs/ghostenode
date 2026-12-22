@@ -4,12 +4,14 @@
  * Zentrale → „🔞 18++“ (NUR die Besitzerin – für alle anderen unsichtbar; die Aktionen lehnen zusätzlich ab und protokollieren) und
  * „📨 Team-Tickets“ (allgemeine Tickets: Besitzerin oder Recht feedback.manage). Logik: inc/modules/adultpp.php.
  * 🔞 18++: offene Anträge (annehmen = Vergabe mit Passwort + 2FA, Nachweis-Notiz, Ablauf; ablehnen mit optionaler Begründung),
- * aktive Stufen („18++ bis TT.MM.JJJJ“ – diese Anzeige gibt es nur hier), direkte Vergabe, Entziehen, ✎ Texte bearbeiten → JSON (mit
+ * aktive Stufen („18++ bis TT.MM.JJJJ“ – diese Anzeige gibt es nur hier), direkte Vergabe, Entziehen, Texte bearbeiten → JSON (mit
  * Vorschau) und der fertige Grok-Auftrag. Kein Inline-Skript: Rückfragen über form[data-confirm] (assets/js/roles.js).
  */
 require_once __DIR__ . '/../modules/adultpp.php';
 
 const PP_ADMIN_TABS = ['pp18' => ['🔞', '18++', 'admin.access']];
+require_once __DIR__ . '/../core/pageicons.php';
+gn_img_register('tab:pp18', 'z4');
 const TT_ADMIN_TABS = ['tickets' => ['📨', 'Team-Tickets', TT_PERM]];
 /** Aktionen → Recht für admin.php ($perm_for); dass es die Besitzerin ist bzw. das Ticket-Recht passt, prüft das Modul selbst */
 const PP_ADMIN_ACTIONS = ['pp_accept' => 'admin.access', 'pp_reject' => 'admin.access', 'pp_grant' => 'admin.access', 'pp_revoke' => 'admin.access', 'pp_texts' => 'admin.access', 'tt_decide' => TT_PERM];
@@ -67,30 +69,30 @@ const PP_CSS = '<style>.pp-grid .pp-row{display:flex;flex-wrap:wrap;gap:8px;alig
 function admin_pp_view(?array $me = null): void {
     $me = $me ?? current_user();
     echo PP_CSS . '<div class="grid2 pp-grid">';
-    if (!pp_is_owner($me)) { echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🔞 18++</span></div><p>' . e(PP_OWNER_ONLY) . '</p></div></div>'; return; }
-    if (nx_panic_on()) echo '<div class="panel sz-xl" role="alert"><div class="panel-title"><span>// ⛔ Not-Aus (Panik) ist an</span></div><p>18++ ist für alle außer dir gesperrt, neue Anträge sind zu und es wird nichts vergeben. Ablehnen und Entziehen gehen weiter.</p></div>';
+    if (!pp_is_owner($me)) { echo '<div class="panel sz-xl"><div class="panel-title"><span>// 18++</span></div><p>' . e(PP_OWNER_ONLY) . '</p></div></div>'; return; }
+    if (nx_panic_on()) echo '<div class="panel sz-xl" role="alert"><div class="panel-title"><span>// ' . gn_img('stopp', 22) . ' Not-Aus (Panik) ist an</span></div><p>18++ ist für alle außer dir gesperrt, neue Anträge sind zu und es wird nichts vergeben. Ablehnen und Entziehen gehen weiter.</p></div>';
     try { pp_cron(); } catch (Throwable $e) { /* Anzeige trotzdem */ }
 
     // ---- offene Anträge
     $open = tt_admin_list($me, 'pp', true);
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ⏳ Offene 18++-Anträge</span><span class="muted small">' . count($open) . '</span></div>';
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('countdown', 22) . ' Offene 18++-Anträge</span><span class="muted small">' . count($open) . '</span></div>';
     if (!$open) echo '<p class="muted">✓ Nichts offen.</p>';
     foreach ($open as $r) {
         $id = (int)$r['id']; $uid = (int)$r['user_id'];
         $v18 = pp_v18_label($uid);
         echo '<details class="pp-item"><summary>Antrag #' . $id . ' · ' . pp_h_user($uid) . ' · ' . e(date('d.m.Y H:i', (int)$r['created'])) . ' · ' . ($v18 !== '' ? e($v18) : '<span class="red">kein gültiges Verified 18+</span>')
-            . ((string)$r['status'] === 'wartet' ? ' · 🔐 wartet auf Geräte-Freigabe' : '') . '</summary>'
+            . ((string)$r['status'] === 'wartet' ? ' · wartet auf Geräte-Freigabe' : '') . '</summary>'
             . '<p class="pp-body">' . e((string)$r['body']) . '</p><p class="muted small">Regeln bestätigt (Fassung ' . (int)$r['rules_ok'] . ').</p>';
         if ((string)$r['status'] === 'offen')
-            echo pp_h_form('pp18', 'pp_accept', '<input type="hidden" name="id" value="' . $id . '">' . pp_h_grant_fields($me, 'ppa' . $id) . '<button class="btn btn-gold">✅ Annehmen = 18++ vergeben</button>', '18++ für dieses Konto vergeben?');
-        echo pp_h_form('pp18', 'pp_reject', '<input type="hidden" name="id" value="' . $id . '"><label for="ppr' . $id . '">Begründung (optional – die Person sieht sie hinter dem 18+-Tor)</label><textarea id="ppr' . $id . '" name="answer" maxlength="900"></textarea><button class="btn btn-danger">❌ Ablehnen</button>', 'Antrag ablehnen?')
+            echo pp_h_form('pp18', 'pp_accept', '<input type="hidden" name="id" value="' . $id . '">' . pp_h_grant_fields($me, 'ppa' . $id) . '<button class="btn btn-gold">Annehmen = 18++ vergeben</button>', '18++ für dieses Konto vergeben?');
+        echo pp_h_form('pp18', 'pp_reject', '<input type="hidden" name="id" value="' . $id . '"><label for="ppr' . $id . '">Begründung (optional – die Person sieht sie hinter dem 18+-Tor)</label><textarea id="ppr' . $id . '" name="answer" maxlength="900"></textarea><button class="btn btn-danger">Ablehnen</button>', 'Antrag ablehnen?')
             . '</details>';
     }
     echo '</div>';
 
     // ---- aktive 18++
     $act = pp_list_active();
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔞 Aktive 18++</span><span class="muted small">' . count($act) . '</span></div>';
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// Aktive 18++</span><span class="muted small">' . count($act) . '</span></div>';
     if (!$act) echo '<p class="muted">Niemand außer dir.</p>';
     else {
         echo '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Konto</th><th>Stufe</th><th>Verified 18+</th><th></th></tr></thead><tbody>';
@@ -114,14 +116,14 @@ function admin_pp_view(?array $me = null): void {
 
     // ---- zuletzt entschieden
     $done = tt_admin_list($me, 'pp', false, 20);
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// 🧾 Zuletzt entschieden</span></div>';
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('audit', 22) . ' Zuletzt entschieden</span></div>';
     if (!$done) echo '<p class="muted">Noch nichts.</p>';
     else { echo '<ul class="small">'; foreach ($done as $r) echo '<li>#' . (int)$r['id'] . ' · ' . pp_h_user((int)$r['user_id']) . ' · ' . e(TT_STATES[(string)$r['status']] ?? (string)$r['status']) . ' · ' . e(date('d.m.Y', (int)($r['decided_at'] ?: $r['updated']))) . '</li>'; echo '</ul>'; }
     echo '</div>';
 
     // ---- Texte
     $stored = pp_texts_stored();
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ✎ Texte der 18++-Antragsseite</span><span class="muted small">nur du · Deutsch + Englisch</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Schlüssel</th><th>Deutsch</th><th>Englisch</th></tr></thead><tbody>';
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('ghostpad', 22) . ' Texte der 18++-Antragsseite</span><span class="muted small">nur du · Deutsch + Englisch</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Schlüssel</th><th>Deutsch</th><th>Englisch</th></tr></thead><tbody>';
     foreach (PP_TEXT_KEYS as $k => $_) {
         $cell = fn(string $l) => isset($stored[$l][$k]) ? '<span class="pp-body">' . e(pp_text($k, $l, $stored)) . '</span>' : '<span class="pp-ph">' . e(pp_text($k, $l, $stored)) . '</span>';
         echo '<tr><td><code data-no-i18n>' . e($k) . '</code></td><td>' . $cell('de') . '</td><td>' . $cell('en') . '</td></tr>';
@@ -133,7 +135,7 @@ function admin_pp_view(?array $me = null): void {
         foreach (PP_TEXT_LANGS as $l) foreach ((array)($pv['p']['texts'][$l] ?? []) as $k => $v) echo '<tr><td><code data-no-i18n>' . e($l . '.' . $k) . '</code></td><td class="pp-body">' . e($v) . '</td></tr>';
         echo '</tbody></table></div>';
     }
-    echo '<details' . ($pv ? ' open' : '') . '><summary class="btn btn-sm">✎ Texte bearbeiten → JSON einfügen</summary>'
+    echo '<details' . ($pv ? ' open' : '') . '><summary class="btn btn-sm">' . gn_img('ghostpad', 22) . ' Texte bearbeiten → JSON einfügen</summary>'
         . pp_h_form('pp18', 'pp_texts', '<label for="pp-json">JSON {"de": {…}, "en": {…}} – nur bekannte Schlüssel, nur Text (HTML wird entfernt)</label><textarea id="pp-json" name="json" rows="10" maxlength="50000" spellcheck="false" data-no-i18n>' . e($pv['json'] ?? '') . '</textarea>'
             . '<div class="pp-row"><button class="btn btn-sm" name="do" value="preview">Prüfen &amp; Vorschau</button><button class="btn btn-sm btn-gold" name="do" value="save">Speichern</button></div>')
         . '</details>';
@@ -148,20 +150,20 @@ function admin_tt_view(?array $me = null): void {
     echo PP_CSS . '<div class="grid2 pp-grid">';
     if (!tt_can_manage($me, 'allgemein')) { echo '<div class="panel sz-xl"><p>Dafür fehlt das Recht.</p></div></div>'; return; }
     $open = tt_admin_list($me, 'allgemein', true);
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// 📨 Offene Tickets (Allgemein)</span><span class="muted small">' . count($open) . '</span></div>'
-        . '<p class="muted small">Speicher- und Gameserver-Anträge stehen unter „🎮 Anträge“.</p>';
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('antrag', 22) . ' Offene Tickets (Allgemein)</span><span class="muted small">' . count($open) . '</span></div>'
+        . '<p class="muted small">Speicher- und Gameserver-Anträge stehen unter „Anträge“.</p>';
     if (!$open) echo '<p class="muted">✓ Nichts offen.</p>';
     foreach ($open as $r) {
         $id = (int)$r['id'];
         echo '<details class="pp-item"><summary>#' . $id . ' · ' . e((string)$r['subject']) . ' · ' . pp_h_user((int)$r['user_id']) . ' · ' . e(date('d.m.Y H:i', (int)$r['created'])) . '</summary>'
             . '<p class="pp-body">' . e((string)$r['body']) . '</p>'
             . pp_h_form('tickets', 'tt_decide', '<input type="hidden" name="id" value="' . $id . '"><label for="tta' . $id . '">Antwort (sieht die Person)</label><textarea id="tta' . $id . '" name="answer" maxlength="900"></textarea>'
-                . '<div class="pp-row"><button class="btn btn-sm btn-gold" name="status" value="erledigt">✅ Erledigt</button><button class="btn btn-sm btn-danger" name="status" value="abgelehnt">❌ Ablehnen</button></div>')
+                . '<div class="pp-row"><button class="btn btn-sm btn-gold" name="status" value="erledigt">Erledigt</button><button class="btn btn-sm btn-danger" name="status" value="abgelehnt">Ablehnen</button></div>')
             . '</details>';
     }
     echo '</div>';
     $done = tt_admin_list($me, 'allgemein', false, 30);
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🧾 Zuletzt bearbeitet</span></div>';
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('audit', 22) . ' Zuletzt bearbeitet</span></div>';
     if (!$done) echo '<p class="muted">Noch nichts.</p>';
     else { echo '<ul class="small">'; foreach ($done as $r) echo '<li>#' . (int)$r['id'] . ' · ' . e((string)$r['subject']) . ' · ' . pp_h_user((int)$r['user_id']) . ' · ' . e(TT_STATES[(string)$r['status']] ?? (string)$r['status']) . '</li>'; echo '</ul>'; }
     echo '</div></div>';

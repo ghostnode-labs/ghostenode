@@ -453,7 +453,7 @@ function mv_lib_post(?array $me, array $in): string {
 /** Karten der Bibliothek (HTML-Text; alles ausgegeben über e()) */
 function mv_lib_view(?array $me, array $q): string {
     if (!mv_enabled()) return '<section class="cm-card sz-xl"><h2>Gerade ausgeschaltet</h2><p class="cm-empty">GhostMovie ist im Moment ausgeschaltet.</p></section>';
-    if (!$me) return '<section class="cm-card sz-xl"><div class="cm-eyebrow">Bibliothek</div><h1>📚 Bibliothek</h1><p class="cm-lead">Deine Merkliste, dein Fortschritt und dein privater Kalender-Feed gehören zu deinem GhostNode-Konto (GhostID).</p>'
+    if (!$me) return '<section class="cm-card sz-xl"><div class="cm-eyebrow">Bibliothek</div><h1>' . gn_img('m-bibliothek', 32) . ' Bibliothek</h1><p class="cm-lead">Deine Merkliste, dein Fortschritt und dein privater Kalender-Feed gehören zu deinem GhostNode-Konto (GhostID).</p>'
         . '<p><a class="btn" href="admin.php?next=ghostmovie.php%3Fv%3Dbibliothek">Anmelden</a></p><p class="cm-empty">Ohne Konto kannst du Titel weiter ansehen – nur das Merken braucht ein Konto. Deine Liste ist privat.</p></section>';
     $uid = (int)$me['id'];
     $prefs = mv_prefs($uid);
@@ -468,7 +468,7 @@ function mv_lib_view(?array $me, array $q): string {
 
     $counts = mv_wl_counts($uid);
     [$rows, $total] = mv_wl_list($uid, $s, $p);
-    $o .= '<section class="cm-card sz-xl"><div class="cm-eyebrow">Privat – nur für dich sichtbar</div><h1>📚 Bibliothek</h1><nav class="mv-pills" aria-label="Status">';
+    $o .= '<section class="cm-card sz-xl"><div class="cm-eyebrow">Privat – nur für dich sichtbar</div><h1>' . gn_img('m-bibliothek', 32) . ' Bibliothek</h1><nav class="mv-pills" aria-label="Status">';
     $tabs = ['' => 'Alle', 'fav' => '★ Favoriten'] + MV_LIB_STATUS;
     foreach ($tabs as $k => $l) $o .= '<a href="ghostmovie.php?v=bibliothek' . ($k !== '' ? '&amp;s=' . e($k) : '') . '"' . ($k === $s ? ' aria-current="page" class="active"' : '') . '>' . e($l) . ' <span class="mv-n">' . (int)($counts[$k] ?? 0) . '</span></a>';
     $o .= '</nav></section>';
@@ -479,7 +479,7 @@ function mv_lib_view(?array $me, array $q): string {
         $m = mv_lib_meta($mt, $id, $prefs['lang'], $net);
         $back = 'ghostmovie.php?v=bibliothek' . ($s !== '' ? '&s=' . $s : '') . ($p > 1 ? '&p=' . $p : '');
         $o .= '<section class="cm-card sz-m mv-item"><h2><a href="' . e(mv_lib_title_url($mt, $id)) . '">' . e($m['title']) . '</a>' . ($m['year'] !== '' ? ' <span class="mv-n">(' . e($m['year']) . ')</span>' : '') . '</h2>'
-            . '<p class="mv-muted">' . ($mt === 'tv' ? '📺 Serie' : '🎞️ Film') . ' · ' . e(MV_LIB_STATUS[$r['status']] ?? $r['status']) . ((int)$r['favorite'] ? ' · ★ Favorit' : '') . ((int)$r['rating'] > 0 ? ' · Bewertung ' . (int)$r['rating'] . '/10' : '') . (!$m['known'] ? ' · bei TMDB nicht (mehr) abrufbar' : '') . '</p>'
+            . '<p class="mv-muted">' . ($mt === 'tv' ? 'Serie' : 'Film') . ' · ' . e(MV_LIB_STATUS[$r['status']] ?? $r['status']) . ((int)$r['favorite'] ? ' · ★ Favorit' : '') . ((int)$r['rating'] > 0 ? ' · Bewertung ' . (int)$r['rating'] . '/10' : '') . (!$m['known'] ? ' · bei TMDB nicht (mehr) abrufbar' : '') . '</p>'
             . mv_lib_item_form($mt, $id, $r, $back)
             . ($mt === 'tv' ? '<p><a href="ghostmovie.php?v=bibliothek&amp;t=serie&amp;id=' . $id . '">Fortschritt je Folge →</a></p>' : '') . '</section>';
     }
@@ -502,7 +502,7 @@ function mv_lib_view(?array $me, array $q): string {
     $o .= '</select></label> <label>Meine Anbieter (TMDB-Nummern, Komma) <input name="providers" maxlength="200" value="' . e(implode(', ', $prefs['providers'])) . '"></label>'
         . '<button class="btn btn-sm" type="submit">Speichern</button></form><p class="mv-muted">Diese Angaben bleiben bei uns – sie gehen nie an TMDB.</p></section>';
     // private Feeds
-    $o .= '<section class="cm-card sz-xl" id="feed"><h2>📅 Privater Kalender-Feed</h2><p class="mv-muted">Release-Termine deiner Merkliste als Kalender-Abo (ICS) für Handy, Thunderbird oder GhostCloud. Die Adresse ist wie ein Passwort: nur du kennst sie, du kannst sie jederzeit widerrufen.</p>';
+    $o .= '<section class="cm-card sz-xl" id="feed"><h2>Privater Kalender-Feed</h2><p class="mv-muted">Release-Termine deiner Merkliste als Kalender-Abo (ICS) für Handy, Thunderbird oder GhostCloud. Die Adresse ist wie ein Passwort: nur du kennst sie, du kannst sie jederzeit widerrufen.</p>';
     $nt = $_SESSION['mv_newtoken'] ?? null; unset($_SESSION['mv_newtoken']);
     if (is_string($nt) && preg_match('/^[0-9a-f]{48}$/', $nt)) {
         $url = (function_exists('site_url') ? rtrim((string)site_url(), '/') : '') . '/ghostmovie.php?ics=' . $nt;
@@ -543,7 +543,7 @@ function mv_lib_progress_card(int $uid, int $id, string $lang, array $q): string
     foreach ($eps as [$en, $name]) {
         $is = !empty($seen[$sn . ':' . $en]);
         $o .= '<li><form method="POST" action="ghostmovie.php" class="mv-inline">' . gm_csrf_field() . '<input type="hidden" name="action" value="prog_set"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="season" value="' . $sn . '"><input type="hidden" name="episode" value="' . (int)$en . '">'
-            . '<input type="hidden" name="back" value="' . e($back) . '"><input type="hidden" name="seen" value="' . ($is ? '0' : '1') . '"><button class="btn btn-sm" type="submit" aria-pressed="' . ($is ? 'true' : 'false') . '">' . ($is ? '✔ gesehen' : '○ offen') . '</button></form> '
+            . '<input type="hidden" name="back" value="' . e($back) . '"><input type="hidden" name="seen" value="' . ($is ? '0' : '1') . '"><button class="btn btn-sm" type="submit" aria-pressed="' . ($is ? 'true' : 'false') . '">' . ($is ? 'gesehen' : '○ offen') . '</button></form> '
             . 'S' . $sn . 'E' . (int)$en . ($name !== '' ? ' – ' . e($name) : '')
             . ' <form method="POST" action="ghostmovie.php" class="mv-inline">' . gm_csrf_field() . '<input type="hidden" name="action" value="prog_upto"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="season" value="' . $sn . '"><input type="hidden" name="episode" value="' . (int)$en . '"><input type="hidden" name="back" value="' . e($back) . '"><button class="btn btn-sm" type="submit">bis hierher gesehen</button></form></li>';
     }

@@ -39,7 +39,7 @@
         if (!list) return;
         const off = cards().filter(c => c.hidden);
         list.innerHTML = off.length
-            ? '<span class="wg-tray-label">Ausgeblendet:</span>' + off.map(c => '<button type="button" class="wg-chip" data-wg-show="' + esc(c.dataset.uid) + '" title="Wieder einblenden">' + esc(c.dataset.icon) + ' ' + esc(c.dataset.name) + ' <b>＋</b></button>').join('')
+            ? '<span class="wg-tray-label">Ausgeblendet:</span>' + off.map(c => '<button type="button" class="wg-chip" data-wg-show="' + esc(c.dataset.uid) + '" title="Wieder einblenden">' + (c.dataset.img ? '<img class="gn-pi" src="' + esc(c.dataset.img) + '" width="18" height="18" alt="">' : esc(c.dataset.icon)) + ' ' + esc(c.dataset.name) + ' <b>＋</b></button>').join('')
             : '<span class="wg-tray-label">Keine ausgeblendeten Widgets.</span>';
     }
 
@@ -104,7 +104,7 @@
             if (!h) return;
             const el = h.closest('.wg');
             show(el, false); paintTray(); save();
-            toast('„' + el.dataset.name + '“ ausgeblendet – unter 🎛 Anpassen wieder einblenden.');
+            toast('„' + el.dataset.name + '“ ausgeblendet – unter Anpassen wieder einblenden.');
         });
         // Ziehen nur im Anpassen-Modus
         grid.addEventListener('dragstart', e => { const el = e.target.closest && e.target.closest('.wg'); if (!el || !document.body.classList.contains('customizing')) return; drag = el; el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
@@ -134,7 +134,7 @@
     const cmds = (IDX.cmd || []).slice();
     if (IDX.user && !IDX.wgEdit && grid) cmds.push({ i: '🎛', t: 'Widgets anpassen', s: 'Aktion', a: 'customize' });
     cmds.push({ i: '🔎', t: 'Websuche / lokale Suche fokussieren', s: 'Aktion', a: 'search' });
-    cards().forEach(c => cmds.push({ i: c.dataset.icon, t: 'Widget: ' + c.dataset.name, s: 'Zum Widget springen', a: 'wg:' + c.dataset.uid }));
+    cards().forEach(c => cmds.push({ i: c.dataset.icon, m: c.dataset.img, t: 'Widget: ' + c.dataset.name, s: 'Zum Widget springen', a: 'wg:' + c.dataset.uid }));
     let pal = null, sel = 0, hits = [];
     function norm(s) { return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
     function score(c, q) {
@@ -152,7 +152,7 @@
         hits = cmds.map(c => [score(c, q), c]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 12).map(x => x[1]);
         if (q.length >= 2) hits.push({ i: '🌐', t: 'Überall suchen: „' + q + '“', s: 'Globale Suche', h: 'search.php?q=' + encodeURIComponent(q) });
         sel = Math.min(sel, Math.max(0, hits.length - 1));
-        $('.cmd-list', pal).innerHTML = hits.map((c, i) => '<li role="option" data-i="' + i + '" class="' + (i === sel ? 'on' : '') + '" aria-selected="' + (i === sel) + '"><span class="cmd-ic">' + (c.w ? '<img src="assets/img/brand/wolf-64.png" width="20" height="20" alt="">' : esc(c.i)) + '</span><span class="cmd-t">' + esc(c.t) + '</span><small>' + esc(c.s) + '</small></li>').join('')
+        $('.cmd-list', pal).innerHTML = hits.map((c, i) => '<li role="option" data-i="' + i + '" class="' + (i === sel ? 'on' : '') + '" aria-selected="' + (i === sel) + '"><span class="cmd-ic">' + (c.w ? '<img src="assets/img/brand/wolf-64.png" width="20" height="20" alt="">' : c.m ? '<img class="gn-pi" src="' + esc(c.m) + '" width="20" height="20" alt="">' : gnSym(c.i)) + '</span><span class="cmd-t">' + esc(c.t) + '</span><small>' + esc(c.s) + '</small></li>').join('')
             || '<li class="cmd-none">Nichts gefunden.</li>';
     }
     function run(c) {

@@ -22,7 +22,7 @@ $body = legal_fill(legal_md(legal_impressum_text(), 2), $pv);
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Impressum · GhostNode</title>
 <meta name="description" content="Impressum von GhostNode Labs: Anbieter, Kontakt und Geltungsbereich für die Webseite, die Dienste und die Auftritte auf anderen Plattformen.">
-<?php echo emoji_favicon('⚖'); ?>
+<?php echo emoji_favicon('impressum'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .ds-wrap { padding-top: 20px; padding-bottom: 60px; }
@@ -62,7 +62,7 @@ $body = legal_fill(legal_md(legal_impressum_text(), 2), $pv);
 <body>
 <main class="wrapper ds-wrap" id="main">
     <div class="ds-eyebrow">GHOST NODE // RECHTLICHES</div>
-    <h1>⚖ Impressum</h1>
+    <h1>Impressum</h1>
     <p class="ds-lead" data-no-i18n>Anbieterkennzeichnung nach § 5 DDG und § 18 Abs. 2 MStV. Stand: <?php echo e(date('d.m.Y', $stand)); ?>. Siehe auch die <a href="datenschutz.php">Datenschutzerklärung</a>.</p>
     <?php if (!$complete): ?><p class="ds-todo" role="status">Angaben zum Anbieter werden ergänzt</p><?php endif; ?>
 

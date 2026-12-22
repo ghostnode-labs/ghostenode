@@ -20,7 +20,7 @@ return [
         $ic = ['info' => 'ℹ️', 'warn' => '⚠️', 'security' => '🚨'];
         $h = '<ul class="gx-list al">';
         foreach ($st->fetchAll() as $r) {
-            $h .= '<li class="gx-row lv-' . e($r['level']) . '"><span class="gx-ic">' . ($ic[$r['level']] ?? '•') . '</span><span class="gx-main"><b>' . e($r['action']) . '</b>'
+            $h .= '<li class="gx-row lv-' . e($r['level']) . '"><span class="gx-ic">' . (isset($ic[$r['level']]) ? gn_sym($ic[$r['level']]) : '•') . '</span><span class="gx-main"><b>' . e($r['action']) . '</b>'
                 . ($r['detail'] !== '' ? ' <span class="al-d">' . e(mb_strimwidth((string)$r['detail'], 0, 90, '…')) . '</span>' : '')
                 . '<small>' . e(date('d.m. H:i', (int)strtotime((string)$r['ts']))) . ' · ' . e($r['username'] !== '' ? $r['username'] : 'System') . '</small></span></li>';
         }

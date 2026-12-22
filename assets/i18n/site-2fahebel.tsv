@@ -8,7 +8,7 @@ Zwei-Faktor beim Anmelden Pflicht (Einrichtung wird erzwungen) – Änderungen n
 Anmelden ohne 2FA erlaubt – jede Änderung mit Rechten braucht eine 2FA-Bestätigung in dieser Anmeldung	Sign-in without 2FA allowed – every change that needs a permission requires a 2FA confirmation in this session	Connexion sans 2FA autorisée – chaque modification nécessitant un droit demande une confirmation 2FA dans cette session	2FA なしのサインインを許可 – 権限が必要な変更には、このセッションでの 2FA 確認が必要
 Keine 2FA-Pflicht durch diese Rolle (Rechte-Liste und fester Boden gelten trotzdem)	No 2FA requirement from this role (the permission list and the fixed floor still apply)	Aucune obligation 2FA par ce rôle (la liste des droits et le socle fixe s'appliquent quand même)	このロールによる 2FA 必須なし（権限リストと固定の下限は引き続き適用）
 Rechte, die immer 2FA brauchen	Permissions that always need 2FA	Droits qui exigent toujours la 2FA	常に 2FA が必要な権限
-🧱 Fester Boden – kein Hebel senkt ihn	🧱 Fixed floor – no lever lowers it	🧱 Socle fixe – aucun levier ne l'abaisse	🧱 固定の下限 – どのレバーでも下げられない
+Fester Boden – kein Hebel senkt ihn	Fixed floor – no lever lowers it	Socle fixe – aucun levier ne l'abaisse	固定の下限 – どのレバーでも下げられない
 Rechte-Liste speichern	Save permission list	Enregistrer la liste des droits	権限リストを保存
 (Standard)	(default)	(par défaut)	（既定）
 nur ansehen – stellt nur die Besitzerin	view only – only the owner can change it	lecture seule – seule la propriétaire peut le modifier	閲覧のみ – 変更できるのはオーナーだけ
@@ -27,7 +27,7 @@ Ohne zweiten Faktor angemeldet – Änderungen mit Rechten fragen 2FA ab.	Signed
 // 🔑 Stufe „Nur Passkey/Schlüssel“
 Nur Passkey/Schlüssel	Passkey/security key only	Clé d'accès/clé de sécurité uniquement	パスキー/セキュリティキーのみ
 Weiter zur Zentrale	Continue to the admin centre	Continuer vers le centre d'administration	管理センターへ進む
-🔑 Passkey einrichten	🔑 Set up a passkey	🔑 Configurer une clé d'accès	🔑 パスキーを設定
+Passkey einrichten	Set up a passkey	Configurer une clé d'accès	パスキーを設定
 „Nur Passkey“ einschalten	Turn on “passkey only”	Activer « clé d'accès uniquement »	「パスキーのみ」を有効にする
 „Nur Passkey“ ausschalten (Geräte-Freigabe)	Turn off “passkey only” (device approval)	Désactiver « clé d'accès uniquement » (approbation sur l'appareil)	「パスキーのみ」を無効にする（デバイス承認）
 Sitzung gesperrt	Session locked	Session verrouillée	セッションはロック中
