@@ -137,17 +137,18 @@ const net = require('net');
 const len = (b, o) => b[o] >> 7 ? [b.readUInt32BE(o) & 0x7fffffff, o + 4] : [b[o], o + 1];
 const rec = (type, data) => { const h = Buffer.alloc(8); h[0] = 1; h[1] = type; h.writeUInt16BE(1, 2); h.writeUInt16BE(data.length, 4); return Buffer.concat([h, data]); };
 net.createServer(c => {
-    let buf = Buffer.alloc(0), params = Buffer.alloc(0), done = false;
+    let buf = Buffer.alloc(0), params = Buffer.alloc(0), done = false, got = 0;
     c.on('data', d => {
         buf = Buffer.concat([buf, d]);
         while (buf.length >= 8 && buf.length >= 8 + buf.readUInt16BE(4) + buf[6]) {
             const type = buf[1], n = buf.readUInt16BE(4), body = buf.subarray(8, 8 + n);
             buf = buf.subarray(8 + n + buf[6]);
             if (type === 4) params = Buffer.concat([params, body]);
+            if (type === 5) got += n;
             if (type === 5 && n === 0 && !done) {
                 done = true; const p = {};
                 for (let o = 0; o < params.length;) { let k, v; [k, o] = len(params, o); [v, o] = len(params, o); p[params.toString('utf8', o, o + k)] = params.toString('utf8', o + k, o + k + v); o += k + v; }
-                const out = 'Content-Type: text/plain\r\n\r\n' + [p.SCRIPT_FILENAME, p.HTTPS, p.GN_GCHAT_HOST, p.QUERY_STRING].join(' ');
+                const out = 'Content-Type: text/plain\r\n\r\n' + [p.SCRIPT_FILENAME, p.HTTPS, p.GN_GCHAT_HOST, p.QUERY_STRING].join(' ') + (got ? ' body=' + got : '');
                 c.end(Buffer.concat([rec(6, Buffer.from(out)), rec(3, Buffer.alloc(8))]));
             }
         }
@@ -189,6 +190,9 @@ EOS
         has "$T/h" '^HTTP/1\.1 301' && has "$T/h" '^Location: https://dm\.example\.org/gchat\.php.?$' && ! grep -qiE '^(Set-Cookie|X-Boese)' "$T/h" && [ "$(grep -ci '^Location' "$T/h")" = 1 ]
         t $(( $? == 0 )) "nginx Port 80: keine eingeschleusten Kopfzeilen ($p)"
     done
+    head -c 2900000 /dev/zero | tr '\0' 'A' > "$T/big"
+    is "$(g -X POST -H 'Content-Type: application/json' -H 'Expect:' --data-binary "@$T/big" "$u/gchatapi.php?a=backup_put")" "200" "nginx: Sicherung nahe 2 MB (2,9 MB Anfrage) geht durch"
+    has "$T/b" ' body=2900000$'; t $(( $? == 0 )) "nginx: der Inhalt kommt vollständig bei PHP an"
     g "$u/gchat-einlass.php?t=TICKET123" >/dev/null; ! grep -rq 'TICKET123' "$T/ngx/logs"; t $(( $? == 0 )) "nginx: Ticket steht in keinem Protokoll"
     kill "$NG_PID" "$FC_PID" 2>/dev/null; wait "$NG_PID" "$FC_PID" 2>/dev/null; NG_PID=''; FC_PID=''
 else

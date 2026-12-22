@@ -153,6 +153,14 @@ try {
     t(api($ann, 'state', 'falsch')['_code'] === 403, 'falsches CSRF-Token → 403');
     $bob = []; login($bob, $U['bob']); enter($bob); $tokB = csrf($bob);
     t($tokB !== '' && $tokB !== $tok && api($bob, 'state', $tok)['_code'] === 403 && api($bob, 'state', $tokB)['me'] === $V['bob'], 'fremdes Konto: Token gilt nur für die eigene Sitzung');
+    // Sicherung nahe 2 MB durch die ganze Strecke: eigene Sitzung, CSRF, gchatapi.php, Datenbank und zurück
+    $bd = bin2hex(random_bytes(8)); $bin = 'GCB1' . chr(17) . chr(8) . chr(1) . chr(2) . chr(0) . random_bytes(16) . hex2bin($bd) . pack('J', time());
+    $blk = base64_encode($bin . random_bytes(GCC_BACKUP_MAX - strlen($bin) - 100));
+    $r = api($ann, 'backup_put', $tok, ['device' => $bd, 'base' => 0, 'data' => $blk]);
+    t(($r['ver'] ?? 0) === 1 && strlen($blk) > 2700000 && GCC_BODY_MAX['backup_put'] >= 3 * 1048576, 'Sicherung nahe 2 MB (' . strlen($blk) . ' Zeichen) wird nicht bei 1 MB abgeschnitten ' . json_encode($r));
+    $back = api($ann, 'backup_get', $tok, ['device' => $bd]);
+    t(($back['data'] ?? '') === $blk, '… und kommt Byte für Byte zurück');
+    api($ann, 'backup_del', $tok, ['device' => $bd]);
     $forged = ['dm.test' => [GCC_COOKIE => dr_b64u(random_bytes(32))]];
     t(api($forged, 'state', $tok)['_code'] === 401, 'erfundenes Cookie → 401');
     $main = []; login($main, $U['ann']); $r = req($main, 'dm.test', '/gchat.php'); t($r[0] === 200 && go($r) !== '' && !str_contains($r[2], 'csrf-token'), 'Cookie der Hauptseite zählt auf der Chat-Adresse nicht');
