@@ -53,7 +53,7 @@ function admin_member_links(?array $u, bool $tiles = false): array {
     $l = [['🪪', 'Mein Profil', 'me.php', 'Profil, Darstellung, Sichtbarkeit'], ['📬', 'Postfach', 'postfach.php', 'Mails von Panel, Mastodon und Co.']];
     if (function_exists('sitenav_target')) {
         if (($s = sitenav_target('@chat', 'chat.access', $u)) !== '') $l[] = ['💬', 'GhostChat', $s, 'Gruppenchats und Direktnachrichten (Matrix)'];
-        if (($s = sitenav_target('@social', 'social.access', $u)) !== '') $l[] = ['🐘', 'Sozial', $s, 'Unser Mastodon'];
+        if (($s = sitenav_target('@social', 'social.access', $u)) !== '') $l[] = [gn_wolf_img(20), 'Sozial', $s, 'Unser Mastodon'];
         if (($s = sitenav_target('@panel', 'panel.access', $u)) !== '') $l[] = ['🎮', 'Panel', $s, 'Gameserver verwalten'];
         if (($s = sitenav_target('@docs', 'docs.access', $u)) !== '') $l[] = ['📝', 'Dokumente', $s, 'Verschlüsselte Texte und Tabellen'];
         if (($s = sitenav_target('@pixel', 'pixelfed.access', $u)) !== '') $l[] = ['📸', 'Bilder', $s, 'Fotos teilen (Pixelfed)'];

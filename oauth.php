@@ -220,7 +220,7 @@ $owner = $req ? user_load((int)$req[0]['user_id']) : null;
     <p class="oa-err">⚠ <?= e($err) ?></p>
     <p class="oa-note">Wenn du von einer App hierher geschickt wurdest, melde den Fehler bitte dort. <a href="index.php">Zur Startseite</a></p>
 <?php elseif ($askAge): ?>
-    <h1>🐘 Mastodon</h1>
+    <h1><?= gn_wolf_img(36) ?> GhostSocials</h1>
     <p>Bevor du Mastodon nutzt, brauchen wir eine kurze Angabe:</p>
     <p><b>Bist du mindestens 18 Jahre alt?</b></p>
     <p class="oa-note">Das ist nur für Mastodon und ersetzt keine Altersprüfung (Verified 18+) – es schaltet nirgends 🔞-Inhalte frei.</p>
@@ -233,7 +233,7 @@ $owner = $req ? user_load((int)$req[0]['user_id']) : null;
     </form>
 <?php else: [$app, $scopes, $red] = $req; $host = parse_url($red, PHP_URL_HOST); $wantMail = in_array('email', $req[5]['s'] ?? [], true); ?>
     <h1>🔗 Anmelden mit GhostID</h1>
-    <p><span class="oa-app" data-no-i18n><?= e($app['name']) ?></span> möchte auf dein Konto <b data-no-i18n><?= e($u['display_name'] ?: $u['username']) ?></b> zugreifen.</p>
+    <p><?php $soc = in_array(oidc_service_of($app), ['mastodon', 'ghostsozials'], true); if ($soc) echo gn_wolf_img(28) . ' '; ?><span class="oa-app" data-no-i18n><?= e($soc ? (string)preg_replace('/^🐘\s*/u', '', (string)$app['name']) : $app['name']) ?></span> möchte auf dein Konto <b data-no-i18n><?= e($u['display_name'] ?: $u['username']) ?></b> zugreifen.</p>
     <ul class="oa-sc">
         <li>👤 Deinen Namen und deine Konto-Nummer sehen<small>immer dabei</small></li>
         <?php if ($wantMail): ?><li><?php if (in_array(oidc_service_of($app), array_merge(OIDC_INTERNAL_MAIL_APPS, ['mailcow']), true)): ?>📧 Deine Postfach-Adresse auf diesem Server<small>nie deine private E-Mail-Adresse</small><?php else: ?>📧 Deine E-Mail-Adresse<small><?= filter_var((string)($u['email'] ?? ''), FILTER_VALIDATE_EMAIL) ? 'für dein Konto in der App' : 'du hast keine hinterlegt – die App bekommt deine interne Postfach-Adresse auf diesem Server' ?></small><?php endif; ?></li><?php endif; ?>
