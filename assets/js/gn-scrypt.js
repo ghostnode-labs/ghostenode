@@ -1,17 +1,18 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /*
  * GhostCommunity E5-B3 – Schlüsselableitung aus dem Sicherungs-Passwort: scrypt (RFC 7914), eigene Umsetzung ohne fremde Bibliothek
- * (derselbe eigene Code wie im Ghost18-Tresor assets/js/g18-crypto.js, der unverändert bleibt). PBKDF2 mit einer Runde läuft über
+ * (der Rechenkern steht zeichengleich in einem zweiten eigenen Modul; der Test hält beide gleich). PBKDF2 mit einer Runde läuft über
  * WebCrypto-HMAC. Geprüft gegen die Testvektoren aus RFC 7914 und gegen Node crypto.scryptSync (tools/tests/gchat_store_test.js).
  *
  * Dieselbe Datei ist Modul (window.GnScrypt / require) UND Worker: new Worker(<diese Datei>, { name: 'gn-scrypt' }). So braucht der
  * Worker kein importScripts. Bei „require-trusted-types-for 'script'“ wird die Adresse über die Policy „gn-scrypt“ freigegeben.
  *
  *   scrypt(passBytes, saltBytes, N, r, p, länge, fortschritt?) → Uint8Array   (ohne Grenzen, im aufrufenden Faden)
- *   derive(passwort, salz, { logN, r, p }, { worker?, progress?, timeoutMs? }) → Uint8Array(32)
+ *   derive(passwort, salz, { logN, r, p }, { worker?, progress?, timeoutMs?, signal? }) → Uint8Array(32)
  *       Passwort wird NFKC-normalisiert, UTF-8. Nur logN 17…20, r 8, p 1…4 (sonst code 'params'): ein manipulierter Server darf keine
  *       schwachen Werte vorgeben. Im Browser rechnet ein Worker. code 'memory' = zu wenig Arbeitsspeicher, code 'worker' = Worker
- *       lässt sich nicht starten. Es gibt keinen schwächeren Ersatz.
+ *       lässt sich nicht starten. Es gibt keinen schwächeren Ersatz. signal (AbortSignal) beendet den Worker sofort: code 'aborted'.
+ *       Speicher: 128 · r · 2^logN Byte = 128 MB bei den eigenen Werten; 1 GB bei logN 20 aus einer fremden Sicherung.
  */
 (function (root, factory) {
     'use strict';
@@ -26,6 +27,7 @@
         params: 'Die Werte für die Schlüsselableitung sind ungültig oder zu schwach.',
         memory: 'Dieses Gerät hat nicht genug freien Arbeitsspeicher für die Schlüsselableitung. Schließe andere Tabs und versuche es noch einmal.',
         worker: 'Die Schlüsselableitung lässt sich in diesem Browser nicht starten.',
+        aborted: 'Abgebrochen.',
         crypto: 'Dieser Browser kann nicht sicher verschlüsseln (WebCrypto fehlt).',
     };
     function fail(code) { var e = new Error(TEXT[code]); e.name = 'GnScryptError'; e.code = code; return e; }
@@ -152,11 +154,12 @@
         }
         return policy.createScriptURL(url);
     }
-    function inWorker(url, job, progress, timeoutMs) {
+    function inWorker(url, job, progress, timeoutMs, signal) {
         return new Promise(function (resolve, reject) {
-            var w, timer = null;
+            var w, timer = null, stop = function () { done(fail('aborted')); };
             var done = function (err, value) {
                 if (timer) clearTimeout(timer);
+                if (signal) signal.removeEventListener('abort', stop);
                 try { w.terminate(); } catch (e) { /* schon beendet */ }
                 if (err) reject(err); else resolve(value);
             };
@@ -168,6 +171,7 @@
             };
             w.onerror = function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); done(fail('worker')); };
             w.onmessageerror = function () { done(fail('worker')); };
+            if (signal) signal.addEventListener('abort', stop);
             if (timeoutMs) timer = setTimeout(function () { done(fail('worker')); }, timeoutMs);
             try { w.postMessage(job, [job.pass.buffer]); } catch (e) { job.pass.fill(0); done(fail('worker')); }
         });
@@ -176,14 +180,16 @@
     async function derive(password, salt, params, opts) {
         var k = checkParams(params), o = opts || {};
         if (!(salt instanceof Uint8Array) || salt.length < 16) throw fail('params');
+        if (o.signal && o.signal.aborted) throw fail('aborted');
         var pass = passwordBytes(password);
         var useWorker = o.worker !== false && typeof Worker === 'function' && typeof document !== 'undefined';
         if (useWorker) {
             var url = typeof o.worker === 'string' ? new URL(o.worker, document.baseURI).href : SCRIPT_URL;
             if (!url) { pass.fill(0); throw fail('worker'); }
-            return inWorker(url, { pass: pass, salt: salt.slice(), N: Math.pow(2, k.logN), r: k.r, p: k.p, len: 32 }, o.progress, o.timeoutMs === undefined ? 180000 : o.timeoutMs);
+            return inWorker(url, { pass: pass, salt: salt.slice(), N: Math.pow(2, k.logN), r: k.r, p: k.p, len: 32 }, o.progress, o.timeoutMs === undefined ? 180000 : o.timeoutMs, o.signal);
         }
-        try { return await scrypt(pass, salt, Math.pow(2, k.logN), k.r, k.p, 32, o.progress); } finally { pass.fill(0); }
+        var step = function (x) { if (o.signal && o.signal.aborted) throw fail('aborted'); if (o.progress) o.progress(x); };
+        try { return await scrypt(pass, salt, Math.pow(2, k.logN), k.r, k.p, 32, step); } finally { pass.fill(0); }
     }
 
     // ---------------------------------------------------------------- Worker-Seite

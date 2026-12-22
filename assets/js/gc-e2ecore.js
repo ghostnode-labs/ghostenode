@@ -211,10 +211,11 @@
             return await subtle().verify({ name: 'Ed25519' }, k, sig, data);
         } catch (e) { return false; }
     }
-    /** nicht auslesbares Schlüsselpaar; WebKit bricht das Erzeugen selten ohne Grund mit OperationError ab → bis zu 4 Versuche */
-    async function newPair(name, usages) {
+    /** Schlüsselpaar, ohne Angabe nicht auslesbar. WebKit bricht das Erzeugen bei 1 von 256 mit OperationError ab (würde der private Schlüssel mit
+     *  0x00 beginnen) → bis zu 4 Versuche, danach der Fehler des Browsers */
+    async function newPair(name, usages, extractable) {
         for (let left = 3; ; left--) {
-            try { return await subtle().generateKey({ name }, false, usages); } catch (e) { if (!left || !e || e.name !== 'OperationError') throw e; }
+            try { return await subtle().generateKey({ name }, extractable === true, usages); } catch (e) { if (!left || !e || e.name !== 'OperationError') throw e; }
         }
     }
     /** neues Ed25519-Paar für eine Sender-Sitzung: privater Teil nicht auslesbar */
@@ -240,7 +241,7 @@
 
     return {
         TOO_OLD, UNCONFIRMED, UNPROTECTED, GcError, random, utf8, text, hex, unhex, b64, unb64, concat, join, cut, wellFormed, received,
-        sha256, sha256hex, hmac, hkdf, seal, open, verify, sign, newSigningKey, supported,
+        sha256, sha256hex, hmac, hkdf, seal, open, verify, sign, newPair, newSigningKey, supported, crashy,
         deliver, background, devMap, otherDevices, noteMembers, noteUnlisted, takeNews, NOPROOF, AGAIN, reportBody, sendUnverified,
     };
 }));

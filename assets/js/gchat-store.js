@@ -4,35 +4,53 @@
  * Eigene Umsetzung, ohne fremde Bibliothek. Vertrag: Kopf von gc-e2e-bridge.js. Vorher laden: gc-e2ecore.js.
  *
  * Aufbau: EINE Datenbank „gchat“ mit zwei Ablagen.
- *   ctl  'current' = { acct, gen } (angemeldetes Konto), 'acct:<hash>' = { sk, locked } – sk = AES-256-GCM, nicht auslesbar.
- *   rec  Schlüssel [acct, Ablage, id], Wert { v (Stempel), at, iv, ct, k: [CryptoKey …] } bzw. { v, key }.
- * Alles außer Schlüsselobjekten, Stempel, Zeit und den Suchschlüsseln (Kennungen) ist JSON unter sk mit zufälligem IV,
- * AAD „gcst1|<uid>|<Ablage>|<id>|<at>“. Jede Transaktion prüft in sich selbst, ob Konto und Sperr-Stand noch passen: nach Sperren,
- * Abmelden oder Kontowechsel (auch in einem anderen Tab) schreibt und liefert eine alte Instanz nichts mehr (code 'locked').
+ *   ctl  'current' = { acct, gen, at } (angemeldetes Konto, at = wann der Server die Kennung bestätigt hat),
+ *        'acct:<hash>' = { sk, hk, locked } – sk = AES-256-GCM, hk = HMAC-SHA-256, beide nicht auslesbar.
+ *   rec  Schlüssel [acct, Ablage, HMAC(Gruppe), HMAC(id)], Wert { v (Stempel), iv, ct, k: [CryptoKey …] } bzw. { v, key }.
+ * Offen lesbar sind nur Ablage-Namen, Anzahl und Länge. Kennungen, Namen, Zeiten und Inhalte sind JSON unter sk mit zufälligem IV,
+ * AAD „gcst1|<uid>|<Ablage>|<HMAC(Gruppe)>|<HMAC(id)>|<Stempel>“: ein Eintrag gilt nur an seinem Platz. Einen ÄLTEREN Stand desselben
+ * Eintrags erkennt der Browser nicht (Kopie des ganzen Profils) – dafür ist der Sendezähler beim Server da.
+ * Jede Transaktion prüft in sich selbst, ob Konto und Sperr-Stand noch passen: nach Sperren, Abmelden oder Kontowechsel (auch in einem
+ * anderen Tab) schreibt und liefert eine alte Instanz nichts mehr (code 'locked').
  * Schreibende Transaktionen laufen mit durability 'strict'; ein Versprechen ist erst bei „complete“ erfüllt.
+ * Grenze: Ein Skript, das auf dieser Herkunft läuft, kann alles lesen, was der Chat lesen kann (Verlauf, Ketten, Kanal-/Albumschlüssel),
+ * nur die nicht auslesbaren Schlüssel nicht mitnehmen. exportKv gibt ihm nichts, was get/list nicht auch gäben.
  *
  * ---------------------------------------------------------------- Schnittstelle
- *   GChatStore.open({ uid, unlock?, forceWrap? }) → store
+ *   GChatStore.open({ uid, unlock?, confirmedAt?, forceWrap? }) → store
  *       uid = die vom Server bestätigte eigene Kennung. Macht dieses Konto zum aktuellen (andere Instanzen anderer Konten werden 'locked').
- *       Nach lock() nur mit unlock: true. forceWrap: Schlüsselkasten-Ersatzmodus erzwingen (Tests).
+ *       confirmedAt = wann der Server das bestätigt hat (ms), ohne Angabe: Laden der Seite. Hat danach ein anderes Konto geöffnet, ist
+ *       diese Seite veraltet: 'locked' mit stale = true, auch mit unlock → Seite neu laden. Date.now() nur nach frischer Server-Antwort.
+ *       Nach lock() und signOut() nur mit unlock: true (Klick der Person bzw. frische Anmeldung, nie von selbst).
+ *       forceWrap: Schlüsselkasten-Ersatzmodus erzwingen (Tests).
  *   GChatStore.destroy() → ganze Datenbank aller Konten löschen (geteiltes Gerät) · GChatStore.wipe(uid) · GChatStore.persist()
  *
  *   store.tx(async t => …)  EINE Änderung: läuft unter der Konto-Sperre, liest frisch, schreibt am Ende ALLES in EINER Transaktion.
- *       t.get(ablage, id) · t.list(ablage, präfix?) → [{ id, at, value }] · t.put(ablage, id, wert, at?) · t.del(ablage, id)
+ *       t.get(ablage, id) · t.has(ablage, id) · t.list(ablage, präfix?) → [{ id, at, value }] · t.put(ablage, id, wert, at?) · t.del(ablage, id)
  *       t.bumpTrust() · t.nextSeq() → Sendezähler · t.outbox({ to, device, body, … }) → id · t.inbox({ type, from, device, data }) → id
  *       t.seen(hash) → bool · t.markSeen(hash) · t.message(conv, { id, at, … }) · t.delMessage(conv, msg)
+ *       ablage: [a-z]{1,20}. ids mit „Person|…“ beginnen lassen: Präfix „Person|“ liest dann nur diese Gruppe, andere Präfixe alles.
  *       Geänderte 'pin'-Einträge ändern „trust“ in derselben Transaktion von selbst: in 'pin' gehören nur Vertrauensdaten.
- *       In fn: kein Netz, kein store.tx (verklemmt), keine Module rufen. Wirft fn, wird nichts gespeichert.
+ *       Schlüssel aus store.keys nur in 'dev' und 'peer' und nur als { priv } ablegen (sonst gehen sie beim Umzug w → n verloren).
+ *       In fn: kein Netz, kein store.tx, keine Module rufen; nach 60 s wird abgebrochen. Wirft fn oder fehlt ein await: nichts gespeichert.
  *   store.get/list wie oben, einzeln ohne Sperre · store.history(conv, limit?) · store.trust() · store.nextSeq()
  *   store.isSetUp() · store.setup({ dev, pins?, kv? }) (leert das Konto, neues Gerät) · store.instance() → Instanz-Kennung
  *   store.exportKv() → { rc_read:…, al_… } · store.importBackup({ kv, pins }) (nur neue Namen) → { kv, pins } Anzahl
+ *   store.dropDamaged(ablage) → Anzahl   nicht mehr lesbare Einträge entfernen (nur auf Wunsch der Person)
  *   store.module = { get, put, del, getKey, putKey, delKey }   → GnE2E.store
  *   store.keys = { mode 'n'|'w', gen(), dh(priv, pub), adopt(auslesbarer Schlüssel), restore({ data, iv, aad, key }) } → opts.keys des Protokollkerns
- *   store.flush(async eintrag => …) → { sent, pending, failed }   Ausgang senden (gleicher Chiffretext bei Wiederholung)
- *       send wirft e.retry = true → bleibt; sonst endgültig: Eintrag bleibt mit „failed“ liegen, bis store.outboxDrop(id).
+ *       adopt/restore: nur Schlüssel aus GChatProto.newBackupPair (WebKit lädt private Schlüssel mit 0x00 am Anfang nicht; dort ausgeschlossen).
+ *   store.flush(async (eintrag, signal) => …) → { sent, pending, failed }   Ausgang senden (gleicher Chiffretext bei Wiederholung)
+ *       e.retry = true, Netzfehler von fetch, Abbruch oder 60 s ohne Ergebnis (signal bricht ab) → bleibt; nach 3 in Folge Schluss.
+ *       Sonst endgültig: Eintrag bleibt mit „failed“ liegen, bis store.outboxDrop(id).
+ *       Sendezähler (seq) ERST HIER mit store.nextSeq() ziehen, bei jeder Wiederholung neu – nie beim Vormerken: sonst käme eine
+ *       wiederholte ältere Nummer nach einer neueren an und der Server meldete fälschlich „rueckgespult“.
  *   store.on(typ, fn) · store.setGate(async (from, device) => 'ok'|'hold'|'drop') · store.deliver()   Eingang zustellen
- *       Ohne Tor wird nichts zugestellt. Aus einem Handler nie auf deliver() warten.
+ *       Ohne Tor wird nichts zugestellt. Von selbst nur nach neuem Eingang, on() und setGate(): bei jedem Abruf deliver() rufen, sonst bleibt
+ *       liegen, was einmal scheiterte. Tor/Handler länger als 60 s = gescheitert (kommt noch einmal, also doppelte Zustellung vertragen).
+ *       Aus einem Handler nie auf deliver() warten.
  *   store.onLock(fn(was)) · store.lock() · store.signOut() · store.wipe() · store.close()
+ *       was = 'setup': das Konto ist noch offen, diese Instanz aber überholt → neu öffnen (ohne unlock).
  *
  * Fehler: GcError mit code 'locked' | 'quota' | 'storage' | 'damaged' | 'conflict' | 'keys' | 'unsupported' | 'args'; alle außer
  * 'args' haben retry = true (nie ist die Nachricht schuld – der Protokollkern darf sie deshalb nicht verwerfen).
@@ -46,7 +64,10 @@
     'use strict';
 
     const DB = 'gchat', DB_VERSION = 1, CHANNEL = 'gchat', OPEN_TIMEOUT_MS = 15000;
-    const INBOX_MS = 30 * 86400000, SEEN_MS = 40 * 86400000, HANDLER_TIMEOUT_MS = 60000, HISTORY_MAX = 500;
+    const DAY_MS = 86400000, INBOX_MS = 30 * DAY_MS, SEEN_MS = 40 * DAY_MS, HISTORY_MAX = 500, HISTORY_SLACK = 50, NET_STOP = 3;
+    /** Zeitgrenze für alles, was unter einer Sperre auf fremden Code wartet: fn von tx, Senden, Tor, Handler */
+    const WAIT_MS = 60000;
+    const LOADED = Date.now();   // Seite geladen = die Kennung war spätestens jetzt vom Server bestätigt (bfcache: bleibt alt, das ist gewollt)
     const KV_BACKUP = /^(rc_read:|al_)/;
 
     const TEXT = {
@@ -68,20 +89,22 @@
     }
 
     const subtle = () => root.crypto.subtle;
-    /** WebKit bricht das Erzeugen selten ohne Grund mit OperationError ab → bis zu 4 Versuche */
-    async function xPair(extractable) {
-        for (let left = 3; ; left--) {
-            try { return await subtle().generateKey({ name: 'X25519' }, extractable, ['deriveBits']); }
-            catch (e) { if (!left || !e || e.name !== 'OperationError') throw e; }
-        }
-    }
+    const xPair = extractable => C.newPair('X25519', ['deriveBits'], extractable);
     const stampNew = () => C.hex(C.random(8));
     const pad = (n, w) => String(n).padStart(w, '0');
     const isKey = v => !!v && typeof v === 'object' && Object.prototype.toString.call(v) === '[object CryptoKey]';
     const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-    const rec = (acct, space, id) => [acct, space, id];
-    const range = (acct, space, prefix) => root.IDBKeyRange.bound([acct, space, prefix || ''], [acct, space, (prefix || '') + '\uffff']);
-    const acctRange = acct => root.IDBKeyRange.bound([acct], [acct, []]);
+    /** alle Schlüssel, die mit diesen Teilen beginnen (Felder kommen in IndexedDB nach allen Texten) */
+    const under = parts => root.IDBKeyRange.bound(parts, parts.concat([[]]));
+    /** Netzfehler von fetch (TypeError) und Abbrüche (DOMException) sind nie endgültig, auch wenn sie nicht gekennzeichnet sind */
+    const passing = e => !!e && (e.retry === true || e.net === true || e.name === 'TypeError' || (typeof root.DOMException === 'function' && e instanceof root.DOMException));
+    function timed(p, onLate) {
+        return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => { const e = fail('storage'); e.late = true; reject(e); if (onLate) onLate(); }, WAIT_MS);
+            p.then(v => { clearTimeout(timer); resolve(v); }, e => { clearTimeout(timer); reject(e); });
+        });
+    }
+    const call = fn => Promise.resolve().then(fn);
 
     // ---------------------------------------------------------------- Werte ↔ JSON + Schlüsselobjekte
     function pack(value, stamp) {
@@ -134,6 +157,7 @@
             if (closed) throw fail('locked');
             if (db) return db;
             pending = pending || openDb().then(d => {
+                if (closed) { d.close(); throw fail('locked'); }
                 d.onversionchange = () => { d.close(); if (db === d) db = null; };   // Löschen der Datenbank nie blockieren
                 d.onclose = () => { if (db === d) db = null; };
                 db = d; return d;
@@ -184,7 +208,7 @@
     // ---------------------------------------------------------------- Löschen
     function wipeIn(tx, acct) {
         const ctl = tx.objectStore('ctl');
-        tx.objectStore('rec').delete(acctRange(acct));
+        tx.objectStore('rec').delete(under([acct]));
         ctl.delete('acct:' + acct);
         const q = ctl.get('current');
         // nur löschen, nie schreiben: Löschen muss auch bei vollem Speicher gehen (ohne „current“ sind alle Instanzen gesperrt)
@@ -226,23 +250,33 @@
         const uid = String(o.uid || '').toLowerCase(), acct = await accountId(uid);
         const conn = connection(), lock = locker(root.navigator.locks);
         const channel = newChannel();
+        const confirmed = Math.min(Date.now(), Number.isFinite(o.confirmedAt) ? o.confirmedAt : LOADED);
         try {
             const candidate = await subtle().generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+            const names = await subtle().generateKey({ name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign']);
             const session = await conn.run(['ctl'], 'readwrite', (tx, result, abort, cb) => {
                 const ctl = tx.objectStore('ctl');
                 ctl.get('acct:' + acct).onsuccess = cb(found => {
-                    const a = found || { sk: candidate, locked: false };
+                    const a = found || { sk: candidate, hk: names, locked: false };
                     if (a.locked && o.unlock !== true) return abort(fail('locked'));
-                    if (!isKey(a.sk)) return abort(fail('damaged'));
+                    if (!isKey(a.sk) || !isKey(a.hk)) return abort(fail('damaged'));
                     ctl.get('current').onsuccess = cb(cur => {
-                        const gen = cur && cur.acct === acct ? cur.gen : stampNew();
-                        if (!cur || cur.acct !== acct) { ctl.put({ acct, gen }, 'current'); announce(channel, { acct, what: 'switch' }); }
-                        if (!found || a.locked) ctl.put({ sk: a.sk, locked: false }, 'acct:' + acct);
-                        result({ sk: a.sk, gen });
+                        const same = !!cur && cur.acct === acct, at = (cur && cur.at) || 0;
+                        // Diese Seite ist älter als der Kontowechsel: sie holt ihr Konto nicht zurück (auch nicht mit unlock), nur neu geladen
+                        if (!same && at > confirmed && at <= Date.now()) { const e = fail('locked'); e.stale = true; return abort(e); }
+                        const gen = same ? cur.gen : stampNew();
+                        if (!same) { ctl.put({ acct, gen, at: confirmed }, 'current'); announce(channel, { acct, what: 'switch' }); }
+                        if (!found || a.locked) ctl.put({ sk: a.sk, hk: a.hk, locked: false }, 'acct:' + acct);
+                        result({ sk: a.sk, hk: a.hk, gen, later: same && (confirmed > at || at > Date.now()) });
                     });
                 });
             });
-            const store = create({ uid, acct, sk: session.sk, gen: session.gen, conn, lock, channel });
+            // jüngere Bestätigung merken; klappt das bei vollem Speicher nicht, geht das Öffnen trotzdem
+            if (session.later) await conn.run(['ctl'], 'readwrite', (tx, result, abort, cb) => {
+                const ctl = tx.objectStore('ctl');
+                ctl.get('current').onsuccess = cb(cur => { if (cur && cur.acct === acct && cur.gen === session.gen) ctl.put(Object.assign({}, cur, { at: confirmed }), 'current'); });
+            }).catch(e => { if (e.code !== 'quota') throw e; });
+            const store = create({ uid, acct, sk: session.sk, hk: session.hk, gen: session.gen, conn, lock, channel });
             await store._init(o.forceWrap === true);
             return store;
         } catch (e) {
@@ -252,7 +286,7 @@
     }
 
     function create(env) {
-        const { uid, acct, sk, conn, lock, channel } = env;
+        const { uid, acct, sk, hk, conn, lock, channel } = env;
         let gen = env.gen, dead = false, mode = 'n', kek = null;
         const handlers = Object.create(null), lockListeners = [];
         let gate = null, delivering = null, again = false;
@@ -265,121 +299,151 @@
             ctl.get('current').onsuccess = cb(v => { cur = v; });
             ctl.get('acct:' + acct).onsuccess = cb(a => {
                 if (dead || !cur || cur.acct !== acct || cur.gen !== gen || !a || a.locked) return abort(fail('locked'));
-                then();
+                then(ctl, cur);
             });
         }
         const txRun = (mode2, body) => {
             if (dead) return Promise.reject(fail('locked'));
-            return conn.run(['ctl', 'rec'], mode2, (tx, result, abort, cb) => guarded(tx, abort, cb, () => body(tx.objectStore('rec'), result, abort, cb)));
+            return conn.run(['ctl', 'rec'], mode2, (tx, result, abort, cb) => guarded(tx, abort, cb, (ctl, cur) => body(tx.objectStore('rec'), result, abort, cb, ctl, cur)));
         };
         const alive = () => txRun('readonly', () => {});
+        /** alle anderen offenen Instanzen dieses Kontos ungültig machen (sie müssen neu öffnen) */
+        const renew = next => (ctl, cur) => { ctl.put({ acct, gen: next, at: cur.at || 0 }, 'current'); };
+
+        // ------------------------------------------------------------ Suchschlüssel
+        /** Kennungen, Namen und Zeiten stehen nie offen in der Datenbank: [acct, Ablage, HMAC(Gruppe), HMAC(id)]. Gruppe = Teil der id bis zum
+         *  ersten „|“ (Person, Unterhaltung); bei 'kv': darf in die Sicherung oder nicht. Nur ganze Gruppen lassen sich gezielt lesen. */
+        const groupOf = (space, id) => (space === 'kv' ? (KV_BACKUP.test(id) ? 'b' : '') : id.slice(0, id.indexOf('|') + 1));
+        const tag = async text => C.hex(new Uint8Array(await subtle().sign('HMAC', hk, C.utf8(text))).subarray(0, 16));
+        const groupTag = (space, group) => tag('g|' + space + '|' + group);
+        async function keyOf(space, id) {
+            if (typeof space !== 'string' || !/^[a-z]{1,20}$/.test(space) || typeof id !== 'string') throw fail('args');
+            const [g, i] = await Promise.all([groupTag(space, groupOf(space, id)), tag('i|' + space + '|' + id)]);
+            return [acct, space, g, i];
+        }
+        const readKey = key => txRun('readonly', (s, result, abort, cb) => { s.get(key).onsuccess = cb(v => result(v)); });
+        const deleteKey = key => txRun('readwrite', s => { s.delete(key); });
 
         // ------------------------------------------------------------ Verschlüsseln
-        const aad = (space, id, at) => C.utf8('gcst1|' + uid + '|' + space + '|' + id + '|' + at);
+        const aad = (key, v) => C.utf8(['gcst1', uid, key[1], key[2], key[3], v].join('|'));
+        /** → { key, value } fertig zum Ablegen; Name und Zeit liegen mit im Chiffretext */
         async function seal(space, id, value, at) {
-            const v = stampNew(), p = pack(value, v), iv = C.random(12);
-            const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: aad(space, id, at), tagLength: 128 }, sk, C.utf8(p.json)));
-            return { v, at, iv, ct, k: p.keys };
+            const key = await keyOf(space, id), v = stampNew(), p = pack({ i: id, a: at, d: value }, v), iv = C.random(12);
+            const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: aad(key, v), tagLength: 128 }, sk, C.utf8(p.json)));
+            return { key, value: { v, iv, ct, k: p.keys } };
         }
-        async function unseal(space, id, r) {
+        /** → { id, at, value } */
+        async function unseal(key, r) {
             try {
-                const plain = await subtle().decrypt({ name: 'AES-GCM', iv: r.iv, additionalData: aad(space, id, r.at), tagLength: 128 }, sk, r.ct);
-                return unpack(C.text(new Uint8Array(plain)), r.k, r.v);
+                const plain = await subtle().decrypt({ name: 'AES-GCM', iv: r.iv, additionalData: aad(key, r.v), tagLength: 128 }, sk, r.ct);
+                const o = unpack(C.text(new Uint8Array(plain)), r.k, r.v);
+                return { id: o.i, at: o.a, value: o.d };
             } catch (e) { throw fail('damaged'); }
         }
-        const readRaw = (space, id) => txRun('readonly', (s, result, abort, cb) => { s.get(rec(acct, space, id)).onsuccess = cb(v => result(v)); });
         async function get(space, id) {
-            const r = await readRaw(space, id);
-            return r === undefined ? null : unseal(space, id, r);
+            const key = await keyOf(space, id), r = await readKey(key);
+            return r === undefined ? null : (await unseal(key, r)).value;
         }
-        const listRaw = (space, prefix) => txRun('readonly', (s, result, abort, cb) => {
-            let keys;
-            s.getAllKeys(range(acct, space, prefix)).onsuccess = cb(v => { keys = v; });
-            s.getAll(range(acct, space, prefix)).onsuccess = cb(v => result(v.map((r, i) => ({ id: keys[i][2], r }))));
-        });
-        /** → [{ id, at, value }]; nicht lesbare Einträge stehen in .damaged ([{ id, at }]) und werden nie stillschweigend gelöscht */
-        async function list(space, prefix) {
+        /** ungelesene Zeilen [{ key, r }]; Anfang mit „|“ → nur diese Gruppe, sonst die ganze Ablage */
+        async function listRaw(space, prefix) {
+            const p = prefix || '', bar = space === 'kv' ? -1 : p.indexOf('|');
+            const at = under(bar < 0 ? [acct, space] : [acct, space, await groupTag(space, p.slice(0, bar + 1))]);
+            return txRun('readonly', (s, result, abort, cb) => {
+                let keys;
+                s.getAllKeys(at).onsuccess = cb(v => { keys = v; });
+                s.getAll(at).onsuccess = cb(v => result(v.map((r, i) => ({ key: keys[i], r }))));
+            });
+        }
+        const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+        async function decode(rows, prefix) {
             const out = [], damaged = [];
-            for (const { id, r } of await listRaw(space, prefix)) {
-                try { out.push({ id, at: r.at, value: await unseal(space, id, r) }); }
-                catch (e) { damaged.push({ id, at: r.at }); }
-            }
+            await Promise.all(rows.map(async ({ key, r }) => {
+                try { const x = await unseal(key, r); if (x.id.startsWith(prefix || '')) out.push(x); } catch (e) { damaged.push({ key }); }
+            }));
+            out.sort(byId);
             out.damaged = damaged;
             return out;
         }
+        /** → [{ id, at, value }] nach id; nicht lesbare Einträge stehen in .damaged (ohne Namen) und werden nie stillschweigend gelöscht */
+        const list = async (space, prefix) => decode(await listRaw(space, prefix), prefix);
 
         // ------------------------------------------------------------ die eine Änderung
         /** Schreibt ohne die Konto-Sperre zu nehmen; der Aufrufer hält sie (tx) oder braucht sie nicht (ein einzelner Wert) */
-        async function commit(writes, reads) {
-            const sealed = [];
-            for (const w of writes.values()) {
-                sealed.push({ key: rec(acct, w.space, w.id), value: w.del ? undefined : await seal(w.space, w.id, w.value, w.at) });
-            }
-            await txRun('readwrite', (s, result, abort, cb) => {
+        async function commit(writes, reads, more) {
+            const sealed = await Promise.all([...writes.values()].map(async w => (w.del ? { key: await keyOf(w.space, w.id) } : seal(w.space, w.id, w.value, w.at))));
+            await txRun('readwrite', (s, result, abort, cb, ctl, cur) => {
                 const checks = [...reads.values()];
-                const apply = () => { for (const w of sealed) if (w.value === undefined) s.delete(w.key); else s.put(w.value, w.key); };
+                const apply = () => {
+                    for (const w of sealed) if (w.value === undefined) s.delete(w.key); else s.put(w.value, w.key);
+                    if (more) more(ctl, cur);
+                };
                 let left = checks.length;
                 if (!left) return apply();
                 for (const c of checks) {
-                    s.get(rec(acct, c.space, c.id)).onsuccess = cb(cur => {
-                        if ((cur ? cur.v : null) !== c.v) return abort(fail('conflict'));
+                    s.get(c.key).onsuccess = cb(now => {
+                        if ((now ? now.v : null) !== c.v) return abort(fail('conflict'));
                         if (!--left) apply();
                     });
                 }
             });
         }
 
-        async function change(fn) {
+        async function change(fn, more) {
             await alive();
             const reads = new Map(), writes = new Map();
-            let bump = false, counters = null, open2 = true;
+            let bump = false, counters = null, open2 = true, pending = 0;
             const k = (space, id) => space + '\u0000' + id;
             const use = () => { if (!open2) throw fail('args'); };
             /** Stempel merken (für die Prüfung beim Schreiben) */
-            const note = (space, id, r) => { if (!reads.has(k(space, id))) reads.set(k(space, id), { space, id, v: r ? r.v : null }); };
+            const note = (key, r) => { const n = key.join('|'); if (!reads.has(n)) reads.set(n, { key, v: r ? r.v : null }); };
+            const raw = async (space, id) => { const key = await keyOf(space, id), r = await readKey(key); note(key, r); return { key, r }; };
             const t = {
                 async get(space, id) {
                     use();
                     const w = writes.get(k(space, id));
                     if (w) return w.del ? null : clone(w.value);
-                    const r = await readRaw(space, id);
-                    note(space, id, r);
-                    return r === undefined ? null : unseal(space, id, r);
+                    const { key, r } = await raw(space, id);
+                    return r === undefined ? null : (await unseal(key, r)).value;
                 },
                 async list(space, prefix) {
                     use();
-                    const found = new Map();
-                    const damaged = [];
-                    for (const { id, r } of await listRaw(space, prefix)) {
-                        note(space, id, r);
-                        try { found.set(id, { id, at: r.at, value: await unseal(space, id, r) }); }
-                        catch (e) { damaged.push({ id, at: r.at }); }
-                    }
+                    const rows = await listRaw(space, prefix);
+                    for (const { key, r } of rows) note(key, r);
+                    const items = await decode(rows, prefix), found = new Map(items.map(x => [x.id, x]));
                     for (const w of writes.values()) {
                         if (w.space !== space || !w.id.startsWith(prefix || '')) continue;
                         if (w.del) found.delete(w.id); else found.set(w.id, { id: w.id, at: w.at, value: clone(w.value) });
                     }
-                    const out = [...found.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
-                    out.damaged = damaged;
+                    const out = [...found.values()].sort(byId);
+                    out.damaged = items.damaged;
                     return out;
+                },
+                /** gibt es den Eintrag (auch einen beschädigten)? */
+                async has(space, id) {
+                    use();
+                    const w = writes.get(k(space, id));
+                    return w ? !w.del : (await raw(space, id)).r !== undefined;
                 },
                 put(space, id, value, at) {
                     use();
                     if (typeof space !== 'string' || typeof id !== 'string' || value === undefined) throw fail('args');
-                    pack(value, '0');   // Fehler gleich an der Stelle melden
+                    // clone meldet Ungültiges gleich an der Stelle
                     writes.set(k(space, id), { space, id, value: clone(value), at: at === undefined ? Date.now() : at });
                 },
                 del(space, id) { use(); writes.set(k(space, id), { space, id, del: true }); },
                 bumpTrust() { use(); bump = true; },
-                async nextSeq() { return (await t._count('seq')); },
+                nextSeq: () => t._count('seq'),
                 async _count(name) {
-                    counters = counters || (await t.get('meta', 'counters')) || {};
-                    counters[name] = (counters[name] || 0) + 1;
-                    t.put('meta', 'counters', counters);
-                    return counters[name];
+                    // EIN Stand für alle, auch bei Promise.all: sonst bekämen zwei Einträge dieselbe Nummer und einer ginge verloren
+                    counters = counters || t.get('meta', 'counters').then(v => v || {});
+                    const c = await counters;
+                    use();
+                    c[name] = (c[name] || 0) + 1;
+                    t.put('meta', 'counters', c);
+                    return c[name];
                 },
                 async outbox(entry) {
-                    if (!entry || typeof entry.to !== 'string' || typeof entry.body !== 'string') throw fail('args');
+                    if (!entry || typeof entry.to !== 'string' || typeof entry.device !== 'string' || typeof entry.body !== 'string') throw fail('args');
                     const id = pad(await t._count('out'), 16);
                     t.put('outbox', id, entry);
                     return id;
@@ -390,37 +454,40 @@
                     t.put('inbox', id, entry);
                     return id;
                 },
-                async seen(hash) {
-                    use();
-                    if (writes.has(k('seen', hash))) return true;
-                    const r = await readRaw('seen', hash);
-                    note('seen', hash, r);
-                    return r !== undefined;
-                },
+                seen: hash => t.has('seen', hash),
                 markSeen(hash) { t.put('seen', hash, 1); },
                 message(conv, msg) { t.put('msg', msgId(conv, msg), msg, msg.at); },
                 delMessage(conv, msg) { t.del('msg', msgId(conv, msg)); },
             };
+            // Vergessenes await: der Sitzungsstand wäre gespeichert, die Nachricht nicht → dann lieber nichts speichern
+            for (const n of ['get', 'list', 'has', '_count', 'outbox', 'inbox']) {
+                const f = t[n];
+                t[n] = (...a) => { pending++; return f(...a).finally(() => { pending--; }); };
+            }
             let result;
-            try { result = await fn(t); } finally { open2 = false; }
+            try {
+                result = await timed(call(() => fn(t)));   // hängt fn (Netz, store.tx in tx), wird die Sperre frei und nichts gespeichert
+                if (pending) throw fail('args');
+            } finally { open2 = false; }
 
             // Änderungen an den Vertrauensdaten → „trust“ in derselben Transaktion
             for (const w of writes.values()) {
                 if (bump || w.space !== 'pin') continue;
-                const r = await readRaw('pin', w.id);
-                note('pin', w.id, r);
-                const before = r === undefined ? null : await unseal('pin', w.id, r).catch(() => undefined);
+                const { key, r } = await raw('pin', w.id);
+                const before = r === undefined ? null : await unseal(key, r).then(x => x.value, () => undefined);
                 if (before === undefined || JSON.stringify(before) !== JSON.stringify(w.del ? null : w.value)) bump = true;
             }
             if (bump) writes.set(k('meta', 'trust'), { space: 'meta', id: 'trust', value: { t: C.hex(C.random(16)) }, at: Date.now() });
-            // Verlauf je Unterhaltung begrenzen
-            const convs = new Set([...writes.values()].filter(w => w.space === 'msg' && !w.del).map(w => w.id.slice(0, w.id.indexOf('|') + 1)));
-            for (const prefix of convs) {
-                const ids = new Set((await listRaw('msg', prefix)).map(x => x.id));
-                for (const w of writes.values()) if (w.space === 'msg' && w.id.startsWith(prefix)) { if (w.del) ids.delete(w.id); else ids.add(w.id); }
+            // Verlauf je Unterhaltung begrenzen; mit Spielraum, damit nicht jede Nachricht den ganzen Verlauf entschlüsselt
+            const convs = new Set([...writes.values()].filter(w => w.space === 'msg' && !w.del).map(w => groupOf('msg', w.id)));
+            for (const group of convs) {
+                const mine = [...writes.values()].filter(w => w.space === 'msg' && w.id.startsWith(group)), rows = await listRaw('msg', group);
+                if (rows.length + mine.length <= HISTORY_MAX + HISTORY_SLACK) continue;
+                const ids = new Set((await decode(rows)).map(x => x.id));
+                for (const w of mine) if (w.del) ids.delete(w.id); else ids.add(w.id);
                 for (const id of [...ids].sort().slice(0, Math.max(0, ids.size - HISTORY_MAX))) writes.set(k('msg', id), { space: 'msg', id, del: true });
             }
-            if (writes.size) await commit(writes, reads); else await alive();
+            if (writes.size) await commit(writes, reads, more); else await alive();
             if ([...writes.values()].some(w => w.space === 'inbox' && !w.del)) { announce(channel, { acct, what: 'inbox' }); kick(); }
             return result;
         }
@@ -440,13 +507,13 @@
         const gcm = (iv, aadBytes) => (aadBytes ? { name: 'AES-GCM', iv, additionalData: aadBytes } : { name: 'AES-GCM', iv });
         async function loadKek() {
             if (kek) return kek;
-            const found = await txRun('readonly', (s, result, abort, cb) => { s.get(rec(acct, 'meta', 'kek')).onsuccess = cb(v => result(v)); });
+            const at = await keyOf('meta', 'kek'), found = await readKey(at);
             if (found && isKey(found.key)) { kek = found.key; return kek; }
             const fresh = await subtle().generateKey({ name: 'AES-GCM', length: 256 }, false, ['wrapKey', 'unwrapKey']);
             kek = await txRun('readwrite', (s, result, abort, cb) => {
-                s.get(rec(acct, 'meta', 'kek')).onsuccess = cb(v => {
+                s.get(at).onsuccess = cb(v => {
                     if (v && isKey(v.key)) return result(v.key);
-                    s.put({ v: stampNew(), key: fresh }, rec(acct, 'meta', 'kek'));
+                    s.put({ v: stampNew(), key: fresh }, at);
                     result(fresh);
                 });
             });
@@ -502,41 +569,39 @@
 
         /** Selbsttest: lässt sich ein X25519-Schlüssel ablegen und nach dem Lesen noch benutzen? */
         async function probe() {
-            const at = rec(acct, 'meta', 'probe');
+            const at = await keyOf('meta', 'probe');
             try {
                 const p = await xPair(false), other = await xPair(false);
                 await txRun('readwrite', s => { s.put({ v: stampNew(), key: p.privateKey }, at); });
-                const got = await readRaw('meta', 'probe');
+                const got = await readKey(at);
                 await subtle().deriveBits({ name: 'X25519', public: other.publicKey }, got.key, 256);
                 return true;
             } catch (e) {
                 if (ours(e) && (e.code === 'locked' || e.code === 'quota')) throw e;
                 return false;
-            } finally { await txRun('readwrite', s => { s.delete(at); }).catch(() => {}); }
+            } finally { await deleteKey(at).catch(() => {}); }
         }
-        /** Ersatzmodus → direkt: alle umhüllten Schlüssel in EINER Transaktion umziehen */
+        /** Ersatzmodus → direkt: alle umhüllten Schlüssel ({ priv: { w, iv } }, gleich wo in 'dev' und 'peer') in EINER Transaktion umziehen */
         async function migrate() {
-            const k = await loadKek();
-            const direct = async holder => { if (holder && holder.priv && !isKey(holder.priv)) holder.priv = await unwrapX(holder.priv, k, false); };
-            await change(async t => {
-                const dev = await t.get('dev', 'self');
-                if (dev) {
-                    await direct(dev.idDh); await direct(dev.spk);
-                    for (const group of [dev.oldSpk, dev.opks]) for (const x of Object.values(group || {})) await direct(x);
-                    t.put('dev', 'self', dev);
+            const k = await loadKek(), next = stampNew();
+            async function direct(o) {
+                if (!o || typeof o !== 'object' || isKey(o)) return;
+                for (const [n, v] of Object.entries(o)) {
+                    if (n === 'priv' && v && typeof v.w === 'string' && typeof v.iv === 'string') o.priv = await unwrapX(v, k, false);
+                    else await direct(v);
                 }
-                const peers = await t.list('peer');
-                if (peers.damaged.length) throw fail('damaged');
-                for (const p of peers) { for (const st of p.value.list || []) await direct(st.dhs); t.put('peer', p.id, p.value, p.at); }
+            }
+            await change(async t => {
+                for (const space of ['dev', 'peer']) {
+                    const items = await t.list(space);
+                    if (items.damaged.length) throw fail('damaged');
+                    for (const x of items) { await direct(x.value); t.put(space, x.id, x.value, x.at); }
+                }
                 t.put('meta', 'keybox', { mode: 'n' });
                 t.del('meta', 'kek');
-            });
-            // andere Tabs rechnen noch im alten Modus: sie müssen neu öffnen
-            gen = await conn.run(['ctl'], 'readwrite', (tx2, result, abort, cb) => guarded(tx2, abort, cb, () => {
-                const next = stampNew();
-                tx2.objectStore('ctl').put({ acct, gen: next }, 'current');
-                result(next);
-            }));
+            }, renew(next));   // andere Tabs rechnen noch mit dem alten Umhüllungsschlüssel: in derselben Transaktion ungültig machen
+            gen = next;
+            announce(channel, { acct, what: 'setup' });
             kek = null;
         }
 
@@ -545,22 +610,25 @@
             if (typeof send !== 'function') throw fail('args');
             return lock('gchat-out:' + acct, async () => {
                 const blocked = new Set(), failed = [];
-                let sent = 0;
+                let sent = 0, net = 0;
                 for (const item of await list('outbox')) {
-                    const entry = Object.assign({ id: item.id }, item.value), to = entry.to + '|' + entry.device;
+                    const entry = Object.assign({ id: item.id }, item.value), to = entry.to + '|' + entry.device, key = await keyOf('outbox', item.id);
                     if (entry.failed) { failed.push(entry); continue; }
                     if (blocked.has(to)) continue;
-                    await alive();
-                    try { await send(entry); }
+                    if ((await readKey(key)) === undefined) continue;   // inzwischen verworfen oder neu eingerichtet (prüft zugleich die Sperre)
+                    const stop = new AbortController();
+                    try { await timed(call(() => send(entry, stop.signal)), () => stop.abort()); }
                     catch (e) {
                         blocked.add(to);   // Reihenfolge je Gerät halten
-                        if (e && (e.retry === true || e.net === true || e.code === 'locked')) { if (e.code === 'locked') break; continue; }
+                        if (e && e.code === 'locked') break;
+                        if (passing(e)) { if (++net >= NET_STOP) break; continue; }
                         entry.failed = String((e && e.code) || 'error');
-                        await tx(async t => { if (await t.get('outbox', item.id)) t.put('outbox', item.id, Object.assign({}, item.value, { failed: entry.failed }), item.at); });
+                        await tx(async t => { if (await t.has('outbox', item.id)) t.put('outbox', item.id, Object.assign({}, item.value, { failed: entry.failed }), item.at); });
                         failed.push(entry);
                         continue;
                     }
-                    await txRun('readwrite', s => { s.delete(rec(acct, 'outbox', item.id)); });
+                    net = 0;
+                    await deleteKey(key);
                     sent++;
                 }
                 const rest = await list('outbox');
@@ -569,29 +637,25 @@
         }
 
         // ------------------------------------------------------------ Eingang
-        const drop = id => txRun('readwrite', s => { s.delete(rec(acct, 'inbox', id)); });
-        const timed = p => new Promise((resolve, reject) => {
-            const timer = setTimeout(() => reject(fail('storage')), HANDLER_TIMEOUT_MS);
-            p.then(v => { clearTimeout(timer); resolve(v); }, e => { clearTimeout(timer); reject(e); });
-        });
-        async function deliverOnce() {
-            const items = await list('inbox'), now = Date.now();
+        /** hung = Typen, deren Handler in diesem Durchlauf hängen blieb ('' = das Tor selbst): nicht für jeden weiteren Eintrag noch einmal warten */
+        async function deliverOnce(hung) {
+            if (!gate) return 0;
             let done = 0;
-            for (const bad of items.damaged) if (now - bad.at > INBOX_MS) await drop(bad.id);
-            for (const item of items) {
-                const e = item.value;
-                if (now - item.at > INBOX_MS) { await drop(item.id); continue; }
-                const fn = handlers[e.type];
-                if (!fn || !gate) continue;
-                await alive();
-                try {
-                    const verdict = await gate(e.from, e.device);
-                    if (verdict === 'drop') { await drop(item.id); continue; }
-                    if (verdict !== 'ok') continue;
-                    await timed(Promise.resolve().then(() => fn(e.from, e.type === 'hello' ? e.device : e.data)));
-                } catch (err) { if (ours(err) && err.code === 'locked') throw err; continue; }   // bleibt im Eingang
-                await drop(item.id);
-                done++;
+            for (const item of await list('inbox')) {
+                if (hung.has('')) break;
+                const e = item.value, fn = handlers[e.type], key = await keyOf('inbox', item.id);
+                if ((await readKey(key)) === undefined) continue;   // neu eingerichtet (prüft zugleich die Sperre)
+                let over = Date.now() - item.at > INBOX_MS;         // zu alt: noch EIN Versuch, dann weg
+                if (fn && !hung.has(e.type)) {
+                    try {
+                        const verdict = await timed(call(() => gate(e.from, e.device)), () => hung.add(''));
+                        if (verdict === 'ok') {
+                            await timed(call(() => fn(e.from, e.type === 'hello' ? e.device : e.data)), () => hung.add(e.type));
+                            done++; over = true;
+                        } else if (verdict === 'drop') over = true;
+                    } catch (err) { if (ours(err) && err.code === 'locked') throw err; }   // bleibt im Eingang
+                }
+                if (over) await deleteKey(key);
             }
             return done;
         }
@@ -600,8 +664,9 @@
             if (dead) return Promise.reject(fail('locked'));
             if (delivering) { again = true; return delivering; }
             delivering = lock('gchat-in:' + acct, async () => {
+                const hung = new Set();
                 let done = 0;
-                do { again = false; done += await deliverOnce(); } while (again);
+                do { again = false; done += await deliverOnce(hung); } while (again);
                 return done;
             }).finally(() => { delivering = null; if (again) { again = false; kick(); } });
             return delivering;
@@ -621,9 +686,9 @@
         /** wirkt sofort, wartet auf keine Sperre; die Schlüssel bleiben */
         const lockNow = what => setCtl(what, (tx2, cb) => {
             const ctl = tx2.objectStore('ctl');
-            ctl.get('acct:' + acct).onsuccess = cb(a => { if (a) ctl.put({ sk: a.sk, locked: true }, 'acct:' + acct); });
+            ctl.get('acct:' + acct).onsuccess = cb(a => { if (a) ctl.put({ sk: a.sk, hk: a.hk, locked: true }, 'acct:' + acct); });
             ctl.get('current').onsuccess = cb(cur => {
-                if (cur && cur.acct === acct) ctl.put({ acct: what === 'signout' ? '' : acct, gen: stampNew() }, 'current');
+                if (cur && cur.acct === acct) ctl.put(what === 'signout' ? { acct: '', gen: stampNew(), at: Date.now() } : { acct, gen: stampNew(), at: cur.at || 0 }, 'current');
             });
         }).catch(async e => {
             if (!ours(e) || e.code !== 'quota') throw e;
@@ -640,7 +705,7 @@
             async put(n, value) { if (value === undefined) throw fail('args'); return single('kv', name(n), value); },
             async del(n) { return single('kv', name(n), undefined); },
             async getKey(n) {
-                const r = await readRaw('key', name(n));
+                const r = await readKey(await keyOf('key', name(n)));
                 if (r === undefined) return null;
                 if (!isKey(r.key)) throw fail('damaged');
                 return r.key;
@@ -648,9 +713,10 @@
             async putKey(n, key) {
                 name(n);
                 if (!isKey(key) || (key.type !== 'public' && key.extractable !== false)) throw fail('args');
-                await txRun('readwrite', s => { s.put({ v: stampNew(), key }, rec(acct, 'key', n)); });
+                const at = await keyOf('key', n);
+                await txRun('readwrite', s => { s.put({ v: stampNew(), key }, at); });
             },
-            async delKey(n) { name(n); await txRun('readwrite', s => { s.delete(rec(acct, 'key', n)); }); },
+            async delKey(n) { await deleteKey(await keyOf('key', name(n))); },
         });
 
         const store = {
@@ -668,7 +734,7 @@
             async trust() { const v = await get('meta', 'trust'); return v ? v.t : ''; },
             nextSeq: () => tx(t => t.nextSeq()),
             async instance() { const v = await get('meta', 'instance'); return v ? v.id : ''; },
-            async isSetUp() { return (await readRaw('dev', 'self')) !== undefined; },
+            async isSetUp() { return (await readKey(await keyOf('dev', 'self'))) !== undefined; },
             /**
              * Gerät einrichten oder wiederherstellen: löscht in EINER Transaktion alles Bisherige des Kontos (außer dem Schlüsselkasten),
              * legt dev, die Vertrauensliste und die gesicherten Namen an. Andere Tabs müssen danach neu öffnen.
@@ -681,24 +747,22 @@
                     const rows = [['dev', 'self', d.dev], ['meta', 'keybox', { mode }], ['meta', 'trust', { t: C.hex(C.random(16)) }], ['meta', 'instance', { id: C.hex(C.random(16)) }]];
                     for (const [n, v] of Object.entries(d.kv || {})) { if (!KV_BACKUP.test(n)) throw fail('args'); rows.push(['kv', name(n), v]); }
                     for (const [n, v] of Object.entries(d.pins || {})) rows.push(['pin', name(n), v]);
-                    const sealed = [];
-                    for (const [space, id, value] of rows) sealed.push([rec(acct, space, id), await seal(space, id, value, Date.now())]);
-                    const next = stampNew();
-                    await conn.run(['ctl', 'rec'], 'readwrite', (tx2, result, abort, cb) => guarded(tx2, abort, cb, () => {
-                        const s = tx2.objectStore('rec');
-                        s.getAllKeys(acctRange(acct)).onsuccess = cb(found => {
-                            for (const key of found) if (!(key[1] === 'meta' && key[2] === 'kek')) s.delete(key);
-                            for (const [key, value] of sealed) s.put(value, key);
-                            tx2.objectStore('ctl').put({ acct, gen: next }, 'current');
+                    const sealed = await Promise.all(rows.map(([space, id, value]) => seal(space, id, value, Date.now())));
+                    const next = stampNew(), kekAt = (await keyOf('meta', 'kek')).join('|');
+                    await txRun('readwrite', (s, result, abort, cb, ctl, cur) => {
+                        s.getAllKeys(under([acct])).onsuccess = cb(found => {
+                            for (const key of found) if (key.join('|') !== kekAt) s.delete(key);
+                            for (const x of sealed) s.put(x.value, x.key);
+                            renew(next)(ctl, cur);
                         });
-                    }));
+                    });
                     gen = next;
                     announce(channel, { acct, what: 'setup' });
                 });
             },
             async exportKv() {
-                const out = {}, all = await list('kv');
-                if (all.damaged.some(x => KV_BACKUP.test(x.id))) throw fail('damaged');
+                const out = {}, all = await list('kv'), group = await groupTag('kv', 'b');
+                if (all.damaged.some(x => x.key[2] === group)) throw fail('damaged');   // nie eine gute Sicherung durch eine lückenhafte ersetzen
                 for (const x of all) if (KV_BACKUP.test(x.id)) out[x.id] = x.value;
                 return out;
             },
@@ -708,10 +772,8 @@
                 return tx(async t => {
                     const n = { kv: 0, pins: 0 };
                     for (const [space, from, field] of [['kv', d.kv, 'kv'], ['pin', d.pins, 'pins']]) {
-                        const there = await t.list(space);
-                        const names = new Set(there.map(x => x.id).concat(there.damaged.map(x => x.id)));
                         for (const [id, value] of Object.entries(from || {})) {
-                            if ((space === 'kv' && !KV_BACKUP.test(id)) || names.has(id)) continue;
+                            if ((space === 'kv' && !KV_BACKUP.test(id)) || (await t.has(space, id))) continue;
                             t.put(space, name(id), value);
                             n[field]++;
                         }
@@ -722,6 +784,12 @@
             },
             flush,
             outboxDrop: id => tx(async t => { t.del('outbox', id); }),
+            /** nicht mehr lesbare Einträge einer Ablage auf Wunsch der Person entfernen → Anzahl */
+            async dropDamaged(space) {
+                const bad = (await list(space)).damaged;
+                for (const x of bad) await deleteKey(x.key);
+                return bad.length;
+            },
             on(type, fn) {
                 if (typeof type !== 'string' || (fn !== null && typeof fn !== 'function')) throw fail('args');
                 if (fn) { handlers[type] = fn; kick(); } else delete handlers[type];
@@ -737,6 +805,7 @@
             },
             close() { dead = true; kek = null; conn.close(); if (channel) channel.close(); },
             async _init(forceWrap) {
+                let ready = false;
                 await lock('gchat:' + acct, async () => {
                     const box = await get('meta', 'keybox');
                     mode = box && box.mode === 'w' ? 'w' : 'n';
@@ -751,11 +820,14 @@
                         // Umzug ist EINE Transaktion: scheitert er (beschädigter Eintrag, voller Speicher), bleibt alles im Ersatzmodus benutzbar
                         try { await migrate(); mode = 'n'; } catch (e) { if (e && e.code === 'locked') throw e; }
                     }
-                    await change(async t => {
-                        const old = (await t.list('seen')).filter(x => Date.now() - x.at > SEEN_MS);
-                        for (const x of old) t.del('seen', x.id);
-                    }).catch(e => { if (e.code !== 'quota') throw e; });   // voller Speicher: Lesen und Löschen müssen gehen
-                });
+                    ready = true;
+                    // einmal am Tag aufräumen; bei vollem Speicher müssen Lesen und Löschen trotzdem gehen
+                    const last = await get('meta', 'cleaned').catch(() => null);
+                    if (last === null || Math.abs(Date.now() - last) > DAY_MS) {
+                        for (const x of await list('seen')) if (Date.now() - x.at > SEEN_MS) await deleteKey(await keyOf('seen', x.id));
+                        await single('meta', 'cleaned', Date.now());
+                    }
+                }).catch(e => { if (e.code !== 'quota' || !ready) throw e; });
                 kick();
             },
         };

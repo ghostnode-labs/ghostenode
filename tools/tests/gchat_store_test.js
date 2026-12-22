@@ -44,6 +44,17 @@ const code = async (fn, c) => { try { await fn(); } catch (e) { assert.strictEqu
         await code(() => S.derive('passwort', new Uint8Array(8), S.DEFAULT), 'params');
         await code(() => S.scrypt(bytes('a'), bytes('b'), 1000, 8, 1, 32), 'params');
     });
+    await t('derive: Abbruch', async () => {
+        const c = new AbortController();
+        await code(() => S.derive('passwort', salt, S.DEFAULT, { signal: c.signal, progress: () => c.abort() }), 'aborted');
+        await code(() => S.derive('passwort', salt, S.DEFAULT, { signal: c.signal }), 'aborted');
+    });
+    await t('Rechenkern zeichengleich mit dem zweiten Modul', async () => {
+        const read = f => require('fs').readFileSync(path.join(__dirname, '..', '..', 'assets', 'js', f), 'utf8');
+        const part = (s, from, to) => { const i = s.indexOf(from), j = s.indexOf(to, i); assert.ok(i > 0 && j > i, from); return s.slice(i, j); };
+        const a = read('gn-scrypt.js'), b = read('g18-crypto.js');
+        for (const [from, to] of [['async function pbkdf2(', '/** Salsa'], ['function salsa8(', '/** scrypt('], ['var total = 2 * N * p', '// ------']]) assert.strictEqual(part(a, from, to).trim(), part(b, from, to).trim());
+    });
     await t('derive: zu wenig Arbeitsspeicher → code „memory“', async () => {
         const Real = global.Uint32Array;
         global.Uint32Array = class extends Real { constructor(a) { if (typeof a === 'number' && a > 1e6) throw new RangeError('x'); super(a); } };
