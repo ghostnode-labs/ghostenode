@@ -153,7 +153,7 @@
         const was = p.st, info = (await t.get('info', person)) || emptyInfo();
         p.st = on ? 'ok' : 'no';
         p.how = 'user';
-        if (now) p.at = now;   // die spätere Entscheidung zählt, wenn zwei Stände zusammenkommen (mergePin)
+        if (now) p.at = now;
         if (on) delete info.warn[device];
         else { info.warn[device] = 'no'; distrust(rec, device, now); }
         // angenommen, aber die (neue) Sicherheitsnummer ist noch nicht verglichen
@@ -263,46 +263,6 @@
         return n;
     }
 
-    // ---------------------------------------------------------------- Sicherung und Kopplung (B6, B8)
-    /** bestätigte Geräte einer Vertrauensliste { Person: pin } → [{ person, device }]; self = { me, device } wird ausgelassen */
-    function helloTargets(pins, self) {
-        const out = [], s = self || {};
-        for (const [person, rec] of Object.entries(pins || {})) {
-            for (const device of Object.keys((rec && rec.dev) || {})) {
-                const p = pinOf(rec, device);
-                if (p && p.st === 'ok' && p.ik_dh && !(person === s.me && device === s.device)) out.push({ person, device });
-            }
-        }
-        return out;
-    }
-    /**
-     * Zwei Stände derselben Person zusammenführen (eingespielte Sicherung, gleichzeitige Änderung), nie großzügiger als einer davon:
-     * je Gerät zählt die spätere eigene Entscheidung (auch ein Widerruf), ohne eine solche der strengere Stand. „verifiziert“ bleibt nur, wenn
-     * alle bestätigten Geräte auf einer verglichenen Seite schon bestätigt waren; nur gemerkte („tofu“) warten dann auf eine Entscheidung.
-     */
-    function mergePin(local, saved) {
-        const sides = [local, saved].filter(x => x && x.dev), out = emptyPin(), firm = p => p.how === 'user' || p.how === 'rev', strict = { no: 2, new: 1, ok: 0 };
-        for (const id of new Set(sides.flatMap(x => Object.keys(x.dev)))) {
-            const [a, b] = sides.map(x => pinOf(x, id)).filter(p => p && key32(p.ik_sig) && own(strict, p.st));
-            if (!a) continue;
-            let p = a;
-            if (b) {
-                if (!same(a.ik_sig, b.ik_sig) || (a.ik_dh && b.ik_dh && !same(a.ik_dh, b.ik_dh))) p = Object.assign({}, a, { st: 'no', how: 'rev' });
-                else if (firm(a) !== firm(b)) p = firm(a) ? a : b;
-                else if (firm(a) && a.at !== b.at) p = b.at > a.at ? b : a;
-                else if (strict[b.st] > strict[a.st]) p = b;
-            }
-            out.dev[id] = Object.assign({}, p, { ik_dh: p.ik_dh || (b && b.ik_dh) || a.ik_dh || '' });
-        }
-        for (const [id, p] of Object.entries(out.dev)) if (p.st === 'no') distrust(out, id);
-        const checked = sides.filter(x => x.verified), known = id => checked.some(x => (pinOf(x, id) || {}).st === 'ok');
-        if (checked.length) {
-            for (const [id, p] of Object.entries(out.dev)) if (p.st === 'ok' && p.how === 'tofu' && !known(id)) p.st = 'new';
-            out.verified = Object.entries(out.dev).every(([id, p]) => p.st !== 'ok' || known(id));
-        }
-        return out;
-    }
-
     // ---------------------------------------------------------------- Lesen
     /** store = GChatStore-Instanz. → Hinweise [{ device, why, st, how, created, held, dropped }] */
     async function notices(store, person) {
@@ -340,6 +300,6 @@
 
     return {
         LIST_MAX, PIN_MAX, HELD_MAX, HELD_BYTES, HELD_DEVS, HELD_MS, pinOf, certData, makeCert, verifyCert,
-        helloTargets, mergePin, assess, decide, verify, revoke, dismiss, mark, hold, release, notices, gate, safety,
+        assess, decide, verify, revoke, dismiss, mark, hold, release, notices, gate, safety,
     };
 }));

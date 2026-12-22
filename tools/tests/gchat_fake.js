@@ -136,11 +136,11 @@ function mailbox() {
         bundles(uid, b) { return { bundles: of(b.uid).filter(([id]) => !(b.skip || []).includes(id)).map(([device, d]) => ({ device, ik_dh: d.ik_dh, ik_sig: d.ik_sig, spk: d.spk, opk: d.opks.shift() || null, protos: d.protos })) }; },
         send(uid, b) {
             const d = mine(uid, b);
-            const put = () => {
+            const miss = [], put = () => {
                 let ok = 0;
                 for (const m of b.msgs) {
                     const to = x.devs[m.dev];
-                    if (!to || to.uid !== m.to) continue;
+                    if (!to || to.uid !== m.to) { miss.push(m.dev); continue; }
                     assertBody(m.body);
                     ok++;
                     x.inbox.push({ id: x.nextId++, to: m.dev, from: uid, from_dev: b.device, body: m.body, at: Math.floor(Date.now() / 1000) });
@@ -154,7 +154,7 @@ function mailbox() {
                 throw Object.assign(err(409, 'rueckgespult'), { seq: d.seq });
             }
             d.seq = b.seq; d.sent = sum;
-            return again ? { ok: b.msgs.length, again: true } : { ok: put() };
+            return again ? { ok: b.msgs.length, again: true, miss } : { ok: put(), miss };
         },
         fetch(uid, b) { const d = mine(uid, b); return { msgs: x.inbox.filter(m => m.to === b.device).slice(0, 200).map(m => ({ id: m.id, from: m.from, from_dev: m.from_dev, body: m.body, at: m.at })), opks: d.opks.length, sig_opks: 99, sig_kybers: 99 }; },
         ack(uid, b) { mine(uid, b); x.inbox = x.inbox.filter(m => !(m.to === b.device && b.ids.includes(m.id))); return { ok: true }; },

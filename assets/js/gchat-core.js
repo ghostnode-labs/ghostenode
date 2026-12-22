@@ -8,15 +8,14 @@
  * ---------------------------------------------------------------- Schnittstelle
  *   GChatCore.httpNet(url, () => csrf) → net = { call(aktion, daten, { signal }?) → JSON, bin(aktion, daten) → Uint8Array }
  *       Fehler tragen status, code (vom Server) und retry. Für Tests eigene net-Objekte einsetzen (nur call ist nötig).
- *   GChatCore.create({ store, net, now?, onChange? }) → chat          store = offene GChatStore-Instanz (ein Konto)
+ *   GChatCore.create({ store, net, now?, onChange? }) → chat          onChange('messages'|'devices'|'setup'|'gone'); store = offene GChatStore-Instanz (ein Konto)
  *       Fehler: GcError mit code; 'NODEV' | 'TRUST' | 'setup' | 'removed' | 'locked' | 'long' | 'args' sowie die Server-Codes. retry = später noch einmal.
  *   chat.status() → { setup, gone: ''|'removed'|'anderswo', device, shared }
- *   chat.setup({ shared?, fresh?, forget?, identity?, backup? })   Gerät anlegen (falls keines da) und anmelden. fresh: nach „entfernt“ neu
+ *   chat.setup({ shared?, fresh?, forget? })   Gerät anlegen (falls keines da) und anmelden. fresh: nach „entfernt“ neu
  *       beginnen (nur auf Wunsch der Person): neue Schlüssel; Verlauf und Vertrauensliste bleiben, außer forget: true (alles löschen).
- *       identity, backup: B6 „mit Sicherung einrichten“ (Schlüssel wie bei GChatProto.newDevice; backup liegt danach in dev/self.backup) –
- *       ersetzt ein vorhandenes Gerät, vorher also fragen.
- *   chat.restore({ identity, pins?, kv?, shared?, backup? })   B6: aus der Sicherung. Pins werden mit den vorhandenen zusammengeführt
- *       (GChatTrust.mergePin), vorhandene kv-Namen nie überschrieben, der Verlauf bleibt.
+ *   chat.publish()   dieses Gerät anmelden (auch „reset“ nach einer eingespielten Sicherung). Einspielen und Einrichten mit Sicherung macht
+ *       gchat-backup.js (B6) selbst: env.publish = () => chat.publish(), danach chat.poll(). Der Eintrag dev/self ist
+ *       { v: 1, core, id, published, dirty, reset?, restoredAt?, shared?, cert? } – dazu gehört, was B6 dort ablegt.
  *   chat.poll() → Zahl neuer Nachrichten (abholen, bestätigen, zustellen, pflegen, Ausgang senden). Sichtbar alle 5 s, verborgen 30 s.
  *   chat.flush()                       nur den Ausgang senden
  *   chat.send(person, { text, reply?, img?, voice?, hr? }) → Nachricht   chat.react(person, ref, emoji, on) · chat.edit(person, ref, text)
@@ -29,7 +28,7 @@
  *   chat.e2e                           → GcE2EBridge.create(chat.e2e, net)
  *
  * Verlauf (Ablage „msg“): { id, me, text, at, reply?, img?, voice?, hr?, reacts?: { emoji: ['me'|'them'] }, edited?, deleted?, read? } bzw.
- *   unsent: true = lag noch im Ausgang, als dieses Gerät entfernt wurde. Hinweiszeile { id, sys: true, text, at, n?, kind?, from? }; kind =
+ *   unsent: true = lag (für mindestens ein Gerät) noch im Ausgang, als dieses Gerät entfernt wurde: vielleicht nicht angekommen. Hinweiszeile { id, sys: true, text, at, n?, kind?, from? }; kind =
  *   'group'|'call'|'app' (gibt es nur in der App, ohne Inhalt) oder leer (Fehler). Unterhaltung = Kennung der Gegenseite; 'system' = Zeilen zu
  *   eigenen Geräten und zu Absendern, die dieser Browser nicht kennt. Je Unterhaltung höchstens LINES_MAX Hinweiszeilen.
  *
@@ -136,6 +135,10 @@
             const rec = await record(), gone = rec ? null : await store.get('meta', 'gone');
             return { setup: !!rec, gone: gone ? gone.why : '', device: rec ? rec.id : '', shared: !!(rec ? rec.shared : gone && gone.shared) };
         }
+        async function markUnsent(t, x) {
+            const m = x.to !== me && x.payload ? await find(t, x.to, x.payload.id) : null;
+            if (m && m.me && !m.unsent) t.message(x.to, Object.assign(m, { unsent: true }));
+        }
         /** Entfernt oder anderswo benutzt: Schlüssel, Sitzungen und Wartendes weg, Verlauf bleibt immer. Nie von selbst neu anmelden */
         async function retire(why) {
             await store.tx(async t => {
@@ -143,10 +146,7 @@
                 if (!rec) return;
                 const gone = await t.dropSessions();
                 // was nicht mehr hinausging, soll im Verlauf nicht wie gesendet aussehen
-                for (const x of gone.outbox.concat((await t.list('redo')).map(y => y.value))) {
-                    const m = x.to !== me && x.payload ? await find(t, x.to, x.payload.id) : null;
-                    if (m && m.me && !m.unsent) t.message(x.to, Object.assign(m, { unsent: true }));
-                }
+                for (const x of gone.outbox.concat((await t.list('redo')).map(y => y.value))) await markUnsent(t, x);
                 for (const x of await t.hellos()) t.del('hello', peerKey(x.person, x.device));
                 for (const id of gone.peers) t.del('hello', id);
                 for (const x of await t.list('redo')) t.del('redo', x.id);
@@ -211,42 +211,24 @@
             }
             if (!rec.published || rec.dirty) await publish();
         }
-        async function newRecord(extra, identity) {
-            const core = await P.newDevice({ keys: store.keys, identity, randomIds: true, now: now() });
+        async function newRecord(extra) {
+            const core = await P.newDevice({ keys: store.keys, randomIds: true, now: now() });
             return Object.assign({ v: 1, core, id: await P.deviceId(core.idSig.pub), published: 0, dirty: true }, extra);
         }
-        const extras = x => Object.assign({}, x.shared ? { shared: true } : {}, x.backup ? { backup: x.backup } : {});
         const pinsNow = async () => Object.fromEntries((await store.list('pin')).map(x => [x.id, x.value]));
-        /** bleibt bei einem neuen Gerät desselben Kontos: Verlauf und Merklisten. Schlüssel, Sitzungen und Modul-Speicher werden immer neu */
-        const KEEP = ['msg', 'mid', 'lines', 'unread', 'readsent', 'seen', 'held', 'heldinfo'];
         async function setup(o2) {
             const x = o2 || {};
             await coreLock(async () => {
-                if (!x.identity && (await store.isSetUp())) return;
-                if (!x.fresh && !x.identity && (await store.get('meta', 'gone'))) throw fail('removed');
+                if (await store.isSetUp()) return;
+                if (!x.fresh && (await store.get('meta', 'gone'))) throw fail('removed');
                 // die Vertrauensliste bleibt: sonst machte ein „entfernt“ des Servers abgelehnte und nie verglichene Geräte wieder unauffällig
-                await store.setup(Object.assign({ dev: await newRecord(extras(x), x.identity) }, x.forget ? {} : { pins: await pinsNow(), keep: KEEP }));
+                await store.setup(Object.assign({ dev: await newRecord(x.shared ? { shared: true } : {}) }, x.forget ? {} : { pins: await pinsNow(), keep: true }));
             });
             await maintain();
             await ownDevices().catch(e => { if (!e.retry) throw e; });
             changed('setup');
             return status();
         }
-        /** B6: Identität aus der Sicherung, alles Fortlaufende neu; an jedes bestätigte Gerät geht danach ein „hello“ */
-        async function restore(o2) {
-            const x = o2 || {};
-            if (!x.identity) throw fail('args');
-            await coreLock(async () => {
-                const rec = await newRecord(Object.assign({ reset: true, restoredAt: now() }, extras(x)), x.identity), here = await pinsNow(), pins = {};
-                for (const who of new Set(Object.keys(here).concat(Object.keys(x.pins || {})))) if (PERSON.test(who)) pins[who] = T.mergePin(here[who], (x.pins || {})[who]);
-                await store.setup({ dev: rec, pins, kv: Object.assign({}, x.kv, await store.exportKv()), hello: T.helloTargets(pins, { me, device: rec.id }), keep: KEEP });
-            });
-            await maintain();
-            await work();
-            changed('setup');
-            return status();
-        }
-
         // ------------------------------------------------------------ Geräte der anderen
         async function fetchDevices(who) {
             const r = await call('devices', { uid: who });
@@ -292,7 +274,7 @@
             return out;
         }
         /** innerhalb von store.tx: für EIN Gerät verschlüsseln und in den Ausgang legen → ging es? */
-        async function seal(t, rec, target, payload, bundle, fresh) {
+        async function seal(t, rec, target, payload, bundle, fresh, again) {
             const who = target.person, key = peerKey(who, target.device), p = T.pinOf(await t.get('pin', who), target.device);
             if (!p || p.st !== 'ok') return false;   // inzwischen anders entschieden
             const pin = { ik_sig: p.ik_sig, ik_dh: p.ik_dh };
@@ -305,7 +287,7 @@
             const data = who === me ? Object.assign({}, payload, { sync: 1 }) : payload;
             const r = await P.send(peer, JSON.stringify(data), { pin, ses2: target.ses2 });
             t.put('peer', key, r.peer);
-            await t.outbox({ to: who, device: target.device, body: r.body, payload: data });
+            await t.outbox(Object.assign({ to: who, device: target.device, body: r.body, payload: data }, again ? { again: true } : {}));
             return true;
         }
         function trustError(info) {
@@ -316,7 +298,7 @@
          * Nutzlast an alle bestätigten Geräte der Person und die eigenen anderen. local(t) = in derselben Änderung in den Verlauf.
          * → Geräte der Person, an die gesendet wird (liegt dann fest im Ausgang)
          */
-        async function dispatch(who, payload, local) {
+        async function dispatch(who, payload, local, again) {
             const rec = await need(), people = who === me ? [me] : [who, me], seen = await look(people);
             const listed = seen[who].list.filter(d => d && d.device !== rec.id);
             if (!listed.length) throw fail('NODEV');
@@ -328,7 +310,7 @@
                 const r = await t.get('dev', 'self');
                 for (const x of targets) {
                     if (x.person !== who && !sent.length) break;   // nichts für die Gegenseite → auch keine Kopien
-                    if (await seal(t, r, x, payload, bundles.get(peerKey(x.person, x.device)), false) && x.person === who) sent.push(x.device);
+                    if (await seal(t, r, x, payload, bundles.get(peerKey(x.person, x.device)), false, again) && x.person === who) sent.push(x.device);
                 }
                 if (!sent.length) return true;
                 if (local) await local(t);
@@ -364,7 +346,15 @@
                 });
                 const args = { device: rec.id, inst };
                 halt = 'later';   // bis eine Antwort da ist (auch wenn der Speicher das Warten abbricht): nichts anderes senden
-                try { await net.call('send', Object.assign({ seq, msgs: [{ to: e.to, dev: e.device, body: e.body }] }, args), { signal }); halt = ''; }
+                try {
+                    const res = await net.call('send', Object.assign({ seq, msgs: [{ to: e.to, dev: e.device, body: e.body }] }, args), { signal });
+                    halt = '';
+                    // dieses Gerät gibt es nicht mehr (lag lange im Ausgang): einmal an die jetzigen Geräte. Doppelte erkennt der Empfänger an der id
+                    if (obj(res) && Array.isArray(res.miss) && res.miss.includes(e.device) && e.to !== me && e.payload && !['hello', 'read'].includes(e.payload.t)) await store.tx(async t => {
+                        if (e.again) await markUnsent(t, e);
+                        else t.put('redo', now() + '-miss' + rid(), { to: e.to, device: '', payload: e.payload, again: true });
+                    });
+                }
                 catch (x) {
                     if (x && HALT.includes(x.code)) {
                         halt = x.code === 'anderswo' && (await outdated(args)) ? '' : x.code;
@@ -476,10 +466,15 @@
                 n++;
                 const x = item.value, done = () => store.tx(async t => { t.del('redo', item.id); });
                 try {
-                    if (!x.device) await dispatch(x.to, x.payload);
+                    if (!x.device) await dispatch(x.to, x.payload, null, x.again);
                     else {
                         const seen = await look([x.to]), d = seen[x.to].ok.find(y => y.device === x.device);
-                        if (!d) { await done(); continue; }
+                        if (!d) {
+                            // wartet auf die Entscheidung der Person (höchstens 30 Tage), sonst verworfen
+                            const p = T.pinOf(await store.get('pin', x.to), x.device);
+                            if (!p || p.st !== 'new' || now() - parseInt(item.id, 10) > 30 * DAY_MS) await done();
+                            continue;
+                        }
                         const target = Object.assign({ person: x.to }, d), bundles = await bundlesFor(seen, [target], false);
                         await store.tx(async t => {
                             if (!(await t.has('redo', item.id))) return;
@@ -488,7 +483,7 @@
                         });
                         continue;
                     }
-                } catch (e) { notTried('redo|' + item.id, e); if (e.retry || e.net || STORE_ERR.includes(e.code) || HALT.includes(e.code)) throw e; }
+                } catch (e) { notTried('redo|' + item.id, e); if (e.retry || e.net || STORE_ERR.includes(e.code) || HALT.includes(e.code)) throw e; if (x.again) await store.tx(t => markUnsent(t, x)); }
                 await done();
             }
         }
@@ -776,6 +771,7 @@
         async function decide(who, device, on) {
             const p = person(who), rec = await need();
             await store.tx(async t => { await T.decide(t, { me, person: p, device, on: !!on, now: now() }); await releaseIn(t, rec); });
+            tried.clear();
             kickInbox();
             changed('devices');
             await work().catch(e => { if (!(e.retry || e.net)) throw e; });   // „hello“ an ein wieder angenommenes Gerät
@@ -789,6 +785,7 @@
         async function verify(who, on, shown) {
             const p = person(who), rec = await need();
             await store.tx(async t => { await T.verify(t, { person: p, on: !!on, shown, now: now() }); await releaseIn(t, rec); });
+            tried.clear();
             kickInbox();
             changed('devices');
         }
@@ -859,7 +856,7 @@
 
         store.setGate(T.gate(store));
         return {
-            me, e2e, status, setup, restore, publish, poll, flush, learn, ownDevices, send, react, edit, remove, sendRead, markRead, unread, pending,
+            me, e2e, status, setup, publish, poll, flush, learn, ownDevices, send, react, edit, remove, sendRead, markRead, unread, pending,
             history: who => store.history(who === 'system' ? who : person(who)), notices: who => T.notices(store, person(who)), dismiss,
             decide, safety, verify, removeDevice, certify, setCert,
         };

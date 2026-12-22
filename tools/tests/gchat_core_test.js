@@ -396,19 +396,27 @@ t('Zu große Texte, Selbstgespräch, leere Nachricht, NODEV', async () => {
     await code(() => a.chat.send(B, { text: '  ' }), 'args');
     await code(() => a.chat.e2e.sendPayload(B, { t: 'rkey', x: 'y'.repeat(21000) }), 'long');
 });
+/** wie gchat-backup.js (B6) es ablegt: gleiche Identität, alles Fortlaufende neu, „hello“ vorgemerkt – alles in einer Transaktion */
+async function restore(c, identity, pins) {
+    const core = await c.self.GChatProto.newDevice({ keys: c.store.keys, identity, randomIds: true }), id = await c.self.GChatProto.deviceId(core.idSig.pub);
+    const hello = Object.entries(pins || {}).flatMap(([person, r]) => Object.entries(r.dev).filter(([, p]) => p.st === 'ok').map(([device]) => ({ person, device })));
+    await c.store.setup({ dev: { v: 1, core, id, published: 0, dirty: true, reset: true, restoredAt: Date.now() }, pins, hello, keep: true });
+    await c.chat.publish();
+    await c.chat.poll();
+}
 t('Wiederherstellung (für B6): gleiches Gerät, „hello“ an Gepinnte, alte Nachrichten nur gezählt', async () => {
     const box = F.mailbox(), a = await F.client(box, A), b = await F.client(box, B), P = b.self.GChatProto;
     const idDh = await P.newBackupPair('X25519'), idSig = await P.newBackupPair('Ed25519');
     const wrapKey = await crypto.webcrypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['wrapKey', 'unwrapKey']);
     const load = async (pairKey, alg, use) => { const iv = crypto.randomBytes(12); const w = await crypto.webcrypto.subtle.wrapKey('pkcs8', pairKey, wrapKey, { name: 'AES-GCM', iv }); return crypto.webcrypto.subtle.unwrapKey('pkcs8', w, wrapKey, { name: 'AES-GCM', iv }, { name: alg }, false, use); };
     const identity = async () => ({ idDh: { pub: idDh.pub, priv: await load(idDh.priv, 'X25519', ['deriveBits']) }, idSig: { pub: idSig.pub, priv: await load(idSig.priv, 'Ed25519', ['sign']) } });
-    await b.chat.restore({ identity: await identity() });
+    await restore(b, await identity());
     const id = await b.id();
     await a.chat.send(B, { text: '1' }); await b.sync(); await b.chat.send(A, { text: '2' }); await a.sync();
     await a.chat.send(B, { text: 'vor dem Verlust' });
     const pins = Object.fromEntries((await b.store.list('pin')).map(x => [x.id, x.value]));
     const b2 = await F.client(box, B, { noSetup: true });
-    await b2.chat.restore({ identity: await identity(), pins });
+    await restore(b2, await identity(), pins);
     assert.strictEqual(await b2.id(), id);
     await code(() => b.chat.poll(), 'anderswo');
     await b2.sync();
@@ -417,6 +425,11 @@ t('Wiederherstellung (für B6): gleiches Gerät, „hello“ an Gepinnte, alte N
     await a.chat.send(B, { text: 'danach' });
     await b2.sync();
     assert.deepStrictEqual(await b2.texts(A), ['danach']);
+    // der verdrängte Browser holt sich das Gerät zurück: sein Verlauf bleibt
+    const before = await b.texts(A);
+    await restore(b, await identity(), pins);
+    assert.ok(before.length && before.every(x => x) && (await b.texts(A)).join() === before.join());
+    await code(() => b2.chat.poll(), 'anderswo');
 });
 t('Gerät entfernen: „devrev“ an Kontakte, die liefern nicht mehr', async () => {
     const { box, a, b } = await pair(), a2 = await second(box, A), id2 = await a2.id();
@@ -484,7 +497,6 @@ t('Neu einrichten nach „entfernt“: Verlauf und Vertrauensliste bleiben, Schl
     await code(() => a.chat.poll(), 'removed');
     await a.chat.setup({ fresh: true, forget: true });
     assert.deepStrictEqual([(await a.chat.history(B)).length, (await a.store.list('mid')).length], [0, 0]);
-    await code(() => a.store.setup({ dev: {}, keep: ['key'] }), 'args');
 });
 t('Entfernt beim Senden: Fehler statt „gesendet“, Nachricht als nicht gesendet markiert, Räume bekommen „locked“', async () => {
     const { box, a } = await pair(), id = await a.id();
@@ -696,6 +708,18 @@ t('Im Ausgang, dann wieder „offen“: bleibt sichtbar liegen und geht erst nac
     await a.chat.decide(B, idB, true);
     await a.chat.flush(); await b.sync();
     assert.ok((await b.texts(A)).includes('wartet'));
+    // dasselbe, wenn dazwischen alles neu aufgebaut wird
+    box.fail = (uid, act) => (act === 'send' ? F.err(500, '') : null);
+    await a.chat.send(B, { text: 'wartet zwei' });
+    await a.chat.verify(B, true, [await b2.id()]);
+    box.fail = (uid, act) => (act === 'send' && uid === A ? F.err(409, 'rueckgespult') : null);
+    await a.chat.send(B, { text: 'an das andere' });
+    box.fail = null;
+    await a.chat.poll(); await b.sync();
+    assert.ok(!(await b.texts(A)).includes('wartet zwei'));
+    await a.chat.decide(B, idB, true);
+    await b.sync();
+    assert.ok((await b.texts(A)).includes('wartet zwei'));
     box.fail = (uid, act) => (act === 'send' ? F.err(500, '') : null);
     await a.chat.send(B, { text: 'nie' });
     await a.chat.decide(B, idB, false);
@@ -703,6 +727,25 @@ t('Im Ausgang, dann wieder „offen“: bleibt sichtbar liegen und geht erst nac
     const before = sendsTo(box, A).filter(x => x === idB).length;
     await a.chat.flush();
     assert.strictEqual(sendsTo(box, A).filter(x => x === idB).length, before);
+});
+t('Lag im Ausgang, inzwischen hat die Person ein anderes Gerät: geht einmal an die jetzigen Geräte, sonst „nicht gesendet“', async () => {
+    const { box, a, b } = await pair(), offline = (uid, act) => (act === 'send' && uid === A ? F.err(500, '') : null);
+    box.fail = offline;
+    await a.chat.send(B, { text: 'späte Post' });
+    const b2 = await second(box, B);
+    delete box.devs[await b.id()];
+    box.fail = null;
+    await a.chat.poll(); await a.chat.poll();
+    await b2.sync();
+    assert.deepStrictEqual(await b2.texts(A), ['späte Post']);
+    assert.ok(!(await a.chat.history(B)).find(m => m.text === 'späte Post').unsent);
+    // der Server behauptet immer „gibt es nicht“: kein Kreislauf
+    box.view = (uid, act, out, x) => { if (act === 'send' && uid === A) out.miss = x.msgs.map(m => m.dev); };
+    const n = sendsTo(box, A).length;
+    await a.chat.send(B, { text: 'nie angekommen' });
+    for (let i = 0; i < 4; i++) await a.chat.poll();
+    assert.strictEqual(sendsTo(box, A).length - n, 2);
+    assert.ok((await a.chat.history(B)).find(m => m.text === 'nie angekommen').unsent);
 });
 t('Nach klarer Absage (429) neue Nummer, ohne Antwort dieselbe', async () => {
     const { box, a } = await pair(), seqs = () => box.calls.filter(x => x.a === 'send' && x.uid === A).slice(-2).map(x => x.b.seq);
@@ -714,24 +757,6 @@ t('Nach klarer Absage (429) neue Nummer, ohne Antwort dieselbe', async () => {
         const [x, y] = seqs();
         assert.ok(equal ? x === y : y > x, JSON.stringify([x, y]));
     }
-});
-t('Regeln fürs Zusammenführen zweier Vertrauensstände (Sicherung) und die Ziele für „hello“', async () => {
-    const { a } = await pair(), T = a.self.GChatTrust, [x, y] = forged(2), idx = x.device, idy = y.device;
-    const p = (d, st, how, at, more) => Object.assign({ ik_sig: d.ik_sig, ik_dh: d.ik_dh, st, how, at }, more), rec = (dev, verified) => ({ v: 1, verified: !!verified, dev });
-    const st = (l, s, id) => T.mergePin(l, s).dev[id].st;
-    assert.strictEqual(st(rec({ [idx]: p(x, 'no', 'rev', 5) }), rec({ [idx]: p(x, 'ok', 'tofu', 9) }), idx), 'no', 'alte Sicherung hebt keinen Widerruf auf');
-    assert.strictEqual(st(rec({ [idx]: p(x, 'ok', 'user', 9) }), rec({ [idx]: p(x, 'no', 'user', 5) }), idx), 'ok', 'spätere Entscheidung');
-    assert.strictEqual(st(rec({ [idx]: p(x, 'ok', 'cert', 9) }), rec({ [idx]: p(x, 'new', 'tofu', 5) }), idx), 'new', 'ohne Entscheidung der strengere');
-    assert.strictEqual(st(rec({ [idx]: p(x, 'ok', 'tofu', 1) }), rec({ [idx]: p(x, 'ok', 'tofu', 1, { ik_dh: y.ik_dh }) }), idx), 'no', 'widersprüchliche Schlüssel');
-    let m = T.mergePin(rec({ [idx]: p(x, 'ok', 'user', 1) }, true), rec({ [idy]: p(y, 'ok', 'tofu', 1) }));
-    assert.deepStrictEqual([m.verified, m.dev[idx].st, m.dev[idy].st], [true, 'ok', 'new']);
-    m = T.mergePin(rec({ [idx]: p(x, 'ok', 'user', 1) }, true), rec({ [idy]: p(y, 'ok', 'user', 1) }));
-    assert.strictEqual(m.verified, false, 'nie „verifiziert“ mit einem nicht verglichenen Gerät');
-    m = T.mergePin(rec({ [idx]: p(x, 'no', 'rev', 9) }), rec({ [idx]: p(x, 'ok', 'tofu', 1), [idy]: p(y, 'ok', 'cert', 2, { by: idx }) }));
-    assert.strictEqual(m.dev[idy].st, 'new', 'Zertifikat eines Widerrufenen');
-    const only = rec({ [idx]: p(x, 'ok', 'tofu', 1) }, true);
-    assert.deepStrictEqual(T.mergePin(undefined, only), only);
-    assert.deepStrictEqual(T.helloTargets({ [A]: rec({ [idx]: p(x, 'ok', 'user', 1), [idy]: p(y, 'ok', 'user', 1) }), [B]: rec({ [idy]: p(y, 'new', 'tofu', 1) }), [C]: null }, { me: A, device: idx }), [{ person: A, device: idy }]);
 });
 t('Netz (httpNet): Codes, Zusatzfelder, Antworten ohne JSON, multipart, Zeitgrenze', async () => {
     const self = F.browser().load(), net = self.GChatCore.httpNet('gchatapi.php', () => 'tok');
@@ -755,23 +780,6 @@ t('Netz (httpNet): Codes, Zusatzfelder, Antworten ohne JSON, multipart, Zeitgren
     self.fetchFn = async () => { throw new TypeError('offline'); };
     await assert.rejects(net.call('x'), e => e.net && e.retry);
 });
-t('Einspielen in einen Browser mit Verlauf (nach „entfernt“): Verlauf bleibt, Raum-Schlüssel werden nie überschrieben, Pins strenger', async () => {
-    const { box, a, b } = await pair(), id = await a.id(), idB = await b.id(), P = a.self.GChatProto;
-    const saved = { [B]: await a.store.get('pin', B) };
-    await a.store.module.put('rc_read:7', { neu: 1 });
-    await a.chat.decide(B, idB, false);
-    delete box.devs[id]; box.gone.add(id);
-    await code(() => a.chat.poll(), 'removed');
-    const idDh = await P.newBackupPair('X25519'), idSig = await P.newBackupPair('Ed25519'), wrap = await crypto.webcrypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['wrapKey', 'unwrapKey']);
-    const load = async (k, alg, use) => { const iv = crypto.randomBytes(12); return crypto.webcrypto.subtle.unwrapKey('pkcs8', await crypto.webcrypto.subtle.wrapKey('pkcs8', k, wrap, { name: 'AES-GCM', iv }), wrap, { name: 'AES-GCM', iv }, { name: alg }, false, use); };
-    await a.chat.restore({ identity: { idDh: { pub: idDh.pub, priv: await load(idDh.priv, 'X25519', ['deriveBits']) }, idSig: { pub: idSig.pub, priv: await load(idSig.priv, 'Ed25519', ['sign']) } },
-        pins: saved, kv: { 'rc_read:7': { alt: 1 }, 'al_5': { g: 1 } }, backup: { head: 'x' } });
-    assert.ok((await a.texts(B)).includes('zurück'));
-    assert.deepStrictEqual([await a.store.module.get('rc_read:7'), await a.store.module.get('al_5')], [{ neu: 1 }, { g: 1 }]);
-    assert.strictEqual((await pinOf(a, B, idB)).st, 'no');
-    assert.deepStrictEqual((await a.store.get('dev', 'self')).backup, { head: 'x' });
-});
-
 // ---------------------------------------------------------------- Zertifikat-Vektor
 t('Vektor Geräte-Zertifikat (fixtures/chat-e2e/devcert.json, Format wie der Server prüft)', async () => {
     const raw = require('fs').readFileSync(__dirname + '/fixtures/chat-e2e/devcert.json');

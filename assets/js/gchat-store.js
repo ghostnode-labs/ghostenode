@@ -773,12 +773,12 @@
              * legt dev, die Vertrauensliste und die gesicherten Namen an. Andere Tabs müssen danach neu öffnen.
              * @param {{dev:object, pins?:object, kv?:object, hello?:Array<{person:string, device:string}>}} data  pins/kv: { name: wert };
              *        hello: an diese Geräte „hello“ vormerken (nach einer eingespielten Sicherung)
-             *        keep: Ablagen, die bleiben (nur Verlauf und Merklisten, siehe KEEP – nie Schlüssel, Sitzungen, Ausgang, Modul-Speicher)
+             *        keep: true = Verlauf und Merklisten bleiben (KEEP) – nie Schlüssel, Sitzungen, Ausgang, Modul-Speicher
              */
             setup(data) {
                 const d = data || {};
-                const keep = d.keep || [];
-                if (!d.dev || !Array.isArray(keep) || keep.some(x => !KEEP.includes(x))) return Promise.reject(fail('args'));
+                const keep = d.keep === true ? KEEP : [];
+                if (!d.dev) return Promise.reject(fail('args'));
                 return lock('gchat:' + acct, async () => {
                     const rows = [['dev', 'self', d.dev], ['meta', 'keybox', { mode }], ['meta', 'trust', { t: C.hex(C.random(16)) }], ['meta', 'instance', { id: C.hex(C.random(16)) }]];
                     for (const [n, v] of Object.entries(d.kv || {})) { if (!KV_BACKUP.test(n)) throw fail('args'); rows.push(['kv', name(n), v]); }
