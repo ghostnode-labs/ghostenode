@@ -8,20 +8,20 @@ $gvPrev = !empty($me['preview']);
 <div class="gc-card sz-m" id="a-voice" tabindex="-1" aria-labelledby="gv-h1"><div class="bd">
   <h3 id="gv-h1"><span aria-hidden="true">👥</span> Wer ist da?</h3>
   <p class="muted">Deine Sprachräume, Stand von jetzt. Namen siehst du nur, wenn die Person das so gewählt hat – alle anderen zählen nur mit.</p>
-  <p id="gvState" role="status" aria-live="polite" hidden></p>
+  <p id="gvState" role="status" aria-live="polite"></p>
   <div id="gvList" aria-busy="true"><p class="muted">Lädt …</p></div>
 </div></div>
 <div class="gc-card sz-s" aria-labelledby="gv-h2"><div class="bd">
   <h3 id="gv-h2"><span aria-hidden="true">👁</span> Mein Name</h3>
   <fieldset class="gv-show" id="gvShow"<?= $gvPrev ? ' data-preview' : '' ?> aria-describedby="gvHint" disabled>
     <legend>Wer sieht meinen Namen in „Wer ist da?“</legend>
-    <label><input type="radio" name="gvShow" value="none" checked> <span>Niemand – ich zähle nur mit (Standard)</span></label>
+    <label><input type="radio" name="gvShow" value="none"> <span>Niemand – ich zähle nur mit (Standard)</span></label>
     <label><input type="radio" name="gvShow" value="friends"> <span>Freunde (ihr folgt euch gegenseitig)</span></label>
     <label><input type="radio" name="gvShow" value="channel"> <span>Alle, die den Kanal betreten dürfen</span></label>
   </fieldset>
   <p id="gvSaved" role="status" aria-live="polite"></p>
   <p class="gv-hint" id="gvHint">Wer selbst mit App oder Mumble verbunden ist, sieht dort alle Verbundenen – das ist in Mumble so eingebaut. Auch der Sprachraum im Browser zeigt nach dem Verbinden alle im Kanal.</p>
-  <p class="muted">Gezählt wirst du immer. Wenn du jemanden blockiert hast oder blockiert wurdest, erscheint dein Name dort nicht. Eine Änderung gilt sofort.</p>
+  <p class="muted">Gezählt wirst du immer. Hat eine Person die andere blockiert, seht ihr eure Namen hier gegenseitig nicht. Eine Änderung gilt sofort.</p>
   <p class="muted">Wenn du VRChat verbindest, trennst oder wechselst, steht die Wahl wieder auf „Niemand“.</p>
 </div></div>
 <div class="gc-card sz-s" aria-labelledby="gv-h3"><div class="bd">

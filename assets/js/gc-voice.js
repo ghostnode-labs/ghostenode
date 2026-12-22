@@ -9,11 +9,11 @@
     var el = app.el, EVERY = 15000;
     var state = document.getElementById('gvState'), saved = document.getElementById('gvSaved');
     var preview = box.hasAttribute('data-preview');
-    var timer = 0, busy = false, last = 0, shown = '', saving = false;
+    var timer = 0, busy = false, last = 0, shown = '', saving = false, cur = '', turn = 0;   // cur = vom Server bestätigte Wahl, turn zählt die eigenen Änderungen
+    var whos = {};   // Kanal => [Element mit der Zahl, letzter Stand]
 
     function note(t) {   // nur bei Änderung: Vorleser sollen nicht alle 15 s dasselbe ansagen
         if (state.textContent !== t) state.textContent = t;
-        state.hidden = !t;
     }
     function raw(tag, cls, text) { var n = el(tag, cls, text); n.setAttribute('data-no-i18n', ''); return n; }
 
@@ -32,9 +32,18 @@
         return p;
     }
     function render(d) {
-        var key = JSON.stringify([d.state, d.channels]);
-        if (key === shown) return;
-        shown = key;
+        // Gleicher Kanalbaum: nur geänderte Zahlen tauschen – Lesestelle, Fokus und Rollstand bleiben
+        var fresh = d.state === 'ok', key = JSON.stringify([d.state === 'off', d.channels.map(function (c) { return [c.id, c.parent, c.name, c.join]; })]);
+        if (key === shown) {
+            note(fresh ? '' : 'Wer da ist: gerade keine Angabe.');
+            d.channels.forEach(function (c) {
+                var w = whos[c.id], v = JSON.stringify([fresh, c.n, c.me, c.names]);
+                if (w[1] === v) return;
+                var n = who(c, fresh); w[0].parentNode.replaceChild(n, w[0]); whos[c.id] = [n, v];
+            });
+            return;
+        }
+        shown = key; whos = {};
         var focus = list.contains(document.activeElement) ? document.activeElement.getAttribute('data-ch') : null;
         list.textContent = '';
         note(d.state === 'off' ? 'Die Sprachräume sind gerade ausgeschaltet.' : d.state === 'stale' ? 'Wer da ist: gerade keine Angabe.' : '');
@@ -48,7 +57,8 @@
             (kids[parent] || []).forEach(function (c) {
                 var li = el('li'), row = el('div', 'gv-row'), info = el('div', 'gv-info');
                 var name = raw('span', 'gv-name', c.name); name.id = 'gvCh' + c.id;
-                info.appendChild(name); info.appendChild(who(c, d.state === 'ok'));
+                info.appendChild(name);
+                var w = who(c, fresh); info.appendChild(w); whos[c.id] = [w, JSON.stringify([fresh, c.n, c.me, c.names])];
                 row.appendChild(info);
                 if (c.join && document.getElementById('vwChan')) {
                     var b = el('button', 'btn', 'Hier beitreten'); b.type = 'button';
@@ -79,8 +89,7 @@
         sel.value = String(id);
         sel.dispatchEvent(new Event('change'));
         app.say('Der Kanal ist vorgewählt, noch nicht verbunden. Zum Verbinden „Verbinden“ drücken.');
-        var go = document.getElementById('vwConnect');
-        if (go && !go.disabled) go.focus({ preventScroll: true });
+        sel.focus({ preventScroll: true });   // nie auf „Verbinden“: gehaltene Eingabetaste oder Leertaste nach einem fremden Link würde sonst verbinden
     }
     function choose(id) {
         var sel = document.getElementById('vwChan'), card = document.getElementById('voiceweb');
@@ -93,7 +102,7 @@
     }
 
     // ---------- Laden ----------
-    function mark(v) { Array.prototype.forEach.call(box.querySelectorAll('input'), function (i) { i.checked = i.value === v; }); }
+    function mark(v) { cur = v; Array.prototype.forEach.call(box.querySelectorAll('input'), function (i) { i.checked = i.value === v; }); }
     function plan(ms) {
         window.clearTimeout(timer);
         if (document.visibilityState !== 'hidden') timer = window.setTimeout(load, ms);
@@ -101,23 +110,36 @@
     function load() {
         if (busy) return;
         busy = true;
+        var t = turn;
         app.api('voice_who').then(function (d) {
             list.setAttribute('aria-busy', 'false');
             render(d);
-            if (!saving) { mark(d.show); box.disabled = preview; }
+            if (!saving && t === turn) { mark(d.show); box.disabled = preview; }   // nie die Antwort von vor der eigenen Änderung
         }).catch(function (e) {
             list.setAttribute('aria-busy', 'false'); list.textContent = ''; shown = '';
             note('⚠ ' + e.message);
-        }).then(function () { busy = false; last = Date.now(); plan(EVERY); });
+        }).then(function () { busy = false; last = Date.now(); plan(t === turn || saving ? EVERY : 0); });
     }
+    // Pfeiltasten bewegen hier nur den Fokus, gewählt wird mit der Leertaste: Sonst gälte schon das Durchblättern als Zustimmung
+    box.addEventListener('keydown', function (e) {
+        var step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+        if (!step || e.ctrlKey || e.altKey || e.metaKey) return;
+        var all = Array.prototype.slice.call(box.querySelectorAll('input')), i = all.indexOf(e.target);
+        if (i < 0) return;
+        e.preventDefault();
+        all[(i + step + all.length) % all.length].focus();
+    });
     box.addEventListener('change', function (e) {
         var v = e.target.value;
-        saving = true; box.disabled = true; saved.textContent = '';
+        saving = true; turn++; box.disabled = true; saved.textContent = '';
         app.api('priv_set', { k: 'voice_show', v: v }).then(function (r) {
             mark(r.privacy.voice_show); saved.textContent = 'Gespeichert.';
         }).catch(function (err) {
-            saved.textContent = '⚠ ' + err.message;
-        }).then(function () { saving = false; box.disabled = preview; var c = box.querySelector('input:checked'); if (c) c.focus(); shown = ''; load(); });
+            saved.textContent = '⚠ ' + err.message; mark(cur);
+        }).then(function () { saving = false; box.disabled = preview; load();
+            var c = box.querySelector('input:checked');   // der Fokus fiel beim Sperren heraus; inzwischen woanders → dort lassen
+            if (c && (!document.activeElement || document.activeElement === document.body)) c.focus();
+        });
     });
     document.addEventListener('visibilitychange', function () {
         if (document.visibilityState === 'hidden') window.clearTimeout(timer);
