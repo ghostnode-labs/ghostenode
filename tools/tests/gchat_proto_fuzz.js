@@ -62,7 +62,7 @@ function appSide(app, label, opkCount) {
                         const was = box.byEk('p', pre.ek), keys = was ? was.remote : pre;
                         if (keys.ik_sig !== other.ik_sig || keys.ik_dh !== other.ik_dh) throw new Error('alien');
                         if (was) { const r = E.decrypt(was, env); box.replace('p', was, r.st); used = r.st; return r.text; }
-                        if (box.seen(pre.ek)) throw new Error('replay');
+                        if (box.seen(pre.ek)) { heal = true; throw new Error('replay'); }
                         let a, r;
                         try { a = E.accept(dev, pre); r = E.decrypt(a.st, env); } catch (e) { heal = true; throw e; }
                         if (a.opk) delete dev.opks[a.opk];
@@ -223,8 +223,12 @@ async function sequence(seed, worlds, compare, stats) {
         for (const from of [0, 1]) {
             const m = await send(from, 'ping ' + round + '/' + from);
             queue[1 - from].pop();
-            if ((await deliver(1 - from, m)).ok) good++;
-            else { const h = await hello(1 - from); queue[from].pop(); await deliver(from, h, 'ok'); }
+            const res = await deliver(1 - from, m);
+            if (res.ok) good++;
+            else {
+                assert.ok(res.heal, 'nicht lesbar, aber kein Neuaufbau gemeldet');   // sonst bliebe es im echten Betrieb für immer stumm
+                const h = await hello(1 - from); queue[from].pop(); await deliver(from, h, 'ok');
+            }
         }
         if (good === 2) break;
     }

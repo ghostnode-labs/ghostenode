@@ -8,10 +8,11 @@ const path = require('path');
 const crypto = require('crypto');
 const suite = require('./gchat_proto_suite.js');
 const { fuzz, loadApp } = require('./gchat_proto_fuzz.js');
+const chat = require('./gchat_proto_chat.js');
 
 const COUNT = 600;
 // Prüfsumme der gemeinsamen Vektoren – dieselbe steht in der App (apps/vrc-nexus/tests/e2e-vectors.test.js)
-const SHA256 = '919e1b8a595aca75649b65d5ffbf2a6db502aa7962fc6bcf9773680e6a87bba8';
+const SHA256 = 'c2df571b017a1b4286bb8a12f4d8d0499af7bbf3eb0b2e50c0008f4de6f2f481';
 const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'chat-e2e', 'vectors.json'));
 const out = console.log.bind(console);
 const noisy = [];
@@ -29,6 +30,10 @@ for (const k of ['log', 'info', 'warn', 'error', 'debug', 'trace']) console[k] =
         also(COUNT + ' Zufallsfolgen (' + s.differential + ' bytegleich gegen die App): ' + s.sent + ' gesendet, ' + s.got + ' angenommen, ' + s.refused + ' abgelehnt, '
             + s.replays + ' Wiederholungen, ' + s.tampered + ' Manipulationen, ' + s.fresh + ' Neuaufbauten, ' + s.discards + ' Verwerfen, ' + s.rotations + ' Pre-Key-Wechsel', s.sequences === COUNT);
     } catch (e) { also('Zufallsfolgen – ' + e.message, false); }
+    if (app) try {
+        const s = await chat.run(60, 1, [app.dir]);
+        also(s.sequences + ' Abläufe gegen die echte Klasse Chat: ' + s.sent + ' gesendet, ' + s.trouble + ' Störungen, findet immer wieder zusammen', s.sequences === 60);
+    } catch (e) { also('gegen die echte Klasse Chat – ' + e.message, false); }
     also('Kern schreibt nichts auf die Konsole', noisy.length === 0);
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'assets', 'js', 'gchat-proto.js'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
     also('Kern ohne Konsole, Netz, Speicher, eval', !/console\s*\.|localStorage|sessionStorage|indexedDB|document\.|fetch\s*\(|XMLHttpRequest|\beval\s*\(|new Function|innerHTML/.test(src));

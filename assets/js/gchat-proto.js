@@ -12,11 +12,18 @@
  *   - Derselbe Stand darf nie zweimal zum Senden benutzt werden (gleicher Schlüssel und gleiche Nonce!): alles, was Geräte- oder
  *     Sitzungsstand liest und ändert, läuft unter EINER Sperre je Konto (Web Locks, auch über Tabs).
  *   - An welches Gerät gesendet und von welchem angenommen wird, entscheidet die Vertrauensliste: ohne „pin“ geht nichts.
- *   - Fehler sind GcError mit festem Text und code. retry = true: nicht die Nachricht ist schuld (Schlüssel nicht ladbar, Browser),
- *     also NICHT beim Server löschen. heal = true: Sitzung mit diesem Gerät neu aufbauen („hello“).
+ *   - Fehler sind immer GcError mit festem Text und code. retry = true: nicht die Nachricht ist schuld (Schlüssel nicht ladbar, Browser),
+ *     also NICHT beim Server löschen, spätere Nachrichten desselben Geräts zurückstellen – aber wie die App höchstens 24 Stunden ab dem
+ *     ersten Fehlversuch (im laufenden Betrieb, nach dem Neuladen neu gezählt), sonst blockiert ein dauerhafter Fehler das Gerät für immer;
+ *     danach sichtbar melden. heal = true: Sitzung mit diesem Gerät neu aufbauen
+ *     („hello“), nur mit bestätigten Geräten und höchstens einmal je 6 Stunden und Gerät: das kann auch der Server auslösen.
+ *   - Eine gefälschte Nachricht mit großen Zählern kostet bis zu 1–2 Sekunden Rechenzeit: die Sperre je Nachricht nehmen, nicht für den ganzen
+ *     Abruf, und Texte über 30 000 Zeichen (Grenze des Briefkastens) gar nicht erst lesen.
+ *   - Wer Sitzungen verwirft (Sicherung eingespielt, „rueckgespult“), behält dev.eks und schickt den Betroffenen ein „hello“.
  *
  * Private X25519-Schlüssel legt nur der „Schlüsselkasten“ an (opts.keys = { gen(), dh(priv, pubBytes) }); ohne Angabe: nicht
- * auslesbare CryptoKeys. So kann der Speicher für Browser, die X25519-Schlüssel nicht ablegen können, umhüllte Schlüssel liefern.
+ * auslesbare CryptoKeys. So kann der Speicher für Browser, die X25519-Schlüssel nicht ablegen können, umhüllte Schlüssel liefern
+ * (dh: auspacken, dann webKeys.dh rufen). Wirft der Schlüsselkasten irgendetwas, gilt das nie als Fehler der Nachricht (retry = true).
  */
 (function (root, factory) {
     'use strict';
@@ -26,7 +33,7 @@
 }(typeof self !== 'undefined' ? self : this, function (C) {
     'use strict';
 
-    const MAX_SKIP = 1000, MAX_SESSIONS = 4, MAX_EKS = 5000, OPK_START = 50, OPK_REFILL = 40, OPK_LOW = 15;
+    const MAX_SKIP = 1000, MAX_SESSIONS = 4, MAX_EKS = 5000, MAX_OPKS = 1000, OPK_START = 50, OPK_REFILL = 40, OPK_LOW = 15;
     const SPK_ROTATE_MS = 7 * 86400000, SPK_KEEP_MS = 30 * 86400000;
     const INFO_X3DH = 'NexusX3DH-v1', INFO_RK = 'NexusRatchetRK-v1', INFO_MK = 'NexusMessageKey-v1';
 
@@ -48,6 +55,8 @@
         return e;
     }
     const ours = e => e instanceof C.GcError;
+    /** nach außen nur GcError: alles Unerwartete liegt nicht an der Nachricht (retry) und verrät nichts */
+    const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { throw ours(e) ? e : err('keys'); } };
 
     // ---------------------------------------------------------------- Bytes
     const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -57,6 +66,23 @@
     /** einheitliche Schreibweise eines X25519-Schlüssels (das oberste Bit zählt bei X25519 nicht) – '' = ungültig */
     function canon(ek) { const b = bytes(ek, 32); if (!b) return ''; b[31] &= 0x7f; return C.b64(b); }
     const zero32 = () => new Uint8Array(32);
+    // Was vom Server kommt, ist beliebiges JSON (auch tausendfach verschachtelt): nur die bekannten Felder herausnehmen, nie als Ganzes kopieren
+    const obj = o => (o && typeof o === 'object' ? o : {});
+    function pickEnv(e0) {
+        const e = obj(e0), h = obj(e.h);
+        if (e0 !== e || e.g || e.p) throw err('format');   // Gruppen und signal-v1 sind nicht Teil dieses Kerns
+        const env = { h: { dh: h.dh, pn: h.pn, n: h.n }, c: e.c };
+        if (e.pre) { const p = obj(e.pre); env.pre = { ik_dh: p.ik_dh, ik_sig: p.ik_sig, ek: p.ek, spk: p.spk, opk: p.opk }; }
+        return env;
+    }
+    function pickBundle(b0) {
+        const b = obj(b0), s = obj(b.spk), o = obj(b.opk);
+        return { ik_dh: b.ik_dh, ik_sig: b.ik_sig, spk: { id: s.id, pub: s.pub, sig: s.sig }, opk: b.opk ? { id: o.id, pub: o.pub } : null };
+    }
+    /** u-Werte kleiner Ordnung auf Curve25519 und ihrem Twist (0, 1, zwei der Ordnung 8, p−1, p, p+1): genau dafür ist das DH-Ergebnis null */
+    const LOW_U = new Set(['00'.repeat(32), '01' + '00'.repeat(31), 'e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800',
+        '5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157'].concat(['ec', 'ed', 'ee'].map(x => x + 'ff'.repeat(30) + '7f')));
+    const weakU = b => { const u = b.slice(); u[31] &= 0x7f; return LOW_U.has(C.hex(u)); };
     const plainText = b => new TextDecoder('utf-8', { ignoreBOM: true }).decode(b);   // wie Buffer.toString in der App
 
     // ---------------------------------------------------------------- Schlüsselkasten (Standard)
@@ -67,15 +93,10 @@
     }
     const webKeys = {
         async gen() {
-            for (let left = 3; ; left--) {
-                try {
-                    const p = await subtle().generateKey({ name: 'X25519' }, false, ['deriveBits']);
-                    return { pub: C.b64(new Uint8Array(await subtle().exportKey('raw', p.publicKey))), priv: p.privateKey };
-                } catch (e) {
-                    // WebKit bricht das Erzeugen selten ohne Grund mit OperationError ab
-                    if (!left || !e || e.name !== 'OperationError') throw ours(e) ? e : err(e && e.name === 'NotSupportedError' ? 'unsupported' : 'keys');
-                }
-            }
+            try {
+                const p = await C.newPair('X25519', ['deriveBits']);
+                return { pub: C.b64(new Uint8Array(await subtle().exportKey('raw', p.publicKey))), priv: p.privateKey };
+            } catch (e) { throw ours(e) ? e : err(e && e.name === 'NotSupportedError' ? 'unsupported' : 'keys'); }
         },
         async dh(priv, pub) {
             const k = await subtle().importKey('raw', pub, { name: 'X25519' }, false, []);
@@ -87,18 +108,51 @@
     async function dh(keys, priv, pubB64) {
         const pub = bytes(pubB64, 32);
         if (!pub) throw err('format');
-        if (C.crashy(pub)) throw err('weak');
+        if (weakU(pub) || C.crashy(pub)) throw err('weak');   // selbst erkannt: danach liegt ein Fehler nie an der Nachricht
         let out;
-        try { out = await keys.dh(priv, pub); }
-        catch (e) { throw ours(e) ? e : err(e && (e.name === 'OperationError' || e.name === 'DataError') ? 'weak' : 'keys'); }
+        try { out = await keys.dh(priv, pub); } catch (e) { throw ours(e) ? e : err('keys'); }
+        if (!(out instanceof Uint8Array) || out.length !== 32) throw err('keys');
         if (out.every(x => x === 0)) throw err('weak');   // Schutz gegen Null-Punkte
         return out;
     }
 
+    // ---------------------------------------------------------------- Schlüssel, die in die Sicherung sollen (B6)
+    const KEY_USE = { X25519: ['deriveBits'], Ed25519: ['sign'] };
+    /**
+     * Auslesbares Paar für die Sicherung (nur beim Einrichten; danach sofort umhüllen, nicht auslesbar zurückladen, dieses Objekt verwerfen).
+     * WebKit lädt private Schlüssel, die mit 0x00 beginnen, nicht (DataError bei importKey UND unwrapKey) → neu würfeln, bis das erste
+     * Byte nicht 0 ist. So lässt sich die Sicherung in jedem Browser direkt mit unwrapKey(extractable = false) öffnen.
+     */
+    const newBackupPair = guard(async name => {
+        if (!KEY_USE[name]) throw err('format');
+        for (let left = 20; left; left--) {
+            const p = await C.newPair(name, name === 'Ed25519' ? ['sign', 'verify'] : KEY_USE[name], true);
+            const der = new Uint8Array(await subtle().exportKey('pkcs8', p.privateKey)), good = der.length === 48 && der[16] !== 0;
+            der.fill(0);
+            if (good) return { pub: C.b64(new Uint8Array(await subtle().exportKey('raw', p.publicKey))), priv: p.privateKey };
+        }
+        throw err('keys');
+    });
+    /**
+     * Privaten X25519-Schlüssel laden (PKCS#8, 48 Bytes), auch wenn er mit 0x00 beginnt: X25519 setzt die unteren drei Bits des ersten Bytes
+     * immer auf 0, 0x00 und 0x01 sind also derselbe Schlüssel. NIE für Ed25519 – dort wird der Startwert gehasht, es wäre ein anderer Schlüssel.
+     */
+    const importX25519 = guard(async (pkcs8, extractable) => {
+        const der = pkcs8 instanceof Uint8Array ? pkcs8.slice() : null;
+        if (!der || der.length !== 48 || C.hex(der.subarray(0, 16)) !== '302e020100300506032b656e04220420') throw err('format');
+        if (der[16] === 0) der[16] = 1;
+        try { return await subtle().importKey('pkcs8', der, { name: 'X25519' }, extractable === true, KEY_USE.X25519); } finally { der.fill(0); }
+    });
+
     // ---------------------------------------------------------------- Ableitungen
     async function kdfRk(rk, dhOut) { const o = await C.hkdf(dhOut, need(rk, 32), INFO_RK, 64); return [C.b64(o.subarray(0, 32)), C.b64(o.subarray(32))]; }
     /** → [Nachrichtenschlüssel, nächste Kette] */
-    async function kdfCk(ck) { const k = need(ck, 32); return [C.b64(await C.hmac(k, new Uint8Array([1]))), C.b64(await C.hmac(k, new Uint8Array([2])))]; }
+    async function kdfCk(ck) {
+        // Schlüssel nur einmal laden: bei bis zu 1000 übersprungenen Nachrichten je Kette zählt das
+        const k = await subtle().importKey('raw', need(ck, 32), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+        const [mk, next] = await Promise.all([1, 2].map(x => subtle().sign('HMAC', k, new Uint8Array([x]))));
+        return [C.b64(new Uint8Array(mk)), C.b64(new Uint8Array(next))];
+    }
     async function aead(mode, mk, ad, data) {
         const okm = await C.hkdf(need(mk, 32), zero32(), INFO_MK, 44);
         const k = await subtle().importKey('raw', okm.subarray(0, 32), 'AES-GCM', false, [mode]);
@@ -138,8 +192,13 @@
     }
     async function makeOpks(dev, n, keys) {
         const out = [];
+        if (!Number.isInteger(n) || n < 0 || n > MAX_OPKS) throw err('format');
         for (let i = 0; i < n; i++) { const k = await gen(keys), id = dev.nextOpk++; dev.opks[id] = { priv: k.priv }; out.push({ id, pub: k.pub }); }
         dev.pendingOpks = dev.pendingOpks.concat(out);
+        // ein Server, der immer „keine mehr da“ meldet, darf den Speicher nicht füllen: die ältesten fallen weg
+        const ids = Object.keys(dev.opks).map(Number).sort((a, b) => a - b), gone = new Set(ids.slice(0, Math.max(0, ids.length - MAX_OPKS)));
+        for (const id of gone) delete dev.opks[id];
+        dev.pendingOpks = dev.pendingOpks.filter(x => !gone.has(x.id));
         return out;
     }
     /**
@@ -244,10 +303,10 @@
      */
     async function initiate(dev0, peer0, b0, opts) {
         const o = opts || {}, keys = box(o), dev = devCopy(dev0), list = listOf(peer0), pin = pinned(o.pin);
-        const b = JSON.parse(JSON.stringify(b0 || {}));
+        const b = pickBundle(b0);
         if (!same(b.ik_sig, pin.ik_sig) || (pin.ik_dh && !same(b.ik_dh, pin.ik_dh)) || (await deviceId(b.ik_sig)) !== o.device) throw err('alien');
         const num = v => Number.isSafeInteger(v) && v > 0;
-        if (!b.spk || !num(b.spk.id) || (b.opk && (!num(b.opk.id) || !bytes(b.opk.pub, 32)))) throw err('format');
+        if (!num(b.spk.id) || (b.opk && (!num(b.opk.id) || !bytes(b.opk.pub, 32)))) throw err('format');
         if (!(await verifySpk(b))) throw err('spk');
         const ek = await gen(keys);
         const parts = [await dh(keys, dev.idDh.priv, b.spk.pub), await dh(keys, ek.priv, b.ik_dh), await dh(keys, ek.priv, b.spk.pub)];
@@ -293,11 +352,11 @@
     async function open(mk, env, ad) {
         const ct = C.unb64(env.c);
         if (!ct || ct.length < 16) throw err('format');
-        try { return plainText(await aead('decrypt', mk, ad, ct)); } catch (e) { throw ours(e) ? e : err('crypto'); }
+        try { return plainText(await aead('decrypt', mk, ad, ct)); } catch (e) { throw ours(e) ? e : err(e && e.name === 'OperationError' ? 'crypto' : 'keys'); }
     }
     /** entschlüsseln – arbeitet auf einer Kopie, bei Fehler bleibt alles wie es war */
     async function ratchet(st0, env, keys) {
-        const st = sessCopy(st0), h = env.h || {};
+        const st = sessCopy(st0), h = env.h;
         if (typeof h.dh !== 'string' || !Number.isInteger(h.n) || !Number.isInteger(h.pn) || h.n < 0 || h.pn < 0) throw err('format');
         const ad = aadOf(st.ad, h), id = h.dh + ':' + h.n;
         if (own(st.skipped, id)) { const text = await open(st.skipped[id], env, ad); delete st.skipped[id]; return { st, text }; }
@@ -310,6 +369,8 @@
             [st.rk, st.cks] = await kdfRk(st.rk, await dh(keys, st.dhs.priv, st.dhr));
         }
         await skip(st, h.n);
+        // selbst begonnen und noch keine Antwort: es gibt keine Empfangskette. Ein leerer Schlüssel wäre jedem bekannt
+        if (!st.ckr) throw err('crypto');
         const [mk, next] = await kdfCk(st.ckr);
         st.ckr = next; st.nr++;
         const text = await open(mk, env, ad);
@@ -324,7 +385,9 @@
      * Sitzungen, die nicht (mehr) zum Pin passen, fallen dabei weg.
      */
     async function send(peer0, text, opts) {
-        const o = opts || {}, pin = pinned(o.pin), list = listOf(peer0).filter(s => fits(s, pin)), st = pick(list, !!o.ses2);
+        const o = opts || {}, pin = pinned(o.pin);
+        // passt nicht zum Pin → weg; ohne gepinnten ik_dh gerade nicht prüfbar → behalten, aber nicht benutzen (wie fitSessions der App)
+        const list = listOf(peer0).filter(s => fits(s, pin) || (!pin.ik_dh && same(s.remote.ik_sig, pin.ik_sig))), st = pick(list.filter(s => fits(s, pin)), !!o.ses2);
         if (!st || !st.cks) throw err('nosession');
         if (typeof text !== 'string') throw err('format');
         const plain = C.utf8(text);
@@ -343,8 +406,7 @@
      */
     async function receive(dev0, peer0, env0, opts) {
         const o = opts || {}, keys = box(o), dev = devCopy(dev0), list = listOf(peer0), device = o.device, pin = pinned(o.pin, true);
-        const env = env0 && typeof env0 === 'object' ? JSON.parse(JSON.stringify(env0)) : null;
-        if (!env || env.g || env.p) throw err('format');   // Gruppen und signal-v1 sind nicht Teil dieses Kerns
+        const env = pickEnv(env0);
         if ((await deviceId(pin.ik_sig)) !== device) throw err('alien');
         const match = r => same(r.ik_sig, pin.ik_sig) && same(r.ik_dh, pin.ik_dh);
         let st, text, session, fresh = false, opk = 0;
@@ -359,7 +421,8 @@
                 list[list.indexOf(was)] = st; session = was.born;
             } else {
                 const tag = await ekTag(pre.ek);
-                if (own(dev.eks, tag)) throw err('replay');
+                // Sitzung dazu gibt es hier nicht mehr (verworfen, verdrängt): ohne Neuaufbau schriebe die Gegenseite für immer ins Leere
+                if (own(dev.eks, tag)) throw err('replay', true);
                 let a;
                 try { a = await accept(dev, pre, keys); ({ st, text } = await ratchet(a.st, env, keys)); }
                 catch (e) { if (ours(e) && !e.retry) e.heal = true; throw e; }
@@ -369,7 +432,7 @@
             }
         } else {
             // vom Server kommt beliebiges JSON: nur Zeichenketten und Zahlen vergleichen
-            const h = env.h || {}, dhr = typeof h.dh === 'string' ? h.dh : '';
+            const h = env.h, dhr = typeof h.dh === 'string' ? h.dh : '';
             const has = s => s.dhr === dhr || Object.keys(s.skipped).some(k => k.startsWith(dhr + ':'));
             const order = list.filter(s => fits(s, pin)).sort((a, b) => (has(b) - has(a)) || (age(b) - age(a)));
             const used = order.some(s => s.dhr === dhr && typeof h.n === 'number' && h.n < s.nr);   // schon gelesen (Wiederholung) – kein Grund, neu aufzubauen
@@ -406,8 +469,9 @@
     }
 
     return {
-        MAX_SKIP, MAX_SESSIONS, OPK_START, OPK_REFILL, OPK_LOW, TOO_OLD: C.TOO_OLD, supported: C.supported, webKeys, canon, deviceId,
-        newDevice, needsRotation, rotateSpk, addOpks, bundle, published, verifySpk, safetyNumber,
-        emptyPeer, hasSession, prefer, initiate, send, receive,
+        MAX_SKIP, MAX_SESSIONS, MAX_OPKS, OPK_START, OPK_REFILL, OPK_LOW, TOO_OLD: C.TOO_OLD, supported: C.supported, webKeys, canon, deviceId,
+        newBackupPair, importX25519,
+        newDevice: guard(newDevice), needsRotation, rotateSpk: guard(rotateSpk), addOpks: guard(addOpks), bundle, published, verifySpk: guard(verifySpk), safetyNumber: guard(safetyNumber),
+        emptyPeer, hasSession, prefer, initiate: guard(initiate), send: guard(send), receive: guard(receive),
     };
 }));
