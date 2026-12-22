@@ -264,9 +264,18 @@ try {
     t($r['_code'] === 500 && !empty($r['retry']) && (int)$q('SELECT seq FROM chat_devices WHERE device_id = ?', [$kW['dev']]) === 11 && $inbox($kB['dev']) === 2, 'Abbruch mitten in der Sendung → weder Zähler noch halbe Zustellung');
     t($send(['seq' => 12])['ok'] === 1, '… danach geht dieselbe Nummer');
 
-    // Festlegung mit dem Browser-Speicher (gchat-store.js): Nummer je Versuch NEU, Lücken erlaubt, nach „rueckgespult“ ohne neues Anmelden weiter
+    // gleiche Sendung an mehrere Geräte zweimal gleichzeitig (Client gibt auf und wiederholt, während die erste noch läuft)
+    $n0 = $inbox($kB['dev']); $n9 = $inbox($kApp['dev']); $bad = 0;
+    for ($i = 0; $i < 15; $i++) {
+        $mm = [$msg($V['bob'], $kB['dev']), $msg($V['ann'], $kApp['dev']), $msg($V['bob'], $kB['dev'])];
+        $rs = multi(array_fill(0, 2, ['ann', 'send', ['device' => $kW['dev'], 'inst' => $iA, 'seq' => 14 + $i * 2, 'msgs' => $mm]]));
+        if (array_column($rs, 'ok') !== [3, 3] || count(array_filter($rs, fn($r) => !empty($r['again']))) !== 1) $bad++;
+    }
+    t($bad === 0 && $inbox($kB['dev']) === $n0 + 30 && $inbox($kApp['dev']) === $n9 + 15, '15× dieselbe Sendung an drei Geräte doppelt gleichzeitig: beide ok, jedes Gerät genau einmal');
+    $r = $send(['seq' => 42, 'msgs' => [$mm[0]]]); t($r['code'] === 'rueckgespult' && $send(['seq' => 42, 'msgs' => array_reverse($mm)])['code'] === 'rueckgespult', 'gleiche Nummer mit nur einem Teil oder anderer Reihenfolge = anderer Inhalt');
+    // Lücken, dieselbe Nachricht unter neuer Nummer, alter Stand
     $n0 = $inbox($kB['dev']); $m3 = [$msg($V['bob'], $kB['dev'])];
-    $x = [$send(['seq' => 20, 'msgs' => $m3]), $send(['seq' => 21, 'msgs' => $m3]), $send(['seq' => 500, 'msgs' => $m3])];
+    $x = [$send(['seq' => 50, 'msgs' => $m3]), $send(['seq' => 51, 'msgs' => $m3]), $send(['seq' => 500, 'msgs' => $m3])];
     t(array_column($x, 'ok') === [1, 1, 1] && $inbox($kB['dev']) === $n0 + 1 && (int)$q('SELECT seq FROM chat_devices WHERE device_id = ?', [$kW['dev']]) === 500, 'derselbe Body unter neuer Nummer und mit Lücke: angenommen, einmal zugestellt');
     t($send(['seq' => 600])['ok'] === 1 && ($r = $send(['seq' => 601, 'msgs' => $m3]))['ok'] === 1 && !isset($r['again']) && $inbox($kB['dev']) === $n0 + 3, 'älterer Body noch einmal: wird angenommen (der Empfänger verwirft Doppelte)');
     $rs = multi(array_map(fn($i) => ['ann', 'send', ['device' => $kW['dev'], 'inst' => $iA, 'seq' => 700 + $i, 'msgs' => $m3]], range(0, 9)));
@@ -279,15 +288,16 @@ try {
     $r = $send(['seq' => 721, 'msgs' => [$m3[0], $long(30001)]]);
     t($r['_code'] === 400 && $r['code'] === 'long' && empty($r['retry']) && (int)$q('SELECT seq FROM chat_devices WHERE device_id = ?', [$kW['dev']]) === 720 && $inbox($kB['dev']) === $n1 + 2, 'ein Zeichen mehr → „long“, nichts zugestellt, Zähler unverändert');
     app('bob', 'ack', ['device' => $kB['dev'], 'ids' => array_column(app('bob', 'fetch', ['device' => $kB['dev']])['msgs'], 'id')]);
-    // Zufallslauf wie der Client: Antworten gehen verloren (Nummer je Versuch neu), dazwischen alter Stand und Wiederherstellen → jede Nachricht kommt an
+    // Zufallslauf wie der Client: (gchat-core.js flushOnce): Antwort verloren → gleiche Nummer, gleicher Body; eindeutiger Fehler → neue Nummer, dazwischen alter Stand und Wiederherstellen → jede Nachricht kommt an
     mt_srand(7); $sq = 720; $want = $have = []; $lost = $rew = $res = $steps = 0; $opk = 10000;
     for ($i = 0; $i < 60; $i++) {
         if ($i % 20 === 13) { $sq = max(0, $sq - 30); $rew++; }                                                                    // alter Stand eingespielt
         if ($i % 25 === 17) { $iA = $inst(); $sq = 0; $res++; $bd = ['inst' => $iA, 'reset' => 1] + pubb($kW, 3, $opk += 10); web('ann', 'publish', $bd); if (web('ann', 'publish', $bd)['seq'] !== 0) break; }   // Antwort auf den ersten Versuch verloren
         $body = 'n' . $i; $want[] = $i;
-        for ($try = 0; $try < 8; $try++) {
-            $steps++; $r = $send(['seq' => ++$sq, 'inst' => $iA, 'msgs' => [['body' => $body . '.' . str_repeat('z', 5)] + $m3[0]]]);
-            if (($r['code'] ?? '') === 'rueckgespult') { $sq = max($sq, $r['seq']); $body .= '+'; continue; }                        // neu verschlüsselt
+        $sq++;
+        for ($try = 0; $try < 12; $try++) {
+            $steps++; $r = $send(['seq' => $sq, 'inst' => $iA, 'msgs' => [['body' => $body . '.' . str_repeat('z', 5)] + $m3[0]]]);
+            if (($r['code'] ?? '') === 'rueckgespult') { $sq = max($sq, $r['seq']) + 1; $body .= '+'; continue; }                        // neu verschlüsselt
             if (mt_rand(1, 100) <= 40) { $lost++; continue; }                                                                       // Antwort verloren
             break;
         }
@@ -379,7 +389,7 @@ try {
     $me = user_load($U['ann']); $f0 = gcc_who($me)['_web']['fresh'];
     file_put_contents(SV_SUPERUSERS_FILE, $me['username'] . "\n"); $f1 = gcc_who($me)['_web']['fresh']; $f2 = gcc_who(['preview' => ['role' => 1]] + $me, time() - 9999)['_web']['fresh']; unlink(SV_SUPERUSERS_FILE);
     t([$f0, $f1, $f2] === [false, true, false], 'RootAdmin braucht keine zusätzliche Bestätigung, „Ansicht als Rolle“ zählt nicht');
-    t(web('bob', 'remove', ['device' => $kApp['dev']], ['X-Test-Fresh' => (string)time()])['_code'] === 404, 'fremdes Gerät entfernen → nie');
+    t(web('bob', 'remove', ['device' => $kApp['dev']], ['X-Test-Fresh' => (string)time()])['code'] === 'missing', 'fremdes Gerät entfernen → nie');
     web('ann', 'remove', ['device' => $kW['dev']]);
     $r = web('ann', 'fetch', ['device' => $kW['dev'], 'inst' => $iA]);
     t($r['_code'] === 410 && $r['code'] === 'removed' && web('ann', 'publish', ['inst' => $iA, 'reset' => 1] + pubb($kW))['_code'] === 410, 'entfernter Browser → 410, auch mit reset');
@@ -462,7 +472,7 @@ try {
     app('ann', 'pair_open', ['device' => $kApp['dev'], 'pid' => $p1]); app('ann', 'pair_open', ['device' => $kApp['dev'], 'pid' => $p2]);
     t(web('ann', 'pair_get', ['pid' => $p1])['code'] === 'gone' && (int)$q('SELECT COUNT(*) FROM gcc_pair WHERE vrc_id = ?', [$V['ann']]) === 1, 'ein offener Code je Konto');
     $nc->prepare('UPDATE gcc_pair SET expires = ? WHERE pid = ?')->execute([time() - 1, $p2]);
-    t(web('ann', 'pair_put', ['pid' => $p2, 'step' => 1, 'msg' => 'x'])['_code'] === 410, 'abgelaufen → 410');
+    t(in_array(web('ann', 'pair_put', ['pid' => $p2, 'step' => 1, 'msg' => 'x'])['_code'], [410, 404], true), 'abgelaufen → 410 (oder schon aufgeräumt: 404)');
     app('ann', 'pair_open', ['device' => $kApp['dev'], 'pid' => $p1]);
     t(app('ann', 'pair_cancel', ['pid' => $p1])['ok'] === true && (int)$q('SELECT COUNT(*) FROM gcc_pair') === 0, 'pair_cancel');
     for ($i = 0; $i < 12; $i++) { $r = app('ann', 'pair_open', ['device' => $kApp['dev'], 'pid' => bin2hex(random_bytes(16))]); if ($r['_code'] === 429) break; }

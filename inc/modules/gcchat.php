@@ -96,7 +96,7 @@ function gcc_web_action(array $acc, string $a, array $in): array {
     if ($web['preview'] && !in_array($a, GCC_PREVIEW_ACTS, true)) throw new CcError(403, 'Nicht während „Ansicht als Rolle“.', 'preview');
     if (in_array($a, ['blob_put', 'blob_get'], true) && nx_panic_on()) throw new CcError(503, 'Not-Aus: Bilder und Sprachnachrichten sind gerade gesperrt.', 'panic');
     $db = ch_db();
-    if (mt_rand(1, 100) === 1) { ch_blob_cleanup($db); ch_events_cleanup($db); cw_cleanup($db); $db->prepare('DELETE FROM chat_inbox WHERE created < ?')->execute([time() - 30 * 86400]); ch_web_cleanup(); }
+    ch_sweep($db);
     switch ($a) {
         case 'state': return gcc_state($db, $acc);
         case 'backup_list': return ['items' => gcc_backup_list($db, $web['uid'], (string)$acc['vrc_id'])];
