@@ -85,7 +85,7 @@ $main = array_column($m['main'], 'href', 'key');
 t($keys($m) === ['dashboard.php', 'nexus.php', '@social', '@panel', 'downloads.php', 'events.php'], 'mit Rechten: Dashboard · VRC Nexus · Sozial · Panel · Downloads · Events');
 t(($main['@social'] ?? '') === 'https://social.site.test/' && ($main['@panel'] ?? '') === 'https://panel.site.test/', 'Adressen aus der OIDC-App: https://<host>/');
 $html = sitenav_html();
-t(str_contains($html, 'href="https://social.site.test/" data-h="2" rel="noreferrer"') && str_contains($html, '🎮 GhostServers'), 'HTML: Sozial/Panel-Links (ohne Referrer)');
+t(str_contains($html, 'href="https://social.site.test/" data-h="2" rel="noreferrer"') && (bool)preg_match('#<img class="gn-pi" src="assets/img/pages/ghostservers\.svg[^>]*> GhostServers</a>#', $html), 'HTML: Sozial/Panel-Links (ohne Referrer)');
 $l = array_column(admin_member_links($u), 2, 1);
 t(($l['Sozial'] ?? '') === 'https://social.site.test/' && ($l['Panel'] ?? '') === 'https://panel.site.test/' && ($l['Postfach'] ?? '') === 'postfach.php', 'Zentrale „Mein Bereich“: Postfach, Sozial, Panel');
 $u = $as($MEM);

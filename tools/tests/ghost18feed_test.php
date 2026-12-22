@@ -157,14 +157,14 @@ foreach ([$A, $B, $C, $SU, $owner] as $x) g18_consent_set($as($x), GWF_SECTION, 
 foreach ([$B, $C] as $x) { g18f_post($as($x), 'g18f_share', ['src' => 'comm', 'ok' => '1']); strip_optin_set($as($x), true); }
 $h = $page($A);
 t(str_contains($h, 'Testbeitrag K1') && str_contains($h, 'Testbeitrag S1'), 'beide Quellen in der Ansicht');
-t(!str_contains($h, '<img') && !str_contains($h, 'gwm=') && !str_contains($h, 'strip.php?m=') && substr_count($h, '>Bilder zeigen</button>') === 3 && preg_match_all('/id="(g18f-[a-z]+-\w+)-h".*?aria-describedby="\1-h"/s', $h) === 2, 'vor dem Klick keine einzige Bildadresse');
+t(!preg_match('/<img(?! class="gn-pi)/', $h) && !str_contains($h, 'gwm=') && !str_contains($h, 'strip.php?m=') && substr_count($h, '>Bilder zeigen</button>') === 3 && preg_match_all('/id="(g18f-[a-z]+-\w+)-h".*?aria-describedby="\1-h"/s', $h) === 2, 'vor dem Klick keine einzige Bildadresse');
 g18f_post($as($A), 'g18f_images', ['on' => '1']);
 $h = $page($A);
 t(str_contains($h, 'src="g18.php?gwm=' . $m1 . '"') && str_contains($h, 'src="strip.php?m=') && str_contains($h, 'Bilder verbergen') && !str_contains($h, $mPend) && !str_contains($h, $mRej), 'nach dem Klick: nur freigegebene Bilder, mit alt');
 t(preg_match('/<img[^>]+alt="Bild 1 zum Beitrag von /', $h) === 1, 'alt-Text ohne Bildbeschreibung: sachlicher Ersatz');
-t(!str_contains($page($C), '<img'), '„Bilder zeigen“ gilt nur für die eigene Sitzung bzw. Person');
+t(!preg_match('/<img(?! class="gn-pi)/', $page($C)), '„Bilder zeigen“ gilt nur für die eigene Sitzung bzw. Person');
 g18f_post($as($A), 'g18f_images', ['on' => '0']);
-t(!str_contains($page($A), '<img'), 'wieder verbergen');
+t(!preg_match('/<img(?! class="gn-pi)/', $page($A)), 'wieder verbergen');
 g18f_post($as($A), 'g18f_images', ['on' => '1']);
 $h = $page($A);
 t(str_contains($h, 'class="panel sz-') && substr_count($h, 'class="panel sz-s g18f-post"') + substr_count($h, 'class="panel sz-m g18f-post"') + substr_count($h, 'class="panel sz-l g18f-post"') + substr_count($h, 'class="panel sz-xl g18f-post"') === 2, 'Karten im 4er-Raster');

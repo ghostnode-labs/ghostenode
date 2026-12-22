@@ -346,7 +346,7 @@ try {
     // Konto-Seite: Karte „⌚ Uhr verbinden“ in Mein Konto
     $jb = $login($B);
     $r = req('/admin.php?tab=account&k=verknuepfungen', $jb);
-    t($r['code'] === 200 && str_contains($r['body'], 'id="uhr"') && str_contains($r['body'], '⌚ Uhr verbinden'), 'Mein Konto → Verknüpfungen: Karte „Uhr verbinden“');
+    t($r['code'] === 200 && str_contains($r['body'], 'id="uhr"') && preg_match('#<img class="gn-pi" src="assets/img/pages/uhr\.svg[^>]*> Uhr verbinden#', $r['body']), 'Mein Konto → Verknüpfungen: Karte „Uhr verbinden“');
     $rg = req('/admin.php?tab=account&k=geraete', $jb);
     t($rg['code'] === 200 && str_contains($rg['body'], 'HTTP-Uhr') && str_contains($rg['body'], 'watch_revoke') && !str_contains($rg['body'], 'id="uhr"'), 'Mein Konto → Geräte & Aktivität: verbundene Uhr in „Meine Geräte“ mit Trennen');
     $r = req('/admin.php', $jb, ['tab' => 'account', 'action' => 'watch_check', 'code' => $j['code']], [], false);
