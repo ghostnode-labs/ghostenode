@@ -106,7 +106,7 @@ function bk_speicher_import_card(?array $s, int $now): string {
         : ($j['state'] === 'läuft' ? ['sv-warn', '⏳', $j['phase'] === 'pruefen' ? 'prüft' : 'kopiert']
         : ($j['state'] === 'Fehler' ? ['sv-bad', '✖', 'Fehler'] : ($j['state'] === 'gestoppt' ? ['muted', '■', 'angehalten']
         : ($j['state'] === 'ok' ? ['sv-ok', '✔', 'kopiert – Prüfung fehlt'] : ['muted', '●', $si['ready'] ? 'bereit' : 'Einrichtung unvollständig']))));
-    $h .= '<span class="' . $cls . '" role="status"><span aria-hidden="true">' . $sym . '</span> ' . e($txt) . '</span></div>'
+    $h .= '<span class="' . $cls . '" role="status"><span aria-hidden="true">' . gn_sym((string)$sym) . '</span> ' . e($txt) . '</span></div>'
         . '<div class="sv-k"><span>Quelle</span><b>' . e($label) . ($si['us'] ? ' <span class="sv-warn small">US-Anbieter (CLOUD Act)</span>' : '') . '</b></div>'
         . '<div class="sv-k"><span>Ziel</span><b><code>' . e($si['user'] . '@' . $si['host'] . ($si['port'] ? ':' . $si['port'] : '') . ' → ' . $si['ziel']) . '</code></b></div>';
     if ($si['bwlimit'] !== '') $h .= '<div class="sv-k"><span>Bandbreite</span><b>höchstens ' . e($si['bwlimit']) . '/s</b></div>';
@@ -184,7 +184,7 @@ function bk_speicher_section(?array $s, int $now): string {
     // Karte 1: Zustand
     $stale = $sp['time'] > 0 && $now - $sp['time'] > SP_CARD_STALE;
     [$cls, $sym, $txt] = !$sp['on'] ? ['muted', '●', 'aus'] : ($sp['mounted'] ? ['sv-ok', '✔', 'eingehängt'] : ['sv-bad', '✖', 'nicht erreichbar']);
-    $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Zustand</span><span class="' . $cls . '" role="status"><span aria-hidden="true">' . $sym . '</span> ' . $txt . '</span></div>'
+    $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Zustand</span><span class="' . $cls . '" role="status"><span aria-hidden="true">' . gn_sym((string)$sym) . '</span> ' . $txt . '</span></div>'
         . '<div class="sv-k"><span>Zugang</span><b><code>' . e($sp['user'] . '@' . $sp['host'] . ($sp['port'] ? ':' . $sp['port'] : '')) . '</code></b></div>'
         . '<div class="sv-k"><span>Ordner auf der Box</span><b><code>' . e($sp['dir']) . '</code></b></div>'
         . '<div class="sv-k"><span>Cache</span><b>' . e($sp['cache'] === 'full' ? 'voll (Lesen + Schreiben, lokal begrenzt)' : 'nur Schreiben') . '</b></div>';

@@ -148,7 +148,7 @@ function admin_idc_view(?array $me = null): void {
         echo '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Konto</th><th>Ergebnis</th><th>Datum</th><th>Von</th><th>Gültig bis / Grund</th></tr></thead><tbody>';
         foreach ($rec as $r) {
             $u = user_load((int)$r['user_id']); [$ic, $st] = IDC_STATUS[$r['status']] ?? ['', $r['status']];
-            echo '<tr><td>' . e($u ? '@' . $u['username'] : 'Konto #' . (int)$r['user_id']) . '</td><td>' . $ic . ' ' . e($st) . '</td><td>' . e((int)$r['decided_at'] ? date('d.m.Y H:i', (int)$r['decided_at']) : '–') . '</td><td>' . e((string)$r['decided_by']) . '</td>'
+            echo '<tr><td>' . e($u ? '@' . $u['username'] : 'Konto #' . (int)$r['user_id']) . '</td><td>' . gn_sym((string)$ic) . ' ' . e($st) . '</td><td>' . e((int)$r['decided_at'] ? date('d.m.Y H:i', (int)$r['decided_at']) : '–') . '</td><td>' . e((string)$r['decided_by']) . '</td>'
                 . '<td>' . e((int)$r['valid_until'] ? date('d.m.Y', (int)$r['valid_until']) : (string)$r['reason']) . '</td></tr>';
         }
         echo '</tbody></table></div>';

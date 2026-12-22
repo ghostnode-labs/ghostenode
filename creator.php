@@ -319,7 +319,7 @@ elseif ($mode === 'page'):
         if ($links) {
             $h = '<h2>Shops &amp; Unterstützen</h2><div class="cr-links">';
             foreach ($links as $l) { [$ic, $kl] = CR_LINK_KINDS[$l['kind']] ?? CR_LINK_KINDS['other'];
-                $h .= '<a class="cr-link" href="creator.php?go=' . $l['id'] . '" target="_blank" rel="noopener noreferrer nofollow ugc"><span aria-hidden="true">' . $ic . '</span><span><b>' . e($l['label'] !== '' ? $l['label'] : $kl) . '</b><br><small class="muted">' . e((string)parse_url((string)$l['url'], PHP_URL_HOST)) . ' ↗</small></span></a>'; }
+                $h .= '<a class="cr-link" href="creator.php?go=' . $l['id'] . '" target="_blank" rel="noopener noreferrer nofollow ugc"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span><span><b>' . e($l['label'] !== '' ? $l['label'] : $kl) . '</b><br><small class="muted">' . e((string)parse_url((string)$l['url'], PHP_URL_HOST)) . ' ↗</small></span></a>'; }
             $cards[] = [2, $h . '</div><p class="cr-hint">Käufe laufen direkt über die Shops der Creator – GhostNode nimmt keine Provision.</p>'];
         }
         // Portfolio
@@ -480,7 +480,7 @@ else:
                 $h .= '<ul class="cr-list">';
                 foreach ($links as $i => $l) {
                     [$ic, $kl] = CR_LINK_KINDS[$l['kind']] ?? CR_LINK_KINDS['other'];
-                    $h .= '<li><b>' . $ic . ' ' . e($l['label'] !== '' ? $l['label'] : $kl) . '</b><br><small class="muted" style="overflow-wrap:anywhere">' . e($l['url']) . '</small><div class="cr-row">'
+                    $h .= '<li><b>' . gn_sym((string)$ic) . ' ' . e($l['label'] !== '' ? $l['label'] : $kl) . '</b><br><small class="muted" style="overflow-wrap:anywhere">' . e($l['url']) . '</small><div class="cr-row">'
                         . ($i > 0 ? $form('link_move', ['tab' => 'links', 'id' => $l['id'], 'dir' => -1], ' class="cr-inline"') . '<button class="btn btn-sm" aria-label="Nach oben">▲</button></form>' : '')
                         . ($i < count($links) - 1 ? $form('link_move', ['tab' => 'links', 'id' => $l['id'], 'dir' => 1], ' class="cr-inline"') . '<button class="btn btn-sm" aria-label="Nach unten">▼</button></form>' : '')
                         . $form('link_del', ['tab' => 'links', 'id' => $l['id']], ' class="cr-inline" data-confirm="Link entfernen?"') . '<button class="btn btn-sm btn-red">Entfernen</button></form></div></li>';

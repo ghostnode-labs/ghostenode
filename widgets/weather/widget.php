@@ -34,7 +34,7 @@ return [
         $u = $w->cfg['unit'] === 'fahrenheit' ? '°F' : '°C';
         [$ic, $txt] = WG_WEATHER_CODES[(int)($c['weather_code'] ?? 0)] ?? ['🌡️', ''];
         if (empty($c['is_day']) && in_array((int)($c['weather_code'] ?? 0), [0, 1], true)) $ic = '🌙';
-        $h = '<div class="wt-now"><span class="wt-icon">' . $ic . '</span><div><b>' . round((float)($c['temperature_2m'] ?? 0)) . $u . '</b><span>' . e($txt) . '</span></div></div>'
+        $h = '<div class="wt-now"><span class="wt-icon">' . gn_sym((string)$ic) . '</span><div><b>' . round((float)($c['temperature_2m'] ?? 0)) . $u . '</b><span>' . e($txt) . '</span></div></div>'
            . '<div class="wt-place">' . gn_ui('ort') . ' ' . e($place['name'] . (isset($place['admin1']) ? ', ' . $place['admin1'] : '')) . '</div>'
            . '<div class="wt-meta">gefühlt ' . round((float)($c['apparent_temperature'] ?? 0)) . $u . ' · ' . (int)($c['relative_humidity_2m'] ?? 0) . ' % · ' . round((float)($c['wind_speed_10m'] ?? 0)) . ' km/h';
         if (!empty($d['daily']['sunrise'][0])) $h .= ' · ' . substr($d['daily']['sunrise'][0], 11, 5) . ' · ' . substr($d['daily']['sunset'][0], 11, 5);

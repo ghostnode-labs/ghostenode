@@ -34,7 +34,7 @@ function ap_admin_card(): void {
     echo '<h4 class="small" style="margin:12px 0 4px">Personen mit Fediverse-Profil</h4>';
     if (!$o['people']) echo '<p class="muted small">Noch niemand.</p>';
     foreach ($o['people'] as $p)
-        echo '<div class="stor"><span>' . ($p['live'] ? '🟢' : '⚪') . ' <b>@' . e($p['slug']) . '</b> <small class="muted">' . e($p['username']) . '</small></span><span class="small muted">' . (int)$p['followers'] . ' Follower · ' . (int)$p['pending'] . ' Anfragen' . ($p['live'] ? '' : ' · nicht ausgeliefert (privat/gesperrt/aus)') . '</span>'
+        echo '<div class="stor"><span>' . gn_ui($p['live'] ? 'punkt' : 'kreis') . ' <b>@' . e($p['slug']) . '</b> <small class="muted">' . e($p['username']) . '</small></span><span class="small muted">' . (int)$p['followers'] . ' Follower · ' . (int)$p['pending'] . ' Anfragen' . ($p['live'] ? '' : ' · nicht ausgeliefert (privat/gesperrt/aus)') . '</span>'
            . '<span class="tools">' . $f('user_off', 'Ausschalten', 'btn-danger', '<input type="hidden" name="uid" value="' . (int)$p['uid'] . '">', 'Fediverse-Profil von @' . $p['slug'] . ' ausschalten? Alle Follower bekommen ein Delete.') . '</span></div>';
     // Sperren
     echo '<h4 class="small" style="margin:12px 0 4px">Gesperrte Instanzen</h4>';

@@ -480,7 +480,7 @@ function g18_consent_page_html(int $uid, array $st, string $back = ''): string {
         . '<fieldset class="g18-consent-all"><legend>Funktionen – alle zustimmen oder einzeln anhaken</legend><ul class="g18-list">';
     foreach ($open as $s) {
         [, $ic, $name] = G18_SECTIONS[$s];
-        $h .= '<li><label class="g18-check"><input type="checkbox" name="f[]" value="' . e($s) . '"> <span><b><span aria-hidden="true">' . $ic . '</span> '
+        $h .= '<li><label class="g18-check"><input type="checkbox" name="f[]" value="' . e($s) . '"> <span><b><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> '
             . e($name) . '</b> – ' . g18_text_html('consent_' . $s, $st) . '</span></label></li>';
     }
     $h .= '</ul></fieldset><p class="g18-row"><button type="submit" name="all" value="1" class="btn btn-gold">Allem zustimmen</button> <button type="submit" class="btn">Auswahl bestätigen</button></p>'
@@ -905,10 +905,10 @@ function g18_sidebar_html(string $active, bool $owner, array $more = [], bool $r
         if ($k === 'regeln' && !$rules) continue;   // eigenes Tor der Regeln-Seite zu → kein Eintrag
         $href = $kind === 'link' ? $stage : 'g18.php?s=' . $k;
         $cur = $k === $active ? ' aria-current="page"' : '';
-        $groups[$g][] = '<a href="' . e($href) . '"' . $cur . '><span aria-hidden="true">' . $ic . '</span>' . e($name) . '</a>';
+        $groups[$g][] = '<a href="' . e($href) . '"' . $cur . '><span aria-hidden="true">' . gn_sym((string)$ic) . '</span>' . e($name) . '</a>';
     }
     if ($owner) $groups['start'][] = '<a href="g18.php?s=texte"' . ($active === 'texte' ? ' aria-current="page"' : '') . '><span aria-hidden="true">✎</span>Texte bearbeiten</a>';
-    foreach ($more as [$ic, $name, $href]) $groups['more'][] = '<a href="' . e($href) . '"><span aria-hidden="true">' . $ic . '</span>' . e($name) . '</a>';
+    foreach ($more as [$ic, $name, $href]) $groups['more'][] = '<a href="' . e($href) . '"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span>' . e($name) . '</a>';
     $h = '<aside class="hs-side" aria-label="' . e(G18_DISPLAY) . '"><button type="button" class="hs-side-toggle" id="g18SideToggle" aria-expanded="false" aria-controls="g18Tabs">'
         . '<span aria-hidden="true">☰</span> <b>Menü</b></button><nav class="hs-tabs" id="g18Tabs" aria-label="Bereiche">';
     foreach (G18_GROUPS as $g => [$gi, $gl]) {
@@ -962,7 +962,7 @@ function g18_render_shell(array $ctx): string {
             if ($toys || $remote) $h .= g18t_consent_bar_html($s, $me, $st);   // ALLES STOPPEN auch ohne Einwilligung
             // Einwilligungen auf EINER Seite (Besitzerin 2026-12-19): solange noch keine gegeben ist, statt der Einzel-Karte die Liste aller Funktionen
             if (!g18_consent_list($uid)) $h .= g18_consent_page_html($uid, $st, $s);
-            else $h .= '<section class="panel sz-xl g18-consent" aria-labelledby="g18c"><h2 id="g18c"><span aria-hidden="true">' . $ic . '</span> <span>' . e($name) . '</span> · <span>Einwilligung nötig</span></h2>'
+            else $h .= '<section class="panel sz-xl g18-consent" aria-labelledby="g18c"><h2 id="g18c"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> <span>' . e($name) . '</span> · <span>Einwilligung nötig</span></h2>'
                 . '<p>' . g18_text_html('consent_intro', $st) . '</p><p>' . g18_text_html('consent_' . $s, $st) . '</p>'
                 . '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_consent"><input type="hidden" name="s" value="' . e($s) . '">'
                 . '<button type="submit" class="btn btn-gold">Einwilligen</button></form>'
@@ -977,7 +977,7 @@ function g18_render_shell(array $ctx): string {
         } elseif (g18v_kinds_of($s)) {
             $h .= g18v_section_html($s, $st, $uid);   // E2 Tresor (Grenzen, Fantasien, Sicherheit, Vertrauen & Fürsorge)
         } else {
-            $h .= '<section class="panel sz-xl" aria-labelledby="g18p"><h2 id="g18p"><span aria-hidden="true">' . $ic . '</span> ' . e($name) . '</h2>'
+            $h .= '<section class="panel sz-xl" aria-labelledby="g18p"><h2 id="g18p"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> ' . e($name) . '</h2>'
                 . '<p><span aria-hidden="true">🚧</span> <span>In Arbeit</span> · <span>Etappe</span> ' . e($stage) . '</p><p>' . g18_text_html('soon_hint', $st) . '</p>'
                 . ($kind === 'feature' ? '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_revoke"><input type="hidden" name="s" value="' . e($s) . '">'
                     . '<button type="submit" class="btn btn-sm">Einwilligung widerrufen</button></form>' : '')
@@ -1024,7 +1024,7 @@ function g18_overview_html(array $me, array $st, bool $owner, array $consents, a
         $h .= '<ul class="g18-list">';
         foreach ($consents as $f => $at) {
             [, $ic, $name] = G18_SECTIONS[$f];
-            $h .= '<li><span aria-hidden="true">' . $ic . '</span> ' . e($name) . ' <span class="g18-small">' . e(date('d.m.Y', $at)) . '</span>'
+            $h .= '<li><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> ' . e($name) . ' <span class="g18-small">' . e(date('d.m.Y', $at)) . '</span>'
                 . '<form method="post" action="g18.php" class="g18-inline"><input type="hidden" name="act" value="g18_revoke"><input type="hidden" name="s" value="' . e($f) . '">'
                 . '<button type="submit" class="btn btn-sm">Widerrufen</button></form></li>';
         }
@@ -1035,7 +1035,7 @@ function g18_overview_html(array $me, array $st, bool $owner, array $consents, a
     $links = ['<a class="btn btn-sm" href="g18.php?s=zentrale"><span aria-hidden="true">🧭</span> <span>18+-Zentrale</span></a>'];
     if ($rules) $links[] = '<a class="btn btn-sm" href="regeln18.php"><span aria-hidden="true">' . gn_ui('datei') . '</span> <span>Regeln</span></a>';
     $links[] = '<a class="btn btn-sm" href="daten18.php"><span aria-hidden="true">' . gn_ui('schloss') . '</span> <span>Daten & Privat</span></a>';
-    foreach ($more as [$ic, $name, $href]) $links[] = '<a class="btn btn-sm" href="' . e($href) . '"><span aria-hidden="true">' . $ic . '</span> ' . e($name) . '</a>';
+    foreach ($more as [$ic, $name, $href]) $links[] = '<a class="btn btn-sm" href="' . e($href) . '"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> ' . e($name) . '</a>';
     if ($owner) $links[] = '<a class="btn btn-sm" href="g18.php?s=texte"><span aria-hidden="true">✎</span> <span>Texte bearbeiten</span></a>';
     return $h . '<section class="panel sz-m" aria-labelledby="g18q"><h3 id="g18q">Schnellwege</h3><p class="g18-row g18-quick">' . implode('', $links) . '</p>'
         . '<p class="g18-small">' . g18_text_html('quick_hint', $st) . '</p></section>';
@@ -1055,7 +1055,7 @@ function g18_zentrale_html(array $me, array $st, array $more, bool $rules): stri
     foreach ($cards as $n => [$ic, $name, $href, $state, $tk, $k]) {
         $id = 'g18zc' . $n;
         $h .= '<section class="panel ' . $sizes[$n] . ' g18-area"' . ($k !== '' ? ' data-g18-area="' . e($k) . '"' : '') . ' aria-labelledby="' . $id . '">'
-            . '<h3 id="' . $id . '"><span aria-hidden="true">' . $ic . '</span> <span>' . e($name) . '</span></h3>'
+            . '<h3 id="' . $id . '"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> <span>' . e($name) . '</span></h3>'
             . '<p>' . g18_text_html($tk, $st) . '</p>'
             . ($state !== '' ? '<p class="g18-small">' . e($state) . '</p>' : '')
             . ($href !== '' ? '<p class="g18-row"><a class="btn btn-sm" href="' . e($href) . '">Öffnen</a></p>' : '')

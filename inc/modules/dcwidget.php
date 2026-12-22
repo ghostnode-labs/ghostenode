@@ -108,7 +108,7 @@ function dcwidget_card_html(string $join, ?array $res = null): string {
                 [$ic, $tx] = DCWIDGET_STATUS[$m['status']];
                 $ini = mb_strtoupper(mb_substr($m['name'], 0, 1));
                 $h .= '<li class="dc-m dc-s-' . $m['status'] . '"><span class="dc-av" aria-hidden="true">' . e($ini) . '</span><span class="dc-name">' . $e($m['name']) . '</span>'
-                    . '<span class="dc-st"><span aria-hidden="true">' . $ic . '</span> <span>' . $tx . '</span></span></li>';
+                    . '<span class="dc-st"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> <span>' . $tx . '</span></span></li>';
             }
             $h .= '</ul>';
             if (count($online) > DCWIDGET_SHOW) $h .= '<p class="dc-muted">+ ' . (count($online) - DCWIDGET_SHOW) . ' <span>weitere online</span></p>';

@@ -283,7 +283,7 @@ function g18v_schema(string $kind): array {
 /** Bereichs-Seite des Tresors (Grenzen, Fantasien, Sicherheit, Vertrauen & Fürsorge) – nur Gerüst, kein Inhalt */
 function g18v_section_html(string $s, array $st, int $uid): string {
     [, $ic, $name, $kind0] = G18_SECTIONS[$s];
-    $h = '<section class="panel sz-xl g18-hero" aria-labelledby="g18vt"><h2 id="g18vt"><span aria-hidden="true">' . $ic . '</span> ' . e($name) . '</h2>'
+    $h = '<section class="panel sz-xl g18-hero" aria-labelledby="g18vt"><h2 id="g18vt"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> ' . e($name) . '</h2>'
         . '<div class="g18-intro">' . g18_text_html('vault_intro', $st) . '</div></section>';
     foreach (g18v_kinds_of($s) as $kind) $h .= g18v_card_html($kind, $st);
     if ($s === 'sicherheit') $h .= g18v_manage_html($st, $uid);

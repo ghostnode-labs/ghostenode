@@ -68,11 +68,11 @@ function lic_form(string $action, array $hidden = [], string $attr = ''): string
 }
 function lic_badge(string $t): string {
     if ($t === 'owner') { $m = NL_OWNER_TAG; } elseif (isset(NL_TAGS[$t])) { $m = NL_TAGS[$t]; } else { return '<span class="lic-tag">' . e($t) . '</span>'; }
-    return '<span class="lic-tag" style="--tc:' . e($m[2]) . '" title="' . (in_array($t, NL_ROLES, true) ? 'Rolle' : 'Optisches Tag – keine Rechte') . '">' . e($m[0] . ' ' . $m[1]) . '</span>';
+    return '<span class="lic-tag" style="--tc:' . e($m[2]) . '" title="' . (in_array($t, NL_ROLES, true) ? 'Rolle' : 'Optisches Tag – keine Rechte') . '">' . e($m[1]) . '</span>';
 }
 function lic_status_chip(string $st): string {
     $m = NL_STATUS[$st] ?? ['?', $st];
-    return '<span class="lic-st lic-st-' . e($st) . '">' . e($m[0] . ' ' . $m[1]) . '</span>';
+    return '<span class="lic-st lic-st-' . e($st) . '">' . e($m[1]) . '</span>';
 }
 /** Checkboxen für Tags (Moderator nie – den stellt nur die Besitzerin in der App aus) */
 function lic_tag_checks(string $name, array $checked = []): string {
@@ -168,7 +168,7 @@ function admin_lic_view(): void {
     $holders = [];
     foreach ($all as $r) if (in_array($r['status'], ['valid', 'expiring'], true)) foreach ($r['tags'] as $t) $holders[$t][strtolower($r['uid'])] = 1;
     echo '<div class="panel sz-m"><div class="panel-title"><span>// Tags</span></div><p class="muted small">Personen mit gültigem Schlüssel je Tag – anklicken filtert die Liste. Rollen (Supporter, Moderator, Creator, Beta-Tester) geben in der App Rechte, alle anderen sind nur Abzeichen.</p><div class="lic-tagcloud">';
-    foreach (NL_TAGS as $k => $m) echo '<a class="lic-tag' . ($f['tag'] === $k ? ' on' : '') . '" style="--tc:' . e($m[2]) . '" href="admin.php?tab=nx_lic&amp;tag=' . e($k) . '">' . e($m[0] . ' ' . $m[1]) . ' <b>' . count($holders[$k] ?? []) . '</b></a>';
+    foreach (NL_TAGS as $k => $m) echo '<a class="lic-tag' . ($f['tag'] === $k ? ' on' : '') . '" style="--tc:' . e($m[2]) . '" href="admin.php?tab=nx_lic&amp;tag=' . e($k) . '">' . e($m[1]) . ' <b>' . count($holders[$k] ?? []) . '</b></a>';
     echo '</div></div>';
 
     // ---------- Liste ----------
@@ -176,9 +176,9 @@ function admin_lic_view(): void {
     echo '<div class="panel sz-xl lic-list"><div class="panel-title"><span>// Schlüssel (' . count($rows) . ($rows !== $all ? ' von ' . count($all) : '') . ')</span><a class="btn btn-sm" href="admin.php?' . e($qs) . '">⤓ CSV</a></div>'
         . '<form method="GET" class="lic-filter"><input type="hidden" name="tab" value="nx_lic"><input type="search" name="q" value="' . e($f['q']) . '" placeholder="Name, VRChat-ID, Schlüssel-ID, Notiz …" aria-label="Suchen">'
         . '<select name="status" aria-label="Status"><option value="">alle Status</option>';
-    foreach (NL_STATUS as $k => $m) echo '<option value="' . $k . '"' . ($f['status'] === $k ? ' selected' : '') . '>' . e($m[0] . ' ' . $m[1]) . '</option>';
+    foreach (NL_STATUS as $k => $m) echo '<option value="' . $k . '"' . ($f['status'] === $k ? ' selected' : '') . '>' . e($m[1]) . '</option>';
     echo '</select><select name="tag" aria-label="Tag"><option value="">alle Tags</option>';
-    foreach (NL_TAGS as $k => $m) echo '<option value="' . $k . '"' . ($f['tag'] === $k ? ' selected' : '') . '>' . e($m[0] . ' ' . $m[1]) . '</option>';
+    foreach (NL_TAGS as $k => $m) echo '<option value="' . $k . '"' . ($f['tag'] === $k ? ' selected' : '') . '>' . e($m[1]) . '</option>';
     echo '</select><select name="src" aria-label="Quelle"><option value="">App &amp; Webseite</option><option value="app"' . ($f['src'] === 'app' ? ' selected' : '') . '>aus der App</option><option value="web"' . ($f['src'] === 'web' ? ' selected' : '') . '>von der Webseite</option></select>'
         . '<button class="btn btn-sm">Filtern</button>' . (array_filter($f) ? '<a class="btn btn-sm" href="admin.php?tab=nx_lic">✕ zurücksetzen</a>' : '') . '</form>'
         . '<div class="tbl-wrap"><table class="tbl lic-tbl"><thead><tr><th>Person</th><th>Rollen &amp; Tags</th><th>Status</th><th>Gültig bis</th><th>Ausgestellt</th><th>Zuletzt geprüft</th><th></th></tr></thead><tbody>';

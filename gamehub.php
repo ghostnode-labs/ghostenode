@@ -386,7 +386,7 @@ if (isset($_GET['g'])) {
         . ($me ? gm_form('watch', ['g' => gh_qid_label($qid), 'back' => $self]) . '<button class="btn btn-sm' . ($watching ? '' : ' btn-gold') . '" aria-pressed="' . ($watching ? 'true' : 'false') . '">' . ($watching ? '★ Gemerkt' : '☆ Merken') . '</button></form>'
             : '<a class="btn btn-sm" href="admin.php?next=' . e(rawurlencode($self)) . '">Anmelden zum Merken</a>') . '</div>';
     $links = gh_links($g);
-    if ($links) { echo '<div class="gh-links" style="margin-top:12px">'; foreach ($links as [$ic, $label, $url]) echo '<a class="btn btn-sm" href="' . e($url) . '" target="_blank" rel="noopener noreferrer nofollow"><span aria-hidden="true">' . $ic . '</span> ' . e($label) . ' ↗</a>'; echo '</div>'; }
+    if ($links) { echo '<div class="gh-links" style="margin-top:12px">'; foreach ($links as [$ic, $label, $url]) echo '<a class="btn btn-sm" href="' . e($url) . '" target="_blank" rel="noopener noreferrer nofollow"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> ' . e($label) . ' ↗</a>'; echo '</div>'; }
     echo '</div></div></section>';
 
     $facts = '<dl class="gh-facts"><dt>Erscheinung</dt><dd data-no-i18n>' . e(gh_date_label($g)) . '</dd>';

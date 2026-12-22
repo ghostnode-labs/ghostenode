@@ -85,8 +85,8 @@ if (can('system.manage')) $side['admin'] = ['⚙️', 'Verwaltung', [['admin', '
     <nav class="hs-tabs" id="hsTabs" aria-label="Bereiche">
       <?php foreach ($side as $gk => [$gi, $gl, $items]): ?>
       <div class="hs-sgroup" role="group" aria-labelledby="hsSg-<?= e($gk) ?>">
-        <div class="hs-shead" id="hsSg-<?= e($gk) ?>"><span aria-hidden="true"><?= $gi ?></span><?= e($gl) ?></div>
-        <?php foreach ($items as [$id, $ic, $l]): ?><a href="#<?= e($id) ?>"><span aria-hidden="true"><?= $ic ?></span><b><?= e($l) ?></b></a><?php endforeach; ?>
+        <div class="hs-shead" id="hsSg-<?= e($gk) ?>"><span aria-hidden="true"><?= gn_sym((string)$gi) ?></span><?= e($gl) ?></div>
+        <?php foreach ($items as [$id, $ic, $l]): ?><a href="#<?= e($id) ?>"><span aria-hidden="true"><?= gn_sym((string)$ic) ?></span><b><?= e($l) ?></b></a><?php endforeach; ?>
       </div>
       <?php endforeach; ?>
     </nav>

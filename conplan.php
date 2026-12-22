@@ -393,7 +393,7 @@ function con_donut(array $parts, float $total): string {
     <div class="cn-switch" role="tablist" aria-label="Cons">
         <?php foreach ($data['cons'] as $x): $xd = con_days($x); ?>
             <a href="conplan.php?c=<?php echo e(urlencode($x['id'])); ?>" class="cn-pick<?php echo $x['id'] === $con['id'] ? ' on' : ''; ?> st-<?php echo e($x['status']); ?>">
-                <span class="cn-pick-ic"><?php echo e($x['icon']); ?></span>
+                <span class="cn-pick-ic"><?php echo gn_sym((string)$x['icon']); ?></span>
                 <span><b><?php echo e($x['name']); ?></b><small><?php echo e(CON_STATUS[$x['status']][0] . ' ' . ($x['start'] ? date('d.m.Y', strtotime($x['start'])) : CON_STATUS[$x['status']][1])); ?><?php echo $xd['phase'] === 'before' ? ' · in ' . $xd['until'] . ' T.' : ''; ?></small></span>
             </a>
         <?php endforeach; ?>
@@ -402,7 +402,7 @@ function con_donut(array $parts, float $total): string {
     <header class="cn-head">
         <div>
             <div class="hud-tag">Con-Rechner // <?php echo e(CON_STATUS[$con['status']][0] . ' ' . CON_STATUS[$con['status']][1]); ?></div>
-            <h1><span class="cn-icon"><?php echo e($con['icon']); ?></span><?php echo e($con['name']); ?></h1>
+            <h1><span class="cn-icon"><?php echo gn_sym((string)$con['icon']); ?></span><?php echo e($con['name']); ?></h1>
             <div class="cn-sub">
                 <?php if ($when): ?><span><?= gn_ui('kalender') ?> <?php echo e($when); ?><?php echo $d['days'] ? ' · ' . $d['days'] . ' Tage / ' . $d['nights'] . ' Nächte' : ''; ?></span><?php endif; ?>
                 <span class="cn-phase ph-<?php echo e($d['phase']); ?>"><?php echo e($phase); ?></span>
@@ -464,7 +464,7 @@ function con_donut(array $parts, float $total): string {
                             $v = $r['my_by_cat'][$k] ?? 0; $b = (float)($con['cat_budgets'][$k] ?? 0);
                             if ($v <= 0 && $b <= 0) continue; ?>
                             <div class="cn-cat" style="--cc: <?php echo $col; ?>;">
-                                <span><?php echo $ic; ?> <?php echo e($name); ?></span>
+                                <span><?php echo gn_sym((string)$ic); ?> <?php echo e($name); ?></span>
                                 <b><?php echo con_money($v); ?><?php echo $b > 0 ? ' <small>/ ' . con_money($b) . '</small>' : ''; ?></b>
                                 <?php if ($b > 0): ?><div class="cn-mini"><i style="width: <?php echo min(100, round($v / $b * 100)); ?>%;" class="<?php echo $v > $b ? 'over' : ''; ?>"></i></div><?php endif; ?>
                             </div>
@@ -822,7 +822,7 @@ function con_donut(array $parts, float $total): string {
             <div class="cn-cmp">
                 <?php foreach ($rows as $x): $c = $x['c']; $xr = $x['r']; ?>
                     <a class="cn-cmprow<?php echo $c['id'] === $con['id'] ? ' on' : ''; ?>" href="conplan.php?c=<?php echo e(urlencode($c['id'])); ?>">
-                        <span class="cn-cmpname"><?php echo e($c['icon'] . ' ' . $c['name']); ?><small><?php echo $c['start'] ? e(date('m/Y', strtotime($c['start']))) : e(CON_STATUS[$c['status']][1]); ?></small></span>
+                        <span class="cn-cmpname"><?php echo gn_sym((string)$c['icon']) . ' ' . e($c['name']); ?><small><?php echo $c['start'] ? e(date('m/Y', strtotime($c['start']))) : e(CON_STATUS[$c['status']][1]); ?></small></span>
                         <span class="cn-cmpbar">
                             <?php $l = 0; foreach ($xr['my_by_cat'] as $k => $v): $w = $v / $mxc * 100; ?><i style="left: <?php echo round($l, 2); ?>%; width: <?php echo round($w, 2); ?>%; background: <?php echo CON_CATS[$k][2]; ?>;" title="<?php echo e(CON_CATS[$k][1] . ': ' . con_money($v)); ?>"></i><?php $l += $w; endforeach; ?>
                             <?php if ($xr['budget'] > 0): ?><em style="left: <?php echo round($xr['budget'] / $mxc * 100, 2); ?>%;" title="Budget <?php echo e(con_money($xr['budget'])); ?>"></em><?php endif; ?>
@@ -839,7 +839,7 @@ function con_donut(array $parts, float $total): string {
                 <thead><tr><th>Con</th><th>Datum</th><th>Tage</th><th class="t-money">Budget</th><th class="t-money">Kosten</th><th class="t-money">Differenz</th><th>Größter Posten</th></tr></thead>
                 <tbody>
                     <?php foreach (array_reverse($rows) as $x): $c = $x['c']; $xr = $x['r']; $top = $xr['my_by_cat'] ? array_keys($xr['my_by_cat'], max($xr['my_by_cat']))[0] : null; ?>
-                        <tr><td><a href="conplan.php?c=<?php echo e(urlencode($c['id'])); ?>"><?php echo e($c['icon'] . ' ' . $c['name']); ?></a> <small class="muted"><?php echo e(CON_STATUS[$c['status']][0]); ?></small></td>
+                        <tr><td><a href="conplan.php?c=<?php echo e(urlencode($c['id'])); ?>"><?php echo gn_sym((string)$c['icon']) . ' ' . e($c['name']); ?></a> <small class="muted"><?php echo e(CON_STATUS[$c['status']][0]); ?></small></td>
                             <td><?php echo $c['start'] ? e(date('d.m.Y', strtotime($c['start']))) : '–'; ?></td><td><?php echo $xr['days']['days'] ?: '–'; ?></td>
                             <td class="t-money"><?php echo con_money($xr['budget']); ?></td><td class="t-money"><?php echo con_money($xr['my']); ?></td>
                             <td class="t-money <?php echo $xr['rest'] < 0 ? 'neg' : 'pos'; ?>"><?php echo con_money($xr['rest']); ?></td>
@@ -907,7 +907,7 @@ tpl_modal_open('budgetModal', 'Budget je Kategorie', 'budget_save'); ?>
     <p class="muted small">Optional: Wie viel möchtest du pro Bereich ausgeben? Die Übersicht zeigt dann, wo du drüber liegst.</p>
     <div class="cn-cbgrid">
         <?php foreach (CON_CATS as $k => [$ic, $n]): ?>
-            <label class="field"><?php echo $ic . ' ' . e($n); ?></label>
+            <label class="field"><?php echo gn_sym((string)$ic) . ' ' . e($n); ?></label>
             <input type="text" name="cb[<?php echo $k; ?>]" inputmode="decimal" value="<?php echo isset($con['cat_budgets'][$k]) ? e(number_format($con['cat_budgets'][$k], 2, ',', '')) : ''; ?>" placeholder="–">
         <?php endforeach; ?>
     </div>

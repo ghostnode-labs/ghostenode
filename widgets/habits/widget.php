@@ -28,7 +28,7 @@ return [
         $h .= '<th title="Serie">' . gn_ui('feuer') . '</th></tr></thead><tbody>';
         foreach ($hs as $x) {
             $set = array_flip((array)$x['days']);
-            $h .= '<tr><td class="hb-n">' . e($x['icon'] . ' ' . $x['name']) . '<button type="button" class="hb-x" data-wg-action="delete" data-id="' . e($x['id']) . '" title="Entfernen" aria-label="Entfernen">×</button></td>';
+            $h .= '<tr><td class="hb-n">' . gn_sym((string)$x['icon']) . ' ' . e($x['name']) . '<button type="button" class="hb-x" data-wg-action="delete" data-id="' . e($x['id']) . '" title="Entfernen" aria-label="Entfernen">×</button></td>';
             for ($i = 6; $i >= 0; $i--) {
                 $d = date('Y-m-d', strtotime("-$i day"));
                 $h .= '<td><button type="button" class="hb-c' . (isset($set[$d]) ? ' on' : '') . '" data-wg-action="toggle" data-id="' . e($x['id']) . '" data-day="' . $d . '" aria-label="' . e($x['name'] . ' am ' . date('d.m.', strtotime($d))) . '">' . (isset($set[$d]) ? '✓' : '') . '</button></td>';

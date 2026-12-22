@@ -2037,7 +2037,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         </div>
         <?php admin_landing_view(); ?>
         <div class="tpl-info">
-            <?php foreach (PAGE_TEMPLATES as [$ic, $name, $desc]): ?><div class="panel"><b><?php echo $ic . ' ' . e($name); ?></b><p class="muted small"><?php echo e($desc); ?></p></div><?php endforeach; ?>
+            <?php foreach (PAGE_TEMPLATES as [$ic, $name, $desc]): ?><div class="panel"><b><?php echo gn_sym((string)$ic) . ' ' . e($name); ?></b><p class="muted small"><?php echo e($desc); ?></p></div><?php endforeach; ?>
         </div>
 
 <?php elseif ($tab === 'audit'): ?>
@@ -2216,7 +2216,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                         <tr><td><input type="checkbox" name="task_on[<?php echo $tid; ?>]" value="1" <?php echo $c['on'] ? 'checked' : ''; ?> aria-label="<?php echo e($t[1]); ?> aktiv"></td>
                             <td><b><?php echo $t[0] . ' ' . e($t[1]); ?></b><br><small class="muted"><?php echo e($t[2]); ?></small></td>
                             <td><select name="task_every[<?php echo $tid; ?>]" style="width: auto; padding: 4px 6px;"><?php foreach (TASK_INTERVALS as $mins => $l): ?><option value="<?php echo $mins; ?>" <?php echo $c['every'] === $mins ? 'selected' : ''; ?>><?php echo $l; ?></option><?php endforeach; ?></select></td>
-                            <td class="small"><?php if ($c['last']): ?><span class="<?php echo $c['ok'] ? '' : 'red'; ?>"><?php echo $c['ok'] ? '✔' : '✖'; ?> <?php echo e(date('d.m. H:i', $c['last'])); ?></span><br><small class="muted"><?php echo e(mb_substr($c['result'], 0, 70)); ?></small><?php else: ?><span class="muted">–</span><?php endif; ?></td>
+                            <td class="small"><?php if ($c['last']): ?><span class="<?php echo $c['ok'] ? '' : 'red'; ?>"><?php echo gn_ui($c['ok'] ? 'ok' : 'fehler'); ?> <?php echo e(date('d.m. H:i', $c['last'])); ?></span><br><small class="muted"><?php echo e(mb_substr($c['result'], 0, 70)); ?></small><?php else: ?><span class="muted">–</span><?php endif; ?></td>
                             <td><button class="btn btn-sm" name="task" value="<?php echo $tid; ?>" title="Jetzt ausführen" onclick="this.form.elements.action.value='task_run'">▶</button></td></tr>
                     <?php endforeach; ?>
                 </table>
@@ -2310,7 +2310,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <?php if ($fon): ?><form method="POST" style="display:inline"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="fed_save"><input type="hidden" name="do" value="remote"><button class="btn btn-sm" title="Partner dürfen fragen, ob eine VRChat-ID hier eine gültige 18+-Freigabe hat (nur ja/nein), und dieser Server fragt Partner, wenn jemand Unbekanntes fernsteuern will.">18+ Fernsteuerung über Partner: <?php echo fed_remote_on() ? 'an' : 'aus'; ?></button></form> <?php endif; ?>
                 <?php if ($fon): ?><small class="muted">Eigener Schlüssel: <code style="user-select:all"><?php echo e(fed_pubkey_b64()); ?></code></small><?php endif; ?>
                 <?php foreach ($fpeers as $fp): ?>
-                    <div class="stor"><span><?php echo $fp['ok'] ? '🟢' : '🔴'; ?> <b><?php echo e($fp['name']); ?></b> <small class="muted"><?php echo e($fp['url']); ?></small></span>
+                    <div class="stor"><span><?php echo gn_ui($fp['ok'] ? 'punkt' : 'punkt'); ?> <b><?php echo e($fp['name']); ?></b> <small class="muted"><?php echo e($fp['url']); ?></small></span>
                         <span class="small muted"><?php echo (int)$fp['count']; ?> Einträge<?php echo $fp['last'] ? ' · ' . e(date('d.m. H:i', (int)$fp['last'])) : ''; ?><?php echo $fp['msg'] ? ' · ' . e($fp['msg']) : ''; ?></span>
                         <span class="tools"><form method="POST"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="fed_save"><input type="hidden" name="do" value="pull"><input type="hidden" name="url" value="<?php echo e($fp['url']); ?>"><button class="btn btn-sm" title="Jetzt abgleichen">↻</button></form>
                         <form method="POST" onsubmit="return confirm('Partner entfernen?');"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="fed_save"><input type="hidden" name="do" value="remove"><input type="hidden" name="url" value="<?php echo e($fp['url']); ?>"><button class="btn btn-sm btn-danger">×</button></form></span></div>

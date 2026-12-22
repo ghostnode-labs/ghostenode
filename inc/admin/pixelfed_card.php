@@ -69,7 +69,7 @@ function sv_pixelfed_card(?array $d, ?callable $btn, ?array $u): string {
     if (!$roles) $h .= '<p class="muted small">keine Rolle – niemand kann sich mit GhostID anmelden.</p>';
     else {
         $h .= '<ul class="sv-pxf-roles" style="margin:0;padding-left:18px">';
-        foreach ($roles as $r) $h .= '<li>' . e(trim($r['icon'] . ' ' . $r['name'])) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';
+        foreach ($roles as $r) $h .= '<li>' . gn_sym((string)$r['icon']) . ' ' . e($r['name']) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';
         $h .= '</ul>';
     }
     $h .= '<p class="muted small">Jugendfrei: keine 18+-Inhalte (Regeln der Instanz); bei Not-Aus der Webseite geht Pixelfed innerhalb einer Minute in Wartung.</p>';

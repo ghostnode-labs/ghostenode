@@ -69,7 +69,7 @@ $lang = 'de';
     <h1>Anträge &amp; Tickets</h1>
     <p>Dein Draht zum Team: allgemeine Anliegen als Ticket, dazu der Stand deiner Anträge. Antworten kommen hier und in dein Postfach.</p>
     <nav aria-label="Kategorien"><ul class="tt-tabs">
-    <?php foreach ($cats as $k => [$ic, $name]): ?><li><a href="antrag.php?kat=<?php echo $h($k); ?>"<?php echo $k === $kat ? ' aria-current="page"' : ''; ?>><span aria-hidden="true"><?php echo $ic; ?></span> <?php echo $h($name); ?></a></li><?php endforeach; ?>
+    <?php foreach ($cats as $k => [$ic, $name]): ?><li><a href="antrag.php?kat=<?php echo $h($k); ?>"<?php echo $k === $kat ? ' aria-current="page"' : ''; ?>><span aria-hidden="true"><?php echo gn_sym((string)$ic); ?></span> <?php echo $h($name); ?></a></li><?php endforeach; ?>
     </ul></nav>
 </section>
 

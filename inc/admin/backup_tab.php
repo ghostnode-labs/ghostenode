@@ -276,7 +276,7 @@ function bk_overview_card(?array $s, array $web, int $now, bool $limited = false
     if ($limited) $s = null;
     $hl = bk_health($s, $web, $now);
     [$cls, $sym, $txt] = ['ok' => ['sv-ok', '✔', 'Alles in Ordnung'], 'warn' => ['sv-warn', '▲', 'Achtung – bitte prüfen'], 'bad' => ['sv-bad', '✖', 'Handlungsbedarf']][$hl['level']];
-    $h = '<div class="panel sz-xl bk-ov"><div class="panel-title"><span>// Übersicht</span><span class="bk-health ' . $cls . '" role="status"><span aria-hidden="true">' . $sym . '</span> ' . $txt . '</span></div><div class="bk-kv">';
+    $h = '<div class="panel sz-xl bk-ov"><div class="panel-title"><span>// Übersicht</span><span class="bk-health ' . $cls . '" role="status"><span aria-hidden="true">' . gn_sym((string)$sym) . '</span> ' . $txt . '</span></div><div class="bk-kv">';
     if ($s) {
         $arch = bk_archives($s); $last = bk_last_run($s); $a0 = $arch[0] ?? null;
         $state = !$last ? ['', '–'] : ($last['rc'] === 0 ? ['sv-ok', 'ok'] : ($last['rc'] === 3 ? ['sv-warn', '▲ ok, SQLite-Kopie fehlte'] : ['sv-bad', 'Fehler (Code ' . $last['rc'] . ')']));
@@ -535,7 +535,7 @@ function bk_jobs_card(array $res, array $pend): string {
     foreach (array_slice($res, 0, 8) as $r) {
         $st = (string)($r['state'] ?? '');
         [$c, $sy] = $st === 'ok' ? ['sv-ok', '✔'] : ($st === 'läuft' ? ['sv-warn', '⏳'] : ['sv-bad', '✖']);
-        $line = '<b class="' . $c . '">' . $sy . ' ' . e($st) . '</b> ' . e((string)($r['action'] ?? '')) . (!empty($r['arg']) ? ' ' . e((string)$r['arg']) : '')
+        $line = '<b class="' . $c . '">' . gn_sym((string)$sy) . ' ' . e($st) . '</b> ' . e((string)($r['action'] ?? '')) . (!empty($r['arg']) ? ' ' . e((string)$r['arg']) : '')
             . ' · ' . bk_when((int)($r['started'] ?? 0)) . ' · von ' . e((string)($r['by'] ?? '')) . (isset($r['finished']) ? ' · ' . max(0, (int)$r['finished'] - (int)($r['started'] ?? 0)) . ' s' : '');
         $h .= $out && !empty($r['out']) ? '<details' . ($st === 'läuft' ? ' open' : '') . '><summary>' . $line . '</summary><div class="sv-log">' . e((string)$r['out']) . '</div></details>' : '<p class="small">' . $line . '</p>';
     }

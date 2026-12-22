@@ -38,7 +38,7 @@ function sv_hebel18_card(?array $me): string {
         . '<fieldset><legend class="muted small" style="margin-bottom:6px">Wer darf 18+ bekommen?</legend><div class="hb-seg" role="radiogroup" aria-label="18+-Sperre">';
     foreach (HB18_STAGES as $n => [$ic, $name, $desc]) {
         $h .= '<div class="hb-opt"><input type="radio" name="stage" id="hb18-s' . $n . '" value="' . $n . '"' . ($n === $cur ? ' checked' : '') . '>'
-            . '<label for="hb18-s' . $n . '"><span>' . $ic . ' ' . e($name) . '</span><span class="hb-desc">' . e($desc) . '</span></label></div>';
+            . '<label for="hb18-s' . $n . '"><span>' . gn_sym((string)$ic) . ' ' . e($name) . '</span><span class="hb-desc">' . e($desc) . '</span></label></div>';
     }
     $h .= '</div></fieldset>'
         . '<label class="hb-chk"><input type="checkbox" name="confirm3" value="1"><span>' . e(HB18_CONFIRM3) . ' <span class="muted small">(nur für „Offen mit Warnung“ nötig)</span></span></label>'

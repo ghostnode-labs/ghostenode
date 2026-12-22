@@ -84,7 +84,7 @@ body.st{padding:0;display:block}
     <div class="nav-bar"><a href="index.php" class="nav-back">&larr; GHOST NODE</a><div class="nav-tabs"><a href="changelog.php" class="nav-tab">Changelog</a><a href="Roadmap.php" class="nav-tab">Roadmap</a></div></div>
     <header><div class="st-eyebrow">GHOST NODE // STATUS</div><h1>Status</h1></header>
     <main class="st-grid">
-        <section class="st-card sz-xl st-banner <?= $banner[0] ?>" role="status"><span aria-hidden="true"><?= $banner[1] ?></span><span><?= e($banner[2]) ?><?= $sum['stale'] ? ' <small>(letzte Messung älter als 1 Stunde)</small>' : '' ?></span></section>
+        <section class="st-card sz-xl st-banner <?= $banner[0] ?>" role="status"><span aria-hidden="true"><?= gn_sym((string)($banner[1])) ?></span><span><?= e($banner[2]) ?><?= $sum['stale'] ? ' <small>(letzte Messung älter als 1 Stunde)</small>' : '' ?></span></section>
         <?php if ($sum['notes']): ?>
         <section class="st-card sz-xl" aria-labelledby="st-h-notes"><h2 id="st-h-notes">Hinweise</h2>
             <?php foreach ($sum['notes'] as $n): ?>
@@ -97,7 +97,7 @@ body.st{padding:0;display:block}
         <?php foreach ($sum['services'] as $s): $days = array_pad($s['days'], -ST_DAYS_KEEP, -1); $n = count($days); ?>
         <section class="st-card sz-m" aria-label="<?= e($s['name']) ?>">
             <div class="st-row"><b><?= ($s['id'] === 'mastodon' ? gn_wolf_img(20) : (gn_img_key($s['name']) !== null ? gn_icon_html($s['icon'], $s['name'], 20) : gn_emoji_img($s['icon'], 20))) . ' ' . e($s['name']) ?></b>
-                <span class="st-state <?= e($s['state']) ?>"><span aria-hidden="true"><?= $stateIcon[$s['state']] ?? '' ?></span> <?= $stateTxt[$s['state']] ?? '' ?></span></div>
+                <span class="st-state <?= e($s['state']) ?>"><span aria-hidden="true"><?= gn_sym((string)($stateIcon[$s['state']] ?? '')) ?></span> <?= $stateTxt[$s['state']] ?? '' ?></span></div>
             <div class="st-meta"><?= $s['state'] === 'down' && $s['msg'] !== '' ? e($s['msg']) . ' · ' : '' ?><?= $s['ms'] ? (int)$s['ms'] . ' ms · ' : '' ?><span>24 h</span> <b><?= $fmtUp($s['up24']) ?></b> · <span>7 Tage</span> <b><?= $fmtUp($s['up7']) ?></b> · <span>90 Tage</span> <b><?= $fmtUp($s['up90']) ?></b></div>
             <div class="st-bars" role="img" aria-label="Verlauf der letzten 90 Tage, <?= e($s['name']) ?>, Verfügbarkeit <?= $fmtUp($s['up90']) ?>"><?php foreach ($days as $i => $v): $d = (clone $endDay)->modify('-' . ($n - 1 - $i) . ' day'); ?><i class="<?= $v < 0 ? 'e' : ($v ? 'd' . (int)$v : '') ?>" title="<?= $d->format('d.m.Y') ?>: <?= $dayLabel[(string)(int)$v] ?? '' ?>"></i><?php endforeach; ?></div>
             <div class="st-legend"><span>vor 90 Tagen</span><span>heute</span></div>

@@ -237,7 +237,7 @@ $owner = $req ? user_load((int)$req[0]['user_id']) : null;
     <ul class="oa-sc">
         <li>Deinen Namen und deine Konto-Nummer sehen<small>immer dabei</small></li>
         <?php if ($wantMail): ?><li><?php if (in_array(oidc_service_of($app), array_merge(OIDC_INTERNAL_MAIL_APPS, ['mailcow']), true)): ?>Deine Postfach-Adresse auf diesem Server<small>nie deine private E-Mail-Adresse</small><?php else: ?>Deine E-Mail-Adresse<small><?= filter_var((string)($u['email'] ?? ''), FILTER_VALIDATE_EMAIL) ? 'für dein Konto in der App' : 'du hast keine hinterlegt – die App bekommt deine interne Postfach-Adresse auf diesem Server' ?></small><?php endif; ?></li><?php endif; ?>
-        <?php foreach ($scopes as $s): ?><li><?= $s === 'community' ? '💬' : ($s === 'presence' ? '🟢' : '📖') ?> <?= e(WA_SCOPES[$s][0]) ?><small><?= e(WA_SCOPES[$s][1]) ?></small></li><?php endforeach; ?>
+        <?php foreach ($scopes as $s): ?><li><?= gn_ui($s === 'community' ? 'chat' : ($s === 'presence' ? 'punkt' : 'buch')) ?> <?= e(WA_SCOPES[$s][0]) ?><small><?= e(WA_SCOPES[$s][1]) ?></small></li><?php endforeach; ?>
     </ul>
     <p class="oa-note">Kein Zugriff auf Passwort, <?= $wantMail ? '' : 'E-Mail, ' ?>18+-Bereiche oder Einstellungen. Weiterleitung an <b data-no-i18n><?= e($host) ?></b>.
         App von <span data-no-i18n><?= e($owner ? ($owner['display_name'] ?: $owner['username']) : ((int)$req[0]['user_id'] === 0 ? 'GhostNode' : '?')) ?></span><?php if ($app['homepage']): ?> · <a href="<?= e($app['homepage']) ?>" target="_blank" rel="noopener">Webseite</a><?php endif; ?>.

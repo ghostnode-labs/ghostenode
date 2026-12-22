@@ -340,14 +340,14 @@ function pb_editor_html(int $uid, string $slug, bool $public): string {
     $last = count($page['blocks']) - 1;
     foreach ($page['blocks'] as $i => $b) {
         [$ic, $nm] = PB_KINDS[$b['t']];
-        $h .= '<form method="POST" class="me-card">' . $hid(['tab' => 'blocks', 'action' => 'pb', 'idx' => $i, 't' => $b['t']]) . '<h3>' . $ic . ' ' . e($nm) . ' <span class="muted" style="font-weight:400">· Block ' . ($i + 1) . ' von ' . count($page['blocks']) . '</span></h3>'
+        $h .= '<form method="POST" class="me-card">' . $hid(['tab' => 'blocks', 'action' => 'pb', 'idx' => $i, 't' => $b['t']]) . '<h3>' . gn_sym((string)$ic) . ' ' . e($nm) . ' <span class="muted" style="font-weight:400">· Block ' . ($i + 1) . ' von ' . count($page['blocks']) . '</span></h3>'
             . pb_fields_html($uid, $b, '') . '<div class="me-row"><button class="btn btn-gold" name="do" value="save">Speichern</button>'
             . ($i > 0 ? '<button class="btn" name="do" value="up" aria-label="Block nach oben" formnovalidate>▲</button>' : '') . ($i < $last ? '<button class="btn" name="do" value="down" aria-label="Block nach unten" formnovalidate>▼</button>' : '') . '</div></form>'
             . '<form method="POST" data-confirm="Diesen Block wirklich löschen?" style="margin:-8px 0 14px">' . $hid(['tab' => 'blocks', 'action' => 'pb', 'idx' => $i]) . '<button class="btn btn-sm" name="do" value="del">Block ' . ($i + 1) . ' löschen</button></form>';
     }
     if (count($page['blocks']) < PB_MAX_BLOCKS) {
         $h .= '<div class="me-card"><h3>＋ Neuer Block</h3><div class="me-row">';
-        foreach (PB_KINDS as $k => [$ic, $nm]) $h .= '<form method="POST" style="display:inline">' . $hid(['tab' => 'blocks', 'action' => 'pb_new', 't' => $k]) . '<button class="btn">' . $ic . ' ' . e($nm) . '</button></form>';
+        foreach (PB_KINDS as $k => [$ic, $nm]) $h .= '<form method="POST" style="display:inline">' . $hid(['tab' => 'blocks', 'action' => 'pb_new', 't' => $k]) . '<button class="btn">' . gn_sym((string)$ic) . ' ' . e($nm) . '</button></form>';
         $h .= '</div></div>';
     }
     return $h . '<script src="assets/js/creator.js" defer></script>';
@@ -357,5 +357,5 @@ function pb_new_html(int $uid, string $t): string {
     if (!isset(PB_KINDS[$t])) return '';
     [$ic, $nm] = PB_KINDS[$t];
     return '<form method="POST" class="me-card"><input type="hidden" name="tab" value="blocks"><input type="hidden" name="action" value="pb"><input type="hidden" name="t" value="' . e($t) . '">'
-        . '<h3>' . $ic . ' Neuer Block: ' . e($nm) . '</h3>' . pb_fields_html($uid, ['t' => $t, 'sz' => 'm'], '') . '<div class="me-row"><button class="btn btn-gold" name="do" value="add">Block anlegen</button> <a class="btn" href="me.php?tab=blocks">Abbrechen</a></div></form>';
+        . '<h3>' . gn_sym((string)$ic) . ' Neuer Block: ' . e($nm) . '</h3>' . pb_fields_html($uid, ['t' => $t, 'sz' => 'm'], '') . '<div class="me-row"><button class="btn btn-gold" name="do" value="add">Block anlegen</button> <a class="btn" href="me.php?tab=blocks">Abbrechen</a></div></form>';
 }

@@ -47,7 +47,7 @@ pre{background:rgba(255,255,255,.05);padding:10px;overflow:auto;font-size:.8rem}
 <?php foreach ($KINDS as $k => [$ic, $label, $match, $help]):
     $a = null; foreach ($latest['assets'] as $x) if ($match($x['name']) && ($k !== 'android' || (!str_contains($x['name'], 'Watch') && !str_starts_with($x['name'], 'Nexus-Pet')))) { $a = $x; break; }
     if (!$a) continue; ?>
-<div class="dl-card"><h2><?php echo $ic . ' ' . e($label); ?></h2><p><?php echo e($help); ?></p>
+<div class="dl-card"><h2><?php echo gn_sym((string)$ic) . ' ' . e($label); ?></h2><p><?php echo e($help); ?></p>
 <a class="btn" href="<?php echo e($a['url']); ?>" rel="noopener"><?php echo e($a['name']); ?> · <?php echo $size((int)$a['size']); ?></a>
 <?php if (!empty($a['sha256'])): ?><div class="sha" title="Klicken zum Kopieren" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.dataset.h)" data-h="<?php echo e($a['sha256']); ?>">SHA-256: <?php echo e($a['sha256']); ?></div>
 <?php else: ?><p class="muted">Prüfsumme: auf der GitHub-Seite der Version.</p><?php endif; ?></div>

@@ -123,7 +123,7 @@ function gh_map_view(int $id, ?array $me): void {
     if ($cats) {
         $h .= '<ul class="gh-prog">';
         foreach ($cats as $c) { $t = $prog['cats'][(int)$c['id']] ?? [0, 0];
-            $h .= '<li data-pc="' . (int)$c['id'] . '">' . gh_dot($c) . '<span class="gh-pl" data-no-i18n>' . e($c['icon'] . ' ' . $c['name']) . '</span><progress class="gh-bar" max="' . max(1, $t[0]) . '" value="' . $t[1] . '" aria-label="Fortschritt ' . e($c['name']) . '"></progress><span class="gh-pn" data-no-i18n>' . $t[1] . ' / ' . $t[0] . '</span></li>'; }
+            $h .= '<li data-pc="' . (int)$c['id'] . '">' . gh_dot($c) . '<span class="gh-pl" data-no-i18n>' . gn_sym((string)$c['icon']) . ' ' . e($c['name']) . '</span><progress class="gh-bar" max="' . max(1, $t[0]) . '" value="' . $t[1] . '" aria-label="Fortschritt ' . e($c['name']) . '"></progress><span class="gh-pn" data-no-i18n>' . $t[1] . ' / ' . $t[0] . '</span></li>'; }
         $h .= '</ul>';
     }
     if ($me) {
@@ -167,7 +167,7 @@ function gh_map_view(int $id, ?array $me): void {
             $isF = isset($foundSet[(int)$k['id']]);
             $inner = '<strong data-no-i18n>' . e($k['title']) . '</strong>' . ((string)$k['body'] !== '' ? '<div class="gh-desc" data-no-i18n>' . e($k['body']) . '</div>' : '');
             echo '<tr data-id="' . (int)$k['id'] . '"' . ($isF ? ' class="is-found"' : '') . '><td><label class="gh-fl"><input type="checkbox" class="gh-fchk" name="f_' . (int)$k['id'] . '" value="1"' . ($isF ? ' checked' : '') . ' aria-label="Gefunden: ' . e($k['title']) . '"></label></td>'
-                . '<td>' . gh_dot($c) . ' <span data-no-i18n>' . e($c['icon'] . ' ' . $c['name']) . '</span></td>'
+                . '<td>' . gh_dot($c) . ' <span data-no-i18n>' . gn_sym((string)$c['icon']) . ' ' . e($c['name']) . '</span></td>'
                 . '<td>' . ((int)$k['spoiler'] === 1 ? '<details class="gh-spoil"><summary>Spoiler – anzeigen</summary>' . $inner . '</details>' : $inner) . '</td>'
                 . '<td data-no-i18n>x ' . (int)$k['x'] . ' · y ' . (int)$k['y'] . '</td>'
                 . '<td><button type="button" class="btn btn-sm gh-jsonly" data-act="show" data-id="' . (int)$k['id'] . '" aria-label="Auf der Karte zeigen: ' . e($k['title']) . '">Auf Karte</button></td></tr>';

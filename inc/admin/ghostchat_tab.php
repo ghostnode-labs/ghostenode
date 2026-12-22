@@ -71,7 +71,7 @@ function gc_ann_card(): string {
     $opts = '<option value="">– aus –</option>';
     foreach ($info['rooms'] as $id => $name) $opts .= '<option value="' . e($id) . '"' . ($id === $cfg['room'] ? ' selected' : '') . '>' . e($name) . '</option>';
     $kinds = '';
-    foreach (CA_KINDS as $k => [$ic, $label]) $kinds .= '<label class="gc-row"><input type="checkbox" name="kind[' . e($k) . ']" value="1"' . ($cfg['on'][$k] ? ' checked' : '') . '> ' . e($ic . ' ' . $label) . '</label>';
+    foreach (CA_KINDS as $k => [$ic, $label]) $kinds .= '<label class="gc-row"><input type="checkbox" name="kind[' . e($k) . ']" value="1"' . ($cfg['on'][$k] ? ' checked' : '') . '> ' . gn_sym((string)$ic) . ' ' . e($label) . '</label>';
     $max = '<select name="max" aria-label="Höchstens je Art und Lauf">';
     for ($i = 1; $i <= CA_MAX_PER_RUN; $i++) $max .= '<option value="' . $i . '"' . ($i === $cfg['max'] ? ' selected' : '') . '>' . $i . '</option>';
     $max .= '</select>';

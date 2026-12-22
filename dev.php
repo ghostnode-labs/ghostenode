@@ -32,7 +32,7 @@ $pub = count(array_filter(mk_load(), fn($p) => mk_latest($p) !== null));
 $pubT = count(array_filter(tm_load(), fn($t) => ($t['status'] ?? '') === 'approved'));
 $ST = ['pending' => 'wartet', 'approved' => 'frei', 'rejected' => 'abgelehnt'];
 $REPO = 'https://github.com/ghostnode-labs/vrc_nexus/blob/main';
-$card = fn(string $ic, string $title, string $text, array $links) => '<article class="dv-card"><h3>' . $ic . ' ' . e($title) . '</h3><p>' . $text . '</p><div class="dv-links">'
+$card = fn(string $ic, string $title, string $text, array $links) => '<article class="dv-card"><h3>' . gn_sym((string)$ic) . ' ' . e($title) . '</h3><p>' . $text . '</p><div class="dv-links">'
     . implode('', array_map(fn($l) => '<a class="btn btn-sm' . (!empty($l[2]) ? ' btn-gold' : '') . '" href="' . e($l[1]) . '"' . (strpos($l[1], 'http') === 0 ? ' target="_blank" rel="noopener"' : '') . '>' . e($l[0]) . '</a>', $links)) . '</div></article>';
 ?>
 <!DOCTYPE html>

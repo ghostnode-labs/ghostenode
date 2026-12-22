@@ -91,7 +91,7 @@ body.ar{padding:0;display:block}
     <p class="ar-muted" style="margin:0">Alle Versionen und Ankündigungen an einem Ort – <?php echo count($all); ?> Einträge aus VRC Nexus, D2 Nexus, Discord-Bot und Webseite. Jeder Eintrag hat einen Dauerlink. Details zu 🔞-Funktionen stehen hier nie (dort steht „🔞 ***“).</p>
     <nav class="ar-chips" aria-label="Produkt">
         <a class="ar-chip<?php echo $f['p'] === '' ? ' on' : ''; ?>" href="archiv.php?<?php echo e($qs(['p' => ''])); ?>"<?php echo $f['p'] === '' ? ' aria-current="true"' : ''; ?>>Alle <small>(<?php echo count($all); ?>)</small></a>
-        <?php foreach (AR_PRODUCTS as $k => [$ic, $nm]): ?><a class="ar-chip<?php echo $f['p'] === $k ? ' on' : ''; ?>" href="archiv.php?<?php echo e($qs(['p' => $k, 'page' => ''])); ?>"<?php echo $f['p'] === $k ? ' aria-current="true"' : ''; ?>><?php echo $ic . ' ' . e($nm); ?> <small>(<?php echo (int)($counts[$k] ?? 0); ?>)</small></a><?php endforeach; ?>
+        <?php foreach (AR_PRODUCTS as $k => [$ic, $nm]): ?><a class="ar-chip<?php echo $f['p'] === $k ? ' on' : ''; ?>" href="archiv.php?<?php echo e($qs(['p' => $k, 'page' => ''])); ?>"<?php echo $f['p'] === $k ? ' aria-current="true"' : ''; ?>><?php echo gn_sym((string)$ic) . ' ' . e($nm); ?> <small>(<?php echo (int)($counts[$k] ?? 0); ?>)</small></a><?php endforeach; ?>
     </nav>
     <form class="ar-filter" method="GET" action="archiv.php" role="search" aria-label="Archiv durchsuchen">
         <input type="hidden" name="p" value="<?php echo e($f['p']); ?>">

@@ -310,7 +310,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
     <div class="mk-tabs" role="group" aria-label="Typ">
         <?php if (!$authorId): ?><button type="button" data-type="start" aria-pressed="<?= $start ? 'true' : 'false' ?>">Start</button><?php endif; ?>
         <button type="button" data-type="" aria-pressed="<?= !$start && $type === '' ? 'true' : 'false' ?>">Alle <small><?= count($items) ?></small></button>
-        <?php foreach (MKT_TYPES as $k => [$ic, $label]): ?><button type="button" data-type="<?= e($k) ?>" aria-pressed="<?= !$start && $type === $k ? 'true' : 'false' ?>"><?= $ic ?> <?= e($label) ?> <small><?= (int)$counts[$k] ?></small></button><?php endforeach; ?>
+        <?php foreach (MKT_TYPES as $k => [$ic, $label]): ?><button type="button" data-type="<?= e($k) ?>" aria-pressed="<?= !$start && $type === $k ? 'true' : 'false' ?>"><?= gn_sym((string)$ic) ?> <?= e($label) ?> <small><?= (int)$counts[$k] ?></small></button><?php endforeach; ?>
         <a class="mk-asset-link" href="assets.php">Asset-Sammlung ↗</a>
     </div>
 
@@ -359,7 +359,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
             <a class="mk-card" href="assets.php"><span class="mk-type">Asset</span><h3><?= e($a['title']) ?></h3><span class="mk-meta"><?= e($mkDate((int)$a['updated'])) ?></span></a>
         <?php endforeach; ?></div><?php endif; ?>
         <h2>Stöbern</h2>
-        <div class="mk-tabs"><?php foreach (MKT_TYPES as $k => [$ic, $label]): ?><a href="market.php?type=<?= e($k) ?>"><?= $ic ?> <?= e($label) ?> <small><?= (int)($hl['counts'][$k] ?? 0) ?></small></a><?php endforeach; ?><a class="mk-asset-link" href="assets.php">Asset-Sammlung ↗</a><a href="downloads.php">Alle Downloads mit Prüfsummen ↗</a></div>
+        <div class="mk-tabs"><?php foreach (MKT_TYPES as $k => [$ic, $label]): ?><a href="market.php?type=<?= e($k) ?>"><?= gn_sym((string)$ic) ?> <?= e($label) ?> <small><?= (int)($hl['counts'][$k] ?? 0) ?></small></a><?php endforeach; ?><a class="mk-asset-link" href="assets.php">Asset-Sammlung ↗</a><a href="downloads.php">Alle Downloads mit Prüfsummen ↗</a></div>
     </section>
     <?php endif; ?>
     <div class="mk-bar mk-nostart" <?= $start ? 'hidden' : '' ?>>

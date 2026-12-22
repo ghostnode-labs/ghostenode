@@ -219,7 +219,7 @@ code{background:rgba(255,255,255,.06);padding:1px 6px}
 <?php if ($tab === 'notes'): ?>
 <div class="me-card"><h3><?= gn_img('glocke-pers', 22) ?> Benachrichtigungen <?php if ($unread): ?><small class="muted">(<?php echo $unread; ?> neu)</small><?php endif; ?></h3>
 <?php if (!$notes): ?><p class="muted">Gerade nichts Neues.</p><?php endif; ?>
-<?php foreach ($notes as $n): ?><a class="me-note<?php echo $n['new'] ? ' new' : ''; ?>" href="<?php echo e($n['href']); ?>"><span><?php echo $n['icon']; ?></span><span><b><?php echo e($n['title']); ?></b><small><?php echo e(($n['sub'] ?? '') !== '' ? $n['sub'] : ($n['t'] ? date('d.m.Y H:i', $n['t']) : '')); ?></small></span></a><?php endforeach; ?>
+<?php foreach ($notes as $n): ?><a class="me-note<?php echo $n['new'] ? ' new' : ''; ?>" href="<?php echo e($n['href']); ?>"><span><?php echo gn_sym((string)$n['icon']); ?></span><span><b><?php echo e($n['title']); ?></b><small><?php echo e(($n['sub'] ?? '') !== '' ? $n['sub'] : ($n['t'] ? date('d.m.Y H:i', $n['t']) : '')); ?></small></span></a><?php endforeach; ?>
 <form method="POST" class="me-row"><input type="hidden" name="tab" value="notes"><button class="btn" name="action" value="seen">✓ Alles gelesen</button></form>
 <p class="muted">Neue Versionen, Termine der nächsten 7 Tage und Antworten auf deine Beiträge in der Nexus-Community (wenn dein VRChat-Konto verbunden ist).</p></div>
 <?php require_once __DIR__ . '/inc/modules/newsletter.php'; $nls = news_sub_of_user($uid); $acctMail = (string)(user_load($uid)['email'] ?? ''); ?>

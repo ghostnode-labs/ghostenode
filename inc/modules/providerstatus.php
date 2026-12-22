@@ -148,7 +148,7 @@ function provstatus_card_html(?array $res = null): string {
     if (!$d) return $h . '<p class="ps-muted">Status von MC-HOST24 gerade nicht abrufbar</p><p class="ps-foot">' . $link . '</p></section>';
     $lv = provstatus_level($d);
     [$ic, $txt] = PROVSTATUS_LEVELS[$lv];
-    $h .= '<p class="ps-line"><span class="ps-pill ps-' . $lv . '" role="status"><span aria-hidden="true">' . $ic . '</span><span>' . $txt . '</span></span>';
+    $h .= '<p class="ps-line"><span class="ps-pill ps-' . $lv . '" role="status"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span><span>' . $txt . '</span></span>';
     if (!empty($res['stale'])) $h .= '<span class="ps-muted">veraltet – Abruf gerade nicht möglich</span>';
     $h .= '</p>';
     foreach ($d['incidents'] as $i) {

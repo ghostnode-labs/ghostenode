@@ -96,7 +96,7 @@ function sv_matrix_card(?array $d, ?callable $btn, ?array $u): string {
     if (!$roles) $h .= '<p class="muted small">keine Rolle – niemand kann sich mit GhostID anmelden.</p>';
     else {
         $h .= '<ul class="sv-mx-roles" style="margin:0;padding-left:18px">';
-        foreach ($roles as $r) $h .= '<li>' . e(trim($r['icon'] . ' ' . $r['name'])) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';
+        foreach ($roles as $r) $h .= '<li>' . gn_sym((string)$r['icon']) . ' ' . e($r['name']) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';
         $h .= '</ul>';
     }
     $h .= '<p class="muted small">Räume und Spaces anlegen: nur Konten mit dem Recht „chat.create“ (Rollen → Zugang; schaltet nur die Besitzerin, kommt nie automatisch – auch nicht über Admin oder RootAdmin). Direktnachrichten gehen für alle (höchstens 2 Personen; ohne Recht lässt sich eine DM nicht zum Gruppenraum ausbauen). Durchgesetzt im Chat-Server (Modul gn_raumrechte, Liste alle 5 min; ohne gültige Liste nur System und Brücken).</p>';

@@ -228,7 +228,7 @@ function admin_help_view(): void {
     // ---- Kategorien
     echo '<div class="panel sz-m"><div class="panel-title"><span>// Kategorien</span></div>';
     foreach ($cats as $c) {
-        echo w94b_form('hw_cat_save', 'help') . '<fieldset style="border:1px solid var(--border-color);border-radius:6px;margin:0 0 8px;padding:8px"><legend>' . e($c['icon'] . ' ' . $c['slug']) . '</legend><input type="hidden" name="slug" value="' . e($c['slug']) . '">'
+        echo w94b_form('hw_cat_save', 'help') . '<fieldset style="border:1px solid var(--border-color);border-radius:6px;margin:0 0 8px;padding:8px"><legend>' . gn_sym((string)$c['icon']) . ' ' . e($c['slug']) . '</legend><input type="hidden" name="slug" value="' . e($c['slug']) . '">'
             . '<div class="w9-row"><label>Symbol<input type="text" name="icon" maxlength="8" value="' . e($c['icon']) . '"></label></div><div class="w9-row"><label>Reihenfolge<input type="number" name="sort" min="0" max="999" value="' . (int)$c['sort'] . '"></label></div>';
         foreach (HW_LANGS as $l => $n) echo '<div class="w9-row"><label>Titel ' . e($n) . '<input type="text" name="titles[' . $l . ']" maxlength="60" value="' . e($c['titles'][$l] ?? '') . '"></label></div>';
         echo '<div class="w9-actions"><button class="btn btn-sm">Speichern</button></form>' . w94b_form('hw_cat_delete', 'help') . '<input type="hidden" name="slug" value="' . e($c['slug']) . '"><button class="btn btn-sm" onclick="return confirm(\'Kategorie löschen? Die Artikel bleiben.\')">Löschen</button></form></div></fieldset>';

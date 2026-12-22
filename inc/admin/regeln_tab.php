@@ -127,7 +127,7 @@ function rz_list_html(array $items): string {
     $h = '<ol class="rz-list">';
     foreach ($items as $it) {
         $ph = !empty($it['placeholder']);
-        $h .= '<li' . ($ph ? ' class="rz-ph"' : '') . '>' . ($it['titel'] !== '' ? '<strong>' . e(trim($it['icon'] . ' ' . $it['titel'])) . '</strong>: ' : '') . nl2br(e($it['text']), false)
+        $h .= '<li' . ($ph ? ' class="rz-ph"' : '') . '>' . ($it['titel'] !== '' ? '<strong>' . gn_sym((string)$it['icon']) . ' ' . e($it['titel']) . '</strong>: ' : '') . nl2br(e($it['text']), false)
             . ($it['hint'] !== '' ? ' <span class="muted">(' . e($it['hint']) . ')</span>' : '') . '</li>';
     }
     return $h . '</ol>';
@@ -325,7 +325,7 @@ function rz18_view(array $me): void {
         echo '<form method="POST" class="rz-tool"><input type="hidden" name="tab" value="regeln"><h3>' . gn_img('transparenz', 22) . ' Vorschau (nicht gespeichert)</h3><ol class="rz-list">';
         foreach ((array)$draft['texts'] as $k => $t) {
             [, , $ic, $ti] = RZ_18_KEYS[$k];
-            echo '<li><span class="rz-key">' . e($k) . '</span> <strong>' . e($ic . ' ' . $ti) . '</strong>: ' . ($t === '' ? '<span class="rz-ph">' . e(rz18_placeholder($k)) . '</span>' : nl2br(e($t), false)) . '</li>';
+            echo '<li><span class="rz-key">' . e($k) . '</span> <strong>' . gn_sym((string)$ic) . ' ' . e($ti) . '</strong>: ' . ($t === '' ? '<span class="rz-ph">' . e(rz18_placeholder($k)) . '</span>' : nl2br(e($t), false)) . '</li>';
         }
         echo '<li><strong>' . gn_ui('stopp') . ' ' . e(RZ_18_SCHUTZ_TITEL) . '</strong>: ' . e(RZ_18_SCHUTZ) . ' <span class="muted small">(per Code)</span></li></ol>'
             . '<p>' . rz_step_html($me) . ' <button class="btn btn-gold" name="action" value="rz18_save">Speichern</button></p></form>';

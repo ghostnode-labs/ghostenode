@@ -349,7 +349,7 @@ function site_banners(): void {
     }
     if (announcement_active($a)) {
         $ic = ['info' => 'ℹ️', 'success' => '✅', 'warn' => '⚠️', 'danger' => '🚨'][$a['level']] ?? 'ℹ️';
-        $out .= '<div class="sb sb-' . e($a['level']) . '" data-sb="' . e($a['id']) . '"><span>' . $ic . '</span><span class="sb-t">' . nl2br(e($a['text'])) . '</span>'
+        $out .= '<div class="sb sb-' . e($a['level']) . '" data-sb="' . e($a['id']) . '"><span>' . gn_sym((string)$ic) . '</span><span class="sb-t">' . nl2br(e($a['text'])) . '</span>'
               . (!empty($a['dismissible']) ? '<button type="button" class="sb-x" aria-label="Ausblenden">×</button>' : '') . '</div>';
     }
     if ($out === '') return;

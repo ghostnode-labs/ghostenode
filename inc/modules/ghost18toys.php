@@ -125,7 +125,7 @@ function g18t_section_html(string $s, array $st, array $me, bool $panic): string
     $uid = (int)$me['id']; $cfg = g18t_cfg($uid); $cons = g18t_consents($uid);
     [, $ic, $name] = G18_SECTIONS[$s];
     $h = g18t_bar_html($s, $cfg, $st, true, $panic);
-    $h .= '<section class="panel sz-xl g18-hero" aria-labelledby="g18th"><h2 id="g18th"><span aria-hidden="true">' . $ic . '</span> ' . e($name) . '</h2>'
+    $h .= '<section class="panel sz-xl g18-hero" aria-labelledby="g18th"><h2 id="g18th"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span> ' . e($name) . '</h2>'
         . '<div class="g18-intro">' . g18_text_html('toys_hint_' . $s, $st) . '</div>'
         . ($s !== 'toys' && !$cons['toys'] ? '<p class="g18-small">Für echte Geräte zusätzlich die Einwilligung <a href="g18.php?s=toys">Spielzeug</a> geben – der Test-Modus geht ohne.</p>' : '')
         . '</section>';

@@ -1240,7 +1240,7 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
     <p class="rm-note">Die GhostNode-Website in Etappen. Die einzelnen Punkte stehen mit ihrem Stand auch in der Übersicht – hier sind sie nach Themen zusammengefasst.</p>
     <?php foreach ($planWeb as $rel => [$ic, $desc, $items]): $r = $rowsWeb[$rel]; $d = count(array_filter($r, fn($x) => $x[1] === 'done')); ?>
         <article class="rm-phase">
-            <header><span aria-hidden="true"><?= $ic ?></span><h3><?= e(rm_topic_label($rel)) ?></h3><small><?= $d ?>/<?= count($r) ?> fertig</small></header>
+            <header><span aria-hidden="true"><?= gn_sym((string)$ic) ?></span><h3><?= e(rm_topic_label($rel)) ?></h3><small><?= $d ?>/<?= count($r) ?> fertig</small></header>
             <p><?= e($desc) ?></p>
             <ul><?php foreach ($r as [$it, $s, $k]): ?><li><span><?= $txt($it, $k) ?></span><?= $chip($s) ?></li><?php endforeach; ?></ul>
         </article>

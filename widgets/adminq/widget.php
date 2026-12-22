@@ -69,7 +69,7 @@ return [
         $items = aq_items();
         $todo = count(array_filter($items, fn($i) => in_array($i[0], ['warn', 'bad'], true)));
         $h = '<div class="gx-big ' . ($todo ? 'warn' : 'ok') . '">' . ($todo ? '' . $todo . ' zu erledigen' : 'Alles erledigt') . '</div><ul class="gx-list">';
-        foreach ($items as [$lv, $ic, $txt, $href]) $h .= '<li class="gx-row lv-' . e($lv) . '"><span class="gx-dot ' . e($lv) . '"></span><span class="gx-main"><a href="' . e($href) . '">' . e($ic . ' ' . $txt) . '</a></span></li>';
+        foreach ($items as [$lv, $ic, $txt, $href]) $h .= '<li class="gx-row lv-' . e($lv) . '"><span class="gx-dot ' . e($lv) . '"></span><span class="gx-main"><a href="' . e($href) . '">' . gn_sym((string)$ic) . ' ' . e($txt) . '</a></span></li>';
         return $h . '</ul>' . (!$items ? '<div class="wg-empty">Keine Bereiche mit deinen Rechten.</div>' : '');
     },
 ];

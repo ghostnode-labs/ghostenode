@@ -219,7 +219,7 @@ $v = static fn(string $f): string => '?v=' . (int)@filemtime(__DIR__ . '/' . $f)
             <div class="hs-sgroup" role="group" aria-labelledby="mvSg">
                 <div class="hs-shead" id="mvSg"><span aria-hidden="true"><?= gn_ui('video') ?></span>GhostMovie</div>
                 <?php foreach (MV_VIEWS as $k => [$ic, $label]): ?>
-                <a href="ghostmovie.php<?php echo $k === 'start' ? '' : '?v=' . $k; ?>"<?php echo $k === $navView ? ($view === 'detail' ? ' aria-current="true" class="active"' : ' aria-current="page" class="active"') : ''; ?>><span aria-hidden="true"><?php echo $ic; ?></span><b><?php echo e($label); ?></b></a>
+                <a href="ghostmovie.php<?php echo $k === 'start' ? '' : '?v=' . $k; ?>"<?php echo $k === $navView ? ($view === 'detail' ? ' aria-current="true" class="active"' : ' aria-current="page" class="active"') : ''; ?>><span aria-hidden="true"><?php echo gn_sym((string)$ic); ?></span><b><?php echo e($label); ?></b></a>
                 <?php endforeach; ?>
             </div>
         </nav>

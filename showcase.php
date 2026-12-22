@@ -68,7 +68,7 @@ foreach ($items as $i => $it) {
     [$ic, $kl] = SC_KINDS[$it['kind']] ?? ['🔗', 'Link'];
     $ext = !str_starts_with((string)$it['url'], 'contests.php') && !str_starts_with((string)$it['url'], 'tutorials.php') && !str_starts_with((string)$it['url'], 'market.php');
     $h = '<article class="cm-tile" id="h' . (int)$it['id'] . '">' . gm_img_tag((string)$it['image'], $it['title'], 'cm-img')
-        . '<span class="cm-chip' . ($it['kind'] === 'contest' ? ' gold' : '') . '">' . $ic . ' ' . e($kl) . '</span>'
+        . '<span class="cm-chip' . ($it['kind'] === 'contest' ? ' gold' : '') . '">' . gn_sym((string)$ic) . ' ' . e($kl) . '</span>'
         . '<a class="cm-title" href="' . e($it['url']) . '"' . ($ext ? ' target="_blank" rel="noopener noreferrer nofollow"' : '') . '><h3 data-no-i18n>' . e($it['title']) . ($ext ? ' ↗' : '') . '</h3></a>'
         . ($it['description'] !== '' ? '<p class="small muted" style="margin:0" data-no-i18n>' . e($it['description']) . '</p>' : '');
     if ($canEdit) {

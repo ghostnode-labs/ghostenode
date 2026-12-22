@@ -247,7 +247,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
       <div class="gc-grid nx-masonry">
         <?php if ($gcView): echo $gcHead ? gch_view($id, ['id' => $id, 'ic' => $ic, 'l' => $l, 'd' => $d, 'me' => $me]) : gch_view_error(); ?>
         <?php elseif ($cur['kind'] === 'soon'): ?>
-          <div class="gc-card gc-soon sz-xl" id="s-<?= e($id) ?>"><div class="bd"><h3><span aria-hidden="true"><?= $ic ?></span> <?= e($l) ?></h3><p class="muted"><?= e($d) ?></p><p><span class="gc-badge"><?= e($stage($cur['to'])) ?></span></p><p class="muted">Dieser Bereich ist noch in Arbeit und wird hier freigeschaltet, sobald er fertig ist.</p></div></div>
+          <div class="gc-card gc-soon sz-xl" id="s-<?= e($id) ?>"><div class="bd"><h3><span aria-hidden="true"><?= str_starts_with((string)$ic, "<") ? $ic : gn_sym((string)$ic) ?></span> <?= e($l) ?></h3><p class="muted"><?= e($d) ?></p><p><span class="gc-badge"><?= e($stage($cur['to'])) ?></span></p><p class="muted">Dieser Bereich ist noch in Arbeit und wird hier freigeschaltet, sobald er fertig ist.</p></div></div>
         <?php elseif ($cur['kind'] === 'app'): ?>
           <?php if ($id === 'profile'): ?>
           <div class="gc-card gc-appcard sz-xl" id="a-profile" tabindex="-1" aria-labelledby="ah-profile"><div class="bd">
@@ -277,7 +277,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
           </div></div>
           <?php else: ?>
           <div class="gc-card gc-appcard sz-xl" id="a-<?= e($id) ?>" tabindex="-1" aria-labelledby="ah-<?= e($id) ?>"><div class="bd">
-            <h3 id="ah-<?= e($id) ?>"><span aria-hidden="true"><?= $ic ?></span> <?= e($l) ?></h3>
+            <h3 id="ah-<?= e($id) ?>"><span aria-hidden="true"><?= str_starts_with((string)$ic, "<") ? $ic : gn_sym((string)$ic) ?></span> <?= e($l) ?></h3>
             <p class="muted"><?= e($d) ?></p>
             <?php if ($canUse): ?>
             <div class="gc-pane" data-pane="<?= e($id) ?>" aria-busy="true"><p class="muted">Lädt …</p></div>
@@ -421,7 +421,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
               <?php endforeach; ?></ul><p class="muted"><a href="community.php?v=calendar">Im Event-Kalender ansehen →</a></p>
               <?php else: ?><p class="muted">Noch keine Con-Termine im Kalender. Clubs können Events mit dem Tag „Con“ eintragen.</p><?php endif; ?>
               <?php if ($fyLinks): ?><details><summary>Con-Links aus dem Furry Hub</summary><ul class="gc-plinks"><?php foreach (array_slice($fyLinks, 0, 12) as $l): ?>
-                <li><a href="<?= e($l['url']) ?>" target="_blank" rel="noopener noreferrer"><?= e($l['icon']) ?> <?= e($l['title']) ?><span class="gc-ext" aria-hidden="true"> ↗</span></a></li>
+                <li><a href="<?= e($l['url']) ?>" target="_blank" rel="noopener noreferrer"><?= gn_sym((string)$l['icon']) ?> <?= e($l['title']) ?><span class="gc-ext" aria-hidden="true"> ↗</span></a></li>
               <?php endforeach; ?></ul></details><?php endif; ?>
             <?php endif; ?>
           </div></div>

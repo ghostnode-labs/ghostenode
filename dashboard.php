@@ -469,7 +469,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
             <div class="tpl-grid">
                 <?php foreach (PAGE_TEMPLATES as $key => [$ic, $name, $desc]): ?>
                     <label class="tpl"><input type="radio" name="template" value="<?php echo $key; ?>" <?php echo $key === 'links' ? 'checked' : ''; ?>>
-                        <span><b><?php echo $ic; ?> <?php echo e($name); ?></b><small><?php echo e($desc); ?></small></span></label>
+                        <span><b><?php echo gn_sym((string)$ic); ?> <?php echo e($name); ?></b><small><?php echo e($desc); ?></small></span></label>
                 <?php endforeach; ?>
             </div>
         </div>

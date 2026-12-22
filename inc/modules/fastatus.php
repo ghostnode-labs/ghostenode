@@ -143,7 +143,7 @@ function fastatus_card_html(?array $res = null, string $style = 'cm'): string {
     if (!$d) return $h . '<p class="fa-muted">Status gerade nicht abrufbar.</p><p class="fa-foot">' . $link . '</p></section>';
     $lv = fastatus_level($d);
     [$ic, $txt] = FASTATUS_LEVELS[$lv];
-    $h .= '<p class="fa-line"><span class="fa-pill fa-' . $lv . '"><span aria-hidden="true">' . $ic . '</span><span>' . $txt . '</span></span>';
+    $h .= '<p class="fa-line"><span class="fa-pill fa-' . $lv . '"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span><span>' . $txt . '</span></span>';
     if (!empty($res['stale'])) $h .= '<span class="fa-stale">veraltet – Abruf gerade nicht möglich</span>';
     $h .= '</p>';
     foreach ($d['alerts'] as $a) $h .= '<p class="fa-note"><span aria-hidden="true">' . gn_ui('glocke') . '</span> ' . fastatus_ext($a['title']) . '</p>';

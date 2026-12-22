@@ -399,7 +399,7 @@ body.pf{padding:0;display:block}
 </style></head><body class="pf">
 <main class="wrapper pf-wrap" id="main">
 <div class="pf-grid nx-masonry">
-<?php if ($msg): ?><div class="pf-card sz-xl pf-toast<?php echo $msg[0] === 'err' ? ' err' : ''; ?>" role="<?php echo $msg[0] === 'err' ? 'alert' : 'status'; ?>"><span aria-hidden="true"><?php echo $msg[0] === 'err' ? '⚠' : '✓'; ?></span><span><?php echo e($msg[1]); ?></span></div><?php endif; ?>
+<?php if ($msg): ?><div class="pf-card sz-xl pf-toast<?php echo $msg[0] === 'err' ? ' err' : ''; ?>" role="<?php echo $msg[0] === 'err' ? 'alert' : 'status'; ?>"><span aria-hidden="true"><?php echo gn_ui($msg[0] === 'err' ? 'warnung' : 'haken'); ?></span><span><?php echo e($msg[1]); ?></span></div><?php endif; ?>
 <section class="pf-side pf-card sz-s" aria-labelledby="pf-h1" id="pf-side">
     <h1 id="pf-h1">Postfach</h1>
     <?php if ($teamAny): ?>

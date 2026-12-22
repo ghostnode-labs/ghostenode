@@ -241,8 +241,8 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
         <nav class="hs-tabs" id="fhTabs" aria-label="Bereiche">
             <?php foreach ($TAB_GROUPS as $gk => [$gi, $gl, $items]): if (!$items) continue; ?>
             <div class="hs-sgroup" role="group" aria-labelledby="fhSg-<?php echo $gk; ?>">
-                <div class="hs-shead" id="fhSg-<?php echo $gk; ?>"><span aria-hidden="true"><?php echo $gi; ?></span><?php echo e($gl); ?></div>
-                <?php foreach ($items as $k => [$ic, $l]): ?><button type="button" data-tab="<?php echo $k; ?>"><span aria-hidden="true"><?php echo $ic; ?></span><b><?php echo e($l); ?></b></button><?php endforeach; ?>
+                <div class="hs-shead" id="fhSg-<?php echo $gk; ?>"><span aria-hidden="true"><?php echo gn_sym((string)$gi); ?></span><?php echo e($gl); ?></div>
+                <?php foreach ($items as $k => [$ic, $l]): ?><button type="button" data-tab="<?php echo $k; ?>"><span aria-hidden="true"><?php echo gn_sym((string)$ic); ?></span><b><?php echo e($l); ?></b></button><?php endforeach; ?>
             </div>
             <?php endforeach; ?>
         </nav>
@@ -279,14 +279,14 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
             <div class="fh-card prompt"><div class="fh-ct">Zeichen-Idee des Tages</div><p><?php echo e($prompt); ?></p><button type="button" class="fh-btn sm" data-goto="sona">Sona dafür bauen →</button></div>
             <div class="fh-card sotd"><div class="fh-ct">Sona des Tages</div><div id="sotd" class="sotd-body"><span class="muted">Lädt …</span></div></div>
             <div class="fh-card"><div class="fh-ct">Demnächst</div>
-                <?php foreach ($upcoming as $u): ?><div class="fh-cd"><span><?php echo e($u['icon'] ?? '⏳'); ?></span><b><?php echo e($u['title']); ?></b><small><?php echo e(relative_days($u['ts'])); ?></small></div><?php endforeach; ?>
+                <?php foreach ($upcoming as $u): ?><div class="fh-cd"><span><?php echo gn_sym((string)$u['icon']); ?></span><b><?php echo e($u['title']); ?></b><small><?php echo e(relative_days($u['ts'])); ?></small></div><?php endforeach; ?>
                 <?php if (!$upcoming): ?><p class="muted">Keine Countdowns – <a href="countdown.php">einen anlegen</a>, z. B. bis zur nächsten Con.</p><?php endif; ?>
             </div>
             <div class="fh-card"><div class="fh-ct">Entdecke etwas</div><div id="randLink" class="rand-link"></div><button type="button" class="fh-btn sm" id="randLinkBtn">Noch einer</button></div>
             <?php echo fastatus_card_html(null, 'fh'); ?>
             <div class="fh-card wide"><div class="fh-ct">Deine Erfolge <small id="achCount"></small></div><div class="ach-grid" id="achGrid"></div></div>
             <div class="fh-card wide quick"><div class="fh-ct">Schnell spielen</div>
-                <div class="quick-btns"><?php foreach (array_slice($TABS, 1, null, true) as $k => [$ic, $l]): ?><button type="button" data-goto="<?php echo $k; ?>"><b><?php echo $ic; ?></b><?php echo e($l); ?></button><?php endforeach; ?></div>
+                <div class="quick-btns"><?php foreach (array_slice($TABS, 1, null, true) as $k => [$ic, $l]): ?><button type="button" data-goto="<?php echo $k; ?>"><b><?php echo gn_sym((string)$ic); ?></b><?php echo e($l); ?></button><?php endforeach; ?></div>
                 <p class="muted small">Psst: Es gibt versteckte Geheimnisse. Probier mal den Konami-Code, tippe „awoo“ – oder klick ganz oft auf den Fuchs.</p>
             </div>
         </div>
@@ -401,7 +401,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                     <button type="button" class="fh-btn sm" id="sonaSvgDl">SVG</button>
                     <button type="button" class="fh-btn sm" id="sonaSvgAnim" title="Mit eingebauter Animation (Blinzeln, Atmen, Ohrzucken), ohne Skripte">SVG (animiert)</button>
                 </div>
-                <div class="expr-row">Emotion: <?php foreach ($EMO as $k => [$ic, $l]): ?><button type="button" data-expr="<?php echo $k; ?>" title="<?php echo e($l); ?>"><?php echo $ic; ?></button><?php endforeach; ?></div>
+                <div class="expr-row">Emotion: <?php foreach ($EMO as $k => [$ic, $l]): ?><button type="button" data-expr="<?php echo $k; ?>" title="<?php echo e($l); ?>"><?php echo gn_sym((string)$ic); ?></button><?php endforeach; ?></div>
                 <p class="muted small">Dein Avatar ist dein Profilbild im Furry Hub – in der Community, bei Pfotenabdrücken und überall, wo kein eigenes Bild da ist.</p>
             </div>
             <form class="fh-card sona-form" id="avatarForm" autocomplete="off">

@@ -651,7 +651,7 @@ function dns_jobs_card(): string {
     foreach (array_slice($res, 0, 8) as $r) {
         $s = (string)($r['state'] ?? '');
         [$c, $sy] = $s === 'ok' ? ['sv-ok', '✔'] : ($s === 'läuft' ? ['sv-warn', '⏳'] : ['sv-bad', '✖']);
-        $line = '<b class="' . $c . '">' . $sy . ' ' . e($s) . '</b> ' . e((string)($r['action'] ?? '')) . (!empty($r['arg']) ? ' ' . e(mb_substr((string)$r['arg'], 0, 100)) : '') . ' · ' . dns_when((int)($r['started'] ?? 0)) . ' · von ' . e((string)($r['by'] ?? ''));
+        $line = '<b class="' . $c . '">' . gn_sym((string)$sy) . ' ' . e($s) . '</b> ' . e((string)($r['action'] ?? '')) . (!empty($r['arg']) ? ' ' . e(mb_substr((string)$r['arg'], 0, 100)) : '') . ' · ' . dns_when((int)($r['started'] ?? 0)) . ' · von ' . e((string)($r['by'] ?? ''));
         $h .= !empty($r['out']) ? '<details' . ($s === 'läuft' ? ' open' : '') . '><summary>' . $line . '</summary><div class="sv-log">' . e((string)$r['out']) . '</div></details>' : '<p class="small">' . $line . '</p>';
     }
     return $h . '</div>';

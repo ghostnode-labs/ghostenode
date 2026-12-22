@@ -1038,7 +1038,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                         <div class="panel">
                             <div class="panel-title"><span>// Sparziele</span><a href="budget.php?view=plan#goals" class="bd-link">alle</a></div>
                             <?php foreach (array_slice($bs['goals'], 0, 4) as $g): $gp = $g['target'] > 0 ? min(100, $g['saved'] / $g['target'] * 100) : 0; ?>
-                                <div class="bd-limit"><div class="bd-limit-top"><span><?php echo e($g['icon'] . ' ' . $g['name']); ?></span><span class="money"><?php echo eur($g['saved']); ?> / <?php echo eur($g['target']); ?> €</span></div>
+                                <div class="bd-limit"><div class="bd-limit-top"><span><?php echo gn_sym((string)$g['icon']) . ' ' . e($g['name']); ?></span><span class="money"><?php echo eur($g['saved']); ?> / <?php echo eur($g['target']); ?> €</span></div>
                                     <div class="bd-bar goal"><i style="width: <?php echo round($gp); ?>%"></i></div></div>
                             <?php endforeach; ?>
                         </div>
@@ -1677,7 +1677,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                         $rest = max(0, $g['target'] - $g['saved']);
                         $months = $g['deadline'] ? max(1, (int)ceil((strtotime($g['deadline']) - time()) / (30.44 * 86400))) : 0; ?>
                         <div class="bd-goal">
-                            <div class="bd-ring" style="--p: <?php echo round($gp, 1); ?>"><span><?php echo e($g['icon']); ?></span></div>
+                            <div class="bd-ring" style="--p: <?php echo round($gp, 1); ?>"><span><?php echo gn_sym((string)$g['icon']); ?></span></div>
                             <div class="bd-goalinfo">
                                 <b><?php echo e($g['name']); ?></b>
                                 <div class="money"><?php echo eur($g['saved']); ?> € von <?php echo eur($g['target']); ?> € · <?php echo round($gp); ?> %</div>

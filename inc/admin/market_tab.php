@@ -178,7 +178,7 @@ function admin_market_view(): void {
             <?php if (!$plugins): ?><p class="muted">Nichts zu prüfen.</p><?php endif; ?>
             <?php foreach ($plugins as $p): ?>
                 <div style="border-top:1px solid var(--border-color);padding:8px 0">
-                    <b><?= e($p['icon'] . ' ' . $p['name']) ?></b> <?= e($p['version']) ?> <small class="muted"><?= e($p['id']) ?> · <?= e($p['author']) ?></small><br>
+                    <b><?= gn_sym((string)$p['icon']) . ' ' . e($p['name']) ?></b> <?= e($p['version']) ?> <small class="muted"><?= e($p['id']) ?> · <?= e($p['author']) ?></small><br>
                     <?php foreach ($p['permissions'] as $perm): ?><span class="mka-chip warn"><?= e((MK_PERMS[$perm][0] ?? '') . ' ' . (MK_PERMS[$perm][1] ?? $perm)) ?></span><?php endforeach; ?>
                     <p class="muted small"><?= e($p['description']) ?></p>
                     <div class="mka-acts"><a class="btn btn-sm" href="market.php?dl=<?= e(rawurlencode($p['id'])) ?>&amp;v=<?= e(rawurlencode($p['version'])) ?>">Paket</a><?= mkt_admin_decide(['type' => 'plugin', 'ref' => $p['id'], 'version' => $p['version']]) ?></div>

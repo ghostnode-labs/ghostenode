@@ -89,7 +89,7 @@ function admin_logs_send_view(): void {
         if ($a === 'nsfw') continue;
         $x = $c['areas'][$a] ?? null;
         $mode = $x === null ? 'inherit' : ($x['on'] ? 'own' : 'off');
-        echo '<tr><td>' . $ic . ' ' . $h($l) . '</td><td><select name="areas[' . $a . '][mode]" aria-label="Einstellung für ' . $h($l) . '">'
+        echo '<tr><td>' . gn_sym((string)$ic) . ' ' . $h($l) . '</td><td><select name="areas[' . $a . '][mode]" aria-label="Einstellung für ' . $h($l) . '">'
             . '<option value="inherit"' . ($mode === 'inherit' ? ' selected' : '') . '>wie Ereignis-Log</option><option value="own"' . ($mode === 'own' ? ' selected' : '') . '>eigene</option><option value="off"' . ($mode === 'off' ? ' selected' : '') . '>aus</option></select></td>'
             . '<td><input type="text" name="areas[' . $a . '][channel]" value="' . $h($x['channel'] ?? '') . '" inputmode="numeric" pattern="\d{15,22}" aria-label="Kanal-ID für ' . $h($l) . '"></td>'
             . '<td>' . $lvl('areas[' . $a . '][min]', (string)($x['min'] ?? 'info')) . '</td><td>' . $dig('areas[' . $a . '][digest]', (int)($x['digest'] ?? 0)) . '</td></tr>';
