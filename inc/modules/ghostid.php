@@ -349,6 +349,16 @@ function gid_ids_sanctioned(array $al): bool {
         $st = $db->prepare($sql); $st->execute(array_merge($pre, $al)); $n = (int)$st->fetchColumn(); $st->closeCursor();
         if ($n > 0) return true;
     }
+    // aktive Sprach-Sperre (gcvoice.php): hängt an der Konto-Nummer – die Zuordnung muss bleiben, sonst hebt Löschen + Neuanlegen sie auf
+    $nums = [];
+    foreach ($al as $x) if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $x, $m)) $nums[] = (int)$m[1];
+    if ($nums) {
+        require_once __DIR__ . '/voice.php';
+        vo_schema();
+        $st = vo_db()->prepare('SELECT COUNT(*) FROM voice_locks WHERE (until = 0 OR until > ?) AND user_id IN (' . implode(',', array_fill(0, count($nums), '?')) . ')');
+        $st->execute(array_merge([$now], $nums)); $n = (int)$st->fetchColumn(); $st->closeCursor();
+        if ($n > 0) return true;
+    }
     // GhostNode-Bann (bans.php): Konto (user/alt) oder VRChat-ID (vrc) – Lesefehler werfen (Aufrufer behalten dann die Zuordnung)
     require_once __DIR__ . '/bans.php';
     foreach ($al as $x) {

@@ -99,6 +99,8 @@ function vw_blocked(?array $user): string {
     if (!in_array('community.use', $perms, true)) return 'Dafür fehlt dir das Recht „GhostCommunity“.';
     try { require_once __DIR__ . '/bans.php'; if (ban_user_banned((int)$user['id'])) return 'Dein Konto ist gesperrt.'; }
     catch (Throwable $e) { return 'Sperrliste nicht lesbar – bitte später noch einmal.'; }   // fail closed
+    require_once __DIR__ . '/gcvoice.php';
+    if ($lock = gv_blocking_lock((int)$user['id'])) return gv_lock_message($lock);
     try {
         require_once __DIR__ . '/ghostid.php';
         $w = gid_viewer($user);   // Dienst-Konten, gesperrte Nexus-Konten → Fehler

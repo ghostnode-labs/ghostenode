@@ -122,8 +122,8 @@ t($count($db, 'SELECT COUNT(*) FROM voice_presence') === 1, 'Aufgabe „voice“
 $lock($mod, 0, 'Sperre Mod'); $pres($mod, time()); $cmd($mod, $a, time());
 nc_db()->prepare("INSERT INTO club_voice_rooms (club_id, name, created_by) VALUES (1, 'Ecke', ?)")->execute(['gn_' . $a]);
 t(konto_loeschen(user_load($a)) === [], 'Konto gelöscht');
-t($count($db, 'SELECT COUNT(*) FROM voice_presence WHERE user_id = ?', [$a]) === 0 && $count($db, 'SELECT COUNT(*) FROM voice_locks WHERE user_id = ?', [$a]) === 0
-    && $count($db, 'SELECT COUNT(*) FROM voice_commands WHERE user_id = ? OR by_id = ?', [$a, $a]) === 0, 'Anwesenheit, Sperre, Befehle der Person weg');
+t($count($db, 'SELECT COUNT(*) FROM voice_presence WHERE user_id = ?', [$a]) === 0 && $count($db, 'SELECT COUNT(*) FROM voice_locks WHERE user_id = ? AND by_id = ' . (int)$mod, [$a]) === 1
+    && $count($db, 'SELECT COUNT(*) FROM voice_commands WHERE user_id = ? OR by_id = ?', [$a, $a]) === 0, 'Anwesenheit und Befehle der Person weg, die aktive Sperre bleibt (V4)');
 t($count($db, 'SELECT COUNT(*) FROM voice_commands WHERE user_id = ? AND by_id = 0', [$mod]) === 1 && $count($db, 'SELECT COUNT(*) FROM voice_locks WHERE user_id = ?', [$mod]) === 1, 'Befehl gegen andere bleibt ohne „von wem“, fremde Sperre bleibt');
 t($count(nc_db(), "SELECT COUNT(*) FROM club_voice_rooms WHERE name = 'Ecke' AND created_by = ''") === 1, 'Unterraum bleibt, Anlegende/r entfernt');
 

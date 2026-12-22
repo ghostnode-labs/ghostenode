@@ -440,6 +440,8 @@ function vo_issue(array $user, array $opt = []): array {
         vo_audit($uid, 'rate', 'Zu viele Token-Anfragen');
         throw new VoError('Zu viele Sprach-Anmeldungen – bitte eine Minute warten.', 429);
     }
+    require_once __DIR__ . '/gcvoice.php';
+    if ($lock = gv_blocking_lock($uid)) throw new VoError(gv_lock_message($lock), 403);
     $ctx = vo_user_ctx($user);
     $now = time();
     $jti = vo_b64u(random_bytes(16));
@@ -521,7 +523,7 @@ function vo_sync_export(): array {
     foreach (array_unique(array_merge(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)), array_keys(gv_presence()))) as $uid) {
         $u = site_db()->prepare('SELECT * FROM users WHERE id = ?'); $u->execute([(int)$uid]);
         $row = $u->fetch(PDO::FETCH_ASSOC);
-        $active = $row && (!isset($row['active']) || (int)$row['active']);
+        $active = $row && (!isset($row['active']) || (int)$row['active']) && !gv_blocking_lock((int)$uid);   // Sprach-Sperre → Dienst trennt
         $ctx = $active ? vo_user_ctx($row) : null;
         $users[] = ['uid' => (int)$uid, 'mumble_uid' => VO_UID_OFFSET + (int)$uid, 'active' => $active, 'name' => $ctx['name'] ?? '', 'groups' => $ctx['groups'] ?? []];
     }
@@ -596,6 +598,8 @@ function vo_api(string $method, string $path, ?array $key, string $raw): array {
 // ---------------------------------------------------------------- Tokens, Protokoll, Aufgabe
 
 function vo_audit(int $uid, string $action, string $detail = ''): void {
+    // Meldung an Gesperrte (gcvoice.php GV_LOCK_PREFIX): der Grund ist freier Text der Moderation und gehört nicht ins Protokoll
+    if (strpos($detail, 'Sprach-Sperre · ') === 0) $detail = 'Sprach-Sperre';
     try {
         vo_db()->prepare('INSERT INTO voice_audit (at, user_id, action, detail) VALUES (?, ?, ?, ?)')
             ->execute([time(), $uid, mb_substr($action, 0, 40), mb_substr(preg_replace('/gn[vok][1_][A-Za-z0-9._-]+/', '***', $detail) ?? '', 0, 300)]);

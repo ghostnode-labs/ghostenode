@@ -118,7 +118,6 @@ const KL_REGELN = [
     'site.voiceweb_tokens' => [['u', 'user_id', null]],
     'site.voice_presence' => [['u', 'user_id', null]],
     'site.voice_commands' => [['u', 'user_id', null], ['u', 'by_id', ['by_id' => 0]]],
-    'site.voice_locks' => [['u', 'user_id', null], ['u', 'by_id', ['by_id' => 0]]],   // Sperre hängt nur an der Konto-Nummer (nie neu vergeben) – ohne Konto wirkungslos
     'site.vpn_entzug' => [['u', 'konto_id', ['konto_id' => 0, 'name' => '@']], ['u', 'by_uid', ['by_uid' => 0]]],   // der gesperrte Schlüssel bleibt gesperrt
     'site.vpn_versuche' => [['u', 'user_id', null]],
     'site.vrcg_account' => [['u', 'connected_by', ['connected_by' => 0]]],
@@ -246,6 +245,7 @@ const KL_BLEIBT = [
     'site.vrcg_account.display_name' => 'Dienstkonto der VRChat-Gruppe',
     'site.vrcg_requests.display_name' => 'Zeile wird über vrc_user gelöscht',
     'site.voiceweb_tokens.channel_id' => 'Sprachkanal, keine Person',
+    'site.voice_locks' => 'Sanktion (Sprach-Sperre): aktive bleiben, abgelaufene und „von wem“ räumt der Schritt „sprachsperren“',
     'site.voice_presence.channel_id' => 'Sprachkanal, keine Person', 'site.voice_commands.channel_id' => 'Sprachkanal, keine Person',
     'site.tg_links.username' => 'Zeile wird über user_id gelöscht',
     'site.strip_optin.uname' => 'Zeile wird über user_id gelöscht',
@@ -466,6 +466,7 @@ function kl_schritte(): array {
         'clubs' => 'kl_clubs',
         'inhalte' => 'kl_inhalte',
     ];
+    $s['sprachsperren'] = $mod('gcvoice.php', 'gv_forget_locks');   // nach „ghostid“: dort zählt die Sperre noch als Sanktion
     foreach (array_keys(DB_MODULES) as $m) $s['tabellen.' . $m] = fn($x) => kl_tabellen($m, $x);
     $s += [
         'bilder' => 'kl_bilder',
