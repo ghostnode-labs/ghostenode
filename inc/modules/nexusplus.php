@@ -205,7 +205,7 @@ function nxp_wish_list(int $uid): array {
     foreach ($open->fetchAll(PDO::FETCH_ASSOC) as $w) {
         $seen->execute([$uid, $w['world_id'], (int)$w['created']]);
         $t = (int)$seen->fetchColumn();
-        if ($t > 0) $upd->execute([$t, $w['id']]);
+        if ($t > 0 && !vo_active()) $upd->execute([$t, $w['id']]);
     }
     $st = $db->prepare('SELECT id, world_id, name, image, author, note, prio, tag, created, visited FROM web_wish WHERE user_id = ? ORDER BY visited > 0, prio DESC, created DESC');
     $st->execute([$uid]);

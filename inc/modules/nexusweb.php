@@ -16,16 +16,18 @@ function nxweb_who(int $uid): array {
     $vid = strtolower((string)($acc['vrc_id'] ?? ''));
     if (!nx_uid_ok($vid)) throw new NcError('VRChat-Konto unbekannt.');
     $name = (string)($acc['me']['displayName'] ?? $acc['display_name'] ?? '');
-    if (!nx_account($vid)) {
+    $ro = !empty((current_user() ?? [])['preview']);   // „Ansicht als Rolle“: nur lesen – kein Konto anlegen, nicht zusammenführen, kein last_seen
+    if (!$ro && !nx_account($vid)) {
         nx_db()->prepare('INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, \'\', 0, 0, 0, 0)')
             ->execute([$vid, mb_substr(trim($name), 0, 60), nx_now(), nx_now()]);
         nw_log($vid, 'Nexus-Konto angelegt', $vid, 'Webseite');
     }
-    if (vrc_users_for($vid) === [$uid]) gid_merge_soft($uid, $vid);   // GhostCommunity: bisheriges GhostID-Konto (gn_<uid>) übernehmen
+    if (!$ro && vrc_users_for($vid) === [$uid]) gid_merge_soft($uid, $vid);   // GhostCommunity: bisheriges GhostID-Konto (gn_<uid>) übernehmen
     $a = nx_account($vid);
+    if (!$a && $ro) $a = ['vrc_id' => $vid, 'display_name' => mb_substr(trim($name), 0, 60), 'created' => 0, 'last_seen' => 0, 'age_status' => '', 'age_checked' => 0, 'age_until' => 0, 'nsfw_on' => 0, 'banned' => 0];
     if (!empty($a['banned'])) throw new NcError('Dieses Konto ist gesperrt.');
     // 9.4: Altersstatus wird hier nicht mehr übernommen – nur über „18+ über VRChat bestätigen“ auf dem eigenen Profil (me.php#age)
-    nx_db()->prepare('UPDATE nexus_accounts SET last_seen = ? WHERE vrc_id = ?')->execute([nx_now(), $vid]);
+    if (!$ro) nx_db()->prepare('UPDATE nexus_accounts SET last_seen = ? WHERE vrc_id = ?')->execute([nx_now(), $vid]);
     $a['_mod'] = function_exists('can') && can('nexus.community');
     $a['_mod18'] = $a['_mod'] && nc_mod18_session($uid);   // 🔞 18+-Einträge der Moderation: nur wirksame 18+-Moderatoren
     require_once __DIR__ . '/auszeit18.php';

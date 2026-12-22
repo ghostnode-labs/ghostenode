@@ -1,0 +1,282 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Tests: „Ansicht als Rolle“ ist in GhostCommunity, Nexus Web und Furry Hub nur lesen (inc/core/viewonly.php).
+ * Alle Aktionen werden aus dem Quelltext gesammelt. Jede muss entweder in der Lese-Liste (VO_READ/VO_CLUB_READ) oder unten als schreibend
+ * stehen – eine neue, nirgends geführte Aktion lässt den Test scheitern. Dann laufen sie einzeln per HTTP in der Vorschau: Lese-Aktionen
+ * werden nicht gesperrt, alle anderen schon, und die Datenbank bleibt unverändert. Nur Testkonten, Wegwerf-Ordner, Netz nur 127.0.0.1
+ * (VRChat ist eine Attrappe, alles andere läuft in einen toten Proxy).
+ *   php tools/tests/viewonly_test.php   (SQLite)     php tools/ci/my.php tools/tests/viewonly_test.php   (MySQL/MariaDB)
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$root = dirname(__DIR__, 2);
+$tmp = sys_get_temp_dir() . '/gnvo-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+$_SERVER['REMOTE_ADDR'] = '127.0.0.' . random_int(2, 250);
+require $root . '/inc/core/pages.php';
+require_once $root . '/inc/modules/nexusplus.php';
+require_once $root . '/inc/modules/ghostid.php';
+require_once $root . '/inc/modules/clubs.php';
+require_once $root . '/inc/modules/furhub.php';
+require_once __DIR__ . '/_csrf.php';
+
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
+
+// ---------------------------------------------------------------- 1. Aktionen aus dem Quelltext
+$src = fn(string $f) => (string)file_get_contents($root . '/' . $f);
+$body = function (string $file, string $fn) use ($src): string {
+    if (!preg_match('~^function ' . $fn . '\(.*?^}~ms', $src($file), $m)) { t(false, "Funktion $fn in $file nicht gefunden"); return ''; }
+    return $m[0];
+};
+$cases = function (string $code, string $re = "~case '([a-z0-9_]+)':~"): array { preg_match_all($re, $code, $m); return $m[1]; };
+
+$clubSubs = array_merge($cases($body('inc/modules/clubs.php', 'cl_action_base')), $cases($body('inc/modules/clubs2.php', 'cl2_action')),
+    $cases($body('inc/modules/clubs4.php', 'cl4_action')), $cases($body('inc/modules/adult.php', 'ad_action')), CLV_ACTIONS, GID_CLUB_ACTS);
+foreach (['inc/modules/clubs3.php' => ['cl3_action', '~in_array\(\$a, \[([^\]]*)\]~'], 'inc/modules/clubs4.php' => ['cl4_action', '~\$acts = \[([^\]]*)\]~']] as $f => [$fn, $re]) {
+    if (!preg_match($re, $body($f, $fn), $m)) { t(false, "Aktionsliste in $fn nicht gefunden"); continue; }
+    $clubSubs = array_merge($clubSubs, $cases($m[1], "~'([a-z0-9_]+)'~"));
+}
+$clubSubs = array_values(array_unique($clubSubs));
+
+$gid = $body('inc/modules/ghostid.php', 'gid_action_raw');
+$community = array_merge($cases($gid), NW_ROOM_ACTS_SRC($src), $cases($body('inc/modules/furry.php', 'fy_action')),
+    $cases($src('community.php'), "~\\\$_POST\['act'\] \?\? ''\) === '([a-z0-9_]+)'~"));
+function NW_ROOM_ACTS_SRC(callable $src): array { preg_match('~const NW_ROOM_ACTS = \[(.*?)\];~s', $src('inc/modules/community_rooms.php'), $m); preg_match_all("~'([a-z_]+)'~", $m[1] ?? '', $x); return $x[1]; }
+require_once $root . '/inc/modules/gchooks.php';
+foreach (GC_ACTS as $prefix => [$file, $fn]) {
+    if (!is_file($root . '/inc/modules/' . $file)) continue;
+    $subs = $cases($body('inc/modules/' . $file, $fn), "~\\\$sub [!=]== '([a-z_]+)'~");
+    t(count($subs) > 0, "Unteraktionen von $fn gefunden");
+    foreach ($subs as $s) $community[] = $prefix . $s;
+}
+foreach ($clubSubs as $s) $community[] = 'club_' . $s;
+$community = array_values(array_unique($community));
+
+preg_match('~^if \(\$_SERVER\[\'REQUEST_METHOD\'\] === \'POST\'\) \{.*?^}~ms', $src('nexus.php'), $m);
+$post = $m[0] ?? '';
+preg_match_all('~^ {16}case .*$~m', $post, $lines);
+$nexus = $cases(implode("\n", $lines[0]), "~case '([a-z0-9_]+)':~");
+$nexus = array_merge($nexus, $cases($post, "~\\\$act === '([a-z0-9_]+)'~"), $cases($body('inc/modules/nexusweb.php', 'nxweb_action_raw'), "~case '(nw_[a-z0-9_]+)':~"),
+    $cases($body('inc/modules/nexusplus.php', 'nxp_action'), "~case '(nxp_[a-z0-9_]+)':~"), $cases($body('inc/modules/redditprivate.php', 'rp_action'), "~'(rp_[a-z0-9_]+)'~"));
+foreach ($clubSubs as $s) $nexus[] = 'nw_club_' . $s;
+foreach ($cases($body('inc/modules/wiki.php', 'sb_action')) as $s) $nexus[] = 'nw_sb_' . $s;
+$nexus = array_values(array_unique($nexus));
+
+preg_match('~switch \(\(string\)\$_GET\[\'api\'\]\) \{.*?^        }~ms', $src('furhub.php'), $m);
+preg_match_all('~^ {12}case \'([a-z0-9_]+)\':~m', $m[0] ?? '', $x);
+$furhub = $x[1];
+t(count($community) > 90 && count($nexus) > 150 && count($furhub) > 15, 'Aktionen gefunden: community ' . count($community) . ', nexus ' . count($nexus) . ', furhub ' . count($furhub));
+
+// ---------------------------------------------------------------- Schreibende Aktionen (ausdrücklich geführt)
+$words = fn(string $s) => preg_split('/\s+/', trim($s));
+$clubWrite = $words('create update join leave manage post post_mod gallery_add gallery_del event_save event_cancel event_plan rsvp ban unban appeal appeal_decide
+    queue_decide wordfilter ticket_new ticket_reply partner_request partner_answer invite_new invite_delete mod_role mod_ban mod_unban task_add task_set
+    task_delete goal_save goal_delete attend_set chat_link stage_open stage_hand stage_grant voice_set voice_room voice_room_del event_voice
+    door door_check couple_invite couple_answer couple_edit couple_end tpl_get tpl_save tpl_rate tpl_del tpl_queue');
+$write = [
+    'community.php' => array_merge($words('profile_save post edit delete react report queer_consent queer_save upload save follow block
+        room_join room_leave room_server_create room_send room_delete room_category_save room_category_delete room_channel_save room_channel_delete
+        room_role_save room_role_delete room_role_assign room_overwrite room_invite priv_set flog_set flog_clear fursona_save fursona_vis fursona_ref_remove
+        voiceweb_token voiceext_code'), array_map(fn($s) => "club_$s", $clubWrite)),
+    'nexus.php' => array_merge($words('login verify cancel_login logout client_token_create client_token_revoke client_osc client_preset_save client_preset_delete
+        client_log_clear note_save invite_self request_invite friend_request unfriend notif_act notif_clear notif_accept notif_hide status group_request
+        group_invite group_kick group_ban group_unban group_represent push_sub push_unsub push_prefs push_test calendar_link ics_reset cal_follow cal_create
+        cal_delete file_delete print_delete set_icon file_upload fav_set fav_remove local_group fav_group_rename history_clear avatar_fav invite_many watch
+        group_share discord_share world_fav instance_create invite tr_key tr_prefs translate tr_test avatar_select moderate unmoderate profile_save group_post
+        group_post_delete group_join group_leave group_role settings nw_nsfw nw_save nw_follow nw_req_send nw_req_answer nw_req_withdraw nw_sess_start
+        nw_sess_answer nw_sess_end nw_post nw_edit nw_delete nw_react nw_report nw_upload nw_profile_save nw_mod nw_sb_save nw_sb_review nw_sb_tag
+        nw_sb_creator_save nw_sb_queue_decide nxp_device_remove nxp_wish_add nxp_wish_update nxp_wish_delete nxp_toy_send nxp_toy_link_create nxp_toy_link
+        nxp_toy_log_clear rp_list rp_random rp_auto'), array_map(fn($s) => "nw_club_$s", $clubWrite),
+        $cases($body('inc/modules/redditprivate.php', 'rp_action'), "~'(rp_[a-z0-9_]+)'~")),
+    'furhub.php' => $words('react sona_save sona_delete sona_like img_upload pet_save pet_restore card_save card_delete ud_save gb_add gb_delete'),
+];
+$all = ['community.php' => $community, 'nexus.php' => $nexus, 'furhub.php' => $furhub];
+foreach ($all as $page => $acts) {
+    $unknown = []; $both = [];
+    foreach ($acts as $a) {
+        $club = preg_match('~^(?:nw_)?club_(.+)$~', $a, $c) ? $c[1] : null;
+        $read = $club !== null ? in_array($club, VO_CLUB_READ, true) : in_array($a, VO_READ[$page], true);
+        if (!$read && !in_array($a, $write[$page], true)) $unknown[] = $a;
+        if ($read && in_array($a, $write[$page], true)) $both[] = $a;
+    }
+    t(!$unknown, "$page: jede Aktion ist geführt" . ($unknown ? ' – NEU: ' . implode(', ', $unknown) : ''));
+    t(!$both, "$page: keine Aktion zugleich lesend und schreibend" . ($both ? ' – ' . implode(', ', $both) : ''));
+}
+// Regeln der Sperre selbst
+t(!vo_allowed('community.php', 'ganz_neu', []) && !vo_allowed('nexus.php', 'club_list', []) && !vo_allowed('community.php', 'nw_club_list', [])
+    && !vo_allowed('nexusneu.php', 'state', []) && vo_page('/x/nexusneu.php') === 'nexusneu.php' && vo_page('/admin.php') === '' && vo_page('/me.php') === '', 'unbekannt = gesperrt, andere Seiten unberührt');
+t(!vo_allowed('community.php', 'me', ['gcweb' => 'profile']) && !vo_allowed('community.php', 'me', ['gcpriv' => 'off']), 'Formular-POST bleibt gesperrt, auch mit Lese-act');
+t(vo_allowed('nexus.php', 'nxp_toy_send', ['c' => 'stop']) && !vo_allowed('nexus.php', 'nxp_toy_send', ['c' => 'set']) && vo_allowed('nexus.php', 'nxp_toy_link', ['do' => 'end'])
+    && !vo_allowed('nexus.php', 'nxp_toy_link', ['do' => 'accept']) && vo_allowed('nexus.php', 'nw_sess_end', []), 'Stopp/Safeword gehen immer');
+t(vo_allowed('community.php', 'room_mod', ['do' => 'queue']) && !vo_allowed('community.php', 'room_mod', ['do' => 'delete']) && !vo_allowed('nexus.php', 'discord_online', ['save' => '1'])
+    && !vo_allowed('nexus.php', 'avatar_providers', ['save' => '1']), 'schreibende Zweige von Lese-Aktionen gesperrt');
+t(!vo_active(), 'ohne Web-Sitzung nie Vorschau (Apps, Bot, API)');
+
+// ---------------------------------------------------------------- 2. Testdaten
+$db = site_db(); $tag = bin2hex(random_bytes(3));
+$perms = ['community.use', 'vrcx.access', 'links.edit', 'furhub.moderate', 'nexus.community', 'docs.access', 'calendar.edit'];
+$role = function (string $name) use ($db, $tag, $perms): int {
+    $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute([$name . $tag]);
+    $id = (int)$db->lastInsertId();
+    foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]);
+    return $id;
+};
+$R = $role('VOUSER'); $PR = $role('VOSICHT');
+$U = auth_create('vou' . $tag, 'Test-Passwort-123!', $R, 'VO Person');        // VRChat verbunden
+$G = auth_create('vog' . $tag, 'Test-Passwort-123!', $R, 'VO Ohne VRChat');   // nur GhostID, noch nie in der Community
+$O = auth_create('voo' . $tag, 'Test-Passwort-123!', $R, 'VO Andere');
+$vid = 'usr_' . str_repeat('a', 8) . '-1111-2222-3333-' . str_repeat('b', 12);
+$fake = $tmp . '/vrc.php';
+file_put_contents($fake, '<?php header("Content-Type: application/json"); $p = (string)parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
+    . ' file_put_contents(' . var_export($tmp . '/vrc.log', true) . ', $_SERVER["REQUEST_METHOD"] . " " . $p . "\n", FILE_APPEND);'
+    . ' if (preg_match("~^/(worlds|avatars|groups|users)/[a-z]+_~", $p, $m)) echo json_encode(["id" => basename($p), "name" => "X", "displayName" => "X"]); else echo "[]";');
+$port = function (): int { $s = stream_socket_server('tcp://127.0.0.1:0'); $p = (int)explode(':', stream_socket_get_name($s, false))[1]; fclose($s); return $p; };
+$vport = $port(); $wport = $port();
+set_setting('vrc_api_base', 'http://127.0.0.1:' . $vport);
+vrc_save_account($U, ['id' => $vid, 'displayName' => 'VO Person'], ['auth' => 'authcookie_test']);
+$other = gid_who(user_load($O));
+$room = 0;
+$me = gid_who(user_load($U));
+$postId = (int)(gid_action(user_load($U), 'post', ['text' => 'Testbeitrag #vo'])['post']['id'] ?? 0);
+gid_action(user_load($O), 'post', ['text' => 'Antwort', 'parent' => $postId]);
+gid_action(user_load($O), 'follow', ['id' => (string)$me['vrc_id'], 'on' => '1']);
+$club = gid_action(user_load($U), 'club_create', ['data' => ['name' => 'VO Club ' . $tag, 'slug' => 'vo-' . $tag, 'descr' => 'Test', 'listed' => true]]);
+$slug = (string)($club['club']['slug'] ?? $club['slug'] ?? '');
+foreach (gid_action(user_load($U), 'room_list', [])['rooms'] ?? [] as $c) if (!$room && empty($c['enc'])) $room = (int)$c['id'];
+t($postId > 0 && $slug !== '' && $room > 0, "Testdaten angelegt (Beitrag $postId, Club $slug, Raum $room)");
+
+// ---------------------------------------------------------------- 3. Server
+$router = $tmp . '/router.php';
+file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); '
+    . (db_is_mysql() ? '$GLOBALS["__db_cfg"] = ' . var_export(db_config(), true) . ';' : '')
+    . ' chdir(' . var_export($root, true) . '); $u = (string)parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); $f = ltrim($u, "/");'
+    . ' if ($f === "__login") { require_once "inc/core/common.php"; require_once "inc/core/auth.php"; auth_start_session(user_load((int)$_GET["uid"])); echo "ok"; exit; }'
+    . ' if ($f === "__preview") { require_once "inc/core/common.php"; require_once "inc/core/auth.php"; auth_session(); if ((int)$_GET["rid"]) $_SESSION["auth"]["preview"] = (int)$_GET["rid"]; else unset($_SESSION["auth"]["preview"]); echo "ok"; exit; }'
+    . ' if (in_array($f, ["community.php", "nexus.php", "furhub.php", "admin.php"], true)) { $_SERVER["SCRIPT_NAME"] = "/" . $f; $_SERVER["SCRIPT_FILENAME"] = ' . var_export($root . '/', true) . ' . $f; require $f; exit; }'
+    . ' http_response_code(404);');
+$dead = ['http_proxy' => 'http://127.0.0.1:1', 'https_proxy' => 'http://127.0.0.1:1', 'HTTPS_PROXY' => 'http://127.0.0.1:1', 'ALL_PROXY' => 'http://127.0.0.1:1', 'no_proxy' => '127.0.0.1', 'NO_PROXY' => '127.0.0.1'];
+$start = function (int $p, string $script) use ($tmp, $dead) {
+    $pr = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $p, $script], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, array_merge(getenv(), $dead));
+    for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $p); $i++) usleep(100000);
+    return $pr;
+};
+$procs = [$start($vport, $fake), $start($wport, $router)];
+register_shutdown_function(function () use (&$procs, $tmp) {
+    foreach ($procs as $p) if (is_resource($p)) { proc_terminate($p); proc_close($p); }
+    exec('rm -rf ' . escapeshellarg($tmp));
+});
+$http = function (string $path, ?array $post = null, string $jar = 'j') use ($wport, $tmp): array {
+    $ch = curl_init('http://127.0.0.1:' . $wport . $path);
+    $hdr = ['Origin: http://127.0.0.1:' . $wport];
+    if ($post !== null) $hdr = array_merge($hdr, ['Accept: application/json'], test_csrf_hdr($tmp . '/' . $jar));
+    $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_HTTPHEADER => $hdr, CURLOPT_COOKIEJAR => $tmp . '/' . $jar, CURLOPT_COOKIEFILE => $tmp . '/' . $jar, CURLOPT_PROXY => ''];
+    if ($post !== null) { $o[CURLOPT_POST] = true; $o[CURLOPT_POSTFIELDS] = http_build_query($post); }
+    curl_setopt_array($ch, $o);
+    $r = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); unset($ch);
+    return [$code, $r];
+};
+$blocked = function (array $r): bool { $j = json_decode($r[1], true); return $r[0] === 403 && (($j['error'] ?? '') === VO_MSG || str_contains($r[1], VO_MSG) || str_contains($r[1], htmlspecialchars(VO_MSG))); };
+
+// Alle Daten außer reiner Sitzungs-/Protokoll-/Zähler-Buchhaltung
+// ausgenommen auch: worlds (gemeinsamer Zwischenspeicher für Weltnamen), gid_public (technische Zuordnung Konto ↔ öffentliche Kennung, entsteht bei der ersten Ausgabe)
+const VO_SKIP = '~^(user_sessions|sessions|audit|audit_log|rate_limits|nw_rate|logins|login_log|errors|error_log|sqlite_.*|log_queue|(fed_|nx_)?worlds|(nx_)?gid_public)$~i';
+$snap = function () use ($tmp): array {
+    $out = [];
+    $read = function (PDO $p, array $tables, string $label) use (&$out) {
+        foreach ($tables as $tb) {
+            if (preg_match(VO_SKIP, $tb)) continue;
+            $rows = array_map(fn($r) => json_encode($r, JSON_PARTIAL_OUTPUT_ON_ERROR), $p->query('SELECT * FROM `' . $tb . '`')->fetchAll(PDO::FETCH_ASSOC));
+            if ($tb === 'settings') $rows = array_filter($rows, fn($r) => !preg_match('~schema|cron|task|vapid|last_run|csrf|fav_limits~i', $r));
+            if ($tb === 'documents') $rows = array_filter($rows, fn($r) => !str_contains($r, 'countdown_data'));   // Seiten-Startinhalt, kein Stand einer Person
+            sort($rows);
+            if ($rows) $out[$label . $tb] = implode("\n", $rows);
+        }
+    };
+    if (db_is_mysql()) {
+        $c = db_config();
+        $p = new PDO('mysql:host=' . $c['host'] . ';port=' . $c['port'] . ';dbname=' . $c['name'] . ';charset=utf8mb4', $c['user'], $c['pass'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $read($p, $p->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN), '');
+    } else {
+        foreach (glob(db_sqlite_dir() . '/*.sqlite') ?: [] as $f) {   // nie mit fopen lesen: das nähme diesem Prozess die SQLite-Sperren
+            $p = new PDO('sqlite:' . $f, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $read($p, $p->query("SELECT name FROM sqlite_master WHERE type = 'table'")->fetchAll(PDO::FETCH_COLUMN), basename((string)$f) . ':');
+        }
+    }
+    return $out;
+};
+$diff = fn(array $a, array $b) => array_values(array_filter(array_unique(array_merge(array_keys($a), array_keys($b))), fn($k) => ($a[$k] ?? '') !== ($b[$k] ?? '')));
+
+$params = ['id' => (string)$postId, 'club' => $slug, 'data' => json_encode(['club' => $slug, 'id' => 1, 'kind' => 'avatar']), 'room' => (string)$room, 'server' => '0',
+    'seen' => '1', 'on' => '1', 'refresh' => '1', 'force' => '1', 'kind' => 'avatar', 'q' => 'test', 'name' => 'Neu', 'text' => 'Neu', 'emoji' => '👍', 'do' => 'queue', 'location' => 'wrld_' . str_repeat('1', 36) . ':1',
+    'user' => $vid, 'group' => 'grp_00000000-1111-2222-3333-444444444444', 'world' => 'wrld_00000000-1111-2222-3333-444444444444', 'note' => 'x', 'status' => 'busy', 'content' => 'x'];
+$special = function (string $a) use ($vid, $params): array {   // passende Kennungen je Aktion
+    $x = $params;
+    if (in_array($a, ['user', 'user_mutuals', 'user_mod', 'profile', 'nw_profile', 'fav_status', 'nxp_profile_extra'], true)) $x['id'] = $vid;
+    if (str_starts_with($a, 'group')) $x['id'] = $params['group'];
+    if ($a === 'world') $x['id'] = $params['world'];
+    if ($a === 'avatar') $x['id'] = 'avtr_00000000-1111-2222-3333-444444444444';
+    if ($a === 'fav_status') $x['kind'] = 'friend';
+    return $x;
+};
+$call = function (string $page, string $a) use ($http, $special): array {
+    if ($page === 'furhub.php') return $http('/furhub.php?api=' . $a, $special($a));
+    return $http('/' . $page, ['act' => $a] + $special($a));
+};
+$forms = [['gcweb' => 'profile', 'public' => '1', 'slug' => 'vo' . $tag, 'bio' => 'x'], ['gcfury' => 'save', 'name' => 'Neu', 'vis' => 'all'], ['gcfury' => 'vis', 'vis' => 'all'],
+    ['gcfury' => 'ref'], ['gcfury' => 'refdel'], ['gcpriv' => 'off']];
+$views = array_merge(['/community.php', '/community.php?v=furry&fs=1&q=a', '/nexus.php', '/furhub.php'], array_map(fn($v) => '/community.php?v=' . $v, array_keys(array_reduce(gc_menu_ids(), fn($c, $i) => $c + [$i => 1], []))));
+function gc_menu_ids(): array { require_once dirname(__DIR__, 2) . '/inc/modules/community.php'; $ids = []; foreach (gc_menu() as [, , $items]) foreach ($items as $i) $ids[] = $i[0]; return $ids; }
+
+foreach ([['U', $U, 'mit VRChat'], ['G', $G, 'nur GhostID']] as [$k, $uid, $label]) {
+    $http('/__login?uid=' . $uid, null, 'j' . $k);
+    $http('/__preview?rid=' . $PR, null, 'j' . $k);
+}
+// Aufwärmen: Tabellen/Einstellungen, die beim ersten Lesen entstehen (mit einem dritten Konto, ohne Vorschau)
+$http('/__login?uid=' . $O, null, 'jw');
+foreach (array_merge($views, ['/furhub.php?api=stats', '/furhub.php?api=pet']) as $v) $http($v, null, 'jw');
+
+foreach ([['jU', 'mit VRChat'], ['jG', 'nur GhostID']] as [$jar, $label]) {
+    $cp = fn(string $page, string $a) => $page === 'furhub.php' ? $http('/furhub.php?api=' . $a, $special($a), $jar) : $http('/' . $page, ['act' => $a] + $special($a), $jar);
+    $before = $snap();
+    $vrcStart = strlen((string)@file_get_contents($tmp . '/vrc.log'));
+    foreach ($all as $page => $acts) {
+        $wrongOpen = []; $wrongShut = []; $broken = [];
+        foreach ($acts as $a) {
+            $r = $cp($page, $a);
+            $want = !vo_allowed($page, $a, $special($a));
+            if ($want && !$blocked($r)) $wrongOpen[] = "$a({$r[0]})";
+            if (!$want && $blocked($r)) $wrongShut[] = $a;
+            if ($r[0] === 0 || ($r[0] >= 500 && $a !== 'voiceweb_channels')) $broken[] = "$a({$r[0]})";
+        }
+        t(!$wrongOpen, "$label $page: alle nicht gelisteten Aktionen gesperrt" . ($wrongOpen ? ' – offen: ' . implode(' ', $wrongOpen) : ''));
+        t(!$wrongShut, "$label $page: Lese-Aktionen gehen" . ($wrongShut ? ' – gesperrt: ' . implode(' ', $wrongShut) : ''));
+        t(!$broken, "$label $page: kein Serverfehler" . ($broken ? ' – ' . implode(' ', $broken) : ''));
+        $d = $diff($before, $now = $snap());
+        t(!$d, "$label $page: Datenbank unverändert" . ($d ? ' – geändert: ' . implode(', ', $d) : ''));
+        $before = $now;
+    }
+    $bad = array_filter($forms, fn($f) => !$blocked($http('/community.php', $f, $jar)));
+    t(!$bad, "$label: alle Formulare von community.php gesperrt");
+    t($blocked($http('/furhub.php', ['hub_action' => 'add_link', 'title' => 'x', 'url' => 'https://example.org'], $jar)), "$label: Furry-Hub-Links bearbeiten gesperrt");
+    $bad = [];
+    foreach ($views as $v) { [$c] = $http($v, null, $jar); if ($c >= 500 || $c === 0) $bad[] = "$v($c)"; }
+    t(!$bad, "$label: alle Ansichten laden" . ($bad ? ' – ' . implode(' ', $bad) : ''));
+    $d = $diff($before, $snap());
+    t(!$d, "$label: Formulare und bloßes Ansehen ändern nichts" . ($d ? ' – geändert: ' . implode(', ', $d) : ''));
+    $sent = preg_grep('~^(POST|PUT|DELETE) ~', explode("\n", substr((string)@file_get_contents($tmp . '/vrc.log'), $vrcStart)));
+    t(!$sent, "$label: kein schreibender Aufruf an VRChat" . ($sent ? ' – ' . implode(' ', $sent) : ''));
+}
+[, $h] = $http('/community.php', null, 'jU');
+t(str_contains($h, 'Ansicht als Rolle: nur ansehen'), 'Hinweis „nur ansehen“ oben');
+
+// Beenden der Vorschau und danach wieder normal schreiben; Abmelden in der Vorschau
+[$c] = $http('/admin.php', ['action' => 'preview_end'], 'jU');
+[$c, $b] = $http('/community.php', ['act' => 'save', 'id' => (string)$postId, 'on' => '1'], 'jU');
+t($c === 200, 'Vorschau beendet (admin.php) → Schreiben geht wieder');
+[$c] = $http('/admin.php', ['action' => 'logout'], 'jG');
+[$c2] = $http('/community.php', ['act' => 'me'], 'jG');
+t($c < 400 && in_array($c2, [302, 403], true), 'Abmelden geht in der Vorschau');
+
+echo "\n$n Prüfungen, $fails Fehler\n"; exit($fails ? 1 : 0);
