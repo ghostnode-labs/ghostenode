@@ -724,7 +724,7 @@ function g18_dict_js(): string {
 /** Knopf „Ghost18 ausschalten“ (geht immer, auch ohne Tor) */
 function g18_optout_form(): string {
     return '<form method="post" action="g18.php" class="g18-inline"><input type="hidden" name="act" value="g18_optout">'
-        . '<button type="submit" class="btn btn-sm">⏻ Ghost18 ausschalten</button></form>';
+        . '<button type="submit" class="btn btn-sm">⏻ Bereich ausschalten</button></form>';
 }
 
 /** Sperr-Signal für den Browser (Tor zu): assets/js/g18-tresor.js verwirft den gespeicherten Tresor-Schlüssel und sagt es den anderen Tabs */
@@ -751,7 +751,7 @@ function g18_render_optin(string $msg = ''): string {
         . '<p>Ausschalten geht jederzeit – dabei werden auch alle Einwilligungen gelöscht.</p>'
         . '<form method="post" action="g18.php" class="g18-form"><input type="hidden" name="act" value="g18_optin">'
         . '<label class="g18-check"><input type="checkbox" name="adult_ok" value="1" required> <span>Ich bin volljährig (18+) und schalte den Bereich bewusst für mein Konto ein.</span></label>'
-        . '<p class="g18-row"><button type="submit" class="btn btn-gold">Ghost18 einschalten</button><a class="btn" href="regeln18.php">📜 Regeln 18+</a><a class="btn" href="daten18.php">🕶 Ein-Klick-Privat</a></p></form>'
+        . '<p class="g18-row"><button type="submit" class="btn btn-gold">Bereich einschalten</button><a class="btn" href="regeln18.php">📜 Regeln 18+</a><a class="btn" href="daten18.php">🕶 Ein-Klick-Privat</a></p></form>'
         . '</section></main></body></html>';
 }
 

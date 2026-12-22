@@ -12,6 +12,7 @@ require_once __DIR__ . '/inc/core/pages.php';
 auth_require_setup();
 require_once __DIR__ . '/inc/modules/adult94.php';
 require_once __DIR__ . '/inc/modules/botsso.php';
+require_once __DIR__ . '/inc/modules/darkroom.php';   // Datenschutz-Karte, nur hinter dem Tor des Dienstes
 require_once __DIR__ . '/inc/modules/auszeit18.php';   // 18+-Auszeit: Einstellung hier; gesperrt → Startseite (az18_enforce, außer Ein-Klick-Privat)
 
 $me = current_user();
@@ -133,6 +134,7 @@ body.a94{padding:0;display:block}
         <label class="a94-check"><input type="checkbox" name="sure" value="1" required> Ich möchte alle meine 18+-Daten auf GhostNode endgültig löschen.</label>
         <div class="a94-row"><input type="text" name="confirm" required autocomplete="off" placeholder="LÖSCHEN" aria-label="Zum Bestätigen LÖSCHEN eintippen"><button class="btn btn-danger">Endgültig löschen</button></div></form>
 </section>
+<?php echo dr_daten18_card($me); ?>
 <section class="a94-card sz-xl">
     <p class="a94-muted" style="margin:0"><?php if ($v18): ?><a href="regeln18.php">📜 Community-Regeln 18+</a> · <a href="chat18.php">🔞 GhostChat-Räume</a> · <?php endif; ?><a href="me.php#age">🪪 Altersstatus in „Mein Bereich“</a> · Daten in der App: VRC Nexus → 18+ → 🧭 18+-Zentrale → Export & Löschen.</p>
 </section>

@@ -136,6 +136,30 @@ try {
     t($r['code'] === 200 && str_contains($r['body'], 'Einverständnis zuerst') && preg_match('/class="r18-card sz-(m|xl)/', $r['body']) && str_contains($r['body'], 'nx-masonry'), 'Regeln für Verified 18+ im 4er-Raster');
     $r = req('/regeln18.php');
     t($r['code'] === 302 || $r['code'] === 303 || str_contains($r['head'], 'Location: admin.php'), 'Regeln ohne Anmeldung → Anmeldung');
+    // Daten-Seite: Angaben zum getrennten 18+-Bilderdienst nur hinter dessen Tor
+    require_once $root . '/inc/modules/oidc.php';
+    $keepSperre = setting('darkroom_sperre', ''); $keepApp = setting('darkroom_oidc_client', '');
+    $none = fn(array $r) => !preg_match('/darkroom|ghoststrip/i', $r['body']);
+    $r = req('/daten18.php', $jb);
+    t($r['code'] === 200 && $none($r), 'Daten-Seite ohne eingerichteten Dienst: nichts davon');
+    oidc_darkroom_client('https://darkroom.site.test/auth/oidc/callback');
+    set_setting('darkroom_sperre', 'hart');
+    $r = req('/daten18.php', $jb);
+    t($r['code'] === 200 && $none($r), 'Daten-Seite: Verified 18+ ohne Zugangsrecht (Sperre hart) → nichts im HTML');
+    set_setting('darkroom_sperre', 'weich');
+    $r = req('/daten18.php', $jb);
+    t($r['code'] === 200 && str_contains($r['body'], 'id="darkroom" data-no-i18n') && str_contains($r['body'], 'Speicherdauer:') && str_contains($r['body'], 'Löschen:') && str_contains($r['body'], 'höchstens 60 Sekunden')
+        && str_contains($r['body'], '15 Minuten') && str_contains($r['body'], '12 Stunden'), 'Daten-Seite hinter dem Tor: Daten, Zweck, Frist, Löschweg');
+    set_setting('discord_nsfw_off', '1');
+    $r = req('/daten18.php', $jb);
+    t($none($r), 'Daten-Seite bei Not-Aus: nichts davon');
+    set_setting('discord_nsfw_off', '');
+    $r = req('/daten18.php', $ja);
+    t($r['code'] === 200 && $none($r), 'Daten-Seite im Privat-Modus: nichts davon');
+    $r = req('/daten18.php');
+    t($none($r), 'Daten-Seite ohne Anmeldung: nichts davon');
+    t(!str_contains((string)file_get_contents($root . '/assets/js/site-dict.js'), 'Darkroom: deine Daten'), 'Texte der Karte nicht im öffentlichen Wörterbuch');
+    set_setting('darkroom_sperre', $keepSperre); set_setting('darkroom_oidc_client', $keepApp);
     // Daten-Seite: Privat beenden (POST + CSRF)
     $r = req('/daten18.php', $ja);
     t($r['code'] === 200 && str_contains($r['body'], 'Privat ist an') && str_contains($r['body'], 'Partner-Verbindungen') && !str_contains($r['body'], 'Geheimes Paar'), 'Daten-Seite: Status + Anzahlen, keine Inhalte');
