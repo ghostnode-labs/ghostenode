@@ -694,7 +694,7 @@ NEW_IMG=docker.io/library/nextcloud:35.0.3-apache@sha256:8b59ac6b521409e84ae0844
 : > "$OUT"; : > "$LOG"; : > "$ARGV"
 ( NC_VERSION=35.0.3; NC_IMAGE=$NEW_IMG; ARGS=(update); cmd_nextcloud ) > "$T/screen3.txt" 2>&1; rc=$?
 is "$rc" "0" "Update 34 → 35 läuft durch $(grep DIE "$OUT")"
-has "$LOG" '^BACKUP$' && [ -s "$NC_DATA/rollback/db.sql.gz" ] && tar -tzf "$NC_DATA/rollback/html.tar.gz" | grep -q '^html/marke$'; t $(( $? == 0 )) "vorher: ghostnode-backup + Sicherungspunkt (Datenbank + Code/config)"
+has "$LOG" '^BACKUP$' && [ -s "$NC_DATA/rollback/db.sql.gz" ] && grep -q '^html/marke$' <<<"$(tar -tzf "$NC_DATA/rollback/html.tar.gz")"; t $(( $? == 0 )) "vorher: ghostnode-backup + Sicherungspunkt (Datenbank + Code/config)"
 awk '/BACKUP/{b=NR} /occ maintenance:mode --on/{m=NR} /docker compose .* stop app/{s=NR} /docker compose .* run --rm --no-deps -T -u www-data app php occ maintenance:mode --off/{o=NR} /docker compose .* up -d/{u=NR} END{exit !(m && s && o && u && m<s && s<o && o<u)}' "$ARGV"
 t $(( $? == 0 )) "Reihenfolge: Wartung an → Container stopp → Wartung aus (altes Abbild) → neues Abbild starten (Einstieg: occ upgrade)"
 has "$ARGV" "^docker pull -q $NEW_IMG$" && grep -qF "    image: $NEW_IMG" "$NC_DIR/docker-compose.yml" && is "$(cat "$ST/version")" "35.0.3" "Nextcloud jetzt 35.0.3"
@@ -725,7 +725,7 @@ has "$OUT" 'WARN Nextcloud 36\.0\.1 startet nicht sauber – Rücknahme auf 35\.
 grep -qF "    image: $NEW_IMG" "$NC_DIR/docker-compose.yml" && is "$(cat "$ST/version")/$(cat "$ST/running")" "35.0.3/1" "altes Abbild läuft wieder"
 t $(( $? == 0 )) "Compose wieder auf dem alten Abbild"
 is "$(cat "$NC_DATA/html/marke")" "MARKE-35" "Code/config vom Sicherungspunkt zurückgespielt"
-tar -tzf "$NC_DATA/rollback/html.fehler.tar.gz" | grep -q '^html/marke$' && grep -q 'DROP DATABASE IF EXISTS `nextcloud`; CREATE DATABASE `nextcloud`' "$ST/sql.log" && grep -q '^-- dump 35.0.3' "$ST/sql.log"
+grep -q '^html/marke$' <<<"$(tar -tzf "$NC_DATA/rollback/html.fehler.tar.gz")" && grep -q 'DROP DATABASE IF EXISTS `nextcloud`; CREATE DATABASE `nextcloud`' "$ST/sql.log" && grep -q '^-- dump 35.0.3' "$ST/sql.log"
 t $(( $? == 0 )) "Datenbank aus dem Dump vor dem Update neu eingespielt; Fehlversuch bleibt zur Ansicht"
 grep -qx "NC_INSTALLED='35.0.3'" "$NC_CONF" && grep -qxF "NC_IMAGE_RUN='$NEW_IMG'" "$NC_CONF" && is "$(python3 -I "$NCCFG" config:system:get maintenance)" "false" "Wartungsmodus nach der Rücknahme aus (der Sicherungspunkt enthält maintenance = true)"
 t $(( $? == 0 )) "nextcloud.conf zeigt wieder auf 35.0.3"
