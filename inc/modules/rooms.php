@@ -500,7 +500,7 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
             $need('manage_messages');
             if ($r['enc']) { rm_enc_delete($who, $roomId, (int)($in['id'] ?? 0)); return ['ok' => true, 'msg' => 'Gelöscht.']; }
             $x = $post();
-            $db->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]' WHERE id = ?")->execute([(int)$x['id']]);
+            $db->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]', rating = ? WHERE id = ?")->execute([nc_post_is18($x) ? 'nsfw' : 'sfw', (int)$x['id']]);   // wie nc_delete
             $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = 'delete' WHERE post_id = ? AND status = 'open'")->execute([$me, (int)$x['id']]);
             try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', (int)$x['id'], false, 'app'); } catch (Throwable $e) { /* egal */ }
             rm_audit($sid, $me, 'Nachricht gelöscht in ' . $r['name'], (string)$x['author'], '#' . $x['id'] . ($note ? ' – ' . $note : ''));

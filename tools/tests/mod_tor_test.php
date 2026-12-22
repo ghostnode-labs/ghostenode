@@ -194,6 +194,26 @@ $as('own', 1); $y = $post('nsfw'); t(msg(fn() => admin_nexus_post('nx_comm', ['d
 set_setting('discord_nsfw_off', '1'); $as('mod18'); t(msg(fn() => admin_nexus_post('nx_comm', ['do' => 'hide', 'id' => $y])) !== '' && $st($y) === 'visible', 'Not-Aus: 18+-Moderator wirkt nicht');
 $as('own'); t(msg(fn() => admin_nexus_post('nx_comm', ['do' => 'hide', 'id' => $y])) === '' && $st($y) === 'hidden', 'Not-Aus: Besitzerin wirkt'); set_setting('discord_nsfw_off', '');
 
+// ---------- 4b. Gemischte Beiträge: Antworten und Bilder ----------
+$as('norm'); $W = nxweb_who($U['norm']); $X = $W; $X['_nsfw'] = false; $X['_mod'] = false; $X['_mod18'] = false;   // $X = Person ohne 18+ und ohne Moderation
+$reply = function (int $parent, string $rating, array $media = []) use ($v, $post): int { $i = $post($rating, 'visible', $media); $v->prepare('UPDATE comm_posts SET parent = ? WHERE id = ?')->execute([$parent, $i]); return $i; };
+$tp = $post('sfw'); $ra = $reply($tp, 'sfw'); $mr = $media('sfw', 'ok'); $rb = $reply($tp, 'sfw', [$mr]);
+t(msg(fn() => admin_nexus_post('nx_comm', ['do' => 'nsfw', 'id' => $rb])) === '' && $col('SELECT rating FROM comm_media WHERE id = ?', [$mr]) === 'nsfw', 'nur eine Antwort umgestuft: Antwort und ihr Bild sind 18+');
+$th = nc_thread($X, $tp);
+t(array_column($th['replies'], 'id') === [$ra] && $th['post']['replies'] === 1 && str_contains($img($X, $mr), 'NSFW'), '… und fehlt im SFW-Beitrag samt Zähler für alle ohne 18+-Freigabe');
+t(count(nc_thread(['_nsfw' => true] + $X, $tp)['replies']) === 2, '… mit 18+-Freigabe sichtbar');
+$tq = $post('sfw'); $mq = $media('sfw', 'ok'); $rq1 = $reply($tq, 'sfw', [$mq]);
+t(msg(fn() => admin_nexus_post('nx_comm', ['do' => 'nsfw', 'id' => $tq])) === '' && $col('SELECT rating FROM comm_media WHERE id = ?', [$mq]) === 'nsfw' && $col('SELECT rating FROM comm_posts WHERE id = ?', [$rq1]) === 'nsfw', 'ganzer Beitrag umgestuft: auch die Bilder der Antworten sind 18+');
+$as('mod18'); t(msg(fn() => admin_nexus_post('nx_cadm', ['do' => 'sfw', 'id' => $tq])) === '' && nc_thread($X, $tq)['replies'] === [], 'Beitrag zurück zu SFW: 18+-Antworten bleiben für alle ohne Freigabe verborgen');
+$mx = $post('sfw', 'visible', [$media('nsfw', 'ok')]); $mxr = $report($mx, 'GEMISCHT' . $tag);
+$as('mod18'); t(msg(fn() => admin_nexus_post('nx_comm', ['do' => 'delete', 'id' => $mx])) === '' && $st($mx) === 'deleted' && $rst($mxr) === 'done', '18+-Moderator: löschen schließt die offene Meldung');
+$mx2 = $post('sfw', 'visible', [$media('nsfw', 'ok')]); $report($mx2, 'GEMISCHT' . $tag); $v->prepare('UPDATE comm_posts SET author = ? WHERE id = ?')->execute([$X['vrc_id'], $mx2]); nc_delete($X, $mx2);
+$as('norm'); $q = json_encode(nxweb_action($U['norm'], 'nw_mod_queue', []));
+t(!str_contains($q, 'GEMISCHT') && !str_contains($q, '#' . $mx . '"'), 'gelöschter Beitrag mit 18+-Bild bleibt 18+ (Meldung und Protokoll nicht für normale Moderation)');
+$as('mod18'); t(str_contains(json_encode(nxweb_action($U['mod18'], 'nw_mod_queue', [])), 'GEMISCHT'), '… selbst gelöscht: die Meldung bleibt für berechtigte Personen offen');
+$ow = $post('nsfw'); $v->prepare('UPDATE comm_posts SET author = ? WHERE id = ?')->execute([$W['vrc_id'], $ow]); $owr = $report($ow, 'GRUND');
+$as('norm'); t(msg(fn() => nxweb_action($U['norm'], 'nw_mod', ['do' => 'delete', 'data' => json_encode(['id' => $ow])])) === '' && $rst($owr) === 'open', 'eigenen gemeldeten 18+-Beitrag über die Moderation löschen: die Meldung bleibt offen');
+
 // ---------- 5. Chaträume und Auto-Moderation ----------
 rm_seed(); $rid = (int)$col("SELECT id FROM comm_rooms WHERE space_id = 0 AND enc = 0 AND archived = 0 AND legacy = 0 ORDER BY id LIMIT 1");
 t($rid > 0, 'öffentlicher Chatraum vorhanden');
@@ -268,12 +288,26 @@ try {
     [$c, $b] = $req('/nexuswarn.php', null, $tmp . '/jar_norm'); t($c === 200 && !str_contains($b, $S18), 'nexuswarn.php: Protokoll ohne 18+-Zeilen');
 } finally { proc_terminate($proc); proc_close($proc); }
 
-// ---------- 8. Wächter: keine fest gesetzte 18+-Freigabe im Code ----------
-$hits = []; $rx = '/[\'"]_(?:nsfw|mod18)[\'"]\s*(?:=>|\]\s*=(?![=>]))\s*(?:true|1|!0)\b/i';
-$scan = array_merge(glob($root . '/*.php') ?: [], iterator_to_array(new CallbackFilterIterator(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/inc', FilesystemIterator::SKIP_DOTS)), fn($f) => $f->getExtension() === 'php'), false));
-foreach ($scan as $f) foreach (file((string)$f) ?: [] as $i => $l) if (preg_match($rx, $l)) $hits[] = substr((string)$f, strlen($root) + 1) . ':' . ($i + 1);
-t(count($scan) > 100 && !$hits, 'Wächter: kein festes „_nsfw/_mod18 => true“ im Webseiten-Code' . ($hits ? ' – ' . implode(', ', $hits) : ''));
-t(preg_match($rx, "['vrc_id' => 'web', '_nsfw' => true]") === 1 && preg_match($rx, '$a["_nsfw"] = true;') === 1 && preg_match($rx, "'_nsfw' => \$m18") === 0 && preg_match($rx, "\$a['_mod18'] === true") === 0, 'Wächter erkennt beide Schreibweisen');
+// ---------- 8. Wächter: „_nsfw“/„_mod18“ nur aus den geprüften Quellen (Positivliste, alle PHP-Dateien der Webseite außer Tests) ----------
+/** Verstöße im Quelltext: jede Zuweisung (Kommentare entfernt, über Zeilen hinweg) muss auf der Liste stehen; „$m18“ nur aus nc_mod18…() */
+$guard = function (string $src): array {
+    $code = ''; foreach (token_get_all($src) as $x) $code .= is_array($x) ? (in_array($x[0], [T_COMMENT, T_DOC_COMMENT], true) ? ' ' : ($x[0] === T_WHITESPACE ? ' ' : $x[1])) : $x;
+    $ok = '(?:false|\$m18|\$mod && nc_mod18_app\(\$a\)|\$a\[\'_mod\'\] && nc_mod18_session\(\$uid\)|nx_nsfw_allowed\(\$a\)(?: && !az18_blocked\(\$uid\))?)\s*[,;\]]';
+    $bad = [];
+    if (preg_match_all('/[\'"]_(?:nsfw|mod18)[\'"]\s*(?:=>|\]\s*(?:[|&?.^]{0,2}=)(?![=>]))\s*+(?!' . $ok . ')[^\n]{0,60}/', $code, $m)) $bad = $m[0];
+    if (preg_match_all('/\$m18\s*(?:[|&?.^]{0,2}=)(?![=>])\s*+(?!nc_mod18(?:_session\(\)|\(\$who\));|false\))[^\n]{0,60}/', $code, $m)) $bad = array_merge($bad, $m[0]);
+    if (preg_match_all('/\bnw_admin_data\(\s*+(?!\)|nc_mod18_session\(\)\)|bool \$m18)[^\n]{0,40}/', $code, $m)) $bad = array_merge($bad, $m[0]);
+    return $bad;
+};
+$hits = []; $scan = glob($root . '/*.php') ?: [];
+foreach (['inc', 'widgets', 'tools'] as $d) foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/' . $d, FilesystemIterator::SKIP_DOTS)) as $f) if ($f->getExtension() === 'php' && !str_contains(str_replace('\\', '/', (string)$f), '/tools/tests/')) $scan[] = (string)$f;
+$found = 0;
+foreach ($scan as $f) { $src = (string)file_get_contents($f); if (!preg_match('/_nsfw|_mod18|\$m18|nw_admin_data/', $src)) continue; $found++; foreach ($guard($src) as $b) $hits[] = substr($f, strlen($root) + 1) . ': ' . $b; }
+t(count($scan) > 100 && $found >= 8 && !$hits, 'Wächter: „_nsfw/_mod18“ nur aus geprüften Quellen' . ($hits ? ' – ' . implode(' | ', $hits) : ''));
+$miss = [];
+foreach (["\$w = ['vrc_id' => 'web', '_nsfw' => true];", '$a["_nsfw"] = true;', "\$w = ['_mod18' =>\n 1];", "\$w = ['_mod18' => /* x */ TRUE];", "\$w = ['_mod18' => !empty(\$in['x'])];", "\$a['_mod18'] = \$a['_mod'];", "\$a['_mod18'] ??= true;",
+    '$m18 = true;', '$m18 = nc_mod18_session() || $x;', "\$w = ['_mod18' => \$m18 || true];", 'nw_admin_data(true);'] as $c) if (!$guard('<?php ' . $c)) $miss[] = $c;
+t(!$miss && !$guard("<?php \$m18 = nc_mod18_session(); \$w = ['_nsfw' => \$m18, '_mod18' => \$m18]; if (\$a['_mod18'] === true || \$m18 == 1) \$a['_nsfw'] = false;"), 'Wächter erkennt Umgehungen und lässt die richtigen Schreibweisen durch' . ($miss ? ' – ' . implode(' | ', $miss) : ''));
 
 echo "\n" . ($fails ? "✘ $fails von $n Tests fehlgeschlagen ($engine)" : "✔ $n Tests bestanden ($engine)") . "\n";
 if ($fails && is_file($tmp . '/srv.log')) echo implode('', array_slice(preg_grep('/PHP|error/i', file($tmp . '/srv.log')) ?: [], -10));

@@ -505,7 +505,8 @@ function nc_decorate(array $rows, array $who): array {
     $in = implode(',', $ids);
     $re = nc_db()->query("SELECT post_id, emoji, COUNT(*) AS n FROM comm_reactions WHERE post_id IN ($in) GROUP BY post_id, emoji")->fetchAll(PDO::FETCH_ASSOC);
     $mine = nc_db()->prepare("SELECT post_id, emoji FROM comm_reactions WHERE vrc_id = ? AND post_id IN ($in)"); $mine->execute([$who['vrc_id']]);
-    $rc = nc_db()->query("SELECT parent, COUNT(*) AS n FROM comm_posts WHERE parent IN ($in) AND status = 'visible' GROUP BY parent")->fetchAll(PDO::FETCH_KEY_PAIR);
+    $only = empty($who['_nsfw']) ? " AND rating = 'sfw'" : '';   // einzeln umgestufte Antworten: für alle ohne 18+-Freigabe auch nicht in der Zahl
+    $rc = nc_db()->query("SELECT parent, COUNT(*) AS n FROM comm_posts WHERE parent IN ($in) AND status = 'visible'$only GROUP BY parent")->fetchAll(PDO::FETCH_KEY_PAIR);
     $authors = array_values(array_unique(array_map(fn($r) => $r['author'], $rows)));
     $q = nc_db()->prepare('SELECT vrc_id, display_name FROM nexus_accounts WHERE vrc_id IN (' . implode(',', array_fill(0, count($authors), '?')) . ')'); $q->execute($authors);
     $names = $q->fetchAll(PDO::FETCH_KEY_PAIR);
@@ -560,7 +561,7 @@ function nc_thread(array $who, int $id): array {
     $p = nc_post_row($id);
     if (!$p) throw new NcError('Beitrag nicht gefunden.');
     nc_visible($who, $p);
-    $st = nc_db()->prepare("SELECT * FROM comm_posts WHERE parent = ? AND (status = 'visible' OR author = ?) ORDER BY id LIMIT 200");
+    $st = nc_db()->prepare("SELECT * FROM comm_posts WHERE parent = ? AND (status = 'visible' OR author = ?)" . (empty($who['_nsfw']) ? " AND rating = 'sfw'" : '') . ' ORDER BY id LIMIT 200');   // 🔞 Antworten (einzeln umgestuft oder Beitrag zurück zu SFW) nur mit 18+-Freigabe
     $st->execute([$id, $who['vrc_id']]);
     return ['post' => nc_decorate([$p], $who)[0], 'replies' => nc_decorate($st->fetchAll(PDO::FETCH_ASSOC), $who)];
 }
@@ -629,7 +630,7 @@ function nc_edit(array $who, int $id, string $text): array {
 function nc_delete(array $who, int $id): array {
     $p = nc_post_row($id);
     if (!$p || ($p['author'] !== $who['vrc_id'] && (!rm_can_mod_post($who, $p) || (nc_post_is18($p) && !nc_mod18($who))))) throw new NcError('Nur eigene Beiträge.');   // 9.5: Moderation je Raum
-    nc_db()->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]' WHERE id = ?")->execute([$id]);
+    nc_db()->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]', rating = ? WHERE id = ?")->execute([nc_post_is18($p) ? 'nsfw' : 'sfw', $id]);   // SFW-Beitrag mit 18+-Bild: die Einstufung bleibt für Meldung und Protokoll erhalten
     try { require_once __DIR__ . '/automod.php'; am_content_gone('room_msg', $id); } catch (Throwable $e) { /* egal */ }
     nc_ap($id);
     rm_live_post($p, 'del');
@@ -709,11 +710,15 @@ function nc_mod(array $who, string $do, array $in): array {
         case 'nsfw':   // falsch als SFW gepostet → in den NSFW-Feed (inkl. Antworten und Bilder)
             if (!$p) throw new NcError('Beitrag nicht gefunden.');
             $db->prepare("UPDATE comm_posts SET rating = 'nsfw' WHERE id = ? OR parent = ?")->execute([$id, $id]);
-            foreach (json_decode($p['media'] ?: '[]', true) ?: [] as $m) $db->prepare("UPDATE comm_media SET rating = 'nsfw' WHERE id = ?")->execute([$m]);
+            $rm = $db->prepare('SELECT media FROM comm_posts WHERE id = ? OR parent = ?'); $rm->execute([$id, $id]);
+            foreach ($rm->fetchAll(PDO::FETCH_COLUMN) as $ms) foreach (json_decode((string)$ms ?: '[]', true) ?: [] as $m) $db->prepare("UPDATE comm_media SET rating = 'nsfw' WHERE id = ?")->execute([$m]);
             nw_log($who['vrc_id'], 'Mod: als NSFW umgestuft', $p['author'], '#' . $id);
             nc_ap($id);   // 18+ → sofort Delete im Fediverse
             break;
-        case 'delete': return nc_delete($who, $id);
+        case 'delete':
+            $r = nc_delete($who, $id);
+            if ($p && $p['author'] !== $who['vrc_id']) $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = 'delete' WHERE post_id = ? AND status = 'open'")->execute([$who['vrc_id'], $id]);   // eigener Beitrag: Meldung bleibt offen
+            return $r;
         case 'media_ok': case 'media_reject':
             $m = nc_media_row((string)($in['media'] ?? ''));
             if (!$m || (!$m18 && $m['rating'] !== 'sfw')) throw new NcError('Bild nicht gefunden.');
@@ -775,7 +780,7 @@ function nc_mod(array $who, string $do, array $in): array {
     // Umstufen ohne 18+-Moderator: dringende Meldungen (prio) bleiben offen – die umstufende Person sieht den Beitrag danach nicht mehr, berechtigte schon
     $keep = '';
     if ($do === 'nsfw' && !$m18) { require_once __DIR__ . '/gcqueer.php'; gq_schema(); $keep = ' AND prio = 0'; }
-    if (in_array($do, ['hide', 'delete', 'nsfw'], true) && $id) $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = ? WHERE post_id = ? AND status = 'open'$keep")->execute([$who['vrc_id'], $do, $id]);
+    if (in_array($do, ['hide', 'nsfw'], true) && $id) $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = ? WHERE post_id = ? AND status = 'open'$keep")->execute([$who['vrc_id'], $do, $id]);
     return ['ok' => true, 'msg' => 'Erledigt.'];
 }
 

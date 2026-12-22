@@ -367,7 +367,8 @@ function am_appeal(int $id, int $uid, string $text): string {
     $text = trim(mb_substr(str_replace("\r", '', $text), 0, 1000));
     if (mb_strlen($text) < 10) throw new AmError('Bitte kurz begründen (mindestens 10 Zeichen).');
     am_db()->prepare("UPDATE am_queue SET appeal = ?, appeal_status = 'open', appeal_at = ? WHERE id = ?")->execute([$text, time(), $id]);
-    if (function_exists('audit')) audit('Auto-Moderation', am_scope_label((int)$e['scope_id']) . ' · Einspruch zu #' . $id, 'info');
+    if (am_is18($e)) { require_once __DIR__ . '/../core/logs.php'; log_record_nsfw('Auto-Moderation', ['actor_id' => $uid, 'detail' => 'Einspruch zu #' . $id]); }
+    elseif (function_exists('audit')) audit('Auto-Moderation', am_scope_label((int)$e['scope_id']) . ' · Einspruch zu #' . $id, 'info');
     return 'Einspruch eingelegt – du bekommst hier Bescheid.';
 }
 function am_appeal_decide(int $id, array $u, bool $accept, string $note): string {

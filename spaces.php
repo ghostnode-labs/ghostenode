@@ -317,7 +317,7 @@ foreach ($board as $p): ?>
     <div class="cs-row" style="margin-top:10px"><button class="btn btn-gold">💾 Speichern</button><?php if ($edit): ?><a class="btn" href="spaces.php?s=<?php echo $sl; ?>&amp;tab=events">Abbrechen</a><?php endif; ?></div></form>
 <?php endif; ?>
 
-<?php elseif ($tab === 'review'): $mode = in_array($_GET['q'] ?? '', ['appeals', 'done'], true) ? (string)$_GET['q'] : 'open'; $me2 = user_load($uid) ?? []; $rows = am_queue($me2, (int)$s['id'], $mode); $cnt = am_counts((int)$s['id']);
+<?php elseif ($tab === 'review'): $mode = in_array($_GET['q'] ?? '', ['appeals', 'done'], true) ? (string)$_GET['q'] : 'open'; $me2 = user_load($uid) ?? []; $rows = am_queue($me2, (int)$s['id'], $mode); $cnt = am_counts((int)$s['id'], $me2);
     $form = fn(string $act, int $id) => '<form method="POST" action="spaces.php">' . $hid($act, ['id' => $id]); ?>
 <section class="cs-card sz-xl"><h2>🛡 Prüf-Warteschlange dieses Raums</h2>
     <nav class="cs-tabs" aria-label="Filter"><?php foreach (['open' => 'Offen (' . $cnt['open'] . ')', 'appeals' => 'Einsprüche (' . $cnt['appeals'] . ')', 'done' => 'Entschieden'] as $k => $l) echo '<a href="spaces.php?s=' . $sl . '&amp;tab=review' . ($k !== 'open' ? '&amp;q=' . $k : '') . '"' . ($mode === $k ? ' aria-current="page"' : '') . '>' . e($l) . '</a>'; ?></nav>
