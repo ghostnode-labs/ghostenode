@@ -252,8 +252,8 @@ function hub_dialogs(array $categories, bool $standalone = true): void {
             <label class="hub-label hub-new-cat" hidden>Name der neuen Kategorie<input type="text" name="new_category" maxlength="80"></label>
             <label class="hub-check"><input type="checkbox" name="nsfw" value="1"> NSFW / 18+ (nur für Verified 18+ sichtbar, für alle anderen unsichtbar)</label>
 
-            <div class="hub-icons">
-                <?php foreach ($icons as $ic): ?><button type="button"><?php echo gn_sym((string)$ic); ?></button><?php endforeach; ?>
+            <div class="hub-icons emoji-wahl">
+                <?php foreach ($icons as $ic): ?><button type="button"><?php echo $ic; ?></button><?php endforeach; ?>
             </div>
 
             <button type="submit" class="hub-btn hub-btn-main hub-submit">Speichern</button>

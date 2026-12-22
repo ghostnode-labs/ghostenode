@@ -98,7 +98,7 @@
             <div class="pix-side"><div class="pal" id="pal">${PAL.map(c => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<input type="color" id="pixC" value="${color}"></div>
                 <div class="pix-tools"><button type="button" data-tool="pen" class="on">✏️</button><button type="button" data-tool="erase">🧽</button><button type="button" data-tool="fill">🪣</button><button type="button" data-tool="pick">💧</button></div>
                 <label class="chk sm"><input type="checkbox" id="pixMirror" ${mirror ? 'checked' : ''}> 🪞 Spiegeln</label>
-                <div class="pix-tools"><button type="button" id="pixPaw" title="Pfoten-Vorlage">🐾</button><button type="button" id="pixClear" title="Leeren">🗑</button><button type="button" id="pixPng" title="Als PNG (512 px)">⬇</button></div></div></div>`;
+                <div class="pix-tools"><button type="button" id="pixPaw" title="Pfoten-Vorlage">🐾</button><button type="button" id="pixClear" title="Leeren">' + gnUi('loeschen') + '</button><button type="button" id="pixPng" title="Als PNG (512 px)">⬇</button></div></div></div>`;
         const grid = $('#pix', b);
         const draw = () => {
             // Pixel nur einfärben statt neu aufbauen (sonst geht das Loslassen der Maus verloren)

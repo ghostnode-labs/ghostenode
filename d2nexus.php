@@ -81,7 +81,7 @@ if (can('system.manage')) $side['admin'] = ['⚙️', 'Verwaltung', [['admin', '
 <div class="wrapper d2-wrap hs-wrap">
 <div class="hs-shell" id="hsShell" data-hs-anchors>
   <aside class="hs-side" aria-label="D2 Nexus Navigation">
-    <button type="button" class="hs-side-toggle" id="hsToggle" aria-expanded="false" aria-controls="hsTabs"><span aria-hidden="true">☰</span> <b data-hs-now>Menü</b></button>
+    <button type="button" class="hs-side-toggle" id="hsToggle" aria-expanded="false" aria-controls="hsTabs"><span aria-hidden="true"><?php echo gn_ui('menue'); ?></span> <b data-hs-now>Menü</b></button>
     <nav class="hs-tabs" id="hsTabs" aria-label="Bereiche">
       <?php foreach ($side as $gk => [$gi, $gl, $items]): ?>
       <div class="hs-sgroup" role="group" aria-labelledby="hsSg-<?= e($gk) ?>">

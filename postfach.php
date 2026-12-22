@@ -470,7 +470,7 @@ body.pf{padding:0;display:block}
             <span class="pf-when"><?php echo $when((int)$r['sent_at']); ?></span>
             <span class="pf-sub" data-no-i18n><?php echo e($r['subject'] !== '' ? $r['subject'] : '(ohne Betreff)'); ?></span>
             <?php if ($box !== ''): ?><span class="pf-pre" data-no-i18n><?= gn_ui('bearbeiten') ?> <?php echo e($sentBy[(int)$r['user_id']] ?? ''); ?></span><?php endif; ?>
-            <span class="pf-mk"><?php echo $r['status'] !== 'sent' ? '<span title="nicht gesendet">⚠</span><span class="pf-sr"> nicht gesendet</span>' : ''; ?></span></a></li>
+            <span class="pf-mk"><?php echo $r['status'] !== 'sent' ? '<span title="nicht gesendet">' . gn_ui('warnung') . '</span><span class="pf-sr"> nicht gesendet</span>' : ''; ?></span></a></li>
     <?php endforeach; ?>
     </ul></div>
 <?php endif; ?>
@@ -494,7 +494,7 @@ body.pf{padding:0;display:block}
         <?php if ($bxq !== ''): ?><input type="hidden" name="box" value="<?php echo e($box !== '' ? $box : 'mein'); ?>"><?php endif; ?>
         <label class="pf-sr" for="pf-q">Nachrichten durchsuchen</label>
         <input type="search" id="pf-q" name="q" maxlength="100" value="<?php echo e($fq); ?>" placeholder="Suchen …  ( / )" autocomplete="off" data-no-i18n>
-        <button class="btn btn-sm" type="submit" data-pf-go>🔍<span class="pf-sr"> Suchen</span></button>
+        <button class="btn btn-sm" type="submit" data-pf-go><?php echo gn_ui('suchen'); ?><span class="pf-sr"> Suchen</span></button>
         <?php if ($fnur !== ''): ?><input type="hidden" name="nur" value="<?php echo e($fnur); ?>" data-pf-nur><?php endif; ?>
         <?php foreach (['ungelesen' => '● Ungelesen', 'stern' => 'Markiert', 'anhang' => 'Anhang'] as $k => $l): ?><button class="pf-chip" name="nur" value="<?php echo $fnur === $k ? '' : $k; ?>" aria-pressed="<?php echo $fnur === $k ? 'true' : 'false'; ?>"><?php echo $l; ?></button><?php endforeach; ?>
         <fieldset class="pf-scope"><legend class="pf-sr">Suchen in</legend><span aria-hidden="true">Suchen in:</span>

@@ -166,7 +166,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
 <div class="wrapper gc-wrap hs-wrap">
 <div class="hs-shell" id="hsShell">
   <aside class="hs-side" aria-label="<?= e(GC_NAME) ?> Navigation" data-gc-items="<?= e($direct) ?>">
-    <button type="button" class="hs-side-toggle" id="hsToggle" aria-expanded="false" aria-controls="hsTabs"><span aria-hidden="true">☰</span> <b>Menü</b></button>
+    <button type="button" class="hs-side-toggle" id="hsToggle" aria-expanded="false" aria-controls="hsTabs"><span aria-hidden="true"><?php echo gn_ui('menue'); ?></span> <b>Menü</b></button>
     <nav class="hs-tabs" id="hsTabs" aria-label="Bereiche">
       <div class="gc-direct" role="search">
         <label for="gcQ">Direkt-Zugriff <kbd>Strg</kbd>+<kbd>D</kbd></label>

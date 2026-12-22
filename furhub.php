@@ -237,7 +237,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
 <div class="wrapper fh-wrap">
 <div class="hs-shell" id="fhShell">
     <aside class="hs-side" aria-label="Furry Hub Navigation">
-        <button type="button" class="hs-side-toggle" id="fhSideToggle" aria-expanded="false" aria-controls="fhTabs"><span aria-hidden="true">☰</span> <b id="fhSideNow">Menü</b></button>
+        <button type="button" class="hs-side-toggle" id="fhSideToggle" aria-expanded="false" aria-controls="fhTabs"><span aria-hidden="true"><?php echo gn_ui('menue'); ?></span> <b id="fhSideNow">Menü</b></button>
         <nav class="hs-tabs" id="fhTabs" aria-label="Bereiche">
             <?php foreach ($TAB_GROUPS as $gk => [$gi, $gl, $items]): if (!$items) continue; ?>
             <div class="hs-sgroup" role="group" aria-labelledby="fhSg-<?php echo $gk; ?>">

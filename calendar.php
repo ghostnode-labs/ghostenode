@@ -317,7 +317,7 @@ function cal_chip(array $it, string $day, bool $admin, bool $compact = true): st
     $json_items[$it['key']] = cal_item_json($it, $day);
     $time = $it['all_day'] ? '' : '<span class="t">' . e(cal_time_label($it, $day) === 'ganztägig' ? '' : $it['start']->format('H:i')) . '</span>';
     $drag = $admin && $it['type'] === 'event' && $it['recurrence'] === 'none' && empty($it['source']) ? ' draggable="true" data-id="' . (int)$it['id'] . '"' : '';
-    $icon = $it['type'] === 'countdown' ? e($it['icon']) . ' ' : ($it['type'] === 'holiday' ? '★ ' : (!empty($it['source']) ? '📡 ' : (!empty($it['private']) && $admin ? '🔒 ' : '')));
+    $icon = $it['type'] === 'countdown' ? gn_sym((string)$it['icon']) . ' ' : ($it['type'] === 'holiday' ? '★ ' : (!empty($it['source']) ? '📡 ' : (!empty($it['private']) && $admin ? '🔒 ' : '')));
     return '<button type="button" class="chip ' . $it['type'] . ($it['all_day'] ? ' allday' : '') . (!empty($it['cancelled']) ? ' cancelled' : '') . '" style="--c: ' . e($it['color']) . ';" data-key="' . e($it['key']) . '" data-cat="' . e(cal_filter_key($it)) . '" data-layer="' . $it['type'] . '"' . $drag . ' title="' . e($it['title'] . (!empty($it['cancelled']) ? ' (abgesagt)' : '')) . '">'
         . $time . '<span class="n">' . $icon . e($it['title']) . '</span></button>';
 }
@@ -471,7 +471,7 @@ $flash_err = $_GET['error'] ?? '';
                                     global $json_items; $json_items[$it['key']] = cal_item_json($it, $ds); ?>
                                     <button type="button" class="block <?php echo $it['type']; ?><?php echo !empty($it['cancelled']) ? ' cancelled' : ''; ?>" data-key="<?php echo e($it['key']); ?>" data-cat="<?php echo e(cal_filter_key($it)); ?>" data-layer="<?php echo $it['type']; ?>"
                                             style="--c: <?php echo e($it['color']); ?>; top: <?php echo $top; ?>px; height: <?php echo $height; ?>px; left: calc(<?php echo $lane_of[$k] / $lane_count * 100; ?>% + 2px); width: calc(<?php echo 100 / $lane_count; ?>% - 4px);">
-                                        <b><?php echo e(($it['type'] === 'countdown' ? $it['icon'] . ' ' : '') . $it['title']); ?></b>
+                                        <b><?php echo ($it['type'] === 'countdown' ? gn_sym((string)$it['icon']) . ' ' : '') . e($it['title']); ?></b>
                                         <small><?php echo e(cal_time_label($it, $ds)); ?><?php echo !empty($it['location']) ? ' · ' . e($it['location']) : ''; ?></small>
                                     </button>
                                 <?php endforeach; ?>
@@ -496,7 +496,7 @@ $flash_err = $_GET['error'] ?? '';
                                 <?php foreach ($day_items as $it): $json_items[$it['key']] = cal_item_json($it, $ds); ?>
                                     <button type="button" class="agenda-row <?php echo $it['type']; ?><?php echo !empty($it['cancelled']) ? ' cancelled' : ''; ?>" style="--c: <?php echo e($it['color']); ?>;" data-key="<?php echo e($it['key']); ?>" data-cat="<?php echo e(cal_filter_key($it)); ?>" data-layer="<?php echo $it['type']; ?>">
                                         <span class="agenda-time"><?php echo e(cal_time_label($it, $ds)); ?></span>
-                                        <span class="agenda-body"><strong><?php echo e(($it['type'] === 'countdown' ? $it['icon'] . ' ' : ($it['type'] === 'holiday' ? '★ ' : '')) . $it['title']); ?></strong>
+                                        <span class="agenda-body"><strong><?php echo ($it['type'] === 'countdown' ? gn_sym((string)$it['icon']) . ' ' : ($it['type'] === 'holiday' ? '★ ' : '')) . e($it['title']); ?></strong>
                                             <small><?php echo e(implode(' · ', array_filter([$it['category'], $it['location'] ?? '', $it['recurrence'] ?? '' ? (CAL_RECURRENCE[$it['recurrence']] ?? '') : '']))); ?></small></span>
                                     </button>
                                 <?php endforeach; ?>
@@ -538,7 +538,7 @@ $flash_err = $_GET['error'] ?? '';
                 <div class="panel-title"><span>// Heute</span><span><?php echo e(german_datetime($today->getTimestamp(), false)); ?></span></div>
                 <?php if (!$today_items): ?><div class="side-empty">Keine Termine heute.</div><?php endif; ?>
                 <?php foreach ($today_items as $it): $json_items[$it['key']] = cal_item_json($it, $today->format('Y-m-d')); ?>
-                    <button type="button" class="side-item" style="--c: <?php echo e($it['color']); ?>;" data-key="<?php echo e($it['key']); ?>"><span><?php echo e(cal_time_label($it, $today->format('Y-m-d'))); ?></span><b><?php echo e(($it['icon'] ?? '') . ' ' . $it['title']); ?></b></button>
+                    <button type="button" class="side-item" style="--c: <?php echo e($it['color']); ?>;" data-key="<?php echo e($it['key']); ?>"><span><?php echo e(cal_time_label($it, $today->format('Y-m-d'))); ?></span><b><?php echo (($it['icon'] ?? '') !== '' ? gn_sym((string)$it['icon']) . ' ' : '') . e($it['title']); ?></b></button>
                 <?php endforeach; ?>
             </div>
 
@@ -547,7 +547,7 @@ $flash_err = $_GET['error'] ?? '';
                 <?php $shown = 0; foreach ($upcoming as $it): if ($it['start']->format('Y-m-d') <= $today->format('Y-m-d') || $shown >= 8) continue; $shown++;
                     $json_items[$it['key']] = cal_item_json($it, $it['start']->format('Y-m-d')); ?>
                     <button type="button" class="side-item" style="--c: <?php echo e($it['color']); ?>;" data-key="<?php echo e($it['key']); ?>">
-                        <span><?php echo e($it['start']->format('d.m.')); ?> · <?php echo e(relative_days($it['start']->getTimestamp())); ?></span><b><?php echo e(($it['icon'] ?? '') . ' ' . $it['title']); ?></b>
+                        <span><?php echo e($it['start']->format('d.m.')); ?> · <?php echo e(relative_days($it['start']->getTimestamp())); ?></span><b><?php echo (($it['icon'] ?? '') !== '' ? gn_sym((string)$it['icon']) . ' ' : '') . e($it['title']); ?></b>
                     </button>
                 <?php endforeach; ?>
                 <?php if (!$shown): ?><div class="side-empty">Nichts in den nächsten 90 Tagen.</div><?php endif; ?>

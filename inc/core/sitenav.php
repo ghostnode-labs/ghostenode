@@ -298,7 +298,7 @@ function sitenav_html(): string {
     $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
     $ext = fn(string $href) => strpos($href, 'https://') === 0;   // eigene Dienste (Sozial, Panel) öffnen im selben Tab, aber ohne Referrer
     $o = '<nav class="gn-nav" aria-label="Hauptmenü"><a class="gn-brand" href="index.php"><span>◈</span> GHOST<b>NODE</b></a>'
-        . '<button type="button" class="gn-burger" aria-label="Menü" aria-expanded="false">☰</button><div class="gn-menu">';
+        . '<button type="button" class="gn-burger" aria-label="Menü" aria-expanded="false">' . gn_ui('menue') . '</button><div class="gn-menu">';
     foreach ($model['main'] as $m) $o .= '<a href="' . $h($m['href']) . '"' . ($m['hide'] ? ' data-h="' . $m['hide'] . '"' : '') . ($ext($m['href']) ? ' rel="noreferrer"' : '')
         . ($here === $m['href'] ? ' class="on" aria-current="page"' : '') . '>' . sitenav_icon($m, 18) . ' ' . $h($m['title']) . '</a>';
     {

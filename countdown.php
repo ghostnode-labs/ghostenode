@@ -229,8 +229,8 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
                 <div><label class="field">Datum &amp; Uhrzeit</label><input type="datetime-local" name="date" required></div>
                 <div><label class="field">Icon</label><input type="text" name="icon" id="addIcon" value="⏳" maxlength="4"></div>
             </div>
-            <div class="icon-pick" data-target="addIcon">
-                <?php foreach ($icons as $ic): ?><button type="button"><?php echo gn_sym((string)$ic); ?></button><?php endforeach; ?>
+            <div class="icon-pick emoji-wahl" data-target="addIcon">
+                <?php foreach ($icons as $ic): ?><button type="button"><?php echo $ic; ?></button><?php endforeach; ?>
             </div>
             <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
                 <div><label class="field">Notiz (optional)</label><input type="text" name="note" maxlength="300" placeholder="Hotel gebucht, Zug um 9:12 …" data-format="inline"></div>
@@ -271,8 +271,8 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
                 <div><label class="field" for="ed_date">Datum &amp; Uhrzeit</label><input type="datetime-local" name="date" id="ed_date" required></div>
                 <div><label class="field" for="ed_icon">Icon</label><input type="text" name="icon" id="ed_icon" maxlength="4"></div>
             </div>
-            <div class="icon-pick" data-target="ed_icon">
-                <?php foreach ($icons as $ic): ?><button type="button"><?php echo gn_sym((string)$ic); ?></button><?php endforeach; ?>
+            <div class="icon-pick emoji-wahl" data-target="ed_icon">
+                <?php foreach ($icons as $ic): ?><button type="button"><?php echo $ic; ?></button><?php endforeach; ?>
             </div>
             <div style="margin-bottom: 10px;"><label class="field" for="ed_note">Notiz</label><input type="text" name="note" id="ed_note" maxlength="300" data-format="inline"></div>
             <div style="margin-bottom: 10px;"><label class="field" for="ed_link">Link</label><input type="url" name="link" id="ed_link"></div>
@@ -313,7 +313,7 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
         cards.forEach(el => {
             const left = new Date(el.dataset.target) - now;
             const t = split(left);
-            el.textContent = left <= 0 ? '🎉 Jetzt!' : (t.d ? t.d + 'T ' : '') + pad(t.h) + 'h ' + pad(t.m) + 'm ' + pad(t.s) + 's';
+            el.textContent = left <= 0 ? 'Jetzt!' : (t.d ? t.d + 'T ' : '') + pad(t.h) + 'h ' + pad(t.m) + 'm ' + pad(t.s) + 's';
         });
     }
     tick();

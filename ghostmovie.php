@@ -214,7 +214,7 @@ $v = static fn(string $f): string => '?v=' . (int)@filemtime(__DIR__ . '/' . $f)
 <div class="wrapper hs-wrap">
 <div class="hs-shell" data-hs-anchors>
     <aside class="hs-side" aria-label="GhostMovie Navigation">
-        <button type="button" class="hs-side-toggle" aria-expanded="false" aria-controls="mvTabs"><span aria-hidden="true">☰</span> <b data-hs-now><?php echo e(MV_VIEWS[$navView][1]); ?></b></button>
+        <button type="button" class="hs-side-toggle" aria-expanded="false" aria-controls="mvTabs"><span aria-hidden="true"><?php echo gn_ui('menue'); ?></span> <b data-hs-now><?php echo e(MV_VIEWS[$navView][1]); ?></b></button>
         <nav class="hs-tabs" id="mvTabs" aria-label="Bereiche">
             <div class="hs-sgroup" role="group" aria-labelledby="mvSg">
                 <div class="hs-shead" id="mvSg"><span aria-hidden="true"><?= gn_ui('video') ?></span>GhostMovie</div>

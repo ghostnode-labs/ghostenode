@@ -164,7 +164,7 @@ $cron = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'ht
 
     <main class="fd-main">
         <div class="fd-bar">
-            <button type="button" class="fd-ic fd-menu" id="menuBtn" title="Quellen">☰</button>
+            <button type="button" class="fd-ic fd-menu" id="menuBtn" title="Quellen"><?php echo gn_ui('menue'); ?></button>
             <h1><span id="listTitle">Alle Artikel</span></h1>
             <input type="search" id="q" placeholder="Suchen … ( / )" aria-label="Artikel durchsuchen">
             <span class="fd-barbtns">

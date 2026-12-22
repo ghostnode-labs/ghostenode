@@ -910,7 +910,7 @@ function g18_sidebar_html(string $active, bool $owner, array $more = [], bool $r
     if ($owner) $groups['start'][] = '<a href="g18.php?s=texte"' . ($active === 'texte' ? ' aria-current="page"' : '') . '><span aria-hidden="true">' . gn_ui('bearbeiten') . '</span>Texte bearbeiten</a>';
     foreach ($more as [$ic, $name, $href]) $groups['more'][] = '<a href="' . e($href) . '"><span aria-hidden="true">' . gn_sym((string)$ic) . '</span>' . e($name) . '</a>';
     $h = '<aside class="hs-side" aria-label="' . e(G18_DISPLAY) . '"><button type="button" class="hs-side-toggle" id="g18SideToggle" aria-expanded="false" aria-controls="g18Tabs">'
-        . '<span aria-hidden="true">☰</span> <b>Menü</b></button><nav class="hs-tabs" id="g18Tabs" aria-label="Bereiche">';
+        . '<span aria-hidden="true">' . gn_ui('menue') . '</span> <b>Menü</b></button><nav class="hs-tabs" id="g18Tabs" aria-label="Bereiche">';
     foreach (G18_GROUPS as $g => [$gi, $gl]) {
         if (empty($groups[$g])) continue;
         $label = $gl === '' ? G18_DISPLAY : $gl;

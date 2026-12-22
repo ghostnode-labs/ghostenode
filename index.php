@@ -72,7 +72,7 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     <div class="ld-acc">
         <?php if ($user): ?>
             <a href="dashboard.php" class="btn btn-sm" title="Dashboard" aria-label="Dashboard"><?php echo gn_ui('ort'); ?><span class="ld-bt"> Dashboard</span></a>
-            <?php if (can('admin.access')): ?><a href="admin.php" class="btn btn-sm" title="Zentrale" aria-label="Zentrale">⚙<span class="ld-bt"> Zentrale</span></a><?php endif; ?>
+            <?php if (can('admin.access')): ?><a href="admin.php" class="btn btn-sm" title="Zentrale" aria-label="Zentrale"><?php echo gn_ui('zahnrad'); ?><span class="ld-bt"> Zentrale</span></a><?php endif; ?>
         <?php else: ?>
             <a href="admin.php?next=dashboard.php" class="btn btn-sm" title="Anmelden" aria-label="Anmelden"><?php echo gn_ui('schloss'); ?><span class="ld-bt"> Anmelden</span></a>
         <?php endif; ?>

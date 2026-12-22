@@ -203,7 +203,7 @@ function admin_roles_view(array $me): void {
             . '<span class="rl-grip" aria-hidden="true">' . ($mov ? '⠿' : '') . '</span>'
             . '<a class="rl-link" href="admin.php?tab=roles&amp;role=' . $id . '"' . ($id === $sel ? ' aria-current="true"' : '') . '>' . $label
             . ($k !== 'trenner' ? '<span class="rl-cnt" title="Mitglieder">' . ($counts[$id] ?? 0) . '</span>' : '') . $lock
-            . ($k === 'verwaltet' ? '<span class="rl-tag" title="Automatisch verwaltet">⚙</span>' : '') . ($id === $def ? '<span class="rl-tag" title="Standardrolle">Standard</span>' : '') . ($k === 'gast' ? '<span class="rl-tag" title="Besucher ohne Konto">ohne Konto</span>' : '') . '</a>';
+            . ($k === 'verwaltet' ? '<span class="rl-tag" title="Automatisch verwaltet">' . gn_ui('zahnrad') . '</span>' : '') . ($id === $def ? '<span class="rl-tag" title="Standardrolle">Standard</span>' : '') . ($k === 'gast' ? '<span class="rl-tag" title="Besucher ohne Konto">ohne Konto</span>' : '') . '</a>';
         if ($mov) echo '<span class="rl-mv">'
             . rl_form('rl_move', '<button class="rl-mvb" aria-label="' . e($r['name']) . ' nach oben" title="Nach oben">↑</button>', ['id' => $id, 'dir' => -1, 'sel' => $sel])
             . rl_form('rl_move', '<button class="rl-mvb" aria-label="' . e($r['name']) . ' nach unten" title="Nach unten">↓</button>', ['id' => $id, 'dir' => 1, 'sel' => $sel]) . '</span>';
