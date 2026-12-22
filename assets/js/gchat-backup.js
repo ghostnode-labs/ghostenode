@@ -275,7 +275,6 @@
         async function call(action, data) {
             try { return await net.call(action, data); }
             catch (e) {
-                if (ours(e) && !e.code) throw e;
                 const code = e && ['conflict', 'missing', 'rate', 'limit', 'foreign', 'off', 'locked'].includes(e.code) ? e.code : e && (e.retry || e.net || e.name === 'TypeError') ? 'net' : 'server';
                 const out = fail(code === 'limit' ? 'server' : code, code === 'limit' || code === 'server' ? String((e && e.message) || TEXT.server).slice(0, 200) : undefined);
                 if (code === 'limit') out.code = 'limit';
