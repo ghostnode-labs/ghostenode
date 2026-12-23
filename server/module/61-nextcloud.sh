@@ -1805,6 +1805,7 @@ nc_sp_used_by() {   # nc_sp_used_by BENUTZER [extern|haupt = eigener Bereich] �
     u=$(nc_sp_val "$CONF_DIR/speicher/speicher.conf" SP_USER); [ -n "$u" ] && [ "$u" = "$1" ] && { echo "Zusatzspeicher (ghostnode speicher)"; return 0; }
     if [ "${2:-}" != extern ]; then u=$(nc_sp_val "$NC_SP_ENV" NCS_USER); [ -n "$u" ] && [ "$u" = "$1" ] && { echo "externer Speicher in Nextcloud (ghostnode nextcloud speicher)"; return 0; }; fi
     if [ "${2:-}" != haupt ]; then u=$(nc_sp_val "$NC_CONF" NC_HB_USER); [ -n "$u" ] && [ "$u" = "$1" ] && { echo "Hauptspeicher von Nextcloud (ghostnode nextcloud hauptspeicher)"; return 0; }; fi
+    if declare -F ma_konto >/dev/null; then u=$(ma_konto) || u=''; [ -n "$u" ] && [ "$u" = "$1" ] && { echo "Medien-Ablage (Webseite → Medien → Einstellungen)"; return 0; }; fi
     return 0
 }
 nc_speicher_cmd() {   # ghostnode nextcloud speicher [status|an --host=H --user=U [--port=23] [--stdin]|aus]

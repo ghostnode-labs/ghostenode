@@ -47,4 +47,21 @@ ARGS=(); out=$(cmd_medien_ablage 2>&1); t $(( $? == 0 )) "status läuft"
 has "$LOG" "runuser -u www-test -- php $WEB_DIR/tools/medien-ablage.php status"; t $(( $? == 0 )) "Stand wird als Webseiten-Benutzer gelesen"
 ( ARGS=(einrichten); cmd_medien_ablage ) >/dev/null 2>&1; t $(( $? != 0 )) "unbekannter Unterbefehl abgelehnt"
 
+# umgekehrt: Backup, Zusatzspeicher, Import und GhostCloud nehmen den Zugang der Medien-Ablage nicht
+timeout() { shift; "$@"; }; KONTO=u1-sub7
+runuser() { echo "runuser $*" >> "$LOG"; printf '%s\n' "$KONTO"; return "${RRC:-0}"; }
+[ "$(ma_konto)" = u1-sub7 ] && has "$LOG" "runuser -u www-test -- php $WEB_DIR/tools/medien-ablage.php konto"; t $(( $? == 0 )) "Zugang der Webseite wird als Webseiten-Benutzer gelesen"
+( ma_conflict U1-SUB7 ) 2>"$T/e"; t $(( $? != 0 )) "derselbe Sub-Account abgelehnt (auch groß geschrieben)"; has "$T/e" 'Medien-Ablage'; t $(( $? == 0 )) "… mit Grund"
+( ma_conflict u1-sub8 ) 2>/dev/null; t $(( $? == 0 )) "anderer Sub-Account erlaubt"
+KONTO=-; [ -z "$(ma_konto)" ] && ( ma_conflict u1-sub7 ); t $(( $? == 0 )) "kein Zugang eingetragen: erlaubt"
+KONTO='u1-sub7; rm -rf /'; ! ma_konto >/dev/null; t $(( $? == 0 )) "unerwartete Ausgabe der Webseite wird verworfen"
+: > "$LOG"; RRC=1 KONTO=''; ( ma_conflict u1-sub7 ); t $(( $? == 0 )) "Webseite nicht lesbar: nur Warnung"; has "$LOG" 'WARN .*nicht prüfen'; t $(( $? == 0 )) "… und die steht da"
+RRC=0; KONTO=u1-sub7; eval "$(root_func nc_sp_used_by)"
+[[ "$(nc_sp_used_by u1-sub7 extern)" == Medien-Ablage* ]] && [ -z "$(nc_sp_used_by u1-sub8 extern)" ]; t $(( $? == 0 )) "GhostCloud erkennt den Zugang als vergeben"
+M=$HERE/../../server/module
+[ "$(grep -c 'ma_conflict "\$\(cu\|CLOUD_USER\)" || die' "$M/39-cloud.sh")" = 2 ] && has "$M/40-speicher.sh" 'ma_conflict "\$SP_USER" \|\| die' && has "$M/62-speicherimport.sh" 'ma_conflict "\$u" \|\| return 1'; t $(( $? == 0 )) "Backup-Kopie, Zusatzspeicher und Import prüfen mit"
+
+mkdir -p "$T/alt"; chmod 751 "$T/alt"; ( MA_BELEGT=$T/alt/b.json; ma_belegt_write ); [ "$(stat -c %a "$T/alt")" = 751 ]; t $(( $? == 0 )) "vorhandener Ordner behält seine Rechte"
+WEB=0 ma_auto; [ ! -e "$TI" ] && [ ! -e "$S" ] && has "$LOG" 'systemctl disable --now ghostnode-medien-ablage.timer'; t $(( $? == 0 )) "Webseiten-Rolle weg: Timer wird entfernt"
+
 echo "Medien-Ablage (Root): $PASS ok, $FAILN Fehler"; [ "$FAILN" = 0 ]
