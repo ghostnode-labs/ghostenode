@@ -25,11 +25,21 @@ const VO_EXEMPT = [
     'sperre.php',    // Bildschirmsperre: sperren/entsperren
     'session.php',   // eigene Anmeldung verlängern
     'preview.php',   // Formatierungs-Vorschau, speichert nichts
+    'konto-zurueck.php',   // „Das war ich nicht“ (Rettung, Nachweis ist der Einmal-Link)
+    'passwort-neu.php',    // neues Passwort per Einmal-Link
 ];
 
 /** admin.php (POST action): Änderungen am ECHTEN eigenen Konto, die kein Recht brauchen – Profil/Passwort, Verknüpfungen, E-Mail, 2FA, Passkeys */
 const VO_ADMIN_DENY = ['account_save', 'acc_unlink', 'acc_tg_unlink', 'acc_first_pw', 'acc_email', 'totp_begin', 'totp_confirm', 'totp_disable',
     'totp_recovery', 'wa_rename', 'wa_delete', 'wa_cls'];   // Passkey hinzufügen läuft über webauthn.php (dort nicht freigegeben)
+
+/** admin.php: Benutzerverwaltung am EIGENEN Konto – in der Vorschau ebenso gesperrt wie VO_ADMIN_DENY */
+function vo_admin_own(array $in, int $uid): bool {
+    if ($uid <= 0) return false;
+    $a = $in['action'] ?? '';
+    if (in_array($a, ['user_save', 'user_2fa_reset', 'user_delete'], true)) return (int)($in['id'] ?? 0) === $uid;
+    return $a === 'user_bulk' && in_array($uid, array_map('intval', (array)($in['ids'] ?? [])), true);
+}
 
 /** GhostCommunity: Einwilligungen (gp_set-Feld => Wert „aus“) – in der Vorschau geht nur dieser Wert (Widerruf), nie Einschalten */
 const VO_CONSENT_OFF = ['log_on' => '0', 'follow_visible' => '0', 'meet_on' => '0', 'net_on' => '0', 'voice_show' => 'none'];
@@ -123,7 +133,7 @@ function vo_other(string $page, array $in, array $get): bool {
 
 /** Darf diese Anfrage in der Vorschau laufen? $in = POST-Felder */
 function vo_allowed(string $page, string $act, array $in, ?array $get = null): bool {
-    if ($page === 'admin.php') return !in_array($in['action'] ?? '', VO_ADMIN_DENY, true);
+    if ($page === 'admin.php') return !in_array($in['action'] ?? '', VO_ADMIN_DENY, true) && !vo_admin_own($in, (int)($_SESSION['auth']['uid'] ?? 0));
     if (!isset(VO_READ[$page])) return vo_other($page, $in, $get ?? $_GET);
     // furhub.php verteilt POSTs zuerst nach „hub_action“ (hub_handle_post), dann nach ?api – Links bearbeiten also nie
     if ($page === 'furhub.php' && isset($in['hub_action'])) return false;

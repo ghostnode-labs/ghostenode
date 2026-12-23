@@ -195,6 +195,7 @@ if ($req && !$askAge && !$ageAnswered && ($_SERVER['REQUEST_METHOD'] ?? '') === 
     else {
         $p = ($_POST['do'] ?? '') === 'allow' ? ['code' => oa_issue_code($app, (int)$u['id'], $scopes, $red, $ch, $oidc)] : ['error' => 'access_denied'];
         if ($state !== '') $p['state'] = $state;
+        if (isset($p['code']) && $scopes !== [] && !oidc_first_party($app)) ks_access((int)$u['id'], 'access_app');   // fremde App mit Rechten: dauerhafter Zugang
         if (isset($p['code'])) { audit('App verbunden', $app['name'] . ' (' . implode(', ', $scopes) . ')'); unset($_SESSION['oa_relogin']); }
         header('Location: ' . oa_redirect_url($red, $p));
         exit;

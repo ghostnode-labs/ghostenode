@@ -23,7 +23,7 @@ const KS_MAX_AGE = 1209600;   // ein Vorher-Stand liegt höchstens 14 Tage
 const KS_MAILS_MAX = 20;      // höchstens so viele E-Mails je Konto UND Art in 24 Stunden (Postfach und Protokoll bekommen immer alles)
 /** Art → Kontingent: Wiederholungen einer Art brauchen das der anderen nie auf */
 const KS_MAIL_GROUP = ['email' => 'email', 'password' => 'password', 'password_first' => 'password', 'totp_on' => 'faktor', 'totp_off' => 'faktor', 'key_add' => 'faktor',
-    'key_del' => 'faktor', 'key_cls' => 'faktor', 'codes' => 'faktor', 'name' => 'name', 'access_api' => 'zugang', 'access_mail' => 'zugang', 'access_mcp' => 'zugang', 'access_admin' => 'zugang'];
+    'key_del' => 'faktor', 'key_cls' => 'faktor', 'codes' => 'faktor', 'name' => 'name', 'access_api' => 'zugang', 'access_mail' => 'zugang', 'access_mcp' => 'konnektor', 'access_admin' => 'adminapp', 'access_app' => 'app'];
 const KS_BAD_LINK = 'Dieser Link ist ungültig, abgelaufen oder wurde schon benutzt.';
 const KS_KINDS = [
     'totp_on' => 'Authenticator-App eingerichtet', 'totp_off' => 'Authenticator-App ausgeschaltet',
@@ -33,6 +33,7 @@ const KS_KINDS = [
     'name' => 'Benutzername geändert', 'expiry' => 'Ablaufdatum des Kontos geändert',
     'access_api' => 'Zugang hinzugefügt: API-Schlüssel', 'access_mail' => 'Zugang hinzugefügt: App-Passwort für Mail-Programme',
     'access_mcp' => 'Zugang hinzugefügt: Claude-Konnektor', 'access_admin' => 'Zugang hinzugefügt: Admin-App',
+    'access_app' => 'Zugang hinzugefügt: Verbundene App',
 ];
 /** Spalten in users, die zum Sicherheitsstand gehören (und zurückgestellt werden) */
 const KS_USER_COLS = ['username', 'expires_at', 'email', 'email_verified', 'password_hash', 'pw_set', 'totp_secret', 'totp_recovery', 'discord_id', 'discord_name', 'discord_avatar', 'sec_level',
@@ -90,7 +91,10 @@ function ks_state(int $uid): ?array {
     $k->execute([$uid]);
     $t = $db->prepare('SELECT * FROM tg_links WHERE user_id = ?');
     $t->execute([$uid]);
-    return ['u' => $u, 'keys' => $k->fetchAll(PDO::FETCH_ASSOC), 'tg' => $t->fetchAll(PDO::FETCH_ASSOC)];
+    // gehörte ihr der Name schon als RootAdmin-Name? Nur dann darf ihn ein Zurückstellen wiederbringen (ks_apply)
+    $norm = roles_su_norm((string)$u['username']);
+    $su = (in_array($norm, array_map('roles_su_norm', sv_superusers()), true) || $norm === sv_owner_anchor()) && roles_su_holders($norm) === [$uid];
+    return ['u' => $u, 'keys' => $k->fetchAll(PDO::FETCH_ASSOC), 'tg' => $t->fetchAll(PDO::FETCH_ASSOC), 'su' => $su];
 }
 function ks_codes(array $u): array { $l = json_decode((string)$u['totp_recovery'], true); return is_array($l) ? $l : []; }
 /** Arten der Änderung zwischen zwei Ständen (verbrauchte Codes, Zähler, Namen zählen nicht) */
@@ -154,6 +158,7 @@ function ks_kinds_text(string $kinds): string { return implode(', ', array_map(f
 function ks_purge(): int {
     $db = site_db();
     $db->prepare('DELETE FROM acc_changes WHERE case_id IN (SELECT id FROM acc_cases WHERE expires <= ?)')->execute([ks_now()]);
+    $db->prepare('DELETE FROM acc_changes WHERE case_id = 0 AND created <= ?')->execute([ks_now() - KS_UNDO]);   // reine Meldungen (ohne Vorgang)
     $st = $db->prepare('DELETE FROM acc_cases WHERE expires <= ?');
     $st->execute([ks_now()]);
     $n = $st->rowCount();
@@ -166,6 +171,20 @@ function ks_close(int $uid): void {
     $db = site_db();
     $db->prepare("UPDATE acc_cases SET state = 'closed', snapshot = '' WHERE user_id = ? AND state IN ('open', 'undoing')")->execute([$uid]);
     $db->prepare("UPDATE acc_changes SET token_hash = '', token_expires = 0 WHERE user_id = ?")->execute([$uid]);
+}
+
+/**
+ * Server oder Verwaltung setzt Passwort bzw. 2FA neu: läuft ein Vorgang, erst alle Zugänge seit seinem Beginn beenden (ks_close danach nimmt
+ * den Link weg). → Sätze für die Anzeige, '' = nichts offen
+ */
+function ks_rescue(int $uid): string {
+    $cases = ks_open_cases($uid);
+    if (!$cases) return '';
+    $since = (int)$cases[0]['created'];
+    $kinds = [];
+    foreach (ks_events($uid) as $e) foreach (explode(',', (string)$e['kind']) as $k) $kinds[$k] = true;
+    ks_end_access($uid, $since);
+    return 'Seit ' . date('d.m.Y H:i', $since) . ' gab es Änderungen an diesem Konto (' . ks_kinds_text(implode(',', array_keys($kinds))) . '). Entzogen: alle Anmeldungen, verbundene Apps, Apps und Uhr, Admin-App, Claude-Konnektoren, App-Passwörter, Web-Push, offene Passwort-Links und seitdem erstellte API-Schlüssel. Die Änderungen selbst bleiben – bitte E-Mail und Verknüpfungen prüfen.';
 }
 
 function ks_record(int $uid, array $before, bool $link = true): void {
@@ -239,14 +258,16 @@ function ks_note(int $uid, array $kinds, array $before, bool $link): void {
     ks_notify($u, $kinds, $token, (string)$snap['u']['email'], (string)$before['u']['email'], $mail, $same);
 }
 
-/** Mail-Domains, die die Webseite kennt: internes Postfach, Mail- und Zweit-Domain, GhostMail-Auswahl und schon vergebene Postfächer */
+/** Mail-Domains, die die Webseite kennt: internes Postfach, Mail- und Zweit-Domain und die Domains schon vergebener Postfächer */
 function ks_mail_domains(): array {
     require_once __DIR__ . '/inbox.php';
-    $own = [inbox_domain(), mail_domain(), webauthn_alt_domain()];
-    try { require_once __DIR__ . '/mailreg.php'; $own = array_merge($own, mrg_domains()); } catch (Throwable $e) { error_log('kontoschutz (Domains): ' . $e->getMessage()); }
+    $own = [inbox_domain(), mail_domain(), webauthn_alt_domain()];   // nur Server-Konfiguration – nie aus einer Sitzung änderbar
     try {
         foreach (site_db()->query('SELECT address FROM mailcow_box')->fetchAll(PDO::FETCH_COLUMN) as $a) $own[] = strtolower((string)substr((string)strrchr((string)$a, '@'), 1));
     } catch (Throwable $e) { /* Mailcow nie eingerichtet */ }
+    try {   // GhostMail-Anträge: nur wirklich in Mailcow angelegte Postfächer
+        foreach (site_db()->query('SELECT dom FROM mailreg_requests WHERE mc_state > 0')->fetchAll(PDO::FETCH_COLUMN) as $d) $own[] = strtolower((string)$d);
+    } catch (Throwable $e) { /* GhostMail nie benutzt */ }
     return array_values(array_unique(array_filter($own)));
 }
 /**
@@ -271,10 +292,11 @@ function ks_link(string $token): string {
     require_once __DIR__ . '/pwlink.php';
     try { return pwl_base() . '/konto-zurueck.php#t=' . $token; } catch (Throwable $e) { return ''; }
 }
-function ks_mail(string $to, string $subject, string $text): void {
+/** → true, wenn die E-Mail wirklich angenommen wurde */
+function ks_mail(string $to, string $subject, string $text): bool {
     require_once __DIR__ . '/pwlink.php';
-    if (trim($to) === '') return;
-    try { ($GLOBALS['__ks_mail'] ?? 'pwl_mail_default')(trim($to), 'GhostNode: ' . $subject, $text); } catch (Throwable $e) { error_log('kontoschutz (Mail): ' . $e->getMessage()); }
+    if (trim($to) === '') return false;
+    try { return (bool)($GLOBALS['__ks_mail'] ?? 'pwl_mail_default')(trim($to), 'GhostNode: ' . $subject, $text); } catch (Throwable $e) { error_log('kontoschutz (Mail): ' . $e->getMessage()); return false; }
 }
 
 /** Meldung an die ursprüngliche Adresse (mit Link), an die zuletzt gültige (ohne) und ins Postfach (nicht löschbar, solange offen) */
@@ -286,16 +308,20 @@ function ks_notify(array $u, array $kinds, string $token, string $origMail, stri
         . 'Gerät: ' . ks_device() . "\n\n";
     // der Link geht nur per E-Mail nach außen – nie ins Postfach und nie an eine Adresse, die bei GhostNode selbst liegt
     $url = $token !== '' && trim($origMail) !== '' && !ks_own_mailbox($origMail) ? ks_link($token) : '';
-    $ask = "Warst du das nicht? Dann gib sofort einem Admin Bescheid.\n";
+    $server = function_exists('roles_is_real_owner') && roles_is_real_owner($u)
+        ? 'Als Besitzerin kannst du auch auf dem Server „ghostnode login wiederherstellen ' . $u['username'] . "“ ausführen.\n" : '';
+    $ask = "Warst du das nicht? Dann gib sofort einem Admin Bescheid.\n" . $server;
+    $sent = false;   // ging wirklich eine E-Mail mit Link raus?
     if ($mail !== 'none') {
         $msubject = $mail === 'last' ? 'Weitere Änderungen – bitte prüfen' : $subject;
         $mhead = $mail === 'last' ? "Es gibt viele Änderungen dieser Art – bitte prüfe dein Konto. In den nächsten 24 Stunden kommen dazu keine weiteren E-Mails, nur Meldungen im Postfach.\n\n" . $head : $head;
-        ks_mail($origMail, $msubject, $mhead . ($url !== ''
-            ? "Warst du das nicht? Dann öffne diesen Link (72 Stunden gültig, nur einmal). Er stellt den vorherigen Stand wieder her und meldet alle Geräte ab:\n" . $url . "\n"
+        $ok = ks_mail($origMail, $msubject, $mhead . ($url !== ''
+            ? "Warst du das nicht? Dann öffne diesen Link (72 Stunden gültig, nur einmal). Er stellt den vorherigen Stand wieder her und meldet alle Geräte ab:\n" . $url . "\n" . $server
             : $ask));
+        $sent = $ok && $url !== '';
         if (strcasecmp(trim($prevMail), trim($origMail)) !== 0) ks_mail($prevMail, $msubject, $mhead . $ask);
     }
-    $where = $url !== '' ? "Der Link zum Zurückstellen ging an deine E-Mail-Adresse; ohne E-Mail hilft ein Admin.\n" : "Ein Admin kann helfen.\n";
+    $where = ($sent ? "Der Link zum Zurückstellen ging an deine E-Mail-Adresse; ohne E-Mail hilft ein Admin.\n" : "Ein Admin kann helfen.\n") . $server;
     $more = $same > 1 ? "So eine Änderung gab es in den letzten 24 Stunden " . $same . "-mal.\n\n" : '';
     try { ks_inbox((int)$u['id'], $subject . ($same > 1 ? ' (' . $same . '×)' : ''), $head . $more . "Warst du das nicht? " . $where, 'ks-' . implode(',', $kinds)); } catch (Throwable $e) { error_log('kontoschutz (Postfach): ' . $e->getMessage()); }
 }
@@ -399,7 +425,7 @@ function ks_apply(int $uid, array $snap): string {
     if ((string)$u['username'] !== $curName) {
         $d = $db->prepare('SELECT COUNT(*) FROM users WHERE username = ? COLLATE NOCASE AND id <> ?');
         $d->execute([$u['username'], $uid]);
-        if ((int)$d->fetchColumn() > 0) {
+        if ((int)$d->fetchColumn() > 0 || (empty($snap['su']) && roles_su_name_blocked((string)$u['username'], $uid))) {
             $note = 'Der frühere Benutzername „' . $u['username'] . '“ ist inzwischen vergeben – der Name bleibt „' . $curName . '“. Bitte einen Admin fragen.';
             unset($u['username']);
         } else {
@@ -447,7 +473,7 @@ function ks_end_access(int $uid, int $since): void {
     $try = function (string $file, callable $f): void {
         try { require_once __DIR__ . '/' . $file; $f(); } catch (Throwable $e) { error_log('kontoschutz (' . $file . '): ' . get_class($e) . ' ' . $e->getMessage()); }
     };
-    $try('oauth.php', fn() => oa_revoke_grants($uid));
+    $try('oauth.php', function () use ($uid) { oa_revoke_grants($uid); site_db()->prepare('DELETE FROM oauth_codes WHERE user_id = ?')->execute([$uid]); });   // auch noch nicht eingelöste Codes
     $try('mcpconn.php', fn() => mcc_revoke_user($uid));
     $try('voice.php', fn() => vo_tokens_revoke_open($uid));
     $try('voiceweb.php', fn() => vw_tokens_revoke_open($uid));

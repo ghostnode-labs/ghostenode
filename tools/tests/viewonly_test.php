@@ -598,9 +598,9 @@ $klass = [
         chatadmin-gate collab community conplan contests countdown creator creatorboard d2nexus darkroom-gate dashboard daten18 dev discord event feed
         feedback furhub g18 g18api gamehub ghostmovie linkcheck mailconfig market mcpconn me medien moderation newsletter nexus nexusacct nexuswarn
         nsfw oauth page pma poster postfach showcase socialbot spaces strip themes tutorials u uebersetzen upload webauthn widgets'),
-    'offen' => $words('admin preview session sperre'),
+    'offen' => $words('admin preview session sperre konto-zurueck passwort-neu'),
     'ohne' => $words('adminapi ap bann client d2auth d2chat fed freigabe-ablage g18live ghostext kofi mailauth nexusalbum nexuschat nexusclubs nexuscomm
-        nexuslic nexuspulse nexuswiki p passwort-neu toyrelay twitchext'),
+        nexuslic nexuspulse nexuswiki p toyrelay twitchext'),
 ];
 $entries = [];
 foreach (glob($root . '/*.php') as $f) if (preg_match("~\\\$_POST|\\\$_REQUEST|\\\$_FILES|php://input|'POST'|guard_post|hub_handle_post~", (string)file_get_contents($f))) $entries[] = basename($f, '.php');

@@ -56,6 +56,7 @@ try {
             $u = $find($user);
             $alpha = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
             $pw = ''; for ($i = 0; $i < 16; $i++) $pw .= $alpha[random_int(0, strlen($alpha) - 1)];
+            $rescue = ks_rescue((int)$u['id']);
             $db->prepare('UPDATE users SET password_hash = ?, must_change_pw = 1, session_version = session_version + 1, password_changed = ? WHERE id = ?')
                ->execute([password_hash($pw, PASSWORD_DEFAULT), date('Y-m-d H:i:s'), (int)$u['id']]);
             $db->exec('DELETE FROM login_attempts');
@@ -65,14 +66,17 @@ try {
             $say('Damit auf /admin.php anmelden – die Webseite verlangt danach sofort ein eigenes neues Passwort. Alle alten Sitzungen sind abgemeldet.');
             if (($u['totp_secret'] ?? '') !== '') $say('Hinweis: Zwei-Faktor ist an – Code aus der App nötig. Handy weg? Dann zusätzlich: 2fa-aus ' . $u['username']);
             if (!$u['active']) $say('Hinweis: Das Konto ist gesperrt – freischalten mit: aktivieren ' . $u['username']);
+            if ($rescue !== '') $say($rescue);
             break;
         case '2fa-aus': case '2fa-off':
             $u = $find($user);
+            $rescue = ks_rescue((int)$u['id']);
             $db->prepare("UPDATE users SET totp_secret = '', totp_recovery = '[]', sec_level = '', session_version = session_version + 1 WHERE id = ?")->execute([(int)$u['id']]);
             $db->prepare('DELETE FROM webauthn_credentials WHERE user_id = ?')->execute([(int)$u['id']]);   // 9.7: auch Passkeys/Sicherheitsschlüssel, Stufe auf Standard
             ks_close((int)$u['id']);
             $log('Zwei-Faktor abgeschaltet', $u['username']);
             $say("✔ Zwei-Faktor-Anmeldung für „{$u['username']}“ ist aus (App-Code, Passkeys, Sicherheitsschlüssel; Stufe = Standard). Nach dem Login unter „Mein Konto“ neu einrichten (Admins müssen das wieder tun).");
+            if ($rescue !== '') $say($rescue);
             break;
         case 'wiederherstellen': case 'restore':
             $u = $find($user);

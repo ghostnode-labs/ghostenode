@@ -337,14 +337,14 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new InvalidArgumentException('Diese Anmeldung lief ohne zweiten Faktor – bitte mit einem Passkey bestätigen oder abmelden und mit 2FA neu anmelden.');
         }
         if (!empty($me['preview']) && (in_array($act, ['acc_email', 'acc_first_pw', 'acc_unlink', 'acc_tg_unlink', 'totp_begin', 'totp_confirm', 'totp_disable', 'totp_recovery', 'recovery_ack', 'wa_cls', 'wa_delete', 'sec_level'], true)
-            || ($act === 'account_save' && ($_POST['password'] ?? '') !== ''))) {
+            || ($act === 'account_save' && ($_POST['password'] ?? '') !== '')
+            || vo_admin_own($_POST, (int)$me['id']))) {
             throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
         }
         // Konto-Schutz: eigene Änderungen beobachten (Meldung + „Das war ich nicht“); Admin-Änderungen an fremden Konten nur melden
-        if (empty($me['preview'])) {
-            ks_watch((int)$me['id']);
-            if (in_array($act, ['user_save', 'user_2fa_reset'], true) && (int)($_POST['id'] ?? 0) !== (int)$me['id']) ks_watch((int)($_POST['id'] ?? 0), false);
-        }
+        // immer beobachten, auch in „Ansicht als Rolle“
+        ks_watch((int)$me['id']);
+        if (in_array($act, ['user_save', 'user_2fa_reset'], true) && (int)($_POST['id'] ?? 0) !== (int)$me['id']) ks_watch((int)($_POST['id'] ?? 0), false);
         // nur mit unreifem Faktor angemeldet: Trennen, Art ändern und eigenes 2FA zurücksetzen erst mit einer reifen Bestätigung
         if ((in_array($act, ['wa_cls', 'acc_unlink', 'acc_tg_unlink'], true) || (in_array($act, ['user_2fa_reset', 'user_save'], true) && (int)($_POST['id'] ?? 0) === (int)$me['id'] && ($act !== 'user_save' || ($_POST['password'] ?? '') !== '')))
             && ks_session_unripe() && ks_has_mature(user_load((int)$me['id'])) && !webauthn_proof_ripe((int)$me['id'])) {
@@ -746,12 +746,16 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($active && !$was['active'] && ban_user_banned($uid)) throw new InvalidArgumentException('Dieses Konto ist gebannt bzw. gesperrt – bitte in „Banne“ aufheben.');   // 9.6
                     if ($was['role_is_system'] && $was['active'] && !$active && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
                     if ($uid === roles_owner_id() && !$active) throw new InvalidArgumentException('Das Konto der Besitzerin bleibt aktiv.');
+                    $rescue = '';
+                    if ($pw !== '') {
+                        if ($e = auth_validate_password($pw, $pw, $username)) throw new InvalidArgumentException($e);
+                        if ($uid !== (int)$me['id']) $rescue = ks_rescue($uid);   // neues Passwort für ein fremdes Konto: vor dem Schließen die Zugänge seit der Änderung beenden
+                    }
                     // Eingriff an einem fremden Konto (Name/Ablauf): ein älterer Rückgängig-Link darf ihn nicht zurücknehmen
                     if ($uid !== (int)$me['id'] && ((string)$was['username'] !== $username || (string)($was['expires_at'] ?? '') !== (string)($expires ?? ''))) ks_close($uid);
                     $db->prepare('UPDATE users SET username = ?, display_name = ?, active = ?, note = ?, expires_at = ?, must_change_pw = ? WHERE id = ?')->execute([$username, $display, $active, $note, $expires, $must, $uid]);
                     $role = (int)$was['role_id'];
                     if ($pw !== '') {
-                        if ($e = auth_validate_password($pw, $pw, $username)) throw new InvalidArgumentException($e);
                         if ($uid !== (int)$me['id']) ks_close($uid);
                         $db->prepare("UPDATE users SET password_hash = ?, password_changed = datetime('now','localtime') WHERE id = ?")->execute([password_hash($pw, PASSWORD_DEFAULT), $uid]);
                         // eigenes Passwort über die Benutzerverwaltung: wie jedes neue erst nach der Reifezeit eine Bestätigung
@@ -766,7 +770,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (!$active || !$was['active']) { require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid); }   // 9.2: deaktiviert → Fediverse-Profil sofort weg
                     if ($uid === (int)$me['id']) auth_start_session(user_load($uid), !empty($_SESSION['auth']['remember']));
                     audit('Benutzer geändert', $username . ($active ? '' : ' · deaktiviert') . ($pw !== '' ? ' · Passwort neu gesetzt' : ''), 'security');
-                    $msg = 'Benutzer „' . $username . '“ gespeichert.';
+                    $msg = 'Benutzer „' . $username . '“ gespeichert.' . ($rescue !== '' ? ' ' . $rescue : '');
                 } else {
                     if ($e = auth_validate_password($pw, $pw, $username)) throw new InvalidArgumentException($e);
                     $new = auth_create($username, $pw, $role, $display);
@@ -861,12 +865,13 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $u = user_load((int)($_POST['id'] ?? 0));
                 if (!$u) break;
                 $assert_can_touch($u);
-                if ((int)$u['id'] !== (int)$me['id']) ks_close((int)$u['id']);
+                $rescue = '';
+                if ((int)$u['id'] !== (int)$me['id']) { $rescue = ks_rescue((int)$u['id']); ks_close((int)$u['id']); }
                 totp_disable((int)$u['id']);
                 $wn = webauthn_delete_all((int)$u['id']);   // 9.7: auch Passkeys/Sicherheitsschlüssel + Sicherheitsstufe zurück auf Standard
                 $db->prepare("UPDATE users SET sec_level = '' WHERE id = ?")->execute([(int)$u['id']]);
                 audit('Zwei-Faktor zurückgesetzt', $u['username'] . ($wn ? ' · ' . $wn . ' Passkey(s) entfernt' : ''), 'security');
-                $msg = 'Zwei-Faktor für „' . $u['username'] . '“ zurückgesetzt.';
+                $msg = 'Zwei-Faktor für „' . $u['username'] . '“ zurückgesetzt.' . ($rescue !== '' ? ' ' . $rescue : '');
                 break;
 
             // ----- Rollen -----

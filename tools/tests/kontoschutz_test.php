@@ -11,6 +11,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $tmp = sys_get_temp_dir() . '/gnks-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true);
 define('DATA_DIR', $tmp . '/data');
+define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 $_SERVER['HTTP_HOST'] = 'ghostnode.test';
 $cfg = $GLOBALS['__db_cfg'] ?? null;
@@ -43,10 +44,10 @@ $calm = fn() => $db->exec('DELETE FROM login_attempts');
 
 // ---------- Server ----------
 file_put_contents($tmp . '/cfg.json', json_encode($cfg));
-$prep = '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
+$prep = '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
     . ' $GLOBALS["__news_mail"] = function ($to, $s, $b, $h) { file_put_contents(' . var_export($tmp . '/mail.log', true) . ', json_encode([$to, $b]) . "\n", FILE_APPEND); return true; };'
     . ' $u = parse_url($_SERVER["REQUEST_URI"] ?? "/", PHP_URL_PATH);'
-    . ' $f = ltrim($u, "/"); if (!in_array($f, ["webauthn.php", "admin.php", "konto-zurueck.php", "passwort-neu.php"], true)) { http_response_code(404); exit; }'
+    . ' $f = ltrim($u, "/"); if (!in_array($f, ["webauthn.php", "admin.php", "konto-zurueck.php", "passwort-neu.php", "oauth.php"], true)) { http_response_code(404); exit; }'
     . ' $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;';
 file_put_contents($tmp . '/router.php', $prep);
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
@@ -461,7 +462,8 @@ try {
     t(($tokens('vic@example.test')[0] ?? '') !== '' && (int)$one("SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND message_id = 'ks-email'", [$vic]) === 1,
         '20 harmlose Änderungen, dann E-Mail-Wechsel: E-Mail mit Link und Postfach-Meldung');
     // zweite Mail-Domain (GhostMail-Auswahl) bzw. schon vergebenes Postfach: kein Link
-    set_setting('mailreg_domains', 'example.org,spukpost.test');
+    require_once $root . '/inc/modules/mailreg.php'; mrg_db();
+    $db->exec("INSERT INTO mailreg_requests (user_id, lpart, dom, address, status, mc_state, created, updated) VALUES (999999, 'x', 'spukpost.test', 'x@spukpost.test', 'aktiv', 1, 1, 1)");
     $db->exec("CREATE TABLE IF NOT EXISTS mailcow_box (user_id INTEGER PRIMARY KEY, address TEXT NOT NULL DEFAULT '', state INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL DEFAULT 0)");
     $db->prepare('INSERT INTO mailcow_box (user_id, address) VALUES (?, ?)')->execute([999999, 'alt@altedomain.test']);
     foreach (['vic@spukpost.test' => 'zweite Mail-Domain', 'vic@altedomain.test' => 'Domain eines vergebenen Postfachs'] as $addr => $what) {
@@ -469,7 +471,7 @@ try {
         $clearMail(); ks_access($vic, 'access_api');
         t(count($mails()) === 1 && $mails()[0]['to'] === $addr && $tokenIn($mails()[0]['text']) === '', $what . ': Meldung ohne Link');
     }
-    set_setting('mailreg_domains', ''); $db->exec('DELETE FROM mailcow_box WHERE user_id = 999999');
+    $db->exec('DELETE FROM mailreg_requests WHERE user_id = 999999'); $db->exec('DELETE FROM mailcow_box WHERE user_id = 999999');
     t(!ks_own_mailbox('vic@example.test'), 'externe Adresse bleibt extern');
 
     // frisch verknüpftes Telegram zählt nicht als Bestätigung
@@ -484,6 +486,119 @@ try {
     $db->exec('UPDATE tg_links SET linked = ' . (time() - KS_RIPE - 60) . ' WHERE user_id = ' . $vic);
     auth_finish_login(user_load($vic), false, 'Telegram', ['telegram']);
     t(!empty($_SESSION['auth']['ext_at']) && !ks_session_unripe(), '… nach 24 h wie bisher');
+
+    // ================================================================ 8. Letzte Runde
+    // ---- „Ansicht als Rolle“: Benutzerverwaltung am eigenen Konto geht nicht, Eingriffe an fremden werden gemeldet, Rettung geht
+    $db->exec('DELETE FROM acc_changes'); $db->exec('DELETE FROM acc_cases'); $calm(); $clearMail(); $ripen($OWN);
+    $db->prepare('UPDATE users SET username = ?, password_hash = ?, pw_set = 1, email = ?, email_verified = 1, email_old_until = 0 WHERE id = ?')->execute([$ownName, password_hash($PW, PASSWORD_DEFAULT), 'chefin@example.test', $OWN]);
+    $jp = $tmp . '/jp'; $login($ownName, $PW, $jp); $calm(); $pkSecond($jp, $REAL);
+    $post($jp, ['action' => 'acc_email', 'email' => 'dieb@example.test', 'confirm' => $PW]);
+    $tkP = $tokens('chefin@example.test')[0] ?? '';
+    $post($jp, ['action' => 'preview_start', 'id' => 1]);
+    $b4 = $user($OWN); $k4 = webauthn_count($OWN);
+    foreach (['user_save' => ['id' => $OWN, 'username' => 'uebernahme' . substr($ownName, -5), 'active' => '1', 'password' => 'Fremd-Passwort-99!'],
+              'user_2fa_reset' => ['id' => $OWN], 'user_bulk' => ['ids' => [$OWN], 'op' => 'logout'], 'user_delete' => ['id' => $OWN]] as $a => $f) {
+        $r = req('/admin.php', $jp, ['tab' => 'users', 'action' => $a] + $f, ['Origin: ' . $HO]);
+        t($r['code'] === 403 && $user($OWN) == $b4 && webauthn_count($OWN) === $k4, 'Vorschau: ' . $a . ' auf das eigene Konto abgelehnt');
+    }
+    $_SESSION['auth']['uid'] = $OWN;
+    t(!vo_allowed('admin.php', '', ['action' => 'user_bulk', 'ids' => ['5', (string)$OWN]]) && !vo_allowed('admin.php', '', ['action' => 'user_save', 'id' => (string)$OWN])
+        && vo_allowed('admin.php', '', ['action' => 'user_save', 'id' => '999999']) && vo_page('/konto-zurueck.php') === '' && vo_page('/passwort-neu.php') === '', 'Sperre in viewonly.php; Rettungsseiten ausgenommen');
+    $_SESSION['auth'] = null;
+    $vp = auth_create('ksp' . bin2hex(random_bytes(3)), $PW, $roleU);
+    totp_enable($vp, totp_new_secret());
+    $r = req('/admin.php', $jp, ['tab' => 'users', 'action' => 'user_2fa_reset', 'id' => $vp], ['Origin: ' . $HO]);
+    t((string)$user($vp)['totp_secret'] !== '' && str_contains(urldecode($loc($r)), 'Ansicht als Rolle'), 'Vorschau: Eingriffe an fremden Konten weist schon die Rangfolge ab');
+    $calm(); req('/konto-zurueck.php', $jp);
+    req('/konto-zurueck.php', $jp, ['t' => $tkP], ['Origin: ' . $HO]);
+    t($tkP !== '' && $user($OWN)['email'] === 'chefin@example.test' && !ks_open_cases($OWN), '„Das war ich nicht“ geht im selben Browser trotz Vorschau');
+
+    // ---- Rettung durch Server bzw. Verwaltung entzieht, was seit der Änderung dazukam
+    $db->exec('DELETE FROM acc_changes'); $db->exec('DELETE FROM acc_cases'); $calm(); $clearMail();
+    $vr = auth_create($rn = 'ksr' . bin2hex(random_bytes(3)), $PW, $roleU);
+    $db->prepare('UPDATE users SET email = ?, email_verified = 1 WHERE id = ?')->execute(['r@example.test', $vr]);
+    $keys = fn() => (int)$one('SELECT COUNT(*) FROM api_keys WHERE user_id = ?', [$vr]);
+    $taken = function () use ($db, $vr) { wa_create($vr, 'dieb', ['read']); };
+    foreach (['passwort', '2fa-aus'] as $cmd) {
+        $taken(); $out = $cli($cmd, $rn);
+        t($keys() === 0 && str_contains($out, 'Entzogen:') && !ks_open_cases($vr), 'ghostnode login ' . $cmd . ': Zugänge seit der Änderung entzogen und genannt');
+    }
+    wa_create($vr, 'alt', ['read']); ks_close($vr);
+    $out = $cli('passwort', $rn);
+    t($keys() === 1 && !str_contains($out, 'Entzogen:'), 'ohne offenen Vorgang bleibt alles');
+    $db->exec('DELETE FROM api_keys'); $calm();
+    $adm = $tmp . '/adm3'; $ripen($OWN); ks_close($OWN);
+    $db->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($PW, PASSWORD_DEFAULT), $OWN]);
+    $login($ownName, $PW, $adm); $calm(); $pkSecond($adm, $REAL);
+    $save = fn(array $f) => req('/admin.php', $adm, ['tab' => 'users', 'id' => $vr, 'username' => $rn, 'role_id' => $roleU, 'active' => '1'] + $f, ['Origin: ' . $HO]);
+    $taken(); $save(['action' => 'user_save', 'expires_at' => '2030-01-01']);
+    t($keys() === 1 && !ks_open_cases($vr), 'Verwaltung ändert nur das Ablaufdatum: nichts entzogen');
+    foreach (['user_save' => ['password' => 'Vom-Admin-987!'], 'user_2fa_reset' => []] as $a => $f) {
+        $db->exec('DELETE FROM api_keys'); $taken();
+        $r = $save(['action' => $a] + $f);
+        t($keys() === 0 && str_contains($loc($r) . $r['body'], 'Entzogen:'), $a . ' durch die Verwaltung: Zugänge entzogen und genannt');
+    }
+    $taken(); $db->exec('DELETE FROM api_keys'); $taken();
+    $save(['action' => 'user_save', 'password' => 'kurz']);
+    t($keys() === 1 && ks_open_cases($vr), 'abgelehntes Passwort: nichts entzogen, Vorgang bleibt');
+
+    // ---- Verbundene App: melden und entziehen
+    require_once $root . '/inc/modules/oidc.php';
+    ks_close($vr); $db->exec('DELETE FROM api_keys'); $db->exec('DELETE FROM acc_changes WHERE user_id = ' . $vr); $clearMail(); $calm();
+    $db->prepare('UPDATE users SET password_hash = ?, must_change_pw = 0, email = ? WHERE id = ?')->execute([password_hash($PW, PASSWORD_DEFAULT), 'r@example.test', $vr]);
+    [$fremd] = oa_app_create($OWN, 'Fremde App', 'https://fremd.example/cb', true);
+    $jr = $tmp . '/jr'; $login($rn, $PW, $jr);
+    $consent = function (string $scope) use ($jr, $fremd, $HO) {
+        $q = '/oauth.php?' . http_build_query(['r' => 'authorize', 'response_type' => 'code', 'client_id' => $fremd['client_id'], 'redirect_uri' => 'https://fremd.example/cb', 'scope' => $scope, 'state' => 's']);
+        $g = req($q, $jr);
+        preg_match('/name="nonce" value="([0-9a-f]+)"/', $g['body'], $m);
+        return req($q, $jr, ['nonce' => $m[1] ?? '', 'do' => 'allow'], ['Origin: ' . $HO]);
+    };
+    $r = $consent('read');
+    $tkO = $tokens('r@example.test')[0] ?? '';
+    t(str_contains($r['head'], 'code=') && $tkO !== '' && str_contains($mails()[0]['text'], 'Verbundene App'), 'fremde App mit Rechten: Zustimmung wird gemeldet');
+    preg_match('/[?&]code=([0-9a-f]+)/', $r['head'], $cm);
+    $calm(); $undo($tkO, $tmp . '/u6');
+    t((int)$one('SELECT COUNT(*) FROM oauth_codes WHERE user_id = ?', [$vr]) === 0 && (int)$one('SELECT COUNT(*) FROM oauth_grants WHERE user_id = ?', [$vr]) === 0, '… Zurückstellen entzieht Code und Zugang');
+    [$mine] = [oidc_pelican_client('https://panel.example.test/auth/oauth/callback/ghostnode')];
+    t(oidc_first_party(oa_app_by_client($mine['client_id'])), 'eigene Dienst-App gilt als eigene (bleibt still)');
+
+    // ---- Domains nur aus der Server-Konfiguration und vergebenen Postfächern
+    set_setting('mailreg_domains', 'example.test,spukpost.test');
+    t(!ks_own_mailbox('opfer@example.test'), 'Einstellung aus der Verwaltung schaltet den Link nicht ab');
+    require_once $root . '/inc/modules/mailreg.php'; mrg_db();
+    $db->exec("INSERT INTO mailreg_requests (user_id, lpart, dom, address, status, mc_state, created, updated) VALUES (999999, 'x', 'angelegt.test', 'x@angelegt.test', 'aktiv', 1, 1, 1)");
+    t(ks_own_mailbox('x@angelegt.test'), 'angelegtes GhostMail-Postfach: Domain zählt');
+    $db->exec('DELETE FROM mailreg_requests WHERE user_id = 999999'); set_setting('mailreg_domains', '');
+
+    // ---- reine Meldungen werden nach 72 h gelöscht
+    $db->exec('DELETE FROM acc_changes');
+    $db->prepare('INSERT INTO acc_changes (case_id, user_id, kind, created, device) VALUES (0, ?, ?, ?, ?), (0, ?, ?, ?, ?)')->execute([$vr, 'name', time() - KS_UNDO - 5, 'x', $vr, 'name', time() - 100, 'x']);
+    ks_purge();
+    t((int)$one('SELECT COUNT(*) FROM acc_changes') === 1, 'Meldungen ohne Vorgang: nach 72 h gelöscht');
+
+    // ---- eigenes Kontingent, ehrlicher Postfachtext, Hinweis für die Besitzerin
+    $db->exec('DELETE FROM acc_changes'); $db->exec('DELETE FROM inbox_mail'); $clearMail();
+    for ($i = 0; $i < 25; $i++) ks_access($vr, 'access_api');
+    $clearMail(); ks_access($vr, 'access_admin'); ks_access($vr, 'access_mcp');
+    t(count($mails()) === 2, 'Admin-App und Konnektor haben ein eigenes E-Mail-Kontingent');
+    $db->exec('DELETE FROM inbox_mail'); $db->exec('DELETE FROM acc_changes');
+    $box = fn(int $u) => (string)$one('SELECT body_text FROM inbox_mail WHERE user_id = ? ORDER BY id DESC LIMIT 1', [$u]);
+    $GLOBALS['__ks_mail'] = fn() => false; ks_access($vr, 'access_api'); unset($GLOBALS['__ks_mail']);
+    t(!str_contains($box($vr), 'ging an deine E-Mail') && str_contains($box($vr), 'Ein Admin kann helfen') && !str_contains($box($vr), 'ghostnode login'), 'Versand scheitert: kein „Link ging raus“');
+    ks_access($OWN, 'access_api');
+    t(str_contains($box($OWN), 'ghostnode login wiederherstellen ' . $ownName), 'Besitzerin: Hinweis auf den Server-Weg');
+
+    // ---- Zurückstellen vererbt nie einen RootAdmin-Namen
+    $db->exec('DELETE FROM acc_changes'); $db->exec('DELETE FROM acc_cases');
+    $rename = function (string $to) use ($db, $vr) { $b = ks_state($vr); $db->prepare('UPDATE users SET username = ? WHERE id = ?')->execute([$to, $vr]); ks_record($vr, $b); };
+    $rename($rn . 'neu'); file_put_contents(SV_SUPERUSERS_FILE, $rn . "\n");
+    $note = '';
+    t(ks_restore($vr, 'Test', $note) && $user($vr)['username'] === $rn . 'neu' && $note !== '', 'Name kam erst danach auf die RootAdmin-Liste: bleibt beim neuen Namen');
+    file_put_contents(SV_SUPERUSERS_FILE, $rn . "neu\n");
+    $rename($rn . 'x');
+    t(ks_restore($vr, 'Test', $note) && $user($vr)['username'] === $rn . 'neu', 'eigener RootAdmin-Name wird zurückgegeben');
+    unlink(SV_SUPERUSERS_FILE);
 
 } finally {
     proc_terminate($proc);
