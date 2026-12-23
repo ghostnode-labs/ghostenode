@@ -165,13 +165,13 @@ function a94_me_hint(?array $u): string {
     $uid = (int)$u['id'];
     try {
         require_once __DIR__ . '/age18acc.php'; require_once __DIR__ . '/auszeit18.php';
-        if (acc18_private($uid)) return '<div class="me-card" id="privat-an">Dein Privat-Modus ist an. <a href="daten18.php">Ansehen oder beenden</a></div>';
+        if (acc18_private($uid)) return '<div class="me-card" id="privat-an">Dein Privat-Modus ist an. <a href="' . (az18_blocked($uid) ? 'auszeit18.php?next=daten18.php' : 'daten18.php') . '">Ansehen oder beenden</a></div>';
         if (az18_blocked($uid) || v18_allowed($u)) return '';   // Auszeit: eigener Hinweis; offen: Links stehen in den Seiten selbst
         // nur wer selbst schon einmal geprüft war – Einträge, die andere über jemanden angelegt haben, lösen den Hinweis nie aus
         $a = acc18_nexus($uid);
-        if (!v18_valid_uid($uid) && !acc18_row($uid) && !preg_match('/^(18\\+|manuell|abgelaufen|entzogen|neu bestätigen)/u', (string)($a['age_status'] ?? ''))) return '';
+        if (!v18_valid_uid($uid) && !acc18_row($uid) && (string)($a['age_old'] ?? '') === '' && !preg_match('/^(18\\+|manuell|abgelaufen|entzogen)/u', (string)($a['age_status'] ?? ''))) return '';
         $va = vrc_account($uid); $n = a94_counts($uid, strtolower((string)($va['vrc_id'] ?? '')));
-        unset($n['account']);
+        unset($n['account']); $n = array_filter($n);   // leere Listen zählen nicht
         return $n ? '<div class="me-card" id="eigene-daten">Von dir sind noch private Daten gespeichert. <a href="daten18.php">Ansehen, exportieren oder löschen</a></div>' : '';
     } catch (Throwable $e) { error_log('adult94: Hinweis – ' . get_class($e)); return ''; }
 }

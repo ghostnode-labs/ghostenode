@@ -501,6 +501,12 @@ nx_db()->prepare("UPDATE nexus_accounts SET nsfw_on = 1, age_until = 1 WHERE vrc
 $run('UPDATE age_manual_acc SET valid_until = 1 WHERE user_id = ?', [$V]);
 $favs = setting('nsfw_favs_' . $V, ''); set_setting('nsfw_favs_' . $V, '["x"]');
 t($hint() === 'eigene-daten', 'Altersprüfung abgelaufen, eigene Daten vorhanden → Weg zu Export und Löschen');
+set_setting('nsfw_favs_' . $V, '["x"]');
+$run('DELETE FROM age_manual_acc WHERE user_id = ?', [$V]);
+nx_db()->prepare("UPDATE nexus_accounts SET age_status = 'neu bestätigen', age_until = 0, age_old = '' WHERE vrc_id = ?")->execute([$vv]);
+t($hint() === '', 'Altkonto „neu bestätigen“ ohne frühere Freigabe: kein Hinweis');
+nx_db()->prepare("UPDATE nexus_accounts SET age_old = '18+' WHERE vrc_id = ?")->execute([$vv]);
+t($hint() === 'eigene-daten', 'Altkonto mit früherer Freigabe: Weg bleibt');
 set_setting('nsfw_favs_' . $V, (string)$favs);
 t(a94_counts($O, '') !== [] && a94_me_hint(user_load($O)) === '', 'nie geprüftes Konto: kein Hinweis, auch wenn andere Einträge über es angelegt haben');
 $run('UPDATE age_manual_acc SET valid_until = ?, nsfw_on = 1 WHERE user_id = ?', [time() + 86400 * 30, $V]);
