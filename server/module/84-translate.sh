@@ -419,6 +419,7 @@ gtr_apply() {   # gtr_apply MODE SPRACHE… – Pakete, Modelle, Dienste; bei Fe
     # zuerst schreiben: scheitert das (volle Platte), laufen die bisherigen Dienste unberührt weiter
     gtr_env_set GN_LIBRETRANSLATE_URL "http://127.0.0.1:$GTR_PORT"
     gtr_env_set GN_LIBRETRANSLATE_KEY "$(cat "$GTR_CONF_DIR/apikey")"
+    gtr_env_set GN_LIBRETRANSLATE_LANGS "$*"   # die Webseite bietet nur diese Zielsprachen an (liest die Datei, fragt den Dienst nicht)
     mem=$(gtr_mem_mb "$@")
     oldunits=$(mktemp -d) || die "Kein temporärer Ordner."
     gtr_units_copy "$GTR_UNIT_DIR" "$oldunits"
@@ -436,6 +437,7 @@ gtr_apply() {   # gtr_apply MODE SPRACHE… – Pakete, Modelle, Dienste; bei Fe
         gtr_units_remove
         if [ -n "$oldvenv" ] && [ -n "$oldset" ] && [ -n "$oldconf" ]; then
             gtr_link "$oldvenv" "$GTR_DIR/venv"; gtr_link "$oldset" "$GTR_DATA/packages"; printf '%s\n' "$oldconf" > "$GTR_CONF"
+            gtr_env_set GN_LIBRETRANSLATE_LANGS "$(gtr_langs)"
             gtr_units_copy "$oldunits" "$GTR_UNIT_DIR"; rm -rf "${oldunits:?}"
             local grund=${GTR_WHY:-Dienst startet nicht}
             if gtr_start_units "$(gtr_mode)" && gtr_smoke; then die "GhostTranslate: der neue Stand übersetzt nicht brauchbar ($grund) – zurück auf den Stand davor, er übersetzt wieder (journalctl -u $GTR_UNIT-engine)."; fi
@@ -444,7 +446,7 @@ gtr_apply() {   # gtr_apply MODE SPRACHE… – Pakete, Modelle, Dienste; bei Fe
         # Ersteinrichtung: nichts zurücklassen, was nach „eingerichtet“ aussieht; die Webseite zeigt nicht auf einen Dienst, der nicht geht
         rm -rf "${oldunits:?}"; rm -f "${GTR_CONF:?}" "${GTR_DIR:?}/venv" "${GTR_DATA:?}/packages"
         systemctl daemon-reload 2>/dev/null || true
-        gtr_env_set GN_LIBRETRANSLATE_URL ''; gtr_env_set GN_LIBRETRANSLATE_KEY ''
+        gtr_env_set GN_LIBRETRANSLATE_URL ''; gtr_env_set GN_LIBRETRANSLATE_KEY ''; gtr_env_set GN_LIBRETRANSLATE_LANGS ''
         die "GhostTranslate übersetzt nicht brauchbar (${GTR_WHY:-Dienst startet nicht}) – journalctl -u $GTR_UNIT-engine; danach erneut: ghostnode translate install"
     fi
     rm -rf "${oldunits:?}"
@@ -602,7 +604,7 @@ gtr_remove() {   # Dienste, Programm, Modelle, Schlüssel und die Einträge der 
         read -r -p "  Eigenen Übersetzer samt Modellen entfernen? (ja): " ans; [ "$ans" = ja ] || die "Abgebrochen – nichts geändert."
     fi
     step "🌍 GhostTranslate entfernen"
-    gtr_env_set GN_LIBRETRANSLATE_URL ''; gtr_env_set GN_LIBRETRANSLATE_KEY ''   # zuerst: die Webseite fragt nicht mehr
+    gtr_env_set GN_LIBRETRANSLATE_URL ''; gtr_env_set GN_LIBRETRANSLATE_KEY ''; gtr_env_set GN_LIBRETRANSLATE_LANGS ''   # zuerst: die Webseite fragt nicht mehr
     gtr_stop_units
     gtr_units_remove; rm -f "${GTR_CONF:?}"
     systemctl daemon-reload 2>/dev/null || true

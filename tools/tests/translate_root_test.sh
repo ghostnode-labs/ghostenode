@@ -209,7 +209,7 @@ ARGS=()
 
 # ---- Rückweg: neuer Stand übersetzt nicht
 OLD_SET=$(readlink "$GTR_DATA/packages"); OLD_UNIT=$(cat "$E"); SMOKE=500; ARGS=(--ja); run gtr_lang_cmd add fr; t $(( $? != 0 )) "übersetzt nicht: Abbruch"
-[ "$(readlink "$GTR_DATA/packages")" = "$OLD_SET" ] && [ "$(gtr_langs)" = "de en" ] && has "$OUT" 'zurückgeholte alte Stand' && hasf "$GTR_ENV" 'GN_LIBRETRANSLATE_URL'; ok_ "… alter Satz und alte Sprachen gelten wieder"
+[ "$(readlink "$GTR_DATA/packages")" = "$OLD_SET" ] && [ "$(gtr_langs)" = "de en" ] && has "$OUT" 'zurückgeholte alte Stand' && hasf "$GTR_ENV" 'GN_LIBRETRANSLATE_URL' && hasf "$GTR_ENV" "GN_LIBRETRANSLATE_LANGS='de en'"; ok_ "… alter Satz und alte Sprachen gelten wieder"
 [ "$(cat "$E")" = "$OLD_UNIT" ] && has "$OUT" 'auch der zurückgeholte alte Stand nicht'; ok_ "… alte Units zurück, Ergebnis der erneuten Prüfung ehrlich gemeldet"
 SMOKE=200
 # nur der neue Stand ist kaputt → zurück, und das wird bestätigt

@@ -30,11 +30,6 @@ const GT_PARALLEL = 2;
 const GT_USAGE_TTL = 600;
 /** LibreTranslate auf dem eigenen Server: lange Texte brauchen auf kleinen Servern über eine halbe Minute (PHP-Grenze 120 s, nginx 120 s) */
 const GT_LIBRE_TIMEOUT = 100;
-/** Sprachliste des eigenen Servers so lange merken; ein Fehlschlag wird nur kurz gemerkt */
-const GT_LANGS_TTL = 600;
-const GT_LANGS_FAIL_TTL = 60;
-/** Wartezeit auf die Sprachliste beim Seitenaufbau (deckt einen Kaltstart) */
-const GT_LANGS_TIMEOUT = 8;
 const GT_TZ = 'Europe/Berlin';
 /** Zielsprachen mit Anrede-Stufen bei DeepL (für den Hinweis in der Oberfläche; gesendet wird immer prefer_*, also nie ein Fehler) */
 const GT_FORMAL = ['DE', 'FR', 'IT', 'ES', 'NL', 'PL', 'PT-BR', 'RU', 'JA'];
@@ -48,18 +43,19 @@ function gt_period(string $kind): string {
 
 /** → ['libre' => 'http://127.0.0.1:Port' | '', 'libre_key' => Schlüssel | '', 'deepl' => Schlüssel | ''] */
 function gt_env(): array {
-    $v = ['GN_LIBRETRANSLATE_URL' => '', 'GN_LIBRETRANSLATE_KEY' => '', 'GN_DEEPL_KEY' => ''];
+    $v = ['GN_LIBRETRANSLATE_URL' => '', 'GN_LIBRETRANSLATE_KEY' => '', 'GN_LIBRETRANSLATE_LANGS' => '', 'GN_DEEPL_KEY' => ''];
     if (isset($GLOBALS['__gt_env'])) $v = array_merge($v, $GLOBALS['__gt_env']);
     else {
         foreach ($v as $k => $_) $v[$k] = (string)($_SERVER[$k] ?? '') ?: (string)getenv($k);
         $f = (string)(getenv('GN_TRANSLATE_ENV') ?: GT_ENV_FILE);
         if (@is_file($f) && @is_readable($f)) foreach (preg_split('/\R/', (string)@file_get_contents($f)) as $line)   // Format NAME='wert' – gelesen, nie ausgeführt
-            if (preg_match("/^(GN_LIBRETRANSLATE_URL|GN_LIBRETRANSLATE_KEY|GN_DEEPL_KEY)='([^']*)'$/", $line, $m) && $v[$m[1]] === '') $v[$m[1]] = $m[2];
+            if (preg_match("/^(GN_LIBRETRANSLATE_URL|GN_LIBRETRANSLATE_KEY|GN_LIBRETRANSLATE_LANGS|GN_DEEPL_KEY)='([^']*)'$/", $line, $m) && $v[$m[1]] === '') $v[$m[1]] = $m[2];
     }
     $url = trim((string)$v['GN_LIBRETRANSLATE_URL']);
     $key = trim((string)$v['GN_DEEPL_KEY']);
     $lk = trim((string)$v['GN_LIBRETRANSLATE_KEY']);
     return ['libre' => preg_match('~^http://127\.0\.0\.1:([1-9][0-9]{1,4})/?$~D', $url, $m) && (int)$m[1] <= 65535 ? rtrim($url, '/') : '',
+            'libre_langs' => preg_match('/^[a-z]{2,3}(?: [a-z]{2,3}){0,60}$/D', $ll = trim((string)$v['GN_LIBRETRANSLATE_LANGS'])) ? explode(' ', $ll) : [],
             'libre_key' => preg_match('/^[\x21-\x7e]{8,200}$/D', $lk) ? $lk : '',
             'deepl' => preg_match('/^[\w:.\-]{20,120}$/D', $key) ? $key : ''];
 }
@@ -134,20 +130,13 @@ function gt_libre_code(string $code): string {
     return ['ZH' => 'zh-Hans', 'ZH-HANS' => 'zh-Hans', 'ZH-HANT' => 'zh-Hant', 'PT' => 'pt', 'PT-BR' => 'pt', 'PT-PT' => 'pt', 'EN-US' => 'en', 'EN-GB' => 'en'][$code] ?? strtolower($code);
 }
 
-/** Sprachen, die der eigene Server kann (GET /languages), kurz gemerkt → Liste der LibreTranslate-Kennungen oder null (unbekannt) */
+/**
+ * Sprachen des eigenen Servers → Liste der LibreTranslate-Kennungen oder null (unbekannt). „ghostnode translate“ schreibt sie in die
+ * translate.env (GN_LIBRETRANSLATE_LANGS='de en fr') – nie nachfragen: der Seitenaufbau würde sonst auf den schlafenden Dienst warten und ihn wecken.
+ */
 function gt_libre_langs(): ?array {
-    $base = gt_env()['libre'];
-    if ($base === '') return null;
-    $c = json_decode(setting('ghosttranslate_libre_langs', ''), true);
-    if (is_array($c) && ($c['base'] ?? '') === $base && is_int($c['until'] ?? null) && $c['until'] > gt_now()) return is_array($c['langs'] ?? null) ? $c['langs'] : null;
-    [$code, $raw] = tr_http($base . '/languages', ['Accept: application/json'], null,
-        [CURLOPT_TIMEOUT => GT_LANGS_TIMEOUT, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_PROTOCOLS => CURLPROTO_HTTP, CURLOPT_PROXY => '']);
-    $d = $code === 200 && $raw !== false ? json_decode($raw, true) : null;
-    $langs = [];
-    foreach (is_array($d) ? $d : [] as $l) if (is_array($l) && is_string($l['code'] ?? null) && preg_match('/^[A-Za-z-]{2,10}$/D', $l['code'])) $langs[] = $l['code'];
-    $langs = $langs ?: null;
-    set_setting('ghosttranslate_libre_langs', (string)json_encode(['base' => $base, 'until' => gt_now() + ($langs ? GT_LANGS_TTL : GT_LANGS_FAIL_TTL), 'langs' => $langs]));
-    return $langs;
+    $e = gt_env();
+    return $e['libre'] === '' || !$e['libre_langs'] ? null : array_map(fn($l) => $l === 'zh' ? 'zh-Hans' : $l, $e['libre_langs']);
 }
 /** Zielsprachen, die der eigene Server nicht kann → [Code => true]. Unbekannte Liste: nichts ausblenden. */
 function gt_libre_missing(): array {
@@ -161,13 +150,14 @@ function gt_libre_missing(): array {
 function gt_libre(string $base, string $key, string $text, string $target, string $source): array {
     $body = ['q' => $text, 'source' => $source === '' ? 'auto' : gt_libre_code($source), 'target' => gt_libre_code($target), 'format' => 'text'];
     if ($key !== '') $body['api_key'] = $key;
-    [$code, $raw, , $sent] = tr_http($base . '/translate', ['Content-Type: application/json', 'Accept: application/json'], (string)json_encode($body, JSON_UNESCAPED_UNICODE),
+    [$code, $raw, , $sent, $no] = tr_http($base . '/translate', ['Content-Type: application/json', 'Accept: application/json'], (string)json_encode($body, JSON_UNESCAPED_UNICODE),
         [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => GT_LIBRE_TIMEOUT, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_PROTOCOLS => CURLPROTO_HTTP, CURLOPT_PROXY => '']);
-    // gesendet, aber keine Antwort (Zeitgrenze): 408 nur als Kennzeichen für die Meldung – bleibt gebucht wie jeder Fehler nach dem Senden
-    if ($raw === false && $sent && $code === 0) throw new RuntimeException('LibreTranslate: keine Antwort', 408);
-    if ($raw === false) throw tr_fail('LibreTranslate nicht erreichbar', $code, $sent);
+    // echte Zeitgrenze (curl 28): 408 als Kennzeichen, bleibt gebucht – der Server rechnet weiter, das Kontingent ist hier die Lastbremse
+    if ($raw === false && $sent && $code === 0 && $no === CURLE_OPERATION_TIMEDOUT) throw new RuntimeException('LibreTranslate: Zeitgrenze', 408);
+    // Abbruch, Neustart, 5xx des eigenen Servers: kostet nichts und liegt nicht an der Person → zurückbuchen
+    if ($raw === false) throw $code === 200 ? new RuntimeException('LibreTranslate: Antwort zu groß oder unvollständig', $code) : new TrNotBilled('LibreTranslate nicht erreichbar', $code);
     $d = json_decode($raw, true);
-    if ($code !== 200 || !is_array($d) || !is_string($d['translatedText'] ?? null)) throw tr_fail('LibreTranslate: Fehler', $code, $sent);
+    if ($code !== 200 || !is_array($d) || !is_string($d['translatedText'] ?? null)) throw $code === 200 ? new RuntimeException('LibreTranslate: unbrauchbare Antwort', $code) : new TrNotBilled('LibreTranslate: Fehler', $code);
     $lang = is_array($d['detectedLanguage'] ?? null) ? ($d['detectedLanguage']['language'] ?? '') : '';
     return ['text' => $d['translatedText'], 'detected' => is_string($lang) ? strtoupper($lang) : ''];
 }
@@ -290,7 +280,7 @@ function gt_translate(?array $u, array $in): array {
     if ($provider === 'libre') $formality = '';   // LibreTranslate kennt keine Anrede
 
     ignore_user_abort(true);
-    if (random_int(1, 50) === 1) gt_purge();
+    if (random_int(1, 50) === 1) try { gt_purge(); } catch (Throwable $e) { error_log('ghosttranslate: Aufräumen (' . get_class($e) . ')'); }   // nur nebenbei – die Übersetzung hängt nicht daran
     $h = gt_cache_on() ? gt_cache_key($uid, $provider, $source, $target, $formality, $text) : '';
     if ($h !== '' && ($c = gt_cache_get($h))) return ['text' => (string)$c['text'], 'detected' => (string)$c['detected'], 'target' => $target, 'provider' => $provider, 'cached' => true];
 
@@ -319,7 +309,7 @@ function gt_error_text(string $provider, int $code): string {
     if ($code === 429) return 'Der Übersetzer bekommt gerade zu viele Anfragen – bitte kurz warten.';
     if ($code === 456) return $provider === 'own' ? 'Das Kontingent deines DeepL-Schlüssels ist aufgebraucht.' : 'Das DeepL-Kontingent von GhostNode ist aufgebraucht.';
     if ($code === 401 || $code === 403) return $provider === 'own' ? 'DeepL lehnt deinen Schlüssel ab.' : 'Der Übersetzer ist falsch eingerichtet – bitte sag dem Team Bescheid.';
-    if ($code === 408 && $provider === 'libre') return 'Der GhostNode-Server braucht zu lange für diesen Text. Bitte kürze oder teile ihn und versuch es noch einmal.';
+    if ($code === 408 && $provider === 'libre') return 'Der GhostNode-Server braucht zu lange für diesen Text. Bitte kürze oder teile ihn und versuch es noch einmal. Die Zeichen wurden gezählt.';
     if ($code === 400 && $provider === 'libre') return 'Diese Sprachkombination kann der GhostNode-Server nicht übersetzen.';
     return 'Die Übersetzung hat nicht geklappt. Bitte versuch es später noch einmal.';
 }

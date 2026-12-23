@@ -67,14 +67,14 @@ const TR_MAX_RESPONSE = 1048576;
 class TrNotBilled extends RuntimeException {}
 
 /**
- * Ein Abruf bei einem Übersetzer ($body null = GET) → [Status, Antwort|false, Fehlertext, gesendet?]. Antworten über 1 MB werden abgebrochen.
- * Test-Haken $GLOBALS['__tr_http'](url, headers, body) → [Status, Antwort|false, Fehlertext?, gesendet?]
+ * Ein Abruf bei einem Übersetzer ($body null = GET) → [Status, Antwort|false, Fehlertext, gesendet?, curl-Fehlernummer]. Antworten über 1 MB werden abgebrochen.
+ * Test-Haken $GLOBALS['__tr_http'](url, headers, body) → [Status, Antwort|false, Fehlertext?, gesendet?, curl-Fehlernummer?]
  */
 function tr_http(string $url, array $headers, ?string $body, array $curl): array {
     if (isset($GLOBALS['__tr_http'])) {
         $r = $GLOBALS['__tr_http']($url, $headers, (string)$body);
         $raw = is_string($r[1]) && strlen($r[1]) <= TR_MAX_RESPONSE ? $r[1] : false;
-        return [(int)$r[0], $raw, (string)($r[2] ?? ''), (bool)($r[3] ?? true)];
+        return [(int)$r[0], $raw, (string)($r[2] ?? ''), (bool)($r[3] ?? true), (int)($r[4] ?? 0)];
     }
     $buf = '';
     $ch = curl_init($url);
@@ -84,9 +84,9 @@ function tr_http(string $url, array $headers, ?string $body, array $curl): array
     $ok = curl_exec($ch) !== false;
     $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     $sent = $ok || (float)curl_getinfo($ch, CURLINFO_PRETRANSFER_TIME) > 0;
-    $err = curl_error($ch);
+    $err = curl_error($ch); $no = curl_errno($ch);
     curl_close($ch);
-    return [$code, $ok ? $buf : false, $err, $sent];
+    return [$code, $ok ? $buf : false, $err, $sent, $no];
 }
 /** Ausnahme zum Ergebnis eines Abrufs: TrNotBilled nur, wenn nie gesendet oder klar abgelehnt (4xx) */
 function tr_fail(string $msg, int $code, bool $sent): RuntimeException {

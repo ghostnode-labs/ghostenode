@@ -45,7 +45,7 @@ $provider = isset($providers[$field('provider')]) ? $field('provider') : (string
 $quota = $may ? gt_quota($uid, $provider) : null;
 $source = $field('source');
 $target = isset(TR_LANGS[$field('target')]) ? $field('target') : ($may ? tr_prefs($uid)['ui_target'] : 'DE');
-// Zielsprachen, die der eigene Server nicht kann: nur nachfragen, wenn er zur Auswahl steht
+// Zielsprachen, die der eigene Server nicht kann (aus der translate.env, ohne Abruf)
 $missing = isset($providers['libre']) && gt_enabled() ? gt_libre_missing() : [];
 if ($provider === 'libre' && isset($missing[$target])) $target = (string)array_key_first(array_diff_key(TR_LANGS, $missing));
 $formality = $field('formality');
