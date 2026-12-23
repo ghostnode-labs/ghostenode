@@ -919,7 +919,7 @@ dns_import() {   # ghostnode dns import D --datei=zone.txt | --web-datei=ID (aus
 }
 
 # ---- Übernahme der aktuell öffentlichen Einträge (z. B. netcup-DNS, kein AXFR möglich)
-DNS_TAKE_NAMES="@ www mail post smtp imap pop pop3 webmail autoconfig autodiscover mx ftp sftp cdn static img media files api app dev test staging beta status shop blog forum wiki docs hilfe help support kontakt login auth sso id account discord bot hr turn voice mumble ts ts3 teamspeak panel social mastodon mcp search privat cloud git code vpn db pma admin dashboard mc minecraft atm9 atm10 atm11 atm12 play game games server srv node ns1 ns2 dns mta-sts _mta-sts _dmarc _smtp._tls _imaps._tcp _imap._tcp _pop3s._tcp _pop3._tcp _submissions._tcp _submission._tcp _autodiscover._tcp _caldavs._tcp _carddavs._tcp _minecraft._tcp _ts3._udp"
+DNS_TAKE_NAMES="@ www mail post smtp imap pop pop3 webmail autoconfig autodiscover mx ftp sftp cdn static img media files api app dev test staging beta status shop blog forum wiki docs hilfe help support kontakt login auth sso id account discord bot hr turn voice mumble ts ts3 teamspeak panel social mastodon mcp privat cloud git code vpn search db pma admin dashboard mc minecraft atm9 atm10 atm11 atm12 play game games server srv node ns1 ns2 dns mta-sts _mta-sts _dmarc _smtp._tls _imaps._tcp _imap._tcp _pop3s._tcp _pop3._tcp _submissions._tcp _submission._tcp _autodiscover._tcp _caldavs._tcp _carddavs._tcp _minecraft._tcp _ts3._udp"
 DNS_TAKE_DKIM="default dkim mail google selector1 selector2 k1 s1 s2 key1 sig1 mxvault"
 DNS_TAKE_SUBSRV="_minecraft._tcp _ts3._udp"
 DNS_TAKE_TYPES="A AAAA CNAME MX TXT SRV CAA NS"
