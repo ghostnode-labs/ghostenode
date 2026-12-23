@@ -143,7 +143,7 @@ try {
     $r = req('/regeln18.php', $jb);
     t($r['code'] === 200 && str_contains($r['body'], 'Einverständnis zuerst') && preg_match('/class="r18-card sz-(m|xl)/', $r['body']) && str_contains($r['body'], 'nx-masonry'), 'Regeln für Verified 18+ im 4er-Raster');
     $r = req('/regeln18.php');
-    t($r['code'] === 302 || $r['code'] === 303 || str_contains($r['head'], 'Location: admin.php'), 'Regeln ohne Anmeldung → Anmeldung');
+    t($r['code'] === 403 && str_contains($r['body'], 'Ab hier 18+') && str_contains($r['body'], 'admin.php?next=regeln18.php') && !str_contains($r['body'], 'r18-card'), 'Regeln ohne Anmeldung → Seite „403 · 18+“ mit „Anmelden“, kein Inhalt');
     // Daten-Seite: Angaben zum getrennten 18+-Bilderdienst nur hinter dessen Tor
     require_once $root . '/inc/modules/oidc.php';
     $keepSperre = setting('darkroom_sperre', ''); $keepApp = setting('darkroom_oidc_client', '');

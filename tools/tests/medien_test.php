@@ -260,16 +260,20 @@ try {
       && req('/medien.php?img=' . rawurlencode('https://rule34.xxx/a.png') . '&s=' . nsfw_proxy_sig('https://rule34.xxx/a.png', true))['code'] === 403, 'Bild-Proxy: fremde Rechner, unsignierte Adressen und NSFW-Rechner abgelehnt');
     // nsfw.php leitet weiter
     $x = req('/nsfw.php');
-    t($x['code'] === 302 && preg_match('/^Location: medien\.php\r?$/mi', $x['head']), 'nsfw.php (Gast) → medien.php (SFW)');
+    t($x['code'] === 403 && str_contains($x['body'], 'Ab hier 18+') && !preg_match('/<img|<video|<script|e621|NSFW-/i', $x['body']), 'nsfw.php (Gast) → Seite „403 · 18+“ ohne Inhalt');
+    set_setting('discord_nsfw_off', '1'); $x = req('/nsfw.php'); $r = req('/medien.php?modus=nsfw'); set_setting('discord_nsfw_off', '');
+    t($x['code'] === 302 && preg_match('/^Location: medien\.php\r?$/mi', $x['head']) && $r['code'] === 200 && $clean($r['body']), 'Not-Aus: nsfw.php (Gast) → medien.php (SFW), ?modus=nsfw bleibt SFW, kein 18+-Wort');
     $x = req('/nsfw.php?img=' . rawurlencode($img) . '&s=abc');
     t($x['code'] === 307 && preg_match('/^Location: medien\.php\?img=/mi', $x['head']), 'nsfw.php?img=… → 307 nach medien.php (Signatur prüft dort)');
     // Angemeldete ohne Tore
     foreach ([[$jM, 'Mitglied'], [$jX, 'ohne Rechte'], [$jU, '18+-Recht ohne Verified']] as [$jar, $who]) {
         $r = req('/medien.php?modus=nsfw', $jar);
-        t($r['code'] === 200 && $clean($r['body']) && isset($data($r['body'])['sources']['e926']), $who . ': ?modus=nsfw bleibt SFW, kein 18+-Wort/-Element');
+        t($r['code'] === 403 && str_contains($r['body'], 'Ab hier 18+') && !preg_match('/<img|<video|e621|NSFW-/i', $r['body']), $who . ': ?modus=nsfw → Seite „403 · 18+“ ohne Inhalt');
+        $r = req('/medien.php', $jar);
+        t($r['code'] === 200 && $clean($r['body']) && isset($data($r['body'])['sources']['e926']), $who . ': Medien-Seite bleibt SFW, kein 18+-Wort/-Element');
         $x = req('/medien.php', $jar, ['act' => 'mode_set', 'mode' => 'nsfw', 'confirm' => 1]);
         t($x['code'] === 400 && !str_contains($x['body'], '18') && $modeOf($jar === $jM ? $M : ($jar === $jX ? $X : $U)) === 'sfw', $who . ': Wechsel zu NSFW abgelehnt (ohne Hinweis)');
-        t(req('/nsfw.php', $jar)['code'] === 302 && !preg_match('/modus=nsfw/', req('/nsfw.php', $jar)['head']), $who . ': nsfw.php → medien.php ohne NSFW');
+        t(req('/nsfw.php', $jar)['code'] === 403, $who . ': nsfw.php → Seite „403 · 18+“');
     }
     $r = req('/medien.php', $jM); $D = $data($r['body']);
     t($D['member'] === true && str_contains($r['body'], 'data-tab="favs"'), 'Mitglied (media.browse): Favoriten und gespeicherte Suchen');

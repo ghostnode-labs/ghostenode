@@ -33,7 +33,7 @@ function sv_hebel18_card(?array $me): string {
         . '.sv-hb18 .hb-desc{font-size:.75rem;color:var(--text-muted,#8696ab);font-weight:400}.sv-hb18 .hb-chk{display:flex;gap:8px;align-items:flex-start;min-height:44px;font-size:.875rem;margin-top:10px}'
         . '.sv-hb18 .hb-chk input{width:20px;height:20px;margin-top:2px;flex:none}.sv-hb18 .hb-red{color:#ff8a98}</style>'
         . '<div class="sv-k"><span>Aktuelle Stufe</span><b class="' . ($cur === HB18_TEAM ? 'sv-warn' : ($cur === HB18_WARN ? 'sv-bad' : 'sv-ok')) . '">' . e(hb18_label($cur)) . '</b></div>';
-    if ($panic) $h .= '<p class="hb-red small" role="status">' . gn_ui('stopp') . ' Not-Aus ist an – 18+ ist für alle (außer dir) aus, egal welche Stufe; auch die Warnseite (Stufe 3) erscheint dann nicht.</p>';
+    if ($panic) $h .= '<p class="hb-red small" role="status">' . gn_ui('stopp') . ' Not-Aus ist an – 18+ ist für alle (außer dir) aus, egal welche Stufe; auch die Seite „403 · 18+“ erscheint dann nicht.</p>';
     $h .= '<form method="POST">' . csrf_field() . zs_tab_fields() . '<input type="hidden" name="action" value="sv_hb18">'
         . '<fieldset><legend class="muted small" style="margin-bottom:6px">Wer darf 18+ bekommen?</legend><div class="hb-seg" role="radiogroup" aria-label="18+-Sperre">';
     foreach (HB18_STAGES as $n => [$ic, $name, $desc]) {
@@ -42,7 +42,7 @@ function sv_hebel18_card(?array $me): string {
     }
     $h .= '</div></fieldset>'
         . '<label class="hb-chk"><input type="checkbox" name="confirm3" value="1"><span>' . e(HB18_CONFIRM3) . ' <span class="muted small">(nur für „Offen mit Warnung“ nötig)</span></span></label>'
-        . '<p class="muted small">Not-Aus wirkt vor jeder Stufe. Ein-Klick-Privat, 18+-Auszeit und Safeword bleiben unverändert. Stufe 3 öffnet nie 18+-Inhalte für Unverifizierte (Jugendschutz) – '
+        . '<p class="muted small">Not-Aus wirkt vor jeder Stufe. Ein-Klick-Privat, 18+-Auszeit und Safeword bleiben unverändert. Gäste und Ungeprüfte sehen an direkten 18+-Adressen in Stufe 2 die Fehlerseite „403 · 18+“. Stufe 3 öffnet nie 18+-Inhalte für Unverifizierte (Jugendschutz) – '
         . 'sie zeigt nur an direkten 18+-Adressen eine Warnseite mit Registrierung und Altersprüfung. Umschalten dürfen nur Besitzerin und RootAdmin; jede Änderung steht im 18+-Protokoll.</p>'
         . '<button class="btn btn-sm btn-gold" style="min-height:44px">Stufe speichern</button></form></div>';
     return $h;

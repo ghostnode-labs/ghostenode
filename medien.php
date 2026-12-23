@@ -22,6 +22,7 @@ $method = (string)($_SERVER['REQUEST_METHOD'] ?? 'GET');
 
 // ---------------------------------------------------------------- Modus wechseln (Link/Formular ohne Skript)
 $askAge = false;
+if ($method === 'GET' && ($_GET['modus'] ?? '') === 'nsfw' && !isset($_GET['img']) && !isset($_GET['box']) && !$G['nsfw_ok']) { require_once __DIR__ . '/inc/modules/hebel18.php'; hb18_warn_exit($me, 'nsfw.php'); }   // Gäste und Ungeprüfte: Seite „403 · 18+“
 if ($method === 'GET' && isset($_GET['modus']) && !$guest && !isset($_GET['img'])) {
     $want = (string)$_GET['modus'];
     if ($want === 'sfw') medien_mode_set($uid, 'sfw');

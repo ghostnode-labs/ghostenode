@@ -80,6 +80,7 @@ if ($why !== '') {
             . e(strip_reason_text($why)) . '</p>' . strip_optin_form_html((int)$me['id'], 'strip') . '</div></div></body></html>';
         exit;
     }
+    require_once __DIR__ . '/inc/modules/hebel18.php'; hb18_warn_exit($me, 'strip.php');   // ohne Altersprüfung: Seite „403 · 18+“
     render_notice_page(403, '⛔', 'Kein Zugang', strip_reason_text($why));
     exit;
 }

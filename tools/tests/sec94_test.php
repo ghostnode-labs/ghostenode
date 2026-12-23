@@ -244,8 +244,9 @@ try {
     $jc = $login('cat');
     set_setting('media_mode_' . $U['cat'], 'nsfw');
     $r = req('/nsfw.php', $jc); $r2 = req('/medien.php?modus=nsfw', $jc);
-    t($r['code'] === 302 && !str_contains($r['head'], 'modus=nsfw') && $r2['code'] === 200 && !str_contains($r2['body'], 'nsData') && !str_contains($r2['body'], 'role="switch"') && !str_contains($r2['body'], 'ageForm'),
-      'Medien: mit Recht + Altersklick, aber ohne Verified 18+ → nur SFW (kein Schalter, keine Galerie)');
+    $r3 = req('/medien.php', $jc);
+    t($r['code'] === 403 && $r2['code'] === 403 && !str_contains($r2['body'], 'nsData') && $r3['code'] === 200 && !str_contains($r3['body'], 'nsData') && !str_contains($r3['body'], 'role="switch"') && !str_contains($r3['body'], 'ageForm'),
+      'Medien: mit Recht + Altersklick, aber ohne Verified 18+ → Seite „403 · 18+“, sonst nur SFW (kein Schalter, keine Galerie)');
     $jb = $login('bob'); $db->prepare('UPDATE users SET role_id = ? WHERE id = ?')->execute([$rid, $U['bob']]);
     set_setting('nsfw_age_' . $U['bob'], date('c')); set_setting('media_mode_' . $U['bob'], 'nsfw');
     $r = req('/nsfw.php', $jb); $r2 = req('/medien.php', $jb);

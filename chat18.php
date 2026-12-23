@@ -34,6 +34,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 $why = ch18_deny_reason($me, true);
 $opt = 0;
 try { $opt = ch18_optin_time((int)$me['id']); } catch (Throwable $e) { $why = $why ?: 'fehler'; }
+if ($why !== '' && $opt === 0 && $msg === '') { require_once __DIR__ . '/inc/modules/hebel18.php'; hb18_warn_exit($me, 'chat18.php'); }   // ohne Altersprüfung: Seite „403 · 18+“ (eigene Zustimmung zurücknehmen geht weiter)
 $rooms = []; $space = ''; $stat = [];
 if ($why === '') {
     try { $rooms = ch18_rooms(); $stat = ch18_status(); } catch (Throwable $e) { $rooms = []; }

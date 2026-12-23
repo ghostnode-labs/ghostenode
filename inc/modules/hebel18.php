@@ -13,6 +13,8 @@
  *                                       OG-Daten, Sitemap, site-dict.js, öffentlichen APIs oder Föderation. Gelockert wird NUR „niemand darf wissen,
  *                                       dass es die Adresse gibt“ für direkte 18+-Adressen – nichts anderes.
  *
+ * Fehlerseite „403 · 18+“ (Besitzerin 2026-12-23): auch in Stufe 2 bekommen Gäste und Ungeprüfte an direkten 18+-Adressen diese Seite (ohne Registrierung)
+ * statt der bloßen Weiterleitung. In Stufe 1 bleibt alles so, als gäbe es 18+ nicht.
  * Not-Aus (Panik) gilt vor JEDER Stufe (bei Not-Aus keine Warnseite, alles wie bisher zu). Ein-Klick-Privat, 18+-Auszeit, Safeword bleiben unverändert.
  * Wo die Stufe wirkt (die EINE Stelle je Weg, alle 18+-Flächen hängen dahinter):
  *   v18_allowed()        inc/modules/age18acc.php   → botsso_verified18 → Webseite, Ghost18, Darkroom/GhostStrip, Medien-NSFW, Regeln, 18++, Telegram, Bot-Tor,
@@ -20,7 +22,8 @@
  *   nx_nsfw_allowed()    inc/modules/nexusacct.php  → App-Endpunkte (nexusacct, Toy-Relay, Nexus Web, Clubs, Partner-Abfragen)
  *   g18_gate_base()      inc/modules/ghost18.php    → Ghost18 (eigener Grund „team“)
  *   nsfw_visible()       inc/core/auth.php          → NSFW-Links in Link-Hubs/Suche (immer v18_allowed; Stufe 1 damit nur Team)
- * Warnseite (Stufe 3): g18.php, regeln18.php, nsfw.php (Gäste + Ungeprüfte), daten18.php, strip.php, chat18.php (nur Gäste).
+ * Seite „403 · 18+“ (Stufe 2 und 3): g18.php, regeln18.php, nsfw.php, medien.php?modus=nsfw, strip.php, chat18.php (Gäste + Ungeprüfte), daten18.php (nur Gäste).
+ * Bilder, JSON-Aktionen, APIs und unbekannte Quellen antworten weiter neutral – dort nie ein 18+-Hinweis.
  * Umschalten: nur Besitzerin und RootAdmin (serverseitig, eigene 2FA-Anmeldung, eigenes Verified 18+), Protokoll mit alt → neu; Stufe 3 nur mit
  * Bestätigungshaken; danach ist die Aufgabe „roles“ (Rolle „Verified 18+“) sofort fällig. Gespeichert in der
  * Einstellung „adult_stage“ (additiv, SQLite + MySQL, fehlend = 2). Karte: inc/admin/hebel18_card.php.
@@ -34,7 +37,7 @@ const HB18_CONFIRM3 = 'Verstanden: Gäste sehen nur eine Warnseite, keine 18+-In
 /** Anzeige: Stufe => [Symbol, Name, Erklärung] */
 const HB18_STAGES = [
     1 => ['🔒', 'Nur noch Team', '18+ nur für Team (Besitzerin, RootAdmin, Konten mit Zentrale-/Moderations-Recht) – und nur mit bestandenem 18+-Tor. Alle anderen bekommen kein 18+ (auch nicht mit Verified 18+).'],
-    2 => ['🔞', '18+ verifiziert', 'Standard: 18+ für alle, die das 18+-Tor bestehen (Verified 18+, NSFW an, kein Not-Aus).'],
+    2 => ['🔞', '18+ verifiziert', 'Standard: 18+ für alle, die das 18+-Tor bestehen (Verified 18+, NSFW an, kein Not-Aus). Andere sehen an 18+-Adressen die Fehlerseite „403 · 18+“.'],
     3 => ['🚪', 'Offen mit Warnung', 'Gäste sehen an 18+-Adressen eine Warnseite mit Registrierung + Altersprüfung – keine Inhalte (Jugendschutz).'],
 ];
 /** Rechte, die ein Konto zum „Team“ machen (zusätzlich: jedes Recht, das auf „.moderate“ endet, Besitzerin und RootAdmin) */
@@ -96,12 +99,12 @@ function hb18_nexus_ok(array $a): bool {
     } catch (Throwable $e) { return false; }
 }
 
-// ---------------------------------------------------------------- Stufe 3: Warnseite
+// ---------------------------------------------------------------- Stufe 2 und 3: Seite „403 · 18+“
 
-/** Trifft Stufe 3 diese Anfrage? Stufe 3, KEIN Not-Aus, und die Person ist nicht (gültig) Verified 18+ – Gäste oder Angemeldete ohne Altersprüfung */
+/** Bekommt diese Anfrage die Seite „403 · 18+“? Stufe 2 oder 3, KEIN Not-Aus, und die Person ist nicht (gültig) Verified 18+ – Gäste oder Angemeldete ohne Altersprüfung */
 function hb18_warn_applies(?array $me): bool {
     try {
-        if (hb18_stage() !== HB18_WARN) return false;
+        if (!in_array(hb18_stage(), [HB18_VERIFIED, HB18_WARN], true)) return false;
         if (function_exists('nx_panic_on') ? nx_panic_on() : setting('discord_nsfw_off', '') === '1') return false;   // Not-Aus gewinnt immer
         if (!$me || empty($me['id'])) return true;
         if (!empty($me['preview'])) return false;
@@ -116,33 +119,38 @@ function hb18_next(string $script): string {
 }
 /**
  * Warn-/Einstiegsseite (HTML). KEIN 18+-Inhalt, kein Titel/Bild/Vorschau – nur der feste Hinweis und die Wege zur Altersprüfung.
- * Gast: Konto anlegen + Alter prüfen, Anmelden, Zurück. Angemeldet ohne Altersprüfung: Alter prüfen (Mein Bereich), Zurück.
+ * Gast: Anmelden, Zurück – in Stufe 3 zusätzlich Konto anlegen + Alter prüfen. Angemeldet ohne Altersprüfung: Alter prüfen (Mein Bereich), Zurück.
  */
 function hb18_warn_html(?array $me, string $script): string {
     $next = hb18_next($script);
     $guest = !$me || empty($me['id']);
+    $open = hb18_stage() === HB18_WARN;
     $btn = static fn(string $href, string $label, string $cls = '') => '<a class="btn ' . $cls . '" href="' . e($href) . '">' . e($label) . '</a>';
     $acts = $guest
-        ? $btn('admin.php?signup=1&next=me.php', 'Konto anlegen + Alter prüfen', 'btn-danger') . $btn('admin.php?next=' . rawurlencode($next), 'Anmelden', 'btn-gold')
+        ? ($open ? $btn('admin.php?signup=1&next=me.php', 'Konto anlegen + Alter prüfen', 'btn-danger') : '') . $btn('admin.php?next=' . rawurlencode($next), 'Anmelden', 'btn-gold')
         : $btn('me.php#age', 'Alter prüfen', 'btn-danger');
     $acts .= $btn('index.php', 'Zurück');
     return '<!DOCTYPE html><html lang="de" data-no-sitenav><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
-        . '<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="same-origin"><title>Altersprüfung nötig · GhostNode</title>'
+        . '<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="same-origin"><title>403 – ab 18 · GhostNode</title>'
         . (function_exists('emoji_favicon') ? emoji_favicon('sicherheit') : '')
         . '<link rel="stylesheet" href="assets/css/tokens.css"><link rel="stylesheet" href="assets/css/components.css"><link rel="stylesheet" href="assets/css/hud.css"><link rel="stylesheet" href="assets/css/hig.css">'
         . '<style>body.hb18{display:block;padding:0;margin:0;min-height:100vh}.hb18-wrap{box-sizing:border-box;width:100%;min-height:100vh;display:grid;place-items:center;padding:20px clamp(16px,4vw,64px)}'
         . '.hb18-card{box-sizing:border-box;width:100%;max-width:640px;border:1px solid #ff5d73;border-radius:12px;background:var(--panel-bg,#0e1620);padding:24px clamp(16px,4vw,32px)}'
+        . '.hb18-card{text-align:center}.hb18-code{display:flex;align-items:center;justify-content:center;gap:clamp(14px,4vw,28px);margin:0 0 18px;font-weight:800;line-height:1}'
+        . '.hb18-num{font-size:clamp(4rem,18vw,7rem);letter-spacing:.04em;color:var(--text-main,#e2e8f0)}.hb18-age{box-sizing:border-box;width:clamp(76px,20vw,116px);aspect-ratio:1;display:grid;place-items:center;border:clamp(6px,1.6vw,9px) solid #ff5d73;border-radius:50%;font-size:clamp(1.5rem,6vw,2.4rem);color:var(--text-main,#e2e8f0)}'
         . '.hb18-card h1{margin:0 0 10px;font-size:1.5rem;line-height:1.3;overflow-wrap:anywhere}.hb18-card p{margin:0 0 10px;line-height:1.6;overflow-wrap:anywhere}'
-        . '.hb18-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.hb18-row .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;text-decoration:none}'
+        . '.hb18-row{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:20px}.hb18-row .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;text-decoration:none}'
         . '.hb18-muted{color:var(--text-muted,#8696ab);font-size:.8125rem}</style></head>'
         . '<body class="hb18"><main class="hb18-wrap" id="main"><section class="hb18-card" role="alert" aria-labelledby="hb18t">'
+        . '<div class="hb18-code" aria-hidden="true"><span class="hb18-num">403</span><span class="hb18-age">18+</span></div>'
         . '<h1 id="hb18t">Ab hier 18+ – Zugang nur nach Altersprüfung</h1>'
         . '<p>Dieser Bereich ist nur für volljährige Personen mit bestandener Altersprüfung. Ohne Prüfung gibt es hier nichts zu sehen.</p>'
-        . ($guest ? '<p class="hb18-muted">Du brauchst ein GhostNode-Konto. Danach prüfst du dein Alter (über VRChat oder per Ausweis mit Video-Prüfung).</p>'
+        . ($guest ? '<p class="hb18-muted">' . ($open ? 'Du brauchst ein GhostNode-Konto. Danach prüfst du dein Alter (über VRChat oder per Ausweis mit Video-Prüfung).' : 'Du hast ein Konto mit bestandener Altersprüfung? Dann melde dich an.') . '</p>'
             : '<p class="hb18-muted">Dein Konto hat noch keine bestandene Altersprüfung. Du kannst sie unter „Mein Bereich“ starten.</p>')
+        . '<p class="hb18-muted" lang="en">Adults only (18+) – age verification required.</p>'
         . '<div class="hb18-row">' . $acts . '</div></section></main></body></html>';
 }
-/** Auf einer 18+-Adresse: trifft Stufe 3 zu → Warnseite (403, noindex, no-store) und Ende. Sonst nichts (die Seite verhält sich wie bisher). */
+/** Auf einer 18+-Adresse: Gast oder ungeprüft → Seite „403 · 18+“ (403, noindex, no-store) und Ende. Sonst nichts (die Seite verhält sich wie bisher). */
 function hb18_warn_exit(?array $me, string $script): void {
     if (!hb18_warn_applies($me)) return;
     if (PHP_SAPI !== 'cli' && !headers_sent()) {

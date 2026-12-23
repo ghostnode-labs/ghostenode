@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * g18.php ohne das Recht: immer „nicht gefunden“ (404) ohne Hinweis – unabhängig davon, welche Sperre gerade sonst greift
+ * g18.php ohne das Recht: „nicht gefunden“ (404) ohne Hinweis; ungeprüfte Konten sehen ohne weitere Sperre die Seite „403 · 18+“ – unabhängig davon, welche Sperre gerade sonst greift
  * (Not-Aus, Wartung, „Nur Team“). Mit dem Recht bleibt der Not-Aus genauso wirksam wie vorher. Echte Aufrufe, ohne Netz.
  *   php tools/tests/g18_404_test.php   (SQLite in einem Wegwerf-Ordner)
  */
@@ -53,7 +53,9 @@ foreach (['ohne Sperre' => [], 'Not-Aus' => ['discord_nsfw_off' => '1'], '„Nur
     [$code, $html] = $get('g18.php', $jarO);
     $leise = !preg_match('/18\+|🔞|g18-|Not-Aus|Verified/u', strip_tags($html));
     // Wartung sperrt die ganze Webseite schon vorher (eigene Seite) – dann zählt nur, dass nichts verraten wird
-    t(($code === 404 || ($was === 'Wartung' && $code === 503)) && $leise, "ohne Recht, $was: $code ohne Hinweis");
+    // ohne Altersprüfung und ohne weitere Sperre: feste Seite „403 · 18+“ (Besitzerin 2026-12-23) – ohne Namen, Inhalt oder Grund
+    if ($was === 'ohne Sperre') t($code === 403 && str_contains($html, 'Ab hier 18+') && !preg_match('/Ghost18|g18-|Not-Aus|Team|Recht/u', strip_tags($html)), 'ungeprüft, ohne Sperre: nur die Seite „403 · 18+“');
+    else t(($code === 404 || ($was === 'Wartung' && $code === 503)) && $leise, "ohne Recht, $was: $code ohne Hinweis");
     [$code, $html] = $get('g18.php', $jarM);
     t($code !== 404, "mit Recht, $was: nicht versteckt ($code)");
     if ($was === '„Nur Team“') t($code === 403 && (str_contains($html, g18_reason_text('team')) || str_contains($html, e(g18_reason_text('team')))), 'mit Recht: „Nur Team“ sagt es wie bisher');

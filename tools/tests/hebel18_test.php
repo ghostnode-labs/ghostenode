@@ -75,7 +75,8 @@ $roleV = role_by_slug('verified18');
 t(hb18_stage() === 2 && hb18_label() === '🔞 18+ verifiziert', 'Einstellung fehlt → Stufe 2 (Standard)');
 t($allowed($M) && $allowed($T) && $allowed($G) && $allowed($O) && !$allowed($U), 'Stufe 2: wie bisher – Verified 18+ genügt (Mitglied, Team, Besitzerin); ohne Alter nicht');
 set_setting(HB18_KEY, 'quatsch'); t(hb18_stage() === 2, 'unbekannter Wert → Stufe 2'); set_setting(HB18_KEY, '');
-t(!hb18_warn_applies(null) && !hb18_warn_applies($ux($U)), 'Stufe 2: keine Warnseite');
+t(hb18_warn_applies(null) && hb18_warn_applies($ux($U)) && !hb18_warn_applies($ux($M)), 'Stufe 2: Seite „403 · 18+“ für Gäste und Ungeprüfte, nie für Geprüfte');
+t(!str_contains(hb18_warn_html(null, 'g18.php'), 'signup=1') && str_contains(hb18_warn_html(null, 'g18.php'), 'admin.php?next=g18.php'), 'Stufe 2: Gast bekommt „Anmelden“, keine Registrierung');
 
 // ---------- Team-Erkennung ----------
 t(hb18_team_uid($O) && hb18_team_uid($S) && hb18_team_uid($T) && hb18_team_uid($T2) && hb18_team_uid($A2) && !hb18_team_uid($M) && !hb18_team_uid($G) && !hb18_team_uid(0) && !hb18_team_uid(99999999),
@@ -213,7 +214,7 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . ' $c = json_decode(file_get_contents(' . var_export($cfg, true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); $_SESSION["auth"]["factors"] = ["password"]; echo "ok"; exit; }'
-    . ' $f = ltrim($u, "/"); if (!in_array($f, ["g18.php", "regeln18.php", "daten18.php", "nsfw.php", "strip.php", "chat18.php", "index.php"], true)) { http_response_code(404); exit; }'
+    . ' $f = ltrim($u, "/"); if (!in_array($f, ["g18.php", "regeln18.php", "daten18.php", "nsfw.php", "strip.php", "chat18.php", "medien.php", "index.php"], true)) { http_response_code(404); exit; }'
     . ' $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '2'] + getenv());
@@ -231,13 +232,18 @@ try {
     $jg = $tmp . '/jar_g'; $jm = $tmp . '/jar_m'; $ju = $tmp . '/jar_u'; $jt = $tmp . '/jar_t';
     foreach ([[$jm, $M], [$ju, $U], [$jt, $T]] as [$j, $id]) { @unlink($j); $req('/__testlogin/' . $id, $j); }
     @unlink($jg);
-    $pages = ['/g18.php', '/g18.php?s=toys', '/regeln18.php', '/daten18.php', '/nsfw.php', '/strip.php', '/strip.php?p=0123456789abcdef01234567', '/chat18.php'];
+    $pages = ['/g18.php', '/g18.php?s=toys', '/regeln18.php', '/daten18.php', '/nsfw.php', '/strip.php', '/strip.php?p=0123456789abcdef01234567', '/chat18.php', '/medien.php?modus=nsfw'];
     set_setting(HB18_KEY, '2'); set_setting('discord_nsfw_off', '');
-    $ok2 = true; foreach ($pages as $pg) { $r = $req($pg, $jg); if ($isWarn($r) || $r['code'] === 200) $ok2 = false; }
-    t($ok2, 'HTTP Stufe 2: Gast sieht an keiner 18+-Adresse eine Warnseite oder Inhalt (wie bisher Weiterleitung/Hinweis)');
-    $r = $req('/g18.php', $jg); t($r['code'] === 302 && str_contains($r['head'], 'admin.php?next=g18.php'), 'HTTP Stufe 2: Gast auf g18.php → Anmeldung (unverändert)');
+    $ok2 = true; foreach ($pages as $pg) { $r = $req($pg, $jg); if (!$isWarn($r) || str_contains($r['body'], 'signup=1') || preg_match('/toys|Spielzeug|Tresor|Kink|Darkroom|GhostStrip|NSFW|<script|<img|<video/i', str_replace('next=nsfw.php', '', $r['body']))) { $ok2 = false; echo "   Gast $pg → " . $r['code'] . "\n"; } }
+    t($ok2, 'HTTP Stufe 2: Gast sieht an jeder 18+-Adresse die Seite „403 · 18+“ ohne Inhalt, Dienstnamen oder Registrierung');
+    $ok2 = true; foreach (['/g18.php', '/regeln18.php', '/nsfw.php', '/strip.php', '/chat18.php', '/medien.php?modus=nsfw'] as $pg) { $r = $req($pg, $ju); if (!$isWarn($r) || !str_contains($r['body'], 'me.php#age')) { $ok2 = false; echo "   ungeprüft $pg → " . $r['code'] . "\n"; } }
+    t($ok2, 'HTTP Stufe 2: angemeldet ohne Altersprüfung → Seite „403 · 18+“ mit „Alter prüfen“');
+    $r = $req('/medien.php', $jg); t($r['code'] === 200 && !$isWarn($r), 'HTTP Stufe 2: normale Medien-Seite für Gäste unverändert');
+    $r = $req('/medien.php?box=abc', $jg); t(!$isWarn($r) && !str_contains($r['body'], 'Ab hier 18+'), 'HTTP Stufe 2: Datei-Abruf ohne Recht bleibt ohne 18+-Hinweis');
+    $r = $req('/medien.php?modus=nsfw', $jm); t(!$isWarn($r), 'HTTP Stufe 2: geprüft → nie die Seite „403 · 18+“');
+    $r = $req('/g18.php', $jg); t(str_contains($r['body'], 'admin.php?next=g18.php'), 'HTTP Stufe 2: von dort zur Anmeldung und zurück');
     $r = $req('/regeln18.php', $jm); t($r['code'] === 200 && !$isWarn($r), 'HTTP Stufe 2: verifiziertes Mitglied → Regeln 18+ (unverändert)');
-    $r = $req('/regeln18.php', $ju); t($r['code'] === 403 && !$isWarn($r), 'HTTP Stufe 2: Unverifizierte → bisheriger Hinweis, keine Warnseite');
+    $r = $req('/regeln18.php', $ju); t($isWarn($r), 'HTTP Stufe 2: Regeln 18+ für Ungeprüfte → Seite „403 · 18+“');
 
     set_setting(HB18_KEY, '3');
     $all = true; foreach ($pages as $pg) { $r = $req($pg, $jg); if (!$isWarn($r)) { $all = false; echo "   Gast $pg → " . $r['code'] . "\n"; } }
