@@ -592,10 +592,10 @@ function webauthn_store(int $uid, array $reg, string $name): int {
     if (webauthn_find($reg['credId'])) throw new PkError('Dieser Schlüssel ist schon eingetragen.');
     [$cls, $amb] = webauthn_classify((bool)$reg['be'], $reg['transports']);
     $name = webauthn_clean_name($name, $cls === 'passkey' ? 'Passkey' : 'Sicherheitsschlüssel');
-    site_db()->prepare("INSERT INTO webauthn_credentials (user_id, cred_hash, cred_id, public_key, alg, sign_count, transports, aaguid, name, backup_eligible, backup_state, uv_init, cls, cls_amb, created)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    site_db()->prepare("INSERT INTO webauthn_credentials (user_id, cred_hash, cred_id, public_key, alg, sign_count, transports, aaguid, name, backup_eligible, backup_state, uv_init, cls, cls_amb, created, ripe_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
              ->execute([$uid, hash('sha256', $reg['credId']), pk_b64u($reg['credId']), $reg['pem'], $reg['alg'], $reg['signCount'], implode(',', $reg['transports']),
-                        $reg['aaguid'], $name, $reg['be'] ? 1 : 0, $reg['bs'] ? 1 : 0, $reg['uv'] ? 1 : 0, $cls, $amb, date('Y-m-d H:i:s')]);
+                        $reg['aaguid'], $name, $reg['be'] ? 1 : 0, $reg['bs'] ? 1 : 0, $reg['uv'] ? 1 : 0, $cls, $amb, date('Y-m-d H:i:s'), ks_now() + KS_RIPE]);   // erst nach 24 h als Bestätigung
     return (int)site_db()->lastInsertId();
 }
 function webauthn_rename(int $uid, int $id, string $name): bool {
@@ -614,20 +614,23 @@ function webauthn_delete(array $u, int $id): array {
     if (!$row) throw new InvalidArgumentException('Diesen Schlüssel gibt es nicht (mehr).');
     if ($b = webauthn_factor_remove_block($u, webauthn_kind($row), $id)) throw new InvalidArgumentException($b);
     site_db()->prepare('DELETE FROM webauthn_credentials WHERE id = ? AND user_id = ?')->execute([$id, (int)$u['id']]);
+    require_once __DIR__ . '/security.php';
+    recovery_prune((int)$u['id']);
     return $row;
 }
 function webauthn_delete_all(int $uid): int {
-    try { $st = site_db()->prepare('DELETE FROM webauthn_credentials WHERE user_id = ?'); $st->execute([$uid]); return $st->rowCount(); }
+    try { $st = site_db()->prepare('DELETE FROM webauthn_credentials WHERE user_id = ?'); $st->execute([$uid]); $n = $st->rowCount(); require_once __DIR__ . '/security.php'; recovery_prune($uid); return $n; }
     catch (Throwable $e) { return 0; }
 }
 
 // ---------- erneute Bestätigung (Löschen, Hinzufügen, Server-Bereich) ----------
 
 /** Frische Passkey-Bestätigung merken (je Klasse, PK_STEPUP_TTL) – mehrere Klassen nacheinander für 3FA/4FA */
-function webauthn_proof_add(int $uid, string $cls): void {
+function webauthn_proof_add(int $uid, string $cls, bool $ripe = true): void {
     $s = $_SESSION['pk_proof'] ?? null;
     if (!is_array($s) || (int)($s['uid'] ?? 0) !== $uid) $s = ['uid' => $uid, 'f' => []];
     $s['f'][$cls === 'key' ? 'key' : 'passkey'] = time() + PK_STEPUP_TTL;
+    if ($ripe) $s['r'] = time() + PK_STEPUP_TTL;   // mindestens ein reifer Schlüssel bestätigt
     $_SESSION['pk_proof'] = $s;
 }
 /** gültige bestätigte Klassen (ohne zu verbrauchen) */
@@ -643,28 +646,40 @@ function webauthn_proof_take(int $uid): array {
     return $c;
 }
 /** Frische Passkey-Bestätigung (irgendeine Klasse) verbrauchen – einmalig */
-function webauthn_stepup_take(int $uid): bool { return webauthn_proof_take($uid) !== []; }
+/** liegt eine gültige Bestätigung mit einem reifen Schlüssel vor? (ohne zu verbrauchen) */
+function webauthn_proof_ripe(int $uid): bool {
+    return webauthn_proof_classes($uid) !== [] && (int)($_SESSION['pk_proof']['r'] ?? 0) >= time();
+}
+function webauthn_stepup_take(int $uid, bool $mature = false): bool {
+    $ripe = webauthn_proof_ripe($uid);
+    return webauthn_proof_take($uid) !== [] && (!$mature || $ripe);
+}
 
 /**
  * Bestätigung für eine heikle Änderung am eigenen Konto: Passwort ODER 2FA-Code (TOTP) ODER frische Passkey-Bestätigung.
  * Konten ganz ohne Passwort und ohne zweiten Faktor (z. B. frisch über Discord) → die Sitzung reicht (wie beim ersten Passwort).
  */
-function webauthn_reauth_ok(array $u, string $confirm, bool $passkey): bool {
+function webauthn_reauth_ok(array $u, string $confirm, bool $passkey, bool $mature = false): bool {
     $full = user_load((int)$u['id']);
     if (!$full) return false;
+    // $mature (andere Faktoren entfernen, Codes, E-Mail, Passwort, Trennen): neue Faktoren zählen erst nach der Reifezeit – außer es gibt keinen
+    // anderen reifen Nachweis (Ersteinrichtung)
+    $mature = $mature && ks_has_mature($full);
+    $ripe = fn(string $col): bool => !$mature || ks_ripe($full[$col] ?? 0);
     // 🔐 Review 2026-12-13: 2FA-Hebel Stufe „passkey“ mit eingetragenem Passkey – nur eine frische Passkey-Bestätigung MIT Prüfung am Gerät
     // (uvstep) zählt. Sonst könnte, wer Passwort + Code hat, einen eigenen Passkey eintragen (webauthn.php?a=reg_options) und damit das
     // Passkey-Tor der Zentrale öffnen.
     if (function_exists('twofa_level') && twofa_level($full) === 'passkey' && webauthn_count((int)$full['id']) > 0)
-        return $passkey && twofa_pk_fresh($full, PK_STEPUP_TTL) && webauthn_stepup_take((int)$full['id']);
-    if ($passkey && webauthn_stepup_take((int)$full['id'])) return true;
+        return $passkey && twofa_pk_fresh($full, PK_STEPUP_TTL) && webauthn_stepup_take((int)$full['id'], $mature);
+    if ($passkey && webauthn_stepup_take((int)$full['id'], $mature)) return true;
     $confirm = (string)$confirm;
     // 🔐 Anmeldung ohne zweiten Faktor (Schalter der Besitzerin): am eigenen 2FA (Schlüssel hinzufügen/entfernen …) reicht das Passwort NICHT –
     // sonst könnte, wer nur das Passwort kennt, einen eigenen Passkey eintragen und damit den festen Boden öffnen. Nur Code oder Passkey.
     $pwOk = !function_exists('twofa_session_unproved') || !twofa_session_unproved($full);
-    if ($pwOk && $confirm !== '' && (string)$full['password_hash'] !== '' && (int)($full['pw_set'] ?? 1) !== 0 && password_verify($confirm, (string)$full['password_hash'])) return true;
-    if (preg_match('/^\d{3}\s?\d{3}$/', trim($confirm)) && (string)$full['totp_secret'] !== '' && totp_check_login($full, $confirm) === 'totp') return true;
-    if ((int)($full['pw_set'] ?? 1) === 0 && !user_has_2fa($full)) return true;
+    if ($pwOk && $ripe('pw_ripe') && $confirm !== '' && (string)$full['password_hash'] !== '' && (int)($full['pw_set'] ?? 1) !== 0 && password_verify($confirm, (string)$full['password_hash'])) return true;
+    if (preg_match('/^\d{3}\s?\d{3}$/', trim($confirm)) && (string)$full['totp_secret'] !== '' && $ripe('totp_ripe') && totp_check_login($full, $confirm) === 'totp') return true;
+    // Konto ohne Passwort und ohne zweiten Faktor (nur Discord/Telegram): nur mit frischer externer Anmeldung (höchstens 10 Minuten)
+    if ((int)($full['pw_set'] ?? 1) === 0 && !user_has_2fa($full)) return twofa_external_fresh($full);
     return false;
 }
 
@@ -731,7 +746,9 @@ function webauthn_login_options(string $mode, int $uid = 0, array $classes = [],
         $list = webauthn_list($uid);
         if ($classes) $list = array_values(array_filter($list, fn($r) => in_array(webauthn_kind($r), $classes, true)));
         if (!$list) throw new PkError($classes === ['key'] ? 'Für dieses Konto ist kein Sicherheitsschlüssel eingerichtet.' : 'Für dieses Konto ist kein passender Passkey eingerichtet.');
-        $o['userVerification'] = $mode === 'uvstep' ? 'required' : 'discouraged';   // uvstep: 2FA-Hebel „passkey“ (PIN/Biometrie Pflicht)
+        // uvstep: 2FA-Hebel „passkey“ (PIN/Biometrie Pflicht); zweiter Schritt auf dieser Stufe bittet darum (dann gilt er auch für die Zentrale)
+        $o['userVerification'] = $mode === 'uvstep' ? 'required'
+            : ($mode === 'second' && function_exists('twofa_level') && ($lu = user_load($uid)) && twofa_level($lu) === 'passkey' ? 'preferred' : 'discouraged');
         $o['allowCredentials'] = array_map('webauthn_cred_desc', $list);
     }
     return $o;
@@ -742,9 +759,10 @@ function webauthn_login_options(string $mode, int $uid = 0, array $classes = [],
  * Zählt Fehlversuche (je IP + je Konto) und schreibt das Sicherheitsprotokoll. Startet KEINE Sitzung (macht der Aufrufer).
  */
 function webauthn_login_finish(string $mode, array $resp, int $uid = 0): array {
-    $fail = function (string $why, ?array $u = null) {
-        auth_register_fail();
-        if ($u) auth_account_fail((string)$u['username'], $u);
+    $fail = function (string $why, ?array $u = null) use ($mode) {
+        auth_pk_fail();   // eigene Bremse – Passkey-Fehler zählen nicht in die Passwort-Sperre der IP
+        if ($u && $mode === 'passwordless') auth_account_fail((string)$u['username'], $u);
+        elseif ($u) auth_2fa_fail((int)$u['id']);   // zweite Stufe: eigener Zähler
         audit('Passkey-Anmeldung fehlgeschlagen', $why, 'security', $u ? ['id' => $u['id'], 'username' => $u['username']] : ['id' => null, 'username' => '']);
     };
     $ch = webauthn_challenge_take($mode);
@@ -756,7 +774,6 @@ function webauthn_login_finish(string $mode, array $resp, int $uid = 0): array {
     if (!$row) { $fail('Unbekannter Schlüssel', $u); throw new PkError('Dieser Schlüssel ist hier nicht eingetragen.'); }
     if ($uid && (int)$row['user_id'] !== $uid) { $fail('Schlüssel eines anderen Kontos', user_load($uid)); throw new PkError('Dieser Schlüssel gehört nicht zu diesem Konto.'); }
     if (!$u || !$u['active'] || user_expired($u)) { $fail('Konto gesperrt/abgelaufen', $u); throw new PkError('Dieses Konto ist gesperrt oder abgelaufen.'); }
-    if (auth_account_wait((string)$u['username']) > 0) { auth_register_fail(); throw new PkError('Zu viele Fehlversuche – bitte warten.'); }
     if ($rp['id'] !== ($ch['rp'] ?? '')) { $fail('Falsche rpId', $u); throw new PkError('Falsche Webseite (rpId).'); }
     try {
         $r = pk_login_verify($rp, $ch['raw'], $resp, ['cred_raw' => $raw] + $row, $mode === 'passwordless' || $mode === 'uvstep');   // UV-Flag Pflicht

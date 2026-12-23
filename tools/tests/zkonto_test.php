@@ -63,7 +63,7 @@ t(kp_pick(['a', 'b'], 'b') === 'b' && kp_pick(['a', 'b'], 'x') === 'a' && kp_pic
 kp_ctx('account', 'profil'); t(kp_back() === '<input type="hidden" name="back_q" value="k=profil">' && (bool)preg_match('/^[a-z0-9&=_.-]{1,120}$/i', 'k=profil'), 'kp_back: Rücksprung-Feld passt zur Prüfung in admin.php');
 t(str_contains($adm_src, "'&' . \$_POST['back_q']"), 'admin.php: back_q-Rücksprung vorhanden');
 $src = fn(string $f) => (string)file_get_contents($root . '/' . $f);
-t(substr_count($src('auth-discord.php'), "'admin.php?tab=account&k=verknuepfungen'") === 4 && !str_contains($src('auth-discord.php'), "'admin.php?tab=account'") && substr_count($src('auth-telegram.php'), "'admin.php?tab=account&k=verknuepfungen'") === 3 && !str_contains($src('auth-telegram.php'), "'admin.php?tab=account'"),
+t(substr_count($src('auth-discord.php'), "'admin.php?tab=account&k=verknuepfungen'") === 6 && !str_contains($src('auth-discord.php'), "'admin.php?tab=account'") && substr_count($src('auth-telegram.php'), "'admin.php?tab=account&k=verknuepfungen'") === 5 && !str_contains($src('auth-telegram.php'), "'admin.php?tab=account'"),
   'Discord/Telegram verknüpfen: Erfolg und Fehler (angemeldet) landen auf „Verknüpfungen“ (nur lokale Adressen)');
 t(str_contains($src('widgets/accountcheck/widget.php'), "'admin.php?tab=account&k=geraete', 15]") && str_contains($src('widgets/accountcheck/widget.php'), "'admin.php?tab=account&k=verknuepfungen', 10]") && str_contains($src('inc/modules/avatar_view.php'), 'admin.php?tab=account&amp;k=verknuepfungen#dlink'),
   'Links mit klarem Ziel (Konto-Check: Geräte, Discord; Avatar: Discord verbinden) zeigen direkt auf die Unterseite');
@@ -140,7 +140,8 @@ try {
     t($cur($r['body']) === ['geraete'] && $has($r['body'], 'kc-geraete') && str_contains($r['body'], 'value="account_logout_everywhere"'), 'Pflicht „Passwort ändern“: Geräte erreichbar (Abmelden ist während der Pflicht erlaubt)');
     $r = req('/admin.php', $J['lock'], ['tab' => 'account', 'back_q' => 'k=profil', 'action' => 'acc_email', 'email' => 'zklock@example.org'], $same);
     t(str_contains($r['loc'], 'tab=account&error=') && (string)(user_load($UA['lock'])['email'] ?? '') !== 'zklock@example.org', 'Pflicht „Passwort ändern“: andere Aktionen weiter gesperrt (Unterseite ändert nichts)');
-    $r = req('/admin.php', $J['mem'], ['tab' => 'account', 'action' => 'totp_begin'], $same);
+    $sdb->exec("UPDATE users SET totp_secret = '' WHERE id = " . (int)$UA['mem']);   // eine vorhandene App wird nie überschrieben
+    $r = req('/admin.php', $J['mem'], ['tab' => 'account', 'action' => 'totp_begin', 'confirm' => $pw], $same);
     $r = req('/admin.php?tab=account&k=profil&totp=setup', $J['mem']);
     t($cur($r['body']) === ['anmeldung'] && str_contains($r['body'], 'value="totp_confirm"'), '?totp=setup (2FA-Einrichtung läuft): immer auf „Anmeldung“, auch mit ?k=profil');
     $r = req('/admin.php?tab=system', $J['mem']); t(!$has($r['body'], 'kc-webseite') && !str_contains($r['body'], 'Systemstatus'), 'normales Mitglied: System & Wartung nicht erreichbar (fällt auf Mein Konto zurück)');
@@ -181,11 +182,12 @@ try {
     }
     t($okB, 'jedes Formular jeder Unterseite (gerendert) kehrt mit back_q=k=<eigene Seite> zurück' . $whyB);
     $post = function (string $jar, array $f) use ($same) { return req('/admin.php', $jar, $f, $same); };
-    $r = $post($J['mem'], ['tab' => 'account', 'back_q' => 'k=profil', 'action' => 'acc_email', 'email' => 'zk@example.org']);
+    $r = $post($J['mem'], ['tab' => 'account', 'back_q' => 'k=profil', 'action' => 'acc_email', 'email' => 'zk@example.org', 'confirm' => $pw]);
     t(in_array($r['code'], [302, 303], true) && str_contains($r['loc'], 'tab=account&k=profil') && str_contains(urldecode($r['loc']), 'msg='), 'POST E-Mail speichern (Mitglied) → zurück auf Profil, Meldung');
     $r = $post($J['mem'], ['tab' => 'account', 'back_q' => 'k=geraete', 'action' => 'session_revoke', 'sid' => 'gibtsnicht']);
     t(in_array($r['code'], [302, 303], true) && str_contains($r['loc'], 'tab=account&k=geraete'), 'POST Gerät abmelden → zurück auf Geräte & Aktivität');
-    $r = $post($J['mem'], ['tab' => 'account', 'back_q' => 'k=anmeldung', 'action' => 'totp_begin']);
+    $sdb->exec("UPDATE users SET totp_secret = '' WHERE id = " . (int)$UA['mem']);   // eine vorhandene App wird nie überschrieben
+    $r = $post($J['mem'], ['tab' => 'account', 'back_q' => 'k=anmeldung', 'action' => 'totp_begin', 'confirm' => $pw]);
     t(in_array($r['code'], [302, 303], true) && str_contains($r['loc'], 'tab=account&totp=setup#tfa'), '2FA einrichten: eigener Rücksprung (Anmeldung, #tfa) unverändert');
     $r = $post($J['sys'], ['tab' => 'system', 'back_q' => 'k=einstellungen', 'action' => 'privacy_save', 'privacy_contact' => 'kontakt@example.org']);
     t(in_array($r['code'], [302, 303], true) && str_contains($r['loc'], 'tab=system&k=einstellungen'), 'POST Datenschutz speichern → zurück auf Einstellungen');

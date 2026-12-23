@@ -41,7 +41,7 @@ if (is_file($fix_subs_file)) {
     $fix_subs_data = load_json($fix_subs_file, ['fixed' => [], 'subs' => []]);
 } else {
     $fix_subs_data = $default_fix_subs;
-    save_json($fix_subs_file, $fix_subs_data);
+    if (!vo_active()) save_json($fix_subs_file, $fix_subs_data);
 }
 $fix_subs_data += ['fixed' => [], 'subs' => []];
 
@@ -133,7 +133,7 @@ function ensure_fix_subs_in_month(array &$data, array $fix_subs_data): bool {
     return $changed;
 }
 
-if (ensure_fix_subs_in_month($data, $fix_subs_data)) {
+if (ensure_fix_subs_in_month($data, $fix_subs_data) && !vo_active()) {   // „Ansicht als Rolle“: nur anzeigen
     save_json($data_file, $data);
 }
 
@@ -143,7 +143,9 @@ $ob_flash = function (string $type, string $text) { $_SESSION['ob_flash'] = [$ty
 
 // Rückkehr von der Bank (Enable Banking leitet mit ?code=…&state=… bzw. ?error=… auf budget.php zurück)
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && (isset($_GET['code']) || (isset($_GET['error']) && isset($_GET['state'])))) {
-    if (isset($_GET['error'])) {
+    if (vo_active()) {   // „Ansicht als Rolle“: keine Bank verbinden (auch nicht per GET)
+        $ob_flash('err', VO_MSG);
+    } elseif (isset($_GET['error'])) {
         $ob_flash('err', 'Die Bank-Freigabe wurde abgebrochen: ' . ($_GET['error_description'] ?? $_GET['error']));
     } else {
         try {
@@ -256,7 +258,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ob_action'])) {
 // Automatischer Abgleich beim Öffnen des Budgets (höchstens alle 6 Std.)
 $ob_auto_error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['view'] ?? 'active') === 'active' && !isset($_GET['export'])
-    && ob_connected($ob) && !empty($ob['auto_sync']) && time() - (int)$ob['last_sync'] > OB_AUTO_INTERVAL) {
+    && !vo_active() && ob_connected($ob) && !empty($ob['auto_sync']) && time() - (int)$ob['last_sync'] > OB_AUTO_INTERVAL) {
     try {
         $stats = ob_sync($ob, $data, false);
         save_json($data_file, $data);

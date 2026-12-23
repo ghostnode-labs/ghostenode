@@ -1098,7 +1098,8 @@ mx_element() {   # Element Web: fester Release, SHA-256 geprüft, entpackt nach 
         curl -fsSL --proto '=https' --tlsv1.2 --max-filesize 209715200 -m 600 -o "$out" "$MX_ELEMENT_URL/$v/element-$v.tar.gz" 2>>"$MX_LOG" \
             || { rm -rf "$tmp"; warn "Element Web $v ließ sich nicht laden (Netz?) – Web-Client bleibt, wie er ist."; return 1; }
         if [ "$(sha256sum "$out" | cut -d' ' -f1)" != "$MX_ELEMENT_SHA256" ]; then rm -rf "$tmp"; warn "Element Web $v: Prüfsumme stimmt NICHT – nicht installiert."; return 1; fi
-        tar -tzf "$out" 2>/dev/null | grep -qvE "^element-$v(/|\$)" && { rm -rf "$tmp"; warn "Element Web $v: Archiv enthält fremde Pfade – nicht installiert."; return 1; }
+        # Liste erst ablegen, dann prüfen: „tar … | grep -q“ kann unter pipefail trotz Treffer „falsch“ melden (tar bekommt SIGPIPE)
+        if ! tar -tzf "$out" > "$tmp/liste" 2>/dev/null || [ ! -s "$tmp/liste" ] || grep -qvE "^element-$v(/|\$)" "$tmp/liste"; then rm -rf "$tmp"; warn "Element Web $v: Archiv enthält fremde Pfade – nicht installiert."; return 1; fi
         tar -xzf "$out" -C "$tmp" --no-same-owner --no-same-permissions 2>>"$MX_LOG" && [ -f "$tmp/element-$v/index.html" ] \
             || { rm -rf "$tmp"; warn "Element Web $v: Entpacken fehlgeschlagen."; return 1; }
         rm -rf "$dir"; mv "$tmp/element-$v" "$dir"; rm -rf "$tmp"
@@ -1871,8 +1872,9 @@ mx_adm_fetch() {   # mx_adm_fetch VERSION – laden (nur wenn nötig), SHA-256 +
         curl -fsSL --proto '=https' --tlsv1.2 --max-filesize 52428800 -m 300 -o "$out" "$MX_ADM_URL/$v/synapse-admin-$v.tar.gz" 2>>"$MX_LOG" \
             || { rm -rf "$tmp"; warn "Synapse Admin $v ließ sich nicht laden (Netz?)."; return 1; }
         if [ "$(sha256sum "$out" | cut -d' ' -f1)" != "$MX_ADM_SHA256" ]; then rm -rf "$tmp"; warn "Synapse Admin $v: Prüfsumme stimmt NICHT – nicht installiert."; return 1; fi
-        if tar -tzf "$out" 2>/dev/null | grep -qvE "^synapse-admin-${v//./\\.}(/[A-Za-z0-9._-]+)*/?\$" || tar -tzf "$out" 2>/dev/null | grep -qE '(^|/)\.\.(/|$)' \
-            || tar -tvzf "$out" 2>/dev/null | grep -qE '^[^-d]'; then
+        # Listen erst ablegen, dann prüfen (siehe Element Web oben: kein „tar … | grep -q“)
+        if ! tar -tzf "$out" > "$tmp/liste" 2>/dev/null || ! tar -tvzf "$out" > "$tmp/liste-v" 2>/dev/null || [ ! -s "$tmp/liste" ] \
+            || grep -qvE "^synapse-admin-${v//./\\.}(/[A-Za-z0-9._-]+)*/?\$" "$tmp/liste" || grep -qE '(^|/)\.\.(/|$)' "$tmp/liste" || grep -qE '^[^-d]' "$tmp/liste-v"; then
             rm -rf "$tmp"; warn "Synapse Admin $v: Archiv enthält fremde Pfade oder Verweise – nicht installiert."; return 1
         fi
         tar -xzf "$out" -C "$tmp" --no-same-owner --no-same-permissions 2>>"$MX_LOG" || { rm -rf "$tmp"; warn "Synapse Admin $v: Entpacken fehlgeschlagen."; return 1; }

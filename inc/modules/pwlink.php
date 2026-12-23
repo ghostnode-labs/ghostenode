@@ -31,7 +31,7 @@ const PWL_DAY_MAX = 5;          // höchstens so viele Links je Konto in 24 Stun
 const PWL_FAIL_FREE = 10;       // ungültige Einlöse-Versuche je IP …
 const PWL_FAIL_WINDOW = 900;    // … in 15 Minuten, dann Wartezeit bis zum Ende des Fensters
 const PWL_KEEP_DAYS = 30;       // alte Zeilen (verbraucht/abgelaufen/widerrufen) danach löschen
-const PWL_CHANNELS = ['email' => 'E-Mail', 'inbox' => 'Hinweis im Postfach'];
+const PWL_CHANNELS = ['email' => 'E-Mail', 'email_old' => 'bisherige E-Mail', 'inbox' => 'Hinweis im Postfach'];
 const PWL_BAD_LINK = 'Dieser Link ist ungültig, abgelaufen oder wurde schon benutzt. Bitte einen Admin um einen neuen Link.';
 
 final class PwlError extends RuntimeException {}
@@ -74,8 +74,12 @@ function pwl_send_why(array $actor, array $target): string {
 /** Eigene Zustellwege des Kontos (ohne das Postfach, das nur ergänzt): ['email' => Adresse] */
 function pwl_channels(array $target): array {
     $out = [];
+    $good = fn(string $m): bool => $m !== '' && strlen($m) <= 190 && filter_var($m, FILTER_VALIDATE_EMAIL) && !preg_match('/[\r\n\s,;<>"]/', $m);
     $m = trim((string)($target['email'] ?? ''));
-    if ((int)($target['email_verified'] ?? 0) === 1 && $m !== '' && strlen($m) <= 190 && filter_var($m, FILTER_VALIDATE_EMAIL) && !preg_match('/[\r\n\s,;<>"]/', $m)) $out['email'] = $m;
+    // Konto-Schutz: eine gerade erst (ohne Bestätigung) geänderte Adresse bekommt 24 h keine Links; die alte bleibt 72 h gültig
+    if ((int)($target['email_verified'] ?? 0) === 1 && $good($m) && (int)($target['email_hold_until'] ?? 0) <= ks_now()) $out['email'] = $m;
+    $old = trim((string)($target['email_old'] ?? ''));
+    if ((int)($target['email_old_until'] ?? 0) > ks_now() && (int)($target['email_old_verified'] ?? 0) === 1 && $good($old) && strcasecmp($old, $m) !== 0) $out['email_old'] = $old;
     return $out;
 }
 /** E-Mail-Adresse für die Anzeige im Admin: a***@example.org */
@@ -171,10 +175,10 @@ function pwl_send(array $actor, int $uid, ?callable $mail = null, ?callable $not
     $lid = (int)$db->lastInsertId();
     $url = $base . '/passwort-neu.php#t=' . $token;
     $sent = []; $to = [];
-    if (isset($ch['email'])) {
+    foreach ($ch as $kind => $addr) {
         $ok = false;
-        try { $ok = (bool)($mail ?? 'pwl_mail_default')($ch['email'], 'GhostNode: neues Passwort setzen', pwl_mail_text($t, $url, $now + PWL_TTL)); } catch (Throwable $e) { $ok = false; }
-        if ($ok) { $sent[] = 'email'; $to[] = 'E-Mail an ' . pwl_mask_email($ch['email']); }
+        try { $ok = (bool)($mail ?? 'pwl_mail_default')($addr, 'GhostNode: neues Passwort setzen', pwl_mail_text($t, $url, $now + PWL_TTL)); } catch (Throwable $e) { $ok = false; }
+        if ($ok) { $sent[] = $kind; $to[] = 'E-Mail an ' . pwl_mask_email($addr); }
     }
     unset($token, $url);
     if (!$sent) {
@@ -239,12 +243,15 @@ function pwl_redeem(string $token, string $pw, string $pw2): array {
     $c = $db->prepare('UPDATE pw_links SET used_at = ? WHERE id = ? AND used_at = 0 AND revoked = 0');
     $c->execute([pwl_now(), (int)$l['id']]);
     if ($c->rowCount() !== 1) { pwl_rate_fail(); throw new PwlError(PWL_BAD_LINK); }
-    $s = $db->prepare("UPDATE users SET password_hash = ?, password_changed = datetime('now','localtime'), pw_set = 1, must_change_pw = 0 WHERE id = ? AND session_version = ?");
-    $s->execute([password_hash($pw, PASSWORD_DEFAULT), (int)$u['id'], (int)$l['session_version']]);
+    ks_watch((int)$u['id']);   // Meldung mit „Das war ich nicht“
+    $first = (int)($u['pw_set'] ?? 1) === 0;   // erstes Passwort: zählt erst nach der Reifezeit als Bestätigung
+    $s = $db->prepare("UPDATE users SET password_hash = ?, password_changed = datetime('now','localtime'), pw_set = 1, must_change_pw = 0, pw_ripe = CASE WHEN ? = 1 THEN ? ELSE pw_ripe END WHERE id = ? AND session_version = ?");
+    $s->execute([password_hash($pw, PASSWORD_DEFAULT), $first ? 1 : 0, ks_now() + KS_RIPE, (int)$u['id'], (int)$l['session_version']]);
     if ($s->rowCount() !== 1) throw new PwlError(PWL_BAD_LINK);   // Sitzungsstand hat sich in der Zwischenzeit geändert
     $db->prepare('UPDATE pw_links SET revoked = 1 WHERE user_id = ? AND used_at = 0 AND revoked = 0')->execute([(int)$u['id']]);
     user_bump_sessions((int)$u['id']);
     auth_account_clear((string)$u['username']);
+    auth_2fa_clear((int)$u['id']);
     audit('Passwort über Einmal-Link neu gesetzt', 'alle Sitzungen beendet' . ((string)($u['totp_secret'] ?? '') !== '' ? ' · 2FA bleibt aktiv' : ''), 'security', $u);
     pwl_notice_default((int)$u['id'], 'Dein Passwort wurde geändert', "Dein Passwort wurde über einen Einmal-Link neu gesetzt; alle Geräte wurden abgemeldet.\nWarst du das nicht? Dann gib sofort einem Admin Bescheid.\n");
     return user_load((int)$u['id']) ?? $u;

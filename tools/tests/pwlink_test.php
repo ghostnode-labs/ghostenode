@@ -177,7 +177,9 @@ t(str_contains(errmsg(fn() => pwl_redeem($tok4, 'Anderes-Passwort-77!', 'Anderes
 t(str_contains(errmsg(fn() => pwl_redeem($tok4, $PW, $PW)), 'unterscheiden'), 'bisheriges Passwort nicht erneut');
 t(pwl_lookup($tok4) !== null, 'Richtlinien-Fehler verbraucht den Link nicht');
 $NEWPW = 'Neu-Passwort-' . $sfx . '!';
+for ($i = 0; $i < 10; $i++) auth_2fa_fail($M);
 $u = pwl_redeem($tok4, $NEWPW, $NEWPW);
+t(auth_2fa_row('f2u:' . $M)[0] === 0, 'neues Passwort leert auch den Konto-Zähler des zweiten Faktors');
 $fresh = user_load($M);
 t(password_verify($NEWPW, (string)$one('SELECT password_hash FROM users WHERE id = ?', [$M])) && $hashBefore !== (string)$one('SELECT password_hash FROM users WHERE id = ?', [$M]), 'neues Passwort gesetzt');
 t((int)$fresh['session_version'] === $svBefore + 1 && (int)$one('SELECT COUNT(*) FROM user_sessions WHERE user_id = ?', [$M]) === 0, 'alle Sitzungen beendet (session_version + 1, Sitzungen gelöscht)');

@@ -126,6 +126,12 @@ if ($req && !oidc_user_allowed($req[0], $u)) {   // App verlangt ein Recht (z. B
     }
     $req = null;
 }
+// „Ansicht als Rolle“: keine Anmelde-Codes, keine Zustimmung, keine Altersfrage – auch nicht per GET (eigene Dienst-Apps)
+if ($req && vo_active()) {
+    if ($none) $back(['error' => 'access_denied']);
+    $err = VO_MSG;
+    $req = null;
+}
 // 9.7: Apps mit eigenem Recht (Gameserver-Panel, Mastodon) nur, wenn DIESE Anmeldung die Sicherheitsstufe des Kontos erfüllt (2FA/3FA/4FA)
 if ($req && (string)($req[0]['req_perm'] ?? '') !== '' && !sec_session_ok(user_load((int)$u['id']) ?: $u)) {
     audit('App-Anmeldung verweigert', $req[0]['name'] . ' – Sicherheitsstufe ' . SEC_LEVELS[sec_level(user_load((int)$u['id']) ?: $u)][0] . ' bei dieser Anmeldung nicht erfüllt', 'security');
@@ -189,6 +195,7 @@ if ($req && !$askAge && !$ageAnswered && ($_SERVER['REQUEST_METHOD'] ?? '') === 
     else {
         $p = ($_POST['do'] ?? '') === 'allow' ? ['code' => oa_issue_code($app, (int)$u['id'], $scopes, $red, $ch, $oidc)] : ['error' => 'access_denied'];
         if ($state !== '') $p['state'] = $state;
+        if (isset($p['code']) && $scopes !== [] && !oidc_first_party($app)) ks_access((int)$u['id'], 'access_app');   // fremde App mit Rechten: dauerhafter Zugang
         if (isset($p['code'])) { audit('App verbunden', $app['name'] . ' (' . implode(', ', $scopes) . ')'); unset($_SESSION['oa_relogin']); }
         header('Location: ' . oa_redirect_url($red, $p));
         exit;

@@ -356,7 +356,7 @@ function mcc_user_block(?array $u, string $ep, bool $session = true): string {
     if (!user_has_2fa($u)) return 'Für Claude-Konnektoren brauchst du eine Zwei-Faktor-Anmeldung (Authenticator-App, Passkey oder Sicherheitsschlüssel) – unter „Mein Konto“ einrichten.';
     if ($session) {   // DIESE Anmeldung muss den zweiten Faktor bewiesen haben (nicht nur das Konto ihn besitzen) und die Sicherheitsstufe erfüllen
         $f = $_SESSION['auth']['factors'] ?? null;
-        $proved = is_array($f) && (sec_done_types($f) || !empty($_SESSION['auth']['rec']));
+        $proved = is_array($f) && (sec_done_types($f) || twofa_rec_counts($u)) && twofa_pk_outside_reason($u) === '';
         if (!$proved || !sec_session_ok($u)) return 'Diese Anmeldung hat deinen zweiten Faktor nicht bewiesen – bitte abmelden und mit 2FA (oder Passkey) neu anmelden, erst dann lässt sich ein Claude-Konnektor erlauben.';
     }
     return '';
@@ -411,6 +411,7 @@ function mcc_issue_code(array $req, array $u): string {
         ->execute([mcc_hash($code), (int)$req['client']['id'], (int)$u['id'], $req['endpoint'], $req['resource'], implode(' ', $req['scopes']), $req['redirect'], $req['challenge'],
             bin2hex(random_bytes(16)), $now + MCC_CODE_TTL]);
     audit('Claude-Konnektor: Zugriff erlaubt', $req['client']['name'] . ' → ' . MCC_ENDPOINTS[$req['endpoint']][1] . ' (' . implode(' ', $req['scopes']) . ')', 'security', $u);
+    ks_access((int)$u['id'], 'access_mcp');
     return $code;
 }
 

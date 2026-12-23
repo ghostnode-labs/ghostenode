@@ -74,6 +74,7 @@
             var q = r.queer, f = el('form', 'gc-form'); f.noValidate = true;
             f.addEventListener('submit', function (e) { e.preventDefault(); });
             var chk = el('input'); chk.type = 'checkbox'; chk.id = 'gcq-consent'; chk.checked = !!q.consent;
+            chk.disabled = !chk.checked && document.body.hasAttribute('data-gc-preview');   // „Ansicht als Rolle“: nur widerrufen
             var cl = el('label', '', ' ' + q.consent_text); cl.htmlFor = 'gcq-consent'; cl.insertBefore(chk, cl.firstChild);
             chk.addEventListener('change', function () {
                 chk.disabled = true;

@@ -196,7 +196,7 @@ function ch18_optin_set(array $me, bool $on): string {
     ch18_schema();
     $uid = (int)($me['id'] ?? 0);
     if ($uid <= 0) throw new InvalidArgumentException(ch18_reason_text('login'));
-    if (!empty($me['preview'])) throw new InvalidArgumentException(ch18_reason_text('vorschau'));
+    if ($on && !empty($me['preview'])) throw new InvalidArgumentException(ch18_reason_text('vorschau'));   // widerrufen geht auch in „Ansicht als Rolle“
     $db = site_db();
     if (!$on) {
         $had = ch18_optin_time($uid) > 0;

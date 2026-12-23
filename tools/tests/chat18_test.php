@@ -106,7 +106,8 @@ t(throws(fn() => ch18_optin_set(user_load($NC), true), '/GhostChat/') && ch18_op
 $sess($A); $msg = ch18_optin_set(user_load($A), true);
 t(ch18_optin_time($A) > 0 && str_contains($msg, 'innerhalb einer Minute'), 'Zustimmen mit Tor + Zwei-Faktor-Anmeldung → gespeichert');
 $sess($M); ch18_optin_set(user_load($M), true);
-$p = user_load($A); $p['preview'] = 1; t(throws(fn() => ch18_optin_set($p, false)), 'nicht während „Ansicht als Rolle“');
+$p = user_load($A); $p['preview'] = 1; t(throws(fn() => ch18_optin_set($p, true)), '„Ansicht als Rolle“: nicht zustimmen');
+ch18_optin_set($p, false); t(ch18_optin_time($A) === 0, '„Ansicht als Rolle“: widerrufen geht'); $sess($A); ch18_optin_set(user_load($A), true);
 $aud = (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action LIKE '%GhostStrip Chat: Zustimmung%' OR action LIKE '%GhostStrip Chat: Beitritt%' OR username = " . $db->quote('c18anna' . $tag))->fetchColumn();
 $ev = (int)$db->query("SELECT COUNT(*) FROM event_log WHERE nsfw = 1 AND (action LIKE '%GhostStrip Chat: Zustimmung%' OR action LIKE '%GhostStrip Chat: Beitritt abgelehnt%')")->fetchColumn();
 $star = (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = '🔞 ***' AND username = ''")->fetchColumn();

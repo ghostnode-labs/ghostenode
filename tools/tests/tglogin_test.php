@@ -95,7 +95,7 @@ $logout = function () { unset($_SESSION['auth'], $_SESSION['auth_pending']); cur
 $clear = function () use ($db) { $db->exec('DELETE FROM login_attempts'); };
 
 // verknüpfen
-$logout(); auth_start_session($alice);
+$logout(); auth_finish_login($alice, false, '', ['password', 'totp']);
 [$to, $msg, $err] = $fin($d('1001'), 'link');
 $lk = tgl_link_of((int)$alice['id']);
 t(!$err && strpos($to, 'tab=account') !== false && $lk && $lk['tg_id'] === '1001' && $lk['username'] === 'u1001' && $lk['name'] === 'N1001', 'Mein Konto: Telegram verknüpft (ID, Benutzername, Name)');
@@ -103,7 +103,7 @@ $row = $db->query("SELECT * FROM tg_links WHERE tg_id = '1001'")->fetch();
 t(strpos(json_encode($row), 't.me/i') === false, 'Profilbild-Adresse wird nicht gespeichert');
 [$to, $msg, $err] = $fin($d('1002'), 'link');
 t($err && strpos($msg, 'anderen Telegram') !== false && tgl_link_of((int)$alice['id'])['tg_id'] === '1001', 'zweites Telegram-Konto an derselben GhostID → abgelehnt (erst trennen)');
-$logout(); auth_start_session($bob);
+$logout(); auth_finish_login($bob, false, '', ['password', 'totp']);
 [$to, $msg, $err] = $fin($d('1001'), 'link');
 t($err && strpos($msg, 'anderen GhostID') !== false && tgl_link_of((int)$bob['id']) === null, 'dasselbe Telegram-Konto an einer zweiten GhostID → abgelehnt');
 $clear();
@@ -137,7 +137,7 @@ $clear();
 
 // 2FA
 $db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute(['JBSWY3DPEHPK3PXP', (int)$carl['id']]);   // nur Testwert
-$logout(); auth_start_session($carl); $fin($d('2001'), 'link'); $logout();
+$logout(); auth_finish_login($carl, false, '', ['password', 'totp']); $fin($d('2001'), 'link'); $logout();
 [$to, $msg, $err] = $fin($d('2001'), 'login', 'dashboard.php');
 $p = auth_pending();
 t(!$err && empty($_SESSION['auth']['uid']) && $p && (int)$p['uid'] === (int)$carl['id'] && $p['done'] === ['telegram'] && strpos($to, 'admin.php?next=') === 0, '2FA-Konto: nach Telegram kommt der zweite Faktor (noch nicht angemeldet)');
@@ -158,7 +158,7 @@ set_setting('twofa_roles', '');
 $clear();
 
 // gesperrt / abgelaufen
-$logout(); auth_start_session($dora); $fin($d('3001'), 'link'); $logout();
+$logout(); auth_finish_login($dora, false, '', ['password', 'totp']); $fin($d('3001'), 'link'); $logout();
 $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([(int)$dora['id']]);
 [$to, $msg, $err] = $fin($d('3001'));
 t($err && empty($_SESSION['auth']['uid']) && !auth_pending() && strpos($msg, 'gesperrt') !== false, 'gesperrtes/gebanntes Konto → nie');

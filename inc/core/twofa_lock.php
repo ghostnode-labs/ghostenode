@@ -17,7 +17,7 @@
 /** Seiten der Admin-Zentrale: hier gilt die Sperre immer */
 const TWOFA_LOCK_ADMIN_SCRIPTS = ['admin.php', 'pma.php', 'backup.php', 'socialbot.php'];
 /** nie gesperrt: Entsperren selbst und der Sitzungs-Wächter (verlängert nichts, meldet nur die Restzeit) */
-const TWOFA_LOCK_FREE_SCRIPTS = ['sperre.php', 'session.php'];
+const TWOFA_LOCK_FREE_SCRIPTS = ['konto-zurueck.php', 'sperre.php', 'session.php'];
 /** Fehlversuche je Sperre, danach 15 Minuten Pause (zusätzlich zur Bremse je IP und je Konto) */
 const TWOFA_LOCK_MAX_TRIES = 8;
 const TWOFA_LOCK_TRY_PAUSE = 900;
@@ -81,10 +81,10 @@ function twofa_lock_methods(array $u): array {
 }
 
 /** Bremse vor jedem Versuch: '' = weiter, sonst Grund (429) */
-function twofa_lock_throttle(array $u): string {
+function twofa_lock_throttle(array $u, bool $passkey = false): string {
     $r = $_SESSION['gn_lock'] ?? [];
     if ((int)($r['tries'] ?? 0) >= TWOFA_LOCK_MAX_TRIES && time() - (int)($r['try_at'] ?? 0) < TWOFA_LOCK_TRY_PAUSE) return 'Zu viele Fehlversuche – bitte 15 Minuten warten (oder abmelden).';
-    if (auth_locked_seconds() > 0 || auth_account_wait((string)$u['username']) > 0) return 'Zu viele Fehlversuche – bitte warten.';
+    if ($passkey ? auth_pk_wait() > 0 : (auth_locked_seconds() > 0 || auth_account_wait((string)$u['username']) > 0)) return 'Zu viele Fehlversuche – bitte warten.';
     return '';
 }
 function twofa_lock_fail(array $u, string $why): void {

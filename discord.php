@@ -43,11 +43,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' && $view !== 'website') {
     header('Location: botdash.php?go=1');
     exit;
 }
-require_permission('discord.manage');
+// „Ansicht als Rolle“: der 18+-Not-Aus zählt nach dem echten Recht (Schutz geht immer)
+$voOff = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['act'] ?? '') === 'nsfw_off' && vo_active()
+    && in_array('discord.manage', user_load((int)current_user()['id'])['permissions'] ?? [], true);
+if (!$voOff) require_permission('discord.manage');
 $me = current_user();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    guard_post('discord.manage');
+    guard_post($voOff ? null : 'discord.manage');
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     $act = (string)($_POST['act'] ?? '');

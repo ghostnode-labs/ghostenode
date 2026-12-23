@@ -143,7 +143,7 @@ $gcHead = !$gcView || gch_view_head($view);                       // deren Kopfz
 $isApp = $cur && ($cur['kind'] === 'app' || $gcView);
 // Schalter nicht erreichbar (gesperrt, ohne Recht), aber noch Einwilligungen erteilt → Karte zum Widerrufen
 $gpOpen = [];
-if ($me && empty($me['preview'])) {
+if ($me) {   // auch in „Ansicht als Rolle“: widerrufen geht immer
     try {
         require_once __DIR__ . '/inc/modules/gcprivacy.php';
         if (($gpOpen = gp_open((int)$me['id'])) && $canUse) { try { gid_viewer($me); $gpOpen = []; } catch (GidError $e) { /* gesperrt */ } }
@@ -161,7 +161,7 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
 <link rel="stylesheet" href="assets/css/ghostcommunity.css?v=<?= filemtime(__DIR__ . "/assets/css/ghostcommunity.css") ?>">
 <?php if ($gcView) foreach (gch_styles($view) as $gcCss => $gcMt): ?><link rel="stylesheet" href="<?= e($gcCss) ?>?v=<?= $gcMt ?>">
 <?php endforeach; ?>
-</head><body class="gc hs-page" data-gc-app="<?= $canUse ? '1' : '0' ?>" data-gc-view="<?= e($view) ?>">
+</head><body class="gc hs-page" data-gc-app="<?= $canUse ? '1' : '0' ?>" data-gc-view="<?= e($view) ?>"<?= $me && !empty($me['preview']) ? ' data-gc-preview="1"' : '' ?>>
 <?php auth_corner(); ?>
 <div class="wrapper gc-wrap hs-wrap">
 <div class="hs-shell" id="hsShell">

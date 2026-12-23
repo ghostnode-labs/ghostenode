@@ -3,7 +3,7 @@
 // GhostCommunity: Ansicht „Freundes-Log“ (gchooks.php). Inhalte füllt assets/js/gc-friendlog.js über flog_* (inc/modules/gcfriendlog.php).
 $flPrev = !empty($me['preview']);
 ?>
-<?php if ($flPrev): ?><div class="gc-card sz-xl"><div class="bd"><p role="status">„Ansicht als Rolle“: Du kannst hier nur lesen.</p></div></div><?php endif; ?>
+<?php if ($flPrev): ?><div class="gc-card sz-xl"><div class="bd"><p role="status">„Ansicht als Rolle“: Du kannst hier nur lesen und Einwilligungen ausschalten.</p></div></div><?php endif; ?>
 <div class="gc-card sz-m" id="a-friendlog" tabindex="-1" aria-labelledby="fl-h1"><div class="bd">
   <h3 id="fl-h1"><span aria-hidden="true"><?= gn_emoji_img('📜', 22) ?></span> Freundes-Log</h3>
   <form class="gc-form" id="flMine" novalidate>

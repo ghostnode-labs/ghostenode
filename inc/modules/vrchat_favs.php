@@ -98,7 +98,7 @@ function vrc_local_groups(int $uid, string $kind): array {
     $st->execute([$uid, $kind]);
     $rows = $st->fetchAll();
     if (!$rows) {   // Standardgruppe anlegen
-        vrc_db()->prepare('INSERT OR IGNORE INTO local_fav_groups (user_id, kind, name, sort) VALUES (?, ?, ?, 0)')->execute([$uid, $kind, 'Favoriten']);
+        if (!vo_active()) vrc_db()->prepare('INSERT OR IGNORE INTO local_fav_groups (user_id, kind, name, sort) VALUES (?, ?, ?, 0)')->execute([$uid, $kind, 'Favoriten']);
         $rows = [['name' => 'Favoriten', 'n' => 0]];
     }
     return array_map(function ($r) { return ['name' => $r['name'], 'count' => (int)$r['n']]; }, $rows);
@@ -138,6 +138,7 @@ function vrc_local_of(int $uid, string $kind, string $id): array {
 // ---------- Verlauf ----------
 
 function vrc_history_add(int $uid, string $kind, string $id, string $name, string $image, string $sub): void {
+    if (vo_active()) return;   // „Ansicht als Rolle“: Ansehen landet nicht im Verlauf
     $db = vrc_db();
     $db->prepare('INSERT OR REPLACE INTO vrc_history (user_id, kind, vrc_id, name, image, sub, ts) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$uid, $kind, $id, mb_substr($name, 0, 120), mb_substr($image, 0, 500), mb_substr($sub, 0, 120), time()]);
     // nur die neuesten 100 behalten (ohne LIMIT in Unterabfrage – das kann MySQL nicht)

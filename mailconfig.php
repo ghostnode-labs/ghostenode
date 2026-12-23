@@ -30,6 +30,7 @@ if ($t === 'outlook') {
 auth_require_setup();
 $me = current_user();
 if (!$me) { header('Location: admin.php?next=' . urlencode('postfach.php?ordner=programme')); exit; }
+if (vo_active()) render_notice_page(403, '⛔', 'Nur ansehen', VO_MSG);   // Einrichtungs-Profil des echten Kontos
 header('Content-Type: application/x-apple-aspen-config; charset=utf-8');
 header('Content-Disposition: attachment; filename="ghostnode-mail.mobileconfig"');
 header('Cache-Control: private, no-store');

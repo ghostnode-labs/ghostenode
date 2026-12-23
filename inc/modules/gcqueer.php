@@ -99,8 +99,11 @@ function gq_log(string $id, string $action): void { gq_db()->prepare('INSERT INT
  *  (z. B. VRChat getrennt → wieder gn_<Konto>), wandern sie zur aktuellen – sonst ließe sich die Einwilligung nicht mehr widerrufen. */
 function gq_own(array $who): array {
     $id = (string)$who['vrc_id'];
-    if (!gq_row($id) && ($uid = (int)($who['_gid'] ?? 0)) > 0) gq_adopt($uid, $id);
     $r = gq_row($id);
+    if (!$r && ($uid = (int)($who['_gid'] ?? 0)) > 0) {
+        if (vo_active()) { foreach (gq_ids($uid) as $old) if ($r = gq_row($old)) break; }   // „Ansicht als Rolle“: alte Zeile nur lesen
+        else { gq_adopt($uid, $id); $r = gq_row($id); }
+    }
     return ['consent' => (bool)$r, 'consent_at' => (int)($r['consent_at'] ?? 0), 'pronouns' => (string)($r['pronouns'] ?? ''), 'identity' => (string)($r['identity'] ?? ''),
         'vis_pronouns' => gq_vis((string)($r['vis_pronouns'] ?? '')), 'vis_identity' => gq_vis((string)($r['vis_identity'] ?? '')),
         'consent_text' => GQ_CONSENT_TEXT, 'hints' => GQ_PRONOUN_HINTS, 'visibility' => GQ_VIS];

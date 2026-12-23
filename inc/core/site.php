@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 28;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer
+const SITE_SCHEMA_VERSION = 29;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“)
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -1124,6 +1124,41 @@ function site_migrate(PDO $db): void {
             );
             CREATE INDEX IF NOT EXISTS idx_team_mail_box ON team_mail(box, received);
             ALTER TABLE inbox_sent ADD COLUMN team_box TEXT NOT NULL DEFAULT '';
+        ");
+    }
+    if ($version < 29) {
+        // Konto-Schutz (inc/modules/kontoschutz.php, Besitzerin 2026-12-23): Reifezeit neuer Faktoren (0 = Bestand = reif), alte E-Mail-Adresse,
+        // offene Änderungen mit verschlüsseltem Vorher-Stand, im Postfach gesperrte Meldungen. Rein additiv.
+        $db->exec("
+            ALTER TABLE users ADD COLUMN totp_ripe INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE users ADD COLUMN rec_ripe INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE users ADD COLUMN pw_ripe INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE users ADD COLUMN email_old TEXT NOT NULL DEFAULT '';
+            ALTER TABLE users ADD COLUMN email_old_verified INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE users ADD COLUMN email_old_until INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE users ADD COLUMN email_hold_until INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE webauthn_credentials ADD COLUMN ripe_at INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE inbox_mail ADD COLUMN locked_until INTEGER NOT NULL DEFAULT 0;
+            CREATE TABLE IF NOT EXISTS acc_cases (
+                id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created  INTEGER NOT NULL DEFAULT 0,
+                expires  INTEGER NOT NULL DEFAULT 0,
+                state    TEXT NOT NULL DEFAULT 'open',
+                snapshot TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_acc_cases_user ON acc_cases(user_id);
+            CREATE TABLE IF NOT EXISTS acc_changes (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                case_id       INTEGER NOT NULL DEFAULT 0,
+                user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                kind          TEXT NOT NULL DEFAULT '',
+                created       INTEGER NOT NULL DEFAULT 0,
+                device        TEXT NOT NULL DEFAULT '',
+                token_hash    TEXT NOT NULL DEFAULT '',
+                token_expires INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_acc_changes_user ON acc_changes(user_id);
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

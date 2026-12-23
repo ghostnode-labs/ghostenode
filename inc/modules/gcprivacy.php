@@ -176,7 +176,6 @@ function gp_own(array $who, array $user = []): array {
  */
 function gp_set(array $who, string $field, $value, array $user): array {
     require_once __DIR__ . '/ghostid.php';
-    if (!empty($user['preview'])) throw new GidError('Nicht während „Ansicht als Rolle“.');
     if ((int)($who['_gid'] ?? 0) <= 0 || (int)($user['id'] ?? 0) !== (int)$who['_gid']) throw new GidError('Bitte anmelden.');
     if (!isset(GP_FIELDS[$field])) throw new GidError('Unbekannte Einstellung.');
     [$ver, $values] = GP_FIELDS[$field];
@@ -184,6 +183,11 @@ function gp_set(array $who, string $field, $value, array $user): array {
     $value = is_int($value) ? (string)$value : $value;
     if (!is_string($value) || !in_array($value, $values, true)) throw new GidError('Ungültiger Wert.');
     $id = strtolower((string)$who['vrc_id']);
+    if (!empty($user['preview'])) {   // „Ansicht als Rolle“: nur widerrufen (Wert „aus“), nie einschalten oder die Frist ändern
+        if ($ver === '' || $value !== GP_FIELDS[$field][2]) throw new GidError('Nicht während „Ansicht als Rolle“.');
+        gp_revoke_all($user, $field);
+        return ['privacy' => gp_get($id), 'msg' => 'Gespeichert.'];
+    }
     $uid = (int)$who['_gid']; $db = gp_db();
     gp_fire_ended(gp_settle($uid, $id));
     $row = gp_rows($id)[$field] ?? null;
@@ -212,17 +216,16 @@ function gp_open(int $uid): array {
     if ($uid <= 0 || setting('gcprivacy_schema', '0') !== '1') return [];   // Seitenaufruf legt keine Tabelle an
     return array_values(array_column(array_filter(gp_account_rows($uid), fn($r) => isset(GP_LABELS[$r['k']]) && (string)$r['v'] !== GP_FIELDS[$r['k']][2]), 'k'));
 }
-/** Alles widerrufen: geht immer – auch gesperrt oder ohne Recht „community.use“; nur das eigene Konto ($user = current_user()), nie in der Vorschau */
-function gp_revoke_all(array $user): int {
+/** Alles (oder nur das Feld $only) widerrufen: geht immer – auch gesperrt, ohne Recht „community.use“ und in „Ansicht als Rolle“ (schaltet nur aus); nur das eigene Konto ($user = current_user()) */
+function gp_revoke_all(array $user, ?string $only = null): int {
     require_once __DIR__ . '/ghostid.php';
-    if (!empty($user['preview'])) throw new GidError('Nicht während „Ansicht als Rolle“.');
     $uid = (int)($user['id'] ?? 0);
     if ($uid <= 0) throw new GidError('Bitte anmelden.');
     $db = gp_db(); $ended = [];
     $own = !$db->inTransaction() && $db->beginTransaction();
     try {
         foreach (gp_account_rows($uid) as $r) {
-            if (!isset(GP_LABELS[$r['k']]) || (string)$r['v'] === GP_FIELDS[$r['k']][2]) continue;
+            if (!isset(GP_LABELS[$r['k']]) || (string)$r['v'] === GP_FIELDS[$r['k']][2] || ($only !== null && $r['k'] !== $only)) continue;
             gp_put($uid, (string)$r['vrc_id'], $r['k'], GP_FIELDS[$r['k']][2]);
             $ended[] = [(string)$r['vrc_id'], $r['k'], (string)$r['v']];
         }

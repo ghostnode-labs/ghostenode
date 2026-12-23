@@ -53,7 +53,7 @@ $isPost = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
 $teamDeny = function (string $b, bool $write = false) use ($me): string {
     if (($why = team_mail_denied($me, $b, $write)) !== '') return $why;
     if (!twofa_session_proved($me)) return 'Diese Anmeldung lief ohne zweiten Faktor – Team-Postfächer erst nach „Mein Konto → Diese Anmeldung mit 2FA bestätigen“.';
-    return '';
+    return twofa_pk_outside_reason($me);
 };
 $bxRaw = $isPost ? (string)($_POST['box'] ?? '') : (string)($_GET['box'] ?? '');
 $bxRaw = preg_match('/^[a-z]{2,12}$/', $bxRaw) ? $bxRaw : '';
@@ -65,7 +65,7 @@ if ($teamAny) {
     if ($want !== '' && $want !== 'mein' && (in_array($want, $teamBoxes, true) || ($isPost && isset(TEAM_BOXES[$want])))) {
         if (($why = $teamDeny($want)) === '') $box = $want; else $teamNote = $why;
     }
-    if (!$isPost && $bxRaw !== '' && ($bxRaw === 'mein' || $bxRaw === $box) && user_pref($uid, 'pf_box', '') !== $bxRaw) user_pref_set($uid, 'pf_box', $bxRaw);   // Wahl merken
+    if (!$isPost && $bxRaw !== '' && ($bxRaw === 'mein' || $bxRaw === $box) && user_pref($uid, 'pf_box', '') !== $bxRaw && !vo_active()) user_pref_set($uid, 'pf_box', $bxRaw);   // Wahl merken
 }
 $owner = $box !== '' ? team_box_id($box) : $uid;
 $boxAddr = $box !== '' ? team_box_address($box) : '';
@@ -156,7 +156,7 @@ if ($isPost) {
 
 
 $msg = $_SESSION['pf_flash'] ?? null; unset($_SESSION['pf_flash']);
-if (!isset($_GET['id'])) mcow_pull_maybe($owner);   // 9.6: neue Mails aus Mailcow in die Übersicht holen (höchstens alle 30 s; ohne Mailcow nichts; 📮 auch contact@)
+if (!isset($_GET['id']) && !vo_active()) mcow_pull_maybe($owner);   // 9.6: neue Mails aus Mailcow in die Übersicht holen (höchstens alle 30 s; ohne Mailcow nichts; 📮 auch contact@)
 $folders = inbox_folders($owner);   // Team-Postfächer: keine eigenen Ordner
 $fids = array_map(fn($f) => (int)$f['id'], $folders);
 $og = (string)($_GET['ordner'] ?? '');
@@ -164,7 +164,7 @@ $folder = in_array($og, ['spam', 'gesendet', 'papierkorb'], true) || ($box === '
 $cur = isset($_GET['id']) ? inbox_get($owner, (int)$_GET['id']) : null;
 if ($cur) $folder = $cur['trashed_at'] !== null ? 'papierkorb' : ((int)$cur['spam'] === 1 ? 'spam' : ($cur['folder_id'] !== null ? 'f' . (int)$cur['folder_id'] : 'eingang'));
 $lf = ['eingang' => 'inbox', 'spam' => 'spam', 'papierkorb' => 'trash'][$folder] ?? $folder;
-if ($cur && $cur['read_at'] === null) { inbox_mark($owner, (int)$cur['id'], true); mcow_mirror_mail($owner, (int)$cur['id'], 'seen'); $cur['read_at'] = time(); }
+if ($cur && $cur['read_at'] === null && !vo_active()) { inbox_mark($owner, (int)$cur['id'], true); mcow_mirror_mail($owner, (int)$cur['id'], 'seen'); $cur['read_at'] = time(); }   // „Ansicht als Rolle“: nicht als gelesen merken
 $html = $cur && ($_GET['ansicht'] ?? '') === 'html' && (string)$cur['body_html_sanitized'] !== '';
 $sentCur = isset($_GET['gesendet']) ? mail_sent_get($owner, (int)$_GET['gesendet']) : null;
 if ($sentCur) $folder = 'gesendet';

@@ -205,7 +205,7 @@ function nxp_wish_list(int $uid): array {
     foreach ($open->fetchAll(PDO::FETCH_ASSOC) as $w) {
         $seen->execute([$uid, $w['world_id'], (int)$w['created']]);
         $t = (int)$seen->fetchColumn();
-        if ($t > 0) $upd->execute([$t, $w['id']]);
+        if ($t > 0 && !vo_active()) $upd->execute([$t, $w['id']]);
     }
     $st = $db->prepare('SELECT id, world_id, name, image, author, note, prio, tag, created, visited FROM web_wish WHERE user_id = ? ORDER BY visited > 0, prio DESC, created DESC');
     $st->execute([$uid]);
@@ -349,8 +349,10 @@ function nxp_link_row(string $id): ?array {
 /** abgelaufene Links als solche markieren (einmal, mit Protokoll-Eintrag) */
 function nxp_link_state(array &$l): string {
     if (in_array($l['status'], ['active', 'paused'], true) && (int)$l['expires'] <= time()) {
-        nc_db()->prepare("UPDATE toy_links SET status = 'expired', ended = ? WHERE id = ? AND status IN ('active', 'paused')")->execute([(int)$l['expires'], $l['id']]);
-        nxp_toy_log($l['id'], $l['owner'], 'system', 'expired', 'Zeit abgelaufen');
+        if (!vo_active()) {   // „Ansicht als Rolle“: nur im Rückgabewert abgelaufen
+            nc_db()->prepare("UPDATE toy_links SET status = 'expired', ended = ? WHERE id = ? AND status IN ('active', 'paused')")->execute([(int)$l['expires'], $l['id']]);
+            nxp_toy_log($l['id'], $l['owner'], 'system', 'expired', 'Zeit abgelaufen');
+        }
         $l['status'] = 'expired'; $l['ended'] = (int)$l['expires'];
     }
     return $l['status'];
@@ -409,7 +411,8 @@ function nxp_link_mine(array $who, string $id): array {
     return $l;
 }
 function nxp_link_do(array $who, string $id, string $do): array {
-    nc_need_nsfw($who);
+    // Pause und Beenden gehen IMMER (auch ohne 18+-Freigabe, im Not-Aus und in der „Ansicht als Rolle“) – nur am eigenen Link (nxp_link_mine)
+    if ($do !== 'pause' && $do !== 'end') nc_need_nsfw($who);
     $l = nxp_link_mine($who, $id);
     $me = (string)$who['vrc_id']; $own = $l['owner'] === $me; $db = nc_db();
     $open = in_array($l['status'], ['active', 'paused'], true);
@@ -436,6 +439,7 @@ function nxp_link_do(array $who, string $id, string $do): array {
             break;
         default: throw new NcError('Unbekannte Aktion.');
     }
+    if (empty($who['_nsfw'])) return ['msg' => $msg];   // ohne 18+-Freigabe nur die Meldung, keine 18+-Daten
     return nxp_toy_status($who) + ['msg' => $msg];
 }
 /**
@@ -444,7 +448,7 @@ function nxp_link_do(array $who, string $id, string $do): array {
  */
 const NXP_TOY_WEB_HINT = 'Fernsteuerung im Browser kommt mit signierten Schlüsseln später – nutze die App. Hier geht nur „Stopp“.';
 function nxp_toy_send(array $who, string $target, string $cmd, array $in): array {
-    nc_need_nsfw($who);
+    if ($cmd !== 'stop') nc_need_nsfw($who);   // der Not-Stopp geht immer, auch ohne 18+-Freigabe (Antwort: nur die Meldung)
     $me = (string)$who['vrc_id'];
     if (!in_array($cmd, NXP_TOY_CMDS, true)) throw new NcError('Unbekannter Befehl.');
     // 9.4: Befehle aus dem Browser sind nicht mit den Paar-Schlüsseln der Apps signiert – die Apps nehmen nur noch den Stopp an.

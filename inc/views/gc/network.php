@@ -4,7 +4,7 @@
 // Die Liste ist die Bedienung; das Netzbild ist nur Anschauung (aria-hidden).
 $gnPrev = !empty($me['preview']);
 ?>
-<?php if ($gnPrev): ?><div class="gc-card sz-xl"><div class="bd"><p role="status">„Ansicht als Rolle“: Du kannst hier nur lesen.</p></div></div><?php endif; ?>
+<?php if ($gnPrev): ?><div class="gc-card sz-xl"><div class="bd"><p role="status">„Ansicht als Rolle“: Du kannst hier nur lesen und Einwilligungen ausschalten.</p></div></div><?php endif; ?>
 <div class="gc-card sz-l" id="a-network" tabindex="-1" aria-labelledby="gn-h1"><div class="bd">
   <h3 id="gn-h1"><span aria-hidden="true"><?= gn_emoji_img('🕸️', 22) ?></span> Netz</h3>
   <p class="muted">Jeder Punkt ist eine Person aus deiner Freundesliste. Eine Linie heißt: Die beiden sind befreundet und zeigen ihre Verbindungen. Dieselben Angaben stehen in der Liste.</p>

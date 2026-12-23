@@ -120,8 +120,12 @@ t(!gp_on($gn['id'], 'voice_show') && gp_on_many([$gn['id']], 'voice_show') === [
 $act($gn, 'priv_set', ['k' => 'voice_show', 'v' => 'channel']);
 t(gp_value($gn['id'], 'voice_show') === 'channel', 'erneute Zustimmung unter neuer Fassung');
 t(err(fn() => $act($gn, 'priv_set', ['k' => 'net_on', 'v' => '1'], ['preview' => 5])) === 'Nicht während „Ansicht als Rolle“.'
-    && err(fn() => $act($gn, 'priv_set', ['k' => 'voice_show', 'v' => 'none'], ['preview' => 5])) !== '' && !gp_on($gn['id'], 'net_on') && gp_on($gn['id'], 'voice_show'), '„Ansicht als Rolle“: weder zustimmen noch widerrufen');
+    && err(fn() => $act($gn, 'priv_set', ['k' => 'voice_show', 'v' => 'friends'], ['preview' => 5])) !== '' && err(fn() => $act($gn, 'priv_set', ['k' => 'log_days', 'v' => '30'], ['preview' => 5])) !== ''
+    && !gp_on($gn['id'], 'net_on') && gp_value($gn['id'], 'voice_show') === 'channel', '„Ansicht als Rolle“: weder zustimmen noch ändern');
 t($act($gn, 'priv_get', [], ['preview' => 5])['privacy']['voice_show'] === 'channel', '„Ansicht als Rolle“: lesen geht');
+$act($gn, 'priv_set', ['k' => 'voice_show', 'v' => 'none'], ['preview' => 5]);
+t(!gp_on($gn['id'], 'voice_show'), '„Ansicht als Rolle“: widerrufen geht');
+$act($gn, 'priv_set', ['k' => 'voice_show', 'v' => 'channel']);
 t(err(fn() => gp_set(gid_who($user($gn)), 'net_on', '1', $user($other))) === 'Bitte anmelden.', 'nur für die eigene Sitzung');
 $act($vr, 'priv_set', ['k' => 'meet_on', 'v' => '1']);
 t(gp_on($vr['id'], 'meet_on') && !gp_on($gn['id'], 'meet_on'), 'Konto mit VRChat');
@@ -197,9 +201,8 @@ t($on1 && $allOff($ap['vid']), 'inaktives Konto: Zustimmung wirkt nicht');
 $b = $mk('bann', $rUse); gid_who($user($b)); foreach ([['log_on', '1'], ['voice_show', 'friends']] as [$k, $v]) $act($b, 'priv_set', ['k' => $k, 'v' => $v]);
 nx_db()->prepare('UPDATE nexus_accounts SET banned = 1 WHERE vrc_id = ?')->execute([$b['id']]);
 t(str_contains(err(fn() => $act($b, 'priv_set', ['k' => 'log_on', 'v' => '0'])), 'gesperrt') && gp_open($b['uid']) === ['log_on', 'voice_show'], 'gesperrt: Schalter nicht erreichbar, Zustimmungen offen');
-t(err(fn() => gp_revoke_all(['preview' => 5] + $user($b))) !== '' && count(gp_open($b['uid'])) === 2, 'Widerruf nie in „Ansicht als Rolle“');
 $GLOBALS['ev'] = [];
-t(gp_revoke_all($user($b)) === 2 && $allOff($b['id']) && gp_open($b['uid']) === [] && count($GLOBALS['ev']) === 2 && gp_revoke_all($user($b)) === 0, 'gesperrt: alles widerrufen, wirkt sofort, wiederholbar');
+t(gp_revoke_all(['preview' => 5] + $user($b)) === 2 && $allOff($b['id']) && gp_open($b['uid']) === [] && count($GLOBALS['ev']) === 2 && gp_revoke_all($user($b)) === 0, 'gesperrt: alles widerrufen (auch in „Ansicht als Rolle“), wirkt sofort, wiederholbar');
 $GLOBALS['__gc_dir'] = $tmp . '/hook';   // nie zurück auf inc/modules: die echte gcfriendlog.php hätte dieselben Funktionsnamen wie die Attrappe
 
 // ---------- Aufräumen ----------

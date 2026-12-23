@@ -139,7 +139,7 @@ function acc18_private(int $uid): bool {
 function v18_allowed(array $u, bool $ignorePanic = false): bool {
     try {
         $uid = (int)($u['id'] ?? 0);
-        if ($uid <= 0) return false;
+        if ($uid <= 0 || !empty($u['preview'])) return false;   // „Ansicht als Rolle“: kein 18+ über das echte Konto
         require_once __DIR__ . '/hebel18.php';
         if (!hb18_user_ok($uid, $u)) return false;   // 🔞 18+-Sperre Stufe 1 „Nur noch Team“ (gilt auch für Verwaltungs-/Abgleichsprüfungen: wer nicht Team ist, hat kein 18+)
         require_once __DIR__ . '/auszeit18.php';
@@ -339,7 +339,7 @@ function acc18_revoke(?array $me, int $uid, string $why = ''): string {
 /** NSFW-Schalter der Person selbst (nur mit gültiger Konto-Freigabe einschaltbar; aus geht immer) */
 function acc18_set_nsfw(array $u, bool $on): string {
     $uid = (int)($u['id'] ?? 0);
-    if ($uid <= 0 || !empty($u['preview'])) throw new Acc18Error('Nicht möglich.');
+    if ($uid <= 0 || ($on && !empty($u['preview']))) throw new Acc18Error('Nicht möglich.');   // ausschalten geht auch in „Ansicht als Rolle“
     $own = acc18_owner_uid($uid);
     if ($on && !$own && !acc18_active($uid)) throw new Acc18Error('NSFW lässt sich nur mit gültigem „Verified 18+“ einschalten.');
     // 👑 Besitzerin ohne Datensatz: Zeile nur für ihren Schalter (Status „besitzerin“ – zählt nie als Freigabe, acc18_active bleibt false)

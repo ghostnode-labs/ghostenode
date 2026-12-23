@@ -241,7 +241,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $sync = ['synced' => false, 'wait' => 0];
                     $error = '';
                     // alter Fehler „Sitzung abgelaufen“ (Konto blieb früher hängen) → einmal echt prüfen; 401 meldet automatisch ab
-                    if (strpos((string)$acc['last_error'], 'Sitzung abgelaufen') !== false) {
+                    if (strpos((string)$acc['last_error'], 'Sitzung abgelaufen') !== false && !vo_active()) {
                         $me = vrc_call($acc, 'GET', '/auth/user');
                         if (empty($me['id'])) { vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); msl_forget((int)$uid); @session_start(); $_SESSION['vrc_expired'] = 1; throw new VrcAuthError('Die VRChat-Sitzung ist abgelaufen – du wurdest abgemeldet. Bitte neu anmelden.'); }
                         vrc_db()->prepare("UPDATE accounts SET last_error = '' WHERE user_id = ?")->execute([$uid]); $acc['last_error'] = '';
@@ -519,7 +519,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 case 'calendar':
                     $last = (int)setting('vrc_cal_refresh_' . $uid, '0');
                     $err = '';
-                    if (!empty($in['refresh']) || time() - $last > 900) {
+                    if ((!empty($in['refresh']) || time() - $last > 900) && !vo_active()) {
                         try { vrc_calendar_refresh($acc); } catch (VrcAuthError $e) { throw $e; } catch (Throwable $e) { $err = $e->getMessage(); }
                     }
                     $groups = (array)vrc_call($acc, 'GET', '/users/' . rawurlencode($acc['vrc_id']) . '/groups');
