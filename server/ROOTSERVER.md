@@ -2157,6 +2157,25 @@ einmal aufrufen, sonst beim nächsten `ghostnode update`). Umgekehrt lehnen `gho
 hier eingetragenen Sub-Account ab. Das Passwort liegt verschlüsselt in der Datenbank (Schlüssel
 `data/keys/.medien_ablage_key_*.php`, mit im Backup). Ändert sich der Hostschlüssel der Box, stoppt die Ablage, bis er neu bestätigt wurde.
 
+## Medien: Galerie aus der eigenen Storage Box (nur lesen)
+
+In der 18+-Galerie (Seite **Medien**) kann die Quelle „Storagebox“ die Bilder, GIFs und Videos eines Ordners der Storage Box anzeigen. Sichtbar nur
+mit dem Recht „Storagebox-Galerie“ (vergibt nur RootAdmin; die Besitzerin hat es) und zusätzlich nur hinter dem vollen 18+-Tor. **Wer das Recht hat,
+sieht alles unter dem Basisordner – nichts Privates hineinlegen.**
+
+**Einrichten (einmalig):**
+
+1. Hetzner Console → Storage Box → **Sub-accounts** → **neuen** Sub-Account anlegen (nicht den von „In meinen Speicher“, Backup, Zusatzspeicher
+   oder GhostCloud).
+2. **Basisordner:** der Ordner, der angezeigt werden soll.
+3. **SSH-Unterstützung**, **Externe Erreichbarkeit** und unbedingt **Nur lesen** einschalten; Passwort setzen.
+4. Webseite → **Medien** (NSFW) → **Einstellungen** → Karte „Storagebox-Galerie (nur lesen)“: speichern, **Verbindung testen**. Der Test versucht zu
+   schreiben; geht das, wird nichts aktiviert.
+
+Der Timer `ghostnode-medien-box` liest alle 15 Minuten (oder nach „Jetzt neu einlesen“) rekursiv ein (nur Bild/GIF/Video, ohne Verknüpfungen,
+höchstens 10 Ebenen und 200 000 Dateien) und erzeugt Vorschauen. Zwischenspeicher: `data/medien-box/` (nicht öffentlich, Obergrenze in der Karte,
+Vorgabe 2 GB). Stand: `ghostnode medien-box status`. Das Passwort liegt verschlüsselt in der Datenbank (`data/keys/.medien_box_key_*.php`).
+
 ## Versionen aktualisieren (🔄)
 
 Mastodon, Mailcow, Pelican (Panel + Wings), Composer, phpMyAdmin, Roundcube und rclone sind im Script **fest eingetragen** (Version + Prüfdaten). Neue Versionen gibt es ohne Handarbeit im Script:

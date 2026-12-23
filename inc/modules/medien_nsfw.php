@@ -29,6 +29,13 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                     $out = ['posts' => $r['posts'], 'more' => $r['more'], 'hidden' => $r['hidden'], 'notes' => [], 'cursor' => $r['cursor'], 'why' => []];
                     break;
                 }
+                if ((string)($in['provider'] ?? '') === 'storagebox') {   // eigene Dateien: Recht + Tor bei jeder Anfrage; sonst wie unbekannte Quelle
+                    require_once __DIR__ . '/medien_box.php';
+                    $r = mbx_search_api(current_user(), $G, $in);
+                    if ($r === null) throw new NsfwError('Unbekannte Bilder-Quelle.');
+                    $out = $r;
+                    break;
+                }
                 $r = nsfw_search((string)($in['provider'] ?? 'e621'), (string)($in['q'] ?? ''), (string)($in['rating'] ?? 'nsfw'), (string)($in['order'] ?? 'new'), (int)($in['page'] ?? 1), (int)($in['limit'] ?? 40),
                     mb_substr((string)($in['cursor'] ?? ''), 0, 4000), (string)($in['kind'] ?? ''));
                 $favs = array_flip(array_column(nsfw_favs($uid), 'key'));
@@ -111,7 +118,7 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 $out = ['items' => nsfw_saved($uid)];
                 break;
             case 'saved_add':
-                if (($in['provider'] ?? '') === STRIP_GALLERY_ID) throw new NsfwError('Unbekannte Bilder-Quelle.');   // GhostStrip: nie gespeicherte Suche (Automatik/Bot)
+                if (in_array($in['provider'] ?? '', [STRIP_GALLERY_ID, 'storagebox'], true)) throw new NsfwError('Unbekannte Bilder-Quelle.');   // nie gespeicherte Suche (Automatik/Bot)
                 if (($in['provider'] ?? '') === 'reddit') throw new NsfwError('Reddit-Subreddits stehen in Einstellungen → Reddit (nicht als gespeicherte Suche).');   // 9.7: nie in Automatik/Bot
                 if (in_array($in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('RedGIFs, X und Pixiv lassen sich nicht als gespeicherte Suche (Automatik/Bot) ablegen.');   // 9.8
                 $l = nsfw_saved($uid);
@@ -210,7 +217,11 @@ function medien_nsfw_page(array $G, string $switch): void {
     }
     $gs = strip_gallery_source(current_user());   // 🔞 GhostStrip: nur mit vollem Tor – sonst steht die Quelle nirgends (Liste, JSON, Startkacheln)
     if ($gs !== null) $providers[STRIP_GALLERY_ID] = $gs + ['img' => quellbild_url(STRIP_GALLERY_ID)];
-    if (!isset($providers[$cfg['default']]) || $cfg['default'] === STRIP_GALLERY_ID) $cfg['default'] = 'e621';
+    require_once __DIR__ . '/medien_box.php';   // eigene Dateien: nur mit Recht und vollem Tor – sonst steht die Quelle nirgends
+    $bs = mbx_source(current_user(), $G);
+    if ($bs !== null) $providers[MBX_ID] = $bs + ['img' => quellbild_url(MBX_ID)];
+    $boxOwner = mbx_owner(current_user(), $G);
+    if (!isset($providers[$cfg['default']]) || $cfg['default'] === STRIP_GALLERY_ID || $cfg['default'] === MBX_ID) $cfg['default'] = 'e621';
     $reddit = isset($providers['reddit']) ? nsfw_reddit_view($uid) : null;   // 9.7: Liste und Status nur, wenn die Quelle für diese Person an ist
     $xsrc = isset($providers['x']) ? nsfw_x_view($uid) : null;               // 9.8
     $redgifs = isset($providers['redgifs']) ? nsfw_redgifs_view() : null;     // 9.8
@@ -308,6 +319,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 
     <section data-pane="settings" hidden>
         <?php if ($ma) echo ma_card_html('panel'); ?>
+        <?php if ($boxOwner) echo mbx_card_html('panel'); ?>
         <form id="settingsForm" class="ns-cols">
 <?php if (empty($G['cfg_admin'])): ?>
             <div class="panel">
@@ -344,7 +356,7 @@ function medien_nsfw_page(array $G, string $switch): void {
                 <button type="button" class="btn btn-sm" id="diagBtn">Bilder-Test für die Standard-Quelle</button>
                 <div id="diagBox" class="ns-diag"></div>
                 <label class="field">Standard-Quelle</label>
-                <select name="default" aria-label="Standard-Quelle" data-bild-auswahl><?php foreach ($providers as $id => $p): if (in_array($id, NSFW_SOCIAL_SOURCES, true) || $id === STRIP_GALLERY_ID) continue; ?><option value="<?php echo $id; ?>" data-bild="<?php echo e($p['img']); ?>"<?php echo $cfg['default'] === $id ? ' selected' : ''; ?>><?php echo e($p['name']); ?></option><?php endforeach; ?></select>
+                <select name="default" aria-label="Standard-Quelle" data-bild-auswahl><?php foreach ($providers as $id => $p): if (in_array($id, NSFW_SOCIAL_SOURCES, true) || $id === MBX_ID || $id === STRIP_GALLERY_ID) continue; ?><option value="<?php echo $id; ?>" data-bild="<?php echo e($p['img']); ?>"<?php echo $cfg['default'] === $id ? ' selected' : ''; ?>><?php echo e($p['name']); ?></option><?php endforeach; ?></select>
                 <button class="btn btn-gold" style="margin-top: 14px;">Speichern</button>
             </div>
 <?php endif; ?>
@@ -436,6 +448,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     'social' => NSFW_SOCIAL_SOURCES, 'hls' => 'assets/vendor/hls.js-1.7.4/hls.min.js'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
 <?php if ($ma) echo ma_assets_html($G, $uid); ?>
 <script src="assets/js/bild-auswahl.js"></script>
+<?php if ($bs !== null || $boxOwner) echo mbx_assets_html($G, current_user()); /* vor nsfw.js: fängt Ladefehler der eigenen Bilder zuerst */ ?>
 <script src="assets/js/nsfw.js"></script>
 </body>
 </html>

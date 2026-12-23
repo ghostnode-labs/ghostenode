@@ -5,8 +5,8 @@
 set -uo pipefail
 MODE=${1:-sqlite}
 cd "$(dirname "$0")/../.."
-# Bekannt fehlgeschlagen (vorhanden vor der CI, wird hier nicht repariert):
-SKIP=" ext_test.php "
+# Bekannt fehlgeschlagen (Leerzeichen um jeden Namen) – zurzeit keiner:
+SKIP=" "
 # Tests mit dem Python-Agent, der auf dem Server als root läuft (prüft Besitzer root, chown): als root starten.
 # Auf dem Runner (Benutzer „runner“) über sudo -n – fehlt sudo, schlägt der Test klar fehl (nie übersprungen).
 ROOT=" updfreigabe_test.php "

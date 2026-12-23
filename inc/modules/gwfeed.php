@@ -229,7 +229,7 @@ function gwf_strip_hint_seen(?array $u): void {
 // ---------------------------------------------------------------- Ausblenden (Urheber:in und Moderation)
 
 function gwf_ref_ok(string $src, string $ref): bool {
-    if ($src === 'strip') return (bool)preg_match('/^[0-9a-f]{24}$/D', $ref);
+    if ($src === 'strip' || $src === 'box') return (bool)preg_match('/^[0-9a-f]{24}$/D', $ref);   // box: eigene Dateien (medien_box.php)
     return ($src === 'comm' || $src === 'social') && preg_match('/^[1-9][0-9]{0,17}$/D', $ref);
 }
 

@@ -116,7 +116,6 @@ jobs:
         with:
           node-version: 22
       - name: PHP-Tests
-        # tools/tests/ext_test.php ist vorab bekannt fehlerhaft und wird in tools/ci/php-tests.sh ausgelassen
         run: bash tools/ci/php-tests.sh ${{ matrix.db }}
 
   gchat-browser:

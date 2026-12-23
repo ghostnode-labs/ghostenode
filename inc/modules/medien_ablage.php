@@ -276,6 +276,8 @@ function ma_cfg_save(array $in): string {
     $pw = (string)($in['password'] ?? '');
     if (!preg_match('/^u\d{1,12}-sub\d{1,4}$/D', $user)) throw new NsfwError('Benutzer: bitte einen Sub-Account der Form uNNNNN-subN (nie das Hauptkonto).');
     if (!preg_match('/^u\d{1,12}-sub\d{1,4}\.your-storagebox\.de$/D', $host) || $host !== $user . '.your-storagebox.de') throw new NsfwError('Rechnername: bitte ' . $user . '.your-storagebox.de (muss zum Benutzer passen).');
+    // Die Storagebox-Galerie (nur lesen) hat ihren eigenen Sub-Account – nie derselbe
+    if ((string)(json_decode((string)setting('medien_box_cfg', ''), true)['user'] ?? '') === $user) throw new NsfwError('Dieser Sub-Account ist schon vergeben – bitte einen eigenen anlegen.');   // ohne Zweck: diese Karte gibt es auch ohne 18+
     $used = ma_used();
     if ($used !== null && isset($used[$user])) throw new NsfwError('Dieser Sub-Account ist schon vergeben (' . mb_substr((string)$used[$user], 0, 80) . ') – bitte einen eigenen anlegen.');
     $c = ma_cfg();

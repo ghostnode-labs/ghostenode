@@ -96,6 +96,7 @@ ma_konto() {   # Sub-Account, den die Webseite für die Medien-Ablage eingetrage
 }
 ma_conflict() {   # ma_conflict BENUTZER → 1 (Grund auf stderr), wenn der Zugang schon der Medien-Ablage gehört
     local u
+    ! declare -F mbx_conflict >/dev/null || mbx_conflict "$1" || return 1   # auch der Lese-Zugang der Medien-Galerie (Modul 79)
     u=$(ma_konto) || { warn "Ob der Sub-Account schon zur Medien-Ablage gehört, ließ sich nicht prüfen (Webseite → Medien → Einstellungen)." >&2; return 0; }
     [ -n "$u" ] && [ "$u" = "${1,,}" ] || return 0
     echo "Abgelehnt: $u ist der Zugang der Medien-Ablage (Webseite → Medien → Einstellungen) – jeder Zweck braucht einen eigenen Sub-Account." >&2

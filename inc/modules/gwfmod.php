@@ -495,6 +495,10 @@ function gwf_mod_post(string $src, string $ref): array {
             $p = nc_post_row((int)$ref);
             if ($p) $o = ['exists' => $p['status'] !== 'deleted', 'status' => (string)$p['status'], 'text' => (string)$p['text'], 'user' => '', 'edited' => (int)$p['edited'],   // gelöscht: Rest nur, solange eine Meldung offen ist
                 'media' => array_values(array_filter((array)(json_decode((string)$p['media'] ?: '[]', true) ?: []), 'is_string'))];
+        } elseif ($src === 'box') {
+            require_once __DIR__ . '/medien_box.php';
+            $st = site_db()->prepare('SELECT path, kind, hidden FROM medien_box WHERE id = ?'); $st->execute([$ref]);
+            if ($p = $st->fetch(PDO::FETCH_ASSOC)) $o = ['exists' => true, 'status' => '', 'text' => (string)$p['path'], 'user' => '', 'media' => $p['kind'] === 'video' ? [] : [$ref], 'edited' => 0];
         } elseif ($src === 'strip') {
             require_once __DIR__ . '/strip.php';
             foreach (strip_index()['posts'] as $p) if ($p['id'] === $ref) $o = ['exists' => true, 'status' => '', 'text' => $p['caption'], 'user' => $p['user'], 'media' => array_column($p['media'], 'f'), 'edited' => 0];
@@ -610,6 +614,7 @@ function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0): strin
             nc_db()->prepare("UPDATE comm_reports SET status = 'done', resolver = 'web', result = 'hide' WHERE post_id = ? AND status = 'open'")->execute([(int)$ref]);
         }
     }
+    if ($src === 'box') { require_once __DIR__ . '/medien_box.php'; mbx_decided($ref, $do, (int)$me['id']); }
     gwf_reports_close($src, $ref, GWF_DECISIONS[$do], (int)$me['id']);
     gwf_log(['show' => 'wieder gezeigt', 'hide' => 'dauerhaft ausgeblendet', 'revoke' => 'Freigabe entzogen', 'delete' => 'an der Quelle gelöscht'][$do], $reportId, $me);
     if ($do === 'show' && $src === 'comm' && (nc_post_row((int)$ref)['status'] ?? '') === 'hidden') return 'Hier wieder frei – in der Community hat ihn eine andere Stelle ausgeblendet.';
@@ -655,6 +660,12 @@ function gwf_mod_media(?array $me, int $reportId, string $mediaId): ?array {
         if (!$r || $r['status'] !== 'open') return null;
         $post = gwf_mod_post((string)$r['src'], (string)$r['ref']);
         if (!in_array($mediaId, $post['media'], true)) return null;
+        if ($r['src'] === 'box') {   // nur wer die Quelle selbst sehen darf
+            require_once __DIR__ . '/medien_box_bild.php';
+            $img = mbx_mod_bytes($me, (string)$r['ref']);
+            if ($img) gwf_log('Bild angesehen', $reportId, $me);
+            return $img;
+        }
         if ($r['src'] === 'comm') {
             $m = nc_media_row($mediaId);
             if (!$m || !preg_match('/^[0-9a-f]{24}$/D', $mediaId) || !isset(NC_MIMES[$m['mime']])) return null;

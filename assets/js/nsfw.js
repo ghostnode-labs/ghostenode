@@ -64,7 +64,7 @@
     const srcImg = (p, px) => p && p.img ? '<img class="gn-pi" src="' + esc(p.img) + '" width="' + px + '" height="' + px + '" alt=""> ' : '';   // Bild der Quelle
     const form = $('#searchForm'), prov = $('#provider');
     prov.innerHTML = Object.entries(NS.providers).map(([id, p]) => '<option value="' + esc(id) + '" data-bild="' + esc(p.img || '') + '">' + esc(p.name) + (p.needs_key ? ' (Schlüssel nötig)' : '') + '</option>').join('');
-    $('#favProv').innerHTML += Object.entries(NS.providers).filter(([id]) => id !== 'strip').map(([id, p]) => '<option value="' + esc(id) + '" data-bild="' + esc(p.img || '') + '">' + esc(p.name) + '</option>').join('');
+    $('#favProv').innerHTML += Object.entries(NS.providers).filter(([id]) => id !== 'strip').filter(([id]) => id !== 'storagebox').map(([id, p]) => '<option value="' + esc(id) + '" data-bild="' + esc(p.img || '') + '">' + esc(p.name) + '</option>').join('');
     const last = store.get('last', null);
     prov.value = last && NS.providers[last.provider] ? last.provider : NS.default;
     if (last) { form.q.value = last.q || ''; form.rating.value = last.rating || 'nsfw'; form.order.value = last.order || 'new'; }
@@ -74,6 +74,7 @@
     const SOCIAL = NS.social || ['reddit', 'redgifs', 'x'];
     const isSocial = id => SOCIAL.includes(id);
     const isStrip = id => id === 'strip';   // 🔞 GhostStrip: nur vorhanden, wenn der Server die Quelle liefert (volles Tor); keine Favoriten, kein Discord, nie gespeichert
+    const isBox = id => id === 'storagebox';   // eigene Dateien (medien-box.js; nur vorhanden, wenn der Server die Quelle liefert)
     const ORDER_STD = form.order.innerHTML;
     let rgKind = store.get('rg-kind', 'gifs'), rgTags = null;
     function provChanged() {
@@ -94,9 +95,10 @@
             form.order.dataset.rg = wantRg ? '1' : '';
             form.order.value = wantRg ? store.get('rg-sort', 'trending') : 'new';
         }
+        if (window.mdBox) window.mdBox.provChanged(isBox(prov.value), form, ORDER_STD);
         form.order.disabled = !!(isRd || isX || isGs);
         form.order.title = isRd ? 'Bei Reddit: Sortierung je Subreddit unter Einstellungen' : isX ? 'Bei X: immer die neuesten Beiträge' : isGs ? 'Bei GhostStrip: immer die neuesten Beiträge' : '';
-        $('#saveSearch').disabled = isGs;
+        $('#saveSearch').disabled = isGs || isBox(prov.value);
         $('#saveSearch').title = isGs ? 'GhostStrip-Suchen lassen sich nicht speichern' : 'Suche merken';
         const cats = $('#cats');
         if (isX) {
@@ -127,7 +129,7 @@
             form.q.placeholder = 'Kategorie, z. B. ' + (nsfw ? p.cats.nsfw : p.cats.sfw)[0];
         } else if (isGs) { cats.hidden = true; form.q.placeholder = 'Text, #Hashtag oder @Konto – leer = neueste'; }
         else if (isPx) { cats.hidden = true; form.q.placeholder = 'Schlagwörter, z. B. 風景 fox -ai · leer = Rangliste · @Nutzer-Nr. · Pixiv-Adresse'; }
-        else { cats.hidden = true; form.q.placeholder = 'Tags, z. B. fox solo -feral'; }
+        else { cats.hidden = true; form.q.placeholder = isBox(prov.value) ? 'Datei- und Ordnernamen (-wort schließt aus)' : 'Tags, z. B. fox solo -feral'; }
     }
     prov.addEventListener('change', () => { if (NS.providers[prov.value].cats || prov.value === 'x' || prov.value === 'reddit') form.q.value = ''; provChanged(); });
     form.order.addEventListener('change', () => { if (form.order.dataset.rg === '1') store.set('rg-sort', form.order.value); });
@@ -145,11 +147,13 @@
         const box = $('#results');
         if (!more) { page = 1; posts = []; cursor = ''; box.innerHTML = '<div class="ns-empty">Suche …</div>'; } else page++;
         const q = { provider: prov.value, q: form.q.value.trim(), rating: form.rating.value, order: form.order.value, page };
+        if (window.mdBox && isBox(prov.value)) q.folder = window.mdBox.folder();
         store.set('last', q);
         current = q;
         api('search', Object.assign({}, q, { cursor: more ? cursor : '', kind: prov.value === 'redgifs' ? rgKind : '' })).then(r => {
             cursor = r.cursor || '';
             posts = posts.concat(r.posts);
+            if (window.mdBox && isBox(q.provider)) window.mdBox.result(r);
             renderGrid(box, posts);
             if (r.notes && r.notes.length) toast(r.notes.join(' · '), true);
             if (!posts.length) box.innerHTML = '<div class="ns-empty">Nichts gefunden.' + (r.hidden ? ' (' + r.hidden + ' Treffer durch die Blacklist ausgeblendet)' : '')
@@ -209,7 +213,7 @@
     function renderGrid(box, list) {
         box.innerHTML = list.map((p, i) => '<button type="button" class="ns-item r-' + esc(p.rating) + '" data-i="' + i + '" title="' + esc(p.title || p.tags.slice(0, 12).join(' ')) + '">'
             + media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"')
-            + '<span class="ns-badges"><b class="ns-rt">' + (isStrip(p.provider) ? '18+' : RT[p.rating][0]) + '</b>' + (p.provider === 'reddit' && p.tags[0] ? '<b>r/' + esc(p.tags[0]) + '</b>' : '') + ((p.provider === 'x' || isStrip(p.provider)) && p.acct ? '<b>@' + esc(p.acct) + '</b>' : '')
+            + '<span class="ns-badges"><b class="ns-rt">' + (isStrip(p.provider) || isBox(p.provider) ? '18+' : RT[p.rating][0]) + '</b>' + (p.provider === 'reddit' && p.tags[0] ? '<b>r/' + esc(p.tags[0]) + '</b>' : '') + ((p.provider === 'x' || isStrip(p.provider)) && p.acct ? '<b>@' + esc(p.acct) + '</b>' : '')
             + (isSocial(p.provider) || isStrip(p.provider) ? socialBadge(p) : p.provider === 'iwara' ? '<b>▶ Video' + (p.duration ? ' ' + dur(p.duration) : '') + '</b>' : p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b class="fav">' + gnUi('stern') + '</b>' : '') + '</span>'
             + (p.score ? '<span class="ns-score">' + gnUi('hochladen') + ' ' + p.score + '</span>' : '') + '</button>').join('');
         box._list = list;
@@ -327,25 +331,27 @@
             : p.video ? media('video', sources(p, 'url'), 'controls autoplay loop playsinline referrerpolicy="no-referrer"')
             : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer" data-full="1" title="Klicken für volle Auflösung"'); }
         const artist = new Set(p.artists);
-        $('#lbSide').innerHTML = '<div class="ns-lbtitle">' + srcImg(P, 22) + esc(P.name) + ' #' + esc(p.id) + '</div>' + (p.title ? '<div class="ns-lbtitle" data-no-i18n>' + esc(p.title) + '</div>' : '')
-            + '<div class="ns-meta"><span class="ns-rt r-' + esc(p.rating) + '">' + (isStrip(p.provider) ? '18+ Darkroom' : RT[p.rating][1]) + '</span>' + (p.w ? '<span>' + p.w + '×' + p.h + '</span>' : '') + (p.ext ? '<span>' + esc(p.ext.toUpperCase()) + '</span>' : '') + (p.score ? '<span>' + gnUi('hochladen') + ' ' + p.score + '</span>' : '') + (p.favs ? '<span>' + gnUi('herz') + ' ' + p.favs + '</span>' : '') + '</div>'
+        $('#lbSide').innerHTML = '<div class="ns-lbtitle">' + srcImg(P, 22) + esc(P.name) + (isBox(p.provider) ? '' : ' #' + esc(p.id)) + '</div>' + (isBox(p.provider) && p.folder ? '<div class="ns-meta"><span data-no-i18n>' + esc(p.folder) + '</span></div>' : '') + (p.title ? '<div class="ns-lbtitle" data-no-i18n>' + esc(p.title) + '</div>' : '')
+            + '<div class="ns-meta"><span class="ns-rt r-' + esc(p.rating) + '">' + (isStrip(p.provider) ? '18+ Darkroom' : isBox(p.provider) ? '18+' : RT[p.rating][1]) + '</span>' + (p.w ? '<span>' + p.w + '×' + p.h + '</span>' : '') + (p.ext ? '<span>' + esc(p.ext.toUpperCase()) + '</span>' : '') + (p.score ? '<span>' + gnUi('hochladen') + ' ' + p.score + '</span>' : '') + (p.favs ? '<span>' + gnUi('herz') + ' ' + p.favs + '</span>' : '') + '</div>'
             + (isStrip(p.provider) ? (p.at ? '<div class="ns-meta"><span>' + esc(new Date(p.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })) + '</span></div>' : '')
                 + (p.text ? '<p class="ns-lbtext" data-no-i18n style="white-space:pre-wrap;margin:.4rem 0">' + esc(p.text) + '</p>' : '') : '')
-            + '<div class="ns-acts">' + (isStrip(p.provider) ? '' : '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav">' + (p.fav ? 'Favorit' : '☆ Favorit') + '</button>')
+            + '<div class="ns-acts">' + (isStrip(p.provider) || isBox(p.provider) ? '' : '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav">' + (p.fav ? 'Favorit' : '☆ Favorit') + '</button>')
             + (isStrip(p.provider) ? (p.dr ? '<a class="btn btn-sm btn-gold" href="' + esc(p.dr) + '" target="_blank" rel="noopener noreferrer" title="Profil von @' + esc(p.acct) + ' im Darkroom">Im Darkroom öffnen</a>' : '')
                 + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener">GhostStrip-Seite</a>'
             : p.provider === 'iwara' ? '<a class="btn btn-sm btn-gold" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">▶ Auf Iwara ansehen</a>'
                 : isSocial(p.provider) ? '<a class="btn btn-sm btn-gold" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">' + SRC_LINK[p.provider] + '</a>' + (p.rg ? '<a class="btn btn-sm" href="https://www.redgifs.com/watch/' + esc(p.rg) + '" target="_blank" rel="noopener noreferrer">RedGIFs</a>' : '')
+                : isBox(p.provider) ? ''
                 : '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">Seite</a><a class="btn btn-sm" href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">Original</a>')
-            + '<button type="button" class="btn btn-sm" data-a="copy">⧉ Link</button><button type="button" class="btn btn-sm" data-a="slide" title="Taste S · Rechtsklick = Tempo">' + (slide ? 'Diashow (' + slideSec() + ' s)' : '▶ Diashow') + '</button>' + (NS.discord && !isSocial(p.provider) && !isStrip(p.provider) ? '<button type="button" class="btn btn-sm" data-a="discord">Discord</button>' : '') + '</div>'
+            + (isBox(p.provider) ? '' : '<button type="button" class="btn btn-sm" data-a="copy">⧉ Link</button>') + '<button type="button" class="btn btn-sm" data-a="slide" title="Taste S · Rechtsklick = Tempo">' + (slide ? 'Diashow (' + slideSec() + ' s)' : '▶ Diashow') + '</button>' + (NS.discord && !isSocial(p.provider) && !isBox(p.provider) && !isStrip(p.provider) ? '<button type="button" class="btn btn-sm" data-a="discord">Discord</button>' : '') + '</div>'
             + '<div id="dcBox"></div>'
             + (p.artists.length && !isStrip(p.provider) ? '<h4>Künstler</h4><div class="ns-tags">' + p.artists.map(a => '<button type="button" class="art" data-t="' + esc(a) + '">' + esc(a) + '</button>').join('') + '</div>' : '')
             + (p.sources.length ? '<h4>Quellen</h4><div class="ns-srcs">' + p.sources.slice(0, 5).map(s => '<a href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + esc(s.replace(/^https?:\/\/(www\.)?/, '').slice(0, 50)) + '</a>').join('') + '</div>' : '')
-            + (isStrip(p.provider) && !p.tags.length ? '' : '<h4>' + (isStrip(p.provider) ? 'Hashtags' : 'Tags') + ' <small>(klicken = hinzufügen, ⇧-Klick = ausschließen)</small></h4>')
+            + ((isStrip(p.provider) || isBox(p.provider)) && !p.tags.length ? '' : '<h4>' + (isStrip(p.provider) ? 'Hashtags' : 'Tags') + ' <small>(klicken = hinzufügen, ⇧-Klick = ausschließen)</small></h4>')
             + '<div class="ns-tags">' + p.tags.filter(t => !artist.has(t)).map(t => '<button type="button" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>'
-            + '<p class="ns-small">← → blättern' + (isStrip(p.provider) ? '' : ' · F = Favorit') + ' · Esc = schließen</p>';
+            + '<p class="ns-small">← → blättern' + (isStrip(p.provider) || isBox(p.provider) ? '' : ' · F = Favorit') + ' · Esc = schließen</p>';
         $$('.ns-nav').forEach(b => { b.hidden = lbList.length < 2; });
         if (window.mdAblage) window.mdAblage.lightbox(p, $('#lbSide .ns-acts'));
+        if (window.mdBox && isBox(p.provider)) window.mdBox.lightbox(p, $('#lbSide .ns-acts'), { api, toast, gone: () => { posts = posts.filter(x => x.key !== p.key); closeLb(); renderGrid($('#results'), posts); } });
     }
     lb.addEventListener('click', e => {
         if (e.target === lb || e.target.closest('[data-close]')) return closeLb();
@@ -426,7 +432,7 @@
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { lbIdx = (lbIdx + (e.key === 'ArrowRight' ? 1 : -1) + lbList.length) % lbList.length; gIdx = 0; renderLb(); }
         const gl = lbList[lbIdx] ? (lbList[lbIdx].rgMedia || lbList[lbIdx].media || []) : [];
         if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && gl.length > 1) { e.preventDefault(); const n = gl.length; gIdx = (gIdx + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; renderSocial(lbList[lbIdx]); }
-        if ((e.key === 'f' || e.key === 'F') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && lbList[lbIdx] && !isStrip(lbList[lbIdx].provider)) toggleFav(lbList[lbIdx]).then(renderLb);
+        if ((e.key === 'f' || e.key === 'F') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && lbList[lbIdx] && !isStrip(lbList[lbIdx].provider) && !isBox(lbList[lbIdx].provider)) toggleFav(lbList[lbIdx]).then(renderLb);
     });
     const slim = p => JSON.stringify({ provider: p.provider, id: p.id, url: p.url, sample: p.sample, preview: p.preview, ext: p.ext, video: p.video, w: p.w, h: p.h, rating: p.rating, score: p.score, tags: p.tags, artists: p.artists, sources: p.sources, page: p.page, title: p.title, duration: p.duration,
         media: p.media, rg: p.rg, acct: p.acct, pages: p.pages, dl: p.dl });

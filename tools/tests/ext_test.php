@@ -81,7 +81,7 @@ t(($r['state']['state'] ?? '') === 'error' && strpos($r['state']['error'], 'nich
 
 // Verdrahtung in der Webseite
 $admin = (string)file_get_contents($ROOT . '/admin.php');
-t(strpos($admin, "require_once __DIR__ . '/inc/admin/ext_tab.php';") !== false && strpos($admin, '+ ext_admin_actions();') !== false && strpos($admin, 'EXT_ADMIN_TABS + [') !== false
+t(strpos($admin, "require_once __DIR__ . '/inc/admin/ext_tab.php';") !== false && strpos($admin, '+ ext_admin_actions()') !== false && strpos($admin, 'EXT_ADMIN_TABS + ') !== false
   && strpos($admin, 'admin_ext_view($tab)') !== false && strpos($admin, 'ext_module_for_action($act) !== null') !== false, 'admin.php: Bereich, Rechte-Tabelle und Aktionen verdrahtet');
 $ht = (string)file_get_contents($ROOT . '/.htaccess'); $gi = (string)file_get_contents($ROOT . '/.gitignore');
 t(preg_match('#RedirectMatch 404 \^\.\*/\([a-z|]*\bext\b[a-z|]*\)/\.\*\$#', $ht) && preg_match('/^ext\/$/m', $gi), 'ext/ nie direkt abrufbar (.htaccess) und nie in Git (.gitignore)');

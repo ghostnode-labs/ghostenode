@@ -41,6 +41,17 @@ if (isset($_GET['img'])) {
     exit;
 }
 
+// ---------------------------------------------------------------- eigene Dateien (nur mit Recht und vollem Tor; sonst wie jeder unbekannte Parameter)
+if (isset($_GET['box']) && !$guest && in_array($method, ['GET', 'HEAD'], true)) {
+    require_once __DIR__ . '/inc/modules/medien_box_bild.php';
+    if (mbx_may($me, $G)) {
+        if (medien_rate_over('img', false)) { http_response_code(429); header('Retry-After: 30'); exit; }
+        if (session_status() === PHP_SESSION_ACTIVE) session_write_close();   // 18+-Auszeit ist oben schon geprüft
+        mbx_emit(mbx_serve($me, $G, (string)$_GET['box'], (string)($_GET['k'] ?? ''), (string)($_SERVER['HTTP_RANGE'] ?? '')), $method === 'GET');
+        exit;
+    }
+}
+
 // ---------------------------------------------------------------- Aktionen (JSON)
 if ($method === 'POST') {
     $act = (string)($_POST['act'] ?? '');
@@ -82,6 +93,10 @@ if ($method === 'POST') {
         $own = false;
         if (!$guest) { require_once __DIR__ . '/inc/modules/medien_ablage.php'; $own = ma_allowed($me); }
         if ($own && str_starts_with($act, 'ablage_')) $send(200, ma_api($me, $G, $act, $in));
+        if ($G['mode'] === 'nsfw' && str_starts_with($act, 'box_')) {   // ohne Recht: weiter unten wie jede unbekannte Aktion
+            require_once __DIR__ . '/inc/modules/medien_box.php';
+            if (($r = mbx_api($me, $G, $act, $in)) !== null) $send(200, $r + ['ok' => true]);
+        }
         if ($G['mode'] === 'nsfw') {
             require_once __DIR__ . '/inc/modules/medien_nsfw.php';
             $r = medien_nsfw_api($G, $act, $in);

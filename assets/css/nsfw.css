@@ -60,9 +60,10 @@
 .ns-tools input { flex: 1; min-width: 200px; max-width: 420px; }
 .ns-tools select { width: auto; }
 
-.ns-lb { position: fixed; inset: 0; z-index: 5000; background: rgba(0, 0, 0, 0.94); display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+.ns-lb { position: fixed; inset: 55px 0 0; z-index: 5000;   /* unter der festen Kopfleiste (.gn-nav), die sonst den Schließen-Knopf verdeckt */
+    background: rgba(0, 0, 0, 0.94); display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
 .ns-lbmedia { display: flex; align-items: center; justify-content: center; padding: 20px; min-height: 0; }
-.ns-lbmedia img, .ns-lbmedia video { max-width: 100%; max-height: calc(100vh - 40px); object-fit: contain; cursor: zoom-in; }
+.ns-lbmedia img, .ns-lbmedia video { max-width: 100%; max-height: calc(100vh - 95px); object-fit: contain; cursor: zoom-in; }
 .ns-lbmedia img.full { cursor: default; }
 .ns-lbside { background: #0a1018; border-left: 1px solid var(--border-color); padding: 18px; overflow-y: auto; }
 .ns-lbtitle { font-weight: 700; color: var(--ns-pink); margin-bottom: 10px; padding-right: 30px; }
