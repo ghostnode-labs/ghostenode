@@ -21,6 +21,7 @@ require_once __DIR__ . '/nexuscomm.php';
  * fehlt oder passt nicht); das reicht für einen Vorfall mit mehreren Nachrichten, ein Konto kann das Team aber nicht fluten.
  */
 const ER_UNVERIFIED_DAY = 5;
+const ER_MINOR_DAY = 10;       // eigene Grenze für den gewählten Grund „Verdacht auf Minderjährige“ – er scheitert nie an der allgemeinen
 const ER_DONE_DAYS = 30;   // erledigte Raum-Meldung: Text und Begründung so lange, danach leer (Alben: AL_EVIDENCE_DAYS)
 const ER_OPEN_DAYS = 90;   // offen, aber nicht bestätigt oder Bild schon gelöscht: so lange, danach geschlossen und geleert
 const ER_DM_REASONS = ['minor' => 'Verdacht auf Minderjährige', 'harass' => 'Belästigung oder Drohung', 'sexual' => 'Unerwünschte sexuelle Inhalte', 'scam' => 'Betrug oder Spam', 'other' => 'Sonstiges'];
@@ -51,6 +52,10 @@ function er_schema(): void {
     if (!in_array('urgent', db_columns($db, 'comm_team_reports'), true)) {   // bisher lagen hier nur dringende Meldungen: Standard 1
         try { $db->exec('ALTER TABLE comm_team_reports ADD COLUMN urgent INTEGER NOT NULL DEFAULT 1'); }
         catch (Throwable $e) { if (!in_array('urgent', db_columns($db, 'comm_team_reports'), true)) throw $e; }
+    }
+    if (!in_array('code', db_columns($db, 'comm_team_reports'), true)) {   // gewählter Grund (Einzelchat: Schlüssel aus ER_DM_REASONS)
+        try { $db->exec("ALTER TABLE comm_team_reports ADD COLUMN code TEXT NOT NULL DEFAULT ''"); }
+        catch (Throwable $e) { if (!in_array('code', db_columns($db, 'comm_team_reports'), true)) throw $e; }
     }
     $done = true;
 }
@@ -98,18 +103,22 @@ function er_sig_ok(string $key, string $sigB64, string $payload): bool {
     if ($key === '' || $s === false || strlen($s) !== SODIUM_CRYPTO_SIGN_BYTES) return false;
     try { return sodium_crypto_sign_verify_detached($s, $payload, $key); } catch (SodiumException $e) { return false; }
 }
-/** true = die Tagesgrenze für nicht bestätigte Meldungen ist erreicht */
-function er_day_full(array $ids, ?int $now = null): bool {
-    $since = ($now ?? time()) - 86400; $n = 0;
-    foreach (['comm_room_enc_reports', 'album_reports'] as $t) {
-        $st = er_db()->prepare('SELECT COUNT(*) FROM ' . $t . ' WHERE unverified = 1 AND created > ? AND reporter IN (' . er_in($ids) . ')'); $st->execute(array_merge([$since], $ids));
+/**
+ * true = die Tagesgrenze ist erreicht. Der gewählte Grund „minor“ ($cat) hat seine eigene Grenze (ER_MINOR_DAY) und zählt nicht in der
+ * allgemeinen (ER_UNVERIFIED_DAY) mit; es zählt nur die Auswahl, nicht der freie Text.
+ */
+function er_day_full(array $ids, string $cat = '', ?int $now = null): bool {
+    $since = ($now ?? time()) - 86400; $n = 0; $is = $cat === 'minor' ? '=' : '<>';
+    foreach (['comm_room_enc_reports' => 'unverified = 1 AND category', 'album_reports' => 'unverified = 1 AND category', 'comm_team_reports' => "kind = 'dm' AND code"] as $t => $where) {
+        $st = er_db()->prepare('SELECT COUNT(*) FROM ' . $t . ' WHERE ' . $where . ' ' . $is . " 'minor' AND created > ? AND reporter IN (" . er_in($ids) . ')'); $st->execute(array_merge([$since], $ids));
         $n += (int)$st->fetchColumn(); $st->closeCursor();
     }
-    $st = er_db()->prepare("SELECT COUNT(*) FROM comm_team_reports WHERE kind = 'dm' AND created > ? AND reporter IN (" . er_in($ids) . ')'); $st->execute(array_merge([$since], $ids));
-    $n += (int)$st->fetchColumn(); $st->closeCursor();
-    return $n >= ER_UNVERIFIED_DAY;
+    return $n >= ($cat === 'minor' ? ER_MINOR_DAY : ER_UNVERIFIED_DAY);
 }
-function er_day_msg(): string { return 'Höchstens ' . ER_UNVERIFIED_DAY . ' nicht bestätigte Meldungen in 24 Stunden – bitte wende dich direkt an das Team.'; }
+function er_day_msg(string $cat = ''): string {
+    return $cat === 'minor' ? 'Höchstens ' . ER_MINOR_DAY . ' Meldungen wegen Verdachts auf Minderjährige in 24 Stunden – bitte wende dich direkt an das Team.'
+        : 'Höchstens ' . ER_UNVERIFIED_DAY . ' nicht bestätigte Meldungen in 24 Stunden – bitte wende dich direkt an das Team.';
+}
 /** einziger Wert, den die App schicken kann; alles andere zählt wie „ohne Angabe“ */
 function er_category($v): string { return $v === 'minor' ? 'minor' : ''; }
 function er_urgent(string $reason, string $category): bool { require_once __DIR__ . '/gwfmod.php'; return gwf_urgent_text($reason, $category); }
@@ -149,8 +158,8 @@ function er_team_put(string $kind, int $reportId, array $d): bool {
     $new = !$old || $old['status'] !== 'open';
     set_setting('er_team', '1');
     if (!$old) {
-        $db->prepare("INSERT INTO comm_team_reports (kind, report_id, place, item, author, reporter, reason, content, mime, size, verified, created, status, note, urgent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?)")
-            ->execute(array_merge([$kind, $reportId, (int)$d['place'], (int)$d['item'], $d['author'], $d['reporter']], $row, [time(), ($d['urgent'] ?? true) ? 1 : 0]));
+        $db->prepare("INSERT INTO comm_team_reports (kind, report_id, place, item, author, reporter, reason, content, mime, size, verified, created, status, note, urgent, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?, ?)")
+            ->execute(array_merge([$kind, $reportId, (int)$d['place'], (int)$d['item'], $d['author'], $d['reporter']], $row, [time(), ($d['urgent'] ?? true) ? 1 : 0, (string)($d['code'] ?? '')]));
         $id = (int)$db->lastInsertId();
     } else {
         $id = (int)$old['id'];
@@ -223,7 +232,7 @@ function er_team_foreign(array $me, array $rows): array {
 function er_team_open(?array $me): array {
     if (setting('er_team', '0') !== '1') return [];
     er_cleanup();
-    $rows = er_db()->query("SELECT id, kind, report_id, place, item, author, reporter, reason, mime, size, verified, created, status, urgent FROM comm_team_reports WHERE status = 'open' ORDER BY created, id")->fetchAll(PDO::FETCH_ASSOC);
+    $rows = er_db()->query("SELECT id, kind, report_id, place, item, author, reporter, reason, mime, size, verified, created, status, urgent, code FROM comm_team_reports WHERE status = 'open' ORDER BY created, id")->fetchAll(PDO::FETCH_ASSOC);
     if (!$me) return $rows;
     $rows = er_team_foreign($me, $rows); $n = [];
     foreach ($rows as $i => $r) { $who = (string)$r['reporter']; $n[$who] = ($n[$who] ?? -1) + 1; $rows[$i]['_o'] = [1 - (int)$r['urgent'], intdiv($n[$who], 10), 1 - (int)$r['verified'], (int)$r['created'], (int)$r['id']]; }
@@ -352,10 +361,11 @@ function er_dm_report(array $acc, array $in): array {
         $st = er_db()->prepare("SELECT COUNT(*) FROM comm_team_reports WHERE kind = 'dm' AND status = 'open' AND author = ? AND reason = ? AND content = ? AND reporter IN (" . er_in($ids) . ')');
         $st->execute(array_merge([$who, $reason, $content], $ids)); $have = (int)$st->fetchColumn(); $st->closeCursor();
         if (!$have) {
-            if (er_day_full($ids)) throw new CcError(429, er_day_msg(), 'rate');
+            $cat = $code === 'minor' ? 'minor' : '';
+            if (er_day_full($ids, $cat)) throw new CcError(429, er_day_msg($cat), 'rate');
             $rid = random_int(1, 2000000000);   // keine Quell-Meldung: eigene Nummer, damit (kind, report_id) eindeutig bleibt
             set_setting('er_used', '1');   // Fristen laufen mit den Aufgaben
-            $new = er_team_put('dm', $rid, ['place' => 0, 'item' => $rid, 'author' => $who, 'reporter' => $me, 'reason' => $reason, 'content' => $content, 'verified' => false, 'urgent' => $urgent]);
+            $new = er_team_put('dm', $rid, ['place' => 0, 'item' => $rid, 'author' => $who, 'reporter' => $me, 'reason' => $reason, 'content' => $content, 'verified' => false, 'urgent' => $urgent, 'code' => $code]);
         }
     } finally { er_unlock($lk); }
     if ($new && $urgent) { require_once __DIR__ . '/gwfmod.php'; gwf_urgent(); }

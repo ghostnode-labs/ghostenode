@@ -19,6 +19,9 @@ const GWF_NOTE_HELD = '18+-Meldung wird geprüft';  // comm_posts.mod_note: von 
 const GWF_NOTE_FINAL = '18+-Meldung: ausgeblendet';
 const GWF_URGENT_GAP = 600;                        // höchstens ein Hinweis je Person in 10 Minuten
 const GWF_URGENT_SUBJECT = 'Dringende Meldung wartet';
+const GWF_NORMAL_SUBJECT = 'Meldung wartet';       // nicht dringend: höchstens einmal am Tag
+const GWF_NORMAL_GAP = 86400;
+const GWF_NORMAL_SOON_GAP = 3600;                  // „Belästigung oder Drohung“: innerhalb einer Stunde
 const GWF_EVIDENCE_SECONDS = 7776000;              // gelöschter Beitrag mit offener Meldung: Inhalt höchstens 90 Tage für die Prüfung behalten
 const GWF_OWN_TEXT = 'Eigene Beiträge und eigene Meldungen entscheidet jemand anderes.';
 const GWF_DECISIONS = ['show' => 'wieder', 'hide' => 'ausgeblendet', 'revoke' => 'entzogen', 'delete' => 'geloescht'];
@@ -284,6 +287,7 @@ function gwf_comm_report_urgent(array $p, string $reason, string $category, int 
         $minor = $minor && !gwf_urgent_text((string)$old['reason']);
         if (!$minor && (!$prio || !empty($old['prio']))) return;
         if ($minor) nc_db()->prepare('UPDATE comm_reports SET reason = ? WHERE id = ?')->execute([nc_cut(mb_substr((string)$old['reason'], 0, 140) . ' | ' . $reason, 300), (int)$old['id']]);
+        nc_db()->prepare('UPDATE comm_reports SET created = ? WHERE id = ?')->execute([time(), (int)$old['id']]);   // erst jetzt dringend: ab jetzt neu für den Hinweis
     }
     gwf_urgent();
 }
@@ -321,13 +325,16 @@ function gwf_urgent_recipients(): array {
     return $out;
 }
 
-/** Zeit der neuesten offenen dringenden Meldung (alle Stellen), 0 = keine */
-function gwf_urgent_latest(): int {
+/**
+ * Zeit der neuesten offenen dringenden Meldung (alle Stellen), 0 = keine. Mit $me: nur was diese Person nicht selbst angeht (weder gemeldet noch
+ * gemeldet worden – Regel wie in der Ansicht; Besitzerin/RootAdmin nur, soweit sie die Meldung dort ohnehin sehen).
+ */
+function gwf_urgent_latest(?array $me = null): int {
     $t = 0;
-    foreach (site_db()->query("SELECT reporter_uid, MAX(created) AS t FROM gwf_reports WHERE status = 'open' AND reason IN ('" . implode("','", GWF_REPORT_INSTANT) . "') GROUP BY reporter_uid")->fetchAll(PDO::FETCH_ASSOC) as $r)
-        if ((int)$r['t'] > $t && !gwf_reporter_blocked((int)$r['reporter_uid'])) $t = (int)$r['t'];
-    require_once __DIR__ . '/sozapi.php';
-    return max($t, gwf_other_urgent()['latest'], sozapi_urgent_latest());
+    foreach (site_db()->query("SELECT src, ref, reporter_uid, MAX(created) AS t FROM gwf_reports WHERE status = 'open' AND reason IN ('" . implode("','", GWF_REPORT_INSTANT) . "') GROUP BY src, ref, reporter_uid")->fetchAll(PDO::FETCH_ASSOC) as $r)
+        if ((int)$r['t'] > $t && !gwf_reporter_blocked((int)$r['reporter_uid']) && !($me && gwf_mod_own($me, (string)$r['src'], (string)$r['ref']))) $t = (int)$r['t'];
+    require_once __DIR__ . '/sozapi.php';   // GhostSocials nennt keine Personen
+    return max($t, gwf_other_urgent($me)['latest'], sozapi_urgent_latest());
 }
 /**
  * Aufgabe „teamhinweis“ (alle 5 Minuten): wartet eine dringende Meldung, die neuer ist als der letzte Hinweis an eine berechtigte Person – wegen der
@@ -338,36 +345,86 @@ function gwf_urgent_retry(): int {
     // GhostSocials und Räume/Alben melden auch ohne eingerichtete interne Ansicht
     if (setting('gwf_schema', '0') === '0' && setting('er_team', '0') === '0' && !sozapi_urgent_latest()) return 0;
     gwf_schema();
-    $t = gwf_urgent_latest();
-    return $t > 0 ? gwf_urgent_send($t) : 0;
+    return gwf_urgent_latest() > 0 ? gwf_urgent_send() : 0;
 }
 
-/** Nachricht ins interne Postfach (mit dessen Web-Push) – ohne Inhalt, Quelle, Grund oder Namen; gebündelt je Person. $since: nur an Personen, deren letzter Hinweis älter ist */
-function gwf_urgent_send(?int $since = null): int {
+/** neutrale Nachricht ins interne Postfach → true = zugestellt */
+function gwf_hint_mail(int $uid, string $subject, string $text): bool {
+    require_once __DIR__ . '/inbox.php';
+    $enc = fn(string $s) => '=?UTF-8?B?' . base64_encode($s) . '?=';
+    $now = gwf_now();
+    $raw = 'From: ' . $enc('GhostNode') . ' <noreply@' . inbox_domain() . ">\r\n"
+        . 'To: <' . inbox_address($uid) . ">\r\nSubject: " . $enc($subject) . "\r\nMessage-ID: <gwf-" . bin2hex(random_bytes(8)) . '@' . inbox_domain() . ">\r\n"
+        . 'Date: ' . date('r', $now) . "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+        . chunk_split(base64_encode($text));
+    return inbox_deliver($raw, inbox_address($uid), $now) === INBOX_EX_OK;
+}
+
+/**
+ * Nachricht ins interne Postfach (mit dessen Web-Push) – ohne Inhalt, Quelle, Grund oder Namen; gebündelt je Person. Nur wenn für DIESE Person eine
+ * dringende Meldung wartet, die neuer ist als ihr letzter Hinweis (gemeldete und meldende Person bekommen keinen).
+ */
+function gwf_urgent_send(): int {
     $sent = 0;
     try {
         require_once __DIR__ . '/inbox.php';
+        require_once __DIR__ . '/../core/accounts.php';
         gwf_schema();
         $db = site_db(); $now = gwf_now();
         foreach (gwf_urgent_recipients() as $uid) {
             $claimed = false;
             try {
+                $me = user_load($uid);
+                $latest = $me ? gwf_urgent_latest($me) : 0;
+                if ($latest <= 0) continue;
                 $db->prepare('INSERT OR IGNORE INTO gwf_notify (user_id, at) VALUES (?, 0)')->execute([$uid]);
-                $q = $db->prepare('UPDATE gwf_notify SET at = ? WHERE user_id = ? AND at <= ? AND at < ?'); $q->execute([$now, $uid, $now - GWF_URGENT_GAP, $since ?? $now]);
+                $q = $db->prepare('UPDATE gwf_notify SET at = ? WHERE user_id = ? AND at <= ? AND at < ?'); $q->execute([$now, $uid, $now - GWF_URGENT_GAP, $latest]);
                 if ($q->rowCount() < 1) continue;
                 $claimed = true;
                 set_setting('inbox_push_' . $uid, '0');   // der Push dieses Hinweises fällt nicht unter die 5-Minuten-Pause anderer Mails
-                $enc = fn(string $s) => '=?UTF-8?B?' . base64_encode($s) . '?=';
-                $raw = 'From: ' . $enc('GhostNode') . ' <noreply@' . inbox_domain() . ">\r\n"
-                    . 'To: <' . inbox_address($uid) . ">\r\nSubject: " . $enc(GWF_URGENT_SUBJECT) . "\r\nMessage-ID: <gwf-" . bin2hex(random_bytes(8)) . '@' . inbox_domain() . ">\r\n"
-                    . 'Date: ' . date('r', $now) . "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
-                    . chunk_split(base64_encode('In der Zentrale wartet eine dringende Meldung. Bitte melde dich dort an.'));
-                if (inbox_deliver($raw, inbox_address($uid), $now) === INBOX_EX_OK) $sent++;
+                if (gwf_hint_mail($uid, GWF_URGENT_SUBJECT, 'In der Zentrale wartet eine dringende Meldung. Bitte melde dich dort an.')) $sent++;
                 else $db->prepare('UPDATE gwf_notify SET at = 0 WHERE user_id = ?')->execute([$uid]);
             } catch (Throwable $e) {
                 error_log('gwfeed: Hinweis – ' . get_class($e));
                 if ($claimed) $db->prepare('UPDATE gwf_notify SET at = 0 WHERE user_id = ?')->execute([$uid]);   // nicht zugestellt → nachholen
             }
+        }
+    } catch (Throwable $e) { error_log('gwfeed: Hinweis – ' . get_class($e)); }
+    return $sent;
+}
+
+/**
+ * Nicht dringende Meldungen aus Einzelchats (Aufgabe „teamhinweis“): neutrale Nachricht an die Berechtigten, höchstens einmal am Tag; bei
+ * „Belästigung oder Drohung“ spätestens nach einer Stunde. Nur für Meldungen, die neuer sind als der letzte solche Hinweis → Zahl
+ */
+function gwf_normal_send(): int {
+    if (setting('er_team', '0') !== '1') return 0;
+    $sent = 0;
+    try {
+        require_once __DIR__ . '/inbox.php';
+        require_once __DIR__ . '/../core/accounts.php';
+        require_once __DIR__ . '/encreport.php';
+        gwf_schema();
+        $db = site_db(); $now = gwf_now();
+        if (!in_array('norm_at', db_columns($db, 'gwf_notify'), true)) {   // additiv
+            try { $db->exec('ALTER TABLE gwf_notify ADD COLUMN norm_at INTEGER NOT NULL DEFAULT 0'); }
+            catch (Throwable $e) { if (!in_array('norm_at', db_columns($db, 'gwf_notify'), true)) throw $e; }
+        }
+        foreach (gwf_urgent_recipients() as $uid) {
+            try {
+                $me = user_load($uid);
+                if (!$me) continue;
+                $db->prepare('INSERT OR IGNORE INTO gwf_notify (user_id, at) VALUES (?, 0)')->execute([$uid]);
+                $st = $db->prepare('SELECT norm_at FROM gwf_notify WHERE user_id = ?'); $st->execute([$uid]); $last = (int)$st->fetchColumn(); $st->closeCursor();
+                $new = array_filter(er_team_open($me), fn($r) => !(int)$r['urgent'] && (int)$r['created'] > $last);
+                if (!$new) continue;
+                $gap = in_array('harass', array_column($new, 'code'), true) ? GWF_NORMAL_SOON_GAP : GWF_NORMAL_GAP;
+                if ($now - $last < $gap) continue;
+                $q = $db->prepare('UPDATE gwf_notify SET norm_at = ? WHERE user_id = ? AND norm_at = ?'); $q->execute([$now, $uid, $last]);
+                if ($q->rowCount() < 1) continue;
+                if (gwf_hint_mail($uid, GWF_NORMAL_SUBJECT, 'In der Zentrale wartet eine Meldung. Bitte melde dich dort an.')) $sent++;
+                else $db->prepare('UPDATE gwf_notify SET norm_at = ? WHERE user_id = ?')->execute([$last, $uid]);
+            } catch (Throwable $e) { error_log('gwfeed: Hinweis – ' . get_class($e)); }
         }
     } catch (Throwable $e) { error_log('gwfeed: Hinweis – ' . get_class($e)); }
     return $sent;
@@ -391,6 +448,11 @@ function gwf_mod_need(?array $me): void {
 /** Zähler anderer Stellen mit dringenden Meldungen (nur Zahlen) und die Zeit der neuesten */
 function gwf_other_urgent(?array $me = null): array {
     $o = ['community' => 0, 'vorlagen' => 0, 'raeume' => 0, 'latest' => 0];
+    // eigene Kennungen der Person ([] = nichts ausnehmen); nicht prüfbar (null) → alles gilt als eigener Fall
+    require_once __DIR__ . '/../core/roles.php';
+    $mine = [];
+    if ($me && !roles_is_owner($me)) { try { $mine = array_map('strtolower', gwf_mod_cids($me)[0]); } catch (Throwable $e) { error_log('gwfeed: eigener Fall – ' . get_class($e)); $mine = null; } }
+    $foreign = fn(string ...$who): bool => $mine !== null && !array_intersect(array_map('strtolower', $who), $mine);
     try {   // verschlüsselte Räume und Alben; mit $me ohne die eigenen Fälle
         require_once __DIR__ . '/encreport.php';
         $x = er_team_stat($me);
@@ -401,14 +463,16 @@ function gwf_other_urgent(?array $me = null): array {
         require_once __DIR__ . '/rooms.php';
         $seen = [];
         // r.*: die Spalte „prio“ gibt es erst, wenn die Community sie angelegt hat
-        foreach (nc_db()->query("SELECT r.*, p.rating, p.media, p.room_id FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE r.status = 'open' ORDER BY r.id DESC LIMIT 500")->fetchAll(PDO::FETCH_ASSOC) as $r)
-            if ((!empty($r['prio']) || gwf_urgent_text((string)$r['reason'])) && nc_post_is18($r) && rm_is_public_post($r)) { $seen[(int)$r['post_id']] = true; $o['latest'] = max($o['latest'], (int)$r['created']); }
+        foreach (nc_db()->query("SELECT r.*, p.rating, p.media, p.room_id, p.author AS post_author FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE r.status = 'open' ORDER BY r.id DESC LIMIT 500")->fetchAll(PDO::FETCH_ASSOC) as $r)
+            if ((!empty($r['prio']) || gwf_urgent_text((string)$r['reason'])) && nc_post_is18($r) && rm_is_public_post($r) && $foreign((string)$r['reporter'], (string)$r['post_author'])) { $seen[(int)$r['post_id']] = true; $o['latest'] = max($o['latest'], (int)$r['created']); }
         $o['community'] = count($seen);
     } catch (Throwable $e) { error_log('gwfeed: Zähler – ' . get_class($e)); }
     try {
         require_once __DIR__ . '/adult99.php';
-        $x = nc_db()->query("SELECT COUNT(DISTINCT tpl_id) AS n, MAX(created) AS t FROM adult_tpl_reports WHERE resolved = 0 AND reason = 'minor'")->fetch(PDO::FETCH_ASSOC);
-        $o['vorlagen'] = (int)$x['n']; $o['latest'] = max($o['latest'], (int)$x['t']);
+        $seen = [];
+        foreach (nc_db()->query("SELECT r.tpl_id, r.vrc_id, r.created, t.author FROM adult_tpl_reports r LEFT JOIN adult_templates t ON t.id = r.tpl_id WHERE r.resolved = 0 AND r.reason = 'minor'")->fetchAll(PDO::FETCH_ASSOC) as $x)
+            if ($foreign((string)$x['vrc_id'], (string)$x['author'])) { $seen[(int)$x['tpl_id']] = true; $o['latest'] = max($o['latest'], (int)$x['created']); }
+        $o['vorlagen'] = count($seen);
     } catch (Throwable $e) { /* Tabelle gibt es erst mit der ersten Vorlage */ }
     return $o;
 }

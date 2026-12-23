@@ -527,7 +527,7 @@ function al_report(array $who, int $id, array $in): array {
         if ($old) {   // je Konto und Bild genau einmal – nur eine nicht bestätigte darf später bestätigt werden
             $un = (int)$old['unverified'] === 1;
             if (!$ok || !$un) {   // nur der Verdacht kommt neu dazu: Meldung an das Team der Webseite nachreichen
-                if ($cat !== '') er_db()->prepare('UPDATE album_reports SET category = ? WHERE id = ?')->execute([$cat, (int)$old['id']]);
+                if ($cat !== '' && ((string)$old['category'] === $cat || !er_day_full($ids, $cat))) er_db()->prepare('UPDATE album_reports SET category = ? WHERE id = ?')->execute([$cat, (int)$old['id']]);
                 if (er_urgent($reason, $cat)) {
                     $bin = $ok ? $img : (!$un && is_file(al_file((int)$old['id'], 'r')) ? (string)file_get_contents(al_file((int)$old['id'], 'r')) : '');
                     if ($team((int)$old['id'], $reason, $bin, $ok || !$un)) gwf_urgent();
@@ -536,7 +536,7 @@ function al_report(array $who, int $id, array $in): array {
             }
             $rid = (int)$old['id'];
         }
-        if (!$ok && er_day_full($ids)) throw new AlbumError(er_day_msg());
+        if (!$ok && er_day_full($ids, $cat)) throw new AlbumError(er_day_msg($cat));
         $op = er_db()->prepare("SELECT COUNT(*) FROM album_reports WHERE reporter = ? AND status = 'open'"); $op->execute([$v]);
         if ((int)$op->fetchColumn() >= AL_REPORTS_OPEN) throw new AlbumError('Zu viele offene Meldungen – bitte warten, bis die Leitung sie bearbeitet hat.');
         // dringend: auch bei vollem Speicher noch einige Bilder (AL_URGENT_EXTRA) – sonst ginge gerade diese Meldung nicht

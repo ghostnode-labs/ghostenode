@@ -456,6 +456,45 @@ t(gwf_urgent_retry() === 1 && count($mails($M)) === 3, 'fehlgeschlagener Versand
 gwf_decide($as($owner), $rid('comm', $N1), 'show'); gwf_decide($as($owner), $rid('comm', $N2), 'show'); $db->exec('UPDATE gwf_notify SET at = 0');
 t(gwf_urgent_retry() === 0, 'alles entschieden: kein Hinweis mehr'); unset($GLOBALS['__g18_now']);
 
+// ---------- Hinweise: nie an gemeldete oder meldende Person; normale Meldungen gebündelt ----------
+require_once $root . '/inc/modules/nexuschat_core.php';
+require_once $root . '/inc/modules/encreport.php';
+$reset(); er_db()->exec('DELETE FROM comm_team_reports'); $cdb->exec('DELETE FROM adult_tpl_reports'); unset($_SESSION['auth']); current_user(true);
+$dm = function (int $from, int $to, string $reason, string $text = 'x') use ($vidOf) {
+    er_dm_report(['vrc_id' => $vidOf($from)], ['uid' => $vidOf($to), 'reason' => $reason, 'note' => '', 'msgs' => [['at' => 1, 'from' => 'them', 'text' => $text . random_int(1, 999999)]]]);
+};
+$norm = fn(int $uid) => count(array_filter(inbox_list($uid, 100), fn($m) => $m['subject'] === GWF_NORMAL_SUBJECT));
+$dm($M, $B, 'minor');
+t(count($mails($M)) === 0 && count($mails($owner)) === 1 && count($mails($SU)) === 1, 'meldende Person aus der Moderation: kein Hinweis, die anderen schon');
+$GLOBALS['__g18_now'] = time() + GWF_URGENT_GAP + 60; t(gwf_urgent_retry() === 0 && count($mails($M)) === 0, '… auch beim Nachholen nicht'); unset($GLOBALS['__g18_now']);
+$reset(); er_db()->exec('DELETE FROM comm_team_reports');
+$dm($A, $M, 'minor');
+$gap(); gwf_urgent_retry();
+t(count($mails($M)) === 0 && count($mails($owner)) >= 1, 'gemeldete Person aus der Moderation: kein Hinweis (Versand und Nachholen)');
+$cB2 = $post($vB, 'Testbeitrag Z', $now - 3); $db->exec('DELETE FROM inbox_mail'); $db->exec('DELETE FROM gwf_notify'); er_db()->exec('DELETE FROM comm_team_reports');
+nc_report($W($M), (int)$cB2, 'möglicherweise minderjährig');
+t(count($mails($M)) === 0 && count($mails($owner)) === 1 && gwf_other_urgent(user_load($M))['community'] === 0 && gwf_other_urgent(user_load($SU))['community'] === 1, 'Community: meldende Person ohne Hinweis, Zähler je Empfänger:in');
+$reset(); er_db()->exec('DELETE FROM comm_team_reports'); $cdb->exec('DELETE FROM adult_tpl_reports');
+$dm($A, $B, 'scam');
+t(count($mails($M)) === 0 && gwf_normal_send() >= 1 && $norm($M) === 1 && $norm($owner) === 1 && $norm($A) === 0, 'normale Meldung: neutraler Hinweis an die Berechtigten');
+$body = (string)json_encode(inbox_list($M, 10), JSON_UNESCAPED_UNICODE);
+t(!preg_match('/Betrug|Spam|Anzeige |usr_/', $body), '… ohne Inhalt, Grund oder Namen');
+$dm($A, $B, 'other'); $db->exec('UPDATE gwf_notify SET norm_at = norm_at - 7200');
+t(gwf_normal_send() === 0, 'weitere normale Meldung am selben Tag: kein Hinweis');
+$db->exec('UPDATE gwf_notify SET norm_at = norm_at - 90000 WHERE norm_at > 90000');
+t(gwf_normal_send() >= 1 && $norm($M) === 2 && gwf_normal_send() === 0, '… nach einem Tag einer');
+$GLOBALS['__g18_now'] = time() + 120; $db->exec('UPDATE gwf_notify SET norm_at = ' . (time() - 120));
+er_db()->exec('UPDATE comm_team_reports SET created = created - 600');
+$dm($A, $B, 'harass');
+t(gwf_normal_send() === 0, '„Belästigung oder Drohung“ kurz nach einem Hinweis: gebündelt');
+$GLOBALS['__g18_now'] = time() + GWF_NORMAL_SOON_GAP;
+t(gwf_normal_send() >= 1 && $norm($M) === 3, '… spätestens nach einer Stunde');
+unset($GLOBALS['__g18_now']); $db->exec('UPDATE gwf_notify SET norm_at = 0'); $db->exec('DELETE FROM inbox_mail'); er_db()->exec('DELETE FROM comm_team_reports');
+$dm($A, $M, 'harass');
+t(gwf_normal_send() >= 1 && $norm($M) === 0 && $norm($owner) === 1, 'normale Meldung: gemeldete Person bekommt nichts');
+er_db()->exec('DELETE FROM comm_team_reports');
+t(str_contains(task_run('teamhinweis'), 'weitere Hinweise'), 'Aufgabe „teamhinweis“ verschickt beide Arten');
+
 // ---------- Konto löschen ----------
 $reset(); $KD = $post($vB, 'Testbeitrag L', $now - 5); $rep($A, 'comm', $KD, 'other'); gwf_reporter_block($as($M), $rid('comm', $KD)); gwf_urgent_send();
 gwf_delete_user($A); gwf_delete_user($M);

@@ -750,13 +750,18 @@ function nc_report(array $who, int $id, string $reason, string $category = ''): 
     }
     $ex = nc_db()->prepare("SELECT * FROM comm_reports WHERE post_id = ? AND reporter = ? AND status = 'open' ORDER BY id LIMIT 1"); $ex->execute([$id, $who['vrc_id']]);
     $old = $ex->fetch(PDO::FETCH_ASSOC) ?: null; $ex->closeCursor();
-    // dringende Meldung (Vorrang bzw. Verdacht Minderjährige) zu einem 18+-Beitrag: neutraler Hinweis ans Team – ändert die Antwort nicht
-    try { require_once __DIR__ . '/gwfmod.php'; gwf_comm_report_urgent($p, $reason, $category, $prio, $old); } catch (Throwable $e) { error_log('nexus report: ' . get_class($e)); }
+    // dringende Meldung (Vorrang bzw. Verdacht Minderjährige) zu einem 18+-Beitrag: neutraler Hinweis ans Team – ändert die Antwort nicht.
+    // Erst NACH dem Eintragen: der Hinweis zählt je Empfänger:in die offenen Meldungen, die sie oder ihn nicht selbst angehen.
+    $hint = function () use ($p, $reason, $category, $prio, $old): void {
+        try { require_once __DIR__ . '/gwfmod.php'; gwf_comm_report_urgent($p, $reason, $category, $prio, $old); } catch (Throwable $e) { error_log('nexus report: ' . get_class($e)); }
+    };
     if ($old) {
         if ($prio) nc_db()->prepare("UPDATE comm_reports SET prio = 1 WHERE post_id = ? AND reporter = ? AND status = 'open'")->execute([$id, $who['vrc_id']]);
+        $hint();
         return ['ok' => true, 'msg' => 'Schon gemeldet.'];
     }
     nc_db()->prepare("INSERT INTO comm_reports (post_id, reporter, reason, created, status, resolver, result, prio) VALUES (?, ?, ?, ?, 'open', '', '', ?)")->execute([$id, $who['vrc_id'], $reason, time(), $prio]);
+    $hint();
     rm_after_report($p);   // 9.5: Meldeschwelle → ausblenden bis zur Prüfung
     return ['ok' => true, 'msg' => 'Gemeldet – danke! Ein Moderator sieht es sich an.'];
 }

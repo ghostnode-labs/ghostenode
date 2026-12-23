@@ -368,11 +368,14 @@ try {
     $nc->prepare('INSERT INTO chat_blocks (owner, blocked, reported, created) VALUES (?, ?, 0, ?)')->execute([$V['ann'], $V['bob'], time()]);
     t(web('ann', 'report', ['reason' => 'minor', 'note' => ''] + $rep)['_code'] === 200 && (int)$rows()[1]['urgent'] === 1, 'Melden trotz Blockierung; Verdacht auf Minderjährige ist dringend');
     $nc->prepare('DELETE FROM chat_blocks WHERE owner = ? AND blocked = ?')->execute([$V['ann'], $V['bob']]);
-    $codes = [];
-    for ($i = 0; $i < 4; $i++) $codes[] = web('ann', 'report', ['note' => 'Nummer ' . $i, 'reason' => $i === 3 ? 'minor' : 'other'] + $rep)['_code'];
-    t($codes === [200, 200, 200, 429] && count($rows()) === 5, 'höchstens 5 in 24 Stunden – auch bei Verdacht auf Minderjährige ' . json_encode($codes));
+    $send = fn(string $reason, string $note) => web('ann', 'report', ['reason' => $reason, 'note' => $note] + $rep)['_code'];
+    $codes = []; for ($i = 0; $i < 5; $i++) $codes[] = $send('other', 'Nummer ' . $i);
+    t($codes === [200, 200, 200, 200, 429] && count($rows()) === 6, 'allgemein höchstens 5 in 24 Stunden, der Verdacht auf Minderjährige zählt nicht mit ' . json_encode($codes));
+    $codes = []; for ($i = 0; $i < 10; $i++) $codes[] = $send('minor', 'Verdacht ' . $i);
+    t($codes === array_merge(array_fill(0, 9, 200), [429]) && count($rows()) === 15, 'Verdacht auf Minderjährige geht auch bei voller Grenze; eigene Grenze 10 in 24 Stunden ' . json_encode($codes));
+    t($send('other', 'Kind') === 429 && $rows()[1]['code'] === 'minor' && $rows()[0]['code'] === 'harass', 'gewählter Grund als eigenes Feld; „Kind“ im freien Text zählt zur allgemeinen Grenze');
     $ex = gcc_export($U['ann'])['reports'] ?? [];
-    t(count($ex) === 5 && $ex[0]['messages'][1]['text'] === 'meine Antwort' && !str_contains((string)json_encode($ex), $V['bob']) && !isset(gcc_export($U['bob'])['reports'][0]), 'Datenexport: eigene Meldungen; die gemeldete Person erfährt nichts');
+    t(count($ex) === 15 && $ex[0]['messages'][1]['text'] === 'meine Antwort' && !str_contains((string)json_encode($ex), $V['bob']) && !isset(gcc_export($U['bob'])['reports'][0]), 'Datenexport: eigene Meldungen; die gemeldete Person erfährt nichts');
     $seen = json_encode([web('bob', 'state'), web('bob', 'blocks'), web('bob', 'devices', ['uid' => $V['ann']])]);
     t(!str_contains((string)$seen, 'Zeile') && !str_contains((string)$seen, 'Belästigung'), 'die gemeldete Person sieht davon nichts');
     $log = $tmp . '/tor.log';
@@ -631,7 +634,7 @@ try {
     t($count() > 3, 'vor dem Löschen vorhanden');
     konto_loeschen(user_load($U['bob']));
     t($count() === 0, 'Konto löschen: Sicherungen, Kopplungen, Vermerke und Geräte weg (' . $count() . ')');
-    t((int)$q("SELECT COUNT(*) FROM comm_team_reports WHERE kind = 'dm' AND author <> ''") === 0 && (int)$q("SELECT COUNT(*) FROM comm_team_reports WHERE kind = 'dm' AND status = 'open'") === 5, 'Konto löschen (gemeldete Person): offene Meldungen ohne Kennung');
+    t((int)$q("SELECT COUNT(*) FROM comm_team_reports WHERE kind = 'dm' AND author <> ''") === 0 && (int)$q("SELECT COUNT(*) FROM comm_team_reports WHERE kind = 'dm' AND status = 'open'") === 15, 'Konto löschen (gemeldete Person): offene Meldungen ohne Kennung');
 
     // ---------- Protokolle ohne Inhalte ----------
     $log = (string)@file_get_contents($tmp . '/tor.log');

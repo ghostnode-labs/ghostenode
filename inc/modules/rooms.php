@@ -947,13 +947,14 @@ function rm_enc_report(array $who, int $roomId, array $in): array {
         }
         if ($already) {   // nur der Verdacht kommt neu dazu: Meldung an das Team der Webseite nachreichen
             $un = (int)$already['unverified'] === 1;
-            if ($cat !== '') er_db()->prepare('UPDATE comm_room_enc_reports SET category = ? WHERE id = ?')->execute([$cat, (int)$already['id']]);
+            // Verdacht nachgereicht: zählt dann in seiner eigenen Grenze – ist die voll, bleibt die Zeile in der allgemeinen
+            if ($cat !== '' && ((string)$already['category'] === $cat || !er_day_full($ids, $cat))) er_db()->prepare('UPDATE comm_room_enc_reports SET category = ? WHERE id = ?')->execute([$cat, (int)$already['id']]);
             if (er_urgent($reason, $cat)) {
                 $stored = !$ok && (string)$already['plaintext'] !== '';
                 $hint = $team((int)$already['id'], $reason, $stored ? (string)$already['plaintext'] : $text, $ok || ($stored && !$un));
             }
         } else {
-        if (!$ok && er_day_full($ids)) throw new NcError(er_day_msg());
+        if (!$ok && er_day_full($ids, $cat)) throw new NcError(er_day_msg($cat));
         // Auto-Moderation nur für bestätigten Text – aus nicht bestätigtem folgt nichts automatisch
         $verdict = '';
         if ($ok) { $v = rm_automod($who, $r, $text, false); $verdict = ($v['action'] ?? 'none') . (!empty($v['reasons']) ? ':' . implode(',', $v['reasons']) : ''); }

@@ -40,7 +40,7 @@ const TASKS = [
     'vrcstats'  => ['🌍', 'VRChat-Spielerzahl', 'Spieler online bei VRChat messen (öffentlich, ohne Anmeldung) – für die Kurve im Nexus.', 15, true],
     'ext'       => ['🧩', 'Zusatzmodule', 'Aufgaben optionaler Module, z. B. Instagram: neue Releases (Auto-Post) einreihen und fällige Beiträge senden (Grenzen, Wiederholung mit Wartezeit, Pause/Not-Aus). Ohne Modul passiert nichts.', 5, true],
     'bans'      => ['🚫', 'Banne & Sperren', 'Abgelaufene zeitliche Sperren aufheben (Konto, Nexus, Discord, Mastodon wieder frei) und Bann-Aufträge an den Discord-Bot senden (Wiederholung mit Wartezeit).', 1, true],
-    'teamhinweis' => ['🔔', 'Hinweise ans Team', 'Wartet eine dringende Meldung und der Hinweis kam noch nicht an, wird er nachgeholt (ohne Inhalt, gebündelt).', 5, true],
+    'teamhinweis' => ['🔔', 'Hinweise ans Team', 'Wartet eine dringende Meldung und der Hinweis kam noch nicht an, wird er nachgeholt. Für andere Meldungen höchstens ein Hinweis am Tag (bei Belästigung oder Drohung innerhalb einer Stunde). Immer ohne Inhalt.', 5, true],
     'logs'      => ['📣', 'Logs → Discord', 'Audit-Log und Ereignis-Log über den GhostNode-Bot in die eingestellten Discord-Kanäle senden (sofort oder gesammelt; Wiederholung, wenn der Bot nicht erreichbar ist). Ohne Einstellung passiert nichts.', 1, true],
     'bkwatch'   => ['💾', 'Backup-Wächter', 'Server-Backups, Prüfung, Verschlüsselung, Speicherplatz und Cloud-Kopie beobachten (wie Admin → Backup) und jedes neue Problem einmal ins Ereignis-Log schreiben (Bereich Backups – mit „Logs → Discord“ auch nach Discord), dazu „wieder in Ordnung“.', 15, true],
     'kofirole'  => ['💖', 'Ko-fi-Supporter', 'Ko-fi-Mitgliedschaften: Supporter-Rolle 35 Tage nach der letzten Zahlung entziehen (nur die von Ko-fi vergebene), während des Not-Aus vorgemerkte Zahlungen anwenden, alte Codes/Einträge aufräumen.', 1440, true],
@@ -130,7 +130,7 @@ function task_run(string $id): string {
             } catch (Throwable $e) { error_log('er_adopt: ' . $e->getMessage()); }
             if (setting('gwf_schema', '0') === '0' && setting('sozapi_schema', '0') === '0' && setting('er_team', '0') === '0') return 'nichts zu tun';   // oder dringend aus GhostSocials bzw. Räumen/Alben
             require_once APP_ROOT . '/inc/modules/gwfmod.php';
-            return gwf_urgent_retry() . ' nachgeholt';
+            return gwf_urgent_retry() . ' nachgeholt · ' . gwf_normal_send() . ' weitere Hinweise';
         case 'logs':   // 9.6: Logs → Discord (inc/core/logs.php)
             require_once __DIR__ . '/logs.php';
             return log_send_due();

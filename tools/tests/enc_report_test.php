@@ -202,6 +202,15 @@ $pics = [];
 $db->prepare("INSERT INTO chat_devices (device_id, vrc_id, ik_dh, ik_sig, spk_id, spk_pub, spk_sig, created, last_seen) VALUES (?, ?, 'x', ?, 1, 'x', 'x', ?, ?)")->execute([$KEYS[$A]['dev'], $A, base64_encode($KEYS[$A]['pk']), time(), time()]);
 for ($i = $have; $i < ER_UNVERIFIED_DAY; $i++) { $p = $photo($alb); if (!al_report($w($C), $alb, $fake($p))['verified']) $done++; }
 t($have >= 1 && $mine() === ER_UNVERIFIED_DAY && $done === ER_UNVERIFIED_DAY - $have, 'Grenze: ' . ER_UNVERIFIED_DAY . ' nicht bestätigte je Person und Tag (Räume + Alben zusammen)');
+// der gewählte Grund „minor“ scheitert nie an dieser Grenze (eigene: ER_MINOR_DAY), Räume wie Alben
+$pm = $photo($alb); $pn = $photo($alb);
+t(al_report($w($C), $alb, ['category' => 'minor'] + $fake($pm))['unverified'] === true && $mine() === ER_UNVERIFIED_DAY + 1, 'Album: Verdacht auf Minderjährige trotz voller Grenze');
+$mm = $msg($room, 'Grenze minor');
+t(rm_enc_report($w($C), $room, ['category' => 'minor', 'unverified' => 1, 'rsig' => base64_encode(random_bytes(64))] + $mm)['unverified'] === true && er_day_full(er_ids($C)) && !er_day_full(er_ids($C), 'minor'), 'Raum: Verdacht auf Minderjährige trotz voller Grenze, zählt nicht mit');
+for ($i = 2; $i < ER_MINOR_DAY; $i++) { $p = $photo($alb); al_report($w($C), $alb, ['category' => 'minor'] + $fake($p)); }
+t(er_day_full(er_ids($C), 'minor') && str_contains((string)(function () use ($w, $C, $alb, $fake, $pn) { try { al_report($w($C), $alb, ['category' => 'minor'] + $fake($pn)); return ''; } catch (AlbumError $e) { return $e->getMessage(); } })(), 'Minderjährige'), 'eigene Grenze ' . ER_MINOR_DAY . ' in 24 Stunden');
+foreach (['comm_room_enc_reports', 'album_reports'] as $tb) $db->prepare("DELETE FROM $tb WHERE reporter = ? AND category = 'minor'")->execute([$C]);
+$db->exec("DELETE FROM comm_team_reports");
 $p6 = $photo($alb); $m9 = $msg($room, 'neunte');
 t(err(fn() => al_report($w($C), $alb, $fake($p6)), 'Höchstens') && err(fn() => rm_enc_report($w($C), $room, $bad($m9)), 'Höchstens'), 'Grenze: weitere werden in beiden abgelehnt');
 t(rm_enc_report($w($C), $room, $m9)['verified'] === true && al_report($w($C), $alb, $p6)['verified'] === true, 'Grenze: bestätigte gehen weiterhin');
