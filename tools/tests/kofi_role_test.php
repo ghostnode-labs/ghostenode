@@ -247,7 +247,7 @@ $db->prepare('DELETE FROM role_permissions WHERE role_id = ?')->execute([$rid]);
 t(kr_role_why(kr_role()) === '', 'Rolle ohne Rechte darf vergeben werden');
 $db->prepare('DELETE FROM kofi_members WHERE user_id = ?')->execute([$U['panel']]);
 vip_kofi_handle($mk(['message' => kr_code_new($U['panel']), 'email' => 'panel2-' . $sfx . '@example.invalid']));
-t($has($U['panel']) && !in_array('panel.access', roles_user_permissions($U['panel']), true) && !array_diff(roles_user_permissions($U['panel']), ['calendar.private', 'community.use', 'media.browse']),
+t($has($U['panel']) && !in_array('panel.access', roles_user_permissions($U['panel']), true) && !array_diff(roles_user_permissions($U['panel']), ['calendar.private', 'community.use', 'ghosttranslate.use', 'media.browse']),
   'Ko-fi-Supporter bekommt die Rolle – aber kein panel.access und sonst nichts außer den Mitglied-Rechten');
 ob_start(); vip_kr_view($L($owner)); $hp = (string)ob_get_clean();
 t(str_contains($hp, 'Nur Dank-Abzeichen') && str_contains($hp, 'ohne Gegenleistung') && !str_contains($hp, 'Gameserver-Vorteil aktiv'), 'Zentrale: „Nur Dank-Abzeichen“, freiwilliger Beitrag ohne Gegenleistung');
