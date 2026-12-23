@@ -319,6 +319,123 @@ $r = $http('/admin.php', ['action' => 'account_logout_everywhere'], 'jW');
 t($r[0] < 400, "Vorschau: andere Geräte abmelden läuft ({$r[0]})");
 $http('/__login?uid=' . $U, null, 'jU'); $http('/__preview?rid=' . $PR, null, 'jU');   // die übrigen Sitzungen sind damit beendet
 
+// ---------------------------------------------------------------- „aus“, Widerruf und Stopp: echte Aufrufe in der Vorschau (eigene Daten)
+foreach (['ghost18', 'ghost18share', 'ghost18remote', 'gwfeed', 'ghost18feed', 'strip', 'chat18', 'age18acc', 'mailprog', 'webapi'] as $m) require_once $root . "/inc/modules/$m.php";
+$RV = $role('VOAUS'); foreach (['discord.manage', 'mail.webmail'] as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$RV, $p]);
+$PV = $role('VOAUSSICHT'); $db->prepare("INSERT INTO role_permissions (role_id, permission) VALUES (?, 'discord.manage')")->execute([$PV]);
+$V = auth_create('vov' . $tag, 'Test-Passwort-123!', $RV, 'VO Aus');
+$vv = 'usr_' . str_repeat('c', 8) . '-1111-2222-3333-' . str_repeat('d', 12);
+vrc_save_account($V, ['id' => $vv, 'displayName' => 'VO Aus'], ['auth' => 'authcookie_test2']);
+$http('/__login?uid=' . $V, null, 'jV');
+gid_who(user_load($V));
+nx_db()->prepare("UPDATE nexus_accounts SET nsfw_on = 1, age_status = '18+', age_src = 'web', age_checked = ?, age_until = ? WHERE vrc_id = ?")->execute([time(), time() + 86400 * 30, $vv]);
+$sql = function (string $q, array $a = []) { $st = site_db()->prepare($q); $st->execute($a); $v = $st->fetchColumn(); $st->closeCursor(); return $v === false ? null : $v; };
+$run = function (string $q, array $a = []) { site_db()->prepare($q)->execute($a); };
+// ohne Recht und ohne etwas Eigenes: weiter „nicht gefunden“, auch in der Vorschau
+$http('/__preview?rid=' . $PV, null, 'jV');
+[$c, $b] = $http('/g18.php', null, 'jV');
+t($c === 404 && !str_contains($b, '18+') && !str_contains($b, 'Ghost18'), "Vorschau ohne Recht und ohne Eigenes: g18.php verrät nichts ($c)");
+g18_optin_on($V); strip_schema(); gwf_schema(); ch18_schema(); mp_enabled(); g18r_row('x');
+$now = time();
+$gid = str_repeat('ef', 10);
+$seed = function () use ($run, $sql, $V, $O, $now, $tag, $gid) {
+    foreach (['g18_optin' => 'user_id', 'g18_consent' => 'user_id', 'g18_share' => 'owner', 'g18_match_optin' => 'a', 'g18_remote_grant' => 'owner', 'strip_optin' => 'user_id', 'gwf_share' => 'user_id', 'chat18_optin' => 'user_id', 'age_manual_acc' => 'user_id'] as $tb => $col) $run("DELETE FROM $tb WHERE $col = ?", [$V]);
+    $run('INSERT INTO g18_optin (user_id, adult_ok, on_at, updated) VALUES (?, 1, ?, ?)', [$V, $now, $now]);
+    foreach (['remote', 'profil'] as $fe) $run("INSERT INTO g18_consent (user_id, feature, device, at) VALUES (?, ?, 'web', ?)", [$V, $fe, $now]);
+    $run("INSERT INTO g18_share (owner, peer, kind, data, updated) VALUES (?, ?, 'freunde', 'x', ?)", [$V, $O, $now]);
+    $run('INSERT INTO g18_match_optin (a, b, at) VALUES (?, ?, ?)', [$V, $O, $now]);
+    $run("INSERT INTO g18_remote_grant (id, owner, partner, status, created, expires) VALUES (?, ?, ?, 'aktiv', ?, ?)", [$gid, $V, $O, $now, $now + 3600]);
+    $run('INSERT INTO strip_optin (user_id, created, uname) VALUES (?, ?, ?)', [$V, $now, 'vov' . $tag]);
+    $run("INSERT INTO gwf_share (user_id, src, uname, ver, created) VALUES (?, 'comm', ?, 'x', ?)", [$V, 'vov' . $tag, $now]);
+    $run('INSERT INTO chat18_optin (user_id, created) VALUES (?, ?)', [$V, $now]);
+    $run("INSERT INTO age_manual_acc (user_id, status, valid_until, granted_at, granted_by, nsfw_on) VALUES (?, 'aktiv', ?, ?, 'test', 1)", [$V, $now + 86400, $now]);
+};
+$cnt = fn(string $tb, string $col = 'user_id') => (int)$sql("SELECT COUNT(*) FROM $tb WHERE $col = ?", [$V]);
+$post = fn(string $url, array $f) => $http($url, $f, 'jV', false);
+set_setting('gwf_on', '1');   // Ansicht „Beiträge“ an: auch die GhostStrip-Freigabe ist dort zurückzunehmen
+$seed();
+// Karte zum Ausschalten in der Vorschau: Knöpfe da und nicht gesperrt, keine 18+-Inhalte
+[$c, $b] = $http('/g18.php', null, 'jV');
+t($c === 403 && str_contains($b, 'value="g18_optout"') && str_contains($b, 'value="g18f_revoke"') && !preg_match('~value="g18_optout"[^<]*<button[^>]*disabled~', $b) && !str_contains($b, 'g18-side') && !str_contains($b, 'value="g18_consent'), "Vorschau: g18.php zeigt nur die neutrale Karte mit Ausschalt-Knöpfen ($c)");
+[$c, $b] = $http('/strip.php', null, 'jV');
+t(str_contains($b, 'value="strip_optout"') && !preg_match('~<button[^>]*disabled[^>]*>Freigabe zurücknehmen~', $b) && !str_contains($b, 'gs-post'), "Vorschau: GhostStrip zeigt nur das Zurücknehmen ($c)");
+[$c, $b] = $http('/chat18.php', null, 'jV');
+t(str_contains($b, 'value="leave"') && !str_contains($b, 'value="join"'), "Vorschau: 18+-Chat zeigt nur das Austreten ($c)");
+$nxSrc = fn(string $v) => nx_db()->prepare('UPDATE nexus_accounts SET age_src = ? WHERE vrc_id = ?')->execute([$v, $vv]);
+$nxSrc('');   // der Schalter am Webseiten-Konto erscheint nur ohne Freigabe über das Nexus-Konto
+[$c, $b] = $http('/me.php?tab=age', null, 'jV');
+t(str_contains($b, 'NSFW ausschalten') && !preg_match('~<button[^>]*disabled[^>]*>NSFW ausschalten~', $b), "Vorschau: NSFW-Schalter „aus“ bedienbar ($c)");
+$nxSrc('web');
+// einschalten / ändern bleibt gesperrt
+$st = fn() => [$cnt('g18_optin'), $cnt('g18_consent'), $cnt('g18_share', 'owner'), $cnt('strip_optin'), $cnt('gwf_share'), $cnt('chat18_optin'), (int)$sql('SELECT nsfw_on FROM age_manual_acc WHERE user_id = ?', [$V])];
+$before = $st(); $open = [];
+foreach ([['/g18.php', ['act' => 'g18_optin', 'adult_ok' => '1']], ['/g18.php', ['act' => 'g18_consent', 's' => 'toys']], ['/g18.php', ['act' => 'g18_consent_all', 'all' => '1']],
+    ['/g18.php', ['act' => 'g18k_optin', 'on' => '1', 'peer' => $O]], ['/g18.php', ['act' => 'g18_tlang', 'v' => 'sex']], ['/g18.php', ['act' => 'g18f_share', 'src' => 'comm', 'ok' => '1']],
+    ['/g18api.php', ['act' => 'g18k_share_put', 'peer' => $O, 'kind' => 'freunde', 'data' => 'y']], ['/g18api.php', ['act' => 'r_grant', 'partner' => $O]], ['/g18api.php', ['act' => 'r_app_do', 'do' => 'resume', 'id' => str_repeat('ab', 10)]],
+    ['/g18api.php', ['act' => 'r_app_do', 'do' => 'accept']], ['/g18api.php', ['act' => 'r_app_do', 'do' => 'create']], ['/g18api.php', ['act' => 'r_cfg', 'rmax' => '100']],
+    ['/strip.php', ['act' => 'optin']], ['/chat18.php', ['action' => 'join']], ['/me.php', ['action' => 'age18_nsfw', 'on' => '1']]] as [$u, $f])
+    if (!$blocked($post($u, $f))) $open[] = $u . ' ' . json_encode($f);
+t(!$open && $st() === $before, 'Vorschau: Einschalten und Ändern bleibt gesperrt' . ($open ? ' – offen: ' . implode('; ', $open) : ''));
+// Module prüfen selbst noch einmal
+$pu = ['preview' => ['role' => 'x']] + user_load($V); $soft = [];
+foreach (['optin' => fn() => g18_optin_set($pu, true, true), 'consent' => fn() => g18_consent_set($pu, 'toys', true), 'tlang' => fn() => g18_tlang_set($pu, 'sex'), 'abgleich' => fn() => g18s_optin_set($pu, $O, true),
+    'resume' => fn() => g18r_app_do($pu, 'resume', []), 'accept' => fn() => g18r_app_do($pu, 'accept', []), 'create' => fn() => g18r_app_do($pu, 'create', []), 'strip' => fn() => strip_optin_set($pu, true),
+    'chat' => fn() => ch18_optin_set($pu, true), 'nsfw' => fn() => acc18_set_nsfw($pu, true), 'gwf' => fn() => gwf_share_set($pu, 'comm', true, true)] as $k => $fn) { try { $fn(); $soft[] = $k; } catch (Throwable $e) { /* erwartet */ } }
+t(!$soft, 'Module lehnen Einschalten in der Vorschau selbst ab' . ($soft ? ' – durch: ' . implode(', ', $soft) : ''));
+// ausschalten / zurücknehmen / stoppen
+$ok = function (array $r): bool { return $r[0] < 400; };
+$r = $post('/g18.php', ['act' => 'g18_revoke', 's' => 'remote']);
+t($ok($r) && $sql("SELECT COUNT(*) FROM g18_consent WHERE user_id = ? AND feature = 'remote'", [$V]) == 0, "Vorschau: Einwilligung widerrufen ({$r[0]})");
+$r = $post('/g18.php', ['act' => 'g18k_optin', 'on' => '0', 'peer' => $O]);
+t($ok($r) && $cnt('g18_match_optin', 'a') === 0, "Vorschau: Abgleich aus ({$r[0]})");
+$r = $post('/g18.php', ['act' => 'g18_tlang', 'v' => 'de']); t($ok($r), "Vorschau: Textfassung zurück ({$r[0]})");
+$r = $post('/g18.php', ['act' => 'g18f_revoke', 'src' => 'comm']);
+t($ok($r) && $cnt('gwf_share') === 0, "Vorschau: Beitrags-Freigabe zurücknehmen ({$r[0]})");
+$r = $post('/g18api.php', ['act' => 'g18k_share_del', 'peer' => $O, 'kind' => 'freunde']);
+t($r[0] === 200 && $cnt('g18_share', 'owner') === 0, "Vorschau: Profil-Freigabe zurücknehmen ({$r[0]})");
+$seed();
+$r = $post('/g18api.php', ['act' => 'r_end', 'id' => $gid]);
+t($r[0] === 200 && $sql('SELECT status FROM g18_remote_grant WHERE id = ?', [$gid]) === 'beendet', "Vorschau: Fernsteuer-Freigabe beenden ({$r[0]} {$r[1]})");
+$nx = nc_db(); $lid = str_repeat('cd', 10);
+$nx->prepare('DELETE FROM toy_links WHERE id = ?')->execute([$lid]);
+$nx->prepare("INSERT INTO toy_links (id, owner, partner, status, safeword, created, expires) VALUES (?, ?, ?, 'active', 'geheimwort', ?, ?)")->execute([$lid, $vv, $vid, $now, $now + 3600]);
+$ls = function () use ($nx, $lid) { $st = $nx->prepare('SELECT status FROM toy_links WHERE id = ?'); $st->execute([$lid]); $v = $st->fetchColumn(); $st->closeCursor(); return $v; };
+$r = $post('/g18api.php', ['act' => 'r_app_do', 'do' => 'pause', 'id' => $lid]);
+t($r[0] === 200 && $ls() === 'paused' && !str_contains($r[1], 'geheimwort') && !str_contains($r[1], 'safeword'), "Vorschau: App-Link pausieren, Antwort ohne 18+-Angaben ({$r[0]} {$r[1]})");
+$r = $post('/g18api.php', ['act' => 'r_app_do', 'do' => 'end', 'id' => $lid]);
+t($r[0] === 200 && $ls() === 'ended' && !str_contains($r[1], 'geheimwort'), "Vorschau: App-Link beenden ({$r[0]} {$r[1]})");
+$r = $post('/g18api.php', ['act' => 'r_app_do', 'do' => 'stop', 'target' => 'self']);
+t($r[0] !== 403 && !str_contains($r[1], VO_MSG) && !str_contains($r[1], 'Ansicht als Rolle'), "Vorschau: Stopp erreicht das Spielzeug-Modul ({$r[0]} {$r[1]})");
+$r = $post('/strip.php', ['act' => 'strip_optout']);
+t($ok($r) && $cnt('strip_optin') === 0, "Vorschau: GhostStrip-Freigabe zurücknehmen ({$r[0]})");
+$r = $post('/chat18.php', ['action' => 'leave']);
+t($r[0] === 200 && $cnt('chat18_optin') === 0, "Vorschau: 18+-Räume verlassen ({$r[0]})");
+$r = $post('/me.php', ['action' => 'age18_nsfw', 'on' => '0']);
+t($ok($r) && (int)$sql('SELECT nsfw_on FROM age_manual_acc WHERE user_id = ?', [$V]) === 0, "Vorschau: NSFW ausschalten ({$r[0]})");
+$nxSrc(''); [$c, $b] = $http('/me.php?tab=age', null, 'jV'); $nxSrc('web');
+t(preg_match('~<button[^>]*disabled[^>]*>NSFW einschalten~', $b) === 1, 'Vorschau: „NSFW einschalten“ ist ausgegraut');
+$seed();
+$r = $post('/daten18.php', ['action' => 'g18f_revoke']);
+t($r[0] === 200 && $cnt('strip_optin') === 0 && $cnt('gwf_share') === 0, "Vorschau: daten18 Freigaben zurücknehmen ({$r[0]})");
+$seed();
+$r = $post('/auszeit18.php', ['action' => 'g18f_revoke']);
+t($ok($r) && $cnt('strip_optin') === 0 && $cnt('gwf_share') === 0, "Vorschau: auszeit18 Freigaben zurücknehmen ({$r[0]})");
+$r = $post('/daten18.php', ['action' => A94_ON]);
+require_once $root . '/inc/modules/age18acc.php';
+t($r[0] === 200 && str_contains($r[1], 'Privat ist an'), "Vorschau: Ein-Klick-Privat ({$r[0]})");
+$key = wa_create($V, 'VO', ['profile']); $kid = (int)$sql('SELECT MAX(id) FROM api_keys WHERE user_id = ?', [$V]);
+$r = $post('/api.php', ['action' => 'key_revoke', 'id' => $kid]);
+t($r[0] === 200 && str_contains($r[1], 'Schlüssel widerrufen'), "Vorschau: API-Schlüssel widerrufen ({$r[0]})");
+$run("INSERT INTO mail_app_pw (user_id, name, pw_hash, kind, created) VALUES (?, 'VO', 'x', 'app', ?)", [$V, $now]); $pid = (int)$sql('SELECT MAX(id) FROM mail_app_pw WHERE user_id = ?', [$V]);
+$r = $post('/postfach.php', ['action' => 'apppw_revoke', 'id' => $pid]);
+t($ok($r) && $sql('SELECT revoked_at FROM mail_app_pw WHERE id = ?', [$pid]) !== null, "Vorschau: App-Passwort widerrufen ({$r[0]})");
+$r = $post('/discord.php', ['act' => 'nsfw_off']);
+t($r[0] === 200 && str_contains($r[1], '18+ im Bot ist aus'), "Vorschau: 18+-Not-Aus für den Bot ({$r[0]} " . substr($r[1], 0, 120) . ')');
+$r = $http('/medien.php', ['act' => 'mode_set', 'mode' => 'sfw'], 'jV'); t($r[0] === 200, "Vorschau: Medien auf SFW ({$r[0]})");
+$seed();
+$r = $post('/g18.php', ['act' => 'g18_optout']);
+t($ok($r) && $cnt('g18_optin') === 0 && $cnt('g18_consent') === 0, "Vorschau: Ghost18 ausschalten ({$r[0]})");
+
 // ---------------------------------------------------------------- Schreiben beim bloßen Ansehen (Postfach, Spielzeug-Takt)
 require_once $root . '/inc/modules/inbox.php';
 $http('/__login?uid=' . $U, null, 'jM'); $http('/postfach.php', null, 'jM');

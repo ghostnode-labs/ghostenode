@@ -234,7 +234,7 @@ function g18s_share_put(?array $me, int $peer, string $kind, string $b64): void 
 }
 /** eigene Freigaben löschen (Widerruf) – geht immer für sich selbst. $peer 0 = alle, $kind '' = alle Arten → Anzahl */
 function g18s_share_del(?array $me, int $peer = 0, string $kind = ''): int {
-    if (!$me || empty($me['id']) || !empty($me['preview'])) throw new G18Error(g18_reason_text(!$me || empty($me['id']) ? 'login' : 'vorschau'));
+    if (!$me || empty($me['id'])) throw new G18Error(g18_reason_text('login'));   // Zurücknehmen geht auch in „Ansicht als Rolle“
     $sql = 'DELETE FROM g18_share WHERE owner = ?'; $a = [(int)$me['id']];
     if ($peer > 0) { $sql .= ' AND peer = ?'; $a[] = $peer; }
     if ($kind !== '') { $sql .= ' AND kind = ?'; $a[] = $kind; }
@@ -311,7 +311,7 @@ function g18s_optin_has(int $a, int $b): bool {
 }
 /** Abgleich mit $peer erlauben (nur mit Tor, nur bekannte + freigegebene Person) oder zurücknehmen (geht immer). Wirft G18Error. */
 function g18s_optin_set(?array $me, int $peer, bool $on): void {
-    if (!$me || empty($me['id']) || !empty($me['preview'])) throw new G18Error(g18_reason_text(!$me || empty($me['id']) ? 'login' : 'vorschau'));
+    if (!$me || empty($me['id']) || ($on && !empty($me['preview']))) throw new G18Error(g18_reason_text(!$me || empty($me['id']) ? 'login' : 'vorschau'));
     $uid = (int)$me['id'];
     site_db()->prepare('DELETE FROM g18_match_optin WHERE a = ? AND b = ?')->execute([$uid, $peer]);
     if (!$on) { g18_log('Abgleich zurückgenommen', $me); return; }

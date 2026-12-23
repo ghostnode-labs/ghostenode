@@ -100,7 +100,7 @@ function vo_other(string $page, array $in, array $get): bool {
         case 'g18api.php':
             if ($act === 'g18k_share_del' || $act === 'r_end') return true;
             return $act === 'r_app_do' && in_array($s('do'), ['end', 'stop', 'pause'], true);
-        case 'strip.php': return $act === 'optout';
+        case 'strip.php': return $act === 'optout' || $act === 'strip_optout';
         case 'chat18.php': return $action === 'leave';
         case 'alter18.php': return $action === 'withdraw';
         case 'discord.php': return $act === 'nsfw_off';   // 18+-Not-Aus

@@ -194,7 +194,7 @@ function strip_optin_ids(): array { return array_keys(strip_optin_users()); }
  */
 function strip_optin_set(array $u, bool $on): bool {
     $uid = (int)($u['id'] ?? 0);
-    if ($uid <= 0 || !empty($u['preview'])) throw new StripError(dr_reason_text(!empty($u['preview']) ? 'vorschau' : 'login'), 403);
+    if ($uid <= 0 || ($on && !empty($u['preview']))) throw new StripError(dr_reason_text(!empty($u['preview']) ? 'vorschau' : 'login'), 403);   // Zurücknehmen geht auch in „Ansicht als Rolle“
     strip_schema();
     $db = site_db();
     if (!$on) {
@@ -561,7 +561,7 @@ function strip_optin_form_html(int $uid, string $back = 'medien'): string {
         . '<span><b>' . ($on ? 'Freigabe an' : 'Freigabe aus (Standard)') . '</b> – „' . htmlspecialchars(STRIP_OPTIN_TEXT, ENT_QUOTES, 'UTF-8') . '“ '
         . '<span class="muted small">Nur deine öffentlichen Darkroom-Beiträge, nie Follower-/private Beiträge oder Nachrichten. Zurücknehmen wirkt beim nächsten Abruf.'
         . ($also ? ' Gilt auch für „Beiträge“ im 18+-Bereich – sichtbar nur für verifizierte Erwachsene (Verified 18+) mit eigener Einwilligung.' : '') . '</span></span>' . ($also ? '<input type="hidden" name="hinweis" value="1">' : '')
-        . '<button type="submit" class="btn btn-sm' . ($on ? '' : ' btn-gold') . '" style="min-height:44px">' . ($on ? 'Freigabe zurücknehmen' : 'Meine Beiträge freigeben') . '</button></form>'
+        . '<button type="submit" class="btn btn-sm' . ($on ? '' : ' btn-gold') . '" style="min-height:44px"' . (!$on && vo_active() ? ' disabled title="' . htmlspecialchars(VO_MSG, ENT_QUOTES, 'UTF-8') . '"' : '') . '>' . ($on ? 'Freigabe zurücknehmen' : 'Meine Beiträge freigeben') . '</button></form>'
         . ($on ? strip_optin_hint_html($uid, $back) : '');
 }
 

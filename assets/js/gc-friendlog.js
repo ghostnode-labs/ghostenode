@@ -40,7 +40,7 @@
         fields.forEach(function (f) {
             var v = r.settings[f.getAttribute('data-fl')];
             if (f.type === 'checkbox') f.checked = !!v; else f.value = String(v);
-            f.disabled = !!r.preview;
+            f.disabled = !!r.preview && !(f.type === 'checkbox' && f.checked);   // „Ansicht als Rolle“: nur ausschalten
         });
         clear.disabled = !!r.preview || !(r.items || []).length;
         render();
@@ -53,7 +53,7 @@
             var k = f.getAttribute('data-fl'), v = f.type === 'checkbox' ? (f.checked ? '1' : '0') : f.value;
             if (k === 'log_on' && v === '0' && (data.items || []).length && !window.confirm(T('Dein Freundes-Log wird jetzt gelöscht. Ausschalten?'))) { f.checked = true; return; }
             f.disabled = true;
-            app.api('flog_set', { k: k, v: v }).then(apply).catch(function (e) { app.say('' + e.message); return load().catch(fail); }).then(function () { if (!data.preview) f.focus(); });
+            app.api('flog_set', { k: k, v: v }).then(apply).catch(function (e) { app.say('' + e.message); return load().catch(fail); }).then(function () { if (!f.disabled) f.focus(); });
         });
     });
     Array.prototype.forEach.call(document.querySelectorAll('.gc-form'), function (f) { f.addEventListener('submit', function (e) { e.preventDefault(); }); });

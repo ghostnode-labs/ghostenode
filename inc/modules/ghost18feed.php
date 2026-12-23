@@ -41,7 +41,7 @@ function g18f_switch(?array $me, bool $on): void {
 
 /** hat die Person eine Freigabe, die hier zurückzunehmen ist? (GhostStrip allein zählt nur, solange die Ansicht an ist) */
 function g18f_has_share(?array $me): bool {
-    if (empty($me['id']) || !empty($me['preview'])) return false;
+    if (empty($me['id'])) return false;   // auch in „Ansicht als Rolle“: nur der neutrale Zurücknehmen-Knopf, nie Inhalte
     $uid = (int)$me['id'];
     try {
         if (gwf_share_on($uid, 'comm')) return true;
@@ -69,7 +69,8 @@ function g18f_any_row(int $uid): bool {
  * Mit offenem Tor und eingeschalteter Ansicht: alles Bekannte. Sonst nur, was den Schutz erhöht, und nur für Personen, die etwas freigegeben haben.
  */
 function g18f_accepts(?array $me, string $act): bool {
-    if (!in_array($act, G18F_ACTS, true) || empty($me['id']) || !empty($me['preview'])) return false;
+    if (!in_array($act, G18F_ACTS, true) || empty($me['id'])) return false;
+    if (!empty($me['preview'])) return $act === G18F_REVOKE_ACT && g18f_any_row((int)$me['id']);   // „Ansicht als Rolle“: nur zurücknehmen
     if ($act === 'g18f_switch') return g18f_can_switch($me);
     if (g18f_on() && g18_gate($me) === '') return true;
     return in_array($act, [G18F_REVOKE_ACT, 'g18f_hide', 'g18f_hint'], true) && g18f_any_row((int)$me['id']);
@@ -100,7 +101,7 @@ function g18f_post(?array $me, string $act, array $in): string {
     $src = (string)($in['src'] ?? ''); $ref = (string)($in['ref'] ?? '');
     $msg = '';
     try {
-        $uid = gwf_self($me);
+        $uid = gwf_self($me, $act === G18F_REVOKE_ACT);
         switch ($act) {
             case 'g18f_filter':
                 $_SESSION['g18f_filter'] = in_array($src, GWF_SOURCES, true) ? $src : '';

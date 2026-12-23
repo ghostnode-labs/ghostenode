@@ -339,7 +339,7 @@ function acc18_revoke(?array $me, int $uid, string $why = ''): string {
 /** NSFW-Schalter der Person selbst (nur mit gültiger Konto-Freigabe einschaltbar; aus geht immer) */
 function acc18_set_nsfw(array $u, bool $on): string {
     $uid = (int)($u['id'] ?? 0);
-    if ($uid <= 0 || !empty($u['preview'])) throw new Acc18Error('Nicht möglich.');
+    if ($uid <= 0 || ($on && !empty($u['preview']))) throw new Acc18Error('Nicht möglich.');   // ausschalten geht auch in „Ansicht als Rolle“
     $own = acc18_owner_uid($uid);
     if ($on && !$own && !acc18_active($uid)) throw new Acc18Error('NSFW lässt sich nur mit gültigem „Verified 18+“ einschalten.');
     // 👑 Besitzerin ohne Datensatz: Zeile nur für ihren Schalter (Status „besitzerin“ – zählt nie als Freigabe, acc18_active bleibt false)

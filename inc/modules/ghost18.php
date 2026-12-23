@@ -377,7 +377,7 @@ function g18_optin_on(int $uid): bool {
  * löscht dabei auch alle Einwilligungen). Wirft G18Error mit deutschem Grund.
  */
 function g18_optin_set(?array $u, bool $on, bool $adultOk = false): void {
-    if (!$u || empty($u['id']) || !empty($u['preview'])) throw new G18Error(g18_reason_text(!$u || empty($u['id']) ? 'login' : 'vorschau'));
+    if (!$u || empty($u['id']) || ($on && !empty($u['preview']))) throw new G18Error(g18_reason_text(!$u || empty($u['id']) ? 'login' : 'vorschau'));   // „Ansicht als Rolle“: nur ausschalten/widerrufen
     $uid = (int)$u['id']; $db = site_db();
     if (!$on) {
         $db->beginTransaction();
@@ -427,7 +427,7 @@ function g18_consent_list(int $uid, string $device = G18_DEVICE_WEB): array {
 /** Einwilligung geben (nur mit vollem Tor) oder widerrufen (geht immer, für sich selbst). Wirft G18Error. */
 function g18_consent_set(?array $u, string $section, bool $on, string $device = G18_DEVICE_WEB): void {
     if (!g18_needs_consent($section)) throw new G18Error('Für diesen Bereich gibt es keine Einwilligung.');
-    if (!$u || empty($u['id']) || !empty($u['preview'])) throw new G18Error(g18_reason_text(!$u || empty($u['id']) ? 'login' : 'vorschau'));
+    if (!$u || empty($u['id']) || ($on && !empty($u['preview']))) throw new G18Error(g18_reason_text(!$u || empty($u['id']) ? 'login' : 'vorschau'));   // „Ansicht als Rolle“: nur ausschalten/widerrufen
     $uid = (int)$u['id']; $db = site_db();
     if (!$on) {
         $db->prepare('DELETE FROM g18_consent WHERE user_id = ? AND feature = ? AND device = ?')->execute([$uid, $section, $device]);
@@ -543,7 +543,7 @@ function g18_tlang_get(int $uid): string {
 }
 /** Wahl setzen: „de Sexuel“ nur mit vollem Tor; zurück auf normales Deutsch geht immer (für sich selbst). Wirft G18Error. */
 function g18_tlang_set(?array $me, string $v): string {
-    if (!$me || empty($me['id']) || !empty($me['preview'])) throw new G18Error(g18_reason_text(!$me || empty($me['id']) ? 'login' : 'vorschau'));
+    if (!$me || empty($me['id']) || ($v === 'sex' && !empty($me['preview']))) throw new G18Error(g18_reason_text(!$me || empty($me['id']) ? 'login' : 'vorschau'));
     $uid = (int)$me['id'];
     if ($v !== 'sex') { user_pref_delete($uid, G18_TLANG_PREF); return 'de'; }
     if (($r = g18_gate($me)) !== '') throw new G18Error(g18_reason_text($r));

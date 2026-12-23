@@ -250,7 +250,7 @@ function g18r_grant_accept(?array $me, string $id, string $pub): array {
 
 /** Beenden/Widerrufen – geht IMMER (auch ohne Tor/Einwilligung/bei Not-Aus), für beide Seiten. Stoppt die empfangende Seite. */
 function g18r_grant_end(?array $me, string $id): array {
-    if (!$me || empty($me['id']) || !empty($me['preview'])) throw new G18Error(g18_reason_text(!$me || empty($me['id']) ? 'login' : 'vorschau'));
+    if (!$me || empty($me['id'])) throw new G18Error(g18_reason_text('login'));   // Beenden geht auch in „Ansicht als Rolle“
     $g = g18r_row($id); $uid = (int)$me['id'];
     if (!$g || ((int)$g['owner'] !== $uid && (int)$g['partner'] !== $uid)) throw new G18Error('Freigabe nicht gefunden.');
     if (in_array($g['status'], ['offen', 'aktiv'], true)) {
@@ -409,10 +409,16 @@ function g18r_app_state(?array $me): array {
     if (!$who) return ['none' => true];
     try { return nxp_toy_status($who); } catch (NcError $e) { throw new G18Error($e->getMessage()); }
 }
-/** Aktion auf einem App-Link: accept | pause | resume | end | stop | create. Stopp und Beenden gehen auch ohne Einwilligung/Tor (nur Konto + NSFW der App). */
+/**
+ * Aktion auf einem App-Link: accept | pause | resume | end | stop | create. Stopp und Beenden gehen auch ohne Einwilligung/Tor (nur Konto + NSFW
+ * der App). „Ansicht als Rolle“: nur stop, pause, end (nie Weiter, Annehmen, Anlegen oder Stärke) – die Antwort enthält dort nur die Meldung.
+ */
 function g18r_app_do(?array $me, string $do, array $in): array {
     $safe = in_array($do, ['stop', 'end'], true);
-    if (!$me || empty($me['id']) || !empty($me['preview'])) throw new G18Error(g18_reason_text('login'));
+    if (!$me || empty($me['id'])) throw new G18Error(g18_reason_text('login'));
+    $pv = !empty($me['preview']);
+    if ($pv && !in_array($do, ['stop', 'pause', 'end'], true)) throw new G18Error(g18_reason_text('vorschau'));
+    $safe = $safe || $pv;
     if (!$safe && ($r = g18_feature_reason($me, 'remote')) !== '') throw new G18Error(g18_reason_text($r));
     $who = g18r_app_who($me);
     if (!$who) throw new G18Error('Kein Nexus-Konto mit VRChat verbunden.');
@@ -420,7 +426,8 @@ function g18r_app_do(?array $me, string $do, array $in): array {
         if ($do === 'stop') return nxp_toy_send($who, (string)($in['target'] ?? ''), 'stop', []);
         if ($do === 'create') return nxp_link_create($who, $in);
         if (!in_array($do, ['accept', 'pause', 'resume', 'end'], true)) throw new G18Error('Unbekannte Aktion.');
-        return nxp_link_do($who, (string)($in['id'] ?? ''), $do);
+        $res = nxp_link_do($who, (string)($in['id'] ?? ''), $do);
+        return $pv ? ['msg' => (string)($res['msg'] ?? '')] : $res;
     } catch (NcError $e) { throw new G18Error($e->getMessage()); }
 }
 
