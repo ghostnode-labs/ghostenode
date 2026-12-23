@@ -183,8 +183,8 @@ function ks_rescue(int $uid): string {
     $since = (int)$cases[0]['created'];
     $kinds = [];
     foreach (ks_events($uid) as $e) foreach (explode(',', (string)$e['kind']) as $k) $kinds[$k] = true;
-    ks_end_access($uid, $since);
-    return 'Seit ' . date('d.m.Y H:i', $since) . ' gab es Änderungen an diesem Konto (' . ks_kinds_text(implode(',', array_keys($kinds))) . '). Entzogen: alle Anmeldungen, verbundene Apps, Apps und Uhr, Admin-App, Claude-Konnektoren, App-Passwörter, Web-Push, offene Passwort-Links und seitdem erstellte API-Schlüssel. Die Änderungen selbst bleiben – bitte E-Mail und Verknüpfungen prüfen.';
+    $bad = ks_end_access($uid, $since);
+    return 'Seit ' . date('d.m.Y H:i', $since) . ' gab es Änderungen an diesem Konto (' . ks_kinds_text(implode(',', array_keys($kinds))) . '). Entzogen: alle Anmeldungen, verbundene Apps, Apps und Uhr, Admin-App, Claude-Konnektoren, App-Passwörter, Web-Push, offene Passwort-Links und seitdem erstellte API-Schlüssel' . ($bad ? ' – AUSSER: ' . ks_bad_text($bad) : '') . '. Die Änderungen selbst bleiben – bitte E-Mail und Verknüpfungen prüfen.';
 }
 
 function ks_record(int $uid, array $before, bool $link = true): void {
@@ -395,7 +395,8 @@ function ks_restore(int $uid, string $how, string &$note = ''): bool {
         $reopen();
         throw $e;
     }
-    ks_end_access($uid, (int)$first['created']);
+    $bad = ks_end_access($uid, (int)$first['created']);
+    if ($bad) $note = trim($note . ' ' . ucfirst(ks_bad_text($bad)) . '.');
     $u = user_load($uid);
     if ($u) {
         auth_account_clear((string)$u['username']);
@@ -467,24 +468,40 @@ function ks_apply(int $uid, array $snap): string {
     return $note;
 }
 
-/** Alle Sitzungen und Zugänge des Kontos beenden: Webseite, Apps, Uhr, Admin-App, Konnektoren, API-Schlüssel seit $since */
-function ks_end_access(int $uid, int $since): void {
+/** Satz zu Zugängen, die sich gerade nicht entziehen ließen (nie „alles entzogen“ behaupten, wenn etwas scheiterte) */
+function ks_bad_text(array $bad): string {
+    return implode(', ', $bad) . ' ließen sich gerade nicht entziehen – bitte von Hand prüfen und noch einmal versuchen';
+}
+
+/**
+ * Alle Sitzungen und Zugänge des Kontos beenden: Webseite, Apps, Uhr, Admin-App, Konnektoren, API-Schlüssel seit $since.
+ * Ein Fehler hält die übrigen nicht auf. → Namen der Zugänge, die nicht entzogen werden konnten ([] = alle). Fehlt die Tabelle eines nie
+ * benutzten Moduls, gibt es dort nichts zu entziehen.
+ */
+function ks_end_access(int $uid, int $since): array {
     user_bump_sessions($uid);
-    $try = function (string $file, callable $f): void {
-        try { require_once __DIR__ . '/' . $file; $f(); } catch (Throwable $e) { error_log('kontoschutz (' . $file . '): ' . get_class($e) . ' ' . $e->getMessage()); }
+    $bad = [];
+    $try = function (string $name, string $file, callable $f) use (&$bad): void {
+        try { if ($file !== '') require_once __DIR__ . '/' . $file; $f(); }
+        catch (Throwable $e) {
+            if ($e instanceof PDOException && ((string)$e->getCode() === '42S02' || stripos($e->getMessage(), 'no such table') !== false)) return;
+            $bad[] = $name;
+            error_log('kontoschutz (' . $name . '): ' . get_class($e) . ' ' . $e->getMessage());
+        }
     };
-    $try('oauth.php', function () use ($uid) { oa_revoke_grants($uid); site_db()->prepare('DELETE FROM oauth_codes WHERE user_id = ?')->execute([$uid]); });   // auch noch nicht eingelöste Codes
-    $try('mcpconn.php', fn() => mcc_revoke_user($uid));
-    $try('voice.php', fn() => vo_tokens_revoke_open($uid));
-    $try('voiceweb.php', fn() => vw_tokens_revoke_open($uid));
-    $try('vrchat.php', fn() => vrc_nexus_revoke_gn($uid));
-    $try('watchpet.php', fn() => wp_revoke_user($uid));
-    $try('admindev.php', fn() => adm_revoke_user($uid, 'Konto zurückgestellt'));
-    $try('nexus_client.php', function () use ($uid) { foreach (nc_tokens($uid) as $t) nc_token_revoke($uid, (int)$t['id']); });
-    $try('mailprog.php', fn() => mp_pw_revoke_all($uid));
-    $try('webapi.php', function () use ($uid, $since) { wa_schema(); site_db()->prepare('DELETE FROM api_keys WHERE user_id = ? AND created >= ?')->execute([$uid, $since - 60]); });
-    try { site_db()->prepare('DELETE FROM push_subs WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* Web-Push nie benutzt */ }
-    try { site_db()->prepare('UPDATE pw_links SET revoked = 1 WHERE user_id = ? AND used_at = 0')->execute([$uid]); } catch (Throwable $e) { /* keine Passwort-Links */ }
+    $try('verbundene Apps', 'oauth.php', function () use ($uid) { oa_revoke_grants($uid); site_db()->prepare('DELETE FROM oauth_codes WHERE user_id = ?')->execute([$uid]); });   // auch noch nicht eingelöste Codes
+    $try('Claude-Konnektoren', 'mcpconn.php', fn() => mcc_revoke_user($uid));
+    $try('Sprach-Zugänge', 'voice.php', fn() => vo_tokens_revoke_open($uid));
+    $try('Sprache im Browser', 'voiceweb.php', fn() => vw_tokens_revoke_open($uid));
+    $try('GhostID-Anmeldungen der App', 'vrchat.php', fn() => vrc_nexus_revoke_gn($uid));
+    $try('Uhr', 'watchpet.php', fn() => wp_revoke_user($uid));
+    $try('Admin-App', 'admindev.php', fn() => adm_revoke_user($uid, 'Konto zurückgestellt'));
+    $try('VRC-Nexus-Geräte', 'nexus_client.php', function () use ($uid) { foreach (nc_tokens($uid) as $t) nc_token_revoke($uid, (int)$t['id']); });
+    $try('App-Passwörter', 'mailprog.php', fn() => mp_pw_revoke_all($uid));
+    $try('API-Schlüssel', 'webapi.php', function () use ($uid, $since) { wa_schema(); site_db()->prepare('DELETE FROM api_keys WHERE user_id = ? AND created >= ?')->execute([$uid, $since - 60]); });
+    $try('Web-Push', '', function () use ($uid) { site_db()->prepare('DELETE FROM push_subs WHERE user_id = ?')->execute([$uid]); });
+    $try('offene Passwort-Links', '', function () use ($uid) { site_db()->prepare('UPDATE pw_links SET revoked = 1 WHERE user_id = ? AND used_at = 0')->execute([$uid]); });
+    return $bad;
 }
 
 /** Export „Meine Daten“: die noch offenen Änderungen (nie den gesicherten Stand oder Link-Hashes) */

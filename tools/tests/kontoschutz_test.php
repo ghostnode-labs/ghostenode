@@ -541,6 +541,14 @@ try {
     $taken(); $db->exec('DELETE FROM api_keys'); $taken();
     $save(['action' => 'user_save', 'password' => 'kurz']);
     t($keys() === 1 && ks_open_cases($vr), 'abgelehntes Passwort: nichts entzogen, Vorgang bleibt');
+    // scheitert ein Teil (Datenbank gestört), wird er genannt statt „alles entzogen“ zu behaupten – der Rest läuft weiter
+    $db->exec(stripos($engine, 'sqlite') !== false ? "CREATE TRIGGER ks_t_bad BEFORE DELETE ON api_keys BEGIN SELECT RAISE(ABORT, 'gestoert'); END"
+        : "CREATE TRIGGER ks_t_bad BEFORE DELETE ON api_keys FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'gestoert'");
+    $log0 = ini_set('error_log', $tmp . '/ks_bad.log');
+    try { $txt = ks_rescue($vr); } finally { $db->exec('DROP TRIGGER ks_t_bad'); ini_set('error_log', (string)$log0); }
+    t($keys() === 1 && str_contains($txt, 'AUSSER: API-Schlüssel ließen sich gerade nicht entziehen') && !str_contains($txt, 'Admin-App ließen'), 'gescheiterter Entzug wird genannt: ' . $txt);
+    $txt = ks_rescue($vr);
+    t($keys() === 0 && $txt !== '' && !str_contains($txt, 'AUSSER'), 'danach sauber entzogen, kein Vorbehalt');
 
     // ---- Verbundene App: melden und entziehen
     require_once $root . '/inc/modules/oidc.php';
