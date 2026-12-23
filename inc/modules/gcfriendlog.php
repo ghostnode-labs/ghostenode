@@ -265,8 +265,7 @@ function gf_get(array $who, array $user): array {
 function gf_action(array $who, string $sub, array $in, array $user): array {
     require_once __DIR__ . '/ghostid.php';
     if ($sub === 'get') return gf_get($who, $user);
-    if ($sub === 'set') {
-        gch_need_real($user);
+    if ($sub === 'set') {   // „Ansicht als Rolle“: gp_set lässt nur den Widerruf durch
         $k = is_string($in['k'] ?? null) ? $in['k'] : '';
         if (!in_array($k, GF_FIELDS, true)) throw new GidError('Unbekannte Einstellung.');
         gp_set($who, $k, $in['v'] ?? null, $user);

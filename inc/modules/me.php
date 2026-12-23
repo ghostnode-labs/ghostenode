@@ -692,7 +692,7 @@ function me_age_card(int $uid, array $ag, string $tab): string {
         return '<form method="POST" class="me-card" id="age"><input type="hidden" name="tab" value="' . e($tab) . '"><input type="hidden" name="action" value="age18_nsfw"><input type="hidden" name="on" value="' . ($acc['nsfw'] ? '0' : '1') . '">'
             . '<h3>Altersfreigabe (Verified 18+)</h3><p><span class="ok">Verified 18+</span> – ' . (!empty($acc['owner']) ? 'Besitzerin, ohne Ablauf' : 'gültig bis ' . e(date('d.m.Y', $acc['until']))) . ' · NSFW ' . ($acc['nsfw'] ? 'an' : 'aus') . '</p>'
             . '<p class="muted">18+-Inhalte der Webseite siehst du nur, wenn NSFW an ist. Not-Aus schaltet alles ab.</p>'
-            . '<div class="me-age-acts"><button class="btn' . ($acc['nsfw'] ? '' : ' btn-gold') . ' me-age-btn">' . ($acc['nsfw'] ? 'NSFW ausschalten' : 'NSFW einschalten') . '</button></div></form>';
+            . '<div class="me-age-acts"><button class="btn' . ($acc['nsfw'] ? '' : ' btn-gold') . ' me-age-btn"' . (!$acc['nsfw'] && vo_active() ? ' disabled title="' . e(VO_MSG) . '"' : '') . '>' . ($acc['nsfw'] ? 'NSFW ausschalten' : 'NSFW einschalten') . '</button></div></form>';
     }
     $o = '<form method="POST" class="me-card" id="age"><input type="hidden" name="tab" value="' . e($tab) . '"><input type="hidden" name="action" value="age18"><h3>Altersfreigabe (Verified 18+)</h3>';
     if (empty($ag['linked'])) {

@@ -55,6 +55,8 @@ if (isset($_GET['api'])) {
         if ($post && !same_origin_request()) { http_response_code(403); exit(json_encode(['error' => 'Anfrage abgelehnt.'])); }
         $need_login = function () use ($me) { if (!$me) throw new InvalidArgumentException('Dafür musst du angemeldet sein.'); };
         $need_post = function () use ($post) { if (!$post) throw new InvalidArgumentException('Nur per POST.'); };
+        require_once __DIR__ . '/inc/core/viewonly.php';
+        vo_gate((string)($_GET['api'] ?? ''));   // „Ansicht als Rolle“: nur lesen
         switch ((string)$_GET['api']) {
             case 'stats':
                 $out['stats'] = fh_stats();

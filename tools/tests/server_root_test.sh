@@ -17,6 +17,8 @@ teil() {   # teil NAME PROGRAMM DATEI – jeder Teiltest läuft nur hierüber; R
 
 # ---- Syntax
 bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+# Archivlisten nie direkt in „grep -q“ leiten: grep hört beim ersten Treffer auf, tar bekommt SIGPIPE, unter pipefail gilt der Treffer als „nicht gefunden“
+! grep -rnE '(tar +-t|unzip +-[lZ]|zipinfo )[^|]*\|[^|]*grep +-[a-zA-Z]*q' "$HERE/../../server" --include='*.sh' | grep -v ':[0-9]*: *#'; t $(( $? == 0 )) "Archivlisten erst ablegen, dann prüfen (kein „tar -t | grep -q“)"
 
 # ---- Block „gn-tune“ herauslösen, Umgebung nachbilden
 eval "$(root_block tune)"

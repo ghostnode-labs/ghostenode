@@ -35,7 +35,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 }
 
 if (isset($_GET['go'])) {
-    if (!botsso_ready()) $msg = 'Das Bot-Dashboard ist noch nicht eingerichtet' . ($admin ? ' – unten Adresse und Schlüssel eintragen.' : ' – bitte die Admins fragen.');
+    if (vo_active()) $msg = VO_MSG;   // „Ansicht als Rolle“: kein Bot-Ticket (es liefe auf das echte Konto)
+    elseif (!botsso_ready()) $msg = 'Das Bot-Dashboard ist noch nicht eingerichtet' . ($admin ? ' – unten Adresse und Schlüssel eintragen.' : ' – bitte die Admins fragen.');
     elseif (!$linked) $msg = 'Verknüpfe zuerst dein Discord-Konto.';
     else {
         $name = (string)($dc['discord_name'] ?: ($u['display_name'] ?? '') ?: $u['username']);

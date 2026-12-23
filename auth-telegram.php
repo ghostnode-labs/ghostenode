@@ -53,6 +53,7 @@ if ($method === 'POST') {
 }
 
 if ($data !== null) {
+    if (vo_active()) $back('admin.php?tab=account&k=verknuepfungen', VO_MSG);   // „Ansicht als Rolle“: nichts verknüpfen (auch nicht per GET)
     $state = tgl_take_state($s);
     if (!$state) { auth_register_fail(); $back(is_logged_in() ? 'admin.php?tab=account&k=verknuepfungen' : 'admin.php', 'Die Anmeldung ist abgelaufen – bitte noch einmal versuchen.'); }
     [$to, $msg, $err] = tgl_finish($state, $data);

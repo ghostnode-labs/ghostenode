@@ -33,6 +33,7 @@ try {
 }
 
 $cur = current_user();
+if (vo_active()) $back('admin.php?tab=account&k=verknuepfungen', VO_MSG);   // „Ansicht als Rolle“: nichts verknüpfen
 try {
     if ($intent === 'link' || $cur) {
         if (!$cur) $back('admin.php', 'Bitte zuerst anmelden.');

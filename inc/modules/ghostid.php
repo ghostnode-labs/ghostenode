@@ -67,7 +67,10 @@ function gid_who(?array $user): array {
     gid_need_person($user);
     $uid = (int)$user['id'];
     [$id, $linked] = gid_ident($uid);
-    if ($linked) {
+    $ro = !empty($user['preview']);   // „Ansicht als Rolle“: nur lesen – kein Konto anlegen, nicht zusammenführen, kein last_seen
+    if ($ro) {
+        if ($linked && !nx_account($id) && nx_account(gid_cid($uid))) $id = gid_cid($uid);
+    } elseif ($linked) {
         if (!nx_account($id)) {   // wie nxweb_who: die Verbindung auf der Webseite bzw. „Mit GhostID verbinden“ ist der Nachweis
             $acc = vrc_account($uid);
             nx_account_ensure($id, (string)($acc['me']['displayName'] ?? $acc['display_name'] ?? ''), 'GhostCommunity #' . $uid);
@@ -81,10 +84,11 @@ function gid_who(?array $user): array {
         nx_db()->prepare('UPDATE nexus_accounts SET display_name = ? WHERE vrc_id = ?')->execute([gid_name($user), $id]);
     }
     $a = nx_account($id);
+    if (!$a && $ro) $a = ['vrc_id' => $id, 'display_name' => gid_name($user), 'created' => 0, 'last_seen' => 0, 'age_status' => '', 'age_checked' => 0, 'age_until' => 0, 'nsfw_on' => 0, 'banned' => 0];
     if (!$a) throw new GidError('Konto nicht gefunden.');
     // Sperre an irgendeiner Kennung der Person (früher verbundene VRChat-ID ↔ gn_<Konto>) – sonst wäre VRChat trennen eine Bann-Umgehung; Lesefehler → abgelehnt
     if (!empty($a['banned']) || nc_person_banned($id)) throw new GidError('Dieses Konto ist gesperrt.');
-    nx_db()->prepare('UPDATE nexus_accounts SET last_seen = ? WHERE vrc_id = ?')->execute([nx_now(), $id]);
+    if (!$ro) nx_db()->prepare('UPDATE nexus_accounts SET last_seen = ? WHERE vrc_id = ?')->execute([nx_now(), $id]);
     $a['_mod'] = false;      // globale Community-Moderation bleibt in VRC Nexus Web (nexus.community)
     $a['_nsfw'] = false;     // NIE 18+ über diesen Weg – unabhängig von Verified 18+ / NSFW-Schalter
     $a['_docs'] = in_array('docs.access', (array)($user['permissions'] ?? []), true);
@@ -267,8 +271,8 @@ function gid_action_raw(?array $user, string $act, array $in): array {
         }
         case 'report': return nc_report($who, (int)($in['id'] ?? 0), (string)($in['reason'] ?? ''), (string)($in['category'] ?? ''));
         case 'queer_get': require_once __DIR__ . '/gcqueer.php'; return ['queer' => gq_own($who)];   // 🏳️‍🌈 eigene freiwillige Angaben (nur die eigenen)
-        case 'queer_consent':   // Art.-9-Einwilligung nur in der echten Sitzung der Person – nie in „Ansicht als Rolle“
-            if (!empty($user['preview'])) throw new GidError('Nicht während „Ansicht als Rolle“.');
+        case 'queer_consent':   // Art.-9-Einwilligung nur in der echten Sitzung der Person; in „Ansicht als Rolle“ geht nur der Widerruf
+            if (!empty($user['preview']) && $on()) throw new GidError('Nicht während „Ansicht als Rolle“.');
             require_once __DIR__ . '/gcqueer.php'; return gq_consent($who, $on());
         case 'queer_save':
             if (!empty($user['preview'])) throw new GidError('Nicht während „Ansicht als Rolle“.');

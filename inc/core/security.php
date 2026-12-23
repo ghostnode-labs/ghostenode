@@ -407,7 +407,9 @@ function site_banners(): void {
     $a = announcement();
     $out = '';
     if ($u && !empty($u['preview'])) {
+        require_once __DIR__ . '/viewonly.php';
         $out .= '<div class="sb sb-preview">Vorschau als Rolle <b>' . e($u['preview']['role']) . '</b> – du siehst die Seite mit deren Rechten.'
+              . (vo_page((string)($_SERVER['SCRIPT_NAME'] ?? '')) !== '' ? ' <b>Ansicht als Rolle: nur ansehen (Ausschalten und Stopp gehen).</b>' : '')
               . '<form method="POST" action="admin.php"><input type="hidden" name="action" value="preview_end"><button>Vorschau beenden</button></form></div>';
     }
     // 🔐 Besitzerin ohne zweiten Faktor angemeldet (Schalter, inc/core/twofa.php): sichtbarer Hinweis + Weg zur Bestätigung

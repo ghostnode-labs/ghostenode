@@ -139,7 +139,7 @@
             if (!a || !b) return;
             links.push({ a: a, b: b }); a.deg++; b.deg++; a.near.push(b); b.near.push(a);
         });
-        box.checked = !!r.on; box.disabled = preview; hint(!!r.on);
+        box.checked = !!r.on; box.disabled = preview && !box.checked; hint(!!r.on);
         note.hidden = !r.capped; note.textContent = r.capped ? 'Du hast sehr viele Freunde: Angezeigt werden die ersten 200 nach Name.' : '';
         draw();
         renderList(r);
@@ -147,7 +147,7 @@
     // Das Netz lässt sich nicht laden (z. B. Mengenbremse): Der Schalter muss trotzdem stimmen und bedienbar sein – widerrufen geht immer.
     function fail(e) {
         list.textContent = ''; list.setAttribute('aria-busy', 'false'); list.appendChild(el('p', 'gc-err', '' + e.message));
-        return app.api('priv_get', {}).then(function (r) { box.checked = !!r.privacy.net_on; box.disabled = preview; hint(box.checked); }).catch(function () { /* bleibt gesperrt, ohne Behauptung über den Stand */ });
+        return app.api('priv_get', {}).then(function (r) { box.checked = !!r.privacy.net_on; box.disabled = preview && !box.checked; hint(box.checked); }).catch(function () { /* bleibt gesperrt, ohne Behauptung über den Stand */ });
     }
 
     document.getElementById('gnForm').addEventListener('submit', function (e) { e.preventDefault(); });
@@ -157,7 +157,7 @@
         app.api('priv_set', { k: 'net_on', v: want ? '1' : '0' })
             .then(function (r) { box.checked = !!r.privacy.net_on; hint(box.checked); })
             .catch(function (e) { box.checked = !want; app.say('' + e.message); })
-            .then(function () { box.disabled = preview; if (!document.activeElement || document.activeElement === document.body) box.focus(); });   // nur zurückholen, wenn niemand weitergegangen ist
+            .then(function () { box.disabled = preview && !box.checked; if (!document.activeElement || document.activeElement === document.body) box.focus(); });   // nur zurückholen, wenn niemand weitergegangen ist
     });
     var timer = 0;
     window.addEventListener('resize', function () { window.clearTimeout(timer); timer = window.setTimeout(place, 150); });

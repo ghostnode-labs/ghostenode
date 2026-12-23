@@ -107,6 +107,10 @@
         window.clearTimeout(timer);
         if (document.visibilityState !== 'hidden') timer = window.setTimeout(load, ms);
     }
+    function unlock() {   // „Ansicht als Rolle“: nur „Niemand“ (ausschalten) ist wählbar
+        box.disabled = false;
+        Array.prototype.forEach.call(box.querySelectorAll('input'), function (r) { r.disabled = preview && r.value !== 'none'; });
+    }
     function load() {
         if (busy) return;
         busy = true;
@@ -114,7 +118,7 @@
         app.api('voice_who').then(function (d) {
             list.setAttribute('aria-busy', 'false');
             render(d);
-            if (!saving && t === turn) { mark(d.show); box.disabled = preview; }   // nie die Antwort von vor der eigenen Änderung
+            if (!saving && t === turn) { mark(d.show); unlock(); }   // nie die Antwort von vor der eigenen Änderung
         }).catch(function (e) {
             list.setAttribute('aria-busy', 'false'); list.textContent = ''; shown = '';
             note('' + e.message);
@@ -136,7 +140,7 @@
             mark(r.privacy.voice_show); saved.textContent = 'Gespeichert.';
         }).catch(function (err) {
             saved.textContent = '' + err.message; mark(cur);
-        }).then(function () { saving = false; box.disabled = preview; load();
+        }).then(function () { saving = false; unlock(); load();
             var c = box.querySelector('input:checked');   // der Fokus fiel beim Sperren heraus; inzwischen woanders → dort lassen
             if (c && (!document.activeElement || document.activeElement === document.body)) c.focus();
         });

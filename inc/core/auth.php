@@ -8,6 +8,7 @@
  * - Seiten haben eine Zugriffsstufe (öffentlich / angemeldet / bestimmte Rollen), die automatisch geprüft wird.
  * - Wartungsmodus: nur Benutzer mit Admin-Zugang sehen die Seite.
  */
+require_once __DIR__ . '/viewonly.php';   // „Ansicht als Rolle“: nur lesen (vo_gate/vo_active)
 require_once __DIR__ . '/site.php';
 require_once __DIR__ . '/security.php';
 require_once __DIR__ . '/webauthn.php';   // 9.7: Passkeys & Sicherheitsschlüssel
@@ -816,3 +817,6 @@ function auth_corner(): void {
     </style>
     <script src="assets/js/gender.js" defer></script>
 <?php }
+
+// „Ansicht als Rolle“: nur lesen (inc/core/viewonly.php). Steht bewusst am Ende: hier ist alles geladen, aber noch kein Seitencode gelaufen.
+vo_early();

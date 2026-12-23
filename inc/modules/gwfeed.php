@@ -147,10 +147,10 @@ function gwf_share_log(int $uid, string $src, string $action): void {
     site_db()->prepare('INSERT INTO gwf_share_log (user_id, src, action, ver, at) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $src, $action, GWF_SHARE_VER, gwf_now()]);
 }
 
-/** angemeldete Person selbst (nie „Ansicht als Rolle“) → Konto-Nummer, sonst GwfError */
-function gwf_self(?array $u): int {
+/** angemeldete Person selbst → Konto-Nummer, sonst GwfError. „Ansicht als Rolle“ nur beim Zurücknehmen ($off) */
+function gwf_self(?array $u, bool $off = false): int {
     if (!$u || empty($u['id'])) throw new GwfError('Bitte zuerst anmelden.', 403);
-    if (!empty($u['preview'])) throw new GwfError('Nicht während „Ansicht als Rolle“.', 403);
+    if (!empty($u['preview']) && !$off) throw new GwfError('Nicht während „Ansicht als Rolle“.', 403);
     return (int)$u['id'];
 }
 
@@ -160,7 +160,7 @@ function gwf_self(?array $u): int {
  * (erteilt wird in GhostStrip selbst). Nichts davon kommt ins Audit-Log: wer freigegeben hat, steht nur in gwf_share/gwf_share_log.
  */
 function gwf_share_set(?array $u, string $src, bool $on, bool $confirmed = false): bool {
-    $uid = gwf_self($u);
+    $uid = gwf_self($u, !$on);
     gwf_deps(); gwf_schema();
     if (!$on) {
         if ($src === 'strip') return strip_optin_set($u, false);

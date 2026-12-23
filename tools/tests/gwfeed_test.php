@@ -387,8 +387,8 @@ t(gwf_share_set($uB, 'strip', false) && !strip_optin_on($B), '… auch GhostStri
 set_setting('discord_nsfw_off', ''); set_setting(GWF_ON_SETTING, '1');
 t($src() === [] && strip_visible_posts() === [], 'wirkt beim nächsten Abruf');
 $pv = user_load($C); $pv['preview'] = 1;
-t(throws(fn() => gwf_share_set($pv, 'comm', false)) && throws(fn() => gwf_share_revoke_all(null)) && gwf_share_on($C, 'comm'), '„Ansicht als Rolle“ bzw. ohne Anmeldung: nichts');
-t(gwf_share_revoke_all($as($C)) === 2 && gwf_share_revoke_all($as($C)) === 0, 'alle Freigaben auf einmal zurücknehmen');
+t(throws(fn() => gwf_share_set($pv, 'comm', true, true)) && throws(fn() => gwf_share_revoke_all(null)) && gwf_share_on($C, 'comm'), '„Ansicht als Rolle“: nicht freigeben; ohne Anmeldung: nichts');
+t(gwf_share_revoke_all($pv) === 2 && gwf_share_revoke_all($as($C)) === 0, 'alle Freigaben auf einmal zurücknehmen (auch in „Ansicht als Rolle“)');
 
 // ---------- Export (hinter dem Tor) ----------
 foreach ([$B, $C] as $x) { gwf_share_set($as($x), 'comm', true, true); strip_optin_set($as($x), true); }

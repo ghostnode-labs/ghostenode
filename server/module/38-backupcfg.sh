@@ -68,7 +68,8 @@ bk_verify() {   # → 0 in Ordnung, 1 beschädigt/fehlt, 2 lesbar, aber Warnung 
     else
         if n=$(tar -tf "$f" 2>/dev/null | wc -l) && [ "$n" -gt 0 ]; then
             msg="lesbar ($n Einträge), aber UNVERSCHLÜSSELT – age-Schlüssel in backup-recipients.txt eintragen"; rc=2
-            tar -tf "$f" 2>/dev/null | grep -qE '(^|/)einstellungen\.tar\.gz$' || { msg="tar ohne einstellungen.tar.gz – unvollständig"; rc=1; }
+            n=$(tar -tf "$f" 2>/dev/null | grep -cE '(^|/)einstellungen\.tar\.gz$' || true)   # -c liest alles (kein „grep -q“: tar bekäme SIGPIPE)
+            [ "${n:-0}" -gt 0 ] || { msg="tar ohne einstellungen.tar.gz – unvollständig"; rc=1; }
         else msg="tar nicht lesbar – beschädigt"; rc=1; fi
     fi
     if [ "$rc" != 1 ] && [ -n "$prev" ]; then

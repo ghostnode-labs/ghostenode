@@ -72,6 +72,9 @@ if (az18_blocked($uid)) { header('Location: index.php', true, 303); exit; }   //
 $priv = acc18_private($uid);
 $counts = a94_counts($uid, $vid);
 $v18 = botsso_verified18($me);
+// „Ansicht als Rolle“: Speichern/Export/Löschen nur ansehen (die Sperre lehnt sie ohnehin ab) – „Jetzt privat“ und Freigaben zurück gehen
+$dis = vo_active() ? ' disabled' : '';
+$roHint = vo_active() ? '<p class="a94-muted">' . e(VO_MSG) . '</p>' : '';
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>18+: Privatsphäre & Daten · GhostNode</title>
 <meta name="robots" content="noindex">
@@ -115,7 +118,7 @@ body.a94{padding:0;display:block}
     <h2>Ein-Klick-Privat (alle Geräte)</h2>
     <p class="a94-muted">Blendet 18+ hier aus, deine Partner sehen dich als „nicht verfügbar“, und VRC Nexus auf PC, Laptop, Uhr und Handy schaltet in den Privat-Modus. Beenden geht je Gerät – hier nur für die Webseite.</p>
     <form method="post" class="a94-row">
-        <?php if ($priv): ?><input type="hidden" name="action" value="private_off"><span>🕶 <b>Privat ist an</b></span><button class="btn">Privat hier beenden</button>
+        <?php if ($priv): ?><input type="hidden" name="action" value="private_off"><span>🕶 <b>Privat ist an</b></span><button class="btn"<?php echo $dis; ?>>Privat hier beenden</button>
         <?php else: ?><input type="hidden" name="action" value="a94_private_on"><button class="btn btn-gold">Jetzt privat</button><?php endif; ?>
     </form>
 </section>
@@ -138,15 +141,17 @@ body.a94{padding:0;display:block}
     <h2>Exportieren (verschlüsselt)</h2>
     <p class="a94-muted">Alle oben gezählten Daten als Datei, verschlüsselt mit einem Passwort, das du hier wählst (mind. 10 Zeichen, wird nicht gespeichert). Gleiches Format wie der Export in VRC Nexus.</p>
     <form method="post" class="a94-row"><input type="hidden" name="action" value="export">
-        <input type="password" name="pass" minlength="10" required autocomplete="new-password" placeholder="Export-Passwort" aria-label="Export-Passwort (mindestens 10 Zeichen)">
-        <button class="btn">Exportieren</button></form>
+        <input type="password" name="pass"<?php echo $dis; ?> minlength="10" required autocomplete="new-password" placeholder="Export-Passwort" aria-label="Export-Passwort (mindestens 10 Zeichen)">
+        <button class="btn"<?php echo $dis; ?>>Exportieren</button></form>
+    <?php echo $roHint; ?>
 </section>
 <section class="a94-card sz-m">
     <h2>Alle 18+-Daten löschen</h2>
     <p class="a94-muted">Löscht Partner-Verbindungen, Fernsteuer-Protokoll, Paar-Profil, eigene 18+-Vorlagen, Bewertungen und eigene Meldungen, Grenzen in Anfragen, 18+-Club-Mitgliedschaften, Galerie-Daten sowie Tresor, Einwilligungen und Einschalt-Zustand von Ghost18, und schaltet NSFW aus. Dein Altersstatus bleibt (verwaltest du unter „Mein Bereich“). Meldungen anderer über deine Vorlagen bleiben als Beleg für die Moderation – ohne Bezug zu dir; von der Moderation gesperrte Inhalte bleiben nur als Prüfsumme gesperrt. Das Sicherheitsprotokoll behält die VRChat-ID zu Meldungen auf Minderjährige und zu erneut hochgeladenen gesperrten Inhalten bis zu 365 Tage (Voreinstellung der Protokoll-Frist). Nicht rückgängig zu machen; Server-Sicherungen werden nach 14 Tagen überschrieben.</p>
     <form method="post"><input type="hidden" name="action" value="delete">
-        <label class="a94-check"><input type="checkbox" name="sure" value="1" required> Ich möchte alle meine 18+-Daten auf GhostNode endgültig löschen.</label>
-        <div class="a94-row"><input type="text" name="confirm" required autocomplete="off" placeholder="LÖSCHEN" aria-label="Zum Bestätigen LÖSCHEN eintippen"><button class="btn btn-danger">Endgültig löschen</button></div></form>
+        <label class="a94-check"><input type="checkbox" name="sure" value="1" required<?php echo $dis; ?>> Ich möchte alle meine 18+-Daten auf GhostNode endgültig löschen.</label>
+        <div class="a94-row"><input type="text" name="confirm"<?php echo $dis; ?> required autocomplete="off" placeholder="LÖSCHEN" aria-label="Zum Bestätigen LÖSCHEN eintippen"><button class="btn btn-danger"<?php echo $dis; ?>>Endgültig löschen</button></div></form>
+    <?php echo $roHint; ?>
 </section>
 <?php echo dr_daten18_card($me); ?>
 <section class="a94-card sz-xl">

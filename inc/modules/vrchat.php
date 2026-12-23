@@ -727,6 +727,7 @@ function vrc_call(array &$acc, string $method, string $path, array $query = [], 
     if ($code === 401) {
         $expired = strpos($path, '/auth/user') === 0;
         if (!$expired) { try { $jar = $acc['cookie_jar']; $expired = vrc_http($jar, 'GET', '/auth/user')[0] === 401; } catch (Throwable $e) { $expired = false; } }
+        if ($expired && vo_active() && (int)$acc['user_id'] === (int)(current_user()['id'] ?? 0)) throw new VrcAuthError('Die VRChat-Sitzung ist abgelaufen. ' . VO_MSG);   // nur ansehen: nicht abmelden
         if ($expired) {
             vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$acc['user_id']]);
             msl_forget((int)$acc['user_id']);
@@ -1469,7 +1470,7 @@ function vrc_calendar_push(int $uid): ?array {
 
 function vrc_ics_token(int $uid, bool $new = false): string {
     $t = setting('vrc_ics_' . $uid, '');
-    if ($t === '' || $new) { $t = bin2hex(random_bytes(16)); set_setting('vrc_ics_' . $uid, $t); }
+    if (($t === '' || $new) && !vo_active()) { $t = bin2hex(random_bytes(16)); set_setting('vrc_ics_' . $uid, $t); }
     return $t;
 }
 
