@@ -50,6 +50,7 @@ function admin_nexus_post(string $act, array $in): string {
                 $cnt = nx_db()->prepare('SELECT COUNT(*) FROM nexus_accounts WHERE vrc_id IN (' . $in_ . ')'); $cnt->execute($ids); $have = (int)$cnt->fetchColumn(); $cnt->closeCursor();
                 if ($have === 0) throw new InvalidArgumentException('Für diese Person gibt es kein Nexus-Konto – nichts geändert. Für die Community bitte die Community-Sperre nutzen.');
                 nx_db()->prepare('UPDATE nexus_accounts SET banned = ?, nsfw_on = 0 WHERE vrc_id IN (' . $in_ . ')')->execute(array_merge([$act === 'nx_ban' ? 1 : 0], $ids));
+                if ($act === 'nx_ban') { require_once __DIR__ . '/../modules/bans.php'; ban_end_remote($id); }   // Partner-Verbindungen beenden + Stopp
                 if ($act === 'nx_ban') {   // Verbindung GhostID ↔ VRChat-ID vorher festhalten – die Geräte sind eine Quelle von nc_person_ids
                     $gq = nx_db()->prepare('SELECT DISTINCT gn_uid, vrc_id FROM nexus_devices WHERE gn_uid > 0 AND vrc_id IN (' . $in_ . ')'); $gq->execute($ids);
                     foreach ($gq->fetchAll(PDO::FETCH_ASSOC) as $g) { require_once __DIR__ . '/../modules/vrchat.php'; vrc_link_history_note((int)$g['gn_uid'], (string)$g['vrc_id']); }

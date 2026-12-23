@@ -167,6 +167,38 @@ function ban_short_reason(array $b): string {
     return mb_substr('GhostNode: ' . (BAN_CATEGORIES[$b['category']] ?? 'Bann') . ($b['kind'] === 'temp' ? ' (bis ' . date('d.m.Y H:i', (int)$b['end_at']) . ')' : ''), 0, 200);
 }
 
+// ---------------------------------------------------------------- Partner-Verbindungen (Fernsteuerung)
+
+/**
+ * Beim Bann: offene Partner-Links (toy_links, App) und Fernsteuer-Freigaben (g18_remote_grant, Webseite) der Person in beiden Rollen beenden und
+ * die empfangende Seite stoppen. $cid = 'gn_<Konto>' oder VRChat-ID; vor dem Löschen der Nexus-Geräte aufrufen (sie gehören zu den Kennungen).
+ * Wird beim Aufheben nicht wiederhergestellt. Darf den Bann nie aufhalten. → Zahl beendeter Verbindungen
+ */
+function ban_end_remote(string $cid): int {
+    $cid = strtolower(trim($cid)); $n = 0;
+    $ids = [$cid];
+    try { require_once __DIR__ . '/nexuscomm.php'; $ids = nc_person_ids($cid); }
+    catch (Throwable $e) { error_log('ban_end_remote (Kennungen): ' . $e->getMessage()); }
+    try {
+        require_once __DIR__ . '/nexuscomm.php';
+        require_once __DIR__ . '/nexusplus.php';
+        $db = nc_db(); $in = implode(',', array_fill(0, count($ids), '?'));
+        $st = $db->prepare("SELECT id, owner, partner FROM toy_links WHERE status IN ('active', 'paused') AND (LOWER(owner) IN ($in) OR LOWER(partner) IN ($in))");
+        $st->execute(array_merge($ids, $ids));
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $l) {
+            $by = in_array(strtolower((string)$l['owner']), $ids, true) ? (string)$l['owner'] : (string)$l['partner'];
+            $db->prepare("UPDATE toy_links SET status = 'ended', ended = ?, last_lv = 0 WHERE id = ?")->execute([time(), $l['id']]); $n++;
+            try { nxp_toy_deliver($by, (string)$l['owner'], 'stop', []); } catch (Throwable $e) { /* nicht erreichbar – beendet ist beendet */ }
+            nxp_toy_log((string)$l['id'], (string)$l['owner'], $by, 'end', 'durch eine Sperre beendet');
+        }
+    } catch (Throwable $e) { error_log('ban_end_remote (Partner-Links): ' . $e->getMessage()); }
+    foreach ($ids as $id) if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $id, $m)) {
+        try { require_once __DIR__ . '/ghost18remote.php'; $n += g18r_end_all((int)$m[1], 'Sperre'); }
+        catch (Throwable $e) { error_log('ban_end_remote (Freigaben): ' . $e->getMessage()); }
+    }
+    return $n;
+}
+
 // ---------------------------------------------------------------- Wirkung je Verknüpfung
 
 function ban_apply_link(array $b, array $l): string {
@@ -186,6 +218,7 @@ function ban_apply_link(array $b, array $l): string {
             try { require_once __DIR__ . '/mcpconn.php'; $n += mcc_revoke_user($uid); } catch (Throwable $e) { /* Claude-Konnektoren nie benutzt */ }
             try { require_once __DIR__ . '/voice.php'; vo_tokens_revoke_open($uid); } catch (Throwable $e) { /* Voice nie benutzt */ }
             try { require_once __DIR__ . '/voiceweb.php'; vw_tokens_revoke_open($uid); } catch (Throwable $e) { /* Sprachraum im Browser nie benutzt */ }   // laufende Sitzungen trennt die Brücke (voice/web/check)
+            ban_end_remote('gn_' . $uid);   // Partner-Verbindungen beenden + Stopp (vor dem Entfernen der Geräte)
             try { require_once __DIR__ . '/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* Nexus nie benutzt */ }   // über GhostID verbundene Nexus-Geräte
             try { require_once __DIR__ . '/watchpet.php'; wp_revoke_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhr-Tokens (Fluffogotchi)
             try { require_once __DIR__ . '/me.php'; if (function_exists('me_ap_sync')) me_ap_sync($uid); } catch (Throwable $e) { /* Fediverse aus */ }
@@ -207,6 +240,7 @@ function ban_apply_link(array $b, array $l): string {
                 $prev['existed'] = $was !== false;
                 if ($was === false) $nx->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, '', ?, 0, '', 0, 0, 0, 1)")->execute([$v, ban_now()]);
                 else $nx->prepare('UPDATE nexus_accounts SET banned = 1, nsfw_on = 0 WHERE vrc_id = ?')->execute([$v]);
+                ban_end_remote($v);
                 $nx->prepare('DELETE FROM nexus_devices WHERE vrc_id = ?')->execute([$v]);
                 $out = 'Nexus-Konto gesperrt, Geräte abgemeldet';
             } catch (Throwable $e) { $out = 'Nexus nicht verfügbar'; }

@@ -422,6 +422,36 @@ ban_lift($M, $gsb2, 'Test');
 $bp = (string)file_get_contents($root . '/bann.php');
 t(strpos($bp, 'ban_public(') !== false && strpos($bp, "['note']") === false && strpos($bp, 'same_origin_request()') !== false && strpos($bp, 'nw_rate_over') !== false, 'bann.php: nur öffentliche Angaben, CSRF + Bremse beim Einspruch');
 
+// ---------- Partner-Verbindungen: Bann beendet sie und stoppt ----------
+require_once __DIR__ . '/../../inc/modules/nexusplus.php';
+require_once __DIR__ . '/../../inc/modules/vrchat.php';
+$GLOBALS['__g18r_live_log'] = [];
+$rid = fn(string $c) => 'usr_' . str_repeat($c, 8) . '-9999-2222-3333-' . str_pad(dechex(crc32($c . $sfx . random_int(0, 99999))), 12, '0', STR_PAD_LEFT);
+$vBan = $rid('a'); $vPartner = $rid('b'); $vOnly = $rid('c'); $vThird = $rid('d');
+$pu = auth_create('pl' . $sfx, $PW, $rUser, 'Partnerlink');
+vrc_save_account($pu, ['id' => $vBan, 'displayName' => 'PL'], ['auth' => 'x']);
+$boxes = [];
+foreach ([$vBan, $vPartner, $vOnly] as $v) { $boxes[$v] = tb_file(tb_hash($v)); tb_with($boxes[$v], function (array &$d) { $d = ['msgs' => []]; }); }
+$stops = function (string $v) use (&$boxes): array { $raw = (string)@file_get_contents($boxes[$v]); $d = json_decode(substr($raw, strlen(TB_GUARD)), true) ?: [];
+    return array_values(array_filter(array_map(fn($m) => json_decode($m['m'], true), $d['msgs'] ?? []), fn($m) => ($m['c'] ?? '') === 'stop')); };
+$mkl = function (string $owner, string $partner, string $status = 'active') { $id = bin2hex(random_bytes(10));
+    nc_db()->prepare("INSERT INTO toy_links (id, owner, partner, cap, patterns, surprise, limits, safeword, status, accepted, created, expires) VALUES (?, ?, ?, 50, '[]', 0, '', 'rot', ?, 1, ?, ?)")->execute([$id, $owner, $partner, $status, time(), time() + 3600]); return $id; };
+$lst = function (string $id) { $st = nc_db()->prepare('SELECT status FROM toy_links WHERE id = ?'); $st->execute([$id]); $v = $st->fetchColumn(); $st->closeCursor(); return $v; };
+$l1 = $mkl($vBan, $vPartner); $l2 = $mkl($vPartner, $vBan, 'paused'); $l3 = $mkl($vThird, $vPartner); $l4 = $mkl($vOnly, $vThird);
+$mkg = function (int $o, int $p) { $id = bin2hex(random_bytes(10)); site_db()->prepare("INSERT INTO g18_remote_grant (id, owner, partner, basis, cap, status, created, expires, accepted, pub, kid, ended, ended_by) VALUES (?, ?, ?, 'paar', 50, 'aktiv', ?, 0, ?, '', '', 0, 0)")->execute([$id, $o, $p, time(), time()]); return $id; };
+$gst = function (string $id) use ($one) { return $one('SELECT status FROM g18_remote_grant WHERE id = ?', [$id]); };
+$g1 = $mkg($pu, $oth); $g2 = $mkg($oth, $pu); $g3 = $mkg($oth, $mod);
+$pb = ban_create($M, ['who' => '#' . $pu, 'reason' => 'Test Partnerlinks', 'category' => 'spam']);
+t($lst($l1) === 'ended' && $lst($l2) === 'ended' && $lst($l3) === 'active' && $lst($l4) === 'active', 'Bann: offene Partner-Links in beiden Rollen beendet, fremde unberührt');
+t(count($stops($vBan)) === 1 && count($stops($vPartner)) === 1, 'Bann: Stopp an beide empfangenden Seiten');
+t($gst($g1) === 'beendet' && $gst($g2) === 'beendet' && $gst($g3) === 'aktiv' && in_array('stop', array_column($GLOBALS['__g18r_live_log'], 1), true), 'Bann: Fernsteuer-Freigaben beendet und gestoppt');
+ban_lift($M, $pb, 'Test Ende');
+t($lst($l1) === 'ended' && $gst($g1) === 'beendet', 'Aufheben stellt Verbindungen nicht wieder her');
+nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, banned) VALUES (?, 'Nur', ?, 0)")->execute([$vOnly, time()]);
+ban_create($M, ['vrc' => $vOnly, 'reason' => 'Nur VRChat-ID', 'category' => 'spam']);
+t($lst($l4) === 'ended' && count($stops($vOnly)) === 1 && $lst($l3) === 'active', 'Bann nur auf eine VRChat-ID: deren Links beendet und gestoppt');
+foreach ($boxes as $b) @unlink($b);
+
 echo "\nbans_test ($engine): " . ($n - $fails) . "/$n ok\n";
 exec('rm -rf ' . escapeshellarg($tmp));
 exit($fails ? 1 : 0);

@@ -131,7 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = strtolower((string)($_POST['vrc_id'] ?? ''));
     try {
         if ($do === 'service') { set_setting('nexus_service_uid', (string)(int)($_POST['uid'] ?? 0)); $msg = 'Dienst-Konto gespeichert.'; }
-        elseif ($do === 'ban' && nx_uid_ok($id)) { nx_db()->prepare('UPDATE nexus_accounts SET banned = ?, nsfw_on = 0 WHERE vrc_id = ?')->execute([empty($_POST['off']) ? 1 : 0, $id]); if (empty($_POST['off'])) nx_db()->prepare('DELETE FROM nexus_devices WHERE vrc_id = ?')->execute([$id]); nw_log('web:' . user_label(), empty($_POST['off']) ? 'Admin: Konto gesperrt' : 'Admin: Konto entsperrt', $id); $msg = 'Gespeichert.'; }
+        elseif ($do === 'ban' && nx_uid_ok($id)) { nx_db()->prepare('UPDATE nexus_accounts SET banned = ?, nsfw_on = 0 WHERE vrc_id = ?')->execute([empty($_POST['off']) ? 1 : 0, $id]); if (empty($_POST['off'])) { require_once __DIR__ . '/inc/modules/bans.php'; ban_end_remote($id); nx_db()->prepare('DELETE FROM nexus_devices WHERE vrc_id = ?')->execute([$id]); } nw_log('web:' . user_label(), empty($_POST['off']) ? 'Admin: Konto gesperrt' : 'Admin: Konto entsperrt', $id); $msg = 'Gespeichert.'; }
         elseif ($do === 'recheck' && nx_uid_ok($id)) { $ok = nx_apply_age($id, nx_vrc_user($id)); $msg = $ok ? 'Verified 18+ (noch gültig)' : 'Keine gültige Freigabe (VRChat meldet keine Verifizierung oder sie wurde noch nicht auf dem Profil bestätigt).'; }
         elseif ($do === 'cron') { $msg = nx_cron(20) . ' Konten neu geprüft.'; }
         audit('Nexus-Konten', $do . ' ' . $id, 'info');
