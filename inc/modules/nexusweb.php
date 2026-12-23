@@ -66,7 +66,9 @@ function nxweb_action_raw(int $uid, string $act, array $in): array {
     switch ($act) {
         case 'nw_me': {
             $a = nx_public($who);
-            return ['account' => $a, 'mod' => $who['_mod'], 'nsfw' => $who['_nsfw'], 'reactions' => NC_REACTIONS, 'sanction' => nc_sanction($who['vrc_id']),
+            require_once __DIR__ . '/auszeit18.php';
+            $az = empty($who['_nsfw']) && az18_reopen_due(current_user()) ? ['az18' => true] : [];   // nur für Berechtigte: Hinweis statt „NSFW ist aus“
+            return $az + ['account' => $a, 'mod' => $who['_mod'], 'nsfw' => $who['_nsfw'], 'reactions' => NC_REACTIONS, 'sanction' => nc_sanction($who['vrc_id']),
                     'pulse' => np_cfg()['id'] !== '',
                     'subs' => array_map(fn($s) => ['key' => $s['key'], 'name' => $s['name'], 'adult' => $s['adult']], np_subs(!empty($who['_nsfw'])))];   // 9.6: Liste aus der Zentrale (18+ nur freigeschaltet)
         }

@@ -45,7 +45,8 @@ $PW = 'Test-Passwort-123!'; $TOTP = 'JBSWY3DPEHPK3PXP';   // nur Testwerte
 $owner = roles_owner_id();
 if ($owner <= 0) { auth_create('azown' . $tag, $PW, 1, 'Besitzerin'); $owner = roles_owner_id(); }
 $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['AZT' . $tag]); $R = (int)$db->lastInsertId();
-$db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$R, 'vrcx.access']);   // Community (nexus.php) im HTTP-Teil
+$db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$R, 'vrcx.access']);
+$db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$R, 'community.use']);   // Community (nexus.php) im HTTP-Teil
 foreach ([G18_PERM, 'nsfw.browse'] as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$R, $p]);
 $mkv = function (int $uid) use ($tag) {
     $va = 'usr_' . substr(md5($uid . $tag), 0, 8) . '-1111-2222-3333-444444444444';
@@ -286,7 +287,7 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); $_SESSION["auth"]["factors"] = ["password"]; echo "ok"; exit; }'
     . ' if (strpos($u, "/__age/") === 0) { require "inc/core/pages.php"; auth_session(); $_SESSION["az18"]["t"] = time() - (int)substr($u, 7) * 60; $_SESSION["az18"]["p"] = 0; echo "ok"; exit; }'
-    . ' $f = ltrim($u, "/"); if (!in_array($f, ["regeln18.php", "auszeit18.php", "g18api.php", "index.php", "me.php", "daten18.php", "nexus.php"], true)) { http_response_code(404); exit; }'
+    . ' $f = ltrim($u, "/"); if (!in_array($f, ["regeln18.php", "auszeit18.php", "g18api.php", "index.php", "me.php", "daten18.php", "nexus.php", "community.php"], true)) { http_response_code(404); exit; }'
     . ' $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '2'] + getenv());
@@ -322,7 +323,22 @@ try {
     t($r['code'] === 200 && preg_match('/^Cache-Control: private, no-store\r?$/mi', $r['head']) === 1, 'HTTP: 18+-Bild wird nie zwischengespeichert');
     $r = $req('/nexus.php?cmedia=' . $media['sfw'], $jar);
     t($r['code'] === 200 && preg_match('/^Cache-Control: private, max-age=86400\r?$/mi', $r['head']) === 1, 'HTTP: jugendfreies Bild wie bisher zwischenspeicherbar');
+    $r = $req('/community.php', $jar, null, $NAVH);
+    t($r['code'] === 200 && !str_contains($r['body'], 'auszeit18.php'), 'HTTP: GhostCommunity offen: kein Hinweis (' . $r['code'] . ')');
     $req('/__age/31', $jar);
+    $r = $req('/community.php', $jar, null, $NAVH);
+    t($r['code'] === 200 && str_contains($r['body'], 'href="auszeit18.php"') && str_contains($r['body'], 'Nach Inaktivität gesperrt'), 'HTTP: GhostCommunity in der Auszeit: Hinweis mit Link für Berechtigte');
+    $r = $req('/nexus.php', $jar, ['act' => 'nw_me'], $FETCHH);
+    t(($r['json']['az18'] ?? false) === true, 'HTTP: Nexus Web meldet die Auszeit für Berechtigte');
+    $r = $req('/nexus.php', $jar, ['act' => 'nxp_toy_status'], $FETCHH);
+    t(str_contains((string)($r['json']['error'] ?? ''), 'auszeit18.php'), 'HTTP: Meldung nennt das Wieder-Öffnen statt „nicht freigegeben“ (' . substr($r['body'], 0, 120) . ')');
+    nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$vW]);   // ohne NSFW-Schalter: nichts Neues
+    $r = $req('/community.php', $jar, null, $NAVH);
+    $r2 = $req('/nexus.php', $jar, ['act' => 'nw_me'], $FETCHH);
+    $r3 = $req('/nexus.php', $jar, ['act' => 'nxp_toy_status'], $FETCHH);
+    t($r['code'] === 200 && !str_contains($r['body'], 'auszeit18.php') && !isset($r2['json']['az18']) && ($r3['json']['error'] ?? '') === 'NSFW ist für dieses Konto nicht freigegeben (Verified 18+ und NSFW-Schalter nötig).',
+      'HTTP: ohne Berechtigung in der Auszeit kein Hinweis, Meldung wie bisher');
+    nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id = ?')->execute([$vW]);
     $r = $req('/regeln18.php', $jar, null, $NAVH);
     t($r['code'] === 303 && preg_match('/^Location: index\.php\r?$/mi', $r['head']) === 1 && trim($r['body']) === '', 'HTTP: nach 31 min → 303 Startseite, kein HTML');
     $r = $req('/regeln18.php', $jar, null, $NAVH);

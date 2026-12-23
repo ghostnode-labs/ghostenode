@@ -398,6 +398,17 @@ function az18_settings_card(array $u): string {
         . '<label class="a94-check"><input type="checkbox" name="az18_ok" value="1"' . $dis . '> <span>Nur beim Ausschalten nötig: ' . e(AZ18_WARN) . '</span></label>'
         . '<div class="a94-row"><button class="btn"' . $dis . '>Speichern</button></div></form></section>';
 }
+/**
+ * Gerade gesperrt, und nach dem Wieder-Öffnen wäre 18+ für dieses Konto offen? Nur dann gibt es an anderen Stellen (GhostCommunity, Nexus Web)
+ * den Hinweis mit Link – für alle anderen steht dort nichts Neues. Öffnet selbst nichts. Fehler → nein.
+ */
+function az18_reopen_due(?array $u): bool {
+    try {
+        if (!$u || empty($u['id']) || !az18_blocked((int)$u['id'])) return false;
+        require_once __DIR__ . '/age18acc.php';
+        return !nx_panic_on() && v18_allowed($u, true);   // alle übrigen Bedingungen des Tors (Verified 18+, NSFW an, Privat, Stufe 1, Vorschau)
+    } catch (Throwable $e) { return false; }
+}
 /** Hinweis für „Mein Bereich“, solange gesperrt (sonst '') – neutral, nur ein Link */
 function az18_me_hint(?array $u): string {
     if (!$u || empty($u['id']) || !az18_blocked((int)$u['id'])) return '';
