@@ -72,7 +72,7 @@ Besitzerin, 2026-12-18 (#86): „nur Dienste, keine Server-Sachen“ – Dienste
 | `ghostnode update server` | **nur Systempakete**: `apt update` + `apt upgrade` (unbeaufsichtigt, vorhandene Konfigurationen bleiben), Hinweis, wenn `/var/run/reboot-required` einen Neustart verlangt – keine Dienste, kein Git |
 
 **Dienste:** `webseite`, `bot`, `lavalink` (Musik; gehört zu `bot` – beide rufen dasselbe auf), `nexus-live`, `hyperate`, `mumble`, `pma`, `mastodon`, `pixelfed`, `darkroom`, `matrix`, `nextcloud`, `cryptpad`, `mailcow`, `pelican`, `wings`, `nitter`, `socialapi`, `mcp`, `instagram`, `fdroid`, `sylvan`, `dns`, `zweitdomain`, `webmail`, `postfach`, `freigabe`, `upload`, `videocheck`, `gamehub`, `push`.
-Groß/Klein ist egal, Ghost-Namen gehen auch: GhostSocials = `mastodon`, GhostPictures = `pixelfed`, GhostStrip = `darkroom`, GhostChat = `matrix`, GhostCloud = `nextcloud`, GhostPad = `cryptpad`, GhostMail = `mailcow`, GhostServers = `pelican`, GhostVoice = `mumble`, GhostX = `nitter`, GhostBot = `bot`, GhostDrop = `upload`, GhostGames = `gamehub`, GhostPush = `push`; dazu kurze Namen (`social`, `chat`, `cloud`, `docs`, `mail`, `panel`, `voice`, `live`, `hr` …). Tab-Vervollständigung kennt alle. Ein unbekannter Name bricht mit der Liste ab; ein **nicht eingerichteter** (oder abgeschalteter) Dienst gibt nur einen Hinweis aus und tut nichts (Rückgabe 0).
+Groß/Klein ist egal, Ghost-Namen gehen auch: GhostSocials = `mastodon`, GhostPictures = `pixelfed`, GhostStrip = `darkroom`, GhostChat = `matrix`, GhostCloud = `nextcloud`, GhostPad = `cryptpad`, GhostMail = `mailcow`, GhostServers = `pelican`, GhostVoice = `mumble`, GhostX = `nitter`, GhostBot = `bot`, GhostDrop = `upload`, GhostGames = `gamehub`, GhostPush = `push`, GhostCode = `code`; dazu kurze Namen (`social`, `chat`, `cloud`, `docs`, `mail`, `panel`, `voice`, `live`, `hr` …). Tab-Vervollständigung kennt alle. Ein unbekannter Name bricht mit der Liste ab; ein **nicht eingerichteter** (oder abgeschalteter) Dienst gibt nur einen Hinweis aus und tut nichts (Rückgabe 0).
 
 **Grenzen:** Bei `update dienste` und `update <dienst>` überspringt das Script jeden `apt-get update/upgrade/autoremove` (mit Hinweis); `apt-get install` läuft nur für Pakete, die noch **fehlen** (ein Dienst braucht sie), nie für bereits installierte. Der Installer selbst (dieses Script mit den festen Versionen) wird auch bei einem einzelnen Dienst aktuell gehalten, sonst gäbe es alte Versionsstände. Nur das nackte `ghostnode update` ändert bei `pixelfed`, `matrix` und `darkroom` wie bisher nur Einstellungen und Dienste (Pflege); `update <dienst>` und `update dienste` wechseln auch dort den Stand. Auf einem reinen Wings-Knoten gelten `update`, `update wings`, `update dienste` und `update server`. Sicherheit: die Namen sind eine feste Erlaubt-Liste (keine freie Eingabe, nie an eine Shell).
 
@@ -565,6 +565,21 @@ ghostnode push remove [--ja]    # Dienst, nginx, Zertifikat, Zugang, Daten und G
 - **Entzug:** Sperre, Kontolöschung, „alle Sitzungen beenden“ und Entfernen im Bereich wirken sofort (offene Verbindungen enden); Bei Rechteentzug wird sofort nichts mehr gesendet, der Zugang spätestens nach einer Minute gelöscht.
 - **Dateien:** `/etc/ghostnode/ntfy.env` (0640 `root:ghostnode`: Verwaltungs- und Sende-Token), `/etc/gn-ntfy/server.yml`, `/var/lib/ghostnode-ntfy/` (Benutzer, Nachrichten 12 h). Backup: Benutzer-Datenbank und `server.yml`, keine Nachrichten. Wiederherstellen: `ghostnode push install`; Geräte dann neu hinzufügen – oder vorher `push-benutzer.db` aus dem Backup nach `/var/lib/ghostnode-ntfy/user.db` legen (Besitzer `gn-ntfy`, 0600), danach `ghostnode push update`.
 - **iPhone:** die ntfy-App bräuchte den Dienst ntfy.sh (Apple) – nicht eingerichtet.
+
+
+## GhostCode (🗃️ `ghostnode code`, eigener Git-Dienst)
+
+Eigener Git-Dienst auf [Forgejo](https://forgejo.org) 15 LTS (unveränderte offizielle Binärdatei, feste Version mit SHA-256 **und** GPG-Signatur), nur auf `127.0.0.1:18150`, davor nginx `code.<domain>` mit eigenem Zertifikat. Er ist zunächst nur ein **Spiegel**: die Quelle bleibt GitHub.
+
+- **Voraussetzungen:** DNS `code.<domain>` (A/AAAA) auf diesen Server, mindestens **15 GB frei**, `ghostnode backup` vorher.
+- **Einrichten (im Terminal!):** `ghostnode code install` (andere Adresse: `--domain=git.example.org`). Der Notfall-Admin `gn-notfall` bekommt ein Einmal-Passwort, das **nur in diesem Terminal** erscheint. Anmelden unter `https://code.<domain>/user/login`, Zwei-Faktor einrichten, eigenes Passwort setzen. Erst danach geht die Verwaltung.
+- **Spiegeln:** `ghostnode code mirror add` (alle) oder `… mirror add NAME`; `mirror sync|status [NAME]`, `mirror remove NAME`. Nur die öffentlichen Repos vrc_nexus, ghostenode, node_discord, D2_Nexus, ghostsozials, mastodon, pixelfed; Abgleich alle 8 h. Gespiegelt werden Zweige, Tags und Commits – keine Releases, keine Issues.
+- **Befehle:** `ghostnode code status|check|update|logs [--zeilen=N]|admin [neu]|remove [--daten-loeschen]`. Passwort oder Zwei-Faktor verloren: `ghostnode code admin neu` (weiteres Admin-Konto, altes im Browser löschen). `remove` lässt Daten und Schlüssel liegen.
+- **Gesperrt (Stand E1):** Registrierung, SSH (kommt mit E2), Actions, Git-Hooks, Webhooks, Pakete, Push-Spiegel; Migrationen nur von github.com. Gäste sehen öffentliche Repos und klonen per HTTPS; Archive, Blame, Vergleiche, Verlauf, Suche und API gibt es nur angemeldet (Lastschutz gegen Crawler, keine Zugriffskontrolle).
+- **Dateien:** `/etc/gn-code/app.ini` (0640 `root:gn-code`, enthält die Schlüssel – ohne sie ist die Datenbank nicht lesbar), `/etc/ghostnode/code.env` (0600: Adresse, Verwaltungs-Token), `/var/lib/ghostnode-code/work/` (Datenbank, Repos), `/opt/ghostnode/code/`.
+- **Update:** `ghostnode update` bzw. `ghostnode update code` (nur wenn eingerichtet). Beim Versionswechsel wird der Datenstand kopiert; startet die neue Version nicht, gehen Programm und Daten gemeinsam zurück (Forgejo kann seine Datenbank nicht zurückstufen).
+- **Backup:** `ghostnode-backup` sichert `code.db` (Datenbank), `code-daten.tar.gz` (Repos, ohne Protokolle) und `code-app.ini`. Das Archiv enthält Geheimnisse – age-Verschlüsselung eingerichtet lassen (`server/SECURITY.md`).
+- **Wiederherstellen:** `ghostnode code install` (legt Benutzer und Ordner an), dann `systemctl stop ghostnode-code`; aus dem Backup: `code-daten.tar.gz` nach `/var/lib/ghostnode-code/work/` entpacken, `code.db` als `work/data/forgejo.db` ablegen (vorhandene `forgejo.db-wal`/`-shm` löschen), `code-app.ini` als `/etc/gn-code/app.ini`; `chown -R gn-code:gn-code /var/lib/ghostnode-code`, `chown root:gn-code /etc/gn-code/app.ini && chmod 640 /etc/gn-code/app.ini`; `ghostnode code update`.
 
 ## Feinabstimmung (PHP-FPM und MariaDB)
 
@@ -2213,7 +2228,7 @@ Obergrenze in der Karte, Vorgabe 2 GB). Stand: `ghostnode medien-box status`. Da
 
 ## Versionen aktualisieren (🔄)
 
-Mastodon, Mailcow, Pelican (Panel + Wings), Composer, phpMyAdmin, Roundcube, rclone und ntfy (GhostPush) sind im Script **fest eingetragen** (Version + Prüfdaten). Neue Versionen gibt es ohne Handarbeit im Script:
+Mastodon, Mailcow, Pelican (Panel + Wings), Composer, phpMyAdmin, Roundcube, rclone, ntfy (GhostPush) und Forgejo (GhostCode, nur die LTS-Linie 15.0.x) sind im Script **fest eingetragen** (Version + Prüfdaten). Neue Versionen gibt es ohne Handarbeit im Script:
 
 ```bash
 ghostnode versionen                    # installiert · festgelegt · neueste stabile Version · Sicherheitshinweis je Werkzeug

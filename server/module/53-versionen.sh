@@ -20,7 +20,7 @@ VER_BACKUP_BIN=/usr/local/sbin/ghostnode-backup
 VER_MAX_AGE=21600                         # „ghostnode check“: Zwischenspeicher höchstens 6 h alt
 VER_OWNER_UID=0
 VER_SELF=$(readlink -f "$0")
-VER_TOOLS=(mastodon mailcow pelican-panel pelican-wings composer phpmyadmin roundcube rclone ntfy)
+VER_TOOLS=(mastodon mailcow pelican-panel pelican-wings composer phpmyadmin roundcube rclone ntfy forgejo)
 RCLONE_GPG_FPR=FBF737ECE9F8AB18604BD2AC93935E02FF3B54FA   # Nick Craig-Wood (rclone-Release-Schlüssel, signiert SHA256SUMS)
 RCLONE_KEY_URL=https://keys.openpgp.org/vks/v1/by-fingerprint/$RCLONE_GPG_FPR   # es zählt allein der Fingerabdruck
 VER_SEC_RE='GHSA-[0-9a-z]{4}-|CVE-[0-9]{4}-[0-9]+|[Ss]ecurity|[Ss]icherheit'
@@ -29,7 +29,7 @@ ver_say_err() { echo "  ${c_warn:-}⚠${c_0:-} $*" >&2; }
 ver_name() {
     case "$1" in
         mastodon) echo "Mastodon" ;; mailcow) echo "Mailcow" ;; pelican-panel) echo "Pelican-Panel" ;; pelican-wings) echo "Pelican-Wings" ;;
-        composer) echo "Composer (Panel)" ;; phpmyadmin) echo "phpMyAdmin" ;; roundcube) echo "Roundcube (Webmail)" ;; rclone) echo "rclone (Cloud-Kopie)" ;; ntfy) echo "ntfy (GhostPush)" ;;
+        composer) echo "Composer (Panel)" ;; phpmyadmin) echo "phpMyAdmin" ;; roundcube) echo "Roundcube (Webmail)" ;; rclone) echo "rclone (Cloud-Kopie)" ;; ntfy) echo "ntfy (GhostPush)" ;; forgejo) echo "Forgejo (GhostCode)" ;;
         *) return 1 ;;
     esac
 }
@@ -44,6 +44,7 @@ ver_vars() {   # Variablen einer Festlegung – die erste ist immer die Version
         roundcube) echo RC_VERSION RC_SHA256 ;;
         rclone) echo RCLONE_VERSION RCLONE_SHA256_AMD64 RCLONE_SHA256_ARM64 ;;
         ntfy) echo PUSH_VERSION PUSH_SHA256_AMD64 PUSH_SHA256_ARM64 ;;
+        forgejo) echo GHC_VERSION GHC_SHA256_AMD64 GHC_SHA256_ARM64 ;;
         *) return 1 ;;
     esac
 }
@@ -52,10 +53,10 @@ ver_val_re() {   # erlaubte Form je Variable (alles andere wird abgelehnt)
         MSTDN_VERSION|RCLONE_VERSION) echo '^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$' ;;
         PEL_PANEL_VERSION|PEL_WINGS_VERSION) echo '^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}(-(rc|beta|alpha)\.?[0-9]{1,3})?$' ;;
         MCOW_VERSION) echo '^20[0-9]{2}-[0-9]{2}[a-z]?$' ;;
-        PEL_COMPOSER_VERSION|PMA_VERSION|RC_VERSION|PUSH_VERSION) echo '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$' ;;
+        PEL_COMPOSER_VERSION|PMA_VERSION|RC_VERSION|PUSH_VERSION|GHC_VERSION) echo '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$' ;;
         MCOW_COMMIT) echo '^[0-9a-f]{40}$' ;;
         MSTDN_DIGEST|MSTDN_STREAMING_DIGEST) echo '^sha256:[0-9a-f]{64}$' ;;
-        PEL_PANEL_SHA256|PEL_WINGS_SHA256_AMD64|PEL_WINGS_SHA256_ARM64|PEL_COMPOSER_SHA256|PMA_SHA256|RC_SHA256|RCLONE_SHA256_AMD64|RCLONE_SHA256_ARM64|PUSH_SHA256_AMD64|PUSH_SHA256_ARM64) echo '^[0-9a-f]{64}$' ;;
+        PEL_PANEL_SHA256|PEL_WINGS_SHA256_AMD64|PEL_WINGS_SHA256_ARM64|PEL_COMPOSER_SHA256|PMA_SHA256|RC_SHA256|RCLONE_SHA256_AMD64|RCLONE_SHA256_ARM64|PUSH_SHA256_AMD64|PUSH_SHA256_ARM64|GHC_SHA256_AMD64|GHC_SHA256_ARM64) echo '^[0-9a-f]{64}$' ;;
         *) return 1 ;;
     esac
 }
@@ -87,14 +88,15 @@ ver_is_major() {   # TOOL ALT NEU → 0 = neue Hauptversion (Mailcow zählt nach
 ver_repo() {
     case "$1" in
         mastodon) echo mastodon/mastodon ;; mailcow) echo mailcow/mailcow-dockerized ;; pelican-panel) echo pelican-dev/panel ;;
-        pelican-wings) echo pelican-dev/wings ;; composer) echo composer/composer ;; roundcube) echo roundcube/roundcubemail ;; rclone) echo rclone/rclone ;; ntfy) echo binwiederhier/ntfy ;;
+        pelican-wings) echo pelican-dev/wings ;; composer) echo composer/composer ;; roundcube) echo roundcube/roundcubemail ;; rclone) echo rclone/rclone ;; ntfy) echo binwiederhier/ntfy ;; forgejo) echo forgejo/forgejo ;;
         *) return 1 ;;
     esac
 }
-ver_tag() { [ "$1" = ntfy ] && printf 'v'; printf '%s' "$2"; }   # Name der Veröffentlichung: ntfy schreibt „v“ davor, die Festlegung nicht
+ver_tag() { case "$1" in ntfy|forgejo) printf 'v' ;; esac; printf '%s' "$2"; }   # Name der Veröffentlichung: ntfy/Forgejo schreiben „v“ davor, die Festlegung nicht
 ver_notes() {   # Link zu den Release-Hinweisen
     case "$1" in
         phpmyadmin) echo "https://www.phpmyadmin.net/files/$2/" ;;
+        forgejo) echo "https://code.forgejo.org/forgejo/forgejo/src/branch/forgejo/release-notes-published/$2.md" ;;
         *) echo "https://github.com/$(ver_repo "$1")/releases/tag/$(ver_tag "$1" "$2")" ;;
     esac
 }
@@ -112,6 +114,7 @@ ver_installed() {   # installierte Version (leer = auf diesem Server nicht einge
         phpmyadmin) v=$(ver_kv "$PMA_ENV" PMA_INSTALLED) ;;
         roundcube) [ "$(ver_kv "$MP_CONF" RCW_ON)" = 1 ] && v=$(ver_kv "$MP_CONF" RCW_INSTALLED) ;;
         ntfy) declare -F push_installed >/dev/null && push_installed && v=$(readlink "$PUSH_DIR/ntfy") && v=${v#ntfy-} && v=${v%/ntfy} ;;
+        forgejo) declare -F ghc_installed >/dev/null && ghc_installed && v=$(ghc_current) ;;
         rclone) [ -x "$CLOUD_BIN" ] && v=$("$CLOUD_BIN" version 2>/dev/null | head -n 1 | awk '$1=="rclone" {print $2}') ;;
     esac
     [[ "$v" =~ ^[A-Za-z0-9._-]{0,40}$ ]] || v=anders
@@ -174,6 +177,8 @@ ver_candidates() {   # TOOL → Versionen, wie die offizielle Quelle sie nennt (
     case "$1" in
         phpmyadmin) out=$(ver_get "https://www.phpmyadmin.net/home_page/version.json" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["version"])' 2>/dev/null) || return 1 ;;
         composer) out=$(ver_get "https://getcomposer.org/versions" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["stable"][0]["version"])' 2>/dev/null) || return 1 ;;
+        forgejo)   # nur die festgelegte LTS-Linie (Hauptversion bleibt), Quelle code.forgejo.org
+            out=$(ver_git ls-remote --tags --refs https://code.forgejo.org/forgejo/forgejo 2>/dev/null | awk '{sub("^refs/tags/v", "", $2); print $2}' | grep -E "^${GHC_VERSION%%.*}\.[0-9]+\.[0-9]+$") || return 1 ;;
         *) out=$(ver_git ls-remote --tags --refs "https://github.com/$(ver_repo "$1")" 2>/dev/null | awk '{sub("^refs/tags/", "", $2); print $2}') || return 1 ;;
     esac
     [ -n "$out" ] || return 1
@@ -201,7 +206,11 @@ ver_security() {   # TOOL ALT NEU KANDIDATEN → ja | nein | unbekannt (Release-
     [ ${#list[@]} -gt 0 ] || list=("$3")
     mapfile -t list < <(printf '%s\n' "${list[@]}" | sort -r -V -u | head -n 6)
     for c in "${list[@]}"; do
-        body=$(ver_get "https://api.github.com/repos/$repo/releases/tags/$(ver_tag "$1" "$c")" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("body") or "")' 2>/dev/null) || { unk=1; continue; }
+        if [ "$1" = forgejo ]; then   # Release-Text liegt bei Forgejo als Datei im Repo (die Veröffentlichung selbst ist leer)
+            body=$(ver_get "https://code.forgejo.org/forgejo/forgejo/raw/branch/forgejo/release-notes-published/$c.md") && [ -n "$body" ] || { unk=1; continue; }
+        else
+            body=$(ver_get "https://api.github.com/repos/$repo/releases/tags/$(ver_tag "$1" "$c")" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("body") or "")' 2>/dev/null) || { unk=1; continue; }
+        fi
         if grep -qE "$VER_SEC_RE" <<<"$body"; then echo ja; return 0; fi
     done
     [ "$unk" = 1 ] && echo unbekannt || echo nein
@@ -377,6 +386,15 @@ ver_resolve() {   # TOOL VERSION → VER_NEW[…] (bestätigt) oder 1 (nichts ü
             ver_dl "https://github.com/binwiederhier/ntfy/releases/download/v$v/checksums.txt" "$w/sum" 60 && ver_dl "https://github.com/binwiederhier/ntfy/releases/download/v$v/ntfy_${v}_linux_$a.tar.gz" "$w/n" || rc=1
             for k in AMD64 ARM64; do VER_NEW[PUSH_SHA256_$k]=$(awk -v n="ntfy_${v}_linux_${k,,}.tar.gz" '$2==n {print $1}' "$w/sum" 2>/dev/null | head -n 1); done
             [ "$rc" = 0 ] && [ "$(sha256sum "$w/n" | awk '{print $1}')" = "${VER_NEW[PUSH_SHA256_${a^^}]}" ] || rc=1 ;;
+        forgejo)   # beide Dateien selbst geladen, Signatur mit festem Fingerabdruck, SHA-256 selbst gerechnet
+            ver_dl "$GHC_KEY_URL" "$w/k" 60 || ver_dl "$GHC_KEY_URL2" "$w/k" 60 || rc=1
+            for a in amd64 arm64; do
+                s="forgejo-$v-linux-$a"
+                [ "$rc" = 0 ] && ver_dl "$GHC_BASE_URL/v$v/$s" "$w/$s" 900 && ver_dl "$GHC_BASE_URL/v$v/$s.asc" "$w/$s.asc" 60 \
+                    && ver_gpg "$w" "$w/k" "$GHC_GPG_FPR" --verify "$w/$s.asc" "$w/$s" || { rc=1; break; }
+                VER_NEW[GHC_SHA256_${a^^}]=$(sha256sum "$w/$s" | awk '{print $1}')
+                rm -f "$w/$s"
+            done ;;
         *) rc=1 ;;
     esac
     rm -rf "$w"
@@ -397,6 +415,7 @@ ver_tool_update() {   # → 0 ok, sonst Fehler; VER_PINS_ONLY=1, wenn das Werkze
         phpmyadmin) ver_sub pma update ;;
         roundcube) ver_sub mail webmail update ;;
         ntfy) ver_sub push update ;;
+        forgejo) ver_sub code update ;;
         rclone) cloud_rclone_install ;;   # liefert Rückgabewerte statt „die“
         *) return 1 ;;
     esac
