@@ -29,6 +29,7 @@ eval "$(sed -n '/^RC_VERSION=/,/^RC_KEY_URL2=/p' "$RSRC")"
 eval "$(grep -E '^PUSH_(VERSION|SHA256_AMD64|SHA256_ARM64)=' "$RSRC")"; PUSH_DIR=$T/ntfy; push_installed() { [ -L "$PUSH_DIR/ntfy" ]; }; push_arch() { echo amd64; }
 eval "$(grep -E '^GHC_(VERSION|SHA256_AMD64|SHA256_ARM64|GPG_FPR)=' "$RSRC" | sed 's/[[:space:]]*#.*$//')"; GHC_BASE_URL=https://code.forgejo.org/forgejo/forgejo/releases/download
 GHC_KEY_URL=https://keys.invalid/a; GHC_KEY_URL2=https://keys.invalid/b; ghc_installed() { [ -f "$T/ghc" ]; }; ghc_current() { cat "$T/ghc"; }
+eval "$(grep -E '^GTR_VERSION=' "$RSRC")"; GTR_DIR=$T/gtr; gtr_installed() { [ -L "$GTR_DIR/venv" ]; }
 eval "$(root_block versionen)"
 declare -F ver_overrides_load ver_overrides_write ver_scan ver_check ver_resolve ver_update_cmd ver_update_one cmd_versionen ver_events ver_table >/dev/null; t $(( $? == 0 )) "gn-versionen-Block gefunden"
 VER_STATE=$T/state; VER_TMP=$T/tmp; VER_BACKUP_BIN=$T/backup-bin; printf '#!/bin/sh\nexit 0\n' > "$VER_BACKUP_BIN"; chmod +x "$VER_BACKUP_BIN"
@@ -290,6 +291,13 @@ FA=$(sha256sum "$T/fj-amd64" | awk '{print $1}'); FR=$(sha256sum "$T/fj-arm64" |
 eval "$(declare -f ver_sub | sed '1s/ver_sub/ver_sub_alt/')"; ver_sub() { ver_sub_alt "$@" || return 1; [ "$1" = code ] && echo 15.0.15 > "$T/ghc"; return 0; }
 reset_run; run_upd forgejo 1 >/dev/null; has "$VER_FILE" "GHC_VERSION='15.0.15'" && has "$VER_FILE" "GHC_SHA256_AMD64='$FA'" && has "$VER_FILE" "GHC_SHA256_ARM64='$FR'" && has "$LOG" "ver_sub code update" && has "$OUT" "Sicherheitsupdate"; t $(( $? == 0 )) "Forgejo: neue Version mit eigenen Prüfsummen, Update über „code update“, Sicherheitshinweis"
 eval "$(declare -f ver_sub_alt | sed '1s/ver_sub_alt/ver_sub/')"; rm -f "$VER_FILE" "$T/ghc"; GHC_VERSION=$GHC_VERSION_SCRIPT
+# LibreTranslate (GhostTranslate): nur Anzeige – eine neue Version braucht neue Sperrlisten
+tags LibreTranslate v1.11.0 v1.12.0
+fx "https://api.github.com/repos/LibreTranslate/LibreTranslate/releases/tags/v1.12.0" '{"body":"fixes"}'
+is "$(ver_installed libretranslate)" "" "LibreTranslate: ohne GhostTranslate nicht eingerichtet"
+mkdir -p "$GTR_DIR"; ln -sfn "venv-$GTR_VERSION-0123abcd" "$GTR_DIR/venv"; is "$(ver_installed libretranslate)" "$GTR_VERSION" "LibreTranslate: installierte Version"
+reset_run; run_upd libretranslate 1 >/dev/null; [ ! -e "$VER_FILE" ] && has "$OUT" "neue Sperrlisten" && ! grep -q "ver_sub" "$LOG"; t $(( $? == 0 )) "LibreTranslate: neue Version wird nur gemeldet, nichts geändert"
+rm -rf "$GTR_DIR"
 # Roundcube: Signatur mit festem Fingerabdruck
 tags roundcubemail 1.7.7 1.7.8 1.8-beta
 fx "https://api.github.com/repos/roundcube/roundcubemail/releases/tags/1.7.8" '{"body":"This is a security update"}'

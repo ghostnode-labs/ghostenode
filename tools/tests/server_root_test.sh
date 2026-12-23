@@ -638,6 +638,8 @@ teil push_root_test bash "$HERE/push_root_test.sh"
 teil links_root_test bash "$HERE/links_root_test.sh"
 echo; echo "--- 🗃️ GhostCode (Forgejo nur 127.0.0.1, Prüfsumme + Signatur, Rückweg beim Versionswechsel, Spiegel, Lastschutz)"
 teil code_root_test bash "$HERE/code_root_test.sh"
+echo; echo "--- 🌍 GhostTranslate (LibreTranslate nur 127.0.0.1, Pakete/Modelle mit SHA-256, Schlüssel, keine Texte im Protokoll)"
+teil translate_root_test bash "$HERE/translate_root_test.sh"
 
 # Konto-Schutz: Server-Rettung „ghostnode login wiederherstellen“ (Hilfe, Vervollständigung, Befehl im Werkzeug; Ablauf: tools/tests/kontoschutz_test.php)
 grep -qF 'wiederherstellen BENUTZER' "$RSRC" && grep -qF "case 'wiederherstellen'" "$HERE/../login.php"; t $(( $? == 0 )) "ghostnode login wiederherstellen fehlt in Hilfe oder tools/login.php"
