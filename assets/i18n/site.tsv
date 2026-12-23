@@ -2581,3 +2581,62 @@ alle Ordner	all folders	tous les dossiers	すべてのフォルダー
 selbst Ausgeblendetes wieder zeigen	show what I hid again	réafficher ce que j'ai masqué	非表示にしたものを再表示
 Datei- und Ordnernamen (-wort schließt aus)	File and folder names (-word excludes)	Noms de fichiers et dossiers (-mot exclut)	ファイル名とフォルダー名（-語で除外）
 Keine Vorschau möglich	No preview possible	Aperçu impossible	プレビューできません
+// GhostTranslate (uebersetzer.php)
+Übersetzt wird nur, was du abschickst. GhostNode speichert keinen Verlauf.	Only what you submit is translated. GhostNode keeps no history.	Seul ce que vous envoyez est traduit. GhostNode ne conserve aucun historique.	送信した内容だけが翻訳されます。GhostNode は履歴を保存しません。
+GhostTranslate ist für Mitglieder.	GhostTranslate is for members.	GhostTranslate est réservé aux membres.	GhostTranslate はメンバー向けです。
+Kein Zugang	No access	Aucun accès	アクセスできません
+Deinem Konto fehlt das Recht „GhostTranslate“. Frag das Team, wenn du es brauchst.	Your account lacks the “GhostTranslate” permission. Ask the team if you need it.	Votre compte n’a pas le droit « GhostTranslate ». Demandez à l’équipe si vous en avez besoin.	アカウントに「GhostTranslate」の権限がありません。必要な場合はチームに依頼してください。
+In „Ansicht als Rolle“ wird nichts übersetzt.	Nothing is translated in “view as role”.	Rien n’est traduit en « vue en tant que rôle ».	「ロールとして表示」中は翻訳されません。
+GhostTranslate ist gerade ausgeschaltet.	GhostTranslate is currently switched off.	GhostTranslate est actuellement désactivé.	GhostTranslate は現在オフです。
+Noch ist kein Übersetzer eingerichtet.	No translator has been set up yet.	Aucun traducteur n’est encore configuré.	翻訳サービスはまだ設定されていません。
+Du kannst deinen eigenen DeepL-Schlüssel in	You can add your own DeepL key in	Vous pouvez saisir votre propre clé DeepL dans	自分の DeepL キーを登録できます：
+eintragen.	.	.	。
+Nach	To	Vers	翻訳先
+Automatisch erkennen	Detect automatically	Détection automatique	自動検出
+Tauschen	Swap	Inverser	入れ替え
+Anrede	Form of address	Formule d’adresse	敬語
+Förmlich (Sie)	Formal	Formel (vouvoiement)	丁寧
+Locker (du)	Informal	Informel (tutoiement)	くだけた表現
+Übersetzer	Translator	Traducteur	翻訳サービス
+GhostNode-Server (LibreTranslate)	GhostNode server (LibreTranslate)	Serveur GhostNode (LibreTranslate)	GhostNode サーバー（LibreTranslate）
+DeepL (dein Schlüssel)	DeepL (your key)	DeepL (votre clé)	DeepL（自分のキー）
+Dein Text	Your text	Votre texte	原文
+Text eingeben …	Enter text …	Saisissez un texte …	テキストを入力…
+Übersetzen	Translate	Traduire	翻訳する
+Übersetzung	Translation	Traduction	翻訳
+Kopieren ging nicht – bitte markieren und selbst kopieren.	Copying failed – please select and copy it yourself.	La copie a échoué – sélectionnez et copiez vous-même.	コピーできませんでした。選択して手動でコピーしてください。
+Übersetze …	Translating …	Traduction en cours …	翻訳中…
+Fertig.	Done.	Terminé.	完了しました。
+Aus dem Zwischenspeicher – ohne Zeichenverbrauch.	From the cache – no characters used.	Depuis le cache – aucun caractère consommé.	キャッシュから表示（文字数は消費しません）。
+Keine Antwort vom Server – bitte die Seite neu laden.	No response from the server – please reload the page.	Pas de réponse du serveur – veuillez recharger la page.	サーバーから応答がありません。ページを再読み込みしてください。
+Wohin geht dein Text?	Where does your text go?	Où va votre texte ?	テキストの送信先
+GhostNode-Server (LibreTranslate):	GhostNode server (LibreTranslate):	Serveur GhostNode (LibreTranslate) :	GhostNode サーバー（LibreTranslate）：
+der Text bleibt auf unserem eigenen Server.	the text stays on our own server.	le texte reste sur notre propre serveur.	テキストは自社サーバーから出ません。
+unser Server schickt den Text an die DeepL SE (Köln). DeepL nutzt dafür auch Rechenzentren von Amazon Web Services. Dein Konto und deine IP-Adresse gehen nicht mit.	our server sends the text to DeepL SE (Cologne). DeepL also uses Amazon Web Services data centres for this. Your account and IP address are not sent.	notre serveur envoie le texte à DeepL SE (Cologne). DeepL utilise aussi des centres de données d’Amazon Web Services. Votre compte et votre adresse IP ne sont pas transmis.	当サーバーがテキストを DeepL SE（ケルン）に送ります。DeepL は Amazon Web Services のデータセンターも利用します。アカウントと IP アドレスは送られません。
+Auf unserem Server bleibt höchstens 7 Tage das verschlüsselte Ergebnis im Zwischenspeicher. Dein Text wird weder gespeichert noch protokolliert.	Our server keeps only the encrypted result in its cache for at most 7 days. Your text is neither stored nor logged.	Notre serveur conserve uniquement le résultat chiffré en cache pendant 7 jours au maximum. Votre texte n’est ni enregistré ni journalisé.	当サーバーには暗号化した結果だけが最長 7 日間キャッシュされます。原文は保存も記録もされません。
+Auf unserem Server bleibt höchstens 7 Tage das verschlüsselte Ergebnis im Zwischenspeicher (zurzeit ausgeschaltet). Dein Text wird weder gespeichert noch protokolliert.	Our server would keep the encrypted result for at most 7 days (the cache is currently off). Your text is neither stored nor logged.	Notre serveur conserverait le résultat chiffré 7 jours au maximum (cache actuellement désactivé). Votre texte n’est ni enregistré ni journalisé.	暗号化した結果のキャッシュは最長 7 日間です（現在オフ）。原文は保存も記録もされません。
+Gib keine Passwörter oder vertraulichen Daten ein.	Do not enter passwords or confidential data.	N’entrez ni mots de passe ni données confidentielles.	パスワードや機密情報は入力しないでください。
+Dieser Übersetzer nutzt den kostenlosen DeepL-Tarif: DeepL darf die Texte dauerhaft speichern. Gib keine personenbezogenen Daten ein.	This translator uses DeepL’s free tier: DeepL may store texts permanently. Do not enter personal data.	Ce traducteur utilise l’offre gratuite de DeepL : DeepL peut conserver les textes de façon permanente. N’entrez aucune donnée personnelle.	このサービスは DeepL の無料プランを使います。DeepL はテキストを無期限に保存できます。個人情報は入力しないでください。
+Dein Kontingent	Your quota	Votre quota	利用枠
+Zeichen kannst du gerade noch übersetzen.	Characters you can still translate right now.	Caractères que vous pouvez encore traduire.	現在翻訳できる残りの文字数です。
+Heute für dich	Today for you	Aujourd’hui pour vous	本日の自分の枠
+Diesen Monat für alle	This month for everyone	Ce mois-ci pour tous	今月の全体の枠
+Höchstens 5.000 Zeichen je Text. Mit deinem eigenen DeepL-Schlüssel zählt das Kontingent nicht.	At most 5,000 characters per text. With your own DeepL key the quota does not apply.	5 000 caractères au maximum par texte. Avec votre propre clé DeepL, le quota ne s’applique pas.	1 回につき最大 5,000 文字。自分の DeepL キーを使う場合は利用枠の対象外です。
+Texte übersetzen	Translate text	Traduire des textes	テキストを翻訳
+Texte übersetzen – nur was du abschickst, ohne Verlauf	Translate text – only what you submit, without history	Traduire des textes – seulement ce que vous envoyez, sans historique	テキスト翻訳（送信分のみ・履歴なし）
+Texte übersetzen, ohne Verlauf und nur auf Knopfdruck. Für Mitglieder.	Translate text without history and only when you press the button. For members.	Traduire des textes sans historique, uniquement sur demande. Pour les membres.	ボタンを押したときだけ翻訳し、履歴は残しません。メンバー向け。
+Dafür fehlt deinem Konto das Recht „GhostTranslate“.	Your account lacks the “GhostTranslate” permission for this.	Votre compte n’a pas le droit « GhostTranslate » pour cela.	この操作には「GhostTranslate」の権限が必要です。
+Bitte einen Text eingeben.	Please enter some text.	Veuillez saisir un texte.	テキストを入力してください。
+Der Text ist zu lang (höchstens 5000 Zeichen).	The text is too long (at most 5000 characters).	Le texte est trop long (5000 caractères au maximum).	テキストが長すぎます（最大 5000 文字）。
+Unbekannte Ausgangssprache.	Unknown source language.	Langue source inconnue.	不明な翻訳元言語です。
+Bitte eine Zielsprache wählen.	Please choose a target language.	Veuillez choisir une langue cible.	翻訳先の言語を選んでください。
+Dieser Anbieter steht gerade nicht zur Verfügung.	This provider is currently unavailable.	Ce fournisseur n’est pas disponible pour le moment.	このサービスは現在利用できません。
+Dein Tageskontingent reicht dafür nicht mehr. Morgen geht es weiter.	Your daily quota is not enough for this. It continues tomorrow.	Votre quota journalier ne suffit plus. Cela reprendra demain.	本日の利用枠が足りません。明日また利用できます。
+Das gemeinsame Monatskontingent ist aufgebraucht.	The shared monthly quota is used up.	Le quota mensuel commun est épuisé.	共通の月間利用枠を使い切りました。
+Der Übersetzer bekommt gerade zu viele Anfragen – bitte kurz warten.	The translator is receiving too many requests – please wait a moment.	Le traducteur reçoit trop de demandes – veuillez patienter un instant.	リクエストが多すぎます。少しお待ちください。
+Das Kontingent deines DeepL-Schlüssels ist aufgebraucht.	The quota of your DeepL key is used up.	Le quota de votre clé DeepL est épuisé.	あなたの DeepL キーの利用枠を使い切りました。
+Das DeepL-Kontingent von GhostNode ist aufgebraucht.	GhostNode’s DeepL quota is used up.	Le quota DeepL de GhostNode est épuisé.	GhostNode の DeepL 利用枠を使い切りました。
+DeepL lehnt deinen Schlüssel ab.	DeepL rejects your key.	DeepL refuse votre clé.	DeepL がキーを拒否しました。
+Der Übersetzer ist falsch eingerichtet – bitte sag dem Team Bescheid.	The translator is misconfigured – please tell the team.	Le traducteur est mal configuré – prévenez l’équipe.	翻訳サービスの設定に誤りがあります。チームに知らせてください。
+Diese Sprachkombination kann der GhostNode-Server nicht übersetzen.	The GhostNode server cannot translate this language pair.	Le serveur GhostNode ne sait pas traduire cette combinaison.	GhostNode サーバーはこの言語の組み合わせを翻訳できません。
+Die Übersetzung hat nicht geklappt. Bitte versuch es später noch einmal.	The translation failed. Please try again later.	La traduction a échoué. Veuillez réessayer plus tard.	翻訳できませんでした。しばらくしてからもう一度お試しください。

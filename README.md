@@ -16,6 +16,7 @@ PHP-Dashboard ohne Framework. Datenbank wahlweise **SQLite** (ohne Einrichtung) 
 | `conplan.php` | Con-Rechner: mehrere Cons, Ausgaben, Abrechnung unter Mitreisenden, Rechner, Zeitplan, Packliste, Wunschliste, Vergleich |
 | `feed.php` | RSS/Atom-Feed-Sammler mit Cache (15 Min.) und Countdown |
 | `countdown.php` | Beliebig viele Countdowns (auch jährlich wiederkehrend), Haupt-Countdown für Feed & Startseite, Kalender-Export (.ics) |
+| `uebersetzer.php` | GhostTranslate: Texte übersetzen (eigener LibreTranslate-Server oder DeepL, nur was man abschickt, ohne Verlauf; Grenzen in der Zentrale; Server-Umgebung `GN_LIBRETRANSLATE_URL`, `GN_DEEPL_KEY`) |
 | `linkcheck.php` | Prüft alle Hub-Links auf Erreichbarkeit (in kleinen Paketen mit Live-Fortschritt, damit kein Hoster-Zeitlimit greift); kaputte Links bekommen in den Hubs einen ⚠-Hinweis |
 | `backup.php` | Lädt alle persönlichen Daten (Budget, Con, Countdowns, Archive, Datenbanken, hochgeladene Bilder) als ZIP herunter |
 | `nexus.php` | **VRC Nexus**: VRChat-Freunde, Verlauf, Statistik, Welten & Instanzen, Avatare, Moderation, Gruppen, Direkt-Zugriff – Login mit 2FA (`vrcx.php` leitet weiter) |
