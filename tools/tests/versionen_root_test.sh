@@ -26,6 +26,7 @@ die() { echo "DIE $*" >> "$OUT"; exit 1; }
 eval "$(grep -E '^(PEL_(PANEL_VERSION|PANEL_SHA256|WINGS_VERSION|WINGS_SHA256_AMD64|WINGS_SHA256_ARM64|COMPOSER_VERSION|COMPOSER_SHA256|PLUGINS_COMMIT|PHP|DOCKER_MAJOR|DOCKER_FPR|SURY_FPR|ONDREJ_FPR)|MSTDN_(VERSION|IMAGE|STREAMING_IMAGE|PG_IMAGE|KV_IMAGE)|MCOW_(VERSION|COMMIT)|RCLONE_(VERSION|SHA256_AMD64|SHA256_ARM64))=' "$RSRC")"
 eval "$(sed -n '/^PMA_VERSION=/,/^PMA_KEYRING_URL=/p' "$RSRC")"
 eval "$(sed -n '/^RC_VERSION=/,/^RC_KEY_URL2=/p' "$RSRC")"
+eval "$(grep -E '^PUSH_(VERSION|SHA256_AMD64|SHA256_ARM64)=' "$RSRC")"; PUSH_DIR=$T/ntfy; push_installed() { [ -L "$PUSH_DIR/ntfy" ]; }; push_arch() { echo amd64; }
 eval "$(root_block versionen)"
 declare -F ver_overrides_load ver_overrides_write ver_scan ver_check ver_resolve ver_update_cmd ver_update_one cmd_versionen ver_events ver_table >/dev/null; t $(( $? == 0 )) "gn-versionen-Block gefunden"
 VER_STATE=$T/state; VER_TMP=$T/tmp; VER_BACKUP_BIN=$T/backup-bin; printf '#!/bin/sh\nexit 0\n' > "$VER_BACKUP_BIN"; chmod +x "$VER_BACKUP_BIN"
@@ -255,6 +256,22 @@ fx "https://github.com/pelican-dev/panel/releases/download/v1.0.0-rc.5/checksum.
 reset_run; run_upd pelican-panel 1 >/dev/null; has "$VER_FILE" "PEL_PANEL_VERSION='v1.0.0-rc.5'" && has "$VER_FILE" "PEL_PANEL_SHA256='$PS'"; t $(( $? == 0 )) "Pelican rc-Kanal: rc.5 mit nachgerechneter Prüfsumme"
 rm -f "$VER_FILE"
 PEL_PANEL_VERSION=$PEL_PANEL_VERSION_SCRIPT
+# ntfy (GhostPush): Tags mit „v“, Festlegung ohne; checksums.txt UND selbst nachgerechnetes Archiv
+PUSH_VERSION_SCRIPT=$PUSH_VERSION; PUSH_VERSION=2.39.0
+tags ntfy v2.39.0 v2.39.1 v3.0.0-beta.1
+fx "https://api.github.com/repos/binwiederhier/ntfy/releases/tags/v2.39.1" '{"body":"Security fix"}'
+printf 'NTFY' > "$T/n.tgz"; NS=$(sha256sum "$T/n.tgz" | awk '{print $1}')
+fxf "https://github.com/binwiederhier/ntfy/releases/download/v2.39.1/ntfy_2.39.1_linux_amd64.tar.gz" "$T/n.tgz"
+fx "https://github.com/binwiederhier/ntfy/releases/download/v2.39.1/checksums.txt" "$H64  ntfy_2.39.1_linux_amd64.tar.gz
+$H64B  ntfy_2.39.1_linux_arm64.tar.gz"
+is "$(ver_installed ntfy)" "" "ntfy: ohne GhostPush nicht eingerichtet"
+mkdir -p "$PUSH_DIR"; ln -sfn ntfy-2.39.0/ntfy "$PUSH_DIR/ntfy"; is "$(ver_installed ntfy)" 2.39.0 "ntfy: installierte Version aus dem Verweis"
+reset_run; run_upd ntfy 1 >/dev/null; [ ! -e "$VER_FILE" ] && ! grep -q 'ver_sub push' "$LOG"; t $(( $? == 0 )) "ntfy: Archiv passt nicht zur Prüfsumme → abgelehnt"
+fx "https://github.com/binwiederhier/ntfy/releases/download/v2.39.1/checksums.txt" "$NS  ntfy_2.39.1_linux_amd64.tar.gz
+$H64B  ntfy_2.39.1_linux_arm64.tar.gz"
+eval "$(declare -f ver_sub | sed '1s/ver_sub/ver_sub_alt/')"; ver_sub() { ver_sub_alt "$@" || return 1; [ "$1" = push ] && ln -sfn ntfy-2.39.1/ntfy "$PUSH_DIR/ntfy"; return 0; }
+reset_run; run_upd ntfy 1 >/dev/null; has "$VER_FILE" "PUSH_VERSION='2.39.1'" && has "$VER_FILE" "PUSH_SHA256_AMD64='$NS'" && has "$VER_FILE" "PUSH_SHA256_ARM64='$H64B'" && has "$LOG" "ver_sub push update" && has "$OUT" "releases/tag/v2.39.1" && has "$OUT" "Sicherheitsupdate"; t $(( $? == 0 )) "ntfy: neue Version mit nachgerechneter Prüfsumme, Update über „push update“"
+eval "$(declare -f ver_sub_alt | sed '1s/ver_sub_alt/ver_sub/')"; rm -rf "$VER_FILE" "$PUSH_DIR"; PUSH_VERSION=$PUSH_VERSION_SCRIPT
 # Roundcube: Signatur mit festem Fingerabdruck
 tags roundcubemail 1.7.7 1.7.8 1.8-beta
 fx "https://api.github.com/repos/roundcube/roundcubemail/releases/tags/1.7.8" '{"body":"This is a security update"}'

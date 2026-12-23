@@ -20,7 +20,7 @@ VER_BACKUP_BIN=/usr/local/sbin/ghostnode-backup
 VER_MAX_AGE=21600                         # „ghostnode check“: Zwischenspeicher höchstens 6 h alt
 VER_OWNER_UID=0
 VER_SELF=$(readlink -f "$0")
-VER_TOOLS=(mastodon mailcow pelican-panel pelican-wings composer phpmyadmin roundcube rclone)
+VER_TOOLS=(mastodon mailcow pelican-panel pelican-wings composer phpmyadmin roundcube rclone ntfy)
 RCLONE_GPG_FPR=FBF737ECE9F8AB18604BD2AC93935E02FF3B54FA   # Nick Craig-Wood (rclone-Release-Schlüssel, signiert SHA256SUMS)
 RCLONE_KEY_URL=https://keys.openpgp.org/vks/v1/by-fingerprint/$RCLONE_GPG_FPR   # es zählt allein der Fingerabdruck
 VER_SEC_RE='GHSA-[0-9a-z]{4}-|CVE-[0-9]{4}-[0-9]+|[Ss]ecurity|[Ss]icherheit'
@@ -29,7 +29,7 @@ ver_say_err() { echo "  ${c_warn:-}⚠${c_0:-} $*" >&2; }
 ver_name() {
     case "$1" in
         mastodon) echo "Mastodon" ;; mailcow) echo "Mailcow" ;; pelican-panel) echo "Pelican-Panel" ;; pelican-wings) echo "Pelican-Wings" ;;
-        composer) echo "Composer (Panel)" ;; phpmyadmin) echo "phpMyAdmin" ;; roundcube) echo "Roundcube (Webmail)" ;; rclone) echo "rclone (Cloud-Kopie)" ;;
+        composer) echo "Composer (Panel)" ;; phpmyadmin) echo "phpMyAdmin" ;; roundcube) echo "Roundcube (Webmail)" ;; rclone) echo "rclone (Cloud-Kopie)" ;; ntfy) echo "ntfy (GhostPush)" ;;
         *) return 1 ;;
     esac
 }
@@ -43,6 +43,7 @@ ver_vars() {   # Variablen einer Festlegung – die erste ist immer die Version
         phpmyadmin) echo PMA_VERSION PMA_SHA256 ;;
         roundcube) echo RC_VERSION RC_SHA256 ;;
         rclone) echo RCLONE_VERSION RCLONE_SHA256_AMD64 RCLONE_SHA256_ARM64 ;;
+        ntfy) echo PUSH_VERSION PUSH_SHA256_AMD64 PUSH_SHA256_ARM64 ;;
         *) return 1 ;;
     esac
 }
@@ -51,10 +52,10 @@ ver_val_re() {   # erlaubte Form je Variable (alles andere wird abgelehnt)
         MSTDN_VERSION|RCLONE_VERSION) echo '^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$' ;;
         PEL_PANEL_VERSION|PEL_WINGS_VERSION) echo '^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}(-(rc|beta|alpha)\.?[0-9]{1,3})?$' ;;
         MCOW_VERSION) echo '^20[0-9]{2}-[0-9]{2}[a-z]?$' ;;
-        PEL_COMPOSER_VERSION|PMA_VERSION|RC_VERSION) echo '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$' ;;
+        PEL_COMPOSER_VERSION|PMA_VERSION|RC_VERSION|PUSH_VERSION) echo '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$' ;;
         MCOW_COMMIT) echo '^[0-9a-f]{40}$' ;;
         MSTDN_DIGEST|MSTDN_STREAMING_DIGEST) echo '^sha256:[0-9a-f]{64}$' ;;
-        PEL_PANEL_SHA256|PEL_WINGS_SHA256_AMD64|PEL_WINGS_SHA256_ARM64|PEL_COMPOSER_SHA256|PMA_SHA256|RC_SHA256|RCLONE_SHA256_AMD64|RCLONE_SHA256_ARM64) echo '^[0-9a-f]{64}$' ;;
+        PEL_PANEL_SHA256|PEL_WINGS_SHA256_AMD64|PEL_WINGS_SHA256_ARM64|PEL_COMPOSER_SHA256|PMA_SHA256|RC_SHA256|RCLONE_SHA256_AMD64|RCLONE_SHA256_ARM64|PUSH_SHA256_AMD64|PUSH_SHA256_ARM64) echo '^[0-9a-f]{64}$' ;;
         *) return 1 ;;
     esac
 }
@@ -86,14 +87,15 @@ ver_is_major() {   # TOOL ALT NEU → 0 = neue Hauptversion (Mailcow zählt nach
 ver_repo() {
     case "$1" in
         mastodon) echo mastodon/mastodon ;; mailcow) echo mailcow/mailcow-dockerized ;; pelican-panel) echo pelican-dev/panel ;;
-        pelican-wings) echo pelican-dev/wings ;; composer) echo composer/composer ;; roundcube) echo roundcube/roundcubemail ;; rclone) echo rclone/rclone ;;
+        pelican-wings) echo pelican-dev/wings ;; composer) echo composer/composer ;; roundcube) echo roundcube/roundcubemail ;; rclone) echo rclone/rclone ;; ntfy) echo binwiederhier/ntfy ;;
         *) return 1 ;;
     esac
 }
+ver_tag() { [ "$1" = ntfy ] && printf 'v'; printf '%s' "$2"; }   # Name der Veröffentlichung: ntfy schreibt „v“ davor, die Festlegung nicht
 ver_notes() {   # Link zu den Release-Hinweisen
     case "$1" in
         phpmyadmin) echo "https://www.phpmyadmin.net/files/$2/" ;;
-        *) echo "https://github.com/$(ver_repo "$1")/releases/tag/$2" ;;
+        *) echo "https://github.com/$(ver_repo "$1")/releases/tag/$(ver_tag "$1" "$2")" ;;
     esac
 }
 ver_kv() { [ -f "$1" ] || return 0; sed -n "s/^$2='\\([^']*\\)'\$/\\1/p" "$1" | tail -n 1; }   # nur lesen, nie ausführen
@@ -109,6 +111,7 @@ ver_installed() {   # installierte Version (leer = auf diesem Server nicht einge
                   fi ;;
         phpmyadmin) v=$(ver_kv "$PMA_ENV" PMA_INSTALLED) ;;
         roundcube) [ "$(ver_kv "$MP_CONF" RCW_ON)" = 1 ] && v=$(ver_kv "$MP_CONF" RCW_INSTALLED) ;;
+        ntfy) declare -F push_installed >/dev/null && push_installed && v=$(readlink "$PUSH_DIR/ntfy") && v=${v#ntfy-} && v=${v%/ntfy} ;;
         rclone) [ -x "$CLOUD_BIN" ] && v=$("$CLOUD_BIN" version 2>/dev/null | head -n 1 | awk '$1=="rclone" {print $2}') ;;
     esac
     [[ "$v" =~ ^[A-Za-z0-9._-]{0,40}$ ]] || v=anders
@@ -174,6 +177,7 @@ ver_candidates() {   # TOOL → Versionen, wie die offizielle Quelle sie nennt (
         *) out=$(ver_git ls-remote --tags --refs "https://github.com/$(ver_repo "$1")" 2>/dev/null | awk '{sub("^refs/tags/", "", $2); print $2}') || return 1 ;;
     esac
     [ -n "$out" ] || return 1
+    [ "$1" = ntfy ] && out=$(sed 's/^v//' <<<"$out")
     printf '%s\n' "$out"
 }
 ver_pick() {   # TOOL FESTGELEGT < Kandidaten → neueste gültige im selben Kanal (stabil; Vorabversionen nur, wenn schon eine festgelegt ist)
@@ -197,7 +201,7 @@ ver_security() {   # TOOL ALT NEU KANDIDATEN → ja | nein | unbekannt (Release-
     [ ${#list[@]} -gt 0 ] || list=("$3")
     mapfile -t list < <(printf '%s\n' "${list[@]}" | sort -r -V -u | head -n 6)
     for c in "${list[@]}"; do
-        body=$(ver_get "https://api.github.com/repos/$repo/releases/tags/$c" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("body") or "")' 2>/dev/null) || { unk=1; continue; }
+        body=$(ver_get "https://api.github.com/repos/$repo/releases/tags/$(ver_tag "$1" "$c")" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("body") or "")' 2>/dev/null) || { unk=1; continue; }
         if grep -qE "$VER_SEC_RE" <<<"$body"; then echo ja; return 0; fi
     done
     [ "$unk" = 1 ] && echo unbekannt || echo nein
@@ -368,6 +372,11 @@ ver_resolve() {   # TOOL VERSION → VER_NEW[…] (bestätigt) oder 1 (nichts ü
             if [ "$rc" = 0 ] && ver_gpg "$w" "$w/k" "$RCLONE_GPG_FPR" --output "$w/plain" --decrypt "$w/sums"; then   # nur der signierte Text zählt
                 for a in AMD64 ARM64; do VER_NEW[RCLONE_SHA256_$a]=$(awk -v n="rclone-$v-linux-${a,,}.zip" '$2==n {print $1}' "$w/plain" | head -n 1); done
             else rc=1; fi ;;
+        ntfy)   # checksums.txt der Veröffentlichung UND das Archiv dieser Bauart selbst nachgerechnet
+            a=$(push_arch 2>/dev/null) || a=amd64
+            ver_dl "https://github.com/binwiederhier/ntfy/releases/download/v$v/checksums.txt" "$w/sum" 60 && ver_dl "https://github.com/binwiederhier/ntfy/releases/download/v$v/ntfy_${v}_linux_$a.tar.gz" "$w/n" || rc=1
+            for k in AMD64 ARM64; do VER_NEW[PUSH_SHA256_$k]=$(awk -v n="ntfy_${v}_linux_${k,,}.tar.gz" '$2==n {print $1}' "$w/sum" 2>/dev/null | head -n 1); done
+            [ "$rc" = 0 ] && [ "$(sha256sum "$w/n" | awk '{print $1}')" = "${VER_NEW[PUSH_SHA256_${a^^}]}" ] || rc=1 ;;
         *) rc=1 ;;
     esac
     rm -rf "$w"
@@ -387,6 +396,7 @@ ver_tool_update() {   # → 0 ok, sonst Fehler; VER_PINS_ONLY=1, wenn das Werkze
         pelican-panel|pelican-wings|composer) ver_sub pelican update ;;
         phpmyadmin) ver_sub pma update ;;
         roundcube) ver_sub mail webmail update ;;
+        ntfy) ver_sub push update ;;
         rclone) cloud_rclone_install ;;   # liefert Rückgabewerte statt „die“
         *) return 1 ;;
     esac

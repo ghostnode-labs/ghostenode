@@ -855,7 +855,7 @@ def log(line):
 SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'ghostnode-mumble-auth', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon', 'ghostnode-docs', 'postfix', 'rspamd', 'ghostnode-nextcloud']
 # ⬆️ „ghostnode update <dienst>“ (Besitzerin 2026-12-18, #86): NUR diese festen Namen (Erlaubt-Liste, nie freie Eingabe, nie an eine Shell) – gleiche Liste wie
 # UPD_DIENSTE in server/module/73-update.sh (Test: tools/tests/server_root_test.sh vergleicht beide). Kein apt: Systempakete bleiben bei „apt_upgrade“.
-UPD_DIENSTE = ('webseite', 'bot', 'lavalink', 'nexus-live', 'hyperate', 'mumble', 'pma', 'mastodon', 'pixelfed', 'darkroom', 'matrix', 'nextcloud', 'cryptpad', 'mailcow', 'pelican', 'wings', 'nitter', 'socialapi', 'mcp', 'instagram', 'fdroid', 'sylvan', 'dns', 'zweitdomain', 'webmail', 'postfach', 'freigabe', 'upload', 'videocheck', 'gamehub')
+UPD_DIENSTE = ('webseite', 'bot', 'lavalink', 'nexus-live', 'hyperate', 'mumble', 'pma', 'mastodon', 'pixelfed', 'darkroom', 'matrix', 'nextcloud', 'cryptpad', 'mailcow', 'pelican', 'wings', 'nitter', 'socialapi', 'mcp', 'instagram', 'fdroid', 'sylvan', 'dns', 'zweitdomain', 'webmail', 'postfach', 'freigabe', 'upload', 'videocheck', 'gamehub', 'push')
 ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 18000),   # 5 h: Mailcow mit Postfächern darf bis 4 h (MCOW_BACKUP_TIMEOUT), dazu Cloud-Ziele
            'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
            'update_dienste': (['bash', ROOT_SCRIPT, 'update', 'dienste', '--yes'], 3600),   # alle Dienste, ohne apt (Systempakete: apt_upgrade)
@@ -1987,7 +1987,7 @@ MSR_EVERY = 55; MSR_MARK = S + '/.mastodon-tick'
 # 🔄 Updates (Block „gn-versionen“): einmal am Tag „ghostnode versionen pruefen --leise“ – NUR prüfen (Quellen lesen, Zwischenspeicher
 # schreiben, Sicherheitsupdates ins Ereignis-Log). Aktualisieren geht ausschließlich von Hand im Terminal (ghostnode versionen update …).
 VER_EVERY = 86400; VER_MARK = S + '/.versionen-tick'; VER_JSON = S + '/versionen.json'
-VER_TOOL_IDS = ('mastodon', 'mailcow', 'pelican-panel', 'pelican-wings', 'composer', 'phpmyadmin', 'roundcube', 'rclone')
+VER_TOOL_IDS = ('mastodon', 'mailcow', 'pelican-panel', 'pelican-wings', 'composer', 'phpmyadmin', 'roundcube', 'rclone', 'ntfy')
 def ver_tick(now=None):
     now = time.time() if now is None else now
     try:
