@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* 🔎 GhostSearch (ghostsearch.php) – 4er-Raster sz-s|m|l|xl, Grundregeln aus hig.css (Text ≥ 12px, Ziele ≥ 28px / 44px Touch) */
+body.gs { padding: 0; display: block; }
+.gs-wrap { box-sizing: border-box; width: 100%; max-width: 1600px; margin: 0 auto; padding: 28px clamp(20px, 4vw, 64px) 60px; }
+.gs [hidden] { display: none !important; }
+.gs-head h1 { margin: 0 0 4px; font-size: 1.5rem; }
+.gs-head { margin-bottom: 16px; }
+.gs-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.gs-grid > .sz-s { grid-column: span 1; } .gs-grid > .sz-m { grid-column: span 2; } .gs-grid > .sz-l { grid-column: span 3; } .gs-grid > .sz-xl { grid-column: 1 / -1; }
+@media (max-width: 899px) { .gs-grid > * { grid-column: 1 / -1 !important; } }
+.gs-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; box-sizing: border-box; padding: 16px 18px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--panel-bg); }
+.gs-card h2 { margin: 0; font-size: 1rem; color: var(--accent-gold); }
+.gs-card p { margin: 0; line-height: 1.5; }
+.gs-card ul { margin: 0; padding-left: 18px; line-height: 1.7; font-size: .9rem; }
+.gs-label { font-size: .85rem; color: var(--text-muted); }
+.gs-line { display: flex; flex-wrap: wrap; gap: 10px; }
+.gs-line input { flex: 1 1 260px; min-width: 0; min-height: 44px; margin: 0; padding: 8px 14px; font-size: 1.125rem; }
+.gs .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.gs-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.gs-f { display: flex; flex-direction: column; gap: 4px; flex: 1 1 220px; max-width: 360px; min-width: 0; }
+.gs-f label { font-size: .85rem; color: var(--text-muted); }
+.gs-f select { width: 100%; min-height: 36px; margin: 0; padding: 6px 10px; }
+.gs-note { font-size: .85rem; color: var(--text-muted); }
+.gs-us { display: inline-block; font-size: .75rem; padding: 0 6px; border: 1px solid var(--accent-gold); border-radius: 999px; color: var(--accent-gold); }
+.gs kbd { border: 1px solid var(--border-color); border-radius: 4px; padding: 0 6px; }
+.gs a:focus-visible, .gs input:focus-visible, .gs select:focus-visible, .gs button:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+@media (pointer: coarse) { .gs-f select { min-height: 44px; } }
