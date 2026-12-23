@@ -103,7 +103,7 @@ const KL_REGELN = [
     'site.pages' => [['u', 'created_by', ['created_by' => null]]],
     'site.pw_links' => [['u', 'user_id', null], ['u', 'created_by', ['created_by' => 0]]],
     'site.push_subs' => [['u', 'user_id', null]],
-    'site.gp_devices' => [['u', 'user_id', null]], 'site.gp_throttle' => [['u', 'user_id', null]],
+    'site.gp_devices' => [['u', 'user_id', null]], 'site.gp_throttle' => [['u', 'user_id', null]], 'site.gp_web' => [['u', 'user_id', null]],
     'site.roadmap_vote_log' => [['u', 'user_id', null]], 'site.roadmap_votes' => [['u', 'user_id', null]],
     'site.roadmap_locks' => [['u', 'locked_by', ['locked_by' => 0]]],
     'site.rules_sets' => [['u', 'user_id', ['user_id' => 0, 'user_name' => '@']]], 'site.rules_tr' => [['u', 'user_id', ['user_id' => 0, 'user_name' => '@']]],

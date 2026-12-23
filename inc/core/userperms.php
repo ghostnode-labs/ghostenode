@@ -19,7 +19,7 @@ const UPERM_UNTIL = ['' => 'unbefristet', '1' => '1 Tag', '7' => '7 Tage', '30' 
  * Rechte, die KEINE Verwaltung sind (eigenes Konto, Dienste, Community). Alles, was NICHT hier steht, zählt als Verwaltungs-Recht und verlangt
  * bei einem Einzelrecht 2FA (Konto UND Anmeldung) – neue Rechte sind damit von selbst auf der strengen Seite (fail closed).
  */
-const UPERM_PLAIN = ['vrcx.access', 'calendar.private', 'budget.access', 'con.access', 'community.use', 'contests.create', 'tutorials.write', 'market.submit', 'market.sell',
+const UPERM_PLAIN = ['vrcx.access', 'calendar.private', 'budget.access', 'con.access', 'community.use', 'push.use', 'contests.create', 'tutorials.write', 'market.submit', 'market.sell',
     'creator.page', 'posters.view', 'posters.upload', 'media.browse', 'ghostlinks.create', 'panel.access', 'social.access', 'docs.access', 'cloud.access', 'pixelfed.access', 'chat.access', 'chat.create',
     'mail.send', 'mail.webmail', 'nsfw.view', 'nsfw.browse'];   // bewusst NICHT dabei: settings.nsfw (Schalter für alle Besucher), Darkroom/Ghost18 (verlangen ohnehin 2FA)
 
@@ -251,7 +251,7 @@ function uperm_revoke(array $actor, int $uid, string $perm, array $ctx): string 
     if ($w = uperm_base_why($actor, $t, $perm, $ctx)) uperm_deny($actor, $who, $perm, 'entfernen:', $w);
     $st = site_db()->prepare('DELETE FROM user_permissions WHERE user_id = ? AND permission = ?'); $st->execute([$uid, $perm]);
     if (!$st->rowCount()) throw new RoleDenied('Dieses Konto hat das Recht nicht einzeln.');
-    if ((int)$t['id'] !== (int)$actor['id']) user_bump_sessions($uid);
+    if ((int)$t['id'] !== (int)$actor['id']) user_bump_sessions($uid, true);
     uperm_followup($uid, $perm);
     uperm_audit('Einzelrecht entfernt', $who, $perm, '−' . $perm, $actor);
     return 'Recht „' . (ROLE_PERM_TITLES[$perm] ?? $perm) . '“ von ' . user_label($t) . ' entfernt.';
