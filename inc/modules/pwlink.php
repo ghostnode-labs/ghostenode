@@ -245,6 +245,7 @@ function pwl_redeem(string $token, string $pw, string $pw2): array {
     $db->prepare('UPDATE pw_links SET revoked = 1 WHERE user_id = ? AND used_at = 0 AND revoked = 0')->execute([(int)$u['id']]);
     user_bump_sessions((int)$u['id']);
     auth_account_clear((string)$u['username']);
+    auth_2fa_clear((int)$u['id']);
     audit('Passwort über Einmal-Link neu gesetzt', 'alle Sitzungen beendet' . ((string)($u['totp_secret'] ?? '') !== '' ? ' · 2FA bleibt aktiv' : ''), 'security', $u);
     pwl_notice_default((int)$u['id'], 'Dein Passwort wurde geändert', "Dein Passwort wurde über einen Einmal-Link neu gesetzt; alle Geräte wurden abgemeldet.\nWarst du das nicht? Dann gib sofort einem Admin Bescheid.\n");
     return user_load((int)$u['id']) ?? $u;

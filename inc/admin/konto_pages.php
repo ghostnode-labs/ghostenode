@@ -25,7 +25,7 @@ const KP_SYSTEM = [
 /** Welche Karte auf welcher Unterseite steht: Reiter => Unterseite => Kartenkennungen (Test: tools/tests/zkonto_test.php prüft das gegen admin.php) */
 const KP_CARDS = [
     'account' => [
-        'anmeldung'      => ['kc-profil', 'passwort-setzen', 'tfa', 'tfa-session', 'tfa-owner', 'passkeys', 'seclevel'],
+        'anmeldung'      => ['kc-profil', 'passwort-setzen', 'tfa', 'tfa-session', 'tfa-owner', 'passkeys', 'notfallcodes', 'seclevel'],
         'profil'         => ['kc-email', 'kc-konto', 'kc-rechte'],
         'verknuepfungen' => ['mailcow', 'dlink', 'uhr'],
         'geraete'        => ['kc-geraete', 'kc-aktivitaeten'],

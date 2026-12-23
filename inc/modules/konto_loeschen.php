@@ -286,7 +286,7 @@ const KL_BLEIBT = [
 
 /** Persönliche Einträge in „settings“: Schlüssel = Vorsilbe + Konto-Nummer ('vrc_last_' räumt gid_forget_user auf) */
 const KL_EINSTELLUNGEN = ['vrc_cal_refresh_', 'vrc_ics_', 'push_prefs_', 'push_ev_', 'push_last_', 'push_cle_', 'push_batt_', 'nsfw_x_', 'nsfw_favs_',
-    'nsfw_saved_', 'nsfw_reddit_', 'nsfw_age_', 'media_mode_', 'media_owner_filter_', 'inbox_push_', 'totp_last_', 'widget_state_', 'widgets_layout_u', 'widgets_mine_u', 'az18_'];
+    'nsfw_saved_', 'nsfw_reddit_', 'nsfw_age_', 'media_mode_', 'media_owner_filter_', 'inbox_push_', 'totp_last_', 'rec_unsaved_', 'widget_state_', 'widgets_layout_u', 'widgets_mine_u', 'az18_'];
 
 /** Schritte, die ihre Dateien/Nebenwirkungen über Tabellen finden: scheitert einer, lässt der Durchlauf diese Tabellen bis zum Nachholen stehen */
 const KL_WEGWEISER = ['alben' => 'vrchat.album_', 'discord' => 'site.dcs_', 'creator' => 'site.creator_', 'avatarbasen' => 'site.ab_', 'rueckmeldungen' => 'site.feedback_',
@@ -484,6 +484,8 @@ function kl_schritte(): array {
             foreach (KL_EINSTELLUNGEN as $p) { $st->execute([$p . $x['uid']]); unset($c[$p . $x['uid']]); }
             foreach ($x['cids'] as $v) { $st->execute(['nx_priv_' . $v]); unset($c['nx_priv_' . $v]); }
             if ($x['name'] !== '') auth_account_clear($x['name']);
+            auth_2fa_clear((int)$x['uid']);
+            site_db()->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute(['f2n:' . (int)$x['uid']]);
             if ((int)setting('nexus_service_uid', '0') === $x['uid']) set_setting('nexus_service_uid', '0');
             if ((int)(json_decode(setting('discord_nexus', ''), true)['uid'] ?? 0) === $x['uid']) set_setting('discord_nexus', '');
         },

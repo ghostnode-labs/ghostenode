@@ -229,34 +229,103 @@ function totp_recovery_new(): array {
     return [$plain, array_map(function ($c) { return hash('sha256', str_replace('-', '', $c)); }, $plain)];
 }
 
-function totp_enable(int $uid, string $secret_b32): array {
-    require_once __DIR__ . '/crypto.php';
+/*
+ * Wiederherstellungscodes gelten je Konto – unabhängig davon, ob eine Authenticator-App, ein Passkey oder beides eingerichtet ist.
+ * Gespeichert nur als SHA-256 in users.totp_recovery (der Spaltenname ist historisch, bestehende Codes bleiben gültig).
+ * Sie ersetzen beim Anmelden höchstens EINEN fehlenden zweiten Faktor und gehen nie ohne den ersten Schritt.
+ */
+/** Gespeicherte Prüfsummen (nur Zeichenketten) */
+function recovery_list(string $json): array {
+    $l = json_decode($json, true);
+    return is_array($l) ? array_values(array_filter($l, 'is_string')) : [];
+}
+function recovery_stored(int $uid): string {
+    $st = site_db()->prepare('SELECT totp_recovery FROM users WHERE id = ?');
+    $st->execute([$uid]);
+    $v = (string)$st->fetchColumn();
+    $st->closeCursor();
+    return $v;
+}
+/** Wie viele Codes sind noch übrig? (frisch aus der Datenbank) */
+function recovery_left(int $uid): int { return count(recovery_list(recovery_stored($uid))); }
+/** Neue Codes speichern (alte werden ungültig) → Klartext-Liste, nur für die einmalige Anzeige */
+function recovery_issue(int $uid): array {
     [$plain, $hashes] = totp_recovery_new();
-    site_db()->prepare('UPDATE users SET totp_secret = ?, totp_recovery = ? WHERE id = ?')->execute([crypto_encrypt('totp', $secret_b32), json_encode($hashes), $uid]);
+    site_db()->prepare('UPDATE users SET totp_recovery = ? WHERE id = ?')->execute([json_encode($hashes), $uid]);
+    set_setting('rec_unsaved_' . $uid, '1');   // bis die Person „gesichert“ bestätigt (recovery_ack)
     return $plain;
+}
+/** Neue Codes, deren Sicherung noch nicht bestätigt wurde? */
+function recovery_unsaved(int $uid): bool { return setting('rec_unsaved_' . $uid, '0') === '1'; }
+function recovery_ack(int $uid): void { set_setting('rec_unsaved_' . $uid, '0'); }
+/**
+ * Code einlösen – gilt genau einmal, auch bei gleichzeitigen Anfragen: geschrieben wird nur, wenn die Liste noch so dasteht wie gelesen
+ * (sonst neu lesen). Verglichen wird zeitkonstant gegen jeden gespeicherten Wert.
+ */
+function recovery_redeem(int $uid, string $code): bool {
+    $h = hash('sha256', strtolower((string)preg_replace('/[^A-Za-z0-9]/', '', $code)));
+    for ($try = 0; $try < 12; $try++) {   // höchstens 8 Codes: so oft kann sich die Liste durch andere Einlösungen ändern
+        $old = recovery_stored($uid);
+        $rest = [];
+        $hit = false;
+        foreach (recovery_list($old) as $x) { if (hash_equals($x, $h)) $hit = true; else $rest[] = $x; }
+        if (!$hit) return false;
+        $up = site_db()->prepare('UPDATE users SET totp_recovery = ? WHERE id = ? AND totp_recovery = ?');
+        $up->execute([json_encode($rest), $uid, $old]);
+        if ($up->rowCount() === 1) return true;
+    }
+    return false;
+}
+/** Ohne jeden zweiten Faktor braucht es keine Codes – alte sollen nicht später wieder gelten */
+function recovery_prune(int $uid): void {
+    require_once __DIR__ . '/webauthn.php';
+    site_db()->prepare("UPDATE users SET totp_recovery = '[]' WHERE id = ? AND totp_secret = ''
+                        AND NOT EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = users.id)")->execute([$uid]);
+}
+/** Nach dem Einlösen: Hinweis ins Postfach und – falls hinterlegt – per E-Mail. Neutral, ohne Link und ohne Code. */
+/** Sicherheitshinweis an die Person: Postfach und – falls hinterlegt – E-Mail; scheitert nie laut */
+function security_notice(array $u, string $subject, string $text): void {
+    try {
+        require_once dirname(__DIR__) . '/modules/pwlink.php';
+        pwl_notice_default((int)$u['id'], $subject, $text);
+        if (trim((string)($u['email'] ?? '')) !== '') pwl_mail_default(trim((string)$u['email']), 'GhostNode: ' . $subject, $text);
+    } catch (Throwable $e) { error_log('security_notice: ' . $e->getMessage()); }
+}
+function recovery_used_notify(array $u, int $left): void {
+    $subject = 'Ein Wiederherstellungscode wurde benutzt';
+    $text = 'Bei deiner Anmeldung am ' . date('d.m.Y \u\m H:i') . ' Uhr wurde ein Wiederherstellungscode benutzt. Noch ' . $left . " von 8 Codes sind übrig.\n"
+          . "Warst du das nicht? Ändere dein Passwort, erzeuge unter „Mein Konto“ neue Codes und gib einem Admin Bescheid.\n";
+    security_notice($u, $subject, $text);
+}
+
+/** $keepCodes: vorhandene Codes behalten (schon ein anderer zweiter Faktor da) → dann leere Liste */
+function totp_enable(int $uid, string $secret_b32, bool $keepCodes = false): array {
+    require_once __DIR__ . '/crypto.php';
+    site_db()->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([crypto_encrypt('totp', $secret_b32), $uid]);
+    return $keepCodes && recovery_left($uid) > 0 ? [] : recovery_issue($uid);
 }
 
 function totp_disable(int $uid): void {
-    site_db()->prepare("UPDATE users SET totp_secret = '', totp_recovery = '[]' WHERE id = ?")->execute([$uid]);
+    site_db()->prepare("UPDATE users SET totp_secret = '' WHERE id = ?")->execute([$uid]);
+    recovery_prune($uid);   // mit Passkey bleiben die Codes gültig
     set_setting('totp_last_' . $uid, '0');
 }
 
 /** Code beim Login prüfen: '' (falsch), 'totp' oder 'recovery' (Code wird verbraucht) */
 function totp_check_login(array $u, string $code): string {
     $code = trim($code);
+    $uid = (int)$u['id'];
+    if (!auth_2fa_claim($uid)) return '';   // vorab gezählt; gebremst: gar nicht erst prüfen
     if (preg_match('/^\d{3}\s?\d{3}$/', $code)) {
         $step = totp_verify(totp_secret_of($u), $code);
-        if (!$step || $step <= (int)setting('totp_last_' . $u['id'], '0')) return '';   // kein zweimal benutzter Code
+        if (!$step || $step <= (int)setting('totp_last_' . $u['id'], '0')) { auth_2fa_warn($uid); return ''; }   // kein zweimal benutzter Code
+        auth_2fa_release($uid);
         set_setting('totp_last_' . $u['id'], (string)$step);
         return 'totp';
     }
-    $h = hash('sha256', strtolower(preg_replace('/[^A-Za-z0-9]/', '', $code)));
-    $list = json_decode($u['totp_recovery'] ?: '[]', true) ?: [];
-    $i = array_search($h, $list, true);
-    if ($i === false) return '';
-    array_splice($list, $i, 1);
-    site_db()->prepare('UPDATE users SET totp_recovery = ? WHERE id = ?')->execute([json_encode(array_values($list)), $u['id']]);
-    return 'recovery';
+    if (recovery_redeem($uid, $code)) { auth_2fa_release($uid); return 'recovery'; }
+    auth_2fa_warn($uid);
+    return '';
 }
 
 // ---------- Einladungen ----------

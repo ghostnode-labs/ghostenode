@@ -32,6 +32,7 @@ if (isset($_GET['go'])) {
     $next = (string)($_GET['next'] ?? '');
     if (!preg_match('/^[A-Za-z0-9_\-]+\.php(\?[A-Za-z0-9_\-=&%.+#]*)?$/', $next)) $next = '';
     if ($go === 'link' && !is_logged_in()) $back('admin.php?next=admin.php%3Ftab%3Daccount', 'Bitte zuerst anmelden.');
+    if (($c = current_user()) && ($why = twofa_link_reason(user_load((int)$c['id']) ?: $c)) !== '') $back('admin.php?tab=account&k=verknuepfungen', $why);
     if (auth_locked_seconds()) $back('admin.php', 'Zu viele Fehlversuche – bitte warten.');
     header('Location: ' . tgl_start($go, $next));
     exit;

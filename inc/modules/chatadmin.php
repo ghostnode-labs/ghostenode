@@ -233,7 +233,7 @@ function mxa_issue_reason(?array $u): string {
         if (!empty($u['must_change_pw'])) return 'passwort';
         $full = user_load((int)$u['id']) ?: $u;
         if (twofa_session_unproved($full) || (!empty($_SESSION['auth']['no2fa']) && !twofa_session_proved($full))) return 'no2fa';
-        if (!twofa_session_proved($full)) return 'zweifaktor_anmeldung';
+        if (!twofa_session_proved($full) || twofa_pk_outside_reason($full) !== '') return 'zweifaktor_anmeldung';
         if (function_exists('sec_session_ok') && !sec_session_ok($full)) return 'sicherheit';
         if (!twofa_fresh_ok($u)) return 'stepup';
         if (current_session_id() === '') return 'login';

@@ -43,7 +43,7 @@
  */
 
 const TWOFA_MODES = [
-    'passkey' => ['Nur Passkey/Schlüssel', 'Admin-Zentrale nur nach frischer Bestätigung mit Passkey oder Sicherheitsschlüssel mit PIN/Biometrie (z. B. Windows Hello) – Code aus der App und Passwort allein zählen nicht'],
+    'passkey' => ['Nur Passkey/Schlüssel', 'Admin-Zentrale nur nach frischer Bestätigung mit Passkey oder Sicherheitsschlüssel mit PIN/Biometrie (z. B. Windows Hello) – Code aus der App und Passwort allein zählen nicht. Gilt auch außerhalb der Zentrale (Änderungen mit Rechten, Backups, phpMyAdmin, Team-Postfächer)'],
     'login'  => ['2FA beim Anmelden', 'Zwei-Faktor beim Anmelden Pflicht (Einrichtung wird erzwungen) – Änderungen nur mit 2FA'],
     'heikel' => ['2FA für heikle Aktionen', 'Anmelden ohne 2FA erlaubt – jede Änderung mit Rechten braucht eine 2FA-Bestätigung in dieser Anmeldung'],
     'aus'    => ['keine Pflicht', 'Keine 2FA-Pflicht durch diese Rolle (Rechte-Liste und fester Boden gelten trotzdem)'],
@@ -56,7 +56,7 @@ const TWOFA_PK_IDLE_MAX = 120;
 /** Aktionen der Admin-Zentrale, die ohne Passkey-Tor gehen (Abmelden, Vorschau beenden) */
 const TWOFA_PK_GATE_FREE = ['logout', 'preview_end'];
 /** eigenes Konto: Aktionen, die ein Konto der Stufe „passkey“ OHNE eingetragenen Passkey braucht, um einen einzurichten (kein Aussperren) */
-const TWOFA_PK_SETUP_ACTIONS = ['account_save', 'totp_begin', 'totp_confirm', 'totp_disable', 'totp_recovery', 'wa_rename', 'wa_cls', 'wa_delete', 'sec_level',
+const TWOFA_PK_SETUP_ACTIONS = ['account_save', 'totp_begin', 'totp_confirm', 'totp_disable', 'totp_recovery', 'recovery_ack', 'wa_rename', 'wa_cls', 'wa_delete', 'sec_level',
     'session_revoke', 'account_logout_everywhere', 'acc_email', 'acc_unlink', 'acc_first_pw', 'tf_stepup'];
 /** GET-Parameter, die die Ansicht „Mein Konto“ im Einrichtungs-Modus (Stufe „passkey“ ohne Passkey) tragen darf */
 const TWOFA_PK_SETUP_GET = ['tab', 'msg', 'error', 'totp', 'welcome', 'next'];
@@ -166,7 +166,10 @@ function twofa_pk_gate_ok(?array $u, bool $touch = true): bool {
     // Leerlauf: seit 2026-12-13 über die Sperre (inc/core/twofa_lock.php) – sie sperrt die Sitzung nach twofa_pk_idle() Minuten ohne Aktivität
     // (statt die Seite durch das Tor zu ersetzen; Eingaben bleiben) und verwirft dabei pk_uv
     if (twofa_lock_eval($u)['locked']) return false;
-    if ($touch) $_SESSION['pk_uv']['seen'] = time();
+    if ($touch) {   // Arbeit unter diesem Tor (auch auf Seiten außerhalb der Zentrale) zählt als Aktivität – Hintergrund-Abrufe nicht
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' || (function_exists('twofa_lock_is_activity') && twofa_lock_is_activity())) twofa_lock_eval($u, true);
+        $_SESSION['pk_uv']['seen'] = time();
+    }
     return true;
 }
 /** Passkey-Bestätigung mit UV in den letzten $ttl Sekunden (fester Boden auf Stufe „passkey“) */
@@ -270,7 +273,31 @@ function twofa_session_proved(?array $u): bool {
     if ((int)($_SESSION['auth']['uid'] ?? 0) !== (int)$u['id']) return false;
     $f = $_SESSION['auth']['factors'] ?? null;
     if (!is_array($f)) return false;
-    return sec_done_types($f) !== [] || !empty($_SESSION['auth']['rec']);
+    return sec_done_types($f) !== [] || twofa_rec_counts($u);
+}
+/** Zählt der Wiederherstellungscode dieser Anmeldung als 2FA-Nachweis? Nicht auf der Stufe „passkey“ (dort zählt nur ein echter Faktor). */
+function twofa_rec_counts(?array $u): bool { return !empty($_SESSION['auth']['rec']) && $u && twofa_level($u) !== 'passkey'; }
+/**
+ * Stellen außerhalb von admin.php (fester Boden, guard_post, Team-Postfach …): auf der Stufe „passkey“ zusätzlich die Passkey-Bestätigung wie
+ * beim Tor der Zentrale. Besitzerin/RootAdmin werden nicht zusätzlich belastet (Hauptregel). '' = weiter, sonst Grund.
+ */
+function twofa_pk_outside_reason(array $u): string {
+    if (twofa_level($u) !== 'passkey' || roles_is_owner($u) || twofa_pk_gate_ok($u)) return '';
+    return 'Deine 2FA-Stufe verlangt eine Bestätigung mit Passkey oder Sicherheitsschlüssel – bitte erst die Zentrale öffnen und dort bestätigen.';
+}
+/** Darf diese Sitzung Faktoren, Codes und Anmeldedaten ändern? Konten mit 2FA: nur 2FA-bewiesen oder mit frischer Passkey-Bestätigung. */
+function twofa_factor_change_ok(array $u): bool {
+    return !user_has_2fa($u) || twofa_session_proved($u) || webauthn_proof_classes((int)$u['id']) !== [];
+}
+/** Anmeldung über Discord/Telegram höchstens $ttl Sekunden alt? */
+function twofa_external_fresh(array $u, int $ttl = 600): bool {
+    return (int)($_SESSION['auth']['uid'] ?? 0) === (int)($u['id'] ?? -1) && time() - (int)($_SESSION['auth']['ext_at'] ?? 0) <= $ttl;
+}
+/** Darf jetzt Discord/Telegram verknüpft werden (neuer Weg ins Konto)? '' = ja. Ohne 2FA nur kurz nach der Anmeldung. */
+function twofa_link_reason(array $u): string {
+    if (user_has_2fa($u)) return twofa_factor_change_ok($u) ? '' : 'Diese Anmeldung lief ohne zweiten Faktor – bitte mit 2FA neu anmelden und dann verknüpfen.';
+    $recent = (int)($_SESSION['auth']['uid'] ?? 0) === (int)$u['id'] && time() - (int)($_SESSION['auth']['login_at'] ?? 0) <= 600;
+    return $recent || roles_is_owner($u) ? '' : 'Zum Verknüpfen bitte ab- und neu anmelden und es innerhalb von 10 Minuten tun.';
 }
 /**
  * Ist DIES eine Anmeldung, die den zweiten Faktor über den Schalter der Besitzerin übersprungen hat und ihn noch nicht nachgereicht hat?
@@ -315,7 +342,7 @@ function twofa_fresh_ok(?array $u, string|bool $scope = ''): bool {
 function twofa_floor_reason(?array $u, string|bool $scope = ''): string {
     if (!$u || empty($u['id'])) return 'Bitte anmelden.';
     if (!empty($u['preview'])) return 'Nicht während „Ansicht als Rolle“.';
-    if (twofa_admin_ok($u)) return '';
+    if (twofa_admin_ok($u)) return twofa_pk_outside_reason($u);
     return twofa_admin_reason($u);
 }
 
@@ -357,7 +384,7 @@ function twofa_guard(?array $u, ?string $perm, string $action = ''): string {
     if (($perm === null || $perm === '') && !empty($u['id'])) return twofa_no2fa_reason($u, $action);   // ohne Recht: nur Anmeldungen ohne 2FA (Schalter)
     if (!twofa_perm_needs_proof($u, $perm)) return '';
     if (in_array($action, TWOFA_GATE_EXEMPT, true)) return '';
-    if (twofa_session_proved($u)) return '';
+    if (twofa_session_proved($u)) return twofa_pk_outside_reason($u);
     $full = user_load((int)$u['id']) ?: $u;
     if (!user_has_2fa($full)) return 'Dafür braucht dein Konto eine Zwei-Faktor-Anmeldung (Authenticator-App, Passkey oder Sicherheitsschlüssel) – unter „Mein Konto → Zwei-Faktor“ einrichten.';
     return 'Diese Anmeldung lief ohne zweiten Faktor – bitte abmelden und mit 2FA neu anmelden.';

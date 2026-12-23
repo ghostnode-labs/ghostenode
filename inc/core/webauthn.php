@@ -614,10 +614,12 @@ function webauthn_delete(array $u, int $id): array {
     if (!$row) throw new InvalidArgumentException('Diesen Schlüssel gibt es nicht (mehr).');
     if ($b = webauthn_factor_remove_block($u, webauthn_kind($row), $id)) throw new InvalidArgumentException($b);
     site_db()->prepare('DELETE FROM webauthn_credentials WHERE id = ? AND user_id = ?')->execute([$id, (int)$u['id']]);
+    require_once __DIR__ . '/security.php';
+    recovery_prune((int)$u['id']);
     return $row;
 }
 function webauthn_delete_all(int $uid): int {
-    try { $st = site_db()->prepare('DELETE FROM webauthn_credentials WHERE user_id = ?'); $st->execute([$uid]); return $st->rowCount(); }
+    try { $st = site_db()->prepare('DELETE FROM webauthn_credentials WHERE user_id = ?'); $st->execute([$uid]); $n = $st->rowCount(); require_once __DIR__ . '/security.php'; recovery_prune($uid); return $n; }
     catch (Throwable $e) { return 0; }
 }
 
@@ -664,7 +666,8 @@ function webauthn_reauth_ok(array $u, string $confirm, bool $passkey): bool {
     $pwOk = !function_exists('twofa_session_unproved') || !twofa_session_unproved($full);
     if ($pwOk && $confirm !== '' && (string)$full['password_hash'] !== '' && (int)($full['pw_set'] ?? 1) !== 0 && password_verify($confirm, (string)$full['password_hash'])) return true;
     if (preg_match('/^\d{3}\s?\d{3}$/', trim($confirm)) && (string)$full['totp_secret'] !== '' && totp_check_login($full, $confirm) === 'totp') return true;
-    if ((int)($full['pw_set'] ?? 1) === 0 && !user_has_2fa($full)) return true;
+    // Konto ohne Passwort und ohne zweiten Faktor (nur Discord/Telegram): nur mit frischer externer Anmeldung (höchstens 10 Minuten)
+    if ((int)($full['pw_set'] ?? 1) === 0 && !user_has_2fa($full)) return twofa_external_fresh($full);
     return false;
 }
 
@@ -731,7 +734,9 @@ function webauthn_login_options(string $mode, int $uid = 0, array $classes = [],
         $list = webauthn_list($uid);
         if ($classes) $list = array_values(array_filter($list, fn($r) => in_array(webauthn_kind($r), $classes, true)));
         if (!$list) throw new PkError($classes === ['key'] ? 'Für dieses Konto ist kein Sicherheitsschlüssel eingerichtet.' : 'Für dieses Konto ist kein passender Passkey eingerichtet.');
-        $o['userVerification'] = $mode === 'uvstep' ? 'required' : 'discouraged';   // uvstep: 2FA-Hebel „passkey“ (PIN/Biometrie Pflicht)
+        // uvstep: 2FA-Hebel „passkey“ (PIN/Biometrie Pflicht); zweiter Schritt auf dieser Stufe bittet darum (dann gilt er auch für die Zentrale)
+        $o['userVerification'] = $mode === 'uvstep' ? 'required'
+            : ($mode === 'second' && function_exists('twofa_level') && ($lu = user_load($uid)) && twofa_level($lu) === 'passkey' ? 'preferred' : 'discouraged');
         $o['allowCredentials'] = array_map('webauthn_cred_desc', $list);
     }
     return $o;
@@ -742,9 +747,11 @@ function webauthn_login_options(string $mode, int $uid = 0, array $classes = [],
  * Zählt Fehlversuche (je IP + je Konto) und schreibt das Sicherheitsprotokoll. Startet KEINE Sitzung (macht der Aufrufer).
  */
 function webauthn_login_finish(string $mode, array $resp, int $uid = 0): array {
-    $fail = function (string $why, ?array $u = null) {
+    $fail = function (string $why, ?array $u = null) use ($mode) {
         auth_register_fail();
-        if ($u) auth_account_fail((string)$u['username'], $u);
+        auth_pk_fail();
+        if ($u && $mode === 'passwordless') auth_account_fail((string)$u['username'], $u);
+        elseif ($u) auth_2fa_fail((int)$u['id']);   // zweite Stufe: eigener Zähler
         audit('Passkey-Anmeldung fehlgeschlagen', $why, 'security', $u ? ['id' => $u['id'], 'username' => $u['username']] : ['id' => null, 'username' => '']);
     };
     $ch = webauthn_challenge_take($mode);
@@ -756,7 +763,6 @@ function webauthn_login_finish(string $mode, array $resp, int $uid = 0): array {
     if (!$row) { $fail('Unbekannter Schlüssel', $u); throw new PkError('Dieser Schlüssel ist hier nicht eingetragen.'); }
     if ($uid && (int)$row['user_id'] !== $uid) { $fail('Schlüssel eines anderen Kontos', user_load($uid)); throw new PkError('Dieser Schlüssel gehört nicht zu diesem Konto.'); }
     if (!$u || !$u['active'] || user_expired($u)) { $fail('Konto gesperrt/abgelaufen', $u); throw new PkError('Dieses Konto ist gesperrt oder abgelaufen.'); }
-    if (auth_account_wait((string)$u['username']) > 0) { auth_register_fail(); throw new PkError('Zu viele Fehlversuche – bitte warten.'); }
     if ($rp['id'] !== ($ch['rp'] ?? '')) { $fail('Falsche rpId', $u); throw new PkError('Falsche Webseite (rpId).'); }
     try {
         $r = pk_login_verify($rp, $ch['raw'], $resp, ['cred_raw' => $raw] + $row, $mode === 'passwordless' || $mode === 'uvstep');   // UV-Flag Pflicht

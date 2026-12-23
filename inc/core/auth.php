@@ -279,6 +279,107 @@ function auth_account_fail(string $username, ?array $row = null): void {
 }
 function auth_account_clear(string $username): void { site_db()->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([auth_acc_key($username)]); }
 
+/*
+ * Zähler der zweiten Anmeldestufe (App-Code, Wiederherstellungscode, Passkey): je Konto und je IP, getrennt von den Zählern oben. Er steigt nur,
+ * wenn die erste Stufe schon bestanden ist. Keine feste Sperre, nur eine wachsende Wartezeit auf Codes (Passkeys bleiben möglich). Den
+ * Konto-Zähler leert nur eine VOLLSTÄNDIGE Anmeldung dieses Kontos; der IP-Zähler läuft nur über die Zeit ab.
+ */
+const AUTH_2F_IP_FREE = 30;       // je IP großzügiger (geteilte Anschlüsse); je Konto gilt AUTH_ACC_FREE
+function auth_2fa_keys(int $uid): array { return ['f2u:' . $uid, 'f2i:' . substr(hash('sha256', client_ip()), 0, 36)]; }
+function auth_2fa_row(string $k): array {
+    $st = site_db()->prepare('SELECT count, last FROM login_attempts WHERE ip = ?');
+    $st->execute([$k]);
+    $f = $st->fetch();
+    $st->closeCursor();
+    return $f ? [(int)$f['count'], (int)$f['last']] : [0, 0];
+}
+/** Restliche Wartezeit eines Zählers bei $free freien Versuchen */
+function auth_2fa_left(int $count, int $last, int $free): int {
+    if ($count < $free || time() - $last > 3600) return 0;
+    return max(0, $last + min(AUTH_ACC_MAX_WAIT, 30 * (2 ** min(10, $count - $free))) - time());
+}
+function auth_2fa_wait(int $uid): int {
+    $left = 0;
+    foreach (auth_2fa_keys($uid) as $i => $k) { [$c, $l] = auth_2fa_row($k); $left = max($left, auth_2fa_left($c, $l, $i === 0 ? AUTH_ACC_FREE : AUTH_2F_IP_FREE)); }
+    return $left;
+}
+/**
+ * Versuch VOR der Prüfung atomar zählen (auch bei vielen gleichzeitigen Anfragen nie mehr als erlaubt): geschrieben wird nur, wenn der Zähler
+ * noch so dasteht wie gelesen. true = darf prüfen. Bei richtigem Code nimmt auth_2fa_release() den Versuch wieder zurück – samt Zeitstempel,
+ * sonst begänne für alle an dieser IP die Wartezeit von vorn.
+ */
+function auth_2fa_claim(int $uid): bool {
+    $db = site_db();
+    $taken = [];
+    foreach (auth_2fa_keys($uid) as $i => $k) {
+        $db->prepare('INSERT OR IGNORE INTO login_attempts (ip, count, last) VALUES (?, 0, ?)')->execute([$k, time()]);
+        $ok = false;
+        for ($try = 0; $try < 100; $try++) {
+            [$c, $l] = auth_2fa_row($k);
+            if (auth_2fa_left($c, $l, $i === 0 ? AUTH_ACC_FREE : AUTH_2F_IP_FREE) > 0) break;
+            $up = $db->prepare('UPDATE login_attempts SET count = ?, last = ? WHERE ip = ? AND count = ? AND last = ?');
+            $new = [time() - $l > 3600 ? 1 : $c + 1, time()];
+            $up->execute([$new[0], $new[1], $k, $c, $l]);
+            if ($up->rowCount() === 1) { $ok = true; break; }
+        }
+        if (!$ok) { auth_2fa_release_keys($taken); return false; }
+        $taken[$k] = [$new[0], $new[1], $l];
+    }
+    $GLOBALS['__auth_2fa_taken'][$uid] = $taken;
+    return true;
+}
+/** $taken: Zähler => [eigener Stand, eigene Zeit, Zeit davor]; die alte Zeit kommt nur zurück, wenn seitdem niemand gezählt hat (last zuerst: MySQL
+ *  rechnet in SET der Reihe nach) */
+function auth_2fa_release_keys(array $taken): void {
+    foreach ($taken as $k => [$n, $t, $old])
+        site_db()->prepare('UPDATE login_attempts SET last = CASE WHEN last = ? AND count = ? THEN ? ELSE last END, count = count - 1 WHERE ip = ? AND count > 0')->execute([$t, $n, $old, $k]);
+}
+function auth_2fa_release(int $uid): void {
+    auth_2fa_release_keys($GLOBALS['__auth_2fa_taken'][$uid] ?? []);
+    unset($GLOBALS['__auth_2fa_taken'][$uid]);
+}
+/** Fehlversuch ohne vorheriges Zählen (Passkey) */
+function auth_2fa_fail(int $uid): void {
+    foreach (auth_2fa_keys($uid) as $k)
+        site_db()->prepare('INSERT INTO login_attempts (ip, count, last) VALUES (:ip, 1, :t)
+                      ON CONFLICT(ip) DO UPDATE SET count = CASE WHEN :t - last > 3600 THEN 1 ELSE count + 1 END, last = :t')
+             ->execute([':ip' => $k, ':t' => time()]);
+    auth_2fa_warn($uid);
+}
+/** Ab AUTH_ACC_FREE Fehlversuchen beim zweiten Faktor: Protokoll und Hinweis an die Person, höchstens einmal je 24 Stunden */
+function auth_2fa_warn(int $uid): void {
+    if (auth_2fa_row(auth_2fa_keys($uid)[0])[0] < AUTH_ACC_FREE) return;
+    $db = site_db(); $k = 'f2n:' . $uid;
+    $st = $db->prepare('INSERT OR IGNORE INTO login_attempts (ip, count, last) VALUES (?, 0, ?)');
+    $st->execute([$k, time()]);
+    if ($st->rowCount() !== 1) {
+        $up = $db->prepare('UPDATE login_attempts SET last = ? WHERE ip = ? AND last <= ?');
+        $up->execute([time(), $k, time() - 86400]);
+        if ($up->rowCount() !== 1) return;
+    }
+    $u = user_load($uid);
+    if (!$u) return;
+    audit('Viele Fehlversuche für ein Konto', 'beim zweiten Faktor in kurzer Zeit – Codes werden gebremst, Hinweis verschickt', 'security', ['id' => $uid, 'username' => $u['username']]);
+    security_notice($u, 'Jemand kennt dein Passwort, bitte ändere es',
+        'Bei der Anmeldung an deinem Konto wurde der zweite Faktor mehrfach falsch eingegeben. Jemand kennt dein Passwort, bitte ändere es.' . "\n"
+        . 'Warst du es selbst, musst du nur kurz warten; die Anmeldung mit Passkey bleibt möglich.' . "\n");
+}
+function auth_2fa_clear(int $uid): void { site_db()->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([auth_2fa_keys($uid)[0]]); }
+
+/* Passkey-Anfragen: eigene, großzügige Bremse je IP. Falsche PASSWÖRTER sperren den Passkey-Weg nie (Signaturen lassen sich nicht raten). */
+const AUTH_PK_MAX = 30;
+const AUTH_PK_LOCK = 600;
+function auth_pk_key(): string { return 'pk:' . substr(hash('sha256', client_ip()), 0, 36); }
+function auth_pk_wait(): int {
+    [$c, $l] = auth_2fa_row(auth_pk_key());
+    return $c < AUTH_PK_MAX ? 0 : max(0, $l + AUTH_PK_LOCK - time());
+}
+function auth_pk_fail(): void {
+    site_db()->prepare('INSERT INTO login_attempts (ip, count, last) VALUES (:ip, 1, :t)
+                      ON CONFLICT(ip) DO UPDATE SET count = CASE WHEN :t - last > :lock THEN 1 ELSE count + 1 END, last = :t')
+         ->execute([':ip' => auth_pk_key(), ':t' => time(), ':lock' => AUTH_PK_LOCK]);
+}
+
 // ---------- Konten ----------
 
 /**
@@ -407,7 +508,6 @@ function auth_login(string $username, string $pass, bool $remember) {
         usleep(random_int(400000, 900000)); // bremst automatisches Durchprobieren
         return false;
     }
-    auth_account_clear($username);
     if (password_needs_rehash($row['password_hash'], PASSWORD_DEFAULT)) {
         site_db()->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($pass, PASSWORD_DEFAULT), $row['id']]);
     }
@@ -451,6 +551,7 @@ function auth_pending_add(string $factor): array {
 function auth_pending_finish(array $u, string $how): void {
     $p = auth_pending() ?? ['remember' => false, 'done' => ['password'], 'rec' => false];
     auth_finish_login($u, !empty($p['remember']), $how, $p['done'], !empty($p['rec']));
+    if (!empty($p['pk_uv'])) twofa_pk_mark($u);   // eigener Passkey mit Nutzerprüfung in dieser Anmeldung – erst jetzt, wenn alle Faktoren da sind
 }
 
 /** Anmeldung abschließen (nach Passwort bzw. Zwei-Faktor-Code) */
@@ -464,8 +565,12 @@ function auth_finish_login(array $u, bool $remember, string $how = '', array $fa
     auth_start_session(user_load((int)$u['id']), $remember);
     $_SESSION['auth']['factors'] = array_values(array_unique($factors));   // 9.7: womit angemeldet (für OIDC-Freigaben nach Sicherheitsstufe)
     $_SESSION['auth']['rec'] = $recovery;
-    unset($_SESSION['auth']['no2fa'], $_SESSION['auth']['mfa_at'], $_SESSION['gn_lock']);   // neue Anmeldung: Stand nur aus DIESER Anmeldung (auth_login setzt no2fa danach)
+    unset($_SESSION['auth']['no2fa'], $_SESSION['auth']['mfa_at'], $_SESSION['gn_lock'], $_SESSION['pk_uv'], $_SESSION['pk_proof']);   // neue Anmeldung: Stand nur aus DIESER Anmeldung (auth_login setzt no2fa danach)
     auth_clear_fails();
+    auth_account_clear((string)$u['username']);
+    auth_2fa_clear((int)$u['id']);
+    $_SESSION['auth']['login_at'] = time();   // Zeitpunkt DIESER Anmeldung (bleibt bei neuen Sitzungs-Zeilen erhalten)
+    if (array_intersect($factors, ['discord', 'telegram'])) $_SESSION['auth']['ext_at'] = time(); else unset($_SESSION['auth']['ext_at']);
     audit('Login', trim(($remember ? 'angemeldet bleiben' : '') . ($how ? ' · ' . $how : ''), ' ·'), 'info', $u);
 }
 
@@ -476,7 +581,7 @@ function auth_start_session(array $u, bool $remember = false): void {
     $_SESSION['auth'] = ['uid' => (int)$u['id'], 'version' => (int)$u['session_version'], 'last' => time(), 'since' => time(), 'remember' => $remember, 'sid' => session_row_create((int)$u['id'], $remember)];
     // 🔐 Review 2026-12-13: neue Sitzungs-Zeile für DASSELBE Konto (eigenes Passwort geändert, „andere Geräte abmelden“ …) behält, womit die
     // Anmeldung bewiesen wurde – vorher gingen Faktoren UND die Markierung „ohne 2FA“ verloren (Umgehung des 2FA-Hebels)
-    if ((int)($prev['uid'] ?? 0) === (int)$u['id']) foreach (['factors', 'rec', 'no2fa', 'mfa_at'] as $k) if (array_key_exists($k, $prev)) $_SESSION['auth'][$k] = $prev[$k];
+    if ((int)($prev['uid'] ?? 0) === (int)$u['id']) foreach (['factors', 'rec', 'no2fa', 'mfa_at', 'login_at', 'ext_at'] as $k) if (array_key_exists($k, $prev)) $_SESSION['auth'][$k] = $prev[$k];
     current_user(true);   // Zwischenspeicher auffrischen
     if ($remember) {
         $p = session_get_cookie_params();

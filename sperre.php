@@ -49,7 +49,7 @@ try {
             if (!$st['locked']) sp_out($state());
             $full = user_load((int)$me['id']);
             if (!twofa_lock_methods($full)['passkey']) sp_out(['error' => 'Für dein Konto ist kein Passkey eingetragen.'], 400);
-            if (($t = twofa_lock_throttle($full)) !== '') sp_out(['error' => $t], 429);
+            if (($t = twofa_lock_throttle($full, true)) !== '') sp_out(['error' => $t], 429);
             if ($a === 'pk_options') sp_out(['options' => webauthn_login_options('uvstep', (int)$full['id'])]);
             try {
                 [$u, $row] = webauthn_login_finish('uvstep', is_array($in['credential'] ?? null) ? $in['credential'] : [], (int)$full['id']);   // UV-Flag Pflicht
