@@ -802,7 +802,7 @@ try {
     $keepO = recovery_stored($oid);
     $post($jo3, ['action' => 'preview_start', 'id' => $role]);
     $r = $post($jo3, ['action' => 'totp_recovery', 'current' => $pwd]);
-    t(str_contains($loc($r), 'Ansicht als Rolle') && recovery_stored($oid) === $keepO, '„Ansicht als Rolle“: keine Codes erzeugen');
+    t($r['code'] === 403 && str_contains($r['body'], 'Ansicht als Rolle') && recovery_stored($oid) === $keepO, '„Ansicht als Rolle“: keine Codes erzeugen');
     $post($jo3, ['action' => 'preview_end']);
     t(recovery_left($jid) === 7, 'vor dem Admin-Reset: Codes vorhanden');
     req('/admin.php', $jo3, ['tab' => 'users', 'action' => 'user_2fa_reset', 'id' => $jid], ['Origin: ' . $HO]);
