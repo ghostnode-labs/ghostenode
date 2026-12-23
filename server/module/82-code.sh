@@ -326,7 +326,7 @@ ghc_admin_ensure() {   # ghc_admin_ensure HOST
 }
 ghc_api() {   # ghc_api METHODE PFAD [JSON] → HTTP-Code auf stdout, Antwort in $GHC_BODY; Token über eine 0600-Datei, nie argv
     local tok cfg code
-    tok=$(ghc_env_val CODE_TOKEN)
+    tok=$(ghc_env_val CODE_TOKEN); [ "${GHC_ANON:-0}" = 1 ] && tok=''
     cfg=$(mktemp) || return 1; chmod 600 "$cfg"
     [ -z "$tok" ] || printf 'header = "Authorization: token %s"\n' "$tok" > "$cfg"
     if [ -n "${3:-}" ]; then
@@ -600,8 +600,8 @@ ghc_mirror_sync() {
     done
     [ "$bad" = 0 ]
 }
-ghc_mirror_status() {   # liest nur die öffentliche Ansicht (kein Zwei-Faktor nötig)
-    local r code when age list
+ghc_mirror_status() {   # liest nur die öffentliche Ansicht OHNE Token (solange Zwei-Faktor fehlt, lehnt Forgejo den Token überall ab)
+    local r code when age list GHC_ANON=1
     list=$(ghc_names "$@") || exit 1
     for r in $list; do
         code=$(ghc_api GET "/api/v1/repos/$GHC_ORG/$r")
