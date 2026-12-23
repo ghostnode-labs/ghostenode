@@ -224,6 +224,32 @@
  },
  {
   "kind": "programm",
+  "name": "Forgejo 15.0.14 LTS",
+  "version": "15.0.14",
+  "where": "server/module/82-code.sh, Block „gn-code“ (offizielle Binärdatei, Prüfsumme und Signatur geprüft, nur aufgerufen, nicht mitgeliefert, unverändert)",
+  "source_url": "https://code.forgejo.org/forgejo/forgejo",
+  "licence": "GPL-3.0-or-later",
+  "licence_note": "GPL-3.0-or-later (Teile MIT)",
+  "copyright": "",
+  "note": "eigener Git-Dienst GhostCode: nur 127.0.0.1, nginx code.<domain>",
+  "date": "2026-12-23",
+  "adult": false
+ },
+ {
+  "kind": "programm",
+  "name": "Owncast 0.3.0",
+  "version": "0.3.0",
+  "where": "server/module/83-live.sh, Block „gn-ghostlive“ (Release-Archiv mit geprüfter SHA-256, nur aufgerufen, nicht mitgeliefert, unverändert)",
+  "source_url": "https://github.com/owncast/owncast",
+  "licence": "MIT",
+  "licence_note": "MIT – mit AGPL-3.0 vereinbar",
+  "copyright": "",
+  "note": "eigener Livestream GhostLive: nur 127.0.0.1, nginx live.<domain>, Föderation/Verzeichnis/Chat aus",
+  "date": "2026-12-23",
+  "adult": false
+ },
+ {
+  "kind": "programm",
   "name": "Nitter",
   "version": "",
   "where": "server/module/57-nitter.sh, Block „gn-nitter“ (nur aufgerufen, nicht mitgeliefert, unverändert)",

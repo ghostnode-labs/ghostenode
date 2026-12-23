@@ -582,6 +582,21 @@ Eigener Git-Dienst auf [Forgejo](https://forgejo.org) 15 LTS (unveränderte offi
 - **Wiederherstellen:** `ghostnode code install` (legt Benutzer und Ordner an), dann `systemctl stop ghostnode-code`; aus dem Backup: `code-daten.tar.gz` nach `/var/lib/ghostnode-code/work/` entpacken, `code.db` als `work/data/forgejo.db` ablegen (vorhandene `forgejo.db-wal`/`-shm` löschen), `code-app.ini` als `/etc/gn-code/app.ini`; `chown -R gn-code:gn-code /var/lib/ghostnode-code`, `chown root:gn-code /etc/gn-code/app.ini && chmod 640 /etc/gn-code/app.ini`; `ghostnode code update`. Danach **`ghostnode code mirror sync`** – erst das holt die Inhalte der Spiegel neu von GitHub (bis dahin erscheinen sie leer oder mit Fehlern). Ist eine Quelle bei GitHub weg, gibt es ihren Inhalt nicht aus diesem Backup.
 - **Unterbrochener Versionswechsel** (Stromausfall o. Ä.): `ghostnode code update` erkennt ihn (`/etc/gn-code/wechsel`) und schließt ihn ab oder geht auf den alten Stand zurück.
 
+## GhostLive (🔴 `ghostnode ghostlive`, eigener Livestream)
+
+Eigener Livestream auf [Owncast](https://owncast.online) (unveränderte offizielle Binärdatei, feste Version mit SHA-256; das Projekt liefert keine Signaturen), ein Kanal, Zuschauen ohne Konto. Von außen nur `https://live.<domain>/hls/…` und `/thumbnail.jpg` sowie RTMPS auf Port **1936**. Chat, Föderation, Verzeichnis, Plugins und Aufzeichnung sind aus, der Dienst hat kein Netz nach außen. Stufe: 720p30, 2500 + 128 kbit/s.
+
+- **Voraussetzungen:** DNS `live.<domain>` auf diesen Server, nginx vorne (kein Apache), mindestens **2 GB frei**, `ghostnode backup` vorher. Port 1936 gegebenenfalls auch in der Firewall des Anbieters öffnen. 1935 wird **nie** geöffnet.
+- **Einrichten:** `ghostnode ghostlive install` (andere Adresse: `--host=stream.example.org`). Installiert bei Bedarf `ffmpeg` und `libnginx-mod-stream` (nie, wenn dabei nginx selbst hochgezogen würde – dann zuerst `ghostnode update server`).
+- **Werksvorgaben:** Owncast startet frisch mit `abc123` und RTMP auf `0.0.0.0`. Der Erststart läuft deshalb in einem eigenen Netz- und Prozess-Namensraum (`unshare`), den sonst nichts erreicht. Vor jedem Dienststart prüft `vorstart`, dass die Datenbank eingerichtet ist, und löscht alle Stream-Schlüssel.
+- **Senden:** `ghostnode ghostlive senden an` (nur root im Terminal) zeigt einmal OBS-Adresse `rtmps://live.<domain>:1936/live` und Schlüssel, gültig höchstens 6 h. `senden aus` beendet (Dienst startet neu, Sender getrennt). Ohne Sendefenster liefert nginx 404. Ein Neustart des Dienstes oder Servers beendet jedes Fenster.
+- **Grenzen:** nginx nimmt höchstens ca. 7 Mbit/s vom Sender an, der Wächter (alle 30 s) trennt über 6000 kbit/s (Angabe des Senders), beim Ablauf und im Lockdown. Zuschauer: höchstens 8 gleichzeitige Abrufe je Adresse, 100 gesamt, 500 KB/s je Abruf.
+- **Not-Stopp:** `ghostnode ghostlive stop` – Schlüssel weg, Sender getrennt, Dienst aus; bleibt aus (auch nach Neustart und `ghostnode update`) bis `ghostnode ghostlive start`.
+- **Befehle:** `ghostnode ghostlive status|check|update|logs [--zeilen=N]|remove [--daten-loeschen]`.
+- **Dateien:** `/etc/ghostnode/ghostlive.env` (0640, Verwaltungs-Passwort), `/var/lib/ghostnode-ghostlive/` (Datenbank; HLS-Stücke im tmpfs), `/opt/ghostnode/ghostlive/`, `/etc/nginx/modules-enabled/zz-ghostnode-ghostlive-stream.conf` (eigener `stream`-Block; nginx erlaubt nur einen – gibt es schon einen, richtet GhostLive kein RTMPS ein).
+- **Update:** `ghostnode update` bzw. `ghostnode update ghostlive` (nur wenn eingerichtet). Eine laufende Sendung wird nicht abgerissen; ein Versionswechsel wartet. Startet die neue Version nicht, gehen Programm und Daten gemeinsam zurück.
+- **Backup:** `ghostnode-backup` sichert nur die Einstellungen (`ghostlive.db` ohne Stream-Schlüssel), keine Videostücke.
+
 ## Feinabstimmung (PHP-FPM und MariaDB)
 
 `ghostnode install` und jedes `ghostnode update` stellen PHP-FPM (Pool `ghostnode`) und MariaDB nach Kernen und RAM ein. Geändert wird nur, wenn sich ein Wert ändert; vorher wird geprüft (`php-fpmX.Y -t`, `mariadbd --help --verbose` bzw. `mysqld --validate-config`). Ist die neue Einstellung ungültig, bleibt der alte Stand. Sicherungen liegen daneben als `*.bak-ghostnode-<Zeit>` (die letzten 3).
@@ -2229,7 +2244,7 @@ Obergrenze in der Karte, Vorgabe 2 GB). Stand: `ghostnode medien-box status`. Da
 
 ## Versionen aktualisieren (🔄)
 
-Mastodon, Mailcow, Pelican (Panel + Wings), Composer, phpMyAdmin, Roundcube, rclone, ntfy (GhostPush) und Forgejo (GhostCode, nur die LTS-Linie 15.0.x) sind im Script **fest eingetragen** (Version + Prüfdaten). Neue Versionen gibt es ohne Handarbeit im Script:
+Mastodon, Mailcow, Pelican (Panel + Wings), Composer, phpMyAdmin, Roundcube, rclone, ntfy (GhostPush), Forgejo (GhostCode, nur die LTS-Linie 15.0.x) und Owncast (GhostLive) sind im Script **fest eingetragen** (Version + Prüfdaten). Neue Versionen gibt es ohne Handarbeit im Script:
 
 ```bash
 ghostnode versionen                    # installiert · festgelegt · neueste stabile Version · Sicherheitshinweis je Werkzeug
