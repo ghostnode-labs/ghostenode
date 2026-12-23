@@ -41,6 +41,7 @@ function wa_create(int $uid, string $name, array $scopes): string {
     site_db()->prepare('INSERT INTO api_keys (user_id, name, prefix, key_hash, scopes, created) VALUES (?, ?, ?, ?, ?, ?)')
         ->execute([$uid, mb_substr(trim($name) ?: 'Schlüssel', 0, 40), substr($key, 0, 10), hash('sha256', $key), implode(',', $scopes), time()]);
     audit('API-Schlüssel erstellt', substr($key, 0, 10) . '… (' . implode(', ', $scopes) . ')');
+    ks_access($uid, 'access_api');
     return $key;
 }
 function wa_revoke(int $uid, int $id): void {

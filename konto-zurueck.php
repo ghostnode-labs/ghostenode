@@ -21,6 +21,7 @@ auth_session();
 
 $err = '';
 $done = false;
+$note = '';
 $tok = '';
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $tok = (string)($_POST['t'] ?? '');
@@ -33,7 +34,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     } else {
         try {
             $uid = ks_token_uid($tok);
-            if ($uid > 0 && ks_restore($uid, 'Link „Das war ich nicht“')) $done = true;
+            if ($uid > 0 && ks_restore($uid, 'Link „Das war ich nicht“', $note)) $done = true;
             else { pwl_rate_fail(); $err = KS_BAD_LINK; $tok = ''; }
         } catch (Throwable $e) {
             error_log('konto-zurueck: ' . get_class($e));   // nie das Token ins Log
@@ -63,6 +64,7 @@ body.kz{padding:0;display:block}
 <?php if ($err !== ''): ?><div class="kz-card kz-err" role="alert"><?php echo e($err); ?></div><?php endif; ?>
 <?php if ($done): ?>
 <section class="kz-card" role="status"><h1>Konto zurückgestellt</h1>
+    <?php if ($note !== ''): ?><p class="kz-muted" data-no-i18n><?php echo e($note); ?></p><?php endif; ?>
     <p class="kz-muted">Der vorherige Stand ist wiederhergestellt und alle Geräte sind abgemeldet. Melde dich mit deinem bisherigen Passwort und zweiten Faktor an und ändere danach dein Passwort.</p>
     <a class="btn btn-gold" href="admin.php">Zur Anmeldung</a></section>
 <?php else: ?>

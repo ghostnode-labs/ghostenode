@@ -411,6 +411,7 @@ function mcc_issue_code(array $req, array $u): string {
         ->execute([mcc_hash($code), (int)$req['client']['id'], (int)$u['id'], $req['endpoint'], $req['resource'], implode(' ', $req['scopes']), $req['redirect'], $req['challenge'],
             bin2hex(random_bytes(16)), $now + MCC_CODE_TTL]);
     audit('Claude-Konnektor: Zugriff erlaubt', $req['client']['name'] . ' → ' . MCC_ENDPOINTS[$req['endpoint']][1] . ' (' . implode(' ', $req['scopes']) . ')', 'security', $u);
+    ks_access((int)$u['id'], 'access_mcp');
     return $code;
 }
 

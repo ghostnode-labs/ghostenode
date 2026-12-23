@@ -107,6 +107,7 @@ function mp_pw_create(array $u, string $name, ?int $now = null): array {
         ->execute([$uid, $name, substr($pw, 0, MP_SELECTOR_LEN), password_hash($pw, PASSWORD_DEFAULT), $now]);
     $id = (int)$db->lastInsertId();
     audit('Postfach: App-Passwort erstellt', '„' . $name . '“ (#' . $id . ')', 'security', $full);
+    ks_access($uid, 'access_mail');
     return [$id, $pw];
 }
 /** gültige App-Passwörter eines Kontos (ohne Hash) */

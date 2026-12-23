@@ -40,6 +40,8 @@ Wird der Code abgelehnt, prüfe die automatische Uhrzeit auf dem Handy und versu
 
 **Jede Änderung wird gemeldet** – an deine bisherige E-Mail-Adresse und in dein Postfach, mit Zeit, Art und grobem Gerät. Unter **Mein Konto → Anmeldung → Letzte Änderungen** siehst du die offenen Änderungen.
 
-**Warst du das nicht?** Öffne den Link in der Meldung und bestätige mit dem Knopf. Er stellt den Stand vor der ersten offenen Änderung wieder her (E-Mail, App, Passkeys, Codes, Passwort, Verknüpfungen) und meldet alle Geräte ab. Er gilt 72 Stunden und nur einmal, gibt aber nie Zugang: Danach meldest du dich mit deinem bisherigen Passwort und Faktor an und änderst dein Passwort. Ohne E-Mail hilft ein Admin oder auf dem Server `ghostnode login wiederherstellen BENUTZER`.
+Gemeldet werden auch ein geänderter Benutzername oder Ablaufzeitpunkt und neue dauerhafte Zugänge (Admin-App, Claude-Konnektor, API-Schlüssel, App-Passwort für Mail-Programme).
+
+**Warst du das nicht?** Öffne den Link in der E-Mail-Meldung und bestätige mit dem Knopf. Er stellt den Stand vor der ersten offenen Änderung wieder her (E-Mail, App, Passkeys, Codes, Passwort, Verknüpfungen) und meldet alle Geräte ab. Er gilt 72 Stunden und nur einmal, gibt aber nie Zugang: Danach meldest du dich mit deinem bisherigen Passwort und Faktor an und änderst dein Passwort. Der Link kommt nur per E-Mail an eine Adresse außerhalb von GhostNode, nie ins Postfach der Webseite. Ohne E-Mail hilft ein Admin oder auf dem Server `ghostnode login wiederherstellen BENUTZER`.
 
 **E-Mail-Wechsel:** Die alte Adresse bleibt 72 Stunden für Passwort-Links gültig. An die neue gehen Links erst nach 24 Stunden, außer du hast den Wechsel mit Passwort oder einem bisherigen Faktor bestätigt.

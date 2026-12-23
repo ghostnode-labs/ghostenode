@@ -583,6 +583,11 @@ function auth_finish_login(array $u, bool $remember, string $how = '', array $fa
     if (!ks_ripe($pr) && array_values($factors) === ['password'] && !$recovery) $_SESSION['auth']['unripe_until'] = $pr;   // gerade erst gesetztes Passwort
     $_SESSION['auth']['login_at'] = time();   // Zeitpunkt DIESER Anmeldung (bleibt bei neuen Sitzungs-Zeilen erhalten)
     if (array_intersect($factors, ['discord', 'telegram'])) $_SESSION['auth']['ext_at'] = time(); else unset($_SESSION['auth']['ext_at']);
+    // eine gerade erst hinzugefügte Telegram-Verknüpfung meldet an, zählt aber 24 h nicht als Bestätigung – außer es gibt keinen anderen reifen Nachweis
+    if (in_array('telegram', $factors, true) && ($ripe = ks_tg_unripe_until((int)$u['id'])) > 0) {
+        unset($_SESSION['auth']['ext_at']);
+        if (array_values($factors) === ['telegram']) $_SESSION['auth']['unripe_until'] = $ripe;
+    }
     audit('Login', trim(($remember ? 'angemeldet bleiben' : '') . ($how ? ' · ' . $how : ''), ' ·'), 'info', $u);
 }
 

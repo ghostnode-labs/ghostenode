@@ -20,6 +20,7 @@ require_once $root . '/inc/core/accounts.php';
 require $root . '/inc/modules/pwlink.php';
 require $root . '/inc/modules/inbox.php';
 require_once __DIR__ . '/_csrf.php';
+ob_start();   // Ausgabe erst am Ende: auth_finish_login im Testprozess braucht noch keine gesendeten Kopfzeilen
 session_save_path($tmp); ini_set('session.use_cookies', '0'); ini_set('session.cache_limiter', ''); session_start();
 $fails = 0; $n = 0; $lastHttp = '';
 function t(bool $ok, string $name): void { global $fails, $n, $lastHttp; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) { $fails++; if ($lastHttp !== '') echo "     (letzte HTTP-Antwort: $lastHttp)\n"; } }
@@ -53,6 +54,8 @@ $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $tmp . '/router.php']
 for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
 $HO = 'http://localhost:' . $port;
 set_setting('site_url', 'https://ghostnode.test');
+// auch die Meldungen aus dem Testprozess selbst landen im Mail-Haken
+$GLOBALS['__news_mail'] = function ($to, $s, $b, $h) use ($tmp) { file_put_contents($tmp . '/mail.log', json_encode([$to, $b]) . "\n", FILE_APPEND); return true; };
 function req(string $path, string $jar = '', $post = null, array $hdr = [], bool $csrf = true): array {
     global $port, $HO, $lastHttp;
     if ($csrf && !preg_grep('/^X-CSRF-Token:/i', $hdr)) $hdr = array_merge($hdr, test_csrf_hdr($jar));
@@ -315,6 +318,145 @@ try {
     $db->prepare("INSERT INTO acc_cases (user_id, created, expires, snapshot) VALUES (?, ?, ?, 'x')")->execute([$mk, time(), time() + 100]);
     konto_loeschen(user_load($mk));
     t((int)$one('SELECT COUNT(*) FROM acc_cases WHERE user_id = ?', [$mk]) === 0 && (int)$one('SELECT COUNT(*) FROM acc_changes WHERE user_id = ?', [$mk]) === 0, 'Konto löschen entfernt Vorgänge und Stände');
+    // ================================================================ 7. Angriffsketten nach der Prüfung
+    $db->exec('DELETE FROM acc_changes'); $db->exec('DELETE FROM acc_cases'); $calm(); $clearMail();
+    set_setting('totp_last_' . $OWN, '0');
+    $ripen($OWN);
+    $db->prepare('UPDATE users SET email = ?, email_verified = 1, discord_id = ?, email_old = ?, email_old_until = 0 WHERE id = ?')->execute(['chefin@example.test', '', '', $OWN]);
+    $secrets = function (array $tks) use ($db, $OWN): bool {   // taucht ein Link/Token irgendwo auf, wo die Sitzung lesen kann?
+        $hay = json_encode($db->query('SELECT * FROM inbox_mail')->fetchAll(PDO::FETCH_ASSOC)) . json_encode($db->query('SELECT * FROM audit_log')->fetchAll(PDO::FETCH_ASSOC))
+             . json_encode(me_export(user_load($OWN)));
+        foreach ($tks as $x) if (str_contains($hay, $x)) return true;
+        return str_contains($hay, 'konto-zurueck.php');
+    };
+    // Link aus dem Postfach
+    $jh = $tmp . '/h2'; $login($ownName, $PW, $jh); $calm(); $pkSecond($jh, $REAL);
+    $post($jh, ['action' => 'acc_email', 'email' => 'x2@example.test']);
+    $tk2 = $tokens('chefin@example.test');
+    $box = (string)$one("SELECT body_text FROM inbox_mail WHERE user_id = ? AND subject = 'Änderung an deinem Konto' ORDER BY id DESC LIMIT 1", [$OWN]);
+    t(count($tk2) === 1 && str_contains($box, 'ging an deine E-Mail-Adresse') && !$secrets($tk2), 'Postfach, Protokoll und Export enthalten weder Link noch Token');
+    // Adresse bei GhostNode selbst
+    $calm(); ks_close($OWN); $clearMail();
+    $own = 'jemand@' . inbox_domain();
+    $db->prepare('UPDATE users SET email = ?, email_old_until = 0 WHERE id = ?')->execute([$own, $OWN]);
+    wa_create($OWN, 'geheimer-name', ['read']);
+    t(ks_own_mailbox($own) && count($mails()) === 1 && $tokenIn($mails()[0]['text']) === '', 'Adresse im eigenen Postfach-System: Meldung ohne Link');
+    // Zugänge: melden, ohne Inhalt, Zurückstellen entzieht sie
+    require_once $root . '/inc/modules/webapi.php';
+    ks_close($OWN); $db->exec('DELETE FROM api_keys'); $db->prepare('UPDATE users SET email = ? WHERE id = ?')->execute(['chefin@example.test', $OWN]); $clearMail();
+    $key = wa_create($OWN, 'geheimer-name', ['read']);
+    $m = $mails()[0]['text'] ?? '';
+    $tkA = $tokenIn($m);
+    t($tkA !== '' && str_contains($m, 'Zugang hinzugefügt: API-Schlüssel') && !str_contains($m, substr($key, 4, 12)) && !str_contains($m, 'geheimer-name') && (int)$one('SELECT COUNT(*) FROM api_keys WHERE user_id = ?', [$OWN]) === 1,
+        'API-Schlüssel: gemeldet mit Link, ohne Inhalt');
+    $calm(); $undo($tkA, $tmp . '/u3');
+    t((int)$one('SELECT COUNT(*) FROM api_keys WHERE user_id = ?', [$OWN]) === 0, '… Zurückstellen entzieht ihn');
+    require_once $root . '/inc/modules/mailprog.php';
+    require_once $root . '/inc/modules/mcpconn.php';
+    require_once $root . '/inc/modules/admindev.php';
+    $clearMail(); $calm();
+    set_setting('mail_domain', 'example.org'); set_setting('mailprog_on', '1');
+    if (mp_enabled()) { mp_pw_create(user_load($OWN), 'Laptop'); t(str_contains($mails()[0]['text'] ?? '', 'App-Passwort') && !str_contains($mails()[0]['text'] ?? '', 'Laptop'), 'App-Passwort: gemeldet ohne Namen'); }
+    else t(false, 'App-Passwort: Mail-Programme ließen sich im Test nicht einschalten');
+    set_setting('mail_domain', ''); set_setting('mailprog_on', '0');
+    $clearMail();
+    mcc_issue_code(['client' => ['id' => 1, 'name' => 'GeheimerClient'], 'endpoint' => array_key_first(MCC_ENDPOINTS), 'resource' => 'r', 'scopes' => ['read'], 'redirect' => 'https://x.test', 'challenge' => 'c'], user_load($OWN));
+    t(str_contains($mails()[0]['text'] ?? '', 'Claude-Konnektor') && !str_contains($mails()[0]['text'] ?? '', 'GeheimerClient'), 'Claude-Konnektor: gemeldet');
+    $clearMail();
+    $dev = adm_issue(null, $OWN, ['name' => 'GeheimesHandy', 'kind' => 'phone', 'scopes' => array_keys(ADM_SCOPES)]);
+    t(str_contains($mails()[0]['text'] ?? '', 'Admin-App') && !str_contains($mails()[0]['text'] ?? '', $dev['shown']) && !str_contains($mails()[0]['text'] ?? '', 'GeheimesHandy'), 'Admin-App: gemeldet, ohne Kopplungscode');
+    $calm(); $tkD = $tokens('chefin@example.test')[0] ?? ''; $undo($tkD, $tmp . '/u4');
+    t((int)$one('SELECT COUNT(*) FROM admin_devices WHERE user_id = ? AND revoked = 0', [$OWN]) === 0, '… Zurückstellen sperrt das Gerät');
+
+    // alter Link nach Server-Rettung bzw. Eingriff der Verwaltung
+    $vic = auth_create('ksv' . bin2hex(random_bytes(3)), $PW, $roleU); $vn = (string)$user($vic)['username'];
+    $db->prepare('UPDATE users SET email = ?, email_verified = 1 WHERE id = ?')->execute(['vic@example.test', $vic]);
+    $cli = function (string $cmd, string $who) use ($tmp, $root) {
+        file_put_contents($tmp . '/cli2.php', '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; $argv = ["login.php", ' . var_export($cmd, true) . ', ' . var_export($who, true) . ']; require ' . var_export($root . '/tools/login.php', true) . ';');
+        return (string)shell_exec(PHP_BINARY . ' ' . escapeshellarg($tmp . '/cli2.php') . ' 2>&1');
+    };
+    $jv = $tmp . '/jv'; $login($vn, $PW, $jv);
+    $stale = function () use ($post, $jv, $PW, $tokens, $clearMail, $calm) { $clearMail(); $calm(); $post($jv, ['action' => 'acc_email', 'email' => 'weg' . bin2hex(random_bytes(3)) . '@example.test', 'confirm' => $PW]); return $tokens('vic@example.test')[0] ?? ''; };
+    $reset = function () use ($db, $vic, $jv, $login, $vn, $PW, $calm) { ks_close($vic); $db->prepare('UPDATE users SET email = ?, email_old_until = 0 WHERE id = ?')->execute(['vic@example.test', $vic]); $calm(); $login($vn, $PW, $jv); };
+    foreach (['passwort', '2fa-aus'] as $cmd) {
+        $old = $stale(); $cli($cmd, $vn);
+        t($old !== '' && ks_token_uid($old) === 0 && !ks_restore($vic, 'Test') && (string)$one('SELECT snapshot FROM acc_cases WHERE user_id = ? ORDER BY id DESC LIMIT 1', [$vic]) === '', 'alter Link nach „ghostnode login ' . $cmd . '“ wirkungslos');
+        $db->prepare("UPDATE users SET password_hash = ?, must_change_pw = 0, pw_set = 1 WHERE id = ?")->execute([password_hash($PW, PASSWORD_DEFAULT), $vic]);
+        $reset();
+    }
+    $adm = $tmp . '/adm'; $calm(); $login($ownName, $PW, $adm); $calm(); $pkSecond($adm, $REAL);
+    foreach (['user_save', 'user_2fa_reset'] as $how) {
+        $old = $stale(); $calm();
+        req('/admin.php', $adm, ['tab' => 'users', 'action' => $how, 'id' => $vic, 'username' => $vn, 'role_id' => $roleU, 'active' => '1', 'password' => 'Vom-Admin-987!'], ['Origin: ' . $HO]);
+        t($old !== '' && ks_token_uid($old) === 0 && !ks_restore($vic, 'Test'), 'alter Link nach ' . $how . ' durch die Verwaltung wirkungslos');
+        $db->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($PW, PASSWORD_DEFAULT), $vic]);
+        $reset();
+    }
+
+    // Umbenennen und Ablaufdatum
+    $ripen($OWN); $calm(); $clearMail();
+    req('/admin.php', $adm, ['tab' => 'users', 'action' => 'user_save', 'id' => $OWN, 'username' => 'gekapert' . substr($ownName, -6), 'active' => '1', 'expires_at' => '2027-01-01'], ['Origin: ' . $HO]);
+    $tkN = $tokens('chefin@example.test')[0] ?? '';
+    t($user($OWN)['username'] !== $ownName && $tkN !== '' && str_contains($mails()[0]['text'], 'Benutzername geändert') && str_contains($mails()[0]['text'], 'Ablaufdatum'), 'Umbenennen und Ablaufdatum werden gemeldet');
+    $calm(); $undo($tkN, $tmp . '/u5');
+    t($user($OWN)['username'] === $ownName && (string)$user($OWN)['expires_at'] === '', '… und zurückgestellt');
+    // Name inzwischen vergeben
+    $calm(); $login($vn, $PW, $jv); $st0 = ks_state($vic);
+    $db->prepare('UPDATE users SET username = ? WHERE id = ?')->execute(['neu' . $vn, $vic]); ks_record($vic, $st0);
+    $squat = auth_create($vn, $PW, $roleU);
+    $db->prepare('UPDATE users SET email = ? WHERE id = ?')->execute(['anders@example.test', $vic]);
+    $note = ''; $clearMail();
+    t(ks_restore($vic, 'Test', $note) && str_contains($note, 'vergeben') && $user($vic)['username'] === 'neu' . $vn && $user($vic)['email'] === 'vic@example.test', 'Name belegt: Rest zurückgestellt, ehrlich gemeldet');
+    $tos = array_column($mails(), 'to');
+    t(in_array('vic@example.test', $tos, true) && in_array('anders@example.test', $tos, true), '„Konto zurückgestellt“ auch an die Adresse von unmittelbar davor');
+
+    // selbst gesetztes Passwort löscht keinen Passkey
+    $calm(); $ripen($OWN); ks_close($OWN);
+    $adm = $tmp . '/adm2'; $login($ownName, $PW, $adm); $calm(); $pkSecond($adm, $REAL);
+    req('/admin.php', $adm, ['tab' => 'users', 'action' => 'user_save', 'id' => $OWN, 'username' => $ownName, 'active' => '1', 'password' => 'Gekapert-Passwort-9!'], ['Origin: ' . $HO]);
+    t(password_verify('Gekapert-Passwort-9!', $user($OWN)['password_hash']) && (int)$user($OWN)['pw_ripe'] > time() + 86000, 'eigenes Passwort über die Benutzerverwaltung: 24 h Reifezeit');
+    $rk2 = (int)$one('SELECT id FROM webauthn_credentials WHERE user_id = ? ORDER BY id LIMIT 1', [$OWN]); $nk = webauthn_count($OWN);
+    $calm(); $post($adm, ['action' => 'wa_delete', 'id' => $rk2, 'confirm' => 'Gekapert-Passwort-9!']);
+    t(webauthn_count($OWN) === $nk, '… und bestätigt damit kein Löschen eines Passkeys');
+    $db->prepare('UPDATE users SET password_hash = ?, pw_ripe = 0 WHERE id = ?')->execute([password_hash($PW, PASSWORD_DEFAULT), $OWN]);
+
+    // mehr als 20 Änderungen, Verlängerung, Deckel 14 Tage, Ablauf
+    $calm(); ks_close($vic); $db->exec('DELETE FROM acc_changes WHERE user_id = ' . $vic); $clearMail();
+    $chg = function (string $mail) use ($db, $vic) { $b = ks_state($vic); $db->prepare('UPDATE users SET email = ? WHERE id = ?')->execute([$mail, $vic]); ks_record($vic, $b); };
+    $t0 = time();
+    $GLOBALS['__ks_now'] = $t0;
+    for ($i = 1; $i <= 25; $i++) $chg("m$i@example.test");
+    $toOrig = count(array_filter($mails(), fn($m) => $m['to'] === 'vic@example.test'));
+    t($toOrig === KS_MAILS_MAX && (int)$one('SELECT COUNT(*) FROM acc_changes WHERE user_id = ?', [$vic]) === 25, 'mehr als 20 Änderungen in 24 h: ' . $toOrig . ' Meldungen, alle erfasst');
+    $firstTok = $tokens('vic@example.test')[0];
+    $GLOBALS['__ks_now'] = $t0 + 86400 + 60; $clearMail();
+    $chg('spaeter@example.test');
+    t(count(array_filter($mails(), fn($m) => $m['to'] === 'vic@example.test')) === 1, 'nach 24 h wird wieder gemeldet');
+    $GLOBALS['__ks_now'] = $t0 + KS_UNDO + 3600;
+    t(ks_token_uid($firstTok) === $vic, 'Verlängerung: der erste Link gilt nach mehr als 72 h noch');
+    for ($d = 3; $d <= 16; $d += 2) { $GLOBALS['__ks_now'] = $t0 + $d * 86400; $chg("d$d@example.test"); }
+    t((int)$one("SELECT COUNT(*) FROM acc_cases WHERE user_id = ? AND state = 'open' AND expires - created > ?", [$vic, KS_MAX_AGE]) === 0, 'kein Vorher-Stand lebt länger als 14 Tage');
+    $GLOBALS['__ks_now'] = $t0 + KS_MAX_AGE + 60;
+    ks_purge();
+    t(ks_token_uid($firstTok) === 0, 'nach 14 Tagen ist der erste Stand gelöscht');
+    $GLOBALS['__ks_now'] = $t0 + 30 * 86400;
+    ks_purge();
+    t((int)$one('SELECT COUNT(*) FROM acc_cases WHERE user_id = ?', [$vic]) === 0 && (string)$user($vic)['email_old'] === '', 'Ablauf: Stände weg, bisherige E-Mail-Adresse geleert');
+    unset($GLOBALS['__ks_now']);
+
+    // frisch verknüpftes Telegram zählt nicht als Bestätigung
+    $db->prepare('INSERT INTO tg_links (tg_id, user_id, username, name, linked) VALUES (?, ?, ?, ?, ?)')->execute(['777001', $vic, 'x', 'X', time()]);
+    $_SESSION['auth'] = null; unset($_SESSION['auth_pending']);
+    auth_finish_login(user_load($vic), false, 'Telegram', ['telegram']);
+    t(empty($_SESSION['auth']['ext_at']) && ks_session_unripe() && !twofa_external_fresh(user_load($vic)), 'neue Telegram-Verknüpfung: meldet an, bestätigt 24 h nichts');
+    $db->exec('UPDATE users SET pw_set = 0 WHERE id = ' . $vic);
+    auth_finish_login(user_load($vic), false, 'Telegram', ['telegram']);
+    t(!empty($_SESSION['auth']['ext_at']), '… ohne anderen reifen Nachweis zählt sie (kein Aussperren)');
+    $db->exec('UPDATE users SET pw_set = 1 WHERE id = ' . $vic);
+    $db->exec('UPDATE tg_links SET linked = ' . (time() - KS_RIPE - 60) . ' WHERE user_id = ' . $vic);
+    auth_finish_login(user_load($vic), false, 'Telegram', ['telegram']);
+    t(!empty($_SESSION['auth']['ext_at']) && !ks_session_unripe(), '… nach 24 h wie bisher');
+
 } finally {
     proc_terminate($proc);
 }

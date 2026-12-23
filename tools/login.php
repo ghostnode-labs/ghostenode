@@ -59,6 +59,7 @@ try {
             $db->prepare('UPDATE users SET password_hash = ?, must_change_pw = 1, session_version = session_version + 1, password_changed = ? WHERE id = ?')
                ->execute([password_hash($pw, PASSWORD_DEFAULT), date('Y-m-d H:i:s'), (int)$u['id']]);
             $db->exec('DELETE FROM login_attempts');
+            ks_close((int)$u['id']);   // ein älterer „Das war ich nicht“-Link darf die Rettung nicht zurücknehmen
             $log('Passwort zurückgesetzt', $u['username']);
             $say("✔ Neues Einmal-Passwort für „{$u['username']}“ (wird nur jetzt angezeigt):\n\n    $pw\n");
             $say('Damit auf /admin.php anmelden – die Webseite verlangt danach sofort ein eigenes neues Passwort. Alle alten Sitzungen sind abgemeldet.');
@@ -69,19 +70,22 @@ try {
             $u = $find($user);
             $db->prepare("UPDATE users SET totp_secret = '', totp_recovery = '[]', sec_level = '', session_version = session_version + 1 WHERE id = ?")->execute([(int)$u['id']]);
             $db->prepare('DELETE FROM webauthn_credentials WHERE user_id = ?')->execute([(int)$u['id']]);   // 9.7: auch Passkeys/Sicherheitsschlüssel, Stufe auf Standard
+            ks_close((int)$u['id']);
             $log('Zwei-Faktor abgeschaltet', $u['username']);
             $say("✔ Zwei-Faktor-Anmeldung für „{$u['username']}“ ist aus (App-Code, Passkeys, Sicherheitsschlüssel; Stufe = Standard). Nach dem Login unter „Mein Konto“ neu einrichten (Admins müssen das wieder tun).");
             break;
         case 'wiederherstellen': case 'restore':
             $u = $find($user);
-            if (!ks_restore((int)$u['id'], 'Server (ghostnode login)')) $fail("Für „{$u['username']}“ gibt es keine offene Änderung der letzten 72 Stunden.");
+            $note = '';
+            if (!ks_restore((int)$u['id'], 'Server (ghostnode login)', $note)) $fail("Für „{$u['username']}“ gibt es keine offene Änderung der letzten 72 Stunden.");
             $log('Konto auf den Stand vor den letzten Änderungen zurückgestellt', $u['username']);
-            $say("✔ „{$u['username']}“ ist wieder auf dem Stand vor der ersten offenen Änderung (E-Mail, Faktoren, Codes, Passwort, Verknüpfungen). Alle Geräte sind abgemeldet.");
+            $say("✔ „{$u['username']}“ ist wieder auf dem Stand vor der ersten offenen Änderung (E-Mail, Faktoren, Codes, Passwort, Verknüpfungen). Alle Geräte sind abgemeldet." . ($note !== '' ? "\n" . $note : ''));
             break;
         case 'aktivieren': case 'activate':
             $u = $find($user);
             $db->prepare('UPDATE users SET active = 1, expires_at = NULL WHERE id = ?')->execute([(int)$u['id']]);
             $db->exec('DELETE FROM login_attempts');
+            ks_close((int)$u['id']);
             $log('Konto freigeschaltet', $u['username']);
             $say("✔ Konto „{$u['username']}“ ist wieder aktiv.");
             break;

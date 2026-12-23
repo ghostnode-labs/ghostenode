@@ -9,23 +9,30 @@
  *  - Jede Änderung an Faktoren, Codes, E-Mail, Passwort oder Verknüpfungen wird gemeldet (E-Mail an die ursprüngliche Adresse, internes
  *    Postfach, Audit). Die Meldung trägt einen Einmal-Link „Das war ich nicht“ (nur sein Hash wird gespeichert, 72 h). Er stellt den Stand
  *    VOR der ersten noch offenen Änderung wieder her und meldet alle Geräte ab – er gibt nie Zugang.
- *  - Der Vorher-Stand liegt verschlüsselt in acc_cases und wird 72 h nach der letzten Änderung gelöscht.
- * Kein Endpunkt bestätigt, verkürzt oder löscht einen offenen Vorgang – auch nicht für angemeldete Sitzungen.
+ *  - Auch neue dauerhafte Zugänge (Admin-App, Claude-Konnektor, API-Schlüssel, App-Passwort) werden so gemeldet; Zurückstellen entzieht sie.
+ *  - Der Link geht nur per E-Mail an eine Adresse außerhalb von GhostNode – nie ins interne Postfach.
+ *  - Der Vorher-Stand liegt verschlüsselt in acc_cases und wird 72 h nach der letzten Änderung gelöscht, spätestens nach 14 Tagen.
+ * Kein Endpunkt für angemeldete Sitzungen bestätigt, verkürzt oder löscht einen offenen Vorgang. Nur ein Eingriff der Verwaltung oder des
+ * Servers (Passwort setzen, 2FA zurücksetzen) schließt ihn (ks_close), damit ein alter Link den Eingriff nicht zurücknimmt.
  */
 require_once __DIR__ . '/../core/crypto.php';
 
 const KS_RIPE = 86400;        // 24 h
 const KS_UNDO = 259200;       // 72 h
-const KS_MAILS_MAX = 20;      // höchstens so viele Meldungen je offenem Vorgang (protokolliert wird jede Änderung)
+const KS_MAX_AGE = 1209600;   // ein Vorher-Stand liegt höchstens 14 Tage
+const KS_MAILS_MAX = 20;      // höchstens so viele Meldungen je Konto in 24 Stunden (protokolliert wird jede Änderung)
 const KS_BAD_LINK = 'Dieser Link ist ungültig, abgelaufen oder wurde schon benutzt.';
 const KS_KINDS = [
     'totp_on' => 'Authenticator-App eingerichtet', 'totp_off' => 'Authenticator-App ausgeschaltet',
     'key_add' => 'Passkey oder Sicherheitsschlüssel hinzugefügt', 'key_del' => 'Passkey oder Sicherheitsschlüssel entfernt', 'key_cls' => 'Art eines Schlüssels geändert',
     'codes' => 'Neue Wiederherstellungscodes erzeugt', 'email' => 'E-Mail-Adresse geändert', 'password' => 'Passwort geändert', 'password_first' => 'Erstes Passwort gesetzt',
     'discord' => 'Discord-Verknüpfung geändert', 'telegram' => 'Telegram-Verknüpfung geändert', 'level' => 'Sicherheitsstufe geändert',
+    'name' => 'Benutzername geändert', 'expiry' => 'Ablaufdatum des Kontos geändert',
+    'access_api' => 'Zugang hinzugefügt: API-Schlüssel', 'access_mail' => 'Zugang hinzugefügt: App-Passwort für Mail-Programme',
+    'access_mcp' => 'Zugang hinzugefügt: Claude-Konnektor', 'access_admin' => 'Zugang hinzugefügt: Admin-App',
 ];
 /** Spalten in users, die zum Sicherheitsstand gehören (und zurückgestellt werden) */
-const KS_USER_COLS = ['email', 'email_verified', 'password_hash', 'pw_set', 'totp_secret', 'totp_recovery', 'discord_id', 'discord_name', 'discord_avatar', 'sec_level',
+const KS_USER_COLS = ['username', 'expires_at', 'email', 'email_verified', 'password_hash', 'pw_set', 'totp_secret', 'totp_recovery', 'discord_id', 'discord_name', 'discord_avatar', 'sec_level',
     'totp_ripe', 'rec_ripe', 'pw_ripe', 'email_old', 'email_old_verified', 'email_old_until', 'email_hold_until'];
 
 function ks_now(): int { return (int)($GLOBALS['__ks_now'] ?? time()); }
@@ -43,6 +50,16 @@ function ks_has_mature(array $u): bool {
     if (function_exists('twofa_level') && twofa_level($u) === 'passkey') return false;   // dort zählt nur ein Passkey
     if ((int)($u['pw_set'] ?? 1) !== 0 && (string)($u['password_hash'] ?? '') !== '' && ks_ripe($u['pw_ripe'] ?? 0)) return true;
     return (string)($u['totp_secret'] ?? '') !== '' && ks_ripe($u['totp_ripe'] ?? 0);
+}
+/** bis wann die Telegram-Verknüpfung noch unreif ist (0 = reif, keine, oder es gibt keinen anderen reifen Nachweis) */
+function ks_tg_unripe_until(int $uid): int {
+    $st = site_db()->prepare('SELECT linked FROM tg_links WHERE user_id = ?');
+    $st->execute([$uid]);
+    $ripe = (int)$st->fetchColumn() + KS_RIPE;
+    $st->closeCursor();
+    if (ks_ripe($ripe)) return 0;
+    $u = user_load($uid);
+    return $u && (ks_has_mature($u) || (string)($u['discord_id'] ?? '') !== '') ? $ripe : 0;
 }
 /** Ist diese Anmeldung nur mit einem noch unreifen Faktor entstanden? (dann gibt es keine Ausnahme ohne Bestätigung) */
 function ks_session_unripe(): bool { return (int)($_SESSION['auth']['unripe_until'] ?? 0) > ks_now(); }
@@ -76,6 +93,8 @@ function ks_codes(array $u): array { $l = json_decode((string)$u['totp_recovery'
 /** Arten der Änderung zwischen zwei Ständen (verbrauchte Codes, Zähler, Namen zählen nicht) */
 function ks_diff(array $a, array $b): array {
     $x = $a['u']; $y = $b['u']; $out = [];
+    if ((string)$x['username'] !== (string)$y['username']) $out[] = 'name';
+    if ((string)$x['expires_at'] !== (string)$y['expires_at']) $out[] = 'expiry';
     if ((string)$x['email'] !== (string)$y['email']) $out[] = 'email';
     if ((string)$x['password_hash'] !== (string)$y['password_hash']) $out[] = (int)$x['pw_set'] === 0 ? 'password_first' : 'password';
     if ((string)$x['totp_secret'] !== (string)$y['totp_secret']) $out[] = (string)$y['totp_secret'] === '' ? 'totp_off' : 'totp_on';
@@ -134,7 +153,16 @@ function ks_purge(): int {
     $db->prepare('DELETE FROM acc_changes WHERE case_id IN (SELECT id FROM acc_cases WHERE expires <= ?)')->execute([ks_now()]);
     $st = $db->prepare('DELETE FROM acc_cases WHERE expires <= ?');
     $st->execute([ks_now()]);
-    return $st->rowCount();
+    $n = $st->rowCount();
+    // die bisherige E-Mail-Adresse wird nach Ablauf ihrer Frist wirklich gelöscht
+    $db->prepare("UPDATE users SET email_old = '', email_old_verified = 0, email_old_until = 0 WHERE email_old_until > 0 AND email_old_until <= ?")->execute([ks_now()]);
+    return $n;
+}
+/** Verwaltung/Server hat eingegriffen: offene Vorgänge schließen, Vorher-Stand und Link-Hashes löschen – alte Links sind danach wirkungslos */
+function ks_close(int $uid): void {
+    $db = site_db();
+    $db->prepare("UPDATE acc_cases SET state = 'closed', snapshot = '' WHERE user_id = ? AND state IN ('open', 'undoing')")->execute([$uid]);
+    $db->prepare("UPDATE acc_changes SET token_hash = '', token_expires = 0 WHERE user_id = ?")->execute([$uid]);
 }
 
 function ks_record(int $uid, array $before, bool $link = true): void {
@@ -153,26 +181,67 @@ function ks_record(int $uid, array $before, bool $link = true): void {
            ->execute([$keep ? $before['u']['email_old'] : $before['u']['email'], $keep ? (int)$before['u']['email_old_verified'] : (int)$before['u']['email_verified'],
                       $keep ? (int)$before['u']['email_old_until'] : $now + KS_UNDO, empty($GLOBALS['__ks_confirmed']) ? $now + KS_RIPE : 0, $uid]);
     }
-    $cases = ks_open_cases($uid);
-    if (!$cases) {
-        $db->prepare("INSERT INTO acc_cases (user_id, created, expires, state, snapshot) VALUES (?, ?, ?, 'open', ?)")
-           ->execute([$uid, $now, $now + KS_UNDO, crypto_encrypt('konto-undo', $before)]);
-        $caseId = (int)$db->lastInsertId();
-        $snap = $before;
-    } else {
-        $caseId = (int)$cases[0]['id'];
-        $db->prepare('UPDATE acc_cases SET expires = ? WHERE id = ?')->execute([$now + KS_UNDO, $caseId]);   // nur verlängern, nie verkürzen
-        $snap = crypto_decrypt('konto-undo', (string)$cases[0]['snapshot']) ?: $before;
+    ks_note($uid, $kinds, $before, $link);
+}
+
+/** Ein neuer dauerhafter Zugang ($kind: access_api|access_mail|access_mcp|access_admin) – gemeldet wie eine Änderung, nie mit seinem Inhalt */
+function ks_access(int $uid, string $kind): void {
+    try {
+        $state = ks_state($uid);
+        if ($state === null) return;
+        ks_purge();
+        ks_note($uid, [$kind], $state, true);
+    } catch (Throwable $e) { error_log('kontoschutz (Zugang): ' . $e->getMessage()); }
+}
+
+/** Änderung in den offenen Vorgang eintragen und melden. $link = false (Eingriff der Verwaltung): nur melden, kein Vorgang */
+function ks_note(int $uid, array $kinds, array $before, bool $link): void {
+    $db = site_db();
+    $now = ks_now();
+    $caseId = 0;
+    $snap = $before;
+    $token = '';
+    if ($link) {
+        $cases = ks_open_cases($uid);
+        $last = $cases ? end($cases) : null;
+        // ein Vorgang verlängert sich mit jeder Änderung, aber nie über 14 Tage; reicht die Zeit nicht mehr für 72 h, beginnt ein neuer
+        if ($last && (int)$last['created'] + KS_MAX_AGE >= $now + KS_UNDO) {
+            $caseId = (int)$last['id'];
+            $db->prepare('UPDATE acc_cases SET expires = ? WHERE id = ?')->execute([$now + KS_UNDO, $caseId]);   // nur verlängern
+            $db->prepare("UPDATE acc_changes SET token_expires = ? WHERE case_id = ? AND token_hash <> ''")->execute([$now + KS_UNDO, $caseId]);
+        } else {
+            $db->prepare("INSERT INTO acc_cases (user_id, created, expires, state, snapshot) VALUES (?, ?, ?, 'open', ?)")
+               ->execute([$uid, $now, $now + KS_UNDO, crypto_encrypt('konto-undo', $before)]);
+            $caseId = (int)$db->lastInsertId();
+        }
+        $first = ks_open_cases($uid)[0] ?? null;
+        $snap = ($first ? crypto_decrypt('konto-undo', (string)$first['snapshot']) : null) ?: $before;
+        $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
     }
-    $token = $link ? rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=') : '';
+    $n = $db->prepare('SELECT COUNT(*) FROM acc_changes WHERE user_id = ? AND created > ?');
+    $n->execute([$uid, $now - 86400]);
+    $today = (int)$n->fetchColumn();
+    $n->closeCursor();
     $db->prepare('INSERT INTO acc_changes (case_id, user_id, kind, created, device, token_hash, token_expires) VALUES (?, ?, ?, ?, ?, ?, ?)')
        ->execute([$caseId, $uid, implode(',', $kinds), $now, mb_substr(ks_device(), 0, 80), $token !== '' ? hash('sha256', $token) : '', $token !== '' ? $now + KS_UNDO : 0]);
     $u = user_load($uid);
     if (!$u) return;
     audit('Konto geändert', ks_kinds_text(implode(',', $kinds)), 'security', $u);
-    $n = $db->prepare('SELECT COUNT(*) FROM acc_changes WHERE case_id = ?');
-    $n->execute([$caseId]);
-    if ((int)$n->fetchColumn() <= KS_MAILS_MAX) ks_notify($u, $kinds, $token, (string)$snap['u']['email'], (string)$before['u']['email']);
+    if ($today < KS_MAILS_MAX) ks_notify($u, $kinds, $token, (string)$snap['u']['email'], (string)$before['u']['email']);
+}
+
+/** Liegt die Adresse bei GhostNode selbst? Dann könnte dieselbe Sitzung sie lesen – dorthin geht nie ein Link. */
+function ks_own_mailbox(string $mail): bool {
+    require_once __DIR__ . '/inbox.php';
+    $dom = strtolower(trim((string)substr((string)strrchr($mail, '@'), 1), " \t\r\n>."));
+    if ($dom === '') return false;
+    $own = [inbox_domain(), mail_domain(), webauthn_alt_domain()];
+    foreach ($own as $d) {
+        if ($d === '') continue;
+        $base = preg_replace('/^post\./', '', $d);
+        if ($dom === $d || $dom === $base || str_ends_with($dom, '.' . $base)) return true;
+    }
+    return false;
 }
 
 /** Adresse des Rückgängig-Links ('' wenn die Adresse der Webseite nicht eindeutig ist) */
@@ -193,14 +262,15 @@ function ks_notify(array $u, array $kinds, string $token, string $origMail, stri
         . 'Was: ' . ks_kinds_text(implode(',', $kinds)) . "\n"
         . 'Wann: ' . date('d.m.Y H:i', ks_now()) . " Uhr\n"
         . 'Gerät: ' . ks_device() . "\n\n";
-    $url = $token !== '' ? ks_link($token) : '';
+    // der Link geht nur per E-Mail nach außen – nie ins Postfach und nie an eine Adresse, die bei GhostNode selbst liegt
+    $url = $token !== '' && trim($origMail) !== '' && !ks_own_mailbox($origMail) ? ks_link($token) : '';
     $ask = "Warst du das nicht? Dann gib sofort einem Admin Bescheid.\n";
-    $undo = $url !== ''
+    ks_mail($origMail, $subject, $head . ($url !== ''
         ? "Warst du das nicht? Dann öffne diesen Link (72 Stunden gültig, nur einmal). Er stellt den vorherigen Stand wieder her und meldet alle Geräte ab:\n" . $url . "\n"
-        : $ask;
-    ks_mail($origMail, $subject, $head . $undo);
+        : $ask));
     if (strcasecmp(trim($prevMail), trim($origMail)) !== 0) ks_mail($prevMail, $subject, $head . $ask);
-    try { ks_inbox((int)$u['id'], $subject, $head . $undo); } catch (Throwable $e) { error_log('kontoschutz (Postfach): ' . $e->getMessage()); }
+    $where = $url !== '' ? "Der Link zum Zurückstellen ging an deine E-Mail-Adresse; ohne E-Mail hilft ein Admin.\n" : "Ein Admin kann helfen.\n";
+    try { ks_inbox((int)$u['id'], $subject, $head . "Warst du das nicht? " . $where); } catch (Throwable $e) { error_log('kontoschutz (Postfach): ' . $e->getMessage()); }
 }
 /** direkt ins eigene Postfach (ohne Regeln/Filter), nicht löschbar bis zum Ablauf des Links */
 function ks_inbox(int $uid, string $subject, string $text): void {
@@ -228,7 +298,8 @@ function ks_token_uid(string $token): int {
  * Auf den Stand vor der ersten offenen Änderung zurückstellen und alle Zugänge beenden. false = nichts Offenes (oder ein gleichzeitiger
  * Aufruf war schneller).
  */
-function ks_restore(int $uid, string $how): bool {
+function ks_restore(int $uid, string $how, string &$note = ''): bool {
+    $note = '';
     $cases = ks_open_cases($uid);
     if (!$cases) return false;
     $db = site_db();
@@ -239,10 +310,14 @@ function ks_restore(int $uid, string $how): bool {
     $reopen = fn() => $db->prepare("UPDATE acc_cases SET state = 'open' WHERE id = ? AND state = 'undoing'")->execute([(int)$first['id']]);
     $snap = crypto_decrypt('konto-undo', (string)$first['snapshot']);
     if (!is_array($snap)) { $reopen(); throw new RuntimeException('Der gesicherte Stand ist nicht lesbar.'); }
+    $st = $db->prepare('SELECT email FROM users WHERE id = ?');
+    $st->execute([$uid]);
+    $mailBefore = (string)$st->fetchColumn();
+    $st->closeCursor();
     try {
         ks_end_access($uid, (int)$first['created']);   // zuerst abmelden, damit keine Sitzung dazwischenschreibt
         $db->beginTransaction();
-        ks_apply($uid, $snap);
+        $note = ks_apply($uid, $snap);
         $db->prepare("UPDATE acc_cases SET state = 'undone', snapshot = '' WHERE user_id = ? AND state IN ('open', 'undoing')")->execute([$uid]);
         $db->prepare("UPDATE acc_changes SET token_hash = '', token_expires = 0 WHERE user_id = ?")->execute([$uid]);
         $db->commit();
@@ -258,16 +333,36 @@ function ks_restore(int $uid, string $how): bool {
         auth_2fa_clear($uid);
         audit('Konto zurückgestellt', $how . ' · Stand vom ' . date('d.m.Y H:i', (int)$first['created']) . ' · alle Geräte abgemeldet', 'security', $u);
         $text = 'Dein Konto wurde auf den Stand vom ' . date('d.m.Y H:i', (int)$first['created']) . " Uhr zurückgestellt und alle Geräte wurden abgemeldet.\n"
-              . "Melde dich mit deinem bisherigen Passwort und zweiten Faktor an und ändere danach dein Passwort.\n";
+              . "Melde dich mit deinem bisherigen Passwort und zweiten Faktor an und ändere danach dein Passwort.\n" . ($note !== '' ? $note . "\n" : '');
         ks_mail((string)($u['email'] ?? ''), 'Konto zurückgestellt', $text);
+        if (strcasecmp(trim($mailBefore), trim((string)($u['email'] ?? ''))) !== 0) {   // auch die Adresse von unmittelbar davor erfährt es
+            ks_mail($mailBefore, 'Konto zurückgestellt', 'Das GhostNode-Konto, für das diese Adresse eingetragen war, wurde über „Das war ich nicht“ bzw. vom Server zurückgestellt.' . "\n"
+                . "Wenn du das nicht wolltest, wende dich an einen Admin; wer den Server betreibt, hilft mit „ghostnode login“.\n");
+        }
         try { ks_inbox($uid, 'Konto zurückgestellt', $text); } catch (Throwable $e) { error_log('kontoschutz (Postfach): ' . $e->getMessage()); }
     }
     return true;
 }
 
-function ks_apply(int $uid, array $snap): void {
+/** Stand zurückschreiben → Hinweis, falls etwas nicht zurückgestellt werden konnte ('' = alles) */
+function ks_apply(int $uid, array $snap): string {
     $db = site_db();
     $u = $snap['u'];
+    $note = '';
+    $st = $db->prepare('SELECT username FROM users WHERE id = ?');
+    $st->execute([$uid]);
+    $curName = (string)$st->fetchColumn();
+    $st->closeCursor();
+    if ((string)$u['username'] !== $curName) {
+        $d = $db->prepare('SELECT COUNT(*) FROM users WHERE username = ? COLLATE NOCASE AND id <> ?');
+        $d->execute([$u['username'], $uid]);
+        if ((int)$d->fetchColumn() > 0) {
+            $note = 'Der frühere Benutzername „' . $u['username'] . '“ ist inzwischen vergeben – der Name bleibt „' . $curName . '“. Bitte einen Admin fragen.';
+            unset($u['username']);
+        } else {
+            try { require_once __DIR__ . '/inbox.php'; inbox_alias_on_rename($uid, $curName, (string)$u['username']); } catch (Throwable $e) { /* ohne Postfach */ }
+        }
+    }
     $now = $db->prepare('SELECT totp_recovery FROM users WHERE id = ?');
     $now->execute([$uid]);
     $cur = ks_codes(['totp_recovery' => (string)$now->fetchColumn()]);
@@ -300,6 +395,7 @@ function ks_apply(int $uid, array $snap): void {
     }
     $db->prepare('DELETE FROM tg_links WHERE user_id = ?')->execute([$uid]);
     foreach ($snap['tg'] as $t) $ins('tg_links', $t);
+    return $note;
 }
 
 /** Alle Sitzungen und Zugänge des Kontos beenden: Webseite, Apps, Uhr, Admin-App, Konnektoren, API-Schlüssel seit $since */
@@ -317,7 +413,7 @@ function ks_end_access(int $uid, int $since): void {
     $try('admindev.php', fn() => adm_revoke_user($uid, 'Konto zurückgestellt'));
     $try('nexus_client.php', function () use ($uid) { foreach (nc_tokens($uid) as $t) nc_token_revoke($uid, (int)$t['id']); });
     $try('mailprog.php', fn() => mp_pw_revoke_all($uid));
-    $try('webapi.php', function () use ($uid, $since) { wa_schema(); site_db()->prepare('DELETE FROM api_keys WHERE user_id = ? AND created >= ?')->execute([$uid, $since]); });
+    $try('webapi.php', function () use ($uid, $since) { wa_schema(); site_db()->prepare('DELETE FROM api_keys WHERE user_id = ? AND created >= ?')->execute([$uid, $since - 60]); });
     try { site_db()->prepare('DELETE FROM push_subs WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* Web-Push nie benutzt */ }
     try { site_db()->prepare('UPDATE pw_links SET revoked = 1 WHERE user_id = ? AND used_at = 0')->execute([$uid]); } catch (Throwable $e) { /* keine Passwort-Links */ }
 }

@@ -746,11 +746,16 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($active && !$was['active'] && ban_user_banned($uid)) throw new InvalidArgumentException('Dieses Konto ist gebannt bzw. gesperrt – bitte in „Banne“ aufheben.');   // 9.6
                     if ($was['role_is_system'] && $was['active'] && !$active && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
                     if ($uid === roles_owner_id() && !$active) throw new InvalidArgumentException('Das Konto der Besitzerin bleibt aktiv.');
+                    // Eingriff an einem fremden Konto (Name/Ablauf): ein älterer Rückgängig-Link darf ihn nicht zurücknehmen
+                    if ($uid !== (int)$me['id'] && ((string)$was['username'] !== $username || (string)($was['expires_at'] ?? '') !== (string)($expires ?? ''))) ks_close($uid);
                     $db->prepare('UPDATE users SET username = ?, display_name = ?, active = ?, note = ?, expires_at = ?, must_change_pw = ? WHERE id = ?')->execute([$username, $display, $active, $note, $expires, $must, $uid]);
                     $role = (int)$was['role_id'];
                     if ($pw !== '') {
                         if ($e = auth_validate_password($pw, $pw, $username)) throw new InvalidArgumentException($e);
+                        if ($uid !== (int)$me['id']) ks_close($uid);
                         $db->prepare("UPDATE users SET password_hash = ?, password_changed = datetime('now','localtime') WHERE id = ?")->execute([password_hash($pw, PASSWORD_DEFAULT), $uid]);
+                        // eigenes Passwort über die Benutzerverwaltung: wie jedes neue erst nach der Reifezeit eine Bestätigung
+                        if ($uid === (int)$me['id']) $db->prepare('UPDATE users SET pw_ripe = ? WHERE id = ?')->execute([ks_now() + KS_RIPE, $uid]);
                     }
                     if (strtolower((string)$was['username']) !== strtolower($username)) {   // 9.7: alte Mail-Adresse bleibt 90 Tage als Alias
                         require_once __DIR__ . '/inc/modules/inbox.php';
@@ -831,6 +836,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             break;
                         case 'expire':
                             $d = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_POST['date'] ?? '') ? $_POST['date'] . ' 23:59:59' : null;
+                            if ($uid !== (int)$me['id']) { ks_watch($uid, false); ks_close($uid); }
                             $db->prepare('UPDATE users SET expires_at = ? WHERE id = ?')->execute([$d, $uid]);
                             break;
                         case 'delete':
@@ -855,6 +861,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $u = user_load((int)($_POST['id'] ?? 0));
                 if (!$u) break;
                 $assert_can_touch($u);
+                if ((int)$u['id'] !== (int)$me['id']) ks_close((int)$u['id']);
                 totp_disable((int)$u['id']);
                 $wn = webauthn_delete_all((int)$u['id']);   // 9.7: auch Passkeys/Sicherheitsschlüssel + Sicherheitsstufe zurück auf Standard
                 $db->prepare("UPDATE users SET sec_level = '' WHERE id = ?")->execute([(int)$u['id']]);
@@ -2733,7 +2740,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <?php if ($ks_new): ?><ul class="muted small ks-list"><?php foreach ($ks_new as $x): ?><li><b data-no-i18n><?php echo e($x['label']); ?></b> <span>zählt ab</span> <b data-no-i18n><?php echo e(date('d.m. H:i', $x['at'])); ?></b> <span>als Bestätigung</span></li><?php endforeach; ?></ul>
                 <p class="muted small">Neue Faktoren gelten sofort zum Anmelden. Zum Entfernen anderer Faktoren oder zum Ändern von E-Mail und Passwort zählen sie erst nach 24 Stunden.</p><?php endif; ?>
                 <?php if ($ks_ev): ?><ul class="small ks-list"><?php foreach ($ks_ev as $x): ?><li><b><?php echo e(ks_kinds_text((string)$x['kind'])); ?></b><br><span class="muted" data-no-i18n><?php echo e(date('d.m.Y H:i', (int)$x['created']) . ' · ' . $x['device']); ?></span></li><?php endforeach; ?></ul>
-                <p class="muted small">Warst du das nicht? In der Meldung per E-Mail und im Postfach steht ein Link, der den vorherigen Stand wiederherstellt (72 Stunden gültig).</p><?php endif; ?>
+                <p class="muted small">Warst du das nicht? In der Meldung per E-Mail steht ein Link, der den vorherigen Stand wiederherstellt (72 Stunden gültig). Ohne E-Mail hilft ein Admin.</p><?php endif; ?>
             </div>
             <?php endif; ?>
             <div class="panel" id="seclevel">

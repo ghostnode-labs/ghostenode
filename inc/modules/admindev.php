@@ -163,6 +163,7 @@ function adm_issue(?array $issuer, int $uid, array $o): array {
     $d = adm_device($id);
     log_record('rechte', 'Admin-App: Gerät ausgestellt', ['actor_id' => $issuer['id'] ?? null, 'actor' => $issuer ? (string)$issuer['username'] : 'root', 'target' => '@' . $u['username'],
         'detail' => adm_device_label($d) . ' · Freigaben: ' . adm_scopes_label($want) . ' · gültig bis ' . date('d.m.Y', (int)$d['expires']) . ($issuer ? '' : ' · über ghostnode admin-geraet'), 'level' => 'warn'], $issuer !== null);
+    ks_access($uid, 'access_admin');
     return ['code' => $code, 'shown' => adm_code_show($code), 'uri' => adm_pair_uri($code), 'device' => $d, 'pair_expires' => $now + ADM_PAIR_TTL];
 }
 
