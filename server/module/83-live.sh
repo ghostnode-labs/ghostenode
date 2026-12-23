@@ -517,7 +517,7 @@ glive_rtmps_conf() {   # glive_rtmps_conf HOST → vollständige, eigene nginx-K
     echo "worker_processes 1;"
     echo "pid $GLIVE_RTMPS_RUN/nginx.pid;"
     echo "error_log stderr crit;"
-    echo "events { worker_connections 64; }"
+    echo "events { worker_connections 512; }"
     echo "stream {"
     echo "    limit_conn_zone \$binary_remote_addr zone=gnglive_rtmps:1m;"
     echo "    server {"
