@@ -86,8 +86,9 @@ if [ "@WANT_WEB@" = 1 ]; then
     # data/idcheck: Ausweis-Kopien (verschlüsselt, höchstens 7 Tage) kommen nie ins Backup
     # data/albums/r, data/albums/t: vorgelegte Bilder zu Meldungen (befristet, für die Entscheidung) – nie vervielfältigen
     # data/cache: nur Zwischenspeicher (Bilder-/Feed-/Release-Cache, wird neu geholt) – nicht sichern; ändert sich laufend („file changed as we read it“)
+    # data/medien-box: Zwischenspeicher der Medien-Galerie (Kopien aus der eigenen Storage Box, entstehen neu) – nicht vervielfältigen
     # tar-Rückgabe 1 = eine Datei hat sich beim Lesen geändert (Archiv trotzdem vollständig lesbar) → nur Hinweis, kein Abbruch; ab 2 = echter Fehler
-    GN_TAR=0; tar --warning=no-file-changed -czf "$W/webseite-data.tar.gz" --exclude=data/idcheck --exclude=data/albums/r --exclude=data/albums/t --exclude=data/cache -C "@WEB_DIR@" data $( [ -d "@WEB_DIR@/uploads" ] && echo uploads ) 2> "$W/.tar.err" || GN_TAR=$?
+    GN_TAR=0; tar --warning=no-file-changed -czf "$W/webseite-data.tar.gz" --exclude=data/idcheck --exclude=data/albums/r --exclude=data/albums/t --exclude=data/cache --exclude=data/medien-box -C "@WEB_DIR@" data $( [ -d "@WEB_DIR@/uploads" ] && echo uploads ) 2> "$W/.tar.err" || GN_TAR=$?
     if [ "$GN_TAR" = 1 ]; then echo "Hinweis: webseite-data – Dateien haben sich beim Sichern geändert (Archiv gespeichert): $(head -n 3 "$W/.tar.err" | tr '\n' ' ' | cut -c1-300)" >&2
     elif [ "$GN_TAR" != 0 ]; then cat "$W/.tar.err" >&2; exit "$GN_TAR"; fi
     rm -f "$W/.tar.err"

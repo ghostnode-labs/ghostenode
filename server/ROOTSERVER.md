@@ -2173,8 +2173,8 @@ sieht alles unter dem Basisordner – nichts Privates hineinlegen.**
    schreiben; geht das, wird nichts aktiviert.
 
 Der Timer `ghostnode-medien-box` liest alle 15 Minuten (oder nach „Jetzt neu einlesen“) rekursiv ein (nur Bild/GIF/Video, ohne Verknüpfungen,
-höchstens 10 Ebenen und 200 000 Dateien) und erzeugt Vorschauen. Zwischenspeicher: `data/medien-box/` (nicht öffentlich, Obergrenze in der Karte,
-Vorgabe 2 GB). Stand: `ghostnode medien-box status`. Das Passwort liegt verschlüsselt in der Datenbank (`data/keys/.medien_box_key_*.php`).
+höchstens 10 Ebenen und 200 000 Dateien) und erzeugt Vorschauen. Was auf der Box gelöscht wurde, verschwindet beim nächsten vollständigen Einlesen. Zwischenspeicher: `data/medien-box/` (nicht öffentlich, nicht im Backup,
+Obergrenze in der Karte, Vorgabe 2 GB). Stand: `ghostnode medien-box status`. Das Passwort liegt verschlüsselt in der Datenbank (`data/keys/.medien_box_key_*.php`).
 
 ## Versionen aktualisieren (🔄)
 

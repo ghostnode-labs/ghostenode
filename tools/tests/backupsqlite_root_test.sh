@@ -60,7 +60,7 @@ newroot() {   # Wegwerf-„Server“ mit Webseite (tools/db.php kennt export-sql
     local R; R=$(mktemp -d "$T/r.XXXX")
     mkdir -p "$R/etc/ghostnode/backup.d" "$R/www site/data" "$R/www site/tools" "$R/bk" "$R/tmp"; chmod 0700 "$R/bk"; chmod 0750 "$R/etc/ghostnode" "$R/etc/ghostnode/backup.d"
     printf "<?php\n        case 'export-sqlite':\n" > "$R/www site/tools/db.php"; echo x > "$R/www site/data/x"
-    mkdir -p "$R/www site/data/cache/movie"; echo c > "$R/www site/data/cache/movie/bild"
+    mkdir -p "$R/www site/data/cache/movie"; echo c > "$R/www site/data/cache/movie/bild"; mkdir -p "$R/www site/data/medien-box/cache"; echo c > "$R/www site/data/medien-box/cache/a"
     echo "$R"
 }
 runbk() {   # runbk R [MOCK_PHP] → Rückgabe; Ausgabe in $R/out, Aufrufe in $T/calls.log
@@ -86,7 +86,7 @@ t $(( $? == 0 )) "Export ok: datenbank-sqlite/webseite/ im Archiv"
 [ -n "$A" ] && tar -xOf "$A" ./datenbank-sqlite/webseite/db/site_0123456789abcdef01234567.sqlite | grep -qx 'SQLite-Daten'; t $(( $? == 0 )) "Export ok: Inhalt unverändert im Archiv"
 [ -n "$A" ] && grep -qx './webseite-data.tar.gz' <<<"$(tar -tf "$A")" && grep -qx './einstellungen.tar.gz' <<<"$(tar -tf "$A")"; t $(( $? == 0 )) "Export ok: übrige Teile wie bisher"
 [ -n "$A" ] && ! grep -q 'sqlite.log' <<<"$(tar -tf "$A")"; t $(( $? == 0 )) "Export ok: kein Protokoll der Kopie im Archiv"
-[ -n "$A" ] && tar -xOf "$A" ./webseite-data.tar.gz | tar -tzf - | grep -qx 'data/x' && ! tar -xOf "$A" ./webseite-data.tar.gz | tar -tzf - | grep -q '^data/cache'; t $(( $? == 0 )) "Export ok: data/cache (nur Zwischenspeicher) nicht in webseite-data, data/ sonst schon"
+[ -n "$A" ] && tar -xOf "$A" ./webseite-data.tar.gz | tar -tzf - | grep -qx 'data/x' && ! tar -xOf "$A" ./webseite-data.tar.gz | tar -tzf - | grep -qE '^data/(cache|medien-box)'; t $(( $? == 0 )) "Export ok: data/cache und data/medien-box (nur Zwischenspeicher) nicht in webseite-data, data/ sonst schon"
 [ -n "$A" ] && ! grep -q 'tar.err' <<<"$(tar -tf "$A")"; t $(( $? == 0 )) "Export ok: kein tar-Fehlerprotokoll im Archiv"
 grep -q '^SQLite-Kopie der Webseite: ok (Fertig: 7 SQLite-Dateien' "$R/out"; t $(( $? == 0 )) "Export ok: gemeldet mit Zusammenfassung"
 [ "$(cat "$T/up.args" 2>/dev/null)" = "--auto 0" ]; t $(( $? == 0 )) "Export ok: Cloud-Kopie mit Code 0"
