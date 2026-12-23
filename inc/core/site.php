@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 34;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks
+const SITE_SCHEMA_VERSION = 36;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush (parallel, reserviert), 36: GhostTranslate
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -46,6 +46,8 @@ const PERMISSIONS = [
     'linkcheck.run'          => ['Link-Check starten', 'Inhalte'],
     'widgets.manage'         => ['Startseiten-Widgets hinzufügen, anordnen & einstellen', 'Inhalte'],
     'ghostlinks.create'      => ['GhostLinks: eigene Kurzlinks anlegen und verwalten (links.php) – kommt nie von selbst über Systemrollen; Besitzerin/RootAdmin vergeben es einzeln oder je Rolle', 'Community'],
+    'ghosttranslate.use'     => ['GhostTranslate (uebersetzer.php): Texte übersetzen – nur, was man selbst abschickt; gemeinsames Zeichenkontingent mit Tagesgrenze', 'Community'],
+    'ghosttranslate.manage'  => ['GhostTranslate verwalten (Zentrale): ein- und ausschalten, Monats- und Tagesgrenze, Zwischenspeicher, Verbrauch – nie der Schlüssel, protokolliert', 'Community'],
     'ghostlinks.manage'      => ['GhostLinks moderieren (Zentrale): Meldungen, Links und Konten sperren, Ziele freigeben, Sperrliste – nur mit Zwei-Faktor-Anmeldung, protokolliert', 'Community'],
     'media.browse'           => ['Medien (medien.php): Favoriten, gespeicherte Suchen und eigene Listen – stöbern geht auch ohne Anmeldung', 'Inhalte'],
     'nsfw.browse'            => ['NSFW-Galerie (e621, Rule34, Danbooru …) öffnen – nur für Volljährige', 'Inhalte'],
@@ -160,6 +162,8 @@ const PERMISSION_META = [
     'media.browse' => ['inhalte', '🖼'],
     'ghostlinks.create' => ['dienste', '🔗'],
     'ghostlinks.manage' => ['moderation', '🔗'],
+    'ghosttranslate.use' => ['dienste', '🌍'],
+    'ghosttranslate.manage' => ['dienste', '🌍'],
     'roadmap.edit' => ['inhalte', '🗺'],
     'newsletter.manage' => ['inhalte', '📧'],
     'archive.manage' => ['inhalte', '🗃'],
@@ -1333,12 +1337,29 @@ function site_migrate(PDO $db): void {
             CREATE INDEX IF NOT EXISTS idx_gl_reports_link ON gl_reports(link_id);
         ");
     }
+    if ($version < 36) {   // 🌍 GhostTranslate (inc/modules/ghosttranslate.php) – rein additiv: Zeichenzähler und verschlüsselter Zwischenspeicher, nie Texte im Klartext
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS gt_usage (
+                scope  TEXT NOT NULL,
+                period TEXT NOT NULL,
+                chars  INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (scope, period)
+            );
+            CREATE TABLE IF NOT EXISTS gt_cache (
+                h       TEXT PRIMARY KEY,
+                data    TEXT NOT NULL,
+                expires INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_gt_cache_expires ON gt_cache(expires);
+        ");
+    }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
     $db->commit();
     if ($version < 12) site_roles_seed($db);
     if ($version < 13) site_media_seed($db);
     if ($version < 15) site_guest_seed($db);
     if ($version < 19) site_community_seed($db);
+    if ($version < 36) site_translate_seed($db);
 
     site_import_legacy($db);
 }
@@ -1358,6 +1379,22 @@ function site_media_seed(PDO $db): void {
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) $ids[] = (int)$rid;
     $ins = $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)');
     foreach (array_unique($ids) as $rid) $ins->execute([$rid, 'media.browse']);
+}
+
+/**
+ * Migration 36 (Daten): „ghosttranslate.use“ ist für Mitglieder an – die Registrierungs-/Mitgliedsrolle bekommt es, ebenso jede normale Rolle
+ * mit „community.use“. Nie die Gast-Rolle, nie Trenner/Farben/verwaltete Rollen. Rein additiv und idempotent; später entzogen bleibt entzogen.
+ */
+function site_translate_seed(PDO $db): void {
+    $one = function (string $sql, array $p = []) use ($db) { $s = $db->prepare($sql); $s->execute($p); $v = $s->fetchColumn(); $s->closeCursor(); return $v; };
+    $ids = [];
+    $def = (int)$one("SELECT value FROM settings WHERE key = 'reg_role'");
+    if (!$def || !$one("SELECT id FROM roles WHERE id = ? AND is_system = 0 AND kind = 'normal'", [$def])) $def = (int)$one("SELECT id FROM roles WHERE name = 'Mitglied' AND is_system = 0 AND kind = 'normal' ORDER BY id LIMIT 1");
+    if ($def) $ids[] = $def;
+    $st = $db->prepare("SELECT p.role_id FROM role_permissions p JOIN roles r ON r.id = p.role_id WHERE p.permission = ? AND r.kind = 'normal'"); $st->execute(['community.use']);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) $ids[] = (int)$rid;
+    $ins = $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)');
+    foreach (array_unique($ids) as $rid) $ins->execute([$rid, 'ghosttranslate.use']);
 }
 
 /**

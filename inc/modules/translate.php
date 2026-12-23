@@ -62,23 +62,49 @@ function tr_status(int $uid): array {
             'langs' => array_map(function ($c, $l) { return ['code' => $c, 'name' => $l[1]]; }, array_keys(TR_LANGS), TR_LANGS)];
 }
 
+/** HTTP-Fehler mit Status als Code (z. B. 456 = DeepL-Kontingent leer) – inc/modules/ghosttranslate.php wertet ihn aus */
 function tr_post(string $url, array $headers, array $body, string $who): array {
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 6,
-                            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | (getenv('NEXUS_TR_TEST') ? CURLPROTO_HTTP : 0),
-                            CURLOPT_HTTPHEADER => array_merge(['Content-Type: application/json', 'Accept: application/json'], $headers), CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_UNICODE)]);
-    $raw = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    $err = curl_error($ch);
-    curl_close($ch);
+    $headers = array_merge(['Content-Type: application/json', 'Accept: application/json'], $headers);
+    $json = json_encode($body, JSON_UNESCAPED_UNICODE);
+    if (isset($GLOBALS['__tr_http'])) [$code, $raw, $err] = $GLOBALS['__tr_http']($url, $headers, $json) + [2 => ''];   // Test-Attrappe (kein Netz)
+    else {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 6,
+                                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | (getenv('NEXUS_TR_TEST') ? CURLPROTO_HTTP : 0),
+                                CURLOPT_HTTPHEADER => $headers, CURLOPT_POSTFIELDS => $json]);
+        $raw = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+    }
     if ($raw === false) throw new RuntimeException($who . ' ist nicht erreichbar (' . $err . ').');
     $d = json_decode((string)$raw, true);
     if ($code < 200 || $code >= 300) {
         $hint = [400 => 'Anfrage ungültig', 401 => 'Schlüssel ungültig', 403 => 'Schlüssel ungültig oder nicht freigeschaltet', 429 => 'zu viele Anfragen – kurz warten', 456 => 'Monatskontingent aufgebraucht'][$code] ?? 'Fehler ' . $code;
-        $msg = is_array($d) ? (string)($d['message'] ?? ($d['error']['message'] ?? '')) : '';
-        throw new RuntimeException($who . ': ' . $hint . ($msg !== '' ? ' (' . mb_substr($msg, 0, 120) . ')' : ''));
+        $msg = is_array($d) ? (string)($d['message'] ?? (is_array($d['error'] ?? null) ? ($d['error']['message'] ?? '') : '')) : '';
+        throw new RuntimeException($who . ': ' . $hint . ($msg !== '' ? ' (' . mb_substr($msg, 0, 120) . ')' : ''), $code);
     }
     return is_array($d) ? $d : [];
+}
+
+/** Basis-Adresse der DeepL-API zum Schlüssel: Schlüssel des kostenlosen Tarifs enden auf „:fx“ (developers.deepl.com/docs/getting-started/auth) */
+function tr_deepl_free(string $key): bool { return substr($key, -3) === ':fx'; }
+function tr_deepl_base(string $key): string {
+    return getenv('NEXUS_DEEPL_BASE') ?: (tr_deepl_free($key) ? 'https://api-free.deepl.com' : 'https://api.deepl.com');
+}
+
+/**
+ * Ein DeepL-Aufruf (POST /v2/translate) mit fertigem Schlüssel – gemeinsam für den eigenen Schlüssel (tr_translate) und den zentralen
+ * (ghosttranslate.php). $source '' = erkennen; $formality '' | 'more' | 'less' geht als prefer_* (Sprachen ohne Anrede-Stufen
+ * antworten dann normal statt mit Fehler). → ['text', 'detected']
+ */
+function tr_deepl(string $key, string $text, string $target, string $source = '', string $formality = ''): array {
+    $body = ['text' => [$text], 'target_lang' => $target];
+    if ($source !== '') $body['source_lang'] = $source;
+    if ($formality === 'more' || $formality === 'less') $body['formality'] = 'prefer_' . $formality;
+    $d = tr_post(tr_deepl_base($key) . '/v2/translate', ['Authorization: DeepL-Auth-Key ' . $key], $body, 'DeepL');
+    $t = $d['translations'][0] ?? [];
+    return ['text' => (string)($t['text'] ?? ''), 'detected' => (string)($t['detected_source_language'] ?? '')];
 }
 
 /** → ['text', 'detected', 'provider', 'target'] */
@@ -92,12 +118,7 @@ function tr_translate(int $uid, string $text, string $target = '', string $provi
     if ($key === '') throw new RuntimeException(($provider === 'deepl' ? 'DeepL' : 'Google') . '-Schlüssel fehlt.');
     $target = strtoupper($target);
     if (!isset(TR_LANGS[$target])) $target = tr_prefs($uid)['ui_target'];
-    if ($provider === 'deepl') {
-        $base = getenv('NEXUS_DEEPL_BASE') ?: (substr($key, -3) === ':fx' ? 'https://api-free.deepl.com' : 'https://api.deepl.com');
-        $d = tr_post($base . '/v2/translate', ['Authorization: DeepL-Auth-Key ' . $key], ['text' => [$text], 'target_lang' => $target], 'DeepL');
-        $t = $d['translations'][0] ?? [];
-        return ['text' => (string)($t['text'] ?? ''), 'detected' => (string)($t['detected_source_language'] ?? ''), 'provider' => 'deepl', 'target' => $target];
-    }
+    if ($provider === 'deepl') return tr_deepl($key, $text, $target) + ['provider' => 'deepl', 'target' => $target];
     $base = getenv('NEXUS_GOOGLE_BASE') ?: 'https://translation.googleapis.com';
     $d = tr_post($base . '/language/translate/v2?key=' . rawurlencode($key), [], ['q' => [$text], 'target' => TR_LANGS[$target][0], 'format' => 'text'], 'Google');
     $t = $d['data']['translations'][0] ?? [];
