@@ -160,7 +160,7 @@
         });
         select.addEventListener('change', zeige);
         if (select.form) select.form.addEventListener('reset', () => setTimeout(zeige));
-        new MutationObserver(baue).observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'data-bild'] });
+        new MutationObserver(baue).observe(select, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'data-bild'] });
 
         const api = { zu, lege, btn, list, knoten: wrap };
         select.bildAuswahl = api;
