@@ -458,6 +458,8 @@ function mbx_hide(array $r, int $by, string $reason): void {
     $db = site_db();
     $db->prepare('INSERT OR IGNORE INTO medien_box_hidden (hkey, ref, name, reason, by_id, at) VALUES (?, ?, ?, ?, ?, ?)')
         ->execute([mbx_hkey((string)$r['path'], (int)$r['size']), (string)$r['id'], mb_substr((string)$r['path'], -200), $reason, $by, time()]);
+    // schon von Hand ausgeblendet und nun gemeldet/entschieden: dann hebt es nur noch die Moderation auf
+    if ($reason === 'meldung') $db->prepare('UPDATE medien_box_hidden SET reason = ?, ref = ? WHERE hkey = ?')->execute([$reason, (string)$r['id'], mbx_hkey((string)$r['path'], (int)$r['size'])]);
     $db->prepare('UPDATE medien_box SET hidden = 1 WHERE id = ?')->execute([(string)$r['id']]);
     require_once __DIR__ . '/medien_box_bild.php';
     mbx_cache_drop((string)$r['id']);

@@ -255,7 +255,6 @@ function mbx_serve(?array $u, array $G, string $id, string $k, string $range = '
     $out = fn(int $st, array $h = [], string $file = '', int $from = 0, int $len = 0) => ['status' => $st, 'headers' => array_merge($head, $h), 'file' => $file, 'from' => $from, 'len' => $len];
     $later = $out(503, ['Retry-After: 3']);
     if (!mbx_may($u, $G) || !mbx_connected()) return $out(404);
-    if (nx_panic_on()) { mbx_cache_wipe(); return $out(404); }
     $r = mbx_item($id);
     if (!$r || !in_array($k, ['t', 'v'], true) || ($k === 't' && $r['kind'] === 'video')) return $out(404);
     $v = $k === 't' ? 't' : ($r['kind'] === 'bild' ? 'v' : 'o');
