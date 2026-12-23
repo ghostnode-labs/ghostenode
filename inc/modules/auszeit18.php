@@ -99,8 +99,8 @@ function az18_log(string $action, ?array $u, string $detail = '', string $level 
 
 // ---------------------------------------------------------------- Zustand der Sitzung
 
+/** Konto der Sitzung – auch nach session_write_close() (nexus.php, medien.php … schließen früh; $_SESSION bleibt lesbar). Ohne Sitzung: 0. */
 function az18_session_uid(): int {
-    if (session_status() !== PHP_SESSION_ACTIVE) return 0;
     return (int)($_SESSION['auth']['uid'] ?? 0);
 }
 /** Zustand dieser Sitzung (neu bei anderem Konto / anderer Anmeldung): t = letzte 18+-Aktivität (Start: Anmeldung), lock, p = letzter Ping */
@@ -127,7 +127,8 @@ function az18_lock(array $u, string $why): void {
     // Darkroom (darkroom.<domain>, eigene Tor-Sitzung): Sitzungen aus DIESER Anmeldung sofort beenden – neuer Einlass nur über darkroom-gate.php
     try { $ws = (string)($_SESSION['auth']['sid'] ?? ''); if ($ws !== '') { require_once __DIR__ . '/darkroom.php'; dr_revoke_ws($ws); } }
     catch (Throwable $e) { error_log('auszeit18: Darkroom-Sitzungen nicht beendet – ' . $e->getMessage()); }
-    az18_log('gesperrt', $u, $why);
+    // Sitzung schon geschlossen: das Sperr-Flag gilt nur für diese Anfrage (die nächste rechnet neu, t bleibt) – Protokoll erst, wenn es gespeichert wird
+    if (session_status() === PHP_SESSION_ACTIVE) az18_log('gesperrt', $u, $why);
 }
 
 /**
@@ -296,6 +297,10 @@ function az18_exempt(): bool {
         return in_array($_POST['action'] ?? '', [A94_PRIVATE_ON_ACT, 'private_on', 'g18f_revoke'], true);
     }
     if (az18_script() === 'g18.php' && ($_POST['act'] ?? '') === 'g18f_revoke') { require_once __DIR__ . '/ghost18.php'; return g18f_any_row(az18_session_uid()); }   // ohne Freigabe: gesperrt wie jede andere Aktion
+    if (az18_script() === 'g18api.php') {   // Fernsteuerung: Stopp, Pause, Beenden gehen immer (Antwort bei geschlossenem Tor nur die Meldung)
+        $act = $_POST['act'] ?? '';
+        return $act === 'r_end' || ($act === 'r_app_do' && in_array($_POST['do'] ?? '', ['stop', 'pause', 'end'], true));
+    }
     if (az18_script() === 'strip.php') return ($_POST['act'] ?? '') === 'strip_optout';
     return false;
 }

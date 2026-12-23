@@ -44,6 +44,7 @@ $PW = 'Test-Passwort-123!'; $TOTP = 'JBSWY3DPEHPK3PXP';   // nur Testwerte
 $owner = roles_owner_id();
 if ($owner <= 0) { auth_create('azown' . $tag, $PW, 1, 'Besitzerin'); $owner = roles_owner_id(); }
 $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['AZT' . $tag]); $R = (int)$db->lastInsertId();
+$db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$R, 'vrcx.access']);   // Community (nexus.php) im HTTP-Teil
 foreach ([G18_PERM, 'nsfw.browse'] as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$R, $p]);
 $mkv = function (int $uid) use ($tag) {
     $va = 'usr_' . substr(md5($uid . $tag), 0, 8) . '-1111-2222-3333-444444444444';
@@ -279,7 +280,7 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); $_SESSION["auth"]["factors"] = ["password"]; echo "ok"; exit; }'
     . ' if (strpos($u, "/__age/") === 0) { require "inc/core/pages.php"; auth_session(); $_SESSION["az18"]["t"] = time() - (int)substr($u, 7) * 60; $_SESSION["az18"]["p"] = 0; echo "ok"; exit; }'
-    . ' $f = ltrim($u, "/"); if (!in_array($f, ["regeln18.php", "auszeit18.php", "g18api.php", "index.php", "me.php", "daten18.php"], true)) { http_response_code(404); exit; }'
+    . ' $f = ltrim($u, "/"); if (!in_array($f, ["regeln18.php", "auszeit18.php", "g18api.php", "index.php", "me.php", "daten18.php", "nexus.php"], true)) { http_response_code(404); exit; }'
     . ' $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '2'] + getenv());
@@ -302,6 +303,9 @@ try {
     $r = $req('/regeln18.php', $jar, null, $NAVH);
     t($r['code'] === 200 && str_contains($r['body'], 'data-az18') && str_contains($r['body'], 'data-min="30"') && str_contains($r['body'], 'assets/js/auszeit18.js'), 'HTTP: Regeln 18+ offen, Timer-Skript eingebunden (data-Attribute)');
     $mark = '18+';
+    $nsfwOf = function (array $r) { $j = $r['json']; return $j['me']['nsfw'] ?? $j['nsfw'] ?? null; };
+    $r = $req('/nexus.php', $jar, ['act' => 'nw_me'], $FETCHH);
+    t($r['code'] === 200 && $nsfwOf($r) === true, 'HTTP: Gegenprobe – nexus.php vor der Auszeit mit 18+ (' . $r['code'] . ' ' . substr($r['body'], 0, 160) . ')');
     $req('/__age/31', $jar);
     $r = $req('/regeln18.php', $jar, null, $NAVH);
     t($r['code'] === 303 && preg_match('/^Location: index\.php\r?$/mi', $r['head']) === 1 && trim($r['body']) === '', 'HTTP: nach 31 min → 303 Startseite, kein HTML');
@@ -309,6 +313,17 @@ try {
     t($r['code'] === 303, 'HTTP: Neuladen öffnet nicht');
     $r = $req('/g18api.php?a=status', $jar, null, $FETCHH);
     t($r['code'] === 403 && ($r['json']['why'] ?? '') === 'auszeit', 'HTTP: API → 403 {why: auszeit}');
+    // Community (nexus.php) schließt die Sitzung früh – die Sperre muss dort genauso gelten
+    $r = $req('/nexus.php', $jar, ['act' => 'nw_me'], $FETCHH);
+    t($r['code'] === 200 && $nsfwOf($r) === false, 'HTTP: nexus.php in der Auszeit ohne 18+ (' . $r['code'] . ' ' . substr($r['body'], 0, 120) . ')');
+    $r = $req('/nexus.php', $jar, ['act' => 'nxp_toy_status'], $FETCHH);
+    t($r['code'] !== 200 || !empty($r['json']['error']), 'HTTP: nexus.php zeigt in der Auszeit keine Partner-Links');
+    foreach (['stop' => ['target' => 'self'], 'pause' => ['id' => str_repeat('ab', 10)], 'end' => ['id' => str_repeat('ab', 10)]] as $do => $x) {
+        $r = $req('/g18api.php', $jar, ['act' => 'r_app_do', 'do' => $do] + $x, $FETCHH);
+        t(($r['json']['why'] ?? '') !== 'auszeit' && !str_contains($r['body'], 'safeword'), 'HTTP: ' . $do . ' kommt in der Auszeit durch (' . $r['code'] . ' ' . substr($r['body'], 0, 120) . ')');
+    }
+    $r = $req('/g18api.php', $jar, ['act' => 'r_app_do', 'do' => 'resume', 'id' => str_repeat('ab', 10)], $FETCHH);
+    t($r['code'] === 403 && ($r['json']['why'] ?? '') === 'auszeit', 'HTTP: Fortsetzen bleibt in der Auszeit gesperrt');
     $r = $req('/daten18.php', $jar, null, $NAVH);
     t($r['code'] === 303, 'HTTP: daten18.php gesperrt → Startseite');
     $r = $req('/index.php', $jar, null, $NAVH);
