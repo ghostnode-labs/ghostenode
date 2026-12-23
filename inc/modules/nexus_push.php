@@ -34,7 +34,7 @@ function nx_push_quiet(array $p): bool {
 /** Auslöser für einen Benutzer prüfen → Anzahl verschickter Meldungen */
 function nx_push_check(int $uid): int {
     $acc = vrc_account($uid);
-    if (!$acc) return 0;
+    if (!vrc_session_ok($acc)) return 0;   // abgelaufene VRChat-Sitzung: keine Hintergrundabfragen und keine Meldungen aus altem Stand
     $p = nx_push_prefs($uid);
     $last = (int)setting('push_last_' . $uid, '0');
     $now = time();

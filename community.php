@@ -131,6 +131,10 @@ if ($canUse && $view === 'profile' && is_string($_GET['id'] ?? null) && trim($_G
     try { require_once __DIR__ . '/inc/modules/ghost18share.php'; $xBlock = g18s_community_block_html($me, strtolower(trim(substr($_GET['id'], 0, 80)))); } catch (Throwable $e) { $xBlock = ''; }
     if ($xBlock !== '') { header('Cache-Control: no-store, private'); header('X-Robots-Tag: noindex, nofollow'); header('Referrer-Policy: no-referrer'); }
 }
+// Nach Inaktivität gesperrt: Hinweis mit Link nur für Berechtigte (inc/modules/auszeit18.php az18_reopen_due) – sonst steht nichts im HTML
+$reopen = false;
+if ($me) { try { require_once __DIR__ . '/inc/modules/auszeit18.php'; $reopen = az18_reopen_due($me); } catch (Throwable $e) { $reopen = false; } }
+if ($reopen) header('Cache-Control: no-store, private');
 if ($view === 'furry') { header('Cache-Control: no-store, private'); header('X-Robots-Tag: noindex, nofollow'); header('Referrer-Policy: no-referrer'); }   // Suchanfragen und Fursona-Daten nie zwischenspeichern
 $self = 'community.php';
 $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
@@ -211,6 +215,9 @@ $next = $view === '' ? '' : '?v=' . rawurlencode($view);
     <div class="gc-note" role="status"><b>Für <?= e(GC_NAME) ?> fehlt dir noch das Recht.</b> Furry, LGBTQIA+ und die Hinweise kannst du trotzdem nutzen; frag bei der Verwaltung nach dem Recht „GhostCommunity“.</div>
     <?php elseif ($linked && !$cur): ?>
     <div class="gc-note gc-ok" role="status"><b>Deine GhostID ist mit der App VRC Nexus verbunden.</b> Profil, Folgen, Gemerkt und Clubs sind hier dieselben wie in der App.</div>
+    <?php endif; ?>
+    <?php if ($reopen): ?>
+    <div class="gc-note" role="status"><b>Nach Inaktivität gesperrt.</b> Wieder öffnen geht mit deinem Passwort. <a class="btn" href="auszeit18.php">Wieder öffnen</a></div>
     <?php endif; ?>
     <?php // R6b: der öffentliche Beitragsstrom lebt in GhostSocials; hier nur ein Link auf den eigenen Dienst (kein Fremd-Embed, kein Tracking). Alte Beiträge bleiben lesbar.
     $socUrl = '';

@@ -134,6 +134,8 @@ function current_user(bool $refresh = false): ?array {
     $_SESSION['auth']['last'] = time();
     $u = uperm_session_filter($u);   // Verwaltungs-Einzelrechte erst nach einer Anmeldung mit 2FA (inc/core/userperms.php)
     if (!empty($s['preview'])) $u = role_preview_apply($u, (int)$s['preview']);
+    // Vorschau-Rolle weg: nur bei lesenden Anfragen hier beenden – ändernde entscheidet vo_early (sonst liefe die laufende mit dem echten Konto durch)
+    if (!empty($u['preview']['gone']) && in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) vo_preview_gone_end();
     $user = $u;
     // 🔒 Sperre nach Leerlauf (inc/core/twofa_lock.php): gesperrt → 423/Sperrseite statt der Antwort (Abmelden + Not-Aus gehen immer)
     if (function_exists('twofa_lock_enforce')) twofa_lock_enforce($user);

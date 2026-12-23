@@ -79,7 +79,14 @@ $a = (string)($_GET['a'] ?? '');
 require_once __DIR__ . '/inc/core/pages.php';
 require_once __DIR__ . '/inc/modules/nexusacct.php';
 try { $acc = nx_auth((string)($in['token'] ?? '')); }
-catch (Throwable $e) { tr_out(['error' => 'Fernsteuerung nur mit Nexus-Konto (Verified 18+, NSFW an) – bitte VRC Nexus aktualisieren und das Konto verbinden.'], 401); }
+catch (Throwable $e) {
+    // beim Bann abgemeldetes Gerät: für kurze Zeit ausschließlich „Stopp“ in den eigenen Briefkasten – nie dessen Inhalt
+    if ($a === 'poll') {
+        try { require_once __DIR__ . '/inc/modules/bans.php'; $v = ban_stop_vid((string)($in['token'] ?? '')); if ($v !== '' && hash_equals(tb_hash($v), $to)) tr_out(['msgs' => [ban_stop_msg($v)]]); }
+        catch (Throwable $x) { error_log('toyrelay stop: ' . $x->getMessage()); }
+    }
+    tr_out(['error' => 'Fernsteuerung nur mit Nexus-Konto (Verified 18+, NSFW an) – bitte VRC Nexus aktualisieren und das Konto verbinden.'], 401);
+}
 if (!nx_nsfw_allowed($acc)) tr_out(['error' => 'Fernsteuerung nur mit „Verified 18+“ und eingeschaltetem NSFW.'], 403);
 if (!$is_live && nw_rate_over('tr|' . strtolower((string)$acc['vrc_id']), TR_RATE_ACC)) tr_out(['error' => 'Zu viele Anfragen – kurz warten.'], 429);
 if ($a === 'who') tr_out(['box' => hash('sha256', 'vrcnx-toy|' . strtolower((string)$acc['vrc_id'])), 'vrc_id' => strtolower((string)$acc['vrc_id'])]);   // 9.4: vrc_id für nexus-live (Absender serverseitig)

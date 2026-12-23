@@ -339,7 +339,7 @@ function av_vrchat_source(int $uid): ?array {
         require_once __DIR__ . '/vrchat.php';
         $a = vrc_account($uid);
     } catch (Throwable $e) { return null; }
-    if (!$a) return null;
+    if (!vrc_session_ok($a)) return null;
     $img = (string)($a['avatar'] ?? '');
     if ($img === '' && is_array($a['me'] ?? null)) $img = vrc_user_image($a['me']);
     if (preg_match('#/file/(file_[0-9a-f\-]{36})/(\d+)#i', $img, $m)) {   // VRChat-Datei: derselbe angemeldete Abruf wie vrc_proxy_file()

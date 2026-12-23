@@ -110,7 +110,8 @@ function &az18_state(int $uid): array {
     if (!is_array($st) || (int)($st['uid'] ?? 0) !== $uid || (string)($st['sid'] ?? '') !== $sid) {
         $since = (int)($_SESSION['auth']['since'] ?? 0);
         // Sitzung von vor dieser Funktion (noch kein Zustand): letzter Aufruf laut current_user statt Anmeldezeit – nie früher als die Anmeldung
-        $prev = (int)($GLOBALS['__auth_prev_last'] ?? 0);
+        // Bei geschlossener Sitzung ließe sich der Stand nicht speichern (jede Anfrage begänne wieder beim letzten Aufruf) → Anmeldezeit
+        $prev = session_status() === PHP_SESSION_ACTIVE ? (int)($GLOBALS['__auth_prev_last'] ?? 0) : 0;
         if ($since > 0 && $prev > $since) $since = $prev;
         // a18 = in dieser Anmeldung schon eine 18+-Seite aufgerufen (ab dann zählt nur noch 18+-Aktivität)
         $_SESSION['az18'] = ['uid' => $uid, 'sid' => $sid, 't' => $since > 0 ? min($since, az18_now()) : az18_now(), 'lock' => 0, 'at' => 0, 'p' => 0, 'tries' => 0, 'try_at' => 0, 'a18' => 0];
@@ -396,6 +397,17 @@ function az18_settings_card(array $u): string {
         . '<div class="a94-row"><label for="az18-min">Sperren nach</label><select id="az18-min" name="az18_min"' . $dis . '>' . $opt . '</select></div>'
         . '<label class="a94-check"><input type="checkbox" name="az18_ok" value="1"' . $dis . '> <span>Nur beim Ausschalten nötig: ' . e(AZ18_WARN) . '</span></label>'
         . '<div class="a94-row"><button class="btn"' . $dis . '>Speichern</button></div></form></section>';
+}
+/**
+ * Gerade gesperrt, und nach dem Wieder-Öffnen wäre 18+ für dieses Konto offen? Nur dann gibt es an anderen Stellen (GhostCommunity, Nexus Web)
+ * den Hinweis mit Link – für alle anderen steht dort nichts Neues. Öffnet selbst nichts. Fehler → nein.
+ */
+function az18_reopen_due(?array $u): bool {
+    try {
+        if (!$u || empty($u['id']) || !az18_blocked((int)$u['id'])) return false;
+        require_once __DIR__ . '/age18acc.php';
+        return !nx_panic_on() && v18_allowed($u, true);   // alle übrigen Bedingungen des Tors (Verified 18+, NSFW an, Privat, Stufe 1, Vorschau)
+    } catch (Throwable $e) { return false; }
 }
 /** Hinweis für „Mein Bereich“, solange gesperrt (sonst '') – neutral, nur ein Link */
 function az18_me_hint(?array $u): string {
