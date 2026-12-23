@@ -314,7 +314,7 @@ function gwf_urgent_recipients(): array {
     $ids = [roles_owner_id()];
     $st = $db->query("SELECT ur.user_id FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id WHERE rp.permission = 'adult.moderate'
         UNION SELECT u.id FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id WHERE rp.permission = 'adult.moderate'");
-    $ids = array_merge($ids, array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)));
+    $ids = array_merge($ids, array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)), uperm_holders('adult.moderate'));
     foreach (array_merge(sv_superusers(), [sv_owner_anchor()]) as $n) if ($n !== '') $ids = array_merge($ids, roles_su_holders(roles_su_norm($n)));
     $out = [];
     foreach (array_unique($ids) as $id) {

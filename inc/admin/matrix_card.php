@@ -99,6 +99,7 @@ function sv_matrix_card(?array $d, ?callable $btn, ?array $u): string {
         foreach ($roles as $r) $h .= '<li>' . gn_sym((string)$r['icon']) . ' ' . e($r['name']) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';
         $h .= '</ul>';
     }
+    if ($x = uperm_extra_label('chat.access')) $h .= '<p class="muted small">' . e($x) . '</p>';
     $h .= '<p class="muted small">Räume und Spaces anlegen: nur Konten mit dem Recht „chat.create“ (Rollen → Zugang; schaltet nur die Besitzerin, kommt nie automatisch – auch nicht über Admin oder RootAdmin). Direktnachrichten gehen für alle (höchstens 2 Personen; ohne Recht lässt sich eine DM nicht zum Gruppenraum ausbauen). Durchgesetzt im Chat-Server (Modul gn_raumrechte, Liste alle 5 min; ohne gültige Liste nur System und Brücken).</p>';
     $h .= '<p class="muted small">Jugendfrei: keine 18+-Räume; öffentliche Raumliste nur durch Admins. Bei Not-Aus der Webseite ist GhostChat innerhalb einer Minute gesperrt.</p>';
     if ($btn) {

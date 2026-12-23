@@ -210,7 +210,8 @@ function task_run(string $id): string {
             return kr_task();
         case 'roles':   // Rollen wie bei Discord: verwaltete Rollen (inc/core/roles.php)
             require_once APP_ROOT . '/inc/core/roles.php';
-            return roles_sync_managed_all();
+            $x = uperm_cleanup();
+            return roles_sync_managed_all() . ($x ? ' ' . $x . ' abgelaufene Einzelrechte entfernt.' : '');
         case 'stats':
             require_once APP_ROOT . '/inc/modules/stats.php';
             return stc_task();

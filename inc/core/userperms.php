@@ -1,0 +1,202 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Einzelne Rechte je Konto (Besitzerin): neben Rollen kann ein Konto ein einzelnes Recht direkt bekommen – nur GEBEN, nie verbieten.
+ * Tabelle user_permissions (Migration 30). Eingerechnet wird an genau EINER Stelle: roles_perms_of() (inc/core/roles.php) – damit sehen
+ * Sitzung (user_load), API (roles_user_permissions) und alle Module dasselbe. Ablauf wird beim Rechnen geprüft (abgelaufen wirkt sofort nicht
+ * mehr, das Aufräumen ist nur Kosmetik + Protokoll). Unbekannte/entfernte Rechte werden ignoriert. „Ansicht als Rolle“ rechnet nie mit.
+ *
+ * Regeln (serverseitig, bei jeder Änderung): wie beim Vergeben von Rollenrechten (roles_can_grant: nur eigene Rechte, Besitzerinnen-/RootAdmin-
+ * Rechte nur durch sie), nur an Konten unter dem eigenen Rang (roles_user_why), nie an sich selbst (außer Besitzerin/RootAdmin), nie in „Ansicht
+ * als Rolle“, nur aus der Zentrale (nie API, Bot, App). Einzelrechte ändern den Rang nicht. Pflichten (GhostVPN-Pflicht) gibt es nur an Rollen.
+ */
+
+/** Höchstlänge der Notiz */
+const UPERM_NOTE_MAX = 200;
+/** Ablauf-Auswahl: Schlüssel => Beschriftung */
+const UPERM_UNTIL = ['' => 'unbefristet', '1' => '1 Tag', '7' => '7 Tage', '30' => '30 Tage', 'date' => 'bis zum Datum'];
+/**
+ * Rechte, die KEINE Verwaltung sind (eigenes Konto, Dienste, Community). Alles, was NICHT hier steht, zählt als Verwaltungs-Recht und verlangt
+ * bei einem Einzelrecht 2FA beim Anmelden – neue Rechte sind damit von selbst auf der strengen Seite (fail closed).
+ */
+const UPERM_PLAIN = ['vrcx.access', 'calendar.private', 'budget.access', 'con.access', 'community.use', 'contests.create', 'tutorials.write', 'market.submit', 'market.sell',
+    'creator.page', 'posters.view', 'posters.upload', 'media.browse', 'panel.access', 'social.access', 'docs.access', 'cloud.access', 'pixelfed.access', 'chat.access', 'chat.create',
+    'mail.send', 'mail.webmail', 'settings.nsfw', 'nsfw.view', 'nsfw.browse', 'darkroom.access', 'ghost18.use', 'ghost18.vault_dauerauf'];
+
+/** Darf dieses Recht überhaupt einzeln vergeben werden? (bekannt und ein Recht, keine Pflicht) */
+function uperm_grantable(string $perm): bool { return isset(PERMISSIONS[$perm]) && $perm !== ROLE_VPN_PFLICHT; }
+
+/** gültige (nicht abgelaufene, bekannte) Einzelrechte eines Kontos → [Recht, …]. Jeder Fehler → keine (fail closed). */
+function uperm_active(int $uid): array {
+    if ($uid <= 0) return [];
+    try {
+        $st = site_db()->prepare('SELECT permission FROM user_permissions WHERE user_id = ? AND (expires IS NULL OR expires > ?)');
+        $st->execute([$uid, time()]);
+        return array_values(array_filter(array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN)), 'uperm_grantable'));
+    } catch (Throwable $e) { error_log('uperm_active: ' . $e->getMessage()); return []; }
+}
+
+/** Zeilen eines Kontos für die Anzeige (nur gültige, bekannte Rechte), mit Name der vergebenden Person */
+function uperm_rows(int $uid): array {
+    $st = site_db()->prepare('SELECT p.*, g.username AS granter, g.display_name AS granter_name FROM user_permissions p LEFT JOIN users g ON g.id = p.granted_by
+                              WHERE p.user_id = ? AND (p.expires IS NULL OR p.expires > ?) ORDER BY p.created, p.permission');
+    $st->execute([$uid, time()]);
+    return array_values(array_filter($st->fetchAll(PDO::FETCH_ASSOC), fn($r) => uperm_grantable((string)$r['permission'])));
+}
+
+/** eine gültige Zeile (oder null) */
+function uperm_row(int $uid, string $perm): ?array {
+    foreach (uperm_rows($uid) as $r) if ((string)$r['permission'] === $perm) return $r;
+    return null;
+}
+
+/** Zahl gültiger Einzelrechte je Konto: user_id => n */
+function uperm_counts(): array {
+    $st = site_db()->prepare('SELECT user_id, permission FROM user_permissions WHERE expires IS NULL OR expires > ?');
+    $st->execute([time()]);
+    $o = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) if (uperm_grantable((string)$r['permission'])) $o[(int)$r['user_id']] = ($o[(int)$r['user_id']] ?? 0) + 1;
+    return $o;
+}
+
+/** Konten, die dieses Recht einzeln haben (gültig) → [user_id, …] */
+function uperm_holders(string $perm): array {
+    if (!uperm_grantable($perm)) return [];
+    try {
+        $st = site_db()->prepare('SELECT user_id FROM user_permissions WHERE permission = ? AND (expires IS NULL OR expires > ?) ORDER BY user_id');
+        $st->execute([$perm, time()]);
+        return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    } catch (Throwable $e) { return []; }
+}
+
+/** Zusatz für Zugangs-Karten („+ 2 einzeln“), '' ohne */
+function uperm_extra_label(string $perm): string {
+    $n = count(uperm_holders($perm));
+    return $n ? '+ ' . $n . ' einzeln (Benutzer → Einzelne Rechte)' : '';
+}
+
+// ---------------------------------------------------------------- 2FA
+
+/** Verlangt dieses Einzelrecht 2FA beim Anmelden? */
+function uperm_needs_2fa(string $perm): bool { return !in_array($perm, UPERM_PLAIN, true) || in_array($perm, twofa_perms(), true); }
+
+/**
+ * 2FA-Stufe, die sich aus Einzelrechten ergibt: Verwaltungs-Recht → mindestens „login“ (wie eine neue Rolle, roles_new_twofa); hat eine normale
+ * Rolle mit demselben Recht eine strengere Stufe, gilt die (sonst ließe sich die Stufe der Rolle über das Einzelrecht umgehen).
+ */
+function uperm_twofa_level(int $uid): string {
+    $perms = array_values(array_filter(uperm_active($uid), 'uperm_needs_2fa'));
+    if (!$perms) return 'aus';
+    $best = 'login';
+    $st = site_db()->prepare('SELECT DISTINCT r.* FROM roles r JOIN role_permissions p ON p.role_id = r.id WHERE r.is_system = 0 AND p.permission IN (' . implode(',', array_fill(0, count($perms), '?')) . ')');
+    $st->execute($perms);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $l = twofa_role_level($r); if (TWOFA_RANK[$l] > TWOFA_RANK[$best]) $best = $l; }
+    return $best;
+}
+
+// ---------------------------------------------------------------- Regeln
+
+/** nur eigene Web-Anfragen der Zentrale: nie API/Admin-App/Bot */
+function uperm_web(array $ctx): bool {
+    return ($ctx['via'] ?? '') === 'web' && empty($GLOBALS['__log_admin_ctx']) && empty($GLOBALS['__vg_via_api']);
+}
+
+/**
+ * Hat $actor das Recht selbst nur befristet (nur einzeln, mit Ablauf)? → Zeitpunkt, bis zu dem er es höchstens weitergeben darf; null = keine Grenze.
+ * So lässt sich ein befristetes Recht nicht als unbefristetes weiterreichen.
+ */
+function uperm_actor_limit(array $actor, string $perm): ?int {
+    $uid = (int)($actor['id'] ?? 0);
+    if (roles_actor_all($actor) && !in_array($perm, array_merge(roles_owner_add_perms(), ROLE_ROOT_GRANT_PERMS), true)) return null;
+    if (roles_is_owner($actor)) return null;
+    $own = uperm_row($uid, $perm);
+    if (!$own || $own['expires'] === null) return null;
+    return in_array($perm, roles_perms_of(roles_user_rows($uid))[0], true) ? null : (int)$own['expires'];   // ohne $who = nur Rollen
+}
+
+/** Grund-Prüfung für jede Änderung an den Einzelrechten von $target ('' = erlaubt) */
+function uperm_base_why(array $actor, array $target, string $perm, array $ctx): string {
+    if (empty($actor['id'])) return 'Bitte anmelden.';
+    if (!empty($actor['preview'])) return 'Nicht während „Ansicht als Rolle“.';
+    if (!uperm_web($ctx)) return 'Einzelne Rechte gibt es nur in der Zentrale – nie über App, API oder Bot.';
+    if (!roles_is_owner($actor) && !in_array('roles.manage', (array)($actor['permissions'] ?? []), true)) return 'Dafür fehlt das Recht „Rollen verwalten“.';
+    if ((int)$target['id'] === (int)$actor['id']) { if (!roles_is_owner($actor)) return 'Die eigenen Rechte ändert man nicht selbst.'; }
+    elseif ($w = roles_user_why($actor, $target)) return $w;
+    if ($perm === ROLE_VPN_PFLICHT) return 'Die GhostVPN-Pflicht ist eine Pflicht, kein Recht – sie gibt es nur an Rollen.';
+    if (!isset(PERMISSIONS[$perm])) return 'Dieses Recht gibt es nicht.';
+    if (in_array($perm, ROLE_ROOT_GRANT_PERMS, true) && !roles_root_grant_ok($actor)) return 'Dieses Recht vergibt und entzieht nur RootAdmin.';
+    if (!roles_can_grant($actor, $perm)) return in_array($perm, roles_owner_add_perms(), true) ? 'Dieses Recht vergibt nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.';
+    return '';
+}
+
+/** Ablauf aus dem Formular → Zeitstempel oder null (unbefristet) */
+function uperm_until(string $kind, string $date = ''): ?int {
+    if ($kind === '') return null;
+    if (in_array($kind, ['1', '7', '30'], true)) return time() + (int)$kind * 86400;
+    if ($kind === 'date' && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
+        $ts = mktime(23, 59, 59, (int)$m[2], (int)$m[3], (int)$m[1]);
+        if ($ts > time()) return $ts;
+        throw new RoleDenied('Das Ablaufdatum liegt in der Vergangenheit.');
+    }
+    throw new RoleDenied('Bitte einen gültigen Ablauf wählen.');
+}
+
+/** nach jeder Änderung: dieselben Folgen wie bei Rollen (Marktplatz, GhostSocials) */
+function uperm_followup(int $uid, string $perm): void {
+    if (in_array($perm, ['market.sell', 'market.manage'], true)) roles_market_recheck([$uid]);
+    try { require_once APP_ROOT . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'roles'); } catch (Throwable $e) { /* optional – der Abgleich holt es nach */ }
+}
+
+/** Recht geben (oder Ablauf/Notiz eines vorhandenen ändern). $until: Zeitstempel oder null = unbefristet */
+function uperm_grant(array $actor, int $uid, string $perm, ?int $until, string $note, array $ctx): string {
+    $t = user_load($uid);
+    if (!$t) throw new RoleDenied('Konto nicht gefunden.');
+    $what = 'Einzelrecht ' . mb_substr($perm, 0, 60) . ' an @' . $t['username'];
+    if ($w = uperm_base_why($actor, $t, $perm, $ctx)) roles_deny($actor, $what, $w);
+    if ($until !== null && $until <= time()) throw new RoleDenied('Das Ablaufdatum liegt in der Vergangenheit.');
+    $limit = uperm_actor_limit($actor, $perm);
+    if ($limit !== null && ($until === null || $until > $limit)) roles_deny($actor, $what, 'Du hast dieses Recht selbst nur bis ' . date('d.m.Y H:i', $limit) . ' – länger kannst du es nicht vergeben.');
+    $note = mb_substr(trim(preg_replace('/[\x00-\x1f]+/u', ' ', $note) ?? ''), 0, UPERM_NOTE_MAX);
+    $db = site_db();
+    $db->beginTransaction();
+    try {
+        $db->prepare('DELETE FROM user_permissions WHERE user_id = ? AND permission = ?')->execute([$uid, $perm]);
+        $db->prepare('INSERT INTO user_permissions (user_id, permission, granted_by, note, created, expires) VALUES (?, ?, ?, ?, ?, ?)')
+           ->execute([$uid, $perm, (int)$actor['id'], $note, time(), $until]);
+        $db->commit();
+    } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+    uperm_followup($uid, $perm);
+    audit('Einzelrecht vergeben', '@' . $t['username'] . ' · +' . $perm . ($until !== null ? ' bis ' . date('d.m.Y H:i', $until) : ' · unbefristet') . ($note !== '' ? ' · ' . $note : ''), 'security', $actor);
+    return 'Recht „' . (ROLE_PERM_TITLES[$perm] ?? $perm) . '“ an ' . user_label($t) . ' vergeben.';
+}
+
+/** Recht entfernen. Wie beim Entziehen einer Rolle mit Rechten: fremde Sitzungen enden sofort. */
+function uperm_revoke(array $actor, int $uid, string $perm, array $ctx): string {
+    $t = user_load($uid);
+    if (!$t) throw new RoleDenied('Konto nicht gefunden.');
+    $what = 'Einzelrecht ' . mb_substr($perm, 0, 60) . ' von @' . $t['username'] . ' entfernen';
+    if ($w = uperm_base_why($actor, $t, $perm, $ctx)) roles_deny($actor, $what, $w);
+    $st = site_db()->prepare('DELETE FROM user_permissions WHERE user_id = ? AND permission = ?'); $st->execute([$uid, $perm]);
+    if (!$st->rowCount()) throw new RoleDenied('Dieses Konto hat das Recht nicht einzeln.');
+    if ((int)$t['id'] !== (int)$actor['id']) user_bump_sessions($uid);
+    uperm_followup($uid, $perm);
+    audit('Einzelrecht entfernt', '@' . $t['username'] . ' · −' . $perm, 'security', $actor);
+    return 'Recht „' . (ROLE_PERM_TITLES[$perm] ?? $perm) . '“ von ' . user_label($t) . ' entfernt.';
+}
+
+/** Abgelaufene Zeilen wegräumen und protokollieren (Aufgabe „roles“) → Anzahl. Wirkung hatten sie schon nicht mehr. */
+function uperm_cleanup(): int {
+    $db = site_db(); $now = time(); $n = 0;
+    $st = $db->prepare('SELECT p.user_id, p.permission, p.expires, u.username FROM user_permissions p LEFT JOIN users u ON u.id = p.user_id WHERE p.expires IS NOT NULL AND p.expires <= ?');
+    $st->execute([$now]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $del = $db->prepare('DELETE FROM user_permissions WHERE user_id = ? AND permission = ? AND expires <= ?');
+        $del->execute([(int)$r['user_id'], (string)$r['permission'], $now]);
+        if (!$del->rowCount()) continue;
+        $n++;
+        uperm_followup((int)$r['user_id'], (string)$r['permission']);
+        audit('Einzelrecht abgelaufen', '@' . (string)($r['username'] ?? '#' . $r['user_id']) . ' · −' . $r['permission'], 'security', ['id' => null, 'username' => 'system']);
+    }
+    if ($n) { try { require_once APP_ROOT . '/inc/modules/admindev.php'; adm_sweep('Einzelrecht abgelaufen'); } catch (Throwable $e) { /* ohne Admin-Geräte */ } }
+    return $n;
+}

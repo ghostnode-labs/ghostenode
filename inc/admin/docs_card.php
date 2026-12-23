@@ -49,6 +49,7 @@ function sv_docs_card(?array $d, ?array $u): string {
         foreach ($roles as $r) $h .= '<li>' . gn_sym((string)$r['icon']) . ' ' . e($r['name']) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';
         $h .= '</ul>';
     }
+    if ($x = uperm_extra_label('docs.access')) $h .= '<p class="muted small">' . e($x) . '</p>';
     $sup = ['supporters' => 0, 'with_key' => 0];
     try { $sup = docs_supporters_export(); } catch (Throwable $e) { /* ältere Datenbank ohne Rollen-Tabellen */ }
     $h .= '<p class="muted small" style="margin:10px 0 4px">Mehr Speicher auf Antrag (genehmigte Anträge unter Admin → Gameserver-Anträge, mit eingetragenem CryptPad-Schlüssel):</p>'

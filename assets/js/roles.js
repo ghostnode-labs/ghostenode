@@ -15,6 +15,17 @@
         $$(inp.dataset.rlFilter + ' [data-q]').forEach(li => { li.hidden = q !== '' && !li.dataset.q.includes(q); });
     }));
 
+    // Einzelne Rechte (Benutzer): Auswahl filtern, Kategorien mit Treffern aufklappen
+    $$('[data-up-search]').forEach(inp => inp.addEventListener('input', () => {
+        const q = inp.value.toLowerCase().trim();
+        $$('.up-pg', inp.form).forEach(g => {
+            let any = false;
+            $$('[data-q]', g).forEach(p => { const ok = q === '' || p.dataset.q.includes(q); p.hidden = !ok; any = any || ok; });
+            g.hidden = !any;
+            if (q !== '' && any) g.open = true;
+        });
+    }));
+
     // Popover (<details>) mit Esc bzw. Klick daneben schließen
     document.addEventListener('click', e => { $$('details.rl-add[open], details.rl-menu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
 

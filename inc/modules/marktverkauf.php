@@ -168,13 +168,17 @@ function msl_source(int $uid): string {
         if ((string)($r['slug'] ?? '') === MSL_ROLE_SLUG) $auto = true;
         elseif ($has) $manual = true;
     }
+    if (in_array('market.sell', uperm_active($uid), true)) $manual = true;
     return $auto && $manual ? 'beides' : ($auto ? 'auto' : ($manual ? 'manuell' : ''));
 }
 const MSL_SOURCE_LABEL = ['auto' => 'automatisch (VRChat-Abzeichen)', 'manuell' => 'manuell', 'beides' => 'automatisch (VRChat-Abzeichen) + manuell'];
-/** Alle Konten mit Verkaufsrecht über Rollen (ohne RootAdmin-Status) → [user_id, name, Quelle] für die Admin-Karte */
+/** Alle Konten mit Verkaufsrecht über Rollen oder einzeln (ohne RootAdmin-Status) → [user_id, name, Quelle] für die Admin-Karte */
 function msl_list(): array {
     $db = site_db();
     $rows = $db->query("SELECT DISTINCT u.id, u.username FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN role_permissions rp ON rp.role_id = ur.role_id WHERE rp.permission = 'market.sell' ORDER BY u.username")->fetchAll(PDO::FETCH_ASSOC);
+    $have = array_flip(array_map(fn($r) => (int)$r['id'], $rows));
+    foreach (uperm_holders('market.sell') as $id) if (!isset($have[$id]) && ($a = user_load($id))) $rows[] = ['id' => $id, 'username' => $a['username']];
+    usort($rows, fn($a, $b) => strcasecmp((string)$a['username'], (string)$b['username']));
     $out = [];
     $ck = [];
     foreach ($db->query('SELECT user_id, checked FROM mkt_seller_badge')->fetchAll(PDO::FETCH_ASSOC) as $c) $ck[(int)$c['user_id']] = (int)$c['checked'];

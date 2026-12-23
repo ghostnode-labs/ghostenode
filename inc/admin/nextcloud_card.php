@@ -96,6 +96,7 @@ function sv_nextcloud_card(?array $d, ?array $u): string {
         foreach ($roles as $r) $h .= '<li>' . gn_sym((string)$r['icon']) . ' ' . e($r['name']) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';
         $h .= '</ul>';
     }
+    if ($x = uperm_extra_label('cloud.access')) $h .= '<p class="muted small">' . e($x) . '</p>';
     if (!empty($d['updated'])) $h .= '<p class="muted small">Stand: ' . e(date('d.m.Y H:i', (int)$d['updated'])) . ' · Updates mit <code>ghostnode update</code> (feste Version, Backup + Sicherungspunkt, Rücknahme bei Fehlern)</p>';
     $h .= '<p class="muted small">Anmeldung schalten: <code>ghostnode nextcloud sso an|aus</code> · Speicher: <code>ghostnode nextcloud speicher an --host=… --user=…</code> · Notzugang: <code>/login?direct=1</code> (Notfall-Admin, nur root kennt das Passwort)</p>';
     if ($box) $h .= '<p class="muted small">Die Dateien liegen auf der Storage Box und sind <b>nicht</b> im täglichen Backup – automatische Snapshots in der Hetzner Console einschalten. Stand: <code>ghostnode nextcloud hauptspeicher status</code>'

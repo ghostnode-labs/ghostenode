@@ -11,7 +11,7 @@ require_once __DIR__ . '/../core/roles.php';
 const ROLES_ADMIN_ACTIONS = ['rl_create' => 'roles.manage', 'rl_save' => 'roles.manage', 'rl_delete' => 'roles.manage', 'rl_dup' => 'roles.manage',
     'rl_copyperms' => 'roles.manage', 'rl_reorder' => 'roles.manage', 'rl_move' => 'roles.manage', 'rl_member_add' => 'roles.manage',
     'rl_member_remove' => 'roles.manage', 'rl_settings' => 'roles.manage', 'rl_access' => 'roles.manage', 'rl_stepup' => 'roles.manage', 'rl_preview' => 'roles.manage', 'rl_pseudo_save' => 'roles.manage', 'rl_dbg_adult' => 'roles.manage', 'rl_pseudo_perms' => 'roles.manage',
-    'user_role_add' => 'roles.manage', 'user_role_remove' => 'roles.manage', 'tf_role' => 'roles.manage', 'tf_perms' => 'roles.manage', 'tf_idle' => 'roles.manage', 'tf_lock' => 'roles.manage'];
+    'user_role_add' => 'roles.manage', 'user_role_remove' => 'roles.manage', 'up_add' => 'roles.manage', 'up_remove' => 'roles.manage', 'tf_role' => 'roles.manage', 'tf_perms' => 'roles.manage', 'tf_idle' => 'roles.manage', 'tf_lock' => 'roles.manage'];
 
 /** Kontext für SuperAdmin: nur Zentrale (Web) und mit frischer Bestätigung (Passwort + 2FA, sv_stepup_ok aus server_tab.php) */
 function admin_roles_ctx(): array { return ['via' => 'web', 'stepup' => function_exists('sv_stepup_ok') && sv_stepup_ok(null, 'superadmin')]; }   // 🛡 Besitzerin 2026-12-19: immer echte 2FA (GhostVPN zählt hier nicht; Terminal: ghostnode superadmin)
@@ -83,6 +83,10 @@ function admin_roles_post(string $act, array $in): string {
             return roles_assign($me, (int)($in['user'] ?? 0), $rid, admin_roles_ctx());
         case 'user_role_remove':
             return roles_remove($me, (int)($in['user'] ?? 0), $rid, admin_roles_ctx());
+        case 'up_add':      // einzelnes Recht geben (inc/core/userperms.php prüft alle Regeln)
+            return uperm_grant($me, (int)($in['user'] ?? 0), (string)($in['perm'] ?? ''), uperm_until((string)($in['until'] ?? ''), (string)($in['date'] ?? '')), (string)($in['note'] ?? ''), ['via' => 'web']);
+        case 'up_remove':
+            return uperm_revoke($me, (int)($in['user'] ?? 0), (string)($in['perm'] ?? ''), ['via' => 'web']);
         case 'rl_settings':
             if (!roles_actor_all($me) || !empty($me['preview'])) throw new InvalidArgumentException('Diese Einstellung ändern nur Admins.');
             set_setting('roles_self_color', !empty($in['self_color']) ? '1' : '0');
@@ -161,6 +165,95 @@ function admin_roles_chips(array $me, array $target, array $rows, bool $manage):
         }
     }
     return $h . '</div>';
+}
+
+/** Welche Rollen geben diesem Konto welches Recht? Recht => [Rollenname, …] (ohne Einzelrechte und ohne RootAdmin-Status) */
+function admin_uperm_via(array $rows): array {
+    $out = [];
+    foreach ($rows as $r) {
+        foreach (roles_perms_of([$r])[0] as $p) $out[$p][] = (string)$r['name'];   // ohne Konto = nur diese eine Rolle
+    }
+    return $out;
+}
+
+/**
+ * Abschnitt „Einzelne Rechte“ beim Benutzer (Zentrale → Benutzer). Nur Darstellung – jede Regel prüft inc/core/userperms.php beim Absenden
+ * noch einmal. Ohne Skripte bedienbar; assets/js/roles.js filtert nur die Auswahl.
+ */
+function admin_uperm_section(array $me, array $target): string {
+    $uid = (int)$target['id'];
+    $rows = uperm_rows($uid);
+    $via = admin_uperm_via((array)($target['roles'] ?? roles_user_rows($uid)));
+    $manage = can('roles.manage') && empty($me['preview']);
+    $ctx = ['via' => 'web'];
+    $hidden = '<input type="hidden" name="tab" value="users"><input type="hidden" name="back_user" value="' . $uid . '"><input type="hidden" name="user" value="' . $uid . '">';
+    $title = fn(string $p) => ROLE_PERM_TITLES[$p] ?? $p;
+    $h = '<section class="panel sz-xl up-card" id="einzelrechte" aria-labelledby="upTitle"><div class="panel-title"><span id="upTitle">// Einzelne Rechte (' . count($rows) . ')</span></div>';
+    $h .= '<p class="rl-note">Zusätzlich zu den Rollen dieses Kontos. Einzelne Rechte geben nur dazu, nehmen nie etwas weg und ändern den Rang nicht.</p>';
+    if (roles_is_real_owner($target) || roles_is_superuser($target)) $h .= '<p class="rl-note">Dieses Konto hat ohnehin alle Rechte.</p>';
+    if (!$rows) $h .= '<p class="muted small">Keine einzelnen Rechte.</p>';
+    else {
+        $h .= '<ul class="up-list">';
+        foreach ($rows as $r) {
+            $p = (string)$r['permission'];
+            $by = (string)($r['granter_name'] ?: $r['granter'] ?: 'gelöschtes Konto');
+            $h .= '<li><div class="up-main"><b>' . e($title($p)) . '</b><small>' . e(PERMISSIONS[$p][0]) . '</small>'
+                . '<small class="up-meta">von <span data-no-i18n>' . e($by) . '</span> · seit ' . e(date('d.m.Y H:i', (int)$r['created'])) . ' · '
+                . ($r['expires'] === null ? 'unbefristet' : 'bis ' . e(date('d.m.Y H:i', (int)$r['expires']))) . '</small>'
+                . ($r['note'] !== '' ? '<small class="up-note" data-no-i18n>' . e($r['note']) . '</small>' : '')
+                . (isset($via[$p]) ? '<small class="up-via">auch über Rolle <span data-no-i18n>' . e(implode(', ', $via[$p])) . '</span></small>' : '') . '</div>';
+            $why = $manage ? uperm_base_why($me, $target, $p, $ctx) : '';
+            if ($manage && $why === '') $h .= '<form method="POST" action="admin.php?tab=users" data-confirm="Einzelnes Recht entfernen?">' . $hidden . '<input type="hidden" name="action" value="up_remove"><input type="hidden" name="perm" value="' . e($p) . '"><button class="btn btn-sm" aria-label="' . e($title($p)) . ' entfernen">Entfernen</button></form>';
+            elseif ($manage) $h .= '<small class="up-why">' . e($why) . '</small>';
+            $h .= '</li>';
+        }
+        $h .= '</ul>';
+    }
+    // hinzufügen: nur wenn für dieses Konto überhaupt erlaubt (ein harmloses Recht als Probe für die Konto-Regeln)
+    $blocked = '';
+    if ($manage) {
+        if ($uid === (int)$me['id'] && !roles_is_owner($me)) $blocked = 'Die eigenen Rechte ändert man nicht selbst.';
+        elseif ($uid !== (int)$me['id']) $blocked = roles_user_why($me, $target);
+    }
+    if ($blocked !== '') $h .= '<p class="rl-note">' . e($blocked) . '</p>';
+    elseif ($manage) {
+        $have = array_flip(array_column($rows, 'permission'));
+        $groups = [];
+        foreach (PERMISSIONS as $p => [$label]) if (uperm_grantable($p)) $groups[perm_meta($p)[0]][$p] = $label;
+        $h .= '<details class="up-add"><summary class="btn btn-sm">Recht hinzufügen</summary><form method="POST" action="admin.php?tab=users" class="up-form">' . $hidden . '<input type="hidden" name="action" value="up_add">';
+        $h .= '<div class="up-opts"><label>Ablauf<select name="until">';
+        foreach (UPERM_UNTIL as $k => $l) $h .= '<option value="' . e((string)$k) . '">' . e($l) . '</option>';
+        $h .= '</select></label><label>Datum (bei „bis zum Datum“)<input type="date" name="date" min="' . e(date('Y-m-d')) . '"></label>'
+            . '<label class="up-grow">Notiz (sieht auch die Person in ihrem Datenexport)<input type="text" name="note" maxlength="' . UPERM_NOTE_MAX . '"></label></div>';
+        $h .= '<label class="rl-search"><span class="sr-only">Berechtigungen suchen</span><input type="search" placeholder="Berechtigungen suchen …" data-up-search aria-label="Berechtigungen suchen"></label>';
+        foreach (PERMISSION_CATEGORIES as $g => $glabel) {
+            if (empty($groups[$g])) continue;
+            $h .= '<details class="rl-pg up-pg"><summary class="rl-pg-h"><h3>' . e($glabel) . '</h3></summary>';
+            foreach ($groups[$g] as $p => $label) {
+                $why = isset($have[$p]) ? 'schon einzeln vergeben' : (isset($via[$p]) ? '' : uperm_base_why($me, $target, $p, $ctx));
+                $role = isset($via[$p]) ? implode(', ', $via[$p]) : '';
+                $off = $why !== '' || $role !== '';
+                $limit = $off ? null : uperm_actor_limit($me, $p);
+                $pid = 'up_' . str_replace('.', '_', $p);
+                $h .= '<label class="up-perm' . ($off ? ' is-off' : '') . '" for="' . $pid . '" data-q="' . e(mb_strtolower($title($p) . ' ' . $label . ' ' . $p)) . '">'
+                    . '<input type="radio" id="' . $pid . '" name="perm" value="' . e($p) . '" required' . ($off ? ' disabled' : '') . '>'
+                    . '<span class="rl-ptext"><b>' . e($title($p)) . '</b><small>' . e($label) . '</small>'
+                    . ($role !== '' ? '<small class="up-via">über Rolle <span data-no-i18n>' . e($role) . '</span></small>' : '')
+                    . ($why !== '' ? '<small class="up-why">' . e($why) . '</small>' : '')
+                    . ($limit !== null ? '<small class="up-why">Höchstens bis ' . e(date('d.m.Y H:i', $limit)) . ' – so lange hast du es selbst.</small>' : '') . '</span></label>';
+            }
+            $h .= '</details>';
+        }
+        $h .= '<button class="btn btn-sm btn-gold">Recht geben</button></form></details>';
+    }
+    $h .= '<details class="up-help"><summary>Hilfe: einzelne Rechte</summary><ul>'
+        . '<li>Für Ausnahmen: eine Person braucht ein Recht, ohne dass alle mit ihrer Rolle es bekommen sollen.</li>'
+        . '<li>Vergeben kann, wer Rollen verwalten darf – nur Rechte, die man selbst hat, nur an Konten unter dem eigenen Rang und nie an sich selbst.</li>'
+        . '<li>Mit Ablauf endet das Recht von selbst zum genannten Zeitpunkt. Entfernen wirkt sofort, die Person muss sich dann neu anmelden.</li>'
+        . '<li>Verwaltungs-Rechte verlangen eine Zwei-Faktor-Anmeldung, auch wenn nur ein einzelnes Recht vergeben ist.</li>'
+        . '<li>18+-Rechte wirken nur zusätzlich zur Altersprüfung; „Verified 18+“ lässt sich hier nicht vergeben.</li>'
+        . '<li>In „Ansicht als Rolle“ zählen einzelne Rechte nicht. Jede Änderung steht im Protokoll.</li></ul></details>';
+    return $h . '</section>';
 }
 
 /** Rollen-Seite (eine XL-Karte mit zwei Bereichen) */

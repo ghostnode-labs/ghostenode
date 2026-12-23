@@ -1218,7 +1218,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
         }
         // Admin-App: wer kein Admin mehr ist (Rolle/Rechte geändert, deaktiviert, gelöscht), verliert sofort alle Geräteschlüssel
-        if (in_array($_POST['action'] ?? '', ['user_save', 'user_delete', 'user_bulk', 'role_save', 'role_delete', 'role_copy', 'matrix_save', 'rl_save', 'rl_delete', 'rl_member_remove', 'user_role_remove', 'rl_copyperms', 'rl_reorder', 'rl_move'], true)) adm_sweep('Rechte geändert');
+        if (in_array($_POST['action'] ?? '', ['user_save', 'user_delete', 'user_bulk', 'role_save', 'role_delete', 'role_copy', 'matrix_save', 'rl_save', 'rl_delete', 'rl_member_remove', 'user_role_remove', 'rl_copyperms', 'rl_reorder', 'rl_move', 'up_remove', 'up_add'], true)) adm_sweep('Rechte geändert');
     } catch (InvalidArgumentException $e) {
         if ($db->inTransaction()) $db->rollBack();
         header('Location: admin.php?tab=' . urlencode($tab) . (isset($_POST['back_user']) ? '&user=' . (int)$_POST['back_user'] : '') . (isset($_POST['back_q']) && preg_match('/^[a-z0-9&=_.-]{1,120}$/i', (string)$_POST['back_q']) ? '&' . $_POST['back_q'] : '') . '&error=' . urlencode($e->getMessage()));
@@ -1371,6 +1371,7 @@ if ($mode === 'panel') {
                                     EXISTS (SELECT 1 FROM user_sessions s WHERE s.user_id = u.id AND s.last_seen > datetime('now','localtime','-15 minutes')) AS online
                              FROM users u JOIN roles r ON r.id = u.role_id ORDER BY r.is_system DESC, r.position DESC, u.username")->fetchAll();
         $user_roles = roles_rows_for(array_column($users, 'id'));   // alle Rollen je Konto (höchste zuerst)
+        $user_extra = uperm_counts();   // einzelne Rechte je Konto (Kennzeichen „+N einzeln“, Filter)
     }
     $can_um = can('users.manage');
     if ($tab === 'users' && ($detail_id = (int)($_GET['user'] ?? 0))) {
@@ -1871,6 +1872,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 </div>
             </div>
         </div>
+        <?php echo admin_uperm_section($me, $dd); ?>
         <?php endif; ?>
 
         <div class="panel">
@@ -1878,7 +1880,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <div class="u-toolbar">
                 <input type="search" id="uSearch" placeholder="Suchen: Name, Notiz, IP …">
                 <select id="uRole"><option value="">Alle Rollen</option><?php foreach ($roles as $r): ?><option value="<?php echo (int)$r['id']; ?>"><?php echo e($r['name']); ?></option><?php endforeach; ?></select>
-                <select id="uState"><option value="">Alle</option><option value="active">aktiv</option><option value="off">deaktiviert</option><option value="online">gerade online</option><option value="no2fa">ohne 2FA</option><option value="expiring">mit Ablaufdatum</option><option value="must">Passwortwechsel offen</option></select>
+                <select id="uState"><option value="">Alle</option><option value="active">aktiv</option><option value="off">deaktiviert</option><option value="online">gerade online</option><option value="no2fa">ohne 2FA</option><option value="expiring">mit Ablaufdatum</option><option value="must">Passwortwechsel offen</option><option value="einzeln">hat einzelne Rechte</option></select>
                 <span class="muted small" id="uCount"></span>
             </div>
             <?php if ($can_um): ?>
@@ -1901,12 +1903,12 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <tbody>
                     <?php foreach ($users as $u):
                         $online = !empty($u['online']);
-                        $flags = trim(($u['active'] ? 'active' : 'off') . ($online ? ' online' : '') . (!$has2($u) ? ' no2fa' : '') . ($u['expires_at'] ? ' expiring' : '') . ($u['must_change_pw'] ? ' must' : ''));
+                        $flags = trim(($u['active'] ? 'active' : 'off') . ($online ? ' online' : '') . (!$has2($u) ? ' no2fa' : '') . ($u['expires_at'] ? ' expiring' : '') . ($u['must_change_pw'] ? ' must' : '') . (!empty($user_extra[(int)$u['id']]) ? ' einzeln' : ''));
                         $touch = (int)$u['id'] === (int)$me['id'] || roles_user_why($me, $u + ['roles' => $user_roles[(int)$u['id']] ?? []]) === ''; ?>
                         <tr class="<?php echo $u['active'] ? '' : 'off'; ?>" data-role="<?php echo e(implode(' ', array_map(fn($x) => (int)$x['id'], $user_roles[(int)$u['id']] ?? [])) ?: (int)$u['role_id']); ?>" data-flags="<?php echo $flags; ?>" data-search="<?php echo e(mb_strtolower($u['username'] . ' ' . $u['display_name'] . ' ' . $u['note'] . ' ' . $u['last_ip'])); ?>">
                             <?php if ($can_um): ?><td class="cb"><?php if ($touch): ?><input type="checkbox" name="ids[]" value="<?php echo (int)$u['id']; ?>" form="bulkForm" class="u-cb"><?php endif; ?></td><?php endif; ?>
                             <td><a class="ucell" href="admin.php?tab=users&amp;user=<?php echo (int)$u['id']; ?>"><?php echo avatar($u, $online ? 'online' : ''); ?><div><b><?php echo e($u['display_name'] ?: $u['username']); ?></b><small>@<?php echo e($u['username']); ?><?php echo $u['id'] == $me['id'] ? ' · du' : ''; ?><?php echo $u['note'] !== '' ? ' · ' . e($u['note']) : ''; ?></small></div></a></td>
-                            <td><?php echo admin_roles_chips($me, $u, $user_roles[(int)$u['id']] ?? [], can('roles.manage')); ?></td>
+                            <td><?php echo admin_roles_chips($me, $u, $user_roles[(int)$u['id']] ?? [], can('roles.manage')); ?><?php if ($xn = $user_extra[(int)$u['id']] ?? 0): ?><a class="up-badge" href="admin.php?tab=users&amp;user=<?php echo (int)$u['id']; ?>#einzelrechte">+<?php echo (int)$xn; ?> einzeln</a><?php endif; ?></td>
                             <td>
                                 <?php echo $u['active'] ? (user_expired($u) ? '<span class="dot-off">abgelaufen</span>' : '<span class="dot-ok">aktiv</span>') : '<span class="dot-off">deaktiviert</span>'; ?>
                                 <span class="mini-badges"><?php echo $has2($u) ? '<i title="Zwei-Faktor aktiv">' . gn_ui('schloss') . '</i>' : ''; ?><?php echo $lvl_badge($u); ?><?php echo $u['must_change_pw'] ? '<i title="Muss Passwort ändern">' . gn_ui('schluessel') . '</i>' : ''; ?><?php echo (function_exists('dsp_email_listed') && dsp_email_listed((string)($u['email'] ?? ''))) ? '<i title="Wegwerf-E-Mail-Adresse (nur Hinweis)">' . gn_ui('verboten') . '</i>' : ''; ?><?php echo $u['expires_at'] && !user_expired($u) ? '<i title="Läuft ab am ' . e(date('d.m.Y', strtotime($u['expires_at']))) . '" role="img" aria-label="Befristet">' . gn_ui('sanduhr') . '</i>' : ''; ?></span>

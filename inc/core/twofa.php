@@ -108,13 +108,14 @@ function twofa_role_level(array $role): string {
     $map = twofa_role_map();
     return $map[(int)($role['id'] ?? 0)] ?? twofa_role_default($role);
 }
-/** strengste Stufe der ECHTEN Rollen des Kontos („Ansicht als Rolle“ senkt nie etwas) */
+/** strengste Stufe der ECHTEN Rollen und Einzelrechte des Kontos („Ansicht als Rolle“ senkt nie etwas) */
 function twofa_user_role_level(array $u): string {
     $uid = (int)($u['id'] ?? 0);
     $rows = $uid > 0 ? roles_user_rows($uid) : [];
     if (!$rows && isset($u['role_id'])) { $r = role_row((int)$u['role_id']); if ($r) $rows = [$r]; }
     $best = 'aus';
     foreach ($rows as $r) { $l = twofa_role_level($r); if (TWOFA_RANK[$l] > TWOFA_RANK[$best]) $best = $l; }
+    if ($uid > 0 && function_exists('uperm_twofa_level')) { $l = uperm_twofa_level($uid); if (TWOFA_RANK[$l] > TWOFA_RANK[$best]) $best = $l; }
     return $best;
 }
 /**
