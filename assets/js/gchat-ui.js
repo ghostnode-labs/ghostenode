@@ -113,7 +113,10 @@
         }
         heard = (a, d, r) => {
             if (a === 'devices' && r && typeof r.name === 'string') learnName(String(d.uid).toLowerCase(), r.name);
-            else if (a === 'devices_many' && r && r.names) for (const [id, n] of Object.entries(r.names)) if (typeof n === 'string') learnName(id, n);
+            else if (a === 'devices_many' && r && r.names) {   // nur Namen zu den Kennungen, nach denen gefragt wurde
+                const wanted = new Set((d.uids || []).map(x => String(x).toLowerCase()));
+                for (const [id, n] of Object.entries(r.names)) if (typeof n === 'string' && wanted.has(id)) learnName(id, n);
+            }
         };
         /** Namen der Unterhaltungen einmal je Sitzung nachfragen; nach einem Fehler frühestens in 5 Minuten wieder */
         async function loadNames() {
@@ -171,6 +174,7 @@
         ctx.setPair = setPair;
         ctx.takePairCode = () => { const c = pairCode; pairCode = ''; return c; };
         ctx.paired = async r => {
+            ctx.pairDraft = '';   // der Code ist verbraucht
             await enter();
             const lines = [T('Dieser Browser ist jetzt mit der App gekoppelt.')];
             if (r.history) lines.push(T('{n} Nachrichten aus dem Verlauf übernommen.', { n: r.history }));

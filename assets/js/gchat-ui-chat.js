@@ -296,13 +296,14 @@
             el && el.input.focus();
         }
         function actions(id, m) {
-            const mine = m.me, items = [
-                button(T('Antworten'), () => { K.closeDialog(null); startReply(m); }),
+            const locked = ctx.blocks.has(id), mine = m.me;   // blockiert: nur Kopieren (alles andere ginge nicht hinaus)
+            const items = [
+                locked ? null : button(T('Antworten'), () => { K.closeDialog(null); startReply(m); }),
                 m.text ? button(T('Kopieren'), () => { K.closeDialog(null); root.navigator.clipboard.writeText(safeText(m.text)).then(() => ctx.fail({ message: 'Kopiert. Andere Programme können die Zwischenablage lesen.' }), () => {}); }) : null,
-                mine && m.text && !m.img && !m.voice ? button(T('Bearbeiten'), () => { K.closeDialog(null); startEdit(m); }) : null,
-                mine ? button(T('Löschen'), () => { K.closeDialog(null); removeMsg(id, m); }, { class: 'danger' }) : null,
+                !locked && mine && m.text && !m.img && !m.voice ? button(T('Bearbeiten'), () => { K.closeDialog(null); startEdit(m); }) : null,
+                !locked && mine ? button(T('Löschen'), () => { K.closeDialog(null); removeMsg(id, m); }, { class: 'danger' }) : null,
             ];
-            const reacts = h('div', { class: 'gc-picker', role: 'group', 'aria-label': T('Reagieren') }, root.GChatCore.EMOJI.map(x => {
+            const reacts = locked ? null : h('div', { class: 'gc-picker', role: 'group', 'aria-label': T('Reagieren') }, root.GChatCore.EMOJI.map(x => {
                 const on = !!(m.reacts && (m.reacts[x] || []).includes('me'));
                 return h('button', { type: 'button', class: 'gc-emoji' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { K.closeDialog(null); act(() => chat.react(id, m.id, x, !on))(); } }, x);
             }));
@@ -379,7 +380,7 @@
             const chips = !m.deleted && m.reacts ? Object.entries(m.reacts).map(([x, list]) => {
                 if (!root.GChatCore.EMOJI.includes(x) || !list.length) return null;
                 const on = list.includes('me');
-                return h('button', { type: 'button', class: 'gc-chip' + (on ? ' on' : ''), 'aria-pressed': String(on), 'aria-label': T('Reaktion {emoji}: {n}', { emoji: x, n: list.length }), onclick: act(() => chat.react(id, m.id, x, !on)) }, x + ' ' + list.length);
+                return h('button', { type: 'button', class: 'gc-chip' + (on ? ' on' : ''), disabled: ctx.blocks.has(id), 'aria-pressed': String(on), 'aria-label': T('Reaktion {emoji}: {n}', { emoji: x, n: list.length }), onclick: act(() => chat.react(id, m.id, x, !on)) }, x + ' ' + list.length);
             }).filter(Boolean) : [];
             const e = m.me && q.get(m.id);
             return h('article', { class: 'gc-msg ' + (m.me ? 'me' : 'them') + (st ? ' st-' + st.code : ''), 'data-id': m.id, tabindex: '-1', 'aria-label': T('Nachricht von {name}, {zeit}', { name: who, zeit: K.dateTime(m.at) }) },
@@ -388,7 +389,7 @@
                 h('footer', {}, h('time', { datetime: new Date(m.at).toISOString() }, K.time(m.at)), m.edited ? h('span', {}, T('bearbeitet')) : null,
                     st ? h('span', { class: 'gc-state' }, st.text) : null,
                     st && st.drop && e ? button(T('Verwerfen'), () => drop(id, e, m), { class: 'small' }) : null,
-                    m.deleted ? null : iconButton('mehr', T('Aktionen zu dieser Nachricht'), () => actions(id, m), { class: 'gc-iconbtn gc-more' })));
+                    m.deleted || (ctx.blocks.has(id) && !m.text) ? null : iconButton('mehr', T('Aktionen zu dieser Nachricht'), () => actions(id, m), { class: 'gc-iconbtn gc-more' })));
         }
         function jump(id) {
             const a = Array.from(el.msgs.children).find(x => x.dataset.id === id);
@@ -476,9 +477,12 @@
         }
         /** Schild im Kopf: grün nur, wenn verglichen UND seitdem nichts neu ist */
         async function renderShield(id, changed) {
-            const pin = await store.get('pin', id);
+            const pin = await store.get('pin', id), info = await store.get('info', id);
             if (!el || el.id !== id) return;
-            const sure = !!(pin && pin.verified && !changed && Object.values(pin.dev || {}).every(p => p.st === 'ok'));
+            // nur die Geräte, die die Person heute hat: ein widerrufenes („abgelehnt“) zählt nicht mehr; nach einem Widerruf erst nach neuem Vergleich
+            const listed = (info && info.listed) || [];
+            const sure = !!(pin && pin.verified && !pin.renew && !changed && listed.length
+                && listed.every(d => ((pin.dev || {})[d] || {}).st === 'ok' && !['bad', 'nokey'].includes((info.warn || {})[d])));
             const state = changed ? 'nummer-neu' : sure ? 'nummer-ok' : 'nummer';
             const label = changed ? T('Sicherheitsnummer vergleichen (neu)') : sure ? T('Sicherheitsnummer vergleichen (bestätigt)') : T('Sicherheitsnummer vergleichen');
             if (el.shield.dataset.state === state && el.shield.getAttribute('aria-label') === label) return;
@@ -519,18 +523,20 @@
             const status = { ok: T('angenommen'), new: T('wartet auf deine Entscheidung'), no: T('abgelehnt'), bad: T('nicht verwendbar') };
             // „bestätigt“ nur, wenn verglichen, seitdem nichts neu und jedes Gerät angenommen ist
             const sure = !!(r.number && r.verified && !r.changed && r.devices.every(d => d.st === 'ok'));
+            const refused = id !== ctx.me && r.devices.some(d => d.st === 'no');   // noch gelistet: so lässt sich die Nummer nie bestätigen
             const body = [
                 r.number ? h('p', {}, T('Vergleicht diese Nummer persönlich oder in einem Anruf. Ist sie bei euch beiden gleich, liest niemand heimlich mit.'))
                     : h('p', {}, r.wait ? T('Entscheide zuerst über deine eigenen neuen Geräte (Bereich „Geräte“).') : T('Es gibt gerade keine Nummer: Ein Gerät lässt sich nicht prüfen.')),
                 r.changed ? h('p', { class: 'gc-warn' }, changedText(r.why)) : null,
                 r.number ? h('p', { class: 'gc-safety', 'aria-label': groups.join(' ') }, groups.map(g => h('span', {}, g))) : null,
-                sure ? h('p', { class: 'gc-ok' }, T('Du hast diese Nummer bestätigt.')) : r.number ? h('p', { class: 'gc-warn' }, T('Diese Nummer ist neu und noch nicht verglichen.')) : null,
+                sure ? h('p', { class: 'gc-ok' }, T('Du hast diese Nummer bestätigt.')) : refused ? h('p', { class: 'gc-warn' }, T('Du hast ein Gerät dieser Person abgelehnt. Erst wenn sie es entfernt, lässt sich die Nummer bestätigen.'))
+                    : r.number ? h('p', { class: 'gc-warn' }, T('Diese Nummer ist neu und noch nicht verglichen.')) : null,
                 h('ul', { class: 'gc-devlist' }, r.devices.map(d => h('li', {}, devShort(d.device) + ' – ' + (status[d.st] || d.st)))),
             ];
             const acts = [{ label: T('Schließen'), value: null }];
             if (r.wait) acts.push({ label: T('Zu den Geräten'), primary: true, run: () => { root.setTimeout(() => ctx.go('devices'), 0); return true; } });
             if (sure) acts.push({ label: T('Häkchen entfernen'), run: async () => { await chat.verify(id, false); sigBanner = ''; await refresh(); return true; } });
-            else if (r.number) acts.push({ label: T('Stimmt überein'), primary: true, run: async () => { try { await chat.verify(id, true, r.shown); } catch (e) { ctx.fail(e); return false; } K.announce(T('Bestätigt.')); sigBanner = ''; await refresh(); return true; } });
+            else if (r.number && !refused) acts.push({ label: T('Stimmt überein'), primary: true, run: async () => { try { await chat.verify(id, true, r.shown); } catch (e) { ctx.fail(e); return false; } K.announce(T('Bestätigt.')); sigBanner = ''; await refresh(); return true; } });
             K.dialog({ title: T('Sicherheitsnummer'), body, actions: acts });
         }
 

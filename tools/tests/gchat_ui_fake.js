@@ -30,7 +30,7 @@ function page(csrf, home) {
 
 /** → { box, url, close(), backups, users: Set } ; Anmeldung = Cookie „gcu“ (Konto-Kennung) */
 async function start() {
-    const box = F.mailbox(), backups = {}, x = { box, backups, stateFail: null, log: [], many: false, names: {}, blocks: {}, deny: null };
+    const box = F.mailbox(), backups = {}, x = { box, backups, stateFail: null, log: [], many: false, names: {}, blocks: {}, deny: null, extraNames: {} };
     const bk = (uid, a, b) => {
         const mine = (backups[uid] = backups[uid] || {});
         if (a === 'backup_list') return { items: Object.entries(mine).map(([device, v]) => ({ device, ver: v.ver, created: v.created, updated: v.updated, size: v.data.length })) };
@@ -76,7 +76,7 @@ async function start() {
                     assert(Array.isArray(b.uids) && b.uids.length <= 50);
                     const items = {};
                     for (const u2 of b.uids.slice(0, x.many === 'part' ? 1 : 50)) items[u2] = (await box.api(uid)('devices', { uid: u2 })).devices;
-                    return out(200, { items, names: Object.fromEntries(b.uids.filter(u2 => x.names[u2] && items[u2] && items[u2].length).map(u2 => [u2, x.names[u2]])) });
+                    return out(200, { items, names: Object.assign(Object.fromEntries(b.uids.filter(u2 => x.names[u2] && items[u2] && items[u2].length).map(u2 => [u2, x.names[u2]])), x.extraNames) });
                 }
                 if (a === 'devices' && x.names[b.uid] && b.uid !== uid) return out(200, Object.assign(await box.api(uid)(a, b), { name: x.names[b.uid] }));
                 return out(200, await box.api(uid)(a, b));

@@ -51,6 +51,19 @@ const A = F.U('a'), B = F.U('b');
     const openConv = async (p, id) => { await nav(p, 'Chats').click(); await p.locator('.gc-row[data-id="' + id + '"]').click(); await p.locator('.gc-conv-head').waitFor(); };
     const see = (p, text) => p.locator('.gc-msg .gc-text', { hasText: text }).first().waitFor({ timeout: 40000 });
     const say = async (p, text) => { await p.locator('.gc-composer textarea').fill(text); await p.locator('.gc-composer textarea').press('Enter'); await see(p, text); };
+    /** wartet, bis der Name verschlüsselt im Browser liegt (er wird erst kurz nach dem Anzeigen gespeichert) */
+    const savedName = async (p, me, who, want) => {
+        for (const end = Date.now() + 40000; Date.now() < end; await p.waitForTimeout(100)) {
+            const have = await p.evaluate(async ([uid, id]) => {
+                const store = await GChatStore.open({ uid, confirmedAt: Date.now() });
+                const prefs = await store.module.get('uiprefs').catch(() => null);
+                store.close();
+                return ((prefs && prefs.seen) || {})[id] || '';
+            }, [me, who]);
+            if (have === want) return;
+        }
+        throw new Error('Name nicht gespeichert: ' + want);
+    };
     const safety = async p => { await p.locator('.gc-conv-head .gc-iconbtn[data-state]').click(); await dialog(p).locator('.gc-safety span').first().waitFor({ timeout: 30000 }); };
     /** Stand im Speicher des Browsers so setzen, wie ihn der Ablauf hinterlassen würde */
     const poke = (p, me, fn, arg) => p.evaluate(async ([uid, src, a]) => {
@@ -100,7 +113,38 @@ const A = F.U('a'), B = F.U('b');
             assert.ok(await dialog(p).getByText('– abgelehnt').isVisible());
             assert.strictEqual(await btn(p, 'Häkchen entfernen').count(), 0, 'ein abgelehntes Gerät');
             assert.strictEqual(await dialog(p).getByText('Du hast diese Nummer bestätigt.').count(), 0);
+            assert.ok(await dialog(p).getByText('Du hast ein Gerät dieser Person abgelehnt. Erst wenn sie es entfernt, lässt sich die Nummer bestätigen.').isVisible());
+            assert.strictEqual(await btn(p, 'Stimmt überein').count(), 0, 'abgelehnt und noch gelistet: nichts zu bestätigen');
             await p.keyboard.press('Escape');
+            // erst wenn die Person es entfernt, lässt sich die Nummer bestätigen
+            const bobRemoves = async dev => assert.strictEqual((await bob.chat.removeDevice(dev)).gone, true);
+            await bobRemoves((await bob2.chat.status()).device);
+            // bestätigt ist die Nummer danach entweder schon (nur das abgelehnte Gerät fehlt jetzt) oder nach neuem Vergleich
+            const compare = async () => {
+                for (const end = Date.now() + 40000; ; await p.waitForTimeout(1000)) {
+                    await safety(p);
+                    const stale = await dialog(p).getByText('– abgelehnt').count();
+                    if (!stale && await btn(p, 'Stimmt überein').count()) { await btn(p, 'Stimmt überein').click(); break; }
+                    const done = !stale && await btn(p, 'Häkchen entfernen').count();
+                    await p.keyboard.press('Escape');
+                    if (done) break;
+                    assert.ok(Date.now() < end, 'Nummer lässt sich nicht bestätigen');
+                }
+                await p.locator('.gc-conv-head [data-state="nummer-ok"]').waitFor({ timeout: 30000 });
+            };
+            await compare();
+            // Widerruf eines angenommenen Geräts: Hinweis, nach neuem Vergleich wieder grün
+            const bob3 = await F.client(srv.box, B);
+            await bob3.chat.send(A, { text: 'vom dritten' });
+            await p.locator('.gc-banner', { hasText: 'neues Gerät' }).getByRole('button', { name: 'Annehmen' }).click({ timeout: 40000 });
+            await btn(p, 'Ohne Vergleich annehmen').click();
+            await see(p, 'vom dritten');
+            await compare();
+            await bobRemoves((await bob3.chat.status()).device);
+            await p.locator('.gc-banner', { hasText: 'Ein Gerät wurde entfernt' }).waitFor({ timeout: 40000 });
+            await p.locator('.gc-conv-head [data-state="nummer-neu"]').waitFor({ timeout: 30000 });
+            await compare();
+            bob3.close();
             bob2.close();
         });
 
@@ -184,6 +228,7 @@ const A = F.U('a'), B = F.U('b');
             await p.reload(); await inApp(p);
             const row = p.locator('.gc-row[data-id="' + B + '"]');
             await row.locator('.gc-row-name', { hasText: 'Bobby Bär' }).waitFor({ timeout: 40000 });
+            await savedName(p, A, B, 'Bobby Bär');
             assert.strictEqual(await row.locator('.gc-row-origin').textContent(), 'laut VRChat · bbbbbbbb');
             await openConv(p, B);
             assert.strictEqual(await p.locator('.gc-idbtn').textContent(), 'laut VRChat · bbbbbbbb');
@@ -191,12 +236,22 @@ const A = F.U('a'), B = F.U('b');
             await dialog(p).getByText(B).waitFor();
             await p.keyboard.press('Escape');
             srv.names[B] = 'Jemand Anderes';
+            const nobody = F.U('9');
+            srv.extraNames = { [nobody]: 'Untergeschoben' };   // ungefragt mitgeschickt
             await p.reload(); await inApp(p);
             await openConv(p, B);
             const note = p.locator('.gc-banner', { hasText: 'Diese Person hieß bisher „Bobby Bär“.' });
             await note.waitFor({ timeout: 40000 });
             await p.locator('.gc-conv-title h2', { hasText: 'Jemand Anderes' }).waitFor({ timeout: 30000 });
             if (shots) await p.screenshot({ path: path.join(shots, '9-name-1024.png') });
+            await savedName(p, A, B, 'Jemand Anderes');
+            assert.strictEqual(await p.evaluate(async ([uid, id]) => {
+                const store = await GChatStore.open({ uid, confirmedAt: Date.now() });
+                const prefs = await store.module.get('uiprefs');
+                store.close();
+                return Object.keys(prefs.seen || {}).includes(id);
+            }, [A, nobody]), false, 'Namen nur zu Kennungen, nach denen gefragt wurde');
+            srv.extraNames = {};
             await note.getByRole('button', { name: 'Verstanden' }).click();
             await note.waitFor({ state: 'detached' });
             await p.getByRole('button', { name: 'Name ändern' }).click();
@@ -213,6 +268,16 @@ const A = F.U('a'), B = F.U('b');
             await p.locator('.gc-blocked').waitFor();
             assert.strictEqual(await p.locator('.gc-composer textarea').count(), 0);
             assert.ok(srv.blocks[A].has(B));
+            // blockiert: je Nachricht nur „Kopieren“, keine Reaktion (nichts, was einen Fehler ergäbe)
+            await p.locator('.gc-msg.them', { hasText: 'hallo von bob' }).first().getByRole('button', { name: 'Aktionen zu dieser Nachricht' }).click();
+            await dialog(p).locator('.gc-menu').waitFor();
+            assert.deepStrictEqual(await dialog(p).locator('.gc-menu button').allTextContents(), ['Kopieren']);
+            assert.strictEqual(await dialog(p).locator('.gc-emoji').count(), 0);
+            await p.keyboard.press('Escape');
+            await p.locator('.gc-msg.me', { hasText: 'danach' }).count();
+            await p.locator('.gc-msg.me').last().getByRole('button', { name: 'Aktionen zu dieser Nachricht' }).click();
+            assert.deepStrictEqual(await dialog(p).locator('.gc-menu button').allTextContents(), ['Kopieren']);
+            await p.keyboard.press('Escape');
             await nav(p, 'Einstellungen').click();
             const item = p.locator('.gc-card', { hasText: 'Blockierte Personen' }).locator('li');
             await item.getByRole('button', { name: 'Blockierung aufheben' }).click();
@@ -250,6 +315,11 @@ const A = F.U('a'), B = F.U('b');
             await btn(p, 'Das bin ich').click();
             await dialog(p).getByText('angemeldet').waitFor();
             assert.strictEqual(await p.evaluate(() => document.activeElement.textContent), 'Nummer vergleichen');
+            await btn(p, 'Abbrechen').click();
+            await btn(p, 'Das bin ich').click();
+            await btn(p, 'Nummer vergleichen').click();
+            await dialog(p).getByText('Nimm das andere Gerät in die Hand und öffne dort die Geräteliste').waitFor();
+            await dialog(p).getByText('Findest du dort keine Nummer, aktualisiere die App. Bist du unsicher, nimm es nicht an.').waitFor();
             await btn(p, 'Abbrechen').click();
             await btn(p, 'Das bin ich nicht').click();
             await dialog(p).getByRole('link', { name: 'Überall abmelden' }).waitFor();
@@ -303,7 +373,8 @@ const A = F.U('a'), B = F.U('b');
         await t('15: halb getippter Kopplungs-Code bleibt; Verlassen beendet die Kopplung auch nach „Das bin ich“', async () => {
             const stub = () => {
                 window.__log = [];
-                window.GChatPair = { normalizeCode: x => String(x).toUpperCase().replace(/[\s-]/g, '').length === 20 ? String(x).toUpperCase().replace(/[\s-]/g, '') : '', takeCode: () => '',
+                window.GChatPair = { normalizeCode: x => String(x).toUpperCase().replace(/[\s-]/g, '').length === 20 ? String(x).toUpperCase().replace(/[\s-]/g, '') : '',
+                    takeCode: loc => (/^#k=(.+)$/.exec(loc.hash) || [])[1] || '',
                     create: o => { let end; return { run: () => { window.__log.push('run'); o.onState({ step: 'connect' }); return new Promise(r => { end = r; }); }, cancel: () => { window.__log.push('cancel'); end({ step: 'cancelled' }); return true; }, state: () => ({}) }; } };
             };
             const d = await open(F.U('d'), { route: ['**/assets/js/gchat-pair.js*', r => r.fulfill({ contentType: 'text/javascript', body: '(' + stub + ')();' })] }), q = d.page;
@@ -328,6 +399,16 @@ const A = F.U('a'), B = F.U('b');
             assert.strictEqual((await q.evaluate(() => window.__log)).pop(), 'run', 'die laufende Kopplung übersteht „Das bin ich“');
             await nav(q, 'Chats').click();
             assert.strictEqual((await q.evaluate(() => window.__log)).pop(), 'cancel', 'Verlassen beendet sie');
+            // Code aus der Adresse: bleibt auch beim erneuten Zeichnen der Ansicht stehen
+            await q.goto('about:blank');
+            await q.goto(srv.url + 'gchat.php#k=WWWWWXXXXXYYYYYZZZZZ'); await inApp(q);
+            await nav(q, 'Geräte').click();
+            await q.getByLabel('Code aus der App').waitFor();
+            assert.strictEqual(await q.getByLabel('Code aus der App').inputValue(), 'WWWWWXXXXXYYYYYZZZZZ');
+            await nav(q, 'Chats').click();
+            await nav(q, 'Geräte').click();
+            await q.getByLabel('Code aus der App').waitFor();
+            assert.strictEqual(await q.getByLabel('Code aus der App').inputValue(), 'WWWWWXXXXXYYYYYZZZZZ');
             second.close(); third.close();
             await d.ctx.close();
         });

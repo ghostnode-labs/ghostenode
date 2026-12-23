@@ -419,7 +419,7 @@ try {
     t(!isset($ad['name']) && !isset($am['names']), 'die App bekommt kein neues Feld');
     t(web('ann', 'state')['name'] === ch_name_clean((string)(nx_account($V['ann'])['display_name'] ?? '')) && web('ann', 'state')['name'] !== '', 'state: eigener Name');
     $nc->prepare('INSERT INTO chat_blocks (owner, blocked, reported, created) VALUES (?, ?, 0, ?)')->execute([$V['bob'], $V['ann'], time()]);
-    t(!isset(web('ann', 'devices', ['uid' => $V['bob']])['name']) && web('ann', 'devices_many', ['uids' => [$V['bob']]])['names'] === [], 'wer mich blockiert hat, dessen Namen bekomme ich nicht');
+    t((web('ann', 'devices', ['uid' => $V['bob']])['name'] ?? '') === $name && web('ann', 'devices_many', ['uids' => [$V['bob']]])['names'] === [$V['bob'] => $name], 'auch wer mich blockiert hat: Name wie sonst (ein fehlender Name verriete die Blockierung)');
     $nc->prepare('DELETE FROM chat_blocks WHERE owner = ? AND blocked = ?')->execute([$V['bob'], $V['ann']]);
     $many = fn(int $n) => array_map(fn($i) => sprintf('usr_%08d-1111-2222-3333-444444444444', $i), range(1, $n));
     t(count(web('ann', 'devices_many', ['uids' => $many(50)])['items']) === 50, 'devices_many: 50 Personen');

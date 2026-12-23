@@ -51,7 +51,8 @@
         function compare(d) {
             K.dialog({
                 title: T('Gerätenummer vergleichen'), alert: true,
-                body: [h('p', {}, T('Öffne auf dem anderen Gerät die Geräteliste. Dort muss bei diesem Gerät dieselbe Nummer stehen.')), h('p', { class: 'gc-code' }, K.devNumber(d.device))],
+                body: [h('p', {}, T('Nimm das andere Gerät in die Hand und öffne dort die Geräteliste – in VRC Nexus: Chat → Geräte, im Browser: Geräte. Vergleiche nur mit der Zeile „Dieses Gerät“ bzw. „Dieser Browser“. In der App heißt die Nummer „Kennung“. Steht sie nur bei einem anderen Eintrag der Liste, ist das kein Beweis: Dann ist es nicht das Gerät in deiner Hand.')),
+                    h('p', {}, T('Findest du dort keine Nummer, aktualisiere die App. Bist du unsicher, nimm es nicht an.')), h('p', { class: 'gc-code' }, K.devNumber(d.device))],
                 actions: [{ label: T('Stimmt überein'), primary: true, run: async () => { await act(() => chat.decide(ctx.me, d.device, true))(); return true; } },
                     { label: T('Stimmt nicht'), run: () => { root.setTimeout(() => refuse(d), 0); return true; } },
                     { label: T('Abbrechen'), value: false }],
@@ -86,8 +87,10 @@
         if (!host.isConnected) return;
         // eine laufende Kopplung behält ihr Feld (sonst bräche „Das bin ich“ sie ab); ein halb getippter Code bleibt stehen
         const running = ctx.getPair();
+        const fresh = running && running.running() ? '' : ctx.takePairCode();
+        if (fresh) ctx.pairDraft = fresh;   // ein Code aus der Adresse bleibt stehen, auch wenn die Ansicht neu gezeichnet wird
         const panel = running && running.running() ? running : S.canPair() ? S.pairPanel({
-            store, chat, net, bk: ctx.bk, me: ctx.me, code: ctx.takePairCode() || ctx.pairDraft, onInput: v => { ctx.pairDraft = v; }, shared: () => !!st.shared, onDone: ctx.paired,
+            store, chat, net, bk: ctx.bk, me: ctx.me, code: ctx.pairDraft, onInput: v => { ctx.pairDraft = v; }, shared: () => !!st.shared, onDone: ctx.paired,
         }) : null;
         ctx.setPair(panel);
         ctx.pendingDevices();

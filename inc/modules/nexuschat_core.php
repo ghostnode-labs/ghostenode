@@ -241,14 +241,13 @@ function ch_name_clean(string $n): string {
     return $n === null ? '' : mb_substr(trim((string)preg_replace('/\s+/u', ' ', $n)), 0, 40);
 }
 /**
- * Gespeicherte VRChat-Anzeigenamen (nexus_accounts, keine Anfrage an VRChat) für Personen, deren Geräte gerade ausgegeben werden – nie für
- * Personen, die $me blockiert haben. Nur für den Browser-Chat (die App kennt die Namen selbst). → [Kennung => Name]
+ * Gespeicherte VRChat-Anzeigenamen (nexus_accounts, keine Anfrage an VRChat) für Personen, deren Geräte gerade ausgegeben werden. Auch bei
+ * Blockierung: ein fehlender Name würde sie sonst verraten. Nur für den Browser-Chat (die App kennt die Namen selbst). → [Kennung => Name]
  */
-function ch_names(array $uids, string $me): array {
+function ch_names(array $uids): array {
     if (!$uids) return [];
-    $st = ch_db()->prepare('SELECT a.vrc_id, a.display_name FROM nexus_accounts a WHERE a.vrc_id IN (' . implode(',', array_fill(0, count($uids), '?')) . ')'
-        . ' AND NOT EXISTS (SELECT 1 FROM chat_blocks b WHERE b.owner = a.vrc_id AND b.blocked = ?)');
-    $st->execute(array_merge(array_values($uids), [$me]));
+    $st = ch_db()->prepare('SELECT vrc_id, display_name FROM nexus_accounts WHERE vrc_id IN (' . implode(',', array_fill(0, count($uids), '?')) . ')');
+    $st->execute(array_values($uids));
     $out = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $n = ch_name_clean((string)$r['display_name']); if ($n !== '') $out[strtolower((string)$r['vrc_id'])] = $n; }
     return $out;
@@ -387,7 +386,7 @@ function ch_action(array $acc, string $a, array $in): array {
             $own = $uid === strtolower((string)$acc['vrc_id']);   // „zuletzt aktiv“ nur für die eigenen Geräte (3.4 Geräte-Übersicht)
             ch_lookup_brake($db, $acc, 1);
             $out = ['devices' => array_map(fn($d) => ch_device_out($d, $own), ch_devices_for($db, $acc, $uid, $in))];
-            if (!empty($acc['_web']) && !$own && $out['devices']) { $names = ch_names([$uid], strtolower((string)$acc['vrc_id'])); if (isset($names[$uid])) $out['name'] = $names[$uid]; }
+            if (!empty($acc['_web']) && !$own && $out['devices']) { $names = ch_names([$uid]); if (isset($names[$uid])) $out['name'] = $names[$uid]; }
             return $out;
         }
         case 'devices_many': {   // wie „devices“ für bis zu CH_DEVICES_MANY Personen in EINER Abfrage (ohne wait); ohne Gerät/unbekannt = leere Liste
@@ -409,7 +408,7 @@ function ch_action(array $acc, string $a, array $in): array {
             if (!empty($acc['_web'])) {
                 $with = [];
                 foreach ($items as $u => $list) if ($list && (string)$u !== $me) $with[] = (string)$u;
-                $out['names'] = (object)ch_names($with, $me);
+                $out['names'] = (object)ch_names($with);
             }
             return $out;
         }
