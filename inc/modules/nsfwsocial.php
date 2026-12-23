@@ -235,6 +235,7 @@ function nsfw_social_err(string $label, int $code, array $j, string $setup): str
     if ($code === 0) return 'Die GhostSocial API antwortet gerade nicht' . (nsfw_social_owner() ? ' (Dienst läuft? „ghostnode socialapi status“).' : ' – bitte später erneut.');
     if ($c === 'adult_paused') return '18+ ist in der GhostSocial API gerade abgeschaltet (Not-Aus).';
     if ($c === 'grauzone_only') return nsfw_social_owner() ? 'Der Besitzerin-Schlüssel der GhostSocial API darf die Grauzone nicht nutzen – „ghostnode socialapi install“ erneut ausführen.' : $label . ' ist gerade nur für die Besitzerin freigegeben.';
+    if ($c === 'adult_required') return 'Das ist ein 18+-Inhalt – bitte „Inhalt“ umstellen.';
     if ($c === 'adult_scope') return 'Der Schlüssel der GhostSocial API darf keine 18+-Inhalte abrufen – „ghostnode socialapi install“ erneut ausführen.';
     if ($c === 'provider_not_configured') return nsfw_social_owner() ? $setup : $label . ' ist gerade abgeschaltet.';
     if ($c === 'not_found' || $code === 404) return 'Bei ' . $label . ' nicht gefunden.';
@@ -242,6 +243,10 @@ function nsfw_social_err(string $label, int $code, array $j, string $setup): str
     if ($c === 'budget_exhausted') return 'Das Tagesbudget für ' . $label . ' ist für heute aufgebraucht – morgen geht es weiter.';
     if ($code === 429 || in_array($c, ['rate_limited', 'upstream_budget', 'provider_paused'], true)) return $label . ' bremst gerade – bitte kurz warten.';
     if ($code === 401) return 'Die GhostSocial API kennt den Schlüssel der Webseite nicht – „ghostnode socialapi install“ erneut ausführen.';
+    $why = (string)($j['error']['reason'] ?? '');
+    if ($c === 'provider_refused' && $why === 'r_adult_or_login') return $label . ' zeigt die R-18-Rangliste nicht: Login abgelaufen, oder in den Pixiv-Einstellungen ist „R-18-Werke anzeigen“ aus.' . (nsfw_social_owner() ? ' Login erneuern: „ghostnode socialapi pixiv zugang“.' : '');
+    if ($c === 'provider_refused' && $why === 'login') return $label . ' lehnt den Login ab.' . (nsfw_social_owner() ? ' Erneuern: „ghostnode socialapi pixiv zugang“.' : '');
+    if ($why === 'bad_shape') return $label . ' antwortet anders als erwartet – bitte später noch einmal.';
     if ($c === 'forbidden') return 'Unbekannte Bilder-Quelle.';
     return $label . ' meldet Fehler ' . $code . ($c !== '' ? ' (' . preg_replace('/[^a-z_]/', '', $c) . ')' : '') . '.';
 }

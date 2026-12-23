@@ -538,7 +538,7 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status install check update logs remove" -- "$cur"))
     elif [ "$prev" = code ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install check update admin logs mirror remove" -- "$cur"))
-    elif [ "${COMP_WORDS[1]:-}" = code ] && [ "$prev" = mirror ] && [ "$COMP_CWORD" -eq 3 ]; then
+    elif [ "${COMP_WORDS[1]:-}" = code ] && [ "${COMP_WORDS[2]:-}" = mirror ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "add sync status remove" -- "$cur"))
     elif [ "$prev" = links ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status einrichten update entfernen" -- "$cur"))

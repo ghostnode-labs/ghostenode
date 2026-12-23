@@ -87,8 +87,9 @@ $replies = ['/v1/pixiv/search' => [200, ['ok' => true, 'cursor' => '2', 'note' =
     $art('9', ['platform' => ['sl' => 4]]),
 ]]]];
 nsfw_cfg_save(['blacklist' => ['gore']] + nsfw_cfg());
+$calls = [];
 $r = nsfw_search('pixiv', 'fox -ai', 'all', 'score', 1, 40);
-$c = end($calls); $q = $qs($c[0]);
+$c = $calls[0]; $q = $qs($c[0]);
 t($keyOf($c) === 'owner' && str_contains($c[0], '/v1/pixiv/search?') && $q['q'] === 'fox -ai' && $q['type'] === 'all' && $q['sort'] === 'popular_d' && $q['adult'] === '1' && $q['cursor'] === '1', 'Suche: Besitzerin-Schlüssel, Schlagwörter, Modus, beliebt, 18+ ausdrücklich');
 $ids = array_column($r['posts'], 'id');
 t($ids === ['1', '2', '3', '9'], 'Sperrlisten: feste Liste, japanisches Teilwort (Schlagwort und Titel), eigene Blacklist; fremder Bild-Rechner verworfen – ' . implode(',', $ids));
@@ -124,6 +125,66 @@ t(array_column($r['posts'], 'id') === ['12'] && count($r['posts'][0]['media']) =
 $pg = nsfw_pixiv_pages('12');
 t(count($pg['media']) === 2 && str_starts_with($pg['media'][1]['src'], 'medien.php?img=') && str_contains(urldecode($pg['media'][1]['src']), $img('12', 1)), 'Seiten nachladen: über den Bild-Proxy');
 t($err(fn() => nsfw_pixiv_pages('abc')) !== '', 'Seiten: ungültige Nummer abgelehnt');
+
+// ---- Seiten ganz holen, leere Seiten nachladen, „Inhalt“ ist keine Sperrliste
+$save = $replies;
+$pages = []; $asked = [];
+$sa = $GLOBALS['__sa_transport'];
+$GLOBALS['__sa_transport'] = function (string $url, array $headers, ?string $body) use (&$pages, &$asked, $qs) {
+    $q = $qs($url); $asked[] = [(int)$q['cursor'], (int)$q['limit']];
+    $r = $pages[(int)$q['cursor']] ?? [200, ['ok' => true, 'items' => [], 'cursor' => '']];
+    return [$r[0], json_encode($r[1])];
+};
+$bad = fn(int $a) => array_map(fn($i) => $art((string)$i, ['tags' => ['ロリ']]), range($a, $a + 4));
+$good = fn(int $a) => array_map(fn($i) => $art((string)$i), range($a, $a + 9));
+$pages = [1 => [200, ['ok' => true, 'items' => $bad(100), 'cursor' => '2']], 2 => [200, ['ok' => true, 'items' => $good(200), 'cursor' => '3']], 3 => [200, ['ok' => true, 'items' => $good(300), 'cursor' => '']]];
+$r = nsfw_search('pixiv', 'fox', 'all', 'new', 1, 40);
+t($asked === [[1, 60], [2, 60]] && count($r['posts']) === 10 && $r['hidden'] === 5 && $r['cursor'] === '3', 'leer gefilterte Seite: nächste wird nachgeladen, Gesperrtes bleibt draußen und gezählt, ganze Seiten (60)');
+$asked = []; $r = nsfw_search('pixiv', 'fox', 'all', 'new', 2, 40, $r['cursor']);
+t($asked === [[3, 60]] && $r['posts'][0]['id'] === '300' && !$r['more'], 'weiter über den Cursor – keine Seite doppelt');
+foreach ([1, 2, 3, 4] as $i) $pages[$i] = [200, ['ok' => true, 'items' => $bad($i * 100), 'cursor' => (string)($i + 1)]];
+$asked = []; $r = nsfw_search('pixiv', 'fox', 'all', 'new', 1, 40);
+t(count($asked) === 3 && $r['posts'] === [] && $r['hidden'] === 15 && $r['cursor'] === '4', 'nur Gesperrtes: höchstens zwei Seiten nachladen, nichts davon wird gezeigt');
+$pages = [1 => [200, ['ok' => true, 'items' => [$art('500')], 'cursor' => '2']], 2 => [502, ['ok' => false]]];
+$asked = []; $r = nsfw_search('pixiv', 'fox', 'all', 'new', 1, 40);
+t(count($r['posts']) === 1 && $r['cursor'] === '2', 'Fehler beim Nachladen: vorhandene Treffer bleiben');
+$pages = [1 => [200, ['ok' => true, 'items' => [$art('600'), $art('601', ['platform' => ['sl' => 4]]), $art('601', ['platform' => ['sl' => 4]]), $art('602', ['title' => '幼女'])], 'cursor' => '']]];
+$r = nsfw_search('pixiv', 'fox', 'questionable', 'new', 1, 40);
+t(array_column($r['posts'], 'id') === ['601'] && $r['hidden'] === 1 && $r['notes'] === ['1 Werk passt nicht zur Auswahl „Inhalt“.'], 'andere Bewertung zählt nicht als Blacklist, doppelte Werke nur einmal');
+$asked = []; $r = nsfw_search('pixiv', '', 'questionable', 'new', 1, 40);
+t($asked === [] && $r['posts'] === [] && !$r['more'] && count($r['notes']) === 1, 'Rangliste „Fragwürdig“: Hinweis statt leerer Abrufe');
+$pages = [1 => [200, ['ok' => true, 'items' => [$art('700'), $art('701')], 'cursor' => '2']], 2 => [200, ['ok' => true, 'items' => [$art('700', ['tags' => ['ロリ']])], 'cursor' => '']]];
+$r = nsfw_search('pixiv', 'fox', 'all', 'new', 1, 40);
+t(array_column($r['posts'], 'id') === ['701'] && $r['hidden'] === 1, 'gesperrte zweite Fassung nimmt das Werk ganz heraus');
+$pages = [10 => [200, ['ok' => true, 'items' => [$art('710')], 'cursor' => '11']]];
+$asked = []; $r = nsfw_search('pixiv', '', 'all', 'new', 10, 40, '10');
+t(count($asked) === 1 && !$r['more'] && $r['cursor'] === '', 'Rangliste endet bei Seite 10');
+$pages = [1 => [200, ['ok' => true, 'items' => [$art('720')], 'cursor' => '2']], 2 => [403, ['ok' => false, 'error' => ['code' => 'adult_paused']]]];
+$r = nsfw_search('pixiv', 'fox', 'all', 'new', 1, 40);
+t($r['posts'] === [] && !$r['more'], 'Not-Aus im Dienst während des Nachladens: nichts ausliefern');
+$pages = [1 => [200, ['ok' => true, 'items' => [$art('730')], 'cursor' => '2']]]; $inner = $GLOBALS['__sa_transport'];
+$GLOBALS['__sa_transport'] = function (string $url, array $headers, ?string $body) use ($inner) {
+    $x = $inner($url, $headers, $body);
+    set_setting('discord_nsfw_off', '1'); $c = &setting_cache(); if (is_array($c)) $c['discord_nsfw_off'] = '';   // andere Anfrage drückt den Not-Aus, hier noch der alte Stand
+    return $x;
+};
+$asked = []; $r = nsfw_search('pixiv', 'fox', 'all', 'new', 1, 40);
+t($r['posts'] === [] && !$r['more'] && count($asked) === 1, 'Not-Aus während der Suche: nichts ausliefern, nicht weiterladen');
+set_setting('discord_nsfw_off', '');
+
+// ---- Begriffe zu Minderjährigen in allen Schreibweisen
+foreach (['ﾛﾘ', 'ﾛﾘｺﾝ', 'ＪＫ', 'ＪＳ', 'ｊｃ', 'ロ・リ', 'ロ リ', "ロ\u{200b}リ", 'ろり', 'しょた', 'ろりこん', '女子校生', 'メスガキ', '未成年', '高校生', '中学', '小学', '幼い', '萝莉', '蘿莉', '正太', '로리', '쇼타', 'teenage', 'Loli', 'LOLI', 'ゴスロリ',
+    'ろりっこ', 'ろりばばあ', 'ろりぷに', 'ろりな絵', 'かわいいろり', '俺のろり', '兄とろり', 'ろリ', 'ロり', 'おねしょた', 'しょたっこ', 'めすがき', 'ようじょ', '高校', '女学生', 'つるぺた', '合法ロリ', '合法ろり'] as $w)
+    t(nsfw_pixiv_blocked([], [$w]) && nsfw_pixiv_blocked([$w], []), 'gesperrt: ' . $w);
+foreach (['ﾛﾘ', '未成年', 'loli'] as $w) t(nsfw_pixiv_blocked([], [], ['Text mit ' . $w . ' darin']), 'gesperrt in der Beschreibung: ' . $w);
+t(nsfw_pixiv_blocked([], [], ["jk\u{200b}fox"]) && nsfw_pixiv_blocked(['Ｋjk'], []), 'Angleichen macht nie etwas wieder erlaubt');
+foreach (['ろり', 'おねしょた', '正太'] as $w) t(nsfw_minor_term($w), 'auch in der gemeinsamen Prüfung: ' . $w);
+foreach (['とろり', 'ころり', 'いろり', 'しょたい', 'ようじょう', '正太郎', '風景', 'fox girl', 'big breasts', '人妻', '熟女', 'お姉さん', 'ケモノ', '巨乳', 'hatsune miku'] as $w) t(!nsfw_pixiv_blocked([$w], [$w], [$w]), 'nicht gesperrt: ' . $w);
+$GLOBALS['__sa_transport'] = $sa; $replies = $save;
+$replies['/v1/pixiv/feed/ranking-daily_r18'] = [502, ['ok' => false, 'error' => ['code' => 'provider_refused', 'reason' => 'r_adult_or_login']]];
+$m = $err(fn() => nsfw_search('pixiv', '', 'nsfw', 'new', 1, 40));
+t(str_contains($m, 'R-18-Rangliste') && str_contains($m, 'ghostnode socialapi pixiv zugang') && !str_contains($m, '502'), 'R-18-Rangliste verweigert: verständlicher Hinweis statt „Fehler 502“');
+$replies = $save;
 
 // ---- Favoriten: Rohadressen geprüft, fremde Rechner/Seiten abgelehnt
 $p = $by['1'];

@@ -237,12 +237,12 @@ function nx_link_gn(?array $key, string $vrc_id, string $device = ''): array {
  * Prüfung M1: die VRChat-Sitzung, die der Benutzer auf der Webseite verbunden hat, muss JETZT noch gültig sein und zu $vid gehören
  * (GET /auth/user mit seiner eigenen Sitzung; Test-Haken wie in nx_web_verify18). Abgelaufen/andere ID → 409 need_vrc, Netzfehler → 503.
  */
-function nx_gn_live_check(int $uid, array $acc, string $vid): void {
+function nx_gn_live_check(int $uid, array $acc, string $vid): array {
     $relogin = 'Deine VRChat-Verbindung auf der Webseite ist nicht mehr gültig. Melde dich auf der Webseite neu mit VRChat an (Dashboard → VRC Nexus → mit VRChat anmelden) und klicke danach noch einmal „Mit GhostID verbinden“.';
+    if (empty($acc['cookie_jar'])) throw new NxLinkError($relogin, 409, ['need_vrc' => true, 'url' => 'nexus.php']);
     try {
         $me = nx_vrc_mock('self:' . $uid, '/auth/user');
         if ($me === null) {
-            if (empty($acc['cookie_jar'])) throw new VrcAuthError('keine Sitzung');
             $me = (array)vrc_call($acc, 'GET', '/auth/user');
         }
     } catch (VrcAuthError $e) {
@@ -251,7 +251,9 @@ function nx_gn_live_check(int $uid, array $acc, string $vid): void {
         error_log('nexusacct link_gn: VRChat nicht erreichbar: ' . $e->getMessage());
         throw new NxLinkError('VRChat ist gerade nicht erreichbar – bitte gleich noch einmal versuchen.', 503);
     }
+    if (empty($me['id']) && empty($me['requiresTwoFactorAuth'])) throw new NxLinkError('VRChat ist gerade nicht erreichbar – bitte gleich noch einmal versuchen.', 503);
     if (strtolower((string)($me['id'] ?? '')) !== $vid) throw new NxLinkError($relogin, 409, ['need_vrc' => true, 'url' => 'nexus.php']);
+    return $me;
 }
 /**
  * Über GhostNode verbundenes Gerät (gn_uid > 0) noch gültig? Die GhostID muss aktiv sein und weiterhin mit dieser VRChat-ID
@@ -262,8 +264,8 @@ function nx_gn_device_ok(int $gn_uid, string $vid): bool {
     $u = site_db()->prepare('SELECT active FROM users WHERE id = ?'); $u->execute([$gn_uid]);
     $active = $u->fetchColumn(); $u->closeCursor();
     if ($active === false || !(int)$active) return false;
-    // Nur ein ANDERES Konto an dieser VRChat-ID entzieht das Gerät – eine bloß abgelaufene VRChat-Sitzung der Webseite (Zeile in accounts
-    // gelöscht) meldet die App nicht ab; bewusstes Trennen/Lösen/Wechseln widerruft ohnehin über vrc_nexus_revoke_gn (Nachprüfung, mittel).
+    // Nur ein ANDERES Konto an dieser VRChat-ID entzieht das Gerät – eine bloß abgelaufene VRChat-Sitzung der Webseite meldet die App nicht ab
+    // (die Cookies sind weg, die Zuordnung bleibt; nur bei einer ID an mehreren GhostIDs fällt die Zeile weg); bewusstes Trennen/Lösen/Wechseln widerruft ohnehin über vrc_nexus_revoke_gn (Nachprüfung, mittel).
     $users = vrc_users_for($vid);
     return !$users || in_array($gn_uid, $users, true);
 }
@@ -444,24 +446,26 @@ function nx_web_verify18(int $uid): array {
     $acc = vrc_account($uid);
     $vid = strtolower((string)($acc['vrc_id'] ?? ''));
     if (!$acc || !nx_uid_ok($vid)) throw new NxError('Verbinde zuerst dein VRChat-Konto mit der Webseite (Dashboard → VRC Nexus → mit VRChat anmelden).');
+    // eine abgelaufene Sitzung bestätigt und verlängert nichts (auch nicht über das Dienst-Konto)
+    if (!vrc_session_ok($acc)) throw new NxError('Bitte bei VRChat neu anmelden (Dashboard → VRC Nexus) und danach noch einmal bestätigen – deine VRChat-Sitzung ist abgelaufen.');
     $a = nx_account_ensure($vid, (string)($acc['me']['displayName'] ?? $acc['display_name'] ?? ''), 'Webseite');
     if (!empty($a['banned'])) throw new NxError('Dieses Konto ist gesperrt.');
     if ((int)$a['age_checked'] > nx_now() - NX_RECHECK_MIN && ($a['age_src'] ?? '') === 'web' && (int)$a['age_until'] > nx_now()) return ['ok' => true, 'msg' => 'Schon bestätigt.', 'until' => (int)$a['age_until']];
     if ((int)$a['age_checked'] > nx_now() - NX_RECHECK_MIN && nx_manual_active($a)) return ['ok' => false, 'msg' => 'Bitte kurz warten und dann noch einmal versuchen.', 'until' => 0];
+    // vor einer Bestätigung über das Dienst-Konto: die eigene Sitzung muss JETZT gültig sein (gespeicherte Cookies allein reichen nicht)
+    try { $me = nx_gn_live_check($uid, $acc, $vid); }
+    catch (NxLinkError $e) {
+        throw new NxError($e->status === 503 ? 'VRChat ist gerade nicht erreichbar – bitte gleich noch einmal versuchen.'
+            : 'Bitte bei VRChat neu anmelden (Dashboard → VRC Nexus) und danach noch einmal bestätigen – deine VRChat-Sitzung ist nicht mehr gültig.');
+    }
     $ok = false; $seen = '';
     try {
         $u = nx_vrc_user($vid);
         if (strtolower($u['id']) === $vid) { $ok = nx_vrc_is_18($u); $seen = $u['age']; }
     } catch (NxError $e) { $seen = ''; }
     if (!$ok) {   // Abzeichen verborgen → die eigene Sitzung sieht den echten Stand
-        try {
-            $me = nx_vrc_mock('self:' . $uid, '/auth/user');
-            if ($me === null && !empty($acc['cookie_jar'])) $me = (array)vrc_call($acc, 'GET', '/auth/user');
-            if ($me && strtolower((string)($me['id'] ?? '')) === $vid) {
-                $ok = ($me['ageVerificationStatus'] ?? '') === '18+' || ($me['ageVerified'] ?? false) === true;
-                $seen = $seen ?: (string)($me['ageVerificationStatus'] ?? '');
-            }
-        } catch (Throwable $e) { /* bleibt bei der Antwort des Dienst-Kontos */ }
+        $ok = ($me['ageVerificationStatus'] ?? '') === '18+' || ($me['ageVerified'] ?? false) === true;
+        $seen = $seen ?: (string)($me['ageVerificationStatus'] ?? '');
     }
     if (!$ok && nx_manual_active($a)) {   // fehlgeschlagener Versuch nimmt die manuelle Freigabe der Besitzerin nicht weg
         nx_db()->prepare('UPDATE nexus_accounts SET age_checked = ? WHERE vrc_id = ?')->execute([nx_now(), $vid]);

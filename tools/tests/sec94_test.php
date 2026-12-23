@@ -65,6 +65,7 @@ $db->prepare('UPDATE users SET role_id = 1 WHERE id = ?')->execute([$U['adm']]);
 t(throws(fn() => nx_web_verify18($U['ann']), '/VRChat-Konto/'), 'Profil: ohne verbundenes VRChat-Konto keine Bestätigung');
 vrc_save_account($U['ann'], ['id' => $V['ann'], 'displayName' => 'Ann'], ['auth' => 'testcookie']);
 vrc_save_account($U['bob'], ['id' => $V['bob'], 'displayName' => 'Bob'], ['auth' => 'testcookie']);
+foreach (['ann', 'bob'] as $k) $vrc['self:' . $U[$k] . '/auth/user'] = ['id' => $V[$k], 'ageVerificationStatus' => 'hidden'];   // eigene Sitzungen leben
 $r = nx_web_verify18($U['ann']);
 t(!$r['ok'] && !nx_verified18(nx_account($V['ann'])), 'Profil: VRChat meldet keine Verifizierung → keine Freigabe');
 $vrc['self:' . $U['ann'] . '/auth/user'] = ['id' => $V['ann'], 'ageVerificationStatus' => '18+', 'ageVerified' => true];
@@ -81,7 +82,7 @@ vrc_save_account($U['cat'], ['id' => $V['cat'], 'displayName' => 'Cat'], ['auth'
 $vrc['self:' . $U['cat'] . '/auth/user'] = ['id' => $V['cat'], 'ageVerificationStatus' => 'hidden', 'ageVerified' => false];
 t(!nx_web_verify18($U['cat'])['ok'], 'Profil: nur „18+“ bzw. ageVerified zählt (nicht „verified“/„hidden“)');
 $vrc['self:' . $U['cat'] . '/auth/user'] = ['id' => $V['eve'], 'ageVerificationStatus' => '18+', 'ageVerified' => true];
-t(!nx_web_verify18($U['cat'])['ok'], 'Profil: Antwort für eine andere VRChat-ID zählt nicht');
+t(throws(fn() => nx_web_verify18($U['cat']), '/neu anmelden/') && !nx_verified18(nx_account($V['cat'])), 'Profil: Antwort für eine andere VRChat-ID zählt nicht');
 // Ablauf und Entziehen
 $nx->prepare('UPDATE nexus_accounts SET age_until = ? WHERE vrc_id = ?')->execute([time() - 5, $V['bob']]);
 nx_cron();

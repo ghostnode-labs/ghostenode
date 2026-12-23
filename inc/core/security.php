@@ -80,7 +80,8 @@ function role_preview_apply(array $u, int $rid): array {
     $st = site_db()->prepare('SELECT * FROM roles WHERE id = ?');
     $st->execute([$rid]);
     $r = $st->fetch();
-    if (!$r) return $u;
+    // Rolle während der Vorschau gelöscht: diese Anfrage bleibt „nur ansehen“ (mit den echten Rechten), die Markierung endet in current_user/vo_early
+    if (!$r) { $u['preview'] = ['real_role' => $u['role_name'], 'role' => '(gelöscht)', 'gone' => true]; return $u; }
     $u['preview'] = ['real_role' => $u['role_name'], 'role' => $r['name']];
     $u['role_id'] = (int)$r['id'];
     $u['role_name'] = $r['name'];

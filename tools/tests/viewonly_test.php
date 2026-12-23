@@ -688,4 +688,50 @@ foreach (['me.php' => ['action' => 'look'], 'daten18.php' => ['action' => A94_ON
     if (str_contains($http('/' . $p, $f, 'jB')[1], 'Nur ansehen') || str_contains($http('/' . $p, $f, 'jB')[1], VO_MSG . '"}')) $stuck[] = $p;
 t(!$stuck, 'Freigaben erreichen die Seite' . ($stuck ? ' – ' . implode(', ', $stuck) : ''));
 
+// ---------------------------------------------------------------- Vorschau-Rolle wird während der Vorschau gelöscht
+$D = auth_create('vod' . $tag, 'Test-Passwort-123!', $PR, 'VO Weg');
+$sidOf = function (string $jar) use ($tmp): string { foreach ((array)@file($tmp . '/' . $jar) as $l) { $p = explode("\t", trim((string)$l)); if (count($p) >= 7 && str_contains($p[5], 'GHOSTNODE')) return $p[6]; } return ''; };
+$gone = function (string $jar) use ($http, $db, $role, $D): void {
+    $rid = $role('VOWEG' . bin2hex(random_bytes(3)));
+    $http('/__login?uid=' . $D, null, $jar); $http('/__preview?rid=' . $rid, null, $jar);
+    $db->prepare('DELETE FROM role_permissions WHERE role_id = ?')->execute([$rid]); $db->prepare('DELETE FROM roles WHERE id = ?')->execute([$rid]);
+};
+$stale = function (string $path, array $post, string $token) use ($wport, $tmp): array {   // Formular von vorher: altes CSRF-Token, aktuelles Cookie
+    $ch = curl_init('http://127.0.0.1:' . $wport . $path);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_HTTPHEADER => ['Origin: http://127.0.0.1:' . $wport, 'Accept: application/json', 'X-CSRF-Token: ' . $token],
+        CURLOPT_COOKIEFILE => $tmp . '/jD', CURLOPT_COOKIEJAR => $tmp . '/jD', CURLOPT_PROXY => '', CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]);
+    $r = (string)curl_exec($ch); $c = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); unset($ch);
+    return [$c, $r];
+};
+$data = fn(array $a) => array_values(array_filter($diff($a, $snap()), fn($k) => !str_ends_with($k, 'event_log')));   // die Ablehnung selbst wird protokolliert
+$goneMsg = fn(array $r) => $r[0] === 403 && str_contains((string)(json_decode($r[1], true)['error'] ?? ''), 'gelöscht');
+$gone('jD'); $old = csrf_token_for($sidOf('jD')); $before = $snap();
+$r = $http('/me.php', ['action' => 'profile', 'display_name' => 'durch die Lücke'], 'jD');
+t($goneMsg($r) && !$diff($before, $snap()), "Rolle gelöscht: die nächste Änderung wird noch abgelehnt, nichts gespeichert ({$r[0]})");
+$r = $stale('/me.php', ['action' => 'look'], $old);
+t($r[0] === 403 && !$data($before), "Formular aus der Vorschau (altes Token) schreibt nicht ({$r[0]})");
+$r = $http('/dashboard.php', null, 'jD');
+t($r[0] === 200 && !str_contains($r[1], 'sb-preview'), "danach: Vorschau beendet, keine Leiste ({$r[0]})");
+$gone('jD'); $old = csrf_token_for($sidOf('jD')); $new0 = $sidOf('jD');
+$r = $http('/dashboard.php', null, 'jD');
+t($r[0] === 200 && $sidOf('jD') !== '' && $sidOf('jD') !== $new0, "Rolle gelöscht: Seitenaufruf beendet die Markierung und gibt eine neue Sitzungs-ID ({$r[0]})");
+$before = $snap();
+$r = $stale('/me.php', ['action' => 'profile', 'display_name' => 'alt'], $old);
+t($r[0] === 403 && !$data($before), "nach dem Seitenaufruf: altes Formular abgelehnt ({$r[0]})");
+$r = $http('/dashboard.php', null, 'jD');
+t($r[0] === 200 && !str_contains($r[1], 'sb-preview') && !str_contains($r[1], '(gelöscht)'), 'weiter angemeldet, ohne Vorschau');
+$gone('jD');
+$r = $http('/admin.php', ['action' => 'role_delete', 'id' => '999999'], 'jD');
+t($r[0] === 403 && str_contains($r[1], 'gelöscht'), "Zentrale: erste Aktion nach dem Löschen abgelehnt ({$r[0]})");
+$gone('jD');
+$r = $http('/discord.php', ['act' => 'nsfw_off'], 'jD');
+t($r[0] !== 403 || !str_contains($r[1], 'gelöscht'), "Rolle gelöscht: Schutz-Aktionen (Not-Aus) werden nicht abgewiesen ({$r[0]})");
+set_setting('discord_nsfw_off', '');
+$gone('jD');
+$r = $http('/admin.php', ['action' => 'preview_end'], 'jD', false);
+t($r[0] < 400, "Rolle gelöscht: „Vorschau beenden“ geht ({$r[0]})");
+auth_start_session(user_load($D)); $_SESSION['auth']['preview'] = 999999; $cu = current_user(true);
+t(!empty($cu['preview']['gone']) && !array_diff($cu['permissions'], user_load($D)['permissions']), 'in dieser Anfrage: nur ansehen, nie mehr Rechte als das echte Konto');
+unset($_SESSION['auth']['preview']); current_user(true);
+
 echo "\n$n Prüfungen, $fails Fehler\n"; exit($fails ? 1 : 0);

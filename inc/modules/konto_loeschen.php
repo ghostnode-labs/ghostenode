@@ -197,6 +197,7 @@ const KL_REGELN = [
     'vrchat.nexus_accounts' => [['c', 'vrc_id', null, 'banned = 0'], ['n', 'age_manual_by', ['age_manual_by' => '@']], ['w', 'age_manual_by', ['age_manual_by' => '@']]], 'vrchat.nexus_codes' => [['c', 'vrc_id', null]],
     'vrchat.nexus_contacts' => [['c', 'a', null], ['c', 'b', null]],
     'vrchat.nexus_devices' => [['c', 'vrc_id', null], ['u', 'gn_uid', null]],
+    'vrchat.nexus_ban_stops' => [['c', 'vrc_id', null]],
     'vrchat.notes' => [['u', 'user_id', null]], 'vrchat.notif_log' => [['u', 'user_id', null]],
     'vrchat.osc_presets' => [['u', 'user_id', null]], 'vrchat.osc_queue' => [['u', 'user_id', null]], 'vrchat.stats' => [['u', 'user_id', null]],
     'vrchat.sb_creators' => [['c', 'vrc_id', null]], 'vrchat.sb_reviews' => [['c', 'vrc_id', null]], 'vrchat.sb_tags' => [['c', 'vrc_id', null]],

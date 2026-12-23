@@ -229,8 +229,8 @@ gch_web_switch_off() {   # Schalter „gchat_enabled“ der Webseite aus (Tests 
 gch_cert_remove() {   # nur das eigene Zertifikat: gleicher Name, gilt nur für diese Adresse, von keinem anderen Dienst benutzt
     local host=$1 pem="$GCH_LE_LIVE/$1/fullchain.pem" names used
     [ -e "$pem" ] || return 0
-    names=$(openssl x509 -in "$pem" -noout -ext subjectAltName 2>/dev/null | grep -oE 'DNS:[^, ]+' | sort -u)
-    used=$(grep -RlF "/live/$host/" "$GCH_NGINX_DIR/sites-enabled" "$GCH_NGINX_DIR/conf.d" "${GCH_APACHE_DIR:-/etc/apache2/sites-enabled}" 2>/dev/null | head -n 1)
+    names=$(openssl x509 -in "$pem" -noout -ext subjectAltName 2>/dev/null | grep -oE 'DNS:[^, ]+' | sort -u || true)
+    used=$(grep -RlF "/live/$host/" "$GCH_NGINX_DIR/sites-enabled" "$GCH_NGINX_DIR/conf.d" "${GCH_APACHE_DIR:-/etc/apache2/sites-enabled}" 2>/dev/null | head -n 1 || true)
     if [ "$host" != ghostnode ] && [ "$names" = "DNS:$host" ] && [ -z "$used" ] && certbot delete --non-interactive --cert-name "$host" >/dev/null 2>&1; then ok "Zertifikat für $host gelöscht"
     else warn "Zertifikat für $host bleibt (geteilt, noch benutzt${used:+ in $used} oder nicht eindeutig) – bei Bedarf von Hand: certbot delete --cert-name $host"; fi
 }
