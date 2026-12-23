@@ -28,9 +28,13 @@ echo "systemctl $*" >> "$LOG"
 a="$*"
 case "$a" in
     "is-active --quiet ghostnode-ghostlive") [ -f "$T/active" ] ;;
-    "is-active --quiet "*) exit 0 ;;
+    "is-active --quiet ghostnode-ghostlive-wache"*) exit 0 ;;
     "restart ghostnode-ghostlive") [ -f "$T/restartfail" ] && exit 1; touch "$T/active"; rm -f "$T/api/online" ;;
-    "stop ghostnode-ghostlive"|"disable --now ghostnode-ghostlive"*|"kill -s KILL ghostnode-ghostlive") rm -f "$T/active" "$T/api/online" ;;
+    "stop ghostnode-ghostlive"|"disable --now ghostnode-ghostlive"|"kill -s KILL ghostnode-ghostlive") rm -f "$T/active" "$T/api/online" ;;
+    "is-active --quiet ghostnode-ghostlive-rtmps") [ -f "$T/ractive" ] ;;
+    "show -p MainPID --value ghostnode-ghostlive-rtmps") [ -f "$T/ractive" ] && echo 4242 || echo 0 ;;
+    "restart ghostnode-ghostlive-rtmps") [ -f "$T/foreign1936" ] || [ -f "$T/rtmpsfail" ] || touch "$T/ractive" ;;
+    "stop ghostnode-ghostlive-rtmps"|"disable --now ghostnode-ghostlive-rtmps"|"kill -s KILL ghostnode-ghostlive-rtmps") rm -f "$T/ractive" ;;
     *) exit 0 ;;
 esac
 EOF
@@ -95,21 +99,24 @@ echo "ip $*" >> "$LOG"
 EOF
 mock nginx <<'EOF'
 #!/bin/bash
+echo "nginx $*" >> "$LOG"
 case "$1" in
-    -t) [ ! -f "$T/nginx_bad" ] ;;
-    -T) [ -f "$T/foreign_stream" ] && printf '# configuration file /etc/nginx/nginx.conf:\nstream {\n}\n'
-        for f in "$T"/nginx/modules-enabled/*.conf "$T"/nginx/sites-enabled/*.conf; do [ -f "$f" ] && { echo "# configuration file $f:"; cat "$f"; }; done; true ;;
-    -V) echo "configure arguments: --with-stream_ssl_module --with-stream=dynamic" >&2 ;;
+    -t) if [[ " $* " == *" -c "* ]]; then [ ! -f "$T/rtmps_bad" ]; else [ ! -f "$T/nginx_bad" ]; fi ;;
+    -V) echo "configure arguments: --modules-path=$T/mods --with-stream_ssl_module --with-stream=dynamic" >&2 ;;
 esac
 EOF
 mock apt-get <<'EOF'
 #!/bin/bash
 echo "apt-get $*" >> "$LOG"
-if [ "$2" = -s ]; then cat "$T/aptsim" 2>/dev/null || echo "Inst libnginx-mod-stream (1.24 noble)"; else touch "$T/nginx/modules-enabled/50-mod-stream.conf"; fi
+if [ "$2" = -s ]; then cat "$T/aptsim" 2>/dev/null || echo "Inst libnginx-mod-stream (1.24 noble)"; else mkdir -p "$T/mods"; touch "$T/mods/ngx_stream_module.so"; fi
 EOF
 mock ss <<'EOF'
 #!/bin/bash
-cat "$T/ss" 2>/dev/null || true
+case "$*" in
+    *":1936 )"*) if [ -f "$T/foreign1936" ]; then echo 'LISTEN 0 511 0.0.0.0:1936 0.0.0.0:* users:(("java",pid=999,fd=6))'
+                 elif [ -f "$T/ractive" ]; then echo 'LISTEN 0 511 0.0.0.0:1936 0.0.0.0:* users:(("nginx",pid=4243,fd=6),("nginx",pid=4242,fd=6))'; fi ;;
+    *) cat "$T/ss" 2>/dev/null || true ;;
+esac
 EOF
 for c in ufw certbot journalctl logger ffmpeg; do printf '#!/bin/bash\necho "%s $*" >> "$LOG"\n' "$c" | mock "$c"; done
 export PATH=$T/bin:$PATH
@@ -128,9 +135,9 @@ rand() { local s; s=$(head -c 1024 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9'); 
 eval "$(root_func save_kv)"
 DOMAIN=example.org; HAS_SYSTEMD=1; FRONT=nginx; NO_TLS=0; LE_EMAIL=x@example.invalid; ARGS=(); FAILS=0; APP_USER=www-data
 export GLIVE_DIR=$T/opt/ghostlive GLIVE_DATA=$T/var/ghostnode-ghostlive GLIVE_RUN=$T/run/ghostnode-ghostlive
-GLIVE_UNIT_DIR=$T/unit; GLIVE_NGINX_DIR=$T/nginx; GLIVE_LE_LIVE=$T/le; GLIVE_ACME=$T/acme; GLIVE_CACHE=$T/cache/ghostnode-ghostlive
+GLIVE_UNIT_DIR=$T/unit; GLIVE_NGINX_DIR=$T/nginx; GLIVE_RTMPS_CONF=$T/etc/ghostlive-rtmps.conf; GLIVE_RTMPS_RUN=$T/run/rtmps; GLIVE_LE_HOOK=$T/lehook/ghostnode-ghostlive.sh; GLIVE_LE_LIVE=$T/le; GLIVE_ACME=$T/acme; GLIVE_CACHE=$T/cache/ghostnode-ghostlive
 GLIVE_HELPER=$T/sbin/ghostnode-ghostlive-wache; GLIVE_TTY=$T/tty; GLIVE_FREE_DIR=$T; GLIVE_BASE_URL=file://$T/rel; GLIVE_WAIT=1
-mkdir -p "$T/nginx/modules-enabled"
+mkdir -p "$T/nginx/modules-enabled" "$T/mods"; touch "$T/mods/ngx_stream_module.so"
 # Release-Nachbau: ein Zip mit genau „owncast“
 mkzip() { python3 -I -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],"w"); z.writestr("owncast","#!/bin/sh\n"); z.close()' "$1"; }
 mkzip "$T/rel/v0.3.0/owncast-0.3.0-linux-64bit.zip"
@@ -158,7 +165,7 @@ has "$OUT" 'Prüfsumme .* stimmt NICHT' && [ ! -e "$GLIVE_DIR/owncast" ] && [ ! 
 : > "$OUT"; : > "$LOG"
 ( glive_install ) > "$T/stdout" 2>&1; t $(( $? == 0 )) "install läuft durch ($(tail -n 3 "$OUT"; tail -n 3 "$T/stdout"))"
 [ -x "$GLIVE_DIR/owncast-0.3.0/owncast" ] && [ "$(readlink "$GLIVE_DIR/owncast")" = owncast-0.3.0/owncast ] && [ "$(glive_current)" = 0.3.0 ]; t $(( $? == 0 )) "Programm je Version, Verweis"
-has "$LOG" 'svc_user gn-ghostlive' && has "$LOG" 'need_port 18160' && has "$LOG" 'need_port 1935' && has "$LOG" 'need_port 1936'; t $(( $? == 0 )) "eigener Benutzer, Ports geprüft"
+has "$LOG" 'svc_user gn-ghostlive' && has "$LOG" 'need_port 18160' && has "$LOG" 'need_port 1935' && ! has "$LOG" 'need_port 1936'; t $(( $? == 0 )) "eigener Benutzer, Ports geprüft"
 PW=$(glive_env_val GLIVE_ADMIN_PASSWORD)
 [ "${#PW}" -ge 32 ] && [ "$PW" != abc123 ] && [ "$(stat -c %a "$GLIVE_ENV")" = 640 ] && has "$LOG" 'chown root:www-data'; t $(( $? == 0 )) "Zugang: eigenes Passwort, 0640 root:Web-Benutzer"
 has "$GLIVE_ENV" "^GLIVE_URL='https://live.example.org'$" && has "$GLIVE_ENV" "^GLIVE_LOCAL='http://127.0.0.1:18160'$"; t $(( $? == 0 )) "ghostlive.env: Adresse und lokal"
@@ -191,17 +198,24 @@ has "$U" "^TemporaryFileSystem=$GLIVE_DATA/data/hls:size=256M,mode=0700,uid="; t
 has "$GLIVE_UNIT_DIR/ghostnode-ghostlive-wache.timer" 'OnUnitInactiveSec=30s' && has "$GLIVE_UNIT_DIR/ghostnode-ghostlive-wache.service" 'ghostnode-ghostlive-wache wache'; t $(( $? == 0 )) "Wächter-Timer"
 has "$LOG" '^systemctl enable ghostnode-ghostlive$' && has "$LOG" '^systemctl enable --now ghostnode-ghostlive-wache.timer'; t $(( $? == 0 )) "Dienst und Timer eingeschaltet"
 ! grep -E '^ufw ' "$LOG" | grep -qv '1936' && has "$LOG" '^ufw allow 1936/tcp comment GhostLive RTMPS'; t $(( $? == 0 )) "Firewall: nur 1936, nie 1935"
-! has "$LOG" '^apt-get install' || has "$LOG" 'libnginx-mod-stream'; t $(( $? == 0 )) "nur das stream-Modul als Paket"
+! has "$LOG" '^apt-get install'; t $(( $? == 0 )) "Modul vorhanden: kein Paket"
 
 # ---- nginx
 N=$GLIVE_NGINX_DIR/sites-available/ghostnode-ghostlive.conf
-S=$(glive_stream_file)
+S=$GLIVE_RTMPS_CONF; RU=$GLIVE_UNIT_DIR/ghostnode-ghostlive-rtmps.service
 [ -L "$GLIVE_NGINX_DIR/sites-enabled/ghostnode-ghostlive.conf" ] && has "$N" 'server_name live.example.org;'; t $(( $? == 0 )) "nginx: eigener Block"
 [ "$(grep -c "if (!-f $GLIVE_RUN/offen) { return 404; }" "$N")" = 2 ]; t $(( $? == 0 )) "nginx: ohne Sendefenster 404 (HLS und Bild)"
 [ "$(grep -c 'proxy_pass ' "$N")" = 2 ] && hasf "$N" 'proxy_pass http://127.0.0.1:18160$uri;' && hasf "$N" 'location / { return 404; }'; t $(( $? == 0 )) "nginx: nur HLS + Vorschaubild, sonst 404"
 ! grep -qE '/admin|/api|/ws|preview\.gif' "$N"; t $(( $? == 0 )) "nginx: keine Verwaltungs-Pfade"
 [ "$(grep -c 'access_log off;' "$N")" = 2 ] && has "$N" 'limit_conn gnglive_ip 8;' && has "$N" 'limit_conn gnglive_all 100;' && has "$N" 'limit_rate 500k;' && has "$N" 'proxy_cache gnglive;'; t $(( $? == 0 )) "nginx: kein Zugriffsprotokoll, Grenzen, Zwischenspeicher"
-[ "$S" = "$GLIVE_NGINX_DIR/modules-enabled/zz-ghostnode-ghostlive-stream.conf" ] && has "$S" 'listen 1936 ssl;' && has "$S" 'proxy_pass 127.0.0.1:1935;' && has "$S" 'proxy_upload_rate 850k;' && has "$S" 'ssl_protocols TLSv1.2 TLSv1.3;'; t $(( $? == 0 )) "RTMPS: stream-Block 1936 → 127.0.0.1:1935 mit Obergrenze"
+has "$S" 'listen 1936 ssl;' && has "$S" 'proxy_pass 127.0.0.1:1935;' && has "$S" 'proxy_upload_rate 850k;' && has "$S" 'ssl_protocols TLSv1.2 TLSv1.3;'; t $(( $? == 0 )) "RTMPS: 1936 → 127.0.0.1:1935 mit Obergrenze"
+has "$S" "^load_module $T/mods/ngx_stream_module.so;" && has "$S" "^pid $GLIVE_RTMPS_RUN/nginx.pid;" && has "$S" '^user www-data;' && ! grep -qE '^[[:space:]]*http[[:space:]]*\{|include ' "$S"; t $(( $? == 0 )) "RTMPS: eigene vollständige Konfiguration, eigene PID, nur stream"
+[ -z "$(ls -A "$GLIVE_NGINX_DIR/modules-enabled")" ] && ! grep -rqE 'stream[[:space:]]*\{|1936' "$GLIVE_NGINX_DIR"; t $(( $? == 0 )) "Haupt-nginx: weder stream-Block noch Port 1936"
+for l in "ExecStart=/usr/sbin/nginx -c $S -g \"daemon off;\"" "ExecStartPre=/usr/sbin/nginx -t -q -c $S" "ConditionPathExists=!$GLIVE_AUS" 'Restart=on-failure' 'StartLimitBurst=5' \
+    'NoNewPrivileges=true' 'ProtectSystem=strict' 'CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_KILL' 'RuntimeDirectory=ghostnode-ghostlive-rtmps'; do
+    grep -qxF -- "$l" "$RU"; t $(( $? == 0 )) "RTMPS-Unit: $l"
+done
+[ -x "$GLIVE_LE_HOOK" ] && has "$GLIVE_LE_HOOK" 'try-reload-or-restart ghostnode-ghostlive-rtmps.service' && hasf "$GLIVE_LE_HOOK" "$T/le/live.example.org" && sh -n "$GLIVE_LE_HOOK"; t $(( $? == 0 )) "Zertifikats-Verlängerung lädt nur die eigene Unit neu"
 glive_nginx_conf live.example.org 0 > "$T/notls.conf"; ! hasf "$T/notls.conf" 'proxy_pass' && hasf "$T/notls.conf" 'return 503;' && ! hasf "$T/notls.conf" 'limit_conn_zone'; t $(( $? == 0 )) "ohne Zertifikat nur 503"
 H=$GLIVE_HOOK; bash -n "$H" && [ "$(stat -c %a "$H")" = 640 ] && hasf "$H" 'ghostlive.db' && hasf "$H" 'GHOSTLIVE_BACKUP_FEHLER=1' && ! hasf "$H" 'data/hls'; t $(( $? == 0 )) "Backup-Haken: nur Datenbank, keine Videostücke"
 ( W=$T/bk; mkdir -p "$W"; GHOSTLIVE_BACKUP_FEHLER=0; . "$H"; [ "$GHOSTLIVE_BACKUP_FEHLER" = 0 ] && [ -s "$W/ghostlive.db" ] && python3 -I -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); sys.exit(1 if c.execute("select 1 from datastore where key=?",("stream_keys",)).fetchone() else 0)' "$W/ghostlive.db" ); t $(( $? == 0 )) "Backup läuft, ohne Stream-Schlüssel"
@@ -211,34 +225,48 @@ MODS=/usr/lib/nginx/modules/ngx_stream_module.so
 if [ -n "$REAL_NGINX" ] && [ -f "$MODS" ] && command -v openssl >/dev/null; then
     mkdir -p "$T/ng/le/live.example.org" "$T/ng/logs"
     openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=live.example.org -keyout "$T/ng/le/live.example.org/privkey.pem" -out "$T/ng/le/live.example.org/fullchain.pem" 2>/dev/null
-    ( GLIVE_LE_LIVE=$T/ng/le; GLIVE_CACHE=$T/ng/cache; nginx_h2_on() { :; }; glive_nginx_conf live.example.org 1 > "$T/ng/vhost.conf"; glive_stream_conf live.example.org > "$T/ng/stream.conf" )
+    ( GLIVE_LE_LIVE=$T/ng/le; GLIVE_CACHE=$T/ng/cache; nginx_h2_on() { :; }; glive_nginx_conf live.example.org 1 > "$T/ng/vhost.conf"; GLIVE_RTMPS_RUN=$T/ng/run; glive_rtmps_conf live.example.org > "$T/ng/stream.conf" )
     sed -i "s#/var/log/nginx/#$T/ng/logs/#" "$T/ng/vhost.conf" "$T/ng/stream.conf"
-    printf 'load_module %s;\npid %s/ng/pid;\nerror_log %s/ng/logs/e.log;\ninclude %s/ng/stream.conf;\nevents {}\nhttp { client_body_temp_path %s/ng/cb; proxy_temp_path %s/ng/pt; include %s/ng/vhost.conf; }\n' "$MODS" "$T" "$T" "$T" "$T" "$T" "$T" > "$T/ng/nginx.conf"
-    "$REAL_NGINX" -t -c "$T/ng/nginx.conf" -p "$T/ng" > "$T/ng/t.log" 2>&1; t $(( $? == 0 )) "echtes nginx -t: $(tail -n 2 "$T/ng/t.log")"
+    mkdir -p "$T/ng/run"; sed -i "s#^load_module .*#load_module $MODS;#" "$T/ng/stream.conf"
+    printf 'pid %s/ng/pid;\nerror_log %s/ng/logs/e.log;\nevents {}\nhttp { client_body_temp_path %s/ng/cb; proxy_temp_path %s/ng/pt; include %s/ng/vhost.conf; }\n' "$T" "$T" "$T" "$T" "$T" > "$T/ng/nginx.conf"
+    "$REAL_NGINX" -t -c "$T/ng/nginx.conf" -p "$T/ng" > "$T/ng/t.log" 2>&1; t $(( $? == 0 )) "echtes nginx -t (vhost): $(tail -n 2 "$T/ng/t.log")"
+    "$REAL_NGINX" -t -c "$T/ng/stream.conf" -p "$T/ng" > "$T/ng/t2.log" 2>&1; t $(( $? == 0 )) "echtes nginx -t (eigene RTMPS-Konfiguration): $(tail -n 3 "$T/ng/t2.log")"
 else echo "  (übersprungen: echtes nginx mit stream-Modul fehlt)"; fi
 
 # ---- Rücknahme bei Fehlern
 cp "$N" "$T/n.alt"; : > "$OUT"; : > "$LOG"
 touch "$T/nginx_bad"; ( glive_nginx live.example.org ) >/dev/null 2>&1; t $(( $? != 0 )) "nginx -t schlägt fehl: Rückgabe ≠ 0"
 cmp -s "$N" "$T/n.alt" && has "$OUT" 'zurückgenommen'; t $(( $? == 0 )) "… alter Block bleibt"
-cp "$S" "$T/s.alt"; : > "$OUT"; ( glive_stream_apply live.example.org ) >/dev/null 2>&1; t $(( $? != 0 )) "stream: nginx -t schlägt fehl"
-cmp -s "$S" "$T/s.alt" && has "$OUT" 'zurückgenommen'; t $(( $? == 0 )) "… alter stream-Block bleibt"
-rm -f "${S:?}" "$T/nginx_bad"
-: > "$OUT"; : > "$LOG"; touch "$T/foreign_stream"; ( glive_stream_apply live.example.org ) >/dev/null 2>&1; t $(( $? != 0 )) "fremder stream-Block: nicht eingerichtet"
-[ ! -e "$S" ] && has "$OUT" 'eigenen stream-Block' && ! has "$LOG" '^ufw allow|^svc '; t $(( $? == 0 )) "… nichts geändert, kein Firewall-Loch"
-rm -f "$T/foreign_stream"
-: > "$OUT"; : > "$LOG"; ( PORT_OWNER=java; glive_stream_apply live.example.org ) >/dev/null 2>&1; t $(( $? != 0 )) "1936 fremd belegt: nicht eingerichtet"
-[ ! -e "$S" ] && ! has "$LOG" '^ufw allow'; t $(( $? == 0 )) "… nichts geändert"
-: > "$OUT"; : > "$LOG"; ( PORT_OWNER=; sleep() { :; }; glive_stream_apply live.example.org ) >/dev/null 2>&1; t $(( $? != 0 )) "nginx lauscht nach dem Laden nicht: Rücknahme"
-[ ! -e "$S" ] && ! has "$LOG" '^ufw allow'; t $(( $? == 0 )) "… Datei weg, Port nicht geöffnet"
-: > "$OUT"; : > "$LOG"; rm -f "$T/nginx/modules-enabled/50-mod-stream.conf"
+rm -f "${T:?}/nginx_bad"
+mainfiles() { find "$GLIVE_NGINX_DIR" -type f -exec sha256sum {} + | sort; }
+MAIN=$(mainfiles)
+cp "$S" "$T/s.alt"; : > "$OUT"; : > "$LOG"; touch "$T/rtmps_bad"; ( glive_rtmps_apply live.example.org ) >/dev/null 2>&1; t $(( $? != 0 )) "RTMPS-Konfiguration fehlerhaft"
+cmp -s "$S" "$T/s.alt" && has "$OUT" 'nichts geändert' && ! has "$LOG" '^systemctl (restart|disable)|^svc '; t $(( $? == 0 )) "… alte Konfiguration und laufende Unit bleiben"
+rm -f "${T:?}/rtmps_bad"
+: > "$OUT"; : > "$LOG"; touch "$T/foreign1936"; rm -f "${T:?}/ractive"; ( glive_rtmps_apply live.example.org ) >/dev/null 2>&1; t $(( $? != 0 )) "1936 fremd belegt: RTMPS nicht eingerichtet"
+[ ! -e "$S" ] && [ ! -e "$RU" ] && has "$OUT" '„java“ belegt' && ! has "$LOG" '^ufw allow|^svc ' && [ "$(mainfiles)" = "$MAIN" ]; t $(( $? == 0 )) "… Haupt-nginx unberührt, kein Firewall-Loch, Besitzer genannt"
+: > "$OUT"; ( glive_status ) >/dev/null 2>&1; ! has "$OUT" '^OK RTMPS' && has "$OUT" '^WARN RTMPS nicht eingerichtet \(Port 1936: java\)'; t $(( $? == 0 )) "status: kein Häkchen bei fremdem Port"
+: > "$OUT"; FAILS=0; : > "$LOG"; ( glive_install ) >/dev/null 2>&1; t $(( $? == 0 )) "update bei belegtem Port läuft durch (Webseite/Dienst wie gehabt)"
+[ "$(mainfiles)" = "$MAIN" ] && [ ! -e "$S" ]; t $(( $? == 0 )) "… weiterhin nichts im Haupt-nginx"
+rm -f "${T:?}/foreign1936"; : > "$OUT"; ( glive_install ) >/dev/null 2>&1; [ -e "$S" ] && [ -e "$RU" ] && [ -f "$T/ractive" ] && has "$OUT" '^OK RTMPS auf Port 1936'; t $(( $? == 0 )) "Port wieder frei: update richtet RTMPS ein"
+: > "$OUT"; touch "$T/foreign1936"; FAILS=0; ( glive_check ) >/dev/null 2>&1; has "$OUT" '^FAIL GhostLive: Port 1936 gehört „java“'; t $(( $? == 0 )) "check: fremder Besitzer des Ports fällt auf (obwohl eingerichtet)"
+: > "$OUT"; ( glive_status ) >/dev/null 2>&1; has "$OUT" 'gehört „java“' && ! has "$OUT" '^OK RTMPS'; t $(( $? == 0 )) "status: ebenso"
+rm -f "${T:?}/foreign1936"; rm -f "${T:?}/ractive"; : > "$OUT"; FAILS=0; ( glive_check ) >/dev/null 2>&1; has "$OUT" '^FAIL GhostLive: auf Port 1936 lauscht nichts'; t $(( $? == 0 )) "check: toter RTMPS-Dienst fällt auf"
+( glive_rtmps_apply live.example.org ) >/dev/null 2>&1; : > "$LOG"; ( glive_rtmps_apply live.example.org ) >/dev/null 2>&1; ! has "$LOG" '^systemctl restart ghostnode-ghostlive-rtmps'; t $(( $? == 0 )) "unveränderte, laufende Unit wird nicht neu gestartet"
+: > "$OUT"; rm -f "${T:?}/ractive"; ( touch "$T/rtmpsfail"; sleep() { :; }; glive_rtmps_apply live.example.org ) >/dev/null 2>&1; t $(( $? != 0 )) "Unit startet nicht: Rücknahme"
+[ ! -e "$S" ] && [ ! -e "$RU" ] && [ "$(mainfiles)" = "$MAIN" ]; t $(( $? == 0 )) "… Unit und Konfiguration weg, Haupt-nginx unberührt"
+rm -f "${T:?}/rtmpsfail"
+: > "$OUT"; : > "$LOG"; rm -f "${T:?}/mods/ngx_stream_module.so"
 printf 'Inst nginx [1.24] (1.26 noble)\nInst libnginx-mod-stream (1.26 noble)\n' > "$T/aptsim"
-( glive_stream_apply live.example.org ) >/dev/null 2>&1; t $(( $? != 0 )) "Modul-Paket würde nginx hochziehen: abgelehnt"
+( glive_rtmps_apply live.example.org ) >/dev/null 2>&1; t $(( $? != 0 )) "Modul-Paket würde nginx hochziehen: abgelehnt"
 ! has "$LOG" '^apt-get install -y libnginx|^install_quiet' && [ ! -e "$S" ] && has "$OUT" 'update server'; t $(( $? == 0 )) "… nichts installiert, Hinweis"
-rm -f "$T/aptsim"; : > "$LOG"; ( glive_stream_apply live.example.org ) >/dev/null 2>&1; t $(( $? == 0 )) "Modul fehlt: nachinstalliert"
+rm -f "${T:?}/aptsim"; : > "$LOG"; ( glive_rtmps_apply live.example.org ) >/dev/null 2>&1; t $(( $? == 0 )) "Modul fehlt: nachinstalliert"
 has "$LOG" '^install_quiet libnginx-mod-stream' && [ -e "$S" ]; t $(( $? == 0 )) "… danach eingerichtet"
-: > "$LOG"; ( GLIVE_LE_LIVE=$T/keins; glive_stream_apply live.example.org ) >/dev/null 2>&1; [ ! -e "$S" ] && has "$LOG" '^ufw delete allow 1936/tcp'; t $(( $? == 0 )) "ohne Zertifikat: kein RTMPS, Regel zurück"
-( glive_stream_apply live.example.org ) >/dev/null 2>&1
+: > "$LOG"; ( GLIVE_LE_LIVE=$T/keins; glive_rtmps_apply live.example.org ) >/dev/null 2>&1; [ ! -e "$S" ] && [ ! -e "$RU" ] && [ ! -e "$GLIVE_LE_HOOK" ] && has "$LOG" '^ufw delete allow 1936/tcp'; t $(( $? == 0 )) "Zertifikat weg: RTMPS samt Unit, Hook und Regel weg"
+( glive_rtmps_apply live.example.org ) >/dev/null 2>&1
+# Rest eines früheren Stands (stream-Block im Haupt-nginx) wird aufgeräumt
+echo 'stream { server { listen 1936; } }' > "$(glive_old_stream_file)"; : > "$OUT"; FAILS=0; ( glive_check ) >/dev/null 2>&1; has "$OUT" '^FAIL GhostLive: alter RTMPS-Block'; t $(( $? == 0 )) "check: alter Block fällt auf"
+: > "$LOG"; ( glive_install ) >/dev/null 2>&1; [ ! -e "$(glive_old_stream_file)" ] && has "$LOG" '^svc reload nginx'; t $(( $? == 0 )) "update entfernt den alten Block und lädt das Haupt-nginx neu"
 
 # ---- vorstart (das erzeugte Skript)
 DB=$GLIVE_DATA/data/owncast.db
@@ -247,6 +275,14 @@ mkdir -p "$GLIVE_RUN"; echo 9999999999 > "$GLIVE_RUN/offen"
 [ "$(keys)" = 1 ]; t $(( $? == 0 )) "vorher: Schlüssel in der Datenbank"
 "$GLIVE_HELPER" vorstart >/dev/null 2>&1; t $(( $? == 0 )) "vorstart: ok"
 [ "$(keys)" = 0 ] && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "vorstart: alle Schlüssel gelöscht, Fenster zu"
+setkey() { python3 -I -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute("pragma journal_mode=wal"); c.execute("insert or replace into datastore values (?,?)",("stream_keys",sys.argv[2].encode())); c.commit()' "$DB" "$1"; }
+MARK=GEHEIMERSCHLUESSEL0123456789abcdefXYZ; setkey "$MARK"; mkdir -p "$GLIVE_DATA/data/backup"; cp "$DB" "$GLIVE_DATA/data/backup/owncast.db.gz"
+grep -aqF "$MARK" "$DB" "$DB"-wal 2>/dev/null || cat "$DB" "$DB"-wal 2>/dev/null | grep -aqF "$MARK"; t $(( $? == 0 )) "Vorprüfung: Schlüssel steht in der Datenbank"
+"$GLIVE_HELPER" vorstart >/dev/null 2>&1
+! cat "$DB" "$DB"-wal 2>/dev/null | grep -aqF "$MARK"; t $(( $? == 0 )) "vorstart: Schlüssel auch nicht mehr in freien Seiten oder im WAL (secure_delete)"
+[ -z "$(ls -A "$GLIVE_DATA/data/backup")" ]; t $(( $? == 0 )) "vorstart: Owncasts eigene Datenbank-Kopien weg"
+setkey "$MARK"; ( W=$T/bk2; mkdir -p "$W"; GHOSTLIVE_BACKUP_FEHLER=0; . "$GLIVE_HOOK"; [ "$GHOSTLIVE_BACKUP_FEHLER" = 0 ] && [ -s "$W/ghostlive.db" ] && ! grep -aqF "$MARK" "$W/ghostlive.db" ); t $(( $? == 0 )) "Backup: Schlüssel auch nicht in freien Seiten (secure_delete + VACUUM)"
+ls "$GLIVE_DATA"/.sicherung-* >/dev/null 2>&1; t $(( $? != 0 )) "Backup: Zwischenordner wieder weg"
 cp "$DB" "$T/db.gut"
 python3 -I -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute("update datastore set value=? where key=?",(b"0.0.0.0","rtmp_bind_address")); c.commit()' "$DB"
 "$GLIVE_HELPER" vorstart >/dev/null 2>&1; t $(( $? != 0 )) "vorstart: Werksdatenbank (RTMP 0.0.0.0) startet nie"
@@ -280,6 +316,16 @@ rm -f "${T:?}/restartfail"; touch "$T/active"
 wache() { : > "$LOG"; "$GLIVE_HELPER" wache >/dev/null 2>&1; }
 restarted() { has "$LOG" '^systemctl restart ghostnode-ghostlive'; }
 open() { mkdir -p "$GLIVE_RUN"; echo $(($(date +%s) + ${1:-3600})) > "$GLIVE_RUN/offen"; touch "$T/active"; }
+# ---- Wächter fällt aus: RuntimeMaxSec der Unit (systemd hier NACHGESTELLT: Unit lesen, vorstart, warten, Neustart = wieder vorstart)
+has "$U" '^RuntimeMaxSec=21600$' && has "$U" '^Restart=always$'; t $(( $? == 0 )) "Unit: spätestens nach 6 h Neustart, auch ohne Wächter"
+( GLIVE_RUNTIME_MAX=2; glive_unit_text ) > "$T/kurz.service"
+systemd_nachgestellt() {   # Laufzeit abwarten, dann Restart=always: ExecStartPre erneut
+    local max pre; max=$(sed -n 's/^RuntimeMaxSec=//p' "$1"); pre=$(sed -n 's/^ExecStartPre=+//p' "$1")
+    grep -qx 'Restart=always' "$1" && sleep "$max" && $pre
+}
+open 3600; setkey "$MARK"; : > "$LOG"
+systemd_nachgestellt "$T/kurz.service" >/dev/null 2>&1; [ ! -e "$GLIVE_RUN/offen" ] && [ "$(keys)" = 0 ] && ! has "$LOG" 'ghostlive-wache'; t $(( $? == 0 )) "gestoppter Timer: nach der Frist Fenster zu und Schlüssel weg"
+
 open; touch "$T/api/online"; echo 4500 > "$T/api/kbit"; wache; ! restarted && [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: normale Sendung läuft weiter"
 echo 9000 > "$T/api/kbit"; wache; restarted && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: über 6000 kbit/s getrennt"
 open; rm -f "${T:?}/api/online"; echo 9000 > "$T/api/kbit"; wache; restarted; t $(( $? == 0 )) "Wächter: Bitrate zählt auch, solange Owncast noch nicht „online“ meldet"
@@ -287,14 +333,17 @@ echo 2500 > "$T/api/kbit"; open -5; wache; restarted && [ ! -e "$GLIVE_RUN/offen
 open; echo "AKTIV='1'" > "$GLIVE_LOCKDOWN"; wache; restarted && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: Lockdown schließt das Fenster"; rm -f "${GLIVE_LOCKDOWN:?}"
 rm -f "${GLIVE_RUN:?}/offen"; touch "$T/active" "$T/api/online"; wache; restarted; t $(( $? == 0 )) "Wächter: Sendung ohne Fenster wird getrennt"
 touch "$T/active"; rm -f "${T:?}/api/online"; wache; ! restarted; t $(( $? == 0 )) "Wächter: Ruhe ohne Fenster"
-open; : > "$GLIVE_AUS"; wache; [ ! -e "$T/active" ] && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: Not-Stopp hält den Dienst an"; rm -f "${GLIVE_AUS:?}"
+open; touch "$T/ractive"; : > "$GLIVE_AUS"; wache; [ ! -e "$T/active" ] && [ ! -e "$T/ractive" ] && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: Not-Stopp hält den Dienst an"; rm -f "${GLIVE_AUS:?}"
 
 # ---- Not-Stopp
-open; : > "$LOG"; : > "$OUT"; ( glive_stop ) >/dev/null 2>&1; t $(( $? == 0 )) "stop"
+open; touch "$T/ractive"; : > "$LOG"; : > "$OUT"; ( glive_stop ) >/dev/null 2>&1; t $(( $? == 0 )) "stop"
+[ ! -e "$T/ractive" ] && has "$LOG" '^systemctl disable --now ghostnode-ghostlive-rtmps'; t $(( $? == 0 )) "Not-Stopp: auch RTMPS aus und abgeschaltet"
 [ -e "$GLIVE_AUS" ] && [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$T/active" ] && has "$LOG" '^systemctl disable --now ghostnode-ghostlive'; t $(( $? == 0 )) "Not-Stopp: Merkdatei, 404, Dienst aus und abgeschaltet"
 : > "$LOG"; : > "$OUT"; ( glive_install ) >/dev/null 2>&1; t $(( $? == 0 )) "update nach Not-Stopp läuft"
 [ -e "$GLIVE_AUS" ] && ! has "$LOG" '^systemctl restart ghostnode-ghostlive|^systemctl enable ghostnode-ghostlive$' && has "$OUT" 'bleibt aus'; t $(( $? == 0 )) "… bleibt aus"
-( glive_start ) >/dev/null 2>&1; [ ! -e "$GLIVE_AUS" ] && [ -e "$T/active" ]; t $(( $? == 0 )) "start hebt den Not-Stopp auf"
+! has "$LOG" '^systemctl restart ghostnode-ghostlive-rtmps'; t $(( $? == 0 )) "… auch RTMPS"
+: > "$LOG"; ( glive_start ) >/dev/null 2>&1; [ ! -e "$GLIVE_AUS" ] && [ -e "$T/active" ] && [ -e "$T/ractive" ]; t $(( $? == 0 )) "start hebt den Not-Stopp auf (Dienst und RTMPS)"
+has "$LOG" '^ufw allow 1936/tcp'; t $(( $? == 0 )) "start: Firewall-Regel für RTMPS"
 : > "$OUT"; : > "$LOG"; touch "$T/active"
 ( glive_install ) >/dev/null 2>&1; t $(( $? == 0 )) "zweiter Lauf"
 ! has "$LOG" '^unshare' && [ "$(glive_env_val GLIVE_ADMIN_PASSWORD)" = "$PW" ]; t $(( $? == 0 )) "… kein neuer Erststart, Passwort bleibt"
@@ -316,15 +365,24 @@ rm -f "${T:?}/unhealthy"; : > "$OUT"; touch "$T/active"
 ( GLIVE_VERSION=0.3.1; GLIVE_SHA256_AMD64=$SHA1; glive_install ) >/dev/null 2>&1; t $(( $? == 0 )) "Versionswechsel gelingt"
 [ "$(glive_current)" = 0.3.1 ] && [ ! -e "$GLIVE_DATA/vorher" ] && [ ! -e "$GLIVE_WECHSEL" ] && [ -d "$GLIVE_DIR/owncast-0.3.0" ]; t $(( $? == 0 )) "… vorige Version bleibt"
 : > "$OUT"; ( glive_install ) >/dev/null 2>&1; [ "$(glive_current)" = 0.3.1 ] && has "$OUT" 'keine Rückstufung'; t $(( $? == 0 )) "nie zurückstufen"
+# Versionswechsel während Not-Stopp: nicht wechseln (ohne laufenden Dienst kein Rückweg)
+mkdir -p "$T/rel/v0.3.2"; mkzip "$T/rel/v0.3.2/owncast-0.3.2-linux-64bit.zip"; SHA2=$(sha256sum "$T/rel/v0.3.2/owncast-0.3.2-linux-64bit.zip" | awk '{print $1}')
+( glive_stop ) >/dev/null 2>&1; : > "$OUT"; ( GLIVE_VERSION=0.3.2; GLIVE_SHA256_AMD64=$SHA2; glive_install ) >/dev/null 2>&1; t $(( $? == 0 )) "update mit neuer Version nach Not-Stopp läuft"
+[ "$(glive_current)" = 0.3.1 ] && [ ! -e "$GLIVE_WECHSEL" ] && [ ! -e "$GLIVE_DATA/vorher" ] && has "$OUT" 'kein Versionswechsel'; t $(( $? == 0 )) "… kein Wechsel, Hinweis"
+( glive_start ) >/dev/null 2>&1; touch "$T/unhealthy"; ( GLIVE_VERSION=0.3.2; GLIVE_SHA256_AMD64=$SHA2; glive_install ) >/dev/null 2>&1
+[ "$(glive_current)" = 0.3.1 ] && [ -f "$GLIVE_DATA/data/marke" ]; t $(( $? == 0 )) "… danach wieder mit Rückweg"
+rm -f "${T:?}/unhealthy"
 # unterbrochener Wechsel: Vermerk + Sicherung, neue Version antwortet nicht
 mv "$GLIVE_DATA/data" "$GLIVE_DATA/vorher"; mkdir -p "$GLIVE_DATA/data"; echo 0.3.0 > "$GLIVE_WECHSEL"; touch "$T/unhealthy"
 ( glive_recover ) >/dev/null 2>&1; [ "$(glive_current)" = 0.3.0 ] && [ -f "$GLIVE_DATA/data/marke" ]; t $(( $? == 0 )) "unterbrochener Wechsel: zurück auf den guten Stand"
 rm -f "${T:?}/unhealthy" "${GLIVE_WECHSEL:?}"
 
 # ---- Selbsttest
-open -5; rm -f "${GLIVE_RUN:?}/offen"; touch "$T/active"; : > "$OUT"; FAILS=0; : > "$T/ss"; ( glive_check; [ "$FAILS" = 0 ] ) >/dev/null 2>&1; t $(( $? == 0 )) "check: alles gut ($(grep FAIL "$OUT"))"
+open -5; rm -f "${GLIVE_RUN:?}/offen"; touch "$T/active" "$T/ractive"; : > "$OUT"; FAILS=0; : > "$T/ss"; ( glive_check; [ "$FAILS" = 0 ] ) >/dev/null 2>&1; t $(( $? == 0 )) "check: alles gut ($(grep FAIL "$OUT"))"
 echo 'LISTEN 0 128 0.0.0.0:1935 0.0.0.0:*' > "$T/ss"; : > "$OUT"; ( glive_check ) >/dev/null 2>&1; has "$OUT" '^FAIL GhostLive: Port .* von außen erreichbar'; t $(( $? == 0 )) "check: öffentlicher Port fällt auf"
 : > "$T/ss"; echo 200 > "$T/ext_code"; : > "$OUT"; ( glive_check ) >/dev/null 2>&1; has "$OUT" '^FAIL GhostLive: /admin von außen erreichbar' && has "$OUT" '^FAIL GhostLive: Video ohne Sendefenster'; t $(( $? == 0 )) "check: offene Pfade fallen auf"
+echo 000 > "$T/ext_code"; : > "$OUT"; FAILS=0; ( glive_check; [ "$FAILS" = 0 ] ) >/dev/null 2>&1; t $(( $? == 0 )) "check: Code 000 ist kein Fehlalarm"
+has "$OUT" '^WARN GhostLive: /admin nicht prüfbar' && has "$OUT" '^WARN GhostLive: /hls/stream.m3u8 nicht prüfbar' && ! has "$OUT" 'von außen erreichbar'; t $(( $? == 0 )) "… „nicht prüfbar“"
 rm -f "${T:?}/ext_code"; echo abc123 > "$T/api/pw"; : > "$OUT"; ( glive_check ) >/dev/null 2>&1; has "$OUT" '^FAIL GhostLive: Werkspasswort gilt'; t $(( $? == 0 )) "check: Werkspasswort fällt auf"
 printf '%s' "$PW" > "$T/api/pw"
 
@@ -333,11 +391,11 @@ printf '%s' "$PW" > "$T/api/pw"
 ( ARGS=('--host=a b'); glive_host ) >/dev/null 2>&1; t $(( $? != 0 )) "kaputte Adresse abgelehnt"
 ( ARGS=(--quatsch); cmd_ghostlive ) >/dev/null 2>&1; t $(( $? != 0 )) "unbekannte Option abgelehnt"
 : > "$LOG"; : > "$OUT"; ( ARGS=(remove --ja); cmd_ghostlive ) >/dev/null 2>&1; t $(( $? == 0 )) "remove"
-[ ! -e "$GLIVE_DIR" ] && [ ! -e "$GLIVE_HELPER" ] && [ ! -e "$S" ] && [ ! -e "$N" ] && [ ! -e "$GLIVE_UNIT_DIR/ghostnode-ghostlive.service" ] && [ ! -e "$GLIVE_HOOK" ] && [ ! -e "$GLIVE_RUN" ]; t $(( $? == 0 )) "… Programm, Dienst, nginx, Haken weg"
+[ ! -e "$GLIVE_DIR" ] && [ ! -e "$GLIVE_HELPER" ] && [ ! -e "$S" ] && [ ! -e "$RU" ] && [ ! -e "$GLIVE_LE_HOOK" ] && [ ! -e "$T/ractive" ] && [ ! -e "$N" ] && [ ! -e "$GLIVE_UNIT_DIR/ghostnode-ghostlive.service" ] && [ ! -e "$GLIVE_HOOK" ] && [ ! -e "$GLIVE_RUN" ]; t $(( $? == 0 )) "… Programm, Dienst, nginx, Haken weg"
 has "$LOG" '^ufw delete allow 1936/tcp' && [ -d "$GLIVE_DATA" ] && [ -f "$GLIVE_ENV" ]; t $(( $? == 0 )) "… Firewall zurück, Einstellungen bleiben"
 ! glive_installed; t $(( $? == 0 )) "… „update“ richtet nichts wieder ein"
 : > "$LOG"; ( ARGS=(remove --ja --daten-loeschen); cmd_ghostlive ) >/dev/null 2>&1; [ ! -e "$GLIVE_DATA" ] && [ ! -e "$GLIVE_ENV" ]; t $(( $? == 0 )) "--daten-loeschen"
-! has "$LOG" '^ufw '; t $(( $? == 0 )) "… ohne eigenen stream-Block keine Firewall-Änderung"
+! has "$LOG" '^ufw '; t $(( $? == 0 )) "… ohne eigene RTMPS-Unit keine Firewall-Änderung"
 
 # ---- wie im echten Root-Script: alle Wege unter „set -Eeuo pipefail“ (kein stiller Abbruch bei erwarteten Fehlschlägen)
 printf '%s' "$PW" > "$T/api/pw"
