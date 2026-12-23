@@ -69,6 +69,8 @@ is "$(grep 'SCRIPT_FILENAME' "$NG" | sort -u | grep -c "/l\.php;")" "1" "immer l
 ! grep -q 'access_log /' "$NG" && [ "$(grep -c 'access_log off;' "$NG")" -ge 3 ]; t $(( $? == 0 )) "kein Zugriffsprotokoll"
 cp "$NG" "$T/ng.good"; cp "$NG" "$T/ng.live"; ( lnk_update ) >/dev/null 2>&1; cmp -s "$NG" "$T/ng.good" && is "$(grep -c GN_LINKS_HOST "$LNK_POOL")" "1" "update wiederholbar"
 NGINX_OK=0; : > "$OUT"; ( lnk_update ) >/dev/null 2>&1; NGINX_OK=1; cmp -s "$NG" "$T/ng.good" && has "$OUT" 'zurückgenommen'; t $(( $? == 0 )) "nginx-Fehler: alter Block bleibt"
+# andere Domain ohne „entfernen“
+: > "$OUT"; ( ARGS=(einrichten --domain=andere.test); cmd_links ) >/dev/null 2>&1; [ $? != 0 ] && cmp -s "$NG" "$T/ng.good" && has "$LNK_ENV" "LINKS_HOST='kurz\.test'" && has "$OUT" 'läuft schon auf kurz\.test'; t $(( $? == 0 )) "Domain-Wechsel nur bewusst (erst entfernen)"
 # Kollision
 mkdir -p "$LNK_NGINX_DIR/sites-enabled"; printf 'server { listen 80; server_name kurz.test; }\n' > "$LNK_NGINX_DIR/sites-enabled/fremd.conf"; : > "$OUT"
 ( lnk_update ) >/dev/null 2>&1; has "$OUT" 'wird schon von .*fremd\.conf bedient'; t $(( $? == 0 )) "belegter Name: nichts geändert"; rm "$LNK_NGINX_DIR/sites-enabled/fremd.conf"
@@ -147,6 +149,8 @@ EOS
     command curl --noproxy '*' -s --path-as-is -D "$T/h" -o /dev/null -H 'Host: kurz.test' "http://127.0.0.1:$HP/abc%0d%0aSet-Cookie:%20boese=1"
     has "$T/h" '^HTTP/1\.1 301' && ! grep -qi '^Set-Cookie' "$T/h" && [ "$(grep -ci '^Location' "$T/h")" = 1 ]; t $(( $? == 0 )) "nginx Port 80: keine eingeschleusten Kopfzeilen"
     g "$u/geheimes-kuerzel" >/dev/null; ! grep -rq 'geheimes-kuerzel' "$T/ngx/logs"; t $(( $? == 0 )) "nginx: Kürzel steht in keinem Protokoll"
+    command curl --noproxy '*' -sk --resolve "kurz.test:$P:127.0.0.1" -o /dev/null -w '%{http_code}\n' -Z --parallel-max 20 "$u/abc?q=[1-200]" 2>/dev/null | sort | uniq -c > "$T/flut"
+    has "$T/flut" ' 429$' && has "$T/flut" ' 200$'; t $(( $? == 0 )) "nginx: viele Aufrufe auf einmal gebremst ($(tr '\n' ' ' < "$T/flut"))"
     kill "$NG_PID" "$FC_PID" 2>/dev/null; wait "$NG_PID" "$FC_PID" 2>/dev/null; NG_PID=''; FC_PID=''
 else
     echo "übersprungen: echter nginx-Lauf (nginx oder node fehlt)"

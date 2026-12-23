@@ -119,6 +119,8 @@ lnk_nginx_conf() {   # lnk_nginx_conf HOST TLS(0|1) WWW(0|1) → vhost; ohne Zer
     echo "    return 444;"
     echo "}"
     [ "$2" = 1 ] || return 0
+    # Aufrufe zählen in der Datenbank – je Besucher (IP nur im Arbeitsspeicher) höchstens 20/s, Spitze 60 (ganzer Raum hinter einem Anschluss)
+    echo "limit_req_zone \$binary_remote_addr zone=gn_links:5m rate=20r/s;"
     if lnk_reject_ok; then
         echo "server {"
         echo "    listen 443 ssl$(nginx_h2_listen);"; [ -n "$v6" ] && echo "    listen [::]:443 ssl$(nginx_h2_listen);"
@@ -149,6 +151,7 @@ lnk_nginx_conf() {   # lnk_nginx_conf HOST TLS(0|1) WWW(0|1) → vhost; ohne Zer
     echo "    access_log off;"
     echo "    error_log /var/log/nginx/$LNK_NAME.error.log crit;"
     echo "    client_max_body_size 1k;"
+    echo "    limit_req zone=gn_links burst=60 nodelay;"; echo "    limit_req_status 429;"
     lnk_nginx_php "= /" "$host" "" "" ""
     lnk_nginx_php "= /_melden" "$host" melden "" ""
     lnk_nginx_php '~ "^/([A-Za-z0-9][A-Za-z0-9_-]{2,39})(\+?)/?$"' "$host" "" '$1' '$2'
@@ -185,8 +188,10 @@ lnk_nginx() {   # vhost schreiben, prüfen, bei Fehler zurücknehmen → 0 ok, 1
 }
 lnk_dns_hint() { echo "DNS: A-Einträge „@“ und „www“ für $1 → $(public_ip 2>/dev/null)"; }
 lnk_apply() {   # gemeinsamer Teil von einrichten und update: Zertifikat, nginx, dann Webseite – wiederholbar
-    local host=$1 other
+    local host=$1 other old
     [ -n "$host" ] || return 1
+    old=$(lnk_val LINKS_HOST)
+    if lnk_installed && [ "$old" != "$host" ]; then warn "GhostLinks läuft schon auf $old – gedruckte Codes dort gingen verloren. Bewusst wechseln: zuerst „ghostnode links entfernen“, dann einrichten. Nichts geändert."; return 1; fi
     if other=$(lnk_collision "$host"); then warn "GhostLinks: $host wird schon von $other bedient – nichts geändert."; return 1; fi
     lnk_env_write "$host" 0 || return 1
     if dns_ok "$host"; then lnk_cert "$host" || true
