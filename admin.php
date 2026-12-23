@@ -2628,7 +2628,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <div class="panel" id="kc-rechte">
                 <div class="panel-title"><span>// Meine Rechte</span></div>
                 <div class="my-perms scroll">
-                    <?php $lastg = ''; foreach (PERMISSIONS as $k => [$label, $grp]): if ($grp !== $lastg): $lastg = $grp; ?><em><?php echo e($grp); ?></em><?php endif; ?><span class="<?php echo can($k) ? 'yes' : 'no'; ?>"><?php echo can($k) ? '✓' : '✕'; ?> <?php echo e($label); ?></span><?php endforeach; ?>
+                    <?php $lastg = ''; foreach (PERMISSIONS as $k => [$label, $grp]): if (!uperm_visible($me, $k)) continue; /* 18+-Rechte nennt die Liste nur, wer sie hat oder vergeben kann */ if ($grp !== $lastg): $lastg = $grp; ?><em><?php echo e($grp); ?></em><?php endif; ?><span class="<?php echo can($k) ? 'yes' : 'no'; ?>"><?php echo can($k) ? '✓' : '✕'; ?> <?php echo e($label); ?></span><?php endforeach; ?>
                 </div>
             </div>
             <?php endif; ?>
