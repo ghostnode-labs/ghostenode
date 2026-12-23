@@ -352,6 +352,10 @@ $(sa_sources_help)
                     fest geprüfte Version) nur auf 127.0.0.1:18150, nginx https://code.<domain> (--domain=NAME), Registrierung aus,
                     Gäste lesen öffentliche Repos; „admin“ zeigt den Notfall-Zugang einmalig im Terminal; braucht 15 GB frei
   code mirror add|sync|status|remove [NAME]  🗃️ Pull-Spiegel der öffentlichen Repos von github.com/ghostnode-labs
+  translate [status|install|update|check|test|logs|remove [--ja]]  🌍 GhostTranslate: eigener Übersetzer (LibreTranslate, feste Pakete und
+                    Modelle mit SHA-256) nur auf 127.0.0.1:18170, Start bei Bedarf (--dauerhaft), keine Domain, Texte in keinem Protokoll
+  translate sprachen [liste|add XX…|entfernen XX…]  🌍 Sprachen (Standard de, en, fr) – zeigt vorher Platz und Arbeitsspeicher
+  translate deepl [entfernen]  🌍 eigenen DeepL-Schlüssel für GhostTranslate unsichtbar im Terminal hinterlegen oder löschen
   voice web [status|install|update|remove]  🎙 Sprachraum im Browser (GhostVoice Web, Test): Brücke ghostnode-voiceweb nur 127.0.0.1:18105,
                     wss://voiceweb.<domain>/ws über nginx, je Browser eine Mumble-Verbindung mit Einmal-Token der Webseite (kein Passwort im Browser);
                     --host=NAME (Standard voiceweb.<domain>) · --mumble=HOST:PORT (Sprachserver später auf einem zweiten Host) · --mumble-name=NAME
@@ -438,7 +442,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "gchat update versionen nitter bot matrix push code links tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "gchat update versionen nitter bot translate matrix push code links tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -536,6 +540,12 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status install check update admin logs mirror remove" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = code ] && [ "${COMP_WORDS[2]:-}" = mirror ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "add sync status remove" -- "$cur"))
+    elif [ "$prev" = translate ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install update check test sprachen deepl logs remove" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = translate ] && [ "$prev" = sprachen ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "liste add entfernen" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = translate ] && [ "$prev" = deepl ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "entfernen" -- "$cur"))
     elif [ "$prev" = links ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status einrichten update entfernen" -- "$cur"))
     elif [ "$prev" = darkroom ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -725,6 +735,7 @@ for a in "$@"; do
            case "$CMD" in links|ghostlinks) continue ;; esac      # 🔗 status|einrichten|update|entfernen --domain= (Block „gn-links“)
            [ "$CMD" = gchat ] && continue      # 💬 status|einrichten|update|entfernen --host= (Block „gn-gchat“)
            [ "$CMD" = code ] && continue       # 🗃️ status|install|check|update|admin [neu]|logs|mirror …|remove --daten-loeschen --ja --domain= (Block „gn-code“)
+           [ "$CMD" = translate ] && continue  # 🌍 status|install|update|check|test|sprachen …|deepl [entfernen]|logs|remove --ja --dauerhaft (Block „gn-translate“)
            [ "$CMD" = push ] && continue       # 🔔 status|install|update|check|test|remove --ja --host= (Block „gn-push“)
            case "$CMD" in voice|ghostvoice) continue ;; esac   # 🎙 web status|install|update|remove --host= --mumble= --mumble-name= (Block „gn-voiceweb“)
            case "$CMD" in avatare|avatar|profilbilder|bann|banne|social-api|admin-geraete|admin-device) continue ;; esac   # 9.6: Unterbefehle status|sync …
@@ -867,6 +878,7 @@ gn_modul_ok 79-medien-box.sh && . "$GN_MOD_DIR/79-medien-box.sh"   # gn-medienbo
 gn_modul_ok 80-push.sh && . "$GN_MOD_DIR/80-push.sh"   # gn-push (🔔 GhostPush: ntfy unter push.<domain>)
 gn_modul_ok 81-links.sh && . "$GN_MOD_DIR/81-links.sh"   # gn-links (🔗 GhostLinks: eigene Kurz-Domain, nur l.php)
 gn_modul_ok 82-code.sh && . "$GN_MOD_DIR/82-code.sh"   # gn-code (🗃️ GhostCode: eigener Git-Dienst, Forgejo, unter code.<domain>)
+gn_modul_ok 84-translate.sh && . "$GN_MOD_DIR/84-translate.sh"   # gn-translate (🌍 GhostTranslate: LibreTranslate nur 127.0.0.1)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -987,6 +999,7 @@ case "$CMD" in
         if dr_installed; then dr_run pxf_install "${UPD_STAND:-pflege}" || warn "Darkroom: Update/Pflege fehlgeschlagen – Details: $0 darkroom status"; fi   # 🔞 nur Einstellungen/Dienste/Tor – Stand wechselt nur „ghostnode darkroom update“
         if push_installed; then ( push_install ) || warn "GhostPush: Update übersprungen/fehlgeschlagen – Details: $0 push status"; fi   # 🔔 nur wenn eingerichtet: feste, geprüfte Version
         if ghc_installed; then ( ghc_install ) || warn "GhostCode: Update übersprungen/fehlgeschlagen – Details: $0 code status"; fi   # 🗃️ nur wenn eingerichtet: feste, geprüfte Version; ein Fehler stoppt das Gesamtupdate nie
+        if gtr_installed; then ( gtr_install ) || warn "GhostTranslate: Update übersprungen/fehlgeschlagen – Details: $0 translate status"; fi   # 🌍 nur wenn eingerichtet: feste, geprüfte Version; ein Fehler stoppt das Gesamtupdate nie
         if nit_installed; then ( nit_install ) || warn "Eigene Nitter-Instanz: Update übersprungen/fehlgeschlagen – Details: $0 nitter status"; fi   # nur wenn eingerichtet: feste Abbilder (Tag + Digest)
         if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi
         ( zug_dbr_cleanup ) || true   # Datenbank-Root auf Zeit: abgelaufen → weg (zusätzlich zum Timer)
@@ -1120,6 +1133,7 @@ case "$CMD" in
     gchat) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite ist auf diesem Server abgewählt (--skip=web / Rolle)."; cmd_gchat ;;   # 💬 Browser-Chat (Block „gn-gchat“)
     push) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_push ;;   # 🔔 GhostPush (Block „gn-push“)
     code) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_code ;;   # 🗃️ GhostCode (Block „gn-code“)
+    translate) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_translate ;;   # 🌍 GhostTranslate (Block „gn-translate“)
     voice|ghostvoice) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want voice || die "Voice ist auf diesem Server abgewählt (--skip=voice / Rolle)."; cmd_voice ;;   # 🎙 Sprachraum im Browser (Block „gn-voiceweb“)   # MCP-Server für den Obsidian-Vault (Block „gn-mcp“)
     instagram|insta) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_instagram ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;

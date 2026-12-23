@@ -44,6 +44,7 @@ $GLOBALS['__tr_http'] = function (string $url, array $headers, string $body) use
     if ($NET['raw'] !== null) return [200, $NET['raw']];
     if ($NET['code'] !== 200) return [$NET['code'], json_encode(['message' => 'nein', 'error' => 'nein'])];
     $j = json_decode($body, true) ?: [];
+    if (str_ends_with($url, '/languages')) return [200, '[{"code":"en"},{"code":"de"},{"code":"fr"},{"code":"pt"},{"code":"<x>"},{"kein":1}]'];
     if (str_ends_with($url, '/v2/usage')) return [200, '{"character_count":123,"character_limit":500000}'];
     if (str_ends_with($url, '/v2/translate')) return [200, json_encode(['translations' => [['text' => 'DL(' . $j['text'][0] . ')', 'detected_source_language' => 'DE']]])];
     return [200, json_encode(['translatedText' => 'LT(' . $j['q'] . ')', 'detectedLanguage' => ['language' => 'de', 'confidence' => 90]])];
@@ -113,12 +114,30 @@ $r = $tr($M, ['text' => 'Guten Morgen', 'formality' => 'more', 'target' => 'ZH-H
 [$url, , $body] = end($NET['log']); $b = json_decode($body, true);
 t($r['text'] === 'LT(Guten Morgen)' && $r['provider'] === 'libre' && $r['detected'] === 'DE' && $url === 'http://127.0.0.1:5000/translate'
   && $b === ['q' => 'Guten Morgen', 'source' => 'auto', 'target' => 'zh-Hans', 'format' => 'text'], 'LibreTranslate: Anfrage und Antwort, keine Anrede');
-t(gt_libre_code('NB') === 'nb' && gt_libre_code('PT-BR') === 'pt-BR' && gt_libre_code('ZH-HANT') === 'zh-Hant' && gt_libre_code('EN-GB') === 'en' && gt_libre_code('DE') === 'de', 'Sprachkennungen LibreTranslate');
+t(gt_libre_code('NB') === 'nb' && gt_libre_code('PT-BR') === 'pt' && gt_libre_code('PT-PT') === 'pt' && gt_libre_code('PT') === 'pt' && gt_libre_code('ZH-HANT') === 'zh-Hant' && gt_libre_code('EN-GB') === 'en' && gt_libre_code('DE') === 'de', 'Sprachkennungen LibreTranslate');
 t(gt_used('u' . $M, gt_period('day')) === 12 && gt_used('all', gt_period('month')) === 0 && !isset($b['api_key']), 'eigener Server: nur Tagesgrenze (Zeichen, nicht Bytes), ohne Schlüssel kein api_key');
 $GLOBALS['__gt_env'] = $envBoth + ['GN_LIBRETRANSLATE_KEY' => 'lt-geheim-12345'];
 $tr($M2, ['text' => 'mit Kennung']); $b = json_decode(end($NET['log'])[2], true);
 t($b['api_key'] === 'lt-geheim-12345', 'LibreTranslate-Schlüssel geht als api_key mit');
 $GLOBALS['__gt_env'] = $envBoth; $db->exec("DELETE FROM gt_usage WHERE scope = 'u$M2'");
+
+// ---- Sprachliste des eigenen Servers (gefiltert, gemerkt, bei Fehler alles)
+$langCalls = function () use (&$NET) { return count(array_filter($NET['log'], fn($l) => str_ends_with($l[0], '/languages'))); };
+t(gt_libre_missing() !== null && $langCalls() === 1 && array_keys(gt_libre_missing()) === array_values(array_diff(array_keys(TR_LANGS), ['DE', 'EN-US', 'EN-GB', 'FR', 'PT-BR'])) && $langCalls() === 1,
+  'nur vorhandene Zielsprachen (pt zählt für PT-BR), Liste gemerkt');
+$GLOBALS['__gt_now'] = time() + 601; $NET['down'] = true;
+t(gt_libre_missing() === [] && $langCalls() === 2 && gt_libre_missing() === [] && $langCalls() === 2, 'Liste nicht abrufbar: alle Sprachen wie bisher, Fehlschlag kurz gemerkt');
+$GLOBALS['__gt_now'] += 61; $NET['down'] = false;
+t(isset(gt_libre_missing()['JA']) && $langCalls() === 3, 'danach wieder frisch');
+$GLOBALS['__gt_env'] = ['GN_DEEPL_KEY' => $DK];
+t(gt_libre_missing() === [] && $langCalls() === 3, 'ohne eigenen Server kein Abruf');
+$GLOBALS['__gt_env'] = $envBoth; unset($GLOBALS['__gt_now']);
+
+// ---- Zeitüberschreitung: eigene Meldung, gebucht wie jeder Fehler nach dem Senden
+$NET['timeout'] = true; $db->exec("DELETE FROM gt_usage WHERE scope LIKE 'r%'"); $before = gt_used('u' . $M2, gt_period('day'));
+t(str_contains(err(fn() => $tr($M2, ['text' => 'sehr lang'])), 'braucht zu lange') && gt_used('u' . $M2, gt_period('day')) === $before + 9, 'Zeitüberschreitung beim eigenen Server: verständliche Meldung');
+$NET['timeout'] = false; $db->exec("DELETE FROM gt_usage WHERE scope = 'u$M2'");
+t(GT_LIBRE_TIMEOUT === 100 && str_contains((string)file_get_contents($root . '/server/module/04-web.sh'), 'max_execution_time] = 120'), 'Zeitgrenze unter der PHP-Grenze');
 
 // ---- DeepL zentral
 $r = $tr($M, ['text' => 'Schön, dich zu sehen', 'provider' => 'deepl', 'source' => 'DE', 'formality' => 'less']);

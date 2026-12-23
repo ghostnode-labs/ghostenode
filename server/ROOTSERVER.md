@@ -71,8 +71,8 @@ Besitzerin, 2026-12-18 (#86): „nur Dienste, keine Server-Sachen“ – Dienste
 | `ghostnode update <dienst>` | genau **ein** Dienst, ohne Systempakete. Es läuft dieselbe Funktion wie bei `ghostnode <dienst> update` (also auf den im Script gepinnten Stand, mit Backup, Sicherungspunkt, Prüfungen und Rücknahme des Moduls) |
 | `ghostnode update server` | **nur Systempakete**: `apt update` + `apt upgrade` (unbeaufsichtigt, vorhandene Konfigurationen bleiben), Hinweis, wenn `/var/run/reboot-required` einen Neustart verlangt – keine Dienste, kein Git |
 
-**Dienste:** `webseite`, `bot`, `lavalink` (Musik; gehört zu `bot` – beide rufen dasselbe auf), `nexus-live`, `hyperate`, `mumble`, `pma`, `mastodon`, `pixelfed`, `darkroom`, `matrix`, `nextcloud`, `cryptpad`, `mailcow`, `pelican`, `wings`, `nitter`, `socialapi`, `mcp`, `instagram`, `fdroid`, `sylvan`, `dns`, `zweitdomain`, `webmail`, `postfach`, `freigabe`, `upload`, `videocheck`, `gamehub`, `push`.
-Groß/Klein ist egal, Ghost-Namen gehen auch: GhostSocials = `mastodon`, GhostPictures = `pixelfed`, GhostStrip = `darkroom`, GhostChat = `matrix`, GhostCloud = `nextcloud`, GhostPad = `cryptpad`, GhostMail = `mailcow`, GhostServers = `pelican`, GhostVoice = `mumble`, GhostX = `nitter`, GhostBot = `bot`, GhostDrop = `upload`, GhostGames = `gamehub`, GhostPush = `push`, GhostCode = `code`; dazu kurze Namen (`social`, `chat`, `cloud`, `docs`, `mail`, `panel`, `voice`, `live`, `hr` …). Tab-Vervollständigung kennt alle. Ein unbekannter Name bricht mit der Liste ab; ein **nicht eingerichteter** (oder abgeschalteter) Dienst gibt nur einen Hinweis aus und tut nichts (Rückgabe 0).
+**Dienste:** `webseite`, `bot`, `lavalink` (Musik; gehört zu `bot` – beide rufen dasselbe auf), `nexus-live`, `hyperate`, `mumble`, `pma`, `mastodon`, `pixelfed`, `darkroom`, `matrix`, `nextcloud`, `cryptpad`, `mailcow`, `pelican`, `wings`, `nitter`, `socialapi`, `mcp`, `instagram`, `fdroid`, `sylvan`, `dns`, `zweitdomain`, `webmail`, `postfach`, `freigabe`, `upload`, `videocheck`, `gamehub`, `push`, `code`, `translate`.
+Groß/Klein ist egal, Ghost-Namen gehen auch: GhostSocials = `mastodon`, GhostPictures = `pixelfed`, GhostStrip = `darkroom`, GhostChat = `matrix`, GhostCloud = `nextcloud`, GhostPad = `cryptpad`, GhostMail = `mailcow`, GhostServers = `pelican`, GhostVoice = `mumble`, GhostX = `nitter`, GhostBot = `bot`, GhostDrop = `upload`, GhostGames = `gamehub`, GhostPush = `push`, GhostCode = `code`, GhostTranslate = `translate`; dazu kurze Namen (`social`, `chat`, `cloud`, `docs`, `mail`, `panel`, `voice`, `live`, `hr` …). Tab-Vervollständigung kennt alle. Ein unbekannter Name bricht mit der Liste ab; ein **nicht eingerichteter** (oder abgeschalteter) Dienst gibt nur einen Hinweis aus und tut nichts (Rückgabe 0).
 
 **Grenzen:** Bei `update dienste` und `update <dienst>` überspringt das Script jeden `apt-get update/upgrade/autoremove` (mit Hinweis); `apt-get install` läuft nur für Pakete, die noch **fehlen** (ein Dienst braucht sie), nie für bereits installierte. Der Installer selbst (dieses Script mit den festen Versionen) wird auch bei einem einzelnen Dienst aktuell gehalten, sonst gäbe es alte Versionsstände. Nur das nackte `ghostnode update` ändert bei `pixelfed`, `matrix` und `darkroom` wie bisher nur Einstellungen und Dienste (Pflege); `update <dienst>` und `update dienste` wechseln auch dort den Stand. Auf einem reinen Wings-Knoten gelten `update`, `update wings`, `update dienste` und `update server`. Sicherheit: die Namen sind eine feste Erlaubt-Liste (keine freie Eingabe, nie an eine Shell).
 
@@ -582,6 +582,38 @@ Eigener Git-Dienst auf [Forgejo](https://forgejo.org) 15 LTS (unveränderte offi
 - **Bekannte Grenze:** Auf Debian 12 und Ubuntu 22.04 (git vor 2.40) kann die Code-Suche in der Weboberfläche wegen der Härtung des Dienstes (`MemoryDenyWriteExecute`) scheitern; Klonen, Spiegeln und Ansehen sind nicht betroffen.
 - **Wiederherstellen:** `ghostnode code install` (legt Benutzer und Ordner an), dann `systemctl stop ghostnode-code`; aus dem Backup: `code-daten.tar.gz` nach `/var/lib/ghostnode-code/work/` entpacken, `code.db` als `work/data/forgejo.db` ablegen (vorhandene `forgejo.db-wal`/`-shm` löschen), `code-app.ini` als `/etc/gn-code/app.ini`; `chown -R gn-code:gn-code /var/lib/ghostnode-code`, `chown root:gn-code /etc/gn-code/app.ini && chmod 640 /etc/gn-code/app.ini`; `ghostnode code update`. Danach **`ghostnode code mirror sync`** – erst das holt die Inhalte der Spiegel neu von GitHub (bis dahin erscheinen sie leer oder mit Fehlern). Ist eine Quelle bei GitHub weg, gibt es ihren Inhalt nicht aus diesem Backup.
 - **Unterbrochener Versionswechsel** (Stromausfall o. Ä.): `ghostnode code update` erkennt ihn (`/etc/gn-code/wechsel`) und schließt ihn ab oder geht auf den alten Stand zurück.
+
+## GhostTranslate (🌍 `ghostnode translate`, eigener Übersetzer)
+
+[LibreTranslate](https://github.com/LibreTranslate/LibreTranslate) 1.11.0 hinter der Webseite `uebersetzer.php`: eigenes venv (Pakete mit SHA-256, kein Docker), Sprachmodelle von [Argos Translate](https://github.com/argosopentech/argospm-index) und Satzgrenzen-Modelle MiniSBD, jede Datei mit SHA-256. Nur auf `127.0.0.1:18170` (intern `18171`), **keine Domain, kein nginx, keine Firewall-Regel**.
+
+```bash
+ghostnode translate install [--dauerhaft|--bei-bedarf]  # de, en, fr; lädt ca. 450 MB Modelle + 500 MB Pakete
+ghostnode translate status          # Dienst, Sprachen, DeepL-Schlüssel ja/nein
+ghostnode translate check           # Inhalt der Übersetzung, nur 127.0.0.1, ohne Schlüssel nichts, Probetext in keinem Protokoll (auch Teil von „ghostnode check“)
+ghostnode translate test            # Probesatz je Sprache hin und zurück, mit Zeit
+ghostnode translate sprachen        # Liste mit Download- und Plattenbedarf
+ghostnode translate sprachen add ja [--ja]        # zeigt vorher Platz und Speichergrenze
+ghostnode translate sprachen entfernen fr [--ja]  # Englisch bleibt immer (Brücke)
+ghostnode translate deepl           # DeepL-Schlüssel unsichtbar im Terminal eingeben (nie als Argument)
+ghostnode translate deepl entfernen
+ghostnode translate logs [--zeilen=N]
+ghostnode translate remove [--ja]   # Dienst, Pakete, Modelle, Schlüssel; der DeepL-Schlüssel bleibt
+```
+
+- **Voraussetzungen:** Webseite auf diesem Server, systemd, Python 3.11–3.13, x86_64/aarch64, freier Platz für Pakete + Modelle **plus 5 GB Reserve**.
+- **Start bei Bedarf** (Standard): systemd-Socket → `systemd-socket-proxyd` → Übersetzer; nach 15 Minuten Leerlauf endet er (0 MB). Fehlt `systemd-socket-proxyd` oder mit `--dauerhaft`, läuft er ständig.
+- **Gemessen** (Cloud-Sandbox, 4 Kerne, de+en, **nicht** auf dem Zielserver): Kaltstart bis zur ersten Antwort 1–2 s (Dateien im Zwischenspeicher; nach einem Neustart länger), kurze Sätze 0,2–0,5 s, Arbeitsspeicher ca. 0,5 GB nach einer Richtung, 0,9 GB mit beiden. **5000 Zeichen dauern 22–25 s bei 2 Kernen** (unter Last mehr) – die Webseite wartet beim eigenen Server höchstens 100 s und meldet dann, den Text zu kürzen.
+- **Speichergrenze** (`MemoryMax`): 768 MB + 2 × entpackte Modellgröße, mindestens 1,5 GB (de, en, fr: 1,8 GB). Belegt werden mit allen Modellen etwa 270 MB + 1,7 × Modellgröße (de, en, fr: ca. 1,1 GB).
+- **Texte:** argostranslate würde den übersetzten Text auf Stufe INFO protokollieren. Der Starter schaltet die Protokollierung ab und leitet alle Ausgaben nach null; ins Journal kommen nur „bereit“ bzw. die Art eines Fehlers. Kein Core-Dump. Übersetzte Absätze bleiben bis zum Ende des Prozesses im Arbeitsspeicher (Zwischenspeicher von argostranslate).
+- **Prüfung des Ergebnisses:** Einrichtung, `check` und `test` prüfen den Inhalt (en→de „Good morning“ muss „Morgen“ ergeben, sonst nicht leer und ohne Wortwiederholungen). Deshalb ohne `MemoryDenyWriteExecute` bei der Engine: oneDNN (AMD/ARM) erzeugt Code zur Laufzeit, ctranslate2 rechnet sonst ohne Fehlermeldung Unsinn.
+- **Rückweg:** venv je Version, Starter und Python-Version; scheitert ein Wechsel, kommen Programm, Modelle und Units des alten Stands zurück und werden erneut geprüft. Nach einem Wechsel der System-Python-Version (major.minor) läuft das alte venv nicht mehr – die Meldung sagt das dann ehrlich.
+- **Sprachen auf der Webseite:** Zielsprachen, die der Server nicht kann, sind bei „GhostNode-Server“ gesperrt (`/languages`, 10 Minuten gemerkt). Portugiesisch (BR) nutzt das Modell `pt`.
+- **Netz:** im Betrieb keins (`IPAddressDeny=any`, nur localhost). Die Telemetrie von `onnxruntime` (an Microsoft) ist abgeschaltet.
+- **Zugang:** andere lokale Benutzer erreichen den Port, brauchen aber den API-Schlüssel (Feld `api_key` im JSON). `/etc/ghostnode/translate.env` (0640 `root:ghostnode`: `GN_LIBRETRANSLATE_URL`, `GN_LIBRETRANSLATE_KEY`, `GN_DEEPL_KEY`), `/etc/gn-translate/apikey` (0600). `/languages` und `/health` antworten ohne Schlüssel.
+- **Update:** `ghostnode update` bzw. `ghostnode update translate` (nur wenn eingerichtet); übersetzt der neue Stand nicht, gilt wieder der alte. Eine neue LibreTranslate-Version kommt mit einem GhostNode-Update (neue Sperrliste); `ghostnode versionen` meldet sie nur.
+- **Backup:** keines – Modelle und Pakete lassen sich neu laden, `translate.env` liegt in den Einstellungen.
+- **Qualität:** de↔en gut brauchbar; Japanisch nur als Notbehelf. Alles ohne Englisch läuft über Englisch.
 
 ## Feinabstimmung (PHP-FPM und MariaDB)
 

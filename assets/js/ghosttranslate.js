@@ -23,6 +23,10 @@
         Array.prototype.forEach.call(document.querySelectorAll('.gt-counted'), function (el) { el.hidden = p === 'own'; });   // eigener Schlüssel: ohne Grenze
         Array.prototype.forEach.call(document.querySelectorAll('.gt-month'), function (el) { el.hidden = p !== 'deepl'; });
         var libre = provider && provider.value === 'libre';
+        // Zielsprachen, die der eigene Server nicht kann, nur bei ihm sperren
+        Array.prototype.forEach.call(target.options, function (o) { o.disabled = o.hidden = !!(libre && o.dataset.nolibre); });
+        var cur = target.options[target.selectedIndex];
+        if (cur && cur.disabled) Array.prototype.some.call(target.options, function (o) { if (!o.disabled) target.value = o.value; return !o.disabled; });
         formality.disabled = libre || formal.indexOf(target.value) < 0;
         var free = $('gt-free'), opt = provider && provider.options[provider.selectedIndex];
         if (free) free.hidden = !(opt && opt.dataset.free === '1');
