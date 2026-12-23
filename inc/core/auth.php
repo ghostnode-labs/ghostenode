@@ -631,14 +631,17 @@ function auth_logout(): void {
     current_user(true);
 }
 
-/** Alle Sitzungen eines Benutzers beenden (z. B. nach Passwortwechsel) */
-function user_bump_sessions(int $uid): void {
+/**
+ * Alle Sitzungen eines Benutzers beenden (z. B. nach Passwortwechsel). $keepPush = true nur bei reinen Rollen-/Rechteänderungen: sonst
+ * gehen mit den Sitzungen auch die Push-Geräte (Bann, Deaktivierung, „alle Geräte abmelden“, Passwort, Konto-Schutz).
+ */
+function user_bump_sessions(int $uid, bool $keepPush = false): void {
     site_db()->prepare('UPDATE users SET session_version = session_version + 1 WHERE id = ?')->execute([$uid]);
     site_db()->prepare('DELETE FROM user_sessions WHERE user_id = ?')->execute([$uid]);
     try { require_once APP_ROOT . '/inc/modules/darkroom.php'; dr_revoke_user($uid); } catch (Throwable $e) { /* 🔞 Tor prüft die Sitzung ohnehin alle 2 min */ }
     try { require_once APP_ROOT . '/inc/modules/chatadmin.php'; mxa_revoke_user($uid); } catch (Throwable $e) { /* 🛠 Tor prüft die Sitzung ohnehin jede Minute */ }
     try { require_once APP_ROOT . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'sessions'); } catch (Throwable $e) { /* GhostSocials-Meldung ist optional – der Abgleich holt es nach */ }
-    try { require_once APP_ROOT . '/inc/modules/ghostpush.php'; gpush_revoke_user($uid); } catch (Throwable $e) { /* GhostPush: der Server-Abgleich holt es nach */ }
+    if (!$keepPush) try { require_once APP_ROOT . '/inc/modules/ghostpush.php'; gpush_revoke_user($uid); } catch (Throwable $e) { /* GhostPush: der Server-Abgleich holt es nach */ }
 }
 
 // ---------- Schutz für Seiten & Formulare ----------

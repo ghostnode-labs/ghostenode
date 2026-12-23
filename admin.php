@@ -711,11 +711,12 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
 
             case 'account_logout_everywhere':
+                $hadPush = false; try { require_once __DIR__ . '/inc/core/webpush.php'; $hadPush = (bool)webpush_list((int)$me['id']); } catch (Throwable $e) { /* Push optional */ }
                 user_bump_sessions((int)$me['id']);
                 auth_start_session(user_load((int)$me['id']), !empty($_SESSION['auth']['remember']));
                 audit('Andere Geräte abgemeldet', '', 'security');
                 $msg = 'Alle anderen Sitzungen wurden beendet.';
-                try { require_once __DIR__ . '/inc/core/webpush.php'; if (webpush_delete_all((int)$me['id'])) $msg .= ' Push-Meldungen bei Bedarf neu einschalten.'; } catch (Throwable $e) { /* Push optional */ }
+                try { if (webpush_delete_all((int)$me['id']) || $hadPush) $msg .= ' Push-Meldungen bei Bedarf neu einschalten.'; } catch (Throwable $e) { /* Push optional */ }
                 break;
 
             // ----- Benutzer -----
@@ -772,7 +773,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         require_once __DIR__ . '/inc/modules/inbox.php';
                         try { if (inbox_alias_on_rename($uid, (string)$was['username'], $username)) audit('Postfach: alte Adresse bleibt Alias', $was['username'] . ' → ' . $username . ' (' . MAIL_ALIAS_DAYS . ' Tage)', 'info'); } catch (Throwable $e) { error_log('inbox alias: ' . $e->getMessage()); }
                     }
-                    if ($pw !== '' || !$active || (int)$was['role_id'] !== $role) user_bump_sessions($uid);   // neu anmelden lassen
+                    if ($pw !== '' || !$active || (int)$was['role_id'] !== $role) user_bump_sessions($uid, $pw === '' && (bool)$active);   // neu anmelden lassen; nur Rollenwechsel behält die Push-Geräte
                     if (!$active) { try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ } try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_revoke_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ } }   // über GhostID verbundene Nexus-Geräte widerrufen
                     if (!$active || !$was['active']) { require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid); }   // 9.2: deaktiviert → Fediverse-Profil sofort weg
                     if ($uid === (int)$me['id']) auth_start_session(user_load($uid), !empty($_SESSION['auth']['remember']));
@@ -1208,7 +1209,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
             case 'logout_all':
                 $db->prepare('UPDATE users SET session_version = session_version + 1 WHERE id <> ?')->execute([$me['id']]);
-                try { require_once __DIR__ . '/inc/modules/ghostpush.php'; foreach ($db->query('SELECT DISTINCT user_id FROM gp_devices')->fetchAll(PDO::FETCH_COLUMN) as $gu) if ((int)$gu !== (int)$me['id']) gpush_revoke_user((int)$gu); } catch (Throwable $e) { /* GhostPush optional */ }
+                try { require_once __DIR__ . '/inc/modules/ghostpush.php'; webpush_db(); foreach ($db->query('SELECT user_id FROM gp_devices UNION SELECT user_id FROM push_subs')->fetchAll(PDO::FETCH_COLUMN) as $gu) if ((int)$gu !== (int)$me['id']) gpush_revoke_user((int)$gu); } catch (Throwable $e) { /* GhostPush optional */ }
                 audit('Alle anderen Benutzer abgemeldet', '', 'security');
                 $msg = 'Alle anderen Benutzer wurden abgemeldet.';
                 break;

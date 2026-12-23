@@ -10,6 +10,8 @@
 require_once __DIR__ . '/site.php';
 require_once __DIR__ . '/security.php';
 
+const WEBPUSH_MAX_PER_USER = 5;
+
 function wp_b64u(string $s): string { return rtrim(strtr(base64_encode($s), '+/', '-_'), '='); }
 function wp_unb64u(string $s): string { return (string)base64_decode(strtr($s, '-_', '+/') . str_repeat('=', (4 - strlen($s) % 4) % 4)); }
 
@@ -59,7 +61,7 @@ function webpush_jwt(string $endpoint, array $v): string {
     $u = parse_url($endpoint);
     $aud = $u['scheme'] . '://' . $u['host'] . (isset($u['port']) ? ':' . $u['port'] : '');
     $sub = setting('webpush_subject', '');
-    if ($sub === '') $sub = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
+    if ($sub === '') $sub = !empty($_SERVER['HTTP_HOST']) ? 'https://' . $_SERVER['HTTP_HOST'] : (str_starts_with(setting('site_url', ''), 'https://') ? setting('site_url', '') : 'https://localhost');   // Server-Lauf ohne Anfrage
     $h = wp_b64u(json_encode(['typ' => 'JWT', 'alg' => 'ES256']));
     $c = wp_b64u(json_encode(['aud' => $aud, 'exp' => time() + 12 * 3600, 'sub' => $sub]));
     openssl_sign($h . '.' . $c, $sig, $v['key'], OPENSSL_ALGO_SHA256);
@@ -105,6 +107,14 @@ function webpush_save(int $uid, array $sub, string $ua = ''): void {
     require_once __DIR__ . '/netguard.php';
     if (!getenv('NEXUS_PUSH_TEST') && !net_url_ok($ep, ['schemes' => ['https'], 'ports' => [443]])) throw new RuntimeException('Ungültige Push-Adresse (nur öffentliche https-Ziele).');   // 9.4
     if (strlen(wp_unb64u((string)($k['p256dh'] ?? ''))) !== 65 || strlen(wp_unb64u((string)($k['auth'] ?? ''))) < 16) throw new RuntimeException('Ungültige Push-Schlüssel.');
+    // höchstens 5 Geräte je Konto (Browser und ntfy-App zusammen); ein schon gemerktes Gerät darf sich immer erneuern
+    $st = webpush_db()->prepare('SELECT COUNT(*) FROM push_subs WHERE user_id = ? AND endpoint = ?');
+    $st->execute([$uid, $ep]);
+    if (!(int)$st->fetchColumn()) {
+        $st = webpush_db()->prepare("SELECT (SELECT COUNT(*) FROM push_subs WHERE user_id = ?) + (SELECT COUNT(*) FROM gp_devices WHERE user_id = ? AND state = 'ok')");
+        $st->execute([$uid, $uid]);
+        if ((int)$st->fetchColumn() >= WEBPUSH_MAX_PER_USER) throw new RuntimeException('Höchstens ' . WEBPUSH_MAX_PER_USER . ' Geräte je Konto – erst eines entfernen.');
+    }
     webpush_db()->prepare('INSERT INTO push_subs (user_id, endpoint, p256dh, auth, ua, created) VALUES (?, ?, ?, ?, ?, ?)
                             ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, ua = excluded.ua, fails = 0')
         ->execute([$uid, $ep, (string)$k['p256dh'], (string)$k['auth'], mb_substr($ua, 0, 120), time()]);
@@ -113,6 +123,12 @@ function webpush_list(int $uid): array {
     $st = webpush_db()->prepare('SELECT id, ua, created, last_ok, fails FROM push_subs WHERE user_id = ? ORDER BY created DESC');
     $st->execute([$uid]);
     return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+/** Push-Adresse eines eigenen Abos (nur zur Anzeige des Anbieters, nie ausgeben) */
+function webpush_endpoint(int $uid, int $id): string {
+    $st = webpush_db()->prepare('SELECT endpoint FROM push_subs WHERE user_id = ? AND id = ?');
+    $st->execute([$uid, $id]);
+    return (string)$st->fetchColumn();
 }
 function webpush_delete(int $uid, string $endpoint = '', int $id = 0): void {
     webpush_db()->prepare('DELETE FROM push_subs WHERE user_id = ? AND (endpoint = ? OR id = ?)')->execute([$uid, $endpoint, $id]);
