@@ -10,7 +10,7 @@ require_once __DIR__ . '/brand.php';
 
 const SITENAV_SKIP = ['index.php', 'p.php', 'cron.php', 'session.php', 'toyrelay.php', 'client.php', 'backup.php',
     'nexusacct.php', 'nexuschat.php', 'gchatapi.php', 'gchat.php', 'gchat-einlass.php', 'gchat-gate.php', 'nexuscomm.php', 'nexuswarn.php', 'nexuspulse.php', 'nexuslic.php', 'auth-discord.php', 'auth-telegram.php', 'vip.php', 'kofi.php', 'botapi.php', 'media.php', 'adminapi.php',
-    'avatar.php', 'avatar-mail.php', 'mailauth.php', 'mailconfig.php', 'matrixwk.php', 'ghostext.php'];
+    'l.php', 'avatar.php', 'avatar-mail.php', 'mailauth.php', 'mailconfig.php', 'matrixwk.php', 'ghostext.php'];
 // Leiste (owner, 2026-12-01): nur das Wichtigste – alles andere steht gruppiert unter „Mehr ▾“.
 // [Ziel, Symbol, Name, nötiges Recht]; Ziel „@social“/„@panel“ = eigener Dienst (Adresse aus der OIDC-App, siehe sitenav_service_urls()).
 // 💬 GhostChat (Matrix): gut sichtbar direkt nach dem Dashboard – nur mit Recht chat.access und eingerichtetem Dienst (ghostnode matrix install).
@@ -38,7 +38,7 @@ const SITENAV_GROUPS = [
     'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', 'nexus.php', 'downloads.php', 'd2nexus.php', 'gamehub.php', 'ghostmovie.php', '@panel', 'fdroid.php', 'api.php']],
     'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php']],
     'help'      => ['💡', 'Hilfe & Infos', 'Anleitungen, Rückmeldungen, Regeln', ['doku.php', 'hilfe.php', 'feedback.php', 'antrag.php', 'moderation.php', 'design.php', 'infrastruktur.php', 'transparenz.php', 'lizenzen.php', 'datenschutz.php', 'impressum.php']],
-    'tools'     => ['🧰', 'Werkzeuge', 'Links und Helfer', ['upload.php', '1linkseite.php', 'linkcheck.php', 'backup.php']],
+    'tools'     => ['🧰', 'Werkzeuge', 'Links und Helfer', ['upload.php', 'links.php', '1linkseite.php', 'linkcheck.php', 'backup.php']],
 ];
 /** Nur für die Besitzerin (erstes Administrator-Konto, page_is_site_owner()): eigene Gruppe für PAGE_OWNER_ONLY */
 const SITENAV_GROUP_PRIVATE = ['🔒', 'Privat', 'Nur für dich sichtbar'];
@@ -56,7 +56,7 @@ const SITENAV_SHORT = [
     'fdroid.php' => 'Android-Apps per F-Droid', 'api.php' => 'Web-API und Schlüssel', 'changelog.php' => 'Alle Versionen von VRC Nexus', 'Roadmap.php' => 'Was als Nächstes kommt',
     'archiv.php' => 'Alle Versionen und Ankündigungen', 'feed.php' => 'Neuigkeiten aus dem Netz', 'calendar.php' => 'Termine und Kalender-Abos', 'countdown.php' => 'Countdowns bis zum Ereignis',
     'doku.php' => 'Anleitung zu den Apps', 'hilfe.php' => 'Anleitungen und Hilfe-Artikel mit Suche', 'feedback.php' => 'Ideen und Fehler melden', 'antrag.php' => 'Tickets und Anträge an das Team', 'moderation.php' => 'Entscheidungen zu deinen Inhalten',
-    'design.php' => 'Farben, Schrift, Bausteine', 'datenschutz.php' => 'Datenschutzerklärung', 'impressum.php' => 'Anbieter, Kontakt, Geltungsbereich', 'infrastruktur.php' => 'Wo wir laufen: Server und Speicher', 'upload.php' => 'Bilder hochladen und teilen', '1linkseite.php' => 'Tools, News und Ressourcen', 'linkcheck.php' => 'Links der Hubs prüfen',
+    'design.php' => 'Farben, Schrift, Bausteine', 'datenschutz.php' => 'Datenschutzerklärung', 'impressum.php' => 'Anbieter, Kontakt, Geltungsbereich', 'infrastruktur.php' => 'Wo wir laufen: Server und Speicher', 'upload.php' => 'Bilder hochladen und teilen', 'links.php' => 'Kurzlinks und QR-Codes', '1linkseite.php' => 'Tools, News und Ressourcen', 'linkcheck.php' => 'Links der Hubs prüfen',
     'transparenz.php' => 'Dienste, Open Source und US-Anbieter', 'lizenzen.php' => 'Übernommenes mit Herkunft und Lizenz', 'community.php' => 'Profil, Freunde, Gruppen, Clubs, Events',
     'backup.php' => 'Daten als ZIP sichern', 'budget.php' => 'Monatsbudget und Sparziele', 'conplan.php' => 'Con-Budget und Planung',
 ];

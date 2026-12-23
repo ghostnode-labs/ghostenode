@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# shellcheck disable=SC2034,SC1111   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht
+# Tests für 🔗 GhostLinks auf dem Root-Server (Block „gn-links“, Modul 81) – nur Attrappen in einem Wegwerf-Ordner.
+#  1. einrichten ohne/mit DNS, update wiederholbar, entfernen, Fehler zurückgenommen  2. Einbindung (Befehl, Hilfe, Optionen, Sperre)
+#  3. falls nginx + node da sind: der erzeugte Block läuft echt (nur 127.0.0.1) – nur die Kurzlinks, sonst 404, Unterdomains nicht
+# Aufruf: bash tools/tests/links_root_test.sh < /dev/null   (läuft auch am Ende von tools/tests/server_root_test.sh mit)
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
+MOD="$REPO/server/module/81-links.sh"
+T=$(mktemp -d); NG_PID=''; FC_PID=''
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)
+cleanup() { [ -n "$NG_PID" ] && kill "$NG_PID" 2>/dev/null; [ -n "$FC_PID" ] && kill "$FC_PID" 2>/dev/null; rm -rf "${T:?}"; }
+trap cleanup EXIT
+PASS=0; FAILN=0
+t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
+is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
+has() { grep -qE -- "$2" "$1"; }
+
+bash -n "$MOD"; t $(( $? == 0 )) "bash -n Modul 81"
+if command -v shellcheck >/dev/null 2>&1; then shellcheck -S warning "$MOD" > "$T/sc" 2>&1; t $(( $? == 0 )) "shellcheck Modul 81 $(head -c 300 "$T/sc")"; fi
+
+CONF_DIR=$T/etc; mkdir -p "$CONF_DIR" "$T/web/inc/modules" "$T/web/assets/css"
+LNK_NGINX_DIR=$T/nginx; LNK_LE_LIVE=$T/le; LNK_POOL=$T/pool.conf; LNK_SOCK=$T/fpm.sock; LNK_ACME=$T/acme
+WEB_DIR=$T/web
+echo '<?php' > "$WEB_DIR/l.php"; echo '<?php' > "$WEB_DIR/inc/modules/ghostlinks.php"; echo 'body{}' > "$WEB_DIR/assets/css/ghostlinks-short.css"; echo '<?php geheim' > "$WEB_DIR/admin.php"
+eval "$(root_func save_kv)"
+eval "$(root_block voice)"    # kv_upsert
+eval "$(root_block links)"
+declare -F lnk_install lnk_update lnk_auto lnk_status lnk_remove lnk_check cmd_links lnk_nginx_conf >/dev/null; t $(( $? == 0 )) "gn-links-Block gefunden"
+LNK_ENV=$CONF_DIR/links.env
+OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"
+step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
+die() { echo "DIE $*" >> "$OUT"; exit 1; }
+chown() { :; }; svc() { echo "svc $*" >> "$LOG"; }
+NGINX_OK=1; nginx() { echo "nginx $*" >> "$LOG"; [ "$NGINX_OK" = 1 ]; }
+certbot() { echo "certbot $*" >> "$LOG"; [ "$1" != delete ] || return 0; [ "${CERT_OK:-0}" = 1 ] || return 1; local h=''; while [ $# -gt 0 ]; do [ "$1" = --cert-name ] && h=$2; shift; done; mkdir -p "$LNK_LE_LIVE/$h"; echo x > "$LNK_LE_LIVE/$h/fullchain.pem"; echo x > "$LNK_LE_LIVE/$h/privkey.pem"; }
+openssl() { echo "DNS:kurz.test, DNS:www.kurz.test"; }
+DNS=0; dns_ok() { [ "$DNS" = 1 ]; }; public_ip() { echo 203.0.113.7; }
+php_ver() { echo 8.3; }; nginx_h2_listen() { :; }; nginx_h2_on() { :; }; nginx_ver() { echo 1.24.0; }
+DOMAIN=example.org; ARGS=(); NO_TLS=0; LE_EMAIL=admin@example.org; FRONT=nginx
+printf '[ghostnode]\nuser = ghostnode\nenv[GN_X] = "1"\n' > "$LNK_POOL"
+printf "GN_DB='x'\n" > "$CONF_DIR/web.env"
+NG=$LNK_NGINX_DIR/sites-available/ghostnode-links.conf
+
+( lnk_auto ); [ ! -e "$LNK_ENV" ] && ! has "$LOG" certbot; t $(( $? == 0 )) "update ohne Einrichtung: nichts"
+( cmd_links ) >/dev/null 2>&1; is "$?" "0" "status ohne Einrichtung läuft"; has "$OUT" 'WARN nicht eingerichtet'; t $(( $? == 0 )) "status sagt: nicht eingerichtet"
+( ARGS=(einrichten); cmd_links ) >/dev/null 2>&1; is "$?" "1" "einrichten ohne --domain bricht ab"
+for d in example.org www.example.org 'a b.de' 'x' '-a.de' 'kurz.test;rm'; do ( ARGS=(einrichten "--domain=$d"); cmd_links ) >/dev/null 2>&1; t $(( $? != 0 )) "Domain abgelehnt: $d"; done
+[ ! -e "$LNK_ENV" ] && [ ! -e "$NG" ]; t $(( $? == 0 )) "nichts geschrieben"
+
+# ---- ohne DNS
+: > "$OUT"; ( ARGS=(einrichten --domain=Kurz.Test); cmd_links ) >/dev/null 2>&1; is "$?" "0" "einrichten ohne DNS läuft durch"
+has "$OUT" 'WARN GhostLinks: kurz\.test zeigt \(noch\) nicht auf diesen Server'; t $(( $? == 0 )) "klare Meldung"
+has "$NG" 'return 503;' && ! has "$NG" 'listen 443' && ! has "$NG" 'fastcgi_pass'; t $(( $? == 0 )) "ohne Zertifikat: nur ACME + 503"
+! has "$CONF_DIR/web.env" 'GN_LINKS_HOST'; t $(( $? == 0 )) "Webseite zeigt noch nicht auf die Kurz-Domain"
+is "$(stat -c %a "$LNK_ENV")" "640" "links.env 0640"
+
+# ---- mit DNS + Zertifikat
+DNS=1; CERT_OK=1; : > "$LOG"
+( ARGS=(); lnk_auto ) >/dev/null 2>&1
+has "$LOG" '^certbot certonly --webroot .*--cert-name kurz\.test -d kurz\.test -d www\.kurz\.test'; t $(( $? == 0 )) "Zertifikat für Domain und www"
+has "$LNK_POOL" '^env\[GN_LINKS_HOST\] = "kurz\.test"$' && has "$LNK_POOL" '^env\[GN_LINKS_SITE\] = "https://example\.org"$' && has "$LNK_POOL" '^env\[GN_X\]' && has "$CONF_DIR/web.env" "GN_LINKS_HOST='kurz\.test'"; t $(( $? == 0 )) "Webseite kennt Kurz-Domain (Pool + web.env)"
+has "$NG" 'add_header Strict-Transport-Security "max-age=31536000" always;' && ! has "$NG" 'includeSubDomains'; t $(( $? == 0 )) "HSTS ohne includeSubDomains"
+has "$NG" 'server_name \*\.kurz\.test;' && has "$NG" 'return 444;' && has "$NG" 'ssl_reject_handshake on;'; t $(( $? == 0 )) "Unterdomains: 444 bzw. kein TLS"
+! has "$NG" 'proxy_pass|try_files|^ *root [^$]*web' && has "$NG" 'location / \{ return 404; \}'; t $(( $? == 0 )) "kein Proxy, keine Ordnerfreigabe, sonst 404"
+is "$(grep -c 'fastcgi_param SCRIPT_FILENAME' "$NG")" "3" "drei Wege, alle nach l.php"
+is "$(grep 'SCRIPT_FILENAME' "$NG" | sort -u | grep -c "/l\.php;")" "1" "immer l.php"
+! grep -q 'access_log /' "$NG" && [ "$(grep -c 'access_log off;' "$NG")" -ge 3 ]; t $(( $? == 0 )) "kein Zugriffsprotokoll"
+cp "$NG" "$T/ng.good"; cp "$NG" "$T/ng.live"; ( lnk_update ) >/dev/null 2>&1; cmp -s "$NG" "$T/ng.good" && is "$(grep -c GN_LINKS_HOST "$LNK_POOL")" "1" "update wiederholbar"
+NGINX_OK=0; : > "$OUT"; ( lnk_update ) >/dev/null 2>&1; NGINX_OK=1; cmp -s "$NG" "$T/ng.good" && has "$OUT" 'zurückgenommen'; t $(( $? == 0 )) "nginx-Fehler: alter Block bleibt"
+# andere Domain ohne „entfernen“
+: > "$OUT"; ( ARGS=(einrichten --domain=andere.test); cmd_links ) >/dev/null 2>&1; [ $? != 0 ] && cmp -s "$NG" "$T/ng.good" && has "$LNK_ENV" "LINKS_HOST='kurz\.test'" && has "$OUT" 'läuft schon auf kurz\.test'; t $(( $? == 0 )) "Domain-Wechsel nur bewusst (erst entfernen)"
+# Kollision
+mkdir -p "$LNK_NGINX_DIR/sites-enabled"; printf 'server { listen 80; server_name kurz.test; }\n' > "$LNK_NGINX_DIR/sites-enabled/fremd.conf"; : > "$OUT"
+( lnk_update ) >/dev/null 2>&1; has "$OUT" 'wird schon von .*fremd\.conf bedient'; t $(( $? == 0 )) "belegter Name: nichts geändert"; rm "$LNK_NGINX_DIR/sites-enabled/fremd.conf"
+( ARGS=(entfernen --domain=andere.test); cmd_links ) >/dev/null 2>&1; t $(( $? != 0 )) "entfernen mit fremder Domain abgelehnt"
+( ARGS=(entfernen); cmd_links ) >/dev/null 2>&1
+[ ! -e "$NG" ] && ! has "$LNK_POOL" 'GN_LINKS' && ! has "$CONF_DIR/web.env" 'GN_LINKS' && has "$CONF_DIR/web.env" "GN_DB='x'"; t $(( $? == 0 )) "entfernen: Block und Werte weg, Rest bleibt"
+: > "$LOG"; ( ARGS=(); lnk_auto ) >/dev/null 2>&1; [ ! -e "$NG" ]; t $(( $? == 0 )) "update richtet Entferntes nicht wieder ein"
+
+# ---- 2. Einbindung
+has "$RSRC" '^gn_modul_ok 81-links\.sh && \. "\$GN_MOD_DIR/81-links\.sh"' && has "$RSRC" 'links\|ghostlinks\) \[ -f "\$CONF" \].*cmd_links ;;'; t $(( $? == 0 )) "Modul geladen, Befehl verdrahtet"
+is "$(grep -c 'lnk_auto || true' "$REPO/server/ghostnode-root.sh")" "2" "Teil von install und update"
+has "$RSRC" 'lnk_check   # ' && has "$RSRC" 'case "\$CMD" in links\|ghostlinks\) continue' && has "$RSRC" '^  links \[status\|einrichten\|update\|entfernen\]'; t $(( $? == 0 )) "check, Optionen, Hilfe"
+eval "$(root_func gn_lock_readonly)"
+( CMD=links; ARGS=(status); gn_lock_readonly ) && ! ( CMD=links; ARGS=(einrichten); gn_lock_readonly ); t $(( $? == 0 )) "status liest nur, einrichten nimmt die Sperre"
+grep -q "links.php'" "$REPO/server/module/04-web.sh"; t $(( $? == 0 )) "Apache: Kamera auf links.php erlaubt"
+
+# ---- 3. echtes nginx (nur 127.0.0.1), PHP durch einen FastCGI-Schein ersetzt
+NGBIN=$(type -P nginx || true)
+if [ -n "$NGBIN" ] && command -v node >/dev/null 2>&1; then
+    unset -f nginx openssl
+    cat > "$T/fcgi.js" <<'EOS'
+const net = require('net');
+const len = (b, o) => b[o] >> 7 ? [b.readUInt32BE(o) & 0x7fffffff, o + 4] : [b[o], o + 1];
+const rec = (type, data) => { const h = Buffer.alloc(8); h[0] = 1; h[1] = type; h.writeUInt16BE(1, 2); h.writeUInt16BE(data.length, 4); return Buffer.concat([h, data]); };
+net.createServer(c => {
+    let buf = Buffer.alloc(0), params = Buffer.alloc(0), done = false;
+    c.on('data', d => {
+        buf = Buffer.concat([buf, d]);
+        while (buf.length >= 8 && buf.length >= 8 + buf.readUInt16BE(4) + buf[6]) {
+            const type = buf[1], n = buf.readUInt16BE(4), body = buf.subarray(8, 8 + n);
+            buf = buf.subarray(8 + n + buf[6]);
+            if (type === 4) params = Buffer.concat([params, body]);
+            if (type === 5 && n === 0 && !done) {
+                done = true; const p = {};
+                for (let o = 0; o < params.length;) { let k, v; [k, o] = len(params, o); [v, o] = len(params, o); p[params.toString('utf8', o, o + k)] = params.toString('utf8', o + k, o + k + v); o += k + v; }
+                const out = 'Content-Type: text/plain\r\nSet-Cookie: x=1\r\n\r\n' + [p.SCRIPT_FILENAME, p.GN_LINKS_SHORT, p.GN_LINKS_VIEW, p.GN_LINKS_CODE, p.GN_LINKS_PLUS, p.QUERY_STRING, 'cookie=' + (p.HTTP_COOKIE || '')].join('|');
+                c.end(Buffer.concat([rec(6, Buffer.from(out)), rec(3, Buffer.alloc(8))]));
+            }
+        }
+    });
+}).listen(process.argv[2]);
+EOS
+    node "$T/fcgi.js" "$T/fpm.sock" & FC_PID=$!
+    port() { node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'; }
+    P=$(port); HP=$(port)
+    mkdir -p "$LNK_LE_LIVE/kurz.test" "$T/ngx/tmp" "$T/ngx/logs"
+    command openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=kurz.test -addext 'subjectAltName=DNS:kurz.test,DNS:www.kurz.test' \
+        -keyout "$LNK_LE_LIVE/kurz.test/privkey.pem" -out "$LNK_LE_LIVE/kurz.test/fullchain.pem" >/dev/null 2>&1
+    cp /etc/nginx/fastcgi_params "$T/ngx/"
+    sed -e "s/listen 80;/listen 127.0.0.1:$HP;/" -e "s/listen 443 ssl;/listen 127.0.0.1:$P ssl;/" -e '/listen \[::\]/d' -e "s#/var/log/nginx/#$T/ngx/logs/#" "$T/ng.live" > "$T/ngx/site.conf"
+    { echo "daemon off; pid $T/ngx/pid; error_log $T/ngx/logs/main.log crit;"; [ "$(id -u)" = 0 ] && echo "user root;"
+      echo "events {}"; echo "http { include /etc/nginx/mime.types; client_body_temp_path $T/ngx/tmp; fastcgi_temp_path $T/ngx/tmp; proxy_temp_path $T/ngx/tmp; uwsgi_temp_path $T/ngx/tmp; scgi_temp_path $T/ngx/tmp;"
+      echo "server { listen 127.0.0.1:$P ssl default_server; ssl_reject_handshake on; }"; echo "include $T/ngx/site.conf; }"; } > "$T/ngx/nginx.conf"
+    "$NGBIN" -p "$T/ngx/" -c "$T/ngx/nginx.conf" > "$T/ngx/start.log" 2>&1 & NG_PID=$!
+    for _ in $(seq 1 50); do (exec 3<>"/dev/tcp/127.0.0.1/$P") 2>/dev/null && break; command sleep 0.1; done
+    g() { command curl --noproxy '*' -s --path-as-is --cacert "$LNK_LE_LIVE/kurz.test/fullchain.pem" --resolve "kurz.test:$P:127.0.0.1" --resolve "www.kurz.test:$P:127.0.0.1" -D "$T/h" -o "$T/b" -w '%{http_code}' "$@"; }
+    u="https://kurz.test:$P"
+    is "$(g "$u/")" "200" "nginx: Startseite $(head -c 300 "$T/ngx/start.log")"
+    is "$(cat "$T/b")" "$WEB_DIR/l.php|1|||||cookie=" "nginx: Startseite → l.php"
+    ! grep -qi '^Set-Cookie' "$T/h" && has "$T/h" '^Strict-Transport-Security: max-age=31536000.?$'; t $(( $? == 0 )) "nginx: nie ein Cookie, HSTS"
+    g -H 'Cookie: a=b' "$u/AbC-12_x?q=plakat1" >/dev/null; is "$(cat "$T/b")" "$WEB_DIR/l.php|1||AbC-12_x||q=plakat1|cookie=" "nginx: Kürzel + Kennung, Cookie wird nicht weitergereicht"
+    g "$u/abc+" >/dev/null; is "$(cat "$T/b")" "$WEB_DIR/l.php|1||abc|+||cookie=" "nginx: Vorschau"
+    g "$u/_melden" >/dev/null; is "$(cat "$T/b")" "$WEB_DIR/l.php|1|melden||||cookie=" "nginx: Melden"
+    is "$(g "$u/gl.css")" "200" "nginx: Stil"; is "$(cat "$T/b")" "body{}" "nginx: Stildatei"
+    is "$(g "$u/robots.txt")" "200" "nginx: robots.txt"
+    bad=''
+    for p in /admin.php /index.php /links.php /l.php /inc/modules/ghostlinks.php /assets/css/ghostlinks-short.css /data/x /.git/config /ab /a.b /abc/def /abc.php /../admin.php /%2e%2e/admin.php /favicon.ico /_x /datenschutz.php; do
+        c=$(g "$u$p"); case "$c" in 404|400) ;; *) bad="$bad $p=$c" ;; esac
+        grep -q 'geheim\|<?php' "$T/b" && bad="$bad $p=Inhalt"
+    done
+    is "$bad" "" "nginx: alles andere 404"
+    is "$(g -X DELETE "$u/abc")" "403" "nginx: nur GET/POST"
+    command curl --noproxy '*' -sk --resolve "www.kurz.test:$P:127.0.0.1" -D "$T/h" -o /dev/null "https://www.kurz.test:$P/abc"; has "$T/h" '^Location: https://kurz\.test/abc.?$'; t $(( $? == 0 )) "nginx: www → ohne www"
+    command curl --noproxy '*' -sk --resolve "x.kurz.test:$P:127.0.0.1" -o /dev/null "https://x.kurz.test:$P/abc" 2>/dev/null; t $(( $? != 0 )) "nginx: Unterdomain ohne TLS"
+    command curl --noproxy '*' -s -o /dev/null -H 'Host: x.kurz.test' "http://127.0.0.1:$HP/abc" 2>/dev/null; is "$?" "52" "nginx: Unterdomain auf 80 → 444 (leere Antwort)"
+    command curl --noproxy '*' -s --path-as-is -D "$T/h" -o /dev/null -H 'Host: kurz.test' "http://127.0.0.1:$HP/abc%0d%0aSet-Cookie:%20boese=1"
+    has "$T/h" '^HTTP/1\.1 301' && ! grep -qi '^Set-Cookie' "$T/h" && [ "$(grep -ci '^Location' "$T/h")" = 1 ]; t $(( $? == 0 )) "nginx Port 80: keine eingeschleusten Kopfzeilen"
+    g "$u/geheimes-kuerzel" >/dev/null; ! grep -rq 'geheimes-kuerzel' "$T/ngx/logs"; t $(( $? == 0 )) "nginx: Kürzel steht in keinem Protokoll"
+    command curl --noproxy '*' -sk --resolve "kurz.test:$P:127.0.0.1" -o /dev/null -w '%{http_code}\n' -Z --parallel-max 20 "$u/abc?q=[1-200]" 2>/dev/null | sort | uniq -c > "$T/flut"
+    has "$T/flut" ' 429$' && has "$T/flut" ' 200$'; t $(( $? == 0 )) "nginx: viele Aufrufe auf einmal gebremst ($(tr '\n' ' ' < "$T/flut"))"
+    kill "$NG_PID" "$FC_PID" 2>/dev/null; wait "$NG_PID" "$FC_PID" 2>/dev/null; NG_PID=''; FC_PID=''
+else
+    echo "übersprungen: echter nginx-Lauf (nginx oder node fehlt)"
+fi
+echo; echo "links (Root-Server): $PASS ok, $FAILN Fehler"
+[ "$FAILN" = 0 ]

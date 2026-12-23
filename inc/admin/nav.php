@@ -18,7 +18,7 @@ const ADMIN_NAV_GROUPS = [
     'start'     => ['📊', 'Übersicht', ['overview', 'stats']],
     'people'    => ['👥', 'Benutzer & Rechte', ['users', 'roles', 'rootadmin', 'invites', 'sessions', 'disposable', 'bans', 'mailreg']],
     'content'   => ['🗂️', 'Inhalte & Seiten', ['pages', 'regeln', 'posters', 'vip', 'help', 'newsletter', 'market', 'instagram', 'archive']],
-    'community' => ['🫂', 'Community & Moderation', ['community', 'voicemod', 'gamehub', 'creator', 'collab', 'feedback', 'tickets', 'automod', 'avatars', 'uploads', 'spaces']],
+    'community' => ['🫂', 'Community & Moderation', ['community', 'voicemod', 'gamehub', 'creator', 'collab', 'feedback', 'tickets', 'automod', 'avatars', 'uploads', 'ghostlinks', 'spaces']],
     'nexus'     => ['🥽', 'Nexus & Apps', ['nx_accounts', 'nx_warn', 'nx_comm', 'nx_cadm', 'nx_chat', 'nx_lic', 'idcheck', 'pp18', 'meld18', 'vrcgruppe', 'vrcg_mod']],
     'server'    => ['🖥️', 'System', ['server', 'backup', 'speicher', 'dienste', 'vpn', 'debug']],
     'system'    => ['🛡️', 'Sicherheit & Protokolle', ['system', 'status_notes', 'security', 'audit', 'events', 'adminaudit', 'logsend', 'admindev', 'mcp']],
@@ -109,6 +109,7 @@ function admin_open_items(array $tabs): array {
         'meld18'   => ['🔞', 'Meldungen warten', fn() => function_exists('gwf_open_count') ? gwf_open_count(current_user()) : 0],   // Tab nur mit wirksamem 18+-Moderator
         'tickets'  => ['📨', 'Team-Tickets offen', fn() => function_exists('tt_open_count') ? tt_open_count('allgemein') : 0],
         'uploads'  => ['📤', 'gemeldete Uploads', fn() => function_exists('upl_open_count') && can('upload.moderate') ? upl_open_count() : 0],
+        'ghostlinks' => ['🔗', 'GhostLinks: Meldungen', fn() => function_exists('gl_open_count') && can('ghostlinks.manage') ? gl_open_count() : 0],
         'mailreg'  => ['✉️', 'GhostMail-Anträge', fn() => function_exists('mrg_open_count') ? mrg_open_count() : 0],
         'bans'     => ['🚫', 'Einsprüche & Bann-Aufträge mit Handarbeit', fn() => function_exists('ban_get') ? (int)site_db()->query("SELECT COUNT(*) FROM bans WHERE appeal_state = 'open'")->fetchColumn() + (int)site_db()->query('SELECT COUNT(*) FROM ban_jobs WHERE done = -2')->fetchColumn() : 0],
     ];

@@ -1,0 +1,44 @@
+// GhostLinks (links.php) – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch
+Kurzlinks mit eigenem QR-Code. Der QR-Generator läuft in deinem Browser – nichts davon wird gesendet.	Short links with your own QR code. The QR generator runs in your browser – none of it is sent anywhere.	Liens courts avec votre propre code QR. Le générateur fonctionne dans votre navigateur : rien n’est envoyé.	独自のQRコード付き短縮リンク。QR生成はブラウザー内で動作し、何も送信されません。
+Meine Links	My links	Mes liens	マイリンク
+Stapel	Batch	Lot	一括
+Scanner	Scanner	Lecteur	スキャナー
+Neuer Kurzlink	New short link	Nouveau lien court	新しい短縮リンク
+Ziel (http oder https)	Target (http or https)	Cible (http ou https)	リンク先（httpまたはhttps）
+Eigenes Kürzel (leer = zufällig)	Custom code (empty = random)	Code personnalisé (vide = aléatoire)	任意のコード（空欄は自動）
+Titel (nur für dich)	Title (only for you)	Titre (pour vous seulement)	タイトル（自分のみ）
+Notiz (nur für dich)	Note (only for you)	Note (pour vous seulement)	メモ（自分のみ）
+Läuft ab (leer = nie)	Expires (empty = never)	Expire (vide = jamais)	有効期限（空欄は無期限）
+Höchstzahl Aufrufe (0 = ohne)	Maximum clicks (0 = none)	Nombre maximal de clics (0 = aucun)	最大クリック数（0は無制限）
+Aushang-Kennungen (z. B. plakat1, plakat2)	Poster labels (e.g. poster1, poster2)	Repères d’affiche (ex. affiche1, affiche2)	掲示ラベル（例: plakat1, plakat2）
+Passwort entfernen	Remove password	Supprimer le mot de passe	パスワードを削除
+Kurzlink anlegen	Create short link	Créer le lien court	短縮リンクを作成
+Noch keine Links.	No links yet.	Aucun lien pour l’instant.	リンクはまだありません。
+Gezählt wird nur je Tag und Geräteart – ohne IP-Adresse, Cookie oder Browser-Kennung.	Only counts per day and device type – no IP address, cookie or browser identifier.	Seuls des compteurs par jour et type d’appareil – sans adresse IP, cookie ni identifiant du navigateur.	日ごと・端末の種類ごとの回数のみ。IPアドレス、Cookie、ブラウザー識別子は記録しません。
+Link ist eingeschaltet	Link is enabled	Le lien est activé	リンクは有効です
+1 · Inhalt	1 · Content	1 · Contenu	1・内容
+2 · Aussehen	2 · Appearance	2 · Apparence	2・見た目
+3 · Ausgabe	3 · Output	3 · Export	3・出力
+Art des Inhalts	Content type	Type de contenu	内容の種類
+Bitte den Inhalt ausfüllen.	Please fill in the content.	Veuillez renseigner le contenu.	内容を入力してください。
+Gut lesbar	Easy to scan	Bien lisible	読み取りやすい
+Mit Vorbehalt lesbar	Readable with reservations	Lisible avec réserves	条件付きで読み取り可能
+Schlecht lesbar	Hard to scan	Mal lisible	読み取りにくい
+Noch kein Code	No code yet	Pas encore de code	まだコードがありません
+Rückgängig	Undo	Annuler	元に戻す
+Automatisch verbessern	Improve automatically	Améliorer automatiquement	自動で改善
+Vordergrund	Foreground	Premier plan	前景色
+Hintergrund	Background	Arrière-plan	背景色
+Punktform	Dot shape	Forme des points	ドットの形
+Logo in der Mitte	Logo in the middle	Logo au centre	中央のロゴ
+Rahmen mit Text	Frame with text	Cadre avec texte	文字入りの枠
+Mehr Optionen	More options	Plus d’options	その他の設定
+Dateiformat	File format	Format de fichier	ファイル形式
+Scan-Abstand in Metern	Scanning distance in metres	Distance de lecture en mètres	読み取り距離（メートル）
+In die Zwischenablage	Copy to clipboard	Copier	クリップボードにコピー
+Stapel: viele Codes auf einmal	Batch: many codes at once	Lot : plusieurs codes à la fois	一括作成
+QR-Code lesen	Read a QR code	Lire un code QR	QRコードを読み取る
+Verlauf löschen	Clear history	Effacer l’historique	履歴を削除
+Einzelheiten sind gerade nicht verfügbar.	Details are not available right now.	Les détails ne sont pas disponibles pour le moment.	詳細は現在表示できません。
+Diese Eckform lesen ältere Scanner-Apps nicht immer – für Druck lieber eckig.	Older scanner apps can’t always read this corner shape – square is safer for print.	Les anciennes applis ne lisent pas toujours cette forme de coin – préférez les coins carrés pour l’impression.	古いスキャナーアプリではこの角の形を読めないことがあります。印刷には四角が安全です。
+Für ältere Scanner-Apps und große Drucke sind eckige Ecken am sichersten.	Square corners are safest for older scanner apps and large prints.	Les coins carrés sont les plus sûrs pour les anciennes applis et les grands tirages.	古いアプリや大きな印刷物には四角い角が最も安全です。

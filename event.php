@@ -67,6 +67,7 @@ body.ev{padding:0;display:block}.ev-wrap{box-sizing:border-box;max-width:820px;m
 <?php if ($mine !== ''): ?><span class="muted"><?php echo e(['going' => 'Du bist angemeldet.', 'wait' => 'Du stehst auf der Warteliste.', 'maybe' => 'Du hast „vielleicht“ gewählt.'][$mine] ?? ''); ?></span><?php endif; ?>
 <?php elseif (!$over): ?><a class="btn btn-gold" href="nexus.php?club=<?php echo e(rawurlencode($club['slug'])); ?>"><?php echo $me ? 'Mit VRChat verbinden und anmelden' : 'Anmelden und zusagen'; ?></a><?php endif; ?>
 <?php if ($ev['status'] === 'active'): ?><a class="btn" href="nexusclubs.php?ics_event=<?php echo (int)$ev['id']; ?>" title="Mit Erinnerung 30 Minuten vorher">In meinen Kalender (iCal)</a><?php endif; ?>
+<?php if ($ev['status'] === 'active' && can('ghostlinks.create')): require_once __DIR__ . '/inc/modules/ghostlinks.php'; ?><a class="btn" href="links.php#ziel=<?php echo e(rawurlencode(gl_site() . '/event.php?id=' . (int)$ev['id'])); ?>">Kurzlink + QR</a><?php endif; ?>
 </div>
 <p class="muted" style="margin-top:10px">Erinnerung: Die Kalender-Datei erinnert 30 Minuten vorher. Wer zusagt, bekommt außerdem die Nexus-Meldung „zugesagte Club-Events“ (Handy/Browser, in den Nexus-Einstellungen unter Push).</p>
 </div>

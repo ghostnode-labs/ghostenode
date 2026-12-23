@@ -59,6 +59,7 @@ const PAGE_DEFAULTS = [
     'Roadmap.php'          => ['Roadmap', '🗺️', 'Was als Nächstes kommt: VRC Nexus 5.x, Webseite 2.0 & mehr', 'Community', 'public'],
     'admin.php'            => ['Zentrale', '🏠', 'Dein Konto, Sicherheit und Postfach – dazu Verwaltung je nach Recht', 'System', 'public'],
     'upload.php'           => ['GhostDrop', '📤', 'Bilder hochladen und teilen: Direktlink, BBCode, HTML und Markdown – nur mit Link sichtbar, mit Ablaufdatum', 'Community', 'users'],
+    'links.php'            => ['GhostLinks', '🔗', 'Kurzlinks mit eigenem QR-Code-Generator – der Generator läuft im Browser, auch ohne Konto', 'Community', 'public'],
     'avatarbasen.php'      => ['Avatar-Basen', '🧩', 'Avatar-Basen für VRChat finden (Furry und mehr) und eigene Favoriten von Jinxxy, Gumroad und Booth sammeln – mit Preis, Notiz und Listen', 'Community', 'public'],
     'collab.php'           => ['Kollab-Suche', '🤝', 'Leute für Projekte finden: Modelling, Rigging, Scripting, Welten-Bau, Kunst, Musik & Tests', 'Community', 'public'],
     'archiv.php'           => ['Archiv', '🗄', 'Alle Versionen und Ankündigungen von VRC Nexus, D2 Nexus, Discord-Bot und Webseite – mit Filter, Suche und Dauerlinks', 'Community', 'public'],
@@ -112,6 +113,8 @@ const PAGE_IGNORE = ['index.php', 'events.php', 'event.php', 'nexusclubs.php', '
     'daten18.php', 'regeln18.php', 'alter18.php', 'auszeit18.php', 'darkroom-gate.php', 'strip.php', 'stripapi.php', 'chat18.php', 'g18.php', 'g18api.php', 'g18live.php',   // alter18.php: 18+ per Ausweis-Kopie (Prüfung durch Besitzerin oder RootAdmin), verlinkt aus Mein Bereich → Verified 18+   // darkroom-gate.php: Einlass in den 🔞 Darkroom (darkroom.<domain>, inc/modules/darkroom.php)
     // Besitzerin 2026-12-07: die frühere 18+-Galerie ist jetzt „Medien“ (medien.php, Schalter SFW/NSFW) – nsfw.php leitet nur noch weiter
     'nsfw.php',
+    // Aufruf der Kurzlinks (GhostLinks)
+    'l.php',
     // Schnittstellen ohne eigene Seite (Besitzerin 2026-12-07: „einsortieren“): Admin-App, Profilbilder, Mail-Anmeldung/-Einrichtung
     'adminapi.php', 'avatar.php', 'avatar-mail.php', 'mailauth.php', 'mailconfig.php', 'matrixwk.php', 'ghostext.php',
     // 🛠 GhostChat-Admin: Einlass zu Synapse Admin auf chat.<domain> (nur RootAdmins, inc/modules/chatadmin.php)
