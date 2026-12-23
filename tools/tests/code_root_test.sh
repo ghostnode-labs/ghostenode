@@ -295,6 +295,8 @@ abbruch; rm -rf "$W_" "$GHC_DATA/vorher" "$GHC_CONF_DIR/app.ini.vorher"; setn 7;
 ( sync() { return 1; }; ghc_install ) >/dev/null 2>&1; t $(( $? != 0 )) "Vermerk nicht gesichert: Abbruch"
 alt_gesund && sauber && cmp -s "$I" "$T/ini.davor" && has "$LOG" "restart $GHC_UNIT"; t $(( $? == 0 )) "… alte Version wieder gestartet, nichts umgeschaltet"
 ( cp() { case "$*" in *vorher.neu*) mkdir -p "$GHC_DATA/vorher.neu"; return 1 ;; esac; command cp "$@"; }; ghc_snapshot ) >/dev/null 2>&1; t $(( $? != 0 )) "Sicherung gescheitert: Fehler"; [ ! -e "$GHC_DATA/vorher.neu" ]; t $(( $? == 0 )) "… kein Rest"
+( sync() { if [ "$1" = -f ]; then [ ! -e "$W_" ]; else [ -s "$W_" ]; fi; }; ghc_vermerk 15.0.13 ) >/dev/null 2>&1; t $(( $? == 0 )) "erst die Kopie auf die Platte, dann der Vermerk"; rm -f "$W_"
+mkdir "$GHC_DATA/.sicherung-alt" "$GHC_DATA/.sicherung-neu"; touch -d '2 days ago' "$GHC_DATA/.sicherung-alt"; ( ghc_recover ) >/dev/null 2>&1; [ ! -e "$GHC_DATA/.sicherung-alt" ] && [ -d "$GHC_DATA/.sicherung-neu" ]; t $(( $? == 0 )) "alter Backup-Rest weg, laufendes Backup bleibt"; rmdir "$GHC_DATA/.sicherung-neu"
 # app.ini nicht schreibbar: die alte bleibt
 ( ghc_ini_text() { return 1; }; ghc_write_ini h 15.0.14 ) >/dev/null 2>&1; t $(( $? != 0 )) "app.ini nicht schreibbar: Abbruch"; cmp -s "$I" "$T/ini.davor" && ! ls "$GHC_CONF_DIR"/.ini.* >/dev/null 2>&1; t $(( $? == 0 )) "… alte bleibt, kein Rest"
 # nach dem Rückweg die nächste Version: normaler Wechsel mit neuer Sicherung

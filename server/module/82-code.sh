@@ -297,7 +297,8 @@ ghc_snapshot() {   # Dienst anhalten, $GHC_DATA/work → $GHC_DATA/vorher (als D
     ghc_as cp -a "$GHC_DATA/work" "$GHC_DATA/vorher.neu" && ghc_as mv "$GHC_DATA/vorher.neu" "$GHC_DATA/vorher" || { ghc_as rm -rf "$GHC_DATA/vorher.neu"; return 1; }
 }
 ghc_vermerk() {   # ghc_vermerk ALTE-VERSION – Wechsel als offen vermerken; Kopie und Vermerk erst auf die Platte zwingen (Stromausfall), dann umschalten
-    printf '%s\n' "$1" > "$GHC_CONF_DIR/wechsel" && sync -f "$GHC_DATA" && sync "$GHC_CONF_DIR/wechsel" "$GHC_CONF_DIR"
+    # Reihenfolge wichtig: gibt es den Vermerk, ist die Kopie in „vorher“ vollständig gespeichert
+    sync -f "$GHC_DATA" && printf '%s\n' "$1" > "$GHC_CONF_DIR/wechsel" && sync "$GHC_CONF_DIR/wechsel" "$GHC_CONF_DIR"
 }
 # Reihenfolge: erst der Verweis, dann die Daten; „vorher“ bleibt bis zum letzten Umbenennen. Ein Abbruch an jeder Stelle lässt sich wiederholen.
 ghc_back() {   # ghc_back ALTE-VERSION – neue Version startet nicht
@@ -316,7 +317,9 @@ ghc_recover() {   # offener Versionswechsel: läuft die neue Version, ist er fer
     local old cur
     old=$(ghc_offen); cur=$(ghc_current)
     [ -n "$old" ] || [ ! -e "$GHC_CONF_DIR/wechsel" ] || die "GhostCode: $GHC_CONF_DIR/wechsel ist leer – nichts geändert. Alte Version (z. B. 15.0.14) hineinschreiben und erneut: ghostnode code update"
-    [ -n "$old" ] || { ghc_as rm -rf "$GHC_DATA/kaputt"; return 0; }   # Rest eines Rückwegs
+    if [ -z "$old" ]; then   # nichts offen: Reste eines Rückwegs oder eines hart beendeten Backups (älter als 12 h) wegräumen
+        ghc_as rm -rf "$GHC_DATA/kaputt"; ghc_as find "$GHC_DATA" -maxdepth 1 -name '.sicherung-*' -mmin +720 -exec rm -rf {} + 2>/dev/null || true; return 0
+    fi
     [[ "$old" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$ ]] || die "GhostCode: $GHC_CONF_DIR/wechsel ist beschädigt – nichts geändert."
     if [ "$cur" != "$old" ] && ghc_wait; then
         rm -f "$GHC_CONF_DIR/wechsel" "$GHC_CONF_DIR/app.ini.vorher"; ghc_as rm -rf "$GHC_DATA/vorher" "$GHC_DATA/kaputt"
