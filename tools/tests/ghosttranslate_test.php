@@ -277,5 +277,19 @@ t(gt_export_user($M) === [] && gt_used('all', gt_period('month')) > 0, 'Löschun
 
 ob_end_flush();
 rmrf($tmp);
+// Aufstieg vom letzten ausgelieferten Stand (34): GhostPush (35) und GhostTranslate (36) laufen beide, vorhandene Browser-Abos bleiben
+(function () use ($A) {
+    $db = site_db();
+    foreach (['gt_usage', 'gt_cache', 'gp_web'] as $t) $db->exec('DROP TABLE IF EXISTS ' . $t);
+    $db->exec('ALTER TABLE gp_devices DROP COLUMN warn');
+    foreach (['nexus', 'gp'] as $c) $db->exec('ALTER TABLE push_subs DROP COLUMN ' . $c);
+    $db->exec("DELETE FROM role_permissions WHERE permission IN ('push.use', 'ghosttranslate.use')");
+    $db->prepare("INSERT INTO push_subs (user_id, endpoint, p256dh, auth, created) VALUES (?, 'https://fcm.googleapis.com/x', 'p', 'a', 1)")->execute([$A]);
+    $db->exec('PRAGMA user_version = 34'); site_migrate($db);
+    $da = in_array('warn', db_columns($db, 'gp_devices'), true) && db_columns($db, 'gp_web') && db_columns($db, 'gt_usage') && db_columns($db, 'gt_cache');
+    $sub = $db->query('SELECT nexus, gp FROM push_subs')->fetch(PDO::FETCH_NUM);
+    $r = $db->query("SELECT COUNT(DISTINCT permission) FROM role_permissions WHERE permission IN ('push.use', 'ghosttranslate.use')")->fetchColumn();
+    t($da && array_map('intval', $sub ?: []) === [1, 1] && (int)$r === 2, 'Aufstieg von Stand 34: 35 und 36 laufen beide, Abos und Rechte stimmen');
+})();
 echo "\n$n Prüfungen, " . ($fails ? "$fails FEHLGESCHLAGEN" : 'alle bestanden') . "\n";
 exit($fails ? 1 : 0);
