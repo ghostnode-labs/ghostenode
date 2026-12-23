@@ -139,7 +139,7 @@ function acc18_private(int $uid): bool {
 function v18_allowed(array $u, bool $ignorePanic = false): bool {
     try {
         $uid = (int)($u['id'] ?? 0);
-        if ($uid <= 0) return false;
+        if ($uid <= 0 || !empty($u['preview'])) return false;   // „Ansicht als Rolle“: kein 18+ über das echte Konto
         require_once __DIR__ . '/hebel18.php';
         if (!hb18_user_ok($uid, $u)) return false;   // 🔞 18+-Sperre Stufe 1 „Nur noch Team“ (gilt auch für Verwaltungs-/Abgleichsprüfungen: wer nicht Team ist, hat kein 18+)
         require_once __DIR__ . '/auszeit18.php';
