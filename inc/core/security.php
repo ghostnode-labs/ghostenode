@@ -315,7 +315,8 @@ function totp_disable(int $uid): void {
 function totp_check_login(array $u, string $code): string {
     $code = trim($code);
     $uid = (int)$u['id'];
-    if (!auth_2fa_claim($uid)) return '';   // vorab gezählt; gebremst: gar nicht erst prüfen
+    $GLOBALS['__totp_braked'] = !auth_2fa_claim($uid);   // vorab gezählt; gebremst: gar nicht erst prüfen
+    if ($GLOBALS['__totp_braked']) return '';
     if (preg_match('/^\d{3}\s?\d{3}$/', $code)) {
         $step = totp_verify(totp_secret_of($u), $code);
         if (!$step || $step <= (int)setting('totp_last_' . $u['id'], '0')) { auth_2fa_warn($uid); return ''; }   // kein zweimal benutzter Code

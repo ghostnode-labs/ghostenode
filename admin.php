@@ -149,6 +149,8 @@ if (!$configured) {
                 recovery_used_notify($pu, $left);
             }
             exit;
+        } elseif (!empty($GLOBALS['__totp_braked'])) {
+            $error = 'Bitte kurz warten und dann noch einmal versuchen.';   // nicht geprüft, also auch kein Fehlversuch
         } else {
             auth_register_fail();   // der Zähler der zweiten Stufe steigt in totp_check_login()
             $_SESSION['auth_pending']['tries'] = ($pending['tries'] ?? 0) + 1;

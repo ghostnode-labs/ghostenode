@@ -748,8 +748,7 @@ function webauthn_login_options(string $mode, int $uid = 0, array $classes = [],
  */
 function webauthn_login_finish(string $mode, array $resp, int $uid = 0): array {
     $fail = function (string $why, ?array $u = null) use ($mode) {
-        auth_register_fail();
-        auth_pk_fail();
+        auth_pk_fail();   // eigene Bremse – Passkey-Fehler zählen nicht in die Passwort-Sperre der IP
         if ($u && $mode === 'passwordless') auth_account_fail((string)$u['username'], $u);
         elseif ($u) auth_2fa_fail((int)$u['id']);   // zweite Stufe: eigener Zähler
         audit('Passkey-Anmeldung fehlgeschlagen', $why, 'security', $u ? ['id' => $u['id'], 'username' => $u['username']] : ['id' => null, 'username' => '']);
