@@ -540,7 +540,8 @@ ghostnode push install          # Voraussetzung: DNS push.<domain> zeigt hierher
 ghostnode push status           # Dienst, Zertifikat, nginx, Zahl der Geräte/Meldungen (nie Kennungen)
 ghostnode push check            # anonym nichts lesbar/sendbar, Verwaltung von außen gesperrt (auch Teil von „ghostnode check“)
 ghostnode push test             # Testmeldung an alle Geräte
-ghostnode push update           # feste Version abgleichen (macht auch „ghostnode update“, nur wenn eingerichtet)
+ghostnode push update           # feste Version abgleichen (macht auch „ghostnode update“, nur wenn eingerichtet); startet die neue nicht: zurück auf die alte
+ghostnode push update --neu     # Verwaltungs- und Sende-Token neu ausstellen (z. B. nach einem Vorfall); Geräte bleiben
 ghostnode push remove [--ja]    # Dienst, nginx, Zertifikat, Zugang, Daten und Geräte-Einträge entfernen
 ```
 
@@ -548,7 +549,7 @@ ghostnode push remove [--ja]    # Dienst, nginx, Zertifikat, Zugang, Daten und G
 - **Meldungen:** feste Arten ohne freien Text – Backup fehlgeschlagen/zu alt, Sicherheitsupdate verfügbar/Update fehlgeschlagen, Dienst ausgefallen/läuft wieder, Platte ab 85/95 %, viele Anmelde-Fehlversuche bzw. fail2ban-Sperren. Kategorien und Ruhezeit (Dringendes geht durch) je Konto.
 - **Lauf:** `ghostnode-push-lauf.timer` (jede Minute) liest die Ergebnisse von Backup/Auto-Update aus `/var/lib/ghostnode/cron-*.status`, prüft Dienste, Platten und fail2ban und stellt die Warteschlange zu. Die Wege Wächter (Neustart), Status-Webhook/E-Mail und der externe Wächter bleiben unverändert – der externe Wächter ist weiter nötig (fällt der Server ganz aus, schweigt GhostPush).
 - **Entzug:** Sperre, Kontolöschung, „alle Sitzungen beenden“ und Entfernen im Bereich wirken sofort (offene Verbindungen enden); Bei Rechteentzug wird sofort nichts mehr gesendet, der Zugang spätestens nach einer Minute gelöscht.
-- **Dateien:** `/etc/ghostnode/ntfy.env` (0640 `root:ghostnode`: Verwaltungs- und Sende-Token), `/etc/gn-ntfy/server.yml`, `/var/lib/ghostnode-ntfy/` (Benutzer, Nachrichten 12 h). Backup: Benutzer-Datenbank und `server.yml`, keine Nachrichten.
+- **Dateien:** `/etc/ghostnode/ntfy.env` (0640 `root:ghostnode`: Verwaltungs- und Sende-Token), `/etc/gn-ntfy/server.yml`, `/var/lib/ghostnode-ntfy/` (Benutzer, Nachrichten 12 h). Backup: Benutzer-Datenbank und `server.yml`, keine Nachrichten. Wiederherstellen: `ghostnode push install`; Geräte dann neu hinzufügen – oder vorher `push-benutzer.db` aus dem Backup nach `/var/lib/ghostnode-ntfy/user.db` legen (Besitzer `gn-ntfy`, 0600), danach `ghostnode push update`.
 - **iPhone:** die ntfy-App bräuchte den Dienst ntfy.sh (Apple) – nicht eingerichtet.
 
 ## Feinabstimmung (PHP-FPM und MariaDB)

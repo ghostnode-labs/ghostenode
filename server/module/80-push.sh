@@ -12,7 +12,7 @@
 #   Zugang   $PUSH_ENV (0640 root:<Web-Benutzer>): Verwaltungs-Token (Benutzer anlegen/löschen) und Sende-Token (nur gn_* schreiben).
 #            Geräte legt die Webseite an (Mein Bereich → GhostPush), nie root, nie ein Passwort im Protokoll.
 #   Lauf     ghostnode-push-lauf.timer (jede Minute) → /usr/local/sbin/ghostnode-push-melden (server/libexec/ghostnode-push.sh)
-#   Befehl   ghostnode push [status|install|update|check|test|remove [--ja]] [--host=push.DOMAIN]
+#   Befehl   ghostnode push [status|install|update [--neu]|check|test|remove [--ja]] [--host=push.DOMAIN]   (--neu = frische Dienst-Zugänge)
 # Neue Version: https://github.com/binwiederhier/ntfy/releases lesen, PUSH_VERSION und beide SHA-256 (checksums.txt UND selbst
 # nachgerechnet an der heruntergeladenen Datei) ändern. Stand 2.39.0 (2026-12-22, Sicherheitsausgabe).
 PUSH_VERSION=2.39.0
@@ -66,6 +66,24 @@ push_download() {   # feste Version laden, SHA-256 prüfen, dann erst entpacken;
         ok "ntfy $PUSH_VERSION geladen und geprüft"
     fi
     ln -sfn "ntfy-$PUSH_VERSION/ntfy" "$PUSH_DIR/ntfy"
+}
+push_as() { runuser -u "$PUSH_USER" -- "$@" </dev/null; }   # Dateien im Ordner des Dienstes nie als root anfassen (Verknüpfungen)
+push_wait() { local i=0; while [ $i -lt 30 ] && ! push_health; do sleep 1; i=$((i + 1)); done; push_health; }
+push_back() {   # push_back ALTES-ZIEL – neue Version startet nicht: altes Programm und Benutzer-Datenbank von vorher (Nachrichten dürfen weg)
+    [ -n "$1" ] && [ -x "$PUSH_DIR/$1" ] || return 1
+    svc stop "$PUSH_UNIT" || true
+    ln -sfn "$1" "$PUSH_DIR/ntfy"
+    push_as rm -f "$PUSH_DATA/cache.db" "$PUSH_DATA/cache.db-wal" "$PUSH_DATA/cache.db-shm"
+    if push_as test -f "$PUSH_DATA/user.db.vorher"; then push_as rm -f "$PUSH_DATA/user.db-wal" "$PUSH_DATA/user.db-shm"; push_as mv -f "$PUSH_DATA/user.db.vorher" "$PUSH_DATA/user.db"; fi
+    svc restart "$PUSH_UNIT" || true
+    push_wait
+}
+push_prune() {   # nur die laufende und die vorige Version behalten (je rund 80 MB)
+    local d keep=" $(dirname "$(readlink "$PUSH_DIR/ntfy")") $(dirname "${1:-x/x}") "
+    for d in "$PUSH_DIR"/ntfy-[0-9]*; do
+        [ -d "$d" ] && [ ! -L "$d" ] && [[ "$keep" != *" ${d##*/} "* ]] && rm -rf "${d:?}"
+    done
+    return 0
 }
 push_yml_text() {   # push_yml_text HOST
     cat <<EOF
@@ -181,10 +199,11 @@ push_api_ok() {   # gilt der Verwaltungs-Token? (Token über eine 0600-Datei, ni
 }
 push_health() { curl -s -m 5 "http://127.0.0.1:$PUSH_PORT/v1/health" 2>/dev/null | grep -q '"healthy":true'; }
 # shellcheck disable=SC2034   # save_kv liest die Werte über den Namen
-push_accounts() {   # zwei Dienst-Konten + Zugang für die Webseite; gültiger Zugang bleibt (Geräte-Konten bleiben immer)
-    local host=$1 u pw PUSH_URL PUSH_LOCAL PUSH_ADMIN_TOKEN PUSH_SEND_TOKEN PUSH_SITE yml=$PUSH_CONF_DIR/server.yml
+push_accounts() {   # zwei Dienst-Konten + Zugang für die Webseite; gültiger Zugang bleibt (außer mit --neu), Geräte-Konten bleiben immer
+    local host=$1 u pw neu=0 PUSH_URL PUSH_LOCAL PUSH_ADMIN_TOKEN PUSH_SEND_TOKEN PUSH_SITE yml=$PUSH_CONF_DIR/server.yml
     PUSH_URL="https://$host"; PUSH_LOCAL="http://127.0.0.1:$PUSH_PORT"; PUSH_SITE="https://${DOMAIN}"
-    if push_api_ok && [ -n "$(push_env_val PUSH_SEND_TOKEN)" ]; then
+    [[ " ${ARGS[*]:-} " == *" --neu "* ]] && neu=1
+    if [ "$neu" = 0 ] && push_api_ok && [ -n "$(push_env_val PUSH_SEND_TOKEN)" ]; then
         PUSH_ADMIN_TOKEN=$(push_env_val PUSH_ADMIN_TOKEN); PUSH_SEND_TOKEN=$(push_env_val PUSH_SEND_TOKEN)
     else
         for u in gn-admin gn-send; do
@@ -242,6 +261,8 @@ push_nginx_conf() {   # push_nginx_conf HOST TLS(0|1) → vhost; ohne Zertifikat
     echo "    access_log off;"                                             # Themen stehen in der Adresse
     echo "    error_log /var/log/nginx/$PUSH_NAME.error.log crit;"
     echo "    client_max_body_size 1k;"
+    # der Dienst bekommt die Adresse unverändert – deshalb nur Schreibweisen, die nginx und der Dienst gleich lesen (keine Kodierung außer dem Komma, kein „#“, kein „.“)
+    echo "    if (\$request_uri !~ \"^/([-_A-Za-z0-9/,]|%2[Cc])*(\\?[^#]*)?\$\") { return 404; }"
     echo "    location = /v1/health {"; push_nginx_proxy; echo "    }"
     echo "    location ~ \"^/$topics/ws\$\" {"; push_nginx_proxy
     echo "        proxy_set_header Upgrade \$http_upgrade;"
@@ -300,12 +321,13 @@ push_preflight() {
     [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -ge 1048576 ] || die "Zu wenig freier Platz für GhostPush (mindestens 1 GB)."
 }
 push_install() {   # „install“ und „update“ (auch aus „ghostnode update“, nur wenn eingerichtet) – wiederholbar
-    local host i tmp
+    local host tmp old=''
     host=$(push_host) || return 1
     step "🔔 GhostPush – $host"
     push_preflight
     if ! push_installed; then need_port "$PUSH_PORT" ntfy; fi
     svc_user "$PUSH_USER"
+    old=$(readlink "$PUSH_DIR/ntfy" 2>/dev/null || true)
     push_download
     install -d -m 0750 "$PUSH_CONF_DIR"; chown "root:$PUSH_USER" "$PUSH_CONF_DIR" 2>/dev/null || true
     install -d -m 0700 "$PUSH_DATA"; chown "$PUSH_USER:$PUSH_USER" "$PUSH_DATA" 2>/dev/null || true
@@ -314,10 +336,17 @@ push_install() {   # „install“ und „update“ (auch aus „ghostnode updat
     mv -f "$tmp" "$PUSH_CONF_DIR/server.yml"
     push_unit_text > "$PUSH_UNIT_DIR/$PUSH_UNIT.service"; chmod 644 "$PUSH_UNIT_DIR/$PUSH_UNIT.service"
     systemctl daemon-reload
+    if [ -n "$old" ] && [ "$old" != "ntfy-$PUSH_VERSION/ntfy" ] && push_as test -f "$PUSH_DATA/user.db"; then   # Versionswechsel: Stand vorher sichern
+        svc stop "$PUSH_UNIT" || true
+        push_as cp -f "$PUSH_DATA/user.db" "$PUSH_DATA/user.db.vorher" || { push_back "$old" || true; die "GhostPush: Sicherung vor dem Versionswechsel nicht möglich – alte Version läuft weiter."; }
+    else old=''; fi
     svc enable "$PUSH_UNIT"
-    svc restart "$PUSH_UNIT"   # neue Einstellungen bzw. Programmversion übernehmen
-    i=0; while [ $i -lt 30 ] && ! push_health; do sleep 1; i=$((i + 1)); done
-    push_health || die "GhostPush antwortet nicht auf 127.0.0.1:$PUSH_PORT – journalctl -u $PUSH_UNIT"
+    svc restart "$PUSH_UNIT" || true   # neue Einstellungen bzw. Programmversion übernehmen (push_wait prüft)
+    if ! push_wait; then
+        push_back "$old" && die "GhostPush: ntfy $PUSH_VERSION startet nicht – zurück auf ${old%%/*} (journalctl -u $PUSH_UNIT)."
+        die "GhostPush antwortet nicht auf 127.0.0.1:$PUSH_PORT – journalctl -u $PUSH_UNIT"
+    fi
+    if [ -n "$old" ]; then push_as rm -f "$PUSH_DATA/user.db.vorher"; push_prune "$old"; fi
     ok "läuft auf 127.0.0.1:$PUSH_PORT (von außen nur über nginx)"
     push_accounts "$host"
     gn_libexec_install ghostnode-push.sh "$PUSH_HELPER" 0700 WEB_DIR="$WEB_DIR" APP_USER="$APP_USER" PUSH_ENV="$PUSH_ENV"
@@ -370,7 +399,7 @@ push_cert_remove() {   # nur das eigene Zertifikat (gilt nur für diese Adresse,
 }
 push_remove() {   # alles weg: Dienst, Timer, nginx, Zertifikat, Zugang, Daten, Geräte-Einträge der Webseite
     local host a ja=0 ans=''
-    push_installed || [ -f "$PUSH_ENV" ] || die "GhostPush ist nicht eingerichtet."
+    push_installed || [ -f "$PUSH_ENV" ] || [ -d "$PUSH_DATA" ] || [ -d "$PUSH_DIR" ] || die "GhostPush ist nicht eingerichtet."   # auch nach einem abgebrochenen Lauf
     for a in "${ARGS[@]}"; do [ "$a" = --ja ] && ja=1; done
     if [ "$ja" != 1 ]; then
         [ -t 0 ] || die "Bitte im Terminal bestätigen oder „ghostnode push remove --ja“."
@@ -392,11 +421,11 @@ push_remove() {   # alles weg: Dienst, Timer, nginx, Zertifikat, Zugang, Daten, 
     rm -rf /var/lib/ghostnode-push
     ok "GhostPush entfernt – „ghostnode update“ richtet es nicht wieder ein."
 }
-cmd_push() {   # ghostnode push [status|install|update|check|test|remove [--ja]] [--host=…]
-    local pos=() a use="Aufruf: ghostnode push [status|install|update|check|test|remove [--ja]] [--host=push.DOMAIN]"
+cmd_push() {   # ghostnode push [status|install|update [--neu]|check|test|remove [--ja]] [--host=…]
+    local pos=() a use="Aufruf: ghostnode push [status|install|update [--neu]|check|test|remove [--ja]] [--host=push.DOMAIN]"
     for a in "${ARGS[@]}"; do
         case "$a" in
-            --host=*|--ja) ;;
+            --host=*|--ja|--neu) ;;
             -*) die "Unbekannte Option: $a ($use)" ;;
             *) pos+=("$a") ;;
         esac

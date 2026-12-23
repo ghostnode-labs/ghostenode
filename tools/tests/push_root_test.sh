@@ -108,6 +108,7 @@ has "$N" 'server_name push.example.org;' && has "$N" 'return 404;' && has "$N" '
 [ "$(grep -c 'proxy_pass ' "$N")" = 3 ] && [ "$(grep -c 'limit_except GET OPTIONS { deny all; }' "$N")" = 3 ]; t $(( $? == 0 )) "nginx: drei Weiterleitungen, alle nur lesend"
 ! grep -qE 'location[^{]*(users|account|metrics)|publish|location / \{ proxy' "$N"; t $(( $? == 0 )) "nginx: keine Verwaltung, keine Veröffentlichung"
 has "$N" 'proxy_set_header X-Forwarded-For \$remote_addr;' && ! grep -q 'proxy_add_x_forwarded_for' "$N"; t $(( $? == 0 )) "nginx: Absender-IP nur aus der Verbindung"
+grep -qF 'if ($request_uri !~ "^/([-_A-Za-z0-9/,]|%2[Cc])*(\?[^#]*)?$") { return 404; }' "$N"; t $(( $? == 0 )) "nginx: nur eindeutige Schreibweisen erreichen den Dienst"
 has "$N" 'proxy_set_header Upgrade \$http_upgrade;' && has "$N" 'proxy_buffering off;'; t $(( $? == 0 )) "nginx: WebSocket und Streaming"
 has "$LOG" 'certbot certonly .*-d push.example.org'; t $(( $? == 0 )) "eigenes Zertifikat"
 push_nginx_conf push.example.org 0 > "$T/notls.conf"
@@ -117,6 +118,16 @@ push_nginx_conf push.example.org 0 > "$T/notls.conf"
 API=200; : > "$LOG"
 ( push_install ) >/dev/null 2>&1; t $(( $? == 0 )) "zweiter Lauf"
 ! has "$LOG" 'ntfy user add' && ! has "$LOG" 'token'; t $(( $? == 0 )) "gültiger Zugang bleibt (keine neuen Konten/Token)"
+: > "$LOG"; ( ARGS=(update --neu); push_install ) >/dev/null 2>&1; has "$LOG" 'user --config .* del gn-admin' && has "$LOG" 'token --config .* add gn-send'; t $(( $? == 0 )) "update --neu: frische Dienst-Zugänge"
+
+# ---- Versionswechsel: neue Version startet nicht → zurück auf die alte samt Benutzer-Datenbank; gelungen → nur zwei Versionen bleiben
+mkdir -p "$PUSH_DIR/ntfy-2.38.0" "$PUSH_DIR/ntfy-2.37.0"; cp "$PUSH_DIR/ntfy-2.39.0/ntfy" "$PUSH_DIR/ntfy-2.38.0/ntfy"; ln -sfn ntfy-2.38.0/ntfy "$PUSH_DIR/ntfy"
+echo alt > "$PUSH_DATA/user.db"; : > "$OUT"
+( push_health() { [ "$(readlink "$PUSH_DIR/ntfy")" = ntfy-2.38.0/ntfy ]; }; svc() { echo "svc $*" >> "$LOG"; [ "$1" != restart ] || [ "$(readlink "$PUSH_DIR/ntfy")" != ntfy-2.39.0/ntfy ] || echo neu > "$PUSH_DATA/user.db"; }; push_install ) >/dev/null 2>&1; t $(( $? != 0 )) "Versionswechsel gescheitert: Fehler"
+[ "$(readlink "$PUSH_DIR/ntfy")" = ntfy-2.38.0/ntfy ] && [ "$(cat "$PUSH_DATA/user.db")" = alt ] && has "$OUT" 'zurück auf ntfy-2.38.0'; t $(( $? == 0 )) "… altes Programm und alte Benutzer-Datenbank gelten wieder"
+: > "$LOG"; ( push_install ) >/dev/null 2>&1; t $(( $? == 0 )) "Versionswechsel gelungen"
+[ "$(readlink "$PUSH_DIR/ntfy")" = ntfy-2.39.0/ntfy ] && [ -d "$PUSH_DIR/ntfy-2.38.0" ] && [ ! -e "$PUSH_DIR/ntfy-2.37.0" ] && [ ! -e "$PUSH_DATA/user.db.vorher" ]; t $(( $? == 0 )) "… laufende und vorige Version bleiben, ältere weg"
+! grep -E "user.db" "$LOG" | grep -vq '^runuser gn-ntfy '; t $(( $? == 0 )) "Dateien im Ordner des Dienstes fasst nur sein Benutzer an"
 DNS=0; : > "$OUT"; rm -rf "$PUSH_LE_LIVE"; ( push_install ) >/dev/null 2>&1; has "$OUT" 'zeigt \(noch\) nicht'; t $(( $? == 0 )) "ohne DNS nur ein Hinweis"; DNS=1
 ( ARGS=(--host=example.org); push_host ) >/dev/null 2>&1; t $(( $? != 0 )) "Adresse der Webseite wird abgelehnt"
 ( ARGS=(--host='x y;rm'); push_host ) >/dev/null 2>&1; t $(( $? != 0 )) "ungültige Adresse abgelehnt"
@@ -127,6 +138,8 @@ DNS=0; : > "$OUT"; rm -rf "$PUSH_LE_LIVE"; ( push_install ) >/dev/null 2>&1; has
 [ -f "$E" ]; t $(( $? == 0 )) "… alles noch da"
 ( ARGS=(--ja); push_remove ) >/dev/null 2>&1; t $(( $? == 0 )) "remove --ja"
 [ ! -e "$E" ] && [ ! -e "$N" ] && [ ! -e "$U" ] && [ ! -e "$PUSH_HELPER" ] && [ ! -e "$H" ] && [ ! -e "$PUSH_DIR" ]; t $(( $? == 0 )) "Dienst, Zugang, nginx, Helfer, Haken, Programm weg"
+mkdir -p "$PUSH_DATA"; ( ARGS=(--ja); push_remove ) >/dev/null 2>&1 && [ ! -e "$PUSH_DATA" ]; t $(( $? == 0 )) "abgebrochenes Entfernen lässt sich wiederholen"
+( ARGS=(--ja); push_remove ) >/dev/null 2>&1; t $(( $? != 0 )) "… danach nichts mehr zu entfernen"
 ( push_installed ); t $(( $? != 0 )) "danach nicht eingerichtet (update richtet nicht wieder ein)"
 
 # ---- Server-Helfer (Lauf als root)
