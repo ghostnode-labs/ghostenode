@@ -23,11 +23,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $json = stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false;
     if ($json) json_guard();
     guard_post();   // angemeldet + gleiche Herkunft + CSRF-Token
+    session_write_close();   // der Aufruf beim Übersetzer kann dauern: andere Seiten derselben Sitzung nicht blockieren
     try { $result = gt_translate($me, $_POST); }
     catch (GtError $e) { $error = $e->getMessage(); }
     if ($json) {
         $out = $error !== '' ? ['error' => $error] : $result;
         if ($may) $out['quota'] = gt_quota($uid);
+        if ($error === '') $out['by'] = gt_by_text($result['provider']);
         json_guard_clean();
         if ($error !== '') http_response_code(422);
         header('Content-Type: application/json; charset=utf-8');
@@ -40,7 +42,7 @@ header('Cache-Control: no-store');
 
 $providers = $may ? gt_providers($uid) : [];
 $provider = isset($providers[$field('provider')]) ? $field('provider') : (string)array_key_first($providers);
-$quota = $may ? gt_quota($uid) : null;
+$quota = $may ? gt_quota($uid, $provider) : null;
 $source = $field('source');
 $target = isset(TR_LANGS[$field('target')]) ? $field('target') : ($may ? tr_prefs($uid)['ui_target'] : 'DE');
 $formality = $field('formality');
@@ -100,6 +102,7 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/ghosttranslate.js');
             <h2>Übersetzung</h2>
             <p class="gt-error" id="gt-error" role="alert"<?php echo $error === '' ? ' hidden' : ''; ?>><?php echo $h($error); ?></p>
             <div class="gt-result" id="gt-result" role="region" aria-label="Übersetzung" aria-live="polite" tabindex="0" data-no-i18n translate="no" data-detected="<?php echo $h($result['detected'] ?? ''); ?>"><?php echo $h($result['text'] ?? ''); ?></div>
+            <p class="gt-note" id="gt-by"<?php echo $result ? '' : ' hidden'; ?>><?php echo $result ? $h(gt_by_text($result['provider'])) : ''; ?></p>
             <div class="gt-row">
                 <span class="gt-note" id="gt-status" role="status"><?php echo !empty($result['cached']) ? 'Aus dem Zwischenspeicher – ohne Zeichenverbrauch.' : ''; ?></span>
                 <button type="button" class="btn" id="gt-copy" hidden><?php echo gn_ui('kopieren'); ?> <span>Kopieren</span></button>
@@ -113,6 +116,7 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/ghosttranslate.js');
             <ul>
                 <?php if (isset($providers['libre'])): ?><li><b>GhostNode-Server (LibreTranslate):</b> der Text bleibt auf unserem eigenen Server.</li><?php endif; ?>
                 <?php if (isset($providers['deepl']) || isset($providers['own'])): ?><li><b>DeepL:</b> unser Server schickt den Text an die DeepL SE (Köln). DeepL nutzt dafür auch Rechenzentren von Amazon Web Services. Dein Konto und deine IP-Adresse gehen nicht mit.</li><?php endif; ?>
+                <?php if (isset($providers['own'])): ?><li>Mit deinem eigenen Schlüssel sieht DeepL, dass die Anfrage zu deinem DeepL-Konto gehört.</li><?php endif; ?>
                 <li>Auf unserem Server bleibt höchstens <?php echo GT_CACHE_DAYS; ?> Tage das verschlüsselte Ergebnis im Zwischenspeicher<?php echo gt_cache_on() ? '' : ' (zurzeit ausgeschaltet)'; ?>. Dein Text wird weder gespeichert noch protokolliert.</li>
                 <li>Gib keine Passwörter oder vertraulichen Daten ein. <a href="datenschutz.php#ghosttranslate">Datenschutz</a></li>
             </ul>
@@ -121,11 +125,13 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/ghosttranslate.js');
         </div>
         <div class="gt-card sz-m">
             <h2>Dein Kontingent</h2>
-            <p class="gt-big" data-no-i18n id="gt-left"><?php echo $num($quota['left']); ?></p>
-            <p class="gt-note">Zeichen kannst du gerade noch übersetzen.</p>
+            <?php $countOff = $provider === 'own' ? ' hidden' : ''; ?>
+            <p class="gt-big gt-counted" data-no-i18n id="gt-left"<?php echo $countOff; ?>><?php echo $num((int)$quota['left']); ?></p>
+            <p class="gt-note gt-counted"<?php echo $countOff; ?>>Zeichen kannst du gerade noch übersetzen.</p>
+            <?php $monthOff = $provider === 'deepl' ? '' : ' hidden'; ?>
             <dl class="gt-dl">
-                <dt>Heute für dich</dt><dd data-no-i18n id="gt-day"><?php echo $num($quota['day_left']) . ' / ' . $num(gt_limit('day')); ?></dd>
-                <dt>Diesen Monat für alle</dt><dd data-no-i18n id="gt-month"><?php echo $num($quota['month_left']) . ' / ' . $num(gt_limit('month')); ?></dd>
+                <dt>Heute für dich</dt><dd data-no-i18n id="gt-day" data-n="<?php echo $quota['day_left']; ?>"><?php echo $num($quota['day_left']) . ' / ' . $num(gt_limit('day')); ?></dd>
+                <dt class="gt-month"<?php echo $monthOff; ?>>Diesen Monat für alle</dt><dd class="gt-month" data-no-i18n id="gt-month" data-n="<?php echo $quota['month_left']; ?>"<?php echo $monthOff; ?>><?php echo $num($quota['month_left']) . ' / ' . $num(gt_limit('month')); ?></dd>
             </dl>
             <p class="gt-note">Höchstens <?php echo $num(GT_MAX_TEXT); ?> Zeichen je Text. Mit deinem eigenen DeepL-Schlüssel zählt das Kontingent nicht.</p>
         </div>

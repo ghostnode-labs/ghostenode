@@ -2640,3 +2640,8 @@ DeepL lehnt deinen Schlüssel ab.	DeepL rejects your key.	DeepL refuse votre cl�
 Der Übersetzer ist falsch eingerichtet – bitte sag dem Team Bescheid.	The translator is misconfigured – please tell the team.	Le traducteur est mal configuré – prévenez l’équipe.	翻訳サービスの設定に誤りがあります。チームに知らせてください。
 Diese Sprachkombination kann der GhostNode-Server nicht übersetzen.	The GhostNode server cannot translate this language pair.	Le serveur GhostNode ne sait pas traduire cette combinaison.	GhostNode サーバーはこの言語の組み合わせを翻訳できません。
 Die Übersetzung hat nicht geklappt. Bitte versuch es später noch einmal.	The translation failed. Please try again later.	La traduction a échoué. Veuillez réessayer plus tard.	翻訳できませんでした。しばらくしてからもう一度お試しください。
+Übersetzt mit DeepL	Translated with DeepL	Traduit avec DeepL	DeepL で翻訳
+Übersetzt auf dem GhostNode-Server	Translated on the GhostNode server	Traduit sur le serveur GhostNode	GhostNode サーバーで翻訳
+Mit deinem eigenen Schlüssel sieht DeepL, dass die Anfrage zu deinem DeepL-Konto gehört.	With your own key, DeepL sees that the request belongs to your DeepL account.	Avec votre propre clé, DeepL voit que la demande appartient à votre compte DeepL.	自分のキーを使うと、DeepL はリクエストがあなたの DeepL アカウントのものだと分かります。
+Zu viele Anfragen – bitte eine Minute warten.	Too many requests – please wait a minute.	Trop de demandes – veuillez patienter une minute.	リクエストが多すぎます。1 分ほどお待ちください。
+Es laufen schon zwei Übersetzungen von dir – bitte kurz warten.	Two of your translations are already running – please wait a moment.	Deux de vos traductions sont déjà en cours – veuillez patienter.	すでに 2 件の翻訳を処理中です。少しお待ちください。

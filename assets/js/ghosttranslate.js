@@ -7,7 +7,7 @@
     var $ = function (id) { return document.getElementById(id); };
     var text = $('gt-text'), count = $('gt-count'), source = $('gt-source'), target = $('gt-target'), formality = $('gt-formality'),
         provider = $('gt-provider'), result = $('gt-result'), error = $('gt-error'), status = $('gt-status'), copy = $('gt-copy'),
-        swap = $('gt-swap'), go = $('gt-go');
+        swap = $('gt-swap'), go = $('gt-go'), by = $('gt-by');
     var max = parseInt(form.dataset.max, 10) || 5000, formal = (form.dataset.formal || '').split(' '), ready = !go.disabled, busy = false;
     var num = function (n) { return n.toLocaleString('de-DE'); };
 
@@ -15,7 +15,13 @@
         var n = Array.from(text.value).length;                       // Zeichen wie am Server (mb_strlen)
         count.textContent = num(n) + ' / ' + num(max);
         count.classList.toggle('gt-over', n > max);
-        go.disabled = !ready || busy || n > max;
+        go.disabled = !ready || n > max;
+        // während der Anfrage nur aria-disabled: ein gesperrter Knopf verliert den Fokus
+        if (busy) go.setAttribute('aria-disabled', 'true'); else go.removeAttribute('aria-disabled');
+        var p = provider ? provider.value : '', day = Number($('gt-day').dataset.n), month = Number($('gt-month').dataset.n);
+        $('gt-left').textContent = num(p === 'deepl' ? Math.min(day, month) : day);
+        Array.prototype.forEach.call(document.querySelectorAll('.gt-counted'), function (el) { el.hidden = p === 'own'; });   // eigener Schlüssel: ohne Grenze
+        Array.prototype.forEach.call(document.querySelectorAll('.gt-month'), function (el) { el.hidden = p !== 'deepl'; });
         var libre = provider && provider.value === 'libre';
         formality.disabled = libre || formal.indexOf(target.value) < 0;
         var free = $('gt-free'), opt = provider && provider.options[provider.selectedIndex];
@@ -35,6 +41,7 @@
         source.value = has(source, newSource) ? newSource : '';
         if (result.textContent) { var t = result.textContent; result.textContent = text.value; text.value = t; }
         result.dataset.detected = '';
+        by.hidden = true;
         status.textContent = '';
         update();
     });
@@ -45,7 +52,7 @@
     });
     [text, source, target, provider].forEach(function (el) { if (el) { el.addEventListener('input', update); el.addEventListener('change', update); } });
     // Strg/⌘ + Enter schickt ab
-    text.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !go.disabled) { e.preventDefault(); form.requestSubmit(go); } });
+    text.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !go.disabled && !busy) { e.preventDefault(); form.requestSubmit(go); } });
 
     form.addEventListener('submit', function (e) {
         e.preventDefault();
@@ -55,13 +62,12 @@
         fetch('uebersetzer.php', { method: 'POST', body: data, headers: { Accept: 'application/json' }, credentials: 'same-origin' })
             .then(function (r) { return r.json(); })
             .then(function (d) {
-                if (d.quota) {
-                    $('gt-left').textContent = num(d.quota.left);
-                    ['day', 'month'].forEach(function (k) { var el = $('gt-' + k); el.textContent = num(d.quota[k + '_left']) + ' / ' + el.textContent.split(' / ')[1]; });
-                }
+                if (d.quota) ['day', 'month'].forEach(function (k) { var el = $('gt-' + k); el.dataset.n = d.quota[k + '_left']; el.textContent = num(d.quota[k + '_left']) + ' / ' + el.textContent.split(' / ')[1]; });
                 if (d.error) { error.textContent = d.error; error.hidden = false; status.textContent = ''; return; }
                 result.textContent = d.text;
                 result.dataset.detected = d.detected || '';
+                by.textContent = d.by || '';
+                by.hidden = !d.by;
                 status.textContent = d.cached ? 'Aus dem Zwischenspeicher – ohne Zeichenverbrauch.' : 'Fertig.';
             })
             .catch(function () { error.textContent = 'Keine Antwort vom Server – bitte die Seite neu laden.'; error.hidden = false; status.textContent = ''; })
