@@ -465,12 +465,12 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (!ks_ripe($pwfull['pw_ripe'] ?? 0) && ks_has_mature($pwfull)) throw new InvalidArgumentException('Dein neues Passwort zählt erst 24 Stunden nach der Einrichtung als Bestätigung.');
                     if ($e = auth_validate_password($_POST['password'], $_POST['password2'] ?? '', $me['username'])) throw new InvalidArgumentException($e);
                     if (password_verify($_POST['password'], $row)) throw new InvalidArgumentException('Das neue Passwort muss sich vom alten unterscheiden.');
-                    $db->prepare("UPDATE users SET password_hash = ?, password_changed = datetime('now','localtime'), session_version = session_version + 1, must_change_pw = 0 WHERE id = ?")
+                    $db->prepare("UPDATE users SET password_hash = ?, password_changed = datetime('now','localtime'), must_change_pw = 0 WHERE id = ?")
                        ->execute([password_hash($_POST['password'], PASSWORD_DEFAULT), $me['id']]);
-                    $db->prepare('DELETE FROM user_sessions WHERE user_id = ?')->execute([$me['id']]);
+                    user_bump_sessions((int)$me['id']);   // alle Sitzungen und Push-Geräte; diese Anmeldung beginnt gleich neu
                     auth_start_session(user_load((int)$me['id']), !empty($_SESSION['auth']['remember']));
                     audit('Eigenes Passwort geändert', '', 'security');
-                    $msg = 'Passwort geändert – andere Geräte wurden abgemeldet.';
+                    $msg = 'Passwort geändert – andere Geräte wurden abgemeldet. Push-Meldungen bei Bedarf neu einschalten.';
                 }
                 break;
 
@@ -1209,7 +1209,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
             case 'logout_all':
                 $db->prepare('UPDATE users SET session_version = session_version + 1 WHERE id <> ?')->execute([$me['id']]);
-                try { require_once __DIR__ . '/inc/modules/ghostpush.php'; webpush_db(); foreach ($db->query('SELECT user_id FROM gp_devices UNION SELECT user_id FROM push_subs')->fetchAll(PDO::FETCH_COLUMN) as $gu) if ((int)$gu !== (int)$me['id']) gpush_revoke_user((int)$gu); } catch (Throwable $e) { /* GhostPush optional */ }
+                try { require_once __DIR__ . '/inc/modules/ghostpush.php'; gpush_revoke_all_except((int)$me['id']); } catch (Throwable $e) { /* GhostPush optional */ }
                 audit('Alle anderen Benutzer abgemeldet', '', 'security');
                 $msg = 'Alle anderen Benutzer wurden abgemeldet.';
                 break;

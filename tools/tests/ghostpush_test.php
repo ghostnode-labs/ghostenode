@@ -116,8 +116,8 @@ $NTFY['fail'] = ['PUT /v1/users/access'];
 $before = count($NTFY['users']);
 t(err(fn() => gpush_device_add($oid, 'kaputt')) !== '' && count(gpush_devices($oid)) === 1 && count($NTFY['users']) === $before, 'Recht nicht setzbar: kein halbes Gerät');
 $NTFY['fail'] = [];
-for ($i = count(gpush_devices($oid)); $i < GPUSH_MAX_DEVICES; $i++) gpush_device_add($oid, 'n' . $i);
-t(str_contains(err(fn() => gpush_device_add($oid, 'zu viel')), 'Höchstens'), 'höchstens ' . GPUSH_MAX_DEVICES . ' Geräte');
+for ($i = count(gpush_devices($oid)); $i < webpush_max($oid); $i++) gpush_device_add($oid, 'n' . $i);
+t(webpush_max($oid) === 25 && str_contains(err(fn() => gpush_device_add($oid, 'zu viel')), 'Höchstens'), 'Besitzerin: höchstens ' . webpush_max($oid) . ' Geräte');
 foreach (array_slice(gpush_devices($oid), 1) as $d) gpush_device_remove($oid, (int)$d['id']);
 t(count(gpush_devices($oid)) === 1 && count($NTFY['users']) === 2, 'entfernen löscht auch den ntfy-Benutzer');
 
@@ -283,7 +283,7 @@ $db->exec("UPDATE users SET expires_at = NULL WHERE id = $M");
 t($t1 === 1 && $t2 === 1 && $t3 === 1, "Web-Push: gesperrt/abgelaufen → kein Versand ($t1/$t2/$t3)");
 t(webpush_delete_all($M) === 1 && !webpush_list($M), 'Web-Push: alle Abos eines Kontos beenden');
 $adm = (string)file_get_contents($root . '/admin.php'); $lg = (string)file_get_contents($root . '/tools/login.php');
-t(preg_match("/case 'logout_all':.{0,700}gpush_revoke_user/s", $adm) && preg_match("/case 'account_logout_everywhere':.{0,700}webpush_delete_all/s", $adm) && substr_count($lg, 'gpush_revoke_user(') === 2, 'alle abmelden, überall abmelden, Server-Rettung: Zugänge enden mit');
+t(preg_match("/case 'logout_all':.{0,700}gpush_revoke_all_except/s", $adm) && preg_match("/case 'account_logout_everywhere':.{0,700}webpush_delete_all/s", $adm) && substr_count($lg, 'gpush_revoke_user(') === 2, 'alle abmelden, überall abmelden, Server-Rettung: Zugänge enden mit');
 
 // ---- Export und Kontolöschung
 gpush_device_add($R, 'Export-Handy');

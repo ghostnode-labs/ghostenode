@@ -60,7 +60,8 @@ $load = fn(int $id) => user_load($id);
 $count = fn(string $sql) => (int)$db->query($sql)->fetchColumn();
 $p256 = openssl_pkey_get_details(openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']))['ec'];
 $key = ['p256dh' => wp_b64u("\4" . str_pad($p256['x'], 32, "\0", STR_PAD_LEFT) . str_pad($p256['y'], 32, "\0", STR_PAD_LEFT)), 'auth' => wp_b64u(random_bytes(16))];
-$sub = fn(int $uid, string $name, string $ua = 'PC · Firefox') => webpush_save($uid, ['endpoint' => 'http://127.0.0.1:9/' . $name . $tag, 'keys' => $key], $ua);
+$ep = fn(string $name) => 'http://127.0.0.1:9/' . $name . $tag;
+$sub = fn(int $uid, string $name, string $ua = 'PC · Firefox', string $for = 'gp') => webpush_save($uid, ['endpoint' => $ep($name), 'keys' => $key], $ua, $for);
 $T = strtotime('2027-05-10 12:00:00 Europe/Berlin');
 $GLOBALS['__gp_now'] = $T;
 $GLOBALS['__gp_web'] = true;   // wie eine Webanfrage: nur einreihen, zugestellt wird mit gpush_flush()
@@ -188,7 +189,7 @@ t(str_contains($gp, 'PC') && str_contains($gp, 'Mias Handy') && !str_contains($g
 $reset();
 $mail = "From: Geheim Person <geheim@example.org>\r\nSubject: Streng vertraulich 4711\r\nMessage-ID: <a$tag@example.org>\r\n\r\nInhalt 0815\r\n";
 set_setting('inbox_domain', 'post.site.test');
-t(inbox_deliver($mail, 'u' . $M . '@post.site.test', $T) === 0 && $count('SELECT COUNT(*) FROM gp_web') === 1, 'neue Mail: Hinweis eingereiht');
+t(inbox_deliver($mail, 'u' . $M . '@post.site.test', $T) === 0 && $count('SELECT COUNT(*) FROM gp_web') === count(webpush_list($M, 'gp')), 'neue Mail: Hinweis eingereiht');
 gpush_flush();
 $all = json_encode([$WEB['sent'], $NTFY['sent']]);
 t($WEB['sent'] && $NTFY['sent'] && !preg_match('/Geheim|vertraulich|4711|0815|example\.org/', $all), 'Hinweis ohne Absender, Betreff oder Inhalt');
@@ -197,7 +198,7 @@ $code = inbox_deliver(str_replace('<a', '<b', $mail), 'u' . $M . '@post.site.tes
 $db->exec('ALTER TABLE gp_web_weg RENAME TO gp_web');
 t($code === 0 && $count("SELECT COUNT(*) FROM inbox_mail WHERE user_id = $M") === 2, 'kaputte Push-Ablage stoppt das Postfach nicht');
 $reset(); $NTFY['down'] = true; unset($GLOBALS['__gp_web']);   // wie die Postfix-Zustellung (Kommandozeile): sofort
-t(inbox_deliver(str_replace('<a', '<c', $mail), 'u' . $M . '@post.site.test', $T) === 0 && count($WEB['sent']) === 1, 'ntfy ausgefallen: Postfach und Browser laufen weiter');
+t(inbox_deliver(str_replace('<a', '<c', $mail), 'u' . $M . '@post.site.test', $T) === 0 && count($WEB['sent']) === count(webpush_list($M, 'gp')), 'ntfy ausgefallen: Postfach und Browser laufen weiter');
 $NTFY['down'] = false; $GLOBALS['__gp_web'] = true;
 t(count(tasks_defs_check()) === 2, 'Aufgabe „ghostpush“ vorhanden');
 function tasks_defs_check(): array { require_once __DIR__ . '/../../inc/core/tasks.php'; $s = (string)file_get_contents(__DIR__ . '/../../inc/core/tasks.php'); return array_filter([str_contains($s, "'ghostpush' => ["), str_contains($s, "case 'ghostpush':")]); }
@@ -221,20 +222,23 @@ gpush_send($M, 'probe');
 konto_loeschen($load($M));
 t(!$count("SELECT COUNT(*) FROM gp_devices WHERE user_id = $M") && !$count("SELECT COUNT(*) FROM push_subs WHERE user_id = $M") && !$count("SELECT COUNT(*) FROM gp_web WHERE user_id = $M")
   && !$count("SELECT COUNT(*) FROM gp_throttle WHERE user_id = $M") && setting('gp_prefs_' . $M, '') === '', 'Kontolöschung: alles weg');
-$adm = (string)file_get_contents($root . '/admin.php');
-t(preg_match("/case 'logout_all':.{0,800}FROM push_subs/s", $adm) === 1, '„alle anderen abmelden“ erfasst auch reine Browser-Konten');
 
-// ---- Aufstieg von Stand 34: vorhandene Geräte behalten die Warnungen, Recht wird nachgetragen
+// ---- Aufstieg von Stand 34: vorhandene Geräte behalten die Warnungen, Abos beide Zwecke, Recht wird nachgetragen
 test_2fa_session($oid);
 $db->exec('DELETE FROM gp_web'); $db->exec('DROP TABLE gp_web'); $db->exec('ALTER TABLE gp_devices DROP COLUMN warn');
+$db->exec('ALTER TABLE push_subs DROP COLUMN nexus'); $db->exec('ALTER TABLE push_subs DROP COLUMN gp'); $db->exec('DELETE FROM push_subs');
+$db->prepare("INSERT INTO push_subs (user_id, endpoint, p256dh, auth, ua, created) VALUES (?, ?, 'x', 'y', 'Alt', 1)")->execute([$oid, $ep('alt')]);
 $db->exec("DELETE FROM role_permissions WHERE permission = 'push.use'");
 $db->prepare("INSERT INTO gp_devices (user_id, name, ntfy_user, topic, created, state) VALUES (?, 'Alt', ?, 'x', ?, 'ok')")->execute([$oid, 'gn-geraet-alt' . $tag, gpush_now()]);
 $db->exec('PRAGMA user_version = 34');
 site_migrate($db);
 t($count("SELECT warn FROM gp_devices WHERE name = 'Alt'") === 1 && $count('SELECT COUNT(*) FROM gp_web') === 0 && $count("SELECT COUNT(*) FROM role_permissions WHERE role_id = $member AND permission = 'push.use'") === 1, 'Aufstieg 34 → 35');
+t($count("SELECT COUNT(*) FROM push_subs WHERE ua = 'Alt' AND nexus = 1 AND gp = 1") === 1, 'vorhandenes Browser-Abo: VRC Nexus und Postfach-Hinweis bleiben');
 $db->exec("DELETE FROM role_permissions WHERE role_id = $member AND permission = 'push.use'");
 site_migrate($db);
 t(!$count("SELECT COUNT(*) FROM role_permissions WHERE role_id = $member AND permission = 'push.use'"), 'entzogenes Recht bleibt entzogen');
+
+require __DIR__ . '/_ghostpush_review.php';
 
 rmrf($tmp);
 ob_end_flush();

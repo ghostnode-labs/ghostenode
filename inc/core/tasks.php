@@ -181,6 +181,7 @@ function task_run(string $id): string {
             return nx_push_run();
         case 'ghostpush':
             require_once APP_ROOT . '/inc/modules/ghostpush.php';
+            gpush_cleanup();
             return gpush_flush(100) . ' Benachrichtigungen zugestellt';
         case 'nexuslic':
             require_once APP_ROOT . '/inc/modules/nexuslic.php';

@@ -540,12 +540,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 case 'push_info': case 'push_sub': case 'push_unsub': case 'push_prefs': case 'push_test': {
                     require_once __DIR__ . '/inc/modules/nexus_push.php';
                     if ($act === 'push_sub') webpush_save($uid, (array)json_decode((string)($_POST['sub'] ?? ''), true), (string)($_POST['ua'] ?? ''));
-                    if ($act === 'push_unsub') webpush_delete($uid, (string)($_POST['endpoint'] ?? ''), (int)($_POST['id'] ?? 0));
+                    if ($act === 'push_unsub') webpush_delete($uid, '', (int)($_POST['id'] ?? 0), 'nexus');
                     if ($act === 'push_prefs') nx_push_save_prefs($uid, $_POST);
-                    $sent = $act === 'push_test' ? webpush_send_user($uid, ['title' => '🔔 VRC Nexus', 'body' => 'Push funktioniert! So sehen Meldungen über Freunde, Einladungen und Events aus.', 'tag' => 'test', 'url' => 'nexus.php']) : null;
+                    $sent = $act === 'push_test' ? webpush_send_user($uid, ['title' => '🔔 VRC Nexus', 'body' => 'Push funktioniert! So sehen Meldungen über Freunde, Einladungen und Events aus.', 'tag' => 'test', 'url' => 'nexus.php'], 'nexus') : null;
                     require_once __DIR__ . '/inc/core/tasks.php';
                     $tc = task_conf('vrcpush');
-                    $out = ['key' => webpush_public_key(), 'subs' => webpush_list($uid), 'prefs' => nx_push_prefs($uid), 'task_on' => $tc['on'], 'task_last' => $tc['last'], 'tasks_mode' => tasks_mode(), 'is_admin' => can('admin.access')];
+                    $out = ['key' => webpush_public_key(), 'subs' => webpush_list($uid, 'nexus'), 'active' => webpush_has($uid, (string)($_POST['endpoint'] ?? (json_decode((string)($_POST['sub'] ?? ''), true)['endpoint'] ?? '')), 'nexus'), 'prefs' => nx_push_prefs($uid), 'task_on' => $tc['on'], 'task_last' => $tc['last'], 'tasks_mode' => tasks_mode(), 'is_admin' => can('admin.access')];
                     if ($act === 'push_test') $out['msg'] = $sent ? 'Test an ' . $sent . ' Gerät(e) geschickt.' : 'Kein Gerät hat die Meldung angenommen – Push auf diesem Gerät neu aktivieren.';
                     if ($act === 'push_sub') $out['msg'] = 'Push auf diesem Gerät aktiviert.';
                     if ($act === 'push_unsub') $out['msg'] = 'Gerät abgemeldet.';
@@ -1426,6 +1426,7 @@ $erp18 = $acc && nxweb_erp_open($me ?? []);   // 🔞 18+-Reiter und seine Links
         <form class="panel" id="pushPanel" style="margin-bottom: 16px;">
             <div class="panel-title">Push-Benachrichtigungen (Handy &amp; PC)</div>
             <p class="vx-small">Meldungen kommen auch, wenn VRC Nexus nicht offen ist – z. B. aufs Android-Handy über Chrome. Auf dem iPhone: Seite erst „Zum Home-Bildschirm“ hinzufügen.</p>
+            <p class="vx-small">Der Knopf schaltet nur die Meldungen aus VRC Nexus ein. Hinweise aus GhostNode (z. B. Postfach) schaltest du unter <a href="me.php?tab=push">Mein Bereich → GhostPush</a> ein – beides geht im selben Browser.</p>
             <div id="pushDev" class="vx-small"></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;"><button type="button" class="btn btn-sm btn-gold" id="pushOn">Auf diesem Gerät aktivieren</button><button type="button" class="btn btn-sm" id="pushTest">Test schicken</button></div>
             <div style="display:flex;gap:14px;flex-wrap:wrap;">

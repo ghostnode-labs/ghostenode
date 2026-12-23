@@ -309,6 +309,7 @@ function totp_disable(int $uid): void {
     site_db()->prepare("UPDATE users SET totp_secret = '' WHERE id = ?")->execute([$uid]);
     recovery_prune($uid);   // mit Passkey bleiben die Codes gültig
     set_setting('totp_last_' . $uid, '0');
+    try { require_once APP_ROOT . '/inc/modules/ghostpush.php'; gpush_rights_changed($uid); } catch (Throwable $e) { /* GhostPush optional */ }
 }
 
 /** Code beim Login prüfen: '' (falsch), 'totp' oder 'recovery' (Code wird verbraucht) */

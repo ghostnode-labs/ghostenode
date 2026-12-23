@@ -7,7 +7,7 @@
  */
 require_once __DIR__ . '/ghostpush.php';
 
-const GPUSH_ADDS_PER_DAY = 20;   // neue Geräte je Konto und Tag (jedes legt einen Benutzer im Meldedienst an)
+const GPUSH_ADDS_PER_DAY = 20;   // neue Geräte je Mitglied und Tag (jedes legt einen Benutzer im Meldedienst an); nicht für Besitzerin/RootAdmin
 
 /** Aktion aus me.php (POST, CSRF dort geprüft) → ['msg' => …, 'neu' => Zugangsdaten|null]. Fremde Geräte-Nummern sind wirkungslos. */
 function gpush_me_action(array $me, array $in): array {
@@ -22,18 +22,26 @@ function gpush_me_action(array $me, array $in): array {
     $ok = fn(string $msg, ?array $neu = null): array => ['msg' => $msg, 'neu' => $neu];
     switch ((string)($in['do'] ?? '')) {
         case 'add':
-            if (!gpush_day_cap($uid, false, gpush_now(), 'add', GPUSH_ADDS_PER_DAY)) throw new RuntimeException('Heute wurden schon sehr viele Geräte angelegt – bitte morgen wieder.');
+            if (!$admin && !gpush_day_cap($uid, false, gpush_now(), 'add', GPUSH_ADDS_PER_DAY)) throw new RuntimeException('Heute wurden schon sehr viele Geräte angelegt – bitte morgen wieder.');
             return $ok('Gerät angelegt. Die Zugangsdaten stehen unten – nur jetzt.', gpush_device_add($uid, (string)($in['name'] ?? '')));
         case 'remove':
             return $ok(gpush_device_remove($uid, (int)($in['id'] ?? 0)) ? 'Gerät entfernt – der Zugang ist sofort weg.' : 'Dieses Gerät gibt es nicht.');
         case 'webadd':
-            webpush_save($uid, (array)json_decode((string)($in['sub'] ?? ''), true), (string)($in['ua'] ?? ''));
+            webpush_save($uid, (array)json_decode((string)($in['sub'] ?? ''), true), (string)($in['ua'] ?? ''), 'gp');
             return $ok('Dieser Browser ist angemeldet.');
         case 'webdel':
-            webpush_delete($uid, '', (int)($in['id'] ?? 0));   // nur eigene Nummern
+            $id = (int)($in['id'] ?? 0);   // nur eigene Nummern
+            $gp = array_filter(webpush_list($uid, 'gp'), fn($s) => (int)$s['id'] === $id);
+            webpush_delete($uid, '', $id, $gp ? 'gp' : null);   // nur GhostPush abmelden; ein reines VRC-Nexus-Abo wird ganz entfernt
             return $ok('Browser abgemeldet.');
         case 'test':
             if (!gpush_device_count($uid)) return $ok('Keine Testmeldung: noch kein Gerät.');
+            if ($admin) {   // Besitzerin/RootAdmin prüfen den Weg der Server-Warnungen (und dazu ihre Browser)
+                $web = gpush_send($uid, 'probe', false);
+                if (!array_filter(gpush_devices($uid), fn($d) => (int)$d['warn'] === 1)) return $ok('Keine Test-Warnung: kein Gerät bekommt Server-Warnungen – bitte ein ntfy-Gerät (neu) hinzufügen.' . ($web ? ' Der Browser-Test ist unterwegs.' : ''));
+                $n = gpush_melden('test', '', $uid);
+                return $ok($n || $web ? 'Testmeldung ist unterwegs.' : 'Keine Testmeldung: gerade eben schon getestet.');
+            }
             return $ok(gpush_send($uid, 'probe') ? 'Testmeldung ist unterwegs.' : 'Keine Testmeldung: gerade eben schon getestet oder beide Kanäle aus.');
         case 'mprefs':
             gpush_member_prefs_save($uid, $in);
@@ -84,11 +92,15 @@ function gpush_me_view(array $me, ?array $neu): void {
     }
     $dev = gpush_devices($uid);
     $subs = webpush_list($uid);
-    $full = count($dev) + count($subs) >= GPUSH_MAX_DEVICES;
+    $max = webpush_max($uid);
+    $full = count($dev) + count($subs) >= $max;
+    if ($admin && $conf && !array_filter($dev, fn($d) => (int)$d['warn'] === 1))
+        echo '<div class="me-card bad sz-xl" role="alert">' . gn_ui('warnung') . ' <b>Kein Gerät bekommt gerade Server-Warnungen.</b> Dafür unten ein ntfy-Gerät hinzufügen (ein älteres ohne Warnungen neu anlegen).</div>';
 
     // Browser
     echo '<section class="me-card sz-m"><h3>' . gn_img('glocke-pers', 22) . ' Dieser Browser</h3>'
        . '<p>Meldungen direkt im Browser, ohne zusätzliche App.</p>'
+       . '<p>Der Knopf schaltet die GhostPush-Meldungen (z. B. Postfach) für diesen Browser ein. Meldungen aus VRC Nexus schaltest du dort extra ein – beides geht im selben Browser.</p>'
        . '<p class="muted">Der Versand läuft über den Push-Dienst deines Browser-Herstellers: Google (Chrome), Microsoft (Edge), Mozilla (Firefox) oder Apple (Safari). Das sind US-Anbieter (CLOUD Act). Der Inhalt ist bis zum Browser verschlüsselt, der Anbieter sieht Zeitpunkt und Gerät. Erst dein Klick schaltet das ein.</p>'
        . '<p class="muted">iPhone und iPad: die Seite zuerst zum Home-Bildschirm hinzufügen und von dort öffnen.</p>'
        . $form('webadd', ' data-gp-web="' . e(webpush_public_key()) . '"') . '<input type="hidden" name="sub"><input type="hidden" name="ua">'
@@ -110,7 +122,7 @@ function gpush_me_view(array $me, ?array $neu): void {
     }
 
     // Geräte
-    echo '<section class="me-card sz-m"><h3>' . gn_img('geraete', 22) . ' Meine Geräte</h3><p class="muted">Höchstens ' . GPUSH_MAX_DEVICES . ' je Konto.</p>';
+    echo '<section class="me-card sz-m"><h3>' . gn_img('geraete', 22) . ' Meine Geräte</h3><p class="muted">Höchstens ' . $max . ' je Konto.</p>';
     if (!$dev && !$subs) echo '<p class="muted">Noch kein Gerät.</p>';
     foreach ($dev as $d) {
         echo '<div class="gp-dev"><span><b data-no-i18n>' . e($d['name']) . '</b> <small class="muted">ntfy-App</small><br><small class="muted">seit ' . e(date('d.m.Y', (int)$d['created'])) . ((int)$d['last_ok'] ? ' · zuletzt zugestellt ' . e(date('d.m.Y H:i', (int)$d['last_ok'])) : ' · noch nichts zugestellt') . ($admin && !(int)$d['warn'] ? ' · ohne Server-Warnungen (dafür neu hinzufügen)' : '') . '</small></span>'
@@ -118,7 +130,7 @@ function gpush_me_view(array $me, ?array $neu): void {
     }
     foreach ($subs as $s) {
         $pr = gpush_provider((string)(webpush_endpoint($uid, (int)$s['id'])));
-        echo '<div class="gp-dev"><span><b data-no-i18n>' . e($s['ua'] !== '' ? $s['ua'] : 'Browser') . '</b> <small class="muted">Browser' . ($pr !== '' ? ' · über ' . e($pr) . ' (US-Anbieter)' : '') . '</small><br><small class="muted">seit ' . e(date('d.m.Y', (int)$s['created'])) . ((int)$s['last_ok'] ? ' · zuletzt zugestellt ' . e(date('d.m.Y H:i', (int)$s['last_ok'])) : ' · noch nichts zugestellt') . '</small></span>'
+        echo '<div class="gp-dev"><span><b data-no-i18n>' . e($s['ua'] !== '' ? $s['ua'] : 'Browser') . '</b> <small class="muted">Browser · ' . e(implode(' + ', array_filter([(int)$s['gp'] ? 'GhostPush' : '', (int)$s['nexus'] ? 'VRC Nexus' : '']))) . ($pr !== '' ? ' · über ' . e($pr) . ' (US-Anbieter)' : '') . '</small><br><small class="muted">seit ' . e(date('d.m.Y', (int)$s['created'])) . ((int)$s['last_ok'] ? ' · zuletzt zugestellt ' . e(date('d.m.Y H:i', (int)$s['last_ok'])) : ' · noch nichts zugestellt') . '</small></span>'
            . $form('webdel') . '<input type="hidden" name="id" value="' . (int)$s['id'] . '"><button class="btn btn-sm btn-danger" data-gp-confirm="Browser abmelden?"' . $off . '>Abmelden</button></form></div>';
     }
     if ($dev || $subs) echo $form('test') . '<button class="btn"' . $off . '>Testmeldung senden</button></form>';
