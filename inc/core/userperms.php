@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Einzelne Rechte je Konto (Besitzerin): neben Rollen kann ein Konto ein einzelnes Recht direkt bekommen – nur GEBEN, nie verbieten.
- * Tabelle user_permissions (Migration 30). Eingerechnet wird an genau EINER Stelle: roles_perms_of() (inc/core/roles.php) – damit sehen
+ * Tabelle user_permissions (Migration 31). Eingerechnet wird an genau EINER Stelle: roles_perms_of() (inc/core/roles.php) – damit sehen
  * Sitzung (user_load), API (roles_user_permissions) und alle Module dasselbe. Ablauf wird beim Rechnen geprüft (abgelaufen wirkt sofort nicht
  * mehr, das Aufräumen ist nur Kosmetik + Protokoll). Unbekannte/entfernte Rechte werden ignoriert. „Ansicht als Rolle“ rechnet nie mit.
  *

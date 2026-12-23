@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Einzelne Rechte je Konto (inc/core/userperms.php, Migration 30): geben/entfernen, Ablauf, nur eigene Rechte, Rang, Besitzerinnen-/RootAdmin-
+ * Einzelne Rechte je Konto (inc/core/userperms.php, Migration 31): geben/entfernen, Ablauf, nur eigene Rechte, Rang, Besitzerinnen-/RootAdmin-
  * Rechte, Selbstvergabe, „Ansicht als Rolle“, 2FA-Pflicht, 18+ ohne Verified 18+, unbekannte Rechte, gesperrtes Konto, Löschung, Export,
  * gefälschte Anfragen (Mock-Server php -S). Nur Attrappen – keine echten Konten.
  *   php tools/tests/einzelrechte_test.php          (SQLite)
@@ -41,7 +41,14 @@ $raw = function (int $uid, string $perm, ?int $exp = null) use ($db) { $db->prep
     $db->prepare('INSERT INTO user_permissions (user_id, permission, granted_by, note, created, expires) VALUES (?, ?, NULL, ?, ?, ?)')->execute([$uid, $perm, '', time(), $exp]); };
 $perms = fn(int $uid) => user_load($uid)['permissions'];
 
-t(!array_diff(['user_id', 'permission', 'granted_by', 'note', 'created', 'expires'], db_columns($db, 'user_permissions')) && (int)$db->query('PRAGMA user_version')->fetchColumn() >= 30, 'Migration 30: Tabelle user_permissions (' . $engine . ')');
+t(!array_diff(['user_id', 'permission', 'granted_by', 'note', 'created', 'expires'], db_columns($db, 'user_permissions')) && (int)$db->query('PRAGMA user_version')->fetchColumn() >= 31, 'Migration 31: Tabelle user_permissions (' . $engine . ')');
+
+foreach ([29, 30, 30] as $v) {   // Stand 29, Stand 30 (Medien-Ablage schon live) und wiederholt
+    if ($v === 29) $db->exec('DROP TABLE user_permissions');
+    $db->exec('PRAGMA user_version = ' . $v); site_migrate($db);
+    if (!in_array('user_permissions', db_tables($db), true) || (int)$db->query('PRAGMA user_version')->fetchColumn() !== SITE_SCHEMA_VERSION) t(false, 'Migration ab Stand ' . $v);
+}
+t(in_array('user_permissions', db_tables($db), true), 'Migration läuft ab Stand 29 und 30 und ist wiederholbar');
 
 $PW = 'Test-Passwort-123!';
 $mem = (int)$one("SELECT id FROM roles WHERE name = 'Mitglied'");
