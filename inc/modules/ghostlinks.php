@@ -369,6 +369,11 @@ function gl_stats(array $ids, int $days = 30): array {
 
 // ---------------------------------------------------------------- Melden (ohne Konto, ohne gespeicherte IP)
 
+/** Schlüssel für die Bremse: IPv4 ganz, IPv6 nur das /64-Netz */
+function gl_ip_key(string $ip): string {
+    $b = @inet_pton($ip);
+    return is_string($b) && strlen($b) === 16 && substr($b, 0, 12) !== "\0\0\0\0\0\0\0\0\0\0\xff\xff" ? bin2hex(substr($b, 0, 8)) . '::/64' : $ip;
+}
 function gl_report(string $code, string $reason, string $note, string $ip, ?int $now = null): string {
     $now = $now ?? time();
     $ok = 'Danke – die Meldung ist bei der Moderation.';
@@ -382,7 +387,7 @@ function gl_report(string $code, string $reason, string $note, string $ip, ?int 
     if ((int)$st->fetchColumn() >= 20) return $ok;
     $db->prepare("INSERT INTO gl_reports (link_id, code, reason, note, created, status, handled_by, handled_at) VALUES (?, ?, ?, ?, ?, 'open', 0, 0)")
        ->execute([(int)$r['id'], $r['code'], $reason, mb_substr(trim(str_replace("\r", '', $note)), 0, 500), $now]);
-    gl_audit('GhostLinks: gemeldet', $r['code'] . ' · ' . GL_REASONS[$reason], 'warn', ['id' => null, 'username' => 'Meldung']);
+    // kein Eintrag im Protokoll: der trüge IP-Adresse und Browser-Kennung der meldenden Person – die Meldung selbst ist der Nachweis
     return $ok;
 }
 

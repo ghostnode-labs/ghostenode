@@ -172,6 +172,12 @@ const t = (ok, name) => { n++; if (!ok) fails++; if (!ok || process.env.VERBOSE)
         await page.click('[data-gl-tab=history]');
         t((await page.locator('#gl-history li').count()) >= 1, 'Verlauf zeigt Einträge');
 
+        // ---- Melden (echtes Formular im Browser) ----
+        await page.goto(info.base + '/l.php?melden=1&code=abc');
+        await page.check('input[name=reason][value=spam]');
+        await page.click('button[type=submit]');
+        t((await page.textContent('h1')).includes('Meldung gesendet'), 'Meldeformular lässt sich absenden');
+
         // ---- Kurzlink → QR ----
         await page.goto(info.base + '/__testlogin');
         await page.goto(info.base + '/links.php');

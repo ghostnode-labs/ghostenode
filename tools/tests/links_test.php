@@ -177,8 +177,9 @@ $db->exec('UPDATE users SET active = 1 WHERE id = ' . $anna);
 // Vorschau für neue Konten
 $db->exec("UPDATE gl_links SET approved = 0 WHERE code = 'mein-link_1'");
 [$c, $h, $b] = $get('/mein-link_1', $short);
-t($c === 200 && !isset($h['location']) && str_contains($b, 'https://example.org/neu') && str_contains($b, 'mein-link_1?ok=1'), 'neues Konto: erst Vorschau');
-t($get('/mein-link_1?ok=1', $short)[0] === 302, '… „Zum Ziel“ leitet weiter');
+t($c === 200 && !isset($h['location']) && str_contains($b, 'https://example.org/neu') && str_contains($b, 'href="https://example.org/neu"'), 'neues Konto: erst Vorschau, „Zum Ziel“ führt direkt hin');
+[$c, $h] = $get('/mein-link_1?ok=1&p=0', $short);
+t($c === 200 && !isset($h['location']) && $get('/l.php?c=mein-link_1&ok=1')[0] === 200, '… keine Angabe in der Adresse überspringt die Vorschau');
 set_setting('ghostlinks_new', '0');
 t($get('/mein-link_1', $short)[0] === 302, 'in der Zentrale abschaltbar');
 set_setting('ghostlinks_new', '1');
@@ -224,12 +225,20 @@ $db->exec('DELETE FROM gl_reports');
 array_map('unlink', glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: []);
 [$c, , $b] = $get('/_melden?code=mein-link_1', $short);
 t($c === 200 && str_contains($b, 'name="reason"') && !str_contains($b, 'example.org'), 'Meldeformular ohne Konto, ohne Ziel');
+t($get('/_melden', $short)[1]['referrer-policy'] === 'same-origin' && $get('/l.php?melden=1')[1]['referrer-policy'] === 'same-origin', 'Meldeformular: der Browser sendet seine Herkunft mit (sonst „Origin: null“ → abgelehnt)');
+t($get('/_melden', $short + ['post' => ['code' => 'mein-link_1', 'reason' => 'spam'], 'headers' => ['Origin: null']])[0] === 403, 'Herkunft „null“ abgelehnt');
 [$c] = $get('/_melden', $short + ['post' => ['code' => 'https://gnlabs-kurz.de/mein-link_1+', 'reason' => 'phishing', 'note' => 'Verdächtig']]);
 t($c === 200 && (int)$one('SELECT COUNT(*) FROM gl_reports') === 1, 'Meldung gespeichert');
 t($get('/_melden', $short + ['post' => ['code' => 'gibtsnicht', 'reason' => 'spam']])[0] === 200 && (int)$one('SELECT COUNT(*) FROM gl_reports') === 1, 'unbekanntes Kürzel: gleiche Antwort, nichts gespeichert');
 t($get('/_melden', $short + ['post' => ['code' => 'mein-link_1', 'reason' => 'spam'], 'headers' => ['Origin: https://evil.test']])[0] === 403, 'fremde Herkunft abgelehnt');
 for ($i = 0; $i < 8; $i++) $last = $get('/_melden', $short + ['post' => ['code' => 'mein-link_1', 'reason' => 'spam']])[0];
 t($last === 429 && (int)$one('SELECT COUNT(*) FROM gl_reports') <= 5, 'Melde-Bremse');
+
+array_map('unlink', glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: []);
+$alogs = (int)$one('SELECT COUNT(*) FROM audit_log');
+gl_report('mein-link_1', 'spam', '', '203.0.113.90');
+t((int)$one('SELECT COUNT(*) FROM audit_log') === $alogs, 'Meldung: kein Protokoll-Eintrag mit IP-Adresse/Browser-Kennung');
+t(gl_ip_key('2001:db8:1:2:aaaa::1') === gl_ip_key('2001:db8:1:2:bbbb::9') && gl_ip_key('2001:db8:1:3::1') !== gl_ip_key('2001:db8:1:2::1') && gl_ip_key('192.0.2.7') === '192.0.2.7', 'Bremse: IPv6 je /64');
 
 // links.php: Gast, CSRF, fremde Links
 [$c, $h, $b] = $get('/links.php');

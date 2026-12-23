@@ -53,6 +53,8 @@ $code = $short ? (string)($_SERVER['GN_LINKS_CODE'] ?? '') : ($q('w') !== '' ? $
 $preview = $short ? (string)($_SERVER['GN_LINKS_PLUS'] ?? '') === '+' : $q('p') === '1';
 $code = strtolower($code);
 $gate = !$short && $q('w') !== '';
+// Formular „Melden“: „no-referrer“ ließe den Browser „Origin: null“ senden – die Herkunftsprüfung unten braucht die echte Adresse (nur an uns selbst)
+if ($view === 'melden') header('Referrer-Policy: same-origin');
 
 if ($view === 'melden') {
     $msg = ''; $ref = $post ? $p('code') : $q('code');
@@ -122,23 +124,23 @@ $limited = (int)$r['max_hits'] > 0;
 $locked = $r['pass_hash'] !== '';
 // Begrenzte Aufrufe: Bots und HEAD bekommen nie das Ziel (sonst ließe sich die Grenze umgehen)
 if ($limited && ($kind === 'b' || $head)) { if (!$head) gl_count($r, 'b'); $page(200, 'Kurzlink', '<h1>Kurzlink</h1><p>Bitte mit einem Browser öffnen.</p>'); }
-$newPreview = gl_needs_preview($r) && $q('ok') !== '1';
+$isNew = gl_needs_preview($r);   // ohne Umgehung per Adresse: die Vorschau verlinkt direkt das Ziel
 if ($preview && $limited) {
     $page(200, 'Vorschau', '<h1>Ziel erst beim Öffnen</h1><p>Dieser Link hat eine begrenzte Zahl von Aufrufen. Sein Ziel wird erst beim Öffnen gezeigt.</p>'
         . '<p>' . ($locked ? '' : '<a class="btn" rel="noreferrer" href="' . $h($path) . '">Öffnen</a> ') . '<a href="' . $h($melden) . '">Link melden</a></p>');
 }
-if ($preview || ($newPreview && !($locked && $limited))) {
-    // Wird das Ziel direkt verlinkt (Passwort bereits geprüft oder begrenzter Link), zählt schon das Anzeigen
-    $direct = $locked || $limited;
+if ($preview || ($isNew && !($locked && $limited))) {
+    // Wird das Ziel direkt verlinkt (Passwort bereits geprüft, begrenzter oder neuer Link), zählt schon das Anzeigen
+    $direct = $locked || $limited || $isNew;
     if ($direct && !$head && !gl_count($r, $kind, $mark)) $none('gone');
-    $weiter = '<a class="btn" rel="noreferrer noopener" href="' . $h($direct ? $r['target'] : $join($path, 'ok=1')) . '">Zum Ziel</a>';
+    $weiter = '<a class="btn" rel="noreferrer noopener" href="' . $h($direct ? $r['target'] : $path) . '">Zum Ziel</a>';
     $page(200, 'Vorschau', '<h1>Wohin führt dieser Link?</h1><p class="url">' . $h($r['target']) . '</p>'
-        . (gl_needs_preview($r) ? '<p>Dieser Link ist neu und zeigt deshalb zuerst sein Ziel. Öffne ihn nur, wenn du ihn erwartet hast.</p>' : '')
+        . ($isNew ? '<p>Dieser Link ist neu und zeigt deshalb zuerst sein Ziel. Öffne ihn nur, wenn du ihn erwartet hast.</p>' : '')
         . '<p>' . $weiter . ' <a href="' . $h($melden) . '">Link melden</a></p>');
 }
 if (!$head && !gl_count($r, $kind, $mark)) $none('gone');
 header('Location: ' . $r['target'], true, $post ? 303 : 302);
 exit;
 
-/** Absender-Adresse nur für die Bremse (wird dort gehasht, nirgends gespeichert) */
-function client_ip_of(): string { return (string)($_SERVER['REMOTE_ADDR'] ?? '?'); }
+/** Absender-Adresse nur für die Bremse (wird dort gehasht, nirgends gespeichert); IPv6 je /64 – ein Anschluss hat dort beliebig viele Adressen */
+function client_ip_of(): string { return gl_ip_key((string)($_SERVER['REMOTE_ADDR'] ?? '?')); }
