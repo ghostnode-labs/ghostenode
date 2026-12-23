@@ -62,27 +62,49 @@ function tr_status(int $uid): array {
             'langs' => array_map(function ($c, $l) { return ['code' => $c, 'name' => $l[1]]; }, array_keys(TR_LANGS), TR_LANGS)];
 }
 
+const TR_MAX_RESPONSE = 1048576;
+/** Die Anfrage wurde sicher nicht berechnet (Verbindung kam nie zustande oder klare Ablehnung 4xx) – nur dann wird Kontingent zurückgebucht */
+class TrNotBilled extends RuntimeException {}
+
+/**
+ * Ein Abruf bei einem Übersetzer ($body null = GET) → [Status, Antwort|false, Fehlertext, gesendet?]. Antworten über 1 MB werden abgebrochen.
+ * Test-Haken $GLOBALS['__tr_http'](url, headers, body) → [Status, Antwort|false, Fehlertext?, gesendet?]
+ */
+function tr_http(string $url, array $headers, ?string $body, array $curl): array {
+    if (isset($GLOBALS['__tr_http'])) {
+        $r = $GLOBALS['__tr_http']($url, $headers, (string)$body);
+        $raw = is_string($r[1]) && strlen($r[1]) <= TR_MAX_RESPONSE ? $r[1] : false;
+        return [(int)$r[0], $raw, (string)($r[2] ?? ''), (bool)($r[3] ?? true)];
+    }
+    $buf = '';
+    $ch = curl_init($url);
+    curl_setopt_array($ch, $curl + [CURLOPT_HTTPHEADER => $headers, CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_WRITEFUNCTION => function ($c, string $d) use (&$buf): int { if (strlen($buf) + strlen($d) > TR_MAX_RESPONSE) return 0; $buf .= $d; return strlen($d); }]);
+    if ($body !== null) curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body]);
+    $ok = curl_exec($ch) !== false;
+    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $sent = $ok || (float)curl_getinfo($ch, CURLINFO_PRETRANSFER_TIME) > 0;
+    $err = curl_error($ch);
+    curl_close($ch);
+    return [$code, $ok ? $buf : false, $err, $sent];
+}
+/** Ausnahme zum Ergebnis eines Abrufs: TrNotBilled nur, wenn nie gesendet oder klar abgelehnt (4xx) */
+function tr_fail(string $msg, int $code, bool $sent): RuntimeException {
+    return !$sent || ($code >= 400 && $code < 500) ? new TrNotBilled($msg, $code) : new RuntimeException($msg, $code);
+}
+
 /** HTTP-Fehler mit Status als Code (z. B. 456 = DeepL-Kontingent leer) – inc/modules/ghosttranslate.php wertet ihn aus */
 function tr_post(string $url, array $headers, array $body, string $who): array {
     $headers = array_merge(['Content-Type: application/json', 'Accept: application/json'], $headers);
-    $json = json_encode($body, JSON_UNESCAPED_UNICODE);
-    if (isset($GLOBALS['__tr_http'])) [$code, $raw, $err] = $GLOBALS['__tr_http']($url, $headers, $json) + [2 => ''];   // Test-Attrappe (kein Netz)
-    else {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 6,
-                                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | (getenv('NEXUS_TR_TEST') ? CURLPROTO_HTTP : 0),
-                                CURLOPT_HTTPHEADER => $headers, CURLOPT_POSTFIELDS => $json]);
-        $raw = curl_exec($ch);
-        $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        $err = curl_error($ch);
-        curl_close($ch);
-    }
-    if ($raw === false) throw new RuntimeException($who . ' ist nicht erreichbar (' . $err . ').');
+    [$code, $raw, $err, $sent] = tr_http($url, $headers, (string)json_encode($body, JSON_UNESCAPED_UNICODE), [CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 6,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | (getenv('NEXUS_TR_TEST') ? CURLPROTO_HTTP : 0)]);
+    if ($raw === false) throw tr_fail($who . ' ist nicht erreichbar (' . $err . ').', $code, $sent);
     $d = json_decode((string)$raw, true);
     if ($code < 200 || $code >= 300) {
         $hint = [400 => 'Anfrage ungültig', 401 => 'Schlüssel ungültig', 403 => 'Schlüssel ungültig oder nicht freigeschaltet', 429 => 'zu viele Anfragen – kurz warten', 456 => 'Monatskontingent aufgebraucht'][$code] ?? 'Fehler ' . $code;
-        $msg = is_array($d) ? (string)($d['message'] ?? (is_array($d['error'] ?? null) ? ($d['error']['message'] ?? '') : '')) : '';
-        throw new RuntimeException($who . ': ' . $hint . ($msg !== '' ? ' (' . mb_substr($msg, 0, 120) . ')' : ''), $code);
+        $msg = is_array($d) ? ($d['message'] ?? (is_array($d['error'] ?? null) ? ($d['error']['message'] ?? '') : '')) : '';
+        $msg = is_string($msg) ? $msg : '';
+        throw tr_fail($who . ': ' . $hint . ($msg !== '' ? ' (' . mb_substr($msg, 0, 120) . ')' : ''), $code, $sent);
     }
     return is_array($d) ? $d : [];
 }
@@ -103,8 +125,8 @@ function tr_deepl(string $key, string $text, string $target, string $source = ''
     if ($source !== '') $body['source_lang'] = $source;
     if ($formality === 'more' || $formality === 'less') $body['formality'] = 'prefer_' . $formality;
     $d = tr_post(tr_deepl_base($key) . '/v2/translate', ['Authorization: DeepL-Auth-Key ' . $key], $body, 'DeepL');
-    $t = $d['translations'][0] ?? [];
-    return ['text' => (string)($t['text'] ?? ''), 'detected' => (string)($t['detected_source_language'] ?? '')];
+    $t = is_array($d['translations'] ?? null) && is_array($d['translations'][0] ?? null) ? $d['translations'][0] : [];
+    return ['text' => is_string($t['text'] ?? null) ? $t['text'] : '', 'detected' => is_string($t['detected_source_language'] ?? null) ? $t['detected_source_language'] : ''];
 }
 
 /** → ['text', 'detected', 'provider', 'target'] */
@@ -121,8 +143,8 @@ function tr_translate(int $uid, string $text, string $target = '', string $provi
     if ($provider === 'deepl') return tr_deepl($key, $text, $target) + ['provider' => 'deepl', 'target' => $target];
     $base = getenv('NEXUS_GOOGLE_BASE') ?: 'https://translation.googleapis.com';
     $d = tr_post($base . '/language/translate/v2?key=' . rawurlencode($key), [], ['q' => [$text], 'target' => TR_LANGS[$target][0], 'format' => 'text'], 'Google');
-    $t = $d['data']['translations'][0] ?? [];
-    return ['text' => (string)($t['translatedText'] ?? ''), 'detected' => strtoupper((string)($t['detectedSourceLanguage'] ?? '')), 'provider' => 'google', 'target' => $target];
+    $t = is_array($d['data']['translations'][0] ?? null) ? $d['data']['translations'][0] : [];
+    return ['text' => is_string($t['translatedText'] ?? null) ? $t['translatedText'] : '', 'detected' => is_string($t['detectedSourceLanguage'] ?? null) ? strtoupper($t['detectedSourceLanguage']) : '', 'provider' => 'google', 'target' => $target];
 }
 
 /** Chatbox: übersetzen und je nach Einstellung mit Original kombinieren (max. 144 Zeichen) */

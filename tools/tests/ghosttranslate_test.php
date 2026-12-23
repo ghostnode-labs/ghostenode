@@ -36,10 +36,12 @@ function rmrf(string $d): void { foreach (scandir($d) ?: [] as $f) { if ($f === 
 function err(callable $f): string { try { $f(); return ''; } catch (Throwable $e) { return $e->getMessage() ?: 'Fehler'; } }
 
 // ---- Attrappe für beide Anbieter
-$NET = ['log' => [], 'code' => 200, 'down' => false];
+$NET = ['log' => [], 'code' => 200, 'down' => false, 'timeout' => false, 'raw' => null];
 $GLOBALS['__tr_http'] = function (string $url, array $headers, string $body) use (&$NET): array {
     $NET['log'][] = [$url, $headers, $body];
-    if ($NET['down']) return [0, false, 'Verbindung abgelehnt'];
+    if ($NET['down']) return [0, false, 'Verbindung abgelehnt', false];
+    if ($NET['timeout']) return [0, false, 'Zeitüberschreitung', true];
+    if ($NET['raw'] !== null) return [200, $NET['raw']];
     if ($NET['code'] !== 200) return [$NET['code'], json_encode(['message' => 'nein', 'error' => 'nein'])];
     $j = json_decode($body, true) ?: [];
     if (str_ends_with($url, '/v2/usage')) return [200, '{"character_count":123,"character_limit":500000}'];
@@ -68,7 +70,7 @@ $M2 = $mk('Mzw', ['ghosttranslate.use']);
 $N = $mk('Non', ['media.browse']);
 $A = $mk('Adm', ['admin.access', 'ghosttranslate.manage']);
 $u = fn(int $id) => user_load($id);
-$tr = fn(int $id, array $in) => gt_translate($u($id), $in + ['target' => 'EN-US']);
+$tr = function (int $id, array $in) use ($u, $db) { $db->exec("DELETE FROM gt_usage WHERE scope LIKE 'r%'"); return gt_translate($u($id), $in + ['target' => 'EN-US']); };   // Minuten-Bremse wird eigens geprüft
 
 // ---- Server-Umgebung
 foreach (['http://evil.test:5000', 'https://127.0.0.1:5000', 'http://127.0.0.1', 'http://127.0.0.1:5000/pfad', 'http://localhost:5000', 'http://127.0.0.1:5000@evil.test', 'http://127.0.0.1:99999', "http://127.0.0.1:5000\nx"] as $bad) {
@@ -76,11 +78,11 @@ foreach (['http://evil.test:5000', 'https://127.0.0.1:5000', 'http://127.0.0.1',
     if (gt_env()['libre'] !== '' && $bad !== "http://127.0.0.1:5000\nx") { t(false, 'LibreTranslate-Adresse abgelehnt: ' . $bad); }
 }
 $GLOBALS['__gt_env'] = ['GN_LIBRETRANSLATE_URL' => 'http://evil.test:5000', 'GN_DEEPL_KEY' => 'kurz'];
-t(gt_env() === ['libre' => '', 'deepl' => ''], 'nur http://127.0.0.1:<Port>; unplausibler Schlüssel zählt nicht');
+t(gt_env() === ['libre' => '', 'libre_key' => '', 'deepl' => ''], 'nur http://127.0.0.1:<Port>; unplausibler Schlüssel zählt nicht');
 unset($GLOBALS['__gt_env']);
-file_put_contents($tmp . '/translate.env', "GN_LIBRETRANSLATE_URL='http://127.0.0.1:5005'\nGN_DEEPL_KEY='$DK'\n");
+file_put_contents($tmp . '/translate.env', "GN_LIBRETRANSLATE_URL='http://127.0.0.1:5005'\nGN_DEEPL_KEY='$DK'\nGN_LIBRETRANSLATE_KEY='lt-geheim-12345'\n");
 putenv('GN_TRANSLATE_ENV=' . $tmp . '/translate.env');
-t(gt_env() === ['libre' => 'http://127.0.0.1:5005', 'deepl' => $DK], 'Server-Datei translate.env wird gelesen');
+t(gt_env() === ['libre' => 'http://127.0.0.1:5005', 'libre_key' => 'lt-geheim-12345', 'deepl' => $DK], 'Server-Datei translate.env wird gelesen');
 putenv('GN_TRANSLATE_ENV=' . $tmp . '/fehlt.env');
 
 // ---- ohne Anbieter, Rechte
@@ -96,6 +98,15 @@ t(str_contains(err(fn() => $tr($M, ['text' => "  \n "])), 'Text eingeben') && st
   && str_contains(err(fn() => $tr($M, ['text' => 'a', 'target' => 'XX'])), 'Zielsprache') && str_contains(err(fn() => $tr($M, ['text' => 'a', 'source' => 'XX'])), 'Ausgangssprache')
   && str_contains(err(fn() => $tr($M, ['text' => 'a', 'provider' => 'google'])), 'nicht zur Verfügung') && str_contains(err(fn() => $tr($M, ['text' => ['a']])), 'Text eingeben') && !$NET['log'], 'leere/zu lange/fremde Eingaben ohne Aufruf');
 
+// ---- zentrales DeepL: Standard aus, :fx nie
+t(!gt_central_on() && array_keys(gt_providers($M)) === ['libre'] && str_contains(err(fn() => $tr($M, ['text' => 'a', 'provider' => 'deepl'])), 'nicht zur Verfügung') && !$NET['log'], 'zentrales DeepL ist trotz Schlüssel standardmäßig aus');
+set_setting('ghosttranslate_deepl', '1');
+$GLOBALS['__gt_env'] = ['GN_DEEPL_KEY' => 'central-0000-1111-2222-333344445555:fx'];
+t(gt_providers($M) === [] && !gt_central_ready() && str_contains(err(fn() => $tr($M, ['text' => 'a', 'provider' => 'deepl'])), 'kein Übersetzer') && gt_central_usage($u($A)) === null && !$NET['log'], 'zentraler Schlüssel aus dem kostenlosen Tarif wird nie benutzt');
+ob_start(); test_2fa_session($A); admin_gt_view($u($A)); $html = ob_get_clean();
+t(str_contains($html, 'wird nicht benutzt') && str_contains($html, 'Vorher bei DeepL klären, ob eine Übersetzungsseite für Mitglieder mit eurem Vertrag erlaubt ist.') && str_contains($html, 'name="deepl"'), 'Zentrale: Meldung zum :fx-Schlüssel, eigener Schalter mit Hinweis');
+$GLOBALS['__gt_env'] = $envBoth;
+
 // ---- LibreTranslate (Standard)
 t(array_keys(gt_providers($M)) === ['libre', 'deepl'], 'Vorauswahl: eigener Server zuerst, Google nie');
 $r = $tr($M, ['text' => 'Guten Morgen', 'formality' => 'more', 'target' => 'ZH-HANS']);
@@ -103,21 +114,26 @@ $r = $tr($M, ['text' => 'Guten Morgen', 'formality' => 'more', 'target' => 'ZH-H
 t($r['text'] === 'LT(Guten Morgen)' && $r['provider'] === 'libre' && $r['detected'] === 'DE' && $url === 'http://127.0.0.1:5000/translate'
   && $b === ['q' => 'Guten Morgen', 'source' => 'auto', 'target' => 'zh-Hans', 'format' => 'text'], 'LibreTranslate: Anfrage und Antwort, keine Anrede');
 t(gt_libre_code('NB') === 'nb' && gt_libre_code('PT-BR') === 'pt-BR' && gt_libre_code('ZH-HANT') === 'zh-Hant' && gt_libre_code('EN-GB') === 'en' && gt_libre_code('DE') === 'de', 'Sprachkennungen LibreTranslate');
-t(gt_used('u' . $M, gt_period('day')) === 12 && gt_used('all', gt_period('month')) === 12, 'Zeichen gebucht (Zeichen, nicht Bytes)');
+t(gt_used('u' . $M, gt_period('day')) === 12 && gt_used('all', gt_period('month')) === 0 && !isset($b['api_key']), 'eigener Server: nur Tagesgrenze (Zeichen, nicht Bytes), ohne Schlüssel kein api_key');
+$GLOBALS['__gt_env'] = $envBoth + ['GN_LIBRETRANSLATE_KEY' => 'lt-geheim-12345'];
+$tr($M2, ['text' => 'mit Kennung']); $b = json_decode(end($NET['log'])[2], true);
+t($b['api_key'] === 'lt-geheim-12345', 'LibreTranslate-Schlüssel geht als api_key mit');
+$GLOBALS['__gt_env'] = $envBoth; $db->exec("DELETE FROM gt_usage WHERE scope = 'u$M2'");
 
 // ---- DeepL zentral
 $r = $tr($M, ['text' => 'Schön, dich zu sehen', 'provider' => 'deepl', 'source' => 'DE', 'formality' => 'less']);
 [$url, $hd, $body] = end($NET['log']); $b = json_decode($body, true);
 t($r['text'] === 'DL(Schön, dich zu sehen)' && $url === 'https://api.deepl.com/v2/translate' && in_array('Authorization: DeepL-Auth-Key ' . $DK, $hd, true)
   && $b === ['text' => ['Schön, dich zu sehen'], 'target_lang' => 'EN-US', 'source_lang' => 'DE', 'formality' => 'prefer_less'], 'DeepL: Pro-Adresse, Anmeldekopf, source_lang, prefer_less');
-t(!gt_free_tier('deepl', $M) && gt_used('u' . $M, gt_period('day')) === 32, 'zentral zählt mit');
+t(!gt_free_tier('deepl', $M) && gt_used('u' . $M, gt_period('day')) === 32 && gt_used('all', gt_period('month')) === 20, 'zentral zählt auf Tag und Monat');
+t(gt_by_text('deepl') === 'Übersetzt mit DeepL' && gt_by_text('own') === 'Übersetzt mit DeepL' && gt_by_text('libre') === 'Übersetzt auf dem GhostNode-Server', 'Anbieter am Ergebnis');
 
 // ---- eigener Schlüssel
 tr_key_save($M, 'deepl', $OK);
 t(array_keys(gt_providers($M)) === ['libre', 'deepl', 'own'] && array_keys(gt_providers($M2)) === ['libre', 'deepl'] && gt_free_tier('own', $M), 'eigener Schlüssel nur für die Person, :fx = kostenloser Tarif');
 $r = $tr($M, ['text' => 'Eigener Weg', 'provider' => 'own']);
 [$url, $hd] = end($NET['log']);
-t($r['provider'] === 'own' && $url === 'https://api-free.deepl.com/v2/translate' && in_array('Authorization: DeepL-Auth-Key ' . $OK, $hd, true) && gt_used('u' . $M, gt_period('day')) === 32 && gt_used('all', gt_period('month')) === 32, 'eigener Schlüssel: Free-Adresse, zählt nicht aufs gemeinsame Kontingent');
+t($r['provider'] === 'own' && $url === 'https://api-free.deepl.com/v2/translate' && in_array('Authorization: DeepL-Auth-Key ' . $OK, $hd, true) && gt_used('u' . $M, gt_period('day')) === 32 && gt_used('all', gt_period('month')) === 20, 'eigener Schlüssel: Free-Adresse, zählt nicht aufs gemeinsame Kontingent');
 t(str_contains(err(fn() => $tr($M2, ['text' => 'x', 'provider' => 'own'])), 'nicht zur Verfügung'), 'fremder eigener Schlüssel nicht nutzbar');
 t(tr_translate($M, 'alt', 'DE', 'deepl')['text'] === 'DL(alt)', 'bisheriger Weg (tr_translate, VRC Nexus) unverändert nutzbar');
 
@@ -129,7 +145,7 @@ $tr($M2, ['text' => 'Guten Morgen', 'target' => 'ZH-HANS']);
 t(count($NET['log']) === $calls + 1, 'andere Person: eigener Eintrag');
 $dump = json_encode($db->query('SELECT * FROM gt_cache')->fetchAll(PDO::FETCH_ASSOC)) . json_encode($db->query('SELECT * FROM gt_usage')->fetchAll(PDO::FETCH_ASSOC))
     . json_encode($db->query('SELECT * FROM audit_log')->fetchAll(PDO::FETCH_ASSOC)) . json_encode($db->query('SELECT * FROM settings')->fetchAll(PDO::FETCH_ASSOC));
-t(!preg_match('/Guten Morgen|Eigener Weg|dich zu sehen|central-0000|own-aaaa/', $dump), 'weder Text noch Ergebnis noch Schlüssel im Klartext in Datenbank oder Protokoll');
+t(!preg_match('/Guten Morgen|Eigener Weg|dich zu sehen|central-0000|own-aaaa|lt-geheim/', $dump), 'weder Text noch Ergebnis noch Schlüssel im Klartext in Datenbank oder Protokoll');
 $GLOBALS['__gt_now'] = time() + 8 * 86400;
 $calls = count($NET['log']);
 t(!$tr($M, ['text' => 'Guten Morgen', 'target' => 'ZH-HANS'])['cached'] && count($NET['log']) === $calls + 1, 'nach 7 Tagen abgelaufen');
@@ -138,30 +154,64 @@ t((int)$db->query('SELECT COUNT(*) FROM gt_cache')->fetchColumn() === 1, 'Aufrä
 unset($GLOBALS['__gt_now']);
 $db->exec('DELETE FROM gt_cache'); $db->exec('DELETE FROM gt_usage');
 
-// ---- Fehler: zurückbuchen, neutrale Meldung, nichts im Protokoll
-foreach ([456 => 'aufgebraucht', 429 => 'zu viele', 403 => 'falsch eingerichtet', 500 => 'nicht geklappt'] as $code => $want) {
+// ---- Fehler: zurückgebucht nur, wenn sicher nichts berechnet wurde
+$used = fn() => [gt_used('u' . $M, gt_period('day')), gt_used('all', gt_period('month'))];
+foreach ([456 => 'aufgebraucht', 429 => 'zu viele', 403 => 'falsch eingerichtet'] as $code => $want) {
     $NET['code'] = $code;
     $m = err(fn() => $tr($M, ['text' => 'Geheimnis-' . $code, 'provider' => 'deepl']));
-    t(str_contains($m, $want) && !str_contains($m, 'central') && gt_used('u' . $M, gt_period('day')) === 0 && gt_used('all', gt_period('month')) === 0, 'DeepL ' . $code . ': zurückgebucht, verständliche Meldung');
+    t(str_contains($m, $want) && !str_contains($m, 'central') && $used() === [0, 0], 'DeepL ' . $code . ' (klare Ablehnung): zurückgebucht');
 }
 $NET['code'] = 200; $NET['down'] = true;
 t(str_contains(err(fn() => $tr($M, ['text' => 'Geheimnis-weg'])), 'nicht geklappt') && str_contains(err(fn() => $tr($M, ['text' => 'Geheimnis-weg', 'provider' => 'deepl'])), 'nicht geklappt')
-  && gt_used('all', gt_period('month')) === 0, 'Anbieter nicht erreichbar: zurückgebucht');
+  && $used() === [0, 0], 'Verbindung kam nie zustande: zurückgebucht');
 $NET['down'] = false;
+$booked = function (string $name, string $text, string $provider) use ($tr, $M, $used, $db): void {
+    $n = mb_strlen($text);
+    $m = err(fn() => $tr($M, ['text' => $text, 'provider' => $provider]));
+    t($m !== '' && $used() === [$n, $provider === 'deepl' ? $n : 0], $name . ' (' . $provider . '): bleibt gebucht');
+    $db->exec('DELETE FROM gt_usage');
+};
+foreach (['deepl', 'libre'] as $p) {
+    $NET['timeout'] = true; $booked('Zeitüberschreitung nach dem Senden', 'Geheimnis-langsam', $p); $NET['timeout'] = false;
+    $NET['code'] = 500; $booked('Serverfehler 500', 'Geheimnis-500', $p); $NET['code'] = 200;
+    $NET['raw'] = 'kein JSON'; $booked('unbrauchbare 2xx-Antwort', 'Geheimnis-müll', $p);
+    $NET['raw'] = '{"translations":[{"text":["x"]}],"translatedText":{"a":1}}'; $booked('falsche Feldtypen', 'Geheimnis-typ', $p);
+    $NET['raw'] = json_encode(['translations' => [['text' => str_repeat('a', 1048576)]], 'translatedText' => str_repeat('a', 1048576)]); $booked('Antwort über 1 MB', 'Geheimnis-groß', $p); $NET['raw'] = null;
+}
 $logged = (string)@file_get_contents($log);
 t(str_contains($logged, 'ghosttranslate:') && !str_contains($logged, 'Geheimnis') && !str_contains($logged, $DK), 'Fehlerprotokoll nur mit Anbieter und Status');
 t((int)$db->query('SELECT COUNT(*) FROM gt_cache')->fetchColumn() === 0, 'Fehler landen nicht im Zwischenspeicher');
 
+// ---- Minuten-Bremse und gleichzeitige Anfragen
+$db->exec('DELETE FROM gt_usage');
+$me = $u($M2); $GLOBALS['__gt_now'] = 1900000000;
+for ($i = 0, $ok = 0; $i < 20; $i++) if (err(fn() => gt_translate($me, ['text' => 'x', 'target' => 'DE'])) === '') $ok++;
+t($ok === 20 && str_contains(err(fn() => gt_translate($me, ['text' => 'x', 'target' => 'DE'])), 'eine Minute warten'), 'höchstens 20 Anfragen je Minute (auch Treffer im Zwischenspeicher)');
+$GLOBALS['__gt_now'] += 60;
+t(err(fn() => gt_translate($me, ['text' => 'x', 'target' => 'DE'])) === '', 'nach einer Minute geht es weiter');
+unset($GLOBALS['__gt_now']);
+$s1 = gt_slot($M); $s2 = gt_slot($M); $calls = count($NET['log']);
+t($s1 && $s2 && gt_slot($M) === null && str_contains(err(fn() => $tr($M, ['text' => 'dritte'])), 'schon zwei') && count($NET['log']) === $calls && gt_used('u' . $M, gt_period('day')) === 0, 'höchstens 2 gleichzeitige je Person, nichts gebucht');
+gt_slot_free($s1);
+t($tr($M, ['text' => 'dritte'])['text'] === 'LT(dritte)', 'freier Platz: geht wieder');
+$NET['down'] = true; err(fn() => $tr($M, ['text' => 'Abbruch'])); $NET['down'] = false;
+$s1 = gt_slot($M); t($s1 !== null, 'nach einem Fehler ist der Platz wieder frei');
+gt_slot_free($s1); gt_slot_free($s2);
+$db->exec('DELETE FROM gt_cache'); $db->exec('DELETE FROM gt_usage');
+
 // ---- Grenzen
 t(gt_limit('month') === 400000 && gt_limit('day') === 10000, 'Vorgaben 400.000 / 10.000');
 set_setting('ghosttranslate_day', '10'); set_setting('ghosttranslate_month', '25');
-$tr($M, ['text' => '12345678']);
+$tr($M, ['text' => '12345678', 'provider' => 'deepl']);
 $calls = count($NET['log']);
 t(str_contains(err(fn() => $tr($M, ['text' => 'abc'])), 'Tageskontingent') && count($NET['log']) === $calls && gt_used('u' . $M, gt_period('day')) === 8 && gt_used('all', gt_period('month')) === 8, 'Tagesgrenze je Person: kein Aufruf, nichts gebucht');
-t(gt_quota($M) === ['day_left' => 2, 'month_left' => 17, 'left' => 2], 'Restanzeige');
-$tr($M2, ['text' => '1234567890']);
+t(gt_quota($M) === ['day_left' => 2, 'month_left' => 17, 'left' => 2] && gt_quota($M, 'libre')['left'] === 2 && gt_quota($M, 'own')['left'] === null, 'Restanzeige je Anbieter');
+$tr($M2, ['text' => '1234567890', 'provider' => 'deepl']);
 $db->exec("DELETE FROM gt_usage WHERE scope = 'u$M'");
-t(str_contains(err(fn() => $tr($M, ['text' => 'abcdefghi'])), 'Monatskontingent') && gt_used('u' . $M, gt_period('day')) === 0 && gt_used('all', gt_period('month')) === 18, 'Monatsgrenze: Tagesbuchung wird zurückgenommen');
+t(str_contains(err(fn() => $tr($M, ['text' => 'abcdefghi', 'provider' => 'deepl'])), 'Monatskontingent') && gt_used('u' . $M, gt_period('day')) === 0 && gt_used('all', gt_period('month')) === 18, 'Monatsgrenze: Tagesbuchung wird zurückgenommen');
+set_setting('ghosttranslate_month', '18');
+t($tr($M, ['text' => 'lokal', 'provider' => 'libre'])['text'] === 'LT(lokal)' && gt_used('all', gt_period('month')) === 18, 'eigener Server geht trotz aufgebrauchtem Monat');
+set_setting('ghosttranslate_day', '1');
 t($tr($M, ['text' => 'abcdefghijklmnopqrstuvwxyz', 'provider' => 'own'])['provider'] === 'own', 'eigener Schlüssel geht trotz leerem Kontingent');
 set_setting('ghosttranslate_day', '10000'); set_setting('ghosttranslate_month', '400000');
 
@@ -187,11 +237,38 @@ admin_gt_post('gt_settings', ['month' => '1000', 'day' => '500'], $u($A));   // 
 t(!gt_enabled() && !gt_cache_on() && gt_limit('month') === 1000 && gt_limit('day') === 500 && (int)$db->query('SELECT COUNT(*) FROM gt_cache')->fetchColumn() === 0, 'Zentrale: aus, Zwischenspeicher aus und geleert');
 $calls = count($NET['log']);
 t(str_contains(err(fn() => $tr($M, ['text' => 'x'])), 'ausgeschaltet') && count($NET['log']) === $calls, 'ausgeschaltet: kein Aufruf');
-admin_gt_post('gt_settings', ['on' => '1', 'month' => '400000', 'day' => '10000'], $u($A));
+t(!gt_central_on(), 'Zentrale: ohne Haken ist das zentrale DeepL aus');
+admin_gt_post('gt_settings', ['on' => '1', 'deepl' => '1', 'month' => '400000', 'day' => '10000'], $u($A));
 $tr($M, ['text' => 'ohne Speicher']); $tr($M, ['text' => 'ohne Speicher']);
 t(count($NET['log']) === $calls + 2 && (int)$db->query('SELECT COUNT(*) FROM gt_cache')->fetchColumn() === 0, 'ohne Zwischenspeicher jedes Mal neu');
-ob_start(); admin_gt_view(); $html = ob_get_clean();
-t(str_contains($html, '123 / 500.000') && str_contains($html, 'Monat') && !str_contains($html, $DK) && !str_contains($html, '127.0.0.1'), 'Zentrale: Verbrauch, nie Schlüssel oder Adresse');
+test_2fa_session($A);
+$usageCalls = function () use (&$NET) { return count(array_filter($NET['log'], fn($l) => str_ends_with($l[0], '/v2/usage'))); };
+$before = $usageCalls(); $pv = $u($A); $pv['preview'] = ['role' => 'x'];
+t(gt_central_usage($pv) === null && $usageCalls() === $before, '„Ansicht als Rolle“: kein Abruf bei DeepL');
+ob_start(); admin_gt_view($u($A)); $html = ob_get_clean(); ob_start(); admin_gt_view($u($A)); ob_end_clean();
+t(str_contains($html, '123 / 500.000') && str_contains($html, 'Kalendermonat') && !str_contains($html, $DK) && !str_contains($html, '127.0.0.1') && $usageCalls() === $before + 1, 'Zentrale: Verbrauch 10 Minuten gemerkt, nie Schlüssel oder Adresse');
+$GLOBALS['__gt_now'] = time() + 601; gt_central_usage($u($A)); unset($GLOBALS['__gt_now']);
+t($usageCalls() === $before + 2, 'danach wieder frisch');
+
+// ---- Aufräumen durch den Aufgabenplaner, auch bei ausgeschaltetem Dienst
+require_once $root . '/inc/core/tasks.php';
+$db->exec('DELETE FROM gt_cache'); $db->exec('DELETE FROM gt_usage');
+set_setting('ghosttranslate_on', '0');
+$day = fn(int $ago) => (new DateTimeImmutable('now', new DateTimeZone(GT_TZ)))->modify("-$ago days")->format('Y-m-d');
+foreach ([39, 40] as $ago) $db->prepare('INSERT INTO gt_usage (scope, period, chars) VALUES (?, ?, 1)')->execute(['u' . $M, $day($ago)]);
+$GLOBALS['__gt_now'] = time() - 7 * 86400 - 5; gt_cache_put(str_repeat('a', 64), ['text' => 'alt', 'detected' => '']);
+$GLOBALS['__gt_now'] = time() - 7 * 86400 + 60; gt_cache_put(str_repeat('b', 64), ['text' => 'fast alt', 'detected' => '']);
+unset($GLOBALS['__gt_now']);
+tasks_cleanup();
+t($db->query('SELECT h FROM gt_cache')->fetchAll(PDO::FETCH_COLUMN) === [str_repeat('b', 64)], 'Aufgabenplaner: Ergebnis nach 7 Tagen wirklich gelöscht');
+t($db->query('SELECT period FROM gt_usage')->fetchAll(PDO::FETCH_COLUMN) === [$day(39)], 'Aufgabenplaner: Tageszähler nach 40 Tagen wirklich gelöscht');
+set_setting('ghosttranslate_on', '1');
+
+// ---- Zwischenspeicher kaputt: die Übersetzung kommt trotzdem
+$db->exec('DROP TABLE gt_cache');
+t($tr($M, ['text' => 'trotzdem'])['text'] === 'LT(trotzdem)', 'ohne beschreibbaren Zwischenspeicher gibt es das Ergebnis trotzdem');
+$db->exec('DELETE FROM gt_usage');
+$tr($M, ['text' => 'zählt', 'provider' => 'deepl']);
 
 // ---- Export und Löschung
 t(count(me_export($u($M))['ghosttranslate'] ?? []) === 1, 'Datenexport: Zeichenzähler');
