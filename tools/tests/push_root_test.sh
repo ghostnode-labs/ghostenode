@@ -192,5 +192,9 @@ has "$RSRC" 'if push_installed; then \( push_install \)'; t $(( $? == 0 )) "ghos
 has "$RSRC" '^    push\) .*cmd_push'; t $(( $? == 0 )) "Befehl ghostnode push"
 has "$RSRC" 'push_check   # '; t $(( $? == 0 )) "ghostnode check prüft mit"
 
+CMD=push; eval "$(root_func gn_lock_readonly)"
+ARGS=(status); gn_lock_readonly && ARGS=(test) && gn_lock_readonly && ARGS=(check) && gn_lock_readonly; t $(( $? == 0 )) "status/check/test ohne globale Sperre"
+ARGS=(update); ! gn_lock_readonly && ARGS=(remove) && ! gn_lock_readonly; t $(( $? == 0 )) "update/remove mit globaler Sperre"
+
 echo "push_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
