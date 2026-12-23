@@ -516,6 +516,20 @@ Die Brücke `server/voiceweb/` (Node.js, nur eingebaute Module) läuft als eigen
 
 **Späterer Umzug auf einen zweiten Host:** `ghostnode voice web install --mumble=voice.example.org:64738 [--mumble-name=voice.example.org]` – die Ziel-Adresse bleibt in `voiceweb.env`. Auf dem Sprachserver dann `autobanSuccessfulConnections=false` selbst setzen und die IP der Brücke im Admin → Sprachräume („Abgleich-Adressen“) eintragen.
 
+## GhostLinks (🔗 `ghostnode links`)
+
+Kurzlinks mit QR-Code (links.php). Ohne eigene Kurz-Domain laufen sie unter `https://<domain>/l/<kürzel>`. Mit Kurz-Domain liefert ein
+eigener nginx-Block **nur** die Links (`l.php`), `gl.css` und `robots.txt`; alles andere ist 404, Unterdomains werden nicht bedient,
+kein Zugriffsprotokoll, keine Cookies, HSTS ohne `includeSubDomains`.
+
+1. **DNS:** A-Einträge `@` und `www` der Kurz-Domain → dieser Server.
+2. **Befehl:** `ghostnode links einrichten --domain=DOMAIN` (wiederholbar; danach Teil von `ghostnode update`).
+3. **Prüfen:** `ghostnode links status`
+4. **Recht:** „GhostLinks“ vergeben (Besitzerin/RootAdmin, einzeln oder je Rolle); Moderation: Zentrale → GhostLinks.
+
+Entfernen: `ghostnode links entfernen` (nginx-Block und eigenes Zertifikat weg; die Links bleiben und laufen wieder unter der Hauptdomain –
+schon gedruckte Adressen der Kurz-Domain gehen dann nicht mehr).
+
 ## Browser-Chat (💬 `ghostnode gchat`)
 
 Der verschlüsselte Chat im Browser läuft auf einer **eigenen Adresse** (`dm.<domain>`): die Schlüssel liegen im Speicher des Browsers und sind an

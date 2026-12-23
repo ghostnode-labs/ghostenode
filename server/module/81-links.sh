@@ -1,0 +1,282 @@
+# shellcheck shell=bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# GhostNode – Modul gn-links: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
+
+# >>> gn-links (🔗 GhostLinks: eigene Kurz-Domain für Kurzlinks – Tests: tools/tests/links_root_test.sh)
+# Eigene Umsetzung. Gelesen, nichts übernommen: nginx-Doku „server_name“ (Wildcard), „ngx_http_ssl_module“ (ssl_reject_handshake), „return“.
+#   Wozu    Kurze Adressen für QR-Codes und Aushänge. Die Kurz-Domain liefert NUR die Links (l.php), ihre Stilvorlage und robots.txt –
+#           keine andere Seite der Webseite, keine Sitzung, keine Cookies, kein Zugriffsprotokoll. Unterdomains: 444 bzw. kein TLS.
+#   DNS     A-Eintrag für die Domain (und wahlweise www) → dieser Server. Fehlt er: nur eine Meldung, „ghostnode update“ läuft weiter.
+#   Befehl  ghostnode links [status|einrichten|update|entfernen] [--domain=NAME]   (ohne --domain= gilt die gespeicherte)
+LNK_ENV=${LNK_ENV:-$CONF_DIR/links.env}
+LNK_NGINX_DIR=${LNK_NGINX_DIR:-/etc/nginx}
+LNK_LE_LIVE=${LNK_LE_LIVE:-/etc/letsencrypt/live}
+LNK_SOCK=${LNK_SOCK:-/run/php/ghostnode.sock}     # PHP-Pool der Webseite (gn-web)
+LNK_ACME=${LNK_ACME:-/var/www/letsencrypt}
+LNK_NAME=ghostnode-links
+lnk_val() { [ -f "$LNK_ENV" ] || return 0; sed -n "s/^$1='\(.*\)'\$/\1/p" "$LNK_ENV" | tail -n 1; }   # Wert lesen, ohne die Datei auszuführen
+lnk_opt() { local a; for a in "${ARGS[@]}"; do case "$a" in --domain=*) printf '%s' "${a#--domain=}"; return 0 ;; esac; done; return 0; }
+lnk_valid() { [[ "$1" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{2,59})$ ]]; }
+lnk_host() {   # --domain= > gespeichert; leer = nicht eingerichtet. Nie die Adresse der Webseite selbst.
+    local h a; for a in "${ARGS[@]}"; do [ "$a" != "--domain=" ] || die "--domain= ist leer – nichts geändert."; done
+    h=$(lnk_opt); [ -n "$h" ] || h=$(lnk_val LINKS_HOST); [ -n "$h" ] || return 0
+    h=$(printf '%s' "$h" | tr 'A-Z' 'a-z'); h=${h#www.}
+    lnk_valid "$h" || die "Ungültige Kurz-Domain: $h"
+    [ "$h" != "${DOMAIN:-}" ] && [ "www.$h" != "${DOMAIN:-}" ] && [ "$h" != "www.${DOMAIN:-}" ] || die "Die Kurz-Domain muss eine EIGENE Adresse sein, nicht die der Webseite ($h)."
+    printf '%s' "$h"
+}
+lnk_collision() {   # lnk_collision HOST → 0 = ein ANDERER nginx-Block bedient diesen Namen schon (Fundstelle auf stdout)
+    local f n
+    for f in "$LNK_NGINX_DIR"/sites-enabled/* "$LNK_NGINX_DIR"/conf.d/*.conf; do
+        [ -f "$f" ] && [ "${f##*/}" != "$LNK_NAME.conf" ] || continue
+        for n in "$1" "www.$1"; do
+            if awk -v h="$n" '{ sub(/#.*/, ""); gsub(/[;{}]/, " ; "); c = split($0, w, /[ \t]+/); for (i = 1; i <= c; i++) { if (w[i] == "server_name") on = 1; else if (w[i] == ";") on = 0; else if (on && tolower(w[i]) == h) found = 1 } } END { exit !found }' "$f"; then printf '%s' "$f"; return 0; fi
+        done
+    done
+    return 1
+}
+lnk_installed() { [ -f "$LNK_ENV" ] && [ "$(lnk_val LINKS_AUS)" != 1 ] && [ -n "$(lnk_val LINKS_HOST)" ]; }
+lnk_web_ready() { [ -f "${WEB_DIR:-/nonexistent}/l.php" ] && [ -f "${WEB_DIR:-/nonexistent}/inc/modules/ghostlinks.php" ]; }
+# shellcheck disable=SC2034   # save_kv liest die Werte über den Namen
+lnk_env_write() {   # lnk_env_write HOST AUS
+    local LINKS_HOST=$1 LINKS_AUS=$2
+    [ -n "$LINKS_HOST" ] || { warn "GhostLinks: keine Domain – links.env bleibt unverändert."; return 1; }
+    install -d -m 0750 "$CONF_DIR"
+    ( umask 077; save_kv "$LNK_ENV" LINKS_HOST LINKS_AUS )
+    chmod 640 "$LNK_ENV"
+}
+# shellcheck disable=SC2034   # kv_upsert liest die Werte über den Namen (Block gn-voice)
+lnk_web_env() {   # lnk_web_env HOST|'' – die Webseite kennt Kurz-Domain und eigene Adresse (PHP-FPM-Pool + web.env); leer entfernt beide
+    local GN_LINKS_HOST=${1:-} GN_LINKS_SITE='' pv pool ch=0
+    [ -n "$GN_LINKS_HOST" ] && GN_LINKS_SITE="https://${DOMAIN:-}"
+    pv=$(php_ver 2>/dev/null) || pv=""
+    pool=${LNK_POOL:-/etc/php/$pv/fpm/pool.d/ghostnode.conf}
+    if [ -n "$pv" ] && [ -f "$pool" ] && kv_upsert "$pool" pool GN_LINKS_HOST GN_LINKS_SITE; then ch=1; fi
+    [ -f "$CONF_DIR/web.env" ] && { kv_upsert "$CONF_DIR/web.env" env GN_LINKS_HOST GN_LINKS_SITE || true; }
+    if [ "$ch" = 1 ]; then svc reload "php$pv-fpm" 2>/dev/null || svc restart "php$pv-fpm" 2>/dev/null || true; fi
+    return 0
+}
+lnk_names() {   # lnk_names HOST → Namen für das Zertifikat (www nur, wenn sein DNS passt)
+    printf '%s' "$1"; if dns_ok "www.$1"; then printf ' www.%s' "$1"; fi
+}
+lnk_cert() {   # eigenes Zertifikat (Webroot); ohne DNS nur eine Meldung → 0 da, 1 fehlt
+    local host=$1 out n args=() have
+    local pem="$LNK_LE_LIVE/$host/fullchain.pem"
+    if [ -s "$pem" ] && [ -s "$LNK_LE_LIVE/$host/privkey.pem" ]; then
+        # schon da – nur neu anfragen, wenn www inzwischen per DNS passt und noch fehlt
+        have=$(openssl x509 -in "$pem" -noout -ext subjectAltName 2>/dev/null || true)
+        { [ -z "$have" ] || ! dns_ok "www.$host" || grep -q "DNS:www\.$host" <<<"$have"; } && return 0
+    fi
+    [ "${NO_TLS:-0}" = 1 ] && { warn "--no-tls: kein Zertifikat für $host – später: ghostnode links einrichten"; return 1; }
+    [ -n "${LE_EMAIL:-}" ] || { warn "Keine E-Mail für Let's Encrypt (setup.conf) – kein Zertifikat für $host. Später: ghostnode certs, dann ghostnode links einrichten"; return 1; }
+    command -v certbot >/dev/null || apt-get install -y -qq certbot >/dev/null
+    for n in $(lnk_names "$host"); do args+=(-d "$n"); done
+    out=$(certbot certonly --webroot -w "$LNK_ACME" --non-interactive --agree-tos -m "$LE_EMAIL" --keep-until-expiring --expand --cert-name "$host" "${args[@]}" 2>&1) \
+        || { echo "$out" | tail -6 | sed 's/^/    /'; warn "Zertifikat für $host nicht erhalten – Port 80 offen, DNS richtig? Später: ghostnode links einrichten"; return 1; }
+    ok "Zertifikat für $host (Verlängerung automatisch)"
+}
+lnk_nginx_php() {   # lnk_nginx_php LOCATION HOST VIEW CODE PLUS – alle Wege führen nur zu l.php
+    echo "    location $1 {"
+    echo "        limit_except GET POST { deny all; }"
+    echo "        client_max_body_size 16k;"
+    echo "        include fastcgi_params;"
+    echo "        fastcgi_param SCRIPT_FILENAME $WEB_DIR/l.php;"
+    echo "        fastcgi_param SCRIPT_NAME /l.php;"
+    echo "        fastcgi_param DOCUMENT_ROOT $WEB_DIR;"
+    echo "        fastcgi_param HTTPS on;"
+    echo "        fastcgi_param HTTP_PROXY \"\";"
+    echo "        fastcgi_param HTTP_COOKIE \"\";"
+    echo "        fastcgi_param GN_LINKS_SHORT 1;"
+    echo "        fastcgi_param GN_LINKS_HOST $2;"
+    echo "        fastcgi_param GN_LINKS_SITE https://${DOMAIN};"
+    echo "        fastcgi_param GN_LINKS_VIEW \"$3\";"
+    echo "        fastcgi_param GN_LINKS_CODE \"$4\";"
+    echo "        fastcgi_param GN_LINKS_PLUS \"$5\";"
+    echo "        fastcgi_hide_header Set-Cookie;"
+    echo "        fastcgi_pass unix:$LNK_SOCK;"
+    echo "        fastcgi_read_timeout 30s;"
+    echo "    }"
+}
+lnk_reject_ok() { local v; v=$(nginx_ver 2>/dev/null || true); [ -z "$v" ] || [ "$(printf '%s\n1.19.4\n' "$v" | sort -V | head -n 1)" = 1.19.4 ]; }
+lnk_nginx_conf() {   # lnk_nginx_conf HOST TLS(0|1) WWW(0|1) → vhost; ohne Zertifikat nur ACME + 503 (nie unverschlüsselt)
+    local host=$1 www=$3 v6='' cert="$LNK_LE_LIVE/$1" names="$1 www.$1"; [ -s /proc/net/if_inet6 ] && v6=1
+    local hsts='add_header Strict-Transport-Security "max-age=31536000" always;'
+    echo "# erzeugt von ghostnode-root.sh – 🔗 GhostLinks für $host (nicht von Hand ändern, „ghostnode links einrichten“ schreibt neu)"
+    echo "server {"
+    echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
+    echo "    server_name $names;"
+    echo "    server_tokens off;"
+    echo "    access_log off;"
+    echo "    error_log /var/log/nginx/$LNK_NAME.error.log crit;"
+    echo "    location /.well-known/acme-challenge/ { root $LNK_ACME; }"
+    if [ "$2" = 1 ]; then echo "    location / { return 301 https://$host\$request_uri; }"; else echo "    location / { return 503; }"; fi   # fester Host, $request_uri unverändert (keine Zeilenumbrüche möglich)
+    echo "}"
+    # Unterdomains werden nicht bedient
+    echo "server {"
+    echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
+    echo "    server_name *.$host;"
+    echo "    access_log off;"
+    echo "    return 444;"
+    echo "}"
+    [ "$2" = 1 ] || return 0
+    if lnk_reject_ok; then
+        echo "server {"
+        echo "    listen 443 ssl$(nginx_h2_listen);"; [ -n "$v6" ] && echo "    listen [::]:443 ssl$(nginx_h2_listen);"
+        echo "    server_name *.$host;"
+        echo "    ssl_reject_handshake on;"
+        echo "}"
+    fi
+    if [ "$www" = 1 ]; then
+        echo "server {"
+        echo "    listen 443 ssl$(nginx_h2_listen);"; [ -n "$v6" ] && echo "    listen [::]:443 ssl$(nginx_h2_listen);"; nginx_h2_on
+        echo "    server_name www.$host;"
+        echo "    server_tokens off;"
+        echo "    ssl_certificate $cert/fullchain.pem;"; echo "    ssl_certificate_key $cert/privkey.pem;"
+        echo "    ssl_protocols TLSv1.2 TLSv1.3;"
+        echo "    $hsts"
+        echo "    access_log off;"
+        echo "    error_log /var/log/nginx/$LNK_NAME.error.log crit;"
+        echo "    return 301 https://$host\$request_uri;"
+        echo "}"
+    fi
+    echo "server {"
+    echo "    listen 443 ssl$(nginx_h2_listen);"; [ -n "$v6" ] && echo "    listen [::]:443 ssl$(nginx_h2_listen);"; nginx_h2_on
+    echo "    server_name $host;"
+    echo "    server_tokens off;"
+    echo "    ssl_certificate $cert/fullchain.pem;"; echo "    ssl_certificate_key $cert/privkey.pem;"
+    echo "    ssl_protocols TLSv1.2 TLSv1.3;"
+    echo "    $hsts"
+    echo "    access_log off;"
+    echo "    error_log /var/log/nginx/$LNK_NAME.error.log crit;"
+    echo "    client_max_body_size 1k;"
+    lnk_nginx_php "= /" "$host" "" "" ""
+    lnk_nginx_php "= /_melden" "$host" melden "" ""
+    lnk_nginx_php '~ "^/([A-Za-z0-9][A-Za-z0-9_-]{2,39})(\+?)/?$"' "$host" "" '$1' '$2'
+    echo "    location = /gl.css {"
+    echo "        limit_except GET { deny all; }"
+    echo "        alias $WEB_DIR/assets/css/ghostlinks-short.css;"
+    echo "        types { }"
+    echo "        default_type \"text/css; charset=utf-8\";"
+    echo "        $hsts"
+    echo "        add_header X-Content-Type-Options nosniff always;"
+    echo "    }"
+    echo "    location = /robots.txt { default_type text/plain; return 200 \"User-agent: *\\nDisallow: /\\n\"; }"
+    echo "    location / { return 404; }"
+    echo "}"
+}
+lnk_nginx() {   # vhost schreiben, prüfen, bei Fehler zurücknehmen → 0 ok, 1 Fehler
+    local host=$1 f="$LNK_NGINX_DIR/sites-available/$LNK_NAME.conf" l="$LNK_NGINX_DIR/sites-enabled/$LNK_NAME.conf" bak='' tls=0 www=0 why
+    command -v nginx >/dev/null || { warn "GhostLinks: nginx fehlt – zuerst: ghostnode install"; return 1; }
+    if [ -s "$LNK_LE_LIVE/$host/fullchain.pem" ] && [ -s "$LNK_LE_LIVE/$host/privkey.pem" ]; then
+        tls=1; openssl x509 -in "$LNK_LE_LIVE/$host/fullchain.pem" -noout -ext subjectAltName 2>/dev/null | grep -q "DNS:www\.$host" && www=1
+    fi
+    install -d -m 0755 "$LNK_NGINX_DIR/sites-available" "$LNK_NGINX_DIR/sites-enabled" "$LNK_ACME" 2>/dev/null || true
+    [ -f "$f" ] && { bak="$f.bak"; cp -p "$f" "$bak"; }
+    lnk_nginx_conf "$host" "$tls" "$www" > "$f"; ln -sf "$f" "$l"
+    if ! nginx -t >/dev/null 2>&1; then
+        why=$(nginx -t 2>&1 | tail -2 || true)
+        if [ -n "$bak" ]; then mv "$bak" "$f"; else rm -f "$l" "$f"; fi
+        warn "GhostLinks: nginx-Konfiguration für $host fehlerhaft – zurückgenommen: $why"; return 1
+    fi
+    rm -f "$bak"
+    svc reload nginx 2>/dev/null || svc restart nginx 2>/dev/null || { warn "GhostLinks: nginx ließ sich nicht neu laden."; return 1; }
+    [ "$tls" = 1 ] && ok "nginx: https://$host/ → nur die Kurzlinks (sonst 404, kein Zugriffsprotokoll)" || warn "nginx: $host noch ohne Zertifikat – nur 503 (DNS prüfen, dann: ghostnode links einrichten)"
+    return 0
+}
+lnk_dns_hint() { echo "DNS: A-Einträge „@“ und „www“ für $1 → $(public_ip 2>/dev/null)"; }
+lnk_apply() {   # gemeinsamer Teil von einrichten und update: Zertifikat, nginx, dann Webseite – wiederholbar
+    local host=$1 other
+    [ -n "$host" ] || return 1
+    if other=$(lnk_collision "$host"); then warn "GhostLinks: $host wird schon von $other bedient – nichts geändert."; return 1; fi
+    lnk_env_write "$host" 0 || return 1
+    if dns_ok "$host"; then lnk_cert "$host" || true
+    else warn "GhostLinks: $host zeigt (noch) nicht auf diesen Server – $(lnk_dns_hint "$host"). Danach: ghostnode links einrichten (oder ghostnode update)."; fi
+    lnk_nginx "$host" || return 1
+    # Links erst auf die Kurz-Domain zeigen lassen, wenn sie wirklich liefert
+    if [ -s "$LNK_LE_LIVE/$host/fullchain.pem" ]; then lnk_web_env "$host"; else lnk_web_env ''; fi
+}
+lnk_install() {
+    local host; host=$(lnk_host) || return 1
+    [ -n "$host" ] || die "Aufruf: ghostnode links einrichten --domain=NAME (z. B. eine kurze eigene Domain)"
+    step "🔗 GhostLinks – $host"
+    [ -n "${DOMAIN:-}" ] || die "Keine Domain eingerichtet – zuerst: ghostnode install"
+    [ "${FRONT:-nginx}" = nginx ] || die "GhostLinks mit Kurz-Domain braucht nginx vorne."
+    lnk_web_ready || die "Die Webseite auf diesem Server kennt GhostLinks noch nicht – zuerst: ghostnode update"
+    lnk_apply "$host" || return 1
+    echo "  Nächste Schritte:"
+    dns_ok "$host" 2>/dev/null || echo "   • $(lnk_dns_hint "$host") – danach erneut: ghostnode links einrichten"
+    echo "   • Prüfen: ghostnode links status"
+    echo "   • Recht „GhostLinks“ vergeben: Zentrale → Benutzer → Einzelne Rechte (oder je Rolle)"
+}
+lnk_update() {
+    lnk_installed || return 0
+    lnk_web_ready || { warn "GhostLinks: Dateien der Webseite fehlen – nginx unverändert."; return 1; }
+    step "🔗 GhostLinks"
+    local host; host=$(lnk_host) || return 1
+    lnk_apply "$host"
+}
+lnk_auto() {   # aus „install“/„update“: nur vorhandenen Stand nachziehen (neu eingerichtet wird nur von Hand mit --domain=)
+    lnk_installed && lnk_web_ready || return 0
+    [ "${FRONT:-nginx}" = nginx ] && [ -n "${DOMAIN:-}" ] || return 0
+    ( lnk_update ) || warn "GhostLinks: nicht aktualisiert – Details: $0 links status"
+    return 0
+}
+lnk_code() { curl -s -o /dev/null -m 8 -w '%{http_code}' --resolve "$1:443:127.0.0.1" "https://$1/$2" 2>/dev/null || true; }   # Status über diesen Server (Zertifikat geprüft)
+lnk_status() {
+    local host; host=$(lnk_host) || return 1
+    step "🔗 GhostLinks"
+    if ! lnk_installed; then warn "nicht eingerichtet – ghostnode links einrichten --domain=NAME (ohne Kurz-Domain laufen Links unter https://${DOMAIN:-domain}/l/…)"; return 0; fi
+    ok "Kurz-Domain: $host"
+    dns_ok "$host" 2>/dev/null && ok "DNS zeigt hierher" || warn "DNS zeigt nicht hierher – $(lnk_dns_hint "$host")"
+    if [ -s "$LNK_LE_LIVE/$host/fullchain.pem" ]; then ok "Zertifikat vorhanden"; else warn "kein Zertifikat für $host – ghostnode links einrichten"; return 0; fi
+    [ -f "$LNK_NGINX_DIR/sites-enabled/$LNK_NAME.conf" ] && ok "nginx-Block aktiv" || warn "nginx-Block fehlt – ghostnode links einrichten"
+    [ "$(lnk_code "$host" '')" = 200 ] && ok "Startseite antwortet" || warn "Startseite antwortet nicht (Status $(lnk_code "$host" ''))"
+    [ "$(lnk_code "$host" admin.php)" = 404 ] && ok "andere Seiten: 404" || warn "Prüfung „andere Seiten = 404“ nicht bestanden"
+}
+lnk_check() {   # für „ghostnode check“ (nur lesen)
+    lnk_installed || return 0
+    local host; host=$(lnk_val LINKS_HOST)
+    [ -f "$LNK_NGINX_DIR/sites-enabled/$LNK_NAME.conf" ] && ok "GhostLinks: $host eingerichtet" || fail "GhostLinks: nginx-Block fehlt – ghostnode links einrichten"
+}
+lnk_cert_remove() {   # nur das eigene Zertifikat: gleicher Name, nur diese Domain(s), von keinem anderen Dienst benutzt
+    local host=$1 pem="$LNK_LE_LIVE/$1/fullchain.pem" names used
+    [ -e "$pem" ] || return 0
+    names=$(openssl x509 -in "$pem" -noout -ext subjectAltName 2>/dev/null | grep -oE 'DNS:[^, ]+' | grep -vxE "DNS:(www\.)?${host//./\\.}" || true)
+    used=$(grep -RlF "/live/$host/" "$LNK_NGINX_DIR/sites-enabled" "$LNK_NGINX_DIR/conf.d" 2>/dev/null | head -n 1 || true)
+    if [ "$host" != ghostnode ] && [ -z "$names" ] && [ -z "$used" ] && certbot delete --non-interactive --cert-name "$host" >/dev/null 2>&1; then ok "Zertifikat für $host gelöscht"
+    else warn "Zertifikat für $host bleibt – bei Bedarf von Hand: certbot delete --cert-name $host"; fi
+}
+lnk_remove() {   # vhost, Werte der Webseite und eigenes Zertifikat weg; die Links in der Datenbank bleiben (laufen dann unter der Hauptdomain)
+    local host a; host=$(lnk_val LINKS_HOST)
+    lnk_valid "$host" || { warn "GhostLinks: keine gespeicherte Kurz-Domain ($LNK_ENV) – nichts entfernt."; return 1; }
+    for a in "${ARGS[@]}"; do
+        case "$a" in --domain=*) [ "$(printf '%s' "${a#--domain=}" | tr 'A-Z' 'a-z')" = "$host" ] || die "„entfernen“ gilt nur für die eingerichtete Domain $host – nichts geändert." ;; esac
+    done
+    step "🔗 GhostLinks entfernen"
+    if [ -f "$LNK_NGINX_DIR/sites-available/$LNK_NAME.conf" ]; then
+        rm -f "$LNK_NGINX_DIR/sites-enabled/$LNK_NAME.conf" "$LNK_NGINX_DIR/sites-available/$LNK_NAME.conf"
+        nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
+    fi
+    lnk_web_env ''
+    lnk_cert_remove "$host"
+    lnk_env_write "$host" 1 || return 1
+    ok "Kurz-Domain entfernt – gedruckte Kurzlinks auf $host funktionieren nicht mehr. Wieder an: ghostnode links einrichten"
+}
+cmd_links() {   # ghostnode links [status|einrichten|update|entfernen] [--domain=…]
+    local pos=() a use="Aufruf: ghostnode links [status|einrichten|update|entfernen] [--domain=NAME]"
+    for a in "${ARGS[@]}"; do
+        case "$a" in
+            --domain=*) ;;
+            -*) die "Unbekannte Option: $a ($use)" ;;
+            *) pos+=("$a") ;;
+        esac
+    done
+    case "${pos[0]:-status}" in
+        status) lnk_status ;;
+        einrichten|install|an) lnk_install || exit 1 ;;
+        update) lnk_update || exit 1 ;;
+        entfernen|remove|aus) lnk_remove || exit 1 ;;
+        *) die "$use" ;;
+    esac
+}
+# <<< gn-links
