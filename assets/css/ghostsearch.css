@@ -12,6 +12,7 @@ body.gs { padding: 0; display: block; }
 .gs-card h2 { margin: 0; font-size: 1rem; color: var(--accent-gold); }
 .gs-card p { margin: 0; line-height: 1.5; }
 .gs-card ul { margin: 0; padding-left: 18px; line-height: 1.7; font-size: .9rem; }
+.gs-block { border-color: var(--accent-gold); }
 .gs-label { font-size: .85rem; color: var(--text-muted); }
 .gs-line { display: flex; flex-wrap: wrap; gap: 10px; }
 .gs-line input { flex: 1 1 260px; min-width: 0; min-height: 44px; margin: 0; padding: 8px 14px; font-size: 1.125rem; }

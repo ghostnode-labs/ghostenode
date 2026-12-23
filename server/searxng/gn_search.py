@@ -10,6 +10,7 @@ was Besucher nicht umgehen dürfen (auch nicht mit Verified 18+ oder als Besitze
   - keine Bilder aus den Nachschlagewerken (Commons-Bilder haben keinen sicheren Filter),
   - Quellen ohne sicheren Filter (gn_frei: false) nur für die Besitzerin: nginx setzt X-GN-Voll nach der Antwort des Tors (ein
     Kopf des Besuchers wird überschrieben); ohne ihn gibt es diese Quellen weder in den Einstellungen noch in der Suche,
+  - feste Suchsperre zum Schutz Minderjähriger (sperre.py) für alle: jede Anfrage mit q vor jeder Quelle, dazu jedes Ergebnis,
   - höchstens MAX_ENGINES Quellen je Suche; je Quelle wird nur Zustand + Zeit gemerkt (GN_SEARCH_STATE, nie ein Suchbegriff),
   - Bilder-Proxy höchstens IMAGE_MAX Bytes (SearXNG prüft nur den gemeldeten Content-Length),
   - keine Protokolle (Fehlertexte von Quellen können die Suchanfrage enthalten).
@@ -22,7 +23,7 @@ import os
 import re
 import threading
 import time
-from urllib.parse import parse_qsl, urlencode
+from urllib.parse import parse_qsl, unquote, urlencode
 
 import flask
 import searx.engines
@@ -30,6 +31,8 @@ import searx.preferences
 import searx.search
 import searx.webapp
 from searx.utils import searxng_useragent
+
+import sperre
 
 IMAGE_MAX = 5 * 1024 * 1024
 BODY_MAX = 8 * 1024
@@ -55,6 +58,81 @@ def clean_pairs(encoded):
             val = clean_query(val)
         out.append((key, val))
     return urlencode(out)
+
+
+BLOCK_PAGE = """<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Suche gesperrt</title><style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#040609;color:#e2e8f0;font:16px/1.6 system-ui,sans-serif}
+main{max-width:36rem;margin:24px;padding:28px;border-radius:14px;background:#0b121b}h1{font-size:1.3rem;margin:0 0 .8rem}a{color:#8fe3ee;display:inline-block;min-height:28px}
+a:focus-visible{outline:2px solid #f3c262;outline-offset:2px}</style></head><body><main><h1>Diese Suche ist gesperrt.</h1>
+<p>Wenn dich sexuelle Gedanken an Kinder beschäftigen: <a href="https://kein-taeter-werden.de/" rel="noreferrer">kein-taeter-werden.de</a> hilft kostenlos und vertraulich.
+Inhalte, die Kindern schaden, kannst du bei der <a href="https://www.internet-beschwerdestelle.de/" rel="noreferrer">Internet-Beschwerdestelle</a> melden.</p>
+<p><a href="/">Zur Suche</a></p></main></body></html>"""
+
+
+def is_blocked(encoded):
+    """Enthält irgendein q dieser Daten eine gesperrte Suche? Fehler ⇒ ja. (auch das um „!…“ bereinigte q)"""
+    try:
+        for key, val in parse_qsl(encoded, keep_blank_values=True, max_num_fields=60):
+            if key == "q" and (sperre.blocked(val) or sperre.blocked(clean_query(val))):
+                return True
+        return False
+    except Exception:  # pylint: disable=broad-except
+        return True
+
+
+def _block_page(start_response):
+    body = BLOCK_PAGE.encode("utf-8")
+    start_response("200 OK", [("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(body))),
+                              ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"), ("X-Robots-Tag", "noindex, nofollow")])
+    return [body]
+
+
+def _texts(value, depth=0):
+    """alle Zeichenketten eines Ergebnisses (auch verschachtelt)"""
+    if depth > 4:
+        return
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _texts(item, depth + 1)
+    elif isinstance(value, (list, tuple, set)):
+        for item in value:
+            yield from _texts(item, depth + 1)
+    else:
+        for field in getattr(value, "__struct_fields__", ()):
+            yield from _texts(getattr(value, field, None), depth + 1)
+
+
+def result_blocked(result):
+    """Treffer (Titel, Adresse, Beschreibung, Bild-/Video-Angaben) zusammen geprüft; Fehler ⇒ gesperrt."""
+    try:
+        parts = [unquote(t) if t.startswith(("http:", "https:", "//")) else t for t in _texts(result)]
+        return sperre.blocked(" \n ".join(parts)[:19000])
+    except Exception:  # pylint: disable=broad-except
+        return True
+
+
+def filter_results(container):
+    """gesperrte Treffer, Infoboxen, Antworten, Vorschläge und Korrekturen entfernen; scheitert das, bleibt gar nichts"""
+    try:
+        for key in [k for k, r in container.main_results_map.items() if result_blocked(r)]:
+            del container.main_results_map[key]
+        container.infoboxes[:] = [b for b in container.infoboxes if not result_blocked(b)]
+        for name in ("suggestions", "corrections"):
+            values = getattr(container, name)
+            for value in [v for v in values if sperre.blocked(v)]:
+                values.discard(value)
+        answers = getattr(container.answers, "_answerlist", None)
+        if answers is not None:
+            answers[:] = [a for a in answers if not result_blocked(a)]
+    except Exception:  # pylint: disable=broad-except
+        container.main_results_map.clear()
+        container.infoboxes.clear()
+        container.suggestions.clear()
+        container.corrections.clear()
+        container.answers._answerlist.clear()  # pylint: disable=protected-access
 
 
 def _plain(start_response, status, text):
@@ -94,6 +172,17 @@ class Guard:
             return _plain(start_response, "404 NOT FOUND", "Gibt es hier nicht.")
         method = environ.get("REQUEST_METHOD", "GET").upper()
         try:
+            # Suchsperre zuerst, für jeden Weg: Adresse und Formular, jede Seite, jede Methode
+            if is_blocked(environ.get("QUERY_STRING", "")):
+                return _block_page(start_response)
+            if method == "POST" and environ.get("CONTENT_TYPE", "").lower().startswith("application/x-www-form-urlencoded"):
+                size = int(environ.get("CONTENT_LENGTH") or 0)
+                if size < 0 or size > BODY_MAX:
+                    return _plain(start_response, "413 PAYLOAD TOO LARGE", "Zu lang.")
+                raw = environ["wsgi.input"].read(size)
+                environ["wsgi.input"] = io.BytesIO(raw)
+                if is_blocked(raw.decode("utf-8", "replace")):
+                    return _block_page(start_response)
             if norm in ("/", "/search"):
                 environ["QUERY_STRING"] = clean_pairs(environ.get("QUERY_STRING", ""))
                 if method == "POST":
@@ -193,8 +282,15 @@ def _strict_search(self):
     query.redirect_to_first_result = False
     full = self.request.headers.get("X-GN-Voll") == "1"
     query.engineref_list = [ref for ref in query.engineref_list if engine_allowed(ref.name, full)][:MAX_ENGINES]
+    # letzte Stelle vor den Quellen: die fertig zerlegte Anfrage noch einmal prüfen
+    if sperre.blocked(query.query):
+        query.engineref_list = []
+        container = self.result_container
+        container.close()
+        return container
     asked = [ref.name for ref in query.engineref_list]
     container = _search(self)
+    filter_results(container)
     note_state(container, asked)
     container.redirect_url = None
     for box in container.infoboxes:

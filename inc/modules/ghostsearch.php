@@ -71,6 +71,36 @@ function gs_engines(): array {
     ];
 }
 
+/** Bereiche der eigenen Suche = Reiter ihrer Oberfläche */
+const GS_OWN_AREAS = ['web' => 'category_general', 'images' => 'category_images', 'videos' => 'category_videos', 'maps' => 'category_map'];
+
+/** Auswahl des Formulars: öffentliche Suchmaschinen, für Berechtigte ($own = Adresse aus gs_link_url) zuerst die eigene */
+function gs_choices(string $own): array {
+    $engines = gs_engines();
+    if ($own !== '') $engines = ['own' => ['name' => 'GhostSearch – eigene Suche', 'where' => 'unser Server', 'us' => false, 'filter' => 'strenger Filter', 'areas' => GS_OWN_AREAS]] + $engines;
+    return $engines;
+}
+
+/**
+ * Was passiert mit dem abgeschickten Formular der öffentlichen Seite? → ['was' => 'nichts' | 'gesperrt' | 'weiter', 'code' => 303|307, 'url' => …].
+ * Zuerst die feste Suchsperre (inc/modules/searchblock.php, für alle). Der Begriff wird nirgends gespeichert; zur eigenen Suche geht er nur
+ * im Inhalt der Anfrage (307), nie in der Adresse.
+ */
+function gs_public_target(array $post, string $own): array {
+    require_once __DIR__ . '/searchblock.php';
+    $q = is_string($post['q'] ?? null) ? trim($post['q']) : '';
+    if ($q === '') return ['was' => 'nichts', 'code' => 200, 'url' => ''];
+    if (strlen($q) > 4000 || sb_blocked($q)) return ['was' => 'gesperrt', 'code' => 200, 'url' => ''];
+    $engines = gs_choices($own);
+    $default = $own !== '' ? 'own' : GS_DEFAULT_ENGINE;
+    $k = is_string($post['engine'] ?? null) && isset($engines[$post['engine']]) ? $post['engine'] : $default;
+    $area = is_string($post['area'] ?? null) && isset(GS_AREAS[$post['area']]) ? $post['area'] : 'web';
+    if (!isset($engines[$k]['areas'][$area])) foreach ($engines as $other => $e) if (isset($e['areas'][$area])) { $k = $other; break; }
+    if ($k === 'own') return ['was' => 'weiter', 'code' => 307, 'url' => $own . 'search?' . GS_OWN_AREAS[$area] . '=on'];
+    [$url, $field, $params] = $engines[$k]['areas'][$area];
+    return ['was' => 'weiter', 'code' => 303, 'url' => $url . '?' . http_build_query($params + [$field => $q], '', '&', PHP_QUERY_RFC3986)];
+}
+
 // ---------------------------------------------------------------- Zugang zur eigenen Suche
 
 /** Test-Haken: GN_SEARCH_CONF (nur root bzw. Test setzt die Umgebung) */

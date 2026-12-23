@@ -2240,6 +2240,7 @@ ghostnode search remove
 ```
 
 - **Zugang:** nur die Besitzerin und Konten mit Einzelfreigabe „GhostSearch“ (`search.use`); Grenzen und Ein/Aus: Zentrale → 🔎 GhostSearch (nur Besitzerin). Die öffentliche Seite `ghostsearch.php` (freie Wahl der Suchmaschine) braucht diesen Dienst nicht.
+- **Feste Suchsperre zum Schutz von Kindern** (für alle, auch Besitzerin/RootAdmin, kein Schalter): jede Anfrage und jeder Treffer wird geprüft (`server/searxng/sperre.py`, öffentliche Seite: `inc/modules/searchblock.php`). Begriffe kommen aus den Sperrlisten der Galerie; nach Änderungen dort `php tools/gs-sperrliste.php`, dann `ghostnode search update`. Nichts wird protokolliert oder gezählt.
 - **Sicherer Modus** ist fest „streng“; Quellen ohne Filter bekommt nur die Besitzerin. Filter der Quellen sind nicht lückenlos.
 - **Quellen:** `server/searxng/katalog.py` (Auswahl und Einordnung). Eine Quelle, die sperrt, pausiert von selbst; keine Umgehung (keine Proxys, keine CAPTCHA-Löser). Mojeek und Startpage sind in SearXNG stillgelegt (CAPTCHA) und nicht dabei.
 - **Grauzone:** die Quellen werden direkt abgefragt (Entscheidung der Besitzerin). Die Server-Adresse kann bei einzelnen Quellen gesperrt werden.

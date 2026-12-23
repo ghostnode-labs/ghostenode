@@ -90,6 +90,8 @@ search_build() {   # fester Commit + geprüfte Abhängigkeiten in <commit12>.neu
 search_files() {   # eigene Zusätze in die Version legen (root-eigen, nur lesbar)
     local dir; dir=$(search_ver_dir)
     install -m 0644 "$(search_src)/gn_search.py" "$dir/gn_search.py"
+    install -m 0644 "$(search_src)/sperre.py" "$dir/sperre.py"               # feste Suchsperre (ohne die Dateien startet der Dienst nicht)
+    install -m 0644 "$(search_src)/sperrliste.json" "$dir/sperrliste.json"
     install -m 0644 "$(search_src)/gs.css" "$dir/gs.css"
     chmod -R go+rX "$dir"
 }

@@ -7,7 +7,11 @@ summary: Ein Suchfeld auf GhostNode, du entscheidest, welche Suchmaschine sucht.
 
 GhostSearch ist eine Seite mit einem Suchfeld und einer Auswahl von Suchmaschinen. Du brauchst dafür kein Konto.
 
-Deine Anfrage geht direkt aus deinem Browser an die gewählte Suchmaschine und öffnet sich in einem neuen Tab. GhostNode sieht deinen Suchbegriff nicht.
+GhostNode prüft deinen Begriff nur auf eine feste Sperre, speichert ihn nicht und leitet dich dann zur gewählten Suchmaschine weiter. Die Ergebnisse öffnen sich in einem neuen Tab.
+
+## Gesperrte Suchen
+
+Suchen nach sexuellen Inhalten mit Kindern sind gesperrt, für alle und ohne Ausnahme. Wenn dich sexuelle Gedanken an Kinder beschäftigen, hilft [kein-taeter-werden.de](https://kein-taeter-werden.de/) kostenlos und vertraulich. Inhalte, die Kindern schaden, kannst du bei der [Internet-Beschwerdestelle](https://www.internet-beschwerdestelle.de/) melden.
 
 ## So suchst du
 
@@ -21,5 +25,3 @@ Die Taste **/** springt ins Suchfeld. Deine letzte Wahl merkt sich nur dein Brow
 ## Was die Suchmaschine erfährt
 
 Die Suchmaschine bekommt deinen Suchbegriff und deine IP-Adresse, als hättest du dort selbst gesucht. Es gelten ihre Bedingungen. Wo eine Suchmaschine einen strengen Jugendschutzfilter über die Adresse anbietet, gibt GhostSearch ihn mit. Ob er greift, entscheidet die Suchmaschine; verlass dich nicht allein darauf.
-
-Ohne JavaScript sucht die Seite mit der voreingestellten Suchmaschine.

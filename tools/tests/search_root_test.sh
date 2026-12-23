@@ -77,6 +77,31 @@ try:
     list(g._Capped(Big())); t(False, "Bild zu groß")
 except OSError:
     t(True, "")
+# feste Suchsperre: jeder Weg, auch mit dem Kopf der Besitzerin, ohne Wiederholung des Begriffs
+for hdr in ({}, {"X-GN-Voll": "1"}):
+    flask.request.headers = hdr
+    for method, path, qs, body in (("POST", "/search", "", "q=loli"), ("GET", "/search", "q=%E3%83%AD%E3%83%AA", ""), ("GET", "/", "q=l0li", ""),
+            ("POST", "/search", "", "q=%21bing+lo+li"), ("POST", "/search", "", "q=%21%21g+shotacon"), ("POST", "/search", "", "q=loli&pageno=3&category_images=on"),
+            ("POST", "/search", "q=loli", "q=harmlos"), ("GET", "/preferences", "q=loli", ""), ("GET", "/about", "q=lolicon", ""), ("POST", "/search", "", "q=%FF%FE")):
+        status, out = run(path, method, qs, body)
+        t(status.startswith("200") and "Diese Suche ist gesperrt." in out and "kein-taeter-werden.de" in out and "loli" not in out.lower(), "gesperrt: %s %s %s%s" % (method, path, qs, body))
+    status, out = run("/search", "POST", body="q=teen+titans")
+    t("gesperrt" not in out, "harmlos geht durch")
+class Box(list):
+    def clear(self): del self[:]
+class C:
+    def __init__(self):
+        self.main_results_map = {1: {"url": "https://x/%E3%83%AD%E3%83%AA", "title": "a"}, 2: {"url": "https://x/ok", "title": "Kinderbuch"}, 3: {"title": "teen", "content": "porn"}}
+        self.infoboxes = [{"infobox": "lolicon"}]; self.suggestions = {"shota", "katze"}; self.corrections = {"jailbait"}
+        class A: _answerlist = [{"answer": "loli"}]
+        self.answers = A()
+c = C(); g.filter_results(c)
+t(list(c.main_results_map) == [2] and not c.infoboxes and c.suggestions == {"katze"} and not c.corrections and not c.answers._answerlist, "Treffer, Infobox, Vorschläge gefiltert")
+g.sperre.scan = lambda s: (_ for _ in ()).throw(RuntimeError())
+status, out = run("/search", "POST", body="q=katze")
+t("Diese Suche ist gesperrt." in out, "Fehler in der Prüfung → gesperrt")
+c = C(); g.filter_results(c)
+t(not c.main_results_map and not c.suggestions, "Fehler in der Prüfung → keine Treffer")
 sys.exit(0 if all(ok) else 1)
 PY
 ( cd "$T" && PYTHONPATH="$S:$REPO/server/searxng" GN_SEARCH_CHECK=1 python3 -B t.py ); t $(( $? == 0 )) "Hülle: Filter, Sperren, Quellen-Zugang, Bildgrenze"
@@ -152,7 +177,7 @@ python3() {   # Attrappe nur für venv/Versionsprüfung; alles andere echt
 
 ( ARGS=(); search_install ) > "$T/stdout" 2>&1; t $(( $? == 0 )) "install läuft durch ($(head -3 "$T/stdout"; grep DIE "$OUT"))"
 V=$SEARCH_BASE/${SEARCH_COMMIT:0:12}
-[ -f "$V/.fertig" ] && [ "$(readlink "$SEARCH_BASE/current")" = "$V" ] && [ -f "$V/gn_search.py" ] && [ -f "$V/gs.css" ]; t $(( $? == 0 )) "Version je Commit, Verweis current"
+[ -f "$V/.fertig" ] && [ "$(readlink "$SEARCH_BASE/current")" = "$V" ] && [ -f "$V/gn_search.py" ] && [ -f "$V/sperre.py" ] && [ -f "$V/sperrliste.json" ] && [ -f "$V/gs.css" ]; t $(( $? == 0 )) "Version je Commit, Verweis current, Suchsperre dabei"
 has "$LOG" 'pip install -q --disable-pip-version-check --require-hashes --only-binary=:all:'; t $(( $? == 0 )) "Abhängigkeiten mit --require-hashes"
 C=$SEARCH_CONF_DIR/settings.yml
 [ "$(stat -c %a "$C")" = 640 ] && ! grep -q '@SECRET@\|@HOST@\|@SITE@' "$C" && grep -q 'base_url: "https://search.example.org/"' "$C" && grep -q 'contact_url: "https://example.org/impressum.php"' "$C"; t $(( $? == 0 )) "settings.yml 0640, Platzhalter ersetzt, Impressum als Kontakt"

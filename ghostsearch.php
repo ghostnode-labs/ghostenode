@@ -1,8 +1,9 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 🔎 GhostSearch – Suchfeld mit freier Wahl der Suchmaschine. Die Anfrage geht direkt vom Browser zur gewählten Suchmaschine (Formular
- * in neuem Tab); unser Server erfährt den Suchbegriff nicht: nichts wird an uns geschickt, kein Protokoll, keine Vorschläge.
+ * 🔎 GhostSearch – Suchfeld mit freier Wahl der Suchmaschine. Das Formular geht an diese Seite; sie prüft den Begriff nur auf die feste
+ * Suchsperre (inc/modules/searchblock.php) und leitet dann weiter: 303 zur gewählten Suchmaschine bzw. 307 (Anfrage bleibt im Inhalt, nie in
+ * der Adresse) zur eigenen Suche. Der Begriff wird nicht gespeichert, nicht protokolliert, nicht gezählt. Kein Vorschlagsdienst.
  * Berechtigte (inc/modules/ghostsearch.php gs_link_url) sehen zusätzlich die eigene Suche; für alle anderen steht davon nichts im HTML.
  * <title>GhostSearch</title>
  */
@@ -10,20 +11,26 @@ require_once __DIR__ . '/inc/core/auth.php';
 require_once __DIR__ . '/inc/core/pages.php';
 auth_require_setup();
 require_once __DIR__ . '/inc/modules/ghostsearch.php';
+require_once __DIR__ . '/inc/modules/searchblock.php';
 
 $me = current_user();
 $own = gs_link_url($me);
 $h = fn($v) => e((string)$v);
-$engines = gs_engines();
-// eigene Suche: Bereiche = Reiter ihrer Oberfläche; Anfrage per POST
-if ($own !== '') $engines = ['own' => ['name' => 'GhostSearch – eigene Suche', 'where' => 'unser Server', 'us' => false, 'filter' => 'strenger Filter', 'post' => true, 'areas' => [
-    'web' => [$own . 'search', 'q', ['category_general' => 'on']], 'images' => [$own . 'search', 'q', ['category_images' => 'on']],
-    'videos' => [$own . 'search', 'q', ['category_videos' => 'on']], 'maps' => [$own . 'search', 'q', ['category_map' => 'on']]]]] + $engines;
+$engines = gs_choices($own);
 $default = $own !== '' ? 'own' : GS_DEFAULT_ENGINE;
-[$action, $field, $params] = $engines[$default]['areas']['web'];
-$post = !empty($engines[$default]['post']);
 header('Cache-Control: no-store');
 header('Referrer-Policy: same-origin');   // nach außen geht keine Herkunft mit
+
+$blocked = false;
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    $do = gs_public_target($_POST, $own);
+    if ($do['was'] === 'weiter') {
+        header('Referrer-Policy: no-referrer');
+        header('Location: ' . $do['url'], true, $do['code']);
+        exit;
+    }
+    $blocked = $do['was'] === 'gesperrt';
+}
 $css = (int)@filemtime(__DIR__ . '/assets/css/ghostsearch.css');
 $js = (int)@filemtime(__DIR__ . '/assets/js/ghostsearch.js');
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -37,33 +44,38 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/ghostsearch.js');
 <main class="gs-wrap" id="main">
 <div class="gs-head">
     <h1>GhostSearch</h1>
-    <p class="gs-note">Du wählst die Suchmaschine, die Anfrage geht direkt aus deinem Browser dorthin. GhostNode sieht deinen Suchbegriff nicht.</p>
+    <p class="gs-note">Du wählst die Suchmaschine. GhostNode prüft den Begriff nur auf die feste Sperre, speichert ihn nicht und leitet dich dorthin weiter.</p>
 </div>
 <div class="gs-grid">
-    <form class="gs-card sz-xl" id="gs-form" action="<?php echo $h($action); ?>" method="<?php echo $post ? 'post' : 'get'; ?>"<?php echo $post ? '' : ' target="_blank" rel="noopener noreferrer"'; ?>>
-        <?php foreach ($params as $k => $v): ?><input type="hidden" class="gs-p" name="<?php echo $h($k); ?>" value="<?php echo $h($v); ?>"><?php endforeach; ?>
+<?php if ($blocked): ?>
+    <div class="gs-card sz-xl gs-block" role="alert">
+        <h2><?php echo $h(SB_TITLE); ?></h2>
+        <p>Wenn dich sexuelle Gedanken an Kinder beschäftigen: <a href="<?php echo $h(SB_HELP); ?>" rel="noreferrer noopener">kein-taeter-werden.de</a> hilft kostenlos und vertraulich.
+            Inhalte, die Kindern schaden, kannst du bei der <a href="<?php echo $h(SB_REPORT); ?>" rel="noreferrer noopener">Internet-Beschwerdestelle</a> melden.</p>
+    </div>
+<?php endif; ?>
+    <form class="gs-card sz-xl" id="gs-form" action="ghostsearch.php" method="post" target="_blank" rel="noopener noreferrer">
         <label class="gs-label" for="gs-q">Suchbegriff</label>
         <div class="gs-line">
-            <input type="search" id="gs-q" name="<?php echo $h($field); ?>" required autocomplete="off" maxlength="500" data-no-i18n>
+            <input type="search" id="gs-q" name="q" required autocomplete="off" maxlength="500" data-no-i18n>
             <button type="submit" class="btn btn-gold" id="gs-go">Suchen mit <span id="gs-name" data-no-i18n><?php echo $h($default === 'own' ? 'GhostSearch' : $engines[$default]['name']); ?></span></button>
         </div>
-        <div class="gs-row" id="gs-controls" hidden>
-            <div class="gs-f"><label for="gs-engine">Suchmaschine</label><select id="gs-engine" data-default="<?php echo $h($default); ?>">
+        <div class="gs-row">
+            <div class="gs-f"><label for="gs-engine">Suchmaschine</label><select id="gs-engine" name="engine">
                 <?php foreach (['Außerhalb der USA' => false, 'US-Anbieter (CLOUD Act)' => true] as $group => $us): ?>
                 <optgroup label="<?php echo $h($group); ?>">
                     <?php foreach ($engines as $k => $e): if ((bool)$e['us'] !== $us) continue; ?>
-                    <option value="<?php echo $h($k); ?>"<?php echo $k === $default ? ' selected' : ''; ?> data-no-i18n
-                        data-post="<?php echo empty($e['post']) ? '0' : '1'; ?>" data-areas="<?php echo $h(json_encode($e['areas'], JSON_UNESCAPED_SLASHES)); ?>"
+                    <option value="<?php echo $h($k); ?>"<?php echo $k === $default ? ' selected' : ''; ?> data-no-i18n data-areas="<?php echo $h(implode(' ', array_keys($e['areas']))); ?>"
                         data-name="<?php echo $h($k === 'own' ? 'GhostSearch' : $e['name']); ?>"><?php echo $h($e['name'] . ($k === 'own' ? '' : ' (' . $e['where'] . ')')); ?></option>
                     <?php endforeach; ?>
                 </optgroup>
                 <?php endforeach; ?>
             </select></div>
-            <div class="gs-f"><label for="gs-area">Bereich</label><select id="gs-area">
+            <div class="gs-f"><label for="gs-area">Bereich</label><select id="gs-area" name="area">
                 <?php foreach (GS_AREAS as $k => $name): ?><option value="<?php echo $h($k); ?>"><?php echo $h($name); ?></option><?php endforeach; ?>
             </select></div>
         </div>
-        <p class="gs-note">Taste <kbd>/</kbd> springt ins Suchfeld. Deine letzte Wahl merkt sich nur dein Browser.</p>
+        <p class="gs-note">Taste <kbd>/</kbd> springt ins Suchfeld. Deine letzte Wahl merkt sich nur dein Browser. Manche Suchbegriffe sind zum Schutz von Kindern gesperrt.</p>
     </form>
 
     <div class="gs-card sz-m">

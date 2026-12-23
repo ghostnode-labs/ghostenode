@@ -94,30 +94,53 @@ $pvo = user_load($owner); $pvo['preview'] = 1;
 t(!gs_allowed($pv) && !gs_allowed($pvo) && gs_deny_reason($pvo) === 'vorschau', '„Ansicht als Rolle“ sucht nicht');
 
 // ---------- öffentliche Seite ----------
-$page = function (int $uid) use ($root, $db) {
+$page = function (int $uid, array $post = []) use ($root) {
     $_SESSION = [];
     if ($uid) test_2fa_session($uid);
     current_user(true);
+    $_POST = $post; $_SERVER['REQUEST_METHOD'] = $post ? 'POST' : 'GET';
     ob_start();
     (static function () use ($root) { include $root . '/ghostsearch.php'; })();
+    $_POST = []; $_SERVER['REQUEST_METHOD'] = 'GET';
     return (string)ob_get_clean();
+};
+/** Entscheidung der Seite beim Abschicken: → [Status, Ziel] (wie ghostsearch.php sie ausführt) */
+$go = function (int $uid, array $post) : array {
+    $_SESSION = [];
+    if ($uid) test_2fa_session($uid);
+    $d = gs_public_target($post, gs_link_url(current_user(true)));
+    return [$d['code'], $d['url']];
 };
 $secret = '/search\.site\.test|eigene Suche|eigenen Suche|Einzelfreigabe|freigeschaltet|search\.use|category_general/i';
 foreach (['Gast' => 0, 'Mitglied ohne Freigabe' => $MEM2, 'Admin' => $ADM] as $who => $uid) {
     $h = $page($uid);
-    t(str_contains($h, 'id="gs-form"') && str_contains($h, 'action="https://www.qwant.com/"') && str_contains($h, 'target="_blank" rel="noopener noreferrer"'), $who . ': Suchfeld, ohne JS Qwant in neuem Tab');
+    t(str_contains($h, 'id="gs-form" action="ghostsearch.php" method="post" target="_blank" rel="noopener noreferrer"') && str_contains($h, 'name="engine"') && str_contains($h, 'name="area"'), $who . ': Formular (auch ohne JS mit Wahl)');
     t(!preg_match($secret, $h), $who . ': nichts vom geschützten Dienst im HTML');
     t(str_contains($h, 'US-Anbieter (CLOUD Act)') && str_contains($h, '>Google<') && str_contains($h, 'Ecosia'), $who . ': US gekennzeichnet');
 }
-$g = $page(0);
-t(preg_match_all('/<form[^>]*action="([^"]+)"/', $g, $m) >= 1 && !array_filter($m[1], fn($a) => !str_starts_with(html_entity_decode($a), 'https://www.qwant.com/')), 'Formular zeigt nie auf GhostNode selbst');
 foreach (gs_engines() as $k => $e) foreach ($e['areas'] as $a => [$url]) if (!str_starts_with($url, 'https://')) t(false, "$k/$a nur https");
 t(array_keys(gs_engines())[0] === 'qwant' && !gs_engines()['qwant']['us'] && gs_engines()['google']['areas']['web'][2] === ['safe' => 'active'] && gs_engines()['bing']['areas']['web'][2] === ['adlt' => 'strict']
     && gs_engines()['duckduckgo']['areas']['web'][2] === ['kp' => '1'], 'Standard Nicht-US, strenge Filter mitgegeben');
+[$c, $loc] = $go(0, ['q' => 'katzen & hunde', 'engine' => 'qwant', 'area' => 'web']);
+t($c === 303 && $loc === 'https://www.qwant.com/?q=katzen%20%26%20hunde', 'Gast: 303 zur gewählten Suchmaschine (' . $c . ' ' . $loc . ')');
+[$c, $loc] = $go(0, ['q' => 'x', 'engine' => 'google', 'area' => 'images']);
+t($c === 303 && $loc === 'https://www.google.com/search?safe=active&tbm=isch&q=x', 'Filter und Bereich in der Adresse');
+[$c, $loc] = $go(0, ['q' => 'x', 'engine' => 'ecosia', 'area' => 'maps']);
+t($c === 303 && str_starts_with($loc, 'https://www.openstreetmap.org/search?query=x'), 'Bereich ohne Angebot → passende Suchmaschine');
+[$c, $loc] = $go(0, ['q' => 'x', 'engine' => 'own', 'area' => 'web']);
+t($c === 303 && str_starts_with($loc, 'https://www.qwant.com/'), 'Gast kann die eigene Suche nicht wählen');
+[$c, $loc] = $go($MEM, ['q' => 'KANARIENWORT', 'engine' => 'own', 'area' => 'images']);
+t($c === 307 && $loc === 'https://search.site.test/search?category_images=on', 'Freigeschaltete: 307 zur eigenen Suche, Begriff nie in der Adresse');
+// Suchsperre auf der öffentlichen Seite: für alle, auch Besitzerin
+foreach (['Gast' => 0, 'Freigeschaltet' => $MEM, 'Besitzerin' => $owner] as $who => $uid) foreach (['qwant', 'google', 'own'] as $eng) {
+    [$c, $loc] = $go($uid, ['q' => 'l o l i', 'engine' => $eng, 'area' => 'web']);
+    t($c === 200 && $loc === '', $who . ' ' . $eng . ': gesperrte Suche wird nie weitergeleitet');
+}
+$h = $page($owner, ['q' => 'ロリKANARIEN', 'engine' => 'qwant', 'area' => 'web']);
+t(str_contains($h, 'Diese Suche ist gesperrt.') && str_contains($h, 'https://kein-taeter-werden.de/') && str_contains($h, 'internet-beschwerdestelle.de') && !str_contains($h, 'ロリ') && !str_contains($h, 'KANARIEN'), 'Sperrseite ohne Wiederholung des Begriffs, mit Hilfsangebot');
 foreach (['Freigeschaltet' => $MEM, 'Besitzerin' => $owner] as $who => $uid) {
     $h = $page($uid);
-    t(str_contains($h, 'action="https://search.site.test/search" method="post"') && str_contains($h, 'eigene Suche') && !preg_match('/<form[^>]*action="https:\/\/search\.site\.test[^>]*target=/', $h), $who . ': eigene Suche ist Standard (POST)');
-    t(strpos($h, 'value="own"') !== false && strpos($h, 'value="own"') < strpos($h, 'value="qwant"'), $who . ': erster Eintrag');
+    t(str_contains($h, 'eigene Suche') && strpos($h, 'value="own" selected') !== false && strpos($h, 'value="own"') < strpos($h, 'value="qwant"'), $who . ': eigene Suche erster Eintrag und Standard');
 }
 t(str_contains($page($MEM), 'Grenzen: 200 Suchen') && !str_contains($page($owner), 'Grenzen:'), 'Grenzen nur für Freigeschaltete');
 $pub = (string)file_get_contents($root . '/assets/js/ghostsearch.js') . (string)file_get_contents($root . '/docs/hilfe/de/ghostsearch.md');
