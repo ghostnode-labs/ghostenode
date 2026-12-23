@@ -290,6 +290,11 @@ rmrf($tmp);
     $sub = $db->query('SELECT nexus, gp FROM push_subs')->fetch(PDO::FETCH_NUM);
     $r = $db->query("SELECT COUNT(DISTINCT permission) FROM role_permissions WHERE permission IN ('push.use', 'ghosttranslate.use')")->fetchColumn();
     t($da && array_map('intval', $sub ?: []) === [1, 1] && (int)$r === 2, 'Aufstieg von Stand 34: 35 und 36 laufen beide, Abos und Rechte stimmen');
+    foreach (['nexus', 'gp'] as $weg) {   // abgebrochener Aufstieg: nur eine der beiden Spalten ist schon da
+        $db->exec('ALTER TABLE push_subs DROP COLUMN ' . $weg); $db->exec('PRAGMA user_version = 34'); site_migrate($db);
+        $sub = $db->query('SELECT nexus, gp FROM push_subs')->fetch(PDO::FETCH_NUM);
+        t(array_map('intval', $sub ?: []) === [1, 1], 'abgebrochener Aufstieg ohne Spalte „' . $weg . '“ wird nachgeholt');
+    }
 })();
 echo "\n$n Prüfungen, " . ($fails ? "$fails FEHLGESCHLAGEN" : 'alle bestanden') . "\n";
 exit($fails ? 1 : 0);

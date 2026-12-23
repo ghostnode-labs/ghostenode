@@ -363,8 +363,8 @@ function gpush_send(int $uid, string $art, bool $app = true): int {
         // zuerst die Ziele ohne wartenden Eintrag – sonst verbraucht eine Meldung, die nichts anlegt, Abstand und Tageskontingent
         $subs = [];
         if ($p['web']) {
-            $st = $db->prepare('SELECT COUNT(*) FROM gp_web WHERE sub_id = ? AND art = ?');
-            foreach (webpush_list($uid, 'gp') as $s) { $st->execute([(int)$s['id'], $art]); if (!(int)$st->fetchColumn()) $subs[] = (int)$s['id']; }
+            $st = $db->prepare('SELECT COUNT(*) FROM gp_web WHERE sub_id = ? AND art = ? AND user_id = ?');
+            foreach (webpush_list($uid, 'gp') as $s) { $st->execute([(int)$s['id'], $art, $uid]); if (!(int)$st->fetchColumn()) $subs[] = (int)$s['id']; }
         }
         $devs = [];
         if ($app && $p['app']) {
@@ -410,7 +410,7 @@ function gpush_melden(string $art, string $ref = '', ?int $nurUid = null): int {
             if ($at === 0 || !gpush_day_cap($uid, $urgent, $now)) { gpush_count('gedrosselt'); continue; }
             if (!$urgent) $at = max($at, gpush_quiet_end($p, $at));
             foreach ($ids as $id) {
-                $db->prepare("INSERT INTO gp_queue (device_id, art, ref, created, not_before, tries, state) VALUES (?, ?, ?, ?, ?, 0, 'neu')")->execute([$id, $art, $ref, $now, $at]);
+                $db->prepare("INSERT INTO gp_queue (device_id, art, ref, created, not_before, tries, state) VALUES (?, ?, ?, ?, ?, 0, 'neu')")->execute([$id, $art, $ref, $at, $at]);   // die 12-Stunden-Frist zählt ab dem Ende der Ruhezeit
                 $added++;
                 $c = $db->prepare('SELECT id FROM gp_queue WHERE device_id = ? ORDER BY id DESC LIMIT 1 OFFSET ' . GPUSH_QUEUE_MAX);
                 $c->execute([$id]);

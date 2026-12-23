@@ -133,7 +133,7 @@ function gpush_me_view(array $me, ?array $neu): void {
         echo '<div class="gp-dev"><span><b data-no-i18n>' . e($s['ua'] !== '' ? $s['ua'] : 'Browser') . '</b> <small class="muted">Browser · ' . e(implode(' + ', array_filter([(int)$s['gp'] ? 'GhostPush' : '', (int)$s['nexus'] ? 'VRC Nexus' : '']))) . ($pr !== '' ? ' · über ' . e($pr) . ' (US-Anbieter)' : '') . '</small><br><small class="muted">seit ' . e(date('d.m.Y', (int)$s['created'])) . ((int)$s['last_ok'] ? ' · zuletzt zugestellt ' . e(date('d.m.Y H:i', (int)$s['last_ok'])) : ' · noch nichts zugestellt') . '</small></span>'
            . $form('webdel') . '<input type="hidden" name="id" value="' . (int)$s['id'] . '"><button class="btn btn-sm btn-danger" data-gp-confirm="Browser abmelden?"' . $off . '>Abmelden</button></form></div>';
     }
-    if ($dev || $subs) echo $form('test') . '<button class="btn"' . $off . '>Testmeldung senden</button></form>';
+    if ($dev || $subs) echo $form('test', ' style="margin-top:12px"') . '<button class="btn"' . $off . '>Testmeldung senden</button></form>';
     echo '</section>';
 
     // Meine Benachrichtigungen

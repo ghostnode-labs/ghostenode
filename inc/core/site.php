@@ -1345,11 +1345,8 @@ function site_migrate(PDO $db): void {
         // Browser-Abos bekommen den Zweck: vorhandene stammen aus VRC Nexus und bekamen schon den Postfach-Hinweis → beide Kennzeichen, niemand verliert etwas
         $db->exec('CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
                    ua TEXT NOT NULL DEFAULT \'\', created INTEGER NOT NULL, last_ok INTEGER NOT NULL DEFAULT 0, fails INTEGER NOT NULL DEFAULT 0)');
-        if (!in_array('nexus', db_columns($db, 'push_subs'), true)) {
-            $db->exec('ALTER TABLE push_subs ADD COLUMN nexus INTEGER NOT NULL DEFAULT 0');
-            $db->exec('ALTER TABLE push_subs ADD COLUMN gp INTEGER NOT NULL DEFAULT 0');
-            $db->exec('UPDATE push_subs SET nexus = 1, gp = 1');
-        }
+        // je Spalte einzeln und mit Standard 1: MariaDB schreibt jedes ALTER sofort fest, ein abgebrochener Aufstieg lässt sich so wiederholen (webpush_save setzt beide selbst)
+        foreach (['nexus', 'gp'] as $c) if (!in_array($c, db_columns($db, 'push_subs'), true)) $db->exec('ALTER TABLE push_subs ADD COLUMN ' . $c . ' INTEGER NOT NULL DEFAULT 1');
         $db->exec("
             CREATE TABLE IF NOT EXISTS gp_web (
                 id         INTEGER PRIMARY KEY AUTOINCREMENT,

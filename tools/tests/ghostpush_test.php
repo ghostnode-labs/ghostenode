@@ -163,6 +163,7 @@ $db->exec('DELETE FROM gp_throttle');
 $NTFY['sent'] = [];
 t(gpush_melden('platte_voll') === 1 && gpush_flush() === 0, 'Ruhezeit: nicht Dringendes wartet');
 t((int)$db->query('SELECT not_before FROM gp_queue')->fetchColumn() === strtotime('2027-03-12 07:00:00 Europe/Berlin'), '… bis zum Ende der Ruhezeit (über Mitternacht)');
+t((int)$db->query('SELECT created - not_before FROM gp_queue')->fetchColumn() === 0, '… und die Frist zählt erst ab da');
 t(gpush_melden('platte_kritisch') === 1 && gpush_flush() === 1 && $NTFY['sent'][0]['priority'] === 5, 'Dringendes kommt auch in der Ruhezeit');
 $GLOBALS['__gp_now'] = strtotime('2027-03-12 07:00:01 Europe/Berlin');
 t(gpush_flush() === 1 && (int)$db->query('SELECT COUNT(*) FROM gp_queue')->fetchColumn() === 0, 'danach zugestellt');

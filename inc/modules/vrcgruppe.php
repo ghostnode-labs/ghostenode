@@ -274,7 +274,7 @@ function vg_expire(string $why = ''): void {
             try {
                 require_once dirname(__DIR__) . '/core/webpush.php';
                 $o = auth_account();
-                if ($o) webpush_send_user((int)$o['id'], ['title' => 'VRChat-Gruppenkonto', 'body' => 'Sitzung abgelaufen – bitte in der Zentrale neu anmelden.', 'url' => 'admin.php?tab=vrcgruppe']);
+                if ($o) webpush_send_user((int)$o['id'], ['title' => 'VRChat-Gruppenkonto', 'body' => 'Sitzung abgelaufen – bitte in der Zentrale neu anmelden.', 'url' => 'admin.php?tab=vrcgruppe'], 'nexus');
             } catch (Throwable $e) { /* Push ist freiwillig */ }
         }
     }
