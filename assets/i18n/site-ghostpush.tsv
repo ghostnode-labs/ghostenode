@@ -1,0 +1,28 @@
+// GhostPush (Mein Bereich) – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch. Bauen: php tools/i18n-build.php
+Auf diesem Server noch nicht eingerichtet.	Not set up on this server yet.	Pas encore configuré sur ce serveur.	このサーバーではまだ設定されていません。
+Als root auf dem Server:	As root on the server:	En tant que root sur le serveur :	サーバー上で root として：
+(braucht den Namen	(needs the name	(nécessite le nom	（必要な名前：
+). Danach hier ein Gerät hinzufügen.	). Then add a device here.	) . Ensuite, ajoute un appareil ici.	）。その後、ここでデバイスを追加してください。
+Änderungen gehen nur mit einer Anmeldung mit Zwei-Faktor (	Changes require signing in with two-factor (	Les changements exigent une connexion à deux facteurs (	変更には二要素認証でのログインが必要です（
+Neues Gerät „	New device “	Nouvel appareil « 	新しいデバイス「
+Diese Angaben zeigen wir nur jetzt.	We show these details only now.	Ces informations ne sont affichées que maintenant.	この情報は今だけ表示されます。
+Danach lässt sich das Passwort nicht mehr anzeigen – dann einfach das Gerät entfernen und neu anlegen.	After that the password cannot be shown again – just remove the device and create it anew.	Ensuite, le mot de passe ne peut plus être affiché – supprime simplement l’appareil et recrée-le.	その後パスワードは再表示できません。デバイスを削除して作り直してください。
+Der QR-Code enthält nur Server und Thema, nicht das Passwort.	The QR code contains only server and topic, not the password.	Le code QR ne contient que le serveur et le sujet, pas le mot de passe.	QR コードにはサーバーとトピックのみが含まれ、パスワードは含まれません。
+Auf dem Android-Handy die offizielle ntfy-App installieren (am besten aus F-Droid).	Install the official ntfy app on your Android phone (preferably from F-Droid).	Installe l’application officielle ntfy sur ton téléphone Android (de préférence depuis F-Droid).	Android スマートフォンに公式の ntfy アプリをインストールします（F-Droid 版がおすすめ）。
+Hier den Namen eintragen und „Gerät hinzufügen“ drücken.	Enter the name here and press “Add device”.	Saisis le nom ici et appuie sur « Ajouter un appareil ».	ここに名前を入力して「デバイスを追加」を押します。
+In der App ein Thema abonnieren: „Anderen Server verwenden“ mit der Server-Adresse, dann Thema, Benutzername und Passwort.	In the app, subscribe to a topic: “Use another server” with the server address, then topic, username and password.	Dans l’application, abonne-toi à un sujet : « Utiliser un autre serveur » avec l’adresse du serveur, puis sujet, nom d’utilisateur et mot de passe.	アプリでトピックを購読します：「別のサーバーを使用」にサーバーアドレスを入力し、トピック、ユーザー名、パスワードを入力します。
+Die Akku-Ausnahme erlauben, damit Meldungen sofort ankommen.	Allow the battery exemption so notifications arrive immediately.	Autorise l’exception de batterie pour recevoir les alertes immédiatement.	通知がすぐ届くように、バッテリー最適化の除外を許可します。
+Name des Geräts	Device name	Nom de l’appareil	デバイス名
+Meine Geräte	My devices	Mes appareils	マイデバイス
+Noch kein Gerät.	No device yet.	Aucun appareil pour le moment.	まだデバイスはありません。
+Testmeldung senden	Send test notification	Envoyer une alerte de test	テスト通知を送信
+Was gemeldet wird	What gets reported	Ce qui est signalé	通知する内容
+Speicherplatz	Disk space	Espace disque	ディスク容量
+Anmeldung und Angriffe	Sign-in and attacks	Connexions et attaques	ログインと攻撃
+Ruhezeit von	Quiet hours from	Heures calmes de	おやすみ時間（開始）
+Dringende Warnungen (Ausfall, fehlgeschlagenes Backup, volle Platte, Angriff) kommen auch in der Ruhezeit. Alles andere wartet bis danach.	Urgent warnings (outage, failed backup, full disk, attack) arrive during quiet hours too. Everything else waits until afterwards.	Les alertes urgentes (panne, sauvegarde échouée, disque plein, attaque) arrivent aussi pendant les heures calmes. Le reste attend ensuite.	緊急の警告（停止、バックアップ失敗、ディスク満杯、攻撃）はおやすみ時間中も届きます。それ以外は終了後まで待ちます。
+Meldungen sind neutral formuliert – keine Inhalte, keine Namen, keine Geheimnisse.	Notifications are worded neutrally – no content, no names, no secrets.	Les alertes sont formulées de façon neutre – ni contenu, ni noms, ni secrets.	通知は中立的な表現です。内容・名前・秘密情報は含みません。
+Gerät angelegt. Die Zugangsdaten stehen unten – nur jetzt.	Device created. The access details are below – only now.	Appareil créé. Les identifiants sont ci-dessous – seulement maintenant.	デバイスを作成しました。アクセス情報は下に表示されます（今だけ）。
+Gerät entfernt – der Zugang ist sofort weg.	Device removed – access is gone immediately.	Appareil retiré – l’accès est immédiatement supprimé.	デバイスを削除しました。アクセスは直ちに無効になります。
+Testmeldung verschickt.	Test notification sent.	Alerte de test envoyée.	テスト通知を送信しました。
+Gerät entfernen? Der Zugang ist sofort weg.	Remove device? Access is gone immediately.	Retirer l’appareil ? L’accès est immédiatement supprimé.	デバイスを削除しますか？アクセスは直ちに無効になります。

@@ -276,8 +276,14 @@ function auth_account_fail(string $username, ?array $row = null): void {
                   ON CONFLICT(ip) DO UPDATE SET count = CASE WHEN :t - last > 3600 THEN 1 ELSE count + 1 END, last = :t')
        ->execute([':ip' => $k, ':t' => time()]);
     $st = $db->prepare('SELECT count FROM login_attempts WHERE ip = ?'); $st->execute([$k]); $n = (int)$st->fetchColumn();
-    if ($row && $n >= AUTH_ACC_FREE && $n % AUTH_ACC_FREE === 0)   // Hinweis im Sicherheitsprotokoll (Admin → Protokoll)
+    if ($row && $n >= AUTH_ACC_FREE && $n % AUTH_ACC_FREE === 0) {   // Hinweis im Sicherheitsprotokoll (Admin → Protokoll)
         audit('Viele Fehlversuche für ein Konto', $n . ' Fehlversuche in kurzer Zeit (verschiedene IPs möglich) – Konto wird gebremst', 'security', ['id' => $row['id'] ?? null, 'username' => $username]);
+        auth_push_warn();
+    }
+}
+/** GhostPush an die Besitzerin (neutral, ohne Namen; nie die Anmeldung stören) */
+function auth_push_warn(): void {
+    try { require_once APP_ROOT . '/inc/modules/ghostpush.php'; gpush_melden('login_angriff'); } catch (Throwable $e) { /* optional */ }
 }
 function auth_account_clear(string $username): void { site_db()->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([auth_acc_key($username)]); }
 
@@ -362,6 +368,7 @@ function auth_2fa_warn(int $uid): void {
     $u = user_load($uid);
     if (!$u) return;
     audit('Viele Fehlversuche für ein Konto', 'beim zweiten Faktor in kurzer Zeit – Codes werden gebremst, Hinweis verschickt', 'security', ['id' => $uid, 'username' => $u['username']]);
+    auth_push_warn();
     security_notice($u, 'Jemand kennt dein Passwort, bitte ändere es',
         'Bei der Anmeldung an deinem Konto wurde der zweite Faktor mehrfach falsch eingegeben. Jemand kennt dein Passwort, bitte ändere es.' . "\n"
         . 'Warst du es selbst, musst du nur kurz warten; die Anmeldung mit Passkey bleibt möglich.' . "\n");
@@ -631,6 +638,7 @@ function user_bump_sessions(int $uid): void {
     try { require_once APP_ROOT . '/inc/modules/darkroom.php'; dr_revoke_user($uid); } catch (Throwable $e) { /* 🔞 Tor prüft die Sitzung ohnehin alle 2 min */ }
     try { require_once APP_ROOT . '/inc/modules/chatadmin.php'; mxa_revoke_user($uid); } catch (Throwable $e) { /* 🛠 Tor prüft die Sitzung ohnehin jede Minute */ }
     try { require_once APP_ROOT . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'sessions'); } catch (Throwable $e) { /* GhostSocials-Meldung ist optional – der Abgleich holt es nach */ }
+    try { require_once APP_ROOT . '/inc/modules/ghostpush.php'; gpush_revoke_user($uid); } catch (Throwable $e) { /* GhostPush: der Server-Abgleich holt es nach */ }
 }
 
 // ---------- Schutz für Seiten & Formulare ----------

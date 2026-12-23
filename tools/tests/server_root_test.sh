@@ -633,6 +633,8 @@ echo; echo "--- 🎙 Sprachraum im Browser (GhostVoice Web: Brücke, nginx, Unit
 teil voiceweb_root_test bash "$HERE/voiceweb_root_test.sh"
 echo; echo "--- 💬 Browser-Chat (eigene Adresse dm.<domain>: nginx nur Chat-Dateien, ohne DNS nur Hinweis, echter nginx-Lauf)"
 teil gchat_root_test bash "$HERE/gchat_root_test.sh"
+echo; echo "--- 🔔 GhostPush (ntfy nur 127.0.0.1, nginx nur lesend, Helfer-Warnungen)"
+teil push_root_test bash "$HERE/push_root_test.sh"
 
 # Konto-Schutz: Server-Rettung „ghostnode login wiederherstellen“ (Hilfe, Vervollständigung, Befehl im Werkzeug; Ablauf: tools/tests/kontoschutz_test.php)
 grep -qF 'wiederherstellen BENUTZER' "$RSRC" && grep -qF "case 'wiederherstellen'" "$HERE/../login.php"; t $(( $? == 0 )) "ghostnode login wiederherstellen fehlt in Hilfe oder tools/login.php"

@@ -211,6 +211,19 @@
  },
  {
   "kind": "programm",
+  "name": "ntfy 2.39.0",
+  "version": "2.39.0",
+  "where": "server/module/80-push.sh, Block „gn-push“ (Release-Archiv mit geprüfter SHA-256, nur aufgerufen, nicht mitgeliefert, unverändert)",
+  "source_url": "https://github.com/binwiederhier/ntfy",
+  "licence": "Apache-2.0",
+  "licence_note": "Apache-2.0 oder GPL-2.0 (wahlweise; wir nutzen Apache-2.0)",
+  "copyright": "",
+  "note": "eigener Meldedienst GhostPush: nur 127.0.0.1, nginx push.<domain>, kein upstream zu ntfy.sh",
+  "date": "2026-12-23",
+  "adult": false
+ },
+ {
+  "kind": "programm",
   "name": "Nitter",
   "version": "",
   "where": "server/module/57-nitter.sh, Block „gn-nitter“ (nur aufgerufen, nicht mitgeliefert, unverändert)",

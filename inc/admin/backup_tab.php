@@ -630,10 +630,15 @@ function bk_watch(?array $s, array $web, int $now): string {
         if (in_array($k, $prev, true)) continue;
         log_event('backup', $it[0] === 'bad' ? 'Backup: Handlungsbedarf' : 'Backup: Warnung', ['actor' => 'System', 'level' => $it[0] === 'bad' ? 'error' : 'warn', 'result' => 'fehler', 'detail' => $it[1]]);
         $new++;
+        bk_push($it[0] === 'bad' ? 'backup_fehler' : 'backup_warnung');
     }
-    if (!$items && $prev) log_event('backup', 'Backup: wieder in Ordnung', ['actor' => 'System', 'level' => 'info', 'detail' => $s ? 'Server-Backup aktuell, verschlüsselt, Cloud-Kopie ok.' : 'Webseiten-Backup aktuell.']);
+    if (!$items && $prev) { log_event('backup', 'Backup: wieder in Ordnung', ['actor' => 'System', 'level' => 'info', 'detail' => $s ? 'Server-Backup aktuell, verschlüsselt, Cloud-Kopie ok.' : 'Webseiten-Backup aktuell.']); bk_push('backup_ok'); }
     set_setting('bk_watch_last', json_encode(array_values(array_unique($keys)), JSON_UNESCAPED_UNICODE));
     return $items ? count($items) . ' Hinweis(e), ' . $new . ' neu gemeldet' : 'alles in Ordnung';
+}
+/** GhostPush (neutral, nie der Text des Hinweises) */
+function bk_push(string $art): void {
+    try { require_once APP_ROOT . '/inc/modules/ghostpush.php'; gpush_melden($art); } catch (Throwable $e) { /* optional */ }
 }
 /** für den Aufgabenplaner: Status des Agents + Webseiten-Backups */
 function bk_watch_task(): string {

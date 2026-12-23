@@ -16,6 +16,7 @@ guard_post();
 $uid = (int)$me['id'];
 $tab = preg_replace('/[^a-z]/', '', (string)($_GET['tab'] ?? $_POST['tab'] ?? 'notes')) ?: 'notes';
 $msg = ''; $err = '';
+$gpNeu = null;
 
 if (($_GET['export'] ?? '') === '1') {   // Datenschutz: alle eigenen Daten
     audit('Datenexport', 'eigene Daten heruntergeladen', 'info', $me);
@@ -156,6 +157,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 } catch (NwError $e) { throw new RuntimeException($e->getMessage()); }
                 break;
+            case 'ghostpush':   // GhostPush: nur Besitzerin/RootAdmin mit Zwei-Faktor-Anmeldung (inc/modules/ghostpush_view.php)
+                require_once __DIR__ . '/inc/modules/ghostpush_view.php';
+                $gr = gpush_me_action($me, $_POST); $msg = $gr['msg']; $gpNeu = $gr['neu'];
+                if ($gpNeu) header('Cache-Control: no-store');
+                break;
             case 'delete':
                 me_delete(user_load($uid) + $me, (string)($_POST['confirm'] ?? ''), (string)($_POST['password'] ?? ''));
                 auth_logout();
@@ -168,6 +174,8 @@ $p = me_get($uid); $d = $p['d'];
 $TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'avatar' => ['🖼', 'Profilbild'], 'age' => ['🔞', 'Altersfreigabe'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'blocks' => ['🧱', 'Seiten-Baukasten'], 'fedi' => ['🐘', 'Fediverse'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'gameserver' => ['🎮', 'Gameserver'], 'ghostmail' => ['✉️', 'GhostMail'], 'speicher' => ['💾', 'Mehr Speicher'], 'kofi' => ['💖', 'Ko-fi'], 'privacy' => ['🛡', 'Datenschutz']];
 require_once __DIR__ . '/inc/modules/docs.php';
 if (docs_user_allowed($me) && docs_url() !== '') $TABS = array_slice($TABS, 0, -1, true) + ['docs' => ['📝', 'Dokumente']] + array_slice($TABS, -1, 1, true);   // vor „Datenschutz“
+require_once __DIR__ . '/inc/modules/ghostpush.php';
+if (gpush_may($me)) $TABS = array_slice($TABS, 0, -1, true) + ['push' => ['🔔', 'GhostPush']] + array_slice($TABS, -1, 1, true);   // nur Besitzerin/RootAdmin
 require_once __DIR__ . '/inc/modules/mailreg.php';
 if (!mrg_tab_visible($me)) unset($TABS['ghostmail']);   // ✉️ nur mit eingerichtetem Mailcow + Domain (oder schon vorhandenem Postfach)
 if (!isset($TABS[$tab])) $tab = 'notes';
@@ -181,6 +189,7 @@ $base = acc_base_url();
 <style>
 body.me{padding:0;display:block}
 .me-wrap{box-sizing:border-box;width:100%;max-width:980px;margin:0 auto;padding:20px 20px 60px}
+.me-wrap.me-push{max-width:1240px}
 .me-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 18px}
 .me-tabs a{padding:8px 12px;border:1px solid var(--border-color);color:var(--text-muted);text-decoration:none;font-size:.85rem}
 .me-tabs a.on{color:var(--accent-cyan);border-color:var(--accent-cyan);background:rgba(56,213,230,.08)}
@@ -203,7 +212,7 @@ body.me{padding:0;display:block}
 .me-age-acts{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}.me-card .me-age-btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;flex:1 1 240px;box-sizing:border-box;text-decoration:none}.me-card .me-age-btn[aria-disabled="true"]{cursor:not-allowed;border-style:dashed}.me-age-st{margin:8px 0}
 code{background:rgba(255,255,255,.06);padding:1px 6px}
 </style></head><body class="me">
-<div class="me-wrap">
+<div class="me-wrap<?php echo $tab === 'push' ? ' me-push' : ''; ?>"<?php echo $tab === 'push' ? ' data-nxm-c4="940"' : ''; ?>>
 <h1 style="margin:0"><?php echo gn_icon_html($TABS[$tab][0], 'me:' . $tab, 32); ?> Mein Bereich</h1>
 <p class="muted"><b data-no-i18n>GhostID <?php echo $uid; ?></b> <button type="button" class="btn btn-sm" data-copy-ghostid="<?php echo $uid; ?>" aria-label="GhostID kopieren">Kopieren</button></p>
 <p class="muted">Die feste Nummer deines Kontos – sie ändert sich nie und steht nur dir in „Mein Bereich“.</p>
@@ -401,6 +410,9 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <div class="me-row"><label for="docs_key">Öffentlicher Signaturschlüssel</label><input type="text" id="docs_key" name="docs_key" maxlength="400" autocomplete="off" spellcheck="false" placeholder="[name@<?php echo e($dhost); ?>/…=]" data-no-i18n></div>
 <div class="me-row"><button class="btn btn-gold">Speichern</button></div></form>
 <?php if ($dk !== ''): ?><form method="POST" class="me-card"><input type="hidden" name="tab" value="docs"><input type="hidden" name="action" value="docs_key_clear"><p class="muted">Schlüssel entfernen: Dein Konto bekommt dann wieder den normalen Speicher.</p><button class="btn btn-sm">Schlüssel löschen</button></form><?php endif; ?>
+
+<?php elseif ($tab === 'push'): require_once __DIR__ . '/inc/modules/ghostpush_view.php'; gpush_me_view($me, $gpNeu); ?>
+<script src="assets/js/qr.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/qr.js'); ?>"></script><script src="assets/js/ghostpush.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/ghostpush.js'); ?>" defer></script>
 
 <?php elseif ($tab === 'privacy'): $pv = me_privacy($uid); $pf = fn($do, $label, $cls = '', $extra = '') => '<form method="POST" style="display:inline"><input type="hidden" name="tab" value="privacy"><input type="hidden" name="action" value="priv"><input type="hidden" name="do" value="' . $do . '">' . $extra . '<button class="btn btn-sm ' . $cls . '">' . $label . '</button></form>'; ?>
 <div class="me-card"><h3><?= gn_img('moderation', 22) ?> Datenschutz-Center</h3><p class="muted">Alles, was mit deinen Daten passiert, an einem Ort – mit Sofort-Knöpfen. Keine Werbe- oder Tracking-Cookies; nur ein Sitzungs-Cookie für die Anmeldung.</p>

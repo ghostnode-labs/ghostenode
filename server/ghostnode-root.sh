@@ -345,6 +345,8 @@ $(sa_sources_help)
                     https://mcp.<domain>/mcp für KI-Clients (Token je Client, nur RootAdmins stellen aus), Vault als Git-Klon (Deploy-Key mit Schreibrecht)
   gchat [status|einrichten|update|entfernen]  💬 Browser-Chat auf eigener Adresse (dm.<domain>, --host=NAME): nginx liefert dort nur die Chat-Dateien
                     (sonst 404, kein Zugriffsprotokoll); ohne DNS-Eintrag nur ein Hinweis; Schalter getrennt in der Zentrale (Server, Standard aus)
+  push [status|install|update|check|test|remove [--ja]]  🔔 GhostPush: eigener Meldedienst (ntfy, fest geprüfte Version) nur auf 127.0.0.1:18140,
+                    nginx https://push.<domain> (--host=NAME), Warnungen an die Besitzerin/RootAdmins aufs Handy; Geräte: Mein Bereich → GhostPush
   voice web [status|install|update|remove]  🎙 Sprachraum im Browser (GhostVoice Web, Test): Brücke ghostnode-voiceweb nur 127.0.0.1:18105,
                     wss://voiceweb.<domain>/ws über nginx, je Browser eine Mumble-Verbindung mit Einmal-Token der Webseite (kein Passwort im Browser);
                     --host=NAME (Standard voiceweb.<domain>) · --mumble=HOST:PORT (Sprachserver später auf einem zweiten Host) · --mumble-name=NAME
@@ -431,7 +433,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "gchat update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "gchat update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet push" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -523,6 +525,8 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "$prev" = gchat ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status einrichten update entfernen" -- "$cur"))
+    elif [ "$prev" = push ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install update check test remove" -- "$cur"))
     elif [ "$prev" = darkroom ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sperre passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -708,6 +712,7 @@ for a in "$@"; do
            [ "$CMD" = nitter ] && continue      # status|install|update|konto [liste|entfernen NR] --stdin|entfernen
            [ "$CMD" = mcp ] && continue         # status|install|update|token neu NAME --nur-lesen|token liste|token sperren ID|deploykey|remove
            [ "$CMD" = gchat ] && continue      # 💬 status|einrichten|update|entfernen --host= (Block „gn-gchat“)
+           [ "$CMD" = push ] && continue       # 🔔 status|install|update|check|test|remove --ja --host= (Block „gn-push“)
            case "$CMD" in voice|ghostvoice) continue ;; esac   # 🎙 web status|install|update|remove --host= --mumble= --mumble-name= (Block „gn-voiceweb“)
            case "$CMD" in avatare|avatar|profilbilder|bann|banne|social-api|admin-geraete|admin-device) continue ;; esac   # 9.6: Unterbefehle status|sync …
            [ "$CMD" = admin-geraet ] && continue   # neu|liste|sperren @konto handy|uhr --name= --tage= --rechte= --uhr-gefaehrlich
@@ -846,6 +851,7 @@ gn_modul_ok 76-desktop.sh && . "$GN_MOD_DIR/76-desktop.sh"   # gn-desktop (🖥 
 gn_modul_ok 77-gchat.sh && . "$GN_MOD_DIR/77-gchat.sh"   # gn-gchat (💬 Browser-Chat: eigene Adresse dm.<domain>, nur die Chat-Dateien)
 gn_modul_ok 78-medien-ablage.sh && . "$GN_MOD_DIR/78-medien-ablage.sh"   # gn-medienablage
 gn_modul_ok 79-medien-box.sh && . "$GN_MOD_DIR/79-medien-box.sh"   # gn-medienbox
+gn_modul_ok 80-push.sh && . "$GN_MOD_DIR/80-push.sh"   # gn-push (🔔 GhostPush: ntfy unter push.<domain>)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -962,6 +968,7 @@ case "$CMD" in
         if pxf_installed; then ( pxf_install "${UPD_STAND:-pflege}" ) || warn "Pixelfed: Update/Pflege fehlgeschlagen – Details: $0 pixelfed status"; fi   # 📸 nur Einstellungen/Dienste – den Pixelfed-Stand wechselt nur „ghostnode pixelfed update“   # nur wenn eingerichtet: feste Abbilder, Backup + Sicherungspunkt + Rücknahme
         if mx_installed; then ( mx_install "${UPD_STAND:-pflege}" ) || warn "GhostChat: Update/Pflege fehlgeschlagen – Details: $0 matrix status"; fi   # 💬 nur Einstellungen/Dienste – den Stand wechselt nur „ghostnode matrix update“
         if dr_installed; then dr_run pxf_install "${UPD_STAND:-pflege}" || warn "Darkroom: Update/Pflege fehlgeschlagen – Details: $0 darkroom status"; fi   # 🔞 nur Einstellungen/Dienste/Tor – Stand wechselt nur „ghostnode darkroom update“
+        if push_installed; then ( push_install ) || warn "GhostPush: Update übersprungen/fehlgeschlagen – Details: $0 push status"; fi   # 🔔 nur wenn eingerichtet: feste, geprüfte Version
         if nit_installed; then ( nit_install ) || warn "Eigene Nitter-Instanz: Update übersprungen/fehlgeschlagen – Details: $0 nitter status"; fi   # nur wenn eingerichtet: feste Abbilder (Tag + Digest)
         if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi
         ( zug_dbr_cleanup ) || true   # Datenbank-Root auf Zeit: abgelaufen → weg (zusätzlich zum Timer)
@@ -1092,6 +1099,7 @@ case "$CMD" in
     nitter) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_nitter ;;   # 🐦 eigene Nitter-Instanz (Block „gn-nitter“), Grauzone, nur Besitzerin
     mcp) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_mcp ;;
     gchat) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite ist auf diesem Server abgewählt (--skip=web / Rolle)."; cmd_gchat ;;   # 💬 Browser-Chat (Block „gn-gchat“)
+    push) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_push ;;   # 🔔 GhostPush (Block „gn-push“)
     voice|ghostvoice) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want voice || die "Voice ist auf diesem Server abgewählt (--skip=voice / Rolle)."; cmd_voice ;;   # 🎙 Sprachraum im Browser (Block „gn-voiceweb“)   # MCP-Server für den Obsidian-Vault (Block „gn-mcp“)
     instagram|insta) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_instagram ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;

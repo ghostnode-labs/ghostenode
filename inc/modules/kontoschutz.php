@@ -500,6 +500,7 @@ function ks_end_access(int $uid, int $since): array {
     $try('App-Passwörter', 'mailprog.php', fn() => mp_pw_revoke_all($uid));
     $try('API-Schlüssel', 'webapi.php', function () use ($uid, $since) { wa_schema(); site_db()->prepare('DELETE FROM api_keys WHERE user_id = ? AND created >= ?')->execute([$uid, $since - 60]); });
     $try('Web-Push', '', function () use ($uid) { site_db()->prepare('DELETE FROM push_subs WHERE user_id = ?')->execute([$uid]); });
+    $try('GhostPush-Geräte', 'ghostpush.php', fn() => gpush_revoke_user($uid));
     $try('offene Passwort-Links', '', function () use ($uid) { site_db()->prepare('UPDATE pw_links SET revoked = 1 WHERE user_id = ? AND used_at = 0')->execute([$uid]); });
     return $bad;
 }

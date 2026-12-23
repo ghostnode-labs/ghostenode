@@ -21,7 +21,7 @@ PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 
 # ---- 1. Syntax
-PROGS=(ghostnode-cron.sh ghostnode-backup.sh ghostnode-run.sh ghostnode-watchdog.sh ghostnode-agent.py ghostnode-motd.py ghostnode-videocheck.py gn_raumrechte.py)   # gn_raumrechte.py: Synapse-Modul (71-matrix.sh, mx_raum_files)
+PROGS=(ghostnode-cron.sh ghostnode-backup.sh ghostnode-run.sh ghostnode-watchdog.sh ghostnode-agent.py ghostnode-motd.py ghostnode-videocheck.py gn_raumrechte.py ghostnode-push.sh)   # gn_raumrechte.py: Synapse-Modul (71-matrix.sh, mx_raum_files)
 for f in "${PROGS[@]}"; do [ -f "$LX/$f" ]; t $(( $? == 0 )) "libexec/$f vorhanden"; done
 [ "$(find "$LX" -type f | wc -l)" = "${#PROGS[@]}" ]; t $(( $? == 0 )) "libexec enthält genau die erwarteten Programme"
 for f in "${PROGS[@]}"; do case "$f" in *.sh) bash -n "$LX/$f" 2> "$T/syn.err"; t $(( $? == 0 )) "bash -n $f $(head -c 200 "$T/syn.err")";; esac; done
@@ -32,7 +32,7 @@ python3 -I -c 'import sys; compile(open(sys.argv[1], encoding="utf-8").read(), s
 python3 -I -c 'import sys; compile(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1], "exec")' "$LX/gn_raumrechte.py" 2> "$T/py.err"; t $(( $? == 0 )) "Python übersetzt: gn_raumrechte.py $(head -c 200 "$T/py.err")"
 head -n1 "$LX/ghostnode-agent.py" | grep -qx '#!/usr/bin/env python3'; t $(( $? == 0 )) "Agent: Shebang"
 for f in ghostnode-cron.sh ghostnode-run.sh; do head -n1 "$LX/$f" | grep -qx '#!/bin/sh'; t $(( $? == 0 )) "$f: Shebang /bin/sh"; done
-for f in ghostnode-backup.sh ghostnode-watchdog.sh; do head -n1 "$LX/$f" | grep -qx '#!/bin/bash'; t $(( $? == 0 )) "$f: Shebang /bin/bash"; done
+for f in ghostnode-backup.sh ghostnode-watchdog.sh ghostnode-push.sh; do head -n1 "$LX/$f" | grep -qx '#!/bin/bash'; t $(( $? == 0 )) "$f: Shebang /bin/bash"; done
 grep -q '^# >>> gn-superuser-agent' "$LX/ghostnode-agent.py" && grep -q '^# <<< gn-superuser-agent$' "$LX/ghostnode-agent.py"; t $(( $? == 0 )) "Agent: Marker gn-superuser-agent bleiben in der Python-Datei"
 # Tests (root_src/root_block/root_agent_body) finden Texte und Marker weiter
 root_grep -q 'ROOT_SCRIPT = "@ROOT_SCRIPT@"'; t $(( $? == 0 )) "root_src enthält server/libexec"
@@ -43,7 +43,7 @@ bash -n "$(root_src_file)"; t $(( $? == 0 )) "bash -n über root_src (mit libexe
 declare -A ALLOW=(
     [ghostnode-cron.sh]="CONF_DIR WEB_DIR"
     [ghostnode-backup.sh]="APP_USER BACKUP_CONF BACKUP_RECIPIENTS CLOUD_BACKUP_HOOK CONF_DIR DB_ENGINE DB_NAME WANT_WEB WEB_DIR"
-    [ghostnode-run.sh]="" [ghostnode-watchdog.sh]="" [ghostnode-agent.py]="APP_USER ROOT_SCRIPT" [ghostnode-motd.py]="" [ghostnode-videocheck.py]="" [gn_raumrechte.py]="")
+    [ghostnode-run.sh]="" [ghostnode-watchdog.sh]="" [ghostnode-agent.py]="APP_USER ROOT_SCRIPT" [ghostnode-motd.py]="" [ghostnode-videocheck.py]="" [gn_raumrechte.py]="" [ghostnode-push.sh]="APP_USER PUSH_ENV WEB_DIR")
 for f in "${PROGS[@]}"; do
     got=$(grep -oE '@[A-Z][A-Z_]*@' "$LX/$f" | tr -d '@' | LC_ALL=C sort -u | tr '\n' ' '); got=${got% }
     [ "$got" = "${ALLOW[$f]}" ]; t $(( $? == 0 )) "Platzhalter in $f: „$got“ (erwartet „${ALLOW[$f]}“)"

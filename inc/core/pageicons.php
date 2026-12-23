@@ -58,7 +58,7 @@ const GN_PAGE_IMAGES = [
     'kp:anmeldung' => 'anmeldung', 'kp:profil' => 'profilkarte', 'kp:verknuepfungen' => 'verknuepfungen', 'kp:geraete' => 'geraete', 'kp:wartung' => 'wartung', 'kp:einstellungen' => 'regler', 'kp:domains' => 'domains', 'kp:foederation' => 'foederation',
     // Mein Bereich (me.php)
     'me:notes' => 'glocke-pers', 'me:avatar' => 'profilbild', 'me:age' => 'ausweis', 'me:look' => 'darstellung', 'me:profile' => 'oeffentlich', 'me:blocks' => 'baukasten', 'me:fedi' => 'fediverse', 'me:hooks' => 'haken',
-    'me:lic' => 'lizenzschluessel', 'me:gameserver' => 'ghostservers', 'me:ghostmail' => 'ghostmail', 'me:speicher' => 'speicher', 'me:kofi' => 'unterstuetzen', 'me:docs' => 'ghostpad', 'me:privacy' => 'datenschutz',
+    'me:lic' => 'lizenzschluessel', 'me:gameserver' => 'ghostservers', 'me:ghostmail' => 'ghostmail', 'me:speicher' => 'speicher', 'me:kofi' => 'unterstuetzen', 'me:docs' => 'ghostpad', 'me:push' => 'ghostpush', 'me:privacy' => 'datenschutz',
     // GhostMovie
     'mv:start' => 'm-start', 'mv:filme' => 'm-filme', 'mv:serien' => 'm-serien', 'mv:anime' => 'm-anime', 'mv:kalender' => 'm-kalender', 'mv:bibliothek' => 'm-bibliothek', 'mv:quellen' => 'm-quellen', 'mv:suche' => 'suche', 'mv:detail' => 'ghostmovie',
     // Regeln (jugendfreie Abschnitte)

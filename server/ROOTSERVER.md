@@ -531,6 +531,26 @@ diese Adresse gebunden. Sie liegt auf diesem Server und nutzt die vorhandene Web
 
 Entfernen: `ghostnode gchat entfernen` (Schalter aus, nginx-Block und das eigene Zertifikat weg, `update` richtet nichts wieder ein; Daten bleiben).
 
+## GhostPush (🔔 `ghostnode push`, Warnungen aufs Handy)
+
+Eigener Meldedienst [ntfy](https://github.com/binwiederhier/ntfy) (fest eingetragene Version mit SHA-256), nur auf `127.0.0.1:18140`, davor nginx `push.<domain>` mit eigenem Zertifikat. Empfänger sind nur die Besitzerin und RootAdmins (mit Zwei-Faktor).
+
+```bash
+ghostnode push install          # Voraussetzung: DNS push.<domain> zeigt hierher (Wildcard genügt); ohne DNS nur 503 + Hinweis
+ghostnode push status           # Dienst, Zertifikat, nginx, Zahl der Geräte/Meldungen (nie Kennungen)
+ghostnode push check            # anonym nichts lesbar/sendbar, Verwaltung von außen gesperrt (auch Teil von „ghostnode check“)
+ghostnode push test             # Testmeldung an alle Geräte
+ghostnode push update           # feste Version abgleichen (macht auch „ghostnode update“, nur wenn eingerichtet)
+ghostnode push remove [--ja]    # Dienst, nginx, Zertifikat, Zugang, Daten und Geräte-Einträge entfernen
+```
+
+- **Gerät:** Webseite → Mein Bereich → GhostPush → „Gerät hinzufügen“ (Zwei-Faktor nötig). Angezeigt werden einmal Server, Thema, Benutzername und Passwort für die offizielle ntfy-App (Android, am besten F-Droid: ohne Google, Sofortzustellung per Vordergrunddienst; Akku-Ausnahme erlauben). Jedes Gerät hat einen eigenen Benutzer mit eigenem Zufalls-Thema, nur lesend.
+- **Meldungen:** feste Arten ohne freien Text – Backup fehlgeschlagen/zu alt, Sicherheitsupdate verfügbar/Update fehlgeschlagen, Dienst ausgefallen/läuft wieder, Platte ab 85/95 %, viele Anmelde-Fehlversuche bzw. fail2ban-Sperren. Kategorien und Ruhezeit (Dringendes geht durch) je Konto.
+- **Lauf:** `ghostnode-push-lauf.timer` (jede Minute) liest die Ergebnisse von Backup/Auto-Update aus `/var/lib/ghostnode/cron-*.status`, prüft Dienste, Platten und fail2ban und stellt die Warteschlange zu. Die Wege Wächter (Neustart), Status-Webhook/E-Mail und der externe Wächter bleiben unverändert – der externe Wächter ist weiter nötig (fällt der Server ganz aus, schweigt GhostPush).
+- **Entzug:** Sperre, Kontolöschung, „alle Sitzungen beenden“ und Entfernen im Bereich wirken sofort (offene Verbindungen enden); Bei Rechteentzug wird sofort nichts mehr gesendet, der Zugang spätestens nach einer Minute gelöscht.
+- **Dateien:** `/etc/ghostnode/ntfy.env` (0640 `root:ghostnode`: Verwaltungs- und Sende-Token), `/etc/gn-ntfy/server.yml`, `/var/lib/ghostnode-ntfy/` (Benutzer, Nachrichten 12 h). Backup: Benutzer-Datenbank und `server.yml`, keine Nachrichten.
+- **iPhone:** die ntfy-App bräuchte den Dienst ntfy.sh (Apple) – nicht eingerichtet.
+
 ## Feinabstimmung (PHP-FPM und MariaDB)
 
 `ghostnode install` und jedes `ghostnode update` stellen PHP-FPM (Pool `ghostnode`) und MariaDB nach Kernen und RAM ein. Geändert wird nur, wenn sich ein Wert ändert; vorher wird geprüft (`php-fpmX.Y -t`, `mariadbd --help --verbose` bzw. `mysqld --validate-config`). Ist die neue Einstellung ungültig, bleibt der alte Stand. Sicherungen liegen daneben als `*.bak-ghostnode-<Zeit>` (die letzten 3).

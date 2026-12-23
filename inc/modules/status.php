@@ -127,6 +127,11 @@ function st_public_services(): array {
             if (function_exists('upl_configured') && upl_configured()) $out['ghostdrop'] = ['📤', 'GhostDrop', 'http', upl_base() . '/assets/up.css', '2xx'];
         } catch (Throwable $e) { /* nicht eingerichtet */ }
     }
+    // GhostPush (Block gn-push): nur wenn eingerichtet; nginx gibt dort nur /v1/health und die Geräte-Themen frei
+    if (is_file(APP_ROOT . '/inc/modules/ghostpush.php')) {
+        require_once APP_ROOT . '/inc/modules/ghostpush.php';
+        if ($gp = gpush_conf()) $out['push'] = ['🔔', 'GhostPush', 'http', $gp['PUSH_URL'] . '/v1/health', '2xx'];
+    }
     if (st_agent_unit($ag, 'mumble-server') !== null && $host !== '') $out['mumble'] = ['🎙', 'GhostVoice (Mumble)', 'tcp', $host, 64738];
     if (function_exists('fd_info') || is_file(APP_ROOT . '/inc/modules/fdroid.php')) {
         require_once APP_ROOT . '/inc/modules/fdroid.php';
@@ -339,6 +344,9 @@ function st_mail(string $to, string $text, ?callable $send = null): bool {
 function st_task(?callable $fetch = null, ?callable $notify = null, ?callable $send = null): string {
     $res = st_check($fetch);
     $changes = st_record($res);
+    if ($changes) {   // GhostPush an die Besitzerin – zusätzlich zu Webhook und E-Mail, ohne Fehlertext
+        try { require_once APP_ROOT . '/inc/modules/ghostpush.php'; foreach ($changes as $c) gpush_melden($c[2] ? 'dienst_ok' : 'dienst_aus', (string)$c[0]); } catch (Throwable $e) { /* optional */ }
+    }
     $hook = trim(setting('status_webhook', '')) ?: (string)(getenv('STATUS_WEBHOOK') ?: '');
     $mail = trim(setting('status_email', ''));
     if ($changes && ($hook !== '' || $notify || $mail !== '')) {

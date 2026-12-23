@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 32;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher
+const SITE_SCHEMA_VERSION = 33;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush (Geräte, Warteschlange, Drossel, Tageszähler)
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -1225,6 +1225,47 @@ function site_migrate(PDO $db): void {
                 reason TEXT NOT NULL DEFAULT '',
                 by_id  INTEGER NOT NULL DEFAULT 0,
                 at     INTEGER NOT NULL DEFAULT 0
+            );
+        ");
+    }
+    if ($version < 33) {   // GhostPush (inc/modules/ghostpush.php): Geräte je Konto (Thema verschlüsselt, kein Passwort), Warteschlange, Drossel, Tageszähler – rein additiv
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS gp_devices (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                name      TEXT NOT NULL DEFAULT '',
+                ntfy_user TEXT NOT NULL UNIQUE,
+                topic     TEXT NOT NULL,
+                created   INTEGER NOT NULL DEFAULT 0,
+                last_ok   INTEGER NOT NULL DEFAULT 0,
+                state     TEXT NOT NULL DEFAULT 'neu'
+            );
+            CREATE INDEX IF NOT EXISTS idx_gp_devices_user ON gp_devices(user_id);
+            CREATE TABLE IF NOT EXISTS gp_queue (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id  INTEGER NOT NULL REFERENCES gp_devices(id) ON DELETE CASCADE,
+                art        TEXT NOT NULL,
+                ref        TEXT NOT NULL DEFAULT '',
+                created    INTEGER NOT NULL DEFAULT 0,
+                not_before INTEGER NOT NULL DEFAULT 0,
+                claimed    INTEGER NOT NULL DEFAULT 0,
+                tries      INTEGER NOT NULL DEFAULT 0,
+                state      TEXT NOT NULL DEFAULT 'neu'
+            );
+            CREATE INDEX IF NOT EXISTS idx_gp_queue_due ON gp_queue(state, not_before);
+            CREATE INDEX IF NOT EXISTS idx_gp_queue_device ON gp_queue(device_id);
+            CREATE TABLE IF NOT EXISTS gp_throttle (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                k       TEXT NOT NULL,
+                last    INTEGER NOT NULL DEFAULT 0,
+                n       INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, k)
+            );
+            CREATE TABLE IF NOT EXISTS gp_daily (
+                day        TEXT PRIMARY KEY,
+                gesendet   INTEGER NOT NULL DEFAULT 0,
+                fehler     INTEGER NOT NULL DEFAULT 0,
+                gedrosselt INTEGER NOT NULL DEFAULT 0
             );
         ");
     }

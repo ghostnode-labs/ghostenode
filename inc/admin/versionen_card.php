@@ -76,6 +76,7 @@ function sv_versionen_card(?array $items, ?int $checked, ?int $now = null): stri
 function ver_log_security(string $tool, string $new, string $old = ''): int {
     if (!isset(VER_CARD_TOOLS[$tool]) || !preg_match(VER_CARD_RE, $new) || ($old !== '' && !preg_match(VER_CARD_RE, $old))) return 0;
     require_once __DIR__ . '/../core/logs.php';
+    try { require_once __DIR__ . '/../modules/ghostpush.php'; gpush_melden('update_da'); } catch (Throwable $e) { /* optional */ }
     return log_event('system', 'Sicherheitsupdate verfügbar: ' . VER_CARD_TOOLS[$tool][0] . ' ' . $new, [
         'actor' => 'ghostnode-root', 'target' => $tool, 'level' => 'warn', 'result' => 'ok',
         'detail' => ($old !== '' ? 'festgelegt ' . $old . ' → ' : '') . $new . ' · auf dem Server: ghostnode versionen update ' . $tool,
