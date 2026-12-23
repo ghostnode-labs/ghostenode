@@ -354,6 +354,8 @@ SPEC = {
     ("    rs_ok, rs_why = root_script_ok()\n    if not rs_ok:   # S2: keine Hintergrund-Läufe mit unsicherem Root-Script; Aufträge damit lehnt requests() mit Grund ab (sichtbar im Admin-Panel)\n"
      "        log('Root-Script unsicher – Hintergrund-Läufe und Aufträge damit gesperrt: ' + rs_why)\n"
      "        open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'root-script: ' + rs_why + '\\n')\n        requests(); sys.exit(1)\n", ''),
+    # 2026-12-23: ntfy (GhostPush) in der Versionsprüfung
+    ("'roundcube', 'rclone', 'ntfy')\n", "'roundcube', 'rclone')\n"),
     # 2026-12-13: 🎮 Spiel-Adresse ohne Port (dns_spiel_add/dns_spiel_check, SRV-Helfer)
     ("                  'dns_spiel_add',   # 🎮 Spiel-Adresse ohne Port (SRV + CNAME)\n", ''),
     ('#   dns_spiel_add „NAME DIENST ZIEL PORT PRIO GEWICHT cname|ohne“ · dns_spiel_check „NAME DIENST“   (DIENST minecraft|ts3|mumble; NAME voll, ZIEL relativ oder voll mit Punkt)\n', ''),
