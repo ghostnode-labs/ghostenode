@@ -37,6 +37,7 @@ const GPUSH_ARTEN = [
     'login_angriff'   => ['login', 'Viele fehlgeschlagene Anmeldungen.', false, 21600],   // kann jeder von außen auslösen: wartet in der Ruhezeit
     'login_faktor'    => ['login', 'Viele falsche Codes bei der Anmeldung.', true, 3600],   // Passwort war richtig
     'server_angriff'  => ['login', 'Der Server hat viele Zugriffe gesperrt.', false, 21600],
+    'live_meldung'    => ['', 'Eine Meldung zum Livestream wartet auf Prüfung.', true, 900],   // GhostLive: nie Namen oder Inhalte
     'test'            => ['', 'Testmeldung: GhostPush funktioniert.', true, 10],
 ];
 /** Dienst-Kennung (Wächter auf dem Server, Status-Seite) => Name; Unbekanntes heißt „Ein Dienst“ */
