@@ -220,13 +220,15 @@ function admin_nexus_vrc_release(array $me, ?array $u, int $uid, string $vid, ar
     $del->execute([$uid, $vid, (string)$row['cookies']]);
     if ($del->rowCount() !== 1) throw new InvalidArgumentException('Die Verbindung hat sich inzwischen geändert – bitte die Seite neu laden.');
     require_once __DIR__ . '/../modules/bans.php';
-    ban_end_remote($vid, [$vid, 'gn_' . $uid]);   // vor dem Entfernen der Geräte, damit der Stopp noch ankommt
+    audit('Nexus: abgelaufene VRChat-Verbindung gelöst', $vid . ' · Konto #' . $uid . ' (' . (string)($u['username'] ?? '?') . ')', 'security', $me);   // gleich nach dem Lösen – die Folgen dürfen es nie verhindern
+    try { ban_stop_remember([$vid, 'gn_' . $uid]); } catch (Throwable $e) { error_log('nexus: Stopp-Vormerkung – ' . $e->getMessage()); }   // gleich abgemeldete Geräte bekommen beim Abholen noch „Stopp“
+    ban_end_remote($vid, [$vid, 'gn_' . $uid]);
     vrc_unlinked($uid, $vid);
+    try { require_once __DIR__ . '/../modules/adultpp.php'; pp_end($uid, 'beendet', 'System', 'VRChat-Verbindung gelöst'); } catch (Throwable $e) { error_log('nexus: 18++ beenden – ' . $e->getMessage()); }
     nx_age_revoke($vid, 'gelöst');   // auch eine manuelle Freigabe: neu bestätigen muss, wer das VRChat-Konto danach verbindet
     admin_nexus_inbox($uid, 'VRChat-Verbindung gelöst', "Das Team hat die Verbindung deines Kontos zu einem VRChat-Konto gelöst, dessen Sitzung abgelaufen war.\n\n"
         . "Unter VRC Nexus kannst du jederzeit wieder ein VRChat-Konto verbinden. Bei Fragen wende dich an das Team.");
     try { nw_log('web:' . user_label($me), 'Admin: abgelaufene VRChat-Verbindung gelöst', $vid, 'Konto #' . $uid); } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
-    audit('Nexus: abgelaufene VRChat-Verbindung gelöst', $vid . ' · Konto #' . $uid . ' (' . (string)($u['username'] ?? '?') . ')', 'security', $me);
     return 'Verbindung von „' . (string)($u['username'] ?? ('#' . $uid)) . '“ zu ' . $vid . ' gelöst.';
 }
 /** neutrale Nachricht ins interne Postfach (Test-Haken: $GLOBALS['__nx_inbox']) */
@@ -254,12 +256,13 @@ function admin_nexus_link_panel(?array $me, string $q = ''): string {
     $st = site_db()->prepare('SELECT id FROM users WHERE id = ? OR LOWER(username) = ?');
     $st->execute([preg_match('/^#?([1-9][0-9]{0,9})$/', $q, $m) ? (int)$m[1] : 0, mb_strtolower(ltrim($q, '@'))]);
     $uids = array_unique(array_merge($uids, array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN))));
+    require_once __DIR__ . '/../modules/bans.php';   // vor dem Lösen sehen, ob das alte Konto gesperrt ist
     $rows = '';
     foreach ($uids as $uid) {
         $acc = vrc_account($uid);
         if (!$acc) continue;
         $u = user_load($uid); $vid = strtolower((string)$acc['vrc_id']);
-        $rows .= '<tr><td><code>' . e($vid) . '</code> ' . e((string)$acc['display_name']) . '</td><td>' . e((string)($u['username'] ?? ('#' . $uid))) . ' <span class="muted">#' . (int)$uid . '</span></td><td class="tools">'
+        $rows .= '<tr><td><code>' . e($vid) . '</code> ' . e((string)$acc['display_name']) . '</td><td>' . e((string)($u['username'] ?? ('#' . $uid))) . ' <span class="muted">#' . (int)$uid . '</span>' . (ban_user_banned($uid) ? ' <b class="red">gebannt</b>' : (empty($u['active']) ? ' <b class="red">inaktiv</b>' : '')) . '</td><td class="tools">'
             . (vrc_session_ok($acc) ? '<span class="muted small">Sitzung gültig</span>'
                 : nx_adm_form('nx_accounts', 'nx_vrc_unlink', '<input type="hidden" name="vrc_id" value="' . e($vid) . '"><input type="hidden" name="user_id" value="' . (int)$uid . '">'
                     . '<label class="check small"><input type="checkbox" name="confirm" value="1" required> Verbindung wirklich lösen</label> '

@@ -193,7 +193,7 @@ function ban_end_remote(string $cid, ?array $only = null): int {
             $by = in_array(strtolower((string)$l['owner']), $ids, true) ? (string)$l['owner'] : (string)$l['partner'];
             $db->prepare("UPDATE toy_links SET status = 'ended', ended = ?, last_lv = 0 WHERE id = ?")->execute([time(), $l['id']]); $n++;
             try { nxp_toy_deliver($by, (string)$l['owner'], 'stop', []); } catch (Throwable $e) { /* nicht erreichbar – beendet ist beendet */ }
-            nxp_toy_log((string)$l['id'], (string)$l['owner'], $by, 'end', 'durch eine Sperre beendet');
+            nxp_toy_log((string)$l['id'], (string)$l['owner'], $by, 'end', 'vom Team beendet');
         }
     } catch (Throwable $e) { error_log('ban_end_remote (Partner-Links): ' . $e->getMessage()); }
     foreach ($ids as $id) if (preg_match('/^gn_([1-9][0-9]{0,9})$/', $id, $m)) {

@@ -155,7 +155,10 @@ try {
     nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'manual', age_manual_until = ?, age_until = ?, nsfw_on = 1 WHERE vrc_id = ?")->execute([time() + 86400, time() + 86400, $Vd]);
     $tok = nx_device_token($Vd, 'PC', $D2);
     t(str_contains(admin_nexus_link_panel($ow, $Vd), 'name="confirm"') && admin_nexus_link_panel(user_load($U), $Vd) === '', 'Suche zeigt den Knopf nur Berechtigten');
+    $gTok = bin2hex(random_bytes(32)); nx_db()->prepare('INSERT INTO nexus_devices (token_hash, vrc_id, created) VALUES (?, ?, ?)')->execute([hash('sha256', $gTok), $Vd, time()]);
     $msg = admin_nexus_vrc_unlink($ow, $in);
+    require_once $root . '/inc/modules/bans.php';
+    t(ban_stop_vid($gTok) === $Vd && !str_contains((string)file_get_contents($root . '/inc/modules/bans.php'), "'end', 'durch eine Sperre"), 'abgemeldetes Gerät bekommt beim Abholen noch „Stopp“, Protokolltext neutral');
     $st = nc_db()->prepare('SELECT status FROM toy_links WHERE id = ?'); $st->execute([$link]); $ls = $st->fetchColumn(); $st->closeCursor();
     t(str_contains($msg, 'gelöst') && vrc_account($D2) === null && vrc_users_for($Vd) === [], 'gelöst');
     t($ls === 'ended' && !nx_verified18(nx_account($Vd)) && throws(fn() => nx_auth($tok)), 'Partner-Link beendet, 18+ der VRChat-ID entzogen, Gerät weg');
