@@ -2606,3 +2606,4 @@ Testmeldung ist unterwegs.	The test notification is on its way.	La notification 
 Keine Testmeldung: noch kein Gerät.	No test notification: no device yet.	Pas de notification de test : aucun appareil.	テスト通知なし：端末がまだありません。
 Keine Testmeldung: gerade eben schon getestet oder beide Kanäle aus.	No test notification: tested just now or both channels are off.	Pas de notification de test : déjà testé à l’instant ou les deux canaux sont désactivés.	テスト通知なし：直前にテストしたか、両方の経路がオフです。
 Neue Nachricht im Postfach.	New message in your inbox.	Nouveau message dans votre boîte de réception.	受信箱に新着メッセージがあります。
+ntfy-Thema	ntfy topic	Sujet ntfy	ntfyトピック

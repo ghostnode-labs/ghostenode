@@ -78,7 +78,7 @@ function gpush_me_view(array $me, ?array $neu): void {
            . '<p><b>Diese Angaben zeigen wir nur jetzt.</b> Danach lässt sich das Passwort nicht mehr anzeigen – dann einfach das Gerät entfernen und neu anlegen.</p>'
            . '<canvas data-qr="' . e($neu['link']) . '" role="img" aria-label="QR-Code mit Server und Thema für die ntfy-App"></canvas>'
            . '<p class="muted">Der QR-Code enthält nur Server und Thema, nicht das Passwort.</p><dl>';
-        foreach (['Server' => $neu['server'], 'Thema' => $neu['topic'], 'Benutzername' => $neu['user'], 'Passwort' => $neu['pass']] as $l => $v)
+        foreach (['Server' => $neu['server'], 'ntfy-Thema' => $neu['topic'], 'Benutzername' => $neu['user'], 'Passwort' => $neu['pass']] as $l => $v)
             echo '<dt>' . $l . '</dt><dd><code data-no-i18n>' . e($v) . '</code><button type="button" class="btn btn-sm" data-gp-copy="' . e($v) . '" aria-label="' . $l . ' kopieren">Kopieren</button></dd>';
         echo '</dl></section>';
     }
