@@ -20,7 +20,7 @@ VER_BACKUP_BIN=/usr/local/sbin/ghostnode-backup
 VER_MAX_AGE=21600                         # „ghostnode check“: Zwischenspeicher höchstens 6 h alt
 VER_OWNER_UID=0
 VER_SELF=$(readlink -f "$0")
-VER_TOOLS=(mastodon mailcow pelican-panel pelican-wings composer phpmyadmin roundcube rclone ntfy forgejo)
+VER_TOOLS=(mastodon mailcow pelican-panel pelican-wings composer phpmyadmin roundcube rclone ntfy forgejo owncast)
 RCLONE_GPG_FPR=FBF737ECE9F8AB18604BD2AC93935E02FF3B54FA   # Nick Craig-Wood (rclone-Release-Schlüssel, signiert SHA256SUMS)
 RCLONE_KEY_URL=https://keys.openpgp.org/vks/v1/by-fingerprint/$RCLONE_GPG_FPR   # es zählt allein der Fingerabdruck
 VER_SEC_RE='GHSA-[0-9a-z]{4}-|CVE-[0-9]{4}-[0-9]+|[Ss]ecurity|[Ss]icherheit'
@@ -29,7 +29,7 @@ ver_say_err() { echo "  ${c_warn:-}⚠${c_0:-} $*" >&2; }
 ver_name() {
     case "$1" in
         mastodon) echo "Mastodon" ;; mailcow) echo "Mailcow" ;; pelican-panel) echo "Pelican-Panel" ;; pelican-wings) echo "Pelican-Wings" ;;
-        composer) echo "Composer (Panel)" ;; phpmyadmin) echo "phpMyAdmin" ;; roundcube) echo "Roundcube (Webmail)" ;; rclone) echo "rclone (Cloud-Kopie)" ;; ntfy) echo "ntfy (GhostPush)" ;; forgejo) echo "Forgejo (GhostCode)" ;;
+        composer) echo "Composer (Panel)" ;; phpmyadmin) echo "phpMyAdmin" ;; roundcube) echo "Roundcube (Webmail)" ;; rclone) echo "rclone (Cloud-Kopie)" ;; ntfy) echo "ntfy (GhostPush)" ;; forgejo) echo "Forgejo (GhostCode)" ;; owncast) echo "Owncast (GhostLive)" ;;
         *) return 1 ;;
     esac
 }
@@ -45,6 +45,7 @@ ver_vars() {   # Variablen einer Festlegung – die erste ist immer die Version
         rclone) echo RCLONE_VERSION RCLONE_SHA256_AMD64 RCLONE_SHA256_ARM64 ;;
         ntfy) echo PUSH_VERSION PUSH_SHA256_AMD64 PUSH_SHA256_ARM64 ;;
         forgejo) echo GHC_VERSION GHC_SHA256_AMD64 GHC_SHA256_ARM64 ;;
+        owncast) echo GLIVE_VERSION GLIVE_SHA256_AMD64 GLIVE_SHA256_ARM64 ;;
         *) return 1 ;;
     esac
 }
@@ -53,10 +54,10 @@ ver_val_re() {   # erlaubte Form je Variable (alles andere wird abgelehnt)
         MSTDN_VERSION|RCLONE_VERSION) echo '^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$' ;;
         PEL_PANEL_VERSION|PEL_WINGS_VERSION) echo '^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}(-(rc|beta|alpha)\.?[0-9]{1,3})?$' ;;
         MCOW_VERSION) echo '^20[0-9]{2}-[0-9]{2}[a-z]?$' ;;
-        PEL_COMPOSER_VERSION|PMA_VERSION|RC_VERSION|PUSH_VERSION|GHC_VERSION) echo '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$' ;;
+        PEL_COMPOSER_VERSION|PMA_VERSION|RC_VERSION|PUSH_VERSION|GHC_VERSION|GLIVE_VERSION) echo '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$' ;;
         MCOW_COMMIT) echo '^[0-9a-f]{40}$' ;;
         MSTDN_DIGEST|MSTDN_STREAMING_DIGEST) echo '^sha256:[0-9a-f]{64}$' ;;
-        PEL_PANEL_SHA256|PEL_WINGS_SHA256_AMD64|PEL_WINGS_SHA256_ARM64|PEL_COMPOSER_SHA256|PMA_SHA256|RC_SHA256|RCLONE_SHA256_AMD64|RCLONE_SHA256_ARM64|PUSH_SHA256_AMD64|PUSH_SHA256_ARM64|GHC_SHA256_AMD64|GHC_SHA256_ARM64) echo '^[0-9a-f]{64}$' ;;
+        PEL_PANEL_SHA256|PEL_WINGS_SHA256_AMD64|PEL_WINGS_SHA256_ARM64|PEL_COMPOSER_SHA256|PMA_SHA256|RC_SHA256|RCLONE_SHA256_AMD64|RCLONE_SHA256_ARM64|PUSH_SHA256_AMD64|PUSH_SHA256_ARM64|GHC_SHA256_AMD64|GHC_SHA256_ARM64|GLIVE_SHA256_AMD64|GLIVE_SHA256_ARM64) echo '^[0-9a-f]{64}$' ;;
         *) return 1 ;;
     esac
 }
@@ -88,11 +89,11 @@ ver_is_major() {   # TOOL ALT NEU → 0 = neue Hauptversion (Mailcow zählt nach
 ver_repo() {
     case "$1" in
         mastodon) echo mastodon/mastodon ;; mailcow) echo mailcow/mailcow-dockerized ;; pelican-panel) echo pelican-dev/panel ;;
-        pelican-wings) echo pelican-dev/wings ;; composer) echo composer/composer ;; roundcube) echo roundcube/roundcubemail ;; rclone) echo rclone/rclone ;; ntfy) echo binwiederhier/ntfy ;; forgejo) echo forgejo/forgejo ;;
+        pelican-wings) echo pelican-dev/wings ;; composer) echo composer/composer ;; roundcube) echo roundcube/roundcubemail ;; rclone) echo rclone/rclone ;; ntfy) echo binwiederhier/ntfy ;; forgejo) echo forgejo/forgejo ;; owncast) echo owncast/owncast ;;
         *) return 1 ;;
     esac
 }
-ver_tag() { case "$1" in ntfy|forgejo) printf 'v' ;; esac; printf '%s' "$2"; }   # Name der Veröffentlichung: ntfy/Forgejo schreiben „v“ davor, die Festlegung nicht
+ver_tag() { case "$1" in ntfy|forgejo|owncast) printf 'v' ;; esac; printf '%s' "$2"; }   # Name der Veröffentlichung: ntfy/Forgejo/Owncast schreiben „v“ davor, die Festlegung nicht
 ver_notes() {   # Link zu den Release-Hinweisen
     case "$1" in
         phpmyadmin) echo "https://www.phpmyadmin.net/files/$2/" ;;
@@ -115,6 +116,7 @@ ver_installed() {   # installierte Version (leer = auf diesem Server nicht einge
         roundcube) [ "$(ver_kv "$MP_CONF" RCW_ON)" = 1 ] && v=$(ver_kv "$MP_CONF" RCW_INSTALLED) ;;
         ntfy) declare -F push_installed >/dev/null && push_installed && v=$(readlink "$PUSH_DIR/ntfy") && v=${v#ntfy-} && v=${v%/ntfy} ;;
         forgejo) declare -F ghc_installed >/dev/null && ghc_installed && v=$(ghc_current) ;;
+        owncast) declare -F glive_installed >/dev/null && glive_installed && v=$(glive_current) ;;
         rclone) [ -x "$CLOUD_BIN" ] && v=$("$CLOUD_BIN" version 2>/dev/null | head -n 1 | awk '$1=="rclone" {print $2}') ;;
     esac
     [[ "$v" =~ ^[A-Za-z0-9._-]{0,40}$ ]] || v=anders
@@ -182,7 +184,7 @@ ver_candidates() {   # TOOL → Versionen, wie die offizielle Quelle sie nennt (
         *) out=$(ver_git ls-remote --tags --refs "https://github.com/$(ver_repo "$1")" 2>/dev/null | awk '{sub("^refs/tags/", "", $2); print $2}') || return 1 ;;
     esac
     [ -n "$out" ] || return 1
-    [ "$1" = ntfy ] && out=$(sed 's/^v//' <<<"$out")
+    case "$1" in ntfy|owncast) out=$(sed 's/^v//' <<<"$out") ;; esac
     printf '%s\n' "$out"
 }
 ver_pick() {   # TOOL FESTGELEGT < Kandidaten → neueste gültige im selben Kanal (stabil; Vorabversionen nur, wenn schon eine festgelegt ist)
@@ -395,6 +397,17 @@ ver_resolve() {   # TOOL VERSION → VER_NEW[…] (bestätigt) oder 1 (nichts ü
                 VER_NEW[GHC_SHA256_${a^^}]=$(sha256sum "$w/$s" | awk '{print $1}')
                 rm -f "$w/$s"
             done ;;
+        owncast)   # keine Signatur/Prüfsummendatei: beide Archive selbst rechnen UND mit der Angabe der GitHub-API (zweiter Weg) vergleichen
+            ver_dl "https://api.github.com/repos/owncast/owncast/releases/tags/v$v" "$w/rel" 60 || rc=1
+            for a in AMD64 ARM64; do
+                s="owncast-$v-linux-64bit.zip"; [ "$a" = ARM64 ] && s="owncast-$v-linux-arm64.zip"
+                [ "$rc" = 0 ] && ver_dl "$GLIVE_BASE_URL/v$v/$s" "$w/$s" 900 || { rc=1; break; }
+                c=$(sha256sum "$w/$s" | awk '{print $1}')
+                [ "$(python3 -I -c 'import json, sys
+print(next((x.get("digest") or "" for x in json.load(open(sys.argv[1]))["assets"] if x.get("name") == sys.argv[2]), ""))' "$w/rel" "$s" 2>/dev/null)" = "sha256:$c" ] || { rc=1; break; }
+                VER_NEW[GLIVE_SHA256_$a]=$c
+                rm -f "$w/${s:?}"
+            done ;;
         *) rc=1 ;;
     esac
     rm -rf "$w"
@@ -416,6 +429,7 @@ ver_tool_update() {   # → 0 ok, sonst Fehler; VER_PINS_ONLY=1, wenn das Werkze
         roundcube) ver_sub mail webmail update ;;
         ntfy) ver_sub push update ;;
         forgejo) ver_sub code update ;;
+        owncast) ver_sub ghostlive update ;;
         rclone) cloud_rclone_install ;;   # liefert Rückgabewerte statt „die“
         *) return 1 ;;
     esac

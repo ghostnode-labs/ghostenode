@@ -199,6 +199,7 @@ check_all() {
     want web && gch_check   # 💬 Browser-Chat (Block „gn-gchat“) – nur wenn eingerichtet
     declare -F push_check >/dev/null && push_check   # 🔔 GhostPush (Block „gn-push“) – nur wenn eingerichtet
     declare -F ghc_check >/dev/null && ghc_check   # 🗃️ GhostCode (Block „gn-code“) – nur wenn eingerichtet
+    declare -F glive_check >/dev/null && glive_check   # 🔴 GhostLive (Block „gn-ghostlive“) – nur wenn eingerichtet
     if [ -d /etc/letsencrypt/live/ghostnode ]; then
         local exp; exp=$(openssl x509 -enddate -noout -in /etc/letsencrypt/live/ghostnode/fullchain.pem | cut -d= -f2)
         ok "Zertifikat gültig bis $exp"
