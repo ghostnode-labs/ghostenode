@@ -3,6 +3,21 @@
    (Deutsch/Englisch nach der Sprachwahl der Seite: localStorage „gnLang“), Eintrag der dritten Textfassung im Sprachmenü (nur hinter dem Tor), Auftrag kopieren. Keine Inhalte im Browser-Speicher. */
 (function () {
     'use strict';
+    // Rückfrage vor endgültigem Löschen (Bereich ausschalten, Widerruf). Am window in der Erfassungsphase: läuft vor dem Sperr-Handler
+    // von g18-tresor.js (document), sonst wäre dort schon abgeschickt.
+    window.addEventListener('submit', function (ev) {
+        var f = ev.target, a = f && f.querySelector ? f.querySelector('input[name="act"]') : null;
+        if (!a || (a.value !== 'g18_optout' && a.value !== 'g18_revoke') || f.getAttribute('data-g18v-locked')) return;
+        var en = false;
+        try { en = localStorage.getItem('gnLang') === 'en'; } catch (e) { en = false; }
+        var q = a.value === 'g18_optout'
+            ? (en ? 'Switch this area off?\n\nAll consents and the related vault entries and shares are permanently deleted. This cannot be undone.'
+                : 'Bereich ausschalten?\n\nDabei werden alle Einwilligungen sowie die zugehörigen Tresor-Einträge und Freigaben endgültig gelöscht. Das lässt sich nicht rückgängig machen.')
+            : (en ? 'Withdraw consent?\n\nStored entries and shares of this feature are permanently deleted. This cannot be undone.'
+                : 'Einwilligung widerrufen?\n\nGespeicherte Einträge und Freigaben dieser Funktion werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.');
+        if (!window.confirm(q)) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+    }, true);
+
     var shell = document.getElementById('g18Shell'), tog = document.getElementById('g18SideToggle');
     if (shell && tog) tog.addEventListener('click', function () { var o = shell.classList.toggle('side-open'); tog.setAttribute('aria-expanded', o ? 'true' : 'false'); });
     var lang = 'de';

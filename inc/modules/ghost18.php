@@ -377,7 +377,7 @@ function g18_optin_on(int $uid): bool {
  * löscht dabei auch alle Einwilligungen). Wirft G18Error mit deutschem Grund.
  */
 function g18_optin_set(?array $u, bool $on, bool $adultOk = false): void {
-    if (!$u || empty($u['id']) || ($on && !empty($u['preview']))) throw new G18Error(g18_reason_text(!$u || empty($u['id']) ? 'login' : 'vorschau'));   // „Ansicht als Rolle“: nur ausschalten/widerrufen
+    if (!$u || empty($u['id']) || !empty($u['preview'])) throw new G18Error(g18_reason_text(!$u || empty($u['id']) ? 'login' : 'vorschau'));   // „Ansicht als Rolle“: nichts ändern (Ausschalten/Widerruf löschen endgültig)
     $uid = (int)$u['id']; $db = site_db();
     if (!$on) {
         $db->beginTransaction();
@@ -427,7 +427,7 @@ function g18_consent_list(int $uid, string $device = G18_DEVICE_WEB): array {
 /** Einwilligung geben (nur mit vollem Tor) oder widerrufen (geht immer, für sich selbst). Wirft G18Error. */
 function g18_consent_set(?array $u, string $section, bool $on, string $device = G18_DEVICE_WEB): void {
     if (!g18_needs_consent($section)) throw new G18Error('Für diesen Bereich gibt es keine Einwilligung.');
-    if (!$u || empty($u['id']) || ($on && !empty($u['preview']))) throw new G18Error(g18_reason_text(!$u || empty($u['id']) ? 'login' : 'vorschau'));   // „Ansicht als Rolle“: nur ausschalten/widerrufen
+    if (!$u || empty($u['id']) || !empty($u['preview'])) throw new G18Error(g18_reason_text(!$u || empty($u['id']) ? 'login' : 'vorschau'));   // „Ansicht als Rolle“: nichts ändern (Ausschalten/Widerruf löschen endgültig)
     $uid = (int)$u['id']; $db = site_db();
     if (!$on) {
         $db->prepare('DELETE FROM g18_consent WHERE user_id = ? AND feature = ? AND device = ?')->execute([$uid, $section, $device]);
@@ -753,8 +753,10 @@ function g18_dict_js(): string {
 
 /** Knopf „Ghost18 ausschalten“ (geht immer, auch ohne Tor) */
 function g18_optout_form(): string {
+    $ro = function_exists('vo_active') && vo_active();   // „Ansicht als Rolle“: löscht endgültig → gesperrt
     return '<form method="post" action="g18.php" class="g18-inline"><input type="hidden" name="act" value="g18_optout">'
-        . '<button type="submit" class="btn btn-sm">⏻ Bereich ausschalten</button></form>';
+        . '<button type="submit" class="btn btn-sm"' . ($ro ? ' disabled' : '') . '>⏻ Bereich ausschalten</button>'
+        . ($ro ? ' <span class="g18-small">' . e(VO_MSG_REVOKE) . '</span>' : '') . '</form>';
 }
 
 /** Sperr-Signal für den Browser (Tor zu): assets/js/g18-tresor.js verwirft den gespeicherten Tresor-Schlüssel und sagt es den anderen Tabs */
