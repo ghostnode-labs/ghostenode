@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * GhostSearch – Farben für SearXNG (Stil „simple“). Dunkel = GhostNode (Cyan/Gold), „hell“ = Warm (wählbar in den Einstellungen).
+ * Nur CSS-Variablen und Basisregeln; nginx bindet die Datei ein. Text ≥ 12px, Kontrast ≥ 4,5:1, sichtbarer Fokus. */
+:root.theme-dark {
+  --color-base-font: #e2e8f0; --color-base-font-rgb: 226, 232, 240; --color-base-background: #040609; --color-base-background-mobile: #040609;
+  --color-url-font: #8fe3ee; --color-url-visited-font: #c4a8ff; --color-header-background: #0b121b; --color-header-border: #3a4456;
+  --color-footer-background: #0b121b; --color-footer-border: #3a4456; --color-sidebar-border: #3a4456; --color-sidebar-font: #e2e8f0; --color-sidebar-background: #0b121b;
+  --color-btn-background: #38d5e6; --color-btn-font: #04121a; --color-search-border: #3a4456; --color-search-background: #0b121b; --color-search-font: #ffffff;
+  --color-search-background-hover: #38d5e6; --color-categories-item-selected-font: #f3c262; --color-categories-item-border-selected: #f3c262;
+  --color-result-background: #0b121b; --color-result-border: #3a4456; --color-result-url-font: #9fb0c5; --color-result-link-font: #8fe3ee;
+  --color-result-link-font-highlight: #8fe3ee; --color-result-link-visited-font: #c4a8ff; --color-result-publishdate-font: #9fb0c5; --color-result-engines-font: #9fb0c5;
+  --color-result-description-highlight-font: #ffffff; --color-settings-engine-description-font: #9fb0c5; --color-answer-background: #0b121b; --color-answer-font: #e2e8f0;
+}
+:root.theme-light {
+  --color-base-font: #141413; --color-base-font-rgb: 20, 20, 19; --color-base-background: #faf9f5; --color-base-background-mobile: #faf9f5;
+  --color-url-font: #2d5a87; --color-url-visited-font: #5b3d87; --color-header-background: #e8e6dc; --color-header-border: #b0aea5;
+  --color-footer-background: #e8e6dc; --color-footer-border: #b0aea5; --color-sidebar-border: #b0aea5; --color-sidebar-font: #141413; --color-sidebar-background: #e8e6dc;
+  --color-btn-background: #d97757; --color-btn-font: #141413; --color-search-border: #b0aea5; --color-search-background: #ffffff; --color-search-font: #141413;
+  --color-search-background-hover: #d97757; --color-categories-item-selected-font: #8f3e1f; --color-categories-item-border-selected: #8f3e1f;
+  --color-result-background: #e8e6dc; --color-result-border: #b0aea5; --color-result-url-font: #3d3b36; --color-result-link-font: #8f3e1f;
+  --color-result-link-font-highlight: #8f3e1f; --color-result-link-visited-font: #5b3d87; --color-result-publishdate-font: #56544d; --color-result-engines-font: #56544d;
+  --color-settings-engine-description-font: #56544d; --color-answer-background: #e8e6dc;
+}
+body { font-size: max(1rem, 16px); }
+.engines, .published_date, .url_header, .url_wrapper, footer, .engine-stats { font-size: max(.8rem, 12px); }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, label:focus-visible { outline: 2px solid #f3c262; outline-offset: 2px; }
+:root.theme-light a:focus-visible, :root.theme-light button:focus-visible, :root.theme-light input:focus-visible { outline-color: #2d5a87; }
+@media (pointer: coarse) { .category_button, button, select, .search_filters select { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
