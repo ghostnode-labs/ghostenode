@@ -1,16 +1,32 @@
-/* Kleiner QR-Code-Erzeuger (Byte-Modus, Fehlerkorrektur M, Version 1–20) – ohne externe Bibliothek.
- * Nutzung: <canvas data-qr="text"></canvas> wird automatisch gezeichnet, oder QR.draw(canvas, text). */
+/* Kleiner QR-Code-Erzeuger (Byte-Modus, Version 1–40, Fehlerkorrektur L/M/Q/H) nach ISO/IEC 18004 – eigene Umsetzung, ohne externe Bibliothek.
+ * Die Tabellen (Fehlerkorrektur-Wörter und Blöcke je Version) sind die Werte aus der Norm.
+ * Nutzung: <canvas data-qr="text"></canvas> wird automatisch gezeichnet, oder QR.draw(canvas, text) (Stufe M).
+ * QR.encode(text, {ecc: 'L'|'M'|'Q'|'H'}) → Modul-Raster (true = dunkel), [y][x]. */
 (function () {
-    const ECC_M = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26];
-    const BLOCKS_M = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16];
-    const FORMAT_M = 0;
+    // je Version 1..40 (Index 0 unbenutzt): Fehlerkorrektur-Wörter je Block und Zahl der Blöcke
+    const ECC = {
+        L: [-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+        M: [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],
+        Q: [-1, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+        H: [-1, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30]
+    };
+    const BLOCKS = {
+        L: [-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25],
+        M: [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49],
+        Q: [-1, 1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68],
+        H: [-1, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81]
+    };
+    const FORMAT = { L: 1, M: 0, Q: 3, H: 2 };
+    const MAX_V = 40;
 
     const rawModules = v => {
         let r = (16 * v + 128) * v + 64;
         if (v >= 2) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; }
         return r;
     };
-    const dataCodewords = v => Math.floor(rawModules(v) / 8) - ECC_M[v] * BLOCKS_M[v];
+    const dataCodewords = (v, lvl) => Math.floor(rawModules(v) / 8) - ECC[lvl][v] * BLOCKS[lvl][v];
+    /** größte Byte-Zahl einer Version/Stufe */
+    const capacity = (v, lvl) => Math.floor((dataCodewords(v, lvl) * 8 - 4 - (v < 10 ? 8 : 16)) / 8);
 
     const gmul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11d); z ^= ((y >>> i) & 1) * x; } return z & 0xff; };
     function rsDivisor(n) {
@@ -29,30 +45,31 @@
     function alignPositions(v) {
         if (v === 1) return [];
         const n = Math.floor(v / 7) + 2;
-        const step = Math.ceil((v * 4 + 4) / (n * 2 - 2)) * 2;
+        const step = v === 32 ? 26 : Math.ceil((v * 4 + 4) / (n * 2 - 2)) * 2;
         const res = [6];
         for (let i = 0, pos = v * 4 + 10; i < n - 1; i++, pos -= step) res.splice(1, 0, pos);
         return res;
     }
 
-    function encode(text) {
+    function encode(text, opts) {
+        const lvl = opts && ECC[opts.ecc] ? opts.ecc : 'M';
         const bytes = Array.from(new TextEncoder().encode(text));
         let v = 1;
-        for (; v <= 20; v++) if (4 + (v < 10 ? 8 : 16) + bytes.length * 8 <= dataCodewords(v) * 8) break;
-        if (v > 20) throw new Error('Text zu lang für QR');
+        for (; v <= MAX_V; v++) if (4 + (v < 10 ? 8 : 16) + bytes.length * 8 <= dataCodewords(v, lvl) * 8) break;
+        if (v > MAX_V) throw new Error('Text zu lang für QR');
         const size = v * 4 + 17;
         // Daten-Bits
         const bits = [];
         const put = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
         put(4, 4); put(bytes.length, v < 10 ? 8 : 16); bytes.forEach(b => put(b, 8));
-        const cap = dataCodewords(v) * 8;
+        const cap = dataCodewords(v, lvl) * 8;
         put(0, Math.min(4, cap - bits.length));
         put(0, (8 - bits.length % 8) % 8);
         for (let pad = 0xec; bits.length < cap; pad ^= 0xec ^ 0x11) put(pad, 8);
         const data = [];
         for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(''), 2));
         // Fehlerkorrektur & Verschachtelung
-        const nb = BLOCKS_M[v], eccLen = ECC_M[v], raw = Math.floor(rawModules(v) / 8);
+        const nb = BLOCKS[lvl][v], eccLen = ECC[lvl][v], raw = Math.floor(rawModules(v) / 8);
         const nShort = nb - raw % nb, shortLen = Math.floor(raw / nb), div = rsDivisor(eccLen);
         const blocks = [];
         for (let i = 0, k = 0; i < nb; i++) {
@@ -83,7 +100,7 @@
             for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
         }));
         const drawFormat = mask => {
-            const d = (FORMAT_M << 3) | mask;
+            const d = (FORMAT[lvl] << 3) | mask;
             let rem = d;
             for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
             const b = ((d << 10) | rem) ^ 0x5412, bit = i => ((b >>> i) & 1) === 1;
@@ -155,6 +172,6 @@
         for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (M[y][x]) g.fillRect((x + quiet) * px, (y + quiet) * px, px, px);
     }
 
-    window.QR = { encode, draw };
+    window.QR = { encode, draw, capacity, tables: { ECC, BLOCKS } };
     document.querySelectorAll('canvas[data-qr]').forEach(c => { try { draw(c, c.dataset.qr); } catch (e) { c.replaceWith(document.createTextNode('QR nicht möglich: ' + e.message)); } });
 })();
