@@ -413,7 +413,7 @@ has "$RSRC" 'if glive_installed; then \( glive_install \) \|\| warn'; t $(( $? =
 eval "$(root_func gn_lock_readonly)"
 ro() { ( CMD=ghostlive; ARGS=("$@"); gn_lock_readonly ); }
 ro && ro status && ro check && ro logs && ro stop && ro senden && ro senden aus && ! ro senden an && ! ro install && ! ro start && ! ro remove; t $(( $? == 0 )) "Sperre: Not-Stopp und „senden aus“ warten nie"
-has "$RSRC" 'bot ghostlive matrix push code links' && has "$RSRC" 'fdroid sylvan zugang install cli help admin-geraet'; t $(( $? == 0 )) "Tab-Vervollständigung"
+has "$RSRC" 'bot ghostlive translate matrix push code links' && has "$RSRC" 'fdroid sylvan zugang install cli help admin-geraet'; t $(( $? == 0 )) "Tab-Vervollständigung"
 has "$RSRC" 'glive_rtmps_on; then \{ ufw allow "\$GLIVE_RTMPS_PORT/tcp"' && has "$RSRC" 'glive_rtmps_on; then known\+="\$GLIVE_RTMPS_PORT "'; t $(( $? == 0 )) "Firewall-Modul kennt 1936 nur bei eingerichtetem RTMPS"
 
 echo "ghostlive_root_test: $PASS ok, $FAILN Fehler"

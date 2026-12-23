@@ -239,6 +239,10 @@ Einstellungen
                     Port 1936; Chat, Föderation, Verzeichnis, Aufzeichnung aus; braucht 2 GB frei
   ghostlive senden [an|aus]  🔴 Sendefenster (höchstens 6 h): Einmal-Schlüssel nur im Terminal; ohne Fenster ist kein Video abrufbar
   ghostlive stop|start  🔴 Not-Stopp: Schlüssel weg, Sender getrennt, Dienst aus (bleibt aus, auch nach Neustart/Update) bzw. wieder an
+  translate [status|install|update|check|test|logs|remove [--ja]]  🌍 GhostTranslate: eigener Übersetzer (LibreTranslate, feste Pakete und
+                    Modelle mit SHA-256) nur auf 127.0.0.1:18170, Start bei Bedarf (--dauerhaft), keine Domain, Texte in keinem Protokoll
+  translate sprachen [liste|add XX…|entfernen XX…]  🌍 Sprachen (Standard de, en, fr) – zeigt vorher Platz und Arbeitsspeicher
+  translate deepl [entfernen]  🌍 eigenen DeepL-Schlüssel für GhostTranslate unsichtbar im Terminal hinterlegen oder löschen
   voice web [status|install|update|remove]  🎙 Sprachraum im Browser (GhostVoice Web, Test): Brücke ghostnode-voiceweb nur 127.0.0.1:18105,
                     wss://voiceweb.<domain>/ws über nginx, je Browser eine Mumble-Verbindung mit Einmal-Token der Webseite (kein Passwort im Browser);
                     --host=NAME (Standard voiceweb.<domain>) · --mumble=HOST:PORT (Sprachserver später auf einem zweiten Host) · --mumble-name=NAME

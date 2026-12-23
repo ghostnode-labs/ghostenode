@@ -10,7 +10,7 @@
 #   ghostnode update server          NUR Systempakete (apt update + upgrade, unbeaufsichtigt, Hinweis auf Neustart) – keine Dienste, kein Git
 # Namen: feste Liste UPD_DIENSTE (Groß/Klein egal) + Aliase und Ghost-Namen in upd_kanon. Der Agent (Auftrag „update_dienst“) kennt dieselbe
 # Liste als Erlaubt-Liste (ghostnode-agent.py UPD_DIENSTE) – ein Test vergleicht beide.
-UPD_DIENSTE=(webseite bot lavalink nexus-live hyperate mumble pma mastodon pixelfed darkroom matrix nextcloud cryptpad mailcow pelican wings nitter socialapi mcp instagram fdroid sylvan dns zweitdomain webmail postfach freigabe upload videocheck gamehub push code ghostlive)
+UPD_DIENSTE=(webseite bot lavalink nexus-live hyperate mumble pma mastodon pixelfed darkroom matrix nextcloud cryptpad mailcow pelican wings nitter socialapi mcp instagram fdroid sylvan dns zweitdomain webmail postfach freigabe upload videocheck gamehub push code ghostlive translate)
 UPD_REBOOT_FILE=${UPD_REBOOT_FILE:-/var/run/reboot-required}
 
 # während „update dienst/dienste“ kein Systempaket anfassen: update/upgrade/autoremove … werden übersprungen (Hinweis), „install“ nur für noch
@@ -67,10 +67,11 @@ upd_kanon() {   # upd_kanon NAME → fester Name (leer = unbekannt); Groß/Klein
         push|ghostpush|ntfy) echo push ;;
         code|ghostcode|forgejo) echo code ;;
         ghostlive|owncast|stream) echo ghostlive ;;
+        translate|ghosttranslate|libretranslate) echo translate ;;
     esac
 }
 upd_namen() {   # alle Namen für Hilfe + Tab-Vervollständigung (Leerzeichen getrennt): Formen, feste Namen, Ghost-Namen
-    echo "server dienste ${UPD_DIENSTE[*]} ghostbot ghostvoice ghostsocials ghostpictures ghoststrip ghostchat ghostcloud ghostpad ghostmail ghostservers ghostx ghostdrop ghostgames ghostpush ghostcode"
+    echo "server dienste ${UPD_DIENSTE[*]} ghostbot ghostvoice ghostsocials ghostpictures ghoststrip ghostchat ghostcloud ghostpad ghostmail ghostservers ghostx ghostdrop ghostgames ghostpush ghostcode ghosttranslate"
 }
 upd_ziel_lesen() {   # liest das Ziel aus ARGS → UPD_ZIEL: '' (alles) | server | dienste | fester Dienstname; Unbekanntes → Abbruch mit Liste
     local a n=0 first=''
@@ -119,6 +120,7 @@ upd_installiert() {   # upd_installiert DIENST → 0, wenn dieser Dienst auf die
         push) upd_fn push_installed ;;
         code) upd_fn ghc_installed ;;
         ghostlive) upd_fn glive_installed ;;
+        translate) want web && upd_fn gtr_installed ;;
         *) return 1 ;;
     esac
 }
@@ -167,6 +169,7 @@ upd_run() {   # upd_run DIENST → führt genau den Update-Teil des Moduls aus (
         push) ( push_install ) ;;
         code) ( ghc_install ) ;;
         ghostlive) ( glive_install ) ;;
+        translate) ( gtr_install ) ;;
         *) return 1 ;;
     esac
 }
