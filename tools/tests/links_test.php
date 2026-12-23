@@ -293,6 +293,9 @@ $bm = ['permissions' => ['ghostlinks.create', 'ghostlinks.manage']] + $U($bert);
 foreach (['geschuetzt' => 'Besitzerin', 'vom-root' => 'RootAdmin', 'vom-admin' => 'Admin', 'vom-bert' => 'eigener'] as $c1 => $who1) foreach (['block', 'user', 'delete', 'dismiss'] as $w1)
     if ($why(fn() => gl_mod($bm, $w1, $c1)) === '') t(false, 'Rang: ' . $w1 . ' an ' . $who1);
 t(gl_find('geschuetzt') && !(int)gl_find('geschuetzt')['blocked'] && gl_find('vom-root') && gl_find('vom-admin') && $why(fn() => gl_mod($bm, 'dismiss', 'mit-token')) === '', 'Moderation: nie bei höherem Rang oder eigenen Links, sonst schon');
+$lid1 = (int)gl_find('mit-token')['id']; site_db()->prepare("INSERT INTO gl_reports (link_id, code, reason, note, created, status, handled_by, handled_at) VALUES (?, 'mit-token', 'alt', '', 1, 'done', 1, ?), (?, 'mit-token', 'neu', '', 1, 'done', 1, ?)")->execute([$lid1, time() - 181 * 86400, $lid1, time() - 179 * 86400]);
+gl_close_reports($lid1, 1);
+t(site_db()->query("SELECT reason FROM gl_reports WHERE link_id = $lid1 AND reason IN ('alt', 'neu')")->fetchAll(PDO::FETCH_COLUMN) === ['neu'], 'Erledigte Meldungen werden nach 180 Tagen gelöscht');
 t($why(fn() => gl_mod($U($admin), 'block', 'geschuetzt')) !== '' && $why(fn() => gl_mod($U($admin), 'block', 'vom-root')) !== '', 'auch Admins nicht bei Besitzerin/RootAdmin');
 admin_gl_post('gl_mod', ['what' => 'user', 'ref' => 'mit-token'], $U($admin));
 t((int)$one('SELECT COUNT(*) FROM gl_links WHERE user_id = ? AND blocked = 0', [$anna]) === 0, 'alle Links eines Kontos sperren');

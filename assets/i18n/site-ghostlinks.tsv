@@ -40,3 +40,5 @@ Stapel: viele Codes auf einmal	Batch: many codes at once	Lot : plusieurs codes �
 QR-Code lesen	Read a QR code	Lire un code QR	QRコードを読み取る
 Verlauf löschen	Clear history	Effacer l’historique	履歴を削除
 Einzelheiten sind gerade nicht verfügbar.	Details are not available right now.	Les détails ne sont pas disponibles pour le moment.	詳細は現在表示できません。
+Diese Eckform lesen ältere Scanner-Apps nicht immer – für Druck lieber eckig.	Older scanner apps can’t always read this corner shape – square is safer for print.	Les anciennes applis ne lisent pas toujours cette forme de coin – préférez les coins carrés pour l’impression.	古いスキャナーアプリではこの角の形を読めないことがあります。印刷には四角が安全です。
+Für ältere Scanner-Apps und große Drucke sind eckige Ecken am sichersten.	Square corners are safest for older scanner apps and large prints.	Les coins carrés sont les plus sûrs pour les anciennes applis et les grands tirages.	古いアプリや大きな印刷物には四角い角が最も安全です。

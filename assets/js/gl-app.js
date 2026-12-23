@@ -31,9 +31,9 @@
         ['Schwarzweiß Druck', { ecc: 'M', fg: '#000000', bg: '#ffffff' }],
         ['GhostNode Cyan/Gold', { ecc: 'Q', fg: '#06606b', fg2: '#0b2a3a', grad: 'linear', bg: '#ffffff', dots: 'rounded', eyeOuter: 'rounded', eyeInner: 'rounded', eyeColor: '#0b2a3a', eyeInnerColor: '#7a5200', frame: true, frameColor: '#06606b', frameTextColor: '#ffffff' }],
         ['GhostNode Nacht', { ecc: 'Q', fg: '#040609', bg: '#f3c262', dots: 'fluid', eyeOuter: 'rounded', eyeInner: 'circle', frame: true, frameColor: '#040609', frameTextColor: '#38d5e6' }],
-        ['Warm', { ecc: 'Q', fg: '#141413', bg: '#faf9f5', dots: 'rounded', eyeOuter: 'leaf', eyeInner: 'leaf', eyeColor: '#8f3f22', eyeInnerColor: '#141413' }],
-        ['Neon', { ecc: 'Q', fg: '#5b0a91', fg2: '#a1005c', grad: 'linear', angle: 135, bg: '#ffffff', dots: 'dots', eyeOuter: 'circle', eyeInner: 'circle' }],
-        ['Wolf', { ecc: 'H', fg: '#121c2a', bg: '#ffffff', dots: 'fluid', eyeOuter: 'leaf', eyeInner: 'circle', logo: 'wolf', logoSize: 0.22 }],
+        ['Warm', { ecc: 'Q', fg: '#141413', bg: '#faf9f5', dots: 'rounded', eyeOuter: 'rounded', eyeInner: 'rounded', eyeColor: '#8f3f22', eyeInnerColor: '#141413' }],
+        ['Neon', { ecc: 'Q', fg: '#5b0a91', fg2: '#a1005c', grad: 'linear', angle: 135, bg: '#ffffff', dots: 'dots', eyeOuter: 'rounded', eyeInner: 'circle' }],
+        ['Wolf', { ecc: 'H', fg: '#121c2a', bg: '#ffffff', dots: 'fluid', eyeOuter: 'rounded', eyeInner: 'circle', logo: 'wolf', logoSize: 0.22 }],
         ['Waldgrün', { ecc: 'M', fg: '#1f4d2b', fg2: '#2f5d1a', grad: 'radial', bg: '#f6fbf4', dots: 'rounded', eyeOuter: 'rounded', eyeInner: 'circle' }],
         ['Raute Blau', { ecc: 'Q', fg: '#102a6b', bg: '#ffffff', dots: 'diamond', eyeOuter: 'square', eyeInner: 'square' }],
         ['Aushang mit Rahmen', { ecc: 'Q', fg: '#000000', bg: '#ffffff', frame: true, frameColor: '#000000', frameTextColor: '#ffffff', frameText: 'SCAN MICH' }]
@@ -105,6 +105,10 @@
         if (outPx / sc.w < 3) yellow.push('Bei dieser Ausgabegröße sind die Module sehr klein.');
         if (st.transparent) yellow.push('Transparenter Hintergrund: nur auf hellen, ruhigen Flächen verwenden.');
         if (st.logo !== 'none' && st.logoSize > 0.24) yellow.push('Das Logo ist recht groß.');
+        // mit zwei fremden Lesern gemessen (zxing-cpp, OpenCV): Blatt/Kreis fallen auf schlechten Fotos öfter aus, runde Ecken nur bei älteren Lesern
+        const note = [];
+        if (st.eyeOuter === 'leaf' || st.eyeOuter === 'circle') yellow.push('Diese Eckform lesen ältere Scanner-Apps nicht immer – für Druck lieber eckig.');
+        else if (st.eyeOuter !== 'square') note.push('Für ältere Scanner-Apps und große Drucke sind eckige Ecken am sichersten.');
         const c = h('canvas', {});
         R.draw(c, sc, Math.round(sc.w * 7));
         const ctx = c.getContext('2d');
@@ -112,7 +116,7 @@
         const got = D.decode(ctx.getImageData(0, 0, c.width, c.height), window.QR.tables);
         if (!got || got.text !== payload) red.push('Die Prüfung konnte den Code nicht zurücklesen.');
         else if (got.used > 0.6) yellow.push('Die Fehlerkorrektur ist fast ausgeschöpft.');
-        return { level: red.length ? 'red' : yellow.length ? 'yellow' : 'green', reasons: red.concat(yellow) };
+        return { level: red.length ? 'red' : yellow.length ? 'yellow' : 'green', reasons: red.concat(yellow, note) };
     }
 
     // ---------- Vorschau ----------
@@ -312,7 +316,7 @@
     $('#gl-undo').addEventListener('click', () => { if (undoStack.length) restore(undoStack.pop()); $('#gl-undo').disabled = !undoStack.length; });
     $('#gl-fix').addEventListener('click', async () => {
         // Schritt für Schritt entschärfen, bis die Ampel nicht mehr rot ist
-        const steps = [s => { s.margin = Math.max(4, s.margin); if (contrast(s.fg, s.bg) < 4.5 || lum(s.fg) > lum(s.bg)) { s.fg = '#000000'; s.bg = '#ffffff'; } for (const k of ['fg2', 'eyeColor', 'eyeInnerColor']) if (s[k] && (contrast(s[k], s.bg) < 4.5 || lum(s[k]) > lum(s.bg))) s[k] = k === 'fg2' ? s.fg : ''; s.transparent = false; },
+        const steps = [s => { s.margin = Math.max(4, s.margin); if (s.eyeOuter === 'leaf' || s.eyeOuter === 'circle') s.eyeOuter = 'rounded'; if (contrast(s.fg, s.bg) < 4.5 || lum(s.fg) > lum(s.bg)) { s.fg = '#000000'; s.bg = '#ffffff'; } for (const k of ['fg2', 'eyeColor', 'eyeInnerColor']) if (s[k] && (contrast(s[k], s.bg) < 4.5 || lum(s[k]) > lum(s.bg))) s[k] = k === 'fg2' ? s.fg : ''; s.transparent = false; },
             s => { s.ecc = 'H'; s.logoSize = Math.min(s.logoSize, 0.2); s.logoSpace = true; }, s => { imgs.bg = null; s.dots = 'rounded'; }, s => { s.logo = 'none'; s.dots = 'square'; s.eyeOuter = 'square'; s.eyeInner = 'square'; s.grad = 'none'; }];
         for (const step of steps) {
             step(state.style); await refresh();

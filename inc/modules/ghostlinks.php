@@ -446,7 +446,9 @@ function gl_rank_why(array $me, int $uid): string {
     $a = roles_rank($me); $b = roles_rank($t);
     return roles_is_owner($t) || roles_is_superuser($t) || $b > $a || ($b === $a && gl_has($t, 'ghostlinks.manage')) ? 'Dieser Link gehört einem Konto, das im Rang gleich oder über dir steht.' : '';
 }
+const GL_REPORT_KEEP = 180 * 86400;   // erledigte Meldungen danach löschen
 function gl_close_reports(int $link, int $by): void {
+    site_db()->prepare("DELETE FROM gl_reports WHERE status = 'done' AND handled_at < ?")->execute([time() - GL_REPORT_KEEP]);
     site_db()->prepare("UPDATE gl_reports SET status = 'done', handled_by = ?, handled_at = ? WHERE link_id = ? AND status = 'open'")->execute([$by, time(), $link]);
 }
 /** @param string $what block | unblock | approve | delete | dismiss | user */
