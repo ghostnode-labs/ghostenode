@@ -10,6 +10,7 @@
     let D;
     try { D = JSON.parse($('#mdData').textContent); } catch (e) { return; }
     const SRC = D.sources || {};
+    const srcImg = (p, px) => p && p.img ? '<img class="gn-pi" src="' + esc(p.img) + '" width="' + px + '" height="' + px + '" alt=""> ' : '';   // Bild der Quelle
 
     function api(act, data) {
         const body = new URLSearchParams();
@@ -52,7 +53,7 @@
 
     // ---------- Suche
     const form = $('#mdForm'), prov = $('#mdProv');
-    prov.innerHTML = Object.entries(SRC).map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.name) + '</option>').join('');
+    prov.innerHTML = Object.entries(SRC).map(([id, p]) => '<option value="' + esc(id) + '" data-bild="' + esc(p.img || '') + '">' + esc(p.name) + '</option>').join('');
     const last = store.get('last', null);
     prov.value = last && SRC[last.provider] ? last.provider : (D.default || Object.keys(SRC)[0] || '');
     if (last && SRC[last.provider]) { form.q.value = last.q || ''; form.order.value = last.order || 'new'; }
@@ -122,7 +123,7 @@
     function render() {
         const p = lbList[lbIdx];
         if (!p) return;
-        const P = SRC[p.provider] || { icon: '', name: p.provider };
+        const P = SRC[p.provider] || { name: p.provider };
         const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
         if (VIDEO[p.provider]) $('#mdLbMedia').innerHTML = '<div class="md-consent">' + media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"')
             + '<p class="small">' + esc(p.title || '') + '</p><button type="button" class="btn btn-gold" data-a="embed">' + esc(VIDEO[p.provider].label) + '</button>'
@@ -131,7 +132,7 @@
             ? '<video controls playsinline preload="metadata"' + (calm ? '' : ' autoplay') + ' loop muted src="' + esc(p.media[0].src) + '"' + (p.media[0].poster ? ' poster="' + esc(p.media[0].poster) + '"' : '') + '></video>'
             : p.video ? media('video', sources(p, 'url'), 'controls playsinline loop muted' + (calm ? '' : ' autoplay'))
             : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"');
-        $('#mdLbSide').innerHTML = '<h2 class="md-lbtitle">' + esc(P.icon + ' ' + P.name) + ' #' + esc(p.id) + '</h2>' + (p.title ? '<p class="small">' + esc(p.title) + '</p>' : '')
+        $('#mdLbSide').innerHTML = '<h2 class="md-lbtitle">' + srcImg(P, 22) + esc(P.name) + ' #' + esc(p.id) + '</h2>' + (p.title ? '<p class="small">' + esc(p.title) + '</p>' : '')
             + '<p class="muted small">' + (p.w ? esc(p.w + '×' + p.h) + ' · ' : '') + esc(String(p.ext || '').toUpperCase()) + (p.score ? ' · ' + esc(p.score) : '') + '</p>'
             + '<div class="md-acts">' + (D.member ? '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav" aria-pressed="' + (p.fav ? 'true' : 'false') + '">' + (p.fav ? 'Favorit' : '☆ Favorit') + '</button>' : '')
             + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">Zur Quelle</a></div>'
@@ -187,7 +188,7 @@
     function renderSaved(items) {
         D.saved = items;
         const box = $('#mdSavedBox'); if (!box) return;
-        box.innerHTML = items.length ? '<ul class="md-saved">' + items.map(s => '<li><button type="button" class="btn btn-sm" data-run="' + esc(s.id) + '">' + esc(((SRC[s.provider] || {}).icon || '') + ' ' + s.name) + '</button>'
+        box.innerHTML = items.length ? '<ul class="md-saved">' + items.map(s => '<li><button type="button" class="btn btn-sm" data-run="' + esc(s.id) + '">' + srcImg(SRC[s.provider], 18) + esc(s.name) + '</button>'
             + '<button type="button" class="btn btn-sm" data-del="' + esc(s.id) + '" aria-label="' + esc('„' + s.name + '“ löschen') + '">✕</button></li>').join('') + '</ul>' : '<p class="muted">Noch keine gespeicherten Suchen – in der Suche mit merken.</p>';
     }
     function loadSaved() { if ($('#mdSavedBox')) api('saved').then(r => renderSaved(r.items)).catch(x => toast(x.message, true)); }

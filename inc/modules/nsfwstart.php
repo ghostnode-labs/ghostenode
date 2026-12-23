@@ -14,6 +14,8 @@
  * alles außer Englisch fällt auf Deutsch zurück. Ohne JavaScript bleibt Deutsch sichtbar.
  */
 
+require_once __DIR__ . '/quellbild.php';
+
 /** Schlüssel → [Art (title|line|footer|block|list), Beschreibung für den Platzhalter (de), (en)] */
 const NSFW_START_KEYS = [
     'hero_title'      => ['title', 'Titel der Galerie', 'gallery title'],
@@ -212,7 +214,7 @@ function nsfw_start_render(array $providers, array $ctx): string {
     // Schnellstarts (M)
     $h .= '<section class="panel sz-m nl-quick" aria-labelledby="nlQ"><h3 id="nlQ">Schnellstart</h3><p class="ns-small">' . $T('quickstart_hint') . '</p>';
     $saved = array_slice(array_values(array_filter((array)($ctx['saved'] ?? []), fn($s) => is_array($s) && isset($providers[$s['provider'] ?? '']))), 0, 6);
-    $h .= '<h4>Gespeicherte Suchen</h4>' . ($saved ? '<div class="nl-row">' . implode('', array_map(fn($s) => '<button type="button" class="ns-chip" data-runsaved="' . e((string)$s['id']) . '">' . e(($providers[$s['provider']]['icon'] ?? '') . ' ' . $s['name']) . '</button>', $saved)) . '</div>'
+    $h .= '<h4>Gespeicherte Suchen</h4>' . ($saved ? '<div class="nl-row">' . implode('', array_map(fn($s) => '<button type="button" class="ns-chip" data-runsaved="' . e((string)$s['id']) . '">' . quellbild((string)$s['provider'], 18) . ' ' . e((string)$s['name']) . '</button>', $saved)) . '</div>'
         : '<p class="ns-small">' . $T('empty_saved') . '</p>');
     $favs = (array)($ctx['favs'] ?? []);
     $h .= '<h4>Favoriten <span class="nl-count">' . count($favs) . '</span></h4>';
@@ -245,7 +247,7 @@ function nsfw_start_render(array $providers, array $ctx): string {
     foreach ($providers as $id => $p) {
         [$bt, $bk] = nsfw_start_badge($id);
         $desc = isset(NSFW_START_KEYS['source_' . $id]) ? $T('source_' . $id) : e($p['hint']);
-        $h .= '<article class="panel sz-s nl-src" aria-labelledby="nls-' . e($id) . '"><h3 id="nls-' . e($id) . '"><span aria-hidden="true">' . e($p['icon']) . '</span> ' . e($p['name']) . '</h3>'
+        $h .= '<article class="panel sz-s nl-src" aria-labelledby="nls-' . e($id) . '"><h3 id="nls-' . e($id) . '">' . quellbild((string)$id, 24) . ' ' . e($p['name']) . '</h3>'
             . '<p class="nl-badges"><span class="nl-badge ' . $bk . '">' . e($bt) . '</span>' . (!empty($p['needs_key']) ? '<span class="nl-badge key">Schlüssel nötig</span>' : '') . '</p>'
             . '<p class="ns-small">' . $desc . '</p>'
             . '<button type="button" class="btn btn-sm" data-open="' . e($id) . '" aria-label="' . e($p['name']) . ' in der Suche öffnen">Öffnen</button></article>';

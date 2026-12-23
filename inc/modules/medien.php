@@ -19,6 +19,7 @@
  */
 require_once __DIR__ . '/nsfw.php';
 require_once __DIR__ . '/medien_video.php';   // optionale Video-Quellen YouTube/Twitch (US-Anbieter, Vorgabe aus)
+require_once __DIR__ . '/quellbild.php';      // eigenes Bild je Quelle
 
 /**
  * SFW-Quellen: id => [Name, Symbol, Hinweis, erlaubte Rohbewertungen (rr)]. Nicht dabei (lassen sich nicht sicher als SFW filtern):
@@ -141,11 +142,11 @@ function medien_sfw_sources(int $uid): array {
         if (!isset(NSFW_PROVIDERS[$id])) continue;
         if (in_array($id, NSFW_SOCIAL_SOURCES, true) && ($uid <= 0 || !nsfw_provider_on($id))) continue;   // Reddit/X: nur mit eigener Liste und wie bisher freigegeben
         if ($id === 'gelbooru' && nsfw_key('gelbooru')['key'] === '') continue;                              // ohne Schlüssel der Webseite geht Gelbooru nicht
-        $out[$id] = ['name' => $name, 'icon' => $icon, 'hint' => $hint, 'cats' => MEDIEN_SFW_CATS[$id] ?? null];
+        $out[$id] = ['name' => $name, 'icon' => $icon, 'hint' => $hint, 'cats' => MEDIEN_SFW_CATS[$id] ?? null, 'img' => quellbild_url($id)];
     }
     foreach (MEDIEN_VIDEO_SOURCES as $id => [$name, $icon, $hint]) {
         if (!medien_video_on($id)) continue;
-        $out[$id] = ['name' => $name, 'icon' => $icon, 'hint' => $hint, 'cats' => null, 'us' => true, 'video' => true, 'list' => medien_video_list($id)];
+        $out[$id] = ['name' => $name, 'icon' => $icon, 'hint' => $hint, 'cats' => null, 'us' => true, 'video' => true, 'list' => medien_video_list($id), 'img' => quellbild_url($id)];
     }
     return $out;
 }
