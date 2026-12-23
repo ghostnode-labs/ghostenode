@@ -394,6 +394,7 @@ function ma_run(int $budget = 540): string {
     $c = ma_cfg();
     $login = ma_login($c);
     if ($login === null) return '';   // ohne Zugang sofort fertig
+    $login['mux'] = true;
     $work = ma_workdir();
     $lock = fopen($work . '/lauf.lock', 'c');
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return 'läuft schon';
@@ -448,7 +449,7 @@ function ma_run(int $budget = 540): string {
             // Laden und Übertragen dauern: vor jedem Schritt noch einmal prüfen, ob es noch erlaubt ist (Not-Aus, Privat, Konto, Zugang)
             if (($open = ma_open($uid, $pl['m'], $c)) !== '') { $set('neu'); if ($open === 'tor') { $wait = MA_WAIT_TOR; continue; } break; }
             $path = stream_get_meta_data($fh)['uri'];
-            $r = ma_sftp(['put ' . ma_q($path) . ' ' . ma_q($teil)], $login, 900);
+            $r = ma_sftp(['put ' . ma_q($path) . ' ' . ma_q($teil), '-chmod 644 ' . ma_q($teil)], $login, 900);   // Zwischendatei ist 0600 – auf dem Laufwerk soll sie normal lesbar sein
             if (($e = ma_sftp_error($r)) !== '') throw new MaBoxError($e);
             if (ma_box_size($login, $teil) !== $size) throw new RuntimeException('Übertragung unvollständig.');
             if (($open = ma_open($uid, $pl['m'], $c)) !== '') {
