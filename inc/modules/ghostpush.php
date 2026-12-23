@@ -10,7 +10,7 @@
  * nie; zugestellt wird danach (nach der Antwort bzw. vom Server-Timer) mit Wiederholung und Obergrenzen.
  * Zugang: /etc/ghostnode/ntfy.env (0640 root:<Web-Benutzer>), nur 127.0.0.1. Ohne Datei ist GhostPush nicht installiert.
  * Geräte-Passwörter werden nur einmal angezeigt und nirgends gespeichert; das Thema liegt verschlüsselt (crypto „ghostpush“).
- * Test-Haken: GN_PUSH_ENV (Datei), $GLOBALS['__gp_http'] (ntfy-Attrappe), $GLOBALS['__gp_now'].
+ * Test-Haken: GN_PUSH_ENV (Datei), $GLOBALS['__gp_http'] (ntfy-Attrappe), $GLOBALS['__gp_now'], $GLOBALS['__gp_web'] (= Webanfrage).
  */
 require_once __DIR__ . '/../core/site.php';
 require_once __DIR__ . '/../core/auth.php';
@@ -30,7 +30,8 @@ const GPUSH_ARTEN = [
     'dienst_ok'       => ['dienst', '%s läuft wieder.', false, 900],
     'platte_voll'     => ['platte', 'Eine Platte ist zu mehr als 85 % belegt.', false, 21600],
     'platte_kritisch' => ['platte', 'Eine Platte ist fast voll (mehr als 95 % belegt).', true, 21600],
-    'login_angriff'   => ['login', 'Viele fehlgeschlagene Anmeldungen.', true, 3600],
+    'login_angriff'   => ['login', 'Viele fehlgeschlagene Anmeldungen.', false, 21600],   // kann jeder von außen auslösen: wartet in der Ruhezeit
+    'login_faktor'    => ['login', 'Viele falsche Codes bei der Anmeldung.', true, 3600],   // Passwort war richtig
     'server_angriff'  => ['login', 'Der Server hat viele Zugriffe gesperrt.', false, 21600],
     'test'            => ['', 'Testmeldung: GhostPush funktioniert.', true, 10],
 ];
@@ -198,12 +199,21 @@ function gpush_device_remove(int $uid, int $id): bool {
     gpush_cache_write();
     return true;
 }
-/** alle Geräte eines Kontos sofort entziehen (Sperre, Löschung, Abmelden aller Sitzungen, Rechteentzug) – wirft nie */
+/** alle Geräte eines Kontos sofort entziehen (Sperre, Löschung, Abmelden aller Sitzungen, Rechteentzug) – wirft nie; hängt der Dienst, wartet nur EIN Versuch */
 function gpush_revoke_user(int $uid): void {
     try {
-        $st = site_db()->prepare('SELECT id FROM gp_devices WHERE user_id = ?');
+        $db = site_db();
+        $st = $db->prepare('SELECT id, ntfy_user FROM gp_devices WHERE user_id = ?');
         $st->execute([$uid]);
-        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) gpush_device_remove($uid, (int)$id);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        if (!$rows) return;
+        $db->prepare("UPDATE gp_devices SET state = 'weg' WHERE user_id = ?")->execute([$uid]);   // ab hier keine Meldung mehr; was unten nicht klappt, holt der Lauf nach
+        foreach ($rows as $d) $db->prepare('DELETE FROM gp_queue WHERE device_id = ?')->execute([$d['id']]);
+        foreach ($rows as $d) {
+            if (!gpush_ntfy_delete((string)$d['ntfy_user'])) break;
+            $db->prepare('DELETE FROM gp_devices WHERE id = ?')->execute([$d['id']]);
+        }
+        gpush_cache_write();
     } catch (Throwable $e) { error_log('gpush_revoke_user: ' . get_class($e)); }
 }
 /** Kontolöschung: Geräte, Zähler (Einstellungen räumt konto_loeschen über KL_EINSTELLUNGEN ab) */
@@ -237,6 +247,26 @@ function gpush_throttle(int $uid, string $key, int $gap, int $now): bool {
     $db->prepare('INSERT INTO gp_throttle (user_id, k, last, n) VALUES (?, ?, ?, 0) ON CONFLICT(user_id, k) DO UPDATE SET last = excluded.last')->execute([$uid, $key, $now]);
     return true;
 }
+/**
+ * Ausfall/„läuft wieder“ ist ein ZUSTAND, der letzte Stand darf nie verloren gehen: wartet noch die gegenteilige Meldung, heben sich beide auf;
+ * ist der Mindestabstand noch nicht um, kommt die Meldung danach. → Zeitpunkt der Zustellung, 0 = nichts zu melden
+ */
+function gpush_state_at(int $uid, array $ids, string $art, string $ref, int $gap, int $now): int {
+    $db = site_db();
+    $in = implode(',', array_map('intval', $ids));
+    $del = $db->prepare("DELETE FROM gp_queue WHERE device_id IN ($in) AND art = ? AND ref = ? AND state = 'neu'");
+    $del->execute([$art === 'dienst_aus' ? 'dienst_ok' : 'dienst_aus', $ref]);
+    if ($del->rowCount() > 0) return 0;
+    $st = $db->prepare("SELECT COUNT(*) FROM gp_queue WHERE device_id IN ($in) AND art = ? AND ref = ?");
+    $st->execute([$art, $ref]);
+    if ((int)$st->fetchColumn() > 0) return 0;
+    if (gpush_throttle($uid, $art . '|' . $ref, $gap, $now)) return $now;
+    $st = $db->prepare('SELECT last FROM gp_throttle WHERE user_id = ? AND k = ?');
+    $st->execute([$uid, $art . '|' . $ref]);
+    $at = (int)$st->fetchColumn() + $gap;
+    $db->prepare('UPDATE gp_throttle SET last = ? WHERE user_id = ? AND k = ?')->execute([$at, $uid, $art . '|' . $ref]);
+    return $at;
+}
 /** Tageszähler je Person (k = 'tag'): false = Obergrenze erreicht */
 function gpush_day_cap(int $uid, bool $urgent, int $now): bool {
     $db = site_db();
@@ -258,6 +288,7 @@ function gpush_melden(string $art, string $ref = '', ?int $nurUid = null): int {
     try {
         if (!isset(GPUSH_ARTEN[$art]) || !gpush_installed()) return 0;
         $ref = preg_match('/^[a-z0-9_-]{1,32}$/D', $ref) ? $ref : '';
+        if (gpush_cli() && !gpush_db_ok()) return gpush_melden_ohne_db($art, $ref);
         [$cat, , $urgent, $gap] = GPUSH_ARTEN[$art];
         $now = gpush_now();
         $db = site_db();
@@ -270,8 +301,10 @@ function gpush_melden(string $art, string $ref = '', ?int $nurUid = null): int {
             if (!gpush_eligible($uid)) continue;
             $p = gpush_prefs($uid);
             if ($cat !== '' && !$p['cats'][$cat]) continue;
-            if (!gpush_throttle($uid, $art . ($ref !== '' ? '|' . $ref : ''), $gap, $now) || !gpush_day_cap($uid, $urgent, $now)) { gpush_count('gedrosselt'); continue; }
-            $at = $urgent ? $now : max($now, gpush_quiet_end($p, $now));
+            if ($cat === 'dienst') $at = gpush_state_at($uid, $ids, $art, $ref, $gap, $now);
+            else $at = gpush_throttle($uid, $art . ($ref !== '' ? '|' . $ref : ''), $gap, $now) ? $now : 0;
+            if ($at === 0 || !gpush_day_cap($uid, $urgent, $now)) { gpush_count('gedrosselt'); continue; }
+            if (!$urgent) $at = max($at, gpush_quiet_end($p, $at));
             foreach ($ids as $id) {
                 $db->prepare("INSERT INTO gp_queue (device_id, art, ref, created, not_before, tries, state) VALUES (?, ?, ?, ?, ?, 0, 'neu')")->execute([$id, $art, $ref, $now, $at]);
                 $added++;
@@ -282,9 +315,15 @@ function gpush_melden(string $art, string $ref = '', ?int $nurUid = null): int {
                 if ($old !== false) $db->prepare('DELETE FROM gp_queue WHERE device_id = ? AND id <= ?')->execute([$id, (int)$old]);
             }
         }
-        if ($added && PHP_SAPI !== 'cli') gpush_flush_later();
+        if ($added && !gpush_cli()) gpush_flush_later();
         return $added;
-    } catch (Throwable $e) { error_log('gpush_melden: ' . $e->getMessage()); return gpush_melden_ohne_db($art, $ref); }
+    } catch (Throwable $e) { error_log('gpush_melden: ' . get_class($e)); return gpush_cli() ? gpush_melden_ohne_db($art, $ref) : 0; }   // direkt senden (wartet auf den Dienst) nur im Server-Lauf, nie in einer Webanfrage
+}
+function gpush_cli(): bool { return PHP_SAPI === 'cli' && empty($GLOBALS['__gp_web']); }
+/** Antwortet die Datenbank? (site_db() beendet bei MySQL das Programm, wenn sie weg ist – gerade dann muss die Warnung aber hinaus) */
+function gpush_db_ok(): bool {
+    if (db_driver() !== 'mysql') return true;
+    try { db_mysql_connect(db_cfg()); return true; } catch (Throwable $e) { return false; }
 }
 /** Webanfragen: erst die Antwort ausliefern, dann zustellen */
 function gpush_flush_later(): void {
@@ -337,7 +376,7 @@ function gpush_flush(int $limit = 50): int {
                 continue;
             }
             $tries = (int)$r['tries'] + 1;
-            if ($tries >= count(GPUSH_BACKOFF)) { $db->prepare('DELETE FROM gp_queue WHERE id = ?')->execute([$r['id']]); gpush_count('fehler'); }
+            if ($tries > count(GPUSH_BACKOFF)) { $db->prepare('DELETE FROM gp_queue WHERE id = ?')->execute([$r['id']]); gpush_count('fehler'); }
             else $db->prepare("UPDATE gp_queue SET state = 'neu', tries = ?, not_before = ? WHERE id = ?")->execute([$tries, $now + GPUSH_BACKOFF[$tries - 1], $r['id']]);
             if ($code === 0) break;
         }
@@ -388,7 +427,7 @@ function gpush_melden_ohne_db(string $art, string $ref): int {
 
 // ---------------------------------------------------------------- Abgleich (Server-Timer)
 
-/** Zugang aller Konten entfernen, die nicht (mehr) berechtigt sind, und verwaiste ntfy-Benutzer löschen */
+/** Zugang aller Konten entfernen, die nicht (mehr) berechtigt sind, verwaiste ntfy-Benutzer löschen – und Geräte, die der Dienst nicht (mehr) kennt */
 function gpush_reconcile(): int {
     if (!gpush_installed()) return 0;
     $db = site_db();
@@ -402,7 +441,16 @@ function gpush_reconcile(): int {
         else $known[(string)$d['ntfy_user']] = true;
     }
     [$code, $body] = gpush_admin('GET', '/v1/users');
-    foreach ($code === 200 ? (array)json_decode($body, true) : [] as $u) {
+    $list = $code === 200 ? (array)json_decode($body, true) : [];
+    $there = array_column($list, 'username');
+    if (in_array('gn-admin', $there, true)) {   // z. B. nach Neueinrichtung oder Wiederherstellung: solche Geräte bekämen nie etwas, stünden aber als „in Ordnung“ da
+        $st = $db->prepare('DELETE FROM gp_devices WHERE ntfy_user = ? AND created < ?');
+        foreach (array_diff(array_keys($known), $there) as $name) {
+            $st->execute([$name, gpush_now() - 600]);
+            if ($st->rowCount() > 0) { $removed++; audit('GhostPush: Gerät ohne Zugang im Meldedienst entfernt', 'bitte neu hinzufügen', 'security', []); }
+        }
+    }
+    foreach ($list as $u) {
         $name = (string)($u['username'] ?? '');
         if (!str_starts_with($name, 'gn-geraet-') || isset($known[$name])) continue;
         $st = $db->prepare('SELECT 1 FROM gp_devices WHERE ntfy_user = ?');   // gerade eben angelegt?

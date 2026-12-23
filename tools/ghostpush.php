@@ -20,9 +20,10 @@ try {
             $art = (string)($argv[2] ?? '');
             if (!isset(GPUSH_ARTEN[$art])) { fwrite(STDERR, "Unbekannte Art.\n"); exit(2); }
             gpush_melden($art, (string)($argv[3] ?? ''));
-            gpush_flush(50);
+            if (gpush_db_ok()) gpush_flush(50);
             exit(0);
         case 'lauf':
+            if (!gpush_db_ok()) exit(0);   // Meldungen ohne Datenbank gehen über „melden“
             gpush_tick();
             exit(0);
         case 'test':

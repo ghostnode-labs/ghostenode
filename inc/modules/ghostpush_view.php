@@ -79,7 +79,7 @@ function gpush_me_view(array $me, ?array $neu): void {
     foreach (GPUSH_CATS as $k => $l) echo '<label class="check"><input type="checkbox" name="cat_' . $k . '" value="1"' . ($p['cats'][$k] ? ' checked' : '') . '> ' . e($l) . '</label>';
     echo '<div class="me-row"><label for="gp-from">Ruhezeit von</label><input type="time" id="gp-from" name="quiet_from" value="' . e($p['quiet_from']) . '"></div>'
        . '<div class="me-row"><label for="gp-to">bis</label><input type="time" id="gp-to" name="quiet_to" value="' . e($p['quiet_to']) . '"></div>'
-       . '<p class="muted">Dringende Warnungen (Ausfall, fehlgeschlagenes Backup, volle Platte, Angriff) kommen auch in der Ruhezeit. Alles andere wartet bis danach.</p>'
+       . '<p class="muted">Dringende Warnungen (Ausfall, fehlgeschlagenes Backup, volle Platte, falsche Codes bei der Anmeldung) kommen auch in der Ruhezeit. Alles andere wartet bis danach.</p>'
        . '<button class="btn"' . ($can ? '' : ' disabled') . '>Speichern</button></form></section>';
 
     echo '<section class="me-card sz-s"><h3>' . gn_img('statistik', 22) . ' Heute</h3>';

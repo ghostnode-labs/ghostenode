@@ -201,6 +201,8 @@ $shotAlt = fn(string $n) => 'Ansicht von ' . $n . ' auf unserem Server';
     </div>
 </section>
 <script src="assets/js/dcwidget.js" defer></script>
+<?php if ($user === null && isset($_GET['abgemeldet'])): ?><script src="assets/js/abgemeldet.js" defer></script>
+<?php endif; ?>
 
 </main>
 <footer class="ld-foot">

@@ -282,8 +282,8 @@ function auth_account_fail(string $username, ?array $row = null): void {
     }
 }
 /** GhostPush an die Besitzerin (neutral, ohne Namen; nie die Anmeldung stören) */
-function auth_push_warn(): void {
-    try { require_once APP_ROOT . '/inc/modules/ghostpush.php'; gpush_melden('login_angriff'); } catch (Throwable $e) { /* optional */ }
+function auth_push_warn(string $art = 'login_angriff'): void {
+    try { require_once APP_ROOT . '/inc/modules/ghostpush.php'; gpush_melden($art); } catch (Throwable $e) { /* optional */ }
 }
 function auth_account_clear(string $username): void { site_db()->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([auth_acc_key($username)]); }
 
@@ -368,7 +368,7 @@ function auth_2fa_warn(int $uid): void {
     $u = user_load($uid);
     if (!$u) return;
     audit('Viele Fehlversuche für ein Konto', 'beim zweiten Faktor in kurzer Zeit – Codes werden gebremst, Hinweis verschickt', 'security', ['id' => $uid, 'username' => $u['username']]);
-    auth_push_warn();
+    auth_push_warn('login_faktor');
     security_notice($u, 'Jemand kennt dein Passwort, bitte ändere es',
         'Bei der Anmeldung an deinem Konto wurde der zweite Faktor mehrfach falsch eingegeben. Jemand kennt dein Passwort, bitte ändere es.' . "\n"
         . 'Warst du es selbst, musst du nur kurz warten; die Anmeldung mit Passkey bleibt möglich.' . "\n");

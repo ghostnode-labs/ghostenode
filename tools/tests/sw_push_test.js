@@ -47,6 +47,13 @@ const click = async (w, url) => { let closed = false; await w.fire('notification
     const js = read('assets/js/nexus.js'), nav = read('inc/core/sitenav.php');
     t(!js.includes('nexus-sw.js') && js.includes("serviceWorker.register('sw.js')") && nav.includes('serviceWorker.register("sw.js")'), 'angemeldet wird überall nur sw.js');
     t(!read('nexus-sw.js').includes('addEventListener'), 'nexus-sw.js ist nur noch ein Verweis');
+    // Abmelden: die Startseite lädt abgemeldet.js nur für Gäste mit der Kennung, das beendet das Abo dieses Browsers
+    let ended = 0, addr = '';
+    const sub = { unsubscribe: () => { ended++; return Promise.resolve(true); } };
+    vm.runInNewContext(read('assets/js/abgemeldet.js'), { navigator: { serviceWorker: { getRegistration: () => Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(sub) } }) } }, location: { pathname: '/index.php' }, history: { replaceState: (a, b, u) => { addr = u; } } });
+    await new Promise(x => setTimeout(x, 20));
+    t(ended === 1 && addr === '/index.php', 'nach dem Abmelden endet das Push-Abo dieses Browsers');
+    t(read('admin.php').includes("Location: index.php?abgemeldet=1") && /\$user === null && isset\(\$_GET\['abgemeldet'\]\)\)[^\n]*abgemeldet\.js/.test(read('index.php')), '… nur nach dem Abmelden und nur für Gäste');
     console.log('\n' + (n - fails) + '/' + n + ' ok');
     process.exit(fails ? 1 : 0);
 })();

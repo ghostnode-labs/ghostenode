@@ -218,6 +218,73 @@ gpush_reconcile();
 t(!(int)$db->query("SELECT COUNT(*) FROM gp_devices WHERE user_id = $R")->fetchColumn() && !in_array($rootDev['user'], $users(), true), '… und später gelöscht');
 $db->exec('DELETE FROM gp_queue'); $db->exec('DELETE FROM gp_throttle');
 
+// ---- mehrere Geräte, Dienst hängt: nur EIN Warteversuch, alle Geräte sofort still
+for ($i = 0; $i < 3; $i++) gpush_device_add($R, 'Viele ' . $i);
+$NTFY['down'] = true; $NTFY['log'] = [];
+gpush_revoke_user($R);
+t(count($NTFY['log']) === 1 && !gpush_devices($R) && (int)$db->query("SELECT COUNT(*) FROM gp_devices WHERE user_id = $R AND state = 'weg'")->fetchColumn() === 3, 'Entzug bei hängendem Dienst: höchstens ein Versuch (' . count($NTFY['log']) . '), alle Geräte still');
+$NTFY['down'] = false; gpush_reconcile();
+t(!(int)$db->query("SELECT COUNT(*) FROM gp_devices WHERE user_id = $R")->fetchColumn(), '… der Lauf holt es nach');
+
+// ---- Gerät, das der Dienst nicht (mehr) kennt (Neueinrichtung, Wiederherstellung): verschwindet statt still zu bleiben
+$lost = gpush_device_add($R, 'Verloren');
+unset($NTFY['users'][$lost['user']]);
+gpush_reconcile();
+t(count(gpush_devices($R)) === 1, 'gerade angelegt: noch Schonfrist');
+$GLOBALS['__gp_now'] += 700; $NTFY['fail'] = ['GET /v1/users']; gpush_reconcile();
+t(count(gpush_devices($R)) === 1, 'Liste nicht lesbar: nichts entfernt');
+$NTFY['fail'] = []; gpush_reconcile();
+t(!gpush_devices($R) && count(gpush_devices($oid)) === 1, 'Dienst kennt das Gerät nicht: entfernt, andere bleiben');
+
+// ---- Zustand eines Dienstes geht im Mindestabstand nicht verloren
+$db->exec('DELETE FROM gp_queue'); $db->exec('DELETE FROM gp_throttle'); $NTFY['sent'] = [];
+$TS = $GLOBALS['__gp_now'] = strtotime('2027-04-10 12:00:00 Europe/Berlin');
+$say = function (string $art) use ($oid) { gpush_melden($art, 'bot', $oid); gpush_flush(); };
+$say('dienst_aus'); $GLOBALS['__gp_now'] += 120; $say('dienst_ok'); $GLOBALS['__gp_now'] += 120; $say('dienst_aus');
+t(count($NTFY['sent']) === 2, 'aus, wieder da, wieder aus: dritte Meldung wartet den Abstand ab');
+$GLOBALS['__gp_now'] = $TS + 901; gpush_flush();
+t(count($NTFY['sent']) === 3 && $NTFY['sent'][2]['message'] === 'Discord-Bot ist ausgefallen.', '… und kommt dann an (letzter Stand: ausgefallen)');
+$GLOBALS['__gp_now'] = $TS + 1000; $say('dienst_ok'); $GLOBALS['__gp_now'] += 60; $say('dienst_aus'); $n0 = count($NTFY['sent']); $say('dienst_ok');
+$GLOBALS['__gp_now'] += 7200; gpush_flush();
+t($n0 === 3 && count($NTFY['sent']) === 4 && end($NTFY['sent'])['message'] === 'Discord-Bot läuft wieder.' && !(int)$db->query('SELECT COUNT(*) FROM gp_queue')->fetchColumn(), 'kurzes Flattern: wartende Meldungen heben sich auf, letzter Stand stimmt');
+
+// ---- von außen auslösbare Warnung weckt niemanden; falscher zweiter Faktor (Passwort stimmte) schon
+t(GPUSH_ARTEN['login_angriff'][2] === false && GPUSH_ARTEN['login_faktor'][2] === true, 'Fehlversuche warten in der Ruhezeit, falsche Codes nicht');
+$db->exec('DELETE FROM gp_queue'); $db->exec('DELETE FROM gp_throttle');
+for ($i = 0; $i < AUTH_ACC_FREE; $i++) auth_2fa_fail($M);
+t((int)$db->query("SELECT COUNT(*) FROM gp_queue WHERE art = 'login_faktor'")->fetchColumn() === 1, 'zweiter Faktor mehrfach falsch: eigene Meldung');
+
+// ---- Webanfrage ohne Datenbank: nie direkt senden (wartet sonst auf den Dienst); Server-Lauf schon
+$db->exec('DELETE FROM gp_queue'); $db->exec('DELETE FROM gp_throttle'); gpush_cache_write(); $NTFY['log'] = []; $NTFY['sent'] = [];
+$db->exec('ALTER TABLE gp_devices RENAME TO gp_devices_weg');
+$GLOBALS['__gp_web'] = true;
+t(gpush_melden('dienst_aus', 'datenbank') === 0 && !$NTFY['log'], 'Webanfrage bei gestörter Datenbank: kein direkter Versand');
+unset($GLOBALS['__gp_web']);
+t(gpush_melden('dienst_aus', 'datenbank') >= 1 && $NTFY['sent'][0]['message'] === 'Datenbank ist ausgefallen.', 'Server-Lauf: direkt zugestellt');
+$db->exec('ALTER TABLE gp_devices_weg RENAME TO gp_devices');
+foreach (glob(DATA_DIR . '/ghostpush_ziele.php.*') as $f) @unlink($f);
+$cfg0 = $GLOBALS['__db_cfg'] ?? null; $NTFY['sent'] = [];
+$GLOBALS['__db_cfg'] = ['driver' => 'mysql', 'host' => '127.0.0.1', 'port' => 9, 'name' => 'x', 'user' => 'x', 'pass' => 'x', 'prefix' => '', 'socket' => ''];
+t(!gpush_db_ok() && gpush_melden('dienst_aus', 'datenbank') >= 1 && $NTFY['sent'][0]['message'] === 'Datenbank ist ausgefallen.', 'MySQL/MariaDB nicht erreichbar: die Warnung geht trotzdem hinaus');
+if ($cfg0 === null) unset($GLOBALS['__db_cfg']); else $GLOBALS['__db_cfg'] = $cfg0;
+foreach (glob(DATA_DIR . '/ghostpush_ziele.php.*') as $f) @unlink($f);
+
+// ---- Web-Push: gesperrte/abgelaufene Konten bekommen nichts, „überall abmelden“ beendet die Abos
+require_once $root . '/inc/core/webpush.php';
+putenv('NEXUS_PUSH_TEST=1');
+$ec = openssl_pkey_get_details(openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']))['ec'];
+webpush_save($M, ['endpoint' => 'http://127.0.0.1:9/abo' . $tag, 'keys' => ['p256dh' => wp_b64u("\4" . str_pad($ec['x'], 32, "\0", STR_PAD_LEFT) . str_pad($ec['y'], 32, "\0", STR_PAD_LEFT)), 'auth' => wp_b64u(random_bytes(16))]]);
+$tries = fn() => (int)$db->query("SELECT fails FROM push_subs WHERE user_id = $M")->fetchColumn();
+webpush_send_user($M, ['title' => 'x']);
+$t1 = $tries();
+$db->exec("UPDATE users SET active = 0 WHERE id = $M"); webpush_send_user($M, ['title' => 'x']); $t2 = $tries();
+$db->exec("UPDATE users SET active = 1, expires_at = '2020-01-01 00:00:00' WHERE id = $M"); webpush_send_user($M, ['title' => 'x']); $t3 = $tries();
+$db->exec("UPDATE users SET expires_at = NULL WHERE id = $M");
+t($t1 === 1 && $t2 === 1 && $t3 === 1, "Web-Push: gesperrt/abgelaufen → kein Versand ($t1/$t2/$t3)");
+t(webpush_delete_all($M) === 1 && !webpush_list($M), 'Web-Push: alle Abos eines Kontos beenden');
+$adm = (string)file_get_contents($root . '/admin.php'); $lg = (string)file_get_contents($root . '/tools/login.php');
+t(preg_match("/case 'logout_all':.{0,700}gpush_revoke_user/s", $adm) && preg_match("/case 'account_logout_everywhere':.{0,700}webpush_delete_all/s", $adm) && substr_count($lg, 'gpush_revoke_user(') === 2, 'alle abmelden, überall abmelden, Server-Rettung: Zugänge enden mit');
+
 // ---- Export und Kontolöschung
 gpush_device_add($R, 'Export-Handy');
 $ex = json_encode(me_export($load($R)));

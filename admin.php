@@ -436,7 +436,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'logout':
                 audit('Logout');
                 auth_logout();
-                header('Location: index.php');
+                header('Location: index.php?abgemeldet=1');   // dort endet auch das Push-Abo dieses Browsers (assets/js/abgemeldet.js)
                 exit;
 
             case 'toggle_nsfw':
@@ -713,6 +713,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 auth_start_session(user_load((int)$me['id']), !empty($_SESSION['auth']['remember']));
                 audit('Andere Geräte abgemeldet', '', 'security');
                 $msg = 'Alle anderen Sitzungen wurden beendet.';
+                try { require_once __DIR__ . '/inc/core/webpush.php'; if (webpush_delete_all((int)$me['id'])) $msg .= ' Push-Meldungen bei Bedarf neu einschalten.'; } catch (Throwable $e) { /* Push optional */ }
                 break;
 
             // ----- Benutzer -----
@@ -1205,6 +1206,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
             case 'logout_all':
                 $db->prepare('UPDATE users SET session_version = session_version + 1 WHERE id <> ?')->execute([$me['id']]);
+                try { require_once __DIR__ . '/inc/modules/ghostpush.php'; foreach ($db->query('SELECT DISTINCT user_id FROM gp_devices')->fetchAll(PDO::FETCH_COLUMN) as $gu) if ((int)$gu !== (int)$me['id']) gpush_revoke_user((int)$gu); } catch (Throwable $e) { /* GhostPush optional */ }
                 audit('Alle anderen Benutzer abgemeldet', '', 'security');
                 $msg = 'Alle anderen Benutzer wurden abgemeldet.';
                 break;

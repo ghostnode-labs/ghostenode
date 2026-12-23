@@ -8,6 +8,7 @@
  *   webpush_send_user(uid, payload) → an alle Geräte eines Benutzers schicken (abgelaufene Abos werden entfernt)
  */
 require_once __DIR__ . '/site.php';
+require_once __DIR__ . '/security.php';
 
 function wp_b64u(string $s): string { return rtrim(strtr(base64_encode($s), '+/', '-_'), '='); }
 function wp_unb64u(string $s): string { return (string)base64_decode(strtr($s, '-_', '+/') . str_repeat('=', (4 - strlen($s) % 4) % 4)); }
@@ -116,8 +117,19 @@ function webpush_list(int $uid): array {
 function webpush_delete(int $uid, string $endpoint = '', int $id = 0): void {
     webpush_db()->prepare('DELETE FROM push_subs WHERE user_id = ? AND (endpoint = ? OR id = ?)')->execute([$uid, $endpoint, $id]);
 }
-/** an alle Geräte eines Benutzers; gibt die Zahl erfolgreicher Zustellungen zurück */
+/** alle Push-Abos eines Kontos beenden („Alle anderen Geräte abmelden“) → Zahl */
+function webpush_delete_all(int $uid): int {
+    $st = webpush_db()->prepare('DELETE FROM push_subs WHERE user_id = ?');
+    $st->execute([$uid]);
+    return $st->rowCount();
+}
+/** an alle Geräte eines Benutzers; gibt die Zahl erfolgreicher Zustellungen zurück. Gesperrte und abgelaufene Konten bekommen nichts. */
 function webpush_send_user(int $uid, array $payload): int {
+    $st = webpush_db()->prepare('SELECT active, expires_at FROM users WHERE id = ?');
+    $st->execute([$uid]);
+    $u = $st->fetch(PDO::FETCH_ASSOC);
+    $st->closeCursor();
+    if (!$u || empty($u['active']) || user_expired($u)) return 0;
     $st = webpush_db()->prepare('SELECT * FROM push_subs WHERE user_id = ?');
     $st->execute([$uid]);
     $ok = 0;
