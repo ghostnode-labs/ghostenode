@@ -751,6 +751,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($uid === roles_owner_id() && !$active) throw new InvalidArgumentException('Das Konto der Besitzerin bleibt aktiv.');
                     $rescue = '';
                     if ($pw !== '') {
+                        if ($w = uperm_takeover_why($me, $was)) roles_deny($me, 'Passwort von @' . $was['username'] . ' setzen', $w);
                         if ($e = auth_validate_password($pw, $pw, $username)) throw new InvalidArgumentException($e);
                         if ($uid !== (int)$me['id']) $rescue = ks_rescue($uid);   // neues Passwort für ein fremdes Konto: vor dem Schließen die Zugänge seit der Änderung beenden
                     }
@@ -868,6 +869,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $u = user_load((int)($_POST['id'] ?? 0));
                 if (!$u) break;
                 $assert_can_touch($u);
+                if ($w = uperm_takeover_why($me, $u)) roles_deny($me, 'Zwei-Faktor von @' . $u['username'] . ' zurücksetzen', $w);
                 $rescue = '';
                 if ((int)$u['id'] !== (int)$me['id']) { $rescue = ks_rescue((int)$u['id']); ks_close((int)$u['id']); }
                 totp_disable((int)$u['id']);

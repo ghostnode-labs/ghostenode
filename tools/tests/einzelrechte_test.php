@@ -273,6 +273,17 @@ $r = $http($lead, '/admin.php?tab=users&user=' . $anna);
 t($r[0] === 200 && str_contains($r[1], 'id="einzelrechte"') && str_contains($r[1], '+1 einzeln') && str_contains($r[1], 'value="einzeln"') && !preg_match('~(Warning|Fatal error|Deprecated)</b>~', $r[1]), 'Seite: Abschnitt, Kennzeichen „+1 einzeln“, Filter, keine PHP-Meldungen');
 $http($lead, '/admin.php', ['tab' => 'users', 'action' => 'up_remove', 'user' => $anna, 'perm' => 'links.edit', 'back_user' => $anna]);
 t(!$has($anna, 'links.edit'), 'Entfernen über die Zentrale');
+// Zugangsdaten: wer ein Konto mit fremden Einzelrechten verwaltet, setzt weder Passwort noch 2FA
+$hash = fn() => (string)$one('SELECT password_hash FROM users WHERE id = ?', [$anna]); $h0 = $hash();
+$save = ['tab' => 'users', 'action' => 'user_save', 'id' => $anna, 'username' => 'anna', 'display_name' => 'Anna', 'active' => 1, 'password' => 'Neues-Passwort-456!'];
+$reset = ['tab' => 'users', 'action' => 'user_2fa_reset', 'id' => $anna];
+$raw($anna, 'database.admin');
+$http($lead, '/admin.php', $save); $http($lead, '/admin.php', $reset);
+t($hash() === $h0 && user_has_2fa(user_load($anna)), 'Konto mit fremden Einzelrechten: Passwort und 2FA setzt nur, wer sie selbst hat');
+$raw($anna, 'database.admin', time() - 1); $raw($anna, 'links.edit');
+$http($lead, '/admin.php', $save); $http($lead, '/admin.php', $reset);
+t($hash() !== $h0 && !user_has_2fa(user_load($anna)), 'Eigene bzw. abgelaufene Rechte: geht wie bisher');
+$db->exec('DELETE FROM user_permissions');
 $raw($bert, 'system.manage');
 $http($bert, '/admin.php', ['tab' => 'system', 'action' => 'reg_save', 'reg_mode' => 'invite', 'reg_role' => $rLeit]);
 $r1 = (int)$one("SELECT value FROM settings WHERE key = 'reg_role'");

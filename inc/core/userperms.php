@@ -170,6 +170,16 @@ function uperm_base_why(array $actor, array $target, string $perm, array $ctx): 
     return '';
 }
 
+/**
+ * Zugangsdaten eines fremden Kontos setzen (neues Passwort, Zwei-Faktor zurücksetzen): '' = erlaubt. Einzelrechte ändern den Rang nicht – darum hier
+ * eigens: hat das Konto einzeln Verwaltungs-Rechte, die $actor nicht hat, geht das nur für Besitzerin/RootAdmin.
+ */
+function uperm_takeover_why(array $actor, array $target): string {
+    if ((int)($target['id'] ?? 0) === (int)($actor['id'] ?? -1) || roles_is_owner($actor)) return '';
+    $xs = array_filter(uperm_active((int)$target['id']), 'uperm_needs_2fa');
+    return array_diff($xs, (array)($actor['permissions'] ?? [])) ? 'Dieses Konto hat einzelne Rechte, die du selbst nicht hast – seine Zugangsdaten ändern nur Besitzerin und RootAdmin („Neues Passwort senden“ geht).' : '';
+}
+
 /** Ablauf aus dem Formular → Zeitstempel oder null (unbefristet) */
 function uperm_until(string $kind, string $date = ''): ?int {
     if ($kind === '') return null;
