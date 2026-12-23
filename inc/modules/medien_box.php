@@ -15,7 +15,7 @@ require_once __DIR__ . '/age18acc.php';
 require_once __DIR__ . '/strip.php';   // strip_text_blocked (NFKC, fremde Buchstaben, Ziffern statt Buchstaben …)
 
 const MBX_PERM = 'medien.storagebox';
-const MBX_ID = 'storagebox';
+const MBX_ID = 'eigen';                // Kennung im Browser: neutral (steht im öffentlichen Skript nsfw.js)
 const MBX_SETTING = 'medien_box_cfg';
 const MBX_STATE = 'medien_box_state';
 const MBX_FLAG = 'medien_box_reindex';
@@ -28,7 +28,15 @@ const MBX_BUDGET = 900;
 const MBX_EXT = ['jpg' => 'bild', 'jpeg' => 'bild', 'png' => 'bild', 'webp' => 'bild', 'avif' => 'bild', 'gif' => 'gif', 'mp4' => 'video', 'webm' => 'video'];
 const MBX_SKIP = ['$recycle.bin', 'system volume information', 'thumbs.db', 'desktop.ini', 'lost+found'];
 const MBX_CAP_DEFAULT_MB = 2048;
-const MBX_RULES = 1;                   // hochzählen, wenn die Namensprüfung strenger wird (alle Einträge werden neu geprüft)
+const MBX_RULES = 2;                   // hochzählen, wenn sich die Namensprüfung selbst ändert (neue Begriffe in den Listen erkennt mbx_rules von allein)
+/**
+ * Zusätzlich zu den gemeinsamen Listen, nur für Datei-/Ordnernamen (NFKC, klein, ohne unsichtbare Zeichen): Altersangaben unter 18 auf Englisch,
+ * zusammengesetzte Wörter und weitere Sprachen. Im Zweifel gesperrt – ein Fehlalarm kostet nur ein Bild in der Galerie.
+ */
+const MBX_BLOCK_MORE = ['(?<!\d)(?:[1-9]|1[0-7])[\W_]*(?:years?|yrs?)[\W_]*olds?', '(?<!\d)(?:[1-9]|1[0-7])[\W_]*(?:years?|yrs?)(?![a-z])', '(?<![a-z])(?<!dragon[\W_])(?<!stone[\W_])(?<!ice[\W_])age[ds]?[\W_]*(?:[1-9]|1[0-7])(?!\d)', '(?<![a-z])under[\W_]*(?:1[0-8])(?!\d)',
+    '(?<![a-z])(?:child|teen|kinder|young[\W_]*(?:teen|girl|boy|child|kid|cub))', '(?<![a-z])(?:cub|kid|kiddie|minor|young)s?[\W_]*(?:porn|sex|nude|naked|fuck|slut|yiff|rape|nsfw|girl|boy)', '^kind(?:\.[a-z0-9]+)?$',
+    'лол[ие]', 'шот[ау]', 'школьни[цк]', 'малолет', 'реб[её]н', 'несовершеннолет', 'подрост', '(?<!\p{L})дет(?:и|ей|ск)', '로리', '쇼타', '미성년', '아동', '초등학생', '중학생', '여고생', '萝莉', '蘿莉', '正太', '未成年', '儿童', '兒童', '幼',
+    '(?<!\p{L})niñ[oa]s?(?!\p{L})', 'colegiala', 'menor(?:es)?[\W_]*de[\W_]*(?:edad|idade)', 'bambin[aoei](?!\p{L})', 'ragazzin[aoei]', 'minorenn', 'crianças?', 'novinh[ao]', 'minderjarig', '(?<!\p{L})dziec[ik]', 'nieletni'];
 
 // ---------------------------------------------------------------- Tor
 
@@ -50,6 +58,13 @@ function mbx_may(?array $u, array $G): bool {
 
 /** nur das echte Konto der Besitzerin im NSFW-Modus (Zugang, neu einlesen) */
 function mbx_owner(?array $u, array $G): bool { return acc18_is_real_owner($u) && mbx_may($u, $G); }
+
+/** Protokoll nur im maskierten 18+-Bereich (im allgemeinen Protokoll steht „🔞 ***“) */
+function mbx_log(string $what, string $detail = ''): void {
+    require_once __DIR__ . '/../core/logs.php';
+    $u = current_user();
+    log_record_nsfw('Storagebox-Galerie: ' . $what, ['actor_id' => $u ? (int)$u['id'] : null, 'actor' => (string)($u['username'] ?? ''), 'detail' => $detail]);
+}
 
 // ---------------------------------------------------------------- Zugang
 
@@ -116,7 +131,7 @@ function mbx_cfg_save(array $in): string {
     mbx_cfg_store(['uid' => roles_owner_id(), 'host' => $host, 'user' => $user, 'pw' => $pw !== '' ? crypto_encrypt('medien_box', $pw) : $c['pw'], 'known' => $same ? (string)($c['known'] ?? '') : '',
         'ok' => $keep ? (int)($c['ok'] ?? 0) : 0, 'msg' => $keep ? (string)($c['msg'] ?? '') : '', 'cap_mb' => $cap, 'at' => time()]);
     if (!$same) { mbx_index_clear(); require_once __DIR__ . '/medien_box_bild.php'; mbx_cache_wipe(); }   // anderer Zugang: alter Stand gehört nicht dazu
-    audit('Storagebox-Galerie: Zugang geändert');
+    mbx_log('Zugang geändert');
     return $keep ? 'Gespeichert.' : 'Gespeichert. Jetzt „Verbindung testen“.' . ($used === null ? ' Hinweis: Ob der Sub-Account schon anderweitig benutzt wird, ließ sich nicht prüfen.' : '');
 }
 
@@ -127,7 +142,7 @@ function mbx_cfg_remove(): void {
     set_setting(MBX_FLAG, '');
     require_once __DIR__ . '/medien_box_bild.php';
     mbx_cache_wipe();
-    audit('Storagebox-Galerie: Zugang entfernt');
+    mbx_log('Zugang entfernt');
 }
 
 /** Index leeren – die Liste „ausgeblendet“ bleibt (Bezug Pfad + Größe) */
@@ -157,13 +172,14 @@ function mbx_test(string $confirm = ''): array {
     $name = '.gnmbx-pruef-' . bin2hex(random_bytes(5));
     $local = $work . '/' . $name;
     file_put_contents($local, "GhostNode Schreibtest\n");
-    $r = ma_sftp(['ls -1', '-put ' . ma_q($local) . ' ' . ma_q($name), 'ls -1a'], $login, 20);
+    $r = ma_sftp(['ls -1', '-put ' . ma_q($local) . ' ' . ma_q($name), 'ls -1a', '-rm ' . ma_q($name)], $login, 20);   // gleich wieder entfernen, auch wenn danach etwas schiefgeht
     @unlink($local);
     if (($why = ma_sftp_error($r)) !== '') return $done(false, MA_SFTP_MSG[$why]);
     if (in_array($name, array_map('trim', preg_split('/\r?\n/', (string)$r['out']) ?: []), true)) {
-        $rm = ma_sftp(['rm ' . ma_q($name)], $login, 15);
+        $rm = ma_sftp(['-rm ' . ma_q($name), 'ls -1a'], $login, 15);
+        $gone = $rm['rc'] === 0 && !in_array($name, array_map('trim', preg_split('/\r?\n/', (string)$rm['out']) ?: []), true);
         return $done(false, 'Dieser Sub-Account darf SCHREIBEN – nicht aktiviert. In der Hetzner Console beim Sub-Account „Nur lesen“ einschalten und erneut testen.'
-            . ($rm['rc'] === 0 ? ' Die Prüfdatei wurde entfernt.' : ' Die Prüfdatei „' . $name . '“ ließ sich nicht entfernen – bitte selbst löschen.'));
+            . ($gone ? ' Die Prüfdatei wurde entfernt.' : ' Die Prüfdatei „' . $name . '“ ließ sich nicht entfernen – bitte selbst löschen.'));
     }
     // nur eine ausdrückliche Ablehnung zählt
     if (!preg_match('/Permission denied|Failure|read.only|unsupported|not permitted/i', (string)$r['err'])) return $done(false, 'Der Schreibtest ließ sich nicht abschließen – bitte erneut testen.');
@@ -175,12 +191,23 @@ function mbx_test(string $confirm = ''): array {
 /** Minderjährigenschutz für Datei- und ALLE Ordnernamen – gilt für jede Person, auch Besitzerin und RootAdmin. Im Zweifel gesperrt. */
 function mbx_blocked(string $rel): bool {
     if (!mb_check_encoding($rel, 'UTF-8')) return true;
+    require_once __DIR__ . '/nsfwsocial.php';
     foreach (explode('/', $rel) as $part) {
         if ($part === '') continue;
-        if (strip_text_blocked($part) || nsfw_minor_term($part)) return true;
+        if (strip_text_blocked($part) || nsfw_minor_term($part)) return true;   // auch japanische Begriffe
+        $t = (string)preg_replace('/\p{Cf}+/u', '', $part);
+        if (class_exists('Normalizer')) $t = (string)Normalizer::normalize($t, Normalizer::FORM_KC);
+        $m = preg_match('/' . implode('|', MBX_BLOCK_MORE) . '/u', mb_strtolower($t));
+        if ($m !== 0) return true;   // Treffer oder nicht prüfbar
     }
+    return nsfw_social_blocked([$rel], [], [], NSFW_FORCED_BLACKLIST);
+}
+/** Kennzahl aller Listen der Namensprüfung: ändert sich eine, prüft der nächste Lauf jeden schon eingelesenen Eintrag neu */
+function mbx_rules(): int {
+    static $n = null;
     require_once __DIR__ . '/nsfwpixiv.php';
-    return nsfw_pixiv_blocked([$rel], []);   // japanische Begriffe
+    return $n ??= (int)(crc32((string)json_encode([MBX_RULES, MBX_BLOCK_MORE, NSFW_FORCED_BLACKLIST, NSFW_HARD_BLACKLIST, NSFW_MINOR_WORDS, NSFW_MINOR_INFIX, NSFW_MINOR_INFIX_MORE,
+        NSFW_MINOR_DEFR_PARTS, NSFW_MINOR_DEFR_WORDS, NSFW_MINOR_DEFR_STRONG, NSFW_PIXIV_BLOCK_JA, STRIP_BLOCK_INFIX])) & 0x7fffffff);
 }
 
 function mbx_phash(string $path): string { return hash('sha256', $path); }
@@ -226,12 +253,12 @@ function mbx_sftp(array $cmds, array $login, int $timeout): array {
 
 // ---------------------------------------------------------------- Einlesen
 
-/** Verbindungs-Sperre: höchstens 3 gleichzeitig. → Griff (fclose gibt frei) oder null */
-function mbx_slot(int $wait = 0) {
+/** Verbindungs-Sperre: höchstens 3 gleichzeitig ($max = 2: einer bleibt für Vorschauen frei). → Griff (fclose gibt frei) oder null */
+function mbx_slot(int $wait = 0, int $max = 3) {
     $d = mbx_dir();
     $end = time() + $wait;
     do {
-        for ($i = 0; $i < 3; $i++) {
+        for ($i = 0; $i < $max; $i++) {
             $h = fopen($d . '/slot-' . $i . '.lock', 'c');
             if ($h && flock($h, LOCK_EX | LOCK_NB)) return $h;
             if ($h) fclose($h);
@@ -249,7 +276,7 @@ function mbx_dir(string $sub = ''): string {
 }
 
 /**
- * Ein kompletter Einlese-Lauf. Verschwundene Einträge werden nur nach einem vollständig gelungenen Lauf entfernt.
+ * Ein kompletter Einlese-Lauf. Verschwundene Einträge werden nur entfernt, wenn alle Ordner fehlerfrei gelesen wurden.
  * → ['ok' => Lauf vollständig, 'msg' => Text, 'count', 'blocked', 'unreadable', 'limit']
  */
 function mbx_index(int $budget = MBX_BUDGET): array {
@@ -260,7 +287,8 @@ function mbx_index(int $budget = MBX_BUDGET): array {
     $login['mux'] = true;   // ein Lauf, eine Anmeldung
     $slot = mbx_slot(60);
     if ($slot === null) return ['ok' => false, 'msg' => 'Alle Verbindungen belegt – nächster Lauf.', 'count' => 0];
-    try { return mbx_index_run($c, $login, $budget); } finally { fclose($slot); }
+    require_once __DIR__ . '/medien_box_bild.php';
+    try { return mbx_index_run($c, $login, $budget); } finally { fclose($slot); mbx_cache_sweep(); }
 }
 
 function mbx_index_run(array $c, array $login, int $budget): array {
@@ -276,6 +304,7 @@ function mbx_index_run(array $c, array $login, int $budget): array {
     $upd = $db->prepare('UPDATE medien_box SET size = ?, mtime = ?, hidden = ?, seen = ?, chk = ?, thumb = ? WHERE id = ?');
     $keep = $db->prepare('UPDATE medien_box SET seen = ?, hidden = ? WHERE id = ?');
     $del = $db->prepare('DELETE FROM medien_box WHERE id = ?');
+    $rules = mbx_rules(); $total = count($known); $rows = 0;
     $queue = [['.', 0]]; $dirs = 0; $count = 0; $blocked = 0; $unreadable = 0; $limit = ''; $problem = '';
     $end = time() + $budget;
     while ($queue) {
@@ -314,28 +343,31 @@ function mbx_index_run(array $c, array $login, int $budget): array {
                 }
                 $kind = MBX_EXT[strtolower(pathinfo($name, PATHINFO_EXTENSION))] ?? null;
                 if ($kind === null || $size <= 0) continue;
-                if ($count >= $maxFiles) { $limit = 'Mehr als ' . number_format($maxFiles, 0, ',', '.') . ' Dateien – der Rest fehlt.'; continue; }
+                if (++$rows % 500 === 0) { $db->commit(); $db->beginTransaction(); }   // nie lange schreibend sperren
+                if (!isset($known[mbx_phash($rel)]) && $total >= $maxFiles) { $limit = 'Mehr als ' . number_format($maxFiles, 0, ',', '.') . ' Dateien – der Rest fehlt.'; continue; }
                 $ph = mbx_phash($rel);
                 $old = $known[$ph] ?? null;
-                if (($old === null || $old[3] !== MBX_RULES) && mbx_blocked($rel)) {
+                if (($old === null || $old[3] !== $rules) && mbx_blocked($rel)) {
                     $blocked++;
-                    if ($old !== null) { $del->execute([$old[0]]); unset($known[$ph]); }
+                    if ($old !== null) { $del->execute([$old[0]]); unset($known[$ph]); $total--; }
                     continue;
                 }
                 $count++;
                 $h = isset($hidden[mbx_hkey($rel, $size)]) ? 1 : 0;
                 if ($old === null) {
                     $folder = str_contains($rel, '/') ? substr($rel, 0, strrpos($rel, '/')) : '';
-                    $ins->execute([bin2hex(random_bytes(12)), $rel, $ph, $folder, $name, mbx_lower($rel), $size, $mtime, $kind, $h, $run, random_int(1, 999999999), MBX_RULES]);
-                } elseif ($old[1] !== $size || $old[2] !== $mtime || $old[3] !== MBX_RULES) $upd->execute([$size, $mtime, $h, $run, MBX_RULES, 0, $old[0]]);
+                    $ins->execute([bin2hex(random_bytes(12)), $rel, $ph, $folder, $name, mbx_lower($rel), $size, $mtime, $kind, $h, $run, random_int(1, 999999999), $rules]);
+                    $total++;
+                } elseif ($old[1] !== $size || $old[2] !== $mtime || $old[3] !== $rules) $upd->execute([$size, $mtime, $h, $run, $rules, 0, $old[0]]);
                 else $keep->execute([$run, $h, $old[0]]);
             }
         }
         $db->commit();
     }
     if ($problem === 'gestoppt') return ['ok' => false, 'msg' => 'gestoppt', 'count' => $count, 'blocked' => $blocked, 'unreadable' => $unreadable, 'limit' => ''];
-    $complete = $problem === '' && $limit === '' && !$queue;
-    if ($complete) $db->prepare('DELETE FROM medien_box WHERE seen < ?')->execute([$run]);
+    $read = $problem === '' && !$queue;   // alles gelesen – was fehlt, gibt es nicht mehr (eine Obergrenze hält nur Neues draußen)
+    $complete = $read && $limit === '';
+    if ($read) $db->prepare('DELETE FROM medien_box WHERE seen < ?')->execute([$run]);
     $msg = trim($problem . ' ' . $limit);
     set_setting(MBX_STATE, (string)json_encode(['run' => $run, 'at' => time(), 'ok' => $complete ? 1 : 0, 'msg' => $msg,
         'count' => (int)$db->query('SELECT COUNT(*) FROM medien_box')->fetchColumn(), 'blocked' => $blocked, 'unreadable' => $unreadable], JSON_UNESCAPED_UNICODE));
@@ -413,9 +445,9 @@ function mbx_search(string $q, string $order, string $folder, int $page, int $li
     $st->execute($args);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
     $more = count($rows) > $limit;
-    $out = []; $hidden = 0;
+    $out = []; $hidden = 0; $own = nsfw_user_blacklist_active();   // Sperrliste der Galerie: nur in der Liste, wie bei den anderen Quellen
     foreach (array_slice($rows, 0, $limit) as $r) {
-        if (mbx_blocked((string)$r['path'])) { $hidden++; continue; }
+        if (mbx_blocked((string)$r['path']) || ($own && nsfw_social_blocked([(string)$r['path']], [], [], $own))) { $hidden++; continue; }
         $out[] = mbx_post($r);
     }
     return ['posts' => $out, 'more' => $more, 'hidden' => $hidden, 'notes' => [], 'cursor' => $order === 'random' ? (string)$seed : '', 'why' => []];
@@ -423,7 +455,8 @@ function mbx_search(string $q, string $order, string $folder, int $page, int $li
 
 /** Ordner für die Auswahl (nur solche mit sichtbaren Dateien, Namen relativ zum Basisordner) */
 function mbx_folders(): array {
-    $l = site_db()->query("SELECT DISTINCT folder FROM medien_box WHERE hidden = 0 AND folder <> ''")->fetchAll(PDO::FETCH_COLUMN);
+    // nur Einträge, die mit den heutigen Listen geprüft sind (der ganze Pfad, also auch jeder Ordner darüber)
+    $l = site_db()->query("SELECT DISTINCT folder FROM medien_box WHERE hidden = 0 AND folder <> '' AND chk = " . mbx_rules())->fetchAll(PDO::FETCH_COLUMN);
     $all = [];
     foreach ($l as $f) {   // auch die Ordner darüber anbieten
         $p = '';
@@ -431,7 +464,7 @@ function mbx_folders(): array {
     }
     $all = array_map('strval', array_keys($all));
     natcasesort($all);
-    return array_slice(array_values(array_filter($all, fn($f) => !mbx_blocked($f))), 0, 2000);
+    return array_slice(array_values($all), 0, 2000);
 }
 
 /** Quelle für die Galerie-Liste – null = steht nirgends (kein Recht, Tor zu oder noch nicht verbunden) */
@@ -505,13 +538,13 @@ function mbx_api(?array $u, array $G, string $act, array $in): ?array {
             if (!$mod) return null;
             if (!($r = mbx_item((string)($in['id'] ?? '')))) throw new NsfwError('Nicht gefunden.');
             mbx_hide($r, (int)$u['id'], 'hand');
-            audit('Storagebox-Galerie: Datei ausgeblendet', 'Kennung ' . $r['id']);
+            mbx_log('Datei ausgeblendet', 'Kennung ' . $r['id']);
             return ['msg' => 'Ausgeblendet.'];
         case 'box_unhide':
             if (!$owner) return null;
             foreach (site_db()->query("SELECT ref FROM medien_box_hidden WHERE reason = 'hand'")->fetchAll(PDO::FETCH_COLUMN) as $ref) mbx_unhide_ref((string)$ref);
             set_setting(MBX_FLAG, '1');
-            audit('Storagebox-Galerie: selbst Ausgeblendetes wieder eingeblendet');
+            mbx_log('selbst Ausgeblendetes wieder eingeblendet');
             return ['msg' => 'Wieder eingeblendet.', 'card' => mbx_card_state()];
         case 'box_cfg':
             if (!$owner) return null;
@@ -572,5 +605,9 @@ function mbx_card_html(string $class): string {
 
 /** Stylesheet, Datenblock und Skript – nur ausgeben, wenn die Person die Quelle oder die Karte bekommt */
 function mbx_assets_html(array $G, ?array $u): string {
-    return '<link rel="stylesheet" href="assets/css/medien-box.css"><script src="assets/js/medien-box.js"></script>';
+    require_once __DIR__ . '/gwfmod.php';
+    // Texte nur von hier (hinter dem Tor) – das Skript selbst ist öffentlich und nennt keine
+    $t = ['reasons' => GWF_REPORT_REASONS, 'instant' => GWF_REPORT_INSTANT, 'reason' => 'Grund', 'note' => 'Notiz (freiwillig)', 'send' => 'Meldung senden', 'report' => 'Melden', 'hide' => 'Ausblenden',
+        'ask' => 'Diese Datei dauerhaft aus der Galerie ausblenden? Auf der Box bleibt sie.'];
+    return '<link rel="stylesheet" href="assets/css/medien-box.css"><script type="application/json" id="mbxText">' . json_encode($t, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . '</script><script src="assets/js/medien-box.js"></script>';
 }

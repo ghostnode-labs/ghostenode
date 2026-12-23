@@ -26,7 +26,7 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
             await page.evaluate(() => localStorage.clear());
             await page.goto(info.base + '/medien.php');
             await page.locator('#tabs [data-tab=search]').click();
-            await page.evaluate(() => { const s = document.getElementById('provider'); s.value = 'storagebox'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+            await page.evaluate(() => { const s = document.getElementById('provider'); s.value = 'eigen'; s.dispatchEvent(new Event('change', { bubbles: true })); });
             await page.locator('#searchForm button.btn-gold').click();
             await page.locator('#results [data-i]').first().waitFor();
             t(await page.locator('#results [data-i]').count() === 16, w + ': 16 Kacheln');
@@ -69,7 +69,7 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
         await page.goto(info.base + '/medien.php?modus=nsfw');
         await page.goto(info.base + '/medien.php');
         const html = await page.content();
-        t(html.includes('nsData') && !/storagebox|medien-box|mbxCard|q-speicherbox/i.test(html), 'ohne Recht: Quelle steht nirgends (HTML, Daten, Liste, Startansicht)');
+        t(html.includes('nsData') && !/storagebox|"eigen"|medien-box|mbxText|mbxCard|q-speicherbox/i.test(html), 'ohne Recht: Quelle steht nirgends (HTML, Daten, Liste, Startansicht)');
         const res = await page.request.get(info.base + '/medien.php?box=' + 'a'.repeat(24) + '&k=t');
         t((res.headers()['content-type'] || '').startsWith('text/html'), 'ohne Recht: Parameter wie unbekannt');
     } finally {

@@ -6,7 +6,8 @@
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const ORDERS = [['new', 'neueste'], ['old', 'älteste'], ['name', 'Name'], ['random', 'zufällig']];
     const MARK = 'medien.php?box=';
-    let folderSel = null, mayHide = false;
+    let folderSel = null, mayHide = false, T = {};
+    try { T = JSON.parse(($('#mbxText') || {}).textContent || '{}'); } catch (e) { /* ohne Texte keine Knöpfe */ }
 
     function call(act, data) {
         const body = new URLSearchParams({ act });
@@ -74,9 +75,10 @@
         lightbox(p, acts, ui) {
             if (!acts) return;
             const add = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-sm'; b.textContent = label; b.addEventListener('click', fn); acts.append(b); return b; };
-            add('Melden', () => reportBox(p, ui));
-            if (mayHide) add('Ausblenden', () => {
-                if (!confirm('Diese Datei dauerhaft aus der Galerie ausblenden? Auf der Box bleibt sie.')) return;
+            if (!T.reasons) return;
+            add(T.report, () => reportBox(p, ui));
+            if (mayHide) add(T.hide, () => {
+                if (!confirm(T.ask)) return;
                 call('box_hide', { id: p.id }).then(r => { ui.toast(r.msg); ui.gone(); }).catch(x => ui.toast(x.message, true));
             });
         },
@@ -85,16 +87,15 @@
     function reportBox(p, ui) {
         const box = $('#dcBox');
         if (!box) return;
-        box.innerHTML = '<div class="mbx-report"><label>Grund<select id="mbxReason"><option value="minor">möglicherweise minderjährig</option><option value="consent">ohne Einverständnis/heimlich</option>'
-            + '<option value="violence">Gewalt</option><option value="animal">mit Tieren</option><option value="other">Sonstiges</option></select></label>'
-            + '<label>Notiz (freiwillig)<input type="text" id="mbxNote" maxlength="300"></label><button type="button" class="btn btn-sm" id="mbxSend">Meldung senden</button></div>';
+        box.innerHTML = '<div class="mbx-report"><label>' + esc(T.reason) + '<select id="mbxReason">' + Object.entries(T.reasons).map(([k, v]) => '<option value="' + esc(k) + '">' + esc(v) + '</option>').join('') + '</select></label>'
+            + '<label>' + esc(T.note) + '<input type="text" id="mbxNote" maxlength="300"></label><button type="button" class="btn btn-sm" id="mbxSend">' + esc(T.send) + '</button></div>';
         $('#mbxReason').focus();
         $('#mbxSend').addEventListener('click', () => {
             const reason = $('#mbxReason').value;
             call('box_report', { id: p.id, reason, note: $('#mbxNote').value }).then(r => {
                 ui.toast(r.msg);
                 box.innerHTML = '';
-                if (reason === 'minor' || reason === 'consent') ui.gone();
+                if (T.instant.includes(reason)) ui.gone();
             }).catch(x => ui.toast(x.message, true));
         });
     }

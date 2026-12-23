@@ -64,7 +64,7 @@
     const srcImg = (p, px) => p && p.img ? '<img class="gn-pi" src="' + esc(p.img) + '" width="' + px + '" height="' + px + '" alt=""> ' : '';   // Bild der Quelle
     const form = $('#searchForm'), prov = $('#provider');
     prov.innerHTML = Object.entries(NS.providers).map(([id, p]) => '<option value="' + esc(id) + '" data-bild="' + esc(p.img || '') + '">' + esc(p.name) + (p.needs_key ? ' (Schlüssel nötig)' : '') + '</option>').join('');
-    $('#favProv').innerHTML += Object.entries(NS.providers).filter(([id]) => id !== 'strip').filter(([id]) => id !== 'storagebox').map(([id, p]) => '<option value="' + esc(id) + '" data-bild="' + esc(p.img || '') + '">' + esc(p.name) + '</option>').join('');
+    $('#favProv').innerHTML += Object.entries(NS.providers).filter(([id]) => id !== 'strip').filter(([id]) => id !== 'eigen').map(([id, p]) => '<option value="' + esc(id) + '" data-bild="' + esc(p.img || '') + '">' + esc(p.name) + '</option>').join('');
     const last = store.get('last', null);
     prov.value = last && NS.providers[last.provider] ? last.provider : NS.default;
     if (last) { form.q.value = last.q || ''; form.rating.value = last.rating || 'nsfw'; form.order.value = last.order || 'new'; }
@@ -74,7 +74,7 @@
     const SOCIAL = NS.social || ['reddit', 'redgifs', 'x'];
     const isSocial = id => SOCIAL.includes(id);
     const isStrip = id => id === 'strip';   // 🔞 GhostStrip: nur vorhanden, wenn der Server die Quelle liefert (volles Tor); keine Favoriten, kein Discord, nie gespeichert
-    const isBox = id => id === 'storagebox';   // eigene Dateien (medien-box.js; nur vorhanden, wenn der Server die Quelle liefert)
+    const isBox = id => id === 'eigen';   // eigene Dateien (medien-box.js; nur vorhanden, wenn der Server die Quelle liefert)
     const ORDER_STD = form.order.innerHTML;
     let rgKind = store.get('rg-kind', 'gifs'), rgTags = null;
     function provChanged() {
@@ -148,7 +148,7 @@
         if (!more) { page = 1; posts = []; cursor = ''; box.innerHTML = '<div class="ns-empty">Suche …</div>'; } else page++;
         const q = { provider: prov.value, q: form.q.value.trim(), rating: form.rating.value, order: form.order.value, page };
         if (window.mdBox && isBox(prov.value)) q.folder = window.mdBox.folder();
-        store.set('last', q);
+        if (!isBox(q.provider)) store.set('last', q);   // eigene Dateien: Suche und Ordner nicht im Browser merken
         current = q;
         api('search', Object.assign({}, q, { cursor: more ? cursor : '', kind: prov.value === 'redgifs' ? rgKind : '' })).then(r => {
             cursor = r.cursor || '';

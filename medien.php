@@ -47,7 +47,7 @@ if (isset($_GET['box']) && !$guest && in_array($method, ['GET', 'HEAD'], true)) 
     if (mbx_may($me, $G)) {
         if (medien_rate_over('img', false)) { http_response_code(429); header('Retry-After: 30'); exit; }
         if (session_status() === PHP_SESSION_ACTIVE) session_write_close();   // 18+-Auszeit ist oben schon geprüft
-        mbx_emit(mbx_serve($me, $G, (string)$_GET['box'], (string)($_GET['k'] ?? ''), (string)($_SERVER['HTTP_RANGE'] ?? '')), $method === 'GET');
+        mbx_emit(mbx_serve($me, $G, (string)$_GET['box'], (string)($_GET['k'] ?? ''), (string)($_SERVER['HTTP_RANGE'] ?? '')), $method === 'GET', fn() => mbx_still_may((int)$me['id']) && mbx_item((string)$_GET['box']) !== null);
         exit;
     }
 }

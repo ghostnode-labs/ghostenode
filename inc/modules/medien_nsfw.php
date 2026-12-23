@@ -29,7 +29,7 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                     $out = ['posts' => $r['posts'], 'more' => $r['more'], 'hidden' => $r['hidden'], 'notes' => [], 'cursor' => $r['cursor'], 'why' => []];
                     break;
                 }
-                if ((string)($in['provider'] ?? '') === 'storagebox') {   // eigene Dateien: Recht + Tor bei jeder Anfrage; sonst wie unbekannte Quelle
+                if ((string)($in['provider'] ?? '') === 'eigen') {   // eigene Dateien: Recht + Tor bei jeder Anfrage; sonst wie unbekannte Quelle
                     require_once __DIR__ . '/medien_box.php';
                     $r = mbx_search_api(current_user(), $G, $in);
                     if ($r === null) throw new NsfwError('Unbekannte Bilder-Quelle.');
@@ -118,7 +118,7 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 $out = ['items' => nsfw_saved($uid)];
                 break;
             case 'saved_add':
-                if (in_array($in['provider'] ?? '', [STRIP_GALLERY_ID, 'storagebox'], true)) throw new NsfwError('Unbekannte Bilder-Quelle.');   // nie gespeicherte Suche (Automatik/Bot)
+                if (in_array($in['provider'] ?? '', [STRIP_GALLERY_ID, 'eigen'], true)) throw new NsfwError('Unbekannte Bilder-Quelle.');   // nie gespeicherte Suche (Automatik/Bot)
                 if (($in['provider'] ?? '') === 'reddit') throw new NsfwError('Reddit-Subreddits stehen in Einstellungen → Reddit (nicht als gespeicherte Suche).');   // 9.7: nie in Automatik/Bot
                 if (in_array($in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('RedGIFs, X und Pixiv lassen sich nicht als gespeicherte Suche (Automatik/Bot) ablegen.');   // 9.8
                 $l = nsfw_saved($uid);

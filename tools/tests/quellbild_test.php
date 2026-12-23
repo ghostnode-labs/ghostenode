@@ -18,7 +18,7 @@ require $root . '/tools/build-page-icons.php';
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
 
-$quellen = array_values(array_unique(array_merge(array_keys(NSFW_PROVIDERS), array_keys(MEDIEN_SFW_SOURCES), array_keys(MEDIEN_VIDEO_SOURCES), [STRIP_GALLERY_ID, 'storagebox'])));
+$quellen = array_values(array_unique(array_merge(array_keys(NSFW_PROVIDERS), array_keys(MEDIEN_SFW_SOURCES), array_keys(MEDIEN_VIDEO_SOURCES), [STRIP_GALLERY_ID, 'eigen'])));
 $ohne = array_diff($quellen, array_keys(QUELLBILD_MOTIVE));
 t(!$ohne, 'jede Quelle hat ein eigenes Motiv (' . count($quellen) . ') ' . implode(' ', $ohne));
 t(!array_diff(array_keys(QUELLBILD_MOTIVE), $quellen), 'keine Zuordnung ohne Quelle');

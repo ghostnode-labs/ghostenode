@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Storagebox-Galerie: Dateien holen, Vorschauen erzeugen (GD), privater Zwischenspeicher in data/medien-box/cache (Obergrenze, älteste zuerst)
- * und Auslieferung mit Tor bei JEDEM Abruf. Fotos werden immer neu kodiert (keine EXIF-/GPS-Daten), GIF und Video im Original.
+ * und Auslieferung mit Tor bei JEDEM Abruf und während langer Übertragungen. Fotos werden immer neu kodiert (keine EXIF-/GPS-Daten), GIF und
+ * Video bleiben in Originalqualität, ihre Metadaten (Ort, Gerät, Kommentare) werden entfernt bzw. mit Nullen überschrieben.
  * Höchstens 3 SFTP-Verbindungen gleichzeitig; wer keine bekommt, erhält 503 („gleich noch einmal“) und steht auf der Wunschliste.
  */
 require_once __DIR__ . '/medien_box.php';
@@ -11,6 +12,7 @@ const MBX_THUMB_PX = 480;
 const MBX_VIEW_PX = 2560;
 const MBX_RESERVE = 1073741824;             // so viel bleibt auf dem Server frei
 const MBX_TRIES = 3;                          // so oft wird eine Vorschau versucht
+const MBX_CHUNK = 8388608;                   // höchstens so viel je Video-Anfrage: der Browser fragt weiter, jede Anfrage geht neu durchs Tor
 const MBX_MAX_PIXELS = 50000000;               // Schutz vor Bild-Bomben
 const MBX_MAX_SIDE = 20000;
 const MBX_MAX_BYTES = ['bild' => 62914560, 'gif' => 104857600, 'video' => 1073741824];
@@ -26,6 +28,19 @@ function mbx_cache_wipe(): void {
 }
 function mbx_cache_drop(string $id): void {
     foreach (glob(DATA_DIR . '/medien-box/cache/' . preg_replace('/[^0-9a-f]/', '', $id) . '-*') ?: [] as $f) @unlink($f);
+}
+
+/** Zwischenspeicher abgleichen: weg, was es auf der Box nicht mehr gibt, was geändert, ausgeblendet oder nach den heutigen Listen gesperrt ist */
+function mbx_cache_sweep(): void {
+    $files = [];
+    foreach (glob(DATA_DIR . '/medien-box/cache/*') ?: [] as $f) $files[explode('-', basename($f))[0]][] = $f;
+    foreach (array_chunk(array_map('strval', array_keys($files)), 400) as $ids) {
+        $st = site_db()->prepare('SELECT id, path, size, mtime FROM medien_box WHERE hidden = 0 AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+        $st->execute($ids);
+        $ok = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) if (!mbx_blocked((string)$r['path'])) $ok[$r['id']] = $r['id'] . '-' . mbx_ver($r) . '.';
+        foreach ($ids as $id) foreach ($files[$id] as $f) if (!isset($ok[$id]) || !str_starts_with(basename($f), $ok[$id])) @unlink($f);
+    }
 }
 
 /** $added Byte dazugekommen; über der Obergrenze: älteste löschen, bis 90 % erreicht sind */
@@ -102,6 +117,82 @@ function mbx_render(string $file, string $mime, int $px, string $out, int $quali
     }
 }
 
+/**
+ * MP4: Kästen mit Metadaten (udta, meta, uuid – Aufnahmeort, Gerät, XMP) in der Datei zu leerem Platz („free“, Nullen) machen; Bild und Ton bleiben
+ * unberührt. Aufbau: ISO/IEC 14496-12. Eigene Messwert-Spuren mancher Kameras bleiben. false = kein lesbarer Aufbau.
+ */
+function mbx_mp4_clean(string $file): bool {
+    $h = @fopen($file, 'r+b');
+    if (!$h) return false;
+    $left = 200000;   // höchstens so viele Kästen
+    $moov = false;
+    $walk = function (int $at, int $end) use (&$walk, &$left, &$moov, $h): bool {
+        while ($at + 8 <= $end) {
+            if (--$left < 0) return false;
+            fseek($h, $at);
+            $b = (string)fread($h, 16);
+            if (strlen($b) < 8) return false;
+            $size = unpack('N', $b)[1]; $type = substr($b, 4, 4); $head = 8;
+            if ($size === 1) { if (strlen($b) < 16) return false; $size = unpack('J', substr($b, 8))[1]; $head = 16; }
+            elseif ($size === 0) $size = $end - $at;
+            if ($size < $head || $size > $end - $at) return false;
+            if (in_array($type, ['udta', 'meta', 'uuid'], true)) {
+                fseek($h, $at + 4); fwrite($h, 'free');
+                fseek($h, $at + $head);
+                for ($n = $size - $head; $n > 0; $n -= 65536) fwrite($h, str_repeat("\0", (int)min(65536, $n)));
+            } elseif ($type === 'moov') {
+                if (!$walk($at + $head, $at + $size)) return false;
+                $moov = true;
+            } elseif (in_array($type, ['trak', 'trak', 'mdia', 'minf', 'moof', 'traf'], true) && !$walk($at + $head, $at + $size)) return false;
+            $at += $size;
+        }
+        return true;
+    };
+    $ok = $walk(0, (int)filesize($file)) || ($moov && $left >= 0);   // abgeschnittenes Ende nach dem Inhaltsverzeichnis: abspielbar und bereinigt
+    fclose($h);
+    return $ok && $moov;
+}
+
+/** GIF ohne Kommentare und fremde Erweiterungen (XMP …) nach $out schreiben; Bilder und Wiederholung bleiben. Aufbau: GIF89a. false = kein lesbarer Aufbau. */
+function mbx_gif_clean(string $in, string $out): bool {
+    $h = @fopen($in, 'rb'); $o = @fopen($out, 'wb');
+    if (!$h || !$o) return false;
+    $table = fn(int $flags): int => $flags & 0x80 ? 3 << (($flags & 7) + 1) : 0;
+    $blocks = function (bool $keep) use ($h, $o): bool {   // Unterblöcke bis zum leeren
+        do {
+            $l = fgetc($h);
+            if ($l === false) return false;
+            $d = ord($l) ? fread($h, ord($l)) : '';
+            if ($keep) fwrite($o, $l . $d);
+        } while (ord($l) !== 0);
+        return true;
+    };
+    $head = (string)fread($h, 13);
+    $ok = strlen($head) === 13 && preg_match('/^GIF8[79]a/', $head) === 1; $frames = 0;
+    if ($ok) { fwrite($o, $head); if ($n = $table(ord($head[10]))) fwrite($o, (string)fread($h, $n)); }
+    while ($ok && ($c = fgetc($h)) !== false && $c !== ';') {
+        if ($c === ',') {
+            $d = (string)fread($h, 9);
+            if (strlen($d) < 9) break;
+            fwrite($o, $c . $d);
+            if ($n = $table(ord($d[8]))) fwrite($o, (string)fread($h, $n));
+            fwrite($o, (string)fgetc($h));
+            $frames++;
+            if (!$blocks(true)) break;
+        } elseif ($c === '!') {
+            $t = (string)fgetc($h); $l = (string)fgetc($h);
+            if ($t === '' || $l === '') break;
+            $d = ord($l) ? (string)fread($h, ord($l)) : '';
+            $keep = $t === "\xf9" || ($t === "\xff" && in_array($d, ['NETSCAPE2.0', 'ANIMEXTS1.0'], true));
+            if ($keep) fwrite($o, $c . $t . $l . $d);
+            if (ord($l) && !$blocks($keep)) break;
+        } else break;   // Unbekanntes: hier ist Schluss
+    }
+    if ($ok) fwrite($o, ';');
+    fclose($h); fclose($o);
+    return $ok && $frames > 0;
+}
+
 /** Platz auf dem Server für so viele Byte (zusätzlich zur Reserve)? */
 function mbx_room(int $bytes): bool { return (float)($GLOBALS['__mbx_free'] ?? (@disk_free_space(mbx_dir()) ?: 0)) >= $bytes + MBX_RESERVE; }
 
@@ -156,9 +247,13 @@ function mbx_make(array $r, string $v, string $local): string {
     $out = mbx_cache_file($r, $v);
     if ($v === 't') $ok = mbx_render($local, $mime, MBX_THUMB_PX, $out, 78);
     elseif ($r['kind'] === 'bild') $ok = mbx_render($local, $mime, MBX_VIEW_PX, $out, 88);
-    else {   // GIF/Video im Original
+    else {   // GIF/Video: Originalqualität ohne Metadaten; was sich nicht lesen lässt, wird nicht ausgeliefert
         if ($r['kind'] === 'gif' && !mbx_dim_ok($local)) return '';
-        $ok = @rename($local, $out) || @copy($local, $out);
+        $tmp = $local;
+        if ($r['kind'] === 'gif') { $tmp = $local . '.g'; $ok = mbx_gif_clean($local, $tmp); }
+        else $ok = $mime === 'video/webm' || mbx_mp4_clean($local);
+        $ok = $ok && @rename($tmp, $out);
+        if (!$ok) @unlink($tmp);
     }
     if (!$ok) return '';
     @chmod($out, 0600);
@@ -265,7 +360,7 @@ function mbx_serve(?array $u, array $G, string $id, string $k, string $range = '
         @set_time_limit(900);
         ignore_user_abort(true);   // ein langes Video wird zu Ende geholt, auch wenn der Browser schon aufgibt
         $lock = fopen(mbx_dir('tmp') . '/' . $r['id'] . '.lock', 'c');
-        $slot = $lock && flock($lock, LOCK_EX | LOCK_NB) ? mbx_slot(2) : null;
+        $slot = $lock && flock($lock, LOCK_EX | LOCK_NB) ? ($k === 't' ? mbx_slot() : mbx_slot(2, $v === 'o' ? 2 : 3)) : null;   // Vorschau: nie warten (viele Kacheln auf einmal); Videos lassen einen Platz frei
         if ($slot === null) {
             if ($k === 't') @touch(mbx_dir('want') . '/' . $r['id']);
             return $later;
@@ -292,14 +387,15 @@ function mbx_serve(?array $u, array $G, string $id, string $k, string $range = '
     if ($range !== '' && preg_match('/^bytes=(\d*)-(\d*)$/D', $range, $m) && ($m[1] !== '' || $m[2] !== '')) {
         $from = $m[1] === '' ? max(0, $size - (int)$m[2]) : (int)$m[1];
         $to = $m[1] === '' || $m[2] === '' ? $size - 1 : min((int)$m[2], $size - 1);
+        if ($r['kind'] === 'video') $to = min($to, $from + MBX_CHUNK - 1);
         if ($from >= $size || $from > $to) return $out(416, ['Content-Range: bytes */' . $size]);
         return $out(206, array_merge($h, ['Content-Range: bytes ' . $from . '-' . $to . '/' . $size, 'Content-Length: ' . ($to - $from + 1)]), $file, $from, $to - $from + 1);
     }
     return $out(200, array_merge($h, ['Content-Length: ' . $size]), $file, 0, $size);
 }
 
-/** Antwort ausgeben (medien.php) */
-function mbx_emit(array $res, bool $body = true): void {
+/** Antwort ausgeben (medien.php). $still = Tor noch offen? – bei langen Übertragungen alle 2 Sekunden gefragt, sonst Abbruch */
+function mbx_emit(array $res, bool $body = true, ?callable $still = null): void {
     http_response_code($res['status']);
     header_remove('Expires');
     header_remove('Pragma');
@@ -308,8 +404,9 @@ function mbx_emit(array $res, bool $body = true): void {
     $f = @fopen($res['file'], 'rb');
     if (!$f) return;
     fseek($f, $res['from']);
-    $left = $res['len'];
+    $left = $res['len']; $next = microtime(true) + 2;
     while ($left > 0 && !feof($f) && !connection_aborted()) {
+        if ($still !== null && microtime(true) >= $next) { if (!$still()) break; $next = microtime(true) + 2; }
         $d = fread($f, (int)min(262144, $left));
         if ($d === false || $d === '') break;
         echo $d;

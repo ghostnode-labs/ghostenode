@@ -7,12 +7,12 @@
  */
 require_once __DIR__ . '/../core/pageicons.php';
 
-/** Quellen-Kennung → Bildname. „storagebox“: kommende Quelle. */
+/** Quellen-Kennung → Bildname. „eigen“: eigene Dateien (medien_box.php). */
 const QUELLBILD_MOTIVE = [
     'e621' => 'q-pfote', 'e926' => 'q-wappen', 'danbooru' => 'q-pinsel', 'gelbooru' => 'q-stapel', 'rule34' => 'q-raster', 'yandere' => 'q-bluete',
     'konachan' => 'q-mondnacht', 'konachannet' => 'q-berge', 'waifuim' => 'q-zufall', 'waifupics' => 'q-herz', 'iwara' => 'q-note', 'reddit' => 'q-blasen',
     'redgifs' => 'q-schleife', 'x' => 'q-raute', 'pixiv' => 'q-palette', 'strip' => 'q-abzug', 'youtube' => 'q-bildschirm', 'twitch' => 'q-sender',
-    'storagebox' => 'q-speicherbox',
+    'eigen' => 'q-speicherbox',
 ];
 
 /** Bildname einer Quelle; unbekannte Quellen bekommen das allgemeine Medien-Bild */
