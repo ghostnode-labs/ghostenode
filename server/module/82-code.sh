@@ -16,6 +16,7 @@
 #   Spiegel  Pull-Spiegel nur für die öffentlichen Repos in GHC_REPOS (github.com/ghostnode-labs), Organisation ghostnode-labs.
 #   Update   Versionswechsel: Dienst anhalten, Datenstand kopieren, Programm wechseln; startet er nicht, gehen Programm UND Datenstand
 #            gemeinsam zurück (Forgejo kann seine Datenbank nicht zurückstufen). Nie eine ältere Version auf neuere Daten.
+#            Solange $GHC_CONF_DIR/wechsel liegt (alte Version), ist der Wechsel offen; der nächste Lauf schließt ihn ab oder geht zurück.
 #   Befehl   ghostnode code [status|install|check|update|admin [neu]|logs|mirror add|sync|status|remove|remove [--daten-loeschen]]
 # Neue Version: https://forgejo.org/releases/ (nur 15.0.x LTS), beide Dateien + .asc laden, GPG gegen GHC_GPG_FPR prüfen und SHA-256 selbst
 # rechnen (macht „ghostnode versionen update forgejo“). Stand 15.0.14 (2026-12-17, Sicherheitsausgabe; LTS bis 2027-07-15).
@@ -47,7 +48,8 @@ GHC_TMP=${GHC_TMP:-/var/tmp}
 GHC_RESOLV=${GHC_RESOLV:-/etc/resolv.conf}
 GHC_TTY=${GHC_TTY:-/dev/tty}
 GHC_WAIT=${GHC_WAIT:-180}                          # Sekunden für den Start (Datenbank-Umbauten beim Versionswechsel)
-GHC_MIN_FREE_KB=15728640                           # 15 GB
+GHC_MIN_FREE_KB=15728640                           # 15 GB bei der Ersteinrichtung
+GHC_MIN_FREE_UPD_KB=2097152                        # 2 GB beim Update
 
 ghc_env_val() { [ -f "$GHC_ENV" ] || return 0; sed -n "s/^$1='\(.*\)'\$/\1/p" "$GHC_ENV" | tail -n 1; }   # nur lesen, nie ausführen
 ghc_installed() { [ -f "$GHC_ENV" ] && [ -x "$GHC_DIR/forgejo" ]; }
@@ -135,6 +137,7 @@ REVERSE_PROXY_LIMIT = 1
 REVERSE_PROXY_TRUSTED_PROXIES = 127.0.0.0/8,::1/128
 
 [oauth2]
+ENABLED = false
 JWT_SECRET = $4
 
 [service]
@@ -237,6 +240,7 @@ ExecStart=$GHC_DIR/forgejo web --config $GHC_CONF_DIR/app.ini --work-path $GHC_D
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=90
+OOMPolicy=continue
 UMask=0077
 NoNewPrivileges=true
 ProtectSystem=strict
@@ -277,8 +281,14 @@ EOF
 }
 
 # ---- Versionswechsel mit Rückweg (Programm + Datenstand gemeinsam)
+ghc_link() {   # ghc_link VERSION – Verweis in einem Schritt umsetzen (nie ohne Programm dazwischen)
+    ln -sfn "forgejo-$1/forgejo" "$GHC_DIR/forgejo.neu" && mv -Tf "$GHC_DIR/forgejo.neu" "$GHC_DIR/forgejo"
+}
+ghc_offen() { cat "$GHC_CONF_DIR/wechsel" 2>/dev/null || true; }   # alte Version eines nicht abgeschlossenen Wechsels, sonst leer
+ghc_ini_back() { [ ! -f "$GHC_CONF_DIR/app.ini.vorher" ] || mv -f "$GHC_CONF_DIR/app.ini.vorher" "$GHC_CONF_DIR/app.ini"; }
 ghc_snapshot() {   # Dienst anhalten, $GHC_DATA/work → $GHC_DATA/vorher (als Dienst-Benutzer)
     local need free
+    if [ -n "$(ghc_offen)" ] && ghc_as test -d "$GHC_DATA/vorher"; then warn "GhostCode: der Stand von vor dem letzten Wechsel liegt noch – er wird nicht überschrieben."; return 1; fi
     ghc_cli manager flush-queues >/dev/null 2>&1 || true
     svc stop "$GHC_UNIT" || return 1
     need=$(du -sk "$GHC_DATA/work" 2>/dev/null | awk 'NR==1 {print $1}'); free=$(df -Pk "$GHC_DATA" 2>/dev/null | awk 'NR==2 {print $4}')
@@ -286,17 +296,39 @@ ghc_snapshot() {   # Dienst anhalten, $GHC_DATA/work → $GHC_DATA/vorher (als D
     ghc_as rm -rf "$GHC_DATA/vorher" "$GHC_DATA/vorher.neu"
     ghc_as cp -a "$GHC_DATA/work" "$GHC_DATA/vorher.neu" && ghc_as mv "$GHC_DATA/vorher.neu" "$GHC_DATA/vorher"
 }
+# Reihenfolge: erst der Verweis, dann die Daten; „vorher“ bleibt bis zum letzten Umbenennen. Ein Abbruch an jeder Stelle lässt sich wiederholen.
 ghc_back() {   # ghc_back ALTE-VERSION – neue Version startet nicht
     [ -n "$1" ] && [ -x "$GHC_DIR/forgejo-$1/forgejo" ] && ghc_as test -d "$GHC_DATA/vorher" || return 1
     svc stop "$GHC_UNIT" || return 1
-    ln -sfn "forgejo-$1/forgejo" "$GHC_DIR/forgejo"
-    ghc_as rm -rf "$GHC_DATA/work" && ghc_as mv "$GHC_DATA/vorher" "$GHC_DATA/work" || return 1
-    [ -f "$GHC_CONF_DIR/app.ini.vorher" ] && mv -f "$GHC_CONF_DIR/app.ini.vorher" "$GHC_CONF_DIR/app.ini"
+    ghc_link "$1" && ghc_ini_back || return 1
+    ghc_as rm -rf "$GHC_DATA/kaputt"
+    if ghc_as test -d "$GHC_DATA/work"; then ghc_as mv "$GHC_DATA/work" "$GHC_DATA/kaputt" || return 1; fi
+    ghc_as mv "$GHC_DATA/vorher" "$GHC_DATA/work" || return 1
+    rm -f "$GHC_CONF_DIR/wechsel"
+    ghc_as rm -rf "$GHC_DATA/kaputt"
     svc restart "$GHC_UNIT" || true
     ghc_wait
 }
+ghc_recover() {   # offener Versionswechsel: läuft die neue Version, ist er fertig – sonst zurück auf den guten Stand
+    local old cur
+    old=$(ghc_offen); cur=$(ghc_current)
+    [ -n "$old" ] || { ghc_as rm -rf "$GHC_DATA/kaputt"; return 0; }   # Rest eines Rückwegs
+    [[ "$old" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$ ]] || die "GhostCode: $GHC_CONF_DIR/wechsel ist beschädigt – nichts geändert."
+    if [ "$cur" != "$old" ] && ghc_wait; then
+        rm -f "$GHC_CONF_DIR/wechsel" "$GHC_CONF_DIR/app.ini.vorher"; ghc_as rm -rf "$GHC_DATA/vorher" "$GHC_DATA/kaputt"
+        ok "GhostCode: der unterbrochene Versionswechsel ist abgeschlossen ($cur läuft)"
+    elif ghc_as test -d "$GHC_DATA/vorher"; then
+        warn "GhostCode: ein Versionswechsel wurde unterbrochen – zurück auf $old."
+        ghc_back "$old" || die "GhostCode: Rückweg auf $old gescheitert – Sicherung: $GHC_DATA/vorher (journalctl -u $GHC_UNIT)"
+    else   # der Datenstand ist schon zurück (oder nie ersetzt), nur Verweis und Vermerk fehlen noch
+        [ -x "$GHC_DIR/forgejo-$old/forgejo" ] || die "GhostCode: Programm $old fehlt – nichts geändert."
+        ghc_link "$old" && ghc_ini_back || die "GhostCode: Rückweg auf $old gescheitert."
+        rm -f "$GHC_CONF_DIR/wechsel"; ghc_as rm -rf "$GHC_DATA/kaputt"
+    fi
+}
 ghc_prune() {   # ghc_prune VORIGE – nur die laufende und die vorige Version behalten (je rund 110 MB)
-    local d keep=" forgejo-$(ghc_current) forgejo-$1 "
+    local d keep
+    keep=" forgejo-$(ghc_current) forgejo-$1 "
     for d in "$GHC_DIR"/forgejo-[0-9]*; do
         [ -d "$d" ] && [ ! -L "$d" ] && [[ "$keep" != *" ${d##*/} "* ]] && rm -rf "${d:?}"
     done
@@ -309,7 +341,7 @@ ghc_admins() { ghc_cli admin user list --admin 2>/dev/null | awk -v re="^${GHC_A
 ghc_admin_create() {   # ghc_admin_create NAME HOST – Einmal-Passwort NUR auf das Terminal (nie stdout/Protokoll/Argument)
     local out pw
     ghc_has_tty || return 1
-    out=$(ghc_cli admin user create --username "$1" --email "$1@localhost.invalid" --admin --random-password --random-password-length 24 2>/dev/null) || { out=''; return 1; }
+    out=$(ghc_cli admin user create --username "$1" --email "$1@localhost.invalid" --admin --must-change-password --random-password --random-password-length 24 2>/dev/null) || { out=''; return 1; }
     pw=$(sed -n "s/^generated random password is '\(.*\)'\$/\1/p" <<<"$out"); out=''
     [ -n "$pw" ] || { warn "GhostCode: Konto $1 angelegt, aber kein Passwort lesbar – neues Konto: ghostnode code admin neu"; return 1; }
     {
@@ -402,7 +434,7 @@ ghc_nginx_conf() {   # ghc_nginx_conf HOST TLS(0|1) → vhost; ohne Zertifikat n
     echo "    add_header Strict-Transport-Security \"$hsts\" always;"
     echo "    access_log /var/log/nginx/$GHC_NAME.access.log;"
     echo "    error_log /var/log/nginx/$GHC_NAME.error.log;"
-    echo "    client_max_body_size 200m;"
+    echo "    client_max_body_size 10m;"
     echo "    limit_req zone=gncode burst=60 nodelay;"
     echo "    limit_req_status 429;"
     echo "    limit_conn gncode_conn 30;"
@@ -412,13 +444,12 @@ ghc_nginx_conf() {   # ghc_nginx_conf HOST TLS(0|1) → vhost; ohne Zertifikat n
     echo "        return 200 \"User-agent: *\\nDisallow: /*/*/archive/\\nDisallow: /*/*/blame/\\nDisallow: /*/*/compare/\\nDisallow: /*/*/commits/\\nDisallow: /*/*/commit/\\nDisallow: /*/*/graph\\nDisallow: /*/*/search\\nDisallow: /*/*/src/commit/\\nDisallow: /*/*/raw/\\nDisallow: /explore/\\nDisallow: /api/\\nDisallow: /user/\\n\";"
     echo "    }"
     echo "    location = /api/healthz {"; ghc_nginx_proxy; echo "    }"
-    echo "    location = /user/login {"
-    echo "        limit_req zone=gncode_login burst=10 nodelay;"; ghc_nginx_proxy; echo "    }"
-    echo "    location ~ \"^/user/(two_factor|webauthn|forgot_password|recover_account)\" {"
+    echo "    location ~* \"^/user/(login/?\$|two_factor|webauthn|forgot_password|recover_account)\" {"
     echo "        limit_req zone=gncode_login burst=10 nodelay;"; ghc_nginx_proxy; echo "    }"
     # git über HTTPS (clone/fetch/push): ohne Cookie, wenige gleichzeitig je Adresse; vor den Sperren, damit Repo-Namen nie stören
     echo "    location ~ \"^/$repo/(info/refs|git-upload-pack|git-receive-pack)\$\" {"
     echo "        limit_conn gncode_conn 8;"
+    echo "        client_max_body_size 200m;"
     echo "        proxy_buffering off;"
     echo "        proxy_request_buffering off;"; ghc_nginx_proxy; echo "    }"
     # teure Seiten nur angemeldet (Archive, Blame, Vergleiche, Verlauf, Suche)
@@ -457,15 +488,27 @@ ghc_cert() {
         || { echo "$out" | tail -6 | sed 's/^/    /'; warn "Zertifikat für $host nicht erhalten – Port 80 offen, DNS richtig? Später: ghostnode code update"; return 1; }
     ok "Zertifikat für $host (Verlängerung automatisch)"
 }
-ghc_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner): Datenbank-Kopie, Repos, app.ini
+# Spiegel liegen nur als Gerüst im Backup (Git-Inhalte holt „ghostnode code mirror sync“ neu), eigene Repos vollständig. Alles, was im
+# Datenordner des Dienstes liest, läuft als Dienst-Benutzer (Verknüpfungen dort gelten nie mit root-Rechten); root schreibt nur das Ziel.
+ghc_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner)
     cat <<EOF
-# erzeugt von ghostnode-root.sh – Teil von ghostnode-backup: GhostCode (Datenbank, Repos, app.ini mit Schlüsseln)
+# erzeugt von ghostnode-root.sh – Teil von ghostnode-backup: GhostCode (Datenbank, Repos ohne Spiegelinhalte, app.ini mit Schlüsseln)
 if [ -f $GHC_DATA/work/data/forgejo.db ]; then
-    GHC_RC=0
-    python3 -I -c 'import sqlite3, sys
-s = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True); d = sqlite3.connect(sys.argv[2]); s.backup(d); d.close(); s.close()' $GHC_DATA/work/data/forgejo.db "\$W/code.db" \\
-        && chmod 600 "\$W/code.db" && cp $GHC_CONF_DIR/app.ini "\$W/code-app.ini" && chmod 600 "\$W/code-app.ini" || GHC_RC=1
-    GHC_TAR=0; tar --warning=no-file-changed -czf "\$W/code-daten.tar.gz" --exclude='./data/forgejo.db*' --exclude=./log --exclude=./data/indexers --exclude=./data/queues --exclude=./data/tmp --exclude=./data/sessions -C $GHC_DATA/work . || GHC_TAR=\$?
+    GHC_RC=0; GHC_EXCL=
+    runuser -u $GHC_USER -- python3 -I -c 'import sqlite3, sys
+s = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True); m = sqlite3.connect(":memory:"); s.backup(m); s.close()
+sys.stdout.buffer.write(m.serialize())' $GHC_DATA/work/data/forgejo.db > "\$W/code.db" && [ -s "\$W/code.db" ] && chmod 600 "\$W/code.db" && cp $GHC_CONF_DIR/app.ini "\$W/code-app.ini" && chmod 600 "\$W/code-app.ini" || GHC_RC=1
+    GHC_EXCL=\$(python3 -I -c 'import re, sqlite3, sys
+c = sqlite3.connect("file:" + sys.argv[1] + "?immutable=1", uri=True)
+ok = re.compile("[a-z0-9_-][a-z0-9._-]*")
+rows = c.execute("SELECT lower(owner_name), lower_name, original_url FROM repository WHERE is_mirror=1 ORDER BY 1, 2").fetchall()
+with open(sys.argv[2], "w") as out:
+    for o, r, u in rows:
+        if ok.fullmatch(o) and ok.fullmatch(r):
+            out.write(o + "/" + r + " " + "".join(str(u).split()) + chr(10))
+            for p in ("objects/?*", "refs/?*", "packed-refs"):
+                print("./data/forgejo-repositories/" + o + "/" + r + ".git/" + p)' "\$W/code.db" "\$W/code-spiegel.txt") || { GHC_EXCL=; GHC_RC=1; echo "GhostCode-Backup: Spiegel-Liste nicht lesbar – es wird alles gesichert" >&2; }
+    GHC_TAR=0; printf '%s\n' "\$GHC_EXCL" | sed '/^\$/d' | runuser -u $GHC_USER -- tar --warning=no-file-changed --exclude-from=- --exclude='./data/forgejo.db*' --exclude=./log --exclude=./data/indexers --exclude=./data/queues --exclude=./data/tmp --exclude=./data/sessions --exclude=./data/repo-archive -czf - -C $GHC_DATA/work . > "\$W/code-daten.tar.gz" || GHC_TAR=\$?
     # tar 1 = während des Lesens geändert (Spiegel-Abgleich) – Archiv trotzdem lesbar; ab 2 echter Fehler
     { [ "\$GHC_RC" = 0 ] && [ "\$GHC_TAR" -le 1 ]; } || { echo "GhostCode-Backup fehlgeschlagen" >&2; CODE_BACKUP_FEHLER=1; }
 fi
@@ -476,9 +519,10 @@ ghc_preflight() {
     [ "${FRONT:-nginx}" = nginx ] || die "GhostCode braucht nginx vorne."
     [ "$HAS_SYSTEMD" = 1 ] || die "GhostCode braucht systemd."
     ghc_arch >/dev/null || die "GhostCode gibt es nur für amd64/arm64."
-    local free; free=$(df -Pk "${GHC_FREE_DIR:-/var/lib}" 2>/dev/null | awk 'NR==2 {print $4}')
-    [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -ge "$GHC_MIN_FREE_KB" ] \
-        || die "Zu wenig freier Platz für GhostCode: mindestens 15 GB nötig, frei sind $(( ${free:-0} / 1048576 )) GB – nichts geändert."
+    local free min=$GHC_MIN_FREE_KB; ghc_installed && min=$GHC_MIN_FREE_UPD_KB
+    free=$(df -Pk "${GHC_FREE_DIR:-/var/lib}" 2>/dev/null | awk 'NR==2 {print $4}')
+    [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -ge "$min" ] \
+        || die "Zu wenig freier Platz für GhostCode: mindestens $((min / 1048576)) GB nötig, frei sind $(( ${free:-0} / 1048576 )) GB – nichts geändert."
 }
 ghc_install() {   # „install“ und „update“ (auch aus „ghostnode update“, nur wenn eingerichtet) – wiederholbar
     local host cur target switch='' db
@@ -488,6 +532,7 @@ ghc_install() {   # „install“ und „update“ (auch aus „ghostnode update
     if ! ghc_installed; then need_port "$GHC_PORT" forgejo; fi
     command -v git >/dev/null || install_quiet git || die "git fehlt – nichts geändert."
     svc_user "$GHC_USER"
+    ghc_recover   # vor allem anderen: ein offener Versionswechsel wird erst abgeschlossen oder zurückgenommen
     cur=$(ghc_current); target=$GHC_VERSION
     if [ -n "$cur" ] && [ "$cur" != "$target" ] && dpkg --compare-versions "$cur" gt "$target"; then
         warn "GhostCode: installiert ist $cur, festgelegt $target – keine Rückstufung (Forgejo kann seine Datenbank nicht zurückstufen)."; target=$cur
@@ -513,14 +558,16 @@ ghc_install() {   # „install“ und „update“ (auch aus „ghostnode update
         mv -f "$GHC_CONF_DIR/app.ini.vorher" "$GHC_CONF_DIR/app.ini"; svc restart "$GHC_UNIT" || true
         die "GhostCode: Sicherung vor dem Versionswechsel nicht möglich – alte Version $switch läuft weiter."
     fi
-    ln -sfn "forgejo-$target/forgejo" "$GHC_DIR/forgejo"
-    svc enable "$GHC_UNIT"
+    [ -z "$switch" ] || printf '%s\n' "$switch" > "$GHC_CONF_DIR/wechsel" || die "GhostCode: Vermerk zum Versionswechsel nicht schreibbar."
+    ghc_link "$target" || die "GhostCode: Verweis auf $target ließ sich nicht setzen."
+    systemctl enable "$GHC_UNIT" >/dev/null 2>&1 || warn "GhostCode: Autostart nicht eingeschaltet – systemctl enable $GHC_UNIT"   # ohne --now: genau ein Start
     svc restart "$GHC_UNIT" || true
     if ! ghc_wait; then
         [ -n "$switch" ] && ghc_back "$switch" && die "GhostCode: Forgejo $target startet nicht – Programm und Datenstand zurück auf $switch (journalctl -u $GHC_UNIT)."
         die "GhostCode antwortet nicht auf 127.0.0.1:$GHC_PORT – journalctl -u $GHC_UNIT$([ -n "$switch" ] && echo " (Sicherung: $GHC_DATA/vorher)")"
     fi
     if [ -n "$switch" ]; then
+        rm -f "$GHC_CONF_DIR/wechsel"   # zuerst: ab hier läuft die neue Version, nie mehr zurück
         ghc_cli doctor check >/dev/null 2>&1 || warn "GhostCode: „forgejo doctor check“ meldet Probleme – journalctl -u $GHC_UNIT"
         ghc_as rm -rf "$GHC_DATA/vorher"; rm -f "$GHC_CONF_DIR/app.ini.vorher"; ghc_prune "$switch"
     fi
@@ -614,6 +661,20 @@ ghc_mirror_status() {   # liest nur die öffentliche Ansicht OHNE Token (solange
         if [ $(( $(date +%s) - age )) -gt 93600 ]; then warn "$r: letzter Abgleich $when – älter als ein Tag (journalctl -u $GHC_UNIT)"
         else ok "$r: letzter Abgleich $when"; fi
     done
+    ghc_mirror_due "$list"
+}
+ghc_mirror_due() {   # ghc_mirror_due "NAME…" – überfällige Abgleiche: Forgejo setzt „mirror_updated“ auch nach einem Fehlschlag, den Termin nicht
+    local rows r now
+    ghc_as test -f "$GHC_DATA/work/data/forgejo.db" || return 0
+    rows=$(ghc_as python3 -I -c 'import sqlite3, sys
+c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+for n, t in c.execute("SELECT r.lower_name, m.next_update_unix FROM mirror m JOIN repository r ON r.id = m.repo_id WHERE lower(r.owner_name) = ?", (sys.argv[2],)):
+    print(n, int(t or 0))' "$GHC_DATA/work/data/forgejo.db" "${GHC_ORG,,}" 2>/dev/null) || { warn "GhostCode: Spiegel-Termine nicht lesbar"; return 0; }
+    now=$(date +%s)
+    for r in $1; do
+        awk -v n="${r,,}" -v limit=$((now - 3600)) '$1 == n && $2 > 0 && $2 < limit {f=1} END {exit !f}' <<<"$rows" && warn "$r: Abgleich überfällig (seit über 1 Stunde) – journalctl -u $GHC_UNIT"
+    done
+    return 0
 }
 ghc_mirror_remove() {
     local r a ja=0 ans='' code names=()
@@ -670,6 +731,12 @@ ghc_check() {   # Sicherheits-Selbsttest (nur lesen)
     if [ -s "$GHC_LE_LIVE/$host/fullchain.pem" ]; then
         [ "$(ghc_http --resolve "$host:443:127.0.0.1" "https://$host/$GHC_ORG/x/archive/main.zip")" = 403 ] && ok "GhostCode: teure Seiten für Gäste gesperrt" || fail "GhostCode: Lastschutz greift nicht – ghostnode code update"
     fi
+    local dns; dns=$(ghc_resolvers); dns=${dns% }
+    if [ -f "$GHC_UNIT_DIR/$GHC_UNIT.service" ] && ! grep -qxF "IPAddressAllow=localhost${dns:+ $dns}" "$GHC_UNIT_DIR/$GHC_UNIT.service"; then
+        warn "GhostCode: die Namensserver haben sich geändert (Spiegel könnten scheitern) – ghostnode code update"
+    fi
+    [ -z "$(ghc_offen)" ] || warn "GhostCode: ein Versionswechsel ist nicht abgeschlossen – ghostnode code update"
+    ghc_mirror_due "$GHC_REPOS"
 }
 ghc_admin_cmd() {   # ghostnode code admin [neu] – nur im Terminal
     local host n name

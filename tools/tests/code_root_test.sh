@@ -146,21 +146,40 @@ done
 E=$CONF_DIR/code.env
 [ "$(stat -c %a "$E")" = 600 ] && has "$E" "^CODE_URL='https://code.example.org'$" && has "$E" "^CODE_TOKEN='$TOK'$"; t $(( $? == 0 )) "code.env 0600: Adresse und Token"
 has "$LOG" 'generate-access-token --username gn-notfall --token-name gn-root-[0-9]+ --scopes write:organization,write:repository,read:user --raw'; t $(( $? == 0 )) "Token mit engen Rechten (keine Verwaltungsrechte)"
-has "$LOG" 'admin user create --username gn-notfall --email gn-notfall@localhost.invalid --admin --random-password'; t $(( $? == 0 )) "Notfall-Admin mit Zufalls-Passwort (nie --password)"
+has "$LOG" 'admin user create --username gn-notfall --email gn-notfall@localhost.invalid --admin --must-change-password --random-password'; t $(( $? == 0 )) "Notfall-Admin mit Zufalls-Passwort (nie --password)"
 ! has "$LOG" ' --password'; t $(( $? == 0 )) "kein Passwort als Argument"
 hasf "$T/tty" "$PW" && ! grep -qF "$PW" "$LOG" "$OUT" "$T/stdout" "$E" "$I"; t $(( $? == 0 )) "Einmal-Passwort nur auf dem Terminal"
 ! grep -qF "$TOK" "$OUT" "$T/stdout" && ! grep -F "$TOK" "$LOG" | grep -q .; t $(( $? == 0 )) "Token nie auf dem Bildschirm, in Argumenten oder Protokollen"
 ! grep -qF "$SK1" "$OUT" "$T/stdout" "$LOG"; t $(( $? == 0 )) "Schlüssel nie im Protokoll"
 grep -E '^cfg-token' "$LOG" | grep -vq ' 600$'; t $(( $? != 0 )) "Token nur über 0600-Datei"
-has "$LOG" 'certbot certonly .*-d code.example.org' && has "$LOG" 'svc enable ghostnode-code'; t $(( $? == 0 )) "Zertifikat und Dienst"
+has "$LOG" 'certbot certonly .*-d code.example.org' && has "$LOG" '^systemctl enable ghostnode-code$'; t $(( $? == 0 )) "Zertifikat und Dienst"
+! has "$LOG" 'enable --now|^svc enable' && [ "$(grep -c '^svc restart ghostnode-code' "$LOG")" = 1 ]; t $(( $? == 0 )) "genau ein Start"
+grep -qxF 'OOMPolicy=continue' "$U"; t $(( $? == 0 )) "Unit: OOMPolicy=continue"
+awk '$0=="[oauth2]" {f=1; next} /^\[/ {f=0} f && $0=="ENABLED = false" {ok=1} END {exit !ok}' "$I"; t $(( $? == 0 )) "app.ini: [oauth2] aus"
 ! grep -qE 'ufw|firewall' "$LOG" && ! grep -qE 'ufw|ssh-keygen' "$M"; t $(( $? == 0 )) "keine Firewall-Änderung in E1"
 
 # ---- Backup-Haken
 H=$GHC_HOOK; bash -n "$H" && [ "$(stat -c %a "$H")" = 640 ] && hasf "$H" 'code.db' && hasf "$H" 'CODE_BACKUP_FEHLER=1'; t $(( $? == 0 )) "Backup-Haken"
-mkdir -p "$GHC_DATA/work/data/forgejo-repositories/o/r.git" "$GHC_DATA/work/log"; echo ref > "$GHC_DATA/work/data/forgejo-repositories/o/r.git/HEAD"; echo l > "$GHC_DATA/work/log/x.log"
-python3 -I -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("create table u(n)"); c.execute("insert into u values (1)"); c.commit()' "$GHC_DATA/work/data/forgejo.db"
+R=$GHC_DATA/work/data/forgejo-repositories
+for r in ghostnode-labs/mastodon ghostnode-labs/eigen; do
+    mkdir -p "$R/$r.git/objects/ab" "$R/$r.git/objects/pack" "$R/$r.git/refs/heads"; echo ref > "$R/$r.git/HEAD"; echo c > "$R/$r.git/config"
+    echo o > "$R/$r.git/objects/ab/cd"; echo p > "$R/$r.git/objects/pack/x.pack"; echo h > "$R/$r.git/refs/heads/main"; echo pr > "$R/$r.git/packed-refs"
+done
+mkdir -p "$GHC_DATA/work/data/repo-archive" "$GHC_DATA/work/log"; echo a > "$GHC_DATA/work/data/repo-archive/x.zip"; echo l > "$GHC_DATA/work/log/x.log"
+python3 -I -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("pragma journal_mode=wal"); c.execute("create table u(n)"); c.execute("insert into u values (1)")
+c.execute("create table repository(id integer primary key, owner_name text, lower_name text, original_url text, is_mirror int)")
+c.execute("create table mirror(repo_id int, next_update_unix int)")
+c.executemany("insert into repository values (?,?,?,?,?)", [(1, "GhostNode-Labs", "mastodon", "https://github.com/ghostnode-labs/mastodon.git", 1), (2, "ghostnode-labs", "eigen", "", 0), (3, "../x", "y", "", 1)]); c.commit()' "$GHC_DATA/work/data/forgejo.db"
 ( W=$T/bk; mkdir -p "$W"; CODE_BACKUP_FEHLER=0; . "$H"; [ "$CODE_BACKUP_FEHLER" = 0 ] && [ -s "$W/code.db" ] && [ -s "$W/code-app.ini" ] && tar -tzf "$W/code-daten.tar.gz" > "$T/liste" ); t $(( $? == 0 )) "Backup-Haken läuft"
-has "$T/liste" 'forgejo-repositories/o/r.git/HEAD' && ! has "$T/liste" 'forgejo\.db|log/x\.log'; t $(( $? == 0 )) "Backup: Repos dabei, Protokolle und Rohdatenbank nicht"
+has "$T/liste" 'mastodon.git/HEAD' && has "$T/liste" 'mastodon.git/config' && has "$T/liste" 'mastodon.git/objects/$' && has "$T/liste" 'mastodon.git/refs/$'; t $(( $? == 0 )) "Backup: Spiegel als Gerüst (HEAD, config, leere Ordner)"
+! has "$T/liste" 'mastodon.git/(objects/.|refs/.|packed-refs)'; t $(( $? == 0 )) "Backup: keine Git-Inhalte der Spiegel"
+for p in objects/ab/cd objects/pack/x.pack refs/heads/main packed-refs; do grep -q "eigen.git/$p\$" "$T/liste"; t $(( $? == 0 )) "Backup: eigenes Repo vollständig ($p)"; done
+! has "$T/liste" 'forgejo\.db|log/x\.log|repo-archive'; t $(( $? == 0 )) "Backup: Protokolle, Rohdatenbank, Quellarchive nicht"
+[ "$(cat "$T/bk/code-spiegel.txt")" = "ghostnode-labs/mastodon https://github.com/ghostnode-labs/mastodon.git" ]; t $(( $? == 0 )) "Backup: Spiegel-Liste, unsaubere Namen ausgelassen"
+: > "$LOG"; ( W=$T/bk3; mkdir -p "$W"; CODE_BACKUP_FEHLER=0; . "$H" ); has "$LOG" '^runuser gn-code python3' && has "$LOG" '^runuser gn-code tar'; t $(( $? == 0 )) "Backup liest als Dienst-Benutzer"
+cp "$GHC_DATA/work/data/forgejo.db" "$T/db.voll"; python3 -I -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("drop table repository"); c.commit()' "$GHC_DATA/work/data/forgejo.db"
+( W=$T/bk4; mkdir -p "$W"; CODE_BACKUP_FEHLER=0; . "$H" >/dev/null 2>&1; [ "$CODE_BACKUP_FEHLER" = 1 ] && tar -tzf "$W/code-daten.tar.gz" | grep -q 'mastodon.git/objects/ab/cd' ); t $(( $? == 0 )) "Spiegel-Liste nicht lesbar: Fehler gemeldet und alles gesichert"
+cp "$T/db.voll" "$GHC_DATA/work/data/forgejo.db"
 ( W=$T/bk2; mkdir -p "$W"; CODE_BACKUP_FEHLER=0; echo kaputt > "$T/kaputt.db"; cp "$GHC_DATA/work/data/forgejo.db" "$T/db.ok"; cp "$T/kaputt.db" "$GHC_DATA/work/data/forgejo.db"; . "$H" 2>/dev/null; cp "$T/db.ok" "$GHC_DATA/work/data/forgejo.db"; [ "$CODE_BACKUP_FEHLER" = 1 ] ); t $(( $? == 0 )) "Backup-Fehler wird gemeldet"
 
 # ---- nginx
@@ -169,6 +188,8 @@ has "$N" 'server_name code.example.org;' && has "$N" 'limit_req_zone' && has "$N
 has "$N" 'info/refs\|git-upload-pack\|git-receive-pack' && ! awk '/info\/refs/ {f=1} f && /return 403/ {bad=1} f && /^    }/ {f=0} END {exit !bad}' "$N"; t $(( $? == 0 )) "nginx: git über HTTPS ohne Cookie"
 for p in archive blame compare commits src/commit graph search; do grep -E 'location ~\*' "$N" | grep -qF "|$p"; [ $? = 0 ] || grep -E 'location ~\*' "$N" | grep -qF "($p"; t $(( $? == 0 )) "nginx: $p nur angemeldet"; done
 [ "$(grep -c 'if (\$gncode_gast' "$N")" = 3 ] && has "$N" 'explore/\(users\|code\)\|repo/search\|user/search\|api/'; t $(( $? == 0 )) "nginx: Suche/Explore/API für Gäste gesperrt"
+[ "$(grep -c 'client_max_body_size 10m;' "$N")" = 1 ] && [ "$(grep -c 'client_max_body_size 200m;' "$N")" = 1 ] && awk '/info\/refs/ {f=1} f && /client_max_body_size 200m/ {ok=1} f && /^    }/ {f=0} END {exit !ok}' "$N"; t $(( $? == 0 )) "nginx: 10m allgemein, 200m nur für git"
+hasf "$N" 'location ~* "^/user/(login/?$|two_factor|' ; t $(( $? == 0 )) "nginx: Anmelde-Grenze auch für /user/login/"
 has "$N" 'location = /api/healthz' && has "$N" 'Disallow: /\*/\*/archive/' && has "$N" 'return 301 https://code.example.org'; t $(( $? == 0 )) "nginx: healthz, robots.txt, Umleitung"
 has "$N" 'proxy_set_header X-Forwarded-For \$remote_addr;' && ! hasf "$N" 'proxy_add_x_forwarded_for'; t $(( $? == 0 )) "nginx: Absender-IP nur aus der Verbindung"
 ghc_nginx_conf code.example.org 0 > "$T/notls.conf"; ! hasf "$T/notls.conf" 'proxy_pass' && hasf "$T/notls.conf" 'return 503;' && ! hasf "$T/notls.conf" 'limit_req_zone'; t $(( $? == 0 )) "ohne Zertifikat nur 503"
@@ -232,6 +253,51 @@ ln -sfn forgejo-15.0.14/forgejo "$GHC_DIR/forgejo"; rm -rf "$GHC_DIR/forgejo-15.
 ( ARGS=('--domain=x y;rm'); ghc_host ) >/dev/null 2>&1; t $(( $? != 0 )) "ungültige Adresse abgelehnt"
 [ "$(ARGS=(); ghc_host)" = code.example.org ] && [ "$(ARGS=(--domain=git.example.net); ghc_host)" = git.example.net ]; t $(( $? == 0 )) "Standard code.<domain>, --domain= geht vor"
 
+# ---- unterbrochener Versionswechsel (Stromausfall): der nächste Lauf stellt einen guten Stand her
+setn() { python3 -I -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("update u set n=?", (int(sys.argv[2]),)); c.commit()' "$GHC_DATA/work/data/forgejo.db" "$1"; }
+W_=$GHC_CONF_DIR/wechsel
+mkdir -p "$GHC_DIR/forgejo-15.0.13"; cp "$GHC_DIR/forgejo-15.0.14/forgejo" "$GHC_DIR/forgejo-15.0.13/forgejo"
+abbruch() {   # Ausgangslage: alt = 15.0.13 (Daten 7), neu = 15.0.14 (Daten halb umgebaut, 99)
+    rm -rf "$GHC_DATA/vorher" "$GHC_DATA/kaputt"; setn 7; cp -a "$GHC_DATA/work" "$GHC_DATA/vorher"; setn 99
+    cp "$I" "$GHC_CONF_DIR/app.ini.vorher"; echo 15.0.13 > "$W_"; ln -sfn forgejo-15.0.14/forgejo "$GHC_DIR/forgejo"; : > "$OUT"; : > "$LOG"
+}
+sauber() { [ ! -e "$W_" ] && [ ! -e "$GHC_DATA/vorher" ] && [ ! -e "$GHC_DATA/kaputt" ]; }
+alt_gesund() { [ "$(ghc_current)" = 15.0.13 ] && [ "$(dbwert)" = 7 ]; }   # nur der alte Stand mit dem alten Programm ist „gesund“
+# Fall A: Abbruch nach dem Umschalten – neue Version läuft nicht
+abbruch; ( ghc_health() { alt_gesund; }; GHC_VERSION=15.0.13; ghc_install ) >/dev/null 2>&1; t $(( $? == 0 )) "Fall A: nächster Lauf gelingt"
+alt_gesund && sauber && has "$OUT" 'zurück auf 15.0.13'; t $(( $? == 0 )) "Fall A: Programm und Datenstand von vorher, keine Reste"
+# Fall A, neue Version läuft doch: Wechsel ist fertig, Daten bleiben
+abbruch; ( ghc_health() { true; }; ghc_install ) >/dev/null 2>&1; [ "$(ghc_current)" = 15.0.14 ] && [ "$(dbwert)" = 99 ] && sauber; t $(( $? == 0 )) "Fall A, neue Version läuft: abgeschlossen, nichts zurückgespielt"
+# Fall B: Abbruch in ghc_back – Verweis schon alt, Daten beiseite, „vorher“ noch nicht zurück
+abbruch; ln -sfn forgejo-15.0.13/forgejo "$GHC_DIR/forgejo"; mv "$GHC_DATA/work" "$GHC_DATA/kaputt"
+( ghc_health() { alt_gesund; }; GHC_VERSION=15.0.13; ghc_install ) >/dev/null 2>&1; t $(( $? == 0 )) "Fall B: nächster Lauf gelingt"
+alt_gesund && sauber; t $(( $? == 0 )) "Fall B: alter Stand zurück"
+# Restlücke: „vorher“ ist schon zurück, Verweis noch neu, Dienst läuft nicht
+abbruch; rm -rf "$GHC_DATA/work"; mv "$GHC_DATA/vorher" "$GHC_DATA/work"
+( ghc_health() { alt_gesund; }; GHC_VERSION=15.0.13; ghc_install ) >/dev/null 2>&1; t $(( $? == 0 )) "Restlücke: nächster Lauf gelingt"
+alt_gesund && sauber && [ ! -e "$GHC_CONF_DIR/app.ini.vorher" ]; t $(( $? == 0 )) "Restlücke: Verweis auf die alte Version"
+# echter Abbruch an jeder Stelle von ghc_back, danach erneut
+for stelle in 1 2 3 4; do
+    abbruch
+    ( ghc_health() { false; }; n=0; ghc_as() { if [ "$1" = rm ] || [ "$1" = mv ]; then n=$((n + 1)); [ "$n" -lt "$stelle" ] || exit 9; fi; "$@"; }; ghc_back 15.0.13 ) >/dev/null 2>&1
+    ( ghc_health() { alt_gesund; }; GHC_VERSION=15.0.13; ghc_install ) >/dev/null 2>&1; alt_gesund && sauber; t $(( $? == 0 )) "Abbruch in ghc_back an Stelle $stelle: nächster Lauf heilt"
+done
+# „vorher“ wird bei offenem Wechsel nie überschrieben
+abbruch; ( ghc_snapshot ) >/dev/null 2>&1; t $(( $? != 0 )) "offener Wechsel: keine neue Sicherung"
+[ "$(python3 -I -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("select n from u").fetchone()[0])' "$GHC_DATA/vorher/data/forgejo.db")" = 7 ]; t $(( $? == 0 )) "… guter Stand bleibt"
+echo 'x;rm' > "$W_"; ( ghc_install ) >/dev/null 2>&1; t $(( $? != 0 )) "beschädigter Vermerk: Abbruch"; [ -d "$GHC_DATA/vorher" ]; t $(( $? == 0 )) "… ohne Änderung"
+# nach dem Rückweg die nächste Version: normaler Wechsel mit neuer Sicherung
+abbruch; ( ghc_health() { alt_gesund; }; GHC_VERSION=15.0.13; ghc_install ) >/dev/null 2>&1
+mkdir -p "$GHC_DIR/forgejo-15.0.15"; cp "$GHC_DIR/forgejo-15.0.14/forgejo" "$GHC_DIR/forgejo-15.0.15/forgejo"; : > "$LOG"
+( GHC_VERSION=15.0.15; ghc_install ) >/dev/null 2>&1; t $(( $? == 0 )) "danach nächste Version"
+[ "$(ghc_current)" = 15.0.15 ] && sauber && has "$LOG" "cp -a $GHC_DATA/work "; t $(( $? == 0 )) "… mit neuer Sicherung, keine Reste"
+mkdir -p "$GHC_DIR/forgejo-15.0.14"; cp "$GHC_DIR/forgejo-15.0.15/forgejo" "$GHC_DIR/forgejo-15.0.14/forgejo"; ln -sfn forgejo-15.0.14/forgejo "$GHC_DIR/forgejo"; rm -rf "$GHC_DIR/forgejo-15.0.15"
+
+# ---- Platz: 15 GB nur bei der Ersteinrichtung
+( FREE_KB=3000000; ghc_install ) >/dev/null 2>&1; t $(( $? == 0 )) "Update braucht nur 2 GB"
+: > "$OUT"; ( FREE_KB=2000000; ghc_install ) >/dev/null 2>&1; t $(( $? != 0 )) "unter 2 GB: auch das Update bricht ab"
+has "$OUT" 'mindestens 2 GB'; t $(( $? == 0 )) "… mit passender Zahl"
+
 # ---- Spiegel
 rm -f "$T/org" "$T"/repo-*
 mir() { ( ARGS=(mirror "$@"); cmd_code ) >/dev/null 2>&1; }
@@ -260,11 +326,22 @@ printf '{"mirror":true,"empty":false,"mirror_updated":"2020-01-01T00:00:00Z"}' >
 mir remove node_discord --ja; t $(( $? == 0 )) "mirror remove --ja"; [ ! -e "$T/repo-node_discord" ]; t $(( $? == 0 )) "… gelöscht"
 mir remove admin-geheim --ja; t $(( $? != 0 )) "remove: nur Namen aus der Liste"
 
+# ---- überfällige Abgleiche (Forgejo setzt mirror_updated auch nach Fehlschlag)
+due() { python3 -I -c 'import sqlite3, sys, time; c = sqlite3.connect(sys.argv[1]); c.execute("delete from mirror"); c.execute("insert into mirror values (1, ?)", (int(time.time()) + int(sys.argv[2]),)); c.commit()' "$GHC_DATA/work/data/forgejo.db" "$1"; }
+printf '{"mirror":true,"empty":false,"mirror_updated":"%s"}' "$(date -u +%FT%TZ)" > "$T/repo-mastodon"
+due -7200; : > "$OUT"; : > "$LOG"; mir status mastodon; has "$OUT" 'WARN mastodon: Abgleich überfällig'; t $(( $? == 0 )) "mirror status: überfälliger Termin wird gemeldet"
+has "$LOG" '^runuser gn-code python3' && has "$M" 'mode=ro'; t $(( $? == 0 )) "… nur lesend als Dienst-Benutzer"
+due -600; : > "$OUT"; mir status mastodon; ! has "$OUT" 'überfällig'; t $(( $? == 0 )) "unter 1 Stunde: keine Warnung"
+due 3600; : > "$OUT"; mir status mastodon; ! has "$OUT" 'überfällig'; t $(( $? == 0 )) "Termin in der Zukunft: keine Warnung"
+due -7200
+
 # ---- check
 : > "$OUT"; FAILS=0
 ghc_http() { case "$*" in *admin/users*) echo 401 ;; *sign_up*) echo 403 ;; *archive*) echo 403 ;; *) echo 000 ;; esac; }
 mkdir -p "$GHC_LE_LIVE/code.example.org"; echo c > "$GHC_LE_LIVE/code.example.org/fullchain.pem"
 ghc_check; [ "$FAILS" = 0 ] && [ "$(grep -c '^OK' "$OUT")" = 5 ]; t $(( $? == 0 )) "check: alles gut ($(cat "$OUT"))"
+has "$OUT" 'WARN mastodon: Abgleich überfällig' && ! has "$OUT" 'Namensserver'; t $(( $? == 0 )) "check: überfälliger Spiegel, Namensserver passen"
+printf 'nameserver 203.0.113.9\n' > "$T/resolv.neu"; : > "$OUT"; ( GHC_RESOLV=$T/resolv.neu; ghc_check ); has "$OUT" 'Namensserver haben sich geändert'; t $(( $? == 0 )) "check: geänderte Namensserver"
 : > "$OUT"; FAILS=0; ghc_http() { echo 200; }; ghc_check; [ "$FAILS" = 3 ]; t $(( $? == 0 )) "check: offene Registrierung/Verwaltung/Lastschutz fallen auf"
 FAILS=0
 
