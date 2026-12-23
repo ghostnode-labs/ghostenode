@@ -274,7 +274,7 @@ Einstellungen
   ui-status | ui-katalog   🪟 für die Windows-App „GhostNode Admin“: Zustand bzw. Befehlskatalog als JSON (nur lesen)
 
 Notfall & Umzug
-  login liste | entsperren | passwort BENUTZER | 2fa-aus BENUTZER | aktivieren BENUTZER
+  login liste | entsperren | passwort BENUTZER | 2fa-aus BENUTZER | wiederherstellen BENUTZER | aktivieren BENUTZER
   usedb             Webseite auf die MariaDB umschalten
   olddb [--force|--neu]   alte MySQL (z. B. Plesk) übernehmen
   migrate --db=… --files=… | --from=HOST --src-db=NAME --src-user=BENUTZER

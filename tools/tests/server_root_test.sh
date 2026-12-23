@@ -627,6 +627,8 @@ teil desktop_root_test bash "$HERE/desktop_root_test.sh"
 echo; echo "--- 🎙 Sprachraum im Browser (GhostVoice Web: Brücke, nginx, Unit, Schlüssel, Apache-Mikrofon, Node-Tests mit Schein-mumble-server)"
 teil voiceweb_root_test bash "$HERE/voiceweb_root_test.sh"
 
+# Konto-Schutz: Server-Rettung „ghostnode login wiederherstellen“ (Hilfe, Vervollständigung, Befehl im Werkzeug; Ablauf: tools/tests/kontoschutz_test.php)
+grep -qF 'wiederherstellen BENUTZER' "$RSRC" && grep -qF "case 'wiederherstellen'" "$HERE/../login.php"; t $(( $? == 0 )) "ghostnode login wiederherstellen fehlt in Hilfe oder tools/login.php"
 # ---- Gesamtergebnis: EINE Bedingung. Jeder Teiltest läuft über „teil“ (sammelt Fehlschläge); eine neue Datei *_root_test.sh, die niemand aufruft, ist selbst ein Fehler.
 for f in "$HERE"/*_root_test.sh; do
     f=${f##*/}; [ "$f" = server_root_test.sh ] && continue
