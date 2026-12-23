@@ -68,7 +68,7 @@ t(nl_token_migrate() && nl_row('alt000000001')['token'] === '', 'Übergang: erne
 // ---------- Nexus-Konten + GhostIDs mit VRChat-ID ----------
 $mkacc = function (string $vid) use ($db) { nx_account_ensure($vid, 'T', 'test'); $tok = bin2hex(random_bytes(32)); nx_db()->prepare('INSERT INTO nexus_devices (token_hash, vrc_id, name, created, last_seen) VALUES (?, ?, ?, ?, ?)')->execute([hash('sha256', $tok), $vid, 'Test', time(), time()]); return $tok; };
 $sdb = site_db();
-$mkuser = function (string $name, string $vid = '') { $id = auth_create($name . bin2hex(random_bytes(2)), 'Test-Passwort-123!', 2, $name); if ($vid !== '') vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, avatar, cookies, me_json, connected_at) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$id, $vid, $name, '', '', '{}', time()]); return $id; };
+$mkuser = function (string $name, string $vid = '') { $id = auth_create($name . bin2hex(random_bytes(2)), 'Test-Passwort-123!', 2, $name); if ($vid !== '') vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, avatar, cookies, me_json, connected_at) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$id, $vid, $name, '', vrc_encrypt(['auth' => 'test']), '{}', time()]); return $id; };
 $UA = ['alice' => $mkuser('alice', $U('a')), 'bob' => $mkuser('bob', $U('b')), 'carl' => $mkuser('carl', $U('c')), 'novrc' => $mkuser('novrc')];
 $uname = fn(string $k) => (string)user_load($UA[$k])['username'];
 t(nl_user_vid($UA['alice']) === $U('a') && nl_user_vid($UA['novrc']) === '', 'Konto → VRChat-ID nur bei eindeutiger Verbindung');
@@ -141,6 +141,15 @@ t($tr['to'] === $uname('bob') && $notes && $notes[0][0] === $UA['bob'] && !str_c
 t(throws(fn() => nl_transfer_start($UA['alice'], $k1['id'], $uname('carl'), 'web:alice'), '/wartet schon/'), 'Übertragung: nur eine offene je Schlüssel');
 t(nl_status(nl_row($k1['id'])) !== 'revoked' && count(nl_transfers_in($UA['bob'])) === 1 && !nl_transfers_in($UA['carl']), 'bis zur Bestätigung bleibt alles beim Alten');
 t(throws(fn() => nl_transfer_answer($UA['carl'], $tr['id'], 'accept', 'web:carl'), '/nicht gefunden/'), 'fremdes Konto kann nicht annehmen');
+$sess = fn(int $u, string $c) => vrc_db()->prepare('UPDATE accounts SET cookies = ? WHERE user_id = ?')->execute([$c, $u]);
+$kfrei = nl_issue($U('a'), ['vip'], 30, '', '', 'web:test');   // ohne wartende Übertragung
+foreach (['alice' => 'Absender', 'bob' => 'Empfänger'] as $who => $label) {
+    $keep = vrc_account($UA[$who])['cookies']; $sess($UA[$who], '');
+    t(throws(fn() => nl_transfer_answer($UA['bob'], $tr['id'], 'accept', 'web:bob'), '/VRChat neu anmelden|neu bei VRChat/') && nl_transfer_row($tr['id'])['status'] === 'pending', 'abgelaufene Sitzung (' . $label . '): nicht annehmbar, Anfrage bleibt offen');
+    t(throws(fn() => nl_transfer_start($UA['alice'], $kfrei['id'], $uname('bob'), 'web:alice'), '/VRChat neu anmelden|neu bei VRChat/'), 'abgelaufene Sitzung (' . $label . '): keine neue Anfrage');
+    $sess($UA[$who], $keep);
+}
+foreach (glob(DATA_DIR . '/nexuswarn/rate_*') ?: [] as $f) @unlink($f);   // die Versuche oben zählen nicht gegen die folgenden
 t(throws(fn() => nl_transfer_answer($UA['alice'], $tr['id'], 'accept', 'web:alice'), '/nicht gefunden/'), 'Absender kann nicht selbst annehmen');
 t(throws(fn() => nl_transfer_answer($UA['bob'], $tr['id'], 'cancel', 'web:bob'), '/nicht gefunden/'), 'Empfänger kann nicht „zurückziehen“');
 $res = nl_transfer_answer($UA['bob'], $tr['id'], 'accept', 'web:bob');
