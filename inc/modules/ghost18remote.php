@@ -410,16 +410,16 @@ function g18r_app_state(?array $me): array {
     try { return nxp_toy_status($who); } catch (NcError $e) { throw new G18Error($e->getMessage()); }
 }
 /**
- * Aktion auf einem App-Link: accept | pause | resume | end | stop | create. Stopp und Beenden gehen auch ohne Einwilligung/Tor (nur Konto + NSFW
- * der App). „Ansicht als Rolle“: nur stop, pause, end (nie Weiter, Annehmen, Anlegen oder Stärke) – die Antwort enthält dort nur die Meldung.
+ * Aktion auf einem App-Link: accept | pause | resume | end | stop | create. Stopp, Pause und Beenden gehen immer (auch ohne Einwilligung/Tor/18+-Freigabe,
+ * nur am eigenen Link); ohne offenes Tor enthält die Antwort nur die Meldung. „Ansicht als Rolle“: nur stop, pause, end (nie Weiter, Annehmen, Anlegen oder Stärke) – die Antwort enthält dort nur die Meldung.
  */
 function g18r_app_do(?array $me, string $do, array $in): array {
-    $safe = in_array($do, ['stop', 'end'], true);
+    $safe = in_array($do, ['stop', 'pause', 'end'], true);
     if (!$me || empty($me['id'])) throw new G18Error(g18_reason_text('login'));
     $pv = !empty($me['preview']);
     if ($pv && !in_array($do, ['stop', 'pause', 'end'], true)) throw new G18Error(g18_reason_text('vorschau'));
-    $safe = $safe || $pv;
-    if (!$safe && ($r = g18_feature_reason($me, 'remote')) !== '') throw new G18Error(g18_reason_text($r));
+    $r = $pv ? 'vorschau' : g18_feature_reason($me, 'remote');
+    if (!$safe && $r !== '') throw new G18Error(g18_reason_text($r));
     $who = g18r_app_who($me);
     if (!$who) throw new G18Error('Kein Nexus-Konto mit VRChat verbunden.');
     try {
@@ -427,7 +427,7 @@ function g18r_app_do(?array $me, string $do, array $in): array {
         if ($do === 'create') return nxp_link_create($who, $in);
         if (!in_array($do, ['accept', 'pause', 'resume', 'end'], true)) throw new G18Error('Unbekannte Aktion.');
         $res = nxp_link_do($who, (string)($in['id'] ?? ''), $do);
-        return $pv ? ['msg' => (string)($res['msg'] ?? '')] : $res;
+        return $r !== '' ? ['msg' => (string)($res['msg'] ?? '')] : $res;
     } catch (NcError $e) { throw new G18Error($e->getMessage()); }
 }
 

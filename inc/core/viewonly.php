@@ -176,7 +176,7 @@ function vo_bar_html(): string {
         . '<style>.vo-bar{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:2147483000;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;'
         . 'box-sizing:border-box;width:max-content;max-width:calc(100vw - 16px);padding:6px 14px;background:#2a2140;color:#e9dcff;border:1px solid #bd93f9;border-radius:10px;font:500 .8rem/1.4 system-ui,sans-serif}'
         . '.vo-bar form{margin:0}.vo-bar button{min-height:28px;padding:2px 12px;background:transparent;color:inherit;border:1px solid currentColor;border-radius:6px;font:inherit;cursor:pointer}'
-        . '.vo-bar button:focus-visible{outline:2px solid #38d5e6;outline-offset:2px}body{padding-bottom:64px}</style>';
+        . '.vo-bar button:focus-visible{outline:2px solid #38d5e6;outline-offset:2px}@media (pointer:coarse){.vo-bar button{min-height:44px;padding:2px 16px}}body{padding-bottom:64px}</style>';
 }
 
 /** Die Leiste in eine fertige HTML-Seite setzen (hinter <body>), außer die Seite hat schon das Vorschau-Banner (site_banners) */

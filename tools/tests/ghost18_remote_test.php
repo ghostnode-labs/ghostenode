@@ -272,8 +272,35 @@ t(isset($ap['mine'], $ap['shared']) && $ap['me'] === $vaA, 'Partner-Links der Ap
 t(g18r_app_state($as($C)) !== [] , 'App-Liste für weitere Konten mit Nexus');
 t(throws(fn() => g18r_app_do($as($A), 'stop', ['target' => 'self']), '/nicht erreichbar|Fernsteuerung empfangen/'), 'Stopp an die eigene App: ehrliche Meldung, wenn sie nicht empfängt');
 g18_consent_set($uA, 'remote', false);
-t(throws(fn() => g18r_app_state($as($A)), '/Einwilligung/') && throws(fn() => g18r_app_do($as($A), 'pause', ['id' => str_repeat('a', 20)]), '/Einwilligung/'), 'App-Weg: ohne Einwilligung keine Liste, keine Änderung');
+t(throws(fn() => g18r_app_state($as($A)), '/Einwilligung/') && throws(fn() => g18r_app_do($as($A), 'resume', ['id' => str_repeat('a', 20)]), '/Einwilligung/'), 'App-Weg: ohne Einwilligung keine Liste, keine Änderung');
 t(throws(fn() => g18r_app_do($as($A), 'stop', ['target' => 'self']), '/nicht erreichbar|Fernsteuerung empfangen/'), 'App-Weg: Stopp geht auch ohne Einwilligung');
+// Stopp, Pause, Beenden gehen in JEDEM Zustand (nur am eigenen Link, Antwort nur die Meldung) – alles andere bleibt hinter dem Tor
+$alk = str_repeat('ef', 10);
+$alSt = function () use ($alk) { $st = nc_db()->prepare('SELECT status FROM toy_links WHERE id = ?'); $st->execute([$alk]); $v = $st->fetchColumn(); $st->closeCursor(); return $v; };
+$nxU = fn(string $sql, array $p) => nx_db()->prepare($sql)->execute($p);
+$states = [
+    'NSFW aus' => [fn() => $nxU('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?', [$vaA]), fn() => $nxU('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id = ?', [$vaA])],
+    'Prüfung abgelaufen' => [fn() => $nxU('UPDATE nexus_accounts SET age_until = 1 WHERE vrc_id = ?', [$vaA]), fn() => $nxU('UPDATE nexus_accounts SET age_until = ? WHERE vrc_id = ?', [time() + 86400, $vaA])],
+    'Not-Aus' => [fn() => set_setting('discord_nsfw_off', '1'), fn() => set_setting('discord_nsfw_off', '0')],
+];
+foreach ($states as $zn => [$on, $off]) {
+    nc_db()->prepare('DELETE FROM toy_links WHERE id = ?')->execute([$alk]);
+    nc_db()->prepare("INSERT INTO toy_links (id, owner, partner, cap, patterns, surprise, limits, safeword, status, accepted, created, expires) VALUES (?, ?, ?, 50, '[]', 0, 'grenzentext', 'geheimwort', 'active', 1, ?, ?)")->execute([$alk, $vaA, $vaB, time(), time() + 3600]);
+    $on();
+    $w = nxweb_who($A);
+    t(empty($w['_nsfw']), "$zn: 18+ ist zu");
+    t(throws(fn() => g18r_app_do($as($A), 'stop', ['target' => 'self']), '/nicht erreichbar/') && throws(fn() => nxp_toy_send($w, 'self', 'stop', []), '/nicht erreichbar/'), "$zn: Stopp kommt bis zur Zustellung");
+    t(throws(fn() => nxp_toy_send($w, 'self', 'set', ['lv' => 1]), '/nicht freigegeben/') && throws(fn() => nxp_toy_status($w), '/nicht freigegeben/'), "$zn: Steuern und Anzeigen bleiben gesperrt");
+    $res = g18r_app_do($as($A), 'pause', ['id' => $alk]);
+    t($alSt() === 'paused' && array_keys($res) === ['msg'], "$zn: Pause geht, Antwort nur die Meldung");
+    t(throws(fn() => nxp_link_do($w, $alk, 'resume')) && throws(fn() => g18r_app_do($as($A), 'resume', ['id' => $alk])) && $alSt() === 'paused', "$zn: Fortsetzen bleibt gesperrt");
+    t(throws(fn() => g18r_app_do($as($C), 'end', ['id' => $alk]), '/nicht gefunden/') && $alSt() === 'paused', "$zn: fremder Link nicht beendbar");
+    $res = nxp_link_do($w, $alk, 'end');
+    t($alSt() === 'ended' && array_keys($res) === ['msg'], "$zn: Beenden geht, Antwort nur die Meldung");
+    $off();
+}
+nc_db()->prepare('DELETE FROM toy_links WHERE id = ?')->execute([$alk]);
+$uA = $as($A);
 g18_consent_set($uA, 'remote', true);
 
 // ---------- E6: Empfang in VRC Nexus (Nexus-Konto-Token der App) ----------

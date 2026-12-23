@@ -411,8 +411,8 @@ function nxp_link_mine(array $who, string $id): array {
     return $l;
 }
 function nxp_link_do(array $who, string $id, string $do): array {
-    $stop = !empty($who['_stop18']) && ($do === 'pause' || $do === 'end');   // „Ansicht als Rolle“: nur diese beiden, Antwort ohne 18+-Daten
-    if (!$stop) nc_need_nsfw($who);
+    // Pause und Beenden gehen IMMER (auch ohne 18+-Freigabe, im Not-Aus und in der „Ansicht als Rolle“) – nur am eigenen Link (nxp_link_mine)
+    if ($do !== 'pause' && $do !== 'end') nc_need_nsfw($who);
     $l = nxp_link_mine($who, $id);
     $me = (string)$who['vrc_id']; $own = $l['owner'] === $me; $db = nc_db();
     $open = in_array($l['status'], ['active', 'paused'], true);
@@ -439,7 +439,7 @@ function nxp_link_do(array $who, string $id, string $do): array {
             break;
         default: throw new NcError('Unbekannte Aktion.');
     }
-    if ($stop) return ['msg' => $msg];
+    if (empty($who['_nsfw'])) return ['msg' => $msg];   // ohne 18+-Freigabe nur die Meldung, keine 18+-Daten
     return nxp_toy_status($who) + ['msg' => $msg];
 }
 /**
@@ -448,7 +448,7 @@ function nxp_link_do(array $who, string $id, string $do): array {
  */
 const NXP_TOY_WEB_HINT = 'Fernsteuerung im Browser kommt mit signierten Schlüsseln später – nutze die App. Hier geht nur „Stopp“.';
 function nxp_toy_send(array $who, string $target, string $cmd, array $in): array {
-    if (!($cmd === 'stop' && !empty($who['_stop18']))) nc_need_nsfw($who);   // „Ansicht als Rolle“: Stopp geht weiter
+    if ($cmd !== 'stop') nc_need_nsfw($who);   // der Not-Stopp geht immer, auch ohne 18+-Freigabe (Antwort: nur die Meldung)
     $me = (string)$who['vrc_id'];
     if (!in_array($cmd, NXP_TOY_CMDS, true)) throw new NcError('Unbekannter Befehl.');
     // 9.4: Befehle aus dem Browser sind nicht mit den Paar-Schlüsseln der Apps signiert – die Apps nehmen nur noch den Stopp an.

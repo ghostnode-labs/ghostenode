@@ -496,7 +496,7 @@ t($r[0] === 200 && $ls() === 'ended' && array_keys($r[2]) === ['msg'], "Vorschau
 $pwho = null; auth_start_session(user_load($V)); $_SESSION['auth']['preview'] = $PR; current_user(true);
 $pwho = nxweb_who($V); $why = '';
 try { nxp_toy_send($pwho, 'self', 'set', ['lv' => '1']); } catch (Throwable $e) { $why = $e->getMessage(); }
-t(!empty($pwho['_stop18']) && empty($pwho['_nsfw']) && $why !== '' && !v18_allowed(current_user()), 'Vorschau: alles außer Stopp verlangt weiter 18+');
+t(empty($pwho['_nsfw']) && $why !== '' && !v18_allowed(current_user()), 'Vorschau: alles außer Stopp verlangt weiter 18+');
 unset($_SESSION['auth']['preview']); current_user(true);
 t(v18_allowed(current_user()), 'ohne Vorschau: v18_allowed wie bisher');
 
