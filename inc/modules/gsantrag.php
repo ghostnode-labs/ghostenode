@@ -502,7 +502,7 @@ function gsa_sync_role(int $uid): void {
     $st = $db->prepare('SELECT 1 FROM user_roles WHERE user_id = ? AND role_id = ?'); $st->execute([$uid, (int)$r['id']]);
     $has = (bool)$st->fetchColumn(); $st->closeCursor();
     if ($on && !$has) { $db->prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$uid, (int)$r['id']]); roles_sync_compat($uid); }
-    elseif (!$on && $has) { $db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, (int)$r['id']]); roles_sync_compat($uid); user_bump_sessions($uid); }
+    elseif (!$on && $has) { $db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, (int)$r['id']]); roles_sync_compat($uid); user_bump_sessions($uid, true); }
 }
 /** Nachricht ins interne Postfach der Person (wie idcheck.php) – schlägt das fehl, bleibt der Stand trotzdem gültig */
 function gsa_notify(int $uid, string $subject, string $text, ?int $now = null): bool {

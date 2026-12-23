@@ -110,16 +110,16 @@ if (isset($_GET['client_download'])) {
 if (isset($_GET['cmedia'])) {
     session_write_close();
     require_once __DIR__ . '/inc/modules/nexusweb.php';
-    try { [$mime, $bin] = nc_media_get(nxweb_who($uid), (string)$_GET['cmedia']); }
+    try { [$mime, $bin, $rating] = nc_media_get(nxweb_who($uid), (string)$_GET['cmedia']); }
     catch (Throwable $e) { http_response_code(404); exit; }
-    header('Content-Type: ' . $mime); header('Cache-Control: private, max-age=86400'); header('X-Content-Type-Options: nosniff');
+    header('Content-Type: ' . $mime); header('Cache-Control: private, ' . ($rating === 'nsfw' ? 'no-store' : 'max-age=86400')); header('X-Content-Type-Options: nosniff');   // 18+ nie im Browser-Speicher
     echo $bin; exit;
 }
 // Bilder aus der VRChat-Galerie (brauchen die VRChat-Anmeldung) durchreichen
 if (isset($_GET['img'])) {
     session_write_close();
     $acc = vrc_account($uid);
-    if (!$acc || !preg_match('/^file_[0-9a-f\-]{36}$/i', (string)$_GET['img'])) { http_response_code(404); exit; }
+    if (!vrc_session_ok($acc) || !preg_match('/^file_[0-9a-f\-]{36}$/i', (string)$_GET['img'])) { http_response_code(404); exit; }
     vrc_proxy_file($acc, (string)$_GET['img'], max(1, (int)($_GET['v'] ?? 1)));
     exit;
 }
@@ -146,7 +146,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['vrc_pending'] = ['cookies' => $r['cookies'], 'types' => $r['need2fa'], 'until' => time() + 600];
                 $out = ['need2fa' => $r['need2fa']];
             } else {
-                vrc_save_account($uid, $r['user'], $r['cookies']); unset($_SESSION['vrc_expired']);
+                vrc_save_account($uid, $r['user'], $r['cookies']);
                 audit('VRChat verbunden', $r['user']['displayName'] ?? '');
             }
         } elseif ($act === 'verify') {
@@ -157,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $cookies = $p['cookies'];
             $u = vrc_verify_2fa($cookies, $type, (string)($in['code'] ?? ''));
             unset($_SESSION['vrc_pending']);
-            vrc_save_account($uid, $u, $cookies); unset($_SESSION['vrc_expired']);
+            vrc_save_account($uid, $u, $cookies);
             audit('VRChat verbunden', ($u['displayName'] ?? '') . ' (2FA: ' . $type . ')');
         } elseif ($act === 'cancel_login') {
             @session_start();
@@ -232,6 +232,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             session_write_close();   // lange VRChat-Abfragen sollen andere Tabs nicht blockieren
             $acc = vrc_account($uid);
             if (!$acc) throw new VrcAuthError('Kein VRChat-Konto verbunden.');
+            if ($act !== 'logout' && !vrc_session_ok($acc)) throw new VrcAuthError(VRC_RELOGIN_MSG);   // abgelaufen: nur Trennen geht noch
             switch ($act) {
                 case 'logout':
                     vrc_disconnect($uid, true);
@@ -240,10 +241,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 case 'state':
                     $sync = ['synced' => false, 'wait' => 0];
                     $error = '';
-                    // alter Fehler „Sitzung abgelaufen“ (Konto blieb früher hängen) → einmal echt prüfen; 401 meldet automatisch ab
+                    // alter Fehler „Sitzung abgelaufen“ (Konto blieb früher hängen) → einmal echt prüfen; 401 verwirft die Sitzung
                     if (strpos((string)$acc['last_error'], 'Sitzung abgelaufen') !== false && !vo_active()) {
                         $me = vrc_call($acc, 'GET', '/auth/user');
-                        if (empty($me['id'])) { vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); msl_forget((int)$uid); @session_start(); $_SESSION['vrc_expired'] = 1; throw new VrcAuthError('Die VRChat-Sitzung ist abgelaufen – du wurdest abgemeldet. Bitte neu anmelden.'); }
+                        vrc_require_me($acc, $me);
                         vrc_db()->prepare("UPDATE accounts SET last_error = '' WHERE user_id = ?")->execute([$uid]); $acc['last_error'] = '';
                     }
                     if (!empty($in['refresh'])) {
@@ -540,12 +541,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 case 'push_info': case 'push_sub': case 'push_unsub': case 'push_prefs': case 'push_test': {
                     require_once __DIR__ . '/inc/modules/nexus_push.php';
                     if ($act === 'push_sub') webpush_save($uid, (array)json_decode((string)($_POST['sub'] ?? ''), true), (string)($_POST['ua'] ?? ''));
-                    if ($act === 'push_unsub') webpush_delete($uid, (string)($_POST['endpoint'] ?? ''), (int)($_POST['id'] ?? 0));
+                    if ($act === 'push_unsub') webpush_delete($uid, '', (int)($_POST['id'] ?? 0), 'nexus');
                     if ($act === 'push_prefs') nx_push_save_prefs($uid, $_POST);
-                    $sent = $act === 'push_test' ? webpush_send_user($uid, ['title' => '🔔 VRC Nexus', 'body' => 'Push funktioniert! So sehen Meldungen über Freunde, Einladungen und Events aus.', 'tag' => 'test', 'url' => 'nexus.php']) : null;
+                    $sent = $act === 'push_test' ? webpush_send_user($uid, ['title' => '🔔 VRC Nexus', 'body' => 'Push funktioniert! So sehen Meldungen über Freunde, Einladungen und Events aus.', 'tag' => 'test', 'url' => 'nexus.php'], 'nexus') : null;
                     require_once __DIR__ . '/inc/core/tasks.php';
                     $tc = task_conf('vrcpush');
-                    $out = ['key' => webpush_public_key(), 'subs' => webpush_list($uid), 'prefs' => nx_push_prefs($uid), 'task_on' => $tc['on'], 'task_last' => $tc['last'], 'tasks_mode' => tasks_mode(), 'is_admin' => can('admin.access')];
+                    $out = ['key' => webpush_public_key(), 'subs' => webpush_list($uid, 'nexus'), 'active' => webpush_has($uid, (string)($_POST['endpoint'] ?? (json_decode((string)($_POST['sub'] ?? ''), true)['endpoint'] ?? '')), 'nexus'), 'prefs' => nx_push_prefs($uid), 'task_on' => $tc['on'], 'task_last' => $tc['last'], 'tasks_mode' => tasks_mode(), 'is_admin' => can('admin.access')];
                     if ($act === 'push_test') $out['msg'] = $sent ? 'Test an ' . $sent . ' Gerät(e) geschickt.' : 'Kein Gerät hat die Meldung angenommen – Push auf diesem Gerät neu aktivieren.';
                     if ($act === 'push_sub') $out['msg'] = 'Push auf diesem Gerät aktiviert.';
                     if ($act === 'push_unsub') $out['msg'] = 'Gerät abgemeldet.';
@@ -1099,7 +1100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } catch (VrcAuthError $e) {
         http_response_code(401);
-        $out = ['error' => $e->getMessage(), 'auth' => true];
+        $out = ['error' => $e->getMessage(), 'auth' => !vo_active()];   // „Ansicht als Rolle“: nicht neu laden (es wird nichts geändert)
     } catch (Throwable $e) {
         http_response_code(400);
         $out = ['error' => $e->getMessage()];
@@ -1109,6 +1110,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $acc = vrc_account($uid);
+$expired = $acc && !vrc_session_ok($acc);   // verbunden, aber Sitzung abgelaufen → Anmeldeformular
+if ($expired) $acc = null;
 @session_start();
 $pending = !$acc && !empty($_SESSION['vrc_pending']) && $_SESSION['vrc_pending']['until'] > time() ? $_SESSION['vrc_pending']['types'] : null;
 session_write_close();
@@ -1116,6 +1119,10 @@ require_once __DIR__ . '/inc/modules/redditprivate.php';
 $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst weder Menüpunkt noch Bereich noch Skript im HTML
 require_once __DIR__ . '/inc/modules/nexusweb.php';
 $erp18 = $acc && nxweb_erp_open($me ?? []);   // 🔞 18+-Reiter und seine Links nur mit offenem Tor im HTML
+// Nach Inaktivität gesperrt: Hinweis mit Link nur für Berechtigte (wie community.php) – sonst steht nichts im HTML
+require_once __DIR__ . '/inc/modules/auszeit18.php';
+$reopen = az18_reopen_due($me ?? []);
+if ($reopen) header('Cache-Control: no-store, private');
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -1143,11 +1150,15 @@ $erp18 = $acc && nxweb_erp_open($me ?? []);   // 🔞 18+-Reiter und seine Links
             <div class="vx-me" id="me"></div>
         <?php endif; ?>
     </header>
+<?php if ($reopen): ?>
+    <div class="vx-expired" role="status"><b>Nach Inaktivität gesperrt.</b> Wieder öffnen geht mit deinem Passwort. <a class="btn btn-sm" href="auszeit18.php">Wieder öffnen</a></div>
+<?php endif; ?>
 
 <?php if (!$acc): ?>
     <div class="vx-login panel">
         <div class="panel-title">VRChat-Konto verbinden</div>
-        <?php if (!empty($_SESSION['vrc_expired'])): ?><div class="vx-expired">Deine VRChat-Sitzung ist abgelaufen – du wurdest automatisch abgemeldet. Bitte melde dich neu an.</div><?php endif; ?>
+        <?php if ($expired): ?><div class="vx-expired" role="status">Deine VRChat-Sitzung ist abgelaufen – bitte bei VRChat neu anmelden. Deine Verbindung zum VRChat-Konto bleibt bis dahin bestehen.
+            <button type="button" class="btn btn-sm" id="vrcForget" style="margin-top: 8px;">Verbindung trennen</button></div><?php endif; ?>
         <form id="loginForm" <?php echo $pending ? 'hidden' : ''; ?>>
             <label class="field" for="vxU">VRChat-Benutzername oder E-Mail</label>
             <input type="text" id="vxU" name="username" autocomplete="username" required>
@@ -1426,6 +1437,7 @@ $erp18 = $acc && nxweb_erp_open($me ?? []);   // 🔞 18+-Reiter und seine Links
         <form class="panel" id="pushPanel" style="margin-bottom: 16px;">
             <div class="panel-title">Push-Benachrichtigungen (Handy &amp; PC)</div>
             <p class="vx-small">Meldungen kommen auch, wenn VRC Nexus nicht offen ist – z. B. aufs Android-Handy über Chrome. Auf dem iPhone: Seite erst „Zum Home-Bildschirm“ hinzufügen.</p>
+            <p class="vx-small">Der Knopf schaltet nur die Meldungen aus VRC Nexus ein. Hinweise aus GhostNode (z. B. Postfach) schaltest du unter <a href="me.php?tab=push">Mein Bereich → GhostPush</a> ein – beides geht im selben Browser.</p>
             <div id="pushDev" class="vx-small"></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;"><button type="button" class="btn btn-sm btn-gold" id="pushOn">Auf diesem Gerät aktivieren</button><button type="button" class="btn btn-sm" id="pushTest">Test schicken</button></div>
             <div style="display:flex;gap:14px;flex-wrap:wrap;">

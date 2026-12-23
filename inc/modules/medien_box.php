@@ -207,7 +207,7 @@ function mbx_rules(): int {
     static $n = null;
     require_once __DIR__ . '/nsfwpixiv.php';
     return $n ??= (int)(crc32((string)json_encode([MBX_RULES, MBX_BLOCK_MORE, NSFW_FORCED_BLACKLIST, NSFW_HARD_BLACKLIST, NSFW_MINOR_WORDS, NSFW_MINOR_INFIX, NSFW_MINOR_INFIX_MORE,
-        NSFW_MINOR_DEFR_PARTS, NSFW_MINOR_DEFR_WORDS, NSFW_MINOR_DEFR_STRONG, NSFW_PIXIV_BLOCK_JA, STRIP_BLOCK_INFIX])) & 0x7fffffff);
+        NSFW_MINOR_DEFR_PARTS, NSFW_MINOR_DEFR_WORDS, NSFW_MINOR_DEFR_STRONG, NSFW_PIXIV_BLOCK_JA, NSFW_PIXIV_BLOCK_RX, STRIP_BLOCK_INFIX])) & 0x7fffffff);
 }
 
 function mbx_phash(string $path): string { return hash('sha256', $path); }

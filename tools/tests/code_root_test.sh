@@ -286,6 +286,19 @@ done
 abbruch; ( ghc_snapshot ) >/dev/null 2>&1; t $(( $? != 0 )) "offener Wechsel: keine neue Sicherung"
 [ "$(python3 -I -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("select n from u").fetchone()[0])' "$GHC_DATA/vorher/data/forgejo.db")" = 7 ]; t $(( $? == 0 )) "… guter Stand bleibt"
 echo 'x;rm' > "$W_"; ( ghc_install ) >/dev/null 2>&1; t $(( $? != 0 )) "beschädigter Vermerk: Abbruch"; [ -d "$GHC_DATA/vorher" ]; t $(( $? == 0 )) "… ohne Änderung"
+abbruch; : > "$W_"; : > "$OUT"; ( ghc_install ) >/dev/null 2>&1; t $(( $? != 0 )) "leerer Vermerk: Abbruch statt „nichts offen“"
+[ -d "$GHC_DATA/vorher" ] && [ "$(dbwert)" = 99 ] && has "$OUT" 'wechsel ist leer'; t $(( $? == 0 )) "… ohne Änderung, mit Anleitung"
+# wenig Platz: der Rückweg läuft trotzdem (er schafft Platz)
+abbruch; ( ghc_health() { alt_gesund; }; GHC_VERSION=15.0.13; FREE_KB=1000; ghc_install ) >/dev/null 2>&1; alt_gesund && sauber; t $(( $? == 0 )) "Rückweg auch bei voller Platte"
+# Vermerk oder Sicherung nicht auf die Platte zu bringen: alte Version läuft weiter
+abbruch; rm -rf "$W_" "$GHC_DATA/vorher" "$GHC_CONF_DIR/app.ini.vorher"; setn 7; ln -sfn forgejo-15.0.13/forgejo "$GHC_DIR/forgejo"; cp "$I" "$T/ini.davor"; : > "$LOG"
+( sync() { return 1; }; ghc_install ) >/dev/null 2>&1; t $(( $? != 0 )) "Vermerk nicht gesichert: Abbruch"
+alt_gesund && sauber && cmp -s "$I" "$T/ini.davor" && has "$LOG" "restart $GHC_UNIT"; t $(( $? == 0 )) "… alte Version wieder gestartet, nichts umgeschaltet"
+( cp() { case "$*" in *vorher.neu*) mkdir -p "$GHC_DATA/vorher.neu"; return 1 ;; esac; command cp "$@"; }; ghc_snapshot ) >/dev/null 2>&1; t $(( $? != 0 )) "Sicherung gescheitert: Fehler"; [ ! -e "$GHC_DATA/vorher.neu" ]; t $(( $? == 0 )) "… kein Rest"
+( sync() { if [ "$1" = -f ]; then [ ! -e "$W_" ]; else [ -s "$W_" ]; fi; }; ghc_vermerk 15.0.13 ) >/dev/null 2>&1; t $(( $? == 0 )) "erst die Kopie auf die Platte, dann der Vermerk"; rm -f "$W_"
+mkdir "$GHC_DATA/.sicherung-alt" "$GHC_DATA/.sicherung-neu"; touch -d '2 days ago' "$GHC_DATA/.sicherung-alt"; ( ghc_recover ) >/dev/null 2>&1; [ ! -e "$GHC_DATA/.sicherung-alt" ] && [ -d "$GHC_DATA/.sicherung-neu" ]; t $(( $? == 0 )) "alter Backup-Rest weg, laufendes Backup bleibt"; rmdir "$GHC_DATA/.sicherung-neu"
+# app.ini nicht schreibbar: die alte bleibt
+( ghc_ini_text() { return 1; }; ghc_write_ini h 15.0.14 ) >/dev/null 2>&1; t $(( $? != 0 )) "app.ini nicht schreibbar: Abbruch"; cmp -s "$I" "$T/ini.davor" && ! ls "$GHC_CONF_DIR"/.ini.* >/dev/null 2>&1; t $(( $? == 0 )) "… alte bleibt, kein Rest"
 # nach dem Rückweg die nächste Version: normaler Wechsel mit neuer Sicherung
 abbruch; ( ghc_health() { alt_gesund; }; GHC_VERSION=15.0.13; ghc_install ) >/dev/null 2>&1
 mkdir -p "$GHC_DIR/forgejo-15.0.15"; cp "$GHC_DIR/forgejo-15.0.14/forgejo" "$GHC_DIR/forgejo-15.0.15/forgejo"; : > "$LOG"

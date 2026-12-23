@@ -221,6 +221,7 @@ function nsfw_minor_term(string $t): bool {
     require_once __DIR__ . '/nsfwpixiv.php';   // NSFW_PIXIV_BLOCK_JA
     if (nsfw_minor_defr($t)) return true;
     foreach (NSFW_PIXIV_BLOCK_JA as $b) if (!preg_match('/^[a-z]+$/', $b) && mb_strpos($t, $b) !== false) return true;
+    if (preg_match(NSFW_PIXIV_BLOCK_RX, $t) !== 0) return true;
     $all = array_values(array_unique(array_merge(NSFW_FORCED_BLACKLIST, NSFW_HARD_BLACKLIST, NSFW_MINOR_WORDS)));
     $infix = array_merge(NSFW_MINOR_INFIX, NSFW_MINOR_INFIX_MORE);
     $leet = ['0' => 'o', '1' => 'l', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '@' => 'a', '$' => 's', '!' => 'i'];
@@ -377,6 +378,7 @@ function nsfw_allowed(array $post, string $rating): bool {
     foreach (nsfw_blacklist() as $b) if (isset($tags[$b])) return false;
     if (nsfw_minor_defr(implode(' | ', $post['tags']) . ' | ' . (string)($post['title'] ?? ''))) return false;
     foreach ($post['tags'] as $t) foreach (NSFW_FORCED_BLACKLIST as $b) if (strpos($t, $b . '_(') === 0) return false;
+    foreach ($post['tags'] as $t) if (preg_match('/(?:^|_)young_(?!adults?(?:_|$))/', $t)) return false;   // e621 ersetzt „loli“/„young“ nach und nach durch „young_female“, „young_anthro“ …
     $r = $post['rating'];
     switch ($rating) {
         case 'safe': return $r === 's';

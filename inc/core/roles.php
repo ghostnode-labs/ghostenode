@@ -43,8 +43,10 @@ const ROLE_ACCESS_PERMS = [
     'mail.webmail'    => ['GhostMail (Webmail)', 'Postfach unter mail.<domain> mit „Mit GhostNode anmelden“'],
     'mail.send'       => ['Mails senden', 'aus dem Postfach nach außen schreiben (Grenzen je Tag)'],
     'vrcx.access'     => ['VRC Nexus Web', 'eigenes VRChat-Konto im Web verbinden'],
+    'push.use'        => ['GhostPush', 'Benachrichtigungen auf den eigenen Geräten (Browser, ntfy-App) – nur neutrale Texte'],
     'community.use'   => ['GhostCommunity', 'GhostProfile, Folgen, Gemerkt, Blockieren, Clubs & Events mit der GhostID – ohne VRChat, nie 18+'],
     'media.browse'    => ['Medien', 'Favoriten, gespeicherte Suchen und Listen in medien.php'],
+    'ghosttranslate.use' => ['GhostTranslate', 'Texte übersetzen (uebersetzer.php) – gemeinsames Zeichenkontingent'],
 ];
 /**
  * Rechte, die NIE automatisch kommen – weder über Systemrollen (Admin, SuperAdmin) noch über den RootAdmin-Status (bewusste Ausnahme von
@@ -84,9 +86,9 @@ const ROLE_PERM_TITLES = [
     'social.access' => 'Mastodon', 'social.moderate' => 'Mastodon moderieren', 'federation.moderate' => 'Föderation moderieren', 'audit.view' => 'Protokoll ansehen', 'audit.export' => 'Protokoll exportieren',
     'announce.manage' => 'Ankündigungen', 'backup.download' => 'Backups', 'database.manage' => 'Datenbank', 'database.admin' => 'phpMyAdmin', 'server.actions' => 'Claude: Server-Aktionen', 'mail.mcp' => 'Claude: GhostMail',
     'security.manage' => 'Sicherheit', 'sessions.manage' => 'Sitzungen', 'settings.nsfw' => 'NSFW-Schalter', 'nsfw.view' => 'NSFW-Links sehen',
-    'links.edit' => 'Links bearbeiten', 'ghostlinks.create' => 'GhostLinks', 'ghostlinks.manage' => 'GhostLinks moderieren', 'pages.edit' => 'Seiteninhalte', 'feed.edit' => 'Feeds', 'linkcheck.run' => 'Link-Check', 'widgets.manage' => 'Startseiten-Widgets',
+    'links.edit' => 'Links bearbeiten', 'ghostlinks.create' => 'GhostLinks', 'ghostlinks.manage' => 'GhostLinks moderieren', 'ghosttranslate.use' => 'GhostTranslate', 'ghosttranslate.manage' => 'GhostTranslate verwalten', 'pages.edit' => 'Seiteninhalte', 'feed.edit' => 'Feeds', 'linkcheck.run' => 'Link-Check', 'widgets.manage' => 'Startseiten-Widgets',
     'nsfw.browse' => '18+-Galerie', 'media.browse' => 'Medien', 'countdown.edit' => 'Countdowns', 'calendar.edit' => 'Termine bearbeiten', 'calendar.private' => 'Private Termine',
-    'calendar.subscriptions' => 'Kalender-Abos', 'budget.access' => 'Budget', 'con.access' => 'Con-Rechner', 'vrcx.access' => 'VRC Nexus Web', 'community.use' => 'GhostCommunity',
+    'calendar.subscriptions' => 'Kalender-Abos', 'budget.access' => 'Budget', 'con.access' => 'Con-Rechner', 'vrcx.access' => 'VRC Nexus Web', 'community.use' => 'GhostCommunity', 'push.use' => 'GhostPush',
     'discord.manage' => 'Discord', 'furhub.moderate' => 'Furry Hub moderieren', 'posters.view' => 'Poster ansehen', 'posters.upload' => 'Poster hochladen',
     'posters.edit' => 'Poster bearbeiten', 'posters.manage' => 'Poster verwalten', 'roadmap.edit' => 'Roadmap', 'vip.manage' => 'VIP-Listen',
     'market.submit' => 'Plugins einreichen', 'market.manage' => 'Marktplatz verwalten', 'market.sell' => 'Im Marktplatz verkaufen', 'nexus.age' => '18+ entziehen', 'nexus.community' => 'Nexus-Community',
@@ -1049,7 +1051,7 @@ function roles_remove(array $actor, int $uid, int $rid, array $ctx = []): string
     roles_sync_compat($uid);
     roles_market_recheck([$uid]);
     try { require_once APP_ROOT . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'roles'); } catch (Throwable $e) { /* GhostSocials-Meldung ist optional – der Abgleich holt es nach */ }
-    if (!$self && role_permissions($rid, (bool)$r['is_system'])) user_bump_sessions($uid);   // Rechte weg → neu anmelden
+    if (!$self && role_permissions($rid, (bool)$r['is_system'])) user_bump_sessions($uid, true);   // Rechte weg → neu anmelden
     audit('Rolle entzogen', $r['name'] . ' ← @' . $t['username'] . (roles_ctx_terminal($ctx) ? ' · über Terminal (root)' : ''), role_is_super($r) ? 'security' : roles_audit_level($r), $actor);
     return 'Rolle „' . $r['name'] . '“ von ' . user_label($t) . ' entfernt.';
 }
@@ -1117,7 +1119,7 @@ function roles_sync_managed(int $uid, ?array $state = null): int {
         if (!$r || role_kind($r) !== 'verwaltet' || !array_key_exists($slug, $state) || $state[$slug] === null) continue;
         $on = (bool)$state[$slug]; $is = isset($have[(int)$r['id']]);
         if ($on && !$is) { $db->prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$uid, (int)$r['id']]); $n++; audit('Verwaltete Rolle vergeben', $r['name'] . ' → #' . $uid . ' (' . $src . ')', 'info', $sys); }
-        if (!$on && $is) { $db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, (int)$r['id']]); $n++; if (role_permissions((int)$r['id'])) user_bump_sessions($uid);   // Rechte weg → neu anmelden (beim Login läuft das vor dem Sitzungsstart)
+        if (!$on && $is) { $db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, (int)$r['id']]); $n++; if (role_permissions((int)$r['id'])) user_bump_sessions($uid, true);   // Rechte weg → neu anmelden (beim Login läuft das vor dem Sitzungsstart)
  audit('Verwaltete Rolle entzogen', $r['name'] . ' ← #' . $uid . ' (' . $src . ')', 'info', $sys); }
     }
     if ($n) roles_sync_compat($uid);

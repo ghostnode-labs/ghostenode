@@ -159,3 +159,17 @@ test('Pixiv: Cookie geht bei Weiterleitung nie an einen anderen Rechner (upstrea
     assert.deepEqual(seen, [['https://www.pixiv.net/a', 'PHPSESSID=geheim'], ['https://example.org/x', undefined]]);
     await assert.rejects(up.request('t', 'https://www.pixiv.net/b', { redirects: 0, headers: { Cookie: 'x' } }), /Weiterleitungen/);
 });
+
+test('Pixiv: Fehlerseiten als HTML – Grund bleibt erkennbar', async () => {
+    const html = { status: 403, text: '<!DOCTYPE html><html></html>', headers: { 'content-type': 'text/html' } };
+    let s = px({}, [[/ranking\.php\?mode=daily_r18/, html], [/\/ajax\/search\//, search([art(1)])]]);
+    let r = await s.get('/v1/pixiv/feed/ranking-daily_r18?adult=1', KEYS.owner);
+    assert.deepEqual([r.status, r.body.error.code, r.body.error.reason], [502, 'provider_refused', 'r_adult_or_login']);
+    assert.equal((await s.get('/v1/pixiv/search?q=fox', KEYS.owner)).status, 200, 'die Suche pausiert deswegen nicht');
+    s = px({}, [[/\/ajax\/search\//, html]]);
+    r = await s.get('/v1/pixiv/search?q=fox', KEYS.owner);
+    assert.deepEqual([r.body.error.code, r.body.error.reason], ['provider_refused', 'login']);
+    s = px({}, [[/\/ajax\/search\//, { text: '<html>Wartung</html>' }]]);
+    r = await s.get('/v1/pixiv/search?q=fox', KEYS.owner);
+    assert.deepEqual([r.status, r.body.error.code, r.body.error.reason], [502, 'upstream_error', 'bad_shape']);
+});

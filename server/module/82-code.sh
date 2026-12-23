@@ -217,7 +217,7 @@ ghc_write_ini() {   # ghc_write_ini HOST VERSION – atomar, 0640 root:gn-code
         || die "GhostCode: Schlüssel ließen sich nicht erzeugen – nichts geändert."
     tmp=$(mktemp "$GHC_CONF_DIR/.ini.XXXXXX") || die "Kann $GHC_CONF_DIR nicht beschreiben."
     chmod 600 "$tmp"
-    ghc_ini_text "$1" "$sk" "$it" "$jw" > "$tmp"
+    ghc_ini_text "$1" "$sk" "$it" "$jw" > "$tmp" && [ -s "$tmp" ] || { rm -f "$tmp"; die "GhostCode: app.ini ließ sich nicht schreiben (Platte voll?) – die alte bleibt."; }
     chown "root:$GHC_USER" "$tmp" 2>/dev/null || true; chmod 640 "$tmp"
     mv -f "$tmp" "$GHC_CONF_DIR/app.ini"
 }
@@ -294,7 +294,11 @@ ghc_snapshot() {   # Dienst anhalten, $GHC_DATA/work → $GHC_DATA/vorher (als D
     need=$(du -sk "$GHC_DATA/work" 2>/dev/null | awk 'NR==1 {print $1}'); free=$(df -Pk "$GHC_DATA" 2>/dev/null | awk 'NR==2 {print $4}')
     [[ "$need" =~ ^[0-9]+$ && "$free" =~ ^[0-9]+$ ]] && [ "$free" -gt $((need + 1048576)) ] || { warn "GhostCode: zu wenig Platz für die Sicherung vor dem Versionswechsel."; return 1; }
     ghc_as rm -rf "$GHC_DATA/vorher" "$GHC_DATA/vorher.neu"
-    ghc_as cp -a "$GHC_DATA/work" "$GHC_DATA/vorher.neu" && ghc_as mv "$GHC_DATA/vorher.neu" "$GHC_DATA/vorher"
+    ghc_as cp -a "$GHC_DATA/work" "$GHC_DATA/vorher.neu" && ghc_as mv "$GHC_DATA/vorher.neu" "$GHC_DATA/vorher" || { ghc_as rm -rf "$GHC_DATA/vorher.neu"; return 1; }
+}
+ghc_vermerk() {   # ghc_vermerk ALTE-VERSION – Wechsel als offen vermerken; Kopie und Vermerk erst auf die Platte zwingen (Stromausfall), dann umschalten
+    # Reihenfolge wichtig: gibt es den Vermerk, ist die Kopie in „vorher“ vollständig gespeichert
+    sync -f "$GHC_DATA" && printf '%s\n' "$1" > "$GHC_CONF_DIR/wechsel" && sync "$GHC_CONF_DIR/wechsel" "$GHC_CONF_DIR"
 }
 # Reihenfolge: erst der Verweis, dann die Daten; „vorher“ bleibt bis zum letzten Umbenennen. Ein Abbruch an jeder Stelle lässt sich wiederholen.
 ghc_back() {   # ghc_back ALTE-VERSION – neue Version startet nicht
@@ -312,7 +316,10 @@ ghc_back() {   # ghc_back ALTE-VERSION – neue Version startet nicht
 ghc_recover() {   # offener Versionswechsel: läuft die neue Version, ist er fertig – sonst zurück auf den guten Stand
     local old cur
     old=$(ghc_offen); cur=$(ghc_current)
-    [ -n "$old" ] || { ghc_as rm -rf "$GHC_DATA/kaputt"; return 0; }   # Rest eines Rückwegs
+    [ -n "$old" ] || [ ! -e "$GHC_CONF_DIR/wechsel" ] || die "GhostCode: $GHC_CONF_DIR/wechsel ist leer – nichts geändert. Alte Version (z. B. 15.0.14) hineinschreiben und erneut: ghostnode code update"
+    if [ -z "$old" ]; then   # nichts offen: Reste eines Rückwegs oder eines hart beendeten Backups (älter als 12 h) wegräumen
+        ghc_as rm -rf "$GHC_DATA/kaputt"; ghc_as find "$GHC_DATA" -maxdepth 1 -name '.sicherung-*' -mmin +720 -exec rm -rf {} + 2>/dev/null || true; return 0
+    fi
     [[ "$old" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$ ]] || die "GhostCode: $GHC_CONF_DIR/wechsel ist beschädigt – nichts geändert."
     if [ "$cur" != "$old" ] && ghc_wait; then
         rm -f "$GHC_CONF_DIR/wechsel" "$GHC_CONF_DIR/app.ini.vorher"; ghc_as rm -rf "$GHC_DATA/vorher" "$GHC_DATA/kaputt"
@@ -495,9 +502,10 @@ ghc_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner)
 # erzeugt von ghostnode-root.sh – Teil von ghostnode-backup: GhostCode (Datenbank, Repos ohne Spiegelinhalte, app.ini mit Schlüsseln)
 if [ -f $GHC_DATA/work/data/forgejo.db ]; then
     GHC_RC=0; GHC_EXCL=
-    runuser -u $GHC_USER -- python3 -I -c 'import sqlite3, sys
-s = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True); m = sqlite3.connect(":memory:"); s.backup(m); s.close()
-sys.stdout.buffer.write(m.serialize())' $GHC_DATA/work/data/forgejo.db > "\$W/code.db" && [ -s "\$W/code.db" ] && chmod 600 "\$W/code.db" && cp $GHC_CONF_DIR/app.ini "\$W/code-app.ini" && chmod 600 "\$W/code-app.ini" || GHC_RC=1
+    runuser -u $GHC_USER -- python3 -I -c 'import shutil, sqlite3, sys, tempfile
+with tempfile.TemporaryDirectory(prefix=".sicherung-", dir=sys.argv[2]) as t:
+    s = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True); d = sqlite3.connect(t + "/db"); s.backup(d); d.close(); s.close()
+    with open(t + "/db", "rb") as f: shutil.copyfileobj(f, sys.stdout.buffer)' $GHC_DATA/work/data/forgejo.db $GHC_DATA > "\$W/code.db" && [ -s "\$W/code.db" ] && chmod 600 "\$W/code.db" && cp $GHC_CONF_DIR/app.ini "\$W/code-app.ini" && chmod 600 "\$W/code-app.ini" || GHC_RC=1
     GHC_EXCL=\$(python3 -I -c 'import re, sqlite3, sys
 c = sqlite3.connect("file:" + sys.argv[1] + "?immutable=1", uri=True)
 ok = re.compile("[a-z0-9_-][a-z0-9._-]*")
@@ -519,7 +527,8 @@ ghc_preflight() {
     [ "${FRONT:-nginx}" = nginx ] || die "GhostCode braucht nginx vorne."
     [ "$HAS_SYSTEMD" = 1 ] || die "GhostCode braucht systemd."
     ghc_arch >/dev/null || die "GhostCode gibt es nur für amd64/arm64."
-    local free min=$GHC_MIN_FREE_KB; ghc_installed && min=$GHC_MIN_FREE_UPD_KB
+    local free min=$GHC_MIN_FREE_KB
+    if ghc_installed; then min=$GHC_MIN_FREE_UPD_KB; ghc_recover; fi   # Rückweg vor der Platzprüfung – er schafft Platz
     free=$(df -Pk "${GHC_FREE_DIR:-/var/lib}" 2>/dev/null | awk 'NR==2 {print $4}')
     [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -ge "$min" ] \
         || die "Zu wenig freier Platz für GhostCode: mindestens $((min / 1048576)) GB nötig, frei sind $(( ${free:-0} / 1048576 )) GB – nichts geändert."
@@ -558,7 +567,10 @@ ghc_install() {   # „install“ und „update“ (auch aus „ghostnode update
         mv -f "$GHC_CONF_DIR/app.ini.vorher" "$GHC_CONF_DIR/app.ini"; svc restart "$GHC_UNIT" || true
         die "GhostCode: Sicherung vor dem Versionswechsel nicht möglich – alte Version $switch läuft weiter."
     fi
-    [ -z "$switch" ] || printf '%s\n' "$switch" > "$GHC_CONF_DIR/wechsel" || die "GhostCode: Vermerk zum Versionswechsel nicht schreibbar."
+    if [ -n "$switch" ] && ! ghc_vermerk "$switch"; then   # noch nichts umgeschaltet: alte Version einfach wieder starten
+        rm -f "$GHC_CONF_DIR/wechsel"; ghc_ini_back; svc restart "$GHC_UNIT" || true; ghc_as rm -rf "$GHC_DATA/vorher"
+        die "GhostCode: Vermerk zum Versionswechsel nicht schreibbar – alte Version $switch läuft weiter."
+    fi
     ghc_link "$target" || die "GhostCode: Verweis auf $target ließ sich nicht setzen."
     systemctl enable "$GHC_UNIT" >/dev/null 2>&1 || warn "GhostCode: Autostart nicht eingeschaltet – systemctl enable $GHC_UNIT"   # ohne --now: genau ein Start
     svc restart "$GHC_UNIT" || true
@@ -659,6 +671,7 @@ ghc_mirror_status() {   # liest nur die öffentliche Ansicht OHNE Token (solange
         when=$(grep -o '"mirror_updated":"[^"]*"' "$GHC_BODY" | head -n 1 | cut -d'"' -f4)
         age=$(date -d "$when" +%s 2>/dev/null) || age=0
         if [ $(( $(date +%s) - age )) -gt 93600 ]; then warn "$r: letzter Abgleich $when – älter als ein Tag (journalctl -u $GHC_UNIT)"
+        elif [ -n "$(ghc_mirror_due "$r" 2>&1)" ]; then echo "    $r: letzter Versuch $when"
         else ok "$r: letzter Abgleich $when"; fi
     done
     ghc_mirror_due "$list"
@@ -754,8 +767,8 @@ ghc_admin_cmd() {   # ghostnode code admin [neu] – nur im Terminal
 ghc_cert_remove() {   # nur das eigene Zertifikat (gilt nur für diese Adresse, sonst nirgends benutzt)
     local host=$1 pem="$GHC_LE_LIVE/$1/fullchain.pem" names used
     [ -e "$pem" ] || return 0
-    names=$(openssl x509 -in "$pem" -noout -ext subjectAltName 2>/dev/null | grep -oE 'DNS:[^, ]+' | sort -u)
-    used=$(grep -RlF "/live/$host/" "$GHC_NGINX_DIR/sites-enabled" "$GHC_NGINX_DIR/conf.d" 2>/dev/null | head -n 1)
+    names=$(openssl x509 -in "$pem" -noout -ext subjectAltName 2>/dev/null | grep -oE 'DNS:[^, ]+' | sort -u || true)
+    used=$(grep -RlF "/live/$host/" "$GHC_NGINX_DIR/sites-enabled" "$GHC_NGINX_DIR/conf.d" 2>/dev/null | head -n 1 || true)
     if [ "$host" != ghostnode ] && [ "$names" = "DNS:$host" ] && [ -z "$used" ] && certbot delete --non-interactive --cert-name "$host" >/dev/null 2>&1; then ok "Zertifikat für $host gelöscht"
     else warn "Zertifikat für $host bleibt (geteilt oder nicht eindeutig)"; fi
 }

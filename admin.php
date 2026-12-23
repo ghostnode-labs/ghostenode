@@ -37,6 +37,7 @@ require_once __DIR__ . '/inc/admin/gsantrag_tab.php';  // 🎮 Anträge: Gameser
 require_once __DIR__ . '/inc/admin/legal_tab.php';   // 📜 Rechtstexte: Impressum + eigene Datenschutz-Abschnitte (system.manage / Besitzerin)
 require_once __DIR__ . '/inc/admin/regeln_tab.php';   // 📜 Regel-Zentrale: Regeln je Dienst, Fassungen, Verteilen (rules.manage; 🔞 rz18_guard: Besitzerin/RootAdmin, 2FA-Anmeldung, 18+-Moderator)
 require_once __DIR__ . '/inc/admin/upload_tab.php';  // 📤 GhostDrop: Zahlen, Einstellungen (system.manage), Meldungen (upload.moderate)
+require_once __DIR__ . '/inc/admin/ghosttranslate_tab.php';  // 🌍 GhostTranslate: Schalter, Grenzen, Verbrauch (ghosttranslate.manage)
 require_once __DIR__ . '/inc/admin/ghostlinks_tab.php';  // 🔗 GhostLinks: Meldungen, Sperren, Regeln (ghostlinks.manage + 2FA)
 require_once __DIR__ . '/inc/admin/dsp_tab.php';     // 9.6: Wegwerf-Mails (users.manage)
 require_once __DIR__ . '/inc/admin/st_tab.php';      // 9.6: Status-Hinweise (status.manage, erbt von system.manage)
@@ -277,7 +278,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         // VRChat-Poster
         'sv_do' => 'system.manage', 'sv_reauth' => 'system.manage', 'sv_fw_open' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
     ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate') + array_fill_keys(CR_VERIFY_ACTIONS, 'creator.verify')
-      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS + GL_ADMIN_ACTIONS + GSA_ADMIN_ACTIONS + MRG_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + GB_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + VPN_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + VG_ADMIN_ACTIONS + IDC_ADMIN_ACTIONS + DR_ADMIN_ACTIONS + GCH_ADMIN_ACTIONS + HB18_ADMIN_ACTIONS + MXB_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
+      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS + GL_ADMIN_ACTIONS + GT_ADMIN_ACTIONS + GSA_ADMIN_ACTIONS + MRG_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + GB_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + VPN_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + VG_ADMIN_ACTIONS + IDC_ADMIN_ACTIONS + DR_ADMIN_ACTIONS + GCH_ADMIN_ACTIONS + HB18_ADMIN_ACTIONS + MXB_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
     $perm_for += ROLES_ADMIN_ACTIONS;   // 🛡️ Rollen (inc/admin/roles_tab.php)
     $perm_for += array_fill_keys(VM_ADMIN_ACTIONS, can('voice.moderate') ? 'voice.moderate' : 'voice.admin');   // 🔇 eines der beiden Rechte genügt
     $perm_for += DEBUG_ADMIN_ACTIONS;   // 🐞 Debug: jede Aktion mit ihrem eigenen debug.*-Recht
@@ -398,6 +399,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(ST_ADMIN_ACTIONS[$act])) { $msg = admin_st_post($act, $_POST); $act = '__done'; }   // 9.6: Status-Hinweise
         if (isset(AV_ADMIN_ACTIONS[$act])) { $msg = admin_av_post($act, $_POST); $act = '__done'; }   // 9.6: Profilbilder
         if (isset(UPL_ADMIN_ACTIONS[$act])) { $msg = admin_upl_post($act, $_POST); $act = '__done'; }   // 📤 GhostDrop
+        if (isset(GT_ADMIN_ACTIONS[$act])) { $msg = admin_gt_post($act, $_POST); $act = '__done'; }   // 🌍 GhostTranslate
         if (isset(GL_ADMIN_ACTIONS[$act])) { $msg = admin_gl_post($act, $_POST); $act = '__done'; }   // 🔗 GhostLinks
         if (isset(GSA_ADMIN_ACTIONS[$act])) { $msg = admin_gsa_post($act, $_POST); $act = '__done'; }   // 🎮 Anträge (Besitzerin/Recht prüft das Modul)
         if (isset(MRG_ADMIN_ACTIONS[$act])) { $msg = admin_mrg_post($act, $_POST); $act = '__done'; }   // ✉️ GhostMail-Anträge (Besitzerin/Recht prüft das Modul)
@@ -465,12 +467,12 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (!ks_ripe($pwfull['pw_ripe'] ?? 0) && ks_has_mature($pwfull)) throw new InvalidArgumentException('Dein neues Passwort zählt erst 24 Stunden nach der Einrichtung als Bestätigung.');
                     if ($e = auth_validate_password($_POST['password'], $_POST['password2'] ?? '', $me['username'])) throw new InvalidArgumentException($e);
                     if (password_verify($_POST['password'], $row)) throw new InvalidArgumentException('Das neue Passwort muss sich vom alten unterscheiden.');
-                    $db->prepare("UPDATE users SET password_hash = ?, password_changed = datetime('now','localtime'), session_version = session_version + 1, must_change_pw = 0 WHERE id = ?")
+                    $db->prepare("UPDATE users SET password_hash = ?, password_changed = datetime('now','localtime'), must_change_pw = 0 WHERE id = ?")
                        ->execute([password_hash($_POST['password'], PASSWORD_DEFAULT), $me['id']]);
-                    $db->prepare('DELETE FROM user_sessions WHERE user_id = ?')->execute([$me['id']]);
+                    user_bump_sessions((int)$me['id']);   // alle Sitzungen und Push-Geräte; diese Anmeldung beginnt gleich neu
                     auth_start_session(user_load((int)$me['id']), !empty($_SESSION['auth']['remember']));
                     audit('Eigenes Passwort geändert', '', 'security');
-                    $msg = 'Passwort geändert – andere Geräte wurden abgemeldet.';
+                    $msg = 'Passwort geändert – andere Geräte wurden abgemeldet. Push-Meldungen bei Bedarf neu einschalten.';
                 }
                 break;
 
@@ -711,11 +713,12 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
 
             case 'account_logout_everywhere':
+                $hadPush = false; try { require_once __DIR__ . '/inc/core/webpush.php'; $hadPush = (bool)webpush_list((int)$me['id']); } catch (Throwable $e) { /* Push optional */ }
                 user_bump_sessions((int)$me['id']);
                 auth_start_session(user_load((int)$me['id']), !empty($_SESSION['auth']['remember']));
                 audit('Andere Geräte abgemeldet', '', 'security');
                 $msg = 'Alle anderen Sitzungen wurden beendet.';
-                try { require_once __DIR__ . '/inc/core/webpush.php'; if (webpush_delete_all((int)$me['id'])) $msg .= ' Push-Meldungen bei Bedarf neu einschalten.'; } catch (Throwable $e) { /* Push optional */ }
+                try { if (webpush_delete_all((int)$me['id']) || $hadPush) $msg .= ' Push-Meldungen bei Bedarf neu einschalten.'; } catch (Throwable $e) { /* Push optional */ }
                 break;
 
             // ----- Benutzer -----
@@ -772,7 +775,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         require_once __DIR__ . '/inc/modules/inbox.php';
                         try { if (inbox_alias_on_rename($uid, (string)$was['username'], $username)) audit('Postfach: alte Adresse bleibt Alias', $was['username'] . ' → ' . $username . ' (' . MAIL_ALIAS_DAYS . ' Tage)', 'info'); } catch (Throwable $e) { error_log('inbox alias: ' . $e->getMessage()); }
                     }
-                    if ($pw !== '' || !$active || (int)$was['role_id'] !== $role) user_bump_sessions($uid);   // neu anmelden lassen
+                    if ($pw !== '' || !$active || (int)$was['role_id'] !== $role) user_bump_sessions($uid, $pw === '' && (bool)$active);   // neu anmelden lassen; nur Rollenwechsel behält die Push-Geräte
                     if (!$active) { try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ } try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_revoke_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ } }   // über GhostID verbundene Nexus-Geräte widerrufen
                     if (!$active || !$was['active']) { require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid); }   // 9.2: deaktiviert → Fediverse-Profil sofort weg
                     if ($uid === (int)$me['id']) auth_start_session(user_load($uid), !empty($_SESSION['auth']['remember']));
@@ -1208,7 +1211,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
             case 'logout_all':
                 $db->prepare('UPDATE users SET session_version = session_version + 1 WHERE id <> ?')->execute([$me['id']]);
-                try { require_once __DIR__ . '/inc/modules/ghostpush.php'; foreach ($db->query('SELECT DISTINCT user_id FROM gp_devices')->fetchAll(PDO::FETCH_COLUMN) as $gu) if ((int)$gu !== (int)$me['id']) gpush_revoke_user((int)$gu); } catch (Throwable $e) { /* GhostPush optional */ }
+                try { require_once __DIR__ . '/inc/modules/ghostpush.php'; gpush_revoke_all_except((int)$me['id']); } catch (Throwable $e) { /* GhostPush optional */ }
                 audit('Alle anderen Benutzer abgemeldet', '', 'security');
                 $msg = 'Alle anderen Benutzer wurden abgemeldet.';
                 break;
@@ -1253,7 +1256,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + DST_ADMIN_TABS + BK_ADMIN_TABS + SYS_ADMIN_TABS + DNS_ADMIN_TABS + DEBUG_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (gwf_tab_visible($me) ? GWF_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + VM_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GL_ADMIN_TABS + GSA_ADMIN_TABS + MRG_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
+    ] + LEGAL_ADMIN_TABS + RZ_ADMIN_TABS + SV_ADMIN_TABS + DST_ADMIN_TABS + BK_ADMIN_TABS + SYS_ADMIN_TABS + DNS_ADMIN_TABS + DEBUG_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + VG_ADMIN_TABS + (idc_tab_visible($me) ? IDC_ADMIN_TABS : []) + (gwf_tab_visible($me) ? GWF_ADMIN_TABS : []) + (pp_tab_visible($me) ? PP_ADMIN_TABS : []) + TT_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + VM_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + GH_ADMIN_TABS + MV_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + GL_ADMIN_TABS + GT_ADMIN_TABS + GSA_ADMIN_TABS + MRG_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + GB_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     if (mxa_is_rootadmin($me)) {   // 💬 GhostChat: nur RootAdmins/Besitzerin (Regel „A“ und Bestätigung prüft der Reiter selbst, gc_view)
@@ -2501,6 +2504,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_st_view(); ?>
 <?php elseif (isset(AV_ADMIN_TABS[$tab])): ?>
         <?php admin_av_view(); ?>
+<?php elseif (isset(GT_ADMIN_TABS[$tab])): ?>
+        <?php admin_gt_view(); ?>
 <?php elseif (isset(GL_ADMIN_TABS[$tab])): ?>
         <?php admin_gl_view(); ?>
     <?php elseif (isset(UPL_ADMIN_TABS[$tab])): ?>
