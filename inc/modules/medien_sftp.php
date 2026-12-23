@@ -29,7 +29,12 @@ function ma_proc(array $argv, string $stdin, array $env, int $timeout, ?string $
         $st = proc_get_status($p);
         foreach ([1 => 'out', 2 => 'err'] as $i => $v) { $d = stream_get_contents($pipes[$i]); if ($d !== false && strlen($$v) < 4 * 1048576) $$v .= $d; }
         if (!$st['running']) { $rc = (int)$st['exitcode']; break; }
-        if (microtime(true) > $end) { proc_terminate($p, 9); break; }
+        if (microtime(true) > $end) {   // erst freundlich: sftp beendet dann auch sein ssh-Kind; nach 2 s hart
+            proc_terminate($p, 15);
+            for ($i = 0; $i < 100 && proc_get_status($p)['running']; $i++) usleep(20000);
+            proc_terminate($p, 9);
+            break;
+        }
         usleep(20000);
     }
     fclose($pipes[1]); fclose($pipes[2]);
