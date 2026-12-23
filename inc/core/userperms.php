@@ -17,11 +17,11 @@ const UPERM_NOTE_MAX = 200;
 const UPERM_UNTIL = ['' => 'unbefristet', '1' => '1 Tag', '7' => '7 Tage', '30' => '30 Tage', 'date' => 'bis zum Datum'];
 /**
  * Rechte, die KEINE Verwaltung sind (eigenes Konto, Dienste, Community). Alles, was NICHT hier steht, zählt als Verwaltungs-Recht und verlangt
- * bei einem Einzelrecht 2FA beim Anmelden – neue Rechte sind damit von selbst auf der strengen Seite (fail closed).
+ * bei einem Einzelrecht 2FA (Konto UND Anmeldung) – neue Rechte sind damit von selbst auf der strengen Seite (fail closed).
  */
 const UPERM_PLAIN = ['vrcx.access', 'calendar.private', 'budget.access', 'con.access', 'community.use', 'contests.create', 'tutorials.write', 'market.submit', 'market.sell',
     'creator.page', 'posters.view', 'posters.upload', 'media.browse', 'panel.access', 'social.access', 'docs.access', 'cloud.access', 'pixelfed.access', 'chat.access', 'chat.create',
-    'mail.send', 'mail.webmail', 'settings.nsfw', 'nsfw.view', 'nsfw.browse', 'darkroom.access', 'ghost18.use', 'ghost18.vault_dauerauf'];
+    'mail.send', 'mail.webmail', 'nsfw.view', 'nsfw.browse'];   // bewusst NICHT dabei: settings.nsfw (Schalter für alle Besucher), Darkroom/Ghost18 (verlangen ohnehin 2FA)
 
 /** Darf dieses Recht überhaupt einzeln vergeben werden? (bekannt und ein Recht, keine Pflicht) */
 function uperm_grantable(string $perm): bool { return isset(PERMISSIONS[$perm]) && $perm !== ROLE_VPN_PFLICHT; }
@@ -34,6 +34,33 @@ function uperm_active(int $uid): array {
         $st->execute([$uid, time()]);
         return array_values(array_filter(array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN)), 'uperm_grantable'));
     } catch (Throwable $e) { error_log('uperm_active: ' . $e->getMessage()); return []; }
+}
+
+/**
+ * Einzelrechte, die JETZT wirken: Verwaltungs-Rechte (uperm_needs_2fa) erst, wenn das Konto Zwei-Faktor eingerichtet hat – überall (Sitzung, API,
+ * Abgleiche der Dienste). Die laufende Anmeldung prüft zusätzlich uperm_session_filter().
+ */
+function uperm_effective(int $uid): array {
+    $all = uperm_active($uid);
+    if (!array_filter($all, 'uperm_needs_2fa') || uperm_has_2fa($uid)) return $all;
+    return array_values(array_filter($all, fn($p) => !uperm_needs_2fa($p)));
+}
+/** Hat das Konto einen zweiten Faktor? (frisch aus der Datenbank; Fehler → nein) */
+function uperm_has_2fa(int $uid): bool {
+    try {
+        $st = site_db()->prepare('SELECT id, totp_secret FROM users WHERE id = ?'); $st->execute([$uid]); $u = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+        return $u && function_exists('user_has_2fa') && user_has_2fa($u);
+    } catch (Throwable $e) { return false; }
+}
+/**
+ * Laufende Anmeldung (current_user): Verwaltungs-Einzelrechte zählen erst, wenn DIESE Anmeldung mit Zwei-Faktor bewiesen ist – auch wenn das Recht
+ * erst während der Anmeldung vergeben wurde. Rechte aus Rollen, Besitzerin und RootAdmin bleiben unberührt.
+ */
+function uperm_session_filter(array $u): array {
+    $all = uperm_effective((int)($u['id'] ?? 0));
+    if (!array_filter($all, 'uperm_needs_2fa') || twofa_session_2fa($u)) return $u;
+    $u['permissions'] = roles_perms_of((array)$u['roles'], $u, array_values(array_filter($all, fn($p) => !uperm_needs_2fa($p))))[0];
+    return $u;
 }
 
 /** Zeilen eines Kontos für die Anzeige (nur gültige, bekannte Rechte), mit Name der vergebenden Person */

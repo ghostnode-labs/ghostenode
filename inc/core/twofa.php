@@ -230,7 +230,7 @@ function twofa_admin_rights(array $u): bool {
     try {
         if ($uid === auth_owner_id()) return true;
         $perms = !empty($u['preview']) || !isset($u['permissions']) ? roles_user_permissions($uid) : (array)$u['permissions'];
-        if (in_array('admin.access', $perms, true)) return true;
+        if (in_array('admin.access', $perms, true) || in_array('admin.access', uperm_active($uid), true)) return true;   // einzeln vergeben: zählt auch, solange es ohne 2FA noch nicht wirkt
         $row = !empty($u['preview']) || !isset($u['username']) ? user_load($uid) : $u;
         return $row !== null && roles_is_superuser(['id' => $uid, 'username' => (string)($row['username'] ?? '')], true);
     } catch (Throwable $e) { return true; }

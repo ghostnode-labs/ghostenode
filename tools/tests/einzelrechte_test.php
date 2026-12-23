@@ -70,6 +70,7 @@ $lead2 = auth_create('leitung2', $PW, $mem, 'Leitung Zwei'); roles_assign($O(), 
 $anna = auth_create('anna', $PW, $mem, 'Anna');
 $bert = auth_create('bert', $PW, $mem, 'Bert');
 $L = fn() => user_load($lead);
+foreach ([$anna, $bert] as $x) test_2fa_account($x);   // Verwaltungs-Einzelrechte wirken nur bei Konten mit Zwei-Faktor
 
 // ---------- geben / rechnen / entfernen ----------
 $pos = roles_rank(user_load($anna)); $before = $perms($anna);
@@ -141,7 +142,7 @@ uperm_revoke($O(), $anna, 'darkroom.access', $web);
 // ---------- befristet weiterreichen ----------
 $sub = $mk('Unterleitung', ['roles.manage']);
 roles_reorder($O(), [$rLeit, $sub]);
-$uli = auth_create('uli', $PW, $mem, 'Uli'); roles_assign($O(), $uli, $sub, $web);
+$uli = auth_create('uli', $PW, $mem, 'Uli'); test_2fa_account($uli); roles_assign($O(), $uli, $sub, $web);
 uperm_grant($O(), $uli, 'feed.edit', time() + 7200, '', $web);
 t($throws(fn() => uperm_grant(user_load($uli), $anna, 'feed.edit', null, '', $web), 'nur bis') && $throws(fn() => uperm_grant(user_load($uli), $anna, 'feed.edit', time() + 86400, '', $web), 'nur bis'), 'Befristet erhaltenes Recht lässt sich nicht länger/unbefristet weitergeben');
 uperm_grant(user_load($uli), $anna, 'feed.edit', time() + 3600, '', $web);
@@ -188,6 +189,30 @@ t(twofa_user_role_level(user_load($anna)) === 'passkey', 'Strengere Stufe der Ro
 $raw($anna, 'security.manage', time() - 1);
 t(twofa_user_role_level(user_load($anna)) === 'aus', 'Abgelaufen: keine Pflicht mehr');
 set_setting('twofa_roles', ''); $db->exec('DELETE FROM user_permissions');
+
+// Konto ohne 2FA bzw. laufende Anmeldung ohne 2FA: das Recht wirkt noch nicht
+$cem = auth_create('cem', $PW, $mem, 'Cem');
+foreach (['stats.view', 'cloud.access', 'admin.access'] as $p) $raw($cem, $p);
+$cp = user_load($cem)['permissions'];
+t(!in_array('stats.view', $cp, true) && !in_array('stats.view', roles_user_permissions($cem), true) && !wa_can(user_load($cem), 'stats.view') && in_array('cloud.access', $cp, true)
+    && twofa_must_have(user_load($cem)) && twofa_admin_rights(user_load($cem)), 'Konto ohne 2FA: Verwaltungs-Einzelrecht wirkt nirgends, die 2FA-Pflicht gilt trotzdem; Dienst-Recht geht');
+$_SESSION = []; test_2fa_session($cem);
+test_2fa_off(); $cu = current_user(true);
+t(!can('stats.view') && !can('admin.access') && can('cloud.access') && can('calendar.private') && in_array('stats.view', user_load($cem)['permissions'], true), 'Laufende Anmeldung ohne 2FA: neues Verwaltungs-Recht wirkt nicht');
+t(twofa_admin_gate($cu, 'overview', '') === 'relogin', 'Zentrale: neu anmelden');
+test_2fa_session($cem);
+t(can('stats.view') && can('admin.access') && !vpn_wall_blocks(current_user()), 'Nach Anmeldung mit 2FA wirkt es');
+$raw($cem, 'stats.view', time() - 1); current_user(true);
+t(!can('stats.view') && can('admin.access'), 'Ablauf wirkt in der laufenden Anmeldung sofort');
+set_setting('vpn_modus', 'pflicht');
+$_SERVER['SCRIPT_NAME'] = '/admin.php';
+t(vpn_wall_kind(user_load($cem)) === 'modus' && twofa_admin_rights(current_user(true)), 'GhostVPN-Pflicht gilt auch bei einzelnem admin.access');
+set_setting('vpn_modus', 'aus');
+$_SESSION = []; test_2fa_session($owner); $raw($owner, 'stats.view'); test_2fa_off(); $ou = current_user(true);
+t(!array_diff(user_load($owner)['permissions'], $ou['permissions']), 'Besitzerin: ein Einzelrecht nimmt ihr nie etwas');
+$db->exec('DELETE FROM user_permissions'); $_SESSION = [];
+t(!array_filter(['settings.nsfw', 'darkroom.access', 'ghost18.use', 'ghost18.vault_dauerauf', 'adult.moderate', 'gibts.nicht'], fn($p) => !uperm_needs_2fa($p))
+    && !array_filter(UPERM_PLAIN, fn($p) => !isset(PERMISSIONS[$p]) || in_array(perm_meta($p)[0], ['zentrale', 'server', 'moderation', 'debug', 'bot'], true)), 'Liste ohne 2FA-Pflicht: nur eigene Dienste, nie Verwaltung/Moderation');
 
 // ---------- gesperrtes Konto, Marktplatz, Export ----------
 uperm_grant($L(), $anna, 'market.sell', null, 'Stand', $web);

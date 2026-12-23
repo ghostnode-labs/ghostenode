@@ -193,6 +193,7 @@ function admin_uperm_section(array $me, array $target): string {
     if (roles_is_real_owner($target) || roles_is_superuser($target)) $h .= '<p class="rl-note">Dieses Konto hat ohnehin alle Rechte.</p>';
     if (!$rows) $h .= '<p class="muted small">Keine einzelnen Rechte.</p>';
     else {
+        $has2fa = uperm_has_2fa($uid);
         $h .= '<ul class="up-list">';
         foreach ($rows as $r) {
             $p = (string)$r['permission'];
@@ -200,6 +201,7 @@ function admin_uperm_section(array $me, array $target): string {
             $h .= '<li><div class="up-main"><b>' . e($title($p)) . '</b><small>' . e(PERMISSIONS[$p][0]) . '</small>'
                 . '<small class="up-meta">von <span data-no-i18n>' . e($by) . '</span> · seit ' . e(date('d.m.Y H:i', (int)$r['created'])) . ' · '
                 . ($r['expires'] === null ? 'unbefristet' : 'bis ' . e(date('d.m.Y H:i', (int)$r['expires']))) . '</small>'
+                . (uperm_needs_2fa($p) && !$has2fa ? '<small class="up-why">Wirkt erst, wenn das Konto Zwei-Faktor eingerichtet hat.</small>' : '')
                 . ($r['note'] !== '' ? '<small class="up-note" data-no-i18n>' . e($r['note']) . '</small>' : '')
                 . (isset($via[$p]) ? '<small class="up-via">auch über Rolle <span data-no-i18n>' . e(implode(', ', $via[$p])) . '</span></small>' : '') . '</div>';
             $why = $manage ? uperm_base_why($me, $target, $p, $ctx) : '';

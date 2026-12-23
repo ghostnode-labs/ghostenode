@@ -369,7 +369,7 @@ function roles_su_name_blocked(string $name, int $uid = 0): bool {
  * trotzdem nicht (roles_set_perms/roles_assign_why prüfen roles_is_owner). Liste weg/unlesbar → nur die Rechte der Rollen.
  * Das Recht allein öffnet nie den Darkroom: dr_deny_reason prüft weiter Verified 18+, 2FA, Bann, Not-Aus je Person.
  * Hier – und nur hier – kommen auch die Einzelrechte des Kontos dazu (inc/core/userperms.php): nur mit $who['id'] und nie in „Ansicht als Rolle“.
- * $single = nur diese Einzelrechte zählen (null = alle gültigen des Kontos).
+ * $single = nur diese Einzelrechte zählen (null = alle wirksamen des Kontos).
  */
 function roles_perms_of(array $rows, ?array $who = null, ?array $single = null): array {
     $ids = []; $sys = false; $v18 = [];
@@ -390,7 +390,7 @@ function roles_perms_of(array $rows, ?array $who = null, ?array $single = null):
         }
     }
     // Einzelrechte (nur Geben): gültige, bekannte – gelten auch ohne Rolle; der Rang ändert sich dadurch nicht
-    if ($who !== null && empty($who['preview'])) foreach ($single ?? uperm_active((int)($who['id'] ?? 0)) as $k) $p[$k] = true;
+    if ($who !== null && empty($who['preview'])) foreach ($single ?? uperm_effective((int)($who['id'] ?? 0)) as $k) $p[$k] = true;
     // 💬 chat.create (ROLE_OWNER_TOGGLE_PERMS): die Besitzerin hat es immer; sonst NUR aus einer Rolle, der sie es gegeben hat – nie über RootAdmin/Systemrolle
     $own = false;
     try { $own = $who !== null && empty($who['preview']) && !empty($who['id']) && (int)$who['id'] === auth_owner_id(); } catch (Throwable $e) { $own = false; }   // ohne user_load (sonst Rekursion)

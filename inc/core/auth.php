@@ -132,6 +132,7 @@ function current_user(bool $refresh = false): ?array {
     }
     $GLOBALS['__auth_prev_last'] = (int)($s['last'] ?? 0);   // vorheriger Aufruf (18+-Auszeit: Startpunkt für Sitzungen ohne eigenen Zustand)
     $_SESSION['auth']['last'] = time();
+    $u = uperm_session_filter($u);   // Verwaltungs-Einzelrechte erst nach einer Anmeldung mit 2FA (inc/core/userperms.php)
     if (!empty($s['preview'])) $u = role_preview_apply($u, (int)$s['preview']);
     $user = $u;
     // 🔒 Sperre nach Leerlauf (inc/core/twofa_lock.php): gesperrt → 423/Sperrseite statt der Antwort (Abmelden + Not-Aus gehen immer)
