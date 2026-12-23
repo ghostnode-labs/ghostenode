@@ -61,21 +61,23 @@ module.exports = function create({ cfg, http, kv, now, sleep = ms => new Promise
         if (at > t) await sleep(at - t);
     }
     /** ein Abruf bei www.pixiv.net mit dem Login; Fehler nie mit Cookie, Adresse oder Pixiv-Meldung */
-    async function get(path, { raw = false } = {}) {
+    async function get(path, { raw = false, r18 = false } = {}) {
         await slot();
         let r;
         try {
-            r = await http('pixiv', BASE + path, { okStatus: [400, 401, 403, 404], redirects: 0, timeout: 20000, maxBytes: 4 * 1024 * 1024, headers: {
+            r = await http('pixiv', BASE + path, { as: 'text', okStatus: [400, 401, 403, 404], redirects: 0, timeout: 20000, maxBytes: 4 * 1024 * 1024, headers: {
                 'User-Agent': c.userAgent, Referer: BASE + '/', Cookie: 'PHPSESSID=' + c.session, 'Accept-Language': 'en', Accept: 'application/json' } });
         } catch (e) {
             if (e && e.status === 429) pausedUntil = Math.max(pausedUntil, now() + (e.retry_after || 60) * 1000);
-            if (e && e.code === 'upstream_error' && /Weiterleitung/.test(e.message)) { lastError = 'redirect'; throw M.err(502, 'provider_refused', 'Pixiv leitet um (Login abgelaufen?) – „ghostnode socialapi pixiv zugang“.'); }
+            if (e && e.code === 'upstream_error' && /Weiterleitung/.test(e.message)) { lastError = 'redirect'; throw M.err(502, 'provider_refused', 'Pixiv leitet um (Login abgelaufen?) – „ghostnode socialapi pixiv zugang“.', { reason: 'login' }); }
             throw e;
         }
-        const j = r.data;
-        if (r.status === 401 || r.status === 403) { lastError = 'login'; pausedUntil = Math.max(pausedUntil, now() + 5 * 60000); throw M.err(502, 'provider_refused', 'Pixiv lehnt den Login ab – „ghostnode socialapi pixiv zugang“ erneuern.', { upstream: r.status }); }
+        // Fehlerseiten kommen als HTML – darum erst den Status auswerten, dann JSON lesen
+        if ((r.status === 401 || r.status === 403) && r18) { lastError = 'r18'; throw M.err(502, 'provider_refused', 'Pixiv zeigt die R-18-Rangliste nicht (Login abgelaufen oder R-18 im Pixiv-Konto aus).', { reason: 'r_adult_or_login' }); }   // nur diese Liste, keine Pause für alles
+        if (r.status === 401 || r.status === 403) { lastError = 'login'; pausedUntil = Math.max(pausedUntil, now() + 5 * 60000); throw M.err(502, 'provider_refused', 'Pixiv lehnt den Login ab – „ghostnode socialapi pixiv zugang“ erneut ausführen.', { reason: 'login' }); }
         if (r.status === 404) throw M.err(404, 'not_found', 'Bei Pixiv nicht gefunden.');
         if (r.status === 400) throw M.err(400, 'bad_request', 'Pixiv lehnt die Anfrage ab.');
+        let j; try { j = r.data === '' ? null : JSON.parse(r.data); } catch (e) { lastError = 'bad_shape'; throw M.err(502, 'upstream_error', 'Pixiv: unerwartete Antwort.', { reason: 'bad_shape' }); }
         if (raw) { lastError = ''; return j; }
         if (!j || typeof j !== 'object' || j.error === true) {
             lastError = 'error';
@@ -122,7 +124,7 @@ module.exports = function create({ cfg, http, kv, now, sleep = ms => new Promise
 
     async function ranking(mode, { limit, cursor }) {
         const page = pageOf(cursor, 10);
-        const j = await get('/ranking.php?mode=' + mode + '&content=illust&p=' + page + '&format=json', { raw: true });
+        const j = await get('/ranking.php?mode=' + mode + '&content=illust&p=' + page + '&format=json', { raw: true, r18: /_r18$/.test(mode) });
         if (!j || !Array.isArray(j.contents)) { lastError = 'bad_shape'; throw M.err(502, 'upstream_error', 'Pixiv: unerwartete Antwort (Rangliste' + (/_r18$/.test(mode) ? ' – R-18 im Pixiv-Konto an?' : '') + ').'); }
         const r18 = /_r18$/.test(mode);
         const items = j.contents.map(x => x && itemOf({ id: x.illust_id, title: x.title, url: x.url, tags: x.tags, userId: x.user_id, userName: x.user_name,

@@ -243,6 +243,10 @@ function nsfw_social_err(string $label, int $code, array $j, string $setup): str
     if ($c === 'budget_exhausted') return 'Das Tagesbudget für ' . $label . ' ist für heute aufgebraucht – morgen geht es weiter.';
     if ($code === 429 || in_array($c, ['rate_limited', 'upstream_budget', 'provider_paused'], true)) return $label . ' bremst gerade – bitte kurz warten.';
     if ($code === 401) return 'Die GhostSocial API kennt den Schlüssel der Webseite nicht – „ghostnode socialapi install“ erneut ausführen.';
+    $why = (string)($j['error']['reason'] ?? '');
+    if ($c === 'provider_refused' && $why === 'r_adult_or_login') return $label . ' zeigt die R-18-Rangliste nicht: Login abgelaufen, oder in den Pixiv-Einstellungen ist „R-18-Werke anzeigen“ aus.' . (nsfw_social_owner() ? ' Login erneuern: „ghostnode socialapi pixiv zugang“.' : '');
+    if ($c === 'provider_refused' && $why === 'login') return $label . ' lehnt den Login ab.' . (nsfw_social_owner() ? ' Erneuern: „ghostnode socialapi pixiv zugang“.' : '');
+    if ($why === 'bad_shape') return $label . ' antwortet anders als erwartet – bitte später noch einmal.';
     if ($c === 'forbidden') return 'Unbekannte Bilder-Quelle.';
     return $label . ' meldet Fehler ' . $code . ($c !== '' ? ' (' . preg_replace('/[^a-z_]/', '', $c) . ')' : '') . '.';
 }

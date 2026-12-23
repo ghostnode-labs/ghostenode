@@ -181,6 +181,10 @@ t(nsfw_pixiv_blocked([], [], ["jk\u{200b}fox"]) && nsfw_pixiv_blocked(['Ｋjk'],
 foreach (['ろり', 'おねしょた', '正太'] as $w) t(nsfw_minor_term($w), 'auch in der gemeinsamen Prüfung: ' . $w);
 foreach (['とろり', 'ころり', 'いろり', 'しょたい', 'ようじょう', '正太郎', '風景', 'fox girl', 'big breasts', '人妻', '熟女', 'お姉さん', 'ケモノ', '巨乳', 'hatsune miku'] as $w) t(!nsfw_pixiv_blocked([$w], [$w], [$w]), 'nicht gesperrt: ' . $w);
 $GLOBALS['__sa_transport'] = $sa; $replies = $save;
+$replies['/v1/pixiv/feed/ranking-daily_r18'] = [502, ['ok' => false, 'error' => ['code' => 'provider_refused', 'reason' => 'r_adult_or_login']]];
+$m = $err(fn() => nsfw_search('pixiv', '', 'nsfw', 'new', 1, 40));
+t(str_contains($m, 'R-18-Rangliste') && str_contains($m, 'ghostnode socialapi pixiv zugang') && !str_contains($m, '502'), 'R-18-Rangliste verweigert: verständlicher Hinweis statt „Fehler 502“');
+$replies = $save;
 
 // ---- Favoriten: Rohadressen geprüft, fremde Rechner/Seiten abgelehnt
 $p = $by['1'];
