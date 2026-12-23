@@ -129,7 +129,7 @@
             form.q.placeholder = 'Kategorie, z. B. ' + (nsfw ? p.cats.nsfw : p.cats.sfw)[0];
         } else if (isGs) { cats.hidden = true; form.q.placeholder = 'Text, #Hashtag oder @Konto – leer = neueste'; }
         else if (isPx) { cats.hidden = true; form.q.placeholder = 'Schlagwörter, z. B. 風景 fox -ai · leer = Rangliste · @Nutzer-Nr. · Pixiv-Adresse'; }
-        else { cats.hidden = true; form.q.placeholder = 'Tags, z. B. fox solo -feral'; }
+        else { cats.hidden = true; form.q.placeholder = isBox(prov.value) ? 'Datei- und Ordnernamen (-wort schließt aus)' : 'Tags, z. B. fox solo -feral'; }
     }
     prov.addEventListener('change', () => { if (NS.providers[prov.value].cats || prov.value === 'x' || prov.value === 'reddit') form.q.value = ''; provChanged(); });
     form.order.addEventListener('change', () => { if (form.order.dataset.rg === '1') store.set('rg-sort', form.order.value); });

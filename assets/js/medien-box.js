@@ -62,7 +62,6 @@
                     form.order.dataset.box = '1';
                 }
                 form.rating.hidden = true;
-                form.q.placeholder = 'Suche in Datei- und Ordnernamen (-wort schließt aus)';
             } else {
                 if (folderSel) folderSel.hidden = true;
                 form.rating.hidden = false;
