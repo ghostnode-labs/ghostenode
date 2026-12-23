@@ -214,7 +214,8 @@ pel_panel_files() {   # Release-Archiv laden, prüfen und (über die alte Fassun
     if curl -fsSL --proto '=https' -m 60 -o "$work/checksum.txt" "https://github.com/pelican-dev/panel/releases/download/$PEL_PANEL_VERSION/checksum.txt"; then
         grep -q "^$PEL_PANEL_SHA256 " "$work/checksum.txt" || { rm -rf "$work"; die "checksum.txt der Veröffentlichung passt nicht zur fest eingetragenen Prüfsumme – abgebrochen."; }
     fi
-    if tar -tzf "$work/panel.tar.gz" | grep -qE '^/|(^|/)\.\.(/|$)'; then rm -rf "$work"; die "Archiv enthält unsichere Pfade – abgebrochen."; fi
+    # Liste erst ablegen, dann prüfen: „tar … | grep -q“ kann unter pipefail trotz Treffer „falsch“ melden (tar bekommt SIGPIPE)
+    if ! tar -tzf "$work/panel.tar.gz" > "$work/liste" || [ ! -s "$work/liste" ] || grep -qE '^/|(^|/)\.\.(/|$)' "$work/liste"; then rm -rf "$work"; die "Archiv enthält unsichere Pfade – abgebrochen."; fi
     install -d -m 0755 "$PEL_DIR"
     tar -xzf "$work/panel.tar.gz" -C "$PEL_DIR" --no-same-owner --no-same-permissions
     rm -rf "$work"
