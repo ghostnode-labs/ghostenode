@@ -1,67 +1,60 @@
 ---
-title: GhostPush – Warnungen aufs Handy
-summary: Wichtige Warnungen von GhostNode auf dein Android-Handy schicken lassen.
+title: GhostPush – Meldungen auf deine Geräte
+summary: Im Browser oder auf dem Android-Handy erfahren, wenn bei GhostNode etwas Neues auf dich wartet.
 ---
 
 ## Was ist das?
 
-GhostPush schickt dir Warnungen von GhostNode direkt aufs Handy. Du brauchst dafür die App **ntfy** auf deinem Handy.
+GhostPush schickt dir eine kurze Meldung, zum Beispiel wenn neue Post in deinem Postfach liegt. Die Meldung sagt nur, dass es etwas Neues gibt. Absender, Betreff und Inhalt stehen nie darin.
 
-Im Moment gibt es GhostPush nur für die Besitzerin und für RootAdmins. Andere Konten sehen den Bereich nicht.
+Du findest alles unter **Mein Bereich** im Reiter **GhostPush**. Es gibt zwei Wege, und du kannst beide benutzen:
 
-Eine Meldung ist kurz und neutral formuliert. Sie enthält keine Inhalte, keine Namen und keine Geheimnisse. Ein Beispiel: „Das Server-Backup ist fehlgeschlagen oder braucht Aufmerksamkeit.“
+- **Dieser Browser:** ohne zusätzliche App.
+- **ntfy-App (Android):** über den eigenen Meldedienst von GhostNode, ohne Google.
 
-## Welche Warnungen es gibt
+## Im Browser einschalten
 
-Du wählst unter **Was gemeldet wird** diese Gruppen:
+1. Öffne GhostNode in dem Browser, der die Meldungen bekommen soll.
+2. Wähle **Mein Bereich → GhostPush → Benachrichtigungen aktivieren**.
+3. Erlaube die Benachrichtigungen, wenn dein Browser danach fragt.
 
-- **Backup**
-- **Updates**
-- **Dienste**
-- **Speicherplatz**
-- **Anmeldung und Angriffe**
+Der Versand läuft über den Hersteller deines Browsers, also Google, Microsoft, Mozilla oder Apple. Das sind US-Anbieter. Der Inhalt ist verschlüsselt, der Anbieter sieht aber Zeitpunkt und Gerät. Wenn du das nicht möchtest, nimm die ntfy-App.
 
-Mit **Ruhezeit von** und **bis** legst du eine Zeit fest, in der nichts gemeldet wird. Dringende Warnungen kommen aber auch dann, zum Beispiel bei einem Ausfall oder einem fehlgeschlagenen Backup. Alles andere wartet bis nach der Ruhezeit.
+**iPhone und iPad:** Füge die Seite zuerst zum Home-Bildschirm hinzu und öffne sie von dort.
 
-Unter **Heute** siehst du, wie viele Meldungen zugestellt wurden, aufgegeben oder gebremst wurden.
+Meldungen aus VRC Nexus schaltest du dort extra ein.
 
-## Einrichten mit der App ntfy
+## Mit der ntfy-App einrichten
 
-1. Installiere auf deinem Android-Handy die offizielle App **ntfy**. Am besten holst du sie aus **F-Droid**.
-2. Öffne in GhostNode **Mein Bereich** und wähle den Reiter **GhostPush**.
-3. Trage unter **Name des Geräts** einen Namen ein, zum Beispiel „Handy“.
-4. Wähle **Gerät hinzufügen**. Die Zugangsdaten erscheinen einmal:
-   - **Server**
-   - **Thema**
-   - **Benutzername**
-   - **Passwort**
-5. Öffne in der App ntfy die Option **Anderen Server verwenden**. Trage den **Server** ein. Danach trägst du das **Thema**, den **Benutzernamen** und das **Passwort** ein und abonnierst das Thema.
-6. Erlaube in den Android-Einstellungen eine Akku-Ausnahme für ntfy. So kommen Meldungen sofort an.
+1. Installiere auf deinem Android-Handy die App **ntfy**, am besten aus **F-Droid**.
+2. Trage unter **Name des Geräts** einen Namen ein und wähle **Gerät hinzufügen**.
+3. Die Seite zeigt dir einmal **Server**, **ntfy-Thema**, **Benutzername** und **Passwort**.
+4. Abonniere in der App ein Thema, wähle dort **Anderen Server verwenden** und trage die vier Angaben ein.
+5. Erlaube der App die Akku-Ausnahme, damit Meldungen sofort ankommen.
 
-Den QR-Code auf der Seite kannst du mit der App scannen. Er enthält nur Server und Thema, nicht das Passwort.
+Der QR-Code enthält nur Server und Thema, nicht das Passwort. Hast du die Angaben verloren, entferne das Gerät und lege es neu an.
 
-Die Zugangsdaten werden nur einmal gezeigt. Notiere sie nicht irgendwo, wo andere sie sehen können. Wenn du sie verloren hast, entferne das Gerät und lege es neu an.
+## Einstellen, was ankommt
 
-Änderungen an GhostPush gehen nur mit einer Anmeldung mit Zwei-Faktor. Die Knöpfe sind sonst ausgegraut. Die Zwei-Faktor-Anmeldung findest du unter **Mein Konto**.
+Unter **Meine Benachrichtigungen** wählst du:
 
-## Gerät hinzufügen und entfernen
+- worüber du eine Meldung bekommst,
+- ob sie über den Browser, die ntfy-App oder beides kommt,
+- eine **Ruhezeit**. In dieser Zeit warten Meldungen bis danach.
 
-**Gerät hinzufügen:** siehe oben. Du kannst mehrere Geräte anlegen.
+## Geräte entfernen
 
-**Gerät entfernen:** Unter **Meine Geräte** wählst du bei dem Gerät **Entfernen** und bestätigst. Der Zugang ist sofort weg. Das Handy bekommt dann keine Meldungen mehr.
+Unter **Meine Geräte** siehst du alle angemeldeten Geräte und kannst jedes einzeln entfernen oder abmelden. Hast du ein Handy verloren, entferne es hier. Auch wenn du dein Passwort änderst, werden alle Geräte entfernt und du richtest sie neu ein.
 
-**Testmeldung senden:** Unter **Meine Geräte** schickt **Testmeldung senden** eine Probe aufs Handy. Das ist die beste Prüfung, ob alles klappt.
+## Es kommt nichts an?
 
-## Was tun, wenn nichts ankommt
+1. Wähle unter **Meine Geräte** den Knopf **Testmeldung senden**.
+2. Prüfe, ob gerade deine Ruhezeit läuft.
+3. Prüfe, ob die Meldung und der Weg unter **Meine Benachrichtigungen** angehakt sind.
+4. **Browser:** Sieh in den Einstellungen deines Browsers nach, ob GhostNode Benachrichtigungen senden darf.
+5. **ntfy-App:** Prüfe Server, Thema, Benutzername, Passwort und die Akku-Ausnahme.
+6. Hilft das nicht, entferne das Gerät und richte es neu ein.
 
-Prüfe der Reihe nach:
+## Für Besitzerin und RootAdmins
 
-1. Hast du das Thema in ntfy wirklich abonniert? Der Server muss **Anderen Server verwenden** sein, nicht der Standard-Server der App.
-2. Sind Server, Thema, Benutzername und Passwort genau so eingegeben wie auf der Seite?
-3. Hast du die Akku-Ausnahme für ntfy erlaubt? Manche Handys halten Apps sonst im Hintergrund an.
-4. Ist gerade die Ruhezeit? Dann kommen nur dringende Warnungen.
-5. Ist die Kategorie der Meldung unter **Was gemeldet wird** angehakt?
-6. Sendest du **Testmeldung senden**? Meldet GhostPush „liegt in der Warteschlange“, antwortet der Dienst gerade nicht. Warte kurz und versuche es später noch einmal. Testmeldungen gehen nicht öfter als etwa alle 10 Sekunden.
-7. Hilft nichts, entferne das Gerät und lege es neu an. Dann bekommst du neue Zugangsdaten.
-
-Unter **Meine Geräte** steht bei jedem Gerät, wann zuletzt etwas zugestellt wurde. Steht dort „noch nichts zugestellt“, ist bisher nichts bei diesem Gerät angekommen.
+Server-Warnungen kommen nur über die ntfy-App und nur auf Geräte, die mit einer Anmeldung mit Zwei-Faktor hinzugefügt wurden. Welche Warnungen kommen, stellst du unter **Server-Warnungen** ein. Dringende Warnungen kommen auch in der Ruhezeit.
