@@ -533,7 +533,12 @@ function me_export(array $u): array {
         'sessions' => $sess->fetchAll(), 'activity' => $log->fetchAll()];
     try {   // Einzelne Rechte (ohne Angabe, wer sie vergeben hat)
         require_once APP_ROOT . '/inc/core/roles.php';
-        if ($up = uperm_rows($uid)) $out['einzelne_rechte'] = array_map(fn($r) => ['recht' => $r['permission'], 'name' => ROLE_PERM_TITLES[$r['permission']] ?? $r['permission'],
+        // 18+-Rechte nur mit Namen, wenn das 18+-Tor für diese Person offen ist – sonst neutral
+        require_once __DIR__ . '/age18acc.php';
+        $up = uperm_rows($uid); $ok18 = $up && v18_allowed($u);
+        foreach ($up as &$r) if (!$ok18 && uperm_is_adult((string)$r['permission'])) { $r['permission'] = 'weiteres Recht (Einzelheiten auf Anfrage)'; $r['note'] = ''; }
+        unset($r);
+        if ($up) $out['einzelne_rechte'] = array_map(fn($r) => ['recht' => $r['permission'], 'name' => ROLE_PERM_TITLES[$r['permission']] ?? $r['permission'],
             'notiz' => (string)$r['note'], 'seit' => date('c', (int)$r['created']), 'bis' => $r['expires'] === null ? null : date('c', (int)$r['expires'])], $up);
     } catch (Throwable $e) { error_log('me_export (einzelne_rechte): ' . get_class($e)); }
     try { require_once __DIR__ . '/gcqueer.php'; $out['lgbtqia'] = gq_export_user($uid); } catch (Throwable $e) { /* 🏳️‍🌈 freiwillige Angaben + Einwilligungsprotokoll */ }

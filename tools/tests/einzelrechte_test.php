@@ -231,6 +231,30 @@ t(str_contains($html, 'Einzelne Rechte (1)') && str_contains($html, 'name="actio
 $own = admin_uperm_section(current_user(), user_load($lead));
 t(!str_contains($own, 'value="up_add"') && str_contains($own, 'nicht selbst'), 'Eigenes Konto: kein Hinzufügen');
 
+// Notiz/Vergebende nur mit „Rollen verwalten“; 18+-Rechtenamen nur für Personen, die sie vergeben können oder haben
+$raw($anna, 'darkroom.access'); $raw($anna, 'users.manage');
+$db->prepare('UPDATE user_permissions SET note = ? WHERE user_id = ?')->execute(['Geheime Notiz <b>x</b>', $anna]);
+$html = admin_uperm_section(current_user(true), user_load($anna));
+t(!array_filter(array_keys(PERMISSIONS), fn($p) => uperm_is_adult($p) && (str_contains($html, '"' . $p . '"') || str_contains($html, '<b>' . e(ROLE_PERM_TITLES[$p]) . '</b>'))) && !preg_match('~darkroom|ghost18~i', $html) && str_contains($html, 'die du nicht verwalten kannst:</span> <b>1</b>') && str_contains($html, 'Geheime Notiz &lt;b&gt;x'), 'Ohne eigenes 18+-Recht: keine 18+-Rechtenamen, nur die Anzahl; Notiz escaped');
+$_SESSION = []; test_2fa_session($owner);
+t(str_contains(admin_uperm_section(current_user(true), user_load($anna)), 'value="ghost18.use"'), 'Besitzerin sieht alle');
+$_SESSION = []; $raw($bert, 'users.view'); test_2fa_session($bert);
+t(can('users.view') && admin_uperm_section(current_user(true), user_load($anna)) === '', 'Nur Benutzerliste: kein Abschnitt, keine Notiz');
+$_SESSION = []; test_2fa_session($lead);
+$ex = json_encode(me_export(user_load($anna))['einzelne_rechte'], JSON_UNESCAPED_UNICODE);
+t(!str_contains($ex, 'darkroom') && str_contains($ex, 'auf Anfrage') && str_contains($ex, 'users.manage'), 'Datenexport ohne 18+-Tor: neutral statt 18+-Rechtename');
+$db->exec('DELETE FROM user_permissions');
+// Protokoll: Notiz nur beim Recht, Änderung mit altem Stand, 18+-Rechte maskiert
+uperm_grant($L(), $anna, 'links.edit', null, 'Vertraulich-XY', $web); uperm_grant($L(), $anna, 'links.edit', time() + 86400, '', $web);
+uperm_grant($O(), $anna, 'darkroom.access', null, '', $web); $throws(fn() => uperm_grant(user_load($admin), $anna, 'ghost18.use', null, '', $web));
+uperm_revoke($O(), $anna, 'darkroom.access', $web);
+$dump = json_encode($db->query('SELECT action, username, detail FROM audit_log')->fetchAll(PDO::FETCH_ASSOC), JSON_UNESCAPED_UNICODE);
+$ev = $db->query("SELECT nsfw, action, detail FROM event_log WHERE detail LIKE '%darkroom.access%' OR detail LIKE '%ghost18.use%'")->fetchAll(PDO::FETCH_ASSOC);
+t(!str_contains($dump, 'Vertraulich-XY') && str_contains($dump, 'Einzelrecht geändert') && str_contains($dump, '(vorher unbefristet)'), 'Protokoll ohne Notiz-Text, Änderung mit vorherigem Stand');
+t(!preg_match('~anna[^}]*(darkroom|ghost18)~', $dump) && count(array_filter($ev, fn($e) => str_starts_with($e['action'], 'Einzelrecht') && (int)$e['nsfw'] === 1)) >= 3
+    && !array_filter($ev, fn($e) => str_starts_with($e['action'], 'Einzelrecht') && !(int)$e['nsfw']), 'Protokoll: 18+-Rechte nur maskiert, im 18+-Bereich vollständig');
+$db->exec('DELETE FROM user_permissions');
+
 // ---------- gefälschte Anfragen (Mock-Server) ----------
 $db->exec('DELETE FROM user_permissions');
 $router = $tmp . '/router.php';

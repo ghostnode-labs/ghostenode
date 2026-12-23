@@ -192,6 +192,25 @@ function uperm_until(string $kind, string $date = ''): ?int {
     throw new RoleDenied('Bitte einen gültigen Ablauf wählen.');
 }
 
+/** 18+-Recht? (Name und Vergabe nur für Personen sichtbar, die es vergeben können oder selbst haben) */
+function uperm_is_adult(string $perm): bool { return in_array($perm, ROLE_NSFW_PERMS, true) || perm_meta($perm)[0] === 'adult'; }
+function uperm_visible(array $actor, string $perm): bool {
+    return !uperm_is_adult($perm) || roles_can_grant($actor, $perm) || in_array($perm, (array)($actor['permissions'] ?? []), true);
+}
+/** Protokoll. 18+-Rechte mit Personenbezug wie alle 18+-Vorgänge: Einzelheiten nur im maskierten 18+-Bereich (log_record_nsfw), sonst „🔞 ***“. */
+function uperm_audit(string $action, string $who, string $perm, string $detail, ?array $actor, string $result = 'ok'): void {
+    if (!uperm_is_adult($perm)) { audit($action, $who . ' · ' . $detail, 'security', $actor); return; }
+    try {
+        require_once __DIR__ . '/logs.php';
+        log_record_nsfw($action, ['actor_id' => isset($actor['id']) ? (int)$actor['id'] : null, 'actor' => (string)($actor['username'] ?? ''), 'target' => $who, 'detail' => $detail, 'level' => 'security', 'result' => $result]);
+    } catch (Throwable $e) { error_log('uperm_audit: ' . get_class($e)); }
+}
+/** Ablehnen + protokollieren (18+-Rechte maskiert) */
+function uperm_deny(array $actor, string $who, string $perm, string $what, string $msg): void {
+    uperm_audit('Einzelrecht verweigert', $who, $perm, $what . ' ' . mb_substr($perm, 0, 60) . ' – ' . $msg, $actor, 'abgelehnt');
+    throw new RoleDenied($msg);
+}
+
 /** nach jeder Änderung: dieselben Folgen wie bei Rollen (Marktplatz, GhostSocials) */
 function uperm_followup(int $uid, string $perm): void {
     if (in_array($perm, ['market.sell', 'market.manage'], true)) roles_market_recheck([$uid]);
@@ -202,12 +221,14 @@ function uperm_followup(int $uid, string $perm): void {
 function uperm_grant(array $actor, int $uid, string $perm, ?int $until, string $note, array $ctx): string {
     $t = user_load($uid);
     if (!$t) throw new RoleDenied('Konto nicht gefunden.');
-    $what = 'Einzelrecht ' . mb_substr($perm, 0, 60) . ' an @' . $t['username'];
-    if ($w = uperm_base_why($actor, $t, $perm, $ctx)) roles_deny($actor, $what, $w);
+    $who = '@' . $t['username'];
+    if ($w = uperm_base_why($actor, $t, $perm, $ctx)) uperm_deny($actor, $who, $perm, 'geben:', $w);
     if ($until !== null && $until <= time()) throw new RoleDenied('Das Ablaufdatum liegt in der Vergangenheit.');
     $limit = uperm_actor_limit($actor, $perm);
-    if ($limit !== null && ($until === null || $until > $limit)) roles_deny($actor, $what, 'Du hast dieses Recht selbst nur bis ' . date('d.m.Y H:i', $limit) . ' – länger kannst du es nicht vergeben.');
+    if ($limit !== null && ($until === null || $until > $limit)) uperm_deny($actor, $who, $perm, 'geben:', 'Du hast dieses Recht selbst nur bis ' . date('d.m.Y H:i', $limit) . ' – länger kannst du es nicht vergeben.');
     $note = mb_substr(trim(preg_replace('/[\x00-\x1f]+/u', ' ', $note) ?? ''), 0, UPERM_NOTE_MAX);
+    $old = uperm_row($uid, $perm);
+    $till = fn(?int $x) => $x !== null ? 'bis ' . date('d.m.Y H:i', $x) : 'unbefristet';
     $db = site_db();
     $db->beginTransaction();
     try {
@@ -217,7 +238,8 @@ function uperm_grant(array $actor, int $uid, string $perm, ?int $until, string $
         $db->commit();
     } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
     uperm_followup($uid, $perm);
-    audit('Einzelrecht vergeben', '@' . $t['username'] . ' · +' . $perm . ($until !== null ? ' bis ' . date('d.m.Y H:i', $until) : ' · unbefristet') . ($note !== '' ? ' · ' . $note : ''), 'security', $actor);
+    // Die Notiz selbst steht nur beim Recht (roles.manage) – das Protokoll sehen mehr Personen und es wird nicht gelöscht
+    uperm_audit($old ? 'Einzelrecht geändert' : 'Einzelrecht vergeben', $who, $perm, '+' . $perm . ' · ' . $till($until) . ($old ? ' (vorher ' . $till($old['expires'] === null ? null : (int)$old['expires']) . ')' : '') . ($note !== '' ? ' · mit Notiz' : ''), $actor);
     return 'Recht „' . (ROLE_PERM_TITLES[$perm] ?? $perm) . '“ an ' . user_label($t) . ' vergeben.';
 }
 
@@ -225,13 +247,13 @@ function uperm_grant(array $actor, int $uid, string $perm, ?int $until, string $
 function uperm_revoke(array $actor, int $uid, string $perm, array $ctx): string {
     $t = user_load($uid);
     if (!$t) throw new RoleDenied('Konto nicht gefunden.');
-    $what = 'Einzelrecht ' . mb_substr($perm, 0, 60) . ' von @' . $t['username'] . ' entfernen';
-    if ($w = uperm_base_why($actor, $t, $perm, $ctx)) roles_deny($actor, $what, $w);
+    $who = '@' . $t['username'];
+    if ($w = uperm_base_why($actor, $t, $perm, $ctx)) uperm_deny($actor, $who, $perm, 'entfernen:', $w);
     $st = site_db()->prepare('DELETE FROM user_permissions WHERE user_id = ? AND permission = ?'); $st->execute([$uid, $perm]);
     if (!$st->rowCount()) throw new RoleDenied('Dieses Konto hat das Recht nicht einzeln.');
     if ((int)$t['id'] !== (int)$actor['id']) user_bump_sessions($uid);
     uperm_followup($uid, $perm);
-    audit('Einzelrecht entfernt', '@' . $t['username'] . ' · −' . $perm, 'security', $actor);
+    uperm_audit('Einzelrecht entfernt', $who, $perm, '−' . $perm, $actor);
     return 'Recht „' . (ROLE_PERM_TITLES[$perm] ?? $perm) . '“ von ' . user_label($t) . ' entfernt.';
 }
 
@@ -246,7 +268,7 @@ function uperm_cleanup(): int {
         if (!$del->rowCount()) continue;
         $n++;
         uperm_followup((int)$r['user_id'], (string)$r['permission']);
-        audit('Einzelrecht abgelaufen', '@' . (string)($r['username'] ?? '#' . $r['user_id']) . ' · −' . $r['permission'], 'security', ['id' => null, 'username' => 'system']);
+        uperm_audit('Einzelrecht abgelaufen', '@' . (string)($r['username'] ?? '#' . $r['user_id']), (string)$r['permission'], '−' . $r['permission'], ['id' => null, 'username' => 'system']);
     }
     if ($n) { try { require_once APP_ROOT . '/inc/modules/admindev.php'; adm_sweep('Einzelrecht abgelaufen'); } catch (Throwable $e) { /* ohne Admin-Geräte */ } }
     return $n;

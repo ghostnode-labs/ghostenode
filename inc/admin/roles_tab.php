@@ -181,18 +181,22 @@ function admin_uperm_via(array $rows): array {
  * noch einmal. Ohne Skripte bedienbar; assets/js/roles.js filtert nur die Auswahl.
  */
 function admin_uperm_section(array $me, array $target): string {
+    if (!can('roles.manage')) return '';   // Notiz und Vergebende sieht nur, wer Rollen verwalten darf – nicht jede Person mit der Benutzerliste
     $uid = (int)$target['id'];
-    $rows = uperm_rows($uid);
+    $all = uperm_rows($uid);
+    $rows = array_values(array_filter($all, fn($r) => uperm_visible($me, (string)$r['permission'])));
+    $hid = count($all) - count($rows);
     $via = admin_uperm_via((array)($target['roles'] ?? roles_user_rows($uid)));
-    $manage = can('roles.manage') && empty($me['preview']);
+    $manage = empty($me['preview']);
     $ctx = ['via' => 'web'];
     $hidden = '<input type="hidden" name="tab" value="users"><input type="hidden" name="back_user" value="' . $uid . '"><input type="hidden" name="user" value="' . $uid . '">';
     $title = fn(string $p) => ROLE_PERM_TITLES[$p] ?? $p;
-    $h = '<section class="panel sz-xl up-card" id="einzelrechte" aria-labelledby="upTitle"><div class="panel-title"><span id="upTitle">// Einzelne Rechte (' . count($rows) . ')</span></div>';
+    $h = '<section class="panel sz-xl up-card" id="einzelrechte" aria-labelledby="upTitle"><div class="panel-title"><span id="upTitle">// Einzelne Rechte (' . count($all) . ')</span></div>';
     $h .= '<p class="rl-note">Zusätzlich zu den Rollen dieses Kontos. Einzelne Rechte geben nur dazu, nehmen nie etwas weg und ändern den Rang nicht.</p>';
     if (roles_is_real_owner($target) || roles_is_superuser($target)) $h .= '<p class="rl-note">Dieses Konto hat ohnehin alle Rechte.</p>';
-    if (!$rows) $h .= '<p class="muted small">Keine einzelnen Rechte.</p>';
-    else {
+    if ($hid) $h .= '<p class="muted small"><span>Weitere Rechte, die du nicht verwalten kannst:</span> <b>' . $hid . '</b></p>';
+    if (!$all) $h .= '<p class="muted small">Keine einzelnen Rechte.</p>';
+    elseif ($rows) {
         $has2fa = uperm_has_2fa($uid);
         $h .= '<ul class="up-list">';
         foreach ($rows as $r) {
@@ -221,7 +225,7 @@ function admin_uperm_section(array $me, array $target): string {
     elseif ($manage) {
         $have = array_flip(array_column($rows, 'permission'));
         $groups = [];
-        foreach (PERMISSIONS as $p => [$label]) if (uperm_grantable($p)) $groups[perm_meta($p)[0]][$p] = $label;
+        foreach (PERMISSIONS as $p => [$label]) if (uperm_grantable($p) && uperm_visible($me, $p)) $groups[perm_meta($p)[0]][$p] = $label;
         $h .= '<details class="up-add"><summary class="btn btn-sm">Recht hinzufügen</summary><form method="POST" action="admin.php?tab=users" class="up-form">' . $hidden . '<input type="hidden" name="action" value="up_add">';
         $h .= '<div class="up-opts"><label>Ablauf<select name="until">';
         foreach (UPERM_UNTIL as $k => $l) $h .= '<option value="' . e((string)$k) . '">' . e($l) . '</option>';
@@ -253,7 +257,7 @@ function admin_uperm_section(array $me, array $target): string {
         . '<li>Vergeben kann, wer Rollen verwalten darf – nur Rechte, die man selbst hat, nur an Konten unter dem eigenen Rang und nie an sich selbst.</li>'
         . '<li>Mit Ablauf endet das Recht von selbst zum genannten Zeitpunkt. Entfernen wirkt sofort, die Person muss sich dann neu anmelden.</li>'
         . '<li>Verwaltungs-Rechte verlangen eine Zwei-Faktor-Anmeldung, auch wenn nur ein einzelnes Recht vergeben ist.</li>'
-        . '<li>18+-Rechte wirken nur zusätzlich zur Altersprüfung; „Verified 18+“ lässt sich hier nicht vergeben.</li>'
+        . (uperm_visible($me, 'nsfw.view') ? '<li>18+-Rechte wirken nur zusätzlich zur Altersprüfung; „Verified 18+“ lässt sich hier nicht vergeben.</li>' : '')
         . '<li>In „Ansicht als Rolle“ zählen einzelne Rechte nicht. Jede Änderung steht im Protokoll.</li></ul></details>';
     return $h . '</section>';
 }

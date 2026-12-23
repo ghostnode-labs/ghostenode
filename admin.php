@@ -1376,7 +1376,7 @@ if ($mode === 'panel') {
                                     EXISTS (SELECT 1 FROM user_sessions s WHERE s.user_id = u.id AND s.last_seen > datetime('now','localtime','-15 minutes')) AS online
                              FROM users u JOIN roles r ON r.id = u.role_id ORDER BY r.is_system DESC, r.position DESC, u.username")->fetchAll();
         $user_roles = roles_rows_for(array_column($users, 'id'));   // alle Rollen je Konto (höchste zuerst)
-        $user_extra = uperm_counts();   // einzelne Rechte je Konto (Kennzeichen „+N einzeln“, Filter)
+        $user_extra = can('roles.manage') ? uperm_counts() : [];   // einzelne Rechte je Konto (Kennzeichen „+N einzeln“, Filter)
     }
     $can_um = can('users.manage');
     if ($tab === 'users' && ($detail_id = (int)($_GET['user'] ?? 0))) {
@@ -1885,7 +1885,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <div class="u-toolbar">
                 <input type="search" id="uSearch" placeholder="Suchen: Name, Notiz, IP …">
                 <select id="uRole"><option value="">Alle Rollen</option><?php foreach ($roles as $r): ?><option value="<?php echo (int)$r['id']; ?>"><?php echo e($r['name']); ?></option><?php endforeach; ?></select>
-                <select id="uState"><option value="">Alle</option><option value="active">aktiv</option><option value="off">deaktiviert</option><option value="online">gerade online</option><option value="no2fa">ohne 2FA</option><option value="expiring">mit Ablaufdatum</option><option value="must">Passwortwechsel offen</option><option value="einzeln">hat einzelne Rechte</option></select>
+                <select id="uState"><option value="">Alle</option><option value="active">aktiv</option><option value="off">deaktiviert</option><option value="online">gerade online</option><option value="no2fa">ohne 2FA</option><option value="expiring">mit Ablaufdatum</option><option value="must">Passwortwechsel offen</option><?php if (can('roles.manage')): ?><option value="einzeln">hat einzelne Rechte</option><?php endif; ?></select>
                 <span class="muted small" id="uCount"></span>
             </div>
             <?php if ($can_um): ?>

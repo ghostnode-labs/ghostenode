@@ -22,3 +22,6 @@ hat einzelne Rechte	has individual permissions	a des droits individuels	個別�
 Die eigenen Rechte ändert man nicht selbst.	You cannot change your own permissions.	On ne modifie pas ses propres droits.	自分の権限は自分で変更できません。
 Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.	You don’t hold this permission yourself – you can’t grant it.	Vous n’avez pas ce droit – vous ne pouvez pas l’accorder.	自分が持っていない権限は付与できません。
 Die GhostVPN-Pflicht ist eine Pflicht, kein Recht – sie gibt es nur an Rollen.	The GhostVPN requirement is an obligation, not a permission – it exists only on roles.	L’obligation GhostVPN est une obligation, pas un droit : elle n’existe que sur les rôles.	GhostVPN必須は権限ではなく義務で、ロールにのみ設定できます。
+Wirkt erst, wenn das Konto Zwei-Faktor eingerichtet hat.	Takes effect only once the account has two-factor set up.	Ne prend effet qu’une fois la double authentification configurée sur le compte.	アカウントで二要素認証を設定してから有効になります。
+Dieses Recht hast du selbst nur befristet – in eine Rolle kommt es nicht.	You only hold this permission for a limited time – it can’t be added to a role.	Vous n’avez ce droit que temporairement – il ne peut pas être ajouté à un rôle.	この権限は期限付きのため、ロールには追加できません。
+Weitere Rechte, die du nicht verwalten kannst:	Other permissions you cannot manage:	Autres droits que vous ne pouvez pas gérer :	あなたが管理できないその他の権限：
