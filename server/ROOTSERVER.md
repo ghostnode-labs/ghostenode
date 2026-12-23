@@ -2148,7 +2148,7 @@ Dateien im Ordner fasst der Server nicht an (nur eigene Reste `.gnma-*.teil`).
    Unterordner, gehört dieser Teil davor (z. B. `daten/Bilder/Download`).
 3. Zugriffsarten: **SSH-Unterstützung** und **Externe Erreichbarkeit** einschalten; „Nur lesen“ aus. Samba/WebDAV sind dafür nicht nötig.
 4. Passwort für den Sub-Account setzen.
-5. Webseite → **Medien → Einstellungen** (SFW oder NSFW) → Karte „Mein Speicher (Storage Box)“: Rechner `uNNNNN-subN.your-storagebox.de`,
+5. Webseite → **Medien → Einstellungen** (SFW oder NSFW) → Karte „Mein Speicher (Storage Box)“: Rechnername `uNNNNN-subN.your-storagebox.de`,
    Benutzer `uNNNNN-subN`, Passwort → **Speichern** → **Verbindung testen**. Beim ersten Mal den angezeigten Fingerabdruck bestätigen
    (er muss dem von Hetzner veröffentlichten entsprechen, sonst bricht die Seite ab).
 

@@ -237,7 +237,7 @@ function ma_cfg_save(array $in): string {
     $user = strtolower(trim((string)($in['user'] ?? '')));
     $pw = (string)($in['password'] ?? '');
     if (!preg_match('/^u\d{1,12}-sub\d{1,4}$/D', $user)) throw new NsfwError('Benutzer: bitte einen Sub-Account der Form uNNNNN-subN (nie das Hauptkonto).');
-    if (!preg_match('/^u\d{1,12}-sub\d{1,4}\.your-storagebox\.de$/D', $host) || $host !== $user . '.your-storagebox.de') throw new NsfwError('Rechner: bitte ' . $user . '.your-storagebox.de (muss zum Benutzer passen).');
+    if (!preg_match('/^u\d{1,12}-sub\d{1,4}\.your-storagebox\.de$/D', $host) || $host !== $user . '.your-storagebox.de') throw new NsfwError('Rechnername: bitte ' . $user . '.your-storagebox.de (muss zum Benutzer passen).');
     $used = ma_used();
     if ($used !== null && isset($used[$user])) throw new NsfwError('Dieser Sub-Account ist schon vergeben (' . mb_substr((string)$used[$user], 0, 80) . ') – bitte einen eigenen anlegen.');
     $c = ma_cfg();
@@ -262,7 +262,7 @@ function ma_login(array $c): ?array {
 /** Verbindung testen (≤ 15 s): Hostschlüssel (beim ersten Mal bestätigen), Schreiben, Lesen, Löschen. → Antwort für die Seite */
 function ma_test(string $confirm = ''): array {
     $c = ma_cfg();
-    if (empty($c['user']) || empty($c['pw'])) throw new NsfwError('Zuerst Rechner, Benutzer und Passwort speichern.');
+    if (empty($c['user']) || empty($c['pw'])) throw new NsfwError('Zuerst Rechnername, Benutzer und Passwort speichern.');
     $start = microtime(true);
     if (empty($c['known'])) {
         $k = ma_keyscan($c['host'], 6);
@@ -471,7 +471,7 @@ function ma_card_html(string $class): string {
     return '<section class="' . e($class) . ' mda-card" id="mdaCard" aria-labelledby="mdaCardT"><h2 id="mdaCardT">Mein Speicher (Storage Box)</h2>'
         . '<p class="mda-state' . ($s['verbunden'] ? ' ok' : '') . '" id="mdaState" role="status">' . e($state) . '</p>'
         . '<form id="mdaForm" autocomplete="off">'
-        . '<label>Rechner<input type="text" name="host" value="' . e($s['host']) . '" placeholder="u000000-sub1.your-storagebox.de" spellcheck="false" autocapitalize="none" required></label>'
+        . '<label>Rechnername<input type="text" name="host" value="' . e($s['host']) . '" placeholder="u000000-sub1.your-storagebox.de" spellcheck="false" autocapitalize="none" required></label>'
         . '<label>Benutzer<input type="text" name="user" value="' . e($s['user']) . '" placeholder="u000000-sub1" spellcheck="false" autocapitalize="none" required></label>'
         . '<label>Passwort<input type="password" name="password" autocomplete="new-password" placeholder="' . ($s['has_pw'] ? 'leer lassen = behalten' : 'Passwort des Sub-Accounts') . '"></label>'
         . '<div class="mda-row"><button type="submit" class="btn btn-sm">Speichern</button><button type="button" class="btn btn-sm" id="mdaTest">Verbindung testen</button>'
@@ -480,7 +480,7 @@ function ma_card_html(string $class): string {
         . '<li>Hetzner Console → deine Storage Box → „Sub-accounts“ → neuer Sub-Account.</li>'
         . '<li>Basisordner: genau dein Download-Ordner, z. B. <code>Bilder/Download</code> (liegt der Ordner tiefer, entsprechend länger).</li>'
         . '<li>Einschalten: „SSH-Unterstützung“ und „Externe Erreichbarkeit“; Samba/WebDAV nicht nötig; nicht „nur lesen“.</li>'
-        . '<li>Passwort setzen, hier Rechner, Benutzer und Passwort eintragen, speichern, testen.</li></ol></details></section>';
+        . '<li>Passwort setzen, hier Rechnername, Benutzer und Passwort eintragen, speichern, testen.</li></ol></details></section>';
 }
 
 /** Kopfleiste, Datenblock, Stylesheet und Skript – nur für die Besitzerin */

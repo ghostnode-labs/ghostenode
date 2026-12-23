@@ -2552,7 +2552,7 @@ Dieser Link ist ungültig, abgelaufen oder wurde schon benutzt.	This link is inv
 Zu viele Versuche – bitte später noch einmal.	Too many attempts – please try again later.	Trop de tentatives – réessaie plus tard.	試行回数が多すぎます。しばらくしてから再度お試しください。
 Anfrage abgelehnt (abgelaufenes Formular) – bitte den Link aus der Nachricht noch einmal öffnen.	Request rejected (expired form) – please open the link from the message again.	Demande refusée (formulaire expiré) – rouvre le lien du message.	リクエストは拒否されました（フォームの期限切れ）。メッセージのリンクを開き直してください。
 Mein Speicher (Storage Box)	My storage (Storage Box)	Mon stockage (Storage Box)	マイストレージ（Storage Box）
-Rechner	Host	Hôte	ホスト
+Rechnername	Host name	Nom d’hôte	ホスト名
 Benutzer	User	Utilisateur	ユーザー
 So legst du den Sub-Account an	How to create the sub-account	Comment créer le sous-compte	サブアカウントの作り方
 Verbunden	Connected	Connecté	接続済み
