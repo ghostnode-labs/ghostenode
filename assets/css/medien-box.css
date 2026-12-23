@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: AGPL-3.0-only – Medien: eigene Dateien (Karte, Meldefeld) */
+.mbx-card label, .mbx-report label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: .8125rem; }
+.mbx-card input, .mbx-report input, .mbx-report select, #boxFolder { min-height: 44px; max-width: 100%; box-sizing: border-box; }
+.mbx-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.mbx-row .btn, .mbx-report .btn { min-height: 44px; }
+.mbx-note { font-size: .875rem; }
+.mbx-state { font-weight: 600; overflow-wrap: anywhere; }
+.mbx-info { font-size: .8125rem; color: #8696ab; overflow-wrap: anywhere; }
+.mbx-card summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.mbx-card :focus-visible, .mbx-report :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

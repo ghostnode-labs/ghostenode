@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 30;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage
+const SITE_SCHEMA_VERSION = 32;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 32: 🔞 Medien-Quelle aus dem eigenen Speicher (31 vergeben)
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -48,6 +48,7 @@ const PERMISSIONS = [
     'media.browse'           => ['Medien (medien.php): Favoriten, gespeicherte Suchen und eigene Listen – stöbern geht auch ohne Anmeldung', 'Inhalte'],
     'nsfw.browse'            => ['NSFW-Galerie (e621, Rule34, Danbooru …) öffnen – nur für Volljährige', 'Inhalte'],
     'darkroom.access'        => ['18+ GhostStrip (Darkroom, darkroom.<domain>, zweite Pixelfed-Instanz): durchs Tor + „Mit GhostID anmelden“ – nur zusammen mit Verified 18+ (das Recht allein reicht nie), vergibt nur die Besitzerin; Not-Aus sperrt sofort; bei Sperre „weich“ (schaltet nur die Besitzerin) nicht nötig – Verified 18+ + Zwei-Faktor bleiben Pflicht', 'Inhalte'],
+    'medien.storagebox'      => ['Storagebox-Galerie: die eigene Ablage der Besitzerin in der 18+-Galerie ansehen (nur lesen) – wirkt nur zusätzlich zum vollen 18+-Tor (Verified 18+, NSFW an, kein Not-Aus, kein Ein-Klick-Privat); vergibt und entzieht nur RootAdmin', 'Inhalte'],
     'adult.moderate'         => ['18+-Moderator: 18+-Räume (GhostStrip Chat) moderieren und Voraussetzung für alle 18+-Verwaltungsaktionen der Zentrale – wirkt nur mit eigenem gültigem Verified 18+ (automatisch oder manuell durch die Besitzerin) und ohne Not-Aus; vergibt und entzieht nur RootAdmin (Besitzerin 2026-12-19). Aktionen der Besitzerin (manuelle Verified-18+/18++-Vergabe, 18+-Regeln, Not-Aus aufheben) bleiben ihr vorbehalten', 'Inhalte'],
     'chat18.moderate'        => ['GhostStrip Chat (18+-Räume in GhostChat) moderieren: hinauswerfen, bannen, Nachrichten löschen – wirkt nur, wenn das Konto selbst durchs Darkroom-Tor kommt (Verified 18+, Zwei-Faktor) und den Räumen zugestimmt hat; nie einladen (das macht nur das System-Konto), vergibt nur die Besitzerin', 'Inhalte'],
     'countdown.edit'         => ['Countdowns bearbeiten', 'Kalender'],
@@ -241,6 +242,7 @@ const PERMISSION_META = [
     'nsfw.browse' => ['adult', '🔞'],
     'darkroom.access' => ['adult', '🔞'],
     'adult.moderate' => ['adult', '🔞'],
+    'medien.storagebox' => ['adult', '🔞'],
     'chat18.moderate' => ['adult', '🔞'],
     'ghost18.use' => ['adult', '🔞'],
     'ghost18.vault_dauerauf' => ['adult', '🔞'],
@@ -1180,6 +1182,35 @@ function site_migrate(PDO $db): void {
                 done     INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_medien_ablage_user ON medien_ablage(user_id);
+        ");
+    }
+    if ($version < 32) {   // Medien-Quelle „Storagebox“ (Besitzerin 2026-12-23): Index der eigenen Dateien (nur lesen) und dauerhaft Ausgeblendetes – rein additiv
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS medien_box (
+                id     TEXT PRIMARY KEY,
+                path   TEXT NOT NULL,
+                phash  TEXT NOT NULL UNIQUE,
+                folder TEXT NOT NULL DEFAULT '',
+                name   TEXT NOT NULL DEFAULT '',
+                search TEXT NOT NULL,
+                size   INTEGER NOT NULL DEFAULT 0,
+                mtime  INTEGER NOT NULL DEFAULT 0,
+                kind   TEXT NOT NULL DEFAULT '',
+                hidden INTEGER NOT NULL DEFAULT 0,
+                seen   INTEGER NOT NULL DEFAULT 0,
+                rnd    INTEGER NOT NULL DEFAULT 0,
+                chk    INTEGER NOT NULL DEFAULT 0,
+                thumb  INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_medien_box_new ON medien_box(hidden, mtime);
+            CREATE TABLE IF NOT EXISTS medien_box_hidden (
+                hkey   TEXT PRIMARY KEY,
+                ref    TEXT NOT NULL DEFAULT '',
+                name   TEXT NOT NULL DEFAULT '',
+                reason TEXT NOT NULL DEFAULT '',
+                by_id  INTEGER NOT NULL DEFAULT 0,
+                at     INTEGER NOT NULL DEFAULT 0
+            );
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

@@ -60,7 +60,7 @@ const ROLE_MANAGED = [
     'markt_verkaeufer' => ['VRChat-Abzeichen „Verkäufer in der Creator-Economy“ auf dem verbundenen, geprüften VRChat-Konto (inc/modules/marktverkauf.php) – gibt nur das Recht „Im Marktplatz verkaufen“, nie VIP', false],
 ];
 /** Rechte, die die Rolle „Verified 18+“ nie geben kann (18+ prüft immer die Verifizierung selbst) */
-const ROLE_NSFW_PERMS = ['nsfw.view', 'nsfw.browse', 'settings.nsfw', 'nexus.age', 'darkroom.access', 'chat18.moderate', 'ghost18.use', 'ghost18.vault_dauerauf', 'adult.moderate'];
+const ROLE_NSFW_PERMS = ['nsfw.view', 'nsfw.browse', 'settings.nsfw', 'nexus.age', 'darkroom.access', 'chat18.moderate', 'ghost18.use', 'ghost18.vault_dauerauf', 'adult.moderate', 'medien.storagebox'];
 /** Rechte, die nur die Besitzerin einer Rolle HINZUFÜGEN darf (Entziehen darf, wer die Rolle verwalten darf) – 🔞 Darkroom */
 const ROLE_OWNER_GRANT_PERMS = ['darkroom.access', 'chat18.moderate', 'ghost18.use', 'ghost18.vault_dauerauf'];   // 🔞 GhostStrip Chat moderieren und 🔞 Ghost18: ebenso nur die Besitzerin
 /**
@@ -69,7 +69,7 @@ const ROLE_OWNER_GRANT_PERMS = ['darkroom.access', 'chat18.moderate', 'ghost18.u
  * in roles_set_perms/roles_assign_why/roles_remove/roles_duplicate/roles_copy_perms, protokolliert. Nie automatisch über Systemrollen; RootAdmin hat
  * es über seinen Status (alle Rechte), die Besitzerin immer. Wirkt nur mit eigenem Verified 18+ (adult_mod_ok, inc/modules/age18acc.php).
  */
-const ROLE_ROOT_GRANT_PERMS = ['adult.moderate', 'debug.panel', 'debug.perm_explain', 'debug.preview_any', 'debug.log_view', 'debug.mail_preview', 'debug.cache_clear', 'debug.flags'];   // 🐞 debug.*: nie für Gäste, nie automatisch über Systemrollen
+const ROLE_ROOT_GRANT_PERMS = ['adult.moderate', 'medien.storagebox', 'debug.panel', 'debug.perm_explain', 'debug.preview_any', 'debug.log_view', 'debug.mail_preview', 'debug.cache_clear', 'debug.flags'];   // 🐞 debug.*: nie für Gäste, nie automatisch über Systemrollen
 /** 🛡 GhostVPN-Pflicht an einer Rolle (eine Pflicht, kein Recht): setzt, wer Rollen verwalten darf; entfernt nur die Besitzerin (2026-12-20) */
 const ROLE_VPN_PFLICHT = 'zentrale.vpn_pflicht';
 /** Hintergrund, gegen den Rollenfarben ≥ 4.5:1 haben müssen (hellste dunkle Fläche: --gn-surface-2) */
@@ -102,6 +102,7 @@ const ROLE_PERM_TITLES = [
     'ghost18.use' => 'Ghost18',
     'ghost18.vault_dauerauf' => 'Ghost18: Tresor dauerhaft offen',
     'adult.moderate' => '18+-Moderator',
+    'medien.storagebox' => 'Storagebox-Galerie',
     'debug.panel' => 'Debug-Leiste', 'debug.perm_explain' => 'Warum erlaubt/verboten?', 'debug.preview_any' => 'Ansicht als jede Rolle', 'debug.log_view' => 'Fehlerprotokoll lesen',
     'debug.mail_preview' => 'Mail-Vorschau', 'debug.cache_clear' => 'Zwischenspeicher leeren', 'debug.flags' => 'Schalter ansehen',
     'zentrale.vpn_pflicht' => 'GhostVPN-Pflicht (Zentrale)',
