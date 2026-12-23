@@ -21,7 +21,10 @@ const EVIL = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script
     const t = async (label, fn) => {
         n++;
         try { const info = await fn(); console.log('ok   ' + label + (info ? ' – ' + info : '')); }
-        catch (e) { fails++; console.log('FAIL ' + label + ' – ' + String(e.message).split('\n').slice(0, 6).join(' ')); }
+        catch (e) {
+            fails++; console.log('FAIL ' + label + ' – ' + String(e.message).split('\n').slice(0, 6).join(' '));
+            if (shots) for (const [i, c] of browser.contexts().entries()) for (const pg of c.pages()) await pg.screenshot({ path: path.join(shots, 'fail-' + n + '-' + i + '.png') }).catch(() => {});
+        }
     };
     const open = async (uid, o) => {
         const x = o || {};
@@ -222,6 +225,9 @@ const EVIL = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script
             assert.ok(!(await msgTexts(p)).includes('von Gerät zwei'));
             await banner.locator('summary').click();
             await banner.getByRole('button', { name: 'Annehmen' }).click();
+            await dialog(p).getByText('angemeldet').first().waitFor();
+            assert.strictEqual(await p.evaluate(() => document.activeElement.textContent), 'Nummer vergleichen', 'Hauptknopf');
+            await btn(p, 'Ohne Vergleich annehmen').click();
             await waitText(p, 'von Gerät zwei');
             bob2.close();
         });
@@ -271,6 +277,10 @@ const EVIL = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script
             await nav(p, 'Geräte').click();
             const dev = p.locator('.gc-device', { hasText: 'Anderer Browser' });
             await dev.getByRole('button', { name: 'Das bin ich', exact: true }).click();
+            await dialog(p).getByText('Gerätenummer').waitFor();
+            await btn(p, 'Nummer vergleichen').click();
+            await dialog(p).locator('.gc-code').waitFor();
+            await btn(p, 'Stimmt überein').click();
             await dev.getByText('bestätigt', { exact: true }).waitFor({ timeout: 30000 });
             if (shots) await p.screenshot({ path: path.join(shots, '4-geraete-1024.png') });
             await dev.getByRole('button', { name: 'Entfernen', exact: true }).click();

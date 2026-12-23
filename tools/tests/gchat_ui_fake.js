@@ -30,7 +30,7 @@ function page(csrf, home) {
 
 /** → { box, url, close(), backups, users: Set } ; Anmeldung = Cookie „gcu“ (Konto-Kennung) */
 async function start() {
-    const box = F.mailbox(), backups = {}, x = { box, backups, stateFail: null, log: [], many: false };
+    const box = F.mailbox(), backups = {}, x = { box, backups, stateFail: null, log: [], many: false, names: {}, blocks: {}, deny: null };
     const bk = (uid, a, b) => {
         const mine = (backups[uid] = backups[uid] || {});
         if (a === 'backup_list') return { items: Object.entries(mine).map(([device, v]) => ({ device, ver: v.ver, created: v.created, updated: v.updated, size: v.data.length })) };
@@ -64,6 +64,10 @@ async function start() {
                 if (q.headers['x-csrf-token'] !== 'tok-test') return out(403, { error: 'Anfrage abgelehnt.', code: 'csrf' });
                 const b = raw ? JSON.parse(raw) : {};
                 if (x.stateFail && a === 'state') throw x.stateFail;
+                if (x.deny) { const e = x.deny(uid, a, b); if (e) throw e; }
+                const list = () => ({ items: Array.from(x.blocks[uid] || []).map(id => ({ uid: id, name: x.names[id] || '' })) });
+                if (a === 'blocks') return out(200, list());
+                if (a === 'block') { const set = (x.blocks[uid] = x.blocks[uid] || new Set()); if (b.on) set.add(b.uid); else set.delete(b.uid); return out(200, list()); }
                 if (a === 'state') return out(200, { me: uid, name: x.name || '', preview: false, panic: !!x.panic, devices: Object.entries(box.devs).filter(([, d]) => d.uid === uid).map(([device, d]) => ({ device, kind: d.kind === undefined ? 'web' : d.kind, mine: true, created: d.created, last_seen: d.created, shared: false })) });
                 if (a === 'logout') return out(200, { ok: true });
                 if (/^backup_/.test(a)) return out(200, bk(uid, a, b));
@@ -72,8 +76,9 @@ async function start() {
                     assert(Array.isArray(b.uids) && b.uids.length <= 50);
                     const items = {};
                     for (const u2 of b.uids.slice(0, x.many === 'part' ? 1 : 50)) items[u2] = (await box.api(uid)('devices', { uid: u2 })).devices;
-                    return out(200, { items });
+                    return out(200, { items, names: Object.fromEntries(b.uids.filter(u2 => x.names[u2] && items[u2] && items[u2].length).map(u2 => [u2, x.names[u2]])) });
                 }
+                if (a === 'devices' && x.names[b.uid] && b.uid !== uid) return out(200, Object.assign(await box.api(uid)(a, b), { name: x.names[b.uid] }));
                 return out(200, await box.api(uid)(a, b));
             } catch (e) {
                 if (e.net) return q.socket.destroy();
