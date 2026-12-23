@@ -1,0 +1,205 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# shellcheck disable=SC2034,SC2016,SC1111   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht
+# Tests für GhostSearch (Block „gn-search“, server/searxng/*) – nur mit Attrappen: git/python3/systemctl/nft/curl/certbot/nginx sind
+# Platzhalter, alle Pfade in einem Wegwerf-Ordner; kein Netz, kein /etc, nie echte Konten.   bash tools/tests/search_root_test.sh
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)
+REPO=$(cd "$HERE/../.." && pwd)
+PASS=0; FAILN=0
+t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
+has() { grep -qF -- "$2" "$1"; }
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+
+# ---------------- Hülle gn_search.py: Filter gegen Attrappen von searx/flask
+S=$T/stub; mkdir -p "$S/searx" "$S/searx/search"
+cat > "$S/flask.py" <<'PY'
+class _R:
+    headers = {}
+request = _R()
+PY
+cat > "$S/searx/__init__.py" <<'PY'
+class _E:
+    def __init__(self, engine, frei):
+        self.engine = engine; self.gn_frei = frei; self.request = lambda q, p: None
+engines_map = {"a": _E("qwant", True), "b": _E("youtube", False), "openstreetmap": _E("openstreetmap", True)}
+PY
+cat > "$S/searx/engines.py" <<'PY'
+from searx import engines_map as engines
+PY
+cat > "$S/searx/preferences.py" <<'PY'
+class Preferences:
+    def validate_token(self, engine): return True
+PY
+cat > "$S/searx/utils.py" <<'PY'
+def searxng_useragent(): return "SearXNG/test"
+PY
+cat > "$S/searx/webapp.py" <<'PY'
+def app(environ, start_response):
+    body = environ["wsgi.input"].read(int(environ.get("CONTENT_LENGTH") or 0)) if environ["REQUEST_METHOD"] == "POST" else b""
+    start_response("200 OK", [])
+    return [environ.get("QUERY_STRING", "").encode(), b"|", body]
+PY
+cat > "$S/searx/search/__init__.py" <<'PY'
+class SearchWithPlugins:
+    def search(self): return None
+PY
+cat > "$T/t.py" <<'PY'
+import io, sys
+import gn_search, flask, searx.preferences, searx.engines
+g = gn_search
+def run(path, method="GET", qs="", body="", ctype="application/x-www-form-urlencoded"):
+    st = []
+    env = {"PATH_INFO": path, "REQUEST_METHOD": method, "QUERY_STRING": qs, "CONTENT_TYPE": ctype, "CONTENT_LENGTH": str(len(body)), "wsgi.input": io.BytesIO(body.encode())}
+    out = b"".join(g.application(env, lambda s, h: st.append(s)))
+    return st[0], out.decode()
+ok = []
+def t(c, n): ok.append(bool(c)); (c or print("✖ " + n))
+t(g.clean_query("!bing hallo !!g !! welt") == "hallo welt".replace(" welt", "  welt") or g.clean_query("!bing hallo !!g !! welt").split() == ["hallo", "welt"], "Bangs entfernt")
+_, out = run("/search", "POST", "engines=bing&enabled_engines=x&q=%21go+katze", "q=%21%21g+maus&safesearch=0&format=json&engines=google&preferences=abc&disabled_plugins=x&category_general=on&language=de")
+q, body = out.split("|")
+t(q == "q=katze" and body == "q=maus&category_general=on&language=de", "nur erlaubte Felder: %r %r" % (q, body))
+t(run("/search", "POST", body='{"q":1}', ctype="application/json")[0].startswith("415"), "anderer Inhaltstyp abgelehnt")
+t(run("/search", "POST", body="q=" + "a" * 20000)[0].startswith("413"), "zu lang abgelehnt")
+for p in ("/autocompleter", "/config", "/stats", "/stats/errors", "/metrics", "//config", "/favicon_proxy"):
+    t(run(p)[0].startswith("404"), "gesperrt: " + p)
+t(run("/preferences", "GET", "preferences=abc")[1].startswith("|"), "Einstellungs-Link ohne Parameter")
+flask.request.headers = {}
+p = searx.preferences.Preferences()
+t(p.validate_token(searx.engines.engines["a"]) and not p.validate_token(searx.engines.engines["b"]), "ohne Kopf: ungefilterte Quelle weg")
+flask.request.headers = {"X-GN-Voll": "1"}
+t(p.validate_token(searx.engines.engines["b"]) and g.engine_allowed("b", True) and not g.engine_allowed("b", False) and not g.engine_allowed("fehlt", True), "mit Kopf: alle")
+class Big:
+    def __iter__(self): return iter([b"x" * (1024 * 1024)] * 7)
+try:
+    list(g._Capped(Big())); t(False, "Bild zu groß")
+except OSError:
+    t(True, "")
+sys.exit(0 if all(ok) else 1)
+PY
+( cd "$T" && PYTHONPATH="$S:$REPO/server/searxng" GN_SEARCH_CHECK=1 python3 -B t.py ); t $(( $? == 0 )) "Hülle: Filter, Sperren, Quellen-Zugang, Bildgrenze"
+
+# ---------------- Einstellungen und Katalog
+Y=$REPO/server/searxng/settings.yml
+env python3 - "$Y" <<'PY'; t $(( $? == 0 )) "settings.yml: sicherer Modus, Sperren, Quellen"
+import sys, re
+try:
+    import yaml
+except ImportError:
+    print("   (PyYAML fehlt – Prüfung der YAML-Struktur übersprungen)"); sys.exit(0)
+c = yaml.safe_load(open(sys.argv[1]))
+ok = c["search"]["safe_search"] == 2 and c["search"]["formats"] == ["html"] and c["search"]["autocomplete"] == "" and c["server"]["limiter"] is False \
+    and c["server"]["image_proxy"] is True and c["server"]["method"] == "POST" and {"safesearch", "method", "image_proxy", "autocomplete"} <= set(c["preferences"]["lock"]) \
+    and c["use_default_settings"]["engines"]["keep_only"] == [] and c["general"]["enable_metrics"] is False and "contact_url" in c["general"]
+for e in c["engines"]:
+    base = e["name"].rsplit(" (", 1)[0]
+    ok &= isinstance(e.get("gn_frei"), bool) and e["inactive"] is False and bool(re.search(r" \((us|fr|de|gb|gr|sg|cz|kr|ru|sitz unbekannt)\)$", e["name"]))
+    ok &= e["engine"] not in ("mojeek", "startpage", "marginalia", "piratebay", "annas_archive", "seekninja", "duckduckgo_web", "magnific", "lingva", "translated", "dictzone", "mozhi")
+    ok &= not ({"files", "translate", "onions"} & set(e["categories"]))
+    if not e["gn_frei"]:
+        ok &= e["disabled"] is True
+    if e["name"].endswith("(us)") and e["engine"] not in ("wikipedia", "wikidata"):
+        ok &= e["disabled"] is True
+    if e["engine"] in ("bing_images", "bing_videos", "duckduckgo") or e["categories"] == ["social media"]:
+        ok &= e["gn_frei"] is False
+sys.exit(0 if ok else 1)
+PY
+
+# ---------------- Modul
+CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
+SEARCH_BASE=$T/opt/searxng; SEARCH_CONF_DIR=$T/etc-gn/gn-search; SEARCH_STATE=$T/var/ghostnode-search; SEARCH_ENV=$CONF_DIR/search-tor.env
+SEARCH_UNIT_DIR=$T/systemd; SEARCH_NGINX_DIR=$T/nginx; SEARCH_LE_LIVE=$T/le; SEARCH_ACME=$T/acme; SEARCH_WEB_SOCK=$T/php.sock; SEARCH_FREE_DIR=$T
+mkdir -p "$T/opt" "$SEARCH_UNIT_DIR" "$T/web/tools" "$T/web/inc/modules"; : > "$T/php.sock"
+: > "$T/web/search-gate.php"; : > "$T/web/tools/suche-tor.php"; : > "$T/web/inc/modules/ghostsearch.php"
+WEB_DIR=$T/web; APP_USER=ghostnode; DOMAIN=example.org; HAS_SYSTEMD=1; FRONT=nginx; NO_TLS=0; LE_EMAIL=x@example.invalid; ARGS=()
+GN_MOD_DIR=$REPO/server/module
+eval "$(root_func save_kv)"
+eval "$(sed -n '/^SEARCH_[A-Z0-9_]*=/p' "$GN_MOD_DIR/85-search.sh" | grep -E '^SEARCH_(COMMIT|REQ_SHA256|PORT|USER|UNIT=|NAME|NFT|REPO)')"
+eval "$(root_block search)"
+declare -F cmd_search search_install search_nginx_conf search_unit_text search_nft_text search_remove >/dev/null; t $(( $? == 0 )) "gn-search-Block gefunden"
+[[ "$SEARCH_COMMIT" =~ ^[0-9a-f]{40}$ ]] && [ "$(sha256sum < "$REPO/server/searxng/requirements.txt" | cut -d' ' -f1)" = "$SEARCH_REQ_SHA256" ]; t $(( $? == 0 )) "Commit und Abhängigkeiten fest"
+[ "$SEARCH_PORT" = 18190 ]; t $(( $? == 0 )) "Port 18190"
+! grep -rl '18190' "$REPO/server/module" "$REPO/server/lib" | grep -v '85-search.sh' >/dev/null; t $(( $? == 0 )) "Port nur von GhostSearch"
+grep -q -- '--require-hashes --only-binary=:all:' "$GN_MOD_DIR/85-search.sh"; t $(( $? == 0 )) "pip nur mit Prüfsummen"
+
+OUT=$T/out.log; LOG=$T/cmd.log; : > "$OUT"; : > "$LOG"
+step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
+die() { echo "DIE $*" >> "$OUT"; exit 1; }
+chown() { echo "chown $*" >> "$LOG"; }; svc() { echo "svc $*" >> "$LOG"; }; svc_user() { echo "svc_user $*" >> "$LOG"; }; gn_path_traverse() { :; }
+need_port() { echo "need_port $*" >> "$LOG"; }; is_active() { return 0; }; systemctl() { echo "systemctl $*" >> "$LOG"; }; install_quiet() { :; }
+nginx_h2_listen() { :; }; nginx_h2_on() { :; }; want() { return 0; }; sleep() { :; }; rand() { printf 'A%.0s' $(seq 1 "$1"); }
+DNS=1; dns_ok() { [ "$DNS" = 1 ]; }
+certbot() { echo "certbot $*" >> "$LOG"; case "$*" in *certonly*) mkdir -p "$SEARCH_LE_LIVE/search.example.org"; echo x > "$SEARCH_LE_LIVE/search.example.org/fullchain.pem"; echo x > "$SEARCH_LE_LIVE/search.example.org/privkey.pem" ;; esac; }
+nginx() { case "$1" in -V) echo '--with-http_auth_request_module --with-http_sub_module' >&2 ;; *) return 0 ;; esac; }
+nft() { echo "nft $*" >> "$LOG"; return 0; }
+HEALTH=1
+curl() { case "$*" in *"/healthz"*) [ "$HEALTH" = 1 ] && echo OK; return 0 ;; *) echo "curl $*" >> "$LOG" ;; esac; }
+git() {   # Attrappe: „fetch“ merkt sich den Commit, „rev-parse“ gibt ihn zurück
+    case "$*" in
+        *" fetch "*) echo "${@: -1}" > "$2/.commit" ;;
+        *" rev-parse HEAD") cat "$2/.commit" ;;
+    esac; echo "git $*" >> "$LOG"
+}
+python3() {   # Attrappe nur für venv/Versionsprüfung; alles andere echt
+    case "$1 ${2:-}" in
+        "-m venv") mkdir -p "$3/bin"; printf '#!/bin/sh\necho "pip $*" >> "%s"\n' "$LOG" > "$3/bin/pip"; printf '#!/bin/sh\nexit 0\n' > "$3/bin/python"; printf '#!/bin/sh\n' > "$3/bin/granian"; chmod +x "$3/bin/"* ;;
+        "-c import sys; sys.exit"*|"-c import ensurepip"*) return 0 ;;
+        *) command python3 "$@" ;;
+    esac
+}
+
+( ARGS=(); search_install ) > "$T/stdout" 2>&1; t $(( $? == 0 )) "install läuft durch ($(head -3 "$T/stdout"; grep DIE "$OUT"))"
+V=$SEARCH_BASE/${SEARCH_COMMIT:0:12}
+[ -f "$V/.fertig" ] && [ "$(readlink "$SEARCH_BASE/current")" = "$V" ] && [ -f "$V/gn_search.py" ] && [ -f "$V/gs.css" ]; t $(( $? == 0 )) "Version je Commit, Verweis current"
+has "$LOG" 'pip install -q --disable-pip-version-check --require-hashes --only-binary=:all:'; t $(( $? == 0 )) "Abhängigkeiten mit --require-hashes"
+C=$SEARCH_CONF_DIR/settings.yml
+[ "$(stat -c %a "$C")" = 640 ] && ! grep -q '@SECRET@\|@HOST@\|@SITE@' "$C" && grep -q 'base_url: "https://search.example.org/"' "$C" && grep -q 'contact_url: "https://example.org/impressum.php"' "$C"; t $(( $? == 0 )) "settings.yml 0640, Platzhalter ersetzt, Impressum als Kontakt"
+! grep -qi '@example\|mailto' "$C"; t $(( $? == 0 )) "keine E-Mail-Adresse in den Einstellungen"
+E=$SEARCH_ENV; [ "$(stat -c %a "$E")" = 640 ] && grep -q "^GS_HOST='search.example.org'" "$E" && grep -q "^GS_KEY='A\{64\}'" "$E" && has "$LOG" "chown root:ghostnode $E.neu"; t $(( $? == 0 )) "search-tor.env 0640 root:ghostnode"
+
+U=$SEARCH_UNIT_DIR/ghostnode-search.service
+for l in 'User=gn-search' 'StandardOutput=null' 'StandardError=null' 'NoNewPrivileges=true' 'ProtectSystem=strict' 'CapabilityBoundingSet=' 'MemoryMax=400M' 'LimitCORE=0'; do grep -qxF "$l" "$U"; t $(( $? == 0 )) "Unit: $l"; done
+grep -q -- '--host 127.0.0.1 --port 18190' "$U" && grep -q -- '--no-access-log --no-log' "$U"; t $(( $? == 0 )) "nur 127.0.0.1, keine Protokolle"
+grep -q '^ExecStartPre=+.* -f .*search.nft$' "$U"; t $(( $? == 0 )) "Netz-Sperre vor jedem Start (sonst startet der Dienst nicht)"
+N=$SEARCH_CONF_DIR/search.nft
+has "$N" 'meta skuid "gn-search" oifname "lo" reject' && has "$N" '169.254.0.0/16' && has "$N" 'fc00::/7' && has "$N" 'udp dport 53 accept'; t $(( $? == 0 )) "nft: Loopback/private Netze gesperrt, DNS erlaubt"
+[ "$(grep -n 'ct state established' "$N" | cut -d: -f1)" -lt "$(grep -n 'oifname "lo"' "$N" | cut -d: -f1)" ]; t $(( $? == 0 )) "nft: Antworten an nginx bleiben möglich"
+command -v nft >/dev/null 2>&1; if [ "$(type -t nft)" = function ] && [ -x /usr/sbin/nft ] && [ "$(id -u)" = 0 ]; then
+    sed 's/"gn-search"/"root"/' "$N" > "$T/nft.chk"; command nft -c -f "$T/nft.chk" >/dev/null 2>&1; t $(( $? == 0 )) "nft: Regeln syntaktisch gültig"; fi
+
+NG=$SEARCH_NGINX_DIR/sites-enabled/ghostnode-search.conf
+[ "$(grep -c 'access_log off;' "$NG")" -ge 2 ] && [ "$(grep -c 'error_log /dev/null crit;' "$NG")" = 2 ] && ! grep -q 'access_log /' "$NG"; t $(( $? == 0 )) "nginx: keine Protokolle"
+has "$NG" 'auth_request /_gn_tor/pruefen;' && has "$NG" 'auth_request /_gn_tor/suche;' && has "$NG" 'error_page 401 = @gn_tor_anmelden;'; t $(( $? == 0 )) "nginx: Tor vor allem, Suchen werden gezählt"
+[ "$(grep -c 'auth_request off;' "$NG")" = 3 ]; t $(( $? == 0 )) "nginx: nur Einlass, Anmelde- und Grenz-Seite ohne Tor"
+! grep -q 'include fastcgi_params' "$NG" && grep -q 'fastcgi_param REQUEST_URI /_gn_tor;' "$NG" && [ "$(grep -c 'fastcgi_param QUERY_STRING \$args;' "$NG")" = 1 ]; t $(( $? == 0 )) "nginx: Tor bekommt nie Adresse oder Suchbegriff (nur beim Einlass das Ticket)"
+! grep -q 'fastcgi_pass_request_body on' "$NG" && grep -q 'fastcgi_pass_request_body off;' "$NG"; t $(( $? == 0 )) "nginx: Tor bekommt keinen Anfrage-Inhalt"
+[ "$(grep -c 'proxy_set_header X-GN-Voll \$gn_voll;' "$NG")" = "$(grep -c 'proxy_pass http://127.0.0.1:18190;' "$NG")" ]; t $(( $? == 0 )) "nginx: Kopf des Besuchers wird überall überschrieben"
+has "$NG" 'return 301 https://$host/;' && has "$NG" 'proxy_set_header X-Forwarded-For 127.0.0.1;' && has "$NG" 'limit_req zone=gn_search'; t $(( $? == 0 )) "nginx: Umleitung ohne Abfrage, keine Besucher-IP, Bremse"
+search_nginx_conf search.example.org 0 > "$T/notls.conf"; ! grep -q proxy_pass "$T/notls.conf" && grep -q 'return 503' "$T/notls.conf"; t $(( $? == 0 )) "ohne Zertifikat nur 503"
+
+# Schlüssel bleibt beim Update; falsche Abhängigkeits-Datei → nichts
+K1=$(cat "$SEARCH_CONF_DIR/secret"); rand() { printf 'B%.0s' $(seq 1 "$1"); }
+( ARGS=(); search_install ) >/dev/null 2>&1; [ "$(cat "$SEARCH_CONF_DIR/secret")" = "$K1" ] && grep -q "^GS_KEY='A\{64\}'" "$E"; t $(( $? == 0 )) "Update behält die Schlüssel"
+( SEARCH_REQ_SHA256=$(printf '0%.0s' {1..64}); ARGS=(); search_preflight ) >/dev/null 2>&1; t $(( $? != 0 )) "geänderte Abhängigkeiten ohne neue Prüfsumme → Abbruch"
+( SEARCH_COMMIT=$(printf 'c%.0s' {1..40}); git() { case "$*" in *" rev-parse HEAD") echo deadbeef ;; esac; }; search_build ) >/dev/null 2>&1; t $(( $? != 0 )) "anderer Stand als der feste Commit → Abbruch"
+[ ! -e "$SEARCH_BASE/$(printf 'c%.0s' {1..12})" ]; t $(( $? == 0 )) "… ohne etwas abzulegen"
+
+# Versionswechsel, der nicht startet → zurück
+: > "$OUT"
+( SEARCH_COMMIT=$(printf 'd%.0s' {1..40}); HEALTH=0; ARGS=(); curl() { case "$*" in *healthz*) [ "$(readlink "$SEARCH_BASE/current")" = "$V" ] && echo OK ;; esac; return 0; }; search_install ) >/dev/null 2>&1; rc=$?
+[ "$rc" != 0 ] && [ "$(readlink "$SEARCH_BASE/current")" = "$V" ] && grep -q 'zurück auf' "$OUT"; t $(( $? == 0 )) "Rückweg auf die vorige Version"
+
+# Aufräumen, Befehl, Zustand
+printf '{"qwant (fr)": {"ok": 1700000000}}' > "$T/state.json"
+: > "$OUT"; ( ARGS=(check); cmd_search ) >/dev/null 2>&1; has "$OUT" 'Netz-Sperre aktiv'; t $(( $? == 0 )) "check meldet Netz-Sperre"
+! grep -q 'curl .*search?q\|-d q=' "$LOG"; t $(( $? == 0 )) "check und install stellen nie Suchanfragen"
+( ARGS=(quatsch); cmd_search ) >/dev/null 2>&1; t $(( $? != 0 )) "unbekannter Unterbefehl"
+( ARGS=(remove); search_remove </dev/null ) >/dev/null 2>&1; t $(( $? != 0 )) "remove ohne Bestätigung bricht ab"
+( ARGS=(remove --ja); cmd_search ) >/dev/null 2>&1; t $(( $? == 0 )) "remove läuft"
+[ ! -e "$SEARCH_ENV" ] && [ ! -e "$SEARCH_BASE" ] && [ ! -e "$SEARCH_CONF_DIR" ] && [ ! -e "$NG" ] && [ ! -e "$U" ] && has "$LOG" 'nft delete table inet ghostnode_search'; t $(( $? == 0 )) "alles weg (Tor-Schlüssel zuerst)"
+grep -q 'if search_installed; then ( search_install ) || warn' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ nur wenn eingerichtet, Fehler stoppen nichts"
+
+echo "search_root_test: $PASS ok, $FAILN Fehler"
+[ "$FAILN" = 0 ]
