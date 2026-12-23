@@ -136,6 +136,13 @@
             await refresh();
             if (focus && el) (el.input || el.title).focus();
             markSeen();
+            lookAgain(id);
+        }
+        /** Beim Öffnen nach den Geräten beider Seiten sehen (nur wenn schon verglichen): sonst bliebe das Schild nach einem neuen Gerät grün */
+        async function lookAgain(id) {
+            if (id === 'system' || !(await store.module.get(markKey(id)).catch(() => null))) return;
+            try { await chat.safety(id); } catch (e) { return; }
+            await refresh();
         }
         function build(id) {
             clear(convPane);
@@ -550,13 +557,26 @@
                     // nach einem Widerruf bleibt der Hinweis, bis die Nummer neu verglichen ist
                     info.why === 'rev' ? null : button(T('Verstanden'), act(() => chat.dismiss(id))))));
         }
+        // Merker beim Bestätigen: genau diese eigenen und fremden Geräte-Kennungen. Kommt oder geht eines – oder fehlt der Merker (z. B. nach
+        // einer Sicherung) –, gilt die Nummer hier nicht als bestätigt.
+        const markKey = id => 'verified:' + id;
+        const idList = a => Array.from(new Set(a)).sort().join(' ');
+        async function devicesNow(id) {
+            const st = await chat.status(), own = await store.get('info', ctx.me), their = await store.get('info', id);
+            return { own: idList([st.device, ...((own && own.listed) || [])]), theirs: idList((their && their.listed) || []) };
+        }
+        async function sameDevices(id, now) {
+            const mark = await store.module.get(markKey(id)).catch(() => null);
+            return !!mark && mark.own === now.own && mark.theirs === now.theirs;
+        }
         /** Schild im Kopf: grün nur, wenn verglichen UND seitdem nichts neu ist */
         async function renderShield(id, changed) {
             const pin = await store.get('pin', id), info = await store.get('info', id);
+            const same = await sameDevices(id, await devicesNow(id));
             if (!el || el.id !== id) return;
             // nur die Geräte, die die Person heute hat: ein widerrufenes („abgelehnt“) zählt nicht mehr; nach einem Widerruf erst nach neuem Vergleich
             const listed = (info && info.listed) || [];
-            const sure = !!(pin && pin.verified && !pin.renew && !changed && listed.length
+            const sure = !!(same && pin && pin.verified && !pin.renew && !changed && listed.length
                 && listed.every(d => ((pin.dev || {})[d] || {}).st === 'ok' && !['bad', 'nokey'].includes((info.warn || {})[d])));
             const state = changed ? 'nummer-neu' : sure ? 'nummer-ok' : 'nummer';
             const label = changed ? T('Sicherheitsnummer vergleichen (neu)') : sure ? T('Sicherheitsnummer vergleichen (bestätigt)') : T('Sicherheitsnummer vergleichen');
@@ -592,12 +612,12 @@
             box.scrollTop = atEnd ? box.scrollHeight : Math.max(0, top + el.banners.offsetHeight - h0);
         }
         async function safety(id) {
-            let r;
-            try { r = await chat.safety(id); } catch (e) { ctx.fail(e); return; }
+            let r, now;
+            try { r = await chat.safety(id); now = { own: (await devicesNow(id)).own, theirs: idList(r.shown) }; } catch (e) { ctx.fail(e); return; }
             const groups = r.number ? r.number.replace(/\D/g, '').match(/.{1,5}/g) : [];
             const status = { ok: T('angenommen'), new: T('wartet auf deine Entscheidung'), no: T('abgelehnt'), bad: T('nicht verwendbar') };
             // „bestätigt“ nur, wenn verglichen, seitdem nichts neu und jedes Gerät angenommen ist
-            const sure = !!(r.number && r.verified && !r.changed && r.devices.every(d => d.st === 'ok'));
+            const sure = !!(r.number && r.verified && !r.changed && r.devices.every(d => d.st === 'ok') && await sameDevices(id, now));
             const refused = id !== ctx.me && r.devices.some(d => d.st === 'no');   // noch gelistet: so lässt sich die Nummer nie bestätigen
             const body = [
                 r.number ? h('p', {}, T('Vergleicht diese Nummer persönlich oder in einem Anruf. Ist sie bei euch beiden gleich, liest niemand heimlich mit.'))
@@ -605,13 +625,14 @@
                 r.changed ? h('p', { class: 'gc-warn' }, changedText(r.why)) : null,
                 r.number ? h('p', { class: 'gc-safety', 'aria-label': groups.join(' ') }, groups.map(g => h('span', {}, g))) : null,
                 sure ? h('p', { class: 'gc-ok' }, T('Du hast diese Nummer bestätigt.')) : refused ? h('p', { class: 'gc-warn' }, T('Du hast ein Gerät dieser Person abgelehnt. Erst wenn sie es entfernt, lässt sich die Nummer bestätigen.'))
+                    : r.number && r.verified && !r.changed ? h('p', { class: 'gc-warn' }, T('Hier ist diese Nummer noch nicht bestätigt. Vergleicht sie noch einmal.'))
                     : r.number ? h('p', { class: 'gc-warn' }, T('Diese Nummer ist neu und noch nicht verglichen.')) : null,
                 h('ul', { class: 'gc-devlist' }, r.devices.map(d => h('li', {}, devShort(d.device) + ' – ' + (status[d.st] || d.st)))),
             ];
             const acts = [{ label: T('Schließen'), value: null }];
             if (r.wait) acts.push({ label: T('Zu den Geräten'), primary: true, run: () => { root.setTimeout(() => ctx.go('devices'), 0); return true; } });
-            if (sure) acts.push({ label: T('Häkchen entfernen'), run: async () => { await chat.verify(id, false); sigBanner = ''; await refresh(); return true; } });
-            else if (r.number && !refused) acts.push({ label: T('Stimmt überein'), primary: true, run: async () => { try { await chat.verify(id, true, r.shown); } catch (e) { ctx.fail(e); return false; } K.announce(T('Bestätigt.')); sigBanner = ''; await refresh(); return true; } });
+            if (sure) acts.push({ label: T('Häkchen entfernen'), run: async () => { await chat.verify(id, false); await store.module.del(markKey(id)); sigBanner = ''; await refresh(); return true; } });
+            else if (r.number && !refused) acts.push({ label: T('Stimmt überein'), primary: true, run: async () => { try { await chat.verify(id, true, r.shown); await store.module.put(markKey(id), now); } catch (e) { ctx.fail(e); return false; } K.announce(T('Bestätigt.')); sigBanner = ''; await refresh(); return true; } });
             K.dialog({ title: T('Sicherheitsnummer'), body, actions: acts });
         }
 

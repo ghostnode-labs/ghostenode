@@ -145,6 +145,13 @@ const A = F.U('a'), B = F.U('b');
             await p.locator('.gc-conv-head [data-state="nummer-neu"]').waitFor({ timeout: 30000 });
             await compare();
             bob3.close();
+            // ohne Merker (wie nach dem Einspielen einer Sicherung): neutral, neuer Vergleich macht wieder grün
+            await p.evaluate(async ([uid, who]) => { const store = await GChatStore.open({ uid, confirmedAt: Date.now() }); await store.module.del('verified:' + who); store.close(); }, [A, B]);
+            await p.locator('.gc-conv-head [data-state="nummer"]').waitFor({ timeout: 40000 });
+            await safety(p);
+            await dialog(p).getByText('Hier ist diese Nummer noch nicht bestätigt.').waitFor();
+            await btn(p, 'Stimmt überein').click();
+            await p.locator('.gc-conv-head [data-state="nummer-ok"]').waitFor({ timeout: 30000 });
             bob2.close();
         });
 
@@ -388,6 +395,26 @@ const A = F.U('a'), B = F.U('b');
             await nav(p, 'Chats').click();
             assert.ok(await warn.isHidden());
             other.close();
+        });
+
+        await t('Verglichen, dann ein neues eigenes Gerät: nicht mehr „bestätigt“', async () => {
+            const E = F.U('f'), c = await open(E), q = c.page;
+            await setup(q, false);
+            await bob.chat.send(E, { text: 'vergleichen' });
+            await openConv(q, B);
+            await see(q, 'vergleichen');
+            await safety(q);
+            await btn(q, 'Stimmt überein').click();
+            await q.locator('.gc-conv-head [data-state="nummer-ok"]').waitFor({ timeout: 30000 });
+            const mine = await F.client(srv.box, E);
+            await openConv(q, B);   // beim Öffnen wird nachgesehen
+            await q.locator('.gc-conv-head [data-state="nummer"]').waitFor({ timeout: 40000 });
+            await q.locator('.gc-conv-head .gc-iconbtn[data-state]').click();
+            await dialog(q).waitFor();
+            assert.strictEqual(await dialog(q).getByText('Du hast diese Nummer bestätigt.').count(), 0);
+            assert.strictEqual(await btn(q, 'Häkchen entfernen').count(), 0);
+            mine.close();
+            await c.ctx.close();
         });
 
         await t('16: im eingerichteten Browser lassen sich weitere Sicherungen nur löschen', async () => {
