@@ -231,7 +231,8 @@ function vo_gate(?string $api = null): void {
 /**
  * Die zentrale Sperre, am Ende von inc/core/auth.php: jede ändernde Anfrage mit Vorschau-Sitzung – vor jedem Seitencode. Liest die Sitzung
  * selbst (nicht current_user(), das hängt Sperrschirm und Auszeit an und würde das Ergebnis vor dem Laden aller Teile merken). Eine
- * abgelaufene Sitzung oder gelöschte Vorschau-Rolle sperrt nicht – dann entscheidet current_user() wie immer.
+ * abgelaufene Sitzung sperrt nicht – dann entscheidet current_user() wie immer. Wurde die Vorschau-Rolle gelöscht, wird die nächste Änderung
+ * einmal abgelehnt und die Vorschau beendet.
  */
 function vo_early(): void {
     if (PHP_SAPI === 'cli' || in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD', 'OPTIONS'], true)) return;
