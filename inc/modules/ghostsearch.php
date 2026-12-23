@@ -208,7 +208,9 @@ function gs_count(int $uid, ?int $now = null): string {
     // n vor dk und mn vor mk setzen: MariaDB wertet die Zuweisungen der Reihe nach aus; die Bedingung sieht immer die alten Werte
     $st = $db->prepare('UPDATE gs_usage SET n = CASE WHEN dk = ? THEN n + 1 ELSE 1 END, dk = ?, mn = CASE WHEN mk = ? THEN mn + 1 ELSE 1 END, mk = ?
         WHERE user_id = ? AND (CASE WHEN dk = ? THEN n ELSE 0 END) < ? AND (CASE WHEN mk = ? THEN mn ELSE 0 END) < ?');
-    $st->execute([$day, $day, $min, $min, $uid, $day, gs_limit('day'), $min, gs_limit('minute')]);
+    // Zahlen ausdrücklich als Zahlen binden: SQLite hielte sonst „n < '5'“ für immer wahr (Text steht über jeder Zahl)
+    foreach ([$day, $day, $min, $min, $uid, $day, gs_limit('day'), $min, gs_limit('minute')] as $i => $v) $st->bindValue($i + 1, $v, is_int($v) ? PDO::PARAM_INT : PDO::PARAM_STR);
+    $st->execute();
     if ($st->rowCount() === 1) return '';
     $r = $db->prepare('SELECT dk, n FROM gs_usage WHERE user_id = ?'); $r->execute([$uid]);
     $row = $r->fetch(PDO::FETCH_ASSOC); $r->closeCursor();
