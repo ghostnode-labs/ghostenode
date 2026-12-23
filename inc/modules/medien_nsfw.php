@@ -221,7 +221,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     $bs = mbx_source(current_user(), $G);
     if ($bs !== null) $providers[MBX_ID] = $bs + ['img' => quellbild_url(MBX_ID)];
     $boxOwner = mbx_owner(current_user(), $G);
-    if (!isset($providers[$cfg['default']]) || in_array($cfg['default'], [STRIP_GALLERY_ID, MBX_ID], true)) $cfg['default'] = 'e621';
+    if (!isset($providers[$cfg['default']]) || $cfg['default'] === STRIP_GALLERY_ID || $cfg['default'] === MBX_ID) $cfg['default'] = 'e621';
     $reddit = isset($providers['reddit']) ? nsfw_reddit_view($uid) : null;   // 9.7: Liste und Status nur, wenn die Quelle für diese Person an ist
     $xsrc = isset($providers['x']) ? nsfw_x_view($uid) : null;               // 9.8
     $redgifs = isset($providers['redgifs']) ? nsfw_redgifs_view() : null;     // 9.8
@@ -356,7 +356,7 @@ function medien_nsfw_page(array $G, string $switch): void {
                 <button type="button" class="btn btn-sm" id="diagBtn">Bilder-Test für die Standard-Quelle</button>
                 <div id="diagBox" class="ns-diag"></div>
                 <label class="field">Standard-Quelle</label>
-                <select name="default" aria-label="Standard-Quelle" data-bild-auswahl><?php foreach ($providers as $id => $p): if (in_array($id, NSFW_SOCIAL_SOURCES, true) || $id === STRIP_GALLERY_ID || $id === MBX_ID) continue; ?><option value="<?php echo $id; ?>" data-bild="<?php echo e($p['img']); ?>"<?php echo $cfg['default'] === $id ? ' selected' : ''; ?>><?php echo e($p['name']); ?></option><?php endforeach; ?></select>
+                <select name="default" aria-label="Standard-Quelle" data-bild-auswahl><?php foreach ($providers as $id => $p): if (in_array($id, NSFW_SOCIAL_SOURCES, true) || $id === MBX_ID || $id === STRIP_GALLERY_ID) continue; ?><option value="<?php echo $id; ?>" data-bild="<?php echo e($p['img']); ?>"<?php echo $cfg['default'] === $id ? ' selected' : ''; ?>><?php echo e($p['name']); ?></option><?php endforeach; ?></select>
                 <button class="btn btn-gold" style="margin-top: 14px;">Speichern</button>
             </div>
 <?php endif; ?>

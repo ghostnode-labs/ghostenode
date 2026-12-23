@@ -64,7 +64,7 @@
     const srcImg = (p, px) => p && p.img ? '<img class="gn-pi" src="' + esc(p.img) + '" width="' + px + '" height="' + px + '" alt=""> ' : '';   // Bild der Quelle
     const form = $('#searchForm'), prov = $('#provider');
     prov.innerHTML = Object.entries(NS.providers).map(([id, p]) => '<option value="' + esc(id) + '" data-bild="' + esc(p.img || '') + '">' + esc(p.name) + (p.needs_key ? ' (Schlüssel nötig)' : '') + '</option>').join('');
-    $('#favProv').innerHTML += Object.entries(NS.providers).filter(([id]) => id !== 'strip' && id !== 'storagebox').map(([id, p]) => '<option value="' + esc(id) + '" data-bild="' + esc(p.img || '') + '">' + esc(p.name) + '</option>').join('');
+    $('#favProv').innerHTML += Object.entries(NS.providers).filter(([id]) => id !== 'strip').filter(([id]) => id !== 'storagebox').map(([id, p]) => '<option value="' + esc(id) + '" data-bild="' + esc(p.img || '') + '">' + esc(p.name) + '</option>').join('');
     const last = store.get('last', null);
     prov.value = last && NS.providers[last.provider] ? last.provider : NS.default;
     if (last) { form.q.value = last.q || ''; form.rating.value = last.rating || 'nsfw'; form.order.value = last.order || 'new'; }
@@ -342,7 +342,7 @@
                 : isSocial(p.provider) ? '<a class="btn btn-sm btn-gold" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">' + SRC_LINK[p.provider] + '</a>' + (p.rg ? '<a class="btn btn-sm" href="https://www.redgifs.com/watch/' + esc(p.rg) + '" target="_blank" rel="noopener noreferrer">RedGIFs</a>' : '')
                 : isBox(p.provider) ? ''
                 : '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">Seite</a><a class="btn btn-sm" href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">Original</a>')
-            + (isBox(p.provider) ? '' : '<button type="button" class="btn btn-sm" data-a="copy">⧉ Link</button>') + '<button type="button" class="btn btn-sm" data-a="slide" title="Taste S · Rechtsklick = Tempo">' + (slide ? 'Diashow (' + slideSec() + ' s)' : '▶ Diashow') + '</button>' + (NS.discord && !isSocial(p.provider) && !isStrip(p.provider) && !isBox(p.provider) ? '<button type="button" class="btn btn-sm" data-a="discord">Discord</button>' : '') + '</div>'
+            + (isBox(p.provider) ? '' : '<button type="button" class="btn btn-sm" data-a="copy">⧉ Link</button>') + '<button type="button" class="btn btn-sm" data-a="slide" title="Taste S · Rechtsklick = Tempo">' + (slide ? 'Diashow (' + slideSec() + ' s)' : '▶ Diashow') + '</button>' + (NS.discord && !isSocial(p.provider) && !isBox(p.provider) && !isStrip(p.provider) ? '<button type="button" class="btn btn-sm" data-a="discord">Discord</button>' : '') + '</div>'
             + '<div id="dcBox"></div>'
             + (p.artists.length && !isStrip(p.provider) ? '<h4>Künstler</h4><div class="ns-tags">' + p.artists.map(a => '<button type="button" class="art" data-t="' + esc(a) + '">' + esc(a) + '</button>').join('') + '</div>' : '')
             + (p.sources.length ? '<h4>Quellen</h4><div class="ns-srcs">' + p.sources.slice(0, 5).map(s => '<a href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + esc(s.replace(/^https?:\/\/(www\.)?/, '').slice(0, 50)) + '</a>').join('') + '</div>' : '')
