@@ -195,6 +195,7 @@ const A = F.U('a'), B = F.U('b');
             await openConv(p, B);
             const note = p.locator('.gc-banner', { hasText: 'Diese Person hieß bisher „Bobby Bär“.' });
             await note.waitFor({ timeout: 40000 });
+            await p.locator('.gc-conv-title h2', { hasText: 'Jemand Anderes' }).waitFor({ timeout: 30000 });
             if (shots) await p.screenshot({ path: path.join(shots, '9-name-1024.png') });
             await note.getByRole('button', { name: 'Verstanden' }).click();
             await note.waitFor({ state: 'detached' });

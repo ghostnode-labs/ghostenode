@@ -480,6 +480,13 @@
             el.shield.title = label;
             clear(el.shield).append(icon(state));
         }
+        /** Name und Herkunft im Kopf nachziehen (der Name kann erst später oder geändert ankommen) */
+        function renderHead(id) {
+            const name = titleOf(id), origin = originOf(id);
+            const b = el.title.querySelector('bdi'), btn = el.title.parentElement.querySelector('.gc-idbtn');
+            if (b.textContent !== name) b.textContent = name;
+            if (btn && btn.textContent !== origin) btn.textContent = origin;
+        }
         async function renderBanners(id) {
             const all = id === 'system' ? [] : await chat.notices(id);
             const info = id === 'system' ? null : await store.get('info', id);
@@ -544,7 +551,7 @@
                 do {
                     again = false;
                     renderList(await conversations());
-                    if (current && el) { await renderBanners(current); await renderMessages(current); }
+                    if (current && el) { renderHead(current); await renderBanners(current); await renderMessages(current); }
                 } while (again);
             })().catch(e => { if (e && e.code !== 'locked') ctx.fail(e); }).finally(() => { running = null; });
             return running;
