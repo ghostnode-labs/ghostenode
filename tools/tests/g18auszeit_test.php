@@ -222,6 +222,12 @@ $enf('index.php', $NAV);
 t(az18_blocked($W), 'Anmeldung vor 3 h und seither wirklich keine Seite: erster Aufruf → gesperrt');
 $as($W, ['password'], $now - 3 * 3600); $GLOBALS['__auth_prev_last'] = $now - 120;
 t($enf('index.php', $NAV) === null && !az18_blocked($W) && (int)$_SESSION['az18']['t'] === $now, 'Sitzung ohne Zustand (älter als die Funktion): Start = letzter Aufruf, nicht Anmeldezeit');
+$as($W, ['password'], $now - 3 * 3600); $GLOBALS['__auth_prev_last'] = $now - 120;
+session_write_close();
+$closed = az18_blocked($W);
+session_start();
+t($closed, 'geschlossene Sitzung ohne gespeicherten Zustand: es zählt die Anmeldezeit');
+unset($GLOBALS['__auth_prev_last']);
 $as($W, ['password'], $now - 3 * 3600);
 for ($m = 0; $m <= 180; $m += 20) { $at($m * 60 - 3 * 3600); $enf('me.php', $NAV); }
 $at(0); $enf('index.php', $NAV);

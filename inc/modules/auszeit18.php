@@ -110,7 +110,8 @@ function &az18_state(int $uid): array {
     if (!is_array($st) || (int)($st['uid'] ?? 0) !== $uid || (string)($st['sid'] ?? '') !== $sid) {
         $since = (int)($_SESSION['auth']['since'] ?? 0);
         // Sitzung von vor dieser Funktion (noch kein Zustand): letzter Aufruf laut current_user statt Anmeldezeit – nie früher als die Anmeldung
-        $prev = (int)($GLOBALS['__auth_prev_last'] ?? 0);
+        // Bei geschlossener Sitzung ließe sich der Stand nicht speichern (jede Anfrage begänne wieder beim letzten Aufruf) → Anmeldezeit
+        $prev = session_status() === PHP_SESSION_ACTIVE ? (int)($GLOBALS['__auth_prev_last'] ?? 0) : 0;
         if ($since > 0 && $prev > $since) $since = $prev;
         // a18 = in dieser Anmeldung schon eine 18+-Seite aufgerufen (ab dann zählt nur noch 18+-Aktivität)
         $_SESSION['az18'] = ['uid' => $uid, 'sid' => $sid, 't' => $since > 0 ? min($since, az18_now()) : az18_now(), 'lock' => 0, 'at' => 0, 'p' => 0, 'tries' => 0, 'try_at' => 0, 'a18' => 0];
