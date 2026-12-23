@@ -32,6 +32,9 @@ RedirectMatch 404 /\.git(/|$)
     RewriteEngine On
     # Con-Rechner: Datei heißt wegen Windows (reservierter Name „con“) conplan.php – alte Adresse bleibt gültig
     RewriteRule ^con\.php$ conplan.php [R=301,L,QSA]
+    # 🔗 GhostLinks: kurzer Pfad l/kürzel (und l/kürzel+ = Vorschau) ohne Kurz-Domain
+    RewriteRule ^l/([A-Za-z0-9][A-Za-z0-9_-]{2,39})\+$ l.php?c=$1&p=1 [L,QSA]
+    RewriteRule ^l/([A-Za-z0-9][A-Za-z0-9_-]{2,39})/?$ l.php?c=$1 [L,QSA]
     RewriteRule ^\.well-known/openid-configuration$ oauth.php?r=oidc [L,QSA]
     RewriteRule ^oauth/(authorize|token|userinfo|revoke|jwks)$ oauth.php?r=$1 [L,QSA]
     # 🔌 Claude-Konnektoren (mcpconn.php): MCP-Endpunkte, eigener Autorisierungsserver (Aussteller /mcp) und Metadaten (RFC 9728/8414).

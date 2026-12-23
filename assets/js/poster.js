@@ -82,7 +82,7 @@
         const ci = cur.images.find(i => i.id === s.current);
         $('#psBody').innerHTML = '<div class="ps-dhead"><div class="ps-prev"' + (ci ? ' style="background-image:url(' + thumb(ci.id) + ')"' : '') + '>' + (ci ? '' : gnUi('bild')) + '</div>'
             + '<div class="ps-dinfo"><h2 id="psTitle">' + esc(s.title) + (s.enabled ? '' : ' <span class="ps-pill red">aus</span>') + '</h2>'
-            + '<div class="ps-url"><input type="text" readonly value="' + esc(s.url) + '" aria-label="Poster-URL"><button type="button" class="btn btn-sm btn-gold" data-copy="' + esc(s.url) + '">⧉ Kopieren</button><a class="btn btn-sm" href="' + esc(s.url) + '" target="_blank" rel="noopener">↗ Öffnen</a></div>'
+            + '<div class="ps-url"><input type="text" readonly value="' + esc(s.url) + '" aria-label="Poster-URL"><button type="button" class="btn btn-sm btn-gold" data-copy="' + esc(s.url) + '">⧉ Kopieren</button><a class="btn btn-sm" href="' + esc(s.url) + '" target="_blank" rel="noopener">↗ Öffnen</a>' + (D && D.me && D.me.gl ? '<a class="btn btn-sm" href="links.php#ziel=' + encodeURIComponent(s.url) + '">Kurzlink + QR</a>' : '') + '</div>'
             + '<div class="ps-cmeta"><span class="ps-pill">' + esc(D.modes[s.mode]) + (s.mode === 'rotate' ? ' · alle ' + s.interval_min + ' min' : '') + '</span><span class="ps-pill">' + esc(D.vis[s.visibility]) + '</span>'
             + (s.tw || s.th ? '<span class="ps-pill">' + (s.tw || 'auto') + '×' + (s.th || 'auto') + ' · ' + esc(D.fits[s.fit]) + '</span>' : '') + '<span class="ps-pill">' + s.format.toUpperCase() + '</span>'
             + (D.me ? '<span>' + gnUi('trend') + ' ' + s.hits + ' Abrufe · zuletzt ' + when(s.last_hit) + '</span>' : '') + '</div>'

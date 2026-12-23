@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 32;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher
+const SITE_SCHEMA_VERSION = 34;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 34: GhostLinks
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -45,6 +45,8 @@ const PERMISSIONS = [
     'feed.edit'              => ['Feed-Quellen verwalten', 'Inhalte'],
     'linkcheck.run'          => ['Link-Check starten', 'Inhalte'],
     'widgets.manage'         => ['Startseiten-Widgets hinzufügen, anordnen & einstellen', 'Inhalte'],
+    'ghostlinks.create'      => ['GhostLinks: eigene Kurzlinks anlegen und verwalten (links.php) – kommt nie von selbst über Systemrollen; Besitzerin/RootAdmin vergeben es einzeln oder je Rolle', 'Community'],
+    'ghostlinks.manage'      => ['GhostLinks moderieren (Zentrale): Meldungen, Links und Konten sperren, Ziele freigeben, Sperrliste – nur mit Zwei-Faktor-Anmeldung, protokolliert', 'Community'],
     'media.browse'           => ['Medien (medien.php): Favoriten, gespeicherte Suchen und eigene Listen – stöbern geht auch ohne Anmeldung', 'Inhalte'],
     'nsfw.browse'            => ['NSFW-Galerie (e621, Rule34, Danbooru …) öffnen – nur für Volljährige', 'Inhalte'],
     'darkroom.access'        => ['18+ GhostStrip (Darkroom, darkroom.<domain>, zweite Pixelfed-Instanz): durchs Tor + „Mit GhostID anmelden“ – nur zusammen mit Verified 18+ (das Recht allein reicht nie), vergibt nur die Besitzerin; Not-Aus sperrt sofort; bei Sperre „weich“ (schaltet nur die Besitzerin) nicht nötig – Verified 18+ + Zwei-Faktor bleiben Pflicht', 'Inhalte'],
@@ -156,6 +158,8 @@ const PERMISSION_META = [
     'linkcheck.run' => ['inhalte', '🔎'],
     'widgets.manage' => ['inhalte', '🧱'],
     'media.browse' => ['inhalte', '🖼'],
+    'ghostlinks.create' => ['dienste', '🔗'],
+    'ghostlinks.manage' => ['moderation', '🔗'],
     'roadmap.edit' => ['inhalte', '🗺'],
     'newsletter.manage' => ['inhalte', '📧'],
     'archive.manage' => ['inhalte', '🗃'],
@@ -1226,6 +1230,66 @@ function site_migrate(PDO $db): void {
                 by_id  INTEGER NOT NULL DEFAULT 0,
                 at     INTEGER NOT NULL DEFAULT 0
             );
+        ");
+    }
+    if ($version < 34) {   // 🔗 GhostLinks (inc/modules/ghostlinks.php) – rein additiv. Zähler ohne jede Angabe zur Person.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS gl_links (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                code         TEXT NOT NULL UNIQUE,
+                user_id      INTEGER NOT NULL,   -- ohne Fremdschlüssel: verwaiste Zeilen halten das Kürzel weiter belegt (kein Kapern gedruckter Codes)
+                target       TEXT NOT NULL,
+                title        TEXT NOT NULL DEFAULT '',
+                note         TEXT NOT NULL DEFAULT '',
+                created      INTEGER NOT NULL DEFAULT 0,
+                updated      INTEGER NOT NULL DEFAULT 0,
+                expires      INTEGER NOT NULL DEFAULT 0,
+                max_hits     INTEGER NOT NULL DEFAULT 0,
+                hits         INTEGER NOT NULL DEFAULT 0,
+                pass_hash    TEXT NOT NULL DEFAULT '',
+                active       INTEGER NOT NULL DEFAULT 1,
+                adult        INTEGER NOT NULL DEFAULT 0,
+                blocked      INTEGER NOT NULL DEFAULT 0,
+                block_reason TEXT NOT NULL DEFAULT '',
+                approved     INTEGER NOT NULL DEFAULT 0,
+                marks        TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_gl_links_user ON gl_links(user_id);
+            CREATE TABLE IF NOT EXISTS gl_days (
+                link_id INTEGER NOT NULL,
+                day     TEXT NOT NULL,
+                kind    TEXT NOT NULL,
+                n       INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (link_id, day, kind)
+            );
+            CREATE TABLE IF NOT EXISTS gl_marks (
+                link_id INTEGER NOT NULL,
+                mark    TEXT NOT NULL,
+                n       INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (link_id, mark)
+            );
+            CREATE TABLE IF NOT EXISTS gl_held (
+                code  TEXT PRIMARY KEY,
+                bis   INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS gl_quota (
+                user_id INTEGER NOT NULL,
+                day     TEXT NOT NULL,
+                n       INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, day)
+            );
+            CREATE TABLE IF NOT EXISTS gl_reports (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                link_id    INTEGER NOT NULL,
+                code       TEXT NOT NULL,
+                reason     TEXT NOT NULL DEFAULT '',
+                note       TEXT NOT NULL DEFAULT '',
+                created    INTEGER NOT NULL DEFAULT 0,
+                status     TEXT NOT NULL DEFAULT 'open',
+                handled_by INTEGER NOT NULL DEFAULT 0,
+                handled_at INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_gl_reports_link ON gl_reports(link_id);
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

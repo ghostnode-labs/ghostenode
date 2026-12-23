@@ -70,7 +70,7 @@ const ROLE_OWNER_GRANT_PERMS = ['darkroom.access', 'chat18.moderate', 'ghost18.u
  * in roles_set_perms/roles_assign_why/roles_remove/roles_duplicate/roles_copy_perms, protokolliert. Nie automatisch über Systemrollen; RootAdmin hat
  * es über seinen Status (alle Rechte), die Besitzerin immer. Wirkt nur mit eigenem Verified 18+ (adult_mod_ok, inc/modules/age18acc.php).
  */
-const ROLE_ROOT_GRANT_PERMS = ['adult.moderate', 'medien.storagebox', 'debug.panel', 'debug.perm_explain', 'debug.preview_any', 'debug.log_view', 'debug.mail_preview', 'debug.cache_clear', 'debug.flags'];   // 🐞 debug.*: nie für Gäste, nie automatisch über Systemrollen
+const ROLE_ROOT_GRANT_PERMS = ['adult.moderate', 'medien.storagebox', 'debug.panel', 'debug.perm_explain', 'debug.preview_any', 'debug.log_view', 'debug.mail_preview', 'debug.cache_clear', 'debug.flags', 'ghostlinks.create'];   // 🔗 GhostLinks: nie von selbst (Besitzerin 2026-12-23); 🐞 debug.*: nie für Gäste, nie automatisch über Systemrollen
 /** 🛡 GhostVPN-Pflicht an einer Rolle (eine Pflicht, kein Recht): setzt, wer Rollen verwalten darf; entfernt nur die Besitzerin (2026-12-20) */
 const ROLE_VPN_PFLICHT = 'zentrale.vpn_pflicht';
 /** Hintergrund, gegen den Rollenfarben ≥ 4.5:1 haben müssen (hellste dunkle Fläche: --gn-surface-2) */
@@ -84,7 +84,7 @@ const ROLE_PERM_TITLES = [
     'social.access' => 'Mastodon', 'social.moderate' => 'Mastodon moderieren', 'federation.moderate' => 'Föderation moderieren', 'audit.view' => 'Protokoll ansehen', 'audit.export' => 'Protokoll exportieren',
     'announce.manage' => 'Ankündigungen', 'backup.download' => 'Backups', 'database.manage' => 'Datenbank', 'database.admin' => 'phpMyAdmin', 'server.actions' => 'Claude: Server-Aktionen', 'mail.mcp' => 'Claude: GhostMail',
     'security.manage' => 'Sicherheit', 'sessions.manage' => 'Sitzungen', 'settings.nsfw' => 'NSFW-Schalter', 'nsfw.view' => 'NSFW-Links sehen',
-    'links.edit' => 'Links bearbeiten', 'pages.edit' => 'Seiteninhalte', 'feed.edit' => 'Feeds', 'linkcheck.run' => 'Link-Check', 'widgets.manage' => 'Startseiten-Widgets',
+    'links.edit' => 'Links bearbeiten', 'ghostlinks.create' => 'GhostLinks', 'ghostlinks.manage' => 'GhostLinks moderieren', 'pages.edit' => 'Seiteninhalte', 'feed.edit' => 'Feeds', 'linkcheck.run' => 'Link-Check', 'widgets.manage' => 'Startseiten-Widgets',
     'nsfw.browse' => '18+-Galerie', 'media.browse' => 'Medien', 'countdown.edit' => 'Countdowns', 'calendar.edit' => 'Termine bearbeiten', 'calendar.private' => 'Private Termine',
     'calendar.subscriptions' => 'Kalender-Abos', 'budget.access' => 'Budget', 'con.access' => 'Con-Rechner', 'vrcx.access' => 'VRC Nexus Web', 'community.use' => 'GhostCommunity',
     'discord.manage' => 'Discord', 'furhub.moderate' => 'Furry Hub moderieren', 'posters.view' => 'Poster ansehen', 'posters.upload' => 'Poster hochladen',

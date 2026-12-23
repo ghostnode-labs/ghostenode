@@ -127,6 +127,9 @@ function st_public_services(): array {
             if (function_exists('upl_configured') && upl_configured()) $out['ghostdrop'] = ['📤', 'GhostDrop', 'http', upl_base() . '/assets/up.css', '2xx'];
         } catch (Throwable $e) { /* nicht eingerichtet */ }
     }
+    // 🔗 GhostLinks (Block gn-links): Startseite der Kurz-Domain
+    $gl = strtolower((string)($_SERVER['GN_LINKS_HOST'] ?? getenv('GN_LINKS_HOST')));
+    if (preg_match('/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $gl)) $out['ghostlinks'] = ['🔗', 'GhostLinks', 'http', 'https://' . $gl . '/', '2xx'];
     if (st_agent_unit($ag, 'mumble-server') !== null && $host !== '') $out['mumble'] = ['🎙', 'GhostVoice (Mumble)', 'tcp', $host, 64738];
     if (function_exists('fd_info') || is_file(APP_ROOT . '/inc/modules/fdroid.php')) {
         require_once APP_ROOT . '/inc/modules/fdroid.php';

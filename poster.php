@@ -30,7 +30,7 @@ if (isset($_GET['api'])) {
             case 'list':
                 $c = ps_cfg();
                 $res = ['slots' => ps_slots_visible(), 'me' => $u ? ['id' => (int)$u['id'], 'name' => user_label($u), 'perms' => array_values(array_filter($u['permissions'], fn($p) => strpos($p, 'posters.') === 0)),
-                        'used' => ps_used_bytes((int)$u['id'])] : null,
+                        'used' => ps_used_bytes((int)$u['id']), 'gl' => in_array('ghostlinks.create', $u['permissions'], true)] : null,
                         'cfg' => ['max_mb' => $c['max_mb'], 'max_dim' => $c['max_dim'], 'quota_mb' => $c['quota_mb'], 'ftp' => $c['ftp'], 'links' => $c['links'], 'live_min' => $c['live_min']],
                         'levels' => PS_LEVEL_LABEL, 'vis' => PS_VIS, 'modes' => PS_MODES, 'fits' => PS_FITS];
                 if ($u && array_intersect(['posters.edit', 'posters.manage'], $u['permissions'])) $res['users'] = array_map(fn($x) => ['id' => (int)$x['id'], 'name' => $x['display_name'] !== '' ? $x['display_name'] . ' (@' . $x['username'] . ')' : $x['username']], ps_users_list());

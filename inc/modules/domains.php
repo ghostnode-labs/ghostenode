@@ -8,7 +8,7 @@
  * Fehlende Pfade landen per .htaccess (ErrorDocument 404) in go.php, das die Kurz-Weiterleitungen auflöst.
  */
 const DOM_MAX_REDIRECTS = 200;
-const DOM_RESERVED = ['/inc', '/data', '/tools', '/clients', '/assets', '/api.php', '/admin.php', '/oauth.php', '/mcp', '/mcpconn.php', '/go.php', '/cron.php'];
+const DOM_RESERVED = ['/l', '/inc', '/data', '/tools', '/clients', '/assets', '/api.php', '/admin.php', '/oauth.php', '/mcp', '/mcpconn.php', '/go.php', '/cron.php'];
 
 function dom_host(string $h): string {
     $h = strtolower(trim($h));
@@ -89,6 +89,7 @@ function dom_hit(string $from): void {
 /** Früh in jeder Seite: Neben-Domains auf die Haupt-Domain umleiten. */
 function dom_guard(): void {
     if (PHP_SAPI === 'cli' || empty($_SERVER['HTTP_HOST'])) return;
+    if (($_SERVER['GN_LINKS_SHORT'] ?? '') === '1') return;   // 🔗 Kurz-Domain von GhostLinks (setzt nur nginx)
     try {
         $c = dom_cfg();
         if ($c['main'] === '' || !$c['domains']) return;
