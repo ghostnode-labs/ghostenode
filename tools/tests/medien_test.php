@@ -234,6 +234,10 @@ try {
     $r = req('/medien.php'); $D = $data($r['body']);
     t($r['code'] === 200 && isset($D['sources']['e926']) && !isset($D['sources']['rule34']) && $D['guest'] === true && $D['member'] === false, 'Gast: Seite erreichbar, nur SFW-Quellen');
     t($clean($r['body']), 'Gast: kein 18+-Wort/-Element im HTML');
+    // Bilder der Quellen: Gäste sehen nur die Motive ihrer SFW-Quellen
+    $nurNsfw = array_values(array_diff(QUELLBILD_MOTIVE, array_map('quellbild_name', array_keys(MEDIEN_SFW_SOURCES + MEDIEN_VIDEO_SOURCES))));
+    t(!array_filter($D['sources'], fn($s) => !preg_match('#^assets/img/pages/q-[a-z]+\.svg\?v=\d+$#', (string)($s['img'] ?? ''))) && str_contains($r['body'], 'pages/q-wappen.svg')
+        && !array_filter($nurNsfw, fn($m) => str_contains($r['body'], $m)), 'Gast: jede Quelle mit eigenem Bild, kein Motiv einer 18+-Quelle im HTML');
     t(str_contains($r['body'], '<meta name="robots" content="index, follow">') && str_contains(req('/medien.php?modus=sfw')['body'], 'noindex'), 'SEO: Startansicht für Gäste indexierbar, sonst noindex');
     t(!str_contains($r['body'], 'data-tab="favs"') && !str_contains($r['body'], 'id="mdSave"'), 'Gast: keine Favoriten/gespeicherten Suchen');
     preg_match('/^Content-Security-Policy: (.*)$/mi', $r['head'], $m); $csp = trim($m[1] ?? '');
@@ -287,6 +291,10 @@ try {
     $r = req('/medien.php', $jA);
     preg_match('/^Content-Security-Policy: (.*)$/mi', $r['head'], $m);
     t(str_contains($r['body'], 'id="nsData"') && str_contains($r['body'], 'aria-checked="true"') && str_contains($m[1] ?? '', 'rule34.xxx') && !str_contains($r['body'], '<script>window.NS'), 'NSFW-Modus: Galerie (Daten ohne Inline-Skript), CSP wie bisher');
+    preg_match('#<script type="application/json" id="nsData">(.*?)</script>#s', $r['body'], $m); $prov = (array)(json_decode($m[1] ?? '', true)['providers'] ?? []);
+    $soll = []; foreach (array_keys($prov) as $id) $soll[$id] = quellbild_url($id);
+    t($prov && array_map(fn($p) => (string)($p['img'] ?? ''), $prov) === $soll && !in_array('medien', array_map('quellbild_name', array_keys($prov)), true)
+        && substr_count($r['body'], 'data-bild-auswahl') >= 2 && str_contains($r['body'], 'assets/js/bild-auswahl.js') && str_contains($r['body'], 'pages/q-raster.svg'), 'NSFW-Modus: jede Quelle mit eigenem Bild, Auswahlfeld eingebunden');
     $x = req('/medien.php', $jA, ['act' => 'search', 'provider' => 'e621', 'q' => 'wolf', 'rating' => 'nsfw']); $j = json_decode($x['body'], true);
     t($x['code'] === 200 && ($j['posts'][0]['id'] ?? '') === '51', 'NSFW-Modus: NSFW-Quelle erlaubt');
     $x = req('/medien.php?img=' . rawurlencode($e) . '&s=' . nsfw_proxy_sig($e), $jA);

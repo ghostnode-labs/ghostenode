@@ -34,7 +34,8 @@
 .mda-dl:focus-visible, .mda-bar button:focus-visible, .mda-card button:focus-visible, .mda-card input:focus-visible, .mda-card summary:focus-visible, .mda-wrap > [data-i]:focus-visible, .mda-lbdl:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
 
 /* Karte „Mein Speicher“ */
-.mda-card form { display: flex; flex-direction: column; gap: 8px; max-width: 460px; }
+.mda-card form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.mda-card form > .mda-row { grid-column: 1 / -1; }
 .mda-card label { display: flex; flex-direction: column; gap: 3px; font-size: .8rem; color: var(--text-muted); }
 .mda-card input { min-height: 36px; width: 100%; }
 .mda-card .mda-row { justify-content: flex-start; }
@@ -42,8 +43,10 @@
 .mda-card summary { cursor: pointer; min-height: 28px; }
 .mda-state { font-size: .85rem; margin: 6px 0 10px; }
 .mda-state.ok { color: var(--accent-green, #50fa7b); }
-.panel.mda-card { margin-bottom: 18px; }
+.panel.mda-card { margin-bottom: 18px; padding: 18px; }
+.panel.mda-card h2 { margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-dim, #1c3d42); font-size: .85rem; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-cyan); }
 
+@media (min-width: 1200px) { .mda-bar { max-width: 440px; } }   /* Auswahl-Knöpfe bleiben zweizeilig oben rechts statt unter den Titel zu rutschen */
 @media (max-width: 760px) { .mda-bar { width: 100%; align-items: flex-start; text-align: left; } .mda-line, .mda-tools { justify-content: flex-start; } }
 @media (pointer: coarse) { .mda-dl { width: 44px; height: 44px; } .mda-bar .btn, .mda-card .btn, .mda-lbdl, .mda-fails summary, .mda-card input, .mda-card summary { min-height: 44px; } }
 @media (prefers-contrast: more) { .mda-dl { border-color: #fff; } }

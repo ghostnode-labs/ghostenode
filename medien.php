@@ -150,6 +150,7 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/community.css">
     <link rel="stylesheet" href="assets/css/medien.css">
+    <link rel="stylesheet" href="assets/css/bild-auswahl.css">
     <link rel="stylesheet" href="assets/css/fastatus.css">
 </head>
 <body class="cm md-body">
@@ -181,7 +182,7 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
     <div data-pane="start" class="cm-grid nx-masonry">
 <?php foreach ($sources as $id => $s): ?>
         <section class="cm-card sz-s md-src">
-            <h2><?php echo gn_img('medien', 22) . ' ' . e($s['name']); ?></h2>
+            <h2><?php echo quellbild($id, 24) . ' ' . e($s['name']); ?></h2>
             <p class="muted small"><?php echo e($s['hint']); ?></p>
             <button type="button" class="btn btn-sm" data-src="<?php echo e($id); ?>">Durchsuchen</button>
         </section>
@@ -208,7 +209,7 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
 <?php if ($saved): ?>
             <ul class="md-saved">
 <?php foreach (array_slice($saved, 0, 8) as $s): ?>
-                <li><button type="button" class="btn btn-sm" data-run="<?php echo e($s['id']); ?>"><?php echo e(($sources[$s['provider']]['icon'] ?? '') . ' ' . $s['name']); ?></button></li>
+                <li><button type="button" class="btn btn-sm" data-run="<?php echo e($s['id']); ?>"><?php echo quellbild($s['provider'], 18) . ' ' . e($s['name']); ?></button></li>
 <?php endforeach; ?>
             </ul>
 <?php else: ?>
@@ -257,7 +258,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
     <div data-pane="search" class="cm-grid" hidden>
         <section class="cm-card sz-xl">
             <form id="mdForm" class="md-search" role="search">
-                <label class="md-f"><span>Quelle</span><select name="provider" id="mdProv"></select></label>
+                <label class="md-f"><span>Quelle</span><select name="provider" id="mdProv" data-bild-auswahl></select></label>
                 <label class="md-f md-q"><span>Tags oder Kategorie</span><input type="search" name="q" id="mdQ" autocomplete="off" maxlength="200" placeholder="z. B. fox solo"></label>
                 <label class="md-f"><span>Sortierung</span><select name="order" id="mdOrder"><option value="new">neueste</option><option value="score">beste Bewertung</option><option value="favs">meiste Favoriten</option><option value="random">zufällig</option></select></label>
                 <button class="btn btn-gold" type="submit">Suchen</button>
@@ -294,6 +295,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
 </main>
 <script type="application/json" id="mdData"><?php echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
 <?php if ($ma !== '') echo ma_assets_html($G, $uid); ?>
+<script src="assets/js/bild-auswahl.js"></script>
 <script src="assets/js/medien.js"></script>
 </body>
 </html>

@@ -204,12 +204,12 @@ function medien_nsfw_page(array $G, string $switch): void {
         if (!nsfw_provider_on($id)) continue;   // 9.6: Iwara nur mit schriftlicher Erlaubnis
         $P = nsfw_provider($id);
         $k = nsfw_key($id);
-        $providers[$id] = ['name' => $P['name'], 'icon' => $P['icon'], 'hint' => $P['hint'], 'nsfw' => $P['nsfw'], 'sfw' => $P['sfw'], 'fmt' => $P['fmt'],
+        $providers[$id] = ['name' => $P['name'], 'icon' => $P['icon'], 'img' => quellbild_url($id), 'hint' => $P['hint'], 'nsfw' => $P['nsfw'], 'sfw' => $P['sfw'], 'fmt' => $P['fmt'],
                            'auto' => in_array($P['fmt'], ['e621', 'danbooru', 'waifuim', 'waifupics', 'redgifs', 'pixiv'], true), 'cats' => NSFW_CATEGORIES[$id] ?? null,
                            'needs_key' => in_array($id, ['gelbooru', 'rule34'], true) && $k['key'] === '', 'user' => !empty($G['cfg_admin']) ? $k['user'] : '', 'has_key' => $k['key'] !== ''];   // Konto-Name nur für die Verwaltung
     }
     $gs = strip_gallery_source(current_user());   // 🔞 GhostStrip: nur mit vollem Tor – sonst steht die Quelle nirgends (Liste, JSON, Startkacheln)
-    if ($gs !== null) $providers[STRIP_GALLERY_ID] = $gs;
+    if ($gs !== null) $providers[STRIP_GALLERY_ID] = $gs + ['img' => quellbild_url(STRIP_GALLERY_ID)];
     if (!isset($providers[$cfg['default']]) || $cfg['default'] === STRIP_GALLERY_ID) $cfg['default'] = 'e621';
     $reddit = isset($providers['reddit']) ? nsfw_reddit_view($uid) : null;   // 9.7: Liste und Status nur, wenn die Quelle für diese Person an ist
     $xsrc = isset($providers['x']) ? nsfw_x_view($uid) : null;               // 9.8
@@ -237,6 +237,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/nsfw.css">
     <link rel="stylesheet" href="assets/css/medien.css">
+    <link rel="stylesheet" href="assets/css/bild-auswahl.css">
     <link rel="stylesheet" href="assets/css/fastatus.css">
 </head>
 <body class="ns-body">
@@ -275,7 +276,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 
     <section data-pane="search" hidden>
         <form id="searchForm" class="ns-search panel">
-            <select name="provider" id="provider" aria-label="Quelle"></select>
+            <select name="provider" id="provider" aria-label="Quelle" data-bild-auswahl></select>
             <div class="ns-tagwrap">
                 <input type="search" name="q" id="q" autocomplete="off" placeholder="Tags, z. B. fox solo -feral" aria-label="Tags">
                 <div class="ns-ac" id="ac" hidden></div>
@@ -296,7 +297,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     </section>
 
     <section data-pane="favs" hidden>
-        <div class="ns-tools"><input type="search" id="favFilter" placeholder="Favoriten nach Tag filtern …"><select id="favProv"><option value="">alle Quellen</option></select><span class="ns-small" id="favCount"></span><button type="button" class="btn btn-sm" id="favSlide">▶ Diashow</button><button type="button" class="btn btn-sm" id="favExport">Export</button></div>
+        <div class="ns-tools"><input type="search" id="favFilter" placeholder="Favoriten nach Tag filtern …"><select id="favProv" aria-label="Quelle der Favoriten" data-bild-auswahl><option value="">alle Quellen</option></select><span class="ns-small" id="favCount"></span><button type="button" class="btn btn-sm" id="favSlide">▶ Diashow</button><button type="button" class="btn btn-sm" id="favExport">Export</button></div>
         <div id="favBox" class="ns-grid"></div>
     </section>
 
@@ -324,7 +325,7 @@ function medien_nsfw_page(array $G, string $switch): void {
                 <?php foreach (['e621' => ['Benutzername', 'API-Key (Konto → Manage API Access)'], 'danbooru' => ['Benutzername', 'API-Key (Profil → API Key)'],
                                 'gelbooru' => ['User-ID', 'API-Key (Settings → Options)'], 'rule34' => ['User-ID', 'API-Key (Options → API Access Credentials)']] as $p => [$lu, $lk]): ?>
                     <fieldset class="ns-key">
-                        <legend><?php echo NSFW_PROVIDERS[$p][1] . ' ' . e(NSFW_PROVIDERS[$p][0]); ?> <?php if ($providers[$p]['has_key']): ?><span class="ns-ok">hinterlegt</span><?php endif; ?></legend>
+                        <legend><?php echo quellbild($p, 22) . ' ' . e(NSFW_PROVIDERS[$p][0]); ?> <?php if ($providers[$p]['has_key']): ?><span class="ns-ok">hinterlegt</span><?php endif; ?></legend>
                         <input type="text" name="user_<?php echo $p; ?>" value="<?php echo e($providers[$p]['user']); ?>" placeholder="<?php echo e($lu); ?>" autocomplete="off">
                         <input type="password" name="key_<?php echo $p; ?>" placeholder="<?php echo $providers[$p]['has_key'] ? '•••••• (leer lassen = behalten)' : e($lk); ?>" autocomplete="off">
                         <?php if ($providers[$p]['has_key']): ?><label class="ns-check"><input type="checkbox" name="clear_<?php echo $p; ?>" value="1"> entfernen</label><?php endif; ?>
@@ -343,7 +344,7 @@ function medien_nsfw_page(array $G, string $switch): void {
                 <button type="button" class="btn btn-sm" id="diagBtn">Bilder-Test für die Standard-Quelle</button>
                 <div id="diagBox" class="ns-diag"></div>
                 <label class="field">Standard-Quelle</label>
-                <select name="default"><?php foreach ($providers as $id => $p): if (in_array($id, NSFW_SOCIAL_SOURCES, true) || $id === STRIP_GALLERY_ID) continue; ?><option value="<?php echo $id; ?>"<?php echo $cfg['default'] === $id ? ' selected' : ''; ?>><?php echo e($p['icon'] . ' ' . $p['name']); ?></option><?php endforeach; ?></select>
+                <select name="default" aria-label="Standard-Quelle" data-bild-auswahl><?php foreach ($providers as $id => $p): if (in_array($id, NSFW_SOCIAL_SOURCES, true) || $id === STRIP_GALLERY_ID) continue; ?><option value="<?php echo $id; ?>" data-bild="<?php echo e($p['img']); ?>"<?php echo $cfg['default'] === $id ? ' selected' : ''; ?>><?php echo e($p['name']); ?></option><?php endforeach; ?></select>
                 <button class="btn btn-gold" style="margin-top: 14px;">Speichern</button>
             </div>
 <?php endif; ?>
@@ -434,6 +435,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     'uid' => $uid, 'start' => ['saved' => $startSaved, 'owner' => $owner, 'texts' => $owner ? nsfw_start_export() : null],
     'social' => NSFW_SOCIAL_SOURCES, 'hls' => 'assets/vendor/hls.js-1.7.4/hls.min.js'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
 <?php if ($ma) echo ma_assets_html($G, $uid); ?>
+<script src="assets/js/bild-auswahl.js"></script>
 <script src="assets/js/nsfw.js"></script>
 </body>
 </html>
