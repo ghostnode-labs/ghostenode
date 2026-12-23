@@ -27,6 +27,8 @@ eval "$(grep -E '^(PEL_(PANEL_VERSION|PANEL_SHA256|WINGS_VERSION|WINGS_SHA256_AM
 eval "$(sed -n '/^PMA_VERSION=/,/^PMA_KEYRING_URL=/p' "$RSRC")"
 eval "$(sed -n '/^RC_VERSION=/,/^RC_KEY_URL2=/p' "$RSRC")"
 eval "$(grep -E '^PUSH_(VERSION|SHA256_AMD64|SHA256_ARM64)=' "$RSRC")"; PUSH_DIR=$T/ntfy; push_installed() { [ -L "$PUSH_DIR/ntfy" ]; }; push_arch() { echo amd64; }
+eval "$(grep -E '^GHC_(VERSION|SHA256_AMD64|SHA256_ARM64|GPG_FPR)=' "$RSRC" | sed 's/[[:space:]]*#.*$//')"; GHC_BASE_URL=https://code.forgejo.org/forgejo/forgejo/releases/download
+GHC_KEY_URL=https://keys.invalid/a; GHC_KEY_URL2=https://keys.invalid/b; ghc_installed() { [ -f "$T/ghc" ]; }; ghc_current() { cat "$T/ghc"; }
 eval "$(root_block versionen)"
 declare -F ver_overrides_load ver_overrides_write ver_scan ver_check ver_resolve ver_update_cmd ver_update_one cmd_versionen ver_events ver_table >/dev/null; t $(( $? == 0 )) "gn-versionen-Block gefunden"
 VER_STATE=$T/state; VER_TMP=$T/tmp; VER_BACKUP_BIN=$T/backup-bin; printf '#!/bin/sh\nexit 0\n' > "$VER_BACKUP_BIN"; chmod +x "$VER_BACKUP_BIN"
@@ -272,6 +274,22 @@ $H64B  ntfy_2.39.1_linux_arm64.tar.gz"
 eval "$(declare -f ver_sub | sed '1s/ver_sub/ver_sub_alt/')"; ver_sub() { ver_sub_alt "$@" || return 1; [ "$1" = push ] && ln -sfn ntfy-2.39.1/ntfy "$PUSH_DIR/ntfy"; return 0; }
 reset_run; run_upd ntfy 1 >/dev/null; has "$VER_FILE" "PUSH_VERSION='2.39.1'" && has "$VER_FILE" "PUSH_SHA256_AMD64='$NS'" && has "$VER_FILE" "PUSH_SHA256_ARM64='$H64B'" && has "$LOG" "ver_sub push update" && has "$OUT" "releases/tag/v2.39.1" && has "$OUT" "Sicherheitsupdate"; t $(( $? == 0 )) "ntfy: neue Version mit nachgerechneter Prüfsumme, Update über „push update“"
 eval "$(declare -f ver_sub_alt | sed '1s/ver_sub_alt/ver_sub/')"; rm -rf "$VER_FILE" "$PUSH_DIR"; PUSH_VERSION=$PUSH_VERSION_SCRIPT
+# Forgejo (GhostCode): nur die LTS-Linie, Signatur mit festem Fingerabdruck, SHA-256 beider Bauarten selbst gerechnet
+GHC_VERSION_SCRIPT=$GHC_VERSION; GHC_VERSION=15.0.14
+tags forgejo v15.0.14 v15.0.15 v16.0.0 v17.0.4 v15.0.16-rc0
+FB=https://code.forgejo.org/forgejo/forgejo/releases/download/v15.0.15
+fx "https://code.forgejo.org/forgejo/forgejo/raw/branch/forgejo/release-notes-published/15.0.15.md" "- Security bug fixes"
+fx "$GHC_KEY_URL" "KEY"
+for a in amd64 arm64; do printf 'FJ-%s' $a > "$T/fj-$a"; fxf "$FB/forgejo-15.0.15-linux-$a" "$T/fj-$a"; fx "$FB/forgejo-15.0.15-linux-$a.asc" "SIG:FFFF"; done
+is "$(ver_installed forgejo)" "" "Forgejo: ohne GhostCode nicht eingerichtet"
+echo 15.0.14 > "$T/ghc"; is "$(ver_installed forgejo)" 15.0.14 "Forgejo: installierte Version"
+is "$(ver_candidates forgejo | ver_pick forgejo 15.0.14)" 15.0.15 "Forgejo: nur 15.0.x (nicht 16/17, keine Vorabversion)"
+reset_run; run_upd forgejo 1 >/dev/null; [ ! -e "$VER_FILE" ] && has "$OUT" "nicht bestätigt"; t $(( $? == 0 )) "Forgejo: fremde Signatur → abgelehnt"
+for a in amd64 arm64; do fx "$FB/forgejo-15.0.15-linux-$a.asc" "SIG:$GHC_GPG_FPR"; done
+FA=$(sha256sum "$T/fj-amd64" | awk '{print $1}'); FR=$(sha256sum "$T/fj-arm64" | awk '{print $1}')
+eval "$(declare -f ver_sub | sed '1s/ver_sub/ver_sub_alt/')"; ver_sub() { ver_sub_alt "$@" || return 1; [ "$1" = code ] && echo 15.0.15 > "$T/ghc"; return 0; }
+reset_run; run_upd forgejo 1 >/dev/null; has "$VER_FILE" "GHC_VERSION='15.0.15'" && has "$VER_FILE" "GHC_SHA256_AMD64='$FA'" && has "$VER_FILE" "GHC_SHA256_ARM64='$FR'" && has "$LOG" "ver_sub code update" && has "$OUT" "Sicherheitsupdate"; t $(( $? == 0 )) "Forgejo: neue Version mit eigenen Prüfsummen, Update über „code update“, Sicherheitshinweis"
+eval "$(declare -f ver_sub_alt | sed '1s/ver_sub_alt/ver_sub/')"; rm -f "$VER_FILE" "$T/ghc"; GHC_VERSION=$GHC_VERSION_SCRIPT
 # Roundcube: Signatur mit festem Fingerabdruck
 tags roundcubemail 1.7.7 1.7.8 1.8-beta
 fx "https://api.github.com/repos/roundcube/roundcubemail/releases/tags/1.7.8" '{"body":"This is a security update"}'
