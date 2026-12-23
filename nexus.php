@@ -1119,6 +1119,10 @@ require_once __DIR__ . '/inc/modules/redditprivate.php';
 $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst weder Menüpunkt noch Bereich noch Skript im HTML
 require_once __DIR__ . '/inc/modules/nexusweb.php';
 $erp18 = $acc && nxweb_erp_open($me ?? []);   // 🔞 18+-Reiter und seine Links nur mit offenem Tor im HTML
+// Nach Inaktivität gesperrt: Hinweis mit Link nur für Berechtigte (wie community.php) – sonst steht nichts im HTML
+require_once __DIR__ . '/inc/modules/auszeit18.php';
+$reopen = az18_reopen_due($me ?? []);
+if ($reopen) header('Cache-Control: no-store, private');
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -1146,6 +1150,9 @@ $erp18 = $acc && nxweb_erp_open($me ?? []);   // 🔞 18+-Reiter und seine Links
             <div class="vx-me" id="me"></div>
         <?php endif; ?>
     </header>
+<?php if ($reopen): ?>
+    <div class="vx-expired" role="status"><b>Nach Inaktivität gesperrt.</b> Wieder öffnen geht mit deinem Passwort. <a class="btn btn-sm" href="auszeit18.php">Wieder öffnen</a></div>
+<?php endif; ?>
 
 <?php if (!$acc): ?>
     <div class="vx-login panel">

@@ -330,13 +330,16 @@ try {
     t($r['code'] === 200 && str_contains($r['body'], 'href="auszeit18.php"') && str_contains($r['body'], 'Nach Inaktivität gesperrt'), 'HTTP: GhostCommunity in der Auszeit: Hinweis mit Link für Berechtigte');
     $r = $req('/nexus.php', $jar, ['act' => 'nw_me'], $FETCHH);
     t(($r['json']['az18'] ?? false) === true, 'HTTP: Nexus Web meldet die Auszeit für Berechtigte');
+    $r = $req('/nexus.php', $jar, null, $NAVH);
+    t($r['code'] === 200 && str_contains($r['body'], 'href="auszeit18.php"'), 'HTTP: Nexus-Seite in der Auszeit: Hinweis mit Link für Berechtigte');
     $r = $req('/nexus.php', $jar, ['act' => 'nxp_toy_status'], $FETCHH);
     t(str_contains((string)($r['json']['error'] ?? ''), 'auszeit18.php'), 'HTTP: Meldung nennt das Wieder-Öffnen statt „nicht freigegeben“ (' . substr($r['body'], 0, 120) . ')');
     nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$vW]);   // ohne NSFW-Schalter: nichts Neues
     $r = $req('/community.php', $jar, null, $NAVH);
     $r2 = $req('/nexus.php', $jar, ['act' => 'nw_me'], $FETCHH);
     $r3 = $req('/nexus.php', $jar, ['act' => 'nxp_toy_status'], $FETCHH);
-    t($r['code'] === 200 && !str_contains($r['body'], 'auszeit18.php') && !isset($r2['json']['az18']) && ($r3['json']['error'] ?? '') === 'NSFW ist für dieses Konto nicht freigegeben (Verified 18+ und NSFW-Schalter nötig).',
+    $r4 = $req('/nexus.php', $jar, null, $NAVH);
+    t($r4['code'] === 200 && !str_contains($r4['body'], 'auszeit18.php') && $r['code'] === 200 && !str_contains($r['body'], 'auszeit18.php') && !isset($r2['json']['az18']) && ($r3['json']['error'] ?? '') === 'NSFW ist für dieses Konto nicht freigegeben (Verified 18+ und NSFW-Schalter nötig).',
       'HTTP: ohne Berechtigung in der Auszeit kein Hinweis, Meldung wie bisher');
     nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id = ?')->execute([$vW]);
     $r = $req('/regeln18.php', $jar, null, $NAVH);
