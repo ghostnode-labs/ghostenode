@@ -356,7 +356,7 @@
         }).catch(x => { body.innerHTML = '<div class="vx-error">' + esc(x.message) + '</div>'; });
     }
     function openErp() {
-        const box = $('#nwErp');
+        const box = $('#nwErp'); if (!box) return;   // Reiter fehlt im HTML, solange das 18+-Tor zu ist
         const a = me.account;
         if (!a.verified18) return gate(box, 'Nur mit Verified 18+', 'Schließe in VRChat die Altersverifizierung (18+) ab und bestätige sie danach unter „Mein Bereich“ (me.php#age) mit „18+ über VRChat bestätigen“ – danach hier neu laden.');
         box.innerHTML = '<div class="nw-erp-hero"><div class="nw-row"><div style="flex:1"><h2>18+ / ERP</h2><span class="nw-muted">Nur für dich sichtbar, weil dein Konto Verified 18+ ist. Inhalte bleiben im 18+-Bereich – nichts davon erscheint im normalen Feed.</span></div>'

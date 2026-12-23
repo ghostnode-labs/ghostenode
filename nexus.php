@@ -1114,6 +1114,8 @@ $pending = !$acc && !empty($_SESSION['vrc_pending']) && $_SESSION['vrc_pending']
 session_write_close();
 require_once __DIR__ . '/inc/modules/redditprivate.php';
 $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst weder Menüpunkt noch Bereich noch Skript im HTML
+require_once __DIR__ . '/inc/modules/nexusweb.php';
+$erp18 = $acc && nxweb_erp_open($me ?? []);   // 🔞 18+-Reiter und seine Links nur mit offenem Tor im HTML
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -1211,7 +1213,7 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
                 <button type="button" class="vx-tabbtn" data-tab="shop"><span><?= gn_ui('korb') ?></span><em>Shop &amp; Käufe</em></button>
                 <button type="button" class="vx-tabbtn" data-tab="news"><span><?= gn_ui('glocke') ?></span><em>Info-Push</em></button>
             </div></div>
-        <button type="button" class="vx-tabbtn ns-tab" data-tab="erp" hidden><span><?= gn_ui('herz') ?></span><em>18+ / ERP</em></button>
+        <?php if ($erp18): ?><button type="button" class="vx-tabbtn ns-tab" data-tab="erp" hidden><span><?= gn_ui('herz') ?></span><em>18+ / ERP</em></button><?php endif; ?>
         <div class="vx-msec" role="separator">Inhalte</div>
         <button type="button" class="vx-tabbtn" data-tab="avatars"><span><?= gn_ui('maske') ?></span><em>Meine Avatare</em></button>
         <button type="button" class="vx-tabbtn" data-tab="worlds"><span><?= gn_ui('welt') ?></span><em>Welten</em></button>
@@ -1417,7 +1419,7 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
     <section class="vx-tab" data-pane="wiki" hidden><div id="nwWiki" class="nw"></div></section>
     <section class="vx-tab" data-pane="pulse" hidden><div id="nwPulse" class="nw"></div></section>
     <?php if ($rp_owner): ?><section class="vx-tab" data-pane="reddit" hidden><div id="rpPane" class="nw"></div></section><?php endif; ?>
-    <section class="vx-tab" data-pane="erp" hidden><p class="vx-small" style="margin:0 0 10px"><a href="regeln18.php">Community-Regeln 18+</a> · <a href="daten18.php">Privatsphäre &amp; Daten (Ein-Klick-Privat, Export, Löschen)</a></p><div id="nwErp" class="nw"></div></section>
+    <?php if ($erp18): ?><section class="vx-tab" data-pane="erp" hidden><p class="vx-small" style="margin:0 0 10px"><a href="regeln18.php">Community-Regeln 18+</a> · <a href="daten18.php">Privatsphäre &amp; Daten (Ein-Klick-Privat, Export, Löschen)</a></p><div id="nwErp" class="nw"></div></section><?php endif; ?>
     <section class="vx-tab" data-pane="mynx" hidden><div id="nxpPane" class="nw"></div></section>
     <section class="vx-tab" data-pane="client" hidden><div id="clientPane" class="nc"></div></section>
     <section class="vx-tab" data-pane="account" hidden>

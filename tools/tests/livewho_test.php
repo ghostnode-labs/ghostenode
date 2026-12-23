@@ -103,8 +103,8 @@ try {
     $all = true;
     for ($i = 0; $i < 70; $i++) $all = $all && call($p, $W, ['token' => $tok['plain'], 'scope' => 'push'], $SECRET)['_code'] === 200;
     t($all, 'live_who: 70 Prüfungen pro Minute mit Schlüssel ohne 429');
-    $got429 = false;
-    for ($i = 0; $i < 70 && !$got429; $i++) $got429 = call($p, $W, ['token' => $tok['plain'], 'scope' => 'push'], 'falsch' . $i)['_code'] === 429;
+    $got429 = false;   // Zähler je Kalenderminute (60): 130 Versuche, damit ein Minutenwechsel mittendrin den Test nicht kippt
+    for ($i = 0; $i < 130 && !$got429; $i++) $got429 = call($p, $W, ['token' => $tok['plain'], 'scope' => 'push'], 'falsch' . $i)['_code'] === 429;
     t($got429, 'live_who: Rateversuche ohne Schlüssel laufen in die Bremse (429)');
 
 } finally {

@@ -482,7 +482,17 @@ $link = function (string $id) use ($nx, $vv, $vid, $now) {
     $nx->prepare("INSERT INTO toy_links (id, owner, partner, status, safeword, created, expires) VALUES (?, ?, ?, 'active', 'geheimwort', ?, ?)")->execute([$id, $vv, $vid, $now, $now + 3600]);
 };
 $link($lid);
+$erpIn = fn(): bool => (bool)preg_match('/data-(tab|pane)="erp"|regeln18\.php|daten18\.php/', $http('/nexus.php', null, 'jN')[1]);
+t($erpIn(), 'nexus.php: 18+-Reiter im HTML mit offenem Tor (Kontrolle)');
+nx_db()->prepare("UPDATE nexus_accounts SET age_status = '', age_until = 0 WHERE vrc_id = ?")->execute([$vv]);
+$run('UPDATE age_manual_acc SET valid_until = 1 WHERE user_id = ?', [$V]);
+$full = $http('/nexus.php', null, 'jN')[1];
+t(str_contains($full, 'data-pane="community"') && !preg_match('/data-(tab|pane)="erp"|regeln18\.php|daten18\.php/', $full), 'nexus.php: ohne Verified 18+ kein 18+-Reiter und kein 18+-Link im HTML');
+$run('UPDATE age_manual_acc SET valid_until = ? WHERE user_id = ?', [time() + 86400 * 30, $V]);
+nx_db()->prepare("UPDATE nexus_accounts SET age_status = '18+', age_until = ? WHERE vrc_id = ?")->execute([time() + 86400 * 30, $vv]);
+botlink_nsfw_set(false, user_load($V)); t(!$erpIn(), 'nexus.php: bei Not-Aus kein 18+-Reiter im HTML'); botlink_nsfw_set(true, user_load($V));
 $http('/__preview?rid=' . $PR, null, 'jN');
+t(!$erpIn(), 'nexus.php: Vorschau ohne 18+-Reiter im HTML');
 $r = $nxp(['act' => 'nw_me']);
 t($r[0] === 200 && array_key_exists('nsfw', $r[2]) && empty($r[2]['nsfw']) && empty($r[2]['mod']['adult'] ?? null) && !str_contains($r[1], '"adult":true') && !str_contains($r[1], '"adult":1'), "Vorschau: nw_me ohne 18+ ({$r[0]})");
 $leak = [];
