@@ -1,0 +1,199 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 📺 GhostLive – der eigene Livestream (Logik: inc/modules/ghostlive.php). Zuschauen ohne Konto, nur jugendfrei, keine Aufzeichnung.
+ * Senden nur mit Recht „live.stream“ und Zwei-Faktor-Anmeldung; der Stream-Schlüssel steht nur in der einen Antwort, die ihn erzeugt.
+ * <title>GhostLive</title>
+ */
+require_once __DIR__ . '/inc/core/auth.php';
+require_once __DIR__ . '/inc/core/pages.php';
+auth_require_setup();
+require_once __DIR__ . '/inc/modules/ghostlive.php';
+require_once __DIR__ . '/inc/modules/automod.php';
+require_once __DIR__ . '/inc/core/uiicons.php';
+
+$me = current_user();
+$h = fn($v) => e((string)$v);
+$field = fn(string $k) => is_string($_POST[$k] ?? null) ? $_POST[$k] : '';
+$time = fn(int $ts) => (new DateTimeImmutable('@' . $ts))->setTimezone(new DateTimeZone(GLIVE_TZ))->format('H:i');
+$installed = glive_installed();
+
+/** Kurzzeichen des sichtbaren Stands – ändert es sich, lädt die Seite neu (assets/js/live.js) */
+$sig = function () use ($me, $installed): string {
+    if (!$installed) return '0';
+    $s = glive_state();
+    $p = glive_phase($s);
+    $live = $p === 'offen' && glive_online();
+    return ($live ? '1' : '0') . ($s && $p !== 'zu' ? ':' . substr(hash('sha256', $s['id']), 0, 8) : '') . ($me && $s && $s['uid'] === (int)$me['id'] ? ':' . $p : '');
+};
+if (isset($_GET['s'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode(['s' => $sig()]);
+    exit;
+}
+
+$key = ''; $error = ''; $done = '';
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    $act = $field('act');
+    try {
+        if ($act === 'report') {   // auch für Gäste: gleiche Herkunft (bzw. CSRF-Token) und Drosselung
+            if (!same_origin_request()) { http_response_code(403); exit('Anfrage abgelehnt – bitte die Seite neu laden.'); }
+            $done = glive_report($me, $field('reason'), $field('note'), client_ip());
+        } else {
+            guard_post();
+            if ($act === 'open') {
+                if ($field('rules') !== '1') throw new GliveError('Bitte die Regeln bestätigen.');
+                glive_open($me, (int)$field('hours'), $field('title'));
+                header('Location: live.php'); exit;
+            }
+            if ($act === 'close') { glive_close($me); header('Location: live.php'); exit; }
+            if ($act !== 'key') throw new GliveError('Unbekannte Aktion.');
+            $key = glive_key($me);
+        }
+    } catch (GliveError $e) { $error = $e->getMessage(); }
+}
+
+header('Cache-Control: no-store');
+$conf = glive_conf();
+if ($installed) {
+    $src = $conf['url'];
+    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: $src; media-src blob: $src; "
+        . "connect-src 'self' $src; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'");
+}
+$s = $installed ? glive_state() : null;
+$phase = $installed ? glive_phase($s) : 'zu';
+$live = $phase === 'offen' && glive_online();
+$sender = $me && glive_has($me, 'live.stream');
+$mine = $me && $s && $s['uid'] === (int)$me['id'];
+$why = $sender ? glive_stream_why($me) : '';
+$mod = glive_may_moderate($me);
+$css = (int)@filemtime(__DIR__ . '/assets/css/live.css');
+$js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
+?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GhostLive</title>
+<meta name="description" content="Der Livestream von GhostNode – zuschauen ohne Konto.">
+<?php echo emoji_favicon('ghostlive'); ?>
+<link rel="stylesheet" href="assets/css/hud.css">
+<link rel="stylesheet" href="assets/css/live.css?v=<?php echo $css; ?>">
+<?php if ($live): ?><script src="assets/vendor/hls.js-1.7.4/hls.min.js" defer></script><?php endif; ?>
+<script src="assets/js/live.js?v=<?php echo $js; ?>" defer></script>
+</head><body class="lv" data-sig="<?php echo $h($sig()); ?>"<?php echo $key !== '' || !$installed ? ' data-still="1"' : ''; ?>>
+<main class="lv-wrap" id="main">
+<div class="lv-head">
+    <h1>GhostLive</h1>
+    <p class="lv-state" role="status"><?php echo $live ? gn_dot('bad', 'live') . ' <b>Jetzt live</b>' : gn_dot('off', 'nicht live') . ' <span>Gerade ist nichts live.</span>'; ?></p>
+</div>
+<?php if ($error !== ''): ?><p class="lv-msg lv-error" role="alert"><?php echo $h($error); ?></p><?php endif; ?>
+<?php if ($done !== ''): ?><p class="lv-msg lv-ok" role="status"><?php echo $h($done); ?></p><?php endif; ?>
+
+<?php if (!$installed): ?>
+    <div class="lv-grid"><section class="lv-card sz-xl">
+        <h2>Noch nicht eingerichtet</h2>
+        <p>Der Livestream-Dienst läuft auf diesem Server noch nicht.</p>
+        <?php if (glive_is_top($me)): ?><p>Einrichten auf dem Server: <code data-no-i18n>ghostnode ghostlive install</code></p><?php endif; ?>
+    </section></div>
+<?php else: ?>
+    <div class="lv-grid">
+        <section class="lv-card sz-l lv-player" aria-label="Player">
+            <?php if ($live): ?>
+                <video id="lv-video" controls playsinline preload="none" poster="<?php echo $h(glive_thumb_url()); ?>" data-src="<?php echo $h(glive_hls_url()); ?>">Dein Browser kann das Video nicht abspielen.</video>
+                <p class="lv-error" id="lv-fail" role="alert" hidden>Das Video lässt sich gerade nicht laden. Lade die Seite neu.</p>
+                <noscript><p>Zum Abspielen braucht die Seite JavaScript. Die Adresse unten läuft auch in Programmen wie VLC.</p></noscript>
+            <?php else: ?>
+                <div class="lv-empty"><p>Gerade ist nichts live.</p><p class="lv-note">Die Seite meldet sich von selbst, sobald eine Sendung beginnt.</p></div>
+            <?php endif; ?>
+        </section>
+        <section class="lv-card sz-s">
+            <?php if ($live): ?>
+                <h2 data-no-i18n><?php echo $h($s['titel'] !== '' ? $s['titel'] : 'GhostLive'); ?></h2>
+                <p>Es sendet: <b data-no-i18n><?php echo $h($s['name']); ?></b></p>
+                <details class="lv-report">
+                    <summary class="btn"><?php echo gn_ui('flagge'); ?> <span>Melden</span></summary>
+                    <form method="post" action="live.php">
+                        <input type="hidden" name="act" value="report">
+                        <label for="lv-reason">Grund</label>
+                        <select id="lv-reason" name="reason" required><?php foreach (AM_REPORT_REASONS as $k => $label): ?><option value="<?php echo $h($k); ?>"><?php echo $h($label); ?></option><?php endforeach; ?></select>
+                        <label for="lv-note">Was ist passiert? (freiwillig)</label>
+                        <textarea id="lv-note" name="note" rows="3" maxlength="300"></textarea>
+                        <button type="submit" class="btn">Meldung senden</button>
+                    </form>
+                </details>
+            <?php else: ?>
+                <h2>Über GhostLive</h2>
+                <p>Ein Kanal von GhostNode. Zuschauen geht ohne Konto.</p>
+            <?php endif; ?>
+            <p class="lv-note">Nur jugendfreie Inhalte. Es wird nichts aufgezeichnet. <a href="datenschutz.php#ghostlive">Datenschutz</a></p>
+        </section>
+
+        <section class="lv-card sz-m">
+            <h2>In VRChat ansehen</h2>
+            <p>Diese Adresse in einen Video-Player der Welt einfügen:</p>
+            <div class="lv-copy"><input type="text" id="lv-url" readonly value="<?php echo $h(glive_hls_url()); ?>" aria-label="Adresse für den Video-Player" data-no-i18n>
+                <button type="button" class="btn" data-copy="lv-url" hidden><?php echo gn_ui('kopieren'); ?> <span>Kopieren</span></button></div>
+            <ul>
+                <li>In VRChat „Allow Untrusted URLs“ einschalten (Einstellungen → Komfort und Sicherheit).</li>
+                <li>Für Live-Bilder braucht der Player der Welt meist AVPro.</li>
+                <li>In öffentlichen Instanzen muss die Welt die Adresse zusätzlich erlauben.</li>
+            </ul>
+        </section>
+
+        <?php if ($sender): ?>
+        <section class="lv-card sz-m" id="senden">
+            <h2>Selbst senden</h2>
+            <?php if ($why !== ''): ?>
+                <p class="lv-warn" role="status"><?php echo $h($why); ?></p>
+                <?php if (empty($me['preview'])): ?><p><a href="admin.php?tab=account#tfa-session">Zwei-Faktor und Anmeldung im Konto</a></p><?php endif; ?>
+                <?php if ($mine && $phase !== 'zu'): ?><form method="post" action="live.php"><input type="hidden" name="act" value="close"><button type="submit" class="btn">Sendung beenden</button></form><?php endif; ?>
+            <?php elseif ($phase !== 'zu' && !$mine): ?>
+                <p>Gerade sendet jemand anderes. GhostLive hat nur einen Kanal.</p>
+            <?php elseif ($phase === 'wartet'): ?>
+                <p role="status">Der Server öffnet dein Sendefenster. Das dauert höchstens eine Minute.</p>
+                <form method="post" action="live.php"><input type="hidden" name="act" value="close"><button type="submit" class="btn">Abbrechen</button></form>
+            <?php elseif ($phase === 'offen'): ?>
+                <p>Dein Sendefenster ist offen bis <b data-no-i18n><?php echo $time($s['bis']); ?></b> Uhr.</p>
+                <label for="lv-obs">OBS: Server</label>
+                <div class="lv-copy"><input type="text" id="lv-obs" readonly value="<?php echo $h(glive_obs_server()); ?>" data-no-i18n>
+                    <button type="button" class="btn" data-copy="lv-obs" hidden><?php echo gn_ui('kopieren'); ?> <span>Kopieren</span></button></div>
+                <?php if ($key !== ''): ?>
+                    <label for="lv-key">Stream-Schlüssel (nur jetzt sichtbar)</label>
+                    <div class="lv-copy"><input type="text" id="lv-key" readonly value="<?php echo $h($key); ?>" autocomplete="off" spellcheck="false" data-no-i18n>
+                        <button type="button" class="btn" data-copy="lv-key" hidden><?php echo gn_ui('kopieren'); ?> <span>Kopieren</span></button></div>
+                    <p class="lv-warn">Trage ihn jetzt in OBS ein und zeige ihn niemandem. Nach dem Verlassen dieser Seite ist er nicht mehr abrufbar.</p>
+                <?php else: ?>
+                    <form method="post" action="live.php"><input type="hidden" name="act" value="key"><button type="submit" class="btn btn-gold"><?php echo gn_ui('schluessel'); ?> <span>Stream-Schlüssel anzeigen</span></button></form>
+                    <p class="lv-note">Jeder neue Schlüssel ersetzt den vorigen.</p>
+                <?php endif; ?>
+                <ul>
+                    <li>Video: H.264, 1280×720, 30 Bilder je Sekunde, 2500–4500 kbit/s (CBR), Keyframe alle 2 Sekunden.</li>
+                    <li>Ton ist nötig: AAC, 128 kbit/s. Ohne Tonspur startet die Sendung nicht.</li>
+                    <li>Über 6000 kbit/s wird die Verbindung getrennt.</li>
+                </ul>
+                <form method="post" action="live.php"><input type="hidden" name="act" value="close"><button type="submit" class="btn btn-danger">Sendung beenden</button></form>
+            <?php else: ?>
+                <?php $ended = $mine && $s ? glive_end_text($s) : ''; if ($ended !== ''): ?><p class="lv-warn" role="status"><?php echo $h($ended); ?></p><?php endif; ?>
+                <form method="post" action="live.php" class="lv-form">
+                    <input type="hidden" name="act" value="open">
+                    <label for="lv-title">Titel (freiwillig, für alle sichtbar)</label>
+                    <input type="text" id="lv-title" name="title" maxlength="<?php echo GLIVE_TITLE_MAX; ?>">
+                    <label for="lv-hours">Dauer</label>
+                    <select id="lv-hours" name="hours"><?php foreach (GLIVE_HOURS as $n): ?><option value="<?php echo $n; ?>"<?php echo $n === 2 ? ' selected' : ''; ?>><?php echo $n === 1 ? '1 Stunde' : $n . ' Stunden'; ?></option><?php endforeach; ?></select>
+                    <label class="lv-check"><input type="checkbox" name="rules" value="1" required> <span>Ich sende nur Jugendfreies, nur Musik, die ich streamen darf, und nur Menschen, die damit einverstanden sind. Mein Anzeigename ist für alle sichtbar.</span></label>
+                    <button type="submit" class="btn btn-gold">Sendefenster öffnen</button>
+                </form>
+            <?php endif; ?>
+        </section>
+        <?php endif; ?>
+
+        <?php if ($mod && $s && $phase !== 'zu' && !$mine): ?>
+        <section class="lv-card sz-s">
+            <h2>Moderation</h2>
+            <p>Sendefenster von <b data-no-i18n><?php echo $h($s['name']); ?></b> bis <span data-no-i18n><?php echo $time($s['bis']); ?></span> Uhr.</p>
+            <form method="post" action="live.php"><input type="hidden" name="act" value="close"><button type="submit" class="btn btn-danger">Sendung beenden</button></form>
+            <p class="lv-note"><a href="admin.php?tab=ghostlive">Not-Stopp in der Zentrale</a></p>
+        </section>
+        <?php endif; ?>
+    </div>
+<?php endif; ?>
+</main>
+</body></html>

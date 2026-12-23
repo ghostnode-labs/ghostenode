@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* 📺 GhostLive (live.php) – 4er-Raster sz-s|m|l|xl, Grundregeln aus hig.css (Text ≥ 12px, Ziele ≥ 28px / 44px Touch, sichtbarer Fokus) */
+body.lv { padding: 0; display: block; }
+.lv-wrap { box-sizing: border-box; width: 100%; max-width: 1600px; margin: 0 auto; padding: 28px clamp(20px, 4vw, 64px) 60px; }
+.lv [hidden] { display: none !important; }
+.lv-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 16px; }
+.lv-head h1 { margin: 0; font-size: 1.5rem; }
+.lv-state { display: flex; align-items: center; gap: 8px; margin: 0; }
+.lv-msg { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--panel-bg); }
+.lv-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; margin-bottom: 16px; }
+.lv-grid > .sz-s { grid-column: span 1; } .lv-grid > .sz-m { grid-column: span 2; } .lv-grid > .sz-l { grid-column: span 3; } .lv-grid > .sz-xl { grid-column: 1 / -1; }
+.lv-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; box-sizing: border-box; padding: 16px 18px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--panel-bg); }
+.lv-card h2 { margin: 0; font-size: 1rem; color: var(--accent-gold); overflow-wrap: anywhere; }
+.lv-card p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.lv-card ul { margin: 0; padding-left: 18px; line-height: 1.55; font-size: .9rem; }
+.lv-card label { font-size: .85rem; color: var(--text-muted); }
+.lv-card form { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.lv-card input[type=text], .lv-card select, .lv-card textarea { box-sizing: border-box; width: 100%; min-height: 36px; margin: 0; padding: 6px 10px; }
+.lv .lv-check { display: flex; align-items: flex-start; gap: 10px; min-height: 28px; font-size: .9rem; color: var(--text-main); }
+.lv .lv-check input { flex: 0 0 auto; width: 18px; height: 18px; margin: 2px 0 0; }
+.lv .btn { box-sizing: border-box; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.lv-report summary { cursor: pointer; list-style: none; width: fit-content; }
+.lv-report summary::-webkit-details-marker { display: none; }
+.lv-report[open] summary { margin-bottom: 10px; }
+.lv-copy { display: flex; flex-wrap: wrap; gap: 8px; }
+.lv-copy input { flex: 1 1 200px; min-width: 0; font-family: var(--gn-font-mono, monospace); font-size: .85rem; }
+.lv-player { justify-content: center; }
+.lv-player video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+.lv-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; aspect-ratio: 16 / 9; text-align: center; border: 1px dashed var(--border-color); border-radius: 8px; padding: 16px; box-sizing: border-box; }
+.lv-note { font-size: .85rem; color: var(--text-muted); }
+.lv-warn { color: var(--accent-gold); }
+.lv-error { color: var(--accent-red); }
+.lv-ok { color: var(--accent-cyan); }
+@media (max-width: 899px) { .lv-grid > * { grid-column: 1 / -1 !important; } .lv-empty { aspect-ratio: auto; min-height: 180px; } }
+@media (pointer: coarse) { .lv .btn, .lv-card input[type=text], .lv-card select, .lv .lv-check { min-height: 44px; } }
+@media (prefers-contrast: more) { .lv-card, .lv-msg, .lv-empty { border-width: 2px; } }

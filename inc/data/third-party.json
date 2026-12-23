@@ -3,7 +3,7 @@
   "kind": "bibliothek",
   "name": "hls.js 1.7.4",
   "version": "1.7.4",
-  "where": "assets/vendor/hls.js-1.7.4/hls.min.js + LICENSE (Nutzung: Video-Wiedergabe, wird erst beim Abspielen eines HLS-Videos nachgeladen)",
+  "where": "assets/vendor/hls.js-1.7.4/hls.min.js + LICENSE (Nutzung: Video-Wiedergabe, wird erst beim Abspielen eines HLS-Videos nachgeladen; GhostLive-Seite während einer Sendung)",
   "source_url": "https://github.com/video-dev/hls.js",
   "licence": "Apache-2.0",
   "licence_note": "Apache-2.0 (Copyright Dailymotion; Lizenztext liegt daneben) – mit AGPL-3.0 vereinbar",
