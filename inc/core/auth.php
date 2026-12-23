@@ -100,7 +100,7 @@ function user_load(int $id): ?array {
 function role_permissions(int $role_id, bool $is_system = false): array {
     if ($is_system) {
         // 🔞 Darkroom: nie von selbst über eine Systemrolle; 💬 chat.create (ROLE_OWNER_TOGGLE_PERMS) nur, wenn die Besitzerin es dieser Systemrolle gab (inc/core/roles.php)
-        $all = array_values(array_diff(array_keys(PERMISSIONS), ROLE_OWNER_GRANT_PERMS, ROLE_OWNER_TOGGLE_PERMS, ROLE_ROOT_GRANT_PERMS));   // 🔞 18+-Moderator nie über Systemrollen
+        $all = array_values(array_diff(array_keys(PERMISSIONS), ROLE_OWNER_GRANT_PERMS, ROLE_OWNER_TOGGLE_PERMS, ROLE_ROOT_GRANT_PERMS, ROLE_SINGLE_ONLY_PERMS));   // 🔞 18+-Moderator nie über Systemrollen
         $st = site_db()->prepare('SELECT permission FROM role_permissions WHERE role_id = ?'); $st->execute([$role_id]);
         return array_values(array_unique(array_merge($all, array_intersect($st->fetchAll(PDO::FETCH_COLUMN), ROLE_OWNER_TOGGLE_PERMS))));
     }
@@ -621,6 +621,7 @@ function auth_logout(): void {
     try { require_once APP_ROOT . '/inc/modules/pma.php'; pma_signon_end(); } catch (Throwable $e) { /* nie die Abmeldung stoppen */ }
     // 🔞 Darkroom: Tor-Sitzungen aus dieser Anmeldung enden mit ihr (inc/modules/darkroom.php)
     try { if (!empty($_SESSION['auth']['sid'])) { require_once APP_ROOT . '/inc/modules/darkroom.php'; dr_revoke_ws((string)$_SESSION['auth']['sid']); } } catch (Throwable $e) { /* nie die Abmeldung stoppen */ }
+    try { if (!empty($_SESSION['auth']['sid']) && setting('ghostsearch_schema', '0') === '1') { require_once APP_ROOT . '/inc/modules/ghostsearch.php'; gs_revoke_ws((string)$_SESSION['auth']['sid']); } } catch (Throwable $e) { /* nie die Abmeldung stoppen */ }
     // 🛠 GhostChat-Admin: Tor-Sitzungen aus dieser Anmeldung enden mit ihr (inc/modules/chatadmin.php)
     try { if (!empty($_SESSION['auth']['sid'])) { require_once APP_ROOT . '/inc/modules/chatadmin.php'; mxa_revoke_ws((string)$_SESSION['auth']['sid']); } } catch (Throwable $e) { /* nie die Abmeldung stoppen */ }
     if (!empty($_SESSION['auth']['sid'])) site_db()->prepare('DELETE FROM user_sessions WHERE id = ?')->execute([$_SESSION['auth']['sid']]);
@@ -639,6 +640,7 @@ function user_bump_sessions(int $uid, bool $keepPush = false): void {
     site_db()->prepare('UPDATE users SET session_version = session_version + 1 WHERE id = ?')->execute([$uid]);
     site_db()->prepare('DELETE FROM user_sessions WHERE user_id = ?')->execute([$uid]);
     try { require_once APP_ROOT . '/inc/modules/darkroom.php'; dr_revoke_user($uid); } catch (Throwable $e) { /* 🔞 Tor prüft die Sitzung ohnehin alle 2 min */ }
+    try { if (setting('ghostsearch_schema', '0') === '1') { require_once APP_ROOT . '/inc/modules/ghostsearch.php'; gs_revoke_user($uid); } } catch (Throwable $e) { /* GhostSearch: Tor prüft ohnehin spätestens nach 45 s */ }
     try { require_once APP_ROOT . '/inc/modules/chatadmin.php'; mxa_revoke_user($uid); } catch (Throwable $e) { /* 🛠 Tor prüft die Sitzung ohnehin jede Minute */ }
     try { require_once APP_ROOT . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'sessions'); } catch (Throwable $e) { /* GhostSocials-Meldung ist optional – der Abgleich holt es nach */ }
     try { require_once APP_ROOT . '/inc/modules/ghostpush.php'; if ($keepPush) gpush_rights_changed($uid); else gpush_revoke_user($uid); } catch (Throwable $e) { /* GhostPush: der Server-Abgleich holt es nach */ }

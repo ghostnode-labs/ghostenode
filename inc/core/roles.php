@@ -53,6 +53,11 @@ const ROLE_ACCESS_PERMS = [
  * „RootAdmins haben alle Rechte“, Besitzerin 2026-12-14). Nur die Besitzerin hat sie immer; sie schaltet sie je Rolle an (auch an Systemrollen).
  */
 const ROLE_OWNER_TOGGLE_PERMS = ['chat.create'];
+/**
+ * Rechte, die es NUR als Einzelfreigabe am Konto gibt (inc/core/userperms.php) – nie aus einer Rolle (auch nicht aus Systemrollen), nie
+ * durch den RootAdmin-Status. Nur die Besitzerin hat sie immer und vergibt bzw. entzieht sie (GhostSearch: Grauzone, Besitzerin 2026-12-23).
+ */
+const ROLE_SINGLE_ONLY_PERMS = ['search.use'];
 /** verwaltete Rollen: Kennung => [Quelle (Anzeige), öffentlich sichtbar?] */
 const ROLE_MANAGED = [
     'verified18' => ['Altersverifizierung (Verified 18+: Nexus oder manuell durch die Besitzerin)', false],
@@ -81,6 +86,7 @@ const ROLE_MIN_CONTRAST = 4.5;
 
 /** Kurztitel je Recht für die Schalter (Erklärung = Text aus PERMISSIONS) */
 const ROLE_PERM_TITLES = [
+    'search.use' => 'GhostSearch',
     'admin.access' => 'Zentrale öffnen', 'users.view' => 'Benutzer ansehen', 'users.manage' => 'Benutzer verwalten', 'roles.manage' => 'Rollen verwalten',
     'invites.manage' => 'Einladungen', 'pages.manage' => 'Seiten verwalten', 'system.manage' => 'System', 'panel.access' => 'Gameserver-Panel',
     'social.access' => 'Mastodon', 'social.moderate' => 'Mastodon moderieren', 'federation.moderate' => 'Föderation moderieren', 'audit.view' => 'Protokoll ansehen', 'audit.export' => 'Protokoll exportieren',
@@ -389,7 +395,7 @@ function roles_perms_of(array $rows, ?array $who = null, ?array $single = null):
         $st->execute($ids);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
             if (isset($v18[(int)$r['role_id']]) && in_array($r['permission'], ROLE_NSFW_PERMS, true)) continue;
-            if (isset(PERMISSIONS[$r['permission']])) $p[$r['permission']] = true;
+            if (isset(PERMISSIONS[$r['permission']]) && !in_array($r['permission'], ROLE_SINGLE_ONLY_PERMS, true)) $p[$r['permission']] = true;
         }
     }
     // Einzelrechte (nur Geben): gültige, bekannte – gelten auch ohne Rolle; der Rang ändert sich dadurch nicht
@@ -397,14 +403,14 @@ function roles_perms_of(array $rows, ?array $who = null, ?array $single = null):
     // 💬 chat.create (ROLE_OWNER_TOGGLE_PERMS): die Besitzerin hat es immer; sonst NUR aus einer Rolle, der sie es gegeben hat – nie über RootAdmin/Systemrolle
     $own = false;
     try { $own = $who !== null && empty($who['preview']) && !empty($who['id']) && (int)$who['id'] === auth_owner_id(); } catch (Throwable $e) { $own = false; }   // ohne user_load (sonst Rekursion)
-    $toggle = fn(string $k) => !in_array($k, ROLE_OWNER_TOGGLE_PERMS, true) || isset($p[$k]) || $own;
+    $toggle = fn(string $k) => (!in_array($k, ROLE_OWNER_TOGGLE_PERMS, true) || isset($p[$k]) || $own) && (!in_array($k, ROLE_SINGLE_ONLY_PERMS, true) || isset($p[$k]) || $own);
     if ($who !== null && roles_is_superuser($who)) return [array_values(array_filter(array_keys(PERMISSIONS), $toggle)), $sys];
     if (!$ids && !$own && !$p) return [[], false];
     // Systemrollen: alle Rechte – außer denen, die nur die Besitzerin vergibt (🔞 Darkroom); die kommen nur aus einer Rolle, der sie sie gegeben hat
     // 🔞 18+-Moderator (ROLE_ROOT_GRANT_PERMS): nie automatisch über eine Systemrolle; die Besitzerin hat es immer (kein Aussperren)
     if ($sys) return [array_values(array_filter(array_keys(PERMISSIONS), fn($k) => (!in_array($k, ROLE_OWNER_GRANT_PERMS, true) || isset($p[$k])) && (!in_array($k, ROLE_ROOT_GRANT_PERMS, true) || isset($p[$k]) || $own) && $toggle($k))), true];
     if (isset($p['system.manage'])) $p['status.manage'] = true;   // 9.6: Status-Hinweise erbt von „System“
-    if ($own) foreach (array_merge(ROLE_OWNER_TOGGLE_PERMS, ROLE_ROOT_GRANT_PERMS) as $k) if (isset(PERMISSIONS[$k])) $p[$k] = true;
+    if ($own) foreach (array_merge(ROLE_OWNER_TOGGLE_PERMS, ROLE_ROOT_GRANT_PERMS, ROLE_SINGLE_ONLY_PERMS) as $k) if (isset(PERMISSIONS[$k])) $p[$k] = true;
     return [array_keys($p), false];
 }
 
@@ -535,6 +541,7 @@ function role_is_fixed(array $r): bool { return (int)$r['is_system'] === 1 || (i
 /** Darf $actor alle Rechte vergeben? (Besitzerin, Systemrolle) */
 function roles_actor_all(array $actor): bool { return roles_is_owner($actor) || (!empty($actor['role_is_system']) && empty($actor['preview'])); }
 function roles_can_grant(array $actor, string $perm): bool {
+    if (in_array($perm, ROLE_SINGLE_ONLY_PERMS, true)) return roles_is_real_owner($actor);   // nur die Besitzerin selbst, nie RootAdmin
     if (in_array($perm, ROLE_ROOT_GRANT_PERMS, true)) return roles_root_grant_ok($actor);   // 🔞 18+-Moderator: nur RootAdmin (und die Besitzerin)
     if ($perm === 'zentrale.vpn_pflicht') return roles_is_owner($actor) || in_array('roles.manage', (array)($actor['permissions'] ?? []), true);   // 🛡 Pflicht, kein Recht: wer Rollen verwalten darf
     if (in_array($perm, roles_owner_add_perms(), true)) return roles_is_owner($actor);   // 🔞 Darkroom und 💬 chat.create vergibt nur die Besitzerin (seit 2026-12-19 auch RootAdmin in eigener 2FA-Sitzung)
@@ -779,7 +786,7 @@ function roles_set_perms(array $actor, int $rid, array $wanted): int {
     $k = role_kind($r);
     if ($k === 'trenner' || $k === 'farbe') throw new RoleDenied(ROLE_KINDS[$k] . ' geben nie Rechte.');
     if ($k === 'verwaltet' && !roles_is_owner($actor)) roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Rechte verwalteter Rollen setzt nur die Besitzerin.');
-    $wanted = array_values(array_intersect(array_keys(PERMISSIONS), array_map('strval', $wanted)));
+    $wanted = array_values(array_diff(array_intersect(array_keys(PERMISSIONS), array_map('strval', $wanted)), ROLE_SINGLE_ONLY_PERMS));   // nie in eine Rolle
     // 👤 Gast: nur die sichere Erlaubt-Liste (ansehen) – nie schreiben/erstellen, nie Admin, nie 18+
     if ($k === 'gast') {
         if ($hs = array_values(array_filter($wanted, 'roles_guest_hard_stop')))
@@ -907,7 +914,7 @@ function roles_duplicate(array $actor, int $rid): int {
     if ($w = roles_manage_why($actor, $r)) roles_deny($actor, 'Rolle „' . $r['name'] . '“ kopieren', $w);
     $name = mb_substr($r['name'] . ' (Kopie)', 0, 40);
     for ($n = 2; !roles_name_free($name); $n++) $name = mb_substr($r['name'] . ' (Kopie ' . $n . ')', 0, 40);
-    $perms = role_permissions($rid);
+    $perms = array_values(array_diff(role_permissions($rid), ROLE_SINGLE_ONLY_PERMS));
     if (!roles_actor_all($actor)) $perms = array_values(array_intersect($perms, uperm_role_perms($actor)));
     if (!roles_is_owner($actor)) $perms = array_values(array_diff($perms, roles_owner_add_perms()));   // nur die Besitzerin vergibt sie
     if (!roles_root_grant_ok($actor)) $perms = array_values(array_diff($perms, ROLE_ROOT_GRANT_PERMS));   // 🔞 18+-Moderator: nur RootAdmin
@@ -931,7 +938,7 @@ function roles_duplicate(array $actor, int $rid): int {
 function roles_copy_perms(array $actor, int $rid, int $src): array {
     $s = role_row($src);
     if (!$s) throw new RoleDenied('Quell-Rolle nicht gefunden.');
-    $want = role_permissions($src, (bool)$s['is_system']);
+    $want = array_values(array_diff(role_permissions($src, (bool)$s['is_system']), ROLE_SINGLE_ONLY_PERMS));
     $skip = roles_actor_all($actor) ? [] : array_values(array_diff($want, uperm_role_perms($actor)));
     $t = role_row($rid);
     if ($t && (string)$t['slug'] === 'verified18') { $skip = array_values(array_unique(array_merge($skip, array_intersect($want, ROLE_NSFW_PERMS)))); }

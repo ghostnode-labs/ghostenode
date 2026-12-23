@@ -63,6 +63,7 @@ const KL_REGELN = [
     'site.dcs_guilds' => [['u', 'linked_by', ['linked_by' => 0]], ['u', 'updated_by', ['updated_by' => 0]]],
     'site.dr_sessions' => [['u', 'user_id', null]], 'site.dr_tickets' => [['u', 'user_id', null]],
     'site.gct_sessions' => [['u', 'user_id', null]], 'site.gct_tickets' => [['u', 'user_id', null]],
+    'site.gs_sessions' => [['u', 'user_id', null]], 'site.gs_tickets' => [['u', 'user_id', null]], 'site.gs_usage' => [['u', 'user_id', null]],
     'site.feedback_items' => [['u', 'user_id', null]], 'site.feedback_votes' => [['u', 'user_id', null]],
     'site.feedback_replies' => [['u', 'user_id', ['user_id' => 0]]],
     'site.g18_consent' => [['u', 'user_id', null]], 'site.g18_keys' => [['u', 'user_id', null]], 'site.g18_kink_match' => [['u', 'user_id', null]],
