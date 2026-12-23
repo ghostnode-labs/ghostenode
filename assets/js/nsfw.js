@@ -344,6 +344,7 @@
             + '<div class="ns-tags">' + p.tags.filter(t => !artist.has(t)).map(t => '<button type="button" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>'
             + '<p class="ns-small">← → blättern' + (isStrip(p.provider) ? '' : ' · F = Favorit') + ' · Esc = schließen</p>';
         $$('.ns-nav').forEach(b => { b.hidden = lbList.length < 2; });
+        if (window.mdAblage) window.mdAblage.lightbox(p, $('#lbSide .ns-acts'));
     }
     lb.addEventListener('click', e => {
         if (e.target === lb || e.target.closest('[data-close]')) return closeLb();
@@ -427,7 +428,7 @@
         if ((e.key === 'f' || e.key === 'F') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && lbList[lbIdx] && !isStrip(lbList[lbIdx].provider)) toggleFav(lbList[lbIdx]).then(renderLb);
     });
     const slim = p => JSON.stringify({ provider: p.provider, id: p.id, url: p.url, sample: p.sample, preview: p.preview, ext: p.ext, video: p.video, w: p.w, h: p.h, rating: p.rating, score: p.score, tags: p.tags, artists: p.artists, sources: p.sources, page: p.page, title: p.title, duration: p.duration,
-        media: p.media, rg: p.rg, acct: p.acct, pages: p.pages });
+        media: p.media, rg: p.rg, acct: p.acct, pages: p.pages, dl: p.dl });
     function toggleFav(p) {
         return api('fav_toggle', { post: slim(p) }).then(r => {
             p.fav = r.fav;

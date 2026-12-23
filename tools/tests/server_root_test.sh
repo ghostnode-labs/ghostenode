@@ -489,6 +489,8 @@ teil mastodon_root_test bash "$HERE/mastodon_root_test.sh"
 teil mstdnfork_root_test bash "$HERE/mstdnfork_root_test.sh"
 # optionale Cloud-Kopie der Backups (eigene Datei, nur Mocks)
 teil cloud_root_test bash "$HERE/cloud_root_test.sh"
+# 🖼 Medien-Ablage (Block „gn-medienablage“: nur Minuten-Timer als Webseiten-Benutzer, Liste vergebener Sub-Accounts ohne Geheimnisse)
+teil medien_ablage_root_test bash "$HERE/medien_ablage_root_test.sh"
 # internes Postfach (Block „gn-postfach“: Postfix nur lokal, Port 25 nie öffentlich, SASL 0600)
 teil postfach_root_test bash "$HERE/postfach_root_test.sh"
 # 9.7: öffentlicher Mailserver (Block „gn-mail“: kein offenes Relay, postscreen, rspamd/DKIM 0600, Port 25 nur mit „mail an“)

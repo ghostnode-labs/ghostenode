@@ -240,6 +240,7 @@ ${b}Einstellungen${z}
        supporter [status|sync]              mehr Speicher für Supporter (Webseiten-Rolle + eingetragener CryptPad-Schlüssel), stündlich vom Agent
                                             abgeglichen; Regeln der Besitzerin in der CryptPad-Verwaltung gehen immer vor
        theme an|aus|status                  GhostNode-Look in CryptPad (Farben dunkel + hell, Zeichen, Favicon, Startseitentexte; Standard an)
+  medien-ablage [status]   🖼 Medien „In meinen Speicher“ (Minuten-Timer); Zugang zur Storage Box: Webseite → Medien → Einstellungen
   nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …]   ☁️ Nextcloud auf cloud.<domain> – optional
                     (Docker Compose, offizielles Abbild fest per Tag + Digest, eigene Datenbank in der MariaDB, Daten lokal in /var/lib/ghostnode-nextcloud;
                     update = Backup → Wartung → Sicherungspunkt → neue Version → Prüfung, sonst Rücknahme; nie mehr als eine Hauptversion)
@@ -429,7 +430,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "gchat update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "gchat update versionen nitter bot matrix tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -486,6 +487,8 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status install update remove logs admin quota supporter einstellungen office sso theme" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = docs ] && [ "$COMP_CWORD" -eq 3 ]; then
         case "$prev" in admin) COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur")) ;; office) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;; sso) COMPREPLY=($(compgen -W "nur offen status" -- "$cur")) ;; supporter) COMPREPLY=($(compgen -W "status sync" -- "$cur")) ;; esac
+    elif [ "$prev" = medien-ablage ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status" -- "$cur"))
     elif [ "$prev" = nextcloud ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update remove logs occ werkzeug sso speicher hauptspeicher sync push office aufbewahrung" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = nextcloud ] && [ "$COMP_CWORD" -eq 3 ] && [[ "${COMP_WORDS[2]:-}" =~ ^(sso|speicher|hauptspeicher|sync|push|office|aufbewahrung)$ ]]; then
@@ -840,6 +843,7 @@ gn_modul_ok 74-voiceweb.sh && . "$GN_MOD_DIR/74-voiceweb.sh"   # gn-voiceweb (�
 gn_modul_ok 75-lockdown.sh && . "$GN_MOD_DIR/75-lockdown.sh"   # gn-lockdown (🚨 Lockdown: SSH neuer Port, Firewall zu, Web 503, Totmann)
 gn_modul_ok 76-desktop.sh && . "$GN_MOD_DIR/76-desktop.sh"   # gn-desktop (🖥 GhostDesktop: XFCE/KDE per Remotedesktop, nur über GhostVPN)
 gn_modul_ok 77-gchat.sh && . "$GN_MOD_DIR/77-gchat.sh"   # gn-gchat (💬 Browser-Chat: eigene Adresse dm.<domain>, nur die Chat-Dateien)
+gn_modul_ok 78-medien-ablage.sh && . "$GN_MOD_DIR/78-medien-ablage.sh"   # gn-medienablage
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -897,6 +901,7 @@ case "$CMD" in
         want web && lip_auto   # 🔐 Login-IP (nur wenn mit „ghostnode loginip an IP“ eingeschaltet): nginx-Blöcke, ufw ganz oben, Docker – nach der Firewall
         vpn_auto   # 🛡 GhostVPN (nur wenn mit „ghostnode vpn install“ eingerichtet): ufw-Regel, Skripte, Einheiten, Stand für die Webseite
         dsk_auto   # 🖥 GhostDesktop (nur wenn mit „ghostnode desktop install“ eingerichtet): xrdp-Einstellungen, ufw nur GhostVPN – nach GhostVPN
+        ma_auto    # 🖼 Medien-Ablage: Minuten-Timer (ohne eingetragenen Zugang tut er nichts)
         ld_auto   # 🚨 aktiver Lockdown: nie still aufheben – Regeln wieder ganz oben, nichts öffnen (nach allen Firewall-Schritten)
         zs_ok
         check_all || true
@@ -964,6 +969,7 @@ case "$CMD" in
         want web && lip_auto   # 🔐 Login-IP (nur wenn eingeschaltet): nginx-Blöcke neu, ufw-Regeln wieder ganz oben, Docker-Regel – nach der Firewall
         vpn_auto   # 🛡 GhostVPN (nur wenn eingerichtet): ufw-Regel, Skripte, Einheiten, Stand für die Webseite – nach der Firewall
         dsk_auto   # 🖥 GhostDesktop (nur wenn eingerichtet): xrdp-Einstellungen neu anwenden, nie neu installieren – nach GhostVPN
+        ma_auto    # 🖼 Medien-Ablage: Timer + Liste vergebener Sub-Accounts nachziehen
         ld_auto   # 🚨 aktiver Lockdown: nie still aufheben – Regeln wieder ganz oben, nichts öffnen (nach allen Firewall-Schritten)
         motd_auto   # 🪧 Anmeldebild aktuell halten (idempotent; abgewählt → bleibt aus)
         install_cli
@@ -1064,6 +1070,7 @@ case "$CMD" in
     darkroom) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_darkroom ;;   # 🔞 Darkroom: zweite Pixelfed-Instanz hinter dem Tor (Block „gn-darkroom“)
     matrix|chat|ghostchat) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_matrix ;;   # 💬 GhostChat: Matrix (Block „gn-matrix“)
     cloud) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_cloud ;;
+    medien-ablage) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_medien_ablage ;;   # 🖼 Medien „In meinen Speicher“ (Block „gn-medienablage“)
     speicher|zusatzspeicher) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_speicher ;;   # 🗄 Zusatzspeicher (Block „gn-speicher“)
     versionen|versions) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_versionen ;;   # Block „gn-versionen“
     postfach|mailbox) cmd_postfach ;;

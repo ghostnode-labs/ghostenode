@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * Medien – „In meinen Speicher“ (nur im HTML der Besitzerin). Farben nur über die HUD-Variablen (Theme „Warm“ passt mit), Text ≥ 12px,
+ * Trefferflächen ≥ 28px (44px bei Touch), sichtbarer Fokus. Die Leiste steht oben rechts im Seitenkopf und bricht auf schmalen Schirmen um. */
+.mda-bar { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 100%; text-align: right; }
+.ns-head:has(.mda-bar) { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
+.mda-line, .mda-tools, .mda-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.mda-line [hidden], .mda-bar [hidden] { display: none !important; }
+.mda-bar .btn, .mda-card .btn, .mda-lbdl, .mda-fails summary { min-height: 32px; }
+.mda-hint, .mda-info, .mda-count { margin: 0; font-size: .82rem; color: var(--text-muted); }
+.mda-info:empty { display: none; }
+.mda-info.bad { color: var(--accent-red, #ff8a8a); }
+.mda-count { font-weight: 700; }
+.mda-fails { font-size: .8rem; text-align: left; max-width: 420px; }
+.mda-fails summary { cursor: pointer; }
+.mda-fails ul { list-style: none; margin: 6px 0; padding: 0; max-height: 180px; overflow: auto; }
+.mda-fails li { display: flex; gap: 8px; justify-content: space-between; align-items: center; padding: 3px 0; overflow-wrap: anywhere; }
+
+/* Kacheln */
+.mda-wrap { position: relative; min-width: 0; }
+.mda-wrap > [data-i] { width: 100%; }
+.mda-wrap:has(> .broken) { display: none; }
+.mda-dl { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+    border: 1px solid #5b6b80; border-radius: 8px; background: rgba(4, 6, 9, .88); color: #e2e8f0; font-size: 1rem; }
+.mda-dl.saved { border-color: var(--accent-green, #50fa7b); color: #50fa7b; }
+.mda-dl:disabled { opacity: .5; cursor: default; }
+.mda-selecting .mda-dl { display: none; }
+.mda-selecting .mda-wrap > [data-i] { cursor: pointer; }
+.mda-wrap.on > [data-i] { outline: 3px solid var(--accent-gold, #f3c262); outline-offset: -3px; }
+.mda-selecting .mda-wrap > [aria-pressed]::after { content: ""; position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; box-sizing: border-box; border: 2px solid #e2e8f0; border-radius: 6px; background: rgba(4, 6, 9, .8); }
+.mda-selecting .mda-wrap.on > [aria-pressed]::after { border-color: var(--accent-gold, #f3c262); background: var(--accent-gold, #f3c262); }
+.mda-selecting .mda-wrap.on::after { content: ""; position: absolute; top: 12px; right: 16px; width: 5px; height: 11px; border: solid #04121a; border-width: 0 3px 3px 0; transform: rotate(45deg); pointer-events: none; }
+.mda-dl:focus-visible, .mda-bar button:focus-visible, .mda-card button:focus-visible, .mda-card input:focus-visible, .mda-card summary:focus-visible, .mda-wrap > [data-i]:focus-visible, .mda-lbdl:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+
+/* Karte „Mein Speicher“ */
+.mda-card form { display: flex; flex-direction: column; gap: 8px; max-width: 460px; }
+.mda-card label { display: flex; flex-direction: column; gap: 3px; font-size: .8rem; color: var(--text-muted); }
+.mda-card input { min-height: 36px; width: 100%; }
+.mda-card .mda-row { justify-content: flex-start; }
+.mda-card details { margin-top: 10px; font-size: .82rem; color: var(--text-muted); line-height: 1.6; }
+.mda-card summary { cursor: pointer; min-height: 28px; }
+.mda-state { font-size: .85rem; margin: 6px 0 10px; }
+.mda-state.ok { color: var(--accent-green, #50fa7b); }
+.panel.mda-card { margin-bottom: 18px; }
+
+@media (max-width: 760px) { .mda-bar { width: 100%; align-items: flex-start; text-align: left; } .mda-line, .mda-tools { justify-content: flex-start; } }
+@media (pointer: coarse) { .mda-dl { width: 44px; height: 44px; } .mda-bar .btn, .mda-card .btn, .mda-lbdl, .mda-fails summary, .mda-card input, .mda-card summary { min-height: 44px; } }
+@media (prefers-contrast: more) { .mda-dl { border-color: #fff; } }

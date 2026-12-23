@@ -537,6 +537,7 @@ function me_export(array $u): array {
     try { require_once __DIR__ . '/collab.php'; $out['collab'] = cb_export($uid); } catch (Throwable $e) { /* 9.3: Kollab-Suche */ }
     try { require_once __DIR__ . '/avatarbasen.php'; $out['avatarbasen'] = ab_export_user($uid); } catch (Throwable $e) { /* 🧩 Avatar-Basen & Favoriten */ }
     try { require_once __DIR__ . '/newsletter.php'; $out['newsletter'] = news_export($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }
+    try { require_once __DIR__ . '/medien_ablage.php'; if ($m = ma_export($uid)) $out['medien_ablage'] = $m; } catch (Throwable $e) { /* Medien-Ablage: Aufträge (nie Zugangsdaten oder Belege) */ }
     try { require_once __DIR__ . '/kofirole.php'; $out['kofi'] = kr_export($uid); } catch (Throwable $e) { /* Ko-fi-Supporter */ }
     try { require_once __DIR__ . '/gsantrag.php'; $out['antraege'] = gsa_export($uid); } catch (Throwable $e) { /* Gameserver-/Speicher-Anträge */ }
     try { require_once __DIR__ . '/mailreg.php'; $out['ghostmail'] = mrg_export($uid); } catch (Throwable $e) { /* GhostMail-Postfächer (nie Passwörter) */ }

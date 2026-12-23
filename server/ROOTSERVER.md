@@ -2134,6 +2134,27 @@ Der Bereich `pelican-backups` des Zusatzspeichers (`ghostnode speicher`) gilt f�
 `bash tools/tests/wings_root_test.sh` (läuft mit `server_root_test.sh`): Eingaben (FQDN, Panel-URL, Ports), SSH-Ports, YAML-Prüfung (falsche Panel-URL, kaputte YAML, Token nie in der Ausgabe), Konfiguration schreiben/ablehnen, Hooks, Firewall-Reihenfolge samt Aussperr-Schutz, **ganzer Ablauf auf Debian 12 und Ubuntu** in einem Mount-Namespace mit Attrappen (kein echtes apt/systemd/ufw/certbot/Netz), falsche SHA-256 → nichts eingebaut, falscher Docker-Schlüssel → Abbruch.
 Nicht getestet (nur auf einem echten Server prüfbar): echtes Let's Encrypt, echtes `ufw`/Docker-`iptables`-Verhalten, Wings gegen ein echtes Panel, Debian 12 mit echtem `apt`.
 
+## Medien „In meinen Speicher“ (Storage Box)
+
+Auf der Seite **Medien** (nur im Konto der Besitzerin) legt „In meinen Speicher“ ausgewählte Bilder, GIFs und Videos direkt in einen Ordner der
+Hetzner Storage Box. Die Seite reiht nur ein; der Timer `ghostnode-medien-ablage` holt die Dateien jede Minute als Webseiten-Benutzer und legt
+sie per SFTP (Port 23) ab. Dateien heißen `<Quelle>_<Beitrags-ID>.<Endung>`, liegen direkt im Basisordner, werden nie überschrieben. Fremde
+Dateien im Ordner fasst der Server nicht an (nur eigene Reste `.gnma-*.teil`).
+
+**Einrichten (einmalig):**
+
+1. Hetzner Console → deine Storage Box → **Sub-accounts** → neuen Sub-Account anlegen (nicht den von Backup, Zusatzspeicher oder GhostCloud).
+2. **Basisordner:** genau der Download-Ordner, z. B. `Bilder/Download`. Zeigt dein Laufwerk `S:` nicht auf die Wurzel der Box, sondern auf einen
+   Unterordner, gehört dieser Teil davor (z. B. `daten/Bilder/Download`).
+3. Zugriffsarten: **SSH-Unterstützung** und **Externe Erreichbarkeit** einschalten; „Nur lesen“ aus. Samba/WebDAV sind dafür nicht nötig.
+4. Passwort für den Sub-Account setzen.
+5. Webseite → **Medien → Einstellungen** (SFW oder NSFW) → Karte „Mein Speicher (Storage Box)“: Rechner `uNNNNN-subN.your-storagebox.de`,
+   Benutzer `uNNNNN-subN`, Passwort → **Speichern** → **Verbindung testen**. Beim ersten Mal den angezeigten Fingerabdruck bestätigen
+   (er muss dem von Hetzner veröffentlichten entsprechen, sonst bricht die Seite ab).
+
+Stand auf dem Server: `ghostnode medien-ablage status`. Das Passwort liegt verschlüsselt in der Datenbank (Schlüssel
+`data/keys/.medien_ablage_key_*.php`, mit im Backup). Ändert sich der Hostschlüssel der Box, stoppt die Ablage, bis er neu bestätigt wurde.
+
 ## Versionen aktualisieren (🔄)
 
 Mastodon, Mailcow, Pelican (Panel + Wings), Composer, phpMyAdmin, Roundcube und rclone sind im Script **fest eingetragen** (Version + Prüfdaten). Neue Versionen gibt es ohne Handarbeit im Script:

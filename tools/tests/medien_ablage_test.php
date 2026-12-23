@@ -1,0 +1,370 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Medien „In meinen Speicher“ (Besitzerin 2026-12-23): Rechte (nur echtes Besitzerinnen-Konto), Belege, Minderjährigenschutz, 18+-Tor beim
+ * Einreihen und beim Laden, Grenzen, Namen, Rechner/Weiterleitung/Größe/Inhaltsart, Ablage (.teil, nie überschreiben, voll, Wiederholung),
+ * Zugang (nur Sub-Account, Passwort verschlüsselt, nie in argv/Audit/Export), Hostschlüssel, Seite über den eingebauten PHP-Server.
+ * Nur Attrappen: Quellen über $GLOBALS['__net_http'] bzw. ein lokaler Test-Webserver, Storage Box = Wegwerf-Ordner (zusätzlich, wenn
+ * vorhanden, der lokale sftp-server ohne Netz). Keine echten Konten oder Dienste.
+ *   php tools/tests/medien_ablage_test.php   ·   php tools/ci/my.php tools/tests/medien_ablage_test.php
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$tmp = sys_get_temp_dir() . '/gnma-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$cfg = $GLOBALS['__db_cfg'] ?? null;
+$root = realpath(__DIR__ . '/../..');
+require $root . '/inc/core/pages.php';
+require $root . '/inc/modules/vrchat.php';
+require $root . '/inc/modules/nexusacct.php';
+require_once $root . '/inc/modules/medien_ablage.php';
+require_once $root . '/inc/modules/medien_nsfw.php';
+require_once $root . '/inc/modules/me.php';
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
+function rmrf(string $d): void { foreach (glob($d . '/{,.}[!.,!..]*', GLOB_BRACE) ?: [] as $f) is_dir($f) && !is_link($f) ? rmrf($f) : @unlink($f); @rmdir($d); }
+function err(callable $f): string { try { $f(); return ''; } catch (NsfwError $e) { return $e->getMessage() ?: 'Fehler'; } }
+$engine = db_is_mysql() ? 'MySQL' : 'SQLite';
+$db = site_db();
+$tag = bin2hex(random_bytes(3));
+t((int)$db->query('PRAGMA user_version')->fetchColumn() >= 30 && in_array('medien_ablage', db_tables($db), true), 'Migration 30: Tabelle medien_ablage (' . $engine . ')');
+
+// ---- Konten: O = Besitzerin, A = andere 18+-Person, R = weiteres Admin-Konto
+$oid = auth_owner_id();
+if ($oid === 0) $oid = auth_create('mao' . $tag, 'Test-Passwort-123!', 1, 'Olga');
+$db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['MA' . $tag]); $r18 = (int)$db->lastInsertId();
+foreach (['nsfw.browse', 'media.browse'] as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$r18, $p]);
+$A = auth_create('maa' . $tag, 'Test-Passwort-123!', $r18, 'Anna');
+$R = auth_create('mar' . $tag, 'Test-Passwort-123!', 1, 'Rita');
+$verify = function (int $uid, string $k) {
+    $vid = 'usr_' . substr(md5($k . $uid), 0, 8) . '-1111-2222-3333-444444444444';
+    vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]);
+    vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $vid, 'VR' . $k, '', time()]);
+    nx_db()->prepare('DELETE FROM nexus_accounts WHERE vrc_id = ?')->execute([$vid]);
+    nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, '18+', ?, ?, 1, 0)")->execute([$vid, 'VR' . $k, time(), time(), time(), time() + 86400]);
+    nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$vid]);
+    set_setting('nsfw_age_' . $uid, date('c'));
+    set_setting('media_mode_' . $uid, 'nsfw');
+};
+foreach ([[$oid, 'o'], [$A, 'a'], [$R, 'r']] as [$id, $k]) $verify($id, $k);
+set_setting('discord_nsfw_off', '');
+set_setting('nsfw_cfg', json_encode(['blacklist' => ['gore']]));
+$uO = user_load($oid); $uA = user_load($A); $uR = user_load($R);
+foreach (['uO', 'uA', 'uR'] as $v) $$v['permissions'] = array_values(array_unique(array_merge((array)$$v['permissions'], ['nsfw.browse', 'media.browse'])));
+
+// ---- Rechte
+t(ma_allowed($uO) && !ma_allowed($uA) && !ma_allowed($uR) && !ma_allowed(null), 'nur das echte Konto der Besitzerin (nicht andere, nicht Admin-Konto, nicht ohne Anmeldung)');
+$pv = $uO; $pv['preview'] = ['role' => 'Mitglied'];
+$off = $uO; $off['active'] = 0;
+t(!ma_allowed($pv) && !ma_allowed($off), 'nie in „Ansicht als Rolle“, nie inaktiv');
+
+// ---- Namen und Rechner
+t(ma_name('e621', '123', 'png') === 'e621_123.png' && ma_name('e621', '123', 'png', 2) === 'e621_123_2.png', 'Name <Quelle>_<ID>.<Endung>');
+$bad = ma_name('../x', "a/b\\c:*?\"<>|..  ", 'exe');
+t(preg_match('/^[A-Za-z0-9_-]+\.bin$/', $bad) === 1 && ma_name('', 'con', 'jpg') === 'quelle_con.jpg' && strlen(ma_name('x', str_repeat('a', 500), 'jpg')) <= 120, 'Name Windows-tauglich (keine Pfade, Sonderzeichen, Punkte; begrenzt; fremde Endung nie)');
+t(ma_url_ok('https://static1.e621.net/data/a.png', 'nsfw', 'e621') && !ma_url_ok('http://static1.e621.net/a.png', 'nsfw', 'e621') && !ma_url_ok('https://evil.example/a.png', 'nsfw', 'e621')
+    && !ma_url_ok('https://e621.net.evil.example/a.png', 'nsfw', 'e621') && !ma_url_ok('https://127.0.0.1/a.png', 'nsfw', 'e621') && !ma_url_ok('https://i.redd.it/a.png', 'nsfw', 'e621') && !ma_url_ok('https://static1.e621.net/a.png', 'sfw', 'rule34'), 'nur https und die Rechner der Quelle (SFW: nur SFW-Rechner)');
+
+// ---- Belege
+$S = 'https://static1.e621.net/data/';
+$post = fn(string $id, array $tags = ['wolf'], array $x = []) => $x + ['provider' => 'e621', 'id' => $id, 'rating' => 'e', 'url' => $S . $id . '.png', 'ext' => 'png', 'tags' => $tags, 'title' => ''];
+$dl = ma_issue($post('1'), 'nsfw', $oid);
+$tok = $dl['f'][0]['t'];
+t($dl['f'][0]['n'] === 'e621_1.png' && ma_verify($tok)['u'] === $S . '1.png', 'Beleg für gefilterten Beitrag');
+[$b, $s] = explode('.', $tok);
+$forged = ma_b64(str_replace('1.png', '2.png', (string)base64_decode(strtr($b, '-_', '+/')))) . '.' . $s;
+t(ma_verify($forged) === null && ma_verify($b . '.0000') === null && ma_verify('x') === null, 'geänderter oder erfundener Beleg ungültig');
+set_setting('media_owner_filter_' . $oid, '0');
+foreach ([['young'], ['loli', 'wolf'], ['cub'], ['teen'], ['wolf', 'schoolgirl']] as $i => $tags) t(ma_issue($post('m' . $i, $tags), 'nsfw', $oid) === null, 'kein Beleg trotz „Filter: aus“: ' . implode(' ', $tags));
+t(ma_issue($post('m9', ['wolf'], ['title' => '14-jährig']), 'nsfw', $oid) === null, 'kein Beleg bei Minderjährigen-Angabe im Titel');
+t(ma_issue($post('g1', ['gore']), 'nsfw', $oid) !== null, '„Filter: aus“: Galerie-Blacklist wirkt nicht');
+set_setting('media_owner_filter_' . $oid, '1');
+t(ma_issue($post('g1', ['gore']), 'nsfw', $oid) === null, '„Filter: an“: Galerie-Blacklist wirkt');
+set_setting('media_owner_filter_' . $oid, '0');
+foreach (['youtube', 'twitch', 'iwara', 'strip'] as $src) t(ma_issue(['provider' => $src] + $post('v'), 'nsfw', $oid) === null, 'kein Download für ' . $src);
+t(ma_issue($post('s1', ['wolf'], ['rating' => 'e']), 'sfw', $oid) === null, 'SFW-Beleg nur für SFW-Bewertung');
+$gal = ma_issue(['provider' => 'reddit', 'id' => 'abc', 'rating' => 'e', 'url' => 'https://i.redd.it/a.jpg', 'ext' => 'jpg', 'tags' => ['art'], 'media' => [['t' => 'image', 'src' => 'https://i.redd.it/a.jpg'], ['t' => 'video', 'src' => 'https://v.redd.it/x/DASH_720.mp4'], ['t' => 'image', 'src' => 'https://evil.example/c.jpg']]], 'nsfw', $oid);
+t(count($gal['f']) === 2 && $gal['f'][1]['n'] === 'reddit_abc_2.mp4', 'Galerie: je erlaubte Originaldatei ein Beleg, fremder Rechner fällt weg');
+
+// Favoriten: nur gültige Belege zum selben Beitrag
+t(ma_fav_tokens(json_encode(['provider' => 'e621', 'id' => '1', 'dl' => $dl])) === [$tok] && ma_fav_tokens(json_encode(['provider' => 'e621', 'id' => '2', 'dl' => $dl])) === [], 'Favorit merkt den Beleg nur zum selben Beitrag');
+$fav = ma_annotate([['provider' => 'e621', 'id' => '1', 'dlt' => [$tok]], ['provider' => 'e621', 'id' => '7', 'url' => $S . '7.png', 'ext' => 'png', 'tags' => []]], 'nsfw', $oid, false);
+t(isset($fav[0]['dl']) && !isset($fav[0]['dlt']) && !isset($fav[1]['dl']), 'Favoriten: Knopf nur mit gemerktem Beleg – nie aus Browser-Angaben neu ausgestellt');
+
+// ---- Einreihen
+$Gn = ['mode' => 'nsfw']; $Gs = ['mode' => 'sfw'];
+$r = ma_add($uO, $Gn, [$tok, $tok, $forged, 'quatsch', 5]);
+t($r === ['neu' => 1, 'schon' => 1, 'abgelehnt' => 3], 'einreihen: gültig einmal, doppelt „schon“, gefälscht abgelehnt');
+$t2 = ma_issue($post('2'), 'nsfw', $oid)['f'][0]['t'];
+t(ma_add($uO, $Gs, [$t2])['abgelehnt'] === 1, 'Tor zu (SFW-Modus): 18+-Beleg wird nicht eingereiht');
+set_setting('discord_nsfw_off', '1');
+t(ma_add($uO, $Gn, [$t2])['abgelehnt'] === 1, 'Not-Aus: 18+-Beleg wird nicht eingereiht');
+set_setting('discord_nsfw_off', '');
+t(err(fn() => ma_add($uO, $Gn, array_fill(0, 201, $t2))) !== '' && err(fn() => ma_add($uO, $Gn, [])) !== '', 'höchstens 200 je Einreihen, leer abgelehnt');
+$ins = $db->prepare("INSERT INTO medien_ablage (user_id, quelle, post_id, url, status, created) VALUES (?, 'x', ?, 'u', 'neu', ?)");
+$db->beginTransaction(); for ($i = 0; $i < 1999; $i++) $ins->execute([$oid, 'f' . $i, time()]); $db->commit();
+t(str_contains(err(fn() => ma_add($uO, $Gn, [$t2])), 'voll'), 'höchstens 2000 offene Aufträge');
+$db->exec("DELETE FROM medien_ablage");
+
+// ---- Zugang (Storage Box)
+$GLOBALS['__ma_belegt'] = $tmp . '/belegt.json';
+$ok = ['host' => 'u123456-sub2.your-storagebox.de', 'user' => 'u123456-sub2', 'password' => 'Geheim-Pw-' . $tag];
+foreach ([['user' => 'u123456'], ['host' => 'u123456.your-storagebox.de', 'user' => 'u123456'], ['host' => 'evil.example'], ['host' => '127.0.0.1'], ['host' => 'u123456-sub3.your-storagebox.de'],
+    ['host' => 'u123456-sub2.your-storagebox.de.evil.example'], ['host' => 'u123456-sub2.your-storagebox.de:22'], ['user' => "u123456-sub2\nx"], ['password' => ''], ['password' => "a\nb"]] as $bad)
+    t(err(fn() => ma_cfg_save($bad + $ok)) !== '', 'Zugang abgelehnt: ' . json_encode($bad));
+t(str_contains(ma_cfg_save($ok), 'nicht prüfen'), 'ohne Belegt-Liste: gespeichert mit Warnung statt Sperre');
+file_put_contents($tmp . '/belegt.json', json_encode(['users' => ['u123456-sub9' => 'Backup-Kopie (ghostnode cloud)']]));
+t(str_contains(err(fn() => ma_cfg_save(['host' => 'u123456-sub9.your-storagebox.de', 'user' => 'u123456-sub9', 'password' => 'x'])), 'Backup-Kopie'), 'schon vergebener Sub-Account abgelehnt');
+$raw = (string)setting(MA_SETTING, '');
+t(!str_contains($raw, $ok['password']) && str_contains($raw, 'gcm:') && glob(DATA_DIR . '/keys/.medien_ablage_key_*.php') !== [], 'Passwort verschlüsselt gespeichert (data/keys)');
+ma_cfg_save(['password' => ''] + $ok);
+t(ma_login(['known' => 'x'] + ma_cfg())['pass'] === $ok['password'] && !str_contains(json_encode(ma_card_state()), $ok['password']) && !str_contains(ma_card_html('panel'), $ok['password']), 'leer = behalten; Karte zeigt das Passwort nie');
+$audit = json_encode($db->query('SELECT action, detail FROM audit_log ORDER BY id DESC LIMIT 20')->fetchAll(PDO::FETCH_ASSOC));
+t(str_contains($audit, 'Medien-Speicher') && !str_contains($audit, $ok['password']) && !str_contains($audit, 'u123456'), 'Audit: nur „geändert“, keine Zugangsdaten');
+
+// ---- Attrappe der Storage Box: versteht die verwendeten sftp-Befehle in einem Ordner
+$box = $tmp . '/box'; mkdir($box);
+$fake = ['free' => 10 ** 10, 'fail' => '', 'log' => [], 'short' => false];
+$GLOBALS['__ma_sftp'] = function (array $cmds, array $login, int $timeout) use ($box, &$fake): array {
+    if ($fake['fail'] !== '') return ['rc' => 255, 'out' => '', 'err' => $fake['fail']];
+    $out = '';
+    foreach ($cmds as $c) {
+        $fake['log'][] = $c;
+        $soft = $c[0] === '-'; $c = ltrim($c, '-');
+        preg_match_all('/"((?:[^"\\\\]|\\\\.)*)"/', $c, $m); $a = array_map('stripcslashes', $m[1]); $v = explode(' ', $c)[0];
+        $ok = true;
+        if ($v === 'ls' && str_contains($c, '-1a')) $out .= implode("\n", scandir($box)) . "\n";
+        elseif ($v === 'ls') { if (is_file("$box/{$a[0]}")) { clearstatcache(); $out .= '-rw-r--r--    1 0 0 ' . filesize("$box/{$a[0]}") . " Jan 1 00:00 {$a[0]}\n"; } else $ok = false; }
+        elseif ($v === 'df') $out .= "        Size         Used        Avail       (root)    %Capacity\n  100000000 1 " . intdiv($fake['free'], 1024) . " 5 10%\n";
+        elseif ($v === 'put') { $d = (string)file_get_contents($a[0]); $ok = file_put_contents("$box/{$a[1]}", $fake['short'] ? substr($d, 1) : $d) !== false; }
+        elseif ($v === 'get') $ok = copy("$box/{$a[0]}", $a[1]);
+        elseif ($v === 'rename') { $ok = !file_exists("$box/{$a[1]}") && rename("$box/{$a[0]}", "$box/{$a[1]}"); }
+        elseif ($v === 'rm') $ok = @unlink("$box/{$a[0]}");
+        if (!$ok && !$soft) return ['rc' => 1, 'out' => $out, 'err' => 'Failure'];
+    }
+    return ['rc' => 0, 'out' => $out, 'err' => ''];
+};
+$GLOBALS['__ma_keyscan'] = fn(string $h) => "# $h:23\n[$h]:23 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfremd\n";
+$r = ma_test();
+t($r['ok'] === false && !isset($r['confirm']) && empty(ma_cfg()['known']), 'fremder Hostschlüssel: abgebrochen, nichts festgehalten');
+$hz = 'AAAAC3NzaC1lZDI1NTE5AAAAIICf9svRenC/PLKIL9nk6K/pxQgoiFC41wTNvoIncOxs';   // veröffentlichter Schlüssel (nur für den Fingerabdruck-Vergleich)
+$fpOk = ma_fingerprint($hz) === MA_HOSTKEYS[0];
+if (!$fpOk) { $hz = base64_encode('attrappe-' . $tag); }
+$GLOBALS['__ma_keyscan'] = fn(string $h) => "[$h]:23 ssh-ed25519 $hz\n";
+if ($fpOk) {
+    $r = ma_test();
+    t($r['ok'] === false && $r['confirm'] === MA_HOSTKEYS[0] && empty(ma_cfg()['known']), 'erste Verbindung: Fingerabdruck zeigen, erst nach Bestätigung festhalten');
+    $r = ma_test(MA_HOSTKEYS[0]);
+    t($r['ok'] === true && ma_connected() && glob($box . '/.gnma-*') === [], 'bestätigt: Schreiben/Lesen/Löschen, Prüfdatei wieder weg');
+} else {
+    t(true, '(Hetzner-Schlüssel nicht nachgestellt – Festhalten direkt gesetzt)');
+    $c = ma_cfg(); $c['known'] = '[u123456-sub2.your-storagebox.de]:23 ssh-ed25519 ' . $hz; ma_cfg_store($c);
+    t(ma_test()['ok'] === true && ma_connected() && glob($box . '/.gnma-*') === [], 'Schreiben/Lesen/Löschen, Prüfdatei wieder weg');
+}
+$fake['fail'] = "u123456-sub2@x: Permission denied (password).";
+$r = ma_test();
+t(!$r['ok'] && str_contains($r['msg'], 'Anmeldung') && !str_contains($r['msg'], 'u123456') && !ma_connected(), 'Anmeldefehler: eigene Meldung, nie die ssh-Ausgabe');
+$fake['fail'] = "@@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @@\nHost key verification failed.";
+t(str_contains(ma_test()['msg'], 'Hostschlüssel'), 'geänderter Hostschlüssel: gestoppt mit klarer Meldung');
+$fake['fail'] = ''; t(ma_test()['ok'], 'wieder verbunden');
+
+// ---- Lauf: Holen (Attrappe) und Ablegen
+$png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+$web = [];   // url => [code, headers, body]
+$GLOBALS['__net_resolve'] = fn(string $h) => [$h === 'intern.e621.net' ? '10.0.0.5' : '93.184.216.34'];
+$GLOBALS['__net_http'] = function (string $m, string $url) use (&$web, $png) {
+    [$code, $h, $body] = $web[$url] ?? [200, ['content-type' => 'image/png'], $png];
+    return ['code' => $code, 'headers' => $h, 'body' => $body, 'error' => ''];
+};
+$GLOBALS['__ma_sleep'] = fn() => 0;
+$add = function (string $id, array $x = [], string $mode = 'nsfw') use ($post, $uO, $Gn, $oid, $db) {
+    $d = ma_issue($post($id, ['wolf'], $x), $mode, $oid);
+    ma_add($uO, $mode === 'sfw' ? ['mode' => 'sfw'] : $Gn, [$d['f'][0]['t']]);
+    return (int)$db->query('SELECT MAX(id) FROM medien_ablage')->fetchColumn();
+};
+$row = function (int $id) use ($db) { $s = $db->prepare('SELECT * FROM medien_ablage WHERE id = ?'); $s->execute([$id]); return $s->fetch(PDO::FETCH_ASSOC); };
+$i1 = $add('10');
+file_put_contents($box . '/.gnma-999.teil', 'Rest');
+file_put_contents($box . '/urlaub.jpg', 'fremd');
+file_put_contents($box . '/fremd.teil', 'fremd');
+ma_run();
+t($row($i1)['status'] === 'fertig' && file_get_contents($box . '/e621_10.png') === $png && (int)$row($i1)['bytes'] === strlen($png), 'geholt und abgelegt (.teil → Umbenennen)');
+t(!file_exists($box . '/.gnma-999.teil') && file_get_contents($box . '/urlaub.jpg') === 'fremd' && file_exists($box . '/fremd.teil') && glob($box . '/.gnma-*') === [], 'nur eigene .teil-Reste weg, fremde Dateien unberührt');
+file_put_contents($box . '/E621_11.PNG', 'vorhanden');
+$i2 = $add('11'); ma_run();
+t($row($i2)['status'] === 'da' && file_get_contents($box . '/E621_11.PNG') === 'vorhanden' && !file_exists($box . '/e621_11.png'), 'vorhandene Datei (Groß/Klein egal): „schon da“, nie überschrieben');
+$i3 = $add('12', ['url' => $S . '12.jpg', 'ext' => 'jpg']); ma_run();
+t($row($i3)['status'] === 'fertig' && $row($i3)['name'] === 'e621_12.png' && is_file($box . '/e621_12.png'), 'Endung nach echtem Inhalt');
+
+// Fehler: Weiterleitung auf fremden/privaten Rechner, keine Bilddatei, Länge falsch, HTTP-Fehler – je höchstens 3 Versuche
+foreach (['r1' => [302, ['location' => 'https://evil.example/x.png'], ''], 'r2' => [302, ['location' => 'https://intern.e621.net/x.png'], ''], 'r3' => [302, ['location' => 'http://static1.e621.net/x.png'], ''],
+    'h1' => [200, ['content-type' => 'image/png'], '<html>nein</html>'], 'h2' => [200, ['content-type' => 'image/png', 'content-length' => '99999'], $png], 'h3' => [404, [], 'weg'],
+    'h4' => [200, ['content-type' => 'image/svg+xml'], '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>']] as $id => $res) {
+    $web[$S . $id . '.png'] = $res;
+    $i = $add($id); ma_run();
+    $a = $row($i); ma_run(); ma_run(); $b = $row($i);
+    t($a['status'] === 'neu' && (int)$a['versuche'] === 1 && $b['status'] === 'fehler' && (int)$b['versuche'] === 3 && $b['fehler'] !== '' && !file_exists($box . '/e621_' . $id . '.png'), 'abgelehnt nach 3 Versuchen: ' . $id . ' – ' . $b['fehler']);
+}
+t(glob($box . '/.gnma-*') === [] && glob(sys_get_temp_dir() . '/php*.teil') === [], 'keine Reste nach Fehlern');
+$fake['short'] = true; $i = $add('k1'); ma_run(); $fake['short'] = false;
+t($row($i)['status'] === 'neu' && !file_exists($box . '/e621_k1.png') && glob($box . '/.gnma-*') === [], 'unvollständige Übertragung: nichts unter dem echten Namen, .teil weg');
+ma_run();
+t($row($i)['status'] === 'fertig', '… beim nächsten Lauf fertig');
+// voll
+$fake['free'] = 50 * 1048576; $i = $add('v1'); ma_run();
+t($row($i)['status'] === 'neu' && (int)$row($i)['versuche'] === 0 && str_contains(ma_status($oid)['hinweis'], 'voll'), 'Speicher voll: Auftrag wartet mit klarer Meldung');
+$fake['free'] = 10 ** 10; ma_run();
+t($row($i)['status'] === 'fertig' && ma_status($oid)['hinweis'] === '', 'Platz wieder da: gespeichert');
+// Anmeldung fällt aus: nichts zählt als Versuch
+$i = $add('v2'); $fake['fail'] = 'Permission denied'; ma_run(); $fake['fail'] = '';
+t($row($i)['status'] === 'neu' && (int)$row($i)['versuche'] === 0 && !ma_connected(), 'Anmeldefehler: Aufträge warten, Zugang „nicht verbunden“');
+ma_test(); ma_run();
+// Tor beim Laden
+$i = $add('z1');
+set_setting('discord_nsfw_off', '1'); ma_run();
+t($row($i)['status'] === 'neu' && !file_exists($box . '/e621_z1.png'), 'Not-Aus beim Laden: bleibt stehen, nichts geladen');
+$is = $add('z2', ['rating' => 's'], 'sfw'); ma_run();
+t($row($is)['status'] === 'fertig', 'SFW läuft trotz 18+-Not-Aus');
+set_setting('discord_nsfw_off', ''); ma_run();
+t($row($i)['status'] === 'fertig', 'Tor wieder offen: gespeichert');
+// Prüfung beim Laden: Blacklist inzwischen strenger, fremdes Konto, manipulierte Zeile
+$i = $add('z3'); set_setting('media_owner_filter_' . $oid, '1'); set_setting('nsfw_cfg', json_encode(['blacklist' => ['wolf']])); ma_run();
+t($row($i)['status'] === 'fehler' && str_contains($row($i)['fehler'], 'Gesperrt') && !file_exists($box . '/e621_z3.png'), 'Filter wird beim Laden erneut geprüft');
+set_setting('media_owner_filter_' . $oid, '0'); set_setting('nsfw_cfg', json_encode(['blacklist' => ['gore']]));
+$i = $add('z4'); $db->prepare('UPDATE medien_ablage SET user_id = ? WHERE id = ?')->execute([$A, $i]); ma_run();
+t($row($i)['status'] === 'fehler', 'Zeile eines anderen Kontos wird nie geladen');
+$i = $add('z5'); $db->prepare("UPDATE medien_ablage SET url = 'https://evil.example/a.png' WHERE id = ?")->execute([$i]); ma_run();
+t($row($i)['status'] === 'fehler' && $row($i)['fehler'] === 'Beleg ungültig.', 'geänderte Adresse in der Zeile: Beleg passt nicht');
+// Status, Noch einmal, Aufräumen, Haken
+$st = ma_status($oid);
+t($st['fehler'] >= 3 && $st['gespeichert'] >= 5 && $st['liste'][0]['grund'] !== '' && !str_contains(json_encode($st), 'https://'), 'Stand: gespeichert/Fehler mit Grund, ohne Adressen');
+t(ma_retry($A, [$i]) === 0 && ma_retry($oid, [$i]) === 1 && $row($i)['status'] === 'neu', '„Noch einmal“ nur für eigene Fehler');
+t(ma_annotate([$post('10')], 'nsfw', $oid, true)[0]['dl']['s'] === true, 'gespeichertes Medium trägt den Haken');
+$db->prepare("UPDATE medien_ablage SET created = ? WHERE id = ?")->execute([time() - MA_KEEP - 10, $i1]); ma_run();
+t($row($i1) === false, 'fertige Einträge nach 30 Tagen gelöscht');
+// ohne Zugang
+$saved = ma_cfg(); ma_cfg_remove(); $i = $add('n1'); $fake['log'] = [];
+t(ma_run() === '' && $fake['log'] === [] && $row($i)['status'] === 'neu', 'ohne Zugang endet der Lauf sofort');
+ma_cfg_store($saved);
+// Export und Konto-Löschung
+$ex = me_export($uO);
+t(!empty($ex['medien_ablage']) && !str_contains(json_encode($ex['medien_ablage']), '"beleg"') && !str_contains(json_encode($ex), $ok['password']), 'Datenexport: Aufträge ohne Belege, nie das Passwort');
+
+// ---- echter Holweg (curl) gegen einen lokalen Test-Webserver: Strom in die Datei, Weiterleitung, Grenze, Abbruch
+unset($GLOBALS['__net_http'], $GLOBALS['__net_resolve']);
+file_put_contents($tmp . '/src.php', '<?php $p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); $png = base64_decode("' . base64_encode($png) . '");
+if ($p === "/r") { header("Location: /ok", true, 302); echo str_repeat("x", 5000); exit; }
+if ($p === "/big") { echo $png, str_repeat("\0", 300000); exit; }
+if ($p === "/cut") { header("Content-Length: 100000"); echo $png; exit; }
+if ($p === "/out") { header("Location: http://169.254.169.254/x", true, 302); exit; }
+header("Content-Type: image/png"); echo $png;');
+$sock = stream_socket_server('tcp://127.0.0.1:0'); $wp = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
+$ws = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $wp, $tmp . '/src.php'], [1 => ['file', '/dev/null', 'a'], 2 => ['file', '/dev/null', 'a']], $p1);
+for ($k = 0; $k < 50 && !@fsockopen('127.0.0.1', $wp); $k++) usleep(100000);
+$hook = ['allow_local' => true, 'schemes' => ['http'], 'ports' => [$wp], 'host_ok' => fn(string $h) => $h === '127.0.0.1', 'max' => 100000];
+$get = function (string $path) use ($wp, $hook) {
+    $GLOBALS['__ma_net'] = $hook; $fh = tmpfile();
+    try { $e = ma_fetch("http://127.0.0.1:$wp$path", 'nsfw', 'e621', $fh); fflush($fh); rewind($fh); return [$e, stream_get_contents($fh)]; }
+    catch (RuntimeException $x) { return ['!', $x->getMessage()]; }
+    finally { fclose($fh); unset($GLOBALS['__ma_net']); }
+};
+t($get('/ok') === ['png', $png], 'Strom: Datei vollständig, Art nach Inhalt');
+t($get('/r') === ['png', $png], 'Weiterleitung: nur die Antwort des Ziels landet in der Datei');
+t($get('/big')[0] === '!' && str_contains($get('/big')[1], 'MB'), 'über der Größengrenze abgebrochen');
+t($get('/cut')[0] === '!', 'abgebrochene Übertragung: Fehler statt halber Datei');
+t($get('/out')[0] === '!', 'Weiterleitung auf fremden Rechner abgelehnt');
+proc_terminate($ws);
+
+// ---- sftp-Aufruf: Passwort nie in argv/Datei, Hostschlüssel streng, keine Zugangsdaten übrig
+unset($GLOBALS['__ma_sftp']);
+file_put_contents($tmp . '/fakesftp', "#!/bin/sh\nprintf '%s\\n' \"\$@\" > '$tmp/argv'\n\"\$SSH_ASKPASS\" > '$tmp/askout'\ncat \"\$SSH_ASKPASS\" > '$tmp/askfile'\ncat > '$tmp/stdin'\n");
+chmod($tmp . '/fakesftp', 0755);
+$GLOBALS['__ma_sftp_bin'] = $tmp . '/fakesftp';
+$pw = 'p w"$(x)\'' . $tag;
+ma_sftp(['ls -1a'], ['host' => 'u1-sub1.your-storagebox.de', 'user' => 'u1-sub1', 'pass' => $pw, 'known' => '[u1-sub1.your-storagebox.de]:23 ssh-ed25519 AAAA'], 10);
+$argv = (string)@file_get_contents($tmp . '/argv');
+t(!str_contains($argv, $pw) && trim((string)@file_get_contents($tmp . '/askout')) === $pw && !str_contains((string)@file_get_contents($tmp . '/askfile'), $pw), 'Passwort nur über die Umgebung (nie argv oder Datei), auch mit Sonderzeichen');
+t(str_contains($argv, "StrictHostKeyChecking=yes") && str_contains($argv, "-P\n23\n") && str_contains($argv, 'BatchMode=no') && str_contains($argv, "u1-sub1@u1-sub1.your-storagebox.de") && file_get_contents($tmp . '/stdin') === "@ls -1a\n", 'sftp: strenger Hostschlüssel, Port 23, Stapel über stdin');
+t(glob(DATA_DIR . '/medien-ablage/{ask,kh}-*', GLOB_BRACE) === [], 'Hilfsdateien wieder gelöscht');
+unset($GLOBALS['__ma_sftp_bin']);
+$srv = '/usr/lib/openssh/sftp-server';
+if (is_executable($srv)) {   // echte sftp-Befehle gegen den lokalen sftp-server (ohne Netz)
+    $real = $tmp . '/real'; mkdir($real);
+    $GLOBALS['__ma_sftp_direct'] = $srv; $GLOBALS['__ma_sftp_cwd'] = $real;
+    $l = ['host' => 'x', 'user' => 'x', 'pass' => 'x', 'known' => 'x'];
+    file_put_contents($tmp . '/q', 'abc'); file_put_contents($real . '/a.jpg', 'alt');
+    $p = ma_sftp(['put ' . ma_q($tmp . '/q') . ' ' . ma_q('.gnma-1.teil')], $l, 20);
+    $r1 = ma_sftp(['rename -l ' . ma_q('.gnma-1.teil') . ' ' . ma_q('a.jpg')], $l, 20);
+    $r2 = ma_sftp(['rename -l ' . ma_q('.gnma-1.teil') . ' ' . ma_q('b.jpg')], $l, 20);
+    $list = ma_box_list($l);
+    t($p['rc'] === 0 && $r1['rc'] !== 0 && file_get_contents($real . '/a.jpg') === 'alt' && $r2['rc'] === 0 && in_array('b.jpg', $list, true) && ma_box_size($l, 'b.jpg') === 3 && ma_box_size($l, 'fehlt') === null && ma_box_free($l) > 0,
+        'echte sftp-Befehle: put, rename -l überschreibt nie, ls, df');
+    unset($GLOBALS['__ma_sftp_direct'], $GLOBALS['__ma_sftp_cwd']);
+}
+
+// ---- Webseite (eingebauter Server): für andere nichts im HTML, Aktionen „Unbekannte Aktion.“, CSRF, „Ansicht als Rolle“
+file_put_contents($tmp . '/cfg.json', json_encode($cfg));
+$router = $tmp . '/router.php';
+file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export($tmp . '/superusers', true) . ');'
+    . ' $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
+    . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
+    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($u, 13)); echo "ok"; exit; }'
+    . ' if ($u !== "/medien.php") { http_response_code(404); exit; } $_SERVER["SCRIPT_NAME"] = $u; require substr($u, 1);');
+touch($tmp . '/superusers');
+$sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
+$proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '3']);
+for ($k = 0; $k < 50 && !@fsockopen('127.0.0.1', $port); $k++) usleep(100000);
+function req(string $path, string $jar = '', $post = null, bool $csrf = true): array {
+    global $port;
+    $hdr = ['Origin: http://127.0.0.1:' . $port, 'Accept: application/json, text/html'];
+    if ($post !== null && $csrf) { require_once __DIR__ . '/_csrf.php'; $hdr = array_merge($hdr, test_csrf_hdr($jar)); }
+    if (!$csrf) $hdr[0] = 'Origin: https://evil.example';
+    $ch = curl_init('http://127.0.0.1:' . $port . $path);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 25, CURLOPT_HTTPHEADER => $hdr, CURLOPT_PROXY => '']);
+    if ($post !== null) curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]);
+    if ($jar !== '') curl_setopt_array($ch, [CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar]);
+    $r = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    return ['code' => $code, 'body' => $r];
+}
+$login = function (int $u) use ($tmp) { $jar = $tmp . '/jar_' . $u; req('/__testlogin/' . $u, $jar); return $jar; };
+$marks = '/mdaData|mdaBar|mdaCard|medien-ablage|mda-|meinen Speicher|Storage Box/i';
+try {
+    $jO = $login($oid); $jA = $login($A); $jR = $login($R);
+    foreach (['sfw', 'nsfw'] as $mode) {
+        set_setting('media_mode_' . $oid, $mode); set_setting('media_mode_' . $A, $mode); set_setting('media_mode_' . $R, $mode);
+        $o = req('/medien.php', $jO)['body'];
+        t(str_contains($o, 'id="mdaBar"') && str_contains($o, 'id="mdaCard"') && str_contains($o, 'medien-ablage.js') && !str_contains($o, $ok['password']), $mode . ': Besitzerin sieht Leiste und Karte');
+        foreach ([['andere Person', $jA], ['Admin-Konto', $jR], ['Gast', '']] as [$who, $jar]) {
+            $h = req('/medien.php', $jar)['body'];
+            t($h !== '' && !preg_match($marks, $h), "$mode: $who – nichts davon im HTML");
+        }
+        foreach (['ablage_add', 'ablage_status', 'ablage_retry', 'ablage_cfg', 'ablage_test'] as $act) {
+            $x = req('/medien.php', $jA, ['act' => $act, 'tokens' => json_encode([$tok]), 'remove' => '1']);
+            $y = req('/medien.php', $jA, ['act' => 'gibt_es_nicht']);
+            t($x['code'] === $y['code'] && $x['body'] === $y['body'] && str_contains($x['body'], 'Unbekannte Aktion.'), "$mode: $act für andere wie jede unbekannte Aktion");
+        }
+        t(req('/medien.php', '', ['act' => 'ablage_add'])['body'] === req('/medien.php', '', ['act' => 'gibt_es_nicht'])['body'], "$mode: Gast ebenso");
+    }
+    t(ma_cfg() !== [] && !empty(json_decode((string)site_db()->query("SELECT value FROM settings WHERE key = 'medien_ablage_cfg'")->fetchColumn(), true)), 'fremdes „entfernen“ hat nichts entfernt');
+    set_setting('media_mode_' . $oid, 'nsfw');
+    $db->exec('DELETE FROM medien_ablage');
+    $x = json_decode(req('/medien.php', $jO, ['act' => 'ablage_add', 'tokens' => json_encode([$tok])])['body'], true);
+    t(($x['neu'] ?? 0) === 1 && $x['stand']['offen'] === 1, 'Besitzerin: einreihen über die Seite');
+    t(req('/medien.php', $jO, ['act' => 'ablage_add', 'tokens' => json_encode([$t2])], false)['code'] === 403, 'fremde Herkunft/ohne CSRF abgelehnt');
+    set_setting('discord_nsfw_off', '1');
+    $x = json_decode(req('/medien.php', $jO, ['act' => 'ablage_add', 'tokens' => json_encode([$t2])])['body'], true);
+    t(($x['neu'] ?? 1) === 0 && ($x['abgelehnt'] ?? 0) === 1, 'Not-Aus über die Seite: 18+ abgelehnt');
+    set_setting('discord_nsfw_off', '');
+} finally {
+    proc_terminate($proc);
+}
+require_once $root . '/inc/core/viewonly.php';
+$w = true; foreach (['ablage_add', 'ablage_retry', 'ablage_cfg', 'ablage_test', 'ablage_status'] as $act) $w = $w && !vo_allowed('medien.php', $act, ['act' => $act], []);
+t($w, '„Ansicht als Rolle“: alle Aktionen gesperrt (schreibend)');
+require_once $root . '/inc/modules/konto_loeschen.php';
+t(str_contains((string)file_get_contents($root . '/inc/modules/konto_loeschen.php'), "'site.medien_ablage'"), 'Konto-Löschung kennt die Tabelle');
+
+rmrf($tmp);
+echo $fails ? "\n$fails von $n Prüfungen fehlgeschlagen ($engine)\n" : "\n✔ $n Prüfungen bestanden ($engine)\n";
+exit($fails ? 1 : 0);

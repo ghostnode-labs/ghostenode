@@ -2551,3 +2551,24 @@ Der vorherige Stand ist wiederhergestellt und alle Geräte sind abgemeldet. Meld
 Dieser Link ist ungültig, abgelaufen oder wurde schon benutzt.	This link is invalid, expired or already used.	Ce lien est invalide, expiré ou déjà utilisé.	このリンクは無効、期限切れ、または使用済みです。
 Zu viele Versuche – bitte später noch einmal.	Too many attempts – please try again later.	Trop de tentatives – réessaie plus tard.	試行回数が多すぎます。しばらくしてから再度お試しください。
 Anfrage abgelehnt (abgelaufenes Formular) – bitte den Link aus der Nachricht noch einmal öffnen.	Request rejected (expired form) – please open the link from the message again.	Demande refusée (formulaire expiré) – rouvre le lien du message.	リクエストは拒否されました（フォームの期限切れ）。メッセージのリンクを開き直してください。
+Mein Speicher (Storage Box)	My storage (Storage Box)	Mon stockage (Storage Box)	マイストレージ（Storage Box）
+Rechner	Host	Hôte	ホスト
+Benutzer	User	Utilisateur	ユーザー
+So legst du den Sub-Account an	How to create the sub-account	Comment créer le sous-compte	サブアカウントの作り方
+Verbunden	Connected	Connecté	接続済み
+Noch nicht getestet	Not tested yet	Pas encore testé	未テスト
+Noch nicht verbunden	Not connected yet	Pas encore connecté	未接続
+leer lassen = behalten	leave empty = keep	laisser vide = conserver	空欄＝そのまま
+Passwort des Sub-Accounts	Sub-account password	Mot de passe du sous-compte	サブアカウントのパスワード
+AUSWÄHLEN	SELECT	SÉLECTIONNER	選択
+Alle sichtbaren	All visible	Tout ce qui est visible	表示中をすべて
+Auswahl aufheben	Clear selection	Annuler la sélection	選択を解除
+In meinen Speicher	To my storage	Vers mon stockage	自分のストレージへ
+Speicher noch nicht verbunden.	Storage not connected yet.	Stockage pas encore connecté.	ストレージは未接続です。
+Einstellungen öffnen	Open settings	Ouvrir les paramètres	設定を開く
+Noch einmal	Try again	Réessayer	もう一度
+Alle noch einmal	Retry all	Tout réessayer	すべて再試行
+Nichts ausgewählt.	Nothing selected.	Rien de sélectionné.	何も選択されていません。
+Dieses Medium lässt sich nicht speichern.	This item cannot be saved.	Ce média ne peut pas être enregistré.	このメディアは保存できません。
+Teste die Verbindung …	Testing the connection …	Test de la connexion …	接続をテスト中…
+Zugang zum Speicher entfernen?	Remove the storage access?	Retirer l’accès au stockage ?	ストレージのアクセスを削除しますか？

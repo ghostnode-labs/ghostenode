@@ -78,9 +78,14 @@ if ($method === 'POST') {
             $send(200, ['ok' => true, 'msg' => 'Gespeichert.']);
         }
         if ($act === 'search' && medien_rate_over('search', $guest)) $send(429, ['error' => 'Zu viele Suchen – bitte kurz warten.']);
+        // „In meinen Speicher“ (nur Besitzerin): für alle anderen läuft die Aktion unten wie jede unbekannte Aktion weiter
+        $own = false;
+        if (!$guest) { require_once __DIR__ . '/inc/modules/medien_ablage.php'; $own = ma_allowed($me); }
+        if ($own && str_starts_with($act, 'ablage_')) $send(200, ma_api($me, $G, $act, $in));
         if ($G['mode'] === 'nsfw') {
             require_once __DIR__ . '/inc/modules/medien_nsfw.php';
             $r = medien_nsfw_api($G, $act, $in);
+            if ($own && in_array($act, ['search', 'favs'], true) && isset($r['posts'])) $r['posts'] = ma_annotate($r['posts'], 'nsfw', $uid, $act === 'search');
             if ($act === 'owner_filter' && stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') === false) { header('Location: medien.php', true, 303); exit; }   // Formular ohne Skript
             $send(200, $r);
         }
@@ -91,12 +96,16 @@ if ($method === 'POST') {
         switch ($act) {
             case 'search':
                 $favs = $G['member'] ? array_flip(array_column(medien_sfw_favs($uid), 'key')) : [];
-                $send(200, medien_sfw_search($uid, (string)($in['provider'] ?? 'e926'), (string)($in['q'] ?? ''), (string)($in['order'] ?? 'new'), (int)($in['page'] ?? 1), (int)($in['limit'] ?? 40),
-                    (string)($in['cursor'] ?? ''), $favs));
+                $r = medien_sfw_search($uid, (string)($in['provider'] ?? 'e926'), (string)($in['q'] ?? ''), (string)($in['order'] ?? 'new'), (int)($in['page'] ?? 1), (int)($in['limit'] ?? 40),
+                    (string)($in['cursor'] ?? ''), $favs);
+                if ($own) $r['posts'] = ma_annotate($r['posts'], 'sfw', $uid, true);
+                $send(200, $r);
             case 'favs':
-                $send(200, ['posts' => medien_sfw_filter(medien_sfw_favs($uid), array_flip(array_column(medien_sfw_favs($uid), 'key')))]);
+                $r = medien_sfw_filter(medien_sfw_favs($uid), array_flip(array_column(medien_sfw_favs($uid), 'key')));
+                $send(200, ['posts' => $own ? ma_annotate($r, 'sfw', $uid, false) : $r]);
             case 'fav_toggle':
                 $p = medien_sfw_post_from_input((string)($in['post'] ?? ''));
+                if ($own && ($dlt = ma_fav_tokens((string)($in['post'] ?? '')))) $p['dlt'] = $dlt;
                 $on = medien_sfw_fav_toggle($uid, $p);
                 $send(200, ['fav' => $on, 'msg' => $on ? 'Zu den Favoriten.' : 'Aus den Favoriten entfernt.']);
             case 'saved':
@@ -124,6 +133,8 @@ $saved = $G['member'] ? medien_sfw_saved($uid) : [];
 $favCount = $G['member'] ? count(medien_sfw_favs($uid)) : 0;
 $index = $guest && ($_SERVER['QUERY_STRING'] ?? '') === '';   // nur die Startansicht für Gäste darf in Suchmaschinen
 $host = strtolower((string)preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
+$ma = '';
+if (!$guest) { require_once __DIR__ . '/inc/modules/medien_ablage.php'; if (ma_allowed($me)) $ma = 'own'; }   // nur dann steht etwas davon im HTML
 $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'uid' => $uid, 'saved' => $saved, 'parent' => preg_match('/^[a-z0-9.-]{1,253}$/', $host) ? $host : '', 'default' => isset($sources['e926']) ? 'e926' : (string)array_key_first($sources)];
 ?>
 <!DOCTYPE html>
@@ -153,6 +164,7 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
                     <p class="cm-lead">Stöbere in offenen Bilder-Quellen: Furry- und Anime-Kunst, Wallpaper und Reaktions-GIFs. Alles wird vor der Anzeige auf unserem Server geprüft.</p>
                 </div>
                 <?php echo $switch; ?>
+                <?php if ($ma !== ''): ?><div class="mda-bar" id="mdaBar"></div><?php endif; ?>
             </div>
             <nav class="md-tabs" id="mdTabs" aria-label="Bereiche">
                 <button type="button" data-tab="start" class="on" aria-pressed="true">Start</button>
@@ -161,6 +173,7 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
                 <button type="button" data-tab="favs" aria-pressed="false">Favoriten</button>
                 <button type="button" data-tab="saved" aria-pressed="false">Gespeichert</button>
                 <?php endif; ?>
+                <?php if ($ma !== ''): ?><button type="button" data-tab="mysettings" aria-pressed="false">Einstellungen</button><?php endif; ?>
             </nav>
         </section>
     </div>
@@ -268,6 +281,9 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
     </div>
 <?php endif; ?>
 
+<?php if ($ma !== ''): ?>
+    <div data-pane="mysettings" class="cm-grid nx-masonry" hidden><?php echo ma_card_html('cm-card sz-m'); ?></div>
+<?php endif; ?>
     <div class="md-lb" id="mdLb" hidden role="dialog" aria-modal="true" aria-label="Großansicht">
         <button type="button" class="md-lbx" data-close aria-label="Schließen">&times;</button>
         <button type="button" class="md-nav prev" data-nav="-1" aria-label="Vorheriges">‹</button>
@@ -277,6 +293,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
     </div>
 </main>
 <script type="application/json" id="mdData"><?php echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
+<?php if ($ma !== '') echo ma_assets_html($G, $uid); ?>
 <script src="assets/js/medien.js"></script>
 </body>
 </html>

@@ -96,6 +96,8 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 $l = nsfw_favs($uid);
                 $had = false;
                 foreach ($l as $i => $f) if ($f['key'] === $p['key']) { unset($l[$i]); $had = true; }
+                require_once __DIR__ . '/medien_ablage.php';
+                if (ma_allowed(current_user()) && ($dlt = ma_fav_tokens((string)($in['post'] ?? '')))) $p['dlt'] = $dlt;   // Download-Beleg für die Besitzerin mitmerken
                 if (!$had) array_unshift($l, ['mode' => 'nsfw', 'sig' => ''] + $p + ['added' => time()]);   // Medien: Eintrag aus dem NSFW-Modus
                 nsfw_favs_save($uid, $l);
                 $out = ['fav' => !$had, 'msg' => $had ? 'Aus den Favoriten entfernt.' : 'Zu den Favoriten.'];
@@ -220,6 +222,8 @@ function medien_nsfw_page(array $G, string $switch): void {
         'saved' => $startSaved, 'favs' => $startFavs, 'keys_missing' => array_values(array_map(fn($id) => $providers[$id]['name'], array_keys(array_filter($providers, fn($p) => !empty($p['needs_key'])))))]);
     $discord = can('discord.manage');
     if ($discord) { require_once __DIR__ . '/botlink.php'; $discord = botlink_ready(); }
+    require_once __DIR__ . '/medien_ablage.php';
+    $ma = ma_allowed(current_user());   // „In meinen Speicher“: nur für die Besitzerin steht etwas davon im HTML
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -249,6 +253,7 @@ function medien_nsfw_page(array $G, string $switch): void {
         </div>
         <?php echo $switch; ?>
         <?php echo medien_owner_filter_html($G); ?>
+        <?php if ($ma): ?><div class="mda-bar" id="mdaBar"></div><?php endif; ?>
     </header>
 
     <nav class="ns-tabs" id="tabs" aria-label="Bereiche">
@@ -301,6 +306,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     </section>
 
     <section data-pane="settings" hidden>
+        <?php if ($ma) echo ma_card_html('panel'); ?>
         <form id="settingsForm" class="ns-cols">
 <?php if (empty($G['cfg_admin'])): ?>
             <div class="panel">
@@ -427,6 +433,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 <script type="application/json" id="nsData"><?php echo json_encode(['age' => true, 'providers' => $providers, 'default' => $cfg['default'], 'blur' => (bool)$cfg['blur'], 'discord' => $discord, 'reddit' => $reddit, 'x' => $xsrc, 'redgifs' => $redgifs, 'pixiv' => $pixiv,
     'uid' => $uid, 'start' => ['saved' => $startSaved, 'owner' => $owner, 'texts' => $owner ? nsfw_start_export() : null],
     'social' => NSFW_SOCIAL_SOURCES, 'hls' => 'assets/vendor/hls.js-1.7.4/hls.min.js'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
+<?php if ($ma) echo ma_assets_html($G, $uid); ?>
 <script src="assets/js/nsfw.js"></script>
 </body>
 </html>

@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 29;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“)
+const SITE_SCHEMA_VERSION = 30;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -1159,6 +1159,27 @@ function site_migrate(PDO $db): void {
                 token_expires INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_acc_changes_user ON acc_changes(user_id);
+        ");
+    }
+    if ($version < 30) {   // Medien-Ablage (Besitzerin 2026-12-23): Warteschlange „in meinen Speicher“ – rein additiv
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS medien_ablage (
+                id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                modus    TEXT NOT NULL DEFAULT 'sfw',
+                quelle   TEXT NOT NULL DEFAULT '',
+                post_id  TEXT NOT NULL DEFAULT '',
+                url      TEXT NOT NULL DEFAULT '',
+                name     TEXT NOT NULL DEFAULT '',
+                beleg    TEXT NOT NULL DEFAULT '',
+                status   TEXT NOT NULL DEFAULT 'neu',
+                fehler   TEXT NOT NULL DEFAULT '',
+                versuche INTEGER NOT NULL DEFAULT 0,
+                bytes    INTEGER NOT NULL DEFAULT 0,
+                created  INTEGER NOT NULL DEFAULT 0,
+                done     INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_medien_ablage_user ON medien_ablage(user_id);
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
