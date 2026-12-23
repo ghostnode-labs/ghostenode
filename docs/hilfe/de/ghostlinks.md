@@ -19,7 +19,7 @@ Den QR-Code-Generator kannst du ohne Anmeldung nutzen. Für Kurzlinks brauchst d
 3. Wähle unter **Eigenes Kürzel** ein Kürzel. Lässt du das Feld leer, wird ein zufälliges Kürzel erstellt.
 4. Wähle **Kurzlink anlegen**.
 
-Unter **Mehr Optionen** kannst du zusätzlich eine Notiz und einen Titel eintragen. Diese sieht nur du.
+Einen **Titel** und unter **Mehr Optionen** eine **Notiz** kannst du auch eintragen. Beides siehst nur du.
 
 ## Ziel ändern
 
@@ -38,9 +38,13 @@ Unter **Mehr Optionen** stellst du ein:
 - **Läuft ab (leer = nie):** ab diesem Zeitpunkt führt der Link nicht mehr weiter.
 - **Höchstzahl Aufrufe (0 = ohne):** nach so vielen Aufrufen ist Schluss.
 
+Auch ein **Passwort** kannst du dort setzen. Gelöschte Kürzel bleiben 90 Tage gesperrt.
+
 ## Klicks zählen
 
 Unter jedem Link siehst du, wie oft er aufgerufen wurde. Dazu gibt es die Aufrufe der letzten 30 Tage, getrennt nach Desktop, Handy und Bot.
+
+Mit **Aushang-Kennungen** (zum Beispiel plakat1) zählst du getrennt, welcher Aushang gescannt wird.
 
 Gezählt wird nur je Tag und Geräteart. Es gibt keine IP-Adresse, kein Cookie und keine Browser-Kennung. Niemand kann daran eine Person erkennen.
 
@@ -48,7 +52,9 @@ Gezählt wird nur je Tag und Geräteart. Es gibt keine IP-Adresse, kein Cookie u
 
 Hinter jedem Kurzlink steht ein **+**. Wenn du es an die Adresse anhängst, zeigt GhostLinks erst das Ziel, bevor du es öffnest. So siehst du vorher, wohin der Link führt.
 
-## Link melden
+## Regeln und Melden
+
+Ziele müssen mit http oder https beginnen. Interne Adressen, andere Kurzlink-Dienste und gesperrte Seiten sind nicht erlaubt. Links ganz neuer Konten zeigen zuerst ihr Ziel.
 
 Wenn ein Link auf etwas Unzulässiges führt, kann ihn jede Person melden. Dafür brauchst du kein Konto. Auf der Seite **Vorschau** und auf der Seite **Weiter auf GhostNode** steht der Knopf **Link melden**.
 
@@ -96,3 +102,9 @@ Der Reiter **Verlauf** speichert deine letzten Codes, höchstens 30 Einträge. E
 ## Tipp: Vor dem Druck testen
 
 Teste jeden gedruckten Code mit dem Handy, bevor du viele aufhängst. Die Kamera-App deines Handys sollte den Code sofort erkennen. Mach den Test auch auf Abstand, wenn der Code aus einiger Entfernung gescannt werden soll.
+
+:::18+
+## Links mit Altersprüfung
+
+Du kannst beim Anlegen „Nur für Verified 18+“ setzen. Ein Aufruf zeigt dann nur eine neutrale Seite; weiter geht es erst auf der GhostNode-Webseite nach der Altersprüfung. Ziele auf eigene 18+-Seiten werden automatisch so behandelt. In Vorschau und bei Bots steht kein Ziel und kein Titel.
+:::
