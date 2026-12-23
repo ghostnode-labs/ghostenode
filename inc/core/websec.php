@@ -97,6 +97,7 @@ function websec_start(): void {
     $GLOBALS['__websec'] = true;
     websec_headers();
     ob_start(static function (string $buf, int $phase) {
+        try { if (function_exists('vo_bar_inject')) $buf = vo_bar_inject($buf); } catch (Throwable $e) { /* Seite nie verlieren */ }   // „Ansicht als Rolle“: Ausgang auf jeder Seite
         try { return csrf_inject($buf); } catch (Throwable $e) { return $buf; }
     });
 }

@@ -380,6 +380,7 @@ function az18_settings_card(array $u): string {
     foreach (AZ18_CHOICES as $c) $opt .= '<option value="' . $c . '"' . ($min === $c ? ' selected' : '') . '>' . ($c < 60 ? $c . ' Minuten' : ($c % 60 ? intdiv($c, 60) . ' Std. ' . ($c % 60) . ' Min.' : intdiv($c, 60) . ($c === 60 ? ' Stunde' : ' Stunden'))) . '</option>';
     if ($min > 0 && !in_array($min, AZ18_CHOICES, true)) $opt = '<option value="' . $min . '" selected>' . $min . ' Minuten</option>' . $opt;
     $opt .= '<option value="aus"' . ($min === 0 ? ' selected' : '') . '>Aus</option>';
+    $dis = !empty($u['preview']) ? ' disabled' : '';   // „Ansicht als Rolle“: nur ansehen
     $state = $min > 0 ? 'An – nach ' . $min . ' Minuten ohne Aktivität' : 'Aus';
     $hint = $tfa ? 'Deine Anmeldung lief mit Zwei-Faktor – die Auszeit ist für dich freiwillig' . ($stored ? '' : ' (Standard: aus)') . '.'
                  : 'Ohne Zwei-Faktor-Anmeldung ist die Auszeit standardmäßig an (30 Minuten).';
@@ -387,9 +388,9 @@ function az18_settings_card(array $u): string {
         . '<p class="a94-muted">Ohne Aktivität (Klicken, Tippen, Scrollen, Tastatur, Touch) auf 18+-Seiten geht es nach der eingestellten Zeit automatisch zur Startseite, und 18+ ist in dieser Anmeldung gesperrt – wieder öffnen nur mit deinem Passwort. ' . e($hint) . '</p>'
         . '<p class="a94-muted"><b>Gerade:</b> ' . e($state) . '</p>'
         . '<form method="post" action="daten18.php#auszeit"><input type="hidden" name="action" value="az18_set">'
-        . '<div class="a94-row"><label for="az18-min">Sperren nach</label><select id="az18-min" name="az18_min">' . $opt . '</select></div>'
-        . '<label class="a94-check"><input type="checkbox" name="az18_ok" value="1"> <span>Nur beim Ausschalten nötig: ' . e(AZ18_WARN) . '</span></label>'
-        . '<div class="a94-row"><button class="btn">Speichern</button></div></form></section>';
+        . '<div class="a94-row"><label for="az18-min">Sperren nach</label><select id="az18-min" name="az18_min"' . $dis . '>' . $opt . '</select></div>'
+        . '<label class="a94-check"><input type="checkbox" name="az18_ok" value="1"' . $dis . '> <span>Nur beim Ausschalten nötig: ' . e(AZ18_WARN) . '</span></label>'
+        . '<div class="a94-row"><button class="btn"' . $dis . '>Speichern</button></div></form></section>';
 }
 /** Hinweis für „Mein Bereich“, solange gesperrt (sonst '') – neutral, nur ein Link */
 function az18_me_hint(?array $u): string {

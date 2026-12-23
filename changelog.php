@@ -19,7 +19,7 @@ $cl_seen = '';
 if ($cl_user && $rel) {
     try {
         $cl_seen = user_pref((int)$cl_user['id'], 'cl_seen', '');
-        if ($cl_seen !== $rel[0]['v']) user_pref_set((int)$cl_user['id'], 'cl_seen', $rel[0]['v']);
+        if ($cl_seen !== $rel[0]['v'] && !vo_active()) user_pref_set((int)$cl_user['id'], 'cl_seen', $rel[0]['v']);
     } catch (Throwable $e) { $cl_seen = ''; }
 }
 $majors = [];

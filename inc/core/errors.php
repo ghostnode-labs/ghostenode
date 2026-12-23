@@ -161,7 +161,8 @@ function error_page_html(int $code, array $o = []): string {
     if (!$static && !$five) $o_ .= '<link rel="stylesheet" href="' . $h($base) . '/assets/css/hud.css">';
     $o_ .= '<style>' . error_css() . '</style>'
         . ($static ? '' : '<script>try{if(localStorage.getItem("gnSiteTheme")==="warm")document.documentElement.setAttribute("data-site-theme","warm")}catch(e){}</script>') . '</head>'
-        . '<body class="gn-eb is-' . $code . '"' . ($five || $static ? ' data-no-sitenav' : '') . '><main class="gn-err tone-' . $tone . '" id="main"><div class="ge-card">'
+        . '<body class="gn-eb is-' . $code . '"' . ($five || $static ? ' data-no-sitenav' : '') . '>' . (!$static && function_exists('vo_bar_html') ? vo_bar_html() : '')   // Sperr-Hinweis/Wartung: „Ansicht als Rolle“ beenden
+        . '<main class="gn-err tone-' . $tone . '" id="main"><div class="ge-card">'
         . '<div class="ge-art">' . error_icon_svg($icon) . '</div>'
         . '<p class="ge-kicker">System // ' . $code . '</p><p class="ge-code" data-t="' . $code . '" aria-hidden="true">' . $code . '</p>'
         . '<h1 class="ge-h">' . $h($title) . '</h1>'

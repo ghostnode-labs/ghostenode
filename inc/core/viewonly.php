@@ -12,6 +12,8 @@
  * Stilles Schreiben beim Ansehen (gelesen-/gesehen-Marken, Anwesenheit, Verlauf) stellt vo_quiet() bzw. vo_active() im jeweiligen Modul ab.
  */
 const VO_MSG = 'Nicht während „Ansicht als Rolle“.';
+/** g18.php: Widerrufe, die endgültig löschen – gesperrt, mit diesem Zusatz */
+const VO_MSG_REVOKE = 'Vorschau beenden, um zu widerrufen.';
 
 /** Club-Unteraktionen (cl_action), die nur lesen – gilt für community.php (club_…) und nexus.php (nw_club_…) */
 const VO_CLUB_READ = ['list', 'view', 'calendar', 'queue', 'tickets', 'ticket_view', 'partners', 'invites', 'stats', 'moddash', 'task_list', 'goals',
@@ -94,7 +96,7 @@ function vo_other(string $page, array $in, array $get): bool {
             $a = is_string($get['a'] ?? null) ? $get['a'] : '';
             return $a !== '' ? in_array($a, ['ping', 'lock'], true) : $action === 'g18f_revoke';   // Jetzt sperren; Freigaben zurück – nie wieder öffnen
         case 'g18.php':
-            if (in_array($act, ['g18_optout', 'g18_revoke', 'g18_tg_end', 'g18f_revoke'], true)) return true;
+            if (in_array($act, ['g18_tg_end', 'g18f_revoke'], true)) return true;   // g18_optout/g18_revoke löschen endgültig → gesperrt
             if ($act === 'g18k_optin') return $s('on') !== '1';
             return $act === 'g18_tlang' && $s('v') !== 'sex';
         case 'g18api.php':
@@ -161,6 +163,31 @@ function vo_quiet(string $page, string $act, array &$in): void {
     if ($page === 'feed.php' && $act === 'item') $in['keep_unread'] = '1';
 }
 
+/**
+ * „Vorschau beenden“ + Hinweis für Seiten ohne auth_corner, Sperr-Hinweis und Wartungsseite – eine fest unten schwebende Leiste
+ * (verschiebt kein Seitenlayout). Liest nur die Sitzung: läuft auch im Ausgabe-Filter, wo current_user() nichts verloren hat.
+ */
+function vo_bar_html(): string {
+    if (empty($_SESSION['auth']['preview'])) return '';
+    $base = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/'))), '/');
+    return '<div class="sb-preview vo-bar" role="status"><span>Ansicht als Rolle: nur ansehen (Ausschalten und Stopp gehen).</span>'
+        . '<form method="post" action="' . htmlspecialchars($base . '/admin.php', ENT_QUOTES) . '">' . (function_exists('csrf_field') ? csrf_field() : '')
+        . '<input type="hidden" name="action" value="preview_end"><button type="submit">Vorschau beenden</button></form></div>'
+        . '<style>.vo-bar{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:2147483000;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;'
+        . 'box-sizing:border-box;width:max-content;max-width:calc(100vw - 16px);padding:6px 14px;background:#2a2140;color:#e9dcff;border:1px solid #bd93f9;border-radius:10px;font:500 .8rem/1.4 system-ui,sans-serif}'
+        . '.vo-bar form{margin:0}.vo-bar button{min-height:28px;padding:2px 12px;background:transparent;color:inherit;border:1px solid currentColor;border-radius:6px;font:inherit;cursor:pointer}'
+        . '.vo-bar button:focus-visible{outline:2px solid #38d5e6;outline-offset:2px}body{padding-bottom:64px}</style>';
+}
+
+/** Die Leiste in eine fertige HTML-Seite setzen (hinter <body>), außer die Seite hat schon das Vorschau-Banner (site_banners) */
+function vo_bar_inject(string $buf): string {
+    if (empty($_SESSION['auth']['preview']) || strpos($buf, 'sb-preview') !== false) return $buf;
+    foreach (headers_list() as $h) if (stripos($h, 'content-type:') === 0 && stripos($h, 'text/html') === false) return $buf;
+    if ((ltrim(substr($buf, 0, 200))[0] ?? '') !== '<' || !preg_match('/<body\b[^>]*>/i', $buf, $m, PREG_OFFSET_CAPTURE)) return $buf;
+    $at = $m[0][1] + strlen($m[0][0]);
+    return substr($buf, 0, $at) . vo_bar_html() . substr($buf, $at);
+}
+
 /** Die Sperre für diese Anfrage durchsetzen (nur aufrufen, wenn sie in der Vorschau läuft) */
 function vo_block(?string $api = null): void {
     $script = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
@@ -170,16 +197,19 @@ function vo_block(?string $api = null): void {
     $key = $page === 'furhub.php' ? ($api ?? ($_GET['api'] ?? '')) : ($_POST['act'] ?? '');
     $act = is_string($key) ? $key : '';
     if (vo_allowed($page, $act, $_POST)) { vo_quiet($page, $act, $_POST); return; }
-    $json = $api !== null || isset($_POST['act']) || isset($_POST['ajax']) || isset($_GET['api']) || isset($_GET['a'])
+    $msg = VO_MSG;
+    $del = $page === 'g18.php' && in_array($act, ['g18_optout', 'g18_revoke'], true);
+    if ($del) $msg .= ' ' . VO_MSG_REVOKE;
+    $json = $api !== null || (isset($_POST['act']) && !$del) || isset($_POST['ajax']) || isset($_GET['api']) || isset($_GET['a'])
         || stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false
         || stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false;
     if ($json) {
         http_response_code(403);
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
-        exit(json_encode(['error' => VO_MSG], JSON_UNESCAPED_UNICODE));
+        exit(json_encode(['error' => $msg], JSON_UNESCAPED_UNICODE));
     }
-    render_notice_page(403, '⛔', 'Nur ansehen', VO_MSG);
+    render_notice_page(403, '⛔', 'Nur ansehen', $msg);
 }
 
 /** Ausdrücklicher Aufruf für Wege, die auch per GET laufen (furhub.php?api=…) */
