@@ -27,6 +27,7 @@ require_once $root . '/inc/modules/vrchat.php';
 require_once $root . '/inc/modules/nexusacct.php';
 require_once $root . '/inc/modules/ghost18.php';
 require_once $root . '/inc/modules/auszeit18.php';
+require_once $root . '/inc/modules/nexuscomm.php';
 require_once __DIR__ . '/_csrf.php';
 session_save_path($tmp); ini_set('session.use_cookies', '0'); ini_set('session.cache_limiter', ''); session_start(); ob_start();
 
@@ -221,7 +222,6 @@ $enf('index.php', $NAV);
 t(az18_blocked($W), 'Anmeldung vor 3 h und seither wirklich keine Seite: erster Aufruf → gesperrt');
 $as($W, ['password'], $now - 3 * 3600); $GLOBALS['__auth_prev_last'] = $now - 120;
 t($enf('index.php', $NAV) === null && !az18_blocked($W) && (int)$_SESSION['az18']['t'] === $now, 'Sitzung ohne Zustand (älter als die Funktion): Start = letzter Aufruf, nicht Anmeldezeit');
-unset($GLOBALS['__auth_prev_last']);
 $as($W, ['password'], $now - 3 * 3600);
 for ($m = 0; $m <= 180; $m += 20) { $at($m * 60 - 3 * 3600); $enf('me.php', $NAV); }
 $at(0); $enf('index.php', $NAV);
@@ -306,6 +306,16 @@ try {
     $nsfwOf = function (array $r) { $j = $r['json']; return $j['me']['nsfw'] ?? $j['nsfw'] ?? null; };
     $r = $req('/nexus.php', $jar, ['act' => 'nw_me'], $FETCHH);
     t($r['code'] === 200 && $nsfwOf($r) === true, 'HTTP: Gegenprobe – nexus.php vor der Auszeit mit 18+ (' . $r['code'] . ' ' . substr($r['body'], 0, 160) . ')');
+    $media = [];
+    foreach (['sfw', 'nsfw'] as $mr) {   // je ein Community-Bild des eigenen Kontos
+        $mid = bin2hex(random_bytes(12)); $media[$mr] = $mid;
+        nc_db()->prepare("INSERT INTO comm_media (id, owner, mime, size, rating, status, created) VALUES (?, ?, 'image/png', 3, ?, 'visible', ?)")->execute([$mid, $vW, $mr, time()]);
+        file_put_contents(nc_dir() . '/' . $mid . '.bin', 'png');
+    }
+    $r = $req('/nexus.php?cmedia=' . $media['nsfw'], $jar);
+    t($r['code'] === 200 && preg_match('/^Cache-Control: private, no-store\r?$/mi', $r['head']) === 1, 'HTTP: 18+-Bild wird nie zwischengespeichert');
+    $r = $req('/nexus.php?cmedia=' . $media['sfw'], $jar);
+    t($r['code'] === 200 && preg_match('/^Cache-Control: private, max-age=86400\r?$/mi', $r['head']) === 1, 'HTTP: jugendfreies Bild wie bisher zwischenspeicherbar');
     $req('/__age/31', $jar);
     $r = $req('/regeln18.php', $jar, null, $NAVH);
     t($r['code'] === 303 && preg_match('/^Location: index\.php\r?$/mi', $r['head']) === 1 && trim($r['body']) === '', 'HTTP: nach 31 min → 303 Startseite, kein HTML');

@@ -567,7 +567,7 @@ function nc_media_get(array $who, string $id): array {
     if ($m['status'] === 'pending' && $m['owner'] !== $who['vrc_id'] && !$who['_mod']) throw new NcError('Bild wartet auf Freigabe.');
     $f = nc_dir() . '/' . $m['id'] . '.bin';
     if (!is_file($f)) throw new NcError('Bild nicht gefunden.');
-    return [$m['mime'], (string)file_get_contents($f)];
+    return [$m['mime'], (string)file_get_contents($f), (string)$m['rating']];
 }
 
 // ---------- Beiträge ----------
