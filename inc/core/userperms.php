@@ -114,6 +114,20 @@ function uperm_actor_limit(array $actor, string $perm): ?int {
     return in_array($perm, roles_perms_of(roles_user_rows($uid))[0], true) ? null : (int)$own['expires'];   // ohne $who = nur Rollen
 }
 
+/**
+ * Rechte, die $actor in ROLLEN weitergeben darf (Rollenrechte setzen/kopieren, Rolle vergeben, Einladung, Registrierungs-Rolle): seine Rechte
+ * ohne die, die er nur befristet einzeln hat – eine Rolle kennt keinen Ablauf. Besitzerin/RootAdmin/Systemrollen: unverändert.
+ */
+function uperm_role_perms(array $actor): array {
+    $p = array_values((array)($actor['permissions'] ?? []));
+    $uid = (int)($actor['id'] ?? 0);
+    if ($uid <= 0 || !empty($actor['preview']) || roles_actor_all($actor)) return $p;
+    $rows = uperm_rows($uid);
+    if (!array_filter($rows, fn($r) => $r['expires'] !== null)) return $p;
+    $keep = array_column(array_filter($rows, fn($r) => $r['expires'] === null), 'permission');
+    return array_values(array_intersect($p, roles_perms_of(roles_user_rows($uid), ['id' => $uid, 'username' => (string)($actor['username'] ?? '')], $keep)[0]));
+}
+
 /** Grund-Prüfung für jede Änderung an den Einzelrechten von $target ('' = erlaubt) */
 function uperm_base_why(array $actor, array $target, string $perm, array $ctx): string {
     if (empty($actor['id'])) return 'Bitte anmelden.';

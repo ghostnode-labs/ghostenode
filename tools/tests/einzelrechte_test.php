@@ -148,6 +148,23 @@ uperm_grant(user_load($uli), $anna, 'feed.edit', time() + 3600, '', $web);
 t((bool)uperm_row($anna, 'feed.edit'), 'Innerhalb der eigenen Frist geht es');
 $db->exec('DELETE FROM user_permissions');
 
+// ---------- befristetes Recht und Rollen ----------
+$klein = $mk('Klein', ['links.edit']); roles_reorder($O(), [$rLeit, $sub, $klein]);
+uperm_grant($O(), $uli, 'links.edit', time() + 7200, '', $web);
+$U = fn() => user_load($uli);
+$rp = fn(int $r) => role_permissions($r);
+$own2 = roles_create($U(), ['name' => 'Eigene', 'color' => '#7fd4a8']);
+t($throws(fn() => roles_set_perms($U(), $own2, ['links.edit']), 'befristet') && !$rp($own2), 'Befristetes Recht kommt in keine Rolle');
+t($throws(fn() => roles_assign($U(), $uli, $klein, $web), 'befristet') && $throws(fn() => roles_assign($U(), $anna, $klein, $web), 'befristet')
+    && !in_array($klein, user_load($uli)['role_ids'], true), 'Rolle mit einem nur befristet gehaltenen Recht: weder an sich noch an andere');
+$dup = roles_duplicate($U(), $klein); [, $skipped] = roles_copy_perms($U(), $own2, $klein);
+t(!$rp($dup) && !$rp($own2) && $skipped === 1, 'Rolle kopieren / „Rechte kopieren von …“ nimmt es nicht mit');
+roles_set_perms($U(), $klein, []);
+t($rp($klein) === ['links.edit'], 'Vorhandenes Recht der Rolle bleibt beim Speichern erhalten');
+uperm_grant($O(), $uli, 'links.edit', null, '', $web);
+t(roles_set_perms($U(), $own2, ['links.edit']) === 1 && uperm_role_perms($O()) == $O()['permissions'], 'Unbefristet erhalten: geht wie bisher; Besitzerin unberührt');
+$db->exec('DELETE FROM user_permissions');
+
 // ---------- „Ansicht als Rolle“ ----------
 $raw($lead, 'feed.edit');
 $pv = role_preview_apply(user_load($lead), $rLeit);
@@ -231,6 +248,12 @@ $r = $http($lead, '/admin.php?tab=users&user=' . $anna);
 t($r[0] === 200 && str_contains($r[1], 'id="einzelrechte"') && str_contains($r[1], '+1 einzeln') && str_contains($r[1], 'value="einzeln"') && !preg_match('~(Warning|Fatal error|Deprecated)</b>~', $r[1]), 'Seite: Abschnitt, Kennzeichen „+1 einzeln“, Filter, keine PHP-Meldungen');
 $http($lead, '/admin.php', ['tab' => 'users', 'action' => 'up_remove', 'user' => $anna, 'perm' => 'links.edit', 'back_user' => $anna]);
 t(!$has($anna, 'links.edit'), 'Entfernen über die Zentrale');
+$raw($bert, 'system.manage');
+$http($bert, '/admin.php', ['tab' => 'system', 'action' => 'reg_save', 'reg_mode' => 'invite', 'reg_role' => $rLeit]);
+$r1 = (int)$one("SELECT value FROM settings WHERE key = 'reg_role'");
+$http($bert, '/admin.php', ['tab' => 'system', 'action' => 'reg_save', 'reg_mode' => 'invite', 'reg_role' => $mem]);
+t($r1 !== $rLeit && (int)$one("SELECT value FROM settings WHERE key = 'reg_role'") === $mem, 'Registrierungs-Rolle: nur eine Rolle ohne fremde Rechte');
+$db->exec('DELETE FROM user_permissions');
 proc_terminate($proc); proc_close($proc);
 
 // ---------- Löschung ----------

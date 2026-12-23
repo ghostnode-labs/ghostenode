@@ -481,6 +481,9 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($rr && (int)$rr['is_system']) throw new InvalidArgumentException('Neue Konten dürfen nie automatisch Administrator werden.');
                 if ($rr && role_kind($rr) !== 'normal') throw new InvalidArgumentException('Registrierung nur mit einer normalen Rolle (nicht „Gast“, Trenner, Farb- oder verwaltete Rolle).');
                 if ($rr && array_intersect(role_permissions($rid), roles_restricted_grant_perms())) throw new InvalidArgumentException('Neue Konten bekommen nie automatisch ein 18+-Recht („18+ Darkroom“, „18+-Moderator“ …) – bitte eine Rolle ohne dieses Recht wählen.');
+                // nur Rollen, deren Rechte man selbst (dauerhaft) hat – sonst käme man über ein neues Konto an fremde Rechte; die schon eingestellte bleibt
+                if ($rr && !roles_actor_all($me) && $rid !== (int)setting('reg_role', '0') && ($lack = array_diff(role_permissions($rid), uperm_role_perms($me))))
+                    throw new InvalidArgumentException('Diese Rolle hat Rechte, die du selbst nicht hast (' . implode(', ', array_slice($lack, 0, 3)) . ').');
                 set_setting('reg_role', (string)($rr ? $rid : 0));
                 set_setting('reg_email', !empty($_POST['reg_email']) ? '1' : '0');
                 $ru = trim((string)($_POST['reg_rules_url'] ?? ''));

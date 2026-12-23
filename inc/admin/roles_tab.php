@@ -495,6 +495,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
     // Berechtigungen
     if (isset($tabs['perms'])) {
         $rp = role_permissions($id, $sys);
+        $rolePerms = uperm_role_perms($me);
         $permEdit = !$ro && !$sys && ($k !== 'verwaltet' || $owner);
         $accKeys = roles_access_perms();
         echo '<div class="rl-pane" role="tabpanel" id="rlp-perms" aria-labelledby="rlt-perms"' . ($rt === 'perms' ? '' : ' hidden') . '>';
@@ -525,8 +526,9 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
                 }
                 $nsfwLock = (string)$r['slug'] === 'verified18' && in_array($pk, ROLE_NSFW_PERMS, true);
                 $grant = roles_can_grant($me, $pk);
-                $off = !$permEdit || !$grant || $nsfwLock;
-                $tip = !$permEdit ? '' : ($nsfwLock ? '„Verified 18+“ gibt nie 18+-Rechte.' : (!$grant ? (in_array($pk, roles_owner_add_perms(), true) ? 'Dieses Recht vergibt nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.') : ''));
+                $temp = $grant && !roles_actor_all($me) && $pk !== ROLE_VPN_PFLICHT && !in_array($pk, $rolePerms, true);   // nur befristet einzeln → nie in eine Rolle
+                $off = !$permEdit || !$grant || $temp || $nsfwLock;
+                $tip = !$permEdit ? '' : ($nsfwLock ? '„Verified 18+“ gibt nie 18+-Rechte.' : ($temp ? 'Dieses Recht hast du selbst nur befristet – in eine Rolle kommt es nicht.' : (!$grant ? (in_array($pk, roles_owner_add_perms(), true) ? 'Dieses Recht vergibt nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.') : '')));
                 $pid = 'rlp_' . str_replace('.', '_', $pk);
                 echo '<div class="rl-perm" data-q="' . e(mb_strtolower((ROLE_PERM_TITLES[$pk] ?? $pk) . ' ' . $label . ' ' . $pk)) . '"' . ($tip !== '' ? ' title="' . e($tip) . '"' : '') . '>'
                     . '<label class="rl-switch rl-pswitch" for="' . $pid . '"><span class="rl-ptext"><b>' . rl_pe($pk, ROLE_PERM_TITLES[$pk] ?? $pk) . e(ROLE_PERM_TITLES[$pk] ?? $pk) . '</b><small id="' . $pid . '_d">' . e($label) . '</small>' . ($tip !== '' ? '<small class="rl-why">' . e($tip) . '</small>' : '') . '</span>'
@@ -637,6 +639,7 @@ function admin_roles_access_pane(array $me, array $r, array $roles, bool $show, 
     if ($k === 'gast') echo '<p class="rl-note">Alle Dienste brauchen ein Konto – ' . (roles_is_owner($me) ? 'du kannst sie hier trotzdem setzen (wirken erst mit Konto).' : 'für Gäste ist hier nichts schaltbar.') . ' Ob sich jemand neu registrieren darf, stellst du je Dienst gesondert ein.</p>';
     if ($k === 'gast' && ($ga = acc_reg_auto_perms())) echo '<p class="rl-note rl-info" role="note">' . gn_ui('info') . ' Registrierung per E-Mail/Passwort ist automatisch an, weil Gäste Dienste nutzen dürfen: ' . e(implode(', ', array_map(fn($p) => ROLE_PERM_TITLES[$p] ?? $p, $ga))) . '</p>';
     echo '<form method="POST" action="admin.php?tab=roles" class="rl-form rl-acc"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="rl_access"><input type="hidden" name="id" value="' . $id . '">';
+    $rolePerms = uperm_role_perms($me);
     echo '<section class="rl-pg" aria-labelledby="rlAccH"><div class="rl-pg-h"><h3 id="rlAccH">Dienste</h3></div>';
     foreach ($acc as $pk => [$title, $desc]) {
         $on = in_array($pk, $have, true);
@@ -653,6 +656,7 @@ function admin_roles_access_pane(array $me, array $r, array $roles, bool $show, 
         }
         elseif ($sys && !$toggle) $why = 'Systemrollen haben diesen Dienst immer.';
         elseif (!roles_can_grant($me, $pk)) $why = in_array($pk, ROLE_ROOT_GRANT_PERMS, true) ? 'Dieses Recht vergibt und entzieht nur RootAdmin.' : ($toggle || in_array($pk, ROLE_OWNER_GRANT_PERMS, true) ? 'Dieses Recht schaltet nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.');
+        elseif (!roles_actor_all($me) && !in_array($pk, $rolePerms, true)) $why = 'Dieses Recht hast du selbst nur befristet – in eine Rolle kommt es nicht.';
         $off = !$edit || $why !== '';
         $pid = 'rla_' . str_replace('.', '_', $pk);
         $names = array_map(fn($o) => $o['name'] . ((int)$o['is_system'] ? ' (System)' : ''), $who[$pk] ?? []);
