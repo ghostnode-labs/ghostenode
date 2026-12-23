@@ -173,12 +173,16 @@ function ban_short_reason(array $b): string {
  * Beim Bann: offene Partner-Links (toy_links, App) und Fernsteuer-Freigaben (g18_remote_grant, Webseite) der Person in beiden Rollen beenden und
  * die empfangende Seite stoppen. $cid = 'gn_<Konto>' oder VRChat-ID; vor dem Löschen der Nexus-Geräte aufrufen (sie gehören zu den Kennungen).
  * Wird beim Aufheben nicht wiederhergestellt. Darf den Bann nie aufhalten. → Zahl beendeter Verbindungen
+ * $only: nur diese Kennungen und keine Sperre (Lösen durch das Team) – sonst alle Kennungen der Person und Stopp-Vormerkung für ihre Geräte.
  */
-function ban_end_remote(string $cid): int {
+function ban_end_remote(string $cid, ?array $only = null): int {
     $cid = strtolower(trim($cid)); $n = 0;
-    $ids = [$cid];
-    try { require_once __DIR__ . '/nexuscomm.php'; $ids = nc_person_ids($cid); }
-    catch (Throwable $e) { error_log('ban_end_remote (Kennungen): ' . $e->getMessage()); }
+    $ids = $only ?? [$cid];
+    if ($only === null) {
+        try { require_once __DIR__ . '/nexuscomm.php'; $ids = nc_person_ids($cid); }
+        catch (Throwable $e) { error_log('ban_end_remote (Kennungen): ' . $e->getMessage()); }
+        try { ban_stop_remember($ids); } catch (Throwable $e) { error_log('ban_end_remote (Vormerkung): ' . $e->getMessage()); }
+    }
     try {
         require_once __DIR__ . '/nexuscomm.php';
         require_once __DIR__ . '/nexusplus.php';
@@ -197,6 +201,43 @@ function ban_end_remote(string $cid): int {
         catch (Throwable $e) { error_log('ban_end_remote (Freigaben): ' . $e->getMessage()); }
     }
     return $n;
+}
+
+/** Wie lange ein beim Bann abgemeldetes Gerät beim Abholen noch „Stopp“ bekommt (Sekunden) */
+const BAN_STOP_SECONDS = 900;
+function ban_stop_schema(): PDO {
+    require_once __DIR__ . '/nexusacct.php';
+    $db = nx_db();
+    static $done = [];
+    if (!isset($done[spl_object_id($db)])) {
+        $db->exec('CREATE TABLE IF NOT EXISTS nexus_ban_stops (token_hash TEXT PRIMARY KEY, vrc_id TEXT NOT NULL, expires INTEGER NOT NULL)');
+        $done[spl_object_id($db)] = true;
+    }
+    return $db;
+}
+/** Geräte der Kennungen merken (nur Token-Hash, VRChat-ID, Ablauf) – vor dem Entfernen aufrufen */
+function ban_stop_remember(array $ids): void {
+    $db = ban_stop_schema();
+    $db->prepare('DELETE FROM nexus_ban_stops WHERE expires < ?')->execute([ban_now()]);
+    $uids = [];
+    foreach ($ids as $id) if (preg_match('/^gn_([1-9][0-9]{0,9})$/', (string)$id, $m)) $uids[] = (int)$m[1];
+    $where = 'LOWER(vrc_id) IN (' . implode(',', array_fill(0, count($ids), '?')) . ')' . ($uids ? ' OR gn_uid IN (' . implode(',', $uids) . ')' : '');
+    $st = $db->prepare('SELECT token_hash, vrc_id FROM nexus_devices WHERE ' . $where); $st->execute(array_values($ids));
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $d) {
+        $db->prepare('DELETE FROM nexus_ban_stops WHERE token_hash = ?')->execute([$d['token_hash']]);
+        $db->prepare('INSERT INTO nexus_ban_stops (token_hash, vrc_id, expires) VALUES (?, ?, ?)')->execute([$d['token_hash'], strtolower((string)$d['vrc_id']), ban_now() + BAN_STOP_SECONDS]);
+    }
+}
+/** VRChat-ID zu einem vorgemerkten Geräte-Token, solange die Frist läuft ('' sonst) */
+function ban_stop_vid(string $token): string {
+    if (!preg_match('/^[0-9a-f]{64}$/', $token)) return '';
+    $st = ban_stop_schema()->prepare('SELECT vrc_id FROM nexus_ban_stops WHERE token_hash = ? AND expires >= ?'); $st->execute([hash('sha256', $token), ban_now()]);
+    $v = (string)$st->fetchColumn(); $st->closeCursor();
+    return $v;
+}
+/** die einzige Nachricht für vorgemerkte Geräte: „Stopp“ an sich selbst (Format der App, toyremote.js v1) */
+function ban_stop_msg(string $vid): string {
+    return json_encode(['v' => 1, 'from' => $vid, 'to' => $vid, 'tok' => '', 'ts' => (int)round(microtime(true) * 1000), 'n' => bin2hex(random_bytes(10)), 'c' => 'stop', 'a' => new stdClass()], JSON_UNESCAPED_UNICODE);
 }
 
 // ---------------------------------------------------------------- Wirkung je Verknüpfung

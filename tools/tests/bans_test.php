@@ -450,6 +450,29 @@ t($lst($l1) === 'ended' && $gst($g1) === 'beendet', 'Aufheben stellt Verbindunge
 nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, banned) VALUES (?, 'Nur', ?, 0)")->execute([$vOnly, time()]);
 ban_create($M, ['vrc' => $vOnly, 'reason' => 'Nur VRChat-ID', 'category' => 'spam']);
 t($lst($l4) === 'ended' && count($stops($vOnly)) === 1 && $lst($l3) === 'active', 'Bann nur auf eine VRChat-ID: deren Links beendet und gestoppt');
+// beim Bann abgemeldete Geräte bekommen kurz nur noch „Stopp“
+$vTok = $rid('e'); nx_account_ensure($vTok, 'Tok', 'Test');
+$tok = nx_device_token($vTok, 'PC');
+$boxes[$vTok] = tb_file(tb_hash($vTok));
+tb_with($boxes[$vTok], function (array &$d) { $d = ['msgs' => [['t' => time(), 'm' => '{"c":"set","geheim":1}']]]; });
+ban_create($M, ['vrc' => $vTok, 'reason' => 'Stopp-Frist prüfen', 'category' => 'spam']);
+t(ban_stop_vid($tok) === $vTok && ban_stop_vid(str_repeat('0', 64)) === '', 'Vormerkung nur für die beim Bann entfernten Token');
+file_put_contents($tmp . '/cfg.json', json_encode($GLOBALS['__db_cfg'] ?? null));
+file_put_contents($tmp . '/router.php', '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . '); require "toyrelay.php";');
+$sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
+$srv = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $tmp . '/router.php'], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, getenv());
+for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
+$poll = function (string $a, array $body) use ($port): array { $ch = curl_init('http://127.0.0.1:' . $port . '/toyrelay.php?a=' . $a);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($body), CURLOPT_HTTPHEADER => ['Content-Type: application/json']]);
+    $r = (string)curl_exec($ch); $c = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); return [$c, json_decode($r, true) ?: [], $r]; };
+$body = ['token' => $tok, 'to' => tb_hash($vTok), 'key' => str_repeat('k', 40)];
+[$c, $j, $raw] = $poll('poll', $body);
+$m = json_decode((string)($j['msgs'][0] ?? ''), true);
+t($c === 200 && count($j['msgs']) === 1 && $m['c'] === 'stop' && $m['from'] === $vTok && $m['to'] === $vTok && !str_contains($raw, 'geheim'), 'toyrelay: abgemeldetes Gerät bekommt ausschließlich „Stopp“');
+t($poll('send', $body + ['msg' => '{"c":"set"}'])[0] === 401 && $poll('who', $body)[0] === 403 && $poll('poll', ['to' => tb_hash($vPartner)] + $body)[0] === 401, 'toyrelay: nichts anderes (senden, fremder Briefkasten)');
+nx_db()->prepare('UPDATE nexus_ban_stops SET expires = ? WHERE vrc_id = ?')->execute([time() - 1, $vTok]);
+t($poll('poll', $body)[0] === 401, 'toyrelay: nach der Frist wie bisher 401');
+proc_terminate($srv); proc_close($srv);
 foreach ($boxes as $b) @unlink($b);
 
 echo "\nbans_test ($engine): " . ($n - $fails) . "/$n ok\n";
