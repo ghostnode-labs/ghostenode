@@ -883,8 +883,8 @@ gn_modul_ok 79-medien-box.sh && . "$GN_MOD_DIR/79-medien-box.sh"   # gn-medienbo
 gn_modul_ok 80-push.sh && . "$GN_MOD_DIR/80-push.sh"   # gn-push (🔔 GhostPush: ntfy unter push.<domain>)
 gn_modul_ok 81-links.sh && . "$GN_MOD_DIR/81-links.sh"   # gn-links (🔗 GhostLinks: eigene Kurz-Domain, nur l.php)
 gn_modul_ok 82-code.sh && . "$GN_MOD_DIR/82-code.sh"   # gn-code (🗃️ GhostCode: eigener Git-Dienst, Forgejo, unter code.<domain>)
-gn_modul_ok 85-search.sh && . "$GN_MOD_DIR/85-search.sh"   # gn-search (🔍 GhostSearch: eigene Suche, SearXNG, unter search.<domain>)
 gn_modul_ok 84-translate.sh && . "$GN_MOD_DIR/84-translate.sh"   # gn-translate (🌍 GhostTranslate: LibreTranslate nur 127.0.0.1)
+gn_modul_ok 85-search.sh && . "$GN_MOD_DIR/85-search.sh"   # gn-search (🔍 GhostSearch: eigene Suche, SearXNG, unter search.<domain>)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
