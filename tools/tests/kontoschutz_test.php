@@ -444,6 +444,34 @@ try {
     t((int)$one('SELECT COUNT(*) FROM acc_cases WHERE user_id = ?', [$vic]) === 0 && (string)$user($vic)['email_old'] === '', 'Ablauf: Stände weg, bisherige E-Mail-Adresse geleert');
     unset($GLOBALS['__ks_now']);
 
+    // Kontingent je Art: viele harmlose Änderungen machen eine wichtige nicht still; Postfach bekommt immer alles
+    $calm(); ks_close($vic); $db->exec('DELETE FROM acc_changes WHERE user_id = ' . $vic); $db->exec('DELETE FROM inbox_mail WHERE user_id = ' . $vic); $clearMail();
+    $db->prepare('UPDATE users SET email = ?, email_old_until = 0 WHERE id = ?')->execute(['vic@example.test', $vic]);
+    for ($i = 0; $i < 25; $i++) ks_access($vic, 'access_api');
+    $zug = array_values(array_filter($mails(), fn($m) => $m['to'] === 'vic@example.test'));
+    t(count($zug) === KS_MAILS_MAX && str_contains($zug[KS_MAILS_MAX - 1]['text'], 'bitte prüfe dein Konto') && $tokenIn($zug[KS_MAILS_MAX - 1]['text']) !== '' && ks_token_uid($tokenIn($zug[KS_MAILS_MAX - 1]['text'])) === $vic
+        && !str_contains($zug[0]['text'], 'bitte prüfe dein Konto'), 'Grenze je Art: 20 E-Mails, die letzte mit Hinweis und gültigem Link');
+    $rows = fn() => $db->query("SELECT subject, read_at, trashed_at FROM inbox_mail WHERE user_id = " . $vic . " AND message_id = 'ks-access_api'")->fetchAll(PDO::FETCH_ASSOC);
+    t(count($rows()) === 1 && str_contains($rows()[0]['subject'], '(25×)'), 'Postfach: gleichartige Meldungen hochgezählt, keine geht still unter (' . ($rows()[0]['subject'] ?? '') . ')');
+    $db->exec("UPDATE inbox_mail SET read_at = 1, trashed_at = 1 WHERE user_id = " . $vic);
+    ks_access($vic, 'access_api');
+    t($rows()[0]['read_at'] === null && $rows()[0]['trashed_at'] === null && str_contains($rows()[0]['subject'], '(26×)'), '… und kommt wieder ungelesen in den Posteingang');
+    $clearMail();
+    $b = ks_state($vic); $db->prepare('UPDATE users SET email = ? WHERE id = ?')->execute(['fremd@example.test', $vic]); ks_record($vic, $b);
+    t(($tokens('vic@example.test')[0] ?? '') !== '' && (int)$one("SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND message_id = 'ks-email'", [$vic]) === 1,
+        '20 harmlose Änderungen, dann E-Mail-Wechsel: E-Mail mit Link und Postfach-Meldung');
+    // zweite Mail-Domain (GhostMail-Auswahl) bzw. schon vergebenes Postfach: kein Link
+    set_setting('mailreg_domains', 'example.org,spukpost.test');
+    $db->exec("CREATE TABLE IF NOT EXISTS mailcow_box (user_id INTEGER PRIMARY KEY, address TEXT NOT NULL DEFAULT '', state INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL DEFAULT 0)");
+    $db->prepare('INSERT INTO mailcow_box (user_id, address) VALUES (?, ?)')->execute([999999, 'alt@altedomain.test']);
+    foreach (['vic@spukpost.test' => 'zweite Mail-Domain', 'vic@altedomain.test' => 'Domain eines vergebenen Postfachs'] as $addr => $what) {
+        ks_close($vic); $db->exec('DELETE FROM acc_changes WHERE user_id = ' . $vic); $db->prepare('UPDATE users SET email = ?, email_old_until = 0 WHERE id = ?')->execute([$addr, $vic]);
+        $clearMail(); ks_access($vic, 'access_api');
+        t(count($mails()) === 1 && $mails()[0]['to'] === $addr && $tokenIn($mails()[0]['text']) === '', $what . ': Meldung ohne Link');
+    }
+    set_setting('mailreg_domains', ''); $db->exec('DELETE FROM mailcow_box WHERE user_id = 999999');
+    t(!ks_own_mailbox('vic@example.test'), 'externe Adresse bleibt extern');
+
     // frisch verknüpftes Telegram zählt nicht als Bestätigung
     $db->prepare('INSERT INTO tg_links (tg_id, user_id, username, name, linked) VALUES (?, ?, ?, ?, ?)')->execute(['777001', $vic, 'x', 'X', time()]);
     $_SESSION['auth'] = null; unset($_SESSION['auth_pending']);

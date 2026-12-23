@@ -20,7 +20,10 @@ require_once __DIR__ . '/../core/crypto.php';
 const KS_RIPE = 86400;        // 24 h
 const KS_UNDO = 259200;       // 72 h
 const KS_MAX_AGE = 1209600;   // ein Vorher-Stand liegt höchstens 14 Tage
-const KS_MAILS_MAX = 20;      // höchstens so viele Meldungen je Konto in 24 Stunden (protokolliert wird jede Änderung)
+const KS_MAILS_MAX = 20;      // höchstens so viele E-Mails je Konto UND Art in 24 Stunden (Postfach und Protokoll bekommen immer alles)
+/** Art → Kontingent: Wiederholungen einer Art brauchen das der anderen nie auf */
+const KS_MAIL_GROUP = ['email' => 'email', 'password' => 'password', 'password_first' => 'password', 'totp_on' => 'faktor', 'totp_off' => 'faktor', 'key_add' => 'faktor',
+    'key_del' => 'faktor', 'key_cls' => 'faktor', 'codes' => 'faktor', 'name' => 'name', 'access_api' => 'zugang', 'access_mail' => 'zugang', 'access_mcp' => 'zugang', 'access_admin' => 'zugang'];
 const KS_BAD_LINK = 'Dieser Link ist ungültig, abgelaufen oder wurde schon benutzt.';
 const KS_KINDS = [
     'totp_on' => 'Authenticator-App eingerichtet', 'totp_off' => 'Authenticator-App ausgeschaltet',
@@ -218,24 +221,43 @@ function ks_note(int $uid, array $kinds, array $before, bool $link): void {
         $snap = ($first ? crypto_decrypt('konto-undo', (string)$first['snapshot']) : null) ?: $before;
         $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
     }
-    $n = $db->prepare('SELECT COUNT(*) FROM acc_changes WHERE user_id = ? AND created > ?');
+    // E-Mail-Kontingent je Art (vor dem Eintragen gezählt): 'normal', 'last' (die letzte der Art, mit Hinweis) oder 'none'
+    $n = $db->prepare('SELECT kind FROM acc_changes WHERE user_id = ? AND created > ?');
     $n->execute([$uid, $now - 86400]);
-    $today = (int)$n->fetchColumn();
-    $n->closeCursor();
+    $seen = $n->fetchAll(PDO::FETCH_COLUMN);
+    $group = fn(string $k): string => KS_MAIL_GROUP[$k] ?? 'sonstiges';
+    $used = [];
+    foreach ($seen as $row) foreach (array_unique(array_map($group, explode(',', (string)$row))) as $g) $used[$g] = ($used[$g] ?? 0) + 1;
+    $least = min(array_map(fn($k) => $used[$group($k)] ?? 0, $kinds));
+    $mail = $least >= KS_MAILS_MAX ? 'none' : ($least === KS_MAILS_MAX - 1 ? 'last' : 'normal');
+    $same = count(array_keys($seen, implode(',', $kinds), true)) + 1;   // so oft genau diese Änderung in 24 h (fürs Postfach)
     $db->prepare('INSERT INTO acc_changes (case_id, user_id, kind, created, device, token_hash, token_expires) VALUES (?, ?, ?, ?, ?, ?, ?)')
        ->execute([$caseId, $uid, implode(',', $kinds), $now, mb_substr(ks_device(), 0, 80), $token !== '' ? hash('sha256', $token) : '', $token !== '' ? $now + KS_UNDO : 0]);
     $u = user_load($uid);
     if (!$u) return;
     audit('Konto geändert', ks_kinds_text(implode(',', $kinds)), 'security', $u);
-    if ($today < KS_MAILS_MAX) ks_notify($u, $kinds, $token, (string)$snap['u']['email'], (string)$before['u']['email']);
+    ks_notify($u, $kinds, $token, (string)$snap['u']['email'], (string)$before['u']['email'], $mail, $same);
 }
 
-/** Liegt die Adresse bei GhostNode selbst? Dann könnte dieselbe Sitzung sie lesen – dorthin geht nie ein Link. */
-function ks_own_mailbox(string $mail): bool {
+/** Mail-Domains, die die Webseite kennt: internes Postfach, Mail- und Zweit-Domain, GhostMail-Auswahl und schon vergebene Postfächer */
+function ks_mail_domains(): array {
     require_once __DIR__ . '/inbox.php';
+    $own = [inbox_domain(), mail_domain(), webauthn_alt_domain()];
+    try { require_once __DIR__ . '/mailreg.php'; $own = array_merge($own, mrg_domains()); } catch (Throwable $e) { error_log('kontoschutz (Domains): ' . $e->getMessage()); }
+    try {
+        foreach (site_db()->query('SELECT address FROM mailcow_box')->fetchAll(PDO::FETCH_COLUMN) as $a) $own[] = strtolower((string)substr((string)strrchr((string)$a, '@'), 1));
+    } catch (Throwable $e) { /* Mailcow nie eingerichtet */ }
+    return array_values(array_unique(array_filter($own)));
+}
+/**
+ * Liegt die Adresse bei GhostNode selbst? Dann könnte dieselbe Sitzung sie lesen – dorthin geht nie ein Link.
+ * Bekannte Grenze: nur Domains, die die Webseite selbst kennt (ohne Netzwerkabfrage). Eine dem Mailserver von Hand hinzugefügte Domain oder
+ * eine Weiterleitung von außen in ein GhostNode-Postfach wird wie eine externe Adresse behandelt.
+ */
+function ks_own_mailbox(string $mail): bool {
     $dom = strtolower(trim((string)substr((string)strrchr($mail, '@'), 1), " \t\r\n>."));
     if ($dom === '') return false;
-    $own = [inbox_domain(), mail_domain(), webauthn_alt_domain()];
+    $own = ks_mail_domains();
     foreach ($own as $d) {
         if ($d === '') continue;
         $base = preg_replace('/^post\./', '', $d);
@@ -256,7 +278,7 @@ function ks_mail(string $to, string $subject, string $text): void {
 }
 
 /** Meldung an die ursprüngliche Adresse (mit Link), an die zuletzt gültige (ohne) und ins Postfach (nicht löschbar, solange offen) */
-function ks_notify(array $u, array $kinds, string $token, string $origMail, string $prevMail): void {
+function ks_notify(array $u, array $kinds, string $token, string $origMail, string $prevMail, string $mail = 'normal', int $same = 1): void {
     $subject = 'Änderung an deinem Konto';
     $head = 'An deinem GhostNode-Konto „' . $u['username'] . '“ wurde etwas geändert.' . "\n\n"
         . 'Was: ' . ks_kinds_text(implode(',', $kinds)) . "\n"
@@ -265,19 +287,40 @@ function ks_notify(array $u, array $kinds, string $token, string $origMail, stri
     // der Link geht nur per E-Mail nach außen – nie ins Postfach und nie an eine Adresse, die bei GhostNode selbst liegt
     $url = $token !== '' && trim($origMail) !== '' && !ks_own_mailbox($origMail) ? ks_link($token) : '';
     $ask = "Warst du das nicht? Dann gib sofort einem Admin Bescheid.\n";
-    ks_mail($origMail, $subject, $head . ($url !== ''
-        ? "Warst du das nicht? Dann öffne diesen Link (72 Stunden gültig, nur einmal). Er stellt den vorherigen Stand wieder her und meldet alle Geräte ab:\n" . $url . "\n"
-        : $ask));
-    if (strcasecmp(trim($prevMail), trim($origMail)) !== 0) ks_mail($prevMail, $subject, $head . $ask);
+    if ($mail !== 'none') {
+        $msubject = $mail === 'last' ? 'Weitere Änderungen – bitte prüfen' : $subject;
+        $mhead = $mail === 'last' ? "Es gibt viele Änderungen dieser Art – bitte prüfe dein Konto. In den nächsten 24 Stunden kommen dazu keine weiteren E-Mails, nur Meldungen im Postfach.\n\n" . $head : $head;
+        ks_mail($origMail, $msubject, $mhead . ($url !== ''
+            ? "Warst du das nicht? Dann öffne diesen Link (72 Stunden gültig, nur einmal). Er stellt den vorherigen Stand wieder her und meldet alle Geräte ab:\n" . $url . "\n"
+            : $ask));
+        if (strcasecmp(trim($prevMail), trim($origMail)) !== 0) ks_mail($prevMail, $msubject, $mhead . $ask);
+    }
     $where = $url !== '' ? "Der Link zum Zurückstellen ging an deine E-Mail-Adresse; ohne E-Mail hilft ein Admin.\n" : "Ein Admin kann helfen.\n";
-    try { ks_inbox((int)$u['id'], $subject, $head . "Warst du das nicht? " . $where); } catch (Throwable $e) { error_log('kontoschutz (Postfach): ' . $e->getMessage()); }
+    $more = $same > 1 ? "So eine Änderung gab es in den letzten 24 Stunden " . $same . "-mal.\n\n" : '';
+    try { ks_inbox((int)$u['id'], $subject . ($same > 1 ? ' (' . $same . '×)' : ''), $head . $more . "Warst du das nicht? " . $where, 'ks-' . implode(',', $kinds)); } catch (Throwable $e) { error_log('kontoschutz (Postfach): ' . $e->getMessage()); }
 }
-/** direkt ins eigene Postfach (ohne Regeln/Filter), nicht löschbar bis zum Ablauf des Links */
-function ks_inbox(int $uid, string $subject, string $text): void {
+/**
+ * direkt ins eigene Postfach (ohne Regeln/Filter), nicht löschbar bis zum Ablauf des Links. Gleichartige Meldungen ($key) eines Tages werden
+ * hochgezählt: die vorhandene kommt wieder ungelesen nach oben in den Posteingang – nie still.
+ */
+function ks_inbox(int $uid, string $subject, string $text, string $key = ''): void {
     require_once __DIR__ . '/inbox.php';
     $from = 'noreply@' . inbox_domain();
-    site_db()->prepare('INSERT INTO inbox_mail (user_id, from_addr, from_name, subject, body_text, received, size, rcpt, locked_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        ->execute([$uid, $from, 'GhostNode Konto', $subject, $text, ks_now(), strlen($text), inbox_address($uid), ks_now() + KS_UNDO]);
+    $db = site_db();
+    $old = 0;
+    if ($key !== '') {
+        $st = $db->prepare('SELECT id FROM inbox_mail WHERE user_id = ? AND message_id = ? AND locked_until > ? AND received > ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1');
+        $st->execute([$uid, $key, ks_now(), ks_now() - 86400]);
+        $old = (int)$st->fetchColumn();
+        $st->closeCursor();
+    }
+    if ($old) {
+        $db->prepare('UPDATE inbox_mail SET subject = ?, body_text = ?, received = ?, size = ?, locked_until = ?, read_at = NULL, trashed_at = NULL, spam = 0, folder_id = NULL WHERE id = ?')
+           ->execute([$subject, $text, ks_now(), strlen($text), ks_now() + KS_UNDO, $old]);
+    } else {
+        $db->prepare('INSERT INTO inbox_mail (user_id, from_addr, from_name, subject, body_text, received, size, rcpt, message_id, locked_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+           ->execute([$uid, $from, 'GhostNode Konto', $subject, $text, ks_now(), strlen($text), inbox_address($uid), $key, ks_now() + KS_UNDO]);
+    }
     inbox_push($uid, ['from_name' => 'GhostNode Konto', 'from_addr' => $from, 'subject' => $subject], ks_now());
 }
 
