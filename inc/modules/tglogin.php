@@ -191,6 +191,7 @@ function tgl_finish(array $state, array $data): array {
         if ($state['intent'] === 'link' || $cur) {
             if (!$cur) return ['admin.php', 'Bitte zuerst anmelden.', true];
             if (($why = twofa_link_reason(user_load((int)$cur['id']) ?: $cur)) !== '') return ['admin.php?tab=account&k=verknuepfungen', $why, true];
+            ks_watch((int)$cur['id']);
             tgl_link((int)$cur['id'], $d);
             audit('Telegram verknüpft', tgl_label($d) . ' · ID ' . $d['id'], 'security', $cur);
             return ['admin.php?tab=account&k=verknuepfungen#tglink', 'Telegram „' . tgl_label($d) . '“ verknüpft.', false];

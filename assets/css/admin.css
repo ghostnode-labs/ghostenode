@@ -315,6 +315,8 @@ a.ucell:hover b { color: var(--accent-cyan); }
 .rec-act { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .rec-act .btn, #notfallcodes .btn, .rec-new .btn { min-height: 28px; }
 .rec-check { min-height: 28px; }
+.ks-list { margin: 0 0 10px; padding-left: 18px; }
+.ks-list li { margin-bottom: 6px; }
 @media (pointer: coarse) { .rec-act .btn, .rec-check, #notfallcodes .btn, .rec-new .btn { min-height: 44px; } }
 .my-perms em { font-style: normal; font-size: .75rem; letter-spacing: 2px; text-transform: uppercase; color: var(--accent-cyan); margin-top: 8px; }
 @media (max-width: 1000px) { .grid3 { grid-template-columns: 1fr; } }

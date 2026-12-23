@@ -1,0 +1,328 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Konto-Schutz (Besitzerin 2026-12-23 „Meldung und 24 Stunden“): eine gekaperte Sitzung darf ein Konto nicht dauerhaft übernehmen.
+ *
+ *  - Reifezeit KS_RIPE (24 h): ein neu eingerichteter Faktor gilt sofort zum Anmelden, zählt aber nicht als Bestätigung, um andere Faktoren zu
+ *    entfernen, Codes neu zu erzeugen, E-Mail/Passwort zu ändern oder Verknüpfungen zu trennen. Bestand (0) gilt als reif. Gibt es keinen
+ *    anderen reifen Nachweis (Ersteinrichtung), zählt der neue – niemand wird ausgesperrt.
+ *  - Jede Änderung an Faktoren, Codes, E-Mail, Passwort oder Verknüpfungen wird gemeldet (E-Mail an die ursprüngliche Adresse, internes
+ *    Postfach, Audit). Die Meldung trägt einen Einmal-Link „Das war ich nicht“ (nur sein Hash wird gespeichert, 72 h). Er stellt den Stand
+ *    VOR der ersten noch offenen Änderung wieder her und meldet alle Geräte ab – er gibt nie Zugang.
+ *  - Der Vorher-Stand liegt verschlüsselt in acc_cases und wird 72 h nach der letzten Änderung gelöscht.
+ * Kein Endpunkt bestätigt, verkürzt oder löscht einen offenen Vorgang – auch nicht für angemeldete Sitzungen.
+ */
+require_once __DIR__ . '/../core/crypto.php';
+
+const KS_RIPE = 86400;        // 24 h
+const KS_UNDO = 259200;       // 72 h
+const KS_MAILS_MAX = 20;      // höchstens so viele Meldungen je offenem Vorgang (protokolliert wird jede Änderung)
+const KS_BAD_LINK = 'Dieser Link ist ungültig, abgelaufen oder wurde schon benutzt.';
+const KS_KINDS = [
+    'totp_on' => 'Authenticator-App eingerichtet', 'totp_off' => 'Authenticator-App ausgeschaltet',
+    'key_add' => 'Passkey oder Sicherheitsschlüssel hinzugefügt', 'key_del' => 'Passkey oder Sicherheitsschlüssel entfernt', 'key_cls' => 'Art eines Schlüssels geändert',
+    'codes' => 'Neue Wiederherstellungscodes erzeugt', 'email' => 'E-Mail-Adresse geändert', 'password' => 'Passwort geändert', 'password_first' => 'Erstes Passwort gesetzt',
+    'discord' => 'Discord-Verknüpfung geändert', 'telegram' => 'Telegram-Verknüpfung geändert', 'level' => 'Sicherheitsstufe geändert',
+];
+/** Spalten in users, die zum Sicherheitsstand gehören (und zurückgestellt werden) */
+const KS_USER_COLS = ['email', 'email_verified', 'password_hash', 'pw_set', 'totp_secret', 'totp_recovery', 'discord_id', 'discord_name', 'discord_avatar', 'sec_level',
+    'totp_ripe', 'rec_ripe', 'pw_ripe', 'email_old', 'email_old_verified', 'email_old_until', 'email_hold_until'];
+
+function ks_now(): int { return (int)($GLOBALS['__ks_now'] ?? time()); }
+
+// ---------------------------------------------------------------- Reifezeit
+
+function ks_ripe($ts): bool { return (int)$ts <= ks_now(); }
+/** Hat das Konto irgendeinen reifen Nachweis? Ohne einen (Ersteinrichtung) zählt auch der neue – sonst wäre es ausgesperrt. */
+function ks_has_mature(array $u): bool {
+    $st = site_db()->prepare('SELECT COUNT(*) FROM webauthn_credentials WHERE user_id = ? AND ripe_at <= ?');
+    $st->execute([(int)$u['id'], ks_now()]);
+    $pk = (int)$st->fetchColumn() > 0;
+    $st->closeCursor();
+    if ($pk) return true;
+    if (function_exists('twofa_level') && twofa_level($u) === 'passkey') return false;   // dort zählt nur ein Passkey
+    if ((int)($u['pw_set'] ?? 1) !== 0 && (string)($u['password_hash'] ?? '') !== '' && ks_ripe($u['pw_ripe'] ?? 0)) return true;
+    return (string)($u['totp_secret'] ?? '') !== '' && ks_ripe($u['totp_ripe'] ?? 0);
+}
+/** Ist diese Anmeldung nur mit einem noch unreifen Faktor entstanden? (dann gibt es keine Ausnahme ohne Bestätigung) */
+function ks_session_unripe(): bool { return (int)($_SESSION['auth']['unripe_until'] ?? 0) > ks_now(); }
+/** noch unreife Faktoren eines Kontos: [['label' => …, 'at' => ts]] */
+function ks_unripe_list(array $u): array {
+    $out = [];
+    if ((string)($u['totp_secret'] ?? '') !== '' && !ks_ripe($u['totp_ripe'] ?? 0)) $out[] = ['label' => 'Authenticator-App', 'at' => (int)$u['totp_ripe']];
+    if ((int)($u['pw_set'] ?? 1) !== 0 && !ks_ripe($u['pw_ripe'] ?? 0)) $out[] = ['label' => 'Passwort', 'at' => (int)$u['pw_ripe']];
+    foreach (webauthn_list((int)$u['id']) as $k) if (!ks_ripe($k['ripe_at'] ?? 0)) $out[] = ['label' => (string)$k['name'], 'at' => (int)$k['ripe_at']];
+    return $out;
+}
+
+// ---------------------------------------------------------------- Stand erfassen und vergleichen
+
+function ks_state(int $uid): ?array {
+    require_once __DIR__ . '/../core/accounts.php';
+    acc_schema();
+    $db = site_db();
+    $st = $db->prepare('SELECT ' . implode(', ', KS_USER_COLS) . ' FROM users WHERE id = ?');
+    $st->execute([$uid]);
+    $u = $st->fetch(PDO::FETCH_ASSOC);
+    $st->closeCursor();
+    if (!$u) return null;
+    $k = $db->prepare('SELECT * FROM webauthn_credentials WHERE user_id = ? ORDER BY id');
+    $k->execute([$uid]);
+    $t = $db->prepare('SELECT * FROM tg_links WHERE user_id = ?');
+    $t->execute([$uid]);
+    return ['u' => $u, 'keys' => $k->fetchAll(PDO::FETCH_ASSOC), 'tg' => $t->fetchAll(PDO::FETCH_ASSOC)];
+}
+function ks_codes(array $u): array { $l = json_decode((string)$u['totp_recovery'], true); return is_array($l) ? $l : []; }
+/** Arten der Änderung zwischen zwei Ständen (verbrauchte Codes, Zähler, Namen zählen nicht) */
+function ks_diff(array $a, array $b): array {
+    $x = $a['u']; $y = $b['u']; $out = [];
+    if ((string)$x['email'] !== (string)$y['email']) $out[] = 'email';
+    if ((string)$x['password_hash'] !== (string)$y['password_hash']) $out[] = (int)$x['pw_set'] === 0 ? 'password_first' : 'password';
+    if ((string)$x['totp_secret'] !== (string)$y['totp_secret']) $out[] = (string)$y['totp_secret'] === '' ? 'totp_off' : 'totp_on';
+    $ka = array_column($a['keys'], 'cls', 'cred_hash'); $kb = array_column($b['keys'], 'cls', 'cred_hash');
+    if (array_diff_key($kb, $ka)) $out[] = 'key_add';
+    if (array_diff_key($ka, $kb)) $out[] = 'key_del';
+    foreach (array_intersect_key($kb, $ka) as $h => $c) if ($c !== $ka[$h]) { $out[] = 'key_cls'; break; }
+    if (array_diff(ks_codes($y), ks_codes($x))) $out[] = 'codes';
+    if ((string)$x['discord_id'] !== (string)$y['discord_id']) $out[] = 'discord';
+    if (array_column($a['tg'], 'tg_id') !== array_column($b['tg'], 'tg_id')) $out[] = 'telegram';
+    if ((string)$x['sec_level'] !== (string)$y['sec_level']) $out[] = 'level';
+    return $out;
+}
+
+/**
+ * Änderungen dieser Anfrage am Konto $uid beobachten: merkt den Stand jetzt und vergleicht am Ende (auch nach exit oder Fehler).
+ * $link = false: nur melden, ohne Rückgängig-Link (Änderungen eines Admins an fremden Konten).
+ */
+function ks_watch(int $uid, bool $link = true): void {
+    static $seen = [];
+    if ($uid <= 0 || isset($seen[$uid])) return;
+    try { $before = ks_state($uid); } catch (Throwable $e) { error_log('kontoschutz (Stand): ' . $e->getMessage()); return; }
+    if ($before === null) return;
+    $seen[$uid] = true;
+    register_shutdown_function(function () use ($uid, $before, $link) {
+        try { ks_record($uid, $before, $link); } catch (Throwable $e) { error_log('kontoschutz: ' . $e->getMessage()); }
+    });
+}
+
+/** grobe Geräte-Angabe aus dem User-Agent (kein Fingerabdruck) */
+function ks_device(): string {
+    $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+    if ($ua === '') return PHP_SAPI === 'cli' ? 'Server' : 'unbekanntes Gerät';
+    $b = 'Browser'; foreach (['Edg' => 'Edge', 'Firefox' => 'Firefox', 'OPR' => 'Opera', 'Chrome' => 'Chrome', 'Safari' => 'Safari'] as $k => $v) if (stripos($ua, $k) !== false) { $b = $v; break; }
+    $o = 'unbekanntes System'; foreach (['Android' => 'Android', 'iPhone' => 'iPhone', 'iPad' => 'iPad', 'Windows' => 'Windows', 'Mac OS' => 'macOS', 'Linux' => 'Linux'] as $k => $v) if (stripos($ua, $k) !== false) { $o = $v; break; }
+    return $b . ' / ' . $o;
+}
+
+/** offene Vorgänge eines Kontos, ältester zuerst */
+function ks_open_cases(int $uid): array {
+    $st = site_db()->prepare("SELECT * FROM acc_cases WHERE user_id = ? AND state = 'open' AND expires > ? ORDER BY id");
+    $st->execute([$uid, ks_now()]);
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+/** Änderungen der offenen Vorgänge, neueste zuerst */
+function ks_events(int $uid): array {
+    $st = site_db()->prepare("SELECT c.* FROM acc_changes c JOIN acc_cases k ON k.id = c.case_id WHERE c.user_id = ? AND k.state = 'open' AND k.expires > ? ORDER BY c.id DESC LIMIT 30");
+    $st->execute([$uid, ks_now()]);
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+function ks_kinds_text(string $kinds): string { return implode(', ', array_map(fn($k) => KS_KINDS[$k] ?? $k, explode(',', $kinds))); }
+
+/** Vorher-Stände nach Ablauf wirklich löschen */
+function ks_purge(): int {
+    $db = site_db();
+    $db->prepare('DELETE FROM acc_changes WHERE case_id IN (SELECT id FROM acc_cases WHERE expires <= ?)')->execute([ks_now()]);
+    $st = $db->prepare('DELETE FROM acc_cases WHERE expires <= ?');
+    $st->execute([ks_now()]);
+    return $st->rowCount();
+}
+
+function ks_record(int $uid, array $before, bool $link = true): void {
+    $after = ks_state($uid);
+    if ($after === null) return;
+    $kinds = ks_diff($before, $after);
+    if (!$kinds) return;
+    ks_purge();
+    $db = site_db();
+    $now = ks_now();
+    if (in_array('email', $kinds, true)) {
+        // die alte Adresse bleibt 72 h für Passwort-Links gültig (eine noch ältere offene wird nie überschrieben); die neue bekommt erst nach
+        // 24 h welche, außer der Wechsel wurde mit Passwort bzw. reifem Faktor bestätigt
+        $keep = (int)$before['u']['email_old_until'] > $now;
+        $db->prepare('UPDATE users SET email_old = ?, email_old_verified = ?, email_old_until = ?, email_hold_until = ? WHERE id = ?')
+           ->execute([$keep ? $before['u']['email_old'] : $before['u']['email'], $keep ? (int)$before['u']['email_old_verified'] : (int)$before['u']['email_verified'],
+                      $keep ? (int)$before['u']['email_old_until'] : $now + KS_UNDO, empty($GLOBALS['__ks_confirmed']) ? $now + KS_RIPE : 0, $uid]);
+    }
+    $cases = ks_open_cases($uid);
+    if (!$cases) {
+        $db->prepare("INSERT INTO acc_cases (user_id, created, expires, state, snapshot) VALUES (?, ?, ?, 'open', ?)")
+           ->execute([$uid, $now, $now + KS_UNDO, crypto_encrypt('konto-undo', $before)]);
+        $caseId = (int)$db->lastInsertId();
+        $snap = $before;
+    } else {
+        $caseId = (int)$cases[0]['id'];
+        $db->prepare('UPDATE acc_cases SET expires = ? WHERE id = ?')->execute([$now + KS_UNDO, $caseId]);   // nur verlängern, nie verkürzen
+        $snap = crypto_decrypt('konto-undo', (string)$cases[0]['snapshot']) ?: $before;
+    }
+    $token = $link ? rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=') : '';
+    $db->prepare('INSERT INTO acc_changes (case_id, user_id, kind, created, device, token_hash, token_expires) VALUES (?, ?, ?, ?, ?, ?, ?)')
+       ->execute([$caseId, $uid, implode(',', $kinds), $now, mb_substr(ks_device(), 0, 80), $token !== '' ? hash('sha256', $token) : '', $token !== '' ? $now + KS_UNDO : 0]);
+    $u = user_load($uid);
+    if (!$u) return;
+    audit('Konto geändert', ks_kinds_text(implode(',', $kinds)), 'security', $u);
+    $n = $db->prepare('SELECT COUNT(*) FROM acc_changes WHERE case_id = ?');
+    $n->execute([$caseId]);
+    if ((int)$n->fetchColumn() <= KS_MAILS_MAX) ks_notify($u, $kinds, $token, (string)$snap['u']['email'], (string)$before['u']['email']);
+}
+
+/** Adresse des Rückgängig-Links ('' wenn die Adresse der Webseite nicht eindeutig ist) */
+function ks_link(string $token): string {
+    require_once __DIR__ . '/pwlink.php';
+    try { return pwl_base() . '/konto-zurueck.php#t=' . $token; } catch (Throwable $e) { return ''; }
+}
+function ks_mail(string $to, string $subject, string $text): void {
+    require_once __DIR__ . '/pwlink.php';
+    if (trim($to) === '') return;
+    try { ($GLOBALS['__ks_mail'] ?? 'pwl_mail_default')(trim($to), 'GhostNode: ' . $subject, $text); } catch (Throwable $e) { error_log('kontoschutz (Mail): ' . $e->getMessage()); }
+}
+
+/** Meldung an die ursprüngliche Adresse (mit Link), an die zuletzt gültige (ohne) und ins Postfach (nicht löschbar, solange offen) */
+function ks_notify(array $u, array $kinds, string $token, string $origMail, string $prevMail): void {
+    $subject = 'Änderung an deinem Konto';
+    $head = 'An deinem GhostNode-Konto „' . $u['username'] . '“ wurde etwas geändert.' . "\n\n"
+        . 'Was: ' . ks_kinds_text(implode(',', $kinds)) . "\n"
+        . 'Wann: ' . date('d.m.Y H:i', ks_now()) . " Uhr\n"
+        . 'Gerät: ' . ks_device() . "\n\n";
+    $url = $token !== '' ? ks_link($token) : '';
+    $ask = "Warst du das nicht? Dann gib sofort einem Admin Bescheid.\n";
+    $undo = $url !== ''
+        ? "Warst du das nicht? Dann öffne diesen Link (72 Stunden gültig, nur einmal). Er stellt den vorherigen Stand wieder her und meldet alle Geräte ab:\n" . $url . "\n"
+        : $ask;
+    ks_mail($origMail, $subject, $head . $undo);
+    if (strcasecmp(trim($prevMail), trim($origMail)) !== 0) ks_mail($prevMail, $subject, $head . $ask);
+    try { ks_inbox((int)$u['id'], $subject, $head . $undo); } catch (Throwable $e) { error_log('kontoschutz (Postfach): ' . $e->getMessage()); }
+}
+/** direkt ins eigene Postfach (ohne Regeln/Filter), nicht löschbar bis zum Ablauf des Links */
+function ks_inbox(int $uid, string $subject, string $text): void {
+    require_once __DIR__ . '/inbox.php';
+    $from = 'noreply@' . inbox_domain();
+    site_db()->prepare('INSERT INTO inbox_mail (user_id, from_addr, from_name, subject, body_text, received, size, rcpt, locked_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$uid, $from, 'GhostNode Konto', $subject, $text, ks_now(), strlen($text), inbox_address($uid), ks_now() + KS_UNDO]);
+    inbox_push($uid, ['from_name' => 'GhostNode Konto', 'from_addr' => $from, 'subject' => $subject], ks_now());
+}
+
+// ---------------------------------------------------------------- Zurückstellen
+
+/** Konto zum Link (unbekannt / abgelaufen / benutzt → 0, immer gleich) */
+function ks_token_uid(string $token): int {
+    if (!preg_match('/^[A-Za-z0-9_-]{43}$/', $token)) return 0;
+    $st = site_db()->prepare("SELECT c.user_id FROM acc_changes c JOIN acc_cases k ON k.id = c.case_id
+                              WHERE c.token_hash = ? AND c.token_expires > ? AND k.state = 'open' AND k.expires > ?");
+    $st->execute([hash('sha256', $token), ks_now(), ks_now()]);
+    $uid = (int)$st->fetchColumn();
+    $st->closeCursor();
+    return $uid;
+}
+
+/**
+ * Auf den Stand vor der ersten offenen Änderung zurückstellen und alle Zugänge beenden. false = nichts Offenes (oder ein gleichzeitiger
+ * Aufruf war schneller).
+ */
+function ks_restore(int $uid, string $how): bool {
+    $cases = ks_open_cases($uid);
+    if (!$cases) return false;
+    $db = site_db();
+    $first = $cases[0];
+    $claim = $db->prepare("UPDATE acc_cases SET state = 'undoing' WHERE id = ? AND state = 'open'");
+    $claim->execute([(int)$first['id']]);
+    if ($claim->rowCount() !== 1) return false;
+    $reopen = fn() => $db->prepare("UPDATE acc_cases SET state = 'open' WHERE id = ? AND state = 'undoing'")->execute([(int)$first['id']]);
+    $snap = crypto_decrypt('konto-undo', (string)$first['snapshot']);
+    if (!is_array($snap)) { $reopen(); throw new RuntimeException('Der gesicherte Stand ist nicht lesbar.'); }
+    try {
+        ks_end_access($uid, (int)$first['created']);   // zuerst abmelden, damit keine Sitzung dazwischenschreibt
+        $db->beginTransaction();
+        ks_apply($uid, $snap);
+        $db->prepare("UPDATE acc_cases SET state = 'undone', snapshot = '' WHERE user_id = ? AND state IN ('open', 'undoing')")->execute([$uid]);
+        $db->prepare("UPDATE acc_changes SET token_hash = '', token_expires = 0 WHERE user_id = ?")->execute([$uid]);
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        $reopen();
+        throw $e;
+    }
+    ks_end_access($uid, (int)$first['created']);
+    $u = user_load($uid);
+    if ($u) {
+        auth_account_clear((string)$u['username']);
+        auth_2fa_clear($uid);
+        audit('Konto zurückgestellt', $how . ' · Stand vom ' . date('d.m.Y H:i', (int)$first['created']) . ' · alle Geräte abgemeldet', 'security', $u);
+        $text = 'Dein Konto wurde auf den Stand vom ' . date('d.m.Y H:i', (int)$first['created']) . " Uhr zurückgestellt und alle Geräte wurden abgemeldet.\n"
+              . "Melde dich mit deinem bisherigen Passwort und zweiten Faktor an und ändere danach dein Passwort.\n";
+        ks_mail((string)($u['email'] ?? ''), 'Konto zurückgestellt', $text);
+        try { ks_inbox($uid, 'Konto zurückgestellt', $text); } catch (Throwable $e) { error_log('kontoschutz (Postfach): ' . $e->getMessage()); }
+    }
+    return true;
+}
+
+function ks_apply(int $uid, array $snap): void {
+    $db = site_db();
+    $u = $snap['u'];
+    $now = $db->prepare('SELECT totp_recovery FROM users WHERE id = ?');
+    $now->execute([$uid]);
+    $cur = ks_codes(['totp_recovery' => (string)$now->fetchColumn()]);
+    $now->closeCursor();
+    if ($cur && !array_diff($cur, ks_codes($u))) $u['totp_recovery'] = json_encode(array_values($cur));   // nur verbraucht → bleibt verbraucht
+    if ((string)$u['discord_id'] !== '') {
+        $d = $db->prepare('SELECT COUNT(*) FROM users WHERE discord_id = ? AND id <> ?');
+        $d->execute([$u['discord_id'], $uid]);
+        if ((int)$d->fetchColumn() > 0) $u['discord_id'] = $u['discord_name'] = $u['discord_avatar'] = '';
+    }
+    $set = []; $val = [];
+    foreach (KS_USER_COLS as $c) if (array_key_exists($c, $u)) { $set[] = "$c = ?"; $val[] = $u[$c]; }
+    $val[] = $uid;
+    $db->prepare('UPDATE users SET ' . implode(', ', $set) . ', session_version = session_version + 1, must_change_pw = 0 WHERE id = ?')->execute($val);
+    $signs = $db->prepare('SELECT cred_hash, sign_count FROM webauthn_credentials WHERE user_id = ?');
+    $signs->execute([$uid]);
+    $count = array_column($signs->fetchAll(PDO::FETCH_ASSOC), 'sign_count', 'cred_hash');
+    $db->prepare('DELETE FROM webauthn_credentials WHERE user_id = ?')->execute([$uid]);
+    $ins = function (string $table, array $row) use ($db): void {
+        $cols = array_keys($row);
+        $db->prepare('INSERT OR IGNORE INTO ' . $table . ' (' . implode(', ', $cols) . ') VALUES (' . implode(', ', array_fill(0, count($cols), '?')) . ')')->execute(array_values($row));
+    };
+    foreach ($snap['keys'] as $k) {
+        $other = $db->prepare('SELECT COUNT(*) FROM webauthn_credentials WHERE id = ?');
+        $other->execute([(int)$k['id']]);
+        if ((int)$other->fetchColumn() > 0) unset($k['id']);
+        $k['user_id'] = $uid;
+        $k['sign_count'] = max((int)$k['sign_count'], (int)($count[$k['cred_hash']] ?? 0));
+        $ins('webauthn_credentials', $k);
+    }
+    $db->prepare('DELETE FROM tg_links WHERE user_id = ?')->execute([$uid]);
+    foreach ($snap['tg'] as $t) $ins('tg_links', $t);
+}
+
+/** Alle Sitzungen und Zugänge des Kontos beenden: Webseite, Apps, Uhr, Admin-App, Konnektoren, API-Schlüssel seit $since */
+function ks_end_access(int $uid, int $since): void {
+    user_bump_sessions($uid);
+    $try = function (string $file, callable $f): void {
+        try { require_once __DIR__ . '/' . $file; $f(); } catch (Throwable $e) { error_log('kontoschutz (' . $file . '): ' . get_class($e) . ' ' . $e->getMessage()); }
+    };
+    $try('oauth.php', fn() => oa_revoke_grants($uid));
+    $try('mcpconn.php', fn() => mcc_revoke_user($uid));
+    $try('voice.php', fn() => vo_tokens_revoke_open($uid));
+    $try('voiceweb.php', fn() => vw_tokens_revoke_open($uid));
+    $try('vrchat.php', fn() => vrc_nexus_revoke_gn($uid));
+    $try('watchpet.php', fn() => wp_revoke_user($uid));
+    $try('admindev.php', fn() => adm_revoke_user($uid, 'Konto zurückgestellt'));
+    $try('nexus_client.php', function () use ($uid) { foreach (nc_tokens($uid) as $t) nc_token_revoke($uid, (int)$t['id']); });
+    $try('mailprog.php', fn() => mp_pw_revoke_all($uid));
+    $try('webapi.php', function () use ($uid, $since) { wa_schema(); site_db()->prepare('DELETE FROM api_keys WHERE user_id = ? AND created >= ?')->execute([$uid, $since]); });
+    try { site_db()->prepare('DELETE FROM push_subs WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* Web-Push nie benutzt */ }
+    try { site_db()->prepare('UPDATE pw_links SET revoked = 1 WHERE user_id = ? AND used_at = 0')->execute([$uid]); } catch (Throwable $e) { /* keine Passwort-Links */ }
+}
+
+/** Export „Meine Daten“: die noch offenen Änderungen (nie den gesicherten Stand oder Link-Hashes) */
+function ks_export(int $uid): array {
+    return array_map(fn($e) => ['what' => ks_kinds_text((string)$e['kind']), 'at' => date('c', (int)$e['created']), 'device' => (string)$e['device']], ks_events($uid));
+}

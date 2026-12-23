@@ -38,7 +38,7 @@
 #    bash ghostnode-root.sh check              alles prüfen (Dienste, Seiten, PHP-Erweiterungen, Zertifikate)
 #    bash ghostnode-root.sh backup             Server-Backup jetzt (Datenbank, data/, Bot-Daten, Einstellungen)
 #    bash ghostnode-root.sh versionen [update WERKZEUG|alle]   neueste stabile Versionen der fest eingetragenen Werkzeuge, geprüft aktualisieren
-#    bash ghostnode-root.sh login …            Notfall-Zugang zur Webseite: liste | entsperren | passwort BENUTZER | 2fa-aus BENUTZER | aktivieren BENUTZER
+#    bash ghostnode-root.sh login …            Notfall-Zugang zur Webseite: liste | entsperren | passwort BENUTZER | 2fa-aus BENUTZER | wiederherstellen BENUTZER | aktivieren BENUTZER
 #    bash ghostnode-root.sh bericht            Zustand zum Weitergeben (Versionen, Dienste, Datenbank, letzte Fehler) – ohne Passwörter
 #    bash ghostnode-root.sh usedb              Webseite auf die MariaDB umschalten (zeigt vorher die Konten dort)
 #    bash ghostnode-root.sh pma [status|update|rollback|remove]   phpMyAdmin (nur mit MariaDB/MySQL, Anmeldung über die Webseite)
@@ -392,7 +392,7 @@ $(sa_sources_help)
   ui-status | ui-katalog   🪟 für die Windows-App „GhostNode Admin“: Zustand bzw. Befehlskatalog als JSON (nur lesen)
 
 ${b}Notfall & Umzug${z}
-  login liste | entsperren | passwort BENUTZER | 2fa-aus BENUTZER | aktivieren BENUTZER
+  login liste | entsperren | passwort BENUTZER | 2fa-aus BENUTZER | wiederherstellen BENUTZER | aktivieren BENUTZER
   usedb             Webseite auf die MariaDB umschalten
   olddb [--force|--neu]   alte MySQL (z. B. Plesk) übernehmen
   migrate --db=… --files=… | --from=HOST --src-db=NAME --src-user=BENUTZER
@@ -625,7 +625,7 @@ _ghostnode() {
     elif [ "$prev" = superadmin ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "list add -d" -- "$cur"))
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "liste entsperren passwort 2fa-aus aktivieren" -- "$cur"))
+        COMPREPLY=($(compgen -W "liste entsperren passwort 2fa-aus wiederherstellen aktivieren" -- "$cur"))
     else
         COMPREPLY=($(compgen -W "--yes --no-tls --only= --skip= --warten= --rolle=panel --rolle=social --rolle=wings --update-check=an --update-check=aus --fqdn= --panel= --ports= --email= --datei= --daten-loeschen --zugang-loeschen --von= --kommentar= --force --neu --unsigned --db= --files= --from= --src-db= --src-user= --src-port=" -- "$cur"))
     fi

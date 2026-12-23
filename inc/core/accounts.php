@@ -233,7 +233,7 @@ function acc_set_first_password(array $u, string $p, string $p2): string {
     if ((int)($u['pw_set'] ?? 1)) return 'Du hast schon ein Passwort – ändere es unter „Passwort ändern“.';
     $err = auth_validate_password($p, $p2, (string)$u['username']);
     if ($err) return $err;
-    site_db()->prepare("UPDATE users SET password_hash = ?, pw_set = 1, password_changed = datetime('now','localtime') WHERE id = ?")->execute([password_hash($p, PASSWORD_DEFAULT), (int)$u['id']]);
+    site_db()->prepare("UPDATE users SET password_hash = ?, pw_set = 1, password_changed = datetime('now','localtime'), pw_ripe = ? WHERE id = ?")->execute([password_hash($p, PASSWORD_DEFAULT), ks_now() + KS_RIPE, (int)$u['id']]);
     audit('Passwort gesetzt (Discord-Konto)', '', 'security', $u);
     return '';
 }

@@ -13,6 +13,7 @@ require_once __DIR__ . '/security.php';
 require_once __DIR__ . '/webauthn.php';   // 9.7: Passkeys & Sicherheitsschlüssel
 require_once __DIR__ . '/roles.php';      // Rollen wie bei Discord: mehrere Rollen je Konto, Rangfolge, Regeln
 require_once __DIR__ . '/twofa.php';      // 🔐 2FA-Hebel je Rolle, Schalter der Besitzerin, fester Boden (Besitzerin 2026-12-13)
+require_once __DIR__ . '/../modules/kontoschutz.php';   // Reifezeit neuer Faktoren, Meldungen, „Das war ich nicht“
 
 const AUTH_MAX_FAILS = 5;          // Fehlversuche pro IP …
 const AUTH_LOCK_SECONDS = 600;     // … dann 10 Minuten Sperre
@@ -546,10 +547,18 @@ function auth_pending_add(string $factor): array {
     $_SESSION['auth_pending'] = $p;
     return [$u, $u && sec_satisfied(sec_required($u), $p['done'], !empty($p['rec']))];
 }
+/** Reife des gerade benutzten zweiten Faktors in der offenen Anmeldung vermerken ($ripeAt = Spalte *_ripe / ripe_at) */
+function auth_pending_ripe(int $ripeAt): void {
+    if (empty($_SESSION['auth_pending'])) return;
+    if (ks_ripe($ripeAt)) $_SESSION['auth_pending']['ripe_hit'] = true;
+    else $_SESSION['auth_pending']['unripe_at'] = max($ripeAt, (int)($_SESSION['auth_pending']['unripe_at'] ?? 0));
+}
 /** Offene Anmeldung abschließen (nach auth_pending_add() mit fertig = true) */
 function auth_pending_finish(array $u, string $how): void {
     $p = auth_pending() ?? ['remember' => false, 'done' => ['password'], 'rec' => false];
     auth_finish_login($u, !empty($p['remember']), $how, $p['done'], !empty($p['rec']));
+    // nur mit einem noch unreifen Faktor entstanden? Dann gibt es in dieser Sitzung keine Ausnahme ohne Bestätigung (kontoschutz.php)
+    if (!empty($p['unripe_at']) && empty($p['ripe_hit'])) $_SESSION['auth']['unripe_until'] = (int)$p['unripe_at'];
     if (!empty($p['pk_uv'])) twofa_pk_mark($u);   // eigener Passkey mit Nutzerprüfung in dieser Anmeldung – erst jetzt, wenn alle Faktoren da sind
 }
 
@@ -568,6 +577,10 @@ function auth_finish_login(array $u, bool $remember, string $how = '', array $fa
     auth_clear_fails();
     auth_account_clear((string)$u['username']);
     auth_2fa_clear((int)$u['id']);
+    unset($_SESSION['auth']['unripe_until']);
+    $st = site_db()->prepare('SELECT pw_ripe FROM users WHERE id = ?'); $st->execute([(int)$u['id']]);
+    $pr = (int)$st->fetchColumn(); $st->closeCursor();
+    if (!ks_ripe($pr) && array_values($factors) === ['password'] && !$recovery) $_SESSION['auth']['unripe_until'] = $pr;   // gerade erst gesetztes Passwort
     $_SESSION['auth']['login_at'] = time();   // Zeitpunkt DIESER Anmeldung (bleibt bei neuen Sitzungs-Zeilen erhalten)
     if (array_intersect($factors, ['discord', 'telegram'])) $_SESSION['auth']['ext_at'] = time(); else unset($_SESSION['auth']['ext_at']);
     audit('Login', trim(($remember ? 'angemeldet bleiben' : '') . ($how ? ' · ' . $how : ''), ' ·'), 'info', $u);
@@ -580,7 +593,7 @@ function auth_start_session(array $u, bool $remember = false): void {
     $_SESSION['auth'] = ['uid' => (int)$u['id'], 'version' => (int)$u['session_version'], 'last' => time(), 'since' => time(), 'remember' => $remember, 'sid' => session_row_create((int)$u['id'], $remember)];
     // 🔐 Review 2026-12-13: neue Sitzungs-Zeile für DASSELBE Konto (eigenes Passwort geändert, „andere Geräte abmelden“ …) behält, womit die
     // Anmeldung bewiesen wurde – vorher gingen Faktoren UND die Markierung „ohne 2FA“ verloren (Umgehung des 2FA-Hebels)
-    if ((int)($prev['uid'] ?? 0) === (int)$u['id']) foreach (['factors', 'rec', 'no2fa', 'mfa_at', 'login_at', 'ext_at'] as $k) if (array_key_exists($k, $prev)) $_SESSION['auth'][$k] = $prev[$k];
+    if ((int)($prev['uid'] ?? 0) === (int)$u['id']) foreach (['factors', 'rec', 'no2fa', 'mfa_at', 'login_at', 'ext_at', 'unripe_until'] as $k) if (array_key_exists($k, $prev)) $_SESSION['auth'][$k] = $prev[$k];
     current_user(true);   // Zwischenspeicher auffrischen
     if ($remember) {
         $p = session_get_cookie_params();

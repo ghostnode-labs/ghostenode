@@ -130,6 +130,7 @@ if (!$configured) {
         elseif (!$is_num && !$pv_rec) $error = !empty($pending['rec']) ? 'Je Anmeldung geht nur ein Wiederherstellungscode.' : 'Das ist kein gültiger Code.';
         elseif ($how = totp_check_login($pu, $code)) {
             [$pu2, $complete] = auth_pending_add($how === 'recovery' ? 'recovery' : 'totp');
+            auth_pending_ripe((int)($pu[$how === 'recovery' ? 'rec_ripe' : 'totp_ripe'] ?? 0));
             $left = null;
             if ($how === 'recovery') {
                 $left = recovery_left((int)$pu['id']);
@@ -335,17 +336,35 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             audit('Konto-Änderung verweigert', $act . ' – Anmeldung ohne zweiten Faktor', 'security');
             throw new InvalidArgumentException('Diese Anmeldung lief ohne zweiten Faktor – bitte mit einem Passkey bestätigen oder abmelden und mit 2FA neu anmelden.');
         }
-        /** Bestätigung am eigenen Konto (Passwort, Code oder Passkey) mit Bremse; RootAdmin/Besitzerin mit 2FA-Anmeldung: keine Abfrage */
-        $confirm_own = function (string $what, bool $owner_free = true) use ($me): void {
+        if (!empty($me['preview']) && (in_array($act, ['acc_email', 'acc_first_pw', 'acc_unlink', 'acc_tg_unlink', 'totp_begin', 'totp_confirm', 'totp_disable', 'totp_recovery', 'recovery_ack', 'wa_cls', 'wa_delete', 'sec_level'], true)
+            || ($act === 'account_save' && ($_POST['password'] ?? '') !== ''))) {
+            throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
+        }
+        // Konto-Schutz: eigene Änderungen beobachten (Meldung + „Das war ich nicht“); Admin-Änderungen an fremden Konten nur melden
+        if (empty($me['preview'])) {
+            ks_watch((int)$me['id']);
+            if (in_array($act, ['user_save', 'user_2fa_reset'], true) && (int)($_POST['id'] ?? 0) !== (int)$me['id']) ks_watch((int)($_POST['id'] ?? 0), false);
+        }
+        // nur mit unreifem Faktor angemeldet: Trennen, Art ändern und eigenes 2FA zurücksetzen erst mit einer reifen Bestätigung
+        if ((in_array($act, ['wa_cls', 'acc_unlink', 'acc_tg_unlink'], true) || (in_array($act, ['user_2fa_reset', 'user_save'], true) && (int)($_POST['id'] ?? 0) === (int)$me['id'] && ($act !== 'user_save' || ($_POST['password'] ?? '') !== '')))
+            && ks_session_unripe() && ks_has_mature(user_load((int)$me['id'])) && !webauthn_proof_ripe((int)$me['id'])) {
+            throw new InvalidArgumentException('Diese Anmeldung lief mit einem neuen Faktor, der erst 24 Stunden nach der Einrichtung als Bestätigung zählt – bitte mit deinem bisherigen Faktor neu anmelden.');
+        }
+        /**
+         * Bestätigung am eigenen Konto (Passwort, Code oder Passkey) mit Bremse; RootAdmin/Besitzerin mit 2FA-Anmeldung: keine Abfrage (außer
+         * die Anmeldung lief nur mit einem unreifen Faktor). $mature: neue Faktoren zählen erst nach 24 Stunden (kontoschutz.php).
+         */
+        $confirm_own = function (string $what, bool $owner_free = true, bool $mature = true) use ($me): void {
             $full = user_load((int)$me['id']);
-            if ($owner_free && twofa_session_proved($full) && roles_is_owner($full)) return;
+            if ($owner_free && !ks_session_unripe() && twofa_session_proved($full) && roles_is_owner($full)) return;
             if (auth_account_wait((string)$full['username']) > 0 || auth_locked_seconds() > 0) throw new InvalidArgumentException('Zu viele Fehlversuche – bitte warten.');
             $given = (string)($_POST['confirm'] ?? $_POST['current'] ?? '');
-            if (webauthn_reauth_ok($full, $given, !empty($_POST['wa_ok']))) return;
+            if (webauthn_reauth_ok($full, $given, !empty($_POST['wa_ok']), $mature)) { $GLOBALS['__ks_confirmed'] = true; return; }
             auth_register_fail(); auth_account_fail((string)$full['username'], $full);
             audit($what . ': Bestätigung falsch', '', 'security');
             if ((int)($full['pw_set'] ?? 1) === 0 && !user_has_2fa($full)) throw new InvalidArgumentException('Bitte ab- und neu mit Discord/Telegram anmelden (höchstens 10 Minuten alt) und dann erneut versuchen.');
-            throw new InvalidArgumentException('Passwort oder Code ist falsch (oder Feld leer lassen und mit Passkey bestätigen).');
+            throw new InvalidArgumentException('Passwort oder Code ist falsch (oder Feld leer lassen und mit Passkey bestätigen).'
+                . ($mature && ks_unripe_list($full) ? ' Neu eingerichtete Faktoren zählen erst nach 24 Stunden als Bestätigung.' : ''));
         };
         if ($act === 'tf_stepup') {   // früher: Passwort + 2FA erneut bestätigen – seit 2026-12-19 (Besitzerin) keine erneute Abfrage mehr
             if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
@@ -440,6 +459,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         audit('Passwort ändern: Bestätigung falsch', '', 'security');
                         throw new InvalidArgumentException('Das aktuelle Passwort ist falsch.');
                     }
+                    $pwfull = user_load((int)$me['id']);
+                    if (!ks_ripe($pwfull['pw_ripe'] ?? 0) && ks_has_mature($pwfull)) throw new InvalidArgumentException('Dein neues Passwort zählt erst 24 Stunden nach der Einrichtung als Bestätigung.');
                     if ($e = auth_validate_password($_POST['password'], $_POST['password2'] ?? '', $me['username'])) throw new InvalidArgumentException($e);
                     if (password_verify($_POST['password'], $row)) throw new InvalidArgumentException('Das neue Passwort muss sich vom alten unterscheiden.');
                     $db->prepare("UPDATE users SET password_hash = ?, password_changed = datetime('now','localtime'), session_version = session_version + 1, must_change_pw = 0 WHERE id = ?")
@@ -511,7 +532,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             // ----- Zwei-Faktor (eigenes Konto) -----
             case 'totp_begin':
                 if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
-                $confirm_own('Authenticator-App einrichten');
+                if ((string)user_load((int)$me['id'])['totp_secret'] !== '') throw new InvalidArgumentException('Es ist schon eine Authenticator-App eingerichtet – bitte zuerst ausschalten, dann neu einrichten.');
+                $confirm_own('Authenticator-App einrichten', true, false);
                 $_SESSION['totp_setup'] = totp_new_secret();
                 $_SESSION['totp_setup_ok'] = ['uid' => (int)$me['id'], 'at' => time()];
                 $msg = '';
@@ -526,6 +548,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     header('Location: admin.php?tab=account&totp=setup&error=' . urlencode('Der Code stimmt nicht – Uhrzeit am Handy prüfen und erneut versuchen.') . '#tfa');
                     exit;
                 }
+                if ((string)user_load((int)$me['id'])['totp_secret'] !== '') throw new InvalidArgumentException('Es ist schon eine Authenticator-App eingerichtet – bitte zuerst ausschalten, dann neu einrichten.');
                 $tf_had = user_has_2fa(user_load((int)$me['id']) ?: $me);
                 $_SESSION['totp_codes'] = totp_enable((int)$me['id'], $sec, $tf_had);   // Codes eines Passkey-Kontos nicht still ersetzen
                 unset($_SESSION['totp_setup'], $_SESSION['totp_setup_ok']);
@@ -583,10 +606,11 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
                 $full = user_load((int)$me['id']);
                 if (auth_account_wait((string)$full['username']) > 0 || auth_locked_seconds() > 0) throw new InvalidArgumentException('Zu viele Fehlversuche – bitte warten.');
-                $proof = webauthn_proof_take((int)$full['id']);
-                if ((string)$full['password_hash'] !== '' && password_verify((string)($_POST['current'] ?? ''), (string)$full['password_hash'])) $proof[] = 'password';
+                $mature = ks_has_mature($full);   // neue Faktoren zählen erst nach der Reifezeit
+                $proof = $mature && !webauthn_proof_ripe((int)$full['id']) ? [] : webauthn_proof_take((int)$full['id']);
+                if ((string)$full['password_hash'] !== '' && (!$mature || ks_ripe($full['pw_ripe'] ?? 0)) && password_verify((string)($_POST['current'] ?? ''), (string)$full['password_hash'])) $proof[] = 'password';
                 $code = trim((string)($_POST['code'] ?? ''));
-                if ($code !== '' && preg_match('/^\d{3}\s?\d{3}$/', $code) && (string)$full['totp_secret'] !== '' && totp_check_login($full, $code) === 'totp') $proof[] = 'totp';
+                if ($code !== '' && preg_match('/^\d{3}\s?\d{3}$/', $code) && (string)$full['totp_secret'] !== '' && (!$mature || ks_ripe($full['totp_ripe'] ?? 0)) && totp_check_login($full, $code) === 'totp') $proof[] = 'totp';
                 $old_level = sec_level($full);
                 $new_level = (string)($_POST['level'] ?? '');
                 try { sec_set_level($full, $new_level, $proof); }
@@ -604,10 +628,10 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
                 $full = user_load((int)$me['id']);
                 if (auth_account_wait((string)$full['username']) > 0 || auth_locked_seconds() > 0) throw new InvalidArgumentException('Zu viele Fehlversuche – bitte warten.');
-                if (!webauthn_reauth_ok($full, (string)($_POST['confirm'] ?? ''), !empty($_POST['wa_ok']))) {
+                if (!webauthn_reauth_ok($full, (string)($_POST['confirm'] ?? ''), !empty($_POST['wa_ok']), true)) {
                     auth_register_fail(); auth_account_fail((string)$full['username'], $full);
                     audit('Passkey entfernen: Bestätigung falsch', '', 'security');
-                    throw new InvalidArgumentException('Zum Entfernen bitte mit Passwort, 2FA-Code oder einem Passkey bestätigen.');
+                    throw new InvalidArgumentException('Zum Entfernen bitte mit Passwort, 2FA-Code oder einem Passkey bestätigen.' . (ks_unripe_list($full) ? ' Neu eingerichtete Faktoren zählen erst nach 24 Stunden als Bestätigung.' : ''));
                 }
                 $wk = webauthn_delete($full, (int)($_POST['id'] ?? 0));
                 audit('Passkey entfernt', $wk['name'] . ' · ' . webauthn_kind_label($wk), 'security');
@@ -2701,6 +2725,15 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                         <button name="action" value="totp_recovery" class="btn btn-sm"><?php echo $recovery_left ? 'Neue Codes' : 'Notfall-Codes erstellen'; ?></button>
                         <p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p></form>
                 <?php endif; ?>
+            </div>
+            <?php endif; ?>
+            <?php $ks_ev = empty($me['preview']) ? ks_events((int)$me['id']) : []; $ks_new = empty($me['preview']) ? ks_unripe_list(user_load((int)$me['id'])) : []; if ($ks_ev || $ks_new): ?>
+            <div class="panel" id="aenderungen">
+                <div class="panel-title"><span>// Letzte Änderungen</span></div>
+                <?php if ($ks_new): ?><ul class="muted small ks-list"><?php foreach ($ks_new as $x): ?><li><b data-no-i18n><?php echo e($x['label']); ?></b> <span>zählt ab</span> <b data-no-i18n><?php echo e(date('d.m. H:i', $x['at'])); ?></b> <span>als Bestätigung</span></li><?php endforeach; ?></ul>
+                <p class="muted small">Neue Faktoren gelten sofort zum Anmelden. Zum Entfernen anderer Faktoren oder zum Ändern von E-Mail und Passwort zählen sie erst nach 24 Stunden.</p><?php endif; ?>
+                <?php if ($ks_ev): ?><ul class="small ks-list"><?php foreach ($ks_ev as $x): ?><li><b><?php echo e(ks_kinds_text((string)$x['kind'])); ?></b><br><span class="muted" data-no-i18n><?php echo e(date('d.m.Y H:i', (int)$x['created']) . ' · ' . $x['device']); ?></span></li><?php endforeach; ?></ul>
+                <p class="muted small">Warst du das nicht? In der Meldung per E-Mail und im Postfach steht ein Link, der den vorherigen Stand wiederherstellt (72 Stunden gültig).</p><?php endif; ?>
             </div>
             <?php endif; ?>
             <div class="panel" id="seclevel">

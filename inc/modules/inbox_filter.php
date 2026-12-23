@@ -90,7 +90,7 @@ function inbox_star(int $uid, int $id, bool $on): bool {
 /** Papierkorb leeren (endgültig: Inhalt sofort weg, Zeile verschwindet mit dem Aufräumen) */
 function inbox_trash_empty(int $uid, ?int $now = null): int {
     [$T, $C, $V] = inbox_store($uid);
-    $st = site_db()->prepare("UPDATE $T SET deleted_at = ?, body_text = '', body_html_sanitized = '', subject = '', from_name = '' WHERE $C = ? AND trashed_at IS NOT NULL AND deleted_at IS NULL");
+    $st = site_db()->prepare("UPDATE $T SET deleted_at = ?, body_text = '', body_html_sanitized = '', subject = '', from_name = '' WHERE $C = ? AND trashed_at IS NOT NULL AND deleted_at IS NULL" . inbox_lock_sql($T));
     $st->execute([$now ?? time(), $V]);
     return $st->rowCount();
 }

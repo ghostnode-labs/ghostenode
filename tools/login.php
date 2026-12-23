@@ -8,6 +8,7 @@
  *   php tools/login.php entsperren                Sperre „Zu viele Fehlversuche“ für alle aufheben
  *   php tools/login.php passwort BENUTZER         neues Einmal-Passwort (muss beim nächsten Login geändert werden)
  *   php tools/login.php 2fa-aus BENUTZER          Zwei-Faktor-Anmeldung abschalten (z. B. Handy verloren)
+ *   php tools/login.php wiederherstellen BENUTZER  Konto auf den Stand vor den Änderungen der letzten 72 h („Das war ich nicht“)
  *   php tools/login.php aktivieren BENUTZER       gesperrtes/abgelaufenes Konto wieder freischalten
  *   php tools/login.php 2fa-hebel-zuruecksetzen   🔐 2FA-Hebel der Besitzerin zurück: „nur Passkey“ und „Anmeldung ohne 2FA“ aus, ihre Rollen mit
  *                                                 „nur Passkey“ → „2FA beim Anmelden“ (Passkey verloren – nie über das Web)
@@ -71,6 +72,12 @@ try {
             $log('Zwei-Faktor abgeschaltet', $u['username']);
             $say("✔ Zwei-Faktor-Anmeldung für „{$u['username']}“ ist aus (App-Code, Passkeys, Sicherheitsschlüssel; Stufe = Standard). Nach dem Login unter „Mein Konto“ neu einrichten (Admins müssen das wieder tun).");
             break;
+        case 'wiederherstellen': case 'restore':
+            $u = $find($user);
+            if (!ks_restore((int)$u['id'], 'Server (ghostnode login)')) $fail("Für „{$u['username']}“ gibt es keine offene Änderung der letzten 72 Stunden.");
+            $log('Konto auf den Stand vor den letzten Änderungen zurückgestellt', $u['username']);
+            $say("✔ „{$u['username']}“ ist wieder auf dem Stand vor der ersten offenen Änderung (E-Mail, Faktoren, Codes, Passwort, Verknüpfungen). Alle Geräte sind abgemeldet.");
+            break;
         case 'aktivieren': case 'activate':
             $u = $find($user);
             $db->prepare('UPDATE users SET active = 1, expires_at = NULL WHERE id = ?')->execute([(int)$u['id']]);
@@ -84,7 +91,7 @@ try {
                 : '✔ Nichts zu ändern – kein Passkey-Hebel und keine Anmeldung ohne 2FA für die Besitzerin.');
             break;
         default:
-            $say("Notfall-Zugang:\n  liste · entsperren · passwort BENUTZER · 2fa-aus BENUTZER · aktivieren BENUTZER · 2fa-hebel-zuruecksetzen");
+            $say("Notfall-Zugang:\n  liste · entsperren · passwort BENUTZER · 2fa-aus BENUTZER · wiederherstellen BENUTZER · aktivieren BENUTZER · 2fa-hebel-zuruecksetzen");
             exit($cmd === 'hilfe' || $cmd === 'help' ? 0 : 1);
     }
 } catch (Throwable $e) { $fail($e->getMessage()); }

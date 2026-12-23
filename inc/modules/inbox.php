@@ -587,6 +587,8 @@ function inbox_deliver(string $raw, string $rcpt, ?int $now = null, ?callable $t
     }
     return $code;
 }
+/** Meldungen des Konto-Schutzes sind bis zum Ablauf ihres Rückgängig-Links nicht löschbar (kontoschutz.php) */
+function inbox_lock_sql(string $T): string { return $T === 'inbox_mail' ? ' AND locked_until <= ' . (function_exists('ks_now') ? ks_now() : time()) : ''; }
 /** Obergrenzen eines Postfachs → [Anzahl, Bytes] (Team-Postfächer: TEAM_CAP_*) */
 function inbox_caps(int $uid): array { return $uid < 0 ? [TEAM_CAP_COUNT, TEAM_CAP_BYTES] : [INBOX_CAP_COUNT, INBOX_CAP_BYTES]; }
 /** höchstens INBOX_CAP_COUNT Mails bzw. INBOX_CAP_BYTES je Konto (Team-Postfach: TEAM_CAP_*) – die ältesten fallen weg */
@@ -596,7 +598,7 @@ function inbox_enforce_cap(int $uid): int {
     $st = $db->prepare("SELECT id, size FROM $T WHERE $C = ? ORDER BY received DESC, id DESC"); $st->execute([$V]);
     $n = 0; $bytes = 0; $drop = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $n++; $bytes += (int)$r['size']; if ($n > $capN || $bytes > $capB) $drop[] = (int)$r['id']; }
-    foreach (array_chunk($drop, 200) as $ch) $db->prepare("DELETE FROM $T WHERE $C = ? AND id IN (" . implode(',', array_fill(0, count($ch), '?')) . ')')->execute(array_merge([$V], $ch));
+    foreach (array_chunk($drop, 200) as $ch) $db->prepare("DELETE FROM $T WHERE $C = ? AND id IN (" . implode(',', array_fill(0, count($ch), '?')) . ')' . inbox_lock_sql($T))->execute(array_merge([$V], $ch));
     return count($drop);
 }
 /** Web-Push an die Geräte des Kontos (falls welche angemeldet sind), höchstens alle 5 Minuten – Inhalt bleibt im Postfach */
@@ -702,13 +704,13 @@ function inbox_mark_all(int $uid, ?int $now = null): int {
 /** löschen = Inhalt sofort leeren, Zeile verschwindet mit der nächsten Aufräum-Runde ganz */
 function inbox_delete(int $uid, int $id, ?int $now = null): bool {
     [$T, $C, $V] = inbox_store($uid);
-    $st = site_db()->prepare("UPDATE $T SET deleted_at = ?, body_text = '', body_html_sanitized = '', subject = '', from_name = '' WHERE id = ? AND $C = ? AND deleted_at IS NULL");
+    $st = site_db()->prepare("UPDATE $T SET deleted_at = ?, body_text = '', body_html_sanitized = '', subject = '', from_name = '' WHERE id = ? AND $C = ? AND deleted_at IS NULL" . inbox_lock_sql($T));
     $st->execute([$now ?? time(), $id, $V]);
     return $st->rowCount() > 0;
 }
 function inbox_empty(int $uid): int {
     [$T, $C, $V] = inbox_store($uid);
-    $st = site_db()->prepare("DELETE FROM $T WHERE $C = ?");
+    $st = site_db()->prepare("DELETE FROM $T WHERE $C = ?" . inbox_lock_sql($T));
     $st->execute([$V]);
     return $st->rowCount();
 }
@@ -716,6 +718,7 @@ function inbox_empty(int $uid): int {
 /** Aufgabe „postfach“: älter als 90 Tage + gelöschte endgültig entfernen */
 function inbox_cleanup(?int $now = null): string {
     $now = $now ?? time();
+    if (function_exists('ks_purge')) { try { ks_purge(); } catch (Throwable $e) { error_log('kontoschutz (Aufräumen): ' . $e->getMessage()); } }
     $db = site_db();
     $a = $db->prepare('DELETE FROM inbox_mail WHERE received < ?'); $a->execute([$now - INBOX_RETENTION_DAYS * 86400]);
     $b = $db->prepare('DELETE FROM inbox_mail WHERE deleted_at IS NOT NULL AND deleted_at < ?'); $b->execute([$now - INBOX_PURGE_DELETED_SEC]);

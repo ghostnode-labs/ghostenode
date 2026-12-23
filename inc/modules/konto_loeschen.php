@@ -129,6 +129,7 @@ const KL_REGELN = [
     'site.vrcg_events' => [['u', 'optin_by', ['optin_by' => 0]]],
     'site.vrcg_requests' => [['c', 'vrc_user', null], ['n', 'decided_by', ['decided_by' => '@']]],
     'site.webauthn_credentials' => [['u', 'user_id', null]],
+    'site.acc_cases' => [['u', 'user_id', null]], 'site.acc_changes' => [['u', 'user_id', null]],
     // ---------- Live-Feed ----------
     'feed.item_state' => [['u', 'user_id', null]],
     // ---------- VRC Nexus: Konto, Community, Clubs, Chat ----------

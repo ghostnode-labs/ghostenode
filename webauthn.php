@@ -63,6 +63,7 @@ try {
             wn_out(['options' => webauthn_reg_options($me)]);
         }
         if ($a === 'reg_finish') {
+            ks_watch((int)$me['id']);
             $had = user_has_2fa($me);
             $row = webauthn_reg_finish($me, $cred, (string)($in['name'] ?? ''));
             $out = ['ok' => true, 'msg' => '„' . $row['name'] . '“ wurde hinzugefügt (' . webauthn_kind_label($row) . ').'
@@ -82,7 +83,7 @@ try {
         $uvMode = function_exists('twofa_level') && twofa_level($me) === 'passkey' ? 'uvstep' : 'stepup';
         if ($a === 'stepup_options') wn_out(['options' => webauthn_login_options($uvMode, (int)$me['id'], $cls)]);
         [$u, $row] = webauthn_login_finish($uvMode, $cred, (int)$me['id']);
-        webauthn_proof_add((int)$u['id'], webauthn_kind($row));
+        webauthn_proof_add((int)$u['id'], webauthn_kind($row), ks_ripe($row['ripe_at'] ?? 0));
         if ($uvMode === 'uvstep') { twofa_pk_mark($u); audit('Admin-Zentrale: mit Passkey (PIN/Biometrie) bestätigt', $row['name'], 'security', $u); }
         audit('Mit Passkey bestätigt', $row['name'] . ' · ' . webauthn_kind_label($row), 'info', $u);
         // noch nicht bestätigte Schlüssel-Arten (für 3FA/4FA nacheinander) – der Code aus der App kommt über das Formular
@@ -134,15 +135,18 @@ try {
             if (sec_required($u) > 1) {
                 auth_pending_begin($u, !empty($in['remember']), ['password', $kind]);
                 if ($sig['uv'] === true) $_SESSION['auth_pending']['pk_uv'] = true;
+                auth_pending_ripe((int)($row['ripe_at'] ?? 0));
                 audit('Passkey ohne Passwort: weitere Faktoren nötig', SEC_LEVELS[sec_level($u)][0], 'info', $u);
                 wn_out(['ok' => true, 'more' => true, 'next' => 'admin.php?next=' . rawurlencode($next)]);
             }
             auth_finish_login($u, !empty($in['remember']), 'Passkey ohne Passwort', ['password', $kind]);
             if ($sig['uv'] === true) twofa_pk_mark($u);
+            if (!ks_ripe($row['ripe_at'] ?? 0)) $_SESSION['auth']['unripe_until'] = (int)$row['ripe_at'];
             wn_out(['ok' => true, 'next' => me_after_login($next)]);
         }
         [, $complete] = auth_pending_add($kind);
         if ($sig['uv'] === true) $_SESSION['auth_pending']['pk_uv'] = true;
+        auth_pending_ripe((int)($row['ripe_at'] ?? 0));
         if (!$complete) wn_out(['ok' => true, 'more' => true, 'next' => 'admin.php?next=' . rawurlencode($next)]);
         auth_pending_finish($u, '2FA (' . ($kind === 'key' ? 'Sicherheitsschlüssel' : 'Passkey') . ')');
         wn_out(['ok' => true, 'next' => me_after_login($next)]);

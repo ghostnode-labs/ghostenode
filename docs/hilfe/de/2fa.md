@@ -33,3 +33,13 @@ Faktoren, Codes, E-Mail und Passwort änderst du nur aus einer Anmeldung mit zwe
 ## Hilfe & Datenschutz
 
 Wird der Code abgelehnt, prüfe die automatische Uhrzeit auf dem Handy und versuche den nächsten Code. Bei Verlust des Handys oder Schlüssels hilft ein Wiederherstellungscode. Neue Codes erzeugst du unter **Mein Konto** mit **Neue Codes**; alle alten werden dabei ungültig. Ab zwei übrigen Codes erinnert dich die Seite daran. Statt der App kannst du dort auch einen Passkey oder Sicherheitsschlüssel nutzen. Teile weder QR-Code noch Schlüssel oder Codes mit anderen.
+
+## Schutz vor Übernahme: 24 Stunden und „Das war ich nicht“
+
+**Neue Faktoren reifen 24 Stunden.** Eine neu eingerichtete Authenticator-App, ein neuer Passkey oder Sicherheitsschlüssel, neue Wiederherstellungscodes oder ein erstes Passwort gelten sofort zum Anmelden. Um andere Faktoren zu entfernen, neue Codes zu erzeugen, E-Mail oder Passwort zu ändern oder Verknüpfungen zu trennen, zählen sie erst nach 24 Stunden. Deine bisherigen Faktoren und dein Passwort gelten dafür sofort. Hast du sonst nichts anderes (Ersteinrichtung), zählt auch der neue Faktor. Eine vorhandene App wird nie überschrieben: erst ausschalten, dann neu einrichten.
+
+**Jede Änderung wird gemeldet** – an deine bisherige E-Mail-Adresse und in dein Postfach, mit Zeit, Art und grobem Gerät. Unter **Mein Konto → Anmeldung → Letzte Änderungen** siehst du die offenen Änderungen.
+
+**Warst du das nicht?** Öffne den Link in der Meldung und bestätige mit dem Knopf. Er stellt den Stand vor der ersten offenen Änderung wieder her (E-Mail, App, Passkeys, Codes, Passwort, Verknüpfungen) und meldet alle Geräte ab. Er gilt 72 Stunden und nur einmal, gibt aber nie Zugang: Danach meldest du dich mit deinem bisherigen Passwort und Faktor an und änderst dein Passwort. Ohne E-Mail hilft ein Admin oder auf dem Server `ghostnode login wiederherstellen BENUTZER`.
+
+**E-Mail-Wechsel:** Die alte Adresse bleibt 72 Stunden für Passwort-Links gültig. An die neue gehen Links erst nach 24 Stunden, außer du hast den Wechsel mit Passwort oder einem bisherigen Faktor bestätigt.

@@ -140,6 +140,7 @@ try {
     t($cur($r['body']) === ['geraete'] && $has($r['body'], 'kc-geraete') && str_contains($r['body'], 'value="account_logout_everywhere"'), 'Pflicht „Passwort ändern“: Geräte erreichbar (Abmelden ist während der Pflicht erlaubt)');
     $r = req('/admin.php', $J['lock'], ['tab' => 'account', 'back_q' => 'k=profil', 'action' => 'acc_email', 'email' => 'zklock@example.org'], $same);
     t(str_contains($r['loc'], 'tab=account&error=') && (string)(user_load($UA['lock'])['email'] ?? '') !== 'zklock@example.org', 'Pflicht „Passwort ändern“: andere Aktionen weiter gesperrt (Unterseite ändert nichts)');
+    $sdb->exec("UPDATE users SET totp_secret = '' WHERE id = " . (int)$UA['mem']);   // eine vorhandene App wird nie überschrieben
     $r = req('/admin.php', $J['mem'], ['tab' => 'account', 'action' => 'totp_begin', 'confirm' => $pw], $same);
     $r = req('/admin.php?tab=account&k=profil&totp=setup', $J['mem']);
     t($cur($r['body']) === ['anmeldung'] && str_contains($r['body'], 'value="totp_confirm"'), '?totp=setup (2FA-Einrichtung läuft): immer auf „Anmeldung“, auch mit ?k=profil');
@@ -185,6 +186,7 @@ try {
     t(in_array($r['code'], [302, 303], true) && str_contains($r['loc'], 'tab=account&k=profil') && str_contains(urldecode($r['loc']), 'msg='), 'POST E-Mail speichern (Mitglied) → zurück auf Profil, Meldung');
     $r = $post($J['mem'], ['tab' => 'account', 'back_q' => 'k=geraete', 'action' => 'session_revoke', 'sid' => 'gibtsnicht']);
     t(in_array($r['code'], [302, 303], true) && str_contains($r['loc'], 'tab=account&k=geraete'), 'POST Gerät abmelden → zurück auf Geräte & Aktivität');
+    $sdb->exec("UPDATE users SET totp_secret = '' WHERE id = " . (int)$UA['mem']);   // eine vorhandene App wird nie überschrieben
     $r = $post($J['mem'], ['tab' => 'account', 'back_q' => 'k=anmeldung', 'action' => 'totp_begin', 'confirm' => $pw]);
     t(in_array($r['code'], [302, 303], true) && str_contains($r['loc'], 'tab=account&totp=setup#tfa'), '2FA einrichten: eigener Rücksprung (Anmeldung, #tfa) unverändert');
     $r = $post($J['sys'], ['tab' => 'system', 'back_q' => 'k=einstellungen', 'action' => 'privacy_save', 'privacy_contact' => 'kontakt@example.org']);

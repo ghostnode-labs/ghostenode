@@ -564,6 +564,7 @@ function me_export(array $u): array {
     try { require_once __DIR__ . '/gamehub.php'; $out['game_hub'] = gh_export_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames: Merkliste, Cheats, Stimmen, Meldungen */ }
     try { require_once __DIR__ . '/ghostmovie_lib.php'; $out['ghostmovie'] = mv_export_user($uid); } catch (Throwable $e) { error_log('GhostMovie: Export ' . get_class($e)); /* 🎬 GhostMovie: Merkliste, Fortschritt, Einstellungen, Feed-Adressen (ohne Hash) */ }
     try { $st = site_db()->prepare('SELECT tg_id, username, name, linked FROM tg_links WHERE user_id = ?'); $st->execute([$uid]); if ($r = $st->fetch()) $out['telegram'] = ['id' => (string)$r['tg_id'], 'username' => (string)$r['username'], 'name' => (string)$r['name'], 'linked' => date('c', (int)$r['linked'])]; } catch (Throwable $e) { /* Anmeldung mit Telegram */ }
+    try { $out['account_changes'] = ks_export($uid); } catch (Throwable $e) { /* Konto-Schutz: offene Änderungen */ }
     try { require_once __DIR__ . '/idcheck.php'; $out['age_id_check'] = idc_export_user($uid); } catch (Throwable $e) { /* 🪪 Ausweis-Prüfung: nur Ergebnis-Daten, nie das Bild */ }
     try { require_once __DIR__ . '/videocheck.php'; if ($v = vc_export_user($uid)) $out['age_id_check_video'] = $v; } catch (Throwable $e) { /* 🎥 Video-Hilfe: nur ob genutzt/gespeichert, nie Bilder oder Werte */ }
     return $out;

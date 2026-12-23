@@ -37,6 +37,7 @@ try {
     if ($intent === 'link' || $cur) {
         if (!$cur) $back('admin.php', 'Bitte zuerst anmelden.');
         if (($why = twofa_link_reason(user_load((int)$cur['id']) ?: $cur)) !== '') throw new InvalidArgumentException($why);
+        ks_watch((int)$cur['id']);
         acc_link_discord((int)$cur['id'], $me);
         audit('Discord verknüpft', acc_discord_label($me), 'security', $cur);
         $back('admin.php?tab=account&k=verknuepfungen', 'Discord „' . acc_discord_label($me) . '“ verknüpft.', false);

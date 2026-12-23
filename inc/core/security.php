@@ -251,7 +251,7 @@ function recovery_left(int $uid): int { return count(recovery_list(recovery_stor
 /** Neue Codes speichern (alte werden ungültig) → Klartext-Liste, nur für die einmalige Anzeige */
 function recovery_issue(int $uid): array {
     [$plain, $hashes] = totp_recovery_new();
-    site_db()->prepare('UPDATE users SET totp_recovery = ? WHERE id = ?')->execute([json_encode($hashes), $uid]);
+    site_db()->prepare('UPDATE users SET totp_recovery = ?, rec_ripe = ? WHERE id = ?')->execute([json_encode($hashes), ks_now() + KS_RIPE, $uid]);
     set_setting('rec_unsaved_' . $uid, '1');   // bis die Person „gesichert“ bestätigt (recovery_ack)
     return $plain;
 }
@@ -301,7 +301,7 @@ function recovery_used_notify(array $u, int $left): void {
 /** $keepCodes: vorhandene Codes behalten (schon ein anderer zweiter Faktor da) → dann leere Liste */
 function totp_enable(int $uid, string $secret_b32, bool $keepCodes = false): array {
     require_once __DIR__ . '/crypto.php';
-    site_db()->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([crypto_encrypt('totp', $secret_b32), $uid]);
+    site_db()->prepare('UPDATE users SET totp_secret = ?, totp_ripe = ? WHERE id = ?')->execute([crypto_encrypt('totp', $secret_b32), ks_now() + KS_RIPE, $uid]);
     return $keepCodes && recovery_left($uid) > 0 ? [] : recovery_issue($uid);
 }
 

@@ -17,7 +17,7 @@
 /** Seiten der Admin-Zentrale: hier gilt die Sperre immer */
 const TWOFA_LOCK_ADMIN_SCRIPTS = ['admin.php', 'pma.php', 'backup.php', 'socialbot.php'];
 /** nie gesperrt: Entsperren selbst und der Sitzungs-Wächter (verlängert nichts, meldet nur die Restzeit) */
-const TWOFA_LOCK_FREE_SCRIPTS = ['sperre.php', 'session.php'];
+const TWOFA_LOCK_FREE_SCRIPTS = ['konto-zurueck.php', 'sperre.php', 'session.php'];
 /** Fehlversuche je Sperre, danach 15 Minuten Pause (zusätzlich zur Bremse je IP und je Konto) */
 const TWOFA_LOCK_MAX_TRIES = 8;
 const TWOFA_LOCK_TRY_PAUSE = 900;
