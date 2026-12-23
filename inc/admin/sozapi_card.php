@@ -11,7 +11,7 @@ function sv_sozapi_card(bool $canAct = false): string {
     $s = sozapi_status();
     $when = fn(int $t) => $t > 0 ? date('d.m.Y H:i:s', $t) : '–';
     $row = fn(string $k, string $v, string $cls = '') => '<div class="sv-k"><span>' . e($k) . '</span><b' . ($cls ? ' class="' . $cls . '"' : '') . '>' . $v . '</b></div>';
-    $h = '<div class="panel sv-sozapi sz-m"><div class="panel-title"><span>// 🛰 ' . gn_wolf_img(18) . ' GhostSocials: Verbindung zur Webseite</span></div>';
+    $h = '<div class="panel sv-sozapi sz-m"><div class="panel-title"><span>// ' . gn_wolf_img(18) . ' GhostSocials: Verbindung zur Webseite</span></div>';
     if (!$s['configured']) {
         return $h . '<p class="muted">Nicht eingerichtet. Die gemeinsamen Schlüssel stehen nur in <code>/etc/ghostnode/ghostsozials-web.env</code> (Webseiten-Seite) bzw. der GhostSocials-env – nie hier.</p></div>';
     }
@@ -36,7 +36,7 @@ function sv_sozapi_adult_card(?array $viewer): string {
     $rows = sozapi_adult_reports_list($viewer);
     require_once __DIR__ . '/../modules/age18acc.php';
     if (!adult_mod_ok($viewer)) return '';
-    $h = '<div class="panel sv-sozapi-adult sz-m"><div class="panel-title"><span>// 🔞 ' . gn_wolf_img(18) . ' GhostSocials: gemeldete 18+-Beiträge</span></div>';
+    $h = '<div class="panel sv-sozapi-adult sz-m"><div class="panel-title"><span>// 18+ ' . gn_wolf_img(18) . ' GhostSocials: gemeldete 18+-Beiträge</span></div>';
     if (!$rows) return $h . '<p class="muted">Keine gemeldeten Meldungen.</p></div>';
     $open = array_values(array_filter($rows, fn($r) => empty($r['done'])));
     $closed = array_values(array_filter($rows, fn($r) => !empty($r['done'])));
@@ -44,13 +44,13 @@ function sv_sozapi_adult_card(?array $viewer): string {
         $t = '<div style="overflow-x:auto"><table class="ls-tbl"><thead><tr><th>Meldung</th><th>Beiträge</th><th>Zuletzt</th></tr></thead><tbody>';
         foreach ($list as $r) {
             $u = !empty($r['urgent']) && empty($r['done']);
-            $t .= '<tr' . ($u ? ' data-urgent="1" style="font-weight:700"' : '') . '><td>' . ($u ? '<span class="sv-bad" style="border:2px solid currentColor;border-radius:6px;padding:1px 6px;margin-right:6px;white-space:nowrap">⚠ DRINGEND</span> ' : '')
+            $t .= '<tr' . ($u ? ' data-urgent="1" style="font-weight:700"' : '') . '><td>' . ($u ? '<span class="sv-bad" style="border:2px solid currentColor;border-radius:6px;padding:1px 6px;margin-right:6px;white-space:nowrap">' . gn_ui('warnung') . ' DRINGEND</span> ' : '')
                 . '#' . (int)$r['rid'] . '</td><td>' . (int)$r['cnt'] . '</td><td>' . e(date('d.m.Y H:i', (int)$r['last_ts'])) . '</td></tr>';
         }
         return $t . '</tbody></table></div>';
     };
     $urgent = count(array_filter($open, fn($r) => !empty($r['urgent'])));
-    if ($urgent) $h .= '<p class="sv-bad" role="status"><strong>⚠ Dringend: ' . $urgent . ($urgent === 1 ? ' Meldung' : ' Meldungen') . ' – bitte zuerst prüfen.</strong></p>';
+    if ($urgent) $h .= '<p class="sv-bad" role="status"><strong>' . gn_ui('warnung') . ' Dringend: ' . $urgent . ($urgent === 1 ? ' Meldung' : ' Meldungen') . ' – bitte zuerst prüfen.</strong></p>';
     $h .= $open ? $table($open) : '<p class="muted">Keine offenen Meldungen.</p>';
     if ($closed) $h .= '<h4 style="margin:14px 0 6px">✓ Erledigt</h4>' . $table($closed);
     return $h . '<p class="muted small">Wird in GhostSocials bearbeitet (Moderation → Meldungen).</p></div>';

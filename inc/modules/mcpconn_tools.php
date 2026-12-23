@@ -46,7 +46,7 @@ function mccs_status(): array {
     $data = ['ok' => (bool)$s['ok'], 'down' => (int)$s['down'], 'degraded' => (int)$s['degraded'], 'checked' => mccs_iso((int)$s['checked']), 'stale' => (bool)$s['stale'], 'services' => $svc,
         'incidents' => array_map(fn($i) => ['service' => (string)$i['name'], 'start' => mccs_iso((int)$i['start']), 'end' => mccs_iso((int)$i['end'])], array_slice($s['incidents'], 0, 10)),
         'notes' => array_map(fn($n) => ['title' => mb_substr((string)($n['title'] ?? ''), 0, 200), 'state' => (string)($n['state'] ?? '')], array_slice((array)$s['notes'], 0, 10))];
-    $txt = ($s['ok'] ? '✅ Alle Dienste erreichbar' : '⚠ ' . (int)$s['down'] . ' Dienst(e) gestört') . ($s['degraded'] ? ', ' . (int)$s['degraded'] . ' langsam' : '') . ($s['stale'] ? ' (Prüfung veraltet)' : '') . '.';
+    $txt = ($s['ok'] ? 'Alle Dienste erreichbar' : (int)$s['down'] . ' Dienst(e) gestört') . ($s['degraded'] ? ', ' . (int)$s['degraded'] . ' langsam' : '') . ($s['stale'] ? ' (Prüfung veraltet)' : '') . '.';
     return ['text' => $txt, 'data' => $data];
 }
 function mccs_backup(): array {

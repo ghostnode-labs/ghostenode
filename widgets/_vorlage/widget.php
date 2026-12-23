@@ -7,7 +7,7 @@
  *   1. Diesen Ordner kopieren und umbenennen, z. B. „widgets/mein-widget“
  *      (nur Kleinbuchstaben, Zahlen, - und _; Ordner mit „_“ am Anfang werden ignoriert).
  *   2. Unten Name, Icon, Beschreibung und die render-Funktion anpassen.
- *   3. Startseite → ✎ Bearbeiten → „＋ Widget“ → dein Widget erscheint automatisch in der Liste.
+ *   3. Startseite → Bearbeiten → „＋ Widget“ → dein Widget erscheint automatisch in der Liste.
  *
  *  Optional im selben Ordner:
  *   - widget.css  → wird automatisch geladen (Klassen am besten mit .wg-type-<ordnername> beginnen)

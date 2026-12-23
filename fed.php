@@ -51,7 +51,7 @@ $peers = []; foreach (fed_peers() as $p) $peers[$p['url']] = $p;
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FÖDERATION · GHOST NODE</title>
-<?php echo emoji_favicon('🛰'); ?>
+<?php echo emoji_favicon('foederation'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .fd-wrap{max-width:1100px}.fd-eyebrow{color:var(--accent-cyan);font-size:.75rem;letter-spacing:3px;font-weight:700}
@@ -64,11 +64,11 @@ $peers = []; foreach (fed_peers() as $p) $peers[$p['url']] = $p;
 <body>
 <?php auth_corner(); ?>
 <div class="wrapper fd-wrap">
-    <div class="nav-bar"><a href="nexus.php" class="nav-back">&larr; VRC NEXUS</a><div class="nav-tabs"><a href="dev.php" class="nav-tab">🛠 Entwickler</a></div></div>
-    <header><div class="fd-eyebrow">GHOST NODE // FEDERATION</div><h1>🛰 Föderation</h1>
+    <div class="nav-bar"><a href="nexus.php" class="nav-back">&larr; VRC NEXUS</a><div class="nav-tabs"><a href="dev.php" class="nav-tab">Entwickler</a></div></div>
+    <header><div class="fd-eyebrow">GHOST NODE // FEDERATION</div><h1>Föderation</h1>
         <p class="muted">Öffentliche Clubs und Profile von befreundeten Servern. Übertragen wird nur, was dort ohnehin öffentlich ist – keine Konten, keine Mitgliederlisten, nie 18+. Jeder Datensatz ist vom Partner signiert.</p></header>
     <?php if (!fed_on()): ?><p class="muted">Die Föderation ist auf diesem Server ausgeschaltet.</p><?php else: ?>
-    <form class="fd-filter" method="get"><select name="k" aria-label="Art"><option value="">Alles</option><option value="club"<?= $kind === 'club' ? ' selected' : '' ?>>🏠 Clubs</option><option value="profile"<?= $kind === 'profile' ? ' selected' : '' ?>>👤 Profile</option></select>
+    <form class="fd-filter" method="get"><select name="k" aria-label="Art"><option value="">Alles</option><option value="club"<?= $kind === 'club' ? ' selected' : '' ?>>Clubs</option><option value="profile"<?= $kind === 'profile' ? ' selected' : '' ?>>Profile</option></select>
         <input name="q" value="<?= e($q) ?>" placeholder="Suchen…" aria-label="Suchen"><button class="btn btn-sm">Filtern</button>
         <span class="muted"><?= count($items) ?> Einträge von <?= count($peers) ?> Partner-Server(n)</span></form>
     <?php if (!$items): ?><p class="muted">Noch nichts von Partnern da.</p><?php endif; ?>
@@ -76,7 +76,7 @@ $peers = []; foreach (fed_peers() as $p) $peers[$p['url']] = $p;
         <a class="fd-card" href="<?= e($it['url']) ?>" target="_blank" rel="noopener nofollow" data-no-i18n>
             <h3><?= $it['kind'] === 'club' ? '🏠' : '👤' ?> <?= e($it['name']) ?></h3>
             <p><?= e($it['text']) ?></p>
-            <span class="fd-meta">🛰 <?= e($pn) ?><?= $it['kind'] === 'club' ? ' · ' . (int)$it['members'] . ' 👥' . ($it['lang'] ? ' · ' . e(strtoupper($it['lang'])) : '') : '' ?></span>
+            <span class="fd-meta"><?= gn_ui('server') ?> <?= e($pn) ?><?= $it['kind'] === 'club' ? ' · ' . (int)$it['members'] . ' 👥' . ($it['lang'] ? ' · ' . e(strtoupper($it['lang'])) : '') : '' ?></span>
         </a>
     <?php endforeach; ?></div>
     <?php endif; ?>

@@ -400,7 +400,7 @@ function mv_cal_ev_html(array $r, string $today, bool $inDay = false): string {
     $rt = (int)$r['rtype']; $st = mv_cal_eff_status($r, $today);
     $h = '<li class="mv-ev"><span class="mv-ev-t"><span aria-hidden="true">' . (MV_CAL_RICON[$rt] ?? '') . '</span> ' . e(MV_CAL_RTYPES[$rt] ?? '') . '</span> '
         . '<b class="mv-ev-n"><a class="mv-ev-a" href="' . e(mv_detail_url((string)$r['mtype'], (int)$r['tmdb_id'])) . '">' . e($r['title']) . '</a></b>' . ((string)$r['sub'] !== '' ? ' <span class="mv-ev-s">' . e($r['sub']) . '</span>' : '');
-    if ((int)$r['is_anime']) $h .= ' <span class="mv-badge mv-b-anime">🌸 Anime</span>';
+    if ((int)$r['is_anime']) $h .= ' <span class="mv-badge mv-b-anime">Anime</span>';
     foreach (array_filter(explode(',', (string)$r['regions'])) as $c) $h .= ' <span class="mv-badge" data-no-i18n>' . e($c) . '</span>';
     if ($st === 'moved' && (string)$r['prev_date'] !== '') $h .= ' <span class="mv-badge mv-b-moved">↪ verschoben von ' . e(mv_cal_fmt((string)$r['prev_date'], false)) . '</span>';
     elseif ($st === 'confirmed') $h .= ' <span class="mv-badge mv-b-ok">✓ bestätigt</span>';

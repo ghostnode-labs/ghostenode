@@ -176,7 +176,7 @@ admin_nct_post('nct_do', ['tool' => 'status']);
 t(count($reqs()) === 1, 'Not-Aus: Ansehen geht weiter');
 $clear();
 $html = sv_nextcloud_tools($ncst, current_user(), []);
-t(str_contains($html, '⏸ Not-Aus ist an') && substr_count($html, 'btn btn-sm btn-gold" disabled') === 2, 'Not-Aus: Hinweis, Wartung/Konten-Knöpfe gesperrt, Ansehen nicht');
+t(str_contains($html, 'Not-Aus ist an') && substr_count($html, 'btn btn-sm btn-gold" disabled') === 2, 'Not-Aus: Hinweis, Wartung/Konten-Knöpfe gesperrt, Ansehen nicht');
 set_setting('discord_nsfw_off', ''); set_setting('maintenance', '1');
 admin_nct_post('nct_do', ['tool' => 'db']);
 t(count($reqs()) === 1 && $reqs()[0]['arg'] === 'db' && nct_paused() === '', 'Wartung der Webseite sperrt die Werkzeuge nicht (nur der Not-Aus)');
@@ -230,7 +230,7 @@ t(str_contains($html, 'ENDE') && !str_contains($html, 'alert(1)') && str_contain
     'Ergebnis: <pre>, lange Ausgabe auf das Ende gekürzt (höchstens 4000 Zeichen), alles escaped');
 preg_match('/<pre class="sv-log nct-pre" tabindex="0">(.*?)<\/pre>/s', $html, $pre);
 t(isset($pre[1]) && mb_strlen(html_entity_decode($pre[1])) <= NCT_OUT_MAX + 2, 'Ergebnis-Länge begrenzt');
-t(!str_contains($html, 'NICHT-ZEIGEN') && str_contains($html, '⏳ Hintergrund: läuft') && str_contains($html, 'scan alle'), 'nur nc_tool-Ergebnisse, Hintergrund-Lauf mit Stand');
+t(!str_contains($html, 'NICHT-ZEIGEN') && str_contains($html, 'Hintergrund: läuft') && str_contains($html, 'scan alle'), 'nur nc_tool-Ergebnisse, Hintergrund-Lauf mit Stand');
 t(str_contains($html, 'data-confirm=') && str_contains($html, 'name="bestaetigung"') && str_contains($html, '/login?direct=1') && str_contains($html, 'Passwörter nie hier'), 'Rückfrage, Bestätigungsfeld, Hinweis „Passwörter nie hier“ (SSO/Notzugang)');
 t(!preg_match('/user:resetpassword|resetpassword|name="pass/i', $html), 'kein Passwort-Werkzeug');
 test_2fa_off();
@@ -238,7 +238,7 @@ $html = sv_nextcloud_tools($ncst, current_user(), []);
 t(!str_contains($html, 'name="password"') && str_contains($html, '● Ändern gesperrt') && str_contains($html, 'mit 2FA neu anmelden'), 'ohne 2FA-Anmeldung: Hinweis statt Passwort-Formular');
 $h2 = sv_nextcloud_tools($ncst + ['wartung_seit' => 1765000000, 'job' => ['state' => 'abgebrochen', 'msg' => 'scan alle', 'time' => 5]], current_user(), []);
 $h3 = sv_nextcloud_tools($ncst + ['wartung_seit' => 1765000000, 'wartung_von' => 'backup'], current_user(), []);
-t(str_contains($h2, 'Nextcloud-Wartung an seit ' . date('d.m.Y H:i', 1765000000) . ' (über die Werkzeuge)') && str_contains($h2, '✖ Hintergrund: abgebrochen') && str_contains($h3, '(vom Backup')
+t(str_contains($h2, 'Nextcloud-Wartung an seit ' . date('d.m.Y H:i', 1765000000) . ' (über die Werkzeuge)') && str_contains($h2, 'Hintergrund: abgebrochen') && str_contains($h3, '(vom Backup')
   && !str_contains(sv_nextcloud_tools($ncst + ['wartung_seit' => 'x'], current_user(), []), 'Wartung an seit'), 'Wartung an seit … (Werkzeuge/Backup), abgebrochener Hintergrund-Lauf');
 t(sv_nextcloud_tools(null, current_user(), []) === '' && sv_nextcloud_tools(['installed' => false], current_user(), []) === '' && sv_nextcloud_tools($ncst, ['preview' => 2] + current_user(), []) === '',
     'unsichtbar ohne Nextcloud und in „Ansicht als Rolle“');
@@ -254,7 +254,7 @@ $tab = (string)file_get_contents($root . '/inc/admin/server_tab.php');
 t(str_contains($tab, "sv_nextcloud_tools(\$s['nextcloud'] ?? null, \$cu, \$res)") && str_contains($tab, "require_once __DIR__ . '/nextcloud_tools.php'"), 'server_tab: Bereich eingebunden');
 t(str_contains($adm, '+ DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;'), 'bestehende Aktionsliste unverändert');
 $dict = (string)file_get_contents($root . '/assets/js/site-dict.js');
-t(str_contains($dict, '"Nextcloud → Werkzeuge"') || str_contains($dict, '"☁️ Nextcloud → Werkzeuge"'), 'Texte im Wörterbuch (i18n-build gelaufen)');
+t(str_contains($dict, '"Nextcloud → Werkzeuge"') || str_contains($dict, '"Nextcloud → Werkzeuge"'), 'Texte im Wörterbuch (i18n-build gelaufen)');
 
 echo "\n$n Tests, $fails Fehler ($engine)\n";
 exec('rm -rf ' . escapeshellarg($tmp));

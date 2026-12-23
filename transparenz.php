@@ -27,7 +27,7 @@ $services = [
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Transparenz · GhostNode</title>
-<?= emoji_favicon('🔎') ?>
+<?= emoji_favicon('suche') ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .tr-page { padding-block: 24px 60px; line-height: 1.55; overflow-wrap: anywhere; }

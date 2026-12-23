@@ -152,7 +152,7 @@ function msl_enforce(int $uid): int {
     $can = in_array('market.sell', $pm, true) || in_array('market.manage', $pm, true);
     if ($can) {
         $q = $db->prepare('UPDATE mkt_assets SET sell_hidden = 0 WHERE owner = ? AND sell_hidden = 1'); $q->execute([$uid]);
-        if ($q->rowCount() > 0) audit('🛒 Angebote wieder sichtbar', 'Konto #' . $uid . ' – ' . $q->rowCount() . ' Angebot(e), Verkaufsrecht wieder da', 'info', MSL_SYS);
+        if ($q->rowCount() > 0) audit('Angebote wieder sichtbar', 'Konto #' . $uid . ' – ' . $q->rowCount() . ' Angebot(e), Verkaufsrecht wieder da', 'info', MSL_SYS);
         return 0;
     }
     $q = $db->prepare('UPDATE mkt_assets SET sell_hidden = 1 WHERE owner = ? AND for_sale = 1 AND sell_hidden = 0'); $q->execute([$uid]);
@@ -185,7 +185,7 @@ function msl_list(): array {
 function msl_hint(int $uid, bool $canSell): string {
     if ($canSell) {
         $s = msl_source($uid);
-        return 'Du darfst im Marktplatz verkaufen' . ($s !== '' ? ' – ' . MSL_SOURCE_LABEL[$s] : '') . '. Verkaufs-Angebote haben beim Eintragen den Haken „🛒 Verkaufs-Angebot“.';
+        return 'Du darfst im Marktplatz verkaufen' . ($s !== '' ? ' – ' . MSL_SOURCE_LABEL[$s] : '') . '. Verkaufs-Angebote haben beim Eintragen den Haken „Verkaufs-Angebot“.';
     }
     if (msl_stale($uid)) return 'Verkaufsrecht ruht – bitte VRChat in Nexus Web einmal neu abgleichen (die letzte Prüfung deines Abzeichens ist älter als ' . MSL_MAX_AGE_DAYS . ' Tage). Deine Verkaufs-Angebote sind solange ausgeblendet, nichts ist gelöscht.';
     return 'Verkaufen im Marktplatz: Das Recht bekommst du automatisch, wenn dein verbundenes VRChat-Konto das Abzeichen „Verkäufer in der Creator-Economy“ trägt (nach dem nächsten VRChat-Abgleich), oder vom Team. Es hat nichts mit VIP zu tun.';

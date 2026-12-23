@@ -98,7 +98,7 @@ if ($method === 'POST') {
             case 'fav_toggle':
                 $p = medien_sfw_post_from_input((string)($in['post'] ?? ''));
                 $on = medien_sfw_fav_toggle($uid, $p);
-                $send(200, ['fav' => $on, 'msg' => $on ? '⭐ Zu den Favoriten.' : 'Aus den Favoriten entfernt.']);
+                $send(200, ['fav' => $on, 'msg' => $on ? 'Zu den Favoriten.' : 'Aus den Favoriten entfernt.']);
             case 'saved':
                 $send(200, ['items' => medien_sfw_saved($uid)]);
             case 'saved_add':
@@ -135,7 +135,7 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
     <meta name="referrer" content="no-referrer">
     <meta name="description" content="Bilder und GIFs aus offenen Bilder-Quellen durchsuchen – Furry-Kunst, Anime-Kunst, Wallpaper und Reaktions-GIFs.">
     <title>Medien · GhostNode</title>
-    <?php echo emoji_favicon('🖼️'); ?>
+    <?php echo emoji_favicon('medien'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/community.css">
     <link rel="stylesheet" href="assets/css/medien.css">
@@ -149,17 +149,17 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
             <div class="md-headrow">
                 <div>
                     <div class="cm-eyebrow">Community · Bilder &amp; GIFs</div>
-                    <h1 id="mdTitle">🖼️ Medien</h1>
+                    <h1 id="mdTitle">Medien</h1>
                     <p class="cm-lead">Stöbere in offenen Bilder-Quellen: Furry- und Anime-Kunst, Wallpaper und Reaktions-GIFs. Alles wird vor der Anzeige auf unserem Server geprüft.</p>
                 </div>
                 <?php echo $switch; ?>
             </div>
             <nav class="md-tabs" id="mdTabs" aria-label="Bereiche">
-                <button type="button" data-tab="start" class="on" aria-pressed="true">🏠 Start</button>
-                <button type="button" data-tab="search" aria-pressed="false">🔎 Suche</button>
+                <button type="button" data-tab="start" class="on" aria-pressed="true">Start</button>
+                <button type="button" data-tab="search" aria-pressed="false">Suche</button>
                 <?php if ($G['member']): ?>
-                <button type="button" data-tab="favs" aria-pressed="false">⭐ Favoriten</button>
-                <button type="button" data-tab="saved" aria-pressed="false">📌 Gespeichert</button>
+                <button type="button" data-tab="favs" aria-pressed="false">Favoriten</button>
+                <button type="button" data-tab="saved" aria-pressed="false">Gespeichert</button>
                 <?php endif; ?>
             </nav>
         </section>
@@ -175,7 +175,7 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
 <?php endforeach; ?>
         <?php echo fastatus_card_html(null, 'cm'); ?>
         <section class="cm-card sz-m">
-            <h2>💡 Tipps</h2>
+            <h2>Tipps</h2>
             <ul class="md-list">
                 <li>Mehrere Tags mit Leerzeichen trennen, z. B. <code>fox solo</code>; ein Minus schließt aus: <code>-sketch</code>.</li>
                 <li>Danbooru erlaubt ohne Konto höchstens zwei Tags je Suche.</li>
@@ -186,12 +186,12 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
         </section>
 <?php if ($G['member']): ?>
         <section class="cm-card sz-m">
-            <h2>⭐ Deine Favoriten</h2>
+            <h2>Deine Favoriten</h2>
             <p class="muted small"><?php echo $favCount ? 'Du hast ' . $favCount . ' Bild' . ($favCount === 1 ? '' : 'er') . ' gemerkt.' : 'Noch keine Favoriten – in der Großansicht „☆ Favorit“ wählen.'; ?></p>
             <button type="button" class="btn btn-sm" data-go="favs">Favoriten öffnen</button>
         </section>
         <section class="cm-card sz-m">
-            <h2>📌 Gespeicherte Suchen</h2>
+            <h2>Gespeicherte Suchen</h2>
 <?php if ($saved): ?>
             <ul class="md-saved">
 <?php foreach (array_slice($saved, 0, 8) as $s): ?>
@@ -199,12 +199,12 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
 <?php endforeach; ?>
             </ul>
 <?php else: ?>
-            <p class="muted small">Noch keine gespeicherten Suchen – in der Suche mit 📌 merken.</p>
+            <p class="muted small">Noch keine gespeicherten Suchen – in der Suche mit merken.</p>
 <?php endif; ?>
         </section>
 <?php else: ?>
         <section class="cm-card sz-m">
-            <h2>🔑 Mit Konto mehr</h2>
+            <h2>Mit Konto mehr</h2>
             <p class="muted small"><?php echo $guest ? 'Angemeldet kannst du Bilder als Favoriten merken und Suchen speichern.' : 'Favoriten und gespeicherte Suchen sind für deine Rolle nicht freigegeben.'; ?></p>
             <?php if ($guest): ?><a class="btn btn-sm" href="admin.php?next=medien.php">Anmelden</a><?php endif; ?>
         </section>
@@ -216,7 +216,7 @@ $gsRows = function_exists("nsfw_social_rows") ? nsfw_social_rows() : [];
 $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffentliche Beiträge'], 'ghostpictures' => ['GhostPictures', '📸', 'Eigenes Pixelfed (jugendfrei) – öffentliche Bilder']];
 ?>
         <section class="cm-card sz-m" aria-labelledby="mdOwnT">
-            <h2 id="mdOwnT">👻 Eigene Dienste</h2>
+            <h2 id="mdOwnT">Eigene Dienste</h2>
             <p class="muted small">Quellen der GhostSocial API – nur öffentliche, jugendfreie Beiträge, nur lesen.</p>
             <ul>
 <?php foreach ($gsOwn as $gid => [$gname, $gicon, $ghint]): $gon = !empty($gsRows[$gid]['enabled']); ?>
@@ -226,7 +226,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
         </section>
 <?php if (can('system.manage')): ?>
         <section class="cm-card sz-m md-admin" aria-labelledby="mdVidT">
-            <h2 id="mdVidT">⚙ Video-Quellen (Verwaltung)</h2>
+            <h2 id="mdVidT">Video-Quellen (Verwaltung)</h2>
             <p class="muted small">YouTube (Google) und Twitch (Amazon) sind US-Anbieter: Nach dem US CLOUD Act und FISA können US-Behörden auf Daten dieser Firmen zugreifen. Darum sind beide optional und standardmäßig aus; eingebettet wird erst nach einem Klick.</p>
             <form method="post" action="medien.php" class="cm-form">
                 <input type="hidden" name="act" value="video_cfg">
@@ -248,7 +248,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
                 <label class="md-f md-q"><span>Tags oder Kategorie</span><input type="search" name="q" id="mdQ" autocomplete="off" maxlength="200" placeholder="z. B. fox solo"></label>
                 <label class="md-f"><span>Sortierung</span><select name="order" id="mdOrder"><option value="new">neueste</option><option value="score">beste Bewertung</option><option value="favs">meiste Favoriten</option><option value="random">zufällig</option></select></label>
                 <button class="btn btn-gold" type="submit">Suchen</button>
-                <?php if ($G['member']): ?><button type="button" class="btn" id="mdSave" aria-label="Suche speichern" title="Suche speichern">📌</button><?php endif; ?>
+                <?php if ($G['member']): ?><button type="button" class="btn" id="mdSave" aria-label="Suche speichern" title="Suche speichern"><?= gn_ui('anheften') ?></button><?php endif; ?>
             </form>
             <p class="muted small" id="mdHint" aria-live="polite"></p>
             <div class="md-cats" id="mdCats" hidden></div>
@@ -264,7 +264,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
         <section class="cm-card sz-xl" aria-label="Favoriten"><div id="mdFavs" class="md-grid"></div></section>
     </div>
     <div data-pane="saved" class="cm-grid" hidden>
-        <section class="cm-card sz-xl" aria-label="Gespeicherte Suchen"><h2>📌 Gespeicherte Suchen</h2><div id="mdSavedBox"></div></section>
+        <section class="cm-card sz-xl" aria-label="Gespeicherte Suchen"><h2>Gespeicherte Suchen</h2><div id="mdSavedBox"></div></section>
     </div>
 <?php endif; ?>
 

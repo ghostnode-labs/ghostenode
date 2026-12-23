@@ -32,9 +32,9 @@ Keine Termine heute.	No events today.	Aucun événement aujourd'hui.	今日の�
 Demnächst	Coming up	À venir	まもなく
 Erinnerungen	Reminders	Rappels	リマインダー
 nur lesend	read-only	lecture seule	閲覧のみ
-🔔 Browser-Benachrichtigungen aktivieren	🔔 Enable browser notifications	🔔 Activer les notifications du navigateur	🔔 ブラウザー通知を有効にする
+Browser-Benachrichtigungen aktivieren	Enable browser notifications	Activer les notifications du navigateur	ブラウザー通知を有効にする
 Bei Terminen mit Erinnerung meldet sich der Browser, solange Startseite oder Kalender geöffnet sind.	For events with a reminder the browser notifies you as long as the home page or calendar is open.	Pour les événements avec rappel, le navigateur vous prévient tant que la page d'accueil ou le calendrier est ouvert.	リマインダー付きの予定は、トップページまたはカレンダーを開いている間、ブラウザーが通知します。
-⬇ Kalender als .ics	⬇ Calendar as .ics	⬇ Calendrier en .ics	⬇ カレンダーを .ics で保存
+Kalender als .ics	Calendar as .ics	Calendrier en .ics	カレンダーを .ics で保存
 Für Google, Apple, Outlook, Thunderbird.	For Google, Apple, Outlook, Thunderbird.	Pour Google, Apple, Outlook, Thunderbird.	Google、Apple、Outlook、Thunderbird 用。
 Countdowns verwalten (erscheinen hier im Kalender)	Manage countdowns (they appear here in the calendar)	Gérer les comptes à rebours (ils apparaissent ici dans le calendrier)	カウントダウンを管理(ここのカレンダーにも表示されます)
 Zurück (←)	Back (←)	Retour (←)	戻る (←)
@@ -94,17 +94,17 @@ Gerade gibt es hier nichts. Schau bald wieder vorbei.	Nothing here right now. Ch
 Assets durchsuchen	Search assets	Rechercher des assets	アセットを検索
 Assets durchsuchen …	Search assets …	Rechercher des assets …	アセットを検索 …
 Eigene Assets eintragen, bewerten oder melden?	Add, rate or report assets?	Ajouter, noter ou signaler des assets ?	アセットの登録、評価、報告はこちら
-💬 Meiste Bewertungen	💬 Most reviews	💬 Plus d'avis	💬 レビュー数が多い
+Meiste Bewertungen	Most reviews	Plus d'avis	レビュー数が多い
 Name, Creator oder ID	Name, creator or ID	Nom, créateur ou ID	名前、クリエイター、または ID
 Links durchsuchen	Search links	Rechercher des liens	リンクを検索
 Gerade keine Angaben.	No details right now.	Aucune information pour le moment.	現在、情報はありません。
 Was ist neu?	What's new?	Quoi de neuf ?	新機能
-🗂 Ältere Versionen	🗂 Older versions	🗂 Versions précédentes	🗂 以前のバージョン
+Ältere Versionen	Older versions	Versions précédentes	以前のバージョン
 alle im Changelog	all in the changelog	toutes dans le journal des modifications	すべて変更履歴に掲載
-🔐 Prüfsumme selbst kontrollieren	🔐 Check the checksum yourself	🔐 Vérifier soi-même la somme de contrôle	🔐 チェックサムを自分で確認
+Prüfsumme selbst kontrollieren	Check the checksum yourself	Vérifier soi-même la somme de contrôle	チェックサムを自分で確認
 Klicken zum Kopieren	Click to copy	Cliquer pour copier	クリックしてコピー
 Zur Projektseite →	To the project page →	Vers la page du projet →	プロジェクトページへ →
-🟣 Twitch-Panel (Erweiterung)	🟣 Twitch panel (extension)	🟣 Panneau Twitch (extension)	🟣 Twitch パネル(拡張機能)
+Twitch-Panel (Erweiterung)	Twitch panel (extension)	Panneau Twitch (extension)	Twitch パネル(拡張機能)
 Bewertungen	Reviews	Avis	レビュー
 Bewertungen (#)	Reviews (#)	Avis (#)	レビュー (#)
 Noch keine Bewertungen.	No reviews yet.	Pas encore d'avis.	レビューはまだありません。

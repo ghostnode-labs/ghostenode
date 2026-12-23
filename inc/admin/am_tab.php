@@ -60,7 +60,7 @@ function admin_am_view(string $tab): void {
     if (can('automod.review')) {
         $mode = in_array($_GET['q'] ?? '', ['appeals', 'done'], true) ? (string)$_GET['q'] : 'open';
         $rows = am_queue($me, 0, $mode);
-        echo '<div class="panel sz-l"><div class="panel-title"><span>// 🛡 Prüf-Warteschlange</span></div><nav class="am-tabs" aria-label="Filter">';
+        echo '<div class="panel sz-l"><div class="panel-title"><span>// ' . gn_img('moderation', 22) . ' Prüf-Warteschlange</span></div><nav class="am-tabs" aria-label="Filter">';
         foreach (['open' => 'Offen (' . $cnt['open'] . ')', 'appeals' => 'Einsprüche (' . $cnt['appeals'] . ')', 'done' => 'Entschieden'] as $k => $l)
             echo '<a href="admin.php?tab=automod' . ($k !== 'open' ? '&amp;q=' . $k : '') . '"' . ($mode === $k ? ' aria-current="page"' : '') . '>' . e($l) . '</a>';
         echo '</nav><p class="am-note">Freigeben macht den Inhalt sichtbar, Ablehnen lässt ihn verborgen (nichts wird gelöscht). Die Person sieht Grund und Stand unter „Moderations-Hinweise“ und kann einmal Einspruch einlegen; '
@@ -69,7 +69,7 @@ function admin_am_view(string $tab): void {
         echo am_ui_queue($rows, fn(string $act, int $id) => am_admin_form($act === 'am_decide' ? 'amq_decide' : 'amq_appeal', 'automod', ['id' => $id]), 'cs_name', $mode) . '</div>';
     }
     if (can('automod.manage')) {
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// 🤖 Regeln der Webseite</span></div>' . am_admin_form('amq_rules', 'automod') . am_ui_config_fields(am_config(0), true)
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('ghostbot', 22) . ' Regeln der Webseite</span></div>' . am_admin_form('amq_rules', 'automod') . am_ui_config_fields(am_config(0), true)
             . '<button class="btn btn-gold" style="margin-top:10px">Speichern</button></form></div>';
     }
     echo '</div>';
@@ -83,7 +83,7 @@ function admin_am_spaces(): void {
         . '<div class="kpi"><span class="k">Gesperrt</span><span class="v">' . count(array_filter($ov['spaces'], fn($s) => $s['status'] !== 'active')) . '</span></div>'
         . '<div class="kpi"><span class="k">Offene Meldungen</span><span class="v"' . ($ov['reports'] ? ' style="color:var(--accent-gold)"' : '') . '>' . count($ov['reports']) . '</span></div>'
         . '<div class="kpi"><span class="k">Seite</span><span class="v small"><a href="spaces.php">spaces.php ↗</a></span></div></div><div class="grid2">';
-    echo '<div class="panel sz-s"><div class="panel-title"><span>// ⚙ Dienst</span></div>' . am_admin_form('csp_service', 'spaces')
+    echo '<div class="panel sz-s"><div class="panel-title"><span>// ' . gn_img('einstellungen', 22) . ' Dienst</span></div>' . am_admin_form('csp_service', 'spaces')
         . '<label class="am-check"><input type="checkbox" name="enabled" value="1"' . ($c['enabled'] ? ' checked' : '') . '> Neue Räume anlegen erlauben</label>'
         . '<label class="am-f"><span>Höchstens Räume je Konto</span><input type="number" name="max_per_user" min="1" max="20" value="' . $c['max_per_user'] . '"></label>'
         . '<label class="am-f"><span>Anlegen ab Kontoalter (Tage)</span><input type="number" name="min_age_days" min="0" max="365" value="' . $c['min_age_days'] . '"></label>'
@@ -95,7 +95,7 @@ function admin_am_spaces(): void {
         foreach ($ov['reports'] as $r) echo '<tr><td><a href="spaces.php?s=' . e(rawurlencode((string)$r['slug'])) . '">' . e($r['space_name']) . '</a></td><td>' . e(CS_PLATFORM_REASONS[$r['reason']] ?? $r['reason']) . '</td><td>' . e($r['note']) . '</td>'
             . '<td class="small">' . e(cs_name((int)$r['user_id'])) . '<br>' . e(date('d.m.Y H:i', (int)$r['created'])) . '</td><td>' . am_admin_form('csp_report_done', 'spaces', ['id' => (int)$r['id']]) . '<button class="btn btn-sm">Erledigt</button></form></td></tr>';
         echo '</table></div>'; }
-    echo '</div><div class="panel sz-xl"><div class="panel-title"><span>// 🏘 Räume</span></div><div class="am-scroll"><table class="am-tbl"><tr><th>Raum</th><th>Besitzer:in</th><th>Mitglieder</th><th>Beitritt / Sichtbarkeit</th><th>Seit</th><th>Status</th></tr>';
+    echo '</div><div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('raeume', 22) . ' Räume</span></div><div class="am-scroll"><table class="am-tbl"><tr><th>Raum</th><th>Besitzer:in</th><th>Mitglieder</th><th>Beitritt / Sichtbarkeit</th><th>Seit</th><th>Status</th></tr>';
     if (!$ov['spaces']) echo '<tr><td colspan="6" class="am-note">Noch keine Räume.</td></tr>';
     foreach ($ov['spaces'] as $s) {
         $on = $s['status'] === 'active';

@@ -172,12 +172,12 @@ file_put_contents($tmp . '/darkroom.json', json_encode(['installed' => true, 've
 putenv('GN_DARKROOM_STATE=' . $tmp . '/darkroom.json');
 $login($SU); $stepup(); $writeStatus(['otp' => false]);
 t(dr_conf() !== null && dr_deny_reason(current_user()) !== '', 'Darkroom eingerichtet; RootAdmin ohne Verified 18+ darf nicht durchs Tor');
-t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'darkroom', 'befehl' => 'suche', 'name' => 'anna']), '/🔞/') && throws(fn() => admin_dst_post('dst_do', ['dienst' => 'darkroom', 'befehl' => 'rolle', 'name' => 'anna', 'rolle' => 'admin']), '/🔞/')
+t(throws(fn() => admin_dst_post('dst_do', ['dienst' => 'darkroom', 'befehl' => 'suche', 'name' => 'anna']), '/18\+/') && throws(fn() => admin_dst_post('dst_do', ['dienst' => 'darkroom', 'befehl' => 'rolle', 'name' => 'anna', 'rolle' => 'admin']), '/18\+/')
   && !$reqs(), 'Darkroom: Konten/Rollen nur, wenn die handelnde Person selbst durchs Tor darf (RootAdmin allein reicht nicht)');
 admin_dst_post('dst_do', ['dienst' => 'darkroom', 'befehl' => 'zahlen']);
 t(count($reqs()) === 1 && $reqs()[0]['arg'] === 'darkroom zahlen', 'Darkroom: Zahlen (ohne Kontodaten) geht');
 $clear();
-t(throws(fn() => dst_request_check('darkroom einstellen reg=aus', null, ['id' => $SU] + current_user()), '/🔞/'), 'Darkroom-Registrierung: nie ohne Tor-Prüfung');
+t(throws(fn() => dst_request_check('darkroom einstellen reg=aus', null, ['id' => $SU] + current_user()), '/18\+/'), 'Darkroom-Registrierung: nie ohne Tor-Prüfung');
 // Registrierung nur die Besitzerin (Prüfung vor der Tor-Prüfung nicht nötig – beides muss passen): Regel direkt
 $src = (string)file_get_contents($root . '/inc/admin/dienste_tab.php');
 t(str_contains($src, "if (\$p[1] === 'einstellen' && !roles_is_owner(\$me)) foreach (\$p[2] as \$t) if (str_starts_with(\$t, 'reg='))"), 'Darkroom-Registrierung ändert nur die Besitzerin');

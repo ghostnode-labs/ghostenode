@@ -174,7 +174,7 @@ function d2c_admin(array $who, string $op, array $in, bool $trusted = false): ar
         case 'announce':
             $text = trim((string)($in['text'] ?? ''));
             if ($text === '' || mb_strlen($text) > D2C_MAX_LEN) throw new D2cError('Text fehlt oder ist zu lang.');
-            $db->prepare('INSERT INTO msgs (chan, from_id, from_name, body, ts) VALUES (?, ?, ?, ?, ?)')->execute(['news', (string)$who['id'], '📢 ' . mb_substr((string)$who['name'], 0, 40), $text, time()]);
+            $db->prepare('INSERT INTO msgs (chan, from_id, from_name, body, ts) VALUES (?, ?, ?, ?, ?)')->execute(['news', (string)$who['id'], mb_substr((string)$who['name'], 0, 40), $text, time()]);
             return ['ok' => true, 'id' => (int)$db->lastInsertId()];
     }
     throw new D2cError('Unbekannte Admin-Aktion.', 404);

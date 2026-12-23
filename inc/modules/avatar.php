@@ -28,8 +28,8 @@ const AV_MAX_PIXELS = 4096 * 4096;        // Pixelzahl – Schutz vor Dekompress
 const AV_MIN_SIDE = 32;
 const AV_DAY_LIMIT = 5;                   // Wechsel je 24 Stunden (Zurück auf Standard zählt nicht)
 const AV_FETCH_MAX = 3 * 1024 * 1024;     // Discord/VRChat-Bild
-const AV_SOURCES = ['default' => '👻 Geistling (Standard in deiner Rollenfarbe)', 'upload' => '📤 Eigenes Bild', 'fursona' => '🦊 Fursona aus dem Furry Hub',
-    'discord' => '💬 Discord-Bild', 'vrchat' => '🟦 VRChat-Bild'];
+const AV_SOURCES = ['default' => 'Geistling (Standard in deiner Rollenfarbe)', 'upload' => 'Eigenes Bild', 'fursona' => 'Fursona aus dem Furry Hub',
+    'discord' => 'Discord-Bild', 'vrchat' => 'VRChat-Bild'];
 const AV_REPORT_REASONS = ['nsfw' => 'nicht jugendfrei / 18+', 'abuse' => 'beleidigend / Hass', 'impersonation' => 'gibt sich als jemand anderes aus', 'other' => 'Sonstiges'];
 
 class AvError extends RuntimeException {}

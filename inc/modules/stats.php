@@ -214,7 +214,7 @@ function stc_csv(array $d): string {
     if ($d['feedback']) { foreach ($d['feedback']['by_status'] as $r) $add('Rückmeldungen nach Status', $r['label'], $r['n']); $add('Rückmeldungen', 'neu im Zeitraum', $d['feedback']['new']); }
     if ($d['community']) foreach ($d['community'] as $k => $v) $add('Community', $k, $v);
     if ($d['api']) foreach ($d['api'] as $k => $v) $add('API-Schlüssel', $k, $v);
-    if ($d['adult_total'] !== null) $add('🔞 ***', 'Gesamtzahl', $d['adult_total']);
+    if ($d['adult_total'] !== null) $add('18+ ***', 'Gesamtzahl', $d['adult_total']);
     return "\xEF\xBB\xBF" . implode("\r\n", array_map(fn($r) => implode(';', array_map('stc_csv_cell', $r)), $rows)) . "\r\n";
 }
 

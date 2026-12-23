@@ -41,7 +41,7 @@ const STRIP_WINDOW = 120;
 const STRIP_MAX_BODY = 4096;
 /** Formular-Aktion „Freigabe zurücknehmen“ – eigener Name, steht in TWOFA_NO2FA_FREE (Schutz steigt: geht auch aus einer Anmeldung ohne 2FA) */
 const STRIP_OPTOUT_ACT = 'strip_optout';
-const STRIP_OPTIN_TEXT = 'Meine Beiträge dürfen im 🔞-Bereich der GhostNode-Webseite und im 🔞-Discord gezeigt werden.';
+const STRIP_OPTIN_TEXT = 'Meine Beiträge dürfen im 18+-Bereich der GhostNode-Webseite und im 18+-Discord gezeigt werden.';
 
 final class StripError extends RuntimeException {}
 
@@ -111,7 +111,7 @@ function strip_preview_allowed(): bool {
 function strip_reason_text(string $why): string {
     return [
         'aus' => 'GhostStrip ist ausgeschaltet.',
-        'panik' => 'Der Not-Aus der Webseite ist aktiv – alle 🔞-Bereiche sind geschlossen.',
+        'panik' => 'Der Not-Aus der Webseite ist aktiv – alle 18+-Bereiche sind geschlossen.',
         'wartung' => 'Die Webseite ist gerade in Wartung.',
         'darkroom' => 'Der Darkroom ist auf diesem Server nicht eingerichtet.',
         'schluessel' => 'GhostStrip ist auf diesem Server nicht eingerichtet.',
@@ -558,7 +558,7 @@ function strip_optin_form_html(int $uid, string $back = 'medien'): string {
     $also = !$on && setting('gwf_on', '0') === '1';   // vor dem Erteilen sagen, wo die Freigabe noch gilt
     return '<form method="post" action="strip.php" class="gs-optin" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:.6rem 0">' . csrf_field()
         . '<input type="hidden" name="act" value="' . ($on ? STRIP_OPTOUT_ACT : 'optin') . '"><input type="hidden" name="back" value="' . ($back === 'strip' ? 'strip' : 'medien') . '">'
-        . '<span><b>' . ($on ? '✅ Freigabe an' : 'Freigabe aus (Standard)') . '</b> – „' . htmlspecialchars(STRIP_OPTIN_TEXT, ENT_QUOTES, 'UTF-8') . '“ '
+        . '<span><b>' . ($on ? 'Freigabe an' : 'Freigabe aus (Standard)') . '</b> – „' . htmlspecialchars(STRIP_OPTIN_TEXT, ENT_QUOTES, 'UTF-8') . '“ '
         . '<span class="muted small">Nur deine öffentlichen Darkroom-Beiträge, nie Follower-/private Beiträge oder Nachrichten. Zurücknehmen wirkt beim nächsten Abruf.'
         . ($also ? ' Gilt auch für „Beiträge“ im 18+-Bereich – sichtbar nur für verifizierte Erwachsene (Verified 18+) mit eigener Einwilligung.' : '') . '</span></span>' . ($also ? '<input type="hidden" name="hinweis" value="1">' : '')
         . '<button type="submit" class="btn btn-sm' . ($on ? '' : ' btn-gold') . '" style="min-height:44px">' . ($on ? 'Freigabe zurücknehmen' : 'Meine Beiträge freigeben') . '</button></form>'
@@ -585,7 +585,7 @@ function medien_strip_html(?array $u): string {
     $posts = strip_web_posts(['limit' => 12], $u);
     $grid = '';
     foreach ($posts as $p) $grid .= strip_card_html($p);
-    return '<div class="nl-grid" style="margin-top:18px"><section class="panel sz-xl gs-strip" aria-label="GhostStrip"><div class="panel-title"><span>// 🔞 GhostStrip</span></div>'
+    return '<div class="nl-grid" style="margin-top:18px"><section class="panel sz-xl gs-strip" aria-label="GhostStrip"><div class="panel-title"><span>// 18+ GhostStrip</span></div>'
         . '<p class="muted small">Freigegebene, öffentliche Beiträge aus dem Darkroom – nur für verifizierte Erwachsene mit Zwei-Faktor. Nichts davon ist öffentlich.</p>'
         . strip_optin_form_html((int)$u['id'])
         . ($grid !== '' ? '<div class="gs-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px">' . $grid . '</div>'

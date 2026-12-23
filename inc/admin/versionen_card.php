@@ -43,13 +43,13 @@ function sv_versionen_card(?array $items, ?int $checked, ?int $now = null): stri
     $sec = count(array_filter($list, fn($x) => $x['security'] === 'ja' && $x['present']));
     $h = '<style>.sv-ver{grid-column:span 2;min-width:0}@media (max-width:760px){.sv-ver{grid-column:auto}}'
         . '.sv-ver .sv-t th{text-align:left;color:var(--text-muted);font-size:.78rem;padding:4px}</style>'
-        . '<div class="panel sv-ver sz-m"><div class="panel-title"><span>// 🔄 Updates</span>';
-    if (!$list) $h .= '<span class="sv-ok">✔ aktuell</span>';
-    elseif ($sec) $h .= '<span class="sv-bad">⚠ ' . $sec . ' Sicherheitsupdate' . ($sec > 1 ? 's' : '') . '</span>';
+        . '<div class="panel sv-ver sz-m"><div class="panel-title"><span>// ' . gn_img('update', 22) . ' Updates</span>';
+    if (!$list) $h .= '<span class="sv-ok">aktuell</span>';
+    elseif ($sec) $h .= '<span class="sv-bad">' . gn_ui('warnung') . ' ' . $sec . ' Sicherheitsupdate' . ($sec > 1 ? 's' : '') . '</span>';
     else $h .= '<span class="sv-warn">' . count($list) . ' verfügbar</span>';
     $h .= '</div>';
     $when = $checked ? e(date('d.m.Y H:i', $checked)) : 'noch nie';
-    if ($checked && $now - $checked > VER_CARD_STALE) $h .= '<p class="sv-warn small" role="alert">⚠ Letzte Prüfung ist älter als 3 Tage: ' . $when . ' – läuft der Agent? Auf dem Server: <code>ghostnode versionen</code></p>';
+    if ($checked && $now - $checked > VER_CARD_STALE) $h .= '<p class="sv-warn small" role="alert">' . gn_ui('warnung') . ' Letzte Prüfung ist älter als 3 Tage: ' . $when . ' – läuft der Agent? Auf dem Server: <code>ghostnode versionen</code></p>';
     if (!$list) {
         return $h . '<p class="muted">Alle fest eingetragenen Werkzeuge sind auf der neuesten stabilen Version.</p>'
             . '<p class="muted small">Zuletzt geprüft: ' . $when . ' · täglich, nur prüfen – installiert wird nie automatisch.</p></div>';

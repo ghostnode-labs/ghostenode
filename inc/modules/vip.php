@@ -27,7 +27,7 @@ const VIP_GIST_MIN_GAP = 60;  // Sekunden zwischen zwei Gist-Schreibvorgängen (
 const VIP_KOFI_TYPES = ['Donation', 'Subscription', 'Commission'];   // „Shop Order“ nie in die VIP-Liste (eigene Liste, inc/modules/kofirole.php)
 
 /** 9.3: Animationen der Abzeichen (Unity-Tafel liest das Feld „anim“; die Web-Vorschau achtet auf „weniger Bewegung“) */
-const VIP_ANIMS = ['none' => 'Keine', 'shimmer' => '✨ Schimmern', 'pulse' => '💓 Pulsieren', 'glow' => '🌟 Leuchten'];
+const VIP_ANIMS = ['none' => 'Keine', 'shimmer' => 'Schimmern', 'pulse' => 'Pulsieren', 'glow' => 'Leuchten'];
 const VIP_BOARD_BG = '#0b0f14';   // Standard-Hintergrund der NexusVipBoard-Tafel
 const VIP_MIN_CONTRAST = 4.5;
 
@@ -636,13 +636,13 @@ function vip_kofi_status(array $x): array {
     if ($c >= 400) return ['ungültige Zustellung', 'warn', 'Die Daten kamen nicht von Ko-fi oder waren unvollständig.'];
     if (str_starts_with($m, 'Art ignoriert')) return ['Art ignoriert', 'warn', 'Diese Art ist oben nicht angehakt – anhaken, wenn sie übernommen werden soll.'];
     if (str_starts_with($m, 'Keine Ko-fi-Liste')) return ['keine Liste', 'bad', 'Oben „Neue Unterstützer landen in“ wählen – sonst geht nichts in eine Liste.'];
-    if (str_starts_with($m, 'Shop-Bestellung')) return ['Shop-Bestellung', 'ok', 'Steht unten unter „🛒 Ko-fi-Shop“ – nicht in der VIP-Liste.'];
-    if (str_contains($m, 'Supporter: zur Prüfung vorgemerkt')) return ['Supporter – zur Prüfung vorgemerkt', 'warn', 'Zeitstempel fehlt/unplausibel – unten bei „💖 Supporter-Rolle“ prüfen und freigeben (nur Besitzerin/RootAdmin).'];
-    if (str_contains($m, 'Supporter: wartet auf Verknüpfung')) return ['Supporter – wartet auf Verknüpfung', 'warn', 'Unten bei „💖 Supporter-Rolle“ einem Konto zuordnen (nur Besitzerin/RootAdmin).'];
+    if (str_starts_with($m, 'Shop-Bestellung')) return ['Shop-Bestellung', 'ok', 'Steht unten unter „Ko-fi-Shop“ – nicht in der VIP-Liste.'];
+    if (str_contains($m, 'Supporter: zur Prüfung vorgemerkt')) return ['Supporter – zur Prüfung vorgemerkt', 'warn', 'Zeitstempel fehlt/unplausibel – unten bei „Supporter-Rolle“ prüfen und freigeben (nur Besitzerin/RootAdmin).'];
+    if (str_contains($m, 'Supporter: wartet auf Verknüpfung')) return ['Supporter – wartet auf Verknüpfung', 'warn', 'Unten bei „Supporter-Rolle“ einem Konto zuordnen (nur Besitzerin/RootAdmin).'];
     if (str_starts_with($m, 'Schon verarbeitet')) return ['doppelt zugestellt', 'ok', 'Ko-fi hat dieselbe Zahlung zweimal geschickt – nichts zu tun.'];
     if ($m === 'Kein Name.') return ['kein Name', 'warn', 'Anonyme Unterstützung ohne Namen – bei Bedarf von Hand eintragen.'];
     if (str_starts_with($m, 'Selbsttest')) return ['Selbsttest', 'ok', ''];
-    if (!empty($x['p'])) return ['wartet auf Prüfung (privat oder „erst prüfen“)', 'warn', 'Unten bei „Wartet auf Prüfung“ mit „✔ Freigeben“ übernehmen.'];
+    if (!empty($x['p'])) return ['wartet auf Prüfung (privat oder „erst prüfen“)', 'warn', 'Unten bei „Wartet auf Prüfung“ mit „Freigeben“ übernehmen.'];
     if (($x['s'] ?? '') === 'kofi') return ['ok – mit Ko-fi-Namen eingetragen', 'ok', 'Kein „vrc: Name“ in der Nachricht gefunden. Stimmt der Name nicht, mit „Name zuordnen“ den VRChat-Namen festlegen.'];
     return ['ok', 'ok', ''];
 }
@@ -732,7 +732,7 @@ function vip_kofi_apply(array $j): array {
     $c = vip_kofi_cfg();
     $type = (string)($j['type'] ?? '');
     if ($type === VIP_KOFI_SELFTEST) return [200, 'Selbsttest OK.'];
-    if ($type === 'Shop Order') return [200, 'Shop-Bestellung (nicht in der VIP-Liste – Zentrale → VIP-Listen → Einstellungen → 🛒 Shop).'];
+    if ($type === 'Shop Order') return [200, 'Shop-Bestellung (nicht in der VIP-Liste – Zentrale → VIP-Listen → Einstellungen → Shop).'];
     if (!in_array($type, $c['types'], true)) return [200, 'Art ignoriert (' . mb_substr(vip_clean_name($type), 0, 30) . ').'];
     $list = $c['list'] > 0 ? vip_list($c['list']) : null;
     if (!$list) return [200, 'Keine Ko-fi-Liste gewählt.'];

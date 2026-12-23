@@ -117,7 +117,7 @@
             if (!saving && t === turn) { mark(d.show); box.disabled = preview; }   // nie die Antwort von vor der eigenen Änderung
         }).catch(function (e) {
             list.setAttribute('aria-busy', 'false'); list.textContent = ''; shown = '';
-            note('⚠ ' + e.message);
+            note('' + e.message);
         }).then(function () { busy = false; last = Date.now(); plan(t === turn || saving ? EVERY : 0); });
     }
     // Pfeiltasten bewegen hier nur den Fokus, gewählt wird mit der Leertaste: Sonst gälte schon das Durchblättern als Zustimmung
@@ -135,7 +135,7 @@
         app.api('priv_set', { k: 'voice_show', v: v }).then(function (r) {
             mark(r.privacy.voice_show); saved.textContent = 'Gespeichert.';
         }).catch(function (err) {
-            saved.textContent = '⚠ ' + err.message; mark(cur);
+            saved.textContent = '' + err.message; mark(cur);
         }).then(function () { saving = false; box.disabled = preview; load();
             var c = box.querySelector('input:checked');   // der Fokus fiel beim Sperren heraus; inzwischen woanders → dort lassen
             if (c && (!document.activeElement || document.activeElement === document.body)) c.focus();

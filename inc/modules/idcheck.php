@@ -375,7 +375,7 @@ function idc_submit(array $u, array $in, string $bytes, string $ip = ''): array 
     } finally { if ($lock) { flock($lock, LOCK_UN); fclose($lock); } }
     idc_log('Ausweis-Prüfung: Anfrage gestellt', ['actor_id' => $uid, 'actor' => (string)($u['username'] ?? ''), 'target' => '#' . $rid, 'detail' => 'wartet auf die Prüfung' . ($video ? ' · mit Video-Hilfe' : '')], false);
     idc_notify(idc_owner_id(), 'Neue Ausweis-Prüfung wartet', "Konto @" . ($u['username'] ?? '?') . " hat eine Ausweis-Kopie zur 18+-Prüfung hochgeladen.\n\n"
-        . "Ansehen und entscheiden: Zentrale → 🥽 Nexus & Apps → 🪪 Ausweis-Prüfung (Besitzerin oder RootAdmin, Anmeldung mit 2FA).\n"
+        . "Ansehen und entscheiden: Zentrale → Nexus & Apps → Ausweis-Prüfung (Besitzerin oder RootAdmin, Anmeldung mit 2FA).\n"
         . "Ohne Entscheidung wird das Bild nach " . IDC_KEEP_DAYS . " Tagen automatisch gelöscht.");
     return ['rid' => $rid, 'video' => (bool)$video, 'msg' => 'Hochgeladen und verschlüsselt. Die Besitzerin oder ein RootAdmin prüft deine Kopie' . ($video ? ' (mit Video-Hilfe)' : '') . ' persönlich – spätestens nach ' . IDC_KEEP_DAYS . ' Tagen wird ' . ($video ? 'alles' : 'sie') . ' gelöscht, mit oder ohne Entscheidung.'];
 }
@@ -515,7 +515,7 @@ function idc_need_owner(?array $me, string $what, string $rid = '', bool $stepup
     if (!function_exists('sv_stepup_ok')) require_once __DIR__ . '/../admin/server_tab.php';
     if (!sv_stepup_ok($me)) throw new IdcError(twofa_admin_reason($me), 403);   // 🔐 2026-12-19: 2FA-Anmeldung statt erneuter Abfrage
     require_once __DIR__ . '/age18acc.php';
-    if (!adult_mod_ok($me)) throw new IdcError('Dafür brauchst du das Recht „🔞 18+-Moderator“.', 403);
+    if (!adult_mod_ok($me)) throw new IdcError('Dafür brauchst du das Recht „18+-Moderator“.', 403);
 }
 function idc_open_row(string $rid): array {
     $r = idc_row($rid);

@@ -197,7 +197,7 @@ function hub_category_actions(string $name, int $pos, int $total): void {
     if (!can('links.edit')) return; ?>
     <span class="hub-cat-actions">
         <button type="button" class="hub-icon-btn" title="Link in diese Kategorie" data-hub-open="link" data-category="<?php echo e($name); ?>">＋</button>
-        <button type="button" class="hub-icon-btn" title="Umbenennen" data-hub-rename="<?php echo e($name); ?>">✎</button>
+        <button type="button" class="hub-icon-btn" title="Umbenennen" data-hub-rename="<?php echo e($name); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
         <?php foreach ([['up', '▲', 'Nach oben', $pos > 0], ['down', '▼', 'Nach unten', $pos < $total - 1]] as [$dir, $sym, $label, $enabled]): if (!$enabled) continue; ?>
             <form method="POST" class="hub-inline"><input type="hidden" name="hub_action" value="move_category"><input type="hidden" name="name" value="<?php echo e($name); ?>"><input type="hidden" name="direction" value="<?php echo $dir; ?>"><button type="submit" class="hub-icon-btn" title="<?php echo $label; ?>"><?php echo $sym; ?></button></form>
         <?php endforeach; ?>
@@ -209,7 +209,7 @@ function hub_category_actions(string $name, int $pos, int $total): void {
 function hub_link_actions(string $category, int $index, array $link): void {
     if (!can('links.edit')) return; ?>
     <div class="hub-card-actions">
-        <button type="button" class="hub-icon-btn" title="Bearbeiten" data-hub-edit="<?php echo e(json_encode($link + ['category' => $category, 'index' => $index])); ?>">✎</button>
+        <button type="button" class="hub-icon-btn" title="Bearbeiten" data-hub-edit="<?php echo e(json_encode($link + ['category' => $category, 'index' => $index])); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
         <form method="POST" class="hub-inline" onsubmit="return confirm(<?php echo e(json_encode('Link „' . $link['title'] . '“ löschen?', JSON_UNESCAPED_UNICODE)); ?>);"><input type="hidden" name="hub_action" value="delete_link"><input type="hidden" name="orig_category" value="<?php echo e($category); ?>"><input type="hidden" name="orig_index" value="<?php echo $index; ?>"><button type="submit" class="hub-icon-btn danger" title="Löschen">✕</button></form>
     </div>
 <?php }
@@ -252,7 +252,7 @@ function hub_dialogs(array $categories, bool $standalone = true): void {
             <label class="hub-label hub-new-cat" hidden>Name der neuen Kategorie<input type="text" name="new_category" maxlength="80"></label>
             <label class="hub-check"><input type="checkbox" name="nsfw" value="1"> NSFW / 18+ (nur für Verified 18+ sichtbar, für alle anderen unsichtbar)</label>
 
-            <div class="hub-icons">
+            <div class="hub-icons emoji-wahl">
                 <?php foreach ($icons as $ic): ?><button type="button"><?php echo $ic; ?></button><?php endforeach; ?>
             </div>
 

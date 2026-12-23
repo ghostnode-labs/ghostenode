@@ -3,10 +3,10 @@ GhostVoice im Browser – ein Kanal, Push-to-Talk. Verbindung verschlüsselt (TL
 Noch nicht eingerichtet (Server:	Not set up yet (server:	Pas encore configuré (serveur :	未設定（サーバー:
 Sprachraum steuern	Voice room controls	Commandes du salon vocal	ボイスルームの操作
 Verbinden	Connect	Se connecter	接続
-🎤 Gedrückt halten zum Sprechen	🎤 Hold to talk	🎤 Maintiens pour parler	🎤 押しながら話す
-🎤 Du sprichst …	🎤 You’re speaking …	🎤 Tu parles …	🎤 発話中…
-🔇 Stumm: aus	🔇 Mute: off	🔇 Micro activé	🔇 ミュート：オフ
-🔇 Stumm: an	🔇 Mute: on	🔇 Micro coupé	🔇 ミュート：オン
+Gedrückt halten zum Sprechen	Hold to talk	Maintiens pour parler	押しながら話す
+Du sprichst …	You’re speaking …	Tu parles …	発話中…
+Stumm: aus	Mute: off	Micro activé	ミュート：オフ
+Stumm: an	Mute: on	Micro coupé	ミュート：オン
 Nicht verbunden.	Not connected.	Hors connexion.	未接続です。
 Personen im Kanal	People in the channel	Personnes dans le canal	チャンネルの参加者
 (du)	(you)	(toi)	（自分）
@@ -14,7 +14,7 @@ vom Server stumm	muted by the server	micro coupé par le serveur	サーバーに
 stumm	muted	micro coupé	ミュート中
 taub	deafened	son désactivé	スピーカーミュート中
 nimmt auf	recording	enregistre	録音中
-🔊 spricht	🔊 speaking	🔊 parle	🔊 発話中
+spricht	speaking	parle	発話中
 Dein Browser kann nicht direkt in Opus kodieren (WebCodecs) – Zuhören geht, Sprechen nicht.	Your browser can’t encode Opus directly with WebCodecs. You can listen but can’t speak.	Ton navigateur ne peut pas encoder directement en Opus avec WebCodecs. Tu peux écouter, mais pas parler.	このブラウザーはWebCodecsでOpusに直接エンコードできません。聞くことはできますが、話すことはできません。
 Opus-Kodierung wird von diesem Browser nicht unterstützt.	This browser doesn’t support Opus encoding.	Ce navigateur ne prend pas en charge l’encodage Opus.	このブラウザーはOpusエンコードに対応していません。
 Mikrofon nicht freigegeben – Zuhören geht weiter.	Microphone access denied. You can still listen.	Accès au micro refusé. Tu peux continuer à écouter.	マイクの使用が許可されていません。引き続き聞くことはできます。
@@ -34,10 +34,10 @@ Dein Browser unterstützt WebCodecs-Audio nicht – bitte einen aktuellen Chrome
 GhostVoice im Browser – Kanal wählbar, Push-to-Talk. Verbindung verschlüsselt (TLS), nicht Ende-zu-Ende. Das Mikrofon wird erst beim ersten Sprechen angefragt.	GhostVoice in the browser – choose a channel, push-to-talk. The connection is encrypted (TLS), not end-to-end. The microphone is only requested the first time you speak.	GhostVoice dans le navigateur – canal au choix, push-to-talk. Connexion chiffrée (TLS), pas de bout en bout. Le micro n'est demandé qu'à la première prise de parole.	ブラウザ版 GhostVoice – チャンネル選択可、プッシュトゥトーク。接続は暗号化（TLS）されますが、エンドツーエンドではありません。マイクは最初に話すときに初めて許可を求めます。
 Kanal	Channel	Canal	チャンネル
 Standardkanal	Default channel	Canal par défaut	標準チャンネル
-🎙 Mikro: an	🎙 Microphone: on	🎙 Micro : activé	🎙 マイク：オン
-🔇 Mikro: stumm	🔇 Microphone: muted	🔇 Micro : coupé	🔇 マイク：ミュート
-🔈 Lautsprecher: an	🔈 Speaker: on	🔈 Haut-parleur : activé	🔈 スピーカー：オン
-🔕 Lautsprecher: taub	🔕 Speaker: deafened	🔕 Haut-parleur : sourd	🔕 スピーカー：聞こえない
+Mikro: an	Microphone: on	Micro : activé	マイク：オン
+Mikro: stumm	Microphone: muted	Micro : coupé	マイク：ミュート
+Lautsprecher: an	Speaker: on	Haut-parleur : activé	スピーカー：オン
+Lautsprecher: taub	Speaker: deafened	Haut-parleur : sourd	スピーカー：聞こえない
 Wechsle den Kanal …	Switching channel …	Changement de canal …	チャンネルを切り替え中 …
 Verbunden mit	Connected to	Connecté à	接続先：
 Zum Sprechen die Taste gedrückt halten (oder Leertaste auf der Taste). M = Mikro stumm, D = taub.	Hold the button to talk (or press Space on the button). M = mute microphone, D = deafen.	Maintiens le bouton pour parler (ou barre d'espace sur le bouton). M = micro coupé, D = sourd.	話すにはボタンを押し続けます（ボタン上でスペースキーも可）。M＝マイクをミュート、D＝聞こえない。

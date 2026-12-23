@@ -35,7 +35,7 @@ function admin_dsp_view(): void {
     if ($probe !== '') {
         $dom = strpos($probe, '@') !== false ? dsp_email_domain($probe) : dsp_norm_domain($probe);
         $why = $dom === '' ? 'ungültig' : dsp_domain_reason($dom);
-        echo '<p>' . ($dom === '' ? '⚠ Keine gültige Domain.' : ($why === '' ? '✅ Erlaubt.' : '🚫 Gesperrt (' . $h($why) . ').')) . '</p>';
+        echo '<p>' . ($dom === '' ? 'Keine gültige Domain.' : ($why === '' ? 'Erlaubt.' : 'Gesperrt (' . $h($why) . ').')) . '</p>';
     }
     echo '</div>';
     $rows = [];

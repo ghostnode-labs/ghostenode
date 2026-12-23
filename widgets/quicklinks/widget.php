@@ -17,11 +17,11 @@ return [
         $h = '<div class="ql">';
         foreach ($links as $i => $l) {
             $host = parse_url($l['u'], PHP_URL_HOST) ?: '';
-            $h .= '<span class="ql-i"><a href="' . e($l['u']) . '"' . ($w->cfg['newtab'] ? ' target="_blank" rel="noopener noreferrer"' : '') . ' title="' . e($host) . '"><i>' . e($l['i'] ?: '🔗') . '</i><span>' . e($l['t']) . '</span></a>'
+            $h .= '<span class="ql-i"><a href="' . e($l['u']) . '"' . ($w->cfg['newtab'] ? ' target="_blank" rel="noopener noreferrer"' : '') . ' title="' . e($host) . '"><i>' . gn_sym((string)($l['i'] ?: 'link')) . '</i><span>' . e($l['t']) . '</span></a>'
                 . ($edit ? '<button type="button" class="ql-x" data-wg-action="delete" data-i="' . $i . '" title="Entfernen">×</button>' : '') . '</span>';
         }
         $h .= '</div>';
-        if ($edit) $h .= '<details class="ql-add"><summary>＋ Link hinzufügen</summary><form data-wg-action="add"><input type="text" name="i" placeholder="🔗" maxlength="4"><input type="text" name="t" placeholder="Name" maxlength="30" required><input type="url" name="u" placeholder="https://…" required><button class="btn btn-sm">Speichern</button></form></details>';
+        if ($edit) $h .= '<details class="ql-add"><summary>＋ Link hinzufügen</summary><form data-wg-action="add"><input type="text" name="i" placeholder="Zeichen" maxlength="4"><input type="text" name="t" placeholder="Name" maxlength="30" required><input type="url" name="u" placeholder="https://…" required><button class="btn btn-sm">Speichern</button></form></details>';
         return $h;
     },
     'action' => function (WidgetCtx $w, string $op, array $in): ?string {

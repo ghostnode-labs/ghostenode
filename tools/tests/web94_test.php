@@ -329,12 +329,12 @@ try {
     t(!str_contains($r['body'], '<script>alert(1)</script>') && str_contains($r['body'], 'Nichts gefunden'), 'Suche: Eingabe maskiert');
     $r = req('/archiv.php?p=vrc&v=11.2.0');
     if (getenv('DEBUG')) foreach (['<h1 data-no-i18n>Super-Uhr', '🔞 ***', 'archiv.php?p=vrc&amp;v=11.1.0', 'releases/download/11.2.0/Setup.exe'] as $needle) echo '   ' . (str_contains($r['body'], $needle) ? 'has ' : 'MISSING ') . $needle . "\n";
-    t($r['code'] === 200 && str_contains($r['body'], '<h1 data-no-i18n>Super-Uhr') && str_contains($r['body'], '🔞 ***') && !str_contains($r['body'], 'Geheimes') && !str_contains($r['body'], 'Unterpunkt') && str_contains($r['body'], 'archiv.php?p=vrc&amp;v=11.1.0')
+    t($r['code'] === 200 && str_contains($r['body'], '<h1 data-no-i18n>Super-Uhr') && str_contains($r['body'], '18+ ***') && !str_contains($r['body'], 'Geheimes') && !str_contains($r['body'], 'Unterpunkt') && str_contains($r['body'], 'archiv.php?p=vrc&amp;v=11.1.0')
         && !str_contains($r['body'], 'evil.example') && str_contains($r['body'], 'releases/download/11.2.0/Setup.exe'), 'Dauerlink: Version mit Nachbar, 🔞 nur „***“, nur GitHub-Downloads');
     $r = req('/archiv.php?p=vrc&v=0.0.1');
     t($r['code'] === 404 && str_contains($r['body'], 'nicht gefunden'), 'unbekannter Dauerlink: 404');
     $r = req('/archiv.php?p=web&v=' . $r1['slug']);
-    t($r['code'] === 200 && str_contains($r['body'], 'Archiv-Seite') && str_contains($r['body'], '🔞 ***') && !str_contains($r['body'], 'Geheimnis'), 'Dauerlink: eigener Webseiten-Eintrag');
+    t($r['code'] === 200 && str_contains($r['body'], 'Archiv-Seite') && str_contains($r['body'], '18+ ***') && !str_contains($r['body'], 'Geheimnis'), 'Dauerlink: eigener Webseiten-Eintrag');
     $r = req('/archiv.php?p=news&v=' . rawurlencode('../../etc/passwd'));
     t($r['code'] === 404, 'Dauerlink: Pfad-Tricks → 404');
 

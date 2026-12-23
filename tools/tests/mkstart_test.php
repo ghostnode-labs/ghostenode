@@ -29,7 +29,7 @@ $by = []; foreach ($cards as $c) $by[$c['key']] = $c;
 t(isset($by['vrc'], $by['watch'], $by['deck'], $by['twitch'], $by['pet'], $by['d2'], $by['bot']), 'Karten: VRC Nexus, Watch, Stream Deck, Twitch, Pet, D2 Nexus, Discord-Bot');
 t($by['vrc']['version'] === '9.4.0', 'Version stammt vom neuesten stabilen Release (Vorabversion 9.5.0 ignoriert)');
 $labels = array_column($by['vrc']['files'], 'label');
-t(count($by['vrc']['files']) === 7 && in_array('🍎 macOS – Apple Silicon', $labels, true) && in_array('🍎 macOS – Intel', $labels, true) && in_array('🐧 Linux – AppImage', $labels, true) && in_array('📱 Android', $labels, true), 'VRC Nexus: Setup, portable, AppImage, tar.gz, 2x dmg, apk erkannt');
+t(count($by['vrc']['files']) === 7 && in_array('macOS – Apple Silicon', $labels, true) && in_array('macOS – Intel', $labels, true) && in_array('Linux – AppImage', $labels, true) && in_array('Android', $labels, true), 'VRC Nexus: Setup, portable, AppImage, tar.gz, 2x dmg, apk erkannt');
 $all = []; foreach ($cards as $c) foreach ($c['files'] as $f) $all[] = $f['name'];
 t(!array_filter($all, fn($x) => preg_match('/\.(sig|blockmap|yml)$/', $x)), 'Meta-Dateien (.sig, .blockmap, .yml) werden nicht als Download gelistet');
 $setup = array_values(array_filter($by['vrc']['files'], fn($f) => str_ends_with($f['name'], '-Setup.exe')))[0];
@@ -42,7 +42,7 @@ t(isset($by['other']) && $by['other']['files'][0]['name'] === 'mystery.bin', 'un
 t(str_starts_with($by['vrc']['files'][0]['url'], 'https://github.com/ghostnode-labs/') && $by['vrc']['files'][0]['size'] > 0 && $by['vrc']['date'] > 0, 'Link, Größe und Datum vorhanden');
 $fxw = $fx; foreach (['GhostNode-WoltLab-VRC-Nexus.tar', 'GhostNode-WoltLab-Style-SylvanClub.tar'] as $wn) $fxw['vrc'][1]['assets'][] = ['name' => $wn, 'browser_download_url' => 'https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/' . $wn, 'size' => 4000, 'download_count' => 0, 'digest' => ''];
 $byw = []; foreach (mks_auto_cards(rel_status(['vrc', 'd2', 'bot'], $mkFetch($fxw))) as $c) $byw[$c['key']] = $c;
-t(isset($byw['woltlab']) && array_column($byw['woltlab']['files'], 'label') === ['🧩 Plugin VRC Nexus', '🎨 Style Sylvan Club'] && !in_array('GhostNode-WoltLab-VRC-Nexus.tar', array_column($byw['other']['files'] ?? [], 'name'), true),
+t(isset($byw['woltlab']) && array_column($byw['woltlab']['files'], 'label') === ['Plugin VRC Nexus', 'Style Sylvan Club'] && !in_array('GhostNode-WoltLab-VRC-Nexus.tar', array_column($byw['other']['files'] ?? [], 'name'), true),
     'WoltLab-Pakete (Plugin + Style) bekommen eine eigene Karte, nicht „Weitere Dateien“');
 // „immer“: ein neues Paket am Release erscheint ohne Codeänderung
 $fx2 = $fx; $fx2['vrc'][1]['assets'][] = ['name' => 'GhostNode-Station-Tool.unitypackage', 'browser_download_url' => 'https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/GhostNode-Station-Tool.unitypackage', 'size' => 5000, 'download_count' => 0, 'digest' => ''];
@@ -104,7 +104,7 @@ $startVisible = fn(string $html) => (bool)preg_match('/<section class="mk-start"
 try {
     $jm = $login('mod'); $ju = $login('user');
     $r = req('/market.php');
-    t($r['code'] === 200 && $startVisible($r['body']) && str_contains($r['body'], 'Hauptdownloads') && str_contains($r['body'], 'VRC-Nexus-9.4.0-Setup.exe') && str_contains($r['body'], '🔏 .sig vorhanden ✓'), 'Startseite ist die erste Ansicht (anonym) mit Downloads und .sig-Abzeichen');
+    t($r['code'] === 200 && $startVisible($r['body']) && str_contains($r['body'], 'Hauptdownloads') && str_contains($r['body'], 'VRC-Nexus-9.4.0-Setup.exe') && str_contains($r['body'], '.sig vorhanden ✓'), 'Startseite ist die erste Ansicht (anonym) mit Downloads und .sig-Abzeichen');
     t(str_contains($r['body'], 'GhostNode-Dance-Station.unitypackage') && str_contains($r['body'], 'ghostnode-bot-2.9.0.zip') && str_contains($r['body'], 'D2-Nexus-1.4.0-Setup.exe'), 'Unity-Pakete, Discord-Bot und D2 Nexus auf der Startseite');
     t(!str_contains($r['body'], 'data-start-flag="pin"') && !str_contains($r['body'], 'id="mkStartAdd"'), 'Verwaltung nur für market.manage sichtbar');
     $r2 = req('/market.php?type=plugin');
@@ -126,7 +126,7 @@ try {
     t($pos($rp['body'], 'bot') !== false && $pos($rp['body'], 'bot') < $pos($rp['body'], 'vrc'), 'angepinnte Karte steht vor den anderen');
     t($post('start_flag', ['kind' => 'hide', 'ref' => 'unity:GhostNode-Dance-Station', 'on' => '1'], $jm)['code'] === 200, 'Admin: Karte ausblenden');
     $rh = req('/market.php'); $rha = req('/market.php', $jm);
-    t(!str_contains($rh['body'], 'data-card="unity:GhostNode-Dance-Station"') && str_contains($rha['body'], 'data-card="unity:GhostNode-Dance-Station"') && str_contains($rha['body'], '🙈 ausgeblendet'), 'ausgeblendet: für Besucher weg, für Admin markiert sichtbar');
+    t(!str_contains($rh['body'], 'data-card="unity:GhostNode-Dance-Station"') && str_contains($rha['body'], 'data-card="unity:GhostNode-Dance-Station"') && str_contains($rha['body'], 'ausgeblendet'), 'ausgeblendet: für Besucher weg, für Admin markiert sichtbar');
     t($post('start_flag', ['kind' => 'hide', 'ref' => 'unity:GhostNode-Dance-Station', 'on' => '0'], $jm)['code'] === 200 && !mks_rows('hide'), 'Admin: wieder einblenden');
     t($post('start_flag', ['kind' => 'bogus', 'ref' => 'x', 'on' => '1'], $jm)['code'] === 400 && $post('start_flag', ['kind' => 'pin', 'ref' => '<script>', 'on' => '1'], $jm)['code'] === 400, 'ungültige Art/Referenz abgelehnt');
     t($post('start_add', ['title' => 'Mein Tool', 'description' => 'Kurz', 'url' => 'https://evil.com/x.zip'], $jm)['code'] === 400, 'manueller Eintrag mit fremder Adresse abgelehnt');

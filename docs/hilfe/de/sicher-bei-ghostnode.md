@@ -54,7 +54,7 @@ Bei Anbietern aus den USA (Google, Microsoft, Meta, Discord …) können US-Beh�
 Admins und das Team nutzen für Admin-Rechte **GhostVPN** (WireGuard). Siehe Anleitung **GhostVPN**.
 
 :::18+
-## 🔞 Sicher im 18+-Bereich
+## Sicher im 18+-Bereich
 
 Diese Werkzeuge gelten für alles, was bei GhostNode ab 18 ist. Du findest sie unter **18+: Privatsphäre & Daten** (daten18.php) und in Ghost18.
 

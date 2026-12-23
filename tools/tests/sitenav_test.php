@@ -59,7 +59,7 @@ t(count($m['groups']) >= 4 && count($m['groups']) <= 8 && array_key_first($m['gr
 $short = true; foreach ($m['groups'] as [, , , $items]) foreach ($items as $i) if (mb_strlen($i['short']) > 49) $short = false;
 t($short, 'jede Kachel: kurze Beschreibung (≤ 48 Zeichen)');
 $html = sitenav_html();
-t(str_contains($html, '🔒 Anmelden') && !str_contains($html, 'class="gn-mail') && !str_contains($html, '🏠 Zentrale'), 'Gast-HTML: „Anmelden“, kein Postfach, keine Zentrale');
+t(str_contains($html, 'Anmelden') && !str_contains($html, 'class="gn-mail') && !str_contains($html, '> Zentrale'), 'Gast-HTML: „Anmelden“, kein Postfach, keine Zentrale');
 t(!preg_match('/class="[^"]*\b(ad-|ads-|banner|sponsor)/', $html), 'keine Klassen, die Werbeblocker ausblenden (ad-, ads-, banner, sponsor)');
 t(substr_count($html, 'class="gn-grp ') === count($m['groups']) && str_contains($html, '<h2 id="gn-grp-community">'), 'Gast-HTML: Gruppen mit Überschriften (auch im Burger-Menü)');
 
@@ -71,7 +71,7 @@ t(!isset($tl['nexus.php']) && !isset($tl['budget.php']) && !isset($tl['conplan.p
 t(isset($tl['market.php']) && isset($tl['changelog.php']) && ($tl['events.php'] ?? '') === 'community:dup', 'Mitglied: Marktplatz + Changelog in „Mehr“, Events als Doppel');
 $html = sitenav_html();
 t(str_contains($html, 'href="postfach.php"') && str_contains($html, 'aria-label="Postfach"') && !str_contains($html, 'gn-mail"><b>'), 'Mitglied-HTML: 📬 Postfach immer da, ohne Zähler bei 0 ungelesen');
-t(str_contains($html, '<a class="gn-user" href="admin.php"') && (str_contains($html, '🏠 Zentrale') || (bool)preg_match('#<img class="gn-av" src="avatar\.php\?u=\d+&amp;s=64&amp;[^"]+" width="22" height="22" alt=""[^>]*>Zentrale</a>#', $html)) && !str_contains($html, '🔒 Anmelden'), 'Mitglied-HTML: EIN hervorgehobenes Element „Zentrale“ (mit Profilbild, 9.6) → admin.php');
+t(str_contains($html, '<a class="gn-user" href="admin.php"') && (str_contains($html, '> Zentrale') || (bool)preg_match('#<img class="gn-av" src="avatar\.php\?u=\d+&amp;s=64&amp;[^"]+" width="22" height="22" alt=""[^>]*>Zentrale</a>#', $html)) && !str_contains($html, 'Anmelden'), 'Mitglied-HTML: EIN hervorgehobenes Element „Zentrale“ (mit Profilbild, 9.6) → admin.php');
 
 // ---------- Sozial / Panel: nur mit eingerichtetem Dienst + Recht ----------
 $u = $as($RICH);

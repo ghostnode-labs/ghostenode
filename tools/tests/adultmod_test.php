@@ -50,7 +50,7 @@ $db->prepare("INSERT INTO roles (name, description, color, kind, position) VALUE
 $RM = (int)$db->lastInsertId();
 
 // ---------- Recht und Grundregeln ----------
-t(isset(PERMISSIONS['adult.moderate'], ROLE_PERM_TITLES['adult.moderate']) && ROLE_PERM_TITLES['adult.moderate'] === '🔞 18+-Moderator'
+t(isset(PERMISSIONS['adult.moderate'], ROLE_PERM_TITLES['adult.moderate']) && ROLE_PERM_TITLES['adult.moderate'] === '18+-Moderator'
     && in_array('adult.moderate', ROLE_ROOT_GRANT_PERMS, true) && in_array('adult.moderate', ROLE_NSFW_PERMS, true), 'Recht „🔞 18+-Moderator“ (adult.moderate) – nur RootAdmin vergibt, nie über „Verified 18+“ (' . $engine . ')');
 t(!in_array('adult.moderate', role_permissions(1, true), true) && !in_array('adult.moderate', $u($A2)['permissions'], true), 'Systemrolle Admin bekommt es nie automatisch');
 t(in_array('adult.moderate', $u($S)['permissions'], true) && in_array('adult.moderate', $u($O)['permissions'], true), 'RootAdmin (alle Rechte) und die Besitzerin haben es');

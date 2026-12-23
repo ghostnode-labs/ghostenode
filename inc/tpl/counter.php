@@ -67,17 +67,17 @@ function tpl_counter_live(array $c): string {
 function tpl_counter_render(array $c, array $page, bool $can_edit): void {
     $list = $c['counters'] ?? [];
     if ($can_edit): ?>
-        <div class="tb"><span class="muted small" style="flex: 1;">Tipp: + und − speichern sofort. Eigene Menge über ✎ → Wert.</span>
+        <div class="tb"><span class="muted small" style="flex: 1;">Tipp: + und − speichern sofort. Eigene Menge über → Wert.</span>
             <button type="button" class="btn btn-gold" data-open="cntModal" data-title="Neuer Zähler" data-fill="<?php echo tpl_fill(['id' => '', 'icon' => '🔢', 'step' => '1', 'goal' => '0', 'value' => '0', 'color' => 'cyan']); ?>">＋ Neuer Zähler</button></div>
     <?php endif; ?>
     <div class="cnt-grid">
         <?php foreach ($list as $k => $z): $s = tpl_counter_state($z); ?>
             <article class="cnt panel" id="z-<?php echo e($z['id']); ?>" style="--c: <?php echo tpl_color($z['color']); ?>;">
-                <header><span class="cnt-icon"><?php echo e($z['icon']); ?></span><h3><?php echo e($z['name']); ?></h3>
+                <header><span class="cnt-icon"><?php echo gn_sym((string)$z['icon']); ?></span><h3><?php echo e($z['name']); ?></h3>
                     <?php if ($can_edit): ?>
                         <span class="acts">
                             <button type="button" class="ic" title="Bearbeiten" aria-label="Bearbeiten" data-open="cntModal" data-title="Zähler bearbeiten"
-                                    data-fill="<?php echo tpl_fill(['id' => $z['id'], 'name' => $z['name'], 'icon' => $z['icon'], 'unit' => $z['unit'], 'color' => $z['color'], 'step' => tpl_num($z['step']), 'goal' => tpl_num($z['goal']), 'value' => tpl_num($z['value'])]); ?>">✎</button>
+                                    data-fill="<?php echo tpl_fill(['id' => $z['id'], 'name' => $z['name'], 'icon' => $z['icon'], 'unit' => $z['unit'], 'color' => $z['color'], 'step' => tpl_num($z['step']), 'goal' => tpl_num($z['goal']), 'value' => tpl_num($z['value'])]); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                             <?php if ($k > 0) echo tpl_button('cnt_move', ['id' => $z['id'], 'dir' => -1], '◀', 'Nach vorne');
                                   echo tpl_button('cnt_reset', ['id' => $z['id']], '↺', 'Auf 0 setzen', 'ic', 'Zähler „' . $z['name'] . '“ auf 0 setzen?');
                                   echo tpl_button('cnt_delete', ['id' => $z['id']], '✕', 'Löschen', 'ic danger', 'Zähler „' . $z['name'] . '“ löschen?');

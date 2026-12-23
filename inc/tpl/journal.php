@@ -71,7 +71,7 @@ function tpl_journal_render(array $c, array $page, bool $can_edit): void {
                             <?php if ($can_edit): ?>
                                 <span class="acts">
                                     <button type="button" class="ic" title="Bearbeiten" aria-label="Bearbeiten" data-open="entryModal" data-title="Eintrag bearbeiten"
-                                            data-fill="<?php echo tpl_fill(['id' => $en['id'], 'date' => $en['date'], 'title' => $en['title'], 'body' => $en['body'], 'mood' => $en['mood'], 'tags' => implode(', ', $en['tags'])]); ?>">✎</button>
+                                            data-fill="<?php echo tpl_fill(['id' => $en['id'], 'date' => $en['date'], 'title' => $en['title'], 'body' => $en['body'], 'mood' => $en['mood'], 'tags' => implode(', ', $en['tags'])]); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                                     <?php echo tpl_button('entry_delete', ['id' => $en['id']], '🗑', 'Löschen', 'ic danger', 'Eintrag vom ' . date('d.m.Y', $ts) . ' löschen?'); ?>
                                 </span>
                             <?php endif; ?>

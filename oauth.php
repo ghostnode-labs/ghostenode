@@ -202,7 +202,7 @@ $owner = $req ? user_load((int)$req[0]['user_id']) : null;
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ANMELDEN MIT GHOST NODE</title>
-<?php echo emoji_favicon('🔗'); ?>
+<?php echo emoji_favicon('linksammlung'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .oa-box{max-width:460px;margin:40px auto;background:var(--panel-bg);border:1px solid var(--border-color);padding:22px}
@@ -216,14 +216,14 @@ $owner = $req ? user_load((int)$req[0]['user_id']) : null;
 <div class="wrapper">
 <div class="oa-box">
 <?php if ($err !== ''): ?>
-    <h1>🔗 Anmelden mit GhostID</h1>
-    <p class="oa-err">⚠ <?= e($err) ?></p>
+    <h1>Anmelden mit GhostID</h1>
+    <p class="oa-err"><?= gn_ui('warnung') ?> <?= e($err) ?></p>
     <p class="oa-note">Wenn du von einer App hierher geschickt wurdest, melde den Fehler bitte dort. <a href="index.php">Zur Startseite</a></p>
 <?php elseif ($askAge): ?>
     <h1><?= gn_wolf_img(36) ?> GhostSocials</h1>
     <p>Bevor du Mastodon nutzt, brauchen wir eine kurze Angabe:</p>
     <p><b>Bist du mindestens 18 Jahre alt?</b></p>
-    <p class="oa-note">Das ist nur für Mastodon und ersetzt keine Altersprüfung (Verified 18+) – es schaltet nirgends 🔞-Inhalte frei.</p>
+    <p class="oa-note">Das ist nur für Mastodon und ersetzt keine Altersprüfung (Verified 18+) – es schaltet nirgends 18+-Inhalte frei.</p>
     <p class="oa-note">Bei „Nein“ bleibt Mastodon für dein Konto dauerhaft aus; zum Schutz vor Umgehung merken wir uns deine Verbindung für begrenzte Zeit nur als nicht rückrechenbaren Hash. Bitte antworte ehrlich.</p>
     <p class="oa-note"><a href="datenschutz.php" target="_blank" rel="noopener">Datenschutz</a> · <a href="hilfe.php" target="_blank" rel="noopener">Hilfe und Regeln</a></p>
     <form method="post" class="oa-btns">
@@ -232,14 +232,14 @@ $owner = $req ? user_load((int)$req[0]['user_id']) : null;
         <button class="btn btn-gold" name="do" value="age_yes">Ja, ich bin mindestens 18</button>
     </form>
 <?php else: [$app, $scopes, $red] = $req; $host = parse_url($red, PHP_URL_HOST); $wantMail = in_array('email', $req[5]['s'] ?? [], true); ?>
-    <h1>🔗 Anmelden mit GhostID</h1>
+    <h1>Anmelden mit GhostID</h1>
     <p><?php $soc = in_array(oidc_service_of($app), ['mastodon', 'ghostsozials'], true); if ($soc) echo gn_wolf_img(28) . ' '; ?><span class="oa-app" data-no-i18n><?= e($soc ? (string)preg_replace('/^🐘\s*/u', '', (string)$app['name']) : $app['name']) ?></span> möchte auf dein Konto <b data-no-i18n><?= e($u['display_name'] ?: $u['username']) ?></b> zugreifen.</p>
     <ul class="oa-sc">
-        <li>👤 Deinen Namen und deine Konto-Nummer sehen<small>immer dabei</small></li>
-        <?php if ($wantMail): ?><li><?php if (in_array(oidc_service_of($app), array_merge(OIDC_INTERNAL_MAIL_APPS, ['mailcow']), true)): ?>📧 Deine Postfach-Adresse auf diesem Server<small>nie deine private E-Mail-Adresse</small><?php else: ?>📧 Deine E-Mail-Adresse<small><?= filter_var((string)($u['email'] ?? ''), FILTER_VALIDATE_EMAIL) ? 'für dein Konto in der App' : 'du hast keine hinterlegt – die App bekommt deine interne Postfach-Adresse auf diesem Server' ?></small><?php endif; ?></li><?php endif; ?>
-        <?php foreach ($scopes as $s): ?><li><?= $s === 'community' ? '💬' : ($s === 'presence' ? '🟢' : '📖') ?> <?= e(WA_SCOPES[$s][0]) ?><small><?= e(WA_SCOPES[$s][1]) ?></small></li><?php endforeach; ?>
+        <li>Deinen Namen und deine Konto-Nummer sehen<small>immer dabei</small></li>
+        <?php if ($wantMail): ?><li><?php if (in_array(oidc_service_of($app), array_merge(OIDC_INTERNAL_MAIL_APPS, ['mailcow']), true)): ?>Deine Postfach-Adresse auf diesem Server<small>nie deine private E-Mail-Adresse</small><?php else: ?>Deine E-Mail-Adresse<small><?= filter_var((string)($u['email'] ?? ''), FILTER_VALIDATE_EMAIL) ? 'für dein Konto in der App' : 'du hast keine hinterlegt – die App bekommt deine interne Postfach-Adresse auf diesem Server' ?></small><?php endif; ?></li><?php endif; ?>
+        <?php foreach ($scopes as $s): ?><li><?= gn_ui($s === 'community' ? 'chat' : ($s === 'presence' ? 'punkt' : 'buch')) ?> <?= e(WA_SCOPES[$s][0]) ?><small><?= e(WA_SCOPES[$s][1]) ?></small></li><?php endforeach; ?>
     </ul>
-    <p class="oa-note">Kein Zugriff auf Passwort, <?= $wantMail ? '' : 'E-Mail, ' ?>🔞-Bereiche oder Einstellungen. Weiterleitung an <b data-no-i18n><?= e($host) ?></b>.
+    <p class="oa-note">Kein Zugriff auf Passwort, <?= $wantMail ? '' : 'E-Mail, ' ?>18+-Bereiche oder Einstellungen. Weiterleitung an <b data-no-i18n><?= e($host) ?></b>.
         App von <span data-no-i18n><?= e($owner ? ($owner['display_name'] ?: $owner['username']) : ((int)$req[0]['user_id'] === 0 ? 'GhostNode' : '?')) ?></span><?php if ($app['homepage']): ?> · <a href="<?= e($app['homepage']) ?>" target="_blank" rel="noopener">Webseite</a><?php endif; ?>.
         Widerrufen jederzeit unter <a href="me.php?tab=privacy">Mein Profil → Datenschutz</a>.</p>
     <form method="post" class="oa-btns">

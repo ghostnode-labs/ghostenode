@@ -56,7 +56,7 @@ $ids = array_column($info['apps'], 'id');
 t($ids === ['dev.ghostnode.nexuspet', 'de.ghostnode.vrcnexus'], 'Apps aus index-v2.json, ungültige IDs/Versionen verworfen (sortiert nach Name)');
 $vrc = $info['apps'][1];
 t($vrc['version'] === '9.6.0' && $vrc['versions'] === 2 && $vrc['name'] === 'VRC Nexus' && $vrc['summary'] === 'Begleiter für VRChat', 'neueste Version je App, Anzahl Versionen, deutscher Text bevorzugt');
-t(in_array('NSFW', $vrc['anti'], true) && in_array('NonFreeNet', $vrc['anti'], true) && fd_anti_labels($vrc['anti']) === ['🔞 ***', 'nicht freier Netzdienst'], 'Anti-Features → deutsche Hinweise, 🔞 nur „***“');
+t(in_array('NSFW', $vrc['anti'], true) && in_array('NonFreeNet', $vrc['anti'], true) && fd_anti_labels($vrc['anti']) === ['18+ ***', 'nicht freier Netzdienst'], 'Anti-Features → deutsche Hinweise, 🔞 nur „***“');
 t(fd_fp_pretty('ab12cd34') === 'AB12 CD34', 'Fingerabdruck in Viererblöcken');
 // manipulierte status.json: kein https / fremder Pfad / kein Hex
 foreach ([['fingerprint' => 'xyz', 'repo_url' => 'https://gn.example.test/fdroid/repo'], ['fingerprint' => $FP, 'repo_url' => 'http://gn.example.test/fdroid/repo'],
@@ -108,7 +108,7 @@ try {
     preg_match_all('/class="panel ([^"]*)"/', $r['body'], $m);
     t($m[1] && !array_filter($m[1], fn($c) => !preg_match('/(^|\s)sz-(s|m|l|xl)(\s|$)/', $c)), 'fdroid.php: jede Karte mit Größenklasse (4er-Raster)');
     t(str_contains($r['body'], 'assets/css/hig.css') && str_contains($r['body'], 'assets/js/masonry.js'), 'fdroid.php: HIG-Grundlagen und Mauerwerk eingebunden');
-    t(str_contains($r['body'], '🔞 ***') && !preg_match('/toy|lovense|vibrat/i', $r['body']), 'fdroid.php: 🔞 nur als „***“');
+    t(str_contains($r['body'], '18+ ***') && !preg_match('/toy|lovense|vibrat/i', $r['body']), 'fdroid.php: 🔞 nur als „***“');
     $rm = req('/market.php');
     t($rm['code'] === 200 && str_contains($rm['body'], 'data-card="fdroid"') && str_contains($rm['body'], 'F-Droid-Paketquelle') && str_contains($rm['body'], 'href="fdroid.php"'), 'market.php: Karte „F-Droid-Paketquelle“ in den Hauptdownloads');
     $rd = req('/downloads.php');

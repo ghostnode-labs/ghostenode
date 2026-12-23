@@ -104,8 +104,8 @@
   function load(file) {
     stat.textContent = '';
     if (!file) return;
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { stat.textContent = '⚠ Nur JPEG, PNG oder WebP.'; return; }
-    if (file.size > MAX_IN) { stat.textContent = '⚠ Die Datei ist zu groß.'; return; }
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { stat.textContent = 'Nur JPEG, PNG oder WebP.'; return; }
+    if (file.size > MAX_IN) { stat.textContent = 'Die Datei ist zu groß.'; return; }
     var url = URL.createObjectURL(file), img = new Image();
     img.onload = function () {
       var s = Math.min(1, MAX_OUT / Math.max(img.naturalWidth, img.naturalHeight));
@@ -117,7 +117,7 @@
       render(false); tools(true);
       stat.textContent = 'Jetzt schwärzen – das Original bleibt in deinem Browser.';
     };
-    img.onerror = function () { URL.revokeObjectURL(url); stat.textContent = '⚠ Das Bild ließ sich nicht öffnen.'; };
+    img.onerror = function () { URL.revokeObjectURL(url); stat.textContent = 'Das Bild ließ sich nicht öffnen.'; };
     img.src = url;
   }
   fileIn.addEventListener('change', function () { load(fileIn.files && fileIn.files[0]); });
@@ -131,7 +131,7 @@
     var bStart = vcBox.querySelector('[data-vc="start"]'), bRec = vcBox.querySelector('[data-vc="rec"]'), bDrop = vcBox.querySelector('[data-vc="drop"]');
     var cam = document.getElementById('a18-cam'), video = document.getElementById('a18-video'), cue = document.getElementById('a18-cue'), prog = document.getElementById('a18-prog');
     var canUse = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext !== false);
-    if (!canUse) st.textContent = '⚠ Dieser Browser erlaubt hier keine Kamera. Das Video ist Pflicht – bitte einen anderen Browser oder ein Gerät mit Kamera nehmen, oder über VRChat bestätigen.';
+    if (!canUse) st.textContent = 'Dieser Browser erlaubt hier keine Kamera. Das Video ist Pflicht – bitte einen anderen Browser oder ein Gerät mit Kamera nehmen, oder über VRChat bestätigen.';
     function buttons() {
       var on = consent.checked && !vc.busy && canUse;
       bStart.disabled = !on || !!vc.stream;
@@ -180,7 +180,7 @@
         cue.textContent = 'Deine Aufgabe: ' + labels();
         st.textContent = 'Kamera an. Gesicht mittig, gutes Licht, allein im Bild. Dann „Aufnahme starten“ (ca. ' + Math.round(total() / 1000) + ' s): erst geradeaus, dann ' + labels()
           + ' – jeweils, sobald der Hinweis im Bild erscheint, dazwischen wieder geradeaus.' + (typeof j.task.left === 'number' ? ' (Neue Aufgaben heute noch: ' + j.task.left + ')' : '');
-      })().catch(function (e) { stopCam(); vc.task = null; st.textContent = '⚠ ' + e.message; }).then(function () { vc.busy = false; buttons(); });
+      })().catch(function (e) { stopCam(); vc.task = null; st.textContent = '' + e.message; }).then(function () { vc.busy = false; buttons(); });
     });
     var plan = function () {   // Einsatzfenster vom Server: in jedem Fenster eine Bewegung, sonst geradeaus
       var p = [[0, '◎ Geradeaus in die Kamera schauen']];
@@ -223,7 +223,7 @@
         vc.frames = preview ? null : out; out = null; cue.textContent = ''; prog.style.width = '100%';
         st.textContent = preview ? '✓ ' + got + ' Einzelbilder aufgenommen (Vorschau – werden nicht gesendet und gleich verworfen). Die Kamera ist aus.'
           : '✓ ' + got + ' Einzelbilder aufgenommen (nur im Arbeitsspeicher). Die Kamera ist aus. Sie werden mit der Kopie hochgeladen – oder „Video verwerfen“ und neu aufnehmen.';
-      })().catch(function (e) { drop('⚠ ' + e.message); }).then(function () { vc.busy = false; buttons(); });
+      })().catch(function (e) { drop('' + e.message); }).then(function () { vc.busy = false; buttons(); });
     });
     buttons();
   })();
@@ -233,7 +233,7 @@
     ev.preventDefault();
     if (preview) { stat.textContent = 'Vorschau – Hochladen und Video-Senden sind abgeschaltet.'; return; }
     if (busy || !base) return;
-    if (!vc.frames || !vc.task) { stat.textContent = '⚠ Das kurze Video ist Pflicht – bitte zuerst das Video aufnehmen (Schritt 4), dann hochladen.'; return; }
+    if (!vc.frames || !vc.task) { stat.textContent = 'Das kurze Video ist Pflicht – bitte zuerst das Video aufnehmen (Schritt 4), dann hochladen.'; return; }
     if (!form.reportValidity()) return;
     if (!rects.length && !window.confirm('Du hast nichts geschwärzt. Trotzdem hochladen? Empfohlen: alles außer Foto, Geburtsdatum und „Gültig bis“ schwärzen.')) return;
     busy = true; tools(true); stat.textContent = 'Wird vorbereitet …';
@@ -255,6 +255,6 @@
       base = null; rects = []; ctx.clearRect(0, 0, cv.width, cv.height); cv.width = cv.height = 1; fileIn.value = ''; vc.frames = null; vc.task = null;
       stat.textContent = '✓ ' + j.msg;
       window.setTimeout(function () { window.location.reload(); }, 1200);
-    })().catch(function (e) { busy = false; tools(!!base); stat.textContent = '⚠ ' + e.message; });
+    })().catch(function (e) { busy = false; tools(!!base); stat.textContent = '' + e.message; });
   });
 })();

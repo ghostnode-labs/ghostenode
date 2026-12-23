@@ -7,7 +7,7 @@
     if (!K || !box) return;
     const { api, esc } = K;
     const st = { sub: '', sort: 'hot', t: 'week', nsfw: false };
-    const SORTS = { new: '🆕 Neu', hot: '🔥 Beliebt', top: '🏆 Top' };
+    const SORTS = { new: 'Neu', hot: 'Beliebt', top: 'Top' };
     const TIMES = { day: 'Tag', week: 'Woche', month: 'Monat', year: 'Jahr', all: 'Gesamt' };
     let tmr = 0, shell = false;
 
@@ -21,19 +21,19 @@
         if (vid) media = '<video class="rp-media" src="' + esc(vid.url) + '"' + (vid.preview ? ' poster="' + esc(vid.preview) + '"' : '') + ' controls preload="none" playsinline referrerpolicy="no-referrer"></video>';
         else if (img.length) media = '<div class="rp-gal rp-g' + Math.min(img.length, 4) + '">' + img.map(u => '<img src="' + esc(u) + '" alt="" loading="lazy" referrerpolicy="no-referrer">').join('') + '</div>';
         return '<article class="nw-card rp-post sz-s">' + media + '<div class="rp-in">'
-            + (p.nsfw ? '<span class="chip on" style="align-self:flex-start">🔞</span>' : '')
+            + (p.nsfw ? '<span class="chip on" style="align-self:flex-start">18+</span>' : '')
             + '<a class="rp-t" href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">' + esc(p.title) + '</a>'
             + (p.text ? '<span class="nw-muted">' + esc(p.text.slice(0, 240)) + '</span>' : '')
-            + '<span class="nw-muted">u/' + esc(p.author) + ' · ▲ ' + num(p.score) + ' · 💬 ' + num(p.comments) + (p.ts ? ' · ' + esc(ago(p.ts)) : '') + '</span>'
+            + '<span class="nw-muted">u/' + esc(p.author) + ' · ▲ ' + num(p.score) + ' · ' + num(p.comments) + (p.ts ? ' · ' + esc(ago(p.ts)) : '') + '</span>'
             + '<a class="btn btn-sm" href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">↗ Auf Reddit öffnen</a></div></article>';
     }
     function controls() {
         return '<div class="nw-card sz-xl rp-ctl"><div class="nw-row">'
             + '<div class="rp-sw"><label class="nw-muted" for="rpSub">Subreddit</label><input id="rpSub" class="rp-input" type="text" autocomplete="off" maxlength="40" placeholder="z. B. VRChat" value="' + esc(st.sub) + '" role="combobox" aria-expanded="false" aria-controls="rpSug" aria-autocomplete="list"><div id="rpSug" class="rp-sug" role="listbox" hidden></div></div>'
-            + '<span class="sp"></span><button type="button" class="chip" data-rp="random">🎲 Zufälliger Beitrag</button></div>'
+            + '<span class="sp"></span><button type="button" class="chip" data-rp="random">Zufälliger Beitrag</button></div>'
             + '<div class="nw-row" style="margin-top:10px">' + Object.entries(SORTS).map(([k, l]) => '<button type="button" class="chip' + (st.sort === k ? ' on' : '') + '" data-sort="' + k + '">' + l + '</button>').join('')
             + (st.sort === 'top' ? '<span class="nw-muted">Zeitraum:</span>' + Object.entries(TIMES).map(([k, l]) => '<button type="button" class="chip' + (st.t === k ? ' on' : '') + '" data-t="' + k + '">' + l + '</button>').join('') : '')
-            + '<span class="sp"></span><span class="nw-muted" id="rpNsfw">' + (st.nsfw ? '🔞 18+ eingeblendet (Verified 18+)' : '18+ ausgeblendet') + '</span></div></div>';
+            + '<span class="sp"></span><span class="nw-muted" id="rpNsfw">' + (st.nsfw ? '18+ eingeblendet (Verified 18+)' : '18+ ausgeblendet') + '</span></div></div>';
     }
     function draw() {
         box.innerHTML = '<div class="nx-masonry rp-grid" id="rpGrid">' + controls() + '<div class="nw-card sz-xl nw-muted" id="rpMsg">Subreddit eingeben oder aus den Vorschlägen wählen.</div></div>';
@@ -45,7 +45,7 @@
         if (!st.sub) return;
         setRes('<div class="nw-card sz-xl vx-loading">Lade …</div>');
         api('rp_list', { sub: st.sub, sort: st.sort, t: st.t }).then(d => {
-            st.nsfw = !!d.nsfw; $('#rpNsfw').textContent = st.nsfw ? '🔞 18+ eingeblendet (Verified 18+)' : '18+ ausgeblendet';
+            st.nsfw = !!d.nsfw; $('#rpNsfw').textContent = st.nsfw ? '18+ eingeblendet (Verified 18+)' : '18+ ausgeblendet';
             setRes(d.items.length ? d.items.map(view).join('') : '<div class="nw-card sz-xl nw-muted">Keine Beiträge gefunden.</div>');
         }).catch(fail);
     }
@@ -64,7 +64,7 @@
             clearTimeout(tmr); const q = inp.value.trim();
             if (q.length < 2) return hide();
             tmr = setTimeout(() => api('rp_auto', { q }).then(d => {
-                sug.innerHTML = d.items.map(s => '<button type="button" role="option" class="rp-opt" data-v="' + esc(s.value) + '">' + (s.nsfw ? '🔞 ' : '') + 'r/' + esc(s.value) + (s.followers ? ' <span class="nw-muted">' + num(s.followers) + '</span>' : '') + '</button>').join('');
+                sug.innerHTML = d.items.map(s => '<button type="button" role="option" class="rp-opt" data-v="' + esc(s.value) + '">' + (s.nsfw ? '18+ ' : '') + 'r/' + esc(s.value) + (s.followers ? ' <span class="nw-muted">' + num(s.followers) + '</span>' : '') + '</button>').join('');
                 sug.hidden = !d.items.length; inp.setAttribute('aria-expanded', String(!sug.hidden));
             }).catch(hide), 250);
         });

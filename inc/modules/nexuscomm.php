@@ -670,7 +670,7 @@ function nc_create(array $who, array $in): array {
     if ($parent) { $pp = nc_post_row($parent); if (!$pp || $pp['parent']) throw new NcError('Antwort nicht möglich.'); nc_visible($who, $pp); $rating = $pp['rating']; }   // Antworten erben die Einstufung
     [$room, $roomPid] = rm_before_post($who, $in, $pp);   // 9.5: Raum, Rechte, Langsam-Modus, Raten
     if ($roomPid === 0 && $rating === 'sfw' && nc_microblog_frozen()) throw new NcError(nc_microblog_msg());   // R6b
-    if ($roomPid !== 0 && $rating === 'nsfw') throw new NcError('Chaträume sind nie 18+ – 🔞-Beiträge gehören in den getrennten NSFW-Feed.');
+    if ($roomPid !== 0 && $rating === 'nsfw') throw new NcError('Chaträume sind nie 18+ – 18+-Beiträge gehören in den getrennten NSFW-Feed.');
     if ($rating === 'nsfw') nc_need_nsfw($who);
     $pending = false;
     foreach ($media as $m) {
@@ -886,7 +886,7 @@ function nc_save(array $who, int $id, bool $on): array {
         if ((int)$n->fetchColumn() >= 500) throw new NcError('Merkliste ist voll (500).');
         nc_db()->prepare('INSERT OR IGNORE INTO comm_saves (vrc_id, post_id, created) VALUES (?, ?, ?)')->execute([$who['vrc_id'], $id, time()]);
     } else nc_db()->prepare('DELETE FROM comm_saves WHERE vrc_id = ? AND post_id = ?')->execute([$who['vrc_id'], $id]);
-    return ['saved' => $on, 'msg' => $on ? '🔖 Gemerkt.' : 'Nicht mehr gemerkt.'];
+    return ['saved' => $on, 'msg' => $on ? 'Gemerkt.' : 'Nicht mehr gemerkt.'];
 }
 function nc_follow(array $who, string $target, bool $on): array {
     $target = nx_cid_norm($target);
@@ -898,7 +898,7 @@ function nc_follow(array $who, string $target, bool $on): array {
         $st = nc_db()->prepare('INSERT OR IGNORE INTO comm_follows (vrc_id, target, created) VALUES (?, ?, ?)'); $st->execute([$who['vrc_id'], $target, time()]);
     } else { $st = nc_db()->prepare('DELETE FROM comm_follows WHERE vrc_id = ? AND target = ?'); $st->execute([$who['vrc_id'], $target]); }
     require_once __DIR__ . '/gchooks.php'; gch_fire('follow', (string)$who['vrc_id'], $target, $on, $st->rowCount() > 0);
-    return ['following' => $on, 'msg' => $on ? '⭐ Du folgst jetzt.' : 'Nicht mehr gefolgt.'];
+    return ['following' => $on, 'msg' => $on ? 'Du folgst jetzt.' : 'Nicht mehr gefolgt.'];
 }
 function nc_follows(array $who): array {
     $st = nc_db()->prepare('SELECT f.target AS vrc_id, a.display_name AS name, f.created FROM comm_follows f LEFT JOIN nexus_accounts a ON a.vrc_id = f.target WHERE f.vrc_id = ? ORDER BY f.created DESC LIMIT 1000');
@@ -982,7 +982,7 @@ function nc_req_send(array $who, string $to, string $message, string $limits = '
     $db->prepare('INSERT INTO comm_requests (from_id, to_id, message, status, created, expires) VALUES (?, ?, ?, \'pending\', ?, ?)')
         ->execute([$who['vrc_id'], $to, nc_cut($message, 500), time(), time() + NC_REQ_DAYS * 86400]);
     if (trim($limits) !== '') { require_once __DIR__ . '/adult.php'; ad_req_limits_set((int)$db->lastInsertId(), $limits); }   // 7.3.2: Grenzen-Vorschau
-    return ['link18' => nc_link_state($who['vrc_id'], $to), 'msg' => '💌 Anfrage geschickt.'];
+    return ['link18' => nc_link_state($who['vrc_id'], $to), 'msg' => 'Anfrage geschickt.'];
 }
 function nc_req_row(int $id): ?array { $st = nc_db()->prepare('SELECT * FROM comm_requests WHERE id = ?'); $st->execute([$id]); return $st->fetch(PDO::FETCH_ASSOC) ?: null; }
 function nc_req_answer(array $who, int $id, bool $accept): array {
@@ -991,7 +991,7 @@ function nc_req_answer(array $who, int $id, bool $accept): array {
     if (!$r || $r['to_id'] !== $who['vrc_id'] || $r['status'] !== 'pending' || (int)$r['expires'] < time()) throw new NcError('Anfrage nicht (mehr) offen.');
     if ($accept) nc_req_target($r['from_id']);
     nc_db()->prepare('UPDATE comm_requests SET status = ?, answered = ? WHERE id = ?')->execute([$accept ? 'accepted' : 'declined', time(), $id]);
-    return ['msg' => $accept ? '💞 Angenommen – ihr seid jetzt verbunden.' : 'Abgelehnt. Die andere Person sieht nur „nicht angenommen“.'];
+    return ['msg' => $accept ? 'Angenommen – ihr seid jetzt verbunden.' : 'Abgelehnt. Die andere Person sieht nur „nicht angenommen“.'];
 }
 /** Zurückziehen (eigene offene Anfrage) oder Verbindung lösen (beide Seiten) */
 function nc_req_withdraw(array $who, int $id): array {
@@ -1085,7 +1085,7 @@ function nc_sess_start(array $who, string $other, array $terms): array {
     $db = nc_db();
     $db->prepare("UPDATE comm_sessions SET status = 'ended', ended = ?, ended_by = ?, end_reason = 'replaced' WHERE status = 'proposed' AND a_id = ? AND b_id = ?")->execute([time(), $who['vrc_id'], $who['vrc_id'], $other]);
     $db->prepare('INSERT INTO comm_sessions (a_id, b_id, a_terms, status, created) VALUES (?, ?, ?, \'proposed\', ?)')->execute([$who['vrc_id'], $other, json_encode($t, JSON_UNESCAPED_UNICODE), time()]);
-    return ['session' => nc_sess_pub(nc_sess_row((int)$db->lastInsertId()), $who['vrc_id']), 'msg' => '🤝 Consent-Check geschickt – startet erst, wenn beide zugestimmt haben.'];
+    return ['session' => nc_sess_pub(nc_sess_row((int)$db->lastInsertId()), $who['vrc_id']), 'msg' => 'Consent-Check geschickt – startet erst, wenn beide zugestimmt haben.'];
 }
 function nc_sess_answer(array $who, int $id, bool $agree, array $terms): array {
     nc_need_nsfw($who);
@@ -1097,7 +1097,7 @@ function nc_sess_answer(array $who, int $id, bool $agree, array $terms): array {
     $a = json_decode($s['a_terms'], true) ?: [];
     $min = min((int)($a['minutes'] ?? 30), $t['minutes']);   // die kürzere Zeit gilt
     nc_db()->prepare("UPDATE comm_sessions SET b_terms = ?, status = 'ready', ready = ?, ends = ? WHERE id = ?")->execute([json_encode($t, JSON_UNESCAPED_UNICODE), time(), time() + $min * 60, $id]);
-    return ['session' => nc_sess_pub(nc_sess_row($id), $who['vrc_id']), 'msg' => '✅ Beide haben zugestimmt – ' . $min . ' min, Safewords gelten sofort.'];
+    return ['session' => nc_sess_pub(nc_sess_row($id), $who['vrc_id']), 'msg' => 'Beide haben zugestimmt – ' . $min . ' min, Safewords gelten sofort.'];
 }
 /** Beenden – jederzeit, von beiden Seiten, ohne Begründung (Safeword) */
 function nc_sess_end(array $who, int $id, string $reason): array {
@@ -1106,7 +1106,7 @@ function nc_sess_end(array $who, int $id, string $reason): array {
     if (!in_array($s['status'], ['proposed', 'ready'], true)) return ['msg' => 'Schon beendet.'];
     $reason = in_array($reason, ['safeword', 'done', 'cancel'], true) ? $reason : 'done';
     nc_db()->prepare("UPDATE comm_sessions SET status = 'ended', ended = ?, ended_by = ?, end_reason = ? WHERE id = ?")->execute([time(), $who['vrc_id'], $reason, $id]);
-    return ['msg' => $reason === 'safeword' ? '🛑 Safeword – beendet.' : 'Beendet.'];
+    return ['msg' => $reason === 'safeword' ? 'Safeword – beendet.' : 'Beendet.'];
 }
 
 // 9.5 Chaträume (Feed = Raum „#allgemein“)

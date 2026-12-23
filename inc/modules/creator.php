@@ -21,7 +21,7 @@ require_once APP_ROOT . '/inc/modules/me.php';
 
 const CR_SCHEMA = '1';
 /** feste Kategorien für Portfolio und Board – eigene Kategorien kommen je Creator dazu */
-const CR_CATS = ['avatar' => '🧍 Avatar', 'world' => '🌍 Welt', 'art' => '🎨 Kunst', 'asset' => '📦 Asset', 'other' => '✨ Sonstiges'];
+const CR_CATS = ['avatar' => 'Avatar', 'world' => 'Welt', 'art' => 'Kunst', 'asset' => 'Asset', 'other' => 'Sonstiges'];
 const CR_LINK_KINDS = ['booth' => ['🛍', 'Booth'], 'gumroad' => ['🛒', 'Gumroad'], 'kofi' => ['☕', 'Ko-fi'], 'patreon' => ['🎗', 'Patreon'], 'jinxxy' => ['🧩', 'Jinxxy'],
     'payhip' => ['💳', 'Payhip'], 'itch' => ['🎮', 'itch.io'], 'site' => ['🌐', 'Eigene Webseite'], 'other' => ['🔗', 'Shop']];
 /** Hostnamen → Shop-Art (nur zur Vorauswahl „automatisch“) */
@@ -177,7 +177,7 @@ function cr_clean_cats($raw): array {
     foreach (is_array($raw) ? $raw : preg_split('/[,\n]+/', (string)$raw) as $c) {
         $c = cr_text($c, 24);
         if (mb_strlen($c) < 2 || isset(CR_CATS[mb_strtolower($c)]) || in_array(mb_strtolower($c), array_map('mb_strtolower', $out), true)) continue;
-        foreach (CR_CATS as $l) if (mb_strtolower(trim(preg_replace('/^\S+\s/u', '', $l))) === mb_strtolower($c)) continue 2;
+        foreach (CR_CATS as $l) if (mb_strtolower($l) === mb_strtolower($c)) continue 2;
         $out[] = $c;
         if (count($out) >= 8) break;
     }
@@ -186,7 +186,7 @@ function cr_clean_cats($raw): array {
 /** alle Kategorien eines Creators: Schlüssel => Anzeige (eigene mit Präfix „x:“) */
 function cr_cats(array $page): array {
     $all = CR_CATS;
-    foreach ($page['custom'] as $c) $all['x:' . $c] = '🏷 ' . $c;
+    foreach ($page['custom'] as $c) $all['x:' . $c] = $c;
     return $all;
 }
 function cr_page_save(int $uid, array $in): array {

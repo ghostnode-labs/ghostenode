@@ -26,7 +26,7 @@ return [
             . '<div class="bw-bar"><i style="width:' . round($ratio) . '%" class="' . ($ratio >= 100 ? 'over' : ($ratio >= 85 ? 'warn' : '')) . '"></i></div>'
             . '<div class="bw-row"><span>💼 <span class="bw-m">' . eur($s['income']) . ' €</span></span><span>💸 <span class="bw-m">' . eur($s['expense']) . ' €</span></span></div>';
         if ($s['open'] > 0) $h .= '<div class="bw-open">⏳ <span class="bw-m">' . eur($s['open']) . ' €</span> noch offen</div>';
-        foreach ($bs['limits'] as $c => $l) if (($s['cats'][$c] ?? 0) > $l) $h .= '<div class="bw-warn">⚠ ' . e($c) . ': Limit überschritten</div>';
+        foreach ($bs['limits'] as $c => $l) if (($s['cats'][$c] ?? 0) > $l) $h .= '<div class="bw-warn">' . gn_ui('warnung') . ' ' . e($c) . ': Limit überschritten</div>';
         foreach (array_slice($s['cats'], 0, (int)$w->cfg['cats'], true) as $c => $v)
             $h .= '<div class="bw-cat"><span>' . budget_cat_icon($c) . ' ' . e($c) . '</span><span class="bw-m">' . eur($v) . ' €</span></div>';
         return $h . '</a>';

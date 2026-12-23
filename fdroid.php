@@ -18,7 +18,7 @@ $fdDown = speicher_bereich_down('fdroid');
 $date = fn(int $t) => $t > 0 ? date('d.m.Y H:i', $t) : '–';
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>F-Droid · GhostNode</title>
 <meta name="description" content="Eigene F-Droid-Paketquelle von GhostNode: VRC Nexus, Nexus Watch, Zifferblatt und Nexus Pet mit automatischen Updates.">
-<?php echo emoji_favicon('📦'); ?>
+<?php echo emoji_favicon('assets'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .fdr-eyebrow{color:var(--accent-cyan);font-size:.75rem;letter-spacing:3px;font-weight:700}
@@ -36,17 +36,17 @@ $date = fn(int $t) => $t > 0 ? date('d.m.Y H:i', $t) : '–';
 .fdr-empty{border:1px solid var(--accent-gold);color:var(--text-main,#e2e8f0);padding:14px 16px;border-radius:8px}
 </style></head><body>
 <div class="wrapper fdr-wrap">
-    <div class="nav-bar"><a href="index.php" class="nav-back">&larr; GHOST NODE</a><div class="nav-tabs"><a href="downloads.php" class="nav-tab">⬇ Downloads</a><a href="market.php" class="nav-tab">⭐ Marktplatz</a></div></div>
-    <header><div class="fdr-eyebrow">GHOST NODE // F-DROID</div><h1>📦 F-Droid-Paketquelle</h1>
+    <div class="nav-bar"><a href="index.php" class="nav-back">&larr; GHOST NODE</a><div class="nav-tabs"><a href="downloads.php" class="nav-tab">Downloads</a><a href="market.php" class="nav-tab">Marktplatz</a></div></div>
+    <header><div class="fdr-eyebrow">GHOST NODE // F-DROID</div><h1>F-Droid-Paketquelle</h1>
         <p class="fdr-note">Alle GhostNode-Android-Apps in der F-Droid-App: einmal hinzufügen, danach kommen Updates automatisch.</p></header>
 <?php if ($fdDown): ?>
     <div class="fdr-grid"><section class="panel sz-xl" aria-labelledby="fd-down"><div class="panel-title"><span id="fd-down">// Zusatzspeicher nicht erreichbar</span></div>
         <p class="fdr-empty" role="status">Die Paketquelle liegt auf unserem Zusatzspeicher, der gerade nicht erreichbar ist. Der Server verbindet ihn automatisch neu – bitte in ein paar Minuten noch einmal versuchen. Die Apps gibt es weiterhin direkt als APK.</p>
-        <p style="margin:12px 0 0"><a class="btn btn-gold" href="downloads.php">⬇ Zu den Downloads</a></p></section></div>
+        <p style="margin:12px 0 0"><a class="btn btn-gold" href="downloads.php">Zu den Downloads</a></p></section></div>
 <?php elseif (!$fd['published']): ?>
     <div class="fdr-grid"><section class="panel sz-xl" aria-labelledby="fd-none"><div class="panel-title"><span id="fd-none">// Noch nicht eingerichtet</span></div>
         <p class="fdr-empty" id="fdEmpty">Die Paketquelle ist gerade nicht verfügbar. Die Apps gibt es weiterhin direkt als APK.</p>
-        <p style="margin:12px 0 0"><a class="btn btn-gold" href="downloads.php">⬇ Zu den Downloads</a></p></section></div>
+        <p style="margin:12px 0 0"><a class="btn btn-gold" href="downloads.php">Zu den Downloads</a></p></section></div>
 <?php else: ?>
     <div class="fdr-grid" id="fdGrid">
         <section class="panel sz-l" aria-labelledby="fd-add"><div class="panel-title"><span id="fd-add">// Paketquelle hinzufügen</span></div>
@@ -57,7 +57,7 @@ $date = fn(int $t) => $t > 0 ? date('d.m.Y H:i', $t) : '–';
                 <li>Prüfen, dass der Fingerabdruck übereinstimmt, dann „Hinzufügen“.</li>
             </ol>
             <div class="fdr-url" style="margin-top:12px"><code id="fdUrl" data-no-i18n><?= e($fd['add_url']) ?></code>
-                <button type="button" class="btn btn-gold" data-fd-copy="<?= e($fd['add_url']) ?>">📋 Adresse kopieren</button></div>
+                <button type="button" class="btn btn-gold" data-fd-copy="<?= e($fd['add_url']) ?>">Adresse kopieren</button></div>
             <p class="fdr-note">Auf dem Handy direkt: <a href="<?= e($fd['add_url']) ?>" rel="nofollow">Paketquelle in F-Droid öffnen</a></p>
         </section>
         <section class="panel sz-s fdr-qr" aria-labelledby="fd-qrt"><div class="panel-title" style="width:100%"><span id="fd-qrt">// QR-Code</span></div>
@@ -78,7 +78,7 @@ $date = fn(int $t) => $t > 0 ? date('d.m.Y H:i', $t) : '–';
                     <small data-no-i18n><?= e($a['id']) ?></small>
                     <?php if ($a['anti']): ?><span><?php foreach (fd_anti_labels($a['anti']) as $l): ?><span class="fdr-tag"><?= e($l) ?></span><?php endforeach; ?></span><?php endif; ?></li>
             <?php endforeach; ?></ul><?php endif; ?>
-            <p class="fdr-note">Hinweise wie „nicht freier Netzdienst“ zeigt auch F-Droid an. 🔞 *** gibt es in VRC Nexus nur nach Altersprüfung.</p></section>
+            <p class="fdr-note">Hinweise wie „nicht freier Netzdienst“ zeigt auch F-Droid an. 18+ *** gibt es in VRC Nexus nur nach Altersprüfung.</p></section>
     </div>
 <?php endif; ?>
 </div>

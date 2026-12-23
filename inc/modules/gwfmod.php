@@ -385,7 +385,7 @@ function gwf_mod_may(?array $me): bool {
     } catch (Throwable $e) { return false; }
 }
 function gwf_mod_need(?array $me): void {
-    if (!gwf_mod_may($me)) throw new GwfError('Dafür brauchst du das Recht „🔞 18+-Moderator“, ein gültiges Verified 18+ und eine Anmeldung mit 2FA.', 403);
+    if (!gwf_mod_may($me)) throw new GwfError('Dafür brauchst du das Recht „18+-Moderator“, ein gültiges Verified 18+ und eine Anmeldung mit 2FA.', 403);
 }
 
 /** Zähler anderer Stellen mit dringenden Meldungen (nur Zahlen) und die Zeit der neuesten */

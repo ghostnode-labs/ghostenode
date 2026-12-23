@@ -73,12 +73,12 @@ function sg_ghostchat_url(int $uid): string { $u = function_exists('sitenav_serv
 /** HTML der Profilkarte (leer, wenn nichts zu zeigen ist) */
 function sg_card(int $uid, ?array $viewer): string {
     $p = sg_visible($uid, $viewer);
-    $gc = sg_ghostchat_available() && ($u = sg_ghostchat_url($uid)) !== '' && preg_match('#^https://#', $u) ? '<a class="btn btn-sm" href="' . e($u) . '" target="_blank" rel="noopener noreferrer">💬 In GhostChat schreiben</a>' : '';
+    $gc = sg_ghostchat_available() && ($u = sg_ghostchat_url($uid)) !== '' && preg_match('#^https://#', $u) ? '<a class="btn btn-sm" href="' . e($u) . '" target="_blank" rel="noopener noreferrer">In GhostChat schreiben</a>' : '';
     if (!$p && $gc === '') return '';
     $h = '<h2>Private Nachricht</h2>';
-    if ($p && ($p['url'] ?? '') !== '') $h .= '<p style="margin:0 0 8px"><a class="btn btn-sm" href="' . e($p['url']) . '" target="_blank" rel="noopener noreferrer">✉️ PN über Signal</a> ' . $gc . '</p>'
+    if ($p && ($p['url'] ?? '') !== '') $h .= '<p style="margin:0 0 8px"><a class="btn btn-sm" href="' . e($p['url']) . '" target="_blank" rel="noopener noreferrer">PN über Signal</a> ' . $gc . '</p>'
         . '<p class="muted" style="margin:0">' . e(SG_NOTE) . '</p>';
-    elseif ($p) $h .= '<p style="margin:0 0 8px">✉️ Signal: <code data-no-i18n>' . e($p['value']) . '</code> – in Signal unter „Neuer Chat → Benutzername suchen“ eingeben. ' . $gc . '</p>'
+    elseif ($p) $h .= '<p style="margin:0 0 8px">Signal: <code data-no-i18n>' . e($p['value']) . '</code> – in Signal unter „Neuer Chat → Benutzername suchen“ eingeben. ' . $gc . '</p>'
         . '<p class="muted" style="margin:0">' . e(SG_NOTE) . '</p>';
     else $h .= '<p style="margin:0">' . $gc . '</p>';
     return $h;

@@ -75,7 +75,7 @@ $wide = in_array($tpl, ['kanban', 'table', 'gallery', 'notes'], true);
 <div class="wrapper" style="max-width: <?php echo $wide ? '1280px' : '1050px'; ?>;">
     <div class="nav-bar">
         <a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a>
-        <?php if (can('pages.manage')): ?><a href="dashboard.php?edit=1#page-<?php echo (int)$page['id']; ?>" class="nav-tab" title="Titel, Beschreibung, Zugriff & Kategorie">⚙ Seiten-Einstellungen</a><?php endif; ?>
+        <?php if (can('pages.manage')): ?><a href="dashboard.php?edit=1#page-<?php echo (int)$page['id']; ?>" class="nav-tab" title="Titel, Beschreibung, Zugriff & Kategorie">Seiten-Einstellungen</a><?php endif; ?>
     </div>
 
     <header class="page-head">
@@ -92,7 +92,7 @@ $wide = in_array($tpl, ['kanban', 'table', 'gallery', 'notes'], true);
     </header>
 
     <?php if (!empty($_GET['msg'])): ?><div class="flash"><?php echo e($_GET['msg']); ?></div><?php endif; ?>
-    <?php if (!empty($_GET['error'])): ?><div class="flash err">⚠ <?php echo e($_GET['error']); ?></div><?php endif; ?>
+    <?php if (!empty($_GET['error'])): ?><div class="flash err"><?php echo e($_GET['error']); ?></div><?php endif; ?>
 
 <?php if ($tpl === 'links'): ?>
     <?php hub_flash(); ?>
@@ -110,7 +110,7 @@ $wide = in_array($tpl, ['kanban', 'table', 'gallery', 'notes'], true);
                     <?php foreach ($tools as $i => $tool): if (!nsfw_visible($tool, $catName)) continue; ?>
                         <div class="card-wrap">
                             <a href="<?php echo e($tool['url']); ?>" class="card" target="_blank" rel="noopener noreferrer">
-                                <div class="icon-wrapper"><?php echo e($tool['icon']); ?></div>
+                                <div class="icon-wrapper"><?php echo gn_sym((string)$tool['icon']); ?></div>
                                 <div class="info">
                                     <div class="title"><?php echo e($tool['title']); ?> <?php echo hub_nsfw_badge($tool, $catName); ?> <?php echo link_badge($tool['url']); ?></div>
                                     <?php if (($tool['desc'] ?? '') !== ''): ?><div class="desc"><?php echo format_inline($tool['desc'], ['links' => false]); ?></div><?php endif; ?>

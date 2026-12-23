@@ -41,7 +41,7 @@ return [
         $score = (int)round(array_sum(array_map(fn($c) => $c[0] ? $c[4] : 0, $checks)) / max(1, $total) * 100);
         $cls = $score >= 80 ? 'ok' : ($score >= 50 ? 'warn' : 'bad');
         $h = '<div class="ac-score ' . $cls . '"><span style="--p:' . $score . '"><b>' . $score . '</b></span><div>' . ($score >= 80 ? 'Gut geschützt' : ($score >= 50 ? 'Ausbaufähig' : 'Bitte absichern')) . '<small>' . count(array_filter($checks, fn($c) => !$c[0])) . ' offene Punkte</small></div></div><ul class="gx-list">';
-        foreach ($checks as [$ok, $ic, $txt, $href]) $h .= '<li class="gx-row"><span class="gx-ic">' . ($ok ? '✅' : '⚠️') . '</span><span class="gx-main">' . ($ok ? e($ic . ' ' . $txt) : '<a href="' . e($href) . '">' . e($ic . ' ' . $txt) . ' →</a>') . '</span></li>';
+        foreach ($checks as [$ok, $ic, $txt, $href]) $h .= '<li class="gx-row"><span class="gx-ic">' . gn_ui($ok ? 'ok' : 'warnung') . '</span><span class="gx-main">' . ($ok ? gn_sym((string)$ic) . ' ' . e($txt) : '<a href="' . e($href) . '">' . gn_sym((string)$ic) . ' ' . e($txt) . ' →</a>') . '</span></li>';
         return $h . '</ul>';
     },
 ];

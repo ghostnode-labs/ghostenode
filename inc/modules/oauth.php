@@ -171,7 +171,7 @@ function oa_token(array $p, string $basicUser = '', string $basicPass = ''): arr
     }
     $tok = 'gno_' . bin2hex(random_bytes(20));
     $db->prepare('INSERT INTO api_keys (user_id, name, prefix, key_hash, scopes, created) VALUES (?, ?, ?, ?, ?, ?)')
-        ->execute([(int)$c['user_id'], mb_substr('🔗 ' . $app['name'], 0, 40), substr($tok, 0, 10), hash('sha256', $tok), $c['scopes'], time()]);
+        ->execute([(int)$c['user_id'], mb_substr($app['name'], 0, 40), substr($tok, 0, 10), hash('sha256', $tok), $c['scopes'], time()]);
     $kid = (int)$db->lastInsertId();
     $db->prepare('INSERT INTO oauth_grants (user_id, app_id, key_id, scopes, created) VALUES (?, ?, ?, ?, ?)')->execute([(int)$c['user_id'], (int)$app['id'], $kid, $c['scopes'], time()]);
     $out = ['access_token' => $tok, 'token_type' => 'Bearer', 'scope' => str_replace(',', ' ', $c['scopes'])];

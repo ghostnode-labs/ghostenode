@@ -38,8 +38,8 @@
         if (selChan) selChan.disabled = !canDec || (!on && !!ws);
     }
     function sendJ(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
-    function setMuteUi() { bMute.setAttribute('aria-pressed', muted ? 'true' : 'false'); bMute.textContent = muted ? T('🔇 Mikro: stumm') : T('🎙 Mikro: an'); }
-    function setDeafUi() { bDeaf.setAttribute('aria-pressed', deaf ? 'true' : 'false'); bDeaf.textContent = deaf ? T('🔕 Lautsprecher: taub') : T('🔈 Lautsprecher: an'); }
+    function setMuteUi() { bMute.setAttribute('aria-pressed', muted ? 'true' : 'false'); bMute.textContent = muted ? T('Mikro: stumm') : T('Mikro: an'); }
+    function setDeafUi() { bDeaf.setAttribute('aria-pressed', deaf ? 'true' : 'false'); bDeaf.textContent = deaf ? T('Lautsprecher: taub') : T('Lautsprecher: an'); }
 
     // ---------------------------------------------------------------- Funktionsprüfung (Etappe 4)
     /** Prüft einmal, ob der Browser Opus über WebCodecs hören (Dekoder) und sprechen (Kodierer, 20-ms-Pakete) kann – nie ein Fehler, immer eine klare Meldung */
@@ -93,7 +93,7 @@
         var li = document.createElement('li');
         var n = document.createElement('b');
         var tag = document.createElement('span'); tag.className = 'vw-tag';
-        var talk = document.createElement('span'); talk.className = 'vw-talk'; talk.textContent = T('🔊 spricht'); talk.hidden = true;
+        var talk = document.createElement('span'); talk.className = 'vw-talk'; talk.textContent = T('spricht'); talk.hidden = true;
         var wrap = document.createElement('label'); wrap.className = 'vw-vol';
         var lt = document.createElement('span'); wrap.appendChild(lt);
         var inp = document.createElement('input'); inp.type = 'range'; inp.min = '0'; inp.max = '200'; inp.step = '5'; inp.value = String(vols.has(u.session) ? vols.get(u.session) : 100);
@@ -237,14 +237,14 @@
             startMic().then(function (ok) {
                 if (!ok || !want || !ws || ws.readyState !== 1) return;
                 talking = true; sendJ({ t: 'ptt', on: true });
-                bPtt.setAttribute('aria-pressed', 'true'); bPtt.textContent = T('🎤 Du sprichst …');
+                bPtt.setAttribute('aria-pressed', 'true'); bPtt.textContent = T('Du sprichst …');
                 render();
             });
         } else if (talking) {
             talking = false;
             try { if (enc && enc.state === 'configured') enc.flush().catch(function () {}); } catch (e) { /* egal */ }
             setTimeout(function () { sendJ({ t: 'ptt', on: false }); }, 40);   // letzte Pakete noch hinaus
-            bPtt.setAttribute('aria-pressed', 'false'); bPtt.textContent = T('🎤 Gedrückt halten zum Sprechen');
+            bPtt.setAttribute('aria-pressed', 'false'); bPtt.textContent = T('Gedrückt halten zum Sprechen');
             render();
         }
     }
@@ -278,7 +278,7 @@
         decs.clear(); users.clear(); speaking.forEach(function (t) { clearTimeout(t); }); speaking.clear(); rows.clear(); order = '';
         while (list.firstChild) list.removeChild(list.firstChild);
         ws = null; muted = false; deaf = false; render(); buttons(false); setMuteUi(); setDeafUi();
-        bPtt.setAttribute('aria-pressed', 'false'); bPtt.textContent = T('🎤 Gedrückt halten zum Sprechen');
+        bPtt.setAttribute('aria-pressed', 'false'); bPtt.textContent = T('Gedrückt halten zum Sprechen');
     }
     function connect() {
         if (ws) return;

@@ -351,7 +351,7 @@ function wa_panic_on(array $u, int $keyId): array {
     }
     $r = botlink_nsfw_set(false, $u);   // 18+ überall aus, GhostSocial API, GhostStrip-Chat-Sperre, Bot sofort benachrichtigen
     audit('Web-API: Not-Aus eingeschaltet', $who, 'security', $u);
-    return ['ok' => true, 'panic' => true, 'already' => false, 'pushed' => !empty($r['pushed']), 'message' => '🛑 Not-Aus: 18+ ist überall aus.'];
+    return ['ok' => true, 'panic' => true, 'already' => false, 'pushed' => !empty($r['pushed']), 'message' => 'Not-Aus: 18+ ist überall aus.'];
 }
 
 /** Dienst-/Bot-Konto (users.service_account, Migration 17 auf main)? Nutzt acc18_service_flag, wenn vorhanden; ohne Spalte gibt es kein Kennzeichen. Fehler → true (fail closed) */
@@ -516,8 +516,8 @@ function wa_bot_items(array $releases, array $incidents, array $news, int $since
         $out[] = ['type' => 'release', 'id' => 'release:' . $r['v'], 'time' => $t, 'title' => 'VRC Nexus ' . $r['v'], 'text' => 'Neue Version von VRC Nexus.', 'url' => (string)($r['url'] ?? '')];
     }
     foreach ($incidents as $i) {
-        $out[] = ['type' => 'incident', 'id' => 'incident:' . $i['id'] . ':' . (int)$i['start'], 'time' => (int)$i['start'], 'title' => '⚠ Störung: ' . $i['name'], 'text' => (string)($i['msg'] ?? ''), 'url' => $base . '/status.php'];
-        if (!empty($i['end'])) $out[] = ['type' => 'resolved', 'id' => 'resolved:' . $i['id'] . ':' . (int)$i['start'], 'time' => (int)$i['end'], 'title' => '✅ Wieder in Ordnung: ' . $i['name'], 'text' => '', 'url' => $base . '/status.php'];
+        $out[] = ['type' => 'incident', 'id' => 'incident:' . $i['id'] . ':' . (int)$i['start'], 'time' => (int)$i['start'], 'title' => 'Störung: ' . $i['name'], 'text' => (string)($i['msg'] ?? ''), 'url' => $base . '/status.php'];
+        if (!empty($i['end'])) $out[] = ['type' => 'resolved', 'id' => 'resolved:' . $i['id'] . ':' . (int)$i['start'], 'time' => (int)$i['end'], 'title' => 'Wieder in Ordnung: ' . $i['name'], 'text' => '', 'url' => $base . '/status.php'];
     }
     foreach ($news as $n) $out[] = ['type' => 'news', 'id' => (string)$n['id'], 'time' => (int)($n['ts'] ?? 0), 'title' => (string)$n['title'], 'text' => (string)($n['text'] ?? ''), 'url' => (string)($n['url'] ?? ''), 'kind' => (string)($n['kind'] ?? '')];
     $out = array_values(array_filter($out, fn($x) => $x['time'] > $since && (!$types || in_array($x['type'], $types, true))));

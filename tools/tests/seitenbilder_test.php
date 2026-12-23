@@ -130,26 +130,6 @@ require_once $root . '/inc/core/format.php';
 $note = format_text("# 🔔 Meins\n\n<h3>🔔 Zwei</h3>\n\n[spoiler=🔔 Drei]x[/spoiler]");
 t(substr_count($note, '🔔') === 3 && gn_heads($note) === $note, 'Überschriften aus Notizen (Markdown, HTML, BBCode) behalten ihr Emoji');
 
-// ---------- Übersetzung hinter einem Bild ----------
-$js = $tmp . '/i18n.js';
-file_put_contents($js, <<<'JS'
-const fs = require('fs'), vm = require('vm');
-const src = fs.readFileSync(process.argv[2], 'utf8').replace("if (document.readyState", "window.__t = { tr, trPic }; if (1) {} else if (document.readyState");
-const el = (cls, text = '', prev = null, parent = null) => ({ cls, textContent: text, previousElementSibling: prev, parentElement: parent, lastElementChild: null, matches(s) { return !!cls && s.split(',').some(x => x.trim().endsWith('.' + cls) || x.trim() === cls); } });
-const node = (v, prev = null, parent = null) => ({ nodeValue: v, previousElementSibling: prev, parentElement: parent });
-const w = { SiteDict: { en: { '🔔 Hinweise': '🔔 Notices', '✓ Weg': '✓ gone', '🔒 Zu': '🔒 closed', '🚪 Zu': '🚪 shut', '← Zurück': '← Back' } } };
-vm.runInNewContext(src, { window: w, document: {}, navigator: { language: 'en' }, localStorage: { getItem: () => 'en' }, WeakMap, MutationObserver: class {}, NodeFilter: {} });
-const T = w.__t, pic = el('gn-pi'), out = [];
-const wrap = el('gi'); wrap.lastElementChild = pic;
-out.push(T.trPic(node(' Hinweise', pic)) === 'Notices', T.trPic(node('Hinweise', null, el('gt', 'Hinweise', wrap))) === 'Notices');
-out.push(T.tr('Hinweise') === null, T.trPic(node('Hinweise')) === null, T.trPic(node('Hinweise', el('b', 'Name'))) === null);
-out.push(T.trPic(node('Zu', pic)) === null, T.trPic(node('Zurück', pic)) === null, T.trPic(node('constructor', pic)) === null);
-console.log(out.map(Number).join(''));
-JS);
-$node = trim((string)shell_exec('command -v node'));
-if ($node === '') echo "übersprungen: node fehlt\n";
-else t(trim((string)shell_exec(escapeshellarg($node) . ' ' . escapeshellarg($js) . ' ' . escapeshellarg($root . '/assets/js/site-i18n.js') . ' 2>&1')) === '11111111', 'Übersetzung ohne Emoji nur direkt hinter einem Seitenbild, nie bei freiem Text oder doppeldeutigen Einträgen');
-
 // ---------- geschützte Bereiche verraten nichts ----------
 pages_sync();
 $guest = sitenav_html();
@@ -162,6 +142,29 @@ foreach (array_merge(glob($root . '/*.php'), glob($root . '/inc/core/*.php'), gl
     if (preg_match("/(?:gn_img\\(|'img' => )'z\\d'|pages\\/z\\d/", (string)file_get_contents($f)) && !in_array(basename($f), ['regeln18.php', 'chat18.php', 'daten18.php', 'auszeit18.php'], true)) $hit[] = basename($f);
 foreach (array_merge(glob($root . '/assets/js/*.js'), glob($root . '/*.js'), glob($root . '/*.webmanifest')) as $f) if (preg_match('#pages/z\d|[\'"]z[1-9]\.svg#', (string)file_get_contents($f))) $hit[] = basename($f);
 t(!$hit, 'keine Zuordnung in öffentlichen Seiten, Skripten, Service-Worker oder Manifest ' . implode(' ', $hit));
+
+// ---------- Übersetzung: Texte neben Bildern und Zeichen stehen ohne Emoji im Wörterbuch ----------
+$js = $tmp . '/i18n.js';
+file_put_contents($js, <<<'JS'
+const fs = require('fs'), vm = require('vm'), root = process.argv[2];
+const w = {}; vm.runInNewContext(fs.readFileSync(root + '/assets/js/site-dict.js', 'utf8'), { window: w });
+const src = fs.readFileSync(root + '/assets/js/site-i18n.js', 'utf8').replace('if (document.readyState', 'if (1) {} else if (document.readyState');
+const bad = [];
+for (const lang of ['en', 'fr', 'ja']) {
+    const win = { SiteDict: w.SiteDict };
+    vm.runInNewContext(src, { window: win, document: {}, navigator: { language: lang }, localStorage: { getItem: () => lang }, WeakMap, MutationObserver: class {}, NodeFilter: {} });
+    for (const s of ['Hinweise', 'Einstellungen', 'Darstellung', 'Altersfreigabe', 'Öffentliches Profil', 'Sperren', 'Protokoll', 'gesperrt', 'Start']) {
+        const d = w.SiteDict[lang][s];
+        if (d === undefined || win.gnT(' ' + s) !== d) bad.push(lang + ':' + s);
+    }
+    if (win.gnT('constructor') !== 'constructor' || win.gnT('Xq Spielername') !== 'Xq Spielername') bad.push(lang + ':frei');
+    for (const k of Object.keys(w.SiteDict[lang])) if (/^\p{Extended_Pictographic}/u.test(k) && !/^[©®™↔↕↖↗↘↙↩↪▶◀★☆✓✕✗]/u.test(k)) bad.push(lang + ':Schlüssel ' + k);
+}
+console.log(bad.length ? bad.slice(0, 12).join(' | ') : 'ok');
+JS);
+$node = trim((string)shell_exec('command -v node'));
+if ($node === '') echo "übersprungen: node fehlt\n";
+else { $aus = trim((string)shell_exec(escapeshellarg($node) . ' ' . escapeshellarg($js) . ' ' . escapeshellarg($root) . ' 2>&1')); t($aus === 'ok', 'Beschriftungen neben Bildern werden in EN/FR/JA übersetzt, keine Emoji-Schlüssel' . ($aus === 'ok' ? '' : ': ' . $aus)); }
 
 echo "\n" . ($n - $fails) . " von $n Tests ok\n";
 exit($fails ? 1 : 0);

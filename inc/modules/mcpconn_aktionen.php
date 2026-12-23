@@ -201,8 +201,8 @@ function mcca_read_job(array $u, array $ctx, string $tool, array $a): array {
 /** Werkzeug + Eingabe → [Auftrag, Argument, lesbarer Name] (feste Liste; Eingaben sind schon gegen das Schema geprüft, hier noch einmal) */
 function mcca_change_spec(string $tool, array $a): array {
     switch ($tool) {
-        case 'backup_starten': return ['backup', '', '💾 Backup jetzt'];
-        case 'update_starten': return ['update', '', '⬆ ghostnode update'];
+        case 'backup_starten': return ['backup', '', 'Backup jetzt'];
+        case 'update_starten': return ['update', '', 'ghostnode update'];
         case 'dienst_neustarten':
             $d = (string)($a['dienst'] ?? '');
             if (!in_array($d, MCCA_SERVICES, true)) throw new McpToolError('Unbekannter Dienst.');
@@ -211,7 +211,7 @@ function mcca_change_spec(string $tool, array $a): array {
         case 'wartung':
             $m = (string)($a['modus'] ?? '');
             if (!in_array($m, ['an', 'aus'], true)) throw new McpToolError('Modus: an oder aus.');
-            return [FG_MAINT_ACTION, $m, '🛠 Wartungsmodus ' . $m];
+            return [FG_MAINT_ACTION, $m, 'Wartungsmodus ' . $m];
         case 'mastodon_quelle':
             $q = (string)($a['quelle'] ?? '');
             if (!in_array($q, ['original', 'ghostnode'], true)) throw new McpToolError('Quelle: original oder ghostnode.');
@@ -241,7 +241,7 @@ function mcca_change(array $u, array $ctx, string $tool, array $a): array {
     if ((string)$row['job_id'] !== $id) throw new McpToolError('Anfrage konnte nicht angelegt werden.');
     site_db()->prepare('INSERT INTO mcc_actions (job_id, rid, user_id, family, tool, action, arg, zeilen, created) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)')
        ->execute([$id, (string)$row['rid'], $uid, mcc_tag((string)$ctx['family']), $tool, $action, $arg, time()]);
-    return ['text' => '🔐 ' . $name . ': wartet auf Freigabe. Bitte in der Admin-App (Handy/Uhr) unter „Freigaben“ bestätigen – gültig bis ' . date('H:i', (int)$row['expires'])
+    return ['text' => $name . ': wartet auf Freigabe. Bitte in der Admin-App (Handy/Uhr) unter „Freigaben“ bestätigen – gültig bis ' . date('H:i', (int)$row['expires'])
             . '. Kennung ' . $id . ' (Stand mit status_anfrage). Ohne deine Bestätigung passiert nichts.',
         'data' => ['id' => $id, 'status' => 'wartet_auf_freigabe', 'action' => $name, 'expires' => mcca_iso((int)$row['expires'])], 'audit' => $action . ($arg !== '' ? ' ' . $arg : '') . ' → Anfrage ' . $id];
 }
@@ -269,16 +269,16 @@ function mcca_update(array $u, array $ctx, array $a): array {
     if ((string)$row['job_id'] !== $id) throw new McpToolError('Anfrage konnte nicht angelegt werden.');
     site_db()->prepare('INSERT INTO mcc_actions (job_id, rid, user_id, family, tool, action, arg, zeilen, created) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)')
        ->execute([$id, (string)$row['rid'], $uid, mcc_tag((string)$ctx['family']), 'update_freigeben', UF_ACTION, $teil . ' ' . $sha, time()]);
-    return ['text' => '⬆️ Update ' . UF_TEILE[$teil] . ' → ' . substr($sha, 0, 12) . ': wartet auf Freigabe. Der Server legt das Angebot auf die Freigabe-Seite ' . (uf_info()['host'] ?: 'freigabe.<domain>') . ' – dort mit deinem Update-Passkey bestätigen (Link auch in der Admin-Zentrale → 🖥 Server → ⬆️ Update freigeben), gültig bis '
+    return ['text' => 'Update ' . UF_TEILE[$teil] . ' → ' . substr($sha, 0, 12) . ': wartet auf Freigabe. Der Server legt das Angebot auf die Freigabe-Seite ' . (uf_info()['host'] ?: 'freigabe.<domain>') . ' – dort mit deinem Update-Passkey bestätigen (Link auch in der Admin-Zentrale → Server → Update freigeben), gültig bis '
             . date('H:i', (int)$row['expires']) . '. Kennung ' . $id . ' (Stand mit status_anfrage). Claude kann nie selbst freigeben.',
         'data' => ['id' => $id, 'status' => 'wartet_auf_freigabe', 'action' => 'update_commit ' . $teil . ' ' . $sha, 'expires' => mcca_iso((int)$row['expires'])], 'audit' => UF_ACTION . ' ' . $teil . ' ' . $sha . ' → Anfrage ' . $id];
 }
 
 // ---------------------------------------------------------------- Stand einer Anfrage
 
-const MCCA_STATUS_TEXT = ['wartet_auf_freigabe' => '⏳ wartet auf deine Freigabe in der Admin-App', 'freigegeben' => '✅ freigegeben – der Server holt den Auftrag innerhalb einer Minute ab',
-    'abgelehnt' => '❌ abgelehnt', 'abgelaufen' => '⌛ abgelaufen (keine Entscheidung bzw. nicht abgeholt)', 'wartet' => '⏳ wartet auf den Server (innerhalb einer Minute)',
-    'laeuft' => '▶ läuft', 'fertig' => '✔ fertig', 'fehler' => '✖ mit Fehler beendet', 'vom_server_abgelehnt' => '✖ vom Server abgelehnt'];
+const MCCA_STATUS_TEXT = ['wartet_auf_freigabe' => 'wartet auf deine Freigabe in der Admin-App', 'freigegeben' => 'freigegeben – der Server holt den Auftrag innerhalb einer Minute ab',
+    'abgelehnt' => 'abgelehnt', 'abgelaufen' => 'abgelaufen (keine Entscheidung bzw. nicht abgeholt)', 'wartet' => 'wartet auf den Server (innerhalb einer Minute)',
+    'laeuft' => '▶ läuft', 'fertig' => 'fertig', 'fehler' => 'mit Fehler beendet', 'vom_server_abgelehnt' => 'vom Server abgelehnt'];
 
 function mcca_status(array $u, string $id): array {
     $own = auth_account();
@@ -317,7 +317,7 @@ function mcca_status(array $u, string $id): array {
             if ($out !== '') {
                 if ((string)$row['action'] === 'check' && $status !== 'vom_server_abgelehnt') {
                     [$txt, $cut, $f, $w] = mcca_check_summary($out);
-                    $data += ['output' => $txt, 'output_truncated' => $cut, 'failed' => $f, 'warnings' => $w, 'output_kind' => 'nur ✖/⚠-Zeilen'];
+                    $data += ['output' => $txt, 'output_truncated' => $cut, 'failed' => $f, 'warnings' => $w, 'output_kind' => 'nur Fehler- und Warnzeilen'];
                 } else {
                     [$txt, $cut] = mcca_cap($out, (int)$row['zeilen'] > 0 ? (int)$row['zeilen'] : MCCA_OUT_LINES);
                     $data += ['output' => $txt, 'output_truncated' => $cut];
@@ -348,7 +348,7 @@ function mcca_tools(array $user, array $ctx): array {
         ['name' => 'speicher', 'title' => 'Speicher und RAM', 'scope' => 'aktionen.read', 'annotations' => $ro, 'inputSchema' => $none, 'handler' => fn($a) => mcca_speicher($user),
          'description' => 'RAM, Swap, Plattenbelegung je Dateisystem, Last und Laufzeit. Nur lesen.'],
         ['name' => 'pruefung', 'title' => 'Prüfung starten', 'scope' => 'aktionen.read', 'annotations' => $job, 'inputSchema' => $none, 'handler' => $r('pruefung'),
-         'description' => 'Startet „ghostnode check“ (ändert nichts). Ergebnis mit status_anfrage: nur die ✖/⚠-Zeilen und die Schlusszeile.'],
+         'description' => 'Startet „ghostnode check“ (ändert nichts). Ergebnis mit status_anfrage: nur die Fehler- und Warnzeilen und die Schlusszeile.'],
         ['name' => 'protokoll', 'title' => 'Protokoll lesen', 'scope' => 'aktionen.read', 'annotations' => $job, 'handler' => $r('protokoll'),
          'inputSchema' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['dienst'],
             'properties' => ['dienst' => $svc, 'zeilen' => ['type' => 'integer', 'minimum' => 1, 'maximum' => MCCA_OUT_LINES, 'description' => 'letzte Zeilen (1–' . MCCA_OUT_LINES . ', Standard 40)']]],

@@ -201,7 +201,7 @@ $v = static fn(string $f): string => '?v=' . (int)@filemtime(__DIR__ . '/' . $f)
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title><?php echo e($title); ?> · GhostNode</title>
     <meta name="description" content="Filme, Serien und Anime entdecken, Release-Kalender und Streaming-Finder – Daten von TMDB, ohne Werbung und Tracking.">
-    <?php echo emoji_favicon('🎬'); ?>
+    <?php echo emoji_favicon('ghostmovie'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/community.css">
     <link rel="stylesheet" href="assets/css/hubside.css<?php echo $v('assets/css/hubside.css'); ?>">
@@ -214,12 +214,12 @@ $v = static fn(string $f): string => '?v=' . (int)@filemtime(__DIR__ . '/' . $f)
 <div class="wrapper hs-wrap">
 <div class="hs-shell" data-hs-anchors>
     <aside class="hs-side" aria-label="GhostMovie Navigation">
-        <button type="button" class="hs-side-toggle" aria-expanded="false" aria-controls="mvTabs"><span aria-hidden="true">☰</span> <b data-hs-now><?php echo e(MV_VIEWS[$navView][1]); ?></b></button>
+        <button type="button" class="hs-side-toggle" aria-expanded="false" aria-controls="mvTabs"><span aria-hidden="true"><?php echo gn_ui('menue'); ?></span> <b data-hs-now><?php echo e(MV_VIEWS[$navView][1]); ?></b></button>
         <nav class="hs-tabs" id="mvTabs" aria-label="Bereiche">
             <div class="hs-sgroup" role="group" aria-labelledby="mvSg">
-                <div class="hs-shead" id="mvSg"><span aria-hidden="true">🎬</span>GhostMovie</div>
+                <div class="hs-shead" id="mvSg"><span aria-hidden="true"><?= gn_ui('video') ?></span>GhostMovie</div>
                 <?php foreach (MV_VIEWS as $k => [$ic, $label]): ?>
-                <a href="ghostmovie.php<?php echo $k === 'start' ? '' : '?v=' . $k; ?>"<?php echo $k === $navView ? ($view === 'detail' ? ' aria-current="true" class="active"' : ' aria-current="page" class="active"') : ''; ?>><span aria-hidden="true"><?php echo $ic; ?></span><b><?php echo e($label); ?></b></a>
+                <a href="ghostmovie.php<?php echo $k === 'start' ? '' : '?v=' . $k; ?>"<?php echo $k === $navView ? ($view === 'detail' ? ' aria-current="true" class="active"' : ' aria-current="page" class="active"') : ''; ?>><span aria-hidden="true"><?php echo gn_sym((string)$ic); ?></span><b><?php echo e($label); ?></b></a>
                 <?php endforeach; ?>
             </div>
         </nav>

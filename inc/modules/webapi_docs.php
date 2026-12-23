@@ -63,11 +63,11 @@ function wad_admin_endpoints(): array {
         ['m' => 'GET', 'p' => 'admin/safety', 'scope' => 'admin', 'sum' => 'Schutzschalter: Not-Aus, Wartungsmodus und letztes Backup (<code>ok</code> = keine Backup-Warnung der Stufe „Problem“). '
             . '<code>can_panic</code> ist nur <code>true</code>, wenn der Schlüssel zusätzlich das Recht <span class="sc">admin.panic</span> hat. Braucht ein Konto mit admin.access.', 'params' => [],
          'res' => '{"panic":false,"maintenance":false,"backup":{"time":"2026-12-18T03:17:42+01:00","ok":true},"can_panic":false}'],
-        ['m' => 'POST', 'p' => 'admin/panic', 'scope' => 'admin.panic', 'write' => true, 'sum' => '🛑 Not-Aus <b>einschalten</b> – derselbe Schalter wie in der Zentrale und der Admin-App (18+ überall aus, Bot sofort benachrichtigt). '
+        ['m' => 'POST', 'p' => 'admin/panic', 'scope' => 'admin.panic', 'write' => true, 'sum' => 'Not-Aus <b>einschalten</b> – derselbe Schalter wie in der Zentrale und der Admin-App (18+ überall aus, Bot sofort benachrichtigt). '
             . 'Nur genau <code>{"on":true}</code>; <code>{"on":false}</code> → 403 (aufheben nur in der Zentrale mit 2FA), alles andere → 400. Wiederholt = ohne Wirkung (<code>already:true</code>). '
             . 'Höchstens ' . WA_PANIC_RATE . ' Aufrufe/min je Schlüssel; jeder Aufruf steht im Audit-Log (Schlüssel-Nummer, Konto, IP). Das Recht <span class="sc">admin.panic</span> vergibt nur die Besitzerin in der Zentrale.', 'params' => [
             ['on', 'body', 'bool', true, 'Immer <code>true</code>', 'true']],
-         'res' => '{"ok":true,"panic":true,"already":false,"pushed":true,"message":"🛑 Not-Aus: 18+ ist überall aus."}'],
+         'res' => '{"ok":true,"panic":true,"already":false,"pushed":true,"message":"Not-Aus: 18+ ist überall aus."}'],
     ];
 }
 

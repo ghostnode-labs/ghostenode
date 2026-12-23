@@ -63,7 +63,7 @@ function cr_admin_form(string $act, array $hidden = [], string $attrs = ''): str
 /** 9.9: Panel „Verifizierung“ (Anträge prüfen, Abzeichen entziehen) */
 function admin_creator_verify_panel(): void {
     $req = cv_list('requested'); $ok = cv_list('verified');
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ✔ Verifizierung – Anträge (' . count($req) . ')</span></div>';
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('v-checkliste', 22) . ' Verifizierung – Anträge (' . count($req) . ')</span></div>';
     if (!$req) echo '<p class="muted">Keine offenen Anträge.</p>';
     else {
         echo '<div class="cr-gna-scroll"><table class="cr-gna-tbl"><thead><tr><th>Creator</th><th>Begründung / Nachweis</th><th>Seit</th><th>Entscheidung</th></tr></thead><tbody>';
@@ -100,18 +100,18 @@ function admin_creator_view(): void {
     echo '<div class="grid2">';
     if (can('creator.verify')) admin_creator_verify_panel();
     if ($verifyOnly) { echo '</div>'; return; }
-    echo '<div class="panel sz-s"><div class="panel-title"><span>// 🎨 Überblick</span></div>'
-        . '<div class="kv"><span class="muted">Bereich</span><b>' . (cr_on() ? '✔ an' : 'aus') . '</b></div>'
+    echo '<div class="panel sz-s"><div class="panel-title"><span>// ' . gn_img('creator', 22) . ' Überblick</span></div>'
+        . '<div class="kv"><span class="muted">Bereich</span><b>' . (cr_on() ? 'an' : 'aus') . '</b></div>'
         . '<div class="kv"><span class="muted">Öffentliche Seiten</span><b>' . $o['pages'] . '</b></div><div class="kv"><span class="muted">Ausgeblendet</span><b>' . $o['hidden'] . '</b></div>'
         . '<div class="kv"><span class="muted">Portfolio-Bilder</span><b>' . $o['items'] . '</b></div><div class="kv"><span class="muted">Offene Aufträge</span><b>' . $o['requests'] . '</b></div>'
         . '<div class="kv"><span class="muted">Auf Wartelisten</span><b>' . $o['waiting'] . '</b></div><div class="kv"><span class="muted">Offene Meldungen</span><b>' . $o['reports'] . '</b></div>'
         . '<p class="muted small"><a href="creator.php">Verzeichnis</a> · <a href="creatorboard.php">Auftrags-Board</a>. Creator ist, wer das Recht <code>creator.page</code> hat (Rollen & Rechte).</p></div>';
 
-    echo '<div class="panel sz-l"><div class="panel-title"><span>// ⚙ Einstellungen</span></div>' . cr_admin_form('cr_settings')
+    echo '<div class="panel sz-l"><div class="panel-title"><span>// ' . gn_img('einstellungen', 22) . ' Einstellungen</span></div>' . cr_admin_form('cr_settings')
         . '<div class="cr-gna-two"><div>' . $chk('on', 'Creator-Bereich eingeschaltet', 'aus = keine Creator-Seiten, kein Board') . $chk('portfolio', 'Portfolio (Bilder)') . $chk('wait', 'Wartelisten')
         . $chk('links', 'Shop-Links', 'nur https, Klicks über Weiterleitung gezählt') . $chk('stats', 'Statistik', 'Tageszähler ohne IP-Adressen') . $chk('board', 'Auftrags-Board')
         . '<label class="cr-gna-row"><span>Wer bekommt eine Creator-Seite?</span><select name="who">';
-    foreach (['perm' => 'nur Rollen mit dem Recht „creator.page“', 'perm_tag' => 'Recht „creator.page“ oder Nexus-Tag „🎨 Creator“', 'all' => 'alle angemeldeten Konten'] as $k => $l)
+    foreach (['perm' => 'nur Rollen mit dem Recht „creator.page“', 'perm_tag' => 'Recht „creator.page“ oder Nexus-Tag „Creator“', 'all' => 'alle angemeldeten Konten'] as $k => $l)
         echo '<option value="' . $k . '"' . (cr_cfg('who') === $k ? ' selected' : '') . '>' . e($l) . '</option>';
     echo '</select></label></div><div>'
         . $num('max_items', 'Bilder je Creator') . $num('max_mb', 'MB je Bild') . $num('uploads_day', 'Uploads je Tag') . $num('max_links', 'Shop-Links je Creator')
@@ -143,7 +143,7 @@ function admin_creator_view(): void {
 
     // ---- Creator-Seiten
     $pages = cr_admin_pages();
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// 🎨 Creator-Seiten (' . count($pages) . ')</span></div>';
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('creator', 22) . ' Creator-Seiten (' . count($pages) . ')</span></div>';
     if (!$pages) echo '<p class="muted">Noch keine Creator-Seiten.</p>';
     else {
         echo '<div class="cr-gna-scroll"><table class="cr-gna-tbl"><thead><tr><th>Creator</th><th>Status</th><th>Bilder</th><th>Aktion</th></tr></thead><tbody>';
@@ -151,7 +151,7 @@ function admin_creator_view(): void {
             $uid = (int)$p['user_id'];
             $slug = preg_match(ME_SLUG_RE, (string)$p['slug']) ? (string)$p['slug'] : '';
             echo '<tr><td>' . ($slug !== '' ? '<a href="' . e(cr_url($slug)) . '" target="_blank" rel="noopener">' . e($p['name']) . '</a>' : e($p['name'])) . '<br><small class="muted">' . e(mb_substr((string)$p['headline'], 0, 80)) . '</small></td>'
-                . '<td>' . ((int)$p['hidden'] ? '⚠ ausgeblendet' : ((int)$p['enabled'] ? 'öffentlich' : 'Entwurf')) . (cr_banned($uid) ? '<br><b>gesperrt</b>' : '') . '</td><td>' . (int)$p['items'] . '</td>'
+                . '<td>' . ((int)$p['hidden'] ? 'ausgeblendet' : ((int)$p['enabled'] ? 'öffentlich' : 'Entwurf')) . (cr_banned($uid) ? '<br><b>gesperrt</b>' : '') . '</td><td>' . (int)$p['items'] . '</td>'
                 . '<td><div class="cr-gna-act">' . cr_admin_form('cr_mod', ['kind' => 'page', 'ref' => $uid, 'remove' => (int)$p['hidden'] ? 0 : 1]) . '<button class="btn btn-sm' . ((int)$p['hidden'] ? '' : ' btn-red') . '">' . ((int)$p['hidden'] ? 'Wieder zeigen' : 'Ausblenden') . '</button></form>'
                 . cr_admin_form('cr_ban', ['user' => $uid, 'ban' => cr_banned($uid) ? 0 : 1]) . '<button class="btn btn-sm">' . (cr_banned($uid) ? 'Entsperren' : 'Sperren') . '</button></form></div></td></tr>';
         }
@@ -161,7 +161,7 @@ function admin_creator_view(): void {
 
     // ---- Aufträge
     $reqs = cr_admin_requests();
-    echo '<div class="panel sz-m"><div class="panel-title"><span>// 📋 Neueste Aufträge</span></div>';
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// ' . gn_img('auftraege', 22) . ' Neueste Aufträge</span></div>';
     if (!$reqs) echo '<p class="muted">Noch keine Aufträge.</p>';
     else {
         echo '<div class="cr-gna-scroll"><table class="cr-gna-tbl"><thead><tr><th>Auftrag</th><th>Von</th><th>Status</th><th>Aktion</th></tr></thead><tbody>';
@@ -177,7 +177,7 @@ function admin_creator_view(): void {
 
     // ---- Ausgeblendete Bilder & entfernte Angebote (wiederherstellen)
     $hid = cr_admin_hidden();
-    echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🙈 Ausgeblendet (' . (count($hid['items']) + count($hid['offers'])) . ')</span></div>';
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ' . gn_img('datenschutz', 22) . ' Ausgeblendet (' . (count($hid['items']) + count($hid['offers'])) . ')</span></div>';
     if (!$hid['items'] && !$hid['offers']) echo '<p class="muted">Nichts ausgeblendet.</p>';
     else {
         echo '<div class="cr-gna-scroll"><table class="cr-gna-tbl"><thead><tr><th>Was</th><th>Inhalt</th><th>Von</th><th>Aktion</th></tr></thead><tbody>';

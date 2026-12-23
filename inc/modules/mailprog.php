@@ -43,7 +43,7 @@ const MP_FAIL_MAX_LOGIN = 10;         // Fehlversuche je Adresse VON DERSELBEN I
 const MP_FAIL_MAX_IP = 30;            // Fehlversuche je IP (IPv6: je /64) im Fenster, egal für welche Adresse
 const MP_SERVICES = ['imap', 'pop3', 'smtp', 'sieve'];
 const MP_PORTS = ['imap' => 993, 'pop3' => 995, 'smtp_tls' => 465, 'smtp_starttls' => 587];
-const MP_ROUNDCUBE_NAME = '🌐 GhostNode-Webmail';
+const MP_ROUNDCUBE_NAME = 'GhostNode-Webmail';
 if (!defined('MP_ENV_FILE')) define('MP_ENV_FILE', '/etc/ghostnode/mailprog.env');
 
 class MailProgError extends RuntimeException {}

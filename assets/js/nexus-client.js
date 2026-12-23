@@ -32,7 +32,7 @@
         setTimeout(() => t.classList.add('out'), 2600);
         setTimeout(() => t.remove(), 3200);
     }
-    const fail = e => toast('⚠ ' + e.message, true);
+    const fail = e => toast('' + e.message, true);
 
     let data = null, sub = store.get('sub', 'live'), timer = null, built = false, openNow = false;
     let logBefore = 0;
@@ -44,26 +44,26 @@
             <div class="nc-live" id="ncLive"></div>
             <div class="nc-kpis" id="ncKpis"></div>
             <nav class="nc-sub" id="ncSub">
-                <button type="button" class="chip" data-sub="live">📡 Live &amp; OSC</button>
-                <button type="button" class="chip" data-sub="log">📜 Spiel-Log</button>
-                <button type="button" class="chip" data-sub="people">🧑‍🤝‍🧑 Getroffen</button>
-                <button type="button" class="chip" data-sub="visits">🌐 Besuche</button>
-                <button type="button" class="chip" data-sub="devices">🔑 Geräte &amp; Download</button>
+                <button type="button" class="chip" data-sub="live">Live &amp; OSC</button>
+                <button type="button" class="chip" data-sub="log">Spiel-Log</button>
+                <button type="button" class="chip" data-sub="people">Getroffen</button>
+                <button type="button" class="chip" data-sub="visits">Besuche</button>
+                <button type="button" class="chip" data-sub="devices">Geräte &amp; Download</button>
             </nav>
             <div class="nc-pane" data-p="live">
                 <div class="nc-grid">
                     <form class="nc-card" id="ncChat">
-                        <h4>💬 Chatbox</h4>
+                        <h4>Chatbox</h4>
                         <textarea name="text" maxlength="144" rows="3" placeholder="Text für die VRChat-Chatbox (max. 144 Zeichen)"></textarea>
                         <div class="nc-row"><span class="muted small" id="ncChatN">0 / 144</span>
                             <label class="check small"><input type="checkbox" name="sound" checked> Ton</label>
-                            <button type="button" class="btn btn-sm" data-typing="1" title="Tipp-Anzeige ein">⌨️ tippt …</button>
-                            <button type="button" class="btn btn-sm" data-typing="0" title="Tipp-Anzeige aus">⌨️ aus</button>
+                            <button type="button" class="btn btn-sm" data-typing="1" title="Tipp-Anzeige ein">tippt …</button>
+                            <button type="button" class="btn btn-sm" data-typing="0" title="Tipp-Anzeige aus">aus</button>
                             <button class="btn btn-sm btn-gold">Senden</button></div>
                         <button type="button" class="nc-link" data-save="chatbox">☆ als Schnellknopf speichern</button>
                     </form>
                     <form class="nc-card" id="ncParam">
-                        <h4>🎛️ Avatar-Parameter</h4>
+                        <h4>Avatar-Parameter</h4>
                         <div class="nc-row"><input type="text" name="name" placeholder="Parametername, z. B. Ears_Wiggle" list="ncParamList" required>
                             <select name="type"><option value="bool">An/Aus</option><option value="int">Ganzzahl</option><option value="float">Kommazahl</option></select></div>
                         <datalist id="ncParamList"></datalist>
@@ -71,19 +71,19 @@
                         <div class="nc-row"><button class="btn btn-sm btn-gold">Setzen</button><button type="button" class="nc-link" data-save="param">☆ als Schnellknopf speichern</button></div>
                     </form>
                     <div class="nc-card">
-                        <h4>🎮 Eingaben</h4>
+                        <h4>Eingaben</h4>
                         <div class="nc-inputs">
                             <button type="button" class="btn btn-sm" data-input="Jump">⤒ Springen</button>
-                            <button type="button" class="btn btn-sm" data-input="Voice">🎙️ Mikro an/aus</button>
+                            <button type="button" class="btn btn-sm" data-input="Voice">Mikro an/aus</button>
                             <button type="button" class="btn btn-sm" data-input="LookLeft">↶ Drehen</button>
                             <button type="button" class="btn btn-sm" data-input="LookRight">↷ Drehen</button>
-                            <button type="button" class="btn btn-sm" data-input="QuickMenuToggleLeft">☰ Schnellmenü</button>
+                            <button type="button" class="btn btn-sm" data-input="QuickMenuToggleLeft">Schnellmenü</button>
                         </div>
-                        <h4 style="margin-top: 14px;">⭐ Schnellknöpfe</h4>
+                        <h4 style="margin-top: 14px;">Schnellknöpfe</h4>
                         <div class="nc-presets" id="ncPresets"></div>
                     </div>
                 </div>
-                <div class="nc-card"><h4>🕒 Zuletzt gesendet</h4><div id="ncOsc"></div></div>
+                <div class="nc-card"><h4>Zuletzt gesendet</h4><div id="ncOsc"></div></div>
             </div>
             <div class="nc-pane" data-p="log" hidden>
                 <div class="nc-row nc-filter">
@@ -92,7 +92,7 @@
                     <input type="date" id="ncDay">
                     <span id="ncPlayerChip"></span>
                     <a class="btn btn-sm" href="nexus.php?client_export=csv">⇩ CSV</a>
-                    <button type="button" class="btn btn-sm btn-danger" id="ncClear">🗑 Log leeren</button>
+                    <button type="button" class="btn btn-sm btn-danger" id="ncClear">Log leeren</button>
                 </div>
                 <div id="ncLog" class="nc-log"></div>
                 <button type="button" class="btn btn-sm" id="ncMore" hidden>Ältere laden</button>
@@ -111,13 +111,13 @@
             <div class="nc-pane" data-p="devices" hidden>
                 <div class="nc-grid">
                     <div class="nc-card">
-                        <h4>🔑 Verbundene Geräte</h4>
+                        <h4>Verbundene Geräte</h4>
                         <div id="ncTokens"></div>
                         <form class="nc-row" id="ncTokForm" style="margin-top: 10px;"><input type="text" name="name" placeholder="Gerätename, z. B. Gaming-PC" maxlength="40"><button class="btn btn-sm btn-gold">+ Gerät hinzufügen</button></form>
                         <div id="ncNewTok"></div>
                     </div>
                     <div class="nc-card">
-                        <h4>⬇️ Windows-Client</h4>
+                        <h4>Windows-Client</h4>
                         <ol class="nc-steps">
                             <li><a class="btn btn-sm" href="nexus.php?client_download=1">⇩ Client herunterladen (ZIP)</a> und entpacken.</li>
                             <li><b>GhostNodeNexus.exe</b> starten – oder ohne EXE: <code>start.bat</code> (braucht Python 3.9+). Eine EXE baust du mit <code>build.bat</code>.</li>
@@ -141,8 +141,8 @@
             const extra = chat.translate ? { translate: chat.translate.checked ? '1' : '', target: chat.target.value, split: chat.split.checked ? '1' : '', delay: chat.delay.value } : {};
             osc('chatbox', Object.assign({ text, sound: chat.sound.checked ? '1' : '' }, extra)).then(d => {
                 chat.text.value = ''; $('#ncChatN').textContent = '0 / 144';
-                if (d && d.sent) toast('🌐 gesendet: ' + d.sent);
-                else if (extra.delay && extra.delay !== '0') toast('⏱ wird in ' + extra.delay + ' s gesendet.');
+                if (d && d.sent) toast('gesendet: ' + d.sent);
+                else if (extra.delay && extra.delay !== '0') toast('wird in ' + extra.delay + ' s gesendet.');
             });
         });
         $$('[data-typing]', chat).forEach(b => b.addEventListener('click', () => osc('typing', { on: b.dataset.typing === '1' })));
@@ -181,7 +181,7 @@
         });
         // Spiel-Log
         const kinds = $('#ncKind');
-        Object.entries(KIND()).forEach(([k, v]) => { const o = document.createElement('option'); o.value = k; o.textContent = v[0] + ' ' + v[1]; kinds.append(o); });
+        Object.entries(KIND()).forEach(([k, v]) => { const o = document.createElement('option'); o.value = k; o.textContent = v[1]; kinds.append(o); });
         let qt;
         ['#ncKind', '#ncDay'].forEach(s => $(s).addEventListener('change', () => loadLog(true)));
         $('#ncQ').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(() => loadLog(true), 300); });
@@ -209,7 +209,7 @@
                 data.tokens = d.tokens;
                 renderTokens();
                 e.target.name.value = '';
-                $('#ncNewTok').innerHTML = '<div class="nc-newtok"><b>Neues Token – wird nur jetzt angezeigt!</b><div class="nc-row"><code id="ncTokVal">' + esc(d.token) + '</code><button type="button" class="btn btn-sm" id="ncCopy">📋 Kopieren</button></div>'
+                $('#ncNewTok').innerHTML = '<div class="nc-newtok"><b>Neues Token – wird nur jetzt angezeigt!</b><div class="nc-row"><code id="ncTokVal">' + esc(d.token) + '</code><button type="button" class="btn btn-sm" id="ncCopy">Kopieren</button></div>'
                     + '<p class="muted small">Im Client unter Einstellungen eintragen. Verloren? Einfach entfernen und neu erstellen.</p></div>';
                 $('#ncCopy').addEventListener('click', () => navigator.clipboard.writeText(d.token).then(() => toast('Kopiert.'), () => toast('Bitte von Hand kopieren.', true)));
             }).catch(fail);
@@ -244,7 +244,7 @@
     function renderLive() {
         const s = data.state, online = data.tokens.some(t => t.online);
         let h;
-        if (!data.tokens.length) h = '<div class="nc-empty">🖥️ Noch kein Gerät verbunden. Unter <b>🔑 Geräte &amp; Download</b> den Windows-Client holen und ein Token erstellen.</div>';
+        if (!data.tokens.length) h = '<div class="nc-empty">Noch kein Gerät verbunden. Unter <b>Geräte &amp; Download</b> den Windows-Client holen und ein Token erstellen.</div>';
         else if (!s || !s.fresh) h = '<div class="nc-status"><i class="nc-dot ' + (online ? 'on' : '') + '"></i><b>' + (online ? 'Client verbunden' : 'Client offline') + '</b>'
             + '<span class="muted">' + (s ? 'letzter Stand ' + ago(s.updated) : 'noch keine Daten') + '</span></div>';
         else {
@@ -252,9 +252,9 @@
             h = '<div class="nc-status"><i class="nc-dot on"></i><b>' + (s.running ? 'VRChat läuft' : 'VRChat ist zu') + '</b>'
                 + (s.display_name ? '<span>als <b>' + esc(s.display_name) + '</b></span>' : '')
                 + (s.osc ? '<span class="nc-badge ok">OSC aktiv</span>' : '<span class="nc-badge">OSC ?</span>')
-                + (s.avatar ? '<span>🎭 ' + esc(s.avatar) + '</span>' : '') + '<span class="muted">aktualisiert ' + ago(s.updated) + '</span></div>';
+                + (s.avatar ? '<span>' + gnUi('maske') + ' ' + esc(s.avatar) + '</span>' : '') + '<span class="muted">aktualisiert ' + ago(s.updated) + '</span></div>';
             if (s.running && s.world_name) {
-                h += '<div class="nc-world"><div><div class="nc-wname">🌐 ' + esc(s.world_name) + '</div><div class="muted small">' + (s.since ? 'seit ' + hm(now() - s.since) : '') + ' · ' + players.length + ' Spieler'
+                h += '<div class="nc-world"><div><div class="nc-wname">' + gnUi('welt') + ' ' + esc(s.world_name) + '</div><div class="muted small">' + (s.since ? 'seit ' + hm(now() - s.since) : '') + ' · ' + players.length + ' Spieler'
                     + (s.world_id ? ' · <a href="vrchat://launch?ref=vrc-nexus&id=' + encodeURIComponent(s.world_id + ':' + (s.instance || '')) + '">beitreten</a>' : '') + '</div></div>'
                     + '<div class="nc-players">' + players.map(p => '<span class="nc-pl" title="' + esc(p.since ? 'da seit ' + hm(now() - p.since) : '') + '">' + esc(p.name) + '</span>').join('') + '</div></div>';
             }
@@ -274,19 +274,19 @@
         const st = data.stats, t = st.today;
         $('#ncKpis').innerHTML = [['🌐', t.worlds, 'Welten heute'], ['👋', t.players, 'Begegnungen heute'], ['⏱️', hm(t.playtime), 'Spielzeit heute'], ['📸', t.screenshots, 'Screenshots heute'],
             ['🧑‍🤝‍🧑', num(st.people), 'Leute insgesamt'], ['📜', num(st.total), 'Log-Einträge' + (st.since ? ' seit ' + new Date(st.since * 1000).toLocaleDateString('de-DE') : '')]]
-            .map(([i, v, l]) => '<div class="nc-kpi"><span>' + i + '</span><b>' + esc(String(v)) + '</b><small>' + esc(l) + '</small></div>').join('');
+            .map(([i, v, l]) => '<div class="nc-kpi"><span>' + gnSym(i) + '</span><b>' + esc(String(v)) + '</b><small>' + esc(l) + '</small></div>').join('');
     }
 
     function renderOsc() {
         const ST = { pending: ['⏳', 'wartet'], sent: ['📤', 'abgeholt'], done: ['✔', 'ausgeführt'], failed: ['✖', 'fehlgeschlagen'], expired: ['⌛', 'verfallen'] };
-        const desc = o => o.kind === 'chatbox' ? '💬 „' + esc(o.payload.text) + '“' : o.kind === 'typing' ? '⌨️ Tipp-Anzeige ' + (o.payload.on ? 'an' : 'aus')
-            : o.kind === 'param' ? '🎛️ ' + esc(o.payload.name) + ' = <b>' + esc(String(o.payload.value)) + '</b>' : '🎮 ' + esc(o.payload.name);
-        $('#ncOsc').innerHTML = data.osc.length ? data.osc.map(o => '<div class="nc-oscrow s-' + esc(o.status) + '"><span class="mono small">' + dt(o.created).slice(-8) + '</span><span>' + desc(o) + '</span><span class="small" title="' + esc(o.result) + '">' + (ST[o.status] || ['', o.status]).join(' ') + '</span></div>').join('')
+        const desc = o => o.kind === 'chatbox' ? '„' + esc(o.payload.text) + '“' : o.kind === 'typing' ? 'Tipp-Anzeige ' + (o.payload.on ? 'an' : 'aus')
+            : o.kind === 'param' ? '' + esc(o.payload.name) + ' = <b>' + esc(String(o.payload.value)) + '</b>' : '' + esc(o.payload.name);
+        $('#ncOsc').innerHTML = data.osc.length ? data.osc.map(o => '<div class="nc-oscrow s-' + esc(o.status) + '"><span class="mono small">' + dt(o.created).slice(-8) + '</span><span>' + desc(o) + '</span><span class="small" title="' + esc(o.result) + '">' + (x => (x[0] ? gnSym(x[0]) + ' ' : '') + esc(x[1]))(ST[o.status] || ['', o.status]) + '</span></div>').join('')
             : '<div class="muted small">Noch nichts gesendet.</div>';
     }
 
     function renderPresets() {
-        $('#ncPresets').innerHTML = data.presets.length ? data.presets.map(p => '<span class="nc-preset"><button type="button" class="btn btn-sm" data-preset="' + p.id + '" title="' + esc(p.kind === 'chatbox' ? p.payload.text : (p.payload.name || '') + ' = ' + p.payload.value) + '">' + (p.kind === 'chatbox' ? '💬 ' : p.kind === 'param' ? '🎛️ ' : '🎮 ') + esc(p.label) + '</button><button type="button" class="nc-x" data-pdel="' + p.id + '" title="Entfernen">×</button></span>').join('')
+        $('#ncPresets').innerHTML = data.presets.length ? data.presets.map(p => '<span class="nc-preset"><button type="button" class="btn btn-sm" data-preset="' + p.id + '" title="' + esc(p.kind === 'chatbox' ? p.payload.text : (p.payload.name || '') + ' = ' + p.payload.value) + '">' + (gnUi(p.kind === 'chatbox' ? 'chat' : p.kind === 'param' ? 'zahnrad' : 'controller') + ' ') + esc(p.label) + '</button><button type="button" class="nc-x" data-pdel="' + p.id + '" title="Entfernen">×</button></span>').join('')
             : '<div class="muted small">Unter Chatbox oder Parameter „☆ als Schnellknopf speichern“.</div>';
     }
 
@@ -316,7 +316,7 @@
 
     function loadLog(reset) {
         if (reset) logBefore = 0;
-        $('#ncPlayerChip').innerHTML = player ? '<span class="chip on">👤 ' + esc(player.name) + ' <b data-unplayer title="Filter entfernen">×</b></span>' : '';
+        $('#ncPlayerChip').innerHTML = player ? '<span class="chip on">' + gnUi('person') + ' ' + esc(player.name) + ' <b data-unplayer title="Filter entfernen">×</b></span>' : '';
         const box = $('#ncLog');
         if (reset) box.innerHTML = '<div class="vx-loading">Lade …</div>';
         api('client_log', { kind: $('#ncKind').value, q: $('#ncQ').value, day: $('#ncDay').value, before: logBefore, player: player ? player.id : '' }).then(d => {
@@ -362,7 +362,7 @@
             data = d;
             if (!built) build();
             renderLive(); renderOsc(); renderPresets(); renderTokens();
-        }).catch(e => { root.innerHTML = '<div class="vx-error">⚠ ' + esc(e.message) + '</div>'; });
+        }).catch(e => { root.innerHTML = '<div class="vx-error">' + gnUi('warnung') + ' ' + esc(e.message) + '</div>'; });
     }
     function poll() {
         clearTimeout(timer);

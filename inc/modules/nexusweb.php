@@ -56,7 +56,7 @@ function nxweb_action_raw(int $uid, string $act, array $in): array {
                     'pulse' => np_cfg()['id'] !== '',
                     'subs' => array_map(fn($s) => ['key' => $s['key'], 'name' => $s['name'], 'adult' => $s['adult']], np_subs(!empty($who['_nsfw'])))];   // 9.6: Liste aus der Zentrale (18+ nur freigeschaltet)
         }
-        case 'nw_nsfw': return ['account' => nx_set_nsfw($who, !empty($in['on']) && $in['on'] !== '0'), 'msg' => !empty($in['on']) && $in['on'] !== '0' ? '🔞 NSFW eingeschaltet.' : 'NSFW ausgeschaltet.'];
+        case 'nw_nsfw': return ['account' => nx_set_nsfw($who, !empty($in['on']) && $in['on'] !== '0'), 'msg' => !empty($in['on']) && $in['on'] !== '0' ? 'NSFW eingeschaltet.' : 'NSFW ausgeschaltet.'];
         // ---------- Community ----------
         case 'nw_feed': return ['items' => nc_feed($who, (string)($in['rating'] ?? 'sfw'), (int)($in['before'] ?? 0), (string)($in['author'] ?? ''), ['q' => (string)($in['q'] ?? ''), 'tag' => (string)($in['tag'] ?? ''), 'mode' => (string)($in['mode'] ?? '')])];
         case 'nw_save': return nc_save($who, (int)($in['id'] ?? 0), ($in['on'] ?? '') === '1');

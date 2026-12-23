@@ -44,9 +44,9 @@ $web = (string)(sitenav_service_urls()['chat'] ?? '');
 $web = preg_match('#^https://[a-z0-9.-]+/$#', $web) ? $web : '';
 $noAcct = $why === '' && $opt > 0 && in_array((string)(int)$me['id'], (array)($stat['ohne_konto'] ?? []), true);
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>🔞 GhostChat-Räume · GhostNode</title>
+<title>18+ GhostChat-Räume · GhostNode</title>
 <meta name="robots" content="noindex, nofollow">
-<?php echo emoji_favicon('🔞'); ?>
+<?php echo emoji_favicon('sicherheit'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.c18{padding:0;display:block}
@@ -86,24 +86,24 @@ body.c18{padding:0;display:block}
 <section class="c18-card sz-m">
     <h2>Zustimmung</h2>
     <?php if ($opt > 0): ?>
-    <p class="c18-muted" style="margin:0">Du hast den 🔞-Räumen zugestimmt. Solange du keinen Zugang hast, wirst du nicht eingeladen und aus allen Räumen entfernt.</p>
+    <p class="c18-muted" style="margin:0">Du hast den 18+-Räumen zugestimmt. Solange du keinen Zugang hast, wirst du nicht eingeladen und aus allen Räumen entfernt.</p>
     <div class="c18-row"><form method="post" action="chat18.php"><?php echo csrf_field(); ?><input type="hidden" name="action" value="leave"><button class="btn">Zustimmung widerrufen</button></form></div>
     <?php else: ?><p class="c18-muted" style="margin:0">Keine Zustimmung – du bekommst keine Einladungen.</p><?php endif; ?>
 </section>
 <?php else: ?>
 <section class="c18-card sz-m">
-    <h2><?php echo $opt > 0 ? '✔ Du bist dabei' : 'Beitreten'; ?></h2>
+    <h2><?php echo $opt > 0 ? 'Du bist dabei' : 'Beitreten'; ?></h2>
     <?php if ($opt > 0): ?>
         <p class="c18-muted" style="margin:0">Zugestimmt am <?php echo e(date('d.m.Y H:i', $opt)); ?>. Die Einladungen findest du in GhostChat; neue Räume kommen automatisch dazu.</p>
         <?php if ($noAcct): ?><p class="c18-msg">Du hast noch kein GhostChat-Konto – melde dich einmal in GhostChat mit GhostID an, dann kommen die Einladungen beim nächsten Abgleich.</p><?php endif; ?>
         <div class="c18-row">
             <?php if ($web !== '' && $space !== ''): ?><a class="btn btn-gold" href="<?php echo e($web . '#/room/' . rawurlencode($space)); ?>" rel="noopener">Space in GhostChat öffnen</a><?php endif; ?>
             <form method="post" action="chat18.php"><?php echo csrf_field(); ?><input type="hidden" name="action" value="join"><button class="btn">Einladungen erneut senden</button></form>
-            <form method="post" action="chat18.php" onsubmit="return confirm('Aus allen 🔞-Räumen austreten und keine Einladungen mehr bekommen?')"><?php echo csrf_field(); ?><input type="hidden" name="action" value="leave"><button class="btn btn-danger">Austreten (Zustimmung widerrufen)</button></form>
+            <form method="post" action="chat18.php" onsubmit="return confirm('Aus allen 18+-Räumen austreten und keine Einladungen mehr bekommen?')"><?php echo csrf_field(); ?><input type="hidden" name="action" value="leave"><button class="btn btn-danger">Austreten (Zustimmung widerrufen)</button></form>
         </div>
     <?php else: ?>
-        <p class="c18-muted" style="margin:0">Mit „🔞-Räume beitreten“ stimmst du zu, in die 18+-Räume eingeladen zu werden. Du kannst jederzeit austreten.</p>
-        <div class="c18-row"><form method="post" action="chat18.php"><?php echo csrf_field(); ?><input type="hidden" name="action" value="join"><button class="btn btn-gold">🔞-Räume beitreten</button></form></div>
+        <p class="c18-muted" style="margin:0">Mit „18+-Räume beitreten“ stimmst du zu, in die 18+-Räume eingeladen zu werden. Du kannst jederzeit austreten.</p>
+        <div class="c18-row"><form method="post" action="chat18.php"><?php echo csrf_field(); ?><input type="hidden" name="action" value="join"><button class="btn btn-gold">18+-Räume beitreten</button></form></div>
     <?php endif; ?>
 </section>
 <section class="c18-card sz-m">
@@ -119,7 +119,7 @@ body.c18{padding:0;display:block}
         <li>Wer keinen Zugang mehr hat (Verified 18+ abgelaufen, NSFW-Schalter aus, Bann, Recht entzogen …) oder austritt, wird innerhalb einer Minute aus allen Räumen entfernt. Beim Not-Aus werden alle sofort entfernt.</li>
         <li><b>Nachrichten, die schon auf einem Gerät geladen sind, bleiben dort</b>, bis du sie in deinem Chat-Programm löschst (oder dich dort abmeldest) – das Entfernen aus einem Raum löscht keine Kopien auf Geräten.</li>
         <li>Neue Mitglieder sehen nur Nachrichten ab ihrem Beitritt. Die Räume sind Ende-zu-Ende-verschlüsselt und nicht mit anderen Servern verbunden; Brücken und Bots sind dort ausgeschlossen.</li>
-        <li><a href="regeln18.php">📜 Community-Regeln 18+</a> · <a href="daten18.php">🔒 18+: Privatsphäre & Daten</a></li>
+        <li><a href="regeln18.php">Community-Regeln 18+</a> · <a href="daten18.php">18+: Privatsphäre & Daten</a></li>
     </ul>
 </section>
 </div>

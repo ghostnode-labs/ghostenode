@@ -92,8 +92,8 @@ if ($view === 'missing') http_response_code(404);
 $tab = 'home'; $tabs = [];
 if ($s) {
     $rank = cs_rank($s, $uid);
-    $all = ['home' => ['🏠 Überblick', null], 'rules' => ['📜 Regeln', null], 'board' => ['💬 Pinnwand', 'board'], 'members' => ['👥 Mitglieder', 'members'], 'events' => ['📅 Termine', null],
-        'review' => ['🛡 Prüfen', 'review'], 'log' => ['🧾 Protokoll', 'log'], 'invites' => ['🔗 Einladungen', 'invites'], 'settings' => ['⚙ Einstellungen', 'settings'], 'data' => ['📦 Daten', 'export']];
+    $all = ['home' => ['Überblick', null], 'rules' => ['Regeln', null], 'board' => ['Pinnwand', 'board'], 'members' => ['Mitglieder', 'members'], 'events' => ['Termine', null],
+        'review' => ['Prüfen', 'review'], 'log' => ['Protokoll', 'log'], 'invites' => ['Einladungen', 'invites'], 'settings' => ['Einstellungen', 'settings'], 'data' => ['Daten', 'export']];
     $avail = $s['status'] !== 'active' ? array_intersect_key($all, ['home' => 1, 'data' => 1]) : $all;   // gesperrt: nur Hinweis + (Besitzer:in) Export/Löschen
     foreach ($avail as $k => $v) if ($v[1] === null || cs_can($s, $uid, $v[1])) $tabs[$k] = $v[0];
     $tab = (string)($_GET['tab'] ?? 'home');
@@ -110,7 +110,7 @@ header('Referrer-Policy: strict-origin-when-cross-origin');
 <title><?php echo $s ? e($s['name']) . ' · ' : ''; ?>Community-Räume · GhostNode</title>
 <meta name="description" content="Verwaltete Räume für VRChat-Gruppen und Clubs: Mitglieder, Rollen, Termine, Regeln, Beitritts-Anfragen, Pinnwand und Moderation – mit Export und Löschen für die Community.">
 <?php if ($s && ($s['visibility'] === 'unlisted' || $s['status'] !== 'active')): ?><meta name="robots" content="noindex"><?php endif; ?>
-<?php echo emoji_favicon('🏘'); ?>
+<?php echo emoji_favicon('raeume'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.cs{padding:0;display:block}
@@ -155,10 +155,10 @@ details.cs-more summary{cursor:pointer;min-height:28px;display:flex;align-items:
 
 <?php if ($view === 'list'): $mine = cs_list_mine($uid); $q = trim(mb_substr((string)($_GET['q'] ?? ''), 0, 60)); $pub = cs_list_public($q); ?>
 <section class="cs-card sz-xl">
-    <div class="cs-row"><div><h1>🏘 Community-Räume</h1>
+    <div class="cs-row"><div><h1>Community-Räume</h1>
     <p class="cs-muted" style="margin:0">Ein verwalteter Raum für eure VRChat-Gruppe oder euren Club – auch wenn ihr nicht zu GhostNode gehört: Mitglieder und Team-Rollen nur für euren Raum, Termine, Regeln, Beitritts-Anfragen, Pinnwand, Moderations-Protokoll und Einladungslinks. Eure Daten gehören euch: jederzeit exportieren und löschen.</p></div>
     <span class="sp"></span>
-    <?php if ($cfg['enabled'] && $uid): ?><a class="btn btn-gold" href="spaces.php?new=1">＋ Raum anlegen</a><?php elseif ($cfg['enabled']): ?><a class="btn btn-gold" href="admin.php?next=<?php echo e(urlencode('spaces.php?new=1')); ?>">Anmelden &amp; Raum anlegen</a><?php endif; ?></div>
+    <?php if ($cfg['enabled'] && $uid): ?><a class="btn btn-gold" href="spaces.php?new=1">Community-Raum anlegen</a><?php elseif ($cfg['enabled']): ?><a class="btn btn-gold" href="admin.php?next=<?php echo e(urlencode('spaces.php?new=1')); ?>">Anmelden &amp; Raum anlegen</a><?php endif; ?></div>
     <?php if (!$cfg['enabled']): ?><p class="cs-note">Neue Räume können gerade nicht angelegt werden – der Dienst ist auf dieser Webseite noch nicht eingeschaltet.</p><?php endif; ?>
 </section>
 <?php if ($mine): ?><section class="cs-card sz-xl"><h2>Meine Räume</h2><div class="cs-row">
@@ -193,20 +193,20 @@ details.cs-more summary{cursor:pointer;min-height:28px;display:flex;align-items:
     Die Auto-Moderation hält auffällige Beiträge nur zur Prüfung an; entscheiden müsst ihr selbst. Ihr könnt jederzeit alles exportieren und den Raum samt allen Daten löschen.
     Eine VRChat-Gruppen-ID wird nicht geprüft und nur angezeigt.</div>
     <label class="cs-check"><input type="checkbox" name="terms" value="1" required> Ich habe die Bedingungen gelesen und lege den Raum für meine Community an.</label>
-    <button class="btn btn-gold" style="margin-top:12px"<?php echo $cfg['enabled'] ? '' : ' disabled'; ?>>🏘 Raum anlegen</button>
+    <button class="btn btn-gold" style="margin-top:12px"<?php echo $cfg['enabled'] ? '' : ' disabled'; ?>>Community-Raum anlegen</button>
 </form>
 
 <?php elseif ($view === 'invite'): ?>
 <section class="cs-card sz-xl">
-    <?php if (!$inv || !$invSpace || $invSpace['status'] !== 'active'): ?><h1>🔗 Einladung ungültig</h1><p class="cs-muted">Dieser Einladungslink ist ungültig, abgelaufen oder aufgebraucht.</p><a class="btn" href="spaces.php">← Alle Räume</a>
-    <?php else: ?><h1>🔗 Einladung in „<span data-no-i18n><?php echo e($invSpace['name']); ?></span>“</h1>
+    <?php if (!$inv || !$invSpace || $invSpace['status'] !== 'active'): ?><h1>Einladung ungültig</h1><p class="cs-muted">Dieser Einladungslink ist ungültig, abgelaufen oder aufgebraucht.</p><a class="btn" href="spaces.php">← Alle Räume</a>
+    <?php else: ?><h1>Einladung in „<span data-no-i18n><?php echo e($invSpace['name']); ?></span>“</h1>
     <p class="cs-text cs-muted" data-no-i18n><?php echo e(mb_strimwidth((string)$invSpace['descr'], 0, 400, ' …')); ?></p>
     <form method="POST" action="spaces.php" class="cs-row" style="margin-top:12px"><?php echo $hid('invite_accept', ['code' => (string)$_GET['invite']]); ?><button class="btn btn-gold">Beitreten</button><a class="btn" href="spaces.php?s=<?php echo e(rawurlencode($invSpace['slug'])); ?>&amp;tab=rules">Regeln lesen</a></form>
     <?php endif; ?>
 </section>
 
 <?php elseif ($view === 'missing'): ?>
-<section class="cs-card sz-xl"><h1>🔍 Raum nicht gefunden</h1><p class="cs-muted">Den Raum gibt es nicht (mehr).</p><a class="btn" href="spaces.php">← Alle Räume</a></section>
+<section class="cs-card sz-xl"><h1>Raum nicht gefunden</h1><p class="cs-muted">Den Raum gibt es nicht (mehr).</p><a class="btn" href="spaces.php">← Alle Räume</a></section>
 
 <?php else: $role = cs_role($s, $uid); $isMember = $rank >= 1; $sl = e(rawurlencode($s['slug'])); ?>
 <section class="cs-card sz-xl">
@@ -237,11 +237,11 @@ details.cs-more summary{cursor:pointer;min-height:28px;display:flex;align-items:
     <?php elseif ($role === 'banned'): ?><p class="cs-muted">Du bist in diesem Raum gesperrt.</p><?php endif; ?>
     </div><?php endif; ?>
 </section>
-<section class="cs-card sz-m"><h2>📅 Nächste Termine</h2>
+<section class="cs-card sz-m"><h2>Nächste Termine</h2>
     <?php if (!$ev): ?><p class="cs-muted" style="margin:0">Keine anstehenden Termine<?php echo $isMember ? '' : ' (öffentlich)'; ?>.</p><?php endif; ?>
     <?php foreach (array_slice($ev, 0, 5) as $x): ?><div class="cs-post"><b data-no-i18n><?php echo e($x['title']); ?></b><?php echo $x['status'] === 'cancelled' ? ' <span class="cs-tag red">abgesagt</span>' : ''; ?><div class="cs-muted"><?php echo e($dt((int)$x['starts'])); ?><?php echo $x['location'] !== '' ? ' · <span data-no-i18n>' . e($x['location']) . '</span>' : ''; ?></div></div><?php endforeach; ?>
 </section>
-<section class="cs-card sz-m"><h2>📜 Regeln</h2><p class="cs-text" data-no-i18n><?php echo $s['rules'] !== '' ? e(mb_strimwidth($s['rules'], 0, 600, ' …')) : '<span class="cs-muted">Noch keine Regeln hinterlegt.</span>'; ?></p>
+<section class="cs-card sz-m"><h2>Regeln</h2><p class="cs-text" data-no-i18n><?php echo $s['rules'] !== '' ? e(mb_strimwidth($s['rules'], 0, 600, ' …')) : '<span class="cs-muted">Noch keine Regeln hinterlegt.</span>'; ?></p>
     <?php if (mb_strlen($s['rules']) > 600): ?><a class="btn btn-sm" href="spaces.php?s=<?php echo $sl; ?>&amp;tab=rules">Alle Regeln</a><?php endif; ?></section>
 <?php if ($uid && $rank < CS_RANK['owner']): ?>
 <section class="cs-card sz-xl"><details class="cs-more"><summary>⚑ Diesen Raum bei GhostNode melden (Missbrauch, rechtswidrige Inhalte)</summary>
@@ -251,23 +251,23 @@ details.cs-more summary{cursor:pointer;min-height:28px;display:flex;align-items:
 <?php endif; ?>
 
 <?php elseif ($tab === 'rules'): ?>
-<section class="cs-card sz-xl"><h2>📜 Regeln</h2><p class="cs-text" data-no-i18n><?php echo $s['rules'] !== '' ? e($s['rules']) : '<span class="cs-muted">Noch keine Regeln hinterlegt.</span>'; ?></p></section>
-<?php if (cs_can($s, $uid, 'settings')): ?><form class="cs-card sz-xl" method="POST" action="spaces.php"><?php echo $hid('rules'); ?><h2>✏ Regeln bearbeiten</h2>
-    <div class="cs-form"><label class="wide">Text (bis 8000 Zeichen; ohne Formatierung)<textarea name="rules" rows="12" maxlength="8000"><?php echo e($s['rules']); ?></textarea></label></div><button class="btn btn-gold" style="margin-top:10px">💾 Speichern</button></form><?php endif; ?>
+<section class="cs-card sz-xl"><h2>Regeln</h2><p class="cs-text" data-no-i18n><?php echo $s['rules'] !== '' ? e($s['rules']) : '<span class="cs-muted">Noch keine Regeln hinterlegt.</span>'; ?></p></section>
+<?php if (cs_can($s, $uid, 'settings')): ?><form class="cs-card sz-xl" method="POST" action="spaces.php"><?php echo $hid('rules'); ?><h2>Regeln bearbeiten</h2>
+    <div class="cs-form"><label class="wide">Text (bis 8000 Zeichen; ohne Formatierung)<textarea name="rules" rows="12" maxlength="8000"><?php echo e($s['rules']); ?></textarea></label></div><button class="btn btn-gold" style="margin-top:10px">Speichern</button></form><?php endif; ?>
 
 <?php elseif ($tab === 'board'): $board = cs_board($s, $uid); $canMod = cs_can($s, $uid, 'posts_mod'); ?>
-<form class="cs-card sz-xl" method="POST" action="spaces.php"><?php echo $hid('post'); ?><h2>💬 Neuer Beitrag</h2>
+<form class="cs-card sz-xl" method="POST" action="spaces.php"><?php echo $hid('post'); ?><h2>Neuer Beitrag</h2>
     <div class="cs-form"><label class="wide">Text (bis 2000 Zeichen, keine 18+-Inhalte)<textarea name="body" rows="3" minlength="2" maxlength="2000" required></textarea></label></div>
     <p class="cs-muted">Auffällige Beiträge (z. B. viele Links, Wörter aus der Wortliste) hält die Auto-Moderation kurz an, bis ein Mensch aus dem Team geprüft hat – du siehst dann den Grund.</p><button class="btn btn-gold">Veröffentlichen</button></form>
 <?php if (!$board): ?><section class="cs-card sz-xl"><p class="cs-muted" style="margin:0">Noch keine Beiträge.</p></section><?php endif; ?>
 <?php $renderPost = function (array $p, bool $top) use ($hid, $dt, $canMod, $uid): string {
     $h = '<div class="' . ($top ? 'cs-post' : 'cs-comment') . '" id="p' . $p['id'] . '"><div class="cs-row"><b data-no-i18n>' . e($p['author']) . '</b><span class="cs-muted">' . e($dt($p['created'])) . '</span>'
         . ($p['state'] !== 'visible' ? '<span class="cs-tag gold">' . e(['held' => 'wartet auf Prüfung', 'hidden' => 'ausgeblendet bis zur Prüfung', 'rejected' => 'ausgeblendet'][$p['state']] ?? $p['state']) . '</span>' : '') . '</div>'
-        . (!empty($p['gone']) ? '<p class="cs-text cs-muted">🗑 Beitrag gelöscht</p></div>' : '<p class="cs-text" data-no-i18n>' . e($p['body']) . '</p>');
+        . (!empty($p['gone']) ? '<p class="cs-text cs-muted">Beitrag gelöscht</p></div>' : '<p class="cs-text" data-no-i18n>' . e($p['body']) . '</p>');
     if (!empty($p['gone'])) return $h;   // Konto gelöscht: nur Platzhalter, die Antworten darunter bleiben
     if ($p['notice'] !== '') $h .= '<div class="cs-note">Nur für dich sichtbar: ' . e($p['notice']) . ' · <a href="moderation.php">Moderations-Hinweise</a></div>';
     $h .= '<div class="cs-acts" style="margin-top:6px">';
-    if ($p['own']) $h .= '<form method="POST" action="spaces.php">' . $hid('post_delete', ['id' => $p['id']]) . '<button class="btn btn-sm">🗑 Löschen</button></form>';
+    if ($p['own']) $h .= '<form method="POST" action="spaces.php">' . $hid('post_delete', ['id' => $p['id']]) . '<button class="btn btn-sm">Löschen</button></form>';
     elseif ($p['state'] === 'visible') $h .= '<form method="POST" action="spaces.php">' . $hid('post_report', ['id' => $p['id']]) . '<select name="reason" aria-label="Grund der Meldung">' . implode('', array_map(fn($k, $l) => '<option value="' . $k . '">' . e($l) . '</option>', array_keys(AM_REPORT_REASONS), AM_REPORT_REASONS)) . '</select><button class="btn btn-sm">⚑ Melden</button></form>';
     if ($canMod && $p['state'] === 'visible' && !$p['own']) $h .= '<form method="POST" action="spaces.php">' . $hid('post_mod', ['id' => $p['id'], 'do' => 'hide']) . '<input type="text" name="reason" minlength="3" maxlength="300" required placeholder="Grund" aria-label="Grund zum Ausblenden"><button class="btn btn-sm">Ausblenden</button></form>';
     return $h . '</div>';
@@ -280,11 +280,11 @@ foreach ($board as $p): ?>
 <?php endforeach; ?>
 
 <?php elseif ($tab === 'members'): $mem = cs_members_list($s, $uid); $staff = cs_can($s, $uid, 'applications'); $pend = array_filter($mem, fn($m) => $m['status'] === 'pending'); ?>
-<?php if ($staff && $pend): ?><section class="cs-card sz-xl"><h2>📨 Offene Beitritts-Anfragen (<?php echo count($pend); ?>)</h2>
+<?php if ($staff && $pend): ?><section class="cs-card sz-xl"><h2>Offene Beitritts-Anfragen (<?php echo count($pend); ?>)</h2>
     <?php foreach ($pend as $m): ?><div class="cs-post"><div class="cs-row"><b data-no-i18n><?php echo e($m['name']); ?></b><span class="cs-muted"><?php echo e($dt($m['joined'])); ?></span></div><p class="cs-text" data-no-i18n><?php echo e($m['application']); ?></p>
         <div class="cs-acts"><form method="POST" action="spaces.php"><?php echo $hid('app_decide', ['target' => $m['user_id'], 'accept' => 1]); ?><button class="btn btn-sm btn-gold">✓ Annehmen</button></form>
         <form method="POST" action="spaces.php"><?php echo $hid('app_decide', ['target' => $m['user_id'], 'accept' => 0]); ?><input type="text" name="reason" maxlength="300" placeholder="Notiz (optional)" aria-label="Notiz zur Ablehnung"><button class="btn btn-sm">✕ Ablehnen</button></form></div></div><?php endforeach; ?></section><?php endif; ?>
-<section class="cs-card sz-xl"><h2>👥 Mitglieder (<?php echo count(array_filter($mem, fn($m) => $m['status'] === 'active')); ?>)</h2><div class="cs-scroll"><table class="cs-tbl">
+<section class="cs-card sz-xl"><h2>Mitglieder (<?php echo count(array_filter($mem, fn($m) => $m['status'] === 'active')); ?>)</h2><div class="cs-scroll"><table class="cs-tbl">
     <tr><th>Name</th><th>Rolle</th><th>Seit</th><?php if ($staff): ?><th>Team-Aktionen</th><?php endif; ?></tr>
     <?php foreach ($mem as $m): if ($m['status'] === 'pending') continue; ?>
     <tr><td data-no-i18n><?php echo e($m['name']); ?></td><td><?php echo $m['status'] === 'banned' ? '<span class="cs-tag red">gesperrt</span> <span class="cs-muted" data-no-i18n>' . e($m['reason']) . '</span>' : e($m['role_label']); ?></td><td><?php echo e(date('d.m.Y', $m['joined'])); ?></td>
@@ -299,7 +299,7 @@ foreach ($board as $p): ?>
     <p class="cs-muted">Die Liste sehen nur Mitglieder dieses Raums. Rollen gelten nur hier: Moderation (Anfragen, Entfernen, Sperren, Prüfen, Protokoll), Verwaltung (zusätzlich Einstellungen, Rollen, Einladungen, Auto-Moderation), Besitzer:in (zusätzlich Export, Übertragen, Löschen).</p></section>
 
 <?php elseif ($tab === 'events'): $ev = cs_events($s, $uid); $past = $isMember ? cs_events($s, $uid, true) : []; $canEv = cs_can($s, $uid, 'events'); $edit = $canEv && isset($_GET['edit']) ? cs_event($s, (int)$_GET['edit']) : null; ?>
-<section class="cs-card <?php echo $canEv ? 'sz-m' : 'sz-xl'; ?>"><h2>📅 Anstehend</h2>
+<section class="cs-card <?php echo $canEv ? 'sz-m' : 'sz-xl'; ?>"><h2>Anstehend</h2>
     <?php if (!$ev): ?><p class="cs-muted" style="margin:0">Keine anstehenden Termine.</p><?php endif; ?>
     <?php foreach ($ev as $x): ?><div class="cs-post"><div class="cs-row"><b data-no-i18n><?php echo e($x['title']); ?></b><span class="cs-tag"><?php echo e(CS_EVIS[$x['visibility']] ?? ''); ?></span><?php echo $x['status'] === 'cancelled' ? '<span class="cs-tag red">abgesagt</span>' : ''; ?></div>
         <div class="cs-muted"><?php echo e($dt((int)$x['starts'])); ?><?php echo (int)$x['ends'] ? ' – ' . e($dt((int)$x['ends'])) : ''; ?><?php echo $x['location'] !== '' ? ' · <span data-no-i18n>' . e($x['location']) . '</span>' : ''; ?></div>
@@ -308,25 +308,25 @@ foreach ($board as $p): ?>
     <?php if ($past): ?><details class="cs-more" style="margin-top:10px"><summary>Vergangene Termine (<?php echo count($past); ?>)</summary><?php foreach ($past as $x): ?><div class="cs-muted"><?php echo e(date('d.m.Y', (int)$x['starts'])); ?> · <span data-no-i18n><?php echo e($x['title']); ?></span></div><?php endforeach; ?></details><?php endif; ?>
 </section>
 <?php if ($canEv): $ve = $edit ?: ['id' => 0, 'title' => '', 'descr' => '', 'starts' => 0, 'ends' => 0, 'location' => '', 'visibility' => 'members']; ?>
-<form class="cs-card sz-m" method="POST" action="spaces.php"><?php echo $hid('event_save', ['id' => (int)$ve['id']]); ?><h2><?php echo $edit ? '✏ Termin bearbeiten' : '＋ Neuer Termin'; ?></h2><div class="cs-form">
+<form class="cs-card sz-m" method="POST" action="spaces.php"><?php echo $hid('event_save', ['id' => (int)$ve['id']]); ?><h2><?php echo $edit ? 'Termin bearbeiten' : '＋ Neuer Termin'; ?></h2><div class="cs-form">
     <label class="wide">Titel<input type="text" name="title" minlength="3" maxlength="100" required value="<?php echo e($ve['title']); ?>"></label>
     <label>Beginn<input type="datetime-local" name="starts" required value="<?php echo (int)$ve['starts'] ? e(date('Y-m-d\TH:i', (int)$ve['starts'])) : ''; ?>"></label>
     <label>Ende (optional)<input type="datetime-local" name="ends" value="<?php echo (int)$ve['ends'] ? e(date('Y-m-d\TH:i', (int)$ve['ends'])) : ''; ?>"></label>
     <label>Ort (Welt, Instanz, Discord …)<input type="text" name="location" maxlength="200" value="<?php echo e($ve['location']); ?>"></label>
     <label>Sichtbar für<select name="visibility"><?php foreach (CS_EVIS as $k => $l) echo '<option value="' . $k . '"' . ($ve['visibility'] === $k ? ' selected' : '') . '>' . e($l) . '</option>'; ?></select></label>
     <label class="wide">Beschreibung<textarea name="descr" rows="3" maxlength="2000"><?php echo e($ve['descr']); ?></textarea></label></div>
-    <div class="cs-row" style="margin-top:10px"><button class="btn btn-gold">💾 Speichern</button><?php if ($edit): ?><a class="btn" href="spaces.php?s=<?php echo $sl; ?>&amp;tab=events">Abbrechen</a><?php endif; ?></div></form>
+    <div class="cs-row" style="margin-top:10px"><button class="btn btn-gold">Speichern</button><?php if ($edit): ?><a class="btn" href="spaces.php?s=<?php echo $sl; ?>&amp;tab=events">Abbrechen</a><?php endif; ?></div></form>
 <?php endif; ?>
 
 <?php elseif ($tab === 'review'): $mode = in_array($_GET['q'] ?? '', ['appeals', 'done'], true) ? (string)$_GET['q'] : 'open'; $me2 = user_load($uid) ?? []; $rows = am_queue($me2, (int)$s['id'], $mode); $cnt = am_counts((int)$s['id'], $me2);
     $form = fn(string $act, int $id) => '<form method="POST" action="spaces.php">' . $hid($act, ['id' => $id]); ?>
-<section class="cs-card sz-xl"><h2>🛡 Prüf-Warteschlange dieses Raums</h2>
+<section class="cs-card sz-xl"><h2>Prüf-Warteschlange dieses Raums</h2>
     <nav class="cs-tabs" aria-label="Filter"><?php foreach (['open' => 'Offen (' . $cnt['open'] . ')', 'appeals' => 'Einsprüche (' . $cnt['appeals'] . ')', 'done' => 'Entschieden'] as $k => $l) echo '<a href="spaces.php?s=' . $sl . '&amp;tab=review' . ($k !== 'open' ? '&amp;q=' . $k : '') . '"' . ($mode === $k ? ' aria-current="page"' : '') . '>' . e($l) . '</a>'; ?></nav>
     <p class="cs-muted">Hier landet, was die Auto-Moderation dieses Raums markiert, zurückgehalten oder nach Meldungen ausgeblendet hat. Freigeben macht den Inhalt sichtbar; Ablehnen lässt ihn verborgen (nichts wird gelöscht). Die Person sieht Grund und Stand und kann einmal Einspruch einlegen.</p>
     <?php echo am_ui_queue($rows, $form, 'cs_name', $mode); ?></section>
 
 <?php elseif ($tab === 'log'): $log = cs_log_list($s, $uid); ?>
-<section class="cs-card sz-xl"><h2>🧾 Moderations-Protokoll</h2><div class="cs-scroll"><table class="cs-tbl"><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Betrifft</th><th>Details</th></tr>
+<section class="cs-card sz-xl"><h2>Moderations-Protokoll</h2><div class="cs-scroll"><table class="cs-tbl"><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Betrifft</th><th>Details</th></tr>
     <?php if (!$log): ?><tr><td colspan="5" class="cs-muted">Noch keine Einträge.</td></tr><?php endif; ?>
     <?php foreach ($log as $l): ?><tr><td><?php echo e($dt($l['ts'])); ?></td><td data-no-i18n><?php echo e($l['actor']); ?></td><td><?php echo e($l['action']); ?></td><td data-no-i18n><?php echo e($l['target']); ?></td><td data-no-i18n><?php echo e($l['detail']); ?></td></tr><?php endforeach; ?>
 </table></div><p class="cs-muted">Einträge bleiben 400 Tage. Team-Aktionen stehen zusätzlich im Protokoll der Webseite.</p></section>
@@ -335,31 +335,31 @@ foreach ($board as $p): ?>
 <form class="cs-card sz-s" method="POST" action="spaces.php"><?php echo $hid('invite_new'); ?><h2>＋ Einladungslink</h2><div class="cs-form" style="grid-template-columns:minmax(0,1fr)">
     <label>Wie oft nutzbar<input type="number" name="uses" min="1" max="500" value="1"></label><label>Gültig (Tage, 0 = ohne Ablauf)<input type="number" name="days" min="0" max="90" value="7"></label></div>
     <p class="cs-muted">Mit dem Link tritt man direkt bei – auch wenn der Raum sonst Anfragen verlangt.</p><button class="btn btn-gold">Erstellen</button></form>
-<section class="cs-card sz-l"><h2>🔗 Einladungslinks</h2><div class="cs-scroll"><table class="cs-tbl"><tr><th>Link</th><th>Genutzt</th><th>Gültig bis</th><th></th></tr>
+<section class="cs-card sz-l"><h2>Einladungslinks</h2><div class="cs-scroll"><table class="cs-tbl"><tr><th>Link</th><th>Genutzt</th><th>Gültig bis</th><th></th></tr>
     <?php if (!$invs): ?><tr><td colspan="4" class="cs-muted">Noch keine Links.</td></tr><?php endif; ?>
     <?php foreach ($invs as $i): $dead = ((int)$i['expires'] && (int)$i['expires'] < time()) || (int)$i['uses'] >= (int)$i['max_uses']; ?>
     <tr><td><code data-no-i18n>spaces.php?invite=<?php echo e($i['code']); ?></code><?php echo $dead ? ' <span class="cs-tag red">verbraucht/abgelaufen</span>' : ''; ?></td><td><?php echo (int)$i['uses']; ?> / <?php echo (int)$i['max_uses']; ?></td><td><?php echo (int)$i['expires'] ? e($dt((int)$i['expires'])) : 'ohne Ablauf'; ?></td>
     <td><form method="POST" action="spaces.php"><?php echo $hid('invite_delete', ['id' => (int)$i['id']]); ?><button class="btn btn-sm">Löschen</button></form></td></tr><?php endforeach; ?></table></div></section>
 
 <?php elseif ($tab === 'settings'): ?>
-<form class="cs-card sz-m" method="POST" action="spaces.php"><?php echo $hid('update'); ?><h2>⚙ Einstellungen</h2><div class="cs-form">
+<form class="cs-card sz-m" method="POST" action="spaces.php"><?php echo $hid('update'); ?><h2>Einstellungen</h2><div class="cs-form">
     <label class="wide">Name<input type="text" name="name" minlength="3" maxlength="60" required value="<?php echo e($s['name']); ?>"></label>
     <label class="wide">Beschreibung<textarea name="descr" rows="4" maxlength="1500"><?php echo e($s['descr']); ?></textarea></label>
     <label>Beitritt<select name="join_mode"><?php foreach (CS_JOIN as $k => $l) echo '<option value="' . $k . '"' . ($s['join_mode'] === $k ? ' selected' : '') . '>' . e($l) . '</option>'; ?></select></label>
     <label>Sichtbarkeit<select name="visibility"><?php foreach (CS_VIS as $k => $l) echo '<option value="' . $k . '"' . ($s['visibility'] === $k ? ' selected' : '') . '>' . e($l) . '</option>'; ?></select></label>
     <label>VRChat-Gruppe (grp_…)<input type="text" name="vrc_group" maxlength="40" value="<?php echo e($s['vrc_group']); ?>"></label>
     <label>Frage bei Anfragen<input type="text" name="apply_question" maxlength="200" value="<?php echo e($s['apply_question']); ?>"></label></div>
-    <button class="btn btn-gold" style="margin-top:10px">💾 Speichern</button></form>
-<?php if (cs_can($s, $uid, 'automod')): ?><form class="cs-card sz-m" method="POST" action="spaces.php"><?php echo $hid('automod'); ?><h2>🤖 Auto-Moderation dieses Raums</h2>
-    <?php echo am_ui_config_fields(am_config((int)$s['id']), false); ?><button class="btn btn-gold" style="margin-top:10px">💾 Regeln speichern</button></form><?php endif; ?>
+    <button class="btn btn-gold" style="margin-top:10px">Speichern</button></form>
+<?php if (cs_can($s, $uid, 'automod')): ?><form class="cs-card sz-m" method="POST" action="spaces.php"><?php echo $hid('automod'); ?><h2>Auto-Moderation dieses Raums</h2>
+    <?php echo am_ui_config_fields(am_config((int)$s['id']), false); ?><button class="btn btn-gold" style="margin-top:10px">Regeln speichern</button></form><?php endif; ?>
 
 <?php elseif ($tab === 'data'): $admins = $s['status'] === 'active' ? array_filter(cs_members_list($s, $uid), fn($m) => $m['role'] === 'admin' && $m['status'] === 'active') : []; ?>
-<section class="cs-card sz-m"><h2>📦 Alles exportieren</h2><p class="cs-muted">Einstellungen, Mitglieder (Nummer und Anzeigename), Termine, Beiträge, Einladungen, Protokoll und die Auto-Moderation (Regeln, Warteschlange, Meldungen) als JSON-Datei. Die Daten gehören eurer Community.</p>
-    <form method="POST" action="spaces.php"><?php echo $hid('export'); ?><button class="btn btn-gold">⬇ Export herunterladen</button></form></section>
-<section class="cs-card sz-m"><h2>🔁 Raum übertragen</h2>
+<section class="cs-card sz-m"><h2>Alles exportieren</h2><p class="cs-muted">Einstellungen, Mitglieder (Nummer und Anzeigename), Termine, Beiträge, Einladungen, Protokoll und die Auto-Moderation (Regeln, Warteschlange, Meldungen) als JSON-Datei. Die Daten gehören eurer Community.</p>
+    <form method="POST" action="spaces.php"><?php echo $hid('export'); ?><button class="btn btn-gold">Export herunterladen</button></form></section>
+<section class="cs-card sz-m"><h2>Raum übertragen</h2>
     <?php if (!$admins || $s['status'] !== 'active'): ?><p class="cs-muted">Übertragen geht an ein Mitglied mit der Rolle „Verwaltung“<?php echo $s['status'] !== 'active' ? ' (nicht, solange der Raum gesperrt ist)' : ' – vergib die Rolle zuerst unter „Mitglieder“'; ?>.</p>
     <?php else: ?><form method="POST" action="spaces.php" class="cs-acts"><?php echo $hid('transfer'); ?><select name="target" aria-label="Neue Besitzer:in"><?php foreach ($admins as $a) echo '<option value="' . (int)$a['user_id'] . '">' . e($a['name']) . '</option>'; ?></select><button class="btn">Übertragen</button></form><?php endif; ?></section>
-<form class="cs-card sz-xl" method="POST" action="spaces.php"><?php echo $hid('delete'); ?><h2 style="color:var(--accent-red)">🗑 Raum endgültig löschen</h2>
+<form class="cs-card sz-xl" method="POST" action="spaces.php"><?php echo $hid('delete'); ?><h2 style="color:var(--accent-red)">Raum endgültig löschen</h2>
     <p class="cs-muted">Löscht den Raum mit allen Mitgliedschaften, Terminen, Beiträgen, Einladungen, dem Protokoll und den Daten der Auto-Moderation. Das lässt sich nicht rückgängig machen – lade vorher den Export herunter. Im Protokoll der Webseite bleibt nur „Raum gelöscht“.</p>
     <div class="cs-form"><label>Zur Bestätigung das Kürzel „<?php echo e($s['slug']); ?>“ eintippen<input type="text" name="confirm" required autocomplete="off"></label></div><button class="btn" style="margin-top:10px">Endgültig löschen</button></form>
 <?php endif; ?>

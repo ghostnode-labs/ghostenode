@@ -36,7 +36,7 @@
             out.hidden = false;
             state.textContent = 'Neuer Code bereit.';
             tick(); timer = window.setInterval(tick, 1000);
-        }).catch(function (e) { state.textContent = '⚠ ' + e.message; }).then(function () {
+        }).catch(function (e) { state.textContent = '' + e.message; }).then(function () {
             get.disabled = false;
             if (!document.activeElement || document.activeElement === document.body) get.focus();   // beim Sperren fiel er heraus
         });

@@ -11,7 +11,7 @@
 require_once __DIR__ . '/gnmedia.php';
 
 const TU_STATUS = ['draft' => ['📝', 'Entwurf'], 'review' => ['🔎', 'In Prüfung'], 'published' => ['✅', 'Veröffentlicht'], 'rejected' => ['↩', 'Überarbeiten']];
-const TU_DIFF = ['leicht' => '🟢 Leicht', 'mittel' => '🟡 Mittel', 'schwer' => '🔴 Schwer'];
+const TU_DIFF = ['leicht' => 'Leicht', 'mittel' => 'Mittel', 'schwer' => 'Schwer'];
 const TU_MAX_STEPS = 40;
 const TU_DEFAULT_CATS = "VRChat-Welten\nAvatare\nUnity & Udon\nVRC Nexus\nStreaming\nSonstiges";
 

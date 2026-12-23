@@ -56,7 +56,7 @@ Verifizierte Kontakte bekommen ein grünes Schild. Ein **rotes Schild** heißt: 
 3. Unbekannte oder alte Geräte **abmelden**.
 
 :::18+
-## 🔞-Räume in GhostChat
+## 18+-Räume in GhostChat
 
 Die 🔞-Räume („GhostStrip Chat“) sind ein eigener Space in GhostChat – nur für verifizierte Erwachsene.
 

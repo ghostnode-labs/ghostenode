@@ -22,7 +22,7 @@
  *    Nie an die Adresse der Besitzerin. Die Person bekommt Entscheidungen neutral ins interne Postfach (ohne 18+-Einzelheiten).
  *
  * Texte der 18++-Antragsseite: feste Schlüssel (PP_TEXT_KEYS) mit sichtbaren Platzhaltern; die Besitzerin füllt sie als JSON
- * („✎ Texte bearbeiten“ im Reiter 🔞 18++), ein fester Schutzsatz (PP_TEXT_CORE) wird vom Code angehängt.
+ * („Texte bearbeiten“ im Reiter 🔞 18++), ein fester Schutzsatz (PP_TEXT_CORE) wird vom Code angehängt.
  * Datenbank: Tabellen adult_pp und team_tickets aus Migration 16 (inc/core/site.php) – SQLite und MySQL/MariaDB.
  */
 require_once __DIR__ . '/../core/roles.php';
@@ -44,7 +44,7 @@ const TT_OWN = ['allgemein', 'pp'];     // in team_tickets gespeichert (Speicher
 const TT_SUBJ_MAX = 120;
 const TT_BODY_MAX = 2000;
 const TT_MAX_OPEN = 3;                  // offene allgemeine Tickets je Konto
-const TT_STATES = ['offen' => '⏳ offen', 'wartet' => '🔐 wartet auf Geräte-Freigabe', 'angenommen' => '✅ angenommen', 'erledigt' => '✅ erledigt', 'abgelehnt' => '❌ abgelehnt', 'storniert' => '↩ zurückgezogen'];
+const TT_STATES = ['offen' => 'offen', 'wartet' => 'wartet auf Geräte-Freigabe', 'angenommen' => 'angenommen', 'erledigt' => 'erledigt', 'abgelehnt' => 'abgelehnt', 'storniert' => '↩ zurückgezogen'];
 const TT_PERM = 'feedback.manage';      // allgemeine Tickets im Team (Rückmelde-Center); 18++ nur die Besitzerin
 
 function pp_now(): int { return (int)($GLOBALS['__pp_now'] ?? time()); }   // Tests: $GLOBALS['__pp_now']
@@ -216,12 +216,12 @@ function pp_grant(?array $me, array $in, int $ticket = 0, ?int $now = null): str
         catch (InvalidArgumentException $e) { throw new PpError($e->getMessage()); }
         if ($ticket > 0) site_db()->prepare("UPDATE team_tickets SET status = 'wartet', updated = ? WHERE id = ? AND cat = 'pp' AND status = 'offen'")->execute([$now, $ticket]);
         pp_log('18++ angefragt (Geräte-Freigabe)', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => '#' . $uid, 'detail' => $days . ' Tage · ' . $note, 'level' => 'warn']);
-        return '🔐 Bestätige in der Admin-App auf deinem Gerät („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann wird 18++ eingetragen.';
+        return 'Bestätige in der Admin-App auf deinem Gerät („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann wird 18++ eingetragen.';
     }
     $until = pp_apply($uid, $days, $note, $by, $ticket, $now);
     pp_log('18++ vergeben (Besitzerin)', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => '#' . $uid,
         'detail' => $days . ' Tage · bis ' . date('d.m.Y', $until) . ' · ' . $note, 'level' => 'warn']);
-    return '🔞 18++ für ' . user_label($u) . ' vergeben – bis ' . date('d.m.Y', $until) . '.';
+    return '18++ für ' . user_label($u) . ' vergeben – bis ' . date('d.m.Y', $until) . '.';
 }
 /**
  * Eintragen – NUR nach allen Prüfungen aufrufen (pp_grant bzw. fg_pp_apply nach gültiger Geräte-Signatur). Prüft Ziel + Verified 18+ erneut.

@@ -548,7 +548,7 @@ try {
         'HTTP ohne VRChat: Karte „VRChat verbinden“ als Hauptaktion oben, Info-Karten weiter sichtbar');
     t(strpos($r['body'], 'data-preview') === false && strpos(req('/alter18.php?vorschau=1', $jarN)['body'], 'data-preview') === false, 'HTTP: ?vorschau=1 für normale Konten wirkungslos');
     $r = req('/alter18.php?vorschau=zu', $jarN);
-    t(strpos($r['body'], 'Hinweis: ' . IDC_CLOSED) === false && strpos($r['body'], '👁 Vorschau') === false, 'HTTP: ?vorschau=zu für normale Konten wirkungslos (kein falscher „geschlossen“-Hinweis)');
+    t(strpos($r['body'], 'Hinweis: ' . IDC_CLOSED) === false && strpos($r['body'], ' Vorschau') === false, 'HTTP: ?vorschau=zu für normale Konten wirkungslos (kein falscher „geschlossen“-Hinweis)');
     $r = req('/me.php?tab=age', $jarN);
     t(strpos($r['body'], 'Über VRChat') !== false && strpos($r['body'], 'Per Ausweis mit Video') !== false && strpos($r['body'], '<a class="btn btn-gold me-age-btn" href="nexus.php">VRChat verbinden</a>') !== false && strpos($r['body'], 'href="alter18.php"') === false,
         'HTTP Mein Bereich ohne VRChat: beide Wege erklärt, Hauptaktion „VRChat verbinden“');
@@ -561,13 +561,13 @@ try {
     $r = req('/admin.php?idc_img=' . $R5['rid'] . '&n=' . str_repeat('a', 32), $jarG);
     t($r['code'] !== 200 || strpos($r['body'], "\xFF\xD8") === false, 'HTTP: Gast → kein Bild');
     $r = req('/alter18.php?vorschau=1', $jarA);
-    t($r['code'] === 200 && strpos($r['body'], 'data-preview') === false && strpos($r['body'], '👁 Vorschau') === false, 'HTTP: Vorschau nicht für weitere Admins');
+    t($r['code'] === 200 && strpos($r['body'], 'data-preview') === false && strpos($r['body'], ' Vorschau') === false, 'HTTP: Vorschau nicht für weitere Admins');
     req('/__testlogin/' . $O, $jarO);
     $r = req('/admin.php?idc_img=' . $R5['rid'] . '&n=' . str_repeat('a', 32), $jarO);
     t($r['code'] === 403, 'HTTP: Besitzerin ohne Step-up → 403');
     // 👁 Vorschau nur für die Besitzerin – auch ohne verbundenes VRChat-Konto, alles sichtbar, Hochladen aus
     $r = req('/alter18.php?vorschau=1', $jarO);
-    t($r['code'] === 200 && empty(vrc_account($O)) && preg_match('/<form [^>]*id="a18-form"[^>]*data-preview="1"/', $r['body']) === 1 && strpos($r['body'], '👁 Vorschau') !== false && strpos($r['body'], 'id="a18-vc"') !== false
+    t($r['code'] === 200 && empty(vrc_account($O)) && preg_match('/<form [^>]*id="a18-form"[^>]*data-preview="1"/', $r['body']) === 1 && strpos($r['body'], ' Vorschau') !== false && strpos($r['body'], 'id="a18-vc"') !== false
         && strpos($r['body'], 'data-moves=') !== false && strpos($r['body'], 'Hochladen (in der Vorschau aus)') !== false && stripos($r['head'], 'camera=(self)') !== false,
         'HTTP: Besitzerin → Vorschau mit Formular + Video-Teil, Hinweis „Vorschau“, Hochladen aus (ohne VRChat-Konto)');
     t(strpos(req('/alter18.php?vorschau=vrchat', $jarO)['body'], 'VRChat verbinden</a>') !== false && strpos(req('/alter18.php?vorschau=zu', $jarO)['body'], 'Ausweis-Prüfung gerade nicht verfügbar</h2>') !== false, 'HTTP: Vorschau-Varianten „ohne VRChat“ und „Weg geschlossen“');

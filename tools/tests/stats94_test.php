@@ -103,7 +103,7 @@ t(!str_contains($flat, 'plain' . $tag) && !str_contains($flat, '203.0.113') && !
 // ---------- CSV ----------
 $csv = stc_csv($da);
 t(str_starts_with($csv, "\xEF\xBB\xBF") && str_contains($csv, '"Bereich";"Zeile"') && str_contains($csv, '"Downloads je Version') && str_contains($csv, '"11.2.0"') === false && str_contains($csv, 'VRC Nexus 11.2.0'), 'CSV: BOM, Kopfzeile, Downloads');
-t(str_contains($csv, '🔞 ***') && !str_contains(stc_csv($d), '🔞'), 'CSV: 18+-Zahl nur mit 18+-Recht');
+t(str_contains($csv, '18+ ***') && !str_contains(stc_csv($d), '18+'), 'CSV: 18+-Zahl nur mit 18+-Recht');
 t(stc_csv_cell('=HYPERLINK("x")') === '"\'=HYPERLINK(""x"")"' && stc_csv_cell('12') === '"12"' && stc_csv_cell('-5') === '"-5"', 'CSV: Formel-Zeichen werden entschärft, Zahlen nicht');
 
 // ---------- Diagramme ----------
@@ -121,7 +121,7 @@ $jP = w94b_login($U['plain']); $jS = w94b_login($U['st']); $jA = w94b_login($U['
 $r = req('/admin.php?tab=stats', $jS);
 t($r['code'] === 200 && str_contains($r['body'], 'Statistik-Center') && str_contains($r['body'], 'class="st-svg"') && str_contains($r['body'], '<details class="st-det">') && str_contains($r['body'], 'Tabelle: Konten je Tag'), 'Admin → Statistik mit Recht: Diagramme + Datentabellen');
 t(str_contains($r['body'], 'VRC Nexus 11.2.0') && str_contains($r['body'], 'name="from"') && str_contains($r['body'], 'tab=stats&amp;export=1'), 'Seite: Downloads, Zeitraumfilter, CSV-Link');
-t(!str_contains($r['body'], '🔞 ***') && !str_contains($r['body'], '203.0.113') && !str_contains($r['body'], 'plain' . $tag), 'Seite ohne 18+-Zahl, IP-Adressen, Namen');
+t(!str_contains($r['body'], '18+ ***') && !str_contains($r['body'], '203.0.113') && !str_contains($r['body'], 'plain' . $tag), 'Seite ohne 18+-Zahl, IP-Adressen, Namen');
 $r = req('/admin.php?tab=stats', $jA);
 t(str_contains($r['body'], 'Verified 18+ (Gesamt)'), 'mit nsfw.view: genau eine 18+-Gesamtzahl');
 $r = req('/admin.php?tab=stats', $jP);
@@ -129,7 +129,7 @@ t(!str_contains($r['body'], 'tab=stats') && !str_contains($r['body'], 'class="st
 $r = req('/admin.php?tab=stats&export=1', $jP);
 t(!str_contains($r['head'], 'text/csv') && !str_contains($r['body'], 'Konten je Tag'), 'CSV ohne Recht: kein Export');
 $r = req('/admin.php?tab=stats&export=1&from=' . $from . '&to=' . $to, $jS);
-t($r['code'] === 200 && str_contains($r['head'], 'text/csv') && str_contains($r['head'], 'attachment') && str_contains($r['body'], 'Konten je Tag') && !str_contains($r['body'], '🔞'), 'CSV mit Recht: Download');
+t($r['code'] === 200 && str_contains($r['head'], 'text/csv') && str_contains($r['head'], 'attachment') && str_contains($r['body'], 'Konten je Tag') && !str_contains($r['body'], '18+'), 'CSV mit Recht: Download');
 $r = req('/admin.php?tab=stats&from=2026-01-01&to=2026-01-05', $jS);
 t($r['code'] === 200 && str_contains($r['body'], '01.01.2026'), 'anderer Zeitraum');
 $r = req('/admin.php?tab=stats&from=%27%3Cscript%3E', $jS);

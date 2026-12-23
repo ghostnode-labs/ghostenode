@@ -39,7 +39,7 @@ try {
         if (($why = twofa_link_reason(user_load((int)$cur['id']) ?: $cur)) !== '') throw new InvalidArgumentException($why);
         acc_link_discord((int)$cur['id'], $me);
         audit('Discord verknüpft', acc_discord_label($me), 'security', $cur);
-        $back('admin.php?tab=account&k=verknuepfungen', '🔗 Discord „' . acc_discord_label($me) . '“ verknüpft.', false);
+        $back('admin.php?tab=account&k=verknuepfungen', 'Discord „' . acc_discord_label($me) . '“ verknüpft.', false);
     }
     $u = acc_by_discord((string)$me['id']);
     if (!$u) {
@@ -55,7 +55,7 @@ try {
         $back('admin.php?next=' . rawurlencode($next ?: 'admin.php'));
     }
     auth_finish_login($u, false, 'Discord', ['discord']);
-    if (!empty($new)) $back('admin.php?tab=account&welcome=1', '👋 Willkommen! Dein Konto ist angelegt – du kannst hier ein Passwort setzen.', false);
+    if (!empty($new)) $back('admin.php?tab=account&welcome=1', 'Willkommen! Dein Konto ist angelegt – du kannst hier ein Passwort setzen.', false);
     header('Location: ' . ($next !== '' ? $next : (can('admin.access') ? 'admin.php' : 'dashboard.php')));
     exit;
 } catch (Throwable $e) {

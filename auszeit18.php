@@ -59,7 +59,7 @@ $hasPw = az18_has_password($full);
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Wieder öffnen · GhostNode</title>
 <meta name="robots" content="noindex">
-<?php echo emoji_favicon('🔒'); ?>
+<?php echo emoji_favicon('sicherheit'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.az18{padding:0;display:block}

@@ -510,7 +510,7 @@ function vc_summary(array $res): array {
     $rows[] = [$live ? '✔' : '✖', 'Aufgabe ' . ($live ? 'erfüllt' : 'nicht erfüllt') . ' (Hinweis' . ($why ? ': ' . implode(', ', $why) : ', kein Beweis für eine lebende Person') . ')', $live ? 'gruen' : 'rot'];
     $a = $res['age'] ?? null;
     if ($a && $a['years'] !== null) {
-        $rows[] = [$a['adult'] ? '✔' : '✖', 'Geburtsdatum ergibt ' . (int)$a['years'] . ' Jahre (' . VC_SRC[$a['src']] . ')' . ($a['conflict'] ? ' – ⚠ widersprüchliche Daten auf der Kopie' : ''),
+        $rows[] = [$a['adult'] ? '✔' : '✖', 'Geburtsdatum ergibt ' . (int)$a['years'] . ' Jahre (' . VC_SRC[$a['src']] . ')' . ($a['conflict'] ? ' – widersprüchliche Daten auf der Kopie' : ''),
             !$a['adult'] ? 'rot' : ($a['conflict'] || $a['src'] !== 'mrz' ? 'gelb' : 'neutral')];   // MRZ nie grün: Lesefehler unwahrscheinlich, Echtheit nicht geprüft
     } else $rows[] = ['?', 'Geburtsdatum: unsicher – bitte selbst lesen' . (!empty($a['conflict']) ? ' (mehrere Daten gefunden)' : ''), 'gelb'];
     if (($a['doc_expired'] ?? null) === true) $rows[] = ['✖', 'Ausweis laut maschinenlesbarer Zone abgelaufen', 'rot'];
@@ -600,5 +600,5 @@ function vc_analyse_now(?array $me, string $rid): string {
     if ($v['status'] === 'done') return 'Schon ausgewertet.';
     if ((int)$v['tries'] >= VC_TRIES) vc_db()->prepare("UPDATE idcheck_video SET tries = ? WHERE id = ?")->execute([VC_TRIES - 1, (int)$v['id']]);   // ein weiterer Versuch von Hand
     $v = vc_analyse($r);
-    return ($v && $v['status'] === 'done') ? 'Ausgewertet – das Ergebnis steht in der Karte „🎥 Video-Hilfe“.' : 'Auswertung fehlgeschlagen: ' . (VC_ERR[(string)($v['err'] ?? '')] ?? 'unbekannt') . '.';
+    return ($v && $v['status'] === 'done') ? 'Ausgewertet – das Ergebnis steht in der Karte „Video-Hilfe“.' : 'Auswertung fehlgeschlagen: ' . (VC_ERR[(string)($v['err'] ?? '')] ?? 'unbekannt') . '.';
 }

@@ -128,7 +128,7 @@ function clv_action(array $who, string $a, array $in): array {
         });
         clv_dirty();
         cl3_log($c, $who, $on ? 'Event-Sprachraum an' : 'Event-Sprachraum aus', '', 'Event #' . (int)$ev['id']);
-        return ['msg' => $on ? '🎙 Sprachraum zum Event eingeschaltet.' : 'Sprachraum zum Event ausgeschaltet.', 'event' => cl_event_pub(cl_event_row((int)$ev['id']), $who)];
+        return ['msg' => $on ? 'Sprachraum zum Event eingeschaltet.' : 'Sprachraum zum Event ausgeschaltet.', 'event' => cl_event_pub(cl_event_row((int)$ev['id']), $who)];
     }
     $c = cl_get((string)($in['club'] ?? ''));
     $cid = (int)$c['id'];
@@ -138,7 +138,7 @@ function clv_action(array $who, string $a, array $in): array {
     if ($a === 'voice_set') {
         $on = !empty($in['on']) && $in['on'] !== '0' ? 1 : 0;
         $db->prepare('INSERT INTO club_voice (club_id, enabled, updated) VALUES (?, ?, ?) ON CONFLICT(club_id) DO UPDATE SET enabled = excluded.enabled, updated = excluded.updated')->execute([$cid, $on, time()]);
-        $msg = $on ? '🎙 Sprachraum eingeschaltet.' : 'Sprachraum ausgeschaltet.';
+        $msg = $on ? 'Sprachraum eingeschaltet.' : 'Sprachraum ausgeschaltet.';
         cl3_log($c, $who, $on ? 'Sprachraum an' : 'Sprachraum aus');
     } elseif ($a === 'voice_room') {
         $id = (int)($in['id'] ?? 0);

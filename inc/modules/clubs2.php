@@ -64,7 +64,7 @@ function cl2_ban_set(array $who, array $c, string $target, int $hours, string $r
     $db->prepare('DELETE FROM club_members WHERE club_id = ? AND vrc_id = ?')->execute([$c['id'], $target]);
     $db->prepare('DELETE FROM club_bans WHERE club_id = ? AND vrc_id = ?')->execute([$c['id'], $target]);
     $db->prepare('INSERT INTO club_bans (club_id, vrc_id, until, reason, by_id, created) VALUES (?, ?, ?, ?, ?, ?)')->execute([$c['id'], $target, $until, nc_cut($reason, 300), $who['vrc_id'], time()]);
-    return ['msg' => $until ? '⏳ Gesperrt bis ' . date('d.m.Y H:i', $until) . '.' : '🚫 Dauerhaft gesperrt.'];
+    return ['msg' => $until ? 'Gesperrt bis ' . date('d.m.Y H:i', $until) . '.' : 'Dauerhaft gesperrt.'];
 }
 function cl2_unban(array $who, array $c, string $target): array {
     cl_need_staff($c, $who);
@@ -78,13 +78,13 @@ function cl2_appeal(array $who, array $c, string $text): array {
     if ($b['appeal_status'] !== '') throw new NcError($b['appeal_status'] === 'open' ? 'Dein Einspruch wird schon geprüft.' : 'Über deinen Einspruch wurde schon entschieden.');
     $t = nc_cut($text, 1000); if (mb_strlen($t) < 10) throw new NcError('Bitte begründe den Einspruch (mindestens 10 Zeichen).');
     nc_db()->prepare("UPDATE club_bans SET appeal = ?, appeal_status = 'open', appeal_at = ? WHERE club_id = ? AND vrc_id = ?")->execute([$t, time(), $c['id'], $who['vrc_id']]);
-    return ['msg' => '📨 Einspruch gesendet.'];
+    return ['msg' => 'Einspruch gesendet.'];
 }
 function cl2_appeal_decide(array $who, array $c, string $target, bool $accept): array {
     cl_need_staff($c, $who);
     $b = cl2_ban((int)$c['id'], $target);
     if (!$b || $b['appeal_status'] !== 'open') throw new NcError('Kein offener Einspruch.');
-    if ($accept) { nc_db()->prepare('DELETE FROM club_bans WHERE club_id = ? AND vrc_id = ?')->execute([$c['id'], $target]); return ['msg' => '✅ Einspruch angenommen – Sperre aufgehoben.']; }
+    if ($accept) { nc_db()->prepare('DELETE FROM club_bans WHERE club_id = ? AND vrc_id = ?')->execute([$c['id'], $target]); return ['msg' => 'Einspruch angenommen – Sperre aufgehoben.']; }
     nc_db()->prepare("UPDATE club_bans SET appeal_status = 'declined' WHERE club_id = ? AND vrc_id = ?")->execute([$c['id'], $target]);
     return ['msg' => 'Einspruch abgelehnt.'];
 }
@@ -124,7 +124,7 @@ function cl2_ticket_new(array $who, array $c, string $subject, string $text): ar
     $db->prepare('INSERT INTO club_tickets (club_id, author, subject, status, created, updated) VALUES (?, ?, ?, \'open\', ?, ?)')->execute([$c['id'], $who['vrc_id'], $s, time(), time()]);
     $id = (int)$db->lastInsertId();
     $db->prepare('INSERT INTO club_ticket_msgs (ticket_id, author, staff, text, created) VALUES (?, ?, 0, ?, ?)')->execute([$id, $who['vrc_id'], $t, time()]);
-    return ['msg' => '🎫 Ticket gesendet – die Club-Leitung antwortet hier.', 'id' => $id];
+    return ['msg' => 'Ticket gesendet – die Club-Leitung antwortet hier.', 'id' => $id];
 }
 function cl2_ticket_row(array $c, int $id): array {
     $st = nc_db()->prepare('SELECT * FROM club_tickets WHERE id = ? AND club_id = ?'); $st->execute([$id, $c['id']]);
@@ -152,7 +152,7 @@ function cl2_ticket_reply(array $who, array $c, int $id, string $text, string $s
     if ($tx !== '') $db->prepare('INSERT INTO club_ticket_msgs (ticket_id, author, staff, text, created) VALUES (?, ?, ?, ?, ?)')->execute([$id, $who['vrc_id'], $staff && $t['author'] !== $who['vrc_id'] ? 1 : 0, $tx, time()]);
     $st = in_array($status, ['open', 'closed'], true) ? $status : ($tx !== '' && !$staff ? 'open' : $t['status']);
     $db->prepare('UPDATE club_tickets SET status = ?, updated = ? WHERE id = ?')->execute([$st, time(), $id]);
-    return ['msg' => $st === 'closed' ? '✅ Ticket erledigt.' : 'Gesendet.'];
+    return ['msg' => $st === 'closed' ? 'Ticket erledigt.' : 'Gesendet.'];
 }
 
 // ---------- Partnerschaften ----------
@@ -178,17 +178,17 @@ function cl2_partner_request(array $who, array $c, string $other): array {
     if ($r && $r['status'] === 'active') return ['msg' => 'Ihr seid schon Partner.'];
     if ($r && (int)$r['club_id'] === (int)$o['id']) {   // die andere Seite hat schon gefragt → annehmen
         $db->prepare("UPDATE club_partners SET status = 'active' WHERE club_id = ? AND partner_id = ?")->execute([$o['id'], $c['id']]);
-        return ['msg' => '🤝 Partnerschaft mit „' . $o['name'] . '“ besteht jetzt.'];
+        return ['msg' => 'Partnerschaft mit „' . $o['name'] . '“ besteht jetzt.'];
     }
     if (!$r) $db->prepare("INSERT INTO club_partners (club_id, partner_id, status, created) VALUES (?, ?, 'pending', ?)")->execute([$c['id'], $o['id'], time()]);
-    return ['msg' => '📨 Anfrage an „' . $o['name'] . '“ gesendet.'];
+    return ['msg' => 'Anfrage an „' . $o['name'] . '“ gesendet.'];
 }
 function cl2_partner_answer(array $who, array $c, string $other, bool $accept): array {
     cl_need_staff($c, $who);
     $o = cl_get($other); $db = nc_db();
     if ($accept) $db->prepare("UPDATE club_partners SET status = 'active' WHERE club_id = ? AND partner_id = ? AND status = 'pending'")->execute([$o['id'], $c['id']]);
     else $db->prepare('DELETE FROM club_partners WHERE (club_id = ? AND partner_id = ?) OR (club_id = ? AND partner_id = ?)')->execute([$o['id'], $c['id'], $c['id'], $o['id']]);
-    return ['msg' => $accept ? '🤝 Partnerschaft angenommen.' : 'Partnerschaft beendet.'];
+    return ['msg' => $accept ? 'Partnerschaft angenommen.' : 'Partnerschaft beendet.'];
 }
 
 // ---------- Einladungslinks ----------
@@ -197,7 +197,7 @@ function cl2_invite_new(array $who, array $c, int $hours, int $max): array {
     $code = substr(strtr(base64_encode(random_bytes(9)), '+/', 'ab'), 0, 12);
     nc_db()->prepare('INSERT INTO club_invites (code, club_id, created_by, uses, max_uses, expires, created) VALUES (?, ?, ?, 0, ?, ?, ?)')
         ->execute([$code, $c['id'], $who['vrc_id'], max(0, min(1000, $max)), $hours > 0 ? time() + min(24 * 90, $hours) * 3600 : 0, time()]);
-    return ['msg' => '🔗 Einladungslink erstellt.', 'code' => $code];
+    return ['msg' => 'Einladungslink erstellt.', 'code' => $code];
 }
 function cl2_invites(array $who, array $c): array {
     cl_need_staff($c, $who);

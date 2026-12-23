@@ -58,7 +58,7 @@ if (($_GET['v'] ?? '') === 'w') {
 <body class="gx gx-w" data-no-sitenav>
 <main id="main" class="gx-wmain" data-gx-widget="<?= $why === '' ? $e($kind) : '' ?>" data-gx-host="<?= $e($host) ?>">
 <?php if ($why !== ''): ?>
-  <div class="gn-empty"><span class="gn-empty-i" aria-hidden="true">🧩</span><b>Nicht verfügbar</b><span><?= $e($why) ?></span></div>
+  <div class="gn-empty"><span class="gn-empty-i" aria-hidden="true"><?= gn_ui('puzzle') ?></span><b>Nicht verfügbar</b><span><?= $e($why) ?></span></div>
 <?php else: ?>
   <div class="gx-wbar"><span class="gx-wtitle" id="gx-title"><?= $e(GX_KINDS[$kind][0] . ' ' . GX_KINDS[$kind][1]) ?></span>
     <a class="gn-btn gn-btn-primary gn-btn-sm" id="gx-open" href="#" target="_blank" rel="noopener noreferrer" hidden>↗ In neuem Tab öffnen</a></div>
@@ -81,7 +81,7 @@ try { $why = gx_pause_reason(); } catch (Throwable $ex) { $why = 'Interner Fehle
 <html lang="de" data-gx-theme="<?= $e($theme) ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GhostExtensions</title><?= $css ?></head>
 <body class="gx" data-no-sitenav>
 <main id="main" class="gx-main" data-gx-ui="1" data-gx-chat="<?= $e($chat) ?>">
-  <header class="gx-head"><h1>🧩 GhostExtensions</h1><p class="gx-sub" id="gx-room">Erweiterungen für diesen Raum – keine Daten an Dritte.</p></header>
+  <header class="gx-head"><h1>GhostExtensions</h1><p class="gx-sub" id="gx-room">Erweiterungen für diesen Raum – keine Daten an Dritte.</p></header>
   <p class="gx-status" id="gx-status" role="status" aria-live="polite"><?= $why !== '' ? $e($why) : 'Verbinde …' ?></p>
   <div class="grid gx-grid" id="gx-cards" <?= $why !== '' ? 'hidden' : '' ?>>
     <section class="gn-card sz-m" id="gx-add" aria-labelledby="gx-add-h" hidden>
@@ -102,7 +102,7 @@ try { $why = gx_pause_reason(); } catch (Throwable $ex) { $why = 'Interner Fehle
     </section>
     <section class="gn-card sz-xl" aria-labelledby="gx-soon-h">
       <h2 class="gn-card-h" id="gx-soon-h">Bald</h2>
-      <p>⏳ Countdown/Event aus dem GhostCommunity-Kalender · 🔗 Link-Widget (nur eigene Seiten) · 📣 Ankündigungs- und 👋 Willkommens-Bot · Brücken-Schalter · Sticker</p>
+      <p>Countdown/Event aus dem GhostCommunity-Kalender · Link-Widget (nur eigene Seiten) · Ankündigungs- und Willkommens-Bot · Brücken-Schalter · Sticker</p>
     </section>
   </div>
 </main>

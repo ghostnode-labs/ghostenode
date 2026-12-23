@@ -80,7 +80,7 @@ if (!$c) {
         ->execute([':ip' => $fail_key, ':t' => time()]);
     if ($token === '') $why = 'Es kam kein Token beim Server an – der Webserver filtert vermutlich die Anmelde-Kopfzeile. Bitte den Client aktualisieren (schickt das Token zusätzlich als X-Nexus-Token).';
     elseif (!preg_match('/^gnx_[0-9a-f]{40}$/', $token)) $why = 'Das Token hat das falsche Format (gnx_ + 40 Zeichen, ' . strlen($token) . ' Zeichen angekommen) – bitte vollständig kopieren.';
-    else $why = 'Unbekanntes oder entferntes Geräte-Token – im Nexus unter 🖥️ Client → Geräte neu erstellen (gehört es zu dieser Seite/Datenbank?).';
+    else $why = 'Unbekanntes oder entferntes Geräte-Token – im Nexus unter Client → Geräte neu erstellen (gehört es zu dieser Seite/Datenbank?).';
     nc_reply(['error' => $why, 'auth' => true], 401);
 }
 $uid = (int)$c['user']['id'];

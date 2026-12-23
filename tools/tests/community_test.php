@@ -135,9 +135,9 @@ foreach (['nope', '../admin', 'modq', 'profile%0A', 'PROFILE', 'a-profile'] as $
 }
 t(!preg_match('~href="[^"]*(nsfw|erp|darkroom|strip|chat18|daten18|regeln18)[^"]*"~i', $b), 'abgemeldet: kein 18+-Link im HTML');
 t(!str_contains($b, 'Community-Moderation'), 'abgemeldet: keine Moderation');
-t(substr_count($b, 'class="gc-card') === 16 && !str_contains($b, 'data-pane=') && str_contains($b, '🔒 Anmeldung nötig') && str_contains($b, 'sz-m') && str_contains($b, 'nx-masonry'), 'Raster: 16 Kacheln mit sz-Klassen im Mauerwerk, abgemeldet mit Schloss-Hinweis');
+t(substr_count($b, 'class="gc-card') === 16 && !str_contains($b, 'data-pane=') && str_contains($b, 'Anmeldung nötig') && str_contains($b, 'sz-m') && str_contains($b, 'nx-masonry'), 'Raster: 16 Kacheln mit sz-Klassen im Mauerwerk, abgemeldet mit Schloss-Hinweis');
 [$cv, , $bv] = $http('/community.php?v=profile');
-t(str_contains($bv, '🔒 Anmeldung mit GhostID nötig') && str_contains($bv, 'id="webprofile"') && str_contains($bv, '🔒 Anmeldung nötig') && !str_contains($bv, 'name="gcweb"'), 'abgemeldet: Profil-Ansicht zeigt nur Hinweise, kein Formular');
+t(str_contains($bv, 'Anmeldung mit GhostID nötig') && str_contains($bv, 'id="webprofile"') && str_contains($bv, 'Anmeldung nötig') && !str_contains($bv, 'name="gcweb"'), 'abgemeldet: Profil-Ansicht zeigt nur Hinweise, kein Formular');
 
 $logged = function (string $key, string $jar) use ($http, $U): array { $http('/__login?uid=' . $U[$key], $jar); return $http('/community.php', $jar); };
 [$c, , $b] = $logged('plain', 'j1');
@@ -160,7 +160,7 @@ t(str_contains($bv, 'id="gnList"') && str_contains($bv, 'assets/js/community-app
 t(str_contains($bv, 'id="voiceweb"') && str_contains($bv, 'id="a-voice"') && str_contains($bv, 'id="gvShow"') && str_contains($bv, 'assets/js/gc-voice.js') && !str_contains($bv, 'data-pane='), 'Ansicht Sprachräume: „Wer ist da?“, Wahl des Namens + Sprachraum (Test)');
 [$cv, , $bv] = $http('/community.php?v=profile', 'j2');
 t(str_contains($bv, 'data-pane="profile"') && str_contains($bv, 'id="webprofile"') && str_contains($bv, 'name="gcweb"') && str_contains($bv, 'Community-Profil') && str_contains($bv, 'Profilseite der Webseite') && !preg_match('~VRChat|Nexus-Konto~', (string)strstr($bv, '<main')), 'Profil-Ansicht: Community-Profil und Webseiten-Profil getrennt, ohne VRChat-Felder');
-t(!str_contains($b, 'Community-Moderation') && !str_contains($b, '🔒 Anmeldung nötig'), 'angemeldet: ohne nexus.community keine Moderation, kein Schloss-Hinweis');
+t(!str_contains($b, 'Community-Moderation') && !str_contains($b, 'Anmeldung nötig'), 'angemeldet: ohne nexus.community keine Moderation, kein Schloss-Hinweis');
 [$c, , $b] = $logged('mod', 'j3');
 t($c === 200 && str_contains($b, 'href="community.php?v=modq"') && str_contains($b, 'Community-Moderation'), 'mit nexus.community: Moderations-Eintrag in der Leiste (vorhandenes Recht, unverändert)');
 [$cv, , $bv] = $http('/community.php?v=modq', 'j3');

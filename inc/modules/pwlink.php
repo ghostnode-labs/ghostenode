@@ -5,7 +5,7 @@ declare(strict_types=1);
  * 🔑 „Neues Passwort senden“ (Besitzerin, 2026-12-13): Admins müssen Passwörter nicht mehr selbst erzeugen und weitergeben.
  *
  * Ablauf
- *  1. Zentrale → Benutzer → „✎ Bearbeiten“ → „🔑 Neues Passwort senden“ (admin.php, Aktion user_pw_link, Recht users.manage).
+ *  1. Zentrale → Benutzer → „Bearbeiten“ → „🔑 Neues Passwort senden“ (admin.php, Aktion user_pw_link, Recht users.manage).
  *     pwl_send_why() prüft: kein „Ansicht als Rolle“, nicht das eigene Konto, Rangfolge (roles_user_why, Besitzerin nur durch sich selbst),
  *     Besitzerin und RootAdmin nur durch die Besitzerin, keine gesperrten/abgelaufenen/gebannten Konten, höchstens PWL_DAY_MAX Links je
  *     Konto in 24 Stunden.

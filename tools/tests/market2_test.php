@@ -132,7 +132,7 @@ $auto = fn(array $rules, array $over = []) => json_encode(array_merge(['format' 
 $rule = ['name' => 'Hallo', 'trigger' => 'player_join', 'arg' => 'friends', 'script' => "chatbox Hallo {spieler_name}!\nwait 2\nparam Ears = 1", 'cooldown' => 30, 'window' => '18:00-23:00', 'only_game' => true];
 $pa = mkt_validate_package('automation', $auto([$rule]));
 t($pa['data']['rules'][0]['trigger'] === 'player_join' && hash('sha256', $pa['json']) === $pa['sha256'], 'gültige Automation, SHA-256 über die gespeicherte Fassung');
-t(str_contains(implode("\n", mkt_describe('automation', $pa['data'])), 'Wenn 👋 Spieler kommt'), 'lesbare Vorschau der Automation');
+t(str_contains(implode("\n", mkt_describe('automation', $pa['data'])), 'Wenn Spieler kommt'), 'lesbare Vorschau der Automation');
 foreach (['webhook' => [$auto([['script' => 'webhook https://example.invalid'] + $rule]), 'webhook'], 'unbekannter Auslöser' => [$auto([['trigger' => 'exec'] + $rule]), 'Auslöser'],
     'unbekannter Schritt' => [$auto([['script' => 'shell rm -rf'] + $rule]), 'unbekannter Schritt'], 'HTML/JS im Text' => [$auto([['script' => 'chatbox <script>alert(1)</script>'] + $rule]), 'Code'],
     'unbekanntes Feld' => [$auto([$rule + ['eval' => 'x']]), 'unbekannter Schlüssel'], '18+' => [$auto([['script' => 'chatbox nsfw time'] + $rule]), 'nicht erlaubt'],

@@ -1,5 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
+require_once __DIR__ . '/uiicons.php';
+
 /**
  * Seitenbilder (Besitzerin 2026-12-22): jede Seite und jeder Dienst hat ein eigenes Bild statt eines Emojis.
  * Dateien: assets/img/pages/<name>.svg (Generator tools/build-page-icons.php). Hier nur die Zuordnung Schlüssel → Bild.
@@ -9,7 +11,7 @@
 /** Schlüssel → Bildname. Schlüssel: Dateiseite, Dienstname, „@dienst“, tab:/zs:/kp:/me:/mv:/gc:/gcg:/grp:/adg:/tpl:/rz: */
 const GN_PAGE_IMAGES = [
     // Seiten
-    'index.php' => 'startseite', '1linkseite.php' => 'linksammlung', '2VRchat.php' => 'vrhub', '3hueter-Zentrale.php' => 'hueter', 'furry.php' => 'furry', 'furry.php#community' => 'furry',
+    'index.php' => 'startseite', '1linkseite.php' => 'linksammlung', '2VRchat.php' => 'vrhub', '3hueter-Zentrale.php' => 'hueter', 'community.php' => 'g-community', 'furry.php' => 'furry', 'furry.php#community' => 'furry',
     'furhub.php' => 'fuchs', 'furhub.php#community' => 'furry', 'calendar.php' => 'kalender', 'countdown.php' => 'countdown', 'feed.php' => 'feed', 'budget.php' => 'budget', 'conplan.php' => 'conplan',
     'd2nexus.php' => 'd2nexus', 'd2nexus.php#tools' => 'hueter', 'nexus.php' => 'nexus', 'discord.php' => 'discord', 'botdash.php' => 'discord', 'poster.php' => 'poster', 'market.php' => 'marktplatz',
     'assets.php' => 'assets', 'creator.php' => 'creator', 'creatorboard.php' => 'auftraege', 'contests.php' => 'wettbewerbe', 'showcase.php' => 'showcase', 'gamehub.php' => 'ghostgames',
@@ -100,7 +102,7 @@ function gn_img(string $name, int $px = 20, string $alt = '', string $class = ''
 /** Bild statt eines Emojis in einer Überschrift; unbekannte Zeichen bleiben als Text */
 function gn_emoji_img(string $emoji, int $px = 20, bool $lazy = true): string {
     $k = str_replace("\u{FE0F}", '', $emoji);
-    return isset(GN_EMOJI_IMAGES[$k]) ? gn_img(GN_EMOJI_IMAGES[$k], $px, '', '', $lazy) : htmlspecialchars($emoji, ENT_QUOTES, 'UTF-8');
+    return isset(GN_EMOJI_IMAGES[$k]) ? gn_img(GN_EMOJI_IMAGES[$k], $px, '', '', $lazy) : gn_sym($emoji);
 }
 
 /**

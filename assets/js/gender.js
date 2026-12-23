@@ -78,7 +78,7 @@
             if (host) host.append(b); else { b.classList.add('gm-float'); document.body.append(b); }
             b.addEventListener('click', e => { e.stopPropagation(); menu(); });
         }
-        b.textContent = '⚧';
+        b.replaceChildren(gnUiEl('person'));
         b.title = 'Gender-Modus: ' + MODES[mode][0];
         b.setAttribute('aria-label', b.title);
         b.classList.toggle('on', mode !== 'off');
@@ -88,7 +88,7 @@
         if (m) { m.remove(); return; }
         m = document.createElement('div');
         m.className = 'gm-menu gm-ui';
-        m.innerHTML = '<b>⚧ Gender-Modus</b>' + Object.entries(MODES).map(([k, [l]]) => '<label><input type="radio" name="gm" value="' + k + '"' + (k === mode ? ' checked' : '') + '> ' + l + '</label>').join('')
+        m.innerHTML = '<b>Gender-Modus</b>' + Object.entries(MODES).map(([k, [l]]) => '<label><input type="radio" name="gm" value="' + k + '"' + (k === mode ? ' checked' : '') + '> ' + l + '</label>').join('')
             + '<small>Gilt für die Texte des Dashboards in diesem Browser. Eigene Inhalte bleiben, wie sie sind.</small>';
         document.body.append(m);
         const r = document.querySelector('.gm-btn').getBoundingClientRect();

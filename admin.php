@@ -457,7 +457,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $rr = $rid ? $role_row($rid) : null;
                 if ($rr && (int)$rr['is_system']) throw new InvalidArgumentException('Neue Konten dürfen nie automatisch Administrator werden.');
                 if ($rr && role_kind($rr) !== 'normal') throw new InvalidArgumentException('Registrierung nur mit einer normalen Rolle (nicht „Gast“, Trenner, Farb- oder verwaltete Rolle).');
-                if ($rr && array_intersect(role_permissions($rid), roles_restricted_grant_perms())) throw new InvalidArgumentException('Neue Konten bekommen nie automatisch ein 🔞-Recht („🔞 Darkroom“, „🔞 18+-Moderator“ …) – bitte eine Rolle ohne dieses Recht wählen.');
+                if ($rr && array_intersect(role_permissions($rid), roles_restricted_grant_perms())) throw new InvalidArgumentException('Neue Konten bekommen nie automatisch ein 18+-Recht („18+ Darkroom“, „18+-Moderator“ …) – bitte eine Rolle ohne dieses Recht wählen.');
                 set_setting('reg_role', (string)($rr ? $rid : 0));
                 set_setting('reg_email', !empty($_POST['reg_email']) ? '1' : '0');
                 $ru = trim((string)($_POST['reg_rules_url'] ?? ''));
@@ -472,7 +472,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $rd = trim((string)($_POST['dlogin_redirect'] ?? ''));
                 set_setting('dlogin_redirect', preg_match('#^https://[\w.\-]+(:\d+)?/\S*$#', $rd) ? $rd : '');
                 audit('Registrierung/Discord-Anmeldung geändert', 'Modus ' . acc_reg_mode() . ' · Discord ' . (setting('dlogin_on', '0') === '1' ? 'an' : 'aus'), 'warn');
-                $msg = 'Registrierung & Discord-Anmeldung gespeichert.' . (acc_reg_mode() === 'open' && !acc_reg_role() ? ' ⚠ Ohne Standardrolle bleibt die offene Registrierung zu.' : '');
+                $msg = 'Registrierung & Discord-Anmeldung gespeichert.' . (acc_reg_mode() === 'open' && !acc_reg_role() ? ' Ohne Standardrolle bleibt die offene Registrierung zu.' : '');
                 break;
 
             // ----- Mein Konto: Discord & E-Mail -----
@@ -669,7 +669,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     $wc = $_SESSION['wp_check'] ?? null; unset($_SESSION['wp_check']);
                     if (!is_array($wc) || (int)$wc['until'] < time()) throw new InvalidArgumentException('Bitte den Code erneut eingeben.');
                     $wi = wp_pair_confirm($me, (string)$wc['code']);
-                    $msg = '⌚ Uhr „' . $wi['name'] . '“ ist verbunden – sie meldet sich gleich von selbst.';
+                    $msg = 'Uhr „' . $wi['name'] . '“ ist verbunden – sie meldet sich gleich von selbst.';
                 } elseif ($act === 'watch_cancel') {
                     unset($_SESSION['wp_check']); $msg = 'Abgebrochen.';
                 } else {
@@ -717,7 +717,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     $was = user_load($uid);
                     if (!$was) throw new InvalidArgumentException('Benutzer nicht gefunden.');
                     $assert_can_touch($was);
-                    if ($active && !$was['active'] && ban_user_banned($uid)) throw new InvalidArgumentException('Dieses Konto ist gebannt bzw. gesperrt – bitte in „🚫 Banne“ aufheben.');   // 9.6
+                    if ($active && !$was['active'] && ban_user_banned($uid)) throw new InvalidArgumentException('Dieses Konto ist gebannt bzw. gesperrt – bitte in „Banne“ aufheben.');   // 9.6
                     if ($was['role_is_system'] && $was['active'] && !$active && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
                     if ($uid === roles_owner_id() && !$active) throw new InvalidArgumentException('Das Konto der Besitzerin bleibt aktiv.');
                     $db->prepare('UPDATE users SET username = ?, display_name = ?, active = ?, note = ?, expires_at = ?, must_change_pw = ? WHERE id = ?')->execute([$username, $display, $active, $note, $expires, $must, $uid]);
@@ -763,7 +763,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 require_once __DIR__ . '/inc/modules/pwlink.php';
                 try { $r = pwl_send($me, (int)($_POST['id'] ?? 0)); } catch (PwlError $e) { throw new InvalidArgumentException($e->getMessage()); }
                 if (!empty($r['none'])) throw new InvalidArgumentException('Kein Zustellweg – bitte Passwort erzeugen und persönlich weitergeben. (Das Konto hat keine bestätigte E-Mail-Adresse.)');
-                $msg = '🔑 Link zum Setzen eines neuen Passworts gesendet: ' . implode(', ', $r['to']) . (in_array('inbox', $r['sent'], true) ? ' + Hinweis im Postfach' : '') . ' · gültig 24 Stunden, einmal nutzbar.';
+                $msg = 'Link zum Setzen eines neuen Passworts gesendet: ' . implode(', ', $r['to']) . (in_array('inbox', $r['sent'], true) ? ' + Hinweis im Postfach' : '') . ' · gültig 24 Stunden, einmal nutzbar.';
                 break;
 
             case 'user_logout':
@@ -1086,7 +1086,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (!in_array('mysql', PDO::getAvailableDrivers(), true)) throw new InvalidArgumentException('Auf dem Server fehlt die PHP-Erweiterung pdo_mysql.');
                     try { $t = db_mysql_connect(array_merge(db_config(), $new)); }
                     catch (PDOException $e) { throw new InvalidArgumentException('Verbindung fehlgeschlagen: ' . preg_replace('/^SQLSTATE\[\w+\] \[\d+\] /', '', $e->getMessage())); }
-                    $msg = '✔ Verbindung klappt – ' . $t->getAttribute(PDO::ATTR_SERVER_VERSION) . '. (Noch nicht gespeichert.)';
+                    $msg = 'Verbindung klappt – ' . $t->getAttribute(PDO::ATTR_SERVER_VERSION) . '. (Noch nicht gespeichert.)';
                     break;
                 }
                 if (db_is_mysql() && ($new['name'] !== db_config()['name'] || $new['prefix'] !== db_config()['prefix'] || $new['host'] !== db_config()['host']))
@@ -1114,7 +1114,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 db_config_save(['driver' => $to]);
                 $_SESSION['db_log'] = $lines;
                 audit('Datenbank umgezogen', 'nach ' . ($to === 'mysql' ? 'MySQL' : 'SQLite') . ": {$sum['tables']} Tabellen, {$sum['rows']} Zeilen, {$sum['docs']} Dokumente", 'security');
-                $msg = '✔ Umzug fertig – ' . $sum['tables'] . ' Tabellen, ' . $sum['rows'] . ' Zeilen und ' . $sum['docs'] . ' JSON-Dokumente. Aktiv ist jetzt ' . ($to === 'mysql' ? 'MySQL' : 'SQLite') . '.';
+                $msg = 'Umzug fertig – ' . $sum['tables'] . ' Tabellen, ' . $sum['rows'] . ' Zeilen und ' . $sum['docs'] . ' JSON-Dokumente. Aktiv ist jetzt ' . ($to === 'mysql' ? 'MySQL' : 'SQLite') . '.';
                 break;
 
             case 'db_switch':
@@ -1129,7 +1129,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 db_load_modules();
                 $problems = [];
                 foreach (array_keys(DB_MODULES) as $m) foreach (db_check(db_get($m)) as $p) $problems[] = $m . ': ' . $p;
-                $_SESSION['db_log'] = $problems ?: ['✔ Keine Probleme gefunden.'];
+                $_SESSION['db_log'] = $problems ?: ['Keine Probleme gefunden.'];
                 $msg = $problems ? count($problems) . ' Auffälligkeit(en) gefunden – siehe Liste.' : 'Alle Datenbanken sind in Ordnung.';
                 break;
 
@@ -1417,7 +1417,7 @@ if ($mode === 'panel') {
         ];
         $storage = [];
         db_load_modules();
-        foreach (DB_MODULES as $m => $info) $storage['🗄️ ' . $info['label']] = db_size(db_get($m));
+        foreach (DB_MODULES as $m => $info) $storage[$info['label']] = db_size(db_get($m));
         foreach (array_merge(json_glob(DATA_DIR . '/json/*.json'), glob(DATA_DIR . '/cache/*.json') ?: []) as $f) $storage[str_replace(APP_ROOT . '/', '', $f) . (doc_key($f) !== null ? ' (DB)' : '')] = json_size($f);
         $arch = array_merge(json_glob(DATA_DIR . '/archive/*.json'), json_glob(DATA_DIR . '/archive/budget/*.json'));
         $storage['data/archive/ (' . count($arch) . ' Dateien)'] = array_sum(array_map('json_size', $arch));
@@ -1501,7 +1501,7 @@ function bytes(int $b): string {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
     <title>Zentrale · GhostNode</title>
-    <?php echo emoji_favicon('⚙️'); ?>
+    <?php echo emoji_favicon('einstellungen'); ?>
     <link rel="stylesheet" href="assets/css/hud.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/hud.css'); ?>">
     <?php if (($tab ?? '') === 'ghostchat'): ?>
     <link rel="stylesheet" href="assets/css/ghostchat-admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/ghostchat-admin.css'); ?>">
@@ -1548,7 +1548,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <?php if ($mode === 'totp'): ?>
                 <?php if ($pv_need > 1): ?><ol class="wa-steps" aria-label="Faktoren dieser Anmeldung"><?php foreach (SEC_FACTORS as $fk => $fl): if (!$pv_av[$fk]) continue; ?><li class="<?php echo in_array($fk, $pv_done, true) ? 'done' : ''; ?>"><?php echo in_array($fk, $pv_done, true) ? '✓' : '○'; ?> <?php echo e($fl); ?></li><?php endforeach; ?><?php if (!empty($pending['rec'])): ?><li class="done">✓ Wiederherstellungscode (ersetzt einen Faktor)</li><?php endif; ?></ol><?php endif; ?>
                 <?php if (!empty($pv_keys)): ?>
-                    <?php foreach ($pv_cls as $pc): ?><button type="button" class="btn <?php echo $pc === $pv_cls[0] ? 'btn-gold ' : ''; ?>wa-btn" data-wa-need data-wa-login="second" data-wa-cls="<?php echo $pc; ?>" hidden><?php echo $pc === 'key' ? '🗝️ Mit Sicherheitsschlüssel bestätigen' : '🔑 Mit Passkey bestätigen'; ?></button><?php endforeach; ?>
+                    <?php foreach ($pv_cls as $pc): ?><button type="button" class="btn <?php echo $pc === $pv_cls[0] ? 'btn-gold ' : ''; ?>wa-btn" data-wa-need data-wa-login="second" data-wa-cls="<?php echo $pc; ?>" hidden><?php echo $pc === 'key' ? 'Mit Sicherheitsschlüssel bestätigen' : 'Mit Passkey bestätigen'; ?></button><?php endforeach; ?>
                     <p class="muted small" data-wa-unsupported hidden>Dieser Browser kann keine Passkeys – nutze einen anderen Browser<?php echo !empty($pv_totp) ? ' oder den Code aus der App' : ''; ?>.</p>
                     <p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p>
                     <?php if (!empty($pv_totp) || !empty($pv_rec)): ?><div class="or-sep"><span>oder</span></div><?php endif; ?>
@@ -1567,7 +1567,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <p class="muted small" style="text-align: center;"><?php if (!empty($pv_rec)): ?>Gerät verloren? Nutze einen deiner Wiederherstellungscodes (Format <code>abcd-efgh</code>) oder bitte einen Administrator, die Zwei-Faktor-Anmeldung zurückzusetzen.<?php else: ?>Schlüssel verloren? Bitte einen Administrator, die Zwei-Faktor-Anmeldung zurückzusetzen.<?php endif; ?></p>
             <?php elseif ($mode === 'signup'): ?>
                 <?php if (acc_open()): ?>
-                    <?php if (acc_discord_ready()): ?><a class="btn btn-discord" href="auth-discord.php?go=register">🎮 Mit Discord registrieren</a><div class="or-sep"><span>oder</span></div><?php endif; ?>
+                    <?php if (acc_discord_ready()): ?><a class="btn btn-discord" href="auth-discord.php?go=register">Mit Discord registrieren</a><div class="or-sep"><span>oder</span></div><?php endif; ?>
                     <form method="POST" autocomplete="on">
                         <input type="hidden" name="signup" value="1"><input type="hidden" name="t" value="<?php echo time(); ?>">
                         <div class="hp" aria-hidden="true"><label>Webseite<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
@@ -1577,7 +1577,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                         <div class="field-wrap">
                             <label class="field" for="p">Passwort (mind. <?php echo password_policy()['min']; ?> Zeichen)</label>
                             <input type="password" id="p" name="password" required minlength="<?php echo password_policy()['min']; ?>" autocomplete="new-password" data-meter="1">
-                            <button type="button" class="eye" data-eye="p" title="Passwort anzeigen">👁</button>
+                            <button type="button" class="eye" data-eye="p" title="Passwort anzeigen"><?= gn_ui('auge') ?></button>
                             <div class="meter"><div></div></div><div class="meter-label"></div>
                         </div>
                         <div class="field-wrap"><label class="field" for="p2">Passwort wiederholen</label><input type="password" id="p2" name="password2" required autocomplete="new-password"></div>
@@ -1596,7 +1596,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                         <div class="field-wrap">
                             <label class="field" for="p">Passwort (mind. <?php echo password_policy()['min']; ?> Zeichen)</label>
                             <input type="password" id="p" name="password" required minlength="<?php echo password_policy()['min']; ?>" autocomplete="new-password" data-meter="1">
-                            <button type="button" class="eye" data-eye="p" title="Passwort anzeigen">👁</button>
+                            <button type="button" class="eye" data-eye="p" title="Passwort anzeigen"><?= gn_ui('auge') ?></button>
                             <div class="meter"><div></div></div><div class="meter-label"></div>
                         </div>
                         <div class="field-wrap"><label class="field" for="p2">Passwort wiederholen</label><input type="password" id="p2" name="password2" required autocomplete="new-password"></div>
@@ -1615,7 +1615,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <div class="field-wrap">
                     <label class="field" for="p"><?php echo $mode === 'setup' ? 'Neues Passwort (mind. 8 Zeichen)' : 'Passwort'; ?></label>
                     <input type="password" id="p" name="password" required <?php echo $mode === 'setup' ? 'minlength="8" autocomplete="new-password" data-meter="1"' : 'autocomplete="current-password"'; ?>>
-                    <button type="button" class="eye" data-eye="p" title="Passwort anzeigen">👁</button>
+                    <button type="button" class="eye" data-eye="p" title="Passwort anzeigen"><?= gn_ui('auge') ?></button>
                     <?php if ($mode === 'setup'): ?><div class="meter"><div></div></div><div class="meter-label"></div><?php endif; ?>
                 </div>
                 <?php if ($mode === 'setup'): ?>
@@ -1629,9 +1629,9 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <button type="submit" name="login" class="btn btn-gold" <?php echo ($locked ?? 0) ? 'disabled' : ''; ?>>Zugriff anfordern</button>
                 <?php endif; ?>
             </form>
-            <?php if ($mode === 'login'): ?><div class="or-sep" data-wa-need hidden><span>oder</span></div><button type="button" class="btn wa-btn" data-wa-need data-wa-login="passwordless" hidden>🔑 Mit Passkey anmelden</button><button type="button" class="btn wa-btn" data-wa-need data-wa-login="passwordless" data-wa-cls="key" hidden>🗝️ Mit Sicherheitsschlüssel anmelden</button><p class="muted small" data-wa-need hidden>Ohne Passwort nur mit PIN, Fingerabdruck oder Gesicht am Gerät bzw. Stick. Stick ohne gespeicherte Anmeldung? Erst oben den Benutzernamen eintragen.</p><p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p><?php endif; ?>
-            <?php if ($mode === 'login' && acc_discord_ready()): ?><div class="or-sep"><span>oder</span></div><a class="btn btn-discord" href="auth-discord.php?go=login&amp;next=<?php echo e(rawurlencode($next)); ?>">🎮 Mit Discord anmelden</a><?php endif; ?>
-            <?php if ($mode === 'login' && tgl_ready()): ?><div class="or-sep"><span>oder</span></div><a class="btn btn-telegram" href="auth-telegram.php?go=login&amp;next=<?php echo e(rawurlencode($next)); ?>">✈️ Mit Telegram anmelden</a><?php endif; ?>
+            <?php if ($mode === 'login'): ?><div class="or-sep" data-wa-need hidden><span>oder</span></div><button type="button" class="btn wa-btn" data-wa-need data-wa-login="passwordless" hidden>Mit Passkey anmelden</button><button type="button" class="btn wa-btn" data-wa-need data-wa-login="passwordless" data-wa-cls="key" hidden>Mit Sicherheitsschlüssel anmelden</button><p class="muted small" data-wa-need hidden>Ohne Passwort nur mit PIN, Fingerabdruck oder Gesicht am Gerät bzw. Stick. Stick ohne gespeicherte Anmeldung? Erst oben den Benutzernamen eintragen.</p><p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p><?php endif; ?>
+            <?php if ($mode === 'login' && acc_discord_ready()): ?><div class="or-sep"><span>oder</span></div><a class="btn btn-discord" href="auth-discord.php?go=login&amp;next=<?php echo e(rawurlencode($next)); ?>">Mit Discord anmelden</a><?php endif; ?>
+            <?php if ($mode === 'login' && tgl_ready()): ?><div class="or-sep"><span>oder</span></div><a class="btn btn-telegram" href="auth-telegram.php?go=login&amp;next=<?php echo e(rawurlencode($next)); ?>">Mit Telegram anmelden</a><?php endif; ?>
             <?php if ($mode === 'login'): ?><p class="muted small" style="text-align: center; margin-top: 14px;"><?php if (acc_open()): ?>Neu hier? <a href="admin.php?signup=1">Konto erstellen</a> · <?php endif; ?><?php if (acc_reg_mode() !== 'off'): ?>Du hast einen Einladungscode? <a href="admin.php?invite=-">Einlösen</a><?php endif; ?></p><?php endif; ?>
             <?php endif; ?>
         </div>
@@ -1682,7 +1682,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             </div>
             <div class="gna-tools user-bar">
                 <button type="button" class="btn btn-sm gna-search" data-gna-act="palette" title="Befehle und Bereiche suchen (Strg K)"><span aria-hidden="true">⌕</span><span class="gna-st"> Suchen</span> <kbd>Strg K</kbd></button>
-                <button type="button" class="gna-ibtn gna-info-btn" data-gna-act="info" aria-controls="adInfo" aria-expanded="<?php echo $info_off ? 'false' : 'true'; ?>" aria-label="Schnellinfo ein-/ausblenden" title="Schnellinfo"><span aria-hidden="true">ℹ</span><?php $open_n = $info ? array_sum(array_column($info['open'], 2)) : 0; if ($open_n): ?><span class="gna-badge gna-dot"><?php echo $open_n; ?></span><?php endif; ?></button>
+                <button type="button" class="gna-ibtn gna-info-btn" data-gna-act="info" aria-controls="adInfo" aria-expanded="<?php echo $info_off ? 'false' : 'true'; ?>" aria-label="Schnellinfo ein-/ausblenden" title="Schnellinfo"><span aria-hidden="true"><?= gn_ui('info') ?></span><?php $open_n = $info ? array_sum(array_column($info['open'], 2)) : 0; if ($open_n): ?><span class="gna-badge gna-dot"><?php echo $open_n; ?></span><?php endif; ?></button>
                 <div class="me">
                     <?php echo avatar($me, 'lg'); ?>
                     <div class="me-t"><b><?php echo e(user_label($me)); ?></b><?php $rk = user_rank($me); ?><small style="color: <?php echo e($rk['color']); ?>; --rc: <?php echo e($rk['color']); ?>;"><?php echo e($rk['label']); ?></small></div>
@@ -1699,27 +1699,27 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php endif; ?>
         <?php if ($flash): ?><div class="flash ok"><?php echo e($flash); ?></div><?php endif; ?>
         <?php if ($flash_err): ?><div class="flash err"><?php echo e($flash_err); ?></div><?php endif; ?>
-        <?php if ($settings['maintenance']): ?><div class="flash warn">🛠️ Wartungsmodus ist aktiv – Besucher sehen nur den Wartungshinweis. <?php if (can('system.manage')): ?><a href="admin.php?tab=system">Ausschalten</a><?php endif; ?></div><?php endif; ?>
+        <?php if ($settings['maintenance']): ?><div class="flash warn">Wartungsmodus ist aktiv – Besucher sehen nur den Wartungshinweis. <?php if (can('system.manage')): ?><a href="admin.php?tab=system">Ausschalten</a><?php endif; ?></div><?php endif; ?>
 
 <?php if (isset(ZS_DIENST_TABS[$tab])) echo zs_submenu_html(zs_dienst_items($me), $tab); ?>
 <?php if ($tab === 'overview'): $open_tabs = $info['open'] ?? []; $open_first = array_key_first($open_tabs); ?>
         <div class="gna-grid nx-masonry">
             <a class="kpi sz-s" href="<?php echo isset($TABS['users']) ? 'admin.php?tab=users' : '#'; ?>"><span class="k">Benutzer</span><span class="v" data-count="<?php echo $stats['users']; ?>">0</span><span class="s"><?php echo $stats['users_all'] - $stats['users']; ?> deaktiviert · <?php echo count($roles); ?> Rollen</span><i aria-hidden="true"><?php echo gn_emoji_img('👥', 28); ?></i></a>
-            <a class="kpi sz-s" href="<?php echo can('sessions.manage') ? 'admin.php?tab=sessions' : '#'; ?>"><span class="k">Gerade online</span><span class="v" data-count="<?php echo $stats['online']; ?>">0</span><span class="s"><?php echo $stats['sessions']; ?> Sitzungen · 🔐 2FA <?php echo $stats['tfa']; ?>/<?php echo $stats['users']; ?></span><i aria-hidden="true"><?php echo gn_emoji_img('🟢', 28); ?></i></a>
+            <a class="kpi sz-s" href="<?php echo can('sessions.manage') ? 'admin.php?tab=sessions' : '#'; ?>"><span class="k">Gerade online</span><span class="v" data-count="<?php echo $stats['online']; ?>">0</span><span class="s"><?php echo $stats['sessions']; ?> Sitzungen · 2FA <?php echo $stats['tfa']; ?>/<?php echo $stats['users']; ?></span><i aria-hidden="true"><?php echo gn_emoji_img('🟢', 28); ?></i></a>
             <a class="kpi sz-s <?php echo $open_tabs ? 'warn' : ''; ?>" href="<?php echo $open_first ? 'admin.php?tab=' . e($open_first) : '#'; ?>"><span class="k">Offen</span><span class="v" data-count="<?php echo $open_n; ?>">0</span><span class="s"><?php echo $open_tabs ? count($open_tabs) . ' Bereich' . (count($open_tabs) === 1 ? '' : 'e') . ' · ' . e($open_tabs[$open_first][1]) : '✓ nichts zu prüfen'; ?></span><i aria-hidden="true"><?php echo gn_emoji_img('📥', 28); ?></i></a>
             <div class="kpi sz-s <?php echo $stats['fails24'] ? 'alert' : ''; ?>"><span class="k">Sicherheit</span><span class="v" data-count="<?php echo $stats['fails24']; ?>">0</span><span class="s">Fehlversuche (24 Std.) · <?php echo $stats['locked']; ?> IP gesperrt</span><i aria-hidden="true"><?php echo gn_emoji_img('🛡️', 28); ?></i></div>
             <a class="kpi sz-s" href="<?php echo isset($TABS['pages']) ? 'admin.php?tab=pages' : '#'; ?>"><span class="k">Seiten</span><span class="v" data-count="<?php echo $stats['pages']; ?>">0</span><span class="s"><?php echo $stats['custom']; ?> eigene · <?php echo $stats['protected']; ?> geschützt</span><i aria-hidden="true"><?php echo gn_emoji_img('🗂️', 28); ?></i></a>
-            <a class="kpi sz-s" href="linkcheck.php"><span class="k">Links</span><span class="v" data-count="<?php echo count($links); ?>">0</span><span class="s <?php echo $lc_bad ? 'red' : ''; ?>"><?php echo $lc['checked_at'] ? ($lc_bad ? "⚠ $lc_bad kaputt" : '✓ alle erreichbar') : 'noch nicht geprüft'; ?></span><i aria-hidden="true"><?php echo gn_emoji_img('🔗', 28); ?></i></a>
+            <a class="kpi sz-s" href="linkcheck.php"><span class="k">Links</span><span class="v" data-count="<?php echo count($links); ?>">0</span><span class="s <?php echo $lc_bad ? 'red' : ''; ?>"><?php echo $lc['checked_at'] ? ($lc_bad ? "$lc_bad kaputt" : '✓ alle erreichbar') : 'noch nicht geprüft'; ?></span><i aria-hidden="true"><?php echo gn_emoji_img('🔗', 28); ?></i></a>
             <a class="kpi sz-s" href="calendar.php"><span class="k">Termine</span><span class="v" data-count="<?php echo $cal_events; ?>">0</span><span class="s"><?php echo $cal_subs; ?> Abos · <?php echo $upcoming ? e($upcoming[0]['title'] . ' ' . relative_days($upcoming[0]['ts'])) : 'kein Countdown'; ?></span><i aria-hidden="true"><?php echo gn_emoji_img('📅', 28); ?></i></a>
-            <div class="kpi sz-s"><span class="k">Status</span><span class="v small <?php echo $settings['maintenance'] ? 'gold' : 'green'; ?>"><?php echo $settings['maintenance'] ? 'Wartung' : 'Online'; ?></span><span class="s">NSFW-Links anzeigen (nur für Verified 18+): <?php echo $settings['show_nsfw'] ? 'an' : 'aus'; ?><?php echo $stats['blocked'] ? ' · 🚫 ' . $stats['blocked'] . ' IP-Sperren' : ''; ?></span><i aria-hidden="true"><?php echo gn_emoji_img('🛰️', 28); ?></i></div>
+            <div class="kpi sz-s"><span class="k">Status</span><span class="v small <?php echo $settings['maintenance'] ? 'gold' : 'green'; ?>"><?php echo $settings['maintenance'] ? 'Wartung' : 'Online'; ?></span><span class="s">NSFW-Links anzeigen (nur für Verified 18+): <?php echo $settings['show_nsfw'] ? 'an' : 'aus'; ?><?php echo $stats['blocked'] ? ' · ' . $stats['blocked'] . ' IP-Sperren' : ''; ?></span><i aria-hidden="true"><?php echo gn_emoji_img('🛰️', 28); ?></i></div>
 
             <?php if (can('announce.manage')): ?>
             <form method="POST" class="panel announce sz-xl" id="announce">
             <input type="hidden" name="tab" value="overview"><input type="hidden" name="action" value="announce_save">
-            <div class="panel-title"><span>// 📢 Ankündigung für alle</span><?php if (announcement_active($ann)): ?><span class="dot-ok">sichtbar</span><?php elseif (trim($ann['text']) !== ''): ?><span class="dot-off">abgelaufen / Zielgruppe</span><?php endif; ?></div>
+            <div class="panel-title"><span>// <?php echo gn_img('socialbot', 22); ?> Ankündigung für alle</span><?php if (announcement_active($ann)): ?><span class="dot-ok">sichtbar</span><?php elseif (trim($ann['text']) !== ''): ?><span class="dot-off">abgelaufen / Zielgruppe</span><?php endif; ?></div>
             <textarea name="text" rows="2" maxlength="500" placeholder="z. B. Heute ab 22 Uhr Wartung · Neue Galerie online!"><?php echo e($ann['text']); ?></textarea>
             <div class="ann-row">
-                <label>Stil <select name="level"><?php foreach (['info' => 'ℹ️ Info', 'success' => '✅ Erfolg', 'warn' => '⚠️ Warnung', 'danger' => '🚨 Wichtig'] as $k => $l): ?><option value="<?php echo $k; ?>" <?php echo $ann['level'] === $k ? 'selected' : ''; ?>><?php echo $l; ?></option><?php endforeach; ?></select></label>
+                <label>Stil <select name="level"><?php foreach (['info' => 'Info', 'success' => 'Erfolg', 'warn' => 'Warnung', 'danger' => 'Wichtig'] as $k => $l): ?><option value="<?php echo $k; ?>" <?php echo $ann['level'] === $k ? 'selected' : ''; ?>><?php echo $l; ?></option><?php endforeach; ?></select></label>
                 <label>Für <select name="audience"><?php foreach (['all' => 'alle', 'users' => 'nur Angemeldete', 'guests' => 'nur Besucher'] as $k => $l): ?><option value="<?php echo $k; ?>" <?php echo $ann['audience'] === $k ? 'selected' : ''; ?>><?php echo $l; ?></option><?php endforeach; ?></select></label>
                 <label>bis <input type="datetime-local" name="until" value="<?php echo $ann['until'] ? e(date('Y-m-d\TH:i', strtotime($ann['until']))) : ''; ?>"></label>
                 <label class="check"><input type="checkbox" name="dismissible" value="1" <?php echo $ann['dismissible'] ? 'checked' : ''; ?>> wegklickbar</label>
@@ -1748,7 +1748,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <div class="quick">
                     <?php foreach (admin_quick_actions() as [$qic, $qlabel, $qhref]): ?><a href="<?php echo e($qhref); ?>"><span class="qi" aria-hidden="true"><?php echo gn_emoji_img($qic, 28); ?></span><span><?php echo e($qlabel); ?></span></a><?php endforeach; ?>
                     <?php if (can('settings.nsfw')): ?>
-                        <form method="POST"><input type="hidden" name="action" value="toggle_nsfw"><input type="hidden" name="back" value="admin.php"><button><span class="qi" aria-hidden="true">🔞</span><span>NSFW-Links <?php echo $settings['show_nsfw'] ? 'ausblenden' : 'anzeigen (nur Verified 18+)'; ?></span></button></form>
+                        <form method="POST"><input type="hidden" name="action" value="toggle_nsfw"><input type="hidden" name="back" value="admin.php"><button><span class="qi" aria-hidden="true">18+</span><span>NSFW-Links <?php echo $settings['show_nsfw'] ? 'ausblenden' : 'anzeigen (nur Verified 18+)'; ?></span></button></form>
                     <?php endif; ?>
                 </div>
             </section>
@@ -1758,7 +1758,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <div class="panel-title"><span>// Zuletzt passiert</span><?php if (can('audit.view')): ?><a href="admin.php?tab=audit" class="btn btn-sm">Alles</a><?php endif; ?></div>
                 <div class="feed-list">
                     <?php foreach ($recent as $r): ?>
-                        <div class="fl lv-<?php echo e($r['level']); ?>"><span class="fl-dot"></span><div><b><?php echo e($r['action']); ?></b><?php echo $r['detail'] !== '' ? ' <span class="muted">· ' . e(mb_substr($r['detail'], 0, 70)) . '</span>' : ''; ?><small><?php echo e($r['username'] ?: 'System'); ?> · <?php echo e(ago($r['ts'])); ?></small></div></div>
+                        <div class="fl lv-<?php echo e($r['level']); ?>"><span class="fl-dot"></span><div><b><?php echo e(gn_klar((string)$r['action'])); ?></b><?php echo $r['detail'] !== '' ? ' <span class="muted">· ' . e(mb_substr($r['detail'], 0, 70)) . '</span>' : ''; ?><small><?php echo e($r['username'] ?: 'System'); ?> · <?php echo e(ago($r['ts'])); ?></small></div></div>
                     <?php endforeach; ?>
                     <?php if (!$recent): ?><div class="muted">Noch keine Einträge.</div><?php endif; ?>
                 </div>
@@ -1785,27 +1785,27 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <small>dabei seit <?php echo e(date('d.m.Y', strtotime($dd['created_at']))); ?> · Passwort geändert <?php echo e(ago($dd['password_changed'])); ?><?php echo $dd['invited_by'] ? ' · eingeladen von ' . e($dd['invited_by']) : ''; ?></small>
                     <?php echo admin_roles_chips($me, $dd, $dd['roles'] ?? [], can('roles.manage')); ?>
                     <div class="badges">
-                        <?php echo $has2($dd) ? '<span class="bdg ok">🔐 2FA aktiv</span>' : '<span class="bdg">🔓 ohne 2FA</span>'; ?><?php echo $lvl_badge($dd); ?>
-                        <?php if ($dd['must_change_pw']): ?><span class="bdg warn">🔑 muss Passwort ändern</span><?php endif; ?>
-                        <?php if ($dd['expires_at']): ?><span class="bdg <?php echo user_expired($dd) ? 'bad' : 'warn'; ?>">⌛ <?php echo user_expired($dd) ? 'abgelaufen' : 'läuft ab'; ?> <?php echo e(date('d.m.Y', strtotime($dd['expires_at']))); ?></span><?php endif; ?>
-                        <?php if ($dd['note'] !== ''): ?><span class="bdg">📝 <?php echo e($dd['note']); ?></span><?php endif; ?>
-                        <?php if (($v18l = v18_admin_label((int)$dd['id'])) !== ''): ?><span class="bdg">🔞 <?php echo e($v18l); ?></span><?php endif; ?>
+                        <?php echo $has2($dd) ? '<span class="bdg ok">2FA aktiv</span>' : '<span class="bdg">ohne 2FA</span>'; ?><?php echo $lvl_badge($dd); ?>
+                        <?php if ($dd['must_change_pw']): ?><span class="bdg warn">muss Passwort ändern</span><?php endif; ?>
+                        <?php if ($dd['expires_at']): ?><span class="bdg <?php echo user_expired($dd) ? 'bad' : 'warn'; ?>"><?php echo user_expired($dd) ? 'abgelaufen' : 'läuft ab'; ?> <?php echo e(date('d.m.Y', strtotime($dd['expires_at']))); ?></span><?php endif; ?>
+                        <?php if ($dd['note'] !== ''): ?><span class="bdg"><?= gn_ui('bearbeiten') ?> <?php echo e($dd['note']); ?></span><?php endif; ?>
+                        <?php if (($v18l = v18_admin_label((int)$dd['id'])) !== ''): ?><span class="bdg">18+ <?php echo e($v18l); ?></span><?php endif; ?>
                     </div>
                 </div>
                 <div class="ud-actions">
                     <?php if ($can_um && ((int)$dd['id'] === (int)$me['id'] || roles_user_why($me, $dd) === '')): ?>
-                        <button type="button" class="btn btn-sm btn-gold" data-user-edit="<?php echo e(json_encode(['id' => $dd['id'], 'username' => $dd['username'], 'display_name' => $dd['display_name'], 'role_id' => $dd['role_id'], 'active' => $dd['active'], 'note' => $dd['note'], 'expires_at' => $dd['expires_at'] ? substr($dd['expires_at'], 0, 10) : '', 'must_change_pw' => $dd['must_change_pw']])); ?>">✎ Bearbeiten</button>
+                        <button type="button" class="btn btn-sm btn-gold" data-user-edit="<?php echo e(json_encode(['id' => $dd['id'], 'username' => $dd['username'], 'display_name' => $dd['display_name'], 'role_id' => $dd['role_id'], 'active' => $dd['active'], 'note' => $dd['note'], 'expires_at' => $dd['expires_at'] ? substr($dd['expires_at'], 0, 10) : '', 'must_change_pw' => $dd['must_change_pw']])); ?>">Bearbeiten</button>
                     <?php endif; ?>
                     <?php if (can('security.manage') && $has2($dd)): ?>
-                        <form method="POST" onsubmit="return confirm('Zwei-Faktor für diesen Benutzer zurücksetzen?');"><input type="hidden" name="tab" value="users"><input type="hidden" name="back_user" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="action" value="user_2fa_reset"><input type="hidden" name="id" value="<?php echo (int)$dd['id']; ?>"><button class="btn btn-sm">🔓 2FA zurücksetzen</button></form>
+                        <form method="POST" onsubmit="return confirm('Zwei-Faktor für diesen Benutzer zurücksetzen?');"><input type="hidden" name="tab" value="users"><input type="hidden" name="back_user" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="action" value="user_2fa_reset"><input type="hidden" name="id" value="<?php echo (int)$dd['id']; ?>"><button class="btn btn-sm">2FA zurücksetzen</button></form>
                     <?php endif; ?>
                     <?php if (can('sessions.manage') && $detail_sessions): ?>
                         <form method="POST"><input type="hidden" name="tab" value="users"><input type="hidden" name="back_user" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="action" value="sessions_user_revoke"><input type="hidden" name="id" value="<?php echo (int)$dd['id']; ?>"><button class="btn btn-sm btn-danger">⏻ Alle Geräte abmelden</button></form>
                     <?php endif; ?>
-                    <?php if (can('audit.view')): ?><a class="btn btn-sm" href="admin.php?tab=audit&amp;user=<?php echo urlencode($dd['username']); ?>">📜 Protokoll</a><?php endif; ?>
+                    <?php if (can('audit.view')): ?><a class="btn btn-sm" href="admin.php?tab=audit&amp;user=<?php echo urlencode($dd['username']); ?>">Protokoll</a><?php endif; ?>
                     <?php if (acc18_is_owner($me) && (int)$dd['id'] !== (int)$me['id']): $svc = acc18_service_flag((int)$dd['id']); ?>
                         <?php if (!acc18_excluded($dd)): ?><a class="btn btn-sm" href="admin.php?tab=nx_accounts&amp;age_grant_user=<?php echo (int)$dd['id']; ?>#nx-grant-pre">＋ 18+ manuell freigeben…</a><?php endif; ?>
-                        <form method="POST" data-confirm="<?php echo $svc ? 'Kennzeichen „Dienst-/Bot-Konto“ entfernen?' : 'Als Dienst-/Bot-Konto kennzeichnen? Es bekommt dann nie Verified 18+ oder 18++ – eine Konto-Freigabe endet sofort.'; ?>"><input type="hidden" name="tab" value="users"><input type="hidden" name="back_user" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="action" value="nx_acc_service"><input type="hidden" name="uid" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="on" value="<?php echo $svc ? '0' : '1'; ?>"><button class="btn btn-sm"><?php echo $svc ? '🤖 Dienst-Konto: Kennzeichen entfernen' : '🤖 Als Dienst-/Bot-Konto kennzeichnen'; ?></button></form>
+                        <form method="POST" data-confirm="<?php echo $svc ? 'Kennzeichen „Dienst-/Bot-Konto“ entfernen?' : 'Als Dienst-/Bot-Konto kennzeichnen? Es bekommt dann nie Verified 18+ oder 18++ – eine Konto-Freigabe endet sofort.'; ?>"><input type="hidden" name="tab" value="users"><input type="hidden" name="back_user" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="action" value="nx_acc_service"><input type="hidden" name="uid" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="on" value="<?php echo $svc ? '0' : '1'; ?>"><button class="btn btn-sm"><?php echo $svc ? 'Dienst-Konto: Kennzeichen entfernen' : 'Als Dienst-/Bot-Konto kennzeichnen'; ?></button></form>
                     <?php endif; ?>
                 </div>
             </div>
@@ -1813,7 +1813,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <div>
                     <div class="sub-title">Geräte &amp; Sitzungen (<?php echo count($detail_sessions); ?>)</div>
                     <?php foreach ($detail_sessions as $se): [$dic, $dlb] = device_label($se['agent']); ?>
-                        <div class="sess"><span class="sess-ic"><?php echo $dic; ?></span><div><b><?php echo e($dlb); ?></b><small><?php echo e($se['ip']); ?> · aktiv <?php echo e(ago($se['last_seen'])); ?><?php echo $se['remember'] ? ' · 30 Tage' : ''; ?></small></div>
+                        <div class="sess"><span class="sess-ic"><?php echo gn_sym($dic); ?></span><div><b><?php echo e($dlb); ?></b><small><?php echo e($se['ip']); ?> · aktiv <?php echo e(ago($se['last_seen'])); ?><?php echo $se['remember'] ? ' · 30 Tage' : ''; ?></small></div>
                             <?php if (can('sessions.manage')): ?><form method="POST"><input type="hidden" name="tab" value="users"><input type="hidden" name="back_user" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="action" value="session_revoke"><input type="hidden" name="sid" value="<?php echo e($se['id']); ?>"><button class="btn btn-sm" title="Abmelden">⏻</button></form><?php endif; ?>
                         </div>
                     <?php endforeach; ?>
@@ -1827,7 +1827,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <div>
                     <div class="sub-title">Verlauf</div>
                     <div class="feed-list compact">
-                        <?php foreach ($detail_log as $r): ?><div class="fl lv-<?php echo e($r['level']); ?>"><span class="fl-dot"></span><div><b><?php echo e($r['action']); ?></b><?php echo $r['detail'] !== '' ? ' <span class="muted">· ' . e(mb_substr($r['detail'], 0, 60)) . '</span>' : ''; ?><small><?php echo e(ago($r['ts'])); ?> · <?php echo e($r['ip']); ?></small></div></div><?php endforeach; ?>
+                        <?php foreach ($detail_log as $r): ?><div class="fl lv-<?php echo e($r['level']); ?>"><span class="fl-dot"></span><div><b><?php echo e(gn_klar((string)$r['action'])); ?></b><?php echo $r['detail'] !== '' ? ' <span class="muted">· ' . e(mb_substr($r['detail'], 0, 60)) . '</span>' : ''; ?><small><?php echo e(ago($r['ts'])); ?> · <?php echo e($r['ip']); ?></small></div></div><?php endforeach; ?>
                         <?php if (!$detail_log): ?><div class="muted small">Keine Einträge.</div><?php endif; ?>
                     </div>
                 </div>
@@ -1849,7 +1849,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <b id="bulkN">0</b> ausgewählt:
                 <select name="op" id="bulkOp">
                     <option value="activate">✓ aktivieren</option><option value="deactivate">⦸ deaktivieren</option><option value="logout">⏻ abmelden</option>
-                    <option value="must_change">🔑 Passwortwechsel erzwingen</option><option value="role">🛡️ Rolle hinzufügen …</option><option value="expire">⌛ Ablaufdatum setzen …</option><option value="delete">✕ löschen</option>
+                    <option value="must_change">Passwortwechsel erzwingen</option><option value="role">Rolle hinzufügen …</option><option value="expire">Ablaufdatum setzen …</option><option value="delete">✕ löschen</option>
                 </select>
                 <select name="role_id" id="bulkRole" hidden aria-label="Rolle"><?php foreach ($roles_start as $r): ?><option value="<?php echo (int)$r['id']; ?>"><?php echo e($r['name']); ?></option><?php endforeach; ?></select>
                 <input type="date" name="date" id="bulkDate" hidden title="leer = nie">
@@ -1871,14 +1871,14 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                             <td><?php echo admin_roles_chips($me, $u, $user_roles[(int)$u['id']] ?? [], can('roles.manage')); ?></td>
                             <td>
                                 <?php echo $u['active'] ? (user_expired($u) ? '<span class="dot-off">abgelaufen</span>' : '<span class="dot-ok">aktiv</span>') : '<span class="dot-off">deaktiviert</span>'; ?>
-                                <span class="mini-badges"><?php echo $has2($u) ? '<i title="Zwei-Faktor aktiv">🔐</i>' : ''; ?><?php echo $lvl_badge($u); ?><?php echo $u['must_change_pw'] ? '<i title="Muss Passwort ändern">🔑</i>' : ''; ?><?php echo (function_exists('dsp_email_listed') && dsp_email_listed((string)($u['email'] ?? ''))) ? '<i title="Wegwerf-E-Mail-Adresse (nur Hinweis)">🚫</i>' : ''; ?><?php echo $u['expires_at'] && !user_expired($u) ? '<i title="Läuft ab am ' . e(date('d.m.Y', strtotime($u['expires_at']))) . '">⌛</i>' : ''; ?></span>
+                                <span class="mini-badges"><?php echo $has2($u) ? '<i title="Zwei-Faktor aktiv">' . gn_ui('schloss') . '</i>' : ''; ?><?php echo $lvl_badge($u); ?><?php echo $u['must_change_pw'] ? '<i title="Muss Passwort ändern">' . gn_ui('schluessel') . '</i>' : ''; ?><?php echo (function_exists('dsp_email_listed') && dsp_email_listed((string)($u['email'] ?? ''))) ? '<i title="Wegwerf-E-Mail-Adresse (nur Hinweis)">' . gn_ui('verboten') . '</i>' : ''; ?><?php echo $u['expires_at'] && !user_expired($u) ? '<i title="Läuft ab am ' . e(date('d.m.Y', strtotime($u['expires_at']))) . '" role="img" aria-label="Befristet">' . gn_ui('sanduhr') . '</i>' : ''; ?></span>
                             </td>
                             <td><?php echo e(ago($u['last_login'])); ?><?php echo $u['last_ip'] ? '<small class="muted"> · ' . e($u['last_ip']) . '</small>' : ''; ?></td>
                             <td><?php echo (int)$u['session_count']; ?><?php echo $online ? ' <span class="dot-ok">online</span>' : ''; ?></td>
                             <td class="actions">
                                 <a class="btn btn-sm" href="admin.php?tab=users&amp;user=<?php echo (int)$u['id']; ?>" title="Details">ⓘ</a>
                                 <?php if ($can_um && $touch): ?>
-                                <button type="button" class="btn btn-sm btn-gold" data-user-edit="<?php echo e(json_encode(['id' => $u['id'], 'username' => $u['username'], 'display_name' => $u['display_name'], 'role_id' => $u['role_id'], 'active' => $u['active'], 'note' => $u['note'], 'expires_at' => $u['expires_at'] ? substr($u['expires_at'], 0, 10) : '', 'must_change_pw' => $u['must_change_pw']])); ?>">✎</button>
+                                <button type="button" class="btn btn-sm btn-gold" title="Bearbeiten" aria-label="Bearbeiten" data-user-edit="<?php echo e(json_encode(['id' => $u['id'], 'username' => $u['username'], 'display_name' => $u['display_name'], 'role_id' => $u['role_id'], 'active' => $u['active'], 'note' => $u['note'], 'expires_at' => $u['expires_at'] ? substr($u['expires_at'], 0, 10) : '', 'must_change_pw' => $u['must_change_pw']])); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                                 <form method="POST"><input type="hidden" name="tab" value="users"><input type="hidden" name="action" value="user_logout"><input type="hidden" name="id" value="<?php echo (int)$u['id']; ?>"><button class="btn btn-sm" title="Alle Sitzungen beenden">⏻</button></form>
                                 <?php if ($u['id'] != $me['id']): ?>
                                     <form method="POST" onsubmit="return confirm('Benutzer „<?php echo e(addslashes($u['username'])); ?>“ löschen?');"><input type="hidden" name="tab" value="users"><input type="hidden" name="action" value="user_delete"><input type="hidden" name="id" value="<?php echo (int)$u['id']; ?>"><button class="btn btn-sm btn-danger" title="Löschen">✕</button></form>
@@ -1908,9 +1908,9 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <?php endforeach; ?>
                 </div></div>
                 <label class="field" id="pwLabel">Passwort *</label>
-                <div class="pw-row"><input type="text" name="password" id="userPw" minlength="8" autocomplete="new-password" spellcheck="false"><button type="button" class="btn btn-sm" id="genPw" title="Sicheres Passwort erzeugen">🎲 Erzeugen</button><button type="button" class="btn btn-sm" id="copyPw" title="Kopieren">⧉</button><button type="submit" class="btn btn-sm" id="sendPw" form="pwLinkForm" hidden title="Einmal-Link (24 h) an die eigene, bestätigte E-Mail-Adresse des Kontos senden – du siehst weder Link noch Passwort">🔑 Neues Passwort senden</button></div>
+                <div class="pw-row"><input type="text" name="password" id="userPw" minlength="8" autocomplete="new-password" spellcheck="false"><button type="button" class="btn btn-sm" id="genPw" title="Sicheres Passwort erzeugen">Erzeugen</button><button type="button" class="btn btn-sm" id="copyPw" title="Kopieren">⧉</button><button type="submit" class="btn btn-sm" id="sendPw" form="pwLinkForm" hidden title="Einmal-Link (24 h) an die eigene, bestätigte E-Mail-Adresse des Kontos senden – du siehst weder Link noch Passwort">Neues Passwort senden</button></div>
                 <p class="muted small" id="pwHint">Mindestens <?php echo $pol['min']; ?> Zeichen<?php echo $pol['classes'] ? ', ' . $pol['classes'] . ' Zeichenarten' : ''; ?>. Gib es dem Benutzer sicher weiter – er kann es danach unter „Mein Konto“ ändern.</p>
-                <p class="muted small" id="pwSendHint" hidden>Besser ohne Weitergeben: „🔑 Neues Passwort senden“ schickt dem Konto einen Einmal-Link (24 Stunden) an seine bestätigte E-Mail-Adresse. Du siehst weder Link noch Passwort; ältere Links werden ungültig.</p>
+                <p class="muted small" id="pwSendHint" hidden>Besser ohne Weitergeben: „Neues Passwort senden“ schickt dem Konto einen Einmal-Link (24 Stunden) an seine bestätigte E-Mail-Adresse. Du siehst weder Link noch Passwort; ältere Links werden ungültig.</p>
                 <label class="field">Notiz (nur für Admins)</label>
                 <input type="text" name="note" maxlength="200" placeholder="z. B. Discord-Name, Zweck des Kontos">
                 <div class="f2">
@@ -1928,7 +1928,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
 
 <?php elseif ($tab === 'invites'): ?>
         <?php if (!empty($_GET['new'])): $nc = preg_replace('/[^A-Z0-9]/', '', $_GET['new']); ?>
-            <div class="flash ok invite-new">🎟️ Einladung erstellt: <code class="big-code"><?php echo e($nc); ?></code>
+            <div class="flash ok invite-new">Einladung erstellt: <code class="big-code"><?php echo e($nc); ?></code>
                 <span class="inv-link"><input type="text" readonly value="<?php echo e($base_url . $nc); ?>" id="invLink"><button type="button" class="btn btn-sm" data-copy="#invLink">⧉ Link kopieren</button></span></div>
         <?php endif; ?>
         <div class="grid2">
@@ -1943,7 +1943,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <div><label class="field">Gültig</label><select name="days"><option value="1">1 Tag</option><option value="7" selected>7 Tage</option><option value="30">30 Tage</option><option value="0">unbegrenzt</option></select></div>
                 </div>
                 <label class="field">Notiz</label><input type="text" name="note" maxlength="120" placeholder="z. B. für den Discord-Server">
-                <button class="btn btn-gold" style="margin-top: 12px; width: 100%;">🎟️ Einladung erstellen</button>
+                <button class="btn btn-gold" style="margin-top: 12px; width: 100%;">Einladung erstellen</button>
             </form>
             <div class="panel">
                 <div class="panel-title"><span>// Zuletzt per Einladung registriert</span></div>
@@ -1981,7 +1981,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
 <?php elseif ($tab === 'sessions'): ?>
         <div class="panel">
             <div class="panel-title"><span>// <?php echo count($all_sessions); ?> Sitzungen</span>
-                <form method="POST" class="inline"><input type="hidden" name="tab" value="sessions"><input type="hidden" name="action" value="sessions_prune"><select name="days"><option value="7">inaktiv &gt; 7 Tage</option><option value="14" selected>inaktiv &gt; 14 Tage</option><option value="30">inaktiv &gt; 30 Tage</option></select><button class="btn btn-sm">🧹 Aufräumen</button></form>
+                <form method="POST" class="inline"><input type="hidden" name="tab" value="sessions"><input type="hidden" name="action" value="sessions_prune"><select name="days"><option value="7">inaktiv &gt; 7 Tage</option><option value="14" selected>inaktiv &gt; 14 Tage</option><option value="30">inaktiv &gt; 30 Tage</option></select><button class="btn btn-sm">Aufräumen</button></form>
             </div>
             <div class="table-wrap">
                 <table class="tbl">
@@ -1990,7 +1990,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <?php foreach ($all_sessions as $se): [$dic, $dlb] = device_label($se['agent']); $on = !empty($se['online']); ?>
                         <tr>
                             <td><a href="admin.php?tab=users&amp;user=<?php echo (int)$se['user_id']; ?>" class="ucell"><?php echo avatar($se, $on ? 'online' : ''); ?><div><b><?php echo e($se['display_name'] ?: $se['username']); ?></b><small>@<?php echo e($se['username']); ?></small></div></a></td>
-                            <td title="<?php echo e($se['agent']); ?>"><?php echo $dic . ' ' . e($dlb); ?><?php echo $se['id'] === current_session_id() ? ' <span class="bdg ok">diese</span>' : ''; ?></td>
+                            <td title="<?php echo e($se['agent']); ?>"><?php echo gn_sym($dic) . ' ' . e($dlb); ?><?php echo $se['id'] === current_session_id() ? ' <span class="bdg ok">diese</span>' : ''; ?></td>
                             <td class="mono"><?php echo e($se['ip']); ?></td>
                             <td><?php echo e(ago($se['created'])); ?><?php echo $se['remember'] ? '<small class="muted"> · 30 Tage</small>' : ''; ?></td>
                             <td><?php echo $on ? '<span class="dot-ok">online</span>' : e(ago($se['last_seen'])); ?></td>
@@ -2007,7 +2007,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <div class="grid2">
             <form method="POST" class="panel">
                 <input type="hidden" name="tab" value="security"><input type="hidden" name="action" value="security_save">
-                <div class="panel-title"><span>// 🔑 Passwort-Richtlinie</span></div>
+                <div class="panel-title"><span>// <?php echo gn_img('passwort', 22); ?> Passwort-Richtlinie</span></div>
                 <div class="f2">
                     <div><label class="field">Mindestlänge</label><input type="number" name="pw_min" min="8" max="64" value="<?php echo $pol['min']; ?>"></div>
                     <div><label class="field">Zeichenarten (0–4)</label><select name="pw_classes"><?php foreach ([0 => 'egal', 2 => '2 von 4', 3 => '3 von 4', 4 => 'alle 4'] as $k => $l): ?><option value="<?php echo $k; ?>" <?php echo $pol['classes'] === $k ? 'selected' : ''; ?>><?php echo $l; ?></option><?php endforeach; ?></select></div>
@@ -2015,12 +2015,12 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <label class="field">Höchstalter (Tage, 0 = nie wechseln müssen)</label><input type="number" name="pw_max_age" min="0" max="3650" value="<?php echo $pol['max_age']; ?>">
                 <label class="check"><input type="checkbox" name="pw_common" value="1" <?php echo $pol['common'] ? 'checked' : ''; ?>> Verbreitete Passwörter ablehnen (password, 12345678, qwertz …)</label>
                 <label class="check"><input type="checkbox" name="pw_admin_2fa" value="1" <?php echo $pol['admin_2fa'] ? 'checked' : ''; ?>> Zwei-Faktor-Anmeldung für Administratoren Pflicht</label>
-                <p class="muted small">Gilt als Standard für Systemrollen ohne eigenen 🔐 2FA-Hebel (<a href="admin.php?tab=roles#twofa">Rollen &amp; Rechte → 2FA-Hebel</a>, stellt nur die Besitzerin).</p>
+                <p class="muted small">Gilt als Standard für Systemrollen ohne eigenen 2FA-Hebel (<a href="admin.php?tab=roles#twofa">Rollen &amp; Rechte → 2FA-Hebel</a>, stellt nur die Besitzerin).</p>
                 <p class="muted small">Zeichenarten: kleine Buchstaben, GROSSE Buchstaben, Ziffern, Sonderzeichen. Bestehende Passwörter bleiben gültig – die Regeln gelten beim nächsten Wechsel.</p>
                 <button class="btn btn-gold" style="width: 100%;">Speichern</button>
             </form>
             <div class="panel" id="ipblock">
-                <div class="panel-title"><span>// 🚫 IP-Sperrliste</span><span class="muted small">deine Adresse: <code><?php echo e(client_ip()); ?></code></span></div>
+                <div class="panel-title"><span>// <?php echo gn_img('bann', 22); ?> IP-Sperrliste</span><span class="muted small">deine Adresse: <code><?php echo e(client_ip()); ?></code></span></div>
                 <form method="POST" class="ip-add">
                     <input type="hidden" name="tab" value="security"><input type="hidden" name="action" value="ip_add">
                     <input type="text" name="ip" required placeholder="203.0.113.7 oder 203.0.113.0/24" maxlength="64" value="<?php echo e($_GET['ip'] ?? ''); ?>">
@@ -2037,45 +2037,45 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         </div>
         <div class="grid2">
             <div class="panel">
-                <div class="panel-title"><span>// ⚠️ Fehlversuche (7 Tage)</span></div>
+                <div class="panel-title"><span>// <?php echo gn_img('warn', 22); ?> Fehlversuche (7 Tage)</span></div>
                 <?php foreach ($fail_ips as $f): $isb = ip_blocked($f['ip']); ?>
                     <div class="kv"><span><code class="mono"><?php echo e($f['ip']); ?></code> <b class="red"><?php echo (int)$f['n']; ?>×</b><small class="muted"> · <?php echo e(mb_substr((string)$f['names'], 0, 60)); ?> · <?php echo e(ago($f['last'])); ?></small></span>
-                        <?php if ($isb): ?><span class="bdg bad">gesperrt</span><?php else: ?><a class="btn btn-sm btn-danger" href="admin.php?tab=security&amp;ip=<?php echo urlencode($f['ip']); ?>#ipblock">🚫 sperren</a><?php endif; ?></div>
+                        <?php if ($isb): ?><span class="bdg bad">gesperrt</span><?php else: ?><a class="btn btn-sm btn-danger" href="admin.php?tab=security&amp;ip=<?php echo urlencode($f['ip']); ?>#ipblock">sperren</a><?php endif; ?></div>
                 <?php endforeach; ?>
                 <?php if (!$fail_ips): ?><div class="muted small">Keine fehlgeschlagenen Logins – sehr gut. ✓</div><?php endif; ?>
                 <div class="sub-title" style="margin-top: 16px;">Login-Sperren (<?php echo AUTH_MAX_FAILS; ?> Fehler → <?php echo AUTH_LOCK_SECONDS / 60; ?> Min.)</div>
                 <?php foreach ($locks as $l): $act_lock = $l['count'] >= AUTH_MAX_FAILS && $l['last'] > time() - AUTH_LOCK_SECONDS; ?>
                     <div class="kv"><span><code class="mono"><?php echo e($l['ip']); ?></code> · <?php echo (int)$l['count']; ?> Fehler<small class="muted"> · <?php echo e(date('d.m. H:i', (int)$l['last'])); ?></small> <?php echo $act_lock ? '<span class="bdg bad">gesperrt</span>' : ''; ?></span>
-                        <form method="POST"><input type="hidden" name="tab" value="security"><input type="hidden" name="action" value="ip_unlock"><input type="hidden" name="ip" value="<?php echo e($l['ip']); ?>"><button class="btn btn-sm">🔓</button></form></div>
+                        <form method="POST"><input type="hidden" name="tab" value="security"><input type="hidden" name="action" value="ip_unlock"><input type="hidden" name="ip" value="<?php echo e($l['ip']); ?>"><button class="btn btn-sm" title="Sperre aufheben" aria-label="Sperre aufheben"><?= gn_ui('offen') ?></button></form></div>
                 <?php endforeach; ?>
                 <?php if (!$locks): ?><div class="muted small">Keine.</div><?php endif; ?>
             </div>
             <div class="panel">
-                <div class="panel-title"><span>// 🔐 Zwei-Faktor-Status</span><span class="muted small"><?php echo count(array_filter($users, $has2)); ?>/<?php echo count($users); ?> geschützt</span></div>
+                <div class="panel-title"><span>// <?php echo gn_img('sicherheit', 22); ?> Zwei-Faktor-Status</span><span class="muted small"><?php echo count(array_filter($users, $has2)); ?>/<?php echo count($users); ?> geschützt</span></div>
                 <?php foreach ($users as $u): ?>
                     <div class="kv"><span class="ucell"><?php echo avatar($u); ?><span><b><?php echo e($u['display_name'] ?: $u['username']); ?></b> <small class="muted"><?php echo e(user_rank($u)['label']); ?> · Passwort <?php echo e(ago($u['password_changed'])); ?></small></span></span>
                         <?php if ($has2($u)): ?>
-                            <form method="POST" onsubmit="return confirm('Zwei-Faktor zurücksetzen?');"><input type="hidden" name="tab" value="security"><input type="hidden" name="action" value="user_2fa_reset"><input type="hidden" name="id" value="<?php echo (int)$u['id']; ?>"><span class="bdg ok">🔐 aktiv</span> <button class="btn btn-sm" title="Zurücksetzen">↺</button></form>
-                        <?php else: ?><span class="bdg <?php echo $u['is_system'] ? 'warn' : ''; ?>">🔓 aus</span><?php endif; ?></div>
+                            <form method="POST" onsubmit="return confirm('Zwei-Faktor zurücksetzen?');"><input type="hidden" name="tab" value="security"><input type="hidden" name="action" value="user_2fa_reset"><input type="hidden" name="id" value="<?php echo (int)$u['id']; ?>"><span class="bdg ok">aktiv</span> <button class="btn btn-sm" title="Zurücksetzen">↺</button></form>
+                        <?php else: ?><span class="bdg <?php echo $u['is_system'] ? 'warn' : ''; ?>">aus</span><?php endif; ?></div>
                 <?php endforeach; ?>
             </div>
         </div>
 
 <?php elseif ($tab === 'pages'): ?>
         <div class="panel">
-            <div class="panel-title"><span>// <?php echo count($pages); ?> Seiten</span><span><a href="dashboard.php?edit=1#new" class="btn btn-sm btn-gold">＋ Neue Seite</a> <a href="dashboard.php?edit=1" class="btn btn-sm">✎ Index sortieren</a></span></div>
+            <div class="panel-title"><span>// <?php echo count($pages); ?> Seiten</span><span><a href="dashboard.php?edit=1#new" class="btn btn-sm btn-gold">＋ Neue Seite</a> <a href="dashboard.php?edit=1" class="btn btn-sm">Index sortieren</a></span></div>
             <div class="table-wrap">
                 <table class="tbl">
                     <thead><tr><th>Seite</th><th>Kategorie</th><th>Art</th><th>Zugriff</th><th>Geändert</th><th></th></tr></thead>
                     <tbody>
                     <?php foreach ($pages as $p): ?>
                         <tr class="<?php echo $p['hidden'] ? 'off' : ''; ?>">
-                            <td><div class="ucell"><span class="pg-ic"><?php echo e($p['icon'] ?: '📄'); ?></span><div><b><?php echo e($p['title']); ?></b><small><?php echo e($p['description'] ?: '–'); ?></small></div></div></td>
-                            <td><?php echo e(($p['cat_icon'] ? $p['cat_icon'] . ' ' : '') . ($p['cat_name'] ?? 'ohne')); ?></td>
+                            <td><div class="ucell"><span class="pg-ic"><?php echo gn_page_icon_html($p, 20); ?></span><div><b><?php echo e($p['title']); ?></b><small><?php echo e($p['description'] ?: '–'); ?></small></div></div></td>
+                            <td><?php echo (!empty($p['cat_icon']) ? gn_sym((string)$p['cat_icon']) . ' ' : '') . e($p['cat_name'] ?? 'ohne'); ?></td>
                             <td><?php echo $p['kind'] === 'file' ? '<span class="muted">Datei</span>' : e(PAGE_TEMPLATES[$p['template']][0] . ' ' . PAGE_TEMPLATES[$p['template']][1]); ?><?php echo $p['hidden'] ? ' <span class="muted small">· versteckt</span>' : ''; ?></td>
                             <td><?php echo e(PAGE_ACCESS[$p['access']]); ?><?php if ($p['access'] === 'roles'): ?><small class="muted"> · <?php echo e(implode(', ', array_map(function ($id) use ($role_names) { return $role_names[$id] ?? '?'; }, array_filter(explode(',', $p['allowed_roles']))))); ?></small><?php endif; ?></td>
                             <td><?php echo e(ago($p['updated_at'])); ?><?php echo $p['creator'] ? '<small class="muted"> · ' . e($p['creator']) . '</small>' : ''; ?></td>
-                            <td class="actions"><a href="<?php echo e(page_href($p)); ?>" class="btn btn-sm" <?php echo $p['template'] === 'external' ? 'target="_blank" rel="noopener"' : ''; ?>>Öffnen</a> <a href="dashboard.php?edit=1#page-<?php echo (int)$p['id']; ?>" class="btn btn-sm btn-gold">✎</a></td>
+                            <td class="actions"><a href="<?php echo e(page_href($p)); ?>" class="btn btn-sm" <?php echo $p['template'] === 'external' ? 'target="_blank" rel="noopener"' : ''; ?>>Öffnen</a> <a href="dashboard.php?edit=1#page-<?php echo (int)$p['id']; ?>" class="btn btn-sm btn-gold" title="Bearbeiten" aria-label="Bearbeiten"><?php echo gn_ui('bearbeiten'); ?></a></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
@@ -2084,7 +2084,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         </div>
         <?php admin_landing_view(); ?>
         <div class="tpl-info">
-            <?php foreach (PAGE_TEMPLATES as [$ic, $name, $desc]): ?><div class="panel"><b><?php echo $ic . ' ' . e($name); ?></b><p class="muted small"><?php echo e($desc); ?></p></div><?php endforeach; ?>
+            <?php foreach (PAGE_TEMPLATES as [$ic, $name, $desc]): ?><div class="panel"><b><?php echo gn_sym((string)$ic) . ' ' . e($name); ?></b><p class="muted small"><?php echo e($desc); ?></p></div><?php endforeach; ?>
         </div>
 
 <?php elseif ($tab === 'audit'): ?>
@@ -2097,7 +2097,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <input type="date" name="to" value="<?php echo e($_GET['to'] ?? ''); ?>" title="bis">
             <button class="btn btn-sm">Filtern</button>
             <?php if (array_filter([$_GET['q'] ?? '', $_GET['level'] ?? '', $_GET['user'] ?? '', $_GET['from'] ?? '', $_GET['to'] ?? ''])): ?><a href="admin.php?tab=audit" class="btn btn-sm">✕</a><?php endif; ?>
-            <?php if (can('audit.export')): ?><a href="admin.php?<?php echo e(http_build_query(['tab' => 'audit', 'export' => 1] + array_intersect_key($_GET, array_flip(['q', 'level', 'user', 'from', 'to'])))); ?>" class="btn btn-sm">⬇ CSV</a><?php endif; ?>
+            <?php if (can('audit.export')): ?><a href="admin.php?<?php echo e(http_build_query(['tab' => 'audit', 'export' => 1] + array_intersect_key($_GET, array_flip(['q', 'level', 'user', 'from', 'to'])))); ?>" class="btn btn-sm">CSV</a><?php endif; ?>
         </form>
         <div class="panel">
             <div class="panel-title"><span>// <?php echo $audit_total; ?> Einträge</span><span class="muted small">Seite <?php echo $page_no; ?> von <?php echo max(1, ceil($audit_total / 50)); ?></span></div>
@@ -2109,8 +2109,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                         <tr class="lvl-<?php echo e($a['level']); ?>" title="<?php echo e($a['agent']); ?>">
                             <td class="nowrap"><?php echo e(date('d.m.y H:i:s', strtotime($a['ts']))); ?></td>
                             <td><?php echo e($a['username'] ?: '–'); ?></td>
-                            <td><span class="lvl"><?php echo ['info' => '●', 'warn' => '▲', 'security' => '◆'][$a['level']] ?? '●'; ?></span> <b><?php echo e($a['action']); ?></b><?php echo $a['detail'] !== '' ? '<br><small class="muted">' . e($a['detail']) . '</small>' : ''; ?></td>
-                            <td class="mono"><?php echo e($a['ip']); ?><?php if ($a['level'] === 'security' && $a['ip'] && can('security.manage')): ?> <a href="admin.php?tab=security&amp;ip=<?php echo urlencode($a['ip']); ?>#ipblock" class="ip-act" title="IP sperren">🚫</a><?php endif; ?></td>
+                            <td><span class="lvl"><?php echo ['info' => '●', 'warn' => '▲', 'security' => '◆'][$a['level']] ?? '●'; ?></span> <b><?php echo e(gn_klar((string)$a['action'])); ?></b><?php echo $a['detail'] !== '' ? '<br><small class="muted">' . e($a['detail']) . '</small>' : ''; ?></td>
+                            <td class="mono"><?php echo e($a['ip']); ?><?php if ($a['level'] === 'security' && $a['ip'] && can('security.manage')): ?> <a href="admin.php?tab=security&amp;ip=<?php echo urlencode($a['ip']); ?>#ipblock" class="ip-act" title="IP sperren" aria-label="IP sperren"><?php echo gn_ui('verboten'); ?></a><?php endif; ?></td>
                         </tr>
                     <?php endforeach; ?>
                     <?php if (!$audit): ?><tr><td colspan="4" class="muted">Keine Einträge.</td></tr><?php endif; ?>
@@ -2137,7 +2137,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             </table>
             <p class="muted small" style="margin-top: 10px;">Bleiben immer Dateien (mit Absicht): <b>Zwischenspeicher</b> (data/cache – entsteht neu), <b>Schlüssel</b> (data/keys – getrennt von der Datenbank, damit ein Datenbank-Leck allein keine Geheimnisse preisgibt), <b>Bilder</b> (data/uploads, uploads/).</p>
         </div>
-        <?php if ($db_log): ?><div class="panel"><div class="panel-title"><span>// Ergebnis</span></div><pre class="dblog"><?php echo e(implode("\n", $db_log)); ?></pre></div><?php endif; ?>
+        <?php if ($db_log): ?><div class="panel"><div class="panel-title"><span>// Ergebnis</span></div><pre class="dblog"><?php echo e(implode("\n", array_map('gn_klar', $db_log))); ?></pre></div><?php endif; ?>
         <div class="grid2">
             <form method="POST" class="panel" autocomplete="off">
                 <input type="hidden" name="tab" value="database">
@@ -2156,8 +2156,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 </div>
                 <label class="field">Socket <span class="muted">(optional, statt Server/Port)</span></label><input type="text" name="db_socket" value="<?php echo e($dbc['socket']); ?>" placeholder="/run/mysqld/mysqld.sock">
                 <div class="tools" style="margin-top: 12px;">
-                    <button class="btn btn-sm" name="action" value="db_test">🔌 Verbindung testen</button>
-                    <button class="btn btn-sm btn-gold" name="action" value="db_config">💾 Speichern</button>
+                    <button class="btn btn-sm" name="action" value="db_test">Verbindung testen</button>
+                    <button class="btn btn-sm btn-gold" name="action" value="db_config">Speichern</button>
                 </div>
                 <p class="muted small">Gespeichert in <code>data/config.php</code> (gesperrt, nur Server lesbar). Das Passwort wird nie wieder angezeigt.</p>
             </form>
@@ -2170,7 +2170,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                        <?php else: ?>Kopiert alle Daten aus MySQL zurück in SQLite-Dateien (data/db, data/json) und schaltet danach um. MySQL bleibt unverändert.<?php endif; ?></p>
                     <label class="check"><input type="checkbox" name="overwrite_ok" value="1"> Tabellen im Ziel dürfen überschrieben werden</label>
                     <button class="btn btn-gold" style="margin-top: 10px;" <?php echo ($to === 'mysql' && (!$db_has_mysql || $dbc['name'] === '')) || ($to === 'sqlite' && !$db_has_sqlite) ? 'disabled' : ''; ?>>
-                        <?php echo $to === 'mysql' ? '🚚 Nach MySQL umziehen' : '🚚 Zurück zu SQLite'; ?></button>
+                        <?php echo $to === 'mysql' ? 'Nach MySQL umziehen' : 'Zurück zu SQLite'; ?></button>
                 </form>
                 <details style="margin-top: 14px;"><summary class="muted small">Nur umschalten (ohne Kopieren)</summary>
                     <form method="POST" onsubmit="return confirm('Ohne Kopie umschalten? Danach sind die Daten der anderen Datenbank aktiv.');" style="margin-top: 8px;">
@@ -2180,9 +2180,9 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 </details>
                 <div class="panel-title" style="margin-top: 18px;"><span>// Werkzeuge</span></div>
                 <div class="tools">
-                    <form method="POST"><input type="hidden" name="tab" value="database"><input type="hidden" name="action" value="db_check"><button class="btn btn-sm">🩺 Prüfen</button></form>
-                    <?php if (can('system.manage')): ?><form method="POST"><input type="hidden" name="tab" value="database"><input type="hidden" name="action" value="db_optimize"><button class="btn btn-sm">🗜️ Optimieren</button></form><?php endif; ?>
-                    <?php if (db_is_mysql()): ?><form method="POST"><input type="hidden" name="tab" value="database"><input type="hidden" name="action" value="db_dump"><button class="btn btn-sm">💾 SQL-Sicherung</button></form><?php endif; ?>
+                    <form method="POST"><input type="hidden" name="tab" value="database"><input type="hidden" name="action" value="db_check"><button class="btn btn-sm">Prüfen</button></form>
+                    <?php if (can('system.manage')): ?><form method="POST"><input type="hidden" name="tab" value="database"><input type="hidden" name="action" value="db_optimize"><button class="btn btn-sm">Optimieren</button></form><?php endif; ?>
+                    <?php if (db_is_mysql()): ?><form method="POST"><input type="hidden" name="tab" value="database"><input type="hidden" name="action" value="db_dump"><button class="btn btn-sm">SQL-Sicherung</button></form><?php endif; ?>
                 </div>
                 <p class="muted small">Kommandozeile: <code>php tools/db.php status</code> · <code>to-mysql</code> · <code>to-sqlite</code> · <code>dump</code> · <code>check</code></p>
             </div>
@@ -2203,14 +2203,14 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <label class="field">Titel der Startseite</label><input type="text" name="site_title" value="<?php echo e($settings['site_title']); ?>" maxlength="60">
                 <label class="field">Untertitel</label><input type="text" name="site_tagline" value="<?php echo e($settings['site_tagline']); ?>" maxlength="120">
                 <div class="maint <?php echo $settings['maintenance'] ? 'on' : ''; ?>">
-                    <label class="check big"><input type="checkbox" name="maintenance" value="1" <?php echo $settings['maintenance_flag'] ? 'checked' : ''; ?>> 🛠️ Wartungsmodus</label>
+                    <label class="check big"><input type="checkbox" name="maintenance" value="1" <?php echo $settings['maintenance_flag'] ? 'checked' : ''; ?>> Wartungsmodus</label>
                     <p class="muted small">Alle ohne Admin-Zugang sehen nur einen Hinweis. Anmelden bleibt möglich.<?php if ($settings['maintenance_flag'] && !$settings['maintenance']): ?> <b class="gold">Geplant – gerade nicht aktiv.</b><?php endif; ?></p>
                     <input type="text" name="maintenance_message" value="<?php echo e($settings['maintenance_message']); ?>" maxlength="300" placeholder="Hinweistext">
                     <div class="f2" style="margin-top: 8px;">
                         <div><label class="field">Ab (optional)</label><input type="datetime-local" name="maintenance_from" value="<?php echo $settings['maintenance_from'] ? e(date('Y-m-d\TH:i', strtotime($settings['maintenance_from']))) : ''; ?>"></div>
                         <div><label class="field">Bis (endet automatisch)</label><input type="datetime-local" name="maintenance_until" value="<?php echo $settings['maintenance_until'] ? e(date('Y-m-d\TH:i', strtotime($settings['maintenance_until']))) : ''; ?>"></div>
                     </div>
-                    <div id="maint-plan" style="margin-top: 8px;"><label class="field">📣 Vorankündigung für alle (Stunden vor „Ab“, 0 = aus)</label>
+                    <div id="maint-plan" style="margin-top: 8px;"><label class="field">Vorankündigung für alle (Stunden vor „Ab“, 0 = aus)</label>
                         <input type="number" name="maintenance_notice_h" min="0" max="168" value="<?php echo (int)setting('maintenance_notice_h', '24'); ?>" style="max-width:120px">
                         <?php $mn = maintenance_notice(); if ($mn): ?><p class="small gold" style="margin:4px 0 0">Wird gerade angezeigt: „<?php echo e($mn['text']); ?>“</p><?php endif; ?></div>
                 </div>
@@ -2235,12 +2235,12 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <div class="panel" id="kc-werkzeuge">
                 <div class="panel-title"><span>// Werkzeuge</span></div>
                 <div class="tools">
-                    <form method="POST"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="clear_feed_cache"><button class="btn btn-sm">📡 Feed neu laden</button></form>
+                    <form method="POST"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="clear_feed_cache"><button class="btn btn-sm">Feed neu laden</button></form>
                     <form method="POST" onsubmit="return confirm('Alle anderen Benutzer abmelden?');"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="logout_all"><button class="btn btn-sm btn-danger">⏻ Alle anderen abmelden</button></form>
-                    <form method="POST"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="unlock_ips"><button class="btn btn-sm">🔓 Login-Sperren aufheben</button></form>
-                    <form method="POST"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="db_optimize"><button class="btn btn-sm">🗜️ Datenbank optimieren</button></form>
-                    <form method="POST" onsubmit="return confirm('Protokolleinträge löschen?');"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="audit_prune"><select name="days" style="width: auto; padding: 4px 8px;"><option value="30">älter als 30 Tage</option><option value="90" selected>älter als 90 Tage</option><option value="365">älter als 1 Jahr</option></select><button class="btn btn-sm">🧹 Protokoll aufräumen</button></form>
-                    <?php if (can('backup.download')): ?><a href="backup.php" class="btn btn-sm">💾 Backup herunterladen</a><?php endif; ?>
+                    <form method="POST"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="unlock_ips"><button class="btn btn-sm">Login-Sperren aufheben</button></form>
+                    <form method="POST"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="db_optimize"><button class="btn btn-sm">Datenbank optimieren</button></form>
+                    <form method="POST" onsubmit="return confirm('Protokolleinträge löschen?');"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="audit_prune"><select name="days" style="width: auto; padding: 4px 8px;"><option value="30">älter als 30 Tage</option><option value="90" selected>älter als 90 Tage</option><option value="365">älter als 1 Jahr</option></select><button class="btn btn-sm">Protokoll aufräumen</button></form>
+                    <?php if (can('backup.download')): ?><a href="backup.php" class="btn btn-sm">Backup herunterladen</a><?php endif; ?>
                 </div>
                 <form method="POST" class="tools" style="margin-top: 14px;" onsubmit="return confirm('Alle im Browser gemachten Änderungen an diesem Hub verwerfen? (Eine Kopie landet im Ordner data/archive/)');">
                     <input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="reset_hub">
@@ -2252,7 +2252,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <div class="grid2">
             <form method="POST" class="panel sz-xl" id="kc-aufgaben">
                 <input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="tasks_save">
-                <div class="panel-title"><span>// ⏱️ Aufgabenplaner</span><span class="muted small"><?php $lr = (int)setting('tasks_last_run', '0'); echo $lr ? 'zuletzt ' . e(date('d.m. H:i', $lr)) : 'noch nie gelaufen'; ?></span></div>
+                <div class="panel-title"><span>// <?php echo gn_img('countdown', 22); ?> Aufgabenplaner</span><span class="muted small"><?php $lr = (int)setting('tasks_last_run', '0'); echo $lr ? 'zuletzt ' . e(date('d.m. H:i', $lr)) : 'noch nie gelaufen'; ?></span></div>
                 <label class="field">Auslöser</label>
                 <select name="tasks_mode">
                     <?php foreach (['pseudo' => 'Beim Seitenaufruf (ohne Einrichtung)', 'cron' => 'Echter Cron (Server ruft cron.php auf)', 'off' => 'Aus'] as $k => $l): ?><option value="<?php echo $k; ?>" <?php echo tasks_mode() === $k ? 'selected' : ''; ?>><?php echo $l; ?></option><?php endforeach; ?>
@@ -2261,16 +2261,16 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <tr><th></th><th>Aufgabe</th><th>Abstand</th><th>Zuletzt</th><th></th></tr>
                     <?php foreach ($task_list as $tid => $t): $c = $t['c']; ?>
                         <tr><td><input type="checkbox" name="task_on[<?php echo $tid; ?>]" value="1" <?php echo $c['on'] ? 'checked' : ''; ?> aria-label="<?php echo e($t[1]); ?> aktiv"></td>
-                            <td><b><?php echo $t[0] . ' ' . e($t[1]); ?></b><br><small class="muted"><?php echo e($t[2]); ?></small></td>
+                            <td><b><?php echo gn_sym((string)$t[0]) . ' ' . e($t[1]); ?></b><br><small class="muted"><?php echo e($t[2]); ?></small></td>
                             <td><select name="task_every[<?php echo $tid; ?>]" style="width: auto; padding: 4px 6px;"><?php foreach (TASK_INTERVALS as $mins => $l): ?><option value="<?php echo $mins; ?>" <?php echo $c['every'] === $mins ? 'selected' : ''; ?>><?php echo $l; ?></option><?php endforeach; ?></select></td>
-                            <td class="small"><?php if ($c['last']): ?><span class="<?php echo $c['ok'] ? '' : 'red'; ?>"><?php echo $c['ok'] ? '✔' : '✖'; ?> <?php echo e(date('d.m. H:i', $c['last'])); ?></span><br><small class="muted"><?php echo e(mb_substr($c['result'], 0, 70)); ?></small><?php else: ?><span class="muted">–</span><?php endif; ?></td>
+                            <td class="small"><?php if ($c['last']): ?><span class="<?php echo $c['ok'] ? '' : 'red'; ?>"><?php echo gn_ui($c['ok'] ? 'ok' : 'fehler'); ?> <?php echo e(date('d.m. H:i', $c['last'])); ?></span><br><small class="muted"><?php echo e(mb_substr($c['result'], 0, 70)); ?></small><?php else: ?><span class="muted">–</span><?php endif; ?></td>
                             <td><button class="btn btn-sm" name="task" value="<?php echo $tid; ?>" title="Jetzt ausführen" onclick="this.form.elements.action.value='task_run'">▶</button></td></tr>
                     <?php endforeach; ?>
                 </table>
                 <div class="f2" style="margin-top: 10px;">
-                    <div style="grid-column:1/-1"><label class="field">🩺 Status-Webhook (Störungen melden, z. B. Discord) – <a href="status.php" target="_blank">Status-Seite</a></label><input type="url" name="status_webhook" placeholder="https://discord.com/api/webhooks/…" value="<?php echo e(setting('status_webhook', '')); ?>">
+                    <div style="grid-column:1/-1"><label class="field">Status-Webhook (Störungen melden, z. B. Discord) – <a href="status.php" target="_blank">Status-Seite</a></label><input type="url" name="status_webhook" placeholder="https://discord.com/api/webhooks/…" value="<?php echo e(setting('status_webhook', '')); ?>">
                         <small class="muted">Signatur-Schlüssel: <?php echo setting('status_webhook_secret', '') !== '' ? '<code style="user-select:all">' . e(setting('status_webhook_secret', '')) . '</code>' : 'keiner'; ?> <label><input type="checkbox" name="status_webhook_secret" value="new"> neu erzeugen</label></small>
-                        <label class="field" style="margin-top:6px">✉ Störungen auch per E-Mail an</label><input type="email" name="status_email" placeholder="du@beispiel.de" value="<?php echo e(setting('status_email', '')); ?>"></div>
+                        <label class="field" style="margin-top:6px">Störungen auch per E-Mail an</label><input type="email" name="status_email" placeholder="du@beispiel.de" value="<?php echo e(setting('status_email', '')); ?>"></div>
                     <div><label class="field">Automatische Backups behalten</label><input type="number" name="backup_keep" min="1" max="60" value="<?php echo (int)setting('backup_keep', '7'); ?>"></div>
                     <div><label class="field">Protokoll aufbewahren (Tage)</label><input type="number" name="audit_keep_days" min="30" max="3650" value="<?php echo (int)setting('audit_keep_days', '365'); ?>">
                         <small class="muted">IP-Adresse und Browser-Kennung im Protokoll werden nach 90 Tagen geleert. Das Audit-Log der Verwaltung wird nie gekürzt (Prüfsummen-Kette).</small></div>
@@ -2283,9 +2283,9 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 </details>
             </form>
             <div class="panel" id="kc-backups">
-                <div class="panel-title"><span>// 💾 Backups</span><span class="muted small">data/backups · <?php echo count($auto_backups); ?></span></div>
-                <p class="muted small">Webseiten-Backups (Liste, Erstellen, Herunterladen, Wiederherstellen), Server-Backups und die Cloud-Kopie stehen jetzt gemeinsam im Bereich „💾 Backup“. Wie viele Webseiten-Backups behalten werden, stellst du oben im Aufgabenplaner ein.</p>
-                <a class="btn btn-sm" href="admin.php?tab=backup">💾 Zum Bereich Backup</a>
+                <div class="panel-title"><span>// <?php echo gn_img('backup', 22); ?> Backups</span><span class="muted small">data/backups · <?php echo count($auto_backups); ?></span></div>
+                <p class="muted small">Webseiten-Backups (Liste, Erstellen, Herunterladen, Wiederherstellen), Server-Backups und die Cloud-Kopie stehen jetzt gemeinsam im Bereich „Backup“. Wie viele Webseiten-Backups behalten werden, stellst du oben im Aufgabenplaner ein.</p>
+                <a class="btn btn-sm" href="admin.php?tab=backup">Zum Bereich Backup</a>
             </div>
         </div>
         <?php endif; ?>
@@ -2295,7 +2295,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <form method="POST" class="panel" id="privacy">
             <input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="privacy_save">
             <div class="panel-title"><span>// Datenschutz – Verantwortlicher</span><a class="small" href="datenschutz.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>
-            <p class="muted small">Erscheint auf <a href="datenschutz.php">datenschutz.php</a> und <a href="impressum.php">impressum.php</a> (Texte bearbeiten: <a href="admin.php?tab=legal">📜 Rechtstexte</a>). Leere Pflichtfelder (Name, Anschrift, Kontakt) zeigen dort den Hinweis „Angaben zum Verantwortlichen werden ergänzt“ – es wird nie eine Adresse aus dem Code übernommen.</p>
+            <p class="muted small">Erscheint auf <a href="datenschutz.php">datenschutz.php</a> und <a href="impressum.php">impressum.php</a> (Texte bearbeiten: <a href="admin.php?tab=legal">Rechtstexte</a>). Leere Pflichtfelder (Name, Anschrift, Kontakt) zeigen dort den Hinweis „Angaben zum Verantwortlichen werden ergänzt“ – es wird nie eine Adresse aus dem Code übernommen.</p>
             <?php foreach (PRIVACY_KEYS as $pk => [$plabel, $pmax, $pmulti]): ?>
                 <label class="field" for="pv-<?php echo e($pk); ?>"><?php echo e($plabel); ?></label>
                 <?php if ($pmulti): ?><textarea id="pv-<?php echo e($pk); ?>" name="<?php echo e($pk); ?>" rows="3" maxlength="<?php echo (int)$pmax; ?>"><?php echo e($pvs[$pk]); ?></textarea>
@@ -2308,21 +2308,21 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <form method="POST" class="panel" id="support">
             <input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="support_save">
             <div class="panel-title"><span>// Unterstützen &amp; Hoster</span><a class="small" href="infrastruktur.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>
-            <p class="muted small">Schwebender Knopf „☕ Tip Us“ (unten links) und Fußzeile „Gehostet bei MC-HOST24 · Affiliate-Link“ auf öffentlichen Seiten – nie in der Zentrale oder im 18+-Bereich. Nur Links, keine fremden Skripte. Leere Felder = Standardwert.</p>
-            <label class="check"><input type="checkbox" name="support_tip_on" value="1" <?php echo $spc['tip'] ? 'checked' : ''; ?>> ☕ Spendenknopf und Link „Serverkosten direkt unterstützen“ zeigen</label>
+            <p class="muted small">Schwebender Knopf „Tip Us“ (unten links) und Fußzeile „Gehostet bei MC-HOST24 · Affiliate-Link“ auf öffentlichen Seiten – nie in der Zentrale oder im 18+-Bereich. Nur Links, keine fremden Skripte. Leere Felder = Standardwert.</p>
+            <label class="check"><input type="checkbox" name="support_tip_on" value="1" <?php echo $spc['tip'] ? 'checked' : ''; ?>> Spendenknopf und Link „Serverkosten direkt unterstützen“ zeigen</label>
             <label class="field" for="sp-kofi">Ko-fi-Name (ko-fi.com/…) – Standard <?php echo e(SUPPORT_DEFAULT_KOFI); ?></label>
             <input id="sp-kofi" type="text" name="support_kofi_name" value="<?php echo e(setting('support_kofi_name', '')); ?>" maxlength="40" placeholder="<?php echo e(SUPPORT_DEFAULT_KOFI); ?>">
             <label class="field" for="sp-don">Adresse der Serverkosten-Spende (https)</label>
             <input id="sp-don" type="url" name="support_donate_url" value="<?php echo e(setting('support_donate_url', '')); ?>" maxlength="300" placeholder="<?php echo e(SUPPORT_DEFAULT_DONATE); ?>">
-            <label class="check" style="margin-top:10px"><input type="checkbox" name="support_aff_on" value="1" <?php echo $spc['aff'] ? 'checked' : ''; ?>> 🖥 Hoster-Hinweis und Affiliate-Link zeigen (Fußzeile, Status, Infrastruktur)</label>
+            <label class="check" style="margin-top:10px"><input type="checkbox" name="support_aff_on" value="1" <?php echo $spc['aff'] ? 'checked' : ''; ?>> Hoster-Hinweis und Affiliate-Link zeigen (Fußzeile, Status, Infrastruktur)</label>
             <label class="field" for="sp-aff">Affiliate-Adresse (https)</label>
             <input id="sp-aff" type="url" name="support_aff_url" value="<?php echo e(setting('support_aff_url', '')); ?>" maxlength="300" placeholder="<?php echo e(SUPPORT_DEFAULT_AFF); ?>">
             <button class="btn btn-gold" style="margin-top:12px">Speichern</button>
         </form>
             <form method="POST" class="panel" autocomplete="off" id="kc-registrierung">
                 <input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="reg_save">
-                <div class="panel-title"><span>// ✨ Registrierung</span><span class="muted small"><?php echo e(ACC_REG_MODES[acc_reg_mode()]); ?></span></div>
-                <?php if ($ga = acc_reg_auto_perms()): ?><p class="rl-note" role="note">ℹ Registrierung per E-Mail/Passwort ist automatisch an, weil Gäste Dienste nutzen dürfen: <?php echo e(implode(', ', array_map(fn($p) => ROLE_PERM_TITLES[$p] ?? (roles_access_perms()[$p][0] ?? $p), $ga))); ?>. Zum Abschalten die Dienst-Rechte der Rolle „Gast“ entfernen (Rollen → Gast → Zugang). Mail-Rechte lösen das nie aus.</p><?php endif; ?>
+                <div class="panel-title"><span>// <?php echo gn_img('showcase', 22); ?> Registrierung</span><span class="muted small"><?php echo e(ACC_REG_MODES[acc_reg_mode()]); ?></span></div>
+                <?php if ($ga = acc_reg_auto_perms()): ?><p class="rl-note" role="note"><?= gn_ui('info') ?> Registrierung per E-Mail/Passwort ist automatisch an, weil Gäste Dienste nutzen dürfen: <?php echo e(implode(', ', array_map(fn($p) => ROLE_PERM_TITLES[$p] ?? (roles_access_perms()[$p][0] ?? $p), $ga))); ?>. Zum Abschalten die Dienst-Rechte der Rolle „Gast“ entfernen (Rollen → Gast → Zugang). Mail-Rechte lösen das nie aus.</p><?php endif; ?>
                 <label class="field">Wer darf ein Konto erstellen?</label>
                 <select name="reg_mode"><?php foreach (ACC_REG_MODES as $k => $l): ?><option value="<?php echo $k; ?>" <?php echo acc_reg_mode_set() === $k ? 'selected' : ''; ?>><?php echo e($l); ?></option><?php endforeach; ?></select>
                 <label class="field">Rolle für neue Konten (offene Registrierung &amp; Discord)</label>
@@ -2330,7 +2330,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <label class="check"><input type="checkbox" name="reg_email" value="1" <?php echo setting('reg_email', '0') === '1' ? 'checked' : ''; ?>> E-Mail-Adresse ist Pflicht</label>
                 <label class="field">Regeln (Link, optional)</label><input type="url" name="reg_rules_url" value="<?php echo e(setting('reg_rules_url', '')); ?>" placeholder="https://…">
                 <p class="muted small">Schutz: Honigtopf-Feld, Mindestzeit, höchstens 3 Konten pro IP und Tag, Login-Sperre bei Fehlversuchen. Neue Konten werden nie Administrator.</p>
-                <div class="panel-title" style="margin-top: 16px;"><span>// 🎮 Anmeldung mit Discord</span><?php echo acc_discord_ready() ? '<span class="dot-ok">bereit</span>' : '<span class="dot-off">aus</span>'; ?></div>
+                <div class="panel-title" style="margin-top: 16px;"><span>// <?php echo gn_img('ghostservers', 22); ?> Anmeldung mit Discord</span><?php echo acc_discord_ready() ? '<span class="dot-ok">bereit</span>' : '<span class="dot-off">aus</span>'; ?></div>
                 <label class="check"><input type="checkbox" name="dlogin_on" value="1" <?php echo setting('dlogin_on', '0') === '1' ? 'checked' : ''; ?>> „Mit Discord anmelden“ anbieten</label>
                 <label class="check"><input type="checkbox" name="dlogin_email" value="1" <?php echo setting('dlogin_email', '0') === '1' ? 'checked' : ''; ?>> E-Mail von Discord übernehmen (Scope „email“)</label>
                 <label class="field">Client-ID <?php echo getenv('GN_DISCORD_CLIENT_ID') ? '(aus Umgebungsvariable)' : ''; ?></label><input type="text" name="dlogin_client_id" inputmode="numeric" value="<?php echo e(setting('dlogin_client_id', '')); ?>" <?php echo getenv('GN_DISCORD_CLIENT_ID') ? 'disabled' : ''; ?> placeholder="123456789012345678">
@@ -2341,7 +2341,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <p class="small" style="margin:6px 0 0">Diese Adresse wird gerade an Discord geschickt – genau so (inkl. https, ohne Schrägstrich am Ende) im Developer Portal unter <b>OAuth2 → Redirects</b> eintragen:<br><code style="user-select:all"><?php echo e(acc_redirect_uri()); ?></code></p>
                 <p class="muted small">Meldet Discord „Ungültiges OAuth2 redirect_uri“, fehlt genau diese Zeile dort (oder sie weicht ab, z. B. http statt https oder mit www.).</p>
                 <p class="muted small">Besser: Client-ID und Secret als Umgebungsvariablen <code>GN_DISCORD_CLIENT_ID</code> / <code>GN_DISCORD_CLIENT_SECRET</code> setzen. Ein hier eingetragenes Secret wird verschlüsselt gespeichert und nie wieder angezeigt.</p>
-                <div class="panel-title" style="margin-top: 16px;"><span>// ✈️ Anmeldung mit Telegram</span><?php echo tgl_ready() ? '<span class="dot-ok">bereit</span>' : '<span class="dot-off">aus</span>'; ?></div>
+                <div class="panel-title" style="margin-top: 16px;"><span>// <?php echo gn_img('senden', 22); ?> Anmeldung mit Telegram</span><?php echo tgl_ready() ? '<span class="dot-ok">bereit</span>' : '<span class="dot-off">aus</span>'; ?></div>
                 <p class="muted small">Eingerichtet nur auf dem Server: Bot-Token als Geheimnis <code>GN_TELEGRAM_LOGIN_TOKEN</code> (<code>ghostnode secrets</code>), optional der Bot-Name <code>GN_TELEGRAM_LOGIN_BOT</code><?php echo tgl_bot_name() !== '' ? ' (@' . e(tgl_bot_name()) . ')' : ''; ?>. Leer = „Mit Telegram anmelden“ ist unsichtbar. Beim BotFather mit <code>/setdomain</code> genau diese Domain eintragen: <code style="user-select:all"><?php echo e((string)parse_url(tgl_origin(), PHP_URL_HOST)); ?></code>. Anmelden können sich nur verknüpfte Konten – über Telegram entstehen keine neuen Konten; Zwei-Faktor gilt weiter.</p>
                 <button class="btn btn-gold" style="margin-top: 10px;">Speichern</button>
             </form>
@@ -2351,19 +2351,19 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <div class="grid2">
             <?php if (!empty($me['role_is_system'])): require_once __DIR__ . '/inc/modules/federation.php'; $fpeers = fed_peers(); $fon = fed_on(); ?>
             <div class="panel" id="federation">
-                <div class="panel-title"><span>// 🛰 Föderation</span><span class="muted small"><?php echo $fon ? 'an' : 'aus'; ?> · <?php echo count($fpeers); ?> Partner · <a href="fed.php">Übersicht</a></span></div>
+                <div class="panel-title"><span>// <?php echo gn_img('foederation', 22); ?> Föderation</span><span class="muted small"><?php echo $fon ? 'an' : 'aus'; ?> · <?php echo count($fpeers); ?> Partner · <a href="fed.php">Übersicht</a></span></div>
                 <p class="muted small">Tauscht öffentliche, gelistete Clubs (nie 18+) und Profile mit „Föderation erlaubt“ mit befreundeten GhostNode-Servern. Alles signiert (Ed25519); der Schlüssel eines Partners wird beim Eintragen angeheftet. Abgleich über die Aufgabe „Föderation“.</p>
                 <form method="POST" style="display:inline"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="fed_save"><input type="hidden" name="do" value="toggle"><button class="btn btn-sm <?php echo $fon ? 'btn-danger' : 'btn-gold'; ?>"><?php echo $fon ? 'Ausschalten' : 'Einschalten'; ?></button></form>
-                <?php if ($fon): ?><form method="POST" style="display:inline"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="fed_save"><input type="hidden" name="do" value="remote"><button class="btn btn-sm" title="Partner dürfen fragen, ob eine VRChat-ID hier eine gültige 18+-Freigabe hat (nur ja/nein), und dieser Server fragt Partner, wenn jemand Unbekanntes fernsteuern will.">🔞 Fernsteuerung über Partner: <?php echo fed_remote_on() ? 'an' : 'aus'; ?></button></form> <?php endif; ?>
+                <?php if ($fon): ?><form method="POST" style="display:inline"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="fed_save"><input type="hidden" name="do" value="remote"><button class="btn btn-sm" title="Partner dürfen fragen, ob eine VRChat-ID hier eine gültige 18+-Freigabe hat (nur ja/nein), und dieser Server fragt Partner, wenn jemand Unbekanntes fernsteuern will.">18+ Fernsteuerung über Partner: <?php echo fed_remote_on() ? 'an' : 'aus'; ?></button></form> <?php endif; ?>
                 <?php if ($fon): ?><small class="muted">Eigener Schlüssel: <code style="user-select:all"><?php echo e(fed_pubkey_b64()); ?></code></small><?php endif; ?>
                 <?php foreach ($fpeers as $fp): ?>
-                    <div class="stor"><span><?php echo $fp['ok'] ? '🟢' : '🔴'; ?> <b><?php echo e($fp['name']); ?></b> <small class="muted"><?php echo e($fp['url']); ?></small></span>
+                    <div class="stor"><span><?php echo gn_dot($fp['ok'] ? 'ok' : 'bad', $fp['ok'] ? 'erreichbar' : 'gestört') . ' <span class="small">' . ($fp['ok'] ? 'erreichbar' : 'gestört') . '</span>'; ?> <b><?php echo e($fp['name']); ?></b> <small class="muted"><?php echo e($fp['url']); ?></small></span>
                         <span class="small muted"><?php echo (int)$fp['count']; ?> Einträge<?php echo $fp['last'] ? ' · ' . e(date('d.m. H:i', (int)$fp['last'])) : ''; ?><?php echo $fp['msg'] ? ' · ' . e($fp['msg']) : ''; ?></span>
                         <span class="tools"><form method="POST"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="fed_save"><input type="hidden" name="do" value="pull"><input type="hidden" name="url" value="<?php echo e($fp['url']); ?>"><button class="btn btn-sm" title="Jetzt abgleichen">↻</button></form>
                         <form method="POST" onsubmit="return confirm('Partner entfernen?');"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="fed_save"><input type="hidden" name="do" value="remove"><input type="hidden" name="url" value="<?php echo e($fp['url']); ?>"><button class="btn btn-sm btn-danger">×</button></form></span></div>
                 <?php endforeach; ?>
                 <?php if ($fon): ?><form method="POST" style="display:flex;gap:6px;margin-top:10px"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="fed_save"><input type="hidden" name="do" value="add">
-                    <input type="url" name="url" placeholder="https://partner.example" aria-label="Adresse des Partner-Servers" required style="flex:1"><button class="btn btn-sm btn-gold">➕ Partner</button></form><?php endif; ?>
+                    <input type="url" name="url" placeholder="https://partner.example" aria-label="Adresse des Partner-Servers" required style="flex:1"><button class="btn btn-sm btn-gold">Partner</button></form><?php endif; ?>
             </div>
             <?php endif; ?>
             <?php if (!empty($me['role_is_system'])) { require_once __DIR__ . '/inc/admin/ap_card.php'; ap_admin_card(); } ?>
@@ -2373,7 +2373,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <div class="grid2">
             <?php if (!empty($me['role_is_system'])): require_once __DIR__ . '/inc/modules/domains.php'; $dc = dom_cfg(); ?>
             <form method="POST" class="panel" id="domains"><input type="hidden" name="tab" value="system"><?php echo kp_back(); ?><input type="hidden" name="action" value="domains_save">
-                <div class="panel-title"><span>// 🌐 Domains &amp; Weiterleitungen</span><span class="muted small"><?php echo count($dc['domains']); ?> Domains · <?php echo count($dc['redirects']); ?> Kurz-Links</span></div>
+                <div class="panel-title"><span>// <?php echo gn_img('domains', 22); ?> Domains &amp; Weiterleitungen</span><span class="muted small"><?php echo count($dc['domains']); ?> Domains · <?php echo count($dc['redirects']); ?> Kurz-Links</span></div>
                 <p class="muted small">Alle Domains müssen in Plesk auf dieses Verzeichnis zeigen (Alias-Domain oder gleicher Dokumentenstamm) und ein Zertifikat haben. Neben-Domains leiten mit 301 auf die Haupt-Domain um – gleicher Pfad. Mit „ausliefern“ dahinter wird nicht umgeleitet.</p>
                 <div class="f2">
                     <div><label class="field">Haupt-Domain</label><input name="dom_main" placeholder="ghostnode-labs.dev" value="<?php echo e($dc['main']); ?>">
@@ -2513,7 +2513,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <label class="field" for="rlSelfColor">Namensfarbe (Farbrolle)</label>
                     <div class="rl-addm"><select id="rlSelfColor" name="self_color" form="rlSelfForm"><option value="0">Keine – Farbe der höchsten Rolle</option><?php foreach ($rcc as $x): ?><option value="<?php echo (int)$x['id']; ?>"<?php echo $myc === (int)$x['id'] ? ' selected' : ''; ?>><?php echo e($x['name']); ?></option><?php endforeach; ?></select><button class="btn btn-sm" form="rlSelfForm">Farbe übernehmen</button></div>
                 <?php endif; ?>
-                <div class="field-wrap"><label class="field">Neues Passwort <?php echo $must_pw ? '*' : '(leer = unverändert)'; ?> · mind. <?php echo $pol['min']; ?> Zeichen<?php echo $pol['classes'] ? ', ' . $pol['classes'] . ' Zeichenarten' : ''; ?></label><input type="password" name="password" id="np" minlength="<?php echo $pol['min']; ?>" autocomplete="new-password" data-meter="1" <?php echo $must_pw ? 'required autofocus' : ''; ?>><button type="button" class="eye" data-eye="np">👁</button><div class="meter"><div></div></div><div class="meter-label"></div></div>
+                <div class="field-wrap"><label class="field">Neues Passwort <?php echo $must_pw ? '*' : '(leer = unverändert)'; ?> · mind. <?php echo $pol['min']; ?> Zeichen<?php echo $pol['classes'] ? ', ' . $pol['classes'] . ' Zeichenarten' : ''; ?></label><input type="password" name="password" id="np" minlength="<?php echo $pol['min']; ?>" autocomplete="new-password" data-meter="1" <?php echo $must_pw ? 'required autofocus' : ''; ?>><button type="button" class="eye" data-eye="np" title="Passwort anzeigen" aria-label="Passwort anzeigen"><?= gn_ui('auge') ?></button><div class="meter"><div></div></div><div class="meter-label"></div></div>
                 <label class="field">Neues Passwort wiederholen</label><input type="password" name="password2" minlength="8" autocomplete="new-password">
                 <label class="field">Aktuelles Passwort (nur bei Passwortwechsel)</label><input type="password" name="current" autocomplete="current-password">
                 <button class="btn btn-gold" style="margin-top: 12px; width: 100%;">Speichern</button>
@@ -2524,32 +2524,32 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <div class="panel" id="kc-aktivitaeten">
                 <div class="panel-title"><span>// Meine letzten Aktivitäten</span></div>
                 <div class="feed-list scroll">
-                    <?php foreach ($my_log as $r): ?><div class="fl lv-<?php echo e($r['level']); ?>"><span class="fl-dot"></span><div><b><?php echo e($r['action']); ?></b><small><?php echo e(ago($r['ts'])); ?> · <?php echo e($r['ip']); ?></small></div></div><?php endforeach; ?>
+                    <?php foreach ($my_log as $r): ?><div class="fl lv-<?php echo e($r['level']); ?>"><span class="fl-dot"></span><div><b><?php echo e(gn_klar((string)$r['action'])); ?></b><small><?php echo e(ago($r['ts'])); ?> · <?php echo e($r['ip']); ?></small></div></div><?php endforeach; ?>
                 </div>
             </div>
             <?php endif; ?>
             <?php if ($ksub === 'verknuepfungen'): ?>
             <div class="panel" id="dlink">
-                <div class="panel-title"><span>// 🎮 Discord</span><?php echo ($mu['discord_id'] ?? '') !== '' ? '<span class="dot-ok">verknüpft</span>' : '<span class="dot-off">nicht verknüpft</span>'; ?></div>
+                <div class="panel-title"><span>// <?php echo gn_img('ghostservers', 22); ?> Discord</span><?php echo ($mu['discord_id'] ?? '') !== '' ? '<span class="dot-ok">verknüpft</span>' : '<span class="dot-off">nicht verknüpft</span>'; ?></div>
                 <?php if (($mu['discord_id'] ?? '') !== ''): ?>
                     <div class="profile"><?php if ($mu['discord_avatar'] !== ''): ?><img src="<?php echo e($mu['discord_avatar']); ?>" alt="" class="dc-av" referrerpolicy="no-referrer"><?php endif; ?><div><b><?php echo e($mu['discord_name']); ?></b><small>Discord-ID <?php echo e($mu['discord_id']); ?></small></div></div>
                     <p class="muted small">Du kannst dich mit „Mit Discord anmelden“ einloggen. Zwei-Faktor gilt auch dort.</p>
                     <form method="POST" onsubmit="return confirm('Discord-Verknüpfung trennen?');"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="acc_unlink"><button class="btn btn-sm btn-danger" <?php echo (int)$mu['pw_set'] ? '' : 'disabled title="Erst ein Passwort setzen"'; ?>>Trennen</button></form>
                 <?php elseif (acc_discord_ready()): ?>
                     <p class="muted">Verknüpfe dein Discord-Konto, um dich mit einem Klick anzumelden.</p>
-                    <a class="btn btn-discord" href="auth-discord.php?go=link">🎮 Discord verknüpfen</a>
+                    <a class="btn btn-discord" href="auth-discord.php?go=link">Discord verknüpfen</a>
                 <?php else: ?>
                     <p class="muted small">Die Discord-Anmeldung ist auf dieser Webseite noch nicht eingerichtet.</p>
                 <?php endif; ?>
                 <?php $tgl = tgl_link_of((int)$mu['id']); if ($tgl || tgl_ready()): ?>
-                    <div class="panel-title" style="margin-top: 18px;" id="tglink"><span>// ✈️ Telegram</span><?php echo $tgl ? '<span class="dot-ok">verknüpft</span>' : '<span class="dot-off">nicht verknüpft</span>'; ?></div>
+                    <div class="panel-title" style="margin-top: 18px;" id="tglink"><span>// <?php echo gn_img('senden', 22); ?> Telegram</span><?php echo $tgl ? '<span class="dot-ok">verknüpft</span>' : '<span class="dot-off">nicht verknüpft</span>'; ?></div>
                     <?php if ($tgl): ?>
                         <div class="profile"><div><b><?php echo e($tgl['name'] !== '' ? $tgl['name'] : 'Telegram'); ?></b><small><?php echo $tgl['username'] !== '' ? '@' . e($tgl['username']) . ' · ' : ''; ?>Telegram-ID <?php echo e($tgl['tg_id']); ?></small></div></div>
                         <p class="muted small">Du kannst dich mit „Mit Telegram anmelden“ einloggen. Zwei-Faktor gilt auch dort.</p>
                         <form method="POST"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="acc_tg_unlink"><button class="btn btn-sm btn-danger" <?php echo ((int)$mu['pw_set'] || ($mu['discord_id'] ?? '') !== '') ? '' : 'disabled title="Erst ein Passwort setzen"'; ?>>Trennen</button></form>
                     <?php else: ?>
                         <p class="muted">Verknüpfe dein Telegram-Konto, um dich mit einem Klick anzumelden.</p>
-                        <a class="btn btn-telegram" href="auth-telegram.php?go=link">✈️ Telegram verknüpfen</a>
+                        <a class="btn btn-telegram" href="auth-telegram.php?go=link">Telegram verknüpfen</a>
                     <?php endif; ?>
                 <?php endif; ?>
             </div>
@@ -2589,13 +2589,13 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <?php endif; ?>
             <?php if ($ksub === 'anmeldung'): ?>
             <div class="panel" id="tfa">
-                <div class="panel-title"><span>// 🔐 Zwei-Faktor-Anmeldung</span><?php echo $me['totp_secret'] !== '' ? '<span class="dot-ok">aktiv</span>' : '<span class="dot-off">aus</span>'; ?></div>
+                <div class="panel-title"><span>// <?php echo gn_img('sicherheit', 22); ?> Zwei-Faktor-Anmeldung</span><?php echo $me['totp_secret'] !== '' ? '<span class="dot-ok">aktiv</span>' : '<span class="dot-off">aus</span>'; ?></div>
                 <?php if ($totp_setup !== ''): $uri = totp_uri($totp_setup, $me['username']); ?>
                     <ol class="steps">
                         <li>Öffne eine Authenticator-App (z. B. Aegis, 2FAS, Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden).</li>
                         <li>Scanne den QR-Code oder tippe den Schlüssel ab:
                             <div class="qr-wrap"><canvas id="qrCanvas" data-qr="<?php echo e($uri); ?>" width="180" height="180"></canvas>
-                                <div><code class="secret"><?php echo e(trim(chunk_split($totp_setup, 4, ' '))); ?></code><a class="btn btn-sm" href="<?php echo e($uri); ?>">📱 In App öffnen</a></div></div></li>
+                                <div><code class="secret"><?php echo e(trim(chunk_split($totp_setup, 4, ' '))); ?></code><a class="btn btn-sm" href="<?php echo e($uri); ?>">In App öffnen</a></div></div></li>
                         <li>Gib den 6-stelligen Code aus der App ein:</li>
                     </ol>
                     <form method="POST" class="ip-add"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="totp_confirm"><input type="text" name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" class="code-input" autofocus><button class="btn btn-sm btn-gold">Bestätigen &amp; einschalten</button></form>
@@ -2605,7 +2605,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <?php if (!$my_pw && !$my_keys): ?><p class="muted small">Dein Konto hat kein Passwort: Deine Anmeldung mit Discord/Telegram darf dafür höchstens 10 Minuten alt sein, sonst bitte ab- und neu anmelden.</p><?php endif; ?>
                     <form method="POST"<?php echo $my_keys && $tb_ask ? ' data-wa-confirm data-wa-has="1"' : ''; ?>><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="totp_begin"><input type="hidden" name="wa_ok" value="">
                         <?php if ($tb_ask): ?><input type="password" name="confirm" <?php echo $my_keys ? '' : 'required '; ?>placeholder="<?php echo $my_keys ? 'Passwort oder Code (leer = mit Passkey)' : 'Passwort oder Code'; ?>" aria-label="Passwort oder Code zur Bestätigung" autocomplete="current-password" style="margin-bottom: 8px;"><?php endif; ?>
-                        <button class="btn btn-gold" style="width: 100%;">🔐 Zwei-Faktor einrichten</button><p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p></form>
+                        <button class="btn btn-gold" style="width: 100%;">Zwei-Faktor einrichten</button><p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p></form>
                 <?php else: ?>
                     <p class="muted">Beim Anmelden wird nach dem Passwort ein Code aus deiner App abgefragt.</p>
                     <form method="POST" class="ip-add"<?php echo $my_keys ? ' data-wa-confirm data-wa-has="1"' : ''; ?>><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="wa_ok" value=""><input type="password" name="current" <?php echo $my_keys ? '' : 'required '; ?>placeholder="<?php echo $my_keys ? 'Passwort oder Code (leer = mit Passkey)' : 'Passwort oder Code'; ?>" aria-label="Passwort oder Code zur Bestätigung" autocomplete="current-password">
@@ -2614,7 +2614,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             </div>
             <?php if ($tf_has && empty($me['preview'])): ?>
             <div class="panel" id="tfa-session">
-                <div class="panel-title"><span>// 🔐 Diese Anmeldung</span><?php echo $tf_proved ? '<span class="dot-ok">mit 2FA angemeldet</span>' : '<span class="dot-off">ohne zweiten Faktor</span>'; ?></div>
+                <div class="panel-title"><span>// <?php echo gn_img('sicherheit', 22); ?> Diese Anmeldung</span><?php echo $tf_proved ? '<span class="dot-ok">mit 2FA angemeldet</span>' : '<span class="dot-off">ohne zweiten Faktor</span>'; ?></div>
                 <?php if ($tf_proved): ?>
                     <p class="muted small">Diese Anmeldung hat einen zweiten Faktor bewiesen – die Zentrale fragt Passwort und 2FA nicht noch einmal ab.</p>
                 <?php else: ?>
@@ -2624,13 +2624,13 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <?php endif; ?>
             <?php if ($tf_owner && empty($me['preview'])): ?>
             <div class="panel" id="tfa-owner">
-                <div class="panel-title"><span>// 👑 Anmeldung</span><span class="dot-ok">immer mit 2FA</span></div>
+                <div class="panel-title"><span>// <?php echo gn_img('rootadmin', 22); ?> Anmeldung</span><span class="dot-ok">immer mit 2FA</span></div>
                 <p class="muted small">Die Zentrale braucht immer eine Anmeldung mit zweitem Faktor – auch für dich. Die frühere „Anmeldung ohne 2FA“ gibt es nicht mehr.</p>
-                <p class="muted small">💡 Bequem und sicher: <b>„Mit Passkey anmelden“</b> (Fingerabdruck, Gesicht oder Geräte-PIN) – das ersetzt Passwort und Code in einem Schritt und zählt als zweiter Faktor.</p>
+                <p class="muted small">Bequem und sicher: <b>„Mit Passkey anmelden“</b> (Fingerabdruck, Gesicht oder Geräte-PIN) – das ersetzt Passwort und Code in einem Schritt und zählt als zweiter Faktor.</p>
                 <?php $tf_pk = twofa_is_owner_passkey($tf_full); $tf_nkeys = webauthn_count((int)$me['id']); ?>
-                <div class="panel-title" style="margin-top: 18px;"><span>// 🔑 Admin-Zentrale nur mit Passkey</span><?php echo $tf_pk ? '<span class="dot-ok">an</span>' : '<span class="dot-off">aus</span>'; ?></div>
+                <div class="panel-title" style="margin-top: 18px;"><span>// <?php echo gn_img('passwort', 22); ?> Admin-Zentrale nur mit Passkey</span><?php echo $tf_pk ? '<span class="dot-ok">an</span>' : '<span class="dot-off">aus</span>'; ?></div>
                 <p class="muted small">Wenn an, öffnet sich die Admin-Zentrale nur nach einer Bestätigung mit Passkey oder Sicherheitsschlüssel mit PIN/Biometrie (z. B. Windows-Hello-PIN) – Code aus der App und Passwort allein zählen nicht. Nach <?php echo twofa_pk_idle(); ?> Minuten ohne Aktivität wird die Sitzung gesperrt (nicht abgemeldet) und mit Passkey entsperrt. Auch der feste Boden fragt dann Passkey statt Code.</p>
-                <p class="muted small"><?php echo $tf_nkeys >= 2 ? '✓ ' . $tf_nkeys . ' Passkeys/Schlüssel eingetragen.' : ($tf_nkeys === 1 ? '⚠ Nur ein Passkey eingetragen – richte unbedingt einen zweiten ein (z. B. Windows Hello + Stick), sonst sperrst du dich bei Verlust aus.' : '✕ Noch kein Passkey – erst unten einrichten (am besten zwei).'); ?> Notfall nur als root: <code>ghostnode login 2fa-hebel-zuruecksetzen</code>.</p>
+                <p class="muted small"><?php echo $tf_nkeys >= 2 ? '✓ ' . $tf_nkeys . ' Passkeys/Schlüssel eingetragen.' : ($tf_nkeys === 1 ? 'Nur ein Passkey eingetragen – richte unbedingt einen zweiten ein (z. B. Windows Hello + Stick), sonst sperrst du dich bei Verlust aus.' : '✕ Noch kein Passkey – erst unten einrichten (am besten zwei).'); ?> Notfall nur als root: <code>ghostnode login 2fa-hebel-zuruecksetzen</code>.</p>
                 <?php if ($tf_fresh && ($tf_pk || $tf_nkeys > 0)): ?>
                     <form method="POST" class="tf-step"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="tf_ownpk"><input type="hidden" name="on" value="<?php echo $tf_pk ? '0' : '1'; ?>">
                         <button class="btn btn-sm<?php echo $tf_pk ? ' btn-danger' : ''; ?>"><?php echo $tf_pk ? '„Nur Passkey“ ausschalten (Geräte-Freigabe)' : '„Nur Passkey“ einschalten'; ?></button></form>
@@ -2638,7 +2638,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             </div>
             <?php endif; ?>
             <div class="panel" id="passkeys">
-                <div class="panel-title"><span>// 🔑 Passkeys &amp; Sicherheitsschlüssel</span><?php echo $my_keys ? '<span class="dot-ok">' . count($my_keys) . ' aktiv</span>' : '<span class="dot-off">keine</span>'; ?></div>
+                <div class="panel-title"><span>// <?php echo gn_img('passwort', 22); ?> Passkeys &amp; Sicherheitsschlüssel</span><?php echo $my_keys ? '<span class="dot-ok">' . count($my_keys) . ' aktiv</span>' : '<span class="dot-off">keine</span>'; ?></div>
                 <p class="muted">Anmelden mit Fingerabdruck, Gesicht oder Geräte-PIN – oder mit einem USB-/NFC-Stick (z. B. YubiKey). Ein Passkey zählt als zweiter Faktor; mit PIN oder Biometrie am Gerät klappt auch „Mit Passkey anmelden“ ganz ohne Passwort.</p>
                 <p class="muted small">Tipp: Richte zwei ein (z. B. Handy und Stick), falls einer verloren geht.</p>
                 <p class="muted small" data-wa-unsupported hidden>Dieser Browser kann keine Passkeys – zum Einrichten bitte einen aktuellen Browser nutzen.</p>
@@ -2646,7 +2646,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <div class="wa-key">
                         <span class="wa-ic" aria-hidden="true"><?php echo $wkind === 'passkey' ? '🔑' : '🗝️'; ?></span>
                         <div class="wa-main">
-                            <b><?php echo e($wk['name']); ?></b> <span class="bdg"><?php echo e(webauthn_kind_label($wk)); ?></span><?php if (!empty($wk['flagged'])): ?> <span class="bdg warn" title="Der Zähler des Schlüssels ist zurückgesprungen – möglicherweise wurde er kopiert.">⚠ auffällig</span><?php endif; ?>
+                            <b><?php echo e($wk['name']); ?></b> <span class="bdg"><?php echo e(webauthn_kind_label($wk)); ?></span><?php if (!empty($wk['flagged'])): ?> <span class="bdg warn" title="Der Zähler des Schlüssels ist zurückgesprungen – möglicherweise wurde er kopiert."><?= gn_ui('warnung') ?> auffällig</span><?php endif; ?>
                             <small>hinzugefügt <?php echo e(ago($wk['created'])); ?> · <?php echo $wk['last_used'] ? 'zuletzt benutzt ' . e(ago($wk['last_used'])) : 'noch nie benutzt'; ?></small>
                             <details class="wa-more"><summary>Umbenennen oder entfernen</summary>
                                 <form method="POST" class="ip-add"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="wa_rename"><input type="hidden" name="id" value="<?php echo (int)$wk['id']; ?>">
@@ -2702,7 +2702,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             </div>
             <?php endif; ?>
             <div class="panel" id="seclevel">
-                <div class="panel-title"><span>// 🛡️ Sicherheitsstufe</span><span class="bdg ok"><?php echo e(SEC_LEVELS[$sl_cur][0]); ?></span></div>
+                <div class="panel-title"><span>// <?php echo gn_img('moderation', 22); ?> Sicherheitsstufe</span><span class="bdg ok"><?php echo e(SEC_LEVELS[$sl_cur][0]); ?></span></div>
                 <p class="muted">Lege fest, wie viele Faktoren deine Anmeldung braucht. Welche du benutzt, entscheidest du bei jeder Anmeldung selbst. „Mit Passkey anmelden“ ersetzt das Passwort und zählt als Passkey – fehlende Faktoren werden danach abgefragt.</p>
                 <ul class="wa-have" aria-label="Eingerichtete Faktoren"><?php foreach (SEC_FACTORS as $fk => $fl): ?><li class="<?php echo $sl_av[$fk] ? 'on' : ''; ?>"><?php echo $sl_av[$fk] ? '✓' : '✕'; ?> <?php echo e($fl); ?></li><?php endforeach; ?></ul>
                 <form method="POST" class="wa-level" autocomplete="off"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="sec_level"><input type="hidden" name="wa_ok" value="">
@@ -2715,7 +2715,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <p class="muted small">Zum Ändern (auch zum Senken) bestätigst du mit Passwort<?php echo $sl_need ? ' und ' . ($sl_need === 1 ? 'einem Faktor' : $sl_need . ' verschiedenen Faktoren') . ' deiner aktuellen Stufe' : ''; ?>.</p>
                     <?php if ($my_pw): ?><input type="password" name="current" autocomplete="current-password" placeholder="Passwort" aria-label="Passwort zur Bestätigung" required><?php endif; ?>
                     <?php if ($sl_need && $sl_av['totp']): ?><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="2FA-Code" aria-label="2FA-Code aus der App" class="code-input"><?php endif; ?>
-                    <?php if ($sl_need): foreach (['passkey' => '🔑 Passkey bestätigen', 'key' => '🗝️ Sicherheitsschlüssel bestätigen'] as $c => $l): if ($sl_av[$c]): ?><button type="button" class="btn btn-sm" data-wa-need data-wa-prove="<?php echo $c; ?>" hidden><?php echo $l; ?></button> <?php endif; endforeach; endif; ?>
+                    <?php if ($sl_need): foreach (['passkey' => 'Passkey bestätigen', 'key' => 'Sicherheitsschlüssel bestätigen'] as $c => $l): if ($sl_av[$c]): ?><button type="button" class="btn btn-sm" data-wa-need data-wa-prove="<?php echo $c; ?>" hidden><?php echo $l; ?></button> <?php endif; endforeach; endif; ?>
                     <button class="btn btn-gold wa-btn">Stufe speichern</button>
                     <p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p>
                 </form>
@@ -2724,16 +2724,16 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <?php if ($ksub === 'verknuepfungen'): ?>
             <?php if (!$locked_ui): ?>
             <div class="panel" id="uhr">
-                <div class="panel-title"><span>// ⌚ Uhr verbinden</span><?php echo $my_watches ? '<span class="dot-ok">' . count($my_watches) . ' verbunden</span>' : ''; ?></div>
-                <p class="muted small">Für <b>🐾 Fluffogotchi</b> auf der Nexus-Watch-App (Wear OS): Auf der Uhr „Mit GhostID verbinden“ wählen und den 8-stelligen Code hier eingeben. Die Uhr bekommt einen eigenen Zugang nur für dein Haustier – nie für dein Konto oder andere Bereiche. Trennen geht jederzeit (unten bei „Meine Geräte“).</p>
+                <div class="panel-title"><span>// <?php echo gn_img('uhr', 22); ?> Uhr verbinden</span><?php echo $my_watches ? '<span class="dot-ok">' . count($my_watches) . ' verbunden</span>' : ''; ?></div>
+                <p class="muted small">Für <b>Fluffogotchi</b> auf der Nexus-Watch-App (Wear OS): Auf der Uhr „Mit GhostID verbinden“ wählen und den 8-stelligen Code hier eingeben. Die Uhr bekommt einen eigenen Zugang nur für dein Haustier – nie für dein Konto oder andere Bereiche. Trennen geht jederzeit (unten bei „Meine Geräte“).</p>
                 <?php if ($wp_chk): ?>
                     <p>Gerät: <b data-no-i18n><?php echo e($wp_chk['name']); ?></b> · Code <code data-no-i18n><?php echo e(wp_code_show($wp_chk['code'])); ?></code></p>
                     <p class="small"><span>Angefordert</span> <b data-no-i18n><?php echo e(date('d.m.Y H:i', (int)($wp_chk['created'] ?? 0))); ?></b> · <span>Herkunft (grob)</span> <code data-no-i18n><?php echo e((string)($wp_chk['from'] ?? '')); ?></code></p>
-                    <p class="wp-warn"><b>⚠ Gib nur Codes ein, die deine eigene Uhr gerade anzeigt.</b></p>
-                    <form method="POST" class="ip-add"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="watch_confirm"><button class="btn btn-sm btn-gold">⌚ Diese Uhr verbinden</button></form>
+                    <p class="wp-warn"><b><?= gn_ui('warnung') ?> Gib nur Codes ein, die deine eigene Uhr gerade anzeigt.</b></p>
+                    <form method="POST" class="ip-add"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="watch_confirm"><button class="btn btn-sm btn-gold">Diese Uhr verbinden</button></form>
                     <form method="POST" class="ip-add"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="watch_cancel"><button class="btn btn-sm">Abbrechen</button></form>
                 <?php else: ?>
-                    <p class="small"><b>⚠ Gib nur Codes ein, die deine eigene Uhr gerade anzeigt.</b></p>
+                    <p class="small"><b><?= gn_ui('warnung') ?> Gib nur Codes ein, die deine eigene Uhr gerade anzeigt.</b></p>
                     <form method="POST" class="ip-add" autocomplete="off"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="watch_check"><input type="text" id="wpCode" name="code" aria-label="Code von der Uhr" required maxlength="12" placeholder="ABCD-EFGH" autocapitalize="characters" spellcheck="false" class="code-input" data-no-i18n><button class="btn btn-sm btn-gold">Code prüfen</button></form>
                 <?php endif; ?>
             </div>
@@ -2741,15 +2741,15 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <?php endif; ?>
             <?php if ($ksub === 'geraete'): ?>
             <div class="panel" id="kc-geraete">
-                <div class="panel-title"><span>// 🖥️ Meine Geräte (<?php echo count($my_sessions) + count($my_watches); ?>)</span></div>
+                <div class="panel-title"><span>// <?php echo gn_img('sitzungen', 22); ?> Meine Geräte (<?php echo count($my_sessions) + count($my_watches); ?>)</span></div>
                 <div class="sess-list scroll">
                 <?php foreach ($my_sessions as $se): [$dic, $dlb] = device_label($se['agent']); $this_one = $se['id'] === current_session_id(); ?>
-                    <div class="sess <?php echo $this_one ? 'this' : ''; ?>"><span class="sess-ic"><?php echo $dic; ?></span><div><b><?php echo e($dlb); ?></b><?php echo $this_one ? ' <span class="bdg ok">dieses Gerät</span>' : ''; ?><small><?php echo e($se['ip']); ?> · angemeldet <?php echo e(ago($se['created'])); ?> · aktiv <?php echo e(ago($se['last_seen'])); ?></small></div>
+                    <div class="sess <?php echo $this_one ? 'this' : ''; ?>"><span class="sess-ic"><?php echo gn_sym($dic); ?></span><div><b><?php echo e($dlb); ?></b><?php echo $this_one ? ' <span class="bdg ok">dieses Gerät</span>' : ''; ?><small><?php echo e($se['ip']); ?> · angemeldet <?php echo e(ago($se['created'])); ?> · aktiv <?php echo e(ago($se['last_seen'])); ?></small></div>
                         <?php if (!$this_one): ?><form method="POST"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="session_revoke"><input type="hidden" name="sid" value="<?php echo e($se['id']); ?>"><button class="btn btn-sm" title="Abmelden">⏻</button></form><?php endif; ?></div>
                 <?php endforeach; ?>
                 </div>
                 <?php foreach ($my_watches as $wd): ?>
-                    <div class="sess"><span class="sess-ic">⌚</span><div><b data-no-i18n><?php echo e($wd['name']); ?></b> <span class="bdg">Uhr · Fluffogotchi</span><small>verbunden <?php echo e(date('d.m.Y', $wd['created'])); ?> · zuletzt <?php echo e(date('d.m.Y H:i', $wd['last_used'])); ?> · gültig bis <?php echo e(date('d.m.Y', $wd['expires'])); ?></small></div>
+                    <div class="sess"><span class="sess-ic"><?= gn_ui('uhr') ?></span><div><b data-no-i18n><?php echo e($wd['name']); ?></b> <span class="bdg">Uhr · Fluffogotchi</span><small>verbunden <?php echo e(date('d.m.Y', $wd['created'])); ?> · zuletzt <?php echo e(date('d.m.Y H:i', $wd['last_used'])); ?> · gültig bis <?php echo e(date('d.m.Y', $wd['expires'])); ?></small></div>
                         <form method="POST" onsubmit="return confirm('Diese Uhr trennen?');"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="watch_revoke"><input type="hidden" name="id" value="<?php echo (int)$wd['id']; ?>"><button class="btn btn-sm" title="Trennen" aria-label="Uhr trennen">Trennen</button></form></div>
                 <?php endforeach; ?>
                 <form method="POST" style="margin-top: 14px;" onsubmit="return confirm('Alle anderen Geräte/Browser abmelden?');"><input type="hidden" name="tab" value="account"><?php echo kp_back(); ?><input type="hidden" name="action" value="account_logout_everywhere"><button class="btn btn-sm btn-danger" style="width: 100%;">Alle anderen Geräte abmelden</button></form>
@@ -2763,7 +2763,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
     <aside class="gna-info" id="adInfo" aria-label="Schnellinfo">
         <?php if ($info !== null): admin_info_view($info, $settings); else: ?>
             <div class="ai-head"><b>Schnellinfo</b><button type="button" class="gna-ibtn" data-gna-act="info-close" aria-label="Schnellinfo schließen" title="Schließen">✕</button></div>
-            <div class="ai-body"><p class="ai-empty">🔒 Erst <a href="admin.php?tab=account">Mein Konto</a> absichern – dann erscheinen hier Status, Offenes und Aktivität.</p></div>
+            <div class="ai-body"><p class="ai-empty">Erst <a href="admin.php?tab=account">Mein Konto</a> absichern – dann erscheinen hier Status, Offenes und Aktivität.</p></div>
         <?php endif; ?>
     </aside>
     <div class="gna-scrim" data-gna-act="close" hidden></div>

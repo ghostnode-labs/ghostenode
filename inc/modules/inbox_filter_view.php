@@ -22,9 +22,9 @@ $sel = fn(string $a, string $b) => $a === $b ? ' selected' : '';
             <span class="pf-acts">
                 <?php if ($i > 0): ?><form method="POST" action="postfach.php"><input type="hidden" name="action" value="rule_up"><input type="hidden" name="id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-sm" aria-label="Nach oben">↑</button></form><?php endif; ?>
                 <?php if ($i < count($rules) - 1): ?><form method="POST" action="postfach.php"><input type="hidden" name="action" value="rule_down"><input type="hidden" name="id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-sm" aria-label="Nach unten">↓</button></form><?php endif; ?>
-                <a class="btn btn-sm" href="postfach.php?ordner=filter&amp;test=<?php echo (int)$r['id']; ?>">🔍 Testen</a>
-                <a class="btn btn-sm" href="postfach.php?ordner=filter&amp;regel=<?php echo (int)$r['id']; ?>">✎ Ändern</a>
-                <form method="POST" action="postfach.php"><input type="hidden" name="action" value="rule_delete"><input type="hidden" name="id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-sm btn-danger" aria-label="Regel löschen">🗑</button></form>
+                <a class="btn btn-sm" href="postfach.php?ordner=filter&amp;test=<?php echo (int)$r['id']; ?>">Testen</a>
+                <a class="btn btn-sm" href="postfach.php?ordner=filter&amp;regel=<?php echo (int)$r['id']; ?>">Ändern</a>
+                <form method="POST" action="postfach.php"><input type="hidden" name="action" value="rule_delete"><input type="hidden" name="id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-sm btn-danger" aria-label="Regel löschen"><?= gn_ui('loeschen') ?></button></form>
             </span></li>
     <?php endforeach; ?>
     </ol>
@@ -43,7 +43,7 @@ $sel = fn(string $a, string $b) => $a === $b ? ' selected' : '';
         </div>
         <label class="pf-chk"><input type="checkbox" name="continue" value="1"<?php echo $edit && (int)$edit['stop'] === 0 ? ' checked' : ''; ?>> danach weitere Regeln prüfen</label>
         <label class="pf-chk"><input type="checkbox" name="enabled" value="1"<?php echo !$edit || (int)$edit['enabled'] ? ' checked' : ''; ?>> eingeschaltet</label>
-        <div class="pf-acts" style="margin:0"><button class="btn btn-gold">💾 Speichern</button><?php if ($edit): ?><a class="btn btn-sm" href="postfach.php?ordner=filter">Abbrechen</a><?php endif; ?></div>
+        <div class="pf-acts" style="margin:0"><button class="btn btn-gold">Speichern</button><?php if ($edit): ?><a class="btn btn-sm" href="postfach.php?ordner=filter">Abbrechen</a><?php endif; ?></div>
         <p class="pf-muted" style="margin:0">Vergleiche ohne Groß-/Kleinschreibung, ohne Platzhalter oder reguläre Ausdrücke. „Löschen“ legt die Mail in den Papierkorb – nie endgültig.</p>
     </form>
 </section>
@@ -51,15 +51,15 @@ $sel = fn(string $a, string $b) => $a === $b ? ' selected' : '';
     <?php foreach ($folders as $f): ?>
     <div class="pf-acts" style="margin:0 0 8px">
         <form method="POST" action="postfach.php"><input type="hidden" name="action" value="folder_rename"><input type="hidden" name="id" value="<?php echo (int)$f['id']; ?>"><label class="pf-sr" for="pf-fn<?php echo (int)$f['id']; ?>">Ordnername</label><input id="pf-fn<?php echo (int)$f['id']; ?>" name="name" maxlength="40" required value="<?php echo e((string)$f['name']); ?>" data-no-i18n><button class="btn btn-sm">Umbenennen</button></form>
-        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="folder_delete"><input type="hidden" name="id" value="<?php echo (int)$f['id']; ?>"><button class="btn btn-sm btn-danger" aria-label="Ordner löschen">🗑</button></form>
+        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="folder_delete"><input type="hidden" name="id" value="<?php echo (int)$f['id']; ?>"><button class="btn btn-sm btn-danger" aria-label="Ordner löschen"><?= gn_ui('loeschen') ?></button></form>
         <span class="pf-muted"><?php echo (int)$f['n']; ?> Mail(s)</span>
     </div>
     <?php endforeach; ?>
-    <form method="POST" action="postfach.php" class="pf-acts"><input type="hidden" name="action" value="folder_add"><label class="pf-sr" for="pf-fnew">Neuer Ordner</label><input id="pf-fnew" name="name" maxlength="40" required placeholder="Neuer Ordner"><button class="btn btn-sm">📁 Anlegen</button></form>
+    <form method="POST" action="postfach.php" class="pf-acts"><input type="hidden" name="action" value="folder_add"><label class="pf-sr" for="pf-fnew">Neuer Ordner</label><input id="pf-fnew" name="name" maxlength="40" required placeholder="Neuer Ordner"><button class="btn btn-sm">Anlegen</button></form>
     <p class="pf-muted">Höchstens <?php echo INBOX_MAX_FOLDERS; ?> eigene Ordner. Gelöschte Ordner geben ihre Mails an den Posteingang zurück.</p>
 </section>
 <section class="pf-card sz-m" aria-labelledby="pf-snd-h"><h2 id="pf-snd-h">Absender sperren &amp; erlauben</h2>
-    <?php foreach (['block' => ['🚫 Gesperrt', 'Mails landen sofort im Papierkorb.'], 'allow' => ['✅ Erlaubt', 'Nie im Spam-Ordner (die Prüfung des Mailservers bleibt).']] as $kind => [$lbl, $hint]): $lst = inbox_senders($uid, $kind); ?>
+    <?php foreach (['block' => ['Gesperrt', 'Mails landen sofort im Papierkorb.'], 'allow' => ['Erlaubt', 'Nie im Spam-Ordner (die Prüfung des Mailservers bleibt).']] as $kind => [$lbl, $hint]): $lst = inbox_senders($uid, $kind); ?>
     <h3 style="margin:10px 0 4px;font-size:.95rem"><?php echo $lbl; ?></h3><p class="pf-muted" style="margin:0 0 6px"><?php echo e($hint); ?></p>
     <?php foreach ($lst as $x): ?><div class="pf-acts" style="margin:0 0 4px"><code data-no-i18n><?php echo e((string)$x['pattern']); ?></code><form method="POST" action="postfach.php"><input type="hidden" name="action" value="sender_del"><input type="hidden" name="id" value="<?php echo (int)$x['id']; ?>"><button class="btn btn-sm" aria-label="Eintrag entfernen">✕</button></form></div><?php endforeach; ?>
     <form method="POST" action="postfach.php" class="pf-acts" style="margin:4px 0 0"><input type="hidden" name="action" value="sender_add"><input type="hidden" name="kind" value="<?php echo $kind; ?>"><label class="pf-sr" for="pf-s<?php echo $kind; ?>">Adresse oder Domain</label><input id="pf-s<?php echo $kind; ?>" name="pattern" maxlength="200" required placeholder="name@domain.de oder domain.de"><button class="btn btn-sm">＋ Eintragen</button></form>
@@ -74,7 +74,7 @@ $sel = fn(string $a, string $b) => $a === $b ? ' selected' : '';
         <div class="pf-row2"><label>Von (leer = ab sofort)<input type="date" name="date_from" value="<?php echo e((string)$vac['date_from']); ?>"></label><label>Bis (leer = bis zum Ausschalten)<input type="date" name="date_to" value="<?php echo e((string)$vac['date_to']); ?>"></label></div>
         <label>Betreff (leer = „Automatische Antwort: …“)<input name="subject" maxlength="150" value="<?php echo e((string)$vac['subject']); ?>" data-no-i18n></label>
         <label>Text<textarea name="body" maxlength="5000" style="min-height:8em" data-no-i18n><?php echo e((string)$vac['body']); ?></textarea></label>
-        <div class="pf-acts" style="margin:0"><button class="btn btn-gold">💾 Speichern</button></div>
+        <div class="pf-acts" style="margin:0"><button class="btn btn-gold">Speichern</button></div>
     </form>
 <?php endif; ?>
     <p class="pf-muted">Automatisches Weiterleiten an andere Adressen gibt es bewusst noch nicht (Spam-Rückläufer, braucht SRS).</p>

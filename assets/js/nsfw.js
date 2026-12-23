@@ -62,8 +62,8 @@
 
     // =============== Suche ===============
     const form = $('#searchForm'), prov = $('#provider');
-    prov.innerHTML = Object.entries(NS.providers).map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.icon + ' ' + p.name) + (p.needs_key ? ' 🔑' : '') + '</option>').join('');
-    $('#favProv').innerHTML += Object.entries(NS.providers).filter(([id]) => id !== 'strip').map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.icon + ' ' + p.name) + '</option>').join('');
+    prov.innerHTML = Object.entries(NS.providers).map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.name) + (p.needs_key ? ' (Schlüssel nötig)' : '') + '</option>').join('');
+    $('#favProv').innerHTML += Object.entries(NS.providers).filter(([id]) => id !== 'strip').map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.name) + '</option>').join('');
     const last = store.get('last', null);
     prov.value = last && NS.providers[last.provider] ? last.provider : NS.default;
     if (last) { form.q.value = last.q || ''; form.rating.value = last.rating || 'nsfw'; form.order.value = last.order || 'new'; }
@@ -78,12 +78,12 @@
     function provChanged() {
         const p = NS.providers[prov.value];
         const isRd = prov.value === 'reddit' && RD, isX = prov.value === 'x' && XS, isRg = prov.value === 'redgifs' && RG, isPx = prov.value === 'pixiv' && PX, isGs = isStrip(prov.value);
-        $('#provHint').innerHTML = esc(p.icon + ' ' + p.hint) + (p.needs_key ? ' – <a href="#" data-gosettings>🔑 API-Schlüssel eintragen</a>' : '')
-            + (isRd && !RD.ready ? '<br>' + esc(RD.hint) : '') + (isRd && !RD.subs.length ? ' – <a href="#" data-gosettings>👽 Subreddits eintragen</a>' : '')
+        $('#provHint').innerHTML = esc(p.hint) + (p.needs_key ? ' – <a href="#" data-gosettings>API-Schlüssel eintragen</a>' : '')
+            + (isRd && !RD.ready ? '<br>' + esc(RD.hint) : '') + (isRd && !RD.subs.length ? ' – <a href="#" data-gosettings>Subreddits eintragen</a>' : '')
             + (isX && !XS.ready && XS.acc_on && XS.accounts.length ? '<br>' + esc(XS.hint) : '') + (isX && !XS.accounts.length && !(XS.tags || []).length ? ' – <a href="#" data-gosettings>𝕏 Konten oder Hashtags eintragen</a>' : '')
             + (isX && (XS.tags || []).length && !XS.tags_on ? '<br>' + esc(XS.tags_hint) : '')
             + (isRg && !RG.ready ? '<br>' + esc(RG.hint) : '')
-            + (isPx ? '<br><span class="ns-grey" role="note">⚠ ' + esc(PX.notice) + '</span>' + (!PX.ready ? '<br>' + esc(PX.hint) : '') : '');
+            + (isPx ? '<br><span class="ns-grey" role="note">' + gnUi('warnung') + ' ' + esc(PX.notice) + '</span>' + (!PX.ready ? '<br>' + esc(PX.hint) : '') : '');
         $$('#rating option').forEach(o => { o.disabled = (!p.nsfw && o.value !== 'safe') || (!p.sfw && o.value === 'safe'); });
         if (form.rating.selectedOptions[0].disabled) form.rating.value = p.nsfw ? 'nsfw' : 'safe';
         // RedGIFs: eigene Sortierungen; Reddit/X: Sortierung je Subreddit bzw. immer neueste
@@ -94,7 +94,7 @@
             form.order.value = wantRg ? store.get('rg-sort', 'trending') : 'new';
         }
         form.order.disabled = !!(isRd || isX || isGs);
-        form.order.title = isRd ? 'Bei Reddit: Sortierung je Subreddit unter ⚙ Einstellungen' : isX ? 'Bei X: immer die neuesten Beiträge' : isGs ? 'Bei GhostStrip: immer die neuesten Beiträge' : '';
+        form.order.title = isRd ? 'Bei Reddit: Sortierung je Subreddit unter Einstellungen' : isX ? 'Bei X: immer die neuesten Beiträge' : isGs ? 'Bei GhostStrip: immer die neuesten Beiträge' : '';
         $('#saveSearch').disabled = isGs;
         $('#saveSearch').title = isGs ? 'GhostStrip-Suchen lassen sich nicht speichern' : 'Suche merken';
         const cats = $('#cats');
@@ -102,13 +102,13 @@
             cats.hidden = false;
             const cur = form.q.value.trim().replace(/^@/, '').toLowerCase();
             const chip = (v, label, on) => '<button type="button" class="ns-chip' + (on ? ' on' : '') + '" data-cat="' + esc(v) + '" aria-pressed="' + on + '">' + label + '</button>';
-            cats.innerHTML = '<span class="ns-small">Quelle:</span>' + chip('', '🔀 alle gemischt', cur === '')
-                + XS.accounts.map(a => chip(a.name, '@' + esc(a.name) + (a.media_only ? ' <small>🖼</small>' : ''), cur === a.name.toLowerCase())).join('')
+            cats.innerHTML = '<span class="ns-small">Quelle:</span>' + chip('', 'alle gemischt', cur === '')
+                + XS.accounts.map(a => chip(a.name, '@' + esc(a.name) + (a.media_only ? ' <small>' + gnUi('bild') + '</small>' : ''), cur === a.name.toLowerCase())).join('')
                 + (XS.tags_on ? (XS.tags || []).map(t => chip('#' + t, '#' + esc(t), cur === '#' + t)).join('') : '');
             form.q.placeholder = 'X-Konto oder #Hashtag aus deiner Liste – leer = alle gemischt';
         } else if (isRg) {
             cats.hidden = false;
-            const chips = () => '<span class="ns-small">Art:</span>' + [['gifs', '🎞 Videos & GIFs'], ['images', '🖼 Bilder']].map(([k, l]) => '<button type="button" class="ns-chip' + (rgKind === k ? ' on' : '') + '" data-rgkind="' + k + '" aria-pressed="' + (rgKind === k) + '">' + l + '</button>').join('')
+            const chips = () => '<span class="ns-small">Art:</span>' + [['gifs', 'Videos & GIFs'], ['images', 'Bilder']].map(([k, l]) => '<button type="button" class="ns-chip' + (rgKind === k ? ' on' : '') + '" data-rgkind="' + k + '" aria-pressed="' + (rgKind === k) + '">' + l + '</button>').join('')
                 + (rgTags && rgTags.length ? '<span class="ns-small">Beliebt:</span>' + rgTags.slice(0, 24).map(t => '<button type="button" class="ns-chip' + (form.q.value === t.tag ? ' on' : '') + '" data-cat="' + esc(t.tag) + '">' + esc(t.tag) + '</button>').join('') : '');
             cats.innerHTML = chips();
             if (rgTags === null) { rgTags = []; api('redgifs_tags').then(r => { rgTags = r.tags || []; if (prov.value === 'redgifs') cats.innerHTML = chips(); }).catch(() => {}); }
@@ -116,8 +116,8 @@
         } else if (isRd) {
             cats.hidden = false;
             const cur = form.q.value.trim().replace(/^\/?r\//i, '').toLowerCase();
-            cats.innerHTML = '<span class="ns-small">Subreddit:</span><button type="button" class="ns-chip' + (cur === '' ? ' on' : '') + '" data-cat="" aria-pressed="' + (cur === '') + '">🔀 alle gemischt</button>'
-                + RD.subs.map(s => '<button type="button" class="ns-chip' + (cur === s.name.toLowerCase() ? ' on' : '') + '" data-cat="' + esc(s.name) + '" aria-pressed="' + (cur === s.name.toLowerCase()) + '">r/' + esc(s.name) + ' <small>' + esc(RD.sorts[s.sort] || s.sort) + (s.nsfw_only ? ' · 🔞' : '') + '</small></button>').join('');
+            cats.innerHTML = '<span class="ns-small">Subreddit:</span><button type="button" class="ns-chip' + (cur === '' ? ' on' : '') + '" data-cat="" aria-pressed="' + (cur === '') + '">alle gemischt</button>'
+                + RD.subs.map(s => '<button type="button" class="ns-chip' + (cur === s.name.toLowerCase() ? ' on' : '') + '" data-cat="' + esc(s.name) + '" aria-pressed="' + (cur === s.name.toLowerCase()) + '">r/' + esc(s.name) + ' <small>' + esc(RD.sorts[s.sort] || s.sort) + (s.nsfw_only ? ' · 18+' : '') + '</small></button>').join('');
             form.q.placeholder = 'Subreddit aus deiner Liste – leer = alle gemischt';
         } else if (p.cats) {
             const nsfw = form.rating.value !== 'safe';
@@ -155,7 +155,7 @@
                 + (r.why && r.why.length ? '<div class="ns-small ns-why">Warum: ' + r.why.map(esc).join(' · ') + '</div>' : '') + '</div>';   // nur Besitzerin bekommt „why“
             else if (r.hidden) toast(r.hidden + ' Treffer durch die Blacklist ausgeblendet.');
             $('#moreBtn').hidden = !r.more;
-        }).catch(x => { if (!more) box.innerHTML = '<div class="ns-error">⚠ ' + esc(x.message) + '</div>'; else toast(x.message, true); page = Math.max(1, page - 1); })
+        }).catch(x => { if (!more) box.innerHTML = '<div class="ns-error">' + gnUi('warnung') + ' ' + esc(x.message) + '</div>'; else toast(x.message, true); page = Math.max(1, page - 1); })
             .finally(() => { busy = false; });
     }
     form.addEventListener('submit', e => { e.preventDefault(); $('#ac').hidden = true; search(false); });
@@ -186,7 +186,7 @@
         if (fb.length) { el.dataset.fb = JSON.stringify(fb.slice(1)); el.dataset.fell = '1'; el.src = fb[0]; return; }
         const item = el.closest('.ns-item');
         if (item) item.classList.add('broken');
-        else if (el.closest('#lbMedia')) $('#lbMedia').innerHTML = '<div class="ns-error">Das Bild ließ sich weder direkt noch über deinen Server laden. <a href="#" data-gosettings>🩺 Bilder-Test</a> zeigt den Grund.</div>';
+        else if (el.closest('#lbMedia')) $('#lbMedia').innerHTML = '<div class="ns-error">Das Bild ließ sich weder direkt noch über deinen Server laden. <a href="#" data-gosettings>Bilder-Test</a> zeigt den Grund.</div>';
     }, true);
     document.addEventListener('load', e => {
         const el = e.target;
@@ -200,8 +200,8 @@
     function socialBadge(p) {
         const m = p.media || [], f = m[0] || {};
         let b = f.t === 'video' ? '▶ Video' + (f.dur ? ' ' + dur(f.dur) : '') : f.t === 'gif' ? 'GIF' : p.rg ? '▶ RedGIFs' : '';
-        if (m.length > 1) b += (b ? ' · ' : '') + '🖼 ' + m.length;
-        else if (p.provider === 'pixiv' && p.pages > 1) b += (b ? ' · ' : '') + '🖼 ' + p.pages;
+        if (m.length > 1) b += (b ? ' · ' : '') + m.length + ' Bilder';
+        else if (p.provider === 'pixiv' && p.pages > 1) b += (b ? ' · ' : '') + p.pages + ' Seiten';
         if (p.provider === 'pixiv' && p.tags.includes('ugoira')) b += (b ? ' · ' : '') + '▶ Ugoira';
         return b ? '<b>' + esc(b) + '</b>' : '';
     }
@@ -209,8 +209,8 @@
         box.innerHTML = list.map((p, i) => '<button type="button" class="ns-item r-' + esc(p.rating) + '" data-i="' + i + '" title="' + esc(p.title || p.tags.slice(0, 12).join(' ')) + '">'
             + media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"')
             + '<span class="ns-badges"><b class="ns-rt">' + (isStrip(p.provider) ? '18+' : RT[p.rating][0]) + '</b>' + (p.provider === 'reddit' && p.tags[0] ? '<b>r/' + esc(p.tags[0]) + '</b>' : '') + ((p.provider === 'x' || isStrip(p.provider)) && p.acct ? '<b>@' + esc(p.acct) + '</b>' : '')
-            + (isSocial(p.provider) || isStrip(p.provider) ? socialBadge(p) : p.provider === 'iwara' ? '<b>▶ Video' + (p.duration ? ' ' + dur(p.duration) : '') + '</b>' : p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b class="fav">⭐</b>' : '') + '</span>'
-            + (p.score ? '<span class="ns-score">⬆ ' + p.score + '</span>' : '') + '</button>').join('');
+            + (isSocial(p.provider) || isStrip(p.provider) ? socialBadge(p) : p.provider === 'iwara' ? '<b>▶ Video' + (p.duration ? ' ' + dur(p.duration) : '') + '</b>' : p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b class="fav">' + gnUi('stern') + '</b>' : '') + '</span>'
+            + (p.score ? '<span class="ns-score">' + gnUi('hochladen') + ' ' + p.score + '</span>' : '') + '</button>').join('');
         box._list = list;
     }
     ['#results', '#favBox'].forEach(s => $(s).addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) openLb(e.currentTarget._list, +b.dataset.i); }));
@@ -253,7 +253,7 @@
         slide = setTimeout(() => { if (lb.hidden) return stopSlide(); lbIdx = (lbIdx + 1) % lbList.length; renderLb(); armSlide(); }, slideSec() * 1000);
     }
     function armSlide() {
-        const b = $('[data-a=slide]'); if (b) b.textContent = '⏸ Diashow (' + slideSec() + ' s)';
+        const b = $('[data-a=slide]'); if (b) b.textContent = 'Diashow (' + slideSec() + ' s)';
         const v = $('#lbMedia video');
         if (v) { clearTimeout(slide); slide = 1; v.loop = false; v.addEventListener('ended', () => { if (slide) { lbIdx = (lbIdx + 1) % lbList.length; renderLb(); armSlide(); } }, { once: true }); }
         else nextSlide();
@@ -293,7 +293,7 @@
         const box = $('#lbMedia');
         if (!m) { box.innerHTML = '<div class="ns-iw">' + media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"') + (p.rg ? '<button type="button" class="ns-iwplay" data-a="rgplay" aria-label="RedGIFs abspielen">▶</button>' : '') + '</div>'; return; }
         const pos = list.length > 1 ? '<div class="ns-gbar"><button type="button" class="btn btn-sm" data-g="-1" aria-label="Vorheriges Bild der Galerie">‹</button><span>' + (gIdx + 1) + ' / ' + list.length + '</span><button type="button" class="btn btn-sm" data-g="1" aria-label="Nächstes Bild der Galerie">›</button></div>' : '';
-        const pxMore = p.provider === 'pixiv' && p.pages > 1 && !p.rgMedia ? '<div class="ns-iwbar"><button type="button" class="btn btn-sm btn-gold" data-a="pxpages">🖼 Alle ' + Number(p.pages) + ' Seiten laden</button></div>'
+        const pxMore = p.provider === 'pixiv' && p.pages > 1 && !p.rgMedia ? '<div class="ns-iwbar"><button type="button" class="btn btn-sm btn-gold" data-a="pxpages">Alle ' + Number(p.pages) + ' Seiten laden</button></div>'
             : p.provider === 'pixiv' && p.tags.includes('ugoira') ? '<div class="ns-iwbar"><a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">▶ Bewegtes Bild auf Pixiv ansehen</a></div>' : '';
         if (m.t === 'image') { box.innerHTML = '<img src="' + esc(m.src) + '" alt="' + esc(m.alt || '') + '" referrerpolicy="no-referrer">' + pos + pxMore + (p.rg ? '<div class="ns-iwbar"><button type="button" class="btn btn-sm btn-gold" data-a="rgplay">▶ RedGIFs abspielen</button></div>' : ''); return; }
         const gif = m.t === 'gif', calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;   // weniger Bewegung: GIFs nicht von selbst starten
@@ -308,11 +308,11 @@
         api('redgifs_play', { id: p.rg }).then(r => { if (lbList[lbIdx] !== p) return; p.rgMedia = r.media; gIdx = 0; renderSocial(p); })
             .catch(x => { btn.disabled = false; btn.textContent = '▶'; toast(x.message, true); });
     }
-    const SRC_LINK = { reddit: '👽 Auf Reddit öffnen', redgifs: '🎬 Auf RedGIFs öffnen', x: '𝕏 Auf X öffnen', pixiv: '🅿 Auf Pixiv öffnen' };
+    const SRC_LINK = { reddit: 'Auf Reddit öffnen', redgifs: 'Auf RedGIFs öffnen', x: '𝕏 Auf X öffnen', pixiv: 'Auf Pixiv öffnen' };
     function pxPages(p, btn) {   // Pixiv: alle Seiten eines Werks (Bilder über deinen Server)
         btn.disabled = true; btn.textContent = '…';
         api('pixiv_pages', { id: p.id }).then(r => { if (lbList[lbIdx] !== p) return; p.rgMedia = r.media; gIdx = 0; renderSocial(p); })
-            .catch(x => { btn.disabled = false; btn.textContent = '🖼 Seiten laden'; toast(x.message, true); });
+            .catch(x => { btn.disabled = false; btn.textContent = 'Seiten laden'; toast(x.message, true); });
     }
 
     function renderLb() {
@@ -327,18 +327,18 @@
             : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer" data-full="1" title="Klicken für volle Auflösung"'); }
         const artist = new Set(p.artists);
         $('#lbSide').innerHTML = '<div class="ns-lbtitle">' + esc(P.icon + ' ' + P.name) + ' #' + esc(p.id) + '</div>' + (p.title ? '<div class="ns-lbtitle" data-no-i18n>' + esc(p.title) + '</div>' : '')
-            + '<div class="ns-meta"><span class="ns-rt r-' + esc(p.rating) + '">' + (isStrip(p.provider) ? '🔞 Darkroom' : RT[p.rating][1]) + '</span>' + (p.w ? '<span>' + p.w + '×' + p.h + '</span>' : '') + (p.ext ? '<span>' + esc(p.ext.toUpperCase()) + '</span>' : '') + (p.score ? '<span>⬆ ' + p.score + '</span>' : '') + (p.favs ? '<span>♥ ' + p.favs + '</span>' : '') + '</div>'
+            + '<div class="ns-meta"><span class="ns-rt r-' + esc(p.rating) + '">' + (isStrip(p.provider) ? '18+ Darkroom' : RT[p.rating][1]) + '</span>' + (p.w ? '<span>' + p.w + '×' + p.h + '</span>' : '') + (p.ext ? '<span>' + esc(p.ext.toUpperCase()) + '</span>' : '') + (p.score ? '<span>' + gnUi('hochladen') + ' ' + p.score + '</span>' : '') + (p.favs ? '<span>' + gnUi('herz') + ' ' + p.favs + '</span>' : '') + '</div>'
             + (isStrip(p.provider) ? (p.at ? '<div class="ns-meta"><span>' + esc(new Date(p.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })) + '</span></div>' : '')
                 + (p.text ? '<p class="ns-lbtext" data-no-i18n style="white-space:pre-wrap;margin:.4rem 0">' + esc(p.text) + '</p>' : '') : '')
-            + '<div class="ns-acts">' + (isStrip(p.provider) ? '' : '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav">' + (p.fav ? '⭐ Favorit' : '☆ Favorit') + '</button>')
-            + (isStrip(p.provider) ? (p.dr ? '<a class="btn btn-sm btn-gold" href="' + esc(p.dr) + '" target="_blank" rel="noopener noreferrer" title="Profil von @' + esc(p.acct) + ' im Darkroom">🔞 Im Darkroom öffnen</a>' : '')
-                + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener">🔗 GhostStrip-Seite</a>'
+            + '<div class="ns-acts">' + (isStrip(p.provider) ? '' : '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav">' + (p.fav ? 'Favorit' : '☆ Favorit') + '</button>')
+            + (isStrip(p.provider) ? (p.dr ? '<a class="btn btn-sm btn-gold" href="' + esc(p.dr) + '" target="_blank" rel="noopener noreferrer" title="Profil von @' + esc(p.acct) + ' im Darkroom">Im Darkroom öffnen</a>' : '')
+                + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener">GhostStrip-Seite</a>'
             : p.provider === 'iwara' ? '<a class="btn btn-sm btn-gold" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">▶ Auf Iwara ansehen</a>'
-                : isSocial(p.provider) ? '<a class="btn btn-sm btn-gold" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">' + SRC_LINK[p.provider] + '</a>' + (p.rg ? '<a class="btn btn-sm" href="https://www.redgifs.com/watch/' + esc(p.rg) + '" target="_blank" rel="noopener noreferrer">🎬 RedGIFs</a>' : '')
-                : '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">🔗 Seite</a><a class="btn btn-sm" href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">⬇ Original</a>')
-            + '<button type="button" class="btn btn-sm" data-a="copy">⧉ Link</button><button type="button" class="btn btn-sm" data-a="slide" title="Taste S · Rechtsklick = Tempo">' + (slide ? '⏸ Diashow (' + slideSec() + ' s)' : '▶ Diashow') + '</button>' + (NS.discord && !isSocial(p.provider) && !isStrip(p.provider) ? '<button type="button" class="btn btn-sm" data-a="discord">📨 Discord</button>' : '') + '</div>'
+                : isSocial(p.provider) ? '<a class="btn btn-sm btn-gold" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">' + SRC_LINK[p.provider] + '</a>' + (p.rg ? '<a class="btn btn-sm" href="https://www.redgifs.com/watch/' + esc(p.rg) + '" target="_blank" rel="noopener noreferrer">RedGIFs</a>' : '')
+                : '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">Seite</a><a class="btn btn-sm" href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">Original</a>')
+            + '<button type="button" class="btn btn-sm" data-a="copy">⧉ Link</button><button type="button" class="btn btn-sm" data-a="slide" title="Taste S · Rechtsklick = Tempo">' + (slide ? 'Diashow (' + slideSec() + ' s)' : '▶ Diashow') + '</button>' + (NS.discord && !isSocial(p.provider) && !isStrip(p.provider) ? '<button type="button" class="btn btn-sm" data-a="discord">Discord</button>' : '') + '</div>'
             + '<div id="dcBox"></div>'
-            + (p.artists.length && !isStrip(p.provider) ? '<h4>🎨 Künstler</h4><div class="ns-tags">' + p.artists.map(a => '<button type="button" class="art" data-t="' + esc(a) + '">' + esc(a) + '</button>').join('') + '</div>' : '')
+            + (p.artists.length && !isStrip(p.provider) ? '<h4>Künstler</h4><div class="ns-tags">' + p.artists.map(a => '<button type="button" class="art" data-t="' + esc(a) + '">' + esc(a) + '</button>').join('') + '</div>' : '')
             + (p.sources.length ? '<h4>Quellen</h4><div class="ns-srcs">' + p.sources.slice(0, 5).map(s => '<a href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + esc(s.replace(/^https?:\/\/(www\.)?/, '').slice(0, 50)) + '</a>').join('') + '</div>' : '')
             + (isStrip(p.provider) && !p.tags.length ? '' : '<h4>' + (isStrip(p.provider) ? 'Hashtags' : 'Tags') + ' <small>(klicken = hinzufügen, ⇧-Klick = ausschließen)</small></h4>')
             + '<div class="ns-tags">' + p.tags.filter(t => !artist.has(t)).map(t => '<button type="button" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>'
@@ -447,14 +447,14 @@
             const ok = p.rating === 's' ? r.channels : r.channels.filter(c => c.nsfw);
             if (!ok.length) { box.innerHTML = '<div class="ns-error">Kein altersbeschränkter (NSFW-)Kanal auf dem Server. In Discord: Kanal bearbeiten → „Altersbeschränkter Kanal“ einschalten.</div>'; return; }
             const lastCh = store.get('dc-ch', '');
-            box.innerHTML = '<form class="ns-dcform"><select name="channel">' + ok.map(c => '<option value="' + esc(c.id) + '"' + (c.id === lastCh ? ' selected' : '') + '>#' + esc(c.name) + (c.nsfw ? ' 🔞' : '') + '</option>').join('') + '</select>'
+            box.innerHTML = '<form class="ns-dcform"><select name="channel">' + ok.map(c => '<option value="' + esc(c.id) + '"' + (c.id === lastCh ? ' selected' : '') + '>#' + esc(c.name) + (c.nsfw ? ' (18+)' : '') + '</option>').join('') + '</select>'
                 + '<input type="text" name="note" maxlength="500" placeholder="Kommentar (optional)"><button class="btn btn-sm btn-gold">Posten</button></form>';
             $('form', box).addEventListener('submit', e => {
                 e.preventDefault();
                 store.set('dc-ch', e.target.channel.value);
                 api('discord_post', { post: slim(p), channel: e.target.channel.value, note: e.target.note.value }).then(x => { toast(x.msg); box.innerHTML = ''; }).catch(x => toast(x.message, true));
             });
-        }).catch(x => { box.innerHTML = '<div class="ns-error">⚠ ' + esc(x.message) + '</div>'; });
+        }).catch(x => { box.innerHTML = '<div class="ns-error">' + gnUi('warnung') + ' ' + esc(x.message) + '</div>'; });
     }
 
     // =============== Favoriten ===============
@@ -462,7 +462,7 @@
     function loadFavs() {
         const box = $('#favBox');
         box.innerHTML = '<div class="ns-empty">Lade …</div>';
-        api('favs').then(r => { favs = r.posts; renderFavs(); }).catch(x => { box.innerHTML = '<div class="ns-error">⚠ ' + esc(x.message) + '</div>'; });
+        api('favs').then(r => { favs = r.posts; renderFavs(); }).catch(x => { box.innerHTML = '<div class="ns-error">' + gnUi('warnung') + ' ' + esc(x.message) + '</div>'; });
     }
     function renderFavs() {
         const f = $('#favFilter').value.trim().toLowerCase().split(/\s+/).filter(Boolean), pv = $('#favProv').value;
@@ -495,8 +495,8 @@
     // =============== Gespeicherte Suchen ===============
     function renderSaved(items) {
         $('#savedBox').innerHTML = items.length ? items.map(s => { const P = NS.providers[s.provider] || {}; return '<div class="ns-saved"><b>' + esc(s.name) + '</b><small>' + esc((P.icon || '') + ' ' + (P.name || s.provider)) + ' · ' + esc(s.q || '(ohne Tags)') + ' · ' + esc(s.rating) + ' · ' + esc(s.order) + '</small>'
-            + '<span><button type="button" class="btn btn-sm btn-gold" data-run="' + esc(s.id) + '">Öffnen</button><button type="button" class="btn btn-sm btn-danger" data-sdel="' + esc(s.id) + '">🗑</button></span></div>'; }).join('')
-            : '<div class="ns-empty">Noch nichts gespeichert – in der Suche auf 📌 klicken.</div>';
+            + '<span><button type="button" class="btn btn-sm btn-gold" data-run="' + esc(s.id) + '">Öffnen</button><button type="button" class="btn btn-sm btn-danger" data-sdel="' + esc(s.id) + '" aria-label="Suche löschen" title="Suche löschen">' + gnUi('loeschen') + '</button></span></div>'; }).join('')
+            : '<div class="ns-empty">Noch nichts gespeichert – in der Suche auf klicken.</div>';
         $('#savedBox')._items = items;
     }
     function loadSaved() { api('saved').then(r => renderSaved(r.items)).catch(x => toast(x.message, true)); }
@@ -527,21 +527,21 @@
         box.innerHTML = '<div class="ns-small">Teste …</div>';
         try {
             const r = await api('diag', { provider: prov });
-            let h = '<div>🔌 Suche über die API: <b>' + esc(r.api) + '</b></div>';
+            let h = '<div>Suche über die API: <b>' + esc(r.api) + '</b></div>';
             if (r.url) {
-                h += '<div>🖥 Bild über deinen Server: <b>' + esc(r.server) + '</b></div>';
+                h += '<div>Bild über deinen Server: <b>' + esc(r.server) + '</b></div>';
                 box.innerHTML = h + '<div class="ns-small">Prüfe den Browser …</div>';
                 const direct = await probe(r.url), viaServer = await probe(r.proxy);
-                h += '<div>🌐 Bild direkt im Browser (' + esc(r.host) + '): <b>' + esc(direct) + '</b></div><div>🌐 Bild im Browser über den Server: <b>' + esc(viaServer) + '</b></div>';
+                h += '<div>Bild direkt im Browser (' + esc(r.host) + '): <b>' + esc(direct) + '</b></div><div>Bild im Browser über den Server: <b>' + esc(viaServer) + '</b></div>';
                 const dOk = direct.startsWith('ok'), sOk = viaServer.startsWith('ok');
-                h += '<p class="ns-diaghint">' + (dOk ? '✅ Alles in Ordnung – die Bilder sollten laden. Falls nicht: Seite neu laden (Strg+F5).'
-                    : sOk ? '⚠ Dein Browser oder Netz blockiert <b>' + esc(r.host) + '</b> – typisch für Werbeblocker (z. B. uBlock mit Filterlisten), Jugendschutz- oder DNS-Filter im Router bzw. beim Anbieter. Über deinen Server klappt es: die Galerie weicht automatisch aus. Für schnelleres Laden „Bilder über deinen Server laden“ einschalten.'
-                    : r.server.startsWith('ok') ? '⚠ Der Server bekommt das Bild, liefert es aber nicht an den Browser aus – evtl. eine Sicherheitsregel des Hosters. Bitte Fehlermeldung aus der Browser-Konsole (F12) schicken.'
-                    : '⚠ Weder Browser noch Server erreichen die Bilder. Meldung vom Server: ' + esc(r.server)) + '</p>';
+                h += '<p class="ns-diaghint">' + (dOk ? 'Alles in Ordnung – die Bilder sollten laden. Falls nicht: Seite neu laden (Strg+F5).'
+                    : sOk ? 'Dein Browser oder Netz blockiert <b>' + esc(r.host) + '</b> – typisch für Werbeblocker (z. B. uBlock mit Filterlisten), Jugendschutz- oder DNS-Filter im Router bzw. beim Anbieter. Über deinen Server klappt es: die Galerie weicht automatisch aus. Für schnelleres Laden „Bilder über deinen Server laden“ einschalten.'
+                    : r.server.startsWith('ok') ? 'Der Server bekommt das Bild, liefert es aber nicht an den Browser aus – evtl. eine Sicherheitsregel des Hosters. Bitte Fehlermeldung aus der Browser-Konsole (F12) schicken.'
+                    : 'Weder Browser noch Server erreichen die Bilder. Meldung vom Server: ' + esc(r.server)) + '</p>';
                 if (!dOk && sOk && !auto.on) { auto.on = true; store.set('autoproxy', true); }
             } else h += '<p class="ns-diaghint">Keine Treffer zum Testen.</p>';
             box.innerHTML = h;
-        } catch (x) { box.innerHTML = '<div class="ns-error">⚠ ' + esc(x.message) + '</div>'; }
+        } catch (x) { box.innerHTML = '<div class="ns-error">' + gnUi('warnung') + ' ' + esc(x.message) + '</div>'; }
     });
 
     // =============== Einstellungen ===============
@@ -560,7 +560,7 @@
             $('#rdList').innerHTML = rdSubs.length ? rdSubs.map((s, i) => '<div class="ns-rdrow"><b>r/' + esc(s.name) + '</b>'
                 + '<label>Sortierung <select data-rdsort="' + i + '">' + Object.entries(RD.sorts).map(([k, l]) => '<option value="' + esc(k) + '"' + (s.sort === k ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>'
                 + '<label class="ns-check"><input type="checkbox" data-rdnsfw="' + i + '"' + (s.nsfw_only ? ' checked' : '') + '> nur NSFW-Posts</label>'
-                + '<button type="button" class="btn btn-sm btn-danger" data-rddel="' + i + '" aria-label="r/' + esc(s.name) + ' entfernen">🗑</button></div>').join('')
+                + '<button type="button" class="btn btn-sm btn-danger" data-rddel="' + i + '" aria-label="r/' + esc(s.name) + ' entfernen" title="Entfernen">' + gnUi('loeschen') + '</button></div>').join('')
                 : '<div class="ns-empty">Noch keine Subreddits.</div>';
         };
         const rdAdd = () => {
@@ -594,7 +594,7 @@
         let xAcc = XS.accounts.map(a => Object.assign({}, a)), xTags = (XS.tags || []).slice();
         const xTagsRender = () => {
             $('#xTags').innerHTML = xTags.length ? xTags.map((t, i) => '<div class="ns-rdrow"><b>#' + esc(t) + '</b>'
-                + '<button type="button" class="btn btn-sm btn-danger" data-xtdel="' + i + '" aria-label="#' + esc(t) + ' entfernen">🗑</button></div>').join('')
+                + '<button type="button" class="btn btn-sm btn-danger" data-xtdel="' + i + '" aria-label="#' + esc(t) + ' entfernen" title="Entfernen">' + gnUi('loeschen') + '</button></div>').join('')
                 : '<div class="ns-empty">Noch keine Hashtags.</div>';
         };
         const xTagAdd = () => {
@@ -613,7 +613,7 @@
         const xRender = () => {
             $('#xList').innerHTML = xAcc.length ? xAcc.map((a, i) => '<div class="ns-rdrow"><b>@' + esc(a.name) + '</b>'
                 + '<label class="ns-check"><input type="checkbox" data-xmedia="' + i + '"' + (a.media_only ? ' checked' : '') + '> nur Beiträge mit Bild/Video</label>'
-                + '<button type="button" class="btn btn-sm btn-danger" data-xdel="' + i + '" aria-label="@' + esc(a.name) + ' entfernen">🗑</button></div>').join('')
+                + '<button type="button" class="btn btn-sm btn-danger" data-xdel="' + i + '" aria-label="@' + esc(a.name) + ' entfernen" title="Entfernen">' + gnUi('loeschen') + '</button></div>').join('')
                 : '<div class="ns-empty">Noch keine X-Konten.</div>';
         };
         const xAdd = () => {
@@ -665,7 +665,7 @@
         const rs = e.target.closest('[data-runsaved]');
         if (rs) { const s = (ST.saved || []).find(x => x.id === rs.dataset.runsaved); if (s && NS.providers[s.provider]) { form.rating.value = s.rating; form.order.value = s.order; openSource(s.provider, s.q, true); } }
     });
-    // ✎ Texte bearbeiten (nur Besitzerin; prüft und speichert der Server)
+    // Texte bearbeiten (nur Besitzerin; prüft und speichert der Server)
     const ed = $('#nlEditor');
     if (ed && ST.owner) {
         const msg = (t, bad) => { const m = $('#nlEdMsg'); m.textContent = t; m.classList.toggle('bad', !!bad); };
@@ -683,16 +683,16 @@
         const fieldsJson = () => { const o = { de: {}, en: {} }; $$('[data-ek]', ed).forEach(i => { o[i.dataset.el][i.dataset.ek] = i.value; }); return JSON.stringify(o); };
         function check(json) {
             return api('start_texts_check', { json }).then(r => {
-                if (r.errors && r.errors.length) { msg('⚠ ' + r.errors.slice(0, 6).join(' · '), true); return false; }
-                applyTexts(r.preview, true); msg('👁 Vorschau oben – noch nicht gespeichert.'); return true;
-            }).catch(x => { msg('⚠ ' + x.message, true); return false; });
+                if (r.errors && r.errors.length) { msg('' + r.errors.slice(0, 6).join(' · '), true); return false; }
+                applyTexts(r.preview, true); msg('Vorschau oben – noch nicht gespeichert.'); return true;
+            }).catch(x => { msg('' + x.message, true); return false; });
         }
         function save(json) {
             api('start_texts_save', { json }).then(r => {
                 ST.texts = r.texts; applyTexts(r.texts, false);
                 Object.entries(r.texts).forEach(([l, o]) => Object.entries(o).forEach(([k, v]) => { const i = $('[data-ek="' + k + '"][data-el="' + l + '"]', ed); if (i) i.value = v.set ? v.text : ''; }));
-                msg('✔ ' + r.msg); toast(r.msg);
-            }).catch(x => msg('⚠ ' + x.message, true));
+                msg('' + r.msg); toast(r.msg);
+            }).catch(x => msg('' + x.message, true));
         }
         $('#nlEditBtn').addEventListener('click', e => { ed.hidden = !ed.hidden; e.currentTarget.setAttribute('aria-expanded', String(!ed.hidden)); if (!ed.hidden) $('#nlJson').focus(); });
         $('#nlPreview').addEventListener('click', () => check($('#nlJson').value));

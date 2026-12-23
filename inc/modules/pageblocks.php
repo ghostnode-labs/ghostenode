@@ -236,7 +236,7 @@ function pb_block_html(int $uid, array $b): string {
                 . (($b['caption'] ?? '') !== '' ? '<figcaption class="muted user-content">' . e((string)$b['caption']) . '</figcaption>' : '') . '</figure>';
         case 'links':
             $o = '';
-            foreach ((array)$b['items'] as $i) if (cr_link_ok((string)$i['url'])) $o .= '<a href="' . e((string)$i['url']) . '" target="_blank" rel="noopener noreferrer nofollow ugc">🔗 <span class="user-content">' . e((string)$i['label']) . '</span></a>';
+            foreach ((array)$b['items'] as $i) if (cr_link_ok((string)$i['url'])) $o .= '<a href="' . e((string)$i['url']) . '" target="_blank" rel="noopener noreferrer nofollow ugc"><span class="user-content">' . e((string)$i['label']) . '</span></a>';
             return $o === '' ? '' : $h . '<div class="up-links">' . $o . '</div>';
         case 'events':
             $today = date('Y-m-d', time() - 86400);
@@ -332,22 +332,22 @@ function pb_fields_html(int $uid, array $b, string $pfx): string {
 function pb_editor_html(int $uid, string $slug, bool $public): string {
     $page = pb_get('profile', (string)$uid);
     $hid = fn(array $kv) => implode('', array_map(fn($k, $v) => '<input type="hidden" name="' . e($k) . '" value="' . e((string)$v) . '">', array_keys($kv), $kv));
-    $h = '<div class="me-card"><h3>🧱 Seiten-Baukasten</h3><p class="muted">Baue unter deinem öffentlichen Profil eigene Karten aus Blöcken: Text, Bild, Links, Events und Galerie. Es gibt kein freies HTML und keine Skripte – nur diese festen Bausteine. Bilder kommen aus deinen <a href="upload.php">Uploads</a>. Texte laufen durch die Auto-Moderation.</p>';
+    $h = '<div class="me-card"><h3>' . gn_img('baukasten', 22) . ' Seiten-Baukasten</h3><p class="muted">Baue unter deinem öffentlichen Profil eigene Karten aus Blöcken: Text, Bild, Links, Events und Galerie. Es gibt kein freies HTML und keine Skripte – nur diese festen Bausteine. Bilder kommen aus deinen <a href="upload.php">Uploads</a>. Texte laufen durch die Auto-Moderation.</p>';
     if (!$public || $slug === '') $h .= '<p class="bad">Dein Profil ist noch nicht öffentlich. Schalte es unter <a href="me.php?tab=profile">Öffentliches Profil</a> ein und lege eine Adresse fest – dann erscheint die Seite dort.</p>';
     elseif ($page['published']) $h .= '<p class="ok">✓ Veröffentlicht auf <a href="u.php?n=' . e(rawurlencode($slug)) . '">deiner Profilseite</a>.</p>';
-    if (pb_held($page)) $h .= '<p class="bad">⏳ Ein Text wartet auf die Prüfung durch die Moderation – bis dahin ist die Seite nicht zu sehen.</p>';
+    if (pb_held($page)) $h .= '<p class="bad">Ein Text wartet auf die Prüfung durch die Moderation – bis dahin ist die Seite nicht zu sehen.</p>';
     $h .= '<form method="POST" class="me-row">' . $hid(['tab' => 'blocks', 'action' => 'pb']) . ($page['published'] ? '<button class="btn" name="do" value="unpublish">Seite verbergen</button>' : '<button class="btn btn-gold" name="do" value="publish">Seite veröffentlichen</button>') . '</form></div>';
     $last = count($page['blocks']) - 1;
     foreach ($page['blocks'] as $i => $b) {
         [$ic, $nm] = PB_KINDS[$b['t']];
-        $h .= '<form method="POST" class="me-card">' . $hid(['tab' => 'blocks', 'action' => 'pb', 'idx' => $i, 't' => $b['t']]) . '<h3>' . $ic . ' ' . e($nm) . ' <span class="muted" style="font-weight:400">· Block ' . ($i + 1) . ' von ' . count($page['blocks']) . '</span></h3>'
+        $h .= '<form method="POST" class="me-card">' . $hid(['tab' => 'blocks', 'action' => 'pb', 'idx' => $i, 't' => $b['t']]) . '<h3>' . gn_sym((string)$ic) . ' ' . e($nm) . ' <span class="muted" style="font-weight:400">· Block ' . ($i + 1) . ' von ' . count($page['blocks']) . '</span></h3>'
             . pb_fields_html($uid, $b, '') . '<div class="me-row"><button class="btn btn-gold" name="do" value="save">Speichern</button>'
             . ($i > 0 ? '<button class="btn" name="do" value="up" aria-label="Block nach oben" formnovalidate>▲</button>' : '') . ($i < $last ? '<button class="btn" name="do" value="down" aria-label="Block nach unten" formnovalidate>▼</button>' : '') . '</div></form>'
             . '<form method="POST" data-confirm="Diesen Block wirklich löschen?" style="margin:-8px 0 14px">' . $hid(['tab' => 'blocks', 'action' => 'pb', 'idx' => $i]) . '<button class="btn btn-sm" name="do" value="del">Block ' . ($i + 1) . ' löschen</button></form>';
     }
     if (count($page['blocks']) < PB_MAX_BLOCKS) {
         $h .= '<div class="me-card"><h3>＋ Neuer Block</h3><div class="me-row">';
-        foreach (PB_KINDS as $k => [$ic, $nm]) $h .= '<form method="POST" style="display:inline">' . $hid(['tab' => 'blocks', 'action' => 'pb_new', 't' => $k]) . '<button class="btn">' . $ic . ' ' . e($nm) . '</button></form>';
+        foreach (PB_KINDS as $k => [$ic, $nm]) $h .= '<form method="POST" style="display:inline">' . $hid(['tab' => 'blocks', 'action' => 'pb_new', 't' => $k]) . '<button class="btn">' . gn_sym((string)$ic) . ' ' . e($nm) . '</button></form>';
         $h .= '</div></div>';
     }
     return $h . '<script src="assets/js/creator.js" defer></script>';
@@ -357,5 +357,5 @@ function pb_new_html(int $uid, string $t): string {
     if (!isset(PB_KINDS[$t])) return '';
     [$ic, $nm] = PB_KINDS[$t];
     return '<form method="POST" class="me-card"><input type="hidden" name="tab" value="blocks"><input type="hidden" name="action" value="pb"><input type="hidden" name="t" value="' . e($t) . '">'
-        . '<h3>' . $ic . ' Neuer Block: ' . e($nm) . '</h3>' . pb_fields_html($uid, ['t' => $t, 'sz' => 'm'], '') . '<div class="me-row"><button class="btn btn-gold" name="do" value="add">Block anlegen</button> <a class="btn" href="me.php?tab=blocks">Abbrechen</a></div></form>';
+        . '<h3>' . gn_sym((string)$ic) . ' Neuer Block: ' . e($nm) . '</h3>' . pb_fields_html($uid, ['t' => $t, 'sz' => 'm'], '') . '<div class="me-row"><button class="btn btn-gold" name="do" value="add">Block anlegen</button> <a class="btn" href="me.php?tab=blocks">Abbrechen</a></div></form>';
 }

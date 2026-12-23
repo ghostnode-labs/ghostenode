@@ -44,7 +44,7 @@ $title = $guide['title'] ?? $art['text']['title'] ?? 'Hilfe-Wiki';
 ?><!doctype html><html lang="<?php echo e($art ? $art['lang'] : $lang); ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?php echo e($title); ?> · Hilfe-Wiki · GhostNode</title>
 <meta name="description" content="<?php echo e($guide['summary'] ?? ($art ? ($art['text']['summary'] ?: 'Hilfe-Artikel') : 'Hilfe zu VRC Nexus und GhostNode – mehrsprachig, mit Suche und Kategorien.')); ?>">
-<?php echo emoji_favicon('📚'); ?>
+<?php echo emoji_favicon('hilfe'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.hw{padding:0;display:block}
@@ -79,7 +79,7 @@ a.hw-card:hover,a.hw-card:focus-visible{border-color:var(--accent-cyan)}
 <main class="wrapper hw-wrap" id="main">
 <div class="hw-grid nx-masonry">
 <section class="hw-card sz-xl">
-    <div class="hw-row"><div><h1><a href="<?php echo e($self()); ?>" style="color:inherit;text-decoration:none">📚 Hilfe-Wiki</a></h1>
+    <div class="hw-row"><div><h1><a href="<?php echo e($self()); ?>" style="color:inherit;text-decoration:none">Hilfe-Wiki</a></h1>
     <p class="hw-muted" style="margin:0">Anleitungen zu VRC Nexus und GhostNode – in Deutsch, Englisch, Français und 日本語. Fehlt ein Artikel in deiner Sprache, zeigen wir die nächste Fassung und sagen es dazu.</p></div>
     <span class="sp"></span>
     <?php if (!$detail): ?><nav class="hw-lang" aria-label="Sprache" data-no-i18n><?php foreach (HW_LANGS as $k => $name) {
@@ -103,12 +103,12 @@ a.hw-card:hover,a.hw-card:focus-visible{border-color:var(--accent-cyan)}
     <?php else: ?><h2>Anleitung nicht gefunden</h2><?php endif; ?>
 </article>
 <?php elseif ($slug !== '' && !$art): ?>
-<section class="hw-card sz-xl"><h2 class="hw-ct">🔍 Artikel nicht gefunden</h2><p class="hw-muted">Diesen Hilfe-Artikel gibt es nicht (mehr).</p><a class="btn" href="<?php echo e($self()); ?>">← Alle Artikel</a></section>
+<section class="hw-card sz-xl"><h2 class="hw-ct">Artikel nicht gefunden</h2><p class="hw-muted">Diesen Hilfe-Artikel gibt es nicht (mehr).</p><a class="btn" href="<?php echo e($self()); ?>">← Alle Artikel</a></section>
 
 <?php elseif ($art): $t = $art['text']; $cat = null; foreach ($cats as $c) if ($c['slug'] === $art['article']['cat']) $cat = $c; ?>
 <article class="hw-card sz-l">
-    <div class="hw-row" style="margin-bottom:6px"><a class="btn btn-sm" href="<?php echo e($self()); ?>">← Alle Artikel</a><?php if ($cat): ?><span class="hw-muted"><?php echo e($cat['icon'] . ' ' . $cat['title']); ?></span><?php endif; ?><span class="sp"></span>
-        <?php if ($canEdit): ?><a class="btn btn-sm" href="admin.php?tab=help&amp;a=<?php echo e($art['article']['slug']); ?>&amp;l=<?php echo e($art['lang']); ?>">✎ Bearbeiten</a><?php endif; ?></div>
+    <div class="hw-row" style="margin-bottom:6px"><a class="btn btn-sm" href="<?php echo e($self()); ?>">← Alle Artikel</a><?php if ($cat): ?><span class="hw-muted"><?php echo gn_sym((string)$cat['icon']) . ' ' . e($cat['title']); ?></span><?php endif; ?><span class="sp"></span>
+        <?php if ($canEdit): ?><a class="btn btn-sm" href="admin.php?tab=help&amp;a=<?php echo e($art['article']['slug']); ?>&amp;l=<?php echo e($art['lang']); ?>">Bearbeiten</a><?php endif; ?></div>
     <h1 data-no-i18n><?php echo e(($art['article']['icon'] !== '' ? $art['article']['icon'] . ' ' : '') . $t['title']); ?></h1>
     <?php if (!empty($art['article']['hidden'])): ?><div class="hw-note">Dieser Artikel ist versteckt – nur du siehst ihn (Recht „Hilfe-Wiki bearbeiten“).</div><?php endif; ?>
     <?php if ($art['fallback']): ?><div class="hw-note" role="status">Dieser Artikel gibt es noch nicht auf <b><?php echo e(HW_LANGS[$lang]); ?></b> – hier die Fassung auf <b><?php echo e(HW_LANGS[$art['lang']]); ?></b>.</div><?php endif; ?>
@@ -119,7 +119,7 @@ a.hw-card:hover,a.hw-card:focus-visible{border-color:var(--accent-cyan)}
     <h2 class="hw-ct" style="margin-top:14px">Sprachen</h2><ul class="hw-toc"><?php foreach (HW_LANGS as $k => $name): if (!in_array($k, $art['langs'], true)) continue; ?><li><a href="hilfe.php?a=<?php echo e($art['article']['slug']); ?>&amp;l=<?php echo e($k); ?>" lang="<?php echo e($k); ?>"><?php echo e($name); ?></a></li><?php endforeach; ?></ul></section>
 
 <?php elseif ($results !== null): ?>
-<section class="hw-card sz-xl"><h2 class="hw-ct">🔍 <?php echo count($results); ?> Treffer für „<?php echo e($q); ?>“</h2>
+<section class="hw-card sz-xl"><h2 class="hw-ct"><?= gn_ui('suchen') ?> <?php echo count($results); ?> Treffer für „<?php echo e($q); ?>“</h2>
 <?php if (!$results): ?><p class="hw-muted">Nichts gefunden. Probier andere Wörter oder stöbere in den <a href="<?php echo e($self()); ?>">Kategorien</a>.</p><?php else: ?>
 <ul class="hw-list"><?php foreach ($results as $r): ?><li><a href="hilfe.php?a=<?php echo e($r['slug']); ?>&amp;l=<?php echo e($lang); ?>"><b data-no-i18n><?php echo e(($r['icon'] !== '' ? $r['icon'] . ' ' : '') . $r['title']); ?></b><span data-no-i18n><?php echo e($r['snippet']); ?><?php echo $r['fallback'] ? ' · (' . e(HW_LANGS[$r['lang']]) . ')' : ''; ?></span></a></li><?php endforeach; ?></ul><?php endif; ?></section>
 

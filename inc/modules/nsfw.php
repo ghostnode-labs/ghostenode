@@ -333,9 +333,9 @@ function nsfw_http(string $url, string $method = 'GET', ?array $json = null, arr
     $code = (int)$r['code'];
     $err = (string)$r['error'];
     $who = nsfw_source_name($url);
-    $keyMsg = $who . ' verlangt einen API-Schlüssel – bitte unter „Einstellungen → 🔑 Konten & API-Schlüssel“ eintragen.';
+    $keyMsg = $who . ' verlangt einen API-Schlüssel – bitte unter „Einstellungen → Konten & API-Schlüssel“ eintragen.';
     if ($raw === false) throw new NsfwError($who . ' ist nicht erreichbar (' . $err . ').');
-    if ($code === 401 || $code === 403) throw new NsfwError($who . ': Zugriff verweigert (HTTP ' . $code . ') – API-Schlüssel unter „Einstellungen → 🔑 Konten & API-Schlüssel“ prüfen.');
+    if ($code === 401 || $code === 403) throw new NsfwError($who . ': Zugriff verweigert (HTTP ' . $code . ') – API-Schlüssel unter „Einstellungen → Konten & API-Schlüssel“ prüfen.');
     if ($code === 429 || $code === 503) throw new NsfwError($who . ' bremst gerade (HTTP ' . $code . '). Bitte kurz warten.');
     if ($code === 422 && strpos((string)$raw, 'tag') !== false) throw new NsfwError('Zu viele Tags für ' . $who . ' (Danbooru erlaubt ohne Konto nur 2).');
     if ($code >= 500) throw new NsfwError($who . ' meldet Fehler ' . $code . ' (Störung dort) – später noch einmal versuchen oder eine andere Quelle wählen.');
@@ -823,7 +823,7 @@ function nsfw_discord_payload(array $p, string $note = '', bool $more_button = f
     $P = nsfw_provider($p['provider']);
     $artists = $p['artists'] ? implode(', ', array_slice($p['artists'], 0, 3)) : '';
     $e = ['title' => $P['icon'] . ' ' . $P['name'] . ' #' . $p['id'], 'url' => $p['page'], 'color' => ['s' => 0x3ba55d, 'q' => 0xf3c262, 'e' => 0xed4245][$p['rating']] ?? 0x5865f2,
-          'footer' => ['text' => NSFW_RATING_LABEL[$p['rating']] . ($p['score'] ? ' · ⬆ ' . $p['score'] : '') . ($artists !== '' ? ' · 🎨 ' . $artists : '')]];
+          'footer' => ['text' => NSFW_RATING_LABEL[$p['rating']] . ($p['score'] ? ' · ' . $p['score'] : '') . ($artists !== '' ? ' · ' . $artists : '')]];
     if ($note !== '') $e['description'] = mb_substr($note, 0, 1000);
     if (!$p['video']) $e['image'] = ['url' => $p['sample'] ?: $p['url']];
     $payload = ['embeds' => [$e], 'allowed_mentions' => ['parse' => []]];

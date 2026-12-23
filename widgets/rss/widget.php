@@ -4,7 +4,7 @@ require_once dirname(__DIR__, 2) . '/inc/modules/feed.php';
 $opts = ['' => '– alle Quellen –'];
 try {
     foreach (feed_db()->query('SELECT id, title, category FROM sources ORDER BY category, title')->fetchAll() as $s) $opts['s' . $s['id']] = $s['category'] . ' › ' . $s['title'];
-    foreach (feed_db()->query('SELECT DISTINCT category FROM sources ORDER BY category')->fetchAll(PDO::FETCH_COLUMN) as $c) $opts['c' . $c] = '📁 Kategorie: ' . $c;
+    foreach (feed_db()->query('SELECT DISTINCT category FROM sources ORDER BY category')->fetchAll(PDO::FETCH_COLUMN) as $c) $opts['c' . $c] = 'Kategorie: ' . $c;
 } catch (Throwable $e) { /* Reader noch nicht eingerichtet */ }
 return [
     'name' => 'RSS-Quelle',

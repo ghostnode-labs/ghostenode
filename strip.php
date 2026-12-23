@@ -95,7 +95,7 @@ if ($one !== '' && !$posts) { render_notice_page(404, '🔞', 'GhostStrip', 'Die
     <meta name="robots" content="noindex, nofollow">
     <meta name="referrer" content="same-origin">
     <title>GhostStrip</title>
-    <?php echo emoji_favicon('🔞'); ?>
+    <?php echo emoji_favicon('sicherheit'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/nsfw.css">
 </head>

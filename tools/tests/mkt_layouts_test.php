@@ -84,8 +84,8 @@ t(count(MKL_PERMS) === count(array_unique(MKL_PERMS)) && !array_diff(MKL_DANGERO
 t(mkl_counts($d) === ['categories' => 2, 'channels' => 6, 'roles' => 1], 'Zähler: Kategorien, Kanäle (auch ohne Kategorie), Rollen');
 t(mkl_dangerous($d) === ['MuteMembers'], 'gefährlich: MuteMembers als Rollenrecht erkannt');
 $tree = mkl_tree_html($d);
-t(str_contains($tree, '📁 📢 Info') && str_contains($tree, '>💬</span> 📜・regeln') && str_contains($tree, '>🔊</span> Lounge') && str_contains($tree, '>🎙</span> Bühne') && str_contains($tree, '>📢</span> News') && str_contains($tree, '>🗂</span> Ideen'), 'Vorschau: Kategorie → Kanal mit Typ-Symbolen');
-t(str_contains(implode("\n", mkl_describe($d)), '└ 🔊 Lounge'), 'Vorschau-Zeilen (Text) für Prüfung/Admin');
+t(str_contains($tree, ' 📢 Info') && preg_match('/#chat"><\/use><\/svg><\/span> 📜・regeln/u', $tree) && preg_match('/#ton"><\/use><\/svg><\/span> Lounge/', $tree) && preg_match('/#mikrofon"><\/use><\/svg><\/span> Bühne/u', $tree) && preg_match('/#glocke"><\/use><\/svg><\/span> News/', $tree) && preg_match('/#ordner"><\/use><\/svg><\/span> Ideen/', $tree), 'Vorschau: Kategorie → Kanal mit Typ-Symbolen');
+t(str_contains(implode("\n", mkl_describe($d)), '└ Sprache: Lounge'), 'Vorschau-Zeilen (Text) für Prüfung/Admin');
 t(!str_contains(mkl_tree_html(['categories' => [['name' => '<b>x</b>', 'channels' => []]], 'channels' => []]), '<b>x'), 'Vorschau: HTML wird maskiert');
 
 // ---------- Prüfung: abgelehnt ----------
@@ -283,7 +283,7 @@ try {
     $pb = req('/market.php', $login('b'));
     t(!str_contains($pb['body'], 'Nachtleben') && str_contains($pb['body'], 'data-kindsel="pkg-discord-layout"') && str_contains($pb['body'], 'data-ex-discord-layout='), 'market.php (angemeldet): kein 18+, Einreichen-Auswahl „Discord-Layout“');
     $pad = req('/market.php', $login('adult'));
-    t(str_contains($pad['body'], 'Nachtleben') && str_contains($pad['body'], '🔞'), 'market.php: Verified 18+ sieht das 18+-Layout mit 🔞');
+    t(str_contains($pad['body'], 'Nachtleben') && str_contains($pad['body'], '>18+</span>'), 'market.php: Verified 18+ sieht das 18+-Layout mit „18+“');
     $dl = req('/market.php?api=pkg&kind=discord-layout&id=' . $r1['slug'] . '&dl=1');
     t($dl['code'] === 200 && str_contains($dl['head'], '.discord-layout.json') && hash('sha256', $dl['body']) === mkt_pkg(MKL_KIND, $r1['slug'])['sha256'] && json_decode($dl['body'], true)['name'] === 'Mit Verwaltung', 'JSON-Download: Dateiname, Inhalt = SHA-256');
     t(req('/market.php?api=pkg&kind=discord-layout&id=' . $ra['slug'])['code'] === 404 && req('/market.php?api=pkg&kind=discord-layout&id=' . $ra['slug'], $login('adult'))['code'] === 200, 'JSON-Download: 18+-Layout nur für Verified 18+');
@@ -298,7 +298,7 @@ try {
     $fl = req('/market.php?api=start_flag', $login('mod'), ['kind' => 'official', 'ref' => 'discord-layout:' . $r1['slug'], 'on' => '1']);
     t($fl['code'] === 200 && isset(mkl_official_set()['discord-layout:' . $r1['slug']]), 'start_flag official über die Webseite (market.manage)');
     $pm = req('/market.php?type=layouts', $login('mod'));
-    t(str_contains($pm['body'], '✔ Offiziell') && str_contains($pm['body'], 'Offiziell entfernen'), 'market.php: Abzeichen „Offiziell“ + Schalter für Prüfer');
+    t(str_contains($pm['body'], '>Offiziell<') && str_contains($pm['body'], 'Offiziell entfernen'), 'market.php: Abzeichen „Offiziell“ + Schalter für Prüfer');
     t(req('/market.php?api=start_flag', $login('b'), ['kind' => 'official', 'ref' => 'discord-layout:' . $r1['slug'], 'on' => '0'])['code'] === 400 && isset(mkl_official_set()['discord-layout:' . $r1['slug']]), 'start_flag ohne market.manage abgelehnt');
     // botapi.php per HTTP
     $body = json_encode(['a' => 'layouts.get', 'id' => $r1['slug'], 'ts' => time(), 'n' => bin2hex(random_bytes(16))]);

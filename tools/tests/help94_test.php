@@ -118,7 +118,7 @@ $jE = w94b_login($U['ed']); $jP = w94b_login($U['plain']);
 $r = req('/hilfe.php');
 t($r['code'] === 200 && str_contains($r['body'], 'Erste Schritte') && str_contains($r['body'], 'class="hw-lang"') && str_contains($r['body'], 'Werkzeuge') && !str_contains($r['body'], 'Entwurf'), 'hilfe.php: Übersicht für Gäste, ohne versteckten Artikel');
 $r = req('/hilfe.php?a=start&l=en');
-t($r['code'] === 200 && str_contains($r['body'], '<html lang="en"') && str_contains($r['body'], 'Getting started') && str_contains($r['body'], '<b>VRChat</b>') && !str_contains($r['body'], 'noch nicht auf') && !str_contains($r['body'], '✎ Bearbeiten'), 'Artikel auf Englisch, Gast ohne Bearbeiten-Knopf');
+t($r['code'] === 200 && str_contains($r['body'], '<html lang="en"') && str_contains($r['body'], 'Getting started') && str_contains($r['body'], '<b>VRChat</b>') && !str_contains($r['body'], 'noch nicht auf') && !str_contains($r['body'], 'Bearbeiten'), 'Artikel auf Englisch, Gast ohne Bearbeiten-Knopf');
 $r = req('/hilfe.php?a=start&l=fr');
 t(str_contains($r['body'], 'Fassung auf <b>English</b>') && str_contains($r['body'], 'lang="en"'), 'fehlende Sprache: Hinweis + Rückfall');
 $r = req('/hilfe.php?a=start&l=de');
@@ -130,7 +130,7 @@ t($r['code'] === 404 && str_contains($r['body'], 'Artikel nicht gefunden'), 'unb
 $r = req('/hilfe.php?a=geheim');
 t($r['code'] === 404, 'versteckter Artikel → 404 für Gäste');
 $r = req('/hilfe.php?a=geheim&l=de', $jE);
-t($r['code'] === 200 && str_contains($r['body'], 'Entwurf') && str_contains($r['body'], '✎ Bearbeiten') && str_contains($r['body'], 'versteckt'), 'versteckter Artikel für Bearbeitende + Bearbeiten-Knopf');
+t($r['code'] === 200 && str_contains($r['body'], 'Entwurf') && str_contains($r['body'], 'Bearbeiten') && str_contains($r['body'], 'versteckt'), 'versteckter Artikel für Bearbeitende + Bearbeiten-Knopf');
 $r = req('/hilfe.php?a=xss&l=de');
 t(!str_contains($r['body'], '<script>alert(1)') && str_contains($r['body'], '&lt;script&gt;alert(1)'), 'Artikel mit Script im Text: maskiert');
 $r = req('/hilfe.php?q=' . urlencode('anmelden') . '&l=de');
