@@ -149,9 +149,10 @@
         const q = more && current ? Object.assign({}, current, { page })   // weiterblättern: laufende Suche, nicht das inzwischen geänderte Formular
             : { provider: prov.value, q: form.q.value.trim(), rating: form.rating.value, order: form.order.value, page };
         if (!more && window.mdBox && isBox(prov.value)) q.folder = window.mdBox.folder();
+        if (!more) q.kind = q.provider === 'redgifs' ? rgKind : '';
         if (!isBox(q.provider)) store.set('last', q);   // eigene Dateien: Suche und Ordner nicht im Browser merken
         current = q;
-        api('search', Object.assign({}, q, { cursor: more ? cursor : '', kind: q.provider === 'redgifs' ? rgKind : '' })).then(r => {
+        api('search', Object.assign({}, q, { cursor: more ? cursor : '' })).then(r => {
             cursor = r.cursor || '';
             const have = new Set(posts.map(p => p.key));
             posts = posts.concat(r.posts.filter(p => !p.key || !have.has(p.key)));

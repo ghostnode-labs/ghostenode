@@ -21,9 +21,9 @@ const NSFW_PIXIV_NOTICE = 'Pixiv: Grauzone – nur für dich. Pixiv verbietet au
 const NSFW_PIXIV_BLOCK_JA = ['ロリ', 'ショタ', '幼女', '幼児', '幼稚園', '園児', '児童', '小学生', '中学生', '女子中学生', '男子中学生', '女子小学生', '女児', '男児',
                              '子供', '子ども', 'こども', '少女', '女子高生', '男子高校生', 'ペド', 'jk', 'js', 'jc',
                               '女子校生', '高校生', '中学', '小学', '未成年', 'メスガキ', '幼い', 'コドモ', 'ロリコン', 'ろりこん', 'ろりっ子', 'しょたこん',
-                              '萝莉', '蘿莉', '小女孩', '小男孩', '로리', '쇼타', '미성년', '소녀'];
-/** nur mit Wortgrenze: „ろり“/„しょた“ stecken auch in „とろり“, „しょたい“; „正太“ auch im Namen „正太郎“ */
-const NSFW_PIXIV_BLOCK_RX = '/(?<!\p{Hiragana})(?:ろり|しょた)(?!\p{Hiragana})|正太(?!郎)/u';
+                              '萝莉', '蘿莉', '小女孩', '小男孩', '로리', '쇼타', '미성년', '소녀', '高校', '女学生', 'めすがき', 'つるぺた', 'ツルペタ'];
+/** Hiragana/gemischt, mit Ausnahmen für harmlose Wörter: „とろり“, „ころり“, „いろり“ …; „しょたい“; „正太郎“; „ようじょう“ */
+const NSFW_PIXIV_BLOCK_RX = '/(?<![ほぽどそこごじぎぺべけょちゅぞ])(?<!(?<!い)い)(?<!(?<!\p{Han})と)[ろロ][りリ]|[しシ][ょョ][たタ](?![いイ])|正太(?!郎)|ようじょ(?!う)/u';
 const NSFW_PIXIV_BATCH = 60;   // eine Pixiv-Seite (höchstens 60 Werke) immer ganz holen – sonst gehen die übrigen beim Weiterblättern verloren
 const NSFW_PIXIV_REFILL = 2;   // bleibt nach dem Filtern fast nichts übrig: höchstens so viele weitere Seiten nachladen (Abstand hält der Dienst)
 const NSFW_PIXIV_MIN = 8;
@@ -55,10 +55,10 @@ function nsfw_pixiv_blocked(array $texts, array $whole, array $prose = []): bool
     if (nsfw_social_blocked(array_merge($texts, $prose), $whole)) return true;   // ohne eigene Liste ⇒ nsfw_blacklist(): feste Liste + Blacklist der Person
     if (nsfw_social_blocked($texts, $whole, NSFW_MINOR_WORDS, [])) return true;
     foreach (array_merge($texts, $whole) as $t) {
-        $t = (string)$t;
-        if (!mb_check_encoding($t, 'UTF-8') || nsfw_pixiv_minor(nsfw_pixiv_norm($t)) || nsfw_pixiv_minor(nsfw_pixiv_norm($t, true))) return true;
+        $t = (string)$t;   // Rohtext mitprüfen: beim Angleichen können Wortgrenzen verschwinden
+        if (!mb_check_encoding($t, 'UTF-8') || nsfw_pixiv_minor(mb_strtolower($t)) || nsfw_pixiv_minor(nsfw_pixiv_norm($t)) || nsfw_pixiv_minor(nsfw_pixiv_norm($t, true))) return true;
     }
-    foreach ($prose as $t) if (!mb_check_encoding((string)$t, 'UTF-8') || nsfw_pixiv_minor(nsfw_pixiv_norm((string)$t))) return true;
+    foreach ($prose as $t) if (!mb_check_encoding((string)$t, 'UTF-8') || nsfw_pixiv_minor(mb_strtolower((string)$t)) || nsfw_pixiv_minor(nsfw_pixiv_norm((string)$t))) return true;
     return false;
 }
 

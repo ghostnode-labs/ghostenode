@@ -173,10 +173,13 @@ t($r['posts'] === [] && !$r['more'] && count($asked) === 1, 'Not-Aus während de
 set_setting('discord_nsfw_off', '');
 
 // ---- Begriffe zu Minderjährigen in allen Schreibweisen
-foreach (['ﾛﾘ', 'ﾛﾘｺﾝ', 'ＪＫ', 'ＪＳ', 'ｊｃ', 'ロ・リ', 'ロ リ', "ロ\u{200b}リ", 'ろり', 'しょた', 'ろりこん', '女子校生', 'メスガキ', '未成年', '高校生', '中学', '小学', '幼い', '萝莉', '蘿莉', '正太', '로리', '쇼타', 'teenage', 'Loli', 'LOLI', 'ゴスロリ'] as $w)
+foreach (['ﾛﾘ', 'ﾛﾘｺﾝ', 'ＪＫ', 'ＪＳ', 'ｊｃ', 'ロ・リ', 'ロ リ', "ロ\u{200b}リ", 'ろり', 'しょた', 'ろりこん', '女子校生', 'メスガキ', '未成年', '高校生', '中学', '小学', '幼い', '萝莉', '蘿莉', '正太', '로리', '쇼타', 'teenage', 'Loli', 'LOLI', 'ゴスロリ',
+    'ろりっこ', 'ろりばばあ', 'ろりぷに', 'ろりな絵', 'かわいいろり', '俺のろり', '兄とろり', 'ろリ', 'ロり', 'おねしょた', 'しょたっこ', 'めすがき', 'ようじょ', '高校', '女学生', 'つるぺた', '合法ロリ', '合法ろり'] as $w)
     t(nsfw_pixiv_blocked([], [$w]) && nsfw_pixiv_blocked([$w], []), 'gesperrt: ' . $w);
 foreach (['ﾛﾘ', '未成年', 'loli'] as $w) t(nsfw_pixiv_blocked([], [], ['Text mit ' . $w . ' darin']), 'gesperrt in der Beschreibung: ' . $w);
-foreach (['とろり', '正太郎', '風景', 'fox girl', 'big breasts', '人妻', '熟女', 'お姉さん', 'ケモノ', '巨乳', 'hatsune miku'] as $w) t(!nsfw_pixiv_blocked([$w], [$w], [$w]), 'nicht gesperrt: ' . $w);
+t(nsfw_pixiv_blocked([], [], ["jk\u{200b}fox"]) && nsfw_pixiv_blocked(['Ｋjk'], []), 'Angleichen macht nie etwas wieder erlaubt');
+foreach (['ろり', 'おねしょた', '正太'] as $w) t(nsfw_minor_term($w), 'auch in der gemeinsamen Prüfung: ' . $w);
+foreach (['とろり', 'ころり', 'いろり', 'しょたい', 'ようじょう', '正太郎', '風景', 'fox girl', 'big breasts', '人妻', '熟女', 'お姉さん', 'ケモノ', '巨乳', 'hatsune miku'] as $w) t(!nsfw_pixiv_blocked([$w], [$w], [$w]), 'nicht gesperrt: ' . $w);
 $GLOBALS['__sa_transport'] = $sa; $replies = $save;
 
 // ---- Favoriten: Rohadressen geprüft, fremde Rechner/Seiten abgelehnt

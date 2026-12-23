@@ -680,7 +680,7 @@ function strip_variant_blocked(string $s): bool {
     }
     $clean = fn(string $x): string => (string)preg_replace('/[\p{Cf}\x{00}-\x{08}\x{0b}\x{0c}\x{0e}-\x{1f}\x{7f}\x{034f}\x{115f}\x{1160}\x{17b4}\x{17b5}\x{180b}-\x{180e}\x{3164}\x{fe00}-\x{fe0f}\x{ffa0}]+/u', '', $x);
     $kc = class_exists('Normalizer') ? (string)Normalizer::normalize($clean($s), Normalizer::FORM_KC) : $clean($s);
-    if (preg_match($ja, $kc)) return true;
+    if (preg_match($ja, $kc) || preg_match(NSFW_PIXIV_BLOCK_RX, $kc) !== 0) return true;
     $t = class_exists('Normalizer') ? (string)Normalizer::normalize($kc, Normalizer::FORM_KD) : $kc;
     $t = mb_strtolower((string)preg_replace('/\p{M}+/u', '', $t));
     if (preg_match('/[^\x00-\x7f]/', $t)) {
