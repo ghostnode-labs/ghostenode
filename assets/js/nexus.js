@@ -1460,12 +1460,12 @@
                 : 'Die Aufgabe „VRC-Nexus-Push“ ist aus' + (d.is_admin ? ' – unter Admin → System → Aufgaben einschalten.' : ' – bitte einen Admin, sie einzuschalten.');
         };
         const load = () => api('push_info').then(show).catch(() => {});
-        if (supported) navigator.serviceWorker.getRegistration('nexus-sw.js').then(r => r && r.pushManager.getSubscription()).then(s => { mine = s ? s.endpoint : ''; load(); }).catch(load); else load();
+        if (supported) navigator.serviceWorker.getRegistration().then(r => r && r.pushManager.getSubscription()).then(s => { mine = s ? s.endpoint : ''; load(); }).catch(load); else load();
         $('#pushOn').addEventListener('click', async () => {
             if (!supported) return toast('Dieser Browser kann keine Push-Meldungen.', true);
             try {
                 if (await Notification.requestPermission() !== 'granted') return toast('Benachrichtigungen wurden nicht erlaubt.', true);
-                const reg = await navigator.serviceWorker.register('nexus-sw.js');
+                const reg = await navigator.serviceWorker.register('sw.js');
                 await navigator.serviceWorker.ready;
                 const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(info.key) });
                 mine = sub.endpoint;
