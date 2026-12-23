@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * Auswahlfeld mit Bildern (assets/js/bild-auswahl.js). Farben nur über die HUD-Variablen (Theme „Warm“ passt mit). */
+select.ba-native { position: absolute !important; width: 1px !important; height: 1px !important; min-height: 0 !important; margin: -1px !important; padding: 0 !important; border: 0 !important; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none; }
+.ba { display: inline-flex; min-width: 190px; max-width: 100%; vertical-align: middle; }
+.ba-knopf { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; margin: 0; padding: 4px 10px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-color, #040609); color: var(--text-main); font: inherit; font-size: .9rem; letter-spacing: normal; text-transform: none; text-align: left; cursor: pointer; }
+.ba-knopf:disabled { opacity: .6; cursor: default; }
+.ba-wert { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
+.ba-pfeil { flex: none; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid currentColor; }
+.ba-knopf[aria-expanded="true"] .ba-pfeil { transform: rotate(180deg); }
+.ba-knopf:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+.ba-liste { position: fixed; z-index: 6500; box-sizing: border-box; max-width: calc(100vw - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 4px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-color, #040609); color: var(--text-main); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); font-size: .9rem; text-align: left; }
+.ba-liste[hidden] { display: none; }
+.ba-liste:focus { outline: none; }
+.ba-eintrag { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 3px 10px 3px 8px; border: 2px solid transparent; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.ba-eintrag[aria-selected="true"] { font-weight: 700; }
+.ba-eintrag[aria-selected="true"]::after { content: ""; flex: none; width: 5px; height: 10px; margin: -3px 2px 0 auto; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.ba-eintrag.aktiv { background: var(--panel-hover); border-color: var(--accent-cyan); }
+.ba-eintrag[aria-disabled="true"] { opacity: .55; cursor: default; }
+.ba-bild { flex: none; width: 22px; height: 22px; }
+.ba-leer { display: inline-block; }
+@media (pointer: coarse) { .ba-knopf, .ba-eintrag { min-height: 44px; } }
+@media (prefers-reduced-motion: no-preference) { .ba-pfeil { transition: transform .15s; } }
+@media (forced-colors: active) { .ba-eintrag.aktiv { border-color: Highlight; } }
