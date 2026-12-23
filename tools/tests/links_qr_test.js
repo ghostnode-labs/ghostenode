@@ -49,6 +49,7 @@ round('wifi', { ssid: 'Neu', enc: 'SAE', password: '12345678' }, p => p.includes
 round('vcard', { first: 'Jürgen', last: 'Müller;x', org: 'A, B\nC', email: 'j@x.de', phone: '+49 (30) 12-34', street: 'Straße 1', city: 'Köln', web: 'x.de' }, p => p.includes('N:Müller\\;x;Jürgen') && p.includes('ORG:A\\, B C') && p.includes('TEL;TYPE=CELL:+49301234'), 'vCard');
 round('event', { title: 'Treffen; Köln', place: 'Halle, 1', start: '2027-07-01T18:00', end: '2027-07-01T20:00', zone: 'Europe/Berlin' }, p => p.includes('DTSTART:20270701T160000Z') && p.includes('SUMMARY:Treffen\\; Köln'), 'Termin (Sommerzeit → UTC)');
 round('event', { title: 'Winter', start: '2027-01-01T18:00', zone: 'Europe/Berlin' }, p => p.includes('DTSTART:20270101T170000Z'), 'Termin (Winterzeit)');
+round('event', { title: 'Zeilen', start: '2027-01-01T18:00', desc: 'a\rEND:VEVENT\r\nb\nc' }, p => p.includes('DESCRIPTION:a\\nEND:VEVENT\\nb\\nc\r\n') && !/\r(?!\n)/.test(p), 'Termin: jeder Zeilenumbruch maskiert');
 round('email', { to: 'a@b.de', subject: 'Hallo & Grüße?', body: 'Zeile 1\nZeile 2' }, p => p === 'mailto:a@b.de?subject=Hallo%20%26%20Gr%C3%BC%C3%9Fe%3F&body=Zeile%201%0D%0AZeile%202', 'E-Mail kodiert');
 round('tel', { number: '030 / 123-456' }, p => p === 'tel:030123456', 'Telefon');
 round('sms', { number: '+4917012345', text: 'Ümlaut: ja' }, p => p === 'SMSTO:+4917012345:Ümlaut: ja', 'SMS');

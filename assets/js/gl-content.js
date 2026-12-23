@@ -20,7 +20,7 @@
         return v;
     };
     const wifiEsc = s => String(s).replace(/([\\;,:"])/g, '\\$1');
-    const vEsc = s => clean(s).replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([;,])/g, '\\$1');
+    const vEsc = s => clean(s).replace(/\\/g, '\\\\').replace(/\r\n?|\n/g, '\\n').replace(/([;,])/g, '\\$1');
     const mail = v => { v = oneLine(v); if (!/^[^\s@,;<>"?&]+@[^\s@,;<>"?&]+\.[^\s@,;<>"?&]+$/.test(v)) fail('Keine gültige E-Mail-Adresse.'); return v; };
     const phone = v => { const s = oneLine(v).replace(/[\s()./-]/g, ''); if (!/^\+?\d{3,20}$/.test(s)) fail('Keine gültige Telefonnummer.'); return s; };
 
