@@ -112,7 +112,8 @@ function gcc_web_action(array $acc, string $a, array $in): array {
 
 function gcc_state(PDO $db, array $acc): array {
     $vid = (string)$acc['vrc_id']; $uid = $acc['_web']['uid'];
-    return ['me' => $vid, 'preview' => $acc['_web']['preview'], 'panic' => nx_panic_on(),
+    return ['me' => $vid, 'name' => ch_name_clean((string)($acc['display_name'] ?? '')),   // eigener Name, nur an die Person selbst
+        'preview' => $acc['_web']['preview'], 'panic' => nx_panic_on(),
         'devices' => array_map(fn($d) => ['device' => $d['device_id'], 'kind' => (string)$d['kind'], 'mine' => $d['kind'] === 'web' && (int)$d['gn_uid'] === $uid,
             'created' => (int)$d['created'], 'last_seen' => (int)$d['last_seen'], 'shared' => (bool)(int)$d['shared']], ch_devices($vid)),
         'backups' => gcc_backup_list($db, $uid, $vid),

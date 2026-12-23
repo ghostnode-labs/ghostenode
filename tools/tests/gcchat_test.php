@@ -408,6 +408,19 @@ try {
     t($m['items'][$usrX] === [] && $m['items'][$gnX] === [] && $m['items'][$V['cat']] === $one('ann', $V['cat']), 'devices_many: unbekannt / ohne Gerät / GhostID ohne VRChat → leer');
     t(isset($m['items'][$V['ann']][0]['last_seen']) && !isset($m['items'][$V['bob']][0]['last_seen']), 'devices_many: „zuletzt aktiv“ nur für die eigenen');
     t(app('ann', 'devices_many', ['uids' => [$V['bob']]])['items'][$V['bob']] === app('ann', 'devices', ['uid' => $V['bob']])['devices'], 'devices_many geht auch für die App');
+    // ---------- Anzeigenamen (nur Browser-Chat) ----------
+    $nc->prepare('UPDATE nexus_accounts SET display_name = ? WHERE vrc_id = ?')->execute(["Bo\u{202E}b\u{200B}\tder  Bär " . str_repeat('x', 60), $V['bob']]);
+    $name = ch_name_clean("Bo\u{202E}b\u{200B}\tder  Bär " . str_repeat('x', 60));
+    t($name === 'Bob der Bär ' . str_repeat('x', 28) && mb_strlen($name) === 40, 'Name: ohne Richtungs- und unsichtbare Zeichen, eine Zeile, höchstens 40');
+    $d = web('ann', 'devices', ['uid' => $V['bob']]); $mm = web('ann', 'devices_many', ['uids' => [$V['bob'], $V['ann'], $V['cat']]]);
+    t(($d['name'] ?? '') === $name && $mm['names'] === [$V['bob'] => $name], 'Name kommt mit devices und devices_many – nur bei Personen mit Chat-Gerät, nicht für mich selbst');
+    t(!isset(web('ann', 'devices', ['uid' => $V['cat']])['name']) && !isset(web('ann', 'devices', ['uid' => $V['ann']])['name']), 'ohne Gerät bzw. eigene Abfrage: kein Name');
+    $ad = app('ann', 'devices', ['uid' => $V['bob']]); $am = app('ann', 'devices_many', ['uids' => [$V['bob']]]);
+    t(!isset($ad['name']) && !isset($am['names']), 'die App bekommt kein neues Feld');
+    t(web('ann', 'state')['name'] === ch_name_clean((string)(nx_account($V['ann'])['display_name'] ?? '')) && web('ann', 'state')['name'] !== '', 'state: eigener Name');
+    $nc->prepare('INSERT INTO chat_blocks (owner, blocked, reported, created) VALUES (?, ?, 0, ?)')->execute([$V['bob'], $V['ann'], time()]);
+    t(!isset(web('ann', 'devices', ['uid' => $V['bob']])['name']) && web('ann', 'devices_many', ['uids' => [$V['bob']]])['names'] === [], 'wer mich blockiert hat, dessen Namen bekomme ich nicht');
+    $nc->prepare('DELETE FROM chat_blocks WHERE owner = ? AND blocked = ?')->execute([$V['bob'], $V['ann']]);
     $many = fn(int $n) => array_map(fn($i) => sprintf('usr_%08d-1111-2222-3333-444444444444', $i), range(1, $n));
     t(count(web('ann', 'devices_many', ['uids' => $many(50)])['items']) === 50, 'devices_many: 50 Personen');
     foreach (['51 Personen' => $many(51), 'keine' => [], 'ungültige Kennung' => [$V['bob'], 'x'], 'keine Liste' => 'x'] as $why => $bad)

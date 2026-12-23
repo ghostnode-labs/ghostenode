@@ -235,6 +235,24 @@ function ch_device_out(array $d, bool $own): array {
         + ($d['kind'] !== '' ? ['kind' => $d['kind']] : [])
         + ($d['cert_by'] !== '' ? ['cert' => ['by' => $d['cert_by'], 'sig' => $d['cert_sig'], 'at' => (int)$d['cert_at']]] : []);
 }
+/** Anzeigename für den Browser-Chat: ohne Steuer-, Richtungs- und unsichtbare Zeichen, eine Zeile, höchstens 40 Zeichen */
+function ch_name_clean(string $n): string {
+    $n = preg_replace('/[\x{0000}-\x{0008}\x{000E}-\x{001F}\x{007F}-\x{0084}\x{0086}-\x{009F}\x{00AD}\x{061C}\x{180E}\x{200B}-\x{200F}\x{2028}-\x{202E}\x{2060}-\x{2064}\x{2066}-\x{206F}\x{3164}\x{FEFF}\x{FFA0}]/u', '', $n);
+    return $n === null ? '' : mb_substr(trim((string)preg_replace('/\s+/u', ' ', $n)), 0, 40);
+}
+/**
+ * Gespeicherte VRChat-Anzeigenamen (nexus_accounts, keine Anfrage an VRChat) für Personen, deren Geräte gerade ausgegeben werden – nie für
+ * Personen, die $me blockiert haben. Nur für den Browser-Chat (die App kennt die Namen selbst). → [Kennung => Name]
+ */
+function ch_names(array $uids, string $me): array {
+    if (!$uids) return [];
+    $st = ch_db()->prepare('SELECT a.vrc_id, a.display_name FROM nexus_accounts a WHERE a.vrc_id IN (' . implode(',', array_fill(0, count($uids), '?')) . ')'
+        . ' AND NOT EXISTS (SELECT 1 FROM chat_blocks b WHERE b.owner = a.vrc_id AND b.blocked = ?)');
+    $st->execute(array_merge(array_values($uids), [$me]));
+    $out = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $n = ch_name_clean((string)$r['display_name']); if ($n !== '') $out[strtolower((string)$r['vrc_id'])] = $n; }
+    return $out;
+}
 /** $gn !== null: nur Geräte, die über diese GhostID angemeldet wurden (9.9 Warte-Zustellung) */
 function ch_devices(string $uid, ?int $gn = null): array {
     $st = ch_db()->prepare('SELECT * FROM chat_devices WHERE vrc_id = ? AND last_seen > ? AND (shared = 0 OR created > ?)' . ($gn !== null ? ' AND gn_uid = ?' : '') . ' ORDER BY created');
@@ -368,7 +386,9 @@ function ch_action(array $acc, string $a, array $in): array {
             if (!nx_uid_ok($uid)) throw new NxError('Ungültige VRChat-User-ID.');
             $own = $uid === strtolower((string)$acc['vrc_id']);   // „zuletzt aktiv“ nur für die eigenen Geräte (3.4 Geräte-Übersicht)
             ch_lookup_brake($db, $acc, 1);
-            return ['devices' => array_map(fn($d) => ch_device_out($d, $own), ch_devices_for($db, $acc, $uid, $in))];
+            $out = ['devices' => array_map(fn($d) => ch_device_out($d, $own), ch_devices_for($db, $acc, $uid, $in))];
+            if (!empty($acc['_web']) && !$own && $out['devices']) { $names = ch_names([$uid], strtolower((string)$acc['vrc_id'])); if (isset($names[$uid])) $out['name'] = $names[$uid]; }
+            return $out;
         }
         case 'devices_many': {   // wie „devices“ für bis zu CH_DEVICES_MANY Personen in EINER Abfrage (ohne wait); ohne Gerät/unbekannt = leere Liste
             $uids = $in['uids'] ?? null;
@@ -385,7 +405,13 @@ function ch_action(array $acc, string $a, array $in): array {
                 $u = strtolower((string)$d['vrc_id']);
                 $items[$u][] = ch_device_out($d, $u === $me);
             }
-            return ['items' => (object)$items];
+            $out = ['items' => (object)$items];
+            if (!empty($acc['_web'])) {
+                $with = [];
+                foreach ($items as $u => $list) if ($list && (string)$u !== $me) $with[] = (string)$u;
+                $out['names'] = (object)ch_names($with, $me);
+            }
+            return $out;
         }
         case 'bundles': {
             $uid = strtolower((string)($in['uid'] ?? ''));
