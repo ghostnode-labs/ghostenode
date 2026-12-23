@@ -117,7 +117,7 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/ghosttranslate.js');
                 <?php if (isset($providers['libre'])): ?><li><b>GhostNode-Server (LibreTranslate):</b> der Text bleibt auf unserem eigenen Server.</li><?php endif; ?>
                 <?php if (isset($providers['deepl']) || isset($providers['own'])): ?><li><b>DeepL:</b> unser Server schickt den Text an die DeepL SE (Köln). DeepL nutzt dafür auch Rechenzentren von Amazon Web Services. Dein Konto und deine IP-Adresse gehen nicht mit.</li><?php endif; ?>
                 <?php if (isset($providers['own'])): ?><li>Mit deinem eigenen Schlüssel sieht DeepL, dass die Anfrage zu deinem DeepL-Konto gehört.</li><?php endif; ?>
-                <li>Auf unserem Server bleibt höchstens <?php echo GT_CACHE_DAYS; ?> Tage das verschlüsselte Ergebnis im Zwischenspeicher<?php echo gt_cache_on() ? '' : ' (zurzeit ausgeschaltet)'; ?>. Dein Text wird weder gespeichert noch protokolliert.</li>
+                <li>Auf unserem Server bleibt höchstens <?php echo GT_CACHE_DAYS + 1; ?> Tage das verschlüsselte Ergebnis im Zwischenspeicher<?php echo gt_cache_on() ? '' : ' (zurzeit ausgeschaltet)'; ?>. Dein Text wird weder gespeichert noch protokolliert.</li>
                 <li>Gib keine Passwörter oder vertraulichen Daten ein. <a href="datenschutz.php#ghosttranslate">Datenschutz</a></li>
             </ul>
             <?php $free = $provider !== '' && gt_free_tier($provider, $uid); ?>

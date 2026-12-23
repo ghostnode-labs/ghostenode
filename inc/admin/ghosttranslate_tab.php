@@ -33,7 +33,7 @@ function admin_gt_view(?array $me = null): void {
         . '<form method="POST" action="admin.php?tab=ghosttranslate" class="gta-f"><input type="hidden" name="tab" value="ghosttranslate"><input type="hidden" name="action" value="gt_settings">'
         . '<label><input type="checkbox" name="on" value="1"' . (gt_enabled() ? ' checked' : '') . '> GhostTranslate ist eingeschaltet</label>'
         . '<label><input type="checkbox" name="deepl" value="1"' . (gt_central_on() ? ' checked' : '') . '> Zentrales DeepL (Schlüssel von GhostNode) einschalten</label>'
-        . '<p>Vorher bei DeepL klären, ob eine Übersetzungsseite für Mitglieder mit eurem Vertrag erlaubt ist.</p>'
+        . '<p>Vorher bei DeepL klären, ob eine Übersetzungsseite für Mitglieder mit eurem Vertrag erlaubt ist (DeepL-Bedingungen, Ziffer 8.1.1 f).</p>'
         . '<label><input type="checkbox" name="cache" value="1"' . (setting('ghosttranslate_cache', '1') === '1' ? ' checked' : '') . '> Zwischenspeicher (verschlüsselt, ' . GT_CACHE_DAYS . ' Tage)</label>'
         . '<label>Zeichen je Monat über das zentrale DeepL (alle zusammen)<br><input type="number" name="month" min="0" max="100000000" required value="' . gt_limit('month') . '"></label>'
         . '<label>Zeichen je Person und Tag<br><input type="number" name="day" min="0" max="10000000" required value="' . gt_limit('day') . '"></label>'

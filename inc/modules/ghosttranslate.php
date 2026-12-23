@@ -22,7 +22,7 @@ const GT_ENV_FILE = '/etc/ghostnode/translate.env';
 const GT_MAX_TEXT = 5000;
 const GT_MONTH_DEFAULT = 400000;
 const GT_DAY_DEFAULT = 10000;
-const GT_CACHE_DAYS = 7;
+const GT_CACHE_DAYS = 6;   // zugesagt sind höchstens 7 Tage; aufgeräumt wird einmal am Tag
 const GT_USAGE_DAYS = 40;
 const GT_PER_MINUTE = 20;
 const GT_PARALLEL = 2;
@@ -181,7 +181,7 @@ function gt_rate_ok(int $uid): bool {
 function gt_slot(int $uid) {
     for ($i = 0; $i < GT_PARALLEL; $i++) {
         $h = @fopen(data_path('cache/gt_slot_' . $uid . '_' . $i . '.lock'), 'c');
-        if (!$h) continue;
+        if (!$h) { error_log('ghosttranslate: Sperrdatei nicht anlegbar (data/cache beschreibbar?)'); continue; }
         if (flock($h, LOCK_EX | LOCK_NB)) return $h;
         fclose($h);
     }
@@ -223,6 +223,7 @@ function gt_purge(): int {
 }
 function gt_delete_user(int $uid): void {
     site_db()->prepare('DELETE FROM gt_usage WHERE scope = ? OR scope = ?')->execute(['u' . $uid, 'r' . $uid]);
+    for ($i = 0; $i < GT_PARALLEL; $i++) @unlink(data_path('cache/gt_slot_' . $uid . '_' . $i . '.lock'));
 }
 function gt_export_user(int $uid): array {
     $st = site_db()->prepare('SELECT period, chars FROM gt_usage WHERE scope = ? ORDER BY period'); $st->execute(['u' . $uid]);

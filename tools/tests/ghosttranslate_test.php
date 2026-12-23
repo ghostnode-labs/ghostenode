@@ -104,7 +104,7 @@ set_setting('ghosttranslate_deepl', '1');
 $GLOBALS['__gt_env'] = ['GN_DEEPL_KEY' => 'central-0000-1111-2222-333344445555:fx'];
 t(gt_providers($M) === [] && !gt_central_ready() && str_contains(err(fn() => $tr($M, ['text' => 'a', 'provider' => 'deepl'])), 'kein Übersetzer') && gt_central_usage($u($A)) === null && !$NET['log'], 'zentraler Schlüssel aus dem kostenlosen Tarif wird nie benutzt');
 ob_start(); test_2fa_session($A); admin_gt_view($u($A)); $html = ob_get_clean();
-t(str_contains($html, 'wird nicht benutzt') && str_contains($html, 'Vorher bei DeepL klären, ob eine Übersetzungsseite für Mitglieder mit eurem Vertrag erlaubt ist.') && str_contains($html, 'name="deepl"'), 'Zentrale: Meldung zum :fx-Schlüssel, eigener Schalter mit Hinweis');
+t(str_contains($html, 'wird nicht benutzt') && str_contains($html, 'Vorher bei DeepL klären, ob eine Übersetzungsseite für Mitglieder mit eurem Vertrag erlaubt ist (DeepL-Bedingungen, Ziffer 8.1.1 f).') && str_contains($html, 'name="deepl"'), 'Zentrale: Meldung zum :fx-Schlüssel, eigener Schalter mit Hinweis');
 $GLOBALS['__gt_env'] = $envBoth;
 
 // ---- LibreTranslate (Standard)
@@ -256,8 +256,8 @@ $db->exec('DELETE FROM gt_cache'); $db->exec('DELETE FROM gt_usage');
 set_setting('ghosttranslate_on', '0');
 $day = fn(int $ago) => (new DateTimeImmutable('now', new DateTimeZone(GT_TZ)))->modify("-$ago days")->format('Y-m-d');
 foreach ([39, 40] as $ago) $db->prepare('INSERT INTO gt_usage (scope, period, chars) VALUES (?, ?, 1)')->execute(['u' . $M, $day($ago)]);
-$GLOBALS['__gt_now'] = time() - 7 * 86400 - 5; gt_cache_put(str_repeat('a', 64), ['text' => 'alt', 'detected' => '']);
-$GLOBALS['__gt_now'] = time() - 7 * 86400 + 60; gt_cache_put(str_repeat('b', 64), ['text' => 'fast alt', 'detected' => '']);
+$GLOBALS['__gt_now'] = time() - 6 * 86400 - 5; gt_cache_put(str_repeat('a', 64), ['text' => 'alt', 'detected' => '']);
+$GLOBALS['__gt_now'] = time() - 6 * 86400 + 60; gt_cache_put(str_repeat('b', 64), ['text' => 'fast alt', 'detected' => '']);
 unset($GLOBALS['__gt_now']);
 tasks_cleanup();
 t($db->query('SELECT h FROM gt_cache')->fetchAll(PDO::FETCH_COLUMN) === [str_repeat('b', 64)], 'Aufgabenplaner: Ergebnis nach 7 Tagen wirklich gelöscht');
