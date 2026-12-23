@@ -22,7 +22,7 @@ require $root . '/inc/core/pages.php';
 require_once $root . '/inc/core/accounts.php';
 require_once $root . '/inc/core/webauthn.php';
 require_once $root . '/inc/admin/server_tab.php';
-require $root . '/inc/modules/nexusacct.php';
+require_once $root . '/inc/modules/nexusacct.php';
 require_once $root . '/inc/modules/oauth.php';
 require_once $root . '/inc/modules/webapi.php';
 require_once $root . '/inc/admin/nexus_tabs.php';

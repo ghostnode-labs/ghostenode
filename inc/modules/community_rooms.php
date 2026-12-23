@@ -157,7 +157,7 @@ function nw_room_channel_save(array $who, array $in): array {
     if ($enc && (int)($in['id'] ?? 0) === 0) {
         if ($sid > 0) {   // der GhostNode-Server lehnt 🔒 in rm_channel_save ab
             $st = rm_db()->prepare('SELECT COUNT(*) FROM chat_devices WHERE vrc_id = ?'); $st->execute([strtolower((string)$who['vrc_id'])]);
-            if (!(int)$st->fetchColumn()) throw new GidError('🔒 Für verschlüsselte Kanäle richte zuerst die Verschlüsselung in diesem Browser ein – oder lege den Kanal in der App an.');
+            if (!(int)$st->fetchColumn()) throw new GidError('Für verschlüsselte Kanäle richte zuerst die Verschlüsselung in diesem Browser ein – oder lege den Kanal in der App an.');
         }
         $in['enc'] = 1;
     }

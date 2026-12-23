@@ -163,7 +163,7 @@
                     bar.start(T('Sicherung wird neu verschlüsselt …'));
                     const r = await bk.changePassword({ oldSecret: oldIn.value, newSecret: next.secret, kind: next.kind, names: [ctx.me], progress: bar.step });
                     ctx.lastBackup = r; oldIn.value = ''; chooser.wipe();
-                    await K.info(T('Geändert'), [T('Das neue Passwort gilt. Das alte öffnet noch bis zu 14 Tage lang Kopien auf dem Server. Glaubst du, dass es jemand kennt, richte den Chat neu ein.')]);
+                    await K.info(T('Passwort geändert'), [T('Das neue Passwort gilt. Das alte öffnet noch bis zu 14 Tage lang Kopien auf dem Server. Glaubst du, dass es jemand kennt, richte den Chat neu ein.')]);
                     await redo();
                 } catch (e) {
                     if (e.retry) { const r = await bk.refresh().catch(() => null); e2.textContent = r && r.passwordChanged ? T('Das neue Passwort gilt.') : T('Die Antwort ging verloren. Es gilt weiter das alte Passwort.'); }

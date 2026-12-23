@@ -7,7 +7,6 @@ Unterhaltungen durchsuchen	Search conversations	Rechercher des conversations	会
 Suchen …	Search …	Rechercher …	検索…
 Chats	Chats	Discussions	チャット
 Neue Unterhaltung	New conversation	Nouvelle conversation	新しい会話
-Hinweise	Notices	Avis	お知らせ
 Bild – in der App ansehen	Picture – view it in the app	Image – à voir dans l’application	画像 – アプリで表示してください
 Sprachnachricht – in der App ansehen	Voice message – listen in the app	Message vocal – à écouter dans l’application	ボイスメッセージ – アプリで再生してください
 Du	You	Vous	あなた
@@ -31,7 +30,6 @@ Antwort auf	Replying to	Réponse à	返信先
 Bearbeiten abbrechen	Cancel editing	Annuler la modification	編集をやめる
 Antwort abbrechen	Cancel reply	Annuler la réponse	返信をやめる
 Die Nachricht wird bei dir und bei der anderen Person ausgeblendet. Was schon gelesen wurde, ist bekannt.	The message is hidden for you and the other person. What has already been read is known.	Le message est masqué chez vous et chez l’autre personne. Ce qui a déjà été lu est connu.	このメッセージは自分と相手の画面で非表示になります。すでに読まれた内容は取り消せません。
-Kopiert.	Copied.	Copié.	コピーしました。
 Reagieren	React	Réagir	リアクション
 vielleicht nicht angekommen	may not have arrived	n’est peut-être pas arrivé	届いていない可能性があります
 wartet auf deine Entscheidung	waiting for your decision	en attente de votre décision	あなたの判断を待っています
@@ -117,7 +115,6 @@ Verschlüsselten Chat einrichten	Set up the encrypted chat	Configurer la discuss
 Dieses Gerät war als geteilt markiert. Lösche am besten alles, wenn du fertig bist.	This device was marked as shared. Best delete everything when you are done.	Cet appareil était marqué comme partagé. Supprimez de préférence tout à la fin.	この端末は共有として登録されていました。終わったらすべて削除することをおすすめします。
 Deine Nachrichten werden in deinem Browser verschlüsselt. Auf unserem Server liegen sie nur unlesbar. Wer wem wann schreibt, sieht der Server technisch immer.	Your messages are encrypted in your browser. On our server they are stored unreadable. The server technically always sees who writes to whom and when.	Vos messages sont chiffrés dans votre navigateur. Sur notre serveur ils sont illisibles. Le serveur voit techniquement toujours qui écrit à qui et quand.	メッセージはブラウザーで暗号化され、サーバーには読めない形で保存されます。誰がいつ誰に書いたかは、技術上サーバーに常に分かります。
 Im Browser kommt das Programm bei jedem Öffnen von unserem Server. Für besonders Vertrauliches nimm die App.	In the browser the program comes from our server every time you open it. For very confidential things use the app.	Dans le navigateur, le programme vient de notre serveur à chaque ouverture. Pour le très confidentiel, utilisez l’application.	ブラウザーでは、開くたびにプログラムがサーバーから届きます。特に機密性の高い内容にはアプリを使ってください。
-Gut zu wissen	Good to know	Bon à savoir	知っておきたいこと
 Privates Fenster: Nach dem Schließen ist hier alles weg.	Private window: after closing, everything here is gone.	Fenêtre privée : après la fermeture, tout est effacé.	プライベートウィンドウでは、閉じるとすべて消えます。
 Manche Browser löschen Website-Daten nach längerer Pause. Mit Sicherung richtest du dann alles wieder ein.	Some browsers delete website data after a longer break. With a backup you can then set everything up again.	Certains navigateurs effacent les données après une longue pause. Avec une sauvegarde, vous reconfigurez tout.	長期間使わないとサイトデータを消すブラウザーがあります。バックアップがあれば元に戻せます。
 Sicherung wiederherstellen	Restore a backup	Restaurer une sauvegarde	バックアップから復元
@@ -169,7 +166,7 @@ Stattdessen ersetzen	Replace instead	Remplacer à la place	代わりに置き換
 Bei diesen Personen widersprachen sich zwei Stände. Es gilt der strengere: {namen}	For these people two states contradicted each other. The stricter one applies: {namen}	Pour ces personnes, deux états se contredisaient. Le plus strict s’applique : {namen}	次の人について 2 つの状態が矛盾していました。厳しい方を適用します: {namen}
 Passwort ändern	Change password	Changer le mot de passe	パスワードを変更
 Sicherung wird neu verschlüsselt …	Re-encrypting the backup …	Rechiffrement de la sauvegarde …	バックアップを再暗号化しています…
-Geändert	Changed	Modifié	変更しました
+Passwort geändert	Password changed	Mot de passe modifié	パスワードを変更しました
 Das neue Passwort gilt. Das alte öffnet noch bis zu 14 Tage lang Kopien auf dem Server. Glaubst du, dass es jemand kennt, richte den Chat neu ein.	The new password applies. The old one still opens copies on the server for up to 14 days. If you think someone knows it, set up the chat again.	Le nouveau mot de passe s’applique. L’ancien ouvre encore des copies sur le serveur pendant 14 jours au plus. Si quelqu’un le connaît, reconfigurez la discussion.	新しいパスワードが有効です。古いパスワードはサーバー上のコピーを最長 14 日間開けます。漏れた恐れがあればチャットを再設定してください。
 Das neue Passwort gilt.	The new password applies.	Le nouveau mot de passe s’applique.	新しいパスワードが有効です。
 Die Antwort ging verloren. Es gilt weiter das alte Passwort.	The answer got lost. The old password still applies.	La réponse s’est perdue. L’ancien mot de passe reste valable.	応答が失われました。古いパスワードが引き続き有効です。
@@ -206,7 +203,6 @@ Nicht möglich	Not possible	Impossible	できません
 Wiederhergestellt: Stand vom {zeit}.	Restored: state of {zeit}.	Restauré : état du {zeit}.	復元しました: {zeit} の状態。
 {n} Gerät(e) von Kontakten musst du neu annehmen.	You have to accept {n} device(s) of contacts again.	Vous devez accepter à nouveau {n} appareil(s) de contacts.	相手の端末 {n} 件をもう一度承認してください。
 Die Webseite kennt die neuen Schlüssel noch nicht. Das wird nachgeholt.	The website does not know the new keys yet. That will be done later.	Le site ne connaît pas encore les nouvelles clés. Ce sera fait plus tard.	サイトはまだ新しい鍵を知りません。後で反映されます。
-Fertig	Done	Terminé	完了
 Chat – GhostNode	Chat – GhostNode	Discussion – GhostNode	チャット – GhostNode
 Neue Nachricht von {name}	New message from {name}	Nouveau message de {name}	{name} から新しいメッセージ
 Keine Verbindung: {grund} Es wird weiter versucht.	No connection: {grund} Trying again.	Pas de connexion : {grund} Nouvelle tentative en cours.	接続できません: {grund} 再試行を続けます。
@@ -315,7 +311,6 @@ Die Kopplung ist fehlgeschlagen.	Pairing failed.	L’association a échoué.	ペ
 Um ein App-Gerät zu entfernen, melde dich vorher auf der Webseite neu an und öffne den Chat danach wieder.	To remove an app device, first sign in again on the website and then reopen the chat.	Pour retirer un appareil de l’application, reconnectez-vous d’abord sur le site puis rouvrez la discussion.	アプリの端末を削除するには、先にウェブサイトで再度サインインしてからチャットを開き直してください。
 Der Code gilt nur 3 Minuten und die Zeit läuft schon. Bitte jetzt gleich entscheiden.	The code is only valid for 3 minutes and time is already running. Please decide now.	Le code n’est valable que 3 minutes et le temps court déjà. Veuillez décider maintenant.	コードの有効期限は 3 分で、すでに始まっています。今すぐ選んでください。
 Deine Anmeldung auf dieser Adresse ist abgelaufen. Deine Schlüssel und dein Verlauf bleiben auf diesem Gerät.	Your sign-in on this address has expired. Your keys and history stay on this device.	Votre connexion sur cette adresse a expiré. Vos clés et votre historique restent sur cet appareil.	このアドレスのログインの有効期限が切れました。鍵と履歴はこの端末に残ります。
-Neu anmelden	Sign in again	Se reconnecter	もう一度サインイン
 Not-Aus: Bilder, Sprachnachrichten und Alben sind gerade gesperrt. Text geht weiter.	Panic stop: pictures, voice messages and albums are locked right now. Text keeps working.	Arrêt d’urgence : images, messages vocaux et albums sont bloqués pour le moment. Le texte continue.	緊急停止中: 画像、ボイスメッセージ、アルバムは利用できません。テキストは使えます。
 Du richtest den Chat für dieses Konto ein:	You are setting up the chat for this account:	Vous configurez la discussion pour ce compte :	次のアカウントのチャットを設定します:
 Ein Gerät wurde entfernt. Die Sicherheitsnummer ist neu.	A device was removed. The safety number is new.	Un appareil a été retiré. Le numéro de sécurité est nouveau.	端末が削除されました。安全番号が新しくなりました。

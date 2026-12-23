@@ -67,7 +67,6 @@ Allgemein	General	Général	一般
 Tresor	Vault	Coffre	金庫
 Der Tresor braucht JavaScript – entschlüsselt wird nur in deinem Browser.	The vault needs JavaScript – decryption happens only in your browser.	Le coffre nécessite JavaScript – le déchiffrement se fait uniquement dans ton navigateur.	金庫には JavaScript が必要です – 復号はあなたのブラウザ内でのみ行われます。
 Tresor-Passwort	Vault password	Mot de passe du coffre	金庫のパスワード
-Passwort wiederholen	Repeat password	Répéter le mot de passe	パスワードを再入力
 Empfehlung: dasselbe Passwort wie für den Abgleich in VRC Nexus – dann lesen App und Webseite dieselben Daten.	Tip: use the same password as for sync in VRC Nexus – then the app and the website read the same data.	Conseil : utilise le même mot de passe que pour la synchronisation dans VRC Nexus – l’app et le site lisent alors les mêmes données.	おすすめ：VRC Nexus の同期と同じパスワードを使うと、アプリとウェブサイトが同じデータを読めます。
 Neuer Tresor: mindestens 10 Zeichen. Das Passwort wird nirgends gespeichert.	New vault: at least 10 characters. The password is never stored anywhere.	Nouveau coffre : au moins 10 caractères. Le mot de passe n’est enregistré nulle part.	新しい金庫：10 文字以上。パスワードはどこにも保存されません。
 Verschlüsselt speichern	Save encrypted	Enregistrer chiffré	暗号化して保存
@@ -380,8 +379,6 @@ Hier nicht gezeigt	Not shown here	Non affichées ici	ここでは非表示
 Hier nicht zeigen	Don’t show here	Ne pas afficher ici	ここに表示しない
 Wieder zeigen	Show again	Afficher à nouveau	再び表示
 Deine GhostStrip-Freigabe gilt auch für „Beiträge“ im 18+-Bereich. Sehen können sie dort nur verifizierte Erwachsene (Verified 18+) mit eigener Einwilligung.	Your GhostStrip sharing also applies to “Posts” in the 18+ area. Only verified adults (Verified 18+) who have given their own consent can see them there.	Votre partage GhostStrip vaut aussi pour « Publications » dans l’espace 18+. Seuls des adultes vérifiés (Verified 18+) ayant consenti peuvent les y voir.	GhostStrip の公開許可は 18+ エリアの「投稿」にも適用されます。そこで閲覧できるのは、本人が同意した認証済みの成人（Verified 18+）だけです。
-Verstanden	Got it	Compris	了解
-Bitte wählen	Please choose	Veuillez choisir	選択してください
 möglicherweise minderjährig	possibly a minor	possiblement mineur·e	未成年の可能性
 ohne Einverständnis/heimlich	without consent/hidden	sans consentement/à l’insu	同意なし・隠し撮り
 Gewalt	Violence	Violence	暴力
@@ -407,7 +404,6 @@ Bitte bestätige zuerst den Einwilligungstext.	Please confirm the consent text f
 Dieser Beitrag wird hier nicht mehr gezeigt.	This post is no longer shown here.	Cette publication n’est plus affichée ici.	この投稿はここに表示されなくなりました。
 Dieser Beitrag wird wieder gezeigt.	This post is shown again.	Cette publication est de nouveau affichée.	この投稿を再び表示します。
 Beitrag nicht gefunden.	Post not found.	Publication introuvable.	投稿が見つかりません。
-Bitte einen Grund wählen.	Please choose a reason.	Veuillez choisir un motif.	理由を選んでください。
 Danke – deine Meldung ist eingegangen.	Thank you – your report has been received.	Merci – votre signalement a été reçu.	ありがとうございます。報告を受け付けました。
 Deine Freigaben zum Zeigen deiner Beiträge bleiben bestehen, bis du sie zurücknimmst.	Your permissions to show your posts stay in place until you withdraw them.	Vos autorisations d’affichage de vos publications restent actives tant que vous ne les retirez pas.	投稿の公開許可は、取り消すまで有効です。
 Auch meine Freigaben zurücknehmen	Also withdraw my sharing	Retirer aussi mes partages	公開許可もすべて取り消す

@@ -1,5 +1,5 @@
 // GhostCommunity E6-1: 🔒-Kanäle im Browser (inc/modules/community_enc.php, community_rooms.php; Fehlertexte aus rooms.php)
-🔒 Für verschlüsselte Kanäle richte zuerst die Verschlüsselung in diesem Browser ein – oder lege den Kanal in der App an.	🔒 For encrypted channels, first set up encryption in this browser – or create the channel in the app.	🔒 Pour les salons chiffrés, configure d’abord le chiffrement dans ce navigateur – ou crée le salon dans l’application.	🔒 暗号化チャンネルを使うには、まずこのブラウザで暗号化を設定するか、アプリでチャンネルを作成してください。
+Für verschlüsselte Kanäle richte zuerst die Verschlüsselung in diesem Browser ein – oder lege den Kanal in der App an.	For encrypted channels, first set up encryption in this browser – or create the channel in the app.	Pour les salons chiffrés, configure d’abord le chiffrement dans ce navigateur – ou crée le salon dans l’application.	暗号化チャンネルを使うには、まずこのブラウザで暗号化を設定するか、アプリでチャンネルを作成してください。
 Das ist kein verschlüsselter Kanal.	This is not an encrypted channel.	Ce n’est pas un salon chiffré.	これは暗号化チャンネルではありません。
 Zu viele Mitglieder für einen verschlüsselten Kanal (höchstens #).	Too many members for an encrypted channel (at most #).	Trop de membres pour un salon chiffré (# au maximum).	暗号化チャンネルのメンバーが多すぎます（最大#人）。
 Ungültige verschlüsselte Nachricht.	Invalid encrypted message.	Message chiffré non valide.	暗号化メッセージが無効です。
