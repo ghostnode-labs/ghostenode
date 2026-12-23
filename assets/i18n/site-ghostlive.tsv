@@ -33,10 +33,8 @@ Video: H.264, 1280×720, 30 Bilder je Sekunde, 2500–4500 kbit/s (CBR), Keyfram
 Ton ist nötig: AAC, 128 kbit/s. Ohne Tonspur startet die Sendung nicht.	Audio is required: AAC, 128 kbit/s. Without an audio track the stream does not start.	Le son est obligatoire : AAC, 128 kbit/s. Sans piste audio, la diffusion ne démarre pas.	音声が必須です：AAC、128 kbit/s。音声がないと配信が始まりません。
 Über 6000 kbit/s wird die Verbindung getrennt.	Above 6000 kbit/s the connection is cut.	Au-delà de 6000 kbit/s, la connexion est coupée.	6000 kbit/s を超えると接続が切断されます。
 Titel (freiwillig, für alle sichtbar)	Title (optional, visible to everyone)	Titre (facultatif, visible par tous)	タイトル（任意、全員に表示）
-Dauer	Duration	Durée	時間
-1 Stunde	1 hour	1 heure	1時間
-Stunden	hours	heures	時間
 Ich sende nur Jugendfreies, nur Musik, die ich streamen darf, und nur Menschen, die damit einverstanden sind. Mein Anzeigename ist für alle sichtbar.	I only stream all-ages content, only music I may stream, and only people who agreed. My display name is visible to everyone.	Je ne diffuse que du contenu tout public, de la musique que j’ai le droit de diffuser et des personnes d’accord. Mon nom affiché est visible par tous.	全年齢向けの内容、配信が許可された音楽、同意した人だけを配信します。表示名は全員に公開されます。
+Sendedauer	Stream length	Durée de diffusion	配信時間
 Sendefenster öffnen	Open stream window	Ouvrir un créneau	配信枠を開く
 Not-Stopp in der Zentrale	Emergency stop in the control centre	Arrêt d’urgence dans le centre de contrôle	管理センターの緊急停止
 Der Livestream	The livestream	La diffusion en direct	ライブ配信

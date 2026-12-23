@@ -6,6 +6,8 @@ body.lv { padding: 0; display: block; }
 .lv-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 16px; }
 .lv-head h1 { margin: 0; font-size: 1.5rem; }
 .lv-state { display: flex; align-items: center; gap: 8px; margin: 0; }
+.lv-dot { width: 10px; height: 10px; box-sizing: border-box; border: 2px solid var(--text-muted); border-radius: 50%; }
+.lv-dot.lv-on { border-color: var(--accent-red); background: var(--accent-red); }
 .lv-msg { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--panel-bg); }
 .lv-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; margin-bottom: 16px; }
 .lv-grid > .sz-s { grid-column: span 1; } .lv-grid > .sz-m { grid-column: span 2; } .lv-grid > .sz-l { grid-column: span 3; } .lv-grid > .sz-xl { grid-column: 1 / -1; }

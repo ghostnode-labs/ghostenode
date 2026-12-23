@@ -82,7 +82,7 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
 <main class="lv-wrap" id="main">
 <div class="lv-head">
     <h1>GhostLive</h1>
-    <p class="lv-state" role="status"><?php echo $live ? gn_dot('bad', 'live') . ' <b>Jetzt live</b>' : gn_dot('off', 'nicht live') . ' <span>Gerade ist nichts live.</span>'; ?></p>
+    <p class="lv-state" role="status"><span class="lv-dot<?php echo $live ? ' lv-on' : ''; ?>" aria-hidden="true"></span> <?php echo $live ? '<b>Jetzt live</b>' : '<span>Gerade ist nichts live.</span>'; ?></p>
 </div>
 <?php if ($error !== ''): ?><p class="lv-msg lv-error" role="alert"><?php echo $h($error); ?></p><?php endif; ?>
 <?php if ($done !== ''): ?><p class="lv-msg lv-ok" role="status"><?php echo $h($done); ?></p><?php endif; ?>
@@ -176,8 +176,8 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
                     <input type="hidden" name="act" value="open">
                     <label for="lv-title">Titel (freiwillig, für alle sichtbar)</label>
                     <input type="text" id="lv-title" name="title" maxlength="<?php echo GLIVE_TITLE_MAX; ?>">
-                    <label for="lv-hours">Dauer</label>
-                    <select id="lv-hours" name="hours"><?php foreach (GLIVE_HOURS as $n): ?><option value="<?php echo $n; ?>"<?php echo $n === 2 ? ' selected' : ''; ?>><?php echo $n === 1 ? '1 Stunde' : $n . ' Stunden'; ?></option><?php endforeach; ?></select>
+                    <label for="lv-hours">Sendedauer</label>
+                    <select id="lv-hours" name="hours"><?php foreach (GLIVE_HOURS as $n): ?><option value="<?php echo $n; ?>"<?php echo $n === 2 ? ' selected' : ''; ?>><?php echo $n . ' h'; ?></option><?php endforeach; ?></select>
                     <label class="lv-check"><input type="checkbox" name="rules" value="1" required> <span>Ich sende nur Jugendfreies, nur Musik, die ich streamen darf, und nur Menschen, die damit einverstanden sind. Mein Anzeigename ist für alle sichtbar.</span></label>
                     <button type="submit" class="btn btn-gold">Sendefenster öffnen</button>
                 </form>
