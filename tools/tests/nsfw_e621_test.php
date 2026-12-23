@@ -58,5 +58,10 @@ t(($o['id'] ?? '') === '21' && ($o['score'] ?? 0) === 3 && in_array('maler', $o[
 $body = json_encode([]);
 t(nsfw_search('e621', 'fox', 'nsfw', 'score', 1, 10)['posts'] === [], 'leere Liste → keine Beiträge, kein Fehler');
 
+// ---- neue e621-Schlagwörter statt „loli“/„young“
+$mk = fn(string $tag) => ['tags' => [$tag, 'solo'], 'rating' => 'e', 'title' => ''];
+foreach (['young_female', 'young_male', 'young_anthro', 'young_human', 'young_feral', 'cute_young_female', 'oppai_loli', 'lolidonk'] as $tag) t(!nsfw_allowed($mk($tag), 'all'), 'Beitrag gesperrt: ' . $tag);
+foreach (['young_adult', 'adult', 'mature_female', 'petite'] as $tag) t(nsfw_allowed($mk($tag), 'all'), 'Beitrag nicht gesperrt: ' . $tag);
+
 echo "\n" . ($fails ? "✖ $fails von $n fehlgeschlagen ($engine)" : "✔ $n Tests bestanden ($engine)") . "\n";
 exit($fails ? 1 : 0);

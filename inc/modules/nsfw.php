@@ -378,6 +378,7 @@ function nsfw_allowed(array $post, string $rating): bool {
     foreach (nsfw_blacklist() as $b) if (isset($tags[$b])) return false;
     if (nsfw_minor_defr(implode(' | ', $post['tags']) . ' | ' . (string)($post['title'] ?? ''))) return false;
     foreach ($post['tags'] as $t) foreach (NSFW_FORCED_BLACKLIST as $b) if (strpos($t, $b . '_(') === 0) return false;
+    foreach ($post['tags'] as $t) if (preg_match('/(?:^|_)young_(?!adults?(?:_|$))/', $t)) return false;   // e621 ersetzt „loli“/„young“ nach und nach durch „young_female“, „young_anthro“ …
     $r = $post['rating'];
     switch ($rating) {
         case 'safe': return $r === 's';
