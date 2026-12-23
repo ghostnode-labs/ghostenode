@@ -416,6 +416,9 @@ gtr_apply() {   # gtr_apply MODE SPRACHE… – Pakete, Modelle, Dienste; bei Fe
     gtr_key_ensure
     oldvenv=$(readlink "$GTR_DIR/venv" 2>/dev/null || true); oldset=$(readlink "$GTR_DATA/packages" 2>/dev/null || true)
     [ -f "$GTR_CONF" ] && oldconf=$(cat "$GTR_CONF")
+    # zuerst schreiben: scheitert das (volle Platte), laufen die bisherigen Dienste unberührt weiter
+    gtr_env_set GN_LIBRETRANSLATE_URL "http://127.0.0.1:$GTR_PORT"
+    gtr_env_set GN_LIBRETRANSLATE_KEY "$(cat "$GTR_CONF_DIR/apikey")"
     mem=$(gtr_mem_mb "$@")
     oldunits=$(mktemp -d) || die "Kein temporärer Ordner."
     gtr_units_copy "$GTR_UNIT_DIR" "$oldunits"
@@ -427,8 +430,6 @@ gtr_apply() {   # gtr_apply MODE SPRACHE… – Pakete, Modelle, Dienste; bei Fe
     # shellcheck disable=SC2034
     GTR_LANGS="$*"
     install -d -m 0750 "$CONF_DIR"; ( umask 077; save_kv "$GTR_CONF" GTR_MODE GTR_LANGS )
-    gtr_env_set GN_LIBRETRANSLATE_URL "http://127.0.0.1:$GTR_PORT"
-    gtr_env_set GN_LIBRETRANSLATE_KEY "$(cat "$GTR_CONF_DIR/apikey")"
     gtr_units "$mode" "$mem"
     if ! gtr_start_units "$mode" || ! gtr_smoke; then
         gtr_stop_units
