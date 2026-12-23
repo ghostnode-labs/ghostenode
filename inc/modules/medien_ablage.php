@@ -4,8 +4,8 @@
  * Medien-Ablage (Besitzerin 2026-12-23): Medien von medien.php direkt in den eigenen Ordner auf der Storage Box (Sub-Account, Basisordner
  * z. B. Bilder/Download) legen – NUR für das echte Konto der Besitzerin (nie „Ansicht als Rolle“, nie RootAdmin allein).
  *
- * Ablauf: Die Seite stellt für bereits gefilterte Beiträge je Datei einen signierten Beleg aus (HMAC über Modus, Quelle, ID, Original-URL,
- * Dateityp, Tags, Titel). Der Browser reiht nur diese Belege ein (Tabelle medien_ablage). tools/medien-ablage.php (Minuten-Timer, als
+ * Ablauf: Die Seite stellt für bereits gefilterte Beiträge je Datei einen signierten Beleg aus (HMAC über Konto, Zeit, Modus, Quelle, ID,
+ * Original-URL, Dateityp, Tags, Titel). Der Browser reiht nur diese Belege ein (Tabelle medien_ablage). tools/medien-ablage.php (Minuten-Timer, als
  * Webseiten-Benutzer) prüft Konto, Tor, Minderjährigenschutz und Rechner erneut, lädt in eine Wegwerfdatei und legt sie per SFTP ab
  * (erst .gnma-N.teil, dann Umbenennen ohne Überschreiben). Zugangsdaten verschlüsselt (crypto_encrypt, Schlüssel data/keys/).
  */
@@ -21,6 +21,9 @@ const MA_MAX_BYTES = 524288000;   // 500 MB je Datei
 const MA_TRIES = 3;
 const MA_KEEP = 2592000;          // fertige Einträge 30 Tage
 const MA_MARGIN = 104857600;      // so viel Platz muss auf der Box übrig bleiben
+const MA_BELEG_TTL = 86400;       // so lange nimmt das Einreihen einen Beleg an (Favoriten bekommen beim Anzeigen einen neuen)
+const MA_LOCAL_RESERVE = 1073741824;   // so viel bleibt auf dem Server frei (zusätzlich zur größten erlaubten Datei)
+const MA_WAIT_TOR = 'Ein Teil wartet: Der Bereich dafür ist gerade geschlossen.';
 const MA_SETTING = 'medien_ablage_cfg';
 const MA_NO_DOWNLOAD = ['youtube', 'twitch', 'iwara', 'strip'];   // nur eingebettet bzw. eigener Dienst
 const MA_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'mp4', 'webm', 'mov'];
@@ -65,6 +68,7 @@ function ma_minor_ok(array $pl, int $uid): bool {
     $tags = array_map(fn($t) => nsfw_norm_tag((string)$t), (array)$pl['g']);
     $ok = nsfw_allowed(['tags' => $tags, 'title' => (string)$pl['t'], 'rating' => (string)$pl['r']], $pl['m'] === 'sfw' ? 'safe' : 'all')
         && !array_intersect($tags, array_merge(NSFW_FORCED_BLACKLIST, NSFW_HARD_BLACKLIST));
+    if ($ok && $pl['q'] === 'pixiv') { require_once __DIR__ . '/nsfwpixiv.php'; $ok = !nsfw_pixiv_blocked([(string)$pl['t']], array_map('strval', (array)$pl['g'])); }   // dort zusätzlich japanische Begriffe
     $GLOBALS['__nsfw_owner_free'] = $old;
     return $ok;
 }
@@ -76,14 +80,16 @@ function ma_sign(array $pl): string {
     $b = ma_b64((string)json_encode($pl, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
     return $b . '.' . substr(hash_hmac('sha256', 'medien-ablage-v1|' . $b, nsfw_proxy_secret()), 0, 40);
 }
-/** → Inhalt eines gültigen Belegs oder null */
-function ma_verify(string $token): ?array {
+/** → Inhalt eines gültigen Belegs dieses Kontos oder null. $fresh = true: höchstens MA_BELEG_TTL alt (Einreihen, Merken); sonst zählt nur die Unterschrift. */
+function ma_verify(string $token, int $uid, bool $fresh = false): ?array {
     [$b, $s] = explode('.', $token, 2) + [1 => ''];
     if (strlen($token) > 12000 || !hash_equals(substr(hash_hmac('sha256', 'medien-ablage-v1|' . $b, nsfw_proxy_secret()), 0, 40), $s)) return null;
     $pl = json_decode((string)base64_decode(strtr($b, '-_', '+/')), true);
     if (!is_array($pl) || !in_array($pl['m'] ?? '', ['sfw', 'nsfw'], true)) return null;
     foreach (['q', 'i', 'u', 'e', 't', 'r'] as $k) if (!is_string($pl[$k] ?? null)) return null;
-    return is_array($pl['g'] ?? null) && is_int($pl['n'] ?? null) ? $pl : null;
+    if (!is_array($pl['g'] ?? null) || !is_int($pl['n'] ?? null) || !is_int($pl['b'] ?? null) || !is_int($pl['z'] ?? null)) return null;
+    if ($uid <= 0 || $pl['b'] !== $uid || ($fresh && (time() - $pl['z'] > MA_BELEG_TTL || $pl['z'] > time() + 300))) return null;
+    return $pl;
 }
 
 function ma_ext_of(string $url, string $fallback): string {
@@ -113,7 +119,7 @@ function ma_issue(array $p, string $mode, int $uid): ?array {
     $out = [];
     foreach (ma_files($p) as $i => [$url, $ext]) {
         if (!ma_url_ok($url, $mode, $src)) continue;
-        $pl = ['m' => $mode, 'q' => $src, 'i' => $id, 'n' => $i + 1, 'u' => $url, 'e' => $ext, 'r' => (string)($p['rating'] ?? 'e'),
+        $pl = ['b' => $uid, 'z' => time(), 'm' => $mode, 'q' => $src, 'i' => $id, 'n' => $i + 1, 'u' => $url, 'e' => $ext, 'r' => (string)($p['rating'] ?? 'e'),
             't' => mb_substr((string)($p['title'] ?? ''), 0, 200), 'g' => array_slice(array_values(array_map('strval', (array)($p['tags'] ?? []))), 0, 120)];
         if (!ma_minor_ok($pl, $uid)) return null;
         $out[] = ['t' => ma_sign($pl), 'n' => ma_name($src, $id, $ext, $i + 1)];
@@ -122,13 +128,13 @@ function ma_issue(array $p, string $mode, int $uid): ?array {
 }
 
 /** Belege, die ein Beitrag aus dem Browser mitbringt, für den Favoriten merken (nur gültige zum selben Beitrag) */
-function ma_fav_tokens(string $rawJson): array {
+function ma_fav_tokens(string $rawJson, int $uid): array {
     $p = json_decode($rawJson, true);
     if (!is_array($p)) return [];
     $out = [];
     foreach (array_slice((array)($p['dl']['f'] ?? []), 0, 20) as $f) {
         $t = (string)($f['t'] ?? '');
-        $pl = ma_verify($t);
+        $pl = ma_verify($t, $uid, true);
         if ($pl !== null && $pl['q'] === (string)($p['provider'] ?? '') && $pl['i'] === (string)($p['id'] ?? '')) $out[] = $t;
     }
     return $out;
@@ -151,14 +157,21 @@ function ma_annotate(array $posts, string $mode, int $uid, bool $fresh): array {
         else {
             $files = [];
             foreach ($stored as $t) {
-                $pl = ma_verify((string)$t);
+                $pl = ma_verify((string)$t, $uid);
                 if ($pl !== null && $pl['m'] === $mode && $pl['q'] === ($p['provider'] ?? '') && $pl['i'] === (string)($p['id'] ?? '') && ma_url_ok($pl['u'], $mode, $pl['q']) && ma_minor_ok($pl, $uid))
-                    $files[] = ['t' => (string)$t, 'n' => ma_name($pl['q'], $pl['i'], $pl['e'], $pl['n'])];
+                    $files[] = ['t' => ma_sign(['z' => time()] + $pl), 'n' => ma_name($pl['q'], $pl['i'], $pl['e'], $pl['n'])];
             }
             if ($files) $dl = ['f' => $files];
         }
         if ($dl) $p['dl'] = $dl + ['s' => isset($saved[($p['provider'] ?? '') . ':' . ($p['id'] ?? '')])];
     }
+    unset($p);
+    return $posts;
+}
+
+/** Gemerkte Belege nie ausgeben, wenn die Ablage für diese Sitzung nicht gilt („Ansicht als Rolle“, früheres Besitz-Konto) */
+function ma_strip(array $posts): array {
+    foreach ($posts as &$p) if (is_array($p)) unset($p['dl'], $p['dlt']);
     unset($p);
     return $posts;
 }
@@ -178,7 +191,7 @@ function ma_add(array $u, array $G, array $tokens): array {
     $ins = $db->prepare("INSERT INTO medien_ablage (user_id, modus, quelle, post_id, url, name, beleg, status, created) VALUES (?, ?, ?, ?, ?, ?, ?, 'neu', ?)");
     $res = ['neu' => 0, 'schon' => 0, 'abgelehnt' => 0];
     foreach ($tokens as $t) {
-        $pl = is_string($t) ? ma_verify($t) : null;
+        $pl = is_string($t) ? ma_verify($t, $uid, true) : null;
         // 18+-Beleg nur, solange der 18+-Modus JETZT offen ist (Verified 18+, NSFW an, Not-Aus, Auszeit)
         if ($pl === null || ($pl['m'] === 'nsfw' && !ma_nsfw_now($u, $G)) || !ma_url_ok($pl['u'], $pl['m'], $pl['q']) || !ma_minor_ok($pl, $uid)) { $res['abgelehnt']++; continue; }
         $dup->execute([$uid, $pl['q'], $pl['i'], $pl['u']]);
@@ -197,22 +210,23 @@ function ma_nsfw_now(array $u, array $G): bool {
     return empty(az18_eval($u)['locked']);
 }
 
-/** Stand der letzten 24 Stunden und aller offenen Aufträge */
-function ma_status(int $uid): array {
+/** Stand der letzten 24 Stunden und aller offenen Aufträge. $all = false (Seite nicht im zweiten Modus): nur SFW-Aufträge – Zahlen, Namen und Hinweise. */
+function ma_status(int $uid, bool $all): array {
     $db = site_db();
-    $q = $db->prepare("SELECT status, COUNT(*) AS n FROM medien_ablage WHERE user_id = ? AND (created >= ? OR status IN ('neu', 'laedt')) GROUP BY status");
+    $only = $all ? '' : " AND modus = 'sfw'";
+    $q = $db->prepare("SELECT status, COUNT(*) AS n FROM medien_ablage WHERE user_id = ? AND (created >= ? OR status IN ('neu', 'laedt'))$only GROUP BY status");
     $q->execute([$uid, time() - 86400]);
     $n = ['neu' => 0, 'laedt' => 0, 'fertig' => 0, 'da' => 0, 'fehler' => 0];
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $n[$r['status']] = (int)$r['n'];
-    $e = $db->prepare("SELECT id, name, fehler FROM medien_ablage WHERE user_id = ? AND status = 'fehler' AND created >= ? ORDER BY id DESC LIMIT 50");
+    $e = $db->prepare("SELECT id, name, fehler FROM medien_ablage WHERE user_id = ? AND status = 'fehler' AND created >= ?$only ORDER BY id DESC LIMIT 50");
     $e->execute([$uid, time() - 86400]);
     $c = ma_cfg();
     return ['offen' => $n['neu'] + $n['laedt'], 'gespeichert' => $n['fertig'] + $n['da'], 'gesamt' => array_sum($n), 'fehler' => $n['fehler'],
         'liste' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'grund' => (string)$r['fehler']], $e->fetchAll(PDO::FETCH_ASSOC)),
-        'hinweis' => $n['neu'] + $n['laedt'] > 0 ? (string)($c['wait'] ?? '') : '', 'verbunden' => ma_connected($c)];
+        'hinweis' => $n['neu'] + $n['laedt'] > 0 && ($all || ($c['wait'] ?? '') !== MA_WAIT_TOR) ? (string)($c['wait'] ?? '') : '', 'verbunden' => ma_connected($c)];
 }
-function ma_retry(int $uid, array $ids): int {
-    $q = site_db()->prepare("UPDATE medien_ablage SET status = 'neu', versuche = 0, fehler = '' WHERE id = ? AND user_id = ? AND status = 'fehler'");
+function ma_retry(int $uid, array $ids, bool $all): int {
+    $q = site_db()->prepare("UPDATE medien_ablage SET status = 'neu', versuche = 0, fehler = '' WHERE id = ? AND user_id = ? AND status = 'fehler'" . ($all ? '' : " AND modus = 'sfw'"));
     $n = 0;
     foreach (array_slice($ids, 0, MA_MAX_ADD) as $id) { $q->execute([(int)$id, $uid]); $n += $q->rowCount(); }
     return $n;
@@ -220,7 +234,31 @@ function ma_retry(int $uid, array $ids): int {
 
 // ---------------------------------------------------------------- Einstellungen (Storage Box)
 
-function ma_cfg(): array { $c = json_decode((string)setting(MA_SETTING, ''), true); return is_array($c) ? $c : []; }
+/** Rohtext aus der Datenbank (nie der Zwischenspeicher: der Hintergrund-Lauf dauert Minuten, währenddessen kann sich alles ändern) */
+function ma_cfg_raw(): string {
+    $q = site_db()->prepare('SELECT value FROM settings WHERE key = ?');
+    $q->execute([MA_SETTING]);
+    $v = $q->fetchColumn(); $q->closeCursor();
+    return $v === false ? '' : (string)$v;
+}
+/** Zugang – gilt nur für das Konto, das ihn eingetragen hat, solange es das der Besitzerin ist (sonst leer) */
+function ma_cfg(?string $raw = null): array {
+    $c = json_decode($raw ?? ma_cfg_raw(), true);
+    return is_array($c) && (int)($c['uid'] ?? 0) > 0 && (int)$c['uid'] === roles_owner_id() ? $c : [];
+}
+/** Einzelne Felder ändern, NUR wenn noch derselbe Zugang gespeichert ist ($c) – ein inzwischen entfernter oder neuer Zugang bleibt, wie er ist */
+function ma_cfg_patch(array $c, array $set): bool {
+    for ($i = 0; $i < 3; $i++) {
+        $raw = ma_cfg_raw(); $now = ma_cfg($raw);
+        if (!$now || ($now['pw'] ?? null) !== ($c['pw'] ?? null) || ($now['host'] ?? '') !== ($c['host'] ?? '')) return false;
+        $new = (string)json_encode($set + $now, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($new === $raw) return true;
+        $q = site_db()->prepare('UPDATE settings SET value = ? WHERE key = ? AND value = ?');
+        $q->execute([$new, MA_SETTING, $raw]);
+        if ($q->rowCount() > 0) { $s = &setting_cache(); $s[MA_SETTING] = $new; return true; }
+    }
+    return false;
+}
 function ma_cfg_store(array $c): void { set_setting(MA_SETTING, $c ? (string)json_encode($c, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : ''); }
 function ma_connected(?array $c = null): bool { $c = $c ?? ma_cfg(); return !empty($c['user']) && !empty($c['pw']) && !empty($c['known']) && !empty($c['ok']); }
 
@@ -245,7 +283,7 @@ function ma_cfg_save(array $in): string {
     if ($pw === '' && (!$same || empty($c['pw']))) throw new NsfwError('Bitte das Passwort des Sub-Accounts eingeben.');
     if (strlen($pw) > 200 || preg_match('/[\x00\r\n]/', $pw)) throw new NsfwError('Dieses Passwort geht nicht.');
     if ($pw !== '' && !function_exists('openssl_encrypt')) throw new NsfwError('Verschlüsselung fehlt (PHP-Erweiterung openssl) – nicht gespeichert.');
-    $new = ['host' => $host, 'user' => $user, 'pw' => $pw !== '' ? crypto_encrypt('medien_ablage', $pw) : $c['pw'], 'known' => $same ? (string)($c['known'] ?? '') : '',
+    $new = ['uid' => roles_owner_id(), 'host' => $host, 'user' => $user, 'pw' => $pw !== '' ? crypto_encrypt('medien_ablage', $pw) : $c['pw'], 'known' => $same ? (string)($c['known'] ?? '') : '',
         'ok' => 0, 'msg' => '', 'wait' => '', 'at' => time()];
     ma_cfg_store($new);
     audit('Medien-Speicher: Zugang geändert');
@@ -270,7 +308,7 @@ function ma_test(string $confirm = ''): array {
         if (!in_array($k['fp'], MA_HOSTKEYS, true)) return ['ok' => false, 'msg' => 'Fingerabdruck ' . $k['fp'] . ' stimmt nicht mit dem von Hetzner veröffentlichten überein – abgebrochen.'];
         if ($confirm !== $k['fp']) return ['ok' => false, 'confirm' => $k['fp'], 'msg' => 'Erste Verbindung: Fingerabdruck ' . $k['fp'] . ' (ED25519) – er stimmt mit dem von Hetzner veröffentlichten überein.'];
         $c['known'] = $k['line'];
-        ma_cfg_store($c);
+        if (!ma_cfg_patch($c, ['known' => $k['line']])) throw new NsfwError('Der Zugang wurde gerade geändert – bitte noch einmal testen.');
     }
     $login = ma_login($c);
     if ($login === null) throw new NsfwError('Das gespeicherte Passwort ist nicht lesbar – bitte neu eingeben.');
@@ -284,26 +322,25 @@ function ma_test(string $confirm = ''): array {
     $why = ma_sftp_error($r);
     $good = $why === '' && is_file($b) && file_get_contents($b) === $body;
     @unlink($a); @unlink($b);
-    $c['ok'] = $good ? 1 : 0;
-    $c['msg'] = $good ? '' : (MA_SFTP_MSG[$why ?: 'fehler']);
-    $c['at'] = time();
-    ma_cfg_store($c);
-    return ['ok' => $good, 'msg' => $good ? 'Verbunden – Schreiben, Lesen und Löschen gehen.' : $c['msg']];
+    $msg = $good ? '' : (MA_SFTP_MSG[$why ?: 'fehler']);
+    if (!ma_cfg_patch($c, ['ok' => $good ? 1 : 0, 'msg' => $msg, 'at' => time()])) throw new NsfwError('Der Zugang wurde gerade geändert – bitte noch einmal testen.');
+    return ['ok' => $good, 'msg' => $good ? 'Verbunden – Schreiben, Lesen und Löschen gehen.' : $msg];
 }
 
 // ---------------------------------------------------------------- Aktionen der Seite (nur nach ma_allowed aufrufen)
 
 function ma_api(array $u, array $G, string $act, array $in): array {
     $uid = (int)$u['id'];
+    $all = ma_nsfw_now($u, $G);
     switch ($act) {
         case 'ablage_add':
             $tok = json_decode((string)($in['tokens'] ?? ''), true);
-            return ma_add($u, $G, is_array($tok) ? array_values($tok) : []) + ['stand' => ma_status($uid)];
+            return ma_add($u, $G, is_array($tok) ? array_values($tok) : []) + ['stand' => ma_status($uid, $all)];
         case 'ablage_status':
-            return ['stand' => ma_status($uid)];
+            return ['stand' => ma_status($uid, $all)];
         case 'ablage_retry':
             $ids = json_decode((string)($in['ids'] ?? ''), true);
-            return ['neu' => ma_retry($uid, is_array($ids) ? $ids : []), 'stand' => ma_status($uid)];
+            return ['neu' => ma_retry($uid, is_array($ids) ? $ids : [], $all), 'stand' => ma_status($uid, $all)];
         case 'ablage_cfg':
             if (!empty($in['remove'])) { ma_cfg_remove(); return ['ok' => true, 'msg' => 'Zugang entfernt.', 'card' => ma_card_state()]; }
             $msg = ma_cfg_save($in);
@@ -352,15 +389,16 @@ function ma_fetch(string $url, string $mode, string $source, $fh): string {
 
 /** Ein Lauf (Minuten-Timer). → Textzeile für das Protokoll (ohne Geheimnisse, ohne Adressen) */
 function ma_run(int $budget = 540): string {
+    $db = site_db();
+    $db->prepare("DELETE FROM medien_ablage WHERE status IN ('fertig', 'da', 'fehler') AND created < ?")->execute([time() - MA_KEEP]);   // auch ohne Zugang
     $c = ma_cfg();
     $login = ma_login($c);
     if ($login === null) return '';   // ohne Zugang sofort fertig
-    $db = site_db();
     $work = ma_workdir();
     $lock = fopen($work . '/lauf.lock', 'c');
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return 'läuft schon';
-    $db->prepare("DELETE FROM medien_ablage WHERE status IN ('fertig', 'da', 'fehler') AND created < ?")->execute([time() - MA_KEEP]);
-    $db->exec("UPDATE medien_ablage SET status = 'neu' WHERE status = 'laedt'");   // abgebrochener Lauf (die Sperre ist unsere)
+    // abgebrochener Lauf (die Sperre ist unsere): zählt als Versuch, sonst käme eine Datei, die jeden Lauf sprengt, ewig wieder als erste dran
+    $db->exec("UPDATE medien_ablage SET status = CASE WHEN versuche + 1 >= " . MA_TRIES . " THEN 'fehler' ELSE 'neu' END, fehler = 'Der Lauf wurde unterbrochen.', versuche = versuche + 1 WHERE status = 'laedt'");
     if (!(int)$db->query("SELECT COUNT(*) FROM medien_ablage WHERE status = 'neu'")->fetchColumn()) return '';
     $why = null;
     $names = ma_box_list($login, $why);
@@ -370,25 +408,28 @@ function ma_run(int $budget = 540): string {
         if (preg_match('/^\.gnma-\d+\.teil$/D', $n)) { ma_sftp(['-rm ' . ma_q($n)], $login, 30); continue; }   // nur eigene Reste
         $have[mb_strtolower($n)] = true;
     }
-    $end = time() + $budget; $last = ''; $skip = []; $done = 0; $fail = 0; $wait = '';
+    $end = time() + $budget; $last = ''; $cur = 0; $done = 0; $fail = 0; $wait = '';
     $sleep = $GLOBALS['__ma_sleep'] ?? 'sleep';
+    $next = $db->prepare("SELECT * FROM medien_ablage WHERE status = 'neu' AND id > ? ORDER BY id LIMIT 1");   // jeder Auftrag höchstens einmal je Lauf
     while (time() < $end) {
-        $rows = $db->query("SELECT * FROM medien_ablage WHERE status = 'neu' ORDER BY id LIMIT 500")->fetchAll(PDO::FETCH_ASSOC);
-        $row = null;
-        foreach ($rows as $x) if (!isset($skip[$x['id']])) { $row = $x; break; }
-        if ($row === null) break;
-        $id = (int)$row['id']; $uid = (int)$row['user_id'];
+        $next->execute([$cur]);
+        $row = $next->fetch(PDO::FETCH_ASSOC); $next->closeCursor();
+        if (!$row) break;
+        $cur = $id = (int)$row['id']; $uid = (int)$row['user_id'];
         $set = function (string $status, string $err = '', int $tries = 0, int $bytes = 0, ?string $name = null) use ($db, $id, $row) {
             $db->prepare('UPDATE medien_ablage SET status = ?, fehler = ?, versuche = versuche + ?, bytes = ?, name = ?, done = ? WHERE id = ?')
                 ->execute([$status, mb_substr($err, 0, 200), $tries, $bytes, $name ?? $row['name'], in_array($status, ['fertig', 'da', 'fehler'], true) ? time() : 0, $id]);
         };
-        $u = user_load($uid);
-        if (!ma_allowed($u)) { $set('fehler', 'Nur das Konto der Besitzerin.'); $fail++; continue; }
-        $pl = ma_verify((string)$row['beleg']);
+        $again = fn(string $err) => $set((int)$row['versuche'] + 1 >= MA_TRIES ? 'fehler' : 'neu', $err, 1);
+        $open = ma_open($uid, (string)$row['modus'] === 'sfw' ? 'sfw' : 'nsfw', $c);
+        if ($open === 'zugang') break;   // entfernt oder geändert: sofort aufhören
+        if ($open === 'konto') { $set('fehler', 'Nur das Konto der Besitzerin.'); $fail++; continue; }
+        $pl = ma_verify((string)$row['beleg'], $uid);
         if ($pl === null || $pl['u'] !== $row['url'] || $pl['q'] !== $row['quelle'] || $pl['m'] !== $row['modus']) { $set('fehler', 'Beleg ungültig.'); $fail++; continue; }
-        if ($pl['m'] === 'nsfw' && !medien_nsfw_allowed($u)) { $skip[$id] = true; $wait = 'Ein Teil wartet: Der Bereich dafür ist gerade geschlossen.'; continue; }   // bleibt stehen
+        if ($open === 'tor') { $wait = MA_WAIT_TOR; continue; }   // bleibt stehen
         if (!ma_url_ok($pl['u'], $pl['m'], $pl['q']) || !ma_minor_ok($pl, $uid)) { $set('fehler', 'Gesperrt (Filter).'); $fail++; continue; }
         if (isset($have[mb_strtolower($row['name'])])) { $set('da'); $done++; continue; }
+        if (ma_local_free() < MA_MAX_BYTES + MA_LOCAL_RESERVE) { $wait = 'Auf dem Server ist gerade zu wenig Platz für die Zwischendatei – die Aufträge warten.'; break; }
         $free = ma_box_free($login);
         if ($free !== null && $free < MA_MARGIN) { $wait = 'Der Speicher ist voll – die Aufträge warten.'; break; }
         if ($last === $pl['q']) $sleep(2);   // Pause je Quelle
@@ -404,10 +445,17 @@ function ma_run(int $budget = 540): string {
             $name = ma_name($pl['q'], $pl['i'], $ext, $pl['n']);
             if (isset($have[mb_strtolower($name)])) { $set('da', '', 0, 0, $name); $done++; continue; }
             if ($free !== null && $free < $size + MA_MARGIN) { $set('neu'); $wait = 'Der Speicher ist voll – die Aufträge warten.'; break; }
+            // Laden und Übertragen dauern: vor jedem Schritt noch einmal prüfen, ob es noch erlaubt ist (Not-Aus, Privat, Konto, Zugang)
+            if (($open = ma_open($uid, $pl['m'], $c)) !== '') { $set('neu'); if ($open === 'tor') { $wait = MA_WAIT_TOR; continue; } break; }
             $path = stream_get_meta_data($fh)['uri'];
             $r = ma_sftp(['put ' . ma_q($path) . ' ' . ma_q($teil)], $login, 900);
             if (($e = ma_sftp_error($r)) !== '') throw new MaBoxError($e);
             if (ma_box_size($login, $teil) !== $size) throw new RuntimeException('Übertragung unvollständig.');
+            if (($open = ma_open($uid, $pl['m'], $c)) !== '') {
+                $set('neu'); ma_sftp(['-rm ' . ma_q($teil)], $login, 30);
+                if ($open === 'tor') { $wait = MA_WAIT_TOR; continue; }
+                break;
+            }
             $r = ma_sftp(['rename -l ' . ma_q($teil) . ' ' . ma_q($name)], $login, 30);   // überschreibt nie
             if ($r['rc'] !== 0) {
                 if (ma_box_size($login, $name) === null) throw new RuntimeException('Umbenennen auf der Storage Box fehlgeschlagen.');
@@ -417,15 +465,17 @@ function ma_run(int $budget = 540): string {
             $have[mb_strtolower($name)] = true;
             $set('fertig', '', 0, $size, $name); $done++;
         } catch (MaBoxError $e) {
-            $set('neu');
-            $wait = MA_SFTP_MSG[$e->getMessage()] ?? MA_SFTP_MSG['fehler'];
+            $k = $e->getMessage();
+            $wait = MA_SFTP_MSG[$k] ?? MA_SFTP_MSG['fehler'];
+            // Anmeldung/Netz: liegt nie an der Datei. Zeit/unklarer Fehler kann an ihr liegen → zählt, sonst blockiert sie die Schlange für immer
+            if (in_array($k, ['zeit', 'fehler'], true)) { $again($wait); $fail++; } else $set('neu');
             ma_sftp(['-rm ' . ma_q($teil)], $login, 20);
-            if (in_array($e->getMessage(), ['auth', 'hostkey'], true)) ma_wait($c, $wait, true);
+            if (in_array($k, ['auth', 'hostkey'], true)) ma_wait($c, $wait, true);
             break;
         } catch (RuntimeException $e) {
             ma_sftp(['-rm ' . ma_q($teil)], $login, 20);
-            $set((int)$row['versuche'] + 1 >= MA_TRIES ? 'fehler' : 'neu', $e->getMessage(), 1);
-            $skip[$id] = true; $fail++;
+            $again($e->getMessage());
+            $fail++;
         } finally {
             if (is_resource($fh)) fclose($fh);   // tmpfile() wird damit gelöscht
         }
@@ -434,23 +484,32 @@ function ma_run(int $budget = 540): string {
     return $done + $fail > 0 || $wait !== '' ? 'gespeichert ' . $done . ', Fehler ' . $fail . ($wait !== '' ? ' – ' . $wait : '') : '';
 }
 
-/** Fehler der Box beim Lauf (Grund als Schlüssel von MA_SFTP_MSG) – zählt nie als Versuch des Auftrags */
+/** Fehler der Box beim Lauf (Grund als Schlüssel von MA_SFTP_MSG) */
 final class MaBoxError extends RuntimeException {}
 
-/** Wartegrund merken (nur wenn der Zugang inzwischen nicht geändert wurde) */
+/** Wartegrund merken (nur wenn der Zugang inzwischen nicht geändert oder entfernt wurde) */
 function ma_wait(array $c, string $why, bool $broken): string {
-    $now = ma_cfg();
-    if (($now['pw'] ?? null) === ($c['pw'] ?? null)) {
-        $now['wait'] = $why;
-        if ($broken) { $now['ok'] = 0; $now['msg'] = $why; }
-        ma_cfg_store($now);
-    }
+    ma_cfg_patch($c, ['wait' => $why] + ($broken ? ['ok' => 0, 'msg' => $why] : []));
     return $why;
 }
 
-/** Datenexport: eigene Aufträge ohne Belege */
+/** Einstellungen der Seite neu lesen (Not-Aus, Schalter, Sperrlisten): der Zwischenspeicher gilt sonst für den ganzen Prozess */
+function ma_refresh(): void { $s = &setting_cache(); $s = null; }
+
+/** Darf dieser Auftrag JETZT laufen? Konto, Zugang und Tor frisch gelesen. → '' | 'zugang' | 'konto' | 'tor' */
+function ma_open(int $uid, string $mode, array $c): string {
+    ma_refresh();
+    if ((ma_cfg()['pw'] ?? null) !== ($c['pw'] ?? null)) return 'zugang';
+    $u = user_load($uid);
+    if (!ma_allowed($u)) return 'konto';
+    return $mode === 'nsfw' && !medien_nsfw_allowed($u) ? 'tor' : '';
+}
+/** freier Platz für die Zwischendatei auf dem Server */
+function ma_local_free(): float { return (float)($GLOBALS['__ma_local_free'] ?? (@disk_free_space(sys_get_temp_dir()) ?: 0)); }
+
+/** Datenexport (Mein Bereich): eigene SFW-Aufträge ohne Belege – die übrigen stehen im eigenen Export hinter dem Tor (a94_g18_sources) */
 function ma_export(int $uid): array {
-    $q = site_db()->prepare('SELECT modus, quelle, post_id, url, name, status, fehler, bytes, created, done FROM medien_ablage WHERE user_id = ? ORDER BY id');
+    $q = site_db()->prepare("SELECT modus, quelle, post_id, url, name, status, fehler, bytes, created, done FROM medien_ablage WHERE user_id = ? AND modus = 'sfw' ORDER BY id");
     $q->execute([$uid]);
     return $q->fetchAll(PDO::FETCH_ASSOC);
 }
@@ -485,7 +544,7 @@ function ma_card_html(string $class): string {
 
 /** Kopfleiste, Datenblock, Stylesheet und Skript – nur für die Besitzerin */
 function ma_assets_html(array $G, int $uid): string {
-    $s = ma_status($uid);
+    $s = ma_status($uid, ($G['mode'] ?? '') === 'nsfw');
     $data = ['mode' => $G['mode'] ?? 'sfw', 'uid' => $uid, 'verbunden' => $s['verbunden'], 'stand' => $s, 'max' => MA_MAX_ADD];
     return '<link rel="stylesheet" href="assets/css/medien-ablage.css"><script type="application/json" id="mdaData">'
         . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . '</script><script src="assets/js/medien-ablage.js"></script>';

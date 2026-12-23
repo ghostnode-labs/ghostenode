@@ -20,7 +20,7 @@ vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies,
 nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, 'T', ?, ?, '18+', ?, ?, 1, 0)")->execute([$vid, time(), time(), time(), time() + 86400]);
 nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$vid]);
 set_setting('nsfw_age_' . $uid, date('c'));
-ma_cfg_store(['host' => 'u1-sub1.your-storagebox.de', 'user' => 'u1-sub1', 'pw' => crypto_encrypt('medien_ablage', 'attrappe'), 'known' => 'x', 'ok' => 1, 'msg' => '', 'wait' => '']);
+ma_cfg_store(['uid' => roles_owner_id(), 'host' => 'u1-sub1.your-storagebox.de', 'user' => 'u1-sub1', 'pw' => crypto_encrypt('medien_ablage', 'attrappe'), 'known' => 'x', 'ok' => 1, 'msg' => '', 'wait' => '']);
 file_put_contents($tmp . '/mock.php', <<<'MOCK'
 <?php
 $GLOBALS['__net_resolve'] = fn(string $h) => ['93.184.216.34'];
