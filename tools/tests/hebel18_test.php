@@ -220,10 +220,11 @@ $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', str
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '2'] + getenv());
 for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
 $HO = 'http://localhost:' . $port;
-$req = function (string $path, string $jar) use ($HO, $port): array {
+$req = function (string $path, string $jar, string $method = 'GET') use ($HO, $port): array {
     $ch = curl_init($HO . $path);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_HEADER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_RESOLVE => ['localhost:' . $port . ':127.0.0.1'],
         CURLOPT_HTTPHEADER => ['Sec-Fetch-Mode: navigate', 'Sec-Fetch-Dest: document', 'Accept: text/html'], CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar]);
+    if ($method === 'HEAD') curl_setopt($ch, CURLOPT_NOBODY, true); elseif ($method === 'POST') curl_setopt($ch, CURLOPT_POSTFIELDS, 'x=1');
     $r = (string)curl_exec($ch); $c = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE); curl_close($ch);
     return ['code' => $c, 'head' => substr($r, 0, $hs), 'body' => substr($r, $hs)];
 };
@@ -244,6 +245,38 @@ try {
     $r = $req('/g18.php', $jg); t(str_contains($r['body'], 'admin.php?next=g18.php'), 'HTTP Stufe 2: von dort zur Anmeldung und zurück');
     $r = $req('/regeln18.php', $jm); t($r['code'] === 200 && !$isWarn($r), 'HTTP Stufe 2: verifiziertes Mitglied → Regeln 18+ (unverändert)');
     $r = $req('/regeln18.php', $ju); t($isWarn($r), 'HTTP Stufe 2: Regeln 18+ für Ungeprüfte → Seite „403 · 18+“');
+    // Formulare, HEAD und Datei-/Kombi-Parameter: nie die Seite
+    $ok2 = true; foreach ($pages as $pg) foreach (['POST', 'HEAD'] as $mt) foreach ([$jg, $ju] as $j) { $r = $req($pg, $j, $mt); if (str_contains($r['body'], 'Ab hier 18+') || ($j === $jg && $mt === 'HEAD' && $r['code'] === 403)) { $ok2 = false; echo "   $mt $pg → " . $r['code'] . "\n"; } }
+    t($ok2, 'HTTP Stufe 2: POST und HEAD bekommen nie die Seite');
+    $ok2 = true; foreach (['/medien.php?modus[]=nsfw', '/medien.php?modus=NSFW', '/medien.php?modus=nsfw&img=abc&s=x', '/medien.php?modus=nsfw&img[]=a', '/medien.php?modus=nsfw&box=abc', '/g18.php?dict=1', '/g18.php?gwm=abc', '/strip.php?m=abc&p=0123456789abcdef01234567', '/nsfw.php?img=abc&s=x'] as $pg)
+        foreach ([$jg, $ju] as $j) { $r = $req($pg, $j); if (preg_match('/18\+|🔞|NSFW/u', strip_tags($r['body']))) { $ok2 = false; echo "   $pg → " . $r['code'] . "\n"; } }
+    t($ok2, 'HTTP Stufe 2: Bild-, Datei- und Kombi-Parameter bleiben ohne 18+-Hinweis');
+    // Zurücknehmen geht auch ohne gültige Altersprüfung; Bann, NSFW aus, Ein-Klick-Privat, abgelaufen
+    $db->prepare('DELETE FROM g18_optin WHERE user_id = ?')->execute([$U]);
+    $db->prepare('INSERT INTO g18_optin (user_id, adult_ok, on_at, updated) VALUES (?, 1, ?, ?)')->execute([$U, time(), time()]);
+    $r = $req('/g18.php', $ju); t($r['code'] === 403 && !$isWarn($r) && str_contains($r['body'], 'value="g18_optout"'), 'HTTP Stufe 2: eingeschaltet, Altersprüfung fehlt → „ausschalten“ bleibt erreichbar');
+    $db->prepare('DELETE FROM g18_optin WHERE user_id = ?')->execute([$U]);
+    foreach (['chat18', 'strip', 'adult94', 'bans'] as $mod) require_once __DIR__ . '/../../inc/modules/' . $mod . '.php';
+    ch18_schema(); $db->prepare('INSERT INTO chat18_optin (user_id, created) VALUES (?, ?)')->execute([$U, time()]);
+    $r = $req('/chat18.php', $ju); t(!$isWarn($r) && str_contains($r['body'], 'Zustimmung widerrufen'), 'HTTP Stufe 2: Zustimmung zu den Räumen bleibt ohne Altersprüfung widerrufbar');
+    $db->prepare('DELETE FROM chat18_optin WHERE user_id = ?')->execute([$U]);
+    strip_schema(); $db->prepare('INSERT INTO strip_optin (user_id, uname, created) VALUES (?, ?, ?)')->execute([$U, (string)user_load($U)['username'], time()]);
+    $r = $req('/strip.php', $ju); t(!$isWarn($r) && str_contains($r['body'], STRIP_OPTOUT_ACT), 'HTTP Stufe 2: Freigabe bleibt ohne Altersprüfung zurücknehmbar');
+    $db->prepare('DELETE FROM strip_optin WHERE user_id = ?')->execute([$U]);
+    $r = $req('/g18.php', $ju); $r2 = $req('/chat18.php', $ju); $r3 = $req('/strip.php', $ju); t($isWarn($r) && $isWarn($r2) && $isWarn($r3), 'HTTP Stufe 2: nichts mehr zurückzunehmen → Seite „403 · 18+“');
+    // geprüft mit NSFW aus / Ein-Klick-Privat → nie die Seite; Prüfung abgelaufen → Seite; Vorschau, Dienst-Konto und Bann → nie
+    $db->prepare('UPDATE age_manual_acc SET nsfw_on = 0 WHERE user_id = ?')->execute([$G]); t(!$allowed($G) && !hb18_warn_applies($ux($G)), 'Stufe 2: geprüft, NSFW aus → keine Seite');
+    $db->prepare('UPDATE age_manual_acc SET nsfw_on = 1 WHERE user_id = ?')->execute([$G]);
+    a94_private_person($G, true, 'web'); t(!$allowed($G) && !hb18_warn_applies($ux($G)), 'Stufe 2: geprüft, Ein-Klick-Privat → keine Seite'); a94_private_person($G, false, 'web');
+    $old = (int)$one('SELECT valid_until FROM age_manual_acc WHERE user_id = ?', [$G]);
+    $db->prepare('UPDATE age_manual_acc SET valid_until = ? WHERE user_id = ?')->execute([time() - 5, $G]); t(hb18_warn_applies($ux($G)), 'Stufe 2: Prüfung abgelaufen → Seite „403 · 18+“');
+    $db->prepare("UPDATE age_manual_acc SET status = 'aktiv', valid_until = ?, nsfw_on = 1 WHERE user_id = ?")->execute([$old, $G]);
+    t(!hb18_warn_applies($ux($O)) && !hb18_warn_applies($ux($U) + ['preview' => ['role' => 'x']]), 'Stufe 2: Besitzerin und „Ansicht als Rolle“ → keine Seite');
+    $db->prepare('UPDATE users SET service_account = 1 WHERE id = ?')->execute([$U]); t(!hb18_warn_applies($ux($U)), 'Stufe 2: Dienst-Konto → keine Seite'); $db->prepare('UPDATE users SET service_account = 0 WHERE id = ?')->execute([$U]);
+    $db->prepare("INSERT INTO bans (user_id, label, category, reason, note, kind, start_at, end_at, perm_since, state, created_by, created_name, created, updated) VALUES (?, 'x', 'other', 'Test', '', 'perm', ?, 0, ?, 'active', ?, 'x', ?, ?)")->execute([$U, time(), time(), $O, time(), time()]);
+    $bid = (int)$db->lastInsertId(); $db->prepare("INSERT INTO ban_links (ban_id, kind, value, created) VALUES (?, 'user', ?, ?)")->execute([$bid, (string)$U, time()]);
+    t(ban_user_banned($U) && !hb18_warn_applies($ux($U)), 'Stufe 2: gebanntes Konto → keine Seite'); $db->prepare('DELETE FROM ban_links WHERE ban_id = ?')->execute([$bid]); $db->prepare('DELETE FROM bans WHERE id = ?')->execute([$bid]);
+    t(hb18_warn_applies($ux($U)), 'Stufe 2: Bann aufgehoben → wieder die Seite');
 
     set_setting(HB18_KEY, '3');
     $all = true; foreach ($pages as $pg) { $r = $req($pg, $jg); if (!$isWarn($r)) { $all = false; echo "   Gast $pg → " . $r['code'] . "\n"; } }

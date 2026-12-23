@@ -108,8 +108,10 @@ function hb18_warn_applies(?array $me): bool {
         if (function_exists('nx_panic_on') ? nx_panic_on() : setting('discord_nsfw_off', '') === '1') return false;   // Not-Aus gewinnt immer
         if (!$me || empty($me['id'])) return true;
         if (!empty($me['preview'])) return false;
-        require_once __DIR__ . '/age18acc.php';
-        return !v18_valid_uid((int)$me['id']);   // geprüfte Personen (auch mit NSFW aus/Privat) behalten ihre bisherigen Hinweise
+        require_once __DIR__ . '/age18acc.php'; require_once __DIR__ . '/bans.php';
+        $uid = (int)$me['id']; $a = acc18_nexus($uid);
+        if (acc18_service_flag($uid) || ban_user_banned($uid) || ($a && !empty($a['banned']))) return false;   // gebannt oder Dienst-Konto: wie bisher (eine Altersprüfung hilft dort nicht)
+        return !v18_valid_uid($uid);   // geprüfte Personen (auch mit NSFW aus/Privat) behalten ihre bisherigen Hinweise
     } catch (Throwable $e) { return false; }
 }
 /** Zieladresse des Rücksprungs: nur der Dateiname (nie Abschnitt/Query – nichts aus der Anfrage wird gespiegelt) */
@@ -152,6 +154,7 @@ function hb18_warn_html(?array $me, string $script): string {
 }
 /** Auf einer 18+-Adresse: Gast oder ungeprüft → Seite „403 · 18+“ (403, noindex, no-store) und Ende. Sonst nichts (die Seite verhält sich wie bisher). */
 function hb18_warn_exit(?array $me, string $script): void {
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') return;   // nur echte Seitenaufrufe – Formulare, HEAD & Co. antworten wie bisher
     if (!hb18_warn_applies($me)) return;
     if (PHP_SAPI !== 'cli' && !headers_sent()) {
         http_response_code(403);

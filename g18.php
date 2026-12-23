@@ -144,11 +144,11 @@ if (isset($_GET['gwm'])) {
 require_once __DIR__ . '/inc/modules/hebel18.php';
 if (!$me) { hb18_warn_exit($me, 'g18.php'); header('Location: admin.php?next=' . urlencode('g18.php'), true, 302); exit; }   // 🔞 Stufe 3: Gäste bekommen die Warnseite (kein Inhalt)
 $why = g18_gate($me);
-if (in_array($why, ['recht', 'alter'], true)) hb18_warn_exit($me, 'g18.php');   // Stufe 3: angemeldet, aber ohne Altersprüfung → Warnseite mit Weg zur Prüfung
-if ($why === 'optin') { echo g18_render_optin('', g18f_exit_box($me)); exit; }
+$box = $why === '' ? '' : g18f_exit_box($me);
+if (in_array($why, ['recht', 'alter'], true) && $box === '' && !g18_optin_on((int)$me['id'])) hb18_warn_exit($me, 'g18.php');   // ohne Altersprüfung → Seite „403 · 18+“; wer noch etwas zurücknehmen kann, bekommt weiter die neutrale Karte
+if ($why === 'optin') { echo g18_render_optin('', $box); exit; }
 if ($why !== '') {
     if (!in_array($why, ['login', 'vorschau'], true)) g18_log('Zugang verweigert', $me, $why, 'warn');
-    $box = g18f_exit_box($me);
     g18_hidden_exit($me, $why, $box);
     http_response_code(403);
     echo g18_render_neutral($why, g18_optin_on((int)$me['id']), $box);
