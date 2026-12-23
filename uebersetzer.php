@@ -45,6 +45,9 @@ $provider = isset($providers[$field('provider')]) ? $field('provider') : (string
 $quota = $may ? gt_quota($uid, $provider) : null;
 $source = $field('source');
 $target = isset(TR_LANGS[$field('target')]) ? $field('target') : ($may ? tr_prefs($uid)['ui_target'] : 'DE');
+// Zielsprachen, die der eigene Server nicht kann (aus der translate.env, ohne Abruf)
+$missing = isset($providers['libre']) && gt_enabled() ? gt_libre_missing() : [];
+if ($provider === 'libre' && isset($missing[$target])) $target = (string)array_key_first(array_diff_key(TR_LANGS, $missing));
 $formality = $field('formality');
 $ready = $may && $providers && gt_enabled();
 $num = fn(int $n) => number_format($n, 0, ',', '.');
@@ -79,7 +82,7 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/ghosttranslate.js');
             </select></div>
             <button type="button" class="btn gt-swap" id="gt-swap" hidden>Tauschen</button>
             <div class="gt-f"><label for="gt-target">Nach</label><select id="gt-target" name="target">
-                <?php foreach (gt_targets() as $code => $name): ?><option value="<?php echo $h($code); ?>"<?php echo $target === $code ? ' selected' : ''; ?>><?php echo $h($name); ?></option><?php endforeach; ?>
+                <?php foreach (gt_targets() as $code => $name): $no = isset($missing[$code]); ?><option value="<?php echo $h($code); ?>"<?php echo $no ? ' data-nolibre="1"' : ''; ?><?php echo $no && $provider === 'libre' ? ' disabled hidden' : ''; ?><?php echo $target === $code ? ' selected' : ''; ?>><?php echo $h($name); ?></option><?php endforeach; ?>
             </select></div>
             <div class="gt-f" id="gt-formality-f"><label for="gt-formality">Anrede</label><select id="gt-formality" name="formality">
                 <?php foreach (['' => 'Standard', 'more' => 'Förmlich (Sie)', 'less' => 'Locker (du)'] as $v => $l): ?><option value="<?php echo $v; ?>"<?php echo $formality === $v ? ' selected' : ''; ?>><?php echo $l; ?></option><?php endforeach; ?>

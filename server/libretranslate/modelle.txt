@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# GhostNode – Sprachmodelle für LibreTranslate, fest mit SHA-256 (selbst heruntergeladen und gerechnet, 2026-12-23).
+# Übersetzungsmodelle: Argos Translate (Index github.com/argosopentech/argospm-index, Dateien argos-net.com), immer beide Richtungen mit Englisch.
+# Satzgrenzen: MiniSBD v0.0.1 (github.com/LibreTranslate/MiniSBD, Release-Dateien – US-Anbieter, nur zum Herunterladen bei der Einrichtung).
+# Felder: ART SPRACHE VON NACH VERSION BYTES BYTES-ENTPACKT SHA256 ADRESSE   (ART: modell | satz)
+modell de de en 1.3 150512831 164937694 becc2b0011f8249fcb89be9ecb75ba0d876b1fab93c28ee6ff0420936897d637 https://argos-net.com/v1/translate-de_en-1_3.argosmodel
+modell de en de 1.3 150508297 164904507 6cd847f0c06c9c66013e6b0932e07fd54a6d90894659c02bf6c5247b72fb25b1 https://argos-net.com/v1/translate-en_de-1_3.argosmodel
+modell es en es 1.0 87503191 96243365 d698d0ef87ad70d5d184b7fa6965905bf4368f09a2bb9ffb165a79bac96af0c4 https://argos-net.com/v1/translate-en_es-1_0.argosmodel
+modell es es en 1.9 285208831 316120308 c54df2b62fceaf54a3ce5d97db6bf56efd7940063329f6778f4212d2acb370d4 https://argos-net.com/v1/translate-es_en-1_9.argosmodel
+modell fr en fr 1.9 65472327 82504162 3a65ed83364f4e7b06e30f9dd823db1934899ed3ce839e63f46dc7b09dc797b4 https://argos-net.com/v1/translate-en_fr-1_9.argosmodel
+modell fr fr en 1.9 66585033 82556925 3b3052fee6bb1e8e8e632a26a723eb2a2c7710dfe73ba61ffd9b83e85d4f14c1 https://argos-net.com/v1/translate-fr_en-1_9.argosmodel
+modell it en it 1.0 87660780 96254401 dde2180001a47904ecbbd688a41e35db8a040e4fd5b52e4f29b4bb499516ab32 https://argos-net.com/v1/translate-en_it-1_0.argosmodel
+modell it it en 1.0 87190224 96254536 d2dd23b8b702f612b8127f07c7a0391f5f2a8b93344e6ddc9dd93c81824e85cb https://argos-net.com/v1/translate-it_en-1_0.argosmodel
+modell ja en ja 1.1 120470284 134515061 16300cc4eaa85320520cabcf433b63d01be40ef6966251de72043a083408f716 https://argos-net.com/v1/translate-en_ja-1_1.argosmodel
+modell ja ja en 1.1 117155716 134927292 623e3477959a815eb0a5ef53e09079ae8f1f9d3bbcd230473baf28c03fb83335 https://argos-net.com/v1/translate-ja_en-1_1.argosmodel
+modell ko en ko 1.1 120789009 134500573 e03d8e65e6d44525ec5808c3409fcf8728c76c2c76925372b6d3dc3278de17fc https://argos-net.com/v1/translate-en_ko-1_1.argosmodel
+modell ko ko en 1.1 118852077 134740046 6da8f3db6ca40f42b1875570a1c06856f6e17c7ef62845d85de217ba548c1471 https://argos-net.com/v1/translate-ko_en-1_1.argosmodel
+modell nl en nl 1.8 71504559 86646516 91406f040619fb519e16af9c304709e9f3195297e626eec6924d62c7c981a33b https://argos-net.com/v1/translate-en_nl-1_8.argosmodel
+modell nl nl en 1.8 69944805 86669276 f49ac90c5812e0cb86a2858f4cfa61accec8709612728e6f805f0771c9a91e0e https://argos-net.com/v1/translate-nl_en-1_8.argosmodel
+modell pl en pl 1.9 67294886 84408011 85d865369326b6d8220876fbd7bc552fa5ec8b99e81161fab4a26f78187cedbc https://argos-net.com/v1/translate-en_pl-1_9.argosmodel
+modell pl pl en 1.9 71696499 85694044 07eda9edbd6ae5121df7c1d7bd847030423269b8c5056f1c222495c4a81e1721 https://argos-net.com/v1/translate-pl_en-1_9.argosmodel
+modell pt en pt 1.9 66179184 82958454 0c5350a2fa5b923de1346edc0d42e08e38bab2e33cede3a0b9a48eb4281ad8a9 https://argos-net.com/v1/translate-en_pt-1_9.argosmodel
+modell pt pt en 1.9 69447231 82810227 ae76df6f650895c16f2b582065014fab496755ca846ecb19fae81d51f332a38e https://argos-net.com/v1/translate-pt_en-1_9.argosmodel
+modell ru en ru 1.9 195746693 217259288 591d743ae103752b88ffc38785c50421320f4eff93c8967e0d3d2e14d4e27811 https://argos-net.com/v1/translate-en_ru-1_9.argosmodel
+modell ru ru en 1.9 156239112 173455367 e9ba8bf722d10a4a4c39f74289d5938fd47eac08dbe4ed0afd22d89445a5c3ac https://argos-net.com/v1/translate-ru_en-1_9.argosmodel
+modell uk en uk 1.4 119889246 134767955 037ebc690c0f7287bff01b09006f76707d7089134205a91ef3d823a3c73811e3 https://argos-net.com/v1/translate-en_uk-1_4.argosmodel
+modell uk uk en 1.9 76077099 83972003 374fd797fd403875c241d018398c77f239b092c6ba5ed7488320838fa1532850 https://argos-net.com/v1/translate-uk_en-1_9.argosmodel
+modell zh en zh 1.9 70743021 85640765 433e7c4f034d87fbe2353161e05f18646d7999452f801a4e1f0378522b9850ab https://argos-net.com/v1/translate-en_zh-1_9.argosmodel
+modell zh zh en 1.9 74481402 86137496 62e7af5a3a48b530e47b7b3e5c78c2de79073ecd815750d2bf3ab35b4a67da2d https://argos-net.com/v1/translate-zh_en-1_9.argosmodel
+satz de - - v0.0.1 189791 189791 00320fe47a79269bf4a85b4e3aa9a4b367fcc2528af23aa41cbad0203b35d1e7 https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/de.onnx
+satz en - - v0.0.1 188043 188043 6fa9f3a3b201687bd43e329b2b0736789efc97b37883b5b759b31988dca9f353 https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/en.onnx
+satz es - - v0.0.1 193234 193234 9774dd5ed1bd2d0566fa8d12ee59fd1d2c57b97127d004e03aa2b7b1cc6b2652 https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/es.onnx
+satz fr - - v0.0.1 193461 193461 f9392ffd67104d9d633c9254e5095048ce64da6a04212d3dc02940425f8c3af4 https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/fr.onnx
+satz it - - v0.0.1 182756 182756 ada440b5097f2099a6e9cf0673674805f8f95236a02910466c54f6afd8dd218f https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/it.onnx
+satz ja - - v0.0.1 698618 698618 5ef874606b0afe24cc799b737ba1d9c09259e80ddee7646fc557a8f9e0e1017c https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/ja.onnx
+satz ko - - v0.0.1 305683 305683 a8b8789c7056d535d276489dcda539f313069ed37d7b2779ee9f9e43db842adb https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/ko.onnx
+satz nl - - v0.0.1 181569 181569 b04ea4f625abd5ee3097f1a54490dc95bca0a6ef1920c38c1239784e6892aaf7 https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/nl.onnx
+satz pl - - v0.0.1 183035 183035 884e77a008668f67df61e44836ade2ef16764a0ff922d3b7b30c3249c5896fcc https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/pl.onnx
+satz pt - - v0.0.1 182290 182290 db0a8c8f273fde33b902aa660356549986de7b83f881e8538c49dceb1feb1f2f https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/pt.onnx
+satz ru - - v0.0.1 181514 181514 53c65ef031698d99fd0c736275eeb3c37f4694613c5c0d4423745741b0843138 https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/ru.onnx
+satz uk - - v0.0.1 186172 186172 e4ef6e40816766834f7a7f39b068e733fe842e70babfdab699950ef01131a158 https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/uk.onnx
+satz zh - - v0.0.1 616442 616442 b2a6e45ebb43df44ac3c8e4100ea1cb30ec8319c5698b678ed3f203e5edc5d0e https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/zh-hans.onnx

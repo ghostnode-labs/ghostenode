@@ -40,7 +40,7 @@ $NET = ['log' => [], 'code' => 200, 'down' => false, 'timeout' => false, 'raw' =
 $GLOBALS['__tr_http'] = function (string $url, array $headers, string $body) use (&$NET): array {
     $NET['log'][] = [$url, $headers, $body];
     if ($NET['down']) return [0, false, 'Verbindung abgelehnt', false];
-    if ($NET['timeout']) return [0, false, 'Zeitüberschreitung', true];
+    if ($NET['timeout']) return [0, false, 'keine Antwort', true, $NET['timeout'] === 'reset' ? 56 : 28];
     if ($NET['raw'] !== null) return [200, $NET['raw']];
     if ($NET['code'] !== 200) return [$NET['code'], json_encode(['message' => 'nein', 'error' => 'nein'])];
     $j = json_decode($body, true) ?: [];
@@ -78,11 +78,11 @@ foreach (['http://evil.test:5000', 'https://127.0.0.1:5000', 'http://127.0.0.1',
     if (gt_env()['libre'] !== '' && $bad !== "http://127.0.0.1:5000\nx") { t(false, 'LibreTranslate-Adresse abgelehnt: ' . $bad); }
 }
 $GLOBALS['__gt_env'] = ['GN_LIBRETRANSLATE_URL' => 'http://evil.test:5000', 'GN_DEEPL_KEY' => 'kurz'];
-t(gt_env() === ['libre' => '', 'libre_key' => '', 'deepl' => ''], 'nur http://127.0.0.1:<Port>; unplausibler Schlüssel zählt nicht');
+t(gt_env() === ['libre' => '', 'libre_langs' => [], 'libre_key' => '', 'deepl' => ''], 'nur http://127.0.0.1:<Port>; unplausibler Schlüssel zählt nicht');
 unset($GLOBALS['__gt_env']);
-file_put_contents($tmp . '/translate.env', "GN_LIBRETRANSLATE_URL='http://127.0.0.1:5005'\nGN_DEEPL_KEY='$DK'\nGN_LIBRETRANSLATE_KEY='lt-geheim-12345'\n");
+file_put_contents($tmp . '/translate.env', "GN_LIBRETRANSLATE_URL='http://127.0.0.1:5005'\nGN_DEEPL_KEY='$DK'\nGN_LIBRETRANSLATE_KEY='lt-geheim-12345'\nGN_LIBRETRANSLATE_LANGS='de en'\n");
 putenv('GN_TRANSLATE_ENV=' . $tmp . '/translate.env');
-t(gt_env() === ['libre' => 'http://127.0.0.1:5005', 'libre_key' => 'lt-geheim-12345', 'deepl' => $DK], 'Server-Datei translate.env wird gelesen');
+t(gt_env() === ['libre' => 'http://127.0.0.1:5005', 'libre_langs' => ['de', 'en'], 'libre_key' => 'lt-geheim-12345', 'deepl' => $DK], 'Server-Datei translate.env wird gelesen');
 putenv('GN_TRANSLATE_ENV=' . $tmp . '/fehlt.env');
 
 // ---- ohne Anbieter, Rechte
@@ -113,12 +113,35 @@ $r = $tr($M, ['text' => 'Guten Morgen', 'formality' => 'more', 'target' => 'ZH-H
 [$url, , $body] = end($NET['log']); $b = json_decode($body, true);
 t($r['text'] === 'LT(Guten Morgen)' && $r['provider'] === 'libre' && $r['detected'] === 'DE' && $url === 'http://127.0.0.1:5000/translate'
   && $b === ['q' => 'Guten Morgen', 'source' => 'auto', 'target' => 'zh-Hans', 'format' => 'text'], 'LibreTranslate: Anfrage und Antwort, keine Anrede');
-t(gt_libre_code('NB') === 'nb' && gt_libre_code('PT-BR') === 'pt-BR' && gt_libre_code('ZH-HANT') === 'zh-Hant' && gt_libre_code('EN-GB') === 'en' && gt_libre_code('DE') === 'de', 'Sprachkennungen LibreTranslate');
+t(gt_libre_code('NB') === 'nb' && gt_libre_code('PT-BR') === 'pt' && gt_libre_code('PT-PT') === 'pt' && gt_libre_code('PT') === 'pt' && gt_libre_code('ZH-HANT') === 'zh-Hant' && gt_libre_code('EN-GB') === 'en' && gt_libre_code('DE') === 'de', 'Sprachkennungen LibreTranslate');
 t(gt_used('u' . $M, gt_period('day')) === 12 && gt_used('all', gt_period('month')) === 0 && !isset($b['api_key']), 'eigener Server: nur Tagesgrenze (Zeichen, nicht Bytes), ohne Schlüssel kein api_key');
 $GLOBALS['__gt_env'] = $envBoth + ['GN_LIBRETRANSLATE_KEY' => 'lt-geheim-12345'];
 $tr($M2, ['text' => 'mit Kennung']); $b = json_decode(end($NET['log'])[2], true);
 t($b['api_key'] === 'lt-geheim-12345', 'LibreTranslate-Schlüssel geht als api_key mit');
 $GLOBALS['__gt_env'] = $envBoth; $db->exec("DELETE FROM gt_usage WHERE scope = 'u$M2'");
+
+// ---- Sprachliste des eigenen Servers: aus der translate.env, nie ein Abruf
+$n0 = count($NET['log']);
+t(gt_libre_missing() === [], 'Sprachen unbekannt: alle anbieten');
+$GLOBALS['__gt_env'] = $envBoth + ['GN_LIBRETRANSLATE_LANGS' => 'de en fr pt zh'];
+t(array_keys(gt_libre_missing()) === array_values(array_filter(array_keys(TR_LANGS), fn($c) => !in_array($c, ['DE', 'EN-US', 'EN-GB', 'FR', 'PT-BR', 'ZH', 'ZH-HANS'], true))), 'nur vorhandene Zielsprachen (pt für PT-BR, zh für ZH-HANS)');
+$GLOBALS['__gt_env'] = $envBoth + ['GN_LIBRETRANSLATE_LANGS' => "de '; <x>"];
+t(gt_libre_missing() === [], 'unbrauchbare Liste gilt als unbekannt');
+$GLOBALS['__gt_env'] = ['GN_DEEPL_KEY' => $DK, 'GN_LIBRETRANSLATE_LANGS' => 'de en'];
+t(gt_libre_missing() === [] && count($NET['log']) === $n0, 'ohne eigenen Server nichts ausblenden; nie ein Abruf');
+$GLOBALS['__gt_env'] = $envBoth;
+
+// ---- Zeitüberschreitung: eigene Meldung, gebucht wie jeder Fehler nach dem Senden
+$NET['timeout'] = true; $db->exec("DELETE FROM gt_usage WHERE scope LIKE 'r%'"); $before = gt_used('u' . $M2, gt_period('day'));
+t(str_contains(err(fn() => $tr($M2, ['text' => 'sehr lang'])), 'braucht zu lange') && gt_used('u' . $M2, gt_period('day')) === $before + 9, 'Zeitüberschreitung beim eigenen Server: verständliche Meldung');
+$NET['timeout'] = 'reset'; $before = gt_used('u' . $M2, gt_period('day'));
+$m = err(fn() => $tr($M2, ['text' => 'abgerissen']));
+t($m !== '' && !str_contains($m, 'braucht zu lange') && gt_used('u' . $M2, gt_period('day')) === $before, 'Verbindung reißt ab: andere Meldung, zurückgebucht');
+$NET['timeout'] = false; $NET['code'] = 500; $before = gt_used('u' . $M2, gt_period('day'));
+t(err(fn() => $tr($M2, ['text' => 'kaputt'])) !== '' && gt_used('u' . $M2, gt_period('day')) === $before, 'Fehler 500 des eigenen Servers: zurückgebucht');
+$NET['code'] = 200;
+$NET['timeout'] = false; $db->exec("DELETE FROM gt_usage WHERE scope = 'u$M2'");
+t(GT_LIBRE_TIMEOUT === 100 && str_contains((string)file_get_contents($root . '/server/module/04-web.sh'), 'max_execution_time] = 120'), 'Zeitgrenze unter der PHP-Grenze');
 
 // ---- DeepL zentral
 $r = $tr($M, ['text' => 'Schön, dich zu sehen', 'provider' => 'deepl', 'source' => 'DE', 'formality' => 'less']);
@@ -173,7 +196,8 @@ $booked = function (string $name, string $text, string $provider) use ($tr, $M, 
 };
 foreach (['deepl', 'libre'] as $p) {
     $NET['timeout'] = true; $booked('Zeitüberschreitung nach dem Senden', 'Geheimnis-langsam', $p); $NET['timeout'] = false;
-    $NET['code'] = 500; $booked('Serverfehler 500', 'Geheimnis-500', $p); $NET['code'] = 200;
+    $NET['code'] = 500; if ($p === 'deepl') $booked('Serverfehler 500', 'Geheimnis-500', $p);   // eigener Server: zurückgebucht (oben)
+    $NET['code'] = 200;
     $NET['raw'] = 'kein JSON'; $booked('unbrauchbare 2xx-Antwort', 'Geheimnis-müll', $p);
     $NET['raw'] = '{"translations":[{"text":["x"]}],"translatedText":{"a":1}}'; $booked('falsche Feldtypen', 'Geheimnis-typ', $p);
     $NET['raw'] = json_encode(['translations' => [['text' => str_repeat('a', 1048576)]], 'translatedText' => str_repeat('a', 1048576)]); $booked('Antwort über 1 MB', 'Geheimnis-groß', $p); $NET['raw'] = null;
