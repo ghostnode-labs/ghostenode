@@ -9,6 +9,7 @@ if (PHP_SAPI === 'cli') { fwrite(STDERR, "Nur für nginx (FastCGI).\n"); exit(2)
 $aktion = (string)($_SERVER['GN_SEARCH_TOR'] ?? '');
 if (!in_array($aktion, ['pruefen', 'suche', 'start', 'einlass', 'grenze'], true)) { http_response_code(404); exit; }
 chdir(dirname(__DIR__));
+$GLOBALS['__sitenav'] = true;   // eigene Herkunft: keine Menüleiste und keine Zusätze der Webseite in diese Antworten
 try {
     require_once __DIR__ . '/../inc/core/common.php';
     require_once __DIR__ . '/../inc/core/auth.php';

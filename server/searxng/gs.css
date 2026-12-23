@@ -27,3 +27,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 :root.theme-light a:focus-visible, :root.theme-light button:focus-visible, :root.theme-light input:focus-visible { outline-color: #2d5a87; }
 @media (pointer: coarse) { .category_button, button, select, .search_filters select { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* eigener Name statt der SearXNG-Wortmarke (Herkunft und Quellcode stehen in der Fußzeile) */
+.index .title { background: none; }
+.index .title h1 { font-size: 0; visibility: visible; text-align: center; margin: 0; }
+.index .title h1::after { content: "GhostSearch"; font-size: 2rem; letter-spacing: .08em; color: var(--color-base-font); }
+img.logo { display: none; }
+a:has(> img.logo)::after { content: "GhostSearch"; font-size: 1.25rem; font-weight: 700; }

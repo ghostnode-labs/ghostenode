@@ -45,7 +45,7 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/ghostsearch.js');
         <label class="gs-label" for="gs-q">Suchbegriff</label>
         <div class="gs-line">
             <input type="search" id="gs-q" name="<?php echo $h($field); ?>" required autocomplete="off" maxlength="500" data-no-i18n>
-            <button type="submit" class="btn btn-gold" id="gs-go">Suchen mit <span id="gs-name" data-no-i18n><?php echo $h($engines[$default]['name']); ?></span></button>
+            <button type="submit" class="btn btn-gold" id="gs-go">Suchen mit <span id="gs-name" data-no-i18n><?php echo $h($default === 'own' ? 'GhostSearch' : $engines[$default]['name']); ?></span></button>
         </div>
         <div class="gs-row" id="gs-controls" hidden>
             <div class="gs-f"><label for="gs-engine">Suchmaschine</label><select id="gs-engine" data-default="<?php echo $h($default); ?>">
@@ -54,7 +54,7 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/ghostsearch.js');
                     <?php foreach ($engines as $k => $e): if ((bool)$e['us'] !== $us) continue; ?>
                     <option value="<?php echo $h($k); ?>"<?php echo $k === $default ? ' selected' : ''; ?> data-no-i18n
                         data-post="<?php echo empty($e['post']) ? '0' : '1'; ?>" data-areas="<?php echo $h(json_encode($e['areas'], JSON_UNESCAPED_SLASHES)); ?>"
-                        data-name="<?php echo $h($e['name']); ?>"><?php echo $h($e['name'] . ($k === 'own' ? '' : ' (' . $e['where'] . ')')); ?></option>
+                        data-name="<?php echo $h($k === 'own' ? 'GhostSearch' : $e['name']); ?>"><?php echo $h($e['name'] . ($k === 'own' ? '' : ' (' . $e['where'] . ')')); ?></option>
                     <?php endforeach; ?>
                 </optgroup>
                 <?php endforeach; ?>
