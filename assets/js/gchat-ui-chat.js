@@ -41,6 +41,9 @@
                 .sort((a, b) => (b.last ? b.last.at : 0) - (a.last ? a.last.at : 0) || a.id.localeCompare(b.id));
         }
         const nameOf = id => (id === 'system' ? T('Hinweise') : ctx.nameOf(id));
+        const titleOf = id => (id === 'system' ? T('Hinweise') : ctx.title(id));
+        /** unter dem Namen: woher er kommt und immer die Kurzkennung */
+        const originOf = id => (id === 'system' ? '' : (ctx.fromVrc(id) ? T('laut VRChat') + ' · ' : '') + ctx.idShort(id));
         const preview = m => {
             if (!m) return T('Noch keine Nachrichten');
             if (m.deleted) return T('Nachricht gelöscht');
@@ -49,17 +52,18 @@
             return (m.me ? T('Du') + ': ' : '') + t.replace(/\s+/g, ' ').slice(0, 80);
         };
         function renderList(all) {
-            const shown = all.filter(c => !query || nameOf(c.id).toLowerCase().includes(query) || c.id.includes(query) || c.text.some(t => t.includes(query)));
-            const sig = JSON.stringify([current, query, shown.map(c => [c.id, nameOf(c.id), c.last && c.last.at, preview(c.last), c.unread])]);
+            const shown = all.filter(c => !query || titleOf(c.id).toLowerCase().includes(query) || c.id.includes(query) || c.text.some(t => t.includes(query)));
+            const sig = JSON.stringify([current, query, shown.map(c => [c.id, titleOf(c.id), originOf(c.id), ctx.blocks.has(c.id), c.last && c.last.at, preview(c.last), c.unread])]);
             if (sig === sigList) return;
             sigList = sig;
             const had = document.activeElement && listBox.contains(document.activeElement) ? document.activeElement.dataset.id : '';
             clear(listBox);
             if (!shown.length) listBox.append(h('li', { class: 'gc-empty' }, query ? T('Nichts gefunden.') : T('Noch keine Unterhaltung. Starte eine mit „Neue Unterhaltung“.')));
             for (const c of shown) {
-                const name = nameOf(c.id);
+                const name = titleOf(c.id);
                 listBox.append(h('li', {}, h('button', { type: 'button', class: 'gc-row' + (c.id === current ? ' on' : ''), 'data-id': c.id, 'aria-current': c.id === current ? 'true' : null, onclick: () => open(c.id, true) },
                     h('span', { class: 'gc-row-top' }, h('bdi', { class: 'gc-row-name' }, name), h('span', { class: 'gc-row-time' }, c.last ? K.short(c.last.at) : '')),
+                    c.id === 'system' ? null : h('span', { class: 'gc-row-origin' }, originOf(c.id) + (ctx.blocks.has(c.id) ? ' · ' + T('blockiert') : '')),
                     h('span', { class: 'gc-row-bottom' }, h('bdi', { class: 'gc-row-last' }, preview(c.last)),
                         c.unread ? h('span', { class: 'gc-badge' }, String(c.unread), h('span', { class: 'gc-sr' }, ' ' + T('ungelesen'))) : null))));
             }
@@ -77,8 +81,9 @@
         // ------------------------------------------------------------ Neue Unterhaltung
         function parsePerson(text) {
             const s = String(text).trim().toLowerCase(), url = s.match(/\/user\/(usr_[0-9a-f-]{36}|[0-9a-z]{10})/);
-            const v = url ? url[1] : s;
-            return PERSON.test(v) ? v : '';
+            if (url) return url[1];
+            // alte 10-stellige Kennungen nur aus einem Profil-Link: sonst gälte jedes Wort mit zehn Buchstaben als Kennung
+            return PERSON.test(s) && /^(usr_|gn_)/.test(s) ? s : '';
         }
         function newChat() {
             const who = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', maxlength: '200' }), name = h('input', { type: 'text', autocomplete: 'off', maxlength: '40' });
@@ -122,15 +127,25 @@
         }
         function build(id) {
             clear(convPane);
-            const title = h('h2', { tabindex: '-1' }, h('bdi', {}, nameOf(id)));
+            const title = h('h2', { tabindex: '-1' }, h('bdi', {}, titleOf(id)));
+            const blocked = ctx.blocks.has(id), shield = iconButton('nummer', T('Sicherheitsnummer vergleichen'), () => safety(id));
             const msgs = h('div', { class: 'gc-msgs', tabindex: '-1' }), banners = h('div', { class: 'gc-banners' });
             const head = h('header', { class: 'gc-conv-head' },
                 iconButton('zurueck', T('Zurück zur Liste'), back, { class: 'gc-iconbtn gc-back' }),
-                h('div', { class: 'gc-conv-title' }, title, id === 'system' ? null : h('span', { class: 'gc-id' }, ctx.idShort(id))),
-                id === 'system' ? null : [iconButton('sicherheit', T('Sicherheitsnummer vergleichen'), () => safety(id)), iconButton('bearbeiten', T('Name ändern'), () => rename(id))]);
-            el = { id, title, msgs, banners, input: null, send: null, ctxBar: null, count: null, picker: null };
+                h('div', { class: 'gc-conv-title' }, title, id === 'system' ? null : h('button', { type: 'button', class: 'gc-id gc-idbtn', title: T('Ganze Kennung anzeigen'), onclick: () => K.info(T('Kennung'), [id, originOf(id)]) }, originOf(id))),
+                id === 'system' ? null : [shield, iconButton('bearbeiten', T('Name ändern'), () => rename(id)),
+                    iconButton('gc-blockiert', blocked ? T('Blockierung aufheben') : T('Person blockieren'), () => block(id, !blocked), { 'aria-pressed': String(blocked) })]);
+            el = { id, title, msgs, banners, shield, blocked, input: null, send: null, ctxBar: null, count: null, picker: null };
             convPane.append(head, banners, msgs);
-            if (id !== 'system') convPane.append(composer(id));
+            if (id !== 'system') convPane.append(blocked ? h('div', { class: 'gc-composer gc-blocked' }, h('p', {}, T('Du hast diese Person blockiert. Ihr könnt euch nicht schreiben.')), button(T('Blockierung aufheben'), () => block(id, false))) : composer(id));
+        }
+        async function block(id, on) {
+            if (on && !(await K.confirm(T('{name} blockieren?', { name: nameOf(id) }), [T('Ihr könnt euch dann nicht mehr schreiben. Das gilt auch für GhostCommunity und die App. In den Einstellungen hebst du es wieder auf.')], T('Blockieren'), true))) return;
+            try { await ctx.setBlock(id, on); } catch (e) { ctx.fail(e); return; }
+            flushDraft();
+            el = null; sigMsgs = sigBanner = sigList = '';
+            await open(id, false);
+            K.announce(on ? T('Blockiert.') : T('Blockierung aufgehoben.'));
         }
         function back() {
             const id = current;
@@ -230,28 +245,33 @@
             busy = true;
             el.send.disabled = true;
             el.input.value = '';
+            if (dirtyDraft && dirtyDraft.id === id) { root.clearTimeout(draftTimer); dirtyDraft = null; }   // sonst käme das Gesendete als Entwurf zurück
             togglePickerClose();
             const before = new Set((await store.history(id)).map(m => m.id));
             try {
                 if (ed) await chat.edit(id, ed.id, text);
                 else await chat.send(id, Object.assign({ text }, r ? { reply: { id: r.id, text: safeText(r.text).slice(0, 140), me: !!r.me } } : {}));
                 reply = editing = null;
-                if (el && el.id === id) { renderContext(); el.count.textContent = ''; if (!el.input.value) saveDraftValue(id, ''); }
+                const here = el && el.id === id && el.input;
+                if (here) { renderContext(); el.count.textContent = ''; }
+                // auch wenn inzwischen eine andere Unterhaltung offen ist
+                if (!ed && !(here && el.input.value)) await store.module.del(draftKey(id)).catch(() => {});
                 if (ed) await loadDraft(id);
             } catch (e) {
                 // steht die Nachricht schon im Verlauf, nicht noch einmal anbieten (sonst doppelt)
                 const stored = !ed && (await store.history(id).catch(() => [])).some(m => m.me && !before.has(m.id) && m.text === text);
-                if (el && el.id === id && !stored) el.input.value = value + (el.input.value ? '\n' + el.input.value : '');
-                if (stored) { reply = null; renderContext(); }
+                if (!stored) {
+                    if (el && el.id === id && el.input) el.input.value = value + (el.input.value ? '\n' + el.input.value : '');
+                    else if (!ed) await store.module.put(draftKey(id), value).catch(() => {});
+                } else { await store.module.del(draftKey(id)).catch(() => {}); if (el && el.id === id && el.input) { reply = null; renderContext(); } }
                 ctx.fail(e);
             } finally {
                 busy = false;
-                if (el) { el.send.disabled = false; el.input.focus(); }
+                if (el && el.send) { el.send.disabled = false; el.input.focus(); }
                 await refresh();
             }
         }
         const togglePickerClose = () => { if (el.picker) { el.picker.hidden = true; const b = convPane.querySelector('.gc-emoji-btn'); if (b) b.setAttribute('aria-expanded', 'false'); } };
-        const saveDraftValue = (id, text) => { dirtyDraft = { id, text }; flushDraft(); };
         const act = fn => async () => { try { await fn(); } catch (e) { ctx.fail(e); } await refresh(); };
 
         function startReply(m) { reply = m; editing = null; renderContext(); el.input.focus(); }
@@ -271,7 +291,7 @@
         function actions(id, m) {
             const mine = m.me, items = [
                 button(T('Antworten'), () => { K.closeDialog(null); startReply(m); }),
-                m.text ? button(T('Kopieren'), () => { K.closeDialog(null); root.navigator.clipboard.writeText(safeText(m.text)).then(() => K.announce(T('Kopiert.')), () => {}); }) : null,
+                m.text ? button(T('Kopieren'), () => { K.closeDialog(null); root.navigator.clipboard.writeText(safeText(m.text)).then(() => ctx.fail({ message: 'Kopiert. Andere Programme können die Zwischenablage lesen.' }), () => {}); }) : null,
                 mine && m.text && !m.img && !m.voice ? button(T('Bearbeiten'), () => { K.closeDialog(null); startEdit(m); }) : null,
                 mine ? button(T('Löschen'), () => { K.closeDialog(null); removeMsg(id, m); }, { class: 'danger' }) : null,
             ];
@@ -329,14 +349,19 @@
             if (b) return T('{n} Nachricht(en) aus der Zeit vor der Wiederherstellung sind hier nicht lesbar. Neue Nachrichten kommen wieder an.', { n: b[1] });
             return T(t) + (m.n > 1 ? ' (' + m.n + '×)' : '');
         };
+        /** Zitat immer aus dem eigenen Verlauf: was mitgeschickt wurde, kann erfunden sein */
+        function quote(id, m, byId) {
+            const o = byId.get(m.reply.id);
+            if (!o || o.sys) return h('p', { class: 'gc-quote' }, T('Zitat (nicht prüfbar)'));
+            const who = o.me ? T('Du') : nameOf(id);
+            return h('button', { type: 'button', class: 'gc-quote', onclick: () => jump(o.id), 'aria-label': T('Zur beantworteten Nachricht') }, h('strong', {}, h('bdi', {}, who)),
+                h('bdi', {}, o.deleted ? T('Nachricht gelöscht') : safeText(o.text).slice(0, 140) || preview(o)));
+        }
         function message(id, m, q, byId) {
             if (m.sys) return h('div', { class: 'gc-sys' }, icon(m.kind ? 'geraete' : 'warn', 20), m.kind === 'rev' ? h('span', { class: 'gc-sr' }, T('Hinweis')) : null, h('span', {}, sysText(m)), h('span', { class: 'gc-time' }, K.short(m.at)));
             const who = m.me ? T('Du') : nameOf(id), st = m.me ? stateOf(m, q) : null;
             const body = [];
-            if (m.reply && !m.deleted) {
-                const own = m.me === m.reply.me ? T('Du') : nameOf(id);
-                body.push(h('button', { type: 'button', class: 'gc-quote', onclick: () => jump(m.reply.id), 'aria-label': T('Zur beantworteten Nachricht') }, h('strong', {}, h('bdi', {}, own)), h('bdi', {}, safeText(m.reply.text).slice(0, 140))));
-            }
+            if (m.reply && !m.deleted) body.push(quote(id, m, byId));
             if (m.deleted) body.push(h('p', { class: 'gc-gone' }, T('Nachricht gelöscht')));
             else {
                 if (m.hr) body.push(h('p', { class: 'gc-note-line' }, T('Herzfrequenz: {n}', { n: m.hr })));
@@ -366,23 +391,26 @@
         }
         async function renderMessages(id) {
             const list = await store.history(id), q = await queue();
-            const stuck = Array.from(q.values()).filter(e => e.conv === id && !['msg', 'hr'].includes(e.kind) && (e.failed || Date.now() - e.at > HUNG_MS));
-            const sig = JSON.stringify([K.lang(), nameOf(id), list, Array.from(q.values()).map(e => [e.mid, e.failed, Date.now() - e.at > HUNG_MS]), stuck.length]);
+            const late = e => e.conv === id && (e.failed || Date.now() - e.at > HUNG_MS);
+            // „gelesen“ hängt still; die Meldung über ein entferntes Gerät bekommt eine eigene Zeile und lässt sich nicht verwerfen
+            const stuck = Array.from(q.values()).filter(e => late(e) && ['react', 'edit', 'del'].includes(e.kind)), untold = Array.from(q.values()).some(e => late(e) && e.kind === 'devrev');
+            const sig = JSON.stringify([K.lang(), nameOf(id), list, Array.from(q.values()).map(e => [e.mid, e.failed, Date.now() - e.at > HUNG_MS]), stuck.length, untold]);
             if (!el || el.id !== id || sig === sigMsgs) return;
             const first = !sigMsgs, box = el.msgs, atEnd = first || box.scrollHeight - box.scrollTop - box.clientHeight < 60, top = box.scrollTop;
             sigMsgs = sig;
             const focused = document.activeElement && box.contains(document.activeElement) ? document.activeElement : null;
             const fid = focused && (focused.closest('.gc-msg') || {}).dataset, keep = focused && { id: fid && fid.id, label: focused.getAttribute('aria-label') || focused.textContent };
-            const nodes = [];
+            const nodes = [], byId = new Map(list.filter(m => !m.sys).map(m => [m.id, m]));
             let lastDay = '';
             for (const m of list) {
                 const d = K.day(m.at);
                 if (d !== lastDay) { lastDay = d; nodes.push(h('h3', { class: 'gc-day' }, d)); }
-                nodes.push(message(id, m, q));
+                nodes.push(message(id, m, q, byId));
             }
             if (!list.length) nodes.push(h('p', { class: 'gc-empty' }, T('Noch keine Nachrichten. Nachrichten sind von Gerät zu Gerät verschlüsselt.')));
             if (stuck.length) nodes.push(h('div', { class: 'gc-sys' }, icon('warn', 20), h('span', {}, T('Eine Änderung (Reaktion, Bearbeitung oder Löschung) hängt.')),
                 button(T('Verwerfen'), async () => { for (const e of stuck) await drop(id, e, null); }, { class: 'small' })));
+            if (untold) nodes.push(h('div', { class: 'gc-sys' }, icon('geraete', 20), h('span', {}, T('Die Meldung über ein entferntes Gerät ist noch nicht zugestellt. Es wird weiter versucht.'))));
             clear(box).append(...nodes);
             box.scrollTop = atEnd ? box.scrollHeight : top;
             if (keep) {
@@ -402,10 +430,10 @@
                 text = T('{name} hat ein neues Gerät ({geraet}). Bis du es annimmst, wird nichts dorthin gesendet.', { name: nameOf(id), geraet: dev });
                 if (n.held) text += ' ' + T('{n} Nachricht(en) davon sind zurückgehalten.', { n: n.held });
                 why = T('Jemand könnte sich als diese Person ausgeben. Frag sie auf einem anderen Weg, ob sie gerade ein neues Gerät eingerichtet hat, oder vergleicht die Sicherheitsnummer.');
-                buttons.push(button(T('Annehmen'), act(() => chat.decide(id, n.device, true)), { class: 'primary' }), button(T('Ablehnen'), act(() => chat.decide(id, n.device, false))));
+                buttons.push(button(T('Annehmen'), () => askAccept(id, n), { class: 'primary' }), button(T('Ablehnen'), act(() => chat.decide(id, n.device, false))));
             } else if (n.why === 'no') {
                 text = T('Du hast ein Gerät abgelehnt ({geraet}). Von dort kommt nichts an.', { geraet: dev });
-                buttons.push(button(T('Doch annehmen'), act(() => chat.decide(id, n.device, true))));
+                buttons.push(button(T('Doch annehmen'), () => askAccept(id, n)));
             } else if (n.why === 'bad') {
                 text = T('Die Schlüssel eines Geräts ({geraet}) passen nicht zusammen. Dorthin wird nichts gesendet.', { geraet: dev });
             } else if (n.why === 'nokey') {
@@ -419,6 +447,16 @@
                 h('div', {}, h('p', {}, text), when ? h('p', { class: 'gc-hint' }, T('Gerät angemeldet: {zeit}', { zeit: when })) : null,
                     why ? h('details', {}, h('summary', {}, T('Was bedeutet das?')), h('p', {}, why)) : null, h('div', { class: 'gc-actions' }, buttons)));
         }
+        function askAccept(id, n) {
+            K.dialog({
+                title: T('Neues Gerät annehmen?'), alert: true,
+                body: [h('p', {}, T('Gerät {geraet} von {name}, angemeldet {zeit}.', { geraet: K.devNumber(n.device), name: nameOf(id), zeit: n.created ? K.dateTime(n.created * 1000) : T('unbekannt') })),
+                    h('p', {}, T('Jemand könnte sich als diese Person ausgeben. Am sichersten vergleicht ihr zuerst die Sicherheitsnummer.'))],
+                actions: [{ label: T('Nummer vergleichen'), primary: true, run: () => { root.setTimeout(() => safety(id), 0); return true; } },
+                    { label: T('Ohne Vergleich annehmen'), run: async () => { await act(() => chat.decide(id, n.device, true))(); return true; } },
+                    { label: T('Abbrechen'), value: false }],
+            });
+        }
         /** ein Satz je Grund, warum die Sicherheitsnummer neu ist ('' = neues Gerät, 'cert' = bestätigtes Gerät, 'rev' = entfernt) */
         const changedText = why => (why === 'rev' ? T('Ein Gerät wurde entfernt. Die Sicherheitsnummer ist neu.')
             : why === 'cert' ? T('Ein bestätigtes Gerät ist dazugekommen. Die Sicherheitsnummer ist neu.') : T('Ein neues Gerät ist dazugekommen. Die Sicherheitsnummer hat sich geändert.'));
@@ -429,33 +467,55 @@
                     // nach einem Widerruf bleibt der Hinweis, bis die Nummer neu verglichen ist
                     info.why === 'rev' ? null : button(T('Verstanden'), act(() => chat.dismiss(id))))));
         }
+        /** Schild im Kopf: grün nur, wenn verglichen UND seitdem nichts neu ist */
+        async function renderShield(id, changed) {
+            const pin = await store.get('pin', id);
+            if (!el || el.id !== id) return;
+            const sure = !!(pin && pin.verified && !changed && Object.values(pin.dev || {}).every(p => p.st === 'ok'));
+            const state = changed ? 'nummer-neu' : sure ? 'nummer-ok' : 'nummer';
+            const label = changed ? T('Sicherheitsnummer vergleichen (neu)') : sure ? T('Sicherheitsnummer vergleichen (bestätigt)') : T('Sicherheitsnummer vergleichen');
+            if (el.shield.dataset.state === state && el.shield.getAttribute('aria-label') === label) return;
+            el.shield.dataset.state = state;
+            el.shield.setAttribute('aria-label', label);
+            el.shield.title = label;
+            clear(el.shield).append(icon(state));
+        }
         async function renderBanners(id) {
             const all = id === 'system' ? [] : await chat.notices(id);
             const info = id === 'system' ? null : await store.get('info', id);
             const changed = info && info.changed ? { why: info.why || '' } : null;
             // die Zeilen je Gerät („dazugekommen“) stecken im Sammel-Hinweis
             const list = changed ? all.filter(n => n.why !== 'cert' && n.why !== 'added') : all;
-            const sig = JSON.stringify([K.lang(), nameOf(id), list, changed]);
+            if (id !== 'system') await renderShield(id, !!changed);
+            const was = id === 'system' ? '' : ctx.was(id);
+            const sig = JSON.stringify([K.lang(), nameOf(id), list, changed, was]);
             if (!el || el.id !== id || sig === sigBanner) return;
             sigBanner = sig;
-            clear(el.banners).append(...(changed ? [changedBanner(id, changed)] : []), ...list.map(n => banner(id, n)));
+            // der Verlauf darf unter dem Finger nicht verrutschen: um die Höhe des Hinweises mitschieben
+            const box = el.msgs, atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60, top = box.scrollTop, h0 = el.banners.offsetHeight;
+            const renamed = was ? h('div', { class: 'gc-banner', role: 'status' }, icon('warn'), h('div', {}, h('p', {}, T('Diese Person hieß bisher „{name}“.', { name: was })),
+                h('div', { class: 'gc-actions' }, button(T('Verstanden'), act(async () => { await ctx.seenRename(id); sigBanner = ''; }))))) : null;
+            clear(el.banners).append(...[renamed, changed ? changedBanner(id, changed) : null, ...list.map(n => banner(id, n))].filter(Boolean));
+            box.scrollTop = atEnd ? box.scrollHeight : Math.max(0, top + el.banners.offsetHeight - h0);
         }
         async function safety(id) {
             let r;
             try { r = await chat.safety(id); } catch (e) { ctx.fail(e); return; }
             const groups = r.number ? r.number.replace(/\D/g, '').match(/.{1,5}/g) : [];
             const status = { ok: T('angenommen'), new: T('wartet auf deine Entscheidung'), no: T('abgelehnt'), bad: T('nicht verwendbar') };
+            // „bestätigt“ nur, wenn verglichen, seitdem nichts neu und jedes Gerät angenommen ist
+            const sure = !!(r.number && r.verified && !r.changed && r.devices.every(d => d.st === 'ok'));
             const body = [
                 r.number ? h('p', {}, T('Vergleicht diese Nummer persönlich oder in einem Anruf. Ist sie bei euch beiden gleich, liest niemand heimlich mit.'))
                     : h('p', {}, r.wait ? T('Entscheide zuerst über deine eigenen neuen Geräte (Bereich „Geräte“).') : T('Es gibt gerade keine Nummer: Ein Gerät lässt sich nicht prüfen.')),
                 r.changed ? h('p', { class: 'gc-warn' }, changedText(r.why)) : null,
                 r.number ? h('p', { class: 'gc-safety', 'aria-label': groups.join(' ') }, groups.map(g => h('span', {}, g))) : null,
-                r.verified ? h('p', { class: 'gc-ok' }, T('Du hast diese Nummer bestätigt.')) : null,
+                sure ? h('p', { class: 'gc-ok' }, T('Du hast diese Nummer bestätigt.')) : r.number ? h('p', { class: 'gc-warn' }, T('Diese Nummer ist neu und noch nicht verglichen.')) : null,
                 h('ul', { class: 'gc-devlist' }, r.devices.map(d => h('li', {}, devShort(d.device) + ' – ' + (status[d.st] || d.st)))),
             ];
             const acts = [{ label: T('Schließen'), value: null }];
             if (r.wait) acts.push({ label: T('Zu den Geräten'), primary: true, run: () => { root.setTimeout(() => ctx.go('devices'), 0); return true; } });
-            if (r.verified) acts.push({ label: T('Häkchen entfernen'), run: async () => { await chat.verify(id, false); sigBanner = ''; await refresh(); return true; } });
+            if (sure) acts.push({ label: T('Häkchen entfernen'), run: async () => { await chat.verify(id, false); sigBanner = ''; await refresh(); return true; } });
             else if (r.number) acts.push({ label: T('Stimmt überein'), primary: true, run: async () => { try { await chat.verify(id, true, r.shown); } catch (e) { ctx.fail(e); return false; } K.announce(T('Bestätigt.')); sigBanner = ''; await refresh(); return true; } });
             K.dialog({ title: T('Sicherheitsnummer'), body, actions: acts });
         }

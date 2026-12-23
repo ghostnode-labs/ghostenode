@@ -8,15 +8,17 @@
     const K = root.GChatUIKit, S = root.GChatUISetup, { T, h, clear, icon, button, card, field, check, safeText } = K;
 
     const page = (title, ...cards) => h('div', { class: 'gc-page' }, h('h1', { tabindex: '-1', 'data-focus': '' }, title), h('div', { class: 'gc-grid' }, cards));
-    const devShort = d => d.slice(0, 4) + ' ' + d.slice(4, 8);
+    const devShort = d => K.devNumber(d).slice(0, 9);
+    const kind = d => (d.kind === 'web' ? T('Anderer Browser') : T('App'));
 
     // ---------------------------------------------------------------- Geräte
     async function devices(ctx, host) {
         const { chat, net, store } = ctx, st = await chat.status();
         await chat.ownDevices().catch(e => { if (!e.retry) ctx.fail(e); });
         const state = await net.call('state', {}), pin = (await store.get('pin', ctx.me)) || { dev: {} }, notices = await chat.notices(ctx.me);
+        if (!host.isConnected) return;   // inzwischen anderswo: ein spätes Neuzeichnen darf nichts übernehmen
         const rows = (state.devices || []).slice().sort((a, b) => (b.device === st.device) - (a.device === st.device) || a.created - b.created);
-        const redo = () => devices(ctx, host);
+        const redo = () => (host.isConnected ? devices(ctx, host) : null);
         const act = fn => async () => { try { await fn(); } catch (e) { fail(e); } await redo(); };
         const fail = e => {
             if (e.code === 'confirm') K.info(T('Bitte neu anmelden'), [T('Melde dich auf der Webseite neu an und öffne den Chat noch einmal. Danach lässt sich das Gerät entfernen.')]);
@@ -35,23 +37,60 @@
             } catch (e) { fail(e); }
             if (!self) await redo();
         }
+        /** „Das bin ich“ nur nach Rückfrage; am sichersten nach dem Vergleich der Gerätenummer */
+        const facts = d => T('{art}, Gerätenummer {nummer}, angemeldet {zeit}.', { art: kind(d), nummer: K.devNumber(d.device), zeit: K.dateTime(d.created * 1000) });
+        function confirmOwn(d) {
+            K.dialog({
+                title: T('Wirklich dein Gerät?'), alert: true,
+                body: [h('p', {}, facts(d)), h('p', {}, T('Es bekommt danach Kopien deiner Nachrichten.'))],
+                actions: [{ label: T('Nummer vergleichen'), primary: true, run: () => { root.setTimeout(() => compare(d), 0); return true; } },
+                    { label: T('Ohne Vergleich annehmen'), run: async () => { await act(() => chat.decide(ctx.me, d.device, true))(); return true; } },
+                    { label: T('Abbrechen'), value: false }],
+            });
+        }
+        function compare(d) {
+            K.dialog({
+                title: T('Gerätenummer vergleichen'), alert: true,
+                body: [h('p', {}, T('Öffne auf dem anderen Gerät die Geräteliste. Dort muss bei diesem Gerät dieselbe Nummer stehen.')), h('p', { class: 'gc-code' }, K.devNumber(d.device))],
+                actions: [{ label: T('Stimmt überein'), primary: true, run: async () => { await act(() => chat.decide(ctx.me, d.device, true))(); return true; } },
+                    { label: T('Stimmt nicht'), run: () => { root.setTimeout(() => refuse(d), 0); return true; } },
+                    { label: T('Abbrechen'), value: false }],
+            });
+        }
+        /** nicht dein Gerät: ablehnen und gleich Entfernen und „überall abmelden“ anbieten */
+        async function refuse(d) {
+            await act(() => chat.decide(ctx.me, d.device, false))();
+            K.dialog({
+                title: T('Nicht dein Gerät'), alert: true,
+                body: [h('p', {}, T('Jemand hat vielleicht Zugang zu deinem Konto. Entferne das Gerät, melde dich auf der Webseite überall ab und ändere dein Passwort.')),
+                    h('p', {}, h('a', { class: 'gc-btn', href: ctx.privacy, target: '_blank', rel: 'noopener noreferrer' }, T('Überall abmelden')))],
+                actions: [{ label: T('Gerät entfernen'), danger: true, run: () => { root.setTimeout(() => remove(d, false), 0); return true; } }, { label: T('Schließen'), value: null }],
+            });
+        }
         const list = h('ul', { class: 'gc-devlist' });
         for (const d of rows) {
             const self = d.device === st.device, p = pin.dev[d.device], pending = p && p.st === 'new' && !self;
             list.append(h('li', { class: 'gc-device' },
                 h('div', { class: 'gc-device-head' }, icon('geraete'), h('div', {},
-                    h('p', {}, h('strong', {}, self ? T('Dieser Browser') : d.kind === 'web' ? T('Anderer Browser') : T('App')), ' ', h('span', { class: 'gc-id' }, devShort(d.device))),
+                    h('p', {}, h('strong', {}, self ? T('Dieser Browser') : kind(d))),
+                    h('p', {}, T('Gerätenummer'), ' ', h('span', { class: 'gc-id' }, K.devNumber(d.device))),
                     h('p', { class: 'gc-hint' }, T('Angemeldet: {zeit}', { zeit: K.dateTime(d.created * 1000) }) + (d.last_seen ? ' · ' + T('zuletzt aktiv: {zeit}', { zeit: K.dateTime(d.last_seen * 1000) }) : '') + (d.shared ? ' · ' + T('geteiltes Gerät') : '')),
                     p && !self ? h('p', { class: p.st === 'ok' ? 'gc-ok' : 'gc-warn' }, p.st === 'ok' ? T('bestätigt') : p.st === 'new' ? T('wartet auf deine Entscheidung – es bekommt noch keine Kopien deiner Nachrichten') : T('abgelehnt')) : null)),
                 h('div', { class: 'gc-actions' },
-                    pending ? [button(T('Das bin ich'), act(() => chat.decide(ctx.me, d.device, true)), { class: 'primary' }), button(T('Das bin ich nicht'), act(() => chat.decide(ctx.me, d.device, false)))] : null,
-                    p && p.st === 'no' ? button(T('Doch annehmen'), act(() => chat.decide(ctx.me, d.device, true))) : null,
+                    pending ? [button(T('Das bin ich'), () => confirmOwn(d), { class: 'primary' }), button(T('Das bin ich nicht'), () => refuse(d))] : null,
+                    p && p.st === 'no' ? button(T('Doch annehmen'), () => confirmOwn(d)) : null,
                     button(self ? T('Diesen Browser entfernen') : T('Entfernen'), () => remove(d, self), { class: 'danger' }))));
         }
         const warn = notices.filter(n => n.why === 'bad' || n.why === 'nokey').map(n => h('div', { class: 'gc-banner warn', role: 'alert' }, icon('warn'),
             h('p', {}, T('Die Schlüssel eines Geräts ({geraet}) passen nicht zusammen. Dorthin wird nichts gesendet.', { geraet: devShort(n.device) }))));
-        const panel = S.canPair() ? S.pairPanel({ store, chat, net, bk: ctx.bk, me: ctx.me, code: ctx.takePairCode(), shared: () => !!st.shared, onDone: ctx.paired }) : null;
+        if (!host.isConnected) return;
+        // eine laufende Kopplung behält ihr Feld (sonst bräche „Das bin ich“ sie ab); ein halb getippter Code bleibt stehen
+        const running = ctx.getPair();
+        const panel = running && running.running() ? running : S.canPair() ? S.pairPanel({
+            store, chat, net, bk: ctx.bk, me: ctx.me, code: ctx.takePairCode() || ctx.pairDraft, onInput: v => { ctx.pairDraft = v; }, shared: () => !!st.shared, onDone: ctx.paired,
+        }) : null;
         ctx.setPair(panel);
+        ctx.pendingDevices();
         clear(host).append(page(T('Geräte'),
             card('xl', T('Deine Geräte'), warn, list, h('p', { class: 'gc-hint' }, T('Jeder Browser ist ein eigenes Gerät mit eigenem Schlüssel.')),
                 rows.some(d => d.kind !== 'web') ? h('p', { class: 'gc-hint' }, T('Um ein App-Gerät zu entfernen, melde dich vorher auf der Webseite neu an und öffne den Chat danach wieder.'), ' ', h('a', { href: ctx.home }, T('Zur Webseite'))) : null),
@@ -83,10 +122,17 @@
 
         const state = [];
         if (!s.configured) state.push(h('p', {}, T('Für diesen Browser gibt es keine Sicherung.')),
-            h('p', { class: 'gc-hint' }, T('Nachträglich geht das für diesen Schlüssel nicht. Wer eine Sicherung will, muss den Chat auf diesem Gerät neu einrichten.')));
+            h('p', {}, T('Für den jetzigen Schlüssel geht das nicht nachträglich. So richtest du eine Sicherung ein:')),
+            h('ol', {}, h('li', {}, T('Unter „Geräte“ bei „Dieser Browser“ auf „Diesen Browser entfernen“.')),
+                h('li', {}, T('Auf der Seite, die dann erscheint, „Sicherung anlegen“ angehakt lassen.')),
+                h('li', {}, T('„Neu einrichten“ wählen und den Code aufschreiben.'))),
+            h('p', { class: 'gc-hint' }, T('Dein Verlauf bleibt. Deine Kontakte sehen ein neues Gerät und eine neue Sicherheitsnummer.')));
         else {
-            state.push(h('p', { class: s.off || damaged ? 'gc-warn' : 'gc-ok' }, damaged ? T('Die Sicherung ist beschädigt.') : s.off === 'password' ? T('Das Passwort wurde anderswo geändert.')
-                : s.off === 'deleted' ? T('Die Sicherung wurde auf der Webseite gelöscht.') : s.off ? T('Die Sicherung ist gerade angehalten.') : T('Die Sicherung ist aktuell.')),
+            // Grün nur, wenn die Webseite gerade bestätigt hat, dass dieser Stand dort liegt
+            const good = !damaged && !s.off && s.at > 0 && !!result && (result.state === 'current' || result.state === 'saved');
+            state.push(h('p', { class: good ? 'gc-ok' : 'gc-warn' }, damaged ? T('Die Sicherung ist beschädigt.') : s.off === 'password' ? T('Das Passwort wurde anderswo geändert.')
+                : s.off === 'deleted' ? T('Die Sicherung wurde auf der Webseite gelöscht.') : s.off ? T('Die Sicherung ist gerade angehalten.') : good ? T('Die Sicherung ist aktuell.')
+                    : s.at > 0 ? T('Ob die Sicherung aktuell ist, lässt sich gerade nicht prüfen.') : T('Noch nicht gesichert.')),
                 h('p', {}, T('Zuletzt gesichert: {zeit}', { zeit: s.at ? K.dateTime(s.at) : '–' }) + ' · ' + (s.kind === 'code' ? T('geschützt mit Code') : T('geschützt mit eigenem Passwort'))));
             if (s.trimmed && s.trimmed.length) state.push(h('p', { class: 'gc-hint' }, T('Die Sicherung wurde sehr groß: Einstellungen oder Merklisten werden nicht mitgesichert. Schlüssel und Vertrauen sind vollständig.')));
             if (trouble && !damaged) state.push(h('p', { class: 'gc-error' }, T(trouble.message)));
@@ -143,13 +189,19 @@
             }), { class: 'danger' })));
         const mine = (await ctx.chat.status()).device, others = items.filter(b => b.device !== mine);
         if (others.length) cards.push(card('xl', T('Weitere Sicherungen'), S.restoreList(others, {
-            bk, onRestored: async () => { await redo(); }, onChanged: redo,
+            bk, deleteOnly: true, onChanged: redo,
         })));
         clear(host).append(page(T('Sicherung'), ...cards));
     }
 
     // ---------------------------------------------------------------- Einstellungen
     async function settings(ctx, host) {
+        await ctx.loadBlocks().catch(e => ctx.fail(e));
+        const blocked = h('ul', { class: 'gc-devlist' });
+        for (const [id, server] of ctx.blocks) {
+            blocked.append(h('li', {}, h('p', {}, h('bdi', {}, ctx.prefs.names[id] ? ctx.title(id) : server || ctx.title(id)), ' ', h('span', { class: 'gc-id' }, (!ctx.prefs.names[id] && server ? T('laut VRChat') + ' · ' : '') + ctx.idShort(id))),
+                button(T('Blockierung aufheben'), async () => { try { await ctx.setBlock(id, false); } catch (e) { ctx.fail(e); return; } K.announce(T('Blockierung aufgehoben.')); if (host.isConnected) await settings(ctx, host); })));
+        }
         const lang = h('select', { onchange: e => { K.setLang(e.target.value); ctx.rebuild('settings'); } },
             Object.entries(K.LANGS).map(([k, v]) => h('option', { value: k, selected: k === K.lang() }, v[0])));
         const st = await ctx.chat.status();
@@ -163,6 +215,7 @@
                 h('p', {}, T('Sperren blendet die Nachrichten in allen Tabs aus. Abmelden beendet auch die Anmeldung auf dieser Adresse.')),
                 h('div', { class: 'gc-actions' }, button(T('Chat sperren'), ctx.lock), button(T('Abmelden'), ctx.signOut)),
                 st.shared ? h('p', { class: 'gc-warn' }, T('Geteiltes Gerät: Beim Abmelden wird alles hier gelöscht.')) : null),
+            card('m', T('Blockierte Personen'), ctx.blocks.size ? blocked : h('p', {}, T('Du hast niemanden blockiert.'))),
             card('m', T('Alles auf diesem Gerät löschen'), h('p', {}, T('Schlüssel, Verlauf und Vertrauensliste in diesem Browser werden gelöscht. Die Sicherung auf der Webseite bleibt.')),
                 button(T('Alles löschen'), ctx.wipeAll, { class: 'danger' }))));
     }

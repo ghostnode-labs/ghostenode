@@ -14,18 +14,6 @@ const CSP = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src
 const FILES = fs.readFileSync(path.join(ROOT, 'inc/data/gchat-files.txt'), 'utf8').split('\n').filter(l => /^(css|js|img) /.test(l)).map(l => l.split(' '));
 const TYPES = { js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png' };
 
-/** Wörterbuch wie tools/i18n-build.php (die erzeugte Datei liegt nicht im Repo) */
-function dict() {
-    const out = { en: {}, fr: {}, ja: {} };
-    for (const f of fs.readdirSync(path.join(ROOT, 'assets/i18n')).filter(x => /^site.*\.tsv$/.test(x))) {
-        for (const line of fs.readFileSync(path.join(ROOT, 'assets/i18n', f), 'utf8').split('\n')) {
-            const c = line.split('\t').map(x => x.trim());
-            if (line && !line.startsWith('//') && c.length === 4) { out.en[c[0]] = c[1]; out.fr[c[0]] = c[2]; out.ja[c[0]] = c[3]; }
-        }
-    }
-    return 'window.SiteDict = ' + JSON.stringify(out) + ';\n';
-}
-
 /** Datei aus dem Repo; Seitenbilder und Logo kommen ggf. aus einem anderen Arbeitsbaum (GCHAT_PAGES, GCHAT_BRAND) */
 function resolve(rel) {
     if (rel.startsWith('assets/img/pages/') && process.env.GCHAT_PAGES) return path.join(process.env.GCHAT_PAGES, path.basename(rel));
@@ -62,7 +50,6 @@ async function start() {
         const u = new URL(q.url, 'http://x'), name = u.pathname.slice(1), uid = ((q.headers.cookie || '').match(/gcu=([^;]+)/) || [])[1];
         const send = (code, type, body, extra) => { r.writeHead(code, Object.assign({ 'content-type': type, 'content-security-policy': CSP, 'cache-control': 'no-store' }, extra)); r.end(body); };
         if (name === 'gchat.php') return send(200, 'text/html; charset=utf-8', page('tok-test', 'http://127.0.0.1:1'));
-        if (name === 'assets/js/site-dict.js') return send(200, TYPES.js, dict());
         if (FILES.some(([, f]) => f === name) || /^assets\/js\/gn-scrypt\.js$/.test(name)) {
             try { return send(200, TYPES[name.split('.').pop()], fs.readFileSync(resolve(name))); } catch (e) { return send(404, 'text/plain', ''); }
         }
@@ -100,4 +87,4 @@ async function start() {
     return x;
 }
 
-module.exports = { start, CSP, FILES, dict };
+module.exports = { start, CSP, FILES };

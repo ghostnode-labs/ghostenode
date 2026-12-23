@@ -51,7 +51,7 @@
     const clear = el => { el.replaceChildren(); return el; };
 
     // ---------------------------------------------------------------- Bilder (keine Emojis als Symbole)
-    const OWN = ['zurueck', 'reaktion', 'bearbeiten', 'mehr', 'schliessen', 'sperren'];
+    const OWN = ['zurueck', 'reaktion', 'bearbeiten', 'mehr', 'schliessen', 'sperren', 'nummer', 'nummer-ok', 'nummer-neu'];
     function icon(name, size) {
         const s = String(size || 28);
         return h('img', { class: 'gc-icon', src: 'assets/img/' + (OWN.includes(name) ? 'gchat/' : 'pages/') + name + '.svg', alt: '', width: s, height: s, 'aria-hidden': 'true' });
@@ -100,11 +100,18 @@
     const short = ms => (new Date(ms).toDateString() === new Date().toDateString() ? time(ms) : fmt(ms, { day: '2-digit', month: '2-digit' }));
 
     // ---------------------------------------------------------------- Ansage (sparsam)
-    let live = null;
+    let live = null, said = null;
     function announce(text) {
         if (!live) return;
         live.textContent = '';
-        root.setTimeout(() => { live.textContent = text; }, 60);
+        root.clearTimeout(said);
+        said = root.setTimeout(() => { live.textContent = text; }, 60);
+    }
+    /** nach Sperren/Abmelden: nichts mehr ansagen und keinen Namen oder Zähler im Titel stehen lassen */
+    function hush() {
+        root.clearTimeout(said);
+        if (live) live.textContent = '';
+        doc.title = T('Chat – GhostNode');
     }
     const liveRegion = () => (live = h('div', { class: 'gc-sr', role: 'status', 'aria-live': 'polite' }));
 
@@ -142,7 +149,7 @@
                 },
             }, a.label));
             const box = h('div', { class: 'gc-dialog', role: o.alert ? 'alertdialog' : 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1' },
-                h('h2', { id: titleId }, o.title), h('div', { class: 'gc-dialog-body' }, o.body || []), h('div', { class: 'gc-actions' }, actions));
+                h('h2', { id: titleId, tabindex: o.focusTitle ? '-1' : null, 'data-first': !!o.focusTitle }, o.title), h('div', { class: 'gc-dialog-body' }, o.body || []), h('div', { class: 'gc-actions' }, actions));
             const layer = h('div', { class: 'gc-layer' }, box);
             const back = doc.activeElement;
             const inert = Array.from(host.children);
@@ -169,14 +176,22 @@
     const info = (title, text) => dialog({ title, body: [].concat(text).map(t => h('p', {}, t)), actions: [{ label: T('Verstanden'), value: true, primary: true }] });
     const dialogOpen = () => !!open;
 
+    /** Link erst nach Nachfrage: die Domain steht groß oben (Schreibweise wie der Browser sie ansteuert), die ganze Adresse darunter */
     function openLink(href) {
+        const u = new root.URL(href), warn = [];
+        if (u.username || u.password) warn.push(T('Die Adresse enthält Benutzerangaben vor dem „@“. Damit wird oft eine falsche Seite vorgetäuscht.'));
+        if (u.hostname.split('.').some(p => p.startsWith('xn--'))) warn.push(T('Die Domain enthält Sonderzeichen (xn--). Sie kann einer bekannten Seite zum Verwechseln ähnlich sein.'));
         dialog({
-            title: T('Link öffnen?'),
-            body: [h('p', {}, T('Der Link führt zu einer anderen Seite. Prüfe die Adresse, bevor du ihn öffnest.')), h('p', { class: 'gc-url' }, href),
-                h('p', {}, h('a', { class: 'gc-btn primary', href, target: '_blank', rel: 'noopener noreferrer', referrerpolicy: 'no-referrer', onclick: () => root.setTimeout(() => closeDialog(true), 0) }, T('Jetzt öffnen')))],
+            title: T('Link öffnen?'), focusTitle: true,
+            body: [h('p', { class: 'gc-domain' }, T('Führt zu:'), ' ', h('strong', {}, u.hostname)),
+                warn.map(w => h('p', { class: 'gc-warn', role: 'alert' }, w)),
+                h('p', {}, T('Der Link führt zu einer anderen Seite. Prüfe die Adresse, bevor du ihn öffnest.')), h('p', { class: 'gc-url gc-scroll', tabindex: '0' }, u.href),
+                h('p', {}, h('a', { class: 'gc-btn primary', href: u.href, target: '_blank', rel: 'noopener noreferrer', referrerpolicy: 'no-referrer', onclick: () => root.setTimeout(() => closeDialog(true), 0) }, T('Jetzt öffnen')))],
             actions: [{ label: T('Abbrechen'), value: null }],
         });
     }
+    /** ganze Gerätenummer (Prüfsumme des Geräteschlüssels) in Vierergruppen – zum Vergleichen */
+    const devNumber = id => String(id).match(/.{1,4}/g).join(' ');
 
     /** Karte im 4-Spalten-Raster; size 's' | 'm' | 'l' | 'xl' */
     const card = (size, title, ...kids) => h('section', { class: 'gc-card sz-' + size }, title ? h('h2', {}, title) : null, kids);
@@ -195,6 +210,6 @@
 
     root.GChatUIKit = {
         LANGS, T, setLang, lang: () => lang, theme, setTheme, h, clear, newId, icon, logo, iconButton, button, safeText, safeName, linked,
-        time, day, dateTime, short, announce, liveRegion, setHost, dialog, closeDialog, dialogOpen, confirm, info, openLink, card, field, check,
+        time, day, dateTime, short, announce, hush, devNumber, liveRegion, setHost, dialog, closeDialog, dialogOpen, confirm, info, openLink, card, field, check,
     };
 }(window));

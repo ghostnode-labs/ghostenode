@@ -26,11 +26,8 @@ t('Keine Emojis als Symbole (nur Auswahl und Reaktionen)', () => {
         assert.ok(!hit, f + ': ' + (hit && hit[0]));
     }
 });
-t('Jeder Text der Oberfläche und der Module ist übersetzt', () => {
-    const have = new Set();
-    for (const f of fs.readdirSync(path.join(ROOT, 'assets/i18n')).filter(x => /^site.*\.tsv$/.test(x))) {
-        for (const l of fs.readFileSync(path.join(ROOT, 'assets/i18n', f), 'utf8').split('\n')) if (l && !l.startsWith('//') && l.split('\t').length === 4) have.add(l.split('\t')[0].trim());
-    }
+t('Jeder Text der Oberfläche und der Module steht im gebauten Wörterbuch (assets/js/site-dict.js) in allen drei Sprachen', () => {
+    const dict = new Function('window', fs.readFileSync(path.join(JS, 'site-dict.js'), 'utf8') + '; return window.SiteDict;')({});
     const keys = new Set();
     for (const f of UI) {
         const s = src(f);
@@ -41,8 +38,8 @@ t('Jeder Text der Oberfläche und der Module ist übersetzt', () => {
         if (!fs.existsSync(path.join(JS, m))) continue;
         for (const v of Object.values(require(path.join(JS, m)).TEXT)) keys.add(v);
     }
-    const missing = [...keys].filter(k => !have.has(k));
-    assert.strictEqual(missing.length, 0, missing.length + ' ohne Übersetzung: ' + missing.join(' | '));
+    const missing = [...keys].filter(k => !['en', 'fr', 'ja'].every(l => dict[l][k]));
+    assert.strictEqual(missing.length, 0, missing.length + ' fehlen (tsv ergänzen, dann php tools/i18n-build.php): ' + missing.join(' | '));
 });
 t('Dateiliste: jedes Skript und Bild vorhanden bzw. aus seinem Zweig, Reihenfolge stimmt', () => {
     const list = fs.readFileSync(path.join(ROOT, 'inc/data/gchat-files.txt'), 'utf8').split('\n').filter(l => /^(css|js|img) /.test(l)).map(l => l.split(' ')[1]);

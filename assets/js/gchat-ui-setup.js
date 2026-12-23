@@ -60,7 +60,8 @@
             const ok = await K.dialog({
                 title: T('Dein Sicherungs-Code'), alert: true,
                 body: [h('p', {}, T('Schreib den Code auf oder speichere ihn in einem Passwort-Programm. Wir können ihn nicht zurücksetzen, denn wir kennen ihn nicht.')),
-                    h('p', { class: 'gc-code' }, code), button(T('Code kopieren'), () => root.navigator.clipboard.writeText(code).then(() => K.announce(T('Kopiert.')), () => {})),
+                    h('p', { class: 'gc-code' }, code), button(T('Code kopieren'), () => root.navigator.clipboard.writeText(code).then(() => K.announce(T('Kopiert. Andere Programme können die Zwischenablage lesen.')), () => {})),
+                    h('p', { class: 'gc-hint' }, T('Beim Kopieren: Andere Programme können die Zwischenablage lesen. Kopiere danach etwas anderes.')),
                     field(T('Zur Probe: die letzte Gruppe eintippen'), input), err],
                 actions: [{ label: T('Abbrechen'), value: false }, { label: T('Weiter'), primary: true, value: true, run: () => { if (root.GChatBackup.lastGroupOk(code, input.value)) return true; err.textContent = T('Das stimmt noch nicht.'); return false; } }],
             });
@@ -79,7 +80,7 @@
     /**
      * Sicherungen dieses Kontos zum Einspielen bzw. Löschen. o: { bk, onRestored(ergebnis), onChanged() } → Element
      */
-    function restoreList(items, o) {
+    function restoreList(items, o) {   // o.deleteOnly: in einem eingerichteten Browser lässt sich nichts einspielen
         const list = h('ul', { class: 'gc-devlist' });
         for (const b of items) {
             const secret = h('input', { type: 'password', autocomplete: 'off', maxlength: '1000' }), err = h('p', { class: 'gc-error', role: 'alert' }), bar = progressBar();
@@ -108,7 +109,7 @@
             });
             list.append(h('li', { class: 'gc-backup-item' },
                 h('p', {}, T('Sicherung von {zeit}', { zeit: K.dateTime((b.updated || b.created) * 1000) }), ' ', h('span', { class: 'gc-id' }, b.device.slice(0, 8))),
-                b.other ? h('p', { class: 'gc-hint' }, T('Gehört zu einem früher verbundenen VRChat-Konto. Sie lässt sich nur noch löschen.')) : [field(T('Code oder Passwort'), secret), go],
+                b.other ? h('p', { class: 'gc-hint' }, T('Gehört zu einem früher verbundenen VRChat-Konto. Sie lässt sich nur noch löschen.')) : o.deleteOnly ? null : [field(T('Code oder Passwort'), secret), go],
                 del, bar.el, err));
         }
         return list;
@@ -118,11 +119,12 @@
 
     /**
      * Kopplung mit der App VRC Nexus: die App zeigt den Code, dieser Browser nimmt ihn an und zeigt die Zahl, die IN DER APP eingetippt wird.
-     * o: { store, chat, net, bk, me, code?, shared() → bool, onDone(ergebnis) } → { el, running(), cancel(), focus() }. Je Versuch eine neue Instanz.
+     * o: { store, chat, net, bk, me, code?, onInput?(text), shared() → bool, onDone(ergebnis) } → { el, running(), cancel(), focus() }. Je Versuch eine neue Instanz.
      */
     function pairPanel(o) {
         let pair = null, answer = null;
         const input = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: '40', value: o.code || '' });
+        input.addEventListener('input', () => o.onInput && o.onInput(input.value));
         const status = h('div', { class: 'gc-pair-status', role: 'status' }), ask = h('div', {}), err = h('p', { class: 'gc-error', role: 'alert' });
         const stop = button(T('Kopplung abbrechen'), () => cancel(), { hidden: true });
         const go = button(T('Koppeln'), run, { class: 'primary' });
@@ -172,6 +174,7 @@
             form.hidden = false;
             stop.hidden = true;
             input.value = '';
+            if (o.onInput) o.onInput('');
             if (z.step === 'done') await o.onDone(z.result);
             else if (z.step === 'error') { err.textContent = T(z.error); input.focus(); }
         }

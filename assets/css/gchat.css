@@ -105,7 +105,8 @@ details summary { cursor: pointer; min-height: 30px; font-weight: 600; }
 .gc-empty { padding: 16px; color: var(--muted); }
 .gc-conv { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .gc-conv-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.gc-conv-title { flex: 1; min-width: 0; } .gc-conv-title h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gc-conv-title { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.gc-conv-title h2 { max-width: 100%; } .gc-conv-title h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gc-back { display: none; }
 .gc-banners { max-height: 45%; overflow: auto; flex: none; }
 .gc-banner { display: flex; gap: 10px; align-items: flex-start; margin: 8px 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow-wrap: anywhere; }
@@ -145,6 +146,14 @@ button.gc-quote { cursor: pointer; min-height: 44px; }
 .gc-menu { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .gc-url { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-family: ui-monospace, Consolas, monospace; font-size: .875rem; overflow-wrap: anywhere; }
 .gc-code, .gc-safety { font-family: ui-monospace, Consolas, monospace; font-size: 1.1rem; font-weight: 700; }
+.gc-row-origin { display: block; color: var(--muted); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gc-idbtn { display: inline-block; min-height: 28px !important; padding: 2px 0; border: 0; background: none; text-align: left; cursor: pointer; text-decoration: underline; }
+@media (pointer: coarse) { .gc-idbtn { min-height: 44px !important; } }
+.gc-badge-warn { background: var(--warn); color: var(--bg); }
+.gc-ownwarn { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 16px; border-bottom: 2px solid var(--warn); background: var(--panel); } .gc-ownwarn p { flex: 1 1 14rem; margin: 0; }
+.gc-blocked p { margin: 0 0 6px; }
+.gc-domain { font-size: 1.15rem; } .gc-domain strong { font-size: 1.4rem; overflow-wrap: anywhere; }
+.gc-scroll { max-height: 6em; overflow: auto; }
 .gc-number { font-size: 2rem; letter-spacing: .12em; }
 .gc-pair-status:empty { display: none; }
 .gc-safety { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; }

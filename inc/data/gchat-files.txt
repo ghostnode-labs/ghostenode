@@ -42,3 +42,7 @@ img assets/img/gchat/bearbeiten.svg
 img assets/img/gchat/mehr.svg
 img assets/img/gchat/schliessen.svg
 img assets/img/gchat/sperren.svg
+img assets/img/pages/gc-blockiert.svg
+img assets/img/gchat/nummer.svg
+img assets/img/gchat/nummer-ok.svg
+img assets/img/gchat/nummer-neu.svg

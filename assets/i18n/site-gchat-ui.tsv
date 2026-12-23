@@ -326,3 +326,59 @@ Diese Person hat ein Gerät entfernt – neue Sicherheitsnummer.	This person rem
 Ein Gerät wurde auf einem deiner Geräte aus dem Chat entfernt.	A device was removed from the chat on one of your devices.	Un appareil a été retiré de la discussion depuis l’un de vos appareils.	あなたの端末の 1 つで、ある端末がチャットから削除されました。
 Deine Kontakte konnten nicht benachrichtigt werden, bitte sag ihnen Bescheid.	Your contacts could not be notified, please tell them.	Vos contacts n’ont pas pu être informés, prévenez-les.	連絡先に通知できませんでした。直接お知らせください。
 Zu den Geräten	Go to devices	Voir les appareils	端末へ
+laut VRChat	according to VRChat	selon VRChat	VRChat の名前
+blockiert	blocked	bloqué	ブロック中
+Ganze Kennung anzeigen	Show full ID	Afficher l’identifiant complet	ID 全体を表示
+Kennung	ID	Identifiant	ID
+Blockierung aufheben	Unblock	Débloquer	ブロックを解除
+Person blockieren	Block person	Bloquer la personne	この人をブロック
+Du hast diese Person blockiert. Ihr könnt euch nicht schreiben.	You have blocked this person. You cannot write to each other.	Vous avez bloqué cette personne. Vous ne pouvez pas vous écrire.	この相手をブロックしています。お互いにメッセージを送れません。
+{name} blockieren?	Block {name}?	Bloquer {name} ?	{name} をブロックしますか？
+Ihr könnt euch dann nicht mehr schreiben. Das gilt auch für GhostCommunity und die App. In den Einstellungen hebst du es wieder auf.	You will no longer be able to write to each other. This also applies to GhostCommunity and the app. You can lift it in the settings.	Vous ne pourrez plus vous écrire. Cela vaut aussi pour GhostCommunity et l’application. Vous pouvez l’annuler dans les réglages.	お互いにメッセージを送れなくなります。GhostCommunity とアプリにも適用されます。設定で解除できます。
+Blockieren	Block	Bloquer	ブロック
+Blockiert.	Blocked.	Bloqué.	ブロックしました。
+Blockierung aufgehoben.	Unblocked.	Débloqué.	ブロックを解除しました。
+Zitat (nicht prüfbar)	Quote (cannot be checked)	Citation (non vérifiable)	引用（確認できません）
+Die Meldung über ein entferntes Gerät ist noch nicht zugestellt. Es wird weiter versucht.	The notice about a removed device has not been delivered yet. It keeps being retried.	L’avis concernant un appareil retiré n’est pas encore remis. Nouvelle tentative en cours.	端末削除の通知はまだ配信されていません。再試行を続けます。
+Neues Gerät annehmen?	Accept the new device?	Accepter le nouvel appareil ?	新しい端末を承認しますか？
+Gerät {geraet} von {name}, angemeldet {zeit}.	Device {geraet} of {name}, registered {zeit}.	Appareil {geraet} de {name}, enregistré {zeit}.	{name} の端末 {geraet}（登録: {zeit}）。
+Jemand könnte sich als diese Person ausgeben. Am sichersten vergleicht ihr zuerst die Sicherheitsnummer.	Someone could be pretending to be this person. It is safest to compare the safety number first.	Quelqu’un pourrait se faire passer pour cette personne. Le plus sûr est de comparer d’abord le numéro de sécurité.	誰かがこの人になりすましている可能性があります。先に安全番号を照合するのが安全です。
+Ohne Vergleich annehmen	Accept without comparing	Accepter sans comparer	照合せずに承認
+Sicherheitsnummer vergleichen (neu)	Compare safety number (new)	Comparer le numéro de sécurité (nouveau)	安全番号を照合（新しい）
+Sicherheitsnummer vergleichen (bestätigt)	Compare safety number (confirmed)	Comparer le numéro de sécurité (confirmé)	安全番号を照合（確認済み）
+Diese Person hieß bisher „{name}“.	This person was previously called “{name}”.	Cette personne s’appelait auparavant « {name} ».	この相手の以前の名前は「{name}」です。
+Diese Nummer ist neu und noch nicht verglichen.	This number is new and has not been compared yet.	Ce numéro est nouveau et n’a pas encore été comparé.	この番号は新しく、まだ照合されていません。
+Die Adresse enthält Benutzerangaben vor dem „@“. Damit wird oft eine falsche Seite vorgetäuscht.	The address contains user details before the “@”. This is often used to fake a page.	L’adresse contient des identifiants avant le « @ ». On s’en sert souvent pour imiter une page.	アドレスの「@」の前にユーザー情報があります。偽のページに見せかける手口でよく使われます。
+Die Domain enthält Sonderzeichen (xn--). Sie kann einer bekannten Seite zum Verwechseln ähnlich sein.	The domain contains special characters (xn--). It may look confusingly like a known site.	Le domaine contient des caractères spéciaux (xn--). Il peut ressembler à s’y méprendre à un site connu.	ドメインに特殊文字（xn--）が含まれます。有名なサイトに紛らわしい可能性があります。
+Führt zu:	Leads to:	Mène à :	移動先:
+{art}, Gerätenummer {nummer}, angemeldet {zeit}.	{art}, device number {nummer}, registered {zeit}.	{art}, numéro d’appareil {nummer}, enregistré {zeit}.	{art}、端末番号 {nummer}、登録 {zeit}。
+Wirklich dein Gerät?	Is this really your device?	Est-ce vraiment votre appareil ?	本当にあなたの端末ですか？
+Es bekommt danach Kopien deiner Nachrichten.	It will then get copies of your messages.	Il recevra ensuite des copies de vos messages.	この端末にはメッセージのコピーが届くようになります。
+Gerätenummer vergleichen	Compare device number	Comparer le numéro d’appareil	端末番号を照合
+Öffne auf dem anderen Gerät die Geräteliste. Dort muss bei diesem Gerät dieselbe Nummer stehen.	Open the device list on the other device. It must show the same number for that device.	Ouvrez la liste des appareils sur l’autre appareil. Il doit afficher le même numéro.	もう一方の端末で端末一覧を開いてください。同じ番号が表示されている必要があります。
+Stimmt nicht	Does not match	Ne correspond pas	一致しません
+Nicht dein Gerät	Not your device	Pas votre appareil	あなたの端末ではありません
+Jemand hat vielleicht Zugang zu deinem Konto. Entferne das Gerät, melde dich auf der Webseite überall ab und ändere dein Passwort.	Someone may have access to your account. Remove the device, sign out everywhere on the website and change your password.	Quelqu’un a peut-être accès à votre compte. Retirez l’appareil, déconnectez-vous partout sur le site et changez de mot de passe.	誰かがアカウントにアクセスできる可能性があります。端末を削除し、ウェブサイトで全端末からサインアウトしてパスワードを変更してください。
+Überall abmelden	Sign out everywhere	Se déconnecter partout	すべての端末からサインアウト
+Gerät entfernen	Remove device	Retirer l’appareil	端末を削除
+Gerätenummer	Device number	Numéro d’appareil	端末番号
+Für den jetzigen Schlüssel geht das nicht nachträglich. So richtest du eine Sicherung ein:	For the current key this is not possible afterwards. This is how to set up a backup:	Pour la clé actuelle, ce n’est pas possible après coup. Voici comment créer une sauvegarde :	現在の鍵には後から作成できません。バックアップを設定する手順:
+Unter „Geräte“ bei „Dieser Browser“ auf „Diesen Browser entfernen“.	Under “Devices”, at “This browser”, choose “Remove this browser”.	Sous « Appareils », à « Ce navigateur », choisissez « Retirer ce navigateur ».	「端末」の「このブラウザー」で「このブラウザーを削除」を選びます。
+Auf der Seite, die dann erscheint, „Sicherung anlegen“ angehakt lassen.	On the page that then appears, leave “Create a backup” ticked.	Sur la page qui s’affiche, laissez « Créer une sauvegarde » coché.	次に表示される画面で「バックアップを作成」にチェックを入れたままにします。
+„Neu einrichten“ wählen und den Code aufschreiben.	Choose “Set up again” and write down the code.	Choisissez « Reconfigurer » et notez le code.	「もう一度設定」を選び、コードを控えます。
+Dein Verlauf bleibt. Deine Kontakte sehen ein neues Gerät und eine neue Sicherheitsnummer.	Your history stays. Your contacts see a new device and a new safety number.	Votre historique reste. Vos contacts voient un nouvel appareil et un nouveau numéro de sécurité.	履歴は残ります。相手には新しい端末と新しい安全番号が表示されます。
+Ob die Sicherung aktuell ist, lässt sich gerade nicht prüfen.	Whether the backup is up to date cannot be checked right now.	Impossible de vérifier pour le moment si la sauvegarde est à jour.	バックアップが最新かどうかは今は確認できません。
+Noch nicht gesichert.	Not saved yet.	Pas encore sauvegardé.	まだ保存されていません。
+Blockierte Personen	Blocked people	Personnes bloquées	ブロックした相手
+Du hast niemanden blockiert.	You have not blocked anyone.	Vous n’avez bloqué personne.	ブロックしている相手はいません。
+Kopiert. Andere Programme können die Zwischenablage lesen.	Copied. Other programs can read the clipboard.	Copié. D’autres programmes peuvent lire le presse-papiers.	コピーしました。他のプログラムもクリップボードを読めます。
+Beim Kopieren: Andere Programme können die Zwischenablage lesen. Kopiere danach etwas anderes.	When copying: other programs can read the clipboard. Copy something else afterwards.	En copiant : d’autres programmes peuvent lire le presse-papiers. Copiez ensuite autre chose.	コピー時の注意: 他のプログラムもクリップボードを読めます。後で別の内容をコピーしてください。
+neue Geräte	new devices	nouveaux appareils	新しい端末
+Ein neues Gerät ist in deinem Konto angemeldet. Warst du das? Entscheide, bevor du weiterschreibst.	A new device is registered in your account. Was that you? Decide before you write on.	Un nouvel appareil est enregistré sur votre compte. Était-ce vous ? Décidez avant de continuer à écrire.	アカウントに新しい端末が登録されました。あなたですか？ 続けて書く前に判断してください。
+{n} neue Geräte sind in deinem Konto angemeldet. Warst du das? Entscheide, bevor du weiterschreibst.	{n} new devices are registered in your account. Was that you? Decide before you write on.	{n} nouveaux appareils sont enregistrés sur votre compte. Était-ce vous ? Décidez avant de continuer à écrire.	アカウントに新しい端末が {n} 台登録されました。あなたですか？ 続けて書く前に判断してください。
+Geräte ansehen	View devices	Voir les appareils	端末を確認
+Die Nachrichten sind ausgeblendet.	The messages are hidden.	Les messages sont masqués.	メッセージは非表示です。
+Auf der Webseite bist du noch angemeldet.	You are still signed in on the website.	Vous êtes toujours connecté sur le site.	ウェブサイトにはまだサインインしたままです。
+Das Gerät ließ sich nicht abmelden. Entferne es in der Geräteliste eines anderen Geräts.	The device could not be signed off. Remove it in the device list of another device.	L’appareil n’a pas pu être désinscrit. Retirez-le dans la liste d’un autre appareil.	端末の登録を解除できませんでした。別の端末の一覧から削除してください。
+Abmelden hat nicht geklappt	Signing out did not work	La déconnexion a échoué	サインアウトできませんでした
+Deine Anmeldung auf dieser Adresse läuft noch.	Your sign-in on this address is still active.	Votre connexion sur cette adresse est encore active.	このアドレスのログインはまだ有効です。
