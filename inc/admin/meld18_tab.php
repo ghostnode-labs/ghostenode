@@ -10,7 +10,7 @@ const GWF_ADMIN_TABS = ['meld18' => ['🔞', 'Meldungen', 'adult.moderate']];
 require_once __DIR__ . '/../core/pageicons.php';
 gn_img_register('tab:meld18', 'z5');
 const GWF_ADMIN_ACTIONS = ['gwf_mod' => 'adult.moderate'];
-const GWF_SRC_LABEL = ['strip' => 'GhostStrip', 'comm' => 'Community', 'social' => 'GhostSocials', 'box' => 'Storagebox'];
+const GWF_SRC_LABEL = ['strip' => 'GhostStrip', 'comm' => 'Community', 'social' => 'GhostSocials', 'box' => 'Medien-Galerie'];
 const GWF_ER_SHOW = 60;   // so viele Karten aus Räumen und Alben auf einmal
 const GWF_MINOR_HINT = 'Verdacht auf Minderjährige: nichts weitergeben – nicht herunterladen, nicht speichern, keine Bildschirmfotos, nicht weiterleiten und nicht vervielfältigen.';
 
@@ -112,7 +112,7 @@ function admin_gwf_html(?array $me, int $erOpen = 0): string {
         $a = $g['author_uid'] > 0 ? user_load($g['author_uid']) : null;
         $h .= '<div class="panel sz-m"><div class="panel-title"><span>// ' . ($g['urgent'] ? 'Dringend · ' : '') . e(GWF_SRC_LABEL[$g['src']] ?? $g['src']) . ' · ' . $when($g['created']) . '</span></div>';
         if ($minor) $h .= '<p role="alert"><b>' . gn_ui('warnung') . ' ' . e(GWF_MINOR_HINT) . '</b></p>';
-        $h .= '<p class="muted small">Konto: ' . e($a ? '@' . $a['username'] : 'nicht mehr vorhanden')
+        $h .= '<p class="muted small">' . ($g['src'] === 'box' ? 'Eigene Datei der Galerie' : 'Konto: ' . e($a ? '@' . $a['username'] : 'nicht mehr vorhanden'))
             . ($p['exists'] ? ($g['src'] === 'comm' ? ' · Stand in der Community: ' . e($p['status'] === 'visible' ? 'sichtbar' : ($p['status'] === 'hidden' ? 'ausgeblendet' : $p['status'])) : '')
                 : ' · Beitrag an der Quelle gelöscht' . ($p['text'] !== '' || $p['media'] ? ' – der Inhalt bleibt nur bis zur Entscheidung und nur hier sichtbar' : ''))
             . ($p['edited'] > $g['created'] ? ' · <b>nach der Meldung bearbeitet</b>' : '') . '</p>';
@@ -126,7 +126,7 @@ function admin_gwf_html(?array $me, int $erOpen = 0): string {
         }
         if ($g['own']) { $h .= '</ul><p class="muted">' . e(GWF_OWN_TEXT) . '</p></div>'; continue; }
         $h .= '</ul><div class="tools" style="display:flex;flex-wrap:wrap;gap:8px">'
-            . gwf_h_btn('show', $g['id'], $p['exists'] ? 'Wieder zeigen' : 'Kein Verstoß', '', '', ['seen' => $g['last']]) . gwf_h_btn('hide', $g['id'], 'Dauerhaft ausblenden', 'btn-gold')
+            . (!$g['may_show'] ? '<p class="muted small">Ansehen und wieder zeigen kann das nur, wer Zugriff auf diese Quelle hat – ausblenden kannst du es.</p>' : gwf_h_btn('show', $g['id'], $p['exists'] ? 'Wieder zeigen' : 'Kein Verstoß', '', '', ['seen' => $g['last']])) . gwf_h_btn('hide', $g['id'], 'Dauerhaft ausblenden', 'btn-gold')
             . ($g['author_uid'] > 0 ? gwf_h_btn('revoke', $g['id'], 'Freigabe entziehen', 'btn-danger', 'Freigabe dieser Quelle entziehen und Beitrag ausblenden?') : '')
             . ($g['src'] === 'comm' && $p['exists'] ? gwf_h_btn('delete', $g['id'], 'In der Community löschen', 'btn-danger', 'Beitrag endgültig löschen?') : '')
             . ($g['src'] === 'strip' && $drUrl !== '' && $p['user'] !== '' ? '<a class="btn btn-sm" style="min-height:44px" href="' . e($drUrl . rawurlencode($p['user'])) . '" target="_blank" rel="noopener noreferrer">In der GhostStrip-Verwaltung löschen ↗</a>' : '')

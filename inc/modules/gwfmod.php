@@ -486,8 +486,8 @@ function gwf_open_count(?array $me): int {
     return $n + $o['community'] + $o['vorlagen'] + $o['raeume'] + sozapi_urgent_open();
 }
 
-/** Stand des gemeldeten Beitrags (nichts wird gespeichert) → ['exists', 'status', 'text', 'user', 'media' => [Kennung], 'edited' => Zeit] */
-function gwf_mod_post(string $src, string $ref): array {
+/** Stand des gemeldeten Beitrags für $me (nichts wird gespeichert) → ['exists', 'status', 'text', 'user', 'media' => [Kennung], 'edited' => Zeit] */
+function gwf_mod_post(string $src, string $ref, ?array $me = null): array {
     $o = ['exists' => false, 'status' => '', 'text' => '', 'user' => '', 'media' => [], 'edited' => 0];
     try {
         if ($src === 'comm') {
@@ -498,13 +498,21 @@ function gwf_mod_post(string $src, string $ref): array {
         } elseif ($src === 'box') {
             require_once __DIR__ . '/medien_box.php';
             $st = site_db()->prepare('SELECT path, kind, hidden FROM medien_box WHERE id = ?'); $st->execute([$ref]);
-            if ($p = $st->fetch(PDO::FETCH_ASSOC)) $o = ['exists' => true, 'status' => '', 'text' => (string)$p['path'], 'user' => '', 'media' => $p['kind'] === 'video' ? [] : [$ref], 'edited' => 0];
+            if ($p = $st->fetch(PDO::FETCH_ASSOC)) $o = ['exists' => true, 'status' => '', 'user' => '', 'edited' => 0, 'media' => $p['kind'] !== 'video' && mbx_has_perm($me) ? [$ref] : [],
+                'text' => (mbx_has_perm($me) ? (string)$p['path'] : basename((string)$p['path'])) . ($p['kind'] === 'video' ? ' (Video)' : '')];   // Ordner und Bild nur, wer die Quelle selbst sehen darf
         } elseif ($src === 'strip') {
             require_once __DIR__ . '/strip.php';
             foreach (strip_index()['posts'] as $p) if ($p['id'] === $ref) $o = ['exists' => true, 'status' => '', 'text' => $p['caption'], 'user' => $p['user'], 'media' => array_column($p['media'], 'f'), 'edited' => 0];
         }
     } catch (Throwable $e) { error_log('gwfeed: Beitrag zur Meldung – ' . get_class($e)); }
     return $o;
+}
+
+/** „Wieder zeigen“: bei eigenen Dateien (box) nur, wer sie selbst ansehen darf – ausblenden darf jede 18+-Moderation */
+function gwf_mod_may_show(?array $me, string $src): bool {
+    if ($src !== 'box') return true;
+    require_once __DIR__ . '/medien_box.php';
+    return mbx_has_perm($me);
 }
 
 /** eine Meldung oder null */
@@ -537,14 +545,14 @@ function gwf_mod_data(?array $me): array {
     }
     $open = array_values($groups);
     usort($open, fn($a, $b) => ($b['urgent'] <=> $a['urgent']) ?: ($a['id'] <=> $b['id']));
-    foreach ($open as &$g) $g['post'] = gwf_mod_post($g['src'], $g['ref']);
+    foreach ($open as &$g) { $g['post'] = gwf_mod_post($g['src'], $g['ref'], $me); $g['may_show'] = gwf_mod_may_show($me, $g['src']); }
     unset($g);
     $hidden = []; $seen = [];
     foreach ($db->query("SELECT id, src, ref, author_uid, resolved, result FROM gwf_reports WHERE status = 'done' ORDER BY resolved DESC, id DESC LIMIT 200")->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $k = $r['src'] . ':' . $r['ref'];
         if (isset($seen[$k]) || isset($groups[$k])) continue;
         $seen[$k] = true;
-        if (in_array($r['result'], ['ausgeblendet', 'entzogen'], true) && count($hidden) < 20) $hidden[] = ['id' => (int)$r['id'], 'src' => (string)$r['src'], 'ref' => (string)$r['ref'], 'resolved' => (int)$r['resolved'], 'result' => (string)$r['result'], 'own' => gwf_mod_own($me, (string)$r['src'], (string)$r['ref'])];
+        if (in_array($r['result'], ['ausgeblendet', 'entzogen'], true) && count($hidden) < 20) $hidden[] = ['id' => (int)$r['id'], 'src' => (string)$r['src'], 'ref' => (string)$r['ref'], 'resolved' => (int)$r['resolved'], 'result' => (string)$r['result'], 'own' => gwf_mod_own($me, (string)$r['src'], (string)$r['ref']) || !gwf_mod_may_show($me, (string)$r['src'])];
     }
     $blocked = [];
     foreach ($db->query('SELECT user_id, at FROM gwf_report_block ORDER BY at DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC) as $r) $blocked[] = ['key' => gwf_block_key((int)$r['user_id']), 'at' => (int)$r['at']];
@@ -589,6 +597,7 @@ function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0): strin
     $st = site_db()->prepare('SELECT MAX(author_uid) FROM gwf_reports WHERE src = ? AND ref = ?'); $st->execute([$src, $ref]);
     $author = (int)$st->fetchColumn(); $st->closeCursor();
     if (gwf_mod_own($me, $src, $ref)) { gwf_log('eigener Fall verweigert', $reportId, $me); throw new GwfError(GWF_OWN_TEXT, 403); }
+    if ($do === 'show' && !gwf_mod_may_show($me, $src)) throw new GwfError('Wieder zeigen kann das nur, wer den Inhalt selbst ansehen darf.', 403);
     if ($do === 'show' && $seen > 0) {
         $st = site_db()->prepare("SELECT COUNT(*) FROM gwf_reports WHERE src = ? AND ref = ? AND status = 'open' AND id > ?"); $st->execute([$src, $ref, $seen]);
         $new = (int)$st->fetchColumn(); $st->closeCursor();
@@ -658,7 +667,7 @@ function gwf_mod_media(?array $me, int $reportId, string $mediaId): ?array {
     try {
         $r = gwf_report_row($reportId);
         if (!$r || $r['status'] !== 'open') return null;
-        $post = gwf_mod_post((string)$r['src'], (string)$r['ref']);
+        $post = gwf_mod_post((string)$r['src'], (string)$r['ref'], $me);
         if (!in_array($mediaId, $post['media'], true)) return null;
         if ($r['src'] === 'box') {   // nur wer die Quelle selbst sehen darf
             require_once __DIR__ . '/medien_box_bild.php';
