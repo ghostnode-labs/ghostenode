@@ -156,6 +156,22 @@ function a94_counts(int $uid, string $vid): array {
     foreach (a94_collect($uid, $vid)['data'] as $k => $v) $c[$k] = is_array($v) && array_is_list($v) ? count($v) : 1;
     return $c;
 }
+/**
+ * Neutraler Hinweis für „Mein Bereich“ (sonst ''): Weg zu daten18.php, wenn die 18+-Seiten für dieses Konto gerade zu sind – Ein-Klick-Privat
+ * beenden bzw. vorhandene eigene Daten exportieren/löschen (geht immer, auch nach Ablauf der Altersprüfung). Wer nichts davon hat, sieht nichts.
+ */
+function a94_me_hint(?array $u): string {
+    if (!$u || empty($u['id']) || !empty($u['preview'])) return '';
+    $uid = (int)$u['id'];
+    try {
+        require_once __DIR__ . '/age18acc.php'; require_once __DIR__ . '/auszeit18.php';
+        if (acc18_private($uid)) return '<div class="me-card" id="privat-an">Dein Privat-Modus ist an. <a href="daten18.php">Ansehen oder beenden</a></div>';
+        if (az18_blocked($uid) || v18_allowed($u)) return '';   // Auszeit: eigener Hinweis; offen: Links stehen in den Seiten selbst
+        $va = vrc_account($uid); $n = a94_counts($uid, strtolower((string)($va['vrc_id'] ?? '')));
+        unset($n['account']);
+        return $n ? '<div class="me-card" id="eigene-daten">Von dir sind noch private Daten gespeichert. <a href="daten18.php">Ansehen, exportieren oder löschen</a></div>' : '';
+    } catch (Throwable $e) { error_log('adult94: Hinweis – ' . get_class($e)); return ''; }
+}
 /** alles 18+ dieses Kontos löschen → Anzahl gelöschter Einträge je Bereich */
 function a94_delete(int $uid, string $vid, string $by = 'web'): array {
     a94_schema();

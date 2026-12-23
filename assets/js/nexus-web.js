@@ -413,7 +413,7 @@
     // 8.2: Partner-Link (nexus.php?toylink=<id>) → 18+ / ERP → 🎮 Spielzeug; ob man ihn nutzen darf, entscheidet der Server
     const tl = new URLSearchParams(location.search).get('toylink');
     const toyLink = !!tl && /^[0-9a-f]{20}$/.test(tl);
-    if (toyLink) {
+    if (toyLink && $('#nwErp')) {   // Reiter fehlt (Bereich gerade zu): Adresse stehen lassen, nach dem Öffnen neu laden
         window.NexusToyLink = tl; erpSub = 'toys';
         try { history.replaceState(null, '', location.pathname); } catch (e) { /* egal */ }
         ME().then(() => { if (window.NexusTab) window.NexusTab('erp'); }).catch(() => {});

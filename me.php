@@ -223,7 +223,7 @@ code{background:rgba(255,255,255,.06);padding:1px 6px}
 
 <?php if ($tab === 'notes' || $tab === 'age'): require_once __DIR__ . '/inc/modules/nexusacct.php'; $ag = nx_web_age_state($uid); ?>
 <?php echo me_age_card($uid, $ag, $tab); ?>
-<?php require_once __DIR__ . '/inc/modules/auszeit18.php'; echo az18_me_hint($me); ?>
+<?php require_once __DIR__ . '/inc/modules/auszeit18.php'; echo az18_me_hint($me); require_once __DIR__ . '/inc/modules/adult94.php'; echo a94_me_hint($me); ?>
 <?php endif; ?>
 <?php if ($tab === 'notes'): ?>
 <div class="me-card"><h3><?= gn_img('glocke-pers', 22) ?> Benachrichtigungen <?php if ($unread): ?><small class="muted">(<?php echo $unread; ?> neu)</small><?php endif; ?></h3>

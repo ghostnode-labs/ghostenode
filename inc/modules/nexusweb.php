@@ -9,7 +9,6 @@ require_once __DIR__ . '/nexusacct.php';
 require_once __DIR__ . '/nexuscomm.php';
 require_once __DIR__ . '/nexuspulse.php';
 
-/** Nexus-Konto zur VRChat-Anmeldung dieses Webseiten-Benutzers (legt es bei Bedarf an) */
 /**
  * 🔞 Reiter „18+ / ERP“ überhaupt ins HTML von nexus.php? Nur mit offenem Tor: Verified 18+, keine Vorschau, kein Not-Aus, 18+-Sperre, Auszeit
  * oder Ein-Klick-Privat. Der eigene NSFW-Schalter zählt hier bewusst nicht – er sitzt in diesem Reiter. Bei Fehlern: zu.
@@ -21,6 +20,7 @@ function nxweb_erp_open(array $me): bool {
         return $uid > 0 && empty($me['preview']) && !nx_panic_on() && hb18_user_ok($uid, $me) && !az18_blocked($uid) && !acc18_private($uid) && v18_valid_uid($uid);
     } catch (Throwable $e) { return false; }
 }
+/** Nexus-Konto zur VRChat-Anmeldung dieses Webseiten-Benutzers (legt es bei Bedarf an) */
 function nxweb_who(int $uid): array {
     $acc = vrc_account($uid);
     if (!$acc) throw new NcError('Bitte zuerst mit VRChat verbinden.');

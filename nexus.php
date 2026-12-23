@@ -1544,9 +1544,9 @@ $erp18 = $acc && nxweb_erp_open($me ?? []);   // 🔞 18+-Reiter und seine Links
 <script src="assets/js/nexus-clubs.js"></script>
 <script src="assets/js/nexus-clubs99.js"></script>
 <script src="assets/js/nexus-wiki.js"></script>
-<script src="assets/js/nexus-adult.js"></script>
+<?php if ($erp18): ?><script src="assets/js/nexus-adult.js"></script><?php endif; ?>
 <script src="assets/js/nexus-plus.js"></script>
-<script src="assets/js/nexus-toyweb.js"></script>
+<?php if ($erp18): ?><script src="assets/js/nexus-toyweb.js"></script><?php endif; ?>
 <script src="assets/js/nexus-client.js"></script>
 <script src="assets/js/nexus-translate.js"></script>
 </body>
