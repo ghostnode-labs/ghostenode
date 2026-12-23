@@ -502,7 +502,7 @@ $run('UPDATE age_manual_acc SET valid_until = 1 WHERE user_id = ?', [$V]);
 $favs = setting('nsfw_favs_' . $V, ''); set_setting('nsfw_favs_' . $V, '["x"]');
 t($hint() === 'eigene-daten', 'Altersprüfung abgelaufen, eigene Daten vorhanden → Weg zu Export und Löschen');
 set_setting('nsfw_favs_' . $V, (string)$favs);
-t(a94_me_hint(user_load($O)) === '', 'Konto ohne solche Daten: kein Hinweis');
+t(a94_counts($O, '') !== [] && a94_me_hint(user_load($O)) === '', 'nie geprüftes Konto: kein Hinweis, auch wenn andere Einträge über es angelegt haben');
 $run('UPDATE age_manual_acc SET valid_until = ?, nsfw_on = 1 WHERE user_id = ?', [time() + 86400 * 30, $V]);
 nx_db()->prepare("UPDATE nexus_accounts SET nsfw_on = 1, age_status = '18+', age_until = ? WHERE vrc_id = ?")->execute([time() + 86400 * 30, $vv]);
 $http('/__preview?rid=' . $PR, null, 'jN');
