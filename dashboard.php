@@ -320,8 +320,8 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
             <span class="dh-chip"><b><?php echo count($global_links); ?></b> Links</span>
             <?php if ($svc): ?><a class="dh-chip <?php echo $svc['ok'] ? 'ok' : 'bad'; ?>" href="status.php" title="Status aller Dienste"><i></i><?php echo $svc['ok'] ? 'Alle Dienste ok' : $svc['down'] . ' Dienst' . ($svc['down'] > 1 ? 'e' : '') . ' gestört'; ?></a><?php endif; ?>
             <?php if ($soon): ?>
-                <a href="calendar.php?view=agenda" class="dh-chip soon" title="Termine der nächsten 24 Stunden">📅
-                    <?php foreach (array_slice($soon, 0, 3) as $i => $it): ?><?php echo $i ? ' · ' : ''; ?><b><?php echo $it['all_day'] ? 'heute' : ($it['start'] <= new DateTimeImmutable() ? 'jetzt' : e($it['start']->format('H:i'))); ?></b> <?php echo e(($it['icon'] ?? '') . ' ' . $it['title']); ?><?php endforeach; ?>
+                <a href="calendar.php?view=agenda" class="dh-chip soon" title="Termine der nächsten 24 Stunden"><?= gn_ui('kalender') ?>
+                    <?php foreach (array_slice($soon, 0, 3) as $i => $it): ?><?php echo $i ? ' · ' : ''; ?><b><?php echo $it['all_day'] ? 'heute' : ($it['start'] <= new DateTimeImmutable() ? 'jetzt' : e($it['start']->format('H:i'))); ?></b> <?php echo (($it['icon'] ?? '') !== '' ? gn_sym((string)$it['icon']) . ' ' : '') . e($it['title']); ?><?php endforeach; ?>
                     <?php if (count($soon) > 3): ?> <em>+<?php echo count($soon) - 3; ?></em><?php endif; ?>
                 </a>
             <?php endif; ?>
