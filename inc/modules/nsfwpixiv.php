@@ -20,6 +20,9 @@ const NSFW_PIXIV_NOTICE = 'Pixiv: Grauzone – nur für dich. Pixiv verbietet au
 /** Japanische Begriffe für Minderjährige – als Teilwort gesucht (japanische Schlagwörter haben keine Leerzeichen). Im Zweifel sperren. */
 const NSFW_PIXIV_BLOCK_JA = ['ロリ', 'ショタ', '幼女', '幼児', '幼稚園', '園児', '児童', '小学生', '中学生', '女子中学生', '男子中学生', '女子小学生', '女児', '男児',
                              '子供', '子ども', 'こども', '少女', '女子高生', '男子高校生', 'ペド', 'jk', 'js', 'jc'];
+const NSFW_PIXIV_BATCH = 60;   // eine Pixiv-Seite (höchstens 60 Werke) immer ganz holen – sonst gehen die übrigen beim Weiterblättern verloren
+const NSFW_PIXIV_REFILL = 2;   // bleibt nach dem Filtern fast nichts übrig: höchstens so viele weitere Seiten nachladen (Abstand hält der Dienst)
+const NSFW_PIXIV_MIN = 8;
 const NSFW_PIXIV_RANK = ['new' => 'daily', 'score' => 'weekly', 'favs' => 'monthly', 'random' => 'daily'];
 
 function nsfw_pixiv_err(int $code, array $j): string { return nsfw_social_err('Pixiv', $code, $j, NSFW_PIXIV_SETUP); }
@@ -91,6 +94,8 @@ function nsfw_pixiv_search(array $P, string $q, string $rating, string $order, i
     $adult = $rating !== 'safe';
     $r18 = in_array($rating, ['nsfw', 'explicit'], true);
     $limit = max(1, min(60, $limit)); $page = max(1, min(1000, $page));
+    $pp = $page > 1 && preg_match('/^[1-9][0-9]{0,3}$/', $cursor) ? min(1000, (int)$cursor) : $page;   // Pixiv-Seite: nach dem Nachladen weiter als die Galerie-Seite
+    $path = ''; $qs = [];
     $single = preg_match('#^(?:id:|https://(?:www\.)?pixiv\.net/(?:en/)?artworks/)([0-9]{1,12})/?$#', $q, $mm) ? $mm[1] : '';
     if ($single !== '') {
         if ($page > 1) return ['posts' => [], 'more' => false, 'hidden' => 0, 'notes' => [], 'cursor' => ''];
@@ -106,27 +111,37 @@ function nsfw_pixiv_search(array $P, string $q, string $rating, string $order, i
             $mode = NSFW_PIXIV_RANK[$order] ?? 'daily';
             if ($r18) $mode = ($mode === 'monthly' ? 'weekly' : $mode) . '_r18';   // eine Monats-Rangliste für R-18 gibt es nicht
             $path = '/v1/pixiv/feed/ranking-' . $mode;
-            $qs = ['limit' => $limit, 'cursor' => (string)min(10, $page)];
-            if ($page > 10) return ['posts' => [], 'more' => false, 'hidden' => 0, 'notes' => [], 'cursor' => ''];
+            $qs = ['limit' => NSFW_PIXIV_BATCH, 'cursor' => (string)min(10, $pp)];
+            if ($pp > 10) return ['posts' => [], 'more' => false, 'hidden' => 0, 'notes' => [], 'cursor' => ''];
         } else {
             if (mb_strlen($q) > 100) throw new NsfwError('Suchtext zu lang.');
             $path = '/v1/pixiv/search';
             $qs = ['q' => nsfw_pixiv_query($q), 'type' => $rating === 'all' ? 'all' : ($r18 ? 'r18' : 'safe'), 'sort' => in_array($order, ['score', 'favs'], true) ? 'popular_d' : 'date_d',
-                   'limit' => $limit, 'cursor' => (string)$page];
+                   'limit' => NSFW_PIXIV_BATCH, 'cursor' => (string)$pp];
         }
         [$code, $j] = nsfw_social_call('pixiv', $path, $qs, $adult);
         if ($code !== 200 || empty($j['ok']) || !is_array($j['items'] ?? null)) throw new NsfwError(nsfw_pixiv_err($code, $j));
         $items = $j['items']; $next = (string)($j['cursor'] ?? ''); $note = mb_substr((string)($j['note'] ?? ''), 0, 200);
     }
-    $posts = []; $hidden = 0;
-    foreach ($items as $it) {
-        if (!is_array($it)) continue;
-        $p = nsfw_pixiv_post($it, $P, $blocked);
-        if ($p === null) { if ($blocked) $hidden++; continue; }
-        if (!nsfw_allowed($p, $rating)) { $hidden++; continue; }
-        $posts[] = $p;
+    $posts = []; $seen = []; $hidden = 0; $other = 0; $notes = $note !== '' ? [$note] : [];
+    for ($i = 0; ; $i++) {
+        foreach ($items as $it) {
+            if (!is_array($it) || isset($seen['i' . (string)($it['id'] ?? '')])) continue;   // rückt Neues nach, liefert Pixiv dasselbe Werk auf zwei Seiten
+            $seen['i' . (string)($it['id'] ?? '')] = true;
+            $p = nsfw_pixiv_post($it, $P, $blocked);
+            if ($p === null) { if ($blocked) $hidden++; continue; }
+            if (!nsfw_allowed($p, 'all')) { $hidden++; continue; }
+            if (!nsfw_allowed($p, $rating)) { $other++; continue; }   // nur andere Stufe als „Inhalt“ – keine Sperrliste
+            $posts[] = $p;
+        }
+        if (count($posts) >= NSFW_PIXIV_MIN || $i >= NSFW_PIXIV_REFILL || $path === '' || !preg_match('/^[0-9]{1,6}$/', $next)) break;
+        [$code, $j] = nsfw_social_call('pixiv', $path, ['cursor' => $next] + $qs, $adult);
+        if ($code !== 200 || empty($j['ok']) || !is_array($j['items'] ?? null)) break;   // Nachladen ist nur eine Zugabe: bisherige Treffer behalten, Cursor bleibt für „mehr“
+        $items = $j['items']; $next = (string)($j['cursor'] ?? '');
     }
-    return ['posts' => $posts, 'more' => $next !== '', 'hidden' => $hidden, 'notes' => $note !== '' ? [$note] : [], 'cursor' => preg_match('/^[0-9]{1,6}$/', $next) ? $next : ''];
+    if ($other) $notes[] = $other . ($other === 1 ? ' Werk passt' : ' Werke passen') . ' nicht zur Auswahl „Inhalt“.';
+    $next = preg_match('/^[0-9]{1,6}$/', $next) ? $next : '';
+    return ['posts' => $posts, 'more' => $next !== '', 'hidden' => $hidden, 'notes' => $notes, 'cursor' => $next];
 }
 
 /** Alle Seiten eines mehrseitigen Werks (Lightbox) → ['media' => [...] über den Bild-Proxy] */
