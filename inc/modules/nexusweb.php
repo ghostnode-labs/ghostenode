@@ -35,7 +35,7 @@ function nxweb_who(int $uid): array {
     $a['_nsfw'] = nx_nsfw_allowed($a) && !az18_blocked($uid);   // 🔞 18+-Auszeit dieser Sitzung
     if (acc18_private($uid)) $a['_nsfw'] = false;   // Ein-Klick-Privat an irgendeiner Kennung des Kontos
     // „Ansicht als Rolle“: nie 18+-Inhalt. _stop18 merkt sich nur, dass Stopp/Pause/Beenden weiter gehen müssen.
-    if ($ro) { $a['_stop18'] = $a['_nsfw']; $a['_nsfw'] = $a['_mod18'] = false; }
+    if ($ro) { $a['_stop18'] = $a['_nsfw']; $a['_nsfw'] = false; $a['_mod18'] = false; }
     $a['_docs'] = function_exists('can') && can('docs.access');   // Planungs-Boards der Clubs (CryptPad-Links) sehen nur Mitglieder mit diesem Recht
     return $a;
 }

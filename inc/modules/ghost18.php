@@ -753,7 +753,7 @@ function g18_dict_js(): string {
 
 /** Knopf „Ghost18 ausschalten“ (geht immer, auch ohne Tor) */
 function g18_optout_form(): string {
-    $ro = function_exists('vo_active') && vo_active();   // „Ansicht als Rolle“: löscht endgültig → gesperrt
+    $ro = !empty($_SESSION['auth']['preview']);   // „Ansicht als Rolle“: löscht endgültig → gesperrt (Sitzung direkt: kein current_user() beim Seitenbau)
     return '<form method="post" action="g18.php" class="g18-inline"><input type="hidden" name="act" value="g18_optout">'
         . '<button type="submit" class="btn btn-sm"' . ($ro ? ' disabled' : '') . '>⏻ Bereich ausschalten</button>'
         . ($ro ? ' <span class="g18-small">' . e(VO_MSG_REVOKE) . '</span>' : '') . '</form>';
