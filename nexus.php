@@ -244,7 +244,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // alter Fehler „Sitzung abgelaufen“ (Konto blieb früher hängen) → einmal echt prüfen; 401 verwirft die Sitzung
                     if (strpos((string)$acc['last_error'], 'Sitzung abgelaufen') !== false && !vo_active()) {
                         $me = vrc_call($acc, 'GET', '/auth/user');
-                        if (empty($me['id'])) { vrc_session_expire($acc); throw new VrcAuthError(VRC_RELOGIN_MSG); }
+                        vrc_require_me($acc, $me);
                         vrc_db()->prepare("UPDATE accounts SET last_error = '' WHERE user_id = ?")->execute([$uid]); $acc['last_error'] = '';
                     }
                     if (!empty($in['refresh'])) {

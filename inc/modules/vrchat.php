@@ -744,8 +744,9 @@ const VRC_RELOGIN_MSG = 'Die VRChat-Sitzung ist abgelaufen – bitte bei VRChat 
  */
 function vrc_session_ok(?array $acc): bool { return $acc !== null && !empty($acc['cookie_jar']); }
 /**
- * Abgelaufene Sitzung verwerfen: nur die Cookies löschen, die Zuordnung bleibt. $used = die Cookies, die VRChat abgelehnt hat – steht inzwischen
- * eine andere Sitzung in der Zeile (neu angemeldet), bleibt diese. Das Verkaufsrecht ruht wie bisher bis zur Neuanmeldung.
+ * Abgelaufene Sitzung verwerfen: nur die Cookies löschen, die Zuordnung bleibt. Ausnahme: hängt die VRChat-ID an mehreren GhostIDs, fällt die
+ * ganze Zeile weg (nur die Verbindungs-Geschichte bleibt). $used = die Cookies, die VRChat abgelehnt hat – steht inzwischen eine andere Sitzung
+ * in der Zeile (neu angemeldet), bleibt diese. Das Verkaufsrecht ruht bis zur Neuanmeldung.
  */
 function vrc_session_expire(array &$acc, ?array $used = null): void {
     $uid = (int)$acc['user_id'];
@@ -753,17 +754,30 @@ function vrc_session_expire(array &$acc, ?array $used = null): void {
     $acc['cookie_jar'] = [];   // weitere Aufrufe in dieser Anfrage fragen VRChat nicht mehr
     $now = vrc_account($uid);
     if (!$now || !vrc_session_ok($now) || $now['cookie_jar'] != $used) return;
-    vrc_db()->prepare("UPDATE accounts SET cookies = '', last_error = '' WHERE user_id = ? AND cookies = ?")->execute([$uid, $now['cookies']]);
+    if (count(vrc_users_for((string)$now['vrc_id'])) > 1) {
+        vrc_link_history_note($uid, (string)$now['vrc_id']);
+        vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ? AND cookies = ?')->execute([$uid, $now['cookies']]);
+    } else vrc_db()->prepare("UPDATE accounts SET cookies = '', last_error = '' WHERE user_id = ? AND cookies = ?")->execute([$uid, $now['cookies']]);
     msl_forget($uid);
+}
+
+/** Antwort von /auth/user prüfen: verlangt VRChat die 2FA, ist die Sitzung zu Ende; jede andere Antwort ohne Benutzer ist nur ein Fehler. */
+function vrc_require_me(array &$acc, array $me): void {
+    if (!empty($me['requiresTwoFactorAuth'])) { vrc_session_expire($acc); throw new VrcAuthError(VRC_RELOGIN_MSG); }
+    if (empty($me['id'])) throw new RuntimeException('VRChat hat unerwartet geantwortet – bitte später noch einmal versuchen.');
 }
 
 function vrc_disconnect(int $uid, bool $remote = true): void {
     $a = vrc_account($uid);
     if ($a && $remote && $a['cookie_jar']) { try { vrc_http($a['cookie_jar'], 'PUT', '/logout'); } catch (Throwable $e) {} }
-    if ($a) { try { require_once __DIR__ . '/dcsync.php'; dcs_forget_vrc((string)$a['vrc_id']); } catch (Throwable $e) { /* 9.9 Discord × VRChat: Stand/Vermerke dieser VRChat-ID */ } }
     vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]);
+    vrc_unlinked($uid, $a ? (string)$a['vrc_id'] : '');
+}
+/** Folgen nach dem Entfernen einer Verbindung (Trennen durch die Person oder das Team). $vid = die bisherige VRChat-ID ('' = gab keine) */
+function vrc_unlinked(int $uid, string $vid): void {
+    if ($vid !== '') { try { require_once __DIR__ . '/dcsync.php'; dcs_forget_vrc($vid); } catch (Throwable $e) { /* 9.9 Discord × VRChat: Stand/Vermerke dieser VRChat-ID */ } }
     msl_forget($uid);   // Verkaufsrecht hängt am verbundenen Konto
-    if ($a) vrc_nexus_revoke_gn($uid, (string)$a['vrc_id']);   // über GhostID verbundene Nexus-Geräte dieses VRChat-Kontos sind damit ungültig
+    if ($vid !== '') vrc_nexus_revoke_gn($uid, $vid);   // über GhostID verbundene Nexus-Geräte dieses VRChat-Kontos sind damit ungültig
     vrc_consent_changed($uid);
 }
 /** GhostCommunity-Einwilligungen gelten nur für die Kennung, unter der sie gegeben wurden (gcprivacy.php) – nach Verbinden/Trennen/Wechseln beenden. Darf nie stoppen. */
@@ -791,7 +805,11 @@ function vrc_call(array &$acc, string $method, string $path, array $query = [], 
             throw new VrcAuthError(VRC_RELOGIN_MSG);
         }
     }
-    if ($acc['cookie_jar'] !== $before) vrc_db()->prepare("UPDATE accounts SET cookies = ? WHERE user_id = ? AND cookies <> ''")->execute([vrc_encrypt($acc['cookie_jar']), $acc['user_id']]);
+    if ($acc['cookie_jar'] !== $before) {   // nur über den beim Laden gelesenen Stand schreiben – nie über eine inzwischen neue Anmeldung
+        $enc = vrc_encrypt($acc['cookie_jar']);
+        $up = vrc_db()->prepare('UPDATE accounts SET cookies = ? WHERE user_id = ? AND cookies = ?'); $up->execute([$enc, $acc['user_id'], (string)($acc['cookies'] ?? '')]);
+        if ($up->rowCount() === 1) $acc['cookies'] = $enc;
+    }
     if ($code < 200 || $code >= 300) throw new RuntimeException(vrc_error_text($code, $json));
     return $json ?? [];
 }
@@ -901,10 +919,7 @@ function vrc_sync(int $uid, bool $force = false): array {
     $db->prepare('UPDATE accounts SET last_sync = ? WHERE user_id = ?')->execute([time(), $uid]);   // auch bei Fehlern nicht sofort erneut
 
     $me = vrc_call($acc, 'GET', '/auth/user');
-    if (empty($me['id'])) {   // 200 ohne Benutzer (z. B. 2FA nötig) = Sitzung nicht mehr gültig
-        vrc_session_expire($acc);
-        throw new VrcAuthError(VRC_RELOGIN_MSG);
-    }
+    vrc_require_me($acc, $me);
     $online_ids = array_flip((array)($me['onlineFriends'] ?? []));
     $active_ids = array_flip((array)($me['activeFriends'] ?? []));
     $offline_ids = array_flip((array)($me['offlineFriends'] ?? []));
