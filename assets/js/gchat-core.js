@@ -348,7 +348,11 @@
                 if (rec.reset) throw Object.assign(new Error(TEXT.setup), { code: 'locked', retry: true });
                 const st = await okNow(e);
                 if (st === 'new') throw fail('TRUST', TEXT.new);   // wieder offen: bleibt sichtbar liegen, geht erst nach dem Annehmen hinaus
-                if (st !== 'ok') return;                          // abgelehnt: nie senden
+                if (st !== 'ok') {                                // abgelehnt: nie senden – im Verlauf nicht wie gesendet aussehen lassen
+                    await store.tx(t => markUnsent(t, e));
+                    changed('messages');
+                    return;
+                }
                 const seq = await store.tx(async t => {
                     const last = await t.get('meta', 'lastsend');
                     if (last && last.id === e.id) return last.seq;
@@ -616,11 +620,11 @@
             if (rec && rec.restoredAt && !alien && at < rec.restoredAt + 60000) {
                 const id = 'rst:' + rec.restoredAt, x = (await t.get('msg', msgKey(conv, rec.restoredAt, id))) || { id, at: rec.restoredAt, n: 0 };
                 x.n++;
-                x.text = '⚠ ' + x.n + ' Nachricht(en) aus der Zeit vor der Wiederherstellung sind hier nicht lesbar. Neue Nachrichten kommen wieder an.';
+                x.text = x.n + ' Nachricht(en) aus der Zeit vor der Wiederherstellung sind hier nicht lesbar. Neue Nachrichten kommen wieder an.';
                 await line(t, conv, x);
                 return;
             }
-            await line(t, conv, { id: 'err:' + m.id, from, text: '⚠ Nachricht konnte nicht entschlüsselt werden (' + why + ').', at });
+            await line(t, conv, { id: 'err:' + m.id, from, text: 'Nachricht konnte nicht entschlüsselt werden (' + why + ').', at });
         }
 
         // ------------------------------------------------------------ Empfangen

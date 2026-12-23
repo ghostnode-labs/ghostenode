@@ -14,6 +14,10 @@ const file = path.join(__dirname, 'fixtures', 'chat-e2e', 'pair.json');
 const EXPECTED = 'a90b40dda5b84ef0ad0a7a01b676b615146fd696da0837ba183683a5f48bb7a5';
 const DEVREV = '7d1111aa069dfd53c578c918c9b08eddd8908cd32ba3bc2536c10d8dfdd377c3';
 
+// hinge ein Schritt ohne Fehler, endete Node sonst wortlos mit Erfolg
+let finished = false;
+process.on('exit', code => { if (!finished && !code) { console.log('FAIL Kopplung: Prüfung nicht zu Ende gelaufen'); process.exitCode = 1; } });
+
 (async () => {
     const raw = fs.readFileSync(file), v = JSON.parse(raw);
     assert.strictEqual(crypto.createHash('sha256').update(raw).digest('hex'), EXPECTED, 'Vektoren unverändert (gleich wie in der App)');
@@ -76,5 +80,7 @@ const DEVREV = '7d1111aa069dfd53c578c918c9b08eddd8908cd32ba3bc2536c10d8dfdd377c3
     assert.strictEqual((await G.pinRecord(marked)).renew, true);
     assert.ok(!('renew' in (await G.pinRecord(plain))));
     assert.deepStrictEqual(Object.fromEntries(Object.entries(mem.pin[r.person].dev).map(([id, p]) => [id, [p.st, p.how]])), r.expect);
+    finished = true;
     console.log('ok   Kopplung: Vektoren, Verfälschungen, Code aus der Adresse, Vertrauensliste');
+    console.log('1/1 Tests bestanden');
 })().catch(e => { console.error('FAIL ' + e.stack); process.exit(1); });

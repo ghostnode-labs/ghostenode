@@ -694,6 +694,17 @@ t('Annehmen: ein unbrauchbarer zurückgehaltener Eintrag verhindert es nicht; Un
     await a.store.tx(async tx => { tx.put('pin', C, { v: 1, verified: false, dev: { ['1'.repeat(16)]: { st: 'ok' } } }); await a.self.GChatTrust.hold(tx, { person: C, device: '1'.repeat(16), now: Date.now() }, { p: {}, mid: 4 }); assert.strictEqual(await a.self.GChatTrust.release(tx, Date.now(), () => { throw new Error('kaputt'); }), 0); });
     assert.ok(await a2.id());
 });
+t('Im Ausgang, dann abgelehnt: wird nie gesendet und steht im Verlauf als nicht gesendet (unsent)', async () => {
+    const { box, a, b } = await pair(), idB = await b.id();
+    box.fail = (uid, act) => (act === 'send' ? F.err(500, '') : null);
+    const m = await a.chat.send(B, { text: 'nie' });
+    assert.ok(!(await a.chat.history(B)).find(x => x.id === m.id).unsent);
+    await a.chat.decide(B, idB, false);
+    box.fail = null;
+    await a.chat.flush(); await b.sync();
+    assert.strictEqual((await a.chat.history(B)).find(x => x.id === m.id).unsent, true);
+    assert.deepStrictEqual([(await a.chat.pending()).length, (await b.texts(A)).includes('nie')], [0, false]);
+});
 t('Im Ausgang, dann wieder „offen“: bleibt sichtbar liegen und geht erst nach dem Annehmen hinaus; abgelehnt → weg', async () => {
     const { box, a, b } = await pair(), idB = await b.id();
     box.fail = (uid, act) => (act === 'send' ? F.err(500, '') : null);
