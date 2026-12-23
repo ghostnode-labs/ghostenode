@@ -304,7 +304,8 @@ function auth_2fa_wait(int $uid): int {
 }
 /**
  * Versuch VOR der Prüfung atomar zählen (auch bei vielen gleichzeitigen Anfragen nie mehr als erlaubt): geschrieben wird nur, wenn der Zähler
- * noch so dasteht wie gelesen. true = darf prüfen. Bei richtigem Code nimmt auth_2fa_release() den Versuch wieder zurück.
+ * noch so dasteht wie gelesen. true = darf prüfen. Bei richtigem Code nimmt auth_2fa_release() den Versuch wieder zurück – samt Zeitstempel,
+ * sonst begänne für alle an dieser IP die Wartezeit von vorn.
  */
 function auth_2fa_claim(int $uid): bool {
     $db = site_db();
@@ -316,18 +317,26 @@ function auth_2fa_claim(int $uid): bool {
             [$c, $l] = auth_2fa_row($k);
             if (auth_2fa_left($c, $l, $i === 0 ? AUTH_ACC_FREE : AUTH_2F_IP_FREE) > 0) break;
             $up = $db->prepare('UPDATE login_attempts SET count = ?, last = ? WHERE ip = ? AND count = ? AND last = ?');
-            $up->execute([time() - $l > 3600 ? 1 : $c + 1, time(), $k, $c, $l]);
+            $new = [time() - $l > 3600 ? 1 : $c + 1, time()];
+            $up->execute([$new[0], $new[1], $k, $c, $l]);
             if ($up->rowCount() === 1) { $ok = true; break; }
         }
         if (!$ok) { auth_2fa_release_keys($taken); return false; }
-        $taken[] = $k;
+        $taken[$k] = [$new[0], $new[1], $l];
     }
+    $GLOBALS['__auth_2fa_taken'][$uid] = $taken;
     return true;
 }
-function auth_2fa_release_keys(array $keys): void {
-    foreach ($keys as $k) site_db()->prepare('UPDATE login_attempts SET count = count - 1 WHERE ip = ? AND count > 0')->execute([$k]);
+/** $taken: Zähler => [eigener Stand, eigene Zeit, Zeit davor]; die alte Zeit kommt nur zurück, wenn seitdem niemand gezählt hat (last zuerst: MySQL
+ *  rechnet in SET der Reihe nach) */
+function auth_2fa_release_keys(array $taken): void {
+    foreach ($taken as $k => [$n, $t, $old])
+        site_db()->prepare('UPDATE login_attempts SET last = CASE WHEN last = ? AND count = ? THEN ? ELSE last END, count = count - 1 WHERE ip = ? AND count > 0')->execute([$t, $n, $old, $k]);
 }
-function auth_2fa_release(int $uid): void { auth_2fa_release_keys(auth_2fa_keys($uid)); }
+function auth_2fa_release(int $uid): void {
+    auth_2fa_release_keys($GLOBALS['__auth_2fa_taken'][$uid] ?? []);
+    unset($GLOBALS['__auth_2fa_taken'][$uid]);
+}
 /** Fehlversuch ohne vorheriges Zählen (Passkey) */
 function auth_2fa_fail(int $uid): void {
     foreach (auth_2fa_keys($uid) as $k)

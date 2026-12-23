@@ -864,6 +864,15 @@ try {
     $unbrake();
     t(totp_check_login(user_load($mid), $code6[0]) === 'recovery' && auth_2fa_row('f2u:' . $mid)[0] === 0, 'richtiger Code: der vorab gezählte Versuch wird zurückgenommen');
 
+    // geteilte IP: Wartezeit gerade vorbei – ein richtiger Code darf sie nicht für alle neu starten
+    $unbrake();
+    $kU = 'f2u:' . $mid; $kI = auth_2fa_keys($mid)[1]; $alt = time() - 1000;
+    foreach ([$kU => 13, $kI => 35] as $k => $c) $db->prepare('INSERT INTO login_attempts (ip, count, last) VALUES (?, ?, ?)')->execute([$k, $c, $alt]);
+    t(auth_2fa_wait($mid) === 0 && totp_check_login(user_load($mid), $code6[1]) === 'recovery' && auth_2fa_wait($mid) === 0 && auth_2fa_row($kI) === [35, $alt] && auth_2fa_row($kU) === [13, $alt], 'richtiger Code: Zähler und Zeit wie vorher, keine neue Wartezeit');
+    // zählt inzwischen jemand anderes, bleibt dessen neuere Zeit stehen
+    auth_2fa_claim($mid); auth_2fa_fail($mid); auth_2fa_release($mid);
+    t(auth_2fa_row($kI)[0] === 36 && auth_2fa_row($kI)[1] > $alt && auth_2fa_wait($mid) > 0, 'Rücknahme überschreibt keinen neueren Fehlversuch');
+
     // K4: IP-Schwelle 30, Hinweis höchstens einmal je 24 h
     $unbrake();
     $res = $race4('claim', $mid, true);
