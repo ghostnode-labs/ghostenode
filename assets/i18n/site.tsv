@@ -2581,3 +2581,28 @@ alle Ordner	all folders	tous les dossiers	すべてのフォルダー
 selbst Ausgeblendetes wieder zeigen	show what I hid again	réafficher ce que j'ai masqué	非表示にしたものを再表示
 Datei- und Ordnernamen (-wort schließt aus)	File and folder names (-word excludes)	Noms de fichiers et dossiers (-mot exclut)	ファイル名とフォルダー名（-語で除外）
 Keine Vorschau möglich	No preview possible	Aperçu impossible	プレビューできません
+GhostPush	GhostPush	GhostPush	GhostPush
+Meldungen direkt im Browser, ohne zusätzliche App.	Notifications directly in the browser, no extra app.	Notifications directement dans le navigateur, sans application supplémentaire.	追加アプリなしで、ブラウザに直接通知します。
+Der Versand läuft über den Push-Dienst deines Browser-Herstellers: Google (Chrome), Microsoft (Edge), Mozilla (Firefox) oder Apple (Safari). Das sind US-Anbieter (CLOUD Act). Der Inhalt ist bis zum Browser verschlüsselt, der Anbieter sieht Zeitpunkt und Gerät. Erst dein Klick schaltet das ein.	Delivery goes through your browser maker's push service: Google (Chrome), Microsoft (Edge), Mozilla (Firefox) or Apple (Safari). These are US providers (CLOUD Act). The content is encrypted up to the browser; the provider sees time and device. Nothing is switched on until you click.	L’envoi passe par le service push de l’éditeur de votre navigateur : Google (Chrome), Microsoft (Edge), Mozilla (Firefox) ou Apple (Safari). Ce sont des prestataires américains (CLOUD Act). Le contenu est chiffré jusqu’au navigateur ; le prestataire voit l’heure et l’appareil. Rien n’est activé avant votre clic.	配信はブラウザ提供元のプッシュサービス（Google（Chrome）、Microsoft（Edge）、Mozilla（Firefox）、Apple（Safari））を経由します。いずれも米国の事業者です（CLOUD Act）。内容はブラウザまで暗号化され、事業者には日時と端末が分かります。クリックするまで有効になりません。
+iPhone und iPad: die Seite zuerst zum Home-Bildschirm hinzufügen und von dort öffnen.	iPhone and iPad: add the site to the Home Screen first and open it from there.	iPhone et iPad : ajoutez d’abord le site à l’écran d’accueil et ouvrez-le depuis là.	iPhoneとiPad：まずサイトをホーム画面に追加し、そこから開いてください。
+Benachrichtigungen aktivieren	Enable notifications	Activer les notifications	通知を有効にする
+ntfy-App (Android)	ntfy app (Android)	Application ntfy (Android)	ntfyアプリ（Android）
+ntfy-App	ntfy app	Application ntfy	ntfyアプリ
+Eigener Meldedienst, ohne Google.	Our own notification service, without Google.	Notre propre service de notification, sans Google.	Googleを使わない独自の通知サービスです。
+Höchstens 5 je Konto.	At most 5 per account.	5 au maximum par compte.	アカウントごとに最大5台です。
+Meine Benachrichtigungen	My notifications	Mes notifications	自分の通知
+Neue Nachricht im Postfach	New message in the inbox	Nouveau message dans la boîte de réception	受信箱の新着メッセージ
+Die Meldung sagt nur, dass es etwas Neues gibt – nie Absender, Betreff oder Inhalt.	The notification only says that there is something new – never sender, subject or content.	La notification indique seulement qu’il y a du nouveau – jamais l’expéditeur, l’objet ou le contenu.	通知は新着があることだけを伝えます。送信者、件名、内容は含まれません。
+Über den Browser	Via the browser	Via le navigateur	ブラウザで受け取る
+Über die ntfy-App	Via the ntfy app	Via l’application ntfy	ntfyアプリで受け取る
+In der Ruhezeit wartet die Meldung bis danach (Zeit in Deutschland). Die Meldungen aus VRC Nexus stellst du dort ein.	During quiet hours the notification waits until afterwards (German time). Notifications from VRC Nexus are set up there.	Pendant les heures calmes, la notification attend la fin (heure allemande). Les notifications de VRC Nexus se règlent dans VRC Nexus.	おやすみ時間中の通知は終了後に届きます（ドイツ時間）。VRC Nexusの通知はVRC Nexus側で設定します。
+Server-Warnungen	Server warnings	Alertes serveur	サーバー警告
+„Ansicht als Rolle“: hier nur lesen.	“View as role”: read-only here.	« Voir comme un rôle » : lecture seule ici.	「ロールとして表示」中は閲覧のみです。
+Dieser Browser kann keine Push-Meldungen.	This browser cannot receive push notifications.	Ce navigateur ne gère pas les notifications push.	このブラウザはプッシュ通知に対応していません。
+Benachrichtigungen wurden nicht erlaubt.	Notifications were not allowed.	Les notifications n’ont pas été autorisées.	通知が許可されませんでした。
+Dieser Browser ist angemeldet.	This browser is registered.	Ce navigateur est enregistré.	このブラウザを登録しました。
+Browser abgemeldet.	Browser signed out.	Navigateur déconnecté.	ブラウザの登録を解除しました。
+Testmeldung ist unterwegs.	The test notification is on its way.	La notification de test est en route.	テスト通知を送信中です。
+Keine Testmeldung: noch kein Gerät.	No test notification: no device yet.	Pas de notification de test : aucun appareil.	テスト通知なし：端末がまだありません。
+Keine Testmeldung: gerade eben schon getestet oder beide Kanäle aus.	No test notification: tested just now or both channels are off.	Pas de notification de test : déjà testé à l’instant ou les deux canaux sont désactivés.	テスト通知なし：直前にテストしたか、両方の経路がオフです。
+Neue Nachricht im Postfach.	New message in your inbox.	Nouveau message dans votre boîte de réception.	受信箱に新着メッセージがあります。
