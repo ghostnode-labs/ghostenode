@@ -201,6 +201,18 @@ function appClient(p) {
             }
             await conv(a, B); await see(a, 'nach dem Einspielen');
         });
+        await t('Melden: ausgewählte Nachricht kommt über die echte Schnittstelle an (Prüfung in der Datenbank in gchat_real_server.php)', async () => {
+            await say(b, A, 'zum Melden');
+            await conv(a, B); await see(a, 'zum Melden');
+            await a.getByRole('button', { name: 'Nachrichten melden', exact: true }).click();
+            await dialog(a).locator('.gc-pick label', { hasText: 'zum Melden' }).first().click();
+            await dialog(a).locator('select').selectOption('harass');
+            await btn(a, 'Weiter zur Vorschau').click();
+            await btn(a, 'An das Team senden').click();
+            await dialog(a).getByRole('heading', { name: 'Gemeldet' }).waitFor({ timeout: 30000 });
+            await btn(a, 'Nicht blockieren').click();
+            await noCsp(a);
+        });
         await t('Not-Aus: ruhiger Hinweis, Text geht weiter', async () => {
             await hook(a, '/__panic?on=1');
             await a.reload(); await inApp(a);

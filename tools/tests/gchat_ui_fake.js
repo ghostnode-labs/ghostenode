@@ -30,7 +30,7 @@ function page(csrf, home) {
 
 /** → { box, url, close(), backups, users: Set } ; Anmeldung = Cookie „gcu“ (Konto-Kennung) */
 async function start() {
-    const box = F.mailbox(), backups = {}, x = { box, backups, stateFail: null, log: [], many: false, names: {}, blocks: {}, deny: null, extraNames: {} };
+    const box = F.mailbox(), backups = {}, x = { box, backups, stateFail: null, log: [], many: false, names: {}, blocks: {}, deny: null, extraNames: {}, reports: [] };
     const bk = (uid, a, b) => {
         const mine = (backups[uid] = backups[uid] || {});
         if (a === 'backup_list') return { items: Object.entries(mine).map(([device, v]) => ({ device, ver: v.ver, created: v.created, updated: v.updated, size: v.data.length })) };
@@ -70,6 +70,7 @@ async function start() {
                 if (a === 'block') { const set = (x.blocks[uid] = x.blocks[uid] || new Set()); if (b.on) set.add(b.uid); else set.delete(b.uid); return out(200, list()); }
                 if (a === 'state') return out(200, { me: uid, name: x.name || '', preview: false, panic: !!x.panic, devices: Object.entries(box.devs).filter(([, d]) => d.uid === uid).map(([device, d]) => ({ device, kind: d.kind === undefined ? 'web' : d.kind, mine: true, created: d.created, last_seen: d.created, shared: false })) });
                 if (a === 'logout') return out(200, { ok: true });
+                if (a === 'report') { x.reports.push({ uid, body: b }); return out(200, { ok: true }); }
                 if (/^backup_/.test(a)) return out(200, bk(uid, a, b));
                 // Sammelabfrage (Webseite ab der nächsten Ausbaustufe): many = true → vorhanden, sonst unbekannt wie beim heutigen Server
                 if (a === 'devices_many' && x.many) {

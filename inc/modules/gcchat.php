@@ -30,7 +30,7 @@ const GCC_PAIR_M4_MAX = 524288;
 
 /** Aktionen der Browser-Schnittstelle (Räume/Alben: enc_…/album_… kommen über gid_action) */
 const GCC_WEB_ACTS = ['state', 'publish', 'devices', 'devices_many', 'bundles', 'send', 'fetch', 'ack', 'remove', 'blob_put', 'blob_get', 'blob_del', 'blocks', 'block',
-    'pair_put', 'pair_get', 'backup_list', 'backup_put', 'backup_get', 'backup_del'];
+    'pair_put', 'pair_get', 'backup_list', 'backup_put', 'backup_get', 'backup_del', 'report'];
 /** Server-/Kanal-Liste für die 🔒-Ansichten (nur lesen; läuft wie in community.php über gid_action) */
 const GCC_ROOM_ACTS = ['room_list'];
 /** in „Ansicht als Rolle“ erlaubt (nichts wird verändert, verbraucht oder gelesen, was Inhalt ist) */
@@ -105,6 +105,7 @@ function gcc_web_action(array $acc, string $a, array $in): array {
         case 'backup_put': return gcc_backup_put($db, $acc, $in);
         case 'backup_get': return gcc_backup_get($db, $acc, $in);
         case 'backup_del': return gcc_backup_del($db, $web['uid'], (string)$acc['vrc_id'], $in);
+        case 'report': require_once __DIR__ . '/encreport.php'; return er_dm_report($acc, $in);   // ausgewählte Nachrichten unverschlüsselt ans Team
         case 'block': return gid_block($acc, (string)($in['uid'] ?? ''), !empty($in['on']));   // wie community.php: beendet auch Folgen, die Besitzerin geht nicht
     }
     return ch_action($acc, $a, $in);
@@ -297,6 +298,7 @@ function gcc_export(int $uid): array {
         $st = site_db()->prepare('SELECT created, seen FROM gct_sessions WHERE user_id = ?'); $st->execute([$uid]);
         $out['chat_address_sessions'] = $st->fetchAll(PDO::FETCH_ASSOC);
     }
+    if ($vid !== '') { require_once __DIR__ . '/encreport.php'; $out['reports'] = er_dm_export($vid); }   // nur die eigenen Meldungen
     if (!array_filter($out)) return [];
     return $out + ['note' => 'Nachrichten sind Ende-zu-Ende verschlüsselt und liegen nur bis zur Zustellung auf dem Server; die Sicherung ist nur mit deinem Sicherungs-Passwort lesbar.'];
 }
@@ -315,6 +317,11 @@ function gcc_web_data(int $uid): array {
 function gcc_data_stored(): bool {
     try {
         $db = ch_db();
+        if (setting('er_team', '0') === '1') {
+            require_once __DIR__ . '/encreport.php';
+            $st = er_db()->query("SELECT 1 FROM comm_team_reports WHERE kind = 'dm' LIMIT 1"); $v = $st->fetchColumn(); $st->closeCursor();
+            if ($v !== false) return true;
+        }
         foreach (['SELECT 1 FROM gcc_backup LIMIT 1', "SELECT 1 FROM chat_devices WHERE kind = 'web' LIMIT 1"] as $sql) {
             $st = $db->query($sql); $v = $st->fetchColumn(); $st->closeCursor();
             if ($v !== false) return true;

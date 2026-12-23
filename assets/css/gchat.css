@@ -144,6 +144,11 @@ button.gc-quote { cursor: pointer; min-height: 44px; }
 /* ---------- Fenster: nur im Inhaltsbereich ---------- */
 .gc-layer { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(3, 7, 12, .78); }
 .gc-dialog { width: min(34rem, 100%); max-height: 100%; overflow: auto; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); overflow-wrap: anywhere; }
+.gc-pick { list-style: none; margin: 0 0 .8rem; padding: 4px 8px; max-height: 36vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.gc-pick li + li { border-top: 1px solid var(--line); }
+.gc-pick .gc-check { margin: 0; } .gc-pick .gc-check > label > span { min-width: 0; }
+.gc-pick .gc-hint { display: block; margin: 4px 0 0; font-size: .8rem; } .gc-pick-text { display: block; overflow-wrap: anywhere; }
+.gc-pick .gc-text { margin: 0 0 6px; }
 .gc-menu { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .gc-url { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-family: ui-monospace, Consolas, monospace; font-size: .875rem; overflow-wrap: anywhere; }
 .gc-code, .gc-safety { font-family: ui-monospace, Consolas, monospace; font-size: 1.1rem; font-weight: 700; }

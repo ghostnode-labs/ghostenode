@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /*
  * GhostCommunity E5-B7 – Ansicht „Chats“: Unterhaltungsliste, Verlauf, Eingabe, Geräte-Hinweise, Sicherheitsnummer.
- * Vorher laden: gchat-ui-kit.js. ctx (aus gchat-ui.js): { store, chat, me, bk, prefs, savePrefs, people, nameOf, idShort, fail, go }.
+ * Vorher laden: gchat-ui-kit.js. ctx (aus gchat-ui.js): { store, chat, net, me, bk, prefs, savePrefs, people, nameOf, idShort, fail, go }.
+ * „Melden“ schickt nur selbst ausgewählte Nachrichten (Text) unverschlüsselt ans Team – erst nach der Vorschau, nie von selbst.
  * Fremdtexte nur als Textknoten (kit.safeText / kit.linked).
  */
 (function (root) {
@@ -9,6 +10,10 @@
     const K = root.GChatUIKit, { T, h, clear, icon, iconButton, button, safeText, safeName } = K;
     const HUNG_MS = 10 * 60000, TEXT_MAX = 4000, PERSON = /^(?:usr_[0-9a-f-]{36}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/;
     const EMOJI_PICK = ['😀', '😂', '🙂', '😉', '😊', '😍', '🤔', '😮', '😢', '😭', '😡', '👍', '👎', '👏', '🙏', '🎉', '🔥', '✨', '❤️', '💜', '🦊', '🐺', '🐾', '☕'];
+    // Gründe wie ER_DM_REASONS (inc/modules/encreport.php); Grenzen: ER_DM_MSGS, ER_DM_TEXT, ER_DM_NOTE
+    const REASONS = () => [['minor', T('Verdacht auf Minderjährige')], ['harass', T('Belästigung oder Drohung')], ['sexual', T('Unerwünschte sexuelle Inhalte')], ['scam', T('Betrug oder Spam')], ['other', T('Sonstiges')]];
+    const REPORT_MAX = 20, REPORT_NOTE = 300, REPORT_SHOWN = 200;
+    const reportText = m => Array.from(safeText(m.text)).slice(0, TEXT_MAX).join('').trim();
     const views = {};   // Entwurf je Person lebt im verschlüsselten Speicher (kv „draft:…“), nie offen im Browser
 
     function create(ctx, host) {
@@ -140,11 +145,81 @@
             const head = h('header', { class: 'gc-conv-head' },
                 iconButton('zurueck', T('Zurück zur Liste'), back, { class: 'gc-iconbtn gc-back' }),
                 h('div', { class: 'gc-conv-title' }, title, id === 'system' ? null : h('button', { type: 'button', class: 'gc-id gc-idbtn', title: T('Ganze Kennung anzeigen'), onclick: () => K.info(T('Kennung'), [id, originOf(id)]) }, originOf(id))),
-                id === 'system' ? null : [shield, iconButton('bearbeiten', T('Name ändern'), () => rename(id)),
+                id === 'system' ? null : [shield, iconButton('bearbeiten', T('Name ändern'), () => rename(id)), iconButton('warn', T('Nachrichten melden'), () => report(id)),
                     iconButton('gc-blockiert', blocked ? T('Blockierung aufheben') : T('Person blockieren'), () => block(id, !blocked), { 'aria-pressed': String(blocked) })]);
             el = { id, title, msgs, banners, shield, blocked, input: null, send: null, ctxBar: null, count: null, picker: null };
             convPane.append(head, banners, msgs);
             if (id !== 'system') convPane.append(blocked ? h('div', { class: 'gc-composer gc-blocked' }, h('p', {}, T('Du hast diese Person blockiert. Ihr könnt euch nicht schreiben.')), button(T('Blockierung aufheben'), () => block(id, false))) : composer(id));
+        }
+        // ------------------------------------------------------------ Melden (auch in blockierter Unterhaltung)
+        async function report(id) {
+            const list = (await store.history(id)).filter(m => !m.sys && !m.deleted && reportText(m)).slice(-REPORT_SHOWN);
+            if (!list.length) { K.info(T('Nachrichten melden'), [T('Hier gibt es keine Textnachrichten, die du melden kannst.')]); return; }
+            reportPick(id, list, { picked: new Set(), reason: '', note: '' });
+        }
+        const who = (id, m) => (m.me ? T('Du') : nameOf(id));
+        function reportPick(id, list, s) {
+            const err = h('p', { class: 'gc-error', role: 'alert' });
+            const rows = h('ul', { class: 'gc-pick', 'aria-label': T('Nachrichten auswählen') }, list.map(m => {
+                const c = K.check(h('span', {}, h('span', { class: 'gc-hint' }, who(id, m) + ' · ' + K.dateTime(m.at)), h('bdi', { class: 'gc-pick-text' }, reportText(m).slice(0, 200))), s.picked.has(m.id), on => {
+                    err.textContent = '';
+                    if (!on) { s.picked.delete(m.id); return; }
+                    if (s.picked.size < REPORT_MAX) { s.picked.add(m.id); return; }
+                    c.querySelector('input').checked = false;
+                    err.textContent = T('Höchstens {n} Nachrichten je Meldung.', { n: REPORT_MAX });
+                });
+                return h('li', {}, c);
+            }));
+            const reason = h('select', { onchange: e => { s.reason = e.target.value; } }, h('option', { value: '' }, T('Bitte wählen')), REASONS().map(([v, l]) => h('option', { value: v }, l)));
+            reason.value = s.reason;
+            const note = h('textarea', { rows: '2', maxlength: String(REPORT_NOTE), value: s.note, oninput: e => { s.note = e.target.value; } });
+            K.dialog({
+                title: T('Nachrichten melden'), focusTitle: true,
+                body: [h('p', {}, T('Wähle die Nachrichten aus, die das Team sehen soll (höchstens {n}, nur Text).', { n: REPORT_MAX })), rows,
+                    K.field(T('Grund'), reason), K.field(T('Kurzer Text dazu (freiwillig)'), note), err],
+                actions: [{ label: T('Abbrechen'), value: null }, {
+                    label: T('Weiter zur Vorschau'), primary: true, run: () => {
+                        const chosen = list.filter(m => s.picked.has(m.id));
+                        if (!chosen.some(m => !m.me)) { err.textContent = T('Wähle mindestens eine Nachricht der anderen Person aus.'); return false; }
+                        if (!s.reason) { err.textContent = T('Bitte einen Grund wählen.'); return false; }
+                        root.setTimeout(() => reportPreview(id, list, s, chosen), 0);
+                        return true;
+                    },
+                }],
+            });
+            rows.scrollTop = rows.scrollHeight;   // die neuesten stehen unten
+        }
+        function reportPreview(id, list, s, chosen) {
+            const msgs = chosen.map(m => ({ at: m.at, from: m.me ? 'me' : 'them', text: reportText(m) })), note = safeText(s.note).replace(/\s+/g, ' ').trim();
+            const err = h('p', { class: 'gc-error', role: 'alert' });
+            K.dialog({
+                title: T('Vorschau: Das wird gesendet'), focusTitle: true, alert: true,
+                body: [h('p', { class: 'gc-warn' }, h('strong', {}, T('Diese Nachrichten gehen unverschlüsselt ans Team.'))),
+                    h('p', {}, T('Gemeldet wird: {name}', { name: nameOf(id) })),
+                    h('p', {}, T('Grund: {grund}', { grund: REASONS().find(r => r[0] === s.reason)[1] })),
+                    note ? h('p', {}, T('Dein Text:'), ' ', h('bdi', {}, note)) : null,
+                    h('ul', { class: 'gc-pick' }, chosen.map((m, i) => h('li', {}, h('p', { class: 'gc-hint' }, who(id, m) + ' · ' + K.dateTime(m.at)), h('p', { class: 'gc-text', dir: 'auto' }, msgs[i].text)))),
+                    s.reason === 'minor' ? h('p', { class: 'gc-warn' }, T('Speichere, verschicke und leite keine Bilder oder Bildschirmfotos weiter, die Minderjährige zeigen – auch nicht als Beweis. Bei akuter Gefahr wende dich an die Polizei.')) : null,
+                    h('p', { class: 'gc-hint' }, T('Das Team sieht die Meldung als „nicht bestätigt“. Die gemeldete Person erfährt nichts davon. Schlüssel und der übrige Verlauf werden nicht gesendet.')), err],
+                actions: [{ label: T('Zurück'), run: () => { root.setTimeout(() => reportPick(id, list, s), 0); return true; } }, { label: T('Abbrechen'), value: null }, {
+                    label: T('An das Team senden'), primary: true, run: async () => {
+                        err.textContent = '';
+                        try { await ctx.net.call('report', { uid: id, reason: s.reason, note, msgs }); }
+                        catch (e) { err.textContent = T(e.message); return false; }
+                        root.setTimeout(() => reported(id), 0);
+                        return true;
+                    },
+                }],
+            });
+        }
+        function reported(id) {
+            const blocked = ctx.blocks.has(id);
+            K.dialog({
+                title: T('Gemeldet'), focusTitle: true,
+                body: [h('p', {}, T('Danke. Das Team sieht sich die Meldung an.')), blocked ? null : h('p', {}, T('Möchtest du diese Person auch blockieren? Dann könnt ihr euch nicht mehr schreiben.'))],
+                actions: blocked ? [{ label: T('Schließen'), value: null }]
+                    : [{ label: T('Nicht blockieren'), value: null }, { label: T('Person blockieren'), primary: true, run: () => { root.setTimeout(() => block(id, true), 0); return true; } }],
+            });
         }
         async function block(id, on) {
             if (on && !(await K.confirm(T('{name} blockieren?', { name: nameOf(id) }), [T('Ihr könnt euch dann nicht mehr schreiben. Das gilt auch für GhostCommunity und die App. In den Einstellungen hebst du es wieder auf.')], T('Blockieren'), true))) return;

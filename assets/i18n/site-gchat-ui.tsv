@@ -384,3 +384,36 @@ Auf der Webseite bist du noch angemeldet.	You are still signed in on the website
 Das Gerät ließ sich nicht abmelden. Entferne es in der Geräteliste eines anderen Geräts.	The device could not be signed off. Remove it in the device list of another device.	L’appareil n’a pas pu être désinscrit. Retirez-le dans la liste d’un autre appareil.	端末の登録を解除できませんでした。別の端末の一覧から削除してください。
 Abmelden hat nicht geklappt	Signing out did not work	La déconnexion a échoué	サインアウトできませんでした
 Deine Anmeldung auf dieser Adresse läuft noch.	Your sign-in on this address is still active.	Votre connexion sur cette adresse est encore active.	このアドレスのログインはまだ有効です。
+Nachrichten melden	Report messages	Signaler des messages	メッセージを報告
+Hier gibt es keine Textnachrichten, die du melden kannst.	There are no text messages here that you can report.	Il n’y a ici aucun message texte à signaler.	ここには報告できるテキストメッセージがありません。
+Nachrichten auswählen	Select messages	Sélectionner des messages	メッセージを選択
+Höchstens {n} Nachrichten je Meldung.	At most {n} messages per report.	{n} messages au maximum par signalement.	1件の報告につきメッセージは最大{n}件です。
+Bitte wählen	Please choose	Veuillez choisir	選択してください
+Wähle die Nachrichten aus, die das Team sehen soll (höchstens {n}, nur Text).	Select the messages the team should see (at most {n}, text only).	Sélectionnez les messages que l’équipe doit voir ({n} au maximum, texte uniquement).	チームに見せるメッセージを選んでください（最大{n}件、テキストのみ）。
+Kurzer Text dazu (freiwillig)	Short note (optional)	Court commentaire (facultatif)	ひとこと（任意）
+Weiter zur Vorschau	Continue to preview	Continuer vers l’aperçu	プレビューへ進む
+Wähle mindestens eine Nachricht der anderen Person aus.	Select at least one message from the other person.	Sélectionnez au moins un message de l’autre personne.	相手のメッセージを少なくとも1件選んでください。
+Bitte einen Grund wählen.	Please choose a reason.	Veuillez choisir un motif.	理由を選んでください。
+Vorschau: Das wird gesendet	Preview: this will be sent	Aperçu : voici ce qui sera envoyé	プレビュー：送信される内容
+Diese Nachrichten gehen unverschlüsselt ans Team.	These messages are sent to the team unencrypted.	Ces messages sont envoyés à l’équipe sans chiffrement.	これらのメッセージは暗号化されずにチームへ送られます。
+Gemeldet wird: {name}	Reported: {name}	Personne signalée : {name}	報告対象：{name}
+Grund: {grund}	Reason: {grund}	Motif : {grund}	理由：{grund}
+Dein Text:	Your note:	Votre commentaire :	あなたのコメント：
+Speichere, verschicke und leite keine Bilder oder Bildschirmfotos weiter, die Minderjährige zeigen – auch nicht als Beweis. Bei akuter Gefahr wende dich an die Polizei.	Do not save, send or forward any images or screenshots showing minors – not even as evidence. If someone is in immediate danger, contact the police.	N’enregistrez, n’envoyez et ne transférez aucune image ni capture d’écran montrant des mineurs – même à titre de preuve. En cas de danger immédiat, contactez la police.	未成年者が写っている画像やスクリーンショットは、証拠としてであっても保存・送信・転送しないでください。差し迫った危険がある場合は警察に連絡してください。
+Das Team sieht die Meldung als „nicht bestätigt“. Die gemeldete Person erfährt nichts davon. Schlüssel und der übrige Verlauf werden nicht gesendet.	The team sees the report as “not verified”. The reported person is not told. Keys and the rest of the history are not sent.	L’équipe voit le signalement comme « non vérifié ». La personne signalée n’en est pas informée. Ni les clés ni le reste de l’historique ne sont envoyés.	チームには「未確認」の報告として表示されます。報告された相手には通知されません。鍵やその他の履歴は送信されません。
+An das Team senden	Send to the team	Envoyer à l’équipe	チームに送信
+Gemeldet	Reported	Signalé	報告しました
+Danke. Das Team sieht sich die Meldung an.	Thank you. The team will look at the report.	Merci. L’équipe va examiner le signalement.	ありがとうございます。チームが報告を確認します。
+Möchtest du diese Person auch blockieren? Dann könnt ihr euch nicht mehr schreiben.	Do you also want to block this person? Then you can no longer write to each other.	Voulez-vous aussi bloquer cette personne ? Vous ne pourrez alors plus vous écrire.	この相手をブロックしますか？ブロックするとお互いにメッセージを送れなくなります。
+Nicht blockieren	Do not block	Ne pas bloquer	ブロックしない
+Verdacht auf Minderjährige	Suspected minor	Soupçon de mineur	未成年者の疑い
+Belästigung oder Drohung	Harassment or threat	Harcèlement ou menace	嫌がらせ・脅迫
+Unerwünschte sexuelle Inhalte	Unwanted sexual content	Contenu sexuel non sollicité	望まない性的な内容
+Betrug oder Spam	Scam or spam	Arnaque ou spam	詐欺・スパム
+Diese Unterhaltung lässt sich nicht melden.	This conversation cannot be reported.	Cette conversation ne peut pas être signalée.	この会話は報告できません。
+Dich selbst kannst du nicht melden.	You cannot report yourself.	Vous ne pouvez pas vous signaler vous-même.	自分自身は報告できません。
+Diese Person gibt es hier nicht.	This person does not exist here.	Cette personne n’existe pas ici.	この相手はここに存在しません。
+Der Text ist zu lang.	The text is too long.	Le texte est trop long.	テキストが長すぎます。
+Eine Nachricht ist zu lang.	A message is too long.	Un message est trop long.	長すぎるメッセージがあります。
+Meldung ungültig.	Invalid report.	Signalement non valide.	無効な報告です。
+Höchstens 5 nicht bestätigte Meldungen in 24 Stunden – bitte wende dich direkt an das Team.	At most 5 unverified reports in 24 hours – please contact the team directly.	5 signalements non vérifiés au maximum en 24 heures – veuillez contacter directement l’équipe.	未確認の報告は24時間で5件までです。チームに直接ご連絡ください。

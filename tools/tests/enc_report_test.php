@@ -435,7 +435,7 @@ $me = $as($MOD);
 $pos = array_flip(array_map(fn($r) => (int)$r['item'], er_team_open($me)));
 t($pos[920100] < $pos[920101] && $pos[920101] < $pos[920010] && $pos[920009] < $pos[920101] && !isset(er_team_open($me)[0]['content']), 'viele Meldungen einer Person schieben die der anderen nicht nach hinten; bestätigte zuerst');
 $h = admin_gwf_html($me, $idOf(920069));
-t(substr_count($h, 'id="er-') === GWF_ER_SHOW && str_contains($h, 'id="er-' . $idOf(920069) . '"') && preg_match('/\d+ weitere dringende Meldungen/u', $h) === 1, '… begrenzte Zahl von Karten mit Hinweis, die geöffnete ist dabei');
+t(substr_count($h, 'id="er-') === GWF_ER_SHOW && str_contains($h, 'id="er-' . $idOf(920069) . '"') && preg_match('/\d+ weitere Meldungen/u', $h) === 1, '… begrenzte Zahl von Karten mit Hinweis, die geöffnete ist dabei');
 $db->exec('DELETE FROM comm_team_reports WHERE item >= 900000');
 
 // ---------- schon vorhandene Meldungen übernehmen ----------
@@ -521,6 +521,40 @@ t($areps(800002)[0]['reason'] === '', 'erledigte Album-Meldung: Grund nach ' . A
 // ---------- Nachholen ----------
 $sdb->exec('DELETE FROM gwf_notify'); $sdb->exec('DELETE FROM inbox_mail'); $anon();
 t(gwf_urgent_retry() >= 1 && $mails($MOD) === 1 && gwf_urgent_retry() === 0, 'Aufgabe „teamhinweis“ holt den Hinweis für offene Meldungen nach, nur einmal');
+
+// ---------- Meldungen aus Einzelchats (Art „dm“) ----------
+$anon(); $db->exec('DELETE FROM comm_team_reports');
+$A = $u('9'); $db->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, 'Ziel', ?, ?, '', 0, 0, 0, 0)")->execute([$A, time(), time()]);
+$dm = fn(string $reporter, string $author, string $reason, string $text = 'Hallo <script>x</script>') => er_dm_report(['vrc_id' => $reporter], ['uid' => $author, 'reason' => $reason, 'note' => '', 'msgs' => [
+    ['at' => 1700000000000, 'from' => 'them', 'text' => $text], ['at' => 1700000001000, 'from' => 'me', 'text' => "nein\nMeldende Person · gefälscht"]]]);
+foreach (['comm_room_enc_reports', 'album_reports'] as $tb) $db->prepare("UPDATE $tb SET created = ?")->execute([time() - 90000]);
+$gap(); $mb = $mails($MOD);
+$dm($C, $A, 'scam'); $o = $db->query("SELECT * FROM comm_team_reports WHERE kind = 'dm'")->fetch(PDO::FETCH_ASSOC);
+t($mails($MOD) === $mb && er_team_stat()['latest'] === 0 && er_team_stat()['n'] === 1, 'Einzelchat ohne Verdacht: kein Hinweis, nicht dringend');
+$dm($E, $A, 'minor', 'zweite');
+t($mails($MOD) === $mb + 1 && er_team_stat()['latest'] > 0, 'Verdacht auf Minderjährige: dringender Hinweis');
+t(!str_contains((string)json_encode(inbox_list($MOD, 10), JSON_UNESCAPED_UNICODE), 'zweite'), '… ohne Inhalt');
+$me = $as($MOD); $rowsT = er_team_open($me);
+t($rowsT[0]['reporter'] === $E && (int)$rowsT[0]['urgent'] === 1 && $rowsT[1]['reporter'] === $C, 'dringende zuerst');
+$id = (int)$o['id'];
+$h = admin_gwf_html($me);
+t(str_contains($h, 'Einzelchat') && str_contains($h, 'nicht bestätigt') && str_contains($h, 'kann gefälscht sein') && !str_contains($h, 'Hallo') && substr_count($h, 'Dringend · Einzelchat') === 1 && !str_contains($h, $C) && !str_contains($h, 'Cleo'), 'Zentrale: „nicht bestätigt“, Inhalt erst beim Öffnen, meldende Person nie');
+$h = admin_gwf_html($me, $id);
+t(str_contains($h, 'Hallo &lt;script&gt;') && !str_contains($h, '<script>x') && substr_count($h, '>Gemeldetes Konto · ') === 1 && substr_count($h, '>Meldende Person · ') === 1 && !str_contains($h, 'name="do" value="er_remove"><input type="hidden" name="id" value="' . $id . '"'), '… geöffnet: maskiert, je Nachricht von wem; kein „Beitrag entfernen“');
+t($fails18(fn() => er_team_decide($me, $id, 'remove')) === 400, '„Beitrag entfernen“ gibt es hier nicht');
+t(admin_gwf_html($as($NO), $id) === '' && er_team_view($as($NO), $id) === null, 'ohne 18+-Recht: nichts');
+$anon(); $dm($C, $u('1'), 'other');   // über das Konto der Moderation
+$own = (int)$db->query("SELECT id FROM comm_team_reports WHERE author = '" . $u('1') . "'")->fetchColumn();
+$me = $as($MOD);
+t($own > 0 && er_team_row($me, $own) === null && !str_contains(admin_gwf_html($me, $own), 'er-' . $own . '"') && er_team_row($as($SU), $own) !== null, 'niemand bearbeitet Meldungen über sich selbst');
+$me = $as($MOD); er_team_decide($me, $id, 'done', 'geprüft');
+$x = $db->query('SELECT * FROM comm_team_reports WHERE id = ' . $id)->fetch(PDO::FETCH_ASSOC);
+t($x['status'] === 'done' && $x['content'] === '' && $x['reason'] === '', 'Entscheidung: Nachrichten gelöscht');
+er_team_cleanup(time() + (ER_DONE_DAYS + 1) * 86400);
+t(!$db->query('SELECT 1 FROM comm_team_reports WHERE id = ' . $id)->fetch(), 'erledigte Zeile nach ' . ER_DONE_DAYS . ' Tagen ganz weg');
+er_team_cleanup(time() + (ER_OPEN_DAYS + 1) * 86400);
+t((int)$db->query("SELECT COUNT(*) FROM comm_team_reports WHERE kind = 'dm' AND (status = 'open' OR content <> '')")->fetchColumn() === 0, 'offene spätestens nach ' . ER_OPEN_DAYS . ' Tagen geschlossen und geleert');
+$db->exec('DELETE FROM comm_team_reports'); $anon();
 
 echo "\n" . ($n - $fails) . "/$n ok" . ($fails ? " – $fails FEHLER" : '') . "\n";
 exit($fails ? 1 : 0);

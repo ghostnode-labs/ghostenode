@@ -65,6 +65,12 @@ try {
     $node = proc_open(['node', __DIR__ . '/gchat_real_server.js', (string)($argv[1] ?? 'chromium')], [1 => STDOUT, 2 => STDERR], $pipes, null,
         getenv() + ['GCR' => json_encode(['https' => $https, 'plain' => $plain, 'key' => $tmp . '/key.pem', 'cert' => $tmp . '/cert.pem', 'people' => $people])]);
     $rc = proc_close($node);
+    // die Meldung aus dem Rundlauf: Sitzung = meldende Person, nicht bestätigt, nur die gewählte Nachricht
+    require_once $root . '/inc/modules/encreport.php';
+    $r = er_db()->query("SELECT author, reporter, verified, content FROM comm_team_reports WHERE kind = 'dm'")->fetchAll(PDO::FETCH_ASSOC);
+    $ok = count($r) === 1 && $r[0]['reporter'] === $people['ann']['vrc'] && $r[0]['author'] === $people['bob']['vrc'] && (int)$r[0]['verified'] === 0 && array_column((array)json_decode($r[0]['content'], true), 'text') === ['zum Melden'];
+    echo ($ok ? 'ok   ' : 'FAIL ') . "Meldung in der Datenbank\n";
+    if (!$ok) $rc = 1;
     $log = implode("\n", preg_grep('/Warning|Fatal|Deprecated|gchatapi:|nexuschat:|gchat-tor:/', explode("\n", (string)@file_get_contents($tmp . '/srv.log'))));
     if ($log !== '') { echo 'FAIL Server-Protokoll: ' . substr($log, 0, 800) . "\n"; $rc = 1; }
 } finally { proc_terminate($srv); proc_close($srv); exec('rm -rf ' . escapeshellarg($tmp)); }

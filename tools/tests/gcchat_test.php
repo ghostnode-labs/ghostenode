@@ -340,12 +340,43 @@ try {
     $pv = ['X-Test-Preview' => '1'];
     t(web('ann', 'state', [], $pv)['preview'] === true && isset(web('ann', 'devices', ['uid' => $V['bob']], $pv)['devices']) && web('ann', 'blocks', [], $pv)['_code'] === 200, 'Vorschau: Stände lesen');
     $before = (int)$q('SELECT COUNT(*) FROM chat_opks');
-    foreach (['publish', 'bundles', 'send', 'fetch', 'ack', 'remove', 'blob_put', 'blob_get', 'blob_del', 'block', 'pair_put', 'pair_get', 'backup_put', 'backup_get', 'backup_del'] as $a) {
+    foreach (['publish', 'bundles', 'send', 'fetch', 'ack', 'remove', 'blob_put', 'blob_get', 'blob_del', 'block', 'pair_put', 'pair_get', 'backup_put', 'backup_get', 'backup_del', 'report'] as $a) {
         $r = web('ann', $a, ['device' => $kW['dev'], 'inst' => $iA, 'uid' => $V['bob'], 'seq' => 99], $pv);
         t($r['_code'] === 403 && $r['code'] === 'preview', "Vorschau: $a → abgelehnt");
     }
     t((int)$q('SELECT COUNT(*) FROM chat_opks') === $before, 'Vorschau verbraucht nichts');
     t(web('ann', 'turn')['_code'] === 400 && web('ann', 'wait_put')['_code'] === 400 && web('ann', 'pair_open')['_code'] === 400, 'App-Aktionen gibt es im Browser nicht');
+
+    // ---------- Melden aus dem Einzelchat (ausgewählte Nachrichten, unverschlüsselt ans Team) ----------
+    $m1 = ['at' => 1700000000000, 'from' => 'them', 'text' => "Zeile eins\u{202E}\nZeile zwei"];
+    $rep = ['uid' => $V['bob'], 'reason' => 'harass', 'note' => 'bitte ansehen', 'msgs' => [$m1, ['at' => 1700000001000, 'from' => 'me', 'text' => 'meine Antwort']]];
+    $rows = function () use ($nc): array { return $nc->query("SELECT * FROM comm_team_reports WHERE kind = 'dm' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC); };
+    t(web('ann', 'report', $rep, ['X-CSRF-Token' => null])['code'] === 'csrf' && web('ann', 'report', $rep, ['Origin' => 'https://boese.example'])['code'] === 'csrf' && web('ann', 'report', $rep, ['X-Test-User' => null])['_code'] === 401, 'Melden: nur angemeldet, mit CSRF und eigener Herkunft');
+    $bad = [['uid' => $V['ann']] + $rep, ['uid' => 'system'] + $rep, ['uid' => 'usr_99999999-1111-2222-3333-444444444444'] + $rep, ['reason' => 'quatsch'] + $rep, ['reason' => ['minor']] + $rep,
+        ['note' => str_repeat('x', 301)] + $rep, ['msgs' => []] + $rep, ['msgs' => array_fill(0, 21, $m1)] + $rep, ['msgs' => [['text' => str_repeat('ä', 4001)] + $m1]] + $rep,
+        ['msgs' => [['from' => 'andere'] + $m1]] + $rep, ['msgs' => [['text' => ['x']] + $m1]] + $rep, ['msgs' => [['at' => 'jetzt'] + $m1]] + $rep, ['msgs' => [['text' => " \u{200E} "] + $m1]] + $rep,
+        ['msgs' => [['from' => 'me'] + $m1]] + $rep, ['msgs' => ['a' => $m1]] + $rep];
+    $codes = array_map(fn($b) => web('ann', 'report', $b)['_code'], $bad);
+    t(!array_filter($codes, fn($c) => $c !== 400 && $c !== 404) && $codes[2] === 404, 'Melden: nur gegen eine echte andere Kennung, mit Grund, 1–20 Nachrichten, Längengrenzen ' . json_encode($codes));
+    $r = web('ann', 'report', ['reporter' => $V['cat'], 'author' => $V['cat']] + $rep);
+    $x = $rows(); $c = json_decode((string)($x[0]['content'] ?? ''), true);
+    t($r['_code'] === 200 && $r === ['ok' => true, '_code' => 200] && count($x) === 1 && $x[0]['reporter'] === $V['ann'] && $x[0]['author'] === $V['bob'] && (int)$x[0]['verified'] === 0 && (int)$x[0]['urgent'] === 0 && $x[0]['status'] === 'open'
+        && $x[0]['reason'] === 'Belästigung oder Drohung – bitte ansehen' && $c === [['at' => 1700000000000, 'from' => 'them', 'text' => "Zeile eins\nZeile zwei"], ['at' => 1700000001000, 'from' => 'me', 'text' => 'meine Antwort']],
+        'Melden: meldende Person ist die Sitzung, „nicht bestätigt“, nicht dringend, Text ohne Richtungszeichen ' . json_encode($r));
+    web('ann', 'report', $rep);
+    t(count($rows()) === 1, 'dieselbe Meldung noch einmal (Antwort verloren): nur eine');
+    $nc->prepare('INSERT INTO chat_blocks (owner, blocked, reported, created) VALUES (?, ?, 0, ?)')->execute([$V['ann'], $V['bob'], time()]);
+    t(web('ann', 'report', ['reason' => 'minor', 'note' => ''] + $rep)['_code'] === 200 && (int)$rows()[1]['urgent'] === 1, 'Melden trotz Blockierung; Verdacht auf Minderjährige ist dringend');
+    $nc->prepare('DELETE FROM chat_blocks WHERE owner = ? AND blocked = ?')->execute([$V['ann'], $V['bob']]);
+    $codes = [];
+    for ($i = 0; $i < 4; $i++) $codes[] = web('ann', 'report', ['note' => 'Nummer ' . $i, 'reason' => $i === 3 ? 'minor' : 'other'] + $rep)['_code'];
+    t($codes === [200, 200, 200, 429] && count($rows()) === 5, 'höchstens 5 in 24 Stunden – auch bei Verdacht auf Minderjährige ' . json_encode($codes));
+    $ex = gcc_export($U['ann'])['reports'] ?? [];
+    t(count($ex) === 5 && $ex[0]['messages'][1]['text'] === 'meine Antwort' && !str_contains((string)json_encode($ex), $V['bob']) && !isset(gcc_export($U['bob'])['reports'][0]), 'Datenexport: eigene Meldungen; die gemeldete Person erfährt nichts');
+    $seen = json_encode([web('bob', 'state'), web('bob', 'blocks'), web('bob', 'devices', ['uid' => $V['ann']])]);
+    t(!str_contains((string)$seen, 'Zeile') && !str_contains((string)$seen, 'Belästigung'), 'die gemeldete Person sieht davon nichts');
+    $log = $tmp . '/tor.log';
+    t(!str_contains((string)@file_get_contents($log), 'meine Antwort'), 'kein Inhalt im Server-Protokoll');
 
     // ---------- Not-Aus, Bilder, Blockieren ----------
     $id = web('ann', 'blob_put', ['data' => base64_encode(random_bytes(100)), 'allow' => [$V['bob']]])['id'] ?? '';
@@ -600,6 +631,7 @@ try {
     t($count() > 3, 'vor dem Löschen vorhanden');
     konto_loeschen(user_load($U['bob']));
     t($count() === 0, 'Konto löschen: Sicherungen, Kopplungen, Vermerke und Geräte weg (' . $count() . ')');
+    t((int)$q("SELECT COUNT(*) FROM comm_team_reports WHERE kind = 'dm' AND author <> ''") === 0 && (int)$q("SELECT COUNT(*) FROM comm_team_reports WHERE kind = 'dm' AND status = 'open'") === 5, 'Konto löschen (gemeldete Person): offene Meldungen ohne Kennung');
 
     // ---------- Protokolle ohne Inhalte ----------
     $log = (string)@file_get_contents($tmp . '/tor.log');

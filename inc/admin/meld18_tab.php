@@ -53,17 +53,18 @@ function gwf_er_image_response(?array $me, int $id): array {
         "Content-Security-Policy: default-src 'none'; sandbox", 'Cross-Origin-Resource-Policy: same-origin', 'Referrer-Policy: no-referrer', 'X-Robots-Tag: noindex, noimageindex'], $m[1]];
 }
 
-/** Karten der dringenden Meldungen aus verschlüsselten Räumen und Alben; $open = bewusst geöffnete Meldung. Nie mit der meldenden Person. */
+/** Karten der Meldungen aus verschlüsselten Räumen und Alben (dringend) und aus Einzelchats; $open = bewusst geöffnete Meldung. Nie mit der meldenden Person. */
 function gwf_er_html(array $me, int $open): string {
     require_once __DIR__ . '/../modules/encreport.php';
     $h = '';
     $rows = er_team_open($me); $more = count($rows) - GWF_ER_SHOW;
     if ($more > 0 && !in_array($open, array_column(array_slice($rows, 0, GWF_ER_SHOW), 'id'))) usort($rows, fn($a, $b) => ((int)$b['id'] === $open) <=> ((int)$a['id'] === $open));   // die geöffnete bleibt sichtbar
     foreach (array_slice($rows, 0, GWF_ER_SHOW) as $r) {
-        $id = (int)$r['id']; $album = $r['kind'] === 'album';
-        $h .= '<div class="panel sz-m" id="er-' . $id . '"><div class="panel-title"><span>// ' . gn_img('warn', 22) . ' Dringend · ' . ($album ? 'Album' : 'Raum') . ' · ' . e(date('d.m.Y H:i', (int)$r['created'])) . '</span></div>'
-            . '<p role="alert"><b>' . gn_ui('warnung') . ' ' . e(GWF_MINOR_HINT) . '</b></p>'
+        $id = (int)$r['id']; $album = $r['kind'] === 'album'; $dm = $r['kind'] === 'dm'; $urgent = (int)$r['urgent'] === 1;
+        $h .= '<div class="panel sz-m" id="er-' . $id . '"><div class="panel-title"><span>// ' . gn_img('warn', 22) . ' ' . ($urgent ? 'Dringend · ' : '') . ($dm ? 'Einzelchat' : ($album ? 'Album' : 'Raum')) . ' · ' . e(date('d.m.Y H:i', (int)$r['created'])) . '</span></div>'
+            . ($urgent ? '<p role="alert"><b>' . gn_ui('warnung') . ' ' . e(GWF_MINOR_HINT) . '</b></p>' : '')
             . '<p>' . ((int)$r['verified'] ? 'bestätigt' : '<b>' . gn_ui('warnung') . ' nicht bestätigt</b> <span class="muted small">– Angaben der meldenden Person, nicht nachgeprüft</span>') . '</p>'
+            . ($dm ? '<p class="muted small">Die meldende Person hat die Nachrichten selbst geschickt; der Text kann gefälscht sein. Es folgt nichts von selbst.</p>' : '')
             . '<p style="overflow-wrap:anywhere">Begründung: ' . nl2br(e((string)$r['reason'])) . '</p>';
         if ($open === $id && ($full = er_team_view($me, $id))) {
             $a = er_team_account($me, $full);
@@ -72,15 +73,17 @@ function gwf_er_html(array $me, int $open): string {
             $h .= '</p>';
             if ($album) $h .= (int)$r['size'] > 0 ? '<p><a class="btn btn-sm" style="min-height:44px" href="admin.php?tab=meld18&amp;er_img=' . $id . '" target="_blank" rel="noopener noreferrer" onclick="return confirm(\'' . e(GWF_MINOR_HINT) . '\')">Bild ansehen</a></p>'
                 : '<p class="muted">Kein Bild gespeichert – nur der Verweis: Album #' . (int)$r['place'] . ', Bild #' . (int)$r['item'] . '.</p>';
+            elseif ($dm) foreach (json_decode((string)$full['content'], true) ?: [] as $m) $h .= '<p class="muted small" style="margin:8px 0 0">' . (($m['from'] ?? '') === 'them' ? 'Gemeldetes Konto' : 'Meldende Person')
+                . ' · ' . e(date('d.m.Y H:i', intdiv((int)($m['at'] ?? 0), 1000))) . '</p><blockquote style="overflow-wrap:anywhere;margin:4px 0 8px">' . nl2br(e((string)($m['text'] ?? ''))) . '</blockquote>';
             else $h .= '<blockquote style="overflow-wrap:anywhere;margin:8px 0">' . nl2br(e((string)$full['content'])) . '</blockquote>';
         } else $h .= '<p><a class="btn btn-sm" style="min-height:44px" href="admin.php?tab=meld18&amp;er=' . $id . '#er-' . $id . '">Inhalt öffnen</a></p>';
         $h .= '<form method="POST" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">' . csrf_field()
             . '<input type="hidden" name="tab" value="meld18"><input type="hidden" name="action" value="gwf_mod"><input type="hidden" name="do" value="er_done"><input type="hidden" name="id" value="' . $id . '">'
             . '<input type="text" name="note" maxlength="200" required placeholder="kurzer Vermerk" aria-label="Vermerk" style="min-height:44px;flex:1;min-width:160px">'
             . '<button class="btn btn-sm" style="min-height:44px">Erledigt</button></form>'
-            . gwf_h_btn('er_remove', $id, 'Beitrag entfernen', 'btn-danger', 'Beitrag endgültig entfernen?') . '</div>';
+            . ($dm ? '' : gwf_h_btn('er_remove', $id, 'Beitrag entfernen', 'btn-danger', 'Beitrag endgültig entfernen?')) . '</div>';
     }
-    if ($more > 0) $h .= '<div class="panel sz-m"><p>' . gn_ui('warnung') . ' ' . $more . ' weitere dringende Meldungen – sie erscheinen, sobald die ersten entschieden sind.</p></div>';
+    if ($more > 0) $h .= '<div class="panel sz-m"><p>' . gn_ui('warnung') . ' ' . $more . ' weitere Meldungen – sie erscheinen, sobald die ersten entschieden sind.</p></div>';
     return $h;
 }
 
@@ -94,7 +97,7 @@ function admin_gwf_html(?array $me, int $erOpen = 0): string {
     $drUrl = '';
     try { require_once __DIR__ . '/../modules/darkroom.php'; $drUrl = dr_link_url($me); } catch (Throwable $e) { /* ohne Link */ }
     $h = '<div class="panel sz-xl"><div class="panel-title"><span>// 18+ Hinweis</span></div><p><b>' . e(GWF_MINOR_HINT) . '</b></p>'
-        . '<p class="muted small">Gespeichert werden nur Quelle, Nummer, Grund und Notiz – keine Kopie. Ausnahme: dringende Meldungen aus verschlüsselten Räumen und Alben, dort liegt der gemeldete Inhalt bis zur Entscheidung bei (höchstens 90 Tage). Wer gemeldet hat, wird nicht angezeigt.</p>';
+        . '<p class="muted small">Gespeichert werden nur Quelle, Nummer, Grund und Notiz – keine Kopie. Ausnahme: dringende Meldungen aus verschlüsselten Räumen und Alben sowie Meldungen aus Einzelchats, dort liegt der gemeldete Inhalt bis zur Entscheidung bei (höchstens 90 Tage). Wer gemeldet hat, wird nicht angezeigt.</p>';
     if ($d['other']['community']) $h .= '<p>Community-Moderation: ' . (int)$d['other']['community'] . ' Beiträge mit dringender 18+-Meldung – <a href="admin.php?tab=nx_comm">öffnen</a></p>';
     if ($d['other']['vorlagen']) $h .= '<p>18+-Vorlagen (Moderation in der App): ' . (int)$d['other']['vorlagen'] . ' mit Hinweis auf Minderjährige</p>';
     $h .= '</div>';

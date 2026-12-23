@@ -9,6 +9,9 @@
  *  Meldungen über sich selbst sieht und erledigt niemand (wie „nicht gefunden“, damit niemand davon erfährt; Ausnahme: Besitzerin und RootAdmin, gwf_exempt).
  *  Verdacht auf Minderjährige (`category: "minor"` oder im Grund): zusätzlich eine eigene Zeile für das Team der Webseite (comm_team_reports)
  *  mit eigenem Stand und eigener Kopie des Inhalts – unabhängig vom Raum-Team und davon, ob Raum, Album oder Konto noch bestehen.
+ *  Einzelchats (gchatapi.php „report“, Art `dm`): die meldende Person schickt selbst ausgewählte Nachrichten unverschlüsselt. Immer „nicht
+ *  bestätigt“, nur in comm_team_reports (place 0, item = report_id, content = JSON), dringend nur bei Verdacht auf Minderjährige, keine Folgen
+ *  von selbst; die gemeldete Person erfährt nichts.
  *  Schema: nur zusätzliche Spalten bzw. Tabellen, wiederholbar, SQLite und MySQL (ohne eigene Migrationsnummer).
  */
 require_once __DIR__ . '/nexuscomm.php';
@@ -20,6 +23,10 @@ require_once __DIR__ . '/nexuscomm.php';
 const ER_UNVERIFIED_DAY = 5;
 const ER_DONE_DAYS = 30;   // erledigte Raum-Meldung: Text und Begründung so lange, danach leer (Alben: AL_EVIDENCE_DAYS)
 const ER_OPEN_DAYS = 90;   // offen, aber nicht bestätigt oder Bild schon gelöscht: so lange, danach geschlossen und geleert
+const ER_DM_REASONS = ['minor' => 'Verdacht auf Minderjährige', 'harass' => 'Belästigung oder Drohung', 'sexual' => 'Unerwünschte sexuelle Inhalte', 'scam' => 'Betrug oder Spam', 'other' => 'Sonstiges'];
+const ER_DM_MSGS = 20;      // höchstens so viele Nachrichten je Meldung
+const ER_DM_TEXT = 4000;    // Zeichen je Nachricht (wie das Eingabefeld des Chats)
+const ER_DM_NOTE = 300;
 const ER_NOTICE = 'Nicht bestätigt – der Text stammt von der meldenden Person und kann gefälscht sein';
 const ER_MSG_UNVERIFIED = 'Gemeldet – als „nicht bestätigt“. Die Webseite konnte den Inhalt nicht prüfen; das Team sieht diesen Hinweis.';
 const ER_MSG_UNVERIFIED_PHOTO = 'Gemeldet – als „nicht bestätigt“. Die Webseite konnte das Bild nicht prüfen und speichert es deshalb nicht; das Team sieht nur den Verweis auf das Bild im Album und deine Begründung.';
@@ -41,6 +48,10 @@ function er_schema(): void {
     $db->exec("CREATE TABLE IF NOT EXISTS comm_team_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, report_id INTEGER NOT NULL, place INTEGER NOT NULL, item INTEGER NOT NULL,
         author TEXT NOT NULL, reporter TEXT NOT NULL, reason TEXT NOT NULL, content TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, verified INTEGER NOT NULL DEFAULT 0,
         created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'open', resolved INTEGER NOT NULL DEFAULT 0, resolver_uid INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL, UNIQUE (kind, report_id))");
+    if (!in_array('urgent', db_columns($db, 'comm_team_reports'), true)) {   // bisher lagen hier nur dringende Meldungen: Standard 1
+        try { $db->exec('ALTER TABLE comm_team_reports ADD COLUMN urgent INTEGER NOT NULL DEFAULT 1'); }
+        catch (Throwable $e) { if (!in_array('urgent', db_columns($db, 'comm_team_reports'), true)) throw $e; }
+    }
     $done = true;
 }
 /** alle Kennungen der Person – Doppel-Prüfung und Tagesgrenze lassen sich so nicht über eine zweite Kennung umgehen */
@@ -94,6 +105,8 @@ function er_day_full(array $ids, ?int $now = null): bool {
         $st = er_db()->prepare('SELECT COUNT(*) FROM ' . $t . ' WHERE unverified = 1 AND created > ? AND reporter IN (' . er_in($ids) . ')'); $st->execute(array_merge([$since], $ids));
         $n += (int)$st->fetchColumn(); $st->closeCursor();
     }
+    $st = er_db()->prepare("SELECT COUNT(*) FROM comm_team_reports WHERE kind = 'dm' AND created > ? AND reporter IN (" . er_in($ids) . ')'); $st->execute(array_merge([$since], $ids));
+    $n += (int)$st->fetchColumn(); $st->closeCursor();
     return $n >= ER_UNVERIFIED_DAY;
 }
 function er_day_msg(): string { return 'Höchstens ' . ER_UNVERIFIED_DAY . ' nicht bestätigte Meldungen in 24 Stunden – bitte wende dich direkt an das Team.'; }
@@ -124,7 +137,7 @@ function er_export(string $table, string $vrc): array {
 /**
  * Dringende Meldung für das Team der Webseite ablegen bzw. ergänzen (je Quell-Meldung eine Zeile). Eine nachträglich bestätigte ersetzt Inhalt und
  * Grund und öffnet eine schon entschiedene wieder; sonst ändert sich nichts. $d: place, item, author, reporter, reason, content, bin (Bild|null),
- * mime, verified → true = neu wartend (dann Hinweis: gwf_urgent)
+ * mime, verified, urgent (Standard true) → true = neu wartend (dann bei dringenden Hinweis: gwf_urgent)
  */
 function er_team_put(string $kind, int $reportId, array $d): bool {
     $db = er_db();
@@ -136,8 +149,8 @@ function er_team_put(string $kind, int $reportId, array $d): bool {
     $new = !$old || $old['status'] !== 'open';
     set_setting('er_team', '1');
     if (!$old) {
-        $db->prepare("INSERT INTO comm_team_reports (kind, report_id, place, item, author, reporter, reason, content, mime, size, verified, created, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', '')")
-            ->execute(array_merge([$kind, $reportId, (int)$d['place'], (int)$d['item'], $d['author'], $d['reporter']], $row, [time()]));
+        $db->prepare("INSERT INTO comm_team_reports (kind, report_id, place, item, author, reporter, reason, content, mime, size, verified, created, status, note, urgent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?)")
+            ->execute(array_merge([$kind, $reportId, (int)$d['place'], (int)$d['item'], $d['author'], $d['reporter']], $row, [time(), ($d['urgent'] ?? true) ? 1 : 0]));
         $id = (int)$db->lastInsertId();
     } else {
         $id = (int)$old['id'];
@@ -161,9 +174,10 @@ function er_team_close(int $id, int $uid, string $note, ?int $now = null): bool 
     @unlink(al_file($id, 't'));
     return true;
 }
-/** auch unentschieden höchstens ER_OPEN_DAYS */
+/** auch unentschieden höchstens ER_OPEN_DAYS; erledigte Einzelchat-Zeilen (Inhalt ist schon leer) verschwinden nach ER_DONE_DAYS ganz */
 function er_team_cleanup(?int $now = null): void {
     $now = $now ?? time();
+    er_db()->prepare("DELETE FROM comm_team_reports WHERE kind = 'dm' AND status = 'done' AND resolved < ?")->execute([$now - ER_DONE_DAYS * 86400]);
     $st = er_db()->prepare("SELECT id FROM comm_team_reports WHERE status = 'open' AND created < ?"); $st->execute([$now - ER_OPEN_DAYS * 86400]);
     foreach (array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)) as $id) er_team_close($id, 0, 'abgelaufen', $now);
 }
@@ -203,24 +217,24 @@ function er_team_foreign(array $me, array $rows): array {
     return array_values(array_filter($rows, fn($r) => !in_array(strtolower((string)$r['author']), $cids, true) && !in_array(strtolower((string)$r['reporter']), $cids, true)));
 }
 /**
- * offene Zeilen (ohne den gemeldeten Text) ohne die eigenen Fälle von $me (null = alle, nur zum Zählen). Reihenfolge: je meldender Person die ersten
+ * offene Zeilen (ohne den gemeldeten Text) ohne die eigenen Fälle von $me (null = alle, nur zum Zählen). Reihenfolge: dringende zuerst, je meldender Person die ersten
  * zehn zuerst – viele Meldungen einer Person schieben die der anderen nicht nach hinten –, darin bestätigte vor nicht bestätigten, ältere zuerst.
  */
 function er_team_open(?array $me): array {
     if (setting('er_team', '0') !== '1') return [];
     er_cleanup();
-    $rows = er_db()->query("SELECT id, kind, report_id, place, item, author, reporter, reason, mime, size, verified, created, status FROM comm_team_reports WHERE status = 'open' ORDER BY created, id")->fetchAll(PDO::FETCH_ASSOC);
+    $rows = er_db()->query("SELECT id, kind, report_id, place, item, author, reporter, reason, mime, size, verified, created, status, urgent FROM comm_team_reports WHERE status = 'open' ORDER BY created, id")->fetchAll(PDO::FETCH_ASSOC);
     if (!$me) return $rows;
     $rows = er_team_foreign($me, $rows); $n = [];
-    foreach ($rows as $i => $r) { $who = (string)$r['reporter']; $n[$who] = ($n[$who] ?? -1) + 1; $rows[$i]['_o'] = [intdiv($n[$who], 10), 1 - (int)$r['verified'], (int)$r['created'], (int)$r['id']]; }
+    foreach ($rows as $i => $r) { $who = (string)$r['reporter']; $n[$who] = ($n[$who] ?? -1) + 1; $rows[$i]['_o'] = [1 - (int)$r['urgent'], intdiv($n[$who], 10), 1 - (int)$r['verified'], (int)$r['created'], (int)$r['id']]; }
     usort($rows, fn($a, $b) => $a['_o'] <=> $b['_o']);
     return $rows;
 }
-/** → ['n' => wartende Inhalte, 'latest' => Zeit der neuesten] */
+/** → ['n' => wartende Inhalte, 'latest' => Zeit der neuesten DRINGENDEN (nur die löst Hinweise aus)] */
 function er_team_stat(?array $me = null): array {
     $rows = er_team_open($me); $seen = [];
     foreach ($rows as $r) $seen[$r['kind'] . ':' . $r['item']] = true;
-    return ['n' => count($seen), 'latest' => $rows ? (int)max(array_column($rows, 'created')) : 0];
+    return ['n' => count($seen), 'latest' => (int)max([0, ...array_column(array_filter($rows, fn($r) => (int)$r['urgent']), 'created')])];
 }
 /** eine offene Meldung, über die $me entscheiden darf – sonst null (eigener Fall wie „gibt es nicht“) */
 function er_team_row(?array $me, int $id): ?array {
@@ -247,10 +261,11 @@ function er_team_account(array $me, array $r): array {
     if ($may('admin.access') && !nx_gn_ok($cid)) $l['Nexus-Konten'] = 'admin.php?tab=nx_accounts';
     return ['name' => $name !== '' ? $name : 'ohne Namen', 'user' => $u ? (string)$u['username'] : '', 'links' => $l];
 }
+function er_log_area(array $r): string { return $r['kind'] === 'dm' ? 'Einzelchat' : 'Raum/Album'; }
 /** bewusstes Öffnen des Inhalts (protokolliert) */
 function er_team_view(?array $me, int $id): ?array {
     $r = er_team_row($me, $id);
-    if ($r) gwf_log('Raum/Album – Inhalt geöffnet', $id, $me);
+    if ($r) gwf_log(er_log_area($r) . ' – Inhalt geöffnet', $id, $me);
     return $r;
 }
 /** geprüftes Bild → [Typ, Inhalt] oder null; jeder Abruf steht im 18+-Protokoll */
@@ -271,11 +286,12 @@ function er_team_decide(?array $me, int $id, string $do, string $note = ''): str
     $r = er_team_row($me, $id);
     if (!$r) throw new GwfError('Meldung nicht gefunden oder schon entschieden.', 404);
     $uid = (int)$me['id'];
+    if ($do === 'remove' && $r['kind'] === 'dm') throw new GwfError('Aus Einzelchats lässt sich nichts entfernen – die Nachrichten liegen nur bei den beiden.', 400);
     if ($do === 'done') {
         $note = nc_cut(trim($note), 200);
         if ($note === '') throw new GwfError('Bitte einen kurzen Vermerk angeben.', 400);
         if (!er_team_close($id, $uid, $note)) throw new GwfError('Meldung nicht gefunden oder schon entschieden.', 404);
-        gwf_log('Raum/Album – erledigt', $id, $me);
+        gwf_log(er_log_area($r) . ' – erledigt', $id, $me);
         return 'Erledigt – der Inhalt wurde gelöscht.';
     }
     if ($r['kind'] === 'room') { require_once __DIR__ . '/rooms.php'; $gone = !rm_team_remove((int)$r['place'], (int)$r['item']); }
@@ -283,4 +299,71 @@ function er_team_decide(?array $me, int $id, string $do, string $note = ''): str
     foreach (er_team_open($me) as $x) if ($x['kind'] === $r['kind'] && (int)$x['item'] === (int)$r['item']) er_team_close((int)$x['id'], $uid, 'Beitrag entfernt');
     gwf_log('Raum/Album – Beitrag entfernt', $id, $me);
     return $gone ? 'Der Beitrag war schon entfernt – Meldung erledigt.' : 'Beitrag entfernt, Meldung erledigt.';
+}
+
+// ---------------------------------------------------------------- Einzelchats (Browser-Chat)
+
+/** Fremdtext der Meldung: gültiges UTF-8, ohne Steuer- und Richtungszeichen (wie die Anzeige im Chat) */
+function er_dm_clean(string $s): string {
+    $s = (string)preg_replace('/[\x{0000}-\x{0008}\x{000B}-\x{001F}\x{007F}-\x{009F}\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', '', mb_scrub($s, 'UTF-8'));
+    return trim($s);
+}
+/** die gemeldeten Nachrichten aus der Anfrage, streng geprüft → [['at' => ms, 'from' => 'me'|'them', 'text' => …], …] */
+function er_dm_messages($in): array {
+    $bad = fn(string $m) => new CcError(400, $m, 'format');
+    if (!is_array($in) || !$in || !array_is_list($in)) throw $bad('Wähle mindestens eine Nachricht aus.');
+    if (count($in) > ER_DM_MSGS) throw $bad('Höchstens ' . ER_DM_MSGS . ' Nachrichten je Meldung.');
+    $out = [];
+    foreach ($in as $m) {
+        if (!is_array($m) || !in_array($m['from'] ?? null, ['me', 'them'], true) || !is_int($m['at'] ?? null) || $m['at'] < 0 || !is_string($m['text'] ?? null)) throw $bad('Meldung ungültig.');
+        if (strlen($m['text']) > ER_DM_TEXT * 8) throw $bad('Eine Nachricht ist zu lang.');
+        $text = er_dm_clean($m['text']);
+        if ($text === '' || mb_strlen($text) > ER_DM_TEXT) throw $bad($text === '' ? 'Meldung ungültig.' : 'Eine Nachricht ist zu lang.');
+        $out[] = ['at' => $m['at'], 'from' => $m['from'], 'text' => $text];
+    }
+    if (!in_array('them', array_column($out, 'from'), true)) throw $bad('Wähle mindestens eine Nachricht der anderen Person aus.');
+    return $out;
+}
+/**
+ * Meldung aus einem Einzelchat ($acc = angemeldete Person wie in gchatapi.php). Eingabe: uid, reason (ER_DM_REASONS), note, msgs.
+ * Tagesgrenze zusammen mit den nicht bestätigten Raum-/Album-Meldungen. Die Antwort verrät nichts über die gemeldete Person.
+ */
+function er_dm_report(array $acc, array $in): array {
+    $me = strtolower((string)$acc['vrc_id']);
+    $who = is_string($in['uid'] ?? null) ? strtolower($in['uid']) : '';
+    if (!nx_uid_ok($who)) throw new CcError(400, 'Diese Unterhaltung lässt sich nicht melden.', 'format');
+    $ids = er_ids($me);
+    if (in_array($who, $ids, true)) throw new CcError(400, 'Dich selbst kannst du nicht melden.', 'self');
+    $st = er_db()->prepare('SELECT 1 FROM chat_devices WHERE vrc_id = ?'); $st->execute([$who]); $known = $st->fetchColumn(); $st->closeCursor();
+    if ($known === false && !nx_account($who)) throw new CcError(404, 'Diese Person gibt es hier nicht.', 'unknown');
+    $code = $in['reason'] ?? null;
+    if (!is_string($code) || !isset(ER_DM_REASONS[$code])) throw new CcError(400, 'Bitte einen Grund wählen.', 'format');
+    $note = $in['note'] ?? '';
+    if (!is_string($note) || strlen($note) > ER_DM_NOTE * 8) throw new CcError(400, 'Der Text ist zu lang.', 'format');
+    $note = er_dm_clean(str_replace(["\r", "\n", "\t"], ' ', $note));
+    if (mb_strlen($note) > ER_DM_NOTE) throw new CcError(400, 'Der Text ist zu lang.', 'format');
+    $content = (string)json_encode(er_dm_messages($in['msgs'] ?? null), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $reason = ER_DM_REASONS[$code] . ($note !== '' ? ' – ' . $note : '');
+    $urgent = er_urgent($reason, $code === 'minor' ? 'minor' : '');
+    $new = false;
+    $lk = er_lock($me);
+    try {
+        // dieselbe Meldung noch einmal (Antwort ging verloren): nichts Neues
+        $st = er_db()->prepare("SELECT COUNT(*) FROM comm_team_reports WHERE kind = 'dm' AND status = 'open' AND author = ? AND reason = ? AND content = ? AND reporter IN (" . er_in($ids) . ')');
+        $st->execute(array_merge([$who, $reason, $content], $ids)); $have = (int)$st->fetchColumn(); $st->closeCursor();
+        if (!$have) {
+            if (er_day_full($ids)) throw new CcError(429, er_day_msg(), 'rate');
+            $rid = random_int(1, 2000000000);   // keine Quell-Meldung: eigene Nummer, damit (kind, report_id) eindeutig bleibt
+            set_setting('er_used', '1');   // Fristen laufen mit den Aufgaben
+            $new = er_team_put('dm', $rid, ['place' => 0, 'item' => $rid, 'author' => $who, 'reporter' => $me, 'reason' => $reason, 'content' => $content, 'verified' => false, 'urgent' => $urgent]);
+        }
+    } finally { er_unlock($lk); }
+    if ($new && $urgent) { require_once __DIR__ . '/gwfmod.php'; gwf_urgent(); }
+    return ['ok' => true];
+}
+/** eigene Einzelchat-Meldungen für den Datenexport (nur die Seite der meldenden Person; Inhalt nur, solange offen) */
+function er_dm_export(string $vrc): array {
+    $st = er_db()->prepare("SELECT reason, content, created, status FROM comm_team_reports WHERE kind = 'dm' AND reporter = ? ORDER BY id"); $st->execute([strtolower($vrc)]);
+    return array_map(fn($r) => ['reason' => $r['reason'], 'messages' => json_decode((string)$r['content'], true) ?: [], 'created' => date('c', (int)$r['created']), 'status' => $r['status']],
+        $st->fetchAll(PDO::FETCH_ASSOC));
 }
