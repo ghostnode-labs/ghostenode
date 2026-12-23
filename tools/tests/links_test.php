@@ -37,6 +37,9 @@ $why = function (callable $f): string { try { $f(); return ''; } catch (GlError 
 t(!array_diff(['gl_links', 'gl_days', 'gl_marks', 'gl_held', 'gl_quota', 'gl_reports'], db_tables($db)) && (int)$db->query('PRAGMA user_version')->fetchColumn() >= 34, 'Migration 34 (' . $engine . ')');
 $db->exec('PRAGMA user_version = 32'); site_migrate($db);
 t((int)$db->query('PRAGMA user_version')->fetchColumn() === SITE_SCHEMA_VERSION, 'Migration ab Stand 32 wiederholbar');
+foreach (['gl_links', 'gl_days', 'gl_marks', 'gl_held', 'gl_quota', 'gl_reports'] as $tb) $db->exec('DROP TABLE ' . $tb);
+$db->exec('PRAGMA user_version = 33'); site_migrate($db);
+t(in_array('gl_reports', db_tables($db), true) && (int)$db->query('PRAGMA user_version')->fetchColumn() === SITE_SCHEMA_VERSION, 'Migration ab Stand 33 legt die Tabellen an');
 
 $PW = 'Test-Passwort-123!';
 $mem = (int)$one("SELECT id FROM roles WHERE name = 'Mitglied'");
@@ -73,6 +76,9 @@ set_setting('ghostlinks_blocklist', "boese.de\n*/phish/*");
 t($why(fn() => gl_target_check('https://sub.boese.de/x')) !== '' && $why(fn() => gl_target_check('https://ok.de/phish/login')) !== '' && $why(fn() => gl_target_check('https://gut.de/')) === '', 'Sperrliste: Domain und Muster');
 set_setting('ghostlinks_blocklist', '');
 foreach (['https://site-test.de/g18.php', 'https://site-test.de/g18.php/x', 'https://site-test.de/a/%67%318.php', 'https://site-test.de/medien.php?mode=nsfw', 'https://darkroom.site-test.de/', 'https://www.site-test.de/chat18.php'] as $u) t(gl_target_check($u)['adult'], 'eigene 18+-Seite erkannt: ' . $u);
+set_setting('domains_cfg', json_encode(['main' => 'site-test.de', 'domains' => [['host' => 'neben-test.de', 'mode' => 'redirect']]]));
+t($why(fn() => gl_target_check('https://neben-test.de/l/abc')) !== '' && $why(fn() => gl_target_check('https://www.neben-test.de/l.php?c=abc')) !== '' && gl_target_check('https://neben-test.de/g18.php')['adult'] && gl_target_check('https://www.darkroom.site-test.de/')['adult'], 'Neben-Domains und Unterdomains zählen als eigene Adressen (Schleife, 18+)');
+set_setting('domains_cfg', '');
 t(!gl_target_check('https://site-test.de/medien.php')['adult'] && !gl_target_check('https://example.org/g18.php')['adult'], 'SFW-Medien und fremde Seiten nicht automatisch 18+');
 
 // ---------- Anlegen / Kürzel ----------
@@ -173,6 +179,9 @@ t($get('/ausgeschaltet', $short)[0] === 404, 'ausgeschaltet: 404');
 $db->exec('UPDATE users SET active = 0 WHERE id = ' . $anna);
 t($get('/mein-link_1', $short)[0] === 410, 'gesperrtes Konto: Links liefern nicht mehr');
 $db->exec('UPDATE users SET active = 1 WHERE id = ' . $anna);
+$db->exec("UPDATE users SET expires_at = '2020-01-01 00:00:00' WHERE id = " . $anna);
+t($get('/mein-link_1', $short)[0] === 410, 'abgelaufenes Konto: ebenso');
+$db->exec('UPDATE users SET expires_at = NULL WHERE id = ' . $anna);
 
 // Vorschau für neue Konten
 $db->exec("UPDATE gl_links SET approved = 0 WHERE code = 'mein-link_1'");
@@ -219,6 +228,13 @@ $get('/login?as=' . $owner, ['as' => $owner]);
 require_once $root . '/inc/modules/age18acc.php'; acc18_set_nsfw($U($owner), true);
 [$c, $h] = $get('/l.php?w=ab-achtzehn-x', ['as' => $owner]);
 t($c === 302 && ($h['location'] ?? '') === 'https://example.org/erwachsenenziel', 'durchs Tor (Besitzerin mit eigenem Schalter): weiter');
+$bo = $get('/links.php', ['as' => $owner])[2];
+t(str_contains($bo, 'erwachsenenziel') && str_contains($bo, 'Heikler Titel'), 'Meine Links: eigene 18+-Einzelheiten bei offenem Tor');
+acc18_set_nsfw($U($owner), false);
+$bo = $get('/links.php', ['as' => $owner])[2]; $id18 = (int)gl_find('ab-achtzehn-x')['id'];
+t(str_contains($bo, 'ab-achtzehn-x') && !str_contains($bo, 'erwachsenenziel') && !str_contains($bo, 'Heikler'), '… bei geschlossenem Tor weder Ziel noch Titel (auch nicht im Formular)');
+t(!isset($get('/l.php?w=ab-achtzehn-x', ['as' => $owner])[1]['location']), '… und keine Weiterleitung');
+t($why(fn() => gl_update($U($owner), $id18, ['target' => 'https://example.org/x', 'active' => '1'])) !== '' && !str_contains(json_encode(gl_export_user($owner)), 'erwachsenenziel'), '… nicht bearbeitbar, Export neutral');
 
 // Melden
 $db->exec('DELETE FROM gl_reports');
@@ -268,6 +284,16 @@ t($why(fn() => gl_mod($U($anna), 'block', 'mein-link_1')) !== '', 'ohne Recht ke
 $msg = admin_gl_post('gl_mod', ['what' => 'block', 'ref' => 'https://gnlabs-kurz.de/mein-link_1'], $U($admin));
 t((int)gl_find('mein-link_1')['blocked'] === 1 && (int)$one("SELECT COUNT(*) FROM gl_reports WHERE status = 'open'") === 0, 'sperren schließt Meldungen');
 t($why(fn() => gl_delete($U($anna), (int)$a['id'])) !== '' && gl_state(gl_find('mein-link_1')) === 'blocked', 'Gesperrtes kann die Person nicht löschen');
+$db->exec("UPDATE gl_links SET approved = 0 WHERE code = 'mit-token'");
+t(str_contains(admin_gl_post('gl_mod', ['what' => 'approve', 'ref' => 'mit-token'], $U($admin)), 'https://example.org/csrf') && (int)gl_find('mit-token')['approved'] === 1, 'Freigabe nennt das freigegebene Ziel');
+$give($bert, 'ghostlinks.manage');
+gl_create($U($rootU), ['target' => 'https://example.org/', 'code' => 'vom-root']); gl_create($U($bert), ['target' => 'https://example.org/', 'code' => 'vom-bert']);
+$db->prepare('INSERT INTO gl_links (code, user_id, target) VALUES (?, ?, ?)')->execute(['vom-admin', $admin, 'https://example.org/']);
+$bm = ['permissions' => ['ghostlinks.create', 'ghostlinks.manage']] + $U($bert);
+foreach (['geschuetzt' => 'Besitzerin', 'vom-root' => 'RootAdmin', 'vom-admin' => 'Admin', 'vom-bert' => 'eigener'] as $c1 => $who1) foreach (['block', 'user', 'delete', 'dismiss'] as $w1)
+    if ($why(fn() => gl_mod($bm, $w1, $c1)) === '') t(false, 'Rang: ' . $w1 . ' an ' . $who1);
+t(gl_find('geschuetzt') && !(int)gl_find('geschuetzt')['blocked'] && gl_find('vom-root') && gl_find('vom-admin') && $why(fn() => gl_mod($bm, 'dismiss', 'mit-token')) === '', 'Moderation: nie bei höherem Rang oder eigenen Links, sonst schon');
+t($why(fn() => gl_mod($U($admin), 'block', 'geschuetzt')) !== '' && $why(fn() => gl_mod($U($admin), 'block', 'vom-root')) !== '', 'auch Admins nicht bei Besitzerin/RootAdmin');
 admin_gl_post('gl_mod', ['what' => 'user', 'ref' => 'mit-token'], $U($admin));
 t((int)$one('SELECT COUNT(*) FROM gl_links WHERE user_id = ? AND blocked = 0', [$anna]) === 0, 'alle Links eines Kontos sperren');
 admin_gl_post('gl_mod', ['what' => 'unblock', 'ref' => 'mit-token'], $U($admin));
@@ -277,10 +303,11 @@ test_2fa_off();
 $no = ''; try { admin_gl_post('gl_mod', ['what' => 'block', 'ref' => 'geschuetzt'], $U($admin)); } catch (InvalidArgumentException $e) { $no = $e->getMessage(); }
 t(str_contains($no, 'Zwei-Faktor') && (int)gl_find('geschuetzt')['blocked'] === 0, 'Moderation nur mit 2FA-Anmeldung');
 test_2fa_session($admin);
-admin_gl_post('gl_settings', ['new' => '1', 'newdays' => '7', 'day' => '5', 'max' => '9', 'blocklist' => "Boese.de\n\nboese.de"], $U($admin));
-t(setting('ghostlinks_blocklist') === 'boese.de' && setting('ghostlinks_newdays') === '7', 'Regeln gespeichert');
+admin_gl_post('gl_settings', ['new' => '1', 'newdays' => '7', 'day' => '5', 'max' => '9', 'blocklist' => "Boese.de\n\nboese.de\nhttps://Schlimm.de/\nbücher.de\nhttps://teils.de/weg"], $U($admin));
+t(setting('ghostlinks_blocklist') === "boese.de\nschlimm.de\nxn--bcher-kva.de\n*://teils.de/weg*" && $why(fn() => gl_target_check('https://www.schlimm.de/x')) !== '' && $why(fn() => gl_target_check('https://bücher.de/')) !== '' && $why(fn() => gl_target_check('https://teils.de/weg/2')) !== '' && $why(fn() => gl_target_check('https://teils.de/')) === '' && setting('ghostlinks_newdays') === '7', 'Regeln gespeichert');
+gl_report('ab-achtzehn-x', 'jugend', 'Hinweis-mit-Inhalt', '203.0.113.91'); $db->exec('UPDATE gl_links SET updated = ' . (time() + 5) . " WHERE code = 'ab-achtzehn-x'");
 ob_start(); admin_gl_view(); $v = ob_get_clean();
-t(str_contains($v, 'Sperrliste') && !str_contains($v, 'erwachsenenziel'), 'Zentrale-Ansicht');
+t(str_contains($v, 'Sperrliste') && !str_contains($v, 'erwachsenenziel') && !str_contains($v, 'Hinweis-mit-Inhalt') && str_contains($v, 'Seit der Meldung geändert'), 'Zentrale-Ansicht: 18+-Link ohne Ziel und Meldetext, Änderung nach der Meldung sichtbar');
 
 // ---------- Konto: Export und Löschung ----------
 $x = me_export($U($anna));

@@ -137,13 +137,29 @@ function gl_target_check(string $raw): array {
     $short = gl_host();
     foreach (GL_SHORTENERS as $s) if (gl_host_under($host, $s)) throw new GlError('Andere Kurzlink-Dienste sind als Ziel nicht erlaubt.');
     if ($short !== '' && gl_host_under($host, $short)) throw new GlError('Ein Kurzlink kann nicht auf GhostLinks selbst zeigen.');
-    $own = gl_site_host();
     $norm = gl_norm_path($path);
-    if ($own !== '' && ($host === $own || $host === 'www.' . $own) && preg_match('#(^|/)(l\.php$|l\.php/|l/)#i', $norm)) throw new GlError('Ein Kurzlink kann nicht auf GhostLinks selbst zeigen.');
+    if (gl_own_base($host) === $host && preg_match('#(^|/)(l\.php$|l\.php/|l/)#i', $norm)) throw new GlError('Ein Kurzlink kann nicht auf GhostLinks selbst zeigen.');
     if (gl_blocked_target($url, $host)) throw new GlError('Dieses Ziel steht auf der Sperrliste.');
     return ['url' => $url, 'host' => $host, 'adult' => gl_own_adult($host, $norm, $query)];
 }
 function gl_host_under(string $host, string $base): bool { return $host === $base || str_ends_with($host, '.' . $base); }
+/** eigene Adressen der Webseite: Haupt- und Neben-Domains (Zentrale → Domains), Zweit-Domain des Servers – je mit und ohne www */
+function gl_own_hosts(): array {
+    $c = json_decode(setting('domains_cfg', ''), true); $c = is_array($c) ? $c : [];
+    $out = [];
+    foreach ([gl_site_host(), gl_env('GN_ALT_DOMAIN'), $c['main'] ?? '', ...array_map(fn($d) => is_array($d) ? ($d['host'] ?? '') : '', (array)($c['domains'] ?? []))] as $h) {
+        $h = preg_replace('/^www\./', '', strtolower((string)$h));
+        if ($h !== '') { $out[$h] = true; $out['www.' . $h] = true; }
+    }
+    return array_keys($out);
+}
+/** $host selbst = eigene Adresse, die eigene Domain darüber = Unterdomain, '' = fremd */
+function gl_own_base(string $host): string {
+    $own = gl_own_hosts();
+    if (in_array($host, $own, true)) return $host;
+    foreach ($own as $o) if (str_ends_with($host, '.' . $o)) return $o;
+    return '';
+}
 /** Pfad so, wie der Server ihn liest: dekodiert, ohne //, /./ und /../ */
 function gl_norm_path(string $path): string {
     $out = [];
@@ -151,10 +167,9 @@ function gl_norm_path(string $path): string {
     return strtolower(implode('/', $out));
 }
 function gl_own_adult(string $host, string $norm, string $query): bool {
-    $own = gl_site_host();
-    if ($own === '') return false;
-    foreach (GL_ADULT_SUBS as $s) if ($host === $s . '.' . $own) return true;
-    if ($host !== $own && $host !== 'www.' . $own) return false;
+    $base = gl_own_base($host);
+    if ($base === '') return false;
+    if ($base !== $host) { foreach (GL_ADULT_SUBS as $s) if (gl_host_under($host, $s . '.' . $base)) return true; return false; }
     $first = explode('/', $norm);
     foreach ($first as $seg) if (in_array($seg, GL_ADULT_PAGES, true)) return true;
     return in_array('medien.php', $first, true) && stripos(rawurldecode($query), 'nsfw') !== false;
@@ -162,6 +177,17 @@ function gl_own_adult(string $host, string $norm, string $query): bool {
 /** Sperrliste der Zentrale: je Zeile eine Domain (samt Unterdomains) oder ein Muster mit * über die ganze Adresse */
 function gl_blocklist(): array {
     return array_values(array_filter(array_map(fn($l) => strtolower(trim($l)), preg_split('/\R/', setting('ghostlinks_blocklist', GL_DEFAULTS['ghostlinks_blocklist'])) ?: []), fn($l) => $l !== '' && $l[0] !== '#'));
+}
+/** Eintrag so ablegen, dass er wirkt: ganze Adresse → Domain bzw. Muster (mit Pfad), Umlaute → Punycode */
+function gl_block_rule(string $l): string {
+    $l = strtolower(trim($l));
+    if ($l === '' || $l[0] === '#') return $l;
+    if (str_contains($l, '*')) return preg_replace('/\*{2,}/', '*', $l);
+    if (!preg_match('~^(?:[a-z][a-z0-9+.-]*://)?([^/?#:]+)(?::\d+)?([/?#].*)?$~u', $l, $m)) return $l;
+    $host = trim($m[1], '.');
+    if (preg_match('/[^\x20-\x7e]/', $host) && function_exists('idn_to_ascii')) $host = (string)idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46) ?: $host;
+    $path = $m[2] ?? '';
+    return $path === '' || $path === '/' ? $host : '*://' . $host . $path . '*';
 }
 function gl_blocked_target(string $url, string $host): bool {
     foreach (gl_blocklist() as $rule) {
@@ -176,11 +202,17 @@ function gl_blocked_target(string $url, string $host): bool {
 function gl_has(?array $u, string $perm): bool { return $u !== null && !empty($u['id']) && in_array($perm, (array)($u['permissions'] ?? []), true); }
 /** ohne Grenzen (Mengen, Neu-Konto-Vorschau): Besitzerin, RootAdmin, Moderation */
 function gl_unlimited(array $u): bool { return roles_is_owner($u) || roles_is_superuser($u) || gl_has($u, 'ghostlinks.manage'); }
-/** 18+ anbieten nur, wer selbst durchs Tor kommt (für alle anderen steht nichts davon im HTML) */
+/**
+ * Das zentrale 18+-Tor (v18_allowed: Verified 18+, NSFW an, kein Not-Aus/Ein-Klick-Privat, 18+-Auszeit, nur-Team-Sperre, nie „Ansicht als Rolle“) –
+ * für alle anderen steht nichts davon im HTML. Bewusst OHNE das Recht nsfw.browse: das gehört zur Galerie; für einzelne 18+-Links gilt wie auf der
+ * Linkseite (nsfw_links_gate_ok) nur das Tor, und eigene 18+-Seiten prüfen hinter dem Link ihre Rechte selbst.
+ */
 function gl_adult_ok(?array $u): bool {
     if (!$u) return false;
     try { require_once __DIR__ . '/botsso.php'; return botsso_verified18($u); } catch (Throwable $e) { return false; }
 }
+/** Einzelheiten (Ziel, Titel, Notiz) dieses Links gerade nicht zeigen – auch nicht der eigenen Person, z. B. bei Ein-Klick-Privat oder Not-Aus */
+function gl_hidden(array $r, bool $gate): bool { return (int)$r['adult'] === 1 && !$gate; }
 function gl_setting_int(string $k): int { return max(0, (int)setting($k, GL_DEFAULTS[$k])); }
 
 // ---------------------------------------------------------------- Anlegen / Ändern
@@ -223,7 +255,7 @@ function gl_fields(array $u, array $in, ?array $old): array {
 /** neue Konten: fremde Ziele zeigen erst die Vorschau (Einstellung, Zentrale) – beim Speichern festgehalten, ob das Ziel frei ist */
 function gl_approved_for(array $u, string $host): int {
     if (gl_unlimited($u)) return 1;
-    $own = gl_site_host();
+    $own = preg_replace('/^www\./', '', gl_site_host());
     return $own !== '' && ($host === $own || $host === 'www.' . $own) ? 1 : 0;
 }
 
@@ -265,6 +297,7 @@ function gl_own(array $u, int $id): array {
 function gl_update(array $u, int $id, array $in): void {
     if (!gl_has($u, 'ghostlinks.create')) throw new GlError('Dafür fehlt das Recht „GhostLinks“.');
     $old = gl_own($u, $id);
+    if (gl_hidden($old, gl_adult_ok($u))) throw new GlError('Dieser Link lässt sich gerade nicht bearbeiten.');
     $f = gl_fields($u, $in, $old);
     $changed = $f['target'] !== $old['target'];
     $approved = $changed ? gl_approved_for($u, $f['host']) : (int)$old['approved'];
@@ -304,7 +337,7 @@ function gl_list(int $uid): array {
 /** EINE indexierte Abfrage (samt Stand des Kontos) */
 function gl_find(string $code): ?array {
     if (!gl_code_format($code)) return null;
-    $st = site_db()->prepare('SELECT l.*, u.active AS u_active, u.created_at AS u_created FROM gl_links l JOIN users u ON u.id = l.user_id WHERE l.code = ?');
+    $st = site_db()->prepare('SELECT l.*, u.active AS u_active, u.expires_at AS u_expires, u.created_at AS u_created FROM gl_links l JOIN users u ON u.id = l.user_id WHERE l.code = ?');
     $st->execute([$code]); $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
     return $r ?: null;
 }
@@ -313,6 +346,7 @@ function gl_state(?array $r, ?int $now = null): string {
     $now = $now ?? time();
     if (!$r) return 'unknown';
     if ((int)$r['blocked'] || !(int)($r['u_active'] ?? 1)) return 'blocked';
+    if (!empty($r['u_expires']) && strtotime((string)$r['u_expires']) < $now) return 'blocked';   // Konto auf Zeit abgelaufen
     if (!(int)$r['active']) return 'unknown';
     if ((int)$r['expires'] && (int)$r['expires'] <= $now) return 'gone';
     if ((int)$r['max_hits'] && (int)$r['hits'] >= (int)$r['max_hits']) return 'gone';
@@ -403,13 +437,24 @@ function gl_mod_link(string $ref): array {
     if (!$r) throw new GlError('Diesen Link gibt es nicht.');
     return $r;
 }
+/** Rang: niemand moderiert Links von Besitzerin/RootAdmin oder höher gestellten Konten; bei gleichem Rang keine von anderen Moderierenden (und keine eigenen) */
+function gl_rank_why(array $me, int $uid): string {
+    if (roles_is_owner($me)) return '';
+    $t = user_load($uid);
+    if (!$t) return '';
+    if ($uid === (int)$me['id']) return 'Eigene Links moderiert jemand anderes.';
+    $a = roles_rank($me); $b = roles_rank($t);
+    return roles_is_owner($t) || roles_is_superuser($t) || $b > $a || ($b === $a && gl_has($t, 'ghostlinks.manage')) ? 'Dieser Link gehört einem Konto, das im Rang gleich oder über dir steht.' : '';
+}
 function gl_close_reports(int $link, int $by): void {
     site_db()->prepare("UPDATE gl_reports SET status = 'done', handled_by = ?, handled_at = ? WHERE link_id = ? AND status = 'open'")->execute([$by, time(), $link]);
 }
 /** @param string $what block | unblock | approve | delete | dismiss | user */
 function gl_mod(array $me, string $what, string $ref, string $reason = ''): string {
     gl_need_manage($me);
-    $r = gl_mod_link($ref); $db = site_db(); $id = (int)$r['id']; $reason = mb_substr(trim($reason), 0, 200);
+    $r = gl_mod_link($ref);
+    if (($no = gl_rank_why($me, (int)$r['user_id'])) !== '') throw new GlError($no);
+    $db = site_db(); $id = (int)$r['id']; $reason = mb_substr(trim($reason), 0, 200);
     switch ($what) {
         case 'block':
             $db->prepare('UPDATE gl_links SET blocked = 1, block_reason = ? WHERE id = ?')->execute([$reason, $id]);
@@ -417,7 +462,9 @@ function gl_mod(array $me, string $what, string $ref, string $reason = ''): stri
         case 'unblock':
             $db->prepare("UPDATE gl_links SET blocked = 0, block_reason = '' WHERE id = ?")->execute([$id]); $msg = 'Link ' . $r['code'] . ' freigegeben.'; break;
         case 'approve':
-            $db->prepare('UPDATE gl_links SET approved = 1 WHERE id = ?')->execute([$id]); $msg = 'Ziel von ' . $r['code'] . ' leitet jetzt ohne Vorschau weiter.'; break;
+            // nur für das hier gelesene Ziel (die Rückmeldung nennt es) – nie für ein gerade ausgetauschtes
+            $st = $db->prepare('UPDATE gl_links SET approved = 1 WHERE id = ? AND target = ?'); $st->execute([$id, $r['target']]);
+            $msg = 'Ziel von ' . $r['code'] . ((int)$r['adult'] ? '' : ' (' . $r['target'] . ')') . ' leitet jetzt ohne Vorschau weiter.'; break;
         case 'dismiss':
             gl_close_reports($id, (int)$me['id']); $msg = 'Meldungen zu ' . $r['code'] . ' erledigt.'; break;
         case 'delete':
@@ -439,13 +486,13 @@ function gl_settings_save(array $me, array $in): string {
     set_setting('ghostlinks_day', (string)max(1, min(10000, (int)($in['day'] ?? 30))));
     set_setting('ghostlinks_max', (string)max(1, min(100000, (int)($in['max'] ?? 500))));
     $lines = [];
-    foreach (preg_split('/\R/', (string)($in['blocklist'] ?? '')) ?: [] as $l) { $l = strtolower(trim($l)); if ($l !== '') $lines[$l] = true; if (count($lines) >= 2000) break; }
+    foreach (preg_split('/\R/', (string)($in['blocklist'] ?? '')) ?: [] as $l) { $l = gl_block_rule($l); if ($l !== '') $lines[$l] = true; if (count($lines) >= 2000) break; }
     set_setting('ghostlinks_blocklist', implode("\n", array_keys($lines)));
     gl_audit('GhostLinks: Einstellungen', 'Vorschau für neue Konten ' . (empty($in['new']) ? 'aus' : 'an') . ' · Sperrliste ' . count($lines) . ' Einträge', 'info', $me);
     return 'Einstellungen gespeichert.';
 }
 function gl_open_reports(): array {
-    return site_db()->query("SELECT r.*, l.target, l.blocked, l.approved, l.user_id, l.adult, u.username FROM gl_reports r JOIN gl_links l ON l.id = r.link_id JOIN users u ON u.id = l.user_id
+    return site_db()->query("SELECT r.*, l.target, l.updated AS l_updated, l.blocked, l.approved, l.user_id, l.adult, u.username FROM gl_reports r JOIN gl_links l ON l.id = r.link_id JOIN users u ON u.id = l.user_id
                              WHERE r.status = 'open' ORDER BY r.created DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
 }
 function gl_open_count(): int { return (int)site_db()->query("SELECT COUNT(*) FROM gl_reports WHERE status = 'open'")->fetchColumn(); }
@@ -454,6 +501,9 @@ function gl_open_count(): int { return (int)site_db()->query("SELECT COUNT(*) FR
 
 function gl_export_user(int $uid): array {
     $rows = gl_list($uid); $stats = gl_stats(array_column($rows, 'id'), 3650);
+    $gate = gl_adult_ok(user_load($uid));   // wie in me_export: 18+-Einzelheiten nur bei offenem Tor
+    foreach ($rows as &$x) if (gl_hidden($x, $gate)) { $x['target'] = 'weiterer Link (Einzelheiten auf Anfrage)'; $x['title'] = $x['note'] = ''; }
+    unset($x);
     return array_map(fn($r) => ['kuerzel' => $r['code'], 'ziel' => $r['target'], 'titel' => $r['title'], 'notiz' => $r['note'], 'angelegt' => date('c', (int)$r['created']),
         'ablauf' => (int)$r['expires'] ? date('c', (int)$r['expires']) : null, 'aufrufe' => (int)$r['hits'], 'gesperrt' => (bool)$r['blocked'], 'zaehler' => $stats[(int)$r['id']] ?? null], $rows);
 }

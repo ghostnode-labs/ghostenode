@@ -106,14 +106,14 @@ $fields = function (array $v, string $p) use ($h, $adult): string {
         <h2>Meine Links</h2>
         <?php if (!$links): ?><p class="gl-note">Noch keine Links.</p><?php endif; ?>
         <ul class="gl-links">
-        <?php foreach ($links as $r): $url = gl_short_url($r['code']); $state = gl_state($r + ['u_active' => 1]); $s = $stats[(int)$r['id']]; ?>
+        <?php foreach ($links as $r): $url = gl_short_url($r['code']); $state = gl_state($r + ['u_active' => 1]); $s = $stats[(int)$r['id']]; $hide = gl_hidden($r, $adult); ?>
             <li class="<?php echo $state !== '' ? 'off' : ''; ?>">
                 <p class="gl-url"><a href="<?php echo $h($url); ?>+" data-no-i18n rel="noopener"><?php echo $h(preg_replace('#^https://#', '', $url)); ?></a>
                     <?php if ((int)$r['blocked']): ?><span class="gl-tag warn">gesperrt</span><?php elseif (!(int)$r['active']): ?><span class="gl-tag">aus</span><?php elseif ($state === 'gone'): ?><span class="gl-tag">abgelaufen</span><?php endif; ?>
                     <?php if ((int)$r['adult'] && $adult): ?><span class="gl-tag">18+</span><?php endif; ?>
                     <?php if ($r['pass_hash'] !== ''): ?><span class="gl-tag">Passwort</span><?php endif; ?></p>
-                <?php if ($r['title'] !== ''): ?><p><b data-no-i18n><?php echo $h($r['title']); ?></b></p><?php endif; ?>
-                <p class="gl-target" data-no-i18n><?php echo $h($r['target']); ?></p>
+                <?php if ($r['title'] !== '' && !$hide): ?><p><b data-no-i18n><?php echo $h($r['title']); ?></b></p><?php endif; ?>
+                <?php if ($hide): ?><p class="gl-target">Einzelheiten sind gerade nicht verfügbar.</p><?php else: ?><p class="gl-target" data-no-i18n><?php echo $h($r['target']); ?></p><?php endif; ?>
                 <p class="gl-note"><?php echo (int)$r['hits']; ?> Aufrufe<?php echo (int)$r['max_hits'] ? ' von ' . (int)$r['max_hits'] : ''; ?> · letzte 30 Tage: Desktop <?php echo $s['d']; ?>, Handy <?php echo $s['m']; ?>, Bot <?php echo $s['b']; ?><?php
                     if ($s['marks']) { $o = []; foreach ($s['marks'] as $mk => $n) $o[] = $h($mk) . ' ' . (int)$n; echo ' · Aushänge: <span data-no-i18n>' . implode(', ', $o) . '</span>'; } ?></p>
                 <div class="gl-row">
@@ -122,7 +122,7 @@ $fields = function (array $v, string $p) use ($h, $adult): string {
                     <form method="post" action="links.php"><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?php echo (int)$r['id']; ?>"><button type="submit" class="btn btn-sm"<?php echo $may ? '' : ' disabled'; ?>><?php echo (int)$r['active'] ? 'Ausschalten' : 'Einschalten'; ?></button></form>
                     <form method="post" action="links.php" data-confirm="Link wirklich löschen? Gedruckte QR-Codes dazu funktionieren dann nicht mehr."><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?php echo (int)$r['id']; ?>"><button type="submit" class="btn btn-sm btn-danger">Löschen</button></form>
                 </div>
-                <?php if ($may): ?>
+                <?php if ($may && !$hide): ?>
                 <details class="gl-edit"><summary>Bearbeiten</summary>
                     <form method="post" action="links.php"><input type="hidden" name="action" value="update"><input type="hidden" name="id" value="<?php echo (int)$r['id']; ?>">
                         <?php echo $fields($r, 'e' . (int)$r['id'] . '-'); ?>

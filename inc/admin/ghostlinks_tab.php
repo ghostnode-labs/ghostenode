@@ -27,14 +27,15 @@ function admin_gl_view(): void {
     echo '<style>.gla-f{margin:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.gla-f input[type=text],.gla-f input[type=number],.gla-f textarea{min-height:32px}.gla-f textarea{width:100%}'
         . '.gla-row{padding:10px 0;border-bottom:1px solid var(--border-color)}.gla-row p{margin:0 0 4px;overflow-wrap:anywhere}.gla-acts{display:flex;flex-wrap:wrap;gap:8px}'
         . '@media (pointer:coarse){.gla-f .btn,.gla-f input[type=text],.gla-f input[type=number]{min-height:44px}}</style><div class="grid">';
-    $reports = gl_open_reports();
+    $reports = gl_open_reports(); $gate = gl_adult_ok(current_user());
     echo '<div class="panel sz-l"><div class="panel-title"><span>// Meldungen (' . count($reports) . ')</span></div>';
     if (!$reports) echo '<p>Keine offenen Meldungen.</p>';
     foreach ($reports as $r) {
         echo '<div class="gla-row"><p><b data-no-i18n>' . $h($r['code']) . '</b> · ' . $h(GL_REASONS[$r['reason']] ?? $r['reason']) . ' · ' . date('d.m.Y H:i', (int)$r['created']) . ' · Konto <span data-no-i18n>' . $h($r['username']) . '</span></p>'
             // Ziele von Links mit Altersprüfung nie hier ausschreiben (Zentrale ist nicht der 18+-Bereich)
             . '<p data-no-i18n>' . ((int)$r['adult'] ? 'Ziel nicht angezeigt (Altersprüfung)' : $h($r['target'])) . '</p>'
-            . ($r['note'] !== '' ? '<p data-no-i18n>„' . $h($r['note']) . '“</p>' : '')
+            . ((int)$r['l_updated'] > (int)$r['created'] ? '<p><b>Seit der Meldung geändert</b> – das frühere Ziel steht im Protokoll („GhostLinks: Ziel geändert“).</p>' : '')
+            . ($r['note'] === '' ? '' : (gl_hidden($r, $gate) ? '<p>Text der Meldung nicht angezeigt.</p>' : '<p data-no-i18n>„' . $h($r['note']) . '“</p>'))
             . '<div class="gla-acts">' . $btn('block', $r['code'], (int)$r['blocked'] ? 'Gesperrt lassen' : 'Sperren') . $btn('user', $r['code'], 'Alle Links des Kontos sperren') . $btn('dismiss', $r['code'], 'Meldung erledigt') . '</div></div>';
     }
     echo '</div>';
