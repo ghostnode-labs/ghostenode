@@ -189,9 +189,14 @@ function admin_nexus_vrc_unlink(?array $me, array $in): string {
         throw new InvalidArgumentException('Doppelte VRChat-Verbindungen lösen nur die Besitzerin oder RootAdmin.');
     }
     $users = vrc_users_for($vid);
-    if (count($users) < 2 || !in_array($uid, $users, true)) throw new InvalidArgumentException('Diese VRChat-ID ist (nicht mehr) doppelt verbunden – nichts zu tun.');
+    $single = $users === [$uid];   // genau eine Zuordnung: nur, wenn ihre Sitzung abgelaufen ist
+    $row = $single ? vrc_account($uid) : null;
+    if (!in_array($uid, $users, true) || ($single && vrc_session_ok($row)))
+        throw new InvalidArgumentException('Diese VRChat-ID ist (nicht mehr) doppelt verbunden – eine einzelne Verbindung lässt sich nur lösen, wenn ihre Sitzung abgelaufen ist.');
+    if ($single && empty($in['confirm'])) throw new InvalidArgumentException('Bitte das Lösen bestätigen.');
     if (!sv_stepup_ok($me)) throw new InvalidArgumentException(twofa_admin_reason($me));   // 🔐 2026-12-19: 2FA-Anmeldung statt erneuter Abfrage
     $u = user_load($uid);
+    if ($single) return admin_nexus_vrc_release($me, $u, $uid, $vid, $row);
     // nur genau diese Verbindung (Konto + VRChat-ID); die VRChat-Sitzung selbst bleibt bei VRChat unberührt
     $del = vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ? AND LOWER(vrc_id) = ?');
     $del->execute([$uid, $vid]);
@@ -203,6 +208,65 @@ function admin_nexus_vrc_unlink(?array $me, array $in): string {
     try { nw_log('web:' . user_label($me), 'Admin: doppelte VRChat-Verbindung gelöst', $vid, 'Konto #' . $uid); } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
     audit('Nexus: doppelte VRChat-Verbindung gelöst', $vid . ' · Konto #' . $uid . ' (' . (string)($u['username'] ?? '?') . ')', 'security', $me);
     return 'Verbindung von „' . (string)($u['username'] ?? ('#' . $uid)) . '“ zu ' . $vid . ' gelöst.';
+}
+
+/**
+ * Die einzige Verbindung einer VRChat-ID mit abgelaufener Sitzung lösen (Aufrufer hat Recht, Bestätigung und 2FA geprüft). Folgen wie beim
+ * Trennen durch die Person, dazu: Partner-Links/Freigaben mit Stopp beenden, 18+ der VRChat-ID entziehen, Nachricht an das bisherige Konto.
+ */
+function admin_nexus_vrc_release(array $me, ?array $u, int $uid, string $vid, array $row): string {
+    vrc_link_history_note($uid, $vid);
+    $del = vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ? AND LOWER(vrc_id) = ? AND cookies = ?');   // inzwischen neu angemeldet → nichts
+    $del->execute([$uid, $vid, (string)$row['cookies']]);
+    if ($del->rowCount() !== 1) throw new InvalidArgumentException('Die Verbindung hat sich inzwischen geändert – bitte die Seite neu laden.');
+    require_once __DIR__ . '/../modules/bans.php';
+    ban_end_remote($vid, [$vid, 'gn_' . $uid]);   // vor dem Entfernen der Geräte, damit der Stopp noch ankommt
+    vrc_unlinked($uid, $vid);
+    nx_age_revoke($vid, 'gelöst');   // auch eine manuelle Freigabe: neu bestätigen muss, wer das VRChat-Konto danach verbindet
+    admin_nexus_inbox($uid, 'VRChat-Verbindung gelöst', "Das Team hat die Verbindung deines Kontos zu einem VRChat-Konto gelöst, dessen Sitzung abgelaufen war.\n\n"
+        . "Unter VRC Nexus kannst du jederzeit wieder ein VRChat-Konto verbinden. Bei Fragen wende dich an das Team.");
+    try { nw_log('web:' . user_label($me), 'Admin: abgelaufene VRChat-Verbindung gelöst', $vid, 'Konto #' . $uid); } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
+    audit('Nexus: abgelaufene VRChat-Verbindung gelöst', $vid . ' · Konto #' . $uid . ' (' . (string)($u['username'] ?? '?') . ')', 'security', $me);
+    return 'Verbindung von „' . (string)($u['username'] ?? ('#' . $uid)) . '“ zu ' . $vid . ' gelöst.';
+}
+/** neutrale Nachricht ins interne Postfach (Test-Haken: $GLOBALS['__nx_inbox']) */
+function admin_nexus_inbox(int $uid, string $subject, string $text): void {
+    if (isset($GLOBALS['__nx_inbox']) && is_callable($GLOBALS['__nx_inbox'])) { ($GLOBALS['__nx_inbox'])($uid, $subject, $text); return; }
+    try {
+        require_once __DIR__ . '/../modules/inbox.php';
+        $enc = fn(string $s) => '=?UTF-8?B?' . base64_encode($s) . '?=';
+        $raw = 'From: ' . $enc('GhostNode') . ' <noreply@' . inbox_domain() . ">\r\nTo: <" . inbox_address($uid) . ">\r\nSubject: " . $enc($subject)
+            . "\r\nMessage-ID: <vrc-" . bin2hex(random_bytes(8)) . '@' . inbox_domain() . ">\r\nDate: " . date('r')
+            . "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($text));
+        inbox_deliver($raw, inbox_address($uid), time());
+    } catch (Throwable $e) { error_log('nexus: Nachricht nicht zugestellt – ' . $e->getMessage()); }
+}
+/** Verbindungen suchen (VRChat-ID, Benutzername oder #Nummer) und abgelaufene lösen – nur Besitzerin/RootAdmin */
+function admin_nexus_link_panel(?array $me, string $q = ''): string {
+    if (!function_exists('sv_is_superuser')) require_once __DIR__ . '/server_tab.php';
+    if (!$me || !empty($me['preview']) || !(nx_age_is_owner($me) || sv_is_superuser($me))) return '';
+    $q = trim(mb_substr($q, 0, 80));
+    $h = '<div class="panel"><div class="panel-title"><span>// VRChat-Verbindung suchen</span></div>'
+        . '<p class="muted small">Lösen lässt sich nur eine Verbindung, deren VRChat-Sitzung abgelaufen ist – zum Beispiel wenn die Person nicht mehr in ihr altes Konto kommt.</p>'
+        . '<form method="GET" action="admin.php" class="inline"><input type="hidden" name="tab" value="nx_accounts"><label class="small">VRChat-ID, Benutzername oder #Kontonummer <input type="text" name="nx_link" maxlength="80" value="' . e($q) . '"></label> <button class="btn">Suchen</button></form>';
+    if ($q === '') return $h . '</div>';
+    $uids = vrc_users_for($q);
+    $st = site_db()->prepare('SELECT id FROM users WHERE id = ? OR LOWER(username) = ?');
+    $st->execute([preg_match('/^#?([1-9][0-9]{0,9})$/', $q, $m) ? (int)$m[1] : 0, mb_strtolower(ltrim($q, '@'))]);
+    $uids = array_unique(array_merge($uids, array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN))));
+    $rows = '';
+    foreach ($uids as $uid) {
+        $acc = vrc_account($uid);
+        if (!$acc) continue;
+        $u = user_load($uid); $vid = strtolower((string)$acc['vrc_id']);
+        $rows .= '<tr><td><code>' . e($vid) . '</code> ' . e((string)$acc['display_name']) . '</td><td>' . e((string)($u['username'] ?? ('#' . $uid))) . ' <span class="muted">#' . (int)$uid . '</span></td><td class="tools">'
+            . (vrc_session_ok($acc) ? '<span class="muted small">Sitzung gültig</span>'
+                : nx_adm_form('nx_accounts', 'nx_vrc_unlink', '<input type="hidden" name="vrc_id" value="' . e($vid) . '"><input type="hidden" name="user_id" value="' . (int)$uid . '">'
+                    . '<label class="check small"><input type="checkbox" name="confirm" value="1" required> Verbindung wirklich lösen</label> '
+                    . (sv_stepup_ok($me) ? '' : sv_stepup_fields($me) . ' ') . '<button class="btn btn-sm btn-danger">Lösen</button>')) . '</td></tr>';
+    }
+    return $h . ($rows === '' ? '<p class="muted small">Keine Verbindung gefunden.</p>'
+        : '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>VRChat-ID</th><th>GhostID</th><th></th></tr></thead><tbody>' . $rows . '</tbody></table></div>') . '</div>';
 }
 
 /** 🔞 Formular: Verified 18+ manuell am Webseiten-Konto (ohne Nexus-Konto) – Besitzerin und RootAdmins */
@@ -279,6 +343,7 @@ function admin_nexus_view(string $tab): void {
             . '</div><div class="panel"><div class="panel-title"><span>// Aufräumen</span></div><p class="muted small">Abgelaufene Freigaben schalten NSFW automatisch aus (Aufgabe „Nexus: 18+-Freigaben“).</p>'
             . nx_adm_form('nx_accounts', 'nx_cron', '<button class="btn">⟳ Jetzt aufräumen</button>', '') . '</div></div>';
         echo admin_nexus_dup_panel(current_user());
+        echo admin_nexus_link_panel(current_user(), is_string($_GET['nx_link'] ?? null) ? $_GET['nx_link'] : '');
         $owner = nx_age_is_owner(current_user());
         if ($owner && !function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
         $fresh = $owner && sv_stepup_ok(current_user());

@@ -26,6 +26,7 @@ require_once $root . '/inc/modules/nexus_push.php';
 require_once $root . '/inc/modules/marktverkauf.php';
 require_once $root . '/inc/modules/voice.php';
 require_once __DIR__ . '/_csrf.php';
+require_once __DIR__ . '/_2fa.php';
 session_save_path($tmp); ini_set('session.use_cookies', '0'); ini_set('session.cache_limiter', ''); session_start(); ob_start();
 
 $fails = 0; $n = 0;
@@ -42,6 +43,8 @@ $mode = $tmp . '/mode'; $log = $tmp . '/calls'; file_put_contents($mode, 'ok'); 
 file_put_contents($tmp . '/vrcmock.php', '<?php $p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); file_put_contents(' . var_export($log, true) . ', $_SERVER["REQUEST_METHOD"] . " " . $p . "\n", FILE_APPEND);'
     . ' $m = trim(file_get_contents(' . var_export($mode, true) . ')); header("Content-Type: application/json");'
     . ' if ($m === "401") { http_response_code(401); echo "{}"; exit; } if ($m === "403" && $p !== "/auth/user") { http_response_code(401); echo "{}"; exit; }'
+    . ' if ($m === "cookie") header("Set-Cookie: auth=rotiert; Path=/");'
+    . ' if ($m === "html") { header("Content-Type: text/html"); echo "<html>Wartung</html>"; exit; } if ($m === "2fa") { echo json_encode(["requiresTwoFactorAuth" => ["totp"]]); exit; }'
     . ' echo $m === "leer" ? "{}" : json_encode(["id" => "usr_x", "ok" => 1]);');
 $free = function (): int { $s = stream_socket_server('tcp://127.0.0.1:0'); $p = (int)explode(':', stream_socket_get_name($s, false))[1]; fclose($s); return $p; };
 $mp = $free();
@@ -94,9 +97,22 @@ try {
     $old = vrc_account($U); $old['cookie_jar'] = ['auth' => 'alt'];
     vrc_session_expire($old);
     t(vrc_session_ok(vrc_account($U)), 'eine alte Anfrage verwirft die neue Sitzung nicht');
-    file_put_contents($mode, 'leer');
+    foreach (['leer' => '{}', 'html' => 'HTML'] as $m => $label) {
+        file_put_contents($mode, $m);
+        $vdb->prepare('UPDATE accounts SET last_sync = 0 WHERE user_id = ?')->execute([$U]);
+        t(throws(fn() => vrc_sync($U, true), '/unerwartet/') && vrc_session_ok(vrc_account($U)), 'vrc_sync: 200 ohne Benutzer (' . $label . ') → normaler Fehler, Sitzung bleibt');
+    }
+    // ein neu geschriebenes Cookie nur über den beim Laden gelesenen Stand
+    file_put_contents($mode, 'cookie');
+    $alt = vrc_account($U);
+    vrc_save_account($U, ['id' => $V, 'displayName' => 'Ada'], ['auth' => 'frisch']);
+    vrc_call($alt, 'GET', '/auth/user');
+    t(vrc_account($U)['cookie_jar'] === ['auth' => 'frisch'], 'alte Anfrage überschreibt eine neue Anmeldung nicht');
+    $cur = vrc_account($U); vrc_call($cur, 'GET', '/auth/user');
+    t(vrc_account($U)['cookie_jar'] === ['auth' => 'rotiert'], 'sonst wird das neue Cookie gespeichert');
+    file_put_contents($mode, '2fa');
     $vdb->prepare('UPDATE accounts SET last_sync = 0 WHERE user_id = ?')->execute([$U]);
-    t(throws(fn() => vrc_sync($U, true), '/neu anmelden/') && vrc_account($U) !== null && !vrc_session_ok(vrc_account($U)), 'vrc_sync: 200 ohne Benutzer → nur die Sitzung weg');
+    t(throws(fn() => vrc_sync($U, true), '/neu anmelden/') && vrc_account($U) !== null && !vrc_session_ok(vrc_account($U)), 'vrc_sync: VRChat verlangt 2FA → nur die Sitzung weg');
 
     // ---------- 4. geteilte ID, Wechsel, Trennen
     t(throws(fn() => vrc_save_account($O, ['id' => $V, 'displayName' => 'Ben'], ['auth' => 'z']), '/anderen GhostID/'), 'abgelaufene Zuordnung bleibt belegt: andere GhostID abgelehnt');
@@ -110,6 +126,40 @@ try {
     file_put_contents($mode, '401'); $a = vrc_account($U); throws(fn() => vrc_call($a, 'GET', '/auth/user'));
     $c = $calls(); vrc_disconnect($U, true);
     t(vrc_account($U) === null && $calls() === $c, 'Trennen nach Ablauf: Zeile ganz weg, kein Aufruf bei VRChat');
+
+    // ---------- 4b. eine VRChat-ID an zwei Konten (Altbestand): abgelaufene Zeile fällt weg
+    file_put_contents($mode, '401');
+    $D1 = auth_create('vsd' . $tag, $PW, $R, 'Dora'); $D2 = auth_create('vse' . $tag, $PW, $R, 'Emil'); $Vd = $vid('d');
+    vrc_save_account($D1, ['id' => $Vd, 'displayName' => 'Dora'], ['auth' => 'a']);
+    $vdb->prepare("INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, 'Emil', ?, ?)")->execute([$D2, $Vd, vrc_encrypt(['auth' => 'b']), time()]);
+    $a = vrc_account($D1); throws(function () use (&$a) { vrc_call($a, 'GET', '/auth/user'); });
+    $q = $vdb->prepare('SELECT COUNT(*) FROM gid_merges WHERE user_id = ? AND LOWER(vrc_id) = ?'); $q->execute([$D1, strtolower($Vd)]); $hist = (int)$q->fetchColumn(); $q->closeCursor();
+    t(vrc_account($D1) === null && vrc_users_for($Vd) === [$D2] && $hist === 1, 'geteilte ID: Zeile gelöscht, Verbindungs-Geschichte bleibt');
+    $GLOBALS['__nx_vrc_mock'] = fn(string $who, string $path) => ['id' => $Vd, 'displayName' => 'Emil', 'ageVerificationStatus' => '18+', 'ageVerified' => true];
+    t(nx_web_verify18($D2)['ok'] && v18_valid_uid($D2) && !v18_valid_uid($D1), 'bestätigt das eine Konto 18+, bekommt das abgelaufene nichts');
+    unset($GLOBALS['__nx_vrc_mock']);
+
+    // ---------- 4c. Team löst eine einzelne abgelaufene Verbindung
+    require_once $root . '/inc/admin/nexus_tabs.php'; require_once $root . '/inc/modules/nexusplus.php';
+    $mail = []; $GLOBALS['__nx_inbox'] = function (int $u, string $s, string $x) use (&$mail) { $mail[] = [$u, $s, $x]; };
+    $ow = user_load(roles_owner_id());
+    $vdb->prepare("UPDATE accounts SET cookies = ? WHERE user_id = ?")->execute([vrc_encrypt(['auth' => 'live']), $D2]);
+    $in = ['vrc_id' => $Vd, 'user_id' => $D2, 'confirm' => '1'];
+    t(throws(fn() => admin_nexus_vrc_unlink($ow, $in), '/Sitzung abgelaufen/') && vrc_account($D2) !== null, 'gültige Sitzung wird nicht gelöst');
+    $vdb->prepare("UPDATE accounts SET cookies = '' WHERE user_id = ?")->execute([$D2]);
+    t(throws(fn() => admin_nexus_vrc_unlink(user_load($U), $in), '/Besitzerin oder RootAdmin/'), 'nur Besitzerin/RootAdmin');
+    test_2fa_session((int)$ow['id']); $ow = user_load((int)$ow['id']);
+    t(throws(fn() => admin_nexus_vrc_unlink($ow, ['confirm' => ''] + $in), '/bestätigen/') && vrc_account($D2) !== null, 'ohne Bestätigung nichts');
+    $link = bin2hex(random_bytes(10)); $other = $vid('9');
+    nc_db()->prepare("INSERT INTO toy_links (id, owner, partner, cap, patterns, surprise, limits, safeword, status, accepted, created, expires) VALUES (?, ?, ?, 50, '[]', 0, '', 'rot', 'active', 1, ?, ?)")->execute([$link, $other, strtolower($Vd), time(), time() + 3600]);
+    nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'manual', age_manual_until = ?, age_until = ?, nsfw_on = 1 WHERE vrc_id = ?")->execute([time() + 86400, time() + 86400, $Vd]);
+    $tok = nx_device_token($Vd, 'PC', $D2);
+    t(str_contains(admin_nexus_link_panel($ow, $Vd), 'name="confirm"') && admin_nexus_link_panel(user_load($U), $Vd) === '', 'Suche zeigt den Knopf nur Berechtigten');
+    $msg = admin_nexus_vrc_unlink($ow, $in);
+    $st = nc_db()->prepare('SELECT status FROM toy_links WHERE id = ?'); $st->execute([$link]); $ls = $st->fetchColumn(); $st->closeCursor();
+    t(str_contains($msg, 'gelöst') && vrc_account($D2) === null && vrc_users_for($Vd) === [], 'gelöst');
+    t($ls === 'ended' && !nx_verified18(nx_account($Vd)) && throws(fn() => nx_auth($tok)), 'Partner-Link beendet, 18+ der VRChat-ID entzogen, Gerät weg');
+    t(count($mail) === 1 && $mail[0][0] === $D2 && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Nexus: abgelaufene VRChat-Verbindung gelöst' AND level = 'security'")->fetchColumn() === 1, 'Nachricht an das bisherige Konto, Audit');
 
     // ---------- 5. Webseite (lokaler Test-Server)
     vrc_save_account($U, ['id' => $V, 'displayName' => 'Ada'], ['auth' => 'alt']);
