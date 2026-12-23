@@ -211,6 +211,19 @@
  },
  {
   "kind": "programm",
+  "name": "SearXNG",
+  "version": "83df62b08",
+  "where": "server/module/85-search.sh, Block „gn-search“ (fester Commit, geholt auf den Server, nicht mitgeliefert, unverändert; eigene Zusätze in server/searxng/)",
+  "source_url": "https://github.com/searxng/searxng",
+  "licence": "AGPL-3.0-or-later",
+  "licence_note": "AGPL-3.0-or-later; Python-Abhängigkeiten unter MIT/BSD/Apache-2.0/MPL-2.0",
+  "copyright": "SearXNG-Mitwirkende",
+  "note": "eigene Suche GhostSearch: nur 127.0.0.1, hinter dem Tor der Webseite",
+  "date": "2026-12-23",
+  "adult": false
+ },
+ {
+  "kind": "programm",
   "name": "ntfy 2.39.0",
   "version": "2.39.0",
   "where": "server/module/80-push.sh, Block „gn-push“ (Release-Archiv mit geprüfter SHA-256, nur aufgerufen, nicht mitgeliefert, unverändert)",
@@ -219,6 +232,19 @@
   "licence_note": "Apache-2.0 oder GPL-2.0 (wahlweise; wir nutzen Apache-2.0)",
   "copyright": "",
   "note": "eigener Meldedienst GhostPush: nur 127.0.0.1, nginx push.<domain>, kein upstream zu ntfy.sh",
+  "date": "2026-12-23",
+  "adult": false
+ },
+ {
+  "kind": "programm",
+  "name": "Forgejo 15.0.14 LTS",
+  "version": "15.0.14",
+  "where": "server/module/82-code.sh, Block „gn-code“ (offizielle Binärdatei, Prüfsumme und Signatur geprüft, nur aufgerufen, nicht mitgeliefert, unverändert)",
+  "source_url": "https://code.forgejo.org/forgejo/forgejo",
+  "licence": "GPL-3.0-or-later",
+  "licence_note": "GPL-3.0-or-later (Teile MIT)",
+  "copyright": "",
+  "note": "eigener Git-Dienst GhostCode: nur 127.0.0.1, nginx code.<domain>",
   "date": "2026-12-23",
   "adult": false
  },
