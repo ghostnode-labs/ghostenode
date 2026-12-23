@@ -25,6 +25,7 @@ import time
 from urllib.parse import parse_qsl, urlencode
 
 import flask
+import searx.engines
 import searx.preferences
 import searx.search
 import searx.webapp
