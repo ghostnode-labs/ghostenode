@@ -139,7 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $svc = nx_service_uid();
 $users = site_db()->query('SELECT id, username FROM users ORDER BY username')->fetchAll(PDO::FETCH_ASSOC);
-$vacc = []; foreach ($users as $u) { $x = vrc_account((int)$u['id']); if ($x) $vacc[(int)$u['id']] = $x['display_name'] ?? ''; }
+$vacc = []; foreach ($users as $u) { $x = vrc_account((int)$u['id']); if (vrc_session_ok($x)) $vacc[(int)$u['id']] = $x['display_name'] ?? ''; }
 $list = nx_db()->query('SELECT a.*, (SELECT COUNT(*) FROM nexus_devices d WHERE d.vrc_id = a.vrc_id) AS devs FROM nexus_accounts a ORDER BY last_seen DESC LIMIT 500')->fetchAll(PDO::FETCH_ASSOC);
 $when = fn($t) => $t ? date('d.m.Y H:i', (int)$t) : '–';
 $dups = vrc_duplicates();   // Besitzerin 2026-12-11: Altbestand – dieselbe VRChat-ID an mehreren GhostIDs

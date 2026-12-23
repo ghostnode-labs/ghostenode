@@ -122,6 +122,8 @@
             showErr(err, '');
             api('verify', { type, code: $('#vxCode').value }).then(() => location.reload()).catch(x => { showErr(err, x.message); btn.disabled = false; $('#vxCode').select(); });
         });
+        const forget = $('#vrcForget');
+        if (forget) forget.addEventListener('click', () => { if (confirm('VRChat-Verbindung trennen? Freunde, Verlauf und Notizen bleiben gespeichert.')) api('logout').then(() => location.reload()).catch(x => showErr(err, x.message)); });
         $('#tfaCancel').addEventListener('click', () => { api('cancel_login'); tf.hidden = true; lf.hidden = false; showErr(err, ''); });
         return;
     }

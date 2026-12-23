@@ -71,7 +71,8 @@ function msl_record(int $uid, string $vrcId, array $u, bool $positiveOnly = fals
 function msl_record_for_vrc(string $vrcId, array $u): void {
     try {
         require_once __DIR__ . '/vrchat.php';
-        foreach (vrc_users_for($vrcId) as $uid) msl_record((int)$uid, $vrcId, $u, true);   // nur „vorhanden“, nie „nein“
+        // nur Konten mit gültiger VRChat-Sitzung: bei abgelaufener ruht das Verkaufsrecht bis zur Neuanmeldung
+        foreach (vrc_users_for($vrcId) as $uid) if (vrc_session_ok(vrc_account((int)$uid))) msl_record((int)$uid, $vrcId, $u, true);   // nur „vorhanden“, nie „nein“
     } catch (Throwable $e) { error_log('msl_record_for_vrc: ' . $e->getMessage()); }
 }
 /** Soll-Stand für roles_managed_state: true/false, null = nicht lesbar (dann nichts ändern) */

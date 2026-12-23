@@ -266,7 +266,7 @@ function admin_nexus_view(string $tab): void {
     if ($tab === 'nx_accounts') {
         $svc = nx_service_uid();
         $users = site_db()->query('SELECT id, username FROM users ORDER BY username')->fetchAll(PDO::FETCH_ASSOC);
-        $vacc = []; foreach ($users as $u) { $x = vrc_account((int)$u['id']); if ($x) $vacc[(int)$u['id']] = $x['display_name'] ?? ''; }
+        $vacc = []; foreach ($users as $u) { $x = vrc_account((int)$u['id']); if (vrc_session_ok($x)) $vacc[(int)$u['id']] = $x['display_name'] ?? ''; }
         $list = $db->query('SELECT a.*, (SELECT COUNT(*) FROM nexus_devices d WHERE d.vrc_id = a.vrc_id) AS devs FROM nexus_accounts a ORDER BY last_seen DESC LIMIT 500')->fetchAll(PDO::FETCH_ASSOC);
         $v18 = count(array_filter($list, fn($a) => nx_verified18($a)));
         $auto = ''; try { $auto = nx_service()['display_name'] ?? ''; } catch (Throwable $e) { $auto = ''; }

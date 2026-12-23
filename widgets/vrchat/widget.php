@@ -17,7 +17,9 @@ return [
     ],
     'render' => function (WidgetCtx $w): string {
         $uid = (int)(current_user()['id'] ?? 0);
-        if (!vrc_account($uid)) return '<div class="wg-empty">VRChat ist nicht verbunden. <a href="nexus.php">VRC Nexus öffnen →</a></div>';
+        $acc = vrc_account($uid);
+        if (!$acc) return '<div class="wg-empty">VRChat ist nicht verbunden. <a href="nexus.php">VRC Nexus öffnen →</a></div>';
+        if (!vrc_session_ok($acc)) return '<div class="wg-empty">Bitte bei VRChat neu anmelden. <a href="nexus.php">VRC Nexus öffnen →</a></div>';
         $list = array_values(array_filter(vrc_friend_list($uid), function ($f) use ($w) { return $f['state'] === 'online' || ($w->cfg['web'] && $f['state'] === 'active'); }));
         usort($list, function ($a, $b) use ($w) { return [$w->cfg['favorites'] && !$a['favorite'], $a['state'] !== 'online', mb_strtolower($a['name'])] <=> [$w->cfg['favorites'] && !$b['favorite'], $b['state'] !== 'online', mb_strtolower($b['name'])]; });
         $h = '<div class="vw-sum">' . e(vrc_live_info($uid)) . '</div>';

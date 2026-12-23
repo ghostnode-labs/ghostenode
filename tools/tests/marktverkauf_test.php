@@ -31,7 +31,7 @@ $mem = (int)$db->query("SELECT id FROM roles WHERE name = 'Mitglied'")->fetchCol
 $perms = fn(int $u) => roles_user_permissions($u);
 $can = fn(int $u) => in_array('market.sell', roles_user_permissions($u), true);
 $vid = fn(string $k) => 'usr_' . substr(md5($k . $sfx), 0, 8) . '-1111-2222-3333-444444444444';
-$link = function (int $uid, string $v) { vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $v, 'V' . $uid, '', time()]); };
+$link = function (int $uid, string $v) { vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $v, 'V' . $uid, vrc_encrypt(['auth' => 'test']), time()]); };
 $badge = fn(string $id = 'bdg_x', string $name = 'Creator Economy Seller') => ['badgeId' => $id, 'badgeName' => $name, 'badgeDescription' => '', 'showcased' => true];
 $row = fn(int $uid) => (function () use ($db, $uid) { $s = $db->prepare('SELECT * FROM mkt_assets WHERE owner = ?'); $s->execute([$uid]); return $s->fetchAll(PDO::FETCH_ASSOC); })();
 $asset = function (int $uid, int $sale) use ($db) {
@@ -178,8 +178,8 @@ foreach (['vrc_disconnect' => fn() => vrc_disconnect($H, false), 'msl_forget' =>
     $fn();
     t((int)$db->query("SELECT COUNT(*) FROM mkt_seller_badge WHERE user_id = $H")->fetchColumn() === 0 && !$can($H) && (int)mkt_asset($idH)['sell_hidden'] === 1, "Trennen ($name): Abzeichen-Zeile gelöscht, Recht weg, Angebot ausgeblendet");
 }
-t(str_contains((string)file_get_contents(APP_ROOT . '/inc/modules/vrchat.php'), 'msl_forget((int)$acc[\'user_id\'])') && substr_count((string)file_get_contents(APP_ROOT . '/inc/modules/vrchat.php'), 'msl_forget(') >= 4
-  && substr_count((string)file_get_contents(APP_ROOT . '/admin.php'), 'konto_loeschen($u)') === 2 && str_contains((string)file_get_contents(APP_ROOT . '/inc/modules/me.php'), 'konto_loeschen($u)') && str_contains((string)file_get_contents(APP_ROOT . '/inc/modules/konto_loeschen.php'), "msl_forget(\$x['uid'])") && str_contains((string)file_get_contents(APP_ROOT . '/nexus.php'), 'msl_forget((int)$uid)'), 'Haken an abgelaufener Sitzung, Löschen (Admin, selbst) und nexus.php vorhanden');
+t(substr_count((string)file_get_contents(APP_ROOT . '/inc/modules/vrchat.php'), 'msl_forget($uid);') >= 2 && substr_count((string)file_get_contents(APP_ROOT . '/inc/modules/vrchat.php'), 'vrc_session_expire($acc') >= 2
+  && substr_count((string)file_get_contents(APP_ROOT . '/admin.php'), 'konto_loeschen($u)') === 2 && str_contains((string)file_get_contents(APP_ROOT . '/inc/modules/me.php'), 'konto_loeschen($u)') && str_contains((string)file_get_contents(APP_ROOT . '/inc/modules/konto_loeschen.php'), "msl_forget(\$x['uid'])") && str_contains((string)file_get_contents(APP_ROOT . '/nexus.php'), 'vrc_session_expire($acc)'), 'Haken an abgelaufener Sitzung, Löschen (Admin, selbst) und nexus.php vorhanden');
 $link($H, $vid('h'));
 // 4. Rollenvergabe/-entzug blendet aus/ein
 $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['Verk' . $sfx]); $vr = (int)$db->lastInsertId();
