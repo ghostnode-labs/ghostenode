@@ -335,6 +335,40 @@ rm -f "${GLIVE_RUN:?}/offen"; touch "$T/active" "$T/api/online"; wache; restarte
 touch "$T/active"; rm -f "${T:?}/api/online"; wache; ! restarted; t $(( $? == 0 )) "Wächter: Ruhe ohne Fenster"
 open; touch "$T/ractive"; : > "$GLIVE_AUS"; wache; [ ! -e "$T/active" ] && [ ! -e "$T/ractive" ] && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: Not-Stopp hält den Dienst an"; rm -f "${GLIVE_AUS:?}"
 
+# ---- Wunsch der Webseite (live.php): root entscheidet, die Webseite (php-Attrappe) sagt ja/nein/Fehler
+mock php <<'MOCK'
+#!/bin/bash
+echo "php $*" >> "$LOG"
+[ -f "$T/php_rc" ] && exit "$(cat "$T/php_rc")"
+exit 0
+MOCK
+WID=0123456789abcdef
+wunsch() { mkdir -p "$GLIVE_RUN/web"; printf '%s\n' "$1" > "$GLIVE_RUN/web/soll"; wache; }
+erg() { cat "$GLIVE_RUN/web-ergebnis" 2>/dev/null; }
+rm -f "${GLIVE_RUN:?}/offen" "${T:?}/php_rc" "${T:?}/api/online"; touch "$T/active"
+"$GLIVE_HELPER" vorstart >/dev/null 2>&1; [ -d "$GLIVE_RUN/web" ] && [ "$(stat -c %a "$GLIVE_RUN/web")" = 730 ]; t $(( $? == 0 )) "Ablage der Webseite: 0730"
+wunsch "auf $WID $(($(date +%s) + 3600))"
+[ "$(cat "$GLIVE_RUN/web-id" 2>/dev/null)" = "$WID" ] && [ -n "$(glive_until)" ] && [ "$(erg)" = "$WID offen" ] && [ ! -e "$GLIVE_RUN/web/soll" ] && restarted; t $(( $? == 0 )) "Wunsch auf: Neustart, Fenster offen, Antwort"
+hasf "$LOG" "pruefen $WID"; t $(( $? == 0 )) "… vorher bei der Webseite geprüft"
+wache; [ -e "$GLIVE_RUN/offen" ] && ! restarted; t $(( $? == 0 )) "erlaubtes Fenster bleibt"
+echo 1 > "$T/php_rc"; wache; [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "ein Fehler bei der Prüfung: noch offen"
+wache; [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web-id" ] && restarted; t $(( $? == 0 )) "zweiter Fehler in Folge: geschlossen"
+rm -f "${T:?}/php_rc"; wunsch "auf $WID $(($(date +%s) + 3600))"; echo 3 > "$T/php_rc"; wache; [ ! -e "$GLIVE_RUN/offen" ] && restarted; t $(( $? == 0 )) "Rechteentzug: sofort beim nächsten Lauf zu"
+: > "$LOG"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ ! -e "$GLIVE_RUN/offen" ] && [ "$(erg)" = "$WID abgelehnt" ] && ! restarted; t $(( $? == 0 )) "nicht erlaubt: abgelehnt, ohne Neustart"
+rm -f "${T:?}/php_rc"; wunsch "auf $WID $(($(date +%s) + 999999))"; u=$(glive_until); [ "$u" -le $(($(date +%s) + 21600)) ]; t $(( $? == 0 )) "Dauer höchstens 6 h, egal was gewünscht ist"
+wunsch "zu fedcba9876543210 0"; [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "„zu“ für ein anderes Fenster ändert nichts"
+wunsch "zu $WID 0"; [ ! -e "$GLIVE_RUN/offen" ] && restarted && [ "$(erg)" = "$WID zu" ]; t $(( $? == 0 )) "Wunsch zu: geschlossen"
+open; : > "$LOG"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ "$(erg)" = "$WID abgelehnt" ] && [ -e "$GLIVE_RUN/offen" ] && ! restarted; t $(( $? == 0 )) "Fenster aus dem Terminal hat Vorrang"
+rm -f "${GLIVE_RUN:?}/offen"; echo "AKTIV='1'" > "$GLIVE_LOCKDOWN"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ ! -e "$GLIVE_RUN/offen" ] && [ "$(erg)" = "$WID abgelehnt" ]; t $(( $? == 0 )) "Lockdown: abgelehnt"; rm -f "${GLIVE_LOCKDOWN:?}"
+rm -f "${GLIVE_RUN:?}/web-ergebnis"; for bad in "auf $WID" "auf XYZ 1" "rm -rf / 1" "auf $WID 99999999999999"; do wunsch "$bad"; done
+[ ! -e "$GLIVE_RUN/offen" ] && [ -z "$(erg)" ] && [ ! -e "$GLIVE_RUN/web/soll" ]; t $(( $? == 0 )) "Unsinn in der Ablage: verworfen"
+echo "auf $WID 9999999999" > "$T/fremd"; ln -s "$T/fremd" "$GLIVE_RUN/web/soll"; wache; [ ! -e "$GLIVE_RUN/offen" ] && [ ! -L "$GLIVE_RUN/web/soll" ] && [ -f "$T/fremd" ]; t $(( $? == 0 )) "Verknüpfung in der Ablage wird nie gelesen"
+rm -f "${T:?}/active"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ ! -e "$GLIVE_RUN/offen" ] && [ "$(erg)" = "$WID abgelehnt" ]; t $(( $? == 0 )) "Dienst aus: abgelehnt"; touch "$T/active"
+: > "$GLIVE_AUS"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web/soll" ]; t $(( $? == 0 )) "Not-Stopp: Wunsch verworfen"; rm -f "${GLIVE_AUS:?}"; touch "$T/active"
+has "$GLIVE_HELPER" 'GLIVE_APP=www-data' && has "$GLIVE_HELPER" 'GLIVE_TOOL=.*/tools/ghostlive\.php'; t $(( $? == 0 )) "Wächter kennt Web-Benutzer und Prüfprogramm"
+( glive_nginx_conf live.example.org 1 ) > "$T/cors.conf"; has "$T/cors.conf" 'add_header Access-Control-Allow-Origin "\*" always;' && [ "$(grep -c 'proxy_hide_header Access-Control-Allow-Origin;' "$T/cors.conf")" = 2 ]; t $(( $? == 0 )) "nginx: Player der Webseite darf HLS laden"
+rm -f "${T:?}/bin/php"
+
 # ---- Not-Stopp
 open; touch "$T/ractive"; : > "$LOG"; : > "$OUT"; ( glive_stop ) >/dev/null 2>&1; t $(( $? == 0 )) "stop"
 [ ! -e "$T/ractive" ] && has "$LOG" '^systemctl disable --now ghostnode-ghostlive-rtmps'; t $(( $? == 0 )) "Not-Stopp: auch RTMPS aus und abgeschaltet"

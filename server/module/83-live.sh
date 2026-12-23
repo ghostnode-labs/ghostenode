@@ -15,6 +15,8 @@
 #            „vorstart“ die Datenbank (RTMP nur 127.0.0.1 = von uns eingerichtet) und löscht alle Stream-Schlüssel; sonst kein Start.
 #   Senden   nur im Sendefenster („ghostnode ghostlive senden an“, bis E3 nur root im Terminal): Einmal-Schlüssel nur auf dem Terminal,
 #            höchstens $GLIVE_MAX_H h (zusätzlich RuntimeMaxSec des Dienstes, falls der Wächter ausfällt). Ohne Fenster: kein bekannter Schlüssel, nginx liefert 404 (Merkdatei $GLIVE_RUN/offen).
+#            Über die Webseite (live.php): sie legt nur einen Wunsch in $GLIVE_RUN/web/soll ab; der Wächter prüft ihn über
+#            tools/ghostlive.php (als Benutzer der Webseite) und öffnet/schließt selbst. Bei jedem Lauf wird erneut gefragt.
 #            Ein Schlüsselwechsel trennt einen laufenden Sender NICHT und „disconnect“ greift erst, wenn Owncast „online“ meldet –
 #            deshalb schließt jedes Fensterende durch Neustart des Dienstes (trennt sicher, löscht die Schlüssel).
 #   nginx    live.<domain>: nur GET /hls/….m3u8|ts und /thumbnail.jpg, sonst 404, kein Zugriffsprotokoll, Grenzen je Adresse/gesamt.
@@ -96,15 +98,16 @@ glive_lockdown() { [ -f "$GLIVE_LOCKDOWN" ] && grep -qx "AKTIV='1'" "$GLIVE_LOCK
 glive_log() { command -v logger >/dev/null 2>&1 && logger -t ghostnode "GhostLive: $*" 2>/dev/null; return 0; }
 glive_zu() {   # Sendefenster schließen: erst 404, dann Dienst NEU STARTEN – trennt sicher, vorstart löscht alle Schlüssel
     # nicht über die Schnittstelle: Owncast meldet „online“ erst Sekunden nach dem Verbinden und lehnt „disconnect“ so lange ab
-    rm -f "${GLIVE_RUN:?}/offen"
+    rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/web-fehler"
     systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null || return 0
     systemctl restart "$GLIVE_UNIT" >/dev/null 2>&1 && return 0
     glive_log "Neustart beim Schließen fehlgeschlagen – Dienst wird angehalten"
     systemctl stop "$GLIVE_UNIT" >/dev/null 2>&1
 }
 glive_vorstart() {   # ExecStartPre (root): Fenster zu, Datenbank prüfen (nur von uns eingerichtet), alle Stream-Schlüssel löschen
-    install -d -m 0755 "$GLIVE_RUN"; rm -f "${GLIVE_RUN:?}/offen"
+    install -d -m 0755 "$GLIVE_RUN"; rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id"
     glive_off && return 1
+    glive_web_dir
     runuser -u "$GLIVE_USER" -- python3 -I -c 'import os, sqlite3, sys
 p = sys.argv[1]
 if not os.path.isfile(p): sys.exit("GhostLive: keine Datenbank - ghostnode ghostlive install")
@@ -124,19 +127,65 @@ if os.path.isdir(b) and not os.path.islink(b):
         f = os.path.join(b, n)
         if os.path.isfile(f) or os.path.islink(f): os.remove(f)' "$GLIVE_DATA/data/owncast.db" </dev/null
 }
+# ---- Wunsch der Webseite (live.php): sie bittet nur, root entscheidet
+glive_web_dir() {   # Ablage der Webseite: schreiben und betreten, nicht auflisten
+    install -d -m 0755 "$GLIVE_RUN"
+    install -d -m 0730 "$GLIVE_RUN/web"
+    chgrp "${GLIVE_APP:-${APP_USER:-ghostnode}}" "$GLIVE_RUN/web" 2>/dev/null || true
+}
+glive_web_note() {   # glive_web_note ID offen|zu|abgelehnt|fehler → Antwort für die Webseite
+    printf '%s %s\n' "$1" "$2" > "$GLIVE_RUN/web-ergebnis.neu" && chmod 644 "$GLIVE_RUN/web-ergebnis.neu" && mv -f "$GLIVE_RUN/web-ergebnis.neu" "$GLIVE_RUN/web-ergebnis"
+}
+glive_web_check() {   # glive_web_check ID → 0 erlaubt, 3 nicht erlaubt, sonst Fehler (Recht, Sperre, Sitzungen, Not-Stopp prüft die Webseite)
+    timeout 30 runuser -u "${GLIVE_APP:-${APP_USER:-ghostnode}}" -- php "${GLIVE_TOOL:-${WEB_DIR:-}/tools/ghostlive.php}" pruefen "$1" </dev/null >/dev/null 2>&1
+}
+glive_web_wunsch() {   # „auf <id> <bis>“ / „zu <id> 0“ – Datei der Webseite, Inhalt nie vertrauenswürdig
+    local f="$GLIVE_RUN/web/soll" line='' was id bis now max
+    [ -e "$f" ] || [ -L "$f" ] || return 0
+    if [ -f "$f" ] && [ ! -L "$f" ]; then line=$(timeout 2 head -c 80 -- "$f" 2>/dev/null); fi
+    rm -f "${f:?}"
+    [[ "$line" =~ ^(auf|zu)\ ([0-9a-f]{16})\ ([0-9]{1,12})$ ]] || return 0
+    was=${BASH_REMATCH[1]}; id=${BASH_REMATCH[2]}; bis=${BASH_REMATCH[3]}
+    if [ "$was" = zu ]; then
+        if [ "$(cat "$GLIVE_RUN/web-id" 2>/dev/null)" = "$id" ]; then glive_log "Sendefenster über die Webseite geschlossen"; glive_zu; fi
+        glive_web_note "$id" zu; return 0
+    fi
+    now=$(date +%s); max=$((now + GLIVE_MAX_H * 3600))
+    [ "$bis" -le "$max" ] || bis=$max
+    # ein Fenster aus dem Terminal (ohne web-id) hat Vorrang und wird nie von der Webseite abgelöst
+    if [ "$bis" -le "$now" ] || glive_lockdown || ! systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null \
+        || { [ -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web-id" ]; } || ! glive_web_check "$id"; then
+        glive_web_note "$id" abgelehnt; return 0
+    fi
+    glive_zu   # immer mit frischem Dienst beginnen (alte Schlüssel weg, Laufzeitgrenze neu)
+    glive_wait || { glive_web_note "$id" fehler; return 0; }
+    printf '%s\n' "$id" > "$GLIVE_RUN/web-id"; chmod 644 "$GLIVE_RUN/web-id"
+    printf '%s\n' "$bis" > "$GLIVE_RUN/offen.neu"; chmod 644 "$GLIVE_RUN/offen.neu"; mv -f "$GLIVE_RUN/offen.neu" "$GLIVE_RUN/offen"
+    glive_web_note "$id" offen
+    glive_log "Sendefenster über die Webseite geöffnet"
+}
 glive_wache() {   # alle 30 s (Timer)
-    local t rc=0
+    local t rc=0 id
     if glive_off; then
-        rm -f "${GLIVE_RUN:?}/offen"
+        rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/web/soll"
         systemctl is-active --quiet "$GLIVE_RTMPS_UNIT" 2>/dev/null && systemctl stop "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1
         systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null && systemctl stop "$GLIVE_UNIT" >/dev/null 2>&1
         return 0
     fi
-    systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null || { rm -f "${GLIVE_RUN:?}/offen"; return 0; }
+    systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null || { rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id"; glive_web_wunsch; return 0; }
+    glive_web_dir
+    glive_web_wunsch
     t=$(glive_until)
     if [ -e "$GLIVE_RUN/offen" ]; then
         if [ -z "$t" ] || [ "$(date +%s)" -ge "$t" ]; then glive_log "Sendefenster abgelaufen"; glive_zu; return 0; fi
         if glive_lockdown; then glive_log "Lockdown – Sendefenster geschlossen"; glive_zu; return 0; fi
+        if [ -e "$GLIVE_RUN/web-id" ]; then   # Fenster der Webseite: ist es noch erlaubt? Ein Fehler zählt erst beim zweiten Mal
+            id=$(cat "$GLIVE_RUN/web-id" 2>/dev/null); rc=0; glive_web_check "$id" || rc=$?
+            if [ "$rc" = 0 ]; then rm -f "${GLIVE_RUN:?}/web-fehler"
+            elif [ "$rc" = 3 ] || [ -e "$GLIVE_RUN/web-fehler" ]; then glive_log "Sendefenster der Webseite nicht mehr erlaubt (Prüfung $rc) – geschlossen"; glive_zu; return 0
+            else : > "$GLIVE_RUN/web-fehler"; fi
+            rc=0
+        fi
         glive_online || rc=$?
         [ "$rc" != 2 ] || return 0
         if [[ "$GLIVE_KBIT" =~ ^[0-9]+$ ]] && [ "$GLIVE_KBIT" -gt "$GLIVE_MAX_KBIT" ]; then glive_log "Sender über $GLIVE_MAX_KBIT kbit/s ($GLIVE_KBIT) – getrennt"; glive_zu; fi
@@ -146,10 +195,10 @@ glive_wache() {   # alle 30 s (Timer)
     [ "$rc" = 0 ] && { glive_log "Sendung ohne offenes Sendefenster – getrennt"; glive_zu; }
     return 0
 }
-GLIVE_FUNKTIONEN="glive_env_val rand glive_api glive_key_set glive_online glive_off glive_until glive_window_open glive_lockdown glive_log glive_zu glive_vorstart glive_wache"
+GLIVE_FUNKTIONEN="glive_env_val rand glive_api glive_key_set glive_online glive_off glive_until glive_window_open glive_lockdown glive_log glive_zu glive_vorstart glive_wache glive_health glive_wait glive_web_dir glive_web_note glive_web_check glive_web_wunsch"
 glive_vars_text() {   # feste Werte für die erzeugten Skripte (sicher gequotet)
-    local v
-    for v in GLIVE_ENV GLIVE_AUS GLIVE_LOCKDOWN GLIVE_RUN GLIVE_DATA GLIVE_DIR GLIVE_PORT GLIVE_USER GLIVE_UNIT GLIVE_RTMPS_UNIT GLIVE_MAX_KBIT; do printf '%s=%q\n' "$v" "${!v}"; done
+    local v GLIVE_APP=${APP_USER:-ghostnode} GLIVE_TOOL=${GLIVE_TOOL:-${WEB_DIR:-/var/www/ghostnode}/tools/ghostlive.php}
+    for v in GLIVE_APP GLIVE_TOOL GLIVE_MAX_H GLIVE_WAIT GLIVE_ENV GLIVE_AUS GLIVE_LOCKDOWN GLIVE_RUN GLIVE_DATA GLIVE_DIR GLIVE_PORT GLIVE_USER GLIVE_UNIT GLIVE_RTMPS_UNIT GLIVE_MAX_KBIT; do printf '%s=%q\n' "$v" "${!v}"; done
 }
 glive_helper_text() {
     echo '#!/bin/bash'
@@ -427,6 +476,7 @@ glive_nginx_proxy() {
     echo "        proxy_set_header X-Forwarded-For \$remote_addr;"
     echo "        proxy_set_header X-Forwarded-Proto https;"
     echo "        proxy_hide_header Set-Cookie;"
+    echo "        proxy_hide_header Access-Control-Allow-Origin;"
     echo "        proxy_cache gnglive;"
     echo "        proxy_cache_key \$uri;"
     echo "        proxy_cache_lock on;"
@@ -459,6 +509,7 @@ glive_nginx_conf() {   # glive_nginx_conf HOST TLS(0|1) → vhost; ohne Zertifik
     echo "    add_header Strict-Transport-Security \"$hsts\" always;"
     echo "    add_header X-Content-Type-Options nosniff always;"
     echo "    add_header Referrer-Policy no-referrer always;"
+    echo "    add_header Access-Control-Allow-Origin \"*\" always;"   # Player auf der Webseite (andere Adresse); Video ist ohnehin öffentlich, ohne Cookies
     echo "    access_log off;"
     echo "    error_log /var/log/nginx/$GLIVE_NAME.error.log crit;"
     echo "    client_max_body_size 1k;"
