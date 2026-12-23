@@ -4,6 +4,7 @@
  * Storagebox-Galerie im Hintergrund (systemd-Timer ghostnode-medien-box, als Webseiten-Benutzer):
  *   php tools/medien-box.php lauf      einlesen, wenn fällig (alle 15 Minuten) oder verlangt; Vorschauen vorab erzeugen
  *   php tools/medien-box.php status    Zustand ohne Geheimnisse
+ *   php tools/medien-box.php konto     nur der eingetragene Sub-Account oder „-“ (Vergleich im Root-Script)
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 @set_time_limit(0);
@@ -19,6 +20,11 @@ if ($cmd === 'lauf') {
     if ($line !== '') echo $line . "\n";
     exit(0);
 }
+if ($cmd === 'konto') {
+    $k = (string)(mbx_cfg()['user'] ?? '');
+    echo $k !== '' ? $k : '-', "\n";
+    exit(0);
+}
 if ($cmd === 'status') {
     $c = mbx_card_state();
     echo 'Zugang:      ' . ($c['verbunden'] ? 'verbunden (nur lesen)' : ($c['has_pw'] ? 'eingetragen, nicht aktiv' : 'keiner')) . "\n";
@@ -26,5 +32,5 @@ if ($cmd === 'status') {
     echo 'Cache:       ' . (int)round((int)@file_get_contents(mbx_dir() . '/size') / 1048576) . ' MB von ' . $c['cap_mb'] . " MB\n";
     exit(0);
 }
-fwrite(STDERR, "Aufruf: php tools/medien-box.php lauf|status\n");
+fwrite(STDERR, "Aufruf: php tools/medien-box.php lauf|status|konto\n");
 exit(2);

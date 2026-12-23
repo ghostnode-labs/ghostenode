@@ -101,6 +101,7 @@ if ($method === 'POST') {
             require_once __DIR__ . '/inc/modules/medien_nsfw.php';
             $r = medien_nsfw_api($G, $act, $in);
             if ($own && in_array($act, ['search', 'favs'], true) && isset($r['posts'])) $r['posts'] = ma_annotate($r['posts'], 'nsfw', $uid, $act === 'search');
+            elseif (isset($r['posts'])) $r['posts'] = ma_strip($r['posts']);
             if ($act === 'owner_filter' && stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') === false) { header('Location: medien.php', true, 303); exit; }   // Formular ohne Skript
             $send(200, $r);
         }
@@ -117,10 +118,10 @@ if ($method === 'POST') {
                 $send(200, $r);
             case 'favs':
                 $r = medien_sfw_filter(medien_sfw_favs($uid), array_flip(array_column(medien_sfw_favs($uid), 'key')));
-                $send(200, ['posts' => $own ? ma_annotate($r, 'sfw', $uid, false) : $r]);
+                $send(200, ['posts' => $own ? ma_annotate($r, 'sfw', $uid, false) : ($guest ? $r : ma_strip($r))]);
             case 'fav_toggle':
                 $p = medien_sfw_post_from_input((string)($in['post'] ?? ''));
-                if ($own && ($dlt = ma_fav_tokens((string)($in['post'] ?? '')))) $p['dlt'] = $dlt;
+                if ($own && ($dlt = ma_fav_tokens((string)($in['post'] ?? ''), $uid))) $p['dlt'] = $dlt;
                 $on = medien_sfw_fav_toggle($uid, $p);
                 $send(200, ['fav' => $on, 'msg' => $on ? 'Zu den Favoriten.' : 'Aus den Favoriten entfernt.']);
             case 'saved':

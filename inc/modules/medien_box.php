@@ -53,8 +53,38 @@ function mbx_owner(?array $u, array $G): bool { return acc18_is_real_owner($u) &
 
 // ---------------------------------------------------------------- Zugang
 
-function mbx_cfg(): array { $c = json_decode((string)setting(MBX_SETTING, ''), true); return is_array($c) ? $c : []; }
+/** Rohtext aus der Datenbank (nie der Zwischenspeicher: Hintergrundläufe dauern Minuten, währenddessen kann sich alles ändern) */
+function mbx_cfg_raw(): string {
+    $q = site_db()->prepare('SELECT value FROM settings WHERE key = ?');
+    $q->execute([MBX_SETTING]);
+    $v = $q->fetchColumn(); $q->closeCursor();
+    return $v === false ? '' : (string)$v;
+}
+/** Zugang – gilt nur für das Konto, das ihn eingetragen hat, solange es das der Besitzerin ist (sonst leer) */
+function mbx_cfg(?string $raw = null): array {
+    $c = json_decode($raw ?? mbx_cfg_raw(), true);
+    return is_array($c) && (int)($c['uid'] ?? 0) > 0 && (int)$c['uid'] === roles_owner_id() ? $c : [];
+}
 function mbx_cfg_store(array $c): void { set_setting(MBX_SETTING, $c ? (string)json_encode($c, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : ''); }
+/** Felder ändern, NUR wenn noch derselbe Zugang gespeichert ist – ein entfernter oder neuer Zugang bleibt, wie er ist */
+function mbx_cfg_patch(array $c, array $set): bool {
+    for ($i = 0; $i < 3; $i++) {
+        $raw = mbx_cfg_raw(); $now = mbx_cfg($raw);
+        if (!$now || ($now['pw'] ?? null) !== ($c['pw'] ?? null) || ($now['host'] ?? '') !== ($c['host'] ?? '')) return false;
+        $new = (string)json_encode($set + $now, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($new === $raw) return true;
+        $q = site_db()->prepare('UPDATE settings SET value = ? WHERE key = ? AND value = ?');
+        $q->execute([$new, MBX_SETTING, $raw]);
+        if ($q->rowCount() > 0) { $s = &setting_cache(); $s[MBX_SETTING] = $new; return true; }
+    }
+    return false;
+}
+/** Hintergrund: gilt noch alles? Frisch gelesen: derselbe Zugang, aktiv, kein Not-Aus */
+function mbx_alive(array $c): bool {
+    ma_refresh();
+    $now = mbx_cfg();
+    return mbx_connected($now) && ($now['pw'] ?? null) === ($c['pw'] ?? null) && ($now['host'] ?? '') === ($c['host'] ?? '') && !nx_panic_on();
+}
 function mbx_connected(?array $c = null): bool { $c = $c ?? mbx_cfg(); return !empty($c['user']) && !empty($c['pw']) && !empty($c['known']) && !empty($c['ok']); }
 function mbx_cap_bytes(): int { return max(100, min(20480, (int)(mbx_cfg()['cap_mb'] ?? MBX_CAP_DEFAULT_MB))) * 1048576; }
 
@@ -83,7 +113,7 @@ function mbx_cfg_save(array $in): string {
     if (strlen($pw) > 200 || preg_match('/[\x00\r\n]/', $pw)) throw new NsfwError('Dieses Passwort geht nicht.');
     if ($pw !== '' && !function_exists('openssl_encrypt')) throw new NsfwError('Verschlüsselung fehlt (PHP-Erweiterung openssl) – nicht gespeichert.');
     $keep = $same && $pw === '';   // nur die Größe geändert: Prüfstand bleibt
-    mbx_cfg_store(['host' => $host, 'user' => $user, 'pw' => $pw !== '' ? crypto_encrypt('medien_box', $pw) : $c['pw'], 'known' => $same ? (string)($c['known'] ?? '') : '',
+    mbx_cfg_store(['uid' => roles_owner_id(), 'host' => $host, 'user' => $user, 'pw' => $pw !== '' ? crypto_encrypt('medien_box', $pw) : $c['pw'], 'known' => $same ? (string)($c['known'] ?? '') : '',
         'ok' => $keep ? (int)($c['ok'] ?? 0) : 0, 'msg' => $keep ? (string)($c['msg'] ?? '') : '', 'cap_mb' => $cap, 'at' => time()]);
     if (!$same) { mbx_index_clear(); require_once __DIR__ . '/medien_box_bild.php'; mbx_cache_wipe(); }   // anderer Zugang: alter Stand gehört nicht dazu
     audit('Storagebox-Galerie: Zugang geändert');
@@ -112,34 +142,31 @@ function mbx_test(string $confirm = ''): array {
         if ($k === null) return ['ok' => false, 'msg' => MA_SFTP_MSG['netz']];
         if (!in_array($k['fp'], MA_HOSTKEYS, true)) return ['ok' => false, 'msg' => 'Fingerabdruck ' . $k['fp'] . ' stimmt nicht mit dem von Hetzner veröffentlichten überein – abgebrochen.'];
         if ($confirm !== $k['fp']) return ['ok' => false, 'confirm' => $k['fp'], 'msg' => 'Erste Verbindung: Fingerabdruck ' . $k['fp'] . ' (ED25519) – er stimmt mit dem von Hetzner veröffentlichten überein.'];
+        if (!mbx_cfg_patch($c, ['known' => $k['line']])) throw new NsfwError('Der Zugang wurde inzwischen geändert.');
         $c['known'] = $k['line'];
-        mbx_cfg_store($c);
     }
     $login = mbx_login($c);
     if ($login === null) throw new NsfwError('Das gespeicherte Passwort ist nicht lesbar – bitte neu eingeben.');
-    $done = function (bool $ok, string $msg) use (&$c): array {
-        $c['ok'] = $ok ? 1 : 0; $c['msg'] = $ok ? '' : $msg; $c['at'] = time();
-        mbx_cfg_store($c);
+    $done = function (bool $ok, string $msg) use ($c): array {
+        mbx_cfg_patch($c, ['ok' => $ok ? 1 : 0, 'msg' => $ok ? '' : $msg, 'at' => time()]);
         if ($ok) set_setting(MBX_FLAG, '1');
         return ['ok' => $ok, 'msg' => $msg];
     };
-    $r = ma_sftp(['ls -1'], $login, 15);
-    if (($why = ma_sftp_error($r)) !== '') return $done(false, MA_SFTP_MSG[$why]);
+    // Lesen und Schreibversuch in EINER Anmeldung; „-put“ bricht den Stapel nicht ab – entscheidend ist, ob die Datei danach da ist
     $work = ma_workdir();
     $name = '.gnmbx-pruef-' . bin2hex(random_bytes(5));
     $local = $work . '/' . $name;
     file_put_contents($local, "GhostNode Schreibtest\n");
-    $put = ma_sftp(['put ' . ma_q($local) . ' ' . ma_q($name)], $login, 15);
+    $r = ma_sftp(['ls -1', '-put ' . ma_q($local) . ' ' . ma_q($name), 'ls -1a'], $login, 20);
     @unlink($local);
-    $seen = ma_sftp(['ls -1a'], $login, 15);
-    if (($why = ma_sftp_error($seen)) !== '') return $done(false, MA_SFTP_MSG[$why]);
-    $there = in_array($name, array_map('trim', preg_split('/\r?\n/', (string)$seen['out']) ?: []), true);
-    if ($put['rc'] === 0 || $there) {
+    if (($why = ma_sftp_error($r)) !== '') return $done(false, MA_SFTP_MSG[$why]);
+    if (in_array($name, array_map('trim', preg_split('/\r?\n/', (string)$r['out']) ?: []), true)) {
         $rm = ma_sftp(['rm ' . ma_q($name)], $login, 15);
         return $done(false, 'Dieser Sub-Account darf SCHREIBEN – nicht aktiviert. In der Hetzner Console beim Sub-Account „Nur lesen“ einschalten und erneut testen.'
             . ($rm['rc'] === 0 ? ' Die Prüfdatei wurde entfernt.' : ' Die Prüfdatei „' . $name . '“ ließ sich nicht entfernen – bitte selbst löschen.'));
     }
-    if (in_array(ma_sftp_error($put), ['netz', 'zeit', 'hostkey'], true)) return $done(false, 'Der Schreibtest ließ sich nicht abschließen (' . MA_SFTP_MSG[ma_sftp_error($put)] . ') – bitte erneut testen.');
+    // nur eine ausdrückliche Ablehnung zählt
+    if (!preg_match('/Permission denied|Failure|read.only|unsupported|not permitted/i', (string)$r['err'])) return $done(false, 'Der Schreibtest ließ sich nicht abschließen – bitte erneut testen.');
     return $done(true, 'Verbunden – Lesen geht, Schreiben wird abgelehnt. Das Einlesen beginnt in etwa einer Minute.');
 }
 
@@ -152,7 +179,8 @@ function mbx_blocked(string $rel): bool {
         if ($part === '') continue;
         if (strip_text_blocked($part) || nsfw_minor_term($part)) return true;
     }
-    return false;
+    require_once __DIR__ . '/nsfwpixiv.php';
+    return nsfw_pixiv_blocked([$rel], []);   // japanische Begriffe
 }
 
 function mbx_phash(string $path): string { return hash('sha256', $path); }
@@ -225,14 +253,17 @@ function mbx_dir(string $sub = ''): string {
  * → ['ok' => Lauf vollständig, 'msg' => Text, 'count', 'blocked', 'unreadable', 'limit']
  */
 function mbx_index(int $budget = MBX_BUDGET): array {
-    $login = mbx_login();
-    if ($login === null || !mbx_connected()) return ['ok' => false, 'msg' => 'Kein Zugang.', 'count' => 0];
+    ma_refresh();
+    $c = mbx_cfg();
+    $login = mbx_login($c);
+    if ($login === null || !mbx_alive($c)) return ['ok' => false, 'msg' => 'Kein Zugang.', 'count' => 0];
+    $login['mux'] = true;   // ein Lauf, eine Anmeldung
     $slot = mbx_slot(60);
     if ($slot === null) return ['ok' => false, 'msg' => 'Alle Verbindungen belegt – nächster Lauf.', 'count' => 0];
-    try { return mbx_index_run($login, $budget); } finally { fclose($slot); }
+    try { return mbx_index_run($c, $login, $budget); } finally { fclose($slot); }
 }
 
-function mbx_index_run(array $login, int $budget): array {
+function mbx_index_run(array $c, array $login, int $budget): array {
     $db = site_db();
     $maxFiles = (int)($GLOBALS['__mbx_limit'] ?? MBX_MAX_FILES);
     $maxDepth = (int)($GLOBALS['__mbx_depth'] ?? MBX_MAX_DEPTH);
@@ -257,8 +288,10 @@ function mbx_index_run(array $login, int $budget): array {
         if ($r['rc'] !== 0 || !str_contains((string)$r['out'], 'Remote working directory:') || strlen((string)$r['out']) >= MBX_LS_CAP) {
             $why = ma_sftp_error($r);
             $problem = $why !== '' ? MA_SFTP_MSG[$why] : 'Die Liste kam nicht vollständig an.';
+            if (in_array($why, ['auth', 'hostkey'], true)) mbx_cfg_patch($c, ['ok' => 0, 'msg' => MA_SFTP_MSG[$why]]);   // nicht weiter anklopfen
             break;
         }
+        if (!mbx_alive($c)) { $problem = 'gestoppt'; break; }   // Zugang entfernt/geändert oder Not-Aus: nichts mehr schreiben
         if (preg_match('/^(Can\'t ls|Couldn\'t|remote readdir|Failed)|Permission denied|not found/mi', (string)$r['err'])) $problem = 'Mindestens ein Ordner ließ sich nicht lesen.';
         $lists = mbx_parse_ls((string)$r['out'], array_column($batch, 0));
         $db->beginTransaction();
@@ -300,6 +333,7 @@ function mbx_index_run(array $login, int $budget): array {
         }
         $db->commit();
     }
+    if ($problem === 'gestoppt') return ['ok' => false, 'msg' => 'gestoppt', 'count' => $count, 'blocked' => $blocked, 'unreadable' => $unreadable, 'limit' => ''];
     $complete = $problem === '' && $limit === '' && !$queue;
     if ($complete) $db->prepare('DELETE FROM medien_box WHERE seen < ?')->execute([$run]);
     $msg = trim($problem . ' ' . $limit);
@@ -311,7 +345,12 @@ function mbx_index_run(array $login, int $budget): array {
 /** Ein Timer-Lauf (jede Minute): einlesen, wenn fällig oder verlangt; fehlende Vorschauen vorab erzeugen. → Protokollzeile */
 function mbx_run(): string {
     require_once __DIR__ . '/medien_box_bild.php';
-    if (nx_panic_on() || !mbx_connected()) { mbx_cache_wipe(); return ''; }
+    ma_refresh();
+    if (nx_panic_on() || !mbx_connected()) {   // entfernter Zugang bzw. anderes Besitzerinnen-Konto: auch der Index verschwindet
+        mbx_cache_wipe();
+        if (!mbx_cfg()) mbx_index_clear();
+        return '';
+    }
     $lock = fopen(mbx_dir() . '/lauf.lock', 'c');
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return 'läuft schon';
     $state = json_decode((string)setting(MBX_STATE, ''), true) ?: [];

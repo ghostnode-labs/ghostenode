@@ -492,6 +492,7 @@ EOF
             [ -n "$cu" ] || cu=$(sed -n 's/^[[:space:]]*user[[:space:]]*=[[:space:]]*\([A-Za-z0-9._-]*\).*/\1/p' <<<"$sec" | head -n 1)
         fi
         [ -z "$cu" ] || spi_conflict "$ch" "$cu" || die "Nie der Zugang des Cloud-Imports – nichts gespeichert."
+        [ -z "$cu" ] || ! declare -F ma_conflict >/dev/null || ma_conflict "$cu" || die "Nie der Zugang der Medien-Ablage – nichts gespeichert."   # 🖼
     fi
     local other n
     other=$(while IFS= read -r n; do [ -n "$n" ] && [ "$n" != "$CLOUD_NAME" ] && ( cloud_use "$n" && cloud_load && [ "$(cloud_target)" = "$CLOUD_REMOTE:$CLOUD_DIR" ] ) && echo "$n"; done <<<"$names")
@@ -634,6 +635,7 @@ cloud_new() {   # ghostnode cloud neu NAME --typ=sftp|s3 … – nur neue Ziele;
     esac
     cloud_valid || die "Eingabe ungültig – nichts gespeichert."
     [ "$CLOUD_TYPE" != sftp ] || ! declare -F spi_conflict >/dev/null || spi_conflict "$CLOUD_HOST" "$CLOUD_USER" || die "Nie der Zugang des Cloud-Imports – nichts gespeichert."   # 📥 ghostnode speicher import
+    [ "$CLOUD_TYPE" != sftp ] || ! declare -F ma_conflict >/dev/null || ma_conflict "$CLOUD_USER" || die "Nie der Zugang der Medien-Ablage – nichts gespeichert."   # 🖼
     if [ "$CLOUD_TYPE" = s3 ]; then   # Zugangsdaten nur über stdin (zwei Zeilen: Schlüssel-ID, Geheimnis) oder verdeckt im Terminal – nie über argv
         if [ "$CO_STDIN" = 1 ]; then IFS= read -r id || true; IFS= read -r sec || true
         elif [ -t 0 ]; then read -r -p "  Access Key ID: " id; read -r -s -p "  Secret Access Key (verdeckt): " sec; echo

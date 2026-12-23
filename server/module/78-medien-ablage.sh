@@ -24,7 +24,7 @@ Type=oneshot
 User=$APP_USER
 WorkingDirectory=$WEB_DIR
 ExecStart=$(command -v php || echo /usr/bin/php) $(ma_tool) lauf
-TimeoutStartSec=1200
+TimeoutStartSec=2400
 Environment=TMPDIR=/var/tmp
 UMask=0077
 NoNewPrivileges=true
@@ -72,7 +72,10 @@ ma_belegt_write() {   # Sub-Accounts, die schon Backup-Kopie, Zusatzspeicher, Im
     u=$(nc_sp_val "$CONF_DIR/import/import.conf" SPI_USER); [ -n "$u" ] && list+="$u|Cloud-Import (ghostnode speicher import)"$'\n'
     u=$(nc_sp_val "${NC_SP_ENV:-$CONF_DIR/nextcloud-speicher.env}" NCS_USER); [ -n "$u" ] && list+="$u|GhostCloud, externer Speicher"$'\n'
     u=$(nc_sp_val "${NC_CONF:-$CONF_DIR/nextcloud.conf}" NC_HB_USER); [ -n "$u" ] && list+="$u|GhostCloud, Hauptspeicher"$'\n'
-    install -d -m 0750 "$(dirname "$MA_BELEGT")" 2>/dev/null || true
+    if [ ! -d "$(dirname "$MA_BELEGT")" ]; then   # vorhandenen Ordner nie umstellen
+        install -d -m 0750 "$(dirname "$MA_BELEGT")" || return 1
+        chown root:"$APP_USER" "$(dirname "$MA_BELEGT")" 2>/dev/null || true
+    fi
     tmp=$MA_BELEGT.tmp
     printf '%s' "$list" | python3 -I -c 'import json,re,sys
 u={}
@@ -83,8 +86,31 @@ print(json.dumps({"users": u}))' > "$tmp" || { rm -f "$tmp"; return 1; }
     chown root:"$APP_USER" "$tmp" 2>/dev/null || true
     chmod 640 "$tmp" && mv -f "$tmp" "$MA_BELEGT"
 }
+ma_konto() {   # Sub-Account, den die Webseite für die Medien-Ablage eingetragen hat (nur zum Vergleich) → Name | leer; 1 = nicht lesbar
+    local u
+    want web && [ -f "$(ma_tool)" ] || return 0
+    u=$(cd "$WEB_DIR" && timeout 20 runuser -u "$APP_USER" -- php "$(ma_tool)" konto 2>/dev/null </dev/null) || return 1
+    [ "$u" != - ] || return 0
+    [[ "$u" =~ ^u[0-9]{1,12}-sub[0-9]{1,4}$ ]] || return 1   # die Webseite liefert nur Text – nie etwas anderes übernehmen
+    printf '%s\n' "$u"
+}
+ma_conflict() {   # ma_conflict BENUTZER → 1 (Grund auf stderr), wenn der Zugang schon der Medien-Ablage gehört
+    local u
+    ! declare -F mbx_conflict >/dev/null || mbx_conflict "$1" || return 1   # auch der Lese-Zugang der Medien-Galerie (Modul 79)
+    u=$(ma_konto) || { warn "Ob der Sub-Account schon zur Medien-Ablage gehört, ließ sich nicht prüfen (Webseite → Medien → Einstellungen)." >&2; return 0; }
+    [ -n "$u" ] && [ "$u" = "${1,,}" ] || return 0
+    echo "Abgelehnt: $u ist der Zugang der Medien-Ablage (Webseite → Medien → Einstellungen) – jeder Zweck braucht einen eigenen Sub-Account." >&2
+    return 1
+}
 ma_auto() {   # von install/update: Timer anlegen bzw. nachziehen (ohne Zugang tut der Lauf nichts) – bricht nie ab
-    want web && [ "$HAS_SYSTEMD" = 1 ] && [ -f "$(ma_tool)" ] || return 0
+    [ "$HAS_SYSTEMD" = 1 ] || return 0
+    if ! want web || [ ! -f "$(ma_tool)" ]; then   # keine Webseite (mehr) hier: Timer nicht weiter ins Leere laufen lassen
+        [ -e "$MA_UNIT_DIR/$MA_UNIT.timer" ] || return 0
+        systemctl disable --now "$MA_UNIT.timer" >/dev/null 2>&1 || true
+        rm -f "$MA_UNIT_DIR/$MA_UNIT.timer" "$MA_UNIT_DIR/$MA_UNIT.service" "$MA_BELEGT"
+        systemctl daemon-reload || true
+        return 0
+    fi
     command -v sftp >/dev/null 2>&1 || { declare -F install_quiet >/dev/null && install_quiet openssh-client; } || warn "Medien-Ablage: „sftp“ fehlt (apt-get install openssh-client)."
     ma_belegt_write || warn "Medien-Ablage: Liste vergebener Sub-Accounts nicht geschrieben."
     ma_service_text > "$MA_UNIT_DIR/$MA_UNIT.service"

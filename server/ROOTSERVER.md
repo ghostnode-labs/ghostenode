@@ -2152,7 +2152,9 @@ Dateien im Ordner fasst der Server nicht an (nur eigene Reste `.gnma-*.teil`).
    Benutzer `uNNNNN-subN`, Passwort → **Speichern** → **Verbindung testen**. Beim ersten Mal den angezeigten Fingerabdruck bestätigen
    (er muss dem von Hetzner veröffentlichten entsprechen, sonst bricht die Seite ab).
 
-Stand auf dem Server: `ghostnode medien-ablage status`. Das Passwort liegt verschlüsselt in der Datenbank (Schlüssel
+Stand auf dem Server: `ghostnode medien-ablage status` (schreibt dabei auch die Liste vergebener Sub-Accounts neu – nach einem neuen Backup-Ziel
+einmal aufrufen, sonst beim nächsten `ghostnode update`). Umgekehrt lehnen `ghostnode cloud`, `speicher`, `speicher import` und `nextcloud` den
+hier eingetragenen Sub-Account ab. Das Passwort liegt verschlüsselt in der Datenbank (Schlüssel
 `data/keys/.medien_ablage_key_*.php`, mit im Backup). Ändert sich der Hostschlüssel der Box, stoppt die Ablage, bis er neu bestätigt wurde.
 
 ## Medien: Galerie aus der eigenen Storage Box (nur lesen)

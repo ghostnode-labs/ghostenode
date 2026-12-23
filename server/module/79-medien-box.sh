@@ -65,6 +65,21 @@ Unit=$MBX_UNIT.service
 WantedBy=timers.target
 EOT
 }
+mbx_konto() {   # Sub-Account, den die Webseite für die Medien-Galerie (nur lesen) eingetragen hat (nur zum Vergleich) → Name | leer; 1 = nicht lesbar
+    local u
+    want web && [ -f "$(mbx_tool)" ] || return 0
+    u=$(cd "$WEB_DIR" && timeout 20 runuser -u "$APP_USER" -- php "$(mbx_tool)" konto 2>/dev/null </dev/null) || return 1
+    [ "$u" != - ] || return 0
+    [[ "$u" =~ ^u[0-9]{1,12}-sub[0-9]{1,4}$ ]] || return 1
+    printf '%s\n' "$u"
+}
+mbx_conflict() {   # mbx_conflict BENUTZER → 1 (Grund auf stderr), wenn der Zugang schon zur Medien-Galerie gehört
+    local u
+    u=$(mbx_konto) || { warn "Ob der Sub-Account schon zur Medien-Galerie gehört, ließ sich nicht prüfen (Webseite → Medien → Einstellungen)." >&2; return 0; }
+    [ -n "$u" ] && [ "$u" = "${1,,}" ] || return 0
+    echo "Abgelehnt: $u ist der Lese-Zugang der Medien-Galerie (Webseite → Medien → Einstellungen) – jeder Zweck braucht einen eigenen Sub-Account." >&2
+    return 1
+}
 mbx_auto() {   # von install/update: Timer anlegen bzw. nachziehen (ohne Zugang tut der Lauf nichts) – bricht nie ab
     want web && [ "$HAS_SYSTEMD" = 1 ] && [ -f "$(mbx_tool)" ] || return 0
     command -v sftp >/dev/null 2>&1 || { declare -F install_quiet >/dev/null && install_quiet openssh-client; } || warn "Medien-Galerie: „sftp“ fehlt (apt-get install openssh-client)."

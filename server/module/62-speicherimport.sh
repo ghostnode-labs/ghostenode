@@ -173,6 +173,7 @@ spi_account_ok() {   # spi_account_ok HOST USER → 0 = erlaubt; sonst Grund auf
     done < <(sp_backup_targets)
     ( sp_load; spi_same_acct "$h" "$u" "$SP_HOST" "$SP_USER" ) \
         && { sp_err "Abgelehnt: $2 ist der Zugang des Zusatzspeichers (ghostnode speicher) – der Import braucht einen eigenen Sub-Account."; return 1; }
+    ! declare -F ma_conflict >/dev/null || ma_conflict "$u" || return 1   # 🖼 nie der Zugang der Medien-Ablage
     return 0
 }
 

@@ -29,7 +29,12 @@ function ma_proc(array $argv, string $stdin, array $env, int $timeout, ?string $
         $st = proc_get_status($p);
         foreach ([1 => 'out', 2 => 'err'] as $i => $v) { $d = stream_get_contents($pipes[$i]); if ($d !== false && strlen($$v) < $cap) $$v .= $d; }
         if (!$st['running']) { $rc = (int)$st['exitcode']; break; }
-        if (microtime(true) > $end) { proc_terminate($p, 9); break; }
+        if (microtime(true) > $end) {   // erst freundlich: sftp beendet dann auch sein ssh-Kind; nach 2 s hart
+            proc_terminate($p, 15);
+            for ($i = 0; $i < 100 && proc_get_status($p)['running']; $i++) usleep(20000);
+            proc_terminate($p, 9);
+            break;
+        }
         usleep(20000);
     }
     fclose($pipes[1]); fclose($pipes[2]);
@@ -87,6 +92,10 @@ function ma_sftp(array $cmds, array $cfg, int $timeout = 60, array $opt = []): a
     $o = [];
     foreach (['BatchMode=no', 'StrictHostKeyChecking=yes', 'UserKnownHostsFile=' . $kh, 'GlobalKnownHostsFile=/dev/null', 'UpdateHostKeys=no', 'HostKeyAlgorithms=ssh-ed25519',
         'PreferredAuthentications=password,keyboard-interactive', 'PubkeyAuthentication=no', 'NumberOfPasswordPrompts=1', 'ConnectTimeout=10', 'ServerAliveInterval=15', 'ServerAliveCountMax=3'] as $x) { $o[] = '-o'; $o[] = $x; }
+    if (!empty($cfg['mux'])) {   // Hintergrundlauf: alle Befehle über EINE Anmeldung (sonst mehrere je Datei); der Name hängt am Zugang, endet nach 60 s Ruhe
+        $sock = $work . '/m-' . substr(hash('sha256', implode("\0", [$cfg['host'], $cfg['user'], $cfg['pass'], $cfg['known']])), 0, 12);
+        if (strlen($sock) < 80) foreach (['ControlMaster=auto', 'ControlPersist=60', 'ControlPath=' . $sock] as $x) { $o[] = '-o'; $o[] = $x; }
+    }
     try {
         return ma_proc(array_merge([(string)($GLOBALS['__ma_sftp_bin'] ?? 'sftp'), '-F', '/dev/null'], $o, ['-P', (string)MA_SFTP_PORT, '-b', '-', $cfg['user'] . '@' . $cfg['host']]), $batch, $env, $timeout, null, $cap);
     } finally {

@@ -1,0 +1,334 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Medien-Quelle „Storagebox“: Rechte (jede Aktion einzeln), Tor während des Abrufs, Zugang (getrennt, nur lesen, ans Konto gebunden),
+ * Einlesen über einen lokalen sftp-server (ohne Netz), Sperrbegriffe, Pfade, Verknüpfungen, unvollständiger Lauf, Zugang während des Laufs
+ * entfernt, Vorschauen (EXIF weg, Bild-Bombe, kaputte Dateien), Range, Zwischenspeicher, Melden/Ausblenden, 50 000 Einträge.
+ *   php tools/tests/medien_box_test.php   ·   php tools/ci/my.php tools/tests/medien_box_test.php
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$tmp = sys_get_temp_dir() . '/gnbx-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$root = realpath(__DIR__ . '/../..');
+require $root . '/inc/core/pages.php';
+require $root . '/inc/modules/vrchat.php';
+require $root . '/inc/modules/nexusacct.php';
+require_once $root . '/inc/modules/medien_box_bild.php';
+require_once $root . '/inc/modules/medien_nsfw.php';
+require_once $root . '/inc/modules/gwfmod.php';
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
+function rmrf(string $d): void { foreach (scandir($d) ?: [] as $f) { if ($f === '.' || $f === '..') continue; $p = $d . '/' . $f; is_dir($p) && !is_link($p) ? rmrf($p) : @unlink($p); } @rmdir($d); }
+function err(callable $f): string { try { $f(); return ''; } catch (NsfwError $e) { return $e->getMessage() ?: 'Fehler'; } }
+$server = '';
+foreach (['/usr/lib/openssh/sftp-server', '/usr/libexec/openssh/sftp-server'] as $s) if (is_executable($s)) $server = $s;
+$db = site_db();
+$tag = bin2hex(random_bytes(3));
+t((int)$db->query('PRAGMA user_version')->fetchColumn() >= 32 && in_array('medien_box', db_tables($db), true) && in_array('medien_box_hidden', db_tables($db), true), 'Migration 32 (' . (db_is_mysql() ? 'MySQL' : 'SQLite') . ')');
+
+// ---- Konten
+$oid = auth_owner_id();
+if ($oid === 0) $oid = auth_create('bxo' . $tag, 'Test-Passwort-123!', 1, 'Olga');
+$mk = function (string $name, array $perms) use ($db, $tag): int {
+    $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute([$name . $tag]); $r = (int)$db->lastInsertId();
+    foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$r, $p]);
+    return auth_create(strtolower($name) . $tag, 'Test-Passwort-123!', $r, $name);
+};
+$V = $mk('Ver', ['nsfw.browse', 'media.browse']);                               // Verified ohne Recht
+$P = $mk('Perm', ['nsfw.browse', 'media.browse', MBX_PERM]);                    // mit Recht
+$N = $mk('Unver', ['nsfw.browse', 'media.browse', MBX_PERM]);                   // Recht, aber nicht Verified
+$M = $mk('Mem', ['media.browse']);                                              // Mitglied
+$verify = function (int $uid) {
+    $vid = 'usr_' . substr(md5('k' . $uid), 0, 8) . '-1111-2222-3333-444444444444';
+    vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]);
+    vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $vid, 'VR', '', time()]);
+    nx_db()->prepare('DELETE FROM nexus_accounts WHERE vrc_id = ?')->execute([$vid]);
+    nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, '18+', ?, ?, 1, 0)")->execute([$vid, 'VR', time(), time(), time(), time() + 86400]);
+    nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$vid]);
+    set_setting('nsfw_age_' . $uid, date('c'));
+    set_setting('media_mode_' . $uid, 'nsfw');
+};
+foreach ([$oid, $V, $P] as $id) $verify($id);
+foreach ([$N, $M] as $id) { set_setting('nsfw_age_' . $id, date('c')); set_setting('media_mode_' . $id, 'nsfw'); }
+set_setting('discord_nsfw_off', '');
+$G = fn(?array $u) => medien_gate($u);
+$uO = user_load($oid); $uV = user_load($V); $uP = user_load($P); $uN = user_load($N); $uM = user_load($M);
+
+// ---- Recht
+t(isset(PERMISSIONS[MBX_PERM], PERMISSION_META[MBX_PERM]) && PERMISSION_META[MBX_PERM][0] === 'adult', 'Recht in der Kategorie 18+');
+t(in_array(MBX_PERM, ROLE_ROOT_GRANT_PERMS, true) && in_array(MBX_PERM, ROLE_NSFW_PERMS, true) && roles_guest_hard_stop(MBX_PERM), 'nur RootAdmin vergibt, nie Gast, nie „Verified 18+“-Rolle');
+t(!roles_can_grant($uP, MBX_PERM) && !roles_can_grant($uV, MBX_PERM) && roles_can_grant($uO, MBX_PERM), 'vergeben: nicht mit dem Recht selbst, nur Besitzerin/RootAdmin');
+$st = $db->prepare('SELECT COUNT(*) FROM role_permissions WHERE permission = ?'); $st->execute([MBX_PERM]);
+t((int)$st->fetchColumn() === 2, 'keine Standardrolle bekommt das Recht (nur die beiden Testrollen)');
+t(mbx_has_perm($uO) && mbx_has_perm($uP) && !mbx_has_perm($uV) && !mbx_has_perm($uM) && !mbx_has_perm(null), 'Besitzerin und Rolle mit Recht; sonst niemand');
+$pv = $uO; $pv['preview'] = ['role' => 'Mitglied'];
+t(!mbx_has_perm($pv) && !mbx_may($pv, $G($uO)), '„Ansicht als Rolle“: nie');
+t(mbx_may($uO, $G($uO)) && mbx_may($uP, $G($uP)) && !mbx_may($uV, $G($uV)) && !mbx_may($uN, $G($uN)) && !mbx_may($uM, $G($uM)) && !mbx_may(null, $G($uV)), 'Tor + Recht: Besitzerin/mit Recht ja; Verified ohne Recht, Recht ohne Verified, Mitglied, Gast nein');
+set_setting('media_mode_' . $P, 'sfw');
+t(!mbx_may($uP, $G($uP)), 'SFW-Modus: nein');
+set_setting('media_mode_' . $P, 'nsfw');
+set_setting('discord_nsfw_off', '1');
+t(!mbx_may($uP, $G($uP)) && !mbx_may($uO, $G($uO)), 'Not-Aus: auch Besitzerin nicht');
+set_setting('discord_nsfw_off', '');
+$vid = 'usr_' . substr(md5('k' . $P), 0, 8) . '-1111-2222-3333-444444444444';
+set_setting('nx_priv_' . $vid, '{"on":true}');
+t(!mbx_may($uP, $G($uP)), 'Ein-Klick-Privat: nein');
+set_setting('nx_priv_' . $vid, '');
+t(mbx_may($uP, $G($uP)), 'wieder offen');
+
+// ---- Zugang: eigener Sub-Account, Verschlüsselung, beide Richtungen, ans Konto gebunden
+$GLOBALS['__ma_belegt'] = $tmp . '/belegt.json';
+file_put_contents($tmp . '/belegt.json', json_encode(['users' => ['u111111-sub9' => 'Backup-Kopie']]));
+$cfg = ['host' => 'u111111-sub2.your-storagebox.de', 'user' => 'u111111-sub2', 'password' => 'Geheim-' . $tag, 'cap_mb' => 500];
+foreach ([['user' => 'u111111', 'host' => 'u111111.your-storagebox.de'], ['host' => 'evil.example'], ['password' => ''], ['cap_mb' => 5], ['cap_mb' => 999999], ['user' => 'u111111-sub9', 'host' => 'u111111-sub9.your-storagebox.de']] as $bad)
+    t(err(fn() => mbx_cfg_save($bad + $cfg)) !== '', 'Zugang abgelehnt: ' . json_encode($bad));
+ma_cfg_save(['host' => 'u111111-sub1.your-storagebox.de', 'user' => 'u111111-sub1', 'password' => 'x']);
+t(str_contains(err(fn() => mbx_cfg_save(['host' => 'u111111-sub1.your-storagebox.de', 'user' => 'u111111-sub1'] + $cfg)), 'Mein Speicher'), 'nicht derselbe Sub-Account wie die Ablage');
+mbx_cfg_save($cfg);
+$other = err(fn() => ma_cfg_save(['host' => $cfg['host'], 'user' => $cfg['user'], 'password' => 'x']));
+t($other !== '' && !preg_match('/Galerie|18|nsfw/i', $other), 'und umgekehrt: die Ablage nimmt den Lese-Zugang nicht an, ohne ihn zu nennen (Karte auch in SFW)');
+$raw = mbx_cfg_raw();
+t(!str_contains($raw, $cfg['password']) && str_contains($raw, 'gcm:') && glob(DATA_DIR . '/keys/.medien_box_key_*.php') !== [], 'Passwort verschlüsselt, eigener Schlüssel');
+t(!mbx_connected() && mbx_source($uO, $G($uO)) === null, 'noch nicht getestet: Quelle erscheint nicht');
+$j = json_decode($raw, true); $j['uid'] = $oid + 999; set_setting(MBX_SETTING, json_encode($j));
+t(mbx_cfg() === [], 'Zugang eines anderen Kontos gilt nicht (Besitzwechsel)');
+set_setting(MBX_SETTING, $raw);
+
+if ($server === '') { echo "SKIP: kein lokaler sftp-server\n"; rmrf($tmp); echo "medien_box_test: $n Tests, $fails Fehler\n"; exit($fails ? 1 : 0); }
+
+// ---- Box (Wegwerf-Ordner) und Schreibtest
+$box = $tmp . '/box'; mkdir($box);
+$GLOBALS['__ma_sftp_cwd'] = $box;
+$c = mbx_cfg(); $c['known'] = '[' . $cfg['host'] . ']:23 ssh-ed25519 AAAA'; mbx_cfg_store($c);
+$GLOBALS['__ma_sftp_direct'] = $server;
+$r = mbx_test();
+t(!$r['ok'] && str_contains($r['msg'], 'SCHREIBEN') && !mbx_connected() && glob($box . '/.gnmbx*') === [], 'Schreiben möglich: nicht aktiviert, Prüfdatei entfernt');
+$GLOBALS['__ma_sftp_direct'] = $server . ' -R';
+$r = mbx_test();
+t($r['ok'] && mbx_connected() && setting(MBX_FLAG, '') === '1', 'nur lesen: aktiviert, Einlesen vorgemerkt');
+
+// ---- Dateien auf der „Box“
+$jpg = function (string $path, int $w = 800, int $h = 600, array $rgb = [40, 120, 200]) {
+    if (!is_dir(dirname($path))) mkdir(dirname($path), 0755, true);
+    $im = imagecreatetruecolor($w, $h); imagefill($im, 0, 0, imagecolorallocate($im, ...$rgb)); imagejpeg($im, $path, 85); imagedestroy($im);
+};
+$jpg($box . '/a.jpg', 3200, 2000);
+$exif = "Exif\0\0II*\0\x08\0\0\0\x00\x00\x00\x00\x00\x00GEHEIME-GPS-DATEN";
+$d = file_get_contents($box . '/a.jpg');
+file_put_contents($box . '/a.jpg', substr($d, 0, 2) . "\xff\xe1" . pack('n', strlen($exif) + 2) . $exif . substr($d, 2));
+$jpg($box . "/Über uns/Set [1] *x/ü bild 🦊 (2).jpg");
+$jpg($box . '/q"uo/b.jpg');
+foreach (['loli/x.jpg', 'ok/young/y.jpg', 'ok/l0li.jpg', 'ok/ＬＯＬＩ.jpg', 'ok/lоli.jpg', 'ok/14-jährig.jpg', 'schoolboy/z.jpg', 'ok/ロリ.jpg', 'ショタ/s.jpg'] as $f) $jpg($box . '/' . $f);
+$jpg($box . '/.versteckt/h.jpg'); $jpg($box . '/$RECYCLE.BIN/r.jpg'); $jpg($box . '/System Volume Information/s.jpg'); file_put_contents($box . '/Thumbs.db', 'x'); file_put_contents($box . '/notes.txt', 'x');
+$jpg($box . '/d1/d2/d3/d4/d5/d6/d7/d8/d9/tief.jpg'); $jpg($box . '/d1/d2/d3/d4/d5/d6/d7/d8/d9/d10/zutief.jpg');
+$jpg($tmp . '/draussen/geheim.jpg'); symlink($tmp . '/draussen', $box . '/link'); symlink($tmp . '/draussen/geheim.jpg', $box . '/linkdatei.jpg');
+file_put_contents($box . "/kaputt\xff.jpg", 'x');
+$gif = imagecreatetruecolor(100, 80); imagegif($gif, $box . '/anim.gif'); imagedestroy($gif);
+file_put_contents($box . '/film.mp4', "\x00\x00\x00\x20ftypisom\x00\x00\x02\x00isomiso2avc1mp41" . str_repeat('V', 5000));
+file_put_contents($box . '/getarnt.jpg', '<html><script>alert(1)</script></html>');
+$bomb = imagecreatetruecolor(10, 10); ob_start(); imagepng($bomb); $png = ob_get_clean(); imagedestroy($bomb);
+file_put_contents($box . '/bombe.png', substr_replace($png, pack('NN', 20000, 20000), 16, 8));
+
+$x = mbx_index();
+t(!$x['ok'] && str_contains($x['limit'], 'Ebenen'), 'Lauf: Ebenen-Grenze gemeldet ' . json_encode($x, JSON_UNESCAPED_UNICODE));
+$paths = $db->query('SELECT path FROM medien_box ORDER BY path')->fetchAll(PDO::FETCH_COLUMN);
+t(in_array('a.jpg', $paths, true) && in_array('Über uns/Set [1] *x/ü bild 🦊 (2).jpg', $paths, true) && in_array('q"uo/b.jpg', $paths, true) && in_array('film.mp4', $paths, true) && in_array('anim.gif', $paths, true), 'Sonderzeichen, Umlaute, Emoji, Klammern, Anführungszeichen');
+t(!array_filter($paths, fn($p) => preg_match('/loli|young|l0li|ＬＯＬＩ|lоli|jährig|schoolboy|ロリ|ショタ/u', $p)), 'Sperrbegriffe in Datei- und Ordnernamen (auch Ziffern, Vollbreite, fremde Buchstaben, japanisch)');
+t(!array_filter($paths, fn($p) => str_contains($p, 'versteckt') || str_contains($p, 'RECYCLE') || str_contains($p, 'System Volume') || str_contains($p, 'Thumbs') || str_contains($p, '.txt')), 'System-, versteckte und andere Dateien nicht');
+t(!array_filter($paths, fn($p) => str_contains($p, 'link') || str_contains($p, 'geheim')), 'keine Verknüpfungen (Datei und Ordner)');
+t(!array_filter($paths, fn($p) => str_contains($p, 'kaputt')), 'kaputter UTF-8-Name wird übersprungen');
+t(in_array('d1/d2/d3/d4/d5/d6/d7/d8/d9/tief.jpg', $paths, true) && !in_array('d1/d2/d3/d4/d5/d6/d7/d8/d9/d10/zutief.jpg', $paths, true), 'höchstens 10 Ebenen');
+t(mbx_q('a"b\\c [1]') === '"a\\"b\\\\c [1]"' && (function () { try { mbx_q("a\nrm x"); return false; } catch (RuntimeException $e) { return true; } })(), 'Stapel-Zeilen: maskiert, Zeilenumbruch nie');
+rmrf($box . '/d1');
+$x = mbx_index();
+t($x['ok'] && $x['msg'] === '', 'vollständiger Lauf');
+$paths = $db->query('SELECT path FROM medien_box ORDER BY path')->fetchAll(PDO::FETCH_COLUMN);
+
+// ---- Suche und Quelle
+$S = mbx_search('', 'name', '', 1, 48);
+$json = json_encode($S, JSON_UNESCAPED_SLASHES);
+t(count($S['posts']) === count($paths) && !str_contains($json, 'your-storagebox') && !str_contains($json, 'u111111') && !str_contains($json, $box), 'Suche: kein Rechner, Benutzer oder Basispfad im Ergebnis');
+t(count(mbx_search('BILD', 'new', '', 1, 48)['posts']) === 1 && count(mbx_search('set', 'new', '', 1, 48)['posts']) === 1 && count(mbx_search('uns -bild', 'new', '', 1, 48)['posts']) === 0, 'Suche in Datei- und Ordnernamen, Ausschluss');
+t(count(mbx_search('%', 'new', '', 1, 48)['posts']) === 0 && count(mbx_search('_', 'new', '', 1, 48)['posts']) === 0, 'Platzhalter werden wörtlich gesucht');
+t(count(mbx_search('', 'new', 'Über uns', 1, 48)['posts']) === 1 && in_array('Über uns', mbx_folders(), true), 'Ordner als Auswahl (mit Unterordnern)');
+$p1 = mbx_search('', 'random', '', 1, 3); $p2 = mbx_search('', 'random', '', 2, 3, $p1['cursor']);
+t($p1['more'] && !array_intersect(array_column($p1['posts'], 'id'), array_column($p2['posts'], 'id')), 'Zufall: Seiten passen zusammen');
+foreach (['new', 'old', 'name', 'random', 'x; DROP'] as $o) t(count(mbx_search('', $o, '', 1, 48)['posts']) > 0, 'Sortierung ' . $o);
+
+// ---- jede Aktion einzeln, jede Rolle
+$idOf = function (string $path) use ($db) { $st = $db->prepare('SELECT id FROM medien_box WHERE path = ?'); $st->execute([$path]); $v = (string)$st->fetchColumn(); $st->closeCursor(); return $v; };
+$A = $idOf('a.jpg'); $B = $idOf('q"uo/b.jpg'); $Vid = $idOf('film.mp4'); $Gif = $idOf('anim.gif');
+$actions = ['box_report', 'box_hide', 'box_unhide', 'box_cfg', 'box_test', 'box_reindex'];
+foreach ([['Gast', null], ['Mitglied', $uM], ['Verified ohne Recht', $uV], ['Recht ohne Verified', $uN], ['Vorschau', $pv]] as [$who, $u]) {
+    $g = $G($u);
+    foreach ($actions as $a) t(mbx_api($u, $g, $a, ['id' => $A, 'reason' => 'other']) === null, "$who: $a wie unbekannt");
+    t(mbx_search_api($u, $g, []) === null && mbx_source($u, $g) === null && mbx_serve($u, $g, $A, 't')['status'] === 404 && mbx_serve($u, $g, $A, 'v')['status'] === 404, "$who: Quelle, Suche, Abruf zu");
+}
+foreach (['box_hide', 'box_unhide', 'box_cfg', 'box_test', 'box_reindex'] as $a) t(mbx_api($uP, $G($uP), $a, ['id' => $A]) === null, "mit Recht (nicht Besitzerin/Moderation): $a wie unbekannt");
+t(mbx_source($uP, $G($uP))['name'] === 'Storagebox' && mbx_search_api($uP, $G($uP), [])['mod'] === false && mbx_search_api($uO, $G($uO), [])['mod'] === true, 'mit Recht: Quelle und Suche; Ausblenden nur Besitzerin/Moderation');
+$msg = function (array $u, string $prov) use ($G): string { try { medien_nsfw_api($G($u), 'search', ['provider' => $prov]); return ''; } catch (NsfwError $e) { return $e->getMessage(); } };
+t($msg($uV, 'storagebox') === $msg($uV, 'gibtsnicht') && $msg($uV, 'storagebox') !== '', 'Suche ohne Recht antwortet wie bei unbekannter Quelle');
+t(str_contains(err(fn() => medien_nsfw_api($G($uO), 'saved_add', ['provider' => 'storagebox', 'q' => 'x'])), 'Unbekannt'), 'nie als gespeicherte Suche');
+t(err(fn() => medien_nsfw_api($G($uO), 'fav_toggle', ['post' => json_encode(mbx_post(mbx_item($A)))])) !== '', 'keine Favoriten');
+
+// ---- Auslieferung
+$s = mbx_serve($uP, $G($uP), $A, 't');
+t($s['status'] === 200 && is_file($s['file']) && getimagesize($s['file'])[0] === 480, 'Vorschau 480 px');
+t(in_array('Content-Type: image/webp', $s['headers'], true) && in_array('X-Content-Type-Options: nosniff', $s['headers'], true) && in_array('Cache-Control: private, no-store', $s['headers'], true) && in_array("Content-Security-Policy: default-src 'none'; sandbox", $s['headers'], true), 'Kopfzeilen');
+t(str_starts_with($s['file'], DATA_DIR . '/medien-box/cache/'), 'Zwischenspeicher im geschützten data/');
+$s = mbx_serve($uP, $G($uP), $A, 'v');
+t($s['status'] === 200 && getimagesize($s['file'])[0] === 2560, 'Ansicht höchstens 2560 px');
+t(!str_contains(file_get_contents($s['file']), 'GEHEIME-GPS') && !str_contains(file_get_contents($s['file']), 'Exif') && !str_contains(file_get_contents(mbx_serve($uP, $G($uP), $A, 't')['file']), 'GEHEIME') && str_contains(file_get_contents($box . '/a.jpg'), 'GEHEIME-GPS'), 'keine EXIF/GPS-Daten (Original auf der Box unverändert)');
+t(mbx_serve($uP, $G($uP), $idOf('bombe.png'), 't')['status'] === 404 && mbx_serve($uP, $G($uP), $idOf('bombe.png'), 'v')['status'] === 404, 'Bild-Bombe wird nicht dekodiert');
+t(mbx_serve($uP, $G($uP), $idOf('getarnt.jpg'), 'v')['status'] === 404, 'Inhalt wird geprüft (HTML als .jpg)');
+$s = mbx_serve($uP, $G($uP), $Gif, 'v');
+t($s['status'] === 200 && in_array('Content-Type: image/gif', $s['headers'], true) && md5_file($s['file']) === md5_file($box . '/anim.gif'), 'GIF im Original');
+$s = mbx_serve($uP, $G($uP), $Vid, 'v');
+t($s['status'] === 200 && $s['len'] === filesize($box . '/film.mp4') && in_array('Accept-Ranges: bytes', $s['headers'], true) && in_array('Content-Type: video/mp4', $s['headers'], true), 'Video im Original');
+$s = mbx_serve($uP, $G($uP), $Vid, 'v', 'bytes=10-19');
+ob_start(); $fh = fopen($s['file'], 'rb'); fseek($fh, $s['from']); echo fread($fh, $s['len']); fclose($fh); $part = ob_get_clean();
+t($s['status'] === 206 && $s['len'] === 10 && $part === substr(file_get_contents($box . '/film.mp4'), 10, 10) && in_array('Content-Range: bytes 10-19/' . filesize($box . '/film.mp4'), $s['headers'], true), 'Range');
+t(mbx_serve($uP, $G($uP), $Vid, 'v', 'bytes=999999-')['status'] === 416 && mbx_serve($uP, $G($uP), $Vid, 'v', 'bytes=-5')['len'] === 5, 'Range außerhalb / Ende');
+t(mbx_serve($uP, $G($uP), $Vid, 't')['status'] === 404, 'Video hat keine erzeugte Vorschau');
+foreach (['../../etc/passwd', str_repeat('a', 24), '', $A . "\n"] as $bad) t(mbx_serve($uP, $G($uP), $bad, 't')['status'] === 404, 'unbekannte Kennung: ' . json_encode($bad));
+t(mbx_serve($uP, $G($uP), $A, 'o')['status'] === 404, 'unbekannte Fassung');
+mbx_cache_wipe(); $GLOBALS['__mbx_free'] = 1000;
+t(mbx_serve($uP, $G($uP), $A, 'v')['status'] === 503, 'zu wenig Platz auf dem Server: nichts holen');
+unset($GLOBALS['__mbx_free']);
+
+// ---- Tor zu während des Abrufs / danach
+t(mbx_still_may($P), 'offen');
+$db->prepare('UPDATE settings SET value = ? WHERE key = ?')->execute(['sfw', 'media_mode_' . $P]);   // „anderer Prozess“
+t(!mbx_still_may($P), 'Tor wird nach dem Holen frisch geprüft (SFW)');
+$db->prepare('UPDATE settings SET value = ? WHERE key = ?')->execute(['nsfw', 'media_mode_' . $P]);
+$db->prepare("UPDATE settings SET value = '1' WHERE key = 'discord_nsfw_off'")->execute();
+t(!mbx_still_may($P), 'Not-Aus während des Holens');
+$db->prepare("UPDATE settings SET value = '' WHERE key = 'discord_nsfw_off'")->execute();
+t(mbx_still_may($P), 'wieder offen');
+set_setting('discord_nsfw_off', '1');
+t(mbx_serve($uP, $G($uP), $A, 't')['status'] === 404, 'Not-Aus: kein Abruf');
+mbx_run();
+t(glob(DATA_DIR . '/medien-box/cache/*') === [] && (int)$db->query('SELECT COUNT(*) FROM medien_box')->fetchColumn() > 0, 'Not-Aus leert den Zwischenspeicher');
+set_setting('discord_nsfw_off', '');
+
+// ---- Zwischenspeicher-Grenze (100 MB ist das Minimum – Dateien künstlich groß)
+$c = mbx_cfg(); $c['cap_mb'] = 100; mbx_cfg_store($c);
+$dir = mbx_dir('cache');
+foreach (['alt' => 1000, 'mittel' => 2000, 'neu' => 3000] as $k => $t0) { $f = fopen("$dir/x-$k.t", 'w'); ftruncate($f, 40 * 1048576); fclose($f); touch("$dir/x-$k.t", $t0); }
+mbx_cache_trim(0);
+t(!is_file("$dir/x-alt.t") && is_file("$dir/x-mittel.t") && is_file("$dir/x-neu.t"), 'Grenze: älteste zuerst gelöscht');
+mbx_cache_wipe();
+
+// ---- Vorab erzeugen (neueste zuerst, gebündelt), kaputte Dateien blockieren nie
+$db->exec('UPDATE medien_box SET thumb = 0');
+$made = mbx_prefetch(60);
+$todo = fn() => (int)$db->query("SELECT COUNT(*) FROM medien_box WHERE thumb <= 0 AND thumb > -3 AND kind <> 'video'")->fetchColumn();
+t($made >= 4 && $todo() === 0 && (int)$db->query('SELECT COUNT(*) FROM medien_box WHERE thumb = -3')->fetchColumn() >= 2, 'Vorschauen vorab, kaputte aufgegeben');
+$db->exec('UPDATE medien_box SET thumb = 0'); mbx_cache_wipe();
+$GLOBALS['__ma_sftp'] = fn() => ['rc' => 124, 'out' => '', 'err' => ''];   // Zeitgrenze (z. B. eine Datei, die hängt)
+for ($i = 0; $i < 3; $i++) mbx_prefetch(2);
+t((int)$db->query('SELECT MIN(thumb) FROM medien_box')->fetchColumn() >= -3 && (int)$db->query('SELECT COUNT(*) FROM medien_box WHERE thumb = -3')->fetchColumn() > 0, 'Zeitüberschreitung zählt: nach 3 Versuchen Schluss');
+$db->exec('UPDATE medien_box SET thumb = 0');
+$GLOBALS['__ma_sftp'] = fn() => ['rc' => 255, 'out' => '', 'err' => 'Connection refused'];
+mbx_prefetch(2);
+t((int)$db->query('SELECT COUNT(*) FROM medien_box WHERE thumb <> 0')->fetchColumn() === 0, 'Netzfehler zählt nicht');
+unset($GLOBALS['__ma_sftp']);
+$s1 = mbx_slot(0); $s2 = mbx_slot(0); $s3 = mbx_slot(0);
+t($s1 && $s2 && $s3 && mbx_slot(0) === null, 'höchstens 3 Verbindungen');
+mbx_cache_wipe();
+$r = mbx_serve($uP, $G($uP), $A, 't');
+t($r['status'] === 503 && is_file(DATA_DIR . '/medien-box/want/' . $A), 'alle belegt: „gleich noch einmal“ + Wunschliste');
+fclose($s1); fclose($s2); fclose($s3);
+t(mbx_serve($uP, $G($uP), $B, 't')['status'] === 200 && is_file(mbx_cache_file(mbx_item($A), 't')), 'eine Sitzung erledigt die Wunschliste mit');
+$calls = [];
+$GLOBALS['__ma_sftp'] = function ($cmds, $c, $to) use (&$calls) { $calls[] = $cmds; return ['rc' => 255, 'out' => '', 'err' => 'x']; };
+mbx_fetch([mbx_item($A), mbx_item($B)]);
+t(count($calls) === 1 && count(preg_grep('/^-get /', $calls[0])) === 2, 'eine Anmeldung für Ansehen und Holen mehrerer Dateien');
+unset($GLOBALS['__ma_sftp']);
+
+// ---- unvollständiger Lauf löscht nichts
+unlink($box . '/q"uo/b.jpg');
+$GLOBALS['__ma_sftp'] = fn() => ['rc' => 255, 'out' => '', 'err' => 'Connection closed'];
+$x = mbx_index(); unset($GLOBALS['__ma_sftp']);
+t(!$x['ok'] && $idOf('q"uo/b.jpg') === $B, 'Verbindungsfehler: nichts entfernt');
+$GLOBALS['__mbx_limit'] = 2; $x = mbx_index(); unset($GLOBALS['__mbx_limit']);
+t(!$x['ok'] && str_contains($x['msg'], 'Mehr als') && $idOf('q"uo/b.jpg') === $B, 'Grenze erreicht: gemeldet, nichts entfernt');
+$GLOBALS['__ma_sftp'] = fn($cmds, $c, $to) => ['rc' => 0, 'out' => "Remote working directory: /x\n", 'err' => 'remote readdir("/x"): Permission denied'];
+$x = mbx_index(); unset($GLOBALS['__ma_sftp']);
+t(!$x['ok'] && $idOf('q"uo/b.jpg') === $B, 'unlesbarer Ordner: nichts entfernt');
+$x = mbx_index();
+t($x['ok'] && $idOf('q"uo/b.jpg') === '' && $idOf('a.jpg') === $A, 'vollständiger Lauf entfernt Verschwundenes, Kennungen bleiben');
+
+// ---- Zugang bzw. Not-Aus ändern sich während eines Laufs
+$jpg($box . '/neu-im-lauf.jpg', 20, 20);
+$save = mbx_cfg_raw();
+$GLOBALS['__ma_sftp'] = function ($cmds, $c, $to) use ($db) {
+    $db->prepare("UPDATE settings SET value = '' WHERE key = ?")->execute([MBX_SETTING]);   // „anderer Prozess“ entfernt den Zugang
+    return ['rc' => 0, 'out' => "-rw-r--r--    ? u u 10 Jan 01 10:00 ./neu-im-lauf.jpg\nRemote working directory: /x\n", 'err' => ''];
+};
+$x = mbx_index(); unset($GLOBALS['__ma_sftp']);
+t($x['msg'] === 'gestoppt' && $idOf('neu-im-lauf.jpg') === '' && mbx_cfg_raw() === '', 'entfernter Zugang: Lauf hört auf, schreibt nichts, Zugang bleibt entfernt');
+t(!mbx_cfg_patch(json_decode($save, true), ['ok' => 0]) && mbx_cfg_raw() === '', 'entfernter Zugang wird nie zurückgeschrieben');
+set_setting(MBX_SETTING, $save);
+$GLOBALS['__ma_sftp'] = function ($cmds, $c, $to) use ($db) {
+    $db->prepare("UPDATE settings SET value = '1' WHERE key = 'discord_nsfw_off'")->execute();
+    return ['rc' => 0, 'out' => "Remote working directory: /x\n", 'err' => ''];
+};
+$x = mbx_index(); unset($GLOBALS['__ma_sftp']);
+t($x['msg'] === 'gestoppt' && $idOf('a.jpg') === $A, 'Not-Aus während des Laufs: hört auf (frisch gelesen)');
+set_setting('discord_nsfw_off', '');
+$GLOBALS['__ma_sftp'] = fn() => ['rc' => 255, 'out' => '', 'err' => 'Permission denied, please try again.'];
+mbx_index(); unset($GLOBALS['__ma_sftp']);
+t(!mbx_connected(), 'Anmeldung abgelehnt: nicht weiter anklopfen');
+set_setting(MBX_SETTING, $save);
+
+// ---- Melden und Ausblenden
+$rep = fn($u, $id, $reason) => mbx_api($u, $G($u), 'box_report', ['id' => $id, 'reason' => $reason, 'note' => 'n']);
+$count = fn(string $w = '') => (int)$db->query("SELECT COUNT(*) FROM gwf_reports WHERE src = 'box'" . $w)->fetchColumn();
+gwf_schema();
+t($rep($uP, str_repeat('0', 24), 'other')['msg'] === GWF_REPORT_THANKS && $count() === 0, 'Unbekanntes: gleiche Antwort, nichts gespeichert');
+$rep($uP, $A, 'other');
+t(mbx_item($A) !== null && $count(" AND status = 'open'") === 1, 'normale Meldung: bleibt sichtbar, wartet');
+for ($i = 0; $i < 7; $i++) $jpg($box . "/m$i.jpg", 20, 20);
+mbx_index();
+for ($i = 0; $i < 7; $i++) $rep($uP, $idOf("m$i.jpg"), 'minor');
+t(!array_filter(range(0, 6), fn($i) => mbx_item($idOf("m$i.jpg")) !== null), '„minderjährig“: auch die 6. und 7. sofort ausgeblendet (keine Tagesgrenze)');
+t($count(' AND instant = 1') === 7, 'dringend vermerkt');
+t(mbx_serve($uP, $G($uP), $idOf('m0.jpg'), 'v')['status'] === 404, 'gemeldet: kein Abruf mehr');
+mbx_index();
+t(mbx_item($idOf('m0.jpg')) === null && $idOf('m0.jpg') !== '', 'bleibt über neue Läufe ausgeblendet');
+$old = $idOf('m1.jpg'); $db->exec("DELETE FROM medien_box WHERE path = 'm1.jpg'"); mbx_index();
+t($idOf('m1.jpg') !== $old && mbx_item($idOf('m1.jpg')) === null, '… auch mit neuer Kennung (Pfad + Größe)');
+$st = $db->prepare('SELECT ref FROM medien_box_hidden WHERE name = ?'); $st->execute(['m2.jpg']); $ref2 = (string)$st->fetchColumn(); $st->closeCursor();
+mbx_decided($ref2, 'show', $oid);
+t(mbx_item($idOf('m2.jpg')) !== null, 'Moderation „wieder zeigen“ hebt auf');
+$p = gwf_mod_post('box', $A);
+t($p['exists'] && $p['media'] === [$A] && $p['text'] === 'a.jpg', 'Meldung in der Zentrale: Name und Bild');
+t(mbx_mod_bytes($uV, $A) === null && (mbx_mod_bytes($uO, $A)[0] ?? '') === 'image/webp', 'Bild zur Meldung nur mit eigenem Recht');
+t(mbx_api($uO, $G($uO), 'box_hide', ['id' => $Gif])['msg'] === 'Ausgeblendet.' && mbx_item($Gif) === null, 'Ausblenden (Besitzerin)');
+mbx_api($uO, $G($uO), 'box_unhide', []);
+t(mbx_item($Gif) !== null && mbx_item($idOf('m0.jpg')) === null, '„selbst Ausgeblendetes wieder zeigen“ lässt Gemeldetes zu');
+
+// ---- Karte, Entfernen
+$card = mbx_card_html('panel');
+t(!str_contains($card, $cfg['password']) && str_contains($card, 'nichts Privates') && !str_contains($card, 'style="'), 'Karte ohne Passwort, mit Hinweis');
+t(str_contains(mbx_card_state()['info'], 'gesperrt (Namensprüfung)'), 'Stand nennt gesperrte Einträge');
+
+// ---- 50 000 Einträge
+$db->beginTransaction();
+$ins = $db->prepare("INSERT INTO medien_box (id, path, phash, folder, name, search, size, mtime, kind, seen, rnd, chk) VALUES (?, ?, ?, ?, ?, ?, 100, ?, 'bild', 1, ?, 1)");
+for ($i = 0; $i < 50000; $i++) { $p = 'o' . ($i % 200) . "/bild-$i.jpg"; $ins->execute([substr(hash('sha256', "i$i"), 0, 24), $p, hash('sha256', $p), 'o' . ($i % 200), "bild-$i.jpg", $p, 1000000 + $i, $i * 7 % 999999999]); }
+$db->commit();
+foreach ([['', 'new', ''], ['bild-49999', 'new', ''], ['', 'name', ''], ['', 'random', ''], ['', 'new', 'o7'], ['', 'old', '']] as [$q, $o, $f]) {
+    $t0 = microtime(true); mbx_search($q, $o, $f, 3, 40); $ms = (microtime(true) - $t0) * 1000;
+    t($ms < 300, sprintf('50 000: „%s“ %s %s in %.0f ms', $q, $o, $f, $ms));
+}
+$t0 = microtime(true); mbx_folders(); t(($ms = (microtime(true) - $t0) * 1000) < 1500, sprintf('Ordnerliste %.0f ms', $ms));
+
+mbx_cfg_remove();
+t(!mbx_connected() && (int)$db->query('SELECT COUNT(*) FROM medien_box')->fetchColumn() === 0 && glob(DATA_DIR . '/medien-box/cache/*') === [] && (int)$db->query('SELECT COUNT(*) FROM medien_box_hidden')->fetchColumn() > 0, 'Entfernen: Index und Zwischenspeicher leer, Ausgeblendetes bleibt gemerkt');
+rmrf($tmp);
+echo "medien_box_test: $n Tests, $fails Fehler\n";
+exit($fails ? 1 : 0);

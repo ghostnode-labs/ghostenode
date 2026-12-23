@@ -9,6 +9,8 @@ require_once __DIR__ . '/medien_box.php';
 
 const MBX_THUMB_PX = 480;
 const MBX_VIEW_PX = 2560;
+const MBX_RESERVE = 1073741824;             // so viel bleibt auf dem Server frei
+const MBX_TRIES = 3;                          // so oft wird eine Vorschau versucht
 const MBX_MAX_PIXELS = 50000000;               // Schutz vor Bild-Bomben
 const MBX_MAX_SIDE = 20000;
 const MBX_MAX_BYTES = ['bild' => 62914560, 'gif' => 104857600, 'video' => 1073741824];
@@ -100,44 +102,48 @@ function mbx_render(string $file, string $mime, int $px, string $out, int $quali
     }
 }
 
+/** Platz auf dem Server für so viele Byte (zusätzlich zur Reserve)? */
+function mbx_room(int $bytes): bool { return (float)($GLOBALS['__mbx_free'] ?? (@disk_free_space(mbx_dir()) ?: 0)) >= $bytes + MBX_RESERVE; }
+
 /**
- * Mehrere Dateien in EINER Sitzung holen. $rows = Index-Zeilen. → [id => lokaler Pfad] (nur normale Dateien mit passender Größe; die Größe
- * aus der Box gilt). Der Aufrufer löscht die Dateien. null = Box nicht erreichbar.
+ * Mehrere Dateien mit EINER Anmeldung holen. $rows = Index-Zeilen. → [id => lokaler Pfad] (nur normale Dateien mit passender Größe).
+ * Der Aufrufer löscht die Dateien. null = gar nicht gegangen; $why sagt warum ('platz' oder ein Schlüssel von MA_SFTP_MSG).
  */
-function mbx_fetch(array $rows, int $timeout = 600): ?array {
-    $login = mbx_login();
+function mbx_fetch(array $rows, int $timeout = 600, bool $background = false, ?string &$why = null): ?array {
+    $why = '';
+    $c = mbx_cfg();
+    $login = mbx_login($c);
     if ($login === null) return null;
+    if ($background) $login['mux'] = true;
+    if (!mbx_room(array_sum(array_map(fn($r) => (int)$r['size'], $rows)) * 2)) { $why = 'platz'; return null; }
     $tmp = mbx_dir('tmp');
     foreach (glob($tmp . '/*') ?: [] as $f) if (filemtime($f) < time() - 3600) @unlink($f);
-    $cmds = []; $want = []; $dirs = [];
+    $cmds = []; $want = []; $dirs = []; $get = [];
     foreach ($rows as $r) {
         $path = './' . $r['path'];
         $local = $tmp . '/' . $r['id'] . '-' . bin2hex(random_bytes(4));
-        $want[$r['id']] = [$path, $local, (int)$r['size'], (int)(MBX_MAX_BYTES[$r['kind']] ?? 0)];
+        if ((int)$r['size'] > (int)(MBX_MAX_BYTES[$r['kind']] ?? 0)) continue;
+        $want[$r['id']] = [$path, $local, (int)$r['size']];
         $dirs[dirname($path)] = true;
+        $get[] = '-get ' . mbx_q($path) . ' ' . mbx_q($local);
     }
     if (!$want) return [];
-    // erst ansehen: nur normale Dateien (nie Verknüpfungen) in erlaubter Größe werden geholt
+    // Ansehen und Holen in einem Stapel; verwendet wird nur, was laut Liste eine normale Datei (nie eine Verknüpfung) mit der erwarteten Größe ist
     foreach (array_keys($dirs) as $d) $cmds[] = '-ls -ln ' . mbx_q($d);
-    $ls = mbx_sftp($cmds, $login, 60);
-    if ($ls['rc'] !== 0) return null;
-    $lists = mbx_parse_ls((string)$ls['out'], array_keys($dirs));
-    $cmds = [];
-    foreach ($want as $id => [$path, $local, $size, $max]) {
-        foreach ($lists[dirname($path)] ?? [] as [$type, $s, , $name]) {
-            if ($name !== basename($path) && dirname($path) . '/' . $name !== $path) continue;
-            if ($type === '-' && $s > 0 && $s <= $max && $s === $size) $cmds[$id] = '-get ' . mbx_q($path) . ' ' . mbx_q($local);
-            break;
-        }
+    $r = mbx_sftp(array_merge($cmds, $get), $login, $timeout);
+    if ($r['rc'] !== 0) {
+        $why = ma_sftp_error($r);
+        if (in_array($why, ['auth', 'hostkey'], true)) mbx_cfg_patch($c, ['ok' => 0, 'msg' => MA_SFTP_MSG[$why]]);
+        foreach ($want as [, $local]) @unlink($local);
+        return null;
     }
-    if ($cmds) {
-        $r = mbx_sftp(array_values($cmds), $login, $timeout);
-        if ($r['rc'] !== 0) { foreach ($want as [, $local]) @unlink($local); return null; }
-    }
+    $lists = mbx_parse_ls((string)$r['out'], array_keys($dirs));
     clearstatcache();
     $out = [];
-    foreach ($want as $id => [, $local, $size]) {
-        if (isset($cmds[$id]) && is_file($local) && filesize($local) === $size) $out[$id] = $local;
+    foreach ($want as $id => [$path, $local, $size]) {
+        $ok = false;
+        foreach ($lists[dirname($path)] ?? [] as [$type, $s, , $name]) if (dirname($path) . '/' . $name === $path) { $ok = $type === '-' && $s === $size; break; }
+        if ($ok && is_file($local) && !is_link($local) && filesize($local) === $size) $out[$id] = $local;
         else @unlink($local);
     }
     return $out;
@@ -161,33 +167,43 @@ function mbx_make(array $r, string $v, string $local): string {
     return is_file($out) ? $out : '';
 }
 
-/** Vorschauen für mehrere Zeilen (eine Sitzung). → Zahl erzeugter; fehlgeschlagene werden gemerkt und nicht erneut versucht */
-function mbx_thumbs(array $rows): int {
+/**
+ * Vorschauen für mehrere Zeilen (eine Anmeldung). → Zahl erzeugter. Jeder Versuch wird VORHER gezählt (auch ein Absturz zählt), nach
+ * MBX_TRIES ist Schluss: eine kaputte Datei blockiert nie den Lauf. Nur Netz-/Anmeldefehler zählen nicht.
+ */
+function mbx_thumbs(array $rows, bool $background = false): int {
     if (!$rows) return 0;
-    $got = mbx_fetch($rows);
-    if ($got === null) return 0;
-    $n = 0;
     $set = site_db()->prepare('UPDATE medien_box SET thumb = ? WHERE id = ?');
+    foreach ($rows as $r) $set->execute([(int)$r['thumb'] - 1, $r['id']]);
+    $why = '';
+    $got = mbx_fetch($rows, 600, $background, $why);
+    if ($got === null) {
+        if ($why !== 'zeit' && $why !== 'fehler') foreach ($rows as $r) $set->execute([(int)$r['thumb'], $r['id']]);
+        return 0;
+    }
+    $n = 0;
     foreach ($rows as $r) {
         $f = isset($got[$r['id']]) ? mbx_make($r, 't', $got[$r['id']]) : '';
-        $set->execute([$f !== '' ? 1 : -1, $r['id']]);
-        if ($f !== '') $n++;
+        if ($f !== '') { $set->execute([1, $r['id']]); $n++; }
+        elseif (isset($got[$r['id']])) $set->execute([-MBX_TRIES, $r['id']]);   // Datei da, aber nicht lesbar
         if (isset($got[$r['id']])) @unlink($got[$r['id']]);
         @unlink(mbx_dir('want') . '/' . $r['id']);
     }
     return $n;
 }
 
-/** Vorschauen vorab erzeugen (neueste zuerst, Wunschliste davor) */
+/** Vorschauen vorab erzeugen (neueste zuerst, Wunschliste davor); hört auf, sobald sich Zugang oder Not-Aus ändern */
 function mbx_prefetch(int $budget): int {
     $end = time() + $budget; $n = 0;
-    while (time() < $end && !nx_panic_on()) {
+    ma_refresh();
+    $c = mbx_cfg();
+    while (time() < $end && mbx_alive($c)) {
         $rows = mbx_wanted(8, null);
         if (count($rows) < 8) {
             clearstatcache();
             if ((int)@file_get_contents(mbx_dir() . '/size') > mbx_cap_bytes() * 0.8) { if (!$rows) break; }
             else {
-                $st = site_db()->query("SELECT * FROM medien_box WHERE thumb = 0 AND hidden = 0 AND kind <> 'video' AND size <= " . MBX_MAX_BYTES['bild'] . ' ORDER BY mtime DESC LIMIT ' . (8 - count($rows)));
+                $st = site_db()->query('SELECT * FROM medien_box WHERE thumb <= 0 AND thumb > -' . MBX_TRIES . " AND hidden = 0 AND kind <> 'video' AND size <= " . MBX_MAX_BYTES['bild'] . ' ORDER BY mtime DESC LIMIT ' . (8 - count($rows)));
                 $have = array_column($rows, 'id');
                 foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) if (!in_array($r['id'], $have, true)) $rows[] = $r;
             }
@@ -196,8 +212,9 @@ function mbx_prefetch(int $budget): int {
         $rows = mbx_group($rows);
         $slot = mbx_slot(5);
         if ($slot === null) break;
-        $got = mbx_thumbs($rows);
+        $got = mbx_thumbs($rows, true);
         fclose($slot);
+        if (!mbx_alive($c)) { mbx_cache_wipe(); break; }
         if ($got === 0) break;   // Box weg oder nur kaputte Dateien: nächster Lauf
         $n += $got;
     }
@@ -218,7 +235,7 @@ function mbx_wanted(int $max, ?string $except): array {
         if (count($rows) >= $max) break;
         $id = basename($f);
         $r = $id === $except ? null : mbx_item($id);
-        if (!$r || $r['kind'] === 'video' || (int)$r['thumb'] < 0 || is_file(mbx_cache_file($r, 't'))) { if ($id !== $except) @unlink($f); continue; }
+        if (!$r || $r['kind'] === 'video' || (int)$r['thumb'] <= -MBX_TRIES || is_file(mbx_cache_file($r, 't'))) { if ($id !== $except) @unlink($f); continue; }
         $rows[] = $r;
     }
     return $rows;
@@ -226,16 +243,9 @@ function mbx_wanted(int $max, ?string $except): array {
 
 /** Tor noch einmal frisch prüfen (nach langem Holen kann sich alles geändert haben) */
 function mbx_still_may(int $uid): bool {
-    $c = &setting_cache();
-    foreach (['discord_nsfw_off', 'media_mode_' . $uid, 'nsfw_age_' . $uid] as $k) {
-        $st = site_db()->prepare('SELECT value FROM settings WHERE key = ?');
-        $st->execute([$k]);
-        $v = $st->fetchColumn();
-        $st->closeCursor();
-        if ($v === false) unset($c[$k]); else $c[$k] = (string)$v;
-    }
+    ma_refresh();
     $u = user_load($uid);
-    return $u !== null && !empty($u['active']) && mbx_may($u, medien_gate($u));
+    return $u !== null && !empty($u['active']) && mbx_connected() && mbx_may($u, medien_gate($u));
 }
 
 /** ['status' => …, 'headers' => [Zeilen], 'file' => Pfad|'' , 'from' => Byte, 'len' => Byte] */
@@ -252,7 +262,7 @@ function mbx_serve(?array $u, array $G, string $id, string $k, string $range = '
     $file = mbx_cache_file($r, $v);
     clearstatcache();
     if (!is_file($file)) {
-        if ((int)$r['size'] > MBX_MAX_BYTES[$r['kind']] || ($v === 'o' && (int)$r['size'] > mbx_cap_bytes() * 0.9) || ($k === 't' && (int)$r['thumb'] < 0)) return $out(404);
+        if ((int)$r['size'] > MBX_MAX_BYTES[$r['kind']] || ($v === 'o' && (int)$r['size'] > mbx_cap_bytes() * 0.9) || ($k === 't' && (int)$r['thumb'] <= -MBX_TRIES)) return $out(404);
         @set_time_limit(900);
         ignore_user_abort(true);   // ein langes Video wird zu Ende geholt, auch wenn der Browser schon aufgibt
         $lock = fopen(mbx_dir('tmp') . '/' . $r['id'] . '.lock', 'c');
@@ -272,7 +282,7 @@ function mbx_serve(?array $u, array $G, string $id, string $k, string $range = '
         } finally { fclose($slot); fclose($lock); @unlink(mbx_dir('tmp') . '/' . $r['id'] . '.lock'); }
         clearstatcache();
         if (!is_file($file)) return $out(404);
-        if (!mbx_still_may((int)$u['id']) || !mbx_item($id)) return $out(404);
+        if (!mbx_still_may((int)$u['id']) || !mbx_item($id)) { mbx_cache_drop($id); return $out(404); }
     }
     $mime = $v === 't' || $v === 'v' ? 'image/webp' : mbx_real_mime($file, (string)$r['kind']);
     if ($mime === '') return $out(404);

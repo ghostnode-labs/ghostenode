@@ -71,10 +71,15 @@ $S = 'https://static1.e621.net/data/';
 $post = fn(string $id, array $tags = ['wolf'], array $x = []) => $x + ['provider' => 'e621', 'id' => $id, 'rating' => 'e', 'url' => $S . $id . '.png', 'ext' => 'png', 'tags' => $tags, 'title' => ''];
 $dl = ma_issue($post('1'), 'nsfw', $oid);
 $tok = $dl['f'][0]['t'];
-t($dl['f'][0]['n'] === 'e621_1.png' && ma_verify($tok)['u'] === $S . '1.png', 'Beleg für gefilterten Beitrag');
+t($dl['f'][0]['n'] === 'e621_1.png' && ma_verify($tok, $oid)['u'] === $S . '1.png', 'Beleg für gefilterten Beitrag');
 [$b, $s] = explode('.', $tok);
 $forged = ma_b64(str_replace('1.png', '2.png', (string)base64_decode(strtr($b, '-_', '+/')))) . '.' . $s;
-t(ma_verify($forged) === null && ma_verify($b . '.0000') === null && ma_verify('x') === null, 'geänderter oder erfundener Beleg ungültig');
+t(ma_verify($forged, $oid) === null && ma_verify($b . '.0000', $oid) === null && ma_verify('x', $oid) === null, 'geänderter oder erfundener Beleg ungültig');
+$raus = fn(array $x) => ma_sign($x + ma_verify($tok, $oid));   // gültig unterschrieben, aber mit anderem Konto/Alter
+t(ma_verify($tok, $R) === null && ma_verify($tok, 0) === null && ma_verify(ma_sign(array_diff_key(ma_verify($tok, $oid), ['b' => 1])), $oid) === null, 'Beleg gilt nur für das Konto, für das er ausgestellt wurde');
+$alt = $raus(['z' => time() - MA_BELEG_TTL - 5]);
+t(ma_verify($tok, $oid, true) !== null && ma_verify($alt, $oid, true) === null && ma_verify($raus(['z' => time() + 9999]), $oid, true) === null && ma_verify($alt, $oid) !== null, 'Beleg läuft nach einem Tag ab (gespeicherte zählen weiter)');
+t(ma_issue(['provider' => 'pixiv', 'url' => 'https://i.pximg.net/a.jpg', 'ext' => 'jpg'] + $post('p1', ['ロリ']), 'nsfw', $oid) === null && ma_issue(['provider' => 'pixiv', 'url' => 'https://i.pximg.net/a.jpg', 'ext' => 'jpg'] + $post('p1', ['狼']), 'nsfw', $oid) !== null, 'Pixiv: japanische Sperrbegriffe gelten auch beim Speichern');
 set_setting('media_owner_filter_' . $oid, '0');
 foreach ([['young'], ['loli', 'wolf'], ['cub'], ['teen'], ['wolf', 'schoolgirl']] as $i => $tags) t(ma_issue($post('m' . $i, $tags), 'nsfw', $oid) === null, 'kein Beleg trotz „Filter: aus“: ' . implode(' ', $tags));
 t(ma_issue($post('m9', ['wolf'], ['title' => '14-jährig']), 'nsfw', $oid) === null, 'kein Beleg bei Minderjährigen-Angabe im Titel');
@@ -88,14 +93,17 @@ $gal = ma_issue(['provider' => 'reddit', 'id' => 'abc', 'rating' => 'e', 'url' =
 t(count($gal['f']) === 2 && $gal['f'][1]['n'] === 'reddit_abc_2.mp4', 'Galerie: je erlaubte Originaldatei ein Beleg, fremder Rechner fällt weg');
 
 // Favoriten: nur gültige Belege zum selben Beitrag
-t(ma_fav_tokens(json_encode(['provider' => 'e621', 'id' => '1', 'dl' => $dl])) === [$tok] && ma_fav_tokens(json_encode(['provider' => 'e621', 'id' => '2', 'dl' => $dl])) === [], 'Favorit merkt den Beleg nur zum selben Beitrag');
-$fav = ma_annotate([['provider' => 'e621', 'id' => '1', 'dlt' => [$tok]], ['provider' => 'e621', 'id' => '7', 'url' => $S . '7.png', 'ext' => 'png', 'tags' => []]], 'nsfw', $oid, false);
+t(ma_fav_tokens(json_encode(['provider' => 'e621', 'id' => '1', 'dl' => $dl]), $oid) === [$tok] && ma_fav_tokens(json_encode(['provider' => 'e621', 'id' => '2', 'dl' => $dl]), $oid) === [] && ma_fav_tokens(json_encode(['provider' => 'e621', 'id' => '1', 'dl' => $dl]), $R) === [], 'Favorit merkt den Beleg nur zum selben Beitrag');
+$fav = ma_annotate([['provider' => 'e621', 'id' => '1', 'dlt' => [$alt]], ['provider' => 'e621', 'id' => '7', 'url' => $S . '7.png', 'ext' => 'png', 'tags' => []]], 'nsfw', $oid, false);
 t(isset($fav[0]['dl']) && !isset($fav[0]['dlt']) && !isset($fav[1]['dl']), 'Favoriten: Knopf nur mit gemerktem Beleg – nie aus Browser-Angaben neu ausgestellt');
+t(ma_verify($fav[0]['dl']['f'][0]['t'], $oid, true) !== null, 'Favoriten: alter gemerkter Beleg wird beim Anzeigen erneuert');
+t(!array_filter(ma_strip([['id' => '1', 'dlt' => [$tok], 'dl' => $dl]]), fn($p) => isset($p['dl']) || isset($p['dlt'])), 'ohne Rechte: gemerkte Belege werden nie ausgegeben');
 
 // ---- Einreihen
 $Gn = ['mode' => 'nsfw']; $Gs = ['mode' => 'sfw'];
 $r = ma_add($uO, $Gn, [$tok, $tok, $forged, 'quatsch', 5]);
 t($r === ['neu' => 1, 'schon' => 1, 'abgelehnt' => 3], 'einreihen: gültig einmal, doppelt „schon“, gefälscht abgelehnt');
+t(ma_add($uO, $Gn, [$alt, $raus(['b' => $R])])['abgelehnt'] === 2, 'einreihen: abgelaufener oder fremder Beleg abgelehnt');
 $t2 = ma_issue($post('2'), 'nsfw', $oid)['f'][0]['t'];
 t(ma_add($uO, $Gs, [$t2])['abgelehnt'] === 1, 'Tor zu (SFW-Modus): 18+-Beleg wird nicht eingereiht');
 set_setting('discord_nsfw_off', '1');
@@ -213,9 +221,9 @@ ma_run();
 t($row($i)['status'] === 'fertig', '… beim nächsten Lauf fertig');
 // voll
 $fake['free'] = 50 * 1048576; $i = $add('v1'); ma_run();
-t($row($i)['status'] === 'neu' && (int)$row($i)['versuche'] === 0 && str_contains(ma_status($oid)['hinweis'], 'voll'), 'Speicher voll: Auftrag wartet mit klarer Meldung');
+t($row($i)['status'] === 'neu' && (int)$row($i)['versuche'] === 0 && str_contains(ma_status($oid, true)['hinweis'], 'voll'), 'Speicher voll: Auftrag wartet mit klarer Meldung');
 $fake['free'] = 10 ** 10; ma_run();
-t($row($i)['status'] === 'fertig' && ma_status($oid)['hinweis'] === '', 'Platz wieder da: gespeichert');
+t($row($i)['status'] === 'fertig' && ma_status($oid, true)['hinweis'] === '', 'Platz wieder da: gespeichert');
 // Anmeldung fällt aus: nichts zählt als Versuch
 $i = $add('v2'); $fake['fail'] = 'Permission denied'; ma_run(); $fake['fail'] = '';
 t($row($i)['status'] === 'neu' && (int)$row($i)['versuche'] === 0 && !ma_connected(), 'Anmeldefehler: Aufträge warten, Zugang „nicht verbunden“');
@@ -236,19 +244,63 @@ $i = $add('z4'); $db->prepare('UPDATE medien_ablage SET user_id = ? WHERE id = ?
 t($row($i)['status'] === 'fehler', 'Zeile eines anderen Kontos wird nie geladen');
 $i = $add('z5'); $db->prepare("UPDATE medien_ablage SET url = 'https://evil.example/a.png' WHERE id = ?")->execute([$i]); ma_run();
 t($row($i)['status'] === 'fehler' && $row($i)['fehler'] === 'Beleg ungültig.', 'geänderte Adresse in der Zeile: Beleg passt nicht');
+// Änderungen eines ANDEREN Prozesses während des Laufs (am Zwischenspeicher dieses Prozesses vorbei)
+$extern = function (string $k, string $v) use ($db) { $q = $db->prepare('UPDATE settings SET value = ? WHERE key = ?'); $q->execute([$v, $k]); };
+$http = $GLOBALS['__net_http']; $sftp = $GLOBALS['__ma_sftp'];
+$i = $add('y1'); $i2 = $add('y2');
+$GLOBALS['__net_http'] = function (...$a) use ($http, $extern) { $extern('discord_nsfw_off', '1'); return $http(...$a); };
+ma_run(); $GLOBALS['__net_http'] = $http;
+t($row($i)['status'] === 'neu' && $row($i2)['status'] === 'neu' && (int)$row($i)['versuche'] === 0 && glob($box . '/e621_y*') === [], 'Not-Aus während des Ladens: nichts abgelegt, nichts weiter geladen');
+$extern('discord_nsfw_off', ''); ma_refresh();
+$GLOBALS['__ma_sftp'] = function (array $c, array $l, int $t) use ($sftp, $extern) { $r = $sftp($c, $l, $t); if (str_starts_with($c[0], 'put')) $extern('discord_nsfw_off', '1'); return $r; };
+ma_run(); $GLOBALS['__ma_sftp'] = $sftp;
+t($row($i)['status'] === 'neu' && glob($box . '/e621_y*') === [] && glob($box . '/.gnma-*') === [], 'Not-Aus während der Übertragung: .teil weg, kein fertiger Name');
+$extern('discord_nsfw_off', ''); ma_refresh();
+$behalten = ma_cfg_raw();
+$GLOBALS['__net_http'] = function (...$a) use ($http, $extern) { $extern(MA_SETTING, ''); return $http(...$a); };
+ma_run(); $GLOBALS['__net_http'] = $http;
+t(ma_cfg_raw() === '' && $row($i)['status'] === 'neu' && glob($box . '/e621_y*') === [], 'Zugang während des Laufs entfernt: bleibt entfernt, Lauf hört auf');
+$extern(MA_SETTING, $behalten); ma_refresh();
+$GLOBALS['__ma_sftp'] = function (array $c, array $l, int $t) use ($sftp, $extern) { $extern(MA_SETTING, ''); return $sftp($c, $l, $t); };
+t(err(fn() => ma_test()) !== '' && ma_cfg_raw() === '', 'Zugang während des Tests entfernt: bleibt entfernt');
+$GLOBALS['__ma_sftp'] = $sftp; $extern(MA_SETTING, json_encode(['uid' => $A] + json_decode($behalten, true)));
+t(ma_cfg() === [] && !ma_connected() && ma_run() === '', 'Zugang gilt nur für das Konto, das ihn eingetragen hat (Besitz gewechselt: leer)');
+$extern(MA_SETTING, $behalten); ma_run();
+t($row($i)['status'] === 'fertig' && $row($i2)['status'] === 'fertig', '… danach normal fertig');
+// Nichts blockiert die Schlange
+$i = $add('w1'); $GLOBALS['__ma_sftp'] = function (array $c, array $l, int $t) use ($sftp) { return str_starts_with($c[0], 'put') ? ['rc' => 124, 'out' => '', 'err' => ''] : $sftp($c, $l, $t); };
+ma_run(); ma_run(); ma_run(); $GLOBALS['__ma_sftp'] = $sftp;
+t($row($i)['status'] === 'fehler' && (int)$row($i)['versuche'] === 3, 'Zeitüberschreitung bei derselben Datei: nach 3 Läufen Fehler statt Endlosschleife');
+$i = $add('w2'); $db->prepare("UPDATE medien_ablage SET status = 'laedt', versuche = 2 WHERE id = ?")->execute([$i]);
+$i2 = $add('w3'); $db->prepare("UPDATE medien_ablage SET status = 'laedt' WHERE id = ?")->execute([$i2]); ma_run();
+t($row($i)['status'] === 'fehler' && $row($i2)['status'] === 'fertig' && (int)$row($i2)['versuche'] === 1, 'hängender Auftrag eines abgebrochenen Laufs zählt als Versuch');
+$db->beginTransaction(); $ins = $db->prepare("INSERT INTO medien_ablage (user_id, modus, quelle, post_id, url, beleg, status, created) VALUES (?, 'nsfw', 'e621', 'warte', ?, ?, 'neu', ?)");
+for ($k = 0; $k < 520; $k++) $ins->execute([$oid, $S . '1.png', $tok, time()]); $db->commit();
+$i = $add('w4', ['rating' => 's'], 'sfw'); set_setting('discord_nsfw_off', '1'); ma_run();
+t($row($i)['status'] === 'fertig' && str_contains(ma_status($oid, true)['hinweis'], 'geschlossen') && ma_status($oid, false)['hinweis'] === '', 'viele wartende Aufträge halten den Rest nicht auf; Hinweis darauf nie im SFW-Modus');
+set_setting('discord_nsfw_off', ''); $db->exec("DELETE FROM medien_ablage WHERE post_id IN ('warte', 'w4')");
+$i = $add('w5'); $GLOBALS['__ma_local_free'] = 10 ** 9; ma_run(); unset($GLOBALS['__ma_local_free']);
+t($row($i)['status'] === 'neu' && (int)$row($i)['versuche'] === 0 && str_contains(ma_status($oid, true)['hinweis'], 'Server'), 'zu wenig Platz auf dem Server: nichts laden, Auftrag wartet');
+$db->prepare('DELETE FROM medien_ablage WHERE id = ?')->execute([$i]); ma_run();
+$i = $add('z6'); $db->prepare("UPDATE medien_ablage SET url = 'https://evil.example/a.png' WHERE id = ?")->execute([$i]); ma_run();
 // Status, Noch einmal, Aufräumen, Haken
-$st = ma_status($oid);
+$st = ma_status($oid, true);
 t($st['fehler'] >= 3 && $st['gespeichert'] >= 5 && $st['liste'][0]['grund'] !== '' && !str_contains(json_encode($st), 'https://'), 'Stand: gespeichert/Fehler mit Grund, ohne Adressen');
-t(ma_retry($A, [$i]) === 0 && ma_retry($oid, [$i]) === 1 && $row($i)['status'] === 'neu', '„Noch einmal“ nur für eigene Fehler');
+$ss = ma_status($oid, false); $js = json_encode($ss) . ma_assets_html(['mode' => 'sfw'], $oid);
+t($ss['gesamt'] === 1 && $ss['fehler'] === 0 && $ss['liste'] === [] && !str_contains($js, 'e621_'), 'Seite im SFW-Modus: Zahlen und Namen nur von SFW-Aufträgen');
+t(ma_retry($A, [$i], true) === 0 && ma_retry($oid, [$i], false) === 0 && ma_retry($oid, [$i], true) === 1 && $row($i)['status'] === 'neu', '„Noch einmal“ nur für eigene Fehler');
 t(ma_annotate([$post('10')], 'nsfw', $oid, true)[0]['dl']['s'] === true, 'gespeichertes Medium trägt den Haken');
 $db->prepare("UPDATE medien_ablage SET created = ? WHERE id = ?")->execute([time() - MA_KEEP - 10, $i1]); ma_run();
 t($row($i1) === false, 'fertige Einträge nach 30 Tagen gelöscht');
 // ohne Zugang
-$saved = ma_cfg(); ma_cfg_remove(); $i = $add('n1'); $fake['log'] = [];
+$saved = ma_cfg(); ma_cfg_remove(); $i = $add('n0'); $db->prepare("UPDATE medien_ablage SET status = 'fertig', created = ? WHERE id = ?")->execute([time() - MA_KEEP - 10, $i]); ma_run();
+t($row($i) === false, 'alte Einträge werden auch ohne Zugang gelöscht');
+$i = $add('n1'); $fake['log'] = [];
 t(ma_run() === '' && $fake['log'] === [] && $row($i)['status'] === 'neu', 'ohne Zugang endet der Lauf sofort');
 ma_cfg_store($saved);
 // Export und Konto-Löschung
-$ex = me_export($uO);
+$ex = me_export($uO); require_once $root . '/inc/modules/adult94.php'; $ex18 = a94_collect($oid, '')['data']['medien_ablage'] ?? [];
+t(array_unique(array_column($ex['medien_ablage'], 'modus')) === ['sfw'] && count($ex18) > 3 && !isset($ex18[0]['beleg']), 'Datenexport: 18+-Aufträge nur im eigenen Export hinter dem Tor');
 t(!empty($ex['medien_ablage']) && !str_contains(json_encode($ex['medien_ablage']), '"beleg"') && !str_contains(json_encode($ex), $ok['password']), 'Datenexport: Aufträge ohne Belege, nie das Passwort');
 
 // ---- echter Holweg (curl) gegen einen lokalen Test-Webserver: Strom in die Datei, Weiterleitung, Grenze, Abbruch
@@ -287,6 +339,10 @@ $argv = (string)@file_get_contents($tmp . '/argv');
 t(!str_contains($argv, $pw) && trim((string)@file_get_contents($tmp . '/askout')) === $pw && !str_contains((string)@file_get_contents($tmp . '/askfile'), $pw), 'Passwort nur über die Umgebung (nie argv oder Datei), auch mit Sonderzeichen');
 t(str_contains($argv, "StrictHostKeyChecking=yes") && str_contains($argv, "-P\n23\n") && str_contains($argv, 'BatchMode=no') && str_contains($argv, "u1-sub1@u1-sub1.your-storagebox.de") && file_get_contents($tmp . '/stdin') === "@ls -1a\n", 'sftp: strenger Hostschlüssel, Port 23, Stapel über stdin');
 t(glob(DATA_DIR . '/medien-ablage/{ask,kh}-*', GLOB_BRACE) === [], 'Hilfsdateien wieder gelöscht');
+file_put_contents($tmp . '/hang', "#!/bin/bash\ntrap 'echo ende > $tmp/term; exit 1' TERM\nwhile :; do sleep 0.1; done\n"); chmod($tmp . '/hang', 0755);
+$GLOBALS['__ma_sftp_bin'] = $tmp . '/hang'; $z = microtime(true);
+$r = ma_sftp(['ls -1a'], ['host' => 'u1-sub1.your-storagebox.de', 'user' => 'u1-sub1', 'pass' => 'x', 'known' => 'x'], 1);
+t($r['rc'] === 124 && microtime(true) - $z < 5 && is_file($tmp . '/term'), 'Zeitgrenze: sftp wird ordentlich beendet (räumt sein ssh-Kind auf)');
 unset($GLOBALS['__ma_sftp_bin']);
 $srv = '/usr/lib/openssh/sftp-server';
 if (is_executable($srv)) {   // echte sftp-Befehle gegen den lokalen sftp-server (ohne Netz)
@@ -331,10 +387,15 @@ $login = function (int $u) use ($tmp) { $jar = $tmp . '/jar_' . $u; req('/__test
 $marks = '/mdaData|mdaBar|mdaCard|medien-ablage|mda-|meinen Speicher|Storage Box/i';
 try {
     $jO = $login($oid); $jA = $login($A); $jR = $login($R);
+    set_setting('nsfw_favs_' . $A, json_encode([['key' => 'e621:1', 'mode' => 'nsfw', 'dlt' => [$tok], 'artists' => [], 'sample' => $S . '1.png', 'preview' => $S . '1.png', 'page' => $S . '1.png'] + $post('1')]));
+    set_setting('media_mode_' . $A, 'nsfw');
+    $x = req('/medien.php', $jA, ['act' => 'favs'])['body'];
+    t(str_contains($x, 'e621:1') && !str_contains($x, '"dlt"') && !str_contains($x, '"dl"'), 'Favoriten eines anderen Kontos: gemerkte Belege stehen nie in der Antwort');
     foreach (['sfw', 'nsfw'] as $mode) {
         set_setting('media_mode_' . $oid, $mode); set_setting('media_mode_' . $A, $mode); set_setting('media_mode_' . $R, $mode);
         $o = req('/medien.php', $jO)['body'];
         t(str_contains($o, 'id="mdaBar"') && str_contains($o, 'id="mdaCard"') && str_contains($o, 'medien-ablage.js') && !str_contains($o, $ok['password']), $mode . ': Besitzerin sieht Leiste und Karte');
+        t(str_contains($o, 'e621_') === ($mode === 'nsfw'), $mode . ': Dateinamen aus dem anderen Bereich ' . ($mode === 'nsfw' ? 'sichtbar' : 'nirgends im HTML'));
         foreach ([['andere Person', $jA], ['Admin-Konto', $jR], ['Gast', '']] as [$who, $jar]) {
             $h = req('/medien.php', $jar)['body'];
             t($h !== '' && !preg_match($marks, $h), "$mode: $who – nichts davon im HTML");

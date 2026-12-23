@@ -104,7 +104,7 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 $had = false;
                 foreach ($l as $i => $f) if ($f['key'] === $p['key']) { unset($l[$i]); $had = true; }
                 require_once __DIR__ . '/medien_ablage.php';
-                if (ma_allowed(current_user()) && ($dlt = ma_fav_tokens((string)($in['post'] ?? '')))) $p['dlt'] = $dlt;   // Download-Beleg für die Besitzerin mitmerken
+                if (ma_allowed(current_user()) && ($dlt = ma_fav_tokens((string)($in['post'] ?? ''), $uid))) $p['dlt'] = $dlt;   // Download-Beleg für die Besitzerin mitmerken
                 if (!$had) array_unshift($l, ['mode' => 'nsfw', 'sig' => ''] + $p + ['added' => time()]);   // Medien: Eintrag aus dem NSFW-Modus
                 nsfw_favs_save($uid, $l);
                 $out = ['fav' => !$had, 'msg' => $had ? 'Aus den Favoriten entfernt.' : 'Zu den Favoriten.'];

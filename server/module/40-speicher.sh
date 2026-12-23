@@ -440,6 +440,7 @@ sp_setup() {   # ghostnode speicher einrichten [--host= --user= --port=23 --pfad
     sp_valid || die "Eingabe ungültig – nichts verändert."
     sp_conflict "$SP_HOST" "$SP_USER" || die "Zusatzspeicher NICHT eingerichtet – nichts verändert."
     ! declare -F spi_conflict >/dev/null || spi_conflict "$SP_HOST" "$SP_USER" || die "Zusatzspeicher NICHT eingerichtet – nichts verändert."   # 📥 nie der Import-Zugang
+    ! declare -F ma_conflict >/dev/null || ma_conflict "$SP_USER" || die "Zusatzspeicher NICHT eingerichtet – nichts verändert."   # 🖼 nie der Zugang der Medien-Ablage
     if [ -n "$(sp_active_names)" ] && [ "$new" = 0 ]; then
         local oh ou op; oh=$(sed -n "s/^SP_HOST='\(.*\)'\$/\1/p" "$SP_CONF"); ou=$(sed -n "s/^SP_USER='\(.*\)'\$/\1/p" "$SP_CONF"); op=$(sed -n "s/^SP_PFAD='\(.*\)'\$/\1/p" "$SP_CONF")
         [ "$oh|$ou|$op" = "$SP_HOST|$SP_USER|$SP_PFAD" ] || die "Es sind Bereiche ausgelagert ($(sp_active_names | tr '\n' ' ')) – Host/Benutzer/Ordner erst ändern, wenn alle zurückgeholt sind (ghostnode speicher bereich aus alle)."
