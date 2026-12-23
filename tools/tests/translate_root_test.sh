@@ -62,12 +62,13 @@ FREE_KB=99999999
 df() { echo "Filesystem 1024-blocks Used Available Capacity Mounted"; echo "/dev/vda 100000000 1 $FREE_KB 1% /"; }
 PIP_FAIL=''
 python3() {
-    if [ "${1:-} ${2:-}" = "-m venv" ]; then
+    if [ "${1:-} ${2:-} ${3:-}" = "-I -m venv" ]; then
+        set -- "$1" "$2" "$4"
         mkdir -p "$3/bin" "$3/lib"
         printf '#!/bin/sh\necho "venv-python $*" >> "%s"\n[ -f "%s/pip-fail" ] && case "$*" in *requirements*) exit 1 ;; esac\nexit 0\n' "$LOG" "$T" > "$3/bin/python"; chmod +x "$3/bin/python"
     else command python3 "$@"; fi
 }
-SMOKE=200; NOKEY=400
+SMOKE=200; NOKEY=400; TRANS='Guten Morgen'
 curl() {   # Downloads echt (file://), die Übersetzungs-API ist eine Attrappe
     local a url='' o=/dev/null w=0 prev='' data=''
     for a in "$@"; do
@@ -79,7 +80,8 @@ curl() {   # Downloads echt (file://), die Übersetzungs-API ist eine Attrappe
     echo "curl $*" >> "$LOG"; printf '%s\n' "$data" >> "$BODIES"
     local code=$SMOKE
     [[ "$data" == *api_key* ]] || code=$NOKEY
-    [ "$o" = /dev/null ] || printf '{"translatedText":"Guten Morgen"}' > "$o"
+    local txt=$TRANS
+    [ "$o" = /dev/null ] || printf '{"translatedText":"%s"}' "$txt" > "$o"
     [ "$w" = 1 ] && printf '%s' "$code"
     return 0
 }
@@ -108,7 +110,34 @@ GTR_DIR=$T/opt/translate; GTR_DATA=$T/var/ghostnode-translate; GTR_CONF_DIR=$T/x
 GTR_CONF=$CONF_DIR/translate.conf; GTR_ENV=$CONF_DIR/translate.env; GTR_PROXYD=/bin/true; GTR_MEMINFO=$T/meminfo; GTR_LOG_DIR=$T/log; GTR_LOG_DELAY=0; GTR_WAIT=5
 mkdir -p "$GTR_UNIT_DIR" "$T/x" "$T/log"; echo "MemTotal:       16000000 kB" > "$GTR_MEMINFO"
 DOMAIN=example.org; APP_USER=www-data; HAS_SYSTEMD=1; ARGS=(); FAILS=0
-run() { : > "$OUT"; ( "$@" ) > "$T/stdout" 2>&1; }
+run() { : > "$OUT"; ( set -Eeuo pipefail; "$@" ) > "$T/stdout" 2>&1; }   # wie im Script: set -Eeuo pipefail
+# Benutzer-Attrappen: gibt es gn-libre?
+id() { if [ "${1:-}" = -u ] && [ "${2:-}" = gn-libre ]; then [ -e "$T/user-da" ]; else command id "$@"; fi; }
+svc_user() { echo "svc_user $*" >> "$LOG"; : > "$T/user-da"; }
+userdel() { echo "userdel $*" >> "$LOG"; rm -f "$T/user-da"; }
+
+# ---- Liste vor der Einrichtung (früher Abbruch unter set -e)
+run gtr_lang_cmd liste; t $(( $? == 0 )) "sprachen liste ohne Einrichtung"; has "$T/stdout" '^  ja +-'; ok_ "… zeigt die Sprachen"
+run cmd_translate; t $(( $? == 0 )) "status ohne Einrichtung"
+
+# ---- Erste Einrichtung übersetzt Unsinn: nichts bleibt, was nach „eingerichtet“ aussieht
+printf "FREMD='x'\n" > "$GTR_ENV"
+for TRANS in 'Die die die' '' 'Hallo'; do
+    run gtr_install; t $(( $? != 0 )) "Ergebnis „$TRANS“: Einrichtung scheitert"
+    [ ! -e "$GTR_CONF" ] && [ ! -e "$GTR_DIR/venv" ] && [ -z "$(ls -A "$GTR_UNIT_DIR")" ] && [ "$(cat "$GTR_ENV")" = "FREMD='x'" ] && has "$OUT" 'übersetzt nicht brauchbar'; ok_ "… Konfiguration, Units und eigene Einträge zurückgenommen, fremde bleiben"
+done
+TRANS='Guten Morgen'; rm -rf "$GTR_DIR" "$GTR_DATA" "$GTR_CONF_DIR"; rm -f "$GTR_ENV" "$T/user-da"
+
+# ---- translate.env: Schreibfehler verlieren nie den DeepL-Schlüssel
+printf "GN_DEEPL_KEY='abc-behalten-0123456789'\nGN_LIBRETRANSLATE_URL='http://127.0.0.1:18170'\n" > "$GTR_ENV"; VORHER=$(cat "$GTR_ENV")
+for w in '' neu; do
+    ( trap '' XFSZ; ulimit -f 0; set -Eeuo pipefail; die() { exit 7; }; gtr_env_set GN_LIBRETRANSLATE_URL "$w" ) >/dev/null 2>&1; t $(( $? != 0 )) "volle Platte (Wert „$w“): Abbruch"
+    [ "$(cat "$GTR_ENV")" = "$VORHER" ]; ok_ "… translate.env unverändert"
+done
+( set -Eeuo pipefail; die() { exit 7; }; grep() { return 2; }; gtr_env_set GN_LIBRETRANSLATE_URL '' ) >/dev/null 2>&1; t $(( $? == 7 )) "Lesefehler: Abbruch"
+[ "$(cat "$GTR_ENV")" = "$VORHER" ]; ok_ "… unverändert"
+[ -z "$(ls "$CONF_DIR"/translate.env.* 2>/dev/null)" ]; ok_ "… keine Reste"
+printf "GN_LIBRETRANSLATE_URL='x'\n" > "$GTR_ENV"; run gtr_env_set GN_LIBRETRANSLATE_URL ''; t $(( $? == 0 )) "letzte eigene Zeile: Datei weg"; [ ! -e "$GTR_ENV" ]; ok_ "… gelöscht"
 
 # ---- Voraussetzungen: nichts wird geändert
 FREE_KB=4000000; run gtr_install; t $(( $? != 0 )) "Plattenmangel: Abbruch"
@@ -123,13 +152,13 @@ rm -f "$T/pip-fail"
 cp "$T/rel/translate-fr_en.argosmodel" "$T/orig"; echo kaputt >> "$T/rel/translate-fr_en.argosmodel"
 run gtr_install; t $(( $? != 0 )) "falsche Modell-Summe: Abbruch"
 has "$OUT" 'Prüfsumme stimmt NICHT' && [ ! -e "$GTR_DATA/packages" ] && [ ! -e "$GTR_ENV" ] && [ ! -e "$GTR_UNIT_DIR/ghostnode-translate.socket" ]; ok_ "… nichts aktiviert"
-[ -z "$(find "$GTR_DATA" -name '.laden.*' -o -name '*.argosmodel')" ]; ok_ "… keine Reste"
+[ -z "$(find "$GTR_DATA" -name '.laden.*' -o -name 'fr_en-*.argosmodel')" ]; ok_ "… keine halben oder falschen Dateien (geprüfte bleiben für den nächsten Versuch)"
 cp "$T/orig" "$T/rel/translate-fr_en.argosmodel"
 
 # ---- Einrichten (vorher ein DeepL-Schlüssel und eine fremde Zeile)
 DK=deepl-test-0123456789abcdef:fx
 printf "GN_DEEPL_KEY='%s'\nFREMD='bleibt'\n" "$DK" > "$GTR_ENV"
-rm -rf "$GTR_DIR"; : > "$LOG"; run gtr_install; t $(( $? == 0 )) "install läuft durch ($(tail -n 3 "$OUT"))"
+rm -rf "$GTR_DIR"; rm -f "$T/user-da"; : > "$LOG"; run gtr_install; t $(( $? == 0 )) "install läuft durch ($(tail -n 3 "$OUT"))"
 has "$LOG" 'pip install .*--require-hashes .*--no-deps -r .*/build-' && has "$LOG" 'pip install .*--require-hashes .*--only-binary=:all: .*--no-deps -r .*/requirements-'; ok_ "pip nur mit Hashes, ohne Nachziehen von Abhängigkeiten"
 has "$LOG" 'svc_user gn-libre' && has "$LOG" 'need_port 18170 systemd' && has "$LOG" 'need_port 18171'; ok_ "eigener Benutzer, Ports geprüft"
 [ -f "$GTR_DIR/venv/start.py" ] && [ "$(ls "$GTR_DATA/packages" | wc -l)" = 4 ] && [ -f "$GTR_DATA/home/.local/share/argos-translate/minisbd/fr.onnx" ]; ok_ "de, en, fr: vier Modelle und Satzgrenzen am erwarteten Ort"
@@ -138,7 +167,7 @@ E=$GTR_UNIT_DIR/ghostnode-translate-engine.service; P=$GTR_UNIT_DIR/ghostnode-tr
 grep -qxF 'ListenStream=127.0.0.1:18170' "$K" && has "$P" 'systemd-socket-proxyd|/bin/true --exit-idle-time=900 127.0.0.1:18171' && grep -qxF 'StopWhenUnneeded=yes' "$E"; ok_ "Start bei Bedarf: Socket, Weiterleitung, Ende im Leerlauf"
 ! grep -rq '0\.0\.0\.0\|ListenStream=\[' "$GTR_UNIT_DIR" && ! grep -vE '^[[:space:]]*#' "$M" | grep -qE 'nginx|certbot|ufw|0\.0\.0\.0'; ok_ "nie öffentlich: kein nginx, keine Firewall, kein 0.0.0.0"
 for l in 'StandardOutput=null' 'StandardError=journal' 'LimitCORE=0' 'IPAddressDeny=any' 'IPAddressAllow=localhost' 'NoNewPrivileges=true' 'ProtectSystem=strict' \
-    'MemoryDenyWriteExecute=true' 'CapabilityBoundingSet=' 'MemoryMax=2048M' 'CPUQuota=200%' 'User=gn-libre' "LoadCredential=apikey:$GTR_CONF_DIR/apikey"; do
+    'MemorySwapMax=0' 'CapabilityBoundingSet=' 'MemoryMax=2048M' 'CPUQuota=200%' 'User=gn-libre' "LoadCredential=apikey:$GTR_CONF_DIR/apikey"; do
     grep -qxF "$l" "$E" || t 0 "Unit: $l"
 done; t 1 ""
 for v in LT_DISABLE_WEB_UI=true LT_DISABLE_FILES_TRANSLATION=true LT_SUGGESTIONS=false LT_METRICS=false LT_UPDATE_MODELS=false LT_API_KEYS=true LT_UNDER_ATTACK=true \
@@ -146,6 +175,11 @@ for v in LT_DISABLE_WEB_UI=true LT_DISABLE_FILES_TRANSLATION=true LT_SUGGESTIONS
     hasf "$E" "$v" || t 0 "Unit: $v"
 done; t 1 ""
 ! grep -qE 'LT_LOAD_ONLY|ReadWritePaths' "$E"; ok_ "Dienst schreibt nichts; geladen wird nur, was da ist"
+! grep -q '^MemoryDenyWriteExecute' "$E" && grep -qxF 'MemoryDenyWriteExecute=true' "$P"; ok_ "W+X-Verbot nur beim Weiterleiter, nicht bei der Engine (oneDNN)"
+# ExecStartPost: tote Engine sofort
+POST=$(sed -n "s/^ExecStartPost=\/bin\/sh -c '\(.*\)'$/\1/p" "$E" | sed 's/\$\$/$/g; s/18171/1/')
+sleep 0 & TOT=$!; wait "$TOT"; s0=$(date +%s); MAINPID=$TOT sh -c "$POST"; rc=$?; t $(( rc != 0 && $(date +%s) - s0 < 4 )) "ExecStartPost bricht bei toter Engine sofort ab"
+[[ "$(readlink "$GTR_DIR/venv")" =~ ^venv-[0-9.]+-[0-9a-f]{8}-py3[0-9]+$ ]]; ok_ "venv-Name mit Version, Summe und Python-Version"
 KEY=$(cat "$GTR_CONF_DIR/apikey"); [[ "$KEY" =~ ^[A-Za-z0-9]{40}$ ]] && [ "$(stat -c %a "$GTR_CONF_DIR/apikey")" = 600 ] && [ "$(stat -c %a "$GTR_CONF_DIR")" = 700 ]; ok_ "API-Schlüssel 0600 root"
 [ "$(stat -c %a "$GTR_ENV")" = 640 ] && has "$LOG" 'chown root:www-data .*translate.env' && hasf "$GTR_ENV" "GN_LIBRETRANSLATE_URL='http://127.0.0.1:18170'" \
     && hasf "$GTR_ENV" "GN_LIBRETRANSLATE_KEY='$KEY'"; ok_ "translate.env 0640 root:Web-Benutzer mit Adresse und Schlüssel"
@@ -174,15 +208,38 @@ run gtr_lang_cmd entfernen de; t $(( $? != 0 )) "die letzte Sprache neben Englis
 ARGS=()
 
 # ---- Rückweg: neuer Stand übersetzt nicht
-OLD_SET=$(readlink "$GTR_DATA/packages"); SMOKE=500; ARGS=(--ja); run gtr_lang_cmd add fr; t $(( $? != 0 )) "übersetzt nicht: Abbruch"
-[ "$(readlink "$GTR_DATA/packages")" = "$OLD_SET" ] && [ "$(gtr_langs)" = "de en" ] && has "$OUT" 'zurück auf den Stand davor' && hasf "$GTR_ENV" 'GN_LIBRETRANSLATE_URL'; ok_ "… alter Satz und alte Sprachen gelten wieder"
-SMOKE=200; ARGS=()
+OLD_SET=$(readlink "$GTR_DATA/packages"); OLD_UNIT=$(cat "$E"); SMOKE=500; ARGS=(--ja); run gtr_lang_cmd add fr; t $(( $? != 0 )) "übersetzt nicht: Abbruch"
+[ "$(readlink "$GTR_DATA/packages")" = "$OLD_SET" ] && [ "$(gtr_langs)" = "de en" ] && has "$OUT" 'zurückgeholte alte Stand' && hasf "$GTR_ENV" 'GN_LIBRETRANSLATE_URL'; ok_ "… alter Satz und alte Sprachen gelten wieder"
+[ "$(cat "$E")" = "$OLD_UNIT" ] && has "$OUT" 'auch der zurückgeholte alte Stand nicht'; ok_ "… alte Units zurück, Ergebnis der erneuten Prüfung ehrlich gemeldet"
+SMOKE=200
+# nur der neue Stand ist kaputt → zurück, und das wird bestätigt
+eval "$(declare -f gtr_smoke | sed '1s/gtr_smoke/gtr_smoke_echt/')"; : > "$T/n"
+gtr_smoke() { echo x >> "$T/n"; [ "$(wc -l < "$T/n")" -gt 1 ] && gtr_smoke_echt; }
+run gtr_lang_cmd add fr; t $(( $? != 0 )) "neuer Stand kaputt, alter heil"
+has "$OUT" 'er übersetzt wieder' && [ "$(gtr_langs)" = "de en" ] && [ "$(cat "$E")" = "$OLD_UNIT" ]; ok_ "… zurück auf den alten Stand, bestätigt"
+eval "$(declare -f gtr_smoke_echt | sed '1s/gtr_smoke_echt/gtr_smoke/')"; ARGS=()
+
+# ---- abgebrochener Download: geprüfte Dateien werden wiederverwendet
+rm -rf "${GTR_DATA:?}"/sets/"$(gtr_set_name de en fr)"   # der fertige Satz von oben
+cp "$T/rel/translate-en_fr.argosmodel" "$T/orig"; echo kaputt >> "$T/rel/translate-en_fr.argosmodel"
+ARGS=(--ja); run gtr_lang_cmd add fr; t $(( $? != 0 )) "zweites Modell kaputt: Abbruch"
+[ "$(ls "$GTR_DATA/laden" | grep -c '^fr_en-')" = 1 ]; ok_ "… das geprüfte erste bleibt liegen"
+mv "$T/orig" "$T/rel/translate-en_fr.argosmodel"; mv "$T/rel/translate-fr_en.argosmodel" "$T/weg.argosmodel"
+run gtr_lang_cmd add fr; t $(( $? == 0 )) "erneut: ohne das erste noch einmal zu laden ($(tail -n 2 "$OUT"))"
+[ ! -e "$GTR_DATA/laden" ]; ok_ "… danach aufgeräumt"
+mv "$T/weg.argosmodel" "$T/rel/translate-fr_en.argosmodel"; run gtr_lang_cmd entfernen fr; ARGS=()
 
 # ---- Selbsttest
 FAILS=0; : > "$OUT"; ( FAILS=0; gtr_check; [ "$FAILS" = 0 ] ) >/dev/null 2>&1; ok_ "check: alles grün"
 : > "$OUT"; ( SS_ADDR=0.0.0.0; gtr_check ) >/dev/null 2>&1; has "$OUT" 'FAIL .*NICHT nur auf 127.0.0.1'; ok_ "check: öffentlicher Anschluss fällt auf"
 : > "$OUT"; ( LEAK=1; gtr_check ) >/dev/null 2>&1; has "$OUT" 'FAIL .*steht in einem Protokoll'; ok_ "check: Probetext im Journal fällt auf"
 : > "$OUT"; ( NOKEY=200; gtr_check ) >/dev/null 2>&1; has "$OUT" 'FAIL .*ohne Schlüssel nutzbar'; ok_ "check: Übersetzung ohne Schlüssel fällt auf"
+: > "$OUT"; ( set -Eeuo pipefail; TRANS='Die die die'; gtr_check ) >/dev/null 2>&1; has "$OUT" 'FAIL .*übersetzt nicht brauchbar'; ok_ "check: unsinniger Inhalt fällt auf"
+run cmd_translate; t $(( $? == 0 )) "status unter set -e"
+ARGS=(test); run cmd_translate; t $(( $? == 0 )) "test unter set -e ($(tail -n 2 "$OUT"))"; ARGS=()
+TRANS='Die die die'; ARGS=(test); run cmd_translate; t $(( $? != 0 )) "test: unsinniger Inhalt fällt auf"; ARGS=(); TRANS='Guten Morgen'
+: > "$OUT"; ( set -Eeuo pipefail; journalctl() { local i=0; printf '%s\n' "$(tail -n 3 "$BODIES")"; while [ $i -lt 20000 ]; do echo "Füllzeile $i ................................"; i=$((i+1)); done; }; gtr_check ) >/dev/null 2>&1; has "$OUT" 'FAIL .*steht in einem Protokoll'; ok_ "check: Treffer am Anfang eines langen Journals wird nicht übersehen"
+: > "$OUT"; ( set -Eeuo pipefail; journalctl() { return 1; }; gtr_check ) >/dev/null 2>&1; has "$OUT" 'WARN .*Journal nicht lesbar'; ok_ "check: unlesbares Journal gilt nicht als sauber"
 ! grep -qF "$KEY" "$OUT" "$LOG"; ok_ "check zeigt den Schlüssel nie"
 
 # ---- dauerhaft (ohne proxyd bzw. auf Wunsch)
@@ -209,6 +266,9 @@ ARGS=(--ja); run gtr_remove; t $(( $? == 0 )) "remove --ja"
 [ ! -e "$GTR_DIR" ] && [ ! -e "$GTR_DATA" ] && [ ! -e "$GTR_CONF_DIR" ] && [ ! -e "$GTR_CONF" ] && [ -z "$(ls -A "$GTR_UNIT_DIR")" ]; ok_ "… alles weg"
 ! grep -q LIBRETRANSLATE "$GTR_ENV" && hasf "$GTR_ENV" "GN_DEEPL_KEY='$NK'"; ok_ "… Einträge der Webseite zurückgenommen, DeepL bleibt"
 ! gtr_installed; ok_ "… gilt als nicht eingerichtet"
+has "$LOG" 'userdel gn-libre'; ok_ "… von uns angelegter Benutzer entfernt"
+# ein vorhandener Benutzer bleibt
+: > "$T/user-da"; ARGS=(); run gtr_install; : > "$LOG"; ARGS=(--ja); run gtr_remove; t $(( $? == 0 )) "remove mit fremdem Benutzer"; ! has "$LOG" userdel; ok_ "… er bleibt"
 
 # ---- Einbindung
 ROOT=$SRV/ghostnode-root.sh

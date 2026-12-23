@@ -28,6 +28,13 @@ const GT_PER_MINUTE = 20;
 const GT_PARALLEL = 2;
 /** DeepL-Verbrauch in der Zentrale so lange merken (Sekunden) */
 const GT_USAGE_TTL = 600;
+/** LibreTranslate auf dem eigenen Server: lange Texte brauchen auf kleinen Servern über eine halbe Minute (PHP-Grenze 120 s, nginx 120 s) */
+const GT_LIBRE_TIMEOUT = 100;
+/** Sprachliste des eigenen Servers so lange merken; ein Fehlschlag wird nur kurz gemerkt */
+const GT_LANGS_TTL = 600;
+const GT_LANGS_FAIL_TTL = 60;
+/** Wartezeit auf die Sprachliste beim Seitenaufbau (deckt einen Kaltstart) */
+const GT_LANGS_TIMEOUT = 8;
 const GT_TZ = 'Europe/Berlin';
 /** Zielsprachen mit Anrede-Stufen bei DeepL (für den Hinweis in der Oberfläche; gesendet wird immer prefer_*, also nie ein Fehler) */
 const GT_FORMAL = ['DE', 'FR', 'IT', 'ES', 'NL', 'PL', 'PT-BR', 'RU', 'JA'];
@@ -122,16 +129,42 @@ function gt_sources(): array {
 }
 /** Name am Ergebnis */
 function gt_by_text(string $provider): string { return $provider === 'libre' ? 'Übersetzt auf dem GhostNode-Server' : 'Übersetzt mit DeepL'; }
-/** Sprachkennung für LibreTranslate (libretranslate/language.py: zh-Hans, zh-Hant, pt-BR, nb) */
+/** Sprachkennung für LibreTranslate (libretranslate/language.py: zh-Hans, zh-Hant, nb). Portugiesisch gibt es als Modell nur als „pt“. */
 function gt_libre_code(string $code): string {
-    return ['ZH' => 'zh-Hans', 'ZH-HANS' => 'zh-Hans', 'ZH-HANT' => 'zh-Hant', 'PT-BR' => 'pt-BR', 'EN-US' => 'en', 'EN-GB' => 'en'][$code] ?? strtolower($code);
+    return ['ZH' => 'zh-Hans', 'ZH-HANS' => 'zh-Hans', 'ZH-HANT' => 'zh-Hant', 'PT' => 'pt', 'PT-BR' => 'pt', 'PT-PT' => 'pt', 'EN-US' => 'en', 'EN-GB' => 'en'][$code] ?? strtolower($code);
+}
+
+/** Sprachen, die der eigene Server kann (GET /languages), kurz gemerkt → Liste der LibreTranslate-Kennungen oder null (unbekannt) */
+function gt_libre_langs(): ?array {
+    $base = gt_env()['libre'];
+    if ($base === '') return null;
+    $c = json_decode(setting('ghosttranslate_libre_langs', ''), true);
+    if (is_array($c) && ($c['base'] ?? '') === $base && is_int($c['until'] ?? null) && $c['until'] > gt_now()) return is_array($c['langs'] ?? null) ? $c['langs'] : null;
+    [$code, $raw] = tr_http($base . '/languages', ['Accept: application/json'], null,
+        [CURLOPT_TIMEOUT => GT_LANGS_TIMEOUT, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_PROTOCOLS => CURLPROTO_HTTP, CURLOPT_PROXY => '']);
+    $d = $code === 200 && $raw !== false ? json_decode($raw, true) : null;
+    $langs = [];
+    foreach (is_array($d) ? $d : [] as $l) if (is_array($l) && is_string($l['code'] ?? null) && preg_match('/^[A-Za-z-]{2,10}$/D', $l['code'])) $langs[] = $l['code'];
+    $langs = $langs ?: null;
+    set_setting('ghosttranslate_libre_langs', (string)json_encode(['base' => $base, 'until' => gt_now() + ($langs ? GT_LANGS_TTL : GT_LANGS_FAIL_TTL), 'langs' => $langs]));
+    return $langs;
+}
+/** Zielsprachen, die der eigene Server nicht kann → [Code => true]. Unbekannte Liste: nichts ausblenden. */
+function gt_libre_missing(): array {
+    $langs = gt_libre_langs();
+    if ($langs === null) return [];
+    $out = [];
+    foreach (array_keys(TR_LANGS) as $code) if (!in_array(gt_libre_code($code), $langs, true)) $out[$code] = true;
+    return count($out) === count(TR_LANGS) ? [] : $out;
 }
 
 function gt_libre(string $base, string $key, string $text, string $target, string $source): array {
     $body = ['q' => $text, 'source' => $source === '' ? 'auto' : gt_libre_code($source), 'target' => gt_libre_code($target), 'format' => 'text'];
     if ($key !== '') $body['api_key'] = $key;
     [$code, $raw, , $sent] = tr_http($base . '/translate', ['Content-Type: application/json', 'Accept: application/json'], (string)json_encode($body, JSON_UNESCAPED_UNICODE),
-        [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_PROTOCOLS => CURLPROTO_HTTP, CURLOPT_PROXY => '']);
+        [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => GT_LIBRE_TIMEOUT, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_PROTOCOLS => CURLPROTO_HTTP, CURLOPT_PROXY => '']);
+    // gesendet, aber keine Antwort (Zeitgrenze): 408 nur als Kennzeichen für die Meldung – bleibt gebucht wie jeder Fehler nach dem Senden
+    if ($raw === false && $sent && $code === 0) throw new RuntimeException('LibreTranslate: keine Antwort', 408);
     if ($raw === false) throw tr_fail('LibreTranslate nicht erreichbar', $code, $sent);
     $d = json_decode($raw, true);
     if ($code !== 200 || !is_array($d) || !is_string($d['translatedText'] ?? null)) throw tr_fail('LibreTranslate: Fehler', $code, $sent);
@@ -286,6 +319,7 @@ function gt_error_text(string $provider, int $code): string {
     if ($code === 429) return 'Der Übersetzer bekommt gerade zu viele Anfragen – bitte kurz warten.';
     if ($code === 456) return $provider === 'own' ? 'Das Kontingent deines DeepL-Schlüssels ist aufgebraucht.' : 'Das DeepL-Kontingent von GhostNode ist aufgebraucht.';
     if ($code === 401 || $code === 403) return $provider === 'own' ? 'DeepL lehnt deinen Schlüssel ab.' : 'Der Übersetzer ist falsch eingerichtet – bitte sag dem Team Bescheid.';
+    if ($code === 408 && $provider === 'libre') return 'Der GhostNode-Server braucht zu lange für diesen Text. Bitte kürze oder teile ihn und versuch es noch einmal.';
     if ($code === 400 && $provider === 'libre') return 'Diese Sprachkombination kann der GhostNode-Server nicht übersetzen.';
     return 'Die Übersetzung hat nicht geklappt. Bitte versuch es später noch einmal.';
 }

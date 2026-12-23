@@ -116,7 +116,7 @@ ver_installed() {   # installierte Version (leer = auf diesem Server nicht einge
         roundcube) [ "$(ver_kv "$MP_CONF" RCW_ON)" = 1 ] && v=$(ver_kv "$MP_CONF" RCW_INSTALLED) ;;
         ntfy) declare -F push_installed >/dev/null && push_installed && v=$(readlink "$PUSH_DIR/ntfy") && v=${v#ntfy-} && v=${v%/ntfy} ;;
         forgejo) declare -F ghc_installed >/dev/null && ghc_installed && v=$(ghc_current) ;;
-        libretranslate) declare -F gtr_installed >/dev/null && gtr_installed && v=$(readlink "$GTR_DIR/venv") && v=${v#venv-} && v=${v%-*} ;;
+        libretranslate) declare -F gtr_installed >/dev/null && gtr_installed && v=$(readlink "$GTR_DIR/venv") && v=${v#venv-} && v=${v%%-*} ;;
         rclone) [ -x "$CLOUD_BIN" ] && v=$("$CLOUD_BIN" version 2>/dev/null | head -n 1 | awk '$1=="rclone" {print $2}') ;;
     esac
     [[ "$v" =~ ^[A-Za-z0-9._-]{0,40}$ ]] || v=anders
