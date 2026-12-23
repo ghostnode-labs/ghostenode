@@ -537,7 +537,8 @@ function al_report(array $who, int $id, array $in): array {
             $rid = (int)$old['id'];
         }
         if (!$ok && er_day_full($ids, $cat)) throw new AlbumError(er_day_msg($cat));
-        $op = er_db()->prepare("SELECT COUNT(*) FROM album_reports WHERE reporter = ? AND status = 'open'"); $op->execute([$v]);
+        // Verdacht auf Minderjährige hat einen eigenen Topf: andere offene Meldungen halten ihn nie auf
+        $op = er_db()->prepare("SELECT COUNT(*) FROM album_reports WHERE reporter = ? AND status = 'open' AND COALESCE(category, '') " . ($cat === 'minor' ? '=' : '<>') . " 'minor'"); $op->execute([$v]);
         if ((int)$op->fetchColumn() >= AL_REPORTS_OPEN) throw new AlbumError('Zu viele offene Meldungen – bitte warten, bis die Leitung sie bearbeitet hat.');
         // dringend: auch bei vollem Speicher noch einige Bilder (AL_URGENT_EXTRA) – sonst ginge gerade diese Meldung nicht
         if ($ok && al_used($v) + $size > al_quota($v) + (er_urgent($reason, $cat) ? AL_URGENT_EXTRA * al_set('album_max_mb') * 1048576 : 0)) throw new AlbumError('Speicher voll – Beweisbilder zählen zu deinem Kontingent, bis die Meldung erledigt ist.');

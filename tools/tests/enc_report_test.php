@@ -210,6 +210,13 @@ t(rm_enc_report($w($C), $room, ['category' => 'minor', 'unverified' => 1, 'rsig'
 for ($i = 2; $i < ER_MINOR_DAY; $i++) { $p = $photo($alb); al_report($w($C), $alb, ['category' => 'minor'] + $fake($p)); }
 t(er_day_full(er_ids($C), 'minor') && str_contains((string)(function () use ($w, $C, $alb, $fake, $pn) { try { al_report($w($C), $alb, ['category' => 'minor'] + $fake($pn)); return ''; } catch (AlbumError $e) { return $e->getMessage(); } })(), 'Minderjährige'), 'eigene Grenze ' . ER_MINOR_DAY . ' in 24 Stunden');
 foreach (['comm_room_enc_reports', 'album_reports'] as $tb) $db->prepare("DELETE FROM $tb WHERE reporter = ? AND category = 'minor'")->execute([$C]);
+// 20 andere offene Album-Meldungen halten „minor“ nicht auf (eigener Topf), weitere andere schon
+$db->exec("UPDATE album_reports SET created = created - 200000"); $db->exec("UPDATE comm_room_enc_reports SET created = created - 200000");
+for ($i = 0; $i < AL_REPORTS_OPEN; $i++) $db->prepare("INSERT INTO album_reports (album_id, photo_id, reporter, author, reason, sha, mime, size, created, status, resolver, unverified, category) VALUES (?, ?, ?, ?, 'Test', '', '', 0, ?, 'open', '', 0, ?)")->execute([$alb, 900000 + $i, $C, $A, time() - 200000, $i % 2 ? '' : 'other']);
+$pv = $photo($alb);
+t(err(fn() => al_report($w($C), $alb, $fake($pv)), 'Zu viele offene') && al_report($w($C), $alb, ['category' => 'minor'] + $fake($pv))['unverified'] === true, 'Album: 20 offene Meldungen halten den Verdacht auf Minderjährige nicht auf');
+$db->exec('DELETE FROM album_reports WHERE photo_id >= 900000 OR photo_id = ' . (int)$pv['id']);
+$db->exec("UPDATE album_reports SET created = created + 200000"); $db->exec("UPDATE comm_room_enc_reports SET created = created + 200000");
 $db->exec("DELETE FROM comm_team_reports");
 $p6 = $photo($alb); $m9 = $msg($room, 'neunte');
 t(err(fn() => al_report($w($C), $alb, $fake($p6)), 'Höchstens') && err(fn() => rm_enc_report($w($C), $room, $bad($m9)), 'Höchstens'), 'Grenze: weitere werden in beiden abgelehnt');

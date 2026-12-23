@@ -743,6 +743,10 @@ function nc_report(array $who, int $id, string $reason, string $category = ''): 
     $reason = nc_cut($reason, 300);
     $prio = ($category === GQ_REPORT_HATE || mb_stripos($reason, GQ_REPORT_HATE_LABEL) === 0) ? 1 : 0;
     if ($prio && mb_stripos($reason, GQ_REPORT_HATE_LABEL) !== 0) $reason = nc_cut(GQ_REPORT_HATE_LABEL . ($reason !== '' ? ' – ' . $reason : ''), 300);
+    if ($category === 'minor') {   // die Kategorie wird nicht gespeichert – der Grund muss sie tragen, sonst ginge die Dringlichkeit verloren
+        require_once __DIR__ . '/gwfmod.php';
+        if (!gwf_urgent_text($reason)) $reason = nc_cut('Verdacht auf Minderjährige' . ($reason !== '' ? ' – ' . $reason : ''), 300);
+    }
     if ($reason === '') throw new NcError('Bitte kurz den Grund angeben.');
     if ($prio) {   // Bremse: Vorrang nur ordnet die Warteschlange (blendet nichts zusätzlich aus); wer ihn massenhaft setzt, fällt in die normale Reihenfolge
         $pc = nc_db()->prepare("SELECT COUNT(*) FROM comm_reports WHERE reporter = ? AND prio = 1 AND status = 'open' AND created > ?"); $pc->execute([$who['vrc_id'], time() - 86400]);

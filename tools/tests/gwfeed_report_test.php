@@ -425,6 +425,12 @@ $gap(); $db->exec('DELETE FROM inbox_mail'); nc_report($wD, (int)$cB, 'Hass', 'h
 t($cnt('inbox_mail') === 0, 'dieselbe Meldung noch einmal: kein weiterer Hinweis');
 $cB2 = $post($vB, 'Testbeitrag N18b', $now - 9); nc_report($wD, (int)$cB2, 'Spam oder Werbung'); $a2 = nc_report($wD, (int)$cB2, 'möglicherweise minderjährig');
 t($a2['msg'] === 'Schon gemeldet.' && count($mails($M)) === 1 && str_contains((string)$cdb->query('SELECT reason FROM comm_reports WHERE post_id = ' . (int)$cB2)->fetchColumn(), 'minderjährig'), 'nachträglicher Verdacht zur eigenen Meldung: Hinweis und Grund für die Moderation sichtbar');
+// Kategorie „minor“ ohne Stichwort im Text: der Grund trägt sie, der Hinweis geht nicht verloren; erneutes Melden setzt nichts neu
+$gap(); $db->exec('DELETE FROM inbox_mail'); $cB3 = $post($vB, 'Testbeitrag N18c', $now - 8); $a3 = nc_report($wD, (int)$cB3, 'bitte prüfen', 'minor');
+$row3 = fn() => $cdb->query('SELECT reason, created FROM comm_reports WHERE post_id = ' . (int)$cB3)->fetch(PDO::FETCH_ASSOC); $r3 = $row3();
+t(count($mails($M)) === 1 && str_contains($a3['msg'], 'Gemeldet') && $r3['reason'] === 'Verdacht auf Minderjährige – bitte prüfen', 'nc_report mit Kategorie „minor“ ohne Stichwort: Hinweis und Grund');
+$cdb->exec('UPDATE comm_reports SET created = created - 100 WHERE post_id = ' . (int)$cB3); $r3 = $row3(); nc_report($wD, (int)$cB3, 'bitte prüfen', 'minor');
+t($row3() === $r3, 'erneut mit „minor“ gemeldet: Zeitpunkt und Grund bleiben');
 $gap(); $db->exec('DELETE FROM inbox_mail');
 $as($B); $author = nxweb_who($B);
 ad_schema(); ad99_schema();
