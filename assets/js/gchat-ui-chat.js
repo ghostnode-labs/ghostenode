@@ -56,18 +56,25 @@
             const sig = JSON.stringify([current, query, shown.map(c => [c.id, titleOf(c.id), originOf(c.id), ctx.blocks.has(c.id), c.last && c.last.at, preview(c.last), c.unread])]);
             if (sig === sigList) return;
             sigList = sig;
-            const had = document.activeElement && listBox.contains(document.activeElement) ? document.activeElement.dataset.id : '';
-            clear(listBox);
-            if (!shown.length) listBox.append(h('li', { class: 'gc-empty' }, query ? T('Nichts gefunden.') : T('Noch keine Unterhaltung. Starte eine mit „Neue Unterhaltung“.')));
+            // Zeilen bleiben dieselben Elemente, nur Inhalt und Reihenfolge ändern sich: sonst ginge ein Klick oder der Fokus beim Neuzeichnen verloren
+            const rows = new Map(Array.from(listBox.querySelectorAll('.gc-row')).map(x => [x.dataset.id, x])), want = [];
+            if (!shown.length) want.push(h('li', { class: 'gc-empty' }, query ? T('Nichts gefunden.') : T('Noch keine Unterhaltung. Starte eine mit „Neue Unterhaltung“.')));
             for (const c of shown) {
-                const name = titleOf(c.id);
-                listBox.append(h('li', {}, h('button', { type: 'button', class: 'gc-row' + (c.id === current ? ' on' : ''), 'data-id': c.id, 'aria-current': c.id === current ? 'true' : null, onclick: () => open(c.id, true) },
-                    h('span', { class: 'gc-row-top' }, h('bdi', { class: 'gc-row-name' }, name), h('span', { class: 'gc-row-time' }, c.last ? K.short(c.last.at) : '')),
+                const b = rows.get(c.id) || h('button', { type: 'button', class: 'gc-row', 'data-id': c.id, onclick: () => open(c.id, true) });
+                if (!b.parentElement) h('li', {}, b);
+                b.classList.toggle('on', c.id === current);
+                if (c.id === current) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+                clear(b).append(...[
+                    h('span', { class: 'gc-row-top' }, h('bdi', { class: 'gc-row-name' }, titleOf(c.id)), h('span', { class: 'gc-row-time' }, c.last ? K.short(c.last.at) : '')),
                     c.id === 'system' ? null : h('span', { class: 'gc-row-origin' }, originOf(c.id) + (ctx.blocks.has(c.id) ? ' · ' + T('blockiert') : '')),
                     h('span', { class: 'gc-row-bottom' }, h('bdi', { class: 'gc-row-last' }, preview(c.last)),
-                        c.unread ? h('span', { class: 'gc-badge' }, String(c.unread), h('span', { class: 'gc-sr' }, ' ' + T('ungelesen'))) : null))));
+                        c.unread ? h('span', { class: 'gc-badge' }, String(c.unread), h('span', { class: 'gc-sr' }, ' ' + T('ungelesen'))) : null)].filter(Boolean));
+                want.push(b.parentElement);
             }
-            if (had) { const b = listBox.querySelector('[data-id="' + had + '"]'); if (b) b.focus(); }
+            for (const li of Array.from(listBox.children)) if (!want.includes(li)) li.remove();
+            const focused = document.activeElement;
+            want.forEach((li, i) => { if (listBox.children[i] !== li) listBox.insertBefore(li, listBox.children[i] || null); });
+            if (focused && focused !== document.activeElement && focused.isConnected) focused.focus();
         }
         listBox.addEventListener('keydown', e => {
             if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

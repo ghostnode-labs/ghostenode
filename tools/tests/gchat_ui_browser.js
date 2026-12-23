@@ -403,7 +403,9 @@ const EVIL = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script
             await p.keyboard.press('ArrowDown');
             await p.keyboard.press('ArrowUp');
             await p.keyboard.press('Enter');
-            await p.waitForFunction(() => document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'H2');
+            await p.waitForFunction(() => document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'H2').catch(async () => {
+                throw new Error('Fokus auf ' + await p.evaluate(() => document.activeElement.outerHTML.slice(0, 200) + ' | ' + document.querySelector('.gc-split').className));
+            });
             await p.getByRole('button', { name: 'Sicherheitsnummer vergleichen' }).focus();
             await p.keyboard.press('Enter');
             await dialog(p).waitFor();

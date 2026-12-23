@@ -154,7 +154,7 @@ function appClient(p) {
             // Anns eigene neue Geräte (App, gekoppelter Browser) sind hier noch unbestätigt: erst das, dann gibt es wieder eine Nummer
             await btn(a, 'Zu den Geräten').click({ timeout: 30000 });
             await a.locator('.gc-device').first().waitFor({ timeout: 60000 });
-            while (await btn(a, 'Das bin ich').count()) { const before = await btn(a, 'Das bin ich').count(); await btn(a, 'Das bin ich').first().click(); await a.waitForFunction(k => Array.from(document.querySelectorAll('.gc-device button')).filter(x => x.textContent === 'Das bin ich').length < k, before, { timeout: 30000 }); }
+            while (await btn(a, 'Das bin ich').count()) { const before = await btn(a, 'Das bin ich').count(); await btn(a, 'Das bin ich').first().click(); await btn(a, 'Ohne Vergleich annehmen').click(); await a.waitForFunction(k => Array.from(document.querySelectorAll('.gc-device button')).filter(x => x.textContent === 'Das bin ich').length < k, before, { timeout: 30000 }); }
             await conv(a, B);
             await a.locator('.gc-banner', { hasText: 'Ein Gerät wurde entfernt' }).getByRole('button', { name: 'Neu vergleichen' }).click();
             await dialog(a).locator('.gc-safety span').first().waitFor({ timeout: 30000 }).catch(async () => { throw new Error('keine Nummer: ' + (await dialog(a).innerText()).replace(/\n/g, ' ')); });

@@ -99,6 +99,7 @@ details summary { cursor: pointer; min-height: 30px; font-weight: 600; }
 .gc-row { display: block; width: 100%; min-height: 56px; padding: 8px 10px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .gc-row:hover { background: var(--raise); } .gc-row.on { background: var(--raise); border-color: var(--accent); }
 .gc-row > span { display: flex; justify-content: space-between; gap: 8px; }
+.gc-row * { pointer-events: none; }
 .gc-row-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gc-row-time { color: var(--muted); font-size: .8rem; flex: none; }
 .gc-row-last { color: var(--muted); font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
