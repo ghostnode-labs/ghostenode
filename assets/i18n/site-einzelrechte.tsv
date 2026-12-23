@@ -1,0 +1,28 @@
+// Einzelne Rechte je Konto (Zentrale → Benutzer) – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch
+Einzelne Rechte	Individual permissions	Droits individuels	個別の権限
+Zusätzlich zu den Rollen dieses Kontos. Einzelne Rechte geben nur dazu, nehmen nie etwas weg und ändern den Rang nicht.	In addition to this account’s roles. Individual permissions only add, never take anything away, and do not change the rank.	En plus des rôles de ce compte. Les droits individuels ne font qu’ajouter, ne retirent rien et ne changent pas le rang.	このアカウントのロールに加えて付与されます。個別の権限は追加のみで、何も取り上げず、ランクも変わりません。
+Dieses Konto hat ohnehin alle Rechte.	This account already has all permissions.	Ce compte a déjà tous les droits.	このアカウントはすでにすべての権限を持っています。
+Keine einzelnen Rechte.	No individual permissions.	Aucun droit individuel.	個別の権限はありません。
+Einzelnes Recht entfernen?	Remove this individual permission?	Retirer ce droit individuel ?	この個別の権限を削除しますか？
+Recht hinzufügen	Add permission	Ajouter un droit	権限を追加
+Recht geben	Grant permission	Accorder le droit	権限を付与
+Ablauf	Expiry	Expiration	有効期限
+unbefristet	no expiry	sans limite	無期限
+bis zum Datum	until a date	jusqu’à une date	日付まで
+Datum (bei „bis zum Datum“)	Date (for “until a date”)	Date (pour « jusqu’à une date »)	日付（「日付まで」の場合）
+Notiz (sieht auch die Person in ihrem Datenexport)	Note (the person also sees it in their data export)	Note (la personne la voit aussi dans son export de données)	メモ（本人のデータエクスポートにも表示されます）
+schon einzeln vergeben	already granted individually	déjà accordé individuellement	個別に付与済み
+Hilfe: einzelne Rechte	Help: individual permissions	Aide : droits individuels	ヘルプ：個別の権限
+Für Ausnahmen: eine Person braucht ein Recht, ohne dass alle mit ihrer Rolle es bekommen sollen.	For exceptions: one person needs a permission without everyone in their role getting it.	Pour les exceptions : une personne a besoin d’un droit sans que tout son rôle le reçoive.	例外用：ロール全員に与えず、一人だけに権限が必要な場合に使います。
+Vergeben kann, wer Rollen verwalten darf – nur Rechte, die man selbst hat, nur an Konten unter dem eigenen Rang und nie an sich selbst.	Anyone allowed to manage roles can grant them – only permissions they hold themselves, only to accounts below their own rank, never to themselves.	Peut les accorder qui peut gérer les rôles : uniquement ses propres droits, uniquement à des comptes de rang inférieur, jamais à soi-même.	ロールを管理できる人が付与できます。自分が持つ権限のみ、自分より下のランクのアカウントのみ、自分自身には不可です。
+Mit Ablauf endet das Recht von selbst zum genannten Zeitpunkt. Entfernen wirkt sofort, die Person muss sich dann neu anmelden.	With an expiry the permission ends by itself at that time. Removing takes effect at once; the person then has to sign in again.	Avec une expiration, le droit prend fin de lui-même. Le retrait est immédiat ; la personne doit alors se reconnecter.	有効期限があると自動で終了します。削除はすぐに反映され、本人は再ログインが必要です。
+Verwaltungs-Rechte verlangen eine Zwei-Faktor-Anmeldung, auch wenn nur ein einzelnes Recht vergeben ist.	Administrative permissions require two-factor sign-in, even if only a single permission is granted.	Les droits d’administration exigent la connexion à deux facteurs, même pour un seul droit.	管理権限は、一つだけ付与した場合でも二要素ログインが必要です。
+Jede Änderung steht im Protokoll.	Every change is logged.	Chaque modification est journalisée.	すべての変更は記録されます。
+hat einzelne Rechte	has individual permissions	a des droits individuels	個別の権限あり
+Die eigenen Rechte ändert man nicht selbst.	You cannot change your own permissions.	On ne modifie pas ses propres droits.	自分の権限は自分で変更できません。
+Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.	You don’t hold this permission yourself – you can’t grant it.	Vous n’avez pas ce droit – vous ne pouvez pas l’accorder.	自分が持っていない権限は付与できません。
+Die GhostVPN-Pflicht ist eine Pflicht, kein Recht – sie gibt es nur an Rollen.	The GhostVPN requirement is an obligation, not a permission – it exists only on roles.	L’obligation GhostVPN est une obligation, pas un droit : elle n’existe que sur les rôles.	GhostVPN必須は権限ではなく義務で、ロールにのみ設定できます。
+Wirkt erst, wenn das Konto Zwei-Faktor eingerichtet hat.	Takes effect only once the account has two-factor set up.	Ne prend effet qu’une fois la double authentification configurée sur le compte.	アカウントで二要素認証を設定してから有効になります。
+Dieses Recht hast du selbst nur befristet – in eine Rolle kommt es nicht.	You only hold this permission for a limited time – it can’t be added to a role.	Vous n’avez ce droit que temporairement – il ne peut pas être ajouté à un rôle.	この権限は期限付きのため、ロールには追加できません。
+Weitere Rechte, die du nicht verwalten kannst:	Other permissions you cannot manage:	Autres droits que vous ne pouvez pas gérer :	あなたが管理できないその他の権限：
+Rechte für Datenbank und Backup-Download nur Personen geben, denen du dauerhaft vertraust: Wer die Datenbank ändern kann, kann auch einen Ablauf umgehen.	Give database and backup-download permissions only to people you trust permanently: anyone who can change the database can also get around an expiry.	N’accordez les droits sur la base de données et le téléchargement des sauvegardes qu’à des personnes de confiance durable : qui peut modifier la base peut aussi contourner une expiration.	データベースとバックアップのダウンロード権限は、長く信頼できる人だけに与えてください。データベースを変更できる人は期限も回避できます。

@@ -15,6 +15,7 @@
  */
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/../modules/ghostvpn.php';   // 🛡 GhostVPN-Wand: ohne eigenes VPN-Gerät sind RootAdmin/SuperAdmin bei „Pflicht“ normale Admins
+require_once __DIR__ . '/userperms.php';   // Einzelne Rechte je Konto (eingerechnet in roles_perms_of)
 
 const ROLE_KINDS = ['normal' => 'Normal', 'trenner' => 'Trenner', 'farbe' => 'Farbrolle', 'verwaltet' => 'Verwaltet', 'gast' => 'Gast (ohne Konto)'];
 /**
@@ -367,8 +368,10 @@ function roles_su_name_blocked(string $name, int $uid = 0): bool {
  * Besitzerin vergibt (ROLE_OWNER_GRANT_PERMS, z. B. 🔞 Darkroom), unabhängig von seinen Rollen. Nur durch den Status – vergeben kann er sie
  * trotzdem nicht (roles_set_perms/roles_assign_why prüfen roles_is_owner). Liste weg/unlesbar → nur die Rechte der Rollen.
  * Das Recht allein öffnet nie den Darkroom: dr_deny_reason prüft weiter Verified 18+, 2FA, Bann, Not-Aus je Person.
+ * Hier – und nur hier – kommen auch die Einzelrechte des Kontos dazu (inc/core/userperms.php): nur mit $who['id'] und nie in „Ansicht als Rolle“.
+ * $single = nur diese Einzelrechte zählen (null = alle wirksamen des Kontos).
  */
-function roles_perms_of(array $rows, ?array $who = null): array {
+function roles_perms_of(array $rows, ?array $who = null, ?array $single = null): array {
     $ids = []; $sys = false; $v18 = [];
     foreach ($rows as $r) {
         $k = role_kind($r);
@@ -386,12 +389,14 @@ function roles_perms_of(array $rows, ?array $who = null): array {
             if (isset(PERMISSIONS[$r['permission']])) $p[$r['permission']] = true;
         }
     }
+    // Einzelrechte (nur Geben): gültige, bekannte – gelten auch ohne Rolle; der Rang ändert sich dadurch nicht
+    if ($who !== null && empty($who['preview'])) foreach ($single ?? uperm_effective((int)($who['id'] ?? 0)) as $k) $p[$k] = true;
     // 💬 chat.create (ROLE_OWNER_TOGGLE_PERMS): die Besitzerin hat es immer; sonst NUR aus einer Rolle, der sie es gegeben hat – nie über RootAdmin/Systemrolle
     $own = false;
     try { $own = $who !== null && empty($who['preview']) && !empty($who['id']) && (int)$who['id'] === auth_owner_id(); } catch (Throwable $e) { $own = false; }   // ohne user_load (sonst Rekursion)
     $toggle = fn(string $k) => !in_array($k, ROLE_OWNER_TOGGLE_PERMS, true) || isset($p[$k]) || $own;
     if ($who !== null && roles_is_superuser($who)) return [array_values(array_filter(array_keys(PERMISSIONS), $toggle)), $sys];
-    if (!$ids && !$own) return [[], false];
+    if (!$ids && !$own && !$p) return [[], false];
     // Systemrollen: alle Rechte – außer denen, die nur die Besitzerin vergibt (🔞 Darkroom); die kommen nur aus einer Rolle, der sie sie gegeben hat
     // 🔞 18+-Moderator (ROLE_ROOT_GRANT_PERMS): nie automatisch über eine Systemrolle; die Besitzerin hat es immer (kein Aussperren)
     if ($sys) return [array_values(array_filter(array_keys(PERMISSIONS), fn($k) => (!in_array($k, ROLE_OWNER_GRANT_PERMS, true) || isset($p[$k])) && (!in_array($k, ROLE_ROOT_GRANT_PERMS, true) || isset($p[$k]) || $own) && $toggle($k))), true];
@@ -611,7 +616,8 @@ function roles_assign_why(array $actor, array $target, array $role, array $ctx =
     if (!roles_root_grant_ok($actor) && ($rp = roles_root_perms_of((int)$role['id'], (bool)(int)$role['is_system'])))
         return 'Diese Rolle gibt das Recht „' . (ROLE_PERM_TITLES[$rp[0]] ?? $rp[0]) . '“ – sie vergibt und entzieht nur RootAdmin.';
     if (!roles_actor_all($actor) && (int)$role['is_system'] === 0) {
-        $lack = array_diff(role_permissions((int)$role['id']), (array)$actor['permissions']);
+        $lack = array_diff(role_permissions((int)$role['id']), uperm_role_perms($actor));   // nur dauerhafte eigene Rechte – eine Rolle kennt keinen Ablauf
+        if ($lack && !array_diff($lack, (array)$actor['permissions'])) return 'Diese Rolle hat Rechte, die du selbst nur befristet hast (' . implode(', ', array_slice($lack, 0, 3)) . ').';
         if ($lack) return 'Diese Rolle hat Rechte, die du selbst nicht hast (' . implode(', ', array_slice($lack, 0, 3)) . ').';
     }
     if (!roles_actor_all($actor) && (int)$role['is_system'] === 1) return 'Systemrollen vergeben nur Höhergestellte mit allen Rechten.';
@@ -792,8 +798,9 @@ function roles_set_perms(array $actor, int $rid, array $wanted): int {
     if (in_array(ROLE_VPN_PFLICHT, $prev, true) && !in_array(ROLE_VPN_PFLICHT, $wanted, true) && !roles_is_real_owner($actor))
         roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Die GhostVPN-Pflicht einer Rolle entfernt nur die Besitzerin.');
     if (!roles_actor_all($actor)) {
-        $mine = array_merge((array)$actor['permissions'], ['zentrale.vpn_pflicht']);   // 🛡 GhostVPN-Pflicht ist eine Pflicht, kein Recht – setzt, wer Rollen verwalten darf
+        $mine = array_merge(uperm_role_perms($actor), ['zentrale.vpn_pflicht']);   // befristete Einzelrechte kommen nie in eine Rolle; 🛡 GhostVPN-Pflicht ist eine Pflicht, kein Recht – setzt, wer Rollen verwalten darf
         $add = array_diff($wanted, $prev, $mine);
+        if ($add && !array_diff($add, (array)$actor['permissions'])) roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Rechte, die du selbst nur befristet hast, kannst du keiner Rolle geben (' . implode(', ', array_slice($add, 0, 3)) . ').');
         if ($add) roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Du kannst nur Rechte vergeben, die du selbst hast (' . implode(', ', array_slice($add, 0, 3)) . ').');
         $wanted = array_values(array_unique(array_merge(array_intersect($wanted, $mine), array_diff($prev, $mine))));
     }
@@ -898,7 +905,7 @@ function roles_duplicate(array $actor, int $rid): int {
     $name = mb_substr($r['name'] . ' (Kopie)', 0, 40);
     for ($n = 2; !roles_name_free($name); $n++) $name = mb_substr($r['name'] . ' (Kopie ' . $n . ')', 0, 40);
     $perms = role_permissions($rid);
-    if (!roles_actor_all($actor)) $perms = array_values(array_intersect($perms, (array)$actor['permissions']));
+    if (!roles_actor_all($actor)) $perms = array_values(array_intersect($perms, uperm_role_perms($actor)));
     if (!roles_is_owner($actor)) $perms = array_values(array_diff($perms, roles_owner_add_perms()));   // nur die Besitzerin vergibt sie
     if (!roles_root_grant_ok($actor)) $perms = array_values(array_diff($perms, ROLE_ROOT_GRANT_PERMS));   // 🔞 18+-Moderator: nur RootAdmin
     $db = site_db();
@@ -922,7 +929,7 @@ function roles_copy_perms(array $actor, int $rid, int $src): array {
     $s = role_row($src);
     if (!$s) throw new RoleDenied('Quell-Rolle nicht gefunden.');
     $want = role_permissions($src, (bool)$s['is_system']);
-    $skip = roles_actor_all($actor) ? [] : array_values(array_diff($want, (array)($actor['permissions'] ?? [])));
+    $skip = roles_actor_all($actor) ? [] : array_values(array_diff($want, uperm_role_perms($actor)));
     $t = role_row($rid);
     if ($t && (string)$t['slug'] === 'verified18') { $skip = array_values(array_unique(array_merge($skip, array_intersect($want, ROLE_NSFW_PERMS)))); }
     if (!roles_is_owner($actor) && $t) $skip = array_values(array_unique(array_merge($skip, array_diff(array_intersect($want, roles_owner_add_perms()), role_permissions($rid)))));

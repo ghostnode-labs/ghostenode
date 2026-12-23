@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 30;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage
+const SITE_SCHEMA_VERSION = 31;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -1180,6 +1180,21 @@ function site_migrate(PDO $db): void {
                 done     INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_medien_ablage_user ON medien_ablage(user_id);
+        ");
+    }
+    if ($version < 31) {
+        // Einzelne Rechte je Konto (inc/core/userperms.php): nur Geben, expires NULL = unbefristet. Rein additiv.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS user_permissions (
+                user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                permission TEXT NOT NULL,
+                granted_by INTEGER,
+                note       TEXT NOT NULL DEFAULT '',
+                created    INTEGER NOT NULL DEFAULT 0,
+                expires    INTEGER,
+                PRIMARY KEY (user_id, permission)
+            );
+            CREATE INDEX IF NOT EXISTS idx_user_permissions_perm ON user_permissions(permission);
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

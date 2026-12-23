@@ -119,6 +119,7 @@ const KL_REGELN = [
     'site.user_avatar' => [['u', 'user_id', null], ['u', 'removed_by', ['removed_by' => 0]]],
     'site.user_kv' => [['u', 'user_id', null]], 'site.user_prefs' => [['u', 'user_id', null]],
     'site.user_roles' => [['u', 'user_id', null], ['u', 'added_by', ['added_by' => 0]]],
+    'site.user_permissions' => [['u', 'user_id', null], ['u', 'granted_by', ['granted_by' => 0]]],
     'site.user_sessions' => [['u', 'user_id', null]],
     'site.voice_audit' => [['u', 'user_id', null]], 'site.voice_tokens' => [['u', 'user_id', null]], 'site.voice_vrcgroups' => [['u', 'user_id', null]],
     'site.voiceweb_tokens' => [['u', 'user_id', null]],

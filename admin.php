@@ -481,6 +481,9 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($rr && (int)$rr['is_system']) throw new InvalidArgumentException('Neue Konten dürfen nie automatisch Administrator werden.');
                 if ($rr && role_kind($rr) !== 'normal') throw new InvalidArgumentException('Registrierung nur mit einer normalen Rolle (nicht „Gast“, Trenner, Farb- oder verwaltete Rolle).');
                 if ($rr && array_intersect(role_permissions($rid), roles_restricted_grant_perms())) throw new InvalidArgumentException('Neue Konten bekommen nie automatisch ein 18+-Recht („18+ Darkroom“, „18+-Moderator“ …) – bitte eine Rolle ohne dieses Recht wählen.');
+                // nur Rollen, deren Rechte man selbst (dauerhaft) hat – sonst käme man über ein neues Konto an fremde Rechte; die schon eingestellte bleibt
+                if ($rr && !roles_actor_all($me) && $rid !== (int)setting('reg_role', '0') && ($lack = array_diff(role_permissions($rid), uperm_role_perms($me))))
+                    throw new InvalidArgumentException('Diese Rolle hat Rechte, die du selbst nicht hast (' . implode(', ', array_slice($lack, 0, 3)) . ').');
                 set_setting('reg_role', (string)($rr ? $rid : 0));
                 set_setting('reg_email', !empty($_POST['reg_email']) ? '1' : '0');
                 $ru = trim((string)($_POST['reg_rules_url'] ?? ''));
@@ -748,6 +751,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($uid === roles_owner_id() && !$active) throw new InvalidArgumentException('Das Konto der Besitzerin bleibt aktiv.');
                     $rescue = '';
                     if ($pw !== '') {
+                        if ($w = uperm_takeover_why($me, $was)) roles_deny($me, 'Passwort von @' . $was['username'] . ' setzen', $w);
                         if ($e = auth_validate_password($pw, $pw, $username)) throw new InvalidArgumentException($e);
                         if ($uid !== (int)$me['id']) $rescue = ks_rescue($uid);   // neues Passwort für ein fremdes Konto: vor dem Schließen die Zugänge seit der Änderung beenden
                     }
@@ -865,6 +869,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $u = user_load((int)($_POST['id'] ?? 0));
                 if (!$u) break;
                 $assert_can_touch($u);
+                if ($w = uperm_takeover_why($me, $u)) roles_deny($me, 'Zwei-Faktor von @' . $u['username'] . ' zurücksetzen', $w);
                 $rescue = '';
                 if ((int)$u['id'] !== (int)$me['id']) { $rescue = ks_rescue((int)$u['id']); ks_close((int)$u['id']); }
                 totp_disable((int)$u['id']);
@@ -1218,7 +1223,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
         }
         // Admin-App: wer kein Admin mehr ist (Rolle/Rechte geändert, deaktiviert, gelöscht), verliert sofort alle Geräteschlüssel
-        if (in_array($_POST['action'] ?? '', ['user_save', 'user_delete', 'user_bulk', 'role_save', 'role_delete', 'role_copy', 'matrix_save', 'rl_save', 'rl_delete', 'rl_member_remove', 'user_role_remove', 'rl_copyperms', 'rl_reorder', 'rl_move'], true)) adm_sweep('Rechte geändert');
+        if (in_array($_POST['action'] ?? '', ['user_save', 'user_delete', 'user_bulk', 'role_save', 'role_delete', 'role_copy', 'matrix_save', 'rl_save', 'rl_delete', 'rl_member_remove', 'user_role_remove', 'rl_copyperms', 'rl_reorder', 'rl_move', 'up_remove', 'up_add'], true)) adm_sweep('Rechte geändert');
     } catch (InvalidArgumentException $e) {
         if ($db->inTransaction()) $db->rollBack();
         header('Location: admin.php?tab=' . urlencode($tab) . (isset($_POST['back_user']) ? '&user=' . (int)$_POST['back_user'] : '') . (isset($_POST['back_q']) && preg_match('/^[a-z0-9&=_.-]{1,120}$/i', (string)$_POST['back_q']) ? '&' . $_POST['back_q'] : '') . '&error=' . urlencode($e->getMessage()));
@@ -1371,6 +1376,7 @@ if ($mode === 'panel') {
                                     EXISTS (SELECT 1 FROM user_sessions s WHERE s.user_id = u.id AND s.last_seen > datetime('now','localtime','-15 minutes')) AS online
                              FROM users u JOIN roles r ON r.id = u.role_id ORDER BY r.is_system DESC, r.position DESC, u.username")->fetchAll();
         $user_roles = roles_rows_for(array_column($users, 'id'));   // alle Rollen je Konto (höchste zuerst)
+        $user_extra = can('roles.manage') ? uperm_counts() : [];   // einzelne Rechte je Konto (Kennzeichen „+N einzeln“, Filter)
     }
     $can_um = can('users.manage');
     if ($tab === 'users' && ($detail_id = (int)($_GET['user'] ?? 0))) {
@@ -1871,6 +1877,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 </div>
             </div>
         </div>
+        <?php echo admin_uperm_section($me, $dd); ?>
         <?php endif; ?>
 
         <div class="panel">
@@ -1878,7 +1885,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <div class="u-toolbar">
                 <input type="search" id="uSearch" placeholder="Suchen: Name, Notiz, IP …">
                 <select id="uRole"><option value="">Alle Rollen</option><?php foreach ($roles as $r): ?><option value="<?php echo (int)$r['id']; ?>"><?php echo e($r['name']); ?></option><?php endforeach; ?></select>
-                <select id="uState"><option value="">Alle</option><option value="active">aktiv</option><option value="off">deaktiviert</option><option value="online">gerade online</option><option value="no2fa">ohne 2FA</option><option value="expiring">mit Ablaufdatum</option><option value="must">Passwortwechsel offen</option></select>
+                <select id="uState"><option value="">Alle</option><option value="active">aktiv</option><option value="off">deaktiviert</option><option value="online">gerade online</option><option value="no2fa">ohne 2FA</option><option value="expiring">mit Ablaufdatum</option><option value="must">Passwortwechsel offen</option><?php if (can('roles.manage')): ?><option value="einzeln">hat einzelne Rechte</option><?php endif; ?></select>
                 <span class="muted small" id="uCount"></span>
             </div>
             <?php if ($can_um): ?>
@@ -1901,12 +1908,12 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <tbody>
                     <?php foreach ($users as $u):
                         $online = !empty($u['online']);
-                        $flags = trim(($u['active'] ? 'active' : 'off') . ($online ? ' online' : '') . (!$has2($u) ? ' no2fa' : '') . ($u['expires_at'] ? ' expiring' : '') . ($u['must_change_pw'] ? ' must' : ''));
+                        $flags = trim(($u['active'] ? 'active' : 'off') . ($online ? ' online' : '') . (!$has2($u) ? ' no2fa' : '') . ($u['expires_at'] ? ' expiring' : '') . ($u['must_change_pw'] ? ' must' : '') . (!empty($user_extra[(int)$u['id']]) ? ' einzeln' : ''));
                         $touch = (int)$u['id'] === (int)$me['id'] || roles_user_why($me, $u + ['roles' => $user_roles[(int)$u['id']] ?? []]) === ''; ?>
                         <tr class="<?php echo $u['active'] ? '' : 'off'; ?>" data-role="<?php echo e(implode(' ', array_map(fn($x) => (int)$x['id'], $user_roles[(int)$u['id']] ?? [])) ?: (int)$u['role_id']); ?>" data-flags="<?php echo $flags; ?>" data-search="<?php echo e(mb_strtolower($u['username'] . ' ' . $u['display_name'] . ' ' . $u['note'] . ' ' . $u['last_ip'])); ?>">
                             <?php if ($can_um): ?><td class="cb"><?php if ($touch): ?><input type="checkbox" name="ids[]" value="<?php echo (int)$u['id']; ?>" form="bulkForm" class="u-cb"><?php endif; ?></td><?php endif; ?>
                             <td><a class="ucell" href="admin.php?tab=users&amp;user=<?php echo (int)$u['id']; ?>"><?php echo avatar($u, $online ? 'online' : ''); ?><div><b><?php echo e($u['display_name'] ?: $u['username']); ?></b><small>@<?php echo e($u['username']); ?><?php echo $u['id'] == $me['id'] ? ' · du' : ''; ?><?php echo $u['note'] !== '' ? ' · ' . e($u['note']) : ''; ?></small></div></a></td>
-                            <td><?php echo admin_roles_chips($me, $u, $user_roles[(int)$u['id']] ?? [], can('roles.manage')); ?></td>
+                            <td><?php echo admin_roles_chips($me, $u, $user_roles[(int)$u['id']] ?? [], can('roles.manage')); ?><?php if ($xn = $user_extra[(int)$u['id']] ?? 0): ?><a class="up-badge" href="admin.php?tab=users&amp;user=<?php echo (int)$u['id']; ?>#einzelrechte">+<?php echo (int)$xn; ?> einzeln</a><?php endif; ?></td>
                             <td>
                                 <?php echo $u['active'] ? (user_expired($u) ? '<span class="dot-off">abgelaufen</span>' : '<span class="dot-ok">aktiv</span>') : '<span class="dot-off">deaktiviert</span>'; ?>
                                 <span class="mini-badges"><?php echo $has2($u) ? '<i title="Zwei-Faktor aktiv">' . gn_ui('schloss') . '</i>' : ''; ?><?php echo $lvl_badge($u); ?><?php echo $u['must_change_pw'] ? '<i title="Muss Passwort ändern">' . gn_ui('schluessel') . '</i>' : ''; ?><?php echo (function_exists('dsp_email_listed') && dsp_email_listed((string)($u['email'] ?? ''))) ? '<i title="Wegwerf-E-Mail-Adresse (nur Hinweis)">' . gn_ui('verboten') . '</i>' : ''; ?><?php echo $u['expires_at'] && !user_expired($u) ? '<i title="Läuft ab am ' . e(date('d.m.Y', strtotime($u['expires_at']))) . '" role="img" aria-label="Befristet">' . gn_ui('sanduhr') . '</i>' : ''; ?></span>

@@ -531,6 +531,16 @@ function me_export(array $u): array {
     $p = me_get($uid);
     $out = ['exported' => date('c'), 'site' => acc_base_url(), 'account' => $row, 'preferences' => $p['d'], 'public_profile' => ['address' => $p['slug'], 'public' => (bool)$p['public'], 'fields' => me_pub_fields($p['d']), 'index' => !empty($p['d']['index'])],
         'sessions' => $sess->fetchAll(), 'activity' => $log->fetchAll()];
+    try {   // Einzelne Rechte (ohne Angabe, wer sie vergeben hat)
+        require_once APP_ROOT . '/inc/core/roles.php';
+        // 18+-Rechte nur mit Namen, wenn das 18+-Tor für diese Person offen ist – sonst neutral
+        require_once __DIR__ . '/age18acc.php';
+        $up = uperm_rows($uid); $ok18 = $up && v18_allowed($u);
+        foreach ($up as &$r) if (!$ok18 && uperm_is_adult((string)$r['permission'])) { $r['permission'] = 'weiteres Recht (Einzelheiten auf Anfrage)'; $r['note'] = ''; }
+        unset($r);
+        if ($up) $out['einzelne_rechte'] = array_map(fn($r) => ['recht' => $r['permission'], 'name' => ROLE_PERM_TITLES[$r['permission']] ?? $r['permission'],
+            'notiz' => (string)$r['note'], 'seit' => date('c', (int)$r['created']), 'bis' => $r['expires'] === null ? null : date('c', (int)$r['expires'])], $up);
+    } catch (Throwable $e) { error_log('me_export (einzelne_rechte): ' . get_class($e)); }
     try { require_once __DIR__ . '/gcqueer.php'; $out['lgbtqia'] = gq_export_user($uid); } catch (Throwable $e) { /* 🏳️‍🌈 freiwillige Angaben + Einwilligungsprotokoll */ }
     try { require_once __DIR__ . '/gchooks.php'; $out['ghostcommunity'] = gch_export($uid); } catch (Throwable $e) { error_log('me_export (ghostcommunity): ' . get_class($e)); }   // Einwilligungen, Alben, 🔒-Metadaten, Log
     try { require_once __DIR__ . '/gcchat.php'; if ($c = gcc_export($uid)) $out['browser_chat'] = $c; } catch (Throwable $e) { error_log('me_export (browser_chat): ' . get_class($e)); }   // 💬 Geräte, Sicherungen (nur Chiffretext), Vermerke, Kopplungen, Anhänge

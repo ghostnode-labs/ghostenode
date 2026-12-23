@@ -97,6 +97,7 @@ function dbg_perm_explain(array $actor, array $u, string $perm): string {
     if (roles_is_real_owner($u)) $why[] = 'Besitzerin: alle Rechte';
     elseif (function_exists('roles_is_superuser') && roles_is_superuser($u)) $why[] = 'RootAdmin: alle Rechte';
     foreach ((array)($u['role_ids'] ?? []) as $rid) { $r = role_row((int)$rid); if ($r && in_array($perm, role_permissions((int)$rid, (bool)(int)$r['is_system']), true)) $why[] = 'Rolle „' . $r['name'] . '“ gibt es'; }
+    if (empty($u['preview']) && function_exists('uperm_active') && in_array($perm, uperm_active((int)($u['id'] ?? 0)), true)) $why[] = 'einzeln vergeben';
     if (in_array($perm, ROLE_ROOT_GRANT_PERMS, true) && !$why) $why[] = 'nur RootAdmin/Besitzerin vergeben dieses Recht';
     if (in_array($perm, ROLE_NSFW_PERMS, true)) $why[] = 'zusätzlich Tor: Verified 18+, NSFW an, kein Not-Aus';
     return ($has ? 'erlaubt' : 'verboten') . ($why ? ' – ' . implode('; ', $why) : ' – keine Rolle gibt es');

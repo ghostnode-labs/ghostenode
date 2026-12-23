@@ -72,6 +72,7 @@ function sv_pixelfed_card(?array $d, ?callable $btn, ?array $u): string {
         foreach ($roles as $r) $h .= '<li>' . gn_sym((string)$r['icon']) . ' ' . e($r['name']) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';
         $h .= '</ul>';
     }
+    if ($x = uperm_extra_label('pixelfed.access')) $h .= '<p class="muted small">' . e($x) . '</p>';
     $h .= '<p class="muted small">Jugendfrei: keine 18+-Inhalte (Regeln der Instanz); bei Not-Aus der Webseite geht Pixelfed innerhalb einer Minute in Wartung.</p>';
     if ($btn) {
         $h .= '<p style="margin:10px 0 6px">'
