@@ -443,7 +443,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "gchat update versionen nitter bot matrix push code ghostlive links tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive matrix push code links tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then

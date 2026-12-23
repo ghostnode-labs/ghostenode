@@ -339,13 +339,23 @@ has "$LOG" '^ufw delete allow 1936/tcp' && [ -d "$GLIVE_DATA" ] && [ -f "$GLIVE_
 : > "$LOG"; ( ARGS=(remove --ja --daten-loeschen); cmd_ghostlive ) >/dev/null 2>&1; [ ! -e "$GLIVE_DATA" ] && [ ! -e "$GLIVE_ENV" ]; t $(( $? == 0 )) "--daten-loeschen"
 ! has "$LOG" '^ufw '; t $(( $? == 0 )) "… ohne eigenen stream-Block keine Firewall-Änderung"
 
+# ---- wie im echten Root-Script: alle Wege unter „set -Eeuo pipefail“ (kein stiller Abbruch bei erwarteten Fehlschlägen)
+printf '%s' "$PW" > "$T/api/pw"
+strict() { ( set -Eeuo pipefail; trap 'echo "ERR Zeile $LINENO: $BASH_COMMAND"' ERR; "$@" ) >"$T/strict.log" 2>&1; }
+glive_has_tty() { true; }
+for c in "install" "install" "status" "senden an" "senden" "senden aus" "check" "stop" "install" "start" "remove --ja" "install" "remove --ja --daten-loeschen"; do
+    [ "$c" = "senden an" ] && touch "$T/active"
+    read -r -a w <<<"$c"; FAILS=0; ARGS=("${w[@]}"); strict cmd_ghostlive; t $(( $? == 0 )) "set -e: ghostlive $c ($(tail -n 3 "$T/strict.log"))"
+done
+ARGS=()
+
 # ---- Einbindung
 has "$RSRC" '^gn_modul_ok 83-live\.sh && \. "\$GN_MOD_DIR/83-live\.sh"' && has "$RSRC" '^    ghostlive\) .*cmd_ghostlive'; t $(( $? == 0 )) "Modul geladen, Befehl verdrahtet"
 has "$RSRC" 'if glive_installed; then \( glive_install \) \|\| warn'; t $(( $? == 0 )) "„ghostnode update“ nur wenn eingerichtet, Fehler stoppt nichts"
 eval "$(root_func gn_lock_readonly)"
 ro() { ( CMD=ghostlive; ARGS=("$@"); gn_lock_readonly ); }
 ro && ro status && ro check && ro logs && ro stop && ro senden && ro senden aus && ! ro senden an && ! ro install && ! ro start && ! ro remove; t $(( $? == 0 )) "Sperre: Not-Stopp und „senden aus“ warten nie"
-has "$RSRC" 'push code ghostlive links' && has "$RSRC" 'fdroid sylvan zugang install cli help admin-geraet'; t $(( $? == 0 )) "Tab-Vervollständigung"
+has "$RSRC" 'bot ghostlive matrix push code links' && has "$RSRC" 'fdroid sylvan zugang install cli help admin-geraet'; t $(( $? == 0 )) "Tab-Vervollständigung"
 has "$RSRC" 'glive_rtmps_on; then \{ ufw allow "\$GLIVE_RTMPS_PORT/tcp"' && has "$RSRC" 'glive_rtmps_on; then known\+="\$GLIVE_RTMPS_PORT "'; t $(( $? == 0 )) "Firewall-Modul kennt 1936 nur bei eingerichtetem RTMPS"
 
 echo "ghostlive_root_test: $PASS ok, $FAILN Fehler"

@@ -755,8 +755,8 @@ glive_check() {   # Sicherheits-Selbsttest (nur lesen)
 glive_cert_remove() {   # nur das eigene Zertifikat (gilt nur für diese Adresse, sonst nirgends benutzt)
     local host=$1 pem="$GLIVE_LE_LIVE/$1/fullchain.pem" names used
     [ -e "$pem" ] || return 0
-    names=$(openssl x509 -in "$pem" -noout -ext subjectAltName 2>/dev/null | grep -oE 'DNS:[^, ]+' | sort -u)
-    used=$(grep -RlF "/live/$host/" "$GLIVE_NGINX_DIR/sites-enabled" "$GLIVE_NGINX_DIR/conf.d" "$GLIVE_NGINX_DIR/modules-enabled" 2>/dev/null | head -n 1)
+    names=$(openssl x509 -in "$pem" -noout -ext subjectAltName 2>/dev/null | grep -oE 'DNS:[^, ]+' | sort -u) || names=
+    used=$(grep -RlF "/live/$host/" "$GLIVE_NGINX_DIR/sites-enabled" "$GLIVE_NGINX_DIR/conf.d" "$GLIVE_NGINX_DIR/modules-enabled" 2>/dev/null | head -n 1) || true
     if [ "$host" != ghostnode ] && [ "$names" = "DNS:$host" ] && [ -z "$used" ] && certbot delete --non-interactive --cert-name "$host" >/dev/null 2>&1; then ok "Zertifikat für $host gelöscht"
     else warn "Zertifikat für $host bleibt (geteilt oder nicht eindeutig)"; fi
 }
