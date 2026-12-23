@@ -793,5 +793,31 @@
   "note": "(docs.ntfy.sh/publish) und Discord „Execute Webhook“",
   "date": "",
   "adult": false
+ },
+ {
+  "kind": "nurgelesen",
+  "name": "DeepL-API-Doku",
+  "version": "",
+  "where": "🌍 GhostTranslate (inc/modules/ghosttranslate.php, inc/modules/translate.php): Aufruf, Anmeldung, Grenzen, Nutzung – eigene Umsetzung; DeepL ist ein externer Dienst (DeepL SE, Deutschland), nur vom Server aufgerufen",
+  "source_url": "https://developers.deepl.com/docs/getting-started/auth",
+  "licence": "Dokumentation",
+  "licence_note": "– (Dokumentation; Dienst nach DeepL-Bedingungen)",
+  "copyright": "",
+  "note": "und DeepL-Nutzungsbedingungen (deepl.com/pro-license)",
+  "date": "2026-12-23",
+  "adult": false
+ },
+ {
+  "kind": "nurgelesen",
+  "name": "LibreTranslate-Doku",
+  "version": "",
+  "where": "🌍 GhostTranslate: Antwortform und Sprachkennungen für ein eigenes LibreTranslate auf 127.0.0.1 (noch nicht vom Root-Skript installiert) – nichts übernommen",
+  "source_url": "https://github.com/LibreTranslate/LibreTranslate",
+  "licence": "AGPL-3.0",
+  "licence_note": "AGPL-3.0",
+  "copyright": "",
+  "note": "und libretranslate/app.py, language.py",
+  "date": "2026-12-23",
+  "adult": false
  }
 ]

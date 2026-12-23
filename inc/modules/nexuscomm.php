@@ -325,7 +325,16 @@ function nc_rank_guard(int $actorUid, string $target): void {
     foreach (nc_site_uids($target) as $uid) if ($uid !== $actorUid && roles_rank_of_uid($uid) >= $mine)
         throw new NcError('Diese Person steht im Rang gleich oder über dir – das kann nur jemand mit höherem Rang.');
 }
-function nc_need_nsfw(array $who): void { if (empty($who['_nsfw'])) throw new NcError('NSFW ist für dieses Konto nicht freigegeben (Verified 18+ und NSFW-Schalter nötig).'); }
+function nc_need_nsfw(array $who): void { if (empty($who['_nsfw'])) throw new NcError(nc_nsfw_denied($who, 'NSFW ist für dieses Konto nicht freigegeben (Verified 18+ und NSFW-Schalter nötig).')); }
+/** Ist die laufende Webseiten-Sitzung nur nach Inaktivität gesperrt (und sonst berechtigt), sagt die Meldung das – sonst unverändert $sonst. Die App (ohne Sitzung) nie. */
+function nc_nsfw_denied(array $who, string $sonst): string {
+    try {
+        require_once __DIR__ . '/auszeit18.php';
+        if (function_exists('current_user') && az18_nexus_blocked((string)($who['vrc_id'] ?? '')) && az18_reopen_due(current_user()))
+            return 'Nach Inaktivität gesperrt – auf auszeit18.php mit deinem Passwort wieder öffnen.';
+    } catch (Throwable $e) { error_log('nc_nsfw_denied: ' . get_class($e)); }
+    return $sonst;
+}
 /**
  * Ziel einer Moderation/Sperre: Kennung (usr_… / gn_…) ODER Benutzername des Webseiten-Kontos („@name“ bzw. „name“, Groß/Klein egal).
  * Ein Name wird serverseitig über users.username zu gn_<Konto> aufgelöst; die bestehende Sperr-Logik (nc_person_ids) erfasst dann alle Kennungen
@@ -441,7 +450,7 @@ function nc_nsfw_kinks_visible(array $nf): array {
 }
 /** 5.1: nur Avatare/Welten des 18+-Profils setzen (der Rest bleibt, wie er ist) */
 function nc_profile_items(array $who, array $in): array {
-    if (!$who['_nsfw']) throw new NcError('NSFW ist nicht freigegeben.');
+    if (!$who['_nsfw']) throw new NcError(nc_nsfw_denied($who, 'NSFW ist nicht freigegeben.'));
     $db = nc_db();
     $ex = $db->prepare('SELECT nsfw_facts FROM comm_profiles WHERE vrc_id = ?'); $ex->execute([$who['vrc_id']]);
     $row = $ex->fetch(PDO::FETCH_ASSOC);
@@ -567,7 +576,7 @@ function nc_media_get(array $who, string $id): array {
     if ($m['status'] === 'pending' && $m['owner'] !== $who['vrc_id'] && !$who['_mod']) throw new NcError('Bild wartet auf Freigabe.');
     $f = nc_dir() . '/' . $m['id'] . '.bin';
     if (!is_file($f)) throw new NcError('Bild nicht gefunden.');
-    return [$m['mime'], (string)file_get_contents($f)];
+    return [$m['mime'], (string)file_get_contents($f), (string)$m['rating']];
 }
 
 // ---------- Beiträge ----------

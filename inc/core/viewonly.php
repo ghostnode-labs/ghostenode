@@ -12,6 +12,7 @@
  * Stilles Schreiben beim Ansehen (gelesen-/gesehen-Marken, Anwesenheit, Verlauf) stellt vo_quiet() bzw. vo_active() im jeweiligen Modul ab.
  */
 const VO_MSG = 'Nicht während „Ansicht als Rolle“.';
+const VO_GONE_MSG = 'Die angesehene Rolle wurde gelöscht – die Vorschau ist beendet, es wurde nichts geändert. Bitte die Seite neu laden.';
 /** g18.php: Widerrufe, die endgültig löschen – gesperrt, mit diesem Zusatz */
 const VO_MSG_REVOKE = 'Vorschau beenden, um zu widerrufen.';
 
@@ -230,7 +231,8 @@ function vo_gate(?string $api = null): void {
 /**
  * Die zentrale Sperre, am Ende von inc/core/auth.php: jede ändernde Anfrage mit Vorschau-Sitzung – vor jedem Seitencode. Liest die Sitzung
  * selbst (nicht current_user(), das hängt Sperrschirm und Auszeit an und würde das Ergebnis vor dem Laden aller Teile merken). Eine
- * abgelaufene Sitzung oder gelöschte Vorschau-Rolle sperrt nicht – dann entscheidet current_user() wie immer.
+ * abgelaufene Sitzung sperrt nicht – dann entscheidet current_user() wie immer. Wurde die Vorschau-Rolle gelöscht, wird die nächste Änderung
+ * einmal abgelehnt und die Vorschau beendet.
  */
 function vo_early(): void {
     if (PHP_SAPI === 'cli' || in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD', 'OPTIONS'], true)) return;
@@ -241,5 +243,44 @@ function vo_early(): void {
     if (time() - (int)($s['last'] ?? 0) > (!empty($s['remember']) ? AUTH_REMEMBER : AUTH_IDLE_TIMEOUT)) return;
     $st = site_db()->prepare('SELECT COUNT(*) FROM roles WHERE id = ?'); $st->execute([(int)$s['preview']]);
     $known = (int)$st->fetchColumn() > 0; $st->closeCursor();
-    if ($known) vo_block();
+    if ($known) { vo_block(); return; }
+    vo_early_gone();
+}
+
+/**
+ * Die angesehene Rolle wurde gelöscht. Die Seite, von der diese Änderung kommt, war noch eine Vorschau: was dort erlaubt war (Stopp, Widerruf,
+ * „Vorschau beenden“), läuft wie bisher; alles andere wird einmal abgelehnt und die Vorschau beendet. In der Zentrale zählt nur Beenden/Abmelden
+ * (ihre übrigen Aktionen begrenzen in der Vorschau sonst die Rechte der Rolle).
+ */
+function vo_early_gone(): void {
+    $script = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    $page = $script === 'admin.php' ? $script : vo_page($script);
+    if ($page === '') return;
+    $key = $page === 'furhub.php' ? ($_GET['api'] ?? '') : ($_POST['act'] ?? '');
+    $pass = $page === 'admin.php' ? in_array($_POST['action'] ?? '', ['preview_end', 'logout'], true)
+        : vo_allowed($page, is_string($key) ? $key : '', $_POST);
+    if ($pass) { vo_block(); return; }   // vo_block lässt Erlaubtes durch (und stellt Beigaben ab); die Markierung endet mit dem nächsten Seitenaufruf
+    vo_preview_gone_end();
+    http_response_code(403);
+    header('Cache-Control: no-store');
+    if (isset($_POST['act']) || isset($_POST['ajax']) || isset($_GET['api']) || isset($_GET['a'])
+        || stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false || stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false) {
+        header('Content-Type: application/json; charset=utf-8');
+        exit(json_encode(['error' => VO_GONE_MSG], JSON_UNESCAPED_UNICODE));
+    }
+    render_notice_page(403, '⛔', 'Vorschau beendet', VO_GONE_MSG);
+}
+
+/**
+ * Markierung sauber beenden. Neue Sitzungs-ID, damit Formulare aus der Vorschau (altes CSRF-Token) nicht mehr schreiben; die alte Sitzung
+ * behält die Markierung und bleibt damit „nur ansehen“ (gleichzeitige Abfragen). Geht das gerade nicht (Sitzung zu), bleibt alles beim Nur-Lesen.
+ */
+function vo_preview_gone_end(): void {
+    if (session_status() !== PHP_SESSION_ACTIVE || (PHP_SAPI !== 'cli' && headers_sent())) return;
+    if (!@session_regenerate_id(false)) return;
+    unset($_SESSION['auth']['preview']);
+    if (!empty($_SESSION['auth']['remember']) && PHP_SAPI !== 'cli') {   // „Angemeldet bleiben“: Cookie wieder mit Ablaufdatum
+        $p = session_get_cookie_params();
+        setcookie(session_name(), session_id(), ['expires' => time() + AUTH_REMEMBER, 'path' => $p['path'], 'httponly' => true, 'samesite' => 'Lax', 'secure' => $p['secure']]);
+    }
 }

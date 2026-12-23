@@ -1,38 +1,107 @@
 ---
 title: GhostLinks – Kurzlinks und QR-Codes
-summary: Lange Adressen kürzen und schöne QR-Codes gestalten – der Generator läuft in deinem Browser.
+summary: Lange Adressen kürzen und QR-Codes gestalten. Der Generator läuft in deinem Browser.
 ---
 
 ## Was ist das?
 
-GhostLinks hat zwei Teile: eigene Kurzlinks und einen QR-Code-Generator. Den Generator kann jede Person nutzen, auch ohne Konto. Für Kurzlinks brauchst du ein Konto mit dem Recht „GhostLinks“.
+GhostLinks hat zwei Teile:
 
-## QR-Code erstellen
+- **Kurzlinks:** kurze Adressen, die auf dein Ziel weiterleiten. Du kannst das Ziel später ändern.
+- **QR-Codes:** ein Generator für QR-Codes, zum Beispiel für Plakate oder Visitenkarten.
 
-1. Öffne **GhostLinks** über **Mehr ▾** (Gruppe Werkzeuge) und wähle den Reiter **QR-Code**.
-2. **Inhalt:** Wähle die Art, zum Beispiel Link, WLAN, Kontakt, Termin, E-Mail oder GiroCode, und fülle die Felder aus.
-3. **Aussehen:** Wähle eine Vorlage oder stelle Farben, Punktform, Eckmuster, Logo und Rahmen selbst ein. Unter „Mehr Optionen“ kannst du eigene Vorlagen speichern.
-4. **Vorschau:** Die Ampel sagt, wie gut sich der Code lesen lässt. „Automatisch verbessern“ hilft, wenn sie nicht grün ist.
-5. **Herunterladen** (PNG, SVG, PDF, JPG, WebP), kopieren, teilen oder drucken.
+Den QR-Code-Generator kannst du ohne Anmeldung nutzen. Für Kurzlinks brauchst du ein Konto mit dem Recht **GhostLinks**.
 
-Nichts davon wird an GhostNode gesendet. Passwörter, Überweisungsdaten und Kontakte kommen nie in den Verlauf. Teste gedruckte Codes immer mit einem Telefon, bevor du viele aufhängst.
+## Kurzlink anlegen
 
-## Viele Codes und Lesen
+1. Öffne **GhostLinks** über **Mehr ▾** (Gruppe Werkzeuge) und wähle den Reiter **Meine Links**.
+2. Trage unter **Ziel (http oder https)** die Adresse ein, zum Beispiel `https://…`.
+3. Wähle unter **Eigenes Kürzel** ein Kürzel. Lässt du das Feld leer, wird ein zufälliges Kürzel erstellt.
+4. Wähle **Kurzlink anlegen**.
 
-Im Reiter **Stapel** fügst du bis zu 500 Zeilen ein und bekommst eine ZIP-Datei oder einen Druckbogen mit Schnittmarken. Der Reiter **Scanner** liest QR-Codes per Kamera oder aus einem Bild, wenn dein Browser das kann. Er öffnet nie etwas von selbst.
+Einen **Titel** und unter **Mehr Optionen** eine **Notiz** kannst du auch eintragen. Beides siehst nur du.
 
-## Kurzlinks
+## Ziel ändern
 
-1. Reiter **Meine Links**: Ziel eintragen, eigenes Kürzel wählen oder leer lassen und **Kurzlink anlegen**.
-2. Ziel, Ablaufdatum, Höchstzahl der Aufrufe, Passwort, Titel und an/aus kannst du jederzeit ändern. Ein gedruckter QR-Code bleibt dabei gültig.
-3. Mit **Aushang-Kennungen** (zum Beispiel plakat1) zählst du getrennt, welcher Aushang gescannt wird.
-4. Ein **+** hinter dem Kurzlink zeigt erst das Ziel, bevor man es öffnet.
+1. Suche den Link unter **Meine Links** und öffne **Bearbeiten**.
+2. Ändere das Ziel oder andere Angaben.
+3. Wähle **Speichern**.
 
-Gezählt werden nur Aufrufe je Tag und Geräteart. Gelöschte Kürzel bleiben 90 Tage gesperrt.
+Der Kurzlink bleibt gleich. Ein gedruckter QR-Code funktioniert also weiter.
+
+Du kannst einen Link auch ausschalten (**Ausschalten**) und wieder einschalten (**Einschalten**). Mit **Löschen** entfernst du ihn. Gedruckte QR-Codes zu einem gelöschten Link funktionieren danach nicht mehr.
+
+## Ablauf festlegen
+
+Unter **Mehr Optionen** stellst du ein:
+
+- **Läuft ab (leer = nie):** ab diesem Zeitpunkt führt der Link nicht mehr weiter.
+- **Höchstzahl Aufrufe (0 = ohne):** nach so vielen Aufrufen ist Schluss.
+
+Auch ein **Passwort** kannst du dort setzen. Gelöschte Kürzel bleiben 90 Tage gesperrt.
+
+## Klicks zählen
+
+Unter jedem Link siehst du, wie oft er aufgerufen wurde. Dazu gibt es die Aufrufe der letzten 30 Tage, getrennt nach Desktop, Handy und Bot.
+
+Mit **Aushang-Kennungen** (zum Beispiel plakat1) zählst du getrennt, welcher Aushang gescannt wird.
+
+Gezählt wird nur je Tag und Geräteart. Es gibt keine IP-Adresse, kein Cookie und keine Browser-Kennung. Niemand kann daran eine Person erkennen.
+
+## Vorschau mit „+“
+
+Hinter jedem Kurzlink steht ein **+**. Wenn du es an die Adresse anhängst, zeigt GhostLinks erst das Ziel, bevor du es öffnest. So siehst du vorher, wohin der Link führt.
 
 ## Regeln und Melden
 
-Ziele müssen mit http oder https beginnen. Interne Adressen, andere Kurzlink-Dienste und gesperrte Seiten sind nicht erlaubt. Links ganz neuer Konten zeigen zuerst ihr Ziel. Jede Person kann einen Link ohne Konto melden.
+Ziele müssen mit http oder https beginnen. Interne Adressen, andere Kurzlink-Dienste und gesperrte Seiten sind nicht erlaubt. Links ganz neuer Konten zeigen zuerst ihr Ziel.
+
+Wenn ein Link auf etwas Unzulässiges führt, kann ihn jede Person melden. Dafür brauchst du kein Konto. Auf der Seite **Vorschau** und auf der Seite **Weiter auf GhostNode** steht der Knopf **Link melden**.
+
+## Aussehen
+
+Im Reiter **QR-Code** gehst du so vor:
+
+1. **Inhalt:** Wähle die Art des Codes und fülle die Felder aus. Es gibt zum Beispiel Link, Text, WLAN, Kontakt, Termin, E-Mail, Telefon, SMS, Standort, SEPA-Überweisung (GiroCode) und Krypto-Adresse.
+2. **Aussehen:** Wähle eine **Vorlage** oder stelle selbst ein:
+   - Vordergrund und Hintergrundfarbe
+   - Punktform und Eckmuster außen und innen
+   - ein **Logo in der Mitte**
+   - einen **Rahmen mit Text**
+3. Unter **Vorlagen** speicherst du eigene Vorlagen. Sie bleiben nur in diesem Browser.
+4. Die **Vorschau** zeigt eine Ampel. Sie sagt, wie gut sich der Code lesen lässt. Wenn sie nicht grün ist, hilft **Automatisch verbessern**.
+
+Achte auf Kontrast. Dunkler Code auf hellem Grund lesen die meisten Geräte am besten.
+
+Runde Ecken und Punkte können Probleme machen. Ältere Scanner-Apps lesen sie nicht immer. Für Druck sind eckige Ecken am sichersten. Das sagt auch die Ampel.
+
+## Export
+
+Unter **Ausgabe** wählst du das **Dateiformat**: PNG, SVG (Vektor), PDF (Vektor), JPG oder WebP. Die **Breite in Pixeln** liegt zwischen 256 und 4096. Für Plakate nimmst du am besten SVG oder PDF, weil sie beim Vergrößern scharf bleiben.
+
+Danach kannst du den Code **Herunterladen**, **In die Zwischenablage** kopieren, **Teilen** oder **Drucken**.
+
+Nichts davon wird an GhostNode gesendet. WLAN-Passwörter, Überweisungsdaten und Kontakte kommen nie in den Verlauf.
+
+## Stapel
+
+Im Reiter **Stapel** machst du viele Codes auf einmal. Du fügst bis zu **500 Zeilen** ein, eine Zeile je Code: `Inhalt;Dateiname`. Du kannst auch eine CSV-Datei einlesen.
+
+Du bekommst eine ZIP-Datei oder einen Druckbogen mit Schnittmarken.
+
+## Scanner
+
+Der Reiter **Scanner** liest einen QR-Code über die Kamera. Er zeigt den Inhalt an, öffnet ihn aber nicht von selbst. Mit **Im neuen Tab öffnen** öffnest du einen Link erst, wenn du es willst.
+
+Der Scanner braucht einen Browser, der QR-Codes selbst lesen kann. Ist das nicht der Fall, zeigt er einen Hinweis.
+
+## Verlauf
+
+Der Reiter **Verlauf** speichert deine letzten Codes, höchstens 30 Einträge. Er bleibt nur in diesem Browser. Mit **Verlauf löschen** entfernst du alles.
+
+## Tipp: Vor dem Druck testen
+
+Teste jeden gedruckten Code mit dem Handy, bevor du viele aufhängst. Die Kamera-App deines Handys sollte den Code sofort erkennen. Mach den Test auch auf Abstand, wenn der Code aus einiger Entfernung gescannt werden soll.
 
 :::18+
 ## Links mit Altersprüfung

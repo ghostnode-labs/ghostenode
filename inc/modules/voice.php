@@ -714,7 +714,8 @@ function vo_vrcgroups_refresh(int $uid): int {
     else {
         require_once __DIR__ . '/vrchat.php';
         $acc = vrc_account($uid);
-        if ($acc && !empty($acc['vrc_id'])) $list = (array)vrc_call($acc, 'GET', '/users/' . rawurlencode((string)$acc['vrc_id']) . '/groups');
+        // abgelaufene Sitzung: wie ohne Verbindung (leere Merker-Zeile, keine Abfrage) – Gruppen-Zugang braucht eine gültige Anmeldung
+        if (vrc_session_ok($acc) && !empty($acc['vrc_id'])) $list = (array)vrc_call($acc, 'GET', '/users/' . rawurlencode((string)$acc['vrc_id']) . '/groups');
     }
     $rows = [];
     foreach (array_slice($list, 0, 200) as $g) {

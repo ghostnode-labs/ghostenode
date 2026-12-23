@@ -392,8 +392,8 @@ push_test() {
 push_cert_remove() {   # nur das eigene Zertifikat (gilt nur für diese Adresse, sonst nirgends benutzt)
     local host=$1 pem="$PUSH_LE_LIVE/$1/fullchain.pem" names used
     [ -e "$pem" ] || return 0
-    names=$(openssl x509 -in "$pem" -noout -ext subjectAltName 2>/dev/null | grep -oE 'DNS:[^, ]+' | sort -u)
-    used=$(grep -RlF "/live/$host/" "$PUSH_NGINX_DIR/sites-enabled" "$PUSH_NGINX_DIR/conf.d" 2>/dev/null | head -n 1)
+    names=$(openssl x509 -in "$pem" -noout -ext subjectAltName 2>/dev/null | grep -oE 'DNS:[^, ]+' | sort -u || true)
+    used=$(grep -RlF "/live/$host/" "$PUSH_NGINX_DIR/sites-enabled" "$PUSH_NGINX_DIR/conf.d" 2>/dev/null | head -n 1 || true)
     if [ "$host" != ghostnode ] && [ "$names" = "DNS:$host" ] && [ -z "$used" ] && certbot delete --non-interactive --cert-name "$host" >/dev/null 2>&1; then ok "Zertifikat für $host gelöscht"
     else warn "Zertifikat für $host bleibt (geteilt oder nicht eindeutig)"; fi
 }

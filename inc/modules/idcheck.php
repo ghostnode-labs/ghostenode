@@ -278,6 +278,7 @@ function idc_block_reason(?array $u): string {
     $uid = (int)$u['id'];
     $st = idc_age_state($uid);
     if (empty($st['linked'])) return 'Verbinde zuerst dein VRChat-Konto mit der Webseite – „Verified 18+“ hängt an deinem Nexus-Konto (VRChat-ID).';
+    if (!vrc_session_ok(vrc_account($uid))) return 'Bitte zuerst bei VRChat neu anmelden (Dashboard → VRC Nexus) – deine VRChat-Sitzung ist abgelaufen.';
     if (!empty($st['banned'])) return 'Dein Nexus-Konto ist gesperrt.';
     if (!empty($st['verified'])) return 'Du bist schon „Verified 18+“ – eine Ausweis-Prüfung ist nicht nötig.';
     if (idc_open_for($uid)) return 'Du hast schon eine offene Anfrage – sie wird persönlich geprüft (höchstens ' . IDC_KEEP_DAYS . ' Tage).';
@@ -587,6 +588,7 @@ function idc_approve_claimed(array $me, array $r, string $rid, int $days): strin
     $acc = vrc_account((int)$r['user_id']);
     $vid = strtolower((string)($acc['vrc_id'] ?? ''));
     if ($vid === '' || !hash_equals((string)$r['vrc_id'], $vid)) throw new IdcError('Die VRChat-Verbindung des Kontos hat sich seit der Anfrage geändert – bitte ablehnen; die Person kann neu anfragen.', 409);
+    if (!vrc_session_ok($acc)) throw new IdcError('Die VRChat-Sitzung des Kontos ist abgelaufen – die Person muss sich erst neu bei VRChat anmelden. Die Anfrage bleibt offen.', 409);
     nx_account_ensure($vid, (string)($acc['display_name'] ?? ''), 'Ausweis-Prüfung');
     if (!function_exists('admin_nexus_age_grant')) require_once __DIR__ . '/../admin/nexus_tabs.php';
     $note = 'Nachweis per Upload geprüft am ' . date('d.m.Y', idc_now()) . ', Anfrage #' . substr($rid, 0, 8);   // neutral, ohne „Ausweis“

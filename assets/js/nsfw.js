@@ -146,19 +146,23 @@
         busy = true;
         const box = $('#results');
         if (!more) { page = 1; posts = []; cursor = ''; box.innerHTML = '<div class="ns-empty">Suche …</div>'; } else page++;
-        const q = { provider: prov.value, q: form.q.value.trim(), rating: form.rating.value, order: form.order.value, page };
-        if (window.mdBox && isBox(prov.value)) q.folder = window.mdBox.folder();
+        const q = more && current ? Object.assign({}, current, { page })   // weiterblättern: laufende Suche, nicht das inzwischen geänderte Formular
+            : { provider: prov.value, q: form.q.value.trim(), rating: form.rating.value, order: form.order.value, page };
+        if (!more && window.mdBox && isBox(prov.value)) q.folder = window.mdBox.folder();
+        if (!more) q.kind = q.provider === 'redgifs' ? rgKind : '';
         if (!isBox(q.provider)) store.set('last', q);   // eigene Dateien: Suche und Ordner nicht im Browser merken
         current = q;
-        api('search', Object.assign({}, q, { cursor: more ? cursor : '', kind: prov.value === 'redgifs' ? rgKind : '' })).then(r => {
+        api('search', Object.assign({}, q, { cursor: more ? cursor : '' })).then(r => {
             cursor = r.cursor || '';
-            posts = posts.concat(r.posts);
+            const have = new Set(posts.map(p => p.key));
+            posts = posts.concat(r.posts.filter(p => !p.key || !have.has(p.key)));
             if (window.mdBox && isBox(q.provider)) window.mdBox.result(r);
             renderGrid(box, posts);
-            if (r.notes && r.notes.length) toast(r.notes.join(' · '), true);
-            if (!posts.length) box.innerHTML = '<div class="ns-empty">Nichts gefunden.' + (r.hidden ? ' (' + r.hidden + ' Treffer durch die Blacklist ausgeblendet)' : '')
+            const hid = r.hidden ? r.hidden + ' Treffer durch die Sperrlisten ausgeblendet.' : '';
+            const msg = (r.notes || []).concat(posts.length && hid ? [hid] : []);
+            if (msg.length) toast(msg.join(' · '), !!(r.notes && r.notes.length));
+            if (!posts.length) box.innerHTML = '<div class="ns-empty">' + (r.more ? 'Auf diesen Seiten nichts Passendes – mit „Mehr laden“ weitersuchen.' : 'Nichts gefunden.') + (hid ? ' ' + hid : '')
                 + (r.why && r.why.length ? '<div class="ns-small ns-why">Warum: ' + r.why.map(esc).join(' · ') + '</div>' : '') + '</div>';   // nur Besitzerin bekommt „why“
-            else if (r.hidden) toast(r.hidden + ' Treffer durch die Blacklist ausgeblendet.');
             $('#moreBtn').hidden = !r.more;
         }).catch(x => { if (!more) box.innerHTML = '<div class="ns-error">' + gnUi('warnung') + ' ' + esc(x.message) + '</div>'; else toast(x.message, true); page = Math.max(1, page - 1); })
             .finally(() => { busy = false; });
@@ -298,7 +302,7 @@
         const box = $('#lbMedia');
         if (!m) { box.innerHTML = '<div class="ns-iw">' + media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"') + (p.rg ? '<button type="button" class="ns-iwplay" data-a="rgplay" aria-label="RedGIFs abspielen">▶</button>' : '') + '</div>'; return; }
         const pos = list.length > 1 ? '<div class="ns-gbar"><button type="button" class="btn btn-sm" data-g="-1" aria-label="Vorheriges Bild der Galerie">‹</button><span>' + (gIdx + 1) + ' / ' + list.length + '</span><button type="button" class="btn btn-sm" data-g="1" aria-label="Nächstes Bild der Galerie">›</button></div>' : '';
-        const pxMore = p.provider === 'pixiv' && p.pages > 1 && !p.rgMedia ? '<div class="ns-iwbar"><button type="button" class="btn btn-sm btn-gold" data-a="pxpages">Alle ' + Number(p.pages) + ' Seiten laden</button></div>'
+        const pxMore = p.provider === 'pixiv' && p.pages > 1 && !p.rgMedia ? '<div class="ns-iwbar"><button type="button" class="btn btn-sm btn-gold" data-a="pxpages">' + (p.pages > 20 ? 'Erste 20 von ' : 'Alle ') + Number(p.pages) + ' Seiten laden</button></div>'
             : p.provider === 'pixiv' && p.tags.includes('ugoira') ? '<div class="ns-iwbar"><a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">▶ Bewegtes Bild auf Pixiv ansehen</a></div>' : '';
         if (m.t === 'image') { box.innerHTML = '<img src="' + esc(m.src) + '" alt="' + esc(m.alt || '') + '" referrerpolicy="no-referrer">' + pos + pxMore + (p.rg ? '<div class="ns-iwbar"><button type="button" class="btn btn-sm btn-gold" data-a="rgplay">▶ RedGIFs abspielen</button></div>' : ''); return; }
         const gif = m.t === 'gif', calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;   // weniger Bewegung: GIFs nicht von selbst starten

@@ -149,6 +149,7 @@ $GLOBALS['__nx_vrc_mock'] = function (string $who, string $path) use (&$vrc) {
     return $vrc[$k];
 };
 $vrc['service/users/' . $V['ann']] = ['id' => $V['ann'], 'displayName' => 'Ann', 'ageVerificationStatus' => 'hidden'];
+$vrc['self:' . $Uann . '/auth/user'] = ['id' => $V['ann']];   // eigene Sitzung lebt
 t(nx_apply_age($V['ann'], nx_vrc_user($V['ann'])) && nx_verified18($acc('ann')), 'Admin-Abgleich ohne VRChat-18+ entzieht die manuelle Freigabe nicht');
 $r = nx_web_verify18($Uann);
 t(!$r['ok'] && strpos($r['msg'], 'manuelle Freigabe bleibt') !== false && nx_verified18($acc('ann')) && $acc('ann')['age_src'] === 'manual', 'eigener VRChat-Versuch ohne 18+ → manuelle Freigabe bleibt');

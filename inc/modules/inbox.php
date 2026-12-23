@@ -582,7 +582,7 @@ function inbox_deliver(string $raw, string $rcpt, ?int $now = null, ?callable $t
             inbox_enforce_cap($uid);
         } catch (Throwable $e) { error_log('inbox: ' . $e->getMessage()); $code = INBOX_EX_TEMPFAIL; continue; }
         if ($team) continue;   // kein Push, keine Abwesenheitsnotiz aus Team-Postfächern
-        if (!$f['spam'] && $f['trashed_at'] === null && $f['read_at'] === null) inbox_push($uid, $m, $now);
+        if (!$f['spam'] && $f['trashed_at'] === null && $f['read_at'] === null) inbox_push($uid);
         if (!$f['spam'] && $f['trashed_at'] === null) { try { inbox_vacation_maybe($uid, $m, $now, $transport); } catch (Throwable $e) { error_log('inbox vacation: ' . $e->getMessage()); } }
     }
     return $code;
@@ -601,15 +601,9 @@ function inbox_enforce_cap(int $uid): int {
     foreach (array_chunk($drop, 200) as $ch) $db->prepare("DELETE FROM $T WHERE $C = ? AND id IN (" . implode(',', array_fill(0, count($ch), '?')) . ')' . inbox_lock_sql($T))->execute(array_merge([$V], $ch));
     return count($drop);
 }
-/** Web-Push an die Geräte des Kontos (falls welche angemeldet sind), höchstens alle 5 Minuten – Inhalt bleibt im Postfach */
-function inbox_push(int $uid, array $m, int $now): void {
-    try {
-        if ((int)setting('inbox_push_' . $uid, '0') > $now - 300) return;
-        require_once APP_ROOT . '/inc/core/webpush.php';
-        if (!webpush_list($uid)) return;
-        set_setting('inbox_push_' . $uid, (string)$now);
-        webpush_send_user($uid, ['title' => '📬 Neue Nachricht im Postfach', 'body' => mb_substr(($m['from_name'] !== '' ? $m['from_name'] : ($m['from_addr'] ?: 'Dienst')) . ': ' . $m['subject'], 0, 120), 'tag' => 'postfach', 'url' => 'postfach.php']);
-    } catch (Throwable $e) { /* Push ist optional */ }
+/** Hinweis „neue Nachricht“ über GhostPush (inc/modules/ghostpush.php): feste Art, nie Absender oder Betreff; wirft nie */
+function inbox_push(int $uid): void {
+    try { require_once __DIR__ . '/ghostpush.php'; gpush_send($uid, 'post_neu'); } catch (Throwable $e) { /* Push ist optional */ }
 }
 
 // ------------------------------------------------------------------ Lesen (immer nur die eigenen Mails)

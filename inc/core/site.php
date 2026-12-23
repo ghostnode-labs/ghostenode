@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 34;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks
+const SITE_SCHEMA_VERSION = 36;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -46,6 +46,8 @@ const PERMISSIONS = [
     'linkcheck.run'          => ['Link-Check starten', 'Inhalte'],
     'widgets.manage'         => ['Startseiten-Widgets hinzufügen, anordnen & einstellen', 'Inhalte'],
     'ghostlinks.create'      => ['GhostLinks: eigene Kurzlinks anlegen und verwalten (links.php) – kommt nie von selbst über Systemrollen; Besitzerin/RootAdmin vergeben es einzeln oder je Rolle', 'Community'],
+    'ghosttranslate.use'     => ['GhostTranslate (uebersetzer.php): Texte übersetzen – nur, was man selbst abschickt; gemeinsames Zeichenkontingent mit Tagesgrenze', 'Community'],
+    'ghosttranslate.manage'  => ['GhostTranslate verwalten (Zentrale): ein- und ausschalten, Monats- und Tagesgrenze, Zwischenspeicher, Verbrauch – nie der Schlüssel, protokolliert', 'Community'],
     'ghostlinks.manage'      => ['GhostLinks moderieren (Zentrale): Meldungen, Links und Konten sperren, Ziele freigeben, Sperrliste – nur mit Zwei-Faktor-Anmeldung, protokolliert', 'Community'],
     'media.browse'           => ['Medien (medien.php): Favoriten, gespeicherte Suchen und eigene Listen – stöbern geht auch ohne Anmeldung', 'Inhalte'],
     'nsfw.browse'            => ['NSFW-Galerie (e621, Rule34, Danbooru …) öffnen – nur für Volljährige', 'Inhalte'],
@@ -60,6 +62,7 @@ const PERMISSIONS = [
     'budget.access'          => ['Budget & Bank-Sync', 'Finanzen'],
     'con.access'             => ['Con-Rechner', 'Finanzen'],
     'vrcx.access'            => ['VRC Nexus: eigenes VRChat-Konto verbinden (Freunde, Welten, Avatare, Gruppen)', 'Community'],
+    'push.use'               => ['GhostPush: eigene Benachrichtigungen auf den eigenen Geräten (Browser oder ntfy-App, höchstens 5) – nur neutrale Texte, nie 18+', 'Community'],
     'community.use'          => ['GhostCommunity mit der GhostID nutzen: GhostProfile, Folgen, Gemerkt, Blockieren, Clubs & Events – ohne VRChat, nie 18+', 'Community'],
     'vrcgroup.moderate'      => ['VRChat-Gruppe (GhostNode-Gruppenkonto): Beitrittsanfragen annehmen/ablehnen, Mitglieder entfernen, Listen und Gruppen-Protokoll ansehen – jede Aktion bestätigt und protokolliert; An-/Abmelden und Kriterien nur die Besitzerin', 'Community'],
     'vrcgroup.ban'           => ['VRChat-Gruppe (GhostNode-Gruppenkonto): Personen in der Gruppe bannen und entbannen (bestätigt, protokolliert)', 'Community'],
@@ -147,6 +150,7 @@ const PERMISSION_META = [
     'budget.access' => ['konto', '💶'],
     'con.access' => ['konto', '🎟'],
     'community.use' => ['community', '🫂'],
+    'push.use' => ['konto', '🔔'],
     'contests.create' => ['community', '🏆'],
     'tutorials.write' => ['community', '✍'],
     'market.submit' => ['community', '📦'],
@@ -160,6 +164,8 @@ const PERMISSION_META = [
     'media.browse' => ['inhalte', '🖼'],
     'ghostlinks.create' => ['dienste', '🔗'],
     'ghostlinks.manage' => ['moderation', '🔗'],
+    'ghosttranslate.use' => ['dienste', '🌍'],
+    'ghosttranslate.manage' => ['dienste', '🌍'],
     'roadmap.edit' => ['inhalte', '🗺'],
     'newsletter.manage' => ['inhalte', '📧'],
     'archive.manage' => ['inhalte', '🗃'],
@@ -1333,12 +1339,54 @@ function site_migrate(PDO $db): void {
             CREATE INDEX IF NOT EXISTS idx_gl_reports_link ON gl_reports(link_id);
         ");
     }
+    if ($version < 35) {   // GhostPush für Mitglieder (inc/modules/ghostpush.php): Browser-Warteschlange, Kennzeichen „bekommt Server-Warnungen“ – rein additiv
+        // vorhandene Geräte stammen alle aus E1 (Besitzerin/RootAdmin mit Zwei-Faktor) → Standard 1; neue Geräte setzen den Wert immer selbst
+        if (!in_array('warn', db_columns($db, 'gp_devices'), true)) $db->exec('ALTER TABLE gp_devices ADD COLUMN warn INTEGER NOT NULL DEFAULT 1');
+        // Browser-Abos bekommen den Zweck: vorhandene stammen aus VRC Nexus und bekamen schon den Postfach-Hinweis → beide Kennzeichen, niemand verliert etwas
+        $db->exec('CREATE TABLE IF NOT EXISTS push_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
+                   ua TEXT NOT NULL DEFAULT \'\', created INTEGER NOT NULL, last_ok INTEGER NOT NULL DEFAULT 0, fails INTEGER NOT NULL DEFAULT 0)');
+        // je Spalte einzeln und mit Standard 1: MariaDB schreibt jedes ALTER sofort fest, ein abgebrochener Aufstieg lässt sich so wiederholen (webpush_save setzt beide selbst)
+        foreach (['nexus', 'gp'] as $c) if (!in_array($c, db_columns($db, 'push_subs'), true)) $db->exec('ALTER TABLE push_subs ADD COLUMN ' . $c . ' INTEGER NOT NULL DEFAULT 1');
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS gp_web (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                sub_id     INTEGER NOT NULL,
+                art        TEXT NOT NULL,
+                created    INTEGER NOT NULL DEFAULT 0,
+                not_before INTEGER NOT NULL DEFAULT 0,
+                claimed    INTEGER NOT NULL DEFAULT 0,
+                tries      INTEGER NOT NULL DEFAULT 0,
+                state      TEXT NOT NULL DEFAULT 'neu'
+            );
+            CREATE INDEX IF NOT EXISTS idx_gp_web_due ON gp_web(state, not_before);
+            CREATE INDEX IF NOT EXISTS idx_gp_web_user ON gp_web(user_id);
+        ");
+    }
+    if ($version < 36) {   // 🌍 GhostTranslate (inc/modules/ghosttranslate.php) – rein additiv: Zeichenzähler und verschlüsselter Zwischenspeicher, nie Texte im Klartext
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS gt_usage (
+                scope  TEXT NOT NULL,
+                period TEXT NOT NULL,
+                chars  INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (scope, period)
+            );
+            CREATE TABLE IF NOT EXISTS gt_cache (
+                h       TEXT PRIMARY KEY,
+                data    TEXT NOT NULL,
+                expires INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_gt_cache_expires ON gt_cache(expires);
+        ");
+    }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
     $db->commit();
     if ($version < 12) site_roles_seed($db);
     if ($version < 13) site_media_seed($db);
     if ($version < 15) site_guest_seed($db);
     if ($version < 19) site_community_seed($db);
+    if ($version < 35) site_push_seed($db);
+    if ($version < 36) site_translate_seed($db);
 
     site_import_legacy($db);
 }
@@ -1361,6 +1409,22 @@ function site_media_seed(PDO $db): void {
 }
 
 /**
+ * Migration 36 (Daten): „ghosttranslate.use“ ist für Mitglieder an – die Registrierungs-/Mitgliedsrolle bekommt es, ebenso jede normale Rolle
+ * mit „community.use“. Nie die Gast-Rolle, nie Trenner/Farben/verwaltete Rollen. Rein additiv und idempotent; später entzogen bleibt entzogen.
+ */
+function site_translate_seed(PDO $db): void {
+    $one = function (string $sql, array $p = []) use ($db) { $s = $db->prepare($sql); $s->execute($p); $v = $s->fetchColumn(); $s->closeCursor(); return $v; };
+    $ids = [];
+    $def = (int)$one("SELECT value FROM settings WHERE key = 'reg_role'");
+    if (!$def || !$one("SELECT id FROM roles WHERE id = ? AND is_system = 0 AND kind = 'normal'", [$def])) $def = (int)$one("SELECT id FROM roles WHERE name = 'Mitglied' AND is_system = 0 AND kind = 'normal' ORDER BY id LIMIT 1");
+    if ($def) $ids[] = $def;
+    $st = $db->prepare("SELECT p.role_id FROM role_permissions p JOIN roles r ON r.id = p.role_id WHERE p.permission = ? AND r.kind = 'normal'"); $st->execute(['community.use']);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) $ids[] = (int)$rid;
+    $ins = $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)');
+    foreach (array_unique($ids) as $rid) $ins->execute([$rid, 'ghosttranslate.use']);
+}
+
+/**
  * Migration 19 (Daten, Besitzerin 2026-12-18 „GhostID = Nexus-Konto“, docs/ghostid-zugang.md): neues Recht „community.use“ (GhostCommunity
  * mit der GhostID, ohne VRChat) – Standard an für Mitglieder: die Registrierungs-/Mitgliedsrolle bekommt es, ebenso jede Rolle, die schon
  * „vrcx.access“ hat (die nutzt die Community heute über VRC Nexus Web). Nie die Gast-Rolle (Art „gast“), nie Trenner/Farben/verwaltete Rollen.
@@ -1376,6 +1440,19 @@ function site_community_seed(PDO $db): void {
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) $ids[] = (int)$rid;
     $ins = $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)');
     foreach (array_unique($ids) as $rid) $ins->execute([$rid, 'community.use']);
+}
+
+/**
+ * Migration 35 (Daten): Recht „push.use“ (GhostPush für Mitglieder) – Standard an für die Registrierungs-/Mitgliedsrolle und jede normale
+ * Rolle, die schon Rechte hat (nie Gast, Trenner, Farbe, verwaltete oder reine Zier-Rollen; Systemrollen haben ohnehin alles). Rein additiv,
+ * läuft nur beim Aufstieg auf 35; wird es später entzogen, bleibt es weg.
+ */
+function site_push_seed(PDO $db): void {
+    $ins = $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)');
+    $st = $db->prepare("SELECT id FROM roles r WHERE kind = 'normal' AND is_system = 0 AND (EXISTS (SELECT 1 FROM role_permissions p WHERE p.role_id = r.id)
+                        OR id = ? OR name = 'Mitglied')");
+    $st->execute([(int)($db->query("SELECT value FROM settings WHERE key = 'reg_role'")->fetchColumn() ?: 0)]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) $ins->execute([(int)$rid, 'push.use']);
 }
 
 /**

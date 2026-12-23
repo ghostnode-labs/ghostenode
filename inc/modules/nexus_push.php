@@ -34,7 +34,7 @@ function nx_push_quiet(array $p): bool {
 /** Auslöser für einen Benutzer prüfen → Anzahl verschickter Meldungen */
 function nx_push_check(int $uid): int {
     $acc = vrc_account($uid);
-    if (!$acc) return 0;
+    if (!vrc_session_ok($acc)) return 0;   // abgelaufene VRChat-Sitzung: keine Hintergrundabfragen und keine Meldungen aus altem Stand
     $p = nx_push_prefs($uid);
     $last = (int)setting('push_last_' . $uid, '0');
     $now = time();
@@ -87,14 +87,14 @@ function nx_push_check(int $uid): int {
     if (!$msgs || nx_push_quiet($p)) return 0;
     $sent = 0;
     // höchstens 5 einzeln, der Rest als Sammelmeldung
-    foreach (array_slice($msgs, 0, 5) as $m) $sent += webpush_send_user($uid, $m) ? 1 : 0;
-    if (count($msgs) > 5) $sent += webpush_send_user($uid, ['title' => '🔔 ' . (count($msgs) - 5) . ' weitere Meldungen', 'body' => 'in VRC Nexus', 'tag' => 'more', 'url' => 'nexus.php']) ? 1 : 0;
+    foreach (array_slice($msgs, 0, 5) as $m) $sent += webpush_send_user($uid, $m, 'nexus') ? 1 : 0;
+    if (count($msgs) > 5) $sent += webpush_send_user($uid, ['title' => '🔔 ' . (count($msgs) - 5) . ' weitere Meldungen', 'body' => 'in VRC Nexus', 'tag' => 'more', 'url' => 'nexus.php'], 'nexus') ? 1 : 0;
     return $sent;
 }
 
 /** Aufgabe: alle Benutzer mit Push-Abo prüfen */
 function nx_push_run(): string {
-    $uids = webpush_db()->query('SELECT DISTINCT user_id FROM push_subs')->fetchAll(PDO::FETCH_COLUMN);
+    $uids = webpush_db()->query('SELECT DISTINCT user_id FROM push_subs WHERE nexus = 1')->fetchAll(PDO::FETCH_COLUMN);
     $sent = 0;
     foreach ($uids as $uid) { try { $sent += nx_push_check((int)$uid); } catch (Throwable $e) { /* nächster Benutzer */ } }
     return count($uids) . ' Benutzer geprüft, ' . $sent . ' Meldungen verschickt';

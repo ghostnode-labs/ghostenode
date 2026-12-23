@@ -80,7 +80,8 @@ function role_preview_apply(array $u, int $rid): array {
     $st = site_db()->prepare('SELECT * FROM roles WHERE id = ?');
     $st->execute([$rid]);
     $r = $st->fetch();
-    if (!$r) return $u;
+    // Rolle während der Vorschau gelöscht: diese Anfrage bleibt „nur ansehen“ (mit den echten Rechten), die Markierung endet in current_user/vo_early
+    if (!$r) { $u['preview'] = ['real_role' => $u['role_name'], 'role' => '(gelöscht)', 'gone' => true]; return $u; }
     $u['preview'] = ['real_role' => $u['role_name'], 'role' => $r['name']];
     $u['role_id'] = (int)$r['id'];
     $u['role_name'] = $r['name'];
@@ -309,6 +310,7 @@ function totp_disable(int $uid): void {
     site_db()->prepare("UPDATE users SET totp_secret = '' WHERE id = ?")->execute([$uid]);
     recovery_prune($uid);   // mit Passkey bleiben die Codes gültig
     set_setting('totp_last_' . $uid, '0');
+    try { require_once APP_ROOT . '/inc/modules/ghostpush.php'; gpush_rights_changed($uid); } catch (Throwable $e) { /* GhostPush optional */ }
 }
 
 /** Code beim Login prüfen: '' (falsch), 'totp' oder 'recovery' (Code wird verbraucht) */

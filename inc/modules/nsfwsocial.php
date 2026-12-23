@@ -235,6 +235,7 @@ function nsfw_social_err(string $label, int $code, array $j, string $setup): str
     if ($code === 0) return 'Die GhostSocial API antwortet gerade nicht' . (nsfw_social_owner() ? ' (Dienst läuft? „ghostnode socialapi status“).' : ' – bitte später erneut.');
     if ($c === 'adult_paused') return '18+ ist in der GhostSocial API gerade abgeschaltet (Not-Aus).';
     if ($c === 'grauzone_only') return nsfw_social_owner() ? 'Der Besitzerin-Schlüssel der GhostSocial API darf die Grauzone nicht nutzen – „ghostnode socialapi install“ erneut ausführen.' : $label . ' ist gerade nur für die Besitzerin freigegeben.';
+    if ($c === 'adult_required') return 'Das ist ein 18+-Inhalt – bitte „Inhalt“ umstellen.';
     if ($c === 'adult_scope') return 'Der Schlüssel der GhostSocial API darf keine 18+-Inhalte abrufen – „ghostnode socialapi install“ erneut ausführen.';
     if ($c === 'provider_not_configured') return nsfw_social_owner() ? $setup : $label . ' ist gerade abgeschaltet.';
     if ($c === 'not_found' || $code === 404) return 'Bei ' . $label . ' nicht gefunden.';

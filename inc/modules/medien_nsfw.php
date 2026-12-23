@@ -110,7 +110,9 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 $out = ['fav' => !$had, 'msg' => $had ? 'Aus den Favoriten entfernt.' : 'Zu den Favoriten.'];
                 break;
             case 'favs':
+                require_once __DIR__ . '/nsfwpixiv.php';
                 $out = ['posts' => array_map(function ($p) { return nsfw_view($p) + ['fav' => true]; }, array_values(array_filter(nsfw_favs($uid), function ($p) {
+                    if (($p['provider'] ?? '') === 'pixiv' && nsfw_pixiv_blocked([(string)($p['title'] ?? '')], array_map('strval', array_merge((array)($p['tags'] ?? []), (array)($p['artists'] ?? []))))) return false;   // früher Gespeichertes gegen die heutige Liste
                     return nsfw_allowed($p, 'all') && (!in_array($p['provider'] ?? '', NSFW_SOCIAL_SOURCES, true) || nsfw_provider_on($p['provider']));   // 9.8: GhostSocial-API-Quellen nur, wenn für diese Person an
                 })))];
                 break;

@@ -145,6 +145,8 @@ function botapi_service(string $a, array $in, int $now): array {
             $nx = json_decode(setting('discord_nexus', ''), true);
             if (!$nx || empty($nx['uid'])) return ['notice' => 'VRC Nexus ist mit dem Bot nicht verbunden (Webseite: VRC Nexus → Konto & Status → Discord „/online“).'];
             require_once __DIR__ . '/vrchat.php';
+            $sa = vrc_account((int)$nx['uid']);
+            if ($sa && !vrc_session_ok($sa)) return ['notice' => 'Die VRChat-Sitzung ist abgelaufen – bitte auf der Webseite unter VRC Nexus neu bei VRChat anmelden.'];
             $fr = array_values(array_filter(vrc_friend_list((int)$nx['uid']), function ($f) use ($nx) {
                 if (($nx['scope'] ?? 'list') === 'favorites') return !empty($f['favorite']);
                 return in_array('discord', array_map('mb_strtolower', (array)$f['lists']), true);

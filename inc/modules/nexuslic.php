@@ -637,6 +637,7 @@ function nl_notify(int $uid, string $subject, string $text): bool {
 function nl_transfer_start(int $uid, string $kid, string $to, string $actor): array {
     nl_schema();
     $vid = nl_user_vid($uid);
+    if ($vid !== '' && !vrc_session_ok(vrc_account($uid))) throw new NwError('Bitte zuerst bei VRChat neu anmelden – deine VRChat-Sitzung ist abgelaufen.');
     $r = nl_key_of_vid($vid, $kid);
     $why = nl_transfer_block($r);
     if ($why !== '') throw new NwError($why);
@@ -660,6 +661,7 @@ function nl_transfer_start(int $uid, string $kid, string $to, string $actor): ar
     if ($toUid === $uid) throw new NwError('An dich selbst kannst du nicht übertragen.');
     $toVid = nl_user_vid($toUid);
     if ($toVid === '') throw new NwError('Das Empfänger-Konto hat kein (eindeutig) verbundenes VRChat-Konto – Schlüssel gehören immer zu einer VRChat-ID.');
+    if (!vrc_session_ok(vrc_account($toUid))) throw new NwError('Das Empfänger-Konto muss sich erst neu bei VRChat anmelden.');
     if ($toVid === strtolower((string)$r['uid'])) throw new NwError('Das Empfänger-Konto hat dieselbe VRChat-ID.');
     if (nw_is_owner($toVid)) throw new NwError('An das Besitzer-Konto lässt sich nichts übertragen.');
     $tid = bin2hex(random_bytes(12));
@@ -690,6 +692,10 @@ function nl_transfer_answer(int $uid, string $tid, string $op, string $actor): a
         audit($op === 'decline' ? 'Nexus-Lizenz: Übertragung abgelehnt' : 'Nexus-Lizenz: Übertragung zurückgezogen', (string)$t['kid'], 'security');
         return ['status' => $op === 'decline' ? 'declined' : 'cancelled'];
     }
+    // vor der Transaktion: bei abgelaufener Sitzung bleibt die Anfrage offen
+    require_once __DIR__ . '/vrchat.php';
+    if (!vrc_session_ok(vrc_account($uid))) throw new NwError('Bitte zuerst bei VRChat neu anmelden – deine VRChat-Sitzung ist abgelaufen.');
+    if (!vrc_session_ok(vrc_account((int)$t['from_uid']))) throw new NwError('Das Konto des Absenders muss sich erst neu bei VRChat anmelden.');
     // annehmen – alles in EINER Transaktion: Anfrage beanspruchen, alten Schlüssel per bedingtem UPDATE sperren (nur, wenn er noch
     // ungesperrt ist), neuen ausstellen. Zwei gleichzeitige Annahmen (oder zwei Anfragen) ergeben so höchstens EINEN neuen Schlüssel;
     // bei jedem Fehler wird alles zurückgerollt.

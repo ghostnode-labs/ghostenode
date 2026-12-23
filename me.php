@@ -157,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 } catch (NwError $e) { throw new RuntimeException($e->getMessage()); }
                 break;
-            case 'ghostpush':   // GhostPush: nur Besitzerin/RootAdmin mit Zwei-Faktor-Anmeldung (inc/modules/ghostpush_view.php)
+            case 'ghostpush':   // GhostPush: eigene Geräte (Recht „push.use“), Server-Warnungen nur Besitzerin/RootAdmin mit Zwei-Faktor (inc/modules/ghostpush_view.php)
                 require_once __DIR__ . '/inc/modules/ghostpush_view.php';
                 $gr = gpush_me_action($me, $_POST); $msg = $gr['msg']; $gpNeu = $gr['neu'];
                 if ($gpNeu) header('Cache-Control: no-store');
@@ -175,7 +175,7 @@ $TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'avatar' => ['🖼', 'Profil
 require_once __DIR__ . '/inc/modules/docs.php';
 if (docs_user_allowed($me) && docs_url() !== '') $TABS = array_slice($TABS, 0, -1, true) + ['docs' => ['📝', 'Dokumente']] + array_slice($TABS, -1, 1, true);   // vor „Datenschutz“
 require_once __DIR__ . '/inc/modules/ghostpush.php';
-if (gpush_may($me)) $TABS = array_slice($TABS, 0, -1, true) + ['push' => ['🔔', 'GhostPush']] + array_slice($TABS, -1, 1, true);   // nur Besitzerin/RootAdmin
+if (gpush_view_ok($me)) $TABS = array_slice($TABS, 0, -1, true) + ['push' => ['🔔', 'GhostPush']] + array_slice($TABS, -1, 1, true);   // Recht „push.use“ (Besitzerin/RootAdmin immer)
 require_once __DIR__ . '/inc/modules/mailreg.php';
 if (!mrg_tab_visible($me)) unset($TABS['ghostmail']);   // ✉️ nur mit eingerichtetem Mailcow + Domain (oder schon vorhandenem Postfach)
 if (!isset($TABS[$tab])) $tab = 'notes';

@@ -16,7 +16,7 @@ const GN_PAGE_IMAGES = [
     'd2nexus.php' => 'd2nexus', 'd2nexus.php#tools' => 'hueter', 'nexus.php' => 'nexus', 'discord.php' => 'discord', 'botdash.php' => 'discord', 'poster.php' => 'poster', 'market.php' => 'marktplatz',
     'assets.php' => 'assets', 'creator.php' => 'creator', 'creatorboard.php' => 'auftraege', 'contests.php' => 'wettbewerbe', 'showcase.php' => 'showcase', 'gamehub.php' => 'ghostgames',
     'ghostmovie.php' => 'ghostmovie', 'tutorials.php' => 'tutorials', 'medien.php' => 'medien', 'linkcheck.php' => 'linkcheck', 'backup.php' => 'backup', 'api.php' => 'api',
-    'changelog.php' => 'changelog', 'doku.php' => 'doku', 'Roadmap.php' => 'roadmap', 'admin.php' => 'zentrale', 'upload.php' => 'ghostdrop', 'links.php' => 'ghostlinks', 'avatarbasen.php' => 'avatarbasen',
+    'changelog.php' => 'changelog', 'doku.php' => 'doku', 'Roadmap.php' => 'roadmap', 'admin.php' => 'zentrale', 'upload.php' => 'ghostdrop', 'links.php' => 'ghostlinks', 'uebersetzer.php' => 'ghosttranslate', 'avatarbasen.php' => 'avatarbasen',
     'collab.php' => 'kollab', 'archiv.php' => 'archiv', 'antrag.php' => 'antrag', 'feedback.php' => 'feedback', 'hilfe.php' => 'hilfe', 'spaces.php' => 'raeume', 'postfach.php' => 'postfach',
     'moderation.php' => 'moderation', 'newsletter.php' => 'newsletter', 'design.php' => 'design', 'socialbot.php' => 'socialbot', 'datenschutz.php' => 'datenschutz', 'impressum.php' => 'impressum',
     'ghostbot.php' => 'ghostbot', 'transparenz.php' => 'transparenz', 'lizenzen.php' => 'lizenzen', 'infrastruktur.php' => 'infrastruktur', 'downloads.php' => 'downloads', 'events.php' => 'events',
@@ -29,7 +29,7 @@ const GN_PAGE_IMAGES = [
     'tpl:gallery' => 'v-galerie', 'tpl:counter' => 'v-zaehler', 'tpl:embed' => 'v-einbettung', 'tpl:external' => 'v-extern',
     // Dienste (GhostCommunity/GhostSocials: Wolfskopf, brand.php)
     '@chat' => 'ghostchat', 'GhostChat' => 'ghostchat', '@panel' => 'ghostservers', 'GhostServers' => 'ghostservers', '@docs' => 'ghostpad', 'GhostPad' => 'ghostpad',
-    '@pixel' => 'ghostpictures', 'GhostPictures' => 'ghostpictures', 'GhostCloud' => 'ghostcloud', 'GhostMail' => 'ghostmail', 'GhostDrop' => 'ghostdrop', 'GhostLinks' => 'ghostlinks', 'GhostGames' => 'ghostgames',
+    '@pixel' => 'ghostpictures', 'GhostPictures' => 'ghostpictures', 'GhostCloud' => 'ghostcloud', 'GhostMail' => 'ghostmail', 'GhostDrop' => 'ghostdrop', 'GhostLinks' => 'ghostlinks', 'GhostTranslate' => 'ghosttranslate', 'GhostGames' => 'ghostgames',
     'GhostMovie' => 'ghostmovie', 'GhostBot' => 'ghostbot', 'GhostVoice' => 'ghostvoice', 'GhostVPN' => 'ghostvpn', 'GhostProfile' => 'profilkarte', 'GhostID' => 'ghostid',
     'GhostExtensions' => 'ghostext', 'GhostMedia' => 'ghostmedia', 'VRC Nexus' => 'nexus', 'D2 Nexus' => 'd2nexus', 'Alle Downloads' => 'downloads', 'Sozial' => 'ghostmedia',
     // Gruppen im Menü „Mehr“
@@ -49,7 +49,7 @@ const GN_PAGE_IMAGES = [
     'tab:voicemod' => 'sprach-mod', 'tab:vrcgruppe' => 'vrc-gruppe', 'tab:vrcg_mod' => 'gruppen-mod', 'tab:idcheck' => 'reisepass', 'tab:tickets' => 'antrag', 'tab:posters' => 'poster', 'tab:vip' => 'vip', 'tab:voice' => 'ghostvoice',
     'tab:market' => 'marktplatz', 'tab:creator' => 'creator', 'tab:community' => 'wettbewerbe', 'tab:gamehub' => 'ghostgames', 'tab:movie' => 'ghostmovie', 'tab:newsletter' => 'newsletter', 'tab:collab' => 'kollab',
     'tab:feedback' => 'feedback', 'tab:archive' => 'archiv', 'tab:stats' => 'statistik', 'tab:help' => 'hilfe', 'tab:automod' => 'automod', 'tab:spaces' => 'raeume', 'tab:avatars' => 'profilbilder',
-    'tab:uploads' => 'ghostdrop', 'tab:ghostlinks' => 'ghostlinks', 'tab:antraege' => 'eingang', 'tab:mailreg' => 'ghostmail', 'tab:disposable' => 'wegwerf', 'tab:status_notes' => 'status', 'tab:instagram' => 'socialbot', 'tab:bans' => 'bann',
+    'tab:uploads' => 'ghostdrop', 'tab:ghostlinks' => 'ghostlinks', 'tab:ghosttranslate' => 'ghosttranslate', 'tab:antraege' => 'eingang', 'tab:mailreg' => 'ghostmail', 'tab:disposable' => 'wegwerf', 'tab:status_notes' => 'status', 'tab:instagram' => 'socialbot', 'tab:bans' => 'bann',
     'tab:events' => 'ereignisse', 'tab:adminaudit' => 'audit', 'tab:logsend' => 'senden', 'tab:ghostbot' => 'ghostbot', 'tab:admindev' => 'admingeraete', 'tab:mcp' => 'konnektor', 'tab:account' => 'konto', 'tab:ghostchat' => 'ghostchat',
     // Unterseiten „Dienste“
     'zs:uebersicht' => 'dienste', 'zs:pelican' => 'ghostservers', 'zs:mastodon' => 'GhostSocials', 'zs:pixelfed' => 'ghostpictures', 'zs:matrix' => 'chatserver', 'zs:nextcloud' => 'ghostcloud',

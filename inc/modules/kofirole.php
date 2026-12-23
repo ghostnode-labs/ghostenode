@@ -458,7 +458,7 @@ function kr_revoke(int $uid, array $m): bool {
     }
     site_db()->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, (int)$r['id']]);
     roles_sync_compat($uid);
-    if (role_permissions((int)$r['id'])) user_bump_sessions($uid);   // trägt die Rolle (entgegen der Positivliste) Rechte → neu anmelden
+    if (role_permissions((int)$r['id'])) user_bump_sessions($uid, true);   // trägt die Rolle (entgegen der Positivliste) Rechte → neu anmelden
     return true;
 }
 function kr_task(?int $now = null): string {
