@@ -540,7 +540,7 @@ dns_server_names() {   # dns_server_names DOMAIN → relative Namen der Dienste 
     { declare -F docs_installed >/dev/null && docs_installed && docs_load; } >/dev/null 2>&1 || true
     { declare -F ghc_installed >/dev/null && ghc_installed && CODE_HOST=$(ghc_env_val CODE_URL) && CODE_HOST=${CODE_HOST#https://}; } >/dev/null 2>&1 || true
     { declare -F glive_installed >/dev/null && glive_installed && GLIVE_HOST=$(glive_env_val GLIVE_URL) && GLIVE_HOST=${GLIVE_HOST#https://}; } >/dev/null 2>&1 || true
-    for h in "${HR_HOST:-}" "${BOT_HOST:-}" "${TURN_HOST:-}" "${VOICE_HOST:-}" "${PEL_HOST:-}" "${MSTDN_HOST:-}" "${MCOW_HOST:-}" "${MCP_HOST:-}" "${SA_HOST:-}" "${DOCS_HOST:-}" "${DOCS_SANDBOX:-}" "${CODE_HOST:-}" "${GLIVE_HOST:-}"; do
+    for h in "${HR_HOST:-}" "${BOT_HOST:-}" "${TURN_HOST:-}" "${VOICE_HOST:-}" "${PEL_HOST:-}" "${MSTDN_HOST:-}" "${MCOW_HOST:-}" "${MCP_HOST:-}" "${SA_HOST:-}" "${DOCS_HOST:-}" "${DOCS_SANDBOX:-}" "${DOCS_ALT_HOST:-}" "${DOCS_ALT_SANDBOX:-}" "${CODE_HOST:-}" "${GLIVE_HOST:-}"; do
         [ -n "$h" ] || continue; r=$(dns_rel_of "$h" "$d"); [ -n "$r" ] && [ "$r" != '@' ] && echo "$r"
     done
     if [ "$d" = "${SYL_DOMAIN:-}" ] && [ "${SYL_ALIAS:-1}" = 1 ]; then echo privat; echo hr; fi
