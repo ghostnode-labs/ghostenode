@@ -752,6 +752,8 @@ for a in "$@"; do
            [ "$CMD" = ghostlive ] && continue   # 🔴 status|install|check|update|start|stop|senden [an|aus]|logs|remove --daten-loeschen --ja --host= (Block „gn-ghostlive“)
            [ "$CMD" = translate ] && continue  # 🌍 status|install|update|check|test|sprachen …|deepl [entfernen]|logs|remove --ja --dauerhaft (Block „gn-translate“)
            [ "$CMD" = push ] && continue       # 🔔 status|install|update|check|test|remove --ja --host= (Block „gn-push“)
+           case "$CMD" in medien-ablage|medien-box) continue ;; esac   # 🖼 status (Blöcke „gn-medienablage“, „gn-medienbox“)
+           case "$CMD" in motd|anmeldebild|zweitdomain|zweit-domain|altdomain|panel|social|mailbox|mailserver|fw|f-droid|insta|ssh|ssh-key|phpmyadmin|agent2fa) continue ;; esac   # Unterbefehle prüft der jeweilige Block
            case "$CMD" in voice|ghostvoice) continue ;; esac   # 🎙 web status|install|update|remove --host= --mumble= --mumble-name= (Block „gn-voiceweb“)
            case "$CMD" in avatare|avatar|profilbilder|bann|banne|social-api|admin-geraete|admin-device) continue ;; esac   # 9.6: Unterbefehle status|sync …
            [ "$CMD" = admin-geraet ] && continue   # neu|liste|sperren @konto handy|uhr --name= --tage= --rechte= --uhr-gefaehrlich

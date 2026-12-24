@@ -44,7 +44,7 @@ runuser() { echo "runuser $*" >> "$LOG"; printf '%s\n' "$KONTO"; return "${RRC:-
 ( mbx_conflict u1-sub8 ) 2>/dev/null; t $(( $? == 0 )) "anderer erlaubt"
 KONTO='u1; rm -rf /'; ! mbx_konto >/dev/null; t $(( $? == 0 )) "unerwartete Ausgabe verworfen"
 KONTO=u1-sub7
-MA_UNIT_DIR=$T/systemd; CONF_DIR=$T/etc; eval "$(root_block medienablage)"; eval "$(root_func nc_sp_val)"; eval "$(root_func nc_sp_used_by)"; NC_SP_ENV=$T/x; NC_CONF=$T/y
+MAB_UNIT_DIR=$T/systemd; CONF_DIR=$T/etc; eval "$(root_block medienablage)"; eval "$(root_func nc_sp_val)"; eval "$(root_func nc_sp_used_by)"; NC_SP_ENV=$T/x; NC_CONF=$T/y
 ( ma_conflict u1-sub7 ) 2>/dev/null; t $(( $? != 0 )) "Backup/Speicher/Import lehnen ihn über ma_conflict ab"
 [[ "$(nc_sp_used_by u1-sub7 extern)" == Medien-Galerie* ]]; t $(( $? == 0 )) "GhostCloud erkennt ihn als vergeben"
 echo "Medien-Galerie Storage Box (Root): $PASS ok, $FAILN Fehler"; [ "$FAILN" = 0 ]

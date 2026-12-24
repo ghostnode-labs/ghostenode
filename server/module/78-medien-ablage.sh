@@ -6,9 +6,10 @@
 # Die Zugangsdaten der Storage Box trägt die Besitzerin auf der Webseite ein (Medien → Einstellungen), verschlüsselt in der Datenbank. Holen und
 # Ablegen macht tools/medien-ablage.php als Webseiten-Benutzer (ohne Zugang beendet es sich sofort). Root legt NUR die Dienst-Dateien an und
 # schreibt eine Liste schon vergebener Sub-Account-Namen (ohne Geheimnisse), damit die Webseite keinen davon noch einmal annimmt.
-MA_UNIT=ghostnode-medien-ablage
-MA_UNIT_DIR=${MA_UNIT_DIR:-/etc/systemd/system}
-MA_BELEGT=${MA_BELEGT:-/var/lib/ghostnode/medien-ablage-belegt.json}
+MAB_UNIT=ghostnode-medien-ablage   # nicht MA_UNIT: so heißt schon der Voice-Authenticator (lib/10-konstanten.sh)
+MAB_UNIT_DIR=${MAB_UNIT_DIR:-/etc/systemd/system}
+MAB_STATE=${MAB_STATE:-/var/lib/ghostnode-medien-ablage}
+MAB_BELEGT=${MAB_BELEGT:-/var/lib/ghostnode/medien-ablage-belegt.json}
 
 ma_tool() { printf '%s' "${WEB_DIR:-/nonexistent}/tools/medien-ablage.php"; }
 ma_service_text() {
@@ -59,7 +60,7 @@ Description=GhostNode Medien-Ablage jede Minute
 OnBootSec=3min
 OnUnitInactiveSec=1min
 AccuracySec=10s
-Unit=$MA_UNIT.service
+Unit=$MAB_UNIT.service
 
 [Install]
 WantedBy=timers.target
@@ -72,11 +73,11 @@ ma_belegt_write() {   # Sub-Accounts, die schon Backup-Kopie, Zusatzspeicher, Im
     u=$(nc_sp_val "$CONF_DIR/import/import.conf" SPI_USER); [ -n "$u" ] && list+="$u|Cloud-Import (ghostnode speicher import)"$'\n'
     u=$(nc_sp_val "${NC_SP_ENV:-$CONF_DIR/nextcloud-speicher.env}" NCS_USER); [ -n "$u" ] && list+="$u|GhostCloud, externer Speicher"$'\n'
     u=$(nc_sp_val "${NC_CONF:-$CONF_DIR/nextcloud.conf}" NC_HB_USER); [ -n "$u" ] && list+="$u|GhostCloud, Hauptspeicher"$'\n'
-    if [ ! -d "$(dirname "$MA_BELEGT")" ]; then   # vorhandenen Ordner nie umstellen
-        install -d -m 0750 "$(dirname "$MA_BELEGT")" || return 1
-        chown root:"$APP_USER" "$(dirname "$MA_BELEGT")" 2>/dev/null || true
+    if [ ! -d "$(dirname "$MAB_BELEGT")" ]; then   # vorhandenen Ordner nie umstellen
+        install -d -m 0750 "$(dirname "$MAB_BELEGT")" || return 1
+        chown root:"$APP_USER" "$(dirname "$MAB_BELEGT")" 2>/dev/null || true
     fi
-    tmp=$MA_BELEGT.tmp
+    tmp=$MAB_BELEGT.tmp
     printf '%s' "$list" | python3 -I -c 'import json,re,sys
 u={}
 for l in sys.stdin.read().splitlines():
@@ -84,7 +85,7 @@ for l in sys.stdin.read().splitlines():
     if re.fullmatch(r"u[0-9]{1,12}(-sub[0-9]{1,4})?", n): u.setdefault(n, w[:80])
 print(json.dumps({"users": u}))' > "$tmp" || { rm -f "$tmp"; return 1; }
     chown root:"$APP_USER" "$tmp" 2>/dev/null || true
-    chmod 640 "$tmp" && mv -f "$tmp" "$MA_BELEGT"
+    chmod 640 "$tmp" && mv -f "$tmp" "$MAB_BELEGT"
 }
 ma_konto() {   # Sub-Account, den die Webseite für die Medien-Ablage eingetragen hat (nur zum Vergleich) → Name | leer; 1 = nicht lesbar
     local u
@@ -102,22 +103,35 @@ ma_conflict() {   # ma_conflict BENUTZER → 1 (Grund auf stderr), wenn der Zuga
     echo "Abgelehnt: $u ist der Zugang der Medien-Ablage (Webseite → Medien → Einstellungen) – jeder Zweck braucht einen eigenen Sub-Account." >&2
     return 1
 }
+ma_altlast() {   # bis 24.12.2026 hieß der Voice-Authenticator durch eine doppelte Variable auch „ghostnode-medien-ablage“ und belegte die Einheit
+    local wants=$MAB_UNIT_DIR/multi-user.target.wants/$MAB_UNIT.service
+    [ -L "$wants" ] || return 0
+    systemctl stop "$MAB_UNIT.service" >/dev/null 2>&1 || true
+    rm -f "$wants"; systemctl daemon-reload || true
+    rm -f "${MAB_STATE:?}/status.json"; rmdir "$MAB_STATE" 2>/dev/null || true
+    if [ -n "${MA_UNIT:-}" ] && [ -f "$MAB_UNIT_DIR/$MA_UNIT.service" ]; then
+        systemctl enable "$MA_UNIT" >/dev/null 2>&1 || true
+        systemctl restart "$MA_UNIT" || warn "Voice-Authenticator startet nicht – journalctl -u $MA_UNIT"   # nur noch einer: neu mit Mumble verbinden
+    fi
+    ok "Medien-Ablage und Voice-Authenticator wieder getrennt"
+}
 ma_auto() {   # von install/update: Timer anlegen bzw. nachziehen (ohne Zugang tut der Lauf nichts) – bricht nie ab
     [ "$HAS_SYSTEMD" = 1 ] || return 0
     if ! want web || [ ! -f "$(ma_tool)" ]; then   # keine Webseite (mehr) hier: Timer nicht weiter ins Leere laufen lassen
-        [ -e "$MA_UNIT_DIR/$MA_UNIT.timer" ] || return 0
-        systemctl disable --now "$MA_UNIT.timer" >/dev/null 2>&1 || true
-        rm -f "$MA_UNIT_DIR/$MA_UNIT.timer" "$MA_UNIT_DIR/$MA_UNIT.service" "$MA_BELEGT"
+        [ -e "$MAB_UNIT_DIR/$MAB_UNIT.timer" ] || return 0
+        systemctl disable --now "$MAB_UNIT.timer" >/dev/null 2>&1 || true
+        rm -f "$MAB_UNIT_DIR/$MAB_UNIT.timer" "$MAB_UNIT_DIR/$MAB_UNIT.service" "$MAB_BELEGT"
         systemctl daemon-reload || true
         return 0
     fi
     command -v sftp >/dev/null 2>&1 || { declare -F install_quiet >/dev/null && install_quiet openssh-client; } || warn "Medien-Ablage: „sftp“ fehlt (apt-get install openssh-client)."
     ma_belegt_write || warn "Medien-Ablage: Liste vergebener Sub-Accounts nicht geschrieben."
-    ma_service_text > "$MA_UNIT_DIR/$MA_UNIT.service"
-    ma_timer_text > "$MA_UNIT_DIR/$MA_UNIT.timer"
-    chmod 644 "$MA_UNIT_DIR/$MA_UNIT.service" "$MA_UNIT_DIR/$MA_UNIT.timer"
+    ma_service_text > "$MAB_UNIT_DIR/$MAB_UNIT.service"
+    ma_timer_text > "$MAB_UNIT_DIR/$MAB_UNIT.timer"
+    chmod 644 "$MAB_UNIT_DIR/$MAB_UNIT.service" "$MAB_UNIT_DIR/$MAB_UNIT.timer"
     systemctl daemon-reload
-    systemctl enable --now "$MA_UNIT.timer" >/dev/null 2>&1 || warn "Medien-Ablage: Timer nicht eingeschaltet – systemctl status $MA_UNIT.timer"
+    ma_altlast
+    systemctl enable --now "$MAB_UNIT.timer" >/dev/null 2>&1 || warn "Medien-Ablage: Timer nicht eingeschaltet – systemctl status $MAB_UNIT.timer"
     return 0
 }
 cmd_medien_ablage() {   # ghostnode medien-ablage [status]
@@ -128,7 +142,7 @@ cmd_medien_ablage() {   # ghostnode medien-ablage [status]
             [ -f "$(ma_tool)" ] || die "Die Webseite ist nicht auf diesem Server."
             ma_belegt_write || warn "Liste vergebener Sub-Accounts nicht geschrieben."
             echo "${c_b}Medien-Ablage${c_0} (Storage Box; Zugang: Webseite → Medien → Einstellungen)"
-            echo "  Timer:       $(is_active "$MA_UNIT.timer" && echo aktiv || echo aus)"
+            echo "  Timer:       $(is_active "$MAB_UNIT.timer" && echo aktiv || echo aus)"
             echo "  sftp:        $(command -v sftp >/dev/null 2>&1 && echo vorhanden || echo FEHLT)"
             (cd "$WEB_DIR" && runuser -u "$APP_USER" -- php "$(ma_tool)" status) || die "Stand nicht lesbar." ;;
         *) die "Aufruf: ghostnode medien-ablage [status]" ;;
