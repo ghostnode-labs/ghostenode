@@ -20,7 +20,7 @@ const UPERM_UNTIL = ['' => 'unbefristet', '1' => '1 Tag', '7' => '7 Tage', '30' 
  * bei einem Einzelrecht 2FA (Konto UND Anmeldung) – neue Rechte sind damit von selbst auf der strengen Seite (fail closed).
  */
 const UPERM_PLAIN = ['vrcx.access', 'calendar.private', 'budget.access', 'con.access', 'community.use', 'push.use', 'contests.create', 'tutorials.write', 'market.submit', 'market.sell',
-    'creator.page', 'posters.view', 'posters.upload', 'media.browse', 'ghostlinks.create', 'ghosttranslate.use', 'panel.access', 'social.access', 'docs.access', 'cloud.access', 'pixelfed.access', 'chat.access', 'chat.create',
+    'creator.page', 'posters.view', 'posters.upload', 'media.browse', 'ghostlinks.create', 'ghosttranslate.use', 'search.use', 'panel.access', 'social.access', 'docs.access', 'cloud.access', 'pixelfed.access', 'chat.access', 'chat.create',
     'mail.send', 'mail.webmail', 'nsfw.view', 'nsfw.browse'];   // bewusst NICHT dabei: settings.nsfw (Schalter für alle Besucher), Darkroom/Ghost18 (verlangen ohnehin 2FA)
 
 /** Darf dieses Recht überhaupt einzeln vergeben werden? (bekannt und ein Recht, keine Pflicht) */
@@ -165,6 +165,7 @@ function uperm_base_why(array $actor, array $target, string $perm, array $ctx): 
     elseif ($w = roles_user_why($actor, $target)) return $w;
     if ($perm === ROLE_VPN_PFLICHT) return 'Die GhostVPN-Pflicht ist eine Pflicht, kein Recht – sie gibt es nur an Rollen.';
     if (!isset(PERMISSIONS[$perm])) return 'Dieses Recht gibt es nicht.';
+    if (in_array($perm, ROLE_GREY_PERMS, true) && !roles_is_real_owner($actor)) return 'Dieses Recht vergibt und entzieht nur die Besitzerin.';
     if (in_array($perm, ROLE_ROOT_GRANT_PERMS, true) && !roles_root_grant_ok($actor)) return 'Dieses Recht vergibt und entzieht nur RootAdmin.';
     if (!roles_can_grant($actor, $perm)) return in_array($perm, roles_owner_add_perms(), true) ? 'Dieses Recht vergibt nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.';
     return '';
@@ -175,8 +176,12 @@ function uperm_base_why(array $actor, array $target, string $perm, array $ctx): 
  * eigens: hat das Konto einzeln Verwaltungs-Rechte, die $actor nicht hat, geht das nur für Besitzerin/RootAdmin.
  */
 function uperm_takeover_why(array $actor, array $target): string {
-    if ((int)($target['id'] ?? 0) === (int)($actor['id'] ?? -1) || roles_is_owner($actor)) return '';
-    $xs = array_filter(uperm_active((int)$target['id']), 'uperm_needs_2fa');
+    if ((int)($target['id'] ?? 0) === (int)($actor['id'] ?? -1)) return '';
+    $active = uperm_active((int)$target['id']);
+    // nur einzeln vergebbare Rechte (GhostSearch): per neuem Passwort übernähme sonst jemand die Freigabe – nur die Besitzerin selbst
+    if (array_intersect($active, ROLE_GREY_PERMS) && !roles_is_real_owner($actor)) return 'Zugangsdaten dieses Kontos ändert nur die Besitzerin („Neues Passwort senden“ geht).';
+    if (roles_is_owner($actor)) return '';
+    $xs = array_filter($active, 'uperm_needs_2fa');
     return array_diff($xs, (array)($actor['permissions'] ?? [])) ? 'Dieses Konto hat einzelne Rechte, die du selbst nicht hast – seine Zugangsdaten ändern nur Besitzerin und RootAdmin („Neues Passwort senden“ geht).' : '';
 }
 
@@ -195,6 +200,7 @@ function uperm_until(string $kind, string $date = ''): ?int {
 /** 18+-Recht? (Name und Vergabe nur für Personen sichtbar, die es vergeben können oder selbst haben) */
 function uperm_is_adult(string $perm): bool { return in_array($perm, ROLE_NSFW_PERMS, true) || perm_meta($perm)[0] === 'adult'; }
 function uperm_visible(array $actor, string $perm): bool {
+    if (in_array($perm, ROLE_GREY_PERMS, true)) return roles_is_real_owner($actor);   // GhostSearch: für alle anderen unsichtbar
     return !uperm_is_adult($perm) || roles_can_grant($actor, $perm) || in_array($perm, (array)($actor['permissions'] ?? []), true);
 }
 /** Protokoll. 18+-Rechte mit Personenbezug wie alle 18+-Vorgänge: Einzelheiten nur im maskierten 18+-Bereich (log_record_nsfw), sonst „🔞 ***“. */

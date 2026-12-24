@@ -1,0 +1,966 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# GhostSearch – Vorlage der SearXNG-Einstellungen; das Modul gn-search (server/module/85-search.sh) setzt @SECRET@, @HOST@, @SITE@ ein.
+# Eigene Datei (nur Einstellungswerte nach searx/settings.yml, AGPL-3.0). Regeln: sicherer Modus fest „streng“, keine Protokolle, nur diese
+# Quellen (keep_only leer → nur was unten steht, erzeugt von katalog.py); US-Quellen gekennzeichnet; ungefilterte Quellen nur für die Besitzerin.
+use_default_settings:
+  engines:
+    keep_only: []
+
+general:
+  debug: false
+  instance_name: "GhostSearch"
+  privacypolicy_url: "https://@SITE@/datenschutz.php#ghostsearch"
+  donation_url: false
+  contact_url: "https://@SITE@/impressum.php"
+  enable_metrics: false
+  open_metrics: ''
+
+brand:
+  custom:
+    links:
+      "GhostNode": "https://@SITE@/"
+      "Quellcode (AGPL)": "https://@SITE@/lizenzen.php"
+      "Impressum": "https://@SITE@/impressum.php"
+      "Anpassungen (Quellcode, AGPL)": "https://@HOST@/_gn/quellcode"
+
+search:
+  safe_search: 2
+  autocomplete: ""
+  favicon_resolver: ""
+  default_lang: "de"
+  formats:
+    - html
+  suspended_times:   # eine Quelle, die sperrt, ruht lange – nie umgehen
+    SearxEngineAccessDenied: 3600
+    SearxEngineCaptcha: 86400
+    SearxEngineTooManyRequests: 3600
+
+server:
+  secret_key: "@SECRET@"
+  base_url: "https://@HOST@/"
+  limiter: false
+  public_instance: false
+  image_proxy: true
+  method: "POST"
+
+valkey:
+  url: false
+
+ui:
+  default_locale: "de"
+  default_theme: simple
+  query_in_title: false
+  results_on_new_tab: false
+  theme_args:
+    simple_style: dark
+
+preferences:
+  lock:
+    - safesearch
+    - method
+    - image_proxy
+    - autocomplete
+    - favicon_resolver
+    - doi_resolver
+
+outgoing:
+  request_timeout: 4.0
+  max_request_timeout: 8.0
+  useragent_suffix: ""
+  pool_connections: 20
+
+categories_as_tabs:
+  general:
+  images:
+  videos:
+  news:
+  map:
+  music:
+  it:
+  science:
+  social media:
+
+plugins:
+  searx.plugins.calculator.SXNGPlugin:
+    active: true
+  searx.plugins.unit_converter.SXNGPlugin:
+    active: true
+  searx.plugins.tracker_url_remover.SXNGPlugin:
+    active: true
+
+# erzeugt von katalog.py – nicht von Hand ändern
+engines:
+- qwant_categ: web
+  engine: qwant
+  name: qwant (fr)
+  shortcut: qw
+  categories:
+  - general
+  disabled: false
+  inactive: false
+  gn_frei: true
+- engine: wikipedia
+  name: wikipedia (us)
+  shortcut: wp
+  categories:
+  - general
+  display_type:
+  - infobox
+  disabled: false
+  inactive: false
+  gn_frei: true
+- engine: wikidata
+  timeout: 3.0
+  weight: 2
+  name: wikidata (us)
+  shortcut: wd
+  categories:
+  - general
+  display_type:
+  - infobox
+  disabled: false
+  inactive: false
+  gn_frei: true
+- engine: fireball
+  fireball_category: web
+  name: fireball (de)
+  shortcut: fire
+  categories:
+  - general
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: gmx
+  name: gmx (de)
+  shortcut: gmx
+  categories:
+  - general
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: privacywall
+  privacywall_category: general
+  paging: false
+  name: privacywall (sitz unbekannt)
+  shortcut: pw
+  categories:
+  - general
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: yep
+  name: yep (sg)
+  shortcut: yep
+  categories:
+  - general
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: bing
+  name: bing (us)
+  shortcut: bi
+  categories:
+  - general
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: brave
+  time_range_support: true
+  paging: true
+  brave_category: search
+  name: brave (us)
+  shortcut: br
+  categories:
+  - general
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: google
+  name: google (us)
+  shortcut: go
+  categories:
+  - general
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: yahoo
+  name: yahoo (us)
+  shortcut: yh
+  categories:
+  - general
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: duckduckgo
+  name: duckduckgo (us)
+  shortcut: ddg
+  categories:
+  - general
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: mwmbl
+  name: mwmbl (sitz unbekannt)
+  shortcut: mwm
+  categories:
+  - general
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: json_engine
+  paging: true
+  search_url: https://wiby.me/json/?q={query}&p={pageno}
+  url_query: URL
+  title_query: Title
+  content_query: Snippet
+  about:
+    website: https://wiby.me/
+  name: wiby (sitz unbekannt)
+  shortcut: wib
+  categories:
+  - general
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: seznam
+  name: seznam (cz)
+  shortcut: szn
+  categories:
+  - general
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: naver
+  name: naver (kr)
+  shortcut: nvr
+  categories:
+  - general
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: yandex
+  search_type: web
+  name: yandex (ru)
+  shortcut: yd
+  categories:
+  - general
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: openlibrary
+  timeout: 10
+  name: openlibrary (us)
+  shortcut: ol
+  categories:
+  - general
+  disabled: true
+  inactive: false
+  gn_frei: false
+- qwant_categ: images
+  engine: qwant
+  name: qwant images (fr)
+  shortcut: qwi
+  categories:
+  - images
+  disabled: false
+  inactive: false
+  gn_frei: true
+- engine: privacywall
+  privacywall_category: images
+  name: privacywall images (sitz unbekannt)
+  shortcut: pwi
+  categories:
+  - images
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: bing_images
+  name: bing images (us)
+  shortcut: bii
+  categories:
+  - images
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: google_images
+  name: google images (us)
+  shortcut: goi
+  categories:
+  - images
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: brave
+  brave_category: images
+  name: brave.images (us)
+  shortcut: brimg
+  categories:
+  - images
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: duckduckgo_extra
+  ddg_category: images
+  name: duckduckgo images (us)
+  shortcut: ddi
+  categories:
+  - images
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: pixabay
+  pixabay_type: images
+  name: pixabay images (sitz unbekannt)
+  shortcut: pixi
+  categories:
+  - images
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: wikicommons
+  wc_search_type: image
+  name: wikicommons.images (us)
+  shortcut: wci
+  categories:
+  - images
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: openverse
+  name: openverse (us)
+  shortcut: opv
+  categories:
+  - images
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: flickr_noapi
+  name: flickr (us)
+  shortcut: fl
+  categories:
+  - images
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: unsplash
+  name: unsplash (sitz unbekannt)
+  shortcut: us
+  categories:
+  - images
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: pexels
+  name: pexels (sitz unbekannt)
+  shortcut: pe
+  categories:
+  - images
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: artstation
+  name: artstation (sitz unbekannt)
+  shortcut: as
+  categories:
+  - images
+  disabled: true
+  inactive: false
+  gn_frei: false
+- qwant_categ: videos
+  engine: qwant
+  name: qwant videos (fr)
+  shortcut: qwv
+  categories:
+  - videos
+  disabled: false
+  inactive: false
+  gn_frei: true
+- engine: sepiasearch
+  name: sepiasearch (fr)
+  shortcut: sep
+  categories:
+  - videos
+  disabled: false
+  inactive: false
+  gn_frei: true
+- engine: dailymotion
+  name: dailymotion (fr)
+  shortcut: dm
+  categories:
+  - videos
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: peertube
+  paging: true
+  timeout: 6.0
+  name: peertube (fr)
+  shortcut: ptb
+  categories:
+  - videos
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: privacywall
+  privacywall_category: videos
+  name: privacywall videos (sitz unbekannt)
+  shortcut: pwv
+  categories:
+  - videos
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: brave
+  brave_category: videos
+  name: brave.videos (us)
+  shortcut: brvid
+  categories:
+  - videos
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: google_videos
+  name: google videos (us)
+  shortcut: gov
+  categories:
+  - videos
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: duckduckgo_extra
+  ddg_category: videos
+  name: duckduckgo videos (us)
+  shortcut: ddv
+  categories:
+  - videos
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: bing_videos
+  name: bing videos (us)
+  shortcut: biv
+  categories:
+  - videos
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: youtube_noapi
+  name: youtube (us)
+  shortcut: yt
+  categories:
+  - videos
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: vimeo
+  name: vimeo (us)
+  shortcut: vm
+  categories:
+  - videos
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: mediathekviewweb
+  name: mediathekviewweb (de)
+  shortcut: mvw
+  categories:
+  - videos
+  disabled: true
+  inactive: false
+  gn_frei: false
+- qwant_categ: news
+  engine: qwant
+  name: qwant news (fr)
+  shortcut: qwn
+  categories:
+  - news
+  disabled: false
+  inactive: false
+  gn_frei: true
+- engine: tagesschau
+  use_source_url: true
+  name: tagesschau (de)
+  shortcut: ts
+  categories:
+  - news
+  disabled: false
+  inactive: false
+  gn_frei: true
+- engine: reuters
+  name: reuters (sitz unbekannt)
+  shortcut: reu
+  categories:
+  - news
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: bing_news
+  name: bing news (us)
+  shortcut: bin
+  categories:
+  - news
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: google_news
+  name: google news (us)
+  shortcut: gon
+  categories:
+  - news
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: brave
+  brave_category: news
+  name: brave.news (us)
+  shortcut: brnews
+  categories:
+  - news
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: duckduckgo_extra
+  ddg_category: news
+  name: duckduckgo news (us)
+  shortcut: ddn
+  categories:
+  - news
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: mediawiki
+  base_url: https://{language}.wikinews.org/
+  search_type: text
+  srsort: create_timestamp_desc
+  about:
+    website: https://www.wikinews.org/
+    wikidata_id: Q964
+  name: wikinews (us)
+  shortcut: wn
+  categories:
+  - news
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: openstreetmap
+  name: openstreetmap (gb)
+  shortcut: osm
+  categories:
+  - map
+  disabled: false
+  inactive: false
+  gn_frei: true
+- engine: photon
+  name: photon (de)
+  shortcut: ph
+  categories:
+  - map
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: radio_browser
+  name: radio browser (sitz unbekannt)
+  shortcut: rb
+  categories:
+  - music
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: soundcloud
+  name: soundcloud (de)
+  shortcut: sc
+  categories:
+  - music
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: bandcamp
+  name: bandcamp (us)
+  shortcut: bc
+  categories:
+  - music
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: deezer
+  name: deezer (fr)
+  shortcut: dz
+  categories:
+  - music
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: mixcloud
+  name: mixcloud (gb)
+  shortcut: mc
+  categories:
+  - music
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: genius
+  name: genius (us)
+  shortcut: gen
+  categories:
+  - music
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: wikicommons
+  wc_search_type: audio
+  name: wikicommons.audio (us)
+  shortcut: wca
+  categories:
+  - music
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: gitea
+  base_url: https://codeberg.org
+  name: codeberg (de)
+  shortcut: cb
+  categories:
+  - it
+  disabled: false
+  inactive: false
+  gn_frei: true
+- engine: archlinux
+  name: arch linux wiki (sitz unbekannt)
+  shortcut: al
+  categories:
+  - it
+  disabled: false
+  inactive: false
+  gn_frei: true
+- engine: json_engine
+  search_url: https://www.mankier.com/api/v2/mans/?q={query}
+  results_query: results
+  url_query: url
+  title_query: name
+  content_query: description
+  about:
+    website: https://www.mankier.com/
+    official_api_documentation: https://www.mankier.com/api
+    use_official_api: true
+    require_api_key: false
+    results: JSON
+  name: mankier (sitz unbekannt)
+  shortcut: man
+  categories:
+  - it
+  disabled: false
+  inactive: false
+  gn_frei: true
+- engine: stackexchange
+  api_site: stackoverflow
+  name: stackoverflow (us)
+  shortcut: st
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: stackexchange
+  api_site: askubuntu
+  name: askubuntu (us)
+  shortcut: ubuntu
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: stackexchange
+  api_site: superuser
+  name: superuser (us)
+  shortcut: su
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: github
+  name: github (us)
+  shortcut: gh
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: gitlab
+  base_url: https://gitlab.com
+  about:
+    website: https://gitlab.com/
+    wikidata_id: Q16639197
+  name: gitlab (us)
+  shortcut: gl
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: docker_hub
+  name: docker hub (us)
+  shortcut: dh
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: pypi
+  name: pypi (us)
+  shortcut: pypi
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: npm
+  timeout: 5.0
+  name: npm (us)
+  shortcut: npm
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: crates
+  timeout: 6.0
+  name: crates.io (us)
+  shortcut: crates
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: json_engine
+  paging: true
+  search_url: https://packagist.org/search.json?q={query}&page={pageno}
+  results_query: results
+  url_query: url
+  title_query: name
+  content_query: description
+  timeout: 5.0
+  about:
+    website: https://packagist.org
+    wikidata_id: Q108311377
+    official_api_documentation: https://packagist.org/apidoc
+    use_official_api: true
+    require_api_key: false
+    results: JSON
+  name: packagist (sitz unbekannt)
+  shortcut: pack
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: alpinelinux
+  name: alpine linux packages (sitz unbekannt)
+  shortcut: alp
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: mediawiki
+  base_url: https://wiki.gentoo.org/
+  api_path: api.php
+  search_type: text
+  timeout: 10
+  name: gentoo (us)
+  shortcut: ge
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: mediawiki
+  base_url: https://wiki.nixos.org/
+  search_type: text
+  name: nixos wiki (sitz unbekannt)
+  shortcut: nixw
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: json_engine
+  paging: true
+  search_url: https://developer.mozilla.org/api/v1/search?q={query}&page={pageno}
+  results_query: documents
+  url_query: mdn_url
+  url_prefix: https://developer.mozilla.org
+  title_query: title
+  content_query: summary
+  about:
+    website: https://developer.mozilla.org
+    wikidata_id: Q3273508
+    official_api_documentation: null
+    use_official_api: false
+    require_api_key: false
+    results: JSON
+  name: mdn (us)
+  shortcut: mdn
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: pkg_go_dev
+  name: pkg.go.dev (us)
+  shortcut: pgo
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: hackernews
+  name: hackernews (us)
+  shortcut: hn
+  categories:
+  - it
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: europepmc
+  name: europepmc (gb)
+  shortcut: epmc
+  categories:
+  - science
+  disabled: false
+  inactive: false
+  gn_frei: true
+- engine: json_engine
+  paging: true
+  search_url: https://api.openaire.eu/search/publications?format=json&page={pageno}&size=10&title={query}
+  results_query: response/results/result
+  url_query: metadata/oaf:entity/oaf:result/children/instance/webresource/url/$
+  title_query: metadata/oaf:entity/oaf:result/title/$
+  content_query: metadata/oaf:entity/oaf:result/description/$
+  content_html_to_text: true
+  timeout: 5.0
+  about:
+    website: https://www.openaire.eu/
+    wikidata_id: Q25106053
+    official_api_documentation: https://api.openaire.eu/
+    use_official_api: false
+    require_api_key: false
+    results: JSON
+  name: openairepublications (gr)
+  shortcut: oap
+  categories:
+  - science
+  disabled: false
+  inactive: false
+  gn_frei: true
+- engine: json_engine
+  paging: true
+  search_url: https://api.openaire.eu/search/datasets?format=json&page={pageno}&size=10&title={query}
+  results_query: response/results/result
+  url_query: metadata/oaf:entity/oaf:result/children/instance/webresource/url/$
+  title_query: metadata/oaf:entity/oaf:result/title/$
+  content_query: metadata/oaf:entity/oaf:result/description/$
+  content_html_to_text: true
+  timeout: 5.0
+  about:
+    website: https://www.openaire.eu/
+    wikidata_id: Q25106053
+    official_api_documentation: https://api.openaire.eu/
+    use_official_api: false
+    require_api_key: false
+    results: JSON
+  name: openairedatasets (gr)
+  shortcut: oad
+  categories:
+  - science
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: arxiv
+  name: arxiv (us)
+  shortcut: arx
+  categories:
+  - science
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: crossref
+  timeout: 30
+  name: crossref (us)
+  shortcut: cr
+  categories:
+  - science
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: openalex
+  timeout: 5.0
+  name: openalex (us)
+  shortcut: oa
+  categories:
+  - science
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: semantic_scholar
+  name: semantic scholar (us)
+  shortcut: se
+  categories:
+  - science
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: pubmed
+  name: pubmed (us)
+  shortcut: pub
+  categories:
+  - science
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: pdbe
+  name: pdbe (gb)
+  shortcut: pdb
+  categories:
+  - science
+  disabled: true
+  inactive: false
+  gn_frei: true
+- engine: mastodon
+  mastodon_type: accounts
+  base_url: https://mastodon.social
+  name: mastodon users (sitz unbekannt)
+  shortcut: mau
+  categories:
+  - social media
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: mastodon
+  mastodon_type: hashtags
+  base_url: https://mastodon.social
+  name: mastodon hashtags (sitz unbekannt)
+  shortcut: mah
+  categories:
+  - social media
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: lemmy
+  lemmy_type: Communities
+  name: lemmy communities (sitz unbekannt)
+  shortcut: leco
+  categories:
+  - social media
+  disabled: true
+  inactive: false
+  gn_frei: false
+- engine: lemmy
+  lemmy_type: Posts
+  name: lemmy posts (sitz unbekannt)
+  shortcut: lepo
+  categories:
+  - social media
+  disabled: true
+  inactive: false
+  gn_frei: false

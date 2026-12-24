@@ -61,6 +61,7 @@ const PAGE_DEFAULTS = [
     'upload.php'           => ['GhostDrop', '📤', 'Bilder hochladen und teilen: Direktlink, BBCode, HTML und Markdown – nur mit Link sichtbar, mit Ablaufdatum', 'Community', 'users'],
     'uebersetzer.php'      => ['GhostTranslate', '🌍', 'Texte übersetzen – nur was du abschickst, ohne Verlauf', 'Community', 'users'],
     'live.php'             => ['GhostLive', '📺', 'Der Livestream von GhostNode – zuschauen ohne Konto', 'Community', 'public'],
+    'ghostsearch.php'      => ['GhostSearch', '🔎', 'Suchfeld mit freier Wahl der Suchmaschine – der Begriff wird nur kurz geprüft, nicht gespeichert', 'Community', 'public'],
     'links.php'            => ['GhostLinks', '🔗', 'Kurzlinks mit eigenem QR-Code-Generator – der Generator läuft im Browser, auch ohne Konto', 'Community', 'public'],
     'avatarbasen.php'      => ['Avatar-Basen', '🧩', 'Avatar-Basen für VRChat finden (Furry und mehr) und eigene Favoriten von Jinxxy, Gumroad und Booth sammeln – mit Preis, Notiz und Listen', 'Community', 'public'],
     'collab.php'           => ['Kollab-Suche', '🤝', 'Leute für Projekte finden: Modelling, Rigging, Scripting, Welten-Bau, Kunst, Musik & Tests', 'Community', 'public'],
@@ -104,7 +105,7 @@ function page_is_site_owner(?array $u = null): bool {
 /** Seiten, die nie im Register auftauchen (Hilfsdateien) */
 const PAGE_IGNORE = ['index.php', 'events.php', 'event.php', 'nexusclubs.php', 'twitchext.php', 'nexuswiki.php', 'wiki.php', 'dashboard.php', 'p.php', 'page.php', 'preview.php', 'vrcx.php', 'widgets.php', 'client.php', 'cron.php',
     // Schnittstellen (keine Seiten): App-APIs, Anmeldung, Sitzungs-Wächter
-    'auth-discord.php', 'auth-telegram.php', 'webauthn.php', 'd2auth.php', 'd2chat.php', 'nexuspulse.php', 'nexuslic.php', 'nexusacct.php', 'nexuschat.php', 'gchatapi.php', 'gchat.php', 'gchat-einlass.php', 'gchat-gate.php', 'nexuscomm.php', 'nexuswarn.php', 'toyrelay.php', 'bann.php', 'passwort-neu.php', 'konto-zurueck.php', 'session.php', 'nexusdeck.php', 'vip.php', 'kofi.php', 'media.php',
+    'auth-discord.php', 'auth-telegram.php', 'webauthn.php', 'd2auth.php', 'd2chat.php', 'nexuspulse.php', 'nexuslic.php', 'nexusacct.php', 'nexuschat.php', 'gchatapi.php', 'gchat.php', 'gchat-einlass.php', 'gchat-gate.php', 'nexuscomm.php', 'nexuswarn.php', 'toyrelay.php', 'bann.php', 'passwort-neu.php', 'konto-zurueck.php', 'session.php', 'nexusdeck.php', 'search-gate.php', 'vip.php', 'kofi.php', 'media.php',
     // 6.6: eigene Bereiche (im Menü fest bzw. persönlich)
     'me.php', 'u.php', 'search.php', 'downloads.php', 'offline.php',
     // interne Seiten (Anmeldung für Fremd-Apps, Entwickler, Themes, Übersetzen, Föderation, 404, Status) – direkt erreichbar, aber nicht im Menü

@@ -357,6 +357,8 @@ $(sa_sources_help)
                     Port 1936; Chat, Föderation, Verzeichnis, Aufzeichnung aus; braucht 2 GB frei
   ghostlive senden [an|aus]  🔴 Sendefenster (höchstens 6 h): Einmal-Schlüssel nur im Terminal; ohne Fenster ist kein Video abrufbar
   ghostlive stop|start  🔴 Not-Stopp: Schlüssel weg, Sender getrennt, Dienst aus (bleibt aus, auch nach Neustart/Update) bzw. wieder an
+  search [status|install|check|update|logs|remove [--ja]]  🔍 GhostSearch: eigene Suche (SearXNG, fester Commit) nur auf 127.0.0.1:18190,
+                    https://search.<domain> (--host=NAME) hinter dem Tor der Webseite – nur Besitzerin bzw. Einzelfreigabe, keine Protokolle
   translate [status|install|update|check|test|logs|remove [--ja]]  🌍 GhostTranslate: eigener Übersetzer (LibreTranslate, feste Pakete und
                     Modelle mit SHA-256) nur auf 127.0.0.1:18170, Start bei Bedarf (--dauerhaft), keine Domain, Texte in keinem Protokoll
   translate sprachen [liste|add XX…|entfernen XX…]  🌍 Sprachen (Standard de, en, fr) – zeigt vorher Platz und Arbeitsspeicher
@@ -447,7 +449,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive translate matrix push code links tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive translate matrix push code links tempo search check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -541,6 +543,8 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status einrichten update entfernen" -- "$cur"))
     elif [ "$prev" = push ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update check test remove" -- "$cur"))
+    elif [ "$prev" = search ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install check update logs remove" -- "$cur"))
     elif [ "$prev" = code ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install check update admin logs mirror remove" -- "$cur"))
     elif [ "$prev" = ghostlive ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -743,6 +747,7 @@ for a in "$@"; do
            [ "$CMD" = mcp ] && continue         # status|install|update|token neu NAME --nur-lesen|token liste|token sperren ID|deploykey|remove
            case "$CMD" in links|ghostlinks) continue ;; esac      # 🔗 status|einrichten|update|entfernen --domain= (Block „gn-links“)
            [ "$CMD" = gchat ] && continue      # 💬 status|einrichten|update|entfernen --host= (Block „gn-gchat“)
+           [ "$CMD" = search ] && continue     # 🔍 status|install|check|update|logs|remove --ja --host= (Block „gn-search“)
            [ "$CMD" = code ] && continue       # 🗃️ status|install|check|update|admin [neu]|logs|mirror …|remove --daten-loeschen --ja --domain= (Block „gn-code“)
            [ "$CMD" = ghostlive ] && continue   # 🔴 status|install|check|update|start|stop|senden [an|aus]|logs|remove --daten-loeschen --ja --host= (Block „gn-ghostlive“)
            [ "$CMD" = translate ] && continue  # 🌍 status|install|update|check|test|sprachen …|deepl [entfernen]|logs|remove --ja --dauerhaft (Block „gn-translate“)
@@ -890,6 +895,7 @@ gn_modul_ok 81-links.sh && . "$GN_MOD_DIR/81-links.sh"   # gn-links (🔗 GhostL
 gn_modul_ok 82-code.sh && . "$GN_MOD_DIR/82-code.sh"   # gn-code (🗃️ GhostCode: eigener Git-Dienst, Forgejo, unter code.<domain>)
 gn_modul_ok 83-live.sh && . "$GN_MOD_DIR/83-live.sh"   # gn-ghostlive (🔴 GhostLive: Livestream, Owncast unter live.<domain>)
 gn_modul_ok 84-translate.sh && . "$GN_MOD_DIR/84-translate.sh"   # gn-translate (🌍 GhostTranslate: LibreTranslate nur 127.0.0.1)
+gn_modul_ok 85-search.sh && . "$GN_MOD_DIR/85-search.sh"   # gn-search (🔍 GhostSearch: eigene Suche, SearXNG, unter search.<domain>)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -1011,6 +1017,7 @@ case "$CMD" in
         if push_installed; then ( push_install ) || warn "GhostPush: Update übersprungen/fehlgeschlagen – Details: $0 push status"; fi   # 🔔 nur wenn eingerichtet: feste, geprüfte Version
         if ghc_installed; then ( ghc_install ) || warn "GhostCode: Update übersprungen/fehlgeschlagen – Details: $0 code status"; fi   # 🗃️ nur wenn eingerichtet: feste, geprüfte Version; ein Fehler stoppt das Gesamtupdate nie
         if glive_installed; then ( glive_install ) || warn "GhostLive: Update übersprungen/fehlgeschlagen – Details: $0 ghostlive status"; fi   # 🔴 nur wenn eingerichtet; Not-Stopp bleibt, ein Fehler stoppt das Gesamtupdate nie
+        if search_installed; then ( search_install ) || warn "GhostSearch: Update übersprungen/fehlgeschlagen – Details: $0 search status"; fi   # 🔍 nur wenn eingerichtet: fester Commit, Rückweg auf die vorige Version
         if gtr_installed; then ( gtr_install ) || warn "GhostTranslate: Update übersprungen/fehlgeschlagen – Details: $0 translate status"; fi   # 🌍 nur wenn eingerichtet: feste, geprüfte Version; ein Fehler stoppt das Gesamtupdate nie
         if nit_installed; then ( nit_install ) || warn "Eigene Nitter-Instanz: Update übersprungen/fehlgeschlagen – Details: $0 nitter status"; fi   # nur wenn eingerichtet: feste Abbilder (Tag + Digest)
         if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi
@@ -1144,6 +1151,7 @@ case "$CMD" in
     links|ghostlinks) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite ist auf diesem Server abgewählt (--skip=web / Rolle)."; cmd_links ;;   # 🔗 GhostLinks (Block „gn-links“)
     gchat) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite ist auf diesem Server abgewählt (--skip=web / Rolle)."; cmd_gchat ;;   # 💬 Browser-Chat (Block „gn-gchat“)
     push) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_push ;;   # 🔔 GhostPush (Block „gn-push“)
+    search) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_search ;;   # 🔍 GhostSearch (Block „gn-search“)
     code) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_code ;;   # 🗃️ GhostCode (Block „gn-code“)
     ghostlive) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_ghostlive ;;   # 🔴 GhostLive (Block „gn-ghostlive“)
     translate) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_translate ;;   # 🌍 GhostTranslate (Block „gn-translate“)

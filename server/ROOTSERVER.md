@@ -2277,6 +2277,27 @@ Der Timer `ghostnode-medien-box` liest alle 15 Minuten (oder nach „Jetzt neu e
 höchstens 10 Ebenen und 200 000 Dateien) und erzeugt Vorschauen. Was auf der Box gelöscht wurde, verschwindet beim nächsten vollständigen Einlesen. Zwischenspeicher: `data/medien-box/` (nicht öffentlich, nicht im Backup,
 Obergrenze in der Karte, Vorgabe 2 GB). Stand: `ghostnode medien-box status`. Das Passwort liegt verschlüsselt in der Datenbank (`data/keys/.medien_box_key_*.php`).
 
+## GhostSearch – eigene Suche (🔎 optional, `ghostnode search`)
+
+SearXNG (fester Commit, `server/module/85-search.sh`) unter `search.<domain>`, nur 127.0.0.1:18190, kein Docker (venv mit festen Prüfsummen).
+
+```
+ghostnode search install        # Voraussetzung: Webseite auf diesem Server, Python ≥ 3.11, ~1 GB frei, DNS search.<domain>
+ghostnode search status|check   # check: Tor, Netz-Sperre und je Quelle der letzte Zustand (ohne Suchbegriffe)
+ghostnode search logs           # nur Start/Stopp – Anfragen und Fehlertexte werden nie protokolliert
+ghostnode search remove
+```
+
+- **Zugang:** nur die Besitzerin und Konten mit Einzelfreigabe „GhostSearch“ (`search.use`); Grenzen und Ein/Aus: Zentrale → 🔎 GhostSearch (nur Besitzerin). Die öffentliche Seite `ghostsearch.php` (freie Wahl der Suchmaschine) braucht diesen Dienst nicht.
+- **Feste Suchsperre zum Schutz von Kindern** (für alle, auch Besitzerin/RootAdmin, kein Schalter): jede Anfrage und jeder Treffer wird geprüft (`server/searxng/sperre.py`, öffentliche Seite: `inc/modules/searchblock.php`). Hilfe-, Melde- und Gesundheitsfragen bleiben nur frei, wenn jedes Wort der Anfrage aus festen Listen stammt (oder die ganze Anfrage gelistet ist); Treffer bekannter Hilfe-Rechner bleiben sichtbar. Begriffe kommen aus den Sperrlisten der Galerie; nach Änderungen dort `php tools/gs-sperrliste.php`, dann `ghostnode search update`. Nichts wird protokolliert oder gezählt.
+- **Sicherer Modus** ist fest „streng“; Quellen ohne Filter bekommt nur die Besitzerin. Filter der Quellen sind nicht lückenlos.
+- **Quellen:** `server/searxng/katalog.py` (Auswahl und Einordnung). Eine Quelle, die sperrt, pausiert von selbst; keine Umgehung (keine Proxys, keine CAPTCHA-Löser). Mojeek und Startpage sind in SearXNG stillgelegt (CAPTCHA) und nicht dabei.
+- **Grauzone:** die Quellen werden direkt abgefragt (Entscheidung der Besitzerin). Die Server-Adresse kann bei einzelnen Quellen gesperrt werden.
+- **Netz-Sperre:** eigene nft-Tabelle `ghostnode_search` (der Dienst erreicht weder diesen Server noch private Netze, nur DNS). Sie hängt an `nftables.service`; der Wächter `ghostnode-search-wacht` lädt sie nach `nft flush ruleset` neu oder stoppt den Dienst.
+- **Quellcode-Angebot (AGPL):** `https://search.<domain>/_gn/quellcode` listet alle eigenen Zusätze. **CSP** erlaubt nur eigene Skripte und Bilder (Karten-Kacheln und Video-Rahmen lädt der Browser nicht).
+- **Rückweg:** startet ein neuer Stand nicht, kommen Hülle, Unit und Einstellungen des vorigen zurück – die Suchsperre wird nie zurückgedreht.
+- **Neue Version:** Anleitung im Kopf des Moduls.
+
 ## Versionen aktualisieren (🔄)
 
 Mastodon, Mailcow, Pelican (Panel + Wings), Composer, phpMyAdmin, Roundcube, rclone, ntfy (GhostPush), Forgejo (GhostCode, nur die LTS-Linie 15.0.x) und Owncast (GhostLive) sind im Script **fest eingetragen** (Version + Prüfdaten). Neue Versionen gibt es ohne Handarbeit im Script:

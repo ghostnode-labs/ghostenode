@@ -370,6 +370,7 @@ function admin_twofa_card(array $me): string {
     } else {
         $h .= '<form method="POST" action="admin.php?tab=roles#twofa" class="tf-pf"><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="tf_perms"><div class="tf-perms-grid">';
         foreach (PERMISSIONS as $pk => [$pl]) {
+            if (in_array($pk, roles_single_only(), true)) continue;
             $pid = 'tfp_' . str_replace('.', '_', $pk);
             $h .= '<label class="tf-pc" for="' . $pid . '"><input type="checkbox" id="' . $pid . '" name="perms[]" value="' . e($pk) . '"' . (in_array($pk, $tp, true) ? ' checked' : '') . '> <span>' . e(ROLE_PERM_TITLES[$pk] ?? $pk) . '</span></label>';
         }
@@ -514,7 +515,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
             : 'Für Gäste stehen nur Rechte zum Ansehen zur Wahl (sichere Liste). Alles andere braucht ein Konto.') . '</p>';
         echo '<p class="rl-note">Dienste wie GhostChat, GhostPictures, GhostSocials, GhostCloud oder GhostServers stellst du im Reiter <a href="admin.php?tab=roles&amp;role=' . $id . '&amp;rt=access">Zugang</a> ein.</p>';
         echo '<label class="rl-search"><span class="sr-only">Berechtigungen suchen</span><input type="search" placeholder="Berechtigungen suchen …" data-rl-psearch aria-label="Berechtigungen suchen"></label>';
-        $groups = []; foreach (PERMISSIONS as $pk => [$label, $g0]) { $g = perm_meta($pk)[0]; if (isset($accKeys[$pk]) || !uperm_visible($me, $pk)) continue;   // 18+-Rechte: nur für Personen, die sie haben oder vergeben können (gesetzte bleiben beim Speichern erhalten)
+        $groups = []; foreach (PERMISSIONS as $pk => [$label, $g0]) { $g = perm_meta($pk)[0]; if (isset($accKeys[$pk]) || !uperm_visible($me, $pk) || in_array($pk, roles_single_only(), true)) continue;   // 18+-Rechte: nur für Personen, die sie haben oder vergeben können (gesetzte bleiben beim Speichern erhalten)
            
             if ($k === 'gast' && !roles_guest_hard_stop($pk) && !roles_guest_perm_ok($me, $pk)) { if (in_array($pk, $rp, true)) echo '<input type="hidden" name="perms[]" value="' . e($pk) . '">'; continue; }   // nicht schaltbar für dich: gespeichert → bleibt
             $groups[$g][$pk] = $label; }
@@ -699,7 +700,7 @@ function admin_roles_pseudo_detail(array $me, string $key): void {
     echo '<h3 class="tf-h">Mitglieder (nur Anzeige)</h3><ul class="rl-members">';
     foreach (roles_pseudo_members($key) as $m) echo '<li><span data-no-i18n>' . e($m) . '</span></li>';
     echo '</ul><h3 class="tf-h">Berechtigungen</h3><p class="rl-note rl-info" role="note">Alle Rechte – fest, nicht änderbar</p>';
-    $groups = []; foreach (PERMISSIONS as $pk => [$label]) if (uperm_visible($me, $pk)) $groups[perm_meta($pk)[0]][$pk] = $label;
+    $groups = []; foreach (PERMISSIONS as $pk => [$label]) if (uperm_visible($me, $pk) && !in_array($pk, roles_single_only(), true)) $groups[perm_meta($pk)[0]][$pk] = $label;
     $first = true;
     foreach (PERMISSION_CATEGORIES as $g => $gl) {
         if (empty($groups[$g])) continue;

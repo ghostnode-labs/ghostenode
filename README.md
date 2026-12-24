@@ -16,6 +16,7 @@ PHP-Dashboard ohne Framework. Datenbank wahlweise **SQLite** (ohne Einrichtung) 
 | `conplan.php` | Con-Rechner: mehrere Cons, Ausgaben, Abrechnung unter Mitreisenden, Rechner, Zeitplan, Packliste, Wunschliste, Vergleich |
 | `feed.php` | RSS/Atom-Feed-Sammler mit Cache (15 Min.) und Countdown |
 | `countdown.php` | Beliebig viele Countdowns (auch jährlich wiederkehrend), Haupt-Countdown für Feed & Startseite, Kalender-Export (.ics) |
+| `ghostsearch.php` | GhostSearch: Suchfeld mit freier Wahl der Suchmaschine (der Begriff geht zur Prüfung kurz an unseren Server, wird nicht gespeichert); eigene Suche (SearXNG, `ghostnode search`) nur für die Besitzerin bzw. Einzelfreigaben |
 | `uebersetzer.php` | GhostTranslate: Texte übersetzen (eigener LibreTranslate-Server oder DeepL, nur was man abschickt, ohne Verlauf; Grenzen in der Zentrale; Server-Umgebung `GN_LIBRETRANSLATE_URL`, `GN_DEEPL_KEY`) |
 | `linkcheck.php` | Prüft alle Hub-Links auf Erreichbarkeit (in kleinen Paketen mit Live-Fortschritt, damit kein Hoster-Zeitlimit greift); kaputte Links bekommen in den Hubs einen ⚠-Hinweis |
 | `backup.php` | Lädt alle persönlichen Daten (Budget, Con, Countdowns, Archive, Datenbanken, hochgeladene Bilder) als ZIP herunter |

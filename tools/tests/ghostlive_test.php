@@ -221,7 +221,7 @@ require_once $root . '/inc/modules/me.php';
 t(isset(me_export($u($A))['ghostlive']) && !isset(me_export($u($B))['ghostlive']), 'Konto-Export enthält das Sendefenster');
 
 // ---- zwei getrennte Listen: „nur einzeln“ (live.stream) und „nur die Besitzerin vergibt“
-t(ROLE_SINGLE_ONLY_PERMS === ['live.stream'] && !in_array('live.stream', ROLE_OWNER_GRANT_PERMS, true), '„nur einzeln“ heißt nicht „nur Besitzerin“');
+t(in_array('live.stream', ROLE_SINGLE_ONLY_PERMS, true) && !in_array('live.stream', ROLE_OWNER_GRANT_PERMS, true) && !in_array('live.stream', ROLE_GREY_PERMS, true), '„nur einzeln“ heißt nicht „nur Besitzerin“');
 $mem = $user('Carl'); test_2fa_account($mem);
 test_2fa_session($R);
 t(in_array('live.stream', $u($R)['permissions'], true) && err(fn() => uperm_grant($u($R), $mem, 'live.stream', null, '', ['via' => 'web'])) === '' && in_array('live.stream', $u($mem)['permissions'], true), 'RootAdmin hat live.stream und darf es einzeln vergeben');
