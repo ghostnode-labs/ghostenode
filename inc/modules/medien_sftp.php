@@ -69,9 +69,10 @@ function ma_keyscan(string $host, int $timeout = 8): ?array {
     return null;
 }
 
-/** Pfad für eine Zeile im sftp-Stapel (in Anführungszeichen, Sonderzeichen maskiert) */
+/** Pfad für eine Zeile im sftp-Stapel (in Anführungszeichen, Sonderzeichen maskiert). [ und ] sind erlaubt: sftp nimmt Platzhalter-Zeichen
+ * innerhalb von Anführungszeichen wörtlich (Video-Downloader: „Titel [ID].mp3“). */
 function ma_q(string $s): string {
-    if (preg_match('/[\x00-\x1f\x7f*?\[\]]/', $s)) throw new RuntimeException('Unzulässiger Pfad.');
+    if (preg_match('/[\x00-\x1f\x7f*?]/', $s)) throw new RuntimeException('Unzulässiger Pfad.');
     return '"' . addcslashes($s, '"\\') . '"';
 }
 

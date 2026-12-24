@@ -19,7 +19,9 @@ require_once __DIR__ . '/medien_ablage.php';
 
 const VD_PERMS = ['twitch' => 'media.dl_twitch', 'youtube' => 'media.dl_youtube'];
 const VD_NAMES = ['twitch' => 'Twitch', 'youtube' => 'YouTube'];
-const VD_QUALS = ['best' => 'Beste bis 1080p', '720' => '720p', 'ton' => 'Nur Ton'];
+const VD_QUALS = ['best' => 'Beste bis 1080p', '720' => '720p', 'ton' => 'Nur Ton (MP3)', 'tonorig' => 'Nur Ton (Original, M4A/Opus)'];
+const VD_AUDIO = ['ton', 'tonorig'];      // nur Ton: Dateiname mit Titel
+const VD_TITLE_MAX = 100;
 const VD_QUAL_OWNER = ['uhd' => 'Beste (bis 4K)'];
 const VD_EXTRACTORS = 'youtube,twitch:vod,twitch:clips';
 const VD_BIN = '/usr/local/bin/yt-dlp';
@@ -37,8 +39,8 @@ const VD_CHANNEL_MAX = 150;
 const VD_CHANNEL_RE = '/^UC[A-Za-z0-9_-]{22}$/D';
 /** echter Inhaltstyp → Endung */
 const VD_MIME = ['video/mp4' => 'mp4', 'video/x-m4v' => 'mp4', 'video/webm' => 'webm', 'video/x-matroska' => 'mkv', 'audio/mp4' => 'm4a', 'audio/x-m4a' => 'm4a',
-    'audio/mpeg' => 'mp3', 'audio/ogg' => 'ogg', 'application/ogg' => 'ogg', 'audio/webm' => 'webm'];
-const VD_TYPES = ['mp4' => 'video/mp4', 'webm' => 'video/webm', 'mkv' => 'video/x-matroska', 'm4a' => 'audio/mp4', 'mp3' => 'audio/mpeg', 'ogg' => 'audio/ogg'];
+    'audio/mpeg' => 'mp3', 'audio/mp3' => 'mp3', 'audio/ogg' => 'ogg', 'application/ogg' => 'ogg', 'audio/webm' => 'webm'];
+const VD_TYPES = ['mp4' => 'video/mp4', 'webm' => 'video/webm', 'mkv' => 'video/x-matroska', 'm4a' => 'audio/mp4', 'mp3' => 'audio/mpeg', 'ogg' => 'audio/ogg', 'opus' => 'audio/ogg'];
 const VD_NOT_FREE = 'Dieses Video ist nicht frei lizenziert und der Kanal ist nicht freigegeben.';
 const VD_NOT_READY = 'Der Downloader ist auf dem Server noch nicht eingerichtet – der Auftrag wartet.';
 const VD_DENIED = 'Nicht freigegeben.';
@@ -107,6 +109,25 @@ function vd_url(string $quelle, string $art, string $vid): string {
 /** Dateiname <quelle>_<ID>.<endung> */
 function vd_name(string $quelle, string $vid, string $ext): string {
     return (isset(VD_PERMS[$quelle]) ? $quelle : 'video') . '_' . substr((string)preg_replace('/[^A-Za-z0-9_-]+/', '_', $vid), 0, 100) . '.' . (isset(VD_TYPES[$ext]) ? $ext : 'bin');
+}
+
+/**
+ * Name einer Ton-Datei „Titel [ID].endung“ – Titel bereinigt nach denselben Zeichenregeln wie ma_folder. Leer, ungeeignet oder länger als
+ * 100 Zeichen ⇒ <quelle>_<ID>.<endung>.
+ */
+function vd_title_name(string $title, string $quelle, string $vid, string $ext): string {
+    if (class_exists('Normalizer')) { $n = Normalizer::normalize($title, Normalizer::FORM_C); $title = $n === false ? '' : $n; }
+    $t = (string)preg_replace('/[^\p{L}\p{M}\p{N} _.()-]+/u', ' ', $title);
+    $t = trim((string)preg_replace('/ {2,}/', ' ', $t), ' ');
+    $t = rtrim((string)preg_replace('/^[^\p{L}\p{N}_(]+/u', '', $t), ' .');
+    $name = $t . ' [' . preg_replace('/[^A-Za-z0-9_-]+/', '_', $vid) . '].' . $ext;
+    if ($t === '' || !isset(VD_TYPES[$ext]) || mb_strlen($t) > VD_TITLE_MAX || strlen($name) > 240 || preg_match('/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i', $t)) return vd_name($quelle, $vid, $ext);
+    return $name;
+}
+/** Anzeigename eines Eintrags */
+function vd_row_name(array $r): string {
+    if (($r['name'] ?? '') !== '') return (string)$r['name'];
+    return ($r['art'] ?? '') === 'liste' ? 'Playlist ' . $r['vid'] : $r['quelle'] . '_' . $r['vid'];
 }
 
 // ---------------------------------------------------------------- Ordner und Dateien
@@ -222,8 +243,7 @@ function vd_live(array $u): array {
         $q->execute($args);
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $ready = vd_file($r) !== null;
-            $ext = $r['datei'] !== '' ? pathinfo((string)$r['datei'], PATHINFO_EXTENSION) : '';
-            $name = $r['art'] === 'liste' ? 'Playlist ' . $r['vid'] : (isset(VD_TYPES[$ext]) ? vd_name($r['quelle'], $r['vid'], $ext) : $r['quelle'] . '_' . $r['vid']);
+            $name = vd_row_name($r);
             $x = ['id' => (int)$r['id'], 'name' => ($r['ordner'] !== '' ? $r['ordner'] . '/' : '') . $name, 'status' => (string)$r['status'], 'bytes' => (int)$r['bytes'],
                 'ziel' => (string)$r['ziel'], 'grund' => in_array($r['status'], ['neu', 'fehler'], true) ? (string)$r['fehler'] : ''];
             if ($r['status'] === 'laedt') $x['lauf'] = vd_progress_read((int)$r['id']);
@@ -302,7 +322,8 @@ function vd_serve(?array $u, int $id, string $range = ''): ?array {
     clearstatcache(true, $f);
     $size = (int)filesize($f);
     $ext = pathinfo($f, PATHINFO_EXTENSION);
-    $h = ['Content-Type: ' . (VD_TYPES[$ext] ?? 'application/octet-stream'), 'Content-Disposition: attachment; filename="' . vd_name($r['quelle'], $r['vid'], $ext) . '"',
+    $h = ['Content-Type: ' . (VD_TYPES[$ext] ?? 'application/octet-stream'), 'Content-Disposition: attachment; filename="' . vd_name($r['quelle'], $r['vid'], $ext) . '"'
+        . ($r['name'] !== '' && $r['name'] !== vd_name($r['quelle'], $r['vid'], $ext) ? "; filename*=UTF-8''" . rawurlencode((string)$r['name']) : ''),
         'X-Content-Type-Options: nosniff', 'Cache-Control: private, no-store', 'Accept-Ranges: bytes', "Content-Security-Policy: default-src 'none'"];
     $start = 0; $end = $size - 1; $code = 200;
     if (preg_match('/^bytes=(\d*)-(\d*)$/D', trim($range), $m) && ($m[1] !== '' || $m[2] !== '')) {
@@ -348,7 +369,10 @@ function vd_args(bool $list = false): array {
         '--no-cookies', '--no-cookies-from-browser', '--use-extractors', $list ? 'youtube:tab' : VD_EXTRACTORS, '--socket-timeout', '30', '--retries', '3', '--color', 'never']);
 }
 function vd_format(string $qual): array {
-    if ($qual === 'ton') return ['-f', 'ba[ext=m4a]/ba/b', '-x', '--audio-format', 'm4a'];
+    // MP3 für einfache Abspieler: beste VBR-Qualität, Titel und Kanal/Interpret als ID3 v2.3 (zusätzlich v1)
+    if ($qual === 'ton') return ['-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0', '--embed-metadata', '--no-embed-chapters', '--no-embed-info-json',
+        '--postprocessor-args', 'Metadata:-id3v2_version 3 -write_id3v1 1'];
+    if ($qual === 'tonorig') return ['-f', 'ba/b', '-x', '--audio-format', 'best'];   // ohne Umwandlung (M4A oder Opus)
     $h = $qual === 'uhd' ? 2160 : ($qual === '720' ? 720 : 1080);
     return ['-f', 'bv*[height<=?' . $h . ']+ba/b[height<=?' . $h . ']', '-S', 'res,vcodec:h264,acodec:aac', '--merge-output-format', 'mp4/webm/mkv'];
 }
@@ -448,7 +472,7 @@ function vd_still(array $row, ?array $c): string {
     return '';
 }
 
-/** Angaben zum Video (ohne Laden) und Regeln prüfen → ['size' => erwartete Bytes oder 0] · wirft VdFail */
+/** Angaben zum Video (ohne Laden) und Regeln prüfen → ['size' => erwartete Bytes oder 0, 'title' => roher Titel] · wirft VdFail */
 function vd_info(array $row, bool $owner, string $dir): array {
     $r = vd_proc(array_merge(vd_args(), ['--no-warnings', '-J'], vd_format($row['qual']), ['--', vd_url($row['quelle'], $row['art'], $row['vid'])]), $dir, 120);
     if ($r['rc'] !== 0) throw new VdFail(vd_error($r['err'], $r['rc']));
@@ -465,7 +489,7 @@ function vd_info(array $row, bool $owner, string $dir): array {
     }
     $size = 0;
     foreach ((array)($j['requested_formats'] ?? [$j]) as $f) if (is_array($f)) $size += (int)($f['filesize'] ?? $f['filesize_approx'] ?? 0);
-    return ['size' => max(0, $size)];
+    return ['size' => max(0, $size), 'title' => is_string($j['title'] ?? null) ? mb_substr($j['title'], 0, 500) : ''];
 }
 
 /** Laden in den Wegwerf-Ordner → [Pfad, Endung nach echtem Inhalt] · wirft VdFail; null = abgebrochen (Grund in $why) */
@@ -506,7 +530,9 @@ function vd_fetch(array $row, int $max, int $expect, string $dir, int $timeout, 
     $mime = class_exists('finfo') ? (string)(new finfo(FILEINFO_MIME_TYPE))->buffer((string)file_get_contents($file, false, null, 0, 65536)) : '';
     if (!isset(VD_MIME[$mime])) throw new VdFail('Keine Video- oder Tondatei.');
     $ext = VD_MIME[$mime];
-    if ($row['qual'] === 'ton' && $ext === 'mp4') $ext = 'm4a';
+    if (in_array($row['qual'], VD_AUDIO, true) && $ext === 'mp4') $ext = 'm4a';
+    if ($ext === 'ogg' && str_ends_with($file, '.opus')) $ext = 'opus';
+    if ($row['qual'] === 'ton' && $ext !== 'mp3') throw new VdFail('Umwandeln fehlgeschlagen (ffmpeg).');
     return [$file, $ext];
 }
 
@@ -554,10 +580,10 @@ function vd_run(int $budget = 540): string {
         $row = $next->fetch(PDO::FETCH_ASSOC); $next->closeCursor();
         if (!$row) break;
         $cur = $id = (int)$row['id'];
-        $set = function (string $status, string $msg = '', string $file = '', int $bytes = 0) use ($db, $id) {
+        $set = function (string $status, string $msg = '', string $file = '', int $bytes = 0, string $label = '') use ($db, $id) {
             // nur solange der Eintrag nicht inzwischen gelöscht wurde
-            $db->prepare("UPDATE video_dl SET status = ?, fehler = ?, datei = ?, bytes = ?, done = ? WHERE id = ? AND status <> 'weg'")
-                ->execute([$status, mb_substr($msg, 0, 200), $file, $bytes, in_array($status, ['fertig', 'da', 'fehler'], true) ? time() : 0, $id]);
+            $db->prepare("UPDATE video_dl SET status = ?, fehler = ?, datei = ?, bytes = ?, name = ?, done = ? WHERE id = ? AND status <> 'weg'")
+                ->execute([$status, mb_substr($msg, 0, 200), $file, $bytes, $label, in_array($status, ['fertig', 'da', 'fehler'], true) ? time() : 0, $id]);
         };
         $db->prepare("UPDATE video_dl SET status = 'laedt', fehler = '' WHERE id = ? AND status = 'neu'")->execute([$id]);
         $c = $row['ziel'] === 'speicher' ? ma_cfg() : null;
@@ -577,8 +603,9 @@ function vd_run(int $budget = 540): string {
             }
             $max = vd_max($owner);
             if (!$owner) {
-                $max = min($max, VD_MAX_LYING - vd_lying((int)$row['user_id']));
-                if ($max < 1048576) throw new VdFail('Es liegt schon zu viel bereit – bitte erst speichern und löschen.');
+                $left = VD_MAX_LYING - vd_lying((int)$row['user_id']);
+                if ($left < 1048576) throw new VdFail('Es liegt schon zu viel bereit – bitte erst speichern und löschen.');
+                $max = min($max, $left);
             }
             $target = ''; $have = []; $free = null;
             if ($c !== null) {   // erst den Speicher ansehen: nicht laden, was schon da ist oder nicht passt
@@ -599,9 +626,13 @@ function vd_run(int $budget = 540): string {
                     if (isset($o['fehler'])) throw new VdFail($o['fehler']);
                     $target = $o['name'] . '/'; $have = $o['have'];
                 }
-                $old = null;
-                foreach ($row['qual'] === 'ton' ? ['m4a', 'mp3', 'ogg'] : ['mp4', 'webm', 'mkv'] as $e) if (isset($have[mb_strtolower(vd_name($row['quelle'], $row['vid'], $e))])) $old = $e;
-                if ($old !== null) { $set('da'); $done++; continue; }
+                $old = '';
+                foreach (['ton' => ['mp3'], 'tonorig' => ['m4a', 'opus', 'ogg']][$row['qual']] ?? ['mp4', 'webm', 'mkv'] as $e) {
+                    $plain = mb_strtolower(vd_name($row['quelle'], $row['vid'], $e));
+                    $tail = in_array($row['qual'], VD_AUDIO, true) ? mb_strtolower(' [' . $row['vid'] . '].' . $e) : null;   // Ton: „Titel [ID].endung“
+                    foreach (array_keys($have) as $h) if ((string)$h === $plain || ($tail !== null && str_ends_with((string)$h, $tail))) $old = $plain;
+                }
+                if ($old !== '') { $set('da'); $done++; continue; }
                 $free = ma_box_free($login);
                 if ($free !== null && $free < MA_MARGIN) { $set('neu', 'Der Speicher ist voll – der Auftrag wartet.'); continue; }
             }
@@ -615,24 +646,24 @@ function vd_run(int $budget = 540): string {
             if ($got !== null) $why = vd_still($row, $c);   // vor dem Ablegen noch einmal prüfen
             if ($why !== '') { if ($why !== 'weg') $set('fehler', VD_DENIED); continue; }
             [$file, $ext] = $got;
+            $label = in_array($row['qual'], VD_AUDIO, true) ? vd_title_name($info['title'], $row['quelle'], $row['vid'], $ext) : vd_name($row['quelle'], $row['vid'], $ext);
             clearstatcache();
             $size = (int)filesize($file);
             if ($c === null) {
                 $name = $id . '-' . bin2hex(random_bytes(8)) . '.' . $ext;
                 if (!rename($file, vd_workdir('dateien') . '/' . $name)) throw new VdFail('Die Datei ließ sich nicht ablegen.');
                 @chmod(vd_workdir('dateien') . '/' . $name, 0600);
-                $set('fertig', '', $name, $size); $done++;   // inzwischen gelöschter Eintrag: die Datei räumt vd_cleanup als herrenlos weg
+                $set('fertig', '', $name, $size, $label); $done++;   // inzwischen gelöschter Eintrag: die Datei räumt vd_cleanup als herrenlos weg
                 continue;
             }
             $free = ma_box_free($login);
             if ($free !== null && $free < $size + MA_MARGIN) throw new VdFail('Im Speicher ist zu wenig Platz.');
             vd_progress($id, 'ablegen', 0, $size, true);
-            $name = vd_name($row['quelle'], $row['vid'], $ext);
-            $put = ma_box_put($login, $file, $size, $teil, $target . $name,
+            $put = ma_box_put($login, $file, $size, $teil, $target . $label,
                 function (int $pid) use ($id, $file, $size) { if (($pos = ma_read_pos($pid, $file)) !== null) vd_progress($id, 'ablegen', $pos, $size); },
                 fn() => vd_still($row, $c), min(14400, max(900, intdiv($size, 1048576))));
             if ($put !== 'fertig' && $put !== 'da') { if ($put !== 'weg') $set('fehler', VD_DENIED); continue; }
-            $set($put, '', $name, $put === 'fertig' ? $size : 0); $done++;
+            $set($put, '', '', $put === 'fertig' ? $size : 0, $label); $done++;
         } catch (VdFail $e) {
             $set('fehler', $e->getMessage()); $fail++;
         } catch (MaBoxError $e) {
@@ -656,7 +687,7 @@ function vd_run(int $budget = 540): string {
 
 /** Datenexport (Mein Bereich): eigene Aufträge ohne interne Dateinamen */
 function vd_export(int $uid): array {
-    $q = site_db()->prepare('SELECT quelle, art, vid, qual, ziel, ordner, status, fehler, bytes, created, done FROM video_dl WHERE user_id = ? ORDER BY id');
+    $q = site_db()->prepare('SELECT quelle, art, vid, qual, ziel, ordner, name, status, fehler, bytes, created, done FROM video_dl WHERE user_id = ? ORDER BY id');
     $q->execute([$uid]);
     return $q->fetchAll(PDO::FETCH_ASSOC);
 }

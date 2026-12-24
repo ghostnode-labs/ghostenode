@@ -1405,6 +1405,7 @@ function site_migrate(PDO $db): void {
                 fehler   TEXT NOT NULL DEFAULT '',
                 versuche INTEGER NOT NULL DEFAULT 0,
                 datei    TEXT NOT NULL DEFAULT '',
+                name     TEXT NOT NULL DEFAULT '',
                 bytes    INTEGER NOT NULL DEFAULT 0,
                 created  INTEGER NOT NULL DEFAULT 0,
                 done     INTEGER NOT NULL DEFAULT 0

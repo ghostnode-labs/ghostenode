@@ -1,0 +1,398 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Video-Downloader (inc/modules/video_dl.php): Adressen, Einzelrechte, YouTube-Regel, Besitzerin frei, Lauf, Grenzen, Dateien, Speicher-Ziel,
+ * Löschung, Seite. Nur Attrappen: yt-dlp = Wegwerf-Skript (nie YouTube/Twitch), Storage Box = Ordner am lokalen sftp-server (ohne Netz).
+ *   php tools/tests/video_dl_test.php   ·   php tools/ci/my.php tools/tests/video_dl_test.php
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$tmp = sys_get_temp_dir() . '/gnvd-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true); mkdir($tmp . '/stub'); mkdir($tmp . '/box');
+define('DATA_DIR', $tmp . '/data');
+define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
+touch(SV_SUPERUSERS_FILE);
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$cfg = $GLOBALS['__db_cfg'] ?? null;
+$root = realpath(__DIR__ . '/../..');
+require $root . '/inc/core/pages.php';
+require_once $root . '/inc/modules/video_dl.php';
+require_once $root . '/inc/modules/me.php';
+require_once $root . '/inc/modules/konto_loeschen.php';
+require_once __DIR__ . '/_2fa.php';
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
+function rmrf(string $d): void { foreach (glob($d . '/{,.}[!.,!..]*', GLOB_BRACE) ?: [] as $f) is_dir($f) && !is_link($f) ? rmrf($f) : @unlink($f); @rmdir($d); }
+function err(callable $f): string { try { $f(); return ''; } catch (NsfwError | RoleDenied $e) { return $e->getMessage() ?: 'Fehler'; } }
+$engine = db_is_mysql() ? 'MySQL' : 'SQLite';
+$db = site_db();
+$tag = bin2hex(random_bytes(3));
+t((int)$db->query('PRAGMA user_version')->fetchColumn() >= 38 && in_array('video_dl', db_tables($db), true), 'Migration 38: Tabelle video_dl (' . $engine . ')');
+
+// ---------- Konten: O Besitzerin, F/G Freunde, SU RootAdmin
+$oid = auth_owner_id();
+if ($oid === 0) $oid = auth_create('vdo' . $tag, 'Test-Passwort-123!', 1, 'Olga');
+$member = (int)($db->query("SELECT id FROM roles WHERE name = 'Mitglied'")->fetchColumn() ?: 3);
+$F = auth_create('vdf' . $tag, 'Test-Passwort-123!', $member, 'Frieda');
+$G = auth_create('vdg' . $tag, 'Test-Passwort-123!', $member, 'Gerd');
+$SU = auth_create('vdsu' . $tag, 'Test-Passwort-123!', 1, 'Root');
+file_put_contents(SV_SUPERUSERS_FILE, "vdsu$tag\n");
+test_2fa_account($oid); test_2fa_account($SU);
+$web = ['via' => 'web'];
+$u = fn(int $id) => user_load($id);
+
+// ---------- Rechte
+foreach (VD_PERMS as $p) {
+    t(isset(PERMISSIONS[$p]) && in_array($p, ROLE_SINGLE_ONLY_PERMS, true) && in_array($p, ROLE_GREY_PERMS, true) && in_array($p, ROLE_OWNER_GRANT_PERMS, true) && in_array($p, UPERM_PLAIN, true) && isset(ROLE_PERM_TITLES[$p], PERMISSION_META[$p]), $p . ': in allen Listen');
+    t((int)$db->query("SELECT COUNT(*) FROM role_permissions WHERE permission = '$p'")->fetchColumn() === 0 && !in_array($p, role_permissions(1, true), true), $p . ': keine Rolle, auch nicht Admin');
+    t(!in_array($p, $u($SU)['permissions'], true) && !roles_can_grant($u($SU), $p) && !uperm_visible($u($SU), $p), $p . ': RootAdmin hat, sieht und vergibt es nicht');
+    t(err(fn() => uperm_grant($u($SU), $F, $p, null, '', $web)) !== '', $p . ': RootAdmin kann nicht freigeben');
+}
+t(vd_sources($u($oid)) === ['twitch', 'youtube'] && vd_is_owner($u($oid)), 'Besitzerin: beide Quellen');
+t(vd_sources($u($SU)) === [] && vd_sources($u($F)) === [] && vd_sources(null) === [], 'RootAdmin, Freund ohne Recht, Gast: nichts');
+uperm_grant($u($oid), $F, 'media.dl_youtube', null, 'Test', $web);
+uperm_grant($u($oid), $G, 'media.dl_twitch', null, 'Test', $web);
+uperm_grant($u($oid), $SU, 'media.dl_youtube', null, 'Test', $web);
+t(vd_sources($u($F)) === ['youtube'] && vd_sources($u($G)) === ['twitch'] && !vd_is_owner($u($SU)) && vd_sources($u($SU)) === ['youtube'], 'einzeln vergeben: genau diese Quelle; RootAdmin wird nie Besitzerin');
+$pv = $u($oid); $pv['preview'] = ['role' => 'Mitglied'];
+$pf = $u($F); $pf['preview'] = ['role' => 'Mitglied'];
+t(vd_sources($pv) === [] && vd_sources($pf) === [] && !vd_is_owner($pv), '„Ansicht als Rolle“: nie');
+
+// ---------- Adressen
+$all = ['youtube', 'twitch'];
+$good = [
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ' => ['youtube', 'video', 'dQw4w9WgXcQ'],
+    'youtube.com/watch?v=dQw4w9WgXcQ&list=PL1234567890ab&t=5' => ['youtube', 'video', 'dQw4w9WgXcQ'],
+    'https://youtu.be/-_abcdefgh1?si=xyz' => ['youtube', 'video', '-_abcdefgh1'],
+    'https://m.youtube.com/shorts/dQw4w9WgXcQ' => ['youtube', 'video', 'dQw4w9WgXcQ'],
+    'https://www.twitch.tv/videos/123456789' => ['twitch', 'video', '123456789'],
+    'https://clips.twitch.tv/FunnyClipName-abc_123' => ['twitch', 'clip', 'FunnyClipName-abc_123'],
+    'https://www.twitch.tv/some_name/clip/FunnyClipName' => ['twitch', 'clip', 'FunnyClipName'],
+];
+$ok = true;
+foreach ($good as $in => [$q, $a, $v]) { $r = vd_parse($in, $all); $ok = $ok && $r === ['quelle' => $q, 'art' => $a, 'vid' => $v]; }
+t($ok, 'gültige Adressen (watch, youtu.be, shorts, VOD, Clip) – Playlist-Zusatz fällt weg');
+foreach (['', 'https://evil.example/watch?v=dQw4w9WgXcQ', 'https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ', 'https://user@youtube.com/watch?v=dQw4w9WgXcQ', 'https://youtube.com:8443/watch?v=dQw4w9WgXcQ',
+    'file:///etc/passwd', 'ftp://youtube.com/watch?v=dQw4w9WgXcQ', '--exec=id', 'https://www.youtube.com/@kanal', 'https://www.youtube.com/channel/UCxxxxxxxxxxxxxxxxxxxxxx', 'https://www.youtube.com/live/dQw4w9WgXcQ',
+    'https://www.youtube.com/playlist?list=PL1234567890ab', 'https://youtu.be/kurz', 'https://www.youtube.com/watch?v[]=dQw4w9WgXcQ', 'https://www.youtube.com/watch?v=dQw4w9WgXcQx', "https://youtu.be/dQw4w9WgXcQ\n--exec",
+    'https://www.twitch.tv/some_name', 'https://www.twitch.tv/videos/abc', 'https://www.twitch.tv/some_name/clips', 'https://clips.twitch.tv/-abcd', 'https://localhost/videos/1'] as $bad)
+    t(err(fn() => vd_parse($bad, $all)) !== '', 'Adresse abgelehnt: ' . json_encode($bad));
+t(vd_parse('https://www.youtube.com/playlist?list=PL1234567890ab', $all, true)['art'] === 'liste', 'Playlist nur, wenn erlaubt (Besitzerin)');
+$m = err(fn() => vd_parse('https://youtu.be/dQw4w9WgXcQ', ['twitch']));
+t($m !== '' && !str_contains($m, 'YouTube'), 'nur Twitch-Recht: YouTube wird nicht einmal erwähnt');
+t(vd_url('youtube', 'video', 'abc') === 'https://www.youtube.com/watch?v=abc' && vd_name('twitch', '../a b', 'exe') === 'twitch__a_b.bin' && vd_name('youtube', 'dQw4w9WgXcQ', 'mp4') === 'youtube_dQw4w9WgXcQ.mp4', 'Adresse neu gebaut, Dateiname <quelle>_<ID>');
+
+// ---------- Attrappe von yt-dlp
+$stub = $tmp . '/stub';
+file_put_contents($stub . '/boot.php', '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . ');'
+    . ($cfg ? ' $GLOBALS["__db_cfg"] = ' . var_export($cfg, true) . ';' : '') . ' chdir(' . var_export($root, true) . '); require "inc/core/pages.php"; require_once "inc/modules/video_dl.php";');
+file_put_contents($stub . '/yt.php', <<<'PHP'
+<?php
+$dir = __DIR__;
+$args = array_slice($argv, 1);
+file_put_contents("$dir/log", json_encode($args) . "\n", FILE_APPEND);
+$url = (string)end($args);
+$e = [];
+foreach (json_decode((string)@file_get_contents("$dir/cfg.json"), true) ?: [] as $key => $v) if (str_contains($url, (string)$key)) $e = $v;
+if (isset($e['err'])) { fwrite(STDERR, $e['err']); exit(1); }
+if (in_array('--flat-playlist', $args, true)) { echo json_encode(['_type' => 'playlist', 'entries' => array_map(fn($i) => ['id' => $i], $e['entries'])]); exit(0); }
+if (in_array('-J', $args, true)) {
+    echo json_encode(($e['meta'] ?? []) + ['_type' => 'video', 'availability' => 'public', 'live_status' => 'not_live', 'age_limit' => 0, 'channel_id' => 'UCzzzzzzzzzzzzzzzzzzzzzz', 'license' => 'Standard YouTube License']);
+    exit(0);
+}
+$home = ''; foreach ($args as $a) if (str_starts_with($a, 'home:')) $home = substr($a, 5);
+file_put_contents("$dir/downloaded", $url . "\n", FILE_APPEND);
+file_put_contents("$dir/env", json_encode(getenv()));
+echo "GNVD 100 4000 NA\n"; flush();
+if (isset($e['hook'])) { require "$dir/boot.php"; eval($e['hook']); }
+if (isset($e['sleep'])) sleep($e['sleep']);
+$want = in_array('-x', $args, true) ? $args[array_search('--audio-format', $args, true) + 1] : '';
+$kind = $e['file'] ?? ($want === 'mp3' ? 'mp3' : ($want === 'best' ? 'm4a' : 'mp4'));
+$head = ['mp4' => "\0\0\0\x18ftypmp42\0\0\0\0mp42isom", 'm4a' => "\0\0\0\x18ftypM4A \0\0\0\0M4A isom", 'html' => '<!DOCTYPE html><html><body>x</body></html>',
+    'mp3' => "ID3\x03\0\0\0\0\0\0" . str_repeat("\xff\xfb\x90\x64" . str_repeat("\0", 413), 4), 'opus' => "OggS\0\x02" . str_repeat("\0", 20) . "\x01\x13OpusHead\x01\x02"][$kind];
+file_put_contents($home . '/v.' . ($kind === 'html' ? 'mp4' : $kind), $head . str_repeat("\0", $e['size'] ?? 4000));
+echo "GNVD 4000 4000 NA\n";
+PHP);
+$GLOBALS['__vd_ytdlp'] = [PHP_BINARY, $stub . '/yt.php'];
+$rules = function (array $r) use ($stub) { file_put_contents($stub . '/cfg.json', json_encode($r ?: new stdClass())); @unlink($stub . '/log'); @unlink($stub . '/downloaded'); };
+$rules([]);
+$row = function (int $id) use ($db) { $q = $db->prepare('SELECT * FROM video_dl WHERE id = ?'); $q->execute([$id]); $r = $q->fetch(PDO::FETCH_ASSOC); $q->closeCursor(); return $r ?: null; };
+$last = fn() => (int)$db->query('SELECT MAX(id) FROM video_dl')->fetchColumn();
+$add = function (int $uid, string $url, array $x = []) use ($u, $last) { vd_add($u($uid), ['url' => $url] + $x); return $last(); };
+$wipe = function () use ($db) { $db->exec('DELETE FROM video_dl'); };
+$downloads = fn() => (string)@file_get_contents($stub . '/downloaded');
+$yt = fn(string $id) => 'https://youtu.be/' . $id;
+
+// ---------- Einreihen
+t(err(fn() => vd_add($u($SU + 0 === 0 ? 0 : $F), ['url' => 'https://www.twitch.tv/videos/1'])) !== '', 'Freund nur mit YouTube: Twitch abgelehnt');
+t(err(fn() => vd_add($u($F), ['url' => $yt('aaaaaaaaaaa'), 'qual' => 'uhd'])) !== '' && err(fn() => vd_add($u($F), ['url' => $yt('aaaaaaaaaaa'), 'ziel' => 'speicher'])) !== ''
+    && err(fn() => vd_add($u($F), ['url' => 'https://www.youtube.com/playlist?list=PL1234567890ab'])) !== '', 'Freund: weder 4K noch Speicher noch Playlist');
+$g = $u($G); unset($g['permissions']);
+t(err(fn() => vd_add(['id' => $G, 'active' => 0] , ['url' => 'https://www.twitch.tv/videos/1'])) === 'Unbekannte Aktion.', 'inaktives Konto: wie unbekannte Aktion');
+$a = vd_add($u($F), ['url' => $yt('aaaaaaaaaaa')]); $b = vd_add($u($F), ['url' => 'https://www.youtube.com/watch?v=aaaaaaaaaaa']);
+t($a['neu'] && !$b['neu'], 'dieselbe Anfrage nur einmal');
+
+// ---------- YouTube-Regel und Aufruf
+$wipe();
+$rules(['ccccccccccc' => ['meta' => ['license' => 'Creative Commons Attribution license (reuse allowed)']], 'kkkkkkkkkkk' => ['meta' => ['channel_id' => 'UCabcdefghijklmnopqrstuv']]]);
+$i1 = $add($F, $yt('ccccccccccc'));
+$i2 = $add($F, $yt('nnnnnnnnnnn'));
+$i3 = $add($F, $yt('kkkkkkkkkkk'));
+$i4 = $add($SU, $yt('nnnnnnnnnnn'));
+vd_run();
+t($row($i1)['status'] === 'fertig' && str_ends_with($row($i1)['datei'], '.mp4') && (int)$row($i1)['bytes'] > 4000, 'Creative Commons: geladen');
+t($row($i2)['status'] === 'fehler' && $row($i2)['fehler'] === VD_NOT_FREE && $row($i3)['fehler'] === VD_NOT_FREE, 'Freund: ohne Lizenz und ohne Liste abgelehnt');
+t($row($i4)['status'] === 'fehler' && $row($i4)['fehler'] === VD_NOT_FREE, 'RootAdmin mit Einzelrecht: ebenso abgelehnt');
+t(substr_count($downloads(), 'nnnnnnnnnnn') === 0 && substr_count($downloads(), 'kkkkkkkkkkk') === 0, 'abgelehnte Videos werden nie geladen');
+$log = array_map(fn($l) => json_decode($l, true), file($stub . '/log', FILE_IGNORE_NEW_LINES));
+$ok = true;
+foreach ($log as $args) {
+    foreach (['--ignore-config', '--no-plugin-dirs', '--no-exec', '--no-playlist', '--no-cookies', '--no-cookies-from-browser'] as $f) $ok = $ok && in_array($f, $args, true);
+    $ok = $ok && $args[count($args) - 2] === '--' && preg_match('#^https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}$#', end($args)) && $args[array_search('--use-extractors', $args, true) + 1] === VD_EXTRACTORS;
+    $ok = $ok && !preg_grep('/^--(exec|cookies|username|netrc)$/', $args);
+}
+$dl = array_values(array_filter($log, fn($x) => !in_array('-J', $x, true)))[0];
+t($ok && $dl[array_search('--max-filesize', $dl, true) + 1] === (string)VD_MAX_BYTES && in_array('--newline', $dl, true), 'yt-dlp: feste Schutz-Argumente, „--“ vor der neu gebauten Adresse');
+$env = json_decode((string)file_get_contents($stub . '/env'), true);
+t(($env['YTDLP_NO_PLUGINS'] ?? '') === '1' && str_starts_with((string)$env['HOME'], DATA_DIR . '/video-dl/tmp/') && !isset($env['USER']) && (glob(DATA_DIR . '/video-dl/tmp/*') ?: []) === [], 'eigene Umgebung im Wegwerf-Ordner, danach entfernt');
+// Liste pflegen
+t(err(fn() => vd_channel_add($u($SU), 'UCabcdefghijklmnopqrstuv', 'x')) !== '' && err(fn() => vd_channel_add($u($F), 'UCabcdefghijklmnopqrstuv', 'x')) !== '' && vd_channels() === [], 'Liste pflegt nur die Besitzerin');
+t(err(fn() => vd_channel_add($u($oid), '@kanal', 'x')) !== '' && err(fn() => vd_channel_add($u($oid), 'UCabcdefghijklmnopqrstuv', '')) !== '', 'nur Kanal-ID, mit Notiz');
+$l = vd_channel_add($u($oid), 'https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv', 'Freundin, hat zugestimmt');
+t(count($l) === 1 && $l[0]['id'] === 'UCabcdefghijklmnopqrstuv' && $l[0]['at'] > 0 && str_contains(json_encode($db->query('SELECT action FROM audit_log ORDER BY id DESC LIMIT 3')->fetchAll(), JSON_UNESCAPED_UNICODE), 'Kanal mit Erlaubnis eingetragen'), 'Eintrag mit Datum und Notiz, protokolliert');
+$wipe(); $i3 = $add($F, $yt('kkkkkkkkkkk')); vd_run();
+t($row($i3)['status'] === 'fertig', 'Kanal auf der Liste: geladen');
+vd_channel_del($u($oid), 'UCabcdefghijklmnopqrstuv');
+t(vd_channels() === [], 'Eintrag entfernt');
+$wipe(); $rules([]);
+$i = $add($oid, $yt('nnnnnnnnnnn')); vd_run();
+t($row($i)['status'] === 'fertig', 'Besitzerin: ohne Lizenz und ohne Liste geladen');
+// für alle gleich: Alter, Live, nicht öffentlich, Anmeldung
+$wipe();
+$rules(['age11111111' => ['meta' => ['age_limit' => 18]], 'live1111111' => ['meta' => ['live_status' => 'is_live', 'is_live' => true]], 'priv1111111' => ['meta' => ['availability' => 'subscriber_only']],
+    '999' => ['err' => 'ERROR: [twitch:vod] 999: You must be logged into an account that has access to this subscriber-only content <script>'], '888' => ['err' => 'ERROR: irgendwas /etc/passwd <b>']]);
+$ids = [$add($oid, $yt('age11111111')), $add($oid, $yt('live1111111')), $add($oid, $yt('priv1111111')), $add($G, 'https://www.twitch.tv/videos/999'), $add($G, 'https://www.twitch.tv/videos/888')];
+vd_run();
+t(str_contains($row($ids[0])['fehler'], 'Altersbeschränkt') && str_contains($row($ids[1])['fehler'], 'Live') && str_contains($row($ids[2])['fehler'], 'nicht öffentlich'), 'auch für die Besitzerin: keine Altersschranke, kein Live, nur öffentlich');
+t($row($ids[3])['fehler'] === 'Nur für Abonnenten – das lässt sich nicht laden.' && $row($ids[4])['fehler'] === 'Laden fehlgeschlagen.' && $downloads() === '', 'Fehler von yt-dlp werden übersetzt, nie weitergereicht');
+// Ton, Twitch, echter Inhalt
+$wipe(); $rules(['777' => ['file' => 'html']]);
+$i = $add($G, 'https://clips.twitch.tv/TonClip', ['qual' => 'ton']); $j = $add($G, 'https://www.twitch.tv/videos/777'); vd_run();
+t($row($i)['status'] === 'fertig' && str_ends_with($row($i)['datei'], '.mp3'), 'Nur Ton: MP3');
+t($row($j)['status'] === 'fehler' && $row($j)['fehler'] === 'Keine Video- oder Tondatei.', 'echter Inhaltstyp wird geprüft');
+
+// ---------- Nur Ton: MP3 mit Titel und Kanal, Original ohne Umwandlung, Dateiname mit Titel
+t(vd_title_name('Über „alles“: <Lied> / Teil*2? [HD]', 'youtube', 'dQw4w9WgXcQ', 'mp3') === 'Über alles Lied Teil 2 HD [dQw4w9WgXcQ].mp3', 'Titel bereinigt (Umlaute bleiben)');
+$fall = 'youtube_dQw4w9WgXcQ.mp3';
+t(vd_title_name('', 'youtube', 'dQw4w9WgXcQ', 'mp3') === $fall && vd_title_name('🔥🔥 ///', 'youtube', 'dQw4w9WgXcQ', 'mp3') === $fall && vd_title_name(str_repeat('a', 101), 'youtube', 'dQw4w9WgXcQ', 'mp3') === $fall
+    && vd_title_name('CON', 'youtube', 'dQw4w9WgXcQ', 'mp3') === $fall && vd_title_name("\xff\xfe", 'youtube', 'dQw4w9WgXcQ', 'mp3') === $fall && vd_title_name(str_repeat('a', 100), 'youtube', 'dQw4w9WgXcQ', 'mp3') !== $fall, 'leer, nur Zeichen, zu lang, reserviert, kaputt: Rückfall auf <quelle>_<ID>');
+t(!preg_match('#[/\\\\]|^\.#', vd_title_name('../../etc/passwd', 'youtube', 'dQw4w9WgXcQ', 'mp3')), 'nie ein Pfad');
+$wipe(); $rules(['mp300000001' => ['meta' => ['title' => 'Mein Lied: "Füchse" & mehr']], 'mp300000002' => ['file' => 'opus', 'meta' => ['title' => 'Original']], 'mp300000003' => ['file' => 'm4a']]);
+$i = $add($oid, $yt('mp300000001'), ['qual' => 'ton']); $j = $add($oid, $yt('mp300000002'), ['qual' => 'tonorig']); $k = $add($oid, $yt('mp300000003'), ['qual' => 'ton']);
+$v = $add($oid, $yt('mp300000001'), ['qual' => 'best']);
+vd_run();
+t($row($i)['name'] === 'Mein Lied Füchse mehr [mp300000001].mp3' && str_ends_with($row($i)['datei'], '.mp3'), 'MP3 heißt „Titel [ID].mp3“');
+t($row($j)['status'] === 'fertig' && $row($j)['name'] === 'Original [mp300000002].opus', 'Original: Opus bleibt Opus');
+t($row($k)['status'] === 'fehler' && $row($k)['fehler'] === 'Umwandeln fehlgeschlagen (ffmpeg).', 'keine MP3 herausgekommen: Fehler statt falscher Datei');
+t($row($v)['name'] === 'youtube_mp300000001.mp4', 'Videos ohne Titel im Namen');
+$h = implode("\n", vd_serve($u($oid), $i)['headers']);
+t(str_contains($h, 'filename="youtube_mp300000001.mp3"') && str_contains($h, "filename*=UTF-8''" . rawurlencode('Mein Lied Füchse mehr [mp300000001].mp3')) && str_contains($h, 'audio/mpeg'), 'Abruf: Titel als UTF-8-Name, ASCII-Rückfall');
+$log = array_values(array_filter(array_map(fn($l) => json_decode($l, true), file($stub . '/log', FILE_IGNORE_NEW_LINES)), fn($a) => !in_array('-J', $a, true)));
+$mp3 = $log[0]; $orig = $log[1];
+t($mp3[array_search('--audio-format', $mp3, true) + 1] === 'mp3' && $mp3[array_search('--audio-quality', $mp3, true) + 1] === '0' && in_array('--embed-metadata', $mp3, true) && in_array('-x', $mp3, true), 'MP3: beste VBR-Qualität, ID3-Angaben');
+t($orig[array_search('--audio-format', $orig, true) + 1] === 'best' && !in_array('--embed-metadata', $orig, true), 'Original: ohne Umwandlung');
+
+// ---------- Recht während des Laufs
+$wipe(); $rules([]);
+$i = $add($G, 'https://www.twitch.tv/videos/1');
+uperm_revoke($u($oid), $G, 'media.dl_twitch', $web);
+vd_run();
+t($row($i)['status'] === 'fehler' && $row($i)['fehler'] === VD_DENIED && $downloads() === '', 'vor dem Laden entzogen: nichts geladen');
+uperm_grant($u($oid), $G, 'media.dl_twitch', null, '', $web);
+$wipe(); $rules(['555' => ['hook' => 'site_db()->exec("DELETE FROM user_permissions WHERE permission = \'media.dl_twitch\'");', 'sleep' => 1]]);
+$i = $add($G, 'https://www.twitch.tv/videos/555'); vd_run();
+t($row($i)['status'] === 'fehler' && $row($i)['fehler'] === VD_DENIED && $row($i)['datei'] === '' && (glob(DATA_DIR . '/video-dl/dateien/*') ?: []) !== null, 'während des Ladens entzogen: nichts bereitgelegt');
+uperm_grant($u($oid), $G, 'media.dl_twitch', null, '', $web);
+$wipe(); $rules(['444' => ['hook' => 'site_db()->exec("UPDATE video_dl SET status = \'weg\'");', 'sleep' => 30]]);
+$i = $add($G, 'https://www.twitch.tv/videos/444'); $z = microtime(true); vd_run();
+t($row($i)['status'] === 'weg' && microtime(true) - $z < 20, 'Abbrechen beendet den laufenden Prozess');
+
+// ---------- Größe, Platz, ohne Programm
+$wipe(); $rules(['333' => ['size' => 5000]]);
+$GLOBALS['__vd_max'] = 3000;
+$i = $add($G, 'https://www.twitch.tv/videos/333'); vd_run();
+t($row($i)['status'] === 'fehler' && str_contains($row($i)['fehler'], 'größer'), 'zu große Datei abgelehnt');
+$wipe(); $rules(['333' => ['meta' => ['filesize' => 999999]]]);
+$i = $add($G, 'https://www.twitch.tv/videos/333'); vd_run();
+t($row($i)['status'] === 'fehler' && $downloads() === '', 'laut Angaben zu groß: gar nicht erst geladen');
+unset($GLOBALS['__vd_max']);
+t(vd_max(false) === 2147483648 && vd_max(true) === 21474836480, '2 GB je Datei, Besitzerin 20 GB');
+$wipe(); $rules([]); $GLOBALS['__vd_free'] = 500000000;
+$i = $add($G, 'https://www.twitch.tv/videos/1'); vd_run();
+t($row($i)['status'] === 'neu' && str_contains($row($i)['fehler'], 'wenig Platz') && $downloads() === '', 'zu wenig Platz: wartet');
+unset($GLOBALS['__vd_free']);
+$GLOBALS['__vd_ytdlp'] = [$tmp . '/gibt-es-nicht'];
+vd_run(); t($row($i)['status'] === 'neu' && $row($i)['fehler'] === VD_NOT_READY, 'ohne yt-dlp: ruhiger Hinweis, Auftrag bleibt');
+t(str_contains(vd_side_html($u($G)), 'noch nicht eingerichtet'), 'Kasten sagt es auch');
+$GLOBALS['__vd_ytdlp'] = [PHP_BINARY, $stub . '/yt.php'];
+$db->prepare("UPDATE video_dl SET status = 'laedt' WHERE id = ?")->execute([$i]); vd_run();
+t($row($i)['status'] === 'fertig', 'abgebrochener Lauf wird wiederholt');
+
+// ---------- Grenzen
+$wipe(); uperm_grant($u($oid), $F, 'media.dl_youtube', null, '', $web);
+for ($k = 0; $k < 5; $k++) $add($F, $yt('lim0000000' . $k));
+t(str_contains(err(fn() => vd_add($u($F), ['url' => $yt('lim00000009')])), '5 offene'), 'höchstens 5 offene');
+for ($k = 0; $k < 8; $k++) $add($oid, $yt('own0000000' . $k));
+t((int)$db->query("SELECT COUNT(*) FROM video_dl WHERE user_id = $oid")->fetchColumn() === 8, 'Besitzerin: ohne Mengengrenze');
+$db->exec("UPDATE video_dl SET status = 'weg' WHERE user_id = $F");
+for ($k = 0; $k < 15; $k++) { $x = $add($F, $yt('tag000000' . str_pad((string)$k, 2, '0'))); vd_delete($F, $x); }
+t(str_contains(err(fn() => vd_add($u($F), ['url' => $yt('lim00000009')])), '20 Downloads'), 'höchstens 20 je Tag (Löschen setzt nichts zurück)');
+$wipe();
+$db->prepare("INSERT INTO video_dl (user_id, quelle, vid, status, datei, bytes, created, done) VALUES (?, 'youtube', 'x', 'fertig', '1-0000000000000000.mp4', ?, ?, ?)")->execute([$F, VD_MAX_LYING, time() - 90000, time()]);
+t(str_contains(err(fn() => vd_add($u($F), ['url' => $yt('lim00000009')])), 'liegen schon'), 'höchstens 10 GB liegend');
+
+// ---------- Dateien ausliefern
+$wipe(); $rules([]);
+$i = $add($F, $yt('ccccccccccc')); $rules(['ccccccccccc' => ['meta' => ['license' => 'Creative Commons']]]); vd_run();
+$s = vd_serve($u($F), $i);
+$h = implode("\n", $s['headers'] ?? []);
+t($s !== null && $s['code'] === 200 && str_contains($h, 'attachment; filename="youtube_ccccccccccc.mp4"') && str_contains($h, 'nosniff') && str_contains($h, 'Content-Type: video/mp4') && $s['len'] === filesize($s['file']), 'eigene Datei: attachment, nosniff');
+t(str_starts_with($s['file'], DATA_DIR . '/video-dl/dateien/') && is_file(DATA_DIR . '/video-dl/.htaccess'), 'liegt unter data/ (nie direkt abrufbar)');
+$r = vd_serve($u($F), $i, 'bytes=10-19');
+t($r['code'] === 206 && $r['start'] === 10 && $r['len'] === 10 && vd_serve($u($F), $i, 'bytes=999999-')['code'] === 416 && vd_serve($u($F), $i, 'bytes=-5')['len'] === 5, 'Range: 206, 416, Ende');
+t(vd_serve($u($G), $i) === null && vd_serve($u($oid), $i) === null && vd_serve($u($SU), $i) === null && vd_serve(null, $i) === null, 'fremde Datei: niemand, auch nicht Besitzerin oder RootAdmin');
+t(vd_delete($G, $i) === false && vd_serve($u($F), $i) !== null, 'fremdes Löschen wirkt nicht');
+$live = vd_live($u($F))['live'][0];
+t($live['name'] === 'youtube_ccccccccccc.mp4' && $live['holen'] === 'medien.php?vdl=' . $i && !str_contains(json_encode($live), 'dateien'), 'Live-Zeile mit Abruf-Adresse, ohne internen Namen');
+uperm_revoke($u($oid), $F, 'media.dl_youtube', $web);
+t(vd_serve($u($F), $i) === null && vd_live($u($F)) === ['live' => [], 'offen' => 0], 'Recht entzogen: weder Datei noch Zeilen');
+uperm_grant($u($oid), $F, 'media.dl_youtube', null, '', $web);
+$f = vd_serve($u($F), $i)['file'];
+$db->prepare('UPDATE video_dl SET done = ? WHERE id = ?')->execute([time() - VD_FILE_TTL - 5, $i]);
+t(vd_serve($u($F), $i) === null, 'nach 24 Stunden nicht mehr abrufbar');
+vd_cleanup();
+t(!is_file($f) && $row($i)['status'] === 'weg', '… und gelöscht');
+$i = $add($F, $yt('ccccccccccc')); vd_run(); $f = vd_serve($u($F), $i)['file'];
+t(vd_delete($F, $i) && !is_file($f) && vd_serve($u($F), $i) === null, 'Knopf „Löschen“');
+
+// ---------- Playlist (nur Besitzerin)
+$wipe(); $rules(['PLabcdefgh12' => ['entries' => ['pl000000001', 'pl000000002', 'pl000000001', '../x', 'pl000000003']]]);
+vd_add($u($oid), ['url' => 'https://www.youtube.com/playlist?list=PLabcdefgh12', 'qual' => 'uhd']);
+vd_run();
+$rows = $db->query("SELECT vid, art, qual, status FROM video_dl ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+t(count($rows) === 3 && array_column($rows, 'art') === ['video', 'video', 'video'] && array_column($rows, 'status') === ['fertig', 'fertig', 'fertig'] && $rows[0]['qual'] === 'uhd', 'Playlist: einzelne Einträge, ungültige und doppelte fallen weg');
+$log = (string)file_get_contents($stub . '/log');
+t(str_contains($log, '"--playlist-end","200"') && str_contains($log, 'height<=?2160'), 'höchstens 200 je Auftrag, 4K-Auswahl');
+
+// ---------- Speicher-Ziel (nur Besitzerin)
+$srv = '/usr/lib/openssh/sftp-server';
+if (is_executable($srv)) {
+    $wipe(); $rules([]); $box = $tmp . '/box';
+    $GLOBALS['__ma_sftp_direct'] = $srv; $GLOBALS['__ma_sftp_cwd'] = $box;
+    t(err(fn() => vd_add($u($oid), ['url' => $yt('box00000001'), 'ziel' => 'speicher'])) !== '', 'ohne verbundenen Speicher abgelehnt');
+    ma_cfg_store(['uid' => $oid, 'host' => 'u1-sub1.your-storagebox.de', 'user' => 'u1-sub1', 'pw' => crypto_encrypt('medien_ablage', 'x'), 'known' => 'x', 'ok' => 1, 'msg' => '', 'wait' => '', 'at' => time()]);
+    $i = $add($oid, $yt('box00000001'), ['ziel' => 'speicher']);
+    $j = $add($oid, $yt('box00000002'), ['ziel' => 'speicher', 'ordner' => 'Füchse']);
+    $k = $add($oid, $yt('box00000002'), ['ziel' => 'speicher', 'ordner' => 'Fuchse']);
+    t($k !== $j, '„Füchse“ und „Fuchse“ sind zwei Ordner (auch auf MariaDB)');
+    file_put_contents($box . '/.gnvd-999.teil', 'Rest');
+    vd_run();
+    t($row($i)['status'] === 'fertig' && is_file($box . '/youtube_box00000001.mp4') && is_file($box . '/Füchse/youtube_box00000002.mp4') && is_file($box . '/Fuchse/youtube_box00000002.mp4') && !glob($box . '/{,.}*.teil', GLOB_BRACE), 'auf die Box gelegt (Haupt- und Unterordner), Reste entfernt');
+    t($row($i)['datei'] === '' || vd_serve($u($oid), $i) === null, 'Speicher-Ziel bietet keinen Abruf an');
+    $wipe(); $rules(['box00000009' => ['meta' => ['title' => 'Füchse singen']]]);
+    $i = $add($oid, $yt('box00000009'), ['ziel' => 'speicher', 'qual' => 'ton']); vd_run();
+    t($row($i)['status'] === 'fertig' && is_file($box . '/Füchse singen [box00000009].mp3') && !glob($box . '/{,.}*.teil', GLOB_BRACE), 'MP3 mit Titel auf die Box (eckige Klammern, Umlaute)');
+    $wipe(); $rules(['box00000009' => ['meta' => ['title' => 'Neuer Titel']]]);
+    $i = $add($oid, $yt('box00000009'), ['ziel' => 'speicher', 'qual' => 'ton']); vd_run();
+    t($row($i)['status'] === 'da' && $downloads() === '', 'MP3 schon da (auch unter anderem Titel): nicht noch einmal');
+    $wipe(); $rules([]);
+    $i = $add($oid, $yt('box00000001'), ['ziel' => 'speicher']); vd_run();
+    t($row($i)['status'] === 'da' && $downloads() === '', 'liegt schon dort: nicht noch einmal geladen, nie überschrieben');
+    $db->prepare("INSERT INTO video_dl (user_id, quelle, vid, ziel, status, created) VALUES (?, 'youtube', 'box00000003', 'speicher', 'neu', ?)")->execute([$F, time()]);
+    $i = $last(); vd_run();
+    t($row($i)['status'] === 'fehler' && !is_file($box . '/youtube_box00000003.mp4') && $downloads() === '', 'fremdes Konto kommt nie an die Box (auch bei manipulierter Zeile)');
+    ma_cfg_store([]);
+    unset($GLOBALS['__ma_sftp_direct'], $GLOBALS['__ma_sftp_cwd']);
+}
+
+// ---------- Seite über den eingebauten Server
+$wipe(); $rules([]);
+$gi = $add($G, 'https://www.twitch.tv/videos/1'); vd_run();
+$H = auth_create('vdh' . $tag, 'Test-Passwort-123!', $member, 'Hans');
+file_put_contents($tmp . '/cfg.json', json_encode($cfg));
+$router = $tmp . '/router.php';
+file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . ');'
+    . ' $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
+    . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
+    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)substr($u, 13)); echo "ok"; exit; }'
+    . ' if ($u !== "/medien.php") { http_response_code(404); exit; } $_SERVER["SCRIPT_NAME"] = $u; require substr($u, 1);');
+$sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
+$proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '3']);
+for ($k = 0; $k < 50 && !@fsockopen('127.0.0.1', $port); $k++) usleep(100000);
+function req(string $path, string $jar = '', $post = null): array {
+    global $port;
+    $hdr = ['Origin: http://127.0.0.1:' . $port, 'Accept: application/json, text/html'];
+    if ($post !== null) { require_once __DIR__ . '/_csrf.php'; $hdr = array_merge($hdr, test_csrf_hdr($jar)); }
+    $ch = curl_init('http://127.0.0.1:' . $port . $path);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_TIMEOUT => 25, CURLOPT_HTTPHEADER => $hdr, CURLOPT_PROXY => '']);
+    if ($post !== null) curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]);
+    if ($jar !== '') curl_setopt_array($ch, [CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar]);
+    $r = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE); curl_close($ch);
+    return ['code' => $code, 'head' => substr($r, 0, $hs), 'body' => substr($r, $hs)];
+}
+$login = function (int $id) use ($tmp) { $jar = $tmp . '/jar_' . $id; req('/__testlogin/' . $id, $jar); return $jar; };
+$marks = '/vdl|video-dl|Video-Downloader|media\.dl_/i';
+try {
+    $jO = $login($oid); $jG = $login($G); $jH = $login($H);
+    set_setting('media_mode_' . $G, 'sfw'); set_setting('media_mode_' . $oid, 'sfw');
+    $o = req('/medien.php', $jO)['body'];
+    t(str_contains($o, 'id="vdlBox"') && str_contains($o, 'Nur für dich privat') && str_contains($o, 'id="vdlChannels"') && str_contains($o, 'value="uhd"') && str_contains($o, 'value="speicher"') && str_contains($o, 'US-Anbieter'), 'Besitzerin: Kasten mit Hinweis, 4K, Speicher-Ziel, Kanal-Karte');
+    $f = req('/medien.php', $jG)['body'];
+    $box = preg_match('#<section[^>]+id="vdlBox".*?</section>#s', $f, $m) ? $m[0] : '';
+    t($box !== '' && !str_contains($box, 'YouTube') && !str_contains($box, 'speicher') && !str_contains($box, 'uhd') && !str_contains($box, 'privat') && !str_contains($f, 'vdlChannels') && !str_contains($f, 'mdaBar'), 'Freund mit Twitch: nur Twitch, kein Speicher, keine Kanal-Liste');
+    foreach ([['ohne Recht', $jH], ['Gast', '']] as [$who, $jar]) {
+        $h = req('/medien.php', $jar)['body'];
+        t($h !== '' && !preg_match($marks, $h), "$who: nichts davon im HTML");
+        foreach (['vdl_add', 'vdl_status', 'vdl_delete', 'vdl_channel_add'] as $act) {
+            $x = req('/medien.php', $jar, ['act' => $act, 'url' => 'https://www.twitch.tv/videos/1', 'id' => $gi]); $y = req('/medien.php', $jar, ['act' => 'gibt_es_nicht']);
+            t($x['code'] === $y['code'] && $x['body'] === $y['body'], "$who: $act wie eine unbekannte Aktion");
+        }
+        $x = req('/medien.php?vdl=' . $gi, $jar);
+        t(!str_contains(strtolower($x['head']), 'content-disposition') && !str_contains($x['body'], 'ftyp'), "$who: keine fremde Datei");
+    }
+    $x = req('/medien.php', $jG, ['act' => 'vdl_channel_add', 'kanal' => 'UCabcdefghijklmnopqrstuv', 'notiz' => 'x']);
+    t(str_contains($x['body'], 'Unbekannte Aktion.') && vd_channels() === [], 'Freund kann die Kanal-Liste nicht ändern');
+    $x = req('/medien.php?vdl=' . $gi, $jG);
+    t($x['code'] === 200 && stripos($x['head'], 'Content-Disposition: attachment; filename="twitch_1.mp4"') !== false && stripos($x['head'], 'nosniff') !== false && str_contains($x['body'], 'ftyp'), 'eigene Datei über die Seite');
+    $x = json_decode(req('/medien.php', $jG, ['act' => 'vdl_add', 'url' => 'https://www.twitch.tv/videos/2'])['body'], true);
+    t(($x['neu'] ?? false) === true && $x['stand']['offen'] === 1, 'einreihen über die Seite');
+    // NSFW-Modus: nichts, auch nicht für die Besitzerin
+    require_once $root . '/inc/modules/vrchat.php'; require_once $root . '/inc/modules/nexusacct.php';
+    $vid = 'usr_' . substr(md5('o' . $oid), 0, 8) . '-1111-2222-3333-444444444444';
+    vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$oid, $vid, 'O', '', time()]);
+    nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, '18+', ?, ?, 1, 0)")->execute([$vid, 'O', time(), time(), time(), time() + 86400]);
+    nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$vid]);
+    set_setting('discord_nsfw_off', '');
+    set_setting('nsfw_age_' . $oid, date('c')); set_setting('media_mode_' . $oid, 'nsfw');
+    $o = req('/medien.php', $jO)['body'];
+    $x = req('/medien.php', $jO, ['act' => 'vdl_status'])['body']; $y = req('/medien.php', $jO, ['act' => 'gibt_es_nicht'])['body'];
+    t($o !== '' && !preg_match($marks, $o) && $x === $y, 'zweiter Modus: nichts davon im HTML, Aktion wie unbekannt');
+    set_setting('media_mode_' . $oid, 'sfw');
+} finally {
+    proc_terminate($proc);
+}
+require_once $root . '/inc/core/viewonly.php';
+$w = true; foreach (['vdl_add', 'vdl_delete', 'vdl_status', 'vdl_channel_add', 'vdl_channel_del'] as $act) $w = $w && !vo_allowed('medien.php', $act, ['act' => $act], []);
+t($w, '„Ansicht als Rolle“: alle Aktionen gesperrt');
+
+// ---------- Export und Konto-Löschung
+$wipe(); $rules([]);
+$gi = $add($G, 'https://www.twitch.tv/videos/1'); vd_run();
+$f = vd_serve($u($G), $gi)['file'];
+$ex = vd_export($G);
+t(count($ex) === 1 && $ex[0]['vid'] === '1' && !isset($ex[0]['datei']) && str_contains(json_encode(me_export($u($G))), 'video_downloads'), 'Export: eigene Aufträge ohne interne Namen');
+kl_inhalte(['uid' => $G]);
+t(!is_file($f) && (int)$db->query("SELECT COUNT(*) FROM video_dl WHERE user_id = $G")->fetchColumn() === 0, 'Konto-Löschung: Dateien und Einträge weg');
+
+rmrf($tmp);
+echo $fails ? "\n$fails von $n Prüfungen fehlgeschlagen ($engine)\n" : "\n✔ $n Prüfungen bestanden ($engine)\n";
+exit($fails ? 1 : 0);

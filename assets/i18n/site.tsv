@@ -2845,3 +2845,37 @@ Sichere wichtige Spielstände rechtzeitig mit einem Auslesegerät für Module.	B
 Sichere immer vor einem Batteriewechsel – dabei kann der Stand verloren gehen.	Always back up before changing the battery – the save can be lost.	Sauvegardez toujours avant de changer la pile – la partie peut être perdue.	電池交換の前には必ずバックアップしてください。データが消えることがあります。
 Manche Module speichern ohne Batterie. Eine Sicherung schadet trotzdem nicht.	Some cartridges save without a battery. A backup still does no harm.	Certaines cartouches sauvegardent sans pile. Une copie ne fait quand même pas de mal.	電池なしで保存するカートリッジもありますが、バックアップして損はありません。
 Die Sicherung ist nur für dich.	The backup is for you only.	La copie est uniquement pour vous.	バックアップは自分専用です。
+// ⬇ Video-Downloader in GhostMedia
+Video-Downloader	Video downloader	Téléchargeur de vidéos	動画ダウンローダー
+Video-Downloader Twitch	Video downloader Twitch	Téléchargeur de vidéos Twitch	動画ダウンローダー Twitch
+Video-Downloader YouTube	Video downloader YouTube	Téléchargeur de vidéos YouTube	動画ダウンローダー YouTube
+Video-Downloader: Twitch-VODs und Clips herunterladen – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins	Video downloader: download Twitch VODs and clips – only as an individual grant by the owner per account, never through a role and never automatically for RootAdmins	Téléchargeur de vidéos : télécharger les VOD et clips Twitch – uniquement sur autorisation individuelle de la propriétaire, jamais par un rôle ni automatiquement pour les RootAdmins	動画ダウンローダー：TwitchのVODとクリップを保存 – 所有者がアカウントごとに個別に許可した場合のみ。ロール経由やRootAdminへの自動付与はありません
+Video-Downloader: YouTube-Videos herunterladen (nur frei lizenzierte oder von Kanälen mit Erlaubnis) – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins	Video downloader: download YouTube videos (only freely licensed or from channels with permission) – only as an individual grant by the owner per account, never through a role and never automatically for RootAdmins	Téléchargeur de vidéos : télécharger des vidéos YouTube (uniquement sous licence libre ou de chaînes autorisées) – sur autorisation individuelle de la propriétaire, jamais par un rôle ni automatiquement pour les RootAdmins	動画ダウンローダー：YouTube動画を保存（自由ライセンスまたは許可されたチャンネルのみ） – 所有者がアカウントごとに個別に許可した場合のみ。ロール経由やRootAdminへの自動付与はありません
+YouTube und Twitch – US-Anbieter (Google, Amazon), CLOUD Act.	YouTube and Twitch – US providers (Google, Amazon), CLOUD Act.	YouTube et Twitch – fournisseurs américains (Google, Amazon), CLOUD Act.	YouTubeとTwitch – 米国の事業者（Google、Amazon）、CLOUD Act。
+YouTube – US-Anbieter (Google), CLOUD Act.	YouTube – US provider (Google), CLOUD Act.	YouTube – fournisseur américain (Google), CLOUD Act.	YouTube – 米国の事業者（Google）、CLOUD Act。
+Twitch – US-Anbieter (Amazon), CLOUD Act.	Twitch – US provider (Amazon), CLOUD Act.	Twitch – fournisseur américain (Amazon), CLOUD Act.	Twitch – 米国の事業者（Amazon）、CLOUD Act。
+Nur für dich privat – nicht weitergeben.	For your private use only – do not pass on.	Pour votre usage privé uniquement – ne pas transmettre.	個人利用専用です。他の人に渡さないでください。
+Der Downloader ist auf dem Server noch nicht eingerichtet.	The downloader is not set up on the server yet.	Le téléchargeur n’est pas encore installé sur le serveur.	ダウンローダーはまだサーバーに設定されていません。
+Der Downloader ist auf dem Server noch nicht eingerichtet – der Auftrag wartet.	The downloader is not set up on the server yet – the job is waiting.	Le téléchargeur n’est pas encore installé sur le serveur – la tâche attend.	ダウンローダーは未設定のため、ジョブは待機中です。
+Qualität	Quality	Qualité	画質
+Beste (bis 4K)	Best (up to 4K)	Meilleure (jusqu’à 4K)	最高（4Kまで）
+Beste bis 1080p	Best up to 1080p	Meilleure jusqu’à 1080p	最高（1080pまで）
+Nur Ton (MP3)	Audio only (MP3)	Audio seul (MP3)	音声のみ（MP3）
+Nur Ton (Original, M4A/Opus)	Audio only (original, M4A/Opus)	Audio seul (original, M4A/Opus)	音声のみ（元形式、M4A/Opus）
+Auf mein Gerät	To my device	Sur mon appareil	この端末へ
+Ordner: wie oben unter „Speichern“ gewählt.	Folder: as chosen above under “Save”.	Dossier : celui choisi ci-dessus sous « Enregistrer ».	フォルダー：上の「保存」で選んだもの。
+Kanäle mit Erlaubnis	Channels with permission	Chaînes autorisées	許可されたチャンネル
+Für andere mit YouTube-Recht lädt der Server nur Videos mit Creative-Commons-Lizenz oder von Kanälen auf dieser Liste – trage nur eigene Kanäle und Kanäle ein, deren Inhaber zugestimmt haben.	For others with the YouTube permission the server only downloads videos with a Creative Commons licence or from channels on this list – add only your own channels and channels whose owners agreed.	Pour les autres personnes autorisées, le serveur ne télécharge que les vidéos sous licence Creative Commons ou de chaînes de cette liste – n’ajoutez que vos chaînes et celles dont les propriétaires sont d’accord.	YouTube権限を持つ他の人には、クリエイティブ・コモンズの動画か、この一覧のチャンネルの動画だけを取得します。自分のチャンネルか、持ち主が同意したチャンネルだけを登録してください。
+Kanal-ID (UC…)	Channel ID (UC…)	ID de chaîne (UC…)	チャンネルID（UC…）
+Notiz (wer, wie zugestimmt)	Note (who, how they agreed)	Note (qui, comment l’accord a été donné)	メモ（誰が、どう同意したか）
+So findest du die Kanal-ID	How to find the channel ID	Trouver l’ID de la chaîne	チャンネルIDの調べ方
+Auf YouTube den Kanal öffnen, „Mehr“ unter der Beschreibung, dann „Kanal teilen“ und „Kanal-ID kopieren“.	On YouTube open the channel, “more” below the description, then “Share channel” and “Copy channel ID”.	Sur YouTube, ouvrez la chaîne, « plus » sous la description, puis « Partager la chaîne » et « Copier l’ID ».	YouTubeでチャンネルを開き、説明の下の「もっと見る」→「チャンネルを共有」→「チャンネルIDをコピー」。
+In deinem Speicher	In your storage	Dans votre stockage	あなたのストレージ内
+Datei gelöscht (24 Stunden vorbei).	File deleted (24 hours passed).	Fichier supprimé (24 heures écoulées).	ファイルは削除されました（24時間経過）。
+Wird eingereiht …	Adding to the queue …	Mise en file …	キューに追加中…
+Eingereiht.	Added to the queue.	Ajouté à la file.	キューに追加しました。
+Steht schon in der Liste.	Already in the list.	Déjà dans la liste.	すでに一覧にあります。
+Bitte oben einen Namen für den neuen Ordner eingeben.	Please enter a name for the new folder above.	Saisissez ci-dessus un nom pour le nouveau dossier.	上で新しいフォルダーの名前を入力してください。
+Kanal von der Liste nehmen?	Remove the channel from the list?	Retirer la chaîne de la liste ?	このチャンネルを一覧から外しますか？
+Eingetragen.	Added.	Ajouté.	登録しました。
+Dieses Video ist nicht frei lizenziert und der Kanal ist nicht freigegeben.	This video is not freely licensed and the channel is not approved.	Cette vidéo n’est pas sous licence libre et la chaîne n’est pas autorisée.	この動画は自由ライセンスではなく、チャンネルも許可されていません。
