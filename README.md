@@ -4,7 +4,7 @@
 
 Ghost steht für Privatsphäre, digitale Selbstbestimmung und Unabhängigkeit von großen Technologiekonzernen. Node steht für Vernetzung, dezentrale Infrastruktur und eigenständige digitale Knotenpunkte. Labs steht für Entwicklung, Forschung, Open Source und Innovation.
 
-**Namen:** Das Benutzerkonto heißt **GhostID** (feste Kontonummer, in „Mein Bereich“ zu sehen). Die Dienste heißen **GhostChat** (Matrix), **GhostSocials** (Mastodon), **GhostPictures** (Pixelfed), **GhostStrip** (18+-Darkroom), **GhostServers** (Gameserver-Panel Pelican), **GhostCloud** (Nextcloud), **GhostPad** (CryptPad), **GhostMail** (Mailserver mailcow), **GhostDrop** (Datei-Upload), **GhostGames** (Game Hub), **GhostVoice** (Mumble), **GhostBot** (Discord-/Telegram-/Matrix-Bot).
+**Namen:** Das Benutzerkonto heißt **GhostID** (feste Kontonummer, in „Mein Bereich“ zu sehen). Die Dienste heißen **GhostChat** (Matrix), **GhostSocials** (Mastodon), **GhostPictures** (Pixelfed), **GhostStrip** (18+-Darkroom), **GhostServers** (Gameserver-Panel Pelican), **GhostCloud** (Nextcloud), **GhostPad** (CryptPad, Ende-zu-Ende-verschlüsselt), **GhostDocs** (Collabora, Office für GhostCloud), **GhostMail** (Mailserver mailcow), **GhostDrop** (Datei-Upload), **GhostGames** (Game Hub), **GhostVoice** (Mumble), **GhostBot** (Discord-/Telegram-/Matrix-Bot).
 
 PHP-Dashboard ohne Framework. Datenbank wahlweise **SQLite** (ohne Einrichtung) oder **MySQL/MariaDB** – alle privaten Daten liegen im gesperrten Ordner `data/`.
 
