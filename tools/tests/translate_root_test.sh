@@ -272,7 +272,7 @@ has "$LOG" 'userdel gn-libre'; ok_ "… von uns angelegter Benutzer entfernt"
 
 # ---- Einbindung
 ROOT=$SRV/ghostnode-root.sh
-grep -qE 'compgen -W "[^"]*nitter bot translate matrix push code links ' "$ROOT" && grep -qF 'fdroid sylvan zugang install cli help admin-geraet' "$ROOT"; ok_ "Tab-Vervollständigung: translate, Folge bleibt"
+grep -qE 'compgen -W "[^"]*nitter bot ghostlive translate matrix push code links ' "$ROOT" && grep -qF 'fdroid sylvan zugang install cli help admin-geraet' "$ROOT"; ok_ "Tab-Vervollständigung: translate, Folge bleibt"
 grep -qF '"$CMD" = translate ] && continue' "$ROOT" && grep -qE '^    translate\) .*cmd_translate' "$ROOT" && grep -qF 'if gtr_installed; then ( gtr_install ) || warn' "$ROOT"; ok_ "Befehl, Argumente, ghostnode update (nur eingerichtet, Fehler stoppt nichts)"
 grep -qF 'gtr_check' "$GN_MOD_DIR/28-check.sh"; ok_ "Teil von ghostnode check"
 grep -qF 'translate|ghosttranslate|libretranslate) echo translate' "$GN_MOD_DIR/73-update.sh"; ok_ "update-Namen"

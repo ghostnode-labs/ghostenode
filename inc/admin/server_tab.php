@@ -12,7 +12,7 @@ const SV_SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live',
 const SV_ACTIONS = ['backup' => 'Backup jetzt', 'update' => 'Alles aktualisieren (GitHub)', 'update_dienste' => 'Nur Dienste (ohne Systempakete)', 'check' => 'Prüfung', 'certs' => 'Zertifikate erneuern', 'watchdog' => 'Wächter jetzt',
     'apt_upgrade' => 'System-Updates einspielen', 'reboot' => 'Server neu starten'];
 /** ⬆️ „ghostnode update <dienst>“: nur diese festen Namen (Erlaubt-Liste; Agent: UPD_DIENSTE, Root-Script: UPD_DIENSTE im Block gn-update – ein Test vergleicht alle drei) */
-const SV_UPD_DIENSTE = ['webseite', 'bot', 'lavalink', 'nexus-live', 'hyperate', 'mumble', 'pma', 'mastodon', 'pixelfed', 'darkroom', 'matrix', 'nextcloud', 'cryptpad', 'mailcow', 'pelican', 'wings', 'nitter', 'socialapi', 'mcp', 'instagram', 'fdroid', 'sylvan', 'dns', 'zweitdomain', 'webmail', 'postfach', 'freigabe', 'upload', 'videocheck', 'gamehub', 'push', 'code', 'translate'];
+const SV_UPD_DIENSTE = ['webseite', 'bot', 'lavalink', 'nexus-live', 'hyperate', 'mumble', 'pma', 'mastodon', 'pixelfed', 'darkroom', 'matrix', 'nextcloud', 'cryptpad', 'mailcow', 'pelican', 'wings', 'nitter', 'socialapi', 'mcp', 'instagram', 'fdroid', 'sylvan', 'dns', 'zweitdomain', 'webmail', 'postfach', 'freigabe', 'upload', 'videocheck', 'gamehub', 'push', 'code', 'ghostlive', 'translate'];
 /** Aufträge mit Argument (geprüft hier und noch einmal im Agent) */
 const SV_ARG_ACTIONS = ['update_dienst', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'logs', 'mail_server', 'pel_local_login', 'mstdn_local_login'];
 /** 9.8: Firewall-Aufträge (Argumente: sv_fw_arg_ok in fw_card.php – gleiche Form prüfen der Agent und das Root-Script) */

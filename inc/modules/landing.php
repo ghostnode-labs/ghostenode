@@ -26,6 +26,7 @@ const LANDING_SERVICES = [
     'panel'  => ['GhostServers', '🎮', '#d97757', 'Gameserver für die Community: starten, stoppen und einstellen im Browser. Auf Antrag.', 'Pelican Panel', 'AGPL-3.0', 'https://pelican.dev', 'svc:panel'],
     'upload' => ['GhostDrop', '📤', '#f3c262', 'Bilder hochladen und teilen: Direktlink, BBCode oder Markdown. Nur mit Link sichtbar, mit Ablaufdatum.', 'eigener Code', 'AGPL-3.0', 'https://github.com/ghostnode-labs', 'page:upload.php'],
     'translate' => ['GhostTranslate', '🌍', '#3fb6a8', 'Texte übersetzen, ohne Verlauf und nur auf Knopfdruck. Für Mitglieder.', 'eigener Code', 'AGPL-3.0', 'https://github.com/ghostnode-labs', 'page:uebersetzer.php'],
+    'live'      => ['GhostLive', '📺', '#e0566f', 'Unser Livestream: zuschauen ohne Konto, ohne Aufzeichnung, nur jugendfrei.', 'Owncast', 'MIT', 'https://owncast.online', 'page:live.php'],
     'gamehub' => ['GhostGames', '🕹️', '#8b95ff', 'Spiele finden, Neuerscheinungen, News und Gratis-Spiele – Daten aus Wikidata.', 'Wikidata (CC0)', 'CC0-1.0', 'https://www.wikidata.org', 'page:gamehub.php'],
 ];
 /** „Die Bedeutung von GhostNode“ (Wortlaut der Besitzerin, 2026-12-13): [Symbol, Wort, Satz] – Startseite und Hilfe */
@@ -65,7 +66,7 @@ function landing_shot_html(string $k, string $alt, string $icon, string $color):
     if ($id !== '') { $t = gm_img_tag($id, $alt, 'ld-shot-img'); if ($t !== '') return '<div class="ld-shot">' . $t . '</div>'; }
     $f = landing_static_shot($k);
     if ($f !== '') return '<div class="ld-shot">' . img_pic($f, $alt, 'lazy', 'class="ld-shot-img"') . '</div>';
-    return '<div class="ld-shot ld-shot-ph" style="--svc:' . e($color) . '" aria-hidden="true"><span>' . ($k === 'social' ? gn_wolf_img(96) : gn_icon_html($icon, $k === 'upload' ? 'upload.php' : ($k === 'translate' ? 'uebersetzer.php' : ($k === 'gamehub' ? 'gamehub.php' : (LANDING_SERVICES[$k][0] ?? (LANDING_APP_SLOTS[$k][0] ?? $k)))), 96)) . '</span></div>';
+    return '<div class="ld-shot ld-shot-ph" style="--svc:' . e($color) . '" aria-hidden="true"><span>' . ($k === 'social' ? gn_wolf_img(96) : gn_icon_html($icon, $k === 'upload' ? 'upload.php' : ($k === 'translate' ? 'uebersetzer.php' : ($k === 'live' ? 'live.php' : ($k === 'gamehub' ? 'gamehub.php' : (LANDING_SERVICES[$k][0] ?? (LANDING_APP_SLOTS[$k][0] ?? $k))))), 96)) . '</span></div>';
 }
 
 /**
@@ -75,6 +76,7 @@ function landing_shot_html(string $k, string $alt, string $icon, string $color):
 function landing_services(array $urls, array $pages): array {
     $out = [];
     foreach (LANDING_SERVICES as $key => [$name, $icon, $color, $sentence, $proj, $lic, $purl, $src]) {
+        if ($key === 'live') { require_once __DIR__ . '/ghostlive.php'; if (!glive_installed()) continue; }   // nur, wenn der Dienst eingerichtet ist
         $live = '';
         if (str_starts_with($src, 'svc:')) $live = (string)($urls[substr($src, 4)] ?? '');
         $lock = false;

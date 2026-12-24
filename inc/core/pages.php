@@ -60,6 +60,7 @@ const PAGE_DEFAULTS = [
     'admin.php'            => ['Zentrale', '🏠', 'Dein Konto, Sicherheit und Postfach – dazu Verwaltung je nach Recht', 'System', 'public'],
     'upload.php'           => ['GhostDrop', '📤', 'Bilder hochladen und teilen: Direktlink, BBCode, HTML und Markdown – nur mit Link sichtbar, mit Ablaufdatum', 'Community', 'users'],
     'uebersetzer.php'      => ['GhostTranslate', '🌍', 'Texte übersetzen – nur was du abschickst, ohne Verlauf', 'Community', 'users'],
+    'live.php'             => ['GhostLive', '📺', 'Der Livestream von GhostNode – zuschauen ohne Konto', 'Community', 'public'],
     'links.php'            => ['GhostLinks', '🔗', 'Kurzlinks mit eigenem QR-Code-Generator – der Generator läuft im Browser, auch ohne Konto', 'Community', 'public'],
     'avatarbasen.php'      => ['Avatar-Basen', '🧩', 'Avatar-Basen für VRChat finden (Furry und mehr) und eigene Favoriten von Jinxxy, Gumroad und Booth sammeln – mit Preis, Notiz und Listen', 'Community', 'public'],
     'collab.php'           => ['Kollab-Suche', '🤝', 'Leute für Projekte finden: Modelling, Rigging, Scripting, Welten-Bau, Kunst, Musik & Tests', 'Community', 'public'],
@@ -243,6 +244,10 @@ function page_visible_in_index(array $p, bool $edit_mode): bool {
     if (page_is_merged($p)) return false;   // eigener Eintrag entfällt – die Zielseite (Furry Hub, D2 Nexus) zeigt die Inhalte
     if ($edit_mode) return true;
     if ($p['hidden']) return false;
+    if (($p['kind'] ?? '') === 'file' && ($p['slug'] ?? '') === 'live.php') {   // 📺 GhostLive: nur anbieten, wenn der Dienst eingerichtet ist
+        require_once __DIR__ . '/../modules/ghostlive.php';
+        if (!glive_installed()) return false;
+    }
     if (($p['kind'] ?? '') === 'file' && in_array($p['slug'] ?? '', PAGE_OWNER_ONLY, true) && !page_is_site_owner()) return false;   // private Seiten der Besitzerin
     if (($p['kind'] ?? '') === 'file' && isset(PAGE_REQUIRES_EXT[$p['slug'] ?? ''])) {   // Zusatzmodul fehlt → Seite nicht anbieten
         require_once __DIR__ . '/../modules/ext.php';

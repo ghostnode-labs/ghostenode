@@ -535,8 +535,9 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
                 $nsfwLock = (string)$r['slug'] === 'verified18' && in_array($pk, ROLE_NSFW_PERMS, true);
                 $grant = roles_can_grant($me, $pk);
                 $temp = $grant && !roles_actor_all($me) && $pk !== ROLE_VPN_PFLICHT && !in_array($pk, $rolePerms, true);   // nur befristet einzeln → nie in eine Rolle
-                $off = !$permEdit || !$grant || $temp || $nsfwLock;
-                $tip = !$permEdit ? '' : ($nsfwLock ? '„Verified 18+“ gibt nie 18+-Rechte.' : ($temp ? 'Dieses Recht hast du selbst nur befristet – in eine Rolle kommt es nicht.' : (!$grant ? (in_array($pk, roles_owner_add_perms(), true) ? 'Dieses Recht vergibt nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.') : '')));
+                $single = in_array($pk, ROLE_SINGLE_ONLY_PERMS, true);   // 🔴 nur einzeln je Konto
+                $off = !$permEdit || !$grant || $temp || $nsfwLock || $single;
+                $tip = !$permEdit ? '' : ($single ? 'Nur einzeln je Konto (Benutzer → Einzelne Rechte).' : ($nsfwLock ? '„Verified 18+“ gibt nie 18+-Rechte.' : ($temp ? 'Dieses Recht hast du selbst nur befristet – in eine Rolle kommt es nicht.' : (!$grant ? (in_array($pk, roles_owner_add_perms(), true) ? 'Dieses Recht vergibt nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.') : ''))));
                 $pid = 'rlp_' . str_replace('.', '_', $pk);
                 echo '<div class="rl-perm" data-q="' . e(mb_strtolower((ROLE_PERM_TITLES[$pk] ?? $pk) . ' ' . $label . ' ' . $pk)) . '"' . ($tip !== '' ? ' title="' . e($tip) . '"' : '') . '>'
                     . '<label class="rl-switch rl-pswitch" for="' . $pid . '"><span class="rl-ptext"><b>' . rl_pe($pk, ROLE_PERM_TITLES[$pk] ?? $pk) . e(ROLE_PERM_TITLES[$pk] ?? $pk) . '</b><small id="' . $pid . '_d">' . e($label) . '</small>' . ($tip !== '' ? '<small class="rl-why">' . e($tip) . '</small>' : '') . '</span>'

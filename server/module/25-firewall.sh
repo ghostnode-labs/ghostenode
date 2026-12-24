@@ -21,11 +21,13 @@ setup_firewall() {
     if want turn; then { ufw allow 3478 comment 'TURN' && ufw allow 5349/tcp comment 'TURN TLS' && ufw allow "$TURN_MIN:$TURN_MAX/udp" comment 'TURN Relais'; } >/dev/null 2>&1 || u=0; fi
     if want voice && [ "$PTERO" = 0 ]; then { ufw allow 64738 comment 'Mumble'; } >/dev/null 2>&1 || u=0; fi
     if want ftp; then { ufw allow 21/tcp comment 'FTPS' && ufw allow "$FTP_PASV_MIN:$FTP_PASV_MAX/tcp" comment 'FTPS passiv'; } >/dev/null 2>&1 || u=0; fi
+    if declare -F glive_rtmps_on >/dev/null && glive_rtmps_on; then { ufw allow "$GLIVE_RTMPS_PORT/tcp" comment 'GhostLive RTMPS'; } >/dev/null 2>&1 || u=0; fi   # 🔴 nur bei eingerichtetem RTMPS (1935 nie)
     if declare -F dns_installed >/dev/null && dns_installed; then { ufw allow 53 comment 'DNS (Knot)'; } >/dev/null 2>&1 || u=0; fi   # eigene Nameserver (ghostnode dns)
     if [ "$was" = 0 ] && [ "$u" = 1 ]; then
         # ufw war aus: nur einschalten, wenn kein unbekannter Dienst öffentlich lauscht (sonst würde er plötzlich blockiert)
         local known=" $ssh_port 80 443 21 3478 5349 64738 53 ${WINGS_API:-} ${WINGS_SFTP:-} " other p
         if declare -F pf_mail_on >/dev/null && pf_mail_on; then known+="25 "; fi   # 9.7: öffentlicher Mailserver (eigene ufw-Regel in mail_apply_host)
+        if declare -F glive_rtmps_on >/dev/null && glive_rtmps_on; then known+="$GLIVE_RTMPS_PORT "; fi
         other=$(ss -ltnH 2>/dev/null | awk '{print $4}' | grep -vE '^(127\.|\[::1\]|\[::ffff:127\.)' | sed 's/.*://' | sort -un | while read -r p; do [[ "$known" == *" $p "* ]] || [ "$(port_owner "$p")" = docker-proxy ] || echo "$p"; done | paste -sd ' ' -)
         if [ -n "$other" ]; then u=0; warn "ufw bleibt aus: weitere öffentliche Ports ($other) würden sonst blockiert. Prüfen, mit „ufw allow …“ freigeben, dann „ufw enable“."; fi
     fi

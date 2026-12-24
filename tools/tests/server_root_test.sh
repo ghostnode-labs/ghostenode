@@ -638,6 +638,8 @@ teil push_root_test bash "$HERE/push_root_test.sh"
 teil links_root_test bash "$HERE/links_root_test.sh"
 echo; echo "--- 🗃️ GhostCode (Forgejo nur 127.0.0.1, Prüfsumme + Signatur, Rückweg beim Versionswechsel, Spiegel, Lastschutz)"
 teil code_root_test bash "$HERE/code_root_test.sh"
+echo; echo "--- 🔴 GhostLive (Owncast nur 127.0.0.1, Erststart ohne Netz, Sendefenster, Not-Stopp, RTMPS, nginx-Positivliste)"
+teil ghostlive_root_test bash "$HERE/ghostlive_root_test.sh"
 echo; echo "--- 🌍 GhostTranslate (LibreTranslate nur 127.0.0.1, Pakete/Modelle mit SHA-256, Schlüssel, keine Texte im Protokoll)"
 teil translate_root_test bash "$HERE/translate_root_test.sh"
 

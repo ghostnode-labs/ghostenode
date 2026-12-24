@@ -72,7 +72,13 @@ const ROLE_OWNER_GRANT_PERMS = ['darkroom.access', 'chat18.moderate', 'ghost18.u
  * in roles_set_perms/roles_assign_why/roles_remove/roles_duplicate/roles_copy_perms, protokolliert. Nie automatisch über Systemrollen; RootAdmin hat
  * es über seinen Status (alle Rechte), die Besitzerin immer. Wirkt nur mit eigenem Verified 18+ (adult_mod_ok, inc/modules/age18acc.php).
  */
-const ROLE_ROOT_GRANT_PERMS = ['adult.moderate', 'medien.storagebox', 'debug.panel', 'debug.perm_explain', 'debug.preview_any', 'debug.log_view', 'debug.mail_preview', 'debug.cache_clear', 'debug.flags', 'ghostlinks.create'];   // 🔗 GhostLinks: nie von selbst (Besitzerin 2026-12-23); 🐞 debug.*: nie für Gäste, nie automatisch über Systemrollen
+const ROLE_ROOT_GRANT_PERMS = ['adult.moderate', 'medien.storagebox', 'debug.panel', 'debug.perm_explain', 'debug.preview_any', 'debug.log_view', 'debug.mail_preview', 'debug.cache_clear', 'debug.flags', 'ghostlinks.create', 'live.stream'];   // 🔗 GhostLinks: nie von selbst (Besitzerin 2026-12-23); 🐞 debug.*: nie für Gäste, nie automatisch über Systemrollen
+/**
+ * 🔴 Rechte, die es nur EINZELN je Konto gibt (user_permissions) – keine Rolle kann sie tragen. Sagt NICHTS darüber, wer sie vergibt oder sieht:
+ * „live.stream“ vergeben Besitzerin und RootAdmin (ROLE_ROOT_GRANT_PERMS), RootAdmin hat es über seinen Status.
+ * „Nur die Besitzerin vergibt“ ist die andere Liste, ROLE_OWNER_GRANT_PERMS – diese Bedeutung hier nie anhängen.
+ */
+const ROLE_SINGLE_ONLY_PERMS = ['live.stream'];
 /** 🛡 GhostVPN-Pflicht an einer Rolle (eine Pflicht, kein Recht): setzt, wer Rollen verwalten darf; entfernt nur die Besitzerin (2026-12-20) */
 const ROLE_VPN_PFLICHT = 'zentrale.vpn_pflicht';
 /** Hintergrund, gegen den Rollenfarben ≥ 4.5:1 haben müssen (hellste dunkle Fläche: --gn-surface-2) */
@@ -86,7 +92,7 @@ const ROLE_PERM_TITLES = [
     'social.access' => 'Mastodon', 'social.moderate' => 'Mastodon moderieren', 'federation.moderate' => 'Föderation moderieren', 'audit.view' => 'Protokoll ansehen', 'audit.export' => 'Protokoll exportieren',
     'announce.manage' => 'Ankündigungen', 'backup.download' => 'Backups', 'database.manage' => 'Datenbank', 'database.admin' => 'phpMyAdmin', 'server.actions' => 'Claude: Server-Aktionen', 'mail.mcp' => 'Claude: GhostMail',
     'security.manage' => 'Sicherheit', 'sessions.manage' => 'Sitzungen', 'settings.nsfw' => 'NSFW-Schalter', 'nsfw.view' => 'NSFW-Links sehen',
-    'links.edit' => 'Links bearbeiten', 'ghostlinks.create' => 'GhostLinks', 'ghostlinks.manage' => 'GhostLinks moderieren', 'ghosttranslate.use' => 'GhostTranslate', 'ghosttranslate.manage' => 'GhostTranslate verwalten', 'pages.edit' => 'Seiteninhalte', 'feed.edit' => 'Feeds', 'linkcheck.run' => 'Link-Check', 'widgets.manage' => 'Startseiten-Widgets',
+    'links.edit' => 'Links bearbeiten', 'ghostlinks.create' => 'GhostLinks', 'ghostlinks.manage' => 'GhostLinks moderieren', 'live.stream' => 'GhostLive: senden', 'live.moderate' => 'GhostLive moderieren', 'ghosttranslate.use' => 'GhostTranslate', 'ghosttranslate.manage' => 'GhostTranslate verwalten', 'pages.edit' => 'Seiteninhalte', 'feed.edit' => 'Feeds', 'linkcheck.run' => 'Link-Check', 'widgets.manage' => 'Startseiten-Widgets',
     'nsfw.browse' => '18+-Galerie', 'media.browse' => 'Medien', 'countdown.edit' => 'Countdowns', 'calendar.edit' => 'Termine bearbeiten', 'calendar.private' => 'Private Termine',
     'calendar.subscriptions' => 'Kalender-Abos', 'budget.access' => 'Budget', 'con.access' => 'Con-Rechner', 'vrcx.access' => 'VRC Nexus Web', 'community.use' => 'GhostCommunity', 'push.use' => 'GhostPush',
     'discord.manage' => 'Discord', 'furhub.moderate' => 'Furry Hub moderieren', 'posters.view' => 'Poster ansehen', 'posters.upload' => 'Poster hochladen',
@@ -389,6 +395,7 @@ function roles_perms_of(array $rows, ?array $who = null, ?array $single = null):
         $st->execute($ids);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
             if (isset($v18[(int)$r['role_id']]) && in_array($r['permission'], ROLE_NSFW_PERMS, true)) continue;
+            if (in_array($r['permission'], ROLE_SINGLE_ONLY_PERMS, true)) continue;
             if (isset(PERMISSIONS[$r['permission']])) $p[$r['permission']] = true;
         }
     }
@@ -790,6 +797,8 @@ function roles_set_perms(array $actor, int $rid, array $wanted): int {
     }
     if ((string)$r['slug'] === 'verified18' && array_intersect($wanted, ROLE_NSFW_PERMS)) roles_deny($actor, 'Rechte von „' . $r['name'] . '“', '„Verified 18+“ gibt nie 18+-Rechte – der Zugang prüft immer die Verifizierung selbst.');
     $prev = role_permissions($rid);
+    if ($one = array_values(array_intersect($wanted, ROLE_SINGLE_ONLY_PERMS)))
+        roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Das Recht „' . (ROLE_PERM_TITLES[$one[0]] ?? $one[0]) . '“ gibt es nur einzeln je Konto (Benutzer → Einzelne Rechte).');
     if (!roles_is_owner($actor) && ($own = array_values(array_intersect(array_diff($wanted, $prev), roles_owner_add_perms()))))
         roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Das Recht „' . (ROLE_PERM_TITLES[$own[0]] ?? $own[0]) . '“ vergibt nur die Besitzerin.');
     if (!roles_root_grant_ok($actor)) {   // 🔞 18+-Moderator: hinzufügen → abgelehnt (protokolliert); Abwahl ohne RootAdmin bleibt wirkungslos (wie fehlende Rechte)

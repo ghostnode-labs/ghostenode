@@ -39,7 +39,7 @@ EOS
 chmod +x "$T/bin/apt-get" "$T/bin/dpkg"; export APTLOG=$T/apt.log; : > "$APTLOG"; PATH="$T/bin:$PATH"
 UPD_WAIT=0
 # alle Update-Funktionen als Attrappen: jede schreibt ihren Namen und versucht, apt zu benutzen (wie echte Module es tun)
-for f in setup_bot setup_live setup_hr voice_secrets_ensure voice_update setup_pma mstdn_install pxf_install dr_run mx_install nc_install docs_install mcow_install pel_install wng_update nit_install push_install ghc_install gtr_install sa_update mcp_update ig_update fd_update syl_install dns_update zd_update mp_update setup_postbox upk_web_setup upl_web_setup vchk_auto gh_auto upd_run_webseite; do
+for f in setup_bot setup_live setup_hr voice_secrets_ensure voice_update setup_pma mstdn_install pxf_install dr_run mx_install nc_install docs_install mcow_install pel_install wng_update nit_install push_install ghc_install glive_install gtr_install sa_update mcp_update ig_update fd_update syl_install dns_update zd_update mp_update setup_postbox upk_web_setup upl_web_setup vchk_auto gh_auto upd_run_webseite; do
     eval "$f() { echo \"CALL $f\${*:+ \$*}\" >> \"$LOG\"; apt-get update -qq; apt-get install -y -qq vorhanden fehlt; }"
 done
 tempo_load() { :; }; tempo_deploy_reset() { :; }
@@ -94,7 +94,7 @@ declare -A ERW=([webseite]="upd_run_webseite" [bot]="setup_bot" [lavalink]="setu
     [pma]="setup_pma" [mastodon]="mstdn_install" [pixelfed]="pxf_install update" [darkroom]="dr_run pxf_install update" [matrix]="mx_install update" [nextcloud]="nc_install"
     [cryptpad]="docs_install" [mailcow]="mcow_install" [pelican]="pel_install" [nitter]="nit_install" [socialapi]="sa_update" [mcp]="mcp_update" [instagram]="ig_update"
     [fdroid]="fd_update" [sylvan]="syl_install" [dns]="dns_update" [zweitdomain]="zd_update" [webmail]="mp_update" [postfach]="setup_postbox" [freigabe]="upk_web_setup"
-    [upload]="upl_web_setup" [videocheck]="vchk_auto" [gamehub]="gh_auto" [push]="push_install" [code]="ghc_install" [translate]="gtr_install")
+    [upload]="upl_web_setup" [videocheck]="vchk_auto" [gamehub]="gh_auto" [push]="push_install" [code]="ghc_install" [ghostlive]="glive_install" [translate]="gtr_install")
 fehl=""; for d in "${UPD_DIENSTE[@]}"; do
     [ "$d" = wings ] && continue
     : > "$LOG"; upd_run "$d" >/dev/null 2>&1

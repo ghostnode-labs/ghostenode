@@ -1,0 +1,307 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 📺 GhostLive (Webseite): Rechte (nur einzeln, 2FA), Sendefenster, Schlüssel nur einmal und nirgends gespeichert, Sperre/Löschung/
+ * Sitzungen/Rechteentzug/Wartung/Lockdown/Not-Stopp, Melden (auch Gäste, gedrosselt, ohne IP), Menü nur mit Dienst, Seite live.php über
+ * einen Test-Server. Owncast und der root-Wächter sind Attrappen (Laufordner, kein Netz).
+ *   php tools/tests/ghostlive_test.php   ·   php tools/ci/my.php tools/tests/ghostlive_test.php
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$tmp = sys_get_temp_dir() . '/gnglv-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true);
+mkdir($tmp . '/run/web', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
+define('VPN_LOCKDOWN_FILE', $tmp . '/lockdown.json');
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$PW = 'Verwaltungs-Passwort-nur-Test-0123456789';
+file_put_contents($tmp . '/ghostlive.env', "GLIVE_URL='https://live.example.org'\nGLIVE_LOCAL='http://127.0.0.1:18160'\nGLIVE_ADMIN_PASSWORD='$PW'\n");
+foreach (['GN_LIVE_ENV' => "$tmp/ghostlive.env", 'GN_LIVE_RUN' => "$tmp/run", 'GN_LIVE_BIN' => "$tmp/owncast", 'GN_LIVE_AUS' => "$tmp/ghostlive.aus"] as $k => $v) putenv("$k=$v");
+$root = realpath(__DIR__ . '/../..');
+require $root . '/inc/core/pages.php';
+require_once $root . '/inc/core/sitenav.php';
+require $root . '/inc/modules/ghostlive.php';
+require $root . '/inc/admin/ghostlive_tab.php';
+require_once $root . '/inc/modules/bans.php';
+require_once $root . '/inc/modules/automod.php';
+require_once $root . '/inc/modules/landing.php';
+require_once $root . '/inc/modules/konto_loeschen.php';
+require_once __DIR__ . '/_2fa.php';
+test_2fa_boot($tmp . '/data'); ob_start();
+$log = $tmp . '/php.log'; ini_set('error_log', $log); ini_set('log_errors', '1');
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? 'ok   ' : 'FAIL ') . $name . "\n"; if (!$ok) $fails++; }
+function rmrf(string $d): void { foreach (scandir($d) ?: [] as $f) { if ($f === '.' || $f === '..') continue; $p = $d . '/' . $f; is_dir($p) && !is_link($p) ? rmrf($p) : @unlink($p); } @rmdir($d); }
+function err(callable $f): string { try { $f(); return ''; } catch (Throwable $e) { return $e->getMessage() ?: 'Fehler'; } }
+
+$HTTP = []; $ON = false;
+$GLOBALS['__glive_http'] = function (string $method, string $url, array $headers, string $body) use (&$HTTP, &$ON): array {
+    $HTTP[] = [$method, $url, $headers, $body];
+    if (str_ends_with($url, '/api/status')) return [200, json_encode(['online' => $ON])];
+    return [200, '{}'];
+};
+/** der root-Wächter als Attrappe: Wunsch lesen, wie er öffnen/schließen */
+$server = function (string $answer = 'offen') use ($tmp): string {
+    $f = "$tmp/run/web/soll";
+    if (!is_file($f)) return '';
+    [$what, $id, $until] = explode(' ', trim(file_get_contents($f)));
+    unlink($f);
+    @unlink("$tmp/run/offen"); @unlink("$tmp/run/web-id");
+    if ($what === 'auf' && $answer === 'offen') { file_put_contents("$tmp/run/web-id", "$id\n"); file_put_contents("$tmp/run/offen", "$until\n"); }
+    file_put_contents("$tmp/run/web-ergebnis", "$id " . ($what === 'auf' ? $answer : 'zu') . "\n");
+    return "$what $id $until";
+};
+
+$db = site_db();
+if (auth_owner_id() === 0) auth_create('glowner', 'Test-Passwort-123!', 1, 'Olga');
+$O = auth_owner_id();
+$mkrole = function (string $name, array $perms) use ($db): int {
+    $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute([$name]); $r = (int)$db->lastInsertId();
+    foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$r, $p]);
+    return $r;
+};
+$tag = bin2hex(random_bytes(3));
+$memRole = $mkrole('GlMem' . $tag, ['media.browse']);
+$user = fn(string $name, int $role = 0) => auth_create(strtolower($name) . $tag, 'Test-Passwort-123!', $role ?: $memRole, $name);
+$A = $user('Anna'); $B = $user('Bert'); $M = $user('Mona', $mkrole('GlMod' . $tag, ['admin.access', 'live.moderate']));
+$R = $user('Root'); file_put_contents("$tmp/superusers", "root$tag\n");
+$ADM = $user('Admin', (int)$db->query("SELECT id FROM roles WHERE is_system = 1 AND slug <> 'superadmin' ORDER BY id LIMIT 1")->fetchColumn());
+$u = fn(int $id) => user_load($id);
+$single = function (int $uid, string $perm) use ($db): void { $db->prepare('INSERT INTO user_permissions (user_id, permission, granted_by, note, created, expires) VALUES (?, ?, NULL, ?, ?, NULL)')->execute([$uid, $perm, '', time()]); };
+$audit = fn() => (string)json_encode($db->query('SELECT action, detail FROM audit_log')->fetchAll(PDO::FETCH_ASSOC), JSON_UNESCAPED_UNICODE);
+
+// ---- Rechte
+t(isset(PERMISSIONS['live.stream'], PERMISSIONS['live.moderate'], ROLE_PERM_TITLES['live.stream']), 'Rechte angelegt (' . (db_is_mysql() ? 'MySQL' : 'SQLite') . ')');
+t((int)$db->query("SELECT COUNT(*) FROM role_permissions WHERE permission = 'live.stream'")->fetchColumn() === 0, 'keine Rolle hat „live.stream“ als Vorgabe');
+t(!in_array('live.stream', $u($ADM)['permissions'], true) && in_array('live.moderate', $u($ADM)['permissions'], true), 'Systemrolle: moderieren ja, senden nie von selbst');
+t(in_array('live.stream', $u($O)['permissions'], true) && in_array('live.stream', $u($R)['permissions'], true), 'Besitzerin und RootAdmin haben es');
+t(!in_array('live.stream', roles_guest_permissions(true), true) && roles_guest_hard_stop('live.stream') && uperm_needs_2fa('live.stream'), 'Gäste nie; Einzelrecht verlangt 2FA');
+test_2fa_session($O);
+t(str_contains(err(fn() => roles_set_perms($u($O), $memRole, ['media.browse', 'live.stream'])), 'nur einzeln'), 'auch die Besitzerin kann es keiner Rolle geben');
+$db->prepare("INSERT INTO role_permissions (role_id, permission) VALUES (?, 'live.stream')")->execute([$memRole]);
+t(!in_array('live.stream', $u($A)['permissions'], true), 'von Hand in eine Rolle geschrieben: wirkt nicht');
+$db->exec("DELETE FROM role_permissions WHERE permission = 'live.stream'");
+$single($A, 'live.stream'); $single($B, 'live.stream');
+t(!in_array('live.stream', $u($A)['permissions'], true), 'Einzelrecht ohne 2FA am Konto wirkt nicht');
+test_2fa_account($A); test_2fa_account($B); test_2fa_account($R); test_2fa_account($M); test_2fa_account($O);
+t(in_array('live.stream', $u($A)['permissions'], true), 'mit 2FA am Konto wirkt es');
+
+// ---- Menü/Startseite nur mit eingerichtetem Dienst
+$menu = fn() => str_contains((string)json_encode(sitenav_model($u($A))['groups']), 'live.php');
+$land = fn() => in_array('live', array_column(landing_services([], ['live.php' => ['href' => 'live.php', 'ok' => true]]), 'key'), true);
+t(!glive_installed() && !$menu() && !$land(), 'ohne Dienst: nicht in Menü und Startseite');
+file_put_contents("$tmp/owncast", '');
+t(glive_installed() && $menu() && $land(), 'mit Dienst: Menü und Startseite');
+t(glive_hls_url() === 'https://live.example.org/hls/stream.m3u8' && glive_obs_server() === 'rtmps://live.example.org:1936/live', 'Adressen für VRChat und OBS');
+
+// ---- Öffnen
+test_2fa_session($A); test_2fa_off();
+t(str_contains(err(fn() => glive_open($u($A), 2, 'x')), 'Zwei-Faktor') && !is_file("$tmp/run/web/soll"), 'Anmeldung ohne 2FA: kein Fenster, kein Wunsch');
+test_2fa_session($A);
+$prev = $u($A); $prev['preview'] = ['role' => 'x'];
+t(str_contains(glive_stream_why($prev), 'Ansicht als Rolle'), '„Ansicht als Rolle“ nur lesend');
+t(err(fn() => glive_open($u($A), 7, 'x')) !== '' && err(fn() => glive_open($u($A), 0, 'x')) !== '', 'Dauer nur aus der Liste (höchstens 6 h)');
+$HTTP = [];
+t(err(fn() => glive_key($u($A))) !== '' && !$HTTP, 'ohne Fenster kein Schlüssel');
+glive_open($u($A), 2, "  Mein\nTitel " . str_repeat('ö', 100));
+$s = glive_state();
+t($s && $s['uid'] === $A && glive_phase($s) === 'wartet' && $s['bis'] - $s['auf'] === 7200 && mb_strlen($s['titel']) <= GLIVE_TITLE_MAX && !str_contains($s['titel'], "\n"), 'Fenster angefordert, Titel gekürzt und einzeilig');
+t($server() === "auf {$s['id']} {$s['bis']}" && glive_phase($s) === 'offen', 'Wunsch an den Server, Server öffnet');
+t(str_contains($audit(), 'GhostLive: Sendefenster angefordert'), 'Protokoll: angefordert');
+test_2fa_session($B);
+t(str_contains(err(fn() => glive_open($u($B), 1, '')), 'nur einen Kanal'), 'zweite Person: nur ein Kanal');
+t(err(fn() => glive_key($u($B))) !== '' && err(fn() => glive_close($u($B))) !== '', 'fremdes Fenster: kein Schlüssel, nicht schließen');
+t(glive_state_swap('veraltet', ['id' => str_repeat('a', 16)]) === false && glive_state()['id'] === $s['id'], 'Schreiben nur, wenn sich nichts geändert hat');
+
+// ---- Schlüssel: nur einmal, nirgends gespeichert
+test_2fa_session($A); $HTTP = [];
+$key = glive_key($u($A));
+t(preg_match('/^[A-Za-z0-9]{40}$/', $key) === 1 && count($HTTP) === 1 && str_ends_with($HTTP[0][1], '/api/admin/config/streamkeys') && str_contains($HTTP[0][3], $key), 'Schlüssel 40 Zeichen, genau dieser an Owncast');
+$dump = '';
+foreach (db_tables($db) as $tb) { try { $dump .= json_encode($db->query('SELECT * FROM ' . $tb)->fetchAll(PDO::FETCH_ASSOC), JSON_INVALID_UTF8_SUBSTITUTE); } catch (Throwable $e) { /* Sicht o. ä. */ } }
+$files = '';
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS)) as $f) if ($f->isFile() && !preg_match('/\.(db|sqlite)(-wal|-shm|-journal)?$/', $f->getFilename())) $files .= file_get_contents($f->getPathname());   // DB-Dateien nie roh öffnen (hebt SQLite-Sperren auf); Inhalt steckt in $dump
+session_write_close(); $sess = ''; foreach (glob("$tmp/data/sess_*") ?: [] as $f) $sess .= file_get_contents($f); session_start();
+t(strpos($dump . $files . $sess . json_encode($_SESSION), $key) === false, 'Schlüssel weder in Datenbank, Protokollen, Sitzung noch Dateien');
+t(glive_key($u($A)) !== $key, 'jeder Abruf ist ein neuer Schlüssel');
+
+// ---- Schließen: Sperre, Löschung, Sitzungen, Rechteentzug, Wartung, Lockdown, Not-Stopp
+$flush = function () use ($tmp): void { @unlink("$tmp/data/ghostlive-online"); };
+$fresh = function () use ($u, $A, $server, $db): string {
+    $db->prepare('DELETE FROM settings WHERE key = ?')->execute([GLIVE_STATE_KEY]);
+    test_2fa_session($A); glive_open($u($A), 1, 'T'); $server(); return glive_state()['id'];
+};
+$closed = function (string $id, string $label) use ($server): void {
+    $code = glive_server_check($id);
+    t($code === 3 && glive_state()['zu'] > 0 && glive_phase(glive_state()) === 'zu', $label);
+};
+$id = $fresh(); t(glive_server_check($id) === 0 && glive_server_check(str_repeat('0', 16)) === 3 && glive_server_check($id) === 0, 'Server-Prüfung: erlaubt; unbekannte Kennung nein');
+user_bump_sessions($A); $closed($id, '„alle Sitzungen beenden“ schließt');
+$id = $fresh(); $db->prepare("DELETE FROM user_permissions WHERE user_id = ? AND permission = 'live.stream'")->execute([$A]); $closed($id, 'Rechteentzug schließt'); $single($A, 'live.stream');
+$id = $fresh(); $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$A]); $closed($id, 'deaktiviertes Konto schließt'); $db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$A]);
+$id = $fresh(); $bid = ban_create($u($O), ['who' => 'anna' . $tag, 'reason' => 'Test-Bann wegen Test', 'category' => 'other']); $closed($id, 'Bann schließt');
+ban_lift($u($O), $bid, 'Test vorbei'); $db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$A]);
+$id = $fresh(); set_setting('maintenance', '1'); $closed($id, 'Wartungsmodus schließt');
+test_2fa_session($A); t(str_contains(err(fn() => glive_open($u($A), 1, '')), 'Wartung'), '… und kein neues Fenster'); set_setting('maintenance', '0');
+$id = $fresh(); file_put_contents("$tmp/lockdown.json", '{"v":1,"aktiv":true}'); $closed($id, 'Lockdown schließt'); unlink("$tmp/lockdown.json");
+$id = $fresh(); touch("$tmp/ghostlive.aus"); $closed($id, 'Not-Stopp auf dem Server schließt'); unlink("$tmp/ghostlive.aus");
+
+$id = $fresh(); $HTTP = []; test_2fa_session($A); glive_close($u($A));
+t(glive_state()['grund'] === 'beendet' && str_starts_with((string)$server(), "zu $id") && count($HTTP) === 2 && str_ends_with($HTTP[1][1], '/api/admin/disconnect'), 'selbst beenden: Wunsch „zu“, Schlüssel ersetzt, getrennt');
+$fresh(); test_2fa_session($M); test_2fa_off();
+t(str_contains(err(fn() => glive_close($u($M))), 'Zwei-Faktor') && !glive_state()['zu'], 'fremde Sendung beenden: nicht ohne 2FA-Anmeldung');
+test_2fa_session($M); glive_close($u($M)); t(glive_state()['grund'] === 'Moderation', 'Moderation darf mit 2FA eine fremde Sendung beenden'); $server();
+
+// ---- Not-Stopp der Zentrale
+$fresh();
+test_2fa_session($A); t(err(fn() => admin_glive_post('glive_stop', [], $u($A))) !== '' && !glive_web_stop(), 'Not-Stopp nicht für Sendende ohne Recht');
+test_2fa_session($M); test_2fa_off(); t(str_contains(err(fn() => admin_glive_post('glive_stop', [], $u($M))), 'Zwei-Faktor'), 'ohne 2FA-Anmeldung kein Not-Stopp');
+test_2fa_session($M); $pm = $u($M); $pm['preview'] = ['role' => 'x']; t(err(fn() => admin_glive_post('glive_stop', [], $pm)) !== '' && !glive_web_stop(), 'Ansicht als Rolle: nur lesend');
+$view = function (int $who) use ($u): string { test_2fa_session($who); ob_start(); admin_glive_view($u($who)); return (string)ob_get_clean(); };
+$msg = admin_glive_post('glive_stop', [], $u($M));
+t(glive_web_stop() && glive_state()['grund'] === 'Not-Stopp' && str_contains($audit(), 'GhostLive: Not-Stopp'), 'Not-Stopp: Fenster zu, protokolliert');
+t(str_contains($msg, 'wird beendet') && str_contains($view($M), 'Die laufende Sendung wird beendet'), 'solange der Server offen ist: „wird beendet“, nie „beendet“');
+$server();
+t(str_contains($view($M), 'Die Sendung ist beendet.') && !str_contains($view($M), 'wird beendet'), 'nach dem Schließen durch den Server: „beendet“');
+test_2fa_session($A); t(str_contains(err(fn() => glive_open($u($A), 1, '')), 'Not-Stopp'), 'danach kein neues Fenster');
+test_2fa_session($M); t(err(fn() => admin_glive_post('glive_release', [], $u($M))) !== '' && glive_web_stop(), 'Aufheben nicht durch die Moderation');
+test_2fa_session($R); admin_glive_post('glive_release', [], $u($R)); t(!glive_web_stop(), 'RootAdmin hebt auf');
+test_2fa_session($R); glive_open($u($R), 1, ''); $server(); t(glive_phase(glive_state()) === 'offen', 'RootAdmin sendet mit 2FA-Anmeldung ohne zweite Abfrage'); glive_close($u($R)); $server();
+
+// ---- Fenster aus dem Terminal (nur root, ohne web-id): die Zentrale zeigt es, der Not-Stopp meldet ehrlich
+$db->prepare('DELETE FROM settings WHERE key = ?')->execute([GLIVE_STATE_KEY]); @unlink("$tmp/run/web-id"); @unlink("$tmp/run/web-ergebnis");
+file_put_contents("$tmp/run/offen", (time() + 3600) . "\n");
+t(str_contains($view($M), 'aus dem Terminal'), 'Zentrale zeigt das Terminal-Fenster an');
+$msg = admin_glive_post('glive_stop', [], $u($M));
+t(str_contains($msg, 'wird beendet') && str_contains($view($M), 'Die laufende Sendung wird beendet'), 'Not-Stopp bei Terminal-Fenster: „wird beendet“');
+t(str_contains(err(fn() => glive_release($u($O))), 'wird noch beendet') && glive_web_stop(), 'Aufheben erst, wenn der Server zu ist (sonst liefe die Sendung weiter)');
+unlink("$tmp/run/offen");
+t(str_contains($view($M), 'Die Sendung ist beendet.'), '… und „beendet“, wenn der Server es geschlossen hat');
+t(admin_glive_post('glive_stop', [], $u($M)) === 'Not-Stopp ausgelöst: neue Fenster gesperrt, es läuft keine Sendung.', 'ohne Sendung sagt die Meldung das');
+glive_release($u($O));
+
+// ---- Statusabfrage: höchstens alle 5 s an Owncast
+$flush(); $HTTP = []; $ON = true; $a1 = glive_online(); $ON = false; $a2 = glive_online();
+t($a1 && $a2 && count($HTTP) === 1, 'Antwort 5 s zwischengespeichert');
+$GLOBALS['__glive_now'] = time() + GLIVE_STATUS_TTL + 1; t(!glive_online() && count($HTTP) === 2 && !glive_online(true) && count($HTTP) === 3, 'danach neu; die Zentrale fragt immer frisch'); unset($GLOBALS['__glive_now']); $flush();
+
+// ---- Server lehnt ab / antwortet nicht
+$db->prepare('DELETE FROM settings WHERE key = ?')->execute([GLIVE_STATE_KEY]);
+test_2fa_session($A); glive_open($u($A), 1, ''); $server('abgelehnt');
+t(glive_phase(glive_state()) === 'zu' && str_contains(glive_end_text(glive_state()), 'abgelehnt'), 'Server lehnt ab: Fenster zu, Grund sichtbar');
+glive_open($u($A), 1, ''); $GLOBALS['__glive_now'] = time() + GLIVE_WAIT_MAX + 5;
+t(glive_phase(glive_state()) === 'zu' && str_contains(glive_end_text(glive_state()), 'nicht geantwortet'), 'Server antwortet nicht: Fenster verfällt'); unset($GLOBALS['__glive_now']); $server();
+rename("$tmp/run/web", "$tmp/run/web.weg"); $db->prepare('DELETE FROM settings WHERE key = ?')->execute([GLIVE_STATE_KEY]);
+t(str_contains(err(fn() => glive_open($u($A), 1, '')), 'nicht bereit') && glive_state()['zu'] > 0, 'ohne Server-Ablage: verständlicher Hinweis, nichts bleibt offen');
+rename("$tmp/run/web.weg", "$tmp/run/web");
+
+// ---- Melden
+$fresh(); foreach (glob("$tmp/data/nexuswarn/rate_*") ?: [] as $f) unlink($f);
+t(str_contains(glive_report(null, 'abuse', "böse\nWorte", '203.0.113.7'), 'Danke'), 'Gast kann melden');
+glive_report($u($B), 'spam', '', '203.0.113.8');
+$q = $db->query("SELECT * FROM am_queue WHERE kind = 'live'")->fetchAll(PDO::FETCH_ASSOC);
+t(count($q) === 1 && (int)$q[0]['scope_id'] === 0 && (int)$q[0]['user_id'] === $A && $q[0]['status'] === 'open' && str_contains($q[0]['detail'], 'böse Worte'), 'eine Prüf-Aufgabe je Sendung in der Auto-Moderation');
+t(strpos((string)json_encode($q), '203.0.113') === false && strpos($audit(), '203.0.113') === false, 'keine IP gespeichert');
+glive_report(null, 'other', '', '203.0.113.9'); glive_report(null, 'other', '', '203.0.113.9'); glive_report(null, 'other', '', '203.0.113.9');
+t(str_contains(err(fn() => glive_report(null, 'other', '', '203.0.113.9')), 'Zu viele'), 'gedrosselt je Adresse');
+t(err(fn() => glive_report(null, 'quatsch', '', '203.0.113.10')) !== '', 'Grund nur aus der Liste');
+for ($i = 0; $i < 40; $i++) glive_report(null, 'scam', "Text$i " . str_repeat('lang ', 60), "198.51.100.$i");
+$d = (string)$db->query("SELECT detail FROM am_queue WHERE kind = 'live' AND status = 'open'")->fetchColumn();
+t((int)$db->query("SELECT COUNT(*) FROM am_queue WHERE kind = 'live'")->fetchColumn() === 1 && str_contains($d, AM_REPORT_REASONS['scam'] . ' ×40') && str_contains($d, AM_REPORT_REASONS['abuse'] . ' ×1'), 'über der Gesamtgrenze zählt jede Meldung mit Grund weiter');
+t(mb_strlen($d) <= 600 && !str_contains($d, 'Text39') && str_contains($d, 'böse Worte'), 'freier Text gekürzt bzw. dann weggelassen, Liste höchstens 600 Zeichen');
+test_2fa_session($O); t(am_decide((int)$q[0]['id'], $u($O), 'approve', '') !== '', 'Moderation kann die Meldung abschließen');
+glive_close($u($A)); $server();
+t(str_contains(err(fn() => glive_report(null, 'spam', '', '203.0.113.11')), 'keine Sendung'), 'ohne Sendung keine Meldung');
+
+// ---- Konto-Export: nur Zeiten
+$id = $fresh();
+$x = glive_export_user($A);
+t(array_keys($x['letztes_sendefenster'] ?? []) === ['geoeffnet', 'vorgesehen_bis', 'beendet'] && $x['letztes_sendefenster']['beendet'] === null && !str_contains((string)json_encode($x), 'Anna') && glive_export_user($B) === [], 'Export: nur eigene Zeiten');
+require_once $root . '/inc/modules/me.php';
+t(isset(me_export($u($A))['ghostlive']) && !isset(me_export($u($B))['ghostlive']), 'Konto-Export enthält das Sendefenster');
+
+// ---- zwei getrennte Listen: „nur einzeln“ (live.stream) und „nur die Besitzerin vergibt“
+t(ROLE_SINGLE_ONLY_PERMS === ['live.stream'] && !in_array('live.stream', ROLE_OWNER_GRANT_PERMS, true), '„nur einzeln“ heißt nicht „nur Besitzerin“');
+$mem = $user('Carl'); test_2fa_account($mem);
+test_2fa_session($R);
+t(in_array('live.stream', $u($R)['permissions'], true) && err(fn() => uperm_grant($u($R), $mem, 'live.stream', null, '', ['via' => 'web'])) === '' && in_array('live.stream', $u($mem)['permissions'], true), 'RootAdmin hat live.stream und darf es einzeln vergeben');
+test_2fa_session($M); t(err(fn() => uperm_grant($u($M), $B, 'live.stream', null, '', ['via' => 'web'])) !== '', 'Moderation vergibt es nicht');
+
+// ---- Prüfprogramm ohne Datenbank: nie Rückgabe 0 oder 3
+file_put_contents("$tmp/nodb.php", '<?php define("DATA_DIR", ' . var_export("$tmp/data", true) . '); $GLOBALS["__db_cfg"] = ["driver" => "mysql", "host" => "127.0.0.1", "port" => 1, "name" => "x_test", "user" => "x", "pass" => "x", "prefix" => "", "socket" => ""];');
+foreach (['stopp', 'pruefen ' . str_repeat('a', 16)] as $args) {
+    $o = []; exec(escapeshellarg(PHP_BINARY) . ' -d auto_prepend_file=' . escapeshellarg("$tmp/nodb.php") . ' ' . escapeshellarg($root . '/tools/ghostlive.php') . ' ' . $args . ' 2>/dev/null', $o, $rc);
+    t($rc === 1, 'Datenbank weg: „' . explode(' ', $args)[0] . '“ meldet Fehler statt „frei/erlaubt“ (' . $rc . ')');
+}
+
+$o = []; exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('define("DATA_DIR", ' . var_export("$tmp/data", true) . '); $argv = ["x", "stopp"]; require ' . var_export($root . '/tools/ghostlive.php', true) . ';') . ' 2>/dev/null', $o, $rc);
+t(db_is_mysql() || ($rc === 0 && $o === ['GLIVE-OK']), 'frei: Rückgabe 0 und das feste Wort (' . $rc . ' ' . implode('|', $o) . ')');
+
+// ---- Löschung
+$id = $fresh();
+t(array_key_exists('ghostlive', kl_schritte()), 'Kontolöschung kennt GhostLive');
+glive_delete_user($A);
+$s = glive_state();
+t($s['uid'] === 0 && $s['name'] === '' && $s['titel'] === '' && $s['zu'] > 0 && str_starts_with((string)$server(), "zu $id"), 'Löschung: Fenster zu, Name und Titel weg');
+
+// ---- Seite über einen Test-Server
+$db->prepare('DELETE FROM settings WHERE key = ?')->execute([GLIVE_STATE_KEY]);
+foreach (glob("$tmp/data/nexuswarn/rate_*") ?: [] as $f) unlink($f);
+if (db_is_mysql()) file_put_contents("$tmp/db.json", json_encode($GLOBALS['__db_cfg']));
+$port = 18700 + random_int(0, 250);
+$proc = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/_ghostlive_router.php'], [['pipe', 'r'], ['file', "$tmp/server.log", 'a'], ['file', "$tmp/server.log", 'a']], $pipes, $root,
+    getenv() + ['GNL_TMP' => $tmp]);
+for ($i = 0; $i < 100 && !@fsockopen('127.0.0.1', $port); $i++) usleep(50000);
+$http = function (string $path, ?array $post = null, string $jar = 'g', bool $origin = true) use ($port, $tmp): array {
+    $ch = curl_init("http://127.0.0.1:$port$path");
+    $head = [];
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_PROXY => '', CURLOPT_COOKIEFILE => "$tmp/jar-$jar", CURLOPT_COOKIEJAR => "$tmp/jar-$jar", CURLOPT_TIMEOUT => 30,
+        CURLOPT_HEADERFUNCTION => function ($c, $line) use (&$head) { $head[] = trim($line); return strlen($line); }]);
+    if ($post !== null) { curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post)); if ($origin) curl_setopt($ch, CURLOPT_HTTPHEADER, ["Origin: http://127.0.0.1:$port"]); }
+    $body = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    return [$code, $body, implode("\n", $head)];
+};
+[$c, $b, $h] = $http('/live.php');
+t($c === 200 && str_contains($b, 'Gerade ist nichts live') && !str_contains($b, '<video') && !str_contains($b, 'Selbst senden') && !str_contains($b, 'hls.min.js'), 'Gast: nichts live, kein Senden-Bereich, kein Player-Skript');
+t(str_contains($h, "media-src blob: https://live.example.org") && str_contains($h, "connect-src 'self' https://live.example.org") && str_contains($b, 'https://live.example.org/hls/stream.m3u8'), 'CSP nur mit der eigenen Live-Adresse; Adresse zum Kopieren');
+$http('/__login?uid=' . $A, null, 'a');
+[$c, $b] = $http('/live.php', null, 'a');
+preg_match('/name="csrf-token" content="([^"]+)"/', $b, $m); $csrf = $m[1] ?? '';
+t($c === 200 && str_contains($b, 'Sendefenster öffnen') && $csrf !== '', 'Sendende: Formular');
+[$c] = $http('/live.php', ['act' => 'open', 'hours' => '1', 'rules' => '1'], 'a');
+t($c === 403 && !is_file("$tmp/run/web/soll"), 'ohne CSRF-Token abgewiesen');
+[$c, $b] = $http('/live.php', ['act' => 'open', 'hours' => '1', '_csrf' => $csrf], 'a');
+t(str_contains($b, 'Regeln bestätigen') && !is_file("$tmp/run/web/soll"), 'ohne bestätigte Regeln kein Fenster');
+[$c] = $http('/live.php', ['act' => 'open', 'hours' => '1', 'rules' => '1', 'title' => '<b>Abend</b>', '_csrf' => $csrf], 'a');
+t($c === 302 && is_file("$tmp/run/web/soll"), 'Fenster angefordert (Weiterleitung)');
+$server();
+[$c, $b] = $http('/live.php', null, 'a');
+t(str_contains($b, 'Stream-Schlüssel anzeigen') && str_contains($b, 'rtmps://live.example.org:1936/live') && !preg_match('/id="lv-key"/', $b), 'offen: OBS-Adresse, Schlüssel erst auf Knopfdruck');
+[$c, $b, $h] = $http('/live.php', ['act' => 'key', '_csrf' => $csrf], 'a');
+preg_match('/id="lv-key" readonly value="([A-Za-z0-9]{40})"/', $b, $m); $key = $m[1] ?? '';
+t($key !== '' && str_contains($h, 'no-store') && str_contains($b, 'data-still="1"'), 'Schlüssel in genau dieser Antwort (nicht zwischenspeichern, nicht neu laden)');
+[$c, $b] = $http('/live.php', null, 'a');
+t($key !== '' && !str_contains($b, $key), 'nach dem Neuladen nicht mehr sichtbar');
+[$c, $b] = $http('/live.php');
+t(str_contains($b, 'Gerade ist nichts live') && !str_contains($b, 'Abend'), 'Fenster offen, aber kein Bild: für alle noch „nichts live“, kein Titel');
+touch("$tmp/online"); $flush();
+[$c, $b] = $http('/live.php');
+t(str_contains($b, 'Jetzt live') && str_contains($b, '<video') && str_contains($b, '&lt;b&gt;Abend') && str_contains($b, 'Anna') && str_contains($b, 'hls.min.js') && str_contains($b, 'Melden'), 'live: Player, Titel (maskiert), Person, Melden');
+[, $j] = $http('/live.php?s=1');
+t(str_starts_with((string)(json_decode($j, true)['s'] ?? ''), '1:') && !str_contains($j, (string)glive_state()['id']), 'Stand als Kurzzeichen, ohne Fenster-Kennung');
+[$c, $b] = $http('/live.php', ['act' => 'report', 'reason' => 'spam', 'note' => 'x'], 'g', false);
+t($c === 403, 'Melden ohne Herkunft abgewiesen');
+[$c, $b] = $http('/live.php', ['act' => 'report', 'reason' => 'spam', 'note' => 'x']);
+t($c === 200 && str_contains($b, 'bei der Moderation'), 'Gast meldet über die Seite');
+proc_terminate($proc); proc_close($proc);
+
+$out = is_file($log) ? (string)file_get_contents($log) : '';
+$out .= is_file("$tmp/server.log") ? (string)file_get_contents("$tmp/server.log") : '';
+t(!preg_match('/PHP (Warning|Notice|Fatal|Deprecated|Parse)/i', $out) && strpos($out, $PW) === false, 'keine PHP-Meldungen, Passwort in keinem Protokoll ' . (preg_match('/PHP [^\n]*/', $out, $m) ? $m[0] : ''));
+$o = []; exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/tools/ghostlive.php') . ' pruefen ../x 2>/dev/null', $o, $rc);
+t($rc === 2, 'Prüfprogramm: ungültige Kennung abgelehnt');
+
+rmrf($tmp);
+ob_end_flush();
+echo "\nghostlive_test: " . ($n - $fails) . " ok, $fails Fehler\n";
+exit($fails ? 1 : 0);

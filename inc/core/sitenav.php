@@ -33,7 +33,7 @@ const SITENAV_HIDE_GUEST = ['changelog.php' => 4, 'events.php' => 3, 'market.php
  * Sichtbar ist nur, was die Person öffnen darf (page_visible_in_index bzw. das Recht am Eintrag der Leiste).
  */
 const SITENAV_GROUPS = [
-    'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['community.php', '@chat', '@social', '@pixel', 'events.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'avatarbasen.php', 'spaces.php', 'discord.php', 'ghostbot.php', 'socialbot.php', 'medien.php', 'furhub.php']],
+    'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['community.php', '@chat', '@social', '@pixel', 'events.php', 'live.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'avatarbasen.php', 'spaces.php', 'discord.php', 'ghostbot.php', 'socialbot.php', 'medien.php', 'furhub.php']],
     'creator'   => ['🎨', 'Creator', 'Für alle, die Avatare, Welten und Kunst bauen', ['poster.php', 'market.php', 'tutorials.php', 'assets.php', 'creator.php', 'creatorboard.php', '2VRchat.php', 'newsletter.php']],
     'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', 'nexus.php', 'downloads.php', 'd2nexus.php', 'gamehub.php', 'ghostmovie.php', '@panel', 'fdroid.php', 'api.php']],
     'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php']],
@@ -56,7 +56,7 @@ const SITENAV_SHORT = [
     'fdroid.php' => 'Android-Apps per F-Droid', 'api.php' => 'Web-API und Schlüssel', 'changelog.php' => 'Alle Versionen von VRC Nexus', 'Roadmap.php' => 'Was als Nächstes kommt',
     'archiv.php' => 'Alle Versionen und Ankündigungen', 'feed.php' => 'Neuigkeiten aus dem Netz', 'calendar.php' => 'Termine und Kalender-Abos', 'countdown.php' => 'Countdowns bis zum Ereignis',
     'doku.php' => 'Anleitung zu den Apps', 'hilfe.php' => 'Anleitungen und Hilfe-Artikel mit Suche', 'feedback.php' => 'Ideen und Fehler melden', 'antrag.php' => 'Tickets und Anträge an das Team', 'moderation.php' => 'Entscheidungen zu deinen Inhalten',
-    'design.php' => 'Farben, Schrift, Bausteine', 'datenschutz.php' => 'Datenschutzerklärung', 'impressum.php' => 'Anbieter, Kontakt, Geltungsbereich', 'infrastruktur.php' => 'Wo wir laufen: Server und Speicher', 'upload.php' => 'Bilder hochladen und teilen', 'links.php' => 'Kurzlinks und QR-Codes', 'uebersetzer.php' => 'Texte übersetzen', '1linkseite.php' => 'Tools, News und Ressourcen', 'linkcheck.php' => 'Links der Hubs prüfen',
+    'design.php' => 'Farben, Schrift, Bausteine', 'datenschutz.php' => 'Datenschutzerklärung', 'impressum.php' => 'Anbieter, Kontakt, Geltungsbereich', 'infrastruktur.php' => 'Wo wir laufen: Server und Speicher', 'upload.php' => 'Bilder hochladen und teilen', 'links.php' => 'Kurzlinks und QR-Codes', 'uebersetzer.php' => 'Texte übersetzen', 'live.php' => 'Der Livestream', '1linkseite.php' => 'Tools, News und Ressourcen', 'linkcheck.php' => 'Links der Hubs prüfen',
     'transparenz.php' => 'Dienste, Open Source und US-Anbieter', 'lizenzen.php' => 'Übernommenes mit Herkunft und Lizenz', 'community.php' => 'Profil, Freunde, Gruppen, Clubs, Events',
     'backup.php' => 'Daten als ZIP sichern', 'budget.php' => 'Monatsbudget und Sparziele', 'conplan.php' => 'Con-Budget und Planung',
 ];
@@ -129,6 +129,7 @@ function sitenav_model(?array $u): array {
     // ausgeblendete/geschützte Seiten aus der Verwaltung bleiben ausgeblendet
     foreach (SITENAV_GROUPS as [, , , $keys]) foreach ($keys as $k) {
         if (isset($known[$k]) || isset($cand[$k]) || !isset(PAGE_DEFAULTS[$k]) || PAGE_DEFAULTS[$k][4] !== 'public' || !is_file(APP_ROOT . '/' . $k)) continue;
+        if ($k === 'live.php') { require_once __DIR__ . '/../modules/ghostlive.php'; if (!glive_installed()) continue; }   // 📺 nur mit eingerichtetem Dienst
         $cand[$k] = ['href' => $k, 'icon' => PAGE_DEFAULTS[$k][1], 'title' => PAGE_DEFAULTS[$k][0], 'desc' => PAGE_DEFAULTS[$k][2], 'lock' => false, 'private' => false];
     }
     // 📝 GhostPad (CryptPad): nur mit Recht docs.access und eingerichtetem Dienst (Adresse aus der OIDC-App, sitenav_service_urls())

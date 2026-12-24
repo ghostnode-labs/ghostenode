@@ -539,7 +539,8 @@ dns_server_names() {   # dns_server_names DOMAIN → relative Namen der Dienste 
     { declare -F mcp_installed >/dev/null && mcp_installed && [ -n "${DOMAIN:-}" ] && MCP_HOST=${MCP_HOST:-mcp.$DOMAIN}; } >/dev/null 2>&1 || true
     { declare -F docs_installed >/dev/null && docs_installed && docs_load; } >/dev/null 2>&1 || true
     { declare -F ghc_installed >/dev/null && ghc_installed && CODE_HOST=$(ghc_env_val CODE_URL) && CODE_HOST=${CODE_HOST#https://}; } >/dev/null 2>&1 || true
-    for h in "${HR_HOST:-}" "${BOT_HOST:-}" "${TURN_HOST:-}" "${VOICE_HOST:-}" "${PEL_HOST:-}" "${MSTDN_HOST:-}" "${MCOW_HOST:-}" "${MCP_HOST:-}" "${SA_HOST:-}" "${DOCS_HOST:-}" "${DOCS_SANDBOX:-}" "${CODE_HOST:-}"; do
+    { declare -F glive_installed >/dev/null && glive_installed && GLIVE_HOST=$(glive_env_val GLIVE_URL) && GLIVE_HOST=${GLIVE_HOST#https://}; } >/dev/null 2>&1 || true
+    for h in "${HR_HOST:-}" "${BOT_HOST:-}" "${TURN_HOST:-}" "${VOICE_HOST:-}" "${PEL_HOST:-}" "${MSTDN_HOST:-}" "${MCOW_HOST:-}" "${MCP_HOST:-}" "${SA_HOST:-}" "${DOCS_HOST:-}" "${DOCS_SANDBOX:-}" "${CODE_HOST:-}" "${GLIVE_HOST:-}"; do
         [ -n "$h" ] || continue; r=$(dns_rel_of "$h" "$d"); [ -n "$r" ] && [ "$r" != '@' ] && echo "$r"
     done
     if [ "$d" = "${SYL_DOMAIN:-}" ] && [ "${SYL_ALIAS:-1}" = 1 ]; then echo privat; echo hr; fi
@@ -919,7 +920,7 @@ dns_import() {   # ghostnode dns import D --datei=zone.txt | --web-datei=ID (aus
 }
 
 # ---- Übernahme der aktuell öffentlichen Einträge (z. B. netcup-DNS, kein AXFR möglich)
-DNS_TAKE_NAMES="@ www mail post smtp imap pop pop3 webmail autoconfig autodiscover mx ftp sftp cdn static img media files api app dev test staging beta status shop blog forum wiki docs hilfe help support kontakt login auth sso id account discord bot hr turn voice mumble ts ts3 teamspeak panel social mastodon mcp privat cloud git code vpn db pma admin dashboard mc minecraft atm9 atm10 atm11 atm12 play game games server srv node ns1 ns2 dns mta-sts _mta-sts _dmarc _smtp._tls _imaps._tcp _imap._tcp _pop3s._tcp _pop3._tcp _submissions._tcp _submission._tcp _autodiscover._tcp _caldavs._tcp _carddavs._tcp _minecraft._tcp _ts3._udp"
+DNS_TAKE_NAMES="@ www mail post smtp imap pop pop3 webmail autoconfig autodiscover mx ftp sftp cdn static img media files api app dev test staging beta status shop blog forum wiki docs hilfe help support kontakt login auth sso id account discord bot hr turn voice mumble ts ts3 teamspeak panel social mastodon mcp privat cloud git code vpn live db pma admin dashboard mc minecraft atm9 atm10 atm11 atm12 play game games server srv node ns1 ns2 dns mta-sts _mta-sts _dmarc _smtp._tls _imaps._tcp _imap._tcp _pop3s._tcp _pop3._tcp _submissions._tcp _submission._tcp _autodiscover._tcp _caldavs._tcp _carddavs._tcp _minecraft._tcp _ts3._udp"
 DNS_TAKE_DKIM="default dkim mail google selector1 selector2 k1 s1 s2 key1 sig1 mxvault"
 DNS_TAKE_SUBSRV="_minecraft._tcp _ts3._udp"
 DNS_TAKE_TYPES="A AAAA CNAME MX TXT SRV CAA NS"

@@ -36,7 +36,8 @@ const AM_RANK = ['none' => 0, 'flag' => 1, 'hold' => 2, 'hide' => 3];
 const AM_KINDS = ['space_post' => ['Beitrag in einem Community-Raum', 'space'], 'space_comment' => ['Kommentar in einem Community-Raum', 'space'],
     'room_msg' => ['Nachricht in einem Chatraum (VRC Nexus)', 'any'],   // 9.5: inc/modules/rooms.php – Bereich 0 = GhostNode-Räume, >0 = Räume eines Community-Raums
     'feedback' => ['Rückmeldung (Idee/Fehler)', 'site'], 'profile' => ['Profiltext „Über mich“', 'site'],
-    'pageblocks' => ['Seiten-Baukasten (Text-Blöcke der Profilseite)', 'site']];   // 9.9: inc/modules/pageblocks.php
+    'pageblocks' => ['Seiten-Baukasten (Text-Blöcke der Profilseite)', 'site'],
+    'live' => ['Meldung zum Livestream (GhostLive)', 'site']];   // 🔴 inc/modules/ghostlive.php: nur Meldungen, nichts wird ausgeblendet   // 9.9: inc/modules/pageblocks.php
 /** Gründe: Code → Text für die betroffene Person (ohne Details, damit Filter nicht umgangen werden) */
 const AM_REASONS = ['words' => 'enthält Wörter aus der Wortliste', 'links' => 'enthält viele Links', 'shortlink' => 'enthält Kurz- oder Einladungslinks',
     'newlinks' => 'Link von einem sehr neuen Konto', 'caps' => 'überwiegend Großbuchstaben', 'repeat' => 'viele wiederholte Zeichen', 'dupe' => 'gleicher Text mehrfach',
@@ -225,6 +226,8 @@ function am_apply(string $kind, int $ref, string $state): void {
         case 'pageblocks':   // 9.9: zurückgehalten/ausgeblendet = ganze Baukasten-Seite verborgen, nie gelöscht
             require_once __DIR__ . '/pageblocks.php';
             pb_state($ref, $state);
+            return;
+        case 'live':   // 🔴 eine Sendung ist vorbei, wenn sie vorbei ist: nichts auszublenden (laufend: Zentrale → GhostLive → Not-Stopp)
             return;
     }
     throw new AmError('Unbekannte Inhalts-Art.');

@@ -3,7 +3,7 @@
   "kind": "bibliothek",
   "name": "hls.js 1.7.4",
   "version": "1.7.4",
-  "where": "assets/vendor/hls.js-1.7.4/hls.min.js + LICENSE (Nutzung: Video-Wiedergabe, wird erst beim Abspielen eines HLS-Videos nachgeladen)",
+  "where": "assets/vendor/hls.js-1.7.4/hls.min.js + LICENSE (Nutzung: Video-Wiedergabe, wird erst beim Abspielen eines HLS-Videos nachgeladen; GhostLive-Seite während einer Sendung)",
   "source_url": "https://github.com/video-dev/hls.js",
   "licence": "Apache-2.0",
   "licence_note": "Apache-2.0 (Copyright Dailymotion; Lizenztext liegt daneben) – mit AGPL-3.0 vereinbar",
@@ -232,6 +232,19 @@
   "licence_note": "GPL-3.0-or-later (Teile MIT)",
   "copyright": "",
   "note": "eigener Git-Dienst GhostCode: nur 127.0.0.1, nginx code.<domain>",
+  "date": "2026-12-23",
+  "adult": false
+ },
+ {
+  "kind": "programm",
+  "name": "Owncast 0.3.0",
+  "version": "0.3.0",
+  "where": "server/module/83-live.sh, Block „gn-ghostlive“ (Release-Archiv mit geprüfter SHA-256, nur aufgerufen, nicht mitgeliefert, unverändert)",
+  "source_url": "https://github.com/owncast/owncast",
+  "licence": "MIT",
+  "licence_note": "MIT – mit AGPL-3.0 vereinbar",
+  "copyright": "",
+  "note": "eigener Livestream GhostLive: nur 127.0.0.1, nginx live.<domain>, Föderation/Verzeichnis/Chat aus",
   "date": "2026-12-23",
   "adult": false
  },

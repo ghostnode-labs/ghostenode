@@ -1,0 +1,45 @@
+// 📺 GhostLive (live.php)
+Jetzt live	Live now	En direct	配信中
+Gerade ist nichts live.	Nothing is live right now.	Rien n’est en direct pour le moment.	現在配信はありません。
+Die Seite meldet sich von selbst, sobald eine Sendung beginnt.	This page updates by itself when a stream starts.	La page s’actualise d’elle-même dès qu’une diffusion commence.	配信が始まると、このページは自動で更新されます。
+Der Livestream-Dienst läuft auf diesem Server noch nicht.	The livestream service is not running on this server yet.	Le service de diffusion ne fonctionne pas encore sur ce serveur.	このサーバーではまだライブ配信サービスが動いていません。
+Einrichten auf dem Server:	Set up on the server:	À configurer sur le serveur :	サーバーで設定：
+Dein Browser kann das Video nicht abspielen.	Your browser cannot play the video.	Votre navigateur ne peut pas lire la vidéo.	お使いのブラウザーは動画を再生できません。
+Das Video lässt sich gerade nicht laden. Lade die Seite neu.	The video cannot be loaded right now. Reload the page.	La vidéo ne peut pas être chargée. Rechargez la page.	動画を読み込めません。ページを再読み込みしてください。
+Zum Abspielen braucht die Seite JavaScript. Die Adresse unten läuft auch in Programmen wie VLC.	Playback needs JavaScript. The address below also works in players such as VLC.	La lecture nécessite JavaScript. L’adresse ci-dessous fonctionne aussi dans des lecteurs comme VLC.	再生には JavaScript が必要です。下のアドレスは VLC などでも使えます。
+Es sendet:	Streaming:	Diffusé par :	配信者：
+Was ist passiert? (freiwillig)	What happened? (optional)	Que s’est-il passé ? (facultatif)	何がありましたか？（任意）
+Über GhostLive	About GhostLive	À propos de GhostLive	GhostLive について
+Ein Kanal von GhostNode. Zuschauen geht ohne Konto.	One GhostNode channel. Watching needs no account.	Une chaîne GhostNode. Aucun compte n’est nécessaire pour regarder.	GhostNode のチャンネルです。視聴にアカウントは不要です。
+Nur jugendfreie Inhalte. Es wird nichts aufgezeichnet.	All-ages content only. Nothing is recorded.	Contenu tout public uniquement. Rien n’est enregistré.	全年齢向けのみ。録画は行いません。
+In VRChat ansehen	Watch in VRChat	Regarder dans VRChat	VRChat で視聴
+Diese Adresse in einen Video-Player der Welt einfügen:	Paste this address into a video player in the world:	Collez cette adresse dans un lecteur vidéo du monde :	このアドレスをワールドの動画プレイヤーに貼り付けます：
+Adresse für den Video-Player	Address for the video player	Adresse pour le lecteur vidéo	動画プレイヤー用アドレス
+In VRChat „Allow Untrusted URLs“ einschalten (Einstellungen → Komfort und Sicherheit).	Turn on “Allow Untrusted URLs” in VRChat (Settings → Comfort & Safety).	Activez « Allow Untrusted URLs » dans VRChat (Réglages → Confort et sécurité).	VRChat で「Allow Untrusted URLs」をオンにします（設定 → 快適さと安全）。
+Für Live-Bilder braucht der Player der Welt meist AVPro.	For live video the world’s player usually needs AVPro.	Pour le direct, le lecteur du monde a généralement besoin d’AVPro.	ライブ映像には、ワールドのプレイヤーが AVPro である必要があることが多いです。
+In öffentlichen Instanzen muss die Welt die Adresse zusätzlich erlauben.	In public instances the world must also allow the address.	Dans les instances publiques, le monde doit aussi autoriser l’adresse.	パブリックインスタンスでは、ワールド側でもアドレスを許可する必要があります。
+Selbst senden	Stream yourself	Diffuser soi-même	自分で配信する
+Zwei-Faktor und Anmeldung im Konto	Two-factor and sign-in in your account	Double authentification et connexion dans le compte	アカウントの二要素認証とログイン
+Sendung beenden	End stream	Arrêter la diffusion	配信を終了
+Gerade sendet jemand anderes. GhostLive hat nur einen Kanal.	Someone else is streaming. GhostLive has only one channel.	Quelqu’un d’autre diffuse. GhostLive n’a qu’une chaîne.	他の人が配信中です。GhostLive のチャンネルは1つだけです。
+Der Server öffnet dein Sendefenster. Das dauert höchstens eine Minute.	The server is opening your stream window. This takes at most a minute.	Le serveur ouvre votre créneau. Cela prend une minute au maximum.	サーバーが配信枠を開いています。最長で1分ほどかかります。
+Dein Sendefenster ist offen bis	Your stream window is open until	Votre créneau est ouvert jusqu’à	配信枠の終了時刻：
+OBS: Server	OBS: server	OBS : serveur	OBS：サーバー
+Stream-Schlüssel (nur jetzt sichtbar)	Stream key (visible only now)	Clé de diffusion (visible seulement maintenant)	ストリームキー（今だけ表示）
+Trage ihn jetzt in OBS ein und zeige ihn niemandem. Nach dem Verlassen dieser Seite ist er nicht mehr abrufbar.	Enter it in OBS now and show it to no one. Once you leave this page it cannot be retrieved.	Saisissez-la maintenant dans OBS et ne la montrez à personne. Après avoir quitté la page, elle n’est plus consultable.	今すぐ OBS に入力し、誰にも見せないでください。このページを離れると再表示できません。
+Stream-Schlüssel anzeigen	Show stream key	Afficher la clé de diffusion	ストリームキーを表示
+Jeder neue Schlüssel ersetzt den vorigen.	Each new key replaces the previous one.	Chaque nouvelle clé remplace la précédente.	新しいキーを作ると前のキーは無効になります。
+Video: H.264, 1280×720, 30 Bilder je Sekunde, 2500–4500 kbit/s (CBR), Keyframe alle 2 Sekunden.	Video: H.264, 1280×720, 30 fps, 2500–4500 kbit/s (CBR), keyframe every 2 seconds.	Vidéo : H.264, 1280×720, 30 images/s, 2500–4500 kbit/s (CBR), image clé toutes les 2 secondes.	映像：H.264、1280×720、30 fps、2500～4500 kbit/s（CBR）、キーフレーム間隔2秒。
+Ton ist nötig: AAC, 128 kbit/s. Ohne Tonspur startet die Sendung nicht.	Audio is required: AAC, 128 kbit/s. Without an audio track the stream does not start.	Le son est obligatoire : AAC, 128 kbit/s. Sans piste audio, la diffusion ne démarre pas.	音声が必須です：AAC、128 kbit/s。音声がないと配信が始まりません。
+Über 6000 kbit/s wird die Verbindung getrennt.	Above 6000 kbit/s the connection is cut.	Au-delà de 6000 kbit/s, la connexion est coupée.	6000 kbit/s を超えると接続が切断されます。
+Titel (freiwillig, für alle sichtbar)	Title (optional, visible to everyone)	Titre (facultatif, visible par tous)	タイトル（任意、全員に表示）
+Ich sende nur Jugendfreies, nur Musik, die ich streamen darf, und nur Menschen, die damit einverstanden sind. Mein Anzeigename ist für alle sichtbar.	I only stream all-ages content, only music I may stream, and only people who agreed. My display name is visible to everyone.	Je ne diffuse que du contenu tout public, de la musique que j’ai le droit de diffuser et des personnes d’accord. Mon nom affiché est visible par tous.	全年齢向けの内容、配信が許可された音楽、同意した人だけを配信します。表示名は全員に公開されます。
+Sendedauer	Stream length	Durée de diffusion	配信時間
+Sendefenster öffnen	Open stream window	Ouvrir un créneau	配信枠を開く
+Not-Stopp in der Zentrale	Emergency stop in the control centre	Arrêt d’urgence dans le centre de contrôle	管理センターの緊急停止
+Der Livestream	The livestream	La diffusion en direct	ライブ配信
+GhostNode Livestream zuschauen ohne Konto	Watch the GhostNode livestream without an account	Regarder la diffusion GhostNode sans compte	アカウントなしで GhostNode のライブ配信を視聴
+Unser Livestream: zuschauen ohne Konto, ohne Aufzeichnung, nur jugendfrei.	Our livestream: watch without an account, no recording, all ages only.	Notre diffusion : sans compte, sans enregistrement, tout public uniquement.	GhostNode のライブ配信：アカウント不要、録画なし、全年齢向けのみ。
+Der Livestream von GhostNode – zuschauen ohne Konto	The GhostNode livestream – watch without an account	La diffusion GhostNode – sans compte	GhostNode のライブ配信 – アカウント不要で視聴
+
+Zum Beenden bitte mit Zwei-Faktor anmelden.	Please sign in with two-factor to end it.	Connectez-vous avec la double authentification pour l’arrêter.	終了するには二要素認証でログインしてください。

@@ -1,0 +1,1028 @@
+# shellcheck shell=bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# GhostNode – Modul gn-ghostlive: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
+
+# >>> gn-ghostlive (🔴 GhostLive: eigener Livestream auf Owncast unter live.<domain> – Tests: tools/tests/ghostlive_root_test.sh)
+# Eigene Umsetzung. Gelesen, nichts übernommen: owncast.online/docs und der Quelltext von Owncast 0.3.0 (main.go, services/rtmp,
+# persistence/configrepository, webserver/router), nginx-Doku (ngx_stream_core/ssl/proxy/limit_conn, ngx_http_proxy_module),
+# systemd.resource-control(5), unshare(1). Owncast selbst (MIT, github.com/owncast/owncast) läuft als unveränderte offizielle Binärdatei.
+# Namen mit „ghostlive“/„glive_“: „gn-live“, „ghostnode-live“ und live.env gehören nexus-live (Modul 08).
+#   Dienst   ghostnode-ghostlive.service, eigener Benutzer, Web 127.0.0.1:$GLIVE_PORT, RTMP 127.0.0.1:1935, Netz nach außen aus
+#            (IPAddressDeny). Chat, Föderation, Verzeichnis, Plugins, S3, Aufzeichnung aus. HLS-Stücke im tmpfs.
+#   Werks-   Owncast startet frisch mit Passwort/Schlüssel „abc123“ und RTMP auf 0.0.0.0. Deshalb läuft der Erststart NUR in einem
+#   vorgaben eigenen Netz- und Prozess-Namensraum (unshare): dort gibt es nur ein eigenes Loopback, kein anderer Prozess des Servers
+#            erreicht ihn. Reihenfolge: Passwort, Schlüssel, Einstellungen, RTMP-Bindung ZULETZT. Vor jedem Dienststart prüft
+#            „vorstart“ die Datenbank (RTMP nur 127.0.0.1 = von uns eingerichtet) und löscht alle Stream-Schlüssel; sonst kein Start.
+#   Senden   nur im Sendefenster („ghostnode ghostlive senden an“, bis E3 nur root im Terminal): Einmal-Schlüssel nur auf dem Terminal,
+#            höchstens $GLIVE_MAX_H h (zusätzlich RuntimeMaxSec des Dienstes, falls der Wächter ausfällt). Ohne Fenster: kein bekannter Schlüssel, nginx liefert 404 (Merkdatei $GLIVE_RUN/offen).
+#            Über die Webseite (live.php): sie legt nur einen Wunsch in $GLIVE_RUN/web/soll ab; der Wächter prüft ihn über
+#            tools/ghostlive.php (als Benutzer der Webseite) und öffnet/schließt selbst. Bei jedem Lauf wird erneut gefragt.
+#            Ein Schlüsselwechsel trennt einen laufenden Sender NICHT und „disconnect“ greift erst, wenn Owncast „online“ meldet –
+#            deshalb schließt jedes Fensterende durch Neustart des Dienstes (trennt sicher, löscht die Schlüssel).
+#   nginx    live.<domain>: nur GET /hls/….m3u8|ts und /thumbnail.jpg, sonst 404, kein Zugriffsprotokoll, Grenzen je Adresse/gesamt.
+#   RTMPS    EIGENE Unit ghostnode-ghostlive-rtmps mit eigenem nginx (eigene Konfiguration, eigene PID, nur stream) auf $GLIVE_RTMPS_PORT →
+#            127.0.0.1:1935. Nichts davon steht im Haupt-nginx: belegter Port, fehlendes Zertifikat oder Modul treffen die Webseite nie.
+#   Wächter  ghostnode-ghostlive-wache.timer (alle 30 s) → $GLIVE_HELPER: Fensterende, Bitrate, Not-Stopp, Lockdown.
+#   Not-Stopp „ghostnode ghostlive stop“: Schlüssel weg, Sender getrennt, Dienst aus; bleibt aus (auch nach Neustart/Update) bis „start“.
+#   Befehl   ghostnode ghostlive [status|install|check|update|start|stop|senden [an|aus]|logs|remove [--daten-loeschen] [--ja]]
+# Neue Version: https://github.com/owncast/owncast/releases (keine Signaturen/Prüfsummendatei): „ghostnode versionen update owncast“
+# oder beide Zip-Dateien selbst laden und SHA-256 rechnen. Stand 0.3.0 (2026-09-03).
+GLIVE_VERSION=0.3.0
+GLIVE_SHA256_AMD64=8753c12ce58b7d1120c815e49d19f8fd3cc1a53dc8e0abb581e212694ca670d8
+GLIVE_SHA256_ARM64=81dddbe81122fb998a071035f50aa3f6cbfc0a39d72a7a37ecb80118846b4256
+GLIVE_BASE_URL=${GLIVE_BASE_URL:-https://github.com/owncast/owncast/releases/download}
+GLIVE_PORT=18160                                  # nur 127.0.0.1 (18150 = GhostCode)
+GLIVE_RTMP_PORT=1935                              # nur 127.0.0.1
+GLIVE_RTMPS_PORT=1936                             # von außen, nginx stream mit TLS
+GLIVE_USER=${GLIVE_USER:-gn-ghostlive}
+GLIVE_UNIT=ghostnode-ghostlive
+GLIVE_NAME=ghostnode-ghostlive
+GLIVE_RTMPS_UNIT=ghostnode-ghostlive-rtmps
+GLIVE_RTMPS_CONF=${GLIVE_RTMPS_CONF:-$CONF_DIR/ghostlive-rtmps.conf}
+GLIVE_RTMPS_RUN=${GLIVE_RTMPS_RUN:-/run/ghostnode-ghostlive-rtmps}
+GLIVE_NGINX_BIN=${GLIVE_NGINX_BIN:-/usr/sbin/nginx}
+GLIVE_LE_HOOK=${GLIVE_LE_HOOK:-/etc/letsencrypt/renewal-hooks/deploy/ghostnode-ghostlive.sh}
+GLIVE_DIR=${GLIVE_DIR:-/opt/ghostnode/ghostlive}
+GLIVE_DATA=${GLIVE_DATA:-/var/lib/ghostnode-ghostlive}
+GLIVE_ENV=${GLIVE_ENV:-$CONF_DIR/ghostlive.env}
+GLIVE_AUS=${GLIVE_AUS:-$CONF_DIR/ghostlive.aus}
+GLIVE_WECHSEL=${GLIVE_WECHSEL:-$CONF_DIR/ghostlive.wechsel}
+GLIVE_LOCKDOWN=${GLIVE_LOCKDOWN:-$CONF_DIR/lockdown.state}
+GLIVE_RUN=${GLIVE_RUN:-/run/ghostnode-ghostlive}   # für nginx lesbar, nach Neustart leer
+GLIVE_UNIT_DIR=${GLIVE_UNIT_DIR:-/etc/systemd/system}
+GLIVE_NGINX_DIR=${GLIVE_NGINX_DIR:-/etc/nginx}
+GLIVE_LE_LIVE=${GLIVE_LE_LIVE:-/etc/letsencrypt/live}
+GLIVE_ACME=${GLIVE_ACME:-/var/www/letsencrypt}
+GLIVE_CACHE=${GLIVE_CACHE:-/var/cache/ghostnode-ghostlive}
+GLIVE_HELPER=${GLIVE_HELPER:-/usr/local/sbin/ghostnode-ghostlive-wache}
+GLIVE_HOOK=${GLIVE_HOOK:-$CONF_DIR/backup.d/ghostlive.sh}
+GLIVE_TTY=${GLIVE_TTY:-/dev/tty}
+GLIVE_WAIT=${GLIVE_WAIT:-60}
+GLIVE_MAX_H=6                                     # Sendefenster höchstens so lange
+GLIVE_RUNTIME_MAX=${GLIVE_RUNTIME_MAX:-$((GLIVE_MAX_H * 3600))}   # Sekunden: spätestens dann startet systemd den Dienst neu (ohne Wächter)
+GLIVE_MAX_KBIT=6000                               # gemeldete Video-Bitrate des Senders
+GLIVE_UPLOAD_RATE=850k                            # harte Grenze in nginx (≈ 7 Mbit/s), unabhängig von den Angaben des Senders
+GLIVE_HLS_TMPFS=256M
+GLIVE_MIN_FREE_KB=2097152                         # 2 GB
+
+# ---- kleine Helfer (auch im Wächter und im Erststart, siehe glive_helper_text/glive_ns_text)
+glive_env_val() { [ -f "$GLIVE_ENV" ] || return 0; sed -n "s/^$1='\(.*\)'\$/\1/p" "$GLIVE_ENV" | tail -n 1; }   # nur lesen, nie ausführen
+glive_api() {   # glive_api METHODE PFAD [-] → HTTP-Code auf stdout, Antwort in ${GLIVE_BODY:-/dev/null}; „-“ = JSON von stdin. Passwort nie in argv
+    local pw cfg code data=()
+    pw=${GLIVE_PW:-$(glive_env_val GLIVE_ADMIN_PASSWORD)}
+    cfg=$(mktemp) || return 1; chmod 600 "$cfg"
+    printf 'user = "admin:%s"\n' "$pw" > "$cfg"
+    [ "${3:-}" = - ] && data=(-H 'Content-Type: application/json' --data-binary @-)
+    code=$(curl --noproxy '*' -s -o "${GLIVE_BODY:-/dev/null}" -m 10 -w '%{http_code}' --config "$cfg" -X "$1" "${data[@]}" "http://127.0.0.1:$GLIVE_PORT$2" 2>/dev/null) || code=000
+    rm -f "${cfg:?}"; printf '%s' "$code"
+}
+glive_key_set() {   # glive_key_set SCHLÜSSEL (nur [A-Za-z0-9]) – genau dieser Schlüssel gilt
+    [[ "$1" =~ ^[A-Za-z0-9]{32,}$ ]] || return 1
+    [ "$(printf '{"value":[{"key":"%s","comment":"gn"}]}' "$1" | glive_api POST /api/admin/config/streamkeys -)" = 200 ]
+}
+glive_online() {   # 0 = gerade wird gesendet, 1 = nicht, 2 = nicht abfragbar; GLIVE_KBIT = gemeldete Video-Bitrate
+    local GLIVE_BODY out
+    GLIVE_KBIT=0; GLIVE_BODY=$(mktemp) || return 2
+    [ "$(glive_api GET /api/admin/status)" = 200 ] || { rm -f "${GLIVE_BODY:?}"; return 2; }
+    out=$(python3 -I -c 'import json, sys
+d = json.load(open(sys.argv[1]))
+s = ((d.get("broadcaster") or {}).get("streamDetails") or {})
+print(1 if d.get("online") else 0, int(s.get("videoBitrate") or 0))' "$GLIVE_BODY" 2>/dev/null) || { rm -f "${GLIVE_BODY:?}"; return 2; }
+    rm -f "${GLIVE_BODY:?}"
+    GLIVE_KBIT=${out#* }; [ "${out%% *}" = 1 ]
+}
+glive_off() { [ -e "$GLIVE_AUS" ]; }
+glive_until() { local t; t=$(cat "$GLIVE_RUN/offen" 2>/dev/null) || return 0; [[ "$t" =~ ^[0-9]{1,12}$ ]] && printf '%s' "$t"; return 0; }
+glive_window_open() { local t; t=$(glive_until); [ -n "$t" ] && [ "$(date +%s)" -lt "$t" ]; }
+glive_lockdown() { [ -f "$GLIVE_LOCKDOWN" ] && grep -qx "AKTIV='1'" "$GLIVE_LOCKDOWN"; }
+glive_log() { command -v logger >/dev/null 2>&1 && logger -t ghostnode "GhostLive: $*" 2>/dev/null; return 0; }
+glive_zu() {   # Sendefenster schließen: erst 404, dann Dienst NEU STARTEN – trennt sicher, vorstart löscht alle Schlüssel
+    # nicht über die Schnittstelle: Owncast meldet „online“ erst Sekunden nach dem Verbinden und lehnt „disconnect“ so lange ab
+    rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/web-fehler" "${GLIVE_RUN:?}/stopp-fehler"
+    systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null || return 0
+    systemctl restart "$GLIVE_UNIT" >/dev/null 2>&1 && return 0
+    glive_log "Neustart beim Schließen fehlgeschlagen – Dienst wird angehalten"
+    systemctl stop "$GLIVE_UNIT" >/dev/null 2>&1
+}
+glive_vorstart() {   # ExecStartPre (root): Fenster zu, Datenbank prüfen (nur von uns eingerichtet), alle Stream-Schlüssel löschen
+    install -d -m 0755 "$GLIVE_RUN"; rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id"
+    glive_off && return 1
+    glive_web_dir
+    runuser -u "$GLIVE_USER" -- python3 -I -c 'import os, sqlite3, sys
+p = sys.argv[1]
+if not os.path.isfile(p): sys.exit("GhostLive: keine Datenbank - ghostnode ghostlive install")
+c = sqlite3.connect("file:" + p + "?mode=rw", uri=True, timeout=20)
+c.execute("PRAGMA secure_delete=ON")
+def val(k):
+    r = c.execute("SELECT value FROM datastore WHERE key = ?", (k,)).fetchone()
+    return bytes(r[0]) if r and r[0] is not None else b""
+if not val("rtmp_bind_address").endswith(b"\x09127.0.0.1") or not val("admin_password_key"):
+    sys.exit("GhostLive: Datenbank nicht eingerichtet (Werksvorgaben) - kein Start; ghostnode ghostlive install")
+c.execute("DELETE FROM datastore WHERE key = ?", ("stream_keys",))
+c.commit()
+c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+for d in (os.path.dirname(p), os.path.join(os.path.dirname(p), "tmp")):   # Vorschaubilder einer früheren Sendung (z. B. nach Stromausfall)
+    for n in ("thumbnail.jpg", "preview.gif"):
+        try: os.remove(os.path.join(d, n))
+        except OSError: pass
+b = os.path.join(os.path.dirname(p), "backup")   # Owncasts eigene Datenbank-Kopien (enthalten alte Schlüssel)
+if os.path.isdir(b) and not os.path.islink(b):
+    for n in os.listdir(b):
+        f = os.path.join(b, n)
+        if os.path.isfile(f) or os.path.islink(f): os.remove(f)' "$GLIVE_DATA/data/owncast.db" </dev/null
+}
+# ---- Wunsch der Webseite (live.php): sie bittet nur, root entscheidet
+glive_web_dir() {   # Ablage der Webseite: schreiben und betreten, nicht auflisten
+    install -d -m 0755 "$GLIVE_RUN"
+    install -d -m 0730 "$GLIVE_RUN/web"
+    chgrp "${GLIVE_APP:-${APP_USER:-ghostnode}}" "$GLIVE_RUN/web" 2>/dev/null || true
+}
+glive_web_note() {   # glive_web_note ID offen|zu|abgelehnt|fehler → Antwort für die Webseite
+    printf '%s %s\n' "$1" "$2" > "$GLIVE_RUN/web-ergebnis.neu" && chmod 644 "$GLIVE_RUN/web-ergebnis.neu" && mv -f "$GLIVE_RUN/web-ergebnis.neu" "$GLIVE_RUN/web-ergebnis"
+}
+glive_web_tool() {   # Frage an die Webseite (als deren Benutzer): 0 ja/frei, 3 nein/Not-Stopp, alles andere = Fehler
+    local out rc=0
+    out=$(timeout 10 runuser -u "${GLIVE_APP:-${APP_USER:-ghostnode}}" -- php -d display_errors=0 "${GLIVE_TOOL:-${WEB_DIR:-}/tools/ghostlive.php}" "$@" </dev/null 2>/dev/null) || rc=$?
+    [ "$rc" = 0 ] && [ "$out" != GLIVE-OK ] && rc=1   # Ja nur mit dem festen Wort (leere/abgeschnittene Datei → Fehler)
+    return "$rc"
+}
+glive_web_check() { glive_web_tool pruefen "$1"; }   # glive_web_check ID (Recht, Sperre, Sitzungen, Not-Stopp prüft die Webseite)
+glive_web_stopp() { glive_web_tool stopp; }          # Not-Stopp der Zentrale: 0 = frei, 3 = gedrückt
+glive_web_wunsch() {   # „auf <id> <bis>“ / „zu <id> 0“ – Datei der Webseite, Inhalt nie vertrauenswürdig
+    local f="$GLIVE_RUN/web/soll" line='' was id bis now max
+    [ -e "$f" ] || [ -L "$f" ] || return 0
+    if [ -f "$f" ] && [ ! -L "$f" ]; then line=$(timeout 2 head -c 80 -- "$f" 2>/dev/null); fi
+    rm -f "${f:?}"
+    [[ "$line" =~ ^(auf|zu)\ ([0-9a-f]{16})\ ([0-9]{1,12})$ ]] || return 0
+    was=${BASH_REMATCH[1]}; id=${BASH_REMATCH[2]}; bis=${BASH_REMATCH[3]}
+    if [ "$was" = zu ]; then
+        if [ "$(cat "$GLIVE_RUN/web-id" 2>/dev/null)" = "$id" ]; then glive_log "Sendefenster über die Webseite geschlossen"; glive_zu; fi
+        glive_web_note "$id" zu; return 0
+    fi
+    now=$(date +%s); max=$((now + GLIVE_MAX_H * 3600))
+    [ "$bis" -le "$max" ] || bis=$max
+    # ein Fenster aus dem Terminal (ohne web-id) hat Vorrang und wird nie von der Webseite abgelöst
+    if [ "$bis" -le "$now" ] || glive_lockdown || ! systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null \
+        || { [ -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web-id" ]; } || ! glive_web_check "$id"; then
+        glive_web_note "$id" abgelehnt; return 0
+    fi
+    glive_zu   # immer mit frischem Dienst beginnen (alte Schlüssel weg, Laufzeitgrenze neu)
+    glive_wait || { glive_web_note "$id" fehler; return 0; }
+    printf '%s\n' "$id" > "$GLIVE_RUN/web-id"; chmod 644 "$GLIVE_RUN/web-id"
+    printf '%s\n' "$bis" > "$GLIVE_RUN/offen.neu"; chmod 644 "$GLIVE_RUN/offen.neu"; mv -f "$GLIVE_RUN/offen.neu" "$GLIVE_RUN/offen"
+    glive_web_note "$id" offen
+    glive_log "Sendefenster über die Webseite geöffnet"
+}
+glive_wache() {   # alle 30 s (Timer)
+    local t rc=0 id
+    if glive_off; then
+        rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/web/soll"
+        systemctl is-active --quiet "$GLIVE_RTMPS_UNIT" 2>/dev/null && systemctl stop "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1
+        systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null && systemctl stop "$GLIVE_UNIT" >/dev/null 2>&1
+        return 0
+    fi
+    systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null || { rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id"; glive_web_wunsch; return 0; }
+    glive_web_dir
+    glive_web_wunsch
+    t=$(glive_until)
+    if [ -e "$GLIVE_RUN/offen" ]; then
+        if [ -z "$t" ] || [ "$(date +%s)" -ge "$t" ]; then glive_log "Sendefenster abgelaufen"; glive_zu; return 0; fi
+        if glive_lockdown; then glive_log "Lockdown – Sendefenster geschlossen"; glive_zu; return 0; fi
+        # Not-Stopp der Zentrale gilt für JEDES Fenster, auch aus dem Terminal. Neustart statt „disconnect“: das lehnt Owncast kurz nach
+        # dem Verbinden noch ab. Ein Fehler zählt erst beim zweiten Mal (dann zu)
+        rc=0; glive_web_stopp || rc=$?
+        if [ "$rc" = 0 ]; then rm -f "${GLIVE_RUN:?}/stopp-fehler"
+        elif [ "$rc" = 3 ] || [ -e "$GLIVE_RUN/stopp-fehler" ]; then glive_log "Not-Stopp der Zentrale (Prüfung $rc) – Sendefenster geschlossen"; glive_zu; return 0
+        else : > "$GLIVE_RUN/stopp-fehler"; fi
+        rc=0
+        if [ -e "$GLIVE_RUN/web-id" ]; then   # Fenster der Webseite: ist es noch erlaubt? Ein Fehler zählt erst beim zweiten Mal
+            id=$(cat "$GLIVE_RUN/web-id" 2>/dev/null); rc=0; glive_web_check "$id" || rc=$?
+            if [ "$rc" = 0 ]; then rm -f "${GLIVE_RUN:?}/web-fehler"
+            elif [ "$rc" = 3 ] || [ -e "$GLIVE_RUN/web-fehler" ]; then glive_log "Sendefenster der Webseite nicht mehr erlaubt (Prüfung $rc) – geschlossen"; glive_zu; return 0
+            else : > "$GLIVE_RUN/web-fehler"; fi
+            rc=0
+        fi
+        glive_online || rc=$?
+        [ "$rc" != 2 ] || return 0
+        if [[ "$GLIVE_KBIT" =~ ^[0-9]+$ ]] && [ "$GLIVE_KBIT" -gt "$GLIVE_MAX_KBIT" ]; then glive_log "Sender über $GLIVE_MAX_KBIT kbit/s ($GLIVE_KBIT) – getrennt"; glive_zu; fi
+        return 0
+    fi
+    glive_online || rc=$?
+    [ "$rc" = 0 ] && { glive_log "Sendung ohne offenes Sendefenster – getrennt"; glive_zu; }
+    return 0
+}
+GLIVE_FUNKTIONEN="glive_env_val rand glive_api glive_key_set glive_online glive_off glive_until glive_window_open glive_lockdown glive_log glive_zu glive_vorstart glive_wache glive_health glive_wait glive_web_dir glive_web_note glive_web_tool glive_web_check glive_web_stopp glive_web_wunsch"
+glive_vars_text() {   # feste Werte für die erzeugten Skripte (sicher gequotet)
+    local v GLIVE_APP=${APP_USER:-ghostnode} GLIVE_TOOL=${GLIVE_TOOL:-${WEB_DIR:-/var/www/ghostnode}/tools/ghostlive.php}
+    for v in GLIVE_APP GLIVE_TOOL GLIVE_MAX_H GLIVE_WAIT GLIVE_ENV GLIVE_AUS GLIVE_LOCKDOWN GLIVE_RUN GLIVE_DATA GLIVE_DIR GLIVE_PORT GLIVE_USER GLIVE_UNIT GLIVE_RTMPS_UNIT GLIVE_MAX_KBIT; do printf '%s=%q\n' "$v" "${!v}"; done
+}
+glive_helper_text() {
+    echo '#!/bin/bash'
+    echo '# SPDX-License-Identifier: AGPL-3.0-only'
+    echo "# erzeugt von ghostnode-root.sh (Block gn-ghostlive) – Aufruf: $(basename "$GLIVE_HELPER") vorstart|wache"
+    echo 'set -u; umask 077'
+    glive_vars_text
+    # shellcheck disable=SC2086   # feste Liste von Funktionsnamen
+    declare -f $GLIVE_FUNKTIONEN
+    cat <<'EOF'
+case "${1:-}" in
+    vorstart) glive_vorstart ;;
+    wache) glive_wache ;;
+    *) echo "Aufruf: $0 vorstart|wache" >&2; exit 2 ;;
+esac
+EOF
+}
+
+# ---- Installation
+glive_installed() { [ -f "$GLIVE_ENV" ] && [ -x "$GLIVE_DIR/owncast" ]; }
+glive_current() { local l; l=$(readlink "$GLIVE_DIR/owncast" 2>/dev/null) || return 0; l=${l#owncast-}; printf '%s' "${l%/owncast}"; }
+glive_arch() { case "$(dpkg --print-architecture 2>/dev/null)" in amd64) echo amd64 ;; arm64) echo arm64 ;; *) return 1 ;; esac; }
+glive_host() {   # --host= > gespeichert > live.<domain>; nie die Adresse der Webseite selbst
+    local h='' a
+    for a in "${ARGS[@]}"; do [[ "$a" == --host=* ]] && h=${a#--host=}; done
+    [ -n "$h" ] || h=$(glive_env_val GLIVE_URL); h=${h#https://}
+    [ -n "$h" ] || h="live.${DOMAIN:-}"
+    h=$(printf '%s' "$h" | tr 'A-Z' 'a-z')
+    [[ "$h" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || die "Ungültige Adresse für GhostLive: $h"
+    [ "$h" != "${DOMAIN:-}" ] && [ "$h" != "www.${DOMAIN:-}" ] || die "GhostLive braucht eine EIGENE Adresse, nicht die der Webseite."
+    printf '%s' "$h"
+}
+glive_as() { runuser -u "$GLIVE_USER" -- "$@" </dev/null; }   # Dateien im Ordner des Dienstes nie als root anfassen (Verknüpfungen)
+glive_health() { [ "$(curl --noproxy '*' -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$GLIVE_PORT/api/status" 2>/dev/null)" = 200 ]; }
+glive_wait() { local i=0; while [ "$i" -lt "$GLIVE_WAIT" ] && ! glive_health; do sleep 1; i=$((i + 1)); done; glive_health; }
+glive_download() {   # glive_download VERSION – feste Version laden, SHA-256 prüfen, dann erst entpacken (nur die eine Datei)
+    local v=$1 arch want tmp file dst=$GLIVE_DIR/owncast-$1
+    [ -x "$dst/owncast" ] && return 0
+    [ "$v" = "$GLIVE_VERSION" ] || die "Owncast $v fehlt unter $dst und ist nicht die festgelegte Version – nichts geändert."
+    arch=$(glive_arch) || die "GhostLive gibt es nur für amd64/arm64."
+    want=$GLIVE_SHA256_AMD64; file=owncast-$v-linux-64bit.zip
+    [ "$arch" = arm64 ] && { want=$GLIVE_SHA256_ARM64; file=owncast-$v-linux-arm64.zip; }
+    tmp=$(mktemp -d) || die "Kein temporärer Ordner."
+    curl -fsSL -m 600 -o "$tmp/$file" "$GLIVE_BASE_URL/v$v/$file" || { rm -rf "${tmp:?}"; die "Owncast $v ließ sich nicht laden – nichts geändert."; }
+    printf '%s  %s\n' "$want" "$tmp/$file" | sha256sum -c --quiet - >/dev/null 2>&1 || { rm -rf "${tmp:?}"; die "Prüfsumme von $file stimmt NICHT – nichts installiert."; }
+    python3 -I -c 'import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z, open(sys.argv[2], "wb") as out: out.write(z.read("owncast"))' "$tmp/$file" "$tmp/owncast" \
+        || { rm -rf "${tmp:?}"; die "Archiv $file hat nicht den erwarteten Inhalt – nichts installiert."; }
+    install -d -m 0755 "$GLIVE_DIR" "$dst"
+    install -m 0755 "$tmp/owncast" "$dst/owncast"   # root-eigen: der Dienst kann sein Programm nicht ändern
+    rm -rf "${tmp:?}"
+    ok "Owncast $v geladen (SHA-256 geprüft)"
+}
+glive_link() { ln -sfn "owncast-$1/owncast" "$GLIVE_DIR/owncast.neu" && mv -Tf "$GLIVE_DIR/owncast.neu" "$GLIVE_DIR/owncast"; }
+# shellcheck disable=SC2034   # save_kv liest die Werte über den Namen
+glive_env_write() {   # glive_env_write HOST PASSWORT – 0640 root:<Web-Benutzer>
+    local GLIVE_URL="https://$1" GLIVE_LOCAL="http://127.0.0.1:$GLIVE_PORT" GLIVE_ADMIN_PASSWORD=$2
+    install -d -m 0750 "$CONF_DIR"
+    ( umask 077; save_kv "$GLIVE_ENV" GLIVE_URL GLIVE_LOCAL GLIVE_ADMIN_PASSWORD )
+    chown "root:${APP_USER:-root}" "$GLIVE_ENV" "$CONF_DIR" 2>/dev/null || true
+    chmod 640 "$GLIVE_ENV"; chmod 750 "$CONF_DIR"
+}
+glive_put() {   # glive_put PFAD-unter-config JSON-Wert
+    [ "$(printf '{"value":%s}' "$2" | glive_api POST "/api/admin/config/$1" -)" = 200 ] || { echo "GhostLive: Einstellung $1 abgelehnt" >&2; return 1; }
+}
+glive_settings() {   # ein Kanal, eine Stufe 720p30 2500+128, alles Zusätzliche aus (wiederholbar)
+    glive_put name '"GhostLive"' && glive_put serversummary '"Livestream auf GhostNode"' && glive_put pagecontent '""' \
+        && glive_put welcomemessage '""' && glive_put socialhandles '[]' && glive_put tags '[]' \
+        && glive_put chat/disable true && glive_put directoryenabled false && glive_put federation/enable false \
+        && glive_put nsfw false && glive_put disablesearchindexing true && glive_put hideviewercount true \
+        && glive_put notifications/browser '{"enabled":false}' && glive_put notifications/discord '{"enabled":false}' \
+        && glive_put video/streamlatencylevel 2 \
+        && glive_put video/streamoutputvariants '[{"name":"720p","videoBitrate":2500,"audioBitrate":128,"scaledHeight":720,"framerate":30,"cpuUsageLevel":2}]'
+}
+glive_ns_main() {   # läuft NUR im eigenen Netz-/Prozess-Namensraum (glive_first_setup); Rückgabe 3 = gespeichertes Passwort passt nicht
+    local i=0 pid new rc=0
+    ip link set lo up || return 1
+    cd "$GLIVE_DATA" || return 1
+    runuser -u "$GLIVE_USER" -- env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$GLIVE_DATA" "$GLIVE_DIR/owncast" -webserverip=127.0.0.1 -webserverport="$GLIVE_PORT" </dev/null >"$GLIVE_NSLOG" 2>&1 &
+    pid=$!
+    while [ "$i" -lt "$GLIVE_WAIT" ] && [ "$(glive_api GET /api/status)" != 200 ]; do sleep 1; i=$((i + 1)); done
+    new=$(glive_env_val GLIVE_ADMIN_PASSWORD)
+    if [ "$(glive_api GET /api/admin/status)" != 200 ]; then
+        if [ "$(GLIVE_PW=abc123 glive_api GET /api/admin/status)" != 200 ]; then rc=3
+        else [ "$(printf '{"value":"%s"}' "$new" | GLIVE_PW=abc123 glive_api POST /api/admin/config/adminpass -)" = 200 ] || rc=1; fi
+    fi
+    # RTMP-Bindung zuletzt: erst damit gilt die Datenbank als eingerichtet (vorstart)
+    [ "$rc" != 0 ] || { glive_key_set "$(rand 48)" && glive_settings && glive_put rtmpserverbindaddress '"127.0.0.1"'; } || rc=1
+    kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+    return "$rc"
+}
+glive_ns_text() {   # glive_ns_text LOGDATEI → Skript für den eigenen Namensraum (ohne Geheimnisse)
+    echo 'set -u; umask 077'
+    glive_vars_text
+    printf '%s=%q\n' GLIVE_WAIT "$GLIVE_WAIT" GLIVE_NSLOG "$1"
+    # shellcheck disable=SC2086
+    declare -f $GLIVE_FUNKTIONEN glive_put glive_settings glive_ns_main
+    echo 'glive_ns_main'
+}
+glive_seeded() {   # 0 = Datenbank ist von uns eingerichtet (RTMP nur 127.0.0.1)
+    glive_as python3 -I -c 'import os, sqlite3, sys
+p = sys.argv[1]
+if not os.path.isfile(p): sys.exit(1)
+c = sqlite3.connect("file:" + p + "?mode=ro", uri=True)
+r = c.execute("SELECT value FROM datastore WHERE key = ?", ("rtmp_bind_address",)).fetchone()
+sys.exit(0 if r and bytes(r[0]).endswith(b"\x09127.0.0.1") else 1)' "$GLIVE_DATA/data/owncast.db" 2>/dev/null
+}
+glive_db_aside() {
+    local n; n=$(date +%Y%m%d-%H%M%S)
+    # shellcheck disable=SC2016   # läuft als Dienst-Benutzer, Werte als Argumente
+    glive_as sh -c 'cd "$1/data" || exit 0; for f in owncast.db owncast.db-wal owncast.db-shm; do [ ! -e "$f" ] || mv -f "$f" "$f.alt-$2"; done' sh "$GLIVE_DATA" "$n"
+}
+glive_first_setup() {   # Erststart ohne Netz: nichts auf diesem Server erreicht die Werksvorgaben
+    local log rc=0 n
+    command -v unshare >/dev/null && command -v ip >/dev/null || die "unshare/ip fehlen (Pakete util-linux, iproute2) – GhostLive nicht eingerichtet."
+    log=$(mktemp) || die "Kein temporärer Ordner."
+    for n in 1 2; do
+        rc=0; unshare --net --pid --fork --mount-proc --kill-child bash -c "$(glive_ns_text "$log")" </dev/null || rc=$?
+        [ "$rc" = 3 ] && [ "$n" = 1 ] || break
+        warn "GhostLive: vorhandene Datenbank passt nicht zum gespeicherten Zugang – beiseitegelegt, Einstellungen neu."
+        glive_db_aside
+    done
+    if [ "$rc" != 0 ] || ! glive_seeded; then
+        tail -n 5 "$log" 2>/dev/null | cut -c1-200 | sed 's/^/    /'; rm -f "${log:?}"
+        die "GhostLive: Einrichtung ohne Netz fehlgeschlagen (Code $rc) – Dienst bleibt aus."
+    fi
+    rm -f "${log:?}"
+    ok "Erststart ohne Netz: eigenes Passwort, RTMP nur 127.0.0.1, Chat/Föderation/Verzeichnis aus"
+}
+glive_unit_text() {
+    local uid gid
+    uid=$(id -u "$GLIVE_USER" 2>/dev/null) || uid=$GLIVE_USER
+    gid=$(id -g "$GLIVE_USER" 2>/dev/null) || gid=$GLIVE_USER
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – GhostLive (Owncast), Web nur 127.0.0.1:$GLIVE_PORT, RTMP nur 127.0.0.1:$GLIVE_RTMP_PORT
+[Unit]
+Description=GhostLive (eigener Livestream, Owncast)
+After=network.target
+ConditionPathExists=!$GLIVE_AUS
+StartLimitIntervalSec=60
+StartLimitBurst=20
+
+[Service]
+User=$GLIVE_USER
+Group=$GLIVE_USER
+Environment=HOME=$GLIVE_DATA
+WorkingDirectory=$GLIVE_DATA
+ExecStartPre=+$GLIVE_HELPER vorstart
+ExecStart=$GLIVE_DIR/owncast -webserverip=127.0.0.1 -webserverport=$GLIVE_PORT
+# nach dem Ende bleibt kein Bild der Sendung liegen (data/tmp ist bewusst kein tmpfs)
+ExecStopPost=-/bin/rm -f $GLIVE_DATA/data/tmp/thumbnail.jpg $GLIVE_DATA/data/tmp/preview.gif $GLIVE_DATA/data/thumbnail.jpg $GLIVE_DATA/data/preview.gif
+Restart=always
+RestartSec=10
+TimeoutStopSec=15
+# Obergrenze auch ohne Wächter: jedes Sendefenster beginnt mit einem Neustart; nach dieser Laufzeit startet systemd neu (vorstart: zu)
+RuntimeMaxSec=$GLIVE_RUNTIME_MAX
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=$GLIVE_DATA
+TemporaryFileSystem=$GLIVE_DATA/data/hls:size=$GLIVE_HLS_TMPFS,mode=0700,uid=$uid,gid=$gid
+PrivateTmp=true
+PrivateDevices=true
+ProtectProc=invisible
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+RemoveIPC=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+IPAddressDeny=any
+IPAddressAllow=localhost
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+MemoryMax=1536M
+CPUQuota=300%
+CPUWeight=50
+Nice=5
+TasksMax=256
+LimitNOFILE=8192
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+glive_timer_units() {
+    cat > "$GLIVE_UNIT_DIR/$GLIVE_UNIT-wache.service" <<EOF
+# erzeugt von ghostnode-root.sh – GhostLive-Wächter (Sendefenster, Bitrate, Not-Stopp)
+[Unit]
+Description=GhostLive-Wächter
+
+[Service]
+Type=oneshot
+ExecStart=$GLIVE_HELPER wache
+TimeoutStartSec=120
+EOF
+    cat > "$GLIVE_UNIT_DIR/$GLIVE_UNIT-wache.timer" <<EOF
+# erzeugt von ghostnode-root.sh – alle 30 s
+[Unit]
+Description=GhostLive-Wächter (alle 30 s)
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=30s
+AccuracySec=5s
+Unit=$GLIVE_UNIT-wache.service
+
+[Install]
+WantedBy=timers.target
+EOF
+}
+
+# ---- Versionswechsel mit Rückweg (Programm + Datenstand gemeinsam, wie GhostCode)
+glive_offen() { cat "$GLIVE_WECHSEL" 2>/dev/null || true; }
+glive_snapshot() {
+    systemctl stop "$GLIVE_UNIT" 2>/dev/null || return 1
+    glive_as rm -rf "${GLIVE_DATA:?}/vorher" "${GLIVE_DATA:?}/vorher.neu"
+    glive_as cp -a "$GLIVE_DATA/data" "$GLIVE_DATA/vorher.neu" && glive_as mv "$GLIVE_DATA/vorher.neu" "$GLIVE_DATA/vorher"
+}
+glive_back() {   # glive_back ALTE-VERSION
+    [ -n "$1" ] && [ -x "$GLIVE_DIR/owncast-$1/owncast" ] && glive_as test -d "$GLIVE_DATA/vorher" || return 1
+    systemctl stop "$GLIVE_UNIT" 2>/dev/null || return 1
+    glive_link "$1" || return 1
+    glive_as rm -rf "${GLIVE_DATA:?}/kaputt"
+    if glive_as test -d "$GLIVE_DATA/data"; then glive_as mv "$GLIVE_DATA/data" "$GLIVE_DATA/kaputt" || return 1; fi
+    glive_as mv "$GLIVE_DATA/vorher" "$GLIVE_DATA/data" || return 1
+    rm -f "${GLIVE_WECHSEL:?}"
+    glive_as rm -rf "${GLIVE_DATA:?}/kaputt"
+    glive_off && return 0
+    systemctl restart "$GLIVE_UNIT" || true
+    glive_wait
+}
+glive_recover() {   # unterbrochener Versionswechsel: läuft die neue Version, ist er fertig – sonst zurück
+    local old cur
+    old=$(glive_offen); cur=$(glive_current)
+    [ -n "$old" ] || { glive_as rm -rf "${GLIVE_DATA:?}/kaputt"; return 0; }
+    [[ "$old" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$ ]] || die "GhostLive: $GLIVE_WECHSEL ist beschädigt – nichts geändert."
+    if [ "$cur" != "$old" ] && ! glive_off && glive_health; then
+        rm -f "${GLIVE_WECHSEL:?}"; glive_as rm -rf "${GLIVE_DATA:?}/vorher" "${GLIVE_DATA:?}/kaputt"
+        ok "GhostLive: der unterbrochene Versionswechsel ist abgeschlossen ($cur läuft)"
+    elif glive_as test -d "$GLIVE_DATA/vorher"; then
+        warn "GhostLive: ein Versionswechsel wurde unterbrochen – zurück auf $old."
+        glive_back "$old" || die "GhostLive: Rückweg auf $old gescheitert – Sicherung: $GLIVE_DATA/vorher (journalctl -u $GLIVE_UNIT)"
+    else
+        [ -x "$GLIVE_DIR/owncast-$old/owncast" ] || die "GhostLive: Programm $old fehlt – nichts geändert."
+        glive_link "$old" || die "GhostLive: Rückweg auf $old gescheitert."
+        rm -f "${GLIVE_WECHSEL:?}"; glive_as rm -rf "${GLIVE_DATA:?}/kaputt"
+    fi
+}
+glive_prune() {   # nur die laufende und die vorige Version behalten
+    local d keep
+    keep=" owncast-$(glive_current) owncast-$1 "
+    for d in "$GLIVE_DIR"/owncast-[0-9]*; do
+        [ -d "$d" ] && [ ! -L "$d" ] && [[ "$keep" != *" ${d##*/} "* ]] && rm -rf "${d:?}"
+    done
+    return 0
+}
+
+# ---- nginx: HLS öffentlich, RTMPS über stream
+glive_nginx_proxy() {
+    echo "        if (!-f $GLIVE_RUN/offen) { return 404; }"   # ohne Sendefenster nichts
+    echo "        limit_except GET { deny all; }"
+    echo "        proxy_pass http://127.0.0.1:$GLIVE_PORT\$uri;"   # nur der bereinigte Pfad, keine Anfrage-Parameter
+    echo "        proxy_http_version 1.1;"
+    echo "        proxy_set_header Host \$host;"
+    echo "        proxy_set_header Connection \"\";"
+    echo "        proxy_set_header X-Forwarded-For \$remote_addr;"
+    echo "        proxy_set_header X-Forwarded-Proto https;"
+    echo "        proxy_hide_header Set-Cookie;"
+    echo "        proxy_hide_header Access-Control-Allow-Origin;"
+    echo "        proxy_cache gnglive;"
+    echo "        proxy_cache_key \$uri;"
+    echo "        proxy_cache_lock on;"
+}
+glive_nginx_conf() {   # glive_nginx_conf HOST TLS(0|1) → vhost; ohne Zertifikat nur ACME + 503
+    local host=$1 v6='' cert="$GLIVE_LE_LIVE/$1" hsts
+    [ -s /proc/net/if_inet6 ] && v6=1
+    hsts="max-age=31536000$([ "${HSTS_SUBDOMAINS:-1}" = 1 ] && echo '; includeSubDomains')"
+    echo "# erzeugt von ghostnode-root.sh – 🔴 GhostLive für $host (nicht von Hand ändern, „ghostnode ghostlive update“ schreibt neu)"
+    if [ "$2" = 1 ]; then
+        echo "limit_conn_zone \$binary_remote_addr zone=gnglive_ip:2m;"
+        echo "limit_conn_zone \$server_name zone=gnglive_all:1m;"
+        echo "proxy_cache_path $GLIVE_CACHE levels=1:2 keys_zone=gnglive:2m max_size=128m inactive=1m use_temp_path=off;"
+    fi
+    echo "server {"
+    echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
+    echo "    server_name $host;"
+    echo "    server_tokens off;"
+    echo "    access_log off;"
+    echo "    location /.well-known/acme-challenge/ { root $GLIVE_ACME; }"
+    if [ "$2" = 1 ]; then echo "    location / { return 404; }"; else echo "    location / { return 503; }"; fi
+    echo "}"
+    [ "$2" = 1 ] || return 0
+    echo "server {"
+    echo "    listen 443 ssl$(nginx_h2_listen);"; [ -n "$v6" ] && echo "    listen [::]:443 ssl$(nginx_h2_listen);"; nginx_h2_on
+    echo "    server_name $host;"
+    echo "    server_tokens off;"
+    echo "    ssl_certificate $cert/fullchain.pem;"; echo "    ssl_certificate_key $cert/privkey.pem;"
+    echo "    ssl_protocols TLSv1.2 TLSv1.3;"
+    echo "    add_header Strict-Transport-Security \"$hsts\" always;"
+    echo "    add_header X-Content-Type-Options nosniff always;"
+    echo "    add_header Referrer-Policy no-referrer always;"
+    echo "    add_header Access-Control-Allow-Origin \"*\" always;"   # Player auf der Webseite (andere Adresse); Video ist ohnehin öffentlich, ohne Cookies
+    echo "    access_log off;"
+    echo "    error_log /var/log/nginx/$GLIVE_NAME.error.log crit;"
+    echo "    client_max_body_size 1k;"
+    echo "    limit_conn gnglive_ip 8;"
+    echo "    limit_conn gnglive_all 100;"
+    echo "    limit_conn_status 429;"
+    echo "    limit_rate 500k;"
+    echo "    location ~ \"^/hls/([0-9]/)?[A-Za-z0-9_-]{1,80}\\.(m3u8|ts)\$\" {"; glive_nginx_proxy; echo "    }"
+    echo "    location = /thumbnail.jpg {"; glive_nginx_proxy; echo "    }"
+    echo "    location / { return 404; }"
+    echo "}"
+}
+glive_nginx_reload() { svc reload nginx 2>/dev/null || svc restart nginx 2>/dev/null; }
+glive_nginx() {   # vhost schreiben, prüfen, bei Fehler zurücknehmen → 0 ok
+    local host=$1 f="$GLIVE_NGINX_DIR/sites-available/$GLIVE_NAME.conf" l="$GLIVE_NGINX_DIR/sites-enabled/$GLIVE_NAME.conf" bak='' tls=0 why
+    command -v nginx >/dev/null || { warn "GhostLive: nginx fehlt – zuerst: ghostnode install"; return 1; }
+    [ -s "$GLIVE_LE_LIVE/$host/fullchain.pem" ] && [ -s "$GLIVE_LE_LIVE/$host/privkey.pem" ] && tls=1
+    install -d -m 0755 "$GLIVE_NGINX_DIR/sites-available" "$GLIVE_NGINX_DIR/sites-enabled" "$GLIVE_ACME" "$GLIVE_CACHE" 2>/dev/null || true
+    [ -f "$f" ] && { bak="$f.bak"; cp -p "$f" "$bak"; }
+    glive_nginx_conf "$host" "$tls" > "$f"; ln -sf "$f" "$l"
+    if ! nginx -t >/dev/null 2>&1; then
+        why=$(nginx -t 2>&1 | tail -2 || true)
+        if [ -n "$bak" ]; then mv "$bak" "$f"; else rm -f "${l:?}" "${f:?}"; fi
+        warn "GhostLive: nginx-Konfiguration fehlerhaft – zurückgenommen: $why"; return 1
+    fi
+    [ -z "$bak" ] || rm -f "${bak:?}"
+    glive_nginx_reload || { warn "GhostLive: nginx ließ sich nicht neu laden."; return 1; }
+    [ "$tls" = 1 ] && ok "nginx: https://$host/ → nur HLS und Vorschaubild, nur bei offenem Sendefenster" || warn "nginx: $host noch ohne Zertifikat – nur 503 (DNS prüfen, dann: ghostnode ghostlive update)"
+}
+glive_old_stream_file() { printf '%s' "$GLIVE_NGINX_DIR/modules-enabled/zz-$GLIVE_NAME-stream.conf"; }   # früherer Stand: Block im Haupt-nginx
+glive_old_stream_cleanup() {   # alte Datei weg und Haupt-nginx neu laden bzw. wieder starten
+    local f; f=$(glive_old_stream_file)
+    [ -e "$f" ] || return 0
+    rm -f "${f:?}"
+    if nginx -t >/dev/null 2>&1; then glive_nginx_reload || warn "GhostLive: nginx ließ sich nicht neu laden – nginx -t"; fi
+    ok "alten RTMPS-Block aus dem Haupt-nginx entfernt"
+}
+glive_rtmps_on() { [ -f "$GLIVE_UNIT_DIR/$GLIVE_RTMPS_UNIT.service" ] && [ -f "$GLIVE_RTMPS_CONF" ]; }
+glive_rtmps_holder() {   # wer lauscht wirklich auf dem RTMPS-Port: „eigen“ | „frei“ | Name des fremden Programms
+    local lines pid other
+    lines=$(ss -ltnpH "( sport = :$GLIVE_RTMPS_PORT )" 2>/dev/null || true)
+    [ -n "$lines" ] || { printf 'frei'; return 0; }
+    pid=$(systemctl show -p MainPID --value "$GLIVE_RTMPS_UNIT" 2>/dev/null || true)
+    if [[ "$pid" =~ ^[1-9][0-9]*$ ]]; then other=$(grep -v "pid=$pid," <<<"$lines" || true); else other=$lines; fi
+    [ -n "$other" ] || { printf 'eigen'; return 0; }
+    other=$(sed -n 's/.*users:(("\([^"]*\)".*/\1/p' <<<"$other" | head -n 1 || true)
+    printf '%s' "${other:-unbekannt}"
+}
+glive_modules_dir() { local d; d=$(nginx -V 2>&1 | grep -o -- '--modules-path=[^ ]*' | head -n 1 || true); d=${d#--modules-path=}; printf '%s' "${GLIVE_MODULES_DIR:-${d:-/usr/lib/nginx/modules}}"; }
+glive_rtmps_conf() {   # glive_rtmps_conf HOST → vollständige, eigene nginx-Konfiguration (nur stream)
+    local cert="$GLIVE_LE_LIVE/$1" v6=''
+    [ -s /proc/net/if_inet6 ] && v6=1
+    echo "# erzeugt von ghostnode-root.sh – 🔴 GhostLive RTMPS für $1: eigener nginx-Prozess ($GLIVE_RTMPS_UNIT), nicht Teil des Haupt-nginx"
+    if nginx -V 2>&1 | grep -- '--with-stream=dynamic' >/dev/null; then echo "load_module $(glive_modules_dir)/ngx_stream_module.so;"; fi
+    echo "user www-data;"
+    echo "worker_processes 1;"
+    echo "pid $GLIVE_RTMPS_RUN/nginx.pid;"
+    echo "error_log stderr crit;"
+    echo "events { worker_connections 512; }"
+    echo "stream {"
+    echo "    limit_conn_zone \$binary_remote_addr zone=gnglive_rtmps:1m;"
+    echo "    server {"
+    echo "        listen $GLIVE_RTMPS_PORT ssl;"; [ -n "$v6" ] && echo "        listen [::]:$GLIVE_RTMPS_PORT ssl;"
+    echo "        ssl_certificate $cert/fullchain.pem;"; echo "        ssl_certificate_key $cert/privkey.pem;"
+    echo "        ssl_protocols TLSv1.2 TLSv1.3;"
+    echo "        limit_conn gnglive_rtmps 3;"
+    echo "        proxy_upload_rate $GLIVE_UPLOAD_RATE;"
+    echo "        proxy_connect_timeout 5s;"
+    echo "        proxy_timeout 30s;"
+    echo "        proxy_pass 127.0.0.1:$GLIVE_RTMP_PORT;"
+    echo "    }"
+    echo "}"
+}
+glive_rtmps_unit_text() {
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – GhostLive RTMPS (eigener nginx nur für Port $GLIVE_RTMPS_PORT)
+[Unit]
+Description=GhostLive RTMPS-Eingang (eigener nginx)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=!$GLIVE_AUS
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+RuntimeDirectory=$GLIVE_RTMPS_UNIT
+ExecStartPre=$GLIVE_NGINX_BIN -t -q -c $GLIVE_RTMPS_CONF
+ExecStart=$GLIVE_NGINX_BIN -c $GLIVE_RTMPS_CONF -g "daemon off;"
+ExecReload=/bin/kill -HUP \$MAINPID
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+SystemCallArchitectures=native
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_KILL
+MemoryMax=128M
+TasksMax=16
+LimitNOFILE=1024
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+glive_le_hook_text() {   # glive_le_hook_text HOST – nach der Verlängerung nur die eigene Unit neu laden
+    printf '#!/bin/sh\n# erzeugt von ghostnode-root.sh – GhostLive RTMPS nach Verlängerung des Zertifikats neu laden\n[ "$RENEWED_LINEAGE" = "%s" ] || exit 0\n(systemctl try-reload-or-restart %s.service || true) >/dev/null 2>&1\nexit 0\n' "$GLIVE_LE_LIVE/$1" "$GLIVE_RTMPS_UNIT"
+}
+glive_stream_module() {   # Paket libnginx-mod-stream nur, wenn nginx das Modul getrennt lädt – nie nginx dabei hochziehen/ersetzen
+    local v sim
+    v=$(nginx -V 2>&1)
+    grep -- '--with-stream_ssl_module' <<<"$v" >/dev/null || { warn "GhostLive: dieses nginx kann kein RTMPS (stream_ssl fehlt)."; return 1; }
+    grep -- '--with-stream=dynamic' <<<"$v" >/dev/null || return 0
+    [ -f "$(glive_modules_dir)/ngx_stream_module.so" ] && return 0
+    sim=$(apt-get install -s libnginx-mod-stream 2>/dev/null) || { warn "GhostLive: Paket libnginx-mod-stream nicht verfügbar."; return 1; }
+    if grep -qE '^(Remv |Inst [^ ]+ \[)' <<<"$sim"; then
+        warn "GhostLive: libnginx-mod-stream würde nginx selbst verändern – zuerst „ghostnode update server“, dann „ghostnode ghostlive update“."; return 1
+    fi
+    install_quiet libnginx-mod-stream || { warn "GhostLive: libnginx-mod-stream ließ sich nicht installieren."; return 1; }
+    [ -f "$(glive_modules_dir)/ngx_stream_module.so" ] || { warn "GhostLive: stream-Modul nicht gefunden."; return 1; }
+}
+glive_ufw() {   # glive_ufw an|aus – nur 1936; 1935 wird nie geöffnet
+    command -v ufw >/dev/null 2>&1 || return 0
+    if [ "$1" = an ]; then ufw allow "$GLIVE_RTMPS_PORT/tcp" comment 'GhostLive RTMPS' >/dev/null 2>&1 || warn "ufw: Port $GLIVE_RTMPS_PORT nicht freigegeben – ufw allow $GLIVE_RTMPS_PORT/tcp"
+    else ufw delete allow "$GLIVE_RTMPS_PORT/tcp" >/dev/null 2>&1 || true; fi
+}
+glive_rtmps_remove() {   # Unit, Konfiguration, Hook und Firewall-Regel weg – nur, wenn GhostLive sie angelegt hat
+    [ -e "$GLIVE_UNIT_DIR/$GLIVE_RTMPS_UNIT.service" ] || [ -e "$GLIVE_RTMPS_CONF" ] || return 0
+    systemctl disable --now "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || true
+    glive_ufw aus
+    rm -f "${GLIVE_UNIT_DIR:?}/${GLIVE_RTMPS_UNIT:?}.service" "${GLIVE_RTMPS_CONF:?}" "${GLIVE_LE_HOOK:?}"
+    systemctl daemon-reload 2>/dev/null || true
+}
+glive_rtmps_wait() { local i; for i in 1 2 3 4 5; do [ "$(glive_rtmps_holder)" = eigen ] && return 0; [ "$i" = 5 ] || sleep 1; done; return 1; }
+glive_rtmps_apply() {   # glive_rtmps_apply HOST → 0 ok; fasst das Haupt-nginx nie an
+    local host=$1 who tmp unit changed=0 why
+    if [ ! -s "$GLIVE_LE_LIVE/$host/fullchain.pem" ] || [ ! -s "$GLIVE_LE_LIVE/$host/privkey.pem" ]; then
+        glive_rtmps_remove; warn "GhostLive: RTMPS erst mit Zertifikat – ghostnode ghostlive update"; return 1
+    fi
+    who=$(glive_rtmps_holder)
+    if [ "$who" != eigen ] && [ "$who" != frei ]; then
+        glive_rtmps_remove; warn "GhostLive: Port $GLIVE_RTMPS_PORT ist von „$who“ belegt – RTMPS nicht eingerichtet (Webseite unberührt)."; return 1
+    fi
+    glive_stream_module || return 1
+    install -d -m 0755 "$GLIVE_RTMPS_RUN"
+    tmp=$(mktemp "$GLIVE_RTMPS_CONF.XXXXXX") || { warn "GhostLive: RTMPS-Konfiguration nicht schreibbar."; return 1; }
+    glive_rtmps_conf "$host" > "$tmp"; chmod 644 "$tmp"
+    if ! nginx -t -q -c "$tmp" >/dev/null 2>&1; then
+        why=$(nginx -t -c "$tmp" 2>&1 | tail -2 | tr '\n' ' ' | cut -c1-200 || true)
+        rm -f "${tmp:?}"; warn "GhostLive: RTMPS-Konfiguration fehlerhaft – nichts geändert: $why"; return 1
+    fi
+    unit=$(glive_rtmps_unit_text)
+    cmp -s "$tmp" "$GLIVE_RTMPS_CONF" || changed=1
+    [ "$unit" = "$(cat "$GLIVE_UNIT_DIR/$GLIVE_RTMPS_UNIT.service" 2>/dev/null || true)" ] || changed=1
+    mv -f "$tmp" "$GLIVE_RTMPS_CONF"
+    printf '%s\n' "$unit" > "$GLIVE_UNIT_DIR/$GLIVE_RTMPS_UNIT.service"; chmod 644 "$GLIVE_UNIT_DIR/$GLIVE_RTMPS_UNIT.service"
+    install -d -m 0755 "$(dirname "$GLIVE_LE_HOOK")"
+    glive_le_hook_text "$host" > "$GLIVE_LE_HOOK"; chmod 755 "$GLIVE_LE_HOOK"
+    systemctl daemon-reload
+    if glive_off; then systemctl disable --now "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || true; return 0; fi
+    systemctl enable "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || warn "GhostLive: Autostart RTMPS nicht eingeschaltet – systemctl enable $GLIVE_RTMPS_UNIT"
+    # eine unveränderte, laufende Unit nie neu starten (eine laufende Sendung bliebe sonst hängen)
+    if [ "$changed" = 1 ] || [ "$who" != eigen ]; then
+        systemctl reset-failed "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || true
+        systemctl restart "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || true
+    fi
+    if ! glive_rtmps_wait; then
+        who=$(glive_rtmps_holder)
+        glive_rtmps_remove; warn "GhostLive: RTMPS-Dienst lauscht nicht auf $GLIVE_RTMPS_PORT (Port: $who) – zurückgenommen (journalctl -u $GLIVE_RTMPS_UNIT)."; return 1
+    fi
+    glive_ufw an
+    ok "RTMPS auf Port $GLIVE_RTMPS_PORT (eigener Dienst $GLIVE_RTMPS_UNIT) → Owncast (nur 127.0.0.1)"
+}
+glive_cert() {
+    local host=$1 out
+    [ -s "$GLIVE_LE_LIVE/$host/fullchain.pem" ] && [ -s "$GLIVE_LE_LIVE/$host/privkey.pem" ] && return 0
+    [ "${NO_TLS:-0}" = 1 ] && { warn "--no-tls: kein Zertifikat für $host – später: ghostnode ghostlive update"; return 1; }
+    [ -n "${LE_EMAIL:-}" ] || { warn "Keine E-Mail für Let's Encrypt (setup.conf) – kein Zertifikat für $host."; return 1; }
+    command -v certbot >/dev/null || apt-get install -y -qq certbot >/dev/null
+    out=$(certbot certonly --webroot -w "$GLIVE_ACME" --non-interactive --agree-tos -m "$LE_EMAIL" --keep-until-expiring --cert-name "$host" -d "$host" 2>&1) \
+        || { echo "$out" | tail -6 | sed 's/^/    /'; warn "Zertifikat für $host nicht erhalten – Port 80 offen, DNS richtig? Später: ghostnode ghostlive update"; return 1; }
+    ok "Zertifikat für $host (Verlängerung automatisch)"
+}
+glive_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner): nur Datenbank mit Einstellungen, keine Videostücke
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – Teil von ghostnode-backup: GhostLive (Einstellungen ohne Stream-Schlüssel; ghostlive.env liegt in den Einstellungen)
+if [ -f $GLIVE_DATA/data/owncast.db ]; then
+    runuser -u $GLIVE_USER -- python3 -I -c 'import shutil, sqlite3, sys, tempfile
+with tempfile.TemporaryDirectory(prefix=".sicherung-", dir=sys.argv[2]) as t:
+    s = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True); d = sqlite3.connect(t + "/db"); s.backup(d); s.close()
+    d.execute("PRAGMA journal_mode=DELETE"); d.execute("PRAGMA secure_delete=ON")
+    d.execute("DELETE FROM datastore WHERE key = ?", ("stream_keys",)); d.commit(); d.execute("VACUUM"); d.close()
+    with open(t + "/db", "rb") as f: shutil.copyfileobj(f, sys.stdout.buffer)' $GLIVE_DATA/data/owncast.db $GLIVE_DATA > "\$W/ghostlive.db" && [ -s "\$W/ghostlive.db" ] && chmod 600 "\$W/ghostlive.db" \\
+        || { echo "GhostLive-Backup fehlgeschlagen" >&2; GHOSTLIVE_BACKUP_FEHLER=1; }
+fi
+EOF
+}
+glive_preflight() {
+    [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
+    [ "${FRONT:-nginx}" = nginx ] || die "GhostLive braucht nginx vorne (mit Apache vorne kein RTMPS)."
+    [ "$HAS_SYSTEMD" = 1 ] || die "GhostLive braucht systemd."
+    glive_arch >/dev/null || die "GhostLive gibt es nur für amd64/arm64."
+    local free; free=$(df -Pk "${GLIVE_FREE_DIR:-/var/lib}" 2>/dev/null | awk 'NR==2 {print $4}')
+    [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -ge "$GLIVE_MIN_FREE_KB" ] \
+        || die "Zu wenig freier Platz für GhostLive: mindestens $((GLIVE_MIN_FREE_KB / 1048576)) GB nötig – nichts geändert."
+}
+glive_install() {   # „install“ und „update“ (auch aus „ghostnode update“, nur wenn eingerichtet) – wiederholbar
+    local host pw cur target switch='' unit_alt='' keep=0 neu=0
+    host=$(glive_host) || return 1
+    step "🔴 GhostLive – $host"
+    glive_preflight
+    glive_old_stream_cleanup
+    if ! glive_installed; then need_port "$GLIVE_PORT" owncast; need_port "$GLIVE_RTMP_PORT" owncast; fi   # 1936 prüft der RTMPS-Schritt selbst
+    command -v ffmpeg >/dev/null || install_quiet ffmpeg || die "ffmpeg fehlt und ließ sich nicht installieren – nichts geändert."
+    svc_user "$GLIVE_USER"
+    glive_recover
+    cur=$(glive_current); target=$GLIVE_VERSION
+    if [ -n "$cur" ] && [ "$cur" != "$target" ] && dpkg --compare-versions "$cur" gt "$target"; then
+        warn "GhostLive: installiert ist $cur, festgelegt $target – keine Rückstufung."; target=$cur
+    fi
+    if glive_off && [ -n "$cur" ] && [ "$cur" != "$target" ]; then   # ohne laufenden Dienst ließe sich die neue Version nicht prüfen
+        warn "GhostLive: per Not-Stopp aus – kein Versionswechsel (bleibt $cur). Nach „ghostnode ghostlive start“: ghostnode ghostlive update"; target=$cur
+    fi
+    # laufende Sendung nie durch ein Update abreißen
+    if glive_window_open && systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null; then
+        keep=1
+        if [ -n "$cur" ] && [ "$cur" != "$target" ]; then warn "GhostLive: Sendefenster offen – Versionswechsel auf $target beim nächsten Lauf (oder: ghostnode ghostlive senden aus)."; target=$cur; fi
+    fi
+    glive_download "$target"
+    install -d -m 0700 "$GLIVE_DATA" "$GLIVE_DATA/data" "$GLIVE_DATA/data/hls"
+    chown "$GLIVE_USER:$GLIVE_USER" "$GLIVE_DATA" "$GLIVE_DATA/data" "$GLIVE_DATA/data/hls" 2>/dev/null || true
+    pw=$(glive_env_val GLIVE_ADMIN_PASSWORD); [ -n "$pw" ] || { pw=$(rand 40); neu=1; }
+    install -d -m 0755 "$(dirname "$GLIVE_HELPER")" "$GLIVE_RUN"
+    ( umask 077; glive_helper_text > "$GLIVE_HELPER.neu" ) && chmod 700 "$GLIVE_HELPER.neu" && mv -f "$GLIVE_HELPER.neu" "$GLIVE_HELPER" || die "GhostLive: Wächter nicht schreibbar."
+    [ -f "$GLIVE_UNIT_DIR/$GLIVE_UNIT.service" ] && unit_alt=$(cat "$GLIVE_UNIT_DIR/$GLIVE_UNIT.service")
+    [ -n "$cur" ] && [ "$cur" != "$target" ] && glive_as test -f "$GLIVE_DATA/data/owncast.db" && switch=$cur
+    if [ -n "$switch" ]; then
+        glive_snapshot || { glive_off || systemctl restart "$GLIVE_UNIT" || true; die "GhostLive: Sicherung vor dem Versionswechsel nicht möglich – alte Version $switch bleibt."; }
+        printf '%s\n' "$switch" > "$GLIVE_WECHSEL" || die "GhostLive: Vermerk zum Versionswechsel nicht schreibbar."
+    fi
+    glive_link "$target" || die "GhostLive: Verweis auf $target ließ sich nicht setzen."
+    glive_env_write "$host" "$pw"
+    if [ "$neu" = 1 ] || ! glive_seeded; then   # auch bei verlorenem Zugang (ghostlive.env neu): die Datenbank passt dann nicht mehr
+        systemctl stop "$GLIVE_UNIT" >/dev/null 2>&1 || true
+        keep=0; glive_first_setup
+    fi
+    glive_unit_text > "$GLIVE_UNIT_DIR/$GLIVE_UNIT.service"; chmod 644 "$GLIVE_UNIT_DIR/$GLIVE_UNIT.service"
+    glive_timer_units
+    systemctl daemon-reload
+    if glive_off; then
+        systemctl disable --now "$GLIVE_UNIT" >/dev/null 2>&1 || true
+        warn "GhostLive ist per Not-Stopp aus und bleibt aus – wieder an: ghostnode ghostlive start"
+    else
+        systemctl enable "$GLIVE_UNIT" >/dev/null 2>&1 || warn "GhostLive: Autostart nicht eingeschaltet – systemctl enable $GLIVE_UNIT"
+        if [ "$keep" = 1 ]; then
+            [ "$unit_alt" = "$(cat "$GLIVE_UNIT_DIR/$GLIVE_UNIT.service")" ] || warn "GhostLive: Sendefenster offen – geänderter Dienst gilt nach dem nächsten Neustart."
+        else
+            systemctl restart "$GLIVE_UNIT" || true
+        fi
+        if ! glive_wait; then
+            [ -n "$switch" ] && glive_back "$switch" && die "GhostLive: Owncast $target startet nicht – Programm und Datenstand zurück auf $switch (journalctl -u $GLIVE_UNIT)."
+            die "GhostLive antwortet nicht auf 127.0.0.1:$GLIVE_PORT – journalctl -u $GLIVE_UNIT"
+        fi
+        if [ "$(glive_api GET /api/admin/status)" = 401 ]; then   # Datenbank passt nicht zum Zugang (z. B. aus einem alten Backup)
+            systemctl stop "$GLIVE_UNIT" >/dev/null 2>&1 || true
+            glive_first_setup
+            systemctl restart "$GLIVE_UNIT" || true
+            glive_wait || die "GhostLive antwortet nicht auf 127.0.0.1:$GLIVE_PORT – journalctl -u $GLIVE_UNIT"
+        fi
+        glive_settings || warn "GhostLive: Einstellungen nicht vollständig angewendet – ghostnode ghostlive update"
+        if [ -n "$switch" ]; then rm -f "${GLIVE_WECHSEL:?}"; glive_as rm -rf "${GLIVE_DATA:?}/vorher"; glive_prune "$switch"; fi
+        ok "Owncast $target läuft auf 127.0.0.1:$GLIVE_PORT (RTMP nur 127.0.0.1)"
+    fi
+    systemctl enable --now "$GLIVE_UNIT-wache.timer" >/dev/null 2>&1 || warn "GhostLive: Wächter nicht eingeschaltet – systemctl status $GLIVE_UNIT-wache.timer"
+    install -d -m 0750 "$CONF_DIR/backup.d"
+    glive_hook_text > "$GLIVE_HOOK"; chmod 640 "$GLIVE_HOOK"
+    if dns_ok "$host"; then glive_cert "$host" || true
+    else warn "GhostLive: $host zeigt (noch) nicht auf diesen Server – DNS-Eintrag anlegen, dann: ghostnode ghostlive update"; fi
+    glive_nginx "$host" || return 1
+    glive_rtmps_apply "$host" || true
+    echo "  Weiter: ghostnode ghostlive senden an → in OBS Server rtmps://$host:$GLIVE_RTMPS_PORT/live und den gezeigten Schlüssel eintragen"
+}
+
+# ---- Senden, Not-Stopp
+glive_has_tty() { [ -t 0 ] && { : > "$GLIVE_TTY"; } 2>/dev/null; }
+glive_senden() {   # glive_senden [an|aus]
+    local host key until
+    glive_installed || die "GhostLive ist nicht eingerichtet – zuerst: ghostnode ghostlive install"
+    case "${1:-}" in
+        '') if glive_window_open; then ok "Sendefenster offen bis $(date -d "@$(glive_until)" '+%d.%m. %H:%M')"; else ok "Sendefenster zu – öffnen: ghostnode ghostlive senden an"; fi; return 0 ;;
+        aus) glive_zu; ok "Sendefenster geschlossen – Schlüssel ungültig, Sender getrennt, von außen 404"; return 0 ;;
+        an) ;;
+        *) die "Aufruf: ghostnode ghostlive senden [an|aus]" ;;
+    esac
+    glive_has_tty || die "Der Schlüssel wird nur im Terminal gezeigt – bitte selbst in einer SSH-Sitzung ausführen."
+    glive_off && die "GhostLive ist per Not-Stopp aus – zuerst: ghostnode ghostlive start"
+    glive_lockdown && die "Lockdown ist an – kein Sendefenster."
+    local stopp=0; glive_web_stopp || stopp=$?
+    [ "$stopp" != 3 ] || die "Not-Stopp der Zentrale ist aktiv – aufheben können Besitzerin oder RootAdmin (Zentrale → GhostLive)."
+    [ "$stopp" = 0 ] || die "Der Not-Stopp der Zentrale lässt sich nicht prüfen (Webseite/Datenbank erreichbar?) – kein Sendefenster."
+    host=$(glive_host) || return 1
+    systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null || die "Der Dienst läuft nicht – ghostnode ghostlive status"
+    glive_rtmps_on || die "RTMPS ist noch nicht eingerichtet (DNS/Zertifikat/Port) – ghostnode ghostlive update"
+    if [ "$(glive_rtmps_holder)" != eigen ]; then   # einmal neu starten (z. B. Port war beim Hochfahren kurz belegt)
+        systemctl reset-failed "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || true
+        systemctl restart "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || true
+        glive_rtmps_wait || die "RTMPS-Dienst lauscht nicht auf $GLIVE_RTMPS_PORT (Port: $(glive_rtmps_holder)) – ghostnode ghostlive status"
+    fi
+    glive_zu   # ein altes Fenster endet immer zuerst (Neustart)
+    glive_wait || die "Der Dienst läuft nicht – ghostnode ghostlive status"
+    key=$(rand 40)
+    glive_key_set "$key" || { key=''; die "Schlüssel ließ sich nicht setzen – ghostnode ghostlive status"; }
+    until=$(($(date +%s) + GLIVE_MAX_H * 3600))
+    install -d -m 0755 "$GLIVE_RUN"
+    printf '%s\n' "$until" > "$GLIVE_RUN/offen.neu"; chmod 644 "$GLIVE_RUN/offen.neu"; mv -f "$GLIVE_RUN/offen.neu" "$GLIVE_RUN/offen"
+    {
+        printf '\n  GhostLive – Sendefenster bis %s (wird nur dieses eine Mal gezeigt)\n' "$(date -d "@$until" '+%d.%m. %H:%M')"
+        printf '    OBS Server : rtmps://%s:%s/live\n    Stream-Key : %s\n' "$host" "$GLIVE_RTMPS_PORT" "$key"
+        printf '    Ausgabe    : H.264 + AAC, 720p30, 2500–4500 kbit/s CBR, Keyframe 2 s\n'
+        printf '    Zuschauen  : https://%s/hls/stream.m3u8\n    Beenden    : ghostnode ghostlive senden aus\n\n' "$host"
+    } > "$GLIVE_TTY"
+    key=''
+    glive_log "Sendefenster geöffnet (bis $(date -d "@$until" '+%H:%M'))"
+    ok "Sendefenster offen (Schlüssel nur im Terminal gezeigt)"
+}
+glive_stop() {   # Not-Stopp: auch wenn etwas kaputt ist, am Ende ist alles zu
+    step "🔴 GhostLive – Not-Stopp"
+    install -d -m 0750 "$CONF_DIR"
+    : > "$GLIVE_AUS" || die "Merkdatei $GLIVE_AUS nicht schreibbar – sofort: systemctl stop $GLIVE_UNIT"
+    rm -f "${GLIVE_RUN:?}/offen"
+    glive_zu || true
+    local u rest=''
+    for u in "$GLIVE_RTMPS_UNIT" "$GLIVE_UNIT"; do
+        systemctl disable --now "$u" >/dev/null 2>&1 || true
+        if systemctl is-active --quiet "$u" 2>/dev/null; then systemctl kill -s KILL "$u" >/dev/null 2>&1 || true; fi
+        if systemctl is-active --quiet "$u" 2>/dev/null; then rest="$rest $u"; fi
+    done
+    [ -z "$rest" ] || { fail "GhostLive läuft noch – systemctl stop$rest"; return 1; }
+    glive_log "Not-Stopp"
+    ok "GhostLive ist aus (Schlüssel weg, Sender getrennt, von außen 404) und bleibt aus bis „ghostnode ghostlive start“"
+}
+glive_start() {
+    glive_installed || die "GhostLive ist nicht eingerichtet – zuerst: ghostnode ghostlive install"
+    rm -f "${GLIVE_AUS:?}" "${GLIVE_RUN:?}/offen"
+    systemctl enable "$GLIVE_UNIT" >/dev/null 2>&1 || true
+    systemctl restart "$GLIVE_UNIT" || true
+    glive_wait || die "GhostLive antwortet nicht – journalctl -u $GLIVE_UNIT"
+    if glive_rtmps_on; then
+        systemctl enable "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || true
+        systemctl reset-failed "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || true
+        systemctl restart "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || true
+        if glive_rtmps_wait; then glive_ufw an   # Regel fehlt, wenn RTMPS während des Not-Stopps eingerichtet wurde
+        else warn "RTMPS-Dienst lauscht nicht auf $GLIVE_RTMPS_PORT (Port: $(glive_rtmps_holder)) – journalctl -u $GLIVE_RTMPS_UNIT"; fi
+    fi
+    systemctl enable --now "$GLIVE_UNIT-wache.timer" >/dev/null 2>&1 || true
+    ok "GhostLive läuft wieder (noch ohne Sendefenster: ghostnode ghostlive senden an)"
+}
+
+# ---- Zustand, Selbsttest, Entfernen
+glive_local_only() {   # glive_local_only PORT → 0, wenn auf PORT nichts außer Loopback lauscht
+    local offen
+    offen=$(ss -ltnH "( sport = :$1 )" 2>/dev/null | awk '{print $4}' | grep -vE '^(127\.|\[::1\])' || true)
+    [ -z "$offen" ]
+}
+glive_status() {
+    step "🔴 GhostLive"
+    glive_installed || { warn "nicht eingerichtet – ghostnode ghostlive install"; return 0; }
+    local host; host=$(glive_host) || return 1
+    ok "Adresse: $host · Owncast $(glive_current)$([ "$(glive_current)" = "$GLIVE_VERSION" ] || echo " (festgelegt: $GLIVE_VERSION)")"
+    if glive_off; then warn "per Not-Stopp aus – ghostnode ghostlive start"
+    elif systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null; then ok "Dienst läuft"
+    else warn "Dienst läuft nicht – journalctl -u $GLIVE_UNIT"; fi
+    is_active "$GLIVE_UNIT-wache.timer" && ok "Wächter aktiv" || warn "Wächter aus – ghostnode ghostlive update"
+    [ -s "$GLIVE_LE_LIVE/$host/fullchain.pem" ] && ok "Zertifikat vorhanden" || warn "kein Zertifikat für $host – ghostnode ghostlive update"
+    [ -f "$GLIVE_NGINX_DIR/sites-enabled/$GLIVE_NAME.conf" ] && ok "nginx-Block aktiv" || warn "nginx-Block fehlt – ghostnode ghostlive update"
+    glive_rtmps_report warn
+    glive_senden
+}
+glive_rtmps_report() {   # glive_rtmps_report warn|fail – tatsächlichen Besitzer des Ports prüfen
+    local who bad=$1
+    who=$(glive_rtmps_holder)
+    if glive_off; then
+        if [ "$who" = eigen ]; then $bad "GhostLive: RTMPS läuft trotz Not-Stopp – ghostnode ghostlive stop"; else ok "RTMPS aus (Not-Stopp)"; fi
+    elif ! glive_rtmps_on; then warn "RTMPS nicht eingerichtet (Port $GLIVE_RTMPS_PORT: $who) – ghostnode ghostlive update"
+    elif [ "$who" = eigen ]; then ok "RTMPS auf Port $GLIVE_RTMPS_PORT ($GLIVE_RTMPS_UNIT)"
+    elif [ "$who" = frei ]; then $bad "GhostLive: auf Port $GLIVE_RTMPS_PORT lauscht nichts – journalctl -u $GLIVE_RTMPS_UNIT, dann ghostnode ghostlive update"
+    else $bad "GhostLive: Port $GLIVE_RTMPS_PORT gehört „$who“, nicht GhostLive – Port freigeben, dann ghostnode ghostlive update"; fi
+}
+glive_outside() {   # glive_outside HOST PFAD TEXT-OK TEXT-FAIL – von außen muss 404 kommen
+    local c; c=$(glive_code --resolve "$1:443:127.0.0.1" "https://$1$2")
+    case "$c" in
+        404) ok "GhostLive: $3" ;;
+        000|'') warn "GhostLive: $2 nicht prüfbar (keine Antwort von https://$1) – nginx -t, Zertifikat?" ;;
+        *) fail "GhostLive: $4 (Code $c)" ;;
+    esac
+}
+glive_code() { curl --noproxy '*' -s -o /dev/null -m 8 -w '%{http_code}' "$@" 2>/dev/null || true; }
+glive_check() {   # Sicherheits-Selbsttest (nur lesen)
+    glive_installed || return 0
+    local host p
+    host=$(glive_host) || return 0
+    for p in "$GLIVE_PORT" "$GLIVE_RTMP_PORT"; do
+        glive_local_only "$p" && ok "GhostLive: Port $p nur auf 127.0.0.1" || fail "GhostLive: Port $p ist von außen erreichbar – ghostnode ghostlive stop"
+    done
+    if glive_off; then
+        systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null && fail "GhostLive: läuft trotz Not-Stopp – ghostnode ghostlive stop" || ok "GhostLive: per Not-Stopp aus"
+    else
+        glive_health && ok "GhostLive: antwortet" || { fail "GhostLive: antwortet nicht – ghostnode ghostlive status"; return 0; }
+        [ "$(GLIVE_PW=abc123 glive_api GET /api/admin/status)" = 401 ] && ok "GhostLive: Werkspasswort gilt nicht" || fail "GhostLive: Werkspasswort gilt – ghostnode ghostlive stop"
+    fi
+    [ "$(stat -c %a "$GLIVE_ENV" 2>/dev/null)" = 640 ] && ok "GhostLive: Zugang nur für root und die Webseite" || fail "GhostLive: Rechte von ghostlive.env falsch – ghostnode ghostlive update"
+    if [ -s "$GLIVE_LE_LIVE/$host/fullchain.pem" ]; then
+        for p in /admin /api/status; do glive_outside "$host" "$p" "$p von außen gesperrt" "$p von außen erreichbar – ghostnode ghostlive update"; done
+        glive_window_open || glive_outside "$host" /hls/stream.m3u8 "ohne Sendefenster kein Video" "Video ohne Sendefenster erreichbar – ghostnode ghostlive stop"
+    fi
+    glive_rtmps_report fail
+    [ ! -e "$(glive_old_stream_file)" ] || fail "GhostLive: alter RTMPS-Block im Haupt-nginx – ghostnode ghostlive update"
+}
+glive_cert_remove() {   # nur das eigene Zertifikat (gilt nur für diese Adresse, sonst nirgends benutzt)
+    local host=$1 pem="$GLIVE_LE_LIVE/$1/fullchain.pem" names used
+    [ -e "$pem" ] || return 0
+    names=$(openssl x509 -in "$pem" -noout -ext subjectAltName 2>/dev/null | grep -oE 'DNS:[^, ]+' | sort -u) || names=
+    used=$(grep -RlF "/live/$host/" "$GLIVE_NGINX_DIR/sites-enabled" "$GLIVE_NGINX_DIR/conf.d" 2>/dev/null | head -n 1) || true
+    if [ "$host" != ghostnode ] && [ "$names" = "DNS:$host" ] && [ -z "$used" ] && certbot delete --non-interactive --cert-name "$host" >/dev/null 2>&1; then ok "Zertifikat für $host gelöscht"
+    else warn "Zertifikat für $host bleibt (geteilt oder nicht eindeutig)"; fi
+}
+glive_remove() {   # Dienst, nginx, RTMPS, Firewall, Zertifikat, Programm weg; Einstellungen bleiben (außer --daten-loeschen)
+    local host a ja=0 daten=0 ans=''
+    glive_installed || [ -f "$GLIVE_ENV" ] || [ -d "$GLIVE_DATA" ] || [ -d "$GLIVE_DIR" ] || die "GhostLive ist nicht eingerichtet."
+    for a in "${ARGS[@]}"; do [ "$a" = --ja ] && ja=1; [ "$a" = --daten-loeschen ] && daten=1; done
+    if [ "$ja" != 1 ]; then
+        [ -t 0 ] || die "Bitte im Terminal bestätigen oder „ghostnode ghostlive remove --ja“."
+        read -r -p "  GhostLive entfernen? (ja): " ans; [ "$ans" = ja ] || die "Abgebrochen – nichts geändert."
+    fi
+    host=$(glive_env_val GLIVE_URL); host=${host#https://}
+    step "🔴 GhostLive entfernen"
+    rm -f "${GLIVE_RUN:?}/offen"
+    systemctl disable --now "$GLIVE_UNIT-wache.timer" "$GLIVE_UNIT" >/dev/null 2>&1 || true
+    rm -f "${GLIVE_UNIT_DIR:?}/${GLIVE_UNIT:?}.service" "${GLIVE_UNIT_DIR:?}/${GLIVE_UNIT:?}-wache.service" "${GLIVE_UNIT_DIR:?}/${GLIVE_UNIT:?}-wache.timer"
+    rm -f "${GLIVE_HELPER:?}" "${GLIVE_HOOK:?}"
+    systemctl daemon-reload 2>/dev/null || true
+    glive_rtmps_remove
+    glive_old_stream_cleanup
+    rm -f "${GLIVE_NGINX_DIR:?}/sites-enabled/${GLIVE_NAME:?}.conf" "${GLIVE_NGINX_DIR:?}/sites-available/${GLIVE_NAME:?}.conf"
+    nginx -t >/dev/null 2>&1 && { glive_nginx_reload || true; }
+    [[ "$host" =~ ^[a-z0-9.-]+$ ]] && glive_cert_remove "$host"
+    rm -f "${GLIVE_AUS:?}" "${GLIVE_WECHSEL:?}"
+    [ "$(basename "$GLIVE_DIR")" = ghostlive ] && rm -rf "${GLIVE_DIR:?}"
+    [ "$(basename "$GLIVE_RUN")" = ghostnode-ghostlive ] && rm -rf "${GLIVE_RUN:?}"
+    [ "$(basename "$GLIVE_CACHE")" = ghostnode-ghostlive ] && rm -rf "${GLIVE_CACHE:?}"
+    if [ "$daten" = 1 ]; then
+        rm -f "${GLIVE_ENV:?}"
+        [ "$(basename "$GLIVE_DATA")" = ghostnode-ghostlive ] && rm -rf "${GLIVE_DATA:?}"
+        ok "GhostLive entfernt, Einstellungen gelöscht."
+    else
+        ok "GhostLive entfernt – Einstellungen bleiben ($GLIVE_DATA); „ghostnode update“ richtet es nicht wieder ein."
+    fi
+}
+cmd_ghostlive() {   # ghostnode ghostlive …
+    local pos=() a use="Aufruf: ghostnode ghostlive [status|install|check|update|start|stop|senden [an|aus]|logs|remove [--daten-loeschen] [--ja]] [--host=live.DOMAIN]" lines=80
+    for a in "${ARGS[@]}"; do
+        case "$a" in
+            --zeilen=*) lines=${a#--zeilen=}; [[ "$lines" =~ ^[1-9][0-9]{0,3}$ ]] || die "--zeilen=ZAHL" ;;
+            --host=*|--ja|--daten-loeschen|--yes|-y|--no-tls) ;;
+            -*) die "Unbekannte Option: $a ($use)" ;;
+            *) pos+=("$a") ;;
+        esac
+    done
+    case "${pos[0]:-status}" in
+        status) glive_status ;;
+        install|an) glive_install || exit 1 ;;
+        update) glive_installed || die "GhostLive ist nicht eingerichtet – zuerst: ghostnode ghostlive install"; glive_install || exit 1 ;;
+        check) glive_installed || die "GhostLive ist nicht eingerichtet."; glive_check; [ "$FAILS" = 0 ] || exit 1 ;;
+        start) glive_start ;;
+        stop|stopp) glive_stop || exit 1 ;;
+        senden) glive_senden "${pos[1]:-}" ;;
+        logs) journalctl -u "$GLIVE_UNIT" -n "$lines" --no-pager ;;
+        remove|entfernen) glive_remove ;;
+        *) die "$use" ;;
+    esac
+}
+# <<< gn-ghostlive
