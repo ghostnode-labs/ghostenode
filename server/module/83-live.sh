@@ -295,7 +295,8 @@ glive_ns_main() {   # läuft NUR im eigenen Netz-/Prozess-Namensraum (glive_firs
     cd "$GLIVE_DATA" || return 1
     runuser -u "$GLIVE_USER" -- env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$GLIVE_DATA" "$GLIVE_DIR/owncast" -webserverip=127.0.0.1 -webserverport="$GLIVE_PORT" </dev/null >"$GLIVE_NSLOG" 2>&1 &
     pid=$!
-    while [ "$i" -lt "$GLIVE_WAIT" ] && [ "$(glive_api GET /api/status)" != 200 ]; do sleep 1; i=$((i + 1)); done
+    while [ "$i" -lt "$GLIVE_WAIT" ] && [ "$(glive_api GET /api/status)" != 200 ] && kill -0 "$pid" 2>/dev/null; do sleep 1; i=$((i + 1)); done
+    [ "$(glive_api GET /api/status)" = 200 ] || { kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; return 1; }   # gar nicht gestartet: Datenbank nicht verdächtigen
     new=$(glive_env_val GLIVE_ADMIN_PASSWORD)
     if [ "$(glive_api GET /api/admin/status)" != 200 ]; then
         if [ "$(GLIVE_PW=abc123 glive_api GET /api/admin/status)" != 200 ]; then rc=3
@@ -775,6 +776,8 @@ glive_install() {   # „install“ und „update“ (auch aus „ghostnode upda
     glive_download "$target"
     install -d -m 0700 "$GLIVE_DATA" "$GLIVE_DATA/data" "$GLIVE_DATA/data/hls"
     chown "$GLIVE_USER:$GLIVE_USER" "$GLIVE_DATA" "$GLIVE_DATA/data" "$GLIVE_DATA/data/hls" 2>/dev/null || true
+    glive_as test -x "$GLIVE_DIR/owncast-$target/owncast" \
+        || die "GhostLive: Benutzer $GLIVE_USER darf $GLIVE_DIR/owncast-$target/owncast nicht ausführen – Rechte der Ordner darüber prüfen (chmod 755 $(dirname "$GLIVE_DIR")), dann erneut."
     pw=$(glive_env_val GLIVE_ADMIN_PASSWORD); [ -n "$pw" ] || { pw=$(rand 40); neu=1; }
     install -d -m 0755 "$(dirname "$GLIVE_HELPER")" "$GLIVE_RUN"
     ( umask 077; glive_helper_text > "$GLIVE_HELPER.neu" ) && chmod 700 "$GLIVE_HELPER.neu" && mv -f "$GLIVE_HELPER.neu" "$GLIVE_HELPER" || die "GhostLive: Wächter nicht schreibbar."

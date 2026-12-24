@@ -51,11 +51,13 @@ mock runuser <<'EOF'
 #!/bin/bash
 echo "runuser $2 ${4:-}" >> "$LOG"
 shift 3
+[ "$1 $2" = "test -x" ] && [ -e "$T/gesperrt" ] && exit 1
 [ "$1" = env ] && exit 0   # der Erststart selbst: nur vermerken (die Schnittstelle spielt die curl-Attrappe)
 exec "$@"
 EOF
 mock curl <<'EOF'
 #!/bin/bash
+[ -e "$T/api-weg" ] && { printf 000; exit 7; }
 url=; o=; m=GET; cfg=; data=; w=0; prev=
 for a in "$@"; do
     case "$prev" in -o) o=$a ;; -X) m=$a ;; --config) cfg=$a ;; --data-binary) [ "$a" = @- ] && data=$(cat) ;; -w) w=1 ;; esac
@@ -407,6 +409,12 @@ open; : > "$LOG"; ( glive_install ) >/dev/null 2>&1; ! restarted && [ -e "$GLIVE
 rm -f "${GLIVE_RUN:?}/offen"
 echo falsch > "$T/api/pw"; : > "$LOG"; : > "$OUT"; ( glive_install ) >/dev/null 2>&1
 has "$LOG" '^unshare' && has "$OUT" 'beiseitegelegt' && ls "$GLIVE_DATA/data/" | grep -q 'owncast.db.alt-' && [ "$(cat "$T/api/pw")" = "$PW" ]; t $(( $? == 0 )) "Datenbank passt nicht zum Zugang: beiseite, ohne Netz neu eingerichtet"
+touch "$T/gesperrt"; echo falsch > "$T/api/pw"; : > "$LOG"; : > "$OUT"; ( glive_install ) > "$T/aus" 2>&1; rc=$?
+[ "$rc" != 0 ] && grep -q 'nicht ausführen' "$OUT" "$T/aus" && ! has "$LOG" '^unshare'; t $(( $? == 0 )) "Dienst-Benutzer darf das Programm nicht ausführen: klare Meldung, nichts angefasst"
+rm -f "${T:?}/gesperrt"; touch "$T/api-weg"; n=$(ls "$GLIVE_DATA/data" | grep -c 'alt-'); : > "$OUT"
+( glive_first_setup ) > "$T/aus" 2>&1; rc=$?
+[ "$rc" != 0 ] && ! grep -q 'beiseitegelegt' "$OUT" "$T/aus" && [ "$(ls "$GLIVE_DATA/data" | grep -c 'alt-')" = "$n" ]; t $(( $? == 0 )) "Programm startet beim Erststart nicht: Fehler, Datenbank bleibt liegen"
+rm -f "${T:?}/api-weg"; printf '%s' "$PW" > "$T/api/pw"
 
 # ---- Versionswechsel
 mkdir -p "$T/rel/v0.3.1"; mkzip "$T/rel/v0.3.1/owncast-0.3.1-linux-64bit.zip"

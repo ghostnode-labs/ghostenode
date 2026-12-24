@@ -537,5 +537,7 @@ if bad:
     print('\n'.join(bad)); sys.exit(1)
 PY
 t $(( $? == 0 )) "Look: Kontrast aller verwendeten Text/Grund-Paare (SOGo-Paletten + Mailcow-CSS) ≥ 4,5:1"
+# /opt/ghostnode teilen sich alle Dienste (eigene Benutzer) – kein Modul darf ihn für andere sperren
+! grep -rnE 'install -d -m 0?[0-7][0-5]0 .*"\$\(dirname "\$[A-Z]+_(COMPOSE_)?(DIR|BASE)"\)"|install -d -m 0?[0-7][0-5]0 .*/opt/ghostnode( |$)' "$HERE/../../server/module" "$HERE/../../server/lib"; t $(( $? == 0 )) "gemeinsamer Ordner /opt/ghostnode bleibt für alle Dienste betretbar"
 echo "mailcow_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

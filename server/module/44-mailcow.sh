@@ -284,7 +284,7 @@ mcow_avatar_cmd() {   # ghostnode mailcow avatar [an|aus|status]
 # ---- Quelle: offizielles Git-Repository, fester Tag, Commit geprüft (fail closed)
 mcow_fetch() {
     local head
-    install -d -m 0750 "$(dirname "$MCOW_DIR")"
+    install -d -m 0755 "$(dirname "$MCOW_DIR")"   # gemeinsamer Ordner: andere Dienste (eigene Benutzer) starten von hier – geschützt ist nur $MCOW_DIR
     if [ ! -d "$MCOW_DIR/.git" ]; then
         [ -e "$MCOW_DIR" ] && [ -n "$(ls -A "$MCOW_DIR" 2>/dev/null)" ] && die "$MCOW_DIR existiert, ist aber kein Mailcow-Checkout – bitte prüfen (nichts verändert)."
         mcow_run_log git clone --quiet --no-checkout "$MCOW_REPO" "$MCOW_DIR" || die "Mailcow nicht ladbar ($MCOW_REPO) – Protokoll: $MCOW_LOG"
