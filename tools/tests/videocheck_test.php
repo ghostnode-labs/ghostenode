@@ -227,7 +227,7 @@ t(strncmp($raw, 'vr1:', 4) === 0 && strpos($raw, '"pct"') === false && strpos($r
 $keepRk = file_get_contents($rk); unlink($rk);
 t(vc_result($V) === null, 'ohne Schlüsseldatei (z. B. aus einem Datenbank-Backup) → Ergebnis unlesbar');
 file_put_contents($rk, $keepRk); chmod($rk, 0600);
-t(strpos($raw, '2003') === false && strpos($raw, 'birth') === false && strpos($raw, 'dob') === false && strpos($raw, 'MUSTERFRAU') === false && strpos($raw, 'embedding') === false && strpos($raw, 'ocr') === false,
+t(is_array($res) && preg_match('/(?<!\d)2003|birth|dob|musterfrau|embedding|ocr/i', (string)json_encode($res)) === 0,   // im entschlüsselten Ergebnis suchen: im Chiffretext stünden kurze Wörter ab und zu zufällig
     'gespeichert nur bekannte Felder – kein Geburtsdatum, kein OCR-Text, keine Gesichtsmerkmale');
 $bad = vc_clean_result(['match' => ['cos' => 5, 'pct' => 900, 'ampel' => 'lila'], 'age' => ['years' => 999, 'adult' => 'ja', 'src' => 'x'], 'seen' => ['left', 'fly', 'up'], 'task_ok' => 'yes']);
 t($bad['match'] === null && $bad['age']['years'] === null && $bad['age']['adult'] === null && $bad['age']['src'] === 'none' && $bad['seen'] === ['left', 'up'] && $bad['task_ok'] === null, 'unbekannte/ungültige Werte des Dienstes werden verworfen');
