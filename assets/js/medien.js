@@ -39,6 +39,7 @@
         $$('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== n; });
         if (n === 'favs') loadFavs();
         if (n === 'saved') loadSaved();
+        document.dispatchEvent(new CustomEvent('md:tab', { detail: n }));
         if (window.nxMasonry) try { nxMasonry.refresh(); } catch (e) {}
     }
     $('#mdTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); });
@@ -116,16 +117,18 @@
     function renderGrid(box, list) {
         box.innerHTML = list.map((p, i) => '<button type="button" class="md-item" data-i="' + i + '" aria-label="' + esc((SRC[p.provider] || { name: p.provider }).name + ' #' + p.id) + '">'
             + media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"')
-            + '<span class="md-badges">' + (p.provider === 'twitch' ? '<b>● Live</b>' : p.provider === 'youtube' ? '<b>▶ Video</b>' : '') + (p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b>' + gnUi('stern') + '</b>' : '') + '</span></button>').join('');
+            + '<span class="md-badges">' + (p.provider === 'twitch' ? '<b>● Live</b>' : p.provider === 'youtube' ? '<b>▶ Video</b>' : '') + (p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b>' + gnUi('stern') + '</b>' : '') + '</span>' + (window.mdYt ? window.mdYt.badge(p) : '') + '</button>').join('');
         box._list = list;
     }
-    ['#mdResults', '#mdFavs'].forEach(s => { const b = $(s); if (b) b.addEventListener('click', e => { const it = e.target.closest('[data-i]'); if (it) openLb(e.currentTarget._list, +it.dataset.i, it); }); });
+    const GRIDS = ['#mdResults', '#mdFavs', '#mdSubs', '#mdHist'];
+    GRIDS.forEach(s => { const b = $(s); if (b) b.addEventListener('click', e => { const it = e.target.closest('[data-i]'); if (it) openLb(e.currentTarget._list, +it.dataset.i, it); }); });
 
     // ---------- Großansicht
     const lb = $('#mdLb');
     let lbList = [], lbIdx = 0, lbBack = null;
     function openLb(list, i, from) { lbList = list; lbIdx = i; lbBack = from || document.activeElement; render(); lb.hidden = false; document.body.style.overflow = 'hidden'; $('.md-lbx', lb).focus(); }
     function closeLb() {
+        if (window.mdYt) window.mdYt.close();
         lb.hidden = true; document.body.style.overflow = ''; $('#mdLbMedia').innerHTML = '';
         const el = lbBack, box = el && el.closest && el.closest('[id]'), i = el && el.dataset ? el.dataset.i : undefined;
         setTimeout(() => {   // erst danach: die Leisten sind dann nicht mehr „inert“
@@ -138,6 +141,7 @@
         const p = lbList[lbIdx];
         if (!p) return;
         const P = SRC[p.provider] || { name: p.provider };
+        if (window.mdYt) window.mdYt.detach();
         const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
         if (VIDEO[p.provider]) $('#mdLbMedia').innerHTML = '<div class="md-consent">' + media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"')
             + '<p class="small">' + esc(p.title || '') + '</p><button type="button" class="btn btn-gold" data-a="embed">' + esc(VIDEO[p.provider].label) + '</button>'
@@ -159,22 +163,29 @@
     }
     // ---------- YouTube/Twitch: Zwei-Klick – der Rahmen entsteht erst nach dem Klick, Adresse aus geprüfter ID (youtube-nocookie.com bzw. Twitch mit parent=eigene Domain)
     const VIDEO = { youtube: { label: 'Von YouTube laden (US-Anbieter, setzt Cookies)', who: 'YouTube (Google)' }, twitch: { label: 'Von Twitch laden (US-Anbieter, setzt Cookies)', who: 'Twitch (Amazon)' } };
-    function embed(p) {
+    function embed(p, auto) {
         let src = '';
-        if (p.provider === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(p.id)) src = 'https://www.youtube-nocookie.com/embed/' + p.id + '?rel=0';
+        const yt = p.provider === 'youtube' ? window.mdYt : null;   // Mitglieder: Player-Anbindung (assets/js/medien-yt.js)
+        if (p.provider === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(p.id)) src = yt ? yt.src(p.id, auto) : 'https://www.youtube-nocookie.com/embed/' + p.id + '?rel=0';
         if (p.provider === 'twitch' && /^[a-z0-9_]{3,25}$/.test(p.id) && /^[a-z0-9.-]{1,253}$/.test(D.parent || '')) src = 'https://player.twitch.tv/?channel=' + p.id + '&parent=' + D.parent + '&muted=true&autoplay=false';
         if (!src) return toast('Einbetten geht hier nicht – „Zur Quelle“ öffnet es beim Anbieter.', true);
         const f = document.createElement('iframe');
         f.src = src; f.className = 'md-frame'; f.title = (VIDEO[p.provider] || {}).who || 'Video';
-        f.setAttribute('allow', 'encrypted-media; picture-in-picture; fullscreen'); f.setAttribute('allowfullscreen', ''); f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+        f.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen'); f.setAttribute('allowfullscreen', ''); f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
         const box = $('#mdLbMedia'); box.innerHTML = ''; box.append(f);
+        if (yt) yt.attach(f, p);
+    }
+    /** „nächstes Video“ (nur wenn in den Einstellungen an): das nächste YouTube-Video der Liste gleich einbetten */
+    function playNext() {
+        for (let i = lbIdx + 1; i < lbList.length; i++) if (lbList[i].provider === 'youtube') { lbIdx = i; render(); embed(lbList[i], true); return true; }
+        return false;
     }
     function toggleFav(p) {
         return api('fav_toggle', { post: JSON.stringify(p) }).then(r => { p.fav = r.fav; toast(r.msg); if (!r.fav && lbList === ($('#mdFavs') || {})._list) loadFavs(); }).catch(x => toast(x.message, true));
     }
     // Player: nächstes Video in den Treffern (Bilder und Einbettungen überspringen); kurz vor dem Ende weitere Treffer holen
     lb.addEventListener('gp-next', e => {
-        const all = [$('#mdResults'), $('#mdFavs')].map(b => b && b._list).find(l => l && l[lbIdx] === lbList[lbIdx]);
+        const all = GRIDS.map(s => $(s)).map(b => b && b._list).find(l => l && l[lbIdx] === lbList[lbIdx]);
         if (all) lbList = all;
         if (all === posts && lbIdx > posts.length - 5 && !$('#mdMore').hidden) search(true);
         for (let i = lbIdx + 1; i < lbList.length; i++) { const p = lbList[i]; if (!VIDEO[p.provider] && (p.video || (p.media && p.media[0] && p.media[0].t !== 'image'))) { lbIdx = i; e.preventDefault(); return render(); } }
@@ -224,4 +235,5 @@
         if (name === null) return;
         api('saved_add', { provider: prov.value, q: form.q.value.trim(), order: form.order.value, name }).then(r => { renderSaved(r.items); toast(r.msg); }).catch(x => toast(x.message, true));
     });
+    window.md = { D, api, toast, esc, renderGrid, playNext };
 })();

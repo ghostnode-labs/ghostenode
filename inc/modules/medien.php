@@ -45,7 +45,7 @@ const MEDIEN_SFW_HOST_SUFFIX = ['e926.net', 'donmai.us', 'gelbooru.com', 'konach
 /** … und genau diese Rechner (e926 liefert Dateien teils vom gemeinsamen e621-Speicher; Reddit/X: Bilder + Videos) */
 const MEDIEN_SFW_HOST_EXACT = ['static1.e621.net', 'i.redd.it', 'preview.redd.it', 'external-preview.redd.it', 'v.redd.it', 'i.imgur.com', 'pbs.twimg.com', 'video.twimg.com'];
 /** Rate-Limit je IP und Minute (nw_rate_over): Gäste / Angemeldete */
-const MEDIEN_RATE = ['search' => [30, 120], 'img' => [240, 1200]];
+const MEDIEN_RATE = ['search' => [30, 120], 'img' => [240, 1200], 'yt' => [30, 120]];
 
 // ---------------------------------------------------------------- Tore & Modus
 

@@ -90,7 +90,7 @@ const KL_REGELN = [
     'site.invites' => [['n', 'created_by', ['created_by' => '@']]],
     'site.kofi_codes' => [['u', 'user_id', null]], 'site.kofi_members' => [['u', 'user_id', null]],
     'site.kofi_pending' => [['u', 'user_id', null], ['u', 'done_by', ['done_by' => 0]]],
-    'site.mail_app_pw' => [['u', 'user_id', null]], 'site.medien_ablage' => [['u', 'user_id', null]], 'site.medien_box_hidden' => [['u', 'by_id', ['by_id' => 0]]], 'site.video_dl' => [['u', 'user_id', null]], 'site.mail_submit_log' => [['u', 'user_id', null]], 'site.mailcow_imap' => [['u', 'user_id', null]],
+    'site.mail_app_pw' => [['u', 'user_id', null]], 'site.medien_ablage' => [['u', 'user_id', null]], 'site.medien_box_hidden' => [['u', 'by_id', ['by_id' => 0]]], 'site.video_dl' => [['u', 'user_id', null]], 'site.yt_subs' => [['u', 'user_id', null]], 'site.yt_blocks' => [['u', 'user_id', null]], 'site.mail_submit_log' => [['u', 'user_id', null]], 'site.mailcow_imap' => [['u', 'user_id', null]],
     'site.mcc_actions' => [['u', 'user_id', null]], 'site.mcc_codes' => [['u', 'user_id', null]], 'site.mcc_tokens' => [['u', 'user_id', null]],
     'site.mkt_assets' => [['u', 'owner', null]], 'site.mkt_packages' => [['u', 'owner', null]],
     'site.mkt_ratings' => [['u', 'user_id', null]], 'site.mkt_scene_keys' => [['u', 'user_id', null]], 'site.mkt_seller_badge' => [['u', 'user_id', null], ['c', 'vrc_id', null]],
@@ -263,6 +263,8 @@ const KL_BLEIBT = [
     'site.vrcg_account.display_name' => 'Dienstkonto der VRChat-Gruppe',
     'site.vrcg_requests.display_name' => 'Zeile wird über vrc_user gelöscht',
     'site.voiceweb_tokens.channel_id' => 'Sprachkanal, keine Person',
+    'site.yt_subs.channel_id' => 'YouTube-Kanal (öffentlich), kein Konto – die Zeile geht über user_id',
+    'site.yt_channels.channel_id' => 'gemeinsamer Zwischenspeicher öffentlicher Kanal-Listen, kein Konto-Bezug (Aufräumen nach 7 Tagen ohne Abo)',
     'site.voice_locks' => 'Sanktion (Sprach-Sperre): aktive bleiben, abgelaufene und „von wem“ räumt der Schritt „sprachsperren“',
     'site.voice_presence.channel_id' => 'Sprachkanal, keine Person', 'site.voice_commands.channel_id' => 'Sprachkanal, keine Person',
     'site.tg_links.username' => 'Zeile wird über user_id gelöscht',
@@ -297,7 +299,7 @@ const KL_BLEIBT = [
 
 /** Persönliche Einträge in „settings“: Schlüssel = Vorsilbe + Konto-Nummer ('vrc_last_' räumt gid_forget_user auf) */
 const KL_EINSTELLUNGEN = ['vrc_cal_refresh_', 'vrc_ics_', 'push_prefs_', 'push_ev_', 'push_last_', 'push_cle_', 'push_batt_', 'nsfw_x_', 'nsfw_favs_',
-    'nsfw_saved_', 'nsfw_reddit_', 'nsfw_age_', 'media_mode_', 'media_owner_filter_', 'inbox_push_', 'gp_prefs_', 'totp_last_', 'rec_unsaved_', 'widget_state_', 'widgets_layout_u', 'widgets_mine_u', 'az18_'];
+    'nsfw_saved_', 'nsfw_reddit_', 'nsfw_age_', 'media_mode_', 'media_owner_filter_', 'yt_prefs_', 'inbox_push_', 'gp_prefs_', 'totp_last_', 'rec_unsaved_', 'widget_state_', 'widgets_layout_u', 'widgets_mine_u', 'az18_'];
 
 /** Schritte, die ihre Dateien/Nebenwirkungen über Tabellen finden: scheitert einer, lässt der Durchlauf diese Tabellen bis zum Nachholen stehen */
 const KL_WEGWEISER = ['alben' => 'vrchat.album_', 'discord' => 'site.dcs_', 'creator' => 'site.creator_', 'avatarbasen' => 'site.ab_', 'rueckmeldungen' => 'site.feedback_',
