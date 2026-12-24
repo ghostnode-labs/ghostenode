@@ -19,7 +19,7 @@ require_once __DIR__ . '/medien.php';
 const YT_SUBS_MAX = 200;
 const YT_BLOCKS_MAX = 200;
 const YT_IMPORT_MAX = 1048576;
-const YT_FRISCH = 3600;          // Kanal-Liste gültig
+const YT_FRISCH = 3 * 3600;      // Kanal-Liste gültig (200 Abos × 3 Durchgänge am Tag = Grenze je Konto)
 const YT_PAUSE = 600;            // Pause je defektem Kanal
 const YT_ALT = 86400;            // ältere Listen werden nicht mehr ausgegeben
 const YT_LOESCHEN = 30 * 86400;  // so alte Listen werden immer gelöscht
@@ -231,7 +231,7 @@ function yt_stale(?array $r): bool {
     return $r === null || ((int)$r['fetched_at'] <= time() - YT_FRISCH && (int)$r['fail_at'] <= time() - YT_PAUSE);
 }
 /**
- * Tageszähler der ausgelösten Nachladungen (je Konto und gesamt; data/medien, gesperrt – zählt auch bei gleichzeitigen Anfragen).
+ * Tageszähler der ausgelösten Nachladungen und Kanal-Abrufe über das Suchfeld (je Konto – alle Gäste zusammen als Konto 0 – und gesamt; data/medien, gesperrt – zählt auch bei gleichzeitigen Anfragen).
  * $n = 1 verbucht (nur wenn beide Grenzen es zulassen), $n = -1 bucht zurück. → '' | 'konto' | 'gesamt'
  */
 function yt_quota(int $uid, int $n): string {

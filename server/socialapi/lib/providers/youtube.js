@@ -100,7 +100,7 @@ module.exports = function create({ cfg, http, kv, now }) {
             for (const id of missing) {
                 const p = by.has(id) ? videoOf(by.get(id)) : null;
                 known.set(id, p || { gone: true });
-                await kv.set('yt-v|' + id, known.get(id), p ? 86400 : 3600);
+                await kv.set('yt-v|' + id, known.get(id), p ? 43200 : 3600);
             }
         }
         const items = [];

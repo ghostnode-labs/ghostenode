@@ -158,7 +158,8 @@ function medien_youtube_items(array $items): array {
     foreach ($items as $it) if (($r = medien_youtube_raw($it)) !== null && medien_youtube_age_ok($r)) $out[] = medien_youtube_post($r);
     return $out;
 }
-function medien_youtube_search(string $q): array {
+/** $uid: 0 = Gast (alle Gäste teilen sich eine Tagesgrenze für Kanal-Abrufe) */
+function medien_youtube_search(string $q, int $uid = 0): array {
     require_once __DIR__ . '/socialapi.php';
     $q = trim(mb_substr($q, 0, 100));
     $one = function (string $path, array $qs): array {
@@ -176,7 +177,15 @@ function medien_youtube_search(string $q): array {
         return $all;
     }
     if (str_starts_with($q, '@') && !medien_video_title_ok($q)) throw new NsfwError('Diese Suche ist gesperrt.');
-    if (preg_match('/^(UC[A-Za-z0-9_-]{22}|@[A-Za-z0-9._-]{3,30})$/', $q)) return $one('/v1/youtube/feed/' . rawurlencode($q), ['limit' => 25]);
+    if (preg_match('/^(UC[A-Za-z0-9_-]{22}|@[A-Za-z0-9._-]{3,30})$/', $q)) {   // Kanal: zählt wie eine Abo-Nachladung, damit das Suchfeld die Tagesgrenzen nicht umgeht
+        require_once __DIR__ . '/medien_yt.php';
+        $key = 'yt-kanal|' . ($q[0] === '@' ? strtolower($q) : $q);
+        if (($hit = medien_cache_get($key, 900)) !== null) return $hit;
+        if (($g = yt_quota($uid, 1)) !== '') throw new NsfwError($g === 'konto' && $uid > 0 ? 'Für heute sind deine Kanal-Abrufe aufgebraucht – bitte morgen wieder.' : 'Für heute ist die gemeinsame Grenze für Kanal-Abrufe erreicht – bitte morgen wieder.');
+        $out = $one('/v1/youtube/feed/' . rawurlencode($q), ['limit' => YT_LIMIT]);
+        medien_cache_set($key, $out);
+        return $out;
+    }
     if (nsfw_social_words_blocked_q($q)) throw new NsfwError('Diese Suche ist gesperrt.');
     return $one('/v1/youtube/search', ['q' => $q, 'limit' => 25]);
 }
@@ -262,9 +271,9 @@ function medien_twitch_search(string $q): array {
 
 // ---------------------------------------------------------------- gemeinsam
 
-function medien_video_search(string $p, string $q): array {
+function medien_video_search(string $p, string $q, int $uid = 0): array {
     if (!medien_video_on($p)) throw new NsfwError('Unbekannte Quelle.');
-    return $p === 'youtube' ? medien_youtube_search($q) : medien_twitch_search($q);
+    return $p === 'youtube' ? medien_youtube_search($q, $uid) : medien_twitch_search($q);
 }
 /** gespeicherter/eingegebener Video-Beitrag neu aufbauen (nur geprüfte Felder) */
 function medien_video_post_from_input(array $raw): array {

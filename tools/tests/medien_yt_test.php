@@ -166,9 +166,9 @@ for ($i = 196; $i < 200; $i++) yt_block_add($B, 'word', 'wort' . $i);
 t(err(fn() => yt_block_add($B, 'word', 'zuviel')) !== '' && yt_count('yt_blocks', $B) === 200, 'höchstens 200 Sperren');
 foreach (yt_blocks($A) as $b) yt_block_del($A, $b['id']);
 
-// 60 Minuten gültig, je Anfrage höchstens 6, Fehler stoppt nicht, 10 Minuten Pause, Bremse, Aufräumen
+// 3 Stunden gültig, je Anfrage höchstens 6, Fehler stoppt nicht, 10 Minuten Pause, Bremse, Aufräumen
 @unlink($tmp . '/sa.log'); yt_feed($ua, '', 40);
-t($log('sa.log') === '', 'frischer Zwischenspeicher: kein Abruf (60 min)');
+t($log('sa.log') === '', 'frischer Zwischenspeicher: kein Abruf (3 h)');
 for ($i = 0; $i < 8; $i++) yt_sub_add($B, 'UC' . str_pad((string)$i, 22, 'n', STR_PAD_LEFT));
 yt_sub_add($B, $C('b'));
 $db->exec("UPDATE yt_channels SET fetched_at = 1 WHERE channel_id = '" . $C('b') . "'");
@@ -265,7 +265,7 @@ yt_sub_clear($A); $db->exec('DELETE FROM yt_channels'); $flush();
 yt_sub_add($A, $C('a')); @unlink($tmp . '/sa.log'); yt_feed($ua, '', 40);
 t(str_contains($log('sa.log'), 'limit=15'), 'B3: Abos fragen mit limit 15');
 $quota = fn(array $u, int $all) => file_put_contents($tmp . '/data/medien/yt_quota.json', json_encode(['d' => date('Y-m-d'), 'all' => $all, 'u' => $u]));
-$db->exec('UPDATE yt_channels SET fetched_at = ' . (time() - 7200));
+$db->exec('UPDATE yt_channels SET fetched_at = ' . (time() - 4 * 3600));
 $quota([$A => YT_LADEN_KONTO], 600); @unlink($tmp . '/sa.log'); $f = yt_feed($ua, '', 40);
 t($f['limit'] === 'konto' && $log('sa.log') === '' && $f['posts'] !== [] && str_contains($f['hinweis'], 'deine Nachladungen'), 'B3: Tagesgrenze je Konto – alte Liste und klare Meldung');
 $quota([], YT_LADEN_GESAMT); $f = yt_feed($ua, '', 40);
@@ -275,6 +275,16 @@ $g = err(fn() => medien_youtube_search('katzen'));
 file_put_contents($tmp . '/sa.mode', 'bremse'); $f2 = yt_feed($ua, '', 40); $g2 = err(fn() => medien_youtube_search('katzen')); @unlink($tmp . '/sa.mode');
 t($f['bremse'] === 'tag' && str_contains($f['hinweis'], 'Tageskontingent') && $f2['bremse'] === 'kurz' && str_contains($f2['hinweis'], 'kurz') && str_contains($g, 'Tageskontingent') && str_contains($g2, 'Minute'), 'B3: Meldungen unterscheiden kurz gebremst / Tageskontingent');
 t((int)json_decode((string)file_get_contents($tmp . '/data/medien/yt_quota.json'), true)['all'] === 0, 'B3: gebremste Abrufe zählen nicht');
+// Kanal-Kennung im Suchfeld: gleicher Zähler, Gäste teilen sich eine Grenze, Wiederholung aus dem Zwischenspeicher
+$flush(); $quota([], 0); @unlink($tmp . '/sa.log');
+$k1 = medien_youtube_search($C('a')); $k2 = medien_youtube_search($C('a')); $k3 = medien_youtube_search($C('b'), $A);
+$qd = json_decode((string)file_get_contents($tmp . '/data/medien/yt_quota.json'), true);
+t($k1 !== [] && $k1 === $k2 && substr_count($log('sa.log'), 'limit=15') === 2 && !str_contains($log('sa.log'), 'limit=25') && $qd['all'] === 2 && $qd['u'][0] === 1 && $qd['u'][$A] === 1, 'R1: Kanal im Suchfeld zählt mit, limit 15, Wiederholung ohne Abruf');
+$flush(); $quota([0 => YT_LADEN_KONTO], 600); @unlink($tmp . '/sa.log'); $g = err(fn() => medien_youtube_search('@irgendwer'));
+t(str_contains($g, 'gemeinsame Grenze') && $log('sa.log') === '' && err(fn() => medien_youtube_search($C('a'), $A)) === '', 'R1: Gäste-Grenze stoppt nur Gäste');
+$flush(); $quota([], YT_LADEN_GESAMT); @unlink($tmp . '/sa.log');
+t(err(fn() => medien_youtube_search($C('a'), $A)) !== '' && $log('sa.log') === '', 'R1: Gesamtgrenze gilt auch im Suchfeld');
+$quota([], 0);
 yt_sub_clear($A); $db->exec('DELETE FROM yt_channels'); $flush();
 for ($i = 0; $i < 200; $i++) yt_sub_add($A, 'UC' . str_pad((string)$i, 22, 'm', STR_PAD_LEFT));
 file_put_contents($tmp . '/sa.mode', 'jede7'); @unlink($tmp . '/sa.n');

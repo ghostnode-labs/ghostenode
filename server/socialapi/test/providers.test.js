@@ -183,9 +183,9 @@ test('YouTube sparsam: Kanal-Feed + videos.list nur für unbekannte Videos (Kont
     s.clock.t += 16 * 60000; feedIds = [ids[2], 'geloescht04', ids[0]];
     r = await s.get('/v1/youtube/feed/' + CH + '?limit=15');
     assert.deepEqual([r.body.items.map(i => i.id), asked[1], api()], [[ids[2], ids[0]], [ids[2], 'geloescht04'], 2]);   // nur Neues, Gelöschtes fällt weg
-    s.clock.t += 25 * 3600000;
+    s.clock.t += 13 * 3600000;
     await s.get('/v1/youtube/feed/' + CH + '?limit=15');
-    assert.equal(asked[2].length, 3);   // nach 24 h neu geprüft
+    assert.equal(asked[2].length, 3);   // nach 12 h neu geprüft
     let before = api();
     await s.get('/v1/youtube/feed/' + CH + '?limit=16');
     assert.ok(urls(s).slice(-4).some(u => u.includes('playlistItems')) && api() > before);   // größere Listen: bisheriger Weg

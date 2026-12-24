@@ -206,7 +206,7 @@ function medien_sfw_search(int $uid, string $p, string $q, string $order, int $p
     }
     if (isset(MEDIEN_VIDEO_SOURCES[$p])) {
         if ($uid <= 0 && $p === 'youtube' && trim($q) !== '' && !preg_match('/^(UC[A-Za-z0-9_-]{22}|@[A-Za-z0-9._-]{3,30})$/', trim($q))) throw new NsfwError('Die freie YouTube-Suche gibt es angemeldet (Tageskontingent) – ohne Anmeldung: empfohlene Kanäle oder @kanal.');
-        $raw = $page > 1 ? [] : medien_video_search($p, $q);
+        $raw = $page > 1 ? [] : medien_video_search($p, $q, $uid);
         $posts = medien_sfw_filter($raw, $favKeys);
         return ['posts' => $posts, 'more' => false, 'hidden' => count($raw) - count($posts), 'notes' => [], 'cursor' => ''];
     }
