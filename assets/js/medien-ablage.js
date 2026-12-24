@@ -31,13 +31,14 @@
         });
     }
 
+    const setText = (n, v) => { if (n.textContent !== v) n.textContent = v; };
     let connected = !!D.verbunden, selecting = false, last = null, timer = 0;
     const sel = new Map();      // Beitrag -> Belege
     const done = new Set();     // in dieser Sitzung gespeichert
     const queued = new Map();   // eingereiht: Beitrag -> Namen
     const key = p => p.provider + ':' + p.id;
     // Gesperrte Sitzung (423): nicht weiter fragen (jede Anfrage stünde im Protokoll); weiter erst nach dem Entsperren
-    let locked = false;
+    let locked = false, panic = false;
     const lockLayer = () => !!document.querySelector('.gn-lock');
     const saved = p => done.has(key(p)) || !!(p.dl && p.dl.s);
 
@@ -67,7 +68,14 @@
     const fails = el('details', { className: 'mda-fails', hidden: true });
     bar.append(el('div', { className: 'mda-line' }, [hint, toSettings, bStart, tools]), info, fails);
 
-    function say(text, bad) { info.textContent = text; info.classList.toggle('bad', !!bad); }
+    // Eigene Meldungen bleiben 6 s stehen; der laufende Stand (say mit stand = true) überschreibt sie so lange nicht und meldet nur Änderungen
+    let hold = 0;
+    function say(text, bad, stand) {
+        if (stand && Date.now() < hold) return;
+        if (!stand) hold = Date.now() + 6000;
+        setText(info, text);
+        info.classList.toggle('bad', !!bad);
+    }
     function mode(on) {
         selecting = on && connected;
         if (!selecting) { sel.clear(); last = null; }
@@ -148,7 +156,7 @@
     }, true);
     const typing = el => !!el && (el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit|reset|color)$/i.test(el.type)));   // nur echte Texteingabe – Regler und Auswahllisten halten die Taste nie auf
     document.addEventListener('keydown', e => {
-        if (e.shiftKey && (e.key === 'P' || e.key === 'p') && !typing(document.activeElement)) { clearTimeout(timer); sel.clear(); selecting = false; paint(); return; }   // Panik geht vor
+        if (e.shiftKey && (e.key === 'P' || e.key === 'p') && !typing(document.activeElement)) { if (D.mode === 'nsfw') { panic = true; clearTimeout(timer); } sel.clear(); selecting = false; paint(); return; }   // Panik geht vor
         const lb = $('#mdLb') || $('#lb');
         if (e.key === 'Escape' && selecting && (!lb || lb.hidden)) mode(false);
     }, true);
@@ -166,12 +174,17 @@
     }
     function schedule(ms) {
         clearTimeout(timer);
+        if (panic) return;   // auch wenn noch eine Antwort unterwegs war
         timer = setTimeout(() => {
             if (document.hidden) return schedule(8000);
             if (locked || lockLayer()) { locked = true; return; }
             api('ablage_status').then(r => show(r.stand)).catch(x => { 
-                if (x.status === 423) locked = true; else schedule(30000);
-                if (recent && !rows.size) recent.replaceChildren(el('li', { className: 'mda-logerr', textContent: x.message }));
+                if (x.status === 423) locked = true;
+                else if ([400, 401, 403].includes(x.status)) rows.clear();   // abgemeldet oder nicht mehr erlaubt: Namen weg, nicht weiter fragen
+                else schedule(10000);
+                if (!recent) return;
+                if (!rows.size) { recent.replaceChildren(el('li', { className: 'mda-logerr', textContent: x.message })); total.hidden = true; }
+                else rows.forEach(li => { if (li._bar) { li._bar.classList.add('offen'); li._bar.firstChild.style.width = ''; li._bar.removeAttribute('aria-valuenow'); li._txt.replaceChildren(el('span', { textContent: 'Keine Verbindung – neuer Versuch gleich.' })); setText(li._st, '…'); } });
             });
         }, ms);
     }
@@ -190,7 +203,6 @@
     let seen = false;                 // Leiste gerade sichtbar: dann öfter nachsehen
     const rows = new Map();           // Auftrag -> Zeile (bleibt stehen, damit der Balken gleitet)
     let first = null;                 // erster Messwert dieser Datei und Phase (für das Tempo)
-    const setText = (n, v) => { if (n.textContent !== v) n.textContent = v; };
     function progress(li, x) {
         if (x.status !== 'laedt') { if (li._bar) { li._bar.remove(); li._txt.remove(); li._bar = null; } return 0; }
         if (!li._bar) {
@@ -259,17 +271,20 @@
         });
     }
 
+    let failSig = '';
     function show(s) {
         if (!s) return;
         connected = !!s.verbunden;
-        if (s.gesamt) say(s.gespeichert + ' von ' + s.gesamt + ' gespeichert' + (s.fehler ? ', ' + s.fehler + ' Fehler' : '') + (s.hinweis ? ' – ' + s.hinweis : ''), !!s.fehler);
+        if (s.gesamt) say(s.gespeichert + ' von ' + s.gesamt + ' gespeichert' + (s.fehler ? ', ' + s.fehler + ' Fehler' : '') + (s.hinweis ? ' – ' + s.hinweis : ''), !!s.fehler, true);
         fails.hidden = !s.liste.length;
-        if (s.liste.length) {
+        const sig = JSON.stringify(s.liste);
+        if (s.liste.length && sig !== failSig) {   // nur bei Änderungen neu bauen, sonst gehen Fokus und Scrollstand verloren
             const retry = ids => api('ablage_retry', { ids: JSON.stringify(ids) }).then(r => { show(r.stand); schedule(0); }).catch(x => say(x.message, true));
             fails.replaceChildren(el('summary', { textContent: 'Fehler ansehen (' + s.liste.length + ')' }),
                 el('ul', {}, s.liste.map(f => el('li', {}, [el('span', { textContent: f.name + ': ' + f.grund }), btn('Noch einmal', '', () => retry([f.id]))]))),
                 btn('Alle noch einmal', '', () => retry(s.liste.map(f => f.id))));
         }
+        failSig = sig;
         live(s);
         // läuft gerade etwas und die Leiste ist zu sehen: jede Sekunde, sonst seltener
         if (s.offen) schedule(!seen ? 6000 : s.live && s.live.some(x => x.status === 'laedt') ? 1000 : 3000);

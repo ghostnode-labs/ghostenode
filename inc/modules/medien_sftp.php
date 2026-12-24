@@ -104,10 +104,11 @@ function ma_sftp(array $cmds, array $cfg, int $timeout = 60, array $opt = []): a
     }
 }
 
-/** Wie weit hat Prozess $pid die Datei $path schon gelesen? Leseposition laut /proc (proc_pid_fdinfo(5)) → Bytes oder null (kein Linux, noch nicht offen) */
+/** Wie weit hat Prozess $pid die Datei $path schon gelesen? Leseposition laut /proc (proc_pid_fdinfo(5)) → Bytes oder null (kein Linux, noch nicht offen).
+ * Von uns geerbte Dateinummern (tmpfile() ist im Kindprozess mit offen) zählen nicht: sie haben dieselbe Nummer und denselben Pfad wie hier. */
 function ma_read_pos(int $pid, string $path): ?int {
     foreach (@scandir("/proc/$pid/fd") ?: [] as $fd) {
-        if (!ctype_digit((string)$fd) || @readlink("/proc/$pid/fd/$fd") !== $path) continue;
+        if (!ctype_digit((string)$fd) || @readlink("/proc/$pid/fd/$fd") !== $path || @readlink("/proc/self/fd/$fd") === $path) continue;
         if (preg_match('/^pos:\s+(\d+)/m', (string)@file_get_contents("/proc/$pid/fdinfo/$fd"), $m)) return (int)$m[1];
     }
     return null;

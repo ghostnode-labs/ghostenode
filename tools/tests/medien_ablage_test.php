@@ -350,6 +350,10 @@ file_put_contents($tmp . '/quelle.bin', str_repeat('x', 100000)); $pos = [];
 ma_proc(['bash', '-c', 'exec 5<"$1"; dd bs=40000 count=1 <&5 >/dev/null 2>&1; sleep 1.3; :', 'x', $tmp . '/quelle.bin'], '', ['PATH' => '/usr/bin:/bin'], 10, null, 4096,
     function (int $pid) use (&$pos, $tmp) { $pos[] = ma_read_pos($pid, $tmp . '/quelle.bin'); });
 t(count($pos) >= 2 && end($pos) === 40000, 'Fortschritt beim Übertragen: Leseposition stimmt');
+// wie im echten Lauf: die Zwischendatei ist hier offen (vererbt) und steht nach der Typprüfung bei 64 KB
+$fh = tmpfile(); fwrite($fh, str_repeat('x', 300000)); fflush($fh); rewind($fh); fread($fh, 65536); $qp = stream_get_meta_data($fh)['uri']; $pos = [];
+ma_proc(['bash', '-c', 'sleep 0.7; exec 9<"$1"; dd bs=200000 count=1 <&9 >/dev/null 2>&1; sleep 1.2; :', 'x', $qp], '', ['PATH' => '/usr/bin:/bin'], 10, null, 4096, function (int $pid) use (&$pos, $qp) { $pos[] = ma_read_pos($pid, $qp); }); fclose($fh);
+t($pos[0] === null && end($pos) === 200000, 'Fortschritt beim Übertragen: die geerbte Zwischendatei zählt nicht');
 
 // ---- sftp-Aufruf: Passwort nie in argv/Datei, Hostschlüssel streng, keine Zugangsdaten übrig
 unset($GLOBALS['__ma_sftp']);
