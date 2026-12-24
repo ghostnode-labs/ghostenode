@@ -452,6 +452,8 @@ t(setting(MBX_FLAG, '') === '' && setting(MBX_GONE_AT, '') === '', 'kein Neu-Ein
 mbx_prefetch(60); mbx_prefetch(60); $calls = 0; mbx_prefetch(60);
 t($q("folder = 'Zu' AND thumb = -3") === 30 && $calls === 0, 'nach 3 Läufen ist Ruhe');
 unset($GLOBALS['__ma_sftp']);
+mbx_index(); $db->exec("UPDATE medien_box SET thumb = -3 WHERE folder = 'Zu'");   // echte Dateizeiten im Index: nur der Neuversuch darf den Zähler zurücksetzen
+$GLOBALS['__ma_sftp'] = $locked; mbx_index(); unset($GLOBALS['__ma_sftp']);
 $x = mbx_index(); t($x['ok'] && $q("folder = 'Zu' AND thumb = 0") === 30 && $q("folder = 'Alt' AND thumb = 1") === 4, 'Ordner wieder lesbar: aufgegebene Vorschauen bekommen neue Versuche, fertige bleiben');
 $db->exec("UPDATE medien_box SET thumb = -3 WHERE folder = 'Zu'"); mbx_index(); t($q("folder = 'Zu' AND thumb = -3") === 30, 'ohne vorheriges Problem: kein ewiges Neuversuchen');
 $jpg($box . '/Alt/neu.jpg', 20, 20); $GLOBALS['__mbx_limit'] = 1; $x = mbx_index(); unset($GLOBALS['__mbx_limit']);
