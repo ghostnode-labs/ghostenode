@@ -250,6 +250,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/nsfw.css">
     <link rel="stylesheet" href="assets/css/medien.css">
+    <link rel="stylesheet" href="assets/css/medien-player.css">
     <link rel="stylesheet" href="assets/css/bild-auswahl.css">
     <link rel="stylesheet" href="assets/css/fastatus.css">
 </head>
@@ -451,6 +452,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 <?php if ($ma) echo ma_assets_html($G, $uid); ?>
 <script src="assets/js/bild-auswahl.js"></script>
 <?php if ($bs !== null || $boxOwner) echo mbx_assets_html($G, current_user()); /* vor nsfw.js: fängt Ladefehler der eigenen Bilder zuerst */ ?>
+<script src="assets/js/medien-player.js"></script>
 <script src="assets/js/nsfw.js"></script>
 </body>
 </html>

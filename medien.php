@@ -167,6 +167,7 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/community.css">
     <link rel="stylesheet" href="assets/css/medien.css">
+    <link rel="stylesheet" href="assets/css/medien-player.css">
     <link rel="stylesheet" href="assets/css/bild-auswahl.css">
     <link rel="stylesheet" href="assets/css/fastatus.css">
 </head>
@@ -313,6 +314,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
 <script type="application/json" id="mdData"><?php echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
 <?php if ($ma !== '') echo ma_assets_html($G, $uid); ?>
 <script src="assets/js/bild-auswahl.js"></script>
+<script src="assets/js/medien-player.js"></script>
 <script src="assets/js/medien.js"></script>
 </body>
 </html>

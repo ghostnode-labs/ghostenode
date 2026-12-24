@@ -26,6 +26,7 @@ for ($i = 1; $i <= 14; $i++) $jpg($box . '/' . ($i % 2 ? 'Urlaub' : 'Muster/Farb
 $gif = imagecreatetruecolor(200, 160); imagefill($gif, 0, 0, imagecolorallocate($gif, 60, 140, 90)); imagegif($gif, $box . '/Muster/kurz.gif'); imagedestroy($gif);
 $atom = fn(string $t, string $d) => pack('N', strlen($d) + 8) . $t . $d;
 file_put_contents($box . '/film.mp4', $atom('ftyp', "isom\0\0\2\0isomiso2avc1mp41") . $atom('moov', $atom('mvhd', 'x')) . $atom('mdat', str_repeat('V', 4000)));
+if (is_file((string)getenv('GN_TEST_FILM'))) copy((string)getenv('GN_TEST_FILM'), $box . '/probefilm.webm');   // medien_player_browser.js
 mbx_cfg_store(['uid' => roles_owner_id(), 'host' => 'u1-sub2.your-storagebox.de', 'user' => 'u1-sub2', 'pw' => crypto_encrypt('medien_box', 'attrappe'), 'known' => 'x', 'ok' => 1, 'msg' => '', 'cap_mb' => 500]);
 $server = is_executable('/usr/lib/openssh/sftp-server') ? '/usr/lib/openssh/sftp-server' : '/usr/libexec/openssh/sftp-server';
 $GLOBALS['__ma_sftp_direct'] = $server . ' -R'; $GLOBALS['__ma_sftp_cwd'] = $box;

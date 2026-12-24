@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// GhostMedia-Player im Browser (Playwright/Chromium, erzeugtes Testbild-Video, kein Netz): Leiste, Spulen, Tasten, Kinomodus, Handy,
+// echte Teilabrufe – im 18+-Modus (eigene Datei) und im SFW-Modus (Suche nachgestellt).   node tools/tests/medien_player_browser.js [Bilder-Ordner]
+'use strict';
+const { spawn, execFileSync } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path');
+const { chromium } = require('playwright');
+const shots = process.argv[2] || '';
+let fails = 0, n = 0;
+const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) fails++; };
+
+(async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gnpl-')), film = path.join(dir, 'f.webm');
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=12:duration=60', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=60', '-c:v', 'libvpx', '-b:v', '900k', '-g', '24', '-c:a', 'libopus', '-shortest', film]);
+    const data = fs.readFileSync(film);
+    const srv = spawn('php', [path.join(__dirname, 'medien_box_browser_server.php')], { stdio: ['pipe', 'pipe', 'inherit'], env: Object.assign({}, process.env, { GN_TEST_FILM: film }) });
+    const info = JSON.parse(await new Promise(res => srv.stdout.once('data', d => res(String(d).split('\n')[0]))));
+    const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+    const check = async (page, name, box, side) => {
+        const V = f => page.evaluate(([b, s]) => { const v = document.querySelector(b + ' video'); return eval(s); }, [box, f]);
+        const until = (f, ms) => page.waitForFunction(([b, s]) => { const v = document.querySelector(b + ' video'); return eval(s); }, [box, f], { timeout: ms || 8000 }).then(() => true, () => false);
+        t(await until('v && v.closest(".gp") && v.readyState >= 2 && v.duration > 50'), name + ': Video im eigenen Player, Länge bekannt');
+        t(await V('!v.controls && !!v.closest(".gp").querySelector(".gp-seek")'), name + ': eigene Leiste statt Browser-Leiste');
+        const g = await page.locator(box + ' .gp').boundingBox(), vw = page.viewportSize();
+        t(g.width > vw.width * .7 && g.height > vw.height * .4, name + ': großer Player (' + Math.round(g.width) + '×' + Math.round(g.height) + ')');
+        await page.locator(box + ' .gp').hover();
+        if (shots) await page.screenshot({ path: path.join(shots, 'player-' + name.replace(/\W+/g, '-') + '.png') });
+        await V('v.pause()');
+        await page.locator(box + ' .gp-seek').evaluate(e => { e.value = 40; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); });
+        t(await until('Math.abs(v.currentTime - 40) < .6 && !v.seeking && v.readyState >= 2'), name + ': Zeitleiste springt auf 0:40');
+        await page.locator(box + ' [data-gp=back]').click();
+        t(await until('Math.abs(v.currentTime - 30) < .6'), name + ': 10 s zurück');
+        await page.locator(box + ' [data-gp=fwd]').click();
+        t(await until('Math.abs(v.currentTime - 40) < .6'), name + ': 10 s vor');
+        const title = await page.locator(side).innerText();
+        await page.locator(box + ' .gp').focus();
+        await page.keyboard.press('ArrowRight');
+        t(await until('Math.abs(v.currentTime - 45) < .6') && await page.locator(side).innerText() === title, name + ': → im Player spult und blättert nicht');
+        await page.keyboard.press('2');
+        t(await until('Math.abs(v.currentTime - v.duration * .2) < .6'), name + ': Taste 2 = 20 %');
+        await page.keyboard.press(' ');
+        t(await until('!v.paused'), name + ': Leertaste spielt ab');
+        await page.keyboard.press('m');
+        const m = await V('v.muted'); await page.keyboard.press('m'); t(m !== await V('v.muted'), name + ': M schaltet den Ton');
+        await page.locator(box + ' .gp-rate').selectOption('1.5'); t(await V('v.playbackRate === 1.5'), name + ': Tempo 1,5×');
+        await page.locator(box + ' [data-gp=kino]').click();
+        const k = await page.locator(box + ' .gp').boundingBox(); t(await page.locator(side).isHidden() && k.width >= g.width, name + ': Kinomodus ohne Seitenleiste');
+        if (shots) { await page.locator(box + ' .gp').hover(); await page.screenshot({ path: path.join(shots, 'kino-' + name.replace(/\W+/g, '-') + '.png') }); }
+        await page.locator(box + ' [data-gp=kino]').click(); t(await page.locator(side).isVisible(), name + ': Kinomodus wieder aus');
+        const small = await page.evaluate(b => [...document.querySelectorAll(b + ' .gp button, ' + b + ' .gp select')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 32).length, box);
+        const over = await page.evaluate(b => { const r = document.querySelector(b + ' .gp').getBoundingClientRect(); return [...document.querySelectorAll(b + ' .gp-row > *')].filter(e => e.offsetParent && (e.getBoundingClientRect().right > r.right + 1 || e.getBoundingClientRect().left < r.left - 1)).length; }, box);
+        t(small === 0 && over === 0, name + ': Ziele ≥ 32 px, nichts ragt hinaus');
+        await page.locator(box + ' [data-gp=full]').click();
+        t(await page.waitForFunction(() => document.fullscreenElement && document.fullscreenElement.classList.contains('gp'), null, { timeout: 4000 }).then(() => true, () => false), name + ': Vollbild mit eigener Leiste');
+        await page.evaluate(() => document.exitFullscreen());
+    };
+    try {
+        for (const [w, h] of [[1600, 900], [390, 844]]) {
+            const ctx = await browser.newContext({ viewport: { width: w, height: h }, locale: 'de-DE', hasTouch: w < 500 });
+            const page = await ctx.newPage(); const errors = [], parts = [];
+            page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => d.accept());
+            page.on('response', r => { if (/[?&]box=/.test(r.url()) && r.status() === 206) parts.push(1); });
+            await page.goto(info.base + '/__testlogin'); await page.goto(info.base + '/medien.php?modus=nsfw');
+            await page.locator('#tabs [data-tab=search]').click();
+            await page.evaluate(() => { const s = document.getElementById('provider'); s.value = 'eigen'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+            await page.locator('#q').fill('probefilm'); await page.locator('#searchForm button.btn-gold').click();
+            await page.waitForFunction(() => document.querySelectorAll('#results [data-i]').length === 1);
+            await page.locator('#results [data-i]').first().click();
+            await check(page, w + ' 18-Modus', '#lbMedia', '#lbSide');
+            t(parts.length > 0, w + ': Teilabrufe (206)');
+            await page.keyboard.press('Escape'); t(await page.locator('#lb').isHidden(), w + ': Esc schließt');
+            // SFW-Seite: Suche nachgestellt, zwei Treffer (Video + Bild)
+            await page.goto(info.base + '/medien.php?modus=sfw');
+            await page.route('**/probe.webm', r => {
+                const m = /bytes=(\d+)-(\d*)/.exec(r.request().headers().range || ''), a = m ? +m[1] : 0, b = m && m[2] ? +m[2] : data.length - 1;
+                return r.fulfill({ status: m ? 206 : 200, headers: Object.assign({ 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes' }, m ? { 'Content-Range': 'bytes ' + a + '-' + b + '/' + data.length } : {}), body: data.subarray(a, b + 1) });
+            });
+            const px = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+            await page.route('**/medien.php', r => r.request().method() === 'POST' && /search/.test(r.request().postData() || '') ? r.fulfill({ json: { ok: true, more: false, posts: [
+                { provider: 'e926', id: '1', page: 'https://example.org/1', video: true, ext: 'webm', v_preview: px, v_sample: px, v_url: '/probe.webm', tags: ['probe'], artists: [], w: 640, h: 360 },
+                { provider: 'e926', id: '2', page: 'https://example.org/2', video: false, ext: 'gif', v_preview: px, v_sample: px, v_url: px, tags: [], artists: [], w: 1, h: 1 }] } }) : r.fallback());
+            await page.evaluate(() => { const b = document.querySelector('[data-tab=search]'); if (b) b.click(); document.querySelector('#mdResults').closest('[data-pane]').querySelector('form').requestSubmit(); });
+            await page.locator('#mdResults [data-i]').first().click();
+            await check(page, w + ' SFW', '#mdLbMedia', '#mdLbSide');
+            await page.locator('#mdLb .md-lbx').focus(); await page.keyboard.press('ArrowRight');
+            t(await page.locator('#mdLbMedia .gp').count() === 0 && await page.locator('#mdLbMedia img').count() === 1, w + ': → außerhalb des Players blättert');
+            const x = await page.evaluate(() => { const b = document.querySelector('#mdLb .md-lbx'), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
+            t(x, w + ': Schließen-Knopf frei sichtbar'); await page.locator('#mdLb .md-lbx').click(); t(await page.locator('#mdLb').isHidden(), w + ': … und schließt');
+            t(errors.length === 0, w + ': keine Skriptfehler ' + errors.join(' | '));
+            await ctx.close();
+        }
+    } finally { await browser.close(); srv.stdin.end(); fs.rmSync(dir, { recursive: true, force: true }); }
+    console.log('\n' + (n - fails) + '/' + n + ' ok'); process.exit(fails ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

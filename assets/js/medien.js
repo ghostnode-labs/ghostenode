@@ -138,7 +138,7 @@
             + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">Zur Quelle</a></div>'
             + (p.artists && p.artists.length ? '<h3>Künstler</h3><p class="small">' + p.artists.map(esc).join(', ') + '</p>' : '')
             + (p.tags && p.tags.length ? '<h3>Tags</h3><div class="md-tags">' + p.tags.slice(0, 60).map(t => '<button type="button" class="md-chip" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' : '')
-            + '<p class="muted small">← → blättern · Esc schließen</p>';
+            + '<p class="muted small">← → blättern (im angeklickten Video: spulen) · Esc schließen</p>';
         $$('.md-nav', lb).forEach(b => { b.hidden = lbList.length < 2; });
         if (window.mdAblage) window.mdAblage.lightbox(p, $('#mdLbSide .md-acts'));
     }

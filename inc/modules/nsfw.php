@@ -687,8 +687,8 @@ function nsfw_view(array $post, bool $sfw = false): array {
     return $post;
 }
 
-/** Bild vom Server aus holen: [Daten, MIME, HTTP-Code, Fehlertext] */
-function nsfw_fetch_image(string $url, int $max = 60 * 1024 * 1024, string $hostOk = 'nsfw_host_allowed'): array {
+/** Anfrage an eine Bilder-Seite: [Referer, Weiterleitungen, Höchstgröße] */
+function nsfw_image_rules(string $url, int $max): array {
     $host = strtolower((string)parse_url($url, PHP_URL_HOST));
     $referer = '';
     $redirects = 3;
@@ -698,6 +698,11 @@ function nsfw_fetch_image(string $url, int $max = 60 * 1024 * 1024, string $host
         $root = implode('.', array_slice(explode('.', $h), -2));
         if ($host === $h || substr($host, -strlen($root) - 1) === '.' . $root) { $referer = ($p[7] !== '' ? preg_replace('#^(https://[^/]+/).*$#', '$1', $p[7]) : $p[2] . '/'); break; }
     }
+    return [$referer, $redirects, $max];
+}
+/** Bild vom Server aus holen: [Daten, MIME, HTTP-Code, Fehlertext] */
+function nsfw_fetch_image(string $url, int $max = 60 * 1024 * 1024, string $hostOk = 'nsfw_host_allowed'): array {
+    [$referer, $redirects, $max] = nsfw_image_rules($url, $max);
     require_once __DIR__ . '/../core/netguard.php';   // 9.4: SSRF-Schutz – Freigabeliste und öffentliche IP gelten für JEDEN Sprung
     $r = net_fetch($url, ['connect' => 8, 'timeout' => 40, 'agent' => nsfw_user_agent(), 'redirects' => $redirects, 'max' => $max, 'host_ok' => $hostOk,
         'headers' => array_values(array_filter(['Accept: image/avif,image/webp,image/*,video/*;q=0.9,*/*;q=0.5', $referer !== '' ? 'Referer: ' . $referer : '']))]);
@@ -718,6 +723,61 @@ function nsfw_fetch_image(string $url, int $max = 60 * 1024 * 1024, string $host
     return [(string)$data, $m[0], $code, ''];
 }
 
+const NSFW_RANGE_CHUNK = 4 * 1024 * 1024;     // höchstens so viel je Teilabruf (der Browser fragt selbst weiter)
+const NSFW_RANGE_MAX = 500 * 1024 * 1024;     // größtes Video für Teilabrufe (nur 18+-Modus; SFW bleibt bei 15 MB)
+
+/** „bytes=A-“ oder „bytes=A-B“ → [A, B|null]; alles andere (mehrere Bereiche, Ende-Bereiche) → null = ganze Datei */
+function nsfw_range_parse(string $range): ?array {
+    if (!preg_match('/^bytes=(\d{1,12})-(\d{0,12})$/D', trim($range), $m)) return null;
+    $a = (int)$m[1]; $b = $m[2] === '' ? null : (int)$m[2];
+    return $b !== null && $b < $a ? null : [$a, $b];
+}
+/**
+ * Ein Stück eines Videos holen (Vorspulen): fragt die Bilder-Seite nur nach diesem Bereich, gleiche Rechner-Prüfung wie beim ganzen Abruf.
+ * → [Daten, MIME, von, Gesamtgröße] oder null (Seite kann das nicht / kein Video / zu groß) – dann gilt der bisherige Weg.
+ */
+function nsfw_fetch_range(string $url, int $from, ?int $to, int $max, string $hostOk): ?array {
+    [$referer, $redirects] = nsfw_image_rules($url, $max);
+    $last = $from + NSFW_RANGE_CHUNK - 1;
+    if ($to !== null) $last = min($last, $to);
+    require_once __DIR__ . '/../core/netguard.php';
+    $r = net_fetch($url, ['connect' => 8, 'timeout' => 40, 'agent' => nsfw_user_agent(), 'redirects' => $redirects, 'max' => NSFW_RANGE_CHUNK, 'host_ok' => $hostOk,
+        'curl' => [CURLOPT_ENCODING => 'identity'],
+        'headers' => array_values(array_filter(['Accept: video/*', 'Range: bytes=' . $from . '-' . $last, $referer !== '' ? 'Referer: ' . $referer : '']))]);
+    if ((int)$r['code'] !== 206 || (string)$r['error'] !== '') return null;
+    if (!preg_match('#^video/[\w.+-]+#', strtolower((string)($r['headers']['content-type'] ?? '')), $mt)) return null;
+    if (!preg_match('#^bytes (\d{1,12})-(\d{1,12})/(\d{1,12})$#D', trim((string)($r['headers']['content-range'] ?? '')), $m)) return null;
+    $body = (string)$r['body'];
+    if ((int)$m[1] !== $from || (int)$m[2] > $last || (int)$m[3] <= (int)$m[2] || (int)$m[3] > $max || strlen($body) !== (int)$m[2] - $from + 1) return null;
+    return [$body, $mt[0], $from, (int)$m[3]];
+}
+/** Antwort des Bild-Proxys → [Status, Kopfzeilen, Inhalt] (Adresse und Signatur sind schon geprüft) */
+function nsfw_proxy_answer(string $url, bool $sfw, string $range = ''): array {
+    $hostOk = $sfw ? 'medien_sfw_host_ok' : 'nsfw_host_allowed';
+    $full = ($sfw ? 15 : 60) * 1024 * 1024;
+    $h = ['Cache-Control: private, max-age=86400', 'X-Content-Type-Options: nosniff', "Content-Security-Policy: default-src 'none'; sandbox"];
+    $w = nsfw_range_parse($range);
+    if ($w !== null && ($p = nsfw_fetch_range($url, $w[0], $w[1], $sfw ? $full : NSFW_RANGE_MAX, $hostOk)) !== null) {
+        [$data, $mime, $from, $total] = $p;
+        return [206, array_merge(['Content-Type: ' . $mime, 'Accept-Ranges: bytes', 'Content-Range: bytes ' . $from . '-' . ($from + strlen($data) - 1) . '/' . $total, 'Content-Length: ' . strlen($data)], $h), $data];
+    }
+    [$data, $mime, , $err] = nsfw_fetch_image($url, $full, $hostOk);
+    if ($err !== '') return [502, ['Content-Type: text/plain; charset=utf-8', 'X-Nsfw-Proxy: ' . rawurlencode($err)], $err];
+    $h = array_merge(['Content-Type: ' . $mime], $h);
+    if (strncmp($mime, 'video/', 6) === 0) {
+        $h[] = 'Accept-Ranges: bytes';
+        $size = strlen($data);
+        if ($w !== null) {
+            if ($w[0] >= $size) return [416, ['Content-Range: bytes */' . $size], ''];
+            $to = min($size - 1, $w[1] ?? $size - 1);
+            $data = substr($data, $w[0], $to - $w[0] + 1);
+            return [206, array_merge($h, ['Content-Range: bytes ' . $w[0] . '-' . $to . '/' . $size, 'Content-Length: ' . strlen($data)]), $data];
+        }
+    }
+    $h[] = 'Content-Length: ' . strlen($data);
+    return [200, $h, $data];
+}
+
 /**
  * Bild-Proxy. $sfw = true (Medien im SFW-Modus, auch Gäste): nur SFW-signierte Adressen, nur die festen SFW-Rechner (medien_sfw_host_ok,
  * auch für jede Weiterleitung), höchstens 15 MB. Sonst (18+-Modus): 18+- oder SFW-Signatur, Rechner wie bisher.
@@ -729,18 +789,9 @@ function nsfw_proxy(string $url, string $sig, bool $sfw = false): void {
         $ok = preg_match('#^https://#', $url) && hash_equals(nsfw_proxy_sig($url, true), $sig) && medien_sfw_host_ok($host);
     } else $ok = (hash_equals(nsfw_proxy_sig($url), $sig) || hash_equals(nsfw_proxy_sig($url, true), $sig)) && nsfw_host_allowed($host);
     if (!$ok) { http_response_code(403); exit; }
-    [$data, $mime, $code, $err] = $sfw ? nsfw_fetch_image($url, 15 * 1024 * 1024, 'medien_sfw_host_ok') : nsfw_fetch_image($url);
-    if ($err !== '') {
-        http_response_code(502);
-        header('Content-Type: text/plain; charset=utf-8');
-        header('X-Nsfw-Proxy: ' . rawurlencode($err));
-        exit($err);
-    }
-    header('Content-Type: ' . $mime);
-    header('Content-Length: ' . strlen($data));
-    header('Cache-Control: private, max-age=86400');
-    header('X-Content-Type-Options: nosniff');
-    header('Content-Security-Policy: default-src \'none\'; sandbox');
+    [$status, $head, $data] = nsfw_proxy_answer($url, $sfw, (string)($_SERVER['HTTP_RANGE'] ?? ''));
+    http_response_code($status);
+    foreach ($head as $l) header($l);
     echo $data;
     exit;
 }
