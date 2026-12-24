@@ -30,7 +30,7 @@
     function badge(p) {
         if (p.provider !== 'youtube') return '';
         const e = hist().find(x => x.p.id === p.id);
-        return (p.unrated ? '<span class="md-badges" style="top:auto;bottom:8px"><b>ungeprüft</b></span>' : '')
+        return (p.title ? '<span class="yt-title" data-no-i18n>' + esc(p.title) + '</span>' : '') + (p.unrated ? '<span class="md-badges" style="left:auto;right:6px"><b>ungeprüft</b></span>' : '')
             + (e && e.dur > 0 && e.pos > 0 ? '<span class="yt-bar" style="width:' + Math.min(100, e.pos / e.dur * 100).toFixed(1) + '%"></span>' : '');
     }
     function renderHist() {
@@ -70,7 +70,7 @@
         document.querySelector('#mdLbMedia').append(skip);
         const t = document.createElement('div');
         t.className = 'yt-tools';
-        t.innerHTML = '<label class="md-f"><span>Schlaftimer</span><select id="ytSleep"><option value="">Aus</option><option value="15">15 Minuten</option><option value="30">30 Minuten</option><option value="60">60 Minuten</option><option value="video">nach diesem Video</option></select></label>';
+        t.innerHTML = '<label class="md-f"><span>Schlaftimer</span><select id="ytSleep"><option value="">Aus</option><option value="15">15 Min.</option><option value="30">30 Min.</option><option value="60">60 Min.</option><option value="video">nach diesem Video</option></select></label>';
         const old = side.querySelector('.yt-tools'); if (old) old.remove();
         side.querySelector('.md-acts').after(t);
         const sel = t.querySelector('select');

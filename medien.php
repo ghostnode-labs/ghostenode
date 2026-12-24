@@ -180,6 +180,8 @@ $host = strtolower((string)preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_H
 $ma = '';
 if (!$guest) { require_once __DIR__ . '/inc/modules/medien_ablage.php'; if (ma_allowed($me)) $ma = 'own'; }   // nur dann steht etwas davon im HTML
 $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'uid' => $uid, 'saved' => $saved, 'parent' => preg_match('/^[a-z0-9.-]{1,253}$/', $host) ? $host : '', 'default' => isset($sources['e926']) ? 'e926' : (string)array_key_first($sources)];
+$yt = null;   // YouTube-Zusätze (Abos, Verlauf, Einstellungen): nur Mitglieder und nur bei eingeschalteter Quelle – sonst steht nichts davon im HTML
+if ($G['member'] && medien_video_on('youtube')) { require_once __DIR__ . '/inc/modules/medien_yt.php'; $yt = yt_page_data($uid); $data['yt'] = $yt; }
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -208,8 +210,6 @@ $tools = !$G['member'] ? '' : '<section class="mdl-box" aria-labelledby="mdlTool
     . '<button type="button" class="btn btn-sm" data-go="saved">Gespeicherte Suchen öffnen</button></section>';
 $vd = '';
 if (!$guest) { require_once __DIR__ . '/inc/modules/video_dl.php'; if (vd_sources($me)) $vd = vd_side_html($me); }   // nur mit Einzelrecht steht etwas davon im HTML
-$yt = null;   // YouTube-Zusätze (Abos, Verlauf, Einstellungen): nur Mitglieder und nur bei eingeschalteter Quelle – sonst steht nichts davon im HTML
-if ($G['member'] && medien_video_on('youtube')) { require_once __DIR__ . '/inc/modules/medien_yt.php'; $yt = yt_page_data($uid); $data['yt'] = $yt; }
 $right = medien_leiste_rechts($ma !== '' || $vd !== '' ? 'Download und Werkzeuge' : 'Werkzeuge', ($ma !== '' ? ma_side_html() : '') . $vd . $tools);
 $tabs = ['start' => 'Start', 'search' => 'Suche'] + ($G['member'] ? ['favs' => 'Favoriten', 'saved' => 'Gespeichert'] : []) + ($yt !== null ? ['ytsubs' => 'Abos', 'ythist' => 'Verlauf'] : [])
     + ($ma !== '' || $yt !== null ? ['mysettings' => 'Einstellungen'] : []);

@@ -112,6 +112,7 @@ $xxe = '<?xml version="1.0"?><!DOCTYPE o [<!ENTITY x SYSTEM "file:///etc/passwd"
 t(err(fn() => yt_import($B, $xxe)) !== '' && err(fn() => yt_import($B, mb_convert_encoding($xxe, 'UTF-16', 'UTF-8'))) !== '' && !in_array($C('e'), array_column(yt_subs_list($B), 'id'), true), 'XXE/DTD (auch als UTF-16) abgelehnt');
 t(err(fn() => yt_import($B, str_repeat('a', YT_IMPORT_MAX + 1))) !== '' && err(fn() => yt_import($B, '')) !== '' && err(fn() => yt_import($B, "nur,eine,kopfzeile\n")) !== '' && err(fn() => yt_import($B, "\x89PNG\0\0")) !== '' && err(fn() => yt_import($B, '<html></html>')) !== '', 'zu groß, leer, ohne Kanäle, binär, HTML: abgelehnt');
 $start = microtime(true); err(fn() => yt_import($B, '<opml><body><outline ' . str_repeat('a="', 100000) . "\n</body></opml>"));
+foreach ([str_repeat('<outline ', 110000), '<outline ' . str_repeat('a', 1000000) . '>', str_repeat('<outline a="', 80000)] as $muell) err(fn() => yt_import($B, '<opml><body>' . $muell));
 t(microtime(true) - $start < 5, 'kaputtes OPML: keine Hänger');
 $o = yt_opml($B);
 yt_sub_clear($B);

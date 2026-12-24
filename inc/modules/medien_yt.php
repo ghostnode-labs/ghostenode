@@ -114,10 +114,12 @@ function yt_import(int $uid, string $text): array {
     $list = []; $bad = 0;
     if (ltrim($text)[0] === '<') {
         if (preg_match('/<!(DOCTYPE|ENTITY)/i', $text) || !preg_match('/<opml[\s>]/i', $text)) throw new NsfwError('Das ist keine gültige OPML-Datei (DTD und Entitäten sind nicht erlaubt).');
-        preg_match_all('/<outline\b((?:[^>"\']++|"[^"]*+"|\'[^\']*+\')*+)>/i', $text, $m);
+        // ohne „<“ in beiden Teilen: jeder Versuch endet spätestens am nächsten Tag (sonst quadratisch bei kaputten Dateien)
+        preg_match_all('/<outline\b((?:[^<>"\']++|"[^<"]*+"|\'[^<\']*+\')*+)>/i', $text, $m);
         foreach ($m[1] as $attrs) {
             $a = [];
-            preg_match_all('/([A-Za-z]+)\s*=\s*(?:"([^"]*+)"|\'([^\']*+)\')/', $attrs, $am, PREG_SET_ORDER);
+            if (strlen($attrs) > 8192) { $bad++; continue; }
+            preg_match_all('/(?<![A-Za-z])([A-Za-z]++)\s*+=\s*+(?:"([^"]*+)"|\'([^\']*+)\')/', $attrs, $am, PREG_SET_ORDER);
             foreach ($am as $x) $a[strtolower($x[1])] = html_entity_decode($x[2] !== '' ? $x[2] : ($x[3] ?? ''), ENT_QUOTES | ENT_XML1, 'UTF-8');
             if (!isset($a['xmlurl'])) continue;   // Ordner
             if (preg_match('#^https?://(?:www\.)?youtube\.com/feeds/videos\.xml\?channel_id=(UC[A-Za-z0-9_-]{22})\z#', $a['xmlurl'], $u)) $list[] = [$u[1], $a['title'] ?? $a['text'] ?? ''];
@@ -316,7 +318,7 @@ function yt_api(?array $me, array $G, string $act, array $in): ?array {
     if (empty($G['member'])) throw new NsfwError('Dafür fehlt deiner Rolle das Recht „Medien“.');
     $uid = (int)$G['uid'];
     $str = fn(string $k) => is_string($in[$k] ?? null) ? $in[$k] : '';
-    if (in_array($act, ['yt_feed', 'yt_segmente', 'yt_sub_add'], true) && medien_rate_over('yt', false)) throw new NsfwError('Zu viele Anfragen – bitte kurz warten.');
+    if (in_array($act, ['yt_feed', 'yt_segmente', 'yt_sub_add', 'yt_import', 'yt_export', 'yt_block_add'], true) && medien_rate_over('yt', false)) throw new NsfwError('Zu viele Anfragen – bitte kurz warten.');
     $lists = fn() => ['subs' => yt_subs_list($uid), 'blocks' => yt_blocks($uid)];
     switch ($act) {
         case 'yt_list': return $lists() + ['prefs' => yt_prefs($uid)];
@@ -389,7 +391,7 @@ function yt_settings_html(int $uid): string {
         . '<p class="muted small">Unser Server fragt SponsorBlock nur mit einem kurzen Prüfsummen-Anfang – der Dienst erfährt weder das Video noch dich.<br>'
         . 'Nutzt SponsorBlock-Daten von <a href="https://sponsor.ajay.app/" target="_blank" rel="noopener noreferrer">https://sponsor.ajay.app/</a> (CC BY-NC-SA 4.0)</p></section>'
         . '<section class="cm-card sz-m yt-card" aria-labelledby="ytAboT"><h2 id="ytAboT">YouTube-Abos</h2>'
-        . '<form class="yt-row" id="ytAdd"><label class="md-f md-q"><span>Kanal-Kennung (UC…), @handle oder Adresse</span><input type="text" name="input" maxlength="200" autocomplete="off" required></label><button type="submit" class="btn btn-sm">Abonnieren</button></form>'
+        . '<form class="yt-row" id="ytAdd"><label class="md-f md-q"><span>Kanal-Kennung (UC…), @handle oder Adresse</span><input type="text" name="input" maxlength="200" autocomplete="off" required></label><button type="submit" class="btn btn-sm btn-gold">Abonnieren</button></form>'
         . '<div class="yt-row"><label class="md-f md-q"><span>Importieren: subscriptions.csv (Google Takeout) oder OPML, höchstens 1 MB</span><input type="file" id="ytFile" accept=".csv,.opml,.xml,text/csv,text/xml"></label></div>'
         . '<div class="yt-row"><button type="button" class="btn btn-sm" id="ytExport">Als OPML exportieren</button><button type="button" class="btn btn-sm" id="ytClear">Alle Abos löschen</button></div>'
         . '<ul class="yt-list" id="ytSubList" aria-label="Abonnierte Kanäle"></ul></section>'
