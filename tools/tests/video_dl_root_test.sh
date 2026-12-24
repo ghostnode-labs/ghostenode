@@ -64,11 +64,25 @@ out=$(VDL_RESOLV=$T/resolv vdl_netz_text | grep '^IPAddressAllow=' | cut -d= -f2
     NETZ=0 setup_ytdlp >/dev/null; c $? "ohne Netz: vorhandene Version wird weiter genutzt"
     rm -f "$YTDLP_BIN"; : > "$LOG"; ! setup_ytdlp >/dev/null 2>&1 && [ ! -e "$YTDLP_BIN" ]; c $? "Erstinstallation mit falscher Prüfsumme: nichts abgelegt, nichts ausgeführt"
     printf '#!/bin/sh\necho "deno 1.0.0"\n' > "$DENO_BIN"; DENO_SHA256_X86_64=$SUM; : > "$LOG"; ! setup_deno && [ "$(deno_version)" = 1.0.0 ] && has "$LOG" 'WARN Deno: Prüfsumme falsch'; c $? "Deno mit falscher Prüfsumme: alte Version bleibt"
+    # Python-Fälle: ≥ 3.11 → Paket „yt-dlp“, älter (Ubuntu 22.04) → eigenständige Datei derselben Ausgabe mit derselben Prüfsummen-Liste
+    printf '#!/bin/sh\necho 2026.12.12\n' > "$T/web-dl/yt-dlp"; printf '#!/bin/sh\necho 2026.12.12-linux\n' > "$T/web-dl/yt-dlp_linux"; printf '#!/bin/sh\necho 2026.12.12-arm\n' > "$T/web-dl/yt-dlp_linux_aarch64"
+    S1=$(sha256sum "$T/web-dl/yt-dlp" | cut -d' ' -f1); S2=$(sha256sum "$T/web-dl/yt-dlp_linux" | cut -d' ' -f1); S3=$(sha256sum "$T/web-dl/yt-dlp_linux_aarch64" | cut -d' ' -f1)
+    curl() { local o= u=; while [ $# -gt 0 ]; do case "$1" in -o) o=$2; shift ;; -m) shift ;; http*) u=$1 ;; esac; shift; done
+        echo "curl $u" >> "$LOG"; case "$u" in */SHA2-256SUMS) printf '%s  yt-dlp\n%s  yt-dlp_linux\n%s  yt-dlp_linux_aarch64\n' "$S1" "$S2" "$S3" ;; *) cp "$T/web-dl/${u##*/}" "$o" ;; esac; }
+    python3() { if [ "$1" = -c ]; then return "${PYALT:-0}"; fi; command python3 "$@"; }
+    rm -f "$YTDLP_BIN"; : > "$LOG"; PYALT=0 ytdlp_holen; c $? "Python ≥ 3.11: holen"
+    cmp -s "$T/web-dl/yt-dlp" "$YTDLP_BIN" && has "$LOG" '/yt-dlp$' && ! has "$LOG" 'yt-dlp_linux'; c $? "… das Python-Paket"
+    : > "$LOG"; PYALT=1 ytdlp_holen; cmp -s "$T/web-dl/yt-dlp_linux" "$YTDLP_BIN" && has "$LOG" '/yt-dlp_linux$'; c $? "Python älter: eigenständige Datei derselben Ausgabe"
+    uname() { echo aarch64; }; PYALT=1 ytdlp_holen; cmp -s "$T/web-dl/yt-dlp_linux_aarch64" "$YTDLP_BIN"; c $? "… auch für aarch64"
+    uname() { echo x86_64; }
+    cp "$YTDLP_BIN" "$T/alt"; printf '#!/bin/sh\nexit 1\n' > "$T/web-dl/yt-dlp"; S1=$(sha256sum "$T/web-dl/yt-dlp" | cut -d' ' -f1); : > "$LOG"; PYALT=0 ytdlp_holen
+    cmp -s "$T/alt" "$YTDLP_BIN" && has "$LOG" 'WARN yt-dlp: die neue Fassung startet hier nicht' && [ ! -e "$YTDLP_BIN.new" ]; c $? "neue Datei startet nicht: die alte bleibt, Warnung"
+    rm -f "$YTDLP_BIN"; ! PYALT=0 ytdlp_holen >/dev/null 2>&1 && [ ! -e "$YTDLP_BIN" ]; c $? "Erstinstallation, die nicht startet: nichts abgelegt"
     echo "UNTER $n $fail"
 ) > "$T/dl.out" 2>&1
 read -r _ un uf < <(grep '^UNTER' "$T/dl.out" || echo "UNTER 0 1")
 grep '^✖' "$T/dl.out"; PASS=$((PASS + un - uf)); FAILN=$((FAILN + uf))
-t $(( un >= 8 )) "yt-dlp/Deno-Prüfungen gelaufen"
+t $(( un >= 14 )) "yt-dlp/Deno-Prüfungen gelaufen"
 
 runuser() { echo "runuser $*" >> "$LOG"; }
 ARGS=(); out=$(cmd_video_dl 2>&1); t $(( $? == 0 )) "status läuft"

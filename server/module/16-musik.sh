@@ -74,23 +74,32 @@ setup_deno() {   # Fehler = Warnung, eine vorhandene Version bleibt
     rm -rf "${t:?}"; rm -f "$DENO_BIN.new"
     [ "$(deno_version)" = "$DENO_VERSION" ]
 }
-ytdlp_holen() {   # neueste Ausgabe laden bzw. aktualisieren – nur, was zur Prüfsummen-Liste SHA2-256SUMS derselben Ausgabe passt; kein Selbst-Update
-    local tag base want t
+ytdlp_datei() {   # welche Datei der Ausgabe: das Python-Paket „yt-dlp“ braucht Python ≥ 3.11, sonst die eigenständige Fassung (bringt Python mit)
+    if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then echo yt-dlp; return 0; fi
+    case "$(uname -m)" in x86_64) echo yt-dlp_linux ;; aarch64) echo yt-dlp_linux_aarch64 ;; *) return 1 ;; esac
+}
+ytdlp_holen() {   # neueste Ausgabe laden bzw. aktualisieren – nur, was zur Prüfsummen-Liste SHA2-256SUMS derselben Ausgabe passt und startet; kein Selbst-Update
+    local tag base want t datei
+    datei=$(ytdlp_datei) || { warn "yt-dlp: für $(uname -m) braucht es Python ≥ 3.11 – nichts geändert."; [ -x "$YTDLP_BIN" ]; return; }
     tag=$(gh_latest yt-dlp/yt-dlp)
     if [[ "$tag" =~ ^[0-9][0-9.]+$ ]]; then base=https://github.com/yt-dlp/yt-dlp/releases/download/$tag
     else base=https://github.com/yt-dlp/yt-dlp/releases/latest/download; fi
     t=$(mktemp -d) || return 1
-    want=$(curl -fsSL -m 60 "$base/SHA2-256SUMS" 2>/dev/null | awk '$2=="yt-dlp" {print $1; exit}' || true)
+    want=$(curl -fsSL -m 60 "$base/SHA2-256SUMS" 2>/dev/null | awk -v n="$datei" '$2==n {print $1; exit}' || true)
     if ! [[ "$want" =~ ^[0-9a-fA-F]{64}$ ]]; then
         warn "yt-dlp: Prüfsummen-Liste nicht ladbar (GitHub nicht erreichbar?) – nichts geändert."
     elif [ -f "$YTDLP_BIN" ] && sha256_ok "$YTDLP_BIN" "$want"; then
         :   # schon aktuell
-    elif ! curl -fsSL -m 300 -o "$t/yt-dlp" "$base/yt-dlp"; then
+    elif ! curl -fsSL -m 600 -o "$t/yt-dlp" "$base/$datei"; then
         warn "yt-dlp nicht ladbar – nichts geändert."
     elif ! sha256_ok "$t/yt-dlp" "$want"; then
         warn "yt-dlp: Prüfsumme falsch – nicht übernommen."
-    elif ! { cp "$t/yt-dlp" "$YTDLP_BIN.new" && chmod 755 "$YTDLP_BIN.new" && mv -f "$YTDLP_BIN.new" "$YTDLP_BIN"; }; then
+    elif ! { cp "$t/yt-dlp" "$YTDLP_BIN.new" && chmod 755 "$YTDLP_BIN.new"; }; then
         warn "yt-dlp ließ sich nicht ablegen."
+    elif [ -z "$("$YTDLP_BIN.new" --version 2>/dev/null || true)" ]; then
+        warn "yt-dlp: die neue Fassung startet hier nicht – die vorhandene bleibt."
+    else
+        mv -f "$YTDLP_BIN.new" "$YTDLP_BIN" || warn "yt-dlp ließ sich nicht ablegen."
     fi
     rm -rf "${t:?}"; rm -f "$YTDLP_BIN.new"
     [ -x "$YTDLP_BIN" ]
@@ -102,7 +111,7 @@ setup_ytdlp() {   # yt-dlp + ffmpeg + Deno: Ausweichweg des Bots, wenn YouTube e
     setup_deno || true
     ytdlp_holen || { warn "yt-dlp fehlt – übersprungen."; return 1; }
     local v; v=$("$YTDLP_BIN" --version 2>/dev/null || true)
-    [ -n "$v" ] || { warn "yt-dlp startet nicht (python3 ≥ 3.9 nötig)."; return 1; }
+    [ -n "$v" ] || { warn "yt-dlp startet nicht (Python ≥ 3.11 oder die eigenständige Fassung nötig – ghostnode update)."; return 1; }
     # Optional: Cookies eines Zweit-Kontos (Netscape-Format) – nur auf dem Server, nie in Git
     if [ -f "$CONF_DIR/yt-cookies.txt" ]; then chmod 600 "$CONF_DIR/yt-cookies.txt"; ok "yt-dlp nutzt die Cookies aus $CONF_DIR/yt-cookies.txt"; fi
     ok "yt-dlp $v$(command -v ffmpeg >/dev/null 2>&1 && echo " · ffmpeg $(ffmpeg -version 2>/dev/null | head -1 | awk '{print $3}')")"
