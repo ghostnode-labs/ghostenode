@@ -288,6 +288,20 @@ $st = ma_status($oid, true);
 t($st['fehler'] >= 3 && $st['gespeichert'] >= 5 && $st['liste'][0]['grund'] !== '' && !str_contains(json_encode($st), 'https://'), 'Stand: gespeichert/Fehler mit Grund, ohne Adressen');
 $ss = ma_status($oid, false); $js = json_encode($ss) . ma_assets_html(['mode' => 'sfw'], $oid);
 t($ss['gesamt'] === 1 && $ss['fehler'] === 0 && $ss['liste'] === [] && !str_contains($js, 'e621_'), 'Seite im SFW-Modus: Zahlen und Namen nur von SFW-Aufträgen');
+// Live-Stand: laufender Auftrag zuerst, höchstens zwei wartende, dann fertige; Fortschritt nur zum passenden Auftrag und nicht veraltet
+$l1 = $add('live1'); $l2 = $add('live2'); $l3 = $add('live3'); $l4 = $add('live4');
+$db->prepare("UPDATE medien_ablage SET status = 'laedt' WHERE id = ?")->execute([$l1]);
+ma_progress($l1, 'holen', 50, 200, true); $lv = ma_live($oid, true);
+t($lv[0]['id'] === $l1 && $lv[0]['lauf']['phase'] === 'holen' && $lv[0]['lauf']['bytes'] === 50 && $lv[0]['lauf']['gesamt'] === 200 && array_slice(array_column($lv, 'id'), 1, 2) === [$l2, $l3]
+    && !in_array('neu', array_column(array_slice($lv, 3), 'status'), true) && count($lv) <= 6 && !str_contains(json_encode($lv), 'https:'), 'Live: laufender Auftrag mit Fortschritt, zwei wartende, dann fertige');
+$sfwIds = $db->query("SELECT id FROM medien_ablage WHERE modus = 'sfw' AND user_id = $oid")->fetchAll(PDO::FETCH_COLUMN);
+t(($lo = array_column(ma_live($oid, false), 'id')) && !array_diff($lo, array_map('intval', $sfwIds)) && ma_live($R, true) === [] && !in_array($l1, array_column(ma_live($A, true), 'id'), true), 'Live: SFW-Seite nur SFW-Aufträge, fremde Konten nichts');
+ma_progress($l1, 'holen', 60, 200); t(ma_progress_read($l1)['bytes'] === 50, 'Fortschritt höchstens zweimal je Sekunde geschrieben');
+t(ma_progress_read($l2) === null, 'Fortschritt gilt nur für den laufenden Auftrag');
+file_put_contents(ma_workdir() . '/fortschritt.json', json_encode(['id' => $l1, 'phase' => 'holen', 'bytes' => 1, 'gesamt' => 2, 'zeit' => time() - 200])); t(ma_live($oid, true)[0]['lauf'] === null, 'veralteter Fortschritt zählt nicht');
+ma_progress(0); t(!is_file(ma_workdir() . '/fortschritt.json'), 'Fortschritt nach dem Auftrag weggeräumt');
+t(!str_contains(ma_assets_html(['mode' => 'nsfw'], $oid), '"live"'), 'Live-Namen nie im HTML der Seite');
+$db->prepare('DELETE FROM medien_ablage WHERE id IN (?, ?, ?, ?)')->execute([$l1, $l2, $l3, $l4]);
 t(ma_retry($A, [$i], true) === 0 && ma_retry($oid, [$i], false) === 0 && ma_retry($oid, [$i], true) === 1 && $row($i)['status'] === 'neu', '„Noch einmal“ nur für eigene Fehler');
 t(ma_annotate([$post('10')], 'nsfw', $oid, true)[0]['dl']['s'] === true, 'gespeichertes Medium trägt den Haken');
 $db->prepare("UPDATE medien_ablage SET created = ? WHERE id = ?")->execute([time() - MA_KEEP - 10, $i1]); ma_run();
@@ -309,6 +323,7 @@ file_put_contents($tmp . '/src.php', '<?php $p = parse_url($_SERVER["REQUEST_URI
 if ($p === "/r") { header("Location: /ok", true, 302); echo str_repeat("x", 5000); exit; }
 if ($p === "/big") { echo $png, str_repeat("\0", 300000); exit; }
 if ($p === "/cut") { header("Content-Length: 100000"); echo $png; exit; }
+if ($p === "/len") { header("Content-Length: " . strlen($png)); echo $png; exit; }
 if ($p === "/out") { header("Location: http://169.254.169.254/x", true, 302); exit; }
 header("Content-Type: image/png"); echo $png;');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $wp = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
@@ -326,7 +341,15 @@ t($get('/r') === ['png', $png], 'Weiterleitung: nur die Antwort des Ziels landet
 t($get('/big')[0] === '!' && str_contains($get('/big')[1], 'MB'), 'über der Größengrenze abgebrochen');
 t($get('/cut')[0] === '!', 'abgebrochene Übertragung: Fehler statt halber Datei');
 t($get('/out')[0] === '!', 'Weiterleitung auf fremden Rechner abgelehnt');
+$GLOBALS['__ma_net'] = $hook; $fh = tmpfile(); $tk = [];
+ma_fetch("http://127.0.0.1:$wp/len", 'nsfw', 'e621', $fh, function (int $b, int $g) use (&$tk) { $tk[] = [$b, $g]; }); fclose($fh); unset($GLOBALS['__ma_net']);
+t($tk && end($tk) === [strlen($png), strlen($png)], 'Fortschritt beim Laden: Bytes und Gesamtgröße');
 proc_terminate($ws);
+// Fortschritt beim Übertragen: Leseposition des Kindprozesses
+file_put_contents($tmp . '/quelle.bin', str_repeat('x', 100000)); $pos = [];
+ma_proc(['bash', '-c', 'exec 5<"$1"; dd bs=40000 count=1 <&5 >/dev/null 2>&1; sleep 1.3; :', 'x', $tmp . '/quelle.bin'], '', ['PATH' => '/usr/bin:/bin'], 10, null, 4096,
+    function (int $pid) use (&$pos, $tmp) { $pos[] = ma_read_pos($pid, $tmp . '/quelle.bin'); });
+t(count($pos) >= 2 && end($pos) === 40000, 'Fortschritt beim Übertragen: Leseposition stimmt');
 
 // ---- sftp-Aufruf: Passwort nie in argv/Datei, Hostschlüssel streng, keine Zugangsdaten übrig
 unset($GLOBALS['__ma_sftp']);

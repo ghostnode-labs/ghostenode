@@ -39,6 +39,10 @@ const posts = prov => COL.map((c, i) => { const u = flaeche(i); return { provide
                 return r.fulfill({ json: { ok: true, more, hidden: 0, notes: [], posts: posts(q.get('provider')) } }).catch(() => {});
             }
             if (act === 'ablage_verlauf') return r.fulfill({ json: { ok: true, mehr: false, liste: liste || [1, 2, 3].map(i => ({ id: i, quelle: 'Test', name: 'testfarbe_' + i + '.png', status: i === 3 ? 'neu' : 'fertig', grund: '', bytes: 2000, am: 1700000000 })) } });
+            if (act === 'ablage_status') {
+                const l = liste || [1, 2, 3].map(i => ({ id: i, name: 'testfarbe_' + i + '.png', status: i === 3 ? 'neu' : 'fertig', bytes: 2000 }));
+                return r.fulfill({ json: { ok: true, stand: { offen: l.filter(x => /neu|laedt/.test(x.status)).length, gespeichert: l.filter(x => x.status === 'fertig').length, gesamt: l.length, fehler: 0, liste: [], hinweis: '', verbunden: true, live: l } } });
+            }
             return r.fallback();
         });
         if (role !== 'gast') await page.goto(info.base + '/__testlogin' + (role === 'person' ? '?o=1' : ''));
@@ -211,13 +215,32 @@ const posts = prov => COL.map((c, i) => { const u = flaeche(i); return { provide
             await page.locator('#mdaRecentList li b').first().waitFor();
             t(await page.evaluate(() => !window.__x && !document.querySelector('#mdaRecentList img, #mdaRecentList script, #mdaRecentList b b') && document.querySelector('#mdaRecentList li b').textContent.startsWith('<img')), 'Dateiname mit HTML nur als Text');
             gesperrt = true; await page.goto(page.url()); await page.locator('#mdaRecentList .mda-logerr').waitFor();
-            const vorher = reqs.filter(q => q.act === 'ablage_verlauf').length;
+            const vorher = reqs.filter(q => q.act === 'ablage_status').length;
             await page.waitForTimeout(500);
-            t(reqs.filter(q => q.act === 'ablage_verlauf').length === vorher, 'gesperrt: keine weiteren Anfragen von selbst');
+            t(reqs.filter(q => q.act === 'ablage_status').length === vorher, 'gesperrt: keine weiteren Anfragen von selbst');
             gesperrt = false; liste = [{ id: 2, quelle: 'x', name: 'wieder.png', status: 'fertig', grund: '', bytes: 1, am: 1 }];
             await page.evaluate(() => window.dispatchEvent(new Event('focus')));
             t(await page.locator('#mdaRecentList li b', { hasText: 'wieder.png' }).waitFor({ timeout: 3000 }).then(() => true, () => false), 'nach dem Entsperren neu geladen');
-            t(reqs.filter(q => q.act === 'ablage_verlauf').every(q => q.seite === 'nsfw'), 'Anfragen nennen den Modus der Seite');
+            t(reqs.filter(q => q.act === 'ablage_status').every(q => q.seite === 'nsfw'), 'Anfragen nennen den Modus der Seite');
+            // Live: Balken wächst, zweite Hälfte beim Ablegen, danach „Gespeichert“
+            const lauf = (phase, bytes, zeit) => [{ id: 9, name: 'gross.mp4', status: 'laedt', bytes: 0, lauf: phase && { phase, bytes, gesamt: 41943040, zeit } }, { id: 10, name: 'naechste.jpg', status: 'neu', bytes: 0 }, { id: 2, name: 'wieder.png', status: 'fertig', bytes: 1 }];
+            const text = s => page.waitForFunction(x => document.querySelector('#mdaRecentList').textContent.includes(x), s, { timeout: 8000 }).then(() => true, () => false);
+            liste = lauf('holen', 10485760, 100);
+            await page.reload();
+            t(await text('12 %') && await text('10 MB / 40 MB'), 'Live: Prozent und Größe beim Laden');
+            await page.evaluate(() => { document.querySelector('#mdaRecentList li')._merk = 1; });
+            liste = lauf('holen', 20971520, 102);
+            t(await text('25 %') && await text('5 MB/s') && await text('4 s'), 'Live: Tempo und Restzeit, ohne neu zu laden');
+            t(await page.evaluate(() => document.querySelector('#mdaRecentList li')._merk === 1 && document.querySelector('.mda-prog').getAttribute('aria-valuenow') === '25' && !document.querySelector('#mdaTotal').hidden), 'Live: Zeile bleibt stehen, Balken auch für Vorlesehilfen');
+            if (process.env.SHOT) await page.locator('.mdl-right').screenshot({ path: process.env.SHOT });
+            liste = lauf('ablegen', 20971520, 104);
+            t(await text('75 %') && await text('In den Speicher'), 'Live: zweite Hälfte beim Ablegen');
+            liste = lauf(null);
+            t(await page.locator('.mda-prog.offen').waitFor({ timeout: 5000 }).then(() => true, () => false) && await text('Lädt gerade'), 'Live: ohne Zahlen laufender Balken');
+            liste = [{ id: 9, name: 'gross.mp4', status: 'fertig', bytes: 41943040 }];
+            t(await page.waitForFunction(() => !document.querySelector('.mda-prog') && document.querySelector('#mdaTotal').hidden && document.querySelectorAll('#mdaRecentList li').length === 1 && /Gespeichert/.test(document.querySelector('#mdaRecentList').textContent), null, { timeout: 5000 }).then(() => true, () => false), 'Live: fertig – Balken weg');
+            const ruhe = reqs.filter(q => q.act === 'ablage_status').length; await page.waitForTimeout(1500);
+            t(reqs.filter(q => q.act === 'ablage_status').length === ruhe, 'Live: nichts offen – keine Anfragen mehr');
             await ctx.close();
             liste = null;
         }

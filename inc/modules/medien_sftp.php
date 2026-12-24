@@ -15,8 +15,8 @@ const MA_SFTP_PORT = 23;
 /** von Hetzner veröffentlichter ED25519-Fingerabdruck aller Storage-Box-Server (docs.hetzner.com/storage/storage-box/general/, „SSH host keys“, gelesen 2026-12-23) */
 const MA_HOSTKEYS = ['SHA256:XqONwb1S0zuj5A1CDxpOSuD2hnAArV1A3wKY7Z3sdgM'];
 
-/** Prozess mit Zeitgrenze → ['rc', 'out', 'err']; rc 124 = Zeit abgelaufen, 127 = nicht startbar */
-function ma_proc(array $argv, string $stdin, array $env, int $timeout, ?string $cwd = null, int $cap = 4194304): array {
+/** Prozess mit Zeitgrenze → ['rc', 'out', 'err']; rc 124 = Zeit abgelaufen, 127 = nicht startbar. $tick(PID) läuft währenddessen etwa zweimal je Sekunde. */
+function ma_proc(array $argv, string $stdin, array $env, int $timeout, ?string $cwd = null, int $cap = 4194304, ?callable $tick = null): array {
     if (!function_exists('proc_open')) return ['rc' => 127, 'out' => '', 'err' => 'proc_open ist abgeschaltet'];
     $p = @proc_open($argv, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd, $env);
     if (!is_resource($p)) return ['rc' => 127, 'out' => '', 'err' => 'Start fehlgeschlagen'];
@@ -24,11 +24,12 @@ function ma_proc(array $argv, string $stdin, array $env, int $timeout, ?string $
     fclose($pipes[0]);
     stream_set_blocking($pipes[1], false);
     stream_set_blocking($pipes[2], false);
-    $out = ''; $err = ''; $end = microtime(true) + max(1, $timeout); $rc = 124;
+    $out = ''; $err = ''; $end = microtime(true) + max(1, $timeout); $rc = 124; $due = 0.0;
     while (true) {
         $st = proc_get_status($p);
         foreach ([1 => 'out', 2 => 'err'] as $i => $v) { $d = stream_get_contents($pipes[$i]); if ($d !== false && strlen($$v) < $cap) $$v .= $d; }
         if (!$st['running']) { $rc = (int)$st['exitcode']; break; }
+        if ($tick && microtime(true) >= $due) { $tick((int)$st['pid']); $due = microtime(true) + 0.5; }
         if (microtime(true) > $end) {   // erst freundlich: sftp beendet dann auch sein ssh-Kind; nach 2 s hart
             proc_terminate($p, 15);
             for ($i = 0; $i < 100 && proc_get_status($p)['running']; $i++) usleep(20000);
@@ -81,7 +82,7 @@ function ma_sftp(array $cmds, array $cfg, int $timeout = 60, array $opt = []): a
     $batch = implode("\n", array_map(fn($c) => '@' . $c, $cmds)) . "\n";
     $env = ($opt['env'] ?? []) + ['PATH' => '/usr/bin:/bin', 'LANG' => 'C', 'HOME' => $work];
     $cap = (int)($opt['cap'] ?? 4194304);
-    if (isset($GLOBALS['__ma_sftp_direct'])) return ma_proc(['sftp', '-D', (string)$GLOBALS['__ma_sftp_direct'], '-b', '-'], $batch, $env, $timeout, (string)($GLOBALS['__ma_sftp_cwd'] ?? $work), $cap);
+    if (isset($GLOBALS['__ma_sftp_direct'])) return ma_proc(['sftp', '-D', (string)$GLOBALS['__ma_sftp_direct'], '-b', '-'], $batch, $env, $timeout, (string)($GLOBALS['__ma_sftp_cwd'] ?? $work), $cap, $opt['tick'] ?? null);
     $tag = bin2hex(random_bytes(6));
     $kh = $work . '/kh-' . $tag;
     $ask = $work . '/ask-' . $tag;
@@ -97,10 +98,19 @@ function ma_sftp(array $cmds, array $cfg, int $timeout = 60, array $opt = []): a
         if (strlen($sock) < 80) foreach (['ControlMaster=auto', 'ControlPersist=60', 'ControlPath=' . $sock] as $x) { $o[] = '-o'; $o[] = $x; }
     }
     try {
-        return ma_proc(array_merge([(string)($GLOBALS['__ma_sftp_bin'] ?? 'sftp'), '-F', '/dev/null'], $o, ['-P', (string)MA_SFTP_PORT, '-b', '-', $cfg['user'] . '@' . $cfg['host']]), $batch, $env, $timeout, null, $cap);
+        return ma_proc(array_merge([(string)($GLOBALS['__ma_sftp_bin'] ?? 'sftp'), '-F', '/dev/null'], $o, ['-P', (string)MA_SFTP_PORT, '-b', '-', $cfg['user'] . '@' . $cfg['host']]), $batch, $env, $timeout, null, $cap, $opt['tick'] ?? null);
     } finally {
         @unlink($kh); @unlink($ask);
     }
+}
+
+/** Wie weit hat Prozess $pid die Datei $path schon gelesen? Leseposition laut /proc (proc_pid_fdinfo(5)) → Bytes oder null (kein Linux, noch nicht offen) */
+function ma_read_pos(int $pid, string $path): ?int {
+    foreach (@scandir("/proc/$pid/fd") ?: [] as $fd) {
+        if (!ctype_digit((string)$fd) || @readlink("/proc/$pid/fd/$fd") !== $path) continue;
+        if (preg_match('/^pos:\s+(\d+)/m', (string)@file_get_contents("/proc/$pid/fdinfo/$fd"), $m)) return (int)$m[1];
+    }
+    return null;
 }
 
 /** Fehler einordnen – nie die Ausgabe von ssh weiterreichen → '' (ok) | hostkey | auth | netz | zeit | fehler */

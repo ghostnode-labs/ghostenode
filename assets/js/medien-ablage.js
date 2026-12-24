@@ -37,7 +37,7 @@
     const queued = new Map();   // eingereiht: Beitrag -> Namen
     const key = p => p.provider + ':' + p.id;
     // Gesperrte Sitzung (423): nicht weiter fragen (jede Anfrage stünde im Protokoll); weiter erst nach dem Entsperren
-    let locked = false, recentStale = false;
+    let locked = false;
     const lockLayer = () => !!document.querySelector('.gn-lock');
     const saved = p => done.has(key(p)) || !!(p.dl && p.dl.s);
 
@@ -159,10 +159,9 @@
         api('ablage_add', { tokens: JSON.stringify(tokens) }).then(r => {
             names.forEach((v, k) => queued.set(k, v));
             if (after) after();
+            show(r.stand);
             const extra = (r.schon ? ', ' + r.schon + ' schon vorhanden' : '') + (r.abgelehnt ? ', ' + r.abgelehnt + ' abgelehnt' : '');
             say(r.neu + ' eingereiht' + extra, !r.neu && !!r.abgelehnt);
-            schedule(2500);
-            refreshRecent();
         }).catch(x => say(x.message, true));
     }
     function schedule(ms) {
@@ -170,38 +169,86 @@
         timer = setTimeout(() => {
             if (document.hidden) return schedule(8000);
             if (locked || lockLayer()) { locked = true; return; }
-            api('ablage_status').then(r => show(r.stand)).catch(x => { if (x.status === 423) locked = true; else schedule(30000); });
+            api('ablage_status').then(r => show(r.stand)).catch(x => { 
+                if (x.status === 423) locked = true; else schedule(30000);
+                if (recent && !rows.size) recent.replaceChildren(el('li', { className: 'mda-logerr', textContent: x.message }));
+            });
         }, ms);
     }
     function resume() {
-        if (document.hidden || lockLayer() || (!locked && !recentStale)) return;
-        if (locked) { locked = false; schedule(0); }
-        if (recentStale) { recentStale = false; loadRecent(); }
+        if (document.hidden || lockLayer() || !locked) return;
+        locked = false;
+        schedule(0);
     }
     window.addEventListener('focus', resume);
     document.addEventListener('visibilitychange', resume);
     new MutationObserver(ms => { if (ms.some(m => [...m.removedNodes].some(n => n.classList && n.classList.contains('gn-lock')))) resume(); }).observe(document.body, { childList: true });
-    // ---------- Rechte Leiste: die letzten Downloads (einmal, sobald sichtbar; danach nur, wenn ein Stapel fertig ist)
-    const recent = $('#mdaRecentList');
-    let recentSeen = false;
-    function refreshRecent() { if (recentSeen) loadRecent(); }
-    function loadRecent() {
-        if (lockLayer()) { recentStale = true; return; }
-        api('ablage_verlauf', { was: 'alle', vor: 0 }).then(r => {
-            const ST = { neu: 'Wartet', laedt: 'Lädt gerade', fertig: 'Gespeichert', da: 'War schon da', fehler: 'Fehler' };
-            recent.replaceChildren(...r.liste.slice(0, 5).map(x => {
-                const name = el('b', { textContent: x.name });
-                name.dataset.noI18n = '';
-                return el('li', { className: 'st-' + x.status }, [name, el('span', { className: 'mda-logst', textContent: ST[x.status] || x.status })]);
-            }));
-            if (!r.liste.length) recent.append(el('li', { textContent: 'Keine Einträge.' }));
-        }).catch(x => {
-            if (x.status === 423) locked = recentStale = true;
-            recent.replaceChildren(el('li', { className: 'mda-logerr', textContent: x.message }));
+    // ---------- Rechte Leiste: Downloads live (laufender Auftrag mit Balken, nächste wartende, zuletzt fertige)
+    const ST = { neu: 'Wartet', laedt: 'Lädt gerade', fertig: 'Gespeichert', da: 'War schon da', fehler: 'Fehler' };
+    const size = b => b >= 1048576 ? (b / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' MB' : b > 0 ? Math.ceil(b / 1024) + ' KB' : '';
+    const recent = $('#mdaRecentList'), total = $('#mdaTotal');
+    let seen = false;                 // Leiste gerade sichtbar: dann öfter nachsehen
+    const rows = new Map();           // Auftrag -> Zeile (bleibt stehen, damit der Balken gleitet)
+    let first = null;                 // erster Messwert dieser Datei und Phase (für das Tempo)
+    const setText = (n, v) => { if (n.textContent !== v) n.textContent = v; };
+    function progress(li, x) {
+        if (x.status !== 'laedt') { if (li._bar) { li._bar.remove(); li._txt.remove(); li._bar = null; } return 0; }
+        if (!li._bar) {
+            li._bar = el('div', { className: 'mda-prog' }, [el('span')]);
+            li._bar.setAttribute('role', 'progressbar');
+            li._bar.setAttribute('aria-label', x.name);
+            li._bar.setAttribute('aria-valuemin', '0');
+            li._bar.setAttribute('aria-valuemax', '100');
+            li._txt = el('small', { className: 'mda-progtxt' });
+            li.append(li._bar, li._txt);
+        }
+        // Zwei Hälften: erst von der Quelle zum Server, dann vom Server in den Speicher
+        const p = x.lauf, put = !!p && p.phase === 'ablegen', part = p && p.gesamt ? p.bytes / p.gesamt : 0;
+        const pct = Math.min(99, Math.floor((put ? 50 : 0) + part * 50)), known = !!p && p.gesamt > 0;
+        li._bar.classList.toggle('offen', !known);
+        li._bar.firstChild.style.width = known ? pct + '%' : '';
+        if (known) li._bar.setAttribute('aria-valuenow', pct); else li._bar.removeAttribute('aria-valuenow');
+        const k = x.id + (put ? 'b' : 'a');
+        if (p && (!first || first.k !== k || p.bytes < first.b)) first = { k, b: p.bytes, z: p.zeit };
+        const sec = p ? p.zeit - first.z : 0, speed = sec >= 0.4 ? (p.bytes - first.b) / sec : 0;
+        const left = speed > 0 && known ? Math.ceil((p.gesamt - p.bytes) / speed) : 0;
+        li._txt.replaceChildren(el('span', { textContent: put ? 'In den Speicher' : 'Von der Quelle' }), ...[known ? (size(p.bytes) || '0 KB') + ' / ' + size(p.gesamt) : p ? size(p.bytes) : '', speed ? size(speed) + '/s' : '',
+            left > 1 ? (left >= 60 ? Math.ceil(left / 60) + ' min' : left + ' s') : ''].filter(Boolean).map(v => { const n = el('span', { textContent: v }); n.dataset.noI18n = ''; return n; }));
+        setText(li._st, known ? pct + ' %' : ST.laedt);
+        return known ? pct / 100 : 0;
+    }
+    function live(s) {
+        if (!recent || !s.live) return;
+        const ids = new Set(s.live.map(x => x.id));
+        rows.forEach((li, id) => { if (!ids.has(id)) { li.remove(); rows.delete(id); } });
+        [...recent.children].forEach(li => { if (!li._st) li.remove(); });   // Hinweis- und Fehlerzeilen
+        let run = 0;
+        s.live.forEach((x, i) => {
+            let li = rows.get(x.id);
+            if (!li) {
+                li = el('li', {}, [el('b', { textContent: x.name }), el('span', { className: 'mda-logst' })]);
+                li.firstChild.dataset.noI18n = '';
+                li._st = li.lastChild;
+                rows.set(x.id, li);
+            }
+            li.className = 'st-' + (ST[x.status] ? x.status : 'neu');
+            setText(li.firstChild, x.name);
+            if (x.status !== 'laedt') setText(li._st, ST[x.status] || x.status);
+            run += progress(li, x);
+            if (recent.children[i] !== li) recent.insertBefore(li, recent.children[i] || null);
         });
+        if (!s.live.length) recent.append(el('li', { textContent: 'Keine Einträge.' }));
+        // Gesamtbalken nur, solange etwas offen ist
+        total.hidden = !s.offen;
+        total.firstChild.style.width = (s.gesamt ? Math.min(100, (s.gespeichert + s.fehler + run) / s.gesamt * 100) : 0) + '%';
     }
     if (recent) {
-        if ('IntersectionObserver' in window) new IntersectionObserver((en, o) => { if (en.some(x => x.isIntersecting)) { o.disconnect(); recentSeen = true; loadRecent(); } }).observe($('#mdaRecent'));
+        total.setAttribute('aria-hidden', 'true');   // die Zahlen stehen als Text in der Leiste darüber
+        if ('IntersectionObserver' in window) new IntersectionObserver(en => {
+            const now = en[en.length - 1].isIntersecting;
+            if (now && !seen && !locked) schedule(0);
+            seen = now;
+        }).observe($('#mdaRecent'));
         $('#mdaRecentAll').addEventListener('click', () => {
             toSettings.click();   // Reiter „Einstellungen“
             const l = $('#mdaLog');
@@ -218,16 +265,17 @@
         if (s.gesamt) say(s.gespeichert + ' von ' + s.gesamt + ' gespeichert' + (s.fehler ? ', ' + s.fehler + ' Fehler' : '') + (s.hinweis ? ' – ' + s.hinweis : ''), !!s.fehler);
         fails.hidden = !s.liste.length;
         if (s.liste.length) {
-            const retry = ids => api('ablage_retry', { ids: JSON.stringify(ids) }).then(r => { show(r.stand); schedule(2500); refreshRecent(); }).catch(x => say(x.message, true));
+            const retry = ids => api('ablage_retry', { ids: JSON.stringify(ids) }).then(r => { show(r.stand); schedule(0); }).catch(x => say(x.message, true));
             fails.replaceChildren(el('summary', { textContent: 'Fehler ansehen (' + s.liste.length + ')' }),
                 el('ul', {}, s.liste.map(f => el('li', {}, [el('span', { textContent: f.name + ': ' + f.grund }), btn('Noch einmal', '', () => retry([f.id]))]))),
                 btn('Alle noch einmal', '', () => retry(s.liste.map(f => f.id))));
         }
-        if (s.offen) schedule(6000);
+        live(s);
+        // läuft gerade etwas und die Leiste ist zu sehen: jede Sekunde, sonst seltener
+        if (s.offen) schedule(!seen ? 6000 : s.live && s.live.some(x => x.status === 'laedt') ? 1000 : 3000);
         else {
             const bad = new Set(s.liste.map(f => f.name));
             queued.forEach((v, k) => { if (!v.some(n => bad.has(n))) done.add(k); });
-            if (recentSeen && queued.size) loadRecent();
             queued.clear();
         }
         paint();
@@ -283,15 +331,13 @@
     const log = $('#mdaLog');
     if (log) {
         const list = $('#mdaLogList'), what = $('#mdaLogWhat'), more = $('#mdaLogMore');
-        const ST = { neu: 'Wartet', laedt: 'Lädt gerade', fertig: 'Gespeichert', da: 'War schon da', fehler: 'Fehler' };
-        const size = b => b >= 1048576 ? (b / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' MB' : b > 0 ? Math.ceil(b / 1024) + ' KB' : '';
         let lastId = 0, run = 0;
         const row = r => {
             const li = el('li', { className: 'st-' + r.status }, [el('b', { textContent: r.name }), el('span', { className: 'mda-logst', textContent: ST[r.status] || r.status }),
                 el('small', { textContent: [r.quelle, size(r.bytes), new Date(r.am * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })].filter(Boolean).join(' · ') })]);
             li.querySelector('b').dataset.noI18n = '';
             if (r.grund && r.status !== 'fertig' && r.status !== 'da') li.append(el('small', { className: 'mda-logerr', textContent: r.grund }));
-            if (r.status === 'fehler') li.append(btn('Noch einmal', '', () => api('ablage_retry', { ids: JSON.stringify([r.id]) }).then(x => { show(x.stand); load(false); refreshRecent(); }).catch(x => say(x.message, true))));
+            if (r.status === 'fehler') li.append(btn('Noch einmal', '', () => api('ablage_retry', { ids: JSON.stringify([r.id]) }).then(x => { show(x.stand); load(false); schedule(0); }).catch(x => say(x.message, true))));
             return li;
         };
         const load = add => {

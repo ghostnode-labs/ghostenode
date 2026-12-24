@@ -210,6 +210,41 @@ function ma_nsfw_now(array $u, array $G): bool {
     return empty(az18_eval($u)['locked']);
 }
 
+/**
+ * Fortschritt des laufenden Auftrags (kleine Datei im Arbeitsordner, nie Namen oder Adressen): $phase = holen (von der Quelle) | ablegen (in den
+ * Speicher), $total 0 = unbekannt. Höchstens zweimal je Sekunde geschrieben, erst daneben und dann umbenannt. $id 0 = nichts läuft.
+ */
+function ma_progress(int $id, string $phase = '', int $bytes = 0, int $total = 0, bool $force = false): void {
+    static $last = 0.0;
+    $f = ma_workdir() . '/fortschritt.json';
+    if ($id <= 0) { @unlink($f); $last = 0.0; return; }
+    if (!$force && microtime(true) - $last < 0.5) return;
+    $last = microtime(true);
+    if (@file_put_contents($f . '.neu', (string)json_encode(['id' => $id, 'phase' => $phase, 'bytes' => $bytes, 'gesamt' => $total, 'zeit' => round($last, 2)])) !== false) @rename($f . '.neu', $f);
+}
+/** → ['phase', 'bytes', 'gesamt', 'zeit'] zu genau diesem Auftrag oder null (nichts da oder älter als 90 s) */
+function ma_progress_read(int $id): ?array {
+    $j = json_decode((string)@file_get_contents(ma_workdir() . '/fortschritt.json'), true);
+    if (!is_array($j) || (int)($j['id'] ?? 0) !== $id || time() - (int)($j['zeit'] ?? 0) > 90) return null;
+    $total = max(0, (int)($j['gesamt'] ?? 0));
+    $bytes = max(0, (int)($j['bytes'] ?? 0));
+    return ['phase' => ($j['phase'] ?? '') === 'ablegen' ? 'ablegen' : 'holen', 'bytes' => $total ? min($bytes, $total) : $bytes, 'gesamt' => $total, 'zeit' => (float)$j['zeit']];
+}
+/** Rechte Leiste live: der laufende Auftrag (mit „lauf“ = Fortschritt), die nächsten zwei wartenden, dann die zuletzt fertigen – zusammen höchstens sechs */
+function ma_live(int $uid, bool $all): array {
+    $out = [];
+    foreach (["status = 'laedt' ORDER BY id LIMIT 1", "status = 'neu' ORDER BY id LIMIT 2", "status IN ('fertig', 'da', 'fehler') ORDER BY done DESC, id DESC LIMIT 6"] as $w) {
+        $q = site_db()->prepare('SELECT id, name, status, bytes FROM medien_ablage WHERE user_id = ?' . ($all ? '' : " AND modus = 'sfw'") . ' AND ' . $w);
+        $q->execute([$uid]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $x = ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'status' => (string)$r['status'], 'bytes' => (int)$r['bytes']];
+            if ($r['status'] === 'laedt') $x['lauf'] = ma_progress_read((int)$r['id']);
+            $out[] = $x;
+        }
+    }
+    return array_slice($out, 0, 6);
+}
+
 /** Stand der letzten 24 Stunden und aller offenen Aufträge. $all = false (Seite nicht im zweiten Modus): nur SFW-Aufträge – Zahlen, Namen und Hinweise. */
 function ma_status(int $uid, bool $all): array {
     $db = site_db();
@@ -351,9 +386,9 @@ function ma_api(array $u, array $G, string $act, array $in): array {
     switch ($act) {
         case 'ablage_add':
             $tok = json_decode((string)($in['tokens'] ?? ''), true);
-            return ma_add($u, $G, is_array($tok) ? array_values($tok) : []) + ['stand' => ma_status($uid, $all)];
+            return ma_add($u, $G, is_array($tok) ? array_values($tok) : []) + ['stand' => ma_status($uid, $all) + ['live' => ma_live($uid, $all)]];
         case 'ablage_status':
-            return ['stand' => ma_status($uid, $all)];
+            return ['stand' => ma_status($uid, $all) + ['live' => ma_live($uid, $all)]];
         case 'ablage_verlauf':
             return ma_log($uid, $all, (string)($in['was'] ?? 'alle'), max(0, (int)($in['vor'] ?? 0)));
         case 'ablage_retry':
@@ -373,18 +408,19 @@ function ma_api(array $u, array $G, string $act, array $in): array {
 
 // ---------------------------------------------------------------- Holen & Ablegen (Kommandozeile)
 
-/** Original in die offene Datei $fh laden (nur erlaubte Rechner, jeder Sprung neu geprüft, ≤ 500 MB) → Endung nach echtem Inhalt */
-function ma_fetch(string $url, string $mode, string $source, $fh): string {
+/** Original in die offene Datei $fh laden (nur erlaubte Rechner, jeder Sprung neu geprüft, ≤ 500 MB) → Endung nach echtem Inhalt. $tick(Bytes, Gesamt oder 0) bei jedem Stück. */
+function ma_fetch(string $url, string $mode, string $source, $fh, ?callable $tick = null): string {
     $n = 0; $big = false;
     $pix = $source === 'pixiv';
     $head = ['Accept: image/*,video/*'];
     if ($pix) $head[] = 'Referer: https://www.pixiv.net/';
     $test = (array)($GLOBALS['__ma_net'] ?? []);   // Test-Haken: lokaler Test-Webserver und kleinere Grenze
     $max = (int)($test['max'] ?? ($pix ? 15728640 : MA_MAX_BYTES));
-    $write = function ($c, $d) use (&$n, &$big, $fh, $max) {
+    $write = function ($c, $d) use (&$n, &$big, $fh, $max, $tick) {
         if ((int)curl_getinfo($c, CURLINFO_RESPONSE_CODE) !== 200) return strlen($d);   // Weiterleitungen/Fehlerseiten nie in die Datei
         $n += strlen($d);
         if ($n > $max) { $big = true; return 0; }
+        if ($tick) $tick($n, max(0, (int)curl_getinfo($c, CURLINFO_CONTENT_LENGTH_DOWNLOAD)));
         return (int)fwrite($fh, $d);
     };
     $r = net_fetch($url, $test + ['schemes' => ['https'], 'ports' => [443], 'connect' => 10, 'timeout' => 480, 'redirects' => $pix ? 0 : 3, 'max' => $max, 'headers' => $head,
@@ -454,11 +490,12 @@ function ma_run(int $budget = 540): string {
         if ($last === $pl['q']) $sleep(2);   // Pause je Quelle
         $last = $pl['q'];
         $set('laedt');
+        ma_progress($id, 'holen', 0, 0, true);
         $fh = tmpfile();
         $teil = '.gnma-' . $id . '.teil';
         try {
             if ($fh === false) throw new RuntimeException('Kein Platz für die Zwischendatei.');
-            $ext = ma_fetch($pl['u'], $pl['m'], $pl['q'], $fh);
+            $ext = ma_fetch($pl['u'], $pl['m'], $pl['q'], $fh, fn(int $b, int $g) => ma_progress($id, 'holen', $b, $g));
             fstat($fh); clearstatcache();
             $size = (int)fstat($fh)['size'];
             $name = ma_name($pl['q'], $pl['i'], $ext, $pl['n']);
@@ -467,7 +504,9 @@ function ma_run(int $budget = 540): string {
             // Laden und Übertragen dauern: vor jedem Schritt noch einmal prüfen, ob es noch erlaubt ist (Not-Aus, Privat, Konto, Zugang)
             if (($open = ma_open($uid, $pl['m'], $c)) !== '') { $set('neu'); if ($open === 'tor') { $wait = MA_WAIT_TOR; continue; } break; }
             $path = stream_get_meta_data($fh)['uri'];
-            $r = ma_sftp(['put ' . ma_q($path) . ' ' . ma_q($teil), '-chmod 644 ' . ma_q($teil)], $login, 900);   // Zwischendatei ist 0600 – auf dem Laufwerk soll sie normal lesbar sein
+            ma_progress($id, 'ablegen', 0, $size, true);
+            $r = ma_sftp(['put ' . ma_q($path) . ' ' . ma_q($teil), '-chmod 644 ' . ma_q($teil)], $login, 900,
+                ['tick' => function (int $pid) use ($id, $path, $size) { if (($pos = ma_read_pos($pid, $path)) !== null) ma_progress($id, 'ablegen', $pos, $size); }]);   // Zwischendatei ist 0600 – auf dem Laufwerk soll sie normal lesbar sein
             if (($e = ma_sftp_error($r)) !== '') throw new MaBoxError($e);
             if (ma_box_size($login, $teil) !== $size) throw new RuntimeException('Übertragung unvollständig.');
             if (($open = ma_open($uid, $pl['m'], $c)) !== '') {
@@ -497,6 +536,7 @@ function ma_run(int $budget = 540): string {
             $fail++;
         } finally {
             if (is_resource($fh)) fclose($fh);   // tmpfile() wird damit gelöscht
+            ma_progress(0);
         }
     }
     ma_wait($c, $wait, false);
@@ -570,11 +610,11 @@ function ma_log_html(string $class): string {
         . '<p class="mda-lognote">Fertige Einträge bleiben 30 Tage. Die Dateien selbst bleiben in deinem Speicher.</p></section>';
 }
 
-/** Rechte Leiste: Auswahl-Leiste und kurzer Stand der letzten Downloads (lädt erst, wenn sichtbar) – nur für die Besitzerin */
+/** Rechte Leiste: Auswahl-Leiste und Downloads live (lädt erst, wenn sichtbar; Namen nie im HTML der Seite) – nur für die Besitzerin */
 function ma_side_html(): string {
     return '<section class="mdl-box" aria-labelledby="mdaSideT"><h2 id="mdaSideT">Speichern</h2><div class="mda-bar" id="mdaBar"></div></section>'
         . '<section class="mdl-box mda-recent" id="mdaRecent" aria-labelledby="mdaRecentT"><h2 id="mdaRecentT">Letzte Downloads</h2>'
-        . '<ul id="mdaRecentList" aria-live="polite"></ul><button type="button" class="btn btn-sm" id="mdaRecentAll">Ganzen Verlauf ansehen</button></section>';
+        . '<div class="mda-total" id="mdaTotal" hidden><span></span></div><ul id="mdaRecentList"></ul><button type="button" class="btn btn-sm" id="mdaRecentAll">Ganzen Verlauf ansehen</button></section>';
 }
 
 /** Datenblock, Stylesheet und Skript – nur für die Besitzerin */
