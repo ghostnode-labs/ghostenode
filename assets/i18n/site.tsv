@@ -2845,3 +2845,9 @@ Sichere wichtige Spielstände rechtzeitig mit einem Auslesegerät für Module.	B
 Sichere immer vor einem Batteriewechsel – dabei kann der Stand verloren gehen.	Always back up before changing the battery – the save can be lost.	Sauvegardez toujours avant de changer la pile – la partie peut être perdue.	電池交換の前には必ずバックアップしてください。データが消えることがあります。
 Manche Module speichern ohne Batterie. Eine Sicherung schadet trotzdem nicht.	Some cartridges save without a battery. A backup still does no harm.	Certaines cartouches sauvegardent sans pile. Une copie ne fait quand même pas de mal.	電池なしで保存するカートリッジもありますが、バックアップして損はありません。
 Die Sicherung ist nur für dich.	The backup is for you only.	La copie est uniquement pour vous.	バックアップは自分専用です。
+// GhostDocs (Collabora) und Umzug von GhostPad
+GhostDocs öffnen ↗	Open GhostDocs ↗	Ouvrir GhostDocs ↗	GhostDocs を開く ↗
+– für Office-Dateien aus GhostCloud. Anders als GhostPad verarbeitet der Server diese Dokumente lesbar.	– for office files from GhostCloud. Unlike GhostPad, the server processes these documents in readable form.	– pour les fichiers bureautiques de GhostCloud. Contrairement à GhostPad, le serveur traite ces documents en clair.	– GhostCloud のオフィスファイル用です。GhostPad と違い、サーバーはこれらの文書を読める形で処理します。
+Office-Dateien aus GhostCloud im Browser bearbeiten – der Server verarbeitet sie lesbar (Collabora)	Edit office files from GhostCloud in the browser – the server processes them in readable form (Collabora)	Modifier les fichiers bureautiques de GhostCloud dans le navigateur – le serveur les traite en clair (Collabora)	GhostCloud のオフィスファイルをブラウザーで編集 – サーバーは読める形で処理します（Collabora）
+Office-Dateien aus GhostCloud bearbeiten	Edit office files from GhostCloud	Modifier les fichiers bureautiques de GhostCloud	GhostCloud のオフィスファイルを編集
+Frühere Adresse (leitet weiter)	Previous address (redirects)	Ancienne adresse (redirige)	以前のアドレス（転送します）

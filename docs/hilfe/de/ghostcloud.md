@@ -21,3 +21,7 @@ GhostCloud ist dein Speicherplatz bei GhostNode. Über Nextcloud kannst du auße
 ## Hilfe & Datenschutz
 
 Fehlt der Speicherplatz, prüfe zuerst die Belegung deines Kontos. Im Teilen-Menü kannst du Freigaben wieder entfernen. Bereits heruntergeladene Kopien bleiben bei den Empfängern.
+
+## Office-Dateien bearbeiten (GhostDocs)
+
+Ist Office eingeschaltet, öffnen sich Word-, Tabellen- und Präsentationsdateien direkt im Browser (GhostDocs, Collabora). Dabei verarbeitet der Server die Dokumente **lesbar**. Für Vertrauliches nimm GhostPad: Dort ist alles Ende-zu-Ende-verschlüsselt und der Server kann nichts lesen.

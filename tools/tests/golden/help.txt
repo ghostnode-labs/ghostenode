@@ -106,9 +106,11 @@ Einstellungen
                                                    matrix regeln sfw|18 = Regel-Raum bzw. 🔞-Räume); Text kommt nie über die Befehlszeile
            fetcher [status|an [@konto …] [--neu]|aus [@konto …]]   🤖 FediFetcher: holt fehlende Antworten/Beiträge (nur lesen, alle 15 min;
                                                    Vorgabe Konto der Besitzerin; Not-Aus/Wartung der Webseite → übersprungen)
-  docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|einstellungen|supporter|theme|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
+  docs [status|install [--domain=cdocs.D] [--sandbox=cdocs-sandbox.D]|umziehen|update|remove|einstellungen|supporter|theme|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
                     verschlüsselte Texte, Tabellen, Whiteboards, Formulare, Kanban, Code) mit „Mit GhostID anmelden“ (Recht docs.access) – optional
-       admin add|entfernen '[name@docs.D/…]' | admin liste    CryptPad-Admins (öffentlicher Signaturschlüssel aus CryptPad → Einstellungen)
+       umziehen [zurueck] [--domain=cdocs.D] [--sandbox=…]   bestehende Einrichtung (docs.) auf neue Namen: Plan, DNS, Backup, Zertifikat,
+                                            Umschalten, Rückweg; alte Adressen leiten weiter. Nie von selbst bei „update“
+       admin add|entfernen '[name@cdocs.D/…]' | admin liste    CryptPad-Admins (öffentlicher Signaturschlüssel aus CryptPad → Einstellungen)
        quota [MB] [--upload=MB] · office an|aus · sso nur|offen   Speicher je Konto · Tabellen/Word/Präsentationen · nur GhostIDs
        supporter [status|sync]              mehr Speicher für Supporter (Webseiten-Rolle + eingetragener CryptPad-Schlüssel), stündlich vom Agent
                                             abgeglichen; Regeln der Besitzerin in der CryptPad-Verwaltung gehen immer vor
@@ -133,8 +135,9 @@ Einstellungen
                                             Bestand nie von selbst – status zeigt Anzahl/Größe dessen, was wegfiele, einrichten fragt nach
        werkzeug [liste|NAME [WERT …]]       feste occ-Aufgaben wie in der Zentrale (Server → ☁️ Nextcloud → Werkzeuge): lesen, Wartung,
                                             Benutzer – Werte streng geprüft, nie Passwörter, nie Gruppe admin; lange Läufe im Hintergrund
-       office [an|aus|ersatz|auto an|aus|status]   Dokumente im Browser bearbeiten: eigener Collabora-Server (CODE) auf office.<domain> + App richdocuments, fest per
-                                            Tag/Digest bzw. SHA-256 – braucht den DNS-Eintrag office.<domain>; „ersatz“ = eingebaute CODE (bleibt installiert);
+       office [an [--domain=docs.D]|aus|ersatz|umziehen [zurueck]|auto an|aus|status]   GhostDocs: eigener Collabora-Server (CODE) auf docs.<domain> bzw.
+                                            office.<domain> (solange GhostPad auf docs. läuft) + App richdocuments, fest per
+                                            Tag/Digest bzw. SHA-256 – braucht den DNS-Eintrag der Adresse; „ersatz“ = eingebaute CODE (bleibt installiert);
                                             Automatik (Standard an): 2× ungesund → Ersatz, 2× gesund → zurück (Mindestabstand 30 min) · Office selbst: Standard aus
   pixelfed [status|install|update [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--registrierung=aus|pruefung|offen]|css [zeigen|datei PFAD|entfernen]|passwort NAME|backup|remove [--daten-loeschen]|logs]
                     📸 Pixelfed (Bilder) auf pixel.<domain> – optional: fester Tag + Commit, eigener PHP-FPM-Pool + Benutzer, eigene Datenbank,

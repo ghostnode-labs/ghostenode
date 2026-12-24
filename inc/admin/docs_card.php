@@ -37,6 +37,7 @@ function sv_docs_card(?array $d, ?array $u): string {
         . $row('Anmeldung mit GhostID', $sso ? (!empty($d['enforced']) ? 'nur GhostID (Recht „docs.access“)' : 'GhostID + eigene Konten') : 'aus', $sso ? 'sv-ok' : 'sv-warn')
         . $row('Eigenes CryptPad-Passwort', $sso ? 'Pflicht (Schlüssel nur bei der Person)' : '–')
         . $row('Office (Tabellen, Word, Präsentationen)', !empty($d['office']) ? 'an' : 'aus')
+        . (preg_match('/^[a-z0-9.-]+$/', (string)($d['alt_host'] ?? '')) && ($d['alt_host'] ?? '') !== '' ? $row('Frühere Adresse (leitet weiter)', e((string)$d['alt_host'])) : '')
         . $row('Speicher je Konto', $q !== null ? e((string)$q) . ' MB' : '?')
         . $row('Größte Datei', $up !== null ? e((string)$up) . ' MB' : '?')
         . $row('CryptPad-Admins', $adm !== null ? e((string)$adm) : '?');

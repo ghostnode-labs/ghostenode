@@ -44,11 +44,18 @@ try {
         echo json_encode(['v' => 1, 'ok' => true, 'subs' => oidc_nextcloud_allowed_subs()]), "\n";
         exit(0);
     }
+    if ($cmd === 'office') {   // GhostDocs (Collabora) in Leiste, Widget und Status zeigen: --url=https://docs.<domain> | --aus
+        $url = isset($opt['aus']) ? '' : nc_clean_url((string)($opt['url'] ?? ''));
+        if (!isset($opt['aus']) && $url === '') throw new InvalidArgumentException('--url=https://docs.<domain> fehlt oder ist ungültig (oder --aus).');
+        set_setting('ghostdocs_url', $url === '' ? '' : $url . '/');
+        echo json_encode(['ok' => true, 'url' => $url]), "\n";
+        exit(0);
+    }
     if ($cmd === 'remove') {
         echo json_encode(['removed' => oidc_nextcloud_client_remove()]), "\n";
         exit(0);
     }
-    fwrite(STDERR, "Aufruf: php tools/nextcloud-oidc.php ensure --url=https://cloud.<domain> [--rotate] | remove | liste\n");
+    fwrite(STDERR, "Aufruf: php tools/nextcloud-oidc.php ensure --url=https://cloud.<domain> [--rotate] | office --url=https://docs.<domain>|--aus | remove | liste\n");
     exit(2);
 } catch (Throwable $e) {
     fwrite(STDERR, '✖ ' . $e->getMessage() . "\n");

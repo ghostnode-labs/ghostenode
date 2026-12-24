@@ -21,7 +21,7 @@
 #    fw    Firewall (ufw), fail2ban, automatische Sicherheitsupdates
 #    panel Gameserver-Panel Pelican + Wings (optional: ghostnode pelican install / install --rolle=panel, panel.<domain>)
 #    social Mastodon (optional: ghostnode mastodon install / install --rolle=social, social.<domain>, Docker Compose)
-#    docs  Dokumente: CryptPad (optional: ghostnode docs install, docs.<domain> + docs-sandbox.<domain>, „Mit GhostNode anmelden“)
+#    docs  Dokumente: CryptPad (optional: ghostnode docs install, cdocs.<domain> + cdocs-sandbox.<domain>, „Mit GhostNode anmelden“)
 #    cloud Nextcloud (optional: ghostnode nextcloud install, cloud.<domain>, Docker Compose, „Mit GhostNode anmelden“ mit Recht cloud.access)
 #    pixel Pixelfed (optional: ghostnode pixelfed install, pixel.<domain>, fester Commit, eigener PHP-Pool, „Mit GhostNode anmelden“ mit Recht pixelfed.access)
 #    darkroom zweite Pixelfed-Instanz nur 18+ (optional: ghostnode darkroom install, darkroom.<domain>, Tor vor jeder Anfrage, Verified 18+, Sperre hart = + Recht darkroom.access)
@@ -233,9 +233,11 @@ ${b}Einstellungen${z}
                                                    matrix regeln sfw|18 = Regel-Raum bzw. 🔞-Räume); Text kommt nie über die Befehlszeile
            fetcher [status|an [@konto …] [--neu]|aus [@konto …]]   🤖 FediFetcher: holt fehlende Antworten/Beiträge (nur lesen, alle 15 min;
                                                    Vorgabe Konto der Besitzerin; Not-Aus/Wartung der Webseite → übersprungen)
-  docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|einstellungen|supporter|theme|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
+  docs [status|install [--domain=cdocs.D] [--sandbox=cdocs-sandbox.D]|umziehen|update|remove|einstellungen|supporter|theme|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
                     verschlüsselte Texte, Tabellen, Whiteboards, Formulare, Kanban, Code) mit „Mit GhostID anmelden“ (Recht docs.access) – optional
-       admin add|entfernen '[name@docs.D/…]' | admin liste    CryptPad-Admins (öffentlicher Signaturschlüssel aus CryptPad → Einstellungen)
+       umziehen [zurueck] [--domain=cdocs.D] [--sandbox=…]   bestehende Einrichtung (docs.) auf neue Namen: Plan, DNS, Backup, Zertifikat,
+                                            Umschalten, Rückweg; alte Adressen leiten weiter. Nie von selbst bei „update“
+       admin add|entfernen '[name@cdocs.D/…]' | admin liste    CryptPad-Admins (öffentlicher Signaturschlüssel aus CryptPad → Einstellungen)
        quota [MB] [--upload=MB] · office an|aus · sso nur|offen   Speicher je Konto · Tabellen/Word/Präsentationen · nur GhostIDs
        supporter [status|sync]              mehr Speicher für Supporter (Webseiten-Rolle + eingetragener CryptPad-Schlüssel), stündlich vom Agent
                                             abgeglichen; Regeln der Besitzerin in der CryptPad-Verwaltung gehen immer vor
@@ -260,8 +262,9 @@ ${b}Einstellungen${z}
                                             Bestand nie von selbst – status zeigt Anzahl/Größe dessen, was wegfiele, einrichten fragt nach
        werkzeug [liste|NAME [WERT …]]       feste occ-Aufgaben wie in der Zentrale (Server → ☁️ Nextcloud → Werkzeuge): lesen, Wartung,
                                             Benutzer – Werte streng geprüft, nie Passwörter, nie Gruppe admin; lange Läufe im Hintergrund
-       office [an|aus|ersatz|auto an|aus|status]   Dokumente im Browser bearbeiten: eigener Collabora-Server (CODE) auf office.<domain> + App richdocuments, fest per
-                                            Tag/Digest bzw. SHA-256 – braucht den DNS-Eintrag office.<domain>; „ersatz“ = eingebaute CODE (bleibt installiert);
+       office [an [--domain=docs.D]|aus|ersatz|umziehen [zurueck]|auto an|aus|status]   GhostDocs: eigener Collabora-Server (CODE) auf docs.<domain> bzw.
+                                            office.<domain> (solange GhostPad auf docs. läuft) + App richdocuments, fest per
+                                            Tag/Digest bzw. SHA-256 – braucht den DNS-Eintrag der Adresse; „ersatz“ = eingebaute CODE (bleibt installiert);
                                             Automatik (Standard an): 2× ungesund → Ersatz, 2× gesund → zurück (Mindestabstand 30 min) · Office selbst: Standard aus
   pixelfed [status|install|update [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--registrierung=aus|pruefung|offen]|css [zeigen|datei PFAD|entfernen]|passwort NAME|backup|remove [--daten-loeschen]|logs]
                     📸 Pixelfed (Bilder) auf pixel.<domain> – optional: fester Tag + Commit, eigener PHP-FPM-Pool + Benutzer, eigene Datenbank,
@@ -504,15 +507,15 @@ _ghostnode() {
     elif [ "$prev" = wartung ] && [ "${COMP_WORDS[1]:-}" = pelican ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "an aus status" -- "$cur"))
     elif [ "$prev" = docs ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update remove logs admin quota supporter einstellungen office sso theme" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update umziehen remove logs admin quota supporter einstellungen office sso theme" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = docs ] && [ "$COMP_CWORD" -eq 3 ]; then
-        case "$prev" in admin) COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur")) ;; office) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;; sso) COMPREPLY=($(compgen -W "nur offen status" -- "$cur")) ;; supporter) COMPREPLY=($(compgen -W "status sync" -- "$cur")) ;; esac
+        case "$prev" in admin) COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur")) ;; office) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;; sso) COMPREPLY=($(compgen -W "nur offen status" -- "$cur")) ;; supporter) COMPREPLY=($(compgen -W "status sync" -- "$cur")) ;; umziehen) COMPREPLY=($(compgen -W "zurueck" -- "$cur")) ;; esac
     elif { [ "$prev" = medien-ablage ] || [ "$prev" = medien-box ] || [ "$prev" = video-dl ]; } && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status" -- "$cur"))
     elif [ "$prev" = nextcloud ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update remove logs occ werkzeug sso speicher hauptspeicher sync push office aufbewahrung" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = nextcloud ] && [ "$COMP_CWORD" -eq 3 ] && [[ "${COMP_WORDS[2]:-}" =~ ^(sso|speicher|hauptspeicher|sync|push|office|aufbewahrung)$ ]]; then
-        if [ "${COMP_WORDS[2]}" = aufbewahrung ]; then COMPREPLY=($(compgen -W "status einrichten aus" -- "$cur")); elif [ "${COMP_WORDS[2]}" = sync ]; then COMPREPLY=($(compgen -W "jetzt alle status" -- "$cur")); elif [ "${COMP_WORDS[2]}" = hauptspeicher ]; then COMPREPLY=($(compgen -W "status storagebox budget grenze lokal alte-kopie-loeschen" -- "$cur")); elif [ "${COMP_WORDS[2]}" = office ]; then COMPREPLY=($(compgen -W "an aus ersatz auto status pruefen" -- "$cur")); else COMPREPLY=($(compgen -W "an aus status" -- "$cur")); fi
+        if [ "${COMP_WORDS[2]}" = aufbewahrung ]; then COMPREPLY=($(compgen -W "status einrichten aus" -- "$cur")); elif [ "${COMP_WORDS[2]}" = sync ]; then COMPREPLY=($(compgen -W "jetzt alle status" -- "$cur")); elif [ "${COMP_WORDS[2]}" = hauptspeicher ]; then COMPREPLY=($(compgen -W "status storagebox budget grenze lokal alte-kopie-loeschen" -- "$cur")); elif [ "${COMP_WORDS[2]}" = office ]; then COMPREPLY=($(compgen -W "an aus ersatz umziehen auto status pruefen" -- "$cur")); else COMPREPLY=($(compgen -W "an aus status" -- "$cur")); fi
     elif [ "$prev" = pixelfed ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update passwort backup remove logs" -- "$cur"))
     elif [ "$prev" = matrix ] && [ "$COMP_CWORD" -eq 2 ]; then

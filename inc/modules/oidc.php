@@ -221,7 +221,7 @@ const OIDC_SERVICE_APPS = [
     'ghostsozials' => [OIDC_GHOSTSOZIALS_NAME, 'ghostsozials_oidc_client', 'social.access'],   // GhostSocials (R1a): Weiterleitung genau https://social.<domain>/auth/oidc/callback; PKCE S256 + state + nonce Pflicht (oidc_hardened_check)
     'roundcube' => [OIDC_ROUNDCUBE_NAME, 'roundcube_oidc_client', 'mail.webmail'],
     'mailcow'  => [OIDC_MAILCOW_NAME, 'mailcow_oidc_client', 'mail.webmail|mail.send'],   // eines der beiden Rechte genügt („a|b“)
-    'docs'     => [OIDC_DOCS_NAME, 'docs_oidc_client', 'docs.access'],   // CryptPad: Weiterleitung https://docs.<domain>/ssoauth (ghostnode docs install)
+    'docs'     => [OIDC_DOCS_NAME, 'docs_oidc_client', 'docs.access'],   // CryptPad: Weiterleitung https://cdocs.<domain>/ssoauth (ghostnode docs install)
     'nextcloud' => [OIDC_NEXTCLOUD_NAME, 'nextcloud_oidc_client', 'cloud.access'],   // Nextcloud (user_oidc): Weiterleitung https://cloud.<domain>/apps/user_oidc/code
     'pixelfed' => [OIDC_PIXELFED_NAME, 'pixelfed_oidc_client', 'pixelfed.access'],   // Pixelfed (PF_OIDC_*): Weiterleitung https://pixel.<domain>/auth/oidc/callback
     'darkroom' => [OIDC_DARKROOM_NAME, 'darkroom_oidc_client', 'darkroom.access'],   // 🔞 Darkroom (zweites Pixelfed): Weiterleitung https://darkroom.<domain>/auth/oidc/callback
@@ -287,7 +287,7 @@ function oidc_service_client_remove(string $svc): bool {
 function oidc_pelican_client(string $redirect, bool $rotate = false, string $perm = 'panel.access'): array { return oidc_service_client('pelican', $redirect, $rotate, $perm); }
 function oidc_pelican_client_remove(): bool { return oidc_service_client_remove('pelican'); }
 /** Dokumente-App (CryptPad, Recht docs.access) – legt nur ghostnode-root.sh über tools/docs-oidc.php an */
-function oidc_docs_client(string $redirect, bool $rotate = false): array { return oidc_service_client('docs', $redirect, $rotate); }
+function oidc_docs_client(string $redirect, bool $rotate = false, ?string $homepage = null): array { return oidc_service_client('docs', $redirect, $rotate, null, $homepage); }
 function oidc_docs_client_remove(): bool { return oidc_service_client_remove('docs'); }
 /** Nextcloud-App (user_oidc, Recht cloud.access) – legt nur ghostnode-root.sh über tools/nextcloud-oidc.php an */
 function oidc_nextcloud_client(string $redirect, bool $rotate = false): array { return oidc_service_client('nextcloud', $redirect, $rotate); }

@@ -144,7 +144,7 @@ GRUPPEN = [
     ('socialapi', 'GhostSocial API & MCP', 'GhostSocial API (Zwischenspeicher) und MCP-Server'),
     ('pelican', 'Pelican', 'Gameserver-Panel (Pelican + Wings)'),
     ('mastodon', 'Mastodon', 'Mastodon, Profilbilder, Bann-Abgleich'),
-    ('dokumente', 'GhostPad (CryptPad)', 'Verschlüsselte Dokumente auf docs.<domain>: Zustand, Look, Speicher, Office, Anmeldung'),
+    ('dokumente', 'GhostPad (CryptPad)', 'Verschlüsselte Dokumente (cdocs.<domain>): Zustand, Look, Speicher, Office, Anmeldung'),
     ('nextcloud', 'Nextcloud', 'Dateien, Kalender und Kontakte auf cloud.<domain>: Zustand, Update, Anmeldung, externer Speicher'),
     ('module', 'Webseiten-Module', 'Instagram-Brücke, F-Droid-Paketquelle, Sylvan Club'),
     ('pma', 'Datenbank (pma)', 'phpMyAdmin und Datenbank-Umschaltung'),
@@ -412,7 +412,7 @@ C('mastodon-remove', 'mastodon', 'Mastodon entfernen', 'Mastodon entfernen – D
 C('mastodon-remove-daten', 'mastodon', 'Mastodon + Daten löschen', 'Auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen im Terminal)', 'mastodon remove --daten-loeschen', gefahr=True, terminal=True, wort='DATEN-LOESCHEN')
 # --- Dokumente (CryptPad, Block gn-docs)
 C('docs-status', 'dokumente', 'Dokumente', 'Zustand von CryptPad (Version, Dienst, Anmeldung, Speicher)', 'docs status', nur_lesen=True)
-C('docs-install', 'dokumente', 'Dokumente einrichten', 'CryptPad auf docs.<domain> + docs-sandbox.<domain>', 'docs install', lang=True)
+C('docs-install', 'dokumente', 'Dokumente einrichten', 'CryptPad auf cdocs.<domain> + cdocs-sandbox.<domain> (bestehende Einrichtung behält ihre Adresse)', 'docs install', lang=True)
 C('docs-update', 'dokumente', 'Dokumente aktualisieren', 'Feste Version, Backup vor Versionswechsel, GhostNode-Look neu einspielen', 'docs update', lang=True)
 C('docs-theme', 'dokumente', 'Dokumente-Look', 'GhostNode-Look in CryptPad (Farben, Zeichen, Texte)', 'docs theme {wert}', [ENUM('wert', ['status', 'an', 'aus'])])
 C('docs-quota', 'dokumente', 'Speicher je Konto', 'Speicher je Konto und größte Datei; ohne Angaben: anzeigen', ['docs', 'quota', '{mb}', '--upload={upload}'],
@@ -439,7 +439,7 @@ C('nextcloud-sync', 'nextcloud', 'Zugang jetzt abgleichen', 'Ohne cloud.access �
 C('nextcloud-push-status', 'nextcloud', 'Push an Handy-Apps', 'Push über Nextclouds Proxy (→ Apple/Google, US-Anbieter): an oder aus?', 'nextcloud push status', nur_lesen=True)
 C('nextcloud-push', 'nextcloud', 'Push schalten', 'Push an Handy-Apps an/aus (an: Hinweis zum CLOUD Act, Bestätigung im Terminal)', 'nextcloud push {wert}', [ENUM('wert', AN_AUS)], terminal=True)
 C('nextcloud-office-status', 'nextcloud', 'Nextcloud Office', 'Collabora (Dokumente im Browser): an oder aus, Container, Erreichbarkeit', 'nextcloud office status', nur_lesen=True)
-C('nextcloud-office', 'nextcloud', 'Nextcloud Office schalten', 'Eigener Collabora-Server an/aus oder auf den Ersatz (eingebaute CODE) umschalten (an: braucht den DNS-Eintrag office.<domain>)', 'nextcloud office {wert}', [ENUM('wert', ['an', 'aus', 'ersatz'])], lang=True)
+C('nextcloud-office', 'nextcloud', 'Nextcloud Office schalten', 'Eigener Collabora-Server an/aus oder auf den Ersatz (eingebaute CODE) umschalten (an: braucht den DNS-Eintrag docs.<domain> bzw. office.<domain>)', 'nextcloud office {wert}', [ENUM('wert', ['an', 'aus', 'ersatz'])], lang=True)
 C('nextcloud-office-auto', 'nextcloud', 'Office: automatischer Wechsel', 'Bei kranker Collabora automatisch auf den Ersatz, danach zurück (Mindestabstand 30 min)', 'nextcloud office auto {wert}', [ENUM('wert', AN_AUS)])
 C('nextcloud-logs', 'nextcloud', 'Nextcloud-Protokolle', 'Letzte Zeilen (Geheimnisse geschwärzt)', 'nextcloud logs', nur_lesen=True)
 C('nextcloud-remove', 'nextcloud', 'Nextcloud entfernen', 'Nextcloud entfernen – Daten, Datenbank und Schlüssel bleiben (Bestätigung im Terminal)', 'nextcloud remove', gefahr=True, terminal=True)

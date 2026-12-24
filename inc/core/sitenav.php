@@ -35,7 +35,7 @@ const SITENAV_HIDE_GUEST = ['changelog.php' => 4, 'events.php' => 3, 'market.php
 const SITENAV_GROUPS = [
     'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['community.php', '@chat', '@social', '@pixel', 'events.php', 'live.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'avatarbasen.php', 'spaces.php', 'discord.php', 'ghostbot.php', 'socialbot.php', 'medien.php', 'furhub.php']],
     'creator'   => ['🎨', 'Creator', 'Für alle, die Avatare, Welten und Kunst bauen', ['poster.php', 'market.php', 'tutorials.php', 'assets.php', 'creator.php', 'creatorboard.php', '2VRchat.php', 'newsletter.php']],
-    'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', 'nexus.php', 'downloads.php', 'd2nexus.php', 'gamehub.php', 'ghostmovie.php', '@panel', 'fdroid.php', 'api.php']],
+    'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', '@gdocs', 'nexus.php', 'downloads.php', 'd2nexus.php', 'gamehub.php', 'ghostmovie.php', '@panel', 'fdroid.php', 'api.php']],
     'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php']],
     'help'      => ['💡', 'Hilfe & Infos', 'Anleitungen, Rückmeldungen, Regeln', ['doku.php', 'hilfe.php', 'feedback.php', 'antrag.php', 'moderation.php', 'design.php', 'infrastruktur.php', 'transparenz.php', 'lizenzen.php', 'datenschutz.php', 'impressum.php']],
     'tools'     => ['🧰', 'Werkzeuge', 'Links und Helfer', ['ghostsearch.php', 'upload.php', 'links.php', 'uebersetzer.php', '1linkseite.php', 'linkcheck.php', 'backup.php']],
@@ -47,7 +47,7 @@ const SITENAV_GROUP_OTHER = ['📁', 'Weitere Seiten', 'Eigene Seiten und alles 
 const SITENAV_NOT_IN_MORE = ['index.php', 'admin.php', 'postfach.php', 'pma.php', 'ap.php'];
 /** Kurze Beschreibung je Kachel (sonst die gekürzte Beschreibung aus der Seitenverwaltung) */
 const SITENAV_SHORT = [
-    'dashboard.php' => 'Deine Startseite mit Widgets', 'nexus.php' => 'VRChat-Freunde, Welten, Avatare', '@social' => 'Kurze Beiträge im Fediverse (Mastodon)', '@panel' => 'Gameserver verwalten', '@docs' => 'Verschlüsselte Texte und Tabellen', '@pixel' => 'Fotos teilen (Pixelfed)', '@chat' => 'Gruppenchats, verschlüsselt',
+    'dashboard.php' => 'Deine Startseite mit Widgets', 'nexus.php' => 'VRChat-Freunde, Welten, Avatare', '@social' => 'Kurze Beiträge im Fediverse (Mastodon)', '@panel' => 'Gameserver verwalten', '@docs' => 'Verschlüsselte Texte und Tabellen', '@gdocs' => 'Office-Dateien aus GhostCloud bearbeiten', '@pixel' => 'Fotos teilen (Pixelfed)', '@chat' => 'Gruppenchats, verschlüsselt',
     'downloads.php' => 'Alle Apps und Tools', 'events.php' => 'Termine und Treffen', 'wiki.php' => 'Wer ist wer in der Community', 'contests.php' => 'Mitmachen, einreichen, abstimmen',
     'showcase.php' => 'Highlights der Woche', 'collab.php' => 'Leute für Projekte finden', 'avatarbasen.php' => 'Avatar-Basen und Favoriten', 'spaces.php' => 'Räume für Gruppen und Clubs', 'discord.php' => 'Discord-Server verwalten', 'ghostbot.php' => 'Discord, Matrix, Telegram', 'socialbot.php' => 'Beiträge für Instagram, Mastodon, Telegram',
     'furhub.php' => 'Fursona, Spiele, Cons, Stammtische, Shops', 'medien.php' => 'Bilder und GIFs durchsuchen', 'poster.php' => 'Bilder für VRChat-Welten', 'market.php' => 'Plugins, Themes, Widgets',
@@ -71,7 +71,7 @@ function sitenav_service_urls(bool $reset = false): array {
     static $cache = null;
     if ($reset) $cache = null;
     if ($cache !== null) return $cache;
-    $cache = ['social' => '', 'panel' => '', 'docs' => '', 'pixel' => '', 'cloud' => '', 'darkroom' => '', 'chat' => ''];
+    $cache = ['social' => '', 'panel' => '', 'docs' => '', 'pixel' => '', 'cloud' => '', 'darkroom' => '', 'chat' => '', 'gdocs' => ''];
     if (!function_exists('setting') || !function_exists('site_db')) return $cache;
     foreach (['social' => 'mastodon_oidc_client', 'panel' => 'pelican_oidc_client', 'docs' => 'docs_oidc_client', 'pixel' => 'pixelfed_oidc_client', 'cloud' => 'nextcloud_oidc_client', 'darkroom' => 'darkroom_oidc_client', 'chat' => 'matrix_oidc_client'] as $k => $key) {
         try {
@@ -91,13 +91,15 @@ function sitenav_service_urls(bool $reset = false): array {
             if (preg_match('#^https://([a-z0-9.-]+)/?$#', $url, $m) && preg_match('/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]*[a-z0-9])?$/', $m[1])) $cache[$k] = 'https://' . $m[1] . '/';
         } catch (Throwable $e) { /* Datenbank oder Tabelle fehlt → kein Eintrag */ }
     }
+    // GhostDocs (Collabora): keine eigene OIDC-App – Adresse vom Server (tools/nextcloud-oidc.php office), nur zusammen mit GhostCloud
+    try { $g = (string)setting('ghostdocs_url', ''); if ($cache['cloud'] !== '' && preg_match('#^https://([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}/$#', $g)) $cache['gdocs'] = $g; } catch (Throwable $e) { /* keine Einstellungen */ }
     return $cache;
 }
 
 /** Ziel eines Eintrags der Leiste für $u: '' = ausblenden (kein Recht oder Dienst nicht eingerichtet) */
 function sitenav_target(string $href, ?string $perm, ?array $u): string {
     if ($perm !== null && !($u && in_array($perm, (array)($u['permissions'] ?? []), true))) return '';
-    if ($href === '@social' || $href === '@panel' || $href === '@docs' || $href === '@pixel' || $href === '@chat') return sitenav_service_urls()[substr($href, 1)];
+    if ($href === '@social' || $href === '@panel' || $href === '@docs' || $href === '@gdocs' || $href === '@pixel' || $href === '@chat') return sitenav_service_urls()[substr($href, 1)];
     return $href;
 }
 
@@ -134,6 +136,8 @@ function sitenav_model(?array $u): array {
     }
     // 📝 GhostPad (CryptPad): nur mit Recht docs.access und eingerichtetem Dienst (Adresse aus der OIDC-App, sitenav_service_urls())
     if ($u && ($t = sitenav_target('@docs', 'docs.access', $u)) !== '') $cand['@docs'] = ['href' => $t, 'icon' => '📝', 'title' => 'GhostPad', 'desc' => 'Ende-zu-Ende-verschlüsselte Texte, Tabellen und Whiteboards (CryptPad)', 'lock' => false, 'private' => false];
+    // GhostDocs (Collabora für GhostCloud): nur mit Recht cloud.access und wenn Office an ist
+    if ($u && ($t = sitenav_target('@gdocs', 'cloud.access', $u)) !== '') $cand['@gdocs'] = ['href' => $t, 'icon' => '📝', 'title' => 'GhostDocs', 'desc' => 'Office-Dateien aus GhostCloud im Browser bearbeiten – der Server verarbeitet sie lesbar (Collabora)', 'lock' => false, 'private' => false];
     // 📸 Bilder (Pixelfed): nur mit Recht pixelfed.access und eingerichtetem Dienst (Adresse aus der OIDC-App „pixelfed“)
     if ($u && ($t = sitenav_target('@pixel', 'pixelfed.access', $u)) !== '') $cand['@pixel'] = ['href' => $t, 'icon' => '📸', 'title' => 'GhostPictures', 'desc' => 'Fotos teilen – jugendfrei, mit der GhostID (Pixelfed)', 'lock' => false, 'private' => false];
     // 🔞 Darkroom: nur, wenn das Tor diese Person jetzt einlassen würde (inc/modules/darkroom.php dr_link_url, auch Sperre hart/weich) – sonst nicht im HTML

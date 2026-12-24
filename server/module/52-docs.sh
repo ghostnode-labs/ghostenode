@@ -20,7 +20,12 @@ DOCS_SSO_COMMIT=c149256066f6684dfc0fef701d4096d6ef7bbd9c
 # 1.0.8 (Plugin-Ordner lib/plugins, nodes_key) und das SSO-Plugin github.com/cryptpad/sso 1.0.0 (README, protocols/oidc.js, sso-utils.js).
 # Installiert nur mit „ghostnode docs install“; danach hält „ghostnode update“ es auf der festen Version (DOCS_* oben im Script), Backup vor jedem
 # Versionswechsel. Für Server ohne Dokumente ändert sich nichts.
-#   Adressen    docs.<domain> (Hauptadresse) + docs-sandbox.<domain> (Sandbox – CryptPad braucht zwei Namen, die Oberfläche läuft in der Sandbox)
+#   Adressen    cdocs.<domain> (Hauptadresse) + cdocs-sandbox.<domain> (Sandbox – CryptPad braucht zwei Namen, die Oberfläche läuft in der Sandbox).
+#               Ältere Installationen bleiben auf docs./docs-sandbox., bis „ghostnode docs umziehen“ läuft – NIE von selbst bei „update“.
+#   Umzug       DOCS_ALT_HOST/DOCS_ALT_SANDBOX = die alten Namen. Sie leiten fest (302, kein offener Redirect) auf die neuen um; nur /blob/ wird dort
+#               weiter ausgeliefert, weil Bilder in Dokumenten als vollständige Adresse im verschlüsselten Inhalt stehen (www/pad/inner.js,
+#               CryptPad 2026.10.2) – dafür ergänzt nginx an den neuen Namen die alte Adresse in „connect-src“. Die alte Hauptadresse kann danach
+#               Collabora (GhostDocs) bekommen: dann liegen diese Pfade im Office-Block von 61-nextcloud.sh (docs_old_locations).
 #   Betrieb     Node.js als eigener Systembenutzer gn-docs, nur 127.0.0.1 (Ports $DOCS_PORT…$((DOCS_PORT + 9))), gehärtete systemd-Unit;
 #               nginx auf dem Host ist der einzige Weg nach außen (HTTPS). Keine fremden CDNs – alles kommt von diesem Server.
 #   Code        $DOCS_DIR (gehört root, für den Dienst nur lesbar), gebaut als gn-docs in $DOCS_DIR.neu, Commit geprüft, npm ci (Prüfsummen aus
@@ -54,14 +59,22 @@ DOCS_BACKUP_BIN=${DOCS_BACKUP_BIN:-/usr/local/sbin/ghostnode-backup}
 DOCS_REPO=${DOCS_REPO:-https://github.com/cryptpad/cryptpad.git}
 DOCS_SSO_REPO=${DOCS_SSO_REPO:-https://github.com/cryptpad/sso.git}
 DOCS_PORT=${DOCS_PORT:-18110}   # http-Knoten (nginx → hier); +1 Sandbox-Port, +2/+3 front, +4/+5 core, +6/+7 storage, +8/+9 storage-ws – alle nur 127.0.0.1
-DOCS_CONF_VARS=(DOCS_HOST DOCS_SANDBOX DOCS_INSTALLED DOCS_SSO DOCS_SSO_ENFORCED DOCS_OFFICE DOCS_QUOTA_MB DOCS_UPLOAD_MB DOCS_THEME DOCS_APPS_OFF)
+DOCS_CONF_VARS=(DOCS_HOST DOCS_SANDBOX DOCS_ALT_HOST DOCS_ALT_SANDBOX DOCS_INSTALLED DOCS_SSO DOCS_SSO_ENFORCED DOCS_OFFICE DOCS_QUOTA_MB DOCS_UPLOAD_MB DOCS_THEME DOCS_APPS_OFF)
 
 docs_installed() { [ -f "$DOCS_CONF" ]; }
 docs_load() {
+    DOCS_ALT_HOST=''; DOCS_ALT_SANDBOX=''   # nie aus einem früheren Laden übrig lassen
     # shellcheck source=/dev/null
     if [ -f "$DOCS_CONF" ] && conf_source_ok "$DOCS_CONF"; then . "$DOCS_CONF"; fi
-    if [ ! -f "$DOCS_CONF" ]; then DOCS_HOST=${DOCS_WANT_HOST:-${DOCS_HOST:-}}; DOCS_SANDBOX=${DOCS_WANT_SANDBOX:-${DOCS_SANDBOX:-}}; fi   # --domain=/--sandbox= nur beim ersten Einrichten
-    DOCS_HOST=${DOCS_HOST:-docs.${DOMAIN:-example.org}}; DOCS_SANDBOX=${DOCS_SANDBOX:-docs-sandbox.${DOMAIN:-example.org}}
+    if [ ! -f "$DOCS_CONF" ]; then
+        # nach „docs remove“: die bisherigen Adressen behalten (Konten, Daten und Bild-Adressen hängen daran); sonst neu: cdocs./cdocs-sandbox.
+        local weg=$DOCS_CONF.entfernt
+        DOCS_HOST=${DOCS_WANT_HOST:-${DOCS_HOST:-$(docs_val "$weg" DOCS_HOST)}}; DOCS_SANDBOX=${DOCS_WANT_SANDBOX:-${DOCS_SANDBOX:-$(docs_val "$weg" DOCS_SANDBOX)}}   # --domain=/--sandbox= nur beim ersten Einrichten
+        DOCS_ALT_HOST=$(docs_val "$weg" DOCS_ALT_HOST); DOCS_ALT_SANDBOX=$(docs_val "$weg" DOCS_ALT_SANDBOX)
+        DOCS_HOST=${DOCS_HOST:-cdocs.${DOMAIN:-example.org}}; DOCS_SANDBOX=${DOCS_SANDBOX:-cdocs-sandbox.${DOMAIN:-example.org}}
+    fi
+    DOCS_HOST=${DOCS_HOST:-docs.${DOMAIN:-example.org}}; DOCS_SANDBOX=${DOCS_SANDBOX:-docs-sandbox.${DOMAIN:-example.org}}   # alte Einrichtung ohne Eintrag
+    docs_host_ok "${DOCS_ALT_HOST:-}" && docs_host_ok "${DOCS_ALT_SANDBOX:-}" && [ "$DOCS_ALT_HOST" != "$DOCS_HOST" ] || { DOCS_ALT_HOST=''; DOCS_ALT_SANDBOX=''; }
     DOCS_SSO=${DOCS_SSO:-0}; DOCS_SSO_ENFORCED=${DOCS_SSO_ENFORCED:-1}; DOCS_OFFICE=${DOCS_OFFICE:-0}
     DOCS_QUOTA_MB=${DOCS_QUOTA_MB:-500}; DOCS_UPLOAD_MB=${DOCS_UPLOAD_MB:-50}; DOCS_THEME=${DOCS_THEME:-1}
     DOCS_APPS_OFF=$(docs_apps_norm "${DOCS_APPS_OFF:-}" 2>/dev/null) || DOCS_APPS_OFF=''   # beschädigte/fremde Liste → keine Apps ausgeblendet
@@ -245,6 +258,13 @@ docs_nginx_conf() {   # docs_nginx_conf TLS(0|1) – ohne Zertifikat nur ACME + 
     else echo "    location / { default_type text/plain; return 503 \"Dokumente: HTTPS-Zertifikat fehlt noch (ghostnode docs install).\"; }"; fi
     echo "}"
     [ "$tls" = 1 ] || return 0
+    if [ -n "${DOCS_ALT_HOST:-}" ]; then   # Bilder in Dokumenten aus der Zeit vor dem Umzug liegen unter der alten Adresse (/blob/)
+        echo "# Content-Security-Policy von CryptPad, nur in connect-src um die frühere Adresse ergänzt (leer bleibt leer)"
+        echo "map \$upstream_http_content_security_policy \$gn_docs_csp {"
+        echo "    default \$upstream_http_content_security_policy;"
+        echo "    \"~^(?<gn_a>.*connect-src )(?<gn_b>.*)\$\" \"\${gn_a}https://$DOCS_ALT_HOST \${gn_b}\";"
+        echo "}"
+    fi
     echo "server {"
     echo "    listen 443 ssl$(nginx_h2_listen);"; [ -n "$v6" ] && echo "    listen [::]:443 ssl$(nginx_h2_listen);"; nginx_h2_on
     echo "    server_name $DOCS_HOST $DOCS_SANDBOX;"
@@ -263,8 +283,101 @@ docs_nginx_conf() {   # docs_nginx_conf TLS(0|1) – ohne Zertifikat nur ACME + 
     echo "        proxy_set_header Upgrade \$http_upgrade;"
     echo "        proxy_set_header Connection upgrade;"
     echo "        proxy_read_timeout 3600s;"
+    if [ -n "${DOCS_ALT_HOST:-}" ]; then   # add_header in der location ersetzt die vom server-Block → HSTS hier wiederholen
+        echo "        proxy_hide_header Content-Security-Policy;"
+        echo "        add_header Content-Security-Policy \$gn_docs_csp always;"
+        echo "        add_header Strict-Transport-Security \"max-age=63072000; includeSubDomains\" always;"
+    fi
     echo "    }"
     echo "}"
+}
+# ---- frühere Adressen nach einem Umzug. Feste Ziele (nie aus Anfrage-Werten außer Pfad + Abfrage hinter dem festen Namen) → kein offener Redirect.
+# 302 statt 301: ein gemerktes 301 ergäbe nach „docs umziehen zurueck“ eine Endlosschleife. Den Teil hinter „#“ behält der Browser selbst.
+# Pfade = Seiten und Ordner von CryptPad 2026.10.2 (www/*, dazu customize, components, api …) – keiner davon gehört zu Collabora (/cool, /browser, /hosting).
+DOCS_PATHS="admin api assert auth bounce calendar checkup code common components contacts contact\.html convert cryptpad-api\.js customize customize\.dist datastore debug diagram doc drive extensions\.js features\.html file form index\.html install integration kanban lib login logout main\.js maintenance moderation nextcloud notifications pad poll presentation profile recovery register report secureiframe settings sheet slide ssoauth support teams todo unsafeiframe web-apps whiteboard worker"
+docs_old_locations() {   # docs_old_locations – location-Zeilen für die alte Hauptadresse (auch im Office-Block genutzt); braucht docs_load
+    local re=${DOCS_PATHS// /|}
+    echo "    # GhostPad ist nach $DOCS_HOST umgezogen: Bilder/Dateien in Dokumenten weiter ausliefern (nur lesen), Seiten weiterleiten"
+    echo "    location ^~ /blob/ {"
+    echo "        limit_except GET OPTIONS { deny all; }"
+    echo "        access_log off;"
+    echo "        proxy_pass http://127.0.0.1:$DOCS_PORT;"
+    echo "        proxy_http_version 1.1;"
+    echo "        proxy_set_header Host $DOCS_HOST;"
+    echo "        proxy_set_header X-Real-IP \$remote_addr;"
+    echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
+    echo "    }"
+    echo "    location ~ \"^/($re)(/|\$)\" { access_log off; return 302 https://$DOCS_HOST\$request_uri; }"
+}
+docs_old_host() { [ -f "$DOCS_CONF" ] && docs_val "$DOCS_CONF" DOCS_ALT_HOST; return 0; }
+# Belegt Collabora (GhostDocs) diese Adresse? Aus nextcloud.conf gelesen (nicht ausgeführt).
+docs_office_at() { local c=${NC_CONF:-$CONF_DIR/nextcloud.conf}; [ -n "${1:-}" ] && [ "$(docs_val "$c" NC_OFFICE)" = 1 ] && [ "$(docs_val "$c" NC_OFFICE_HOST)" = "$1" ]; }
+docs_alt_cert_dir() { if [ -s "$DOCS_LE_LIVE/$1/fullchain.pem" ]; then echo "$DOCS_LE_LIVE/$1"; else echo "$DOCS_LE_LIVE/$DOCS_ALT_HOST"; fi; }   # Sandbox: eigenes, sonst das frühere gemeinsame
+docs_alt_server() {   # docs_alt_server NAME ZIEL ZERTIFIKAT-ORDNER haupt|sandbox
+    local n=$1 to=$2 cert=$3 v6=""
+    [ -s /proc/net/if_inet6 ] && v6=1
+    echo "server {"
+    echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
+    echo "    server_name $n;"
+    echo "    access_log off;"
+    echo "    location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }"
+    echo "    location / { return 302 https://\$host\$request_uri; }"
+    echo "}"
+    [ -s "$cert/fullchain.pem" ] && [ -s "$cert/privkey.pem" ] || return 0
+    echo "server {"
+    echo "    listen 443 ssl$(nginx_h2_listen);"; [ -n "$v6" ] && echo "    listen [::]:443 ssl$(nginx_h2_listen);"; nginx_h2_on
+    echo "    server_name $n;"
+    echo "    ssl_certificate $cert/fullchain.pem;"; echo "    ssl_certificate_key $cert/privkey.pem;"
+    echo "    ssl_protocols TLSv1.2 TLSv1.3;"; echo "    ssl_session_timeout 1d;"; echo "    ssl_session_tickets off;"
+    echo "    add_header Strict-Transport-Security \"max-age=63072000; includeSubDomains\" always;"
+    echo "    access_log off;"
+    if [ "$4" = haupt ]; then
+        docs_old_locations
+        echo "    location = / { return 302 https://$to/; }"
+        echo "    location / { return 404; }"
+    else echo "    location / { return 302 https://$to\$request_uri; }"; fi
+    echo "}"
+}
+docs_alt_nginx_conf() {
+    echo "# erzeugt von ghostnode-root.sh – frühere GhostPad-Adressen: Weiterleitung nach $DOCS_HOST (nicht von Hand ändern)"
+    docs_office_at "$DOCS_ALT_HOST" || docs_alt_server "$DOCS_ALT_HOST" "$DOCS_HOST" "$DOCS_LE_LIVE/$DOCS_ALT_HOST" haupt
+    docs_alt_server "$DOCS_ALT_SANDBOX" "$DOCS_SANDBOX" "$(docs_alt_cert_dir "$DOCS_ALT_SANDBOX")" sandbox
+}
+docs_alt_nginx() {   # Block für die alten Namen schreiben bzw. entfernen (ohne Umzug); bei fehlerhafter Konfiguration zurücknehmen
+    local f="$DOCS_NGINX_DIR/sites-available/ghostnode-docs-alt.conf" l="$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs-alt.conf" bak=''
+    if [ -z "${DOCS_ALT_HOST:-}" ] || ! docs_installed; then
+        [ -e "$f" ] || [ -L "$l" ] || return 0
+        rm -f "$l" "$f"; nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
+        return 0
+    fi
+    install -d -m 0755 "$DOCS_NGINX_DIR/sites-available" "$DOCS_NGINX_DIR/sites-enabled" 2>/dev/null || true
+    [ -f "$f" ] && { bak="$f.bak"; cp -p "$f" "$bak"; }
+    docs_alt_nginx_conf > "$f"; ln -sf "$f" "$l"
+    if ! nginx -t >/dev/null 2>&1; then
+        local why; why=$(nginx -t 2>&1 | tail -2 || true)
+        if [ -n "$bak" ]; then mv "$bak" "$f"; else rm -f "$l" "$f"; fi
+        die "nginx-Konfiguration für die früheren Adressen fehlerhaft – zurückgenommen: $why"
+    fi
+    rm -f "$bak"
+    svc reload nginx 2>/dev/null || svc restart nginx
+}
+docs_alt_refresh() {   # nach docs install/update: Block für die alten Namen; liegt Collabora dort, dessen Block neu schreiben
+    docs_alt_nginx
+    if [ -n "${DOCS_ALT_HOST:-}" ] && docs_office_at "$DOCS_ALT_HOST" && declare -F nc_office_nginx >/dev/null; then ( nc_load; nc_office_nginx ) || warn "Office-Block für $DOCS_ALT_HOST nicht neu geschrieben – ghostnode nextcloud office an"; fi
+    return 0
+}
+docs_certbot() {   # docs_certbot CERT-NAME NAME… – genau diese Namen (auch größer/kleiner als bisher); unverändert = nichts
+    local cn=$1 n a=(); shift
+    for n in "$@"; do a+=(-d "$n"); done
+    command -v certbot >/dev/null || apt-get install -y -qq certbot >/dev/null
+    certbot certonly --webroot -w /var/www/letsencrypt --non-interactive --agree-tos -m "$LE_EMAIL" --keep-until-expiring --renew-with-new-domains --cert-name "$cn" "${a[@]}" >>"$DOCS_LOG" 2>&1
+}
+docs_alt_certs() {   # nach dem Umzug: alte Sandbox bekommt ein eigenes Zertifikat, DANN wird das der alten Hauptadresse auf sie allein verkleinert
+    [ -n "${DOCS_ALT_HOST:-}" ] && [ "$NO_TLS" != 1 ] && [ -n "${LE_EMAIL:-}" ] || return 0
+    if ! docs_certbot "$DOCS_ALT_SANDBOX" "$DOCS_ALT_SANDBOX"; then warn "Zertifikat für $DOCS_ALT_SANDBOX nicht erhalten – das bisherige gemeinsame bleibt (Protokoll: $DOCS_LOG)."; return 0; fi
+    docs_alt_nginx
+    docs_certbot "$DOCS_ALT_HOST" "$DOCS_ALT_HOST" || warn "Zertifikat für $DOCS_ALT_HOST nicht neu ausgestellt – das bisherige bleibt (Protokoll: $DOCS_LOG)."
+    return 0
 }
 docs_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner): verschlüsselte Daten + CryptPad-Einstellungen (ohne Protokolle)
     cat <<EOF
@@ -286,6 +399,7 @@ docs_preflight() {
     docs_host_ok "$DOCS_HOST" || die "Ungültige Adresse für die Dokumente: $DOCS_HOST (eigene Subdomain, z. B. docs.${DOMAIN:-example.org})."
     docs_host_ok "$DOCS_SANDBOX" || die "Ungültige Sandbox-Adresse: $DOCS_SANDBOX (eigene Subdomain, z. B. docs-sandbox.${DOMAIN:-example.org})."
     [ "$DOCS_HOST" != "$DOCS_SANDBOX" ] || die "Haupt- und Sandbox-Adresse müssen verschieden sein (CryptPad trennt damit Schlüssel und Oberfläche)."
+    ! docs_office_at "$DOCS_HOST" && ! docs_office_at "$DOCS_SANDBOX" || die "Auf $DOCS_HOST / $DOCS_SANDBOX läuft Collabora (GhostCloud Office) – eigene Adresse wählen (--domain=cdocs.${DOMAIN:-example.org})."
     docs_num_ok "$DOCS_QUOTA_MB" 1000000 || die "DOCS_QUOTA_MB ungültig (1–1000000 MB): $DOCS_QUOTA_MB"
     docs_num_ok "$DOCS_UPLOAD_MB" 2048 || die "DOCS_UPLOAD_MB ungültig (1–2048 MB): $DOCS_UPLOAD_MB"
     [ "$HAS_SYSTEMD" = 1 ] || die "Die Dokumente brauchen systemd."
@@ -485,7 +599,7 @@ docs_sso() {   # „Mit GhostID anmelden“: OIDC-App „docs“ auf der Webseit
         warn "Anmeldung mit GhostID erst mit HTTPS für $DOCS_HOST."
     else
         [ -n "$(docs_val "$DOCS_ENV" DOCS_OIDC_SECRET)" ] || rot=(--rotate)
-        if out=$(cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/docs-oidc.php" ensure "--url=https://$DOCS_HOST" "--office=${DOCS_OFFICE:-0}" "--quota-mb=$DOCS_QUOTA_MB" "${rot[@]}" 2>/dev/null); then
+        if out=$(cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/docs-oidc.php" ensure "--url=https://$DOCS_HOST" "--office=${DOCS_OFFICE:-0}" "--quota-mb=$DOCS_QUOTA_MB" "--alt-host=${DOCS_ALT_HOST:-}" "${rot[@]}" 2>/dev/null); then
             cid=$(printf '%s' "$out" | python3 -c 'import sys,json; print(json.load(sys.stdin)["client_id"])' 2>/dev/null) || cid=""
             sec=$(printf '%s' "$out" | python3 -c 'import sys,json; print(json.load(sys.stdin)["secret"])' 2>/dev/null) || sec=""
         fi
@@ -511,8 +625,8 @@ docs_backup_hook() {
 }
 docs_state() {   # Stand für Admin → Server (der Agent ergänzt den Dienststatus) – ohne Geheimnisse
     install -d -m 0750 -o root -g "$APP_USER" "$(dirname "$DOCS_STATE")" 2>/dev/null || install -d -m 0750 "$(dirname "$DOCS_STATE")"
-    printf '{"installed":true,"url":"https://%s","sandbox":"https://%s","version":"%s","sso":%s,"enforced":%s,"office":%s,"quota_mb":%s,"upload_mb":%s,"admins":%s,"updated":%s}\n' \
-        "$DOCS_HOST" "$DOCS_SANDBOX" "${DOCS_INSTALLED:-?}" "$([ "$DOCS_SSO" = 1 ] && echo true || echo false)" "$([ "$DOCS_SSO_ENFORCED" = 1 ] && echo true || echo false)" \
+    printf '{"installed":true,"url":"https://%s","alt_host":"%s","sandbox":"https://%s","version":"%s","sso":%s,"enforced":%s,"office":%s,"quota_mb":%s,"upload_mb":%s,"admins":%s,"updated":%s}\n' \
+        "$DOCS_HOST" "${DOCS_ALT_HOST:-}" "$DOCS_SANDBOX" "${DOCS_INSTALLED:-?}" "$([ "$DOCS_SSO" = 1 ] && echo true || echo false)" "$([ "$DOCS_SSO_ENFORCED" = 1 ] && echo true || echo false)" \
         "$([ "$DOCS_OFFICE" = 1 ] && echo true || echo false)" "$DOCS_QUOTA_MB" "$DOCS_UPLOAD_MB" "$(docs_admin_list | wc -l | tr -d ' ')" "$(date +%s)" > "$DOCS_STATE.tmp"
     chown root:"$APP_USER" "$DOCS_STATE.tmp" 2>/dev/null || true; chmod 640 "$DOCS_STATE.tmp"; mv "$DOCS_STATE.tmp" "$DOCS_STATE"
 }
@@ -539,7 +653,7 @@ docs_install() {   # einrichten oder (wenn schon da) auf die feste Version bring
     [ -n "${DOCS_WANT_HOST:-}" ] && [ "$DOCS_WANT_HOST" != "$DOCS_HOST" ] && moved=1
     [ -n "${DOCS_WANT_SANDBOX:-}" ] && [ "$DOCS_WANT_SANDBOX" != "$DOCS_SANDBOX" ] && moved=1
     if [ "$fresh" = 0 ] && [ "$moved" = 1 ]; then
-        die "Die Dokumente laufen schon unter $DOCS_HOST / $DOCS_SANDBOX – die Adressen lassen sich nachträglich nicht ändern (geteilte Links hängen daran)."
+        die "Die Dokumente laufen schon unter $DOCS_HOST / $DOCS_SANDBOX – install/update ändern die Adressen nicht. Umziehen (mit Backup und Weiterleitung): $0 docs umziehen --domain=…"
     fi
     docs_preflight
     step "Dokumente (CryptPad $DOCS_VERSION) – $DOCS_HOST + $DOCS_SANDBOX"
@@ -568,6 +682,7 @@ docs_install() {   # einrichten oder (wenn schon da) auf die feste Version bring
     [ "$trc" = 0 ] && { changed=1; ok "GhostNode-Look $([ "$DOCS_THEME" = 1 ] && echo 'eingespielt' || echo 'entfernt')"; }
     docs_dns
     docs_nginx; docs_cert; docs_nginx
+    docs_alt_refresh
     docs_sso
     docs_write_cfg && changed=1
     docs_unit && changed=1
@@ -589,9 +704,11 @@ docs_install() {   # einrichten oder (wenn schon da) auf die feste Version bring
     fi
 }
 docs_status() {
-    if ! docs_installed; then echo "Dokumente: nicht eingerichtet – ghostnode docs install (optional, docs.<domain> + docs-sandbox.<domain>)"; return 0; fi
+    if ! docs_installed; then echo "Dokumente: nicht eingerichtet – ghostnode docs install (optional, cdocs.<domain> + cdocs-sandbox.<domain>)"; return 0; fi
     docs_load
     echo "${c_b}GhostPad (CryptPad)${c_0}  https://$DOCS_HOST   Sandbox https://$DOCS_SANDBOX"
+    if [ -n "$DOCS_ALT_HOST" ]; then echo "  Früher:      $DOCS_ALT_HOST + $DOCS_ALT_SANDBOX (Weiterleitung; Rückweg: ghostnode docs umziehen zurueck)"
+    elif [[ "$DOCS_HOST" == docs.* ]]; then echo "  Umzug:       möglich, nie von selbst – ghostnode docs umziehen (nach cdocs.${DOMAIN:-example.org}; docs. wird frei für GhostDocs)"; fi
     echo "  Version:     ${DOCS_INSTALLED:-?} (fest: $DOCS_VERSION, SSO-Plugin $DOCS_SSO_VERSION)"
     echo "  Dienst:      $(is_active "$DOCS_UNIT" && echo läuft || echo aus) · $(docs_health && echo 'antwortet' || echo 'antwortet nicht') auf 127.0.0.1:$DOCS_PORT"
     echo "  Anmeldung:   $([ "$DOCS_SSO" = 1 ] && { [ "$DOCS_SSO_ENFORCED" = 1 ] && echo 'nur GhostID (Recht docs.access)' || echo 'GhostID + eigene CryptPad-Konten'; } || echo 'nur eigene CryptPad-Konten') · eigenes CryptPad-Passwort Pflicht"
@@ -924,14 +1041,153 @@ docs_remove() {   # Dienst, Code, nginx, OIDC-App weg – Daten, Einstellungen u
     systemctl disable --now "$DOCS_UNIT" >/dev/null 2>&1 || true
     rm -f "$DOCS_UNIT_DIR/$DOCS_UNIT.service"; systemctl daemon-reload 2>/dev/null || true
     rm -f "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs.conf" "$DOCS_NGINX_DIR/sites-available/ghostnode-docs.conf"
+    rm -f "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs-alt.conf" "$DOCS_NGINX_DIR/sites-available/ghostnode-docs-alt.conf"
     nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
     if want web && [ -f "${WEB_DIR:-/nonexistent}/tools/docs-oidc.php" ]; then (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/docs-oidc.php" remove >/dev/null 2>&1) && ok "OIDC-App auf der Webseite entfernt (Anmeldungen widerrufen)"; fi
     [ "$(basename "$DOCS_DIR")" = cryptpad ] || die "Ordner unklar ($DOCS_DIR) – Code nicht gelöscht."
     rm -rf "${DOCS_DIR:?}" "$DOCS_DIR.neu" "$DOCS_DIR.alt"
     rm -f "$DOCS_STATE" "$CONF_DIR/backup.d/docs.sh"
     mv -f "$DOCS_CONF" "$DOCS_CONF.entfernt"
+    if [ -n "$DOCS_ALT_HOST" ] && docs_office_at "$DOCS_ALT_HOST" && declare -F nc_office_nginx >/dev/null; then ( nc_load; nc_office_nginx ) || true; fi   # Office-Block ohne die GhostPad-Pfade
     ok "Entfernt. Behalten: Daten $DOCS_DATA, Einstellungen $DOCS_CFG, Zugang $DOCS_ENV, Admins $DOCS_ADMINS, Zertifikat $DOCS_HOST."
     echo "  Wieder einschalten: ghostnode docs install (nutzt Daten und Einstellungen weiter)."
+}
+# ---- Umzug auf andere Adressen („ghostnode docs umziehen [zurueck]“) – nur auf ausdrücklichen Befehl. Reihenfolge: Plan → DNS → Backup → Zertifikat
+# (bis hier ist nichts umgestellt) → umschalten (config.js, SSO, nginx, State, Webseite) → prüfen; jeder Fehler und ein Abbruch drehen alles zurück.
+# Was am Namen hängt und was nicht: Konten-Blöcke und Schlüssel entstehen aus Passwort + Zufallswert, nie aus der Adresse; Admin-Schlüssel wertet
+# CryptPad ohne den Namen aus (common-signing-keys.js, canonicalize). Die Anmeldung im Browser ist je Adresse gespeichert → einmal neu anmelden.
+DOCS_MOVE_DIR=${DOCS_MOVE_DIR:-$CONF_DIR/docs-umzug}   # 0700: Stand vor dem Umschalten; gibt es ihn noch, brach ein Umzug ab
+docs_move_files() {   # „Kurzname Pfad“ je Zeile: alles, was das Umschalten ändert
+    local n=$DOCS_NGINX_DIR/sites-available
+    printf '%s %s\n' conf "$DOCS_CONF" env "$DOCS_ENV" config "$DOCS_CFG/config.js" infra "$DOCS_CFG/infra.js" sso "$DOCS_CFG/sso.js" \
+        unit "$DOCS_UNIT_DIR/$DOCS_UNIT.service" state "$DOCS_STATE" vhost "$n/ghostnode-docs.conf" vhostalt "$n/ghostnode-docs-alt.conf"
+}
+docs_move_snapshot() {
+    local k f
+    rm -rf "${DOCS_MOVE_DIR:?}"; ( umask 077; mkdir -p "$DOCS_MOVE_DIR" ) || return 1
+    while read -r k f; do if [ -f "$f" ]; then cp -p "$f" "$DOCS_MOVE_DIR/$k" || return 1; fi; done < <(docs_move_files)
+    : > "$DOCS_MOVE_DIR/offen"
+}
+docs_move_tmp_vhost() {   # docs_move_tmp_vhost [NAME …] – nur Port 80 für die Zertifikats-Prüfung der neuen Namen; ohne Namen: entfernen
+    local f="$DOCS_NGINX_DIR/sites-available/ghostnode-docs-umzug.conf" l="$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs-umzug.conf" v6=""
+    if [ $# = 0 ]; then rm -f "$l" "$f"; return 0; fi
+    [ -s /proc/net/if_inet6 ] && v6=1
+    install -d -m 0755 "$DOCS_NGINX_DIR/sites-available" "$DOCS_NGINX_DIR/sites-enabled" /var/www/letsencrypt 2>/dev/null || true
+    { echo "server {"; echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"; echo "    server_name $*;"
+      echo "    location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }"; echo "    location / { return 503; }"; echo "}"; } > "$f"
+    ln -sf "$f" "$l"
+    nginx -t >/dev/null 2>&1 || { rm -f "$l" "$f"; return 1; }
+    svc reload nginx 2>/dev/null || svc restart nginx
+}
+docs_move_restore() {   # Stand vor dem Umschalten zurückholen (auch nach Abbruch/Neustart mitten im Umzug)
+    local k f
+    [ -f "$DOCS_MOVE_DIR/offen" ] || return 0
+    warn "Umzug wird zurückgedreht …"
+    docs_move_tmp_vhost
+    while read -r k f; do
+        if [ -f "$DOCS_MOVE_DIR/$k" ]; then cp -p "$DOCS_MOVE_DIR/$k" "$f" || { warn "Nicht zurückgeholt: $f (Kopie: $DOCS_MOVE_DIR/$k)"; return 1; }
+        else rm -f "$f"; fi
+        case "$k" in config|infra|sso) [ -f "$f" ] && chown "$DOCS_USER:$DOCS_USER" "$f" ;; vhost|vhostalt) if [ -f "$f" ]; then ln -sf "$f" "$DOCS_NGINX_DIR/sites-enabled/${f##*/}"; else rm -f "$DOCS_NGINX_DIR/sites-enabled/${f##*/}"; fi ;; esac
+    done < <(docs_move_files)
+    docs_load
+    if nginx -t >/dev/null 2>&1; then svc reload nginx 2>/dev/null || true; else warn "nginx -t meldet Fehler – bitte prüfen (Kopien in $DOCS_MOVE_DIR)."; return 1; fi
+    if [ "$DOCS_SSO" = 1 ]; then ( docs_sso; [ "$DOCS_SSO" = 1 ] ) >/dev/null 2>&1 || warn "Weiterleitungsadresse der Anmeldung auf der Webseite nicht zurückgesetzt – nach der Korrektur: ghostnode docs install"; fi
+    systemctl daemon-reload 2>/dev/null || true
+    docs_restart
+    rm -rf "${DOCS_MOVE_DIR:?}"
+    ok "Zurückgedreht: die Dokumente laufen wieder unter https://$DOCS_HOST."
+}
+docs_move_check() {   # antwortet die neue Adresse über nginx mit HTTPS (Zertifikat geprüft), und leitet die alte dorthin?
+    local b c
+    b=$(curl --noproxy '*' -s -m 15 --resolve "$DOCS_HOST:443:127.0.0.1" "https://$DOCS_HOST/api/config" 2>/dev/null) || { warn "https://$DOCS_HOST/api/config antwortet nicht."; return 1; }
+    [[ "$b" == *"https://$DOCS_SANDBOX"* ]] || { warn "https://$DOCS_HOST/api/config nennt die neue Sandbox nicht."; return 1; }
+    c=$(curl --noproxy '*' -s -o /dev/null -m 15 -w '%{http_code} %{redirect_url}' --resolve "$DOCS_ALT_HOST:443:127.0.0.1" "https://$DOCS_ALT_HOST/pad/" 2>/dev/null) || c=''
+    [ "$c" = "302 https://$DOCS_HOST/pad/" ] || { warn "https://$DOCS_ALT_HOST/pad/ leitet nicht auf die neue Adresse (${c:-keine Antwort})."; return 1; }
+}
+docs_move_switch() {   # docs_move_switch HOST SANDBOX – läuft in einer Subshell; jeder Schritt ausdrücklich geprüft (set -e gilt dort nicht)
+    local sso=$DOCS_SSO
+    DOCS_ALT_HOST=$DOCS_HOST; DOCS_ALT_SANDBOX=$DOCS_SANDBOX; DOCS_HOST=$1; DOCS_SANDBOX=$2
+    docs_save || return 1
+    if [ "$sso" = 1 ]; then docs_sso; [ "$DOCS_SSO" = 1 ] || { warn "Anmeldung mit GhostID ließ sich nicht auf die neue Adresse umstellen."; return 1; }; fi
+    docs_write_cfg || true   # 1 = unverändert
+    grep -qF "https://$DOCS_HOST'" "$DOCS_CFG/infra.js" || { warn "infra.js nicht geschrieben."; return 1; }
+    docs_move_tmp_vhost
+    docs_nginx || return 1
+    docs_alt_nginx || return 1
+    docs_unit || true
+    docs_restart
+    docs_health || { warn "CryptPad antwortet nach dem Umschalten nicht."; return 1; }
+    docs_move_check || return 1
+    docs_state || return 1
+}
+docs_move_cmd() {   # ghostnode docs umziehen [zurueck] [--domain=cdocs.D] [--sandbox=cdocs-sandbox.D] [--yes]
+    local back=0 new newsb old oldsb a h brc=0 rc=0
+    case "${1:-}" in zurueck|zurück) back=1 ;; '') ;; *) die "Aufruf: ghostnode docs umziehen [zurueck] [--domain=cdocs.${DOMAIN:-example.org}] [--sandbox=…]" ;; esac
+    docs_installed || die "Dokumente nicht eingerichtet – eine neue Einrichtung nimmt gleich cdocs.: ghostnode docs install"
+    if [ -f "$DOCS_MOVE_DIR/offen" ]; then warn "Ein früherer Umzug wurde unterbrochen."; docs_move_restore || die "Zurückdrehen unvollständig – Hinweise oben."; fi
+    docs_load
+    old=$DOCS_HOST; oldsb=$DOCS_SANDBOX
+    if [ "$back" = 1 ]; then
+        [ -n "$DOCS_ALT_HOST" ] || die "Es gab keinen Umzug – nichts zurückzudrehen."
+        new=$DOCS_ALT_HOST; newsb=$DOCS_ALT_SANDBOX
+    else new=${DOCS_WANT_HOST:-cdocs.${DOMAIN:-example.org}}; newsb=${DOCS_WANT_SANDBOX:-cdocs-sandbox.${DOMAIN:-example.org}}; fi
+    if [ "$new" = "$old" ] && [ "$newsb" = "$oldsb" ]; then ok "Die Dokumente laufen schon unter https://$old."; return 0; fi
+    docs_preflight
+    docs_host_ok "$new" && docs_host_ok "$newsb" || die "Ungültige Adresse: $new / $newsb (eigene Subdomains)."
+    [ "$new" != "$newsb" ] && [ "$new" != "$oldsb" ] && [ "$newsb" != "$old" ] && [ "$new" != "$old" ] && [ "$newsb" != "$oldsb" ] || die "Beide Namen müssen sich ändern und dürfen sich nicht überschneiden: $old/$oldsb → $new/$newsb."
+    if [ -n "$DOCS_ALT_HOST" ] && { [ "$new" != "$DOCS_ALT_HOST" ] || [ "$newsb" != "$DOCS_ALT_SANDBOX" ]; }; then
+        die "Es gibt schon eine frühere Adresse ($DOCS_ALT_HOST). Weitergeleitet wird nur von EINER – zuerst: ghostnode docs umziehen zurueck"; fi
+    for h in "$new" "$newsb"; do
+        ! docs_office_at "$h" || die "Auf $h läuft Collabora (GhostDocs) – zuerst: ghostnode nextcloud office umziehen --domain=office.${DOMAIN:-example.org}"
+        [ "$h" != "$(docs_val "${NC_CONF:-$CONF_DIR/nextcloud.conf}" NC_HOST)" ] || die "$h gehört GhostCloud."
+    done
+    [ "$NO_TLS" != 1 ] && [ -n "${LE_EMAIL:-}" ] || die "Der Umzug braucht HTTPS (Let's Encrypt, E-Mail in setup.conf)."
+    [ -x "$DOCS_BACKUP_BIN" ] || die "Kein Backup-Programm ($DOCS_BACKUP_BIN) – ohne Backup kein Umzug (ghostnode update richtet es ein)."
+    is_active "$DOCS_UNIT" && docs_health || die "CryptPad läuft gerade nicht gesund – zuerst beheben (ghostnode docs status), dann umziehen."
+
+    step "GhostPad umziehen: Plan"
+    echo "  Von:  https://$old   (Sandbox $oldsb)"
+    echo "  Nach: https://$new   (Sandbox $newsb)"
+    for h in "$new" "$newsb"; do echo "   • DNS $h: $(dns_ok "$h" 2>/dev/null && echo 'zeigt auf diesen Server' || echo "fehlt – A $(public_ip 2>/dev/null || echo '<Server-IP>')")"; done
+    echo "  Schritte: 1. DNS prüfen  2. Backup  3. Zertifikat für die neuen Namen  4. config.js, Anmeldung (SSO), nginx, Webseite umstellen  5. prüfen"
+    echo "  Bei einem Fehler wird alles zurückgedreht. Daten, Konten, Dokumente und Admins bleiben."
+    echo "  Alte Links ($old/…) leiten weiter. Mitglieder müssen sich einmal neu anmelden (GhostID + CryptPad-Passwort)."
+    echo "  ⚠ Ohne Konto angelegte Dokumente merkt sich nur der Browser unter der alten Adresse – vorher anmelden bzw. Links sichern."
+    if [ "$YES" != 1 ]; then
+        [ -t 0 ] || die "Zum Umziehen bitte im Terminal ausführen oder --yes angeben (nichts verändert)."
+        read -r -p "  Jetzt umziehen? Tippe UMZIEHEN: " a; [ "$a" = UMZIEHEN ] || die "Abgebrochen – nichts verändert."
+    fi
+    ( DOCS_HOST=$new; DOCS_SANDBOX=$newsb; docs_dns )   # eigener ns1: Einträge anlegen; sonst sagen, welche nötig sind
+    for h in "$new" "$newsb"; do dns_ok "$h" || die "DNS: $h zeigt noch nicht auf diesen Server – nichts verändert. Eintrag setzen, ein paar Minuten warten, Befehl wiederholen."; done
+    docs_backup_hook
+    run_backup "$DOCS_BACKUP_BIN" || brc=$?
+    case $brc in
+        0) ok "Backup (Daten + Einstellungen)" ;;
+        3) warn "Backup gespeichert – nur die SQLite-Kopie der Webseiten-Datenbank fehlt." ;;
+        *) printf '%s\n' "${GN_BACKUP_OUT:-}" | sed 's/^/    /' >&2; die "Backup fehlgeschlagen (Code $brc) – nichts verändert." ;;
+    esac
+    : >> "$DOCS_LOG"; chmod 600 "$DOCS_LOG"
+    docs_move_tmp_vhost "$new" "$newsb" || die "nginx lehnt den Zertifikats-Block ab – nichts verändert."
+    if ! docs_certbot "$new" "$new" "$newsb"; then docs_move_tmp_vhost; svc reload nginx 2>/dev/null || true; die "Zertifikat für $new nicht erhalten (Port 80, DNS; Protokoll: $DOCS_LOG) – nichts umgestellt."; fi
+    ok "Zertifikat für $new + $newsb"
+    docs_move_snapshot || die "Stand vor dem Umzug nicht sicherbar – nichts umgestellt."
+    trap 'docs_move_restore; exit 130' INT TERM HUP
+    ( docs_move_switch "$new" "$newsb" ) || rc=$?
+    if [ "$rc" != 0 ]; then
+        trap - INT TERM HUP
+        docs_move_restore || die "Umzug fehlgeschlagen und Zurückdrehen unvollständig – Hinweise oben, Kopien in $DOCS_MOVE_DIR."
+        die "Umzug fehlgeschlagen – alles ist wieder wie vorher (Grund oben)."
+    fi
+    trap - INT TERM HUP
+    rm -rf "${DOCS_MOVE_DIR:?}"
+    docs_load
+    docs_alt_certs
+    docs_alt_nginx
+    ok "Umgezogen: https://$DOCS_HOST (Sandbox $DOCS_SANDBOX). $DOCS_ALT_HOST und $DOCS_ALT_SANDBOX leiten weiter."
+    echo "  Mitglieder: einmal neu anmelden. Admins bleiben (alte Schlüssel gelten weiter)."
+    if [ "$back" = 0 ] && declare -F nc_installed >/dev/null && nc_installed; then
+        echo "  GhostDocs (Collabora) auf $DOCS_ALT_HOST: ghostnode nextcloud office $(docs_val "${NC_CONF:-$CONF_DIR/nextcloud.conf}" NC_OFFICE | grep -qx 1 && echo umziehen || echo an)"
+    fi
 }
 cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota …|supporter …|einstellungen …|office …|sso …|theme …|logs]
     local pos=() a
@@ -943,14 +1199,15 @@ cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota �
             *) pos+=("$a") ;;
         esac
     done
-    if [ -n "${DOCS_WANT_HOST:-}" ] && [ -z "${DOCS_WANT_SANDBOX:-}" ]; then   # Vorgabe zur eigenen Adresse: docs.X → docs-sandbox.X, sonst sandbox.<adresse>
-        DOCS_WANT_SANDBOX=${DOCS_WANT_HOST/#docs./docs-sandbox.}; [ "$DOCS_WANT_SANDBOX" != "$DOCS_WANT_HOST" ] || DOCS_WANT_SANDBOX=sandbox.$DOCS_WANT_HOST
+    if [ -n "${DOCS_WANT_HOST:-}" ] && [ -z "${DOCS_WANT_SANDBOX:-}" ]; then   # Vorgabe zur eigenen Adresse: (c)docs.X → (c)docs-sandbox.X, sonst sandbox.<adresse>
+        case "$DOCS_WANT_HOST" in docs.*|cdocs.*) DOCS_WANT_SANDBOX=${DOCS_WANT_HOST%%.*}-sandbox.${DOCS_WANT_HOST#*.} ;; *) DOCS_WANT_SANDBOX=sandbox.$DOCS_WANT_HOST ;; esac
     fi
     case "${pos[0]:-status}" in
         status) docs_status ;;
         install|an) docs_install ;;
         update) docs_installed || die "Nicht eingerichtet – zuerst: ghostnode docs install"; docs_install ;;
         remove|entfernen) docs_remove ;;
+        umziehen|umzug) docs_move_cmd "${pos[1]:-}" ;;
         admin|admins) docs_admin_cmd "${pos[1]:-liste}" "${pos[2]:-}" ;;
         quota|speicher) docs_quota_cmd "${pos[1]:-}" ;;
         supporter) docs_supporter_cmd "${pos[1]:-status}" ;;
@@ -965,7 +1222,7 @@ cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota �
                     | sed -E 's/[A-Za-z0-9+\/_-]{32,}={0,2}/•••/g' || true
             fi
             [ -f "$DOCS_LOG" ] && { echo "── $DOCS_LOG"; tail -n 30 "$DOCS_LOG"; } ;;
-        *) die "Aufruf: ghostnode docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|admin add|entfernen SCHLÜSSEL|admin liste|quota [MB] [--upload=MB]|supporter [status|sync]|einstellungen [speicher=MB] [apps-aus=a,b|keine]|office an|aus|sso nur|offen|theme an|aus|status|logs]" ;;
+        *) die "Aufruf: ghostnode docs [status|install [--domain=cdocs.D] [--sandbox=cdocs-sandbox.D]|umziehen [zurueck]|update|remove|admin add|entfernen SCHLÜSSEL|admin liste|quota [MB] [--upload=MB]|supporter [status|sync]|einstellungen [speicher=MB] [apps-aus=a,b|keine]|office an|aus|sso nur|offen|theme an|aus|status|logs]" ;;
     esac
 }
 # <<< gn-docs

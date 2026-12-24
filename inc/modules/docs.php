@@ -1,7 +1,7 @@
 <?php
 /**
- * 📝 GhostPad (CryptPad) – Teil der Webseite. CryptPad selbst (AGPL-3.0-or-later, github.com/cryptpad/cryptpad) läuft auf docs.<domain>
- * (Sandbox docs-sandbox.<domain>), eingerichtet mit „ghostnode docs install“ (Block „gn-docs“ in server/ghostnode-root.sh), und meldet sich
+ * 📝 GhostPad (CryptPad) – Teil der Webseite. CryptPad selbst (AGPL-3.0-or-later, github.com/cryptpad/cryptpad) läuft auf cdocs.<domain>
+ * (Sandbox cdocs-sandbox.<domain>; ältere Installationen bis „ghostnode docs umziehen“ auf docs./docs-sandbox.), eingerichtet mit „ghostnode docs install“ (Block „gn-docs“ in server/ghostnode-root.sh), und meldet sich
  * über „Mit GhostID anmelden“ an: OIDC-App „docs“ (inc/modules/oidc.php), Recht docs.access, offizielles SSO-Plugin cryptpad/sso.
  *
  * Ende-zu-Ende-Verschlüsselung: CryptPad verschlüsselt im Browser. Die Webseite ist nur der Anmelde-Dienst – sie sieht keine Inhalte.
@@ -38,8 +38,17 @@ const DOCS_TEMPLATES = ['event-planung.json' => 'Event-Planung (Board)', 'meetin
 /** einmalige Vorgabe erledigt (danach entscheidet allein die Rollen-Verwaltung) */
 const DOCS_SEED_SETTING = 'docs_access_seeded';
 
-/** https://docs.<domain>/ oder '' (nicht eingerichtet) – aus der OIDC-App, gleiche strenge Prüfung wie die Leiste (sitenav_service_urls) */
+/** Adresse von GhostPad vor einem Umzug („docs.example.org“) oder '' – alte Links und Schlüssel werden weiter angenommen */
+function docs_alt_host(): string {
+    $h = strtolower(trim((string)setting('docs_alt_host', '')));
+    return preg_match('/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/', $h) ? $h : '';
+}
+/** https://cdocs.<domain>/ oder '' (nicht eingerichtet) – aus der OIDC-App, gleiche strenge Prüfung wie die Leiste (sitenav_service_urls) */
 function docs_url(): string { return sitenav_service_urls()['docs'] ?? ''; }
+/** https://<office-host>/ von GhostDocs (Collabora für GhostCloud) oder '' – nur wenn Office an ist (tools/nextcloud-oidc.php office) */
+function ghostdocs_url(): string { return sitenav_service_urls()['gdocs'] ?? ''; }
+/** GhostDocs zeigen? Office an UND die Person darf GhostCloud nutzen */
+function ghostdocs_allowed(?array $u): bool { return ghostdocs_url() !== '' && $u !== null && in_array('cloud.access', (array)($u['permissions'] ?? []), true); }
 /** Office-Teil (Tabellen, Word, Präsentationen) eingerichtet? Meldet ghostnode-root.sh über tools/docs-oidc.php */
 function docs_office(): bool { return setting('docs_office', '0') === '1'; }
 /** Speicher je Konto in MB (CryptPad defaultStorageLimit) – nur Anzeige; eingestellt wird mit „ghostnode docs quota MB“ */
@@ -70,6 +79,8 @@ function docs_widget_html(?array $u, ?string $base = null): string {
     $h .= '<div class="docs-foot">' . $a('drive/', 'Meine Dokumente ↗', 'btn btn-sm btn-gold', 'Meine Dokumente') . '</div>'
         . '<p class="docs-hint">Ende-zu-Ende-verschlüsselt: Inhalte werden in deinem Browser verschlüsselt – GhostNode kann sie nicht lesen. '
         . 'Beim ersten Mal legst du dafür ein eigenes CryptPad-Passwort fest. Vergisst du es, sind die Dokumente verloren – niemand kann sie wiederherstellen.</p>';
+    if (ghostdocs_allowed($u)) $h .= '<p class="docs-hint"><a href="' . e(ghostdocs_url()) . '" target="_blank" rel="noopener noreferrer">GhostDocs öffnen ↗</a> – '
+        . 'für Office-Dateien aus GhostCloud. Anders als GhostPad verarbeitet der Server diese Dokumente lesbar.</p>';
     return $h;
 }
 
@@ -135,15 +146,16 @@ function docs_host(): string { $u = docs_url(); return $u === '' ? '' : strtolow
  * Eingabe aus CryptPad („[name@docs.<domain>/<43 Zeichen>=]“) prüfen → kanonischer Schlüssel (44 Zeichen Base64, wie ihn CryptPad intern führt:
  * „-“ im Text ist „/“). Streng: nur diese Form, Host = eigene Docs-Adresse, 32 Byte Ed25519-Schlüssel. Fehler → InvalidArgumentException.
  */
-function docs_key_canonical(string $in, ?string $host = null): string {
+function docs_key_canonical(string $in, ?string $host = null, ?string $alt = null): string {
     $in = trim($in);
+    $alt = strtolower($alt ?? ($host === null ? docs_alt_host() : ''));
     $host = strtolower($host ?? docs_host());
     if ($in === '' || strlen($in) > 400 || preg_match('/[\x00-\x1f\x7f]/', $in)) throw new InvalidArgumentException('Bitte den öffentlichen Signaturschlüssel aus CryptPad einfügen (Form [name@docs.…/…=]).');
     if (!preg_match('~^\[(.{1,120})@([A-Za-z0-9.-]{1,200})/([A-Za-z0-9+-]{43}=)\]$~su', $in, $m) || str_contains($m[1], ']') || str_contains($m[1], '[')) {
         throw new InvalidArgumentException('Das ist kein CryptPad-Schlüssel. Er sieht so aus: [name@' . ($host !== '' ? $host : 'docs.example.org') . '/…=] – CryptPad ▸ Einstellungen ▸ Konto ▸ „Öffentlicher Signaturschlüssel“.');
     }
     if ($host === '') throw new InvalidArgumentException('Die Dokumente sind hier noch nicht eingerichtet.');
-    if (strtolower($m[2]) !== $host) throw new InvalidArgumentException('Der Schlüssel gehört zu einer anderen CryptPad-Adresse (' . $m[2] . '). Gebraucht wird der Schlüssel deines Kontos auf ' . $host . '.');
+    if (strtolower($m[2]) !== $host && ($alt === '' || strtolower($m[2]) !== $alt)) throw new InvalidArgumentException('Der Schlüssel gehört zu einer anderen CryptPad-Adresse (' . $m[2] . '). Gebraucht wird der Schlüssel deines Kontos auf ' . $host . '.');
     $key = strtr($m[3], '-', '/');
     $raw = base64_decode($key, true);
     if ($raw === false || strlen($raw) !== 32 || base64_encode($raw) !== $key) throw new InvalidArgumentException('Der Schlüssel ist ungültig (kein 32-Byte-Schlüssel).');

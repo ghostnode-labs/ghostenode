@@ -70,7 +70,7 @@ dns sekundaer =>
 dns status => 
 dns uebernehmen => 
 dns zone => 
-docs => admin einstellungen install logs office quota remove sso status supporter theme update
+docs => admin einstellungen install logs office quota remove sso status supporter theme umziehen update
 docs admin => 
 docs einstellungen => 
 docs install => 
@@ -82,6 +82,7 @@ docs sso =>
 docs status => 
 docs supporter => 
 docs theme => 
+docs umziehen => 
 docs update => 
 fdroid => aus init status update
 fdroid aus => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
@@ -316,13 +317,14 @@ nextcloud hauptspeicher storagebox => --datei= --daten-loeschen --db= --email= -
 nextcloud install => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 nextcloud logs => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 nextcloud occ => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
-nextcloud office => an aus auto ersatz pruefen status
+nextcloud office => an aus auto ersatz pruefen status umziehen
 nextcloud office an => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 nextcloud office aus => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 nextcloud office auto => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 nextcloud office ersatz => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 nextcloud office pruefen => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 nextcloud office status => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
+nextcloud office umziehen => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 nextcloud push => an aus status
 nextcloud push an => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 nextcloud push aus => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen

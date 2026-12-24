@@ -117,6 +117,8 @@ function st_public_services(): array {
     // ☁️ GhostCloud (Nextcloud, Block gn-nextcloud): öffentliches status.php (JSON installed/maintenance) – Wartung gilt als gestört
     $nc = $ag['nextcloud'] ?? null;
     if (is_array($nc) && !empty($nc['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($nc['url'] ?? ''))) $out['nextcloud'] = ['☁️', 'GhostCloud (Nextcloud)', 'http', $nc['url'] . '/status.php', 'nextcloud'];
+    // GhostDocs (Collabora): nur wenn Office an ist
+    if (is_array($nc) && !empty($nc['installed']) && !empty($nc['office']) && preg_match('/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/i', (string)($nc['office_host'] ?? ''))) $out['ghostdocs'] = ['📝', 'GhostDocs (Collabora)', 'http', 'https://' . $nc['office_host'] . '/hosting/discovery', '2xx3xx'];
     // 📝 GhostPad (CryptPad, Block gn-docs): Startseite des CryptPad-Hosts
     $dc = $ag['docs'] ?? null;
     if (is_array($dc) && !empty($dc['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($dc['url'] ?? ''))) $out['cryptpad'] = ['📝', 'GhostPad (CryptPad)', 'http', $dc['url'] . '/', '2xx3xx'];
