@@ -340,7 +340,9 @@ function req(string $path, string $jar = '', $post = null): array {
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_TIMEOUT => 25, CURLOPT_HTTPHEADER => $hdr, CURLOPT_PROXY => '']);
     if ($post !== null) curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]);
     if ($jar !== '') curl_setopt_array($ch, [CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar]);
-    $r = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE); curl_close($ch);
+    $r = (string)curl_exec($ch);
+    if ($post === null && $r === '') { fwrite(STDERR, 'Verbindung ' . $path . ': ' . curl_error($ch) . "\n"); $r = (string)curl_exec($ch); }   // Testserver hat die Verbindung verloren: einmal wiederholen
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE); curl_close($ch);
     return ['code' => $code, 'head' => substr($r, 0, $hs), 'body' => substr($r, $hs)];
 }
 $login = function (int $id) use ($tmp) { $jar = $tmp . '/jar_' . $id; req('/__testlogin/' . $id, $jar); return $jar; };
@@ -354,8 +356,10 @@ try {
     $box = preg_match('#<section[^>]+id="vdlBox".*?</section>#s', $f, $m) ? $m[0] : '';
     t($box !== '' && !str_contains($box, 'YouTube') && !str_contains($box, 'speicher') && !str_contains($box, 'uhd') && !str_contains($box, 'privat') && !str_contains($f, 'vdlChannels') && !str_contains($f, 'mdaBar'), 'Freund mit Twitch: nur Twitch, kein Speicher, keine Kanal-Liste');
     foreach ([['ohne Recht', $jH], ['Gast', '']] as [$who, $jar]) {
-        $h = req('/medien.php', $jar)['body'];
-        t($h !== '' && !preg_match($marks, $h), "$who: nichts davon im HTML");
+        $r = req('/medien.php', $jar);
+        $h = (string)preg_replace('/[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/', '', $r['body']);   // zufälliges Formular-Token (43 Zeichen) kann „vdl“ enthalten
+        t($r['code'] === 200 && str_contains($h, 'id="mdTitle"'), "$who: Seite vollständig geladen (Code {$r['code']}, " . strlen($h) . ' Zeichen)');
+        t(!preg_match($marks, $h, $hit), "$who: nichts davon im HTML" . (isset($hit[0]) ? ' – gefunden: ' . $hit[0] : ''));
         foreach (['vdl_add', 'vdl_status', 'vdl_delete', 'vdl_channel_add'] as $act) {
             $x = req('/medien.php', $jar, ['act' => $act, 'url' => 'https://www.twitch.tv/videos/1', 'id' => $gi]); $y = req('/medien.php', $jar, ['act' => 'gibt_es_nicht']);
             t($x['code'] === $y['code'] && $x['body'] === $y['body'], "$who: $act wie eine unbekannte Aktion");
@@ -377,9 +381,10 @@ try {
     nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$vid]);
     set_setting('discord_nsfw_off', '');
     set_setting('nsfw_age_' . $oid, date('c')); set_setting('media_mode_' . $oid, 'nsfw');
-    $o = req('/medien.php', $jO)['body'];
+    $o = (string)preg_replace('/[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/', '', req('/medien.php', $jO)['body']);
     $x = req('/medien.php', $jO, ['act' => 'vdl_status'])['body']; $y = req('/medien.php', $jO, ['act' => 'gibt_es_nicht'])['body'];
-    t($o !== '' && !preg_match($marks, $o) && $x === $y, 'zweiter Modus: nichts davon im HTML, Aktion wie unbekannt');
+    t($o !== '' && !preg_match($marks, $o, $hit), 'zweiter Modus: nichts davon im HTML' . (isset($hit[0]) ? ' – gefunden: ' . substr($o, max(0, strpos($o, $hit[0]) - 60), 130) : ' (' . strlen($o) . ')'));
+    t($x === $y, 'zweiter Modus: Aktion wie unbekannt' . ($x === $y ? '' : ' – ' . substr($x, 0, 150) . ' / ' . substr($y, 0, 150)));
     set_setting('media_mode_' . $oid, 'sfw');
 } finally {
     proc_terminate($proc);
