@@ -13,6 +13,13 @@ const { parseFeed, inner, attr } = require('../feedxml');
 
 const CH = /^UC[A-Za-z0-9_-]{22}$/, HANDLE = /^@[A-Za-z0-9._-]{3,30}$/, VID = /^[A-Za-z0-9_-]{11}$/, PAGE = /^[A-Za-z0-9_-]{1,200}$/;
 const API = 'https://www.googleapis.com/youtube/v3/';
+/** Dauer aus ISO 8601 (P#DT#H#M#S) in Sekunden; unbekannt/0 (live, geplant) → 0 */
+function seconds(iso) {
+    const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(String(iso || ''));
+    return m ? (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0) : 0;
+}
+/** höchstens 60 s → sicher ein Short; sonst unbekannt (Shorts dürfen länger sein) */
+const shortByDuration = iso => { const d = seconds(iso); return d > 0 && d <= 60 ? true : null; };
 
 module.exports = function create({ cfg, http, kv, now }) {
     const c = cfg.youtube, mode = () => (!c.on ? '' : c.key ? 'api' : 'feed');
@@ -38,7 +45,7 @@ module.exports = function create({ cfg, http, kv, now }) {
             title: s.title, description: s.description, media: [M.media('video', url, { preview: thumb(s.thumbnails) })],
             likes: st.likeCount, comments: st.commentCount, views: st.viewCount, nsfw: !!(cd.contentRating && cd.contentRating.ytRating === 'ytAgeRestricted'),
             created_at: (cd.videoPublishedAt) || s.publishedAt, source: chName, lang: s.defaultAudioLanguage || s.defaultLanguage,
-            platform: { duration: cd.duration || '', live: s.liveBroadcastContent || '', nsfw_known: !!v.contentDetails && 'contentRating' in cd },
+            platform: { duration: cd.duration || '', live: s.liveBroadcastContent || '', nsfw_known: !!v.contentDetails && 'contentRating' in cd, short: shortByDuration(cd.duration) },
         });
     }
     async function channel(src) {   // Kanal samt Uploads-Liste (im Zwischenspeicher – spart 1 Einheit je Abruf)
@@ -58,6 +65,21 @@ module.exports = function create({ cfg, http, kv, now }) {
         if (n >= c.searchPerDay) throw M.err(429, 'budget_exhausted', 'Tagesbudget für YouTube-Suchen ist aufgebraucht.', { retry_after: 3600 });
         await kv.set(k, n + 1, 86400);
     }
+    /** Im Kanal-Feed steht bei Shorts <link rel="alternate" href="…/shorts/ID">, sonst …/watch?v=ID (geprüft 2026-12-24) */
+    const shortByLink = link => (/^https:\/\/www\.youtube\.com\/shorts\//.test(link) ? true : /^https:\/\/www\.youtube\.com\/watch\?/.test(link) ? false : null);
+    /** API-Betrieb: Shorts-Kennzeichen aus dem Kanal-Feed (kostet kein Kontingent, zwischengespeichert; Fehler egal) → { id: bool } */
+    async function shortsOf(channelId) {
+        if (!CH.test(channelId)) return {};
+        const k = 'yt-shorts|' + channelId, hit = await kv.get(k);
+        if (hit) return hit;
+        const out = {};
+        try {
+            const r = await http('youtube-rss', 'https://www.youtube.com/feeds/videos.xml?channel_id=' + channelId, { as: 'text', timeout: 5000 });
+            for (const e of parseFeed(r.data).entries) { const id = inner(e.raw, 'yt:videoId').trim(), s = shortByLink(e.link); if (VID.test(id) && s !== null) out[id] = s; }
+        } catch (e) { return {}; }
+        await kv.set(k, out, cfg.ttl.youtube.feed);
+        return out;
+    }
     async function rssFeed(src) {
         if (!CH.test(src)) throw M.err(501, 'not_supported', 'Ohne API-Schlüssel braucht YouTube die Kanal-ID (UC…), kein @handle.');
         const r = await http('youtube', 'https://www.youtube.com/feeds/videos.xml?channel_id=' + src, { as: 'text' });
@@ -67,7 +89,7 @@ module.exports = function create({ cfg, http, kv, now }) {
             const url = 'https://www.youtube.com/watch?v=' + id;
             items.push(M.post({ provider: 'youtube', id, url, author: { id: src, handle: e.author, name: e.author, url: 'https://www.youtube.com/channel/' + src }, title: e.title, description: M.htmlToText(e.html, 2000),
                 media: [M.media('video', url, { preview: e.image })], views: attr(e.raw, 'media:statistics', 'views') || null, likes: attr(e.raw, 'media:starRating', 'count') || null,
-                nsfw: false, created_at: e.published, source: e.author || f.title, platform: { nsfw_known: false } }));
+                nsfw: false, created_at: e.published, source: e.author || f.title, platform: { nsfw_known: false, short: shortByLink(e.link) } }));
         }
         return { items, cursor: '' };
     }
@@ -90,7 +112,10 @@ module.exports = function create({ cfg, http, kv, now }) {
             if (!ids.length) return { items: [], cursor: '' };
             const v = await api('videos', { part: 'snippet,statistics,contentDetails', id: ids.join(','), maxResults: 50 });
             const by = new Map((v.items || []).map(i => [i.id, i]));
-            return { items: ids.map(i => by.get(i)).filter(Boolean).map(videoOf).filter(Boolean), cursor: M.text(p.nextPageToken || '', 200) };   // gelöschte/private Videos fehlen in videos.list → fallen heraus
+            const items = ids.map(i => by.get(i)).filter(Boolean).map(videoOf).filter(Boolean);
+            const shorts = items.length ? await shortsOf(String((ch.user && ch.user.id) || '')) : {};
+            for (const it of items) if (typeof shorts[it.id] === 'boolean') it.platform.short = shorts[it.id];
+            return { items, cursor: M.text(p.nextPageToken || '', 200) };   // gelöschte/private Videos fehlen in videos.list → fallen heraus
         },
         async post(id) {
             needApi();
