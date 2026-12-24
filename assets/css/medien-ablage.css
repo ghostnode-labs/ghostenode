@@ -77,3 +77,9 @@
 @keyframes mdaLauf { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 @media (prefers-reduced-motion: reduce) { .mda-prog span, .mda-total span { transition: none; } .mda-prog.offen span { animation: none; width: 100%; opacity: .4; } }
 @media (forced-colors: active) { .mda-prog, .mda-total { border: 1px solid CanvasText; } .mda-prog span, .mda-total span { background: Highlight; } }
+
+/* Ziel-Ordner */
+.mda-folder { display: flex; flex-direction: column; gap: 3px; font-size: .8rem; color: var(--text-muted); }
+.mda-folder select, .mda-bar > input { width: 100%; min-height: 36px; box-sizing: border-box; }
+.mda-bar select:focus-visible, .mda-bar > input:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+@media (pointer: coarse) { .mda-folder select, .mda-bar > input { min-height: 44px; } }

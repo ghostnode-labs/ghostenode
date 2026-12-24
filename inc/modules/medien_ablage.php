@@ -48,6 +48,47 @@ function ma_name(string $source, string $id, string $ext, int $n = 1): string {
     return $base . '.' . (in_array($ext, MA_EXT, true) ? $ext : 'bin');
 }
 
+/**
+ * Unterordner im eigenen Speicher: genau eine Ebene, Windows-tauglich. „Main“ oder leer = Hauptordner ('').
+ * Wirft NsfwError, wenn der Name nicht geht.
+ */
+function ma_folder(string $s): string {
+    if (class_exists('Normalizer')) $s = Normalizer::normalize($s, Normalizer::FORM_C) ?: '';
+    $s = trim((string)preg_replace('/ {2,}/', ' ', $s), ' ');
+    if ($s === '' || mb_strtolower($s) === 'main') return '';
+    if (mb_strlen($s) > 60 || strlen($s) > 180 || !preg_match('/^[\p{L}\p{N}_(][\p{L}\p{M}\p{N} _.()-]*$/Du', $s) || str_ends_with($s, '.') || preg_match('/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i', $s))
+        throw new NsfwError('Dieser Ordnername geht nicht – erlaubt sind Buchstaben, Zahlen, Leerzeichen und _ - . ( ), höchstens 60 Zeichen.');
+    return $s;
+}
+/** Merkzettel der Ordner (Datei im Arbeitsordner): box = Ordner auf der Storage Box, sfw = in SFW benutzt, letzter = zuletzt gewählt je Modus, zeit = Stand von box */
+function ma_folder_store(?array $set = null): array {
+    $f = ma_workdir() . '/ordner.json';
+    $j = json_decode((string)@file_get_contents($f), true);
+    $j = (is_array($j) ? $j : []) + ['box' => [], 'sfw' => [], 'letzter' => [], 'zeit' => 0];
+    if ($set !== null) {
+        $j = $set + $j;
+        $n = $f . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($n, (string)json_encode($j, JSON_UNESCAPED_UNICODE)) === false || !@rename($n, $f)) @unlink($n);
+    }
+    return $j;
+}
+/** Name aus der Liste, der bis auf Groß-/Kleinschreibung gleich ist, sonst der Name selbst */
+function ma_folder_match(string $name, array $list): string {
+    foreach ($list as $x) if (mb_strtolower((string)$x) === mb_strtolower($name)) return (string)$x;
+    return $name;
+}
+/** Auswahl für die Seite. SFW-Seite: nur Ordner, die schon für SFW benutzt wurden – sonst alle auf der Box (höchstens alle 10 Minuten neu gelesen). */
+function ma_folders(bool $all): array {
+    $s = ma_folder_store();
+    if ($all && time() - (int)$s['zeit'] > 600 && ma_connected($c = ma_cfg()) && ($login = ma_login($c)) !== null && ($d = ma_box_dirs($login, $why, 15)) !== null) $s = ma_folder_store(['box' => $d, 'zeit' => time()]);
+    $out = [];
+    foreach ($all ? array_merge($s['box'], $s['sfw'], [(string)($s['letzter']['nsfw'] ?? '')]) : $s['sfw'] as $n) {
+        try { if (($n = ma_folder((string)$n)) !== '') $out[mb_strtolower($n)] ??= $n; } catch (NsfwError $e) { /* Name, den wir nicht anlegen würden: nicht anbieten */ }
+    }
+    ksort($out, SORT_STRING);
+    return ['ordner' => array_values($out), 'letzter' => (string)($s['letzter'][$all ? 'nsfw' : 'sfw'] ?? '')];
+}
+
 function ma_host_ok(string $host, string $mode, string $source): bool {
     $host = strtolower($host);
     if (!preg_match('/^[a-z0-9.-]+$/', $host)) return false;
@@ -178,8 +219,8 @@ function ma_strip(array $posts): array {
 
 // ---------------------------------------------------------------- Warteschlange
 
-/** Einreihen: nur gültige Belege. → ['neu', 'schon', 'abgelehnt'] */
-function ma_add(array $u, array $G, array $tokens): array {
+/** Einreihen: nur gültige Belege; $folder = Unterordner ('' = Hauptordner). → ['neu', 'schon', 'abgelehnt'] */
+function ma_add(array $u, array $G, array $tokens, string $folder = ''): array {
     $uid = (int)$u['id'];
     if (!$tokens) throw new NsfwError('Nichts ausgewählt.');
     if (count($tokens) > MA_MAX_ADD) throw new NsfwError('Höchstens ' . MA_MAX_ADD . ' Dateien auf einmal.');
@@ -187,17 +228,17 @@ function ma_add(array $u, array $G, array $tokens): array {
     $q = $db->prepare("SELECT COUNT(*) FROM medien_ablage WHERE user_id = ? AND status IN ('neu', 'laedt')");
     $q->execute([$uid]);
     $open = (int)$q->fetchColumn();
-    $dup = $db->prepare("SELECT 1 FROM medien_ablage WHERE user_id = ? AND quelle = ? AND post_id = ? AND url = ? AND status <> 'fehler' LIMIT 1");
-    $ins = $db->prepare("INSERT INTO medien_ablage (user_id, modus, quelle, post_id, url, name, beleg, status, created) VALUES (?, ?, ?, ?, ?, ?, ?, 'neu', ?)");
+    $dup = $db->prepare("SELECT 1 FROM medien_ablage WHERE user_id = ? AND quelle = ? AND post_id = ? AND url = ? AND ordner = ? AND status <> 'fehler' LIMIT 1");
+    $ins = $db->prepare("INSERT INTO medien_ablage (user_id, modus, quelle, post_id, url, name, beleg, ordner, status, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'neu', ?)");
     $res = ['neu' => 0, 'schon' => 0, 'abgelehnt' => 0];
     foreach ($tokens as $t) {
         $pl = is_string($t) ? ma_verify($t, $uid, true) : null;
         // 18+-Beleg nur, solange der 18+-Modus JETZT offen ist (Verified 18+, NSFW an, Not-Aus, Auszeit)
         if ($pl === null || ($pl['m'] === 'nsfw' && !ma_nsfw_now($u, $G)) || !ma_url_ok($pl['u'], $pl['m'], $pl['q']) || !ma_minor_ok($pl, $uid)) { $res['abgelehnt']++; continue; }
-        $dup->execute([$uid, $pl['q'], $pl['i'], $pl['u']]);
+        $dup->execute([$uid, $pl['q'], $pl['i'], $pl['u'], $folder]);
         if ($dup->fetchColumn()) { $res['schon']++; continue; }
         if ($open >= MA_MAX_OPEN) throw new NsfwError('Die Warteschlange ist voll (' . MA_MAX_OPEN . ' offene Aufträge) – bitte warten.');
-        $ins->execute([$uid, $pl['m'], mb_substr($pl['q'], 0, 30), mb_substr($pl['i'], 0, 80), $pl['u'], ma_name($pl['q'], $pl['i'], $pl['e'], $pl['n']), $t, time()]);
+        $ins->execute([$uid, $pl['m'], mb_substr($pl['q'], 0, 30), mb_substr($pl['i'], 0, 80), $pl['u'], ma_name($pl['q'], $pl['i'], $pl['e'], $pl['n']), $t, $folder, time()]);
         $open++; $res['neu']++;
     }
     return $res;
@@ -234,10 +275,10 @@ function ma_progress_read(int $id): ?array {
 function ma_live(int $uid, bool $all): array {
     $out = [];
     foreach (["status = 'laedt' ORDER BY id LIMIT 1", "status = 'neu' ORDER BY id LIMIT 2", "status IN ('fertig', 'da', 'fehler') ORDER BY done DESC, id DESC LIMIT 6"] as $w) {
-        $q = site_db()->prepare('SELECT id, name, status, bytes FROM medien_ablage WHERE user_id = ?' . ($all ? '' : " AND modus = 'sfw'") . ' AND ' . $w);
+        $q = site_db()->prepare('SELECT id, name, ordner, status, bytes FROM medien_ablage WHERE user_id = ?' . ($all ? '' : " AND modus = 'sfw'") . ' AND ' . $w);
         $q->execute([$uid]);
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            $x = ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'status' => (string)$r['status'], 'bytes' => (int)$r['bytes']];
+            $x = ['id' => (int)$r['id'], 'name' => ($r['ordner'] !== '' ? $r['ordner'] . '/' : '') . $r['name'], 'status' => (string)$r['status'], 'bytes' => (int)$r['bytes']];
             if ($r['status'] === 'laedt') $x['lauf'] = ma_progress_read((int)$r['id']);
             $out[] = $x;
         }
@@ -271,12 +312,12 @@ const MA_LOG_PAGE = 50;
 /** Download-Verlauf: neueste zuerst, seitenweise ab $before (Nummer), $what = alle|fehler|offen. $all = false: nur SFW-Aufträge (wie ma_status) */
 function ma_log(int $uid, bool $all, string $what, int $before): array {
     $w = ['fehler' => " AND status = 'fehler'", 'offen' => " AND status IN ('neu', 'laedt')"][$what] ?? '';
-    $q = site_db()->prepare('SELECT id, quelle, name, status, fehler, bytes, created, done FROM medien_ablage WHERE user_id = ?' . ($all ? '' : " AND modus = 'sfw'") . $w
+    $q = site_db()->prepare('SELECT id, quelle, name, ordner, status, fehler, bytes, created, done FROM medien_ablage WHERE user_id = ?' . ($all ? '' : " AND modus = 'sfw'") . $w
         . ($before > 0 ? ' AND id < ' . $before : '') . ' ORDER BY id DESC LIMIT ' . (MA_LOG_PAGE + 1));
     $q->execute([$uid]);
     $rows = $q->fetchAll(PDO::FETCH_ASSOC);
     $more = count($rows) > MA_LOG_PAGE;
-    return ['mehr' => $more, 'liste' => array_map(fn($r) => ['id' => (int)$r['id'], 'quelle' => (string)(NSFW_PROVIDERS[$r['quelle']][0] ?? $r['quelle']), 'name' => (string)$r['name'], 'status' => (string)$r['status'],
+    return ['mehr' => $more, 'liste' => array_map(fn($r) => ['id' => (int)$r['id'], 'quelle' => (string)(NSFW_PROVIDERS[$r['quelle']][0] ?? $r['quelle']), 'name' => ($r['ordner'] !== '' ? $r['ordner'] . '/' : '') . $r['name'], 'status' => (string)$r['status'],
         'grund' => (string)$r['fehler'], 'bytes' => (int)$r['bytes'], 'am' => (int)($r['done'] ?: $r['created'])], array_slice($rows, 0, MA_LOG_PAGE))];
 }
 
@@ -339,7 +380,7 @@ function ma_cfg_save(array $in): string {
     audit('Medien-Speicher: Zugang geändert');
     return 'Gespeichert. Jetzt „Verbindung testen“.' . ($used === null ? ' Hinweis: Ob der Sub-Account schon für Backup oder GhostCloud benutzt wird, ließ sich nicht prüfen.' : '');
 }
-function ma_cfg_remove(): void { ma_cfg_store([]); audit('Medien-Speicher: Zugang entfernt'); }
+function ma_cfg_remove(): void { ma_cfg_store([]); @unlink(ma_workdir() . '/ordner.json'); audit('Medien-Speicher: Zugang entfernt'); }
 
 /** Zugang mit entschlüsseltem Passwort oder null */
 function ma_login(array $c): ?array {
@@ -386,7 +427,16 @@ function ma_api(array $u, array $G, string $act, array $in): array {
     switch ($act) {
         case 'ablage_add':
             $tok = json_decode((string)($in['tokens'] ?? ''), true);
-            return ma_add($u, $G, is_array($tok) ? array_values($tok) : []) + ['stand' => ma_status($uid, $all) + ['live' => ma_live($uid, $all)]];
+            $s = ma_folder_store();
+            $folder = ma_folder(is_string($in['ordner'] ?? null) ? $in['ordner'] : '');
+            if ($folder !== '') $folder = ma_folder_match($folder, array_merge($all ? $s['box'] : [], $s['sfw']));   // auf der SFW-Seite nie verraten, wie ein anderer Ordner geschrieben ist
+            $r = ma_add($u, $G, is_array($tok) ? array_values($tok) : [], $folder);
+            if ($r['neu'] + $r['schon'] > 0) ma_folder_store(['letzter' => [$all ? 'nsfw' : 'sfw' => $folder] + $s['letzter']]
+                + ($folder !== '' && !$all && !in_array($folder, $s['sfw'], true) ? ['sfw' => array_slice(array_merge([$folder], $s['sfw']), 0, 200)] : []));
+            return $r + ['ordner' => $folder, 'stand' => ma_status($uid, $all) + ['live' => ma_live($uid, $all)]];
+        case 'ablage_ordner':
+            if (session_status() === PHP_SESSION_ACTIVE) session_write_close();   // der Blick auf die Box kann ein paar Sekunden dauern
+            return ma_folders($all);
         case 'ablage_status':
             return ['stand' => ma_status($uid, $all) + ['live' => ma_live($uid, $all)]];
         case 'ablage_verlauf':
@@ -458,10 +508,11 @@ function ma_run(int $budget = 540): string {
     $why = null;
     $names = ma_box_list($login, $why);
     if ($names === null) return ma_wait($c, MA_SFTP_MSG[$why ?: 'fehler'], in_array($why, ['auth', 'hostkey'], true));
-    $have = [];
+    $haves = ['' => []];   // je Ordner die vorhandenen Dateinamen (klein geschrieben)
+    $dirs = null; $dirOf = [];   // Unterordner auf der Box; gewünschter Name (klein) -> wirklicher Name
     foreach ($names as $n) {
         if (preg_match('/^\.gnma-\d+\.teil$/D', $n)) { ma_sftp(['-rm ' . ma_q($n)], $login, 30); continue; }   // nur eigene Reste
-        $have[mb_strtolower($n)] = true;
+        $haves[''][mb_strtolower($n)] = true;
     }
     $end = time() + $budget; $last = ''; $cur = 0; $done = 0; $fail = 0; $wait = '';
     $sleep = $GLOBALS['__ma_sleep'] ?? 'sleep';
@@ -483,6 +534,34 @@ function ma_run(int $budget = 540): string {
         if ($pl === null || $pl['u'] !== $row['url'] || $pl['q'] !== $row['quelle'] || $pl['m'] !== $row['modus']) { $set('fehler', 'Beleg ungültig.'); $fail++; continue; }
         if ($open === 'tor') { $wait = MA_WAIT_TOR; continue; }   // bleibt stehen
         if (!ma_url_ok($pl['u'], $pl['m'], $pl['q']) || !ma_minor_ok($pl, $uid)) { $set('fehler', 'Gesperrt (Filter).'); $fail++; continue; }
+        // Unterordner: vorhandenen nehmen (Groß-/Kleinschreibung egal, wie unter Windows), sonst anlegen
+        $dir = '';
+        if ((string)$row['ordner'] !== '') {
+            try { $dir = ma_folder((string)$row['ordner']); } catch (NsfwError $e) { $set('fehler', 'Ordnername ungültig.'); $fail++; continue; }
+        }
+        if ($dir !== '') {
+            $k = mb_strtolower($dir);
+            if (!isset($dirOf[$k])) {
+                if ($dirs === null) {
+                    if (($dirs = ma_box_dirs($login, $why)) === null) { $wait = MA_SFTP_MSG[$why ?: 'fehler']; break; }
+                    ma_folder_store(['box' => $dirs, 'zeit' => time()]);
+                }
+                $real = ma_folder_match($dir, $dirs);
+                if (!in_array($real, $dirs, true)) {
+                    $r = ma_sftp(['mkdir ' . ma_q($real)], $login, 30);
+                    if (in_array($e = ma_sftp_error($r), ['auth', 'hostkey', 'netz', 'zeit'], true)) { $wait = MA_SFTP_MSG[$e]; break; }
+                    if ($e !== '') { $again('Der Ordner lässt sich nicht anlegen.'); $fail++; continue; }
+                    $dirs[] = $real;
+                    ma_folder_store(['box' => $dirs, 'zeit' => time()]);
+                }
+                $in = ma_box_list_in($login, $real, $why);
+                if ($in === null) { if (in_array($why, ['auth', 'hostkey', 'netz', 'zeit'], true)) { $wait = MA_SFTP_MSG[$why]; break; } $again('Der Ordner lässt sich nicht öffnen.'); $fail++; continue; }
+                $dirOf[$k] = $real;
+                $haves[$k] = array_fill_keys(array_map('mb_strtolower', $in), true);
+            }
+            $dir = $dirOf[$k] . '/';
+        }
+        $have = &$haves[$dir === '' ? '' : $k];
         if (isset($have[mb_strtolower($row['name'])])) { $set('da'); $done++; continue; }
         if (ma_local_free() < MA_MAX_BYTES + MA_LOCAL_RESERVE) { $wait = 'Auf dem Server ist gerade zu wenig Platz für die Zwischendatei – die Aufträge warten.'; break; }
         $free = ma_box_free($login);
@@ -514,9 +593,9 @@ function ma_run(int $budget = 540): string {
                 if ($open === 'tor') { $wait = MA_WAIT_TOR; continue; }
                 break;
             }
-            $r = ma_sftp(['rename -l ' . ma_q($teil) . ' ' . ma_q($name)], $login, 30);   // überschreibt nie
+            $r = ma_sftp(['rename -l ' . ma_q($teil) . ' ' . ma_q($dir . $name)], $login, 30);   // überschreibt nie
             if ($r['rc'] !== 0) {
-                if (ma_box_size($login, $name) === null) throw new RuntimeException('Umbenennen auf der Storage Box fehlgeschlagen.');
+                if (ma_box_size($login, $dir . $name) === null) throw new RuntimeException('Umbenennen auf der Storage Box fehlgeschlagen.');
                 ma_sftp(['-rm ' . ma_q($teil)], $login, 30);
                 $have[mb_strtolower($name)] = true; $set('da', '', 0, 0, $name); $done++; continue;
             }
@@ -568,7 +647,7 @@ function ma_local_free(): float { return (float)($GLOBALS['__ma_local_free'] ?? 
 
 /** Datenexport (Mein Bereich): eigene SFW-Aufträge ohne Belege – die übrigen stehen im eigenen Export hinter dem Tor (a94_g18_sources) */
 function ma_export(int $uid): array {
-    $q = site_db()->prepare("SELECT modus, quelle, post_id, url, name, status, fehler, bytes, created, done FROM medien_ablage WHERE user_id = ? AND modus = 'sfw' ORDER BY id");
+    $q = site_db()->prepare("SELECT modus, quelle, post_id, url, name, ordner, status, fehler, bytes, created, done FROM medien_ablage WHERE user_id = ? AND modus = 'sfw' ORDER BY id");
     $q->execute([$uid]);
     return $q->fetchAll(PDO::FETCH_ASSOC);
 }

@@ -142,6 +142,22 @@ function ma_box_list(array $cfg, ?string &$why = null): ?array {
     }
     return $out;
 }
+/** Unterordner im Basisordner (ohne versteckte) oder null bei Fehler (Grund in $why) */
+function ma_box_dirs(array $cfg, ?string &$why = null, int $timeout = 60): ?array {
+    $r = ma_sftp(['ls -la'], $cfg, $timeout, ['env' => ['LANG' => 'C.UTF-8', 'LC_ALL' => 'C.UTF-8']]);   // sonst kämen Umlaute maskiert zurück
+    if (($why = ma_sftp_error($r)) !== '') return null;
+    $out = [];
+    foreach (preg_split('/\r?\n/', (string)$r['out']) ?: [] as $l) {
+        $p = preg_split('/\s+/', ltrim($l), 9) ?: [];
+        if (count($p) === 9 && $p[0][0] === 'd' && $p[8][0] !== '.') $out[] = $p[8];
+    }
+    return $out;
+}
+/** Dateinamen in einem Unterordner oder null, wenn es ihn nicht (als Ordner) gibt */
+function ma_box_list_in(array $cfg, string $dir, ?string &$why = null): ?array {
+    $r = ma_sftp(['cd ' . ma_q($dir), 'ls -1a'], $cfg, 60);
+    return ($why = ma_sftp_error($r)) !== '' ? null : array_values(array_filter(array_map('trim', preg_split('/\r?\n/', (string)$r['out']) ?: []), fn($l) => $l !== '' && $l !== '.' && $l !== '..'));
+}
 /** Größe einer Datei im Basisordner oder null */
 function ma_box_size(array $cfg, string $name): ?int {
     $r = ma_sftp(['ls -ln ' . ma_q($name)], $cfg, 30);

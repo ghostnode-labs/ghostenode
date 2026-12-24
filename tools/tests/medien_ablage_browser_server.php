@@ -24,6 +24,7 @@ ma_cfg_store(['uid' => roles_owner_id(), 'host' => 'u1-sub1.your-storagebox.de',
 file_put_contents($tmp . '/mock.php', <<<'MOCK'
 <?php
 $GLOBALS['__net_resolve'] = fn(string $h) => ['93.184.216.34'];
+$GLOBALS['__ma_sftp'] = fn(array $c) => ['rc' => 0, 'out' => "drwxr-xr-x    2 0        0        0 Jan  1 00:00 Vorhanden\n-rw-r--r--    1 0        0        5 Jan  1 00:00 datei.png\n", 'err' => ''];
 $GLOBALS['__net_http'] = function (string $m, string $url) {
     $S = 'https://static1.e621.net/data/'; $posts = [];
     $r = str_contains($url, 'e926') ? 's' : 'e';

@@ -70,8 +70,8 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
             await page.getByRole('button', { name: 'Alle sichtbaren' }).click();
             t((await page.locator('.mda-count').textContent()) === '12 ausgewählt', mode + ': Alle sichtbaren');
             await page.getByRole('button', { name: 'In meinen Speicher', exact: true }).click();
-            await page.waitForFunction(() => /12 eingereiht|von 12 gespeichert|von 24 gespeichert/.test(document.querySelector('.mda-info').textContent));
-            await page.waitForFunction(() => /0 von (12|24) gespeichert/.test(document.querySelector('.mda-info').textContent), null, { timeout: 15000 });
+            await page.waitForFunction(() => /12 eingereiht|von (12|13|24|25) gespeichert/.test(document.querySelector('.mda-info').textContent));
+            await page.waitForFunction(() => /0 von (12|13|24|25) gespeichert/.test(document.querySelector('.mda-info').textContent), null, { timeout: 15000 });
             t(true, mode + ': eingereiht und Stand angezeigt');
             await page.keyboard.press('Escape');
             t(await page.locator('.mda-start').isVisible() && await page.locator('.mda-wrap.on').count() === 0, mode + ': Esc beendet die Auswahl');
@@ -87,6 +87,18 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
             t(!!(await req2), mode + ': Knopf in der Großansicht');
             await page.keyboard.press('Escape');
 
+            // Ziel-Ordner
+            t(await page.locator('#mdaOrdner option').first().textContent() === 'Main (Hauptordner)' && await page.waitForFunction(x => [...document.querySelectorAll('#mdaOrdner option')].some(o => o.textContent === 'Vorhanden') === x, !sfw, { timeout: 5000 }).then(() => true, () => false), mode + ': Ordner-Auswahl' + (sfw ? ' nennt nur eigene SFW-Ordner' : ' mit vorhandenen Ordnern'));
+            await page.selectOption('#mdaOrdner', '+');
+            let n0 = 0; const zaehl = r => { if ((r.postData() || '').includes('act=ablage_add')) n0++; }; page.on('request', zaehl);
+            await page.locator('.mda-dl').nth(1).click();
+            t(n0 === 0 && /Namen/.test(await page.locator('.mda-info').textContent()) && await page.evaluate(() => document.activeElement.placeholder === 'Name des Ordners'), mode + ': neuer Ordner ohne Namen – erst fragen');
+            await page.keyboard.type(sfw ? 'Neu A' : 'Neu B');
+            const req3 = page.waitForRequest(r => (r.postData() || '').includes('act=ablage_add'));
+            await page.locator('.mda-dl').nth(1).click();
+            t(new URLSearchParams((await req3).postData()).get('ordner') === (sfw ? 'Neu A' : 'Neu B') && await page.waitForFunction(v => document.querySelector('#mdaOrdner').value === v, sfw ? '/Neu A' : '/Neu B', { timeout: 5000 }).then(() => true, () => false), mode + ': neuer Ordner angelegt und gleich ausgewählt');
+            page.off('request', zaehl);
+            if (process.env.SHOT && !sfw) await page.locator('.mdl-right').screenshot({ path: process.env.SHOT });
             // Einstellungen
             await reiter(page, sfw ? '#mdTabs [data-tab=mysettings]' : '#tabs [data-tab=settings]');
             t(await page.locator('#mdaCard').isVisible() && await page.locator('#mdaForm [name=password]').inputValue() === '', mode + ': Karte „Mein Speicher“, Passwortfeld leer');

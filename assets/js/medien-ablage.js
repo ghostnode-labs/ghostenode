@@ -65,8 +65,38 @@
         const i = $('#mdaForm input');
         if (i && !connected) i.focus();
     });
+    // Ziel-Ordner: Main, ein vorhandener oder ein neuer (wird beim ersten Speichern angelegt)
+    const fSel = el('select', { id: 'mdaOrdner' });
+    const fNew = el('input', { type: 'text', maxLength: 60, hidden: true, placeholder: 'Name des Ordners', spellcheck: false, autocomplete: 'off' });
+    fNew.setAttribute('aria-label', 'Name des neuen Ordners');
+    const fLab = el('label', { className: 'mda-folder', textContent: 'Ordner' });
+    fLab.append(fSel);
+    function folders(list, want) {
+        fSel.replaceChildren(el('option', { value: '', textContent: 'Main (Hauptordner)' }), ...list.map(n => { const o = el('option', { value: '/' + n, textContent: n }); o.dataset.noI18n = ''; return o; }),
+            el('option', { value: '+', textContent: 'Neuer Ordner …' }));
+        fSel.value = want && list.includes(want) ? '/' + want : '';
+        fNew.hidden = true;
+        fNew.value = '';
+    }
+    folders([], '');
+    const known = () => [...fSel.options].map(o => o.value).filter(v => v[0] === '/').map(v => v.slice(1));
+    let touched = false, asked = false;
+    fSel.addEventListener('change', () => { fNew.hidden = fSel.value !== '+'; if (!fNew.hidden) fNew.focus(); touched = true; });
+    function loadFolders() {
+        if (asked || !connected) return;
+        asked = true;
+        api('ablage_ordner').then(r => { if (!touched) folders(r.ordner, r.letzter); else if (fSel.value !== '+') folders(r.ordner, fSel.value.slice(1)); }).catch(() => { asked = false; });
+    }
+    /** gewählter Ordner ('' = Main) oder null, wenn der Name noch fehlt */
+    function folder() {
+        if (fSel.value !== '+') return fSel.value.slice(1);
+        if (fNew.value.trim()) return fNew.value.trim();
+        say('Bitte einen Namen für den neuen Ordner eingeben.', true);
+        fNew.focus();
+        return null;
+    }
     const fails = el('details', { className: 'mda-fails', hidden: true });
-    bar.append(el('div', { className: 'mda-line' }, [hint, toSettings, bStart, tools]), info, fails);
+    bar.append(el('div', { className: 'mda-line' }, [hint, toSettings, bStart, tools]), fLab, fNew, info, fails);
 
     // Eigene Meldungen bleiben 6 s stehen; der laufende Stand (say mit stand = true) überschreibt sie so lange nicht und meldet nur Änderungen
     let hold = 0, later = 0;
@@ -90,6 +120,8 @@
         toSettings.hidden = connected;
         bStart.hidden = selecting;
         bStart.disabled = !connected;
+        fLab.hidden = !connected;
+        if (!connected) fNew.hidden = true;
         tools.hidden = !selecting;
         count.textContent = sel.size + ' ausgewählt';
         bSave.disabled = !sel.size;
@@ -165,12 +197,20 @@
     // ---------- Einreihen & Stand
     function one(p) { send(p.dl.f.map(f => f.t), new Map([[key(p), p.dl.f.map(f => f.n)]])); }
     function send(tokens, names, after) {
-        api('ablage_add', { tokens: JSON.stringify(tokens) }).then(r => {
+        const to = folder();
+        if (to === null) return;
+        api('ablage_add', { tokens: JSON.stringify(tokens), ordner: to }).then(r => {
+            if (r.ordner !== undefined && (fSel.value === '+' ? fNew.value.trim() === to : fSel.value.slice(1) === to)) {
+                const l = known();
+                if (r.ordner && !l.includes(r.ordner)) l.push(r.ordner);
+                folders(l.sort((a, b) => a.localeCompare(b, 'de')), r.ordner);
+                touched = true;
+            }
             names.forEach((v, k) => queued.set(k, v));
             if (after) after();
             show(r.stand);
             const extra = (r.schon ? ', ' + r.schon + ' schon vorhanden' : '') + (r.abgelehnt ? ', ' + r.abgelehnt + ' abgelehnt' : '');
-            say(r.neu + ' eingereiht' + extra, !r.neu && !!r.abgelehnt);
+            say(r.neu + ' eingereiht' + extra + (r.ordner ? ' → ' + r.ordner : ''), !r.neu && !!r.abgelehnt);
         }).catch(x => say(x.message, true));
     }
     function schedule(ms) {
@@ -236,6 +276,7 @@
     }
     function live(s) {
         if (!recent || !s.live) return;
+        loadFolders();
         const ids = new Set(s.live.map(x => x.id));
         rows.forEach((li, id) => { if (!ids.has(id)) { li.remove(); rows.delete(id); } });
         [...recent.children].forEach(li => { if (!li._st) li.remove(); });   // Hinweis- und Fehlerzeilen

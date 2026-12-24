@@ -136,13 +136,16 @@ $box = $tmp . '/box'; mkdir($box);
 $fake = ['free' => 10 ** 10, 'fail' => '', 'log' => [], 'short' => false];
 $GLOBALS['__ma_sftp'] = function (array $cmds, array $login, int $timeout) use ($box, &$fake): array {
     if ($fake['fail'] !== '') return ['rc' => 255, 'out' => '', 'err' => $fake['fail']];
-    $out = '';
+    $out = ''; $cwd = $box;
     foreach ($cmds as $c) {
         $fake['log'][] = $c;
         $soft = $c[0] === '-'; $c = ltrim($c, '-');
         preg_match_all('/"((?:[^"\\\\]|\\\\.)*)"/', $c, $m); $a = array_map('stripcslashes', $m[1]); $v = explode(' ', $c)[0];
         $ok = true;
-        if ($v === 'ls' && str_contains($c, '-1a')) $out .= implode("\n", scandir($box)) . "\n";
+        if ($v === 'ls' && str_contains($c, '-1a')) $out .= implode("\n", scandir($cwd)) . "\n";
+        elseif ($v === 'ls' && str_contains($c, '-la')) { foreach (scandir($box) as $n) $out .= (is_dir("$box/$n") ? 'drwxr-xr-x' : '-rw-r--r--') . "    1 0        0        5 Jan  1 00:00 $n\n"; }
+        elseif ($v === 'cd') { if (is_dir("$box/{$a[0]}")) $cwd = "$box/{$a[0]}"; else $ok = false; }
+        elseif ($v === 'mkdir') $ok = !file_exists("$box/{$a[0]}") && mkdir("$box/{$a[0]}");
         elseif ($v === 'ls') { if (is_file("$box/{$a[0]}")) { clearstatcache(); $out .= '-rw-r--r--    1 0 0 ' . filesize("$box/{$a[0]}") . " Jan 1 00:00 {$a[0]}\n"; } else $ok = false; }
         elseif ($v === 'df') $out .= "        Size         Used        Avail       (root)    %Capacity\n  100000000 1 " . intdiv($fake['free'], 1024) . " 5 10%\n";
         elseif ($v === 'put') { $d = (string)file_get_contents($a[0]); $ok = file_put_contents("$box/{$a[1]}", $fake['short'] ? substr($d, 1) : $d) !== false; }
@@ -283,6 +286,30 @@ $i = $add('w5'); $GLOBALS['__ma_local_free'] = 10 ** 9; ma_run(); unset($GLOBALS
 t($row($i)['status'] === 'neu' && (int)$row($i)['versuche'] === 0 && str_contains(ma_status($oid, true)['hinweis'], 'Server'), 'zu wenig Platz auf dem Server: nichts laden, Auftrag wartet');
 $db->prepare('DELETE FROM medien_ablage WHERE id = ?')->execute([$i]); ma_run();
 $i = $add('z6'); $db->prepare("UPDATE medien_ablage SET url = 'https://evil.example/a.png' WHERE id = ?")->execute([$i]); ma_run();
+// Unterordner: Main, neu anlegen, vorhandenen nehmen (Groß-/Kleinschreibung egal), gleicher Beitrag in zwei Ordnern, Name schon als Datei
+foreach (['../x', 'a/b', '.versteckt', 'a*', 'CON', 'ende.', "a\nb", 'a"b', str_repeat('x', 61), '-rm', 'a\\b', 'a[1]'] as $bad) t(err(fn() => ma_folder($bad)) !== '', 'Ordnername abgelehnt: ' . json_encode($bad));
+t(ma_folder('') === '' && ma_folder(' main ') === '' && ma_folder('  Füchse  (neu) ') === 'Füchse (neu)', 'Ordnername: Main/leer = Hauptordner, Umlaute und Leerzeichen gehen');
+$inDir = function (string $id, string $dir, string $mode = 'nsfw') use ($post, $uO, $Gn, $oid, $db) {
+    $d = ma_issue($post($id, ['wolf'], []), $mode, $oid); $r = ma_api($uO, $mode === 'sfw' ? ['mode' => 'sfw'] : $Gn, 'ablage_add', ['tokens' => json_encode([$d['f'][0]['t']]), 'ordner' => $dir]);
+    return [$r, (int)$db->query('SELECT MAX(id) FROM medien_ablage')->fetchColumn()];
+};
+$web[$S . 'o1.png'] = $web[$S . 'o2.png'] = $web[$S . 'o3.png'] = $web[$S . 'o4.png'] = $web[$S . 'o5.png'] = $web[$S . 'z1.png'] ?? null; foreach (['o1', 'o2', 'o3', 'o4', 'o5'] as $x) if ($web[$S . $x . '.png'] === null) unset($web[$S . $x . '.png']);
+[$r, $o1] = $inDir('o1', 'Füchse'); ma_run();
+t($r['neu'] === 1 && $r['ordner'] === 'Füchse' && $row($o1)['status'] === 'fertig' && is_file("$box/Füchse/e621_o1.png") && !is_file("$box/e621_o1.png"), 'neuer Name: Ordner angelegt, Datei liegt darin');
+[$r, $o2] = $inDir('o2', 'FÜCHSE'); ma_run();
+t($r['ordner'] === 'Füchse' && is_file("$box/Füchse/e621_o2.png") && !is_dir("$box/FÜCHSE"), 'vorhandener Name (andere Schreibweise): derselbe Ordner');
+mkdir("$box/Vorhanden"); file_put_contents("$box/Vorhanden/e621_o3.png", 'alt'); [$r, $o3] = $inDir('o3', 'vorhanden'); ma_run();
+t($row($o3)['status'] === 'da' && file_get_contents("$box/Vorhanden/e621_o3.png") === 'alt' && !is_dir("$box/vorhanden"), 'Ordner von Hand angelegt: gefunden, vorhandene Datei nie überschrieben');
+[$r] = $inDir('o1', 'Füchse'); [$r2, $o4] = $inDir('o1', 'Main'); ma_run();
+t($r['schon'] === 1 && $r2['neu'] === 1 && $r2['ordner'] === '' && is_file("$box/e621_o1.png"), 'gleicher Beitrag: im selben Ordner nur einmal, in einem anderen erlaubt');
+file_put_contents("$box/datei", 'x'); [$r, $o5] = $inDir('o5', 'datei'); ma_run();
+t($row($o5)['status'] === 'neu' && str_contains($row($o5)['fehler'], 'Ordner') && file_get_contents("$box/datei") === 'x', 'Name ist schon eine Datei: klare Meldung, nichts überschrieben');
+$db->prepare('DELETE FROM medien_ablage WHERE id = ?')->execute([$o5]);
+t(ma_live($oid, true)[0]['name'] !== '' && str_contains(json_encode(ma_log($oid, true, 'alle', 0), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'Füchse/e621_o1.png'), 'Verlauf nennt den Ordner');
+$fo = ma_folders(true); t(in_array('Füchse', $fo['ordner'], true) && in_array('Vorhanden', $fo['ordner'], true) && !in_array('datei', ma_folder_store()['box'], true), 'Auswahl: alle Ordner, keine Dateien');
+$fs = ma_api($uO, ['mode' => 'sfw'], 'ablage_ordner', []); t($fs === ['ordner' => [], 'letzter' => ''], 'Auswahl auf der SFW-Seite: nichts aus dem anderen Bereich');
+[$r] = $inDir('o1', 'füchse', 'sfw'); t($r['ordner'] === 'füchse', 'SFW-Seite verrät die vorhandene Schreibweise nicht');
+$db->exec("DELETE FROM medien_ablage WHERE ordner <> '' OR post_id LIKE 'o_'"); @unlink(ma_workdir() . '/ordner.json');
 // Status, Noch einmal, Aufräumen, Haken
 $st = ma_status($oid, true);
 t($st['fehler'] >= 3 && $st['gespeichert'] >= 5 && $st['liste'][0]['grund'] !== '' && !str_contains(json_encode($st), 'https://'), 'Stand: gespeichert/Fehler mit Grund, ohne Adressen');
@@ -427,7 +454,7 @@ try {
             $h = req('/medien.php', $jar)['body'];
             t($h !== '' && !preg_match($marks, $h), "$mode: $who – nichts davon im HTML");
         }
-        foreach (['ablage_add', 'ablage_status', 'ablage_retry', 'ablage_cfg', 'ablage_test', 'ablage_verlauf'] as $act) {
+        foreach (['ablage_add', 'ablage_status', 'ablage_retry', 'ablage_cfg', 'ablage_test', 'ablage_verlauf', 'ablage_ordner'] as $act) {
             $x = req('/medien.php', $jA, ['act' => $act, 'tokens' => json_encode([$tok]), 'remove' => '1']);
             $y = req('/medien.php', $jA, ['act' => 'gibt_es_nicht']);
             t($x['code'] === $y['code'] && $x['body'] === $y['body'] && str_contains($x['body'], 'Unbekannte Aktion.'), "$mode: $act für andere wie jede unbekannte Aktion");
@@ -473,7 +500,7 @@ try {
     proc_terminate($proc);
 }
 require_once $root . '/inc/core/viewonly.php';
-$w = true; foreach (['ablage_add', 'ablage_retry', 'ablage_cfg', 'ablage_test', 'ablage_status', 'ablage_verlauf'] as $act) $w = $w && !vo_allowed('medien.php', $act, ['act' => $act], []);
+$w = true; foreach (['ablage_add', 'ablage_retry', 'ablage_cfg', 'ablage_test', 'ablage_status', 'ablage_verlauf', 'ablage_ordner'] as $act) $w = $w && !vo_allowed('medien.php', $act, ['act' => $act], []);
 t($w, '„Ansicht als Rolle“: alle Aktionen gesperrt (schreibend)');
 require_once $root . '/inc/modules/konto_loeschen.php';
 t(str_contains((string)file_get_contents($root . '/inc/modules/konto_loeschen.php'), "'site.medien_ablage'"), 'Konto-Löschung kennt die Tabelle');

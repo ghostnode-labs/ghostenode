@@ -123,7 +123,7 @@ function a94_g18_sources(): array {
         'g18_tlang'   => ["SELECT pkey, value FROM user_kv WHERE user_id = ? AND pkey = 'g18_tlang'", "DELETE FROM user_kv WHERE user_id = ? AND pkey = 'g18_tlang'"],   // gewählte Textfassung („de Sexuel“)
         'g18_remote_grant' => ['SELECT id, owner, partner, basis, cap, status, created, expires, accepted, kid, ended FROM g18_remote_grant WHERE owner = ? OR partner = ? ORDER BY created', 'DELETE FROM g18_remote_grant WHERE owner = ? OR partner = ?'],   // E5: Freigaben (beide Rollen, ohne Schlüssel)
         'g18_remote_tok' => ['SELECT created, expires FROM g18_remote_tok WHERE user_id = ?', 'DELETE FROM g18_remote_tok WHERE user_id = ?'],   // E5: Live-Anmeldungen (nur Zeiten)
-        'medien_ablage' => ["SELECT quelle, post_id, url, name, status, fehler, bytes, created, done FROM medien_ablage WHERE user_id = ? AND modus = 'nsfw' ORDER BY id", "DELETE FROM medien_ablage WHERE user_id = ? AND modus = 'nsfw'"],   // Medien-Ablage (nur Besitzerin): Aufträge ohne Belege
+        'medien_ablage' => ["SELECT quelle, post_id, url, name, ordner, status, fehler, bytes, created, done FROM medien_ablage WHERE user_id = ? AND modus = 'nsfw' ORDER BY id", "DELETE FROM medien_ablage WHERE user_id = ? AND modus = 'nsfw'"],   // Medien-Ablage (nur Besitzerin): Aufträge ohne Belege
     ];
 }
 function a94_schema(): void {
