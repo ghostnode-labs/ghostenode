@@ -283,13 +283,17 @@ $UC = user_load(auth_create('gdc' . bin2hex(random_bytes(3)), 'Test-Passwort-123
 $UN = user_load(auth_create('gdn' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['docs.access']), 'ohne Cloud'));
 set_setting('ghostdocs_url', ''); $nc = oidc_nextcloud_client('https://cloud.site.test/apps/user_oidc/code'); sitenav_service_urls(true);
 t(ghostdocs_url() === '' && !ghostdocs_allowed($UC) && !isset($keys($UC)['@gdocs']), 'Office aus: kein GhostDocs');
-set_setting('ghostdocs_url', 'https://docs.site.test/'); sitenav_service_urls(true);
+set_setting('ghostdocs_url', 'https://office.site.test/'); sitenav_service_urls(true);
 t(ghostdocs_allowed($UC) && isset($keys($UC)['@gdocs']) && !ghostdocs_allowed($UN) && !isset($keys($UN)['@gdocs']) && !ghostdocs_allowed(null), 'Office an: GhostDocs nur mit Recht cloud.access');
+// Einstieg: ohne Umzug direkt die GhostCloud-Dateien, nach dem Umzug docs.<domain> (leitet dorthin weiter)
+set_setting('docs_alt_host', ''); sitenav_service_urls(true); t(ghostdocs_url() === 'https://cloud.site.test/apps/files/', 'Einstieg ohne Umzug: GhostCloud direkt');
+set_setting('docs_alt_host', 'cdocs.site.test'); sitenav_service_urls(true); t(ghostdocs_url() === 'https://cloud.site.test/apps/files/', 'nach dem Rückweg (frühere Adresse cdocs.): GhostCloud direkt');
+set_setting('docs_alt_host', 'docs.site.test'); sitenav_service_urls(true); t(ghostdocs_url() === 'https://docs.site.test/', 'nach dem Umzug: Einstieg docs.<domain>');
 $wg = docs_widget_html(user_load(auth_create('gdb' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['docs.access', 'cloud.access']), 'beides')), $move . '/');
 t(str_contains($wg, 'href="https://docs.site.test/"') && str_contains($wg, 'verarbeitet der Server diese Dokumente lesbar') && !str_contains(docs_widget_html($UN, $move . '/'), 'GhostDocs'), 'Widget: GhostDocs mit klarem Unterschied, nur für Berechtigte');
 set_setting('ghostdocs_url', 'javascript:alert(1)'); sitenav_service_urls(true); t(ghostdocs_url() === '', 'ungültige Adresse wird nie verlinkt');
-set_setting('ghostdocs_url', 'https://docs.site.test/'); oidc_nextcloud_client_remove(); sitenav_service_urls(true); t(ghostdocs_url() === '', 'ohne GhostCloud kein GhostDocs');
-set_setting('ghostdocs_url', '');
+set_setting('ghostdocs_url', 'https://office.site.test/'); oidc_nextcloud_client_remove(); sitenav_service_urls(true); t(ghostdocs_url() === '', 'ohne GhostCloud kein GhostDocs');
+set_setting('ghostdocs_url', ''); set_setting('docs_alt_host', '');
 $nt = (string)file_get_contents(__DIR__ . '/../nextcloud-oidc.php');
 t(str_contains($nt, "\$cmd === 'office'") && str_contains($nt, "set_setting('ghostdocs_url'"), 'tools/nextcloud-oidc.php office');
 $c1 = oidc_docs_client('https://docs.site.test/ssoauth', false, 'https://docs.site.test/') + $c1; sitenav_service_urls(true);

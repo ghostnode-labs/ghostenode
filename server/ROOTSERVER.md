@@ -1535,32 +1535,40 @@ ghostnode docs status | logs | remove          # remove: Daten + Einstellungen b
 - **Neue Version:** Tag aus `git ls-remote --tags https://github.com/cryptpad/cryptpad`, CHANGELOG lesen (Upgrade-Hinweise, SSO-Plugin-Version),
   `DOCS_VERSION`/`DOCS_COMMIT` (und ggf. `DOCS_SSO_*`) ändern, dann `ghostnode update` (Backup vorher, Bau als `gn-docs`, Commit geprüft).
 
-### Umzug: GhostPad von `docs.` nach `cdocs.`, `docs.` für GhostDocs (Collabora)
+### Umzug: GhostPad von `docs.` nach `cdocs.`
 
 **Unterschied:** **GhostPad** (CryptPad) ist Ende-zu-Ende-verschlüsselt – der Server kann nichts lesen. **GhostDocs** (Collabora, Office für GhostCloud) verarbeitet
 die Dokumente auf dem Server **lesbar**. `ghostnode update` zieht **nie** von selbst um.
+
+**Wer läuft wo:** GhostPad auf `cdocs.` (+ `cdocs-sandbox.`), Collabora technisch auf `office.`, `docs.` ist nach dem Umzug **nur Weiterleitung** und der
+sichtbare Einstieg in GhostDocs. Collabora läuft **nie** auf einem Namen, unter dem GhostPad je lief: im Browser liegen dort weiter dessen Anmeldedaten
+(`Block_hash`, `User_hash` …), die eine Lücke in Collabora lesen könnte. Die Namen merkt sich `/etc/ghostnode/docs-adressen.txt`.
 
 **Schritt für Schritt** (als root auf dem Server):
 
 1. **Vorher an die Mitglieder:** Danach einmal neu anmelden (GhostID + CryptPad-Passwort). Wer Dokumente **ohne Konto** angelegt hat, sichert die Links
    (die Liste liegt nur im Browser unter der alten Adresse).
 2. `ghostnode update` (bringt die neuen Befehle und die Webseite; an den Adressen ändert sich nichts).
-3. **DNS:** `cdocs.<domain>` und `cdocs-sandbox.<domain>` auf diesen Server (A/AAAA; mit eigenem ns1 legt der Befehl sie selbst an, Wildcard `*` genügt auch).
+3. **DNS:** `cdocs.<domain>`, `cdocs-sandbox.<domain>` und (für Collabora) `office.<domain>` auf diesen Server (A/AAAA; mit eigenem ns1 legt der Umzug die
+   beiden `cdocs`-Einträge selbst an, Wildcard `*` genügt auch). `docs.` und `docs-sandbox.` **bleiben** bestehen.
 4. `ghostnode backup` (der Umzug macht zusätzlich selbst eines und bricht ohne ab).
 5. `ghostnode docs umziehen` – zeigt den Plan, fragt nach `UMZIEHEN`. Prüft DNS, macht das Backup, holt das Zertifikat, stellt `config.js`/`infra.js`,
-   Anmeldung (SSO), nginx, State und Webseite um und prüft. Bei jedem Fehler (auch Abbruch) wird alles zurückgedreht; wiederholbar.
+   Anmeldung (SSO), nginx, State und Webseite um und prüft. Bei jedem Fehler wird alles zurückgedreht, auch wenn die SSH-Verbindung abreißt.
 6. Prüfen: `ghostnode docs status`; im Browser anmelden, ein altes Dokument mit Bild öffnen.
-7. **Collabora anschalten:** `ghostnode nextcloud office an` (nimmt jetzt `docs.<domain>`). Lief Office schon auf `office.<domain>`:
-   `ghostnode nextcloud office umziehen` (Rückweg: `ghostnode nextcloud office umziehen zurueck`).
+7. **Collabora anschalten** (falls noch aus): `ghostnode nextcloud office an` (auf `office.<domain>`). Lief es schon, ist nichts zu tun.
 
-**Rückweg:** erst `ghostnode nextcloud office umziehen zurueck` (oder `office aus`), dann `ghostnode docs umziehen zurueck`. `cdocs.` leitet danach zurück.
+**Rückweg:** `ghostnode docs umziehen zurueck`. `cdocs.` leitet danach zurück.
 
-**Was die alten Adressen weiter tun** (nginx, ein server-Block je Name): Seiten von CryptPad unter `docs.<domain>` → **302** auf denselben Pfad samt Abfrage unter
-`cdocs.<domain>` (der Teil hinter `#` bleibt im Browser; feste Ziele, kein offener Redirect); `docs-sandbox.` ganz auf `cdocs-sandbox.`; **`/blob/` wird
-weiter ausgeliefert** (nur lesen), weil Bilder in Dokumenten als volle Adresse im verschlüsselten Inhalt stehen – dafür ergänzt nginx an `cdocs.` die alte
-Adresse in `connect-src` der Content-Security-Policy. **Diese Weiterleitung bleibt dauerhaft nötig** (die Adressen in alten Dokumenten lassen sich nicht ändern);
-den DNS-Eintrag `docs.`/`docs-sandbox.` nicht löschen. `/` auf `docs.` führt zu GhostCloud (mit Office), sonst zu GhostPad. Läuft Collabora auf `docs.`, liegen
-die Collabora-Pfade (`/cool`, `/browser`, `/hosting`) und diese Weiterleitungen im selben server-Block. Weitergeleitet wird von genau **einer** früheren Adresse.
+**Abgebrochen (z. B. Stromausfall)?** `ghostnode docs status` und `ghostnode check` zeigen „Umzug unterbrochen“. Jeder ändernde Befehl (auch
+`ghostnode update`) dreht ihn **zuerst zurück** (nie fertigstellen) und führt sich dann aus. Der stündliche Abgleich fasst in dem Zustand nichts an.
+
+**Was die alten Adressen weiter tun** (nur nginx, kein HTML, kein Skript, jede Antwort mit `default-src 'none'`): Seiten von CryptPad unter `docs.<domain>` →
+**302** auf denselben Pfad samt Abfrage unter `cdocs.<domain>` (der Teil hinter `#` bleibt im Browser; feste Ziele, kein offener Redirect);
+`docs-sandbox.` ganz auf `cdocs-sandbox.`; `/` → GhostDocs in GhostCloud (Office an) bzw. GhostPad (Office aus); **`/blob/<Kennung>` wird weiter
+ausgeliefert** (nur lesen, immer als Binärdaten), weil Bilder in Dokumenten als volle Adresse im verschlüsselten Inhalt stehen – dafür erlaubt nginx an
+`cdocs.` zusätzlich `https://docs.<domain>/blob/` in `connect-src`. **Das bleibt dauerhaft nötig**; den DNS-Eintrag `docs.`/`docs-sandbox.` nicht löschen.
+Fehlt nach einer Rückspielung das Zertifikat der alten Namen, holt `ghostnode docs install` (und `update`) es nach; sonst warnen `status` und `check`.
+Weitergeleitet wird von genau **einer** früheren Adresse.
 
 **Was am Namen hängt (geprüft im Quelltext 2026.10.2):** Schlüssel und Konten-Blöcke entstehen aus Passwort bzw. Zufallswert, nie aus der Adresse; Admin-Schlüssel
 `[name@docs.…/…]` gelten weiter (CryptPad wertet nur den Schlüsselteil aus); die gespeicherte Anmeldung liegt je Adresse im Browser (darum einmal neu anmelden).
@@ -1579,7 +1587,7 @@ ghostnode nextcloud speicher aus|status
 ghostnode nextcloud occ user:list                      # beliebiger occ-Befehl im laufenden Container (als www-data)
 ghostnode nextcloud sync [jetzt|alle|status]           # Zugang abgleichen (sonst automatisch alle 10 Minuten)
 ghostnode nextcloud push [an|aus|status]               # Push an Handy-Apps (US-Anbieter, Standard: aus)
-ghostnode nextcloud office [an [--domain=docs.D]|aus|ersatz|umziehen [zurueck]|auto an|aus|status]   # GhostDocs: eigener Collabora-Server auf docs.<domain> bzw. office.<domain> (Standard: aus), eingebaute CODE als Ersatz
+ghostnode nextcloud office [an [--domain=office.D]|aus|ersatz|auto an|aus|status]   # GhostDocs: eigener Collabora-Server auf office.<domain> (Standard: aus), eingebaute CODE als Ersatz
 ghostnode nextcloud status | logs | update | remove [--daten-loeschen]   # --daten-loeschen: nur im Terminal, zwei Bestätigungen; ohne
                                                        # NC_DATA_BACKUP='1' zusätzlich „DATEIEN-OHNE-BACKUP-LOESCHEN“ (Dateien sind nicht im Backup)
 ```
@@ -1658,9 +1666,9 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
   ghostnode nextcloud office auto an|aus   # automatischer Wechsel (Standard: an)
   ghostnode nextcloud office status        # wer ist aktiv, Container, Zähler, letzter Wechsel; „office pruefen“ = ein Wächterlauf sofort
   ```
-  **Adresse:** beim Einschalten `docs.<domain>` (GhostDocs), solange GhostPad dort nicht läuft, sonst `office.<domain>` mit Hinweis auf den Umzug; eigene mit
-  `--domain=`; wechseln nur mit `office umziehen`. In der folgenden Beschreibung steht `office.<domain>` für die eingestellte Adresse; ihre Startseite `/` leitet
-  in die Dateien der GhostCloud. Webseite (Leiste, Widget, Status) zeigt GhostDocs nur, wenn Office an ist und die Person GhostCloud nutzen darf.
+  **Adresse:** `office.<domain>` (eigene mit `--domain=` beim Einschalten; wechseln mit `office aus` und `office an --domain=`). Namen, unter denen GhostPad
+  je lief, werden abgelehnt (siehe „Umzug“ oben). Ihre Startseite `/` leitet in die Dateien der GhostCloud. Webseite (Leiste, Widget, Status) zeigt GhostDocs
+  nur, wenn Office an ist und die Person GhostCloud nutzen darf; Einstieg ist `docs.<domain>`, sobald GhostPad umgezogen ist, sonst GhostCloud direkt.
   **Vorher:** DNS-Eintrag `office.<domain>  A  <Server-IP>` (oder Wildcard `*`) – sonst gibt es kein Zertifikat (`ghostnode nextcloud office an`
   warnt, `ghostnode check` meldet „DNS FEHLT“; nach dem Eintrag den Befehl wiederholen). Bis dahin bleibt Nextcloud unverändert (auf dem Ersatz, falls
   er schon aktiv war). `ghostnode certs` nimmt `office.<domain>` **nur** auf, wenn Office an ist (eigenes Zertifikat `--cert-name office.<domain>`).

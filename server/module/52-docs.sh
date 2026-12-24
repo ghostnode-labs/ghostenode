@@ -304,7 +304,7 @@ docs_nginx_conf() {   # docs_nginx_conf TLS(0|1) – ohne Zertifikat nur ACME + 
 }
 # ---- frühere Adressen nach einem Umzug: NUR Weiterleitung. Feste Ziele (aus der Anfrage kommen nur Pfad + Abfrage hinter dem festen Namen) → kein
 # offener Redirect. 302 statt 301: ein gemerktes 301 ergäbe nach „docs umziehen zurueck“ eine Endlosschleife. Den Teil hinter „#“ behält der Browser.
-# Kein HTML, kein Skript, nichts Aktives: jede Antwort trägt „default-src 'none'“; Fehler sind leer; /blob/ liefert nur Binärdaten.
+# Kein HTML, kein Skript, nichts Aktives: jede Antwort trägt „default-src 'none'“; Fehler sind eine Zeile Text; /blob/ liefert nur Binärdaten.
 # Pfade = Seiten und Ordner von CryptPad 2026.10.2 (www/*, dazu customize, components, api …).
 DOCS_PATHS="admin api assert auth bounce calendar checkup code common components contacts contact\\.html convert cryptpad-api\\.js customize customize\\.dist datastore debug diagram doc drive extensions\\.js features\\.html file form index\\.html install integration kanban lib login logout main\\.js maintenance moderation nextcloud notifications pad poll presentation profile recovery register report secureiframe settings sheet slide ssoauth support teams todo unsafeiframe web-apps whiteboard worker"
 # Belegt Collabora (GhostDocs) diese Adresse? Aus nextcloud.conf gelesen (nicht ausgeführt).
@@ -318,7 +318,7 @@ docs_alt_errors() {   # Fehlerantworten ohne HTML
     local c
     for c in 403 404 405 502; do echo "    error_page $c = @gn$c;"; done
     echo "    error_page 500 503 504 = @gn502;"
-    for c in 403 404 405 502; do echo "    location @gn$c { default_type text/plain; return $c \"\"; }"; done
+    for c in 403 404 405 502; do echo "    location @gn$c { default_type text/plain; return $c \"Fehler $c\"; }"; done   # nie leer: sonst schickt nginx seine HTML-Seite
 }
 docs_blob_location() {   # alte Bild-Adressen: nur /blob/<2>/<hex>, nur lesen, immer Binärdaten – der Pfad geht bereinigt ($uri) an CryptPad
     echo "    location ~ \"^/blob/[0-9a-f]{2}/[0-9a-f]{32,128}\$\" {"
@@ -365,7 +365,7 @@ docs_alt_server() {   # docs_alt_server NAME ZIEL haupt|sandbox
         docs_blob_location
         echo "    location ~ \"^/($re)(/|\$)\" { return 302 https://$to\$request_uri; }"
         echo "    location = / { return 302 $(docs_alt_root_target); }"
-        echo "    location / { default_type text/plain; return 404 \"\"; }"
+        echo "    location / { default_type text/plain; return 404 \"Fehler 404\"; }"
     else echo "    location / { return 302 https://$to\$request_uri; }"; fi
     echo "}"
 }

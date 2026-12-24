@@ -719,4 +719,119 @@ mv_run ''; is "$?" 0 "danach erneut umziehen"; is "$DOCS_HOST" cdocs.example.org
 ( YES=1; ARGS=(remove); cmd_docs ) >/dev/null 2>&1; [ ! -e "$A" ] && [ ! -e "$V" ]; t $(( $? == 0 )) "remove: auch der Weiterleitungs-Block ist weg"
 DOCS_HOST=''; DOCS_SANDBOX=''; docs_load; is "$DOCS_HOST/$DOCS_ALT_HOST" cdocs.example.org/docs.example.org "nach remove: Adressen (neu + früher) bleiben gemerkt"
 
+
+# ================= Abbruch mitten im Umzug: getrennte SSH-Verbindung (Terminal/Leitung zu) und Stromausfall (SIGKILL) nach JEDEM Schritt =================
+cat > "$T/abbruch.py" <<'PY'
+import os, pty, select, signal, subprocess, sys, time
+mode, halt, script, step = sys.argv[1:5]
+def warten(fd):
+    ende = time.time() + 60
+    while time.time() < ende and not os.path.exists(halt):
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if r:
+            try:
+                if not os.read(fd, 4096): break
+            except OSError: break
+    return os.path.exists(halt)
+if mode == 'leitung':
+    p = subprocess.Popen(['bash', script, step, mode], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+    da = warten(p.stdout.fileno()); p.stdout.close()
+    p.wait(timeout=90); print('halt' if da else 'kein-halt')
+else:
+    pid, fd = pty.fork()
+    if pid == 0: os.execvp('bash', ['bash', script, step, mode])
+    da = warten(fd)
+    if mode == 'strom': os.killpg(pid, signal.SIGKILL)
+    os.close(fd)                     # Terminal weg: SIGHUP an den Sitzungsleiter, jede weitere Ausgabe scheitert
+    if mode == 'gruppe': os.killpg(pid, signal.SIGHUP)   # so wie eine Login-Shell es an den laufenden Befehl weitergibt
+    ende = time.time() + 90
+    while time.time() < ende:
+        w, _ = os.waitpid(pid, os.WNOHANG)
+        if w: break
+        time.sleep(0.05)
+    else: os.killpg(pid, signal.SIGKILL); da = False
+    print('halt' if da else 'kein-halt')
+PY
+cat > "$T/kind.sh" <<'KIND'
+. "$(dirname "$0")/env.sh"
+HALT=$1; MODE=$2; H=$(dirname "$0")/halt
+ok() { echo "  OK $*"; }; warn() { echo "  WARN $*"; }; step() { echo "== $*"; }; die() { echo "DIE $*" >&2; exit 1; }
+halt() {   # nach dem Schritt $1 einmal stehen bleiben (Schritte des Umschaltens erst, wenn die Marke „offen“ liegt)
+    [ "$HALT" = "$1" ] && [ ! -e "$H" ] || return 0
+    case $1 in docs_dns|run_backup|docs_certbot) ;; *) [ -f "$DOCS_MOVE_DIR/offen" ] || return 0 ;; esac
+    : > "$H"
+    case $MODE in leitung|terminal) command sleep 1 ;; *) command sleep 30 ;; esac   # gruppe/strom: das Signal beendet den Schlaf
+    echo "weiter"; return 0
+}
+for f in docs_dns run_backup docs_certbot docs_move_snapshot docs_save docs_sso docs_write_cfg docs_move_tmp_vhost docs_nginx docs_alt_nginx docs_unit docs_restart docs_health docs_move_check docs_state; do
+    eval "__echt_$(declare -f "$f")"
+    eval "$f() { local r=0; __echt_$f \"\$@\" || r=\$?; halt $f; return \$r; }"
+done
+set -Eeuo pipefail
+trap 'echo "ERR-Trap" >&2' ERR
+YES=1; ARGS=(umziehen); cmd_docs
+echo FERTIG
+KIND
+neu_auf_docs() {   # saubere bestehende Installation auf docs. mit SSO
+    rm -rf "${DOCS_DIR:?}" "$DOCS_CONF" "$DOCS_CONF.entfernt" "$DOCS_NGINX_DIR" "$DOCS_LE_LIVE" "$DOCS_MOVE_DIR" "$DOCS_HISTORY" "$CONF_DIR/nextcloud.conf"
+    mkdir -p "$DOCS_LE_LIVE/docs.example.org"; echo x > "$DOCS_LE_LIVE/docs.example.org/fullchain.pem"; echo x > "$DOCS_LE_LIVE/docs.example.org/privkey.pem"
+    DOCS_HOST=''; DOCS_SANDBOX=''; MFAIL=''; DNSOK=1; WANT="web db cron"
+    ( DOCS_WANT_HOST=docs.example.org; DOCS_WANT_SANDBOX=docs-sandbox.example.org; ARGS=(install); cmd_docs ) >/dev/null 2>&1; docs_load
+}
+abbruch() {   # abbruch MODUS SCHRITT
+    rm -f "$T/halt"; : > "$DOCS_LOG"
+    { echo 'set +u'; declare -p $(compgen -v | grep -E '^(T|CONF|CONF_DIR|LOG|ARGV|OUT|WANT|DOMAIN|APP_USER|HAS_SYSTEMD|YES|NO_TLS|LE_EMAIL|FRONT|c_b|c_0|WEB_DIR|SECRET|CID|ACTIVE|NGINX_OK|HEALTH|DNSOK|MFAIL|PATH|DOCS_[A-Z_]+|STUB_[A-Z_0-9]+)$' | grep -v '^DOCS_WANT'); declare -f; } > "$T/env.sh"
+    python3 -I "$T/abbruch.py" "$1" "$T/halt" "$T/kind.sh" "$2"
+}
+export DOCS_MOVE_LOCK=$T/umzug.lock
+SCHRITTE="docs_dns run_backup docs_certbot docs_move_snapshot docs_save docs_sso docs_write_cfg docs_move_tmp_vhost docs_nginx docs_alt_nginx docs_unit docs_restart docs_health docs_move_check docs_state"
+neu_auf_docs; VOR=$(ST)
+grep -q "DOCS_HOST='docs.example.org'" "$DOCS_CONF"; t $(( $? == 0 )) "Abbruch-Tests: Ausgangslage auf docs."
+for MODUS in terminal gruppe leitung; do
+    for S_ in $SCHRITTE; do
+        [ "$MODUS" = leitung ] && case $S_ in docs_dns|docs_save|docs_write_cfg|docs_unit) continue ;; esac   # dieselben Wege, langsamer – Auswahl genügt
+        r=$(abbruch "$MODUS" "$S_"); is "$r" halt "$MODUS/$S_: Schritt erreicht"
+        is "$(ST)" "$VOR" "$MODUS weg nach $S_: alles wie vorher"
+        [ ! -e "$DOCS_MOVE_DIR/offen" ] && [ ! -e "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs-umzug.conf" ] && [ ! -e "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs-alt.conf" ]; t $(( $? == 0 )) "$MODUS/$S_: keine Reste, Rückbau vollständig"
+        case $S_ in docs_dns|run_backup|docs_certbot) ;; *) grep -q 'Zurückgedreht: die Dokumente laufen wieder unter https://docs.example.org' "$DOCS_LOG"; t $(( $? == 0 )) "$MODUS/$S_: Meldung im Protokoll (Terminal war weg)" ;; esac
+    done
+done
+
+# Stromausfall: nichts räumt auf – der nächste ändernde Befehl dreht zurück, BEVOR er etwas schreibt
+for S_ in docs_certbot docs_move_snapshot docs_save docs_sso docs_write_cfg docs_move_tmp_vhost docs_nginx docs_alt_nginx docs_unit docs_restart docs_health docs_move_check docs_state; do
+    neu_auf_docs; VOR=$(ST)
+    r=$(abbruch strom "$S_"); is "$r" halt "Strom/$S_: Schritt erreicht"
+    if [ "$S_" != docs_certbot ]; then
+        [ -f "$DOCS_MOVE_DIR/offen" ]; t $(( $? == 0 )) "Strom/$S_: Marke „offen“ liegt"
+        ( docs_load; docs_status ) > "$T/st.txt" 2>&1; grep -q 'Umzug UNTERBROCHEN' "$T/st.txt"; t $(( $? == 0 )) "Strom/$S_: status zeigt ihn"
+        : > "$OUT"; ( docs_check ); has "$OUT" 'Umzug unterbrochen'; t $(( $? == 0 )) "Strom/$S_: check zeigt ihn"
+        : > "$LOG"; ( docs_load; docs_sup_sync auto ) >/dev/null 2>&1; [ -f "$DOCS_MOVE_DIR/offen" ] && ! has "$LOG" 'svc stop'; t $(( $? == 0 )) "Strom/$S_: der stündliche Abgleich fasst nichts an"
+    fi
+    : > "$OUT"; ( ARGS=(update); cmd_docs ) >/dev/null 2>&1; docs_load
+    is "$(ST)" "$VOR" "Strom/$S_: ghostnode update dreht zurück (nie fertigstellen)"
+    [ ! -e "$DOCS_MOVE_DIR" ] && [ ! -e "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs-umzug.conf" ]; t $(( $? == 0 )) "Strom/$S_: keine Reste"
+    [ "$S_" = docs_certbot ] || { has "$OUT" 'zurückgedreht'; t $(( $? == 0 )) "Strom/$S_: update meldet es"; }
+    ( ARGS=(quota 777); cmd_docs ) >/dev/null 2>&1; docs_load; is "$DOCS_QUOTA_MB" 777 "Strom/$S_: danach Einstellung"
+    ( YES=1; ARGS=(umziehen); cmd_docs ) >/dev/null 2>&1; docs_load; is "$DOCS_HOST/$DOCS_QUOTA_MB" cdocs.example.org/777 "Strom/$S_: danach Umzug"
+    ( YES=1; ARGS=(umziehen zurueck); cmd_docs ) >/dev/null 2>&1; docs_load; is "$DOCS_HOST/$DOCS_QUOTA_MB" docs.example.org/777 "Strom/$S_: danach Rückweg, Einstellung bleibt"
+done
+# ein anderer ändernder Befehl als erstes nach dem Ausfall: erst zurück, dann anwenden – die neue Einstellung wird nie überschrieben
+neu_auf_docs; r=$(abbruch strom docs_nginx)
+( ARGS=(quota 888); cmd_docs ) >/dev/null 2>&1; docs_load
+is "$DOCS_HOST/$DOCS_QUOTA_MB/$([ -e "$DOCS_MOVE_DIR" ] && echo offen || echo zu)" docs.example.org/888/zu "Ausfall, dann quota: zuerst zurückgedreht, dann gespeichert"
+( ARGS=(update); cmd_docs ) >/dev/null 2>&1; docs_load; is "$DOCS_QUOTA_MB" 888 "… bleibt auch nach update"
+# Sperre: läuft der Umzug noch, fasst ihn niemand an
+neu_auf_docs; docs_move_snapshot; ( docs_move_lock && command sleep 3 ) & LP=$!; command sleep 0.5
+: > "$OUT"; ( ARGS=(quota 999); cmd_docs ) >/dev/null 2>&1; t $(( $? != 0 )) "laufender Umzug: ändernde Befehle lehnen ab"; [ -f "$DOCS_MOVE_DIR/offen" ]; t $(( $? == 0 )) "… und drehen ihn nicht zurück"
+wait "$LP"; rm -rf "${DOCS_MOVE_DIR:?}"
+
+# ---- Rückspielung ohne /etc/letsencrypt: Zertifikate der neuen UND der früheren Namen holen, sonst warnen
+neu_auf_docs; ( YES=1; ARGS=(umziehen); cmd_docs ) >/dev/null 2>&1; docs_load
+rm -rf "${DOCS_LE_LIVE:?}"; : > "$LOG"; : > "$OUT"; MFAIL=cert
+( ARGS=(install); cmd_docs ) >/dev/null 2>&1; has "$OUT" 'Frühere Adresse docs\.example\.org ohne Zertifikat'; t $(( $? == 0 )) "ohne Zertifikat der alten Namen (certbot scheitert): Warnung"
+: > "$OUT"; ( docs_check ); has "$OUT" 'Frühere Adresse docs\.example\.org ohne Zertifikat'; t $(( $? == 0 )) "… auch in check"
+( docs_load; docs_status ) > "$T/st.txt" 2>&1; grep -q 'docs.example.org ohne Zertifikat' "$T/st.txt"; t $(( $? == 0 )) "… und in status"
+MFAIL=''; : > "$LOG"; : > "$OUT"; ( ARGS=(install); cmd_docs ) >/dev/null 2>&1
+has "$LOG" 'certbot .*--cert-name docs\.example\.org -d docs\.example\.org -d docs-sandbox\.example\.org' && grep -q 'listen 443' "$DOCS_NGINX_DIR/sites-available/ghostnode-docs-alt.conf" && ! has "$OUT" 'Frühere Adresse .* ohne Zertifikat'; t $(( $? == 0 )) "nächster Lauf holt das fehlende Zertifikat, HTTPS der alten Namen ist wieder da"
+
 echo; [ "$FAILN" = 0 ] && echo "docs_root_test: $PASS ok, 0 Fehler" || { echo "docs_root_test: $PASS ok, $FAILN Fehler"; exit 1; }

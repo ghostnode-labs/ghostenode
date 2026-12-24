@@ -439,7 +439,7 @@ C('nextcloud-sync', 'nextcloud', 'Zugang jetzt abgleichen', 'Ohne cloud.access �
 C('nextcloud-push-status', 'nextcloud', 'Push an Handy-Apps', 'Push über Nextclouds Proxy (→ Apple/Google, US-Anbieter): an oder aus?', 'nextcloud push status', nur_lesen=True)
 C('nextcloud-push', 'nextcloud', 'Push schalten', 'Push an Handy-Apps an/aus (an: Hinweis zum CLOUD Act, Bestätigung im Terminal)', 'nextcloud push {wert}', [ENUM('wert', AN_AUS)], terminal=True)
 C('nextcloud-office-status', 'nextcloud', 'Nextcloud Office', 'Collabora (Dokumente im Browser): an oder aus, Container, Erreichbarkeit', 'nextcloud office status', nur_lesen=True)
-C('nextcloud-office', 'nextcloud', 'Nextcloud Office schalten', 'Eigener Collabora-Server an/aus oder auf den Ersatz (eingebaute CODE) umschalten (an: braucht den DNS-Eintrag docs.<domain> bzw. office.<domain>)', 'nextcloud office {wert}', [ENUM('wert', ['an', 'aus', 'ersatz'])], lang=True)
+C('nextcloud-office', 'nextcloud', 'Nextcloud Office schalten', 'Eigener Collabora-Server an/aus oder auf den Ersatz (eingebaute CODE) umschalten (an: braucht den DNS-Eintrag office.<domain>)', 'nextcloud office {wert}', [ENUM('wert', ['an', 'aus', 'ersatz'])], lang=True)
 C('nextcloud-office-auto', 'nextcloud', 'Office: automatischer Wechsel', 'Bei kranker Collabora automatisch auf den Ersatz, danach zurück (Mindestabstand 30 min)', 'nextcloud office auto {wert}', [ENUM('wert', AN_AUS)])
 C('nextcloud-logs', 'nextcloud', 'Nextcloud-Protokolle', 'Letzte Zeilen (Geheimnisse geschwärzt)', 'nextcloud logs', nur_lesen=True)
 C('nextcloud-remove', 'nextcloud', 'Nextcloud entfernen', 'Nextcloud entfernen – Daten, Datenbank und Schlüssel bleiben (Bestätigung im Terminal)', 'nextcloud remove', gefahr=True, terminal=True)
