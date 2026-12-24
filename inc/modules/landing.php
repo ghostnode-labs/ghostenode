@@ -25,7 +25,7 @@ const LANDING_SERVICES = [
     'docs'   => ['GhostPad', '📝', '#788c5d', 'Texte, Tabellen und Notizen gemeinsam schreiben – verschlüsselt, schon im Browser.', 'CryptPad', 'AGPL-3.0-or-later', 'https://cryptpad.org', 'svc:docs'],
     'panel'  => ['GhostServers', '🎮', '#d97757', 'Gameserver für die Community: starten, stoppen und einstellen im Browser. Auf Antrag.', 'Pelican Panel', 'AGPL-3.0', 'https://pelican.dev', 'svc:panel'],
     'upload' => ['GhostDrop', '📤', '#f3c262', 'Bilder hochladen und teilen: Direktlink, BBCode oder Markdown. Nur mit Link sichtbar, mit Ablaufdatum.', 'eigener Code', 'AGPL-3.0', 'https://github.com/ghostnode-labs', 'page:upload.php'],
-    'search' => ['GhostSearch', '🔎', '#8fb8ff', 'Ein Suchfeld, du wählst die Suchmaschine – die Anfrage geht direkt aus deinem Browser dorthin.', 'eigener Code', 'AGPL-3.0', 'https://github.com/ghostnode-labs', 'page:ghostsearch.php'],
+    'search' => ['GhostSearch', '🔎', '#8fb8ff', 'Ein Suchfeld, du wählst die Suchmaschine – dein Begriff wird nur kurz geprüft und nicht gespeichert.', 'eigener Code', 'AGPL-3.0', 'https://github.com/ghostnode-labs', 'page:ghostsearch.php'],
     'translate' => ['GhostTranslate', '🌍', '#3fb6a8', 'Texte übersetzen, ohne Verlauf und nur auf Knopfdruck. Für Mitglieder.', 'eigener Code', 'AGPL-3.0', 'https://github.com/ghostnode-labs', 'page:uebersetzer.php'],
     'gamehub' => ['GhostGames', '🕹️', '#8b95ff', 'Spiele finden, Neuerscheinungen, News und Gratis-Spiele – Daten aus Wikidata.', 'Wikidata (CC0)', 'CC0-1.0', 'https://www.wikidata.org', 'page:gamehub.php'],
 ];

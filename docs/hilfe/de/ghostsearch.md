@@ -13,11 +13,13 @@ GhostNode prüft deinen Begriff nur auf eine feste Sperre, speichert ihn nicht u
 
 Suchen nach sexuellen Inhalten mit Kindern sind gesperrt, für alle und ohne Ausnahme. Wenn dich sexuelle Gedanken an Kinder beschäftigen, hilft [kein-taeter-werden.de](https://kein-taeter-werden.de/) kostenlos und vertraulich. Inhalte, die Kindern schaden, kannst du bei der [Internet-Beschwerdestelle](https://www.internet-beschwerdestelle.de/) melden.
 
+Bist du selbst betroffen: Das Hilfe-Telefon Sexueller Missbrauch berät kostenlos und anonym unter 0800 22 55 530 ([hilfe-portal-missbrauch.de](https://www.hilfe-portal-missbrauch.de/)). Sind Nacktbilder von dir von vor deinem 18. Geburtstag im Netz, hilft [takeitdown.ncmec.org](https://takeitdown.ncmec.org/) (US-Angebot) beim Entfernen.
+
 ## So suchst du
 
 1. Öffne **GhostSearch** im Menü.
 2. Wähle die Suchmaschine. Anbieter außerhalb der USA stehen oben, US-Anbieter sind mit „US-Anbieter (CLOUD Act)“ gekennzeichnet.
-3. Wähle den Bereich: Web, Bilder, Videos oder Karten. Nicht jede Suchmaschine kann alles.
+3. Wähle den Suchbereich: Web, Bilder, Videos oder Landkarten. Nicht jede Suchmaschine kann alles.
 4. Gib deinen Begriff ein und drücke die Eingabetaste.
 
 Die Taste **/** springt ins Suchfeld. Deine letzte Wahl merkt sich nur dein Browser.

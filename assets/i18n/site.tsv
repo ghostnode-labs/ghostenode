@@ -2681,3 +2681,34 @@ Die Übersetzung hat nicht geklappt. Bitte versuch es später noch einmal.	The t
 Mit deinem eigenen Schlüssel sieht DeepL, dass die Anfrage zu deinem DeepL-Konto gehört.	With your own key, DeepL sees that the request belongs to your DeepL account.	Avec votre propre clé, DeepL voit que la demande appartient à votre compte DeepL.	自分のキーを使うと、DeepL はリクエストがあなたの DeepL アカウントのものだと分かります。
 Zu viele Anfragen – bitte eine Minute warten.	Too many requests – please wait a minute.	Trop de demandes – veuillez patienter une minute.	リクエストが多すぎます。1 分ほどお待ちください。
 Es laufen schon zwei Übersetzungen von dir – bitte kurz warten.	Two of your translations are already running – please wait a moment.	Deux de vos traductions sont déjà en cours – veuillez patienter.	すでに 2 件の翻訳を処理中です。少しお待ちください。
+// 🔎 GhostSearch (öffentliche Seite)
+Du wählst die Suchmaschine. GhostNode prüft den Begriff nur auf die feste Sperre, speichert ihn nicht und leitet dich dorthin weiter.	You choose the search engine. GhostNode only checks the term against the fixed block, does not store it and forwards you there.	Vous choisissez le moteur de recherche. GhostNode vérifie seulement le terme par rapport au blocage fixe, ne l’enregistre pas et vous y redirige.	検索エンジンはあなたが選びます。GhostNodeは固定のブロックに該当するかだけを確認し、保存せずにそのエンジンへ転送します。
+Diese Suche ist gesperrt.	This search is blocked.	Cette recherche est bloquée.	この検索はブロックされています。
+Diese Wortkombination ist zum Schutz von Kindern gesperrt. Das kann auch eine harmlose Frage treffen – dann formuliere sie bitte anders.	This combination of words is blocked to protect children. This can also affect a harmless question – please rephrase it.	Cette combinaison de mots est bloquée pour protéger les enfants. Cela peut aussi toucher une question anodine – veuillez la reformuler.	この言葉の組み合わせは子どもを守るためにブロックされています。無害な質問が該当する場合もあります。その場合は言い換えてください。
+Wenn dich sexuelle Gedanken an Kinder beschäftigen:	If you are troubled by sexual thoughts about children:	Si des pensées sexuelles envers des enfants vous préoccupent :	子どもに対する性的な考えに悩んでいる場合は：
+hilft kostenlos und vertraulich. Inhalte, die Kindern schaden, kannst du bei der	offers free and confidential help. You can report content that harms children to the	propose une aide gratuite et confidentielle. Vous pouvez signaler les contenus qui nuisent aux enfants à l’	が無料・秘密厳守で支援します。子どもに害を与えるコンテンツは
+melden.	(German complaints office).	(bureau allemand des signalements).	（ドイツの通報窓口）に通報できます。
+Suchbegriff	Search term	Terme de recherche	検索語
+Suchen mit	Search with	Rechercher avec	検索：
+Suchmaschine	Search engine	Moteur de recherche	検索エンジン
+Suchbereich	Search area	Rubrique de recherche	検索カテゴリ
+Web	Web	Web	ウェブ
+Videos	Videos	Vidéos	動画
+Landkarten	Maps	Cartes	地図
+Taste	Key	La touche	キー
+springt ins Suchfeld. Deine letzte Wahl merkt sich nur dein Browser. Manche Suchbegriffe sind zum Schutz von Kindern gesperrt.	jumps to the search field. Only your browser remembers your last choice. Some search terms are blocked to protect children.	va au champ de recherche. Seul votre navigateur mémorise votre dernier choix. Certains termes sont bloqués pour protéger les enfants.	で検索欄に移動します。前回の選択はお使いのブラウザだけが記憶します。子どもを守るため、一部の検索語はブロックされています。
+Die Suchmaschinen	The search engines	Les moteurs de recherche	検索エンジン一覧
+Frankreich	France	France	フランス
+Großbritannien	United Kingdom	Royaume-Uni	イギリス
+Schweiz	Switzerland	Suisse	スイス
+USA	USA	États-Unis	アメリカ
+strenger Filter	strict filter	filtre strict	厳格フィルター
+familienfreundlich	family-friendly	adapté aux familles	ファミリー向け
+US-Anbieter (CLOUD Act)	US provider (CLOUD Act)	Fournisseur américain (CLOUD Act)	米国の事業者（CLOUD Act）
+Filter werden nur mitgegeben, wo die Suchmaschine das über die Adresse anbietet. Ob er greift, entscheidet sie selbst.	Filters are only passed along where the search engine offers this via the address. Whether it applies is up to the engine.	Les filtres ne sont transmis que si le moteur le propose via l’adresse. C’est lui qui décide s’il s’applique.	フィルターは、検索エンジンがアドレスでの指定に対応している場合にのみ付加します。適用されるかはエンジン次第です。
+Die gewählte Suchmaschine bekommt deinen Suchbegriff und deine IP-Adresse, als hättest du dort selbst gesucht. Bei US-Anbietern gilt der US CLOUD Act.	The chosen search engine receives your search term and your IP address, as if you had searched there yourself. US providers are subject to the US CLOUD Act.	Le moteur choisi reçoit votre terme de recherche et votre adresse IP, comme si vous aviez cherché chez lui. Les fournisseurs américains sont soumis au US CLOUD Act.	選んだ検索エンジンには、そこで直接検索した場合と同じく、検索語とIPアドレスが送られます。米国の事業者には米国CLOUD Actが適用されます。
+Mehr im Datenschutz	More in the privacy notice	Plus dans la politique de confidentialité	詳しくはプライバシーポリシー
+Ein Suchfeld, du wählst die Suchmaschine – dein Begriff wird nur kurz geprüft und nicht gespeichert.	One search field, you choose the engine – your term is only checked briefly and not stored.	Un champ de recherche, vous choisissez le moteur – votre terme est seulement vérifié brièvement et n’est pas enregistré.	検索欄はひとつ、エンジンはあなたが選択。検索語は一時的に確認するだけで保存しません。
+Suchfeld mit freier Wahl der Suchmaschine – der Begriff wird nur kurz geprüft, nicht gespeichert	Search field with a free choice of engine – the term is only checked briefly, not stored	Champ de recherche avec libre choix du moteur – le terme est seulement vérifié brièvement, sans être enregistré	検索エンジンを自由に選べる検索欄。検索語は一時的に確認するだけで保存しません
+Bist du selbst betroffen? Kostenlose, anonyme Beratung gibt das Hilfe-Telefon Sexueller Missbrauch:	Are you affected yourself? The German sexual abuse helpline offers free, anonymous advice:	Vous êtes concerné ? La ligne d’écoute allemande sur les abus sexuels conseille gratuitement et anonymement :	ご自身が被害に遭っていますか。ドイツの性的虐待相談電話は、無料・匿名で相談に応じます：
+Sind Nacktbilder von dir von vor deinem 18. Geburtstag im Netz? Beim Entfernen hilft (US-Angebot):	Are nude images of you from before your 18th birthday online? This US service helps to remove them:	Des images de vous nu(e) prises avant vos 18 ans circulent en ligne ? Ce service américain aide à les retirer :	18歳になる前の自分の裸の画像がネット上にありますか。削除を支援する米国のサービス：

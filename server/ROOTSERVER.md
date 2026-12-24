@@ -608,9 +608,9 @@ ghostnode translate remove [--ja]   # Dienst, Pakete, Modelle, Schlüssel; der D
 - **Texte:** argostranslate würde den übersetzten Text auf Stufe INFO protokollieren. Der Starter schaltet die Protokollierung ab und leitet alle Ausgaben nach null; ins Journal kommen nur „bereit“ bzw. die Art eines Fehlers. Kein Core-Dump. Übersetzte Absätze bleiben bis zum Ende des Prozesses im Arbeitsspeicher (Zwischenspeicher von argostranslate).
 - **Prüfung des Ergebnisses:** Einrichtung, `check` und `test` prüfen den Inhalt (en→de „Good morning“ muss „Morgen“ ergeben, sonst nicht leer und ohne Wortwiederholungen). Deshalb ohne `MemoryDenyWriteExecute` bei der Engine: oneDNN (AMD/ARM) erzeugt Code zur Laufzeit, ctranslate2 rechnet sonst ohne Fehlermeldung Unsinn.
 - **Rückweg:** venv je Version, Starter und Python-Version; scheitert ein Wechsel, kommen Programm, Modelle und Units des alten Stands zurück und werden erneut geprüft. Nach einem Wechsel der System-Python-Version (major.minor) läuft das alte venv nicht mehr – die Meldung sagt das dann ehrlich.
-- **Sprachen auf der Webseite:** Zielsprachen, die der Server nicht kann, sind bei „GhostNode-Server“ gesperrt (`/languages`, 10 Minuten gemerkt). Portugiesisch (BR) nutzt das Modell `pt`.
+- **Sprachen auf der Webseite:** Zielsprachen, die der Server nicht kann, sind bei „GhostNode-Server“ gesperrt (`GN_LIBRETRANSLATE_LANGS` in der `translate.env`, geschrieben von `ghostnode translate`). Portugiesisch (BR) nutzt das Modell `pt`.
 - **Netz:** im Betrieb keins (`IPAddressDeny=any`, nur localhost). Die Telemetrie von `onnxruntime` (an Microsoft) ist abgeschaltet.
-- **Zugang:** andere lokale Benutzer erreichen den Port, brauchen aber den API-Schlüssel (Feld `api_key` im JSON). `/etc/ghostnode/translate.env` (0640 `root:ghostnode`: `GN_LIBRETRANSLATE_URL`, `GN_LIBRETRANSLATE_KEY`, `GN_DEEPL_KEY`), `/etc/gn-translate/apikey` (0600). `/languages` und `/health` antworten ohne Schlüssel.
+- **Zugang:** andere lokale Benutzer erreichen den Port, brauchen aber den API-Schlüssel (Feld `api_key` im JSON). `/etc/ghostnode/translate.env` (0640 `root:ghostnode`: `GN_LIBRETRANSLATE_URL`, `GN_LIBRETRANSLATE_KEY`, `GN_LIBRETRANSLATE_LANGS`, `GN_DEEPL_KEY`), `/etc/gn-translate/apikey` (0600). `/languages` und `/health` antworten ohne Schlüssel.
 - **Update:** `ghostnode update` bzw. `ghostnode update translate` (nur wenn eingerichtet); übersetzt der neue Stand nicht, gilt wieder der alte. Eine neue LibreTranslate-Version kommt mit einem GhostNode-Update (neue Sperrliste); `ghostnode versionen` meldet sie nur.
 - **Backup:** keines – Modelle und Pakete lassen sich neu laden, `translate.env` liegt in den Einstellungen.
 - **Qualität:** de↔en gut brauchbar; Japanisch nur als Notbehelf. Alles ohne Englisch läuft über Englisch.
@@ -2272,11 +2272,13 @@ ghostnode search remove
 ```
 
 - **Zugang:** nur die Besitzerin und Konten mit Einzelfreigabe „GhostSearch“ (`search.use`); Grenzen und Ein/Aus: Zentrale → 🔎 GhostSearch (nur Besitzerin). Die öffentliche Seite `ghostsearch.php` (freie Wahl der Suchmaschine) braucht diesen Dienst nicht.
-- **Feste Suchsperre zum Schutz von Kindern** (für alle, auch Besitzerin/RootAdmin, kein Schalter): jede Anfrage und jeder Treffer wird geprüft (`server/searxng/sperre.py`, öffentliche Seite: `inc/modules/searchblock.php`). Begriffe kommen aus den Sperrlisten der Galerie; nach Änderungen dort `php tools/gs-sperrliste.php`, dann `ghostnode search update`. Nichts wird protokolliert oder gezählt.
+- **Feste Suchsperre zum Schutz von Kindern** (für alle, auch Besitzerin/RootAdmin, kein Schalter): jede Anfrage und jeder Treffer wird geprüft (`server/searxng/sperre.py`, öffentliche Seite: `inc/modules/searchblock.php`). Hilfe-, Melde- und Gesundheitsfragen bleiben nur frei, wenn jedes Wort der Anfrage aus festen Listen stammt (oder die ganze Anfrage gelistet ist); Treffer bekannter Hilfe-Rechner bleiben sichtbar. Begriffe kommen aus den Sperrlisten der Galerie; nach Änderungen dort `php tools/gs-sperrliste.php`, dann `ghostnode search update`. Nichts wird protokolliert oder gezählt.
 - **Sicherer Modus** ist fest „streng“; Quellen ohne Filter bekommt nur die Besitzerin. Filter der Quellen sind nicht lückenlos.
 - **Quellen:** `server/searxng/katalog.py` (Auswahl und Einordnung). Eine Quelle, die sperrt, pausiert von selbst; keine Umgehung (keine Proxys, keine CAPTCHA-Löser). Mojeek und Startpage sind in SearXNG stillgelegt (CAPTCHA) und nicht dabei.
 - **Grauzone:** die Quellen werden direkt abgefragt (Entscheidung der Besitzerin). Die Server-Adresse kann bei einzelnen Quellen gesperrt werden.
-- **Netz-Sperre:** eigene nft-Tabelle `ghostnode_search` (der Dienst erreicht weder diesen Server noch private Netze, nur DNS).
+- **Netz-Sperre:** eigene nft-Tabelle `ghostnode_search` (der Dienst erreicht weder diesen Server noch private Netze, nur DNS). Sie hängt an `nftables.service`; der Wächter `ghostnode-search-wacht` lädt sie nach `nft flush ruleset` neu oder stoppt den Dienst.
+- **Quellcode-Angebot (AGPL):** `https://search.<domain>/_gn/quellcode` listet alle eigenen Zusätze. **CSP** erlaubt nur eigene Skripte und Bilder (Karten-Kacheln und Video-Rahmen lädt der Browser nicht).
+- **Rückweg:** startet ein neuer Stand nicht, kommen Hülle, Unit und Einstellungen des vorigen zurück – die Suchsperre wird nie zurückgedreht.
 - **Neue Version:** Anleitung im Kopf des Moduls.
 
 ## Versionen aktualisieren (🔄)

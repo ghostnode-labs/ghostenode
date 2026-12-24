@@ -21,7 +21,7 @@ $default = $own !== '' ? 'own' : GS_DEFAULT_ENGINE;
 header('Cache-Control: no-store');
 header('Referrer-Policy: same-origin');   // nach außen geht keine Herkunft mit
 
-$blocked = false;
+$blocked = '';   // Stufe der festen Sperre
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $do = gs_public_target($_POST, $own);
     if ($do['was'] === 'weiter') {
@@ -29,13 +29,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         header('Location: ' . $do['url'], true, $do['code']);
         exit;
     }
-    $blocked = $do['was'] === 'gesperrt';
+    $blocked = $do['was'] === 'gesperrt' ? $do['stufe'] : '';
 }
 $css = (int)@filemtime(__DIR__ . '/assets/css/ghostsearch.css');
 $js = (int)@filemtime(__DIR__ . '/assets/js/ghostsearch.js');
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GhostSearch</title>
-<meta name="description" content="Suchfeld mit freier Wahl der Suchmaschine. Die Anfrage geht direkt von deinem Browser dorthin.">
+<meta name="description" content="Suchfeld mit freier Wahl der Suchmaschine. Der Begriff wird nur kurz geprüft und nicht gespeichert.">
 <?php echo emoji_favicon('suche'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <link rel="stylesheet" href="assets/css/ghostsearch.css?v=<?php echo $css; ?>">
@@ -47,11 +47,17 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/ghostsearch.js');
     <p class="gs-note">Du wählst die Suchmaschine. GhostNode prüft den Begriff nur auf die feste Sperre, speichert ihn nicht und leitet dich dorthin weiter.</p>
 </div>
 <div class="gs-grid">
-<?php if ($blocked): ?>
+<?php if ($blocked !== ''): ?>
     <div class="gs-card sz-xl gs-block" role="alert">
         <h2><?php echo $h(SB_TITLE); ?></h2>
+<?php if ($blocked !== 'a'): ?>
+        <p><?php echo $h(SB_NEUTRAL); ?></p>
+<?php endif; ?>
         <p>Wenn dich sexuelle Gedanken an Kinder beschäftigen: <a href="<?php echo $h(SB_HELP); ?>" rel="noreferrer noopener">kein-taeter-werden.de</a> hilft kostenlos und vertraulich.
             Inhalte, die Kindern schaden, kannst du bei der <a href="<?php echo $h(SB_REPORT); ?>" rel="noreferrer noopener">Internet-Beschwerdestelle</a> melden.</p>
+        <p>Bist du selbst betroffen? Kostenlose, anonyme Beratung gibt das Hilfe-Telefon Sexueller Missbrauch: <a href="tel:<?php echo $h(str_replace(' ', '', SB_VICTIM_PHONE)); ?>" data-no-i18n><?php echo $h(SB_VICTIM_PHONE); ?></a> ·
+            <a href="<?php echo $h(SB_VICTIM); ?>" rel="noreferrer noopener" data-no-i18n>hilfe-portal-missbrauch.de</a></p>
+        <p>Sind Nacktbilder von dir von vor deinem 18. Geburtstag im Netz? Beim Entfernen hilft (US-Angebot): <a href="<?php echo $h(SB_TAKEDOWN); ?>" rel="noreferrer noopener" data-no-i18n>takeitdown.ncmec.org</a></p>
     </div>
 <?php endif; ?>
     <form class="gs-card sz-xl" id="gs-form" action="ghostsearch.php" method="post" target="_blank" rel="noopener noreferrer">
@@ -71,7 +77,7 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/ghostsearch.js');
                 </optgroup>
                 <?php endforeach; ?>
             </select></div>
-            <div class="gs-f"><label for="gs-area">Bereich</label><select id="gs-area" name="area">
+            <div class="gs-f"><label for="gs-area">Suchbereich</label><select id="gs-area" name="area">
                 <?php foreach (GS_AREAS as $k => $name): ?><option value="<?php echo $h($k); ?>"><?php echo $h($name); ?></option><?php endforeach; ?>
             </select></div>
         </div>
@@ -82,7 +88,7 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/ghostsearch.js');
         <h2>Die Suchmaschinen</h2>
         <ul>
             <?php foreach (gs_engines() as $e): ?>
-            <li><b data-no-i18n><?php echo $h($e['name']); ?></b> – <?php echo $h($e['where']); ?><?php if ($e['us']): ?> <span class="gs-us">US-Anbieter (CLOUD Act)</span><?php endif; ?><?php echo $e['filter'] !== '' ? ', ' . $h($e['filter']) : ''; ?></li>
+            <li><b data-no-i18n><?php echo $h($e['name']); ?></b> – <span><?php echo $h($e['where']); ?></span><?php if ($e['us']): ?> <span class="gs-us">US-Anbieter (CLOUD Act)</span><?php endif; ?><?php echo $e['filter'] !== '' ? ', <span>' . $h($e['filter']) . '</span>' : ''; ?></li>
             <?php endforeach; ?>
         </ul>
         <p class="gs-note">Filter werden nur mitgegeben, wo die Suchmaschine das über die Adresse anbietet. Ob er greift, entscheidet sie selbst.</p>

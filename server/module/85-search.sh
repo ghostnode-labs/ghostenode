@@ -32,6 +32,7 @@ SEARCH_ACME=${SEARCH_ACME:-/var/www/letsencrypt}
 SEARCH_WEB_SOCK=${SEARCH_WEB_SOCK:-/run/php/ghostnode.sock}    # PHP-Pool der Webseite (gn-web) – dort läuft das Tor
 SEARCH_NAME=ghostnode-search
 SEARCH_NFT_TABLE=ghostnode_search
+SEARCH_WATCH=ghostnode-search-wacht                            # Wächter: Netz-Sperre weg → neu laden oder Dienst stoppen
 
 search_src() { printf '%s' "${GN_MOD_DIR%/module}/searxng"; }
 search_ver_dir() { printf '%s/%s' "$SEARCH_BASE" "${SEARCH_COMMIT:0:12}"; }
@@ -93,7 +94,18 @@ search_files() {   # eigene Zusätze in die Version legen (root-eigen, nur lesba
     install -m 0644 "$(search_src)/sperre.py" "$dir/sperre.py"               # feste Suchsperre (ohne die Dateien startet der Dienst nicht)
     install -m 0644 "$(search_src)/sperrliste.json" "$dir/sperrliste.json"
     install -m 0644 "$(search_src)/gs.css" "$dir/gs.css"
+    search_source_offer "$dir/quellcode"
     chmod -R go+rX "$dir"
+}
+search_source_offer() {   # AGPL § 13: alle eigenen Zusätze (settings.yml als Vorlage – ohne Schlüssel)
+    local q=$1 f list=''
+    install -d -m 0755 "$q"
+    for f in gn_search.py sperre.py sperrliste.json settings.yml gs.css katalog.py requirements.txt; do
+        install -m 0644 "$(search_src)/$f" "$q/$f"
+        list="$list<li><a href=\"/_gn/quellcode/$f\">$f</a></li>"
+    done
+    printf '%s\n' '<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Quellcode</title></head><body><h1>Unsere Anpassungen (AGPL-3.0)</h1>' \
+        "<p>SearXNG selbst läuft unverändert: <a href=\"https://github.com/searxng/searxng/tree/$SEARCH_COMMIT\" rel=\"noreferrer\">Commit ${SEARCH_COMMIT:0:9}</a>. Eigene Zusätze:</p><ul>$list</ul></body></html>" > "$q/index.html"
 }
 search_settings() {   # search_settings HOST → settings.yml (0640 root:gn-search); Schlüssel bleibt
     local secret tmp
@@ -133,15 +145,16 @@ search_unit_text() {
 # erzeugt von ghostnode-root.sh – GhostSearch (SearXNG ${SEARCH_COMMIT:0:9}), nur 127.0.0.1:$SEARCH_PORT, keine Protokolle
 [Unit]
 Description=GhostSearch (eigene Suche, SearXNG)
-After=network-online.target
-Wants=network-online.target
+After=network-online.target nftables.service
+Wants=network-online.target $SEARCH_WATCH.service
+PartOf=nftables.service
 
 [Service]
 User=$SEARCH_USER
 Group=$SEARCH_USER
 Environment=PYTHONPATH=$cur/src:$cur SEARXNG_SETTINGS_PATH=$SEARCH_CONF_DIR/settings.yml SEARXNG_DISABLE_ETC_SETTINGS=1 GN_SEARCH_STATE=$SEARCH_STATE/state.json PYTHONDONTWRITEBYTECODE=1
 ExecStartPre=+$(command -v nft || echo /usr/sbin/nft) -f $SEARCH_CONF_DIR/search.nft
-ExecStart=$cur/venv/bin/granian --interface wsgi --host 127.0.0.1 --port $SEARCH_PORT --workers 1 --blocking-threads 8 --no-access-log --no-log gn_search:application
+ExecStart=$cur/venv/bin/python -m granian --interface wsgi --host 127.0.0.1 --port $SEARCH_PORT --workers 1 --blocking-threads 8 --no-access-log --no-log gn_search:application
 WorkingDirectory=$cur
 StandardOutput=null
 StandardError=null
@@ -184,6 +197,53 @@ LimitNOFILE=4096
 [Install]
 WantedBy=multi-user.target
 EOF
+}
+search_watch_script() {   # Skript statt Zeile in der Unit (systemd würde Anführungszeichen und $ selbst auswerten)
+    local nft; nft=$(command -v nft || true); [ "${nft:0:1}" = / ] || nft=/usr/sbin/nft
+    cat <<EOF
+#!/bin/sh
+# erzeugt von ghostnode-root.sh – GhostSearch: Regel noch da? sonst neu laden; geht das nicht, Dienst stoppen (zu statt offen)
+$nft list table inet $SEARCH_NFT_TABLE 2>/dev/null | grep -q 'oifname "lo" reject' && exit 0
+$nft -f $SEARCH_CONF_DIR/search.nft 2>/dev/null || systemctl stop --no-block $SEARCH_UNIT.service
+EOF
+}
+search_watch_text() {
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – GhostSearch: Wächter über die Netz-Sperre („nft flush ruleset“, anderer Regelsatz)
+[Unit]
+Description=GhostSearch Netz-Sperre (Wächter)
+BindsTo=$SEARCH_UNIT.service
+After=$SEARCH_UNIT.service
+
+[Service]
+ExecStart=/bin/sh -c 'while sleep 5; do /bin/sh $SEARCH_CONF_DIR/wacht.sh; done'
+StandardOutput=null
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+EOF
+}
+# ---- Rückweg: Unit, Einstellungen und (bei gleicher Version) die eigenen Dateien
+search_backup() {   # search_backup VERSIONSORDNER – Stand vor dem Update merken
+    local b=$SEARCH_BASE/.vorher f
+    rm -rf "${b:?}"; install -d -m 0700 "$b"
+    for f in gn_search.py gs.css; do [ -f "$1/$f" ] && cp -p "$1/$f" "$b/$f"; done
+    [ -f "$SEARCH_UNIT_DIR/$SEARCH_UNIT.service" ] && cp -p "$SEARCH_UNIT_DIR/$SEARCH_UNIT.service" "$b/unit"
+    [ -f "$SEARCH_CONF_DIR/settings.yml" ] && cp -p "$SEARCH_CONF_DIR/settings.yml" "$b/settings.yml"
+    return 0
+}
+search_rollback() {   # search_rollback VERSIONSORDNER – die Suchsperre (sperre.py, Liste) wird nie zurückgedreht
+    local b=$SEARCH_BASE/.vorher f
+    for f in gn_search.py gs.css; do [ -f "$b/$f" ] && cp -p "$b/$f" "$1/$f"; done
+    [ "$1" = "$(search_ver_dir)" ] || { install -m 0644 "$(search_src)/sperre.py" "$1/sperre.py"; install -m 0644 "$(search_src)/sperrliste.json" "$1/sperrliste.json"; }
+    [ -f "$b/unit" ] && cp -p "$b/unit" "$SEARCH_UNIT_DIR/$SEARCH_UNIT.service"
+    [ -f "$b/settings.yml" ] && cp -p "$b/settings.yml" "$SEARCH_CONF_DIR/settings.yml"
+    search_switch "$1"
+    systemctl daemon-reload
+    svc restart "$SEARCH_UNIT" || true
 }
 # ---- Tor-Schlüssel für die Webseite; bleibt, solange er gültig ist
 search_tor_env() {
@@ -254,6 +314,8 @@ search_nginx_conf() {   # search_nginx_conf HOST TLS(0|1)
     echo "    add_header Strict-Transport-Security \"$hsts\" always;"
     echo "    add_header X-Robots-Tag \"noindex, nofollow, noarchive\" always;"
     echo "    add_header X-Frame-Options DENY always;"
+    # nur eigene Skripte/Bilder; keine fremden Inhalte (Video-Rahmen, Karten-Kacheln) im Browser der Person
+    echo "    add_header Content-Security-Policy \"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'\" always;"
     echo "    access_log off;"                                  # keine Protokolle: weder Zugriffe noch Fehler (Fehlertexte nennen die Adresse)
     echo "    error_log /dev/null crit;"
     echo "    client_max_body_size 8k;"
@@ -268,7 +330,8 @@ search_nginx_conf() {   # search_nginx_conf HOST TLS(0|1)
     echo "    location @gn_tor_anmelden {"; echo "        auth_request off;"; search_nginx_tor start; echo "    }"
     echo "    location @gn_grenze {"; echo "        auth_request off;"; search_nginx_tor grenze; echo "    }"
     echo "    location = /_gn/gs.css { alias $SEARCH_BASE/current/gs.css; default_type text/css; }"
-    echo "    location = /_gn/quellcode { alias $SEARCH_BASE/current/gn_search.py; default_type text/plain; charset utf-8; }"   # AGPL § 13
+    echo "    location = /_gn/quellcode { alias $SEARCH_BASE/current/quellcode/index.html; default_type text/html; charset utf-8; }"   # AGPL § 13
+    echo "    location /_gn/quellcode/ { alias $SEARCH_BASE/current/quellcode/; default_type text/plain; charset utf-8; }"
     echo "    location = /search {"                             # jede Suche zählt (Tages- und Minutengrenze)
     echo "        limit_req zone=gn_search burst=6 nodelay;"
     echo "        auth_request /_gn_tor/suche;"
@@ -328,26 +391,33 @@ search_install() {   # „install“ und „update“ (auch aus „ghostnode upd
     step "🔍 GhostSearch – $host"
     search_preflight
     if ! search_installed; then need_port "$SEARCH_PORT" ghostsearch; fi
+    # merken, ob WIR den Benutzer anlegen (nur dann entfernt „remove“ ihn wieder)
+    id -u "$SEARCH_USER" >/dev/null 2>&1 || { install -d -m 0750 "$SEARCH_CONF_DIR"; : > "$SEARCH_CONF_DIR/benutzer-angelegt"; }
     svc_user "$SEARCH_USER"
     old=$(readlink "$SEARCH_BASE/current" 2>/dev/null || true)
     search_build
+    [ -z "$old" ] || search_backup "$old"
     search_files
     gn_path_traverse "$SEARCH_BASE"
     search_settings "$host"
     ( umask 077; search_nft_text > "$SEARCH_CONF_DIR/search.nft" ); chmod 600 "$SEARCH_CONF_DIR/search.nft"
     nft -c -f "$SEARCH_CONF_DIR/search.nft" >/dev/null 2>&1 || die "GhostSearch: die Netz-Sperre (nft) lässt sich nicht laden – ohne sie startet der Dienst nicht."
     search_unit_text > "$SEARCH_UNIT_DIR/$SEARCH_UNIT.service"; chmod 644 "$SEARCH_UNIT_DIR/$SEARCH_UNIT.service"
+    search_watch_script > "$SEARCH_CONF_DIR/wacht.sh"; chmod 600 "$SEARCH_CONF_DIR/wacht.sh"
+    search_watch_text > "$SEARCH_UNIT_DIR/$SEARCH_WATCH.service"; chmod 644 "$SEARCH_UNIT_DIR/$SEARCH_WATCH.service"
     search_switch "$(search_ver_dir)"
     systemctl daemon-reload
     svc enable "$SEARCH_UNIT"
     svc restart "$SEARCH_UNIT" || true
     if ! search_wait; then
-        if [ -n "$old" ] && [ "$old" != "$(search_ver_dir)" ] && [ -f "$old/.fertig" ]; then
-            search_switch "$old"; svc restart "$SEARCH_UNIT" || true
-            search_wait && die "GhostSearch: neue Version startet nicht – zurück auf ${old##*/}. Prüfen: ghostnode search check"
+        if [ -n "$old" ] && [ -f "$old/.fertig" ]; then
+            search_rollback "$old"
+            search_wait && die "GhostSearch: der neue Stand startet nicht – zurück auf den vorigen (${old##*/}). Prüfen: ghostnode search check"
         fi
         die "GhostSearch antwortet nicht auf 127.0.0.1:$SEARCH_PORT – ghostnode search check"
     fi
+    rm -rf "${SEARCH_BASE:?}/.vorher"
+    svc restart "$SEARCH_WATCH" || true
     search_prune "$old"
     ok "läuft auf 127.0.0.1:$SEARCH_PORT (von außen nur durch das Tor)"
     search_tor_env "$host"
@@ -388,6 +458,7 @@ search_status() {
     local host; host=$(search_host) || return 1
     ok "Adresse: $host · SearXNG ${SEARCH_COMMIT:0:9} (aktiv: $(basename "$(readlink "$SEARCH_BASE/current")"))"
     is_active "$SEARCH_UNIT" && ok "Dienst läuft" || warn "Dienst läuft nicht – ghostnode search logs"
+    is_active "$SEARCH_WATCH" && ok "Wächter der Netz-Sperre läuft" || warn "Wächter der Netz-Sperre läuft nicht – ghostnode search update"
     search_health && ok "antwortet auf 127.0.0.1:$SEARCH_PORT" || warn "antwortet nicht auf 127.0.0.1:$SEARCH_PORT"
     nft list table inet "$SEARCH_NFT_TABLE" >/dev/null 2>&1 && ok "Netz-Sperre aktiv" || warn "Netz-Sperre fehlt – ghostnode search update"
     [ -s "$SEARCH_LE_LIVE/$host/fullchain.pem" ] && ok "Zertifikat vorhanden" || warn "kein Zertifikat für $host – ghostnode search update"
@@ -433,14 +504,16 @@ search_remove() {
     fi
     host=$(search_env_val GS_HOST)
     step "🔍 GhostSearch entfernen"
+    systemctl stop "$SEARCH_WATCH" >/dev/null 2>&1 || true
     systemctl disable --now "$SEARCH_UNIT" >/dev/null 2>&1 || true
-    rm -f "$SEARCH_UNIT_DIR/$SEARCH_UNIT.service"
+    rm -f "$SEARCH_UNIT_DIR/$SEARCH_UNIT.service" "$SEARCH_UNIT_DIR/$SEARCH_WATCH.service"
     systemctl daemon-reload 2>/dev/null || true
     rm -f "$SEARCH_NGINX_DIR/sites-enabled/$SEARCH_NAME.conf" "$SEARCH_NGINX_DIR/sites-available/$SEARCH_NAME.conf"
     nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
     nft delete table inet "$SEARCH_NFT_TABLE" >/dev/null 2>&1 || true
     [[ "$host" =~ ^[a-z0-9.-]+$ ]] && search_cert_remove "$host"
     rm -f "$SEARCH_ENV"   # ab hier lässt das Tor niemanden mehr durch
+    if [ -f "$SEARCH_CONF_DIR/benutzer-angelegt" ] && id -u "$SEARCH_USER" >/dev/null 2>&1; then userdel "$SEARCH_USER" >/dev/null 2>&1 || warn "Benutzer $SEARCH_USER ließ sich nicht entfernen."; fi
     [ "$(basename "$SEARCH_CONF_DIR")" = gn-search ] && rm -rf "${SEARCH_CONF_DIR:?}"
     [ "$(basename "$SEARCH_STATE")" = ghostnode-search ] && rm -rf "${SEARCH_STATE:?}"
     [ "$(basename "$SEARCH_BASE")" = searxng ] && rm -rf "${SEARCH_BASE:?}"

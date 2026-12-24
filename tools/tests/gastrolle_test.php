@@ -109,7 +109,7 @@ roles_set_access($O(), 1, ['chat.create']);
 t(in_array('chat.create', $A()['permissions'], true) && in_array('chat.create', role_permissions(1, true), true), 'Besitzerin schaltet chat.create an der Systemrolle Admin an');
 t($throws(fn() => roles_set_access($A(), 1, [])), 'Systemrolle: Zugang ändert nur die Besitzerin');
 roles_set_access($O(), 1, []);
-t(!in_array('chat.create', $A()['permissions'], true) && count(role_permissions(1, true)) === count(PERMISSIONS) - count(roles_owner_add_perms()) - count(ROLE_ROOT_GRANT_PERMS) - count(ROLE_SINGLE_ONLY_PERMS), '… und wieder aus (Systemrolle behält alle übrigen Rechte)');
+t(!in_array('chat.create', $A()['permissions'], true) && count(role_permissions(1, true)) === count(array_diff(array_keys(PERMISSIONS), roles_owner_add_perms(), ROLE_ROOT_GRANT_PERMS, ROLE_SINGLE_ONLY_PERMS)), '… und wieder aus (Systemrolle behält alle übrigen Rechte)');
 // Admin behält chat.create einer Rolle beim Speichern, auch wenn er es selbst nicht vergeben darf
 roles_set_perms($A(), $mem, array_merge(roles_raw_perms($mem), ['links.edit']));
 roles_set_access($A(), $mem, ['chat.access', 'chat.create', 'media.browse']);

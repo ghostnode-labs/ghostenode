@@ -100,7 +100,7 @@ function user_load(int $id): ?array {
 function role_permissions(int $role_id, bool $is_system = false): array {
     if ($is_system) {
         // 🔞 Darkroom: nie von selbst über eine Systemrolle; 💬 chat.create (ROLE_OWNER_TOGGLE_PERMS) nur, wenn die Besitzerin es dieser Systemrolle gab (inc/core/roles.php)
-        $all = array_values(array_diff(array_keys(PERMISSIONS), ROLE_OWNER_GRANT_PERMS, ROLE_OWNER_TOGGLE_PERMS, ROLE_ROOT_GRANT_PERMS, ROLE_SINGLE_ONLY_PERMS));   // 🔞 18+-Moderator nie über Systemrollen
+        $all = array_values(array_diff(array_keys(PERMISSIONS), ROLE_OWNER_GRANT_PERMS, ROLE_OWNER_TOGGLE_PERMS, ROLE_ROOT_GRANT_PERMS, roles_single_only()));   // 🔞 18+-Moderator nie über Systemrollen
         $st = site_db()->prepare('SELECT permission FROM role_permissions WHERE role_id = ?'); $st->execute([$role_id]);
         return array_values(array_unique(array_merge($all, array_intersect($st->fetchAll(PDO::FETCH_COLUMN), ROLE_OWNER_TOGGLE_PERMS))));
     }

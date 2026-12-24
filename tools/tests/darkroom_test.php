@@ -159,7 +159,7 @@ $db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$TOTP, $
 $SN = auth_create('drsn' . $tag, 'Test-Passwort-123!', $RX, 'Sven');   // RootAdmin ohne Verified 18+
 $db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$TOTP, $SN]);
 $SA = auth_create('drsa' . $tag, 'Test-Passwort-123!', 1, 'Sam');      // RootAdmin mit Admin-Systemrolle (wie im Betrieb)
-$allPerms = array_values(array_diff(array_keys(PERMISSIONS), ROLE_OWNER_TOGGLE_PERMS, ROLE_SINGLE_ONLY_PERMS));   // 💬 chat.create: nie automatisch über RootAdmin (Besitzerin 2026-12-14)
+$allPerms = array_values(array_diff(array_keys(PERMISSIONS), ROLE_OWNER_TOGGLE_PERMS, ROLE_GREY_PERMS));   // 💬 chat.create: nie automatisch über RootAdmin (Besitzerin 2026-12-14)
 $hasAll = fn(array $p) => !array_diff($allPerms, $p);
 t(!file_exists(SV_SUPERUSERS_FILE) && !roles_is_superuser(user_load($SU)) && $why($SU) === 'recht', 'ohne RootAdmin-Liste: kein RootAdmin, kein Darkroom-Recht');
 $suList(['@DRSU' . strtoupper($tag), 'drsn' . $tag, 'drsa' . $tag]);

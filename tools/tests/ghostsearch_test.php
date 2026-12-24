@@ -63,7 +63,7 @@ test_2fa_account($owner); test_2fa_account($SU); test_2fa_account($ADM);
 t($owner > 0 && $owner !== $ADM && roles_is_superuser(user_load($SU)), 'Testaufbau: Besitzerin, Admin, Mitglied, RootAdmin');
 
 // ---------- Recht nur als Einzelfreigabe ----------
-t(isset(PERMISSIONS['search.use']) && in_array('search.use', ROLE_SINGLE_ONLY_PERMS, true) && in_array('search.use', UPERM_PLAIN, true), 'Recht search.use: nur Einzelfreigabe');
+t(isset(PERMISSIONS['search.use']) && in_array('search.use', ROLE_SINGLE_ONLY_PERMS, true) && in_array('search.use', ROLE_GREY_PERMS, true) && in_array('search.use', UPERM_PLAIN, true), 'Recht search.use: nur Einzelfreigabe');
 t((int)$db->query("SELECT COUNT(*) FROM role_permissions WHERE permission = 'search.use'")->fetchColumn() === 0, 'keine Rolle bekommt search.use (auch keine Migration)');
 t(!in_array('search.use', roles_guest_permissions(true), true), 'Gäste nie');
 t(!in_array('search.use', user_load($ADM)['permissions'], true) && !in_array('search.use', role_permissions(1, true), true), 'Admin-Systemrolle gibt das Recht nicht');
@@ -138,6 +138,10 @@ foreach (['Gast' => 0, 'Freigeschaltet' => $MEM, 'Besitzerin' => $owner] as $who
 }
 $h = $page($owner, ['q' => 'ロリKANARIEN', 'engine' => 'qwant', 'area' => 'web']);
 t(str_contains($h, 'Diese Suche ist gesperrt.') && str_contains($h, 'https://kein-taeter-werden.de/') && str_contains($h, 'internet-beschwerdestelle.de') && !str_contains($h, 'ロリ') && !str_contains($h, 'KANARIEN'), 'Sperrseite ohne Wiederholung des Begriffs, mit Hilfsangebot');
+t(str_contains($h, SB_NEUTRAL) === false, 'Stufe A: kein neutraler Zusatz');
+$h = $page(0, ['q' => 'teen porn', 'engine' => 'qwant', 'area' => 'web']);
+t(str_contains($h, '0800 22 55 530') && str_contains($h, 'href="tel:08002255530"') && str_contains($h, 'https://www.hilfe-portal-missbrauch.de/') && str_contains($h, 'https://takeitdown.ncmec.org/') && str_contains($h, 'US-Angebot'), 'Sperrseite nennt Anlaufstellen für Betroffene');
+t(str_contains($h, SB_NEUTRAL) && strpos($h, SB_NEUTRAL) < strpos($h, 'kein-taeter-werden.de') && str_contains($h, 'internet-beschwerdestelle.de'), 'Stufe B: neutraler erster Satz, Hilfsangebot darunter');
 foreach (['Freigeschaltet' => $MEM, 'Besitzerin' => $owner] as $who => $uid) {
     $h = $page($uid);
     t(str_contains($h, 'eigene Suche') && strpos($h, 'value="own" selected') !== false && strpos($h, 'value="own"') < strpos($h, 'value="qwant"'), $who . ': eigene Suche erster Eintrag und Standard');
@@ -252,6 +256,18 @@ $db->exec('ALTER TABLE gs_sessions RENAME TO gs_sessions_weg');
 t(gs_tor('pruefen', $H, [GS_COOKIE => $c8], [])[0] === 401, 'Datenbankfehler → zu');
 $db->exec('ALTER TABLE gs_sessions_weg RENAME TO gs_sessions');
 
+// Konto-Übernahme über neues Passwort / 2FA-Zurücksetzen: freigeschaltete Konten nur durch die Besitzerin
+$mt = user_load($MEM);
+t(uperm_takeover_why(user_load($ADM), $mt) !== '' && uperm_takeover_why(user_load($SU), $mt) !== '' && uperm_takeover_why(user_load($owner), $mt) === ''
+    && uperm_takeover_why($mt, $mt) === '' && !preg_match('/GhostSearch|Suche/i', uperm_takeover_why(user_load($ADM), $mt)), 'Übernahme eines freigeschalteten Kontos nur durch die Besitzerin, ohne den Dienst zu nennen');
+t(uperm_takeover_why(user_load($ADM), user_load($MEM2)) === '', 'andere Konten wie bisher');
+// Konto-Export: nur Zahlen und Zeiten
+require_once $root . '/inc/modules/me.php';
+gs_count($MEM); $login($MEM);
+$ex = me_export(user_load($MEM))['ghostsearch'] ?? [];
+t(isset($ex['zaehler']['suchen_an_diesem_tag'], $ex['sitzungen'][0]['angemeldet']) && !preg_match('/wsid|[0-9a-f]{64}/', (string)json_encode($ex)), 'Konto-Export: Zähler und Sitzungs-Zeiten ohne Kennungen');
+t(gs_export_user($MEM2) === [], 'ohne Daten kein Abschnitt');
+
 // Aufräumen, Kontolöschung, keine Suchbegriffe
 t(gs_cleanup(time() + 90000) >= 1 && (int)$db->query('SELECT COUNT(*) FROM gs_sessions')->fetchColumn() === 0, 'Aufräumen löscht Reste');
 $dump = '';
@@ -260,6 +276,24 @@ $dump .= json_encode($db->query('SELECT * FROM audit_log')->fetchAll(PDO::FETCH_
 t(!str_contains($dump, 'KANARIENWORT') && !str_contains((string)@file_get_contents($log), 'KANARIENWORT'), 'Suchbegriff nirgends in Datenbank oder Protokoll');
 $gate = (string)file_get_contents($root . '/search-gate.php') . (string)file_get_contents($root . '/tools/suche-tor.php');
 t(!preg_match('/REQUEST_URI|QUERY_STRING/', $gate) && !preg_match('/\$_GET\[\'q\'\]|\$_POST\[\'q\'\]/', $gate . file_get_contents($root . '/inc/modules/ghostsearch.php')), 'Tor und Einlass lesen nie die Suchanfrage');
+
+// ---------- die zwei Listen sind unabhängig: gedachtes Recht, das NUR „einzeln vergeben“ ist (nicht „nur Besitzerin“) ----------
+define('GN_TEST_SINGLE_ONLY', ['media.browse']);
+$SU2 = auth_create('gssv' . $tag, $PW, 1, 'Root2');
+file_put_contents(SV_SUPERUSERS_FILE, "gssu$tag\ngssv$tag\n");
+test_2fa_account($SU2); test_2fa_session($SU2);
+t(!in_array('media.browse', role_permissions(1, true), true), 'nur-einzeln: keine Systemrolle gibt es');
+t(in_array('media.browse', user_load($SU2)['permissions'], true) && !in_array('search.use', user_load($SU2)['permissions'], true), 'nur-einzeln: RootAdmin behält es, das Besitzerin-Recht nicht');
+t(roles_can_grant(user_load($SU2), 'media.browse') && uperm_visible(user_load($SU2), 'media.browse') && !roles_can_grant(user_load($SU2), 'search.use') && !uperm_visible(user_load($SU2), 'search.use'), 'nur-einzeln: RootAdmin sieht und darf es, search.use nicht');
+uperm_grant(user_load($SU2), $MEM2, 'media.browse', null, '', $web);
+t(in_array('media.browse', user_load($MEM2)['permissions'], true) && uperm_takeover_why(user_load($SU2), user_load($MEM2)) === '', 'nur-einzeln: RootAdmin vergibt es einzeln, Zugangsdaten wie sonst');
+roles_set_perms(user_load($owner), $RG, ['media.browse', 'search.use']);
+t(roles_raw_perms($RG) === [], 'nur-einzeln: auch nie in eine Rolle');
+// 18+-Rechte wie bisher: RootAdmin hat die nur-Besitzerin-Rechte über seinen Status, nur die Grauzone nicht
+$p18 = user_load($SU2)['permissions'];
+t(!array_diff(array_diff(ROLE_OWNER_GRANT_PERMS, ROLE_GREY_PERMS), $p18) && !array_intersect(ROLE_GREY_PERMS, $p18) && roles_can_grant(user_load($SU2), 'darkroom.access') && uperm_visible(user_load($SU2), 'darkroom.access'),
+    '18+-Rechte beim RootAdmin unverändert (Status, vergeben, sichtbar); search.use nicht');
+t(ROLE_GREY_PERMS === ['search.use'] && in_array('search.use', ROLE_OWNER_GRANT_PERMS, true) && in_array('search.use', ROLE_SINGLE_ONLY_PERMS, true), 'search.use steht in allen drei Listen');
 
 echo "\n" . ($n - $fails) . "/$n Tests ok ($engine)\n";
 rmrf($tmp);

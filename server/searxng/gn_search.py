@@ -36,6 +36,9 @@ import sperre
 
 IMAGE_MAX = 5 * 1024 * 1024
 BODY_MAX = 8 * 1024
+PREFS_MAX = 32 * 1024      # das Einstellungs-Formular hat ein Feld je ausgeschalteter Quelle
+FIELDS_MAX = 400
+CHUNK, OVERLAP = 15000, 500
 MAX_ENGINES = 8
 STATE_FILE = os.environ.get("GN_SEARCH_STATE", "")
 BLOCKED = ("/autocompleter", "/config", "/stats", "/metrics", "/favicon_proxy")
@@ -51,7 +54,7 @@ def clean_query(q):
 
 def clean_pairs(encoded):
     out = []
-    for key, val in parse_qsl(encoded, keep_blank_values=True, max_num_fields=60):
+    for key, val in parse_qsl(encoded, keep_blank_values=True, max_num_fields=FIELDS_MAX):
         if not ALLOWED_KEYS.match(key):
             continue
         if key == "q":
@@ -60,29 +63,42 @@ def clean_pairs(encoded):
     return urlencode(out)
 
 
+NEUTRAL = ("Diese Wortkombination ist zum Schutz von Kindern gesperrt. Das kann auch eine harmlose Frage treffen – "
+           "dann formuliere sie bitte anders.")
 BLOCK_PAGE = """<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>Suche gesperrt</title><style>
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:#040609;color:#e2e8f0;font:16px/1.6 system-ui,sans-serif}
 main{max-width:36rem;margin:24px;padding:28px;border-radius:14px;background:#0b121b}h1{font-size:1.3rem;margin:0 0 .8rem}a{color:#8fe3ee;display:inline-block;min-height:28px}
 a:focus-visible{outline:2px solid #f3c262;outline-offset:2px}</style></head><body><main><h1>Diese Suche ist gesperrt.</h1>
-<p>Wenn dich sexuelle Gedanken an Kinder beschäftigen: <a href="https://kein-taeter-werden.de/" rel="noreferrer">kein-taeter-werden.de</a> hilft kostenlos und vertraulich.
+@NEUTRAL@<p>Wenn dich sexuelle Gedanken an Kinder beschäftigen: <a href="https://kein-taeter-werden.de/" rel="noreferrer">kein-taeter-werden.de</a> hilft kostenlos und vertraulich.
 Inhalte, die Kindern schaden, kannst du bei der <a href="https://www.internet-beschwerdestelle.de/" rel="noreferrer">Internet-Beschwerdestelle</a> melden.</p>
+<p>Bist du selbst betroffen? Kostenlose, anonyme Beratung gibt das Hilfe-Telefon Sexueller Missbrauch: <a href="tel:08002255530">0800 22 55 530</a> ·
+<a href="https://www.hilfe-portal-missbrauch.de/" rel="noreferrer">hilfe-portal-missbrauch.de</a></p>
+<p>Sind Nacktbilder von dir von vor deinem 18. Geburtstag im Netz? Beim Entfernen hilft (US-Angebot):
+<a href="https://takeitdown.ncmec.org/" rel="noreferrer">takeitdown.ncmec.org</a></p>
 <p><a href="/">Zur Suche</a></p></main></body></html>"""
 
 
-def is_blocked(encoded):
-    """Enthält irgendein q dieser Daten eine gesperrte Suche? Fehler ⇒ ja. (auch das um „!…“ bereinigte q)"""
+def block_level(encoded):
+    """'' = frei, 'a'/'b' = irgendein q dieser Daten ist gesperrt (auch das um „!…“ bereinigte q). Fehler der Prüfung ⇒ 'b'.
+    Ein Formfehler (zu viele Felder) ist keine Sperre: ValueError → 400."""
+    pairs = parse_qsl(encoded, keep_blank_values=True, max_num_fields=FIELDS_MAX)
     try:
-        for key, val in parse_qsl(encoded, keep_blank_values=True, max_num_fields=60):
-            if key == "q" and (sperre.blocked(val) or sperre.blocked(clean_query(val))):
-                return True
-        return False
+        found = ""
+        for key, val in pairs:
+            if key == "q":
+                for text in (val, clean_query(val)):
+                    level = sperre.level(text)
+                    if level == "a":
+                        return "a"
+                    found = found or level
+        return found
     except Exception:  # pylint: disable=broad-except
-        return True
+        return "b"
 
 
-def _block_page(start_response):
-    body = BLOCK_PAGE.encode("utf-8")
+def _block_page(start_response, level):
+    body = BLOCK_PAGE.replace("@NEUTRAL@", "" if level == "a" else "<p>%s</p>\n" % NEUTRAL).encode("utf-8")
     start_response("200 OK", [("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(body))),
                               ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"), ("X-Robots-Tag", "noindex, nofollow")])
     return [body]
@@ -105,11 +121,28 @@ def _texts(value, depth=0):
             yield from _texts(getattr(value, field, None), depth + 1)
 
 
+def _decoded(text):
+    """Adressen auch mehrfach kodiert lesbar machen (%25C3… → …)"""
+    for _ in range(6):
+        plain = unquote(text)
+        if plain == text:
+            break
+        text = plain
+    return text
+
+
 def result_blocked(result):
-    """Treffer (Titel, Adresse, Beschreibung, Bild-/Video-Angaben) zusammen geprüft; Fehler ⇒ gesperrt."""
+    """Treffer (Titel, Adresse, Beschreibung, Bild-/Video-Angaben) zusammen geprüft, in voller Länge; Fehler ⇒ gesperrt."""
     try:
-        parts = [unquote(t) if t.startswith(("http:", "https:", "//")) else t for t in _texts(result)]
-        return sperre.blocked(" \n ".join(parts)[:19000])
+        parts = []
+        for t in _texts(result):
+            parts.append(t)
+            if "%" in t:
+                parts.append(_decoded(t))
+        text = " \n ".join(parts)
+        url = result.get("url") if isinstance(result, dict) else getattr(result, "url", "")
+        url = url if isinstance(url, str) else ""
+        return any(sperre.result_blocked(text[i:i + CHUNK], url) for i in range(0, max(len(text), 1), CHUNK - OVERLAP))
     except Exception:  # pylint: disable=broad-except
         return True
 
@@ -171,27 +204,29 @@ class Guard:
         if any(norm == b or norm.startswith(b + "/") for b in BLOCKED):
             return _plain(start_response, "404 NOT FOUND", "Gibt es hier nicht.")
         method = environ.get("REQUEST_METHOD", "GET").upper()
+        ctype = environ.get("CONTENT_TYPE", "").lower()
+        is_form = ctype.startswith("application/x-www-form-urlencoded")
+        limit = PREFS_MAX if norm == "/preferences" else BODY_MAX
         try:
             # Suchsperre zuerst, für jeden Weg: Adresse und Formular, jede Seite, jede Methode
-            if is_blocked(environ.get("QUERY_STRING", "")):
-                return _block_page(start_response)
-            if method == "POST" and environ.get("CONTENT_TYPE", "").lower().startswith("application/x-www-form-urlencoded"):
+            level = block_level(environ.get("QUERY_STRING", ""))
+            if level:
+                return _block_page(start_response, level)
+            if method == "POST" and is_form:
                 size = int(environ.get("CONTENT_LENGTH") or 0)
-                if size < 0 or size > BODY_MAX:
+                if size < 0 or size > limit:
                     return _plain(start_response, "413 PAYLOAD TOO LARGE", "Zu lang.")
                 raw = environ["wsgi.input"].read(size)
                 environ["wsgi.input"] = io.BytesIO(raw)
-                if is_blocked(raw.decode("utf-8", "replace")):
-                    return _block_page(start_response)
+                level = block_level(raw.decode("utf-8", "replace"))
+                if level:
+                    return _block_page(start_response, level)
             if norm in ("/", "/search"):
                 environ["QUERY_STRING"] = clean_pairs(environ.get("QUERY_STRING", ""))
                 if method == "POST":
-                    if not environ.get("CONTENT_TYPE", "").lower().startswith("application/x-www-form-urlencoded"):
+                    if not is_form:
                         return _plain(start_response, "415 UNSUPPORTED MEDIA TYPE", "Nur das Suchformular.")
-                    length = int(environ.get("CONTENT_LENGTH") or 0)
-                    if length < 0 or length > BODY_MAX:
-                        return _plain(start_response, "413 PAYLOAD TOO LARGE", "Zu lang.")
-                    body = clean_pairs(environ["wsgi.input"].read(length).decode("utf-8", "replace")).encode("ascii")
+                    body = clean_pairs(environ["wsgi.input"].read().decode("utf-8", "replace")).encode("ascii")
                     environ["wsgi.input"] = io.BytesIO(body)
                     environ["CONTENT_LENGTH"] = str(len(body))
             elif method in ("GET", "HEAD") and norm == "/preferences":
@@ -241,6 +276,20 @@ def _validate_token(self, engine):
 
 
 searx.preferences.Preferences.validate_token = _validate_token
+
+_save = searx.preferences.EnginesSetting.save
+
+
+def _save_engines(self, resp):
+    """Ohne den Kopf der Besitzerin kommt keine ungefilterte Quelle als „an“ ins Cookie."""
+    if not full_access():
+        for key, on in list(self.choices.items()):
+            if on and not self.default_choices.get(key) and not engine_allowed(key.rsplit("__", 1)[0], False):
+                self.choices[key] = False
+    return _save(self, resp)
+
+
+searx.preferences.EnginesSetting.save = _save_engines
 
 _state_lock = threading.Lock()
 

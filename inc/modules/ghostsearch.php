@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * GhostSearch – zwei getrennte Teile:
- *  1. Die öffentliche Seite ghostsearch.php (gs_engines): Suchfeld mit Auswahl der Suchmaschine. Die Anfrage geht direkt vom Browser zur
- *     gewählten Suchmaschine; unser Server sieht den Suchbegriff nie (kein Absenden an uns, kein Protokoll, kein Vorschlagsdienst).
+ *  1. Die öffentliche Seite ghostsearch.php (gs_engines): Suchfeld mit Auswahl der Suchmaschine. Der Begriff geht kurz an unseren Server
+ *     (nur zur Prüfung auf die feste Suchsperre), dann leitet er zur gewählten Suchmaschine weiter; nichts wird gespeichert oder protokolliert,
+ *     kein Vorschlagsdienst.
  *  2. Die eigene Suche (SearXNG auf search.<domain>, server/module/85-search.sh): Grauzone, darum NUR die Besitzerin oder eine
  *     ausdrückliche Einzelfreigabe „search.use“ am Konto (inc/core/userperms.php) – nie aus einer Rolle, nie von selbst für RootAdmins.
  *     Für alle anderen steht davon nichts im HTML (gs_link_url). Quellen ohne sicheren Filter bekommt nur die Besitzerin (X-GN-Voll).
@@ -34,7 +35,7 @@ const GS_SIG_CONTEXT = 'gn-search-tor-v1|';
 
 // ---------------------------------------------------------------- Öffentliche Suchmaschinen-Auswahl
 
-const GS_AREAS = ['web' => 'Web', 'images' => 'Bilder', 'videos' => 'Videos', 'maps' => 'Karten'];
+const GS_AREAS = ['web' => 'Web', 'images' => 'Bilder', 'videos' => 'Videos', 'maps' => 'Landkarten'];
 const GS_DEFAULT_ENGINE = 'qwant';
 /**
  * Suchmaschinen für alle (außerhalb der USA zuerst). Adressen (geprüft 2026-12-23): OpenSearch-Beschreibungen von qwant.com, ecosia.org,
@@ -82,7 +83,7 @@ function gs_choices(string $own): array {
 }
 
 /**
- * Was passiert mit dem abgeschickten Formular der öffentlichen Seite? → ['was' => 'nichts' | 'gesperrt' | 'weiter', 'code' => 303|307, 'url' => …].
+ * Was passiert mit dem abgeschickten Formular der öffentlichen Seite? → ['was' => 'nichts' | 'gesperrt' | 'weiter', 'code' => 303|307, 'url' => …, bei gesperrt 'stufe' => 'a'|'b'].
  * Zuerst die feste Suchsperre (inc/modules/searchblock.php, für alle). Der Begriff wird nirgends gespeichert; zur eigenen Suche geht er nur
  * im Inhalt der Anfrage (307), nie in der Adresse.
  */
@@ -90,7 +91,8 @@ function gs_public_target(array $post, string $own): array {
     require_once __DIR__ . '/searchblock.php';
     $q = is_string($post['q'] ?? null) ? trim($post['q']) : '';
     if ($q === '') return ['was' => 'nichts', 'code' => 200, 'url' => ''];
-    if (strlen($q) > 4000 || sb_blocked($q)) return ['was' => 'gesperrt', 'code' => 200, 'url' => ''];
+    $stufe = strlen($q) > 4000 ? 'b' : sb_level($q);
+    if ($stufe !== '') return ['was' => 'gesperrt', 'code' => 200, 'url' => '', 'stufe' => $stufe];
     $engines = gs_choices($own);
     $default = $own !== '' ? 'own' : GS_DEFAULT_ENGINE;
     $k = is_string($post['engine'] ?? null) && isset($engines[$post['engine']]) ? $post['engine'] : $default;
@@ -344,6 +346,19 @@ function gs_session_check(string $raw, ?int $now = null): array {
         error_log('ghostsearch: Tor-Prüfung fehlgeschlagen – ' . get_class($e));
         return ['fehler', 0];
     }
+}
+/** Konto-Export (me_export): Zähler und Tor-Sitzungen (nur Zeiten) – Suchbegriffe gibt es nirgends */
+function gs_export_user(int $uid): array {
+    if (setting('ghostsearch_schema', '0') !== '1') return [];
+    $db = site_db();
+    $u = $db->prepare('SELECT dk, n, mk, mn FROM gs_usage WHERE user_id = ?'); $u->execute([$uid]);
+    $row = $u->fetch(PDO::FETCH_ASSOC); $u->closeCursor();
+    $s = $db->prepare('SELECT created, seen FROM gs_sessions WHERE user_id = ? ORDER BY created'); $s->execute([$uid]);
+    $sessions = array_map(fn($r) => ['angemeldet' => date('c', (int)$r['created']), 'zuletzt' => date('c', (int)$r['seen'])], $s->fetchAll(PDO::FETCH_ASSOC));
+    $out = [];
+    if ($row) $out['zaehler'] = ['tag' => (string)$row['dk'], 'suchen_an_diesem_tag' => (int)$row['n'], 'letzte_minute' => (int)$row['mk'] > 0 ? date('c', (int)$row['mk'] * 60) : null, 'suchen_in_dieser_minute' => (int)$row['mn']];
+    if ($sessions) $out['sitzungen'] = $sessions;
+    return $out;
 }
 function gs_revoke_ws(string $wsid): void {
     if ($wsid === '' || setting('ghostsearch_schema', '0') !== '1') return;

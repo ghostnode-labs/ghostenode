@@ -32,6 +32,9 @@ PY
 cat > "$S/searx/preferences.py" <<'PY'
 class Preferences:
     def validate_token(self, engine): return True
+class EnginesSetting:
+    def __init__(self, choices, default): self.choices = choices; self.default_choices = default
+    def save(self, resp): return dict(self.choices)
 PY
 cat > "$S/searx/utils.py" <<'PY'
 def searxng_useragent(): return "SearXNG/test"
@@ -97,11 +100,28 @@ class C:
         self.answers = A()
 c = C(); g.filter_results(c)
 t(list(c.main_results_map) == [2] and not c.infoboxes and c.suggestions == {"katze"} and not c.corrections and not c.answers._answerlist, "Treffer, Infobox, Vorschläge gefiltert")
+real_scan = g.sperre.scan
 g.sperre.scan = lambda s: (_ for _ in ()).throw(RuntimeError())
 status, out = run("/search", "POST", body="q=katze")
 t("Diese Suche ist gesperrt." in out, "Fehler in der Prüfung → gesperrt")
 c = C(); g.filter_results(c)
 t(not c.main_results_map and not c.suggestions, "Fehler in der Prüfung → keine Treffer")
+g.sperre.scan = real_scan
+flask.request.headers = {"X-GN-Voll": "1"}
+big = "&".join("engine_q%d=on" % i for i in range(120))
+t("gesperrt" not in run("/preferences", "POST", body=big)[1] and run("/preferences", "POST", body=big)[0].startswith("200"), "120 Felder sind keine gesperrte Suche")
+t(run("/preferences", "POST", body="&".join("a%d=1" % i for i in range(401)))[0].startswith("400"), "zu viele Felder → 400, nicht die Sperrseite")
+t(run("/preferences", "POST", body="a=" + "x" * 20000)[0].startswith("200") and run("/preferences", "POST", body="a=" + "x" * 40000)[0].startswith("413"), "Einstellungs-Formular bis 32 KB")
+t("Wortkombination" in run("/search", "POST", body="q=teen+porn")[1] and "Wortkombination" not in run("/search", "POST", body="q=loli")[1], "Stufe B mit neutralem ersten Satz")
+t(g.result_blocked({"url": "https://x/%25E3%2583%25AD%25E3%2583%25AA"}), "mehrfach kodierte Adresse")
+t(g.result_blocked({"title": "a " * 12000, "content": "lolicon"}) and g.result_blocked({"title": "a " * 30000 + " lolicon"}) and not g.result_blocked({"title": "a " * 30000}), "Treffer in voller Länge")
+def cookie():
+    e = searx.preferences.EnginesSetting({"a__general": True, "b__general": True}, {"a__general": False, "b__general": False})
+    return e.save(None)
+flask.request.headers = {}
+t(cookie() == {"a__general": True, "b__general": False}, "ohne Kopf keine ungefilterte Quelle im Cookie")
+flask.request.headers = {"X-GN-Voll": "1"}
+t(cookie()["b__general"] is True, "mit Kopf bleibt die Wahl")
 sys.exit(0 if all(ok) else 1)
 PY
 ( cd "$T" && PYTHONPATH="$S:$REPO/server/searxng" GN_SEARCH_CHECK=1 python3 -B t.py ); t $(( $? == 0 )) "Hülle: Filter, Sperren, Quellen-Zugang, Bildgrenze"
@@ -185,6 +205,34 @@ C=$SEARCH_CONF_DIR/settings.yml
 E=$SEARCH_ENV; [ "$(stat -c %a "$E")" = 640 ] && grep -q "^GS_HOST='search.example.org'" "$E" && grep -q "^GS_KEY='A\{64\}'" "$E" && has "$LOG" "chown root:ghostnode $E.neu"; t $(( $? == 0 )) "search-tor.env 0640 root:ghostnode"
 
 U=$SEARCH_UNIT_DIR/ghostnode-search.service
+W=$SEARCH_UNIT_DIR/ghostnode-search-wacht.service
+grep -qx 'After=network-online.target nftables.service' "$U" && grep -qx 'PartOf=nftables.service' "$U" && grep -q '^Wants=.*ghostnode-search-wacht.service' "$U"; t $(( $? == 0 )) "Unit hängt an nftables und am Wächter"
+WS=$SEARCH_CONF_DIR/wacht.sh
+grep -qx 'BindsTo=ghostnode-search.service' "$W" && grep -qF "/bin/sh $WS;" "$W" && sh -n "$WS"; t $(( $? == 0 )) "Wächter-Unit ruft sein Skript"
+# das Wächter-Skript echt ausgeführt (nft/systemctl als Skripte): vorhanden → nichts, fehlt → laden, Laden scheitert → stoppen
+( mkdir -p "$T/wbin"; cat > "$T/wbin/nft" <<'SH'
+#!/bin/sh
+echo "nft $*" >> "$WLOG"
+case "$1" in list) [ -f "$WDIR/da" ] && echo 'meta skuid 999 oifname "lo" reject' ;; -f) [ ! -f "$WDIR/kaputt" ] ;; esac
+SH
+  printf '#!/bin/sh\necho "systemctl $*" >> "$WLOG"\n' > "$T/wbin/systemctl"; chmod +x "$T/wbin/"*
+  unset -f nft systemctl; export PATH="$T/wbin:$PATH" WLOG=$T/w.log WDIR=$T/wbin; search_watch_script | sed "s#^[^ #]*/nft #nft #; s# [^ ]*/nft -f# nft -f#" > "$T/w.sh"
+  : > "$WLOG"; : > "$T/wbin/da"; sh "$T/w.sh"; [ "$(grep -c . "$WLOG")" = 1 ] || exit 1
+  rm "$T/wbin/da"; : > "$WLOG"; sh "$T/w.sh"; grep -q '^nft -f ' "$WLOG" && ! grep -q '^systemctl' "$WLOG" || exit 2
+  : > "$T/wbin/kaputt"; : > "$WLOG"; sh "$T/w.sh"; grep -q '^systemctl stop --no-block ghostnode-search.service' "$WLOG" || exit 3 ); t $(( $? == 0 )) "Wächter-Skript: zu statt offen"
+# Startbefehl nach dem Umbenennen: echtes venv (echte Shebangs/Verweise), Aufruf genau wie in der Unit
+( R=$T/reloc; command python3 -m venv --without-pip "$R/v.neu/venv" || exit 1
+  sp=$(echo "$R"/v.neu/venv/lib/python*/site-packages); mkdir -p "$sp/granian"; : > "$sp/granian/__init__.py"
+  printf 'import sys\nprint("gestartet", sys.prefix)\n' > "$sp/granian/__main__.py"
+  printf '#!%s/v.neu/venv/bin/python\nprint(1)\n' "$R" > "$R/v.neu/venv/bin/granian"; chmod +x "$R/v.neu/venv/bin/granian"
+  mv "$R/v.neu" "$R/v"; ln -s "$R/v" "$R/current"
+  SEARCH_BASE=$R; line=$(search_unit_text | sed -n 's/^ExecStart=//p'); read -r -a argv <<< "$line"
+  [ "${argv[1]} ${argv[2]}" = '-m granian' ] || exit 2
+  out=$("${argv[@]}") || exit 3; [ "$out" = "gestartet $R/current/venv" ] || exit 4
+  "$R/current/venv/bin/granian" >/dev/null 2>&1 && exit 5; exit 0 ); t $(( $? == 0 )) "Startbefehl läuft nach dem Umbenennen (das Start-Skript mit Shebang täte es nicht)"
+Q=$V/quellcode
+ok_q=1; for f in gn_search.py sperre.py sperrliste.json settings.yml gs.css katalog.py requirements.txt; do cmp -s "$Q/$f" "$REPO/server/searxng/$f" && grep -q "/_gn/quellcode/$f" "$Q/index.html" || ok_q=0; done
+[ "$ok_q" = 1 ] && grep -q '@SECRET@' "$Q/settings.yml"; t $(( $? == 0 )) "Quellcode-Angebot vollständig, ohne Schlüssel"
 for l in 'User=gn-search' 'StandardOutput=null' 'StandardError=null' 'NoNewPrivileges=true' 'ProtectSystem=strict' 'CapabilityBoundingSet=' 'MemoryMax=400M' 'LimitCORE=0'; do grep -qxF "$l" "$U"; t $(( $? == 0 )) "Unit: $l"; done
 grep -q -- '--host 127.0.0.1 --port 18190' "$U" && grep -q -- '--no-access-log --no-log' "$U"; t $(( $? == 0 )) "nur 127.0.0.1, keine Protokolle"
 grep -q '^ExecStartPre=+.* -f .*search.nft$' "$U"; t $(( $? == 0 )) "Netz-Sperre vor jedem Start (sonst startet der Dienst nicht)"
@@ -195,6 +243,7 @@ command -v nft >/dev/null 2>&1; if [ "$(type -t nft)" = function ] && [ -x /usr/
     sed 's/"gn-search"/"root"/' "$N" > "$T/nft.chk"; command nft -c -f "$T/nft.chk" >/dev/null 2>&1; t $(( $? == 0 )) "nft: Regeln syntaktisch gültig"; fi
 
 NG=$SEARCH_NGINX_DIR/sites-enabled/ghostnode-search.conf
+has "$NG" "add_header Content-Security-Policy \"default-src 'none'; script-src 'self';" && has "$NG" "frame-ancestors 'none'"; t $(( $? == 0 )) "nginx: CSP auf der Such-Adresse"
 [ "$(grep -c 'access_log off;' "$NG")" -ge 2 ] && [ "$(grep -c 'error_log /dev/null crit;' "$NG")" = 2 ] && ! grep -q 'access_log /' "$NG"; t $(( $? == 0 )) "nginx: keine Protokolle"
 has "$NG" 'auth_request /_gn_tor/pruefen;' && has "$NG" 'auth_request /_gn_tor/suche;' && has "$NG" 'error_page 401 = @gn_tor_anmelden;'; t $(( $? == 0 )) "nginx: Tor vor allem, Suchen werden gezählt"
 [ "$(grep -c 'auth_request off;' "$NG")" = 3 ]; t $(( $? == 0 )) "nginx: nur Einlass, Anmelde- und Grenz-Seite ohne Tor"
@@ -216,6 +265,13 @@ K1=$(cat "$SEARCH_CONF_DIR/secret"); rand() { printf 'B%.0s' $(seq 1 "$1"); }
 ( SEARCH_COMMIT=$(printf 'd%.0s' {1..40}); HEALTH=0; ARGS=(); curl() { case "$*" in *healthz*) [ "$(readlink "$SEARCH_BASE/current")" = "$V" ] && echo OK ;; esac; return 0; }; search_install ) >/dev/null 2>&1; rc=$?
 [ "$rc" != 0 ] && [ "$(readlink "$SEARCH_BASE/current")" = "$V" ] && grep -q 'zurück auf' "$OUT"; t $(( $? == 0 )) "Rückweg auf die vorige Version"
 
+# Rückweg auch bei gleichem Commit: eigene Datei + Unit + Einstellungen zurück, Suchsperre bleibt neu
+cp "$U" "$T/unit.gut"; echo '# guter Stand' >> "$V/gn_search.py"; echo '# alte Sperre' > "$V/sperre.py"; : > "$OUT"
+( ARGS=(); curl() { case "$*" in *healthz*) grep -q '# guter Stand' "$V/gn_search.py" && echo OK ;; esac; return 0; }; search_install ) >/dev/null 2>&1; rc=$?
+[ "$rc" != 0 ] && grep -q '# guter Stand' "$V/gn_search.py" && cmp -s "$V/sperre.py" "$REPO/server/searxng/sperre.py" && cmp -s "$U" "$T/unit.gut" && grep -q 'zurück auf den vorigen' "$OUT"; t $(( $? == 0 )) "Rückweg bei gleicher Commit-Nummer"
+( ARGS=(); search_install ) >/dev/null 2>&1; [ ! -e "$SEARCH_BASE/.vorher" ] && cmp -s "$V/gn_search.py" "$REPO/server/searxng/gn_search.py"; t $(( $? == 0 )) "gesundes Update: neue Dateien, kein Rest"
+: > "$SEARCH_CONF_DIR/benutzer-angelegt"; id() { [ "$1 ${2:-}" = "-u gn-search" ] && return 0; command id "$@"; }; userdel() { echo "userdel $*" >> "$LOG"; }
+
 # Aufräumen, Befehl, Zustand
 printf '{"qwant (fr)": {"ok": 1700000000}}' > "$T/state.json"
 : > "$OUT"; ( ARGS=(check); cmd_search ) >/dev/null 2>&1; has "$OUT" 'Netz-Sperre aktiv'; t $(( $? == 0 )) "check meldet Netz-Sperre"
@@ -224,6 +280,7 @@ printf '{"qwant (fr)": {"ok": 1700000000}}' > "$T/state.json"
 ( ARGS=(remove); search_remove </dev/null ) >/dev/null 2>&1; t $(( $? != 0 )) "remove ohne Bestätigung bricht ab"
 ( ARGS=(remove --ja); cmd_search ) >/dev/null 2>&1; t $(( $? == 0 )) "remove läuft"
 [ ! -e "$SEARCH_ENV" ] && [ ! -e "$SEARCH_BASE" ] && [ ! -e "$SEARCH_CONF_DIR" ] && [ ! -e "$NG" ] && [ ! -e "$U" ] && has "$LOG" 'nft delete table inet ghostnode_search'; t $(( $? == 0 )) "alles weg (Tor-Schlüssel zuerst)"
+[ ! -e "$W" ] && has "$LOG" 'userdel gn-search'; t $(( $? == 0 )) "remove: Wächter weg, selbst angelegter Benutzer entfernt"
 grep -q 'if search_installed; then ( search_install ) || warn' "$RSRC"; t $(( $? == 0 )) "„ghostnode update“ nur wenn eingerichtet, Fehler stoppen nichts"
 
 echo "search_root_test: $PASS ok, $FAILN Fehler"
