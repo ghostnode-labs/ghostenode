@@ -671,6 +671,10 @@ function vd_run(int $budget = 540): string {
             $msg = MA_SFTP_MSG[$e->getMessage()] ?? MA_SFTP_MSG['fehler'];
             $db->prepare('UPDATE video_dl SET versuche = versuche + 1 WHERE id = ?')->execute([$id]);
             $set((int)$row['versuche'] + 1 >= VD_TRIES ? 'fehler' : 'neu', $msg); $fail++;
+        } catch (RuntimeException $e) {   // Ablegen (ma_box_put, feste Texte): zählt als Versuch
+            if ($login !== null) ma_sftp(['-rm ' . ma_q($teil)], $login, 20);
+            $db->prepare('UPDATE video_dl SET versuche = versuche + 1 WHERE id = ?')->execute([$id]);
+            $set((int)$row['versuche'] + 1 >= VD_TRIES ? 'fehler' : 'neu', $e->getMessage()); $fail++;
         } catch (Throwable $e) {
             if ($login !== null) ma_sftp(['-rm ' . ma_q($teil)], $login, 20);
             error_log('video-dl: ' . get_class($e) . ' ' . $e->getFile() . ':' . $e->getLine());
