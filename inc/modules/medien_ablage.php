@@ -77,6 +77,19 @@ function ma_folder_match(string $name, array $list): string {
     foreach ($list as $x) if (mb_strtolower((string)$x) === mb_strtolower($name)) return (string)$x;
     return $name;
 }
+/** Von der Seite gewählter Ordner, geprüft und wie vorhanden geschrieben. $all = false (SFW-Seite): nie verraten, wie ein anderer Ordner geschrieben ist */
+function ma_folder_pick($wish, bool $all): string {
+    $folder = ma_folder(is_string($wish) ? $wish : '');
+    if ($folder === '') return '';
+    $s = ma_folder_store();
+    return ma_folder_match($folder, array_merge($all ? $s['box'] : [], $s['sfw']));
+}
+/** Zuletzt gewählten Ordner merken (je Modus) */
+function ma_folder_remember(string $folder, bool $all): void {
+    $s = ma_folder_store();
+    ma_folder_store(['letzter' => [$all ? 'nsfw' : 'sfw' => $folder] + $s['letzter']]
+        + ($folder !== '' && !$all && !in_array($folder, $s['sfw'], true) ? ['sfw' => array_slice(array_merge([$folder], $s['sfw']), 0, 200)] : []));
+}
 /** Auswahl für die Seite. SFW-Seite: nur Ordner, die schon für SFW benutzt wurden – sonst alle auf der Box (höchstens alle 10 Minuten neu gelesen). */
 function ma_folders(bool $all): array {
     $s = ma_folder_store();
@@ -427,12 +440,9 @@ function ma_api(array $u, array $G, string $act, array $in): array {
     switch ($act) {
         case 'ablage_add':
             $tok = json_decode((string)($in['tokens'] ?? ''), true);
-            $s = ma_folder_store();
-            $folder = ma_folder(is_string($in['ordner'] ?? null) ? $in['ordner'] : '');
-            if ($folder !== '') $folder = ma_folder_match($folder, array_merge($all ? $s['box'] : [], $s['sfw']));   // auf der SFW-Seite nie verraten, wie ein anderer Ordner geschrieben ist
+            $folder = ma_folder_pick($in['ordner'] ?? '', $all);
             $r = ma_add($u, $G, is_array($tok) ? array_values($tok) : [], $folder);
-            if ($r['neu'] + $r['schon'] > 0) ma_folder_store(['letzter' => [$all ? 'nsfw' : 'sfw' => $folder] + $s['letzter']]
-                + ($folder !== '' && !$all && !in_array($folder, $s['sfw'], true) ? ['sfw' => array_slice(array_merge([$folder], $s['sfw']), 0, 200)] : []));
+            if ($r['neu'] + $r['schon'] > 0) ma_folder_remember($folder, $all);
             return $r + ['ordner' => $folder, 'stand' => ma_status($uid, $all) + ['live' => ma_live($uid, $all)]];
         case 'ablage_ordner':
             if (session_status() === PHP_SESSION_ACTIVE) session_write_close();   // der Blick auf die Box kann ein paar Sekunden dauern
@@ -542,22 +552,11 @@ function ma_run(int $budget = 540): string {
         if ($dir !== '') {
             $k = mb_strtolower($dir);
             if (!isset($dirOf[$k])) {
-                if ($dirs === null) {
-                    if (($dirs = ma_box_dirs($login, $why)) === null) { $wait = MA_SFTP_MSG[$why ?: 'fehler']; break; }
-                    ma_folder_store(['box' => $dirs, 'zeit' => time()]);
-                }
-                $real = ma_folder_match($dir, $dirs);
-                if (!in_array($real, $dirs, true)) {
-                    $r = ma_sftp(['mkdir ' . ma_q($real)], $login, 30);
-                    if (in_array($e = ma_sftp_error($r), ['auth', 'hostkey', 'netz', 'zeit'], true)) { $wait = MA_SFTP_MSG[$e]; break; }
-                    if ($e !== '') { $again('Der Ordner lässt sich nicht anlegen.'); $fail++; continue; }
-                    $dirs[] = $real;
-                    ma_folder_store(['box' => $dirs, 'zeit' => time()]);
-                }
-                $in = ma_box_list_in($login, $real, $why);
-                if ($in === null) { if (in_array($why, ['auth', 'hostkey', 'netz', 'zeit'], true)) { $wait = MA_SFTP_MSG[$why]; break; } $again('Der Ordner lässt sich nicht öffnen.'); $fail++; continue; }
-                $dirOf[$k] = $real;
-                $haves[$k] = array_fill_keys(array_map('mb_strtolower', $in), true);
+                $o = ma_box_folder($login, $dir, $dirs);
+                if (isset($o['warten'])) { $wait = $o['warten']; break; }
+                if (isset($o['fehler'])) { $again($o['fehler']); $fail++; continue; }
+                $dirOf[$k] = $o['name'];
+                $haves[$k] = $o['have'];
             }
             $dir = $dirOf[$k] . '/';
         }
@@ -584,23 +583,13 @@ function ma_run(int $budget = 540): string {
             if (($open = ma_open($uid, $pl['m'], $c)) !== '') { $set('neu'); if ($open === 'tor') { $wait = MA_WAIT_TOR; continue; } break; }
             $path = stream_get_meta_data($fh)['uri'];
             ma_progress($id, 'ablegen', 0, $size, true);
-            $r = ma_sftp(['put ' . ma_q($path) . ' ' . ma_q($teil), '-chmod 644 ' . ma_q($teil)], $login, 900,
-                ['tick' => function (int $pid) use ($id, $path, $size) { if (($pos = ma_read_pos($pid, $path)) !== null) ma_progress($id, 'ablegen', $pos, $size); }]);   // Zwischendatei ist 0600 – auf dem Laufwerk soll sie normal lesbar sein
-            if (($e = ma_sftp_error($r)) !== '') throw new MaBoxError($e);
-            if (ma_box_size($login, $teil) !== $size) throw new RuntimeException('Übertragung unvollständig.');
-            if (($open = ma_open($uid, $pl['m'], $c)) !== '') {
-                $set('neu'); ma_sftp(['-rm ' . ma_q($teil)], $login, 30);
-                if ($open === 'tor') { $wait = MA_WAIT_TOR; continue; }
-                break;
-            }
-            $r = ma_sftp(['rename -l ' . ma_q($teil) . ' ' . ma_q($dir . $name)], $login, 30);   // überschreibt nie
-            if ($r['rc'] !== 0) {
-                if (ma_box_size($login, $dir . $name) === null) throw new RuntimeException('Umbenennen auf der Storage Box fehlgeschlagen.');
-                ma_sftp(['-rm ' . ma_q($teil)], $login, 30);
-                $have[mb_strtolower($name)] = true; $set('da', '', 0, 0, $name); $done++; continue;
-            }
+            $put = ma_box_put($login, $path, $size, $teil, $dir . $name,
+                function (int $pid) use ($id, $path, $size) { if (($pos = ma_read_pos($pid, $path)) !== null) ma_progress($id, 'ablegen', $pos, $size); },
+                fn() => ma_open($uid, $pl['m'], $c));
+            if ($put === 'tor') { $set('neu'); $wait = MA_WAIT_TOR; continue; }
+            if ($put !== 'fertig' && $put !== 'da') { $set('neu'); break; }
             $have[mb_strtolower($name)] = true;
-            $set('fertig', '', 0, $size, $name); $done++;
+            $set($put, '', 0, $put === 'fertig' ? $size : 0, $name); $done++;
         } catch (MaBoxError $e) {
             $k = $e->getMessage();
             $wait = MA_SFTP_MSG[$k] ?? MA_SFTP_MSG['fehler'];
@@ -620,6 +609,48 @@ function ma_run(int $budget = 540): string {
     }
     ma_wait($c, $wait, false);
     return $done + $fail > 0 || $wait !== '' ? 'gespeichert ' . $done . ', Fehler ' . $fail . ($wait !== '' ? ' – ' . $wait : '') : '';
+}
+
+/**
+ * Unterordner im Basisordner sicherstellen (vorhandenen nehmen, sonst anlegen). $dirs: bekannte Ordner der Box (null = noch nicht gelesen).
+ * → ['name' => wirklicher Name, 'have' => [Datei klein => true]] | ['warten' => Grund, liegt nicht am Auftrag] | ['fehler' => Grund]
+ */
+function ma_box_folder(array $login, string $dir, ?array &$dirs): array {
+    $hard = ['auth', 'hostkey', 'netz', 'zeit'];
+    $why = null;
+    if ($dirs === null) {
+        if (($dirs = ma_box_dirs($login, $why)) === null) return ['warten' => MA_SFTP_MSG[$why ?: 'fehler']];
+        ma_folder_store(['box' => $dirs, 'zeit' => time()]);
+    }
+    $real = ma_folder_match($dir, $dirs);
+    if (!in_array($real, $dirs, true)) {
+        $e = ma_sftp_error(ma_sftp(['mkdir ' . ma_q($real)], $login, 30));
+        if (in_array($e, $hard, true)) return ['warten' => MA_SFTP_MSG[$e]];
+        if ($e !== '') return ['fehler' => 'Der Ordner lässt sich nicht anlegen.'];
+        $dirs[] = $real;
+        ma_folder_store(['box' => $dirs, 'zeit' => time()]);
+    }
+    $in = ma_box_list_in($login, $real, $why);
+    if ($in === null) return in_array($why, $hard, true) ? ['warten' => MA_SFTP_MSG[$why]] : ['fehler' => 'Der Ordner lässt sich nicht öffnen.'];
+    return ['name' => $real, 'have' => array_fill_keys(array_map('mb_strtolower', $in), true)];
+}
+
+/**
+ * Datei auf die Box legen: erst $teil, Größe prüfen, dann nach $target umbenennen (überschreibt nie). $still() nach dem Übertragen: '' = weiter,
+ * sonst Abbruchgrund (Rest wird entfernt). → 'fertig' | 'da' | Grund aus $still · wirft MaBoxError / RuntimeException
+ */
+function ma_box_put(array $login, string $path, int $size, string $teil, string $target, callable $tick, callable $still, int $timeout = 900): string {
+    $r = ma_sftp(['put ' . ma_q($path) . ' ' . ma_q($teil), '-chmod 644 ' . ma_q($teil)], $login, $timeout, ['tick' => $tick]);   // Zwischendatei ist 0600 – auf dem Laufwerk soll sie normal lesbar sein
+    if (($e = ma_sftp_error($r)) !== '') throw new MaBoxError($e);
+    if (ma_box_size($login, $teil) !== $size) throw new RuntimeException('Übertragung unvollständig.');
+    if (($no = $still()) !== '') { ma_sftp(['-rm ' . ma_q($teil)], $login, 30); return $no; }
+    $r = ma_sftp(['rename -l ' . ma_q($teil) . ' ' . ma_q($target)], $login, 30);
+    if ($r['rc'] !== 0) {
+        if (ma_box_size($login, $target) === null) throw new RuntimeException('Umbenennen auf der Storage Box fehlgeschlagen.');
+        ma_sftp(['-rm ' . ma_q($teil)], $login, 30);
+        return 'da';
+    }
+    return 'fertig';
 }
 
 /** Fehler der Box beim Lauf (Grund als Schlüssel von MA_SFTP_MSG) */
