@@ -221,6 +221,7 @@ Namensregel der Besitzerin: System = GhostNode, Dienste = Ghost{Dienst}. Zwei ei
 | Zwischenspeichern | Developer Policies (`developers.google.com/youtube/terms/developer-policies`, abgerufen 2026-12-04), III.E.4: gespeicherte API-Daten „for no longer than 30 calendar days“, danach löschen oder erneuern; Statistiken nicht länger als 30 Tage; angezeigt werden müssen „the most updated API Data available“. Umsetzung: Laufzeit höchstens 24 Stunden, nichts überlebt 30 Tage. |
 | Pflichten des Aufrufers | III.A: Link auf die YouTube-Nutzungsbedingungen zeigen und eine eigene Datenschutzerklärung haben, die die Nutzung der „YouTube API Services“ nennt. → Aufgabe für die Webseite (`datenschutz.php`), sobald YouTube-Daten angezeigt werden (Abschnitt 7). III.E.2: keine Auswertungen über YouTube als Ganzes. |
 | 18+ | `contentDetails.contentRating.ytRating = ytAgeRestricted` → `nsfw`. Im Feed-Modus ohne Schlüssel nicht erkennbar (`nsfw_known: false`). |
+| Shorts | `platform.short` (true/false/null): Im Kanal-Feed steht bei Shorts `<link rel="alternate" href="https://www.youtube.com/shorts/ID">`, sonst `/watch?v=ID` (geprüft 2026-12-24). Im API-Betrieb liest der Dienst den Kanal-Feed zusätzlich (ohne Kontingent, zwischengespeichert, Fehler egal); nicht im Feed bzw. Suche: Dauer ≤ 60 s → true, sonst null. |
 | **Einstufung** | **offiziell (für alle)**. |
 
 ### 3.6a RedGIFs (9.8)

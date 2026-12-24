@@ -282,7 +282,7 @@ function yt_feed(?array $me, string $channel, int $limit, bool $refresh = true):
 function yt_segments(string $vid): array {
     if (!preg_match(MEDIEN_YT_VID, $vid)) return [];
     if (($c = medien_cache_get('sb|' . $vid, 21600)) !== null) {
-        if (isset($c['s']) && is_array($c['s'])) return $c['s'];
+        if (isset($c['s']) && is_array($c['s'])) return array_map(fn($x) => [(float)$x[0], (float)$x[1], (string)$x[2]], $c['s']);
         if ((int)($c['fail'] ?? 0) > time() - 300) return [];
     }
     require_once __DIR__ . '/../core/netguard.php';
