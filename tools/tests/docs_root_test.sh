@@ -675,7 +675,7 @@ has "$ARGV" 'docs-oidc\.php ensure --url=https://docs\.example\.org .*--alt-host
 # Abbruch mitten im Umzug (Neustart/Strom): nächster Lauf stellt zuerst wieder her
 docs_load; docs_move_snapshot; sed -i 's/docs\.example\.org/kaputt.example.org/' "$DOCS_CONF" "$DOCS_CFG/infra.js"
 MV_YES=0 mv_run ''; unveraendert "unterbrochener Umzug"
-has "$OUT" 'früherer Umzug wurde unterbrochen'; t $(( $? == 0 )) "… wird gemeldet"
+has "$OUT" 'Umzug der Dokumente wurde unterbrochen'; t $(( $? == 0 )) "… wird gemeldet"
 
 # Erfolg
 mv_run ''; is "$?" 0 "Umzug läuft durch $(grep -E '^(DIE|WARN)' "$OUT" | head -3)"
@@ -686,11 +686,10 @@ has "$ARGV" 'docs-oidc\.php ensure --url=https://cdocs\.example\.org .*--alt-hos
 [ -f "$DOCS_DATA/datastore/pad1" ] && [ ! -e "$DOCS_MOVE_DIR" ]; t $(( $? == 0 )) "Daten unangetastet, keine Reste"
 awk '/^BACKUP/{b=NR} /^certbot /{if(!c)c=NR} END{exit !(b && c && b<c)}' "$LOG"; t $(( $? == 0 )) "Backup VOR dem Zertifikat"
 has "$LOG" 'certbot .*--cert-name cdocs\.example\.org -d cdocs\.example\.org -d cdocs-sandbox\.example\.org'; t $(( $? == 0 )) "Zertifikat für beide neuen Namen"
-has "$LOG" 'certbot .*--renew-with-new-domains --cert-name docs-sandbox\.example\.org -d docs-sandbox\.example\.org$' && has "$LOG" 'certbot .*--cert-name docs\.example\.org -d docs\.example\.org$'; t $(( $? == 0 )) "alte Namen: eigene Zertifikate (docs. nicht mehr im CryptPad-Zertifikat)"
-awk '/--cert-name docs-sandbox/{a=NR} /--cert-name docs\.example/{b=NR} END{exit !(a<b)}' "$LOG"; t $(( $? == 0 )) "… erst die Sandbox, dann docs. verkleinern"
+! has "$LOG" 'certbot .*--cert-name docs'; t $(( $? == 0 )) "alte Namen: ihr gemeinsames Zertifikat bleibt, wie es ist (gehört jetzt der Weiterleitung)"
 V=$DOCS_NGINX_DIR/sites-available/ghostnode-docs.conf; A=$DOCS_NGINX_DIR/sites-available/ghostnode-docs-alt.conf
-grep -q 'server_name cdocs.example.org cdocs-sandbox.example.org;' "$V" && grep -qF 'https://docs.example.org ${gn_b}' "$V" && grep -qF 'add_header Content-Security-Policy $gn_docs_csp always;' "$V" && grep -c 'Strict-Transport-Security' "$V" | grep -qx 2; t $(( $? == 0 )) "nginx neu: CSP um die alte Adresse ergänzt, HSTS auch in der location"
-[ -L "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs-alt.conf" ] && grep -q 'location ^~ /blob/ {' "$A" && grep -qF 'return 302 https://cdocs.example.org$request_uri;' "$A" && grep -qF 'return 302 https://cdocs-sandbox.example.org$request_uri;' "$A" && ! grep -q '301 https://cdocs' "$A"; t $(( $? == 0 )) "nginx alt: /blob/ weiter, sonst 302 auf den festen neuen Namen"
+grep -q 'server_name cdocs.example.org cdocs-sandbox.example.org;' "$V" && grep -qF 'https://docs.example.org/blob/ ${gn_b}' "$V" && grep -qF 'add_header Content-Security-Policy $gn_docs_csp always;' "$V" && grep -c 'Strict-Transport-Security' "$V" | grep -qx 2; t $(( $? == 0 )) "nginx neu: CSP nur um https://<alt>/blob/ ergänzt, HSTS auch in der location"
+[ -L "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs-alt.conf" ] && grep -qF 'location ~ "^/blob/[0-9a-f]{2}/[0-9a-f]{32,128}$" {' "$A" && grep -qF 'proxy_pass http://127.0.0.1:18110$uri;' "$A" && grep -qF 'return 302 https://cdocs.example.org$request_uri;' "$A" && grep -qF 'return 302 https://cdocs-sandbox.example.org$request_uri;' "$A" && ! grep -q '301 https://cdocs' "$A" && grep -qF "add_header Content-Security-Policy \"default-src 'none'\" always;" "$A"; t $(( $? == 0 )) "nginx alt: nur Weiterleitung + /blob/<id>, überall default-src 'none'"
 ! grep -qE 'return 30[12] \$|return 30[12] https?://\$(arg|http)' "$A"; t $(( $? == 0 )) "kein offener Redirect (Ziel nie aus der Anfrage)"
 for p in pad sheet code kanban drive file form slide whiteboard doc presentation diagram login register profile contacts ssoauth teams settings calendar poll; do
     grep -E 'location ~ "\^/\(' "$A" | grep -q "[(|]$p[|)]" || { t 0 "Weiterleitung für /$p/ fehlt"; }
@@ -700,18 +699,20 @@ python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["url"]=="h
 : > "$LOG"; mv_run ''; is "$?" 0 "Umzug wiederholt: nichts zu tun"; ! grep -q '^BACKUP\|^certbot' "$LOG"; t $(( $? == 0 )) "… ohne Backup/Zertifikat"
 NACH=$(ST); ( ARGS=(update); cmd_docs ) >/dev/null 2>&1; is "$(ST)" "$NACH" "docs update nach dem Umzug: unverändert"
 ( ARGS=(status); cmd_docs ) > "$T/st.txt" 2>&1; grep -q 'Früher: *docs.example.org + docs-sandbox.example.org' "$T/st.txt"; t $(( $? == 0 )) "status zeigt die frühere Adresse"
-# Collabora auf docs.: GhostPad-Pfade gehören dann in DEREN Block; Rückweg erst nach dem Office-Rückweg
-printf "NC_OFFICE='1'\nNC_OFFICE_HOST='docs.example.org'\n" > "$CONF_DIR/nextcloud.conf"
+# „/“ der alten Adresse: mit Office GhostDocs in GhostCloud, sonst GhostPad. Liegt (von Hand) Collabora auf einem Ziel, kein Rückweg
+grep -qF 'location = / { return 302 https://cdocs.example.org/; }' "$A"; t $(( $? == 0 )) "ohne Office: / → GhostPad"
+printf "NC_HOST='cloud.example.org'\nNC_OFFICE='1'\nNC_OFFICE_HOST='office.example.org'\n" > "$CONF_DIR/nextcloud.conf"
 ( docs_load; docs_alt_nginx ) >/dev/null 2>&1
-! grep -q 'server_name docs.example.org;' "$A" && grep -q 'server_name docs-sandbox.example.org;' "$A"; t $(( $? == 0 )) "Office auf docs.: eigener Weiterleitungs-Block nur noch für die Sandbox (ein server-Block je Name)"
-mv_run '' zurueck; rc=$?; t $(( rc != 0 )) "zurueck, solange Collabora auf docs. läuft: abgelehnt"; has "$OUT" 'nextcloud office umziehen --domain=office\.example\.org'; t $(( $? == 0 )) "… mit dem nötigen Befehl"
+grep -qF 'location = / { return 302 https://cloud.example.org/apps/files/; }' "$A" && grep -q 'server_name docs.example.org;' "$A" && ! grep -q 'browser\|/cool\|hosting' "$A"; t $(( $? == 0 )) "mit Office: / → GhostCloud; docs. bleibt reine Weiterleitung (kein Collabora-Pfad)"
+printf "NC_OFFICE='1'\nNC_OFFICE_HOST='docs.example.org'\n" > "$CONF_DIR/nextcloud.conf"
+mv_run '' zurueck; rc=$?; t $(( rc != 0 )) "zurueck, solange Collabora auf docs. eingetragen ist: abgelehnt"; has "$OUT" 'nextcloud office aus'; t $(( $? == 0 )) "… mit dem nötigen Befehl"
 rm -f "$CONF_DIR/nextcloud.conf"
 # Fehler beim Rückweg → bleibt auf cdocs.
 ( docs_load; docs_alt_nginx ) >/dev/null 2>&1; NACH=$(ST)
 mv_run weiterleitung zurueck; rc=$?; t $(( rc != 0 )) "Rückweg mit Fehler: Abbruch"; is "$(ST)" "$NACH" "… bleibt vollständig auf cdocs."
 mv_run '' zurueck; is "$?" 0 "umziehen zurueck läuft durch $(grep -E '^(DIE|WARN)' "$OUT" | head -3)"
 is "$DOCS_HOST/$DOCS_ALT_HOST" "docs.example.org/cdocs.example.org" "zurück auf docs.; cdocs. leitet jetzt weiter (dort hochgeladene Bilder bleiben erreichbar)"
-grep -q 'server_name docs.example.org docs-sandbox.example.org;' "$V" && grep -q 'server_name cdocs.example.org;' "$A" && grep -qF 'https://cdocs.example.org ${gn_b}' "$V"; t $(( $? == 0 )) "… nginx entsprechend"
+grep -q 'server_name docs.example.org docs-sandbox.example.org;' "$V" && grep -q 'server_name cdocs.example.org;' "$A" && grep -qF 'https://cdocs.example.org/blob/ ${gn_b}' "$V"; t $(( $? == 0 )) "… nginx entsprechend"
 mv_run ''; is "$?" 0 "danach erneut umziehen"; is "$DOCS_HOST" cdocs.example.org "… auf cdocs."
 ( DOCS_WANT_HOST=x.example.org; DOCS_WANT_SANDBOX=x-sandbox.example.org; ARGS=(umziehen); YES=1; cmd_docs ) >/dev/null 2>&1; t $(( $? != 0 )) "dritte Adresse: abgelehnt (nur eine frühere wird weitergeleitet)"
 # entfernen + wieder einrichten behält die Adressen

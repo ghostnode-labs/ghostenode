@@ -91,8 +91,14 @@ function sitenav_service_urls(bool $reset = false): array {
             if (preg_match('#^https://([a-z0-9.-]+)/?$#', $url, $m) && preg_match('/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]*[a-z0-9])?$/', $m[1])) $cache[$k] = 'https://' . $m[1] . '/';
         } catch (Throwable $e) { /* Datenbank oder Tabelle fehlt → kein Eintrag */ }
     }
-    // GhostDocs (Collabora): keine eigene OIDC-App – Adresse vom Server (tools/nextcloud-oidc.php office), nur zusammen mit GhostCloud
-    try { $g = (string)setting('ghostdocs_url', ''); if ($cache['cloud'] !== '' && preg_match('#^https://([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}/$#', $g)) $cache['gdocs'] = $g; } catch (Throwable $e) { /* keine Einstellungen */ }
+    // GhostDocs (Collabora): keine eigene OIDC-App – „Office ist an“ meldet der Server (tools/nextcloud-oidc.php office), nur zusammen mit GhostCloud.
+    // Einstieg: nach dem Umzug von GhostPad die frühere Adresse docs.<domain> (leitet in die GhostCloud weiter), sonst direkt die GhostCloud-Dateien.
+    try {
+        if ($cache['cloud'] !== '' && preg_match('#^https://([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}/$#', (string)setting('ghostdocs_url', ''))) {
+            $alt = (string)setting('docs_alt_host', '');
+            $cache['gdocs'] = preg_match('/^docs\.([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/', $alt) ? 'https://' . $alt . '/' : $cache['cloud'] . 'apps/files/';
+        }
+    } catch (Throwable $e) { /* keine Einstellungen */ }
     return $cache;
 }
 

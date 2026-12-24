@@ -654,50 +654,43 @@ mv "$CODEI.weg" "$CODEI"
 # nirgends ein Geheimnis
 ! grep -qF "$DBPW" "$NC_OFFICE_STATE" "$NC_STATE" "$T"/o*.txt "$T"/screen_o*.txt; t $(( $? == 0 )) "Office: kein Geheimnis in Zustandsdatei, Stand oder Ausgaben"
 
-# ---- GhostDocs-Adresse: docs.<domain>, wenn GhostPad dort nicht (mehr) läuft; „office umziehen“; frühere GhostPad-Pfade im selben server-Block
+# ---- GhostDocs-Adresse: office.<domain> – NIE ein Name, unter dem GhostPad je lief; Abbruch beim Einschalten ist wiederholbar
 : > "$WEB_DIR/tools/nextcloud-oidc.php"; : > "$NC_LE_LIVE/.keep"; NGX=$NC_NGINX_DIR/sites-available
-DOCS_CONF=$CONF_DIR/docs.conf; DOCS_NGINX_DIR=$NC_NGINX_DIR; DOCS_LE_LIVE=$NC_LE_LIVE; rm -f "$DOCS_CONF"
-certbot() { echo "certbot $*" >> "$LOG"; [ "${CERT_FAIL:-0}" != 1 ] || return 1; local n=''; while [ $# -gt 0 ]; do [ "$1" = --cert-name ] && { n=$2; break; }; shift; done; mkdir -p "$NC_LE_LIVE/$n"; echo x > "$NC_LE_LIVE/$n/fullchain.pem"; echo x > "$NC_LE_LIVE/$n/privkey.pem"; }
+DOCS_CONF=$CONF_DIR/docs.conf; DOCS_NGINX_DIR=$NC_NGINX_DIR; DOCS_LE_LIVE=$NC_LE_LIVE; rm -f "$DOCS_CONF" "$CONF_DIR/docs.conf.entfernt" "$CONF_DIR/docs-adressen.txt"
+certbot() { echo "certbot $*" >> "$LOG"; local n=''; while [ $# -gt 0 ]; do [ "$1" = --cert-name ] && { n=$2; break; }; shift; done; mkdir -p "$NC_LE_LIVE/$n"; echo x > "$NC_LE_LIVE/$n/fullchain.pem"; echo x > "$NC_LE_LIVE/$n/privkey.pem"; }
 DNSOK=1
-mkdir -p "$NC_LE_LIVE/office.example.org"; echo x > "$NC_LE_LIVE/office.example.org/fullchain.pem"; echo x > "$NC_LE_LIVE/office.example.org/privkey.pem"
-: > "$OUT"; : > "$ARGV"; ( set -Eeu; ARGS=(office an); cmd_nextcloud ) > "$T/u1.txt" 2>&1; is "$?" 0 "office an ohne GhostPad auf docs. $(grep -E '^(DIE|FAIL)' "$OUT" | head -2)"
-is "$(ncv NC_OFFICE_HOST)" docs.example.org "… nimmt docs.<domain> (auch wenn office. gespeichert war)"
-has "$ARGV" 'config:app:set richdocuments wopi_url --value=https://docs\.example\.org$' && has "$ARGV" 'nextcloud-oidc\.php office --url=https://docs\.example\.org$'; t $(( $? == 0 )) "… richdocuments + Webseite (GhostDocs-Eintrag)"
-grep -q 'location = / { return 302 https://cloud.example.org/apps/files/; }' "$NGX/ghostnode-nextcloud-office.conf"; t $(( $? == 0 )) "Startseite von docs. leitet in die GhostCloud-Dateien"
-( ARGS=(office an --domain=office.example.org); cmd_nextcloud ) >/dev/null 2>&1; t $(( $? != 0 )) "office an mit anderer Adresse bei laufendem Office → verweist auf umziehen"
-: > "$ARGV"; ( set -Eeu; YES=1; ARGS=(office umziehen zurueck); cmd_nextcloud ) > "$T/u2.txt" 2>&1; is "$?" 0 "office umziehen zurueck"
-is "$(ncv NC_OFFICE_HOST)" office.example.org "… wieder office.<domain>"
-# GhostPad läuft auf docs. → kein Umzug dorthin
-printf "DOCS_HOST='docs.example.org'\nDOCS_SANDBOX='docs-sandbox.example.org'\n" > "$DOCS_CONF"; chmod 600 "$DOCS_CONF"
-: > "$OUT"; ( set -Eeu; YES=1; ARGS=(office umziehen); cmd_nextcloud ) >/dev/null 2>&1; t $(( $? != 0 )) "office umziehen, solange GhostPad auf docs. läuft: abgelehnt"
-has "$OUT" 'docs umziehen'; t $(( $? == 0 )) "… mit dem Befehl"; is "$(ncv NC_OFFICE_HOST)" office.example.org "… nichts verändert"
-# ab hier mit dem Block „gn-docs“ (GhostPad ist nach cdocs. umgezogen)
-eval "$(sed -n '/^# >>> gn-docs/,/^# <<< gn-docs/p' "$RSRC")"
 printf "DOCS_HOST='cdocs.example.org'\nDOCS_SANDBOX='cdocs-sandbox.example.org'\nDOCS_ALT_HOST='docs.example.org'\nDOCS_ALT_SANDBOX='docs-sandbox.example.org'\n" > "$DOCS_CONF"
-( docs_load; docs_alt_nginx ) >/dev/null 2>&1; grep -q 'server_name docs.example.org;' "$NGX/ghostnode-docs-alt.conf"; t $(( $? == 0 )) "ohne Office auf docs.: die Weiterleitung hat docs."
-OV=$(cat "$NGX/ghostnode-nextcloud-office.conf"); SUM=$(cat "$NC_CONF" "$NGX/ghostnode-nextcloud-office.conf" "$NGX/ghostnode-docs-alt.conf" | sha256sum)
-uz() { cat "$NC_CONF" "$NGX/ghostnode-nextcloud-office.conf" "$NGX/ghostnode-docs-alt.conf" | sha256sum; }
-( set -Eeu; YES=0; ARGS=(office umziehen); cmd_nextcloud ) </dev/null >/dev/null 2>&1; t $(( $? != 0 )) "office umziehen ohne --yes/Terminal: abgelehnt"; is "$(uz)" "$SUM" "… unverändert"
-rm -rf "$NC_LE_LIVE/docs.example.org"; ( DNSOK=0; set -Eeu; YES=1; ARGS=(office umziehen); cmd_nextcloud ) >/dev/null 2>&1; t $(( $? != 0 )) "DNS fehlt: abgelehnt"; is "$(uz)" "$SUM" "… unverändert"
-( CERT_FAIL=1; set -Eeu; YES=1; ARGS=(office umziehen); cmd_nextcloud ) >/dev/null 2>&1; t $(( $? != 0 )) "Zertifikat scheitert: abgelehnt"; is "$(uz)" "$SUM" "… unverändert"
-[ ! -e "$NC_NGINX_DIR/sites-enabled/ghostnode-office-umzug.conf" ]; t $(( $? == 0 )) "… kein Rest vom Prüf-Block"
-: > "$OUT"; ( set -Eeu; YES=1; nc_office_wait() { [ "$NC_OFFICE_HOST" != docs.example.org ]; }; ARGS=(office umziehen); cmd_nextcloud ) >/dev/null 2>&1; t $(( $? != 0 )) "Collabora antwortet nach dem Umschalten nicht: Abbruch"
-is "$(ncv NC_OFFICE_HOST)" office.example.org "… zurück auf office."; has "$OUT" 'zurück auf office\.example\.org'; t $(( $? == 0 )) "… gemeldet"
-[ "$(cat "$NGX/ghostnode-nextcloud-office.conf")" = "$OV" ] && grep -q 'server_name docs.example.org;' "$NGX/ghostnode-docs-alt.conf"; t $(( $? == 0 )) "… nginx wie vorher (Office auf office., Weiterleitung auf docs.)"
-: > "$OUT"; : > "$ARGV"; ( set -Eeu; YES=1; ARGS=(office umziehen); cmd_nextcloud ) > "$T/u3.txt" 2>&1; is "$?" 0 "office umziehen auf docs. $(grep -E '^(DIE|FAIL)' "$OUT" | head -2)"
-is "$(ncv NC_OFFICE_HOST)" docs.example.org "… Office auf docs."
-O=$NGX/ghostnode-nextcloud-office.conf
-grep -q 'location ^~ /blob/ {' "$O" && grep -qF 'return 302 https://cdocs.example.org$request_uri;' "$O" && grep -q 'location ^~ /browser {' "$O" && grep -q 'location /cool/ {' "$O"; t $(( $? == 0 )) "ein server-Block: Collabora-Pfade + GhostPad-Weiterleitungen"
-! grep -q 'server_name docs.example.org;' "$NGX/ghostnode-docs-alt.conf" && grep -q 'server_name docs-sandbox.example.org;' "$NGX/ghostnode-docs-alt.conf"; t $(( $? == 0 )) "… kein zweiter Block für docs."
-is "$(grep -c 'location = / ' "$O")" 1 "… genau eine Startseiten-Regel (nach GhostCloud)"
-grep -q "server_name: 'docs.example.org'" "$NC_DIR/docker-compose.yml" && has "$ARGV" 'wopi_url --value=https://docs\.example\.org$'; t $(( $? == 0 )) "… Container + richdocuments auf docs."
+printf "DOCS_HOST='pad-alt.example.org'\nDOCS_SANDBOX='pad-alt-box.example.org'\n" > "$CONF_DIR/docs.conf.entfernt"
+printf 'ganz-frueher.example.org\n' > "$CONF_DIR/docs-adressen.txt"
+: > "$ARGV"; ( set -Eeu; ARGS=(office an); cmd_nextcloud ) > "$T/u1.txt" 2>&1; is "$?" 0 "office an nach dem GhostPad-Umzug"
+is "$(ncv NC_OFFICE_HOST)" office.example.org "… bleibt office.<domain> (docs. wird nie gewählt)"
+has "$ARGV" 'nextcloud-oidc\.php office --url=https://office\.example\.org$'; t $(( $? == 0 )) "… Webseite: Office an"
 ( set -Eeu; ARGS=(office aus); cmd_nextcloud ) >/dev/null 2>&1
-grep -q 'server_name docs.example.org;' "$NGX/ghostnode-docs-alt.conf" && [ ! -e "$O" ]; t $(( $? == 0 )) "office aus: docs. gehört wieder ganz der Weiterleitung"
-( set -Eeu; ARGS=(office an); cmd_nextcloud ) >/dev/null 2>&1; is "$(ncv NC_OFFICE_HOST)" docs.example.org "office an nach dem Umzug: docs."
+for H in cdocs cdocs-sandbox docs docs-sandbox pad-alt pad-alt-box ganz-frueher DOCS; do
+    : > "$OUT"; ( set -Eeu; ARGS=(office an --domain=$H.example.org); cmd_nextcloud ) >/dev/null 2>&1; rc=$?
+    t $(( rc != 0 )) "office an --domain=$H.example.org: abgelehnt (lief als GhostPad)"
+    is "$(ncv NC_OFFICE)/$(ncv NC_OFFICE_HOST)" "0/office.example.org" "… nichts verändert ($H)"
+done
+has "$OUT" 'bekommt nie so eine Adresse'; t $(( $? == 0 )) "… mit Begründung"
+( set -Eeu; ARGS=(office umziehen); cmd_nextcloud ) >/dev/null 2>&1; t $(( $? != 0 )) "office umziehen gibt es nicht"
+( NC_OFFICE_HOST=docs.example.org; nc_load; NC_OFFICE_HOST=docs.example.org; nc_office_infra ) >/dev/null 2>&1; t $(( $? != 0 )) "auch von Hand eingetragen: nginx/Container werden nicht eingerichtet"
+# Abbruch mitten in „office an“: danach einfach wiederholbar
+for STOP in nc_cert nc_office_nginx nc_files nc_office_wait nc_office_to_eigen; do
+    ( set -Eeu; eval "$STOP() { kill -KILL \$BASHPID; }"; ARGS=(office an); cmd_nextcloud ) >/dev/null 2>&1; t $(( $? != 0 )) "office an bricht bei $STOP ab"
+    : > "$OUT"; ( set -Eeu; ARGS=(office an); cmd_nextcloud ) >/dev/null 2>&1; is "$?" 0 "… Wiederholung nach Abbruch bei $STOP läuft durch $(grep -E '^(DIE|FAIL)' "$OUT" | head -1)"
+    [ "$(ncv NC_OFFICE)" = 1 ] && grep -q 'listen 443' "$NGX/ghostnode-nextcloud-office.conf" && grep -q '^  office:' "$NC_DIR/docker-compose.yml"; t $(( $? == 0 )) "… vollständig eingerichtet ($STOP)"
+    ( set -Eeu; ARGS=(office aus); cmd_nextcloud ) >/dev/null 2>&1
+done
+# die frühere GhostPad-Adresse folgt dem Office (Block „gn-docs“)
+eval "$(sed -n '/^# >>> gn-docs/,/^# <<< gn-docs/p' "$RSRC")"
+mkdir -p "$NC_LE_LIVE/docs.example.org"; echo x > "$NC_LE_LIVE/docs.example.org/fullchain.pem"; echo x > "$NC_LE_LIVE/docs.example.org/privkey.pem"
+( set -Eeu; ARGS=(office an); cmd_nextcloud ) >/dev/null 2>&1; A=$NGX/ghostnode-docs-alt.conf
+grep -qF 'location = / { return 302 https://cloud.example.org/apps/files/; }' "$A"; t $(( $? == 0 )) "office an: docs./ → GhostCloud"
 ( set -Eeu; ARGS=(office aus); cmd_nextcloud ) >/dev/null 2>&1
-rm -f "$DOCS_CONF" "$NGX/ghostnode-docs-alt.conf" "$NC_NGINX_DIR/sites-enabled/ghostnode-docs-alt.conf"; sed -i "s/^NC_OFFICE_HOST=.*/NC_OFFICE_HOST='office.example.org'/" "$NC_CONF"; DNSOK=0
+grep -qF 'location = / { return 302 https://cdocs.example.org/; }' "$A"; t $(( $? == 0 )) "office aus: docs./ → GhostPad"
+rm -f "$DOCS_CONF" "$CONF_DIR/docs.conf.entfernt" "$CONF_DIR/docs-adressen.txt" "$A" "$NC_NGINX_DIR/sites-enabled/ghostnode-docs-alt.conf"; DNSOK=0
 certbot() { echo "certbot $*" >> "$LOG"; return 1; }
-unset -f docs_installed docs_load docs_alt_nginx docs_old_host docs_old_locations docs_dns docs_office_at
+unset -f docs_installed docs_load docs_alt_nginx docs_dns docs_office_at docs_move_open docs_move_heal
 rm -rf "$NC_LE_LIVE/office.example.org" "$RDI" "$(dirname "$CODEI")"; ACTIVE=$ACT0; DNSOK=$DNS0; unset STUB_OFFICE_CODE
 
 # ---- config:import, das config.php ersetzen würde: Grundwerte fehlen → Datei zurück, Fehler
@@ -1324,7 +1317,7 @@ grep -q '^    nextcloud|nc) \[ -f "\$CONF" \] || die .*cmd_nextcloud ;;' "$E"; t
 grep -q '^        if nc_installed; then ( nc_install ) || warn ' "$E"; t $(( $? == 0 )) "ghostnode update hält Nextcloud aktuell (eigene Subshell)"
 grep -q 'nc_installed; then nc_check; fi' "$HERE/../../server/module/28-check.sh"; t $(( $? == 0 )) "ghostnode check prüft Nextcloud"
 out=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$E" hilfe 2>/dev/null); grep -q '  nextcloud \[status|install' <<<"$out" && grep -q 'speicher \[status|an --host=H --user=U' <<<"$out"; t $(( $? == 0 )) "Hilfe nennt nextcloud"
-grep -q 'compgen -W "status install update remove logs occ werkzeug sso speicher hauptspeicher sync push office aufbewahrung"' "$E" && grep -q '= office \]; then COMPREPLY=.*an aus ersatz umziehen auto status pruefen' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung für nextcloud"
+grep -q 'compgen -W "status install update remove logs occ werkzeug sso speicher hauptspeicher sync push office aufbewahrung"' "$E" && grep -q '= office \]; then COMPREPLY=.*an aus ersatz auto status pruefen' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung für nextcloud"
 AG=$HERE/../../server/libexec/ghostnode-agent.py
 grep -q "if n.get('hauptspeicher') == 'storagebox' and re.fullmatch" "$AG" && grep -q "l.split()\[2\] == 'cifs' for l in open('/proc/self/mounts')" "$AG"; t $(( $? == 0 )) "Agent: Hauptspeicher eingehängt live aus /proc/self/mounts (nie ein Zugriff auf die Freigabe)"
 grep -q "rc, o = sh(\['df', '-PB1', hp\], 15)" "$AG" && grep -q "u = json.load(open(S + '/nextcloud-nutzung.json'))" "$AG"; t $(( $? == 0 )) "Agent: Füllstand der Box live (df mit Zeitgrenze, nur wenn eingehängt) + Nutzung/Quotas"

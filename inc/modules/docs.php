@@ -45,7 +45,7 @@ function docs_alt_host(): string {
 }
 /** https://cdocs.<domain>/ oder '' (nicht eingerichtet) – aus der OIDC-App, gleiche strenge Prüfung wie die Leiste (sitenav_service_urls) */
 function docs_url(): string { return sitenav_service_urls()['docs'] ?? ''; }
-/** https://<office-host>/ von GhostDocs (Collabora für GhostCloud) oder '' – nur wenn Office an ist (tools/nextcloud-oidc.php office) */
+/** Einstieg in GhostDocs (Collabora für GhostCloud) oder '' – nur wenn Office an ist: https://docs.<domain>/ nach dem Umzug, sonst GhostCloud-Dateien */
 function ghostdocs_url(): string { return sitenav_service_urls()['gdocs'] ?? ''; }
 /** GhostDocs zeigen? Office an UND die Person darf GhostCloud nutzen */
 function ghostdocs_allowed(?array $u): bool { return ghostdocs_url() !== '' && $u !== null && in_array('cloud.access', (array)($u['permissions'] ?? []), true); }
