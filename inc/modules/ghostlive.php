@@ -27,9 +27,13 @@ const GLIVE_HOURS = [1, 2, 3, 4, 6];
 /** so lange darf der Server brauchen, bis er ein Fenster öffnet (Wächter alle 30 s + Neustart) */
 const GLIVE_WAIT_MAX = 150;
 const GLIVE_TITLE_MAX = 80;
+/** so viel freier Text je Meldung kommt in die Sammelliste */
+const GLIVE_NOTE_IN_LIST = 80;
 const GLIVE_STATE_KEY = 'ghostlive_fenster';
 const GLIVE_STOP_KEY = 'ghostlive_stopp';
 const GLIVE_TZ = 'Europe/Berlin';
+/** so lange gilt die letzte Antwort auf „wird gerade gesendet?“ (viele Zuschauer fragen alle 15 s) */
+const GLIVE_STATUS_TTL = 5;
 
 class GliveError extends RuntimeException {}
 
@@ -60,7 +64,7 @@ function glive_thumb_url(): string { $c = glive_conf(); return $c ? $c['url'] . 
 function glive_obs_server(): string { $c = glive_conf(); return $c ? 'rtmps://' . $c['host'] . ':' . GLIVE_RTMPS_PORT . '/live' : ''; }
 
 /** Anfrage an Owncast, nur 127.0.0.1 → [HTTP-Status (0 = nicht erreichbar), Antwort]; $auth = mit Verwaltungs-Zugang */
-function glive_http(string $method, string $path, ?array $json = null, bool $auth = true): array {
+function glive_http(string $method, string $path, ?array $json = null, bool $auth = true, int $timeout = 3): array {
     $c = glive_conf();
     if (!$c) return [0, ''];
     $headers = [];
@@ -70,19 +74,27 @@ function glive_http(string $method, string $path, ?array $json = null, bool $aut
     if (isset($GLOBALS['__glive_http'])) return $GLOBALS['__glive_http']($method, $c['local'] . $path, $headers, (string)$body);
     $ch = curl_init($c['local'] . $path);
     curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => $headers, CURLOPT_CONNECTTIMEOUT => 1,
-        CURLOPT_TIMEOUT => 3, CURLOPT_PROTOCOLS => CURLPROTO_HTTP, CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROXY => '']);
+        CURLOPT_TIMEOUT => $timeout, CURLOPT_PROTOCOLS => CURLPROTO_HTTP, CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROXY => '']);
     if ($body !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
     $res = (string)curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
     return [$code, $res];
 }
-/** Wird gerade gesendet? (Fehler → nein) */
-function glive_online(): bool {
-    [$code, $res] = glive_http('GET', '/api/status', null, false);
+/** Wird gerade gesendet? (Fehler → nein) – Antwort $fresh = false bis zu GLIVE_STATUS_TTL Sekunden aus einer Datei */
+function glive_online(bool $fresh = false): bool {
+    $f = DATA_DIR . '/ghostlive-online';
+    if (!$fresh && preg_match('/^(\d{1,12}) ([01])$/D', (string)@file_get_contents($f), $m) && glive_now() - (int)$m[1] >= 0 && glive_now() - (int)$m[1] < GLIVE_STATUS_TTL) return $m[2] === '1';
+    [$code, $res] = glive_http('GET', '/api/status', null, false, 1);
     $j = $code === 200 ? json_decode($res, true) : null;
-    return is_array($j) && !empty($j['online']);
+    $on = is_array($j) && !empty($j['online']);
+    @file_put_contents($f, glive_now() . ' ' . ($on ? '1' : '0'), LOCK_EX);
+    return $on;
 }
+/** Ende des Fensters, das der SERVER gerade offen hat (auch eines aus dem Terminal), sonst 0 */
+function glive_server_window(): int { $t = (int)glive_mark('offen'); return $t > glive_now() ? $t : 0; }
+/** Läuft auf dem Server noch etwas? Erst wenn nein, darf „beendet“ gemeldet werden. */
+function glive_running(): bool { return glive_installed() && (glive_server_window() > 0 || glive_online(true)); }
 
 // ---------------------------------------------------------------- Zustand
 
@@ -249,6 +261,7 @@ function glive_close(array $u): void {
     if (!$s || $s['zu']) throw new GliveError('Es ist kein Sendefenster offen.');
     $own = $s['uid'] === (int)$u['id'] && empty($u['preview']);
     if (!$own && !glive_may_moderate($u)) throw new GliveError('Dieses Fenster gehört jemand anderem.');
+    if (!$own && !twofa_session_2fa($u)) throw new GliveError('Eine fremde Sendung beendest du nur mit einer Anmeldung mit Zwei-Faktor.');
     glive_mark_closed($s['id'], $own ? 'beendet' : 'Moderation');
     glive_request('zu', $s['id'], 0);
     glive_cut();
@@ -265,6 +278,8 @@ function glive_stop(array $u): void {
 }
 function glive_release(array $u): void {
     if (!glive_is_top($u)) throw new GliveError('Den Not-Stopp heben nur Besitzerin und RootAdmin auf.');
+    // der Server schaut nur alle 30 s nach: vorher aufgehoben, liefe eine Sendung aus dem Terminal einfach weiter
+    if (glive_web_stop() && glive_running()) throw new GliveError('Die Sendung wird noch beendet – bitte in einer Minute noch einmal. Hilft das nicht: auf dem Server „ghostnode ghostlive stop“.');
     set_setting(GLIVE_STOP_KEY, '');
     audit('GhostLive: Not-Stopp aufgehoben', glive_who($u), 'security', $u);
 }
@@ -286,7 +301,43 @@ function glive_delete_user(int $uid): void {
     glive_state_swap($raw, ['id' => $s['id'], 'uid' => 0, 'ver' => -1, 'titel' => '', 'name' => '', 'auf' => $s['auf'], 'bis' => $s['bis'], 'zu' => glive_now(), 'grund' => 'Konto gelöscht']);
 }
 
+/** Konto-Export: das letzte Sendefenster, falls es von dieser Person ist – nur Zeiten */
+function glive_export_user(int $uid): array {
+    $s = glive_state();
+    if (!$s || $uid <= 0 || $s['uid'] !== $uid) return [];
+    $at = fn(int $t) => $t > 0 ? (new DateTimeImmutable('@' . $t))->setTimezone(new DateTimeZone(GLIVE_TZ))->format(DateTimeInterface::ATOM) : null;
+    return ['letztes_sendefenster' => ['geoeffnet' => $at($s['auf']), 'vorgesehen_bis' => $at($s['bis']), 'beendet' => $at($s['zu'])]];
+}
+
 // ---------------------------------------------------------------- Melden
+
+/**
+ * Eine Prüf-Aufgabe je Sendung. Text der Aufgabe: „Spam / Werbung ×2 · Sonstiges ×1 | kurze Texte“ – die Zähler stehen vorn und bleiben
+ * auch dann vollständig, wenn die Sammelliste (600 Zeichen) voll ist.
+ */
+function glive_report_store(array $s, string $reason, string $note): void {
+    $db = am_db();
+    for ($try = 0; $try < 5; $try++) {
+        $st = $db->prepare("SELECT id, detail FROM am_queue WHERE scope_id = 0 AND kind = 'live' AND ref = ? AND status = 'open' ORDER BY id DESC LIMIT 1");
+        $st->execute([$s['auf']]); $old = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+        [$head, $texts] = array_pad(explode(' | ', (string)($old['detail'] ?? ''), 2), 2, '');
+        $counts = [];
+        foreach (AM_REPORT_REASONS as $k => $label) {
+            $n = (preg_match('/(?:^| · )' . preg_quote($label, '/') . ' ×(\d+)/u', $head, $m) ? (int)$m[1] : 0) + ($k === $reason ? 1 : 0);
+            if ($n > 0) $counts[] = $label . ' ×' . $n;
+        }
+        if ($note !== '') $texts = $texts === '' ? $note : $texts . ' · ' . $note;
+        $detail = mb_substr(implode(' · ', $counts) . ($texts !== '' ? ' | ' . $texts : ''), 0, 600);
+        if (!$old) {
+            am_enqueue(0, 'live', $s['auf'], $s['uid'], ['action' => 'flag', 'reasons' => ['reports'], 'detail' => $detail],
+                'Livestream vom ' . (new DateTimeImmutable('@' . $s['auf']))->setTimezone(new DateTimeZone(GLIVE_TZ))->format('d.m.Y H:i') . ($s['titel'] !== '' ? ' – ' . $s['titel'] : ''));
+            return;
+        }
+        $up = $db->prepare('UPDATE am_queue SET detail = ?, seen = 0 WHERE id = ? AND detail = ?');
+        $up->execute([$detail, (int)$old['id'], (string)$old['detail']]);
+        if ($up->rowCount() === 1) return;
+    }
+}
 
 /** Meldung (auch von Gästen, gedrosselt) in die Prüf-Warteschlange der Seite (automod, Bereich Webseite) + neutrale Warnung an die Leitung */
 function glive_report(?array $u, string $reason, string $note, string $ip): string {
@@ -294,12 +345,12 @@ function glive_report(?array $u, string $reason, string $note, string $ip): stri
     require_once __DIR__ . '/nexuswarn.php';   // nw_rate_over
     if (!isset(AM_REPORT_REASONS[$reason])) throw new GliveError('Bitte einen Grund wählen.');
     if ($u && !empty($u['preview'])) throw new GliveError('In „Ansicht als Rolle“ wird nur angesehen.');
-    if (nw_rate_over('live-rep|' . $ip, 3) || nw_rate_over('live-rep-all', 30)) throw new GliveError('Zu viele Meldungen in kurzer Zeit – bitte kurz warten.');
+    if (nw_rate_over('live-rep|' . $ip, 3)) throw new GliveError('Zu viele Meldungen in kurzer Zeit – bitte kurz warten.');
+    $full = nw_rate_over('live-rep-all', 30);   // Gesamtgrenze: die Meldung zählt trotzdem, nur der freie Text entfällt
     $s = glive_state();
     if (!$s || glive_phase($s) !== 'offen') throw new GliveError('Gerade läuft keine Sendung.');
-    $note = mb_substr(trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', mb_convert_encoding($note, 'UTF-8', 'UTF-8'))), 0, 300);
-    am_enqueue(0, 'live', $s['auf'], $s['uid'], ['action' => 'flag', 'reasons' => ['reports'], 'detail' => AM_REPORT_REASONS[$reason] . ($note !== '' ? ': ' . $note : '')],
-        'Livestream vom ' . (new DateTimeImmutable('@' . $s['auf']))->setTimezone(new DateTimeZone(GLIVE_TZ))->format('d.m.Y H:i') . ($s['titel'] !== '' ? ' – ' . $s['titel'] : ''));
+    $note = $full ? '' : mb_substr(trim((string)preg_replace('/[\x00-\x1F\x7F|·]+/u', ' ', mb_convert_encoding($note, 'UTF-8', 'UTF-8'))), 0, GLIVE_NOTE_IN_LIST);
+    glive_report_store($s, $reason, $note);
     try { require_once __DIR__ . '/ghostpush.php'; gpush_melden('live_meldung'); } catch (Throwable $e) { /* Meldung steht in der Warteschlange */ }
     return 'Danke – die Meldung ist bei der Moderation.';
 }

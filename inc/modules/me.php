@@ -574,6 +574,7 @@ function me_export(array $u): array {
     try { require_once __DIR__ . '/nexuslic.php'; $lo = nl_user_overview($uid); $out['licences'] = ['vrc_id' => $lo['vrc_id'], 'keys' => $lo['keys'], 'remind_days' => $lo['remind'], 'note' => 'Die signierten Schlüssel selbst werden nicht exportiert (sie stehen in der App).']; } catch (Throwable $e) { /* 9.9: Lizenzen 2.0 */ }
     try { require_once __DIR__ . '/avatar.php'; $out['profile_picture'] = av_export_user($uid); } catch (Throwable $e) { /* 9.6: Profilbild */ }
     try { require_once __DIR__ . '/ghosttranslate.php'; if ($t = gt_export_user($uid)) $out['ghosttranslate'] = $t; } catch (Throwable $e) { /* 🌍 GhostTranslate: nur Zeichenzähler, nie Texte */ }
+    try { require_once __DIR__ . '/ghostlive.php'; if ($t = glive_export_user($uid)) $out['ghostlive'] = $t; } catch (Throwable $e) { /* 📺 GhostLive: nur Zeiten */ }
     try { require_once __DIR__ . '/ghostlinks.php'; $out['kurzlinks'] = gl_export_user($uid); } catch (Throwable $e) { /* 🔗 GhostLinks */ }
     try { require_once __DIR__ . '/upload.php'; $out['uploads'] = upl_export_user($uid); } catch (Throwable $e) { /* 📤 GhostDrop (Liste mit Links, ohne IP-Prüfsummen) */ }
     try { require_once __DIR__ . '/gamehub.php'; $out['game_hub'] = gh_export_user($uid); } catch (Throwable $e) { /* 🎮 GhostGames: Merkliste, Cheats, Stimmen, Meldungen */ }

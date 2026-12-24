@@ -189,7 +189,8 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
         <section class="lv-card sz-s">
             <h2>Moderation</h2>
             <p>Sendefenster von <b data-no-i18n><?php echo $h($s['name']); ?></b> bis <span data-no-i18n><?php echo $time($s['bis']); ?></span> Uhr.</p>
-            <form method="post" action="live.php"><input type="hidden" name="act" value="close"><button type="submit" class="btn btn-danger">Sendung beenden</button></form>
+            <?php if (twofa_session_2fa($me)): ?><form method="post" action="live.php"><input type="hidden" name="act" value="close"><button type="submit" class="btn btn-danger">Sendung beenden</button></form>
+            <?php else: ?><p class="lv-warn">Zum Beenden bitte mit Zwei-Faktor anmelden.</p><?php endif; ?>
             <p class="lv-note"><a href="admin.php?tab=ghostlive">Not-Stopp in der Zentrale</a></p>
         </section>
         <?php endif; ?>

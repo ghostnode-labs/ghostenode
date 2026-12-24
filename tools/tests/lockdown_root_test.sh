@@ -228,7 +228,12 @@ SSHD_T_RC=0; export FAKE_IPT_FAIL="ip6tables -t mangle -N"; ( ARGS=(an --ja); cm
 (( rc != 0 )) && [ ! -e "$LD_SSHD" ] && [ ! -e "$LD_STATE" ] && [ -z "$(ipt_all)" ] && [ ! -e "$NG" ] && [ ! -e "$LD_UNIT_DIR/ghostnode-lockdown-totmann.timer" ]; t $(( $? == 0 )) "IPv6-Regeln schlagen fehl → alles zurückgerollt (auch IPv4, nginx, sshd)"
 web_load; [ "${WEBSET[maintenance]}" = 1 ]; t $(( $? == 0 )) "… Wartungsmodus nie angefasst"
 # Abbruch mitten in „an“: Sitzung bricht ab (HUP), Strg+C (INT), unerwarteter Fehler unter set -e → nie ein halber Lockdown
+ignored() {   # ignored SIGNALNUMMER → 0, wenn diese Shell das Signal schon beim Start ignoriert bekam (nohup, „&“) – dann greift kein trap
+    local mask; mask=$(awk '/^SigIgn:/ {print $2}' "/proc/$$/status" 2>/dev/null); [ -n "$mask" ] && (( (16#$mask >> ($1 - 1)) & 1 ))
+}
 for sig in HUP INT; do
+    num=1; [ "$sig" = INT ] && num=2
+    if ignored "$num"; then echo "ÜBERSPRUNGEN: Abbruch ($sig) – das Signal ist beim Start schon ignoriert (nohup/Hintergrund); im Vordergrund prüfen"; continue; fi
     ipt_reset; ( ARGS=(an --ja); ld_units_write() { kill -"$sig" "$BASHPID"; }; cmd_lockdown ) > /dev/null 2>&1; rc=$?
     (( rc != 0 )) && [ ! -e "$LD_SSHD" ] && [ ! -e "$LD_STATE" ] && [ -z "$(ipt_all)" ] && [ ! -e "$NG" ] && [ ! -e "$LD_FW" ] && grep -q 'an abgebrochen' "$LD_LOG"
     t $(( $? == 0 )) "Abbruch ($sig) nach den Firewall-Regeln → alles zurückgerollt (rc=$rc)"

@@ -22,6 +22,15 @@ mkdir -p "$T/bin" "$T/api" "$T/etc" "$T/opt" "$T/var" "$T/run" "$T/nginx" "$T/le
 
 # ---- Attrappen als Programme (gelten so auch in den erzeugten Skripten)
 mock() { cat > "$T/bin/$1"; chmod +x "$T/bin/$1"; }
+# die Webseite (tools/ghostlive.php): „pruefen“ nach $T/php_rc, „stopp“ nach $T/stopp_rc (ohne Datei: 0 = erlaubt bzw. frei)
+mock php <<'EOF'
+#!/bin/bash
+echo "php $*" >> "$LOG"
+f=$T/php_rc; case " $* " in *" stopp "*) f=$T/stopp_rc ;; esac
+rc=0; [ -f "$f" ] && rc=$(cat "$f")
+[ "$rc" = 0 ] && [ ! -f "$T/php_leer" ] && echo GLIVE-OK
+exit "$rc"
+EOF
 mock systemctl <<'EOF'
 #!/bin/bash
 echo "systemctl $*" >> "$LOG"
@@ -336,12 +345,6 @@ touch "$T/active"; rm -f "${T:?}/api/online"; wache; ! restarted; t $(( $? == 0 
 open; touch "$T/ractive"; : > "$GLIVE_AUS"; wache; [ ! -e "$T/active" ] && [ ! -e "$T/ractive" ] && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: Not-Stopp hält den Dienst an"; rm -f "${GLIVE_AUS:?}"
 
 # ---- Wunsch der Webseite (live.php): root entscheidet, die Webseite (php-Attrappe) sagt ja/nein/Fehler
-mock php <<'MOCK'
-#!/bin/bash
-echo "php $*" >> "$LOG"
-[ -f "$T/php_rc" ] && exit "$(cat "$T/php_rc")"
-exit 0
-MOCK
 WID=0123456789abcdef
 wunsch() { mkdir -p "$GLIVE_RUN/web"; printf '%s\n' "$1" > "$GLIVE_RUN/web/soll"; wache; }
 erg() { cat "$GLIVE_RUN/web-ergebnis" 2>/dev/null; }
@@ -367,7 +370,26 @@ rm -f "${T:?}/active"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ ! -e "$GLIVE
 : > "$GLIVE_AUS"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web/soll" ]; t $(( $? == 0 )) "Not-Stopp: Wunsch verworfen"; rm -f "${GLIVE_AUS:?}"; touch "$T/active"
 has "$GLIVE_HELPER" 'GLIVE_APP=www-data' && has "$GLIVE_HELPER" 'GLIVE_TOOL=.*/tools/ghostlive\.php'; t $(( $? == 0 )) "Wächter kennt Web-Benutzer und Prüfprogramm"
 ( glive_nginx_conf live.example.org 1 ) > "$T/cors.conf"; has "$T/cors.conf" 'add_header Access-Control-Allow-Origin "\*" always;' && [ "$(grep -c 'proxy_hide_header Access-Control-Allow-Origin;' "$T/cors.conf")" = 2 ]; t $(( $? == 0 )) "nginx: Player der Webseite darf HLS laden"
-rm -f "${T:?}/bin/php"
+
+# ---- Not-Stopp der Zentrale: beendet JEDE Sendung, auch Fenster aus dem Terminal (ohne web-id), auch kurz nach dem Verbinden
+rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id"; open; rm -f "${T:?}/api/online"; echo 0 > "$T/api/kbit"; wache; [ -e "$GLIVE_RUN/offen" ] && ! restarted && hasf "$LOG" 'ghostlive.php stopp'; t $(( $? == 0 )) "Terminal-Fenster ohne Not-Stopp: bleibt, Not-Stopp wird abgefragt"
+echo 3 > "$T/stopp_rc"; wache; restarted && [ ! -e "$GLIVE_RUN/offen" ] && ! has "$LOG" '/api/admin/disconnect'; t $(( $? == 0 )) "Terminal-Fenster + Not-Stopp: Neustart (nicht disconnect), auch ohne „online“"
+rm -f "${T:?}/stopp_rc"; open; touch "$T/php_leer"; wache; [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Rückgabe 0 ohne das feste Wort: Fehler, beim ersten Mal noch offen"
+wache; [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "… beim zweiten Mal zu (leere Datei gilt nie als frei)"; rm -f "${T:?}/php_leer"
+rm -f "${T:?}/stopp_rc"; open; echo 1 > "$T/stopp_rc"; wache; [ -e "$GLIVE_RUN/offen" ] && ! restarted; t $(( $? == 0 )) "Not-Stopp nicht prüfbar: beim ersten Mal noch offen"
+wache; [ ! -e "$GLIVE_RUN/offen" ] && restarted; t $(( $? == 0 )) "… beim zweiten Mal zu"
+open; echo 0 > "$T/stopp_rc"; wache; echo 1 > "$T/stopp_rc"; wache; [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "… ein einzelner Fehler nach einem guten Lauf zählt neu"
+rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/stopp-fehler"
+for rc in 3 1; do
+    echo "$rc" > "$T/stopp_rc"; : > "$OUT"; : > "$T/tty"; touch "$T/active" "$T/ractive"; : > "$LOG"
+    ( glive_senden an ) >/dev/null 2>&1; r=$?
+    (( r != 0 )) && [ ! -e "$GLIVE_RUN/offen" ] && ! has "$T/tty" 'Stream-Key' && ! has "$LOG" 'POST /api/admin/config/streamkeys'; t $(( $? == 0 )) "senden an mit Not-Stopp-Antwort $rc: abgelehnt, kein Schlüssel"
+done
+rm -f "${T:?}/stopp_rc"
+grep -qxF -- "ExecStopPost=-/bin/rm -f $GLIVE_DATA/data/tmp/thumbnail.jpg $GLIVE_DATA/data/tmp/preview.gif $GLIVE_DATA/data/thumbnail.jpg $GLIVE_DATA/data/preview.gif" "$U" && ! grep -q '^TemporaryFileSystem=.*data/tmp' "$U"; t $(( $? == 0 )) "Unit: Vorschaubilder nach dem Ende löschen, data/tmp kein tmpfs"
+mkdir -p "${GLIVE_DATA:?}/data/tmp"; touch "${GLIVE_DATA:?}/data/tmp/thumbnail.jpg" "${GLIVE_DATA:?}/data/tmp/preview.gif"; "$GLIVE_HELPER" vorstart >/dev/null 2>&1
+[ ! -e "$GLIVE_DATA/data/tmp/thumbnail.jpg" ] && [ ! -e "$GLIVE_DATA/data/tmp/preview.gif" ]; t $(( $? == 0 )) "vorstart: liegen gebliebene Vorschaubilder weg"
+has "$GLIVE_HELPER" 'timeout 10 runuser'; t $(( $? == 0 )) "Frage an die Webseite höchstens 10 s"
 
 # ---- Not-Stopp
 open; touch "$T/ractive"; : > "$LOG"; : > "$OUT"; ( glive_stop ) >/dev/null 2>&1; t $(( $? == 0 )) "stop"

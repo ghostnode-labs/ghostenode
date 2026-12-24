@@ -73,7 +73,11 @@ const ROLE_OWNER_GRANT_PERMS = ['darkroom.access', 'chat18.moderate', 'ghost18.u
  * es über seinen Status (alle Rechte), die Besitzerin immer. Wirkt nur mit eigenem Verified 18+ (adult_mod_ok, inc/modules/age18acc.php).
  */
 const ROLE_ROOT_GRANT_PERMS = ['adult.moderate', 'medien.storagebox', 'debug.panel', 'debug.perm_explain', 'debug.preview_any', 'debug.log_view', 'debug.mail_preview', 'debug.cache_clear', 'debug.flags', 'ghostlinks.create', 'live.stream'];   // 🔗 GhostLinks: nie von selbst (Besitzerin 2026-12-23); 🐞 debug.*: nie für Gäste, nie automatisch über Systemrollen
-/** 🔴 Rechte, die es nur EINZELN je Konto gibt (user_permissions) – keine Rolle kann sie tragen; vergeben nur Besitzerin/RootAdmin (ROLE_ROOT_GRANT_PERMS) */
+/**
+ * 🔴 Rechte, die es nur EINZELN je Konto gibt (user_permissions) – keine Rolle kann sie tragen. Sagt NICHTS darüber, wer sie vergibt oder sieht:
+ * „live.stream“ vergeben Besitzerin und RootAdmin (ROLE_ROOT_GRANT_PERMS), RootAdmin hat es über seinen Status.
+ * „Nur die Besitzerin vergibt“ ist die andere Liste, ROLE_OWNER_GRANT_PERMS – diese Bedeutung hier nie anhängen.
+ */
 const ROLE_SINGLE_ONLY_PERMS = ['live.stream'];
 /** 🛡 GhostVPN-Pflicht an einer Rolle (eine Pflicht, kein Recht): setzt, wer Rollen verwalten darf; entfernt nur die Besitzerin (2026-12-20) */
 const ROLE_VPN_PFLICHT = 'zentrale.vpn_pflicht';

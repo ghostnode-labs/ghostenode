@@ -98,7 +98,7 @@ glive_lockdown() { [ -f "$GLIVE_LOCKDOWN" ] && grep -qx "AKTIV='1'" "$GLIVE_LOCK
 glive_log() { command -v logger >/dev/null 2>&1 && logger -t ghostnode "GhostLive: $*" 2>/dev/null; return 0; }
 glive_zu() {   # Sendefenster schließen: erst 404, dann Dienst NEU STARTEN – trennt sicher, vorstart löscht alle Schlüssel
     # nicht über die Schnittstelle: Owncast meldet „online“ erst Sekunden nach dem Verbinden und lehnt „disconnect“ so lange ab
-    rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/web-fehler"
+    rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/web-fehler" "${GLIVE_RUN:?}/stopp-fehler"
     systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null || return 0
     systemctl restart "$GLIVE_UNIT" >/dev/null 2>&1 && return 0
     glive_log "Neustart beim Schließen fehlgeschlagen – Dienst wird angehalten"
@@ -121,6 +121,10 @@ if not val("rtmp_bind_address").endswith(b"\x09127.0.0.1") or not val("admin_pas
 c.execute("DELETE FROM datastore WHERE key = ?", ("stream_keys",))
 c.commit()
 c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+for d in (os.path.dirname(p), os.path.join(os.path.dirname(p), "tmp")):   # Vorschaubilder einer früheren Sendung (z. B. nach Stromausfall)
+    for n in ("thumbnail.jpg", "preview.gif"):
+        try: os.remove(os.path.join(d, n))
+        except OSError: pass
 b = os.path.join(os.path.dirname(p), "backup")   # Owncasts eigene Datenbank-Kopien (enthalten alte Schlüssel)
 if os.path.isdir(b) and not os.path.islink(b):
     for n in os.listdir(b):
@@ -136,9 +140,14 @@ glive_web_dir() {   # Ablage der Webseite: schreiben und betreten, nicht auflist
 glive_web_note() {   # glive_web_note ID offen|zu|abgelehnt|fehler → Antwort für die Webseite
     printf '%s %s\n' "$1" "$2" > "$GLIVE_RUN/web-ergebnis.neu" && chmod 644 "$GLIVE_RUN/web-ergebnis.neu" && mv -f "$GLIVE_RUN/web-ergebnis.neu" "$GLIVE_RUN/web-ergebnis"
 }
-glive_web_check() {   # glive_web_check ID → 0 erlaubt, 3 nicht erlaubt, sonst Fehler (Recht, Sperre, Sitzungen, Not-Stopp prüft die Webseite)
-    timeout 30 runuser -u "${GLIVE_APP:-${APP_USER:-ghostnode}}" -- php "${GLIVE_TOOL:-${WEB_DIR:-}/tools/ghostlive.php}" pruefen "$1" </dev/null >/dev/null 2>&1
+glive_web_tool() {   # Frage an die Webseite (als deren Benutzer): 0 ja/frei, 3 nein/Not-Stopp, alles andere = Fehler
+    local out rc=0
+    out=$(timeout 10 runuser -u "${GLIVE_APP:-${APP_USER:-ghostnode}}" -- php -d display_errors=0 "${GLIVE_TOOL:-${WEB_DIR:-}/tools/ghostlive.php}" "$@" </dev/null 2>/dev/null) || rc=$?
+    [ "$rc" = 0 ] && [ "$out" != GLIVE-OK ] && rc=1   # Ja nur mit dem festen Wort (leere/abgeschnittene Datei → Fehler)
+    return "$rc"
 }
+glive_web_check() { glive_web_tool pruefen "$1"; }   # glive_web_check ID (Recht, Sperre, Sitzungen, Not-Stopp prüft die Webseite)
+glive_web_stopp() { glive_web_tool stopp; }          # Not-Stopp der Zentrale: 0 = frei, 3 = gedrückt
 glive_web_wunsch() {   # „auf <id> <bis>“ / „zu <id> 0“ – Datei der Webseite, Inhalt nie vertrauenswürdig
     local f="$GLIVE_RUN/web/soll" line='' was id bis now max
     [ -e "$f" ] || [ -L "$f" ] || return 0
@@ -179,6 +188,13 @@ glive_wache() {   # alle 30 s (Timer)
     if [ -e "$GLIVE_RUN/offen" ]; then
         if [ -z "$t" ] || [ "$(date +%s)" -ge "$t" ]; then glive_log "Sendefenster abgelaufen"; glive_zu; return 0; fi
         if glive_lockdown; then glive_log "Lockdown – Sendefenster geschlossen"; glive_zu; return 0; fi
+        # Not-Stopp der Zentrale gilt für JEDES Fenster, auch aus dem Terminal. Neustart statt „disconnect“: das lehnt Owncast kurz nach
+        # dem Verbinden noch ab. Ein Fehler zählt erst beim zweiten Mal (dann zu)
+        rc=0; glive_web_stopp || rc=$?
+        if [ "$rc" = 0 ]; then rm -f "${GLIVE_RUN:?}/stopp-fehler"
+        elif [ "$rc" = 3 ] || [ -e "$GLIVE_RUN/stopp-fehler" ]; then glive_log "Not-Stopp der Zentrale (Prüfung $rc) – Sendefenster geschlossen"; glive_zu; return 0
+        else : > "$GLIVE_RUN/stopp-fehler"; fi
+        rc=0
         if [ -e "$GLIVE_RUN/web-id" ]; then   # Fenster der Webseite: ist es noch erlaubt? Ein Fehler zählt erst beim zweiten Mal
             id=$(cat "$GLIVE_RUN/web-id" 2>/dev/null); rc=0; glive_web_check "$id" || rc=$?
             if [ "$rc" = 0 ]; then rm -f "${GLIVE_RUN:?}/web-fehler"
@@ -195,7 +211,7 @@ glive_wache() {   # alle 30 s (Timer)
     [ "$rc" = 0 ] && { glive_log "Sendung ohne offenes Sendefenster – getrennt"; glive_zu; }
     return 0
 }
-GLIVE_FUNKTIONEN="glive_env_val rand glive_api glive_key_set glive_online glive_off glive_until glive_window_open glive_lockdown glive_log glive_zu glive_vorstart glive_wache glive_health glive_wait glive_web_dir glive_web_note glive_web_check glive_web_wunsch"
+GLIVE_FUNKTIONEN="glive_env_val rand glive_api glive_key_set glive_online glive_off glive_until glive_window_open glive_lockdown glive_log glive_zu glive_vorstart glive_wache glive_health glive_wait glive_web_dir glive_web_note glive_web_tool glive_web_check glive_web_stopp glive_web_wunsch"
 glive_vars_text() {   # feste Werte für die erzeugten Skripte (sicher gequotet)
     local v GLIVE_APP=${APP_USER:-ghostnode} GLIVE_TOOL=${GLIVE_TOOL:-${WEB_DIR:-/var/www/ghostnode}/tools/ghostlive.php}
     for v in GLIVE_APP GLIVE_TOOL GLIVE_MAX_H GLIVE_WAIT GLIVE_ENV GLIVE_AUS GLIVE_LOCKDOWN GLIVE_RUN GLIVE_DATA GLIVE_DIR GLIVE_PORT GLIVE_USER GLIVE_UNIT GLIVE_RTMPS_UNIT GLIVE_MAX_KBIT; do printf '%s=%q\n' "$v" "${!v}"; done
@@ -348,6 +364,8 @@ Environment=HOME=$GLIVE_DATA
 WorkingDirectory=$GLIVE_DATA
 ExecStartPre=+$GLIVE_HELPER vorstart
 ExecStart=$GLIVE_DIR/owncast -webserverip=127.0.0.1 -webserverport=$GLIVE_PORT
+# nach dem Ende bleibt kein Bild der Sendung liegen (data/tmp ist bewusst kein tmpfs)
+ExecStopPost=-/bin/rm -f $GLIVE_DATA/data/tmp/thumbnail.jpg $GLIVE_DATA/data/tmp/preview.gif $GLIVE_DATA/data/thumbnail.jpg $GLIVE_DATA/data/preview.gif
 Restart=always
 RestartSec=10
 TimeoutStopSec=15
@@ -823,6 +841,9 @@ glive_senden() {   # glive_senden [an|aus]
     glive_has_tty || die "Der Schlüssel wird nur im Terminal gezeigt – bitte selbst in einer SSH-Sitzung ausführen."
     glive_off && die "GhostLive ist per Not-Stopp aus – zuerst: ghostnode ghostlive start"
     glive_lockdown && die "Lockdown ist an – kein Sendefenster."
+    local stopp=0; glive_web_stopp || stopp=$?
+    [ "$stopp" != 3 ] || die "Not-Stopp der Zentrale ist aktiv – aufheben können Besitzerin oder RootAdmin (Zentrale → GhostLive)."
+    [ "$stopp" = 0 ] || die "Der Not-Stopp der Zentrale lässt sich nicht prüfen (Webseite/Datenbank erreichbar?) – kein Sendefenster."
     host=$(glive_host) || return 1
     systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null || die "Der Dienst läuft nicht – ghostnode ghostlive status"
     glive_rtmps_on || die "RTMPS ist noch nicht eingerichtet (DNS/Zertifikat/Port) – ghostnode ghostlive update"
