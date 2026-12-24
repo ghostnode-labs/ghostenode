@@ -338,7 +338,8 @@
         const P = NS.providers[p.provider] || { name: p.provider };
         if (isSocial(p.provider) || isStrip(p.provider)) renderSocial(p);   // GhostStrip: Bilder (auch mehrere) über strip.php
         else { stopPlayer();
-        $('#lbMedia').innerHTML = p.provider === 'iwara'   // 9.6: erst Vorschaubild, Abspielen holt frische Adressen (laufen bei Iwara ab)
+        if (isBox(p.provider) && !p.video && window.mdBox) window.mdBox.view(p, $('#lbMedia'));   // erst die fertige Vorschau, dann das große Bild
+        else $('#lbMedia').innerHTML = p.provider === 'iwara'   // 9.6: erst Vorschaubild, Abspielen holt frische Adressen (laufen bei Iwara ab)
             ? '<div class="ns-iw">' + media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"') + '<button type="button" class="ns-iwplay" data-a="iwplay" aria-label="Video abspielen">▶</button></div>'
             : p.video ? media('video', sources(p, 'url'), 'controls autoplay loop playsinline referrerpolicy="no-referrer"')
             : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer" data-full="1" title="Klicken für volle Auflösung"'); }

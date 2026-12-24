@@ -20,6 +20,8 @@ const MBX_SETTING = 'medien_box_cfg';
 const MBX_STATE = 'medien_box_state';
 const MBX_FLAG = 'medien_box_reindex';
 const MBX_EVERY = 900;                 // neu einlesen alle 15 Minuten
+const MBX_GONE_AT = 'medien_box_gone_at';  // zuletzt wegen einer fehlenden Datei neu eingelesen
+const MBX_GONE_WAIT = 300;             // höchstens so oft (Sekunden)
 const MBX_MAX_FILES = 200000;
 const MBX_MAX_DEPTH = 10;
 const MBX_MAX_DIRS = 30000;
@@ -148,6 +150,14 @@ function mbx_cfg_remove(): void {
 /** Index leeren – die Liste „ausgeblendet“ bleibt (Bezug Pfad + Größe) */
 function mbx_index_clear(): void { site_db()->exec('DELETE FROM medien_box'); }
 
+/** Eine eingelesene Datei liegt nicht (mehr) so auf der Box: Einlesen vormerken, höchstens alle MBX_GONE_WAIT Sekunden */
+function mbx_stale(): void {
+    ma_refresh();
+    if (time() - (int)setting(MBX_GONE_AT, '0') < MBX_GONE_WAIT) return;
+    set_setting(MBX_GONE_AT, (string)time());
+    set_setting(MBX_FLAG, '1');
+}
+
 /** Verbindung testen: Hostschlüssel (beim ersten Mal bestätigen), Lesen – und Schreiben MUSS abgelehnt werden. → Antwort für die Seite */
 function mbx_test(string $confirm = ''): array {
     $c = mbx_cfg();
@@ -253,12 +263,15 @@ function mbx_sftp(array $cmds, array $login, int $timeout): array {
 
 // ---------------------------------------------------------------- Einlesen
 
-/** Verbindungs-Sperre: höchstens 3 gleichzeitig ($max = 2: einer bleibt für Vorschauen frei). → Griff (fclose gibt frei) oder null */
+/**
+ * Verbindungs-Sperre: höchstens 3 gleichzeitig. $max = 2 (Vorschauen, Vorab-Lauf, Einlesen, Video): nur die Plätze 0 und 1 – Platz 2 bleibt
+ * immer für die Großansicht (Bild/GIF) frei; mit $max = 3 wird er zuerst genommen. → Griff (fclose gibt frei) oder null
+ */
 function mbx_slot(int $wait = 0, int $max = 3) {
     $d = mbx_dir();
     $end = time() + $wait;
     do {
-        for ($i = 0; $i < $max; $i++) {
+        for ($i = $max - 1; $i >= 0; $i--) {
             $h = fopen($d . '/slot-' . $i . '.lock', 'c');
             if ($h && flock($h, LOCK_EX | LOCK_NB)) return $h;
             if ($h) fclose($h);
@@ -285,7 +298,7 @@ function mbx_index(int $budget = MBX_BUDGET): array {
     $login = mbx_login($c);
     if ($login === null || !mbx_alive($c)) return ['ok' => false, 'msg' => 'Kein Zugang.', 'count' => 0];
     $login['mux'] = true;   // ein Lauf, eine Anmeldung
-    $slot = mbx_slot(60);
+    $slot = mbx_slot(60, 2);
     if ($slot === null) return ['ok' => false, 'msg' => 'Alle Verbindungen belegt – nächster Lauf.', 'count' => 0];
     require_once __DIR__ . '/medien_box_bild.php';
     try { return mbx_index_run($c, $login, $budget); } finally { fclose($slot); mbx_cache_sweep(); }
@@ -608,6 +621,10 @@ function mbx_assets_html(array $G, ?array $u): string {
     require_once __DIR__ . '/gwfmod.php';
     // Texte nur von hier (hinter dem Tor) – das Skript selbst ist öffentlich und nennt keine
     $t = ['reasons' => GWF_REPORT_REASONS, 'instant' => GWF_REPORT_INSTANT, 'reason' => 'Grund', 'note' => 'Notiz (freiwillig)', 'send' => 'Meldung senden', 'report' => 'Melden', 'hide' => 'Ausblenden',
-        'ask' => 'Diese Datei dauerhaft aus der Galerie ausblenden? Auf der Box bleibt sie.'];
+        'ask' => 'Diese Datei dauerhaft aus der Galerie ausblenden? Auf der Box bleibt sie.',
+        'fetch' => 'Bild wird geholt …', 'fetchv' => 'Video wird geholt …', 'none' => 'Keine Vorschau möglich',
+        'gone' => mbx_owner($u, $G) ? 'Die Datei ließ sich nicht holen – verschoben, gelöscht oder nicht lesbar? In den Einstellungen → „Jetzt neu einlesen“.'
+            : 'Die Datei ließ sich nicht holen. Bitte später noch einmal probieren.',
+        'slow' => 'Noch nicht fertig geholt.', 'slowall' => 'Nicht alle Vorschauen sind geladen.', 'again' => 'Noch einmal versuchen'];
     return '<link rel="stylesheet" href="assets/css/medien-box.css"><script type="application/json" id="mbxText">' . json_encode($t, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . '</script><script src="assets/js/medien-box.js"></script>';
 }

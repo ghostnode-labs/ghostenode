@@ -9,6 +9,14 @@
 .mbx-card summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 .mbx-card :focus-visible, .mbx-report :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
+/* Laden: Vorschau mit Hinweis in der Großansicht, Fehlermeldung, „Noch einmal versuchen“ */
+.ns-lbmedia .mbx-prev { max-height: calc(100vh - 160px); cursor: default; }
+.ns-lbmedia .mbx-full { cursor: default; }
+.mbx-fetch, .mbx-fail { margin: 4px 0; font-size: .875rem; text-align: center; overflow-wrap: anywhere; }
+.mbx-again { min-height: 44px; }
+.mbx-again:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.mbx-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+
 /* gleiche Optik wie „Mein Speicher“ (medien-ablage.css) */
 .panel.mbx-card { margin-bottom: 18px; padding: 18px; }
 .panel.mbx-card h2 { margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-dim, #1c3d42); font-size: .85rem; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-cyan); }

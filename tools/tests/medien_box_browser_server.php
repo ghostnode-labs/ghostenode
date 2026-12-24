@@ -51,6 +51,8 @@ $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', str
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '4']);
 for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
 echo json_encode(['base' => 'http://127.0.0.1:' . $port, 'dir' => $tmp]), "\n";
+ini_set('default_socket_timeout', '-1');   // die Eingabe ist ein Socket: ohne das endet der Server nach 60 s
+stream_set_timeout(STDIN, 3600);
 while (fgets(STDIN) !== false) {}
 proc_terminate($proc);
 foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $f) $f->isDir() ? @rmdir($f->getPathname()) : @unlink($f->getPathname());
