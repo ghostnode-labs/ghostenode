@@ -43,6 +43,8 @@
     }
     $('#mdTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); });
     document.addEventListener('click', e => {
+        const q = e.target.closest('[data-quelle]');
+        if (q && SRC[q.dataset.quelle]) { prov.value = q.dataset.quelle; form.q.value = ''; provChanged(); tab('search'); search(false); return; }
         const s = e.target.closest('[data-src]');
         if (s) { prov.value = s.dataset.src; form.q.value = ''; provChanged(); tab('search'); search(false); return; }
         const g = e.target.closest('[data-go]');
@@ -60,6 +62,7 @@
     function provChanged() {
         const p = SRC[prov.value];
         if (!p) return;
+        $$('[data-quelle]').forEach(b => { if (b.dataset.quelle === prov.value) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
         $('#mdHint').textContent = p.hint;
         const cats = $('#mdCats');
         if (p.cats) {
@@ -72,9 +75,10 @@
     $('#mdCats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { form.q.value = b.dataset.cat; provChanged(); search(false); } });
     provChanged();
 
-    let posts = [], page = 1, cursor = '', busy = false;
+    let posts = [], page = 1, cursor = '', busy = false, again = false;
     function search(more) {
-        if (busy || !prov.value) return;
+        if (!prov.value) return;
+        if (busy) { if (!more) again = true; return; }   // neue Suche während einer laufenden: danach nachholen
         busy = true;
         const box = $('#mdResults');
         if (!more) { page = 1; posts = []; cursor = ''; box.innerHTML = '<p class="muted">Suche …</p>'; } else page++;
@@ -88,7 +92,7 @@
             if (r.notes && r.notes.length) toast(r.notes.join(' · '), true);
             $('#mdMore').hidden = !r.more;
         }).catch(x => { if (!more) box.innerHTML = '<p class="md-error" role="alert">' + gnUi('warnung') + ' ' + esc(x.message) + '</p>'; else toast(x.message, true); page = Math.max(1, page - 1); })
-            .finally(() => { busy = false; });
+            .finally(() => { busy = false; if (again) { again = false; search(false); } });
     }
     form.addEventListener('submit', e => { e.preventDefault(); search(false); });
     $('#mdMore').addEventListener('click', () => search(true));

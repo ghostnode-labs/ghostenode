@@ -19,6 +19,9 @@ function png(r, g, b) {   // einfarbiges 64×64-Platzhalterbild
     return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(Buffer.concat(Array(64).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
 }
 
+// Handy: die linke Leiste ist zugeklappt – erst öffnen, dann den Bereich wählen
+const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-toggle'); if (await m.isVisible()) await m.click(); await page.locator(sel).click(); };
+
 (async () => {
     const srv = spawn('php', [path.join(__dirname, 'medien_ablage_browser_server.php')], { stdio: ['pipe', 'pipe', 'inherit'] });
     const line = () => new Promise(res => srv.stdout.once('data', d => res(String(d).split('\n')[0])));
@@ -39,8 +42,8 @@ function png(r, g, b) {   // einfarbiges 64×64-Platzhalterbild
             const tileSel = sfw ? '#mdResults [data-i]' : '#results [data-i]';
             t(await page.locator('.mda-start').isVisible() && await page.locator('.mda-start').isEnabled(), mode + ': Leiste mit „AUSWÄHLEN“');
             const bar = await page.locator('#mdaBar').boundingBox(), h1 = await page.locator('h1').first().boundingBox();
-            t(bar.x > h1.x + h1.width && bar.x + bar.width > 1100, mode + ': Leiste oben rechts neben dem Titel');
-            await page.locator(sfw ? '#mdTabs [data-tab=search]' : '#tabs [data-tab=search]').click();
+            t(bar.x > h1.x + h1.width && bar.x + bar.width > 1100, mode + ': Leiste in der rechten Seitenleiste');
+            await reiter(page, sfw ? '#mdTabs [data-tab=search]' : '#tabs [data-tab=search]');
             await page.locator(sfw ? '#mdForm button[type=submit]' : '#searchForm button.btn-gold').click();
             await page.locator(tileSel).first().waitFor();
             await page.waitForFunction(s => document.querySelectorAll(s).length === 12 && document.querySelectorAll('.mda-wrap .mda-dl').length === 12, tileSel);
@@ -85,7 +88,7 @@ function png(r, g, b) {   // einfarbiges 64×64-Platzhalterbild
             await page.keyboard.press('Escape');
 
             // Einstellungen
-            await page.locator(sfw ? '#mdTabs [data-tab=mysettings]' : '#tabs [data-tab=settings]').click();
+            await reiter(page, sfw ? '#mdTabs [data-tab=mysettings]' : '#tabs [data-tab=settings]');
             t(await page.locator('#mdaCard').isVisible() && await page.locator('#mdaForm [name=password]').inputValue() === '', mode + ': Karte „Mein Speicher“, Passwortfeld leer');
             await page.locator('#mdaLog').scrollIntoViewIfNeeded(); await page.locator('#mdaLogList li b').first().waitFor();
             t(/\S/.test(await page.locator('#mdaLogList li').first().innerText()) && await page.locator('#mdaLogList li').first().locator('.mda-logst').innerText() !== '', mode + ': Download-Verlauf mit Namen und Zustand');
@@ -94,7 +97,8 @@ function png(r, g, b) {   // einfarbiges 64×64-Platzhalterbild
 
             // schmal
             await page.setViewportSize({ width: 390, height: 844 });
-            await page.locator(sfw ? '#mdTabs [data-tab=search]' : '#tabs [data-tab=search]').click();
+            await reiter(page, sfw ? '#mdTabs [data-tab=search]' : '#tabs [data-tab=search]');
+            await page.locator('.mdl-right .mdl-toggle').click();   // Handy: rechte Leiste aufklappen
             await page.locator('.mda-start').click();
             await page.locator(tileSel).nth(0).click(); await page.locator(tileSel).nth(2).click();
             const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('#mdaBar').getBoundingClientRect().right]);
@@ -104,7 +108,7 @@ function png(r, g, b) {   // einfarbiges 64×64-Platzhalterbild
             await page.setViewportSize({ width: 1600, height: 1000 });
         }
         // Panik geht vor
-        await page.locator('#tabs [data-tab=search]').click();
+        await reiter(page, '#tabs [data-tab=search]');
         await page.locator('.mda-start').click();
         await page.locator('#results [data-i]').first().click();
         await page.locator('#results [data-i]').first().focus();
@@ -116,7 +120,7 @@ function png(r, g, b) {   // einfarbiges 64×64-Platzhalterbild
         await page.goto(info.base + '/medien.php?modus=sfw');
         await page.goto(info.base + '/medien.php');
         t(await page.locator('.mda-start').isDisabled() && /Speicher noch nicht verbunden/.test(await page.locator('.mda-hint').textContent()), 'nicht verbunden: ruhiger Hinweis, Auswahl aus');
-        await page.locator('#mdTabs [data-tab=search]').click();
+        await reiter(page, '#mdTabs [data-tab=search]');
         await page.locator('#mdForm button[type=submit]').click();
         await page.locator('.mda-dl').first().waitFor();
         t(await page.locator('.mda-dl').first().isDisabled(), 'nicht verbunden: Download-Knöpfe aus');

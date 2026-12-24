@@ -80,6 +80,7 @@
     let rgKind = store.get('rg-kind', 'gifs'), rgTags = null;
     function provChanged() {
         const p = NS.providers[prov.value];
+        $$('[data-quelle]').forEach(b => { if (b.dataset.quelle === prov.value) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });   // linke Leiste im Gleichklang
         const isRd = prov.value === 'reddit' && RD, isX = prov.value === 'x' && XS, isRg = prov.value === 'redgifs' && RG, isPx = prov.value === 'pixiv' && PX, isGs = isStrip(prov.value);
         $('#provHint').innerHTML = esc(p.hint) + (p.needs_key ? ' – <a href="#" data-gosettings>API-Schlüssel eintragen</a>' : '')
             + (isRd && !RD.ready ? '<br>' + esc(RD.hint) : '') + (isRd && !RD.subs.length ? ' – <a href="#" data-gosettings>Subreddits eintragen</a>' : '')
@@ -141,9 +142,9 @@
     provChanged();
     if (last && last.provider === 'redgifs' && RG && RG.sorts[last.order]) form.order.value = last.order;
 
-    let posts = [], page = 1, busy = false, current = null, cursor = '';
+    let posts = [], page = 1, busy = false, again = false, current = null, cursor = '';
     function search(more) {
-        if (busy) return;
+        if (busy) { if (!more) again = true; return; }   // neue Suche während einer laufenden: danach nachholen
         busy = true;
         const box = $('#results');
         if (!more) { page = 1; posts = []; cursor = ''; box.innerHTML = '<div class="ns-empty">Suche …</div>'; } else page++;
@@ -166,7 +167,7 @@
                 + (r.why && r.why.length ? '<div class="ns-small ns-why">Warum: ' + r.why.map(esc).join(' · ') + '</div>' : '') + '</div>';   // nur Besitzerin bekommt „why“
             $('#moreBtn').hidden = !r.more;
         }).catch(x => { if (!more) box.innerHTML = '<div class="ns-error">' + gnUi('warnung') + ' ' + esc(x.message) + '</div>'; else toast(x.message, true); page = Math.max(1, page - 1); })
-            .finally(() => { busy = false; });
+            .finally(() => { busy = false; if (again) { again = false; search(false); } });
     }
     form.addEventListener('submit', e => { e.preventDefault(); $('#ac').hidden = true; search(false); });
     $('#moreBtn').addEventListener('click', () => search(true));
@@ -518,6 +519,12 @@
         a.click();
     });
     $('#favSlide').addEventListener('click', () => { const l = $('#favBox')._list || []; if (!l.length) return; openLb(l, 0); armSlide(); });
+    // Diashow aus der rechten Leiste: durch die Treffer (bzw. die offenen Favoriten)
+    $('#sideSlide').addEventListener('click', () => {
+        const l = ($('[data-pane=favs]').hidden ? $('#results') : $('#favBox'))._list || [];
+        if (!l.length) return toast('Erst suchen – dann läuft die Diashow durch die Treffer.', true);
+        openLb(l, 0); armSlide(); $('.ns-lbx', lb).focus();
+    });
     $('#favProv').addEventListener('change', renderFavs);
 
     // =============== Gespeicherte Suchen ===============
@@ -686,6 +693,7 @@
         if (run) search(false); else form.q.focus();
     }
     document.addEventListener('click', e => {
+        const sq = e.target.closest('[data-quelle]'); if (sq) return openSource(sq.dataset.quelle, '', true);
         const go = e.target.closest('[data-tabgo]');
         if (go) { tab(go.dataset.tabgo); if (go.dataset.focus === 'blacklist') { const ta = $('#settingsForm textarea[name=blacklist]'); if (ta) ta.focus(); } return; }
         const o = e.target.closest('[data-open]'); if (o) return openSource(o.dataset.open);

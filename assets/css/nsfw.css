@@ -20,12 +20,6 @@
 .ns-gate form { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 18px 0; }
 .ns-gate .ns-check { color: var(--text-main); text-align: left; }
 
-.ns-tabs { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; }
-.ns-tabs button { background: transparent; border: 1px solid transparent; color: var(--text-muted); padding: 7px 12px; font: inherit; font-size: 0.78rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; cursor: pointer; }
-.ns-tabs button:hover { color: var(--ns-pink); border-color: var(--border-color); }
-.ns-tabs button.on { color: #fff; border-color: var(--ns-pink); background: rgba(255, 111, 174, 0.14); }
-.ns-blurtoggle { margin: 0 0 0 auto; }
-
 .ns-search { clip-path: none; position: relative; z-index: 20; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px; }
 .ns-search select { width: auto; }
 .ns-tagwrap { position: relative; flex: 1; min-width: 220px; }
@@ -185,7 +179,7 @@
 .nl-prompt { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .75rem !important; }
 #nlEdMsg.bad { color: var(--accent-red); }
 .nl-panic { max-width: 640px; margin: 60px auto; } .nl-panic h1 { color: var(--accent-red); font-size: 1.5rem; }
-.nl-grid :focus-visible, .ns-tabs :focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+.nl-grid :focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .nl-grid * { transition: none !important; animation: none !important; } }
 @media (prefers-contrast: more) { .nl-chip, .nl-badge, .nl-fav { border-width: 2px; } .nl-ph { color: var(--text-main); } }
 /* X über Nitter (Grauzone, nur Besitzerin): Instanzen + Status */

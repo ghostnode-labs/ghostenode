@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only
- * Medien – „In meinen Speicher“ (nur im HTML der Besitzerin): Kopfleiste mit Auswahl, Download-Knopf je Kachel und in der Großansicht, Stand der
+ * Medien – „In meinen Speicher“ (nur im HTML der Besitzerin): Auswahl-Leiste (rechts), Download-Knopf je Kachel und in der Großansicht, Stand der
  * Ablage, Karte „Mein Speicher“. Gemeinsam für SFW (medien.js) und den zweiten Modus (nsfw.js): arbeitet nur über die Raster (box._list) und
  * window.mdAblage.lightbox(). Eigene Umsetzung. Der Server prüft alles selbst; hier werden nur signierte Belege weitergereicht. */
 (function () {
@@ -58,7 +58,7 @@
         const t = $('[data-tab="mysettings"]') || $('[data-tab="settings"]');
         if (t) t.click();
         const i = $('#mdaForm input');
-        if (i) i.focus();
+        if (i && !connected) i.focus();
     });
     const fails = el('details', { className: 'mda-fails', hidden: true });
     bar.append(el('div', { className: 'mda-line' }, [hint, toSettings, bStart, tools]), info, fails);
@@ -164,6 +164,32 @@
         clearTimeout(timer);
         timer = setTimeout(() => { if (document.hidden) return schedule(8000); api('ablage_status').then(r => show(r.stand)).catch(() => schedule(30000)); }, ms);
     }
+    // ---------- Rechte Leiste: die letzten Downloads (einmal, sobald sichtbar; danach nur, wenn ein Stapel fertig ist)
+    const recent = $('#mdaRecentList');
+    let recentSeen = false;
+    function loadRecent() {
+        api('ablage_verlauf', { was: 'alle', vor: 0 }).then(r => {
+            const ST = { neu: 'Wartet', laedt: 'Lädt gerade', fertig: 'Gespeichert', da: 'War schon da', fehler: 'Fehler' };
+            recent.replaceChildren(...r.liste.slice(0, 5).map(x => {
+                const name = el('b', { textContent: x.name });
+                name.dataset.noI18n = '';
+                return el('li', { className: 'st-' + x.status }, [name, el('span', { className: 'mda-logst', textContent: ST[x.status] || x.status })]);
+            }));
+            if (!r.liste.length) recent.append(el('li', { textContent: 'Keine Einträge.' }));
+        }).catch(x => recent.replaceChildren(el('li', { className: 'mda-logerr', textContent: x.message })));
+    }
+    if (recent) {
+        if ('IntersectionObserver' in window) new IntersectionObserver((en, o) => { if (en.some(x => x.isIntersecting)) { o.disconnect(); recentSeen = true; loadRecent(); } }).observe($('#mdaRecent'));
+        $('#mdaRecentAll').addEventListener('click', () => {
+            toSettings.click();   // Reiter „Einstellungen“
+            const l = $('#mdaLog');
+            if (!l) return;
+            $('#mdaLogLoad').click();
+            l.scrollIntoView({ block: 'start' });
+            $('#mdaLogWhat').focus({ preventScroll: true });
+        });
+    }
+
     function show(s) {
         if (!s) return;
         connected = !!s.verbunden;
@@ -179,6 +205,7 @@
         else {
             const bad = new Set(s.liste.map(f => f.name));
             queued.forEach((v, k) => { if (!v.some(n => bad.has(n))) done.add(k); });
+            if (recentSeen && queued.size) loadRecent();
             queued.clear();
         }
         paint();

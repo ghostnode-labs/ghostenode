@@ -309,3 +309,27 @@ function medien_switch_html(array $G): string {
         . '<button type="submit" class="md-switch" role="switch" aria-checked="' . ($on ? 'true' : 'false') . '" aria-label="NSFW-Modus" title="' . ($on ? 'Zurück zu SFW' : 'Zu NSFW wechseln') . '">'
         . '<span class="md-sw-opt' . ($on ? '' : ' on') . '" aria-hidden="true">SFW</span><span class="md-sw-opt' . ($on ? ' on' : '') . '" aria-hidden="true">NSFW</span></button></form>';
 }
+
+// ---------------------------------------------------------------- Seitenleisten (beide Modi, assets/css/medien-leisten.css)
+
+/**
+ * Linke Leiste: Schalter SFW/NSFW, Bereiche (data-tab, Logik in medien.js / nsfw.js) und die Quellen, die der Server dieser Person ohnehin liefert.
+ * $tabs = [id => Name]; $quellen = [id => ['name' => …, 'needs_key' => bool]]; $navId = id der Bereichs-Leiste.
+ */
+function medien_leiste_links(string $switch, string $navId, array $tabs, array $quellen): string {
+    $h = '<aside class="mdl-left hs-side" aria-label="Bereiche und Quellen">' . ($switch !== '' ? '<div class="mdl-switch">' . $switch . '</div>' : '')
+        . '<button type="button" class="hs-side-toggle mdl-toggle" data-for="left" aria-expanded="false" aria-controls="mdlLeft"><b>Bereiche &amp; Quellen</b></button>'
+        . '<div class="mdl-body" id="mdlLeft"><nav class="hs-tabs" id="' . e($navId) . '" aria-label="Bereiche">';
+    foreach ($tabs as $id => $name) $h .= '<button type="button" data-tab="' . e($id) . '"' . ($id === 'start' ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') . '>' . e($name) . '</button>';
+    $h .= '</nav><div class="hs-sgroup mdl-src"><div class="hs-shead" id="mdlSrcT">Quellen</div><nav class="hs-tabs" aria-labelledby="mdlSrcT">';
+    foreach ($quellen as $id => $q) $h .= '<button type="button" data-quelle="' . e((string)$id) . '">' . quellbild((string)$id, 22) . '<b data-no-i18n>' . e($q['name']) . '</b>'
+        . (!empty($q['needs_key']) ? '<small>Schlüssel nötig</small>' : '') . '</button>';
+    return $h . '</nav></div></div></aside>';
+}
+
+/** Rechte Leiste (Download und Werkzeuge). Ohne Inhalt: '' – dann gibt es keine Leiste. */
+function medien_leiste_rechts(string $titel, string $inhalt): string {
+    if ($inhalt === '') return '';
+    return '<aside class="mdl-right hs-side" aria-label="' . e($titel) . '"><button type="button" class="hs-side-toggle mdl-toggle" data-for="right" aria-expanded="false" aria-controls="mdlRight"><b>' . e($titel) . '</b></button>'
+        . '<div class="mdl-body" id="mdlRight">' . $inhalt . '</div></aside>';
+}
