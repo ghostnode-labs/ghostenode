@@ -66,6 +66,152 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
             t(errors.length === 0, w + ': keine Skriptfehler ' + errors.join(';'));
             await ctx.close();
         }
+        let known = '';
+        // ---- Laden mit Geduld: Antworten des Servers werden nachgestellt
+        {
+            const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 }, locale: 'de-DE' });
+            const page = await ctx.newPage();
+            const errors = [];
+            page.on('pageerror', e => errors.push(e.message));
+            let rule = () => null, log = [];
+            await page.route(u => u.searchParams.has('box'), route => {
+                const req = route.request(), u = new URL(req.url());
+                const hit = { k: u.searchParams.get('k'), id: u.searchParams.get('box'), head: req.method() === 'HEAD' };
+                log.push(hit);
+                const st = rule(hit);
+                if (st === null) return route.continue();
+                if (st === 'html') return route.fulfill({ status: 200, contentType: 'text/html', body: '<p>zu</p>' });
+                return route.fulfill({ status: st, headers: st === 503 ? { 'retry-after': '1' } : {}, contentType: 'text/plain', body: '' });
+            });
+            await page.goto(info.base + '/__testlogin');
+            await page.goto(info.base + '/medien.php?modus=nsfw');
+            const list = async () => {
+                await page.goto(info.base + '/medien.php');
+                await page.evaluate(() => localStorage.clear());
+                await page.goto(info.base + '/medien.php');
+                await page.locator('#tabs [data-tab=search]').click();
+                await page.evaluate(() => { const s = document.getElementById('provider'); s.value = 'eigen'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+                await page.locator('#order').selectOption('name');
+                await page.locator('#q').fill('Farbfläche');
+                await page.locator('#searchForm button.btn-gold').click();
+                await page.locator('#results [data-i]').first().waitFor();
+                await page.evaluate(() => document.querySelectorAll('#results img').forEach(x => { x.loading = 'eager'; }));
+            };
+            const all = (test, ms) => page.waitForFunction(src => { const i = [...document.querySelectorAll('#results img')]; return i.length > 3 && i.every(new Function('x', 'return ' + src)); }, test, { timeout: ms }).then(() => true, () => false);
+            const loaded = "x.complete && x.naturalWidth > 0 && x.getAttribute('src').startsWith('medien.php?box=')";
+            const wait = ms => page.waitForTimeout(ms);
+
+            const seen = {};
+            rule = h => (h.k === 't' && (seen[h.id] = (seen[h.id] || 0) + 1) <= 4 ? 503 : null);
+            await list();
+            t(await all(loaded, 30000) && log.some(h => h.head), '503 → Stand erfragt, dann kommt das Bild');
+            known = log[0].id;
+
+            rule = h => (h.k === 't' ? 404 : null);
+            log = [];
+            await list();
+            t(await all("x.getAttribute('src') === 'assets/img/box-none.svg' && x.alt === 'Keine Vorschau möglich'", 4000), '404 → sofort „keine Vorschau“');
+            let n404 = log.length; await wait(5000);
+            t(log.length === n404, '404 → kein weiterer Abruf (' + (log.length - n404) + ')');
+
+            let hold = true;
+            rule = h => (h.k === 'v' && hold ? 503 : null);
+            await list();
+            await all(loaded, 30000);
+            await page.locator('#results [data-i]').first().click();
+            const prev = await page.locator('#lbMedia img.mbx-prev').waitFor({ timeout: 4000 }).then(() => true, () => false);
+            await wait(3500);
+            t(prev && await page.evaluate(() => { const b = document.getElementById('lbMedia'); const p = b.querySelector('img.mbx-prev'), s = b.querySelector('[role=status]');
+                return !!p && p.naturalWidth > 0 && !!s && s.textContent === 'Bild wird geholt …' && ![...b.querySelectorAll('img')].some(i => i.getAttribute('src').includes('box-wait')); }), 'Großansicht: erst die Vorschau mit „Bild wird geholt …“');
+            if (shots) await page.screenshot({ path: path.join(shots, 'holen.png') });
+            await page.setViewportSize({ width: 390, height: 844 });
+            const mh = await page.evaluate(() => [parseFloat(getComputedStyle(document.querySelector('#lbMedia img.mbx-prev')).maxHeight), innerHeight * 0.58 - 70]);
+            t(Math.abs(mh[0] - mh[1]) < 1.5, '390 px: Vorschau passt in den Bildbereich (' + Math.round(mh[0]) + ' px)');
+            await page.setViewportSize({ width: 1200, height: 900 });
+            hold = false;
+            t(await page.waitForFunction(() => { const b = document.getElementById('lbMedia'), i = b.querySelector('img.mbx-full'); return !!i && !i.hidden && i.naturalWidth > 0 && !b.querySelector('.mbx-prev, .mbx-fetch'); }, null, { timeout: 15000 }).then(() => true, () => false), 'Großansicht: dann das große Bild');
+            await page.keyboard.press('Escape');
+
+            hold = true;
+            await list();
+            await all(loaded, 30000);
+            await page.locator('#results [data-i]').first().click();
+            await wait(2500);
+            await page.keyboard.press('Escape');
+            await wait(600); log = []; await wait(7000);
+            t(log.filter(h => h.k === 'v').length === 0, 'nach Schließen: kein Abruf (' + log.filter(h => h.k === 'v').length + ')');
+
+            rule = () => null;
+            await list();
+            await all(loaded, 30000);
+            await page.locator('#results [data-i]').first().click();
+            log = [];
+            for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowRight');
+            await wait(2000);
+            const fast = log.filter(h => h.k === 'v' && !h.head).length;
+            t(fast >= 1 && fast <= 3, '40-mal Pfeiltaste: nur was stehen bleibt, wird geholt (' + fast + ')');
+            await page.keyboard.press('Escape');
+
+            rule = h => (h.k === 'v' ? 503 : null);
+            await list();
+            await all(loaded, 30000);
+            await page.evaluate(() => { document.getElementById('mbxText').dataset.max = '1'; });
+            await page.locator('#results [data-i]').first().click();
+            const vb = page.locator('#lbMedia .mbx-again');
+            const vgot = await vb.waitFor({ timeout: 10000 }).then(() => true, () => false);
+            if (vgot) await vb.click();
+            t(vgot && await page.evaluate(() => document.activeElement.matches('#lb [data-close]')), 'Knopf in der Großansicht: Fokus auf „Schließen“');
+            await page.keyboard.press('Escape');
+
+            rule = h => (h.k === 'v' ? 404 : null);
+            await list();
+            await all(loaded, 30000);
+            await page.locator('#results [data-i]').first().click();
+            t(await page.locator('#lbMedia [role=alert]', { hasText: 'Jetzt neu einlesen' }).waitFor({ timeout: 4000 }).then(() => true, () => false), 'Großansicht 404: deutsche Meldung mit Hinweis');
+            await page.keyboard.press('Escape');
+
+            let shut = false;
+            rule = h => (shut ? 'html' : h.k === 'v' ? 503 : null);
+            await list();
+            await all(loaded, 30000);
+            await page.locator('#results [data-i]').first().click();
+            await wait(2500);
+            shut = true;
+            await wait(6000); log = []; await wait(7000);
+            t(log.length === 0, 'Zugang zu (Not-Aus): nichts wird mehr geladen (' + log.length + ')');
+            t(await page.locator('#lbMedia .mbx-fetch').count() === 0, 'Zugang zu: kein „wird geholt …“ mehr');
+
+            hold = true;
+            rule = h => (h.k === 't' && hold ? 503 : null);
+            await list();
+            await page.evaluate(() => { document.getElementById('mbxText').dataset.max = '1'; });
+            const bar = page.locator('#results .mbx-again');
+            const got = await bar.waitFor({ timeout: 20000 }).then(() => true, () => false);
+            t(got && (await bar.boundingBox()).height >= 28 && await page.locator('#results .mbx-again').count() === 1, 'Obergrenze: ein Knopf „Noch einmal versuchen“, ≥ 28 px');
+            if (got) {
+                await page.evaluate(() => { document.getElementById('mbxText').dataset.max = '900'; });
+                hold = false;
+                await bar.click();
+            }
+            t(got && await page.evaluate(() => !!document.activeElement.closest('#results [data-i]')), 'Knopf: Fokus auf der ersten Kachel, nicht im Leeren');
+            t(got && await all(loaded, 30000), 'Knopf: danach kommen die Bilder');
+
+            // neu gezeichnete Treffer: alte Kacheln werden vergessen
+            hold = true;
+            await list();
+            await page.evaluate(() => { document.getElementById('mbxText').dataset.max = '1'; });
+            const gone = () => page.evaluate(() => [window.mdBox.held ? window.mdBox.held() : -1, [...document.querySelectorAll('#results img')].filter(x => x.alt === 'Noch nicht fertig geholt.').length]);
+            const full = () => page.waitForFunction(() => { const i = [...document.querySelectorAll('#results img')]; return i.length > 3 && i.every(x => x.alt === 'Noch nicht fertig geholt.'); }, null, { timeout: 20000 }).then(() => true, () => false);
+            await full();
+            await page.locator('#searchForm button.btn-gold').click();
+            await wait(500);
+            await page.evaluate(() => document.querySelectorAll('#results img').forEach(x => { x.loading = 'eager'; }));
+            await full();
+            const [held, now] = await gone();
+            t(now > 3 && held === now, 'aufgegebene Kacheln: nur die sichtbaren gemerkt (' + held + '/' + now + ')');
+            t(errors.length === 0, 'Laden: keine Skriptfehler ' + errors.join(';'));
+            await ctx.close();
+        }
         const ctx = await browser.newContext();
         const page = await ctx.newPage();
         await page.goto(info.base + '/__testlogin?o=1');
@@ -75,6 +221,14 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
         t(html.includes('nsData') && !/storagebox|"eigen"|medien-box|mbxText|mbxCard|q-speicherbox/i.test(html), 'ohne Recht: Quelle steht nirgends (HTML, Daten, Liste, Startansicht)');
         const res = await page.request.get(info.base + '/medien.php?box=' + 'a'.repeat(24) + '&k=t');
         t((res.headers()['content-type'] || '').startsWith('text/html'), 'ohne Recht: Parameter wie unbekannt');
+        // echtes HTTP, GET und HEAD: vorhandene Datei, unbekannte Kennung und fremder Parameter sehen gleich aus
+        const guest = await browser.newContext();
+        for (const [who, req] of [['ohne Recht', page.request], ['Gast', guest.request]]) for (const method of ['GET', 'HEAD']) {
+            const ask = async q => { const r = await req.fetch(info.base + '/medien.php?' + q, { method, maxRedirects: 0 }); return r.status() + ' ' + r.headers()['content-type']; };
+            const a = await ask('box=' + known + '&k=v'), b = await ask('box=' + 'a'.repeat(24) + '&k=v'), c = await ask('unbekannt=1');
+            t(known.length === 24 && a === b && b === c, who + ', ' + method + ': wie ein unbekannter Parameter (' + a + ')');
+        }
+        await guest.close();
     } finally {
         await browser.close();
         srv.stdin.end();

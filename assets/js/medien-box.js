@@ -19,20 +19,173 @@
         });
     }
 
-    // Vorschau noch nicht fertig (503): Platzhalter zeigen und später noch einmal holen
+    // Laden mit Geduld. Ein Bild-Fehler nennt den Grund nicht: eine HEAD-Anfrage (holt nichts) fragt nach dem Stand.
+    //   404 = gibt es nicht (sofort „keine Vorschau“) · 503/429 = kommt noch (mit wachsendem Abstand, Sichtbares zuerst) · HTML = Zugang zu: nichts mehr laden
+    const WAIT = 'assets/img/box-wait.svg', NONE = 'assets/img/box-none.svg';
+    const tries = new WeakMap(), waiting = new Map(), given = new Set();
+    let timer = null, closed = false;
+    const limit = () => +((($('#mbxText') || {}).dataset || {}).max || 900) * 1000;   // so lange (sichtbar gewartet), dann der Knopf
+    const view = el => !!el.closest('#lbMedia');
+    const hid = el => !!(el.parentElement && el.parentElement.closest('[hidden]'));   // nur die Umgebung: das große Bild selbst ist bis zum Laden versteckt
+    const alive = el => el.isConnected && !(view(el) && hid(el));   // geschlossene Großansicht: nie weiterladen
+    const onScreen = el => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; };
+
+    function stop() {
+        closed = true; waiting.clear(); clearInterval(timer); timer = null;
+        const box = $('#lbMedia');
+        if (box) box.querySelectorAll('.mbx-fetch, .mbx-again').forEach(x => x.remove());
+    }
+    const prune = () => given.forEach(x => { if (!x.isConnected) given.delete(x); });   // neu gezeichnete Kacheln vergessen
+
+    function queue(el, s, ms) {
+        s.due = Date.now() + ms;
+        waiting.set(el, s);
+        if (!timer) timer = setInterval(tick, 500);
+    }
+
+    function tick() {
+        if (closed || document.hidden || document.querySelector('.gn-lock')) return;
+        const due = [];
+        waiting.forEach((s, el) => {
+            if (!alive(el)) waiting.delete(el);
+            else if (s.due <= Date.now() && !hid(el)) due.push([view(el) ? 0 : onScreen(el) ? 1 : 2, el, s]);
+        });
+        due.sort((a, b) => a[0] - b[0]).slice(0, 4).forEach(([, el, s]) => { waiting.delete(el); load(el, s); });
+        if (!waiting.size) { clearInterval(timer); timer = null; }
+    }
+
+    function load(el, s) {
+        el.setAttribute('src', s.src + '&r=' + s.n);
+        if (el.tagName === 'VIDEO') { el.load(); el.play().catch(() => {}); }
+    }
+
+    function line(cls, role, text) {
+        const p = document.createElement('p');
+        p.className = cls;
+        p.setAttribute('role', role);
+        setTimeout(() => { p.textContent = text; }, 0);   // erst leer einfügen, damit Vorleseprogramme es ansagen
+        return p;
+    }
+
+    function again(fn) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-sm mbx-again';
+        b.textContent = T.again || 'Noch einmal versuchen';
+        b.addEventListener('click', e => { e.stopPropagation(); fn(); });
+        return b;
+    }
+
+    function none(el) {
+        waiting.delete(el);
+        if (view(el)) {
+            const box = $('#lbMedia');
+            box.querySelectorAll('.mbx-fetch, .mbx-full, video, .gp').forEach(x => x.remove());
+            box.append(line('mbx-fail', 'alert', T.gone || 'Ließ sich nicht holen.'));
+            return;
+        }
+        el.src = NONE;
+        el.alt = T.none || 'Keine Vorschau möglich';
+    }
+
+    function giveUp(el, s) {
+        const restart = x => { const y = tries.get(x); if (!y || !alive(x)) return; y.waited = 0; y.ready = 0; y.n++; queue(x, y, 0); };
+        if (view(el)) {
+            const box = $('#lbMedia'), msg = line('mbx-fail', 'alert', T.slow || 'Noch nicht fertig geholt.');
+            const b = again(() => {
+                msg.remove(); b.remove(); note(el); restart(el);
+                const x = $('[data-close]', box.parentElement);   // der Knopf verschwindet: Fokus nie ins Leere
+                if (x) x.focus();
+            });
+            box.querySelectorAll('.mbx-fetch').forEach(x => x.remove());
+            box.append(msg, b);
+            return;
+        }
+        el.src = NONE;
+        el.alt = T.slow || 'Noch nicht fertig geholt.';
+        prune();
+        given.add(el);
+        const grid = el.closest('.ns-grid') || el.parentElement;   // nicht das Elternteil der Kachel: die bekommt mitunter eine eigene Hülle
+        if (grid.querySelector('.mbx-bar')) return;
+        const bar = document.createElement('div');
+        bar.className = 'mbx-bar';
+        bar.append(line('mbx-fail', 'status', T.slowall || 'Nicht alles geladen.'), again(() => {
+            bar.remove();
+            prune();
+            let first = null;
+            given.forEach(x => { if (grid.contains(x)) { given.delete(x); first = first || x.closest('[data-i]'); x.src = WAIT; x.alt = ''; restart(x); } });
+            const next = first || grid.querySelector('[data-i]');
+            if (next) next.focus({ preventScroll: true });
+        }));
+        grid.append(bar);
+    }
+
+    function note(el) {
+        const box = $('#lbMedia');
+        if (box && view(el) && !box.querySelector('.mbx-fetch')) box.append(line('mbx-fetch', 'status', el.tagName === 'VIDEO' ? (T.fetchv || 'Video wird geholt …') : (T.fetch || 'Bild wird geholt …')));
+    }
+
+    function failed(el, s) {
+        if (closed) return;
+        prune();
+        fetch(s.src, { method: 'HEAD', credentials: 'same-origin', cache: 'no-store' })
+            .then(r => ({ st: r.status, type: r.headers.get('content-type') || '', ra: +r.headers.get('retry-after') || 0 }), () => ({ st: 0, type: '', ra: 0 }))
+            .then(r => {
+                if (closed || !alive(el)) return;
+                if (r.st === 401 || r.st === 403 || (r.st === 200 && /^text\/html/i.test(r.type))) return stop();   // Not-Aus, Sperre, abgemeldet
+                if (r.st === 404) return none(el);
+                if (r.st === 200) return ++s.ready > 2 ? none(el) : queue(el, s, 500);   // inzwischen fertig; lässt es sich trotzdem nicht zeigen: kaputt
+                const ms = Math.max(r.ra * 1000, view(el) ? Math.min(1000 + s.n * 500, 5000) : Math.min(1500 + s.n * 1500, 20000));
+                s.waited += ms;
+                if (s.waited > limit()) return giveUp(el, s);
+                note(el);
+                queue(el, s, ms);
+            });
+    }
+
     document.addEventListener('error', e => {
         const el = e.target;
         if (!el || !/^(IMG|VIDEO)$/.test(el.tagName)) return;
-        const src = el.dataset.box || el.getAttribute('src') || '';
-        if (src.indexOf(MARK) !== 0) return;
+        const src = el.getAttribute('src') || '';
+        if (!tries.has(el) && src.indexOf(MARK) !== 0) return;
         e.stopImmediatePropagation();
-        const n = +(el.dataset.tries || 0) + 1;
-        el.dataset.box = src;
-        el.dataset.tries = n;
-        if (n > 12) { if (el.tagName === 'IMG') { el.src = 'assets/img/box-none.svg'; el.alt = 'Keine Vorschau möglich'; delete el.dataset.box; el.dataset.tries = 99; } return; }
-        if (el.tagName === 'IMG') el.src = 'assets/img/box-wait.svg';
-        setTimeout(() => { if (el.isConnected) el.src = src + '&r=' + n; }, Math.min(2000 + n * 1500, 15000));
+        if (src.indexOf(MARK) !== 0) return;   // ein Platzhalter selbst
+        if (el.classList.contains('mbx-prev')) { el.remove(); return; }
+        const s = tries.get(el) || { src: src.replace(/&r=\d+$/, ''), n: 0, waited: 0, ready: 0 };
+        tries.set(el, s);
+        s.n++;
+        if (el.tagName === 'IMG' && !view(el)) el.src = WAIT;
+        failed(el, s);
     }, true);
+    document.addEventListener('loadeddata', e => {
+        if (e.target.tagName === 'VIDEO' && tries.has(e.target)) $('#lbMedia').querySelectorAll('.mbx-fetch, .mbx-fail').forEach(x => x.remove());
+    }, true);
+
+    // Großansicht eines Bildes: die fertige Vorschau (falls da) mit Hinweis, bis das große Bild angekommen ist
+    function showView(p, box) {
+        const ready = [...document.querySelectorAll('img')].find(i => {
+            const s = i.getAttribute('src') || '';
+            return (s === p.preview || s.indexOf(p.preview + '&') === 0) && i.complete && i.naturalWidth > 0;
+        });
+        box.textContent = '';
+        if (ready) {
+            const small = document.createElement('img');
+            small.className = 'mbx-prev';
+            small.alt = '';
+            small.src = ready.getAttribute('src');
+            box.append(small);
+        }
+        if (closed) return;   // Zugang zu: nichts mehr holen
+        box.append(line('mbx-fetch', 'status', T.fetch || 'Bild wird geholt …'));
+        const full = document.createElement('img');
+        full.className = 'mbx-full';
+        full.alt = p.title || '';
+        full.hidden = true;
+        full.addEventListener('load', () => { box.querySelectorAll('.mbx-prev, .mbx-fetch, .mbx-fail').forEach(x => x.remove()); full.hidden = false; });
+        box.append(full);
+        // kurz warten: beim schnellen Blättern wird nur geholt, was stehen bleibt
+        setTimeout(() => { if (!closed && full.isConnected && !hid(full)) full.src = p.sample; }, 200);
+    }
 
     function folders(list) {
         if (!folderSel) return;
@@ -42,6 +195,8 @@
     }
 
     window.mdBox = {
+        view: showView,
+        held: () => given.size,   // für den Test
         folder: () => (folderSel ? folderSel.value : ''),
         result(r) { mayHide = !!r.mod; if (r.folders) folders(r.folders); },
         provChanged(isBox, form, std) {
