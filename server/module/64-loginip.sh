@@ -290,7 +290,7 @@ lip_ufw_apply() {   # lip_ufw_apply IP → 0 = Regeln stehen richtig und ufw ist
 
 # ---------------------------------------------------------------- Docker (DOCKER-USER: veröffentlichte Container-Ports laufen an ufw vorbei)
 lip_docker_rule() { printf -- '-m conntrack --ctorigdst %s -m comment --comment %s -j DROP' "$1" "$LIP_MARK"; }
-lip_docker_expect() { printf -- '-A DOCKER-USER -m conntrack --ctorigdst %s/32 -m comment --comment %s -j DROP' "$1" "$LIP_MARK"; }   # so zeigt „iptables -S“ die Regel
+lip_docker_expect() { printf -- '-A DOCKER-USER -m conntrack --ctorigdst %s -m comment --comment %s -j DROP' "$1" "$LIP_MARK"; }   # so zeigt „iptables -S“ die Regel (conntrack ohne /32)
 lip_docker_text() {   # lip_docker_text IP → Skript, das die Regel ganz oben in DOCKER-USER hält (idempotent; ghostnode-docker-fw ruft es nach -F auf)
     cat <<EOF
 #!/bin/sh
@@ -301,7 +301,7 @@ iptables -n -L DOCKER-USER >/dev/null 2>&1 || exit 0
 R='$(lip_docker_rule "$1")'
 E='$(lip_docker_expect "$1")'
 # steht die Regel schon als erste und nur einmal da? Dann nichts tun.
-if [ "\$(iptables -S DOCKER-USER | sed -n 2p)" = "\$E" ] && [ "\$(iptables -S DOCKER-USER | grep -c -- '--comment $LIP_MARK ')" = 1 ]; then exit 0; fi
+if [ "\$(iptables -S DOCKER-USER | sed -n '2s#/32 # #p;2p' | sed -n 1p)" = "\$E" ] && [ "\$(iptables -S DOCKER-USER | grep -c -- '--comment $LIP_MARK ')" = 1 ]; then exit 0; fi
 while iptables -D DOCKER-USER \$R 2>/dev/null; do :; done
 iptables -I DOCKER-USER 1 \$R
 EOF
@@ -334,7 +334,7 @@ lip_docker_remove() {   # lip_docker_remove [IP…] – eigene Regeln aus DOCKER
 }
 lip_docker_state() {   # → „aktiv“ | „fehlt“ | „ohne Docker“
     command -v iptables >/dev/null 2>&1 && iptables -n -L DOCKER-USER >/dev/null 2>&1 || { echo "ohne Docker"; return 0; }
-    if [ "$(iptables -S DOCKER-USER 2>/dev/null | sed -n 2p)" = "$(lip_docker_expect "$1")" ]; then echo aktiv; else echo fehlt; fi
+    if [ "$(iptables -S DOCKER-USER 2>/dev/null | sed -n '2s#/32 # #p;2p' | sed -n 1p)" = "$(lip_docker_expect "$1")" ]; then echo aktiv; else echo fehlt; fi
 }
 
 # ---------------------------------------------------------------- Selbsttest (lokal per curl --resolve; Zertifikat wird auf den Namen geprüft)
@@ -361,7 +361,8 @@ lip_selftest() {   # lip_selftest IP → 0 = alles wie erwartet; je Prüfung ein
         c=$(lip_code https "$h" / "$ip"); lip_t $(( c == 0 )) "andere Subdomain https://$h über $ip → $([ "$c" = 000 ] && echo 'abgelehnt' || echo "$c") (erwartet abgelehnt)"
     done
     c=$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' --max-time 8 -H "Host: www.$d" --resolve "$d:$LIP_HTTPS_PORT:$ip" "https://$d:$LIP_HTTPS_PORT/" 2>/dev/null || true); c=${c:-000}
-    lip_t $(( c == 0 )) "richtiger TLS-Name, fremder Host-Kopf (www.$d) → $([ "$c" = 000 ] && echo 'abgelehnt' || echo "$c") (erwartet abgelehnt)"
+    # 444 = Verbindung zu; neuere nginx lehnen den abweichenden Namen schon selbst mit 421 (Misdirected Request) ab
+    lip_t $(( c == 0 || c == 421 )) "richtiger TLS-Name, fremder Host-Kopf (www.$d) → $(case "$c" in 000) echo abgelehnt ;; 421) echo 'abgelehnt (421)' ;; *) echo "$c" ;; esac) (erwartet abgelehnt)"
     unset -f lip_t
     return $bad
 }

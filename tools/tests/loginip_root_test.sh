@@ -248,7 +248,7 @@ UFW_ACTIVE=1
 mkdir -p "$T/bin"; IPT_DB=$T/ipt.rules; export IPT_DB
 cat > "$T/bin/iptables" <<'SH'
 #!/usr/bin/env bash
-db=$IPT_DB; norm() { sed -E 's#--ctorigdst ([0-9.]+) #--ctorigdst \1/32 #'; }
+db=$IPT_DB; norm() { sed -E 's#(--ctorigdst [0-9.]+)/32 #\1 #'; }   # wie echtes iptables 1.8 (nachgemessen): conntrack zeigt eine einzelne Adresse ohne /32
 [ "${1:-}" = -n ] && shift
 case "$1" in
     -L) [ -f "$db" ] ;;
@@ -265,13 +265,15 @@ chmod 755 "$T/bin/iptables"; PATH=$T/bin:$PATH
 printf -- '-m conntrack --ctstate RELATED,ESTABLISHED -j RETURN\n! -i eth0 -j RETURN\n-i eth0 -p tcp -m conntrack --ctorigdstport 25 -j RETURN\n-i eth0 -p tcp -m conntrack --ctorigdstport 993 -j RETURN\n-i eth0 -j GN-FW\n-i eth0 -j DROP\n' > "$IPT_DB"
 cp "$IPT_DB" "$T/ipt.orig"
 : > "$OUT"; lip_docker_apply "$LIP"; t $(( $? == 0 )) "Docker: Regel gesetzt $(tail -1 "$OUT")"
-[ "$(head -1 "$IPT_DB")" = "-m conntrack --ctorigdst $LIP/32 -m comment --comment gn-loginip -j DROP" ] && [ "$(tail -n +2 "$IPT_DB")" = "$(cat "$T/ipt.orig")" ]; t $(( $? == 0 )) "Docker: DROP für die Login-IP ganz oben, vor den Freigaben (Mailcow 25/993 …) und vor RELATED/ESTABLISHED – $(head -1 "$IPT_DB")"
+[ "$(head -1 "$IPT_DB")" = "-m conntrack --ctorigdst $LIP -m comment --comment gn-loginip -j DROP" ] && [ "$(tail -n +2 "$IPT_DB")" = "$(cat "$T/ipt.orig")" ]; t $(( $? == 0 )) "Docker: DROP für die Login-IP ganz oben, vor den Freigaben (Mailcow 25/993 …) und vor RELATED/ESTABLISHED – $(head -1 "$IPT_DB")"
 [ -x "$LIP_DOCKER_FW" ] && [ "$(stat -c %a "$LIP_DOCKER_FW")" = 700 ] && sh -n "$LIP_DOCKER_FW"; t $(( $? == 0 )) "Docker: Skript 0700, sh-Syntax gültig"
 [ "$(lip_docker_state "$LIP")" = aktiv ]; t $(( $? == 0 )) "Docker: Zustand aktiv"
 cp "$IPT_DB" "$T/ipt.1"; "$LIP_DOCKER_FW"; cmp -s "$IPT_DB" "$T/ipt.1"; t $(( $? == 0 )) "Docker: Skript erneut → unverändert (idempotent)"
+sed -i "1s#$LIP #$LIP/32 #" "$IPT_DB"; [ "$(lip_docker_state "$LIP")" = aktiv ]; t $(( $? == 0 )) "Docker: Schreibweise mit /32 zählt auch als aktiv"
+sed -i "1s#$LIP/32#45.81.234.105#" "$IPT_DB"; [ "$(lip_docker_state "$LIP")" = fehlt ]; t $(( $? == 0 )) "Docker: Regel für eine andere Adresse zählt nicht"
 # ghostnode-docker-fw baut DOCKER-USER neu auf (-F, dann anhängen) und ruft danach das Skript → Regel wieder oben, nur einmal
-cp "$T/ipt.orig" "$IPT_DB"; echo "-m conntrack --ctorigdst $LIP/32 -m comment --comment gn-loginip -j DROP" >> "$IPT_DB"; "$LIP_DOCKER_FW"
-[ "$(head -1 "$IPT_DB")" = "-m conntrack --ctorigdst $LIP/32 -m comment --comment gn-loginip -j DROP" ] && [ "$(grep -c gn-loginip "$IPT_DB")" = 1 ]; t $(( $? == 0 )) "Docker: falsch einsortierte Regel → wieder ganz oben, nur einmal"
+cp "$T/ipt.orig" "$IPT_DB"; echo "-m conntrack --ctorigdst $LIP -m comment --comment gn-loginip -j DROP" >> "$IPT_DB"; "$LIP_DOCKER_FW"
+[ "$(head -1 "$IPT_DB")" = "-m conntrack --ctorigdst $LIP -m comment --comment gn-loginip -j DROP" ] && [ "$(grep -c gn-loginip "$IPT_DB")" = 1 ]; t $(( $? == 0 )) "Docker: falsch einsortierte Regel → wieder ganz oben, nur einmal"
 lip_docker_remove "$LIP"; cmp -s "$IPT_DB" "$T/ipt.orig" && [ ! -e "$LIP_DOCKER_FW" ]; t $(( $? == 0 )) "Docker: aus → Regel und Skript weg, Rest unverändert"
 rm -f "$IPT_DB"; : > "$OUT"; lip_docker_apply "$LIP"; t $(( $? == 0 )) "ohne Docker: kein Fehler"; [ -x "$LIP_DOCKER_FW" ] && [ "$(lip_docker_state "$LIP")" = "ohne Docker" ]; t $(( $? == 0 )) "ohne Docker: Skript liegt bereit (ghostnode-docker-fw ruft es beim ersten Docker-Start)"
 rm -f "$LIP_DOCKER_FW"; cp "$T/ipt.orig" "$IPT_DB"
@@ -280,6 +282,11 @@ rm -f "$LIP_DOCKER_FW"; cp "$T/ipt.orig" "$IPT_DB"
 NGX_OK=1; NGX_LOG=$T/ngx.log; : > "$NGX_LOG"
 nginx() { if [ "${1:-}" = -v ]; then echo "nginx version: nginx/1.24.0 (Ubuntu)" >&2; return 0; fi; echo "nginx $*" >> "$NGX_LOG"; [ "$NGX_OK" = 1 ] || { echo "nginx: [emerg] Test-Fehler"; return 1; }; }
 svc() { echo "svc $*" >> "$NGX_LOG"; }
+# Selbsttest: fremder Host-Kopf – 444 (000) und 421 (neuere nginx) sind abgelehnt, eine ausgelieferte Seite nicht
+for x in "000 0" "421 0" "200 1" "404 1"; do
+    r=$(curl() { case "$*" in *"Host: www."*) echo "${x% *}" ;; *) echo 000 ;; esac; }; lip_selftest "$LIP" | grep 'fremder Host-Kopf')
+    case "$r" in *✖*) g=1 ;; *✔*) g=0 ;; *) g=fehlt ;; esac; [ "$g" = "${x#* }" ]; t $(( $? == 0 )) "Selbsttest: fremder Host-Kopf → ${x% *} richtig bewertet ($r)"
+done
 SELF_RC=0; lip_selftest() { echo "    selbsttest $1"; return "$SELF_RC"; }
 [ -s "$LIP_CERT/fullchain.pem" ] || { echo x > "$LIP_CERT/fullchain.pem"; echo x > "$LIP_CERT/privkey.pem"; }
 cp "$T/ufw.orig" "$UFW_DB"; : > "$OUT"
