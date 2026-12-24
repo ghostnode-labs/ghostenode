@@ -194,6 +194,7 @@ function a94_delete(int $uid, string $vid, string $by = 'web'): array {
     if ($uid > 0) try { require_once __DIR__ . '/gwfeed.php'; gwf_share_wipe($uid); /* nicht in $n: die Schlüssel landen mit Namen im Protokoll */ } catch (Throwable $e) { error_log('adult94: Freigaben – ' . get_class($e)); }
     a94_g18_lock($uid);   // Ghost18-Tresor: gespeicherte Schlüssel in allen Browsern verwerfen
     if ($uid > 0 && function_exists('g18r_end_all')) g18r_end_all($uid, 'Daten gelöscht');   // E5: Gegenseiten sofort stoppen, Live-Verbindungen zu (vor dem Löschen der Zeilen)
+    if ($uid > 0 && $uid === roles_owner_id()) { try { require_once __DIR__ . '/medien_ablage.php'; ma_folder_forget(true); } catch (Throwable $e) { error_log('a94_delete ordner: ' . $e->getMessage()); } }   // Merkzettel der Ordnernamen
     if ($uid > 0) foreach (a94_g18_sources() as $k => [, $del]) {
         try { $st = site_db()->prepare($del); $st->execute(array_fill(0, substr_count($del, '?'), $uid)); $n[$k] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle fehlt */ }
     }

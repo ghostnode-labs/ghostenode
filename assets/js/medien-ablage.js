@@ -80,12 +80,23 @@
     }
     folders([], '');
     const known = () => [...fSel.options].map(o => o.value).filter(v => v[0] === '/').map(v => v.slice(1));
-    let touched = false, asked = false;
+    let touched = false, asked = 0, quick = null;
     fSel.addEventListener('change', () => { fNew.hidden = fSel.value !== '+'; if (!fNew.hidden) fNew.focus(); touched = true; });
     function loadFolders() {
-        if (asked || !connected) return;
+        if (asked === true || Date.now() < asked || !connected) return;
         asked = true;
-        api('ablage_ordner').then(r => { if (!touched) folders(r.ordner, r.letzter); else if (fSel.value !== '+') folders(r.ordner, fSel.value.slice(1)); }).catch(() => { asked = false; });
+        ready().then(() => api('ablage_ordner')).then(merge).catch(() => { asked = Date.now() + 60000; });   // Blick auf die Box: höchstens einmal je Minute versuchen
+    }
+    // Liste vom Server mit der gezeigten zusammenführen: ein eben angelegter Ordner geht nie wieder verloren
+    function merge(r) {
+        if (fSel.value === '+') return;
+        const l = [...new Set([...r.ordner, ...known()])].sort((a, b) => a.localeCompare(b, 'de'));
+        folders(l, touched ? fSel.value.slice(1) : r.letzter);
+    }
+    // Merkzettel des Servers (sofort da): das erste Speichern wartet darauf, sonst landete es in Main statt im zuletzt gewählten Ordner
+    function ready() {
+        if (!quick) quick = api('ablage_ordner', { schnell: 1 }).then(merge).catch(() => { quick = null; });
+        return quick;
     }
     /** gewählter Ordner ('' = Main) oder null, wenn der Name noch fehlt */
     function folder() {
@@ -196,7 +207,8 @@
 
     // ---------- Einreihen & Stand
     function one(p) { send(p.dl.f.map(f => f.t), new Map([[key(p), p.dl.f.map(f => f.n)]])); }
-    function send(tokens, names, after) {
+    function send(tokens, names, after) { if (touched) sendNow(tokens, names, after); else ready().then(() => sendNow(tokens, names, after)); }   // selbst gewählt: nicht warten
+    function sendNow(tokens, names, after) {
         const to = folder();
         if (to === null) return;
         api('ablage_add', { tokens: JSON.stringify(tokens), ordner: to }).then(r => {
@@ -345,6 +357,7 @@
     // ---------- Großansicht
     window.mdAblage = {
         folder,   // gewählter Ziel-Ordner ('' = Main, null = Name fehlt) – auch für andere Kästen der Leiste
+        ready: () => touched ? Promise.resolve() : ready(),   // vor dem ersten Senden: zuletzt gewählten Ordner abwarten
         lightbox(p, acts) {
             if (!p || !p.dl || !acts) return;
             const b = el('button', { type: 'button', className: 'btn btn-sm mda-lbdl' });

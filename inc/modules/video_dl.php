@@ -177,9 +177,10 @@ function vd_add(array $u, array $in): array {
         $folder = ma_folder_pick($in['ordner'] ?? '', false);
     }
     $db = site_db();
-    $q = $db->prepare("SELECT * FROM video_dl WHERE user_id = ? AND quelle = ? AND vid = ? AND qual = ? AND ziel = ? AND ordner = ? AND status IN ('neu', 'laedt', 'fertig')");
-    $q->execute([$uid, $p['quelle'], $p['vid'], $qual, $ziel, $folder]);
+    $q = $db->prepare("SELECT * FROM video_dl WHERE user_id = ? AND quelle = ? AND vid = ? AND qual = ? AND ziel = ? AND status IN ('neu', 'laedt', 'fertig')");
+    $q->execute([$uid, $p['quelle'], $p['vid'], $qual, $ziel]);
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        if (ma_folder_key((string)$r['ordner']) !== ma_folder_key($folder)) continue;   // Ordnernamen nie in SQL vergleichen (MariaDB: „Füchse“ = „Fuchse“)
         if ($r['status'] !== 'fertig' || ($ziel === 'geraet' && vd_file($r) !== null)) return ['neu' => false, 'msg' => 'Steht schon in der Liste.'];
     }
     if (!$owner) {
@@ -521,12 +522,12 @@ function vd_expand(array $row, string $dir): int {
     }
     if (!$ids) throw new VdFail('Die Playlist ist leer oder nicht öffentlich.');
     $db = site_db();
-    $dup = $db->prepare("SELECT 1 FROM video_dl WHERE user_id = ? AND quelle = 'youtube' AND vid = ? AND qual = ? AND ziel = ? AND ordner = ? AND status IN ('neu', 'laedt') LIMIT 1");
+    $dup = $db->prepare("SELECT ordner FROM video_dl WHERE user_id = ? AND quelle = 'youtube' AND vid = ? AND qual = ? AND ziel = ? AND status IN ('neu', 'laedt')");
     $ins = $db->prepare("INSERT INTO video_dl (user_id, quelle, art, vid, qual, ziel, ordner, status, created) VALUES (?, 'youtube', 'video', ?, ?, ?, ?, 'neu', ?)");
     $n = 0;
     foreach (array_slice(array_keys($ids), 0, VD_LIST_MAX) as $v) {
-        $dup->execute([$row['user_id'], (string)$v, $row['qual'], $row['ziel'], $row['ordner']]);
-        $have = $dup->fetchColumn(); $dup->closeCursor();
+        $dup->execute([$row['user_id'], (string)$v, $row['qual'], $row['ziel']]);
+        $have = in_array(ma_folder_key((string)$row['ordner']), array_map('ma_folder_key', $dup->fetchAll(PDO::FETCH_COLUMN)), true);
         if (!$have) { $ins->execute([$row['user_id'], (string)$v, $row['qual'], $row['ziel'], $row['ordner'], time()]); $n++; }
     }
     return $n;
@@ -590,7 +591,11 @@ function vd_run(int $budget = 540): string {
                 if ($row['ordner'] !== '') {
                     $dirs = null;
                     $o = ma_box_folder($login, ma_folder((string)$row['ordner']), $dirs);
-                    if (isset($o['warten'])) { $set('neu', $o['warten']); continue; }
+                    if (isset($o['warten'])) {
+                        if (empty($o['zaehlt'])) { $set('neu', $o['warten']); continue; }
+                        $db->prepare('UPDATE video_dl SET versuche = versuche + 1 WHERE id = ?')->execute([$id]);
+                        $set((int)$row['versuche'] + 1 >= VD_TRIES ? 'fehler' : 'neu', $o['warten']); continue;
+                    }
                     if (isset($o['fehler'])) throw new VdFail($o['fehler']);
                     $target = $o['name'] . '/'; $have = $o['have'];
                 }

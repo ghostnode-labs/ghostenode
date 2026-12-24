@@ -32,19 +32,21 @@
 
     function send(url) {
         const data = { url, qual: $('#vdlQual').value, ziel: ziel ? ziel.value : 'geraet' };
-        if (data.ziel === 'speicher') {
-            const f = window.mdAblage && window.mdAblage.folder ? window.mdAblage.folder() : '';
-            if (f === null) return say('Bitte oben einen Namen für den neuen Ordner eingeben.', true);
-            data.ordner = f;
-        }
-        say('Wird eingereiht …');
-        return api('vdl_add', data).then(r => { say(r.msg); show(r.stand); return r; }).catch(x => say(x.message, true));
+        const A = data.ziel === 'speicher' ? window.mdAblage : null;
+        return (A && A.ready ? A.ready() : Promise.resolve()).then(() => {
+            if (A && A.folder) {
+                const f = A.folder();
+                if (f === null) return say('Bitte oben einen Namen für den neuen Ordner eingeben.', true);
+                data.ordner = f;
+            }
+            say('Wird eingereiht …');
+            return api('vdl_add', data).then(r => { say(r.msg); show(r.stand); return r; });
+        }).catch(x => say(x.message, true));
     }
     form.addEventListener('submit', e => {
         e.preventDefault();
         const i = $('#vdlUrl');
-        const p = send(i.value.trim());
-        if (p) p.then(r => { if (r) i.value = ''; });
+        send(i.value.trim()).then(r => { if (r) i.value = ''; });
     });
     if (ziel) ziel.addEventListener('change', () => { $('#vdlOrdnerHint').hidden = ziel.value !== 'speicher'; });
 
@@ -170,7 +172,7 @@
         const b = el('button', { type: 'button', className: 'btn btn-sm' }, [icon('herunterladen'), ' Herunterladen']);
         const out = el('span', { className: 'vdl-msg' });
         out.setAttribute('role', 'status');
-        b.addEventListener('click', ev => { ev.stopPropagation(); const p = send(watch(post)); if (p) p.then(() => { out.textContent = msg.textContent; }); });
+        b.addEventListener('click', ev => { ev.stopPropagation(); send(watch(post)).then(() => { out.textContent = msg.textContent; }); });
         acts.append(b, out);
     });
 
