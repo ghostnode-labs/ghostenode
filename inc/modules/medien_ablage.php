@@ -232,6 +232,19 @@ function ma_retry(int $uid, array $ids, bool $all): int {
     return $n;
 }
 
+const MA_LOG_PAGE = 50;
+/** Download-Verlauf: neueste zuerst, seitenweise ab $before (Nummer), $what = alle|fehler|offen. $all = false: nur SFW-Aufträge (wie ma_status) */
+function ma_log(int $uid, bool $all, string $what, int $before): array {
+    $w = ['fehler' => " AND status = 'fehler'", 'offen' => " AND status IN ('neu', 'laedt')"][$what] ?? '';
+    $q = site_db()->prepare('SELECT id, quelle, name, status, fehler, bytes, created, done FROM medien_ablage WHERE user_id = ?' . ($all ? '' : " AND modus = 'sfw'") . $w
+        . ($before > 0 ? ' AND id < ' . $before : '') . ' ORDER BY id DESC LIMIT ' . (MA_LOG_PAGE + 1));
+    $q->execute([$uid]);
+    $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+    $more = count($rows) > MA_LOG_PAGE;
+    return ['mehr' => $more, 'liste' => array_map(fn($r) => ['id' => (int)$r['id'], 'quelle' => (string)(NSFW_PROVIDERS[$r['quelle']][0] ?? $r['quelle']), 'name' => (string)$r['name'], 'status' => (string)$r['status'],
+        'grund' => (string)$r['fehler'], 'bytes' => (int)$r['bytes'], 'am' => (int)($r['done'] ?: $r['created'])], array_slice($rows, 0, MA_LOG_PAGE))];
+}
+
 // ---------------------------------------------------------------- Einstellungen (Storage Box)
 
 /** Rohtext aus der Datenbank (nie der Zwischenspeicher: der Hintergrund-Lauf dauert Minuten, währenddessen kann sich alles ändern) */
@@ -340,6 +353,8 @@ function ma_api(array $u, array $G, string $act, array $in): array {
             return ma_add($u, $G, is_array($tok) ? array_values($tok) : []) + ['stand' => ma_status($uid, $all)];
         case 'ablage_status':
             return ['stand' => ma_status($uid, $all)];
+        case 'ablage_verlauf':
+            return ma_log($uid, $all, (string)($in['was'] ?? 'alle'), max(0, (int)($in['vor'] ?? 0)));
         case 'ablage_retry':
             $ids = json_decode((string)($in['ids'] ?? ''), true);
             return ['neu' => ma_retry($uid, is_array($ids) ? $ids : [], $all), 'stand' => ma_status($uid, $all)];
@@ -543,6 +558,15 @@ function ma_card_html(string $class): string {
         . '<li>Basisordner: genau dein Download-Ordner, z. B. <code>Bilder/Download</code> (liegt der Ordner tiefer, entsprechend länger).</li>'
         . '<li>Einschalten: „SSH-Unterstützung“ und „Externe Erreichbarkeit“; Samba/WebDAV nicht nötig; nicht „nur lesen“.</li>'
         . '<li>Passwort setzen, hier Rechnername, Benutzer und Passwort eintragen, speichern, testen.</li></ol></details></section>';
+}
+
+/** Karte „Download-Verlauf“ – Inhalt lädt medien-ablage.js erst beim Öffnen des Reiters */
+function ma_log_html(string $class): string {
+    return '<section class="' . e($class) . ' mda-card mda-log" id="mdaLog" aria-labelledby="mdaLogT"><h2 id="mdaLogT">Download-Verlauf</h2>'
+        . '<div class="mda-logbar"><label>Anzeigen<select id="mdaLogWhat"><option value="alle">Alle</option><option value="offen">Offen</option><option value="fehler">Fehler</option></select></label>'
+        . '<button type="button" class="btn btn-sm" id="mdaLogLoad">Aktualisieren</button></div>'
+        . '<ul class="mda-loglist" id="mdaLogList" aria-live="polite"></ul><button type="button" class="btn btn-sm" id="mdaLogMore" hidden>Ältere Einträge laden</button>'
+        . '<p class="mda-lognote">Fertige Einträge bleiben 30 Tage. Die Dateien selbst bleiben in deinem Speicher.</p></section>';
 }
 
 /** Kopfleiste, Datenblock, Stylesheet und Skript – nur für die Besitzerin */

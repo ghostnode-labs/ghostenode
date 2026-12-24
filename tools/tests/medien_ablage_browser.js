@@ -87,6 +87,9 @@ function png(r, g, b) {   // einfarbiges 64×64-Platzhalterbild
             // Einstellungen
             await page.locator(sfw ? '#mdTabs [data-tab=mysettings]' : '#tabs [data-tab=settings]').click();
             t(await page.locator('#mdaCard').isVisible() && await page.locator('#mdaForm [name=password]').inputValue() === '', mode + ': Karte „Mein Speicher“, Passwortfeld leer');
+            await page.locator('#mdaLog').scrollIntoViewIfNeeded(); await page.locator('#mdaLogList li b').first().waitFor();
+            t(/\S/.test(await page.locator('#mdaLogList li').first().innerText()) && await page.locator('#mdaLogList li').first().locator('.mda-logst').innerText() !== '', mode + ': Download-Verlauf mit Namen und Zustand');
+            await page.locator('#mdaLogWhat').selectOption('fehler'); await page.waitForFunction(() => /Keine Einträge|Fehler/.test(document.querySelector('#mdaLogList').textContent)); await page.locator('#mdaLogWhat').selectOption('alle'); await page.locator('#mdaLogList li b').first().waitFor();
             if (shots) await page.screenshot({ path: path.join(shots, (sfw ? '' : 'modus2-') + 'einstellungen-1600.png'), fullPage: true });
 
             // schmal

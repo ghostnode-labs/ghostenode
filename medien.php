@@ -301,7 +301,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
 <?php endif; ?>
 
 <?php if ($ma !== ''): ?>
-    <div data-pane="mysettings" class="cm-grid nx-masonry" hidden><?php echo ma_card_html('cm-card sz-m'); ?></div>
+    <div data-pane="mysettings" class="cm-grid nx-masonry" hidden><?php echo ma_card_html('cm-card sz-m'), ma_log_html('cm-card sz-m'); ?></div>
 <?php endif; ?>
     <div class="md-lb gp-dlg" id="mdLb" hidden role="dialog" aria-modal="true" aria-label="Großansicht">
         <button type="button" class="md-lbx" data-close aria-label="Schließen">&times;</button>

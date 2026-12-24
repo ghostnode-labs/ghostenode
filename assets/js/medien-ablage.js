@@ -230,6 +230,38 @@
         $('#mdaRemove').addEventListener('click', () => { if (window.confirm('Zugang zum Speicher entfernen?')) api('ablage_cfg', { remove: 1 }).then(r => { card(r.card); state.textContent = r.msg; }).catch(fail); });
     }
 
+    // ---------- Karte „Download-Verlauf“
+    const log = $('#mdaLog');
+    if (log) {
+        const list = $('#mdaLogList'), what = $('#mdaLogWhat'), more = $('#mdaLogMore');
+        const ST = { neu: 'Wartet', laedt: 'Lädt gerade', fertig: 'Gespeichert', da: 'War schon da', fehler: 'Fehler' };
+        const size = b => b >= 1048576 ? (b / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' MB' : b > 0 ? Math.ceil(b / 1024) + ' KB' : '';
+        let lastId = 0, run = 0;
+        const row = r => {
+            const li = el('li', { className: 'st-' + r.status }, [el('b', { textContent: r.name }), el('span', { className: 'mda-logst', textContent: ST[r.status] || r.status }),
+                el('small', { textContent: [r.quelle, size(r.bytes), new Date(r.am * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })].filter(Boolean).join(' · ') })]);
+            li.querySelector('b').dataset.noI18n = '';
+            if (r.grund && r.status !== 'fertig' && r.status !== 'da') li.append(el('small', { className: 'mda-logerr', textContent: r.grund }));
+            if (r.status === 'fehler') li.append(btn('Noch einmal', '', () => api('ablage_retry', { ids: JSON.stringify([r.id]) }).then(x => { show(x.stand); load(false); }).catch(x => say(x.message, true))));
+            return li;
+        };
+        const load = add => {
+            const me = ++run;
+            api('ablage_verlauf', { was: what.value, vor: add ? lastId : 0 }).then(r => {
+                if (me !== run) return;
+                if (!add) list.replaceChildren();
+                list.append(...r.liste.map(row));
+                if (r.liste.length) lastId = r.liste[r.liste.length - 1].id;
+                if (!list.children.length) list.append(el('li', { textContent: 'Keine Einträge.' }));
+                more.hidden = !r.mehr;
+            }).catch(x => { if (me === run) list.replaceChildren(el('li', { className: 'mda-logerr', textContent: x.message })); });
+        };
+        what.addEventListener('change', () => load(false));
+        $('#mdaLogLoad').addEventListener('click', () => load(false));
+        more.addEventListener('click', () => load(true));
+        if ('IntersectionObserver' in window) new IntersectionObserver((en, o) => { if (en.some(x => x.isIntersecting)) { o.disconnect(); load(false); } }).observe(log);
+    }
+
     paint();
     show(D.stand);
 })();

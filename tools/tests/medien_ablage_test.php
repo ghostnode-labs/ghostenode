@@ -384,7 +384,7 @@ function req(string $path, string $jar = '', $post = null, bool $csrf = true): a
     return ['code' => $code, 'body' => $r];
 }
 $login = function (int $u) use ($tmp) { $jar = $tmp . '/jar_' . $u; req('/__testlogin/' . $u, $jar); return $jar; };
-$marks = '/mdaData|mdaBar|mdaCard|medien-ablage|mda-|meinen Speicher|Storage Box/i';
+$marks = '/mdaLog|Download-Verlauf|mdaData|mdaBar|mdaCard|medien-ablage|mda-|meinen Speicher|Storage Box/i';
 try {
     $jO = $login($oid); $jA = $login($A); $jR = $login($R);
     set_setting('nsfw_favs_' . $A, json_encode([['key' => 'e621:1', 'mode' => 'nsfw', 'dlt' => [$tok], 'artists' => [], 'sample' => $S . '1.png', 'preview' => $S . '1.png', 'page' => $S . '1.png'] + $post('1')]));
@@ -400,7 +400,7 @@ try {
             $h = req('/medien.php', $jar)['body'];
             t($h !== '' && !preg_match($marks, $h), "$mode: $who – nichts davon im HTML");
         }
-        foreach (['ablage_add', 'ablage_status', 'ablage_retry', 'ablage_cfg', 'ablage_test'] as $act) {
+        foreach (['ablage_add', 'ablage_status', 'ablage_retry', 'ablage_cfg', 'ablage_test', 'ablage_verlauf'] as $act) {
             $x = req('/medien.php', $jA, ['act' => $act, 'tokens' => json_encode([$tok]), 'remove' => '1']);
             $y = req('/medien.php', $jA, ['act' => 'gibt_es_nicht']);
             t($x['code'] === $y['code'] && $x['body'] === $y['body'] && str_contains($x['body'], 'Unbekannte Aktion.'), "$mode: $act für andere wie jede unbekannte Aktion");
@@ -417,11 +417,24 @@ try {
     $x = json_decode(req('/medien.php', $jO, ['act' => 'ablage_add', 'tokens' => json_encode([$t2])])['body'], true);
     t(($x['neu'] ?? 1) === 0 && ($x['abgelehnt'] ?? 0) === 1, 'Not-Aus über die Seite: 18+ abgelehnt');
     set_setting('discord_nsfw_off', '');
+    // Download-Verlauf: 60 SFW + 3 aus dem anderen Bereich, dazu fremde Einträge
+    $db->exec('DELETE FROM medien_ablage');
+    $il = $db->prepare('INSERT INTO medien_ablage (user_id, modus, quelle, post_id, url, name, status, fehler, bytes, created, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    for ($i = 1; $i <= 60; $i++) $il->execute([$oid, 'sfw', 'e926', (string)$i, 'https://geheim.example/' . $i, "bild_$i.png", $i % 20 === 0 ? 'fehler' : 'fertig', $i % 20 === 0 ? 'HTTP 404' : '', 2048, time() - 100 + $i, time()]);
+    for ($i = 1; $i <= 3; $i++) $il->execute([$oid, 'nsfw', 'e621', "n$i", 'u', "anders_$i.png", 'neu', '', 0, time(), 0]);
+    $il->execute([$A, 'sfw', 'e926', 'x', 'u', 'fremd.png', 'fertig', '', 1, time(), time()]);
+    $lg = fn(array $x = []) => json_decode($GLOBALS['__lg'] = req('/medien.php', $jO, ['act' => 'ablage_verlauf'] + $x)['body'], true);
+    $v = $lg(); t(count($v['liste']) === 50 && $v['mehr'] === true && $v['liste'][0]['name'] === 'anders_3.png' && !str_contains($GLOBALS['__lg'], 'fremd.png') && !str_contains($GLOBALS['__lg'], 'geheim.example'), 'Verlauf: neueste zuerst, 50 je Seite, nie fremde Einträge oder Adressen');
+    $v2 = $lg(['vor' => end($v['liste'])['id']]); t(count($v2['liste']) === 13 && $v2['mehr'] === false && !array_intersect(array_column($v['liste'], 'id'), array_column($v2['liste'], 'id')), 'Verlauf: ältere Seite ohne Doppelte');
+    $v = $lg(['was' => 'fehler']); t(count($v['liste']) === 3 && $v['liste'][0]['grund'] === 'HTTP 404', 'Verlauf: nur Fehler mit Grund');
+    t(count($lg(['was' => 'offen'])['liste']) === 3 && count($lg(['was' => "x' OR 1=1"])['liste']) === 50, 'Verlauf: nur Offene; Unbekanntes = alle');
+    set_setting('media_mode_' . $oid, 'sfw'); $v = $lg(); t(count($v['liste']) === 50 && !str_contains($GLOBALS['__lg'] . json_encode($lg(['was' => 'offen'])), 'anders_'), 'Verlauf im SFW-Modus: nichts aus dem anderen Bereich');
+    set_setting('media_mode_' . $oid, 'nsfw'); set_setting('discord_nsfw_off', '1'); $lg(); t(!str_contains($GLOBALS['__lg'], 'anders_'), 'Verlauf bei Not-Aus: ebenso'); set_setting('discord_nsfw_off', '');
 } finally {
     proc_terminate($proc);
 }
 require_once $root . '/inc/core/viewonly.php';
-$w = true; foreach (['ablage_add', 'ablage_retry', 'ablage_cfg', 'ablage_test', 'ablage_status'] as $act) $w = $w && !vo_allowed('medien.php', $act, ['act' => $act], []);
+$w = true; foreach (['ablage_add', 'ablage_retry', 'ablage_cfg', 'ablage_test', 'ablage_status', 'ablage_verlauf'] as $act) $w = $w && !vo_allowed('medien.php', $act, ['act' => $act], []);
 t($w, '„Ansicht als Rolle“: alle Aktionen gesperrt (schreibend)');
 require_once $root . '/inc/modules/konto_loeschen.php';
 t(str_contains((string)file_get_contents($root . '/inc/modules/konto_loeschen.php'), "'site.medien_ablage'"), 'Konto-Löschung kennt die Tabelle');
