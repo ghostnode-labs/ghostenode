@@ -264,8 +264,8 @@ function mbx_sftp(array $cmds, array $login, int $timeout): array {
 // ---------------------------------------------------------------- Einlesen
 
 /**
- * Verbindungs-Sperre: höchstens 3 gleichzeitig. $max = 2 (Vorschauen, Vorab-Lauf, Einlesen, Video): nur die Plätze 0 und 1 – Platz 2 bleibt
- * immer für die Großansicht (Bild/GIF) frei; mit $max = 3 wird er zuerst genommen. → Griff (fclose gibt frei) oder null
+ * Verbindungs-Sperre: höchstens 3 gleichzeitig. $max = 2 (Vorschauen, Vorab-Lauf, Einlesen): nur die Plätze 0 und 1, Platz 1 zuerst –
+ * Platz 2 bleibt immer für die Großansicht (Bild/GIF) frei ($max = 3 nimmt ihn zuerst); $max = 1 (Video): nur Platz 0. → Griff (fclose gibt frei) oder null
  */
 function mbx_slot(int $wait = 0, int $max = 3) {
     $d = mbx_dir();
@@ -298,8 +298,8 @@ function mbx_index(int $budget = MBX_BUDGET): array {
     $login = mbx_login($c);
     if ($login === null || !mbx_alive($c)) return ['ok' => false, 'msg' => 'Kein Zugang.', 'count' => 0];
     $login['mux'] = true;   // ein Lauf, eine Anmeldung
-    $slot = mbx_slot(60, 2);
-    if ($slot === null) return ['ok' => false, 'msg' => 'Alle Verbindungen belegt – nächster Lauf.', 'count' => 0];
+    $slot = mbx_slot((int)($GLOBALS['__mbx_wait'] ?? 60), 2);
+    if ($slot === null) { set_setting(MBX_FLAG, '1'); return ['ok' => false, 'msg' => 'Alle Verbindungen belegt – nächster Lauf.', 'count' => 0]; }   // der Wunsch bleibt stehen
     require_once __DIR__ . '/medien_box_bild.php';
     try { return mbx_index_run($c, $login, $budget); } finally { fclose($slot); mbx_cache_sweep(); }
 }

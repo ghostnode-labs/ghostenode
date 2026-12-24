@@ -12,6 +12,7 @@
 /* Laden: Vorschau mit Hinweis in der Großansicht, Fehlermeldung, „Noch einmal versuchen“ */
 .ns-lbmedia .mbx-prev { max-height: calc(100vh - 160px); cursor: default; }
 .ns-lbmedia .mbx-full { cursor: default; }
+@media (max-width: 760px) { .ns-lbmedia .mbx-prev { max-height: calc(58vh - 70px); } }
 .mbx-fetch, .mbx-fail { margin: 4px 0; font-size: .875rem; text-align: center; overflow-wrap: anywhere; }
 .mbx-again { min-height: 44px; }
 .mbx-again:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

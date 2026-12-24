@@ -30,7 +30,12 @@
     const alive = el => el.isConnected && !(view(el) && hid(el));   // geschlossene Großansicht: nie weiterladen
     const onScreen = el => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; };
 
-    function stop() { closed = true; waiting.clear(); clearInterval(timer); timer = null; }
+    function stop() {
+        closed = true; waiting.clear(); clearInterval(timer); timer = null;
+        const box = $('#lbMedia');
+        if (box) box.querySelectorAll('.mbx-fetch, .mbx-again').forEach(x => x.remove());
+    }
+    const prune = () => given.forEach(x => { if (!x.isConnected) given.delete(x); });   // neu gezeichnete Kacheln vergessen
 
     function queue(el, s, ms) {
         s.due = Date.now() + ms;
@@ -87,13 +92,18 @@
         const restart = x => { const y = tries.get(x); if (!y || !alive(x)) return; y.waited = 0; y.ready = 0; y.n++; queue(x, y, 0); };
         if (view(el)) {
             const box = $('#lbMedia'), msg = line('mbx-fail', 'alert', T.slow || 'Noch nicht fertig geholt.');
-            const b = again(() => { msg.remove(); b.remove(); note(el); restart(el); });
+            const b = again(() => {
+                msg.remove(); b.remove(); note(el); restart(el);
+                const x = $('[data-close]', box.parentElement);   // der Knopf verschwindet: Fokus nie ins Leere
+                if (x) x.focus();
+            });
             box.querySelectorAll('.mbx-fetch').forEach(x => x.remove());
             box.append(msg, b);
             return;
         }
         el.src = NONE;
         el.alt = T.slow || 'Noch nicht fertig geholt.';
+        prune();
         given.add(el);
         const grid = el.closest('.ns-grid') || el.parentElement;   // nicht das Elternteil der Kachel: die bekommt mitunter eine eigene Hülle
         if (grid.querySelector('.mbx-bar')) return;
@@ -101,7 +111,11 @@
         bar.className = 'mbx-bar';
         bar.append(line('mbx-fail', 'status', T.slowall || 'Nicht alles geladen.'), again(() => {
             bar.remove();
-            given.forEach(x => { if (grid.contains(x)) { given.delete(x); x.src = WAIT; x.alt = ''; restart(x); } else if (!x.isConnected) given.delete(x); });
+            prune();
+            let first = null;
+            given.forEach(x => { if (grid.contains(x)) { given.delete(x); first = first || x.closest('[data-i]'); x.src = WAIT; x.alt = ''; restart(x); } });
+            const next = first || grid.querySelector('[data-i]');
+            if (next) next.focus({ preventScroll: true });
         }));
         grid.append(bar);
     }
@@ -113,6 +127,7 @@
 
     function failed(el, s) {
         if (closed) return;
+        prune();
         fetch(s.src, { method: 'HEAD', credentials: 'same-origin', cache: 'no-store' })
             .then(r => ({ st: r.status, type: r.headers.get('content-type') || '', ra: +r.headers.get('retry-after') || 0 }), () => ({ st: 0, type: '', ra: 0 }))
             .then(r => {
@@ -160,6 +175,7 @@
             small.src = ready.getAttribute('src');
             box.append(small);
         }
+        if (closed) return;   // Zugang zu: nichts mehr holen
         box.append(line('mbx-fetch', 'status', T.fetch || 'Bild wird geholt …'));
         const full = document.createElement('img');
         full.className = 'mbx-full';
@@ -167,7 +183,8 @@
         full.hidden = true;
         full.addEventListener('load', () => { box.querySelectorAll('.mbx-prev, .mbx-fetch, .mbx-fail').forEach(x => x.remove()); full.hidden = false; });
         box.append(full);
-        full.src = p.sample;
+        // kurz warten: beim schnellen Blättern wird nur geholt, was stehen bleibt
+        setTimeout(() => { if (!closed && full.isConnected && !hid(full)) full.src = p.sample; }, 200);
     }
 
     function folders(list) {
@@ -179,6 +196,7 @@
 
     window.mdBox = {
         view: showView,
+        held: () => given.size,   // für den Test
         folder: () => (folderSel ? folderSel.value : ''),
         result(r) { mayHide = !!r.mod; if (r.folders) folders(r.folders); },
         provChanged(isBox, form, std) {

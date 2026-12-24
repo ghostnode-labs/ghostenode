@@ -270,7 +270,7 @@ $s1 = mbx_slot(0, 2); $s2 = mbx_slot(0, 2);
 t($s1 && $s2 && mbx_slot(0, 2) === null, 'Vorschauen/Vorab höchstens 2 Plätze');
 mbx_cache_wipe();
 t(mbx_serve($uP, $G($uP), $A, 't')['status'] === 503, 'beide Vorschau-Plätze belegt: Kachel wartet');
-t(mbx_serve($uP, $G($uP), $Vid, 'v')['status'] === 503, 'Videos höchstens 2 Plätze');
+t(mbx_serve($uP, $G($uP), $Vid, 'v')['status'] === 503, 'Video nur Platz 0: beide belegt');
 $calls = 0; $GLOBALS['__ma_sftp'] = function () use (&$calls) { $calls++; return ['rc' => 255, 'out' => '', 'err' => 'x']; };
 mbx_prefetch(1); unset($GLOBALS['__ma_sftp']);
 t($calls === 0, 'der Vorab-Lauf nimmt den dritten Platz nicht');
@@ -285,7 +285,56 @@ $lk = fopen(mbx_dir('tmp') . '/' . $A . '-t.lock', 'c'); flock($lk, LOCK_EX);
 t(mbx_serve($uP, $G($uP), $A, 'v')['status'] === 200, 'eine laufende Vorschau hält die Großansicht derselben Datei nicht auf');
 fclose($lk);
 mbx_cache_wipe();
-$s1 = mbx_slot(0); $s2 = mbx_slot(0); $s3 = mbx_slot(0); mbx_serve($uP, $G($uP), $A, 't'); fclose($s1); fclose($s2); fclose($s3);
+$s1 = mbx_slot(0); $s2 = mbx_slot(0); $s3 = mbx_slot(0);
+fclose($s2); t(mbx_serve($uP, $G($uP), $Vid, 'v')['status'] === 503, 'Videos lassen einen Platz für Vorschauen frei');
+t(mbx_serve($uP, $G($uP), $A, 't')['status'] === 200, '… die Vorschau bekommt ihn');
+fclose($s1); fclose($s3);
+// Video und Vorschau wirklich gleichzeitig: während das Video geholt wird, gehen Vorschau und Großansicht
+$real = function ($cmds, $c, $to) { $h = $GLOBALS['__ma_sftp']; unset($GLOBALS['__ma_sftp']); $r = mbx_sftp($cmds, $c, $to); $GLOBALS['__ma_sftp'] = $h; return $r; };
+mbx_cache_wipe(); $mid = null;
+$GLOBALS['__ma_sftp'] = function ($cmds, $c, $to) use ($real, &$mid, $uP, $G, $A) {
+    if ($mid === null) { $mid = []; $mid = [mbx_serve($uP, $G($uP), $A, 't')['status'], mbx_serve($uP, $G($uP), $A, 'v')['status']]; }
+    return $real($cmds, $c, $to);
+};
+t(mbx_serve($uP, $G($uP), $Vid, 'v')['status'] === 200 && $mid === [200, 200], 'Video + Vorschau + Großansicht gleichzeitig');
+unset($GLOBALS['__ma_sftp']);
+// höchstens 3 Wartende: alle weiteren bekommen sofort 503
+mbx_cache_wipe();
+$s = [mbx_slot(0), mbx_slot(0), mbx_slot(0)];
+$w = [mbx_ticket(), mbx_ticket(), mbx_ticket()];
+$t0 = microtime(true); $st = mbx_serve($uP, $G($uP), $A, 'v')['status'];
+t($w[0] && $w[2] && mbx_ticket() === null && $st === 503 && microtime(true) - $t0 < 1, 'drei warten schon: der nächste bekommt sofort 503');
+fclose($w[1]); $t0 = microtime(true); mbx_serve($uP, $G($uP), $A, 'v');
+t(microtime(true) - $t0 > 6, 'mit freiem Warteplatz wird gewartet');
+foreach ([$w[0], $w[2], ...$s] as $h) fclose($h);
+// die Sperrdatei bleibt liegen (sonst könnten Wartende und Neue gleichzeitig holen)
+mbx_cache_wipe(); mbx_serve($uP, $G($uP), $A, 'v');
+t(is_file(mbx_dir('tmp') . '/' . $A . '-v.lock'), 'Sperrdatei wird nicht gelöscht');
+// Ausblenden während des Holens
+mbx_cache_wipe();
+$GLOBALS['__ma_sftp'] = function ($cmds, $c, $to) use ($real, $db, $A) { $r = $real($cmds, $c, $to); $db->prepare('UPDATE medien_box SET hidden = 1 WHERE id = ?')->execute([$A]); return $r; };
+t(mbx_serve($uP, $G($uP), $A, 'v')['status'] === 404 && glob(DATA_DIR . '/medien-box/cache/' . $A . '-*') === [], 'während des Holens ausgeblendet: 404, nichts bleibt im Zwischenspeicher');
+unset($GLOBALS['__ma_sftp']); $db->prepare('UPDATE medien_box SET hidden = 0 WHERE id = ?')->execute([$A]);
+// letzter Vorschau-Versuch läuft: parallele Anfrage bekommt kein „gibt es nicht“
+mbx_cache_wipe(); $db->exec('UPDATE medien_box SET thumb = 0'); $db->prepare('UPDATE medien_box SET thumb = -2 WHERE id = ?')->execute([$A]);
+$mid = null;
+$GLOBALS['__ma_sftp'] = function ($cmds, $c, $to) use ($real, &$mid, $uP, $G, $A) {
+    $mid = [mbx_serve($uP, $G($uP), $A, 't')['status'], mbx_serve($uP, $G($uP), $A, 't', '', true)['status']];
+    return $real($cmds, $c, $to);
+};
+t(mbx_serve($uP, $G($uP), $A, 't')['status'] === 200 && $mid === [503, 503], 'dritter Versuch unterwegs: parallel 503 statt 404 ' . json_encode($mid));
+unset($GLOBALS['__ma_sftp']);
+t(glob(mbx_dir('tmp') . '/*.run*') === [], 'Lauf-Merker sind danach weg');
+mbx_cache_wipe(); $db->prepare('UPDATE medien_box SET thumb = -3 WHERE id = ?')->execute([$A]);
+$run = mbx_dir('tmp') . '/' . $A . '.run-alt'; touch($run, time() - 1000);
+t(mbx_serve($uP, $G($uP), $A, 't')['status'] === 404, 'alter Lauf-Merker zählt nicht');
+unlink($run); $db->exec('UPDATE medien_box SET thumb = 0'); mbx_cache_wipe();
+// Einlese-Wunsch übersteht „alle Verbindungen belegt“
+$s1 = mbx_slot(0, 2); $s2 = mbx_slot(0, 2); $GLOBALS['__mbx_wait'] = 0; set_setting(MBX_FLAG, '');
+$x = mbx_index(); unset($GLOBALS['__mbx_wait']);
+t(!$x['ok'] && str_contains($x['msg'], 'belegt') && setting(MBX_FLAG, '') === '1', 'kein Platz frei: Einlesen bleibt vorgemerkt');
+fclose($s1); fclose($s2); set_setting(MBX_FLAG, '');
+mbx_cache_wipe(); $s1 = mbx_slot(0); $s2 = mbx_slot(0); $s3 = mbx_slot(0); mbx_serve($uP, $G($uP), $A, 't'); fclose($s1); fclose($s2); fclose($s3);   // A steht auf der Wunschliste
 t(mbx_serve($uP, $G($uP), $B, 't')['status'] === 200 && is_file(mbx_cache_file(mbx_item($A), 't')), 'eine Sitzung erledigt die Wunschliste mit');
 $calls = [];
 $GLOBALS['__ma_sftp'] = function ($cmds, $c, $to) use (&$calls) { $calls[] = $cmds; return ['rc' => 255, 'out' => '', 'err' => 'x']; };
@@ -350,6 +399,61 @@ t(mbx_serve($uP, $G($uP), $idOf('getarnt.jpg'), 'v')['status'] === 404, 'nicht l
 $calls = 0; $GLOBALS['__ma_sftp'] = function () use (&$calls) { $calls++; return ['rc' => 255, 'out' => '', 'err' => 'x']; };
 t(mbx_serve($uP, $G($uP), $idOf('getarnt.jpg'), 'v', '', true)['status'] === 404 && mbx_serve($uP, $G($uP), $idOf('getarnt.jpg'), 'v')['status'] === 404 && $calls === 0, '… und bleibt 404 ohne neuen Abruf');
 unset($GLOBALS['__ma_sftp']);
+
+// ---- gelistet, aber nicht zu holen: endgültig statt endlos 503
+mbx_index(); $A = $idOf('a.jpg');
+$noGet = fn(string $err) => function ($cmds, $c, $to) use ($real, $err) {
+    $r = $real($cmds, $c, $to);
+    foreach ($cmds as $cmd) if (preg_match('#^-get "\./a\.jpg" "(.*)"$#', $cmd, $m)) @unlink($m[1]);
+    $r['err'] .= $err; return $r;
+};
+$calls = 0; $count = function () use (&$calls) { $calls++; return ['rc' => 255, 'out' => '', 'err' => 'x']; };
+$mark = fn(string $v) => mbx_gone_file(mbx_item($A), $v);
+mbx_cache_wipe(); $db->exec('UPDATE medien_box SET thumb = 0'); set_setting(MBX_FLAG, ''); set_setting(MBX_GONE_AT, '');
+$GLOBALS['__ma_sftp'] = $noGet("remote open: Failure\n");
+t(mbx_serve($uP, $G($uP), $A, 'v')['status'] === 404 && setting(MBX_FLAG, '') === '', 'gelistet, aber -get scheitert: 404 ohne Einlesen');
+$GLOBALS['__ma_sftp'] = $count;
+t(mbx_serve($uP, $G($uP), $A, 'v', '', true)['status'] === 404 && mbx_serve($uP, $G($uP), $A, 'v')['status'] === 404 && $calls === 0, '… und kein neuer Abruf');
+// abgebrochener Versuch (Speicher/Zeit): der nächste sieht den .try-Zettel
+mbx_cache_wipe(); touch(mbx_gone_file(mbx_item($A), 'v') . '.try');
+t(mbx_serve($uP, $G($uP), $A, 'v')['status'] === 404 && $calls === 0 && is_file($mark('v')), 'abgebrochener Versuch: Merker statt erneutem Absturz');
+unset($GLOBALS['__ma_sftp']); mbx_cache_wipe();
+t(mbx_serve($uP, $G($uP), $A, 'v')['status'] === 200 && glob(DATA_DIR . '/medien-box/gone/*.try') === [], 'gelungener Versuch räumt den .try-Zettel weg');
+// Ordner kurz nicht lesbar: Merker nur 60 Sekunden
+mbx_cache_wipe();
+$GLOBALS['__ma_sftp'] = $noGet("remote readdir(\"./x\"): Permission denied\n");
+mbx_serve($uP, $G($uP), $A, 'v'); unset($GLOBALS['__ma_sftp']); clearstatcache();
+$age = is_file($mark('v')) ? time() - filemtime($mark('v')) : -1;
+t($age >= MBX_GONE_WAIT - MBX_GONE_SHORT - 2 && $age < MBX_GONE_WAIT, 'Ordner nicht lesbar: Merker gilt nur kurz (' . $age . ' s alt angelegt)');
+
+// ---- dauerhaft nicht lesbarer Ordner
+for ($i = 0; $i < 30; $i++) $jpg($box . "/Zu/z$i.jpg", 20, 20);
+for ($i = 0; $i < 4; $i++) $jpg($box . "/Alt/alt$i.jpg", 20, 20);
+mbx_index();
+$db->prepare("UPDATE medien_box SET mtime = ? WHERE folder = 'Zu'")->execute([time() + 500]);
+$db->prepare("UPDATE medien_box SET mtime = 1000 WHERE folder = 'Alt'")->execute();
+$locked = function ($cmds, $c, $to) use ($real, &$calls) {
+    $calls++;
+    $r = $real($cmds, $c, $to);
+    foreach ($cmds as $cmd) if (preg_match('#^-get "\./Zu/.*" "(.*)"$#', $cmd, $m)) @unlink($m[1]);
+    $r['out'] = implode("\n", preg_grep('#\./Zu/#', explode("\n", (string)$r['out']), PREG_GREP_INVERT));
+    if (preg_grep('#\./Zu#', $cmds)) $r['err'] .= "remote readdir(\"./Zu\"): Permission denied\n";
+    return $r;
+};
+$GLOBALS['__ma_sftp'] = $locked;
+$x = mbx_index();
+mbx_cache_wipe(); $db->exec('UPDATE medien_box SET thumb = 0'); set_setting(MBX_FLAG, ''); set_setting(MBX_GONE_AT, '');
+$calls = 0; mbx_prefetch(60);
+$q = fn(string $w) => (int)$db->query('SELECT COUNT(*) FROM medien_box WHERE ' . $w)->fetchColumn();
+$all = $q("kind <> 'video'");
+t(!$x['ok'] && $q("folder = 'Zu'") === 30 && $q("folder = 'Alt' AND thumb = 1") === 4, 'gesperrter Ordner (30 Dateien): ältere Vorschauen werden trotzdem fertig');
+t($q("folder = 'Zu' AND thumb = -1") === 30 && $calls <= intdiv($all, 8) + 2, 'jeder Versuch zählt, keine Zusatz-Läufe (' . $calls . ' Anmeldungen)');
+t(setting(MBX_FLAG, '') === '' && setting(MBX_GONE_AT, '') === '', 'kein Neu-Einlesen deswegen');
+mbx_prefetch(60); mbx_prefetch(60); $calls = 0; mbx_prefetch(60);
+t($q("folder = 'Zu' AND thumb = -3") === 30 && $calls === 0, 'nach 3 Läufen ist Ruhe');
+unset($GLOBALS['__ma_sftp']);
+rmrf($box . '/Zu'); rmrf($box . '/Alt'); mbx_index(); mbx_cache_wipe(); $db->exec('UPDATE medien_box SET thumb = 0');
+$A = $idOf('a.jpg'); $Gif = $idOf('anim.gif');
 
 // ---- unvollständiger Lauf löscht nichts
 unlink($box . '/q"uo/b.jpg');
