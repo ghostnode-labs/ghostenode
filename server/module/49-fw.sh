@@ -397,9 +397,9 @@ fw_close() {   # fw_close PORT PROTO [QUELLE] → manuelle Regeln entfernen (bot
 }
 fw_status() {
     local proto port src origin comment u="nicht installiert" d="keine Kette DOCKER-USER (kein Docker)"
-    if command -v ufw >/dev/null 2>&1; then u=$(ufw status 2>/dev/null | head -n 1 | sed 's/^Status: //'); fi
+    if command -v ufw >/dev/null 2>&1; then u=$(ufw status 2>/dev/null | sed -n '1{s/^Status: //;p}' || true); fi   # alles lesen: „head“ schlösse die Leitung und ufw bräche ab und zu ab
     if [ -n "$(fw_docker_families)" ]; then
-        d="DOCKER-USER → $FW_CHAIN $(iptables -S DOCKER-USER 2>/dev/null | grep -q -- "-j $FW_CHAIN" && echo aktiv || echo 'fehlt (ghostnode update --only=fw)')"
+        d="DOCKER-USER → $FW_CHAIN $(grep -q -- "-j $FW_CHAIN" <<<"$(iptables -S DOCKER-USER 2>/dev/null)" && echo aktiv || echo 'fehlt (ghostnode update --only=fw)')"
     fi
     echo "${c_b:-}🧱 Firewall${c_0:-}   ufw: ${u:-?} · Docker: $d"
     echo "  Pelican-Automatik: $(if fw_pelican_on; then echo an; elif fw_pel_installed; then echo aus; else echo '– (Pelican nicht eingerichtet)'; fi)"
