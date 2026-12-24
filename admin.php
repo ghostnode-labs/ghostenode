@@ -1387,7 +1387,7 @@ if ($mode === 'panel') {
                                     EXISTS (SELECT 1 FROM user_sessions s WHERE s.user_id = u.id AND s.last_seen > datetime('now','localtime','-15 minutes')) AS online
                              FROM users u JOIN roles r ON r.id = u.role_id ORDER BY r.is_system DESC, r.position DESC, u.username")->fetchAll();
         $user_roles = roles_rows_for(array_column($users, 'id'));   // alle Rollen je Konto (höchste zuerst)
-        $user_extra = can('roles.manage') ? uperm_counts() : [];   // einzelne Rechte je Konto (Kennzeichen „+N einzeln“, Filter)
+        $user_extra = can('roles.manage') ? uperm_counts($me) : [];   // einzelne Rechte je Konto (Kennzeichen „+N einzeln“, Filter)
     }
     $can_um = can('users.manage');
     if ($tab === 'users' && ($detail_id = (int)($_GET['user'] ?? 0))) {

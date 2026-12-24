@@ -44,6 +44,9 @@ const VD_SETTING_PAUSE = 'video_dl_pause';   // Quelle bremst: {quelle: {bis, st
 const VD_SETTING_TURN = 'video_dl_reihe';    // Reihum je Konto: {uid: laufende Nummer}
 const VD_PAUSE_FIRST = 300;
 const VD_PAUSE_MAX = 21600;                  // höchstens 6 Stunden
+const VD_BRAKE_MAX = 5;                      // so oft darf die Quelle denselben Auftrag bremsen, dann ist er gescheitert
+const VD_SETTING_SPACE = 'video_dl_platz';   // zu wenig Platz: {bis, stufe}
+const VD_SPACE_MAX = 3600;                   // höchstens 1 Stunde warten
 const VD_GAP = 5;                            // Sekunden zwischen zwei Videos derselben Quelle
 const VD_STREAMS = 3;                        // gleichzeitige Abrufe je Konto
 const VD_CHANNEL_RE = '/^UC[A-Za-z0-9_-]{22}$/D';
@@ -225,10 +228,11 @@ function vd_add(array $u, array $in): array {
         if ((int)$c->fetchColumn() >= VD_MAX_DAY) throw new NsfwError('Höchstens ' . VD_MAX_DAY . ' Downloads in 24 Stunden.');
         if (vd_lying($uid) >= VD_MAX_LYING) throw new NsfwError('Es liegen schon ' . vd_size(VD_MAX_LYING) . ' bereit – bitte erst speichern und löschen.');
     }
-    $db->prepare("INSERT INTO video_dl (user_id, quelle, art, vid, qual, ziel, ordner, status, created) VALUES (?, ?, ?, ?, ?, ?, ?, 'neu', ?)")
-        ->execute([$uid, $p['quelle'], $p['art'], $p['vid'], $qual, $ziel, $folder, time()]);
+    $note = ($bis = vd_paused($p['quelle'])) ? vd_pause_text($p['quelle'], $bis) : (($bis = vd_space_until()) ? vd_space_text($bis) : '');
+    $db->prepare("INSERT INTO video_dl (user_id, quelle, art, vid, qual, ziel, ordner, status, fehler, created) VALUES (?, ?, ?, ?, ?, ?, ?, 'neu', ?, ?)")
+        ->execute([$uid, $p['quelle'], $p['art'], $p['vid'], $qual, $ziel, $folder, $note, time()]);
     if ($ziel === 'speicher') ma_folder_remember($folder, false);
-    return ['neu' => true, 'msg' => ($p['art'] === 'liste' ? 'Playlist eingereiht (höchstens ' . VD_LIST_MAX . ' Videos).' : 'Eingereiht.') . (vd_ready() ? '' : ' ' . VD_NOT_READY)];
+    return ['neu' => true, 'msg' => ($p['art'] === 'liste' ? 'Playlist eingereiht (höchstens ' . VD_LIST_MAX . ' Videos).' : 'Eingereiht.') . (vd_ready() ? ($note !== '' ? ' ' . $note : '') : ' ' . VD_NOT_READY)];
 }
 
 /** Löschen bzw. abbrechen (eigener Eintrag) */
@@ -463,11 +467,15 @@ function vd_proc(array $argv, string $dir, int $timeout, ?callable $line = null,
     return ['rc' => $rc, 'out' => $out, 'err' => $err, 'abbruch' => $why];
 }
 
+/** nur die Fehlerzeilen von yt-dlp (Warnungen davor sagen nichts über das Ergebnis); ohne solche Zeile die ganze Ausgabe */
+function vd_error_lines(string $err): string { return implode("\n", preg_grep('/ERROR:/', explode("\n", $err)) ?: []); }
 /** Bremst die Quelle oder hält sie uns für einen Bot? */
-function vd_busy(string $err): bool { return preg_match('/HTTP Error 429|too many requests|rate.?limit|confirm you.{1,4}re not a bot/i', $err) === 1; }
+function vd_busy(string $err): bool { return preg_match('/HTTP Error 429|too many requests|rate.?limit|confirm you.{1,4}re not a bot/i', vd_error_lines($err)) === 1; }
 /** Fehlerausgabe von yt-dlp → fester deutscher Text (die Ausgabe selbst wird nie weitergereicht) */
 function vd_error(string $err, int $rc): string {
+    $err = vd_error_lines($err) ?: $err;
     $map = [
+        '/fragment/i' => 'Das Video ist unvollständig geladen (ein Stück fehlt) – bitte später noch einmal versuchen.',
         '/subscriber|vod_manifest_restricted|unauthorized_entitlements/i' => 'Nur für Abonnenten – das lässt sich nicht laden.',
         '/members[- ]only|channel\'s members|join this channel/i' => 'Nur für Kanalmitglieder – das lässt sich nicht laden.',
         '/confirm your age|age[- ]restricted|inappropriate for some users/i' => 'Altersbeschränkt – das lässt sich nicht laden.',
@@ -655,11 +663,25 @@ function vd_pause_clear(string $src): void {
     unset($all[$src]);
     set_setting(VD_SETTING_PAUSE, (string)json_encode((object)$all));
 }
-/** Nächster Auftrag reihum je Konto: wer am längsten nicht dran war, dann der älteste – $skip(Zeile) lässt Zeilen für diesen Lauf aus */
+/** Zu wenig Platz für das nächste Video → bis wann gewartet wird, sonst 0 */
+function vd_space_until(): int {
+    $bis = (int)(vd_json_setting(VD_SETTING_SPACE)['bis'] ?? 0);
+    return $bis > time() ? $bis : 0;
+}
+function vd_space_text(int $bis): string { return 'Auf dem Server ist gerade zu wenig Platz – neuer Versuch ab ' . date('H:i', $bis) . ' Uhr.'; }
+/** Platz reicht nicht: wachsende Wartezeit (5, 10, 20, 40 min, höchstens 1 h), keine weiteren Abfragen bei den Quellen */
+function vd_space_wait(): void {
+    $step = (int)(vd_json_setting(VD_SETTING_SPACE)['stufe'] ?? 0) + 1;
+    $bis = time() + (int)min(VD_SPACE_MAX, VD_PAUSE_FIRST * 2 ** min(10, $step - 1));
+    set_setting(VD_SETTING_SPACE, (string)json_encode(['bis' => $bis, 'stufe' => $step]));
+    site_db()->prepare("UPDATE video_dl SET fehler = ? WHERE status = 'neu'")->execute([vd_space_text($bis)]);
+}
+/** Nächster Auftrag reihum je Konto: wer am längsten nicht dran war; je Konto die zurückgestellten (gebremst, zu groß) hinten, sonst der älteste
+ * – $skip(Zeile) lässt Zeilen für diesen Lauf aus */
 function vd_next(callable $skip): ?array {
     $turn = vd_json_setting(VD_SETTING_TURN);
     $best = null;
-    foreach (site_db()->query("SELECT * FROM video_dl WHERE status = 'neu' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+    foreach (site_db()->query("SELECT * FROM video_dl WHERE status = 'neu' ORDER BY hinten, id")->fetchAll(PDO::FETCH_ASSOC) as $r) {
         if ($skip($r)) continue;
         if ($best === null || (int)($turn[$r['user_id']] ?? 0) < (int)($turn[$best['user_id']] ?? 0)) $best = $r;
     }
@@ -699,6 +721,7 @@ function vd_run(int $budget = 540): string {
     $skip = function (array $r) use (&$seen, &$box) { return isset($seen[(int)$r['id']]) || ($box !== '' && $r['ziel'] === 'speicher') || vd_paused((string)$r['quelle']) > 0; };
     while (time() < $end) {
         vd_cleanup();   // abgelaufene Dateien auch während eines langen Laufs löschen
+        if (vd_space_until()) break;
         $row = vd_next($skip);
         if (!$row) break;
         $seen[$id = (int)$row['id']] = true;
@@ -779,7 +802,12 @@ function vd_run(int $budget = 540): string {
             $ask();
             $info = vd_info($row, $owner, $dir);
             if ($info['size'] > $max) throw new VdFail('Die Datei ist größer als ' . vd_size($max) . '.');
-            if (vd_free() < MA_LOCAL_RESERVE + 2 * ($info['size'] ?: 1073741824)) { $set('neu', 'Auf dem Server ist gerade zu wenig Platz – der Auftrag wartet.'); continue; }
+            if (vd_free() < MA_LOCAL_RESERVE + 2 * ($info['size'] ?: 1073741824)) {   // keine weiteren Abfragen; dieser Auftrag danach hinter die anderen
+                $set('neu'); $db->prepare('UPDATE video_dl SET hinten = hinten + 1 WHERE id = ?')->execute([$id]);
+                vd_space_wait();
+                break;
+            }
+            if (vd_json_setting(VD_SETTING_SPACE)) set_setting(VD_SETTING_SPACE, '{}');
             if ($free !== null && $free < $info['size'] + MA_MARGIN) throw new VdFail('Im Speicher ist zu wenig Platz.');
             if (($no = vd_still($row, $c)) !== '') { if ($no !== 'weg') $set('fehler', VD_DENIED); continue; }
             $why = '';
@@ -806,8 +834,11 @@ function vd_run(int $budget = 540): string {
                 fn() => vd_still($row, $c), min(14400, max(900, intdiv($size, 1048576))));
             if ($put !== 'fertig' && $put !== 'da') { if ($put !== 'weg') $set('fehler', VD_DENIED); continue; }
             $set($put, '', '', $put === 'fertig' ? $size : 0, $label); $done++;
-        } catch (VdBusy $e) {
-            $set('neu'); vd_pause($src);   // nicht der Auftrag ist schuld: bleibt stehen, zählt nicht
+        } catch (VdBusy $e) {   // meist nicht der Auftrag: hinter die anderen, nach VD_BRAKE_MAX Bremsungen gescheitert; die Quelle ruht
+            $db->prepare('UPDATE video_dl SET gebremst = gebremst + 1, hinten = hinten + 1 WHERE id = ?')->execute([$id]);
+            if ((int)$row['gebremst'] + 1 >= VD_BRAKE_MAX) { $set('fehler', 'Die Quelle hat diesen Auftrag ' . VD_BRAKE_MAX . '-mal gebremst – bitte später neu einreihen.'); $fail++; }
+            else $set('neu');
+            vd_pause($src);
         } catch (VdFail $e) {
             $set('fehler', $e->getMessage()); $fail++;
         } catch (MaBoxError $e) {

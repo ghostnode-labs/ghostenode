@@ -533,6 +533,58 @@ $a = $add($oid, $yt('o4444444444')); $b = $add($F, $yt('f2222222222')); $rules([
 preg_match_all('/v=(\w{11})/', $downloads(), $m);
 t($m[1] === ['f2222222222', 'o4444444444'], '15: auch über Läufe hinweg ist zuerst dran, wer länger wartete');
 
+// ====================================================== zweite Nachprüfung
+// A: Zahl der Einzelrechte
+$K = auth_create('vdk' . $tag, 'Test-Passwort-123!', $member, 'Kim');
+uperm_grant($u($oid), $K, 'media.dl_youtube', null, '', $web); uperm_grant($u($oid), $K, 'search.use', null, '', $web);
+$cS = uperm_counts($u($SU)); $cO = uperm_counts($u($oid));
+t(($cS[$K] ?? 0) === 0 && ($cO[$K] ?? 0) === 2 && (uperm_counts()[$K] ?? 0) === 0, 'A: RootAdmin sieht 0, Besitzerin 2 (ebenso der Filter „einzeln“)');
+t(str_contains((string)file_get_contents($root . '/admin.php'), 'uperm_counts($me)'), 'A: die Benutzerliste zählt für die ansehende Person');
+// F: unbekannt und unsichtbar gleich
+$m1 = err(fn() => uperm_grant($u($SU), $K, 'media.dl_twitch', null, '', $web)); $m2 = err(fn() => uperm_grant($u($SU), $K, 'gibt.es.nicht', null, '', $web));
+t($m1 === 'Dieses Recht gibt es nicht.' && $m1 === $m2, 'F: unbekanntes und unsichtbares Recht werden gleich beantwortet');
+// D: Konto-Löschung räumt die eigene Liste auf
+uperm_grey_logged('Einzelrecht verweigert', '@vdg' . $tag, '+media.dl_youtube', 'vdk' . $tag, 'abgelehnt');
+t(str_contains(json_encode(uperm_grey_log()), '@vdk' . $tag), 'D: Einträge vorhanden');
+me_delete($u($K), 'vdk' . $tag, 'Test-Passwort-123!');
+$gl = uperm_grey_log(); $j = json_encode($gl, JSON_UNESCAPED_UNICODE);
+t($u($K) === null && !str_contains($j, 'vdk' . $tag) && str_contains($j, 'geloeschte-' . $K) && str_contains($j, '@vdg' . $tag), 'D: Einträge des Kontos weg, als Auslöser ersetzt, fremde bleiben');
+
+// B: ein Auftrag mit dauerndem 429 blockiert die Quelle nicht
+$wipe(); set_setting(VD_SETTING_PAUSE, '{}'); set_setting(VD_SETTING_SPACE, '{}');
+$rules(['bbbbbbbbbb1' => ['err' => "ERROR: [youtube] x: HTTP Error 429: Too Many Requests"]]);
+$b1 = $add($oid, $yt('bbbbbbbbbb1')); $b2 = $add($oid, $yt('bbbbbbbbbb2'));
+$expire = function () { $p = json_decode(setting(VD_SETTING_PAUSE, '{}'), true); foreach ($p as &$x) $x['bis'] = time() - 1; set_setting(VD_SETTING_PAUSE, (string)json_encode((object)$p)); };
+for ($k = 0; $k < 8 && $row($b1)['status'] === 'neu'; $k++) { vd_run(); $expire(); }
+t($row($b2)['status'] === 'fertig', 'B: der gute Auftrag danach wird fertig');
+t($row($b1)['status'] === 'fehler' && (int)$row($b1)['gebremst'] === VD_BRAKE_MAX && str_contains($row($b1)['fehler'], '5-mal gebremst'), 'B: nach 5 Bremsungen gescheitert mit klarem Text');
+t(!vd_busy("WARNING: [youtube] HTTP Error 429: Too Many Requests. Retrying (1/3)...\nERROR: [youtube] x: Video unavailable") && vd_busy("WARNING: x\nERROR: [youtube] x: HTTP Error 429"), 'B: nur die ERROR-Zeile zählt');
+$wipe(); set_setting(VD_SETTING_PAUSE, '{}'); $rules(['bbbbbbbbbb3' => ['err' => "WARNING: HTTP Error 429. Retrying\nERROR: [youtube] x: Video unavailable"]]);
+$b3 = $add($oid, $yt('bbbbbbbbbb3')); vd_run();
+t($row($b3)['status'] === 'fehler' && str_contains($row($b3)['fehler'], 'nicht gefunden') && !vd_paused('youtube'), 'B: Warnung mit 429 und anderer Fehler ist kein „bremst“');
+t(str_contains(vd_error("ERROR: fragment 5 not found, unable to continue (HTTP Error 404)", 1), 'unvollständig geladen') && str_contains(vd_error("ERROR: unable to download video data: HTTP Error 404", 1), 'nicht gefunden'), 'F: fehlendes Stück heißt „unvollständig geladen“');
+// F: Hinweis auch für Aufträge, die während einer Pause dazukommen
+set_setting(VD_SETTING_PAUSE, (string)json_encode(['youtube' => ['bis' => time() + 600, 'stufe' => 1]]));
+$r = vd_add($u($oid), ['url' => $yt('bbbbbbbbbb4')]);
+t(str_contains($row($last())['fehler'], 'bremst gerade') && str_contains($r['msg'], 'bremst gerade'), 'F: neuer Auftrag während der Pause trägt den Hinweis');
+set_setting(VD_SETTING_PAUSE, '{}');
+
+// E: Platz zwischen Grundreserve und benötigter Größe
+$wipe(); $rules([]); set_setting(VD_SETTING_SPACE, '{}');
+$GLOBALS['__vd_free'] = MA_LOCAL_RESERVE + 104857600;
+for ($k = 1; $k <= 5; $k++) $add($oid, $yt('eeeeeeeeee' . $k));
+vd_run(); vd_run();
+$queries = fn() => substr_count((string)@file_get_contents($stub . '/log'), 'watch?v=');
+t($queries() === 1 && $downloads() === '', 'E: 5 Aufträge, 2 Läufe: nur 1 Abfrage (' . $queries() . ')');
+$w = json_decode(setting(VD_SETTING_SPACE, '{}'), true);
+t(abs($w['bis'] - time() - 300) < 30 && str_contains($row($last())['fehler'], 'zu wenig Platz – neuer Versuch ab'), 'E: Wartezeit mit Hinweis an allen wartenden');
+$steps = [];
+for ($k = 0; $k < 5; $k++) { $w = json_decode(setting(VD_SETTING_SPACE, '{}'), true); set_setting(VD_SETTING_SPACE, (string)json_encode(['bis' => time() - 1] + $w)); vd_run(); $steps[] = json_decode(setting(VD_SETTING_SPACE, '{}'), true)['bis'] - time(); }
+t($steps[0] > 550 && $steps[1] > $steps[0] && max($steps) <= VD_SPACE_MAX && end($steps) > 3500 && $queries() === 6, 'E: wachsend bis höchstens 1 h, je Versuch eine Abfrage (' . implode(',', $steps) . ')');
+unset($GLOBALS['__vd_free']);
+$w = json_decode(setting(VD_SETTING_SPACE, '{}'), true); set_setting(VD_SETTING_SPACE, (string)json_encode(['bis' => time() - 1] + $w)); vd_run();
+t((int)$db->query("SELECT COUNT(*) FROM video_dl WHERE status = 'fertig'")->fetchColumn() === 5 && !vd_space_until() && json_decode(setting(VD_SETTING_SPACE, '{}'), true) === [], 'E: mit Platz läuft alles, Wartezeit zurückgesetzt');
+
 // ---------- Export und Konto-Löschung
 $wipe(); $rules([]);
 $gi = $add($G, 'https://www.twitch.tv/videos/1'); vd_run();

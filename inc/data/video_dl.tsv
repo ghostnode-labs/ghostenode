@@ -33,3 +33,6 @@ eingetragen	added	ajouté	登録
 entfernt	removed	retiré	削除
 YouTube bremst gerade – neuer Versuch ab # Uhr.	YouTube is throttling – next attempt from #.	YouTube limite – nouvel essai à partir de #.	YouTubeが制限中です。#以降に再試行します。
 Twitch bremst gerade – neuer Versuch ab # Uhr.	Twitch is throttling – next attempt from #.	Twitch limite – nouvel essai à partir de #.	Twitchが制限中です。#以降に再試行します。
+Auf dem Server ist gerade zu wenig Platz – neuer Versuch ab # Uhr.	Not enough space on the server – next attempt from #.	Pas assez d’espace sur le serveur – nouvel essai à partir de #.	サーバーの空き容量が不足しています。#以降に再試行します。
+Die Quelle hat diesen Auftrag #-mal gebremst – bitte später neu einreihen.	The source throttled this job # times – please add it again later.	La source a limité cette tâche # fois – veuillez la relancer plus tard.	取得元がこのジョブを#回制限しました。後で再登録してください。
+Das Video ist unvollständig geladen (ein Stück fehlt) – bitte später noch einmal versuchen.	The video is incomplete (a part is missing) – please try again later.	La vidéo est incomplète (un morceau manque) – réessayez plus tard.	動画が不完全です（一部が欠けています）。後でもう一度お試しください。

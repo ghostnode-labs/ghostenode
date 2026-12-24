@@ -77,12 +77,13 @@ function uperm_row(int $uid, string $perm): ?array {
     return null;
 }
 
-/** Zahl gültiger Einzelrechte je Konto: user_id => n */
-function uperm_counts(): array {
+/** Zahl gültiger Einzelrechte je Konto: user_id => n. Grauzonen-Rechte zählen nur für die Besitzerin mit ($viewer) – sonst verriete die Zahl sie */
+function uperm_counts(?array $viewer = null): array {
+    $grey = $viewer !== null && roles_is_real_owner($viewer);
     $st = site_db()->prepare('SELECT user_id, permission FROM user_permissions WHERE expires IS NULL OR expires > ?');
     $st->execute([time()]);
     $o = [];
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) if (uperm_grantable((string)$r['permission'])) $o[(int)$r['user_id']] = ($o[(int)$r['user_id']] ?? 0) + 1;
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) if (uperm_grantable((string)$r['permission']) && ($grey || !in_array((string)$r['permission'], ROLE_GREY_PERMS, true))) $o[(int)$r['user_id']] = ($o[(int)$r['user_id']] ?? 0) + 1;
     return $o;
 }
 
@@ -164,8 +165,8 @@ function uperm_base_why(array $actor, array $target, string $perm, array $ctx): 
     if ((int)$target['id'] === (int)$actor['id']) { if (!roles_is_owner($actor)) return 'Die eigenen Rechte ändert man nicht selbst.'; }
     elseif ($w = roles_user_why($actor, $target)) return $w;
     if ($perm === ROLE_VPN_PFLICHT) return 'Die GhostVPN-Pflicht ist eine Pflicht, kein Recht – sie gibt es nur an Rollen.';
-    if (!isset(PERMISSIONS[$perm])) return 'Dieses Recht gibt es nicht.';
-    if (in_array($perm, ROLE_GREY_PERMS, true) && !roles_is_real_owner($actor)) return 'Dieses Recht vergibt und entzieht nur die Besitzerin.';
+    // unbekannte und unsichtbare Grauzonen-Rechte beantworten sich gleich – sonst ließe sich erfragen, dass es sie gibt
+    if (!isset(PERMISSIONS[$perm]) || (in_array($perm, ROLE_GREY_PERMS, true) && !uperm_visible($actor, $perm))) return 'Dieses Recht gibt es nicht.';
     if (in_array($perm, ROLE_ROOT_GRANT_PERMS, true) && !roles_root_grant_ok($actor)) return 'Dieses Recht vergibt und entzieht nur RootAdmin.';
     if (!roles_can_grant($actor, $perm)) return in_array($perm, roles_owner_add_perms(), true) ? 'Dieses Recht vergibt nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.';
     return '';
@@ -226,9 +227,28 @@ function uperm_grey_log(): array {
 function uperm_grey_logged(string $action, string $who, string $detail, string $actor, string $result): void {
     try {
         $l = uperm_grey_log();
-        array_unshift($l, ['at' => time(), 'was' => $action, 'wen' => $who, 'detail' => mb_substr($detail, 0, 200), 'von' => $actor, 'ergebnis' => $result]);
+        $id = function (string $name): int {
+            if ($name === '') return 0;
+            $st = site_db()->prepare('SELECT id FROM users WHERE username = ?'); $st->execute([$name]); $v = (int)$st->fetchColumn(); $st->closeCursor();
+            return $v;
+        };
+        array_unshift($l, ['at' => time(), 'was' => $action, 'wen' => $who, 'wen_id' => $id(ltrim($who, '@')), 'detail' => mb_substr($detail, 0, 200), 'von' => $actor, 'von_id' => $id($actor), 'ergebnis' => $result]);
         set_setting('uperm_grau_log', (string)json_encode(array_slice($l, 0, 200), JSON_UNESCAPED_UNICODE));
     } catch (Throwable $e) { error_log('uperm_grey_logged: ' . get_class($e)); }
+}
+/** Konto wird gelöscht: seine Einträge in dieser Liste entfernen, seinen Namen als Auslöser ersetzen */
+function uperm_grey_forget(int $uid, array $names, string $pseudonym): void {
+    $all = uperm_grey_log();
+    if (!$all) return;
+    $names = array_map('mb_strtolower', array_filter(array_map('strval', $names), 'strlen'));
+    $same = fn(int $id, string $name) => $id > 0 ? $id === $uid : in_array(mb_strtolower(ltrim($name, '@')), $names, true);
+    $out = [];
+    foreach ($all as $x) {
+        if ($same((int)($x['wen_id'] ?? 0), (string)($x['wen'] ?? ''))) continue;
+        if ($same((int)($x['von_id'] ?? 0), (string)($x['von'] ?? ''))) { $x['von'] = $pseudonym; $x['von_id'] = 0; }
+        $out[] = $x;
+    }
+    if ($out !== $all) set_setting('uperm_grau_log', (string)json_encode($out, JSON_UNESCAPED_UNICODE));
 }
 /** Ablehnen + protokollieren (18+-Rechte maskiert) */
 function uperm_deny(array $actor, string $who, string $perm, string $what, string $msg): void {

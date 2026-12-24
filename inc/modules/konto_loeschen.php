@@ -497,6 +497,8 @@ function kl_schritte(): array {
         'einstellungen' => function ($x) {
             $st = site_db()->prepare('DELETE FROM settings WHERE key = ?'); $c = &setting_cache();
             foreach (KL_EINSTELLUNGEN as $p) { $st->execute([$p . $x['uid']]); unset($c[$p . $x['uid']]); }
+            require_once __DIR__ . '/../core/userperms.php';
+            uperm_grey_forget((int)$x['uid'], array_merge((array)($x['namen'] ?? []), [(string)$x['name']]), kl_pseudonym((int)$x['uid']));
             foreach ($x['cids'] as $v) { $st->execute(['nx_priv_' . $v]); unset($c['nx_priv_' . $v]); }
             if ($x['name'] !== '') auth_account_clear($x['name']);
             auth_2fa_clear((int)$x['uid']);
