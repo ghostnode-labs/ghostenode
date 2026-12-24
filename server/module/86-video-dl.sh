@@ -44,6 +44,7 @@ RestrictNamespaces=true
 RestrictRealtime=true
 RestrictSUIDSGID=true
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+$(vdl_netz_text)
 CapabilityBoundingSet=
 SystemCallArchitectures=native
 LockPersonality=true
@@ -64,6 +65,17 @@ Unit=$VDL_UNIT.service
 [Install]
 WantedBy=timers.target
 EOT
+}
+vdl_netz_text() {   # der Dienst erreicht nur öffentliche Adressen; 127.0.0.0/8 und ::1 bleiben frei (Datenbank, DNS-Weiterleitung auf dem Server)
+    local n
+    echo "IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7 fe80::/10"
+    # DNS-Server, die selbst im privaten Netz liegen (resolv.conf), bleiben erreichbar
+    for n in $(awk '$1=="nameserver" {print $2}' "${VDL_RESOLV:-/etc/resolv.conf}" 2>/dev/null); do
+        n=${n%%%*}
+        case "$n" in 10.*|192.168.*|169.254.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*|[fF][cCdD]??:*|[fF][eE]80:*)
+            [[ "$n" =~ ^[0-9a-fA-F:.]+$ ]] && echo "IPAddressAllow=$n" ;;
+        esac
+    done
 }
 vdl_auto() {   # von install/update: yt-dlp und Timer anlegen bzw. nachziehen – bricht nie ab
     [ "$HAS_SYSTEMD" = 1 ] || return 0
@@ -90,6 +102,8 @@ cmd_video_dl() {   # ghostnode video-dl [status]
             [ -f "$(vdl_tool)" ] || die "Die Webseite ist nicht auf diesem Server."
             echo "${c_b}Video-Downloader${c_0} (GhostMedia; Freigaben: Zentrale → Benutzer → Einzelne Rechte)"
             echo "  Timer:       $(is_active "$VDL_UNIT.timer" && echo aktiv || echo aus)"
+            echo "  yt-dlp:      $("${YTDLP_BIN:-/usr/local/bin/yt-dlp}" --version 2>/dev/null || echo FEHLT)"
+            echo "  Deno:        $(v=$(deno_version); echo "${v:-FEHLT}")"
             (cd "$WEB_DIR" && runuser -u "$APP_USER" -- php "$(vdl_tool)" status) || die "Stand nicht lesbar." ;;
         *) die "Aufruf: ghostnode video-dl [status]" ;;
     esac

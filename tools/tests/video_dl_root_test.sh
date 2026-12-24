@@ -35,6 +35,41 @@ for k in NoNewPrivileges=true ProtectSystem=strict ProtectHome=true PrivateTmp=t
 has "$TI" '^OnUnitInactiveSec=1min$' && has "$LOG" 'systemctl enable --now ghostnode-video-dl.timer'; t $(( $? == 0 )) "Minuten-Timer eingeschaltet"
 : > "$LOG"; YRC=1 vdl_auto; t $(( $? == 0 )) "yt-dlp nicht ladbar: bricht nicht ab"; has "$LOG" '^WARN .*yt-dlp' && [ -e "$TI" ]; t $(( $? == 0 )) "… Warnung, Timer bleibt"
 
+# Netz: private Netze gesperrt, localhost frei, private DNS-Server erlaubt
+has "$S" '^IPAddressDeny=10\.0\.0\.0/8 172\.16\.0\.0/12 192\.168\.0\.0/16 100\.64\.0\.0/10 169\.254\.0\.0/16 ' && ! grep -E '^IPAddressDeny=.*(127\.|::1| localhost| any)' "$S"; t $(( $? == 0 )) "private Netze gesperrt, localhost frei"
+printf 'nameserver 127.0.0.53\nnameserver 192.168.1.1\nnameserver 172.20.0.2\nnameserver 172.200.0.1\nnameserver 9.9.9.9\nnameserver fd00::53\nnameserver 10.0.0.1;rm\n' > "$T/resolv"
+out=$(VDL_RESOLV=$T/resolv vdl_netz_text | grep '^IPAddressAllow=' | cut -d= -f2 | tr '\n' ' ')
+[ "$out" = "192.168.1.1 172.20.0.2 fd00::53 " ]; t $(( $? == 0 )) "private DNS-Server erlaubt, sonst nichts ($out)"
+
+# yt-dlp und Deno (Block „gn-musik“): nur mit passender Prüfsumme, kein Selbst-Update, Fehler lassen die alte Version
+(
+    eval "$(root_block musik)"; eval "$(root_func sha256_ok)"
+    B=$T/bin; mkdir -p "$B" "$T/web-dl"; YTDLP_BIN=$B/yt-dlp; DENO_BIN=$B/deno
+    printf '#!/bin/sh\n[ "$1" = -U ] && touch %s/selbstupdate\necho 2026.12.12\n' "$T" > "$T/web-dl/yt-dlp"
+    printf '#!/bin/sh\necho "deno 2.9.10"\n' > "$T/web-dl/deno"
+    python3 -I -c 'import sys,zipfile; zipfile.ZipFile(sys.argv[1],"w").write(sys.argv[2],"deno")' "$T/web-dl/deno.zip" "$T/web-dl/deno"
+    SUM=$(sha256sum "$T/web-dl/yt-dlp" | cut -d' ' -f1); DSUM=$(sha256sum "$T/web-dl/deno.zip" | cut -d' ' -f1)
+    gh_latest() { echo 2026.12.12; }; step() { :; }; ok() { :; }; uname() { echo x86_64; }; chown() { :; }; ffmpeg() { :; }
+    curl() { local o= u=; while [ $# -gt 0 ]; do case "$1" in -o) o=$2; shift ;; -m) shift ;; http*) u=$1 ;; esac; shift; done
+        echo "curl $u" >> "$LOG"; [ "${NETZ:-1}" = 1 ] || return 22
+        case "$u" in */SHA2-256SUMS) printf '%s  yt-dlp.exe\n%s  yt-dlp\n' 0000 "$SUM" ;; */yt-dlp) cp "$T/web-dl/yt-dlp" "$o" ;; *.zip) cp "$T/web-dl/deno.zip" "$o" ;; esac; }
+    fail=0; c() { [ "$1" = 0 ] || { echo "✖ $2"; fail=$((fail + 1)); }; n=$((n + 1)); }; n=0
+    DENO_SHA256_X86_64=$DSUM
+    : > "$LOG"; setup_ytdlp; c $? "Erstinstallation"
+    cmp -s "$T/web-dl/yt-dlp" "$YTDLP_BIN" && [ "$(stat -c %a "$YTDLP_BIN")" = 755 ] && [ "$(deno_version)" = 2.9.10 ] && [ "$(stat -c %a "$DENO_BIN")" = 755 ]; c $? "yt-dlp und Deno liegen geprüft da"
+    has "$LOG" 'releases/download/2026\.12\.12/SHA2-256SUMS' && has "$LOG" 'deno/releases/download/v2\.9\.10/deno-x86_64-unknown-linux-gnu\.zip'; c $? "feste Ausgabe samt Prüfsummen-Liste"
+    : > "$LOG"; setup_ytdlp; ! has "$LOG" '/yt-dlp$' && ! has "$LOG" '\.zip' && [ ! -e "$T/selbstupdate" ]; c $? "schon aktuell: nichts geladen, nie Selbst-Update"
+    cp "$YTDLP_BIN" "$T/alt"; printf 'boese\n' > "$T/web-dl/yt-dlp"; SUM=$(printf '%064d' 1); : > "$LOG"; setup_ytdlp >/dev/null
+    cmp -s "$T/alt" "$YTDLP_BIN" && has "$LOG" 'WARN yt-dlp: Prüfsumme falsch' && [ ! -e "$YTDLP_BIN.new" ]; c $? "falsche Prüfsumme: alte Version bleibt"
+    NETZ=0 setup_ytdlp >/dev/null; c $? "ohne Netz: vorhandene Version wird weiter genutzt"
+    rm -f "$YTDLP_BIN"; : > "$LOG"; ! setup_ytdlp >/dev/null 2>&1 && [ ! -e "$YTDLP_BIN" ]; c $? "Erstinstallation mit falscher Prüfsumme: nichts abgelegt, nichts ausgeführt"
+    printf '#!/bin/sh\necho "deno 1.0.0"\n' > "$DENO_BIN"; DENO_SHA256_X86_64=$SUM; : > "$LOG"; ! setup_deno && [ "$(deno_version)" = 1.0.0 ] && has "$LOG" 'WARN Deno: Prüfsumme falsch'; c $? "Deno mit falscher Prüfsumme: alte Version bleibt"
+    echo "UNTER $n $fail"
+) > "$T/dl.out" 2>&1
+read -r _ un uf < <(grep '^UNTER' "$T/dl.out" || echo "UNTER 0 1")
+grep '^✖' "$T/dl.out"; PASS=$((PASS + un - uf)); FAILN=$((FAILN + uf))
+t $(( un >= 8 )) "yt-dlp/Deno-Prüfungen gelaufen"
+
 runuser() { echo "runuser $*" >> "$LOG"; }
 ARGS=(); out=$(cmd_video_dl 2>&1); t $(( $? == 0 )) "status läuft"
 has "$LOG" "runuser -u www-test -- php $WEB_DIR/tools/video-dl.php status"; t $(( $? == 0 )) "Stand wird als Webseiten-Benutzer gelesen"
