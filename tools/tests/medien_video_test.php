@@ -48,7 +48,7 @@ t(str_contains(implode("\n", $a[1]), 'nosniff') && str_contains(implode("\n", $a
 $total = NSFW_RANGE_MAX + 1; $calls = []; $a = nsfw_proxy_answer($U, false, 'bytes=0-'); t($a[0] === 502 && count($calls) === 1, 'über 500 MB: abgelehnt, kein zweiter Abruf'); $total = NSFW_RANGE_MAX; t(nsfw_proxy_answer($U, false, 'bytes=0-')[0] === 206, '… genau 500 MB geht'); $total = null;
 $calls = []; $a = nsfw_proxy_answer($U, false, 'bytes=999999999-'); t($a[0] === 416 && $a[2] === '' && count($calls) === 1, 'hinter dem Ende: 416 ohne ganzen Abruf');
 $mode = 'fehler'; $calls = []; $a = nsfw_proxy_answer($U, false, 'bytes=0-'); t($a[0] === 502 && count($calls) === 1, 'Seite meldet 503: nur einmal gefragt'); $mode = 'range';
-foreach (['falscher Anfang' => ['bytes 5-14/100', 10], 'falsches Ende' => ['bytes 0-99999999/999999999', 10], 'Gesamtgröße kleiner als das Stück' => ['bytes 0-9/5', 10], 'Länge passt nicht' => ['bytes 0-9/100', 7], 'rückwärts' => ['bytes 0-0/0', 0], 'ohne Angabe' => ['', 10]] as $w => [$cr, $len]) {
+foreach (['falscher Anfang' => ['bytes 5-14/100', 10], 'falsches Ende' => ['bytes 0-99999999/999999999', 10], 'Gesamtgröße kleiner als das Stück' => ['bytes 0-9/5', 10], 'Länge passt nicht' => ['bytes 0-9/100', 7], 'falscher Anfang, passende Länge' => ['bytes 5-9/100', 10], 'Stück länger als gefragt' => ['bytes 0-19/100', 20], 'rückwärts' => ['bytes 0-0/0', 0], 'ohne Angabe' => ['', 10]] as $w => [$cr, $len]) {
     $mode = 'cr'; $crv = $cr; $crl = $len; t(nsfw_fetch_range($U, 0, 9, NSFW_RANGE_MAX, 'nsfw_host_allowed') === null, 'Teilantwort verworfen: ' . $w);
 }
 $crv = 'bytes 10-9/100'; $crl = 0; t(nsfw_fetch_range($U, 10, 19, NSFW_RANGE_MAX, 'nsfw_host_allowed') === null, 'Teilantwort verworfen: leer');

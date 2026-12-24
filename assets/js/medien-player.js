@@ -18,6 +18,8 @@
     const time = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
     const root = el => el.closest('[role=dialog]');
     const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+    let seen = Date.now();   // letzte echte Eingabe: nach 2 Stunden ohne läuft nichts mehr von selbst weiter
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(n => document.addEventListener(n, e => { if (e.isTrusted) seen = Date.now(); }, { passive: true, capture: true }));
     let cur = null, rate = 1, mute = null;   // Tempo und Ton gelten auch für das nächste Video
     const auto = () => { const a = mem.get('auto'); return a === null ? !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) : a === '1'; };
 
@@ -79,6 +81,7 @@
             const b = e.target.closest('[data-gp]');
             if (b) { act[b.dataset.gp](); wake(); return; }
             if (e.target !== v && e.target !== w) return;
+            hint.classList.remove('on');
             w.focus({ preventScroll: true });
             if (e.pointerType === 'touch' || (window.matchMedia && matchMedia('(hover: none)').matches)) {   // Handy: tippen = Leiste, doppelt tippen links/rechts = 10 s
                 const now = Date.now(), r = w.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
@@ -101,6 +104,7 @@
         v.addEventListener('ended', () => {   // sehr kurze Clips erst ein paar Mal zeigen (mindestens 8 s), dann weiter
             if (!auto() || !w.isConnected) return;
             shown += known() ? v.duration / v.playbackRate : 8;
+            if (Date.now() - seen > 7200000) { hint.textContent = 'Schaust du noch? Zum Weiterschauen klicken'; hint.classList.add('on'); clearTimeout(hintT); return; }
             if (shown < 8) { v.currentTime = 0; v.play().catch(() => {}); } else next();
         });
         ['play', 'pause', 'ended'].forEach(n => v.addEventListener(n, state)); v.addEventListener('volumechange', sound);

@@ -125,6 +125,11 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
             t(await page.waitForFunction(() => { const v = document.querySelector('#mdLbMedia video'); return document.fullscreenElement && document.fullscreenElement.contains(v) && !v.paused && v.playbackRate === 1.5; }, null, { timeout: 8000 }).then(() => true, () => false), w + ': Vollbild und Tempo bleiben, spielt von selbst');
             await page.evaluate(() => document.exitFullscreen());
             t(await page.evaluate(() => { const d = document.getElementById('mdLb'); return d.dispatchEvent(new CustomEvent('gp-next', { cancelable: true })); }) && /#4/.test(await side()), w + ': kein weiteres Video → bleibt stehen');
+            // 2 Stunden ohne Eingabe: nicht mehr von selbst weiter
+            await page.keyboard.press('Home'); await page.locator('#mdLb .md-nav.prev').click(); await page.locator('#mdLb .md-nav.prev').click(); await page.waitForFunction(() => { const v = document.querySelector('#mdLbMedia .gp video'); return v && v.readyState >= 1; });
+            await page.evaluate(() => { const n = Date.now; Date.now = () => n() + 7300000; const v = document.querySelector('#mdLbMedia video'); v.currentTime = v.duration - .3; v.play(); });
+            t(await page.waitForFunction(() => /Schaust du noch/.test(document.querySelector('#mdLbMedia .gp-hint').textContent), null, { timeout: 8000 }).then(() => true, () => false) && /#1/.test(await side()), w + ': nach 2 Stunden ohne Eingabe: Nachfrage statt weiter');
+            await page.locator('#mdLb .md-nav.next').click(); await page.locator('#mdLb .md-nav.next').click(); await page.waitForFunction(() => document.querySelector('#mdLbMedia .gp'));
             await page.locator('#mdLbMedia .gp').hover(); await page.locator('#mdLbMedia [data-gp=auto]').click();
             t(await page.evaluate(() => document.querySelector('#mdLbMedia video').loop), w + ': ausgeschaltet → Video wiederholt sich'); await page.locator('#mdLbMedia [data-gp=auto]').click();
             await page.locator('#mdLb .md-lbx').focus(); await page.keyboard.press('ArrowRight');
