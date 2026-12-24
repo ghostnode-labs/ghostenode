@@ -1317,7 +1317,7 @@ Eigenes Bild	Own picture	Image personnelle	自分の画像
 Fursona aus dem Furry Hub	Fursona from the Furry Hub	Fursona du Furry Hub	Furry Hub のファーソナ
 Discord-Bild	Discord picture	Image Discord	Discord の画像
 VRChat-Bild	VRChat picture	Image VRChat	VRChat の画像
-Noch # von # Wechseln in # Stunden.	# of # changes left in # hours.	Encore # changements sur # en # heures.	# 時間で残り # / # 回変更できます。
+Noch # von # Wechseln in # Stunden.	# of # changes left in # hours.	Encore # changements sur # en # heures.	残り # / # 回変更できます（# 時間以内）。
 Zurück zum Geistling	Back to the Geistling	Revenir au Geistling	ゴーストリングに戻す
 Bild wählen (PNG, JPG, WebP oder GIF, höchstens # MB)	Choose a picture (PNG, JPG, WebP or GIF, max. # MB)	Choisir une image (PNG, JPG, WebP ou GIF, # Mo max.)	画像を選択（PNG・JPG・WebP・GIF、最大 # MB）
 Zoom	Zoom	Zoom	ズーム
@@ -1456,7 +1456,7 @@ GhostSocial API	GhostSocial API	GhostSocial API	GhostSocial API
 Inhalte & Moderation	Content & moderation	Contenus et modération	コンテンツとモデレーション
 Noch keine Messung – die Prüfung läuft alle 15 Minuten.	No measurement yet – the check runs every 15 minutes.	Pas encore de mesure – la vérification a lieu toutes les 15 minutes.	まだ測定がありません – チェックは15分ごとに実行されます。
 Einzelne Dienste antworten langsamer als sonst.	Some services are responding more slowly than usual.	Certains services répondent plus lentement que d'habitude.	一部のサービスの応答がいつもより遅くなっています。
-Teilausfall: # von # Diensten gestört.	Partial outage: # of # services disrupted.	Panne partielle : # services sur # perturbés.	一部障害: # 件中 # 件のサービスに障害があります。
+Teilausfall: # von # Diensten gestört.	Partial outage: # of # services disrupted.	Panne partielle : # services sur # perturbés.	一部障害: # 件のサービスに障害があります（全 # 件中）。
 Größere Störung: Alle Dienste sind gestört.	Major outage: all services are disrupted.	Panne majeure : tous les services sont perturbés.	大規模障害: すべてのサービスに障害があります。
 langsam	slow	lent	低速
 (letzte Messung älter als 1 Stunde)	(last check older than 1 hour)	(dernière mesure datant de plus d'1 heure)	(最終チェックから1時間以上経過)
