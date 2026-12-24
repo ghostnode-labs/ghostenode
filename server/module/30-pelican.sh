@@ -625,14 +625,18 @@ PY
 # 172.30.12x (Nextcloud) oder 10.95.25.x (Postfach). Vorher hatte sich nach einem Neustart Nextclouds internes Netz 172.22.0.0/16 genommen,
 # Mailcow und Mastodon starteten nicht mehr (12.12.2026). Docker wird dafür NIE neu gestartet: gilt ab dem nächsten Docker-/Server-Neustart.
 GN_DOCKER_POOL=${GN_DOCKER_POOL:-172.24.0.0/14}
+# Zweiter Bereich (Dockers eigener Standard für die Bridge): belegen alte /16-Netze (172.24–172.27) den ersten ganz, findet Docker beim Start sonst
+# kein Netz für seine Bridge und startet gar nicht („all predefined address pools have been fully subnetted“, 24.12.2026).
+GN_DOCKER_POOL2=${GN_DOCKER_POOL2:-172.17.0.0/16}
 GN_DOCKER_DAEMON=${GN_DOCKER_DAEMON:-/etc/docker/daemon.json}
 pel_docker_pools() {
     local f=$GN_DOCKER_DAEMON rc
     command -v python3 >/dev/null 2>&1 || { warn "Docker-Adressbereich nicht gesetzt (python3 fehlt)"; return 0; }
     install -d -m 0755 "$(dirname "$f")"
-    rc=0; python3 - "$f" "$GN_DOCKER_POOL" <<'PY' || rc=$?
+    rc=0; python3 - "$f" "$GN_DOCKER_POOL" "$GN_DOCKER_POOL2" <<'PY' || rc=$?
 import json, os, sys, tempfile
-f, base = sys.argv[1], sys.argv[2]
+f, base, base2 = sys.argv[1:4]
+soll = [{'base': base, 'size': 24}, {'base': base2, 'size': 24}]
 try:
     with open(f) as h: raw = h.read()
     d = json.loads(raw) if raw.strip() else {}
@@ -641,22 +645,35 @@ except FileNotFoundError:
 except ValueError:
     sys.exit(3)                                    # kaputte Datei: nie überschreiben
 if not isinstance(d, dict): sys.exit(3)
-if 'default-address-pools' in d: sys.exit(2)       # eigene Festlegung der Besitzerin bleibt
-d['default-address-pools'] = [{'base': base, 'size': 24}]
+alt = d.get('default-address-pools')
+if alt == soll: sys.exit(4)
+if alt is not None and alt != soll[:1]: sys.exit(2)   # eigene Festlegung der Besitzerin bleibt; nur unser früherer Einzelbereich wird ergänzt
+d['default-address-pools'] = soll
 fd, tmp = tempfile.mkstemp(dir=os.path.dirname(f) or '.', prefix='.daemon.json.')
 with os.fdopen(fd, 'w') as h: json.dump(d, h, indent=2); h.write('\n')
 os.chmod(tmp, 0o644); os.replace(tmp, f)
 PY
     case $rc in
-        0) ok "Docker: neue Netze nur noch aus $GN_DOCKER_POOL (kein Konflikt mit Mailcow 172.22.1.x) – gilt ab dem nächsten Docker-Neustart, laufende Container unberührt" ;;
+        0) ok "Docker: neue Netze nur noch aus $GN_DOCKER_POOL, dann $GN_DOCKER_POOL2 (kein Konflikt mit Mailcow 172.22.1.x) – gilt ab dem nächsten Docker-Neustart, laufende Container unberührt" ;;
+        4) ok "Docker: Adressbereiche für neue Netze gesetzt" ;;
         2) ok "Docker: eigener Adressbereich in $f bleibt (default-address-pools)" ;;
         3) warn "Docker: $f ist kein gültiges JSON – nicht verändert; bitte prüfen (Adressbereich $GN_DOCKER_POOL nicht gesetzt)" ;;
         *) warn "Docker: Adressbereich nicht gesetzt ($f)" ;;
     esac
     return 0
 }
+pel_docker_lebt() {   # 1 = Docker läuft nicht (Grund aus dem Protokoll nennen – sonst scheitert danach jeder Container-Dienst mit einer eigenen Folgemeldung)
+    local why
+    [ "$HAS_SYSTEMD" = 1 ] || return 0
+    is_active docker && return 0
+    systemctl reset-failed docker >/dev/null 2>&1 || true; systemctl start docker >/dev/null 2>&1 || true
+    is_active docker && return 0
+    why=$(journalctl -u docker -b -n 200 -o cat --no-pager 2>/dev/null | grep '^failed to start daemon' | tail -n 1 | cut -c1-300) || true
+    warn "Docker startet nicht: ${why:-Grund: journalctl -u docker -b} – bis dahin stehen alle Container-Dienste (Mastodon, Mailcow, Nextcloud, GhostChat, Spielserver)"
+    return 1
+}
 pel_docker() {
-    if command -v docker >/dev/null; then ok "Docker vorhanden ($(docker --version 2>/dev/null | cut -d, -f1))"; svc enable docker; pel_docker_pools; return 0; fi
+    if command -v docker >/dev/null; then ok "Docker vorhanden ($(docker --version 2>/dev/null | cut -d, -f1))"; pel_docker_pools; svc enable docker; pel_docker_lebt || true; return 0; fi
     step "Docker CE $PEL_DOCKER_MAJOR.x (offizielle Paketquelle)"
     install -d -m 0755 /etc/apt/keyrings
     local tmp; tmp=$(mktemp)

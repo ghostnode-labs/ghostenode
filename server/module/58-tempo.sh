@@ -22,7 +22,8 @@ TEMPO_SYSCTL_ZRAM=${TEMPO_SYSCTL_ZRAM:-/etc/sysctl.d/90-ghostnode-tempo-zram.con
 TEMPO_ZRAM_CONF=${TEMPO_ZRAM_CONF:-/etc/systemd/zram-generator.conf}
 TEMPO_LOGROTATE=${TEMPO_LOGROTATE:-/etc/logrotate.d/ghostnode-tempo}
 TEMPO_PHP_SLOWLOG=${TEMPO_PHP_SLOWLOG:-/var/log/ghostnode-php-slow.log}
-TEMPO_DB_SLOWLOG=${TEMPO_DB_SLOWLOG:-/var/log/mysql/ghostnode-slow.log}
+TEMPO_DB_SLOWLOG=${TEMPO_DB_SLOWLOG:-/var/log/mysql/ghostnode-slow.slowlog}   # nie *.log: das MariaDB-Paket rotiert /var/log/mysql/*.log selbst, ein zweiter Eintrag ist für logrotate ein Fehler
+TEMPO_DB_SLOWLOG_ALT=${TEMPO_DB_SLOWLOG_ALT:-/var/log/mysql/ghostnode-slow.log}   # Name bis 24.12.2026
 TEMPO_MARK="# erzeugt von ghostnode tempo"
 tempo_load() {   # tempo.conf lesen → TP_<SCHLÜSSEL>; unsichere Datei (nicht root-eigen / schreibbar) → ignoriert, alles bleibt aus
     local line k v
@@ -219,7 +220,7 @@ tempo_slowlog_apply() {   # Slowlog-Teile außerhalb von PHP-FPM: MariaDB-Drop-i
                 tempo_put "$f" "$new" tune_db_validate || rc=$?
                 case $rc in
                     1) warn "MariaDB: Slow-Log-Einstellung ungültig – $f bleibt beim alten Stand." ;;
-                    *) tune_db_sql "SET GLOBAL slow_query_log_file = '$TEMPO_DB_SLOWLOG'" >/dev/null || true
+                    *) if tune_db_sql "SET GLOBAL slow_query_log_file = '$TEMPO_DB_SLOWLOG'" >/dev/null; then rm -f "${TEMPO_DB_SLOWLOG_ALT:?}" "${TEMPO_DB_SLOWLOG_ALT:?}".[0-9]*; fi   # alte Datei enthält Abfragen
                        tune_db_sql "SET GLOBAL long_query_time = 1" >/dev/null || true; tune_db_sql "SET GLOBAL slow_query_log = 1" >/dev/null || true
                        ok "MariaDB: Slow-Log an (ab 1 s) → $TEMPO_DB_SLOWLOG$([ "$rc" = 2 ] && echo ' (unverändert)')" ;;
                 esac

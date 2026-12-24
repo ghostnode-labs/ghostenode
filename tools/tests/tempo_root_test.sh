@@ -30,7 +30,7 @@ FS=$T/fs; mkdir -p "$FS" "$T/bin"
 CONF_DIR=$FS/etc; mkdir -p "$CONF_DIR"; chmod 755 "$CONF_DIR"
 TEMPO_CONF=$CONF_DIR/tempo.conf; TEMPO_STATE_DIR=$FS/state
 TEMPO_POOL=$FS/php/pool.d/ghostnode.conf; TEMPO_FPM_INI=$FS/php/conf.d/90-ghostnode-tempo.ini; mkdir -p "$FS/php/pool.d" "$FS/php/conf.d"
-TEMPO_PV=8.3; TEMPO_PHP_FILES=3000; TEMPO_PHP_SLOWLOG=$FS/log/php-slow.log; TEMPO_DB_SLOWLOG=$FS/log/mysql/slow.log; mkdir -p "$FS/log"
+TEMPO_PV=8.3; TEMPO_PHP_FILES=3000; TEMPO_PHP_SLOWLOG=$FS/log/php-slow.log; TEMPO_DB_SLOWLOG=$FS/log/mysql/slow.log TEMPO_DB_SLOWLOG_ALT=$FS/log/mysql/slow.log.alt; mkdir -p "$FS/log"
 TEMPO_BROTLI_CONF=$FS/nginx/conf.d/90-brotli.conf; TEMPO_NGINX_MAIN=$FS/nginx/nginx.conf; TEMPO_NGINX_SITES=$FS/nginx/sites-available; TEMPO_MODULES_ENABLED=$FS/nginx/modules-enabled
 mkdir -p "$FS/nginx/conf.d" "$TEMPO_NGINX_SITES" "$TEMPO_MODULES_ENABLED"
 TEMPO_SYSCTL=$FS/sysctl.d/90-tempo.conf; TEMPO_SYSCTL_ZRAM=$FS/sysctl.d/90-tempo-zram.conf; mkdir -p "$FS/sysctl.d" "$FS/modload"; TEMPO_MODLOAD_DIR=$FS/modload
