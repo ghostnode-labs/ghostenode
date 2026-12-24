@@ -101,6 +101,12 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
             await page.waitForTimeout(400); await page.locator('#lbMedia .gp').hover(); await page.locator('#lbMedia [data-gp=next]').click();
             t(await page.waitForFunction(() => !window._alt && document.querySelector('#lb') && document.querySelector('#lb').hidden, null, { timeout: 8000 }).then(() => true, () => false) && gates === 2, w + ': Tor zu → Großansicht weg, Seite neu');
             await page.unroute('**/medien.php');
+            // Diashow: nach 2 Stunden ohne Eingabe hört auch sie auf und fragt den Server nicht mehr
+            await open(); let g2 = 0; page.on('request', r => { if (/act=gate/.test(r.postData() || '')) g2++; });
+            await page.evaluate(() => { const l = document.querySelector('#results')._list; l.push(Object.assign({}, l[0], { id: 'zwei' })); });
+            await page.locator('#lbSide [data-a=slide]').click();
+            await page.evaluate(() => { const n = Date.now; Date.now = () => n() + 7300000; const v = document.querySelector('#lbMedia video'); v.currentTime = v.duration - .3; v.play(); });
+            t(await page.waitForFunction(() => /Schaust du noch/.test((document.querySelector('.ns-toast') || {}).textContent || ''), null, { timeout: 8000 }).then(() => true, () => false) && g2 === 0, w + ': Diashow fragt nach 2 Stunden ohne Eingabe nach');
             // SFW-Seite: Suche nachgestellt, zwei Treffer (Video + Bild)
             await page.goto(info.base + '/medien.php?modus=sfw');
             await page.route(/\/probe\.webm/, r => {

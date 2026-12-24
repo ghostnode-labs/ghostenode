@@ -271,6 +271,7 @@
     // Von selbst weiter (Diashow, Player): vorher fragt der Browser den Server, ob der Bereich noch offen ist (zählt nicht als Aktivität). Nein → sofort zu.
     function onward(go) {
         const p = lbList[lbIdx];
+        if (window.gpSeit && window.gpSeit() > 7200000) { stopSlide(); toast('Schaust du noch? Zum Weiterschauen klicken'); return; }   // wie im Player: 2 Stunden ohne Eingabe
         api('gate').then(() => { if (!lb.hidden && lbList[lbIdx] === p && !document.querySelector('.gn-lock')) go(); })
             .catch(x => { if (x.status) { closeLb(); document.body.style.display = 'none'; location.replace('medien.php'); } else stopSlide(); });
     }

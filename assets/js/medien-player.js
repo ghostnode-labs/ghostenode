@@ -20,6 +20,7 @@
     const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
     let seen = Date.now();   // letzte echte Eingabe: nach 2 Stunden ohne läuft nichts mehr von selbst weiter
     ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(n => document.addEventListener(n, e => { if (e.isTrusted) seen = Date.now(); }, { passive: true, capture: true }));
+    window.gpSeit = () => Date.now() - seen;   // auch für die Diashow der Seite
     let cur = null, rate = 1, mute = null;   // Tempo und Ton gelten auch für das nächste Video
     const auto = () => { const a = mem.get('auto'); return a === null ? !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) : a === '1'; };
 
@@ -104,10 +105,10 @@
         v.addEventListener('ended', () => {   // sehr kurze Clips erst ein paar Mal zeigen (mindestens 8 s), dann weiter
             if (!auto() || !w.isConnected) return;
             shown += known() ? v.duration / v.playbackRate : 8;
-            if (Date.now() - seen > 7200000) { hint.textContent = 'Schaust du noch? Zum Weiterschauen klicken'; hint.classList.add('on'); clearTimeout(hintT); return; }
+            if (window.gpSeit() > 7200000) { hint.textContent = 'Schaust du noch? Zum Weiterschauen klicken'; hint.classList.add('on'); clearTimeout(hintT); return; }
             if (shown < 8) { v.currentTime = 0; v.play().catch(() => {}); } else next();
         });
-        ['play', 'pause', 'ended'].forEach(n => v.addEventListener(n, state)); v.addEventListener('volumechange', sound);
+        ['play', 'pause', 'ended'].forEach(n => v.addEventListener(n, state)); v.addEventListener('volumechange', sound); v.addEventListener('play', () => hint.classList.remove('on'));
         v.addEventListener('waiting', () => w.classList.add('gp-wait')); ['playing', 'canplay', 'error', 'pause', 'seeked'].forEach(n => v.addEventListener(n, () => w.classList.remove('gp-wait')));
         // Tasten am Player selbst: Seiten-weite Listener (Aktivität, Not-Aus) sehen sie vorher (capture), das Blättern der Galerie nicht mehr
         w.addEventListener('keydown', e => { if (key(e)) e.stopPropagation(); });
