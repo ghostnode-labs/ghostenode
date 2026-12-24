@@ -157,6 +157,13 @@
     function toggleFav(p) {
         return api('fav_toggle', { post: JSON.stringify(p) }).then(r => { p.fav = r.fav; toast(r.msg); if (!r.fav && lbList === ($('#mdFavs') || {})._list) loadFavs(); }).catch(x => toast(x.message, true));
     }
+    // Player: nächstes Video in den Treffern (Bilder und Einbettungen überspringen); kurz vor dem Ende weitere Treffer holen
+    lb.addEventListener('gp-next', e => {
+        const all = [$('#mdResults'), $('#mdFavs')].map(b => b && b._list).find(l => l && l[lbIdx] === lbList[lbIdx]);
+        if (all) lbList = all;
+        if (all === posts && lbIdx > posts.length - 5 && !$('#mdMore').hidden) search(true);
+        for (let i = lbIdx + 1; i < lbList.length; i++) { const p = lbList[i]; if (!VIDEO[p.provider] && (p.video || (p.media && p.media[0] && p.media[0].t !== 'image'))) { lbIdx = i; e.preventDefault(); return render(); } }
+    });
     lb.addEventListener('click', e => {
         if (e.target === lb || e.target.closest('[data-close]')) return closeLb();
         const nav = e.target.closest('[data-nav]');

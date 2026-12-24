@@ -7,7 +7,7 @@
 .gp { position: relative; flex: 1 1 0; align-self: stretch; min-height: 0; background: #000; border-radius: 10px; overflow: hidden; outline-offset: -2px; }
 .gp:focus-visible { outline: 2px solid var(--accent-gold, #f3c262); }
 .gp > video, .md-lbmedia .gp > video, .ns-lbmedia .gp > video { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; cursor: pointer; }
-.gp:fullscreen { border-radius: 0; }
+.md-lbmedia:fullscreen, .ns-lbmedia:fullscreen { padding: 0; background: #000; } :fullscreen > .gp { border-radius: 0; }
 .gp-bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 34px 12px 8px; background: linear-gradient(transparent, rgba(0, 0, 0, .86) 55%); color: #fff; transition: opacity .2s; }
 .gp-idle { cursor: none; } .gp-idle > video { cursor: none !important; }
 .gp-idle .gp-bar { opacity: 0; pointer-events: none; }
@@ -43,9 +43,10 @@
     .md-lb:not(.gp-kino) { grid-template-rows: minmax(0, 1fr) auto; }
     .gp-bar input.gp-vol[type=range] { display: none; }
     .md-lb .md-nav { top: 24vh; } /* nicht über der Zeitleiste */
-    .gp-row { gap: 0; } .gp-bar { padding: 30px 6px 4px; }
-    .gp-time { position: absolute; left: 6px; top: 8px; } /* eigene Zeile über der Zeitleiste */
-    .gp-rate { padding: 2px; }
+    .gp-row { gap: 0; } .gp-bar { padding: 50px 6px 4px; }
+    .gp-time { position: absolute; left: 6px; top: 16px; } /* eigene Zeile über der Zeitleiste */
+    .gp-rate { padding: 2px; position: absolute; right: 6px; top: 2px; }
+    .gp [data-gp=auto] { position: absolute; right: 76px; top: 2px; }
 }
 @media (pointer: coarse) { .gp-b { min-width: 44px; min-height: 44px; } .gp-rate { min-height: 44px; } .gp-bar input[type=range] { height: 32px; } .gp-bar input.gp-vol[type=range], .gp [data-gp=pip] { display: none; } }
 @media (prefers-reduced-motion: reduce) { .gp-bar, .gp-hint { transition: none; } .gp-wait::after { animation-duration: 3s; } }

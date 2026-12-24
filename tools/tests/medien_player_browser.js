@@ -51,7 +51,7 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
         const over = await page.evaluate(b => { const r = document.querySelector(b + ' .gp').getBoundingClientRect(); return [...document.querySelectorAll(b + ' .gp-row > *')].filter(e => e.offsetParent && (e.getBoundingClientRect().right > r.right + 1 || e.getBoundingClientRect().left < r.left - 1)).length; }, box);
         t(small === 0 && over === 0, name + ': Ziele ≥ 32 px, nichts ragt hinaus');
         await page.locator(box + ' [data-gp=full]').click();
-        t(await page.waitForFunction(() => document.fullscreenElement && document.fullscreenElement.classList.contains('gp'), null, { timeout: 4000 }).then(() => true, () => false), name + ': Vollbild mit eigener Leiste');
+        t(await page.waitForFunction(() => document.fullscreenElement && document.fullscreenElement.querySelector('.gp-bar'), null, { timeout: 4000 }).then(() => true, () => false), name + ': Vollbild mit eigener Leiste');
         await page.evaluate(() => document.exitFullscreen());
     };
     try {
@@ -71,17 +71,30 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
             await page.keyboard.press('Escape'); t(await page.locator('#lb').isHidden(), w + ': Esc schließt');
             // SFW-Seite: Suche nachgestellt, zwei Treffer (Video + Bild)
             await page.goto(info.base + '/medien.php?modus=sfw');
-            await page.route('**/probe.webm', r => {
+            await page.route(/\/probe\.webm/, r => {
                 const m = /bytes=(\d+)-(\d*)/.exec(r.request().headers().range || ''), a = m ? +m[1] : 0, b = m && m[2] ? +m[2] : data.length - 1;
                 return r.fulfill({ status: m ? 206 : 200, headers: Object.assign({ 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes' }, m ? { 'Content-Range': 'bytes ' + a + '-' + b + '/' + data.length } : {}), body: data.subarray(a, b + 1) });
             });
             const px = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
             await page.route('**/medien.php', r => r.request().method() === 'POST' && /search/.test(r.request().postData() || '') ? r.fulfill({ json: { ok: true, more: false, posts: [
                 { provider: 'e926', id: '1', page: 'https://example.org/1', video: true, ext: 'webm', v_preview: px, v_sample: px, v_url: '/probe.webm', tags: ['probe'], artists: [], w: 640, h: 360 },
+                { provider: 'e926', id: '3', page: 'https://example.org/3', video: false, ext: 'gif', v_preview: px, v_sample: px, v_url: px, tags: [], artists: [], w: 1, h: 1 },
+                { provider: 'e926', id: '4', page: 'https://example.org/4', video: true, ext: 'webm', v_preview: px, v_sample: px, v_url: '/probe.webm?2', tags: [], artists: [], w: 640, h: 360 },
                 { provider: 'e926', id: '2', page: 'https://example.org/2', video: false, ext: 'gif', v_preview: px, v_sample: px, v_url: px, tags: [], artists: [], w: 1, h: 1 }] } }) : r.fallback());
             await page.evaluate(() => { const b = document.querySelector('[data-tab=search]'); if (b) b.click(); document.querySelector('#mdResults').closest('[data-pane]').querySelector('form').requestSubmit(); });
             await page.locator('#mdResults [data-i]').first().click();
             await check(page, w + ' SFW', '#mdLbMedia', '#mdLbSide');
+            // Video zu Ende → nächstes Video (Bild dazwischen übersprungen), Vollbild/Ton/Tempo bleiben
+            const side = () => page.locator('#mdLbSide h2').innerText();
+            t(await page.locator('#mdLbMedia [data-gp=auto]').getAttribute('aria-pressed') === 'true', w + ': „Automatisch weiter“ ist an');
+            await page.locator('#mdLbMedia [data-gp=full]').click(); await page.waitForFunction(() => document.fullscreenElement);
+            await page.evaluate(() => { const v = document.querySelector('#mdLbMedia video'); v.currentTime = v.duration - .4; v.play(); });
+            t(await page.waitForFunction(() => /#4/.test(document.querySelector('#mdLbSide h2').textContent), null, { timeout: 8000 }).then(() => true, () => false), w + ': am Ende kommt das nächste Video');
+            t(await page.waitForFunction(() => { const v = document.querySelector('#mdLbMedia video'); return document.fullscreenElement && document.fullscreenElement.contains(v) && !v.paused && v.playbackRate === 1.5; }, null, { timeout: 8000 }).then(() => true, () => false), w + ': Vollbild und Tempo bleiben, spielt von selbst');
+            await page.evaluate(() => document.exitFullscreen());
+            t(await page.evaluate(() => { const d = document.getElementById('mdLb'); return d.dispatchEvent(new CustomEvent('gp-next', { cancelable: true })); }) && /#4/.test(await side()), w + ': kein weiteres Video → bleibt stehen');
+            await page.locator('#mdLbMedia .gp').hover(); await page.locator('#mdLbMedia [data-gp=auto]').click();
+            t(await page.evaluate(() => document.querySelector('#mdLbMedia video').loop), w + ': ausgeschaltet → Video wiederholt sich'); await page.locator('#mdLbMedia [data-gp=auto]').click();
             await page.locator('#mdLb .md-lbx').focus(); await page.keyboard.press('ArrowRight');
             t(await page.locator('#mdLbMedia .gp').count() === 0 && await page.locator('#mdLbMedia img').count() === 1, w + ': → außerhalb des Players blättert');
             const x = await page.evaluate(() => { const b = document.querySelector('#mdLb .md-lbx'), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });

@@ -357,6 +357,14 @@
         if (window.mdAblage) window.mdAblage.lightbox(p, $('#lbSide .ns-acts'));
         if (window.mdBox && isBox(p.provider)) window.mdBox.lightbox(p, $('#lbSide .ns-acts'), { api, toast, gone: () => { posts = posts.filter(x => x.key !== p.key); closeLb(); renderGrid($('#results'), posts); } });
     }
+    // Player: nächstes Video in den Treffern (Bilder überspringen); kurz vor dem Ende weitere Treffer holen. Läuft die Diashow, blättert sie selbst.
+    lb.addEventListener('gp-next', e => {
+        if (slide && $('#lbMedia video') && $('#lbMedia video').ended) return;
+        const all = ['#results', '#favBox'].map(s => $(s) && $(s)._list).find(l => l && l[lbIdx] === lbList[lbIdx]);
+        if (all) lbList = all;
+        if (all === posts && lbIdx > posts.length - 5 && !$('#moreBtn').hidden) search(true);
+        for (let i = lbIdx + 1; i < lbList.length; i++) { const p = lbList[i]; if (p.provider !== 'iwara' && (p.video || (p.media && p.media[0] && p.media[0].t !== 'image'))) { lbIdx = i; gIdx = 0; e.preventDefault(); renderLb(); if (slide) armSlide(); return; } }
+    });
     lb.addEventListener('click', e => {
         if (e.target === lb || e.target.closest('[data-close]')) return closeLb();
         const nav = e.target.closest('[data-nav]');
