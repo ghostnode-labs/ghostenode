@@ -263,6 +263,37 @@ $php = PHP_BINARY;
 $out = []; exec(escapeshellarg($php) . ' ' . escapeshellarg(__DIR__ . '/../docs-oidc.php') . ' ensure --url=http://docs.x.test 2>&1', $out, $rc);
 t($rc === 1 && str_contains(implode("\n", $out), '--url'), 'tools/docs-oidc.php: http-Adresse abgelehnt');
 
+// ---------- Umzug (ghostnode docs umziehen): neue Adresse, frühere wird weiter angenommen ----------
+$move = 'https://cdocs.site.test';
+$r = oidc_docs_client($move . '/ssoauth', false, $move . '/');
+set_setting('docs_alt_host', 'docs.site.test'); sitenav_service_urls(true);
+t($r['created'] === false && $r['secret'] === '' && docs_url() === $move . '/', 'Umzug: gleiche App (kein neues Geheimnis), Dienst-Adresse folgt – auch die Startseite der App (' . $engine . ')');
+t(docs_alt_host() === 'docs.site.test', 'frühere Adresse gemerkt');
+[$k9, $in9] = $mkkey();   // Schlüssel in der alten Schreibweise [name@docs.site.test/…]
+t(docs_key_canonical($in9) === $k9 && docs_key_canonical(str_replace('@docs.', '@cdocs.', $in9)) === $k9, 'Schlüssel: alter und neuer Name angenommen');
+t(throws(fn() => docs_key_canonical(str_replace('@docs.site.test', '@evil.test', $in9))) && throws(fn() => docs_key_canonical(str_replace('@docs.', '@docs-sandbox.', $in9))), 'Schlüssel: fremde Adressen weiter abgelehnt');
+set_setting('docs_alt_host', 'docs.site.test/"><script>'); t(docs_alt_host() === '', 'kaputter Wert der früheren Adresse wird verworfen');
+set_setting('docs_alt_host', '');
+t(throws(fn() => docs_key_canonical($in9)), 'ohne frühere Adresse: alter Name abgelehnt');
+$tool = (string)file_get_contents(__DIR__ . '/../docs-oidc.php');
+t(str_contains($tool, "'alt-host'") && str_contains($tool, "set_setting('docs_alt_host'") && str_contains($tool, "\$url . '/')"), 'tools/docs-oidc.php: --alt-host und Startseite der App');
+
+// ---------- GhostDocs (Collabora): nur wenn Office an ist UND die Person GhostCloud nutzen darf ----------
+$UC = user_load(auth_create('gdc' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['cloud.access']), 'Cloud'));
+$UN = user_load(auth_create('gdn' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['docs.access']), 'ohne Cloud'));
+set_setting('ghostdocs_url', ''); $nc = oidc_nextcloud_client('https://cloud.site.test/apps/user_oidc/code'); sitenav_service_urls(true);
+t(ghostdocs_url() === '' && !ghostdocs_allowed($UC) && !isset($keys($UC)['@gdocs']), 'Office aus: kein GhostDocs');
+set_setting('ghostdocs_url', 'https://docs.site.test/'); sitenav_service_urls(true);
+t(ghostdocs_allowed($UC) && isset($keys($UC)['@gdocs']) && !ghostdocs_allowed($UN) && !isset($keys($UN)['@gdocs']) && !ghostdocs_allowed(null), 'Office an: GhostDocs nur mit Recht cloud.access');
+$wg = docs_widget_html(user_load(auth_create('gdb' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['docs.access', 'cloud.access']), 'beides')), $move . '/');
+t(str_contains($wg, 'href="https://docs.site.test/"') && str_contains($wg, 'verarbeitet der Server diese Dokumente lesbar') && !str_contains(docs_widget_html($UN, $move . '/'), 'GhostDocs'), 'Widget: GhostDocs mit klarem Unterschied, nur für Berechtigte');
+set_setting('ghostdocs_url', 'javascript:alert(1)'); sitenav_service_urls(true); t(ghostdocs_url() === '', 'ungültige Adresse wird nie verlinkt');
+set_setting('ghostdocs_url', 'https://docs.site.test/'); oidc_nextcloud_client_remove(); sitenav_service_urls(true); t(ghostdocs_url() === '', 'ohne GhostCloud kein GhostDocs');
+set_setting('ghostdocs_url', '');
+$nt = (string)file_get_contents(__DIR__ . '/../nextcloud-oidc.php');
+t(str_contains($nt, "\$cmd === 'office'") && str_contains($nt, "set_setting('ghostdocs_url'"), 'tools/nextcloud-oidc.php office');
+$c1 = oidc_docs_client('https://docs.site.test/ssoauth', false, 'https://docs.site.test/') + $c1; sitenav_service_urls(true);
+
 // ---------- Entfernen: nur die Dokumente-App ----------
 t(oidc_docs_client_remove() === true && oa_app_by_client($c1['client_id']) === null && setting('docs_oidc_client', '') === '' && oa_app_by_client($pel['client_id']) !== null, 'remove: Dokumente-App weg, Panel-App bleibt');
 sitenav_service_urls(true);
