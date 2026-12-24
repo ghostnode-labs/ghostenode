@@ -205,11 +205,30 @@ function uperm_visible(array $actor, string $perm): bool {
 }
 /** Protokoll. 18+-Rechte mit Personenbezug wie alle 18+-Vorgänge: Einzelheiten nur im maskierten 18+-Bereich (log_record_nsfw), sonst „🔞 ***“. */
 function uperm_audit(string $action, string $who, string $perm, string $detail, ?array $actor, string $result = 'ok'): void {
+    // Grauzonen-Rechte (ROLE_GREY_PERMS) sind für andere unsichtbar: in den allgemeinen Protokollen steht nur „Einzelrecht geändert“
+    // (ohne Konto und Recht), die Einzelheiten nur in der eigenen Liste der Besitzerin.
+    if (in_array($perm, ROLE_GREY_PERMS, true)) {
+        uperm_grey_logged($action, $who, $detail, (string)($actor['username'] ?? ''), $result);
+        audit('Einzelrecht geändert', '', 'security', $actor);
+        return;
+    }
     if (!uperm_is_adult($perm)) { audit($action, $who . ' · ' . $detail, 'security', $actor); return; }
     try {
         require_once __DIR__ . '/logs.php';
         log_record_nsfw($action, ['actor_id' => isset($actor['id']) ? (int)$actor['id'] : null, 'actor' => (string)($actor['username'] ?? ''), 'target' => $who, 'detail' => $detail, 'level' => 'security', 'result' => $result]);
     } catch (Throwable $e) { error_log('uperm_audit: ' . get_class($e)); }
+}
+/** Einzelheiten zu Grauzonen-Rechten – nur die Besitzerin sieht sie (Zentrale → Benutzer) */
+function uperm_grey_log(): array {
+    $j = json_decode(setting('uperm_grau_log', '[]'), true);
+    return is_array($j) ? $j : [];
+}
+function uperm_grey_logged(string $action, string $who, string $detail, string $actor, string $result): void {
+    try {
+        $l = uperm_grey_log();
+        array_unshift($l, ['at' => time(), 'was' => $action, 'wen' => $who, 'detail' => mb_substr($detail, 0, 200), 'von' => $actor, 'ergebnis' => $result]);
+        set_setting('uperm_grau_log', (string)json_encode(array_slice($l, 0, 200), JSON_UNESCAPED_UNICODE));
+    } catch (Throwable $e) { error_log('uperm_grey_logged: ' . get_class($e)); }
 }
 /** Ablehnen + protokollieren (18+-Rechte maskiert) */
 function uperm_deny(array $actor, string $who, string $perm, string $what, string $msg): void {

@@ -43,9 +43,9 @@ function admin_debug_view(array $me): void {
         $pk = (string)($_GET['why'] ?? '');
         $h .= '<section class="panel sz-m" id="dbg-why"><div class="panel-title"><span>// ' . gn_img('suche', 22) . ' Warum erlaubt/verboten?</span></div><form method="GET" action="admin.php" class="rl-form"><input type="hidden" name="tab" value="debug">'
             . '<label class="field" for="dbgWhy">Recht</label><select id="dbgWhy" name="why">';
-        foreach (PERMISSIONS as $k => $_p) { if (in_array($k, ROLE_NSFW_PERMS, true)) continue; $h .= '<option value="' . e($k) . '"' . ($k === $pk ? ' selected' : '') . '>' . e((ROLE_PERM_TITLES[$k] ?? $k) . ' (' . $k . ')') . '</option>'; }
+        foreach (PERMISSIONS as $k => $_p) { if (in_array($k, ROLE_NSFW_PERMS, true) || !uperm_visible($me, $k)) continue; $h .= '<option value="' . e($k) . '"' . ($k === $pk ? ' selected' : '') . '>' . e((ROLE_PERM_TITLES[$k] ?? $k) . ' (' . $k . ')') . '</option>'; }
         $h .= '</select><button class="btn btn-sm">Erklären</button></form>';
-        if ($pk !== '' && isset(PERMISSIONS[$pk]) && !in_array($pk, ROLE_NSFW_PERMS, true)) $h .= '<p class="rl-note">' . e(dbg_perm_explain($me, $me, $pk)) . '</p>';
+        if ($pk !== '' && isset(PERMISSIONS[$pk]) && !in_array($pk, ROLE_NSFW_PERMS, true) && uperm_visible($me, $pk)) $h .= '<p class="rl-note">' . e(dbg_perm_explain($me, $me, $pk)) . '</p>';
         $h .= '</section>';
     }
     if (dbg_can($me, 'debug.mail_preview')) {

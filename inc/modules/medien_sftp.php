@@ -95,7 +95,7 @@ function ma_sftp(array $cmds, array $cfg, int $timeout = 60, array $opt = []): a
     foreach (['BatchMode=no', 'StrictHostKeyChecking=yes', 'UserKnownHostsFile=' . $kh, 'GlobalKnownHostsFile=/dev/null', 'UpdateHostKeys=no', 'HostKeyAlgorithms=ssh-ed25519',
         'PreferredAuthentications=password,keyboard-interactive', 'PubkeyAuthentication=no', 'NumberOfPasswordPrompts=1', 'ConnectTimeout=10', 'ServerAliveInterval=15', 'ServerAliveCountMax=3'] as $x) { $o[] = '-o'; $o[] = $x; }
     if (!empty($cfg['mux'])) {   // Hintergrundlauf: alle Befehle über EINE Anmeldung (sonst mehrere je Datei); der Name hängt am Zugang, endet nach 60 s Ruhe
-        $sock = $work . '/m-' . substr(hash('sha256', implode("\0", [$cfg['host'], $cfg['user'], $cfg['pass'], $cfg['known']])), 0, 12);
+        $sock = $work . '/' . ($cfg['mux'] === 'video' ? 'v' : 'm') . '-' . substr(hash('sha256', implode("\0", [$cfg['host'], $cfg['user'], $cfg['pass'], $cfg['known']])), 0, 12);
         if (strlen($sock) < 80) foreach (['ControlMaster=auto', 'ControlPersist=60', 'ControlPath=' . $sock] as $x) { $o[] = '-o'; $o[] = $x; }
     }
     try {

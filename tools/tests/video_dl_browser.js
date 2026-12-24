@@ -103,6 +103,11 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
         await f.fill('#vdlUrl', 'https://youtu.be/aaaaaaaaaaa'); await f.locator('#vdlForm button').click();
         await f.waitForFunction(() => /geht nicht/.test(document.querySelector('#vdlMsg').textContent));
         t(!/YouTube/.test(await f.locator('#vdlMsg').textContent()), 'YouTube-Adresse: abgelehnt, ohne YouTube zu nennen');
+        // Übersetzung: kommt aus dem Datenblock, nicht aus dem öffentlichen Wörterbuch
+        await f.evaluate(() => localStorage.setItem('gnLang', 'en'));
+        await f.reload();
+        const i18n = await f.waitForFunction(() => !!window.GnI18n, null, { timeout: 5000 }).then(() => true, () => false);
+        t(i18n && await f.waitForFunction(() => /US provider/.test(document.querySelector('#vdlBox').innerText) && /Audio only/.test(document.querySelector('#vdlQual').textContent), null, { timeout: 5000 }).then(() => true, () => false), 'englische Oberfläche über den Datenblock');
         t(errors.length === 0, 'keine Skript-Fehler ' + errors.join(' | '));
     } finally {
         await browser.close();

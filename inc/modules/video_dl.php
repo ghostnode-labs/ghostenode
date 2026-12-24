@@ -13,7 +13,10 @@
  * Ablauf: Die Seite reiht nur Quelle + geprüfte ID ein (Tabelle video_dl). tools/video-dl.php (Minuten-Timer, Webseiten-Benutzer) prüft Recht und
  * Regel direkt vor dem Laden erneut, lädt in einen Wegwerf-Ordner unter data/video-dl/ und legt die Datei dort bereit (24 h) bzw. – nur für
  * die Besitzerin – auf die Storage Box (Funktionen aus medien_ablage.php).
- * Test-Haken: $GLOBALS['__vd_ytdlp'] = [Programm, Argument, …] statt yt-dlp, $GLOBALS['__vd_free'] = freier Platz, $GLOBALS['__vd_max'] = Größe je Datei.
+ * Nichts verrät das Werkzeug: Aufträge stehen in keinem Protokoll, Änderungen der Kanal-Liste nur in ihrer eigenen Liste, Übersetzungen nur hinter
+ * dem Recht (inc/data/video_dl.tsv, nie im öffentlichen Wörterbuch).
+ * Test-Haken: $GLOBALS['__vd_ytdlp'] = [Programm, Argument, …] statt yt-dlp, $GLOBALS['__vd_free'] = freier Platz, $GLOBALS['__vd_max'] = Größe je Datei,
+ * $GLOBALS['__vd_sleep'] = Pause, $GLOBALS['__vd_recheck'] / ['__vd_sink'] = Prüfabstand und Ziel beim Ausliefern.
  */
 require_once __DIR__ . '/medien_ablage.php';
 
@@ -36,6 +39,13 @@ const VD_KEEP = 2592000;                  // Einträge 30 Tage
 const VD_TRIES = 2;
 const VD_SETTING_CHANNELS = 'video_dl_kanaele';
 const VD_CHANNEL_MAX = 150;
+const VD_SETTING_CHANNEL_LOG = 'video_dl_kanal_log';
+const VD_SETTING_PAUSE = 'video_dl_pause';   // Quelle bremst: {quelle: {bis, stufe}}
+const VD_SETTING_TURN = 'video_dl_reihe';    // Reihum je Konto: {uid: laufende Nummer}
+const VD_PAUSE_FIRST = 300;
+const VD_PAUSE_MAX = 21600;                  // höchstens 6 Stunden
+const VD_GAP = 5;                            // Sekunden zwischen zwei Videos derselben Quelle
+const VD_STREAMS = 3;                        // gleichzeitige Abrufe je Konto
 const VD_CHANNEL_RE = '/^UC[A-Za-z0-9_-]{22}$/D';
 /** echter Inhaltstyp → Endung */
 const VD_MIME = ['video/mp4' => 'mp4', 'video/x-m4v' => 'mp4', 'video/webm' => 'webm', 'video/x-matroska' => 'mkv', 'audio/mp4' => 'm4a', 'audio/x-m4a' => 'm4a',
@@ -46,7 +56,9 @@ const VD_NOT_READY = 'Der Downloader ist auf dem Server noch nicht eingerichtet 
 const VD_DENIED = 'Nicht freigegeben.';
 
 /** Auftrag abgelehnt oder gescheitert (fester deutscher Text, nie Ausgabe von yt-dlp) */
-final class VdFail extends RuntimeException {}
+class VdFail extends RuntimeException {}
+/** Die Quelle bremst oder hält uns für einen Bot: nicht der Auftrag ist schuld, die Quelle ruht eine Weile */
+final class VdBusy extends VdFail {}
 
 // ---------------------------------------------------------------- Rechte
 
@@ -216,7 +228,6 @@ function vd_add(array $u, array $in): array {
     $db->prepare("INSERT INTO video_dl (user_id, quelle, art, vid, qual, ziel, ordner, status, created) VALUES (?, ?, ?, ?, ?, ?, ?, 'neu', ?)")
         ->execute([$uid, $p['quelle'], $p['art'], $p['vid'], $qual, $ziel, $folder, time()]);
     if ($ziel === 'speicher') ma_folder_remember($folder, false);
-    audit('Video-Downloader: Auftrag', VD_NAMES[$p['quelle']] . ' ' . $p['vid'] . ' (' . $qual . ', ' . $ziel . ')', 'info', $u);
     return ['neu' => true, 'msg' => ($p['art'] === 'liste' ? 'Playlist eingereiht (höchstens ' . VD_LIST_MAX . ' Videos).' : 'Eingereiht.') . (vd_ready() ? '' : ' ' . VD_NOT_READY)];
 }
 
@@ -264,6 +275,16 @@ function vd_channels(): array {
     $j = json_decode((string)$q->fetchColumn(), true); $q->closeCursor();
     return array_values(array_filter(is_array($j) ? $j : [], fn($c) => is_array($c) && preg_match(VD_CHANNEL_RE, (string)($c['id'] ?? ''))));
 }
+/** Änderungen an der Liste – eigene Aufzeichnung, nur die Besitzerin sieht sie (nie im allgemeinen Protokoll) */
+function vd_channel_log(): array {
+    $j = json_decode(setting(VD_SETTING_CHANNEL_LOG, '[]'), true);
+    return is_array($j) ? $j : [];
+}
+function vd_channel_logged(string $what, string $id, string $note): void {
+    $l = vd_channel_log();
+    array_unshift($l, ['at' => time(), 'was' => $what, 'id' => $id, 'note' => $note]);
+    set_setting(VD_SETTING_CHANNEL_LOG, (string)json_encode(array_slice($l, 0, 200), JSON_UNESCAPED_UNICODE));
+}
 function vd_channel_add(array $u, string $in, string $note): array {
     if (!vd_is_owner($u)) throw new NsfwError('Unbekannte Aktion.');
     $in = trim($in);
@@ -275,7 +296,7 @@ function vd_channel_add(array $u, string $in, string $note): array {
     if (count($list) >= VD_CHANNEL_MAX) throw new NsfwError('Höchstens ' . VD_CHANNEL_MAX . ' Kanäle.');
     $list[] = ['id' => $in, 'note' => $note, 'at' => time()];
     set_setting(VD_SETTING_CHANNELS, (string)json_encode($list, JSON_UNESCAPED_UNICODE));
-    audit('Video-Downloader: Kanal mit Erlaubnis eingetragen', $in . ' · ' . $note, 'security', $u);
+    vd_channel_logged('eingetragen', $in, $note);
     return $list;
 }
 function vd_channel_del(array $u, string $id): array {
@@ -284,7 +305,7 @@ function vd_channel_del(array $u, string $id): array {
     $list = array_values(array_filter($all, fn($c) => $c['id'] !== $id));
     if (count($list) !== count($all)) {
         set_setting(VD_SETTING_CHANNELS, (string)json_encode($list, JSON_UNESCAPED_UNICODE));
-        audit('Video-Downloader: Kanal mit Erlaubnis entfernt', $id, 'security', $u);
+        vd_channel_logged('entfernt', $id, '');
     }
     return $list;
 }
@@ -301,18 +322,20 @@ function vd_api(array $u, string $act, array $in): array {
             vd_delete((int)$u['id'], (int)($in['id'] ?? 0));
             return ['stand' => vd_live($u)];
         case 'vdl_channel_add':
-            return ['kanaele' => vd_channels_view(vd_channel_add($u, (string)($in['kanal'] ?? ''), (string)($in['notiz'] ?? '')))];
+            $list = vd_channel_add($u, (string)($in['kanal'] ?? ''), (string)($in['notiz'] ?? ''));
+            return ['kanaele' => vd_channels_view($list), 'verlauf' => vd_channels_view(vd_channel_log())];
         case 'vdl_channel_del':
-            return ['kanaele' => vd_channels_view(vd_channel_del($u, (string)($in['kanal'] ?? '')))];
+            $list = vd_channel_del($u, (string)($in['kanal'] ?? ''));
+            return ['kanaele' => vd_channels_view($list), 'verlauf' => vd_channels_view(vd_channel_log())];
     }
     throw new NsfwError('Unbekannte Aktion.');
 }
-function vd_channels_view(array $list): array { return array_map(fn($c) => ['id' => $c['id'], 'note' => (string)$c['note'], 'am' => date('d.m.Y', (int)$c['at'])], $list); }
+function vd_channels_view(array $list): array { return array_map(fn($c) => ['id' => (string)$c['id'], 'note' => (string)($c['note'] ?? ''), 'am' => date('d.m.Y H:i', (int)$c['at']), 'was' => (string)($c['was'] ?? '')], $list); }
 
 // ---------------------------------------------------------------- Ausliefern („Auf mein Gerät“)
 
 /** → null (nicht vorhanden bzw. nicht deins / Recht weg) | ['code', 'headers', 'file', 'start', 'len'] */
-function vd_serve(?array $u, int $id, string $range = ''): ?array {
+function vd_serve(?array $u, int $id, string $range = '', string $ifRange = ''): ?array {
     $sources = vd_sources($u);
     if (!$sources || $id <= 0) return null;
     $q = site_db()->prepare('SELECT * FROM video_dl WHERE id = ? AND user_id = ?');
@@ -324,7 +347,11 @@ function vd_serve(?array $u, int $id, string $range = ''): ?array {
     $ext = pathinfo($f, PATHINFO_EXTENSION);
     $h = ['Content-Type: ' . (VD_TYPES[$ext] ?? 'application/octet-stream'), 'Content-Disposition: attachment; filename="' . vd_name($r['quelle'], $r['vid'], $ext) . '"'
         . ($r['name'] !== '' && $r['name'] !== vd_name($r['quelle'], $r['vid'], $ext) ? "; filename*=UTF-8''" . rawurlencode((string)$r['name']) : ''),
-        'X-Content-Type-Options: nosniff', 'Cache-Control: private, no-store', 'Accept-Ranges: bytes', "Content-Security-Policy: default-src 'none'"];
+        'X-Content-Type-Options: nosniff', 'Cache-Control: private, no-store', 'Accept-Ranges: bytes', "Content-Security-Policy: default-src 'none'",
+        'X-Accel-Buffering: no'];   // nginx soll nicht erst alles puffern (sonst wirkt ein Entzug nicht und große Dateien landen in Zwischendateien)
+    $etag = '"vd-' . (int)$r['id'] . '-' . $size . '-' . (int)$r['done'] . '"';   // fest, solange es dieselbe Datei ist
+    $h[] = 'ETag: ' . $etag;
+    if ($ifRange !== '' && trim($ifRange) !== $etag) $range = '';   // RFC 9110: passt If-Range nicht, kommt die ganze Datei
     $start = 0; $end = $size - 1; $code = 200;
     if (preg_match('/^bytes=(\d*)-(\d*)$/D', trim($range), $m) && ($m[1] !== '' || $m[2] !== '')) {
         if ($m[1] === '') $start = max(0, $size - (int)$m[2]);
@@ -337,21 +364,43 @@ function vd_serve(?array $u, int $id, string $range = ''): ?array {
     $h[] = 'Content-Length: ' . $len;
     return ['code' => $code, 'headers' => $h, 'file' => $f, 'start' => $start, 'len' => $len];
 }
-function vd_emit(array $r, bool $head): void {
+/** $still(): während langer Abrufe etwa alle 5 s neu geprüft – false bricht ab (Recht entzogen, gelöscht) */
+function vd_emit(array $r, bool $head, ?callable $still = null): void {
     if (!headers_sent()) { header_remove('Content-Security-Policy'); http_response_code($r['code']); foreach ($r['headers'] as $x) header($x); }
     if ($head || $r['len'] <= 0) return;
     @set_time_limit(0);
-    while (ob_get_level() > 0) @ob_end_clean();
+    $sink = $GLOBALS['__vd_sink'] ?? null;
+    if ($sink === null) while (ob_get_level() > 0) @ob_end_clean();
     $fh = fopen($r['file'], 'rb');
     if (!$fh) return;
     fseek($fh, $r['start']);
-    for ($left = $r['len']; $left > 0 && !connection_aborted();) {
-        $d = fread($fh, (int)min(1048576, $left));
+    $every = (float)($GLOBALS['__vd_recheck'] ?? 5);
+    for ($left = $r['len'], $next = microtime(true) + $every; $left > 0 && !connection_aborted();) {
+        if ($still && microtime(true) >= $next) {
+            if (!$still()) break;
+            $next = microtime(true) + $every;
+        }
+        $d = fread($fh, (int)min(262144, $left));
         if ($d === false || $d === '') break;
-        echo $d; flush();
+        if ($sink) $sink($d); else { echo $d; flush(); }
         $left -= strlen($d);
     }
     fclose($fh);
+}
+/** Darf dieses Konto diese Datei JETZT noch abrufen? (frisch gelesen) */
+function vd_may_still(int $uid, int $id): bool {
+    ma_refresh();
+    return vd_serve(user_load($uid), $id) !== null;
+}
+/** Höchstens VD_STREAMS gleichzeitige Abrufe je Konto → offene Sperrdatei (bis zum Ende behalten) oder null */
+function vd_slot(int $uid) {
+    $d = vd_workdir('abruf');
+    for ($i = 0; $i < VD_STREAMS; $i++) {
+        $fh = fopen($d . '/' . $uid . '-' . $i . '.lock', 'c');
+        if ($fh && flock($fh, LOCK_EX | LOCK_NB)) return $fh;
+        if ($fh) fclose($fh);
+    }
+    return null;
 }
 
 // ---------------------------------------------------------------- yt-dlp
@@ -414,6 +463,8 @@ function vd_proc(array $argv, string $dir, int $timeout, ?callable $line = null,
     return ['rc' => $rc, 'out' => $out, 'err' => $err, 'abbruch' => $why];
 }
 
+/** Bremst die Quelle oder hält sie uns für einen Bot? */
+function vd_busy(string $err): bool { return preg_match('/HTTP Error 429|too many requests|rate.?limit|confirm you.{1,4}re not a bot/i', $err) === 1; }
 /** Fehlerausgabe von yt-dlp → fester deutscher Text (die Ausgabe selbst wird nie weitergereicht) */
 function vd_error(string $err, int $rc): string {
     $map = [
@@ -422,10 +473,9 @@ function vd_error(string $err, int $rc): string {
         '/confirm your age|age[- ]restricted|inappropriate for some users/i' => 'Altersbeschränkt – das lässt sich nicht laden.',
         '/private video|video is private/i' => 'Dieses Video ist privat.',
         '/DRM/' => 'Dieses Video ist geschützt (DRM) – das lässt sich nicht laden.',
-        '/confirm you.re not a bot|sign in|log ?in|cookies/i' => 'Die Quelle verlangt eine Anmeldung – ohne Konto lässt sich das nicht laden.',
+        '/sign in|log ?in|cookies/i' => 'Die Quelle verlangt eine Anmeldung – ohne Konto lässt sich das nicht laden.',
         '/not available in your country|geo[- ]?restrict|blocked it in your country/i' => 'In dem Land des Servers gesperrt.',
         '/video unavailable|does not exist|no longer available|has been removed|HTTP Error 404|clip is no longer|Unable to download.*404/i' => 'Video nicht gefunden oder nicht mehr verfügbar.',
-        '/HTTP Error 429|too many requests/i' => 'Die Quelle bremst gerade – später noch einmal versuchen.',
         '/No space left/i' => 'Auf dem Server ist zu wenig Platz.',
         '/Unable to download|timed out|Connection|resolve|network/i' => 'Die Quelle war nicht erreichbar – später noch einmal versuchen.',
         '/ffmpeg|ffprobe|Postprocessing|merge/i' => 'Umwandeln fehlgeschlagen (ffmpeg).',
@@ -472,29 +522,47 @@ function vd_still(array $row, ?array $c): string {
     return '';
 }
 
-/** Angaben zum Video (ohne Laden) und Regeln prüfen → ['size' => erwartete Bytes oder 0, 'title' => roher Titel] · wirft VdFail */
+/** yt-dlp ist gescheitert → passende Ausnahme */
+function vd_throw(array $r): void {
+    if (vd_busy($r['err'])) throw new VdBusy('Die Quelle bremst gerade.');
+    throw new VdFail(vd_error($r['err'], $r['rc']));
+}
+
+/** Gehört die Antwort zum angefragten Video? (Twitch: VODs heißen „v123“, Clips tragen den Namen als display_id) */
+function vd_same_id(array $row, array $j): bool {
+    $id = (string)($j['id'] ?? '');
+    if ($row['quelle'] === 'youtube') return $id === $row['vid'];
+    if ($row['art'] === 'clip') return $id === $row['vid'] || (string)($j['display_id'] ?? '') === $row['vid'];
+    return $id === 'v' . $row['vid'] || $id === $row['vid'];
+}
+
+/** Angaben zum Video (ohne Laden) und Regeln prüfen → ['size' => erwartete Bytes oder 0, 'title' => roher Titel, 'filter' => Bedingung fürs Laden] · wirft VdFail */
 function vd_info(array $row, bool $owner, string $dir): array {
     $r = vd_proc(array_merge(vd_args(), ['--no-warnings', '-J'], vd_format($row['qual']), ['--', vd_url($row['quelle'], $row['art'], $row['vid'])]), $dir, 120);
-    if ($r['rc'] !== 0) throw new VdFail(vd_error($r['err'], $r['rc']));
+    if ($r['rc'] !== 0) vd_throw($r);
     $j = json_decode($r['out'], true);
     if (!is_array($j) || ($j['_type'] ?? 'video') !== 'video') throw new VdFail('Das ist kein einzelnes Video.');
+    if (!vd_same_id($row, $j)) throw new VdFail('Die Quelle hat ein anderes Video geliefert – abgebrochen.');
     if (!empty($j['is_live']) || in_array($j['live_status'] ?? '', ['is_live', 'is_upcoming', 'post_live'], true)) throw new VdFail('Laufende oder geplante Live-Streams lassen sich nicht laden.');
     if ((int)($j['age_limit'] ?? 0) >= 16) throw new VdFail('Altersbeschränkt – das lässt sich nicht laden.');
     if (!in_array($j['availability'] ?? null, [null, 'public', 'unlisted'], true)) throw new VdFail('Dieses Video ist nicht öffentlich.');
     if (!empty($j['_has_drm']) && empty($j['url']) && empty($j['requested_formats'])) throw new VdFail('Dieses Video ist geschützt (DRM) – das lässt sich nicht laden.');
-    // YouTube: für alle außer der Besitzerin nur Creative Commons oder ein Kanal mit Erlaubnis
+    // YouTube: für alle außer der Besitzerin nur Creative Commons oder ein Kanal mit Erlaubnis – und yt-dlp prüft dieselbe Bedingung beim Laden noch einmal
+    $filter = '!is_live';
     if ($row['quelle'] === 'youtube' && !$owner) {
-        $free = is_string($j['license'] ?? null) && stripos($j['license'], 'creative commons') !== false;
-        if (!$free && !in_array((string)($j['channel_id'] ?? ''), array_column(vd_channels(), 'id'), true)) throw new VdFail(VD_NOT_FREE);
+        $channel = (string)($j['channel_id'] ?? '');
+        if (is_string($j['license'] ?? null) && stripos($j['license'], 'creative commons') !== false) $filter .= " & license *= 'Creative Commons'";
+        elseif (preg_match(VD_CHANNEL_RE, $channel) && in_array($channel, array_column(vd_channels(), 'id'), true)) $filter .= " & channel_id = '" . $channel . "'";
+        else throw new VdFail(VD_NOT_FREE);
     }
     $size = 0;
     foreach ((array)($j['requested_formats'] ?? [$j]) as $f) if (is_array($f)) $size += (int)($f['filesize'] ?? $f['filesize_approx'] ?? 0);
-    return ['size' => max(0, $size), 'title' => is_string($j['title'] ?? null) ? mb_substr($j['title'], 0, 500) : ''];
+    return ['size' => max(0, $size), 'title' => is_string($j['title'] ?? null) ? mb_substr($j['title'], 0, 500) : '', 'filter' => $filter];
 }
 
 /** Laden in den Wegwerf-Ordner → [Pfad, Endung nach echtem Inhalt] · wirft VdFail; null = abgebrochen (Grund in $why) */
-function vd_fetch(array $row, int $max, int $expect, string $dir, int $timeout, ?array $c, string &$why): ?array {
-    $id = (int)$row['id'];
+function vd_fetch(array $row, int $max, array $info, string $dir, int $timeout, ?array $c, string &$why): ?array {
+    $id = (int)$row['id']; $expect = $info['size'];
     $base = 0; $prev = 0; $prevTotal = 0; $ticks = 0;
     $line = function (string $l) use ($id, $expect, &$base, &$prev, &$prevTotal) {
         if (!preg_match('/^GNVD (\S+) (\S+) (\S+)/', $l, $m)) return;
@@ -509,7 +577,7 @@ function vd_fetch(array $row, int $max, int $expect, string $dir, int $timeout, 
         return ++$ticks % 5 === 0 ? vd_still($row, $c) : '';
     };
     $args = array_merge(vd_args(), ['--newline', '--progress', '--progress-template', 'download:GNVD %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s',
-        '--max-filesize', (string)$max, '--no-mtime', '--match-filters', '!is_live', '-P', 'home:' . $dir, '-P', 'temp:' . $dir, '-o', 'v.%(ext)s'],
+        '--max-filesize', (string)$max, '--abort-on-unavailable-fragments', '--no-mtime', '--match-filters', $info['filter'], '-P', 'home:' . $dir, '-P', 'temp:' . $dir, '-o', 'v.%(ext)s'],
         vd_format($row['qual']), ['--', vd_url($row['quelle'], $row['art'], $row['vid'])]);
     vd_progress($id, 'holen', 0, $expect, true);
     $r = vd_proc($args, $dir, $timeout, $line, $tick);
@@ -518,7 +586,8 @@ function vd_fetch(array $row, int $max, int $expect, string $dir, int $timeout, 
     if ($r['abbruch'] === 'platz') throw new VdFail('Auf dem Server ist zu wenig Platz.');
     if (($why = $r['abbruch']) !== '') return null;
     if (str_contains($r['out'], 'larger than max-filesize')) throw new VdFail($big);
-    if ($r['rc'] !== 0) throw new VdFail(vd_error($r['err'], $r['rc']));
+    if ($r['rc'] !== 0) vd_throw($r);
+    if (str_contains($r['out'], 'does not pass filter')) throw new VdFail($info['filter'] === '!is_live' ? 'Laufende Live-Streams lassen sich nicht laden.' : VD_NOT_FREE);
     clearstatcache();
     $file = ''; $size = 0;
     foreach (glob($dir . '/v.*') ?: [] as $f) {
@@ -539,8 +608,9 @@ function vd_fetch(array $row, int $max, int $expect, string $dir, int $timeout, 
 /** Playlist (nur Besitzerin) in einzelne Aufträge auflösen → Anzahl · wirft VdFail */
 function vd_expand(array $row, string $dir): int {
     $r = vd_proc(array_merge(vd_args(true), ['--no-warnings', '-J', '--flat-playlist', '--playlist-end', (string)VD_LIST_MAX, '--', vd_url('youtube', 'liste', $row['vid'])]), $dir, 300);
-    if ($r['rc'] !== 0) throw new VdFail(vd_error($r['err'], $r['rc']));
+    if ($r['rc'] !== 0) vd_throw($r);
     $j = json_decode($r['out'], true);
+    if (is_array($j) && (string)($j['id'] ?? '') !== $row['vid']) throw new VdFail('Die Quelle hat eine andere Playlist geliefert – abgebrochen.');
     $ids = [];
     foreach ((array)($j['entries'] ?? []) as $e) {
         $v = is_array($e) ? (string)($e['id'] ?? '') : '';
@@ -553,10 +623,51 @@ function vd_expand(array $row, string $dir): int {
     $n = 0;
     foreach (array_slice(array_keys($ids), 0, VD_LIST_MAX) as $v) {
         $dup->execute([$row['user_id'], (string)$v, $row['qual'], $row['ziel']]);
-        $have = in_array(ma_folder_key((string)$row['ordner']), array_map('ma_folder_key', $dup->fetchAll(PDO::FETCH_COLUMN)), true);
-        if (!$have) { $ins->execute([$row['user_id'], (string)$v, $row['qual'], $row['ziel'], $row['ordner'], time()]); $n++; }
+        if (!in_array(ma_folder_key((string)$row['ordner']), array_map('ma_folder_key', $dup->fetchAll(PDO::FETCH_COLUMN)), true)) { $ins->execute([$row['user_id'], (string)$v, $row['qual'], $row['ziel'], $row['ordner'], time()]); $n++; }
     }
     return $n;
+}
+
+// ---------------------------------------------------------------- Reihenfolge und Bremse
+
+function vd_json_setting(string $key): array { $j = json_decode(setting($key, '{}'), true); return is_array($j) ? $j : []; }
+
+/** Quelle ruht → Zeitpunkt, sonst 0 */
+function vd_paused(string $src): int {
+    $bis = (int)(vd_json_setting(VD_SETTING_PAUSE)[$src]['bis'] ?? 0);
+    return $bis > time() ? $bis : 0;
+}
+function vd_pause_text(string $src, int $bis): string { return VD_NAMES[$src] . ' bremst gerade – neuer Versuch ab ' . date('H:i', $bis) . ' Uhr.'; }
+/** Quelle bremst: Wartezeit wächst (5, 15, 45 min … höchstens 6 h); wartende Aufträge sagen es */
+function vd_pause(string $src): string {
+    $all = vd_json_setting(VD_SETTING_PAUSE);
+    $step = (int)($all[$src]['stufe'] ?? 0) + 1;
+    $bis = time() + (int)min(VD_PAUSE_MAX, VD_PAUSE_FIRST * 3 ** min(10, $step - 1));
+    $all[$src] = ['bis' => $bis, 'stufe' => $step];
+    set_setting(VD_SETTING_PAUSE, (string)json_encode($all));
+    $text = vd_pause_text($src, $bis);
+    site_db()->prepare("UPDATE video_dl SET fehler = ? WHERE status = 'neu' AND quelle = ?")->execute([$text, $src]);
+    return $text;
+}
+function vd_pause_clear(string $src): void {
+    $all = vd_json_setting(VD_SETTING_PAUSE);
+    if (!isset($all[$src])) return;
+    unset($all[$src]);
+    set_setting(VD_SETTING_PAUSE, (string)json_encode((object)$all));
+}
+/** Nächster Auftrag reihum je Konto: wer am längsten nicht dran war, dann der älteste – $skip(Zeile) lässt Zeilen für diesen Lauf aus */
+function vd_next(callable $skip): ?array {
+    $turn = vd_json_setting(VD_SETTING_TURN);
+    $best = null;
+    foreach (site_db()->query("SELECT * FROM video_dl WHERE status = 'neu' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        if ($skip($r)) continue;
+        if ($best === null || (int)($turn[$r['user_id']] ?? 0) < (int)($turn[$best['user_id']] ?? 0)) $best = $r;
+    }
+    if ($best !== null) {
+        $turn[$best['user_id']] = max([0, ...array_map('intval', array_values($turn))]) + 1;
+        set_setting(VD_SETTING_TURN, (string)json_encode((object)$turn));
+    }
+    return $best;
 }
 
 /** Ein Lauf (Minuten-Timer). $budget: so lange werden neue Aufträge angefangen. → Textzeile fürs Protokoll (ohne Adressen und Geheimnisse) */
@@ -573,31 +684,58 @@ function vd_run(int $budget = 540): string {
         $db->prepare("UPDATE video_dl SET fehler = ? WHERE status = 'neu'")->execute([VD_NOT_READY]);
         return 'yt-dlp oder ffmpeg fehlt – die Aufträge warten';
     }
-    $end = time() + $budget; $cur = 0; $done = 0; $fail = 0;
-    $next = $db->prepare("SELECT * FROM video_dl WHERE status = 'neu' AND id > ? ORDER BY id LIMIT 1");
+    $sleep = $GLOBALS['__vd_sleep'] ?? 'sleep';
+    $end = time() + $budget; $done = 0; $fail = 0; $seen = []; $asked = [];
+    $box = '';   // nach dem ersten Fehler der Storage Box: kein weiterer Speicher-Auftrag in diesem Lauf
+    $boxWait = function (string $text) use ($db, &$box) {
+        $box = $text;
+        $db->prepare("UPDATE video_dl SET fehler = ? WHERE status = 'neu' AND ziel = 'speicher'")->execute([$text]);
+    };
+    $boxBroken = function (string $kind, array $c) use ($boxWait) {
+        $text = MA_SFTP_MSG[$kind] ?? MA_SFTP_MSG['fehler'];
+        if (in_array($kind, ['auth', 'hostkey'], true)) ma_wait($c, $text, true);   // wie ma_run: Zugang gilt als getrennt, bis er neu getestet ist
+        $boxWait($text);
+    };
+    $skip = function (array $r) use (&$seen, &$box) { return isset($seen[(int)$r['id']]) || ($box !== '' && $r['ziel'] === 'speicher') || vd_paused((string)$r['quelle']) > 0; };
     while (time() < $end) {
-        $next->execute([$cur]);
-        $row = $next->fetch(PDO::FETCH_ASSOC); $next->closeCursor();
+        vd_cleanup();   // abgelaufene Dateien auch während eines langen Laufs löschen
+        $row = vd_next($skip);
         if (!$row) break;
-        $cur = $id = (int)$row['id'];
+        $seen[$id = (int)$row['id']] = true;
+        if (vd_free() < MA_LOCAL_RESERVE) {   // Grundreserve: gar nicht erst bei der Quelle fragen
+            $db->prepare("UPDATE video_dl SET fehler = 'Auf dem Server ist gerade zu wenig Platz – der Auftrag wartet.' WHERE status = 'neu'")->execute();
+            break;
+        }
+        $c = $row['ziel'] === 'speicher' ? ma_cfg() : null;
+        if ($c !== null && vd_is_owner(user_load((int)$row['user_id'])) && !ma_connected($c)) { $boxWait('Der Speicher ist nicht verbunden – der Auftrag wartet (Einstellungen prüfen).'); continue; }
         $set = function (string $status, string $msg = '', string $file = '', int $bytes = 0, string $label = '') use ($db, $id) {
             // nur solange der Eintrag nicht inzwischen gelöscht wurde
             $db->prepare("UPDATE video_dl SET status = ?, fehler = ?, datei = ?, bytes = ?, name = ?, done = ? WHERE id = ? AND status <> 'weg'")
                 ->execute([$status, mb_substr($msg, 0, 200), $file, $bytes, $label, in_array($status, ['fertig', 'da', 'fehler'], true) ? time() : 0, $id]);
         };
+        $again = function (string $msg) use ($db, $id, $row, $set) {
+            $db->prepare('UPDATE video_dl SET versuche = versuche + 1 WHERE id = ?')->execute([$id]);
+            $set((int)$row['versuche'] + 1 >= VD_TRIES ? 'fehler' : 'neu', $msg);
+        };
         $db->prepare("UPDATE video_dl SET status = 'laedt', fehler = '' WHERE id = ? AND status = 'neu'")->execute([$id]);
-        $c = $row['ziel'] === 'speicher' ? ma_cfg() : null;
         $no = vd_still($row, $c);
         if ($no === 'weg') continue;
         if ($no === 'recht') { $set('fehler', VD_DENIED); $fail++; continue; }
         if ($no === 'zugang') { $set('fehler', 'Der Speicher ist nicht verbunden.'); $fail++; continue; }
         $owner = vd_is_owner(user_load((int)$row['user_id']));
+        $src = (string)$row['quelle'];
         $dir = vd_workdir('tmp') . '/j' . $id . '-' . bin2hex(random_bytes(4));
         mkdir($dir, 0700);
-        $login = null; $teil = '.gnvd-' . $id . '.teil';
+        $login = null; $teil = '.gnvd-' . $id . '.teil'; $queried = false;
+        $ask = function () use (&$asked, $src, $sleep, &$queried) {   // Pause zwischen zwei Videos derselben Quelle
+            if (isset($asked[$src]) && ($gap = VD_GAP - (time() - $asked[$src])) > 0) $sleep($gap);
+            $queried = true;
+        };
         try {
             if ($row['art'] === 'liste') {
+                $ask();
                 vd_expand($row, $dir);
+                vd_pause_clear($src);
                 $db->prepare('DELETE FROM video_dl WHERE id = ?')->execute([$id]);
                 continue;
             }
@@ -609,19 +747,21 @@ function vd_run(int $budget = 540): string {
             }
             $target = ''; $have = []; $free = null;
             if ($c !== null) {   // erst den Speicher ansehen: nicht laden, was schon da ist oder nicht passt
-                if (($login = ma_login($c)) === null || !ma_connected($c)) throw new VdFail('Der Speicher ist nicht verbunden.');
+                if (($login = ma_login($c)) === null) throw new VdFail('Der Speicher ist nicht verbunden.');
+                $login['mux'] = 'video';   // eine Anmeldung für mehrere Befehle, eigene Verbindung (nie die von ma_run)
                 $why = null;
                 $names = ma_box_list($login, $why);
-                if ($names === null) { $set('neu', MA_SFTP_MSG[$why ?: 'fehler']); continue; }
+                if ($names === null) { $set('neu'); $boxBroken($why ?: 'fehler', $c); continue; }
                 foreach ($names as $n) if (preg_match('/^\.gnvd-\d+\.teil$/D', $n)) ma_sftp(['-rm ' . ma_q($n)], $login, 30);
                 $have = array_fill_keys(array_map('mb_strtolower', $names), true);
                 if ($row['ordner'] !== '') {
                     $dirs = null;
                     $o = ma_box_folder($login, ma_folder((string)$row['ordner']), $dirs);
                     if (isset($o['warten'])) {
-                        if (empty($o['zaehlt'])) { $set('neu', $o['warten']); continue; }
-                        $db->prepare('UPDATE video_dl SET versuche = versuche + 1 WHERE id = ?')->execute([$id]);
-                        $set((int)$row['versuche'] + 1 >= VD_TRIES ? 'fehler' : 'neu', $o['warten']); continue;
+                        if (empty($o['zaehlt'])) $set('neu', $o['warten']); else $again($o['warten']);
+                        $kind = (string)array_search($o['warten'], MA_SFTP_MSG, true);
+                        $boxBroken($kind !== '' ? $kind : 'fehler', $c);
+                        continue;
                     }
                     if (isset($o['fehler'])) throw new VdFail($o['fehler']);
                     $target = $o['name'] . '/'; $have = $o['have'];
@@ -634,17 +774,19 @@ function vd_run(int $budget = 540): string {
                 }
                 if ($old !== '') { $set('da'); $done++; continue; }
                 $free = ma_box_free($login);
-                if ($free !== null && $free < MA_MARGIN) { $set('neu', 'Der Speicher ist voll – der Auftrag wartet.'); continue; }
+                if ($free !== null && $free < MA_MARGIN) { $set('neu'); $boxWait('Der Speicher ist voll – der Auftrag wartet.'); continue; }
             }
+            $ask();
             $info = vd_info($row, $owner, $dir);
             if ($info['size'] > $max) throw new VdFail('Die Datei ist größer als ' . vd_size($max) . '.');
             if (vd_free() < MA_LOCAL_RESERVE + 2 * ($info['size'] ?: 1073741824)) { $set('neu', 'Auf dem Server ist gerade zu wenig Platz – der Auftrag wartet.'); continue; }
             if ($free !== null && $free < $info['size'] + MA_MARGIN) throw new VdFail('Im Speicher ist zu wenig Platz.');
             if (($no = vd_still($row, $c)) !== '') { if ($no !== 'weg') $set('fehler', VD_DENIED); continue; }
             $why = '';
-            $got = vd_fetch($row, $max, $info['size'], $dir, $owner ? 14400 : 3600, $c, $why);
+            $got = vd_fetch($row, $max, $info, $dir, $owner ? 14400 : 3600, $c, $why);
             if ($got !== null) $why = vd_still($row, $c);   // vor dem Ablegen noch einmal prüfen
             if ($why !== '') { if ($why !== 'weg') $set('fehler', VD_DENIED); continue; }
+            vd_pause_clear($src);
             [$file, $ext] = $got;
             $label = in_array($row['qual'], VD_AUDIO, true) ? vd_title_name($info['title'], $row['quelle'], $row['vid'], $ext) : vd_name($row['quelle'], $row['vid'], $ext);
             clearstatcache();
@@ -664,26 +806,29 @@ function vd_run(int $budget = 540): string {
                 fn() => vd_still($row, $c), min(14400, max(900, intdiv($size, 1048576))));
             if ($put !== 'fertig' && $put !== 'da') { if ($put !== 'weg') $set('fehler', VD_DENIED); continue; }
             $set($put, '', '', $put === 'fertig' ? $size : 0, $label); $done++;
+        } catch (VdBusy $e) {
+            $set('neu'); vd_pause($src);   // nicht der Auftrag ist schuld: bleibt stehen, zählt nicht
         } catch (VdFail $e) {
             $set('fehler', $e->getMessage()); $fail++;
         } catch (MaBoxError $e) {
             if ($login !== null) ma_sftp(['-rm ' . ma_q($teil)], $login, 20);
-            $msg = MA_SFTP_MSG[$e->getMessage()] ?? MA_SFTP_MSG['fehler'];
-            $db->prepare('UPDATE video_dl SET versuche = versuche + 1 WHERE id = ?')->execute([$id]);
-            $set((int)$row['versuche'] + 1 >= VD_TRIES ? 'fehler' : 'neu', $msg); $fail++;
+            $again(MA_SFTP_MSG[$e->getMessage()] ?? MA_SFTP_MSG['fehler']); $fail++;
+            $boxBroken($e->getMessage(), $c);
         } catch (RuntimeException $e) {   // Ablegen (ma_box_put, feste Texte): zählt als Versuch
             if ($login !== null) ma_sftp(['-rm ' . ma_q($teil)], $login, 20);
-            $db->prepare('UPDATE video_dl SET versuche = versuche + 1 WHERE id = ?')->execute([$id]);
-            $set((int)$row['versuche'] + 1 >= VD_TRIES ? 'fehler' : 'neu', $e->getMessage()); $fail++;
+            $again($e->getMessage()); $fail++;
+            if ($c !== null) $boxWait(MA_SFTP_MSG['fehler']);
         } catch (Throwable $e) {
             if ($login !== null) ma_sftp(['-rm ' . ma_q($teil)], $login, 20);
             error_log('video-dl: ' . get_class($e) . ' ' . $e->getFile() . ':' . $e->getLine());
             $set('fehler', 'Laden fehlgeschlagen.'); $fail++;
         } finally {
+            if ($queried) $asked[$src] = time();
             vd_rmtree($dir);
             vd_progress(0);
         }
     }
+    vd_cleanup();
     return $done + $fail > 0 ? 'geladen ' . $done . ', Fehler ' . $fail : '';
 }
 
@@ -736,7 +881,19 @@ function vd_channels_card_html(string $class): string {
         . '<label>Notiz (wer, wie zugestimmt)<input type="text" name="notiz" maxlength="120" required></label>'
         . '<div class="mda-row"><button type="submit" class="btn btn-sm">Eintragen</button></div></form>'
         . '<p class="vdl-msg" id="vdlChMsg" role="status"></p><ul class="mda-loglist" id="vdlChList"></ul>'
+        . '<details><summary>Änderungen an der Liste</summary><ul class="mda-loglist" id="vdlChLog"></ul></details>'
         . '<details><summary>So findest du die Kanal-ID</summary><p>Auf YouTube den Kanal öffnen, „Mehr“ unter der Beschreibung, dann „Kanal teilen“ und „Kanal-ID kopieren“.</p></details></section>';
+}
+
+/** Übersetzungen für die Seite (inc/data/video_dl.tsv) – nur im Datenblock freigeschalteter Konten */
+function vd_i18n(): array {
+    $out = ['en' => [], 'fr' => [], 'ja' => []];
+    foreach (@file(APP_ROOT . '/inc/data/video_dl.tsv', FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+        if ($line === '' || str_starts_with($line, '//')) continue;
+        $c = array_map('trim', explode("\t", $line));
+        if (count($c) === 4) { $out['en'][$c[0]] = $c[1]; $out['fr'][$c[0]] = $c[2]; $out['ja'][$c[0]] = $c[3]; }
+    }
+    return $out;
 }
 
 /** Datenblock, Stylesheets und Skript */
@@ -744,7 +901,7 @@ function vd_assets_html(array $u): string {
     $sources = vd_sources($u);
     if (!$sources) return '';
     $owner = vd_is_owner($u);
-    $data = ['youtube' => in_array('youtube', $sources, true), 'owner' => $owner, 'stand' => vd_live($u)] + ($owner ? ['kanaele' => vd_channels_view(vd_channels())] : []);
+    $data = ['youtube' => in_array('youtube', $sources, true), 'owner' => $owner, 'stand' => vd_live($u), 'i18n' => vd_i18n()] + ($owner ? ['kanaele' => vd_channels_view(vd_channels()), 'verlauf' => vd_channels_view(vd_channel_log())] : []);
     return '<link rel="stylesheet" href="assets/css/medien-ablage.css"><link rel="stylesheet" href="assets/css/video-dl.css"><script type="application/json" id="vdlData">'
         . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . '</script><script src="assets/js/video-dl.js"></script>';
 }

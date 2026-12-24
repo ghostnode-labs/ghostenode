@@ -23,7 +23,7 @@ ma_cfg_store(['uid' => roles_owner_id(), 'host' => 'u1-sub1.your-storagebox.de',
 file_put_contents($tmp . '/yt.php', <<<'STUB'
 <?php
 $args = array_slice($argv, 1);
-if (in_array('-J', $args, true)) { echo json_encode(['_type' => 'video', 'title' => 'Beispiel', 'availability' => 'public', 'license' => 'Creative Commons', 'channel_id' => 'UCzzzzzzzzzzzzzzzzzzzzzz']); exit; }
+if (in_array('-J', $args, true)) { preg_match('/v=([A-Za-z0-9_-]{11})/', (string)end($args), $m); echo json_encode(['id' => $m[1] ?? '', '_type' => 'video', 'title' => 'Beispiel', 'availability' => 'public', 'license' => 'Creative Commons', 'channel_id' => 'UCzzzzzzzzzzzzzzzzzzzzzz']); exit; }
 foreach ($args as $a) if (str_starts_with($a, 'home:')) file_put_contents(substr($a, 5) . '/v.mp4', "\0\0\0\x18ftypmp42\0\0\0\0mp42isom" . str_repeat("\0", 3000000));
 STUB);
 $GLOBALS['__vd_ytdlp'] = [PHP_BINARY, $tmp . '/yt.php'];

@@ -9,6 +9,14 @@
     try { D = JSON.parse($('#vdlData').textContent); } catch (e) { return; }
     const box = $('#vdlBox');
     if (!box) return;
+    // Übersetzungen dieses Kastens stehen nicht im öffentlichen Wörterbuch, sondern nur hier – ins geladene Wörterbuch einhängen
+    const words = () => {
+        const d = window.SiteDict || (window.SiteDictExtra = window.SiteDictExtra || {});
+        Object.entries(D.i18n || {}).forEach(([l, m]) => { d[l] = Object.assign({}, d[l] || {}, m); });
+        if (window.GnI18n && window.GnI18n.lang !== 'de') window.GnI18n.set(window.GnI18n.lang);
+    };
+    words();
+    window.addEventListener('load', words);
     const el = (tag, props, kids) => {
         const n = Object.assign(document.createElement(tag), props || {});
         (kids || []).forEach(k => n.append(k));
@@ -179,7 +187,12 @@
     // ---------- Karte „Kanäle mit Erlaubnis“
     const chForm = $('#vdlChForm');
     if (chForm && D.kanaele) {
-        const chList = $('#vdlChList'), chMsg = $('#vdlChMsg');
+        const chList = $('#vdlChList'), chMsg = $('#vdlChMsg'), chLog = $('#vdlChLog');
+        const history = items => chLog.replaceChildren(...(items || []).map(c => {
+            const id = el('b', { textContent: c.id }), when = el('small', { textContent: [c.am, c.note].filter(Boolean).join(' · ') });
+            id.dataset.noI18n = ''; when.dataset.noI18n = '';
+            return el('li', {}, [id, el('span', { className: 'mda-logst', textContent: c.was }), when]);
+        }));
         const fail = x => { chMsg.textContent = x.message; chMsg.classList.add('bad'); };
         const paint = items => {
             chList.replaceChildren(...items.map(c => {
@@ -187,16 +200,17 @@
                 id.dataset.noI18n = ''; note.dataset.noI18n = '';
                 const del = el('button', { type: 'button', className: 'btn btn-sm', textContent: 'Entfernen' });
                 del.setAttribute('aria-label', 'Entfernen: ' + c.note);
-                del.addEventListener('click', () => { if (window.confirm('Kanal von der Liste nehmen?')) api('vdl_channel_del', { kanal: c.id }).then(r => paint(r.kanaele)).catch(fail); });
+                del.addEventListener('click', () => { if (window.confirm('Kanal von der Liste nehmen?')) api('vdl_channel_del', { kanal: c.id }).then(r => { paint(r.kanaele); history(r.verlauf); }).catch(fail); });
                 return el('li', {}, [id, del, note]);
             }));
             if (!items.length) chList.append(el('li', { textContent: 'Noch keine Kanäle.' }));
         };
         chForm.addEventListener('submit', e => {
             e.preventDefault();
-            api('vdl_channel_add', { kanal: chForm.elements.kanal.value, notiz: chForm.elements.notiz.value }).then(r => { paint(r.kanaele); chForm.reset(); chMsg.textContent = 'Eingetragen.'; chMsg.classList.remove('bad'); }).catch(fail);
+            api('vdl_channel_add', { kanal: chForm.elements.kanal.value, notiz: chForm.elements.notiz.value }).then(r => { paint(r.kanaele); history(r.verlauf); chForm.reset(); chMsg.textContent = 'Eingetragen.'; chMsg.classList.remove('bad'); }).catch(fail);
         });
         paint(D.kanaele);
+        history(D.verlauf);
     }
 
     show(D.stand);

@@ -57,9 +57,11 @@ if (isset($_GET['box']) && !$guest && in_array($method, ['GET', 'HEAD'], true)) 
 // ---------------------------------------------------------------- Video-Downloader: fertige Datei (ohne Recht wie jeder unbekannte Parameter)
 if (isset($_GET['vdl']) && !$guest && in_array($method, ['GET', 'HEAD'], true)) {
     require_once __DIR__ . '/inc/modules/video_dl.php';
-    if ($file = vd_serve($me, (int)$_GET['vdl'], (string)($_SERVER['HTTP_RANGE'] ?? ''))) {
+    if ($file = vd_serve($me, (int)$_GET['vdl'], (string)($_SERVER['HTTP_RANGE'] ?? ''), (string)($_SERVER['HTTP_IF_RANGE'] ?? ''))) {
         if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
-        vd_emit($file, $method === 'HEAD');
+        $slot = $method === 'GET' ? vd_slot((int)$me['id']) : null;   // bleibt bis zum Ende des Abrufs gesperrt
+        if ($method === 'GET' && $slot === null) { http_response_code(429); header('Retry-After: 30'); exit; }
+        vd_emit($file, $method === 'HEAD', fn() => vd_may_still((int)$me['id'], (int)$_GET['vdl']));
         exit;
     }
 }
