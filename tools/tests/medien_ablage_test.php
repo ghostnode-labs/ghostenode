@@ -290,12 +290,13 @@ $i = $add('z6'); $db->prepare("UPDATE medien_ablage SET url = 'https://evil.exam
 foreach (['../x', 'a/b', '.versteckt', 'a*', 'CON', 'ende.', "a\nb", 'a"b', str_repeat('x', 61), '-rm', 'a\\b', 'a[1]'] as $bad) t(err(fn() => ma_folder($bad)) !== '', 'Ordnername abgelehnt: ' . json_encode($bad));
 t(ma_folder('') === '' && ma_folder(' main ') === '' && ma_folder('  Füchse  (neu) ') === 'Füchse (neu)', 'Ordnername: Main/leer = Hauptordner, Umlaute und Leerzeichen gehen');
 $inDir = function (string $id, string $dir, string $mode = 'nsfw') use ($post, $uO, $Gn, $oid, $db) {
-    $d = ma_issue($post($id, ['wolf'], []), $mode, $oid); $r = ma_api($uO, $mode === 'sfw' ? ['mode' => 'sfw'] : $Gn, 'ablage_add', ['tokens' => json_encode([$d['f'][0]['t']]), 'ordner' => $dir]);
+    $d = ma_issue($post($id, ['wolf'], $mode === 'sfw' ? ['rating' => 's'] : []), $mode, $oid); $r = ma_api($uO, $mode === 'sfw' ? ['mode' => 'sfw'] : $Gn, 'ablage_add', ['tokens' => json_encode([$d['f'][0]['t']]), 'ordner' => $dir]);
     return [$r, (int)$db->query('SELECT MAX(id) FROM medien_ablage')->fetchColumn()];
 };
-$web[$S . 'o1.png'] = $web[$S . 'o2.png'] = $web[$S . 'o3.png'] = $web[$S . 'o4.png'] = $web[$S . 'o5.png'] = $web[$S . 'z1.png'] ?? null; foreach (['o1', 'o2', 'o3', 'o4', 'o5'] as $x) if ($web[$S . $x . '.png'] === null) unset($web[$S . $x . '.png']);
+t(ma_folder('0') === '0' && ma_folder_match('a b', ['A  B']) === 'A  B' && ma_folder_match('Café', ["Cafe\u{301}"]) === "Cafe\u{301}", 'Vergleich: doppelte Leerzeichen und zerlegte Umlaute, Name „0“');
 [$r, $o1] = $inDir('o1', 'Füchse'); ma_run();
 t($r['neu'] === 1 && $r['ordner'] === 'Füchse' && $row($o1)['status'] === 'fertig' && is_file("$box/Füchse/e621_o1.png") && !is_file("$box/e621_o1.png"), 'neuer Name: Ordner angelegt, Datei liegt darin');
+[$r] = $inDir('o1', 'Fuchse'); t($r['neu'] === 1, 'Füchse und Fuchse sind zwei Ordner (auch auf MariaDB)'); $db->exec("DELETE FROM medien_ablage WHERE status = 'neu' AND post_id = 'o1'");
 [$r, $o2] = $inDir('o2', 'FÜCHSE'); ma_run();
 t($r['ordner'] === 'Füchse' && is_file("$box/Füchse/e621_o2.png") && !is_dir("$box/FÜCHSE"), 'vorhandener Name (andere Schreibweise): derselbe Ordner');
 mkdir("$box/Vorhanden"); file_put_contents("$box/Vorhanden/e621_o3.png", 'alt'); [$r, $o3] = $inDir('o3', 'vorhanden'); ma_run();
@@ -307,9 +308,10 @@ t($row($o5)['status'] === 'neu' && str_contains($row($o5)['fehler'], 'Ordner') &
 $db->prepare('DELETE FROM medien_ablage WHERE id = ?')->execute([$o5]);
 t(ma_live($oid, true)[0]['name'] !== '' && str_contains(json_encode(ma_log($oid, true, 'alle', 0), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'Füchse/e621_o1.png'), 'Verlauf nennt den Ordner');
 $fo = ma_folders(true); t(in_array('Füchse', $fo['ordner'], true) && in_array('Vorhanden', $fo['ordner'], true) && !in_array('datei', ma_folder_store()['box'], true), 'Auswahl: alle Ordner, keine Dateien');
+t(ma_folders(true, true)['ordner'] === $fo['ordner'], 'schnelle Liste ohne Blick auf die Box');
 $fs = ma_api($uO, ['mode' => 'sfw'], 'ablage_ordner', []); t($fs === ['ordner' => [], 'letzter' => ''], 'Auswahl auf der SFW-Seite: nichts aus dem anderen Bereich');
-[$r] = $inDir('o1', 'füchse', 'sfw'); t($r['ordner'] === 'füchse', 'SFW-Seite verrät die vorhandene Schreibweise nicht');
-$db->exec("DELETE FROM medien_ablage WHERE ordner <> '' OR post_id LIKE 'o_'"); @unlink(ma_workdir() . '/ordner.json');
+[$r] = $inDir('o6', 'füchse', 'sfw'); t($r['neu'] === 1 && $r['ordner'] === 'füchse' && ma_folders(false)['ordner'] === ['füchse'], 'SFW-Seite verrät die vorhandene Schreibweise nicht');
+$db->exec("DELETE FROM medien_ablage WHERE ordner <> '' OR post_id LIKE 'o_'"); ma_folder_forget(true); t(ma_folder_store()['box'] === [] && !isset(ma_folder_store()['letzter']['nsfw']) && in_array('füchse', ma_folder_store()['sfw'], true), '18+-Daten löschen: nur SFW-Ordner bleiben gemerkt'); ma_folder_forget();
 // Status, Noch einmal, Aufräumen, Haken
 $st = ma_status($oid, true);
 t($st['fehler'] >= 3 && $st['gespeichert'] >= 5 && $st['liste'][0]['grund'] !== '' && !str_contains(json_encode($st), 'https://'), 'Stand: gespeichert/Fehler mit Grund, ohne Adressen');
