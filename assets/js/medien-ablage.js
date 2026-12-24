@@ -25,7 +25,7 @@
         body.append('seite', D.mode);   // Modus DIESER Seite – der Server schränkt damit höchstens ein
         Object.entries(data || {}).forEach(([k, v]) => body.append(k, v ?? ''));
         return fetch('medien.php', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body }).then(async r => {
-            let j; try { j = await r.json(); } catch (e) { throw new Error('Unerwartete Antwort (HTTP ' + r.status + ').'); }
+            let j; try { j = await r.json(); } catch (e) { throw Object.assign(new Error('Unerwartete Antwort (HTTP ' + r.status + ').'), { status: r.status }); }
             if (!r.ok || j.error) throw Object.assign(new Error(j.error || 'Fehler ' + r.status), { status: r.status });
             return j;
         });
@@ -69,9 +69,10 @@
     bar.append(el('div', { className: 'mda-line' }, [hint, toSettings, bStart, tools]), info, fails);
 
     // Eigene Meldungen bleiben 6 s stehen; der laufende Stand (say mit stand = true) überschreibt sie so lange nicht und meldet nur Änderungen
-    let hold = 0;
+    let hold = 0, later = 0;
     function say(text, bad, stand) {
-        if (stand && Date.now() < hold) return;
+        clearTimeout(later);
+        if (stand && Date.now() < hold) { later = setTimeout(() => say(text, bad, true), hold - Date.now() + 50); return; }   // der letzte Stand kommt nach
         if (!stand) hold = Date.now() + 6000;
         setText(info, text);
         info.classList.toggle('bad', !!bad);
@@ -180,8 +181,12 @@
             if (locked || lockLayer()) { locked = true; return; }
             api('ablage_status').then(r => show(r.stand)).catch(x => { 
                 if (x.status === 423) locked = true;
-                else if ([400, 401, 403].includes(x.status)) rows.clear();   // abgemeldet oder nicht mehr erlaubt: Namen weg, nicht weiter fragen
-                else schedule(10000);
+                else if ([400, 401, 403].includes(x.status)) {   // abgemeldet, nicht mehr erlaubt oder Seite veraltet: geladene Namen weg
+                    rows.clear();
+                    fails.replaceChildren(); fails.hidden = true; failSig = '';
+                    if ($('#mdaLogList')) $('#mdaLogList').replaceChildren();
+                    if (x.status === 400) schedule(30000);   // kann ein kurzer Serverfehler sein; 401/403 enden hier (jede Anfrage stünde im Protokoll)
+                } else schedule(10000);
                 if (!recent) return;
                 if (!rows.size) { recent.replaceChildren(el('li', { className: 'mda-logerr', textContent: x.message })); total.hidden = true; }
                 else rows.forEach(li => { if (li._bar) { li._bar.classList.add('offen'); li._bar.firstChild.style.width = ''; li._bar.removeAttribute('aria-valuenow'); li._txt.replaceChildren(el('span', { textContent: 'Keine Verbindung – neuer Versuch gleich.' })); setText(li._st, '…'); } });

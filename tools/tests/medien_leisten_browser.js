@@ -40,7 +40,7 @@ const posts = prov => COL.map((c, i) => { const u = flaeche(i); return { provide
             }
             if (act === 'ablage_verlauf') return r.fulfill({ json: { ok: true, mehr: false, liste: liste || [1, 2, 3].map(i => ({ id: i, quelle: 'Test', name: 'testfarbe_' + i + '.png', status: i === 3 ? 'neu' : 'fertig', grund: '', bytes: 2000, am: 1700000000 })) } });
             if (act === 'ablage_status') {
-                if (kaputt) return r.fulfill({ status: kaputt, json: { error: 'Testfehler' } });
+                if (kaputt) return r.fulfill(kaputt === 403 ? { status: 403, contentType: 'text/plain', body: 'Sitzung abgelaufen' } : { status: kaputt, json: { error: 'Testfehler' } });
                 const l = liste || [1, 2, 3].map(i => ({ id: i, name: 'testfarbe_' + i + '.png', status: i === 3 ? 'neu' : 'fertig', bytes: 2000 }));
                 return r.fulfill({ json: { ok: true, stand: { offen: l.filter(x => /neu|laedt/.test(x.status)).length, gespeichert: l.filter(x => x.status === 'fertig').length, gesamt: l.length, fehler: fehler.length, liste: fehler, hinweis: '', verbunden: true, live: l } } });
             }
@@ -251,6 +251,14 @@ const posts = prov => COL.map((c, i) => { const u = flaeche(i); return { provide
             t(await page.locator('.mda-prog.offen').waitFor({ timeout: 5000 }).then(() => true, () => false) && await text('Lädt gerade'), 'Live: ohne Zahlen laufender Balken');
             liste = [{ id: 9, name: 'gross.mp4', status: 'fertig', bytes: 41943040 }];
             t(await page.waitForFunction(() => !document.querySelector('.mda-prog') && document.querySelector('#mdaTotal').hidden && document.querySelectorAll('#mdaRecentList li').length === 1 && /Gespeichert/.test(document.querySelector('#mdaRecentList').textContent), null, { timeout: 5000 }).then(() => true, () => false), 'Live: fertig – Balken weg');
+            // eigene Meldung: der letzte Stand kommt nach; 403 als reiner Text: Namen weg, Ruhe
+            fehler = [{ id: 78, name: 'weg.png', grund: 'HTTP 404' }]; liste = lauf('holen', 1048576, 200);
+            await page.reload(); await text('gross.mp4'); await page.locator('.mda-fails').waitFor();
+            kaputt = 403;
+            t(await page.waitForFunction(() => !document.body.innerText.includes('gross.mp4') && document.querySelector('.mda-fails').hidden && document.querySelector('#mdaRecentList .mda-logerr'), null, { timeout: 5000 }).then(() => true, () => false), 'Live: Zugriff abgelaufen – Namen aus Leiste und Fehlerliste weg');
+            const n403 = reqs.filter(q => q.act === 'ablage_status').length; await page.waitForTimeout(11000);
+            t(reqs.filter(q => q.act === 'ablage_status').length === n403, 'Live: nach 403 keine weiteren Anfragen');
+            kaputt = 0; fehler = []; liste = [{ id: 9, name: 'gross.mp4', status: 'fertig', bytes: 1 }]; await page.reload(); await text('Gespeichert');
             const ruhe = reqs.filter(q => q.act === 'ablage_status').length; await page.waitForTimeout(1500);
             t(reqs.filter(q => q.act === 'ablage_status').length === ruhe, 'Live: nichts offen – keine Anfragen mehr');
             await ctx.close();
