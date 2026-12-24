@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only
- * Medien (beide Modi): links Bereiche und Quellen, Mitte Suche und Treffer, rechts Download und Werkzeuge. Grundlage ist assets/css/hubside.css.
+ * Medien: Gerüst mit zwei Seitenleisten (links Bereiche und Quellen, Mitte Suche und Treffer, rechts Werkzeuge). Grundlage ist assets/css/hubside.css.
  * Ab 1200 px beide Leisten; darunter steht die rechte als ausklappbarer Block über den Treffern; bis 700 px klappen beide auf.
- * Die Großansicht liegt zwischen den Leisten. Farben nur über die HUD-Variablen (Theme „Warm“ passt mit). */
+ * Die Großansicht liegt neben den Leisten. Farben nur über die HUD-Variablen. */
 body.mdl-page { --mdl-l: 232px; --mdl-r: 280px; --mdl-gap: 14px; --mdl-pad: 16px; --hs-a: var(--accent-cyan); --hs-act1: rgba(56, 213, 230, 0.2); --hs-act2: rgba(243, 194, 98, 0.16); }
 body.ns-body.mdl-page { padding-left: 0; padding-right: 0; align-items: stretch; }
 body.mdl-page .mdl-wrap { box-sizing: border-box; width: 100%; max-width: none !important; padding-left: var(--mdl-pad) !important; padding-right: var(--mdl-pad) !important; }
@@ -24,36 +24,39 @@ body.mdl-page .mdl-wrap { box-sizing: border-box; width: 100%; max-width: none !
 /* rechts */
 .mdl-box + .mdl-box { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-color); }
 .mdl-box h2 { margin: 0 0 8px; padding: 0 2px; font-size: .75rem; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
-.mdl-box > .btn, .mdl-box .md-ownerfilter .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 36px; margin-top: 6px; box-sizing: border-box; }
-.mdl-box .ns-check { min-height: 32px; margin: 4px 0; }
-.mdl-box .md-ownerfilter .ns-small { font-size: .75rem; }
+.mdl-box > .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 36px; margin-top: 6px; box-sizing: border-box; }
 .mdl-right :focus-visible, .mdl-switch :focus-visible { outline: 2px solid var(--hs-a); outline-offset: 2px; }
-.mda-recent .btn { margin-top: 8px; }
 
 /* Quellen-Auswahlfeld: trägt den Wert, sichtbar erst auf dem Handy */
-@media (min-width: 701px) { .mdl-page .mdl-prov, .mdl-page #provider, .mdl-page #provider + .ba { display: none !important; } }
+@media (min-width: 701px) { .mdl-page .mdl-prov { display: none !important; } }
 
-/* Startansicht im zweiten Modus: Spalten nach der Breite der Mitte, nicht des Fensters */
-@container mdlmain (max-width: 979px) { .nl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nl-grid > .sz-l, .nl-grid > .sz-m { grid-column: 1 / -1; } }
-@container mdlmain (max-width: 519px) { .nl-grid { grid-template-columns: minmax(0, 1fr); } .nl-grid > * { grid-column: 1 / -1 !important; } }
-
-/* Großansicht zwischen den Leisten */
+/* Großansicht neben den Leisten: bis 700 px deckt sie alles, darüber bleibt links frei, ab 1200 px auch rechts */
+@media (min-width: 701px) {
+    body.mdl-page .gp-dlg { left: calc(var(--mdl-pad) + var(--mdl-l) + 6px); }
+}
 @media (min-width: 1200px) {
-    body.mdl-page .md-lb, body.mdl-page .ns-lb { left: calc(var(--mdl-pad) + var(--mdl-l) + 6px); right: calc(var(--mdl-pad) + var(--mdl-r) + 6px); }
-    body.mdl-page.mdl-noright .md-lb { right: 0; }
+    body.mdl-page:not(.mdl-noright) .gp-dlg { right: calc(var(--mdl-pad) + var(--mdl-r) + 6px); }
 }
 @media (min-width: 1440px) {
-    body.mdl-page .md-lb:not(.gp-kino), body.mdl-page .ns-lb:not(.gp-kino) { grid-template-columns: minmax(0, 1fr) 300px; }
-    body.mdl-page .md-lb:not(.gp-kino) .md-nav.next, body.mdl-page .ns-lb:not(.gp-kino) .ns-nav.next { right: 310px; }
+    body.mdl-page .gp-dlg:not(.gp-kino) { grid-template-columns: minmax(0, 1fr) 300px; }
+    body.mdl-page .gp-dlg:not(.gp-kino) [data-nav="1"] { right: 310px; }
 }
 /* mittlere Breite: Angaben unter das Medium, sonst bliebe für das Bild zu wenig Platz */
+@media (min-width: 701px) and (max-width: 1199px) {
+    body.mdl-page .gp-dlg:not(.gp-kino) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 30vh); }
+    body.mdl-page .gp-dlg:not(.gp-kino) .gp-side { max-height: none; border-left: 0; border-top: 1px solid var(--border-color); padding-top: 14px; }
+    body.mdl-page .gp-dlg:not(.gp-kino) .gp-box { min-height: 0; }
+    body.mdl-page .gp-dlg:not(.gp-kino) .gp-box > :is(img, video) { min-height: 0; max-height: 100%; }
+    body.mdl-page .gp-dlg:not(.gp-kino) [data-nav] { top: 32%; }
+    body.mdl-page .gp-dlg:not(.gp-kino) [data-nav="1"] { right: 10px; }
+}
 @media (min-width: 1200px) and (max-width: 1439px) {
-    body.mdl-page:not(.mdl-noright) .md-lb:not(.gp-kino), body.mdl-page:not(.mdl-noright) .ns-lb:not(.gp-kino) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 30vh); }
+    body.mdl-page:not(.mdl-noright) .gp-dlg:not(.gp-kino) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 30vh); }
     body.mdl-page:not(.mdl-noright) .gp-dlg:not(.gp-kino) .gp-side { border-left: 0; border-top: 1px solid var(--border-color); padding-top: 14px; }
     body.mdl-page:not(.mdl-noright) .gp-dlg:not(.gp-kino) .gp-box { min-height: 0; }
     body.mdl-page:not(.mdl-noright) .gp-dlg:not(.gp-kino) .gp-box > :is(img, video) { min-height: 0; max-height: 100%; }
-    body.mdl-page:not(.mdl-noright) .gp-dlg .md-nav, body.mdl-page:not(.mdl-noright) .gp-dlg .ns-nav { top: 32%; }
-    body.mdl-page:not(.mdl-noright) .gp-dlg .md-nav.next, body.mdl-page:not(.mdl-noright) .gp-dlg .ns-nav.next { right: 10px; }
+    body.mdl-page:not(.mdl-noright) .gp-dlg:not(.gp-kino) [data-nav] { top: 32%; }
+    body.mdl-page:not(.mdl-noright) .gp-dlg:not(.gp-kino) [data-nav="1"] { right: 10px; }
 }
 
 /* unter 1200 px: rechte Leiste als ausklappbarer Block über den Treffern */
@@ -76,9 +79,6 @@ body.mdl-page .mdl-wrap { box-sizing: border-box; width: 100%; max-width: none !
     .mdl-left > .mdl-body { display: none; }
     .mdl-shell.side-open .mdl-left > .mdl-body { display: block; }
     .mdl-src .hs-tabs { margin-top: 0; border-top: 0; padding-top: 0; }
-    .mdl-page .ns-search .ns-tagwrap { flex: 1 1 100%; }
-    .mdl-page .ns-search select { flex: 1 1 140px; }
-    .mdl-page .ns-search .btn { flex: 1 1 100%; }
 }
-@media (pointer: coarse) { .mdl-box > .btn, .mdl-box .md-ownerfilter .btn, .mdl-box .ns-check { min-height: 44px; } }
+@media (pointer: coarse) { .mdl-box > .btn { min-height: 44px; } }
 @media (prefers-contrast: more) { .mdl-left .hs-tabs button[aria-current="true"] { border-width: 2px; } }

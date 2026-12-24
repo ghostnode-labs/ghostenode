@@ -63,3 +63,4 @@
 .mda-recent ul { list-style: none; margin: 0; padding: 0; }
 .mda-recent li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; padding: 6px 0; border-bottom: 1px solid var(--border-color); font-size: .8rem; }
 .mda-recent b { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.mda-recent .btn { margin-top: 8px; }

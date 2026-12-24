@@ -183,10 +183,10 @@ $tabs = ['start' => 'Start', 'search' => 'Suche'] + ($G['member'] ? ['favs' => '
 ?>
 <body class="cm md-body mdl-page<?php echo $right === '' ? ' mdl-noright' : ''; ?>">
 <?php auth_corner(); ?>
-<main class="wrapper cm-wrap mdl-wrap" id="main">
+<div class="wrapper cm-wrap mdl-wrap">
 <div class="hs-shell mdl-shell<?php echo $right === '' ? ' no-right' : ''; ?>">
     <?php echo medien_leiste_links($switch, 'mdTabs', $tabs, $sources), $right; ?>
-    <div class="mdl-main">
+    <main class="mdl-main" id="main">
     <div class="cm-grid nx-masonry">
         <section class="cm-card sz-xl md-head" aria-labelledby="mdTitle">
             <div class="cm-eyebrow">Community · Bilder &amp; GIFs</div>
@@ -196,8 +196,10 @@ $tabs = ['start' => 'Start', 'search' => 'Suche'] + ($G['member'] ? ['favs' => '
     </div>
 
     <div data-pane="start" class="cm-grid nx-masonry">
-<?php foreach ($sources as $id => $s): ?>
-        <section class="cm-card sz-s md-src">
+<?php // Ungerade Zahl an Quellen: die letzte Karte nimmt zwei Spalten, sonst bliebe neben ihr ein Loch (4er-Raster)
+$breit = count($sources) % 2 ? array_key_last($sources) : null;
+foreach ($sources as $id => $s): ?>
+        <section class="cm-card <?php echo $id === $breit ? 'sz-m' : 'sz-s'; ?> md-src">
             <h2><?php echo quellbild($id, 24) . ' ' . e($s['name']); ?></h2>
             <p class="muted small"><?php echo e($s['hint']); ?></p>
             <button type="button" class="btn btn-sm" data-src="<?php echo e($id); ?>">Durchsuchen</button>
@@ -300,7 +302,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
 <?php if ($ma !== ''): ?>
     <div data-pane="mysettings" class="cm-grid nx-masonry" hidden><?php echo ma_card_html('cm-card sz-m'), ma_log_html('cm-card sz-m'); ?></div>
 <?php endif; ?>
-    </div>
+    </main>
 </div>
     <div class="md-lb gp-dlg" id="mdLb" hidden role="dialog" aria-modal="true" aria-label="Großansicht">
         <button type="button" class="md-lbx" data-close aria-label="Schließen">&times;</button>
@@ -309,7 +311,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
         <div class="md-lbmedia gp-box" id="mdLbMedia"></div>
         <aside class="md-lbside gp-side" id="mdLbSide"></aside>
     </div>
-</main>
+</div>
 <script type="application/json" id="mdData"><?php echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
 <?php if ($ma !== '') echo ma_assets_html($G, $uid); ?>
 <script src="assets/js/bild-auswahl.js"></script>

@@ -26,7 +26,7 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
         t(await V('!v.controls && !!v.closest(".gp").querySelector(".gp-seek")'), name + ': eigene Leiste statt Browser-Leiste');
         const g = await page.locator(box + ' .gp').boundingBox(), vw = page.viewportSize();
         const frei = await page.locator(box).evaluate(b => b.closest('.gp-dlg').getBoundingClientRect().width);   // Großansicht liegt zwischen den Seitenleisten
-        t(g.width > frei * .65 && g.height > vw.height * .4, name + ': großer Player (' + Math.round(g.width) + '×' + Math.round(g.height) + ')');
+        t(g.width > frei * .65 && (vw.width !== 1600 || g.width >= 680) && g.height > vw.height * .4, name + ': großer Player (' + Math.round(g.width) + '×' + Math.round(g.height) + ')');
         await page.locator(box + ' .gp').hover();
         if (shots) await page.screenshot({ path: path.join(shots, 'player-' + name.replace(/\W+/g, '-') + '.png') });
         await V('v.pause()');
@@ -72,6 +72,23 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
             await page.locator('#results [data-i]').first().click();
             await check(page, w + ' 18-Modus', '#lbMedia', '#lbSide');
             t(parts.length > 0, w + ': Teilabrufe (206)');
+            if (w === 1600) {   // mittlere Breiten: Großansicht neben der linken Leiste, die Player-Leiste passt hinein
+                for (const mw of [701, 761, 830, 900, 1000, 1199, 1200, 1300, 1440]) {
+                    await page.setViewportSize({ width: mw, height: 900 });
+                    await page.waitForTimeout(300);
+                    await page.locator('#lbMedia .gp').hover();
+                    const r = await page.evaluate(() => {
+                        const p = document.querySelector('#lbMedia .gp').getBoundingClientRect(), l = document.querySelector('.mdl-left').getBoundingClientRect(), d = document.querySelector('#lb').getBoundingClientRect();
+                        const els = [...document.querySelectorAll('#lbMedia .gp-row > *, #lbMedia .gp-seek')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect());
+                        const raus = els.filter(b => b.right > p.right + 1 || b.left < p.left - 1).length;
+                        const drueber = els.reduce((n, a, i) => n + els.slice(i + 1).filter(b => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).length, 0);
+                        return { raus, drueber, frei: l.right <= d.left, w: Math.round(p.width), h: Math.round(p.height) };
+                    });
+                    t(!r.raus && !r.drueber && r.frei && r.h > 250, mw + ': Player neben der linken Leiste, nichts ragt hinaus oder überlappt ' + JSON.stringify(r));
+                    if (shots) await page.screenshot({ path: path.join(shots, 'player-' + mw + '.png') });
+                }
+                await page.setViewportSize({ width: w, height: h });
+            }
             await page.keyboard.press('Escape'); t(await page.locator('#lb').isHidden(), w + ': Esc schließt');
             // Not-Aus-Taste (Umschalt+P) nach jeder Bedienung der Leiste, auch im Vollbild; Aktivität sieht die Player-Tasten; Tor zu → Großansicht weg
             const open = async () => {

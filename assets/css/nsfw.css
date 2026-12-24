@@ -192,3 +192,18 @@
 /* Player (assets/css/medien-player.css): Aufteilung auf dem Handy, Knöpfe mittig */
 @media (max-width: 760px) { .ns-lb:not(.gp-kino) { grid-template-rows: minmax(0, 58vh) minmax(0, 1fr); } }
 .ns-acts .btn { display: inline-flex; align-items: center; }
+
+/* Seitenleisten (assets/css/medien-leisten.css): rechte Leiste und Suchformular dieser Seite */
+.mdl-box .md-ownerfilter .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 36px; margin-top: 6px; box-sizing: border-box; }
+.mdl-box .md-ownerfilter .ns-small { font-size: .75rem; }
+.mdl-box .ns-check { min-height: 32px; margin: 4px 0; }
+@media (pointer: coarse) { .mdl-box .md-ownerfilter .btn, .mdl-box .ns-check { min-height: 44px; } }
+@media (min-width: 701px) { .mdl-page #provider, .mdl-page #provider + .ba { display: none !important; } }
+@media (max-width: 700px) {
+    .mdl-page .ns-search .ns-tagwrap { flex: 1 1 100%; }
+    .mdl-page .ns-search select { flex: 1 1 140px; }
+    .mdl-page .ns-search .btn { flex: 1 1 100%; }
+}
+/* Startansicht: Spalten nach der Breite der Mitte, nicht des Fensters */
+@container mdlmain (max-width: 979px) { .nl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nl-grid > .sz-l, .nl-grid > .sz-m { grid-column: 1 / -1; } }
+@container mdlmain (max-width: 519px) { .nl-grid { grid-template-columns: minmax(0, 1fr); } .nl-grid > * { grid-column: 1 / -1 !important; } }

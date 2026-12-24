@@ -346,7 +346,8 @@ function ma_test(string $confirm = ''): array {
 
 function ma_api(array $u, array $G, string $act, array $in): array {
     $uid = (int)$u['id'];
-    $all = ma_nsfw_now($u, $G);
+    // „seite“ = Modus der anfragenden Seite: eine SFW-Seite bekommt nur SFW-Einträge, auch wenn inzwischen umgeschaltet wurde. Der Wert kann nur einschränken.
+    $all = ma_nsfw_now($u, $G) && (!isset($in['seite']) || $in['seite'] === 'nsfw');
     switch ($act) {
         case 'ablage_add':
             $tok = json_decode((string)($in['tokens'] ?? ''), true);
