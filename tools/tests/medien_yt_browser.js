@@ -76,12 +76,31 @@ addEventListener('message', e => { let d; try { d = JSON.parse(e.data); } catch 
         await page.locator('#mdSubs .md-item').first().focus(); await page.keyboard.press('Enter');
         await page.locator('#mdLbSide button', { hasText: 'Abo beenden' }).waitFor();
         t(await page.locator('#mdLbSide button', { hasText: 'Kanal ausblenden' }).isVisible(), 'Großansicht: Abo- und Ausblenden-Knopf');
+        t((await page.locator('.md-lbtitle').innerText()).trim() === 'YouTube' && /Kanal/.test(await page.locator('#mdLbSide h3').innerText()) && !/JPG|Künstler|#/.test(await page.locator('#mdLbSide').innerText()), 'Großansicht: nur Anbietername, „Kanal“, kein „JPG“');
+        t((await page.locator('[data-quelle][aria-current]').count()) === 0, 'Reiter Abos: keine Quelle aktiv markiert');
         t(google.length === 0, 'vor dem Klick keine Verbindung zu Google oder SponsorBlock aus dem Browser');
         await page.locator('#mdLbMedia [data-a=embed]').click();
         let f = await frame();
         const src = new URL(await page.locator('#mdLbMedia iframe').getAttribute('src'));
         t(src.origin === 'https://www.youtube-nocookie.com' && src.searchParams.get('enablejsapi') === '1' && src.searchParams.get('origin') === info.base && !src.searchParams.has('start'), 'Rahmen: nocookie, enablejsapi, eigene Herkunft');
         t(referers[0] === info.base + '/', 'Player bekommt nur die Herkunft als Referrer');
+        // Fokusfalle: Tab vor und zurück erreicht den Schlaftimer; Pfeiltasten blättern dort nicht
+        const reach = async key => {
+            await page.locator('#mdLb .md-lbx').focus();
+            for (let i = 0; i < 40; i++) {
+                await page.keyboard.press(key);
+                const id = await page.evaluate(() => (document.activeElement && document.activeElement.id) || '');
+                if (!(await page.evaluate(() => document.querySelector('#mdLb').contains(document.activeElement)))) return 'draußen';
+                if (id === 'ytSleep') return 'ja';
+            }
+            return 'nein';
+        };
+        t((await reach('Tab')) === 'ja', 'Tab erreicht #ytSleep, Fokus bleibt in der Großansicht');
+        t((await reach('Shift+Tab')) === 'ja', 'Shift+Tab erreicht #ytSleep');
+        const title = await page.locator('#mdLbSide').innerText();
+        await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowLeft');
+        t((await page.locator('#mdLbMedia iframe').count()) === 1 && (await page.locator('#mdLbSide').innerText()) !== '' && title.includes('A1'), 'Pfeiltasten im Auswahlfeld blättern nicht');
+        await page.selectOption('#ytSleep', '');
         await page.waitForTimeout(400);
         await f.evaluate(() => report({ currentTime: 5 }));
         await page.waitForTimeout(100);
@@ -146,6 +165,24 @@ addEventListener('message', e => { let d; try { d = JSON.parse(e.data); } catch 
         await shot('grossansicht');
         await page.keyboard.press('Escape');
 
+        // Quelle links nur in der Suche markiert
+        await tab('search');
+        t((await page.locator('[data-quelle][aria-current]').count()) === 1, 'Suche: Quelle markiert');
+        for (const id of ['ythist', 'mysettings']) { await tab(id); t((await page.locator('[data-quelle][aria-current]').count()) === 0, id + ': keine Quelle markiert'); }
+
+        // unbekannte Altersfreigabe wird nie in den Verlauf gemerkt
+        const before = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('md-yt-hist-') && !k.includes('-on-')).map(([, v]) => JSON.parse(v).length)[0] || 0);
+        await page.evaluate(() => {
+            const p = { provider: 'youtube', id: 'uuuuuuuuuu1', title: 'ungeprüft', unrated: true, channel: '', artists: [], tags: [], url: 'https://i.ytimg.com/vi/x/h.jpg', x_preview: 'assets/img/ui.svg', x_sample: 'assets/img/ui.svg', v_preview: 'assets/img/ui.svg', v_sample: 'assets/img/ui.svg' };
+            const box = document.querySelector('#mdResults'); md.renderGrid(box, [p]); document.querySelector('#mdTabs [data-tab=search]').click();
+        });
+        await tab('search');
+        await page.locator('#mdResults .md-item').click();
+        await page.locator('#mdLbMedia [data-a=embed]').click();
+        await frame();
+        await page.keyboard.press('Escape');
+        t((await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('md-yt-hist-') && !k.includes('-on-')).map(([, v]) => JSON.parse(v).length)[0] || 0)) === before, 'Verlauf merkt „unrated“ nicht');
+
         // Verlauf ausschalten löscht
         await tab('mysettings'); await page.locator('#ytHist').uncheck();
         t((await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('md-yt-hist')).length)) === 0, 'Verlauf aus: gelöscht');
@@ -165,6 +202,24 @@ addEventListener('message', e => { let d; try { d = JSON.parse(e.data); } catch 
         await page.locator('#mdLbMedia [data-a=embed]').click();
         await frame(); await page.waitForTimeout(300);
         await shot('mobil-player');
+        await page.keyboard.press('Escape');
+
+        // 200 Abos laden trotz wiederholter Bremsen komplett durch
+        await page.setViewportSize({ width: 1600, height: 1100 });
+        await tab('mysettings');
+        let csv = 'Channel Id,Channel Url,Channel Title\n';
+        for (let i = 0; i < 198; i++) csv += 'UC' + String(i).padStart(22, 'm') + ',x,K' + i + '\n';
+        await page.locator('#ytFile').setInputFiles({ name: 's.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+        await page.waitForFunction(() => document.querySelectorAll('#ytSubList [data-unsub]').length === 200);
+        await page.evaluate(() => { const o = window.setTimeout; window.setTimeout = (fn, ms) => o(fn, ms >= 20000 && ms < 60000 ? 100 : ms); });
+        let brakes = 0, last = -1;
+        page.on('response', async r => { if ((r.request().postData() || '').includes('act=yt_feed')) { try { const j = await r.json(); last = j.offen; if (j.bremse) brakes++; } catch (e) {} } });
+        await tab('ytsubs');
+        await page.locator('#ytReload').click();
+        for (let i = 0; i < 240 && last !== 0; i++) await page.waitForTimeout(500);
+        t(last === 0 && brakes > 6, '200 Abos vollständig geladen trotz ' + brakes + ' Bremsen');
+        await page.waitForFunction(() => document.querySelector('#ytLoad').hidden);
+        t(true, 'Fortschrittsbalken danach weg');
         t(errors.length === 0, 'keine Skriptfehler' + (errors.length ? ': ' + errors.join(' | ') : ''));
         t(google.every(u => u.startsWith('https://www.youtube-nocookie.com/embed/')), 'Browser sprach nur mit dem Player (nie SponsorBlock oder andere)');
     } finally {

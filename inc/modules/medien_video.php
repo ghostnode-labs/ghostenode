@@ -134,9 +134,11 @@ function medien_youtube_raw($it): ?array {
     if (!medien_video_thumb_ok('youtube', $thumb)) return null;
     $title = (string)($it['title'] ?? '');
     if (!medien_video_title_ok($title)) return null;
+    $author = (string)($it['author']['name'] ?? '');
+    if (!medien_video_title_ok($author)) return null;   // Kanalname ungekürzt gegen die Sperrliste
     $ch = (string)($it['author']['id'] ?? '');
     $short = $it['platform']['short'] ?? null;
-    return ['id' => $id, 'title' => mb_substr($title, 0, 200), 'thumb' => $thumb, 'author' => mb_substr((string)($it['author']['name'] ?? ''), 0, 80),
+    return ['id' => $id, 'title' => mb_substr($title, 0, 200), 'thumb' => $thumb, 'author' => mb_substr($author, 0, 80),
         'channel' => preg_match(MEDIEN_YT_CH, $ch) ? $ch : '', 'created' => mb_substr((string)($it['created_at'] ?? ''), 0, 40), 'live' => ($it['platform']['live'] ?? '') === 'live',
         'short' => is_bool($short) ? $short : null, 'nsfw' => array_key_exists('nsfw', $it) && is_bool($it['nsfw']) ? $it['nsfw'] : null, 'known' => ($it['platform']['nsfw_known'] ?? null) === true];
 }
@@ -161,7 +163,8 @@ function medien_youtube_search(string $q): array {
     $q = trim(mb_substr($q, 0, 100));
     $one = function (string $path, array $qs): array {
         [$code, $j] = sa_call($path, $qs, ['timeout' => 15]);
-        if ($code === 429) throw new NsfwError('YouTube: Tageskontingent aufgebraucht – bitte später wieder.');
+        if ($code === 429 && ($j['error']['code'] ?? '') === 'budget_exhausted') throw new NsfwError('YouTube: Tageskontingent aufgebraucht – bitte morgen wieder.');
+        if ($code === 429) throw new NsfwError('YouTube bremst gerade – bitte in einer Minute noch einmal.');
         if ($code !== 200 || empty($j['ok']) || !is_array($j['items'] ?? null)) throw new NsfwError('YouTube ist gerade nicht erreichbar.');
         return medien_youtube_items($j['items']);
     };
@@ -172,6 +175,7 @@ function medien_youtube_search(string $q): array {
         usort($all, fn($a, $b) => strcmp((string)$b['created'], (string)$a['created']));
         return $all;
     }
+    if (str_starts_with($q, '@') && !medien_video_title_ok($q)) throw new NsfwError('Diese Suche ist gesperrt.');
     if (preg_match('/^(UC[A-Za-z0-9_-]{22}|@[A-Za-z0-9._-]{3,30})$/', $q)) return $one('/v1/youtube/feed/' . rawurlencode($q), ['limit' => 25]);
     if (nsfw_social_words_blocked_q($q)) throw new NsfwError('Diese Suche ist gesperrt.');
     return $one('/v1/youtube/search', ['q' => $q, 'limit' => 25]);
@@ -226,6 +230,7 @@ function medien_twitch_items(array $streams): array {
         if (!medien_video_thumb_ok('twitch', $thumb)) continue;
         $title = (string)($s['title'] ?? '');
         if (!medien_video_title_ok($title) || !medien_video_title_ok((string)($s['game_name'] ?? ''))) continue;
+        if (!medien_video_title_ok($login) || !medien_video_title_ok((string)($s['user_name'] ?? ''))) continue;
         $out[] = medien_video_post('twitch', $login, $title, $thumb, (string)($s['user_name'] ?? $login), (string)($s['started_at'] ?? ''), ['live' => true, 'game' => mb_substr((string)($s['game_name'] ?? ''), 0, 80)]);
     }
     return $out;
@@ -268,6 +273,8 @@ function medien_video_post_from_input(array $raw): array {
     if (!medien_video_on($p) || !preg_match($p === 'youtube' ? MEDIEN_YT_VID : MEDIEN_TW_LOGIN, $id) || !medien_video_thumb_ok($p, (string)($raw['url'] ?? ''))) throw new NsfwError('Ungültiger Beitrag.');
     $title = trim((string)($raw['title'] ?? ''));
     if (!medien_video_title_ok($title)) throw new NsfwError('Dieser Beitrag ist gesperrt.');
+    $author = (string)(((array)($raw['artists'] ?? []))[0] ?? '');
+    if (!medien_video_title_ok($author)) throw new NsfwError('Dieser Beitrag ist gesperrt.');
     $extra = $p === 'youtube' && is_string($raw['channel'] ?? null) && preg_match(MEDIEN_YT_CH, $raw['channel']) ? ['channel' => $raw['channel']] : [];
-    return medien_video_post($p, $id, $title, (string)$raw['url'], (string)(((array)($raw['artists'] ?? []))[0] ?? ''), mb_substr((string)($raw['created'] ?? ''), 0, 40), $extra);
+    return medien_video_post($p, $id, $title, (string)$raw['url'], $author, mb_substr((string)($raw['created'] ?? ''), 0, 40), $extra);
 }

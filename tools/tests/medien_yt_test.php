@@ -66,8 +66,11 @@ file_put_contents($tmp . '/sa.env', "GN_SOCIALAPI_URL='http://127.0.0.1:9999'\nG
 file_put_contents($tmp . '/mock.php', '<?php putenv("GN_SOCIALAPI_ENV=' . $tmp . '/sa.env"); putenv("GN_SOCIALAPI_URL"); putenv("GN_SOCIALAPI_KEY");'
     . ' $GLOBALS["__sa_transport"] = function ($url, $h, $b) { $d = ' . var_export($tmp, true) . '; file_put_contents($d . "/sa.log", $url . "\n", FILE_APPEND);'
     . ' $p = rawurldecode((string)parse_url($url, PHP_URL_PATH)); $f = json_decode(file_get_contents($d . "/feeds.json"), true); $mode = (string)@file_get_contents($d . "/sa.mode");'
-    . ' if ($mode === "bremse") return [429, "{}"];'
-    . ' if (preg_match("#^/v1/youtube/feed/(.+)$#", $p, $m)) return isset($f[$m[1]]) ? [200, json_encode(["ok" => true, "items" => $f[$m[1]]])] : [502, "{}"];'
+    . ' if ($mode === "bremse") return [429, json_encode(["error" => ["code" => "rate_limited"]])];'
+    . ' if ($mode === "tag") return [429, json_encode(["error" => ["code" => "budget_exhausted"]])];'
+    . ' if (ctype_digit($mode)) return [(int)$mode, "{}"];'
+    . ' if ($mode === "jede7") { $c = (int)@file_get_contents($d . "/sa.n") + 1; file_put_contents($d . "/sa.n", (string)$c); if ($c % 7 === 0) return [429, json_encode(["error" => ["code" => "upstream_budget"]])]; return [200, json_encode(["ok" => true, "items" => []])]; }'
+    . ' if (preg_match("#^/v1/youtube/feed/(.+)$#", $p, $m)) return isset($f[$m[1]]) ? [200, json_encode(["ok" => true, "items" => $f[$m[1]]])] : [404, "{}"];'
     . ' if ($p === "/v1/youtube/search") return [200, json_encode(["ok" => true, "items" => array_merge(...array_values($f))])];'
     . ' if ($p === "/v1/youtube/user/@kanal") return $mode === "feed" ? [501, "{}"] : [200, json_encode(["ok" => true, "item" => ["id" => "' . $C('h') . '", "name" => "Handle-Kanal"]])];'
     . ' return [404, "{}"]; };'
@@ -177,7 +180,7 @@ t(substr_count($log('sa.log'), '/v1/youtube/feed/') === 3 && $f['offen'] === 0 &
 t($log('sa.log') === '', 'defekte Kanäle: 10 Minuten Pause');
 $db->exec('UPDATE yt_channels SET fail_at = 1, fetched_at = 0'); file_put_contents($tmp . '/sa.mode', 'bremse');
 $f = yt_feed($ub, '', 40); @unlink($tmp . '/sa.mode');
-t($f['bremse'] === true && $f['offen'] === 9 && (int)$db->query('SELECT COUNT(*) FROM yt_channels WHERE fail_at > 1')->fetchColumn() === 0, 'Dienst bremst: Kanäle nicht als defekt markiert');
+t($f['bremse'] === 'kurz' && $f['offen'] === 9 && (int)$db->query('SELECT COUNT(*) FROM yt_channels WHERE fail_at > 1')->fetchColumn() === 0, 'Dienst bremst: Kanäle nicht als defekt markiert');
 @unlink($tmp . '/sa.log'); $f = yt_feed($ua, '', 40, false);
 t($log('sa.log') === '' && $f['offen'] === 0, 'Vorschau: nur Zwischenspeicher, kein Nachladen');
 yt_sub_clear($B);
@@ -217,6 +220,129 @@ yt_prefs_save($A, ['sponsor' => '1']);
 t(yt_api($ua, $G, 'yt_segmente', ['id' => $v])['segments'] === [[1.0, 2.0, 'sponsor']], 'an: nur die gewählten Kategorien (Vorgabe Sponsor + Eigenwerbung)');
 yt_prefs_save($A, ['cats' => 'intro,quatsch']);
 t(yt_prefs($A)['cats'] === ['intro'] && yt_api($ua, $G, 'yt_segmente', ['id' => $v])['segments'] === [[3.0, 4.0, 'intro']], 'Kategorien je Konto');
+
+// ---------- B1: „unbekannte Altersfreigabe“ ist mitsigniert und nur für die Besitzerin
+$flush();
+file_put_contents($tmp . '/feeds.json', json_encode($feeds));
+$db->exec('DELETE FROM yt_channels');
+yt_sub_add($O, $C('a')); yt_sub_add($A, $C('a'));
+$uo = user_load($O); $ua = user_load($A);
+$un = array_values(array_filter(yt_feed($uo, '', 40)['posts'], fn($p) => !empty($p['unrated'])))[0];
+$rated = yt_feed($ua, '', 40)['posts'][0];
+$js = json_encode($un);
+$q = medien_sfw_post_from_input($js);
+$strip = $un; unset($strip['unrated']);
+t($q['unrated'] === true && err(fn() => medien_sfw_post_from_input(json_encode($strip))) !== '' && err(fn() => medien_sfw_post_from_input(json_encode(['unrated' => true] + $rated))) !== '', 'B1 Signatur: Merkmal weder wegzulassen noch anzuhängen');
+t(err(fn() => medien_sfw_fav_toggle($A, $q, $ua)) !== '' && err(fn() => medien_sfw_fav_toggle($A, $q)) !== '' && err(fn() => medien_sfw_fav_toggle($O, $q, ['preview' => 2] + $uo)) !== '', 'B1 merken: nie andere Konten (auch mit fremdem JSON), nie „Ansicht als Rolle“');
+t(medien_sfw_fav_toggle($O, $q, $uo) === true && array_column(medien_sfw_favs($O, $uo), 'id') === [$un['id']], 'B1: die Besitzerin darf merken und sieht es');
+t(medien_sfw_favs($O) === [] && medien_sfw_favs($O, ['preview' => 2] + $uo) === [], 'B1 Ausgabe: ohne Konto-Angabe und in der Vorschau nie');
+set_setting('discord_nsfw_off', '1'); $x = medien_sfw_favs($O, $uo); set_setting('discord_nsfw_off', '');
+set_setting('media_owner_filter_' . $O, '1'); $y = medien_sfw_favs($O, $uo); set_setting('media_owner_filter_' . $O, '0');
+t($x === [] && $y === [], 'B1 Ausgabe: nie bei Not-Aus oder eigenem Filter');
+require_once $root . '/inc/modules/medien_nsfw.php';
+t(medien_nsfw_api(['uid' => $O, 'mode' => 'nsfw'], 'favs', [])['posts'] === [], 'B1: auch die Favoriten-Liste im anderen Modus zeigt es ohne Besitzerin-Sitzung nicht');
+set_setting('nsfw_favs_' . $A, json_encode([medien_sfw_post_from_input(json_encode($rated)) + ['added' => 1]]));
+t(count(medien_sfw_favs($A)) === 1, 'B1: bestehende Favoriten ohne Merkmal unverändert');
+t(str_contains((string)file_get_contents($root . '/assets/js/medien-yt.js'), 'if (!histOn() || p.unrated) return;'), 'B1: Browser-Verlauf merkt „unrated“ nie');
+yt_sub_clear($O);
+
+// ---------- B2: Kanal-/Streamer-Name ungekürzt gegen die Sperrliste
+$long = str_repeat('nett ', 20) . 'loli';
+$bad = ['id' => $vid('z', 1), 'title' => 'ok', 'author' => ['id' => $C('z'), 'name' => $long], 'nsfw' => false, 'platform' => ['nsfw_known' => true], 'media' => [['preview' => 'https://i.ytimg.com/vi/x/hq.jpg']]];
+t(medien_youtube_raw($bad) === null && medien_youtube_items([$bad]) === [] && medien_youtube_raw(['author' => ['name' => 'Nett']] + $bad) !== null && yt_name($long) === '', 'B2 Suche/Abos: gesperrter Name (hinter Zeichen 80) verwirft den Beitrag');
+t(err(fn() => medien_video_post_from_input(['provider' => 'youtube', 'id' => $vid('z', 1), 'url' => 'https://i.ytimg.com/vi/x/hq.jpg', 'title' => 'ok', 'artists' => [$long]])) !== '', 'B2 Eingabe: medien_video_post_from_input');
+t(medien_sfw_ok($rated) && !medien_sfw_ok(['artists' => ['loli kanal']] + $rated), 'B2 Endprüfung medien_sfw_ok');
+$tw = ['user_login' => 'nett', 'user_name' => 'Nett', 'type' => 'live', 'is_mature' => false, 'title' => 'x', 'thumbnail_url' => 'https://static-cdn.jtvnw.net/a-{width}x{height}.jpg'];
+t(count(medien_twitch_items([$tw])) === 1 && medien_twitch_items([['user_name' => 'Loli Fan'] + $tw]) === [] && medien_twitch_items([['user_login' => 'loli_fan'] + $tw]) === [], 'B2 Twitch: Streamer-Name');
+$db->prepare("UPDATE yt_channels SET items = ? WHERE channel_id = ?")->execute([json_encode([['id' => $vid('a', 9), 'title' => 'ok', 'thumb' => 'https://i.ytimg.com/vi/x/hq.jpg', 'author' => 'loli kanal', 'channel' => $C('a'), 'created' => '', 'live' => false, 'short' => false, 'nsfw' => false, 'known' => true]]), $C('a')]);
+t(!in_array($vid('a', 9), $ids(yt_feed($ua, '', 40)), true), 'B2: auch aus altem Zwischenspeicher nicht');
+t(err(fn() => yt_resolve('@loli-fan')) !== '' && err(fn() => medien_youtube_search('@loli-fan')) !== '', 'B2: gesperrtes @handle weder abonnierbar noch suchbar');
+$db->prepare("UPDATE yt_subs SET name = 'loli' WHERE user_id = ?")->execute([$A]);
+t(yt_subs_list($A)[0]['name'] !== 'loli' && !str_contains(yt_opml($A), 'title="loli"'), 'B2: gespeicherter Name mit Sperrwort wird nie angezeigt/exportiert');
+
+// ---------- B3: Tagesgrenzen, Bremsen, 15 je Kanal, 200 Abos laden durch
+yt_sub_clear($A); $db->exec('DELETE FROM yt_channels'); $flush();
+yt_sub_add($A, $C('a')); @unlink($tmp . '/sa.log'); yt_feed($ua, '', 40);
+t(str_contains($log('sa.log'), 'limit=15'), 'B3: Abos fragen mit limit 15');
+$quota = fn(array $u, int $all) => file_put_contents($tmp . '/data/medien/yt_quota.json', json_encode(['d' => date('Y-m-d'), 'all' => $all, 'u' => $u]));
+$db->exec('UPDATE yt_channels SET fetched_at = ' . (time() - 7200));
+$quota([$A => YT_LADEN_KONTO], 600); @unlink($tmp . '/sa.log'); $f = yt_feed($ua, '', 40);
+t($f['limit'] === 'konto' && $log('sa.log') === '' && $f['posts'] !== [] && str_contains($f['hinweis'], 'deine Nachladungen'), 'B3: Tagesgrenze je Konto – alte Liste und klare Meldung');
+$quota([], YT_LADEN_GESAMT); $f = yt_feed($ua, '', 40);
+t($f['limit'] === 'gesamt' && $log('sa.log') === '' && str_contains($f['hinweis'], 'gemeinsame Grenze'), 'B3: Gesamtgrenze');
+$quota([], 0); file_put_contents($tmp . '/sa.mode', 'tag'); $f = yt_feed($ua, '', 40);
+$g = err(fn() => medien_youtube_search('katzen'));
+file_put_contents($tmp . '/sa.mode', 'bremse'); $f2 = yt_feed($ua, '', 40); $g2 = err(fn() => medien_youtube_search('katzen')); @unlink($tmp . '/sa.mode');
+t($f['bremse'] === 'tag' && str_contains($f['hinweis'], 'Tageskontingent') && $f2['bremse'] === 'kurz' && str_contains($f2['hinweis'], 'kurz') && str_contains($g, 'Tageskontingent') && str_contains($g2, 'Minute'), 'B3: Meldungen unterscheiden kurz gebremst / Tageskontingent');
+t((int)json_decode((string)file_get_contents($tmp . '/data/medien/yt_quota.json'), true)['all'] === 0, 'B3: gebremste Abrufe zählen nicht');
+yt_sub_clear($A); $db->exec('DELETE FROM yt_channels'); $flush();
+for ($i = 0; $i < 200; $i++) yt_sub_add($A, 'UC' . str_pad((string)$i, 22, 'm', STR_PAD_LEFT));
+file_put_contents($tmp . '/sa.mode', 'jede7'); @unlink($tmp . '/sa.n');
+for ($i = 0, $offen = 1, $brakes = 0; $i < 80 && $offen; $i++) { $f = yt_feed($ua, '', 40); $offen = $f['offen']; if ($f['bremse'] !== '') $brakes++; }
+@unlink($tmp . '/sa.mode');
+t($offen === 0 && $brakes > 6 && (int)$db->query('SELECT COUNT(*) FROM yt_channels WHERE fetched_at > 0')->fetchColumn() === 200, 'B3: 200 Abos laden trotz Bremsen komplett durch');
+
+// ---------- N4: Störung des eigenen Dienstes markiert keinen Kanal
+yt_sub_clear($A); $db->exec('DELETE FROM yt_channels'); $flush(); yt_sub_add($A, $C('a')); yt_sub_add($A, $C('b'));
+$ok = true;
+foreach (['0', '502', '503', '504'] as $code) {
+    file_put_contents($tmp . '/sa.mode', $code); @unlink($tmp . '/sa.log'); $f = yt_feed($ua, '', 40);
+    $ok = $ok && substr_count($log('sa.log'), '/v1/youtube/feed/') === 1 && $f['offen'] === 2 && $f['bremse'] === ($code === '503' ? 'kurz' : 'dienst') && (int)$db->query('SELECT COUNT(*) FROM yt_channels')->fetchColumn() === 0;
+}
+@unlink($tmp . '/sa.mode');
+t($ok, 'N4: 0/502/503/504 – Schleife abgebrochen, kein Kanal als defekt markiert');
+$flush(); file_put_contents($tmp . '/sa.mode', '502'); @unlink($tmp . '/sa.log'); yt_feed($ua, '', 40); yt_feed($ua, '', 40); @unlink($tmp . '/sa.mode');
+t(str_contains($log('sa.log'), $C('a')) && str_contains($log('sa.log'), $C('b')), 'N4: ein hängender Kanal blockiert die anderen nicht');
+
+// ---------- N1: nichts Älteres als 24 h, Aufräumen über cron
+$flush(); $db->exec('DELETE FROM yt_channels'); yt_feed($ua, '', 40);
+$db->exec('UPDATE yt_channels SET fetched_at = ' . (time() - 90000)); $f = yt_feed($ua, '', 40, false);
+t($f['posts'] === [] && count(array_filter($f['channels'], fn($c) => $c['alt'])) === 2, 'N1: älter als 24 h wird nicht ausgegeben, Kanal „nicht aktuell“');
+require_once $root . '/inc/core/tasks.php';
+$db->exec('UPDATE yt_channels SET fetched_at = ' . (time() - 31 * 86400));
+$db->prepare('INSERT INTO yt_channels (channel_id, fail_at) VALUES (?, ?)')->execute([$C('q'), time() - 8 * 86400]);
+set_setting('media_youtube_on', '0'); tasks_cleanup(); set_setting('media_youtube_on', '1');
+t((int)$db->query('SELECT COUNT(*) FROM yt_channels')->fetchColumn() === 0, 'N1: cron räumt auf (auch bei abgeschalteter Quelle); > 30 Tage immer, auch abonnierte');
+
+// ---------- N3: Import in einem Zug
+yt_sub_clear($A);
+$rows = "Kanal-ID,x,y\n"; for ($i = 0; $i < 5000; $i++) $rows .= 'UC' . str_pad((string)$i, 22, 'i', STR_PAD_LEFT) . ",x,n\n";
+$start = microtime(true); $r = yt_import($A, $rows . $rows);
+t($r['neu'] === 200 && $r['voll'] === 4800 && $r['da'] === 5001 - 1 + 0 && $r['ungueltig'] === 1 && microtime(true) - $start < 5, 'N3: eindeutig gesammelt, bei „voll“ Schluss, schnell (' . json_encode($r) . ')');
+$G = medien_gate($ua); $m = '';
+for ($i = 0; $i < 6 && $m === ''; $i++) $m = err(fn() => yt_api($ua, $G, 'yt_import', ['text' => "h\n" . $C('a') . "\n"]));
+t($i === 6 && str_contains($m, 'Importe je Minute'), 'N3: höchstens 5 Importe je Minute und Konto');
+yt_sub_clear($A);
+
+// ---------- N5 / N6: SponsorBlock
+t(yt_segments_merge([[1.0, 5.0, 'sponsor'], [4.0, 8.0, 'intro'], [8.0, 9.0, 'sponsor'], [12.0, 13.0, 'intro'], [12.2, 12.5, 'sponsor']]) === [[1.0, 9.0, 'sponsor'], [12.0, 13.0, 'intro']], 'N5: überlappende und aneinanderstoßende Stellen zusammengefasst');
+$flush(); $sb(200, [['videoID' => $v, 'segments' => [$seg([10, 20]), $seg([20, 30], 'selfpromo')]]]); yt_prefs_save($A, ['sponsor' => '1', 'cats' => 'sponsor,selfpromo']);
+@unlink($tmp . '/net.log');
+t(yt_api(['preview' => 2] + $ua, $G, 'yt_segmente', ['id' => $v])['segments'] === [] && $log('net.log') === '', 'N6: „Ansicht als Rolle“ löst keinen Abruf aus');
+t(yt_api($ua, $G, 'yt_segmente', ['id' => $v])['segments'] === [[10.0, 30.0, 'sponsor']] && yt_api(['preview' => 2] + $ua, $G, 'yt_segmente', ['id' => $v])['segments'] !== [], 'N6: in der Vorschau aus dem Zwischenspeicher; Antwort zusammengefasst');
+t(is_file($tmp . '/data/medien/c_' . hash('sha256', 'sbp|' . substr(hash('sha256', $v), 0, 5)) . '.json'), 'N6: Zwischenspeicher nach Prüfsummen-Anfang');
+foreach ([429, 500] as $code) {
+    $flush(); $sb($code, 'x'); @unlink($tmp . '/net.log'); $a = yt_segments($v); $sb(200, []); $b = yt_segments('aaaaaaaaaaa'); 
+    t($a === [] && $b === [] && substr_count($log('net.log'), "\n") === 1, "N6: $code ⇒ 5 Minuten gemeinsame Pause");
+}
+$flush(); foreach (glob($tmp . '/data/nexuswarn/rate_*') ?: [] as $x) unlink($x);
+$sb(404, ''); @unlink($tmp . '/net.log');
+for ($i = 0; $i < 40; $i++) yt_segments('v' . str_pad((string)$i, 10, '0', STR_PAD_LEFT), $B);
+$n1 = substr_count($log('net.log'), "\n");
+yt_segments('w0000000000', $A);
+t($n1 <= 30 && $n1 >= 29 && substr_count($log('net.log'), "\n") === $n1 + 1, 'N6: höchstens 30 Abrufe je Minute und Konto');
+
+// ---------- N8
+$x = $tmp . '/err.log'; $old = ini_set('error_log', $x);
+require_once $root . '/inc/modules/gwfeed.php';
+gwf_delete_user($B);
+ini_set('error_log', (string)$old);
+t(!str_contains((string)@file_get_contents($x), 'PDOException'), 'N8: Löschen ohne GhostStrip-Tabelle ohne Fehlermeldung');
+file_put_contents($tmp . '/feeds.json', json_encode($feeds));
+$db->exec('DELETE FROM yt_channels'); $flush(); foreach (glob($tmp . '/data/nexuswarn/rate_*') ?: [] as $x) unlink($x);
+set_setting('nsfw_favs_' . $A, '[]'); set_setting('nsfw_favs_' . $O, '[]');
+yt_prefs_save($A, ['shorts' => '1', 'sponsor' => '0']);
+yt_sub_add($A, $C('a')); yt_sub_add($A, $C('b')); yt_sub_add($O, $C('a'));
 
 // ---------- Rechte
 t(yt_api($ua, ['mode' => 'nsfw'] + $G, 'yt_list', []) === null, 'im NSFW-Modus gibt es die Aktionen nicht');
@@ -268,6 +394,21 @@ try {
     $x = req('/medien.php', $jA, ['act' => 'yt_sub_add', 'input' => $C('z')]);
     t($x['code'] === 200 && in_array($C('z'), array_column($x['json']['subs'], 'id'), true), 'mit CSRF: abonniert');
     t(req('/medien.php', $jB, ['act' => 'yt_list'])['json']['subs'] === [], 'Konto B sieht nichts davon');
+    $ownerJson = json_encode(array_values(array_filter(req('/medien.php', $login($O), ['act' => 'yt_feed'])['json']['posts'] ?? [], fn($p) => !empty($p['unrated'])))[0] ?? []);
+    $x = req('/medien.php', $jA, ['act' => 'fav_toggle', 'post' => $ownerJson]);
+    t(str_contains($ownerJson, '"unrated":true') && $x['code'] === 400, 'B1 über die Seite: fremdes „unrated“-JSON lässt sich nicht merken');
+    $jO = $login($O);
+    t(req('/medien.php', $jO, ['act' => 'fav_toggle', 'post' => $ownerJson])['json']['fav'] === true && count(req('/medien.php', $jO, ['act' => 'favs'])['json']['posts']) === 1
+        && str_contains(req('/medien.php', $jO)['body'], 'Du hast 1 Bild gemerkt'), 'B1 über die Seite: Besitzerin merkt, Liste und Startseite zählen es');
+    set_setting('media_owner_filter_' . $O, '1');
+    t(req('/medien.php', $jO, ['act' => 'favs'])['json']['posts'] === [] && !str_contains(req('/medien.php', $jO)['body'], 'Du hast 1 Bild gemerkt'), 'B1: mit eigenem Filter weder Liste noch Zählung');
+    set_setting('media_owner_filter_' . $O, '0');
+    file_put_contents($tmp . '/superusers', strtolower((string)user_load($A)['username']) . "
+");
+    $jR = $login($A);
+    $r = req('/medien.php', $jR, ['act' => 'yt_feed']);
+    t($r['code'] === 200 && $r['json']['posts'] !== [] && !array_filter($r['json']['posts'], fn($p) => !empty($p['unrated'])), 'N2: RootAdmin sieht nichts mit unbekannter Freigabe – nur das echte Besitzerinnen-Konto');
+    file_put_contents($tmp . '/superusers', '');
     $x = req('/medien.php', $jA, ['act' => 'yt_sub_clear']);
     t($x['code'] === 400 && yt_count('yt_subs', $A) === 3, '„Alle löschen“ nur mit Bestätigung');
     $x = req('/medien.php', $jA, ['act' => 'yt_import', 'text' => $csv]);

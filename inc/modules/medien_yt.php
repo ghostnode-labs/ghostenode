@@ -21,6 +21,12 @@ const YT_BLOCKS_MAX = 200;
 const YT_IMPORT_MAX = 1048576;
 const YT_FRISCH = 3600;          // Kanal-Liste gültig
 const YT_PAUSE = 600;            // Pause je defektem Kanal
+const YT_ALT = 86400;            // ältere Listen werden nicht mehr ausgegeben
+const YT_LOESCHEN = 30 * 86400;  // so alte Listen werden immer gelöscht
+const YT_LADEN_KONTO = 600;      // ausgelöste Nachladungen je Konto und Tag
+const YT_LADEN_GESAMT = 4000;    // … und für alle zusammen
+const YT_LIMIT = 15;             // Videos je Kanal (so viele nennt der kostenlose Kanal-Feed)
+const YT_IMPORT_JE_MINUTE = 5;
 const YT_JE_ANFRAGE = 6;         // so viele veraltete Kanäle lädt eine Anfrage höchstens nach
 const YT_VERWAIST = 7 * 86400;   // Kanal-Listen ohne Abo
 const YT_SB_HOST = 'https://sponsor.ajay.app';
@@ -30,17 +36,18 @@ const YT_SB_CATS = ['sponsor' => 'Sponsor', 'selfpromo' => 'Eigenwerbung', 'inte
 
 function yt_may(array $G): bool { return !empty($G['member']) && ($G['mode'] ?? '') === 'sfw' && medien_video_on('youtube'); }
 
-/** Nur das echte Besitzerinnen-Konto (dieselbe Prüfung wie bei den Inhaltsfiltern, nie „Ansicht als Rolle“), Filter aus, kein Not-Aus. */
+/** Nur das echte Besitzerinnen-Konto (kein RootAdmin, nie „Ansicht als Rolle“), ihr Filter aus, kein Not-Aus. */
 function yt_unknown_ok(?array $me): bool {
-    if (!medien_is_owner($me) || medien_owner_filter_on((int)$me['id'])) return false;
+    require_once __DIR__ . '/age18acc.php';
+    if ($me === null || !acc18_is_real_owner($me) || medien_owner_filter_on((int)$me['id'])) return false;
     require_once __DIR__ . '/nexusacct.php';
     return !nx_panic_on();
 }
 
-/** Name eines Kanals für die Anzeige: ohne Steuerzeichen, nie mit Sperrwörtern */
+/** Name eines Kanals für die Anzeige: ohne Steuerzeichen, nie mit Sperrwörtern (geprüft wird der ungekürzte Name) */
 function yt_name(string $s): string {
-    $s = mb_substr(trim((string)preg_replace('/[\p{C}\s]+/u', ' ', mb_scrub($s))), 0, 80);
-    return medien_video_title_ok($s) ? $s : '';
+    $s = trim((string)preg_replace('/[\p{C}\s]+/u', ' ', mb_scrub($s)));
+    return medien_video_title_ok($s) ? mb_substr($s, 0, 80) : '';
 }
 
 // ---------------------------------------------------------------- Einstellungen je Konto
@@ -66,7 +73,7 @@ function yt_subs_list(int $uid): array {
     $st = site_db()->prepare('SELECT s.channel_id, s.name, c.name AS cname FROM yt_subs s LEFT JOIN yt_channels c ON c.channel_id = s.channel_id WHERE s.user_id = ? ORDER BY s.id');
     $st->execute([$uid]);
     $out = [];
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $out[] = ['id' => (string)$r['channel_id'], 'name' => (string)$r['name'] !== '' ? (string)$r['name'] : (yt_name((string)($r['cname'] ?? '')) ?: (string)$r['channel_id'])];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $out[] = ['id' => (string)$r['channel_id'], 'name' => yt_name((string)$r['name']) ?: yt_name((string)($r['cname'] ?? '')) ?: (yt_name((string)$r['channel_id']) ?: 'Kanal ohne Namen')];
     usort($out, fn($a, $b) => strcasecmp($a['name'], $b['name']));
     return $out;
 }
@@ -94,6 +101,7 @@ function yt_resolve(string $in): array {
     if (preg_match('#^(?:https?://)?(?:(?:www|m)\.)?youtube\.com/(channel/|(?=@))([^/?\#\s]+)(?:[/?\#]\S*)?\z#i', $in, $m)) $in = rawurldecode($m[2]);
     if (preg_match(MEDIEN_YT_CH, $in)) return [$in, ''];
     if (!preg_match('/^@[A-Za-z0-9._-]{3,30}\z/', $in)) throw new NsfwError('Bitte eine Kanal-Kennung (UC…), ein @handle oder eine Kanal-Adresse (youtube.com/channel/UC… bzw. youtube.com/@name) eingeben.');
+    if (!medien_video_title_ok($in)) throw new NsfwError('Dieser Kanal ist gesperrt.');
     require_once __DIR__ . '/socialapi.php';
     [$code, $j] = sa_call('/v1/youtube/user/' . rawurlencode($in), [], ['timeout' => 10]);
     if ($code === 501) throw new NsfwError('Für @handle fehlt ein YouTube-Schlüssel – bitte die Kanal-Kennung (UC…) eingeben. Du findest sie auf der Kanalseite unter „Teilen“ → „Kanal-ID kopieren“.');
@@ -137,9 +145,21 @@ function yt_import(int $uid, string $text): array {
         }
     }
     if (!$list && !$bad) throw new NsfwError('Keine Kanäle gefunden – erwartet wird subscriptions.csv (Google Takeout) oder OPML.');
-    $r = ['neu' => 0, 'da' => 0, 'ungueltig' => $bad, 'voll' => 0];
-    foreach ($list as [$id, $name]) $r[yt_sub_add($uid, $id, $name)]++;
-    return $r;
+    if ($uid <= 0) throw new NsfwError('Unbekanntes Konto.');
+    $want = [];
+    foreach ($list as [$id, $name]) $want += [$id => $name];   // erst eindeutige Kennungen sammeln
+    $db = site_db();
+    $db->beginTransaction();
+    try {
+        $st = $db->prepare('SELECT channel_id FROM yt_subs WHERE user_id = ?'); $st->execute([$uid]);
+        $have = array_fill_keys($st->fetchAll(PDO::FETCH_COLUMN), true);
+        $new = array_diff_key($want, $have);
+        $take = array_slice($new, 0, max(0, YT_SUBS_MAX - count($have)), true);   // voll ⇒ Schluss, kein Weiterprobieren
+        $ins = $db->prepare('INSERT OR IGNORE INTO yt_subs (user_id, channel_id, name, created) VALUES (?, ?, ?, ?)');
+        foreach ($take as $id => $name) $ins->execute([$uid, (string)$id, yt_name($name), time()]);
+        $db->commit();
+    } catch (Throwable $e) { $db->rollBack(); throw $e; }
+    return ['neu' => count($take), 'da' => count($list) - count($new), 'ungueltig' => $bad, 'voll' => count($new) - count($take)];
 }
 function yt_opml(int $uid): string {
     $x = fn(string $s) => htmlspecialchars($s, ENT_QUOTES | ENT_XML1 | ENT_SUBSTITUTE, 'UTF-8');
@@ -210,23 +230,55 @@ function yt_channel_rows(array $ids): array {
 function yt_stale(?array $r): bool {
     return $r === null || ((int)$r['fetched_at'] <= time() - YT_FRISCH && (int)$r['fail_at'] <= time() - YT_PAUSE);
 }
-/** Veraltete Kanäle nachladen (höchstens YT_JE_ANFRAGE und rund 20 s) → ['offen' => noch veraltet, 'bremse' => Dienst bremst gerade] */
-function yt_refresh(array $ids): array {
+/**
+ * Tageszähler der ausgelösten Nachladungen (je Konto und gesamt; data/medien, gesperrt – zählt auch bei gleichzeitigen Anfragen).
+ * $n = 1 verbucht (nur wenn beide Grenzen es zulassen), $n = -1 bucht zurück. → '' | 'konto' | 'gesamt'
+ */
+function yt_quota(int $uid, int $n): string {
+    $h = @fopen(medien_cache_dir() . '/yt_quota.json', 'c+');
+    if (!$h) return 'gesamt';   // nicht zählbar ⇒ nicht nachladen
+    flock($h, LOCK_EX);
+    $d = json_decode((string)stream_get_contents($h), true);
+    if (!is_array($d) || ($d['d'] ?? '') !== date('Y-m-d')) $d = ['d' => date('Y-m-d'), 'all' => 0, 'u' => []];
+    $mine = (int)($d['u'][$uid] ?? 0);
+    $over = $n <= 0 ? '' : ($mine >= YT_LADEN_KONTO ? 'konto' : ((int)$d['all'] >= YT_LADEN_GESAMT ? 'gesamt' : ''));
+    if ($over === '') {
+        $d['u'][$uid] = max(0, $mine + $n);
+        $d['all'] = max(0, (int)$d['all'] + $n);
+        ftruncate($h, 0); rewind($h); fwrite($h, json_encode($d));
+    }
+    flock($h, LOCK_UN); fclose($h);
+    return $over;
+}
+/**
+ * Veraltete Kanäle nachladen (höchstens YT_JE_ANFRAGE und rund 20 s).
+ * → ['offen' => noch veraltet, 'bremse' => '' | 'kurz' | 'tag' (YouTube-Tageskontingent) | 'dienst' (eigener Dienst gestört), 'limit' => '' | 'konto' | 'gesamt']
+ */
+function yt_refresh(array $ids, int $uid): array {
     require_once __DIR__ . '/socialapi.php';
     $rows = yt_channel_rows($ids);
     $stale = array_values(array_filter($ids, fn($i) => yt_stale($rows[$i] ?? null)));
-    usort($stale, fn($a, $b) => (int)($rows[$a]['fetched_at'] ?? 0) <=> (int)($rows[$b]['fetched_at'] ?? 0));
-    $done = 0; $bremse = false; $t0 = time();
+    // zuletzt an einer Störung hängen geblieben ⇒ ans Ende (nicht als defekt markiert, blockiert aber die anderen nicht)
+    $hing = fn(string $i): int => medien_cache_get('yt-hing|' . $i, 120) !== null ? 1 : 0;
+    usort($stale, fn($a, $b) => [$hing($a), (int)($rows[$a]['fetched_at'] ?? 0)] <=> [$hing($b), (int)($rows[$b]['fetched_at'] ?? 0)]);
+    $done = 0; $bremse = ''; $limit = ''; $t0 = time();
     foreach ($stale as $id) {
         if ($done >= YT_JE_ANFRAGE || time() - $t0 >= 20) break;
         if (!preg_match(MEDIEN_YT_CH, $id)) continue;
-        [$code, $j] = sa_call('/v1/youtube/feed/' . $id, ['limit' => 30], ['timeout' => 8]);
-        if ($code === 429 || $code === 503) { $bremse = true; break; }   // Kontingent/Bremse: nicht dem Kanal anlasten
+        if (($limit = yt_quota($uid, 1)) !== '') break;
+        [$code, $j] = sa_call('/v1/youtube/feed/' . $id, ['limit' => YT_LIMIT], ['timeout' => 8]);
+        // Bremse, Kontingent oder Störung des eigenen Dienstes: Schleife abbrechen und nichts dem Kanal anlasten
+        if (in_array($code, [0, 429, 502, 503, 504], true)) {
+            yt_quota($uid, -1);
+            $bremse = $code === 429 ? (($j['error']['code'] ?? '') === 'budget_exhausted' ? 'tag' : 'kurz') : ($code === 503 ? 'kurz' : 'dienst');
+            if ($bremse === 'dienst') medien_cache_set('yt-hing|' . $id, ['t' => time()]);
+            break;
+        }
         if ($code !== 200 || empty($j['ok']) || !is_array($j['items'] ?? null)) {
             site_db()->prepare('INSERT INTO yt_channels (channel_id, fail_at) VALUES (?, ?) ON CONFLICT(channel_id) DO UPDATE SET fail_at = excluded.fail_at')->execute([$id, time()]);
         } else {
             $items = []; $name = '';
-            foreach (array_slice($j['items'], 0, 30) as $it) {
+            foreach (array_slice($j['items'], 0, YT_LIMIT) as $it) {
                 if (($r = medien_youtube_raw($it)) === null || $r['nsfw'] === true) continue;
                 $r['channel'] = $id;   // Kennung des abgefragten Kanals, nicht die Angabe im Beitrag
                 $items[] = $r; $name = $name ?: $r['author'];
@@ -236,29 +288,43 @@ function yt_refresh(array $ids): array {
         }
         $done++;
     }
-    return ['offen' => max(0, count($stale) - $done), 'bremse' => $bremse];
+    return ['offen' => max(0, count($stale) - $done), 'bremse' => $bremse, 'limit' => $limit];
 }
-/** Kanal-Listen ohne Abo, seit 7 Tagen nicht angefasst */
-function yt_sweep(): void {
-    $alt = time() - YT_VERWAIST;
-    site_db()->prepare('DELETE FROM yt_channels WHERE fetched_at < ? AND fail_at < ? AND channel_id NOT IN (SELECT channel_id FROM yt_subs)')->execute([$alt, $alt]);
+/** Aufräumen (Aufgabe „cleanup“, cron.php – auch bei abgeschalteter Quelle): verwaiste Listen nach 7 Tagen, alle Listen nach 30 Tagen */
+function yt_sweep(): int {
+    $now = time();
+    $st = site_db()->prepare('DELETE FROM yt_channels WHERE (fetched_at > 0 AND fetched_at < ?) OR (fetched_at < ? AND fail_at < ? AND channel_id NOT IN (SELECT channel_id FROM yt_subs))');
+    $st->execute([$now - YT_LOESCHEN, $now - YT_VERWAIST, $now - YT_VERWAIST]);
+    return $st->rowCount();
+}
+/** Klartext, warum nicht (weiter) nachgeladen wird – '' wenn nichts zu sagen ist */
+function yt_hinweis(array $st): string {
+    if ($st['limit'] === 'konto') return 'Für heute sind deine Nachladungen aufgebraucht (' . YT_LADEN_KONTO . ') – du siehst den letzten Stand.';
+    if ($st['limit'] === 'gesamt') return 'Für heute ist die gemeinsame Grenze für Nachladungen erreicht – du siehst den letzten Stand.';
+    if ($st['bremse'] === 'tag') return 'Das YouTube-Tageskontingent ist aufgebraucht – du siehst den letzten Stand.';
+    if ($st['bremse'] === 'kurz') return 'YouTube bremst gerade kurz – es geht gleich weiter.';
+    if ($st['bremse'] === 'dienst') return 'Der Dienst für YouTube antwortet gerade nicht – du siehst den letzten Stand.';
+    return '';
 }
 /** Abo-Ansicht: neueste Videos aller (oder eines eigenen) Kanals, nach Datum gemischt. $refresh = false: nur Zwischenspeicher (Vorschau). */
-function yt_feed(?array $me, string $channel, int $limit, bool $refresh = true): array {
+function yt_feed(?array $me, string $channel, int $limit, bool $refresh = true, bool $kurz = false): array {
     $uid = (int)($me['id'] ?? 0);
     $subs = yt_subs_list($uid);
     $ids = array_column($subs, 'id');
     if ($channel !== '' && !in_array($channel, $ids, true)) throw new NsfwError('Diesen Kanal hast du nicht abonniert.');
     $want = $channel !== '' ? [$channel] : $ids;
-    $st = $refresh ? yt_refresh($want) : ['offen' => 0, 'bremse' => false];
-    if ($refresh && mt_rand(1, 20) === 1) yt_sweep();
+    $st = ['offen' => 0, 'bremse' => '', 'limit' => ''];
+    if ($refresh && !$kurz) $st = yt_refresh($want, $uid);
+    elseif ($refresh) { $r = yt_channel_rows($want); $st = ['offen' => count(array_filter($want, fn($i) => yt_stale($r[$i] ?? null))), 'bremse' => 'kurz', 'limit' => '']; }   // eigene Bremse je IP
     $rows = yt_channel_rows($want);
     $unknown = yt_unknown_ok($me);
     $hide = yt_hider($uid);
-    $all = []; $hidden = 0; $seen = [];
+    $all = []; $hidden = 0; $seen = []; $old = [];
     foreach ($want as $id) {
+        $at = (int)($rows[$id]['fetched_at'] ?? 0);
+        if ($at > 0 && $at < time() - YT_ALT) { $old[$id] = true; continue; }   // nicht aktuell ⇒ nichts davon zeigen
         foreach ((array)json_decode((string)($rows[$id]['items'] ?? ''), true) as $r) {
-            if (!is_array($r) || isset($seen[$r['id'] ?? '']) || !medien_youtube_age_ok($r, $unknown) || !medien_video_title_ok((string)$r['title'])) continue;
+            if (!is_array($r) || isset($seen[$r['id'] ?? '']) || !medien_youtube_age_ok($r, $unknown) || !medien_video_title_ok((string)$r['title']) || !medien_video_title_ok((string)$r['author'])) continue;
             if ($hide($id, (string)$r['title'], (string)$r['author'], $r['short'] ?? null)) { $hidden++; continue; }
             $seen[$r['id']] = true;
             $all[] = $r + ['ts' => (int)strtotime((string)$r['created'])];
@@ -266,47 +332,63 @@ function yt_feed(?array $me, string $channel, int $limit, bool $refresh = true):
     }
     usort($all, fn($a, $b) => [$b['ts'], $b['id']] <=> [$a['ts'], $a['id']]);
     $limit = max(1, min(600, $limit));
-    $favs = array_flip(array_column(medien_sfw_favs($uid), 'key'));
+    $favs = array_flip(array_column(medien_sfw_favs($uid, $me), 'key'));
     $page = [];
     foreach (array_slice($all, 0, $limit) as $r) $page[] = medien_youtube_post($r) + (medien_youtube_age_ok($r) ? [] : ['unrated' => true]);
     $names = array_column($subs, 'name', 'id');
-    return ['posts' => medien_sfw_filter($page, $favs), 'more' => count($all) > $limit, 'hidden' => $hidden, 'offen' => $st['offen'], 'bremse' => $st['bremse'], 'total' => count($want),
-        'channels' => array_map(fn($s) => ['id' => $s['id'], 'name' => $names[$s['id']], 'fail' => (int)($rows[$s['id']]['fail_at'] ?? 0) > time() - YT_PAUSE], $subs)];
+    return ['posts' => medien_sfw_filter($page, $favs), 'more' => count($all) > $limit, 'hidden' => $hidden, 'offen' => $st['offen'], 'bremse' => $st['bremse'], 'limit' => $st['limit'],
+        'hinweis' => yt_hinweis($st), 'total' => count($want),
+        'channels' => array_map(fn($s) => ['id' => $s['id'], 'name' => $names[$s['id']], 'fail' => (int)($rows[$s['id']]['fail_at'] ?? 0) > time() - YT_PAUSE, 'alt' => isset($old[$s['id']])], $subs)];
 }
 
 // ---------------------------------------------------------------- SponsorBlock
 
 /**
- * Überspring-Stellen eines Videos (alle Kategorien, 6 h zwischengespeichert, auch leer). Der Dienst bekommt nur die ersten 5 Zeichen der
- * SHA-256-Prüfsumme und antwortet mit allen passenden Videos; wir nehmen nur die exakt passende videoID. Ausfall ⇒ [] (Video läuft normal).
+ * Überspring-Stellen eines Videos (alle Kategorien). Der Dienst bekommt nur die ersten 5 Zeichen der SHA-256-Prüfsumme und antwortet mit
+ * allen passenden Videos; zwischengespeichert (6 h, auch leer) wird nach genau diesem Anfang, ausgegeben nur die exakt passende videoID.
+ * $fetch = false: nur Zwischenspeicher („Ansicht als Rolle“). Höchstens 30 Abrufe je Minute und Konto; 429/5xx/Ausfall ⇒ 5 Minuten Pause
+ * für alle. In jedem dieser Fälle []: das Video läuft normal.
  * @return list<array{0:float,1:float,2:string}>
  */
-function yt_segments(string $vid): array {
+function yt_segments(string $vid, int $uid = 0, bool $fetch = true): array {
     if (!preg_match(MEDIEN_YT_VID, $vid)) return [];
-    if (($c = medien_cache_get('sb|' . $vid, 21600)) !== null) {
-        if (isset($c['s']) && is_array($c['s'])) return array_map(fn($x) => [(float)$x[0], (float)$x[1], (string)$x[2]], $c['s']);
-        if ((int)($c['fail'] ?? 0) > time() - 300) return [];
-    }
+    $pre = substr(hash('sha256', $vid), 0, 5);
+    $pick = fn(array $all) => array_map(fn($x) => [(float)$x[0], (float)$x[1], (string)$x[2]], (array)($all[$vid] ?? []));
+    if (($c = medien_cache_get('sbp|' . $pre, 21600)) !== null && is_array($c['v'] ?? null)) return $pick($c['v']);
+    if (!$fetch || medien_cache_get('sb-pause', 300) !== null) return [];
+    require_once __DIR__ . '/nexuswarn.php';
+    if (nw_rate_over('yt-sb|' . $uid, 30)) return [];
     require_once __DIR__ . '/../core/netguard.php';
-    $url = YT_SB_HOST . '/api/skipSegments/' . substr(hash('sha256', $vid), 0, 5) . '?categories=' . rawurlencode(json_encode(array_keys(YT_SB_CATS))) . '&actionTypes=' . rawurlencode('["skip"]');
+    $url = YT_SB_HOST . '/api/skipSegments/' . $pre . '?categories=' . rawurlencode(json_encode(array_keys(YT_SB_CATS))) . '&actionTypes=' . rawurlencode('["skip"]');
     $r = net_fetch($url, ['headers' => ['Accept: application/json'], 'timeout' => 6, 'connect' => 4, 'redirects' => 0, 'max' => 2 * 1048576]);
     $j = (int)$r['code'] === 200 ? json_decode((string)$r['body'], true) : null;
-    if ((int)$r['code'] !== 404 && !is_array($j)) { medien_cache_set('sb|' . $vid, ['fail' => time()]); return []; }
-    $out = [];
+    if ((int)$r['code'] !== 404 && !is_array($j)) { medien_cache_set('sb-pause', ['t' => time()]); return []; }
+    $all = [];
     foreach (is_array($j) ? $j : [] as $v) {
-        if (!is_array($v) || ($v['videoID'] ?? null) !== $vid) continue;
+        $id = is_array($v) ? ($v['videoID'] ?? null) : null;
+        if (!is_string($id) || !preg_match(MEDIEN_YT_VID, $id)) continue;
         foreach ((array)($v['segments'] ?? []) as $s) {
             $g = is_array($s) ? ($s['segment'] ?? null) : null;
             if (!is_array($g) || count($g) !== 2 || !isset($g[0], $g[1]) || !(is_int($g[0]) || is_float($g[0])) || !(is_int($g[1]) || is_float($g[1]))) continue;
             if (!is_finite((float)$g[0]) || !is_finite((float)$g[1]) || $g[0] < 0 || $g[1] <= $g[0] || $g[1] > 86400) continue;
             $cat = $s['category'] ?? null;
             if (!is_string($cat) || !isset(YT_SB_CATS[$cat]) || ($s['actionType'] ?? 'skip') !== 'skip') continue;
-            $out[] = [(float)$g[0], (float)$g[1], $cat];
-            if (count($out) >= 100) break 2;
+            if (count($all[$id] ?? []) >= 100) break;
+            $all[$id][] = [(float)$g[0], (float)$g[1], $cat];
         }
+        if (isset($all[$id])) usort($all[$id], fn($a, $b) => $a[0] <=> $b[0]);
     }
-    usort($out, fn($a, $b) => $a[0] <=> $b[0]);
-    medien_cache_set('sb|' . $vid, ['s' => $out]);
+    medien_cache_set('sbp|' . $pre, ['v' => $all]);
+    return $pick($all);
+}
+/** Überlappende und aneinanderstoßende Stellen zu einem Bereich zusammenfassen („Rückgängig“ gilt dann für das Ganze); $s nach Anfang sortiert */
+function yt_segments_merge(array $s): array {
+    $out = [];
+    foreach ($s as $x) {
+        $n = count($out) - 1;
+        if ($n >= 0 && $x[0] <= $out[$n][1] + 0.1) $out[$n][1] = max($out[$n][1], $x[1]);
+        else $out[] = $x;
+    }
     return $out;
 }
 
@@ -318,11 +400,12 @@ function yt_api(?array $me, array $G, string $act, array $in): ?array {
     if (empty($G['member'])) throw new NsfwError('Dafür fehlt deiner Rolle das Recht „Medien“.');
     $uid = (int)$G['uid'];
     $str = fn(string $k) => is_string($in[$k] ?? null) ? $in[$k] : '';
-    if (in_array($act, ['yt_feed', 'yt_segmente', 'yt_sub_add', 'yt_import', 'yt_export', 'yt_block_add'], true) && medien_rate_over('yt', false)) throw new NsfwError('Zu viele Anfragen – bitte kurz warten.');
+    $kurz = in_array($act, ['yt_feed', 'yt_segmente', 'yt_sub_add', 'yt_export', 'yt_block_add'], true) && medien_rate_over('yt', false);
+    if ($kurz && !in_array($act, ['yt_feed', 'yt_segmente'], true)) throw new NsfwError('Zu viele Anfragen – bitte kurz warten.');
     $lists = fn() => ['subs' => yt_subs_list($uid), 'blocks' => yt_blocks($uid)];
     switch ($act) {
         case 'yt_list': return $lists() + ['prefs' => yt_prefs($uid)];
-        case 'yt_feed': return yt_feed($me, $str('channel'), (int)($str('limit') ?: 40), empty($me['preview']));
+        case 'yt_feed': return yt_feed($me, $str('channel'), (int)($str('limit') ?: 40), empty($me['preview']), $kurz);   // gebremst: letzter Stand, der Browser fragt später nach
         case 'yt_sub_add':
             [$id, $name] = $str('channel') !== '' ? [$str('channel'), $str('name')] : yt_resolve($str('input'));
             $r = yt_sub_add($uid, $id, $name);
@@ -334,6 +417,8 @@ function yt_api(?array $me, array $G, string $act, array $in): ?array {
             yt_sub_clear($uid);
             return $lists() + ['msg' => 'Alle Abos gelöscht.'];
         case 'yt_import':
+            require_once __DIR__ . '/nexuswarn.php';
+            if (nw_rate_over('yt-import|' . $uid, YT_IMPORT_JE_MINUTE)) throw new NsfwError('Höchstens ' . YT_IMPORT_JE_MINUTE . ' Importe je Minute – bitte kurz warten.');
             $r = yt_import($uid, $str('text'));
             return $lists() + ['msg' => $r['neu'] . ' neu, ' . $r['da'] . ' schon da, ' . $r['ungueltig'] . ' ungültig' . ($r['voll'] ? ', ' . $r['voll'] . ' über der Grenze von ' . YT_SUBS_MAX : '') . '.', 'result' => $r];
         case 'yt_export': return ['opml' => yt_opml($uid)];
@@ -344,7 +429,9 @@ function yt_api(?array $me, array $G, string $act, array $in): ?array {
         case 'yt_prefs': return ['prefs' => yt_prefs_save($uid, $in), 'msg' => 'Gespeichert.'];
         case 'yt_segmente':
             $p = yt_prefs($uid);
-            return ['segments' => $p['sponsor'] && $p['cats'] ? array_values(array_filter(yt_segments($str('id')), fn($s) => in_array($s[2], $p['cats'], true))) : []];
+            if (!$p['sponsor'] || !$p['cats']) return ['segments' => []];
+            $s = yt_segments($str('id'), $uid, empty($me['preview']) && !$kurz);
+            return ['segments' => yt_segments_merge(array_values(array_filter($s, fn($x) => in_array($x[2], $p['cats'], true))))];
     }
     return null;
 }
@@ -389,7 +476,8 @@ function yt_settings_html(int $uid): string {
         . $cb('ytSb', 'Sponsoren-Stellen überspringen (SponsorBlock)', $p['sponsor'], ' data-ytpref="sponsor"')
         . '<fieldset class="yt-cats" id="ytCats"' . ($p['sponsor'] ? '' : ' disabled') . '><legend class="small">Was überspringen?</legend>' . $cats . '</fieldset>'
         . '<p class="muted small">Unser Server fragt SponsorBlock nur mit einem kurzen Prüfsummen-Anfang – der Dienst erfährt weder das Video noch dich.<br>'
-        . 'Nutzt SponsorBlock-Daten von <a href="https://sponsor.ajay.app/" target="_blank" rel="noopener noreferrer">https://sponsor.ajay.app/</a> (CC BY-NC-SA 4.0)</p></section>'
+        . 'Nutzt SponsorBlock-Daten von <a href="https://sponsor.ajay.app/" target="_blank" rel="noopener noreferrer">https://sponsor.ajay.app/</a> (<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>)<br>'
+        . 'Der Dienst läuft hinter Cloudflare (US-Anbieter, US CLOUD Act). Darum ist die Funktion zu Beginn aus.</p></section>'
         . '<section class="cm-card sz-m yt-card" aria-labelledby="ytAboT"><h2 id="ytAboT">YouTube-Abos</h2>'
         . '<form class="yt-row" id="ytAdd"><label class="md-f md-q"><span>Kanal-Kennung (UC…), @handle oder Adresse</span><input type="text" name="input" maxlength="200" autocomplete="off" required></label><button type="submit" class="btn btn-sm btn-gold">Abonnieren</button></form>'
         . '<div class="yt-row"><label class="md-f md-q"><span>Importieren: subscriptions.csv (Google Takeout) oder OPML, höchstens 1 MB</span><input type="file" id="ytFile" accept=".csv,.opml,.xml,text/csv,text/xml"></label></div>'

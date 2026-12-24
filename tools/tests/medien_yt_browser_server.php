@@ -33,6 +33,7 @@ file_put_contents($tmp . '/sa.env', "GN_SOCIALAPI_URL='http://127.0.0.1:9999'\nG
 $mock = $tmp . '/mock.php';
 file_put_contents($mock, '<?php putenv("GN_SOCIALAPI_ENV=' . $tmp . '/sa.env"); putenv("GN_SOCIALAPI_URL"); putenv("GN_SOCIALAPI_KEY");'
     . ' $GLOBALS["__sa_transport"] = function ($url, $h, $b) { $p = rawurldecode((string)parse_url($url, PHP_URL_PATH)); $f = json_decode(file_get_contents(' . var_export($tmp . '/feeds.json', true) . '), true);'
+    . ' if (str_starts_with($p, "/v1/youtube/feed/UCm")) { $c = (int)@file_get_contents(' . var_export($tmp . '/n', true) . ') + 1; file_put_contents(' . var_export($tmp . '/n', true) . ', (string)$c); return $c % 20 === 0 ? [429, json_encode(["error" => ["code" => "upstream_budget"]])] : [200, json_encode(["ok" => true, "items" => []])]; }'
     . ' if (preg_match("#^/v1/youtube/feed/(.+)$#", $p, $m)) return isset($f[$m[1]]) ? [200, json_encode(["ok" => true, "items" => $f[$m[1]]])] : [502, "{}"]; return [404, "{}"]; };'
     . ' $GLOBALS["__net_resolve"] = fn($h) => ["93.184.216.34"];'
     . ' $GLOBALS["__net_http"] = function ($m, $url, $ip, $hd, $b) {'

@@ -16,11 +16,11 @@
     const HK = 'md-yt-hist-' + M.D.uid, ON = 'md-yt-hist-on-' + M.D.uid;
     const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
     const histOn = () => ls.get(ON) === '1';
-    function hist() { if (!histOn()) return []; try { const l = JSON.parse(ls.get(HK) || '[]'); return Array.isArray(l) ? l.filter(x => x && x.p && VID.test(x.p.id)) : []; } catch (e) { return []; } }
+    function hist() { if (!histOn()) return []; try { const l = JSON.parse(ls.get(HK) || '[]'); return Array.isArray(l) ? l.filter(x => x && x.p && VID.test(x.p.id) && !x.p.unrated) : []; } catch (e) { return []; } }
     const histSave = l => ls.set(HK, JSON.stringify(l.slice(0, 300)));
     if (!histOn()) ls.del(HK);
     function remember(p, pos, dur) {
-        if (!histOn()) return;
+        if (!histOn() || p.unrated) return;   // unbekannte Altersfreigabe wird nie gemerkt
         const l = hist(), old = l.find(x => x.p.id === p.id);
         const e = { p, pos: pos === null ? (old ? old.pos : 0) : pos, dur: dur || (old ? old.dur : 0), at: Date.now() };
         histSave([e].concat(l.filter(x => x.p.id !== p.id)));
@@ -163,7 +163,7 @@
     const chan = $('#ytChan');
     function feed() {
         const my = ++run;
-        let waits = 0, total = 0;
+        let waits = 0, total = 0, last = Infinity;
         dirty = false;
         const box = $('#mdSubs'), info = $('#ytInfo'), load = $('#ytLoad');
         if (!box.childElementCount) box.innerHTML = '<p class="muted">Lade …</p>';
@@ -171,20 +171,23 @@
             if (my !== run) return;
             total = r.total;
             const sel = chan.value;
-            chan.innerHTML = '<option value="">Alle Kanäle</option>' + r.channels.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name + (c.fail ? ' (nicht erreichbar)' : '')) + '</option>').join('');
+            chan.innerHTML = '<option value="">Alle Kanäle</option>' + r.channels.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name + (c.fail ? ' (nicht erreichbar)' : c.alt ? ' (nicht aktuell)' : '')) + '</option>').join('');
             chan.value = sel;
             const at = document.activeElement, i = at && box.contains(at) ? at.dataset.i : undefined;
             if (r.posts.length) M.renderGrid(box, r.posts);
             else { box._list = []; box.innerHTML = '<p class="muted">' + (!r.channels.length ? 'Noch keine Abos – unter „Einstellungen“ hinzufügen oder importieren, oder in der Großansicht „Kanal abonnieren“.' : r.offen ? 'Lade …' : 'Keine Videos.') + '</p>'; }
             if (i !== undefined) { const el = box.querySelector('[data-i="' + i + '"]'); if (el) el.focus({ preventScroll: true }); }
             $('#ytMore').hidden = !r.more;
-            const failed = r.channels.filter(c => c.fail).length;
-            info.textContent = [r.hidden ? r.hidden + ' ausgeblendet (Sperrliste/Shorts)' : '', failed ? failed + ' Kanäle gerade nicht erreichbar' : ''].filter(Boolean).join(' · ');
-            load.hidden = !r.offen;
-            if (r.offen) {
+            const failed = r.channels.filter(c => c.fail).length, old = r.channels.filter(c => c.alt).length;
+            info.textContent = [r.hinweis, r.hidden ? r.hidden + ' ausgeblendet (Sperrliste/Shorts)' : '', failed ? failed + ' Kanäle gerade nicht erreichbar' : '', old ? old + ' Kanäle nicht aktuell' : ''].filter(Boolean).join(' · ');
+            const stop = !!r.limit || r.bremse === 'tag';   // heute nicht mehr
+            load.hidden = !r.offen || stop;
+            if (!r.bremse || r.offen < last) waits = 0;   // Fortschritt ⇒ Geduld zurücksetzen
+            last = r.offen;
+            if (r.offen && !stop) {
                 $('#ytProg').value = total ? (total - r.offen) / total : 0;
                 $('#ytProgT').textContent = (total - r.offen) + ' von ' + total + ' Kanälen';
-                if (r.bremse && ++waits > 6) { load.hidden = true; info.textContent = 'YouTube bremst gerade – später „Aktualisieren“.'; return; }
+                if (r.bremse && ++waits > 6) { load.hidden = true; info.textContent = (r.bremse === 'dienst' ? 'Der Dienst für YouTube antwortet nicht' : 'YouTube bremst gerade') + ' – später „Aktualisieren“.'; return; }
                 setTimeout(() => { if (my === run && !$('[data-pane=ytsubs]').hidden) step(); else if (my === run) dirty = true; }, r.bremse ? 20000 : 600);
             }
         }).catch(x => { if (my !== run) return; load.hidden = true; box.innerHTML = '<p class="md-error" role="alert">' + gnUi('warnung') + ' ' + esc(x.message) + '</p>'; });

@@ -37,6 +37,7 @@
         if (!$('[data-pane="' + n + '"]')) n = 'start';
         $$('#mdTabs [data-tab]').forEach(b => { const on = b.dataset.tab === n; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
         $$('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== n; });
+        markSource();
         if (n === 'favs') loadFavs();
         if (n === 'saved') loadSaved();
         document.dispatchEvent(new CustomEvent('md:tab', { detail: n }));
@@ -60,10 +61,15 @@
     const last = store.get('last', null);
     prov.value = last && SRC[last.provider] ? last.provider : (D.default || Object.keys(SRC)[0] || '');
     if (last && SRC[last.provider]) { form.q.value = last.q || ''; form.order.value = last.order || 'new'; }
+    /** Quelle links nur in der Suche als aktiv markieren */
+    function markSource() {
+        const search = $('[data-pane=search]'), sel = $('#mdProv');
+        $$('[data-quelle]').forEach(b => { if (search && !search.hidden && sel && b.dataset.quelle === sel.value) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+    }
     function provChanged() {
         const p = SRC[prov.value];
         if (!p) return;
-        $$('[data-quelle]').forEach(b => { if (b.dataset.quelle === prov.value) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+        markSource();
         $('#mdHint').textContent = p.hint;
         const cats = $('#mdCats');
         if (p.cats) {
@@ -150,11 +156,12 @@
             ? '<video controls playsinline preload="metadata"' + (calm ? '' : ' autoplay') + ' loop muted src="' + esc(p.media[0].src) + '"' + (p.media[0].poster ? ' poster="' + esc(p.media[0].poster) + '"' : '') + '></video>'
             : p.video ? media('video', sources(p, 'url'), 'controls playsinline loop muted' + (calm ? '' : ' autoplay'))
             : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"');
-        $('#mdLbSide').innerHTML = '<h2 class="md-lbtitle">' + srcImg(P, 22) + esc(P.name) + ' #' + esc(p.id) + '</h2>' + (p.title ? '<p class="small">' + esc(p.title) + '</p>' : '')
-            + '<p class="muted small">' + (p.w ? esc(p.w + '×' + p.h) + ' · ' : '') + esc(String(p.ext || '').toUpperCase()) + (p.score ? ' · ' + esc(p.score) : '') + '</p>'
+        const vid = !!VIDEO[p.provider];   // YouTube/Twitch: keine Nummer, kein Dateityp
+        $('#mdLbSide').innerHTML = '<h2 class="md-lbtitle">' + srcImg(P, 22) + esc(P.name) + (vid ? '' : ' #' + esc(p.id)) + '</h2>' + (p.title ? '<p class="small">' + esc(p.title) + '</p>' : '')
+            + (vid ? '' : '<p class="muted small">' + (p.w ? esc(p.w + '×' + p.h) + ' · ' : '') + esc(String(p.ext || '').toUpperCase()) + (p.score ? ' · ' + esc(p.score) : '') + '</p>')
             + '<div class="md-acts">' + (D.member ? '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav" aria-pressed="' + (p.fav ? 'true' : 'false') + '">' + (p.fav ? 'Favorit' : '☆ Favorit') + '</button>' : '')
             + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">Zur Quelle</a></div>'
-            + (p.artists && p.artists.length ? '<h3>Künstler</h3><p class="small">' + p.artists.map(esc).join(', ') + '</p>' : '')
+            + (p.artists && p.artists.length ? '<h3>' + (p.provider === 'youtube' ? 'Kanal' : p.provider === 'twitch' ? 'Streamer' : 'Künstler') + '</h3><p class="small">' + p.artists.map(esc).join(', ') + '</p>' : '')
             + (p.tags && p.tags.length ? '<h3>Tags</h3><div class="md-tags">' + p.tags.slice(0, 60).map(t => '<button type="button" class="md-chip" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' : '')
             + '<p class="muted small">← → blättern (im angeklickten Video: spulen) · Esc schließen</p>';
         $$('.md-nav', lb).forEach(b => { b.hidden = lbList.length < 2; });
@@ -202,11 +209,13 @@
     });
     document.addEventListener('keydown', e => {
         if (lb.hidden || document.querySelector('.gn-lock')) return;   // Sperre davor: Tasten gehören ihr
+        const field = e.target && e.target.closest && e.target.closest('select, input, textarea, iframe, [contenteditable]:not([contenteditable=false])');
         if (e.key === 'Escape') closeLb();
+        else if (field && e.key !== 'Tab') return;   // Pfeiltasten gehören dem Feld, nicht dem Blättern
         else if (e.key === 'ArrowRight' && lbList.length > 1) { lbIdx = (lbIdx + 1) % lbList.length; render(); }
         else if (e.key === 'ArrowLeft' && lbList.length > 1) { lbIdx = (lbIdx - 1 + lbList.length) % lbList.length; render(); }
         else if (e.key === 'Tab') {   // Fokus bleibt in der Großansicht
-            const f = $$('button:not([hidden]), a[href], video', lb).filter(x => x.offsetParent !== null);
+            const f = $$('button:not([hidden]), a[href], video, select, input, textarea, iframe', lb).filter(x => x.offsetParent !== null && !x.disabled);
             if (!f.length) return;
             if (!lb.contains(document.activeElement)) { e.preventDefault(); f[0].focus(); }
             else if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }

@@ -134,7 +134,7 @@ if ($method === 'POST') {
         session_write_close();
         switch ($act) {
             case 'search':
-                $favs = $G['member'] ? array_flip(array_column(medien_sfw_favs($uid), 'key')) : [];
+                $favs = $G['member'] ? array_flip(array_column(medien_sfw_favs($uid, $me), 'key')) : [];
                 $r = medien_sfw_search($uid, (string)($in['provider'] ?? 'e926'), (string)($in['q'] ?? ''), (string)($in['order'] ?? 'new'), (int)($in['page'] ?? 1), (int)($in['limit'] ?? 40),
                     (string)($in['cursor'] ?? ''), $favs);
                 if ($G['member'] && ($in['provider'] ?? '') === 'youtube') {   // eigene Sperrliste und „Shorts ausblenden“
@@ -145,12 +145,13 @@ if ($method === 'POST') {
                 if ($own) $r['posts'] = ma_annotate($r['posts'], 'sfw', $uid, true);
                 $send(200, $r);
             case 'favs':
-                $r = medien_sfw_filter(medien_sfw_favs($uid), array_flip(array_column(medien_sfw_favs($uid), 'key')));
+                $favs = medien_sfw_favs($uid, $me);
+                $r = medien_sfw_filter($favs, array_flip(array_column($favs, 'key')));
                 $send(200, ['posts' => $own ? ma_annotate($r, 'sfw', $uid, false) : ($guest ? $r : ma_strip($r))]);
             case 'fav_toggle':
                 $p = medien_sfw_post_from_input((string)($in['post'] ?? ''));
                 if ($own && ($dlt = ma_fav_tokens((string)($in['post'] ?? ''), $uid))) $p['dlt'] = $dlt;
-                $on = medien_sfw_fav_toggle($uid, $p);
+                $on = medien_sfw_fav_toggle($uid, $p, $me);
                 $send(200, ['fav' => $on, 'msg' => $on ? 'Zu den Favoriten.' : 'Aus den Favoriten entfernt.']);
             case 'saved':
                 $send(200, ['items' => medien_sfw_saved($uid)]);
@@ -174,7 +175,7 @@ if ($G['mode'] === 'nsfw') { require_once __DIR__ . '/inc/modules/auszeit18.php'
 
 $sources = medien_sfw_sources($uid);
 $saved = $G['member'] ? medien_sfw_saved($uid) : [];
-$favCount = $G['member'] ? count(medien_sfw_favs($uid)) : 0;
+$favCount = $G['member'] ? count(medien_sfw_favs($uid, $me)) : 0;
 $index = $guest && ($_SERVER['QUERY_STRING'] ?? '') === '';   // nur die Startansicht für Gäste darf in Suchmaschinen
 $host = strtolower((string)preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
 $ma = '';

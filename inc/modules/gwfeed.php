@@ -515,12 +515,14 @@ function gwf_share_wipe(int $uid): int {
 function gwf_delete_user(int $uid): void {
     if ($uid <= 0) return;
     try { gwf_schema(); } catch (Throwable $e) { error_log('gwfeed: Löschen beim Konto-Löschen – ' . get_class($e)); }
+    try { $have = db_tables(site_db()); } catch (Throwable $e) { error_log('gwfeed: Löschen beim Konto-Löschen – ' . get_class($e)); return; }
     foreach ([['DELETE FROM strip_optin WHERE user_id = ?'], ['DELETE FROM gwf_share WHERE user_id = ?'], ['DELETE FROM gwf_share_log WHERE user_id = ?'],
               ["DELETE FROM gwf_hidden WHERE author_uid = ? AND reason = '" . GWF_HIDE_SELF . "'"], ['UPDATE gwf_hidden SET author_uid = 0 WHERE author_uid = ?'],
               ['UPDATE gwf_hidden SET by_id = 0 WHERE by_id = ?'], ['UPDATE gwf_reports SET reporter_uid = 0 WHERE reporter_uid = ?'],
               ['UPDATE gwf_reports SET author_uid = 0 WHERE author_uid = ?'], ['UPDATE gwf_reports SET resolver = 0 WHERE resolver = ?'],
               ['DELETE FROM gwf_report_block WHERE user_id = ?'], ['UPDATE gwf_report_block SET by_id = 0 WHERE by_id = ?'], ['DELETE FROM gwf_notify WHERE user_id = ?'],
               ['DELETE FROM gwf_strike WHERE user_id = ?']] as [$sql]) {
+        if (!preg_match('/^(?:DELETE FROM|UPDATE) (\w+)/', $sql, $m) || !in_array($m[1], $have, true)) continue;   // nie angelegte Tabelle (z. B. GhostStrip unbenutzt)
         try { site_db()->prepare($sql)->execute([$uid]); } catch (Throwable $e) { error_log('gwfeed: Löschen beim Konto-Löschen – ' . get_class($e)); }
     }
 }

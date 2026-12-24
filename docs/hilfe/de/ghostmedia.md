@@ -22,6 +22,6 @@ YouTube gehört Google, einem US-Anbieter (US CLOUD Act). Die Quelle ist darum n
 
 Erst wenn du **Von YouTube laden** wählst, verbindet sich dein Browser mit Google.
 
-- **SponsorBlock** (zu Beginn aus): überspringt Sponsoren-Stellen; mit **Rückgängig** siehst du die Stelle doch. Unser Server fragt nur mit einem kurzen Prüfsummen-Anfang – der Dienst erfährt weder das Video noch dich. Nutzt SponsorBlock-Daten von https://sponsor.ajay.app/ (CC BY-NC-SA 4.0).
+- **SponsorBlock** (zu Beginn aus): überspringt Sponsoren-Stellen; mit **Rückgängig** siehst du die Stelle doch. Unser Server fragt nur mit einem kurzen Prüfsummen-Anfang – der Dienst erfährt weder das Video noch dich. Nutzt SponsorBlock-Daten von https://sponsor.ajay.app/ (CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/). Der Dienst läuft hinter Cloudflare (US-Anbieter, US CLOUD Act); darum ist die Funktion zu Beginn aus.
 - **Schlaftimer** (15, 30, 60 Minuten oder nach diesem Video) und auf Wunsch **nächstes Video** am Ende.
 - **Verlauf** (zu Beginn aus): bleibt nur auf diesem Gerät, mit „weiter ab“. Beim Ausschalten wird er gelöscht.
