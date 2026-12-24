@@ -2386,11 +2386,11 @@ nc_tool_long() {   # nc_tool_long NAME WERT… -- OCC-ARG… – im Hintergrund 
     while [ $# -gt 0 ] && [ "$1" != -- ]; do spec+=("$1"); shift; done; shift
     if [ -z "${GN_NCT_BG:-}" ] && nc_tool_bg "${spec[@]}"; then return 0; fi
     nc_tool_lock 60 || die "Es läuft schon ein Nextcloud-Werkzeug im Hintergrund (Sperre $NC_TOOL_LOCK) – dessen Stand bleibt stehen."
-    nc_tool_job läuft "${spec[*]}"
     # abgebrochen (systemctl stop, Zeitlimit, Strg+C): Endstand statt eines ewigen „läuft“ (SIGKILL fängt die Anzeige ab: „läuft“ ohne aktive Einheit)
     o=$(mktemp) || die "mktemp"; rc=0
     # N5: occ im Container läuft nach einem Abbruch evtl. weiter – das sagt der Endstand ehrlich; die Zwischendatei wird gelöscht
     trap 'rm -f "'"$o"'"; nc_tool_job Fehler "'"${spec[*]}"' – abgebrochen (occ läuft im Container evtl. noch weiter)"; exit 143' TERM INT HUP
+    nc_tool_job läuft "${spec[*]}"   # erst nach dem trap: ein Abbruch im ersten Moment hinterließ sonst ein ewiges „läuft“
     nc_tool_run "$@" > "$o" || rc=$?
     cat "$o"
     if [ "$rc" = 0 ]; then nc_tool_job ok "${spec[*]} – fertig" "$o"; else nc_tool_job Fehler "${spec[*]} – Fehler (rc=$rc)" "$o"; fi
