@@ -491,6 +491,8 @@ teil mstdnfork_root_test bash "$HERE/mstdnfork_root_test.sh"
 teil cloud_root_test bash "$HERE/cloud_root_test.sh"
 # 🖼 Medien-Ablage (Block „gn-medienablage“: nur Minuten-Timer als Webseiten-Benutzer, Liste vergebener Sub-Accounts ohne Geheimnisse)
 teil medien_ablage_root_test bash "$HERE/medien_ablage_root_test.sh"
+# ⬇ Video-Downloader (Block „gn-videodl“: Minuten-Timer als Webseiten-Benutzer, yt-dlp auch ohne Bot)
+teil video_dl_root_test bash "$HERE/video_dl_root_test.sh"
 teil medien_box_root_test bash "$HERE/medien_box_root_test.sh"
 # internes Postfach (Block „gn-postfach“: Postfix nur lokal, Port 25 nie öffentlich, SASL 0600)
 teil postfach_root_test bash "$HERE/postfach_root_test.sh"
