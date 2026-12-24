@@ -6,6 +6,7 @@
  * inc/modules/medien_nsfw.php). Tore, Modus und SFW-Prüfung: inc/modules/medien.php – bei JEDER Anfrage neu geprüft.
  *   medien.php                 Startansicht (Modus je Konto, Standard SFW)
  *   medien.php?modus=sfw|nsfw  Modus wechseln (NSFW nur mit allen Toren; beim ersten Mal Altersbestätigung)
+ *   medien.php?vdl=ID          Video-Downloader „Auf mein Gerät“ (inc/modules/video_dl.php): nur eigene Datei, Recht bei jedem Abruf
  *   medien.php?img=…&s=…[&m=sfw]  Bild-Proxy (signiert; im SFW-Modus nur SFW-Signatur und SFW-Rechner)
  *   POST act=…                 Aktionen (JSON). Gäste: nur „search“ (Herkunft geprüft, Rate-Limit je IP); alles andere braucht Anmeldung + CSRF.
  */
@@ -53,6 +54,16 @@ if (isset($_GET['box']) && !$guest && in_array($method, ['GET', 'HEAD'], true)) 
     }
 }
 
+// ---------------------------------------------------------------- Video-Downloader: fertige Datei (ohne Recht wie jeder unbekannte Parameter)
+if (isset($_GET['vdl']) && !$guest && in_array($method, ['GET', 'HEAD'], true)) {
+    require_once __DIR__ . '/inc/modules/video_dl.php';
+    if ($file = vd_serve($me, (int)$_GET['vdl'], (string)($_SERVER['HTTP_RANGE'] ?? ''))) {
+        if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+        vd_emit($file, $method === 'HEAD');
+        exit;
+    }
+}
+
 // ---------------------------------------------------------------- Aktionen (JSON)
 if ($method === 'POST') {
     $act = (string)($_POST['act'] ?? '');
@@ -94,6 +105,10 @@ if ($method === 'POST') {
         $own = false;
         if (!$guest) { require_once __DIR__ . '/inc/modules/medien_ablage.php'; $own = ma_allowed($me); }
         if ($own && str_starts_with($act, 'ablage_')) $send(200, ma_api($me, $G, $act, $in));
+        if (!$guest && $G['mode'] !== 'nsfw' && str_starts_with($act, 'vdl_')) {   // Video-Downloader (nur SFW-Modus); ohne Recht wie jede unbekannte Aktion
+            require_once __DIR__ . '/inc/modules/video_dl.php';
+            if (vd_sources($me)) $send(200, vd_api($me, $act, $in) + ['ok' => true]);
+        }
         if ($G['mode'] === 'nsfw' && str_starts_with($act, 'box_')) {   // ohne Recht: weiter unten wie jede unbekannte Aktion
             require_once __DIR__ . '/inc/modules/medien_box.php';
             if (($r = mbx_api($me, $G, $act, $in)) !== null) $send(200, $r + ['ok' => true]);
@@ -178,7 +193,9 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
 $tools = !$G['member'] ? '' : '<section class="mdl-box" aria-labelledby="mdlToolT"><h2 id="mdlToolT">Werkzeuge</h2>'
     . '<button type="button" class="btn btn-sm" id="mdSave" title="Suche speichern">' . gn_ui('anheften') . ' Suche merken</button>'
     . '<button type="button" class="btn btn-sm" data-go="saved">Gespeicherte Suchen öffnen</button></section>';
-$right = medien_leiste_rechts($ma !== '' ? 'Download und Werkzeuge' : 'Werkzeuge', ($ma !== '' ? ma_side_html() : '') . $tools);
+$vd = '';
+if (!$guest) { require_once __DIR__ . '/inc/modules/video_dl.php'; if (vd_sources($me)) $vd = vd_side_html($me); }   // nur mit Einzelrecht steht etwas davon im HTML
+$right = medien_leiste_rechts($ma !== '' || $vd !== '' ? 'Download und Werkzeuge' : 'Werkzeuge', ($ma !== '' ? ma_side_html() : '') . $vd . $tools);
 $tabs = ['start' => 'Start', 'search' => 'Suche'] + ($G['member'] ? ['favs' => 'Favoriten', 'saved' => 'Gespeichert'] : []) + ($ma !== '' ? ['mysettings' => 'Einstellungen'] : []);
 ?>
 <body class="cm md-body mdl-page<?php echo $right === '' ? ' mdl-noright' : ''; ?>">
@@ -300,7 +317,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
 <?php endif; ?>
 
 <?php if ($ma !== ''): ?>
-    <div data-pane="mysettings" class="cm-grid nx-masonry" hidden><?php echo ma_card_html('cm-card sz-m'), ma_log_html('cm-card sz-m'); ?></div>
+    <div data-pane="mysettings" class="cm-grid nx-masonry" hidden><?php echo ma_card_html('cm-card sz-m'), ma_log_html('cm-card sz-m'), vd_channels_card_html('cm-card sz-m'); ?></div>
 <?php endif; ?>
     </main>
 </div>
@@ -314,6 +331,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
 </div>
 <script type="application/json" id="mdData"><?php echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
 <?php if ($ma !== '') echo ma_assets_html($G, $uid); ?>
+<?php if ($vd !== '') echo vd_assets_html($me); ?>
 <script src="assets/js/bild-auswahl.js"></script>
 <script src="assets/js/medien-player.js"></script>
 <script src="assets/js/medien.js"></script>

@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * Video-Downloader in GhostMedia (nur im HTML freigeschalteter Konten). Zeilen und Balken wie medien-ablage.css (.mda-recent, .mda-prog);
+ * Text ≥ 12px, Trefferflächen ≥ 28px (44px bei Touch), sichtbarer Fokus. */
+.vdl-form { display: flex; flex-direction: column; gap: 6px; }
+.vdl-form label { display: flex; flex-direction: column; gap: 3px; font-size: .8rem; color: var(--text-muted); }
+.vdl-form input, .vdl-form select { width: 100%; min-height: 36px; box-sizing: border-box; }
+.vdl-form .btn { min-height: 36px; }
+.vdl-form [hidden] { display: none; }
+.vdl-note, .vdl-msg { margin: 0 0 6px; font-size: .78rem; color: var(--text-muted); }
+.vdl-priv { color: var(--accent-gold, #f3c262); }
+.vdl-msg { margin-top: 6px; }
+.vdl-msg:empty { display: none; }
+.vdl-msg.bad { color: var(--accent-red, #ff8a8a); }
+.vdl-box li small { flex: 1 0 100%; font-size: .75rem; color: var(--text-muted); }
+.vdl-box li.st-fehler small { color: var(--accent-red, #ff8a8a); }
+.vdl-acts { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 0 100%; }
+.vdl-acts .btn, .vdl-card .btn { min-height: 32px; display: inline-flex; align-items: center; text-decoration: none; }
+.mda-recent .vdl-acts .btn { margin-top: 2px; }
+.vdl-card details p { margin: 6px 0 0; }
+
+/* Knopf auf YouTube-Kacheln */
+.vdl-wrap { position: relative; min-width: 0; }
+.vdl-wrap > [data-i] { width: 100%; }
+.vdl-wrap:has(> .broken) { display: none; }
+.vdl-dl { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+    border: 1px solid #5b6b80; border-radius: 8px; background: rgba(4, 6, 9, .88); color: #e2e8f0; font-size: 1rem; }
+.mda-selecting .vdl-dl { display: none; }
+.vdl-box :focus-visible, .vdl-card :focus-visible, .vdl-dl:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+@media (pointer: coarse) { .vdl-dl { width: 44px; height: 44px; } .vdl-form input, .vdl-form select, .vdl-form .btn, .vdl-acts .btn, .vdl-card .btn { min-height: 44px; } }
+@media (prefers-contrast: more) { .vdl-dl { border-color: #fff; } }

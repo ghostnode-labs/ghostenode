@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 37;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner
+const SITE_SCHEMA_VERSION = 38;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -49,6 +49,8 @@ const PERMISSIONS = [
     'ghosttranslate.use'     => ['GhostTranslate (uebersetzer.php): Texte übersetzen – nur, was man selbst abschickt; gemeinsames Zeichenkontingent mit Tagesgrenze', 'Community'],
     'ghosttranslate.manage'  => ['GhostTranslate verwalten (Zentrale): ein- und ausschalten, Monats- und Tagesgrenze, Zwischenspeicher, Verbrauch – nie der Schlüssel, protokolliert', 'Community'],
     'search.use'             => ['GhostSearch: eigene Suche (search.<domain>) – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins', 'Community'],
+    'media.dl_twitch'        => ['Video-Downloader: Twitch-VODs und Clips herunterladen – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins', 'Community'],
+    'media.dl_youtube'       => ['Video-Downloader: YouTube-Videos herunterladen (nur frei lizenzierte oder von Kanälen mit Erlaubnis) – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins', 'Community'],
     'ghostlinks.manage'      => ['GhostLinks moderieren (Zentrale): Meldungen, Links und Konten sperren, Ziele freigeben, Sperrliste – nur mit Zwei-Faktor-Anmeldung, protokolliert', 'Community'],
     'live.stream'            => ['GhostLive (live.php): selbst live senden – Sendefenster öffnen und Stream-Schlüssel holen (nur mit Zwei-Faktor-Anmeldung). Nur einzeln je Konto, nie über Rollen; nur Besitzerin/RootAdmin vergeben es', 'Community'],
     'live.moderate'          => ['GhostLive moderieren (Zentrale): laufende Sendung beenden und Not-Stopp – nur mit Zwei-Faktor-Anmeldung, protokolliert', 'Community'],
@@ -155,6 +157,8 @@ const PERMISSION_META = [
     'community.use' => ['community', '🫂'],
     'push.use' => ['konto', '🔔'],
     'search.use' => ['dienste', '🔎'],
+    'media.dl_twitch' => ['dienste', '⬇'],
+    'media.dl_youtube' => ['dienste', '⬇'],
     'contests.create' => ['community', '🏆'],
     'tutorials.write' => ['community', '✍'],
     'market.submit' => ['community', '📦'],
@@ -1386,6 +1390,28 @@ function site_migrate(PDO $db): void {
         ");
     }
     if ($version < 37 && !in_array('ordner', db_columns($db, 'medien_ablage'), true)) $db->exec("ALTER TABLE medien_ablage ADD COLUMN ordner TEXT NOT NULL DEFAULT ''");   // Unterordner im eigenen Speicher ('' = Hauptordner) – rein additiv
+    if ($version < 38) {   // Video-Downloader (inc/modules/video_dl.php): eigene Warteschlange – rein additiv
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS video_dl (
+                id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                quelle   TEXT NOT NULL DEFAULT '',
+                art      TEXT NOT NULL DEFAULT 'video',
+                vid      TEXT NOT NULL DEFAULT '',
+                qual     TEXT NOT NULL DEFAULT 'best',
+                ziel     TEXT NOT NULL DEFAULT 'geraet',
+                ordner   TEXT NOT NULL DEFAULT '',
+                status   TEXT NOT NULL DEFAULT 'neu',
+                fehler   TEXT NOT NULL DEFAULT '',
+                versuche INTEGER NOT NULL DEFAULT 0,
+                datei    TEXT NOT NULL DEFAULT '',
+                bytes    INTEGER NOT NULL DEFAULT 0,
+                created  INTEGER NOT NULL DEFAULT 0,
+                done     INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_video_dl_user ON video_dl(user_id);
+        ");
+    }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
     $db->commit();
     if ($version < 12) site_roles_seed($db);

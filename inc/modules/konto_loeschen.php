@@ -90,7 +90,7 @@ const KL_REGELN = [
     'site.invites' => [['n', 'created_by', ['created_by' => '@']]],
     'site.kofi_codes' => [['u', 'user_id', null]], 'site.kofi_members' => [['u', 'user_id', null]],
     'site.kofi_pending' => [['u', 'user_id', null], ['u', 'done_by', ['done_by' => 0]]],
-    'site.mail_app_pw' => [['u', 'user_id', null]], 'site.medien_ablage' => [['u', 'user_id', null]], 'site.medien_box_hidden' => [['u', 'by_id', ['by_id' => 0]]], 'site.mail_submit_log' => [['u', 'user_id', null]], 'site.mailcow_imap' => [['u', 'user_id', null]],
+    'site.mail_app_pw' => [['u', 'user_id', null]], 'site.medien_ablage' => [['u', 'user_id', null]], 'site.medien_box_hidden' => [['u', 'by_id', ['by_id' => 0]]], 'site.video_dl' => [['u', 'user_id', null]], 'site.mail_submit_log' => [['u', 'user_id', null]], 'site.mailcow_imap' => [['u', 'user_id', null]],
     'site.mcc_actions' => [['u', 'user_id', null]], 'site.mcc_codes' => [['u', 'user_id', null]], 'site.mcc_tokens' => [['u', 'user_id', null]],
     'site.mkt_assets' => [['u', 'owner', null]], 'site.mkt_packages' => [['u', 'owner', null]],
     'site.mkt_ratings' => [['u', 'user_id', null]], 'site.mkt_scene_keys' => [['u', 'user_id', null]], 'site.mkt_seller_badge' => [['u', 'user_id', null], ['c', 'vrc_id', null]],
@@ -659,6 +659,7 @@ function kl_club_weg(PDO $db, int $cid, array $have): void {
 /** Eigene Inhalte mit Dateien bzw. Kind-Zeilen: Marktplatz, Wettbewerbe, Tutorials, OAuth-Apps, Furry-Hub-Bilder, Poster */
 function kl_inhalte(array $x): void {
     $uid = $x['uid']; $db = site_db(); $u = [$uid];
+    if (kl_ids($db, 'video_dl', 'user_id', $u)) { require_once __DIR__ . '/video_dl.php'; vd_purge_user((int)$uid); }   // Video-Downloads samt Dateien
     if ($ids = kl_ids($db, 'mkt_assets', 'owner', $u)) {
         require_once __DIR__ . '/market2.php';
         foreach (kl_ids($db, 'mkt_assets', 'owner', $u, 'preview') as $f) if ((string)$f !== '') @unlink(mkt_asset_dir() . '/' . basename((string)$f));

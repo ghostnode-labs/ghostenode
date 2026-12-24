@@ -344,6 +344,7 @@
 
     // ---------- Großansicht
     window.mdAblage = {
+        folder,   // gewählter Ziel-Ordner ('' = Main, null = Name fehlt) – auch für andere Kästen der Leiste
         lightbox(p, acts) {
             if (!p || !p.dl || !acts) return;
             const b = el('button', { type: 'button', className: 'btn btn-sm mda-lbdl' });

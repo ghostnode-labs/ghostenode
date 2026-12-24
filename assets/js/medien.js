@@ -155,6 +155,7 @@
             + '<p class="muted small">← → blättern (im angeklickten Video: spulen) · Esc schließen</p>';
         $$('.md-nav', lb).forEach(b => { b.hidden = lbList.length < 2; });
         if (window.mdAblage) window.mdAblage.lightbox(p, $('#mdLbSide .md-acts'));
+        document.dispatchEvent(new CustomEvent('md:lightbox', { detail: { post: p, acts: $('#mdLbSide .md-acts') } }));
     }
     // ---------- YouTube/Twitch: Zwei-Klick – der Rahmen entsteht erst nach dem Klick, Adresse aus geprüfter ID (youtube-nocookie.com bzw. Twitch mit parent=eigene Domain)
     const VIDEO = { youtube: { label: 'Von YouTube laden (US-Anbieter, setzt Cookies)', who: 'YouTube (Google)' }, twitch: { label: 'Von Twitch laden (US-Anbieter, setzt Cookies)', who: 'Twitch (Amazon)' } };
