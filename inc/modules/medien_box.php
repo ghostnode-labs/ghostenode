@@ -381,8 +381,10 @@ function mbx_index_run(array $c, array $login, int $budget): array {
     $read = $problem === '' && !$queue;   // alles gelesen – was fehlt, gibt es nicht mehr (eine Obergrenze hält nur Neues draußen)
     $complete = $read && $limit === '';
     if ($read) $db->prepare('DELETE FROM medien_box WHERE seen < ?')->execute([$run]);
+    // nach einem behobenen Problem (z. B. Ordner wieder lesbar): aufgegebene Vorschauen einmal neu versuchen
+    if ($read && $state && empty($state['read'] ?? $state['ok'] ?? 0)) $db->exec('UPDATE medien_box SET thumb = 0 WHERE thumb < 0');
     $msg = trim($problem . ' ' . $limit);
-    set_setting(MBX_STATE, (string)json_encode(['run' => $run, 'at' => time(), 'ok' => $complete ? 1 : 0, 'msg' => $msg,
+    set_setting(MBX_STATE, (string)json_encode(['run' => $run, 'at' => time(), 'ok' => $complete ? 1 : 0, 'read' => $read ? 1 : 0, 'msg' => $msg,
         'count' => (int)$db->query('SELECT COUNT(*) FROM medien_box')->fetchColumn(), 'blocked' => $blocked, 'unreadable' => $unreadable], JSON_UNESCAPED_UNICODE));
     return ['ok' => $complete, 'msg' => $msg, 'count' => $count, 'blocked' => $blocked, 'unreadable' => $unreadable, 'limit' => $limit];
 }

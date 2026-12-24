@@ -14,7 +14,7 @@
 .ns-lbmedia .mbx-full { cursor: default; }
 @media (max-width: 760px) { .ns-lbmedia .mbx-prev { max-height: calc(58vh - 70px); } }
 .mbx-fetch, .mbx-fail { margin: 4px 0; font-size: .875rem; text-align: center; overflow-wrap: anywhere; }
-.mbx-again { min-height: 44px; }
+.btn.mbx-again { min-height: 44px; }
 .mbx-again:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .mbx-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
 

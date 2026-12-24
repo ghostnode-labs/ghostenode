@@ -251,7 +251,7 @@ function mbx_fetch(array $rows, int $timeout = 600, bool $background = false, ?s
     if (preg_match('/remote readdir|Permission denied/i', (string)$r['err'])) $why = 'ordner';
     $state = json_decode((string)setting(MBX_STATE, ''), true) ?: [];
     // abgeschnittene Liste sagt nichts über Fehlendes
-    $sure = !empty($state['ok']) && strlen((string)$r['out']) < MBX_LS_CAP;
+    $sure = !empty($state['read'] ?? $state['ok'] ?? 0) && strlen((string)$r['out']) < MBX_LS_CAP;
     foreach ($want as $id => [$path, $local, $size, $row]) {
         $seen = null;
         foreach ($lists[dirname($path)] ?? [] as [$type, $s, , $name]) if (dirname($path) . '/' . $name === $path) { $seen = $type === '-' && $s === $size; break; }

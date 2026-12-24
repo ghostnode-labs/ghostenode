@@ -468,8 +468,8 @@
         }).catch(x => { btn.disabled = false; btn.textContent = '▶'; toast(x.message, true); });
     }
     document.addEventListener('keydown', e => {
-        if (lb.hidden) return;
-        if (e.key === 'Tab' && !document.querySelector('.gn-lock')) {   // Fokus bleibt in der Großansicht
+        if (lb.hidden || document.querySelector('.gn-lock')) return;   // Sperre davor: Tasten gehören ihr
+        if (e.key === 'Tab') {   // Fokus bleibt in der Großansicht
             const f = $$('button:not([disabled]), a[href], input, select, textarea, summary, video[controls], [tabindex]:not([tabindex="-1"])', lb).filter(x => x.getClientRects().length);
             const i = f.indexOf(document.activeElement), raus = !lb.contains(document.activeElement);
             if (f.length && (raus || (e.shiftKey ? i === 0 : i === f.length - 1))) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }

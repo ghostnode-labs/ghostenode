@@ -169,6 +169,18 @@ const posts = prov => COL.map((c, i) => { const u = flaeche(i); return { provide
             const end = await page.evaluate(([s, r]) => ({ sel: document.querySelector(s).value, liste: (document.querySelector(r)._list || [{}])[0].provider, cur: document.querySelector('.mdl-src [aria-current="true"]').dataset.quelle }), [sel, res]);
             t(end.sel === ids[1] && end.liste === ids[1] && end.cur === ids[1], mode + ': 5 schnelle Klicks → ' + JSON.stringify(end));
             delete delay[ids[0]]; delete delay[ids[1]];
+            // Sperre über der offenen Großansicht: Tab erreicht jedes ihrer Felder, Pfeile und Esc wirken nicht dahinter
+            await page.locator(res + ' [data-i="0"]').first().click();
+            const L = sfw ? '#mdLb' : '#lb';
+            await page.locator(L).waitFor();
+            await page.evaluate(l => { document.querySelector(l).inert = true; const g = document.createElement('div'); g.className = 'gn-lock'; g.innerHTML = '<input id="lk1"><input id="lk2"><button id="lk3">x</button>'; g.style.cssText = 'position:fixed;inset:0;z-index:99999'; document.body.append(g); document.querySelector('#lk1').focus(); }, L);
+            const wo = [], bild = await page.locator(L).innerHTML();
+            for (let i = 0; i < 2; i++) { await page.keyboard.press('Tab'); wo.push(await page.evaluate(() => document.activeElement.id)); }
+            await page.locator('#lk1').focus(); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Escape');
+            t(wo.join() === 'lk2,lk3', mode + ': Sperre über der Großansicht per Tab bedienbar (' + wo.join() + ')');
+            t(await page.locator(L).innerHTML() === bild && await page.evaluate(l => !document.querySelector(l).hidden, L), mode + ': Pfeil und Esc wirken nicht hinter der Sperre');
+            await page.evaluate(l => { document.querySelector('.gn-lock').remove(); document.querySelector(l).inert = false; }, L);
+            await page.keyboard.press('Escape');
             if (sfw) {   // „Mehr laden“ blättert die laufende Suche weiter
                 more = true;
                 await page.locator('.mdl-src [data-quelle="' + ids[0] + '"]').click();

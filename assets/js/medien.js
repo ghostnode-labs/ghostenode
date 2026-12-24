@@ -189,7 +189,7 @@
         if (e.target.closest('[data-a="embed"]')) embed(lbList[lbIdx]);
     });
     document.addEventListener('keydown', e => {
-        if (lb.hidden) return;
+        if (lb.hidden || document.querySelector('.gn-lock')) return;   // Sperre davor: Tasten gehören ihr
         if (e.key === 'Escape') closeLb();
         else if (e.key === 'ArrowRight' && lbList.length > 1) { lbIdx = (lbIdx + 1) % lbList.length; render(); }
         else if (e.key === 'ArrowLeft' && lbList.length > 1) { lbIdx = (lbIdx - 1 + lbList.length) % lbList.length; render(); }
