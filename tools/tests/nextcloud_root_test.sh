@@ -666,12 +666,16 @@ printf 'ganz-frueher.example.org\n' > "$CONF_DIR/docs-adressen.txt"
 is "$(ncv NC_OFFICE_HOST)" office.example.org "… bleibt office.<domain> (docs. wird nie gewählt)"
 has "$ARGV" 'nextcloud-oidc\.php office --url=https://office\.example\.org$'; t $(( $? == 0 )) "… Webseite: Office an"
 ( set -Eeu; ARGS=(office aus); cmd_nextcloud ) >/dev/null 2>&1
+# auch GhostCloud selbst: bei neuer Einrichtung nie auf eine frühere GhostPad-Adresse; eine bestehende läuft weiter
+: > "$OUT"; m=$( (NC_INSTALLED=''; NC_HOST=docs.example.org; nc_pins_ok() { :; }; nc_preflight) 2>&1 ); rc=$?; m=$m$(cat "$OUT")
+t $(( rc != 0 )) "GhostCloud neu auf früherer GhostPad-Adresse: abgelehnt"; case "$m" in *GhostPad*) t 1 "… mit Grund" ;; *) t 0 "… mit Grund" ;; esac
+: > "$OUT"; m=$( (NC_INSTALLED=1; NC_HOST=docs.example.org; nc_pins_ok() { :; }; nc_preflight) 2>&1 ); m=$m$(cat "$OUT"); case "$m" in *GhostPad*) t 0 "bestehende GhostCloud wird davon nicht angehalten" ;; *) t 1 "bestehende GhostCloud wird davon nicht angehalten" ;; esac
 for H in cdocs cdocs-sandbox docs docs-sandbox pad-alt pad-alt-box ganz-frueher DOCS; do
     : > "$OUT"; ( set -Eeu; ARGS=(office an --domain=$H.example.org); cmd_nextcloud ) >/dev/null 2>&1; rc=$?
     t $(( rc != 0 )) "office an --domain=$H.example.org: abgelehnt (lief als GhostPad)"
     is "$(ncv NC_OFFICE)/$(ncv NC_OFFICE_HOST)" "0/office.example.org" "… nichts verändert ($H)"
 done
-has "$OUT" 'bekommt nie so eine Adresse'; t $(( $? == 0 )) "… mit Begründung"
+has "$OUT" 'bekommen nie so eine Adresse'; t $(( $? == 0 )) "… mit Begründung"
 ( set -Eeu; ARGS=(office umziehen); cmd_nextcloud ) >/dev/null 2>&1; t $(( $? != 0 )) "office umziehen gibt es nicht"
 ( NC_OFFICE_HOST=docs.example.org; nc_load; NC_OFFICE_HOST=docs.example.org; nc_office_infra ) >/dev/null 2>&1; t $(( $? != 0 )) "auch von Hand eingetragen: nginx/Container werden nicht eingerichtet"
 # Abbruch mitten in „office an“: danach einfach wiederholbar

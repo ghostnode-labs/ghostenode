@@ -709,6 +709,7 @@ nc_preflight() {
     [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
     nc_pins_ok || die "Nextcloud ist nicht fest eingetragen (NC_* oben im Modul: Tag + sha256-Digest, user_oidc Version + SHA-256) – nichts installiert."
     nc_host_ok "$NC_HOST" || die "Ungültige Adresse für Nextcloud: $NC_HOST (eigene Subdomain, z. B. cloud.${DOMAIN:-example.org} – nicht die Hauptdomain)."
+    [ -n "${NC_INSTALLED:-}" ] || ! nc_office_taken_by_pad "$NC_HOST" || die "$(nc_office_pad_text "$NC_HOST")"   # neue Einrichtung: nie auf eine frühere GhostPad-Adresse
     command -v nginx >/dev/null || die "nginx fehlt – zuerst: $0 install"
     [ "${FRONT:-nginx}" = nginx ] || die "Nextcloud braucht nginx vorne (Rolle mit nginx)."
     [ "$HAS_SYSTEMD" = 1 ] || die "Nextcloud braucht systemd (Dienst + Timer für die Hintergrundjobs)."
@@ -1114,7 +1115,7 @@ nc_office_pad_hosts() {
     return 0
 }
 nc_office_taken_by_pad() { local h=${1,,}; grep -qxF -- "${h%.}" <<<"$(nc_office_pad_hosts)"; }
-nc_office_pad_text() { echo "Unter $1 lief bzw. läuft GhostPad – im Browser liegen dort dessen Anmeldedaten. Collabora bekommt nie so eine Adresse (z. B. office.${DOMAIN:-example.org})."; }
+nc_office_pad_text() { echo "Unter $1 lief bzw. läuft GhostPad – im Browser liegen dort dessen Anmeldedaten. GhostCloud und Collabora bekommen nie so eine Adresse (Vorgabe: cloud. bzw. office.${DOMAIN:-example.org})."; }
 nc_web_office() {   # Webseite: GhostDocs anzeigen (Adresse) oder ausblenden – nie mit Geheimnissen
     want web && [ -f "${WEB_DIR:-/nonexistent}/tools/nextcloud-oidc.php" ] || return 0
     local arg=--aus

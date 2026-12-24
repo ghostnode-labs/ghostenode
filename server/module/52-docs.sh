@@ -1253,7 +1253,7 @@ docs_move_cmd() {   # ghostnode docs umziehen [zurueck] [--domain=cdocs.D] [--sa
         die "Umzug fehlgeschlagen – alles ist wieder wie vorher (Grund oben)."
     fi
     trap '' INT TERM HUP PIPE   # umgeschaltet und geprüft: die letzten Handgriffe nicht mehr unterbrechen
-    rm -f "$DOCS_MOVE_DIR/offen"; sync
+    sync; rm -f "$DOCS_MOVE_DIR/offen"; sync   # erst alles Neue auf die Platte, dann die Marke weg
     rm -rf "${DOCS_MOVE_DIR:?}"
     docs_move_quiet_output
     docs_load
