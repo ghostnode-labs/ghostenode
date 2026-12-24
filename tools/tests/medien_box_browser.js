@@ -10,6 +10,9 @@ const shots = process.argv[2] || '';
 let fails = 0, n = 0;
 const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) fails++; };
 
+// Handy: die linke Leiste ist zugeklappt – erst öffnen, dann den Bereich wählen
+const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-toggle'); if (await m.isVisible()) await m.click(); await page.locator(sel).click(); };
+
 (async () => {
     const srv = spawn('php', [path.join(__dirname, 'medien_box_browser_server.php')], { stdio: ['pipe', 'pipe', 'inherit'] });
     const info = JSON.parse(await new Promise(res => srv.stdout.once('data', d => res(String(d).split('\n')[0]))));
@@ -25,7 +28,7 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
             await page.goto(info.base + '/medien.php?modus=nsfw');
             await page.evaluate(() => localStorage.clear());
             await page.goto(info.base + '/medien.php');
-            await page.locator('#tabs [data-tab=search]').click();
+            await reiter(page, '#tabs [data-tab=search]');
             await page.evaluate(() => { const s = document.getElementById('provider'); s.value = 'eigen'; s.dispatchEvent(new Event('change', { bubbles: true })); });
             await page.locator('#searchForm button.btn-gold').click();
             await page.locator('#results [data-i]').first().waitFor();
@@ -53,7 +56,7 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
             t(await page.locator('#mbxReason').isVisible() && bb.height >= 44, w + ': Meldefeld, Ziel 44 px');
             if (shots) await page.screenshot({ path: path.join(shots, 'gross-' + w + '.png') });
             await page.keyboard.press('Escape');
-            await page.locator('#tabs [data-tab=settings]').click();
+            await reiter(page, '#tabs [data-tab=settings]');
             await page.locator('#mbxCard').scrollIntoViewIfNeeded();
             const small = await page.evaluate(() => [...document.querySelectorAll('#mbxCard button:not([hidden]), #mbxCard input, #mbxCard summary')].filter(e => e.getBoundingClientRect().height < 28).length);
             const font = await page.evaluate(() => Math.min(...[...document.querySelectorAll('#mbxCard, #mbxCard *')].map(e => parseFloat(getComputedStyle(e).fontSize))));

@@ -68,7 +68,9 @@
     $('#favProv').innerHTML += Object.entries(NS.providers).filter(([id]) => id !== 'strip').filter(([id]) => id !== 'eigen').map(([id, p]) => '<option value="' + esc(id) + '" data-bild="' + esc(p.img || '') + '">' + esc(p.name) + '</option>').join('');
     const last = store.get('last', null);
     prov.value = last && NS.providers[last.provider] ? last.provider : NS.default;
-    if (last) { form.q.value = last.q || ''; form.rating.value = last.rating || 'nsfw'; form.order.value = last.order || 'new'; }
+    if (last) { form.q.value = last.q || ''; form.order.value = last.order || 'new'; }
+    let ratingWish = store.get('rating', (last && last.rating) || 'nsfw');   // gewählte Bewertung – bleibt, auch wenn eine Quelle sie nicht kennt
+    const wishRating = v => { ratingWish = v; store.set('rating', v); form.rating.value = v; };
     const RD = NS.reddit;   // 9.7: nur gesetzt, wenn die Quelle für diese Person an ist
     const XS = NS.x, RG = NS.redgifs;   // 9.8
     const PX = NS.pixiv;                // Pixiv: Grauzone, nur Besitzerin
@@ -80,6 +82,7 @@
     let rgKind = store.get('rg-kind', 'gifs'), rgTags = null;
     function provChanged() {
         const p = NS.providers[prov.value];
+        $$('[data-quelle]').forEach(b => { if (b.dataset.quelle === prov.value) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });   // linke Leiste im Gleichklang
         const isRd = prov.value === 'reddit' && RD, isX = prov.value === 'x' && XS, isRg = prov.value === 'redgifs' && RG, isPx = prov.value === 'pixiv' && PX, isGs = isStrip(prov.value);
         $('#provHint').innerHTML = esc(p.hint) + (p.needs_key ? ' – <a href="#" data-gosettings>API-Schlüssel eintragen</a>' : '')
             + (isRd && !RD.ready ? '<br>' + esc(RD.hint) : '') + (isRd && !RD.subs.length ? ' – <a href="#" data-gosettings>Subreddits eintragen</a>' : '')
@@ -88,7 +91,8 @@
             + (isRg && !RG.ready ? '<br>' + esc(RG.hint) : '')
             + (isPx ? '<br><span class="ns-grey" role="note">' + gnUi('warnung') + ' ' + esc(PX.notice) + '</span>' + (!PX.ready ? '<br>' + esc(PX.hint) : '') : '');
         $$('#rating option').forEach(o => { o.disabled = (!p.nsfw && o.value !== 'safe') || (!p.sfw && o.value === 'safe'); });
-        if (form.rating.selectedOptions[0].disabled) form.rating.value = p.nsfw ? 'nsfw' : 'safe';
+        form.rating.value = ratingWish;
+        if (!form.rating.selectedOptions[0] || form.rating.selectedOptions[0].disabled) form.rating.value = p.nsfw ? 'nsfw' : 'safe';
         // RedGIFs: eigene Sortierungen; Reddit/X: Sortierung je Subreddit bzw. immer neueste
         const wantRg = !!isRg, hasRg = form.order.dataset.rg === '1';
         if (wantRg !== hasRg) {
@@ -135,15 +139,15 @@
     prov.addEventListener('change', () => { if (NS.providers[prov.value].cats || prov.value === 'x' || prov.value === 'reddit') form.q.value = ''; provChanged(); });
     form.order.addEventListener('change', () => { if (form.order.dataset.rg === '1') store.set('rg-sort', form.order.value); });
     $('#cats').addEventListener('click', e => { const b = e.target.closest('[data-rgkind]'); if (b) { rgKind = b.dataset.rgkind; store.set('rg-kind', rgKind); provChanged(); if (form.q.value.trim()) search(false); } });
-    form.rating.addEventListener('change', provChanged);
+    form.rating.addEventListener('change', () => { wishRating(form.rating.value); provChanged(); });
     $('#cats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { form.q.value = b.dataset.cat; provChanged(); search(false); } });
     document.addEventListener('click', e => { if (e.target.closest('[data-gosettings]')) { e.preventDefault(); $('#lb').hidden = true; document.body.style.overflow = ''; tab('settings'); } });
     provChanged();
     if (last && last.provider === 'redgifs' && RG && RG.sorts[last.order]) form.order.value = last.order;
 
-    let posts = [], page = 1, busy = false, current = null, cursor = '';
+    let posts = [], page = 1, busy = false, again = false, current = null, cursor = '';
     function search(more) {
-        if (busy) return;
+        if (busy) { if (!more) again = true; return; }   // neue Suche während einer laufenden: danach nachholen
         busy = true;
         const box = $('#results');
         if (!more) { page = 1; posts = []; cursor = ''; box.innerHTML = '<div class="ns-empty">Suche …</div>'; } else page++;
@@ -166,7 +170,7 @@
                 + (r.why && r.why.length ? '<div class="ns-small ns-why">Warum: ' + r.why.map(esc).join(' · ') + '</div>' : '') + '</div>';   // nur Besitzerin bekommt „why“
             $('#moreBtn').hidden = !r.more;
         }).catch(x => { if (!more) box.innerHTML = '<div class="ns-error">' + gnUi('warnung') + ' ' + esc(x.message) + '</div>'; else toast(x.message, true); page = Math.max(1, page - 1); })
-            .finally(() => { busy = false; });
+            .finally(() => { busy = false; if (again) { again = false; search(false); } });
     }
     form.addEventListener('submit', e => { e.preventDefault(); $('#ac').hidden = true; search(false); });
     $('#moreBtn').addEventListener('click', () => search(true));
@@ -223,7 +227,7 @@
             + (p.score ? '<span class="ns-score">' + gnUi('hochladen') + ' ' + p.score + '</span>' : '') + '</button>').join('');
         box._list = list;
     }
-    ['#results', '#favBox'].forEach(s => $(s).addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) openLb(e.currentTarget._list, +b.dataset.i); }));
+    ['#results', '#favBox'].forEach(s => $(s).addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) openLb(e.currentTarget._list, +b.dataset.i, b); }));
 
     // Tag-Vorschläge
     let acTimer = null, acSel = -1;
@@ -253,7 +257,21 @@
     // =============== Lightbox ===============
     const lb = $('#lb');
     let lbList = [], lbIdx = 0;
-    function openLb(list, i) { lbList = list; lbIdx = i; renderLb(); lb.hidden = false; document.body.style.overflow = 'hidden'; }
+    // Fokus merken (Kachel oder Leisten-Knopf), in die Großansicht setzen und nach dem Schließen zurückgeben
+    let lbBack = null;
+    function fokusMerken(el) {
+        const box = el && el.closest && el.closest('[id]'), i = el && el.dataset ? el.dataset.i : undefined;
+        return () => setTimeout(() => {   // erst danach: die Leisten sind dann nicht mehr „inert“
+            let z = el;
+            if (z && !z.isConnected && box && i !== undefined) z = box.querySelector('[data-i="' + i + '"]');   // Raster neu gezeichnet
+            if (z && z.isConnected && z !== document.body && lb.hidden) z.focus({ preventScroll: true });
+        }, 0);
+    }
+    function openLb(list, i, from) {
+        if (lb.hidden) lbBack = fokusMerken(from || document.activeElement);
+        lbList = list; lbIdx = i; renderLb(); lb.hidden = false; document.body.style.overflow = 'hidden';
+        $('.ns-lbx', lb).focus({ preventScroll: true });
+    }
     // Diashow: blättert automatisch weiter (Taste S), bei Videos erst nach dem Ende
     let slide = null;
     const slideSec = () => +(localStorage.getItem('ns-slide') || 6);
@@ -276,7 +294,10 @@
             .catch(x => { if (x.status) { closeLb(); document.body.style.display = 'none'; location.replace('medien.php'); } else stopSlide(); });
     }
     function toggleSlide() { if (slide) stopSlide(); else armSlide(); }
-    function closeLb() { stopSlide(); stopPlayer(); lb.hidden = true; document.body.style.overflow = ''; $('#lbMedia').innerHTML = ''; }
+    function closeLb() {
+        stopSlide(); stopPlayer(); lb.hidden = true; document.body.style.overflow = ''; $('#lbMedia').innerHTML = '';
+        if (lbBack) { lbBack(); lbBack = null; }
+    }
 
     // =============== 9.8: Abspielen für Reddit, RedGIFs und X ===============
     // Medien kommen immer direkt vom Anbieter (Seite sendet keinen Referer: <meta name="referrer" content="no-referrer">) – nie über diesen Server.
@@ -447,6 +468,11 @@
     }
     document.addEventListener('keydown', e => {
         if (lb.hidden) return;
+        if (e.key === 'Tab' && !document.querySelector('.gn-lock')) {   // Fokus bleibt in der Großansicht
+            const f = $$('button:not([disabled]), a[href], input, select, textarea, summary, video[controls], [tabindex]:not([tabindex="-1"])', lb).filter(x => x.getClientRects().length);
+            const i = f.indexOf(document.activeElement), raus = !lb.contains(document.activeElement);
+            if (f.length && (raus || (e.shiftKey ? i === 0 : i === f.length - 1))) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+        }
         if (e.key === 'Escape') closeLb();
         if ((e.key === 's' || e.key === 'S') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) toggleSlide();
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { lbIdx = (lbIdx + (e.key === 'ArrowRight' ? 1 : -1) + lbList.length) % lbList.length; gIdx = 0; renderLb(); }
@@ -517,7 +543,13 @@
         a.download = 'nsfw-favoriten.' + (asJson ? 'json' : 'txt');
         a.click();
     });
-    $('#favSlide').addEventListener('click', () => { const l = $('#favBox')._list || []; if (!l.length) return; openLb(l, 0); armSlide(); });
+    $('#favSlide').addEventListener('click', e => { const l = $('#favBox')._list || []; if (!l.length) return; openLb(l, 0, e.currentTarget); armSlide(); });
+    // Diashow aus der rechten Leiste: durch die Treffer (bzw. die offenen Favoriten)
+    $('#sideSlide').addEventListener('click', e => {
+        const l = ($('[data-pane=favs]').hidden ? $('#results') : $('#favBox'))._list || [];
+        if (!l.length) return toast('Erst suchen – dann läuft die Diashow durch die Treffer.', true);
+        openLb(l, 0, e.currentTarget); armSlide();
+    });
     $('#favProv').addEventListener('change', renderFavs);
 
     // =============== Gespeicherte Suchen ===============
@@ -536,7 +568,7 @@
     });
     $('#savedBox').addEventListener('click', e => {
         const run = e.target.closest('[data-run]'), del = e.target.closest('[data-sdel]');
-        if (run) { const s = $('#savedBox')._items.find(x => x.id === run.dataset.run); prov.value = s.provider; form.q.value = s.q; form.rating.value = s.rating; form.order.value = s.order; provChanged(); tab('search'); search(false); }
+        if (run) { const s = $('#savedBox')._items.find(x => x.id === run.dataset.run); prov.value = s.provider; form.q.value = s.q; wishRating(s.rating); form.order.value = s.order; provChanged(); tab('search'); search(false); }
         if (del && confirm('Gespeicherte Suche löschen?')) api('saved_delete', { id: del.dataset.sdel }).then(r => renderSaved(r.items)).catch(x => toast(x.message, true));
     });
 
@@ -686,12 +718,13 @@
         if (run) search(false); else form.q.focus();
     }
     document.addEventListener('click', e => {
+        const sq = e.target.closest('[data-quelle]'); if (sq) return openSource(sq.dataset.quelle, '', true);
         const go = e.target.closest('[data-tabgo]');
         if (go) { tab(go.dataset.tabgo); if (go.dataset.focus === 'blacklist') { const ta = $('#settingsForm textarea[name=blacklist]'); if (ta) ta.focus(); } return; }
         const o = e.target.closest('[data-open]'); if (o) return openSource(o.dataset.open);
         const qk = e.target.closest('[data-quick]'); if (qk) return openSource(qk.dataset.quick, qk.dataset.q, true);
         const rs = e.target.closest('[data-runsaved]');
-        if (rs) { const s = (ST.saved || []).find(x => x.id === rs.dataset.runsaved); if (s && NS.providers[s.provider]) { form.rating.value = s.rating; form.order.value = s.order; openSource(s.provider, s.q, true); } }
+        if (rs) { const s = (ST.saved || []).find(x => x.id === rs.dataset.runsaved); if (s && NS.providers[s.provider]) { wishRating(s.rating); form.order.value = s.order; openSource(s.provider, s.q, true); } }
     });
     // Texte bearbeiten (nur Besitzerin; prüft und speichert der Server)
     const ed = $('#nlEditor');

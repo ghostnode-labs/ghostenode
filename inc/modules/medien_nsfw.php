@@ -256,10 +256,23 @@ function medien_nsfw_page(array $G, string $switch): void {
     <link rel="stylesheet" href="assets/css/medien-player.css">
     <link rel="stylesheet" href="assets/css/bild-auswahl.css">
     <link rel="stylesheet" href="assets/css/fastatus.css">
+    <link rel="stylesheet" href="assets/css/hubside.css">
+    <link rel="stylesheet" href="assets/css/medien-leisten.css">
 </head>
-<body class="ns-body">
+<body class="ns-body mdl-page">
 <?php auth_corner(); ?>
-<div class="wrapper" style="max-width: 1500px;">
+<?php
+    // Rechte Leiste: Download-Teile nur für die Besitzerin ($ma)
+    $tools = '<section class="mdl-box" aria-labelledby="mdlToolT"><h2 id="mdlToolT">Ansicht und Werkzeuge</h2>' . medien_owner_filter_html($G)
+        . '<label class="ns-check"><input type="checkbox" id="blurToggle"> Unschärfe</label>'
+        . '<button type="button" class="btn btn-sm" id="sideSlide">▶ Diashow</button>'
+        . '<button type="button" class="btn btn-sm" id="saveSearch" title="Suche merken">' . gn_ui('anheften') . ' Suche merken</button></section>';
+?>
+<div class="wrapper mdl-wrap">
+<div class="hs-shell mdl-shell">
+    <?php echo medien_leiste_links($switch, 'tabs', ['start' => 'Start', 'search' => 'Suche', 'favs' => 'Favoriten', 'saved' => 'Gespeichert', 'settings' => 'Einstellungen'], $providers),
+        medien_leiste_rechts($ma ? 'Download und Werkzeuge' : 'Werkzeuge', ($ma ? ma_side_html() : '') . $tools); ?>
+    <div class="mdl-main">
     <div class="nav-bar">
         <a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a>
         <span class="ns-panic-hint" title="Panik-Taste">⇧ + P = sofort weg</span>
@@ -269,19 +282,7 @@ function medien_nsfw_page(array $G, string $switch): void {
             <div class="hud-tag">Medien // NSFW</div>
             <h1><?php echo gn_img('z3', 32); ?> NSFW-Galerie</h1>
         </div>
-        <?php echo $switch; ?>
-        <?php echo medien_owner_filter_html($G); ?>
-        <?php if ($ma): ?><div class="mda-bar" id="mdaBar"></div><?php endif; ?>
     </header>
-
-    <nav class="ns-tabs" id="tabs" aria-label="Bereiche">
-        <button type="button" data-tab="start" class="on">Start</button>
-        <button type="button" data-tab="search">Suche</button>
-        <button type="button" data-tab="favs">Favoriten</button>
-        <button type="button" data-tab="saved">Gespeichert</button>
-        <button type="button" data-tab="settings">Einstellungen</button>
-        <label class="ns-check ns-blurtoggle"><input type="checkbox" id="blurToggle"> Unschärfe</label>
-    </nav>
 
     <section data-pane="start" aria-label="Start">
         <?php echo $startHtml; ?>
@@ -305,7 +306,6 @@ function medien_nsfw_page(array $G, string $switch): void {
                 <option value="new">neueste</option><option value="score">beste Bewertung</option><option value="favs">meiste Favoriten</option><option value="random">zufällig</option>
             </select>
             <button class="btn btn-gold">Suchen</button>
-            <button type="button" class="btn" id="saveSearch" title="Suche merken"><?= gn_ui('anheften') ?></button>
         </form>
         <div class="ns-info" id="provHint"></div>
         <div class="ns-cats" id="cats" hidden></div>
@@ -440,6 +440,8 @@ function medien_nsfw_page(array $G, string $switch): void {
 <?php endif; ?>
         </form>
     </section>
+    </div>
+</div>
 
     <div class="ns-lb gp-dlg" id="lb" hidden role="dialog" aria-modal="true">
         <button type="button" class="ns-lbx" data-close aria-label="Schließen">&times;</button>
@@ -457,6 +459,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 <?php if ($bs !== null || $boxOwner) echo mbx_assets_html($G, current_user()); /* vor nsfw.js: fängt Ladefehler der eigenen Bilder zuerst */ ?>
 <script src="assets/js/medien-player.js"></script>
 <script src="assets/js/nsfw.js"></script>
+<script src="assets/js/medien-leisten.js"></script>
 </body>
 </html>
 <?php

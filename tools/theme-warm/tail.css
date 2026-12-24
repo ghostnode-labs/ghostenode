@@ -42,3 +42,5 @@
 :root[data-site-theme="warm"] .gh-pin-wrap.is-found .gh-pin::after { background: #1f7a3a; color: #ffffff; border: 1px solid #ffffff; }
 /* Ghost18: aufgeklappte Auswahllisten – dunkle Schrift auf hellem Grund (≥ 4,5:1), keine Akzentfarbe */
 :root[data-site-theme="warm"] .g18-body select option, :root[data-site-theme="warm"] .g18-body select optgroup { background-color: #faf9f5; color: #141413; }
+/* Medien-Seitenleisten: offener Bereich in den Farben von „Warm“ */
+:root[data-site-theme="warm"] body.mdl-page { --hs-a: #8f3e1f; --hs-act1: rgba(217,119,87,0.24); --hs-act2: rgba(217,119,87,0.08); }

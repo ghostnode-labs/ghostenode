@@ -346,7 +346,8 @@ function ma_test(string $confirm = ''): array {
 
 function ma_api(array $u, array $G, string $act, array $in): array {
     $uid = (int)$u['id'];
-    $all = ma_nsfw_now($u, $G);
+    // „seite“ = Modus der anfragenden Seite: eine SFW-Seite bekommt nur SFW-Einträge, auch wenn inzwischen umgeschaltet wurde. Der Wert kann nur einschränken.
+    $all = ma_nsfw_now($u, $G) && (!isset($in['seite']) || $in['seite'] === 'nsfw');
     switch ($act) {
         case 'ablage_add':
             $tok = json_decode((string)($in['tokens'] ?? ''), true);
@@ -569,7 +570,14 @@ function ma_log_html(string $class): string {
         . '<p class="mda-lognote">Fertige Einträge bleiben 30 Tage. Die Dateien selbst bleiben in deinem Speicher.</p></section>';
 }
 
-/** Kopfleiste, Datenblock, Stylesheet und Skript – nur für die Besitzerin */
+/** Rechte Leiste: Auswahl-Leiste und kurzer Stand der letzten Downloads (lädt erst, wenn sichtbar) – nur für die Besitzerin */
+function ma_side_html(): string {
+    return '<section class="mdl-box" aria-labelledby="mdaSideT"><h2 id="mdaSideT">Speichern</h2><div class="mda-bar" id="mdaBar"></div></section>'
+        . '<section class="mdl-box mda-recent" id="mdaRecent" aria-labelledby="mdaRecentT"><h2 id="mdaRecentT">Letzte Downloads</h2>'
+        . '<ul id="mdaRecentList" aria-live="polite"></ul><button type="button" class="btn btn-sm" id="mdaRecentAll">Ganzen Verlauf ansehen</button></section>';
+}
+
+/** Datenblock, Stylesheet und Skript – nur für die Besitzerin */
 function ma_assets_html(array $G, int $uid): string {
     $s = ma_status($uid, ($G['mode'] ?? '') === 'nsfw');
     $data = ['mode' => $G['mode'] ?? 'sfw', 'uid' => $uid, 'verbunden' => $s['verbunden'], 'stand' => $s, 'max' => MA_MAX_ADD];

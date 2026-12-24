@@ -429,6 +429,18 @@ try {
     $v = $lg(['was' => 'fehler']); t(count($v['liste']) === 3 && $v['liste'][0]['grund'] === 'HTTP 404', 'Verlauf: nur Fehler mit Grund');
     t(count($lg(['was' => 'offen'])['liste']) === 3 && count($lg(['was' => "x' OR 1=1"])['liste']) === 50, 'Verlauf: nur Offene; Unbekanntes = alle');
     set_setting('media_mode_' . $oid, 'sfw'); $v = $lg(); t(count($v['liste']) === 50 && !str_contains($GLOBALS['__lg'] . json_encode($lg(['was' => 'offen'])), 'anders_'), 'Verlauf im SFW-Modus: nichts aus dem anderen Bereich');
+    // „seite“ (Modus der anfragenden Seite) schränkt nur ein, erweitert nie
+    $db->exec("UPDATE medien_ablage SET status = 'fehler', fehler = 'x' WHERE modus = 'nsfw'");
+    set_setting('media_mode_' . $oid, 'nsfw');
+    foreach (['ablage_verlauf', 'ablage_status', 'ablage_retry'] as $act) {
+        $frag = fn(array $x) => req('/medien.php', $jO, ['act' => $act, 'ids' => '[]'] + $x)['body'];
+        t(str_contains($frag(['seite' => 'nsfw']), 'anders_') && str_contains($frag([]), 'anders_'), "$act: Seite im selben Modus sieht alles");
+        t(!str_contains($frag(['seite' => 'sfw']), 'anders_') && !str_contains($frag(['seite' => '']), 'anders_') && !str_contains($frag(['seite' => ['nsfw']]), 'anders_'), "$act: SFW-Seite (oder unbekannter Wert) bekommt nur SFW-Einträge");
+        set_setting('media_mode_' . $oid, 'sfw');
+        t(!str_contains($frag(['seite' => 'nsfw']), 'anders_'), "$act: „seite=nsfw“ öffnet im SFW-Modus nichts");
+        set_setting('media_mode_' . $oid, 'nsfw');
+    }
+    $db->exec("UPDATE medien_ablage SET status = 'neu', fehler = '' WHERE modus = 'nsfw'");
     set_setting('media_mode_' . $oid, 'nsfw'); set_setting('discord_nsfw_off', '1'); $lg(); t(!str_contains($GLOBALS['__lg'], 'anders_'), 'Verlauf bei Not-Aus: ebenso'); set_setting('discord_nsfw_off', '');
 } finally {
     proc_terminate($proc);

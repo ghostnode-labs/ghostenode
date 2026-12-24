@@ -170,36 +170,36 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
     <link rel="stylesheet" href="assets/css/medien-player.css">
     <link rel="stylesheet" href="assets/css/bild-auswahl.css">
     <link rel="stylesheet" href="assets/css/fastatus.css">
+    <link rel="stylesheet" href="assets/css/hubside.css">
+    <link rel="stylesheet" href="assets/css/medien-leisten.css">
 </head>
-<body class="cm md-body">
+<?php
+// Rechte Leiste: Download-Teile nur für die Besitzerin ($ma), Suche merken nur mit Konto und Recht – ohne beides gibt es keine Leiste
+$tools = !$G['member'] ? '' : '<section class="mdl-box" aria-labelledby="mdlToolT"><h2 id="mdlToolT">Werkzeuge</h2>'
+    . '<button type="button" class="btn btn-sm" id="mdSave" title="Suche speichern">' . gn_ui('anheften') . ' Suche merken</button>'
+    . '<button type="button" class="btn btn-sm" data-go="saved">Gespeicherte Suchen öffnen</button></section>';
+$right = medien_leiste_rechts($ma !== '' ? 'Download und Werkzeuge' : 'Werkzeuge', ($ma !== '' ? ma_side_html() : '') . $tools);
+$tabs = ['start' => 'Start', 'search' => 'Suche'] + ($G['member'] ? ['favs' => 'Favoriten', 'saved' => 'Gespeichert'] : []) + ($ma !== '' ? ['mysettings' => 'Einstellungen'] : []);
+?>
+<body class="cm md-body mdl-page<?php echo $right === '' ? ' mdl-noright' : ''; ?>">
 <?php auth_corner(); ?>
-<main class="wrapper cm-wrap" id="main">
+<div class="wrapper cm-wrap mdl-wrap">
+<div class="hs-shell mdl-shell<?php echo $right === '' ? ' no-right' : ''; ?>">
+    <?php echo medien_leiste_links($switch, 'mdTabs', $tabs, $sources), $right; ?>
+    <main class="mdl-main" id="main">
     <div class="cm-grid nx-masonry">
         <section class="cm-card sz-xl md-head" aria-labelledby="mdTitle">
-            <div class="md-headrow">
-                <div>
-                    <div class="cm-eyebrow">Community · Bilder &amp; GIFs</div>
-                    <h1 id="mdTitle">Medien</h1>
-                    <p class="cm-lead">Stöbere in offenen Bilder-Quellen: Furry- und Anime-Kunst, Wallpaper und Reaktions-GIFs. Alles wird vor der Anzeige auf unserem Server geprüft.</p>
-                </div>
-                <?php echo $switch; ?>
-                <?php if ($ma !== ''): ?><div class="mda-bar" id="mdaBar"></div><?php endif; ?>
-            </div>
-            <nav class="md-tabs" id="mdTabs" aria-label="Bereiche">
-                <button type="button" data-tab="start" class="on" aria-pressed="true">Start</button>
-                <button type="button" data-tab="search" aria-pressed="false">Suche</button>
-                <?php if ($G['member']): ?>
-                <button type="button" data-tab="favs" aria-pressed="false">Favoriten</button>
-                <button type="button" data-tab="saved" aria-pressed="false">Gespeichert</button>
-                <?php endif; ?>
-                <?php if ($ma !== ''): ?><button type="button" data-tab="mysettings" aria-pressed="false">Einstellungen</button><?php endif; ?>
-            </nav>
+            <div class="cm-eyebrow">Community · Bilder &amp; GIFs</div>
+            <h1 id="mdTitle">Medien</h1>
+            <p class="cm-lead">Stöbere in offenen Bilder-Quellen: Furry- und Anime-Kunst, Wallpaper und Reaktions-GIFs. Alles wird vor der Anzeige auf unserem Server geprüft.</p>
         </section>
     </div>
 
     <div data-pane="start" class="cm-grid nx-masonry">
-<?php foreach ($sources as $id => $s): ?>
-        <section class="cm-card sz-s md-src">
+<?php // Ungerade Zahl an Quellen: die letzte Karte nimmt zwei Spalten, sonst bliebe neben ihr ein Loch (4er-Raster)
+$breit = count($sources) % 2 ? array_key_last($sources) : null;
+foreach ($sources as $id => $s): ?>
+        <section class="cm-card <?php echo $id === $breit ? 'sz-m' : 'sz-s'; ?> md-src">
             <h2><?php echo quellbild($id, 24) . ' ' . e($s['name']); ?></h2>
             <p class="muted small"><?php echo e($s['hint']); ?></p>
             <button type="button" class="btn btn-sm" data-src="<?php echo e($id); ?>">Durchsuchen</button>
@@ -276,11 +276,10 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
     <div data-pane="search" class="cm-grid" hidden>
         <section class="cm-card sz-xl">
             <form id="mdForm" class="md-search" role="search">
-                <label class="md-f"><span>Quelle</span><select name="provider" id="mdProv" data-bild-auswahl></select></label>
+                <label class="md-f mdl-prov"><span>Quelle</span><select name="provider" id="mdProv" data-bild-auswahl></select></label>
                 <label class="md-f md-q"><span>Tags oder Kategorie</span><input type="search" name="q" id="mdQ" autocomplete="off" maxlength="200" placeholder="z. B. fox solo"></label>
                 <label class="md-f"><span>Sortierung</span><select name="order" id="mdOrder"><option value="new">neueste</option><option value="score">beste Bewertung</option><option value="favs">meiste Favoriten</option><option value="random">zufällig</option></select></label>
                 <button class="btn btn-gold" type="submit">Suchen</button>
-                <?php if ($G['member']): ?><button type="button" class="btn" id="mdSave" aria-label="Suche speichern" title="Suche speichern"><?= gn_ui('anheften') ?></button><?php endif; ?>
             </form>
             <p class="muted small" id="mdHint" aria-live="polite"></p>
             <div class="md-cats" id="mdCats" hidden></div>
@@ -303,6 +302,8 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
 <?php if ($ma !== ''): ?>
     <div data-pane="mysettings" class="cm-grid nx-masonry" hidden><?php echo ma_card_html('cm-card sz-m'), ma_log_html('cm-card sz-m'); ?></div>
 <?php endif; ?>
+    </main>
+</div>
     <div class="md-lb gp-dlg" id="mdLb" hidden role="dialog" aria-modal="true" aria-label="Großansicht">
         <button type="button" class="md-lbx" data-close aria-label="Schließen">&times;</button>
         <button type="button" class="md-nav prev" data-nav="-1" aria-label="Vorheriges">‹</button>
@@ -310,11 +311,12 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
         <div class="md-lbmedia gp-box" id="mdLbMedia"></div>
         <aside class="md-lbside gp-side" id="mdLbSide"></aside>
     </div>
-</main>
+</div>
 <script type="application/json" id="mdData"><?php echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
 <?php if ($ma !== '') echo ma_assets_html($G, $uid); ?>
 <script src="assets/js/bild-auswahl.js"></script>
 <script src="assets/js/medien-player.js"></script>
 <script src="assets/js/medien.js"></script>
+<script src="assets/js/medien-leisten.js"></script>
 </body>
 </html>

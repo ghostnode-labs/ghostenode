@@ -9,6 +9,9 @@ const shots = process.argv[2] || '';
 let fails = 0, n = 0;
 const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) fails++; };
 
+// Handy: die linke Leiste ist zugeklappt – erst öffnen, dann den Bereich wählen
+const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-toggle'); if (await m.isVisible()) await m.click(); await page.locator(sel).click(); };
+
 (async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gnpl-')), film = path.join(dir, 'f.webm');
     execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=12:duration=60', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=60', '-c:v', 'libvpx', '-b:v', '900k', '-g', '24', '-c:a', 'libopus', '-shortest', film]);
@@ -22,7 +25,8 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
         t(await until('v && v.closest(".gp") && v.readyState >= 2 && v.duration > 50'), name + ': Video im eigenen Player, Länge bekannt');
         t(await V('!v.controls && !!v.closest(".gp").querySelector(".gp-seek")'), name + ': eigene Leiste statt Browser-Leiste');
         const g = await page.locator(box + ' .gp').boundingBox(), vw = page.viewportSize();
-        t(g.width > vw.width * .7 && g.height > vw.height * .4, name + ': großer Player (' + Math.round(g.width) + '×' + Math.round(g.height) + ')');
+        const frei = await page.locator(box).evaluate(b => b.closest('.gp-dlg').getBoundingClientRect().width);   // Großansicht liegt zwischen den Seitenleisten
+        t(g.width > frei * .65 && (vw.width !== 1600 || g.width >= 680) && g.height > vw.height * .4, name + ': großer Player (' + Math.round(g.width) + '×' + Math.round(g.height) + ')');
         await page.locator(box + ' .gp').hover();
         if (shots) await page.screenshot({ path: path.join(shots, 'player-' + name.replace(/\W+/g, '-') + '.png') });
         await V('v.pause()');
@@ -61,17 +65,34 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
             page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => d.accept());
             page.on('response', r => { if (/[?&]box=/.test(r.url()) && r.status() === 206) parts.push(1); });
             await page.goto(info.base + '/__testlogin'); await page.goto(info.base + '/medien.php?modus=nsfw');
-            await page.locator('#tabs [data-tab=search]').click();
+            await reiter(page, '#tabs [data-tab=search]');
             await page.evaluate(() => { const s = document.getElementById('provider'); s.value = 'eigen'; s.dispatchEvent(new Event('change', { bubbles: true })); });
             await page.locator('#q').fill('probefilm'); await page.locator('#searchForm button.btn-gold').click();
             await page.waitForFunction(() => document.querySelectorAll('#results [data-i]').length === 1);
             await page.locator('#results [data-i]').first().click();
             await check(page, w + ' 18-Modus', '#lbMedia', '#lbSide');
             t(parts.length > 0, w + ': Teilabrufe (206)');
+            if (w === 1600) {   // mittlere Breiten: Großansicht neben der linken Leiste, die Player-Leiste passt hinein
+                for (const mw of [701, 761, 830, 900, 1000, 1199, 1200, 1300, 1440]) {
+                    await page.setViewportSize({ width: mw, height: 900 });
+                    await page.waitForTimeout(300);
+                    await page.locator('#lbMedia .gp').hover();
+                    const r = await page.evaluate(() => {
+                        const p = document.querySelector('#lbMedia .gp').getBoundingClientRect(), l = document.querySelector('.mdl-left').getBoundingClientRect(), d = document.querySelector('#lb').getBoundingClientRect();
+                        const els = [...document.querySelectorAll('#lbMedia .gp-row > *, #lbMedia .gp-seek')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect());
+                        const raus = els.filter(b => b.right > p.right + 1 || b.left < p.left - 1).length;
+                        const drueber = els.reduce((n, a, i) => n + els.slice(i + 1).filter(b => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).length, 0);
+                        return { raus, drueber, frei: l.right <= d.left, w: Math.round(p.width), h: Math.round(p.height) };
+                    });
+                    t(!r.raus && !r.drueber && r.frei && r.h > 250, mw + ': Player neben der linken Leiste, nichts ragt hinaus oder überlappt ' + JSON.stringify(r));
+                    if (shots) await page.screenshot({ path: path.join(shots, 'player-' + mw + '.png') });
+                }
+                await page.setViewportSize({ width: w, height: h });
+            }
             await page.keyboard.press('Escape'); t(await page.locator('#lb').isHidden(), w + ': Esc schließt');
             // Not-Aus-Taste (Umschalt+P) nach jeder Bedienung der Leiste, auch im Vollbild; Aktivität sieht die Player-Tasten; Tor zu → Großansicht weg
             const open = async () => {
-                await page.goto(info.base + '/medien.php'); await page.locator('#tabs [data-tab=search]').click();
+                await page.goto(info.base + '/medien.php'); await reiter(page, '#tabs [data-tab=search]');
                 await page.evaluate(() => { const s = document.getElementById('provider'); s.value = 'eigen'; s.dispatchEvent(new Event('change', { bubbles: true })); });
                 await page.locator('#q').fill('probefilm'); await page.locator('#searchForm button.btn-gold').click();
                 await page.waitForFunction(() => document.querySelectorAll('#results [data-i]').length === 1);

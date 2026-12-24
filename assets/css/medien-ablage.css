@@ -1,11 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only
  * Medien – „In meinen Speicher“ (nur im HTML der Besitzerin). Farben nur über die HUD-Variablen (Theme „Warm“ passt mit), Text ≥ 12px,
- * Trefferflächen ≥ 28px (44px bei Touch), sichtbarer Fokus. Die Leiste steht oben rechts im Seitenkopf und bricht auf schmalen Schirmen um. */
-.md-headrow > .md-mode { margin-left: auto; }
-.md-headrow > .md-mode + .mda-bar { margin-left: 0; }
-.mda-bar { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 100%; text-align: right; }
-.ns-head:has(.mda-bar) { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
-.mda-line, .mda-tools, .mda-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+ * Trefferflächen ≥ 28px (44px bei Touch), sichtbarer Fokus. Die Leiste steht in der rechten Seitenleiste (medien-leisten.css). */
+.mda-bar { display: flex; flex-direction: column; gap: 6px; max-width: 100%; }
+.mda-line, .mda-tools, .mda-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .mda-line [hidden], .mda-bar [hidden] { display: none !important; }
 .mda-bar .btn, .mda-card .btn, .mda-lbdl, .mda-fails summary { min-height: 32px; }
 .mda-hint, .mda-info, .mda-count { margin: 0; font-size: .82rem; color: var(--text-muted); }
@@ -38,7 +35,6 @@
 .mda-card form > .mda-row { grid-column: 1 / -1; }
 .mda-card label { display: flex; flex-direction: column; gap: 3px; font-size: .8rem; color: var(--text-muted); }
 .mda-card input { min-height: 36px; width: 100%; }
-.mda-card .mda-row { justify-content: flex-start; }
 .mda-card details { margin-top: 10px; font-size: .82rem; color: var(--text-muted); line-height: 1.6; }
 .mda-card summary { cursor: pointer; min-height: 28px; }
 .mda-state { font-size: .85rem; margin: 6px 0 10px; }
@@ -46,8 +42,6 @@
 .panel.mda-card { margin-bottom: 18px; padding: 18px; }
 .panel.mda-card h2 { margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-dim, #1c3d42); font-size: .85rem; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-cyan); }
 
-@media (min-width: 1200px) { .mda-bar { max-width: 440px; } }   /* Auswahl-Knöpfe bleiben zweizeilig oben rechts statt unter den Titel zu rutschen */
-@media (max-width: 760px) { .mda-bar { width: 100%; align-items: flex-start; text-align: left; } .mda-line, .mda-tools { justify-content: flex-start; } }
 @media (pointer: coarse) { .mda-dl { width: 44px; height: 44px; } .mda-bar .btn, .mda-card .btn, .mda-lbdl, .mda-fails summary, .mda-card input, .mda-card summary { min-height: 44px; } }
 @media (prefers-contrast: more) { .mda-dl { border-color: #fff; } }
 
@@ -64,3 +58,9 @@
 .st-fehler .mda-logst, .mda-loglist .mda-logerr { color: var(--accent-red, #ff8a8a); }
 @media (pointer: coarse) { .mda-logbar select, .mda-log .btn { min-height: 44px; } }
 .mda-lognote { margin: 0; font-size: .78rem; color: var(--text-muted); }
+
+/* Rechte Leiste: letzte Downloads */
+.mda-recent ul { list-style: none; margin: 0; padding: 0; }
+.mda-recent li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; padding: 6px 0; border-bottom: 1px solid var(--border-color); font-size: .8rem; }
+.mda-recent b { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.mda-recent .btn { margin-top: 8px; }

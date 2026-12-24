@@ -43,6 +43,8 @@
     }
     $('#mdTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); });
     document.addEventListener('click', e => {
+        const q = e.target.closest('[data-quelle]');
+        if (q && SRC[q.dataset.quelle]) { prov.value = q.dataset.quelle; form.q.value = ''; provChanged(); tab('search'); search(false); return; }
         const s = e.target.closest('[data-src]');
         if (s) { prov.value = s.dataset.src; form.q.value = ''; provChanged(); tab('search'); search(false); return; }
         const g = e.target.closest('[data-go]');
@@ -60,6 +62,7 @@
     function provChanged() {
         const p = SRC[prov.value];
         if (!p) return;
+        $$('[data-quelle]').forEach(b => { if (b.dataset.quelle === prov.value) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
         $('#mdHint').textContent = p.hint;
         const cats = $('#mdCats');
         if (p.cats) {
@@ -72,13 +75,16 @@
     $('#mdCats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { form.q.value = b.dataset.cat; provChanged(); search(false); } });
     provChanged();
 
-    let posts = [], page = 1, cursor = '', busy = false;
+    let posts = [], page = 1, cursor = '', busy = false, again = false, current = null;
     function search(more) {
-        if (busy || !prov.value) return;
+        if (!prov.value) return;
+        if (busy) { if (!more) again = true; return; }   // neue Suche während einer laufenden: danach nachholen
         busy = true;
         const box = $('#mdResults');
         if (!more) { page = 1; posts = []; cursor = ''; box.innerHTML = '<p class="muted">Suche …</p>'; } else page++;
-        const q = { provider: prov.value, q: form.q.value.trim(), order: form.order.value, page };
+        // „Mehr laden“: die laufende Suche weiterblättern, nicht das inzwischen geänderte Formular
+        const q = more && current ? Object.assign({}, current, { page }) : { provider: prov.value, q: form.q.value.trim(), order: form.order.value, page };
+        current = q;
         store.set('last', q);
         api('search', Object.assign({}, q, { cursor: more ? cursor : '' })).then(r => {
             cursor = r.cursor || '';
@@ -88,7 +94,7 @@
             if (r.notes && r.notes.length) toast(r.notes.join(' · '), true);
             $('#mdMore').hidden = !r.more;
         }).catch(x => { if (!more) box.innerHTML = '<p class="md-error" role="alert">' + gnUi('warnung') + ' ' + esc(x.message) + '</p>'; else toast(x.message, true); page = Math.max(1, page - 1); })
-            .finally(() => { busy = false; });
+            .finally(() => { busy = false; if (again) { again = false; search(false); } });
     }
     form.addEventListener('submit', e => { e.preventDefault(); search(false); });
     $('#mdMore').addEventListener('click', () => search(true));
@@ -118,8 +124,16 @@
     // ---------- Großansicht
     const lb = $('#mdLb');
     let lbList = [], lbIdx = 0, lbBack = null;
-    function openLb(list, i, from) { lbList = list; lbIdx = i; lbBack = from || null; render(); lb.hidden = false; document.body.style.overflow = 'hidden'; $('.md-lbx', lb).focus(); }
-    function closeLb() { lb.hidden = true; document.body.style.overflow = ''; $('#mdLbMedia').innerHTML = ''; if (lbBack) lbBack.focus(); }
+    function openLb(list, i, from) { lbList = list; lbIdx = i; lbBack = from || document.activeElement; render(); lb.hidden = false; document.body.style.overflow = 'hidden'; $('.md-lbx', lb).focus(); }
+    function closeLb() {
+        lb.hidden = true; document.body.style.overflow = ''; $('#mdLbMedia').innerHTML = '';
+        const el = lbBack, box = el && el.closest && el.closest('[id]'), i = el && el.dataset ? el.dataset.i : undefined;
+        setTimeout(() => {   // erst danach: die Leisten sind dann nicht mehr „inert“
+            let z = el;
+            if (z && !z.isConnected && box && i !== undefined) z = box.querySelector('[data-i="' + i + '"]');   // Raster neu gezeichnet
+            if (z && z.isConnected && z !== document.body && lb.hidden) z.focus({ preventScroll: true });
+        }, 0);
+    }
     function render() {
         const p = lbList[lbIdx];
         if (!p) return;
@@ -182,7 +196,8 @@
         else if (e.key === 'Tab') {   // Fokus bleibt in der Großansicht
             const f = $$('button:not([hidden]), a[href], video', lb).filter(x => x.offsetParent !== null);
             if (!f.length) return;
-            if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+            if (!lb.contains(document.activeElement)) { e.preventDefault(); f[0].focus(); }
+            else if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
             else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
         }
     });

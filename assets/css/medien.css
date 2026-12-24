@@ -2,12 +2,10 @@
  * Medien (medien.php) – Schalter SFW/NSFW, Suche, Raster, Großansicht. Farben nur über die HUD-Variablen (Theme „Warm“ passt mit),
  * Text ≥ 12px, Trefferflächen ≥ 28px (44px bei Touch), sichtbarer Fokus, Blur nur auf der schwebenden Großansicht. */
 [hidden] { display: none !important; }
-.md-headrow { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
-.md-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; }
-.md-tabs button, .md-chip { min-height: 32px; padding: 4px 12px; border: 1px solid var(--border-color); border-radius: 6px; background: transparent; color: var(--text-muted); font: inherit; font-size: .85rem; cursor: pointer; }
+.md-chip { min-height: 32px; padding: 4px 12px; border: 1px solid var(--border-color); border-radius: 6px; background: transparent; color: var(--text-muted); font: inherit; font-size: .85rem; cursor: pointer; }
 .md-chip { min-height: 28px; border-radius: 999px; font-size: .78rem; padding: 2px 10px; }
-.md-tabs button.on, .md-tabs button:hover, .md-chip.on, .md-chip:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
-.md-tabs button:focus-visible, .md-chip:focus-visible, .md-item:focus-visible, .md-switch:focus-visible, .md-lb button:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+.md-chip.on, .md-chip:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+.md-chip:focus-visible, .md-item:focus-visible, .md-switch:focus-visible, .md-lb button:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
 
 /* Schalter SFW / NSFW */
 .md-mode { margin: 0; }
@@ -58,9 +56,9 @@
 }
 .md-toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 6000; background: var(--panel-bg); border: 1px solid var(--accent-green, #50fa7b); color: var(--accent-green, #50fa7b); padding: 10px 18px; font-size: .85rem; border-radius: 8px; max-width: calc(100vw - 32px); }
 .md-toast.bad { border-color: var(--accent-red, #ff5555); color: var(--accent-red, #ff8a8a); }
-@media (pointer: coarse) { .md-tabs button, .md-chip, .md-search .btn, .md-f select, .md-f input { min-height: 44px; } }
+@media (pointer: coarse) { .md-chip, .md-search .btn, .md-f select, .md-f input { min-height: 44px; } }
 @media (prefers-reduced-transparency: reduce) { .md-lb { background: var(--bg-color, #040609); backdrop-filter: none; } }
-@media (prefers-contrast: more) { .md-item, .md-tabs button, .md-chip, .md-switch { border-color: currentColor; } }
+@media (prefers-contrast: more) { .md-item, .md-chip, .md-switch { border-color: currentColor; } }
 /* YouTube/Twitch: Zwei-Klick-Vorschau und Rahmen */
 .md-consent { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 720px; text-align: center; }
 .md-consent img { max-height: 50vh; border-radius: 8px; }

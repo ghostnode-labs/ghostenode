@@ -20,12 +20,6 @@
 .ns-gate form { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 18px 0; }
 .ns-gate .ns-check { color: var(--text-main); text-align: left; }
 
-.ns-tabs { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; }
-.ns-tabs button { background: transparent; border: 1px solid transparent; color: var(--text-muted); padding: 7px 12px; font: inherit; font-size: 0.78rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; cursor: pointer; }
-.ns-tabs button:hover { color: var(--ns-pink); border-color: var(--border-color); }
-.ns-tabs button.on { color: #fff; border-color: var(--ns-pink); background: rgba(255, 111, 174, 0.14); }
-.ns-blurtoggle { margin: 0 0 0 auto; }
-
 .ns-search { clip-path: none; position: relative; z-index: 20; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px; }
 .ns-search select { width: auto; }
 .ns-tagwrap { position: relative; flex: 1; min-width: 220px; }
@@ -185,7 +179,7 @@
 .nl-prompt { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .75rem !important; }
 #nlEdMsg.bad { color: var(--accent-red); }
 .nl-panic { max-width: 640px; margin: 60px auto; } .nl-panic h1 { color: var(--accent-red); font-size: 1.5rem; }
-.nl-grid :focus-visible, .ns-tabs :focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+.nl-grid :focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .nl-grid * { transition: none !important; animation: none !important; } }
 @media (prefers-contrast: more) { .nl-chip, .nl-badge, .nl-fav { border-width: 2px; } .nl-ph { color: var(--text-main); } }
 /* X über Nitter (Grauzone, nur Besitzerin): Instanzen + Status */
@@ -198,3 +192,18 @@
 /* Player (assets/css/medien-player.css): Aufteilung auf dem Handy, Knöpfe mittig */
 @media (max-width: 760px) { .ns-lb:not(.gp-kino) { grid-template-rows: minmax(0, 58vh) minmax(0, 1fr); } }
 .ns-acts .btn { display: inline-flex; align-items: center; }
+
+/* Seitenleisten (assets/css/medien-leisten.css): rechte Leiste und Suchformular dieser Seite */
+.mdl-box .md-ownerfilter .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 36px; margin-top: 6px; box-sizing: border-box; }
+.mdl-box .md-ownerfilter .ns-small { font-size: .75rem; }
+.mdl-box .ns-check { min-height: 32px; margin: 4px 0; }
+@media (pointer: coarse) { .mdl-box .md-ownerfilter .btn, .mdl-box .ns-check { min-height: 44px; } }
+@media (min-width: 701px) { .mdl-page #provider, .mdl-page #provider + .ba { display: none !important; } }
+@media (max-width: 700px) {
+    .mdl-page .ns-search .ns-tagwrap { flex: 1 1 100%; }
+    .mdl-page .ns-search select { flex: 1 1 140px; }
+    .mdl-page .ns-search .btn { flex: 1 1 100%; }
+}
+/* Startansicht: Spalten nach der Breite der Mitte, nicht des Fensters */
+@container mdlmain (max-width: 979px) { .nl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nl-grid > .sz-l, .nl-grid > .sz-m { grid-column: 1 / -1; } }
+@container mdlmain (max-width: 519px) { .nl-grid { grid-template-columns: minmax(0, 1fr); } .nl-grid > * { grid-column: 1 / -1 !important; } }
