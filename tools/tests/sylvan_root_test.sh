@@ -32,7 +32,7 @@ useradd() { echo "useradd $*" >> "$LOG"; }
 id() { case "${1:-}" in -u|-g) echo 990 ;; *) command id "$@" ;; esac; }
 chown() { echo "chown $*" >> "$LOG"; }
 install() { local a=() m mode=''; while [ $# -gt 0 ]; do case "$1" in -d) shift ;; -m) mode=$2; shift 2 ;; -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done
-    for m in "${a[@]}"; do mkdir -p "$m"; done; }
+    for m in "${a[@]}"; do mkdir -p "$m"; [ -z "$mode" ] || chmod "$mode" "$m"; done; }   # Rechte wirklich setzen, sonst fällt ein zu enger Ordner nicht auf
 runuser() { shift 3; "$@"; }
 mysql() { echo "mysql $*" >> "$LOG"; case " $* " in *" -e "*) ;; *) cat >> "$T/mysql.in" ;; esac; case " $* " in *information_schema*) echo 42 ;; esac; return 0; }
 public_ip() { echo 203.0.113.7; }
@@ -44,7 +44,7 @@ docker() { echo "docker $*" >> "$LOG"
     case " $* " in
         *" compose version "*) return 0 ;;
         *" image inspect "*) [ -e "$T/image-built" ] ;;
-        *" build "*) : > "$T/image-built"; return 0 ;;
+        *" build "*) [ -e "$T/docker-aus" ] && return 1; : > "$T/image-built"; return 0 ;;
         *" up -d "*) python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' "$SYL_RUN_DIR/php.sock"; return 0 ;;
         *" down"*) rm -f "$SYL_RUN_DIR/php.sock"; return 0 ;;
         *" run "*) echo 8.4.28 ;;
@@ -102,6 +102,10 @@ t $(( $? == 0 )) "Pool im Container: eigener Socket, kein Benutzerwechsel, nur u
 has "$LOG" '^docker build -q -t ghostnode/sylvan-php:8\.4-[0-9a-f]{12} ' && has "$LOG" 'compose -p ghostnode-sylvan-php .* up -d'; t $(( $? == 0 )) "Abbild gebaut (Name mit Prüfsumme des Dockerfiles), Container gestartet"
 syl_nginx_text 1 > "$T/ng3" 2>/dev/null || true; syl_tls && { has "$T/ng3" "fastcgi_pass unix:$SYL_RUN_DIR/php.sock;"; t $(( $? == 0 )) "nginx spricht den Container-Socket an"; }
 : > "$LOG"; ARGS=(install); ( syl_install ) >/dev/null 2>&1; ! has "$LOG" '^docker build' && has "$LOG" 'up -d'; t $(( $? == 0 )) "Update: kein Neubau ohne Änderung, Container bleibt"
+# Docker antwortet nicht (z. B. nach einem Ausfall): der Schritt bricht ab, der Container muss seine Einstellungen danach trotzdem lesen können
+: > "$T/docker-aus"; rm -f "$T/image-built"; : > "$OUT"; ARGS=(install); ( syl_install ) >/dev/null 2>&1; has "$OUT" 'DIE PHP-Abbild ließ sich nicht bauen'; t $(( $? == 0 )) "Docker aus: klare Meldung"
+is "$(stat -c %a "$SYL_PHP_DIR" "$SYL_PHP_DIR/fpm.d" | xargs)" "755 755" "Docker aus: Ordner der Container-Einstellungen bleiben lesbar"
+rm -f "$T/docker-aus"
 : > "$LOG"; ARGS=(install --php=auto); ( syl_install ) >/dev/null 2>&1; syl_load
 has "$LOG" 'compose -p ghostnode-sylvan-php .* down' && [ "$SYL_PHP_MODE" = host ] && [ ! -f "$C" ] && has "$LOG" '^apt php8\.3-fpm'; t $(( $? == 0 )) "--php=auto: Container gestoppt, zurück zum System-PHP"
 : > "$OUT"; ARGS=(install --php=8.2); ( syl_install ) >/dev/null 2>&1; has "$OUT" 'DIE PHP 8\.2 gibt es weder vom System noch als Container'; t $(( $? == 0 )) "Version ohne Vorlage: klare Meldung"

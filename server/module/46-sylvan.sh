@@ -157,7 +157,7 @@ syl_php_docker() {   # syl_php_docker VERSION
     command -v docker >/dev/null || { declare -F mstdn_docker >/dev/null && mstdn_docker; }
     command -v docker >/dev/null && docker compose version >/dev/null 2>&1 || die "Docker (mit Compose) fehlt."
     svc enable docker; is_active docker || svc restart docker
-    install -d -m 0750 "$SYL_PHP_DIR" "$SYL_PHP_DIR/fpm.d"
+    install -d -m 0755 "$SYL_PHP_DIR" "$SYL_PHP_DIR/fpm.d"   # gleich lesbar: bricht der Schritt später ab, muss der laufende Container (Benutzer sylvan) seine Einstellungen weiter öffnen können
     install -d -m 0750 -o "$SYL_USER" -g www-data "$SYL_RUN_DIR"
     syl_dockerfile_text "$base" > "$SYL_PHP_DIR/Dockerfile"
     h=$(sha256sum "$SYL_PHP_DIR/Dockerfile" | cut -c1-12); tag="ghostnode/sylvan-php:$v-$h"
