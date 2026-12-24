@@ -26,7 +26,7 @@
         v.replaceWith(w); w.append(v);
         v.controls = false; v.removeAttribute('controls'); v.tabIndex = -1;
         w.insertAdjacentHTML('beforeend', '<div class="gp-hint" aria-hidden="true"></div><div class="gp-bar">'
-            + '<input type="range" class="gp-seek" min="0" max="0" step="0.1" value="0" aria-label="Zeitleiste">'
+            + '<input type="range" class="gp-seek" min="0" max="0" step="0.1" value="0" aria-label="Stelle im Video">'
             + '<div class="gp-row">' + btn('play', 'play', 'Abspielen') + btn('back', 'back', '10 Sekunden zurück') + btn('fwd', 'fwd', '10 Sekunden vor')
             + btn('mute', 'vol', 'Ton aus') + '<input type="range" class="gp-vol" min="0" max="1" step="0.05" aria-label="Lautstärke">'
             + '<span class="gp-time" data-no-i18n>0:00 / 0:00</span><span class="gp-gap"></span>'
