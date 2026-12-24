@@ -35,8 +35,9 @@
         stopBar.type = 'button'; stopBar.className = 'nxp-stopbar'; stopBar.innerHTML = 'NOT-STOPP <small>Esc · Umschalt+P</small>';
         stopBar.onclick = () => stopAll();
         document.body.appendChild(stopBar);
+        const typing = el => !!el && (el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit|reset|color)$/i.test(el.type)));   // Regler halten den Stopp nie auf
         document.addEventListener('keydown', e => {
-            if (e.key === 'Escape' || (e.shiftKey && (e.key === 'P' || e.key === 'p') && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName))) { if (lv.size || (root && document.body.contains(root))) stopAll(); }
+            if (e.key === 'Escape' || (e.shiftKey && (e.key === 'P' || e.key === 'p') && !typing(e.target))) { if (lv.size || (root && document.body.contains(root))) stopAll(); }
         });
         // Seite verlassen / Tab im Hintergrund: Regler aus (die App fällt ohne Lebenszeichen nach 15 s ohnehin auf 0)
         const bye = () => { for (const t of lv.keys()) { const b = new URLSearchParams({ act: 'nxp_toy_send', target: t, c: 'stop' }); try { navigator.sendBeacon('nexus.php', b); } catch (e) { /* egal */ } } lv.clear(); };

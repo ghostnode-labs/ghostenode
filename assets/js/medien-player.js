@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-/* GhostMedia-Player: eigene Bedienung für jedes <video> in der Großansicht (medien.js und nsfw.js bauen das Video, dieses Skript legt die
- * Leiste darüber). Eigene Umsetzung mit den Bordmitteln des Browsers (HTMLMediaElement, Vollbild, Bild-in-Bild) – keine Bibliothek.
+/* GhostMedia-Player: eigene Bedienung für jedes <video> im Rahmen .gp-box einer Großansicht (.gp-dlg). Eigene Umsetzung mit den Bordmitteln des Browsers (HTMLMediaElement, Vollbild, Bild-in-Bild) – keine Bibliothek.
  * Tasten, sobald der Player angeklickt/fokussiert ist: Leertaste/K, ← → 5 s, J/L 10 s, ↑ ↓ Lautstärke, M, N nächstes, F Vollbild, 0–9. Sonst blättern ← →. */
 (() => {
     'use strict';
-    const boxes = ['mdLbMedia', 'lbMedia'].map(i => document.getElementById(i)).filter(Boolean);
+    const boxes = [...document.querySelectorAll('.gp-box')];
     if (!boxes.length || !('MutationObserver' in window)) return;
     const mem = { get(k) { try { return localStorage.getItem('gp-' + k); } catch (x) { return null; } }, set(k, v) { try { localStorage.setItem('gp-' + k, String(v)); } catch (x) {} } };
     const I = {
@@ -37,7 +36,8 @@
             + (document.pictureInPictureEnabled ? btn('pip', 'pip', 'Bild in Bild') : '') + btn('kino', 'kino', 'Kinomodus') + btn('full', 'full', 'Vollbild') + '</div></div>');
         const q = s => w.querySelector(s), seek = q('.gp-seek'), vol = q('.gp-vol'), hint = q('.gp-hint');
         let drag = false, idle = 0, hintT = 0, tap = 0, clickT = 0;
-        const stop = v.loop, next = () => { const d = root(w); return !!d && !d.dispatchEvent(new CustomEvent('gp-next', { cancelable: true })); };   // medien.js/nsfw.js blättern (true = es gab ein nächstes)
+        const stop = v.loop, next = () => { const d = document.querySelector('.gn-lock') ? null : root(w);   // Sitzung gesperrt: nie weiter
+             return !!d && !d.dispatchEvent(new CustomEvent('gp-next', { cancelable: true })); };   // die Seite blättert (true = es gab ein nächstes)
         let shown = 0;
         const loop = () => { const on = auto(); v.loop = !on && stop; const b = q('[data-gp=auto]'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.title = 'Automatisch weiter: ' + (on ? 'an' : 'aus'); };
         const known = () => isFinite(v.duration) && v.duration > 0;
@@ -93,6 +93,7 @@
         w.addEventListener('pointermove', wake); w.addEventListener('focusin', wake);
         seek.addEventListener('input', () => { drag = true; draw(); wake(); });
         seek.addEventListener('change', () => { if (known()) v.currentTime = +seek.value; drag = false; draw(); });
+        ['pointerup', 'change'].forEach(n => q('.gp-bar').addEventListener(n, e => { if (e.target.closest(n === 'change' ? 'select' : 'input')) setTimeout(() => w.focus({ preventScroll: true }), 0); }));   // nach der Maus gehört der Fokus wieder dem Player
         vol.addEventListener('input', () => volume(+vol.value));
         q('.gp-rate').addEventListener('change', e => { v.playbackRate = rate = +e.target.value; });
         ['timeupdate', 'progress', 'durationchange', 'loadedmetadata', 'seeked', 'emptied'].forEach(n => v.addEventListener(n, draw));
@@ -104,7 +105,9 @@
         });
         ['play', 'pause', 'ended'].forEach(n => v.addEventListener(n, state)); v.addEventListener('volumechange', sound);
         v.addEventListener('waiting', () => w.classList.add('gp-wait')); ['playing', 'canplay', 'error', 'pause', 'seeked'].forEach(n => v.addEventListener(n, () => w.classList.remove('gp-wait')));
-        w._key = e => {
+        // Tasten am Player selbst: Seiten-weite Listener (Aktivität, Not-Aus) sehen sie vorher (capture), das Blättern der Galerie nicht mehr
+        w.addEventListener('keydown', e => { if (key(e)) e.stopPropagation(); });
+        const key = e => {
             const inp = e.target.closest('select');
             if (inp || e.ctrlKey || e.metaKey || e.altKey) return false;
             const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, onBtn = e.target.closest('button');
@@ -133,10 +136,5 @@
         kino(root(box), !!v && mem.get('kino') === '1');   // Kinomodus nur bei Videos – bei Bildern bleibt die Seitenleiste
     }
     boxes.forEach(b => { new MutationObserver(() => scan(b)).observe(b, { childList: true, subtree: true }); scan(b); });
-    // vor den Tasten der Galerie: im Player gehören ← → F usw. dem Video
-    document.addEventListener('keydown', e => {
-        if (!cur || !cur.isConnected || !(cur.contains(e.target) || (fsEl() && fsEl().contains(cur)))) return;
-        if (cur._key(e)) e.stopImmediatePropagation();
-    }, true);
-    ['fullscreenchange', 'webkitfullscreenchange'].forEach(n => document.addEventListener(n, () => { if (cur) cur._full(); }));
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach(n => document.addEventListener(n, () => { if (!cur) return; cur._full(); if (fsEl() && fsEl().contains(cur)) cur.focus({ preventScroll: true }); }));
 })();

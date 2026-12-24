@@ -69,6 +69,38 @@ const t = (ok, name) => { n++; console.log((ok ? 'ok   ' : 'FAIL ') + name); if 
             await check(page, w + ' 18-Modus', '#lbMedia', '#lbSide');
             t(parts.length > 0, w + ': Teilabrufe (206)');
             await page.keyboard.press('Escape'); t(await page.locator('#lb').isHidden(), w + ': Esc schließt');
+            // Not-Aus-Taste (Umschalt+P) nach jeder Bedienung der Leiste, auch im Vollbild; Aktivität sieht die Player-Tasten; Tor zu → Großansicht weg
+            const open = async () => {
+                await page.goto(info.base + '/medien.php'); await page.locator('#tabs [data-tab=search]').click();
+                await page.evaluate(() => { const s = document.getElementById('provider'); s.value = 'eigen'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+                await page.locator('#q').fill('probefilm'); await page.locator('#searchForm button.btn-gold').click();
+                await page.waitForFunction(() => document.querySelectorAll('#results [data-i]').length === 1);
+                await page.locator('#results [data-i]').first().click(); await page.waitForFunction(() => { const v = document.querySelector('#lbMedia .gp video'); return v && v.readyState >= 1; }); await page.locator('#lbMedia .gp').hover();
+            };
+            const panik = async () => { await page.keyboard.press('Shift+P'); return page.waitForURL(/index\.php/, { timeout: 4000 }).then(() => true, () => false); };
+            for (const [name, sel, focus] of [['Zeitleiste', '.gp-seek'], ['Lautstärke', '.gp-vol'], ['Zeitleiste nur fokussiert', '.gp-seek', 1], ['Tempo fokussiert', '.gp-rate', 1], ['Knopf', '[data-gp=mute]'], ['Vollbild + Zeitleiste', '.gp-seek', 2]]) {
+                if (w < 500 && sel === '.gp-vol') continue;
+                await open();
+                if (focus === 2) { await page.locator('#lbMedia [data-gp=full]').click(); await page.waitForFunction(() => document.fullscreenElement); }
+                if (focus === 1) await page.locator('#lbMedia ' + sel).focus(); else await page.locator('#lbMedia ' + sel).click();
+                t(await panik(), w + ': Umschalt+P wirkt nach „' + name + '“');
+            }
+            await open(); await page.locator('#lbMedia .gp-seek').click(); await page.waitForTimeout(50);
+            t(await page.evaluate(() => document.activeElement.classList.contains('gp')), w + ': nach der Maus ist der Player fokussiert, nicht der Regler');
+            await page.evaluate(() => { window._akt = 0; document.addEventListener('keydown', () => window._akt++, { capture: true }); });
+            await page.keyboard.press('ArrowRight'); await page.keyboard.press('k'); t(await page.evaluate(() => window._akt) === 2, w + ': Player-Tasten zählen als Aktivität');
+            await page.evaluate(() => { const g = document.createElement('div'); g.className = 'gn-lock'; document.body.append(g); });
+            t(await page.evaluate(() => document.getElementById('lb').dispatchEvent(new CustomEvent('x')) && (document.querySelector('#lbMedia [data-gp=next]').click(), true)) && await page.locator('#lbMedia .gp').count() === 1, w + ': gesperrte Sitzung: kein Weiterblättern');
+            await page.evaluate(() => document.querySelector('.gn-lock').remove());
+            // zweiter Treffer nötig: Liste im Browser verlängern, dann meldet der Server „zu“
+            await page.evaluate(() => { const l = document.querySelector('#results')._list; l.push(Object.assign({}, l[0], { id: 'zwei' })); });
+            let gates = 0; await page.route('**/medien.php', r => /act=gate/.test(r.request().postData() || '') ? (gates++, gates === 1 ? r.fallback() : r.fulfill({ status: 403, json: { error: 'zu' } })) : r.fallback());
+            await page.locator('#lbMedia .gp').hover(); await page.locator('#lbMedia [data-gp=next]').click();
+            t(await page.waitForFunction(() => window._gp2 || (window._gp2 = document.querySelector('#lbSide').textContent.includes('probefilm') && document.querySelector('#lbMedia .gp')), null, { timeout: 4000 }).then(() => true, () => false) && gates === 1, w + ': Tor offen (echter Server) → weiter');
+            await page.evaluate(() => { const l = document.querySelector('#results')._list; l.push(Object.assign({}, l[0], { id: 'drei' })); window._alt = 1; });
+            await page.waitForTimeout(400); await page.locator('#lbMedia .gp').hover(); await page.locator('#lbMedia [data-gp=next]').click();
+            t(await page.waitForFunction(() => !window._alt && document.querySelector('#lb') && document.querySelector('#lb').hidden, null, { timeout: 8000 }).then(() => true, () => false) && gates === 2, w + ': Tor zu → Großansicht weg, Seite neu');
+            await page.unroute('**/medien.php');
             // SFW-Seite: Suche nachgestellt, zwei Treffer (Video + Bild)
             await page.goto(info.base + '/medien.php?modus=sfw');
             await page.route(/\/probe\.webm/, r => {

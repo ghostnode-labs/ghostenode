@@ -123,6 +123,11 @@
     function show() {
         clearTimeout(timer);
         if (layer || !document.body) return;
+        try {   // nichts läuft über oder unter der Sperre weiter: Vollbild und Bild-in-Bild beenden, Ton und Video anhalten
+            if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+            if (document.pictureInPictureElement) document.exitPictureInPicture();
+            Array.prototype.forEach.call(document.querySelectorAll('video, audio'), function (m) { m.pause(); });
+        } catch (x) { /* Sperre erscheint trotzdem */ }
         css();
         layer = el('div', { 'class': 'gn-lock', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'gnLockT', 'aria-describedby': 'gnLockD' });
         var box = el('div', { 'class': 'gn-lock-box' });

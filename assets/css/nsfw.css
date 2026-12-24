@@ -195,3 +195,6 @@
 .ns-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
 .ns-table th, .ns-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border-color, rgba(255,255,255,.12)); white-space: nowrap; }
 .ns-table th { color: var(--text-muted); font-weight: 600; }
+/* Player (assets/css/medien-player.css): Aufteilung auf dem Handy, Knöpfe mittig */
+@media (max-width: 760px) { .ns-lb:not(.gp-kino) { grid-template-rows: minmax(0, 58vh) minmax(0, 1fr); } }
+.ns-acts .btn { display: inline-flex; align-items: center; }

@@ -142,8 +142,9 @@
         last = w;
         paint();
     }, true);
+    const typing = el => !!el && (el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit|reset|color)$/i.test(el.type)));   // nur echte Texteingabe – Regler und Auswahllisten halten die Taste nie auf
     document.addEventListener('keydown', e => {
-        if (e.shiftKey && (e.key === 'P' || e.key === 'p') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { clearTimeout(timer); sel.clear(); selecting = false; paint(); return; }   // Panik geht vor
+        if (e.shiftKey && (e.key === 'P' || e.key === 'p') && !typing(document.activeElement)) { clearTimeout(timer); sel.clear(); selecting = false; paint(); return; }   // Panik geht vor
         const lb = $('#mdLb') || $('#lb');
         if (e.key === 'Escape' && selecting && (!lb || lb.hidden)) mode(false);
     }, true);

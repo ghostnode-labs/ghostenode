@@ -7,9 +7,10 @@
     const NS = window.NS || (() => { try { return JSON.parse(document.getElementById('nsData').textContent); } catch (e) { return null; } })();
     if (!NS) return;
 
+    const typing = el => !!el && (el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit|reset|color)$/i.test(el.type)));   // nur echte Texteingabe – Regler und Auswahllisten halten die Taste nie auf
     // Panik-Taste: Shift + P → sofort zur Startseite (und Verlauf ersetzen)
     document.addEventListener('keydown', e => {
-        if (e.shiftKey && (e.key === 'P' || e.key === 'p') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { document.body.style.display = 'none'; location.replace('index.php'); }
+        if (e.shiftKey && (e.key === 'P' || e.key === 'p') && !typing(document.activeElement)) { document.body.style.display = 'none'; location.replace('index.php'); }
     });
 
     function api(act, data) {
@@ -17,8 +18,8 @@
         body.append('act', act);
         Object.entries(data || {}).forEach(([k, v]) => body.append(k, v ?? ''));
         return fetch('medien.php', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body }).then(async r => {
-            let j; try { j = await r.json(); } catch (e) { throw new Error('Unerwartete Antwort (HTTP ' + r.status + ').'); }
-            if (!r.ok || j.error) throw new Error(j.error || 'Fehler ' + r.status);
+            let j; try { j = await r.json(); } catch (e) { throw Object.assign(new Error('Unerwartete Antwort (HTTP ' + r.status + ').'), { status: r.status }); }
+            if (!r.ok || j.error) throw Object.assign(new Error(j.error || 'Fehler ' + r.status), { status: r.status });
             return j;
         });
     }
@@ -259,13 +260,19 @@
     function stopSlide() { clearTimeout(slide); slide = null; const b = $('[data-a=slide]'); if (b) b.textContent = '▶ Diashow'; }
     function nextSlide() {
         clearTimeout(slide);
-        slide = setTimeout(() => { if (lb.hidden) return stopSlide(); lbIdx = (lbIdx + 1) % lbList.length; renderLb(); armSlide(); }, slideSec() * 1000);
+        slide = setTimeout(() => { if (lb.hidden) return stopSlide(); onward(() => { if (!slide) return; lbIdx = (lbIdx + 1) % lbList.length; renderLb(); armSlide(); }); }, slideSec() * 1000);
     }
     function armSlide() {
         const b = $('[data-a=slide]'); if (b) b.textContent = 'Diashow (' + slideSec() + ' s)';
         const v = $('#lbMedia video');
-        if (v) { clearTimeout(slide); slide = 1; v.loop = false; v.addEventListener('ended', () => { if (slide) { lbIdx = (lbIdx + 1) % lbList.length; renderLb(); armSlide(); } }, { once: true }); }
+        if (v) { clearTimeout(slide); slide = 1; v.loop = false; v.addEventListener('ended', () => { if (slide) onward(() => { if (!slide) return; lbIdx = (lbIdx + 1) % lbList.length; renderLb(); armSlide(); }); }, { once: true }); }
         else nextSlide();
+    }
+    // Von selbst weiter (Diashow, Player): vorher fragt der Browser den Server, ob der Bereich noch offen ist (zählt nicht als Aktivität). Nein → sofort zu.
+    function onward(go) {
+        const p = lbList[lbIdx];
+        api('gate').then(() => { if (!lb.hidden && lbList[lbIdx] === p && !document.querySelector('.gn-lock')) go(); })
+            .catch(x => { if (x.status) { closeLb(); document.body.style.display = 'none'; location.replace('medien.php'); } else stopSlide(); });
     }
     function toggleSlide() { if (slide) stopSlide(); else armSlide(); }
     function closeLb() { stopSlide(); stopPlayer(); lb.hidden = true; document.body.style.overflow = ''; $('#lbMedia').innerHTML = ''; }
@@ -363,7 +370,7 @@
         const all = ['#results', '#favBox'].map(s => $(s) && $(s)._list).find(l => l && l[lbIdx] === lbList[lbIdx]);
         if (all) lbList = all;
         if (all === posts && lbIdx > posts.length - 5 && !$('#moreBtn').hidden) search(true);
-        for (let i = lbIdx + 1; i < lbList.length; i++) { const p = lbList[i]; if (p.provider !== 'iwara' && (p.video || (p.media && p.media[0] && p.media[0].t !== 'image'))) { lbIdx = i; gIdx = 0; e.preventDefault(); renderLb(); if (slide) armSlide(); return; } }
+        for (let i = lbIdx + 1; i < lbList.length; i++) { const p = lbList[i]; if (p.provider !== 'iwara' && (p.video || (p.media && p.media[0] && p.media[0].t !== 'image'))) { e.preventDefault(); const from = lbList[lbIdx]; onward(() => { if (lbList[lbIdx] !== from) return; lbIdx = i; gIdx = 0; renderLb(); if (slide) armSlide(); }); return; } }
     });
     lb.addEventListener('click', e => {
         if (e.target === lb || e.target.closest('[data-close]')) return closeLb();

@@ -95,6 +95,9 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
             case 'iwara_play':   // 9.6: Abspiel-Adressen (Browser lädt das Video direkt von Iwara)
                 $out = nsfw_iwara_sources((string)($in['id'] ?? ''), true);
                 break;
+            case 'gate':   // „noch offen?“ vor jedem automatischen Weiterblättern – bis hierher kommt nur, wer das volle Tor hat
+                $out = [];
+                break;
             case 'autocomplete':
                 $out = ['tags' => nsfw_autocomplete((string)($in['provider'] ?? 'e621'), (string)($in['term'] ?? ''))];
                 break;
@@ -438,12 +441,12 @@ function medien_nsfw_page(array $G, string $switch): void {
         </form>
     </section>
 
-    <div class="ns-lb" id="lb" hidden role="dialog" aria-modal="true">
+    <div class="ns-lb gp-dlg" id="lb" hidden role="dialog" aria-modal="true">
         <button type="button" class="ns-lbx" data-close aria-label="Schließen">&times;</button>
         <button type="button" class="ns-nav prev" data-nav="-1" aria-label="Vorheriges">‹</button>
         <button type="button" class="ns-nav next" data-nav="1" aria-label="Nächstes">›</button>
-        <div class="ns-lbmedia" id="lbMedia"></div>
-        <aside class="ns-lbside" id="lbSide"></aside>
+        <div class="ns-lbmedia gp-box" id="lbMedia"></div>
+        <aside class="ns-lbside gp-side" id="lbSide"></aside>
     </div>
 </div>
 <script type="application/json" id="nsData"><?php echo json_encode(['age' => true, 'providers' => $providers, 'default' => $cfg['default'], 'blur' => (bool)$cfg['blur'], 'discord' => $discord, 'reddit' => $reddit, 'x' => $xsrc, 'redgifs' => $redgifs, 'pixiv' => $pixiv,

@@ -303,12 +303,12 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
 <?php if ($ma !== ''): ?>
     <div data-pane="mysettings" class="cm-grid nx-masonry" hidden><?php echo ma_card_html('cm-card sz-m'); ?></div>
 <?php endif; ?>
-    <div class="md-lb" id="mdLb" hidden role="dialog" aria-modal="true" aria-label="Großansicht">
+    <div class="md-lb gp-dlg" id="mdLb" hidden role="dialog" aria-modal="true" aria-label="Großansicht">
         <button type="button" class="md-lbx" data-close aria-label="Schließen">&times;</button>
         <button type="button" class="md-nav prev" data-nav="-1" aria-label="Vorheriges">‹</button>
         <button type="button" class="md-nav next" data-nav="1" aria-label="Nächstes">›</button>
-        <div class="md-lbmedia" id="mdLbMedia"></div>
-        <aside class="md-lbside" id="mdLbSide"></aside>
+        <div class="md-lbmedia gp-box" id="mdLbMedia"></div>
+        <aside class="md-lbside gp-side" id="mdLbSide"></aside>
     </div>
 </main>
 <script type="application/json" id="mdData"><?php echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>

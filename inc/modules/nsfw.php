@@ -734,21 +734,26 @@ function nsfw_range_parse(string $range): ?array {
 }
 /**
  * Ein Stück eines Videos holen (Vorspulen): fragt die Bilder-Seite nur nach diesem Bereich, gleiche Rechner-Prüfung wie beim ganzen Abruf.
- * → [Daten, MIME, von, Gesamtgröße] oder null (Seite kann das nicht / kein Video / zu groß) – dann gilt der bisherige Weg.
+ * → [Daten, MIME, von, Gesamtgröße]; 416/413/502 = gleich so antworten (hinter dem Ende, zu groß, Seite meldet Fehler – nie ein zweiter Abruf);
+ * null = die Seite kann keine Teilabrufe oder es ist kein Video, dann gilt der ganze Abruf.
  */
-function nsfw_fetch_range(string $url, int $from, ?int $to, int $max, string $hostOk): ?array {
-    [$referer, $redirects] = nsfw_image_rules($url, $max);
+function nsfw_fetch_range(string $url, int $from, ?int $to, int $max, string $hostOk): array|int|null {
+    [$referer, $redirects, $max] = nsfw_image_rules($url, $max);
     $last = $from + NSFW_RANGE_CHUNK - 1;
     if ($to !== null) $last = min($last, $to);
     require_once __DIR__ . '/../core/netguard.php';
     $r = net_fetch($url, ['connect' => 8, 'timeout' => 40, 'agent' => nsfw_user_agent(), 'redirects' => $redirects, 'max' => NSFW_RANGE_CHUNK, 'host_ok' => $hostOk,
         'curl' => [CURLOPT_ENCODING => 'identity'],
         'headers' => array_values(array_filter(['Accept: video/*', 'Range: bytes=' . $from . '-' . $last, $referer !== '' ? 'Referer: ' . $referer : '']))]);
-    if ((int)$r['code'] !== 206 || (string)$r['error'] !== '') return null;
+    $code = (int)$r['code'];
+    if ($code === 416) return 416;
+    if ($code >= 400 || ($code === 0 && (string)$r['error'] !== 'Antwort zu groß.')) return 502;   // „zu groß“ = Bereich ignoriert, ganze Datei geschickt
+    if ($code !== 206 || (string)$r['error'] !== '') return null;
     if (!preg_match('#^video/[\w.+-]+#', strtolower((string)($r['headers']['content-type'] ?? '')), $mt)) return null;
     if (!preg_match('#^bytes (\d{1,12})-(\d{1,12})/(\d{1,12})$#D', trim((string)($r['headers']['content-range'] ?? '')), $m)) return null;
     $body = (string)$r['body'];
-    if ((int)$m[1] !== $from || (int)$m[2] > $last || (int)$m[3] <= (int)$m[2] || (int)$m[3] > $max || strlen($body) !== (int)$m[2] - $from + 1) return null;
+    if ((int)$m[1] !== $from || (int)$m[2] < $from || (int)$m[2] > $last || (int)$m[3] <= (int)$m[2] || strlen($body) !== (int)$m[2] - $from + 1) return null;
+    if ((int)$m[3] > $max) return 413;
     return [$body, $mt[0], $from, (int)$m[3]];
 }
 /** Antwort des Bild-Proxys → [Status, Kopfzeilen, Inhalt] (Adresse und Signatur sind schon geprüft) */
@@ -757,12 +762,16 @@ function nsfw_proxy_answer(string $url, bool $sfw, string $range = ''): array {
     $full = ($sfw ? 15 : 60) * 1024 * 1024;
     $h = ['Cache-Control: private, max-age=86400', 'X-Content-Type-Options: nosniff', "Content-Security-Policy: default-src 'none'; sandbox"];
     $w = nsfw_range_parse($range);
-    if ($w !== null && ($p = nsfw_fetch_range($url, $w[0], $w[1], $sfw ? $full : NSFW_RANGE_MAX, $hostOk)) !== null) {
+    $bad = fn(string $e): array => [502, ['Content-Type: text/plain; charset=utf-8', 'X-Nsfw-Proxy: ' . rawurlencode($e)], $e];
+    $p = $w !== null ? nsfw_fetch_range($url, $w[0], $w[1], $sfw ? $full : NSFW_RANGE_MAX, $hostOk) : null;
+    if ($p === 416) return [416, ['Cache-Control: no-store'], ''];
+    if (is_int($p)) return $bad($p === 413 ? 'Antwort zu groß.' : 'nicht erreichbar');
+    if ($p !== null) {
         [$data, $mime, $from, $total] = $p;
         return [206, array_merge(['Content-Type: ' . $mime, 'Accept-Ranges: bytes', 'Content-Range: bytes ' . $from . '-' . ($from + strlen($data) - 1) . '/' . $total, 'Content-Length: ' . strlen($data)], $h), $data];
     }
     [$data, $mime, , $err] = nsfw_fetch_image($url, $full, $hostOk);
-    if ($err !== '') return [502, ['Content-Type: text/plain; charset=utf-8', 'X-Nsfw-Proxy: ' . rawurlencode($err)], $err];
+    if ($err !== '') return $bad($err);
     $h = array_merge(['Content-Type: ' . $mime], $h);
     if (strncmp($mime, 'video/', 6) === 0) {
         $h[] = 'Accept-Ranges: bytes';
