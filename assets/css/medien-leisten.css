@@ -78,6 +78,7 @@ body.mdl-page .mdl-wrap { box-sizing: border-box; width: 100%; max-width: none !
     .mdl-src .hs-tabs { margin-top: 0; border-top: 0; padding-top: 0; }
     .mdl-page .ns-search .ns-tagwrap { flex: 1 1 100%; }
     .mdl-page .ns-search select { flex: 1 1 140px; }
+    .mdl-page .ns-search .btn { flex: 1 1 100%; }
 }
 @media (pointer: coarse) { .mdl-box > .btn, .mdl-box .md-ownerfilter .btn, .mdl-box .ns-check { min-height: 44px; } }
 @media (prefers-contrast: more) { .mdl-left .hs-tabs button[aria-current="true"] { border-width: 2px; } }

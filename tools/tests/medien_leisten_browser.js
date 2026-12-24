@@ -88,6 +88,7 @@ const posts = prov => COL.map((c, i) => { const u = flaeche(i); return { provide
                 const feld = await page.evaluate(s => { const e = document.querySelector(s); return !!(e.closest('.md-f') || e.nextElementSibling).getClientRects().length; }, sel);
                 t(feld === (w <= 700), name + ': Auswahlfeld nur auf dem Handy sichtbar');
                 if (w <= 700) t(await page.locator('#mdlLeft').isHidden(), name + ': linke Leiste nach der Wahl wieder zu');
+                t(await page.evaluate(() => [...document.querySelectorAll('[data-pane=search] form button, [data-pane=search] form select')].filter(e => e.getClientRects().length).every(e => e.scrollWidth <= e.clientWidth + 1)), name + ': Knöpfe im Suchformular nicht abgeschnitten');
                 // Gleichklang in Gegenrichtung
                 const other = await page.locator('.mdl-src [data-quelle]').nth(0).getAttribute('data-quelle');
                 await page.evaluate(([s, v]) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, [sel, other]);
