@@ -336,7 +336,7 @@
             // beginnt der Schlüssel mit 0x00, wird neu gewürfelt
             const sub = S(), real = sub.exportKey.bind(sub);
             let zeros = 2, seen = 0;
-            sub.exportKey = async (f, k) => { const out = await real(f, k); if (f !== 'pkcs8') return out; seen++; const u = new Uint8Array(out); if (zeros-- > 0) u[16] = 0; return u.buffer; };
+            sub.exportKey = async (f, k) => { const out = await real(f, k); if (f !== 'pkcs8') return out; seen++; const u = new Uint8Array(out); if (zeros-- > 0) u[16] = 0; else if (u[16] === 0) u[16] = 1; return u.buffer; };   // echter Zufall beginnt in 1 von 256 Fällen selbst mit 0x00: hier nicht mitzählen
             try { await P.newBackupPair('Ed25519'); eq(seen, 3, 'neu gewürfelt'); zeros = 1e9; await rejects(() => P.newBackupPair('Ed25519'), 'keys', 'gibt auf'); } finally { delete sub.exportKey; }
         });
         await t('Pin ohne bestätigten ik_dh: fremde Sitzung wird nicht benutzt, aber behalten; Einmal-Schlüssel wachsen nicht grenzenlos', async () => {
