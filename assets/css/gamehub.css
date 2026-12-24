@@ -153,3 +153,17 @@ details.gh-spoil:focus-within { outline: 2px solid var(--accent-gold); outline-o
 #moderation h3, #moderation h4 { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .gh-map *, .leaflet-fade-anim .leaflet-popup { transition: none !important; animation: none !important; } }
 @media (forced-colors: active) { .gh-pin { border: 2px solid CanvasText; forced-color-adjust: none; } .gh-mapbox, .gh-prev img { border: 1px solid CanvasText; } }
+
+/* Umschalter „Spiele / Emulatoren & Mods“ und die Ansicht Emulatoren & Mods (gamehub.php?ansicht=emulatoren) */
+.gh-nav, .gh-jump { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.gh-jump { margin: 8px 0 0; }
+.gh-nav a, .gh-jump a { display: inline-flex; align-items: center; min-height: 32px; padding: 2px 14px; border: 1px solid var(--border-color); border-radius: 999px; font-size: .85rem; color: var(--text-muted); text-decoration: none; }
+.gh-nav a:hover, .gh-nav a:focus-visible, .gh-jump a:hover, .gh-jump a:focus-visible { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+.gh-nav a[aria-current="page"] { border-color: var(--accent-gold); color: var(--accent-gold); font-weight: 700; }
+body.cm a.gh-ext { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; color: var(--accent-cyan); overflow-wrap: anywhere; }
+@media (pointer: coarse) { .gh-nav a, .gh-jump a, body.cm a.gh-ext { min-height: 44px; } }
+.gh-us { font-size: .78rem; color: var(--text-muted); }
+h3.gh-emu { font-size: 1.1rem; }
+.gh-note { border-left: 3px solid var(--accent-gold); padding-left: 10px; }
+.gh-points { margin: 0 0 10px; padding-left: 1.3em; display: grid; gap: 6px; line-height: 1.55; }
+.gh-anchor { display: block; height: 0; margin: 0; }

@@ -21,6 +21,7 @@ require $root . '/inc/core/pages.php';
 require_once $root . '/inc/core/sitenav.php';
 require_once $root . '/inc/modules/gamehub_data.php';
 require_once $root . '/inc/modules/gamehub_cheats_io.php';
+require_once $root . '/inc/modules/gamehub_emu.php';
 require_once $root . '/inc/admin/gamehub_tab.php';
 $GLOBALS['__gh_nosleep'] = true;
 
@@ -703,6 +704,37 @@ try {
     t($r['code'] === 200 && str_contains($r['head'], 'image/svg+xml'), 'Titelbild mit Unsinn in der Adresse: harmloses Platzhalter-SVG');
     $r = http('GET', '/search.php?q=zelda&json=1');
     t($r['code'] === 200 && str_contains($r['body'], 'gamehub.php?g=Q1') && str_contains($r['body'], 'Spiel'), 'Suche der Seite (search.php) findet Spiele des GhostGamess');
+
+    // ---------- Emulatoren & Mods (öffentlich, nur Unbedenkliches) ----------
+    $r = http('GET', '/gamehub.php?ansicht=emulatoren');
+    $em = preg_match('~<main\b.*?</main>~s', $r['body'], $mm) ? $mm[0] : '';
+    t($r['code'] === 200 && $em !== '' && str_contains($em, '<h1') && str_contains($em, 'Emulatoren &amp; Mods') && !str_contains($r['head'], 'GHOSTNODE='), 'Emulatoren & Mods: Gast sieht die Ansicht, kein Cookie');
+    t(str_contains($r['body'], 'property="og:title" content="Emulatoren &amp; Mods · GhostGames"') && str_contains($r['body'], '<title>Emulatoren &amp; Mods · GhostNode</title>'), 'Emulatoren & Mods: Titel und OG-Titel');
+    t(str_contains($em, 'nx-masonry') && substr_count($em, '<h3 class="gh-emu"') === count(gh_emu_data()['emulators']) && preg_match('/cm-card sz-s/', $em) === 1, 'Emulatoren & Mods: je Emulator eine Karte im 4er-Raster');
+    foreach (['mGBA', 'Dolphin', 'Cemu', 'melonDS', 'PCSX2', 'PPSSPP', 'RetroArch', 'ScummVM', 'UKMM', 'Second Wind', 'Relics of the Past', 'FPS++', 'Stand geprüft am'] as $w) if (!str_contains($em, $w)) t(false, 'Emulatoren & Mods: „' . $w . '“ fehlt');
+    t(str_contains($em, 'Was ist erlaubt?') && str_contains($em, 'keine Rechtsberatung') && str_contains($em, '§ 69d UrhG') && str_contains($em, 'Spielstände alter Module sichern'), 'Emulatoren & Mods: Kästen „Was ist erlaubt?“ und „Spielstände sichern“');
+    t(str_contains($em, 'Mods: was geht, was nicht?') && str_contains($em, 'C-159/23') && str_contains($em, 'I ZR 157/21') && str_contains($em, 'Konto gesperrt') && substr_count($em, 'keine Rechtsberatung') === 2, 'Emulatoren & Mods: Kasten „Mods: was geht, was nicht?“ mit Urteil und Hinweis „keine Rechtsberatung“');
+    preg_match_all('~<a\b([^>]*)>~', $em, $am);
+    $badLink = []; $nExt = 0;
+    foreach ($am[1] as $attr) {
+        $href = preg_match('~\bhref="([^"]*)"~', $attr, $h) ? html_entity_decode($h[1]) : '';
+        if (str_starts_with($href, '#') || preg_match('~^(gamehub|admin)\.php~', $href)) continue;
+        $nExt++;
+        if (parse_url($href, PHP_URL_SCHEME) !== 'https' || !in_array(parse_url($href, PHP_URL_HOST), GH_EMU_HOSTS, true) || !str_contains($attr, 'rel="noopener noreferrer"') || preg_match('~[?&](ref|tag|aff|utm_)~i', $href)) $badLink[] = $href;
+    }
+    t($nExt >= 13 && !$badLink, 'Emulatoren & Mods: alle fremden Links https, auf der Erlaubt-Liste, rel=noopener, ohne Partner-Parameter' . ($badLink ? ' – ' . implode(' ', $badLink) : ''));
+    t(substr_count($em, 'US-Anbieter, CLOUD Act') === substr_count($em, 'href="https://github.com/'), 'Emulatoren & Mods: jeder GitHub-Link trägt den US-Anbieter-Hinweis');
+    // „ROM“ und „BIOS“ kommen nur in den zwei erlaubten Sätzen vor
+    $plain = html_entity_decode(strip_tags($em) . ' ' . implode(' ', array_column(gh_emu_data()['emulators'], 'url')));
+    $plain = str_replace(['Fertige ROMs aus dem Netz sind nicht erlaubt', 'BIOS von der eigenen Konsole nötig'], '', $plain);
+    $hit = preg_match('~\b(ROMs?|ISOs?|BIOS)\b|prod\.keys|keys\.txt|title\s?key|Schlüssel(n)?\b|Firmware|Modchip|Mod-Chip|Dumpling|dumpen|Kopierschutz|Yuzu|Ryujinx|Suyu|Citra|DuckStation|Torrent|€|\$\s?\d|Affiliate|Amazon|eBay~iu', $plain, $hm);
+    t(!$hit, 'Emulatoren & Mods: keine verbotenen Wörter' . ($hit ? ' – „' . $hm[0] . '“' : ''));
+    t(!preg_match('~<(img|script|link|iframe|video|source)\b[^>]+(src|href)="(https?:)?//~i', $r['body']) && !preg_match('/\son[a-z]+\s*=/i', $em) && !str_contains($em, '<script') && !str_contains($em, '<form'), 'Emulatoren & Mods: nichts von fremden Servern, kein Inline-Skript, ohne JavaScript nutzbar');
+    t(str_contains(http('GET', '/gamehub.php')['body'], 'href="gamehub.php?ansicht=emulatoren"') && str_contains($em, 'aria-current="page">Emulatoren &amp; Mods<'), 'GhostGames: Umschalter „Spiele / Emulatoren & Mods“');
+    foreach (['Emulator', 'mGBA', 'cemu', 'Second Wind', 'Action Replay'] as $sq) {
+        $s = json_decode(http('GET', '/search.php?q=' . rawurlencode($sq) . '&json=1')['body'], true);
+        t(in_array('gamehub.php?ansicht=emulatoren', array_column($s['items'] ?? [], 'h'), true), 'Suche findet „Emulatoren & Mods“ bei „' . $sq . '“');
+    }
 
     // Anmeldung, Formulare, CSRF
     $ja = $login('a'); $jb = $login('b'); $jm = $login('mod');
