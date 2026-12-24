@@ -212,7 +212,7 @@
         const to = folder();
         if (to === null) return;
         api('ablage_add', { tokens: JSON.stringify(tokens), ordner: to }).then(r => {
-            if (r.ordner !== undefined && (fSel.value === '+' ? fNew.value.trim() === to : fSel.value.slice(1) === to)) {
+            if (r.ordner !== undefined && (fSel.value === '+' ? to !== '' && fNew.value.trim() === to : fSel.value.slice(1) === to)) {
                 const l = known();
                 if (r.ordner && !l.includes(r.ordner)) l.push(r.ordner);
                 folders(l.sort((a, b) => a.localeCompare(b, 'de')), r.ordner);

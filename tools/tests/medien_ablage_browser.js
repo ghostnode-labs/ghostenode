@@ -89,7 +89,13 @@ const reiter = async (page, sel) => { const m = page.locator('.mdl-left .mdl-tog
 
             // Ziel-Ordner
             t(await page.locator('#mdaOrdner option').first().textContent() === 'Main (Hauptordner)' && await page.waitForFunction(x => [...document.querySelectorAll('#mdaOrdner option')].some(o => o.textContent === 'Vorhanden') === x, !sfw, { timeout: 5000 }).then(() => true, () => false), mode + ': Ordner-Auswahl' + (sfw ? ' nennt nur eigene SFW-Ordner' : ' mit vorhandenen Ordnern'));
-            await page.selectOption('#mdaOrdner', '+');
+            // Antwort eines früheren Speicherns (nach Main) kommt an, während „Neuer Ordner …“ offen ist: Auswahl bleibt
+            await page.route('**/medien.php', async r => { if ((r.request().postData() || '').includes('act=ablage_add')) await new Promise(z => setTimeout(z, 700)); await r.fallback(); });
+            const spaet = page.waitForResponse(r => (r.request().postData() || '').includes('act=ablage_add'));
+            await page.locator('.mda-dl').first().click();
+            await page.selectOption('#mdaOrdner', '+'); await spaet; await page.waitForTimeout(200);
+            t(await page.locator('#mdaOrdner').inputValue() === '+' && await page.locator('.mda-bar > input').isVisible(), mode + ': späte Antwort setzt die Ordner-Auswahl nicht zurück');
+            await page.unroute('**/medien.php');
             let n0 = 0; const zaehl = r => { if ((r.postData() || '').includes('act=ablage_add')) n0++; }; page.on('request', zaehl);
             await page.locator('.mda-dl').nth(1).click();
             t(n0 === 0 && /Namen/.test(await page.locator('.mda-info').textContent()) && await page.evaluate(() => document.activeElement.placeholder === 'Name des Ordners'), mode + ': neuer Ordner ohne Namen – erst fragen');
