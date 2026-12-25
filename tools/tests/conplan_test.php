@@ -327,7 +327,7 @@ foreach ([['action' => 'exp_save', 'title' => 'fremd', 'amount' => '1'], ['actio
 t(throws(function () use ($do, $RICH) { $do(['action' => 'con_undelete', 'id' => 'geraten'], $RICH, ''); }), 'fremder Papierkorb ist nicht erreichbar');
 $res = $do(['action' => 'estimate_apply', 'name' => 'B', 'ticket' => '5', 'target' => $ownPlan['id']], $RICH, '');
 $do(['action' => 'notes_save', 'notes' => 'von B'], $RICH, $res['cid']);
-t($stored($OWNER) === $before && con_load($RICH)['plans'][0]['notes'] === 'von B' && $res['cid'] !== $ownPlan['id'], 'zweites Konto \u00e4ndert nie die Daten des ersten');
+t($stored($OWNER) === $before && con_load($RICH)['plans'][0]['notes'] === 'von B' && $res['cid'] !== $ownPlan['id'], 'zweites Konto ändert nie die Daten des ersten');
 t(strpos(con_export_json(con_load($RICH), $ownPlan['id']), '"plans": []') !== false, 'Export fremder Plan-Nummer ist leer');
 t(throws(function () { con_load(0); }, 'ConStoreError'), 'ohne Konto-Nummer kein Zugriff');
 
@@ -340,14 +340,14 @@ foreach (['con', 'reise', 'event', 'alltag'] as $art) {
 $rp = $res['cid'];
 $do(['action' => 'task_save', 'title' => 'Miete', 'due' => '2027-01-31', 'repeat' => 'month', 'who' => 'Alex'], $RICH, $rp);
 $d = con_load($RICH); $p = $d['plans'][con_index($d, $rp)]; $task = end($p['tasks']);
-t($task['who'] === 'Alex' && $task['repeat'] === 'month', 'Aufgabe mit Zust\u00e4ndigkeit und Wiederholung');
+t($task['who'] === 'Alex' && $task['repeat'] === 'month', 'Aufgabe mit Zuständigkeit und Wiederholung');
 $do(['action' => 'task_toggle', 'id' => $task['id']], $RICH, $rp);
 $d = con_load($RICH); $pt = $d['plans'][con_index($d, $rp)]['tasks']; $task2 = end($pt);
-t($task2['done'] === false && $task2['due'] === con_next_due('2027-01-31', 'month') && $task2['done_at'] === con_today(), 'wiederkehrend: erledigt setzt die n\u00e4chste F\u00e4lligkeit');
-t(con_next_due('2027-01-31', 'month', '2027-01-31') === '2027-02-28' && con_next_due('2027-01-31', 'month', '2027-03-01') === '2027-03-31' && con_next_due('2028-02-29', 'year', '2028-02-29') === '2029-02-28' && con_next_due('2027-05-01', 'week', '2027-05-20') === '2027-05-22', 'Wiederholung: Monatsende, 29.02., \u00dcberf\u00e4lliges springt in die Zukunft');
+t($task2['done'] === false && $task2['due'] === con_next_due('2027-01-31', 'month') && $task2['done_at'] === con_today(), 'wiederkehrend: erledigt setzt die nächste Fälligkeit');
+t(con_next_due('2027-01-31', 'month', '2027-01-31') === '2027-02-28' && con_next_due('2027-01-31', 'month', '2027-03-01') === '2027-03-31' && con_next_due('2028-02-29', 'year', '2028-02-29') === '2029-02-28' && con_next_due('2027-05-01', 'week', '2027-05-20') === '2027-05-22', 'Wiederholung: Monatsende, 29.02., Überfälliges springt in die Zukunft');
 $do(['action' => 'task_save', 'title' => 'Einmal', 'due' => con_today()], $RICH, $rp);
 $d = con_load($RICH); $p = $d['plans'][con_index($d, $rp)]; $task = end($p['tasks']);
-t(in_array('task', array_column(con_next($p, con_calc($p)), 'kind'), true), 'f\u00e4llige Aufgabe steht unter \u201eAls N\u00e4chstes\u201c');
+t(in_array('task', array_column(con_next($p, con_calc($p)), 'kind'), true), 'fällige Aufgabe steht unter „Als Nächstes“');
 $do(['action' => 'task_toggle', 'id' => $task['id']], $RICH, $rp);
 $d = con_load($RICH); $pt = $d['plans'][con_index($d, $rp)]['tasks']; t(end($pt)['done'] === true, 'einmalige Aufgabe erledigt');
 $do(['action' => 'con_archive'], $RICH, $rp);
@@ -410,22 +410,22 @@ t(isset(con_fx_suggest()['error']), 'Kursdienst aus: Meldung statt Fehlerseite')
 // ================= Zugriff =================
 $m = widgets_available()['conplan'] ?? null;
 t($m !== null && empty($m['error']) && empty($m['owner']) && ($m['permission'] ?? '') === 'planer.use' && !empty($m['login']), 'Widget: GhostPlaner, Recht planer.use, nur angemeldet');
-t(!isset(widgets_available()['con']), 'Widget-Typ \u201econ\u201c gibt es nicht mehr');
+t(!isset(widgets_available()['con']), 'Widget-Typ „con“ gibt es nicht mehr');
 $as($OWNER); $wo = widget_allowed($m); $co = con_access(); $as($ADMIN2); $wa = widget_allowed($m); $ca = con_access(); $as($RICH); $wr = widget_allowed($m); $cr = con_access(); $as($NOPERM); $wn = widget_allowed($m); $cn = con_access(); $as(null); $wg = widget_allowed($m); $cg = con_access();
-t($wo && $wa && $wr && !$wn && !$wg, 'Widget: alle mit planer.use, nicht ohne Recht, nie G\u00e4ste');
-t($co === $OWNER && $ca === $ADMIN2 && $cr === $RICH && $cn === 0 && $cg === 0, 'die eine Zugangspr\u00fcfung liefert nur das eigene Konto');
+t($wo && $wa && $wr && !$wn && !$wg, 'Widget: alle mit planer.use, nicht ohne Recht, nie Gäste');
+t($co === $OWNER && $ca === $ADMIN2 && $cr === $RICH && $cn === 0 && $cg === 0, 'die eine Zugangsprüfung liefert nur das eigene Konto');
 $PREVROLE = $mkrole(['planer.use']);
 $as($OWNER); $_SESSION['auth']['preview'] = $PREVROLE; current_user(true);
-t(!empty(current_user()['preview']) && con_access() === 0, '\u201eAnsicht als Rolle\u201c: keine echten Daten');
+t(!empty(current_user()['preview']) && con_access() === 0, '„Ansicht als Rolle“: keine echten Daten');
 unset($_SESSION['auth']['preview']); current_user(true);
 t(!in_array('planer.php', PAGE_OWNER_ONLY, true) && (PAGE_REQUIRED_PERMISSION['planer.php'] ?? '') === 'planer.use', 'Seitenregister: planer.php offen mit Recht planer.use');
 $mem = (int)$db->query("SELECT id FROM roles WHERE name = 'Mitglied' LIMIT 1")->fetchColumn();
-t(in_array('planer.use', role_permissions($mem), true), 'Migration: planer.use f\u00fcr Mitglieder an');
+t(in_array('planer.use', role_permissions($mem), true), 'Migration: planer.use für Mitglieder an');
 $src = (string)file_get_contents($root . '/planer.php');
-t(strpos($src, '$uid = con_require_access();') !== false && strpos($src, 'page_is_site_owner') === false, 'planer.php nutzt nur die eine Zugangspr\u00fcfung');
+t(strpos($src, '$uid = con_require_access();') !== false && strpos($src, 'page_is_site_owner') === false, 'planer.php nutzt nur die eine Zugangsprüfung');
 t(strpos((string)file_get_contents($root . '/conplan.php'), "header('Location: planer.php'") !== false, 'conplan.php leitet um');
 $dash = (string)file_get_contents($root . '/dashboard.php');
-t(preg_match("/case 'planer\.php':[^\\n]*\\n(?:[^\\n]*\\n){2}\\s*\\\$cuid = con_access\(\)/", $dash) === 1, 'Dashboard-Live-Info: dieselbe Zugangspr\u00fcfung');
+t(preg_match("/case 'planer\.php':[^\\n]*\\n(?:[^\\n]*\\n){2}\\s*\\\$cuid = con_access\(\)/", $dash) === 1, 'Dashboard-Live-Info: dieselbe Zugangsprüfung');
 
 // ---------- keine Hilfsfelder im Speicher, Bestand bleibt bei der Besitzerin ----------
 t(strpos($stored($OWNER), '"_me"') === false, 'keine internen Hilfsfelder gespeichert');
@@ -436,13 +436,13 @@ t(con_load($OWNER)['plans'][0]['name'] === 'Bestand' && con_load($RICH)['plans']
 con_transaction($OWNER, function (array &$d) {});
 $db->prepare('DELETE FROM planer_accounts WHERE user_id = ?')->execute([$OWNER]);
 $db->prepare('DELETE FROM planer_plans WHERE user_id = ?')->execute([$OWNER]);
-t(con_load($OWNER)['plans'] === [], 'einmal \u00fcbernommen wird der alte Stand nicht erneut eingelesen');
+t(con_load($OWNER)['plans'] === [], 'einmal übernommen wird der alte Stand nicht erneut eingelesen');
 $pid = 'x';
 con_transaction($OWNER, function (array &$d) { $d['plans'][] = con_fill(con_blank(['id' => 'x', 'name' => 'Test EF'])); $d['active'] = 'x'; });
 con_transaction($OWNER, function (array &$d) { con_do($d, 'x', ['action' => 'exp_save', 'title' => 'z', 'amount' => '10', 'status' => 'open']); });
 $zid = con_load($OWNER)['plans'][0]['expenses'][0]['id'];
 con_transaction($OWNER, function (array &$d) use ($zid) { con_do($d, 'x', ['action' => 'exp_payment', 'id' => $zid, 'amount' => '10']); });
-t(throws(function () use ($OWNER, $zid) { con_transaction($OWNER, function (array &$d) use ($zid) { con_do($d, 'x', ['action' => 'exp_status', 'id' => $zid, 'status' => 'open']); }); }), 'voll gezahlt per Teilzahlungen: \u201ewieder offen\u201c erst nach L\u00f6schen der Zahlungen');
+t(throws(function () use ($OWNER, $zid) { con_transaction($OWNER, function (array &$d) use ($zid) { con_do($d, 'x', ['action' => 'exp_status', 'id' => $zid, 'status' => 'open']); }); }), 'voll gezahlt per Teilzahlungen: „wieder offen“ erst nach Löschen der Zahlungen');
 
 // ---------- Layout-Abbildung con → conplan ----------
 $as($OWNER);
@@ -477,7 +477,7 @@ foreach (['con.php', 'conplan.php'] as $alt) {
     $pg = page_get('planer.php');
     t($pg !== null && page_get($alt) === null && $pg['title'] === 'Mein Con-Titel' && $pg['access'] === 'roles', "pages_sync: $alt -> planer.php, eigener Titel und Zugriff bleiben");
 }
-pages_sync(); t((int)$db->query("SELECT COUNT(*) FROM pages WHERE slug IN ('con.php','conplan.php','planer.php')")->fetchColumn() === 1, 'genau ein Registereintrag, erneuter Lauf unver\u00e4ndert');
+pages_sync(); t((int)$db->query("SELECT COUNT(*) FROM pages WHERE slug IN ('con.php','conplan.php','planer.php')")->fetchColumn() === 1, 'genau ein Registereintrag, erneuter Lauf unverändert');
 $db->exec("UPDATE pages SET access = 'users' WHERE slug = 'planer.php'");
 $ht = (string)file_get_contents($root . '/.htaccess');
 t(strpos($ht, 'RewriteRule ^con\.php$ conplan.php [R=301,L,QSA]') !== false, '.htaccess: con.php → conplan.php (301, Query bleibt)');

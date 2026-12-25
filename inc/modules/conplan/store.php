@@ -142,7 +142,7 @@ function con_db_value(string $sql, array $p) {
     return $v;
 }
 
-/** Geh\u00f6rt der Bestand der Besitzerin (con_data.json, Archive) diesem Konto und ist er noch nicht \u00fcbernommen? */
+/** Gehört der Bestand der Besitzerin (con_data.json, Archive) diesem Konto und ist er noch nicht übernommen? */
 function con_legacy_claim(int $uid): bool {
     if (con_db_value('SELECT value FROM settings WHERE key = ?', ['planer_legacy_uid']) !== false) return false;
     if (con_read_raw(DATA_DIR . '/json/conplan_legacy.json') !== null) return false;
@@ -150,7 +150,7 @@ function con_legacy_claim(int $uid): bool {
     return $o !== null && (int)$o['id'] === $uid;
 }
 
-/** Gespeicherter Rohtext (Datei oder \u2013 im MySQL-Betrieb \u2013 Dokument); null = noch nichts gespeichert */
+/** Gespeicherter Rohtext (Datei oder – im MySQL-Betrieb – Dokument); null = noch nichts gespeichert */
 function con_read_raw(string $path): ?string {
     $key = doc_key($path);
     if ($key !== null) return doc_read($key);
@@ -164,7 +164,7 @@ function con_read_raw(string $path): ?string {
 /** JSON lesen; Kaputtes wird nie stillschweigend durch Leeres ersetzt */
 function con_json(string $raw): array {
     $arr = json_decode($raw, true);
-    if (!is_array($arr)) throw new ConStoreError('Die Planer-Daten sind besch\u00e4digt \u2013 es wird nichts \u00fcberschrieben. Bitte aus einer Sicherung wiederherstellen.');
+    if (!is_array($arr)) throw new ConStoreError('Die Planer-Daten sind beschädigt – es wird nichts überschrieben. Bitte aus einer Sicherung wiederherstellen.');
     return $arr;
 }
 
@@ -207,7 +207,7 @@ function con_backup(string $source, string $raw, int $version): void {
     if (con_read_raw($path) !== null) return;
     $key = doc_key($path);
     $ok = $key !== null ? doc_write($key, $raw) : (file_put_contents($path, $raw, LOCK_EX) !== false);
-    if (!$ok) throw new ConStoreError('Sicherungskopie konnte nicht angelegt werden \u2013 nichts ge\u00e4ndert.');
+    if (!$ok) throw new ConStoreError('Sicherungskopie konnte nicht angelegt werden – nichts geändert.');
 }
 
 /** Konto löschen: Dateien aus der Zeit vor den Tabellen samt Sicherungen (die Zeilen nimmt der Tabellen-Durchlauf) */
@@ -240,20 +240,20 @@ function con_check_limits(array $before, array $after, int $sizeBefore, int $siz
 }
 
 /**
- * Laden\u2013\u00c4ndern\u2013Speichern eines Kontos unter dessen Sperre. $fn(array &$data) darf beliebig \u00e4ndern; wirft sie, wird nichts gespeichert.
- * @return mixed R\u00fcckgabe von $fn
+ * Laden–Ändern–Speichern eines Kontos unter dessen Sperre. $fn(array &$data) darf beliebig ändern; wirft sie, wird nichts gespeichert.
+ * @return mixed Rückgabe von $fn
  */
 function con_transaction(int $uid, callable $fn) {
     con_need_uid($uid);
     $h = @fopen(data_path('json/.planer_u' . $uid . '.lock'), 'c');
-    if (!$h || !flock($h, LOCK_EX)) throw new ConStoreError('Speichern gerade nicht m\u00f6glich \u2013 bitte noch einmal versuchen.');
+    if (!$h || !flock($h, LOCK_EX)) throw new ConStoreError('Speichern gerade nicht möglich – bitte noch einmal versuchen.');
     try {
         [$arr, $from] = con_read($uid);
         if (!$from['db'] && !$arr && !$from['legacy']) $arr = ['version' => CON_VERSION];
         if ($from['db']) $arr['version'] = CON_VERSION;
         $minute = intdiv(time(), 60);
         $hits = $from['acc'] && (int)$from['acc']['minute'] === $minute ? (int)$from['acc']['hits'] : 0;
-        if ($hits >= CON_RATE_PER_MIN) throw new InvalidArgumentException('Zu viele \u00c4nderungen in kurzer Zeit \u2013 bitte eine Minute warten.');
+        if ($hits >= CON_RATE_PER_MIN) throw new InvalidArgumentException('Zu viele Änderungen in kurzer Zeit – bitte eine Minute warten.');
         $data = con_upgrade($arr, $from['legacy']);
         $before = $data;
         $ret = $fn($data);
@@ -267,7 +267,7 @@ function con_transaction(int $uid, callable $fn) {
     }
 }
 
-/** Nur Ge\u00e4ndertes schreiben, alles in einer Datenbank-Transaktion */
+/** Nur Geändertes schreiben, alles in einer Datenbank-Transaktion */
 function con_write(int $uid, array $data, array $from, int $minute, int $hits): void {
     $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
     $plans = $data['plans'];

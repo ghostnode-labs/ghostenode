@@ -49,7 +49,7 @@ function con_ics_fold(string $line): string {
     return $out . $line;
 }
 
-/** Termine eines Plans als VEVENT-Zeilen: Zeitraum, Programmpunkte, f\u00e4llige Aufgaben und Zahlungen; $remind = Erinnerung am Vortag */
+/** Termine eines Plans als VEVENT-Zeilen: Zeitraum, Programmpunkte, fällige Aufgaben und Zahlungen; $remind = Erinnerung am Vortag */
 function con_ics_events(array $con, bool $remind = false): array {
     $esc = 'con_ics_esc';
     $stamp = gmdate('Ymd\THis\Z');
@@ -71,7 +71,7 @@ function con_ics_events(array $con, bool $remind = false): array {
         $fmt = function ($x) { return str_replace(['-', ':', ' '], ['', '', 'T'], $x) . '00'; };
         $desc = trim(format_plain($s['note']) . ($s['ref'] !== '' ? "\nBuchungsnummer: " . $s['ref'] : '') . ($s['link'] !== '' ? "\n" . $s['link'] : ''));
         array_push($out, 'BEGIN:VEVENT', 'UID:' . $safe($s['id']) . '-' . $id . '@ghostnode', 'DTSTAMP:' . $stamp, 'DTSTART;TZID=Europe/Berlin:' . $fmt($s['from']), 'DTEND;TZID=Europe/Berlin:' . $fmt($s['to']),
-            'SUMMARY:' . $esc(($s['fav'] ? '\u2605 ' : '') . $s['title']), 'LOCATION:' . $esc(trim($s['place'] . ', ' . $s['address'], ', ')), 'DESCRIPTION:' . $esc($desc), 'END:VEVENT');
+            'SUMMARY:' . $esc(($s['fav'] ? '★ ' : '') . $s['title']), 'LOCATION:' . $esc(trim($s['place'] . ', ' . $s['address'], ', ')), 'DESCRIPTION:' . $esc($desc), 'END:VEVENT');
     }
     foreach ($con['segments'] ?? [] as $g) {
         $from = strtotime((string)$g['dep']); $to = strtotime((string)$g['arr']);
@@ -80,7 +80,7 @@ function con_ics_events(array $con, bool $remind = false): array {
             'SUMMARY:' . $esc(trim($g['mode'] . ': ' . $g['from'] . ' → ' . $g['to'], ': ')), 'DESCRIPTION:' . $esc(trim($g['note'] . ($g['ref'] !== '' ? "\nBuchungsnummer: " . $g['ref'] : ''))), 'END:VEVENT');
     }
     foreach ($con['tasks'] ?? [] as $t) if (empty($t['done']) && con_date($t['due']) !== '') $day('task-' . $safe($t['id']) . '-' . $id, $t['due'], 'Aufgabe: ' . $t['title'], trim($con['name'] . ($t['who'] !== '' ? "\n" . $t['who'] : '')), '', $remind);
-    foreach ($con['expenses'] as $e) if ($e['status'] === 'open' && con_date($e['due']) !== '') $day('due-' . $safe($e['id']) . '-' . $id, $e['due'], 'F\u00e4llig: ' . $e['title'], $con['name'], '', $remind);
+    foreach ($con['expenses'] as $e) if ($e['status'] === 'open' && con_date($e['due']) !== '') $day('due-' . $safe($e['id']) . '-' . $id, $e['due'], 'Fällig: ' . $e['title'], $con['name'], '', $remind);
     return $out;
 }
 
@@ -91,7 +91,7 @@ function con_ics_wrap(array $events): string {
 
 function con_export_ics(array $con): string { return con_ics_wrap(con_ics_events($con)); }
 
-// ---------- Kalender-Abo je Konto (nur die Pr\u00fcfsumme der geheimen Adresse wird gespeichert, Standard aus) ----------
+// ---------- Kalender-Abo je Konto (nur die Prüfsumme der geheimen Adresse wird gespeichert, Standard aus) ----------
 
 function con_feed_info(int $uid): ?array {
     $st = site_db()->prepare('SELECT created FROM planer_feeds WHERE user_id = ?'); $st->execute([$uid]);
@@ -99,7 +99,7 @@ function con_feed_info(int $uid): ?array {
     return $r;
 }
 
-/** neue geheime Adresse (die alte gilt sofort nicht mehr); der Klartext wird nur jetzt zur\u00fcckgegeben */
+/** neue geheime Adresse (die alte gilt sofort nicht mehr); der Klartext wird nur jetzt zurückgegeben */
 function con_feed_create(int $uid): string {
     con_need_uid($uid);
     $token = bin2hex(random_bytes(24));
@@ -110,7 +110,7 @@ function con_feed_create(int $uid): string {
 
 function con_feed_revoke(int $uid): void { site_db()->prepare('DELETE FROM planer_feeds WHERE user_id = ?')->execute([$uid]); }
 
-/** @return array [HTTP-Status, Inhalt] \u2013 alle nicht archivierten Pl\u00e4ne des Kontos, dem die Adresse geh\u00f6rt */
+/** @return array [HTTP-Status, Inhalt] – alle nicht archivierten Pläne des Kontos, dem die Adresse gehört */
 function con_feed_serve(string $token): array {
     if (!preg_match('/^[0-9a-f]{48}$/', $token)) return [404, ''];
     $st = site_db()->prepare('SELECT user_id, minute, hits FROM planer_feeds WHERE hash = ?'); $st->execute([hash('sha256', $token)]);
