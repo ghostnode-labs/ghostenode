@@ -31,6 +31,8 @@ const GWF_PEER_URGENT = 1;
 const GWF_PEER_HIDE = 2;
 const GWF_BLOCKED_OPEN_MAX = 20;                    // offene „minderjährig“-Meldungen je gesperrter Person, mehr wird nicht gespeichert
 const GWF_OWN_TEXT = 'Eigene Beiträge und eigene Meldungen entscheidet jemand anderes.';
+const GWF_DESTROY_TEXT = 'Die Behörde ist noch nicht verständigt. Danach gibt es nur noch die Prüfsumme.';
+const GWF_DESTROY_CONFIRM = 'vernichten';
 const GWF_DECISIONS = ['show' => 'wieder', 'hide' => 'ausgeblendet', 'revoke' => 'entzogen', 'delete' => 'geloescht'];
 
 // ---------------------------------------------------------------- Melden
@@ -572,25 +574,29 @@ function gwf_comm_restore(int $id): void {
 /**
  * Vor dem Löschen an der Quelle: war der Beitrag gemeldet oder hier ausgeblendet, seine Bilder sperren (status „rejected“) – nach dem Löschen steht
  * am Beitrag keine Bildliste mehr, dasselbe Bild wäre sonst über einen anderen Beitrag wieder erreichbar.
- * Löscht die Urheber:in selbst ($self), solange eine Meldung offen ist: → true = Text und Bildliste bleiben bis zur Entscheidung stehen (für alle
- * außer der 18+-Moderation ist der Beitrag gelöscht), danach räumt gwf_comm_purge() auf. Sonst werden die Bilddateien gleich gelöscht.
+ * → true = Text und Bildliste bleiben stehen (der Beitrag ist gelöscht), danach räumt gwf_comm_purge() auf; sonst werden die Bilddateien gleich gelöscht.
+ * Offener Verdacht „minderjährig“ (gwf_comm_suspect): gilt für JEDES Löschen, gleich wer – das Original bleibt bis zum Ende der Frist, niemand kann
+ * es ansehen. Sonst bleibt der Inhalt nur, wenn eine Person ihren eigenen Fall löscht ($self), solange eine Meldung offen ist.
+ * $author: die Urheber:in löscht selbst (nur dann wird „selbst gelöscht“ vermerkt).
  */
-function gwf_comm_before_delete(int $id, bool $self): bool {
+function gwf_comm_before_delete(int $id, bool $self, bool $author = false): bool {
     if ($id <= 0 || setting('gwf_schema', '0') === '0') return false;
     require_once __DIR__ . '/nexuscomm.php';
     gwf_schema();
     if (!gwf_comm_reported($id) && !gwf_comm_moderated($id)) return false;
     $ev = gwf_evidence_row('comm', (string)$id);
-    // Löscht die Person selbst, solange „minderjährig“ offen ist (auch über der Tagesgrenze, nicht von gesperrten Personen): für alle sofort weg,
-    // das Original aber erst nach der Frist endgültig – läuft noch keine, beginnt sie jetzt
-    if ($self && gwf_comm_minor_open($id) && (!$ev || !(int)$ev['gone_at'])) {
-        if (!$ev) gwf_minor_register('comm', (string)$id, gwf_comm_author_uid($id), true);
-        site_db()->prepare("UPDATE gwf_evidence SET due = ? WHERE src = 'comm' AND ref = ? AND due = 0 AND authority_at = 0")->execute([gwf_now() + GWF_MINOR_DAYS * 86400, (string)$id]);
-        gwf_evidence_self_deleted($id);
+    $suspect = gwf_comm_suspect($id, $ev);
+    if ($suspect) {
+        // läuft noch keine Frist (Meldung ohne sofortige Wirkung), beginnt sie mit dem Löschen
+        if (gwf_comm_minor_open($id)) {
+            if (!$ev) gwf_minor_register('comm', (string)$id, gwf_comm_author_uid($id), true);
+            site_db()->prepare("UPDATE gwf_evidence SET due = ? WHERE src = 'comm' AND ref = ? AND due = 0 AND authority_at = 0")->execute([gwf_now() + GWF_MINOR_DAYS * 86400, (string)$id]);
+        }
+        if ($author) gwf_evidence_self_deleted($id);
         $ev = gwf_evidence_row('comm', (string)$id);
     }
     // „minderjährig“: nie länger als bis zur Frist bzw. zur Behörden-Sperre aufbewahren; ohne laufende Frist sofort weg
-    $keep = $self && gwf_comm_reported($id, true) && (!$ev || (int)$ev['authority_at'] || ((int)$ev['due'] > gwf_now() && !(int)$ev['gone_at']));
+    $keep = $suspect || ($self && gwf_comm_reported($id, true) && (!$ev || (int)$ev['authority_at'] || ((int)$ev['due'] > gwf_now() && !(int)$ev['gone_at'])));
     if ($ev && !$keep) gwf_evidence_gone('comm', (string)$id);
     gwf_comm_reject_media((string)(nc_post_row($id)['media'] ?? ''), !$keep);
     return $keep;
@@ -600,6 +606,35 @@ function gwf_comm_minor_open(int $id): bool {
     $st = site_db()->prepare("SELECT COUNT(*) FROM gwf_reports WHERE src = 'comm' AND ref = ? AND status = 'open' AND reason = 'minor' AND by_blocked = 0"); $st->execute([(string)$id]);
     $n = (int)$st->fetchColumn(); $st->closeCursor();
     return $n > 0;
+}
+/** offener Verdacht „minderjährig“: offene Meldung, laufende Frist oder Behörde verständigt – solange das Original noch da ist */
+function gwf_comm_suspect(int $id, ?array $ev = null): bool {
+    $ev ??= gwf_evidence_row('comm', (string)$id);
+    if ($ev && (int)$ev['gone_at']) return false;
+    return gwf_comm_minor_open($id) || ($ev && ((int)$ev['authority_at'] || (int)$ev['due']));
+}
+/** Nummern aller Community-Beiträge mit offenem Verdacht (für Wege, die viele Beiträge auf einmal leeren) */
+function gwf_comm_suspect_ids(): array {
+    if (setting('gwf_schema', '0') === '0') return [];
+    gwf_schema();
+    $ids = site_db()->query("SELECT ref FROM gwf_evidence WHERE src = 'comm' AND gone_at = 0 AND (due > 0 OR authority_at > 0) UNION SELECT ref FROM gwf_reports WHERE src = 'comm' AND status = 'open' AND reason = 'minor' AND by_blocked = 0")->fetchAll(PDO::FETCH_COLUMN);
+    return array_values(array_filter(array_map('intval', $ids), fn(int $id) => gwf_comm_suspect($id)));
+}
+/** gelöschter Beitrag, dessen Original nur noch wegen des Verdachts aufbewahrt wird: niemand sieht ihn an */
+function gwf_comm_retained(int $id): bool {
+    if ($id <= 0 || setting('gwf_schema', '0') === '0') return false;
+    require_once __DIR__ . '/nexuscomm.php';
+    gwf_schema();
+    return (nc_post_row($id)['status'] ?? '') === 'deleted' && gwf_comm_suspect($id);
+}
+/** Bild eines solchen zurückgehaltenen Originals? (auch über die bekannte Adresse nicht abrufbar) */
+function gwf_comm_media_retained(string $media): bool {
+    foreach (gwf_comm_suspect_ids() as $id) {
+        require_once __DIR__ . '/nexuscomm.php';
+        $p = nc_post_row($id);
+        if ($p && $p['status'] === 'deleted' && in_array($media, (array)json_decode((string)$p['media'] ?: '[]', true), true)) return true;
+    }
+    return false;
 }
 function gwf_comm_reject_media(string $json, bool $unlink): void {
     foreach ((array)json_decode($json ?: '[]', true) as $m) {
@@ -615,8 +650,8 @@ function gwf_comm_purge(int $id): void {
     if (!$p || $p['status'] !== 'deleted' || ((string)$p['text'] === '' && (string)$p['media'] === '[]')) return;
     $ev = gwf_evidence_row('comm', (string)$id);
     if ($ev && (int)$ev['authority_at']) return;   // Behörde verständigt: erst nach der Freigabe
-    // selbst gelöscht bei „minderjährig“: erst nach der Frist, auch wenn die Meldung vorher anders erledigt wird („dauerhaft ausblenden“)
-    if ($ev && (int)$ev['self_deleted'] && (int)$ev['due'] > gwf_now()) return;
+    // Verdacht „minderjährig“: erst nach der Frist, gleich wer gelöscht hat und auch wenn die Meldung vorher anders erledigt wird („dauerhaft ausblenden“)
+    if ($ev && !(int)$ev['gone_at'] && (int)$ev['due'] > gwf_now()) return;
     gwf_comm_reject_media((string)$p['media'], true);
     nc_db()->prepare("UPDATE comm_posts SET text = '', media = '[]' WHERE id = ? AND status = 'deleted'")->execute([$id]);
     if ($ev) gwf_evidence_gone('comm', (string)$id);
@@ -722,6 +757,14 @@ function gwf_comm_own(array $who, int $id): bool {
         return gwf_own_case('comm', (string)$id, $cids, $uids);
     } catch (Throwable $e) { error_log('gwfeed: eigener Fall – ' . get_class($e)); return true; }
 }
+/** löscht wirklich die Urheber:in (auch unter ihrer anderen Kennung)? – nicht schon, weil sie den Beitrag gemeldet hat */
+function gwf_comm_is_author(array $who, array $p): bool {
+    $a = strtolower((string)($p['author'] ?? ''));
+    if ($a === '') return false;
+    if ($a === strtolower((string)($who['vrc_id'] ?? ''))) return true;
+    try { return in_array($a, array_map('strtolower', gwf_who_ids($who)[0]), true); }
+    catch (Throwable $e) { error_log('gwfeed: eigener Beitrag – ' . get_class($e)); return false; }
+}
 /** vor Entscheidungen der Community-Moderation (ausblenden, wieder zeigen, freigeben, umstufen) */
 function gwf_comm_guard(array $who, int $id): void {
     if (gwf_comm_own($who, $id)) throw new NcError(GWF_OWN_TEXT);
@@ -737,6 +780,7 @@ function gwf_comm_decided(int $id, string $do, bool $m18, array $who): void {
     if (!$m18 || $id <= 0 || setting('gwf_schema', '0') === '0') return;
     try {
         gwf_schema();
+        if ($do === 'delete' && gwf_comm_minor_open($id)) return;   // Verdacht offen: die Meldung bleibt, die 18+-Moderation entscheidet den Fall
         $p = nc_post_row($id);
         if (!$p || !nc_post_is18($p) || gwf_comm_own($who, $id)) return;   // eigener Beitrag/eigene Meldung: bleibt offen, das entscheidet jemand anderes
         // ausgeblendet: auch hier sperren, sonst bliebe dasselbe Bild über einen anderen Beitrag erreichbar
@@ -816,7 +860,7 @@ function gwf_urgent_latest(?array $me = null): int {
     foreach (site_db()->query("SELECT src, ref, reporter_uid, MAX(created) AS t FROM gwf_reports WHERE status = 'open' AND by_blocked = 0 AND (urgent = 1 OR reason IN ('" . implode("','", GWF_REPORT_INSTANT) . "')) GROUP BY src, ref, reporter_uid")->fetchAll(PDO::FETCH_ASSOC) as $r)
         if ((int)$r['t'] > $t && !gwf_reporter_blocked((int)$r['reporter_uid']) && !($me && gwf_mod_own($me, (string)$r['src'], (string)$r['ref']))) $t = (int)$r['t'];
     require_once __DIR__ . '/sozapi.php';   // GhostSocials nennt keine Personen
-    return max($t, gwf_other_urgent($me)['latest'], sozapi_urgent_latest());
+    return max($t, gwf_other_urgent($me)['latest'], sozapi_urgent_latest($me));
 }
 /**
  * Aufgabe „teamhinweis“ (alle 5 Minuten): wartet eine dringende Meldung, die neuer ist als der letzte Hinweis an eine berechtigte Person – wegen der
@@ -1000,7 +1044,7 @@ function gwf_open_count(?array $me): int {
     $n = count(array_filter(site_db()->query("SELECT src, ref FROM gwf_reports WHERE status = 'open' AND by_blocked = 0 GROUP BY src, ref")->fetchAll(PDO::FETCH_ASSOC), fn($r) => !gwf_mod_own($me, (string)$r['src'], (string)$r['ref'])));
     $o = gwf_other_urgent($me);
     require_once __DIR__ . '/sozapi.php';
-    return $n + $o['community'] + $o['vorlagen'] + $o['raeume'] + sozapi_urgent_open();
+    return $n + $o['community'] + $o['vorlagen'] + $o['raeume'] + sozapi_urgent_open($me);
 }
 
 /** Stand des gemeldeten Beitrags für $me (nichts wird gespeichert) → ['exists', 'status', 'text', 'user', 'media' => [Kennung], 'edited' => Zeit] */
@@ -1024,6 +1068,7 @@ function gwf_mod_post(string $src, string $ref, ?array $me = null): array {
         } elseif ($src === 'comm') {
             require_once __DIR__ . '/nexuscomm.php';
             $p = nc_post_row((int)$ref);
+            if ($p && gwf_comm_retained((int)$ref)) return ['status' => 'deleted'] + $o;   // weder Text noch Bilder
             if ($p) $o = ['exists' => $p['status'] !== 'deleted', 'status' => (string)$p['status'], 'text' => (string)$p['text'], 'user' => '', 'edited' => (int)$p['edited'],   // gelöscht: Rest nur, solange eine Meldung offen ist
                 'media' => array_values(array_filter((array)(json_decode((string)$p['media'] ?: '[]', true) ?: []), 'is_string'))];
         } elseif ($src === 'box') {
@@ -1174,7 +1219,15 @@ function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0): strin
         gwf_reports_undo($src, $ref, (int)$me['id']);
     } else {
         gwf_hide($src, $ref, 'mod', $author, (int)$me['id']);   // zuerst: auch die Bilder sind damit gesperrt
-        if ($do === 'delete') { gwf_delete_source($me, (int)$ref); gwf_evidence_gone('comm', $ref); }
+        if ($do === 'delete') {
+            // offener Verdacht: für alle weg, Original erst nach der Frist, der Fall bleibt offen (sofort vernichten nur über gwf_destroy_now)
+            if (gwf_comm_suspect((int)$ref)) {
+                gwf_delete_source($me, (int)$ref);
+                gwf_log('für alle gelöscht, Original bleibt bis zum Ende der Frist', $reportId, $me);
+                return 'Für alle gelöscht. Das Original wird erst nach der Frist endgültig gelöscht, der Fall bleibt offen.';
+            }
+            gwf_delete_source($me, (int)$ref); gwf_evidence_gone('comm', $ref);
+        }
         if ($src === 'strip') gwf_trigger_strip();
         if ($do === 'revoke') {
             $st = site_db()->prepare("SELECT COUNT(*) FROM gwf_reports WHERE src = ? AND ref = ? AND status = 'open' AND reason IN ('" . implode("','", GWF_REPORT_INSTANT) . "')"); $st->execute([$src, $ref]);
@@ -1194,6 +1247,31 @@ function gwf_decide(?array $me, int $reportId, string $do, int $seen = 0): strin
     if ($do === 'show' && $src === 'comm' && (nc_post_row((int)$ref)['status'] ?? '') === 'hidden') return 'Hier wieder frei – in der Community hat ihn eine andere Stelle ausgeblendet.';
     if ($do === 'revoke' && gwf_share_locked($author)) return 'Freigabe entzogen und ausgeblendet. Neu freigeben kann die Person erst, wenn die 18+-Moderation es erlaubt.';
     return ['show' => 'Wird wieder gezeigt.', 'hide' => 'Dauerhaft ausgeblendet.', 'revoke' => 'Freigabe entzogen und ausgeblendet.', 'delete' => 'Gelöscht.'][$do];
+}
+/**
+ * Zurückgehaltenes bzw. noch sichtbares Community-Original bei Verdacht „minderjährig“ sofort vernichten, obwohl die Behörde noch nicht verständigt
+ * ist – nur mit der ausdrücklichen Rückfrage (GWF_DESTROY_CONFIRM, vom Server verlangt). Es bleibt nur die Prüfsumme.
+ */
+function gwf_destroy_now(?array $me, int $reportId, string $confirm): string {
+    gwf_mod_need($me);
+    $r = gwf_report_row($reportId);
+    if ($r && gwf_mod_own($me, (string)$r['src'], (string)$r['ref'])) { gwf_log('eigener Fall verweigert', $reportId, $me); $r = null; }
+    if (!$r || $r['src'] !== 'comm') throw new GwfError('Meldung nicht gefunden.', 404);
+    $id = (int)$r['ref'];
+    $ev = gwf_evidence_row('comm', (string)$id);
+    if ($ev && (int)$ev['authority_at']) throw new GwfError('Behörde verständigt: zuerst die Löschung wieder freigeben.', 409);
+    if (!gwf_comm_suspect($id, $ev)) throw new GwfError('Hier gibt es nichts zu vernichten.', 409);
+    if ($confirm !== GWF_DESTROY_CONFIRM) throw new GwfError(GWF_DESTROY_TEXT . ' Bitte die Rückfrage bestätigen.', 400);
+    $author = gwf_comm_author_uid($id);
+    gwf_hide('comm', (string)$id, 'mod', $author, (int)$me['id']);
+    if (!$ev) gwf_minor_register('comm', (string)$id, $author, true);   // Prüfsumme festhalten, solange es die Dateien noch gibt
+    gwf_delete_source($me, $id);
+    gwf_comm_destroy($id);
+    gwf_evidence_gone('comm', (string)$id);
+    nc_db()->prepare("UPDATE comm_reports SET status = 'done', resolver = 'web', result = 'delete' WHERE post_id = ? AND status = 'open'")->execute([$id]);
+    gwf_reports_close('comm', (string)$id, GWF_DECISIONS['delete'], (int)$me['id']);
+    gwf_log('Original sofort vernichtet, Behörde nicht verständigt', $reportId, $me);
+    return 'Das Original ist vernichtet. Es bleibt nur die Prüfsumme.';
 }
 /** Sperre „neu freigeben“ aufheben (nie für sich selbst, außer Besitzerin/RootAdmin) – die Person gibt danach selbst frei, der Zähler beginnt neu */
 function gwf_share_unlock(?array $me, int $uid): string {
@@ -1242,7 +1320,7 @@ function gwf_mod_media(?array $me, int $reportId, string $mediaId): ?array {
         }
         if ($r['src'] === 'comm') {
             $m = nc_media_row($mediaId);
-            if (!$m || !preg_match('/^[0-9a-f]{24}$/D', $mediaId) || !isset(NC_MIMES[$m['mime']])) return null;
+            if (!$m || gwf_comm_media_retained($mediaId) || !preg_match('/^[0-9a-f]{24}$/D', $mediaId) || !isset(NC_MIMES[$m['mime']])) return null;
             $path = nc_dir() . '/' . $m['id'] . '.bin'; $mime = (string)$m['mime'];
         } else {
             $file = strip_media_file(strip_index()['posts'], $mediaId) ?? strip_held_media(strip_held_posts(), $mediaId);

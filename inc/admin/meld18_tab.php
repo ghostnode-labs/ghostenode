@@ -25,6 +25,7 @@ function admin_gwf_post(string $act, array $in, ?array $me = null): string {
         if ($do === 'unblock') return gwf_reporter_unblock($me, (string)($in['key'] ?? ''));
         if ($do === 'unlock') return gwf_share_unlock($me, $id);
         if ($do === 'seal') return gwf_seal_now($me, $id);
+        if ($do === 'destroy') return gwf_destroy_now($me, $id, (string)($in['confirm'] ?? ''));
         if ($do === 'confirm') return gwf_confirm($me, $id);
         if ($do === 'authority' || $do === 'authority_off') return gwf_authority($me, $id, $do === 'authority', (string)($in['case'] ?? ''));
         return gwf_decide($me, $id, $do, (int)($in['seen'] ?? 0));
@@ -147,7 +148,9 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
             . ($p['edited'] > $g['created'] ? ' · <b>nach der Meldung bearbeitet</b>' : '') . '</p>';
         if ($p['text'] !== '') $h .= '<p style="overflow-wrap:anywhere">' . nl2br(e(mb_substr($p['text'], 0, 500))) . '</p>';
         foreach ($p['media'] as $i => $m) $h .= '<a class="btn btn-sm" style="min-height:44px" href="admin.php?tab=meld18&amp;r=' . $g['id'] . '&amp;gwf_img=' . e($m) . '" target="_blank" rel="noopener noreferrer"' . ($minor ? ' onclick="return confirm(\'' . e(GWF_MINOR_HINT) . '\')"' : '') . '>Bild ' . ($i + 1) . ' ansehen</a> ';
+        $weg = $g['src'] === 'comm' && $ev && gwf_comm_retained((int)$g['ref']);
         if ($ev && (int)$ev['self_deleted']) $h .= '<p>Beitrag von der Person selbst gelöscht – für alle weg.</p>';
+        if ($weg) $h .= '<p>Der Beitrag ist gelöscht. Das Original wird nur noch aufbewahrt und kann von niemandem angesehen werden.</p>';
         if ($g['src'] !== 'box' && $minor && gwf_confirmable($ev)) {
             $rid = array_values(array_filter($g['reports'], fn($x) => $x['reason'] === 'minor'))[0]['id'];
             $h .= '<p class="small">Diese Meldung wirkt noch nicht.</p>' . gwf_h_btn('confirm', $rid, 'Verdacht bestätigen', 'btn-gold', 'Beitrag ausblenden und die Frist zur Löschung beginnen?');
@@ -165,7 +168,8 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
         $h .= '</ul><div class="tools" style="display:flex;flex-wrap:wrap;gap:8px">'
             . (!$g['may_show'] ? '<p class="muted small">Ansehen und wieder zeigen kann das nur, wer Zugriff auf diese Quelle hat – ausblenden kannst du es.</p>' : gwf_h_btn('show', $g['id'], $p['exists'] ? 'Wieder zeigen' : 'Kein Verstoß', '', '', ['seen' => $g['last']])) . gwf_h_btn('hide', $g['id'], $runs ? 'Dauerhaft ausblenden (Löschung läuft weiter)' : 'Dauerhaft ausblenden', 'btn-gold', $runs ? 'Ausblenden hält die Löschung nicht an – das Original wird nach Ablauf der Frist trotzdem gelöscht. Weiter?' : '')
             . ($g['author_uid'] > 0 ? gwf_h_btn('revoke', $g['id'], 'Freigabe entziehen', 'btn-danger', 'Freigabe dieser Quelle entziehen und Beitrag ausblenden?') : '')
-            . ($g['src'] === 'comm' && $p['exists'] ? gwf_h_btn('delete', $g['id'], 'In der Community löschen', 'btn-danger', 'Beitrag endgültig löschen?') : '')
+            . ($g['src'] === 'comm' && $p['exists'] && !$weg ? gwf_h_btn('delete', $g['id'], 'In der Community löschen', 'btn-danger', $g['minor'] || $minor ? 'Beitrag für alle löschen? Das Original bleibt bis zum Ende der Frist, der Fall bleibt offen.' : 'Beitrag endgültig löschen?') : '')
+            . ($g['src'] === 'comm' && ($ev || $minor) && !($ev && ((int)$ev['authority_at'] || (int)$ev['gone_at'])) && gwf_comm_suspect((int)$g['ref']) ? gwf_h_btn('destroy', $g['id'], 'Original jetzt vernichten', 'btn-danger', GWF_DESTROY_TEXT, ['confirm' => GWF_DESTROY_CONFIRM]) : '')
             . ($g['src'] === 'social' && ($p['link'] ?? '') !== '' ? '<a class="btn btn-sm" style="min-height:44px" href="' . e($p['link']) . '" target="_blank" rel="noopener noreferrer">In GhostSocials ansehen ↗</a>' : '')
             . ($g['src'] === 'strip' && $drUrl !== '' && $p['user'] !== '' ? '<a class="btn btn-sm" style="min-height:44px" href="' . e($drUrl . rawurlencode($p['user'])) . '" target="_blank" rel="noopener noreferrer">In der GhostStrip-Verwaltung löschen ↗</a>' : '')
             . '</div></div>';

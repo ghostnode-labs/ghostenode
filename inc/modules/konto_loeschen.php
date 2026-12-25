@@ -671,10 +671,20 @@ function kl_community(array $x): void {
     require_once __DIR__ . '/nexuscomm.php';
     $db = vrc_db(); $cids = $x['cids'];
     $have = array_flip(db_tables($db));
+    $heldMedia = [];
     if (isset($have['comm_posts'])) {
         $cols = array_flip(db_columns($db, 'comm_posts'));
         $mine = array_map('intval', kl_ids($db, 'comm_posts', 'author', $cids));
         // von der Moderation Verborgenes bleibt verborgen, auch als Platzhalter
+        // Verdacht „minderjährig“ offen: gelöscht wie alles, aber Text und Bilder bleiben ohne Autor bis zum Ende der Frist (niemand sieht sie)
+        require_once __DIR__ . '/gwfmod.php';
+        $hold = array_values(array_intersect(gwf_comm_suspect_ids(), $mine));
+        foreach ($hold as $id) {
+            gwf_comm_before_delete($id, true, true);
+            foreach ((array)json_decode((string)(nc_post_row($id)['media'] ?? '') ?: '[]', true) as $m) $heldMedia[(string)$m] = true;
+            $db->prepare("UPDATE comm_posts SET status = 'deleted', author = '' WHERE id = ?")->execute([$id]);
+        }
+        $mine = array_values(array_diff($mine, $hold));
         $blank = "status = CASE WHEN status IN ('hidden', 'pending') THEN 'hidden' ELSE 'deleted' END, text = '', media = '[]'" . (isset($cols['mentions']) ? ", mentions = ''" : '') . (isset($cols['mod_note']) ? ", mod_note = ''" : '');
         foreach (array_chunk($mine, 500) as $part) $db->prepare('UPDATE comm_posts SET ' . $blank . ' WHERE id IN (' . implode(', ', array_fill(0, count($part), '?')) . ')')->execute($part);
         require_once __DIR__ . '/automod.php';
@@ -693,7 +703,7 @@ function kl_community(array $x): void {
         // 'deleted' + leerer Autor = sichtbarer Platzhalter (nc_placeholder)
         foreach (array_chunk(array_keys($keep), 500) as $part) $db->prepare("UPDATE comm_posts SET author = '' WHERE id IN (" . implode(', ', array_fill(0, count($part), '?')) . ')')->execute($part);
     }
-    foreach (kl_ids($db, 'comm_media', 'owner', $cids) as $id) if (preg_match('/^[0-9a-f]{24}$/', (string)$id)) @unlink(nc_dir() . '/' . $id . '.bin');
+    foreach (kl_ids($db, 'comm_media', 'owner', $cids) as $id) if (preg_match('/^[0-9a-f]{24}$/', (string)$id) && !isset($heldMedia[(string)$id])) @unlink(nc_dir() . '/' . $id . '.bin');
     foreach (kl_ids($db, 'chat_blobs', 'owner', $cids) as $id) if (preg_match('/^[0-9a-f]{8,64}$/', (string)$id)) @unlink(DATA_DIR . '/chatblobs/' . $id . '.bin');
     $dev = array_merge(kl_ids($db, 'chat_devices', 'vrc_id', $cids, 'device_id'), kl_ids($db, 'chat_devices', 'gn_uid', [$x['uid']], 'device_id'));
     kl_kinder($db, ['chat_opks' => 'device_id', 'chat_sig_opks' => 'device_id', 'chat_kyber_keys' => 'device_id', 'chat_inbox' => 'to_device', 'chat_eph' => 'to_device'], $dev);

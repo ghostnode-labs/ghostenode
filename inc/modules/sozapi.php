@@ -112,7 +112,7 @@ function sozapi_json(array $a): string { return json_encode($a, JSON_UNESCAPED_U
 function sozapi_schema(): void {
     static $done = false;
     if ($done) return;
-    if (setting('sozapi_schema', '0') === '5') { $done = true; return; }   // wie oauth_schema: nicht bei jedem Aufruf die Tabellenliste lesen
+    if (setting('sozapi_schema', '0') === '6') { $done = true; return; }   // wie oauth_schema: nicht bei jedem Aufruf die Tabellenliste lesen
     $db = site_db();
     $have = db_tables($db);
     // Haken laufen teils in offenen Transaktionen (Rollen-Sammelaktion): CREATE TABLE würde dort auf MySQL/MariaDB still committen → dann nicht anlegen
@@ -140,7 +140,13 @@ function sozapi_schema(): void {
         try { $db->exec("ALTER TABLE sozapi_adult_reports ADD COLUMN $c INTEGER NOT NULL DEFAULT 0"); }
         catch (Throwable $e) { if (!in_array($c, db_columns($db, 'sozapi_adult_reports'), true)) throw $e; }   // gleichzeitiger Aufruf war schneller
     }
-    if (!$db->inTransaction()) set_setting('sozapi_schema', '5');
+    // Stand 6: target_sub = GhostID der gemeldeten Person, falls GhostSocials sie nennt – nur, um ihr den Eintrag nicht zu zeigen
+    if (!in_array('target_sub', $cols, true)) {
+        if ($db->inTransaction()) return;
+        try { $db->exec("ALTER TABLE sozapi_adult_reports ADD COLUMN target_sub TEXT NOT NULL DEFAULT ''"); }
+        catch (Throwable $e) { if (!in_array('target_sub', db_columns($db, 'sozapi_adult_reports'), true)) throw $e; }
+    }
+    if (!$db->inTransaction()) set_setting('sozapi_schema', '6');
     $done = true;
 }
 
@@ -338,7 +344,8 @@ function sozapi_user_get(int $uid): array {
     $loc = user_pref($uid, 'lang', 'de');
     return ['found' => true, 'deleted' => false, 'active' => $s['active'], 'banned' => $s['banned'],
         'username' => sozapi_clean_text((string)$u['username'], 64), 'display' => sozapi_clean_text((string)(($u['display_name'] ?? '') !== '' ? $u['display_name'] : $u['username']), 64),
-        'locale' => preg_match('/^[a-z]{2}$/D', $loc) ? $loc : 'de', 'roles' => $roles, 'perms' => $s['perms'], 'level' => sozapi_level($s), 'twofa_ok' => $s['tfa']];
+        'locale' => preg_match('/^[a-z]{2}$/D', $loc) ? $loc : 'de', 'roles' => $roles, 'perms' => $s['perms'], 'level' => sozapi_level($s), 'twofa_ok' => $s['tfa'],
+        'root' => roles_is_real_owner($u) || roles_is_superuser($u)];   // Besitzerin/RootAdmin: von „eigenen Fällen“ ausgenommen
 }
 function sozapi_maintenance(): bool { return setting('maintenance', '0') === '1' && (!function_exists('maintenance_window_active') || maintenance_window_active()); }
 function sozapi_panic(): bool { return setting('discord_nsfw_off', '') === '1'; }
@@ -429,9 +436,9 @@ function sozapi_audit_write(array $in, int $now): array {
 }
 
 /**
- * report.adult (R5d): GhostSocials meldet „Meldung <rid> enthält <cnt> 18+-markierte Beiträge“ – NUR Ganzzahlen, nie Inhalt, Konto oder Text.
+ * report.adult (R5d): GhostSocials meldet „Meldung <rid> enthält <cnt> 18+-markierte Beiträge“ – nie Inhalt oder Text.
  * Streng (fail closed): außer t/act/ts/n genau rid und cnt sowie wahlweise urg und done (je 0 oder 1), alles echte JSON-Ganzzahlen (kein Text, keine
- * Kommazahl, kein bool). urg 1 = GhostSocials hat selbst wegen eines Verdachts gemeldet; „dringend“ geht nie wieder verloren. done 1 = dort erledigt
+ * Kommazahl, kein bool), und wahlweise sub (GhostID der gemeldeten Person als Ziffern-Text; fehlt sie, bleibt der Stand). urg 1 = GhostSocials hat selbst wegen eines Verdachts gemeldet; „dringend“ geht nie wieder verloren. done 1 = dort erledigt
  * (dann ist cnt 0 erlaubt), done 0 = wieder offen, ohne Feld bleibt der Stand. Eine Zeile je rid (Wiederholung aktualisiert Anzahl + Zeit).
  * Verspätet ausgeführte Aufrufe (z. B. dort schon als Zeitüberschreitung gewertet) ändern „done“ nicht mehr: es gilt die jüngste signierte Zeit ts.
  * Wird eine Meldung erstmals offen und dringend – oder eine erledigte mit urg 1 + done 0 wieder –: 18+-Protokoll + neutraler Hinweis an die
@@ -439,7 +446,9 @@ function sozapi_audit_write(array $in, int $now): array {
  * Gezeigt wird die Liste nur mit wirksamem 🔞 18+-Moderator (sozapi_adult_reports_list, Karte in inc/admin/sozapi_card.php).
  */
 function sozapi_report_adult(array $in, int $now): array {
-    if (array_diff(array_keys($in), ['t', 'act', 'ts', 'n', 'rid', 'cnt', 'urg', 'done'])) throw new SozapiError('bad_payload');
+    if (array_diff(array_keys($in), ['t', 'act', 'ts', 'n', 'rid', 'cnt', 'urg', 'done', 'sub'])) throw new SozapiError('bad_payload');
+    $target = $in['sub'] ?? null;
+    if (array_key_exists('sub', $in) && (!is_string($target) || !preg_match('/^[1-9][0-9]{0,9}$/D', $target))) throw new SozapiError('bad_payload');
     $rid = $in['rid'] ?? null; $cnt = $in['cnt'] ?? null; $urg = array_key_exists('urg', $in) ? $in['urg'] : 0;
     $done = array_key_exists('done', $in) ? $in['done'] : -1;   // -1 = Feld fehlt: Stand bleibt
     if (array_key_exists('done', $in) && $done !== 0 && $done !== 1) throw new SozapiError('bad_payload');
@@ -449,6 +458,7 @@ function sozapi_report_adult(array $in, int $now): array {
     $db = site_db();
     $db->prepare('INSERT OR IGNORE INTO sozapi_adult_reports (rid, cnt, first_ts, last_ts) VALUES (?, ?, ?, ?)')->execute([$rid, $cnt, $now, $now]);
     $db->prepare('UPDATE sozapi_adult_reports SET cnt = ?, last_ts = ? WHERE rid = ?')->execute([$cnt, $now, $rid]);
+    if ($target !== null) $db->prepare('UPDATE sozapi_adult_reports SET target_sub = ? WHERE rid = ?')->execute([$target, $rid]);
     $new = false; $ts = is_int($in['ts'] ?? null) ? $in['ts'] : $now;
     // „neu“ = wird jetzt offen + dringend (erledigt und mit done 0 zurück, oder erstmals); die Bedingung im UPDATE erkennt genau ein Aufruf
     if ($urg === 1 && $done === 0) {
@@ -476,35 +486,49 @@ function sozapi_adult_reports_prune(int $now): void {
     site_db()->prepare('DELETE FROM sozapi_adult_reports WHERE last_ts < ? AND (urgent = 0 OR done = 1)')->execute([$now - 400 * 86400]);
 }
 
-/** Zahl der offenen dringenden Meldungen aus GhostSocials (Plakette am Tab „Meldungen“; Aufrufer prüft das Recht) */
-function sozapi_urgent_open(): int {
+/** GhostIDs, deren Einträge $viewer nicht sieht: die eigenen (auch unter anderer Kennung); Besitzerin/RootAdmin sehen alles. Ohne $viewer: nichts ausnehmen */
+function sozapi_own_subs(?array $viewer): array {
+    if (!$viewer) return [];
+    require_once __DIR__ . '/../core/roles.php';
+    if (roles_is_owner($viewer)) return [];
+    require_once __DIR__ . '/gwfeed.php';
+    return array_map('strval', gwf_person_uids((int)$viewer['id']));
+}
+/** SQL-Zusatz dazu (nur Zahlen aus gwf_person_uids) */
+function sozapi_not_own(?array $viewer): string {
+    $own = array_map('intval', sozapi_own_subs($viewer));
+    return $own ? " AND target_sub NOT IN ('" . implode("','", $own) . "')" : '';
+}
+
+/** Zahl der offenen dringenden Meldungen aus GhostSocials, die $viewer angehen dürfen (Plakette am Tab „Meldungen“; Aufrufer prüft das Recht) */
+function sozapi_urgent_open(?array $viewer = null): int {
     try {
         if (setting('sozapi_schema', '0') === '0') return 0;
         sozapi_schema();
-        $st = site_db()->query('SELECT COUNT(*) FROM sozapi_adult_reports WHERE urgent = 1 AND done = 0');
+        $st = site_db()->query('SELECT COUNT(*) FROM sozapi_adult_reports WHERE urgent = 1 AND done = 0' . sozapi_not_own($viewer));
         $n = (int)$st->fetchColumn(); $st->closeCursor();
         return $n;
     } catch (Throwable $e) { error_log('sozapi: dringend – ' . get_class($e)); return 0; }
 }
 
 /** Zeit der neuesten offenen dringenden Meldung aus GhostSocials, 0 = keine (für gwf_urgent_latest) */
-function sozapi_urgent_latest(): int {
+function sozapi_urgent_latest(?array $viewer = null): int {
     try {
         if (setting('sozapi_schema', '0') === '0') return 0;
         sozapi_schema();
-        $st = site_db()->query('SELECT MAX(urgent_ts) FROM sozapi_adult_reports WHERE urgent = 1 AND done = 0');
+        $st = site_db()->query('SELECT MAX(urgent_ts) FROM sozapi_adult_reports WHERE urgent = 1 AND done = 0' . sozapi_not_own($viewer));
         $t = (int)$st->fetchColumn(); $st->closeCursor();
         return $t;
     } catch (Throwable $e) { error_log('sozapi: dringend – ' . get_class($e)); return 0; }
 }
 
-/** die letzten gemeldeten Meldungen (offene vor erledigten, darin dringende zuerst, dann neueste) – NUR für den wirksamen 🔞 18+-Moderator; sonst leere Liste (fail closed, kein Fehlertext) */
+/** die letzten gemeldeten Meldungen (offene vor erledigten, darin dringende zuerst, dann neueste) – NUR für den wirksamen 🔞 18+-Moderator, ohne die eigenen; sonst leere Liste (fail closed, kein Fehlertext) */
 function sozapi_adult_reports_list(?array $viewer, int $limit = 50): array {
     try {
         require_once __DIR__ . '/age18acc.php';
         if (!adult_mod_ok($viewer)) return [];
         sozapi_schema();
-        $st = site_db()->prepare('SELECT rid, cnt, first_ts, last_ts, urgent, done FROM sozapi_adult_reports ORDER BY done ASC, urgent DESC, last_ts DESC, rid DESC LIMIT ' . max(1, min(200, $limit)));
+        $st = site_db()->prepare('SELECT rid, cnt, first_ts, last_ts, urgent, done FROM sozapi_adult_reports WHERE rid > 0' . sozapi_not_own($viewer) . ' ORDER BY done ASC, urgent DESC, last_ts DESC, rid DESC LIMIT ' . max(1, min(200, $limit)));
         $st->execute(); $r = $st->fetchAll(PDO::FETCH_ASSOC); $st->closeCursor();
         return $r ?: [];
     } catch (Throwable $e) { return []; }

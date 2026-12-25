@@ -88,6 +88,34 @@ function nc_log_sfw(array $rows): array {
         return true;
     }));
 }
+/**
+ * Protokollzeilen zu eigenen gemeldeten Beiträgen fehlen für die betroffene Person (samt freier Notiz); Besitzerin/RootAdmin sehen alles.
+ * Nur Beiträge mit einer Meldung der internen Ansicht – sonst bleibt das Protokoll, wie es ist.
+ */
+function nc_log_own(array $rows, array $who): array {
+    if (!$rows || setting('gwf_schema', '0') === '0') return $rows;
+    require_once __DIR__ . '/gwfmod.php';
+    try {
+        if (gwf_exempt($who)) return $rows;
+        gwf_schema();
+        $refs = site_db()->query("SELECT DISTINCT ref FROM gwf_reports WHERE src = 'comm'")->fetchAll(PDO::FETCH_COLUMN);
+        if (!$refs) return $rows;
+        [$cids, $uids] = gwf_who_ids($who);
+        $cids = array_values(array_filter($cids));   // ohne leere Kennung (Platzhalter gelöschter Konten)
+        $own = []; $media = [];
+        foreach ($refs as $ref) if (gwf_own_case('comm', (string)$ref, $cids, $uids)) {
+            $own[(int)$ref] = true;
+            foreach ((array)json_decode((string)(nc_post_row((int)$ref)['media'] ?? '') ?: '[]', true) as $m) $media[(string)$m] = true;
+        }
+    } catch (Throwable $e) { error_log('nexus: Protokoll – ' . get_class($e)); return []; }   // nicht prüfbar → nichts zeigen
+    return array_values(array_filter($rows, function (array $l) use ($own, $media): bool {
+        $a = (string)$l['action']; $d = (string)$l['detail'];
+        if (strncmp($a, 'Mod: Bild ', 10) === 0) return !isset($media[$d]);
+        if (!preg_match('/#(\d+)/', $d, $m)) return true;
+        if ($a === 'Mod: Meldung erledigt') return !isset($own[(int)(nc_report_post((int)$m[1])['id'] ?? 0)]);
+        return !isset($own[(int)$m[1]]);
+    }));
+}
 /** Liegt etwas Offenes, das nur 18+-Moderatoren sehen? Nur für den neutralen Hinweis der Zentrale – nie mit Anzahl oder Art */
 function nc_mod18_waiting(): bool {
     require_once __DIR__ . '/gcqueer.php'; gq_schema();
@@ -570,6 +598,7 @@ function nc_media_get(array $who, string $id): array {
     $m = nc_media_row($id);
     if (!$m || $m['status'] === 'rejected') throw new NcError('Bild nicht gefunden.');
     require_once __DIR__ . '/gwfmod.php';
+    if (gwf_comm_media_retained((string)$m['id'])) throw new NcError('Bild nicht gefunden.');   // zurückgehaltenes Original: für niemanden
     if (!nc_mod18($who) && gwf_comm_media_held((string)$m['id'])) throw new NcError('Bild nicht gefunden.');   // wegen einer 18+-Meldung ausgeblendet – auch an anderen Beiträgen und mit bekannter Adresse
     if ($m['rating'] === 'nsfw' && $m['status'] === 'pending' && $m['owner'] !== $who['vrc_id'] && !nc_mod18($who)) throw new NcError('Bild nicht gefunden.');
     if ($m['rating'] === 'nsfw') nc_need_nsfw($who);
@@ -724,7 +753,8 @@ function nc_delete(array $who, int $id): array {
     $p = nc_post_row($id);
     if (!$p || ($p['author'] !== $who['vrc_id'] && (!rm_can_mod_post($who, $p) || (nc_post_is18($p) && !nc_mod18($who))))) throw new NcError('Nur eigene Beiträge.');   // 9.5: Moderation je Raum
     require_once __DIR__ . '/gwfmod.php';
-    $keep = gwf_comm_before_delete($id, $p['author'] === $who['vrc_id'] || gwf_comm_own($who, $id));   // gemeldet bzw. von der Moderation ausgeblendet: die Bilder bleiben gesperrt; offene 18+-Meldung → Inhalt bis zur Entscheidung nur für die 18+-Moderation
+    $author = gwf_comm_is_author($who, $p);
+    $keep = gwf_comm_before_delete($id, $author || gwf_comm_own($who, $id), $author);   // gemeldet bzw. ausgeblendet: die Bilder bleiben gesperrt; offener Fall → Inhalt bleibt aufbewahrt
     nc_db()->prepare("UPDATE comm_posts SET status = 'deleted'" . ($keep ? '' : ", text = '', media = '[]'") . ', rating = ? WHERE id = ?')->execute([nc_post_is18($p) ? 'nsfw' : 'sfw', $id]);   // SFW-Beitrag mit 18+-Bild: die Einstufung bleibt für Meldung und Protokoll erhalten
     try { require_once __DIR__ . '/automod.php'; am_content_gone('room_msg', $id); } catch (Throwable $e) { /* egal */ }
     nc_ap($id);
@@ -794,9 +824,12 @@ function nc_mod_queue(array $who): array {
     require_once __DIR__ . '/gwfmod.php';   // gemeldete Beiträge, die die moderierende Person selbst betreffen, fehlen für sie ganz
     $reports = array_values(array_filter($reports, fn(array $x) => !gwf_comm_own($who, (int)$x['post_id'])));
     $pending = array_values(array_filter($pending, fn(array $x) => !gwf_comm_own($who, (int)$x['id'])));
+    // zurückgehaltene Originale gelöschter Beiträge zeigt auch die Community-Moderation nicht
+    $reports = array_map(fn(array $x) => $x['post_status'] === 'deleted' && gwf_comm_retained((int)$x['post_id']) ? ['text' => '', 'media' => '[]'] + $x : $x, $reports);
     $sanctions = $db->query('SELECT * FROM comm_sanctions WHERE banned = 1 OR mute_until > ' . time())->fetchAll(PDO::FETCH_ASSOC);
     $log = $db->query("SELECT * FROM warn_log WHERE action LIKE 'Mod:%' ORDER BY id DESC LIMIT " . ($m18 ? 200 : 600))->fetchAll(PDO::FETCH_ASSOC);
     if (!$m18) $log = array_slice(nc_log_sfw($log), 0, 200);
+    $log = nc_log_own($log, $who);
     return ['reports' => $reports, 'pending' => nc_decorate($pending, $who), 'media' => $media, 'sanctions' => $sanctions, 'log' => $log];
 }
 function nc_mod(array $who, string $do, array $in): array {
@@ -809,10 +842,10 @@ function nc_mod(array $who, string $do, array $in): array {
     if ($p && !$m18 && nc_post_is18($p)) $p = null;   // 🔞 ohne 18+-Moderator: wie „nicht gefunden“ – für jede Aktion
     if ($p && !rm_is_public_post($p)) throw new NcError('Diese Nachricht gehört zu einem Community-Raum – dort moderiert dessen Team.');   // 9.5
     if ($p && in_array($do, ['hide', 'unhide', 'approve'], true)) { require_once __DIR__ . '/gwfmod.php'; gwf_comm_guard($who, $id); }   // gemeldeter eigener 18+-Beitrag: entscheidet jemand anderes
-    if ($p && in_array($do, ['hide', 'unhide', 'approve'], true)) { try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', $id, $do !== 'hide', 'app'); } catch (Throwable $e) { /* egal */ } rm_live_post($p, $do === 'hide' ? 'del' : 'new'); }
+    if ($p && $p['status'] !== 'deleted' && in_array($do, ['hide', 'unhide', 'approve'], true)) { try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', $id, $do !== 'hide', 'app'); } catch (Throwable $e) { /* egal */ } rm_live_post($p, $do === 'hide' ? 'del' : 'new'); }
     switch ($do) {
         case 'hide': case 'unhide': case 'approve':
-            if (!$p) throw new NcError('Beitrag nicht gefunden.');
+            if (!$p || $p['status'] === 'deleted') throw new NcError('Beitrag nicht gefunden.');   // Gelöschtes wird nie wieder sichtbar
             $db->prepare('UPDATE comm_posts SET status = ?, mod_note = ? WHERE id = ?')->execute([$do === 'hide' ? 'hidden' : 'visible', $note, $id]);
             if ($do === 'approve') foreach (json_decode($p['media'] ?: '[]', true) ?: [] as $m) $db->prepare("UPDATE comm_media SET status = 'ok' WHERE id = ?")->execute([$m]);
             nw_log($who['vrc_id'], 'Mod: Beitrag ' . ['hide' => 'ausgeblendet', 'unhide' => 'wieder sichtbar', 'approve' => 'freigegeben'][$do], $p['author'], '#' . $id . ($note ? ' – ' . $note : ''));
@@ -834,7 +867,8 @@ function nc_mod(array $who, string $do, array $in): array {
             return $r;
         case 'media_ok': case 'media_reject':
             $m = nc_media_row((string)($in['media'] ?? ''));
-            if (!$m || (!$m18 && $m['rating'] !== 'sfw')) throw new NcError('Bild nicht gefunden.');
+            require_once __DIR__ . '/gwfmod.php';
+            if (!$m || (!$m18 && $m['rating'] !== 'sfw') || gwf_comm_media_retained((string)$m['id'])) throw new NcError('Bild nicht gefunden.');
             $db->prepare('UPDATE comm_media SET status = ? WHERE id = ?')->execute([$do === 'media_ok' ? 'ok' : 'rejected', $m['id']]);
             if ($do === 'media_reject') @unlink(nc_dir() . '/' . $m['id'] . '.bin');
             // Beiträge, deren Bilder jetzt alle geprüft sind, erscheinen

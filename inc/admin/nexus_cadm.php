@@ -111,6 +111,9 @@ function admin_nexus_cadm_view(): void {
     $st->execute($p);
     $posts = $st->fetchAll(PDO::FETCH_ASSOC);
     if (!$m18) $posts = array_values(array_filter($posts, fn($x) => !nc_post_is18($x)));
+    // zurückgehaltene Originale: kein Text, auch nicht über die Textsuche
+    require_once __DIR__ . '/../modules/gwfmod.php';
+    $posts = array_values(array_filter(array_map(fn($x) => $x['status'] === 'deleted' && gwf_comm_retained((int)$x['id']) ? ($q !== '' ? null : ['text' => ''] + $x) : $x, $posts)));
     $sel = fn(string $n, array $o, string $cur) => '<select name="' . $n . '">' . implode('', array_map(fn($k, $l) => '<option value="' . e($k) . '"' . ($k === $cur ? ' selected' : '') . '>' . e($l) . '</option>', array_keys($o), $o)) . '</select>';
     echo '<div class="panel"><div class="panel-title"><span>// Beiträge</span><span class="muted small">' . count($posts) . ' (max. 50)</span></div>'
         . '<form method="GET" class="inline"><input type="hidden" name="tab" value="nx_cadm"><input type="search" name="q" value="' . e($q) . '" placeholder="Text"> <input type="text" name="author" value="' . e($author) . '" placeholder="usr_…"> '

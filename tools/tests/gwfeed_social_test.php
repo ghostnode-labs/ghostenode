@@ -516,6 +516,66 @@ nc_delete($W($B), (int)$S2x);
 t(!is_file(nc_dir() . '/' . $s2m . '.bin') && !gwf_evidence_row('comm', $S2x), 'Meldung nur von gesperrter Person: beim Selbst-Löschen sofort weg');
 $clean(); $db->exec('DELETE FROM gwf_report_block');
 
+// ---------- offener Verdacht: jedes Löschen wirkt wie Selbst-Löschen, das Original sieht niemand ----------
+require_once $root . '/inc/modules/konto_loeschen.php';
+$db->exec('DELETE FROM gwf_report_block');
+$mw = fn(int $uid) => ['vrc_id' => $vidOf($uid), '_mod' => true, '_nsfw' => true, '_mod18' => true];
+$there = fn(string $id, string $m) => (string)nc_post_row((int)$id)['status'] === 'deleted' && (string)nc_post_row((int)$id)['text'] !== '' && is_file(nc_dir() . '/' . $m . '.bin');
+$dicht = function (string $id, string $m) use ($as, $owner, $mw, $db): bool {
+    $rid = (int)$db->query("SELECT MIN(id) FROM gwf_reports WHERE ref = '$id' AND src = 'comm'")->fetchColumn();
+    $o = gwf_mod_post('comm', $id, $as($owner));
+    return $o['text'] === '' && $o['media'] === [] && gwf_mod_media($as($owner), $rid, $m) === null && throws(fn() => nc_media_get($mw($owner), $m))
+        && !str_contains(admin_gwf_html($as($owner), 0, $rid), (string)nc_post_row((int)$id)['text']);
+};
+$case = function (string $text) use ($clean, $mk18, $as, $A, $db): array {
+    $clean(); [$id, $m] = $mk18($text); gwf_report($as($A), 'comm', $id, 'minor');
+    return [$id, $m, (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '$id' AND src = 'comm'")->fetchColumn()];
+};
+$open = fn(string $id) => (int)$db->query("SELECT COUNT(*) FROM gwf_reports WHERE ref = '$id' AND src = 'comm' AND status = 'open'")->fetchColumn();
+[$L1, $l1m, $r1] = $case('Testbeitrag LOESCH-ZENTRALE');
+gwf_decide($as($owner), $r1, 'delete');
+t($there($L1, $l1m) && $open($L1) === 1 && (int)gwf_evidence_row('comm', $L1)['self_deleted'] === 0 && !(int)gwf_evidence_row('comm', $L1)['gone_at'] && $dicht($L1, $l1m), 'Zentrale löscht: für alle weg, Original bis zur Frist, niemand sieht es, Fall offen');
+$h = admin_gwf_html($as($owner));
+t(str_contains($h, 'name="do" value="destroy"') && !str_contains($h, 'name="do" value="delete"') && str_contains($h, e(GWF_DESTROY_TEXT)), '… Karte: nur noch „Original jetzt vernichten“ mit eigener Rückfrage');
+t(throws(fn() => nc_mod($mw($owner), 'unhide', ['id' => (int)$L1])) && throws(fn() => nc_mod($mw($owner), 'approve', ['id' => (int)$L1])) && throws(fn() => nc_mod($mw($owner), 'media_ok', ['media' => $l1m])) && throws(fn() => nc_mod($mw($owner), 'media_reject', ['media' => $l1m])) && $there($L1, $l1m), '… über die Community weder wieder sichtbar noch das Bild freigeben oder wegwerfen');
+t(gwf_minor_expire(time() + GWF_MINOR_DAYS * 86400 + 5) >= 1 && !is_file(nc_dir() . '/' . $l1m . '.bin') && (string)nc_post_row((int)$L1)['text'] === '', '… nach der Frist endgültig weg');
+[$L2, $l2m, $r2] = $case('Testbeitrag LOESCH-MODERATION');
+nc_mod($mw($A), 'delete', ['id' => (int)$L2]);   // die meldende Person moderiert selbst: ihr Löschen ist kein Selbst-Löschen der Urheber:in
+t($there($L2, $l2m) && $open($L2) === 1 && (int)gwf_evidence_row('comm', $L2)['self_deleted'] === 0 && $dicht($L2, $l2m), 'Community-Moderation löscht (auch die Melderin selbst): aufbewahrt, offen, nicht „selbst gelöscht“');
+[$L3, $l3m, $r3] = $case('Testbeitrag LOESCH-SELBST');
+nc_report($mw($C), (int)$L3, 'Testmeldung'); nc_delete($W($B), (int)$L3);
+$q3 = nc_mod_queue($mw($owner));
+t($there($L3, $l3m) && (int)gwf_evidence_row('comm', $L3)['self_deleted'] === 1 && $dicht($L3, $l3m) && !str_contains(json_encode($q3), 'LOESCH-SELBST'), 'selbst gelöscht: vermerkt, auch die Community-Warteschlange zeigt den Text nicht');
+[$L4, $l4m, $r4] = $case('Testbeitrag LOESCH-KONTO');
+kl_community(['cids' => [$vB], 'uid' => $B]);
+t($there($L4, $l4m) && (string)nc_post_row((int)$L4)['author'] === '' && $dicht($L4, $l4m), 'Konto-Löschen: ohne Autor, Original bis zur Frist');
+// sofort vernichten
+[$L5, $l5m, $r5] = $case('Testbeitrag VERNICHTEN');
+t(throws(fn() => gwf_destroy_now($as($owner), $r5, ''), '/Prüfsumme/') && throws(fn() => admin_gwf_post('gwf_mod', ['do' => 'destroy', 'id' => $r5, 'confirm' => '1'], $as($owner)), '/Prüfsumme/') && is_file(nc_dir() . '/' . $l5m . '.bin'), 'Vernichten nur mit der ausdrücklichen Bestätigung (vom Server verlangt)');
+t(throws(fn() => gwf_destroy_now($as($A), $r5, GWF_DESTROY_CONFIRM)), '… nur die 18+-Moderation');
+$before = (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = '18+-Meldung: Original sofort vernichtet, Behörde nicht verständigt'")->fetchColumn();
+admin_gwf_post('gwf_mod', ['do' => 'destroy', 'id' => $r5, 'confirm' => GWF_DESTROY_CONFIRM], $as($owner));
+$ev = gwf_evidence_row('comm', $L5);
+t(!is_file(nc_dir() . '/' . $l5m . '.bin') && (string)nc_post_row((int)$L5)['text'] === '' && (int)$ev['gone_at'] > 0 && $ev['files'] !== '[]' && $open($L5) === 0
+    && (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = '18+-Meldung: Original sofort vernichtet, Behörde nicht verständigt'")->fetchColumn() === $before + 1, '… weg bis auf die Prüfsumme, Meldung erledigt, protokolliert');
+[$L6, $l6m, $r6] = $case('Testbeitrag BEHOERDE2');
+gwf_authority($as($owner), $r6, true, 'AZ 6');
+t(throws(fn() => gwf_destroy_now($as($owner), $r6, GWF_DESTROY_CONFIRM), '/Behörde/'), 'Behörde verständigt: kein Vernichten');
+nc_delete($mw($A), (int)$L6);
+t((string)nc_post_row((int)$L6)['status'] === 'deleted' && !(int)gwf_evidence_row('comm', $L6)['gone_at'], '… und Löschen durch die Moderation vernichtet nichts');
+gwf_authority($as($owner), $r6, false);
+// Protokoll: Zeilen zu eigenen Beiträgen fehlen der betroffenen Person
+$clean(); $enter($M2); gwf_share_set($as($M2), 'comm', true, true); $vm2 = $vidOf($M2); $pm = $media($vm2); $P = $post($vm2, 'Testbeitrag PROTOKOLL', $now - 4, [$pm]);
+gwf_report($as($A), 'comm', $P, 'consent');
+nw_log($vidOf($A), 'Mod: Beitrag ausgeblendet', $vm2, '#' . $P . ' – freie Notiz GEHEIM1');
+nw_log($vidOf($A), 'Mod: Beitrag – Notiz zur Sperre', $vm2, '#' . $P . ' – freie Notiz GEHEIM2');
+nw_log($vidOf($A), 'Mod: Bild abgelehnt', $vm2, $pm);
+$as($M2); $mine = json_encode(nc_mod_queue($mw($M2))['log'], JSON_UNESCAPED_UNICODE);
+$as($owner); $all = json_encode(nc_mod_queue($mw($owner))['log'], JSON_UNESCAPED_UNICODE);
+t(!str_contains($mine, 'GEHEIM') && !str_contains($mine, $pm) && str_contains($all, 'GEHEIM1') && str_contains($all, 'GEHEIM2') && str_contains($all, $pm), 'Protokoll: eigene Fälle samt Notiz fehlen der betroffenen Person, Besitzerin sieht alles');
+$as($M2); t(!str_contains(json_encode(nw_admin_data(true)['log'], JSON_UNESCAPED_UNICODE), 'GEHEIM'), '… auch im Protokoll der Warnliste');
+$clean(); $db->exec('DELETE FROM gwf_report_block');
+
 // ---------- schwerer Grund bleibt, „weitere nicht gespeichert“ ----------
 $blockA();
 for ($i = 1; $i <= GWF_BLOCKED_OPEN_MAX + 2; $i++) gwf_report_store($A, ['src' => 'comm', 'ref' => (string)(999200 + $i), 'uid' => $B], 'minor', '');

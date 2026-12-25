@@ -496,7 +496,8 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
                 $pend = $db->prepare("SELECT * FROM comm_posts WHERE room_id = ? AND status IN ('pending', 'hidden') ORDER BY id DESC LIMIT 100"); $pend->execute([$pid]); $ok18 = fn(array $x) => nc_mod18($who) || !nc_post_is18($x); $held = nc_decorate(array_values(array_filter($pend->fetchAll(PDO::FETCH_ASSOC), $ok18)), $who);
                 require_once __DIR__ . '/gcqueer.php'; gq_schema();
                 $rq = $db->prepare("SELECT r.id, r.post_id, r.reason, r.created, r.prio, p.author, p.text, p.rating, p.media FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE p.room_id = ? AND r.status = 'open' ORDER BY r.prio DESC, r.id LIMIT 100"); $rq->execute([$pid]);
-                $rep = array_map(fn($x) => array_diff_key($x, ['rating' => 1, 'media' => 1]), array_values(array_filter($rq->fetchAll(PDO::FETCH_ASSOC), $ok18)));
+                require_once __DIR__ . '/gwfmod.php';
+                $rep = array_map(fn($x) => array_diff_key(gwf_comm_retained((int)$x['post_id']) ? ['text' => ''] + $x : $x, ['rating' => 1, 'media' => 1]), array_values(array_filter($rq->fetchAll(PDO::FETCH_ASSOC), $ok18)));
             } else [$rep, $hidden] = rm_enc_reports_open($who, $r['id'], !empty($in['unverified']));
             $san = $db->prepare('SELECT s.vrc_id, s.mute_until, s.banned, s.note, a.display_name AS name FROM comm_srv_sanctions s LEFT JOIN nexus_accounts a ON a.vrc_id = s.vrc_id WHERE s.server_id = ? AND (s.banned = 1 OR s.mute_until > ?)'); $san->execute([$sid, time()]);
             return ['held' => $held, 'reports' => $rep, 'sanctions' => $san->fetchAll(PDO::FETCH_ASSOC), 'encrypted' => (bool)$r['enc'], 'hidden' => $hidden];
@@ -505,7 +506,8 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
             if ($r['enc']) { rm_enc_delete($who, $roomId, (int)($in['id'] ?? 0)); return ['ok' => true, 'msg' => 'Gelöscht.']; }
             $x = $post();
             require_once __DIR__ . '/gwfmod.php'; $own = gwf_comm_own($who, (int)$x['id']);
-            $keep = gwf_comm_before_delete((int)$x['id'], $own);
+            $author = gwf_comm_is_author($who, $x);
+            $keep = gwf_comm_before_delete((int)$x['id'], $own || $author, $author);
             $db->prepare("UPDATE comm_posts SET status = 'deleted'" . ($keep ? '' : ", text = '', media = '[]'") . ', rating = ? WHERE id = ?')->execute([nc_post_is18($x) ? 'nsfw' : 'sfw', (int)$x['id']]);   // wie nc_delete
             gwf_comm_decided((int)$x['id'], 'delete', nc_mod18($who), $who);
             $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = 'delete' WHERE post_id = ? AND status = 'open'")->execute([$me, (int)$x['id']]);
@@ -1007,7 +1009,12 @@ function rm_space_gone(int $sid): void {
     $db = rm_db();
     $st = $db->prepare('SELECT id FROM comm_rooms WHERE space_id = ?'); $st->execute([$sid]);
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) {
-        $db->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]' WHERE room_id = ?")->execute([(int)$rid]);
+        // offener Verdacht: für alle gelöscht, das Original bleibt bis zum Ende der Frist
+        require_once __DIR__ . '/gwfmod.php';
+        $hold = gwf_comm_suspect_ids();
+        foreach ($hold as $id) if ((int)(nc_post_row($id)['room_id'] ?? 0) === (int)$rid) gwf_comm_before_delete($id, false);
+        $db->prepare("UPDATE comm_posts SET status = 'deleted' WHERE room_id = ?")->execute([(int)$rid]);
+        $db->prepare("UPDATE comm_posts SET text = '', media = '[]' WHERE room_id = ?" . ($hold ? ' AND id NOT IN (' . implode(',', $hold) . ')' : ''))->execute([(int)$rid]);
         $db->prepare("UPDATE comm_room_enc SET status = 'deleted', env = '' WHERE room_id = ?")->execute([(int)$rid]);
         foreach (['comm_room_seen', 'comm_pins', 'comm_overwrites', 'comm_room_enc_reports'] as $t) $db->prepare('DELETE FROM ' . $t . ' WHERE room_id = ?')->execute([(int)$rid]);
     }
