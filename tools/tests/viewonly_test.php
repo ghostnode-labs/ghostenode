@@ -641,7 +641,7 @@ foreach (glob($root . '/*.php') as $f) if (preg_match("~\\\$_POST|\\\$_REQUEST|\
 $known = array_merge(...array_values($klass));
 t(count($entries) > 80 && !($new = array_diff($entries, $known)), 'jede PHP-Eingangsdatei mit POST ist eingeordnet (' . count($entries) . ')' . (empty($new) ? '' : ' – NEU: ' . implode(', ', $new)));
 t(!array_diff($klass['offen'], array_map(fn($p) => basename($p, '.php'), VO_EXEMPT)) && count(VO_EXEMPT) === count($klass['offen']), 'ausgenommen sind genau die geführten Seiten');
-$noGate = array_filter($klass['web'], fn($p) => !preg_match('~current_user\(|guard_post\(|require_permission\(|require_login\(|is_logged_in\(|\bcan\(|hub_handle_post\(~', $src("$p.php")) && $p !== 'nsfw');
+$noGate = array_filter($klass['web'], fn($p) => !preg_match('~current_user\(|guard_post\(|require_permission\(|require_login\(|is_logged_in\(|\bcan\(|hub_handle_post\(|con_require_access\(~', $src("$p.php")) && $p !== 'nsfw');
 t(!$noGate, 'jede Web-Seite fragt die Sitzung ab (sonst griffe die Sperre nicht)' . ($noGate ? ' – ' . implode(', ', $noGate) : ''));
 
 // jede Web-Seite einmal mit einem POST in der Vorschau: abgewiesen, nichts geändert
