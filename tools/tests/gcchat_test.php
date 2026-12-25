@@ -243,6 +243,13 @@ try {
     t(count($r['msgs']) === 1 && is_int($r['msgs'][0]['id']), 'Browser holt');
     web('ann', 'ack', ['device' => $kW['dev'], 'inst' => $iA, 'ids' => [$r['msgs'][0]['id']]]);
     t(count(web('ann', 'fetch', ['device' => $kW['dev'], 'inst' => $iA])['msgs']) === 0, 'bestätigt = gelöscht');
+    // „schreibt gerade“: nur flüchtige Einträge brauchen und verbrauchen keine seq; gemischt bleibt sie Pflicht
+    app('bob', 'fetch', ['device' => $kB['dev']]);
+    $eph = $msg($V['bob'], $kB['dev']) + ['eph' => 1];
+    $seqOf = fn() => (int)$q('SELECT seq FROM chat_devices WHERE device_id = ?', [$kW['dev']]);
+    $before = $seqOf(); $had = (int)$q('SELECT COUNT(*) FROM chat_inbox WHERE to_device = ?', [$kB['dev']]); $r = $send(['msgs' => [$eph]]);
+    t(($r['ok'] ?? 0) === 1 && $seqOf() === $before && count(app('bob', 'fetch', ['device' => $kB['dev']])['eph'] ?? []) === 1 && (int)$q('SELECT COUNT(*) FROM chat_inbox WHERE to_device = ?', [$kB['dev']]) === $had, 'flüchtig: ohne seq, nur in chat_eph, nie im Briefkasten');
+    t($send(['msgs' => [$eph, $msg($V['bob'], $kB['dev'])]])['code'] === 'seq', 'mit einem normalen Eintrag bleibt die seq Pflicht');
 
     // ---------- Antwort verloren: Wiederholung, nie verloren, nie doppelt, nie festhängen ----------
     $inbox = fn(string $d) => (int)$q('SELECT COUNT(*) FROM chat_inbox WHERE to_device = ?', [$d]);
@@ -385,6 +392,9 @@ try {
     $id = web('ann', 'blob_put', ['data' => base64_encode(random_bytes(100)), 'allow' => [$V['bob']]])['id'] ?? '';
     $ch = curl_of((string)$PORT['tor'], 'gchatapi.php?a=blob_get', json_encode(['id' => $id]), webhead('ann')); $bin = (string)curl_exec($ch); curl_close($ch);
     t(strlen($id) === 32 && strlen($bin) === 100, 'Bild hoch und zurück (Binärantwort)');
+    ch_over(ch_db(), 'blob_web', $V['ann'], GCC_BLOB_PER_HOUR, 3600, GCC_BLOB_PER_HOUR - 1);   // eine Datei lief oben schon
+    $r = web('ann', 'blob_put', ['data' => base64_encode(random_bytes(100)), 'allow' => [$V['bob']]]);
+    t($r['_code'] === 429 && $r['code'] === 'rate', 'Browser: höchstens ' . GCC_BLOB_PER_HOUR . ' Anhänge je Stunde und Konto');
     set_setting('discord_nsfw_off', '1');
     $r = web('ann', 'album_get', ['album' => 1, 'photo' => 1]); t($r['_code'] === 503 && $r['code'] === 'panic', 'Not-Aus: Album-Bilder wie blob_get gesperrt');
     t(web('ann', 'backup_list')['_code'] === 200 && (web('ann', 'album_photos', ['album' => 999999])['code'] ?? '') !== 'panic', 'Not-Aus: Sicherung und übriges bleiben offen');

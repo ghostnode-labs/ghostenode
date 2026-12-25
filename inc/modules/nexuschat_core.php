@@ -12,6 +12,7 @@
  *            Zustellung – auch wenn beide gleichzeitig ankommen. Nach einer eindeutigen Fehlerantwort gilt für die nächste Sendung eine neue Nummer.
  *            409 „rueckgespult“ {seq} = kleinere Nummer oder dieselbe mit anderem Inhalt (alter oder kopierter Stand): nichts zugestellt.
  *            Sitzungen verwerfen und neu verschlüsseln; weiter geht es mit neuer Instanz-Kennung + publish reset oder mit einer Nummer über seq.
+ *            Sendungen, die NUR flüchtige Einträge (eph) enthalten, brauchen keine seq und verbrauchen keine.
  *            Browser: {ok, miss: [Geräte, die es nicht (mehr) gibt]}; Body über CH_BODY_MAX Zeichen → 400 „long“, nichts zugestellt.
  *   publish  reset (neue Instanz-Kennung) löscht die alten Einmal-Schlüssel und stellt den Zähler auf 0 → weiter ab 1. Dieselbe Anfrage darf beliebig
  *            wiederholt werden: mit schon gespeicherter Instanz-Kennung wird nichts mehr zurückgesetzt. opk.id steigt immer: Nummern, die der Server
@@ -443,7 +444,10 @@ function ch_action(array $acc, string $a, array $in): array {
             $sentHour = (int)$n->fetchColumn(); $n->closeCursor();
             if ($sentHour > 3000) throw empty($acc['_web']) ? new NxError('Zu viele Nachrichten – kurz Pause.') : new CcError(429, 'Zu viele Nachrichten – kurz Pause.', 'rate');
             // Sendezähler (Browser immer, sonst freiwillig): ein zurückgespielter Stand würde Schlüssel und Nonce noch einmal benutzen
-            $seq = $in['seq'] ?? null; $useSeq = $seq !== null || !empty($acc['_web']);
+            // Ausnahme: nur flüchtige Pakete („schreibt gerade …“) tragen eigene Zufallsschlüssel, nie den Ratchet, und zählen nicht mit – sonst
+            // käme ein Tipp-Hinweis zwischen eine Sendung und ihre Wiederholung und der Server meldete fälschlich „rueckgespult“
+            $allEph = !array_filter($msgs, fn($m) => empty($m['eph']));
+            $seq = $in['seq'] ?? null; $useSeq = !$allEph && ($seq !== null || !empty($acc['_web']));
             if ($useSeq && (!is_int($seq) || $seq < 1)) throw new CcError(400, 'Sendezähler fehlt.', 'seq');
             $chk = $db->prepare('SELECT * FROM chat_devices WHERE device_id = ? AND vrc_id = ?');
             $ins = $db->prepare('INSERT INTO chat_inbox (to_device, to_uid, from_uid, from_device, body, created) VALUES (?, ?, ?, ?, ?, ?)');
