@@ -24,7 +24,8 @@ $sig = function () use ($me, $installed): string {
     $s = glive_state();
     $p = glive_phase($s);
     $live = $p === 'offen' && glive_online();
-    return ($live ? '1' : '0') . ($s && $p !== 'zu' ? ':' . substr(hash('sha256', $s['id']), 0, 8) : '') . ($me && $s && $s['uid'] === (int)$me['id'] ? ':' . $p : '');
+    $fest = $me && glive_is_real_owner($me) ? glive_fest_phase($me) : '';
+    return ($live ? '1' : '0') . ($s && $p !== 'zu' ? ':' . substr(hash('sha256', $s['id']), 0, 8) : '') . ($me && $s && $s['uid'] === (int)$me['id'] ? ':' . $p : '') . ($fest !== '' ? ':f' . $fest : '');
 };
 if (isset($_GET['s'])) {
     header('Content-Type: application/json; charset=utf-8');
@@ -33,7 +34,7 @@ if (isset($_GET['s'])) {
     exit;
 }
 
-$key = ''; $error = ''; $done = '';
+$key = ''; $fixed = ''; $error = ''; $done = '';
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $act = $field('act');
     try {
@@ -49,8 +50,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 header('Location: live.php'); exit;
             }
             if ($act === 'close') { glive_close($me); header('Location: live.php'); exit; }
-            if ($act !== 'key') throw new GliveError('Unbekannte Aktion.');
-            $key = glive_key($me);
+            if ($act === 'fest_neu' || $act === 'fest_weg') { glive_fest_request($me, substr($act, 5), $field('trennen') === '1'); header('Location: live.php#fest'); exit; }
+            if ($act === 'fest_zeigen') { $fixed = glive_fest_take($me); }
+            elseif ($act === 'key') { $key = glive_key($me); }
+            else throw new GliveError('Unbekannte Aktion.');
         }
     } catch (GliveError $e) { $error = $e->getMessage(); }
 }
@@ -79,7 +82,7 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
 <link rel="stylesheet" href="assets/css/live.css?v=<?php echo $css; ?>">
 <?php if ($live): ?><script src="assets/vendor/hls.js-1.7.4/hls.min.js" defer></script><?php endif; ?>
 <script src="assets/js/live.js?v=<?php echo $js; ?>" defer></script>
-</head><body class="lv" data-sig="<?php echo $h($sig()); ?>"<?php echo $key !== '' || !$installed ? ' data-still="1"' : ''; ?>>
+</head><body class="lv" data-sig="<?php echo $h($sig()); ?>"<?php echo $key !== '' || $fixed !== '' || !$installed ? ' data-still="1"' : ''; ?>>
 <main class="lv-wrap" id="main">
 <div class="lv-head">
     <h1>GhostLive</h1>
@@ -167,6 +170,10 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
                     <div class="lv-copy"><input type="text" id="lv-key" readonly value="<?php echo $h($key); ?>" autocomplete="off" spellcheck="false" data-no-i18n>
                         <button type="button" class="btn" data-copy="lv-key" hidden><?php echo gn_ui('kopieren'); ?> <span>Kopieren</span></button></div>
                     <p class="lv-warn">Trage ihn jetzt in OBS ein und zeige ihn niemandem. Nach dem Verlassen dieser Seite ist er nicht mehr abrufbar.</p>
+                <?php elseif (glive_is_real_owner($me) && !$s['einmal'] && glive_fest_in_window()): ?>
+                    <p>Dein fester Schlüssel gilt in diesem Fenster. In OBS ist nichts zu ändern.</p>
+                    <form method="post" action="live.php"><input type="hidden" name="act" value="key"><button type="submit" class="btn"><?php echo gn_ui('schluessel'); ?> <span>Stream-Schlüssel anzeigen</span></button></form>
+                    <p class="lv-note">Ein Einmal-Schlüssel ersetzt den festen Schlüssel für dieses Fenster.</p>
                 <?php else: ?>
                     <form method="post" action="live.php"><input type="hidden" name="act" value="key"><button type="submit" class="btn btn-gold"><?php echo gn_ui('schluessel'); ?> <span>Stream-Schlüssel anzeigen</span></button></form>
                     <p class="lv-note">Jeder neue Schlüssel ersetzt den vorigen.</p>
@@ -191,6 +198,44 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
                     <label class="lv-check"><input type="checkbox" name="rules" value="1" required> <span>Ich sende nur Jugendfreies, nur Musik, die ich streamen darf, und nur Menschen, die damit einverstanden sind. Mein Anzeigename ist für alle sichtbar.</span></label>
                     <button type="submit" class="btn btn-gold">Sendefenster öffnen</button>
                 </form>
+            <?php endif; ?>
+        </section>
+        <?php endif; ?>
+
+        <?php if (glive_is_real_owner($me)): $since = glive_fest_since(); $fp = glive_fest_phase($me); $why2 = glive_fest_why($me, 'neu'); $cut = glive_fest_in_window(); ?>
+        <section class="lv-card <?php echo $mod && $s && $phase !== 'zu' && !$mine ? 'sz-l' : 'sz-xl'; ?>" id="fest">
+            <h2>Fester Stream-Schlüssel</h2>
+            <p>Nur für dein Konto: OBS muss nicht jedes Mal neu eingestellt werden. Er wirkt nur, solange dein Sendefenster offen ist.</p>
+            <?php if ($since > 0): ?><p>Eingerichtet am: <b data-no-i18n><?php echo (new DateTimeImmutable('@' . $since))->setTimezone(new DateTimeZone(GLIVE_TZ))->format('d.m.Y H:i'); ?></b></p>
+            <?php else: ?><p>Noch nicht eingerichtet.</p><?php endif; ?>
+            <?php if ($fixed !== ''): ?>
+                <label for="lv-fest">Fester Stream-Schlüssel (nur jetzt sichtbar)</label>
+                <div class="lv-copy"><input type="text" id="lv-fest" readonly value="<?php echo $h($fixed); ?>" autocomplete="off" spellcheck="false" data-no-i18n>
+                    <button type="button" class="btn" data-copy="lv-fest" hidden><?php echo gn_ui('kopieren'); ?> <span>Kopieren</span></button></div>
+                <p class="lv-warn">Trage ihn jetzt in OBS ein und zeige ihn niemandem. Er gilt ab deinem nächsten Sendefenster.</p>
+            <?php elseif ($fp === 'wartet'): ?><p role="status">Der Server bearbeitet deinen Wunsch. Das dauert höchstens eine Minute.</p>
+            <?php elseif ($fp === 'bereit'): ?>
+                <form method="post" action="live.php"><input type="hidden" name="act" value="fest_zeigen"><button type="submit" class="btn btn-gold"><?php echo gn_ui('schluessel'); ?> <span>Neuen Schlüssel einmal anzeigen</span></button></form>
+            <?php elseif ($fp === 'abgelehnt'): ?><p class="lv-warn" role="status">Der Server hat den Wunsch abgelehnt.</p>
+            <?php elseif ($fp === 'zuschnell'): ?><p class="lv-warn" role="status">Zu schnell hintereinander – bitte eine Minute warten.</p>
+            <?php elseif ($fp === 'fehler' || $fp === 'stumm'): ?><p class="lv-warn" role="status">Der Server-Dienst hat nicht geantwortet.</p>
+            <?php endif; ?>
+            <?php if ($fp !== 'wartet'): ?>
+                <?php if ($why2 !== ''): ?><p class="lv-warn" role="status"><?php echo $h($why2); ?></p>
+                <?php else: ?>
+                    <form method="post" action="live.php">
+                        <input type="hidden" name="act" value="fest_neu">
+                        <?php if ($cut): ?><label class="lv-check"><input type="checkbox" name="trennen" value="1" required> <span>Mein Sendefenster wird dabei geschlossen und die laufende Sendung getrennt.</span></label><?php endif; ?>
+                        <button type="submit" class="btn"><?php echo $since > 0 ? 'Schlüssel erneuern' : 'Festen Schlüssel erzeugen'; ?></button>
+                    </form>
+                <?php endif; ?>
+                <?php if ($since > 0 && glive_fest_why($me, 'weg') === ''): ?>
+                    <form method="post" action="live.php">
+                        <input type="hidden" name="act" value="fest_weg">
+                        <?php if ($cut): ?><label class="lv-check"><input type="checkbox" name="trennen" value="1" required> <span>Mein Sendefenster wird dabei geschlossen und die laufende Sendung getrennt.</span></label><?php endif; ?>
+                        <button type="submit" class="btn btn-danger">Schlüssel löschen</button>
+                    </form>
+                <?php endif; ?>
             <?php endif; ?>
         </section>
         <?php endif; ?>

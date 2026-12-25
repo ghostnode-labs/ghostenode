@@ -258,7 +258,7 @@ $ownCards = function (string $pos) use ($own, $pv): void {
             <ul>
                 <li><b>Zuschauen</b> geht ohne Konto und ohne Cookies. Der Videodienst läuft auf unserem eigenen Server (Owncast); der Player lädt nichts von fremden Anbietern. Zum Ausliefern und Zählen der Zuschauer wird deine IP-Adresse kurzzeitig verarbeitet; der Webserver für live.&lt;Domain&gt; schreibt <b>kein Zugriffsprotokoll</b> (Art. 6 Abs. 1 lit. f DSGVO).</li>
                 <li>Es gibt <b>keine Aufzeichnung</b>: Videostücke liegen nur für die laufende Sendung im Arbeitsspeicher des Servers und werden fortlaufend gelöscht.</li>
-                <li><b>Senden:</b> Während einer Sendung sind dein Anzeigename und der Titel für alle sichtbar, Bild und Ton bestimmst du selbst. Gespeichert werden das letzte Sendefenster (Konto, Anzeigename, Titel, Zeiten) und im Protokoll der Webseite das Öffnen und Schließen. Der Stream-Schlüssel wird nicht gespeichert.</li>
+                <li><b>Senden:</b> Während einer Sendung sind dein Anzeigename und der Titel für alle sichtbar, Bild und Ton bestimmst du selbst. Gespeichert werden das letzte Sendefenster (Konto, Anzeigename, Titel, Zeiten) und im Protokoll der Webseite das Öffnen und Schließen. Stream-Schlüssel stehen weder in der Datenbank noch in Protokollen.</li>
                 <li><b>Melden</b> geht ohne Konto: gespeichert werden Grund und dein Text, ohne IP-Adresse; gegen Massen-Meldungen führt ein kurzzeitiger Zähler eine Prüfsumme der IP-Adresse.</li>
                 <li>Wer in VRChat oder einem anderen Programm die Adresse abspielt, verbindet sich direkt mit unserem Server.</li>
             </ul>

@@ -12,6 +12,8 @@
  *
  * Stream-Schlüssel: entsteht erst, wenn das Fenster offen ist, wird genau in dieser Antwort angezeigt und nirgends gespeichert (nicht in der
  * Datenbank, der Sitzung oder einem Protokoll). Ein neuer Schlüssel ersetzt den alten.
+ * Fester Schlüssel (nur echtes Konto der Besitzerin): Ihn erzeugt und speichert allein der root-Wächter. Die Webseite legt nur einen Wunsch ab,
+ * zeigt den neuen Schlüssel genau einmal aus der Übergabe-Datei <Laufordner>/web/fest-neu und löscht sie.
  * Test-Haken: GN_LIVE_ENV, GN_LIVE_AUS, GN_LIVE_RUN, GN_LIVE_BIN (Pfade), $GLOBALS['__glive_http'] (Owncast-Attrappe), $GLOBALS['__glive_now'].
  */
 require_once __DIR__ . '/../core/auth.php';
@@ -37,6 +39,9 @@ const GLIVE_TITLE_MAX = 80;
 const GLIVE_NOTE_IN_LIST = 80;
 const GLIVE_STATE_KEY = 'ghostlive_fenster';
 const GLIVE_STOP_KEY = 'ghostlive_stopp';
+const GLIVE_FEST_REQ_KEY = 'ghostlive_fest_wunsch';
+/** so lange gilt ein Wunsch bzw. liegt ein neuer fester Schlüssel zum Abholen bereit */
+const GLIVE_FEST_TTL = 300;
 const GLIVE_TZ = 'Europe/Berlin';
 /** so lange gilt die letzte Antwort auf „wird gerade gesendet?“ (viele Zuschauer fragen alle 15 s) */
 const GLIVE_STATUS_TTL = 5;
@@ -114,12 +119,12 @@ function glive_raw(string $key): string {
     $st = site_db()->prepare('SELECT value FROM settings WHERE key = ?'); $st->execute([$key]); $v = $st->fetchColumn(); $st->closeCursor();
     return $v === false ? '' : (string)$v;
 }
-/** Fenster der Webseite oder null: ['id','uid','ver','titel','name','auf','bis','ub','zu','grund'] – ub = unbegrenzt (dann bis = 0) */
+/** Fenster der Webseite oder null: ['id','uid','ver','titel','name','auf','bis','ub','einmal','zu','grund'] – ub = unbegrenzt (dann bis = 0), einmal = Einmal-Schlüssel geholt */
 function glive_state(?string $raw = null): ?array {
     $j = json_decode($raw ?? glive_raw(GLIVE_STATE_KEY), true);
     if (!is_array($j) || !preg_match('/^[0-9a-f]{16}$/D', (string)($j['id'] ?? ''))) return null;
     return ['id' => (string)$j['id'], 'uid' => (int)($j['uid'] ?? 0), 'ver' => (int)($j['ver'] ?? -1), 'titel' => (string)($j['titel'] ?? ''), 'name' => (string)($j['name'] ?? ''),
-        'auf' => (int)($j['auf'] ?? 0), 'bis' => empty($j['ub']) ? (int)($j['bis'] ?? 0) : 0, 'ub' => empty($j['ub']) ? 0 : 1, 'zu' => (int)($j['zu'] ?? 0), 'grund' => (string)($j['grund'] ?? '')];
+        'auf' => (int)($j['auf'] ?? 0), 'bis' => empty($j['ub']) ? (int)($j['bis'] ?? 0) : 0, 'ub' => empty($j['ub']) ? 0 : 1, 'einmal' => empty($j['einmal']) ? 0 : 1, 'zu' => (int)($j['zu'] ?? 0), 'grund' => (string)($j['grund'] ?? '')];
 }
 /** Nur schreiben, wenn sich inzwischen nichts geändert hat (zwei gleichzeitige Anfragen: nur eine gewinnt) */
 function glive_state_swap(string $old, array $new): bool {
@@ -166,8 +171,10 @@ function glive_is_top(?array $u): bool {
     return $u !== null && !empty($u['id']) && empty($u['preview']) && ((int)$u['id'] === auth_owner_id() || roles_is_superuser($u));
 }
 function glive_has(?array $u, string $perm): bool { return $u !== null && !empty($u['id']) && in_array($perm, (array)($u['permissions'] ?? []), true); }
-/** „Unbegrenzt“: nur das echte Konto der Besitzerin – kein RootAdmin, nie „Ansicht als Rolle“ */
-function glive_may_unlimited(?array $u): bool { return $u !== null && !empty($u['id']) && empty($u['preview']) && roles_is_real_owner($u); }
+/** nur das echte Konto der Besitzerin – kein RootAdmin, nie „Ansicht als Rolle“ */
+function glive_is_real_owner(?array $u): bool { return $u !== null && !empty($u['id']) && empty($u['preview']) && roles_is_real_owner($u); }
+/** „Unbegrenzt“ und fester Schlüssel: nur sie */
+function glive_may_unlimited(?array $u): bool { return glive_is_real_owner($u); }
 /** Restzeit eines Fensters, z. B. „3 h 12 min“ */
 function glive_rest(int $bis): string {
     $m = max(0, (int)ceil(($bis - glive_now()) / 60));
@@ -264,8 +271,83 @@ function glive_key(array $u): string {
     for ($i = 0; $i < 40; $i++) $key .= $abc[random_int(0, strlen($abc) - 1)];
     [$code] = glive_http('POST', '/api/admin/config/streamkeys', ['value' => [['key' => $key, 'comment' => 'gn']]]);
     if ($code !== 200) throw new GliveError('Der Schlüssel ließ sich nicht setzen – läuft der Dienst? Bitte gleich noch einmal versuchen.');
+    if (!$s['einmal']) { $raw = glive_raw(GLIVE_STATE_KEY); $c = glive_state($raw); if ($c && $c['id'] === $s['id']) { $c['einmal'] = 1; glive_state_swap($raw, $c); } }
     audit('GhostLive: Stream-Schlüssel erzeugt', glive_who($u), 'security', $u);
     return $key;
+}
+
+// ---------------------------------------------------------------- Fester Schlüssel (nur echtes Konto der Besitzerin)
+
+/** seit wann ein fester Schlüssel eingerichtet ist (Meldung des Servers), sonst 0 */
+function glive_fest_since(): int { return (int)glive_mark('fest-stand'); }
+/** Nutzt das laufende Fenster den festen Schlüssel? (Der Server hat ihn gesetzt – ein Einmal-Schlüssel ersetzt ihn) */
+function glive_fest_in_window(): bool { clearstatcache(); return @is_file(glive_run_dir() . '/fest-aktiv'); }
+function glive_fest_request_raw(): ?array {
+    $j = json_decode(glive_raw(GLIVE_FEST_REQ_KEY), true);
+    return is_array($j) && preg_match('/^[0-9a-f]{16}$/D', (string)($j['id'] ?? '')) && in_array($j['was'] ?? '', ['neu', 'weg'], true)
+        ? ['id' => (string)$j['id'], 'was' => (string)$j['was'], 'uid' => (int)($j['uid'] ?? 0), 'ver' => (int)($j['ver'] ?? -1), 'at' => (int)($j['at'] ?? 0)] : null;
+}
+/** Wer darf den festen Schlüssel verwalten? '' = ja. Löschen geht auch bei Not-Stopp oder Lockdown. */
+function glive_fest_why(?array $u, string $was): string {
+    if (!glive_is_real_owner($u)) return 'Das ist nicht möglich.';
+    if (!twofa_session_2fa($u)) return 'Bitte mit Zwei-Faktor anmelden – diese Anmeldung ist ohne zweiten Faktor.';
+    if (!glive_installed()) return 'GhostLive ist auf diesem Server noch nicht eingerichtet.';
+    return $was === 'weg' ? '' : glive_block_why($u);
+}
+/** Wunsch an den Server: Schlüssel erzeugen bzw. erneuern ('neu') oder löschen ('weg') */
+function glive_fest_request(array $u, string $was, bool $disconnectOk): void {
+    require_once __DIR__ . '/nexuswarn.php';   // nw_rate_over
+    if (!in_array($was, ['neu', 'weg'], true)) throw new GliveError('Unbekannte Aktion.');
+    if ($w = glive_fest_why($u, $was)) { audit('GhostLive: fester Schlüssel abgelehnt', $w, 'warn', $u); throw new GliveError($w); }
+    if (glive_fest_in_window() && !$disconnectOk) throw new GliveError('Bitte bestätige, dass die laufende Sendung getrennt wird.');
+    if (nw_rate_over('live-fest|' . (int)$u['id'], 3)) throw new GliveError('Zu schnell hintereinander – bitte eine Minute warten.');
+    $dir = glive_run_dir() . '/web';
+    $req = ['id' => bin2hex(random_bytes(8)), 'was' => $was, 'uid' => (int)$u['id'], 'ver' => (int)$u['session_version'], 'at' => glive_now()];
+    set_setting(GLIVE_FEST_REQ_KEY, (string)json_encode($req));
+    $tmp = $dir . '/.neu-' . bin2hex(random_bytes(6));
+    if (!@is_dir($dir) || @file_put_contents($tmp, $was . ' ' . $req['id'] . "\n") === false || !@rename($tmp, $dir . '/fest-soll')) {
+        @unlink($tmp); set_setting(GLIVE_FEST_REQ_KEY, '');
+        throw new GliveError('Der Server-Dienst ist nicht bereit. Er muss auf dem Server laufen (ghostnode ghostlive status).');
+    }
+    audit('GhostLive: fester Schlüssel – ' . ($was === 'neu' ? 'erzeugen/erneuern angefordert' : 'Löschen angefordert'), glive_who($u), 'security', $u);
+}
+/** Stand des letzten Wunsches: '' (keiner) | 'wartet' | 'bereit' (abholbar) | 'weg' | 'abgelehnt' | 'fehler' | 'zuschnell' | 'stumm' */
+function glive_fest_phase(array $u): string {
+    $r = glive_fest_request_raw();
+    if (!$r || $r['uid'] !== (int)$u['id'] || glive_now() - $r['at'] > GLIVE_FEST_TTL) return '';
+    $res = explode(' ', glive_mark('fest-ergebnis'));
+    if (($res[0] ?? '') !== $r['id']) return glive_now() - $r['at'] > GLIVE_WAIT_MAX ? 'stumm' : 'wartet';
+    $x = (string)($res[1] ?? '');
+    if ($x === 'neu') { clearstatcache(); return @is_file(glive_run_dir() . '/web/fest-neu') ? 'bereit' : ''; }
+    return in_array($x, ['weg', 'abgelehnt', 'fehler', 'zuschnell'], true) ? $x : 'fehler';
+}
+/** Den neuen Schlüssel genau einmal abholen: lesen, Datei löschen, nirgends speichern */
+function glive_fest_take(array $u): string {
+    if ($w = glive_fest_why($u, 'neu')) throw new GliveError($w);
+    $r = glive_fest_request_raw();
+    $f = glive_run_dir() . '/web/fest-neu';
+    clearstatcache(true, $f);
+    if (!$r || $r['uid'] !== (int)$u['id'] || $r['ver'] !== (int)$u['session_version'] || !@is_file($f) || @is_link($f)) throw new GliveError('Kein neuer Schlüssel zum Anzeigen – bitte erneuern.');
+    $raw = trim((string)@file_get_contents($f, false, null, 0, 200));
+    @unlink($f);
+    if (glive_now() - $r['at'] > GLIVE_FEST_TTL || !preg_match('/^' . $r['id'] . ' ([A-Za-z0-9]{32,128})$/D', $raw, $m)) throw new GliveError('Kein neuer Schlüssel zum Anzeigen – bitte erneuern.');
+    audit('GhostLive: fester Schlüssel einmal angezeigt', glive_who($u), 'security', $u);
+    return $m[1];
+}
+/** Server-Lauf (fest <Wunsch-ID>): Konto-ID der Besitzerin, wenn dieser Wunsch wirklich von ihr stammt, sonst 0 */
+function glive_server_fest(string $rid): int {
+    $r = glive_fest_request_raw();
+    if (!$r || $r['id'] !== $rid || glive_now() - $r['at'] > GLIVE_FEST_TTL) return 0;
+    $u = user_load($r['uid']);
+    if (!$u || empty($u['active']) || !glive_is_real_owner($u) || (int)$u['session_version'] !== $r['ver']) return 0;
+    return $r['was'] === 'neu' && glive_block_why($u) !== '' ? 0 : (int)$u['id'];
+}
+/** Server-Lauf: Konto-ID, wenn das Fenster $id der Besitzerin gehört, sonst 0 */
+function glive_server_owner(string $id): int {
+    $s = glive_state();
+    if (!$s || $s['id'] !== $id || $s['zu']) return 0;
+    $u = user_load($s['uid']);
+    return $u !== null && !empty($u['active']) && glive_is_real_owner($u) ? (int)$u['id'] : 0;
 }
 
 /** Fenster in der Datenbank beenden (nur dieses) */
@@ -332,7 +414,7 @@ function glive_delete_user(int $uid): void {
     $s = glive_state($raw);
     if (!$s || $s['uid'] !== $uid) return;
     if (!$s['zu']) { glive_request('zu', $s['id'], 0); glive_cut(); }
-    glive_state_swap($raw, ['id' => $s['id'], 'uid' => 0, 'ver' => -1, 'titel' => '', 'name' => '', 'auf' => $s['auf'], 'bis' => $s['bis'], 'ub' => $s['ub'], 'zu' => glive_now(), 'grund' => 'Konto gelöscht']);
+    glive_state_swap($raw, ['id' => $s['id'], 'uid' => 0, 'ver' => -1, 'titel' => '', 'name' => '', 'auf' => $s['auf'], 'bis' => $s['bis'], 'ub' => $s['ub'], 'einmal' => $s['einmal'], 'zu' => glive_now(), 'grund' => 'Konto gelöscht']);
 }
 
 /** Konto-Export: das letzte Sendefenster, falls es von dieser Person ist – nur Zeiten */
