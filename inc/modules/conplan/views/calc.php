@@ -10,7 +10,7 @@ $pc = count($con['people']);
 <div class="cn-grid nx-masonry">
     <div class="panel sz-xl">
         <h2 class="panel-title">Was wäre wenn?</h2>
-        <form method="GET" action="conplan.php#calc" class="cn-row">
+        <form method="GET" action="planer.php#calc" class="cn-row">
             <input type="hidden" name="c" value="<?php echo e($con['id']); ?>">
             <label class="field cn-f">Personen im Zimmer mehr oder weniger<input type="number" name="wi_p" min="-10" max="10" value="<?php echo $wp; ?>"></label>
             <label class="field cn-f">Nächte mehr oder weniger<input type="number" name="wi_n" min="-10" max="30" value="<?php echo $wn; ?>"></label>
@@ -64,7 +64,7 @@ $pc = count($con['people']);
     </div>
     <div class="panel sz-m cn-calc" data-calc="daily">
         <h2 class="panel-title">Tagesbudget vor Ort</h2>
-        <div class="cn-row"><label class="field cn-f">Verfügbar (€)<input type="text" name="avail" inputmode="decimal" value="<?php echo e(con_input(max(0, $r['rest']))); ?>"></label><label class="field cn-f">Con-Tage<input type="number" name="days" min="1" value="<?php echo max(1, $d['days']); ?>"></label></div>
+        <div class="cn-row"><label class="field cn-f">Verfügbar (€)<input type="text" name="avail" inputmode="decimal" value="<?php echo e(con_input(max(0, $r['rest']))); ?>"></label><label class="field cn-f">Tage<input type="number" name="days" min="1" value="<?php echo max(1, $d['days']); ?>"></label></div>
         <div class="cn-row"><label class="field cn-f">Essen pro Tag (€)<input type="text" name="food" inputmode="decimal" value="25"></label><label class="field cn-f">Reserve (%)<input type="number" name="reserve" min="0" max="90" value="10"></label></div>
         <div class="cn-result"></div>
     </div>

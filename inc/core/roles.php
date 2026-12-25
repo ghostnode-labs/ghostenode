@@ -47,6 +47,7 @@ const ROLE_ACCESS_PERMS = [
     'community.use'   => ['GhostCommunity', 'GhostProfile, Folgen, Gemerkt, Blockieren, Clubs & Events mit der GhostID – ohne VRChat, nie 18+'],
     'media.browse'    => ['Medien', 'Favoriten, gespeicherte Suchen und Listen in medien.php'],
     'ghosttranslate.use' => ['GhostTranslate', 'Texte übersetzen (uebersetzer.php) – gemeinsames Zeichenkontingent'],
+    'planer.use'         => ['GhostPlaner', 'GhostPlaner nutzen'],
 ];
 /**
  * Rechte, die NIE automatisch kommen – weder über Systemrollen (Admin, SuperAdmin) noch über den RootAdmin-Status (bewusste Ausnahme von
@@ -102,7 +103,7 @@ const ROLE_PERM_TITLES = [
     'social.access' => 'Mastodon', 'social.moderate' => 'Mastodon moderieren', 'federation.moderate' => 'Föderation moderieren', 'audit.view' => 'Protokoll ansehen', 'audit.export' => 'Protokoll exportieren',
     'announce.manage' => 'Ankündigungen', 'backup.download' => 'Backups', 'database.manage' => 'Datenbank', 'database.admin' => 'phpMyAdmin', 'server.actions' => 'Claude: Server-Aktionen', 'mail.mcp' => 'Claude: GhostMail',
     'security.manage' => 'Sicherheit', 'sessions.manage' => 'Sitzungen', 'settings.nsfw' => 'NSFW-Schalter', 'nsfw.view' => 'NSFW-Links sehen',
-    'links.edit' => 'Links bearbeiten', 'ghostlinks.create' => 'GhostLinks', 'ghostlinks.manage' => 'GhostLinks moderieren', 'live.stream' => 'GhostLive: senden', 'live.moderate' => 'GhostLive moderieren', 'ghosttranslate.use' => 'GhostTranslate', 'ghosttranslate.manage' => 'GhostTranslate verwalten', 'pages.edit' => 'Seiteninhalte', 'feed.edit' => 'Feeds', 'linkcheck.run' => 'Link-Check', 'widgets.manage' => 'Startseiten-Widgets',
+    'links.edit' => 'Links bearbeiten', 'ghostlinks.create' => 'GhostLinks', 'ghostlinks.manage' => 'GhostLinks moderieren', 'live.stream' => 'GhostLive: senden', 'planer.use' => 'GhostPlaner', 'live.moderate' => 'GhostLive moderieren', 'ghosttranslate.use' => 'GhostTranslate', 'ghosttranslate.manage' => 'GhostTranslate verwalten', 'pages.edit' => 'Seiteninhalte', 'feed.edit' => 'Feeds', 'linkcheck.run' => 'Link-Check', 'widgets.manage' => 'Startseiten-Widgets',
     'nsfw.browse' => '18+-Galerie', 'media.browse' => 'Medien', 'countdown.edit' => 'Countdowns', 'calendar.edit' => 'Termine bearbeiten', 'calendar.private' => 'Private Termine',
     'calendar.subscriptions' => 'Kalender-Abos', 'budget.access' => 'Budget', 'con.access' => 'Con-Rechner', 'vrcx.access' => 'VRC Nexus Web', 'community.use' => 'GhostCommunity', 'push.use' => 'GhostPush',
     'discord.manage' => 'Discord', 'furhub.moderate' => 'Furry Hub moderieren', 'posters.view' => 'Poster ansehen', 'posters.upload' => 'Poster hochladen',

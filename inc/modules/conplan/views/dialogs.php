@@ -22,7 +22,7 @@ tpl_modal_open('expModal', 'Neue Ausgabe', 'exp_save', false, '640px'); ?>
     <?php con_expense_fields($con, null, $r); ?>
 <?php tpl_modal_close();
 
-tpl_modal_open('conModal', 'Con bearbeiten', 'con_save', false, '640px'); ?>
+tpl_modal_open('conModal', 'Plan bearbeiten', 'con_save', false, '640px'); ?>
     <input type="hidden" name="id" value=""><input type="hidden" name="con" value="<?php echo e($con['id']); ?>">
     <div class="cn-row">
         <label class="field cn-f cn-narrow">Zeichen<input type="text" name="icon" maxlength="8"></label>
@@ -66,6 +66,11 @@ tpl_modal_open('schedModal', 'Programmpunkt', 'sched_save'); ?>
         <label class="field cn-f">Ende um<input type="time" name="end"></label>
     </div>
     <label class="field cn-f">Ort / Raum<input type="text" name="place" maxlength="80"></label>
+    <label class="field cn-f">Adresse<input type="text" name="address" maxlength="200"></label>
+    <div class="cn-row">
+        <label class="field cn-f">Buchungsnummer<input type="text" name="ref" maxlength="60"></label>
+        <label class="field cn-f">Link<input type="text" name="link" maxlength="500" inputmode="url"></label>
+    </div>
     <label class="field cn-f">Notiz<textarea name="note" rows="3" data-format="text"></textarea></label>
     <label class="cn-chk"><input type="checkbox" name="fav" value="1"> Favorit (will ich auf keinen Fall verpassen)</label>
 <?php tpl_modal_close();
@@ -85,8 +90,19 @@ tpl_modal_open('wishModal', 'Wunsch', 'wish_save'); ?>
     <label class="field cn-f">Notiz<input type="text" name="note" maxlength="300" data-format="inline"></label>
 <?php tpl_modal_close();
 
+tpl_modal_open('taskModal', 'Aufgabe', 'task_save'); ?>
+    <input type="hidden" name="id" value=""><input type="hidden" name="con" value="<?php echo e($con['id']); ?>"><input type="hidden" name="tab" value="tasks">
+    <label class="field cn-f">Aufgabe<input type="text" name="title" maxlength="150" required></label>
+    <div class="cn-row">
+        <label class="field cn-f">Fällig am<input type="date" name="due"></label>
+        <label class="field cn-f">Zuständig<input type="text" name="who" maxlength="60"></label>
+        <label class="field cn-f">Wiederholung<select name="repeat"><?php echo con_options(CON_REPEAT, ''); ?></select></label>
+    </div>
+    <label class="field cn-f">Notiz<input type="text" name="note" maxlength="300"></label>
+<?php tpl_modal_close();
+
 tpl_modal_open('importModal', 'JSON importieren', 'import_preview', true); ?>
     <input type="hidden" name="con" value="<?php echo e($con['id']); ?>">
     <label class="field cn-f">Datei (höchstens 2 MB)<input type="file" name="file" accept=".json,application/json" required></label>
-    <p class="muted small">Zuerst kommt eine Vorschau. Vorhandene Cons werden nie überschrieben.</p>
+    <p class="muted small">Zuerst kommt eine Vorschau. Vorhandene Pläne werden nie überschrieben.</p>
 <?php tpl_modal_close('Vorschau');

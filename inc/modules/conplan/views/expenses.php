@@ -11,7 +11,7 @@ $editId = is_string($_GET['edit'] ?? null) ? $_GET['edit'] : '';
 <?php if ($foreign): ?>
     <form method="POST" class="panel cn-rates">
         <?php echo con_hidden('rates_save', $con, ['tab' => 'expenses']); ?>
-        <h2 class="panel-title">Kurse dieser Con (1 Einheit = … €)</h2>
+        <h2 class="panel-title">Kurse dieses Plans (1 Einheit = … €)</h2>
         <div class="cn-row">
             <?php foreach (array_keys($foreign) as $k): if (!isset(CON_CURRENCIES[$k]) || $k === 'EUR') continue; ?>
                 <label class="field cn-f"><span data-no-i18n><?php echo e($k); ?></span><input type="text" name="rates[<?php echo e($k); ?>]" inputmode="decimal" data-fx="<?php echo e($k); ?>" value="<?php echo e(str_replace('.', ',', $con['rates'][$k] ?? '')); ?>" placeholder="Kurs fehlt"></label>
@@ -89,7 +89,7 @@ $editId = is_string($_GET['edit'] ?? null) ? $_GET['edit'] : '';
                         <button class="btn btn-sm">Änderungen speichern</button>
                     </form>
                 <?php else: ?>
-                    <p class="cn-noscript"><a href="conplan.php?c=<?php echo e(urlencode($con['id'])); ?>&amp;edit=<?php echo e(urlencode($e['id'])); ?>#expenses">Formular öffnen</a></p>
+                    <p class="cn-noscript"><a href="planer.php?c=<?php echo e(urlencode($con['id'])); ?>&amp;edit=<?php echo e(urlencode($e['id'])); ?>#expenses">Formular öffnen</a></p>
                 <?php endif; ?>
             </details>
         </article>

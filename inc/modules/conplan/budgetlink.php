@@ -18,7 +18,7 @@ function con_to_budget(array &$con): string {
         if (($e['con_id'] ?? '') === $con['id']) throw new InvalidArgumentException('Diese Con steht schon in einem archivierten Budget-Monat.');
     }
     $entry = ['section' => 'other', 'title' => 'Con: ' . $con['name'], 'amount' => $cents / 100, 'category' => 'Cons & Events', 'status' => $r['my_open'] > 0 ? 'Offen' : 'Bezahlt',
-              'docs' => 'conplan.php?c=' . rawurlencode($con['id']), 'con_id' => $con['id']];
+              'docs' => 'planer.php?c=' . rawurlencode($con['id']), 'con_id' => $con['id']];
     foreach ($b['entries'] as &$e) if (($e['con_id'] ?? '') === $con['id']) { $e = $entry + $e; save_json(BUDGET_DATA_FILE, $b); return 'Budget-Posten aktualisiert.'; }
     unset($e);
     $b['entries'][] = $entry + ['id' => uniqid(), 'date' => date('d.m.Y H:i')];

@@ -15,7 +15,7 @@ $num = function (string $k, string $label, string $hintKey = '', string $mode = 
 };
 ?>
 <div class="cn-grid nx-masonry">
-    <form method="GET" action="conplan.php#start" class="panel sz-m" id="estForm">
+    <form method="GET" action="planer.php#start" class="panel sz-m" id="estForm">
         <input type="hidden" name="c" value="<?php echo e($con['id']); ?>"><input type="hidden" name="est" value="1">
         <h2 class="panel-title">Was kostet mich die Con?</h2>
         <label class="field cn-f">Con (aus der Liste oder frei)<input type="text" name="name" list="conNames" maxlength="80" value="<?php echo e($val('name')); ?>"></label>

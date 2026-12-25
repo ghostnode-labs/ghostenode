@@ -149,6 +149,39 @@ function con_add_year(string $date, int $years = 1): string {
 
 function con_today(): string { return date('Y-m-d'); }
 
+/** n Monate weiter; der Tag wird auf das Monatsende begrenzt (31.01. + 1 = 28./29.02.) */
+function con_add_months(string $date, int $n): string {
+    if (con_date($date) === '') return '';
+    [$y, $m, $d] = array_map('intval', explode('-', $date));
+    $first = (new DateTimeImmutable(sprintf('%04d-%02d-01', $y, $m), new DateTimeZone('UTC')))->modify('+' . $n . ' months');
+    return $first->format('Y-m-') . sprintf('%02d', min($d, (int)$first->format('t')));
+}
+
+const CON_REPEAT = ['' => 'einmalig', 'day' => 'jeden Tag', 'week' => 'jede Woche', 'month' => 'jeden Monat', 'year' => 'jedes Jahr'];
+
+/** Nächste Fälligkeit einer wiederkehrenden Aufgabe: immer nach $today */
+function con_next_due(string $due, string $repeat, ?string $today = null): string {
+    $today = $today ?: con_today();
+    $due = con_date($due) ?: $today;
+    $start = $due;
+    for ($i = 1; $i < 5000; $i++) {
+        if ($repeat === 'day') $next = con_add_days($start, $i);
+        elseif ($repeat === 'week') $next = con_add_days($start, 7 * $i);
+        elseif ($repeat === 'month') $next = con_add_months($start, $i);
+        elseif ($repeat === 'year') $next = con_add_year($start, $i);
+        else return $due;
+        if ($next > $today && $next > $due) return $next;
+    }
+    return $due;
+}
+
+/** Aufgaben: offene zuerst, nach Fälligkeit (ohne Datum zuletzt) */
+function con_tasks(array $con): array {
+    $list = $con['tasks'] ?? [];
+    usort($list, function ($a, $b) { return [(int)!empty($a['done']), $a['due'] === '' ? '9999' : $a['due'], $a['title']] <=> [(int)!empty($b['done']), $b['due'] === '' ? '9999' : $b['due'], $b['title']]; });
+    return $list;
+}
+
 function con_days(array $con, ?string $today = null): array {
     $today = $today ?: con_today();
     $s = con_date((string)$con['start']);
@@ -300,9 +333,9 @@ function con_headline(array $con, array $r): array {
         return ['label' => 'Gekostet', 'value' => $cost, 'over' => $r['plan_total'] > 0 && $cost > $r['plan_total'], 'sub' => implode(' · ', $parts), 'phase' => 'after'];
     }
     if ($r['need'] <= 0) return ['label' => $r['my'] > 0 ? 'Alles bezahlt' : 'Noch nichts geplant', 'value' => $r['my'] > 0 ? 0 : null, 'over' => false,
-        'sub' => $r['my'] > 0 ? 'Für diese Con ist nichts mehr offen.' : 'Der Schnellstart schätzt, was die Con kostet.', 'phase' => 'before'];
+        'sub' => $r['my'] > 0 ? 'Für diesen Plan ist nichts mehr offen.' : ($con['art'] === 'con' ? 'Der Schnellstart schätzt, was die Con kostet.' : 'Die erste Ausgabe eintragen, dann rechnet der Planer mit.'), 'phase' => 'before'];
     $label = 'Du brauchst noch';
-    $sub = $d['until'] !== null && $d['until'] > 0 ? 'bis ' . date('d.m.Y', strtotime($con['start'])) . ($r['save_month'] ? ' · ' . con_money($r['save_month']) . '/Monat' : '') : 'für diese Con';
+    $sub = $d['until'] !== null && $d['until'] > 0 ? 'bis ' . date('d.m.Y', strtotime($con['start'])) . ($r['save_month'] ? ' · ' . con_money($r['save_month']) . '/Monat' : '') : 'für diesen Plan';
     return ['label' => $label, 'value' => $r['need'], 'over' => false, 'sub' => $sub, 'phase' => 'before'];
 }
 
@@ -316,6 +349,7 @@ function con_next(array $con, array $r, ?string $today = null): array {
     $d = $r['days'];
     [$done, $all] = $r['pack'];
     if ($all && $done < $all && $d['phase'] === 'before' && $d['until'] <= 14) $out[] = ['kind' => 'pack', 'date' => con_date($con['start']) ? con_add_days($con['start'], -1) : '', 'id' => '', 'title' => '', 'cents' => null, 'late' => false, 'count' => $all - $done];
+    foreach ($con['tasks'] ?? [] as $t) if (empty($t['done']) && $t['due'] !== '' && con_diff_days($today, $t['due']) <= 30) $out[] = ['kind' => 'task', 'date' => $t['due'], 'id' => $t['id'], 'title' => $t['title'], 'cents' => null, 'late' => $t['due'] < $today];
     foreach ($r['transfers'] as $t) $out[] = ['kind' => 'settle', 'date' => '', 'id' => '', 'title' => ($names[$t['from']] ?? '?') . ' → ' . ($names[$t['to']] ?? '?'), 'cents' => $t['cents'], 'late' => false];
     usort($out, function ($a, $b) { return [$a['late'] ? 0 : 1, $a['date'] === '' ? '9999' : $a['date']] <=> [$b['late'] ? 0 : 1, $b['date'] === '' ? '9999' : $b['date']]; });
     return $out;

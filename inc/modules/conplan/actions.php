@@ -112,14 +112,14 @@ function con_trash_expense(array &$con, int $i): string {
 /**
  * @return array ['msg'=>…, 'tab'=>…, 'cid'=>…, 'undo'=>['action'=>…,'id'=>…]]
  */
-function con_do(array &$data, string $cid, array $p): array {
+function con_do(array &$data, string $cid, array $p, int $uid = 0): array {
     $act = con_in($p, 'action', 40);
     $id = con_in($p, 'id', 60);
     $tab = preg_replace('/\W/', '', con_in($p, 'tab', 30)) ?: 'overview';
     $out = ['msg' => '', 'tab' => $tab, 'cid' => $cid, 'undo' => null];
     $ci = con_index($data, $cid);
-    if ($act === 'con_save' && $id === '') $ci = null;
-    elseif ($ci === null && !in_array($act, ['con_undelete', 'estimate_apply', 'import_apply'], true)) throw new InvalidArgumentException('Diese Con gibt es nicht mehr.');
+    if (($act === 'con_save' && $id === '') || $act === 'plan_new') $ci = null;
+    elseif ($ci === null && !in_array($act, ['con_undelete', 'estimate_apply', 'import_apply'], true)) throw new InvalidArgumentException('Diesen Plan gibt es nicht mehr.');
     if ($ci !== null) {
         $con = &$data['plans'][$ci];
         $pids = array_column($con['people'], 'id');
@@ -128,7 +128,60 @@ function con_do(array &$data, string $cid, array $p): array {
         $con['_me'] = $me;
     }
     switch ($act) {
-        // ----- Con selbst -----
+        // ----- Pläne -----
+        case 'plan_new':
+            $art = isset(CON_ARTS[$p['art'] ?? '']) ? $p['art'] : 'con';
+            $start = con_in_date($p, 'start'); $end = con_in_date($p, 'end');
+            if ($start && $end && $end < $start) throw new InvalidArgumentException('Das Ende liegt vor dem Beginn.');
+            $new = con_blank(['art' => $art, 'name' => con_in($p, 'name', 80) ?: CON_ARTS[$art]['name'], 'icon' => CON_ARTS[$art]['icon'], 'start' => $start, 'end' => $end]);
+            if (!empty($p['template'])) {
+                foreach (CON_ARTS[$art]['pack'] as $g) if ($g !== 'Fursuit') foreach (CON_PACK_TEMPLATE[$g] as $t) $new['packing'][] = ['id' => con_id('p'), 'group' => $g, 'text' => $t, 'done' => false, 'done_back' => false, 'qty' => 1];
+                foreach (CON_ARTS[$art]['tasks'] as $t) $new['tasks'][] = ['id' => con_id('t'), 'title' => $t, 'due' => '', 'who' => '', 'repeat' => '', 'done' => false, 'done_at' => '', 'note' => ''];
+            }
+            $data['plans'][] = $new;
+            $data['active'] = $out['cid'] = $new['id'];
+            $out['msg'] = 'Plan angelegt.';
+            $tab = 'overview';
+            break;
+        case 'con_archive':
+            $con['archived'] = empty($con['archived']);
+            $out['msg'] = $con['archived'] ? 'Plan archiviert.' : 'Plan aus dem Archiv geholt.';
+            break;
+
+        // ----- Aufgaben -----
+        case 'task_save':
+            $title = con_in($p, 'title', 150);
+            if ($title === '') throw new InvalidArgumentException('Bitte eine Aufgabe eintragen.');
+            $t = ['title' => $title, 'due' => con_in_date($p, 'due'), 'who' => con_in($p, 'who', 60), 'repeat' => isset(CON_REPEAT[$p['repeat'] ?? '']) ? (string)($p['repeat'] ?? '') : '', 'note' => con_in($p, 'note', 300)];
+            if ($t['repeat'] !== '' && $t['due'] === '') $t['due'] = con_today();
+            if ($id === '') $con['tasks'][] = $t + ['id' => con_id('t'), 'done' => false, 'done_at' => ''];
+            else { $i = con_item_index($con['tasks'], $id); if ($i === null) throw new InvalidArgumentException('Aufgabe nicht gefunden.'); $con['tasks'][$i] = $t + $con['tasks'][$i]; }
+            $tab = 'tasks';
+            break;
+        case 'task_toggle':
+            $i = con_item_index($con['tasks'], $id);
+            if ($i !== null) {
+                $t = &$con['tasks'][$i];
+                if (!$t['done'] && $t['repeat'] !== '') { $t['done_at'] = con_today(); $t['due'] = con_next_due($t['due'], $t['repeat']); $out['msg'] = 'Erledigt – die nächste Fälligkeit steht schon drin.'; }
+                else { $t['done'] = !$t['done']; $t['done_at'] = $t['done'] ? con_today() : ''; }
+                unset($t);
+            }
+            $tab = $tab === 'overview' ? 'overview' : 'tasks';
+            break;
+        case 'task_delete':
+            $i = con_item_index($con['tasks'], $id);
+            if ($i !== null) array_splice($con['tasks'], $i, 1);
+            $tab = 'tasks';
+            break;
+        case 'task_template':
+            $have = array_map(function ($x) { return mb_strtolower($x['title']); }, $con['tasks']);
+            $n = 0;
+            foreach (CON_ARTS[$con['art']]['tasks'] as $t) if (!in_array(mb_strtolower($t), $have, true)) { $con['tasks'][] = ['id' => con_id('t'), 'title' => $t, 'due' => '', 'who' => '', 'repeat' => '', 'done' => false, 'done_at' => '', 'note' => '']; $n++; }
+            $out['msg'] = $n . ' Aufgaben aus der Vorlage übernommen.';
+            $tab = 'tasks';
+            break;
+
+        // ----- Plan bearbeiten -----
         case 'con_save':
             $f = ['name' => con_in($p, 'name', 80) ?: 'Unbenannte Con', 'icon' => mb_substr(con_in($p, 'icon', 8), 0, 4) ?: '🎪', 'start' => con_in_date($p, 'start'), 'end' => con_in_date($p, 'end'),
                   'city' => con_in($p, 'city', 80), 'venue' => con_in($p, 'venue', 120), 'hotel' => con_in($p, 'hotel', 200), 'website' => con_in_url($p, 'website', 300),
@@ -138,12 +191,11 @@ function con_do(array &$data, string $cid, array $p): array {
             $rate = $f['currency'] === 'EUR' ? '' : con_in_rate($p, 'fx_rate');
             $f['fx_rate'] = $rate !== '' ? (float)$rate : 1.0;
             if ($id === '') {
-                $new = con_blank($f);
+                $new = con_blank($f + ['art' => isset(CON_ARTS[$p['art'] ?? '']) ? $p['art'] : 'con']);
                 if ($rate !== '') $new['rates'] = [$f['currency'] => $rate];
                 $data['plans'][] = $new;
                 $data['active'] = $out['cid'] = $new['id'];
                 $out['msg'] = 'Con angelegt.';
-                audit('Con angelegt', $new['name']);
             } else {
                 if (($con['rates'][$f['currency']] ?? '') !== $rate) con_freeze_rates($con);
                 $con = $f + $con;
@@ -152,7 +204,7 @@ function con_do(array &$data, string $cid, array $p): array {
             }
             break;
         case 'con_main':
-            $out['msg'] = 'Diese Con ist jetzt die Haupt-Con (Dashboard und Widget).';
+            $out['msg'] = 'Dieser Plan ist jetzt der Haupt-Plan (Dashboard und Widget).';
             break;
         case 'con_status':
             if (isset(CON_STATUS[$p['status'] ?? ''])) $con['status'] = $p['status'];
@@ -180,6 +232,9 @@ function con_do(array &$data, string $cid, array $p): array {
             }
             $copy['status'] = 'planned';
             $copy['created'] = time();
+            $copy['archived'] = false;
+            $copy['segments'] = [];
+            $copy['tasks'] = array_map(function ($t) { return ['done' => false, 'done_at' => '', 'due' => '', 'id' => con_id('t')] + $t; }, $con['tasks']);
             $copy['expenses'] = array_map(function ($e) {
                 return ['id' => con_id('e'), 'status' => 'planned', 'due' => '', 'date' => '', 'docs' => '', 'payments' => [], 'cancel_until' => '', 'returned' => '',
                         'rate' => '', 'rate_auto' => false, 'plan_cents' => (int)$e['cents']] + $e;
@@ -193,23 +248,21 @@ function con_do(array &$data, string $cid, array $p): array {
             $tab = 'overview';
             break;
         case 'con_delete':
-            if (count($data['plans']) < 2) throw new InvalidArgumentException('Die letzte Con kann nicht gelöscht werden – lieber umbenennen.');
             $gone = $con; unset($gone['_me'], $con);
             array_splice($data['plans'], $ci, 1);
             $data['trash_plans'][] = ['item' => $gone, 'at' => time()];
             $data['trash_plans'] = array_slice($data['trash_plans'], -10);
-            $data['active'] = $out['cid'] = $data['plans'][0]['id'];
-            $out['msg'] = 'Con gelöscht.';
+            $data['active'] = $out['cid'] = $data['plans'][0]['id'] ?? '';
+            $out['msg'] = 'Plan gelöscht.';
             $out['undo'] = ['action' => 'con_undelete', 'id' => $gone['id']];
             $ci = null;
-            audit('Con gelöscht', $gone['name'], 'warn');
             break;
         case 'con_undelete':
             foreach ($data['trash_plans'] as $k => $t) if (($t['item']['id'] ?? '') === $id) {
                 $data['plans'][] = $t['item'];
                 array_splice($data['trash_plans'], $k, 1);
                 $data['active'] = $out['cid'] = $id;
-                $out['msg'] = 'Con wiederhergestellt.';
+                $out['msg'] = 'Plan wiederhergestellt.';
                 break 2;
             }
             throw new InvalidArgumentException('Nichts wiederherzustellen.');
@@ -379,7 +432,8 @@ function con_do(array &$data, string $cid, array $p): array {
         case 'sched_save':
             $title = con_in($p, 'title', 120);
             if ($title === '' || !con_in_date($p, 'date')) throw new InvalidArgumentException('Bitte Titel und Datum angeben.');
-            $s = ['date' => con_in_date($p, 'date'), 'time' => con_in_time($p, 'time'), 'end' => con_in_time($p, 'end'), 'title' => $title, 'place' => con_in($p, 'place', 80), 'note' => mb_substr((string)($p['note'] ?? ''), 0, 1000), 'fav' => !empty($p['fav'])];
+            $s = ['address' => con_in($p, 'address', 200), 'ref' => con_in($p, 'ref', 60), 'link' => con_in_url($p, 'link'),
+                  'date' => con_in_date($p, 'date'), 'time' => con_in_time($p, 'time'), 'end' => con_in_time($p, 'end'), 'title' => $title, 'place' => con_in($p, 'place', 80), 'note' => mb_substr((string)($p['note'] ?? ''), 0, 1000), 'fav' => !empty($p['fav'])];
             if ($id === '') $con['schedule'][] = $s + ['id' => con_id('s')];
             else { $i = con_item_index($con['schedule'], $id); if ($i !== null) $con['schedule'][$i] = $s + $con['schedule'][$i]; }
             $tab = 'schedule';
@@ -481,7 +535,7 @@ function con_do(array &$data, string $cid, array $p): array {
         case 'import_apply':
             require_once __DIR__ . '/io.php';
             $n = con_import_merge($data, con_import_parse((string)base64_decode(con_in($p, 'payload', 4000000), true)));
-            $out['msg'] = $n . ' Con(s) importiert. Vorhandenes wurde nicht verändert.';
+            $out['msg'] = $n . ' Plan/Pläne importiert. Vorhandenes wurde nicht verändert.';
             $out['cid'] = $data['active'];
             $tab = 'overview';
             break;
@@ -492,7 +546,9 @@ function con_do(array &$data, string $cid, array $p): array {
             if (!$con['start']) throw new InvalidArgumentException('Bitte zuerst ein Startdatum eintragen.');
             require_once __DIR__ . '/../countdown.php';
             $cd = load_countdowns();
-            $ev = ['id' => 'con_' . $con['id'], 'title' => $con['name'], 'date' => $con['start'] . 'T10:00', 'icon' => $con['icon'], 'repeat' => 'none',
+            $evId = 'plan_u' . $uid . '_' . $con['id'];
+            foreach ($cd['events'] as $x) if ($x['id'] === 'con_' . $con['id'] && page_is_site_owner()) $evId = $x['id'];
+            $ev = ['id' => $evId, 'title' => $con['name'], 'date' => $con['start'] . 'T10:00', 'icon' => $con['icon'], 'repeat' => 'none',
                    'note' => trim($con['city'] . ($con['venue'] ? ' – ' . $con['venue'] : '')), 'link' => $con['website'], 'featured' => false, 'created' => date('Y-m-d\TH:i')];
             $found = false;
             foreach ($cd['events'] as &$x) if ($x['id'] === $ev['id']) { $x = array_merge($x, array_diff_key($ev, ['created' => 1, 'featured' => 1])); $found = true; }
@@ -507,7 +563,7 @@ function con_do(array &$data, string $cid, array $p): array {
             require_once __DIR__ . '/../calendar.php';
             $ev = cal_event_from_post(['title' => $con['icon'] . ' ' . $con['name'], 'all_day' => 1, 'start_date' => $con['start'], 'end_date' => $con['end'] ?: $con['start'],
                                        'location' => trim($con['venue'] . ', ' . $con['city'], ', '), 'url' => $con['website'], 'private' => 1,
-                                       'description' => 'Aus dem Con-Rechner' . ($con['hotel'] ? "\nHotel: " . $con['hotel'] : '')]);
+                                       'description' => 'Aus dem GhostPlaner' . ($con['hotel'] ? "\nHotel: " . $con['hotel'] : '')]);
             if (!empty($con['cal_id']) && cal_get((int)$con['cal_id'])) { cal_update((int)$con['cal_id'], $ev); $out['msg'] = 'Kalendertermin aktualisiert.'; }
             else { $con['cal_id'] = cal_insert($ev); $out['msg'] = 'Als (privater) Termin in den Kalender eingetragen.'; }
             break;
@@ -522,7 +578,7 @@ function con_do(array &$data, string $cid, array $p): array {
     if ($ci !== null) {
         unset($con['_me'], $con);
         // die zuletzt bearbeitete Con ist die Haupt-Con (Dashboard/Widget)
-        if (!in_array($act, ['con_delete', 'con_undelete', 'con_save', 'con_duplicate', 'estimate_apply', 'import_apply'], true)) $data['active'] = $cid;
+        if (!in_array($act, ['con_delete', 'con_undelete', 'con_save', 'con_duplicate', 'estimate_apply', 'import_apply', 'plan_new', 'con_archive'], true)) $data['active'] = $cid;
     }
     $out['tab'] = $tab;
     return $out;

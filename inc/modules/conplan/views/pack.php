@@ -9,7 +9,7 @@ foreach ($con['packing'] as $p) $groups[$p['group']][] = $p;
 <div class="tb">
     <form method="POST" class="inl cn-tplform">
         <?php echo con_hidden('pack_template', $con, ['tab' => 'pack']); ?>
-        <?php foreach (array_keys(CON_PACK_TEMPLATE) as $g): ?><label class="chip"><input type="checkbox" name="groups[]" value="<?php echo e($g); ?>"<?php echo $g !== 'Fursuit' ? ' checked' : ''; ?>> <span><?php echo e($g); ?></span></label><?php endforeach; ?>
+        <?php foreach (CON_ARTS[$con['art']]['pack'] as $g): ?><label class="chip"><input type="checkbox" name="groups[]" value="<?php echo e($g); ?>"<?php echo $g !== 'Fursuit' ? ' checked' : ''; ?>> <span><?php echo e($g); ?></span></label><?php endforeach; ?>
         <button class="btn btn-sm">Aus Vorlage</button>
     </form>
     <?php echo con_btn('pack_reset', $cf + ['tab' => 'pack', 'dir' => 'go'], 'Haken Hinreise weg') . con_btn('pack_reset', $cf + ['tab' => 'pack', 'dir' => 'back'], 'Haken Rückreise weg')

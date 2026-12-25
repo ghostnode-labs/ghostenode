@@ -5,7 +5,7 @@
  * nur bekannte Felder, feste Grenzen, vorhandene Cons werden nie überschrieben.
  */
 const CON_IMPORT_MAX_BYTES = 2000000;
-const CON_EXPORT_FORMAT = 'ghostnode-conplan';
+const CON_EXPORT_FORMAT = 'ghostnode-conplan';   // Kennung bleibt, damit frühere Exporte importierbar sind
 
 function con_export_json(array $data, string $only = ''): string {
     $cons = $data['plans'];
@@ -40,24 +40,83 @@ function con_export_csv(array $con): string {
     return $out;
 }
 
-function con_export_ics(array $con): string {
-    $esc = function ($s) { return str_replace(["\\", ";", ",", "\r\n", "\n", "\r"], ["\\\\", "\\;", "\\,", "\\n", "\\n", "\\n"], (string)$s); };
+function con_ics_esc($s): string { return str_replace(["\\", ";", ",", "\r\n", "\n", "\r"], ["\\\\", "\\;", "\\,", "\\n", "\\n", "\\n"], (string)$s); }
+
+/** Lange Zeilen nach RFC 5545 umbrechen (75 Oktette), ohne Zeichen zu zerteilen */
+function con_ics_fold(string $line): string {
+    $out = '';
+    while (strlen($line) > 73) { $part = mb_strcut($line, 0, 73, 'UTF-8'); if ($part === '') break; $out .= $part . "\r\n "; $line = substr($line, strlen($part)); }
+    return $out . $line;
+}
+
+/** Termine eines Plans als VEVENT-Zeilen: Zeitraum, Programmpunkte, f\u00e4llige Aufgaben und Zahlungen; $remind = Erinnerung am Vortag */
+function con_ics_events(array $con, bool $remind = false): array {
+    $esc = 'con_ics_esc';
     $stamp = gmdate('Ymd\THis\Z');
-    $out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//GhostNode//Con-Rechner//DE', 'CALSCALE:GREGORIAN'];
+    $safe = function ($id) { return preg_replace('/[^a-z0-9_-]/i', '', (string)$id); };
+    $out = [];
+    $day = function (string $uidPart, string $date, string $title, string $desc = '', string $loc = '', bool $alarm = false, string $end = '') use (&$out, $stamp, $esc) {
+        array_push($out, 'BEGIN:VEVENT', 'UID:' . $uidPart . '@ghostnode', 'DTSTAMP:' . $stamp, 'DTSTART;VALUE=DATE:' . str_replace('-', '', $date),
+            'DTEND;VALUE=DATE:' . str_replace('-', '', con_add_days($end ?: $date, 1)), 'SUMMARY:' . $esc($title));
+        if ($loc !== '') $out[] = 'LOCATION:' . $esc($loc);
+        if ($desc !== '') $out[] = 'DESCRIPTION:' . $esc($desc);
+        if ($alarm) array_push($out, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' . $esc($title), 'TRIGGER:-P1D', 'END:VALARM');
+        $out[] = 'END:VEVENT';
+    };
+    $id = $safe($con['id']);
     $start = con_date($con['start']);
-    if ($start !== '') {
-        $end = con_date($con['end']) ?: $start;
-        array_push($out, 'BEGIN:VEVENT', 'UID:con-' . $con['id'] . '@ghostnode', 'DTSTAMP:' . $stamp, 'DTSTART;VALUE=DATE:' . str_replace('-', '', $start),
-            'DTEND;VALUE=DATE:' . str_replace('-', '', con_add_days($end, 1)), 'SUMMARY:' . $esc($con['name']), 'LOCATION:' . $esc(trim($con['venue'] . ', ' . $con['city'], ', ')), 'END:VEVENT');
-    }
+    if ($start !== '') $day('plan-' . $id, $start, $con['name'], '', trim($con['venue'] . ', ' . $con['city'], ', '), false, con_date($con['end']) ?: $start);
     foreach (con_schedule($con) as $s) {
         if ($s['from'] === '') { if (!$s['date']) continue; $s['from'] = $s['date'] . ' 10:00'; $s['to'] = $s['date'] . ' 11:00'; }
         $fmt = function ($x) { return str_replace(['-', ':', ' '], ['', '', 'T'], $x) . '00'; };
-        array_push($out, 'BEGIN:VEVENT', 'UID:' . preg_replace('/[^a-z0-9_-]/i', '', $s['id']) . '@ghostnode', 'DTSTAMP:' . $stamp, 'DTSTART;TZID=Europe/Berlin:' . $fmt($s['from']), 'DTEND;TZID=Europe/Berlin:' . $fmt($s['to']),
-            'SUMMARY:' . $esc(($s['fav'] ? '★ ' : '') . $s['title']), 'LOCATION:' . $esc($s['place']), 'DESCRIPTION:' . $esc(format_plain($s['note'])), 'END:VEVENT');
+        $desc = trim(format_plain($s['note']) . ($s['ref'] !== '' ? "\nBuchungsnummer: " . $s['ref'] : '') . ($s['link'] !== '' ? "\n" . $s['link'] : ''));
+        array_push($out, 'BEGIN:VEVENT', 'UID:' . $safe($s['id']) . '-' . $id . '@ghostnode', 'DTSTAMP:' . $stamp, 'DTSTART;TZID=Europe/Berlin:' . $fmt($s['from']), 'DTEND;TZID=Europe/Berlin:' . $fmt($s['to']),
+            'SUMMARY:' . $esc(($s['fav'] ? '\u2605 ' : '') . $s['title']), 'LOCATION:' . $esc(trim($s['place'] . ', ' . $s['address'], ', ')), 'DESCRIPTION:' . $esc($desc), 'END:VEVENT');
     }
-    $out[] = 'END:VCALENDAR';
-    return implode("\r\n", $out) . "\r\n";
+    foreach ($con['tasks'] ?? [] as $t) if (empty($t['done']) && con_date($t['due']) !== '') $day('task-' . $safe($t['id']) . '-' . $id, $t['due'], 'Aufgabe: ' . $t['title'], trim($con['name'] . ($t['who'] !== '' ? "\n" . $t['who'] : '')), '', $remind);
+    foreach ($con['expenses'] as $e) if ($e['status'] === 'open' && con_date($e['due']) !== '') $day('due-' . $safe($e['id']) . '-' . $id, $e['due'], 'F\u00e4llig: ' . $e['title'], $con['name'], '', $remind);
+    return $out;
+}
+
+function con_ics_wrap(array $events): string {
+    $out = array_merge(['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//GhostNode//GhostPlaner//DE', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:GhostPlaner'], $events, ['END:VCALENDAR']);
+    return implode("\r\n", array_map('con_ics_fold', $out)) . "\r\n";
+}
+
+function con_export_ics(array $con): string { return con_ics_wrap(con_ics_events($con)); }
+
+// ---------- Kalender-Abo je Konto (nur die Pr\u00fcfsumme der geheimen Adresse wird gespeichert, Standard aus) ----------
+
+function con_feed_info(int $uid): ?array {
+    $st = site_db()->prepare('SELECT created FROM planer_feeds WHERE user_id = ?'); $st->execute([$uid]);
+    $r = $st->fetch(PDO::FETCH_ASSOC) ?: null; $st->closeCursor();
+    return $r;
+}
+
+/** neue geheime Adresse (die alte gilt sofort nicht mehr); der Klartext wird nur jetzt zur\u00fcckgegeben */
+function con_feed_create(int $uid): string {
+    con_need_uid($uid);
+    $token = bin2hex(random_bytes(24));
+    con_feed_revoke($uid);
+    site_db()->prepare('INSERT INTO planer_feeds (user_id, hash, created, minute, hits) VALUES (?, ?, ?, 0, 0)')->execute([$uid, hash('sha256', $token), time()]);
+    return $token;
+}
+
+function con_feed_revoke(int $uid): void { site_db()->prepare('DELETE FROM planer_feeds WHERE user_id = ?')->execute([$uid]); }
+
+/** @return array [HTTP-Status, Inhalt] \u2013 alle nicht archivierten Pl\u00e4ne des Kontos, dem die Adresse geh\u00f6rt */
+function con_feed_serve(string $token): array {
+    if (!preg_match('/^[0-9a-f]{48}$/', $token)) return [404, ''];
+    $st = site_db()->prepare('SELECT user_id, minute, hits FROM planer_feeds WHERE hash = ?'); $st->execute([hash('sha256', $token)]);
+    $r = $st->fetch(PDO::FETCH_ASSOC) ?: null; $st->closeCursor();
+    if (!$r || !con_account_open((int)$r['user_id'])) return [404, ''];
+    $minute = intdiv(time(), 60);
+    $hits = (int)$r['minute'] === $minute ? (int)$r['hits'] : 0;
+    if ($hits >= CON_FEED_PER_MIN) return [429, ''];
+    site_db()->prepare('UPDATE planer_feeds SET minute = ?, hits = ? WHERE user_id = ?')->execute([$minute, $hits + 1, (int)$r['user_id']]);
+    $events = [];
+    foreach (con_load((int)$r['user_id'])['plans'] as $con) if (empty($con['archived'])) $events = array_merge($events, con_ics_events($con, true));
+    return [200, con_ics_wrap($events)];
 }
 
 // ---------- Import ----------
@@ -106,7 +165,14 @@ function con_sanitize(array $c): array {
     foreach (is_array($c['cat_budgets'] ?? null) ? $c['cat_budgets'] : [] as $k => $v) if (isset(CON_CATS[$k]) && is_numeric($v) && $v > 0 && $v <= CON_MAX_CENTS / 100) $cats[$k] = (float)$v;
     $sched = [];
     foreach (con_rows($c['schedule'] ?? [], 1000) as $s) $sched[] = ['id' => con_ident($s['id'] ?? '', 's'), 'date' => con_date(con_s($s['date'] ?? '', 10)), 'time' => $time($s['time'] ?? ''), 'end' => $time($s['end'] ?? ''),
-        'title' => con_s($s['title'] ?? '', 120), 'place' => con_s($s['place'] ?? '', 80), 'note' => con_s($s['note'] ?? '', 1000), 'fav' => !empty($s['fav'])];
+        'title' => con_s($s['title'] ?? '', 120), 'place' => con_s($s['place'] ?? '', 80), 'note' => con_s($s['note'] ?? '', 1000), 'fav' => !empty($s['fav']),
+        'address' => con_s($s['address'] ?? '', 200), 'ref' => con_s($s['ref'] ?? '', 60), 'link' => $url($s['link'] ?? '')];
+    $tasks = [];
+    foreach (con_rows($c['tasks'] ?? [], 500) as $x) $tasks[] = ['id' => con_ident($x['id'] ?? '', 't'), 'title' => con_s($x['title'] ?? '', 150), 'due' => con_date(con_s($x['due'] ?? '', 10)), 'who' => con_s($x['who'] ?? '', 60),
+        'repeat' => $status($x['repeat'] ?? '', CON_REPEAT, ''), 'done' => !empty($x['done']), 'done_at' => con_date(con_s($x['done_at'] ?? '', 10)), 'note' => con_s($x['note'] ?? '', 300)];
+    $segments = [];   // Reiseabschnitte (neutral; die Übergabe aus der Bahn-Suche folgt)
+    foreach (con_rows($c['segments'] ?? [], 100) as $x) $segments[] = ['id' => con_ident($x['id'] ?? '', 'g'), 'mode' => con_s($x['mode'] ?? '', 20), 'from' => con_s($x['from'] ?? '', 120), 'to' => con_s($x['to'] ?? '', 120),
+        'dep' => con_s($x['dep'] ?? '', 25), 'arr' => con_s($x['arr'] ?? '', 25), 'ref' => con_s($x['ref'] ?? '', 60), 'note' => con_s($x['note'] ?? '', 300)];
     $pack = [];
     foreach (con_rows($c['packing'] ?? [], 500) as $x) $pack[] = ['id' => con_ident($x['id'] ?? '', 'p'), 'group' => con_s($x['group'] ?? '', 40) ?: 'Sonstiges', 'text' => con_s($x['text'] ?? '', 150),
         'done' => !empty($x['done']), 'done_back' => !empty($x['done_back']), 'qty' => max(1, con_n($x['qty'] ?? 1, 1, 99))];
@@ -124,7 +190,7 @@ function con_sanitize(array $c): array {
         'budget' => is_numeric($c['budget'] ?? null) ? max(0, min(CON_MAX_CENTS / 100, (float)$c['budget'])) : 0.0, 'currency' => $cur($c['currency'] ?? ''),
         'fx_rate' => (float)(con_rate_str(con_s($c['fx_rate'] ?? 1, 20)) ?: 1), 'status' => $status($c['status'] ?? '', CON_STATUS, 'planned'), 'notes' => con_s($c['notes'] ?? '', 50000),
         'people' => $people, 'expenses' => $expenses, 'cat_budgets' => $cats, 'schedule' => $sched, 'packing' => $pack, 'wishlist' => $wish, 'created' => con_n($c['created'] ?? 0, 0, 4102444800),
-        'rates' => $rates, 'buffer_pct' => con_n($c['buffer_pct'] ?? 0, 0, 100), 'settlements' => $sett, 'trash' => [], 'art' => 'con']);
+        'rates' => $rates, 'buffer_pct' => con_n($c['buffer_pct'] ?? 0, 0, 100), 'settlements' => $sett, 'trash' => [], 'art' => $status($c['art'] ?? '', CON_ARTS, 'con'), 'archived' => !empty($c['archived']), 'tasks' => $tasks, 'segments' => $segments]);
 }
 
 /** Datei prüfen (auch ein Rohstand con_data.json v2/v3). Wirft InvalidArgumentException. */
@@ -134,9 +200,9 @@ function con_import_parse(string $json): array {
     $j = json_decode($json, true, 32);
     if (is_array($j) && !isset($j['plans']) && isset($j['cons'])) $j['plans'] = $j['cons'];   // Rohstand con_data.json
     if (!is_array($j) || !is_array($j['plans'] ?? null) || (isset($j['format']) && $j['format'] !== CON_EXPORT_FORMAT) || (int)($j['version'] ?? 0) < 2 || (int)($j['version'] ?? 0) > CON_VERSION)
-        throw new InvalidArgumentException('Das ist keine gültige Con-Rechner-Datei.');
+        throw new InvalidArgumentException('Das ist keine gültige Planer-Datei.');
     $rows = con_rows($j['plans'], CON_LIMITS['plans']);
-    if (!$rows) throw new InvalidArgumentException('In der Datei ist keine Con.');
+    if (!$rows) throw new InvalidArgumentException('In der Datei ist kein Plan.');
     $v2 = (int)$j['version'] < 3;
     $cons = [];
     foreach ($rows as $c) {

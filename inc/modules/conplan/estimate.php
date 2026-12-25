@@ -58,7 +58,7 @@ function con_estimate_apply(array &$data, string $cid, array $p): string {
     $target = is_string($p['target'] ?? '') ? (string)($p['target'] ?? '') : '';
     $i = $target === '' ? null : con_index($data, $target);
     if ($i === null) {
-        $data['plans'][] = con_blank(['name' => $in['name'] ?: 'Neue Con', 'start' => $in['start'], 'end' => $in['end']]);
+        $data['plans'][] = con_blank(['art' => 'con', 'name' => $in['name'] ?: 'Neue Con', 'start' => $in['start'], 'end' => $in['end']]);
         $i = count($data['plans']) - 1;
     }
     $con = &$data['plans'][$i];

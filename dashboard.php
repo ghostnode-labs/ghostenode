@@ -118,7 +118,7 @@ $roles = $db->query('SELECT id, name, color FROM roles ORDER BY id')->fetchAll()
 function live_info(array $p): string {
     try {
         switch ($p['slug']) {
-            case 'conplan.php':
+            case 'planer.php':
                 require_once __DIR__ . '/inc/modules/conplan.php';
                 require_once __DIR__ . '/inc/modules/conplan/access.php';
                 $cuid = con_access();   // die eine Zugangsprüfung (heute: nur die Besitzerin)

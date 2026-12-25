@@ -1,13 +1,15 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Con-Rechner: Speichern und Übernahme.
- *  - Alles gehört zu genau einem Konto: jede Funktion bekommt die Konto-Nummer ($uid) ausdrücklich; je Konto eigene Datei, eigene
- *    Sperre, eigene Sicherung und eigener Papierkorb. Der Bestand aus der Zeit vor den Konto-Dateien (con_data.json, archive/con_*.json)
- *    gehört dem Konto der Besitzerin und wird beim ersten Speichern in ihre Datei übernommen (die alte Datei bleibt unverändert liegen).
- *  - con_load() liest NUR (Übernahme alter Formate geschieht im Speicher, mit festen IDs; geschrieben wird erst bei einer Änderung).
- *  - con_transaction() liest, ändert und schreibt unter einer Dateisperre; so gehen bei zwei Geräten/Tabs keine Einträge verloren.
- *  - Vor dem ersten Schreiben in neuem Format entsteht eine Sicherung des alten Stands (.v1-backup / .v2-backup).
+ * GhostPlaner: Speichern und Übernahme.
+ *  - Tabellen (Migration 42): planer_accounts (je Konto: aktiver Plan, Vorlagen, Papierkorb, Zähler), planer_plans (ein Plan je Zeile als JSON),
+ *    planer_feeds (Prüfsumme der geheimen Kalender-Adresse). Je Zeile ein Plan, damit später gemeinsame Pläne eine Mitglieder-Tabelle
+ *    bekommen können, ohne die Daten umzubauen. Konto löschen nimmt die Zeilen mit (Fremdschlüssel und inc/modules/konto_loeschen.php).
+ *  - Alles gehört zu genau einem Konto: jede Funktion bekommt die Konto-Nummer ($uid) ausdrücklich.
+ *  - Bestand von früher (Datei je Konto conplan_u<uid>.json bzw. con_data.json + archive/con_*.json der Besitzerin) wird nur gelesen und beim
+ *    ersten Speichern in die Tabellen übernommen; die Dateien bleiben unverändert liegen, dazu entsteht eine Sicherungskopie.
+ *  - con_load() liest NUR. con_transaction() liest, ändert und schreibt unter einer Sperre je Konto; so gehen bei zwei Geräten/Tabs
+ *    keine Einträge verloren.
  */
 
 class ConStoreError extends RuntimeException {}
@@ -20,7 +22,8 @@ function con_blank(array $over = []): array {
         'budget' => 0.0, 'currency' => 'EUR', 'fx_rate' => 1.0, 'status' => 'planned', 'notes' => '',
         'people' => [['id' => 'me', 'name' => 'Ich', 'me' => true]],
         'expenses' => [], 'cat_budgets' => [], 'schedule' => [], 'packing' => [], 'wishlist' => [], 'created' => time(),
-        'art' => 'con', 'rates' => [], 'buffer_pct' => 0, 'settlements' => [], 'trash' => [],
+        'art' => 'con', 'archived' => false, 'rates' => [], 'buffer_pct' => 0,
+        'tasks' => [], 'segments' => [], 'settlements' => [], 'trash' => [],
     ];
 }
 
@@ -41,6 +44,11 @@ function con_fill(array $c): array {
     $c = $c + con_blank(['id' => $c['id'] ?? con_id()]);
     if (!array_filter($c['people'], function ($p) { return !empty($p['me']); })) array_unshift($c['people'], ['id' => 'me', 'name' => 'Ich', 'me' => true]);
     $c['expenses'] = array_map('con_exp_fill', array_values($c['expenses']));
+    if (!isset(CON_ARTS[$c['art']])) $c['art'] = 'con';
+    foreach ($c['schedule'] as &$x) $x += ['address' => '', 'ref' => '', 'link' => ''];
+    unset($x);
+    foreach ($c['tasks'] as &$x) $x += ['id' => 't' . substr(md5(json_encode($x)), 0, 10), 'title' => '', 'due' => '', 'who' => '', 'repeat' => '', 'done' => false, 'done_at' => '', 'note' => ''];
+    unset($x);
     foreach ($c['packing'] as &$p) $p += ['id' => 'p' . substr(md5(json_encode($p)), 0, 10), 'group' => 'Sonstiges', 'text' => '', 'done' => false, 'done_back' => false, 'qty' => 1];
     unset($p);
     return $c;
@@ -109,53 +117,86 @@ function con_upgrade(array $raw, bool $archives = false): array {
     $data['plans'] = array_map($v < 3 ? 'con_upgrade_con' : 'con_fill', $data['plans']);
     $data['version'] = CON_VERSION;
     if ($archives) con_import_archives($data);
-    if (!$data['plans']) $data['plans'][] = con_fill(con_blank(['id' => 'cdefault', 'name' => 'Eurofurence', 'icon' => '🐾', 'city' => 'Hamburg', 'website' => 'https://www.eurofurence.org', 'budget' => 500, 'created' => 0]));
-    if (con_index($data, (string)$data['active']) === null) $data['active'] = $data['plans'][0]['id'];
+    if (con_index($data, (string)$data['active']) === null) $data['active'] = $data['plans'][0]['id'] ?? '';
     return $data;
 }
 
-/** Datei eines Kontos */
+/** Datei je Konto aus der Zeit vor den Tabellen (wird nur noch gelesen) */
 function con_file(int $uid): string {
-    if ($uid <= 0) throw new ConStoreError('Kein Konto angegeben.');
+    con_need_uid($uid);
     return DATA_DIR . '/json/conplan_u' . $uid . '.json';
 }
 
-/** Merker, welches Konto den Bestand von früher übernommen hat (mehr steht darin nicht) */
-const CON_LEGACY_MARK = DATA_DIR . '/json/conplan_legacy.json';
+function con_need_uid(int $uid): void {
+    if ($uid <= 0) throw new ConStoreError('Kein Konto angegeben.');
+}
 
-/** Gehört der Bestand von früher (con_data.json, Archive) diesem Konto und ist er noch nicht übernommen? */
+/** ein Wert frisch aus der Datenbank (ohne Zwischenspeicher des Prozesses) */
+function con_db_value(string $sql, array $p) {
+    $st = site_db()->prepare($sql);
+    $st->execute($p);
+    $v = $st->fetchColumn();
+    $st->closeCursor();
+    return $v;
+}
+
+/** Geh\u00f6rt der Bestand der Besitzerin (con_data.json, Archive) diesem Konto und ist er noch nicht \u00fcbernommen? */
 function con_legacy_claim(int $uid): bool {
-    if (con_read_raw(CON_LEGACY_MARK) !== null) return false;
+    if (con_db_value('SELECT value FROM settings WHERE key = ?', ['planer_legacy_uid']) !== false) return false;
+    if (con_read_raw(DATA_DIR . '/json/conplan_legacy.json') !== null) return false;
     $o = auth_account();
     return $o !== null && (int)$o['id'] === $uid;
 }
 
-/** Gespeicherter Rohtext (Datei oder – im MySQL-Betrieb – Dokument); null = noch nichts gespeichert */
+/** Gespeicherter Rohtext (Datei oder \u2013 im MySQL-Betrieb \u2013 Dokument); null = noch nichts gespeichert */
 function con_read_raw(string $path): ?string {
     $key = doc_key($path);
     if ($key !== null) return doc_read($key);
     clearstatcache(true, $path);
     if (!is_file($path)) return null;
     $s = @file_get_contents($path);
-    if ($s === false) throw new ConStoreError('Die Con-Daten sind nicht lesbar.');
+    if ($s === false) throw new ConStoreError('Die Planer-Daten sind nicht lesbar.');
     return $s;
 }
 
-/** [gespeichertes Array, Rohtext, Quelldatei, Bestand von früher?]. Kaputte Daten werden nie stillschweigend durch leere ersetzt. */
+/** JSON lesen; Kaputtes wird nie stillschweigend durch Leeres ersetzt */
+function con_json(string $raw): array {
+    $arr = json_decode($raw, true);
+    if (!is_array($arr)) throw new ConStoreError('Die Planer-Daten sind besch\u00e4digt \u2013 es wird nichts \u00fcberschrieben. Bitte aus einer Sicherung wiederherstellen.');
+    return $arr;
+}
+
+/**
+ * Stand eines Kontos lesen.
+ * @return array [Daten, Herkunft: ['db'=>bool, 'raw'=>?string, 'path'=>string, 'legacy'=>bool, 'version'=>int, 'rows'=>[id=>JSON], 'acc'=>?array]]
+ */
 function con_read(int $uid): array {
+    con_need_uid($uid);
+    $st = site_db()->prepare('SELECT data, minute, hits FROM planer_accounts WHERE user_id = ?');
+    $st->execute([$uid]);
+    $acc = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+    $st->closeCursor();
+    if ($acc) {
+        $data = con_json((string)$acc['data']);
+        $st = site_db()->prepare('SELECT id, data FROM planer_plans WHERE user_id = ? ORDER BY pos, id');
+        $st->execute([$uid]);
+        $rows = []; $data['plans'] = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $rows[(string)$r['id']] = (string)$r['data']; $data['plans'][] = con_json((string)$r['data']); }
+        return [$data, ['db' => true, 'raw' => null, 'path' => '', 'legacy' => false, 'version' => CON_VERSION, 'rows' => $rows, 'acc' => $acc]];
+    }
     $path = con_file($uid);
     $raw = con_read_raw($path);
     $legacy = false;
     if ($raw === null && con_legacy_claim($uid)) { $legacy = true; $path = CON_FILE; $raw = con_read_raw($path); }
-    if ($raw === null || trim($raw) === '') return [[], null, $path, $legacy];
-    $arr = json_decode($raw, true);
-    if (!is_array($arr)) throw new ConStoreError('Die Con-Daten sind beschädigt – es wird nichts überschrieben. Bitte aus einer Sicherung wiederherstellen.');
-    return [$arr, $raw, $path, $legacy];
+    $data = $raw === null || trim($raw) === '' ? [] : con_json($raw);
+    return [$data, ['db' => false, 'raw' => $raw, 'path' => $path, 'legacy' => $legacy, 'version' => max(1, (int)($data['version'] ?? 1)), 'rows' => [], 'acc' => null]];
 }
 
 function con_load(int $uid): array {
-    [$arr, , , $legacy] = con_read($uid);
-    return con_upgrade($arr, $legacy);
+    [$arr, $from] = con_read($uid);
+    if ($from['db']) $arr['version'] = CON_VERSION;
+    elseif (!$arr && !$from['legacy']) $arr = ['version' => CON_VERSION];
+    return con_upgrade($arr, $from['legacy']);
 }
 
 /** Sicherung des alten Formats (einmalig je Version) */
@@ -164,7 +205,22 @@ function con_backup(string $source, string $raw, int $version): void {
     if (con_read_raw($path) !== null) return;
     $key = doc_key($path);
     $ok = $key !== null ? doc_write($key, $raw) : (file_put_contents($path, $raw, LOCK_EX) !== false);
-    if (!$ok) throw new ConStoreError('Sicherungskopie konnte nicht angelegt werden – nichts geändert.');
+    if (!$ok) throw new ConStoreError('Sicherungskopie konnte nicht angelegt werden \u2013 nichts ge\u00e4ndert.');
+}
+
+/** Konto löschen: Dateien aus der Zeit vor den Tabellen samt Sicherungen (die Zeilen nimmt der Tabellen-Durchlauf) */
+function con_delete_user(int $uid): void {
+    foreach (json_glob(DATA_DIR . '/json/conplan_u' . $uid . '.json*') as $f) json_delete($f);
+    @unlink(data_path('json/.planer_u' . $uid . '.lock'));
+}
+
+/** Datenauskunft: alles, was der Planer zu diesem Konto gespeichert hat (nichts, wenn nie etwas gespeichert wurde) */
+function con_export_user(int $uid): array {
+    [$data, $from] = con_read($uid);
+    if (!$from['db'] && !$data) return [];
+    $st = site_db()->prepare('SELECT created FROM planer_feeds WHERE user_id = ?'); $st->execute([$uid]);
+    $feed = $st->fetchColumn(); $st->closeCursor();
+    return $data + ['kalender_abo_seit' => $feed === false ? null : date('c', (int)$feed)];
 }
 
 /** Zählwerte für die Obergrenzen je Konto */
@@ -182,26 +238,63 @@ function con_check_limits(array $before, array $after, int $sizeBefore, int $siz
 }
 
 /**
- * Laden–Ändern–Speichern eines Kontos unter dessen Sperre. $fn(array &$data) darf beliebig ändern; wirft sie, wird nichts gespeichert.
- * @return mixed Rückgabe von $fn
+ * Laden\u2013\u00c4ndern\u2013Speichern eines Kontos unter dessen Sperre. $fn(array &$data) darf beliebig \u00e4ndern; wirft sie, wird nichts gespeichert.
+ * @return mixed R\u00fcckgabe von $fn
  */
 function con_transaction(int $uid, callable $fn) {
-    con_file($uid);
-    $h = @fopen(data_path('json/.conplan_u' . $uid . '.lock'), 'c');
-    if (!$h || !flock($h, LOCK_EX)) throw new ConStoreError('Speichern gerade nicht möglich – bitte noch einmal versuchen.');
+    con_need_uid($uid);
+    $h = @fopen(data_path('json/.planer_u' . $uid . '.lock'), 'c');
+    if (!$h || !flock($h, LOCK_EX)) throw new ConStoreError('Speichern gerade nicht m\u00f6glich \u2013 bitte noch einmal versuchen.');
     try {
-        [$arr, $raw, $source, $legacy] = con_read($uid);
-        $data = con_upgrade($arr, $legacy);
+        [$arr, $from] = con_read($uid);
+        if (!$from['db'] && !$arr && !$from['legacy']) $arr = ['version' => CON_VERSION];
+        if ($from['db']) $arr['version'] = CON_VERSION;
+        $minute = intdiv(time(), 60);
+        $hits = $from['acc'] && (int)$from['acc']['minute'] === $minute ? (int)$from['acc']['hits'] : 0;
+        if ($hits >= CON_RATE_PER_MIN) throw new InvalidArgumentException('Zu viele \u00c4nderungen in kurzer Zeit \u2013 bitte eine Minute warten.');
+        $data = con_upgrade($arr, $from['legacy']);
         $before = $data;
         $ret = $fn($data);
         con_check_limits($before, $data, strlen((string)json_encode($before)), strlen((string)json_encode($data)));
-        if ($raw !== null && (int)($arr['version'] ?? 1) < CON_VERSION) con_backup($source, $raw, max(1, (int)($arr['version'] ?? 1)));
-        if (!save_json(con_file($uid), $data)) throw new ConStoreError('Die Con-Daten konnten nicht gespeichert werden.');
-        if ($legacy) save_json(CON_LEGACY_MARK, ['uid' => $uid, 'at' => time()]);
+        if (!$from['db'] && $from['raw'] !== null && $from['version'] < CON_VERSION) con_backup($from['path'], $from['raw'], $from['version']);
+        con_write($uid, $data, $from, $minute, $hits + 1);
         return $ret;
     } finally {
         flock($h, LOCK_UN);
         fclose($h);
+    }
+}
+
+/** Nur Ge\u00e4ndertes schreiben, alles in einer Datenbank-Transaktion */
+function con_write(int $uid, array $data, array $from, int $minute, int $hits): void {
+    $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+    $plans = $data['plans'];
+    unset($data['plans']);
+    $acc = json_encode($data, $flags);
+    $db = site_db();
+    $db->beginTransaction();
+    try {
+        $db->prepare('DELETE FROM planer_accounts WHERE user_id = ?')->execute([$uid]);
+        $db->prepare('INSERT INTO planer_accounts (user_id, data, minute, hits, updated) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $acc, $minute, $hits, time()]);
+        $keep = [];
+        $del = $db->prepare('DELETE FROM planer_plans WHERE user_id = ? AND id = ?');
+        $ins = $db->prepare('INSERT INTO planer_plans (user_id, id, pos, art, data, updated) VALUES (?, ?, ?, ?, ?, ?)');
+        $pos = $db->prepare('UPDATE planer_plans SET pos = ? WHERE user_id = ? AND id = ?');
+        foreach ($plans as $i => $p) {
+            $id = (string)$p['id'];
+            $json = json_encode($p, $flags);
+            if ($json === false) throw new ConStoreError('Die Planer-Daten konnten nicht gespeichert werden.');
+            $keep[$id] = true;
+            if (($from['rows'][$id] ?? null) === $json) { $pos->execute([$i, $uid, $id]); continue; }
+            $del->execute([$uid, $id]);
+            $ins->execute([$uid, $id, $i, (string)$p['art'], $json, time()]);
+        }
+        foreach (array_keys($from['rows']) as $id) if (!isset($keep[$id])) $del->execute([$uid, (string)$id]);
+        if ($from['legacy']) set_setting('planer_legacy_uid', (string)$uid);
+        $db->commit();
+    } catch (Throwable $e) {
+        $db->rollBack();
+        throw $e;
     }
 }
 
@@ -220,7 +313,8 @@ function con_item_index(array $list, string $id): ?int {
 function con_live_info(int $uid): string {
     try {
         $data = con_load($uid);
-        $c = $data['plans'][con_index($data, (string)$data['active'])] ?? null;
+        $i = con_index($data, (string)$data['active']);
+        $c = $i === null ? null : $data['plans'][$i];
         if (!$c) return '';
         $r = con_calc($c);
         $h = con_headline($c, $r);

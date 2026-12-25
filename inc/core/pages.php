@@ -35,7 +35,7 @@ const PAGE_DEFAULTS = [
     'countdown.php'        => ['Countdowns', '⏳', 'Countdowns bis Cons, Urlaub & Geburtstagen', 'Planung', 'public'],
     'feed.php'             => ['Live-Feed', '📡', 'RSS-Reader: Neuigkeiten aus Tech, Gaming & Furry-Fandom – eigene Quellen, gemerkt & gelesen', 'Planung', 'public'],
     'budget.php'           => ['Budget', '💶', 'Monatsbudget mit Diagrammen, Limits, Sparzielen, Abos & Bank-Sync', 'Finanzen', 'users'],
-    'conplan.php'          => ['Con-Rechner', '🎪', 'Budget & Planung für Conventions', 'Finanzen', 'users'],
+    'planer.php'           => ['GhostPlaner', '🎪', 'Cons, Reisen, Events und Alltag planen: Kosten, Aufgaben, Zeitplan, Packliste', 'Finanzen', 'users'],
     'd2nexus.php'          => ['D2 Nexus', '💠', 'Destiny 2: Wochen-Reset, Xûr, Bungie-News, die D2-Nexus-App (Inventar, Loadouts, Optimierer) sowie Builds, Guides, Creator & Tools der Hüter-Zentrale', 'Community', 'public'],
     'community.php'        => ['GhostCommunity', '🫂', 'Profil, Freunde, Gruppen, Clubs, Events sowie die Communities Furry und LGBTQIA+ an einem Ort – mit Direkt-Zugriff (Strg+D)', 'Community', 'public'],
     'nexus.php'            => ['VRC Nexus', '🥽', 'VRChat-Zentrale: Freunde, Verlauf, Statistik, Welten, Avatare & Gruppen – Direkt-Zugriff per Zwischenablage', 'Community', 'users'],
@@ -84,7 +84,7 @@ const PAGE_DEFAULTS = [
 ];
 
 /** Rechte, ohne die eine Dateiseite für angemeldete Benutzer ausgeblendet wird */
-const PAGE_REQUIRED_PERMISSION = ['budget.php' => 'budget.access', 'conplan.php' => 'con.access', 'backup.php' => 'backup.download', 'nexus.php' => 'vrcx.access', 'socialbot.php' => 'instagram.manage'];
+const PAGE_REQUIRED_PERMISSION = ['budget.php' => 'budget.access', 'planer.php' => 'planer.use', 'backup.php' => 'backup.download', 'nexus.php' => 'vrcx.access', 'socialbot.php' => 'instagram.manage'];
 /** 9.8: Seiten eines optionalen Zusatzmoduls (inc/modules/ext.php) – im Menü nur, wenn das Modul auf dem Server liegt */
 const PAGE_REQUIRES_EXT = ['socialbot.php' => 'instagram'];
 
@@ -92,7 +92,7 @@ const PAGE_REQUIRES_EXT = ['socialbot.php' => 'instagram'];
  * Private Seiten der Besitzerin (owner, 2026-12-01: „Con und Budget sind meine eigenen Seiten“): erscheinen in Menü, „Mehr“, Index und Suche
  * nur für die Besitzerin (erstes Administrator-Konto, page_is_site_owner()). Der Zugriff auf die Seite selbst bleibt beim Recht (PAGE_REQUIRED_PERMISSION).
  */
-const PAGE_OWNER_ONLY = ['budget.php', 'conplan.php'];
+const PAGE_OWNER_ONLY = ['budget.php'];
 
 /** Ist die angemeldete Person die Besitzerin der Webseite? = das erste/älteste Administrator-Konto (auth_account(), wie bei der Ersteinrichtung angelegt) */
 function page_is_site_owner(?array $u = null): bool {
@@ -116,6 +116,8 @@ const PAGE_IGNORE = ['index.php', 'events.php', 'event.php', 'nexusclubs.php', '
     'daten18.php', 'regeln18.php', 'alter18.php', 'auszeit18.php', 'darkroom-gate.php', 'strip.php', 'stripapi.php', 'chat18.php', 'g18.php', 'g18api.php', 'g18live.php',   // alter18.php: 18+ per Ausweis-Kopie (Prüfung durch Besitzerin oder RootAdmin), verlinkt aus Mein Bereich → Verified 18+   // darkroom-gate.php: Einlass in den 🔞 Darkroom (darkroom.<domain>, inc/modules/darkroom.php)
     // Besitzerin 2026-12-07: die frühere 18+-Galerie ist jetzt „Medien“ (medien.php, Schalter SFW/NSFW) – nsfw.php leitet nur noch weiter
     'nsfw.php',
+    // alte Adresse des Con-Rechners (leitet auf planer.php um)
+    'conplan.php',
     // Aufruf der Kurzlinks (GhostLinks)
     'l.php',
     // Schnittstellen ohne eigene Seite (Besitzerin 2026-12-07: „einsortieren“): Admin-App, Profilbilder, Mail-Anmeldung/-Einrichtung
@@ -125,7 +127,7 @@ const PAGE_IGNORE = ['index.php', 'events.php', 'event.php', 'nexusclubs.php', '
 
 /** Umbenannte Dateien: alter Name => neuer Name (Einstellungen der Kachel bleiben erhalten) */
 /** Umbenannte Seiten (alter Dateiname → neuer): das Seitenregister zieht Titel, Zugriff und Reihenfolge mit. con.php → conplan.php: „con“ ist unter Windows reserviert. */
-const PAGE_RENAMES = ['vrcx.php' => 'nexus.php', 'con.php' => 'conplan.php'];
+const PAGE_RENAMES = ['vrcx.php' => 'nexus.php', 'con.php' => 'planer.php', 'conplan.php' => 'planer.php'];
 
 function page_category_id(string $name): int {
     $db = site_db();

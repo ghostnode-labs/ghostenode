@@ -1,6 +1,6 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
-/** Con-Rechner: Seitenrahmen (Kopf, Con-Auswahl, Reiter); die Reiter liegen in eigenen Dateien. */
+/** GhostPlaner: ein Plan (Kopf, Plan-Auswahl, Reiter der Planart); die Reiter liegen in eigenen Dateien. */
 if (!defined('CON_FILE')) { http_response_code(404); exit; }
 require_once __DIR__ . '/../ui.php';
 
@@ -15,7 +15,9 @@ $today = con_today();
 $de = function (string $x) { return $x ? date('d.m.Y', strtotime($x)) : ''; };
 $when = $con['start'] ? $de($con['start']) . ($con['end'] && $con['end'] !== $con['start'] ? ' – ' . $de($con['end']) : '') : '';
 $phase = ['before' => $d['until'] === 1 ? 'morgen geht\'s los!' : 'noch ' . $d['until'] . ' Tage', 'running' => 'läuft – Tag ' . $d['day_no'] . ' von ' . $d['days'], 'after' => 'vorbei', 'unknown' => 'Datum noch offen'][$d['phase']];
-$tabs = ['overview' => 'Übersicht', 'expenses' => 'Ausgaben', 'group' => 'Ausgleich', 'start' => 'Schnellstart', 'calc' => 'Rechner', 'schedule' => 'Zeitplan', 'pack' => 'Packliste', 'wish' => 'Wunschliste', 'notes' => 'Notizen', 'compare' => 'Vergleich'];
+$art = CON_ARTS[$con['art']];
+$tabs = array_intersect_key(CON_TABS, array_flip($art['tabs']));
+$tabs = array_replace(array_flip($art['tabs']), $tabs);
 // zuletzt verwendete Kategorien zuerst (Schnellerfassung)
 $lastCats = [];
 foreach (array_reverse($con['expenses']) as $x) $lastCats[$x['category']] = CON_CATS[$x['category']];
@@ -27,7 +29,7 @@ $asset = function (string $f) { return $f . '?v=' . (@filemtime(APP_ROOT . '/' .
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Con-Rechner – <?php echo e($con['name']); ?></title>
+    <title>GhostPlaner – <?php echo e($con['name']); ?></title>
     <?php echo emoji_favicon($con['icon'] ?: '🎪'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/page.css">
@@ -37,15 +39,12 @@ $asset = function (string $f) { return $f . '?v=' . (@filemtime(APP_ROOT . '/' .
 <?php auth_corner(); ?>
 <main class="wrapper cn-wrap" data-today="<?php echo e($today); ?>">
     <div class="nav-bar">
-        <a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a>
-        <span class="cn-navright">
-            <button type="button" class="nav-tab" data-open="conModal" data-title="Neue Con anlegen" data-fill="<?php echo tpl_fill(['id' => '', 'icon' => '🎪', 'status' => 'planned', 'currency' => 'EUR', 'fx_rate' => '', 'budget' => '', 'buffer_pct' => '0']); ?>">＋ Neue Con</button>
-        </span>
+        <a href="planer.php" class="nav-back">&larr; ALLE PLÄNE</a>
     </div>
 
-    <nav class="cn-switch" aria-label="Cons">
-        <?php foreach ($data['plans'] as $x): $xd = con_days($x); ?>
-            <a href="conplan.php?c=<?php echo e(urlencode($x['id'])); ?>" class="cn-pick<?php echo $x['id'] === $con['id'] ? ' on' : ''; ?> st-<?php echo e($x['status']); ?>"<?php echo $x['id'] === $con['id'] ? ' aria-current="page"' : ''; ?>>
+    <nav class="cn-switch" aria-label="Pläne">
+        <?php foreach ($data['plans'] as $x): if (!empty($x['archived']) && $x['id'] !== $con['id']) continue; $xd = con_days($x); ?>
+            <a href="planer.php?c=<?php echo e(urlencode($x['id'])); ?>" class="cn-pick<?php echo $x['id'] === $con['id'] ? ' on' : ''; ?> st-<?php echo e($x['status']); ?>"<?php echo $x['id'] === $con['id'] ? ' aria-current="page"' : ''; ?>>
                 <span class="cn-pick-ic" aria-hidden="true" data-no-i18n><?php echo gn_sym((string)$x['icon']); ?></span>
                 <span><b data-no-i18n><?php echo e($x['name']); ?></b><small><?php echo $x['start'] ? e($de($x['start'])) : e(CON_STATUS[$x['status']][1]); ?><?php echo $xd['phase'] === 'before' ? ' · in ' . $xd['until'] . ' Tagen' : ''; ?></small></span>
             </a>
@@ -54,7 +53,7 @@ $asset = function (string $f) { return $f . '?v=' . (@filemtime(APP_ROOT . '/' .
 
     <header class="cn-head">
         <div>
-            <div class="hud-tag">Con-Rechner // <?php echo gn_ui(CON_STATUS[$con['status']][0]) . ' <span>' . e(CON_STATUS[$con['status']][1]) . '</span>'; ?></div>
+            <div class="hud-tag">GhostPlaner // <span><?php echo e($art['name']); ?></span> · <?php echo gn_ui(CON_STATUS[$con['status']][0]) . ' <span>' . e(CON_STATUS[$con['status']][1]) . '</span>'; ?></div>
             <h1><span class="cn-icon" aria-hidden="true" data-no-i18n><?php echo gn_sym((string)$con['icon']); ?></span><span data-no-i18n><?php echo e($con['name']); ?></span></h1>
             <div class="cn-sub">
                 <?php if ($when): ?><span><?php echo gn_ui('kalender') . ' ' . e($when); ?></span><?php if ($d['days']): ?><span><?php echo $d['days']; ?> Tage / <?php echo $d['nights']; ?> Nächte</span><?php endif; endif; ?>
@@ -66,20 +65,21 @@ $asset = function (string $f) { return $f . '?v=' . (@filemtime(APP_ROOT . '/' .
         </div>
         <div class="cn-actions">
             <button type="button" class="btn btn-gold cn-primary" data-open="quickModal"><?php echo gn_ui('plus'); ?> Ausgabe eintragen</button>
-            <button type="button" class="btn btn-sm" data-open="conModal" data-title="Con bearbeiten" data-fill="<?php echo tpl_fill(['id' => $con['id'], 'name' => $con['name'], 'icon' => $con['icon'], 'start' => $con['start'], 'end' => $con['end'], 'city' => $con['city'], 'venue' => $con['venue'], 'website' => $con['website'], 'hotel' => $con['hotel'], 'budget' => $con['budget'] ? number_format((float)$con['budget'], 2, ',', '') : '', 'currency' => $con['currency'], 'status' => $con['status'], 'fx_rate' => str_replace('.', ',', $con['rates'][$con['currency']] ?? ''), 'buffer_pct' => (string)$con['buffer_pct']]); ?>"><?php echo gn_ui('bearbeiten'); ?> Bearbeiten</button>
+            <button type="button" class="btn btn-sm" data-open="conModal" data-title="Plan bearbeiten" data-fill="<?php echo tpl_fill(['id' => $con['id'], 'name' => $con['name'], 'icon' => $con['icon'], 'start' => $con['start'], 'end' => $con['end'], 'city' => $con['city'], 'venue' => $con['venue'], 'website' => $con['website'], 'hotel' => $con['hotel'], 'budget' => $con['budget'] ? number_format((float)$con['budget'], 2, ',', '') : '', 'currency' => $con['currency'], 'status' => $con['status'], 'fx_rate' => str_replace('.', ',', $con['rates'][$con['currency']] ?? ''), 'buffer_pct' => (string)$con['buffer_pct']]); ?>"><?php echo gn_ui('bearbeiten'); ?> Bearbeiten</button>
             <details class="cn-menu"><summary class="btn btn-sm">Mehr</summary>
                 <div class="cn-menu-body">
                     <?php echo con_btn('con_duplicate', $cf, gn_ui('kopieren') . ' Als Vorlage +1 Jahr');
-                          if ($data['active'] !== $con['id']) echo con_btn('con_main', $cf, gn_ui('anheften') . ' Als Haupt-Con zeigen');
+                          echo con_btn('con_archive', $cf, gn_ui('ordner') . (empty($con['archived']) ? ' Archivieren' : ' Aus dem Archiv holen'));
+                          if ($data['active'] !== $con['id']) echo con_btn('con_main', $cf, gn_ui('anheften') . ' Als Haupt-Plan zeigen');
                           if (con_may('countdown')) echo con_btn('countdown', $cf, gn_ui('uhr') . ' Countdown anlegen');
-                          if (con_may('calendar')) echo con_btn('calendar', $cf, gn_ui('kalender') . ' In den Kalender');
+                          if (con_may('calendar')) echo con_btn('calendar', $cf, gn_ui('kalender') . ' In den Webseiten-Kalender', '', 'btn btn-sm', 'Der Termin ist für alle sichtbar, die private Termine sehen dürfen. Eintragen?');
                           if (con_may('budget')) echo con_btn('to_budget', $cf, gn_ui('muenze') . ' Ins Budget übernehmen');
-                    foreach (['csv' => 'CSV (Excel)', 'json' => 'Diese Con als JSON', 'json_all' => 'Alles als JSON'] as $k => $l): ?>
-                        <a class="btn btn-sm" href="conplan.php?c=<?php echo e(urlencode($con['id'])); ?>&amp;export=<?php echo $k; ?>"><?php echo gn_ui('herunterladen'); ?> <?php echo $l; ?></a>
+                    foreach (['csv' => 'CSV (Excel)', 'json' => 'Diesen Plan als JSON', 'json_all' => 'Alles als JSON'] as $k => $l): ?>
+                        <a class="btn btn-sm" href="planer.php?c=<?php echo e(urlencode($con['id'])); ?>&amp;export=<?php echo $k; ?>"><?php echo gn_ui('herunterladen'); ?> <?php echo $l; ?></a>
                     <?php endforeach; ?>
                     <button type="button" class="btn btn-sm" data-open="importModal"><?php echo gn_ui('hochladen'); ?> JSON importieren</button>
                     <button type="button" class="btn btn-sm" data-print><?php echo gn_ui('drucken'); ?> Drucken</button>
-                    <?php if (count($data['plans']) > 1) echo con_btn('con_delete', $cf, gn_ui('loeschen') . ' Con löschen', '', 'btn btn-sm btn-danger', 'Diese Con mit allen Ausgaben, Zeitplan und Listen wirklich löschen?'); ?>
+                    <?php echo con_btn('con_delete', $cf, gn_ui('loeschen') . ' Plan löschen', '', 'btn btn-sm btn-danger', 'Diesen Plan mit allen Ausgaben, Zeitplan und Listen wirklich löschen?'); ?>
                 </div>
             </details>
         </div>

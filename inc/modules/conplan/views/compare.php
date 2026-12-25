@@ -13,19 +13,19 @@ $nightRows = array_filter($rows, function ($x) { return $x['r']['my'] > 0 && $x[
 $total = function (array $set, ?string $k = null) { return array_sum(array_map(function ($x) use ($k) { return $k ? $x['r']['days'][$k] : $x['r']['my']; }, $set)); };
 ?>
 <div class="cn-grid nx-masonry">
-    <div class="panel sz-s cn-kpi"><span>Cons gesamt</span><b><?php echo count($rows); ?></b></div>
+    <div class="panel sz-s cn-kpi"><span>Pläne gesamt</span><b><?php echo count($rows); ?></b></div>
     <div class="panel sz-s cn-kpi"><span>Mein Anteil gesamt</span><b><?php echo con_money($sum); ?></b></div>
     <div class="panel sz-s cn-kpi"><span>Schnitt je Nacht</span><b><?php echo $per($total($nightRows), $total($nightRows, 'nights')); ?></b></div>
     <div class="panel sz-s cn-kpi"><span>Schnitt je Tag</span><b><?php echo $per($total($dayRows), $total($dayRows, 'days')); ?></b></div>
     <div class="panel sz-xl">
-        <h2 class="panel-title">Kosten je Con</h2>
+        <h2 class="panel-title">Kosten je Plan</h2>
         <?php foreach ($rows as $x): $c = $x['c']; $xr = $x['r'];
-            echo con_hbar('<a href="conplan.php?c=' . e(urlencode($c['id'])) . '" data-no-i18n>' . e($c['name']) . '</a>', $xr['my'], $mx, '<b>' . con_money($xr['my']) . '</b>' . ($xr['budget'] ? ' <small>von ' . con_money($xr['budget']) . ' Budget</small>' : ''), $xr['budget'] && $xr['my'] > $xr['budget'] ? 'over' : '', $xr['budget']);
+            echo con_hbar('<a href="planer.php?c=' . e(urlencode($c['id'])) . '" data-no-i18n>' . e($c['name']) . '</a>', $xr['my'], $mx, '<b>' . con_money($xr['my']) . '</b>' . ($xr['budget'] ? ' <small>von ' . con_money($xr['budget']) . ' Budget</small>' : ''), $xr['budget'] && $xr['my'] > $xr['budget'] ? 'over' : '', $xr['budget']);
         endforeach; ?>
     </div>
-    <div class="panel sz-xl cn-scroll" tabindex="0" role="region" aria-label="Tabelle je Con">
-        <h2 class="panel-title">Je Con, je Nacht, je Tag</h2>
-        <table class="dt"><thead><tr><th>Con</th><th>Datum</th><th class="t-money">Nächte</th><th class="t-money">Kosten</th><th class="t-money">Je Nacht</th><th class="t-money">Je Tag</th><th class="t-money">Budget-Rest</th></tr></thead><tbody>
+    <div class="panel sz-xl cn-scroll" tabindex="0" role="region" aria-label="Tabelle je Plan">
+        <h2 class="panel-title">Je Plan, je Nacht, je Tag</h2>
+        <table class="dt"><thead><tr><th>Plan</th><th>Datum</th><th class="t-money">Nächte</th><th class="t-money">Kosten</th><th class="t-money">Je Nacht</th><th class="t-money">Je Tag</th><th class="t-money">Budget-Rest</th></tr></thead><tbody>
             <?php foreach (array_reverse($rows) as $x): $c = $x['c']; $xr = $x['r']; ?>
                 <tr><th scope="row" data-no-i18n><?php echo e($c['name']); ?></th><td><?php echo $c['start'] ? e($de($c['start'])) : '–'; ?></td><td class="t-money"><?php echo $xr['days']['nights'] ?: '–'; ?></td>
                     <td class="t-money"><?php echo con_money($xr['my']); ?></td><td class="t-money"><?php echo $per($xr['my'], $xr['days']['nights']); ?></td><td class="t-money"><?php echo $per($xr['my'], $xr['days']['days']); ?></td>

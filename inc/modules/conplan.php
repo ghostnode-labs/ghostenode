@@ -1,21 +1,16 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Con-Rechner: Konstanten und Lader. Die Teile liegen in inc/modules/conplan/:
- *   store.php    Laden/Speichern unter Sperre, Übernahme alter Formate (Version 3)
- *   calc.php     Rechnen in Cent: Kurse, Teilung, Abrechnung, Kennzahlen, Tagesbudget
+ * GhostPlaner (planer.php; früher Con-Rechner): Konstanten und Lader. Die Teile liegen in inc/modules/conplan/:
+ *   store.php    Laden/Speichern je Konto (Tabellen planer_*), Übernahme des früheren Bestands
+ *   calc.php     Rechnen in Cent: Kurse, Teilung, Abrechnung, Kennzahlen, Tagesbudget, Aufgaben
+ *   access.php   die eine Zugangsprüfung
  *   actions.php  Änderungen (POST)
  *   estimate.php Schnellstart „Was kostet mich die Con?“
- *   io.php       Export/Import (JSON, CSV, ICS)
- *   views/       Ausgabe der Reiter
+ *   io.php       Export/Import (JSON, CSV, ICS), Kalender-Abo
+ *   views/       Ausgabe der Start-Ansicht und der Reiter
  *
- *   access.php   die eine Zugangsprüfung
- *
- * Je Konto eine Datei data/json/conplan_u<uid>.json (Version 3):
- *   ['version' => 3, 'active' => <plan-id>, 'plans' => [ <plan>, … ], 'imported' => [<archivdatei>, …],
- *    'pack_templates' => [ … ], 'trash_plans' => [ … ]]
- * Oberste Einheit ist der „Plan“ mit Feld 'art' (heute immer 'con'). Früher: eine con_data.json für alle (bleibt als Bestand der Besitzerin).
- * Beträge der Ausgaben stehen als ganze Cent in 'cents' (Währung der Ausgabe); 'amount' bleibt zusätzlich erhalten.
+ * Oberste Einheit ist der „Plan“ mit Planart 'art' (con, reise, event, alltag). Beträge stehen als ganze Cent in 'cents'.
  */
 require_once __DIR__ . '/../core/common.php';
 
@@ -25,9 +20,27 @@ const CON_VERSION = 3;
 /** Höchstbetrag je Ausgabe (1.000.000,00) – hält alle Rechnungen sicher im Ganzzahlbereich */
 const CON_MAX_CENTS = 100000000;
 /** Obergrenzen je Konto: Pläne, Vorlagen und je Plan die Einträge je Liste */
-const CON_LIMITS = ['plans' => 100, 'pack_templates' => 20, 'people' => 50, 'expenses' => 1000, 'schedule' => 500, 'packing' => 500, 'wishlist' => 300, 'settlements' => 500];
+const CON_LIMITS = ['tasks' => 500, 'segments' => 100, 'plans' => 100, 'pack_templates' => 20, 'people' => 50, 'expenses' => 1000, 'schedule' => 500, 'packing' => 500, 'wishlist' => 300, 'settlements' => 500];
 /** höchstens so viele Bytes (JSON) je Konto */
 const CON_MAX_ACCOUNT_BYTES = 5000000;
+/** gespeicherte Änderungen je Konto und Minute; Kalender-Abrufe je Adresse und Minute */
+const CON_RATE_PER_MIN = 120;
+const CON_FEED_PER_MIN = 30;
+/** Planarten: Name, Standard-Zeichen, Reiter, Packgruppen, Aufgaben-Vorlage */
+const CON_TABS = ['overview' => 'Übersicht', 'expenses' => 'Ausgaben', 'group' => 'Ausgleich', 'start' => 'Schnellstart', 'calc' => 'Rechner', 'schedule' => 'Zeitplan', 'tasks' => 'Aufgaben', 'pack' => 'Packliste', 'wish' => 'Wunschliste', 'notes' => 'Notizen', 'compare' => 'Vergleich'];
+const CON_ARTS = [
+    'con'    => ['name' => 'Con', 'icon' => '🎪', 'tabs' => ['overview', 'expenses', 'group', 'start', 'calc', 'schedule', 'tasks', 'pack', 'wish', 'notes', 'compare'],
+                 'pack' => ['Dokumente', 'Technik', 'Kleidung', 'Fursuit', 'Hygiene', 'Con-Kram'],
+                 'tasks' => ['Con-Ticket kaufen', 'Hotel buchen', 'Anreise buchen', 'Urlaub eintragen', 'Fursuit prüfen', 'Packen']],
+    'reise'  => ['name' => 'Reise', 'icon' => '🧳', 'tabs' => ['overview', 'expenses', 'group', 'calc', 'schedule', 'tasks', 'pack', 'notes', 'compare'],
+                 'pack' => ['Dokumente', 'Technik', 'Kleidung', 'Hygiene'],
+                 'tasks' => ['Unterkunft buchen', 'Anreise buchen', 'Ausweis prüfen', 'Versicherung prüfen', 'Urlaub eintragen', 'Packen']],
+    'event'  => ['name' => 'Event', 'icon' => '🎉', 'tabs' => ['overview', 'expenses', 'group', 'schedule', 'tasks', 'pack', 'notes', 'compare'],
+                 'pack' => ['Dokumente', 'Technik', 'Event-Kram'],
+                 'tasks' => ['Ort festlegen', 'Einladungen verschicken', 'Einkäufe planen', 'Aufbau', 'Abbau']],
+    'alltag' => ['name' => 'Alltag & Projekt', 'icon' => '🗂', 'tabs' => ['overview', 'expenses', 'group', 'schedule', 'tasks', 'notes', 'compare'],
+                 'pack' => [], 'tasks' => ['Ziel festlegen', 'Material besorgen', 'Zwischenstand prüfen']],
+];
 
 /** Kategorien: Schlüssel => [Bedien-Zeichen (assets/img/ui.svg), Name] */
 const CON_CATS = [
@@ -57,6 +70,7 @@ const CON_PACK_TEMPLATE = [
     'Fursuit'   => ['Kopf', 'Pfoten', 'Füße', 'Schwanz', 'Bodysuit', 'Kühlweste + Kühlakkus', 'Lüfter + Akkus', 'Desinfektions-/Deospray', 'Reparaturset (Nadel, Faden, Kleber)', 'Transporttasche'],
     'Hygiene'   => ['Zahnbürste & Zahnpasta', 'Duschgel & Shampoo', 'Deo', 'Medikamente', 'Pflaster', 'Ohrstöpsel'],
     'Con-Kram'  => ['Badge-Halter / Lanyard', 'Wasserflasche', 'Snacks', 'Taschen für Dealers-Den-Einkäufe', 'Stifte & Marker (Autogramme, Skizzen)', 'Visitenkarten / Sticker zum Tauschen'],
+    'Event-Kram' => ['Gästeliste', 'Deko', 'Getränke & Snacks', 'Musik', 'Müllbeutel'],
 ];
 
 require_once __DIR__ . '/conplan/store.php';

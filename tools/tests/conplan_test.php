@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Con-Rechner: Rechnen in Cent, Kurse, Teilung, Abrechnung, Übernahme alter Formate, Speichern je Konto unter Sperre, Rechte,
+ * GhostPlaner (früher Con-Rechner): Rechnen in Cent, Kurse, Teilung, Abrechnung, Übernahme alter Formate, Speichern je Konto unter Sperre, Rechte,
  * CSRF, Import/Export und Seitenausgabe. Dazu die früheren Prüfungen zur Umbenennung con → conplan.
  * Nur Testdaten – keine echten Konten.
  *   php tools/tests/conplan_test.php              (SQLite in einem Wegwerf-Ordner)
@@ -51,11 +51,23 @@ function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? 
 function throws(callable $f, string $cls = 'InvalidArgumentException'): bool { try { $f(); } catch (Throwable $e) { return $e instanceof $cls; } return false; }
 $engine = db_is_mysql() ? 'MySQL' : 'SQLite';
 $db = site_db();
-// sauberer Stand (MySQL: Dokumente früherer Läufe entfernen)
-foreach (array_merge(json_glob(DATA_DIR . '/json/*'), json_glob(DATA_DIR . '/archive/*')) as $old) json_delete($old);
+/** sauberer Stand: Dateien/Dokumente und Planer-Tabellen leeren */
+$reset = function () use ($db) {
+    foreach (array_merge(json_glob(DATA_DIR . '/json/*'), json_glob(DATA_DIR . '/archive/*')) as $old) json_delete($old);
+    foreach (['planer_plans', 'planer_accounts', 'planer_feeds'] as $tb) $db->exec('DELETE FROM ' . $tb);
+    $db->exec("DELETE FROM settings WHERE key = 'planer_legacy_uid'");
+};
+$reset();
+/** gespeicherter Stand eines Kontos als Text (zum Vergleichen) */
+$stored = function (int $uid) use ($db): string {
+    $s = $db->prepare('SELECT data FROM planer_accounts WHERE user_id = ?'); $s->execute([$uid]); $a = (string)$s->fetchColumn(); $s->closeCursor();
+    $s = $db->prepare('SELECT id, data FROM planer_plans WHERE user_id = ? ORDER BY pos, id'); $s->execute([$uid]);
+    return $a . json_encode($s->fetchAll(PDO::FETCH_ASSOC));
+};
+$rows = function (int $uid) use ($db): int { $s = $db->prepare('SELECT COUNT(*) FROM planer_accounts WHERE user_id = ?'); $s->execute([$uid]); $n = (int)$s->fetchColumn(); $s->closeCursor(); return $n; };
 
 // ---------- Dateien ----------
-foreach (['conplan.php', 'inc/modules/conplan.php', 'inc/modules/conplan/store.php', 'inc/modules/conplan/calc.php', 'inc/modules/conplan/access.php', 'inc/modules/conplan/actions.php',
+foreach (['planer.php', 'conplan.php', 'inc/modules/conplan/views/plans.php', 'inc/modules/conplan/views/tasks.php', 'inc/modules/conplan.php', 'inc/modules/conplan/store.php', 'inc/modules/conplan/calc.php', 'inc/modules/conplan/access.php', 'inc/modules/conplan/actions.php',
           'assets/css/conplan.css', 'assets/js/conplan.js', 'assets/i18n/site-conplan.tsv', 'widgets/conplan/widget.php', 'widgets/conplan/widget.css'] as $f) t(is_file("$root/$f"), "Datei $f vorhanden");
 foreach (['con.php', 'inc/modules/con.php', 'assets/css/con.css', 'assets/js/con.js', 'widgets/con'] as $f) t(!file_exists("$root/$f"), "alter Name $f existiert nicht mehr (Windows)");
 $calcSrc = (string)file_get_contents("$root/inc/modules/conplan/calc.php");
@@ -66,7 +78,8 @@ $pw = 'Test-Passwort-123!';
 $mkrole = function (array $perms) use ($db) { $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['CpT' . bin2hex(random_bytes(3))]); $id = (int)$db->lastInsertId(); foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]); return $id; };
 $OWNER = auth_account() ? (int)auth_account()['id'] : auth_create('owner' . bin2hex(random_bytes(3)), $pw, 1, 'Besitzerin');
 $ADMIN2 = auth_create('adm' . bin2hex(random_bytes(3)), $pw, 1, 'Zweite Admin');
-$RICH = auth_create('rich' . bin2hex(random_bytes(3)), $pw, $mkrole(['budget.access', 'con.access']), 'Mitglied mit Recht');
+$RICH = auth_create('rich' . bin2hex(random_bytes(3)), $pw, $mkrole(['budget.access', 'planer.use']), 'Mitglied mit Recht');
+$NOPERM = auth_create('ohne' . bin2hex(random_bytes(3)), $pw, $mkrole(['community.use']), 'Ohne Planer');
 $as = function (?int $uid): ?array {
     if ($uid === null) { unset($_SESSION['auth']); current_user(true); return null; }
     $x = user_load($uid);
@@ -191,7 +204,7 @@ save_json(CON_FILE, $legacyV2);
 $rawV2 = con_read_raw(CON_FILE);
 $d1 = con_load($OWNER); $d2 = con_load($OWNER);
 t($d1 === $d2 && $d1['version'] === 3 && isset($d1['plans']) && !isset($d1['cons']), 'v2 → v3 im Speicher, bei jedem Lesen dieselben Daten');
-t(con_read_raw(CON_FILE) === $rawV2 && !json_glob(DATA_DIR . '/json/conplan_u*.json'), 'Lesen (GET) schreibt nichts');
+t(con_read_raw(CON_FILE) === $rawV2 && $rows($OWNER) === 0, 'Lesen (GET) schreibt nichts');
 $p = $d1['plans'][0];
 t($p['art'] === 'con' && $p['rates'] === ['USD' => '0.92'] && $p['mystery'] === 'alt' && $d1['extra_top'] === 'bleibt' && $p['expenses'][0]['foo'] === 1 && $p['expenses'][0]['amount'] === 199.99 && $p['expenses'][0]['cents'] === 19999 && $p['expenses'][1]['category'] === 'ticket', 'alte Felder bleiben, Cent, Kurs, Kategorie, Art „con“');
 t($p['expenses'][0]['rate'] === '0.92' && $p['expenses'][1]['rate'] === '' && $p['expenses'][2]['rate'] === '', 'bisheriger Kurs: bezahlte USD festgeschrieben, andere Währung ohne Kurs');
@@ -199,13 +212,13 @@ $r = con_calc($p, '2027-01-01');
 t($r['total'] === 18399 + 4600 && count($r['missing']) === 1, 'Summen wie bisher für die Con-Währung, fremde Währung als „Kurs fehlt“');
 con_transaction($OWNER, function (array &$d) { $d['plans'][0]['notes'] = 'neu'; });
 t(con_read_raw(CON_FILE . '.v2-backup') === $rawV2 && con_read_raw(CON_FILE) === $rawV2, 'erstes Speichern: Sicherung .v2-backup, alte Datei unverändert');
-t(con_load($OWNER)['plans'][0]['notes'] === 'neu' && json_glob(DATA_DIR . '/json/conplan_u*.json') === [DATA_DIR . '/json/conplan_u' . $OWNER . '.json'], 'neuer Stand in der Datei des Kontos der Besitzerin');
+t(con_load($OWNER)['plans'][0]['notes'] === 'neu' && $rows($OWNER) === 1 && setting('planer_legacy_uid') === (string)$OWNER, 'neuer Stand in den Tabellen beim Konto der Besitzerin');
 con_transaction($OWNER, function (array &$d) { con_do($d, 'ef', ['action' => 'rates_save', 'rates' => ['USD' => '1,5', 'GBP' => '1,2']]); });
 $p = con_load($OWNER)['plans'][0];
 t(con_exp_eur($p, $p['expenses'][0])['total'] === 18399 && con_exp_eur($p, $p['expenses'][1])['total'] === 7500 && con_exp_eur($p, $p['expenses'][2])['total'] === 1200, 'neuer Con-Kurs: Bezahltes unverändert, Offenes neu');
 
 // v1 und Archiv
-foreach (array_merge(json_glob(DATA_DIR . '/json/*'), json_glob(DATA_DIR . '/archive/*')) as $old) json_delete($old);
+$reset();
 save_json(CON_FILE, ['con_name' => 'Alte Con', 'total_budget' => '300', 'con_docs' => 'Reisepläne, Orga-Infos und wichtige Notizen hier hinterlegen...', 'expenses' => [['title' => 'Bahn', 'amount' => '49.90', 'category' => 'Bahn', 'status' => 'Offen', 'date' => '03.05.2024 12:00', 'docs' => 'PayPal']]]);
 save_json(CON_ARCHIVE_DIR . 'con_Alt_2023-09-02_120000.json', ['con_name' => 'Archiv-Con', 'total_budget' => 100, 'expenses' => [['id' => 'a1', 'title' => 'Ticket', 'amount' => 75, 'category' => 'Ticket', 'status' => 'Bezahlt']]]);
 $rawV1 = con_read_raw(CON_FILE);
@@ -217,10 +230,18 @@ t(con_read_raw(CON_FILE . '.v1-backup') === $rawV1, 'Sicherung .v1-backup');
 t(count(con_load($OWNER)['plans']) === 2, 'Archiv wird nicht doppelt übernommen');
 
 // kaputte Daten werden nie überschrieben
-$f = con_file($OWNER); $good = con_read_raw($f);
-$key = doc_key($f); $key ? doc_write($key, '{kaputt') : file_put_contents($f, '{kaputt');
-t(throws(function () use ($OWNER) { con_load($OWNER); }, 'ConStoreError') && throws(function () use ($OWNER) { con_transaction($OWNER, function (array &$x) {}); }, 'ConStoreError') && con_read_raw($f) === '{kaputt', 'beschädigte Datei: Fehler statt stillem Überschreiben');
-$key ? doc_write($key, $good) : file_put_contents($f, $good);
+$db->prepare("UPDATE planer_plans SET data = '{kaputt' WHERE user_id = ? AND pos = 0")->execute([$OWNER]);
+$snap = $stored($OWNER);
+t(throws(function () use ($OWNER) { con_load($OWNER); }, 'ConStoreError') && throws(function () use ($OWNER) { con_transaction($OWNER, function (array &$x) {}); }, 'ConStoreError') && $stored($OWNER) === $snap, 'beschädigter Plan: Fehler statt stillem Überschreiben');
+$reset();
+// Stand aus der Datei je Konto (Zwischenstufe vor den Tabellen) wird übernommen
+save_json(con_file($NOPERM), ['version' => 3, 'active' => 'd', 'plans' => [con_fill(con_blank(['id' => 'd', 'name' => 'Aus Datei je Konto']))]]);
+t(con_load($NOPERM)['plans'][0]['name'] === 'Aus Datei je Konto' && $rows($NOPERM) === 0, 'Datei je Konto wird gelesen');
+con_transaction($NOPERM, function (array &$x) {});
+json_delete(con_file($NOPERM));
+t(con_load($NOPERM)['plans'][0]['name'] === 'Aus Datei je Konto' && $rows($NOPERM) === 1, 'und beim ersten Speichern in die Tabellen übernommen');
+save_json(CON_FILE, ['version' => 2, 'active' => 'x', 'imported' => [], 'cons' => [['id' => 'x', 'name' => 'Test', 'expenses' => []]]]);
+con_transaction($OWNER, function (array &$x) {});
 t(throws(function () { con_upgrade(['version' => 9]); }, 'ConStoreError'), 'Daten einer neueren Version werden nicht angefasst');
 
 // ================= Aktionen =================
@@ -291,31 +312,62 @@ $as($OWNER);
 save_json(DATA_DIR . '/json/budget_data.json', ['month_name' => 'Januar 2027', 'entries' => [['id' => 'b1', 'title' => 'Miete']]]);
 $do(['action' => 'to_budget']); $do(['action' => 'to_budget']);
 $b = load_json(DATA_DIR . '/json/budget_data.json', []);
-t(count($b['entries']) === 2 && $b['entries'][0]['title'] === 'Miete' && !empty($b['entries'][1]['con_id']) && strpos($b['entries'][1]['docs'], 'conplan.php?c=') === 0, 'Budget: genau ein verlinkter Posten je Con, anderes bleibt');
+t(count($b['entries']) === 2 && $b['entries'][0]['title'] === 'Miete' && !empty($b['entries'][1]['con_id']) && strpos($b['entries'][1]['docs'], 'planer.php?c=') === 0, 'Budget: genau ein verlinkter Posten je Con, anderes bleibt');
 $as($RICH);
 t(!con_may('budget') && throws(function () use ($do) { $do(['action' => 'to_budget']); }), 'Budget-Übernahme nur für die Besitzerin (nicht für andere mit budget.access)');
 $as($OWNER);
 
 // ================= Zwei Konten =================
-$before = con_read_raw(con_file($OWNER));
+$before = $stored($OWNER);
 $ownPlan = con_load($OWNER)['plans'][0];
 $other = con_load($RICH);
-t(count($other['plans']) === 1 && $other['plans'][0]['id'] === 'cdefault' && !$other['imported'] && $other['plans'][0]['expenses'] === [], 'zweites Konto: eigener leerer Stand, sieht weder Bestand noch Archiv');
-foreach ([['action' => 'exp_save', 'title' => 'fremd', 'amount' => '1'], ['action' => 'con_delete'], ['action' => 'notes_save', 'notes' => 'x'], ['action' => 'exp_delete', 'id' => $ownPlan['expenses'][0]['id']]] as $post)
-    t(throws(function () use ($do, $post, $RICH, $ownPlan) { $do($post, $RICH, $ownPlan['id'] === 'cdefault' ? 'geraten' : $ownPlan['id']); }), 'fremde Plan-Nummer: ' . $post['action'] . ' abgelehnt');
-t(throws(function () use ($do, $RICH) { $do(['action' => 'con_undelete', 'id' => 'cdefault'], $RICH, 'cdefault'); }), 'fremder Papierkorb ist nicht erreichbar');
-$do(['action' => 'estimate_apply', 'name' => 'B', 'ticket' => '5', 'target' => $ownPlan['id']], $RICH, 'cdefault');
-$do(['action' => 'notes_save', 'notes' => 'von B'], $RICH, 'cdefault');
-t(con_read_raw(con_file($OWNER)) === $before && con_file($RICH) !== con_file($OWNER) && con_load($RICH)['plans'][0]['notes'] === 'von B', 'zweites Konto ändert nie die Daten des ersten');
+t($other['plans'] === [] && $other['active'] === '' && !$other['imported'], 'zweites Konto: leerer Start ohne Beispiel, sieht weder Bestand noch Archiv');
+foreach ([['action' => 'exp_save', 'title' => 'fremd', 'amount' => '1'], ['action' => 'con_delete'], ['action' => 'con_archive'], ['action' => 'notes_save', 'notes' => 'x'], ['action' => 'task_save', 'title' => 'x'], ['action' => 'exp_delete', 'id' => $ownPlan['expenses'][0]['id']]] as $post)
+    t(throws(function () use ($do, $post, $RICH, $ownPlan) { $do($post, $RICH, $ownPlan['id']); }), 'fremde Plan-Nummer: ' . $post['action'] . ' abgelehnt');
+t(throws(function () use ($do, $RICH) { $do(['action' => 'con_undelete', 'id' => 'geraten'], $RICH, ''); }), 'fremder Papierkorb ist nicht erreichbar');
+$res = $do(['action' => 'estimate_apply', 'name' => 'B', 'ticket' => '5', 'target' => $ownPlan['id']], $RICH, '');
+$do(['action' => 'notes_save', 'notes' => 'von B'], $RICH, $res['cid']);
+t($stored($OWNER) === $before && con_load($RICH)['plans'][0]['notes'] === 'von B' && $res['cid'] !== $ownPlan['id'], 'zweites Konto \u00e4ndert nie die Daten des ersten');
 t(strpos(con_export_json(con_load($RICH), $ownPlan['id']), '"plans": []') !== false, 'Export fremder Plan-Nummer ist leer');
 t(throws(function () { con_load(0); }, 'ConStoreError'), 'ohne Konto-Nummer kein Zugriff');
 
+// ================= Planarten & Aufgaben =================
+foreach (['con', 'reise', 'event', 'alltag'] as $art) {
+    $res = $do(['action' => 'plan_new', 'art' => $art, 'name' => "Neu $art", 'template' => '1'], $RICH, '');
+    $d = con_load($RICH); $p = $d['plans'][con_index($d, $res['cid'])];
+    t($p['art'] === $art && count($p['tasks']) === count(CON_ARTS[$art]['tasks']) && (CON_ARTS[$art]['pack'] === []) === ($p['packing'] === []) && $d['active'] === $res['cid'], "Planart $art mit Vorlage");
+}
+$rp = $res['cid'];
+$do(['action' => 'task_save', 'title' => 'Miete', 'due' => '2027-01-31', 'repeat' => 'month', 'who' => 'Alex'], $RICH, $rp);
+$d = con_load($RICH); $p = $d['plans'][con_index($d, $rp)]; $task = end($p['tasks']);
+t($task['who'] === 'Alex' && $task['repeat'] === 'month', 'Aufgabe mit Zust\u00e4ndigkeit und Wiederholung');
+$do(['action' => 'task_toggle', 'id' => $task['id']], $RICH, $rp);
+$d = con_load($RICH); $pt = $d['plans'][con_index($d, $rp)]['tasks']; $task2 = end($pt);
+t($task2['done'] === false && $task2['due'] === con_next_due('2027-01-31', 'month') && $task2['done_at'] === con_today(), 'wiederkehrend: erledigt setzt die n\u00e4chste F\u00e4lligkeit');
+t(con_next_due('2027-01-31', 'month', '2027-01-31') === '2027-02-28' && con_next_due('2027-01-31', 'month', '2027-03-01') === '2027-03-31' && con_next_due('2028-02-29', 'year', '2028-02-29') === '2029-02-28' && con_next_due('2027-05-01', 'week', '2027-05-20') === '2027-05-22', 'Wiederholung: Monatsende, 29.02., \u00dcberf\u00e4lliges springt in die Zukunft');
+$do(['action' => 'task_save', 'title' => 'Einmal', 'due' => con_today()], $RICH, $rp);
+$d = con_load($RICH); $p = $d['plans'][con_index($d, $rp)]; $task = end($p['tasks']);
+t(in_array('task', array_column(con_next($p, con_calc($p)), 'kind'), true), 'f\u00e4llige Aufgabe steht unter \u201eAls N\u00e4chstes\u201c');
+$do(['action' => 'task_toggle', 'id' => $task['id']], $RICH, $rp);
+$d = con_load($RICH); $pt = $d['plans'][con_index($d, $rp)]['tasks']; t(end($pt)['done'] === true, 'einmalige Aufgabe erledigt');
+$do(['action' => 'con_archive'], $RICH, $rp);
+$d = con_load($RICH); t($d['plans'][con_index($d, $rp)]['archived'] === true && $d['active'] !== '', 'archivieren');
+$do(['action' => 'sched_save', 'title' => 'Zug', 'date' => '2027-05-01', 'time' => '10:00', 'address' => 'Hauptbahnhof 1, Hamburg', 'ref' => 'ABC123', 'link' => 'example.org/x'], $RICH, $rp);
+$d = con_load($RICH); $p = $d['plans'][con_index($d, $rp)]; $ics = str_replace("\r\n ", '', con_export_ics($p));
+t($p['schedule'][0]['link'] === 'https://example.org/x' && strpos($ics, 'ABC123') !== false && strpos($ics, 'Hauptbahnhof 1\\, Hamburg') !== false && strpos($ics, 'Aufgabe: Miete') !== false, 'Zeitplan mit Adresse, Buchungsnummer, Link; auch im Kalender');
+
 // ================= Obergrenzen =================
 t(CON_LIMITS['plans'] === 100 && CON_LIMITS['expenses'] === 1000 && CON_MAX_ACCOUNT_BYTES === 5000000, 'Obergrenzen je Konto als Konstanten');
-t(throws(function () use ($RICH) { con_transaction($RICH, function (array &$d) { for ($i = 0; $i < CON_LIMITS['plans']; $i++) $d['plans'][] = con_blank(); }); }) && count(con_load($RICH)['plans']) <= 2, 'Obergrenze Pläne greift, nichts gespeichert');
+$had = count(con_load($RICH)['plans']);
+t(throws(function () use ($RICH) { con_transaction($RICH, function (array &$d) { for ($i = 0; $i < CON_LIMITS['plans']; $i++) $d['plans'][] = con_blank(); }); }) && count(con_load($RICH)['plans']) === $had, 'Obergrenze Pläne greift, nichts gespeichert');
 t(throws(function () use ($RICH) { con_transaction($RICH, function (array &$d) { $d['plans'][0]['expenses'] = array_fill(0, CON_LIMITS['expenses'] + 1, con_exp_fill(['id' => 'x', 'amount' => 1])); }); }), 'Obergrenze Einträge greift');
 t(throws(function () use ($RICH) { con_transaction($RICH, function (array &$d) { for ($i = 0; $i < 90; $i++) $d['plans'][] = con_blank(['notes' => str_repeat('x', 60000)]); }); }), 'Obergrenze Größe greift');
 t(!throws(function () { con_check_limits(['plans' => array_fill(0, 120, []), 'pack_templates' => []], ['plans' => array_fill(0, 119, []), 'pack_templates' => []], 10, 9); }), 'alter, größerer Bestand bleibt nutzbar (nur Wachsen wird abgelehnt)');
+
+if ((time() % 60) > 56) sleep(4);
+$db->prepare('UPDATE planer_accounts SET minute = ?, hits = ? WHERE user_id = ?')->execute([intdiv(time(), 60), CON_RATE_PER_MIN, $RICH]);
+t(throws(function () use ($RICH) { con_transaction($RICH, function (array &$d) {}); }) && !throws(function () use ($OWNER) { con_transaction($OWNER, function (array &$d) {}); }), 'Grenze je Konto und Minute (andere Konten unberührt)');
+$db->prepare('UPDATE planer_accounts SET hits = 0 WHERE user_id = ?')->execute([$RICH]);
 
 // ================= Gleichzeitiges Speichern (zwei Prozesse) =================
 $start = count(con_load($OWNER)['plans'][0]['expenses']);
@@ -355,34 +407,42 @@ t(con_fx_suggest() === ['date' => '2027-01-04', 'rates' => ['USD' => '0.8', 'GBP
 $GLOBALS['__con_fx_fetch'] = function () { throw new RuntimeException('aus'); };
 t(isset(con_fx_suggest()['error']), 'Kursdienst aus: Meldung statt Fehlerseite');
 
-// ================= Zugriff: nur die Besitzerin =================
+// ================= Zugriff =================
 $m = widgets_available()['conplan'] ?? null;
-t($m !== null && empty($m['error']) && !empty($m['owner']) && ($m['permission'] ?? '') === 'con.access', 'Widget „conplan“ lädt, owner-only, Recht con.access');
-t(!isset(widgets_available()['con']), 'Widget-Typ „con“ gibt es nicht mehr');
-$as($OWNER); $wo = widget_allowed($m); $co = con_access(); $as($ADMIN2); $wa = widget_allowed($m); $ca = con_access(); $as($RICH); $wr = widget_allowed($m); $cr = con_access(); $as(null); $wg = widget_allowed($m); $cg = con_access();
-t($wo && !$wa && !$wr && !$wg, 'Widget conplan: nur Besitzerin (nicht zweite Admin, nicht Mitglied mit Recht, nicht Gast)');
-t($co === $OWNER && $ca === 0 && $cr === 0 && $cg === 0, 'die eine Zugangsprüfung: nur Besitzerin');
-t(in_array('conplan.php', PAGE_OWNER_ONLY, true) && (PAGE_REQUIRED_PERMISSION['conplan.php'] ?? '') === 'con.access', 'Seitenregister: conplan.php owner-only + Recht con.access');
-$src = (string)file_get_contents($root . '/conplan.php');
-t(strpos($src, '$uid = con_require_access();') !== false && strpos($src, 'page_is_site_owner') === false, 'conplan.php nutzt nur die eine Zugangsprüfung');
+t($m !== null && empty($m['error']) && empty($m['owner']) && ($m['permission'] ?? '') === 'planer.use' && !empty($m['login']), 'Widget: GhostPlaner, Recht planer.use, nur angemeldet');
+t(!isset(widgets_available()['con']), 'Widget-Typ \u201econ\u201c gibt es nicht mehr');
+$as($OWNER); $wo = widget_allowed($m); $co = con_access(); $as($ADMIN2); $wa = widget_allowed($m); $ca = con_access(); $as($RICH); $wr = widget_allowed($m); $cr = con_access(); $as($NOPERM); $wn = widget_allowed($m); $cn = con_access(); $as(null); $wg = widget_allowed($m); $cg = con_access();
+t($wo && $wa && $wr && !$wn && !$wg, 'Widget: alle mit planer.use, nicht ohne Recht, nie G\u00e4ste');
+t($co === $OWNER && $ca === $ADMIN2 && $cr === $RICH && $cn === 0 && $cg === 0, 'die eine Zugangspr\u00fcfung liefert nur das eigene Konto');
+$PREVROLE = $mkrole(['planer.use']);
+$as($OWNER); $_SESSION['auth']['preview'] = $PREVROLE; current_user(true);
+t(!empty(current_user()['preview']) && con_access() === 0, '\u201eAnsicht als Rolle\u201c: keine echten Daten');
+unset($_SESSION['auth']['preview']); current_user(true);
+t(!in_array('planer.php', PAGE_OWNER_ONLY, true) && (PAGE_REQUIRED_PERMISSION['planer.php'] ?? '') === 'planer.use', 'Seitenregister: planer.php offen mit Recht planer.use');
+$mem = (int)$db->query("SELECT id FROM roles WHERE name = 'Mitglied' LIMIT 1")->fetchColumn();
+t(in_array('planer.use', role_permissions($mem), true), 'Migration: planer.use f\u00fcr Mitglieder an');
+$src = (string)file_get_contents($root . '/planer.php');
+t(strpos($src, '$uid = con_require_access();') !== false && strpos($src, 'page_is_site_owner') === false, 'planer.php nutzt nur die eine Zugangspr\u00fcfung');
+t(strpos((string)file_get_contents($root . '/conplan.php'), "header('Location: planer.php'") !== false, 'conplan.php leitet um');
 $dash = (string)file_get_contents($root . '/dashboard.php');
-t(preg_match("/case 'conplan\.php':[^\\n]*\\n(?:[^\\n]*\\n){2}\\s*\\\$cuid = con_access\(\)/", $dash) === 1, 'Dashboard-Live-Info: dieselbe Zugangsprüfung');
+t(preg_match("/case 'planer\.php':[^\\n]*\\n(?:[^\\n]*\\n){2}\\s*\\\$cuid = con_access\(\)/", $dash) === 1, 'Dashboard-Live-Info: dieselbe Zugangspr\u00fcfung');
 
 // ---------- keine Hilfsfelder im Speicher, Bestand bleibt bei der Besitzerin ----------
-t(strpos((string)con_read_raw(con_file($OWNER)), '"_me"') === false, 'keine internen Hilfsfelder in der gespeicherten Datei');
-foreach (array_merge(json_glob(DATA_DIR . '/json/*'), json_glob(DATA_DIR . '/archive/*')) as $old) json_delete($old);
+t(strpos($stored($OWNER), '"_me"') === false, 'keine internen Hilfsfelder gespeichert');
+$reset();
 save_json(CON_FILE, ['version' => 2, 'active' => 'x', 'imported' => [], 'cons' => [['id' => 'x', 'name' => 'Bestand', 'expenses' => []]]]);
-con_transaction($RICH, function (array &$d) { $d['plans'][0]['notes'] = 'B zuerst'; });
-t(con_load($OWNER)['plans'][0]['name'] === 'Bestand' && con_load($RICH)['plans'][0]['name'] !== 'Bestand', 'speichert ein anderes Konto zuerst, bleibt der Bestand trotzdem bei der Besitzerin');
+con_transaction($RICH, function (array &$d) {});
+t(con_load($OWNER)['plans'][0]['name'] === 'Bestand' && con_load($RICH)['plans'] === [], 'speichert ein anderes Konto zuerst, bleibt der Bestand trotzdem bei der Besitzerin');
 con_transaction($OWNER, function (array &$d) {});
-json_delete(con_file($OWNER));
-t(con_load($OWNER)['plans'][0]['name'] !== 'Bestand', 'einmal übernommen wird der alte Stand nicht erneut eingelesen');
+$db->prepare('DELETE FROM planer_accounts WHERE user_id = ?')->execute([$OWNER]);
+$db->prepare('DELETE FROM planer_plans WHERE user_id = ?')->execute([$OWNER]);
+t(con_load($OWNER)['plans'] === [], 'einmal \u00fcbernommen wird der alte Stand nicht erneut eingelesen');
 $pid = 'x';
-save_json(con_file($OWNER), ['version' => 3, 'active' => 'x', 'plans' => [con_fill(con_blank(['id' => 'x']))]]);
+con_transaction($OWNER, function (array &$d) { $d['plans'][] = con_fill(con_blank(['id' => 'x', 'name' => 'Test EF'])); $d['active'] = 'x'; });
 con_transaction($OWNER, function (array &$d) { con_do($d, 'x', ['action' => 'exp_save', 'title' => 'z', 'amount' => '10', 'status' => 'open']); });
 $zid = con_load($OWNER)['plans'][0]['expenses'][0]['id'];
 con_transaction($OWNER, function (array &$d) use ($zid) { con_do($d, 'x', ['action' => 'exp_payment', 'id' => $zid, 'amount' => '10']); });
-t(throws(function () use ($OWNER, $zid) { con_transaction($OWNER, function (array &$d) use ($zid) { con_do($d, 'x', ['action' => 'exp_status', 'id' => $zid, 'status' => 'open']); }); }), 'voll gezahlt per Teilzahlungen: „wieder offen“ erst nach Löschen der Zahlungen');
+t(throws(function () use ($OWNER, $zid) { con_transaction($OWNER, function (array &$d) use ($zid) { con_do($d, 'x', ['action' => 'exp_status', 'id' => $zid, 'status' => 'open']); }); }), 'voll gezahlt per Teilzahlungen: \u201ewieder offen\u201c erst nach L\u00f6schen der Zahlungen');
 
 // ---------- Layout-Abbildung con → conplan ----------
 $as($OWNER);
@@ -407,15 +467,18 @@ t(widget_ctx(widgets_layout()[0])->state() === ['k' => 'v'], 'Instanz-Zustand (u
 set_setting('widgets_mine_u' . $OWNER, '0');
 t((WIDGET_GROUP_DEFAULT['conplan'] ?? '') === 'plan' && !isset(WIDGET_GROUP_DEFAULT['con']), 'Widget-Gruppe „Planung“ gilt für conplan');
 
-// ---------- Seitenregister: con.php → conplan.php ----------
-pages_sync();
-$db->prepare("UPDATE pages SET slug = 'con.php', title = 'Mein Con-Titel', access = 'roles' WHERE slug = 'conplan.php' AND kind = 'file'")->execute();
-t(page_get('con.php') !== null && page_get('conplan.php') === null, 'Vorbereitung: Register kennt nur noch den alten Eintrag con.php');
-pages_sync();
-$pg = page_get('conplan.php');
-t($pg !== null && page_get('con.php') === null && $pg['title'] === 'Mein Con-Titel' && $pg['access'] === 'roles', 'pages_sync: con.php → conplan.php, eigener Titel und Zugriff bleiben (kein Datenverlust)');
-t((int)$db->query("SELECT COUNT(*) FROM pages WHERE slug IN ('con.php','conplan.php')")->fetchColumn() === 1, 'genau ein Registereintrag');
-pages_sync(); t((int)$db->query("SELECT COUNT(*) FROM pages WHERE slug IN ('con.php','conplan.php')")->fetchColumn() === 1, 'zweiter Lauf: unverändert (idempotent)');
+// ---------- Seitenregister: con.php / conplan.php -> planer.php ----------
+foreach (['con.php', 'conplan.php'] as $alt) {
+    pages_sync();
+    $db->exec("DELETE FROM pages WHERE slug IN ('con.php','conplan.php')");
+    $db->prepare("UPDATE pages SET slug = ?, title = 'Mein Con-Titel', access = 'roles' WHERE slug = 'planer.php' AND kind = 'file'")->execute([$alt]);
+    t(page_get($alt) !== null && page_get('planer.php') === null, "Vorbereitung: Register kennt nur noch $alt");
+    pages_sync();
+    $pg = page_get('planer.php');
+    t($pg !== null && page_get($alt) === null && $pg['title'] === 'Mein Con-Titel' && $pg['access'] === 'roles', "pages_sync: $alt -> planer.php, eigener Titel und Zugriff bleiben");
+}
+pages_sync(); t((int)$db->query("SELECT COUNT(*) FROM pages WHERE slug IN ('con.php','conplan.php','planer.php')")->fetchColumn() === 1, 'genau ein Registereintrag, erneuter Lauf unver\u00e4ndert');
+$db->exec("UPDATE pages SET access = 'users' WHERE slug = 'planer.php'");
 $ht = (string)file_get_contents($root . '/.htaccess');
 t(strpos($ht, 'RewriteRule ^con\.php$ conplan.php [R=301,L,QSA]') !== false, '.htaccess: con.php → conplan.php (301, Query bleibt)');
 $web = (string)file_get_contents($root . '/server/module/04-web.sh');
@@ -426,8 +489,8 @@ $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . '); session_save_path(' . var_export($tmp, true) . ');
 $p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);
 if ($p === "/__login") { require "inc/core/pages.php"; require "tools/tests/_2fa.php"; test_2fa_login((int)$_GET["uid"]); echo "ok"; exit; }
-if ($p !== "/conplan.php") { http_response_code(404); exit; }
-$_SERVER["SCRIPT_NAME"] = $p; require ' . var_export($root . '/conplan.php', true) . ';');
+if ($p !== "/planer.php" && $p !== "/conplan.php") { http_response_code(404); exit; }
+$_SERVER["SCRIPT_NAME"] = $p; require ' . var_export($root, true) . ' . $p;');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $srv = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $sp, null, array_merge(getenv(), ['PHP_CLI_SERVER_WORKERS' => '4']));
 register_shutdown_function(static function () use ($srv) { if (is_resource($srv)) proc_terminate($srv); });
@@ -439,9 +502,16 @@ $http = function (string $path, string $jar, $post = null, array $head = []) use
     $res = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE); unset($ch);
     return [$code, substr($res, $hs), substr($res, 0, $hs)];
 };
-foreach (['o' => $OWNER, 'a' => $ADMIN2, 'r' => $RICH] as $jar => $uid) $http('/__login?uid=' . $uid, $jar);
-[$c1] = $http('/conplan.php', 'a'); [$c2] = $http('/conplan.php', 'r'); [$c3] = $http('/conplan.php', 'g'); [$c4] = $http('/conplan.php?export=json_all', 'r');
-t($c1 === 403 && $c2 === 403 && $c3 === 302 && $c4 === 403, 'HTTP: zweite Admin und Mitglied mit Recht 403 (auch Export), Gast zur Anmeldung');
+foreach (['o' => $OWNER, 'a' => $ADMIN2, 'r' => $RICH, 'n' => $NOPERM] as $jar => $uid) $http('/__login?uid=' . $uid, $jar);
+$do(['action' => 'con_save', 'id' => $pid, 'name' => 'GeheimerPlanDerBesitzerin', 'currency' => 'EUR']);
+[$c1, $h1] = $http('/planer.php', 'a'); [$c2, $h2] = $http('/planer.php?c=' . $pid, 'r'); [$c3] = $http('/planer.php', 'g'); [$c4] = $http('/planer.php', 'n'); [$c5, $h5] = $http('/planer.php?export=json_all', 'r'); [$c6, $h6] = $http('/planer.php?c=' . $pid . '&export=json', 'r');
+t($c1 === 200 && $c2 === 200 && strpos($h1 . $h2, 'GeheimerPlanDerBesitzerin') === false, 'HTTP: Admin und Mitglied sehen auch mit geratener Nummer keine fremden Pläne');
+t($c3 === 302 && $c4 === 403, 'HTTP: Gast zur Anmeldung, ohne Recht 403');
+t($c5 === 200 && strpos($h5 . $h6, 'GeheimerPlanDerBesitzerin') === false && $c6 === 404, 'Export: nur eigene Daten');
+[$c, , $hd] = $http('/conplan.php?c=' . $pid . '&msg=x', 'o');
+t($c === 301 && stripos($hd, 'Location: planer.php?c=' . $pid . '&msg=x') !== false, 'alte Adresse conplan.php leitet um');
+[$c, $html] = $http('/planer.php', 'o');
+t($c === 200 && strpos($html, 'GeheimerPlanDerBesitzerin') !== false && strpos($html, 'id="planSearch"') !== false && !preg_match('/(Warning|Fatal error|Notice|Deprecated):/', $html), 'Start-Ansicht mit eigenen Plänen und Suche');
 $x = '<img src=x onerror=alert(1)>"\'';
 con_transaction($OWNER, function (array &$d) { $d['plans'][] = con_fill(con_blank(['name' => 'Zweite'])); });
 $do(['action' => 'con_save', 'id' => $pid, 'name' => $x, 'city' => $x, 'currency' => 'EUR', 'start' => date('Y-m-d'), 'budget' => '100']);
@@ -453,31 +523,34 @@ $do(['action' => 'pack_add', 'group' => $x, 'text' => $x]);
 $do(['action' => 'notes_save', 'notes' => $x, 'hotel' => $x]);
 $do(['action' => 'pack_tpl_save', 'name' => $x]);
 $d = con_load($OWNER);
-$snap = con_read_raw(con_file($OWNER));
-[$cx] = $http('/conplan.php?c[]=1&msg[]=2&uid[]=3&undo=exp_undelete&export[]=1', 'o'); t($cx === 200, 'Listen statt Text in der Adresse stören nicht');
-[$code, $html] = $http('/conplan.php?c=' . urlencode($pid) . '&msg=' . urlencode($x) . '&error=' . urlencode($x) . '&wi_p=1&est=1&name=' . urlencode($x) . '&ticket=5', 'o');
+$snap = $stored($OWNER);
+[$cx] = $http('/planer.php?c[]=1&msg[]=2&uid[]=3&undo=exp_undelete&export[]=1', 'o'); t($cx === 200, 'Listen statt Text in der Adresse stören nicht');
+[$code, $html] = $http('/planer.php?c=' . urlencode($pid) . '&msg=' . urlencode($x) . '&error=' . urlencode($x) . '&wi_p=1&est=1&name=' . urlencode($x) . '&ticket=5', 'o');
 t($code === 200 && strpos($html, '<img src=x') === false && strpos($html, 'href="javascript:') === false, 'Seite 200, Eingaben überall maskiert (kein XSS)');
 t(!preg_match('/(Warning|Fatal error|Notice|Deprecated):/', $html), 'keine PHP-Meldungen auf der Seite');
-foreach (['&export=csv', '&export=ics', '&export=json', '&export=json_all'] as $q) $http('/conplan.php?c=' . urlencode($pid) . $q, 'o');
-$other = $d['plans'][1]['id'];
-$http('/conplan.php?c=' . urlencode($other), 'o');
-t(con_read_raw(con_file($OWNER)) === $snap, 'GET (auch andere Con ansehen, Schnellstart, Export) schreibt nichts');
+foreach (['&export=csv', '&export=ics', '&export=json', '&export=json_all'] as $q) $http('/planer.php?c=' . urlencode($pid) . $q, 'o');
+$d = con_load($OWNER); $other = $d['plans'][1]['id'];
+$http('/planer.php?c=' . urlencode($other), 'o');
+t($stored($OWNER) === $snap, 'GET (auch andere Con ansehen, Schnellstart, Export) schreibt nichts');
 preg_match('/name="_csrf" value="([^"]+)"/', $html, $mm);
 $csrf = $mm[1] ?? '';
 t($csrf !== '', 'Formulare tragen das CSRF-Token');
 $post = ['action' => 'notes_save', 'con' => $pid, 'notes' => 'per HTTP'];
-[$c1] = $http('/conplan.php', 'o', $post);
-[$c2] = $http('/conplan.php', 'o', $post + ['_csrf' => $csrf], ['Origin: https://evil.example']);
-[$c3] = $http('/conplan.php', 'a', $post + ['_csrf' => $csrf]);
-t($c1 === 403 && $c2 === 403 && $c3 === 403 && con_read_raw(con_file($OWNER)) === $snap, 'POST ohne Token, von fremder Herkunft oder ohne Zugang abgelehnt');
-[$c1, , $h1] = $http('/conplan.php', 'o', $post + ['_csrf' => $csrf, 'tab' => 'notes']);
+[$c1] = $http('/planer.php', 'o', $post);
+[$c2] = $http('/planer.php', 'o', $post + ['_csrf' => $csrf], ['Origin: https://evil.example']);
+[$c3] = $http('/planer.php', 'a', $post + ['_csrf' => $csrf]);
+t($c1 === 403 && $c2 === 403 && $c3 === 403 && $stored($OWNER) === $snap, 'POST ohne Token, von fremder Herkunft oder mit fremdem Token abgelehnt');
+[$c, $pg] = $http('/planer.php', 'r'); preg_match('/name="_csrf" value="([^"]+)"/', $pg, $m2);
+$http('/planer.php', 'r', ['action' => 'notes_save', 'con' => $pid, 'notes' => 'fremd', '_csrf' => $m2[1] ?? '']);
+t($stored($OWNER) === $snap, 'POST eines anderen Kontos auf eine fremde Plan-Nummer ändert nichts');
+[$c1, , $h1] = $http('/planer.php', 'o', $post + ['_csrf' => $csrf, 'tab' => 'notes']);
 $d = con_load($OWNER);
 t($c1 === 303 && strpos($h1, '#notes') !== false && $d['plans'][con_index($d, $pid)]['notes'] === 'per HTTP', 'POST mit Token speichert und leitet weiter');
 // gleichzeitige Anfragen über den Server
 $count = count($d['plans'][con_index($d, $pid)]['expenses']);
 $mh = curl_multi_init(); $hs = [];
 for ($i = 0; $i < 12; $i++) {
-    $ch = curl_init('http://127.0.0.1:' . $port . '/conplan.php');
+    $ch = curl_init('http://127.0.0.1:' . $port . '/planer.php');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => "$tmp/o", CURLOPT_HTTPHEADER => ['User-Agent: Test'], CURLOPT_POSTFIELDS => http_build_query(['action' => 'exp_save', 'con' => $pid, 'title' => "par$i", 'amount' => '1', '_csrf' => $csrf])]);
     curl_multi_add_handle($mh, $ch); $hs[] = $ch;
 }
@@ -486,16 +559,69 @@ $d = con_load($OWNER);
 t(count($d['plans'][con_index($d, $pid)]['expenses']) === $count + 12, '12 gleichzeitige Anfragen: alle 12 Ausgaben gespeichert');
 // Import über das Formular: erst Vorschau (ohne Speichern), dann übernehmen
 file_put_contents($tmp . '/imp.json', json_encode(['format' => CON_EXPORT_FORMAT, 'version' => 3, 'plans' => [['name' => 'Aus Datei', 'expenses' => [['title' => 't', 'amount' => 3]]]]]));
-$snap = con_read_raw(con_file($OWNER));
-[$c1, $prev] = $http('/conplan.php', 'o', ['action' => 'import_preview', 'con' => $pid, '_csrf' => $csrf, 'file' => new CURLFile($tmp . '/imp.json', 'application/json', 'imp.json')]);
+$snap = $stored($OWNER);
+[$c1, $prev] = $http('/planer.php', 'o', ['action' => 'import_preview', 'con' => $pid, '_csrf' => $csrf, 'file' => new CURLFile($tmp . '/imp.json', 'application/json', 'imp.json')]);
 preg_match('/name="payload" value="([^"]+)"/', $prev, $mm);
-t($c1 === 200 && strpos($prev, 'Aus Datei') !== false && !empty($mm[1]) && con_read_raw(con_file($OWNER)) === $snap, 'Import-Vorschau speichert nichts');
-$http('/conplan.php', 'o', ['action' => 'import_apply', 'con' => $pid, '_csrf' => $csrf, 'payload' => $mm[1] ?? '']);
+t($c1 === 200 && strpos($prev, 'Aus Datei') !== false && !empty($mm[1]) && $stored($OWNER) === $snap, 'Import-Vorschau speichert nichts');
+$http('/planer.php', 'o', ['action' => 'import_apply', 'con' => $pid, '_csrf' => $csrf, 'payload' => $mm[1] ?? '']);
 t(in_array('Aus Datei', array_column(con_load($OWNER)['plans'], 'name'), true), 'Import nach Bestätigung übernommen');
-[$c1, $body] = $http('/conplan.php', 'o', ['action' => 'pack_toggle', 'con' => $pid, 'id' => $d['plans'][con_index($d, $pid)]['packing'][0]['id'], 'dir' => 'go', 'on' => '1', 'ajax' => '1', '_csrf' => $csrf]);
+[$c1, $body] = $http('/planer.php', 'o', ['action' => 'pack_toggle', 'con' => $pid, 'id' => $d['plans'][con_index($d, $pid)]['packing'][0]['id'], 'dir' => 'go', 'on' => '1', 'ajax' => '1', '_csrf' => $csrf]);
 t($c1 === 200 && json_decode($body, true) === ['ok' => true], 'Packliste ohne Neuladen');
 
+// ================= Kalender-Abo =================
+$do(['action' => 'con_save', 'id' => $pid, 'name' => 'GeheimerPlanDerBesitzerin', 'currency' => 'EUR', 'start' => '2027-05-01']);
+[$c, $pg] = $http('/planer.php', 'o');
+t(strpos($pg, 'Ausgeschaltet.') !== false && !con_feed_info($OWNER), 'Kalender-Abo: Standard aus');
+[$c, $pg] = $http('/planer.php', 'o', ['action' => 'feed_create', '_csrf' => $csrf]);
+preg_match('/planer\.php\?feed=([0-9a-f]{48})/', $pg, $fm);
+$token = $fm[1] ?? '';
+$row = $db->query('SELECT hash FROM planer_feeds WHERE user_id = ' . (int)$OWNER)->fetchColumn();
+t($c === 200 && $token !== '' && $row === hash('sha256', $token), 'Abo einschalten: Adresse einmal angezeigt, nur die Prüfsumme gespeichert');
+[$c, $pg] = $http('/planer.php', 'o'); t($token !== '' && strpos($pg, $token) === false, 'später nicht mehr abrufbar');
+[$c, $ics, $hd] = $http('/planer.php?feed=' . $token, 'g');
+$ics = str_replace("\r\n ", '', $ics);
+t($c === 200 && stripos($hd, 'text/calendar') !== false && strpos($ics, 'GeheimerPlanDerBesitzerin') !== false && strpos($ics, 'Neu reise') === false, 'Abruf ohne Anmeldung: eigene Pläne, keine fremden');
+foreach (['lauter Nullen' => '?feed=' . str_repeat('0', 48), 'zu kurz' => '?feed=abc', 'Liste' => '?feed[]=1'] as $what => $bad) { [$c] = $http('/planer.php' . $bad, 'g'); t($c === 404, "Abo: unbekannte Adresse 404 ($what)"); }
+if ((time() % 60) > 56) sleep(4);
+$db->prepare('UPDATE planer_feeds SET minute = ?, hits = ? WHERE user_id = ?')->execute([intdiv(time(), 60), CON_FEED_PER_MIN, $OWNER]);
+[$c] = $http('/planer.php?feed=' . $token, 'g');
+t($c === 429, 'Abo: Grenze je Minute');
+$db->prepare('UPDATE planer_feeds SET hits = 0 WHERE user_id = ?')->execute([$OWNER]);
+$rtoken = con_feed_create($RICH);
+t(con_feed_serve($rtoken)[0] === 200, 'Abo eines Mitglieds');
+$db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$RICH]);
+t(con_feed_serve($rtoken)[0] === 404, 'gesperrtes Konto: Abo 404');
+[$c] = $http('/planer.php', 'r'); t($c === 302, 'gesperrtes Konto: Seite nur nach neuer Anmeldung');
+$db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$RICH]);
+set_setting('planer_on', '0');
+t(con_feed_serve($token)[0] === 404, 'Planer pausiert: Abo 404');
+$http('/__login?uid=' . $RICH, 'r2'); [$c] = $http('/planer.php', 'r2'); [$c2] = $http('/planer.php', 'o');
+t($c === 503 && $c2 === 200, 'Planer pausiert: Mitglieder 503, Verwaltung sieht weiter');
+set_setting('planer_on', '1');
+set_setting('maintenance', '1'); set_setting('maintenance_from', ''); set_setting('maintenance_until', '');
+t(con_feed_serve($token)[0] === 404, 'Wartung: Abo 404');
+[$c] = $http('/planer.php', 'r2'); t($c === 503, 'Wartung: Seite 503');
+set_setting('maintenance', '0');
+$new = con_feed_create($OWNER);
+t(con_feed_serve($token)[0] === 404 && con_feed_serve($new)[0] === 200, 'neue Adresse: alte gilt nicht mehr');
+[$c] = $http('/planer.php', 'o', ['action' => 'feed_revoke', '_csrf' => $csrf]);
+t($c === 303 && con_feed_serve($new)[0] === 404 && !con_feed_info($OWNER), 'widerrufen: 404');
+
+// ================= Datenauskunft, Konto löschen =================
+require_once $root . '/inc/modules/me.php';
+con_transaction($RICH, function (array &$d) { $d['plans'][] = con_fill(con_blank(['name' => 'Wird gelöscht'])); });
+$exp = me_export(user_load($RICH));
+t(isset($exp['ghostplaner']['plans']) && count($exp['ghostplaner']['plans']) >= 1 && strpos(json_encode($exp['ghostplaner']), 'GeheimerPlanDerBesitzerin') === false && !isset($exp['ghostplaner']['hash']), 'Datenauskunft: eigene Pläne, keine fremden');
+con_feed_create($RICH);
+save_json(con_file($RICH), ['version' => 3, 'plans' => []]);
+require_once $root . '/inc/modules/konto_loeschen.php';
+$ownerBefore = $stored($OWNER);
+konto_loeschen(user_load($RICH));
+$left = 0; foreach (['planer_accounts', 'planer_plans', 'planer_feeds'] as $tb) $left += (int)$db->query('SELECT COUNT(*) FROM ' . $tb . ' WHERE user_id = ' . (int)$RICH)->fetchColumn();
+t($left === 0 && con_read_raw(con_file($RICH)) === null && $stored($OWNER) === $ownerBefore, 'Konto löschen: Pläne, Abo und alte Datei weg, andere unberührt');
+t(strpos((string)file_get_contents($root . '/datenschutz.php'), 'GhostPlaner') !== false, 'Datenschutzseite nennt den GhostPlaner');
+
 echo "\n" . ($fails ? "✘ $fails von $n Tests fehlgeschlagen ($engine)" : "✔ $n Tests bestanden ($engine)") . "\n";
-foreach (array_merge(json_glob(DATA_DIR . '/json/*'), json_glob(DATA_DIR . '/archive/*')) as $old) json_delete($old);
+$reset();
 @array_map('unlink', glob($tmp . '/sess_*') ?: []);
 exit($fails ? 1 : 0);

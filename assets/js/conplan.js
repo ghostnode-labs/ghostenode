@@ -11,6 +11,7 @@
 
     // ---------- Reiter (merkt sich die Auswahl in der Adresse; Pfeiltasten) ----------
     const bar = $('#cnTabs');
+    if (bar) {
     const tabs = $$('[data-tab]', bar).map(b => b.dataset.tab);
     function show(name) {
         if (!tabs.includes(name)) name = 'overview';
@@ -40,6 +41,7 @@
     if (!start) { try { start = localStorage.getItem('con-tab') || ''; } catch (e) { /* ohne Speicher */ } }
     show(start || 'overview');
     window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+    }
 
     // ---------- Allgemeines ----------
     // Rückfragen (confirm/prompt) sind Browser-Dialoge: vorab übersetzen
@@ -130,6 +132,19 @@
         refreshExp();
     }
 
+    // ---------- Start-Ansicht: Pläne suchen und filtern ----------
+    const ps = $('#planSearch');
+    if (ps) {
+        const run = () => {
+            const q = ps.value.trim().toLowerCase(), art = $('#planArt').value, old = $('#planOld').checked;
+            let n = 0;
+            $$('.cn-plan').forEach(c => { const ok = (!q || c.dataset.search.includes(q)) && (!art || c.dataset.art === art) && (old || c.dataset.old !== '1'); c.hidden = !ok; if (ok) n++; });
+            $('#planNone').hidden = n > 0;
+        };
+        ['input', 'change'].forEach(ev => { ps.addEventListener(ev, run); $('#planArt').addEventListener(ev, run); $('#planOld').addEventListener(ev, run); });
+        run();
+    }
+
     // ---------- Zeitplan: nur Favoriten ----------
     const of = $('#onlyFav');
     if (of) of.addEventListener('change', () => {
@@ -161,7 +176,7 @@
         const calc = () => {
             const me = ++run;
             const q = new URLSearchParams(new FormData(est));
-            fetch('conplan.php?' + q, { credentials: 'same-origin' }).then(r => r.text()).then(html => {
+            fetch('planer.php?' + q, { credentials: 'same-origin' }).then(r => r.text()).then(html => {
                 const neu = new DOMParser().parseFromString(html, 'text/html').getElementById('estResult');
                 if (neu && me === run) $('#estResult').innerHTML = neu.innerHTML;
             }).catch(() => { /* der Knopf „Ausrechnen“ geht weiterhin */ });
@@ -175,7 +190,7 @@
         const info = $('[data-fxinfo]');
         const form = fxb.closest('form');
         const body = new URLSearchParams({ action: 'fx_suggest', _csrf: (form.elements._csrf || {}).value || '' });
-        fetch('conplan.php', { method: 'POST', credentials: 'same-origin', body }).then(r => r.json()).then(j => {
+        fetch('planer.php', { method: 'POST', credentials: 'same-origin', body }).then(r => r.json()).then(j => {
             if (j.error) { info.textContent = T(j.error); return; }
             let n = 0;
             $$('[data-fx]', form).forEach(i => { if (j.rates[i.dataset.fx]) { i.value = j.rates[i.dataset.fx].replace('.', ','); n++; } });
