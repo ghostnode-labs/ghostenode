@@ -402,6 +402,7 @@ else {
     t(err(fn() => mwh_enqueue($own, ['tokens' => json_encode([$an['wh']]), 'hooks' => json_encode([$osfw])], true)) !== '', 'eigene Datei nie an SFW-Webhook');
     $sent = []; $tick(); $r = mwh_enqueue($own, ['tokens' => json_encode([$an['wh']]), 'hooks' => json_encode([$hO])], true); mwh_run($oid);
     t($sent === [] && isset($r['bestaetigen']), 'eigene Datei: ohne Bestätigung geht nichts raus');
+    mbx_thumbs([mbx_item($id)]);   // die Vorschau, die der Dialog zeigt
     mwh_confirm($own, $r['bestaetigen']['job'], $r['bestaetigen']['code'], true, true); mwh_run($oid);
     t(count($sent) === 1 && str_contains($sent[0]['body'], 'filename="bild-') && !str_contains($sent[0]['body'], 'Urlaubsfoto') && !str_contains($sent[0]['body'], 'GPSORTSMARKER'), 'eigene Datei gesendet: ohne Dateiname und ohne Aufnahmedaten');
     $uf = $u($F);

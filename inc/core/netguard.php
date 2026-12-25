@@ -95,6 +95,7 @@ function net_fetch(string $url, array $o = []): array {
             if ($code === 303 || (($code === 301 || $code === 302) && $method === 'POST')) { $method = 'GET'; $o['body'] = ''; }
             continue;
         }
+        if ($hop > 0) unset($r['unsent']);   // nach einer Weiterleitung ging die erste Anfrage schon raus
         $r['url'] = $url;
         $r['type'] = strtolower(trim(explode(';', (string)($r['headers']['content-type'] ?? ''))[0]));
         return $r;

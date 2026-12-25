@@ -164,6 +164,7 @@ function sb_rules(): array {
         'age_rx' => [
             '(?<![a-z0-9])' . $num . ' ?(?:yo|y o|yrs?|years?|year olds?|jahre?n?|jahrig[a-z]{0,2}|jaehrig[a-z]{0,2}|ans|anos|anni|yas|yasinda|let)(?![a-z])' . $dauer,
             '(?<![a-z0-9])(?:1[0-7]|[1-9]) ?j\\.(?![a-z0-9])',
+            '(?<![a-z0-9])(?:1[0-7]|[1-9])j(?![a-z0-9])',
             '(?<![a-z])' . $fr . ' ?ans(?![a-z])',
             '(?<![a-z])(?:age|aged|alter|age de|agee de) ?(?:' . $spelled . '|' . $fr . ')(?![a-z])',
             '(?<![a-z0-9])(?:1[0-7]|[1-9])[fy](?![a-z0-9])', '(?<![a-z0-9])f(?:1[0-7])(?![a-z0-9])',

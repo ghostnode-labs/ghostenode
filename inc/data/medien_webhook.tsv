@@ -78,6 +78,10 @@ Dateien aus dem eigenen Speicher kann nur die Besitzerin senden.	Files from the 
 Höchstens # Dateien aus dem eigenen Speicher auf einmal.	At most # files from the own storage at once.	# fichiers maximum du stockage personnel à la fois.	自分のストレージのファイルは一度に#件までです。
 Ohne Bestätigung nicht gesendet.	Not sent without confirmation.	Non envoyé sans confirmation.	確認がないため送信しませんでした。
 Nicht bestätigt.	Not confirmed.	Non confirmé.	未確認です。
+Die Datei wurde inzwischen geändert – bitte neu auswählen.	The file has changed in the meantime – please select it again.	Le fichier a changé entre-temps – sélectionnez-le à nouveau.	ファイルがその後変更されました。選び直してください。
+Nicht alle Vorschaubilder ließen sich laden – es wird nichts gesendet.	Not all previews could be loaded – nothing will be sent.	Tous les aperçus n’ont pas pu être chargés – rien ne sera envoyé.	一部のプレビューを読み込めませんでした。何も送信されません。
+Neuere	Newer	Plus récents	新しい
+Ältere	Older	Plus anciens	古い
 //18+
 Der Kanal ist altersbeschränkt und nur geprüfte Erwachsene haben Zugriff.	The channel is age-restricted and only verified adults have access.	Le salon est soumis à une limite d’âge et seuls des adultes vérifiés y ont accès.	このチャンネルは年齢制限があり、確認済みの成人のみがアクセスできます。
 Der Kanal ist nicht altersbeschränkt – nicht gesendet.	The channel is not age-restricted – not sent.	Le salon n’est pas soumis à une limite d’âge – rien n’a été envoyé.	チャンネルに年齢制限がないため、送信しませんでした。

@@ -138,11 +138,32 @@
         const tick = el('input', { type: 'checkbox' }), info = el('p', { className: 'mwh-msg' });
         info.setAttribute('role', 'alert');
         const go = el('button', { type: 'submit', className: 'btn btn-gold', textContent: 'Bestätigen und senden', disabled: true });
-        tick.addEventListener('change', () => { go.disabled = !tick.checked; });
+        // Haken und Knopf erst, wenn wirklich alle Vorschauen zu sehen sind
+        tick.disabled = true;
+        let left = c.dateien.length, broken = false;
+        // selbst holen (nicht per Bild-Adresse): sonst fängt medien-box.js Fehler ab und zeigt einen Platzhalter, der wie „geladen“ aussieht
+        const fail = () => {
+            if (broken) return;
+            broken = true; tick.disabled = true; tick.checked = false; go.disabled = true;
+            say('Nicht alle Vorschaubilder ließen sich laden – es wird nichts gesendet.', true, info);
+        };
+        const imgs = c.dateien.map(f => {
+            const i = el('img', { alt: f.name, width: 120, height: 120 });
+            i.addEventListener('load', () => { if (i.naturalWidth > 0 && --left === 0 && !broken) tick.disabled = false; }, { once: true });
+            i.addEventListener('error', fail);
+            const get = tries => fetch(f.bild, { credentials: 'same-origin', cache: 'no-store' }).then(r => {
+                if (r.status === 503 && tries < 8) return void setTimeout(() => { if (i.isConnected) get(tries + 1); }, 1500);   // noch in Arbeit
+                if (!r.ok || !/^image\//.test(r.headers.get('content-type') || '')) return fail();
+                return r.blob().then(b => { i.src = URL.createObjectURL(b); });
+            }).catch(fail);
+            get(0);
+            return i;
+        });
+        tick.addEventListener('change', () => { go.disabled = !tick.checked || broken || left > 0; });
         const stop = () => { api('wh_cancel', { job: c.job }).then(show).catch(x => say(x.message, true)); };
         const form = el('form', { className: 'mwh-dlgbox' }, [
             el('h2', { id: 'mwhDlgT', textContent: 'Vor dem Senden bestätigen' }),
-            el('ul', { className: 'mwh-files' }, c.dateien.map(f => el('li', {}, [el('img', { src: f.bild, alt: f.name, width: 120, height: 120 }), own('small', f.name)]))),
+            el('ul', { className: 'mwh-files' }, c.dateien.map((f, n) => el('li', {}, [imgs[n], own('small', f.name)]))),
             el('label', { className: 'mwh-check' }, [tick, el('span', { textContent: c.text })]),
             info,
             el('div', { className: 'mwh-acts' }, [go, btn('Abbrechen', '', () => { closeDialog(); stop(); })])]);
@@ -153,7 +174,7 @@
                 .catch(x => { go.disabled = false; say(x.message, true, info); });
         });
         mount(form, stop);
-        tick.focus();
+        $('button[type=button]', form).focus();
     }
     /** Dialog zwischen die Seitenleisten hängen; $onDismiss bei Escape bzw. Klick daneben */
     function mount(form, onDismiss) {
@@ -326,14 +347,18 @@
     }
 
     const audit = $('#mwhAuditBox');
-    if (audit) audit.addEventListener('toggle', () => {
-        if (!audit.open) return;
-        api('wh_audit').then(r => $('#mwhAudit').replaceChildren(...(r.protokoll.length ? r.protokoll.map(v => {
+    const auditPage = n => api('wh_audit', { seite: n }).then(r => {
+        $('#mwhAudit').replaceChildren(...(r.protokoll.length ? r.protokoll.map(v => {
             const li = el('li', {}, [own('b', v.wer), el('span', { textContent: v.was })]);
             li.append(own('small', v.detail + ' · ' + when(v.at)));
             return li;
-        }) : [el('li', { textContent: 'Keine Einträge.' })]))).catch(x => say(x.message, true, cardMsg));
-    });
+        }) : [el('li', { textContent: 'Keine Einträge.' })]));
+        const nav = [];
+        if (r.seite > 1) nav.push(btn('Neuere', '', () => auditPage(r.seite - 1)));
+        if (r.mehr) nav.push(btn('Ältere', '', () => auditPage(r.seite + 1)));
+        $('#mwhAuditNav').replaceChildren(...nav);
+    }).catch(x => say(x.message, true, cardMsg));
+    if (audit) audit.addEventListener('toggle', () => { if (audit.open) auditPage(1); });
 
     renderList();
     renderJobs();

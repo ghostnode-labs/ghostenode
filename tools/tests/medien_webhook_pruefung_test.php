@@ -314,10 +314,10 @@ check('N2: Altersangaben, weitere Begriffe und Schreibweisen werden nicht angeno
     if ($left) echo '      angenommen: ' . implode(' | ', $left) . "\n";
     return !$left;
 });
-check('N2: exakte Namen und Kürzel im Wort bleiben, ganze Kürzel nicht', function () {
+check('N2: exakte Namen bleiben; Kürzel im Schlagwort nur ganz', function () {
     $ok = array_filter(['kid_icarus', 'kid_buu', 'billy_the_kid', 'ursa_minor', 'jc_denton', 'no_minors'], fn($w) => nsfw_minor_term($w) || !mwh_text_ok($w));
     if ($ok) echo '      gesperrt: ' . implode(' | ', $ok) . "\n";
-    return !$ok && mwh_text_ok('react js tutorial') && nsfw_minor_term('js') && nsfw_minor_term('jk') && !mwh_text_ok('12 J.') && mwh_text_ok('12 Uhr, Version 2.0, c h a t');
+    return !$ok && !mwh_text_ok('react js tutorial') && !nsfw_minor_tag('react_js') && nsfw_minor_term('js') && nsfw_minor_term('jk') && !mwh_text_ok('12 J.') && mwh_text_ok('12 Uhr, Version 2.0, c h a t');
 });
 check('N2: Galerie nutzt dieselben Wörter je Schlagwort', function () {
     $left = array_values(array_filter(['schooler', 'elementary_student', 'school-aged', 'imouto', 'bambina', 'девочка', 'сhild', 'niña', '小さい女の子'],
@@ -406,7 +406,8 @@ else {
     $np(); mwh_save($own, ['name' => 'Box18', 'url' => $url('7', 'g'), 'bereich' => 'nsfw', 'alter_ok' => 1, 'aktiv' => 1], true);
     $hB = (int)$db->query("SELECT id FROM mwh_hooks WHERE name = 'Box18'")->fetchColumn();
     $go = fn(array $tk) => mwh_enqueue($u($oid), ['tokens' => json_encode($tk), 'hooks' => json_encode([$hB]), 'einmal' => ''], true);
-    $conf = fn(array $r, bool $ticked = true, ?string $code = null) => err(fn() => mwh_confirm($u($oid), (int)$r['bestaetigen']['job'], $code ?? $r['bestaetigen']['code'], $ticked, true));
+    $view = function (array $r) { foreach ($r['bestaetigen']['dateien'] as $f) if ($row = mbx_item($f['id'])) { require_once __DIR__ . '/../../inc/modules/medien_box_bild.php'; if (!is_file(mbx_cache_file($row, 't'))) mbx_thumbs([$row]); } };
+    $conf = fn(array $r, bool $ticked = true, ?string $code = null) => ($ticked && $code === null ? $view($r) : null) ?? err(fn() => mwh_confirm($u($oid), (int)$r['bestaetigen']['job'], $code ?? $r['bestaetigen']['code'], $ticked, true));
     check('N1: anderes Konto mit Ablage-Recht kann keine Box-Dateien senden', function () use ($uF, $u, $oid, $F, $pl, $send, $hN, $fresh, &$sent, $items) {
         uperm_grant($u($oid), $F, 'medien.storagebox', null, '', ['via' => 'web']);
         $fresh(); $e = err(fn() => $send([$pl('Foto1.png', $F)], [$hN])); mwh_run($F);
@@ -445,8 +446,70 @@ else {
         $fresh(); $posts[4242] = [['wolf'], 's']; $conf($go([$bt('e926_4242.png', $oid)])); mwh_run($oid);
         return count($sent) === 1;
     });
+    // ---------- P2: die Bestätigung gilt für genau diese Fassung
+    $aborted = fn() => (int)$db->query("SELECT COUNT(*) FROM mwh_items WHERE status IN ('neu', 'warten', 'sendet')")->fetchColumn() === 0;
+    $grow = function (string $name) use ($box, $png) { file_put_contents("$box/$name", $png . 'neu' . random_bytes(40)); touch("$box/$name", time() + 100); clearstatcache(); mbx_index(); };
+    check('P2: fehlt die Datei, wird nichts eingereiht', function () use ($fresh, $go, $pl, $oid, $db) {
+        $fresh(); $t = $pl('Foto3.png', $oid); $db->exec("UPDATE medien_box SET hidden = 1 WHERE name = 'Foto3.png'");
+        $e = err(fn() => $go([$t])); $db->exec("UPDATE medien_box SET hidden = 0 WHERE name = 'Foto3.png'");
+        return $e !== '' && (int)$db->query('SELECT COUNT(*) FROM mwh_jobs')->fetchColumn() === 0;
+    });
+    check('P2: geändert zwischen Einreihen und Bestätigung → abgelehnt, Auftrag beendet', function () use ($fresh, $go, $bt, $conf, $view, $oid, $grow, $aborted, &$sent) {
+        $fresh(); $r = $go([$bt('Foto4.png', $oid)]); $view($r); $grow('Foto4.png');
+        $e = $conf($r); mwh_run($oid);
+        return str_contains($e, 'geändert') && $sent === [] && $aborted();
+    });
+    check('P2: geändert zwischen Bestätigung und Versand → nicht gesendet', function () use ($fresh, $go, $bt, $conf, $oid, $grow, $aborted, &$sent) {
+        $fresh(); $r = $go([$bt('Foto5.png', $oid)]); if ($conf($r) !== '') return false;
+        $grow('Foto5.png'); mwh_run($oid);
+        return $sent === [] && $aborted();
+    });
+    check('P2: gleiche Größe und Zeit, anderer Inhalt → Prüfsumme lehnt ab', function () use ($fresh, $go, $bt, $conf, $oid, $box, $aborted, &$sent, $db) {
+        $fresh(); $r = $go([$bt('Foto6.png', $oid)]); if ($conf($r) !== '') return false;
+        $f = "$box/Foto6.png"; $m = filemtime($f); $d = (string)file_get_contents($f); $d[strlen($d) - 1] = 'y'; file_put_contents($f, $d); touch($f, $m); clearstatcache(); mwh_run($oid);
+        return $sent === [] && $aborted() && str_contains((string)$db->query('SELECT fehler FROM mwh_items')->fetchColumn(), 'geändert');
+    });
+    check('P2: ohne erzeugte Vorschau keine Bestätigung', function () use ($fresh, $go, $bt, $oid, $u, &$sent) {
+        $fresh(); $r = $go([$bt('Foto7.png', $oid)]);
+        return err(fn() => mwh_confirm($u($oid), (int)$r['bestaetigen']['job'], $r['bestaetigen']['code'], true, true)) !== '' && $sent === [];
+    });
+    // ---------- P1: Box-Namen streng
+    check('P1: Kürzel im Dateinamen sperren die Datei', function () {
+        $left = array_values(array_filter(['jk_girl.jpg', 'cute_jk.jpg', 'jk nude.jpg', 'nude jc sex.jpg'], fn($n) => !mbx_blocked($n)));
+        if ($left) echo '      erlaubt: ' . implode(' | ', $left) . "\n";
+        return !$left;
+    });
     unset($GLOBALS['__ma_sftp_direct'], $GLOBALS['__ma_sftp_cwd']);
 }
+
+// ---------- P1: Freitext und Sperrliste streng, nur Galerie-Schlagwörter gelockert
+check('P1: Kürzel im Freitext gesperrt, als Teil eines Schlagworts in der Galerie erlaubt', function () {
+    $left = array_values(array_filter(['jk_girl', 'cute_jk', 'jk nude', 'nude jc sex', 'JK bitch', 'jc sex'], fn($t) => mwh_text_ok($t) || !nsfw_minor_term($t)));
+    if ($left) echo '      erlaubt: ' . implode(' | ', $left) . "\n";
+    return !$left && !nsfw_minor_tag('react_js') && nsfw_minor_tag('jk') && nsfw_minor_tag('js');
+});
+// ---------- P3
+check('P3: nach einer Weiterleitung nie „nicht gesendet“', function () {
+    $old = $GLOBALS['__net_http'];
+    $GLOBALS['__net_http'] = fn(string $m, string $url) => str_ends_with($url, '/a') ? ['code' => 307, 'headers' => ['location' => 'https://example.org/b']] : ['code' => 0, 'error' => 'x', 'unsent' => true];
+    $two = net_fetch('https://example.org/a', ['method' => 'POST', 'body' => 'x', 'redirects' => 3]);
+    $one = net_fetch('https://example.org/b', ['method' => 'POST', 'body' => 'x']);
+    $GLOBALS['__net_http'] = $old;
+    return empty($two['unsent']) && !empty($one['unsent']);
+});
+// ---------- P4
+check('P4: weitere Begriffe im Freitext', function () {
+    $left = array_values(array_filter(['preschool', 'cunny', '14J', 'sie 14j', 'lil girl'], 'mwh_text_ok'));
+    if ($left) echo '      angenommen: ' . implode(' | ', $left) . "\n";
+    return !$left && mwh_text_ok('Hallo zusammen, 4 Bilder');
+});
+// ---------- P5
+check('P5: Protokoll der Besitzerin blättert zu je 100', function () use ($db, $u, $oid) {
+    $db->exec('DELETE FROM mwh_audit');
+    for ($i = 1; $i <= 150; $i++) mwh_protocol($u($oid), 'Probe', "Nr $i", false);
+    $a = mwh_api($u($oid), 'wh_audit', [], true); $b = mwh_api($u($oid), 'wh_audit', ['seite' => 2], true);
+    return count($a['protokoll']) === 100 && $a['mehr'] === true && count($b['protokoll']) === 50 && $b['mehr'] === false && $b['protokoll'][49]['detail'] === 'Nr 1';
+});
 
 rmrf($tmp);
 echo "\n" . ($fails ? "$fails von $n FEHLGESCHLAGEN" : "Alle $n bestanden") . " ($engine)\n";

@@ -210,11 +210,12 @@ const NSFW_MINOR_WORDS = ['minor', 'minors', 'cubs', 'kiddie', 'kiddies', 'kiddo
                           'grade_schooler', 'grade_schoolers', 'gradeschooler', 'gradeschool', 'elementary_schooler', 'elementary_schoolers', 'elementaryschooler',
                           'primary_schooler', 'primary_schoolers', 'middle_schooler', 'middle_schoolers', 'middleschooler', 'high_schooler', 'high_schoolers', 'highschooler',
                           'preschooler', 'preschoolers', 'schooler', 'schoolers', 'elementary_student', 'elementary_students', 'school_aged', 'school_age', 'little_sister', 'little_sisters',
-                          'imouto', 'bambina', 'bambine', 'bambino', 'bambini', 'menor_de_edad', 'menores_de_edad', 'barely_legal'];
+                          'imouto', 'bambina', 'bambine', 'bambino', 'bambini', 'menor_de_edad', 'menores_de_edad', 'barely_legal',
+                          'preschool', 'cunny', 'lil_girl', 'lil_girls', 'lil_boy', 'lil_boys'];
 /** dieselben Begriffe in anderen Schriften bzw. mit Sonderzeichen (Galerie und Versand; GhostSearch führt sie in seinen eigenen Listen) */
 const NSFW_MINOR_FOREIGN_WORDS = ['niña', 'niñas', 'niño', 'niños'];
 const NSFW_MINOR_FOREIGN_PARTS = ['девочк', 'мальчик', 'школьни', 'ребенок', 'ребёнок', 'детск', 'лоли', '小さい女の子', '小さい男の子'];
-/** „js“, „jc“, „jk“ sind gewöhnliche Kürzel: sie zählen nur als ganzes Schlagwort */
+/** „js“, „jc“, „jk“ sind in Galerie-Schlagwörtern oft gewöhnliche Kürzel: dort (nsfw_minor_tag) zählen sie nur als ganzes Schlagwort, sonst überall streng */
 const NSFW_MINOR_WHOLE_ONLY = ['js', 'jc', 'jk'];
 /** exakte Namen, die ein Listenwort enthalten, aber keine Minderjährigen meinen (nur als ganzes Schlagwort) */
 const NSFW_MINOR_EXCEPTIONS = ['kid_icarus', 'kid_buu', 'billy_the_kid', 'ursa_minor', 'jc_denton', 'no_minors'];
@@ -231,7 +232,7 @@ const NSFW_MINOR_INFIX_MORE = ['pedophil', 'paedophil', 'prepubescen', 'kinderga
  * auch in Mehrzahl („cubs“, „babies“); eindeutige Stämme als Wortteil („lolis“, „#TeenLoli“); japanische Begriffe der Pixiv-Liste als Teilwort.
  * Solche Einträge bleiben in der Ansicht der Besitzerin immer gesperrt – im Zweifel bleibt ein Eintrag (Fehlalarm kostet nur einen Filter).
  */
-function nsfw_minor_term(string $t, bool $words = false): bool {
+function nsfw_minor_term(string $t, bool $words = false, bool $tag = false): bool {
     if (class_exists('Normalizer')) { $n = Normalizer::normalize($t, Normalizer::FORM_KC); if (is_string($n)) $t = $n; }
     $t = mb_strtolower($t);
     $whole = trim($t, " _#");
@@ -244,17 +245,18 @@ function nsfw_minor_term(string $t, bool $words = false): bool {
         foreach (NSFW_PIXIV_BLOCK_JA as $b) if (!preg_match('/^[a-z]+$/', $b) && mb_strpos($t, $b) !== false) return true;
         if (preg_match(NSFW_PIXIV_BLOCK_RX, $t) !== 0) return true;
     }
-    static $all = null, $phrases = [], $infix = [];
-    if ($all === null) {   // Listen nur einmal zerlegen: die Prüfung läuft je Schlagwort eines Beitrags
-        $all = [];
-        foreach (array_merge(NSFW_FORCED_BLACKLIST, NSFW_HARD_BLACKLIST, array_diff(NSFW_MINOR_WORDS, NSFW_MINOR_WHOLE_ONLY), NSFW_MINOR_FOREIGN_WORDS) as $b) {
-            $all[$b] = true;
+    static $lists = [];
+    if (!isset($lists[(int)$tag])) {   // Listen nur einmal je Modus zerlegen: die Prüfung läuft je Schlagwort eines Beitrags
+        $al = []; $ph = [];
+        $src = array_merge(NSFW_FORCED_BLACKLIST, NSFW_HARD_BLACKLIST, NSFW_MINOR_WORDS, NSFW_MINOR_FOREIGN_WORDS);
+        foreach ($tag ? array_diff($src, NSFW_MINOR_WHOLE_ONLY) : $src as $b) {
+            $al[$b] = true;
             $bw = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', $b) ?: [], 'strlen'));
-            if ($bw) $phrases['_' . implode('_', $bw) . '_'] = true;
+            if ($bw) $ph['_' . implode('_', $bw) . '_'] = true;
         }
-        $phrases = array_keys($phrases);
-        $infix = array_merge(NSFW_MINOR_INFIX, NSFW_MINOR_INFIX_MORE);
+        $lists[(int)$tag] = [$al, array_keys($ph), array_merge(NSFW_MINOR_INFIX, NSFW_MINOR_INFIX_MORE)];
     }
+    [$all, $phrases, $infix] = $lists[(int)$tag];
     $leet = ['0' => 'o', '1' => 'l', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '@' => 'a', '$' => 's', '!' => 'i'];
     $vars = [$t, strtr($t, $leet), strtr($t, ['1' => 'i'] + $leet)];
     // gleich aussehende Buchstaben anderer Schriften in sonst lateinischen Wörtern („сhild“), Zeichen mitten im Wort („mi.nor“), einzeln geschrieben („c h i l d“)
@@ -288,7 +290,7 @@ function nsfw_minor_tag(string $t): bool {
     if (isset($seen[$t])) return $seen[$t];
     if (count($seen) > 20000) $seen = [];
     // reine ASCII-Wörter: nsfw_minor_defr lief in nsfw_allowed schon über alle Schlagwörter zusammen, japanische Begriffe kommen nicht vor
-    return $seen[$t] = nsfw_minor_term((string)preg_replace('/(?<![a-z])young[ _]adults?(?![a-z])/', 'adult', $t), !preg_match('/[^\x20-\x7e]/', $t));
+    return $seen[$t] = nsfw_minor_term((string)preg_replace('/(?<![a-z])young[ _]adults?(?![a-z])/', 'adult', $t), !preg_match('/[^\x20-\x7e]/', $t), true);
 }
 
 /** wirksame Blacklist der Galerie: sonst vollständig; für die Besitzerin ohne Filter nur die Einträge, die Minderjährige betreffen */
