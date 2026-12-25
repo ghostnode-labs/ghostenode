@@ -22,14 +22,15 @@ try {
     $data = con_load($uid);
 } catch (ConStoreError $e) { $fail($e); }
 
-$cid = (string)($_GET['c'] ?? $_POST['con'] ?? $data['active']);
+$str = function ($v, string $def = ''): string { return is_string($v) ? $v : $def; };   // Listen in Parametern werden ignoriert
+$cid = $str($_GET['c'] ?? $_POST['con'] ?? null, $data['active']);
 if (con_index($data, $cid) === null) $cid = $data['active'];
 
 // ---------- Exporte (nur lesen) ----------
 if (isset($_GET['export'])) {
     $con = $data['plans'][con_index($data, $cid)];
     $slug = trim((string)preg_replace('/[^a-z0-9]+/i', '_', $con['name']), '_') ?: 'con';
-    $kind = (string)$_GET['export'];
+    $kind = $str($_GET['export']);
     $send = function (string $type, string $name, string $body) { header('Content-Type: ' . $type); header('Content-Disposition: attachment; filename="' . $name . '"'); header('X-Content-Type-Options: nosniff'); echo $body; exit; };
     if ($kind === 'ics') $send('text/calendar; charset=utf-8', $slug . '_zeitplan.ics', con_export_ics($con));
     if ($kind === 'json') $send('application/json; charset=utf-8', $slug . '.json', con_export_json($data, $cid));
@@ -41,7 +42,7 @@ if (isset($_GET['export'])) {
 $import_preview = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
-    $tab = preg_replace('/\W/', '', (string)($_POST['tab'] ?? 'overview'));
+    $tab = preg_replace('/\W/', '', $str($_POST['tab'] ?? null, 'overview'));
     $query = ['c' => $cid];
     try {
         if ($act === 'fx_suggest') {   // Kursvorschlag (EZB) – ändert nichts an den Con-Daten

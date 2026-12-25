@@ -41,7 +41,7 @@ tpl_modal_open('conModal', 'Con bearbeiten', 'con_save', false, '640px'); ?>
     <label class="field cn-f">Webseite<input type="text" name="website" maxlength="300" placeholder="https://…" inputmode="url"></label>
     <label class="field cn-f">Hotel / Unterkunft<input type="text" name="hotel" maxlength="200"></label>
     <div class="cn-row">
-        <label class="field cn-f">Währung vor Ort<select name="currency" data-no-i18n><?php foreach (CON_CURRENCIES as $k => $s) echo '<option value="' . $k . '">' . $k . ' (' . e($s) . ')</option>'; ?></select></label>
+        <label class="field cn-f">Währung vor Ort<select name="currency" data-no-i18n data-rates="<?php echo e(json_encode((object)$con['rates'])); ?>"><?php foreach (CON_CURRENCIES as $k => $s) echo '<option value="' . $k . '">' . $k . ' (' . e($s) . ')</option>'; ?></select></label>
         <label class="field cn-f">Kurs: 1 Fremdwährung = … €<input type="text" name="fx_rate" inputmode="decimal" placeholder="z. B. 0,92"></label>
         <label class="field cn-f">Puffer (%)<input type="number" name="buffer_pct" min="0" max="100"></label>
     </div>

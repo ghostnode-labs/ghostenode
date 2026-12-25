@@ -230,6 +230,7 @@ function con_do(array &$data, string $cid, array $p): array {
             $st = $p['status'];
             if ($st === 'paid') { if ($e['currency'] !== 'EUR' && con_rate_str($e['rate']) === '' && ($m = con_rate_for($con, $e['currency'])) !== null) { $e['rate'] = con_rate_str($m / 1000000); $e['rate_auto'] = true; } }
             elseif (!empty($e['rate_auto'])) { $e['rate'] = ''; $e['rate_auto'] = false; }
+            if ($st !== 'paid' && $e['cents'] > 0 && array_sum(array_column($e['payments'], 'cents')) >= $e['cents']) throw new InvalidArgumentException('Es ist schon alles gezahlt – bitte erst die Zahlungen löschen.');
             if ($st === 'planned' && $e['payments']) throw new InvalidArgumentException('Es gibt schon Teilzahlungen – bitte erst löschen.');
             if ($st !== 'paid' && !$e['plan_cents']) $e['plan_cents'] = $e['cents'];
             $e['status'] = $st;

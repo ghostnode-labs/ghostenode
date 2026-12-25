@@ -368,6 +368,22 @@ t(strpos($src, '$uid = con_require_access();') !== false && strpos($src, 'page_i
 $dash = (string)file_get_contents($root . '/dashboard.php');
 t(preg_match("/case 'conplan\.php':[^\\n]*\\n(?:[^\\n]*\\n){2}\\s*\\\$cuid = con_access\(\)/", $dash) === 1, 'Dashboard-Live-Info: dieselbe Zugangsprüfung');
 
+// ---------- keine Hilfsfelder im Speicher, Bestand bleibt bei der Besitzerin ----------
+t(strpos((string)con_read_raw(con_file($OWNER)), '"_me"') === false, 'keine internen Hilfsfelder in der gespeicherten Datei');
+foreach (array_merge(json_glob(DATA_DIR . '/json/*'), json_glob(DATA_DIR . '/archive/*')) as $old) json_delete($old);
+save_json(CON_FILE, ['version' => 2, 'active' => 'x', 'imported' => [], 'cons' => [['id' => 'x', 'name' => 'Bestand', 'expenses' => []]]]);
+con_transaction($RICH, function (array &$d) { $d['plans'][0]['notes'] = 'B zuerst'; });
+t(con_load($OWNER)['plans'][0]['name'] === 'Bestand' && con_load($RICH)['plans'][0]['name'] !== 'Bestand', 'speichert ein anderes Konto zuerst, bleibt der Bestand trotzdem bei der Besitzerin');
+con_transaction($OWNER, function (array &$d) {});
+json_delete(con_file($OWNER));
+t(con_load($OWNER)['plans'][0]['name'] !== 'Bestand', 'einmal übernommen wird der alte Stand nicht erneut eingelesen');
+$pid = 'x';
+save_json(con_file($OWNER), ['version' => 3, 'active' => 'x', 'plans' => [con_fill(con_blank(['id' => 'x']))]]);
+con_transaction($OWNER, function (array &$d) { con_do($d, 'x', ['action' => 'exp_save', 'title' => 'z', 'amount' => '10', 'status' => 'open']); });
+$zid = con_load($OWNER)['plans'][0]['expenses'][0]['id'];
+con_transaction($OWNER, function (array &$d) use ($zid) { con_do($d, 'x', ['action' => 'exp_payment', 'id' => $zid, 'amount' => '10']); });
+t(throws(function () use ($OWNER, $zid) { con_transaction($OWNER, function (array &$d) use ($zid) { con_do($d, 'x', ['action' => 'exp_status', 'id' => $zid, 'status' => 'open']); }); }), 'voll gezahlt per Teilzahlungen: „wieder offen“ erst nach Löschen der Zahlungen');
+
 // ---------- Layout-Abbildung con → conplan ----------
 $as($OWNER);
 $old = [['uid' => 'abc1234567', 'type' => 'con', 'size' => 'm', 'cfg' => ['x' => 1]], ['uid' => 'def1234567', 'type' => 'clock', 'size' => 's', 'cfg' => []]];
@@ -427,6 +443,7 @@ foreach (['o' => $OWNER, 'a' => $ADMIN2, 'r' => $RICH] as $jar => $uid) $http('/
 [$c1] = $http('/conplan.php', 'a'); [$c2] = $http('/conplan.php', 'r'); [$c3] = $http('/conplan.php', 'g'); [$c4] = $http('/conplan.php?export=json_all', 'r');
 t($c1 === 403 && $c2 === 403 && $c3 === 302 && $c4 === 403, 'HTTP: zweite Admin und Mitglied mit Recht 403 (auch Export), Gast zur Anmeldung');
 $x = '<img src=x onerror=alert(1)>"\'';
+con_transaction($OWNER, function (array &$d) { $d['plans'][] = con_fill(con_blank(['name' => 'Zweite'])); });
 $do(['action' => 'con_save', 'id' => $pid, 'name' => $x, 'city' => $x, 'currency' => 'EUR', 'start' => date('Y-m-d'), 'budget' => '100']);
 $do(['action' => 'exp_save', 'title' => $x, 'amount' => '1', 'docs' => $x, 'status' => 'open', 'due' => '2027-01-01']);
 $do(['action' => 'person_save', 'name' => mb_substr($x, 0, 40)]);
@@ -435,8 +452,9 @@ $do(['action' => 'sched_save', 'title' => $x, 'place' => $x, 'note' => $x, 'date
 $do(['action' => 'pack_add', 'group' => $x, 'text' => $x]);
 $do(['action' => 'notes_save', 'notes' => $x, 'hotel' => $x]);
 $do(['action' => 'pack_tpl_save', 'name' => $x]);
-$d = con_load($OWNER); $d['active'];
+$d = con_load($OWNER);
 $snap = con_read_raw(con_file($OWNER));
+[$cx] = $http('/conplan.php?c[]=1&msg[]=2&uid[]=3&undo=exp_undelete&export[]=1', 'o'); t($cx === 200, 'Listen statt Text in der Adresse stören nicht');
 [$code, $html] = $http('/conplan.php?c=' . urlencode($pid) . '&msg=' . urlencode($x) . '&error=' . urlencode($x) . '&wi_p=1&est=1&name=' . urlencode($x) . '&ticket=5', 'o');
 t($code === 200 && strpos($html, '<img src=x') === false && strpos($html, 'href="javascript:') === false, 'Seite 200, Eingaben überall maskiert (kein XSS)');
 t(!preg_match('/(Warning|Fatal error|Notice|Deprecated):/', $html), 'keine PHP-Meldungen auf der Seite');

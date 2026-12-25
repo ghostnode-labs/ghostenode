@@ -74,6 +74,13 @@
         });
     }
     document.addEventListener('change', e => { if (e.target.matches('[data-splitmode]')) splitModes(e.target.closest('form')); });
+    // andere Währung im Con-Dialog: nie den Kurs der vorigen Währung stehen lassen
+    document.addEventListener('change', e => {
+        const s = e.target.closest('select[data-rates]');
+        if (!s) return;
+        const known = s.form.elements.id.value ? JSON.parse(s.dataset.rates) : {};
+        s.form.elements.fx_rate.value = (known[s.value] || '').replace('.', ',');
+    });
     splitModes();
 
     // ---------- Ausgaben: Filter, Sortierung, Summe ----------

@@ -86,7 +86,7 @@ $asset = function (string $f) { return $f . '?v=' . (@filemtime(APP_ROOT . '/' .
     </header>
 
     <?php if (!empty($_GET['msg']) && is_string($_GET['msg'])): ?><div class="flash ok" role="status"><span><?php echo e($_GET['msg']); ?></span>
-        <?php if (in_array($_GET['undo'] ?? '', ['exp_undelete', 'con_undelete'], true)) echo con_btn((string)$_GET['undo'], $cf + ['id' => (string)($_GET['uid'] ?? ''), 'tab' => 'expenses'], gn_ui('neu-laden') . ' Rückgängig'); ?></div><?php endif; ?>
+        <?php if (in_array($_GET['undo'] ?? '', ['exp_undelete', 'con_undelete'], true)) echo con_btn((string)$_GET['undo'], $cf + ['id' => $str($_GET['uid'] ?? null), 'tab' => 'expenses'], gn_ui('neu-laden') . ' Rückgängig'); ?></div><?php endif; ?>
     <?php if (!empty($_GET['error']) && is_string($_GET['error'])): ?><div class="flash err" role="alert"><?php echo e($_GET['error']); ?></div><?php endif; ?>
     <?php if ($r['missing']): ?><div class="flash err cn-missing" role="alert"><span><b><?php echo count($r['missing']); ?> Ausgabe(n): Kurs fehlt</b></span> <span>Sie sind in keiner Summe enthalten.</span>
         <span data-no-i18n><?php echo e(implode(', ', array_unique(array_column($r['missing'], 'currency')))); ?></span> <a href="#expenses" data-tabjump="expenses">Kurs eintragen</a></div><?php endif; ?>

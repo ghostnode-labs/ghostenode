@@ -120,9 +120,12 @@ function con_file(int $uid): string {
     return DATA_DIR . '/json/conplan_u' . $uid . '.json';
 }
 
+/** Merker, welches Konto den Bestand von früher übernommen hat (mehr steht darin nicht) */
+const CON_LEGACY_MARK = DATA_DIR . '/json/conplan_legacy.json';
+
 /** Gehört der Bestand von früher (con_data.json, Archive) diesem Konto und ist er noch nicht übernommen? */
 function con_legacy_claim(int $uid): bool {
-    if (json_glob(DATA_DIR . '/json/conplan_u*.json')) return false;
+    if (con_read_raw(CON_LEGACY_MARK) !== null) return false;
     $o = auth_account();
     return $o !== null && (int)$o['id'] === $uid;
 }
@@ -194,6 +197,7 @@ function con_transaction(int $uid, callable $fn) {
         con_check_limits($before, $data, strlen((string)json_encode($before)), strlen((string)json_encode($data)));
         if ($raw !== null && (int)($arr['version'] ?? 1) < CON_VERSION) con_backup($source, $raw, max(1, (int)($arr['version'] ?? 1)));
         if (!save_json(con_file($uid), $data)) throw new ConStoreError('Die Con-Daten konnten nicht gespeichert werden.');
+        if ($legacy) save_json(CON_LEGACY_MARK, ['uid' => $uid, 'at' => time()]);
         return $ret;
     } finally {
         flock($h, LOCK_UN);
