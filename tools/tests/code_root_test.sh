@@ -178,7 +178,7 @@ for p in objects/ab/cd objects/pack/x.pack refs/heads/main packed-refs; do grep 
 [ "$(cat "$T/bk/code-spiegel.txt")" = "ghostnode-labs/mastodon https://github.com/ghostnode-labs/mastodon.git" ]; t $(( $? == 0 )) "Backup: Spiegel-Liste, unsaubere Namen ausgelassen"
 : > "$LOG"; ( W=$T/bk3; mkdir -p "$W"; CODE_BACKUP_FEHLER=0; . "$H" ); has "$LOG" '^runuser gn-code python3' && has "$LOG" '^runuser gn-code tar'; t $(( $? == 0 )) "Backup liest als Dienst-Benutzer"
 cp "$GHC_DATA/work/data/forgejo.db" "$T/db.voll"; python3 -I -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("drop table repository"); c.commit()' "$GHC_DATA/work/data/forgejo.db"
-( W=$T/bk4; mkdir -p "$W"; CODE_BACKUP_FEHLER=0; . "$H" >/dev/null 2>&1; [ "$CODE_BACKUP_FEHLER" = 1 ] && tar -tzf "$W/code-daten.tar.gz" | grep -q 'mastodon.git/objects/ab/cd' ); t $(( $? == 0 )) "Spiegel-Liste nicht lesbar: Fehler gemeldet und alles gesichert"
+( W=$T/bk4; mkdir -p "$W"; CODE_BACKUP_FEHLER=0; . "$H" >/dev/null 2>&1; [ "$CODE_BACKUP_FEHLER" = 1 ] && tar -tzf "$W/code-daten.tar.gz" | grep 'mastodon.git/objects/ab/cd' >/dev/null ); t $(( $? == 0 )) "Spiegel-Liste nicht lesbar: Fehler gemeldet und alles gesichert"
 cp "$T/db.voll" "$GHC_DATA/work/data/forgejo.db"
 ( W=$T/bk2; mkdir -p "$W"; CODE_BACKUP_FEHLER=0; echo kaputt > "$T/kaputt.db"; cp "$GHC_DATA/work/data/forgejo.db" "$T/db.ok"; cp "$T/kaputt.db" "$GHC_DATA/work/data/forgejo.db"; . "$H" 2>/dev/null; cp "$T/db.ok" "$GHC_DATA/work/data/forgejo.db"; [ "$CODE_BACKUP_FEHLER" = 1 ] ); t $(( $? == 0 )) "Backup-Fehler wird gemeldet"
 

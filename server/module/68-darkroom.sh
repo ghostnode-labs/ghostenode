@@ -434,15 +434,17 @@ if ($have && $sids) foreach ($DB::table("reports")->whereIn("object_type", ["App
     $o = $DB::table("user_oidc_mappings")->where("user_id", $r->user_id)->first();
     $reports[] = ["rid" => (int)$r->id, "sid" => (int)$r->object_id, "type" => (string)$r->type, "reporter" => $o ? (string)$o->oidc_id : ""];
 }
-if ($have && $S::hasTable("gn_report_log")) {   // Meldeprotokoll (dr_strip_trigger): auch Meldungen, deren Beitrag inzwischen gelöscht ist
+if ($S::hasTable("gn_report_log")) {   // Meldeprotokoll (dr_strip_trigger): auch Meldungen, deren Beitrag inzwischen gelöscht ist
     $DB::table("gn_report_log")->where("created_at", "<", date("Y-m-d H:i:s", time() - 7776000))->delete();
     $seen = array_fill_keys(array_map(fn($x) => $x["rid"], $reports), true);
     foreach ($DB::table("gn_report_log")->orderByDesc("rid")->limit(500)->get() as $l) {
         if (isset($seen[(int)$l->rid])) continue;
-        $rep = $DB::table("reports")->where("id", $l->rid)->first(); if ($rep && $rep->admin_seen !== null) continue;
-        $p = $DB::table("profiles")->where("id", $l->profile_id)->first(); if (!$p) continue;
-        $o = $DB::table("user_oidc_mappings")->where("user_id", $p->user_id)->first(); if (!$o || !in_array((string)$o->oidc_id, $subs, true)) continue;
-        $reports[] = ["rid" => (int)$l->rid, "sid" => (int)$l->sid, "type" => (string)$l->type, "reporter" => "", "sub" => (string)$o->oidc_id,
+        $rep = $DB::table("reports")->where("id", $l->rid)->first(); if ($rep && ($rep->admin_seen ?? null) !== null) continue;
+        $p = $DB::table("profiles")->where("id", $l->profile_id)->first();
+        $o = $p ? $DB::table("user_oidc_mappings")->where("user_id", $p->user_id)->first() : null;
+        $sub = $o ? (string)$o->oidc_id : "";
+        if ($l->type !== "underage" && !in_array($sub, $subs, true)) continue;   // „minderjährig“ immer – auch ohne Freigabe und ohne Konto
+        $reports[] = ["rid" => (int)$l->rid, "sid" => (int)$l->sid, "type" => (string)$l->type, "reporter" => "", "sub" => $sub,
             "gone" => !$DB::table("statuses")->where("id", $l->sid)->whereNull("deleted_at")->first()];
     }
 }
@@ -452,7 +454,7 @@ echo PHP_EOL, "GNSTRIP=", json_encode(["ok" => true, "posts" => $posts, "reports
 DR_STRIP_ACT='$DB = Illuminate\Support\Facades\DB::class;
 $in = json_decode((string)stream_get_contents(STDIN, 4194304), true); $in = is_array($in) ? $in : [];
 $ids = fn($k) => array_values(array_filter(is_array($in[$k] ?? null) ? $in[$k] : [], "is_int"));
-$res = ["ok" => true, "archived" => [], "restored" => [], "deleted" => [], "paths" => []];
+$res = ["ok" => true, "archived" => [], "restored" => [], "deleted" => [], "failed" => [], "paths" => []];
 $fresh = function ($id) { if (class_exists("App\\Services\\StatusService")) { try { App\Services\StatusService::del($id, true); } catch (Throwable $e) {} } };
 $row = fn($sid) => $DB::table("statuses")->where("id", $sid)->whereNull("deleted_at")->first();
 foreach ($ids("archive") as $sid) {
@@ -468,13 +470,20 @@ foreach (is_array($in["restore"] ?? null) ? $in["restore"] : [] as $r) {
     $res["restored"][] = $sid;
 }
 foreach ($ids("paths") as $sid) foreach ($DB::table("media")->where("status_id", $sid)->whereNull("deleted_at")->orderBy("id")->get() as $m) $res["paths"][(string)$sid][] = ["path" => (string)$m->media_path, "mime" => (string)$m->mime];
-foreach ($ids("delete") as $sid) {
-    foreach ($DB::table("media")->where("status_id", $sid)->get() as $m) foreach ([$m->media_path ?? "", $m->thumbnail_path ?? ""] as $p)
-        if (preg_match("#^public/[A-Za-z0-9_./-]{1,300}$#D", (string)$p) && strpos((string)$p, "..") === false) { $f = storage_path("app/" . $p); if (is_file($f) && !is_link($f)) unlink($f); }
-    $DB::table("media")->where("status_id", $sid)->delete();
+foreach ($ids("delete") as $sid) {   // „deleted“ = gelöscht oder nicht (mehr) vorhanden; bleibt eine Datei liegen, „failed“ (Zeilen bleiben für den nächsten Lauf)
+    $left = false;   // nur eigene Pfade werden angefasst; Fremdes (außerhalb public/) wird übergangen
+    foreach ($DB::table("media")->where("status_id", $sid)->get() as $m) foreach ([$m->media_path ?? "", $m->thumbnail_path ?? ""] as $p) {
+        if ((string)$p === "") continue;
+        if (!preg_match("#^public/[A-Za-z0-9_./-]{1,300}$#D", (string)$p) || strpos((string)$p, "..") !== false) continue;
+        $f = storage_path("app/" . $p);
+        if (is_file($f) && !is_link($f)) @unlink($f);
+        clearstatcache(true, $f);
+        if (file_exists($f) || is_link($f)) $left = true;
+    }
+    if (!$left) $DB::table("media")->where("status_id", $sid)->delete();   // sonst bleiben die Zeilen: der nächste Lauf versucht es wieder
     $DB::table("statuses")->where("id", $sid)->update(["deleted_at" => date("Y-m-d H:i:s"), "caption" => null, "scope" => "archived", "visibility" => "draft"]);
     $DB::table("status_archiveds")->where("status_id", $sid)->delete();
-    $fresh($sid); $res["deleted"][] = $sid;
+    $fresh($sid); $res[$left ? "failed" : "deleted"][] = $sid;
 }
 echo PHP_EOL, "GNSTRIPACT=", json_encode($res, JSON_UNESCAPED_SLASHES), PHP_EOL;'
 # root: Bilder sicher kopieren + Index schreiben („bauen“) bzw. alles leeren („leeren“). Argumente: Aktion, Ziel, Web-Gruppe, …
@@ -574,10 +583,10 @@ if act == "auftrag":   # was an der Quelle zu tun ist (Beitrags-Nummern → Dark
     li, ids, gesperrt = lists(), jload("GN_STRIP_IDS", {}), jload("GN_STRIP_GESPERRT", {})
     if li is None: li = {k: set() for k in LISTEN}; gesperrt = {}
     sid = lambda i: ids.get(i) if isinstance(ids.get(i), int) else None
-    weg = li["loeschen"] | li["beweis"]
+    weg = li["loeschen"] | li["beweis"] | li["freigegeben"]
     print(json.dumps({"archive": sorted(sid(i) for i in li["quelle"] - weg if sid(i)),
         "restore": [{"sid": v["sid"], "scope": v["scope"]} for i, v in gesperrt.items() if i not in li["quelle"] | weg],
-        "paths": sorted(sid(i) for i in li["beweis"] if sid(i)), "delete": sorted(sid(i) for i in li["loeschen"] if sid(i))})); sys.exit(0)
+        "paths": sorted(sid(i) for i in li["beweis"] if sid(i)), "delete": sorted(sid(i) for i in li["loeschen"] | li["freigegeben"] if sid(i))})); sys.exit(0)
 if act == "erledigt":   # Ergebnis der Handlungen merken (auch für die Meldung an die Webseite)
     r, ids, gesperrt, fertig = json.load(sys.stdin), jload("GN_STRIP_IDS", {}), jload("GN_STRIP_GESPERRT", {}), jload("GN_STRIP_ERLEDIGT", {})
     rev = {v: k for k, v in ids.items()}
@@ -595,8 +604,12 @@ def ablage(i): return os.path.join(sys.argv[4], i)
 if act == "stand":   # Meldungen (stdin) + was der Server bestätigt → an die Webseite; „geloescht“ nur, wenn nach dem Handeln gefragt (argv 5)
     meld, li, fertig = json.load(sys.stdin), lists() or {k: set() for k in LISTEN}, jload("GN_STRIP_ERLEDIGT", {})
     meld["gone"], meld["reopened"] = fertig.get("gone", []), fertig.get("reopened", [])
-    meld["sealed"] = sorted(i for i in li["beweis"] if os.path.isfile(os.path.join(ablage(i), "ok")))
-    meld["geloescht"] = sorted(i for i in li["freigegeben"] if not os.path.lexists(ablage(i))) if sys.argv[5] == "1" else []
+    try: da = os.listdir(sys.argv[4])
+    except OSError: da = []
+    meld["sealed"] = sorted(i for i in da if re.fullmatch(r"[0-9a-f]{24}", i) and os.path.isfile(os.path.join(ablage(i), "ok")))   # was wirklich daliegt
+    ids = jload("GN_STRIP_IDS", {})
+    meld["unbekannt"] = sorted(i for i in li["loeschen"] | li["freigegeben"] if not isinstance(ids.get(i), int))   # keine Zuordnung: nicht auffindbar
+    meld["geloescht"] = sorted(i for i in li["freigegeben"] if i in meld["gone"] and not os.path.lexists(ablage(i))) if sys.argv[5] == "1" else []
     print(json.dumps(meld)); sys.exit(0)
 if act == "freigeben":   # nach „Behörde verständigt“ wieder freigegeben: auch die Ablage für root löschen
     for i in (lists() or {}).get("freigegeben", ()):
@@ -672,7 +685,8 @@ if act == "melden":   # Meldungen des Darkrooms → mit den undurchsichtigen Bei
     for r in d.get("reports", [])[:500]:
         if not (isinstance(r, dict) and isinstance(r.get("rid"), int) and isinstance(r.get("sid"), int) and r["sid"] > 0 and r.get("type") in ("underage", "violence", "terrorism", "abusive")): continue
         sub = posts[r["sid"]]["sub"] if r["sid"] in posts else r.get("sub")   # nicht (mehr) exportiert: aus dem Meldeprotokoll
-        if not (isinstance(sub, str) and re.fullmatch(r"[1-9][0-9]{0,11}", sub)): continue
+        if sub == "" and r.get("type") == "underage": sub = "0"   # Konto nicht mehr zuzuordnen: trotzdem melden
+        if not (isinstance(sub, str) and re.fullmatch(r"0|[1-9][0-9]{0,11}", sub)): continue
         who, i = r.get("reporter"), tag("post|%d" % r["sid"], 24)
         ids[i] = r["sid"]
         out_list.append({"rid": r["rid"], "id": i, "sub": sub, "type": r["type"], "reporter": who if isinstance(who, str) and re.fullmatch(r"[1-9][0-9]{0,11}", who) else "", "gone": r.get("gone") is True})
@@ -774,14 +788,15 @@ dr_strip_nach() {   # dr_strip_nach UID – handeln und, falls etwas zu bestäti
 }
 dr_strip_quelle() {   # dr_strip_quelle UID – an der Quelle verbergen/herstellen/löschen, was die Webseite genannt hat (nie bei Not-Aus); 1 = nicht gelungen
     local auftrag erg weg
-    auftrag=$(dr_strip_py auftrag "$DR_STRIP_DIR" "${APP_USER:-}") || return 0
+    auftrag=$(dr_strip_py auftrag "$DR_STRIP_DIR" "${APP_USER:-}") || return 1
     case "$auftrag" in *'"archive": [], "restore": [], "paths": [], "delete": []'*) return 0 ;; esac
     erg=$(dr_strip_act <<<"$auftrag")
     case "$erg" in '{"ok":true,'*) ;; *) warn "GhostStrip: Handlung im Darkroom fehlgeschlagen (Protokoll: $PXF_LOG) – nächster Lauf."; return 1 ;; esac
     dr_strip_py erledigt "$DR_STRIP_DIR" "${APP_USER:-}" <<<"$erg" || return 1
+    case "$erg" in *'"failed":[]'*) ;; *'"failed":['*) warn "GhostStrip: Nicht alle Dateien ließen sich im Darkroom löschen (Protokoll: $PXF_LOG) – nächster Lauf." ;; esac
     case "$erg" in *'"paths":[]'*) return 0 ;; esac
     install -d -m 0700 "$DR_STRIP_BEWEIS"
-    weg=$(printf '%s' "$erg" | dr_strip_py sichern "$DR_STRIP_BEWEIS" "" "$PXF_DIR" "$1") || return 0
+    weg=$(printf '%s' "$erg" | dr_strip_py sichern "$DR_STRIP_BEWEIS" "" "$PXF_DIR" "$1") || return 1
     case "$weg" in *'"delete": []'*) return 0 ;; esac
     erg=$(dr_strip_act <<<"$weg")   # erst nach der sicheren Ablage im Darkroom löschen
     case "$erg" in '{"ok":true,'*) dr_strip_py erledigt "$DR_STRIP_DIR" "${APP_USER:-}" <<<"$erg" || true ;; esac
@@ -793,7 +808,8 @@ dr_strip_subs() {   # Liste der Webseite → „AUS“ oder Komma-Liste (auch le
 j=json.load(sys.stdin)
 assert j.get("v")==1 and j.get("ok") is True and isinstance(j.get("on"),bool) and isinstance(j.get("subs"),list)
 assert all(isinstance(x,str) and re.fullmatch(r"[1-9][0-9]{0,11}",x) for x in j["subs"])
-print(",".join(j["subs"]) if j["on"] else "AUS")' 2>/dev/null
+if len(sys.argv) > 1: open(sys.argv[1],"w").write("1" if j.get("ansicht") is True else "0")   # interne Ansicht an? (steuert das Meldeprotokoll)
+print(",".join(j["subs"]) if j["on"] else "AUS")' ${PXF_HOME:+"$PXF_HOME/strip-ansicht"} 2>/dev/null
 }
 dr_strip_export() {   # dr_strip_export [auto] – Export jetzt (eigene Sperre; nie „die“: Fehler → leer, nächster Lauf versucht es erneut)
     dr_installed || return 0
@@ -805,10 +821,17 @@ dr_strip_export() {   # dr_strip_export [auto] – Export jetzt (eigene Sperre; 
         if [ -f "$PXF_HOME/panik-down" ]; then dr_strip_leeren panik; return 0; fi
         [ -f "$DR_STRIP_ENV" ] || { dr_strip_leeren schluessel; return 0; }
         { want web && [ -f "$WEB_DIR/$PXF_TOOL" ]; } || { dr_strip_leeren webseite; return 0; }
-        subs=$(dr_strip_subs) || { [ "${1:-}" = auto ] || warn "GhostStrip: Liste der Webseite nicht lesbar – Index geleert."; dr_strip_leeren liste; return 0; }
-        if [ "$subs" = AUS ] || [ -z "$subs" ]; then   # nichts zu exportieren – Fristen und Handlungen an der Quelle laufen trotzdem
-            dr_strip_halten <<<'{}' || true
-            uid=$(id -u "$PXF_USER" 2>/dev/null) && dr_strip_nach "$uid"
+        subs=$(dr_strip_subs) || { dr_strip_trigger auto; [ "${1:-}" = auto ] || warn "GhostStrip: Liste der Webseite nicht lesbar – Index geleert."; dr_strip_leeren liste; return 0; }
+        dr_strip_trigger auto
+        if [ "$subs" = AUS ] || [ -z "$subs" ]; then   # nichts zu exportieren – Meldeprotokoll, Fristen und Handlungen an der Quelle laufen trotzdem
+            meld='{}'
+            if uid=$(id -u "$PXF_USER" 2>/dev/null); then
+                res=$(pxf_php_boot_in "$DR_STRIP_PHP" <<<"" 2>>"$PXF_LOG" 7>&-) || res=""
+                res=$(sed -n 's/^GNSTRIP=//p' <<<"$res" | tail -n 1)
+                case "$res" in '{"ok":true,'*) meld=$(printf '%s' "$res" | dr_strip_py melden "$DR_STRIP_DIR" "${APP_USER:-}" "$PXF_DIR" "$uid" "$PXF_HOME/strip-salt") || meld='{}' ;; esac
+            fi
+            dr_strip_halten <<<"$meld" || true
+            [ -z "${uid:-}" ] || dr_strip_nach "$uid"
             if [ "$subs" = AUS ]; then dr_strip_leeren aus; else dr_strip_leeren leer; fi
             return 0
         fi
@@ -828,23 +851,57 @@ dr_strip_export() {   # dr_strip_export [auto] – Export jetzt (eigene Sperre; 
     return 0
 }
 dr_strip_trigger_sql() {   # Meldeprotokoll: nur Nummern, Art, Zeit – keine Inhalte; überlebt das Löschen von Beitrag und Meldung
-    cat <<'EOF'
+    # Der Handler fängt Fehler im Trigger ab (geänderte Spalten, fehlende Tabelle): das Melden selbst darf nie daran scheitern.
+    local u=${DR_STRIP_DEFINER:-root@localhost}
+    sed "s/@DEFINER@/\`${u%@*}\`@\`${u#*@}\`/" <<'EOF'
 CREATE TABLE IF NOT EXISTS gn_report_log (rid BIGINT UNSIGNED NOT NULL PRIMARY KEY, sid BIGINT UNSIGNED NOT NULL, profile_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
     type VARCHAR(40) NOT NULL DEFAULT '', created_at DATETIME NOT NULL);
-CREATE OR REPLACE TRIGGER gn_report_log_ai AFTER INSERT ON reports FOR EACH ROW
+DELIMITER //
+CREATE OR REPLACE DEFINER=@DEFINER@ TRIGGER gn_report_log_ai AFTER INSERT ON reports FOR EACH ROW
+BEGIN
+    DECLARE CONTINUE HANDLER FOR SQLEXCEPTION BEGIN END;
     INSERT IGNORE INTO gn_report_log (rid, sid, profile_id, type, created_at)
     SELECT NEW.id, s.id, s.profile_id, LEFT(NEW.type, 40), NOW() FROM statuses s
     WHERE s.id = NEW.object_id AND NEW.object_type IN ('App\\Status', 'App\\Models\\Status') AND NEW.type IN ('underage', 'violence', 'terrorism', 'abusive');
+END//
+DELIMITER ;
 EOF
 }
-dr_strip_trigger() {   # bei install/update: anlegen und prüfen; fehlende Rechte (z. B. Binärprotokoll) → klare Meldung, alles andere läuft weiter
+dr_strip_db() { mysql --protocol=socket -uroot -N "$@"; }
+dr_strip_trigger_da() { [ "$(dr_strip_db -e "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema = '$1' AND trigger_name = 'gn_report_log_ai'" 2>/dev/null)" = 1 ]; }
+dr_strip_trigger_mangel() {   # dr_strip_trigger_mangel DB → Grund, warum der Trigger nicht (mehr) sicher ist ('' = in Ordnung)
+    local db=$1 u=${DR_STRIP_DEFINER:-root@localhost} c n
+    for c in statuses.id statuses.profile_id reports.id reports.object_id reports.object_type reports.type; do
+        n=$(dr_strip_db -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = '$db' AND table_name = '${c%.*}' AND column_name = '${c#*.}'" 2>/dev/null) || n=""
+        [ "$n" = 1 ] || { echo "Spalte $c fehlt"; return 0; }
+    done
+    n=$(dr_strip_db -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = '$db' AND table_name = 'gn_report_log' AND column_name IN ('rid','sid','profile_id','type','created_at')" 2>/dev/null) || n=""
+    [ "$n" = 5 ] || [ "$n" = 0 ] || { echo "Tabelle gn_report_log ist unvollständig"; return 0; }
+    # ein Trigger, dessen Konto fehlt, ließe jede Meldung scheitern – der Handler greift dann nicht
+    n=$(dr_strip_db -e "SELECT COUNT(*) FROM mysql.user WHERE User = '${u%@*}' AND Host = '${u#*@}'" 2>/dev/null) || n=""
+    [ "$n" = 1 ] || echo "Datenbank-Konto $u fehlt"
+}
+# Nur solange die interne Ansicht an ist ($PXF_HOME/strip-ansicht, von der Webseite): sonst liest niemand das Protokoll – dann kein Trigger.
+# „auto“ (jeder Export-Lauf): prüfen, still bleiben, solange alles stimmt. Fehlende Rechte/geänderte Tabellen → melden, Betrieb geht weiter.
+dr_strip_trigger() {   # dr_strip_trigger [auto]
     dr_installed || return 0
-    local db=${PXF_DB_NAME:-darkroom} err n
-    [[ "$db" =~ ^[A-Za-z0-9_]{1,64}$ ]] || return 0
-    err=$(dr_strip_trigger_sql | mysql --protocol=socket -uroot "$db" 2>&1) || true
-    n=$(mysql --protocol=socket -uroot -N -e "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema = '$db' AND trigger_name = 'gn_report_log_ai'" 2>/dev/null) || n=0
-    if [ "$n" = 1 ]; then ok "GhostStrip: Meldeprotokoll in der Datenbank aktiv"
-    else warn "GhostStrip: Meldeprotokoll nicht angelegt – der Betrieb läuft weiter; wird ein gemeldeter Beitrag sofort gelöscht, kann die Meldung verloren gehen. Grund: $(printf '%s' "$err" | tail -n 1 | cut -c1-200) (bei aktivem Binärprotokoll braucht root das Recht SUPER bzw. log_bin_trust_function_creators=1)"; fi
+    local db=${PXF_DB_NAME:-darkroom} err="" da=0 rc=0 grund
+    [[ "$db" =~ ^[A-Za-z0-9_]{1,64}$ ]] && [[ "${DR_STRIP_DEFINER:-root@localhost}" =~ ^[A-Za-z0-9_]{1,32}@[A-Za-z0-9_.%-]{1,60}$ ]] || return 0
+    [ "${1:-}" = auto ] || dr_strip_subs >/dev/null 2>&1 || true   # Stand der Ansicht frisch holen
+    dr_strip_trigger_da "$db" && da=1
+    if [ "$(cat "$PXF_HOME/strip-ansicht" 2>/dev/null)" != 1 ]; then
+        [ "$da" = 0 ] || { dr_strip_db "$db" -e 'DROP TRIGGER IF EXISTS gn_report_log_ai' >/dev/null 2>&1 && ok "GhostStrip: Meldeprotokoll entfernt (interne Ansicht ist aus)"; } || true
+        return 0
+    fi
+    grund=$(dr_strip_trigger_mangel "$db")
+    if [ -z "$grund" ]; then
+        [ "${1:-}" != auto ] || [ "$da" = 0 ] || [ "$(dr_strip_db -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$db' AND table_name = 'gn_report_log'" 2>/dev/null)" != 1 ] || return 0
+        err=$(dr_strip_trigger_sql | mysql --protocol=socket -uroot "$db" 2>&1) || rc=$?
+        if [ "$rc" = 0 ] && dr_strip_trigger_da "$db"; then ok "GhostStrip: Meldeprotokoll in der Datenbank aktiv"; return 0; fi
+        grund="$(printf '%s' "$err" | tail -n 1 | cut -c1-200) (bei aktivem Binärprotokoll braucht root das Recht SUPER bzw. log_bin_trust_function_creators=1)"
+    fi
+    dr_strip_db "$db" -e 'DROP TRIGGER IF EXISTS gn_report_log_ai' >/dev/null 2>&1 || true   # nie einen kaputten Trigger stehen lassen
+    [ "${1:-}" = auto ] && [ "$da" = 0 ] || warn "GhostStrip: Meldeprotokoll nicht aktiv – der Betrieb läuft weiter; wird ein gemeldeter Beitrag sofort gelöscht, kann die Meldung verloren gehen. Grund: $grund"
     return 0
 }
 dr_strip_wache() {   # aus der Not-Aus-Wache (jede Minute): Not-Aus sofort leeren, sonst Export höchstens alle $DR_STRIP_EVERY s

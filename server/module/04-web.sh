@@ -170,14 +170,14 @@ sozapi_pool_text() {   # sozapi_pool_text POOL – wie der Pool der Webseite (Gr
 }
 web_sozapi_migrate() {   # eigener Pool + Apache-Zeile für sozapi.php bei „update“ nachziehen: idempotent, je geprüft, bei Fehler alter Stand
     command -v php >/dev/null 2>&1 || return 0
-    local pv d pool new want snap site
+    local pv d pool new want snap site alt="" geaendert=0 i sock=${SOZAPI_SOCK:-/run/php/ghostnode-sozapi.sock}
     pv=$(php_ver); d=${PHP_POOL_DIR:-/etc/php/$pv/fpm/pool.d}; pool=$d/ghostnode.conf; new=$d/ghostnode-sozapi.conf
     [ -f "$pool" ] || return 0   # keine von uns eingerichtete Webseite
     want=$(sozapi_pool_text "$pool")
     if [ "$(cat "$new" 2>/dev/null)" != "$want" ]; then
         snap=$(mktemp); if [ -f "$new" ]; then cp -a "$new" "$snap"; else rm -f "$snap"; fi
         printf '%s\n' "$want" > "$new"; chmod 640 "$new"
-        if tune_fpm_test "$pv" >/dev/null 2>&1; then rm -f "$snap"; svc reload "php$pv-fpm" >/dev/null 2>&1 || true; ok "PHP-FPM: eigener Pool für die Server-Schnittstelle"
+        if tune_fpm_test "$pv" >/dev/null 2>&1; then rm -f "${snap}.alt"; if [ -f "$snap" ]; then mv "$snap" "${snap}.alt"; alt=${snap}.alt; fi; geaendert=1; svc reload "php$pv-fpm" >/dev/null 2>&1 || true; ok "PHP-FPM: eigener Pool für die Server-Schnittstelle"
         else
             if [ -f "$snap" ]; then cat "$snap" > "$new"; rm -f "$snap"; else rm -f "$new"; fi
             warn "PHP-FPM: eigener Pool für die Server-Schnittstelle nicht übernommen (php-fpm$pv -t schlug fehl, alter Stand bleibt)."; return 1
@@ -185,7 +185,17 @@ web_sozapi_migrate() {   # eigener Pool + Apache-Zeile für sozapi.php bei „up
     fi
     site=${SOZAPI_SITE:-/etc/apache2/sites-available/ghostnode.conf}
     [ -f "$site" ] || return 0
-    ! grep -q 'ghostnode-sozapi\.sock' "$site" || return 0
+    if grep -q 'ghostnode-sozapi\.sock' "$site"; then [ -z "$alt" ] || rm -f "$alt"; return 0; fi
+    # erst umstellen, wenn der neue Pool wirklich lauscht – sonst bekäme die Server-Schnittstelle 503
+    for ((i = 0; i < 20; i++)); do [ -S "$sock" ] && break; sleep "${SOZAPI_WARTE:-0.5}"; done
+    if [ ! -S "$sock" ]; then
+        if [ "$geaendert" = 1 ]; then
+            if [ -n "$alt" ]; then cat "$alt" > "$new"; rm -f "$alt"; else rm -f "$new"; fi
+            svc reload "php$pv-fpm" >/dev/null 2>&1 || true
+        fi
+        warn "PHP-FPM: der eigene Pool für die Server-Schnittstelle antwortet nicht ($sock) – Apache bleibt beim bisherigen Weg."; return 1
+    fi
+    [ -z "$alt" ] || rm -f "$alt"
     snap=$(mktemp); cp -a "$site" "$snap"
     awk '{ print } /SetHandler "proxy:unix:\/run\/php\/ghostnode\.sock/ { in_php = 1 }
         in_php && /<\/FilesMatch>/ { in_php = 0

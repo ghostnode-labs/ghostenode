@@ -58,7 +58,7 @@ try {
     if ($cmd === 'strip-liste') {   // 🔞 GhostStrip-Export (Root, 68-darkroom.sh): Konten mit Freigabe, die gerade ein Darkroom-Konto haben dürften
         require_once __DIR__ . '/../inc/modules/strip.php';
         $r = strip_export_subs();
-        echo json_encode(['v' => 1, 'ok' => true, 'on' => $r['on'], 'subs' => $r['subs']]), "\n";
+        echo json_encode(['v' => 1, 'ok' => true, 'on' => $r['on'], 'subs' => $r['subs'], 'ansicht' => setting('gwf_on', '0') === '1']), "\n";
         exit(0);
     }
     if ($cmd === 'strip-meldungen') {   // 🔞 Meldungen aus GhostStrip (Root, 68-darkroom.sh, JSON-Liste über stdin) → Antwort: Beiträge, die aufbewahrt werden

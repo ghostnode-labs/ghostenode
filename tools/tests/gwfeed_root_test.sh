@@ -18,9 +18,17 @@ PHP_POOL_DIR=$T/pool; SOZAPI_SITE=$T/site.conf; mkdir -p "$PHP_POOL_DIR"
 printf '[ghostnode]\nuser = ghostnode\nlisten = /run/php/ghostnode.sock\npm = dynamic\npm.max_children = 96\nenv[GN_HSTS_SUB] = 1\n' > "$PHP_POOL_DIR/ghostnode.conf"
 alt() { printf '<VirtualHost *:80>\n    <FilesMatch "\\.php$">\n        SetHandler "proxy:unix:/run/php/ghostnode.sock|fcgi://localhost"\n    </FilesMatch>\n    LimitRequestBody 73400320\n</VirtualHost>\n' > "$SOZAPI_SITE"; cp "$SOZAPI_SITE" "$T/alt.conf"; }
 N=$PHP_POOL_DIR/ghostnode-sozapi.conf
+SOZAPI_SOCK=$T/sozapi.sock; SOZAPI_WARTE=0.01
+socke() { python3 -I -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' "$SOZAPI_SOCK"; }
 
 alt; FPM_OK=0; : > "$T/svc"; web_sozapi_migrate; rc=$?
 [ "$rc" = 1 ] && [ ! -e "$N" ] && cmp -s "$SOZAPI_SITE" "$T/alt.conf" && ! grep -q reload "$T/svc"; t $(( $? == 0 )) "Pool ungültig → zurückgebaut, Apache unberührt, nichts neu geladen"
+# W4: der neue Pool lauscht nicht → Apache bleibt, Pool zurückgebaut
+FPM_OK=1; : > "$T/svc"; : > "$OUT"; web_sozapi_migrate; rc=$?
+[ "$rc" = 1 ] && [ ! -e "$N" ] && cmp -s "$SOZAPI_SITE" "$T/alt.conf" && ! grep -q 'reload apache2' "$T/svc" && grep -q 'antwortet nicht' "$OUT"; t $(( $? == 0 )) "Pool-Socket fehlt → Apache nicht umgestellt, Rückbau"
+( sleep 0.3; socke ) & SOZAPI_WARTE=0.2 web_sozapi_migrate >/dev/null; rc=$?; wait
+[ "$rc" = 0 ] && grep -q 'ghostnode-sozapi.sock' "$SOZAPI_SITE"; t $(( $? == 0 )) "Socket kommt kurz danach → es wird gewartet und umgestellt"
+alt; rm -f "$N"
 FPM_OK=1; APACHE_OK=0; web_sozapi_migrate; rc=$?
 [ "$rc" = 1 ] && [ -s "$N" ] && cmp -s "$SOZAPI_SITE" "$T/alt.conf"; t $(( $? == 0 )) "Apache-configtest schlägt fehl → alter Server-Block zurück"
 APACHE_OK=1; : > "$T/svc"; web_sozapi_migrate; rc=$?

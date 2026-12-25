@@ -204,7 +204,11 @@ python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["paths"]==[1
 t $(( $? == 0 )) "Behörde verständigt: Original nur für root (0700/0600), erst danach im Darkroom gelöscht"
 grep -q "\"sealed\": \[\"$H1\"\]" "$T/meldungen"; t $(( $? == 0 )) "… und erst dann „versiegelt“ gemeldet"
 F() { printf '{"v":1,"ok":true,"halten":[],"nie":[],"quelle":[],"loeschen":[],"beweis":[],"freigegeben":[%s]}' "$1"; }
-ACT='{"ok":true,"archived":[],"restored":[],"deleted":[],"paths":[]}'; rm -f "$T/meldungen.alle"; HALTEN=$(F "$Q"); ( strip_ctx; dr_strip_export )
+ACT='{"ok":true,"archived":[],"restored":[],"deleted":[],"failed":[101],"paths":[]}'; rm -f "$T/meldungen.alle"; HALTEN=$(F "$Q"); ( strip_ctx; dr_strip_export )
+! grep -q "\"geloescht\": \[\"$H1\"\]" "$T/meldungen.alle"; t $(( $? == 0 )) "W1: Darkroom meldet nicht „gelöscht“ → nichts bestätigen"
+U=ffffffffffffffffffffffff; rm -f "$T/meldungen.alle"; HALTEN=$(F "\"$U\""); ( strip_ctx; dr_strip_export ); ( strip_ctx; dr_strip_export )
+grep -q "\"unbekannt\": \[\"$U\"\]" "$T/meldungen.alle" && ! grep -q "\"geloescht\": \[\"$U\"\]" "$T/meldungen.alle"; t $(( $? == 0 )) "W1: unbekannte Nummer → „nicht auffindbar“, nie „gelöscht“"
+ACT='{"ok":true,"archived":[],"restored":[],"deleted":[101],"failed":[],"paths":[]}'; rm -f "$T/meldungen.alle"; HALTEN=$(F "$Q"); ( strip_ctx; dr_strip_export ); ( strip_ctx; dr_strip_export )
 [ ! -e "$DR_STRIP_BEWEIS/$H1" ] && grep -q "\"geloescht\": \[\"$H1\"\]" "$T/meldungen.alle"; t $(( $? == 0 )) "Löschung freigegeben → Ablage für root gelöscht, erst dann „gelöscht“ bestätigt"
 mkdir -p "$DR_STRIP_BEWEIS/$H1"; printf x > "$DR_STRIP_BEWEIS/$H1/0-x"; chmod 500 "$DR_STRIP_BEWEIS"
 rm -f "$T/meldungen.alle"; ( strip_ctx; dr_strip_export )
@@ -223,6 +227,11 @@ voll; rm -rf "$DR_STRIP_DIR/h"; printf 'kein Ordner' > "$DR_STRIP_DIR/h"; notaus
 voll; rm -f "$IX.tmp"; mkdir "$IX.tmp"; notaus; [ "$(ls "$DR_STRIP_DIR/m" | wc -l)" = 0 ] && [ ! -f "$IX" ]; t $(( $? == 0 )) "Index nicht schreibbar: alter Index und Bilder weg"; rmdir "$IX.tmp"
 voll; printf '{kaputt' > "$DR_HOMEDIR/strip-listen"; HALTEN_FAIL=1; ( strip_ctx; dr_strip_export ); HALTEN_FAIL=0; leer fehler; t $(( $? == 0 )) "Listen kaputt und Webseite weg: gar nichts exportieren (sonst gälte „nie“ nicht)"
 rm -f "$DR_HOMEDIR/strip-listen"; HALTEN=$(L)
+# kein Konto gibt frei / Ansicht: das Protokoll wird trotzdem gelesen und weitergegeben
+( strip_ctx; dr_strip_export ); LISTE_ALT=$LISTE; LISTE='{"v":1,"ok":true,"on":true,"subs":[],"ansicht":true}'; rm -f "$T/meldungen.alle"
+GNSTRIP='{"ok":true,"posts":[],"reports":[{"rid":40,"sid":555,"type":"underage","reporter":"","sub":"","gone":true}]}'; HALTEN=$(L); ( strip_ctx; dr_strip_export )
+grep -q '"rid": 40, "id": "[0-9a-f]\{24\}", "sub": "0", "type": "underage"' "$T/meldungen.alle" && [ "$(cat "$DR_HOMEDIR/strip-ansicht")" = 1 ]; t $(( $? == 0 )) "W3: leere Freigabe-Liste → Protokoll trotzdem, ohne Konto als 0"
+LISTE=$LISTE_ALT
 # Anstoß von der Webseite
 ( strip_ctx; dr_strip_export ); mkdir -p "$WEB_DIR/data"; touch -d '-30 seconds' "$IX"; rm -f "$WEB_DIR/data/strip-jetzt"; : > "$ARGV"; ( strip_ctx; dr_strip_wache ); ! grep -q php_boot "$ARGV" && touch "$WEB_DIR/data/strip-jetzt" && ( strip_ctx; dr_strip_wache ) && grep -q php_boot "$ARGV"; t $(( $? == 0 )) "Webseite stößt an → nächste Wache exportiert sofort"
 
@@ -302,7 +311,7 @@ namespace {
     foreach ([20, 21, 22, 23, 24, 25, 26, 27, 28] as $sid) DB::$data['media'][] = $M(500 + $sid, $sid, $sid + 81);
     if (getenv('GN_LOG')) {   // Meldeprotokoll: Beitrag 4 (gelöscht) und 99 (ganz weg), ein zu alter Eintrag, ein Konto ohne Freigabe
         $L = fn($rid, $sid, $pid, $at = null) => ['rid' => $rid, 'sid' => $sid, 'profile_id' => $pid, 'type' => 'underage', 'created_at' => $at ?? date('Y-m-d H:i:s')];
-        DB::$data['gn_report_log'] = [$L(1, 1, 100), $L(20, 4, 100), $L(21, 99, 100), $L(22, 99, 100, '2000-01-01 00:00:00'), $L(23, 27, 108)];
+        DB::$data['gn_report_log'] = [$L(1, 1, 100), $L(20, 4, 100), $L(21, 99, 100), $L(22, 99, 100, '2000-01-01 00:00:00'), $L(23, 27, 108), $L(24, 99, 555), ['type' => 'violence'] + $L(25, 27, 108)];
     }
     eval(file_get_contents($argv[1]));
 }
@@ -326,9 +335,11 @@ o=$(printf '5' | GN_LOG=1 php "$T/stripstub.php" "$T/stripcode.php" 2>&1); r=$(s
 python3 -I -c '
 import json,sys
 d=json.loads(sys.argv[1]); x={r["rid"]:r for r in d["reports"]}
-assert sorted(x)==[1,3,20,21], sorted(x)
+assert sorted(x)==[1,3,20,21,23,24], sorted(x)
+assert x[23]["sub"]=="13" and x[24]["sub"]=="" and x[24]["gone"] is True, (x[23], x[24])
 assert x[20]=={"rid":20,"sid":4,"type":"underage","reporter":"","sub":"5","gone":True} and x[21]["gone"] is True and "gone" not in x[1], x
-' "$r" 2>&1; t $(( $? == 0 )) "Meldeprotokoll: gelöschte Beiträge werden trotzdem gemeldet (nur Konten mit Freigabe, nicht doppelt, nicht nach 90 Tagen)"
+' "$r" 2>&1; t $(( $? == 0 )) "Meldeprotokoll: gelöschte Beiträge trotzdem; „minderjährig“ auch ohne Freigabe und ohne Konto, anderes nur mit Freigabe, nicht doppelt, nicht nach 90 Tagen"
+o=$(printf '' | GN_LOG=1 php "$T/stripstub.php" "$T/stripcode.php" 2>&1); grep -q '"posts":\[\]' <<<"$o" && grep -q '"rid":20,"sid":4,"type":"underage"' <<<"$o" && ! grep -q '"rid":25' <<<"$o"; t $(( $? == 0 )) "kein Konto gibt mehr frei: „minderjährig“ aus dem Protokoll kommt trotzdem"
 o=$(printf '' | php "$T/stripstub.php" "$T/stripcode.php" 2>&1); grep -qx 'GNSTRIP={"ok":true,"posts":\[\],"reports":\[\]}' <<<"$o"; t $(( $? == 0 )) "leere Liste → keine Beiträge"
 
 # ---- Handlungen an der Quelle (PHP, Laravel-Attrappe über Arrays)
@@ -365,9 +376,13 @@ assert r["ok"] and r["archived"]=={"2":"public"} and r["restored"]==[3] and r["p
 assert S[2]["scope"]=="archived" and S[2]["visibility"]=="draft" and S[3]["scope"]=="public" and S[1]["scope"]=="public", S' "$r" "$T/db.json"
 t $(( $? == 0 )) "Quelle: archivieren (mit Stand), wieder herstellen, Pfade nennen; Unsinn wird übergangen ($r)"
 r=$(echo '{"delete":[1,2]}' | GN_APP=$T/app php "$T/actstub.php" "$T/actcode.php" 2>"$T/db.json" | sed -n 's/^GNSTRIPACT=//p')
-[ "$r" = '{"ok":true,"archived":[],"restored":[],"deleted":[1,2],"paths":[]}' ] && [ ! -e "$T/app/public/m/1.jpg" ] && [ ! -e "$T/app/public/m/1s.jpg" ] && [ ! -e "$T/app/public/m/2.jpg" ] && [ -e /etc/passwd ] \
+[ "$r" = '{"ok":true,"archived":[],"restored":[],"deleted":[1,2],"failed":[],"paths":[]}' ] && [ ! -e "$T/app/public/m/1.jpg" ] && [ ! -e "$T/app/public/m/1s.jpg" ] && [ ! -e "$T/app/public/m/2.jpg" ] && [ -e /etc/passwd ] \
   && python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert not d["media"] and all(x["deleted_at"] and x["caption"] is None for x in (d["statuses"].values() if isinstance(d["statuses"],dict) else d["statuses"]) if x["id"] in (1,2))' "$T/db.json"
 t $(( $? == 0 )) "Quelle: endgültig löschen (Dateien, Medienzeilen, Text), nie außerhalb von public/ ($r)"
+mkdir -p "$T/app/public/m/1.jpg"   # lässt sich nicht löschen (steht für: unlink schlägt fehl)
+r=$(echo '{"delete":[1,9]}' | GN_APP=$T/app php "$T/actstub.php" "$T/actcode.php" 2>"$T/db.json" | sed -n 's/^GNSTRIPACT=//p')
+[ "$r" = '{"ok":true,"archived":[],"restored":[],"deleted":[9],"failed":[1],"paths":[]}' ] && python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); m=d["media"]; m=m.values() if isinstance(m,dict) else m; assert any(x["status_id"]==1 for x in m)' "$T/db.json"
+t $(( $? == 0 )) "Datei bleibt liegen → „failed“ (nicht „gelöscht“), Medienzeile bleibt für den nächsten Lauf; nicht vorhandene Nummer gilt als weg ($r)"
 
 echo "strip_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
