@@ -599,6 +599,8 @@ teil pixelfed_root_test bash "$HERE/pixelfed_root_test.sh"
 teil darkroom_root_test bash "$HERE/darkroom_root_test.sh"
 # 🔞 *** (Block „gn-darkroom“, Export für die geschlossene GhostStrip-API): Schlüssel, sicheres Kopieren, fail closed
 teil strip_root_test bash "$HERE/strip_root_test.sh"
+teil strip_trigger_root_test bash "$HERE/strip_trigger_root_test.sh"
+teil gwfeed_root_test bash "$HERE/gwfeed_root_test.sh"
 # 🧩 Dienste (Block „gn-dienste“ + Agent „gn-dienste-agent“): Whitelist/Werte, nur-RootAdmin, Darkroom ohne Föderation, Admin nur mit Tor-Liste, Abgleich-Rollen/Bann-Sperren bleiben
 teil dienste_root_test bash "$HERE/dienste_root_test.sh"
 # 🐳 Docker-Adressbereich (pel_docker_pools): automatisch angelegte Netze nie im Bereich von Mailcow/Wings/Nextcloud/Postfach, daemon.json behutsam ergänzt

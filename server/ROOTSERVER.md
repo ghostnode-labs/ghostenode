@@ -29,6 +29,12 @@ Die Rolle fragt das Script beim `install` ab. Sie steht danach in `/etc/ghostnod
 
 Das Server-Backup läuft täglich um 03:17 und wird 14 Tage aufbewahrt (`/var/backups/ghostnode`; ändern: `ghostnode backup einstellen --tage=N --zeit=HH:MM` oder Zentrale → 💾 Backup). Es enthält auch eine SQLite-Kopie der Webseiten-Datenbank (siehe „SQLite-Kopie im Backup“). Optional zusätzlich verschlüsselt in eine Cloud: siehe „Cloud-Kopie der Backups“.
 
+**Nicht im Backup: versiegelte Originale zu Meldungen.** Der private Schlüssel `/etc/ghostnode/beweis.key` (nur root) und die versiegelten Dateien
+`beweis-*.sealed` gehören bewusst nicht ins Archiv. Den Schlüssel einmal getrennt und offline sichern (z. B. zusammen mit dem age-Schlüssel);
+ohne ihn lässt sich eine versiegelte Datei nicht mehr öffnen. Solange eine Behörde verständigt ist, die versiegelten Dateien und
+`/var/lib/ghostnode-beweise/` bei Bedarf ebenfalls getrennt sichern. Gemeldete Inhalte, die noch nicht versiegelt sind, können bis zum Ablauf der
+Backups darin stehen.
+
 ## Vorher: DNS
 
 Lege A-Einträge auf die IP des Servers an: `hr.<domain>`, `discord.<domain>`, `turn.<domain>`, `voice.<domain>`.

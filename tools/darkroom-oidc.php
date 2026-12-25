@@ -11,8 +11,8 @@
  *   php tools/darkroom-oidc.php liste      {"v":1,"ok":true,"subs":[…],"gesperrt":[…]} – „gesperrt“ = gesperrt/gebannt/abgelaufen ODER ohne
  *       Verified 18+ (sofort gesperrt, ohne Grenze je Lauf); Not-Aus zählt hier nicht (der schaltet die ganze Instanz ab)
  *   php tools/darkroom-oidc.php zustand    {"v":1,"panik":bool,"wartung":bool,"sperre":"hart|weich"} – Not-Aus/Wartung der Webseite (ghostnode darkroom wache)
- *   php tools/darkroom-oidc.php strip-meldungen  (stdin: {reports,files,gone,sealed}) → {"v":1,"ok":true,"halten":[…],"nie":[…],"quelle":[…],
- *       "loeschen":[…],"beweis":[…]} – Meldungen aus GhostStrip aufnehmen und sagen, was mit gemeldeten Beiträgen zu tun ist (gwf_strip_lists)
+ *   php tools/darkroom-oidc.php strip-meldungen  (stdin: {reports,files,gone,sealed,geloescht,reopened}) → {"v":1,"ok":true,"halten":[…],"nie":[…],"quelle":[…],
+ *       "loeschen":[…],"beweis":[…],"freigegeben":[…]} – Meldungen aus GhostStrip aufnehmen und sagen, was mit gemeldeten Beiträgen zu tun ist (gwf_strip_lists)
  *   php tools/darkroom-oidc.php strip-liste  {"v":1,"ok":true,"on":bool,"subs":[…]} – 🔞 GhostStrip: Konten mit Freigabe (strip_optin), die gerade ein
  *       Darkroom-Konto haben dürften; GhostStrip aus/Not-Aus/Wartung → on=false, keine (inc/modules/strip.php strip_export_subs)
  *   php tools/darkroom-oidc.php sperre [--modus=hart|weich]

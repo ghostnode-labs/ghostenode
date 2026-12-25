@@ -168,6 +168,34 @@ sozapi_pool_text() {   # sozapi_pool_text POOL – wie der Pool der Webseite (Gr
     sed -e 's/^\[ghostnode\]$/[ghostnode-sozapi]/' -e 's|^listen = .*|listen = /run/php/ghostnode-sozapi.sock|' -e '/^pm[ .=]/d' "$1"
     printf '%s\n' 'pm = ondemand' 'pm.max_children = 6' 'pm.process_idle_timeout = 60s' 'pm.max_requests = 500'
 }
+web_sozapi_migrate() {   # eigener Pool + Apache-Zeile für sozapi.php bei „update“ nachziehen: idempotent, je geprüft, bei Fehler alter Stand
+    command -v php >/dev/null 2>&1 || return 0
+    local pv d pool new want snap site
+    pv=$(php_ver); d=${PHP_POOL_DIR:-/etc/php/$pv/fpm/pool.d}; pool=$d/ghostnode.conf; new=$d/ghostnode-sozapi.conf
+    [ -f "$pool" ] || return 0   # keine von uns eingerichtete Webseite
+    want=$(sozapi_pool_text "$pool")
+    if [ "$(cat "$new" 2>/dev/null)" != "$want" ]; then
+        snap=$(mktemp); if [ -f "$new" ]; then cp -a "$new" "$snap"; else rm -f "$snap"; fi
+        printf '%s\n' "$want" > "$new"; chmod 640 "$new"
+        if tune_fpm_test "$pv" >/dev/null 2>&1; then rm -f "$snap"; svc reload "php$pv-fpm" >/dev/null 2>&1 || true; ok "PHP-FPM: eigener Pool für die Server-Schnittstelle"
+        else
+            if [ -f "$snap" ]; then cat "$snap" > "$new"; rm -f "$snap"; else rm -f "$new"; fi
+            warn "PHP-FPM: eigener Pool für die Server-Schnittstelle nicht übernommen (php-fpm$pv -t schlug fehl, alter Stand bleibt)."; return 1
+        fi
+    fi
+    site=${SOZAPI_SITE:-/etc/apache2/sites-available/ghostnode.conf}
+    [ -f "$site" ] || return 0
+    ! grep -q 'ghostnode-sozapi\.sock' "$site" || return 0
+    snap=$(mktemp); cp -a "$site" "$snap"
+    awk '{ print } /SetHandler "proxy:unix:\/run\/php\/ghostnode\.sock/ { in_php = 1 }
+        in_php && /<\/FilesMatch>/ { in_php = 0
+            print "    <FilesMatch \"^sozapi\\.php$\">"
+            print "        SetHandler \"proxy:unix:/run/php/ghostnode-sozapi.sock|fcgi://sozapi\""
+            print "    </FilesMatch>" }' "$snap" > "$site.tmp"
+    cat "$site.tmp" > "$site"; rm -f "$site.tmp"
+    if grep -q 'ghostnode-sozapi\.sock' "$site" && apachectl configtest >/dev/null 2>&1; then rm -f "$snap"; svc reload apache2 >/dev/null 2>&1 || true; ok "Apache: Server-Schnittstelle über den eigenen Pool"
+    else cat "$snap" > "$site"; rm -f "$snap"; warn "Apache: eigener Pool für die Server-Schnittstelle nicht eingetragen (alter Stand bleibt)."; return 1; fi
+}
 setup_beweis_key() {   # Schlüsselpaar zum Versiegeln: öffentlich für die Webseite, privat nur root (tools/beweis-oeffnen.php); der private wird nie ersetzt
     local priv=$CONF_DIR/beweis.key pub=$CONF_DIR/beweis.pub
     ( umask 077; php -r 'if (!function_exists("sodium_crypto_box_keypair")) exit(1);

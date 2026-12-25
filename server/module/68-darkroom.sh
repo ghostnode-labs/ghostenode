@@ -83,6 +83,8 @@ dr_ctx() {
     pxf_iftas() { return 0; }
     pxf_preflight() { dr__pxf_preflight; dr_preflight; dr_sperre_schreiben; dr_tor_env; dr_strip_env; }
     pxf_check() { dr__pxf_check; dr_tor_check; }
+    eval "dr__pxf_install() $(declare -f pxf_install | tail -n +2)"
+    pxf_install() { dr__pxf_install "$@"; local rc=$?; dr_strip_trigger; return "$rc"; }   # nach jedem Pixelfed-Stand: Meldeprotokoll prüfen
 }
 dr_run() { ( dr_ctx; "$@" ); }
 
@@ -371,7 +373,10 @@ dr_remove() {   # wie Pixelfed (Daten bleiben außer --daten-loeschen, dann nur 
 #      halten   gemeldeter Beitrag: vorhandene Kopie bleibt bis zur Entscheidung; fällt er aus dem Export, wandert sie nach h/ (höchstens 90 Tage)
 #      nie      „minderjährig“: nie eine Kopie anlegen oder aufbewahren, vorhandene sofort löschen (nur Prüfsummen als Nachweis)
 #      quelle   im Darkroom selbst verbergen (Archiv), „wieder zeigen“ stellt her       loeschen  dort endgültig löschen
-#      beweis   Behörde verständigt: Original nach $DR_STRIP_BEWEIS (nur root), dann im Darkroom gelöscht
+#      beweis   Behörde verständigt: Original nach $DR_STRIP_BEWEIS (nur root), dann im Darkroom gelöscht; erst dann meldet der Server „versiegelt“
+#      freigegeben  danach wieder freigegeben: die Ablage wird gelöscht und erst dann „gelöscht“ bestätigt
+#      Hebt die Person das Verbergen selbst auf, wird erneut verborgen und dringend gemeldet. Ein Datenbank-Trigger (gn_report_log) hält
+#      Meldungsnummer, Beitrag, Konto, Art und Zeit fest, auch wenn Beitrag und Meldung sofort gelöscht werden.
 #      Die Webseite stößt mit data/strip-jetzt einen Lauf an (nächste Minute). Meldungen IM Darkroom werden nur im Takt gesehen: löscht die
 #      Person den Beitrag vorher, gehen Meldung und Original verloren (Lücke höchstens etwa $DR_STRIP_EVERY s + eine Minute). Ein Einhängepunkt in
 #      Pixelfed selbst (beim Melden/Löschen/Ändern) hieße dessen Code zu ändern – dafür gibt es keinen Patchrahmen, jedes Update überschriebe ihn.
@@ -429,6 +434,18 @@ if ($have && $sids) foreach ($DB::table("reports")->whereIn("object_type", ["App
     $o = $DB::table("user_oidc_mappings")->where("user_id", $r->user_id)->first();
     $reports[] = ["rid" => (int)$r->id, "sid" => (int)$r->object_id, "type" => (string)$r->type, "reporter" => $o ? (string)$o->oidc_id : ""];
 }
+if ($have && $S::hasTable("gn_report_log")) {   // Meldeprotokoll (dr_strip_trigger): auch Meldungen, deren Beitrag inzwischen gelöscht ist
+    $DB::table("gn_report_log")->where("created_at", "<", date("Y-m-d H:i:s", time() - 7776000))->delete();
+    $seen = array_fill_keys(array_map(fn($x) => $x["rid"], $reports), true);
+    foreach ($DB::table("gn_report_log")->orderByDesc("rid")->limit(500)->get() as $l) {
+        if (isset($seen[(int)$l->rid])) continue;
+        $rep = $DB::table("reports")->where("id", $l->rid)->first(); if ($rep && $rep->admin_seen !== null) continue;
+        $p = $DB::table("profiles")->where("id", $l->profile_id)->first(); if (!$p) continue;
+        $o = $DB::table("user_oidc_mappings")->where("user_id", $p->user_id)->first(); if (!$o || !in_array((string)$o->oidc_id, $subs, true)) continue;
+        $reports[] = ["rid" => (int)$l->rid, "sid" => (int)$l->sid, "type" => (string)$l->type, "reporter" => "", "sub" => (string)$o->oidc_id,
+            "gone" => !$DB::table("statuses")->where("id", $l->sid)->whereNull("deleted_at")->first()];
+    }
+}
 echo PHP_EOL, "GNSTRIP=", json_encode(["ok" => true, "posts" => $posts, "reports" => $reports], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), PHP_EOL;'
 # Handlungen an der Quelle (als darkroom): Auftrag über stdin {archive:[sid], restore:[{sid,scope}], paths:[sid], delete:[sid]}. Verbergen = Archiv wie
 # „Beitrag archivieren“ in Pixelfed (scope archived, Zeile in status_archiveds); Löschen entfernt Dateien, Medienzeilen und den Beitrag.
@@ -461,7 +478,7 @@ foreach ($ids("delete") as $sid) {
 }
 echo PHP_EOL, "GNSTRIPACT=", json_encode($res, JSON_UNESCAPED_SLASHES), PHP_EOL;'
 # root: Bilder sicher kopieren + Index schreiben („bauen“) bzw. alles leeren („leeren“). Argumente: Aktion, Ziel, Web-Gruppe, …
-DR_STRIP_PY='import grp, hashlib, hmac, json, os, re, stat, sys, time
+DR_STRIP_PY='import grp, hashlib, hmac, json, os, re, shutil, stat, sys, time
 MAX = 15728640; TOTAL = 2147483648; EXT = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp"}
 act, out, group = sys.argv[1], sys.argv[2], sys.argv[3]
 gid = -1
@@ -483,7 +500,7 @@ def load_posts(f):
     try:
         with open(f, encoding="utf-8") as h: return {p["id"]: p for p in json.load(h)["posts"] if isinstance(p, dict) and re.fullmatch(r"[0-9a-f]{24}", str(p.get("id")))}
     except Exception: return {}
-LISTEN = ("halten", "nie", "quelle", "loeschen", "beweis")
+LISTEN = ("halten", "nie", "quelle", "loeschen", "beweis", "freigegeben")
 def lists():   # Listen der Webseite aus der Datei; None = nicht lesbar/kaputt (dann wird nichts Aufbewahrtes weggeworfen)
     f = os.environ.get("GN_STRIP_LISTEN", "")
     if not f or not os.path.exists(f): return {k: set() for k in LISTEN}
@@ -565,12 +582,29 @@ if act == "erledigt":   # Ergebnis der Handlungen merken (auch für die Meldung 
     r, ids, gesperrt, fertig = json.load(sys.stdin), jload("GN_STRIP_IDS", {}), jload("GN_STRIP_GESPERRT", {}), jload("GN_STRIP_ERLEDIGT", {})
     rev = {v: k for k, v in ids.items()}
     for s_, scope in (r.get("archived") or {}).items():
-        if int(s_) in rev: gesperrt[rev[int(s_)]] = {"sid": int(s_), "scope": scope}
+        if int(s_) not in rev: continue
+        i = rev[int(s_)]
+        if i in gesperrt: fertig["reopened"] = sorted(set(fertig.get("reopened", [])) | {i})   # schon verborgen gewesen: die Person hat es aufgehoben
+        gesperrt[i] = {"sid": int(s_), "scope": scope}
     for x in r.get("restored", []) + r.get("deleted", []): gesperrt.pop(rev.get(x, ""), None)
     fertig["gone"] = sorted(set(fertig.get("gone", [])) | set(rev[x] for x in r.get("deleted", []) if x in rev))
     jsave("GN_STRIP_GESPERRT", gesperrt); jsave("GN_STRIP_ERLEDIGT", fertig); sys.exit(0)
-if act == "vergessen":   # die Webseite hat „gone“ angenommen
+if act == "vergessen":   # die Webseite hat „gone“ und „reopened“ angenommen
     jsave("GN_STRIP_ERLEDIGT", {}); sys.exit(0)
+def ablage(i): return os.path.join(sys.argv[4], i)
+if act == "stand":   # Meldungen (stdin) + was der Server bestätigt → an die Webseite; „geloescht“ nur, wenn nach dem Handeln gefragt (argv 5)
+    meld, li, fertig = json.load(sys.stdin), lists() or {k: set() for k in LISTEN}, jload("GN_STRIP_ERLEDIGT", {})
+    meld["gone"], meld["reopened"] = fertig.get("gone", []), fertig.get("reopened", [])
+    meld["sealed"] = sorted(i for i in li["beweis"] if os.path.isfile(os.path.join(ablage(i), "ok")))
+    meld["geloescht"] = sorted(i for i in li["freigegeben"] if not os.path.lexists(ablage(i))) if sys.argv[5] == "1" else []
+    print(json.dumps(meld)); sys.exit(0)
+if act == "freigeben":   # nach „Behörde verständigt“ wieder freigegeben: auch die Ablage für root löschen
+    for i in (lists() or {}).get("freigegeben", ()):
+        if os.path.isdir(ablage(i)) and not os.path.islink(ablage(i)): shutil.rmtree(ablage(i), ignore_errors=True)
+    sys.exit(0)
+if act == "offen":   # noch etwas an die Webseite zu bestätigen?
+    li, fertig = lists() or {k: set() for k in LISTEN}, jload("GN_STRIP_ERLEDIGT", {})
+    print("ja" if li["beweis"] or li["freigegeben"] or fertig.get("reopened") or fertig.get("gone") else "nein"); sys.exit(0)
 if act == "sichern":   # Behörde verständigt: Originale nur für root ablegen → Darkroom-Nummern, die danach dort gelöscht werden dürfen
     r, ids = json.load(sys.stdin), jload("GN_STRIP_IDS", {})
     rev = {v: k for k, v in ids.items()}
@@ -615,7 +649,8 @@ if act == "sichern":
             if b is None: alles = False; continue
             fd = os.open(d + "/%d-%s" % (n, hashlib.sha256(b).hexdigest()), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
             with os.fdopen(fd, "wb") as f: f.write(b)
-        if alles: ok.append(int(s_))
+        if alles:
+            os.close(os.open(d + "/ok", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)); ok.append(int(s_))
     print(json.dumps({"delete": ok})); sys.exit(0)
 if not os.path.lexists(saltf):
     fd = os.open(saltf, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600); os.write(fd, os.urandom(32).hex().encode()); os.close(fd)
@@ -635,9 +670,13 @@ if act == "melden":   # Meldungen des Darkrooms → mit den undurchsichtigen Bei
     ids.update({tag("post|%d" % s_, 24): s_ for s_ in posts}); jsave("GN_STRIP_IDS", ids)
     out_list, files = [], {}
     for r in d.get("reports", [])[:500]:
-        if not (isinstance(r, dict) and isinstance(r.get("rid"), int) and r.get("sid") in posts and r.get("type") in ("underage", "violence", "terrorism", "abusive")): continue
+        if not (isinstance(r, dict) and isinstance(r.get("rid"), int) and isinstance(r.get("sid"), int) and r["sid"] > 0 and r.get("type") in ("underage", "violence", "terrorism", "abusive")): continue
+        sub = posts[r["sid"]]["sub"] if r["sid"] in posts else r.get("sub")   # nicht (mehr) exportiert: aus dem Meldeprotokoll
+        if not (isinstance(sub, str) and re.fullmatch(r"[1-9][0-9]{0,11}", sub)): continue
         who, i = r.get("reporter"), tag("post|%d" % r["sid"], 24)
-        out_list.append({"rid": r["rid"], "id": i, "sub": posts[r["sid"]]["sub"], "type": r["type"], "reporter": who if isinstance(who, str) and re.fullmatch(r"[1-9][0-9]{0,11}", who) else ""})
+        ids[i] = r["sid"]
+        out_list.append({"rid": r["rid"], "id": i, "sub": sub, "type": r["type"], "reporter": who if isinstance(who, str) and re.fullmatch(r"[1-9][0-9]{0,11}", who) else "", "gone": r.get("gone") is True})
+    jsave("GN_STRIP_IDS", ids)
     nachweis = set(x["id"] for x in out_list if x["type"] == "underage") | li["nie"]
     for s_, p in posts.items():
         i = tag("post|%d" % s_, 24)
@@ -645,7 +684,7 @@ if act == "melden":   # Meldungen des Darkrooms → mit den undurchsichtigen Bei
         for m in (p.get("media") or [])[:10]:
             b = read_safe(m.get("path", "")) if isinstance(m, dict) else None
             if b is not None: files.setdefault(i, []).append({"sha256": hashlib.sha256(b).hexdigest(), "type": str(m.get("mime"))[:60], "size": len(b)})
-    print(json.dumps({"reports": out_list, "files": files, "gone": jload("GN_STRIP_ERLEDIGT", {}).get("gone", [])})); sys.exit(0)
+    print(json.dumps({"reports": out_list, "files": files})); sys.exit(0)
 def txt(v, n): return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", v)[:n] if isinstance(v, str) else ""
 d = json.load(sys.stdin)
 allowed = set(x for x in os.environ.get("GN_STRIP_SUBS", "").split(",") if re.fullmatch(r"[1-9][0-9]{0,11}", x))   # nur Konten der Liste der Webseite
@@ -711,14 +750,16 @@ dr_strip_py() {   # dr_strip_py AKTION [Argumente …] – das Python-Werkzeug m
     GN_STRIP_LISTEN=$PXF_HOME/strip-listen GN_STRIP_IDS=$PXF_HOME/strip-ids GN_STRIP_GESPERRT=$PXF_HOME/strip-gesperrt GN_STRIP_ERLEDIGT=$PXF_HOME/strip-erledigt \
         python3 -I -c "$DR_STRIP_PY" "$akt" "$@" 2>>"$PXF_LOG"
 }
-dr_strip_halten() {   # stdin = Meldungen → Webseite; ihre Listen werden gemerkt. 1 = nicht erreicht (dann gelten die letzten weiter)
-    local out listen
-    out=$(dr_web_in timeout 60 php "$WEB_DIR/$PXF_TOOL" strip-meldungen 2>/dev/null) || return 1
+dr_strip_halten() {   # stdin = Meldungen → Webseite (mit dem Stand hier; $1 = 1: auch „gelöscht“ bestätigen); ihre Listen werden gemerkt. 1 = nicht erreicht
+    local out listen meld
+    meld=$(dr_strip_py stand "$DR_STRIP_DIR" "${APP_USER:-}" "$DR_STRIP_BEWEIS" "${1:-0}") || return 1
+    out=$(dr_web_in timeout 60 php "$WEB_DIR/$PXF_TOOL" strip-meldungen 2>/dev/null <<<"$meld") || return 1
     listen=$(printf '%s' "$out" | python3 -I -c 'import json,re,sys
 j=json.load(sys.stdin)
 assert j.get("v")==1 and j.get("ok") is True
 l={}
-for k in ("halten","nie","quelle","loeschen","beweis"):
+j.setdefault("freigegeben",[])
+for k in ("halten","nie","quelle","loeschen","beweis","freigegeben"):
     assert isinstance(j.get(k),list) and all(isinstance(x,str) and re.fullmatch(r"[0-9a-f]{24}",x) for x in j[k])
     l[k]=j[k]
 print(json.dumps(l))' 2>/dev/null) || return 1
@@ -726,13 +767,18 @@ print(json.dumps(l))' 2>/dev/null) || return 1
     dr_strip_py vergessen "$DR_STRIP_DIR" "${APP_USER:-}" || true
 }
 dr_strip_act() { pxf_php_boot_in "$DR_STRIP_ACT" 2>>"$PXF_LOG" 7>&- | sed -n 's/^GNSTRIPACT=//p' | tail -n 1; }   # stdin = Auftrag
-dr_strip_quelle() {   # dr_strip_quelle UID – an der Quelle verbergen/herstellen/löschen, was die Webseite genannt hat (nie bei Not-Aus)
+dr_strip_nach() {   # dr_strip_nach UID – handeln und, falls etwas zu bestätigen ist, gleich noch einmal an die Webseite
+    local geloescht=0
+    if dr_strip_quelle "$1"; then dr_strip_py freigeben "$DR_STRIP_DIR" "${APP_USER:-}" "$DR_STRIP_BEWEIS" && geloescht=1; fi
+    [ "$(dr_strip_py offen "$DR_STRIP_DIR" "${APP_USER:-}")" != ja ] || dr_strip_halten "$geloescht" <<<'{}' || true
+}
+dr_strip_quelle() {   # dr_strip_quelle UID – an der Quelle verbergen/herstellen/löschen, was die Webseite genannt hat (nie bei Not-Aus); 1 = nicht gelungen
     local auftrag erg weg
     auftrag=$(dr_strip_py auftrag "$DR_STRIP_DIR" "${APP_USER:-}") || return 0
     case "$auftrag" in *'"archive": [], "restore": [], "paths": [], "delete": []'*) return 0 ;; esac
     erg=$(dr_strip_act <<<"$auftrag")
-    case "$erg" in '{"ok":true,'*) ;; *) warn "GhostStrip: Handlung im Darkroom fehlgeschlagen (Protokoll: $PXF_LOG) – nächster Lauf."; return 0 ;; esac
-    dr_strip_py erledigt "$DR_STRIP_DIR" "${APP_USER:-}" <<<"$erg" || return 0
+    case "$erg" in '{"ok":true,'*) ;; *) warn "GhostStrip: Handlung im Darkroom fehlgeschlagen (Protokoll: $PXF_LOG) – nächster Lauf."; return 1 ;; esac
+    dr_strip_py erledigt "$DR_STRIP_DIR" "${APP_USER:-}" <<<"$erg" || return 1
     case "$erg" in *'"paths":[]'*) return 0 ;; esac
     install -d -m 0700 "$DR_STRIP_BEWEIS"
     weg=$(printf '%s' "$erg" | dr_strip_py sichern "$DR_STRIP_BEWEIS" "" "$PXF_DIR" "$1") || return 0
@@ -761,8 +807,8 @@ dr_strip_export() {   # dr_strip_export [auto] – Export jetzt (eigene Sperre; 
         { want web && [ -f "$WEB_DIR/$PXF_TOOL" ]; } || { dr_strip_leeren webseite; return 0; }
         subs=$(dr_strip_subs) || { [ "${1:-}" = auto ] || warn "GhostStrip: Liste der Webseite nicht lesbar – Index geleert."; dr_strip_leeren liste; return 0; }
         if [ "$subs" = AUS ] || [ -z "$subs" ]; then   # nichts zu exportieren – Fristen und Handlungen an der Quelle laufen trotzdem
-            dr_strip_halten <<<"{\"gone\":$(dr_strip_gone)}" || true
-            uid=$(id -u "$PXF_USER" 2>/dev/null) && dr_strip_quelle "$uid"
+            dr_strip_halten <<<'{}' || true
+            uid=$(id -u "$PXF_USER" 2>/dev/null) && dr_strip_nach "$uid"
             if [ "$subs" = AUS ]; then dr_strip_leeren aus; else dr_strip_leeren leer; fi
             return 0
         fi
@@ -773,7 +819,7 @@ dr_strip_export() {   # dr_strip_export [auto] – Export jetzt (eigene Sperre; 
         uid=$(id -u "$PXF_USER" 2>/dev/null) || { dr_strip_leeren fehler; return 0; }
         meld=$(printf '%s' "$res" | dr_strip_py melden "$DR_STRIP_DIR" "${APP_USER:-}" "$PXF_DIR" "$uid" "$PXF_HOME/strip-salt") || meld='{}'
         dr_strip_halten <<<"$meld" || { [ "${1:-}" = auto ] || warn "GhostStrip: Meldungen ließen sich nicht an die Webseite geben – nächster Lauf."; }
-        dr_strip_quelle "$uid"
+        dr_strip_nach "$uid"
         if ! printf '%s' "$res" | GN_STRIP_SUBS=$subs dr_strip_py bauen "$DR_STRIP_DIR" "${APP_USER:-}" "$PXF_DIR" "$uid" "$PXF_HOME/strip-salt" > "$PXF_HOME/.strip.out"; then
             warn "GhostStrip: Export fehlgeschlagen (Protokoll: $PXF_LOG) – Index geleert."; dr_strip_leeren fehler; return 0
         fi
@@ -781,10 +827,25 @@ dr_strip_export() {   # dr_strip_export [auto] – Export jetzt (eigene Sperre; 
     } 7>"$PXF_HOME/.strip.lock"
     return 0
 }
-dr_strip_gone() {   # an der Quelle gelöschte, noch nicht gemeldete Nummern als JSON-Liste
-    python3 -I -c 'import json,sys
-try: print(json.dumps(json.load(open(sys.argv[1])).get("gone",[])))
-except Exception: print("[]")' "$PXF_HOME/strip-erledigt"
+dr_strip_trigger_sql() {   # Meldeprotokoll: nur Nummern, Art, Zeit – keine Inhalte; überlebt das Löschen von Beitrag und Meldung
+    cat <<'EOF'
+CREATE TABLE IF NOT EXISTS gn_report_log (rid BIGINT UNSIGNED NOT NULL PRIMARY KEY, sid BIGINT UNSIGNED NOT NULL, profile_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    type VARCHAR(40) NOT NULL DEFAULT '', created_at DATETIME NOT NULL);
+CREATE OR REPLACE TRIGGER gn_report_log_ai AFTER INSERT ON reports FOR EACH ROW
+    INSERT IGNORE INTO gn_report_log (rid, sid, profile_id, type, created_at)
+    SELECT NEW.id, s.id, s.profile_id, LEFT(NEW.type, 40), NOW() FROM statuses s
+    WHERE s.id = NEW.object_id AND NEW.object_type IN ('App\\Status', 'App\\Models\\Status') AND NEW.type IN ('underage', 'violence', 'terrorism', 'abusive');
+EOF
+}
+dr_strip_trigger() {   # bei install/update: anlegen und prüfen; fehlende Rechte (z. B. Binärprotokoll) → klare Meldung, alles andere läuft weiter
+    dr_installed || return 0
+    local db=${PXF_DB_NAME:-darkroom} err n
+    [[ "$db" =~ ^[A-Za-z0-9_]{1,64}$ ]] || return 0
+    err=$(dr_strip_trigger_sql | mysql --protocol=socket -uroot "$db" 2>&1) || true
+    n=$(mysql --protocol=socket -uroot -N -e "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema = '$db' AND trigger_name = 'gn_report_log_ai'" 2>/dev/null) || n=0
+    if [ "$n" = 1 ]; then ok "GhostStrip: Meldeprotokoll in der Datenbank aktiv"
+    else warn "GhostStrip: Meldeprotokoll nicht angelegt – der Betrieb läuft weiter; wird ein gemeldeter Beitrag sofort gelöscht, kann die Meldung verloren gehen. Grund: $(printf '%s' "$err" | tail -n 1 | cut -c1-200) (bei aktivem Binärprotokoll braucht root das Recht SUPER bzw. log_bin_trust_function_creators=1)"; fi
+    return 0
 }
 dr_strip_wache() {   # aus der Not-Aus-Wache (jede Minute): Not-Aus sofort leeren, sonst Export höchstens alle $DR_STRIP_EVERY s
     dr_installed && [ -f "$DR_STRIP_ENV" ] || return 0

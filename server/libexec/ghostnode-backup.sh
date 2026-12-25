@@ -90,8 +90,9 @@ if [ "@WANT_WEB@" = 1 ]; then
     # data/cache: nur Zwischenspeicher (Bilder-/Feed-/Release-Cache, wird neu geholt) – nicht sichern; ändert sich laufend („file changed as we read it“)
     # data/video-dl: heruntergeladene Videos (höchstens 24 Stunden, neu ladbar) – nie ins Backup
     # data/medien-box: Zwischenspeicher der Medien-Galerie (Kopien aus der eigenen Storage Box, entstehen neu) – nicht vervielfältigen
+    # data/…/beweis-*.sealed: versiegelte Originale zu Meldungen (nur root lesbar, befristet) – nie vervielfältigen; getrennt sichern (ROOTSERVER.md)
     # tar-Rückgabe 1 = eine Datei hat sich beim Lesen geändert (Archiv trotzdem vollständig lesbar) → nur Hinweis, kein Abbruch; ab 2 = echter Fehler
-    GN_TAR=0; tar --warning=no-file-changed -czf "$W/webseite-data.tar.gz" --exclude=data/idcheck --exclude=data/albums/r --exclude=data/albums/t --exclude=data/cache --exclude=data/medien-box --exclude=data/video-dl -C "@WEB_DIR@" data $( [ -d "@WEB_DIR@/uploads" ] && echo uploads ) 2> "$W/.tar.err" || GN_TAR=$?
+    GN_TAR=0; tar --warning=no-file-changed -czf "$W/webseite-data.tar.gz" --exclude=data/idcheck --exclude=data/albums/r --exclude=data/albums/t --exclude=data/cache --exclude=data/medien-box --exclude=data/video-dl --exclude='beweis-*.sealed' -C "@WEB_DIR@" data $( [ -d "@WEB_DIR@/uploads" ] && echo uploads ) 2> "$W/.tar.err" || GN_TAR=$?
     if [ "$GN_TAR" = 1 ]; then echo "Hinweis: webseite-data – Dateien haben sich beim Sichern geändert (Archiv gespeichert): $(head -n 3 "$W/.tar.err" | tr '\n' ' ' | cut -c1-300)" >&2
     elif [ "$GN_TAR" != 0 ]; then cat "$W/.tar.err" >&2; exit "$GN_TAR"; fi
     rm -f "$W/.tar.err"
@@ -103,7 +104,8 @@ for h in @CONF_DIR@/backup.d/*.sh; do [ -r "$h" ] && gn_vertraut "$h" "Backup-Ho
 # Hooks melden einen Fehler über <NAME>_BACKUP_FEHLER (z. B. PXF_BACKUP_FEHLER=1) – dann ist das Archiv unvollständig (Rückgabe 4, s. u.)
 GN_HOOKFEHLER=; for v in $(compgen -v); do case "$v" in *_BACKUP_FEHLER) if [ -n "${!v:-}" ] && [ "${!v}" != 0 ]; then GN_HOOKFEHLER="${GN_HOOKFEHLER:+$GN_HOOKFEHLER, }$v"; fi ;; esac; done
 # 📥 ohne etc/ghostnode/import: Token eines Cloud-Imports (US-Dienst) gehören nicht ins Archiv (ghostnode speicher import)
-tar -czf "$W/einstellungen.tar.gz" --exclude=etc/ghostnode/import -C / etc/ghostnode
+# der private Schlüssel zu versiegelten Originalen bleibt draußen (sonst läge er beim Versiegelten)
+tar -czf "$W/einstellungen.tar.gz" --exclude=etc/ghostnode/beweis.key --exclude=etc/ghostnode/import -C / etc/ghostnode
 # Rückspiel-Test höchstens einmal im Monat: genau die Teile dieses Archivs, bevor verschlüsselt wird (danach kann der Server sie nicht mehr
 # öffnen). Ergebnis in ghostnode backup test status und in der Zentrale; ein Fehler ändert nichts am Backup selbst.
 if [ -x /usr/local/bin/ghostnode ]; then

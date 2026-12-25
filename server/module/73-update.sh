@@ -132,6 +132,8 @@ upd_run_webseite() {   # Code der Webseite holen (Pin nur nach Passkey-Freigabe)
     tempo_load; tempo_deploy_reset || true   # ⚡ OPcache (schnelle Stufe prüft keine Dateien): nach neuem Code PHP-FPM neu laden
     setup_lic_key   # 9.0: Lizenz-Schlüssel der Webseite (idempotent, nie überschrieben)
     voice_web_env   # Voice 2.0: Sprach-Host + Schlüssel für die Webseite (nur bei Änderung neu laden)
+    setup_beweis_key   # Schlüsselpaar zum Versiegeln (idempotent, der private wird nie ersetzt)
+    web_sozapi_migrate || true   # eigener Pool + Apache-Zeile für sozapi.php (nach voice_web_env: der Pool übernimmt dessen Umgebung)
     [ "${FRONT:-nginx}" = nginx ] && { nginx_front_migrate || warn "nginx: Nachweis „über nginx“ nicht nachgezogen – GhostVPN zählt bis dahin nicht (normale Anmeldung mit 2FA geht weiter)."; }   # 🛡 Geheimnis + alle Wege zur Webseite (idempotent)
     return 0
 }
