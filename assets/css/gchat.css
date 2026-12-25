@@ -194,3 +194,19 @@ button.gc-quote { cursor: pointer; min-height: 44px; }
 .gch-note p { margin: 0 0 1rem; color: var(--muted); }
 .gch-note a { display: inline-block; min-height: 44px; line-height: 44px; padding: 0 18px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
 .gch-note a:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+/* ---------- Bilder, Sprache, Gruppen, „schreibt gerade“ (E5-B9) ---------- */
+.gc-att { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 4px; min-width: 0; }
+.gc-imgbtn { display: block; max-width: 100%; min-width: 44px; min-height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); cursor: zoom-in; overflow: hidden; }
+.gc-photo { display: block; max-width: 100%; max-height: 18rem; height: auto; }
+.gc-bigimg, .gc-preview { display: block; max-width: 100%; margin: 0 auto .6rem; height: auto; }
+.gc-bigimg { max-height: 68vh; } .gc-preview { max-height: 34vh; }
+.gc-audio { width: min(18rem, 100%); min-height: 44px; }
+.gc-recbar { margin-bottom: 8px; } .gc-recbar .gc-actions { margin-top: 4px; }
+.gc-rec { margin: 0; color: var(--warn); font-weight: 600; } .gc-rectime { font-variant-numeric: tabular-nums; }
+.gc-typing { margin: 0; padding: 2px 14px; color: var(--muted); font-size: .875rem; font-style: italic; overflow-wrap: anywhere; }
+.gc-typing:empty { padding: 0; }
+.gc-from { margin: 0 0 2px; font-weight: 700; font-size: .875rem; color: var(--link); overflow-wrap: anywhere; }
+.gc-member { display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
+.gc-compose-row .gc-iconbtn { flex: none; }
+@media (max-width: 420px) { .gc-compose-row { flex-wrap: wrap; } .gc-compose-row textarea { flex-basis: 100%; order: -1; } .gc-compose-row .gc-send { margin-left: auto; } }

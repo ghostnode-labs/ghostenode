@@ -71,7 +71,7 @@
 
         const app = { store: null, chat: null, bk: null, timer: null, delay: POLL_VISIBLE, stopped: true, view: 'chats', chats: null, unreadTotal: -1, leaving: false, dead: false };
         // Kontoname: was die Webseite nennt (state.name bzw. meta „gchat-user“), sonst nur die Kennung
-        const ctx = { net, me: state.me, home, privacy: meta('gchat-home') + '/me.php?tab=privacy', prefs: { receipts: true, names: {} }, lastBackup: null, account: K.safeName(state.name || meta('gchat-user')), panic: !!state.panic };
+        const ctx = { net, me: state.me, home, privacy: meta('gchat-home') + '/me.php?tab=privacy', prefs: { receipts: true, typing: true, names: {} }, lastBackup: null, account: K.safeName(state.name || meta('gchat-user')), panic: !!state.panic };
 
         expired = () => {
             app.leaving = true;
@@ -120,8 +120,9 @@
         };
         /** Namen der Unterhaltungen einmal je Sitzung nachfragen; nach einem Fehler frühestens in 5 Minuten wieder */
         async function loadNames() {
-            const ids = new Set((await app.store.list('msg')).map(x => x.id.split('|')[0]).concat((await app.store.list('pin')).map(x => x.id)));
-            const todo = Array.from(ids).filter(id => id !== 'system' && id !== ctx.me && !(Date.now() < asked.get(id))).slice(0, 50);
+            const groups = app.chat.groups ? await app.chat.groups.all() : [];
+            const ids = new Set((await app.store.list('msg')).map(x => x.id.split('|')[0]).concat((await app.store.list('pin')).map(x => x.id), ...groups.map(g => g.members)));
+            const todo = Array.from(ids).filter(id => id !== 'system' && !id.startsWith('g:') && id !== ctx.me && !(Date.now() < asked.get(id))).slice(0, 50);
             if (!todo.length) return;
             for (const id of todo) asked.set(id, Infinity);
             try { await net.call('devices_many', { uids: todo }); }
@@ -159,7 +160,7 @@
             if (unlock) state = await net.call('state', {});
             app.store = await root.GChatStore.open({ uid: state.me, unlock, confirmedAt: Date.now() });
             app.store.onLock(was => { if (!app.leaving) locked(was); });
-            app.chat = root.GChatCore.create({ store: app.store, net, onChange: what => onChange(what) });
+            app.chat = root.GChatCore.create({ store: app.store, net, onChange: what => onChange(what), onTyping: (who, on) => { if (app.chats) app.chats.typing(who, on); } });
             app.bk = root.GChatBackup.create({
                 store: app.store, net, publish: () => app.chat.publish(), prefs: () => ctx.prefs,
                 onState: r => { ctx.lastBackup = r; if (r && r.state === 'error') ctx.fail(r.error); },
@@ -193,7 +194,7 @@
             app.stopped = true;
             root.clearTimeout(app.timer);
             if (app.bk) app.bk.stop();
-            if (app.chats) app.chats.flush();
+            if (app.chats) app.chats.destroy();
         }
         async function locked(was) {
             stop();
@@ -203,7 +204,7 @@
             app.chats = null;
             if (was === 'wipe') { note(T('Gelöscht'), T('Der Chat wurde in diesem Browser gelöscht.'), [button(T('Seite neu laden'), () => root.location.reload()), homeLink()]); return; }
             clear(body).className = 'gc-app gc-full';
-            ctx.prefs = { receipts: true, names: {} };
+            ctx.prefs = { receipts: true, typing: true, names: {} };
             S.lockScreen(body, {
                 home, unlock: async () => {
                     try { app.store.close(); await openStore(true); }
@@ -229,7 +230,7 @@
         async function enter() {
             try {
                 const saved = await app.store.module.get('uiprefs').catch(() => null);
-                ctx.prefs = Object.assign({ receipts: true, names: {} }, saved || {});
+                ctx.prefs = Object.assign({ receipts: true, typing: true, names: {} }, saved || {});
                 const st = await app.chat.status();
                 if (!st.setup) { await showSetup(st); return; }
                 ready = true;
@@ -265,7 +266,7 @@
                 done: async msg => { await enter(); if (msg) ctx.fail({ message: msg }); },
                 restored: async r => {
                     if (r.error && (r.error.code === 'removed' || r.error.code === 'foreign')) { await K.info(T('Nicht möglich'), [T(r.error.message), T('Diese Sicherung taugt nur noch zum Löschen.')]); await showSetup(await app.chat.status()); return; }
-                    if (r.prefs) { ctx.prefs = Object.assign({ receipts: true, names: {} }, r.prefs); await savePrefs(); }
+                    if (r.prefs) { ctx.prefs = Object.assign({ receipts: true, typing: true, names: {} }, r.prefs); await savePrefs(); }
                     await enter();
                     const lines = [T('Wiederhergestellt: Stand vom {zeit}.', { zeit: K.dateTime(r.at) })];
                     if (r.opened) lines.push(T('{n} Gerät(e) von Kontakten musst du neu annehmen.', { n: r.opened }));
@@ -327,7 +328,7 @@
             const v = views().find(x => x.id === id) || views()[0];
             app.view = v.id;
             for (const b of nav.querySelectorAll('.gc-nav-item[data-view]')) { const on = b.dataset.view === v.id; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
-            if (app.chats) app.chats.flush();
+            if (app.chats) app.chats.destroy();
             app.chats = null;
             const host2 = h('div', { class: 'gc-view-inner' });
             clear(main).append(host2);
@@ -354,7 +355,8 @@
             document.title = (n ? '(' + n + ') ' : '') + T('Chat – GhostNode');
             if (app.unreadTotal >= 0 && n > app.unreadTotal) {
                 const from = Object.keys(u).find(k => u[k]);
-                K.announce(T('Neue Nachricht von {name}', { name: from === 'system' ? T('Hinweise') : nameOf(from) }));
+                const group = from && from.startsWith('g:') && app.chat.groups ? await app.chat.groups.info(from.slice(2)).catch(() => null) : null;
+                K.announce(T('Neue Nachricht von {name}', { name: from === 'system' ? T('Hinweise') : group ? K.safeName(group.name) : nameOf(from) }));
             }
             app.unreadTotal = n;
             return n;

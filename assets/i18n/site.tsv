@@ -2851,3 +2851,83 @@ GhostDocs öffnen ↗	Open GhostDocs ↗	Ouvrir GhostDocs ↗	GhostDocs を開�
 Office-Dateien aus GhostCloud im Browser bearbeiten – der Server verarbeitet sie lesbar (Collabora)	Edit office files from GhostCloud in the browser – the server processes them in readable form (Collabora)	Modifier les fichiers bureautiques de GhostCloud dans le navigateur – le serveur les traite en clair (Collabora)	GhostCloud のオフィスファイルをブラウザーで編集 – サーバーは読める形で処理します（Collabora）
 Office-Dateien aus GhostCloud bearbeiten	Edit office files from GhostCloud	Modifier les fichiers bureautiques de GhostCloud	GhostCloud のオフィスファイルを編集
 Frühere Adresse (leitet weiter)	Previous address (redirects)	Ancienne adresse (redirige)	以前のアドレス（転送します）
+Neue Gruppe	New group	Nouveau groupe	新しいグループ
+Gruppe	Group	Groupe	グループ
+Gruppe · {n} Mitglieder	Group · {n} members	Groupe · {n} membres	グループ · メンバー {n} 人
+Bild	Image	Image	画像
+Sprachnachricht	Voice message	Message vocal	ボイスメッセージ
+Mitglieder anzeigen	Show members	Afficher les membres	メンバーを表示
+Mitglieder und Gruppe	Members and group	Membres et groupe	メンバーとグループ
+Du bist nicht mehr in dieser Gruppe.	You are no longer in this group.	Tu ne fais plus partie de ce groupe.	このグループのメンバーではなくなりました。
+Aus der Liste entfernen	Remove from the list	Retirer de la liste	一覧から削除
+Wen meldest du?	Who are you reporting?	Qui signales-tu ?	誰を報告しますか？
+{name} schreibt …	{name} is typing …	{name} écrit …	{name} さんが入力中…
+Gruppe erstellt.	Group created.	Groupe créé.	グループを作成しました。
+{name} hat dich zur Gruppe hinzugefügt.	{name} added you to the group.	{name} t'a ajouté au groupe.	{name} さんがあなたをグループに追加しました。
+{namen} hinzugefügt.	{namen} added.	{namen} ajouté(s).	{namen} を追加しました。
+{namen} entfernt – neue Schlüssel.	{namen} removed – new keys.	{namen} retiré(s) – nouvelles clés.	{namen} を削除しました。鍵が新しくなります。
+{name} hat die Gruppe verlassen.	{name} left the group.	{name} a quitté le groupe.	{name} さんがグループを退出しました。
+Du wurdest aus der Gruppe entfernt.	You were removed from the group.	Tu as été retiré du groupe.	グループから削除されました。
+Nicht erreicht: {namen}. Sie haben den Chat noch nicht eingerichtet oder du musst zuerst über ihr Gerät entscheiden.	Not reached: {namen}. They have not set up the chat yet, or you need to decide about their device first.	Non joints : {namen}. Ils n'ont pas encore configuré le chat ou tu dois d'abord décider pour leur appareil.	届かなかった相手：{namen}。チャットをまだ設定していないか、先に相手の端末について判断する必要があります。
+Kontakte	Contacts	Contacts	連絡先
+Gruppenname	Group name	Nom du groupe	グループ名
+Weitere VRChat-IDs oder Profil-Links	More VRChat IDs or profile links	Autres identifiants VRChat ou liens de profil	その他の VRChat ID またはプロフィールリンク
+Eine je Zeile. Höchstens 50 Mitglieder.	One per line. At most 50 members.	Un par ligne. 50 membres au maximum.	1 行に 1 人。最大 50 人までです。
+Gruppen sind von Gerät zu Gerät verschlüsselt. Wird jemand entfernt, entstehen neue Schlüssel; ab dann liest die Person nichts Neues mit. Was sie schon hatte, behält sie.	Groups are encrypted from device to device. When someone is removed, new keys are created; from then on that person cannot read anything new. They keep what they already had.	Les groupes sont chiffrés d'appareil à appareil. Quand une personne est retirée, de nouvelles clés sont créées ; elle ne lit plus rien de nouveau. Elle garde ce qu'elle avait déjà.	グループは端末から端末まで暗号化されます。誰かを削除すると鍵が新しくなり、それ以降の内容は読めなくなります。すでに受け取った内容は残ります。
+Gruppe erstellen	Create group	Créer le groupe	グループを作成
+Gruppe erstellt	Group created	Groupe créé	グループを作成しました
+Gruppe „{name}“ verlassen?	Leave group “{name}”?	Quitter le groupe « {name} » ?	グループ「{name}」を退出しますか？
+Die anderen erfahren davon. Der Verlauf dieser Gruppe wird in diesem Browser gelöscht.	The others are told. The history of this group is deleted in this browser.	Les autres sont prévenus. L'historique de ce groupe est supprimé dans ce navigateur.	他のメンバーに通知されます。このブラウザー内のグループの履歴は削除されます。
+Verlassen	Leave	Quitter	退出
+hat die Gruppe erstellt	created the group	a créé le groupe	グループの作成者
+{name} entfernen?	Remove {name}?	Retirer {name} ?	{name} さんを削除しますか？
+Danach gibt es neue Schlüssel.	New keys are created afterwards.	De nouvelles clés seront créées ensuite.	削除後は鍵が新しくなります。
+Entfernt.	Removed.	Retiré.	削除しました。
+{name} entfernen	Remove {name}	Retirer {name}	{name} さんを削除
+Mitglieder ({n})	Members ({n})	Membres ({n})	メンバー（{n}）
+Hinzufügen (VRChat-IDs oder Profil-Links)	Add (VRChat IDs or profile links)	Ajouter (identifiants VRChat ou liens de profil)	追加（VRChat ID またはプロフィールリンク）
+Nur wer die Gruppe erstellt hat, kann Mitglieder ändern.	Only the person who created the group can change members.	Seule la personne qui a créé le groupe peut modifier les membres.	メンバーを変更できるのはグループの作成者だけです。
+Die Mitgliedsliste kennt nur, wer die Verwaltungs-Nachrichten bekommen hat. Nach dem Einrichten eines neuen Browsers erscheinen Gruppen erst nach dem Koppeln mit der App oder nach der nächsten Änderung.	Only devices that received the management messages know the member list. After setting up a new browser, groups appear only after pairing with the app or after the next change.	Seuls les appareils ayant reçu les messages de gestion connaissent la liste des membres. Après la configuration d'un nouveau navigateur, les groupes n'apparaissent qu'après le couplage avec l'application ou après le prochain changement.	メンバー一覧を知っているのは管理メッセージを受け取った端末だけです。新しいブラウザーでは、アプリとのペアリング後か次の変更後にグループが表示されます。
+Gruppe verlassen	Leave group	Quitter le groupe	グループを退出
+„… schreibt gerade“ zeigen	Show “… is typing”	Afficher « … est en train d'écrire »	「入力中」を表示する
+Gilt für beide Richtungen. Der Server sieht dabei, wer wem gerade schreibt. Die App zeigt das noch nicht.	Applies in both directions. The server can see who is writing to whom. The app does not show this yet.	Vaut dans les deux sens. Le serveur voit alors qui écrit à qui. L'application ne l'affiche pas encore.	双方向に適用されます。サーバーには誰が誰に入力中かが見えます。アプリはまだ表示しません。
+Bild von {name}, {zeit}	Image from {name}, {zeit}	Image de {name}, {zeit}	{name} さんの画像、{zeit}
+Wird geladen …	Loading …	Chargement …	読み込み中…
+Bild wird geladen …	Loading image …	Chargement de l'image …	画像を読み込み中…
+Bild vergrößern: {alt}	Enlarge image: {alt}	Agrandir l'image : {alt}	画像を拡大：{alt}
+Sprachnachricht anhören ({dauer})	Listen to voice message ({dauer})	Écouter le message vocal ({dauer})	ボイスメッセージを聞く（{dauer}）
+Sprachnachricht, {dauer}	Voice message, {dauer}	Message vocal, {dauer}	ボイスメッセージ、{dauer}
+Dieser Browser kann dieses Format nicht abspielen. Hör es in der App an.	This browser cannot play this format. Listen to it in the app.	Ce navigateur ne peut pas lire ce format. Écoute-le dans l'application.	このブラウザーはこの形式を再生できません。アプリで聞いてください。
+Not-Aus: Bilder und Sprachnachrichten sind gerade gesperrt.	Emergency stop: images and voice messages are blocked right now.	Arrêt d'urgence : images et messages vocaux sont bloqués.	緊急停止中：画像とボイスメッセージは利用できません。
+Bild senden	Send image	Envoyer une image	画像を送信
+Vorschau des gewählten Bildes	Preview of the chosen image	Aperçu de l'image choisie	選択した画像のプレビュー
+Bewegte Bilder werden als Standbild gesendet.	Animated images are sent as a still picture.	Les images animées sont envoyées comme image fixe.	動く画像は静止画として送信されます。
+Das Bild wird verkleinert und neu gespeichert: Aufnahmeort und Kameradaten fallen dabei weg.	The image is scaled down and saved again: location and camera data are removed.	L'image est réduite et réenregistrée : le lieu de prise de vue et les données de l'appareil sont supprimés.	画像は縮小して保存し直すため、撮影場所やカメラの情報は削除されます。
+Beschreibung (freiwillig)	Description (optional)	Description (facultative)	説明（任意）
+Wird mitgeschickt und dient als Bildbeschreibung für Vorleseprogramme.	Sent along and used as the image description for screen readers.	Envoyée avec l'image et utilisée comme description pour les lecteurs d'écran.	一緒に送信され、読み上げソフト用の画像説明になります。
+Aufnahme läuft	Recording	Enregistrement en cours	録音中
+Aufnahme anhören	Listen to the recording	Écouter l'enregistrement	録音を聞く
+Aufnahme nicht möglich	Recording not possible	Enregistrement impossible	録音できません
+Dieser Browser kann keine Sprachnachrichten in einem Format aufnehmen, das die App abspielt (WebM oder Ogg mit Opus). Safari kann das je nach Version nicht. Text und Bilder gehen.	This browser cannot record voice messages in a format the app can play (WebM or Ogg with Opus). Some Safari versions cannot. Text and images work.	Ce navigateur ne peut pas enregistrer de messages vocaux dans un format lisible par l'application (WebM ou Ogg avec Opus). Certaines versions de Safari ne le peuvent pas. Texte et images fonctionnent.	このブラウザーは、アプリで再生できる形式（Opus の WebM または Ogg）で録音できません。Safari はバージョンによって対応していません。テキストと画像は使えます。
+Sprachnachricht aufnehmen	Record a voice message	Enregistrer un message vocal	ボイスメッセージを録音
+Zu kurz aufgenommen.	The recording was too short.	Enregistrement trop court.	録音が短すぎます。
+Das Mikrofon lässt sich nicht öffnen.	The microphone cannot be opened.	Impossible d'ouvrir le micro.	マイクを開けません。
+Kein Zugriff auf das Mikrofon. Erlaube es in den Einstellungen des Browsers.	No access to the microphone. Allow it in the browser settings.	Pas d'accès au micro. Autorise-le dans les réglages du navigateur.	マイクにアクセスできません。ブラウザーの設定で許可してください。
+Der Anhang ist nicht mehr da (abgelaufen oder gelöscht).	The attachment is no longer there (expired or deleted).	La pièce jointe n'est plus disponible (expirée ou supprimée).	添付ファイルはもうありません（期限切れか削除済み）。
+Bilder und Sprachnachrichten gehen in diesem Browser nicht.	Images and voice messages do not work in this browser.	Images et messages vocaux ne fonctionnent pas dans ce navigateur.	このブラウザーでは画像とボイスメッセージは使えません。
+Dieses Bild lässt sich nicht öffnen oder ist beschädigt.	This image cannot be opened or is damaged.	Cette image ne peut pas être ouverte ou est endommagée.	この画像は開けないか、壊れています。
+Nur Bilder als PNG, JPEG, GIF oder WebP.	Only PNG, JPEG, GIF or WebP images.	Uniquement des images PNG, JPEG, GIF ou WebP.	PNG、JPEG、GIF、WebP の画像のみです。
+Das Bild ist zu groß.	The image is too large.	L'image est trop grande.	画像が大きすぎます。
+Diese Sprachnachricht lässt sich nicht öffnen oder wurde verändert.	This voice message cannot be opened or was altered.	Ce message vocal ne peut pas être ouvert ou a été modifié.	このボイスメッセージは開けないか、改変されています。
+Dieses Audioformat kann der Chat nicht senden (nötig: WebM oder Ogg).	The chat cannot send this audio format (needed: WebM or Ogg).	Le chat ne peut pas envoyer ce format audio (requis : WebM ou Ogg).	この音声形式は送信できません（WebM または Ogg が必要）。
+Höchstens 2 Minuten.	At most 2 minutes.	2 minutes au maximum.	最長 2 分です。
+Die Aufnahme ist zu groß.	The recording is too large.	L'enregistrement est trop volumineux.	録音が大きすぎます。
+Gruppe nicht gefunden oder verlassen.	Group not found or already left.	Groupe introuvable ou déjà quitté.	グループが見つからないか、退出済みです。
+Du bist nicht (mehr) Mitglied dieser Gruppe.	You are not (or no longer) a member of this group.	Tu n'es pas (ou plus) membre de ce groupe.	このグループのメンバーではありません。
+Bitte einen Gruppennamen angeben.	Please enter a group name.	Indique un nom de groupe.	グループ名を入力してください。
+Mindestens eine weitere Person angeben.	Add at least one other person.	Indique au moins une autre personne.	ほかに少なくとも 1 人指定してください。
+Höchstens 50 Mitglieder.	At most 50 members.	50 membres au maximum.	メンバーは最大 50 人です。
+Zu viele Gruppen in diesem Browser.	Too many groups in this browser.	Trop de groupes dans ce navigateur.	このブラウザーのグループが多すぎます。
+Nicht gesendet: Kein Mitglied hat gerade ein bestätigtes Gerät.	Not sent: no member has a confirmed device right now.	Non envoyé : aucun membre n'a d'appareil confirmé pour le moment.	送信できません：確認済みの端末を持つメンバーがいません。
+Zu viele Bilder und Sprachnachrichten – später noch einmal.	Too many images and voice messages – try again later.	Trop d'images et de messages vocaux – réessaie plus tard.	画像とボイスメッセージが多すぎます。しばらくしてからお試しください。
+Die Nachricht wird bei allen in der Gruppe ausgeblendet. Was schon gelesen wurde, ist bekannt.	The message is hidden for everyone in the group. What has already been read is known.	Le message est masqué pour tous dans le groupe. Ce qui a déjà été lu est connu.	メッセージはグループ全員に対して非表示になります。すでに読まれた内容は知られています。
