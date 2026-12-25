@@ -85,8 +85,11 @@ function kdl_anlegen(int $uid): void {
         $adr = '';
         if ($d === 'postfach') {   // Webmail (Roundcube) führt Konten unter der Adresse, die die Webseite dafür ausgibt
             require_once __DIR__ . '/inbox.php';
-            $u = user_load($uid); $adr = $u ? strtolower(inbox_user_address($u)) : '';
-            require_once __DIR__ . '/mailcow.php'; if (!mcow_addr_ok($adr)) $adr = '';
+            require_once __DIR__ . '/mailcow.php';
+            // nicht inbox_user_address(): das Konto ist hier schon gesperrt, die Funktion nennt dann nur noch die interne Adresse
+            $u = user_load($uid); $l = $u ? inbox_username_local((string)$u['username']) : ''; $main = mail_domain();
+            $adr = $l !== '' && $main !== '' ? strtolower($l . '@' . $main) : strtolower(inbox_address($uid));
+            if (!mcow_addr_ok($adr) || kdl_adresse_vergeben($adr, $uid)) $adr = '';
         }
         kdl_neu($uid, $d, $adr);
     }
@@ -215,6 +218,19 @@ function kdl_mail_reserviert(string $addr): bool {
     $sys = array_merge(MAIL_RESERVED, array_keys(TEAM_BOXES), [MCOW_ADMIN_BOX, MCOW_NOREPLY], MCOW_ADMIN_ALIASES, MCOW_NOREPLY_ALIASES, USERNAME_RESERVED);
     return in_array($l, $sys, true);
 }
+/**
+ * Der einzige Lösch-Aufruf der Webseite an Mailcow. mcow_api() (Abgleich, GhostMail-Anträge) kennt absichtlich nur get/add/edit – so kann dort nie
+ * versehentlich ein Postfach verschwinden. Form der Anfrage: API-Doku von mailcow-dockerized, POST /api/v1/delete/mailbox mit einer Liste von Adressen.
+ */
+function kdl_mailcow_loeschen(string $addr, ?callable $transport = null): void {
+    $e = mcow_env();
+    if (!mcow_installed() || !mcow_addr_ok($addr)) throw new McowError('Mailcow ist nicht eingerichtet.');
+    [$st, $txt] = ($transport ?? 'mcow_http')('POST', $e['MCOW_API_URL'] . '/api/v1/delete/mailbox',
+        ['Host: ' . $e['MCOW_HOST'], 'X-API-Key: ' . $e['MCOW_API_KEY'], 'Accept: application/json', 'Content-Type: application/json'], json_encode([$addr], JSON_UNESCAPED_SLASHES));
+    if ($st < 200 || $st >= 300) throw new McowError('Mailcow-API: HTTP ' . $st . ' beim Löschen');
+    $r = json_decode($txt, true);
+    foreach (is_array($r) ? (isset($r['type']) ? [$r] : $r) : [] as $m) if (is_array($m) && in_array($m['type'] ?? '', ['danger', 'error'], true)) throw new McowError('Mailcow lehnt das Löschen ab');
+}
 /** Ein Postfach endgültig löschen. → ['done'|'manual', Text]; wirft bei Fehlern (Wiederholung) */
 function kdl_mail_loeschen(int $uid, string $addr, ?callable $transport = null): array {
     require_once __DIR__ . '/mailreg.php';
@@ -241,7 +257,7 @@ function kdl_mail_loeschen(int $uid, string $addr, ?callable $transport = null):
         if (!in_array($addr, kdl_postfaecher($uid), true)) return ['manual', 'Zuordnung des Postfachs zum Konto fehlt'];
         if (kdl_adresse_vergeben($addr, $uid)) return ['manual', 'Die Adresse gehört inzwischen (auch) zu einem anderen Konto'];
         if (!empty($box['shared'])) return ['manual', 'Geteiltes Postfach – bitte von Hand entscheiden'];
-        mcow_api('POST', 'delete/mailbox', [$addr], $transport);
+        kdl_mailcow_loeschen($addr, $transport);
         if ($hat()) throw new McowError('Postfach ist nach dem Löschen noch da');
     }
     $weg();
@@ -306,6 +322,7 @@ function kdl_admin(array $me, string $act, int $id): string {
  * gleichermaßen, dass auch weitere Dienste mit GhostID-Anmeldung geleert werden.
  */
 function kdl_vorschau(int $uid): array {
+    require_once __DIR__ . '/oauth.php'; oa_schema();   // Tabellen gibt es erst ab der ersten Benutzung
     $out = [];
     $q = site_db()->prepare('SELECT COUNT(*) FROM oauth_grants g JOIN oauth_apps a ON a.id = g.app_id WHERE g.user_id = ? AND a.client_id = ?');
     foreach (KDL_DIENSTE as $d => [$name, $app, $text]) {

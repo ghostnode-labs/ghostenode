@@ -200,6 +200,8 @@ ${b}Einstellungen${z}
   sso [status|admin-sync]   GhostID-Anmeldung der Dienste · RootAdmin → Admin jetzt abgleichen (sonst alle 10 min)
   avatare [status|sync]     Profilbilder der Webseite → Mastodon + Gameserver-Panel (GhostNode ist die einzige Quelle; sonst automatisch)
   bann [status|sync]        GhostNode-Bann → Mastodon: sperren/entsperren, Löschung nach der Frist (sonst automatisch jede Minute)
+  konto-dienste [status|sync|pad NUMMER]   gelöschte Konten auch in GhostCloud, GhostChat, GhostSocials, … löschen (sonst automatisch jede
+                            Minute); pad: Block-Schlüssel eines GhostPad-Kontos zum Archivieren von Hand
   pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
   pelican [status|install|update|remove|logs]     Gameserver-Panel (Pelican + Wings) auf panel.<domain> – optional
            theme [an|aus]                          GhostNode-Look im Panel (Standard: an)
@@ -455,7 +457,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive translate matrix push code links tempo search check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box video-dl nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive translate matrix push code links tempo search check bann konto-dienste bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box video-dl nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -761,7 +763,7 @@ for a in "$@"; do
            case "$CMD" in medien-ablage|medien-box|video-dl) continue ;; esac   # 🖼 status (Blöcke „gn-medienablage“, „gn-medienbox“)
            case "$CMD" in motd|anmeldebild|zweitdomain|zweit-domain|altdomain|panel|social|mailbox|mailserver|fw|f-droid|insta|ssh|ssh-key|phpmyadmin|agent2fa) continue ;; esac   # Unterbefehle prüft der jeweilige Block
            case "$CMD" in voice|ghostvoice) continue ;; esac   # 🎙 web status|install|update|remove --host= --mumble= --mumble-name= (Block „gn-voiceweb“)
-           case "$CMD" in avatare|avatar|profilbilder|bann|banne|social-api|admin-geraete|admin-device) continue ;; esac   # 9.6: Unterbefehle status|sync …
+           case "$CMD" in avatare|avatar|profilbilder|bann|banne|konto-dienste|social-api|admin-geraete|admin-device) continue ;; esac   # 9.6: Unterbefehle status|sync …
            [ "$CMD" = admin-geraet ] && continue   # neu|liste|sperren @konto handy|uhr --name= --tage= --rechte= --uhr-gefaehrlich
            case "$CMD" in freigabe|freigaben) continue ;; esac
            case "$CMD" in ui-katalog|ui-status|logs|protokolle) continue ;; esac   # logs DIENST --zeilen=N (Block „gn-uikatalog“)   # status|geraete|geraet add|entfernen <fingerabdruck>
@@ -846,6 +848,7 @@ gn_modul_ok 33-pelsub.sh && . "$GN_MOD_DIR/33-pelsub.sh"   # gn-pelsub
 gn_modul_ok 34-avatar.sh && . "$GN_MOD_DIR/34-avatar.sh"   # gn-avatar
 
 gn_modul_ok 35-bann.sh && . "$GN_MOD_DIR/35-bann.sh"   # gn-bann
+gn_modul_ok 36-kontodienste.sh && . "$GN_MOD_DIR/36-kontodienste.sh"   # gn-kontodienste
 
 gn_modul_ok 37-mastodon.sh && . "$GN_MOD_DIR/37-mastodon.sh"   # gn-mastodon
 
@@ -1135,6 +1138,7 @@ case "$CMD" in
     sso) sso_cmd ;;
     avatare|avatar|profilbilder) avs_cmd "${ARGS[0]:-status}" ;;   # 9.6: Profilbilder → Mastodon/Panel (Block „gn-avatar“)
     bann|banne) bann_cmd "${ARGS[0]:-status}" ;;   # 9.6: GhostNode-Bann → Mastodon (Block „gn-bann“)
+    konto-dienste) kdl_cmd "${ARGS[0]:-status}" "${ARGS[1]:-}" ;;   # Kontolöschung in den Diensten (Block „gn-kontodienste“)
     pma|phpmyadmin) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_pma; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
     pelican|panel) cmd_pelican ;;
     wings|wing|knoten) cmd_wings ;;   # 🎮 zweiter Knoten „nur Wings“ (Block „gn-wings“)

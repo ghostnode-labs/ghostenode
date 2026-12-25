@@ -73,6 +73,8 @@ Einstellungen
   sso [status|admin-sync]   GhostID-Anmeldung der Dienste · RootAdmin → Admin jetzt abgleichen (sonst alle 10 min)
   avatare [status|sync]     Profilbilder der Webseite → Mastodon + Gameserver-Panel (GhostNode ist die einzige Quelle; sonst automatisch)
   bann [status|sync]        GhostNode-Bann → Mastodon: sperren/entsperren, Löschung nach der Frist (sonst automatisch jede Minute)
+  konto-dienste [status|sync|pad NUMMER]   gelöschte Konten auch in GhostCloud, GhostChat, GhostSocials, … löschen (sonst automatisch jede
+                            Minute); pad: Block-Schlüssel eines GhostPad-Kontos zum Archivieren von Hand
   pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
   pelican [status|install|update|remove|logs]     Gameserver-Panel (Pelican + Wings) auf panel.<domain> – optional
            theme [an|aus]                          GhostNode-Look im Panel (Standard: an)

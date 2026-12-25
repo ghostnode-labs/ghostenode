@@ -1,0 +1,169 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Tests: Kontolöschung in den angeschlossenen Diensten, Webseiten-Seite (inc/modules/konto_dienste.php) – Aufträge, Wiederholung, Zentrale,
+ * Postfach über eine nachgestellte Mailcow-API, Nachlegen nach einer Rückspielung. Nur Attrappen, erfundene Konten, kein Netz.
+ *   php tools/tests/konto_dienste_test.php      php tools/ci/my.php tools/tests/konto_dienste_test.php   (MySQL/MariaDB)
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$root = dirname(__DIR__, 2);
+$tmp = sys_get_temp_dir() . '/gnkdl-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true); mkdir($tmp . '/sv', 0700);
+define('DATA_DIR', $tmp . '/data'); define('MCOW_ENV_FILE', $tmp . '/mailcow.env'); define('SV_DIR', $tmp . '/sv'); define('VPN_JSON', $tmp . '/vpn.json');
+register_shutdown_function(function () use ($tmp) { exec('rm -rf ' . escapeshellarg($tmp)); });
+$_SERVER['REMOTE_ADDR'] = '127.0.0.' . random_int(2, 250);
+require $root . '/inc/core/pages.php';
+require_once $root . '/inc/core/tasks.php';
+require_once $root . '/inc/admin/konto_dienste_card.php';
+require_once $root . '/inc/modules/konto_loeschen.php';
+require_once $root . '/inc/modules/mailreg.php';
+require_once $root . '/inc/modules/oauth.php';
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? 'ok   ' : 'FAIL ') . $name . "\n"; if (!$ok) $fails++; }
+echo 'Datenbank: ' . (db_is_mysql() ? 'MySQL' : 'SQLite') . "\n";
+$db = site_db(); $PW = 'Sehr-Langes-Passwort-1!';
+$rows = fn(int $uid) => $db->query('SELECT * FROM konto_dienste WHERE uid = ' . $uid . ' ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+$dienste = fn(int $uid) => array_column($rows($uid), 'dienst');
+$jetzt = time(); $GLOBALS['__kdl_now'] = $jetzt;
+
+t((int)$db->query('PRAGMA user_version')->fetchColumn() === SITE_SCHEMA_VERSION && SITE_SCHEMA_VERSION >= 40 && in_array('konto_dienste', db_tables($db), true), 'Migration 40: Tabelle da');
+auth_create('chefin', $PW, 1, 'Chefin'); $owner = auth_owner_id();
+$db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['KD']); $role = (int)$db->lastInsertId();
+$db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['KDV']); $rv = (int)$db->lastInsertId();
+foreach (['admin.access', 'users.view', 'users.manage'] as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rv, $p]);
+$mk = fn(string $n) => auth_create($n, $PW, $role, ucfirst($n));
+
+// ---------- ohne Dienste: nichts, Löschung unverändert
+$a = $mk('anna'); t(konto_loeschen(user_load($a)) === [] && $rows($a) === [], 'ohne eingerichtete Dienste: kein Auftrag');
+t(kdl_vorschau($owner) === [], 'Vorschau ohne Dienste leer');
+
+// ---------- eingerichtete Dienste
+oa_schema();
+foreach (['nextcloud', 'matrix', 'darkroom'] as $s) set_setting($s . '_oidc_client', 'gnc_' . $s);
+set_setting('mail_domain', 'gn.example');
+$b = $mk('berta'); $v = kdl_vorschau($b); $txt = json_encode($v, JSON_UNESCAPED_UNICODE);
+t(array_column($v, 'name') === ['GhostCloud', 'GhostChat'], 'Vorschau nennt nur eingerichtete Dienste: ' . implode(', ', array_column($v, 'name')));
+t(!str_contains($txt, 'Strip') && !str_contains($txt, 'VPN'), 'interne Dienste stehen nie in der Vorschau');
+$db->prepare("INSERT INTO oauth_apps (client_id, name, user_id, redirects, created) VALUES ('gnc_nextcloud', 'x', 0, '', 0)")->execute(); $app = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO oauth_grants (user_id, app_id, key_id, scopes, created) VALUES (?, ?, 0, '', 0)")->execute([$b, $app]);
+t(array_column(kdl_vorschau($b), 'genutzt', 'name') === ['GhostCloud' => true, 'GhostChat' => false], 'Vorschau: benutzte Dienste erkannt');
+
+t(konto_loeschen(user_load($b)) === [] && user_load($b) === null, 'Webseiten-Löschung fertig, ohne auf Dienste zu warten');
+t($dienste($b) === ['strip', 'matrix', 'nextcloud'], 'je eingerichtetem Dienst ein Auftrag: ' . implode(', ', $dienste($b)));
+$x = kdl_export();
+t(count($x) === 3 && $x[0] === ['id' => (int)$rows($b)[0]['id'], 'dienst' => 'strip', 'sub' => (string)$b, 'adresse' => ''], 'Export: nur Auftrag, Dienst, Nummer');
+t(!preg_match('/berta/i', json_encode($rows($b))), 'gespeichert: kein Name');
+kdl_anlegen($b); t(count($rows($b)) === 3, 'zweimal anlegen: keine doppelten Aufträge');
+
+// ---------- Rückmeldung
+[$j1, $j2, $j3] = $rows($b);
+kdl_ack(['done' => [(int)$j3['id']], 'wait' => [(string)$j2['id'] => 'läuft noch'], 'failed' => [(string)$j1['id'] => 'Dienst <b>weg</b> token=abcdef123456']]);
+$r = array_column($rows($b), null, 'dienst');
+t(!isset($r['nextcloud']) && (int)$r['matrix']['versuche'] === 0 && (int)$r['matrix']['next_try'] === $jetzt + 110, 'erledigt = Zeile weg; „läuft noch“ zählt nicht als Fehler');
+t((int)$r['strip']['versuche'] === 1 && (int)$r['strip']['next_try'] === $jetzt + 120 && !str_contains($r['strip']['err'], '<') && !str_contains($r['strip']['err'], 'abcdef'), 'Fehler: Abstand wächst, Text bereinigt: ' . $r['strip']['err']);
+t(kdl_export() === [], 'vor Ablauf des Abstands kein neuer Versuch');
+$GLOBALS['__kdl_now'] = $jetzt + 130; t(count(kdl_export()) === 2, 'danach wieder fällig');
+$last = 0; $wachs = true; for ($i = 0; $i < 12; $i++) { $j = $rows($b)[0]; kdl_fehler($j, 'x'); $d = (int)$rows($b)[0]['next_try'] - kdl_now(); $wachs = $wachs && $d >= $last && $d <= 21600; $last = $d; }
+t($wachs && $last === 21600, 'Abstand wächst bis höchstens 6 Stunden');
+$GLOBALS['__kdl_now'] = $jetzt + KDL_AUFGEBEN + 100; kdl_fehler($rows($b)[0], 'immer noch weg'); t($rows($b)[0]['stand'] === 'pruefen', 'nach 14 Tagen: von Hand prüfen, nicht vergessen');
+$GLOBALS['__kdl_now'] = $jetzt;
+t(kdl_ack(['done' => [(int)$rows($b)[0]['id'], 99999], 'failed' => 'Unsinn']) === ['done' => 0, 'wait' => 0, 'failed' => 0, 'manual' => 0], 'zurückgestellte/unbekannte Aufträge nimmt die Rückmeldung nicht an');
+
+// ---------- nie löschen, solange/wenn es unter der Nummer ein Konto gibt
+$c = $mk('carla'); kdl_anlegen($c);
+t(array_filter(kdl_export(), fn($q) => (int)$q['sub'] === $c) === [] && count(array_filter($rows($c), fn($q) => $q['stand'] === 'pruefen')) === 3, 'Konto existiert (z. B. Rückspielung): nichts hinausgeben, prüfen');
+$db->exec('DELETE FROM konto_dienste WHERE uid = ' . $c);
+kdl_anlegen($c); set_setting('konto_loeschung_' . $c, '{"uid":' . $c . '}');
+t(array_filter(kdl_export(), fn($q) => (int)$q['sub'] === $c) === [] && $rows($c)[0]['stand'] === 'offen', 'Löschung auf der Webseite läuft noch: warten');
+$db->exec("DELETE FROM settings WHERE key = 'konto_loeschung_" . $c . "'"); $db->exec('DELETE FROM konto_dienste');
+try { konto_loeschen(user_load($owner)); $ok = false; } catch (RuntimeException $e) { $ok = true; }
+t($ok && $rows($owner) === [], 'Besitzerin: nie ein Auftrag');
+
+// ---------- läuft hier das Root-Script, bekommt jeder Dienst einen Auftrag
+file_put_contents(SV_DIR . '/status.json', '{}');
+$d = $mk('dora'); konto_loeschen(user_load($d));
+t($dienste($d) === KDL_ROOT, 'mit Agent: alle Dienste (ob eingerichtet, weiß der Server)');
+t(array_column(kdl_export(), 'adresse', 'dienst')['postfach'] === 'dora@gn.example', 'Webmail: Adresse des Kontos geht mit');
+$d2 = $mk('dora');   // neu angemeldet, gleicher Name
+t(array_column(kdl_export(), 'adresse', 'dienst')['postfach'] === '', 'Webmail: gehört die Adresse inzwischen jemand anderem, geht sie nicht hinaus');
+unlink(SV_DIR . '/status.json'); $db->exec('DELETE FROM konto_dienste');
+
+// ---------- GhostMail über die nachgestellte Mailcow-API
+file_put_contents(MCOW_ENV_FILE, "MCOW_API_URL='http://127.0.0.1:18080'\nMCOW_API_KEY='" . str_repeat('A', 32) . "'\nMCOW_HOST='mail.gn.example'\n"); mcow_env(true);
+$BOX = []; $AUS = false; $KLEMMT = false; $CALLS = [];
+$api = function (string $m, string $url, array $h, ?string $body) use (&$BOX, &$AUS, &$KLEMMT, &$CALLS): array {
+    $p = preg_replace('#^.*/api/v1/#', '', $url); $CALLS[] = $m . ' ' . $p . ' ' . $body;
+    if ($AUS) return [502, ''];
+    if (preg_match('#^get/mailbox/(.+)$#', $p, $x)) return [200, json_encode(isset($BOX[$x[1]]) ? ['username' => $x[1]] + $BOX[$x[1]] : new stdClass())];
+    if ($p === 'delete/mailbox' && $m === 'POST') { foreach (json_decode($body, true) as $a) if (!$KLEMMT) unset($BOX[$a]); return [200, '[{"type":"success","msg":"ok"}]']; }
+    return [404, '{}'];
+};
+$postfach = function (int $uid, string $adr) use ($db, &$BOX) { $db->prepare('INSERT INTO mailcow_box (user_id, address, state, created, updated) VALUES (?, ?, 1, 0, 0)')->execute([$uid, $adr]); $BOX[$adr] = ['active' => 1]; };
+mrg_db();
+$e = $mk('emil'); $postfach($e, 'emil@gn.example');
+$antrag = fn(int $u, string $l, string $st, int $mc) => $db->prepare("INSERT INTO mailreg_requests (user_id, lpart, dom, address, status, slot, mc_state, created, updated) VALUES (?, ?, 'gn.example', ?, ?, ?, ?, 0, 0)")->execute([$u, $l, $l . '@gn.example', $st, $st === 'abgelehnt' ? null : $l . '@gn.example', $mc]);
+$antrag($e, 'emil.privat', 'aktiv', 1); $BOX['emil.privat@gn.example'] = ['active' => 1]; $antrag($e, 'emil.nein', 'abgelehnt', 0);
+$f = $mk('fritz'); $postfach($f, 'fritz@gn.example');
+$vm = array_column(kdl_vorschau($e), null, 'name')['GhostMail'] ?? [];
+t(($vm['adressen'] ?? []) === ['emil@gn.example', 'emil.privat@gn.example'], 'Vorschau nennt die Postfächer');
+konto_loeschen(user_load($e));
+$mj = array_values(array_filter($rows($e), fn($q) => $q['dienst'] === 'mailcow'));
+t(array_column($mj, 'kennung') === ['emil@gn.example', 'emil.privat@gn.example'], 'je Postfach ein Auftrag mit Adresse');
+t((int)$db->query("SELECT COUNT(*) FROM mailreg_requests WHERE address = 'emil.nein@gn.example'")->fetchColumn() === 0, 'Antrag ohne Postfach sofort gelöscht');
+t(array_filter(kdl_export(), fn($q) => $q['dienst'] === 'mailcow') === [], 'Postfächer gehen nie an das Root-Script');
+$AUS = true; t(kdl_mail_lauf($api) === 0 && (int)$rows($e)[count($rows($e)) - 1]['versuche'] === 1 && isset($BOX['emil@gn.example']), 'Mailcow weg: Fehler, Auftrag bleibt');
+$AUS = false; $KLEMMT = true; $GLOBALS['__kdl_now'] += 700; t(kdl_mail_lauf($api) === 0 && mcow_box($e) !== null, 'Löschen wirkt nicht: nicht als erledigt gewertet');
+$KLEMMT = false; $GLOBALS['__kdl_now'] += 7000;
+// neues Konto mit demselben Namen, bevor das alte Postfach weg ist: darf es nie übernehmen – und das alte wird dann nur von Hand gelöscht
+$e2 = $mk('emil'); $soll = mcow_desired();
+t(!isset($soll['boxes']['emil@gn.example']) || $soll['boxes']['emil@gn.example']['uid'] === $e, 'neues Konto mit gleichem Namen bekommt das alte Postfach nicht');
+t(kdl_mail_lauf($api) === 1 && isset($BOX['emil@gn.example']) && !isset($BOX['emil.privat@gn.example']), 'gleiche Adresse, anderes Konto → nicht gelöscht; das eindeutige schon');
+$pj = array_values(array_filter($rows($e), fn($q) => $q['stand'] === 'pruefen')); t(count($pj) === 1 && $pj[0]['kennung'] === 'emil@gn.example', '… sondern zur Prüfung');
+$db->exec('DELETE FROM users WHERE id = ' . $e2);
+$chef = user_load($owner);
+t(str_contains(kdl_admin($chef, 'kdl_retry', (int)$pj[0]['id']), 'erneut') && kdl_mail_lauf($api) === 1 && !isset($BOX['emil@gn.example']) && mcow_box($e) === null, 'erneut versuchen: Postfach und Zuordnung weg');
+t(isset($BOX['fritz@gn.example']) && mcow_box($f) !== null, 'fremdes Postfach unberührt');
+t(implode('|', preg_grep('#delete/#', $CALLS)) !== '' && !preg_grep('#delete/(?!mailbox )#', $CALLS), 'nur delete/mailbox benutzt');
+foreach (['contact@gn.example', 'admin@gn.example', 'no-reply@gn.example', 'postmaster@gn.example'] as $sys) { $BOX[$sys] = []; [$r] = kdl_mail_loeschen(777, $sys, $api); t($r === 'manual' && isset($BOX[$sys]), 'nie: ' . $sys); }
+$BOX['hand@gn.example'] = []; [$r] = kdl_mail_loeschen(777, 'hand@gn.example', $api); t($r === 'manual' && isset($BOX['hand@gn.example']), 'von Hand angelegtes Postfach ohne Zuordnung: nie');
+$g = $mk('gerd'); $postfach($g, 'team-x@gn.example'); $BOX['team-x@gn.example']['shared'] = 1; [$r] = kdl_mail_loeschen($g, 'team-x@gn.example', $api); t($r === 'manual', 'geteiltes Postfach: nie');
+foreach (['delete/domain', 'delete/mailbox', 'delete/alias'] as $p) { try { mcow_api('POST', $p, [], $api); $ok = false; } catch (McowError $ex) { $ok = true; } t($ok, 'der allgemeine API-Weg löscht weiter nie: ' . $p); }
+chmod(MCOW_ENV_FILE, 0600); file_put_contents(MCOW_ENV_FILE, 'kaputt'); mcow_env(true);
+try { kdl_mail_loeschen($f, 'fritz@gn.example', $api); $ok = false; } catch (McowError $ex) { $ok = true; } t($ok && mcow_box($f) !== null, 'Zugang nicht lesbar ≠ nicht eingerichtet');
+unlink(MCOW_ENV_FILE); mcow_env(true); t(kdl_mail_loeschen($f, 'fritz@gn.example', $api)[0] === 'done' && mcow_box($f) === null, 'Mailcow nicht eingerichtet = erledigt');
+
+// ---------- Zentrale
+$db->exec('DELETE FROM konto_dienste');
+kdl_neu(4711, 'nextcloud'); kdl_neu(4711, 'strip'); kdl_neu(4711, 'vpn'); foreach ($rows(4711) as $q) kdl_pruefen($q, 'Konto ist <Admin>');
+$verw = user_load(auth_create('verw', $PW, $rv, 'Verw')); $niemand = user_load($mk('niemand'));
+$cv = admin_kdl_card($verw); $cc = admin_kdl_card($chef);
+t(str_contains($cv, 'GhostCloud') && !str_contains($cv, 'Strip') && !str_contains($cv, 'VPN') && kdl_pruef_zahl($verw) === 1, 'Verwaltung sieht nur die allgemeinen Dienste');
+t(str_contains($cc, 'GhostStrip') && str_contains($cc, 'GhostVPN') && kdl_pruef_zahl($chef) === 3 && !str_contains($cc, '<Admin>'), 'Besitzerin sieht alle, Text ist geschützt');
+t(str_contains($cv, '#4711') && str_contains($cv, 'Erneut versuchen') && str_contains($cv, 'Von Hand erledigt'), 'Karte: Nummer und Knöpfe');
+$sid = (int)array_column($rows(4711), 'id', 'dienst')['strip']; $nid = (int)array_column($rows(4711), 'id', 'dienst')['nextcloud'];
+$nein = function (callable $fn): bool { try { $fn(); return false; } catch (KdlError $e) { return true; } };
+t($nein(fn() => kdl_admin($verw, 'kdl_retry', $sid)) && $nein(fn() => kdl_admin($niemand, 'kdl_retry', $nid)) && $nein(fn() => kdl_admin(['preview' => 1] + $chef, 'kdl_retry', $nid)) && $nein(fn() => kdl_admin($chef, 'quatsch', $nid)), 'Rechte: interner Dienst, ohne Recht, Ansicht als Rolle, unbekannt → abgelehnt');
+kdl_admin($verw, 'kdl_retry', $nid); t($rows(4711)[0]['stand'] === 'offen' && $nein(fn() => kdl_admin($verw, 'kdl_done', $nid)), 'erneut versuchen; offene lassen sich nicht einfach abschließen');
+kdl_admin($chef, 'kdl_done', $sid); t(count($rows(4711)) === 2, 'von Hand erledigt');
+$log = json_encode($db->query("SELECT action, target, detail FROM event_log WHERE action LIKE '%Dienst%'")->fetchAll()) . json_encode($db->query("SELECT action, detail FROM audit_log WHERE action LIKE '%Dienst%'")->fetchAll());
+t(!str_contains($log, 'Strip') && !str_contains($log, 'emil') && str_contains($log, 'geloeschte-4711'), 'Protokolle: keine Namen, keine Adressen, interner Dienst nicht genannt');
+$db->exec('DELETE FROM konto_dienste'); t(admin_kdl_card($chef) === '', 'nichts offen: keine Karte');
+
+// ---------- nach einer Rückspielung
+$uids = array_column(kl_protokoll_lesen(), 'uid');
+t(in_array($b, $uids, true) && kdl_nachlegen($uids) === 3 * count(array_unique($uids)), 'Nachlegen: jedes protokollierte Konto, jeder eingerichtete Dienst');
+t(kdl_nachlegen($uids) === 0 && $rows($b)[0]['grund'] === 'rueckspielung', 'zweimal nachlegen: nichts doppelt');
+t(kdl_nachlegen([$f, $owner, 0, -3]) === 0, 'bestehende Konten werden nie nachgelegt');
+$code = (isset($GLOBALS['__db_cfg']) ? '$GLOBALS["__db_cfg"] = ' . var_export($GLOBALS['__db_cfg'], true) . ';' : '') . 'define("DATA_DIR", ' . var_export($tmp . '/data', true) . ');define("SV_DIR", ' . var_export($tmp . '/sv', true) . '); $argv = array_merge(["x"], ARGS); require FILE;';
+$cli = function (string $datei, array $args, string $in = '') use ($code, $root): array {
+    $p = proc_open([PHP_BINARY, '-r', strtr($code, ['ARGS' => var_export($args, true), 'FILE' => var_export($root . '/tools/' . $datei, true)])], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $io);
+    fwrite($io[0], $in); fclose($io[0]); $o = stream_get_contents($io[1]); $er = stream_get_contents($io[2]); return [proc_close($p), $o, $er];
+};
+$db->exec('DELETE FROM konto_dienste');
+[$rc, $o, $er] = $cli('loeschprotokoll.php', ['anwenden']); t($rc === 0 && str_contains($o, 'Lösch-Aufträge an die Dienste: ') && count($rows($b)) === 3, 'loeschprotokoll.php anwenden legt nach: ' . trim($o . $er));
+[$rc, $o] = $cli('konto-dienste.php', ['export']); $x = json_decode($o, true); t($rc === 0 && $x['v'] === 1 && count($x['jobs']) > 0, 'konto-dienste.php export');
+[$rc, $o] = $cli('konto-dienste.php', ['ack'], json_encode(['done' => array_column($x['jobs'], 'id')])); t($rc === 0 && json_decode($o, true)['done'] === count($x['jobs']), 'konto-dienste.php ack');
+[$rc] = $cli('konto-dienste.php', ['nachlegen', 'rm -rf']); t($rc === 2, 'nachlegen: nur bekannte Dienste');
+$db->exec('DELETE FROM konto_dienste'); [$rc, $o] = $cli('konto-dienste.php', ['nachlegen', 'nextcloud']); t($rc === 0 && $dienste($b) === ['nextcloud'], 'nachlegen für einen Dienst');
+
+echo "\n" . ($n - $fails) . " von $n in Ordnung\n"; exit($fails ? 1 : 0);

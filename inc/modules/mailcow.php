@@ -11,7 +11,7 @@ declare(strict_types=1);
  *   • Abgleich         mcow_sync(): Domains, Postfächer aus den Webseiten-Konten, Aliasse, Admin-Postfach, no-reply – über die
  *                      Mailcow-API (nur 127.0.0.1). Mit Recht mail.webmail oder mail.send → Postfach an (1); aktives Konto ohne diese
  *                      Rechte → nur Empfang, Anmeldung gesperrt (2; Einstellung mailcow_scope = rechte: gar kein Postfach);
- *                      gebannt/abgelaufen/gelöscht → gesperrt (0). Nie wird ein Postfach gelöscht; fremde (von Hand angelegte)
+ *                      gebannt/abgelaufen/gelöscht → gesperrt (0). Nie löscht der Abgleich ein Postfach (das macht nur die Kontolöschung, konto_dienste.php); fremde (von Hand angelegte)
  *                      Postfächer und Aliasse werden nie angefasst.
  *   • Admin-Postfach   geteiltes Postfach contact@ mit den Aliassen admin@, mail@, postmaster@, abuse@ … (+ dmarc@ für DMARC-Berichte),
  *                      Zugriff über eine Mailcow-Postfach-Gruppe (IMAP-Freigabe „Shared/contact@…“ + Senden als) für alle mit Recht
@@ -196,7 +196,7 @@ function mcow_http(string $method, string $url, array $headers, ?string $body): 
 function mcow_api(string $method, string $path, ?array $body = null, ?callable $transport = null): array {
     $e = mcow_env();
     if (!mcow_installed()) throw new McowError('Mailcow ist nicht eingerichtet.');
-    if (!preg_match('#^((get|add|edit)/[A-Za-z0-9_./@,+-]{1,300}|delete/mailbox)$#D', $path) || strpos($path, '..') !== false) throw new McowError('Ungültiger API-Pfad.');
+    if (!preg_match('#^(get|add|edit)/[A-Za-z0-9_./@,+-]{1,300}$#', $path) || strpos($path, '..') !== false) throw new McowError('Ungültiger API-Pfad.');
     $json = $body === null ? null : json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     $headers = ['Host: ' . $e['MCOW_HOST'], 'X-API-Key: ' . $e['MCOW_API_KEY'], 'Accept: application/json'];
     if ($json !== null) $headers[] = 'Content-Type: application/json';
