@@ -48,7 +48,8 @@ try {
         exit(0);
     }
     if ($cmd === 'liste') {
-        echo json_encode(['v' => 1, 'ok' => true, 'subs' => oidc_darkroom_allowed_subs(), 'gesperrt' => oidc_darkroom_blocked_subs()]), "\n";
+        echo json_encode(['v' => 1, 'ok' => true, 'subs' => oidc_darkroom_allowed_subs(), 'gesperrt' => oidc_darkroom_blocked_subs(),
+            'besitzerin' => roles_owner_id() > 0 ? [(string)roles_owner_id()] : []]), "\n";
         exit(0);
     }
     if ($cmd === 'zustand') {

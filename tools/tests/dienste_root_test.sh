@@ -149,7 +149,7 @@ mkdir -p "$PXF_HOME" "$PXF_DIR"; : > "$PXF_DIR/artisan"
 pxf_installed() { return 0; }; pxf_load() { :; }
 PHP_OUT='GNDST=ok'; LISTE_OK=1
 pxf_php_boot() { local a; { printf 'PHP'; for a in "${@:2}"; do printf ' %s' "$a"; done; echo; } >> "$CALLS"; printf 'GN| Zeile\n%s\n' "$PHP_OUT"; }
-pxf_liste() { [ "$LISTE_OK" = 1 ] || return 1; printf '21,22\n23\n'; }
+pxf_liste() { [ "$LISTE_OK" = 1 ] || return 1; printf '21,22\n23\n5\n'; }
 pxf_caches() { echo CACHES >> "$CALLS"; }; pxf_actor() { echo ACTOR >> "$CALLS"; }; pxf_log() { echo "LOG $*" >> "$CALLS"; }; pxf_artisan() { :; }
 rc=$(run dst_cmd pixelfed benutzer rolle anna moderator); [ "$rc" != 0 ] && grep -q 'keine Moderator-Rolle' "$OUT" && ! [ -s "$CALLS" ]; t $(( $? == 0 )) "Pixelfed: keine Moderator-Rolle"
 echo '{"managed":[31],"granted":[],"revoked":[],"admins":[]}' > "$CONF_DIR/sso-admin-pixelfed.json"
@@ -165,7 +165,7 @@ PXF_FED=1; rc=$(run dst_cmd pixelfed pflege cache); grep -qx CACHES "$CALLS" && 
 # 🔞 Darkroom
 rc=$(run dst_cmd darkroom benutzer rolle anna admin); [ "$rc" != 0 ] && grep -q 'nur über dr_run' "$OUT"; t $(( $? == 0 )) "Darkroom nur im Darkroom-Zusammenhang (dr_run)"
 PXF_ID=darkroom; PXF_CMD=darkroom; PXF_LABEL=Darkroom
-rc=$(run dst_pixelfed benutzer rolle anna admin); grep -q '^PHP GN_OP=rolle GN_NAME=anna GN_ROLE=admin GN_KEEP=gnnotfall GN_GATE=1 GN_ALLOWED=21,22 GN_BLOCKED=23$' "$CALLS"
+rc=$(run dst_pixelfed benutzer rolle anna admin); grep -q '^PHP GN_OP=rolle GN_NAME=anna GN_ROLE=admin GN_KEEP=gnnotfall GN_GATE=1 GN_ALLOWED=21,22 GN_BLOCKED=23 GN_STRIKT=1 GN_ROOTS=7,9,5$' "$CALLS"
 t $(( $? == 0 )) "🔞 Darkroom: Admin nur mit der Tor-Liste der Webseite (erlaubt/gesperrt) $(cat "$CALLS")"
 LISTE_OK=0; rc=$(run dst_pixelfed benutzer rolle anna admin); [ "$rc" != 0 ] && grep -q 'fail closed' "$OUT" && ! grep -q '^PHP' "$CALLS"; t $(( $? == 0 )) "🔞 Darkroom: Tor-Liste nicht lesbar → keine Rolle (fail closed)"
 LISTE_OK=1; pxf_liste_echt=$(declare -f pxf_liste); dst_pxf_gate_env_echt=$(declare -f dst_pxf_gate_env)

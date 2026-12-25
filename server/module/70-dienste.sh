@@ -59,6 +59,7 @@ dst_why() {   # Ergebnis → Text (Rückgabe 0 = ok/unverändert)
         fehler:bann) echo "✖ Dieses Konto hat der Bann-/Zugangs-Abgleich der Webseite gesperrt – entsperren nur über die Webseite (Bann/Recht)." ;;
         fehler:gesperrt) echo "✖ Gesperrte Konten bekommen keine Rolle." ;;
         fehler:verknuepfung) echo "✖ 🔞 Konto ist nicht über GhostID verknüpft – ob es durchs Tor darf (Verified 18+), lässt sich nicht prüfen: keine Rolle." ;;
+        fehler:nurroot) echo "✖ 🔞 Darkroom-Admin sind nur Besitzerin, RootAdmin und das Notfall-Konto." ;;
         fehler:tor) echo "✖ 🔞 Das verknüpfte GhostID darf gerade nicht in den Darkroom (Recht/Verified 18+/Bann) – keine Rolle." ;;
         fehler:antrag) echo "✖ Kein offener Antrag mit bestätigter E-Mail unter diesem Namen." ;;
         fehler:eigen) echo "✖ Eigene Domains werden nie gesperrt." ;;
@@ -260,6 +261,7 @@ case "rolle":
         $u->is_admin = false; $u->save(); $out($line($u)); $fin("ok");
     }
     if ($u->status !== null) $fin("fehler:gesperrt");
+    if (getenv("GN_STRIKT") === "1" && $u->username !== (string)getenv("GN_KEEP") && ($s === "" || !in_array($s, $csv("GN_ROOTS"), true))) $fin("fehler:nurroot");
     if (getenv("GN_GATE") === "1") {   // 🔞 nur, wer laut Webseite gerade durchs Tor darf (Verified 18+ …) – über die OIDC-Zuordnung, nie den Namen
         if ($s === "") $fin("fehler:verknuepfung");
         if (!in_array($s, $csv("GN_ALLOWED"), true) || in_array($s, $csv("GN_BLOCKED"), true)) $fin("fehler:tor");
@@ -326,6 +328,12 @@ dst_pxf_gate_env() {   # 🔞 Darkroom: Tor-Liste der Webseite (erlaubt/gesperrt
     l=$(pxf_liste) || return 1
     printf 'GN_GATE=1\nGN_ALLOWED=%s\nGN_BLOCKED=%s\n' "$(sed -n 1p <<<"$l")" "$(sed -n 2p <<<"$l")"
 }
+dst_darkroom_roots() {   # 🔞 wer im Darkroom Admin sein darf: RootAdmin + Besitzerin (dazu das Notfall-Konto) – nicht ermittelbar → Rückgabe 1
+    local l s
+    l=$(pxf_liste) || return 1
+    declare -F sso_subs sso_web_ok >/dev/null && sso_web_ok && s=$(sso_subs "$PXF_ID") || return 1
+    echo "GN_STRIKT=1"; echo "GN_ROOTS=$s,$(sed -n 3p <<<"$l")"
+}
 dst_pxf_log() { ( umask 077; printf '%s dienste: %s\n' "$(date '+%F %T')" "$1" >> "$PXF_LOG" ) 2>/dev/null || true; }
 dst_pixelfed() {   # dst_pixelfed UNTERBEFEHL … – läuft mit den Werten von Pixelfed bzw. (dr_run) des Darkrooms
     pxf_installed || die "$PXF_LABEL ist hier nicht eingerichtet."
@@ -348,6 +356,10 @@ dst_pixelfed() {   # dst_pixelfed UNTERBEFEHL … – läuft mit den Werten von 
                         mapfile -t env < <(dst_pxf_gate_env) || true
                         [ "${#env[@]}" -gt 0 ] || die "🔞 Darkroom: Tor-Liste der Webseite nicht lesbar – keine Rolle vergeben (fail closed)."
                         [ "$PXF_ID" != darkroom ] || [[ " ${env[*]} " == *" GN_GATE=1 "* ]] || die "🔞 Darkroom: Tor-Liste der Webseite nicht lesbar – keine Rolle vergeben (fail closed)."
+                        if [ "$PXF_ID" = darkroom ]; then
+                            mapfile -t -O "${#env[@]}" env < <(dst_darkroom_roots) || true
+                            [[ " ${env[*]} " == *" GN_STRIKT=1 "* ]] || die "🔞 Darkroom: RootAdmin-Liste nicht lesbar – keine Rolle vergeben (fail closed)."
+                        fi
                     else
                         env=("GN_MANAGED=$([ -s "$CONF_DIR/sso-admin-$PXF_ID.json" ] && dst_csv_keys "$CONF_DIR/sso-admin-$PXF_ID.json" managed)" "$(dst_su_env "$PXF_ID")")
                     fi
