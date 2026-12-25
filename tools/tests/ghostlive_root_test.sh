@@ -155,7 +155,7 @@ rand() { local s; s=$(head -c 1024 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9'); 
 eval "$(root_func save_kv)"
 DOMAIN=example.org; HAS_SYSTEMD=1; FRONT=nginx; NO_TLS=0; LE_EMAIL=x@example.invalid; ARGS=(); FAILS=0; APP_USER=www-data
 export GLIVE_DIR=$T/opt/ghostlive GLIVE_DATA=$T/var/ghostnode-ghostlive GLIVE_RUN=$T/run/ghostnode-ghostlive
-GLIVE_UNIT_DIR=$T/unit; GLIVE_DROPIN_DIR=$T/dropin; GLIVE_NGINX_DIR=$T/nginx; GLIVE_RTMPS_CONF=$T/etc/ghostlive-rtmps.conf; GLIVE_RTMPS_RUN=$T/run/rtmps; GLIVE_LE_HOOK=$T/lehook/ghostnode-ghostlive.sh; GLIVE_LE_LIVE=$T/le; GLIVE_ACME=$T/acme; GLIVE_CACHE=$T/cache/ghostnode-ghostlive
+GLIVE_UNIT_DIR=$T/unit; GLIVE_DROPIN_DIR=$T/dropin; GLIVE_CLIP=$HERE/../../server/live-theme/ghostlive-offline.ts; GLIVE_NGINX_DIR=$T/nginx; GLIVE_RTMPS_CONF=$T/etc/ghostlive-rtmps.conf; GLIVE_RTMPS_RUN=$T/run/rtmps; GLIVE_LE_HOOK=$T/lehook/ghostnode-ghostlive.sh; GLIVE_LE_LIVE=$T/le; GLIVE_ACME=$T/acme; GLIVE_CACHE=$T/cache/ghostnode-ghostlive
 GLIVE_HELPER=$T/sbin/ghostnode-ghostlive-wache; GLIVE_TOTMANN=$T/sbin/ghostnode-ghostlive-totmann; GLIVE_FEST=$T/var/ghostnode-ghostlive-fest/schluessel; GLIVE_UPTIME=$T/uptime; echo '1000.50 0' > "$T/uptime"; GLIVE_TTY=$T/tty; GLIVE_FREE_DIR=$T; GLIVE_BASE_URL=file://$T/rel; GLIVE_WAIT=1
 mkdir -p "$T/nginx/modules-enabled" "$T/mods"; touch "$T/mods/ngx_stream_module.so"
 # Release-Nachbau: ein Zip mit genau „owncast“
@@ -202,16 +202,16 @@ FIRST_RESTART=$(grep -n '^systemctl restart ghostnode-ghostlive' "$LOG" | head -
 [ -n "$FIRST_RESTART" ] && [ "$P_BIND" -lt "$FIRST_RESTART" ]; t $(( $? == 0 )) "Dienst startet erst NACH der Einrichtung"
 for s in 'chat/disable \{"value":true\}' 'directoryenabled \{"value":false\}' 'federation/enable \{"value":false\}' 'nsfw \{"value":false\}' 'disablesearchindexing \{"value":true\}' \
     'hideviewercount \{"value":true\}' 'notifications/discord \{"value":\{"enabled":false\}\}' 'notifications/browser \{"value":\{"enabled":false\}\}' 'socialhandles \{"value":\[\]\}' \
-    'video/streamoutputvariants .*"videoBitrate":2500,"audioBitrate":128,"scaledHeight":720,"framerate":30' 'rtmpserverbindaddress \{"value":"127.0.0.1"\}'; do
+    'video/streamlatencylevel \{"value":1\}' 'video/streamoutputvariants \{"value":\[\{"name":"obs","videoPassthrough":true,"audioPassthrough":true' 'rtmpserverbindaddress \{"value":"127.0.0.1"\}'; do
     has "$LOG" ":: POST /api/admin/config/$s"; t $(( $? == 0 )) "Einstellung: $s"
 done
 has "$T/api/keys" '"key":"[A-Za-z0-9]{48}"'; t $(( $? == 0 )) "Platzhalter-Schlüssel 48 Zeichen (nie gezeigt)"
 U=$GLIVE_UNIT_DIR/ghostnode-ghostlive.service
 for l in 'User=gn-ghostlive' "ConditionPathExists=!$GLIVE_AUS" "ExecStartPre=+$GLIVE_HELPER vorstart" "ExecStart=$GLIVE_DIR/owncast -webserverip=127.0.0.1 -webserverport=18160" \
-    'IPAddressDeny=any' 'IPAddressAllow=localhost' 'NoNewPrivileges=true' 'ProtectSystem=strict' 'CapabilityBoundingSet=' 'MemoryMax=1536M' 'CPUQuota=300%' 'CPUWeight=50' 'Nice=5' 'TimeoutStopSec=15'; do
+    'IPAddressDeny=any' 'IPAddressAllow=localhost' 'NoNewPrivileges=true' 'ProtectSystem=strict' 'CapabilityBoundingSet=' 'MemoryMax=2G' 'CPUQuota=300%' 'CPUWeight=50' 'Nice=5' 'TimeoutStopSec=15'; do
     grep -qxF -- "$l" "$U"; t $(( $? == 0 )) "Unit: $l"
 done
-has "$U" "^TemporaryFileSystem=$GLIVE_DATA/data/hls:size=256M,mode=0700,uid="; t $(( $? == 0 )) "Unit: HLS-Stücke im tmpfs"
+has "$U" "^TemporaryFileSystem=$GLIVE_DATA/data/hls:size=512M,mode=0700,uid="; t $(( $? == 0 )) "Unit: HLS-Stücke im tmpfs"
 ! grep -qE -- '-streamkey|-adminpassword|^User=root|0\.0\.0\.0|abc123' "$U"; t $(( $? == 0 )) "Unit: keine Geheimnisse als Argument, nie root/0.0.0.0"
 [ "$(stat -c %a "$GLIVE_DATA")" = 700 ] && [ -x "$GLIVE_HELPER" ] && [ "$(stat -c %a "$GLIVE_HELPER")" = 700 ] && bash -n "$GLIVE_HELPER"; t $(( $? == 0 )) "Datenordner 0700, Wächter-Skript 0700"
 ! grep -qE 'abc123' "$GLIVE_HELPER" "$GLIVE_ENV" && ! grep -qF "$PW" "$GLIVE_HELPER"; t $(( $? == 0 )) "Wächter ohne Werksvorgabe und ohne Passwort"
@@ -227,8 +227,8 @@ S=$GLIVE_RTMPS_CONF; RU=$GLIVE_UNIT_DIR/ghostnode-ghostlive-rtmps.service
 [ "$(grep -c "if (!-f $GLIVE_RUN/offen) { return 404; }" "$N")" = 2 ]; t $(( $? == 0 )) "nginx: ohne Sendefenster 404 (HLS und Bild)"
 [ "$(grep -c 'proxy_pass ' "$N")" = 2 ] && hasf "$N" 'proxy_pass http://127.0.0.1:18160$uri;' && hasf "$N" 'location / { return 404; }'; t $(( $? == 0 )) "nginx: nur HLS + Vorschaubild, sonst 404"
 ! grep -qE '/admin|/api|/ws|preview\.gif' "$N"; t $(( $? == 0 )) "nginx: keine Verwaltungs-Pfade"
-[ "$(grep -c 'access_log off;' "$N")" = 2 ] && has "$N" 'limit_conn gnglive_ip 8;' && has "$N" 'limit_conn gnglive_all 100;' && has "$N" 'limit_rate 500k;' && has "$N" 'proxy_cache gnglive;'; t $(( $? == 0 )) "nginx: kein Zugriffsprotokoll, Grenzen, Zwischenspeicher"
-has "$S" 'listen 1936 ssl;' && has "$S" 'proxy_pass 127.0.0.1:1935;' && has "$S" 'proxy_upload_rate 850k;' && has "$S" 'ssl_protocols TLSv1.2 TLSv1.3;'; t $(( $? == 0 )) "RTMPS: 1936 → 127.0.0.1:1935 mit Obergrenze"
+[ "$(grep -c 'access_log off;' "$N")" = 2 ] && has "$N" 'limit_conn gnglive_ip 16;' && has "$N" 'limit_conn gnglive_all 400;' && has "$N" 'limit_rate 3m;' && has "$N" 'proxy_cache gnglive;'; t $(( $? == 0 )) "nginx: kein Zugriffsprotokoll, Grenzen, Zwischenspeicher"
+has "$S" 'listen 1936 ssl;' && has "$S" 'proxy_pass 127.0.0.1:1935;' && has "$S" 'proxy_upload_rate 1250k;' && has "$S" 'ssl_protocols TLSv1.2 TLSv1.3;'; t $(( $? == 0 )) "RTMPS: 1936 → 127.0.0.1:1935 mit Obergrenze"
 has "$S" "^load_module $T/mods/ngx_stream_module.so;" && has "$S" "^pid $GLIVE_RTMPS_RUN/nginx.pid;" && has "$S" '^user www-data;' && ! grep -qE '^[[:space:]]*http[[:space:]]*\{|include ' "$S"; t $(( $? == 0 )) "RTMPS: eigene vollständige Konfiguration, eigene PID, nur stream"
 [ -z "$(ls -A "$GLIVE_NGINX_DIR/modules-enabled")" ] && ! grep -rqE 'stream[[:space:]]*\{|1936' "$GLIVE_NGINX_DIR"; t $(( $? == 0 )) "Haupt-nginx: weder stream-Block noch Port 1936"
 for l in "ExecStart=/usr/sbin/nginx -c $S -g \"daemon off;\"" "ExecStartPre=/usr/sbin/nginx -t -q -c $S" "ConditionPathExists=!$GLIVE_AUS" 'Restart=on-failure' 'StartLimitBurst=5' \
@@ -383,7 +383,8 @@ up 1000; glive_oeffnen $(($(date +%s) + 7200)); echo 9999999999 > "$GLIVE_RUN/of
 rm -f "${T:?}/api/online" "${GLIVE_RUN:?}/sender" "${GLIVE_RUN:?}/frist"; up 1000; touch "$T/active"
 
 open; touch "$T/api/online"; echo 4500 > "$T/api/kbit"; wache; ! restarted && [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: normale Sendung läuft weiter"
-echo 9000 > "$T/api/kbit"; wache; restarted && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: über 6000 kbit/s getrennt"
+echo 7900 > "$T/api/kbit"; wache; ! restarted && [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: 7900 kbit/s laufen weiter"
+echo 9000 > "$T/api/kbit"; wache; restarted && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: über 8000 kbit/s getrennt"
 open; rm -f "${T:?}/api/online"; echo 9000 > "$T/api/kbit"; wache; restarted; t $(( $? == 0 )) "Wächter: Bitrate zählt auch, solange Owncast noch nicht „online“ meldet"
 echo 2500 > "$T/api/kbit"; open -5; wache; restarted && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: abgelaufenes Fenster (auch ohne „online“)"
 open; echo "AKTIV='1'" > "$GLIVE_LOCKDOWN"; wache; restarted && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: Lockdown schließt das Fenster"; rm -f "${GLIVE_LOCKDOWN:?}"
@@ -578,6 +579,42 @@ wunsch "auf $WID $(($(date +%s) + 3600))"; [ "$(erg)" = "$WID offen" ]; t $(( $?
 : > "$LOG"; ( glive_sperren 1; glive_db_leeren; glive_as true ) >/dev/null 2>&1; has "$LOG" '^runuser gn-ghostlive' && ! has "$LOG" 'SPERRE-GEERBT'; t $(( $? == 0 )) "A5 auch Datenbank-Schritte nicht"
 : > "$LOG"; ( glive_sperren 1; runuser -u x -- true ) >/dev/null 2>&1; has "$LOG" 'SPERRE-GEERBT'; t $(( $? == 0 )) "A5 Gegenprobe: ohne den Schutz würde sie vererbt"
 ( glive_senden aus ) >/dev/null 2>&1; rm -f "${GLIVE_FEST:?}" "${GLIVE_RUN:?}/zu-wunsch"; up 1000; touch "$T/active" "$T/ractive"
+
+# ---- Bildqualität: feste Liste, im Wunsch und im Terminal
+rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/sender" "${T:?}/php_own" "${T:?}/php_ub"; up 1000; touch "$T/active" "$T/ractive"; "$GLIVE_HELPER" vorstart >/dev/null 2>&1
+[ "$(cat "$GLIVE_RUN/modul")" = 3 ]; t $(( $? == 0 )) "Server-Teil meldet Stand 3"
+stufen() { grep ':: POST /api/admin/config/video/streamoutputvariants' "$LOG" | tail -1 | sed 's/.*streamoutputvariants //'; }
+for m in $GLIVE_MODI; do
+    j=$(glive_modus_json "$m"); printf '%s' "$j" | python3 -I -c 'import json,sys
+v = json.load(sys.stdin); m = sys.argv[1]
+want = {"obs": [("obs", None)], "obs-klein": [("obs", None), ("480p", 480)], "leistung": [("720p30", 720), ("480p", 480)], "ausgeglichen": [("1080p30", 0), ("480p", 480)], "qualitaet": [("1080p60", 0), ("480p", 480)]}[m]
+assert [x["name"] for x in v] == [n for n, _ in want]
+for x, (n, h) in zip(v, want):
+    assert x["cpuUsageLevel"] == 1
+    if n == "obs": assert x["videoPassthrough"] and x["audioPassthrough"]
+    else: assert x.get("scaledHeight", 0) == h and x["videoBitrate"] <= 8000' "$m"; t $(( $? == 0 )) "Stufen für $m (1080p ohne Skalierung, superfast)"
+    : > "$LOG"; wunsch "auf $WID $(($(date +%s) + 3600)) $m"; [ "$(erg)" = "$WID offen" ] && [ "$(stufen)" = "{\"value\":$j}" ] && [ "$(cat "$GLIVE_RUN/modus")" = "$m" ]; t $(( $? == 0 )) "Wunsch mit $m: eingestellt und offen"
+    wunsch "zu $WID 0"
+done
+: > "$LOG"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ "$(erg)" = "$WID offen" ] && [ "$(stufen)" = "{\"value\":$(glive_modus_json obs)}" ]; t $(( $? == 0 )) "Wunsch ohne Angabe (ältere Webseite): obs"
+: > "$LOG"; ( glive_settings ) >/dev/null 2>&1; [ -z "$(stufen)" ]; t $(( $? == 0 )) "Update bei offenem Fenster lässt die Qualität stehen"
+wunsch "zu $WID 0"; : > "$LOG"; ( glive_settings ) >/dev/null 2>&1; [ -n "$(stufen)" ]; t $(( $? == 0 )) "… ohne Fenster gilt wieder die Vorgabe"
+rm -f "${GLIVE_RUN:?}/web-ergebnis"; for bad in ultra 'leistung;id' 'obs leistung' OBS; do wunsch "auf $WID $(($(date +%s) + 3600)) $bad"; done; [ ! -e "$GLIVE_RUN/offen" ] && [ -z "$(erg)" ]; t $(( $? == 0 )) "unbekannte Qualität im Wunsch: verworfen"
+: > "$T/tty"; : > "$LOG"; ( glive_senden an 2 qualitaet ) >/dev/null 2>&1; [ "$(stufen)" = "{\"value\":$(glive_modus_json qualitaet)}" ] && hasf "$T/tty" 'Qualität   : qualitaet' && hasf "$T/tty" 'höchstens 8000 kbit/s'; t $(( $? == 0 )) "senden an 2 qualitaet"
+for bad in ultra '*' 'obs leistung' ''; do [ -n "$bad" ] || continue; : > "$LOG"; ( glive_senden an 2 "$bad" ) >/dev/null 2>&1; r=$?; (( r != 0 )) && ! has "$LOG" 'streamkeys'; t $(( $? == 0 )) "senden an 2 „$bad“: abgelehnt"; done
+( ARGS=(senden an 2 leistung); cmd_ghostlive ) >/dev/null 2>&1; [ "$(cat "$GLIVE_RUN/modus")" = leistung ]; t $(( $? == 0 )) "Befehl reicht die Qualität durch"
+( glive_senden aus ) >/dev/null 2>&1; [ ! -e "$GLIVE_RUN/modus" ]; t $(( $? == 0 )) "Fensterende: Merkmal weg"
+
+# ---- eigener Offline-Clip: root-eigen, beim Dienst nur lesend
+CL=$GLIVE_DIR/static/offline-v2.ts
+cmp -s "$CL" "$HERE/../../server/live-theme/ghostlive-offline.ts" && [ "$(stat -c %a "$CL")" = 644 ] && [ "$(stat -c %a "$GLIVE_DIR/static")" = 755 ] && [ ! -e "$CL.neu" ]; t $(( $? == 0 )) "Clip liegt root-eigen neben dem Programm (0644)"
+grep -qxF "BindReadOnlyPaths=-$GLIVE_DIR/static:$GLIVE_DATA/static" "$U" && [ -d "$GLIVE_DATA/static" ] && [ ! -e "$GLIVE_DATA/static/offline-v2.ts" ]; t $(( $? == 0 )) "Unit blendet ihn nur lesend ein; root schreibt nicht in den Datenordner"
+glive_db_leeren >/dev/null 2>&1; [ -f "$CL" ]; t $(( $? == 0 )) "Aufräumen beim Stopp fasst den Clip nicht an"
+( glive_hook_text ) > "$T/hook2"; ! grep -q 'offline\|static' "$T/hook2"; t $(( $? == 0 )) "Backup nimmt ihn nicht mit"
+: > "$OUT"; ( GLIVE_CLIP=$T/fehlt.ts; rm -f "$CL"; glive_offline_clip ) >/dev/null 2>&1; [ ! -e "$CL" ] && has "$OUT" '^WARN GhostLive: eigener Offline-Clip nicht kopiert'; t $(( $? == 0 )) "fehlt der Clip: nur ein Hinweis"
+( glive_offline_clip ) >/dev/null 2>&1; [ -f "$CL" ]; t $(( $? == 0 )) "… und beim nächsten Lauf wieder da"
+info=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of csv=p=0 "$CL" 2>/dev/null); [[ "$info" == h264,1280,720* ]] || ! command -v ffprobe >/dev/null; t $(( $? == 0 )) "Clip: H.264 1280×720"
+up 1000; touch "$T/active" "$T/ractive"
 
 # ---- Not-Stopp der Zentrale: beendet JEDE Sendung, auch Fenster aus dem Terminal (ohne web-id), auch kurz nach dem Verbinden
 rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id"; open; rm -f "${T:?}/api/online"; echo 0 > "$T/api/kbit"; wache; [ -e "$GLIVE_RUN/offen" ] && ! restarted && hasf "$LOG" 'ghostlive.php stopp'; t $(( $? == 0 )) "Terminal-Fenster ohne Not-Stopp: bleibt, Not-Stopp wird abgefragt"
