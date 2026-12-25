@@ -55,6 +55,7 @@ EOF
 mock runuser <<'EOF'
 #!/bin/bash
 echo "runuser $2 ${4:-}" >> "$LOG"
+ls -l /proc/$$/fd 2>/dev/null | grep -q '/\.sperre' && echo "SPERRE-GEERBT $2" >> "$LOG"
 shift 3
 [ "$1 $2" = "test -x" ] && [ -e "$T/gesperrt" ] && exit 1
 [ "$1" = env ] && exit 0   # der Erststart selbst: nur vermerken (die Schnittstelle spielt die curl-Attrappe)
@@ -64,6 +65,8 @@ mock curl <<'EOF'
 #!/bin/bash
 [ -e "$T/api-weg" ] && { printf 000; exit 7; }
 url=; o=; m=GET; cfg=; data=; w=0; prev=
+# künstlich langsam: Start (api/status) bzw. Schlüssel setzen
+for a in "$@"; do case "$a" in */api/status) [ -f "$T/langsam_start" ] && sleep 8 ;; */api/admin/config/streamkeys) [ -f "$T/langsam_key" ] && sleep 9 ;; esac; done
 for a in "$@"; do
     case "$prev" in -o) o=$a ;; -X) m=$a ;; --config) cfg=$a ;; --data-binary) [ "$a" = @- ] && data=$(cat) ;; -w) w=1 ;; esac
     case "$a" in file://*|http://*|https://*) url=$a ;; esac
@@ -505,7 +508,7 @@ up 1000; glive_oeffnen unbegrenzt; rm -f "${T:?}/api-weg"; rm -f "${T:?}/api/onl
 rm -f "${T:?}/ss1935"; up 1000; touch "$T/active"
 # M4: eine gemeinsame Sperre; Not-Stopp und „senden aus“ blockieren nie; alter Schlüssel im Fenster
 ( flock 9; sleep 8 ) 9>>"$GLIVE_RUN/.sperre" & H=$!; sleep 0.3
-s0=$(date +%s); ( glive_senden aus ) >/dev/null 2>&1; r=$?; d=$(($(date +%s) - s0)); [ "$r" = 0 ] && [ "$d" -le 7 ]; t $(( $? == 0 )) "M4 senden aus bei belegter Sperre: nach kurzem Warten trotzdem ($d s)"
+s0=$(date +%s); ( glive_senden aus ) >/dev/null 2>&1; r=$?; d=$(($(date +%s) - s0)); [ "$r" = 0 ] && [ "$d" -ge 6 ] && [ "$d" -le 30 ]; t $(( $? == 0 )) "M4 senden aus bei belegter Sperre: wartet, bis sie frei ist ($d s)"
 kill "$H" 2>/dev/null; wait "$H" 2>/dev/null
 ( flock 9; sleep 2 ) 9>>"$GLIVE_RUN/.sperre" & H=$!; sleep 0.3; s0=$(date +%s); wache; [ $(($(date +%s) - s0)) -ge 1 ]; t $(( $? == 0 )) "M4 der Wächter wartet auf die Sperre"; wait "$H"
 [ "$(stat -c %a "$GLIVE_RUN/.sperre")" = 600 ]; t $(( $? == 0 )) "M4 Sperrdatei nur für root"
@@ -534,6 +537,47 @@ cp "$DB" "$T/db.m1"; echo kaputt > "$DB"; : > "$OUT"; rm -f "${GLIVE_AUS:?}"; to
 ( set -Eeuo pipefail; glive_stop ) >/dev/null 2>&1; r=$?; [ "$r" = 0 ] && [ ! -e "$T/active" ] && [ -e "$GLIVE_AUS" ] && has "$OUT" '^WARN GhostLive: Schlüssel noch in der Datenbank'; t $(( $? == 0 )) "M1 Gegenprobe: Löschen scheitert: der Stopp gilt trotzdem"
 cp "$T/db.m1" "$DB"; rm -f "$DB"-wal "$DB"-shm "${GLIVE_AUS:?}"; touch "$T/active" "$T/ractive"
 up 1000
+
+# ---- Nachprüfung A1–A5
+rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/zu-wunsch" "${T:?}/php_own" "${T:?}/php_ub"; up 1000; touch "$T/active" "$T/ractive"; "$GLIVE_HELPER" vorstart >/dev/null 2>&1
+nie_ohne_id() {   # beobachtet, ob je „offen“ ohne „web-id“ steht (= sähe aus wie ein Fenster aus dem Terminal)
+    rm -f "${T:?}/ohne_id"; while [ -e "$T/beobachte" ]; do [ -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web-id" ] && [ -e "$GLIVE_RUN/offen" ] && : > "$T/ohne_id"; sleep 0.05; done
+}
+# A1 (1): Start 8 s verzögert, dazwischen „senden aus“
+touch "$T/langsam_start" "$T/beobachte"; nie_ohne_id & B=$!
+mkdir -p "$GLIVE_RUN/web"; printf 'auf %s %s\n' "$WID" "$(($(date +%s) + 3600))" > "$GLIVE_RUN/web/soll"; "$GLIVE_HELPER" wache >/dev/null 2>&1 & W=$!
+sleep 3; rm -f "${T:?}/langsam_start"; : > "$OUT"; ( glive_senden aus ) >/dev/null 2>&1; r=$?; wait "$W"; rm -f "${T:?}/beobachte"; wait "$B"
+[ "$r" = 0 ] && has "$OUT" '^OK Sendefenster geschlossen' && [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web-id" ] && [ "$(erg)" = "$WID zu" ] && [ ! -e "$T/ohne_id" ]; t $(( $? == 0 )) "A1 senden aus während des Starts: bleibt zu ($(erg))"
+# A1 (2): Schlüssel-Anfrage 9 s verzögert
+( glive_fest_neu 0 ) >/dev/null 2>&1; echo 1 > "$T/php_own"; touch "$T/active" "$T/langsam_key" "$T/beobachte"; rm -f "${GLIVE_RUN:?}/web-ergebnis"; nie_ohne_id & B=$!
+printf 'auf %s %s\n' "$WID" "$(($(date +%s) + 3600))" > "$GLIVE_RUN/web/soll"; "$GLIVE_HELPER" wache >/dev/null 2>&1 & W=$!
+sleep 4; : > "$OUT"; ( glive_senden aus ) >/dev/null 2>&1; r=$?; wait "$W"; rm -f "${T:?}/beobachte" "${T:?}/langsam_key"; wait "$B"
+[ "$r" = 0 ] && [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/fest-aktiv" ] && [ "$(erg)" = "$WID zu" ] && [ ! -e "$T/ohne_id" ]; t $(( $? == 0 )) "A1 senden aus während des Schlüssels: nie offen ohne web-id ($(erg))"
+rm -f "${T:?}/php_own" "${GLIVE_FEST:?}"
+# Gegenproben: ein Wunsch NACH „senden aus“ geht wieder; ein noch unbearbeiteter davor verfällt
+touch "$T/active"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ -e "$GLIVE_RUN/offen" ] && [ "$(erg)" = "$WID offen" ]; t $(( $? == 0 )) "A1 Gegenprobe: ein neuer Wunsch öffnet wieder"
+printf 'auf %s %s\n' "$WID" "$(($(date +%s) + 3600))" > "$GLIVE_RUN/web/soll"; ( glive_senden aus ) >/dev/null 2>&1; [ ! -e "$GLIVE_RUN/web/soll" ]; t $(( $? == 0 )) "A1 unbearbeiteter Wunsch verfällt"
+( flock 9; sleep 6 ) 9>>"$GLIVE_RUN/.sperre" & H=$!; sleep 0.3; : > "$OUT"; ( GLIVE_AUS_WARTEN=2; glive_senden aus ) >/dev/null 2>&1; r=$?; wait "$H"
+[ "$r" != 0 ] && ! has "$OUT" '^OK Sendefenster geschlossen' && has "$OUT" '^FAIL Sendefenster noch nicht sicher geschlossen'; t $(( $? == 0 )) "A1 ohne Sperre nie „geschlossen“"
+# A2: Dienst läuft länger als 13 h – beim Neuladen beendet ihn systemd; trotzdem Neustart
+touch "$T/active" "$T/php_ub"; wunsch "auf $WID unbegrenzt"; rm -f "${T:?}/php_ub"; [ -e "$GLIVE_DROPIN_DIR/unbegrenzt.conf" ]; t $(( $? == 0 )) "A2 Ausgang: unbegrenzt mit Drop-in"
+mv "$T/bin/systemctl" "$T/bin/systemctl.echt"; printf '#!/bin/bash\n[ "$1" = daemon-reload ] && [ -f "$T/alt13h" ] && rm -f "$T/active" "$T/alt13h"\n[ "$1" = restart ] && [ -f "$T/restartfail2" ] && case "$2" in ghostnode-ghostlive) echo "systemctl $*" >> "$LOG"; exit 1 ;; esac\nif [ "$1" = stop ] && [ -f "$T/restartfail2" ]; then echo "systemctl $*" >> "$LOG"; exit 1; fi\nexec "$T/bin/systemctl.echt" "$@"\n' > "$T/bin/systemctl"; chmod +x "$T/bin/systemctl"
+touch "$T/alt13h"; : > "$LOG"; : > "$T/tty"; ( glive_senden an 4 ) >/dev/null 2>&1; r=$?; [ "$r" = 0 ] && restarted && [ -e "$T/active" ] && [ -e "$GLIVE_RUN/offen" ] && [ "$(glive_until)" != unbegrenzt ]; t $(( $? == 0 )) "A2 senden an 4 nach langem „unbegrenzt“: Dienst wird neu gestartet"
+( glive_senden aus ) >/dev/null 2>&1; rm -f "${T:?}/active"; : > "$LOG"; ( glive_zu ) >/dev/null 2>&1; ! restarted; t $(( $? == 0 )) "A2 Gegenprobe: ein angehaltener Dienst wird nicht gestartet"
+# A3: Neustart und Stopp scheitern – der Wunsch endet mit „fehler“, kein Fenster
+touch "$T/active" "$T/restartfail2"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ "$(erg)" = "$WID fehler" ] && [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web-id" ]; t $(( $? == 0 )) "A3 Neustart scheitert: „fehler“, nichts offen ($(erg))"
+rm -f "${T:?}/restartfail2" "${GLIVE_RUN:?}/neustart-offen"; mv -f "$T/bin/systemctl.echt" "$T/bin/systemctl"
+wunsch "auf $WID $(($(date +%s) + 3600))"; [ "$(erg)" = "$WID offen" ]; t $(( $? == 0 )) "A3 Gegenprobe: danach wieder offen"
+( glive_senden aus ) >/dev/null 2>&1
+# A4: löschen, während der Wächter die Sperre hält
+( glive_fest_neu 0 ) >/dev/null 2>&1; ( flock 9; sleep 8 ) 9>>"$GLIVE_RUN/.sperre" & H=$!; sleep 0.3; : > "$OUT"; ( glive_schluessel loeschen ) >/dev/null 2>&1
+[ ! -e "$GLIVE_FEST" ] && has "$OUT" '^WARN Fester Schlüssel gelöscht.*noch bis zu 30 s'; t $(( $? == 0 )) "A4 ohne Sperre: die Meldung nennt die 30 s"; kill "$H" 2>/dev/null; wait "$H" 2>/dev/null
+( glive_fest_neu 0 ) >/dev/null 2>&1; : > "$OUT"; ( glive_schluessel loeschen ) >/dev/null 2>&1; has "$OUT" '^OK Fester Schlüssel gelöscht' && ! has "$OUT" '30 s'; t $(( $? == 0 )) "A4 Gegenprobe: mit Sperre ohne Zusatz"
+# A5: fremde Benutzer erben die Sperre nie
+( glive_fest_neu 0 ) >/dev/null 2>&1; : > "$LOG"; touch "$T/active"; wunsch "auf $WID $(($(date +%s) + 3600))"; has "$LOG" '^runuser www-data' && ! has "$LOG" 'SPERRE-GEERBT'; t $(( $? == 0 )) "A5 Prüfaufrufe ohne Sperr-Deskriptor"
+: > "$LOG"; ( glive_sperren 1; glive_db_leeren; glive_as true ) >/dev/null 2>&1; has "$LOG" '^runuser gn-ghostlive' && ! has "$LOG" 'SPERRE-GEERBT'; t $(( $? == 0 )) "A5 auch Datenbank-Schritte nicht"
+: > "$LOG"; ( glive_sperren 1; runuser -u x -- true ) >/dev/null 2>&1; has "$LOG" 'SPERRE-GEERBT'; t $(( $? == 0 )) "A5 Gegenprobe: ohne den Schutz würde sie vererbt"
+( glive_senden aus ) >/dev/null 2>&1; rm -f "${GLIVE_FEST:?}" "${GLIVE_RUN:?}/zu-wunsch"; up 1000; touch "$T/active" "$T/ractive"
 
 # ---- Not-Stopp der Zentrale: beendet JEDE Sendung, auch Fenster aus dem Terminal (ohne web-id), auch kurz nach dem Verbinden
 rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id"; open; rm -f "${T:?}/api/online"; echo 0 > "$T/api/kbit"; wache; [ -e "$GLIVE_RUN/offen" ] && ! restarted && hasf "$LOG" 'ghostlive.php stopp'; t $(( $? == 0 )) "Terminal-Fenster ohne Not-Stopp: bleibt, Not-Stopp wird abgefragt"
