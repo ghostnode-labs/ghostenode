@@ -23,6 +23,7 @@ const GHOSTBOT_GROUPS = [
     'fun'    => ['🎲', 'Spaß & Werkzeuge', ['wuerfel', 'muenze', '8ball', 'auswahl', 'zufall', 'rechne', 'wetter', 'waehrung', 'reddit', 'info', 'avatar', 'erinnerung', 'vorschlag', 'umfrage', 'giveaway', 'geburtstag', 'hilfe']],
     'level'  => ['🏆', 'Level & Community', ['rang', 'rangliste', 'rollenmenue', 'befehl', 'ticket-panel', 'melden']],
     'musik'  => ['🎵', 'Musik', ['play', 'musik']],
+    'vorlesen' => ['🗣', 'Vorlesen & Übersetzen', ['ttts', 'vorlesen']],
     'mod'    => ['🛡️', 'Moderation (nur mit Rechten)', ['warn', 'verwarnungen', 'timeout', 'kick', 'ban', 'unban', 'loeschen', 'einstellungen', 'layout']],
 ];
 

@@ -276,6 +276,32 @@
  },
  {
   "kind": "programm",
+  "name": "piper-tts 1.9.2",
+  "version": "1.9.2",
+  "where": "server/module/87-tts.sh, Block „gn-tts“ (venv unter /opt/ghostnode/tts, Pakete mit SHA-256 aus server/tts/requirements-1.9.2.txt, eigenes Programm, nicht mitgeliefert, unverändert)",
+  "source_url": "https://github.com/OHF-voice/piper1-gpl",
+  "licence": "GPL-3.0-or-later",
+  "licence_note": "piper-tts und espeak-ng-Daten: GPL-3.0-or-later · onnxruntime, pathvalidate: MIT · numpy, protobuf: BSD-3-Clause · flatbuffers: Apache-2.0 · packaging: Apache-2.0 oder BSD-2-Clause",
+  "copyright": "The Home Assistant Authors / Open Home Foundation",
+  "note": "+ onnxruntime 1.32.0, numpy 2.4.6/2.5.5, protobuf 7.37.1, flatbuffers 26.12.11, packaging 26.4, pathvalidate 3.3.1 – Sprachausgabe für den Vorlese-Übersetzer des GhostBot, nur 127.0.0.1",
+  "date": "2026-12-25",
+  "adult": false
+ },
+ {
+  "kind": "programm",
+  "name": "Piper-Stimmen (rhasspy/piper-voices)",
+  "version": "Commit 6f75de4",
+  "where": "server/tts/stimmen.txt (SHA-256 je Datei, erst bei der Einrichtung geladen, unverändert)",
+  "source_url": "https://huggingface.co/rhasspy/piper-voices",
+  "licence": "CC0-1.0 / Public Domain / CC-BY-4.0 / Apache-2.0",
+  "licence_note": "thorsten, gilles, davefx, paola, gosia, alex, faber, dmitri: CC0 · kristin: gemeinfrei (LibriVox) · lada: Apache-2.0 · Basismodell von paola, gosia, faber, dmitri, lada: hifi_tts_92, CC BY 4.0",
+  "copyright": "",
+  "note": "Namensnennung: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina, Lavrukhin, Ginsburg, Zhang; NVIDIA Corporation), CC BY 4.0, https://www.openslr.org/109/, Sprecherin Cori Samuel",
+  "date": "2026-12-25",
+  "adult": false
+ },
+ {
+  "kind": "programm",
   "name": "LibreTranslate 1.11.0",
   "version": "1.11.0",
   "where": "server/module/84-translate.sh, Block „gn-translate“ (venv unter /opt/ghostnode/translate, Pakete mit SHA-256 aus server/libretranslate/requirements-1.11.0.txt, nur aufgerufen, nicht mitgeliefert, unverändert)",
