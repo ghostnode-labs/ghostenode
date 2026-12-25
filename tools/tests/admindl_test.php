@@ -227,6 +227,7 @@ t(!array_filter(adl_log(), fn($e) => $e['uid'] === $F), 'Konto gelöscht: Eintr�
 $hold = [adl_slot(999999), adl_slot(999999), adl_slot(999999)];
 t($hold[2] !== null && adl_slot(999999) === null, 'Bremse: höchstens drei gleichzeitige Abrufe');
 foreach ($hold as $h) if ($h) fclose($h);
+if (time() % 60 > 50) sleep(61 - time() % 60);   // nicht über einen Minutenwechsel zählen
 for ($i = 0; $i < ADL_PER_MIN; $i++) { $h = adl_slot(999998); if ($h) fclose($h); }
 t(adl_slot(999998) === null, 'Bremse: je Minute begrenzt');
 
