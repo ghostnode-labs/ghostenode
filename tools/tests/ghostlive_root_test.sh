@@ -628,8 +628,8 @@ if [ -n "$REAL_NGINX" ]; then   # echtes nginx: Zuordnung und Drosselung ohne Ne
     kill "$(cat "$R/p")" 2>/dev/null || true
 fi
 # Startadresse → Webseite (auch ohne Sendefenster), sonst bleibt 404
-rz=$(grep -F 'location = / ' "$T/q1.conf"); [ "$rz" = "    location = / { return 302 https://${DOMAIN:?}/live.php; }" ] && [ "$(grep -c 'return 302' "$T/q1.conf")" = 1 ] && ! grep 'return 30' "$T/q1.conf" | grep -q '\$'; t $(( $? == 0 )) "Startadresse: 302 auf die Webseite, ohne Host-Kopf und Parameter ($rz)"
-( glive_nginx_conf live.example.org 0 ) > "$T/q1n.conf"; ! grep -q 'return 302' "$T/q1n.conf" && [ "$(sed -n '1,/listen 443/p' "$T/q1.conf" | grep -c 'return 302')" = 0 ]; t $(( $? == 0 )) "… nur im HTTPS-Block"
+rz=$(grep -F 'location = / ' "$T/q1.conf" | sort -u); [ "$rz" = "    location = / { return 302 https://${DOMAIN:?}/live.php; }" ] && [ "$(grep -c 'return 302' "$T/q1.conf")" = 2 ] && ! grep 'return 30' "$T/q1.conf" | grep -q '\$'; t $(( $? == 0 )) "Startadresse: 302 auf die Webseite, ohne Host-Kopf und Parameter ($rz)"
+( glive_nginx_conf live.example.org 0 ) > "$T/q1n.conf"; ! grep -q 'return 302' "$T/q1n.conf" && [ "$(sed -n '1,/listen 443/p' "$T/q1.conf" | grep -c 'return 302')" = 1 ]; t $(( $? == 0 )) "… auch ohne https, aber erst mit Zertifikat"
 ( DOMAIN='a.example;x'; glive_nginx_conf live.example.org 1 ) > "$T/q1n.conf"; ! grep -q 'return 302' "$T/q1n.conf"; t $(( $? == 0 )) "… ungültige Einstellung: keine Weiterleitung"
 if [ -n "$REAL_NGINX" ]; then
     W=$T/rw; mkdir -p "$W/tmp"; WPORT=$((20000 + RANDOM % 20000))
@@ -675,6 +675,15 @@ if [ -n "$REAL_NGINX" ]; then
     ! antwortet "$PB" && grep -qx 'greift=0' "$Z/out" && grep -qF 'NICHT übernommen' "$Z/out"; t $(( $? == 0 )) "R1 Gegenprobe: gleicher Name, anderer Schlüssel → nicht übernommen, Root-Script warnt"
     kill "$(cat "$Z/p")" 2>/dev/null || true
 fi
+# Protokoll genau während des Neuladens rotiert: Fehler in der alten wie in der neuen Datei wird erkannt
+rotiert() {   # rotiert ALTER-REST NEUER-INHALT → Ausgabe von svc
+    printf 'viele alte Zeilen viele alte Zeilen viele alte Zeilen\n' > "$T/e.log"; rm -f "$T/e.log.1"
+    ( unset -f svc; . "$HERE/../../server/lib/50-dienste.sh"; HAS_SYSTEMD=1; NGINX_ERRLOG=$T/e.log; warn() { echo "WARN $*"; }
+      systemctl() { printf '%s' "$ALT" >> "$T/e.log"; mv "$T/e.log" "$T/e.log.1"; printf '%s' "$NEU" > "$T/e.log"; }; svc reload nginx; echo "greift=$NGINX_RELOAD_OK" ) 2>&1
+}
+ALT=$'[emerg] a\n' NEU='' rotiert | grep -qx 'greift=0' && ALT='' NEU=$'[emerg] b\n' rotiert | grep -qx 'greift=0' && ALT=$'[notice] a\n' NEU=$'[notice] b\n' rotiert | grep -qx 'greift=1'; t $(( $? == 0 )) "R1 Protokoll dazwischen rotiert: Fehler wird trotzdem erkannt, ohne Fehler keine Warnung"
+printf 'worker_processes auto;\nevents {\n\tworker_connections 768;\n}\n' > "$T/ngx.conf"
+[ "$(nproc() { echo 4; }; GLIVE_NGINX_CONF=$T/ngx.conf glive_verbindungen)" = 3072 ] && [ "$(nproc() { echo 1; }; GLIVE_NGINX_CONF=$T/ngx.conf glive_verbindungen)" = 768 ] && [ -z "$(GLIVE_NGINX_CONF=$T/gibtsnicht glive_verbindungen)" ]; t $(( $? == 0 )) "R2 Verbindungen des Haupt-nginx werden gelesen"
 mkdir -p "${GLIVE_CACHE_ALT:?}"; : > "${GLIVE_CACHE_ALT:?}/alt"; touch "$T/active"
 ( svc() { [ "$1" != reload ] || NGINX_RELOAD_OK=0; }; glive_install ) >/dev/null 2>&1; [ -e "$GLIVE_CACHE_ALT/alt" ]; t $(( $? == 0 )) "R1 Neuladen ohne Wirkung: der alte Zwischenspeicher bleibt"
 has "$M" '^GLIVE_CACHE=\$\{GLIVE_CACHE:-/run/ghostnode-ghostlive-cache\}' && has "$T/q1.conf" 'max_size=128m'; t $(( $? == 0 )) "Q5 Zwischenspeicher im Arbeitsspeicher (/run), 128 MB"

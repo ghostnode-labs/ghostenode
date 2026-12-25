@@ -7,7 +7,7 @@
 svc() {   # svc start|restart|enable|reload NAME
     local act=$1 name=$2 vor=''
     # nginx behält bei einem Fehler beim Neuladen still die alte Konfiguration (Rückgabe trotzdem 0): Stand des Protokolls merken
-    # shellcheck disable=SC2034   # NGINX_RELOAD_OK liest das GhostLive-Modul
+    # shellcheck disable=SC2034   # NGINX_RELOAD_OK lesen GhostLive und Lockdown
     [ "$1 $2" != "reload nginx" ] || { NGINX_RELOAD_OK=1; vor=$(stat -c %s "${NGINX_ERRLOG:-/var/log/nginx/error.log}" 2>/dev/null || true); }
     if [ "$HAS_SYSTEMD" = 1 ]; then
         case "$act" in
@@ -22,9 +22,11 @@ svc() {   # svc start|restart|enable|reload NAME
     [ -z "$vor" ] || nginx_reload_pruefen "$vor"
 }
 nginx_reload_pruefen() {   # nginx_reload_pruefen BYTES-VORHER – nur warnen (NGINX_RELOAD_OK=0), nie von selbst neu starten
-    local neu
+    local neu f=${NGINX_ERRLOG:-/var/log/nginx/error.log} ab
     sleep 1
-    neu=$(tail -c "+$(($1 + 1))" "${NGINX_ERRLOG:-/var/log/nginx/error.log}" 2>/dev/null | grep -F '[emerg]' | tail -n 1 | cut -c1-240 || true)
+    ab=$(($1 + 1))
+    # inzwischen rotiert (Datei kleiner als vorher oder weg): Rest der alten und die ganze neue lesen
+    neu=$({ if [ "$(stat -c %s "$f" 2>/dev/null || echo 0)" -lt "$1" ]; then tail -c "+$ab" "$f.1"; ab=1; fi; tail -c "+$ab" "$f"; } 2>/dev/null | grep -F '[emerg]' | tail -n 1 | cut -c1-240 || true)
     [ -n "$neu" ] || return 0
     NGINX_RELOAD_OK=0
     warn "nginx hat die neue Konfiguration NICHT übernommen – es läuft die alte weiter (auch für die Webseite): $neu"

@@ -862,7 +862,7 @@ glive_nginx_conf() {   # glive_nginx_conf HOST TLS(0|1) → vhost; ohne Zertifik
     echo "    server_tokens off;"
     echo "    access_log off;"
     echo "    location /.well-known/acme-challenge/ { root $GLIVE_ACME; }"
-    if [ "$2" = 1 ]; then echo "    location / { return 404; }"; else echo "    location / { return 503; }"; fi
+    if [ "$2" = 1 ]; then glive_nginx_start; echo "    location / { return 404; }"; else echo "    location / { return 503; }"; fi
     echo "}"
     [ "$2" = 1 ] || return 0
     echo "server {"
@@ -890,10 +890,19 @@ glive_nginx_conf() {   # glive_nginx_conf HOST TLS(0|1) → vhost; ohne Zertifik
     echo "        limit_req zone=gnglive_listen burst=200 nodelay;"
     glive_nginx_proxy liste; echo "    }"
     echo "    location = /thumbnail.jpg {"; glive_nginx_stueck; glive_nginx_proxy; echo "    }"
-    # nur genau die Startadresse: zur Seite mit dem Player (Ziel aus der Server-Einstellung, nie aus dem Host-Kopf, ohne Parameter)
-    [[ ! "${DOMAIN:-}" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] || echo "    location = / { return 302 https://$DOMAIN/live.php; }"
+    glive_nginx_start
     echo "    location / { return 404; }"
     echo "}"
+}
+glive_nginx_start() {   # nur genau die Startadresse: zur Seite mit dem Player (Ziel aus der Server-Einstellung, nie aus dem Host-Kopf, ohne Parameter)
+    [[ ! "${DOMAIN:-}" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] || echo "    location = / { return 302 https://$DOMAIN/live.php; }"
+}
+glive_verbindungen() {   # so viele Verbindungen nimmt der Haupt-nginx zusammen an (nur lesen); nichts erkannt → keine Ausgabe
+    local c=${GLIVE_NGINX_CONF:-/etc/nginx/nginx.conf} n v
+    [ -r "$c" ] || return 0
+    n=$(sed -nE 's/^[[:space:]]*worker_processes[[:space:]]+([0-9]+|auto);.*/\1/p' "$c" | tail -n 1); v=$(sed -nE 's/^[[:space:]]*worker_connections[[:space:]]+([0-9]+);.*/\1/p' "$c" | tail -n 1)
+    [ "$n" != auto ] || n=$(nproc 2>/dev/null || echo 1)
+    echo $((${n:-1} * ${v:-512}))
 }
 glive_nginx_reload() { svc reload nginx 2>/dev/null || svc restart nginx 2>/dev/null; }
 glive_nginx() {   # vhost schreiben, prüfen, bei Fehler zurücknehmen → 0 ok
@@ -1391,6 +1400,8 @@ glive_check() {   # Sicherheits-Selbsttest (nur lesen)
         for p in /admin /api/status; do glive_outside "$host" "$p" "$p von außen gesperrt" "$p von außen erreichbar – ghostnode ghostlive update"; done
         glive_window_open || glive_outside "$host" /hls/stream.m3u8 "ohne Sendefenster kein Video" "Video ohne Sendefenster erreichbar – ghostnode ghostlive stop"
     fi
+    p=$(glive_verbindungen)   # ein Abruf braucht bis zu 2 (Zuschauende + Owncast); Grenze im vhost: 1200
+    [ -z "$p" ] || [ "$p" -ge 1500 ] || warn "GhostLive: nginx nimmt nur $p Verbindungen an – bei einem Angriff auf den Livestream kann auch die Webseite kurz ausfallen. Besser worker_connections 4096 in /etc/nginx/nginx.conf"
     is_active "$GLIVE_UNIT-totmann.timer" && ok "GhostLive: Ausfallschutz aktiv" || fail "GhostLive: Ausfallschutz aus – ghostnode ghostlive update"
     glive_rtmps_report fail
     [ ! -e "$(glive_old_stream_file)" ] || fail "GhostLive: alter RTMPS-Block im Haupt-nginx – ghostnode ghostlive update"
