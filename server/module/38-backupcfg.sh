@@ -81,31 +81,51 @@ bk_verify() {   # → 0 in Ordnung, 1 beschädigt/fehlt, 2 lesbar, aber Warnung 
     return "$rc"
 }
 # ---- Rückspiel-Test (O-16): „ghostnode backup test [DATEI]“ – fasst den laufenden Betrieb nie an
-# Archiv lesbar und vollständig? Datenbank-Dump in eine frische Wegwerf-Datenbank (eigener Wegwerf-Benutzer, nur auf diese Datenbank),
-# SQLite-Dateien mit integrity_check, Stichprobe der Dateien; alles wird wieder entfernt. Verschlüsselte Archive lassen sich hier nicht
-# öffnen (privater Schlüssel liegt nie auf dem Server) – darum prüft das tägliche Backup einmal im Monat seine Teile vor dem Verschlüsseln.
+# Archiv lesbar und vollständig? Datenbank-Dump in eine frische Wegwerf-Datenbank, SQLite-Dateien mit integrity_check, Stichprobe der
+# Dateien; alles wird wieder entfernt. Der Dump gilt als fremde Eingabe: der Client läuft als „nobody“ im Sandbox-Modus ohne lokales
+# Nachladen, der Datenbank-Benutzer hat nur Rechte auf die Wegwerf-Datenbank (MariaDB-Doku „mariadb command-line client“, nur gelesen).
+# Verschlüsselte Archive lassen sich hier nicht öffnen (privater Schlüssel liegt nie auf dem Server) – darum prüft das tägliche Backup
+# einmal im Monat seine Teile vor dem Verschlüsseln. Monatslauf und Hand-Test haben getrennte Statusdateien.
 BACKUP_RT_STATUS=/var/lib/ghostnode/backup-restoretest.status
+BACKUP_RT_HAND=/var/lib/ghostnode/backup-restoretest-hand.status
 BACKUP_RT_LOCK=/run/ghostnode-backup-test.lock
+BACKUP_RT_SOCKET=   # nur Tests: eigener MariaDB-Socket
 BACKUP_RT_DAYS=30
-BK_RT_W=; BK_RT_DB=; BK_RT_WARN=; BK_RT_OK=
-bk_rt_write() {   # bk_rt_write CODE DATEI MELDUNG
-    local d; d=$(dirname "$BACKUP_RT_STATUS"); mkdir -p "$d"
-    { echo "time=$(date +%s)"; echo "rc=$1"; echo "file=${2:-}"; echo "msg=$(printf '%s' "${3:-}" | tr '\r\n\t' '   ' | tr -d '\000-\037\177' | cut -c1-300)"; } > "$BACKUP_RT_STATUS.tmp" \
-        && chmod 640 "$BACKUP_RT_STATUS.tmp" && mv -f "$BACKUP_RT_STATUS.tmp" "$BACKUP_RT_STATUS"
+BK_RT_W=; BK_RT_DB=; BK_RT_WARN=; BK_RT_OK=; BK_RT_FD=; BK_RT_ZIEL=; BK_RT_NAME=; BK_RT_FERTIG=1
+bk_rt_write() {   # bk_rt_write CODE DATEI MELDUNG [laeuft|abgebrochen|uebersprungen]
+    local z=${BK_RT_ZIEL:-$BACKUP_RT_STATUS} d; d=$(dirname "$z"); mkdir -p "$d"
+    { echo "time=$(date +%s)"; echo "rc=$1"; echo "file=${2:-}"; echo "state=${4:-}"; echo "msg=$(printf '%s' "${3:-}" | tr '\r\n\t' '   ' | tr -d '\000-\037\177' | cut -c1-300)"; } > "$z.tmp" \
+        && chmod 640 "$z.tmp" && mv -f "$z.tmp" "$z"
 }
-bk_rt_faellig() {   # 0 = der letzte Test ist älter als BACKUP_RT_DAYS (oder es gab keinen)
-    local t; t=$(sed -n 's/^time=\([0-9]\{1,15\}\)$/\1/p' "$BACKUP_RT_STATUS" 2>/dev/null | head -n 1)
-    [ -z "$t" ] || [ $(( $(date +%s) - t )) -ge $((BACKUP_RT_DAYS * 86400 - 3600)) ]
+bk_rt_ende() { BK_RT_FERTIG=1; bk_rt_write "$@"; }
+bk_rt_feld() { sed -n "s/^$2=\([A-Za-z0-9]\{1,20\}\)\$/\1/p" "$1" 2>/dev/null | head -n 1 || true; }
+bk_rt_faellig() {   # 0 = Monatslauf fällig: älter als BACKUP_RT_DAYS; nach Fehler, Abbruch oder Überspringen schon am nächsten Tag
+    local t rc st alter
+    t=$(bk_rt_feld "$BACKUP_RT_STATUS" time); [[ "$t" =~ ^[0-9]{1,15}$ ]] || return 0
+    rc=$(bk_rt_feld "$BACKUP_RT_STATUS" rc); st=$(bk_rt_feld "$BACKUP_RT_STATUS" state); alter=$(( $(date +%s) - t ))
+    if [ "$rc" = 1 ] || [ -n "$st" ]; then [ "$alter" -ge $((20 * 3600)) ]; return; fi
+    [ "$alter" -ge $((BACKUP_RT_DAYS * 86400 - 3600)) ]
 }
 bk_rt_frei() { df -Pk "$1" 2>/dev/null | awk 'NR==2 {print $4}' || true; }   # KiB
-bk_rt_sql() { mysql --protocol=socket -uroot -N "$@"; }
-bk_rt_aufraeumen() {   # Wegwerf-Datenbank, -Benutzer und Arbeitsordner restlos entfernen
-    if [ -n "$BK_RT_DB" ]; then
-        printf 'DROP DATABASE IF EXISTS `%s`;\nDROP USER IF EXISTS `%s`@`localhost`;\n' "$BK_RT_DB" "$BK_RT_DB" | bk_rt_sql >/dev/null 2>&1 \
-            || echo "WARNUNG: Wegwerf-Datenbank $BK_RT_DB ließ sich nicht entfernen – von Hand: mysql -e 'DROP DATABASE \`$BK_RT_DB\`'" >&2
-    fi
-    case "$BK_RT_W" in "$BACKUP_ARCH_DIR"/.arbeit.?*) rm -rf -- "$BK_RT_W" ;; esac
+bk_rt_sql() { mysql ${BACKUP_RT_SOCKET:+"--socket=$BACKUP_RT_SOCKET"} --protocol=socket -uroot -N "$@"; }
+bk_rt_db_weg() {   # bk_rt_db_weg NAME → Verbindungen, Datenbank und Benutzer entfernen (Name ist immer gn_rt_<10 hex>)
+    [[ "$1" =~ ^gn_rt_[0-9a-f]{10}$ ]] || return 0
+    printf 'KILL USER `%s`@`localhost`;\n' "$1" | bk_rt_sql >/dev/null 2>&1 || true
+    printf 'SET SESSION lock_wait_timeout=60;\nDROP DATABASE IF EXISTS `%s`;\nDROP USER IF EXISTS `%s`@`localhost`;\n' "$1" "$1" | bk_rt_sql >/dev/null 2>&1
+}
+bk_rt_reste() {   # nach Erhalt der Sperre: was ein hart beendeter Lauf (SIGKILL, Neustart) liegen ließ
+    local n d
+    find "$BACKUP_ARCH_DIR" -maxdepth 1 -type d -name '.arbeit-probe.*' -exec rm -rf -- {} + 2>/dev/null || true
+    command -v mysql >/dev/null 2>&1 || return 0
+    for n in $( { bk_rt_sql -e "SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 'gn\\_rt\\_%'"; bk_rt_sql -e "SELECT user FROM mysql.user WHERE user LIKE 'gn\\_rt\\_%'"; } 2>/dev/null | sort -u ); do
+        bk_rt_db_weg "$n" || echo "WARNUNG: Rest $n ließ sich nicht entfernen" >&2
+    done
+}
+bk_rt_aufraeumen() {   # Wegwerf-Datenbank, -Benutzer und Arbeitsordner entfernen; ohne Ergebnis: „abgebrochen“
+    if [ -n "$BK_RT_DB" ]; then bk_rt_db_weg "$BK_RT_DB" || echo "WARNUNG: Wegwerf-Datenbank $BK_RT_DB ließ sich nicht entfernen – der nächste Test räumt sie weg" >&2; fi
+    case "$BK_RT_W" in "$BACKUP_ARCH_DIR"/.arbeit-probe.?*) rm -rf -- "$BK_RT_W" ;; esac
     BK_RT_DB=; BK_RT_W=
+    [ "$BK_RT_FERTIG" = 1 ] || bk_rt_ende 2 "$BK_RT_NAME" "abgebrochen (Zeitgrenze oder Signal)" abgebrochen
 }
 bk_rt_warn() { BK_RT_WARN="${BK_RT_WARN:+$BK_RT_WARN; }$1"; }
 bk_rt_gut() { BK_RT_OK="${BK_RT_OK:+$BK_RT_OK · }$1"; }
@@ -113,12 +133,16 @@ bk_rt_sqlite() {   # bk_rt_sqlite DATEI → 0 = integrity_check ok und mindesten
     php -r '$d = new PDO("sqlite:" . $argv[1], null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         exit($d->query("PRAGMA integrity_check")->fetchColumn() === "ok" && (int)$d->query("SELECT COUNT(*) FROM sqlite_master")->fetchColumn() > 0 ? 0 : 1);' -- "$1" >/dev/null 2>&1 </dev/null
 }
+bk_rt_client_ok() {   # Dump nur mit abgesichertem Client: Sandbox-Modus, und als „nobody“
+    mysql --sandbox --binary-mode --local-infile=0 --version >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1 && id -u nobody >/dev/null 2>&1
+}
 bk_rt_datenbank() {   # bk_rt_datenbank DUMP.gz → 1 = Dump unbrauchbar
     local dump=$1 pw err n users t c ende frei dd brauch
     gzip -t "$dump" 2>/dev/null || { echo "datenbank.sql.gz ist beschädigt"; return 1; }
     ende=$(gzip -dc "$dump" | tail -n 3 || true)
     grep -q -- '-- Dump completed' <<<"$ende" || { echo "Datenbank-Dump ist abgebrochen (Schlusszeile fehlt)"; return 1; }
     command -v mysql >/dev/null 2>&1 || { bk_rt_warn "Datenbank nicht eingespielt (mysql fehlt)"; return 0; }
+    bk_rt_client_ok || { bk_rt_warn "Datenbank nicht eingespielt: der mysql-Client kennt keinen Sandbox-Modus (MariaDB ab 10.11.8) bzw. runuser/nobody fehlt"; return 0; }
     dd=$(bk_rt_sql -e 'SELECT @@datadir' 2>/dev/null) || { bk_rt_warn "Datenbank nicht eingespielt (kein Zugriff auf MariaDB)"; return 0; }
     brauch=$(( $(stat -c %s "$dump") * 12 / 1024 + 262144 )); frei=$(bk_rt_frei "$dd")
     if [[ "$frei" =~ ^[0-9]+$ ]] && [ "$frei" -lt "$brauch" ]; then bk_rt_warn "Datenbank nicht eingespielt: zu wenig Platz (frei $((frei / 1024)) MB, nötig $((brauch / 1024)) MB)"; return 0; fi
@@ -126,9 +150,17 @@ bk_rt_datenbank() {   # bk_rt_datenbank DUMP.gz → 1 = Dump unbrauchbar
     pw=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
     printf 'CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\nCREATE USER `%s`@`localhost` IDENTIFIED BY '\''%s'\'';\nGRANT ALL PRIVILEGES ON `%s`.* TO `%s`@`localhost`;\n' \
         "$BK_RT_DB" "$BK_RT_DB" "$pw" "$BK_RT_DB" "$BK_RT_DB" | bk_rt_sql >/dev/null 2>&1 || { bk_rt_warn "Wegwerf-Datenbank ließ sich nicht anlegen"; return 0; }
-    # als Wegwerf-Benutzer: der Dump kann so nie eine andere Datenbank berühren; DEFINER-Angaben brauchen Rechte, die er nicht hat
-    if ! err=$( { gzip -dc "$dump" | sed -E 's/DEFINER=`[^`]*`@`[^`]*`//g' | MYSQL_PWD=$pw mysql --protocol=socket -u"$BK_RT_DB" --default-character-set=utf8mb4 "$BK_RT_DB"; } 2>&1 ); then
-        echo "Datenbank-Dump ließ sich nicht einspielen: $(tail -n 1 <<<"$err" | cut -c1-160)"; return 1; fi
+    # DEFINER-Angaben brauchen Rechte, die der Wegwerf-Benutzer nicht hat. Passwort nur über die Umgebung, nie als Argument.
+    if ! err=$( { gzip -dc "$dump" | sed -E 's/DEFINER=`[^`]*`@`[^`]*`//g' | (
+            [ -z "$BK_RT_FD" ] || exec {BK_RT_FD}>&-   # ein verwaister Client hält die Test-Sperre nicht fest
+            cd / && export MYSQL_PWD=$pw MYSQL_HISTFILE=/dev/null &&
+            exec runuser -u nobody -- mysql ${BACKUP_RT_SOCKET:+"--socket=$BACKUP_RT_SOCKET"} --protocol=socket --sandbox --binary-mode --local-infile=0 \
+                -u"$BK_RT_DB" --default-character-set=utf8mb4 "$BK_RT_DB" ); } 2>&1 ); then
+        if grep -qE 'ERROR (1227|1419) |log_bin_trust_function_creators|TRIGGER command denied' <<<"$err"; then
+            bk_rt_warn "Datenbank nicht vollständig prüfbar: Trigger/Funktionen brauchen Rechte, die der Wegwerf-Benutzer nicht hat (Binärprotokoll)"; return 0
+        fi
+        echo "Datenbank-Dump ließ sich nicht einspielen: $(tail -n 1 <<<"$err" | cut -c1-160)"; return 1
+    fi
     n=$(bk_rt_sql -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$BK_RT_DB'")
     users=0
     for t in $(bk_rt_sql -e "SELECT table_name FROM information_schema.tables WHERE table_schema='$BK_RT_DB' AND table_name LIKE '%users'"); do
@@ -141,8 +173,9 @@ bk_rt_datenbank() {   # bk_rt_datenbank DUMP.gz → 1 = Dump unbrauchbar
 bk_rt_stichprobe() {   # bk_rt_stichprobe ARCHIV.tar.gz ZIEL → bis zu 20 Dateien entpacken, Größe vergleichen; SQLite-Datenbanken ganz
     local arch=$1 ziel=$2 size name n=0 bad=0
     mkdir -p "$ziel"
-    tar --numeric-owner --quoting-style=literal -tvzf "$arch" 2>/dev/null \
-        | sed -nE 's/^-[^ ]+ +[0-9]+\/[0-9]+ +([0-9]+) [0-9-]+ [0-9:]+ (.+)$/\1\t\2/p' | grep -vE $'\t(/|(.*/)?\\.\\.(/|$))' > "$ziel.liste" || true
+    # Namen mit Steuerzeichen erscheinen maskiert (\…) und bleiben außen vor – sie können so keine Zeilen vortäuschen
+    tar --numeric-owner --quoting-style=escape -tvzf "$arch" 2>/dev/null \
+        | sed -nE 's/^-[^ ]+ +[0-9]+\/[0-9]+ +([0-9]+) [0-9-]+ [0-9:]+ (.+)$/\1\t\2/p' | grep -vF '\' | grep -vE $'\t(/|(.*/)?\\.\\.(/|$))' > "$ziel.liste" || true
     { shuf -n 20 "$ziel.liste"; grep -E $'\tdata/db/[^/]+\\.sqlite$' "$ziel.liste" || true; } | sort -u > "$ziel.wahl"
     [ -s "$ziel.wahl" ] || { echo "webseite-data enthält keine Dateien"; return 1; }
     cut -f2- "$ziel.wahl" > "$ziel.namen"
@@ -153,6 +186,10 @@ bk_rt_stichprobe() {   # bk_rt_stichprobe ARCHIV.tar.gz ZIEL → bis zu 20 Datei
     [ "$bad" = 0 ] || { echo "Stichprobe: $bad von $n Dateien fehlen oder sind unvollständig"; return 1; }
     bk_rt_gut "Stichprobe $n Dateien"
 }
+bk_rt_kern() {   # 0 = dieser Teil wird ganz geprüft (alle übrigen Teil-Archive nur mit gzip -t)
+    case "${1#./}" in einstellungen.tar.gz|webseite-data.tar.gz|datenbank.sql.gz|datenbank-sqlite|datenbank-sqlite/*) return 0 ;; esac
+    return 1
+}
 bk_rt_pruefen() {   # bk_rt_pruefen ORDNER-MIT-TEILEN → 1 = unbrauchbar (Grund auf stdout)
     local a=$1 f list nsq=0 rest=
     [ -f "$a/einstellungen.tar.gz" ] || { echo "einstellungen.tar.gz fehlt"; return 1; }
@@ -162,7 +199,8 @@ bk_rt_pruefen() {   # bk_rt_pruefen ORDNER-MIT-TEILEN → 1 = unbrauchbar (Grund
         [ -d "$a/datenbank-sqlite/webseite" ] || bk_rt_warn "SQLite-Kopie der Webseiten-Datenbank fehlt"
     fi
     for f in "$a"/*.tar.gz; do
-        list=$(tar -tzf "$f" 2>/dev/null) && [ -n "$list" ] || { echo "${f##*/} ist beschädigt oder leer"; return 1; }
+        if bk_rt_kern "${f##*/}"; then tar -tzf "$f" >/dev/null 2>&1 || { echo "${f##*/} ist beschädigt"; return 1; }
+        else gzip -t "$f" 2>/dev/null || { echo "${f##*/} ist beschädigt"; return 1; }; fi
     done
     bk_rt_gut "$(find "$a" -maxdepth 1 -name '*.tar.gz' | wc -l) Teil-Archive lesbar"
     list=$(tar -tzf "$a/einstellungen.tar.gz"); grep -qE '(^|/)etc/ghostnode/setup\.conf$' <<<"$list" || bk_rt_warn "setup.conf fehlt in den Einstellungen"
@@ -175,48 +213,70 @@ bk_rt_pruefen() {   # bk_rt_pruefen ORDNER-MIT-TEILEN → 1 = unbrauchbar (Grund
         [ "$nsq" = 0 ] || bk_rt_gut "$nsq SQLite-Dateien ok"
     fi
     if want web && [ -f "$a/datenbank.sql.gz" ]; then bk_rt_datenbank "$a/datenbank.sql.gz" || return 1; fi
-    rest=$(find "$a" -maxdepth 1 -mindepth 1 ! -name 'einstellungen.tar.gz' ! -name 'webseite-data.tar.gz' ! -name 'datenbank.sql.gz' ! -name 'datenbank-sqlite' ! -name 'bot-data.tar.gz' ! -name 'mumble.tar.gz' ! -name '.*' -printf '%f ' 2>/dev/null)
-    [ -z "$rest" ] || bk_rt_gut "nicht geprüft (Dienste-Sicherungen): ${rest% }"
+    rest=$(find "$a" -maxdepth 1 -mindepth 1 ! -name 'einstellungen.tar.gz' ! -name 'webseite-data.tar.gz' ! -name 'datenbank.sql.gz' ! -name 'datenbank-sqlite' ! -name '.*' -printf '%f ' 2>/dev/null)
+    [ -z "$rest" ] || bk_rt_gut "Dienste-Sicherungen nur gzip-geprüft bzw. ungeprüft: ${rest% }"
 }
-bk_test_lauf() {   # bk_test_lauf DATEI-ODER-LEER TEILE-ODER-LEER NAME → läuft in einer Subshell (Aufräumen per trap)
-    local f=$1 teile=$2 name=$3 size=0 brauch frei list names why
-    trap bk_rt_aufraeumen EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
-    if [ -n "$teile" ]; then size=$(( $(du -sk "$teile" | cut -f1) * 1024 )); else size=$(stat -c %s "$f"); fi
+bk_rt_auspacken() {   # bk_rt_auspacken ARCHIV.tar → nur die Kern-Teile nach $BK_RT_W/a; Dienst-Archive nur durch gzip -t leiten (kein Platzbedarf)
+    local f=$1 m
+    mkdir "$BK_RT_W/a" || return 1
+    tar -tf "$f" > "$BK_RT_W/namen" 2>/dev/null || return 1
+    : > "$BK_RT_W/kern"
+    while IFS= read -r m; do
+        if bk_rt_kern "$m"; then printf '%s\n' "$m" >> "$BK_RT_W/kern"
+        elif [[ "$m" == *.tar.gz ]]; then tar -xOf "$f" --no-wildcards -- "$m" 2>/dev/null | gzip -t 2>/dev/null || { echo "${m#./} ist beschädigt" > "$BK_RT_W/grund"; return 1; }
+        fi
+    done < "$BK_RT_W/namen"
+    [ -s "$BK_RT_W/kern" ] || return 0
+    tar -xf "$f" -C "$BK_RT_W/a" --no-same-owner --no-same-permissions --no-recursion --verbatim-files-from --no-wildcards -T "$BK_RT_W/kern" 2>/dev/null
+}
+bk_test_lauf() {   # bk_test_lauf DATEI-ODER-LEER TEILE-ODER-LEER → läuft in einer Subshell (Aufräumen per trap)
+    local f=$1 teile=$2 name=$BK_RT_NAME kern=0 brauch frei list names why x
+    trap bk_rt_aufraeumen EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
+    renice -n 19 -p "$BASHPID" >/dev/null 2>&1 || true; ionice -c3 -p "$BASHPID" >/dev/null 2>&1 || true
     mkdir -p "$BACKUP_ARCH_DIR"
-    brauch=$(( size * 5 / 1024 + 524288 )); frei=$(bk_rt_frei "$BACKUP_ARCH_DIR")
+    # Platz nur für das, was wirklich entpackt wird: Dump, Einstellungen, SQLite-Kopie und die Stichprobe – keine Dienst-Archive
+    if [ -n "$teile" ]; then
+        for x in datenbank.sql.gz webseite-data.tar.gz datenbank-sqlite; do [ -e "$teile/$x" ] && kern=$(( kern + $(du -sk "$teile/$x" | cut -f1) )); done
+    elif list=$(tar -tvf "$f" 2>/dev/null); then
+        kern=$(awk '{ n = $NF; sub(/^\.\//, "", n) } n ~ /^(einstellungen\.tar\.gz|webseite-data\.tar\.gz|datenbank\.sql\.gz)$|^datenbank-sqlite\// { s += $3 } END { printf "%d", s / 1024 }' <<<"$list")
+    fi
+    brauch=$(( kern * 2 + 262144 )); frei=$(bk_rt_frei "$BACKUP_ARCH_DIR")
     if [[ "$frei" =~ ^[0-9]+$ ]] && [ "$frei" -lt "$brauch" ]; then
-        bk_rt_write 2 "$name" "übersprungen: zu wenig freier Platz (frei $((frei / 1024)) MB, nötig $((brauch / 1024)) MB)"
+        bk_rt_ende 2 "$name" "übersprungen: zu wenig freier Platz (frei $((frei / 1024)) MB, nötig $((brauch / 1024)) MB)" uebersprungen
         cloud_err "Rückspiel-Test übersprungen: zu wenig freier Platz (frei $((frei / 1024)) MB, nötig $((brauch / 1024)) MB)."; exit 2
     fi
-    BK_RT_W=$(mktemp -d -p "$BACKUP_ARCH_DIR" .arbeit.XXXXXX) || die "Arbeitsordner ließ sich nicht anlegen."
+    BK_RT_FERTIG=0; bk_rt_write 2 "$name" "läuft …" laeuft
+    BK_RT_W=$(mktemp -d -p "$BACKUP_ARCH_DIR" .arbeit-probe.XXXXXX) || die "Arbeitsordner ließ sich nicht anlegen."
     if [ -z "$teile" ]; then
         # nur normale Dateien und Ordner mit harmlosen Namen (keine Links, keine absoluten Pfade, kein „..“)
         if ! list=$(tar -tvf "$f" 2>/dev/null) || [ -z "$list" ]; then why="Archiv nicht lesbar"
         elif grep -qvE '^[-d]' <<<"$list" || { names=$(tar -tf "$f" 2>/dev/null); grep -qE '^/|(^|/)\.\.(/|$)' <<<"$names"; }; then why="Archiv enthält Links oder unzulässige Pfade"
-        elif ! { mkdir "$BK_RT_W/a" && tar -xf "$f" -C "$BK_RT_W/a" --no-same-owner --no-same-permissions 2>/dev/null; }; then why="Archiv ließ sich nicht vollständig entpacken"
+        elif ! bk_rt_auspacken "$f"; then why=$(cat "$BK_RT_W/grund" 2>/dev/null); why=${why:-Archiv ließ sich nicht vollständig entpacken}
         else why=; fi
-        [ -z "$why" ] || { bk_rt_write 1 "$name" "$why"; cloud_err "$why: $name"; exit 1; }
+        [ -z "$why" ] || { bk_rt_ende 1 "$name" "$why"; cloud_err "$why: $name"; exit 1; }
         teile=$BK_RT_W/a
     fi
     # Grund bzw. Zwischenstand über eine Datei: bk_rt_pruefen muss in dieser Shell laufen (Wegwerf-Datenbank wird per trap entfernt)
     if ! bk_rt_pruefen "$teile" > "$BK_RT_W/grund"; then
         why=$(head -n 1 "$BK_RT_W/grund"); why=${why:-Prüfung fehlgeschlagen}
-        bk_rt_write 1 "$name" "$why"; cloud_err "Rückspiel-Test fehlgeschlagen: $why"; exit 1
+        bk_rt_ende 1 "$name" "$why"; cloud_err "Rückspiel-Test fehlgeschlagen: $why"; exit 1
     fi
-    if [ -n "$BK_RT_WARN" ]; then bk_rt_write 2 "$name" "$BK_RT_WARN – $BK_RT_OK"; cloud_err "WARNUNG: $BK_RT_WARN"; cloud_say "  geprüft: $BK_RT_OK"; exit 2; fi
-    bk_rt_write 0 "$name" "ok: $BK_RT_OK"; cloud_say "✔ Rückspiel-Test ok: $BK_RT_OK"; exit 0
+    if [ -n "$BK_RT_WARN" ]; then bk_rt_ende 2 "$name" "$BK_RT_WARN – $BK_RT_OK"; cloud_err "WARNUNG: $BK_RT_WARN"; cloud_say "  geprüft: $BK_RT_OK"; exit 2; fi
+    bk_rt_ende 0 "$name" "ok: $BK_RT_OK"; cloud_say "✔ Rückspiel-Test ok: $BK_RT_OK"; exit 0
 }
 bk_test() {   # → 0 ok, 1 unbrauchbar, 2 Warnung/nicht prüfbar
-    local a f='' teile='' monat=0 name='' hdr rc=0 lockfd
-    BK_RT_W=; BK_RT_DB=; BK_RT_WARN=; BK_RT_OK=
+    local a f='' teile='' monat=0 name='' hdr rc=0 lockfd=
+    BK_RT_W=; BK_RT_DB=; BK_RT_WARN=; BK_RT_OK=; BK_RT_FD=; BK_RT_FERTIG=1
     for a in "${ARGS[@]:1}"; do case "$a" in
         --teile=*) teile=${a#*=} ;; --name=*) name=${a#*=} ;; --monatlich) monat=1 ;; --yes|-y) ;;
         -*) die "Aufruf: ghostnode backup test [DATEI]" ;; *) f=$a ;; esac; done
-    if [ "$monat" = 1 ] && ! bk_rt_faellig; then return 0; fi
+    if [ "$monat" = 1 ]; then BK_RT_ZIEL=$BACKUP_RT_STATUS; bk_rt_faellig || return 0; else BK_RT_ZIEL=$BACKUP_RT_HAND; fi
     if command -v flock >/dev/null 2>&1; then
         exec {lockfd}> "$BACKUP_RT_LOCK" || die "Sperre $BACKUP_RT_LOCK nicht nutzbar."
         flock -n "$lockfd" || { cloud_say "Ein Rückspiel-Test läuft schon – nichts getan."; return 0; }
+        BK_RT_FD=$lockfd
     fi
+    bk_rt_reste
     if [ -n "$teile" ]; then
         [ -d "$teile" ] || die "Ordner mit Teilen nicht gefunden: $teile"
         [[ "$name" =~ ^ghostnode-[A-Za-z0-9_.-]{1,80}\.tar(\.age)?$ ]] || name=
@@ -224,7 +284,7 @@ bk_test() {   # → 0 ok, 1 unbrauchbar, 2 Warnung/nicht prüfbar
     else
         if [ -z "$f" ]; then
             f=$(find "$BACKUP_ARCH_DIR" -maxdepth 1 -type f \( -name 'ghostnode-*.tar.age' -o -name 'ghostnode-*.tar' \) -printf '%T@ %p\n' 2>/dev/null | sort -k1,1nr | head -n 1 | cut -d' ' -f2- || true)
-            [ -n "$f" ] || { cloud_err "Kein Backup in $BACKUP_ARCH_DIR – zuerst: ghostnode backup"; bk_rt_write 1 "" "kein Backup gefunden"; return 1; }
+            [ -n "$f" ] || { cloud_err "Kein Backup in $BACKUP_ARCH_DIR – zuerst: ghostnode backup"; bk_rt_write 1 "" "kein Backup gefunden"; bk_rt_frei_sperre; return 1; }
         fi
         [ -f "$f" ] && [ ! -L "$f" ] || die "Keine normale Datei: $f"
         name=${f##*/}
@@ -234,46 +294,67 @@ bk_test() {   # → 0 ok, 1 unbrauchbar, 2 Warnung/nicht prüfbar
             cloud_say "  Das tägliche Backup prüft seine Teile einmal im Monat vor dem Verschlüsseln (letzter Stand: ghostnode backup test status)."
             cloud_say "  Die Datei selbst testen: am eigenen Rechner „age -d -i ghostnode-backup.key $name > probe.tar“, probe.tar hochladen,"
             cloud_say "  dann „ghostnode backup test /root/probe.tar“ und die Datei danach löschen (sie enthält Daten und Geheimnisse im Klartext)."
-            return 2
+            bk_rt_frei_sperre; return 2
         fi
         cloud_say "Rückspiel-Test von $name …"
     fi
-    ( bk_test_lauf "$f" "$teile" "$name" ) || rc=$?
+    BK_RT_NAME=$name
+    ( bk_test_lauf "$f" "$teile" ) || rc=$?
+    bk_rt_frei_sperre
     return "$rc"
 }
+bk_rt_frei_sperre() { [ -z "$BK_RT_FD" ] || exec {BK_RT_FD}>&-; BK_RT_FD=; }
 bk_rt_status() {
-    if [ ! -r "$BACKUP_RT_STATUS" ]; then echo "Noch kein Rückspiel-Test – ghostnode backup test"; return 0; fi
-    local t rc msg; t=$(sed -n 's/^time=\([0-9]*\)$/\1/p' "$BACKUP_RT_STATUS"); rc=$(sed -n 's/^rc=\([0-9]\)$/\1/p' "$BACKUP_RT_STATUS"); msg=$(sed -n 's/^msg=//p' "$BACKUP_RT_STATUS")
-    echo "Letzter Rückspiel-Test: $(date -d "@${t:-0}" '+%d.%m.%Y %H:%M' 2>/dev/null) – $msg"
-    return "${rc:-1}"
+    local z t rc msg st out=1 gefunden=0
+    for z in "$BACKUP_RT_STATUS" "$BACKUP_RT_HAND"; do
+        [ -r "$z" ] || continue
+        t=$(bk_rt_feld "$z" time); rc=$(bk_rt_feld "$z" rc); msg=$(sed -n 's/^msg=//p' "$z"); st=$(bk_rt_feld "$z" state)
+        echo "$([ "$z" = "$BACKUP_RT_STATUS" ] && echo "Monatlicher Rückspiel-Test" || echo "Letzter Test von Hand"): $(date -d "@${t:-0}" '+%d.%m.%Y %H:%M' 2>/dev/null) – $msg$([ "$st" = laeuft ] && echo ' (läuft noch oder wurde hart beendet)')"
+        [ "$gefunden" = 1 ] || { out=${rc:-1}; gefunden=1; }
+    done
+    [ "$gefunden" = 1 ] || { echo "Noch kein Rückspiel-Test – ghostnode backup test"; return 0; }
+    return "$out"
 }
 
 # ---- Lösch-Protokoll (O-16): eine Rückspielung darf gelöschte Konten nicht zurückbringen
 # Die Webseite notiert je Löschung Konto-Nummer und Zeitpunkte (data/loeschprotokoll). Hier liegt eine zweite Kopie außerhalb der Webseite,
-# die eine Rückspielung von data/ und Datenbank überlebt; Frist = längste Backup-Aufbewahrung (lokal oder Cloud) + 7 Tage.
+# die eine Rückspielung von data/ und Datenbank überlebt. Frist (rechnet die Webseite): längste Server-/Cloud-Aufbewahrung + eigene
+# Backups der Webseite + 7 Tage, mindestens 100 Tage.
 BACKUP_LP_FILE=/var/lib/ghostnode/loeschprotokoll.tsv
-bk_lp_tage() {
+BACKUP_LP_MIN=100
+bk_lp_tage() {   # längste Aufbewahrung auf Server bzw. in der Cloud (Tage)
     local t v f
     bk_conf_load; t=$BACKUP_KEEP_DAYS
     for f in "$CONF_DIR"/cloud.d/*.conf; do
         [ -r "$f" ] || continue
         for v in $(sed -n "s/^CLOUD_KEEP='\([0-9]\{1,4\}\)'\$/\1/p; s/^CLOUD_LOCK_DAYS='\([0-9]\{1,4\}\)'\$/\1/p" "$f"); do [ $((10#$v)) -le "$t" ] || t=$((10#$v)); done
     done
-    echo $((t + 7))
+    echo "$t"
 }
 bk_lp_php() { ( cd / && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/loeschprotokoll.php" "$@" ); }
 bk_lp_da() { want web && [ -f "${WEB_DIR:-/nonexistent}/tools/loeschprotokoll.php" ]; }
-bk_lp_abgleich() {   # Webseite ↔ Kopie (root liest und schreibt nie selbst im Web-Ordner)
+bk_lp_abgleich() {   # Webseite ↔ Kopie (root liest und schreibt nie selbst im Web-Ordner); die Kopie verliert nie einen gültigen Eintrag
     bk_lp_da || return 0
-    local d tmp; d=$(dirname "$BACKUP_LP_FILE"); mkdir -p "$d"
+    local d tmp tage grenze z zeit rc=0 fehlt=0
+    d=$(dirname "$BACKUP_LP_FILE"); mkdir -p "$d"
     [ -f "$BACKUP_LP_FILE" ] || ( umask 077; : > "$BACKUP_LP_FILE" )
+    tage=$(bk_lp_tage)
     tmp=$(mktemp "$BACKUP_LP_FILE.XXXXXX") || return 1
-    if bk_lp_php abgleich "--tage=$(bk_lp_tage)" < "$BACKUP_LP_FILE" > "$tmp"; then chmod 600 "$tmp"; mv -f "$tmp" "$BACKUP_LP_FILE"
-    else rm -f "$tmp"; return 1; fi
+    bk_lp_php abgleich "--tage=$tage" < "$BACKUP_LP_FILE" > "$tmp" || rc=$?
+    [ "$tage" -ge "$BACKUP_LP_MIN" ] || tage=$BACKUP_LP_MIN
+    grenze=$(( $(date +%s) - tage * 86400 ))
+    while IFS= read -r z; do
+        zeit=$(cut -f2 <<<"$z"); [[ "$zeit" =~ ^[0-9]{9,12}$ ]] || continue
+        [ "$zeit" -lt "$grenze" ] || grep -qxF -- "$z" "$tmp" || fehlt=1
+    done < "$BACKUP_LP_FILE"
+    if [ "$fehlt" = 0 ]; then chmod 600 "$tmp"; mv -f "$tmp" "$BACKUP_LP_FILE"; else rm -f "$tmp"; rc=1; fi
+    return "$rc"
 }
-bk_nachloeschen() {   # nach JEDER Rückspielung: wieder aufgetauchte Konten erneut löschen
+bk_nachloeschen() {   # nach JEDER Rückspielung: wieder aufgetauchte Konten erneut löschen (auch wenn data/ die Einträge nicht mehr hat)
     bk_lp_da || { cloud_say "Kein Lösch-Protokoll auf diesem Server (keine Webseite oder älterer Stand)."; return 0; }
-    bk_lp_abgleich || { cloud_err "Lösch-Protokoll ließ sich nicht abgleichen."; return 1; }
-    bk_lp_php anwenden
+    local rc=0
+    bk_lp_abgleich || { cloud_err "Lösch-Protokoll ließ sich nicht vollständig abgleichen (data/loeschprotokoll beschreibbar?) – die Kopie bleibt erhalten."; rc=1; }
+    if [ -r "$BACKUP_LP_FILE" ]; then bk_lp_php anwenden < "$BACKUP_LP_FILE" || rc=1; else bk_lp_php anwenden </dev/null || rc=1; fi
+    return "$rc"
 }
 # <<< gn-backupcfg

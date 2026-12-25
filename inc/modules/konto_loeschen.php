@@ -339,24 +339,35 @@ function konto_loeschen(array $u): array {
 }
 
 // ---------- Lösch-Protokoll: eine Rückspielung aus dem Backup darf gelöschte Konten nicht unbemerkt zurückbringen (Art. 17) ----------
-// Je Löschung eine leere Angabe außerhalb der Datenbank: data/loeschprotokoll/<Konto-Nummer>-<Zeitpunkt> mit dem Anlage-Zeitpunkt des Kontos.
+// Je Löschung eine Angabe außerhalb der Datenbank: data/loeschprotokoll/<Konto-Nummer>-<Zeitpunkt> mit dem Anlage-Zeitpunkt des Kontos.
 // Nur Nummer und Zeitpunkte – keine Namen, keine Adressen. Der Anlage-Zeitpunkt unterscheidet das gelöschte Konto von einem neuen mit derselben
-// Nummer (nach einer Rückspielung möglich). Aufbewahrt, solange Backups leben (server/module/38-backupcfg.sh gibt die Frist vor, sonst 400 Tage).
+// Nummer (nach einer Rückspielung möglich). Aufbewahrt, solange Backups leben (kl_protokoll_frist), ohne Server-Angaben 400 Tage.
 const KL_PROTOKOLL_TAGE = 400;
+const KL_PROTOKOLL_MIN = 100;
 function kl_protokoll_dir(): string { return DATA_DIR . '/loeschprotokoll'; }
+/** plausibel? Nummer im 32-Bit-Bereich, Anlage lesbar, Lösch-Zeitpunkt nicht vor der Anlage (1 Tag Spielraum) und nicht in der Zukunft */
 function kl_protokoll_ok(string $uid, string $zeit, string $seit): bool {
-    return (bool)preg_match('/^[1-9][0-9]{0,9}$/', $uid) && (bool)preg_match('/^[1-9][0-9]{8,11}$/', $zeit)
-        && (bool)preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/', $seit);
+    if (!preg_match('/^[1-9][0-9]{0,9}$/', $uid) || (int)$uid > 2147483647 || !preg_match('/^[1-9][0-9]{8,11}$/', $zeit)) return false;
+    if (!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/', $seit) || ($an = strtotime($seit)) === false) return false;
+    return (int)$zeit >= $an - 86400 && (int)$zeit <= time() + 86400;
 }
-/** Eintrag anlegen (atomar); ein Fehler hält die Löschung nie auf, steht aber im Fehlerprotokoll */
+/**
+ * Aufbewahrungsfrist in Tagen. $server = längste Aufbewahrung der Server- bzw. Cloud-Backups (vom Root-Skript), dazu so lange, wie die
+ * eigenen Backups der Webseite leben (Anzahl × Abstand), plus 7 Tage; mindestens 100 Tage.
+ */
+function kl_protokoll_frist(int $server): int {
+    $web = (int)ceil(max(1, (int)setting('backup_keep', '7')) * max(5, (int)setting('task_backup_every', '1440')) / 1440);
+    return max(KL_PROTOKOLL_MIN, $server + $web + 7);
+}
+/** Eintrag anlegen (atomar, nur für den Web-Benutzer lesbar); ein Fehler hält die Löschung nie auf, steht aber im Fehlerprotokoll */
 function kl_protokoll_schreiben(int $uid, string $seit, ?int $zeit = null): bool {
     $zeit = $zeit ?? time();
-    if (!kl_protokoll_ok((string)$uid, (string)$zeit, $seit)) return false;
+    if (!kl_protokoll_ok((string)$uid, (string)$zeit, $seit)) { error_log('konto_loeschen: Lösch-Protokoll ohne Eintrag (#' . $uid . ') – Angaben unplausibel (Anlage-Zeitpunkt des Kontos prüfen)'); return false; }
     $dir = kl_protokoll_dir(); $f = $dir . '/' . $uid . '-' . $zeit;
     if (is_file($f)) return true;
-    if (!is_dir($dir)) @mkdir($dir, 0750, true);
+    if (!is_dir($dir) && @mkdir($dir, 0700, true)) @chmod($dir, 0700);
     $tmp = $f . '.' . bin2hex(random_bytes(4)) . '.neu';
-    if (@file_put_contents($tmp, $seit) === false || !@rename($tmp, $f)) { @unlink($tmp); error_log('konto_loeschen: Lösch-Protokoll nicht beschreibbar (#' . $uid . ')'); return false; }
+    if (@file_put_contents($tmp, $seit) === false || !@chmod($tmp, 0600) || !@rename($tmp, $f)) { @unlink($tmp); error_log('konto_loeschen: Lösch-Protokoll nicht beschreibbar (#' . $uid . ')'); return false; }
     return true;
 }
 /** alle Einträge → [['uid', 'zeit', 'seit'], …] */
@@ -371,18 +382,20 @@ function kl_protokoll_lesen(): array {
 }
 /** abgelaufene Einträge entfernen → Anzahl */
 function kl_protokoll_aufraeumen(int $tage, ?int $jetzt = null): int {
-    $grenze = ($jetzt ?? time()) - max(1, $tage) * 86400; $n = 0;
+    $grenze = ($jetzt ?? time()) - max(KL_PROTOKOLL_MIN, $tage) * 86400; $n = 0;
     foreach (kl_protokoll_lesen() as $e) if ($e['zeit'] < $grenze && @unlink(kl_protokoll_dir() . '/' . $e['uid'] . '-' . $e['zeit'])) $n++;
     return $n;
 }
 /**
  * Nachlöschlauf: steht ein protokolliertes Konto wieder in der Datenbank (Rückspielung), wird es erneut gelöscht.
+ * $mehr: weitere Einträge (Kopie außerhalb der Webseite), falls data/ sie nicht (mehr) hat.
  * → ['eintraege' => n, 'gefunden' => [Nummern], 'geloescht' => [Nummern], 'offen' => [Nummern]]; $nurPruefen ändert nichts
  */
-function kl_nachloeschen(bool $nurPruefen = false): array {
+function kl_nachloeschen(bool $nurPruefen = false, array $mehr = []): array {
     $out = ['eintraege' => 0, 'gefunden' => [], 'geloescht' => [], 'offen' => []];
-    $q = site_db()->prepare('SELECT created_at FROM users WHERE id = ?'); $max = 0;
-    foreach (kl_protokoll_lesen() as $e) {
+    $q = site_db()->prepare('SELECT created_at FROM users WHERE id = ?'); $max = 0; $alle = [];
+    foreach (array_merge(kl_protokoll_lesen(), $mehr) as $e) $alle[$e['uid'] . '-' . $e['zeit']] = $e;
+    foreach ($alle as $e) {
         $out['eintraege']++; $max = max($max, $e['uid']);
         $q->execute([$e['uid']]); $da = $q->fetchColumn(); $q->closeCursor();
         if ($da === false || (string)$da !== $e['seit'] || in_array($e['uid'], $out['gefunden'], true)) continue;

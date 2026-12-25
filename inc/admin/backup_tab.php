@@ -86,11 +86,12 @@ function bk_verify(?array $s): ?array {
     return ['time' => $v['time'], 'rc' => $v['rc'], 'file' => is_string($v['file'] ?? null) && preg_match(BK_ARCHIVE_RX, $v['file']) ? $v['file'] : '',
         'size' => is_int($v['size'] ?? null) ? $v['size'] : 0, 'msg' => mb_substr((string)($v['msg'] ?? ''), 0, 300)];
 }
-/** letzter Rückspiel-Test (ghostnode backup test, monatlich beim Backup) oder null */
-function bk_restoretest(?array $s): ?array {
-    $v = $s['backup']['restoretest'] ?? null;
+/** letzter Rückspiel-Test (ghostnode backup test) oder null – $hand: der Test von Hand statt des monatlichen */
+function bk_restoretest(?array $s, bool $hand = false): ?array {
+    $v = $s['backup'][$hand ? 'restoretest_hand' : 'restoretest'] ?? null;
     if (!is_array($v) || !is_int($v['time'] ?? null) || !is_int($v['rc'] ?? null)) return null;
-    return ['time' => $v['time'], 'rc' => $v['rc'], 'msg' => mb_substr((string)($v['msg'] ?? ''), 0, 300)];
+    $state = in_array($v['state'] ?? '', ['laeuft', 'abgebrochen', 'uebersprungen'], true) ? $v['state'] : '';
+    return ['time' => $v['time'], 'rc' => $v['rc'], 'state' => $state, 'msg' => mb_substr((string)($v['msg'] ?? ''), 0, 300)];
 }
 /** öffentlicher Schlüssel des Agents für verschlüsselte Zugänge (PEM) oder '' – nur RSA ≥ 3072 Bit */
 function bk_seal_pub(?array $s): string {
@@ -136,7 +137,9 @@ function bk_health(?array $s, array $web, int $now): array {
         $vf = bk_verify($s);
         if ($vf && $arch && $vf['file'] === $arch[0]['name'] && $vf['rc'] !== 0) $it[] = [$vf['rc'] === 1 ? 'bad' : 'warn', 'Prüfung des neuesten Archivs: ' . $vf['msg']];
         $rt = bk_restoretest($s);
-        if ($rt && $rt['rc'] !== 0) $it[] = [$rt['rc'] === 1 ? 'bad' : 'warn', 'Rückspiel-Test: ' . $rt['msg']];
+        if ($rt && $rt['state'] === 'laeuft') {   // ein laufender Test ist kein Problem – erst, wenn er seit Stunden „läuft“, wurde er hart beendet
+            if ($now - $rt['time'] > 7200) $it[] = ['warn', 'Rückspiel-Test: wurde hart beendet (läuft laut Stand seit Stunden).'];
+        } elseif ($rt && $rt['rc'] !== 0) $it[] = [$rt['rc'] === 1 ? 'bad' : 'warn', 'Rückspiel-Test: ' . $rt['msg']];
         elseif ($rt && $now - $rt['time'] > 75 * 86400) $it[] = ['warn', 'Der letzte Rückspiel-Test ist älter als zwei Monate (ghostnode backup test).'];
         if ($arch && !$arch[0]['enc']) $it[] = ['bad', 'Neuestes Server-Backup ist unverschlüsselt. Beheben: öffentlichen age-Schlüssel (age1…) in /etc/ghostnode/backup-recipients.txt eintragen (Anleitung: server/SECURITY.md), dann „ghostnode backup“ ausführen. Unverschlüsselte Backups lädt die Cloud-Kopie nie hoch.'];
         $targets = sv_cloud_targets($s['cloud'] ?? null);
@@ -492,6 +495,7 @@ function bk_plan_card(array $s, array $pend): string {
     $h .= '<div class="sv-k"><span>Rückspiel-Test (monatlich)</span><b class="' . (!$rt ? 'muted' : ($rt['rc'] === 0 ? 'sv-ok' : ($rt['rc'] === 2 ? 'sv-warn' : 'sv-bad'))) . '">'
         . ($rt ? bk_when($rt['time']) . ' · ' . ($rt['rc'] === 0 ? 'ok' : ($rt['rc'] === 2 ? '▲ Warnung' : 'Fehler')) : 'noch keiner') . '</b></div>';
     if ($rt && $rt['msg'] !== '') $h .= '<p class="small muted">' . e($rt['msg']) . '</p>';
+    if ($rh = bk_restoretest($s, true)) $h .= '<p class="small muted">Von Hand (' . bk_when($rh['time']) . '): ' . e($rh['msg']) . '</p>';
     $h .= '<p class="muted small">Das tägliche Backup spielt einmal im Monat seine Teile zur Probe ein (Wegwerf-Datenbank), bevor es verschlüsselt. Von Hand: <code>ghostnode backup test</code>. Nach jeder echten Rückspielung: <code>ghostnode backup nachloeschen</code>.</p>';
     $keys = array_values(array_filter((array)($s['backup']['recipient_keys'] ?? []), fn($k) => is_string($k) && preg_match('/^[A-Za-z0-9 +\/=…-]{6,60}$/u', $k)));
     $h .= '<div class="sv-k"><span>Verschlüsselung (age)</span><b class="' . ($keys || !empty($s['backup']['recipients']) ? 'sv-ok' : 'sv-bad') . '">' . ($keys ? count($keys) . ' öffentliche Schlüssel' : (!empty($s['backup']['recipients']) ? 'eingetragen' : 'kein Schlüssel')) . '</b></div>';

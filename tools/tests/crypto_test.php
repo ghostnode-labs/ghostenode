@@ -20,7 +20,20 @@ t(str_contains($msg, 'openssl') && str_contains($msg, 'nichts gespeichert'), 'oh
 t(!str_contains((string)file_get_contents(APP_ROOT . '/inc/core/crypto.php'), "return 'plain:'"), 'kein Rückfall im Quelltext');
 t(crypto_decrypt('probe', $alt) === ['a' => 'alt'], 'Lesen geht weiter');
 
-foreach (glob($d . '/keys/{,.}*', GLOB_BRACE) as $f) if (is_file($f)) @unlink($f);
-@rmdir($d . '/keys'); @rmdir($d);
+// Sicherheitsmeldung bei einer Kontoänderung geht auch ohne Verschlüsselung raus – nur ohne „Rückgängig“-Link
+$GLOBALS['__crypto_no_openssl'] = false;
+ob_start(); require_once APP_ROOT . '/inc/core/pages.php'; require_once APP_ROOT . '/inc/core/security.php'; require_once APP_ROOT . '/inc/modules/kontoschutz.php'; ob_end_clean();
+auth_create('chefin', 'Sehr-Langes-Passwort-1!', 1, 'C'); $u = auth_create('anna', 'Sehr-Langes-Passwort-1!', 1, 'A');
+$before = ks_state($u); site_db()->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute(['x', $u]);
+$GLOBALS['__crypto_no_openssl'] = true;
+$err = '';
+try { ks_record($u, $before); } catch (Throwable $e) { $err = get_class($e) . ' ' . $e->getMessage(); }
+$row = site_db()->query('SELECT case_id, token_hash FROM acc_changes')->fetch(PDO::FETCH_ASSOC);
+t($err === '' && $row && (int)$row['case_id'] === 0 && $row['token_hash'] === '', 'Kontoschutz: Änderung vermerkt und gemeldet, ohne Rückgängig-Vorgang ' . $err);
+t(str_contains((string)file_get_contents(APP_ROOT . '/admin.php'), 'catch (InvalidArgumentException | CryptoUnavailable $e)')
+    && strpos((string)file_get_contents(APP_ROOT . '/admin.php'), "crypto_encrypt('dlogin'") < strpos((string)file_get_contents(APP_ROOT . '/admin.php'), "set_setting('reg_mode'")
+    && str_contains((string)file_get_contents(APP_ROOT . '/botdash.php'), 'catch (CryptoUnavailable $e) { $msg'), 'Zentrale und Bot-Dashboard: Meldung statt 500, verschlüsselt vor dem ersten Speichern');
+$GLOBALS['__crypto_no_openssl'] = false;
+exec('rm -rf ' . escapeshellarg($d));
 echo $fail ? "$fail von $n fehlgeschlagen\n" : "OK ($n Prüfungen)\n";
 exit($fail ? 1 : 0);

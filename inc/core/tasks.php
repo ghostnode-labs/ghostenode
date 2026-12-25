@@ -92,7 +92,7 @@ function task_run(string $id): string {
                 require_once APP_ROOT . '/inc/modules/konto_loeschen.php'; $n = kl_nachholen(); if ($n) $out .= ' · ' . $n . ' Kontolöschung(en) nachgeholt';
             } catch (Throwable $e) { error_log('kl_nachholen: ' . $e->getMessage()); }
             try {   // Art. 17: nach einer Rückspielung wieder aufgetauchte Konten erneut löschen (Lösch-Protokoll)
-                require_once APP_ROOT . '/inc/modules/konto_loeschen.php'; kl_protokoll_aufraeumen(KL_PROTOKOLL_TAGE); $r = kl_nachloeschen(); if ($r['gefunden']) $out .= ' · ' . count($r['geloescht']) . ' zurückgespielte(s) Konto(en) erneut gelöscht';
+                require_once APP_ROOT . '/inc/modules/konto_loeschen.php'; kl_protokoll_aufraeumen(max(KL_PROTOKOLL_TAGE, kl_protokoll_frist(0))); $r = kl_nachloeschen(); if ($r['gefunden']) $out .= ' · ' . count($r['geloescht']) . ' zurückgespielte(s) Konto(en) erneut gelöscht';
             } catch (Throwable $e) { error_log('kl_nachloeschen: ' . $e->getMessage()); }
             try {   // 9.9: weich gelöschte Vorlagen der 18+-Bibliothek nach 90 Tagen endgültig löschen (nur wenn das Modul eingerichtet ist)
                 if (setting('adult99_schema', '0') !== '0') { require_once APP_ROOT . '/inc/modules/clubs.php'; $n = ad99_cleanup(); if ($n) $out .= ' · ' . $n . ' gelöschte Vorlage(n) endgültig entfernt'; }

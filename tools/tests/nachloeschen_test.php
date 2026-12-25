@@ -67,9 +67,34 @@ t($rc === 0 && $out === $zeilen && count(kl_protokoll_lesen()) >= 1, 'abgleich �
 [$rc, $out, $err] = $run('anwenden', '');
 t($rc === 0 && str_contains($out, 'erneut gelöscht: 1') && user_load($uid) === null, 'anwenden über die Kommandozeile: ' . trim($out . $err));
 
-kl_protokoll_schreiben(77, '2020-01-01 00:00:00', time() - 30 * 86400);
+// Frist: Server/Cloud-Tage + eigene Backups der Webseite + 7, mindestens 100 Tage
+$leer = function () { foreach (glob(kl_protokoll_dir() . '/*') ?: [] as $f) unlink($f); };
+t(kl_protokoll_frist(14) === 100 && kl_protokoll_frist(200) === 200 + 7 + 7, 'Frist: mindestens 100, sonst Server + Webseite + 7');
+set_setting('backup_keep', '60'); set_setting('task_backup_every', '10080');
+t(kl_protokoll_frist(14) === 14 + 420 + 7, 'wöchentliche Webseiten-Backups verlängern die Frist');
+set_setting('backup_keep', '7'); set_setting('task_backup_every', '1440');
+$leer(); kl_protokoll_schreiben(77, '2020-01-01 00:00:00', time() - 99 * 86400); kl_protokoll_schreiben(78, '2020-01-01 00:00:00', time() - 101 * 86400);
 [$rc, $out] = $run('abgleich --tage=21', '');
-t(!str_contains($out, "77\t") && !glob(kl_protokoll_dir() . '/77-*'), 'nach Ablauf der Frist entfernt');
+t(str_contains($out, "77\t") && !str_contains($out, "78\t") && !glob(kl_protokoll_dir() . '/78-*'), '22 Tage alt bleibt, erst nach 100 Tagen weg: ' . trim($out));
+
+// unplausible Angaben
+$leer(); $j = time();
+foreach ([[9999999999, '2020-01-01 00:00:00', $j], [2147483648, '2020-01-01 00:00:00', $j], [5, '2024-01-01 00:00:00', strtotime('2023-12-01')],
+    [5, '2020-01-01 00:00:00', $j + 3 * 86400], [5, '', $j], [5, '2024-01-01', $j], [5, '2024-99-99 00:00:00', $j]] as [$u, $s, $z]) t(!kl_protokoll_schreiben($u, $s, $z), "abgelehnt: #$u $s $z");
+t(kl_protokoll_lesen() === [], 'nichts davon gespeichert');
+kl_protokoll_schreiben(5, '2024-01-01 00:00:00'); $f = glob(kl_protokoll_dir() . '/5-*')[0];
+clearstatcache(); t((fileperms($f) & 0777) === 0600 && (fileperms(dirname($f)) & 0777) === 0700, 'Rechte 0600 / 0700');
+
+// data/loeschprotokoll nicht beschreibbar (hier: eine Datei an der Stelle des Ordners): Code 1, aber die Vereinigung kommt heraus
+$leer(); rmdir(kl_protokoll_dir()); touch(kl_protokoll_dir());
+$z2 = "5\t$j\t2023-01-01 00:00:00\n6\t$j\t2023-02-01 00:00:00\n";
+[$rc, $out, $err] = $run('abgleich --tage=21', $z2);
+t($rc === 1 && $out === $z2 && str_contains($err, 'nicht beschreibbar'), 'nicht beschreibbar: Code 1, alle Zeilen ausgegeben');
+// anwenden nimmt die Kopie von außen, auch wenn data/ nichts hat
+$einspielen($row);
+[$rc, $out, $err] = $run('anwenden', "$uid\t$j\t{$row['created_at']}\n");
+t(user_load($uid) === null, 'anwenden mit Zeilen der Kopie: ' . trim($out . $err));
+unlink(kl_protokoll_dir());
 t(!kl_protokoll_schreiben(5, 'kein Datum') && !kl_protokoll_schreiben(0, '2020-01-01 00:00:00'), 'ungültige Angaben abgelehnt');
 
 exec('rm -rf ' . escapeshellarg($tmp));

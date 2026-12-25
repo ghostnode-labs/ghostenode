@@ -1051,7 +1051,8 @@ def seal_open(b64, rid, name):
 BACKUP_DIR = '/var/backups/ghostnode'; BACKUP_HOOKS_D = '/etc/ghostnode/backup.d'; BACKUP_RECIPIENTS = '/etc/ghostnode/backup-recipients.txt'
 BACKUP_KEEP_DAYS = 14; BACKUP_SCHEDULE = '17 3 * * *'   # Standard wie ghostnode-backup und /etc/cron.d/ghostnode (ohne backup.conf)
 BACKUP_CONF = '/etc/ghostnode/backup.conf'; BACKUP_VERIFY = S + '/backup-verify.status'   # „ghostnode backup einstellen|pruefen“
-BACKUP_RESTORETEST = S + '/backup-restoretest.status'   # „ghostnode backup test“
+BACKUP_RESTORETEST = S + '/backup-restoretest.status'   # „ghostnode backup test“: Monatslauf
+BACKUP_RESTORETEST_HAND = S + '/backup-restoretest-hand.status'   # … von Hand
 def backup_plan():
     # → (Tage, Cron-Zeit) aus backup.conf – gleiche Grenzen wie bk_days_ok/bk_time_ok im Root-Script
     keep, sched = BACKUP_KEEP_DAYS, BACKUP_SCHEDULE
@@ -1082,6 +1083,7 @@ def backup_verify_info(path=None):
             if k in ('time', 'rc', 'size') and re.fullmatch(r'[0-9]{1,15}', v): st[k] = int(v)
             elif k == 'file' and BACKUP_NAME_RE.fullmatch(v): st[k] = v
             elif k == 'msg': st[k] = v[:300]
+            elif k == 'state' and v in ('laeuft', 'abgebrochen', 'uebersprungen'): st[k] = v
     except (OSError, UnicodeDecodeError): return None
     return st if st.get('time') else None
 BACKUP_NAME_RE = re.compile(r'ghostnode-[A-Za-z0-9_.-]{1,80}\.tar(\.age)?')
@@ -1110,6 +1112,8 @@ def backup_info():
     if v: out['verify'] = v
     r = backup_verify_info(BACKUP_RESTORETEST)
     if r: out['restoretest'] = r
+    h = backup_verify_info(BACKUP_RESTORETEST_HAND)
+    if h: out['restoretest_hand'] = h
     return out
 def sh(cmd, t=20, inp=None):
     # inp: nur für Zugangsdaten (über stdin, nie argv) – wird nie protokolliert
