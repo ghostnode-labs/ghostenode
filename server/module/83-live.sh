@@ -192,6 +192,12 @@ glive_zu() {   # glive_zu [unbegrenzt] – Fenster schließen: erst 404, dann Di
         fi
     fi
     rm -f "${GLIVE_RUN:?}/neustart-offen"
+    glive_rtmps_nachholen   # hier ist kein Sender mehr verbunden – auch wenn gleich ein neues Fenster folgt
+}
+glive_rtmps_nachholen() {   # beim Update verschobener Neustart des RTMPS-Eingangs
+    [ -e "$GLIVE_RUN/rtmps-neustart" ] && ! glive_off || return 0
+    rm -f "${GLIVE_RUN:?}/rtmps-neustart"
+    systemctl restart "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || glive_log "RTMPS-Neustart nach dem Fensterende fehlgeschlagen"
 }
 glive_vorstart() {   # ExecStartPre (root): Fenster zu, Datenbank prüfen (nur von uns eingerichtet), alle Stream-Schlüssel löschen
     install -d -m 0755 "$GLIVE_RUN"; rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/fest-aktiv"
@@ -385,10 +391,7 @@ glive_wache_lauf() {
     local t rc=0 id sender up
     glive_fest_lauf   # zuerst: Löschen geht auch nach Not-Stopp
     # beim Update verschobener Neustart des RTMPS-Eingangs: erst ohne offenes Fenster
-    if [ -e "$GLIVE_RUN/rtmps-neustart" ] && [ ! -e "$GLIVE_RUN/offen" ] && ! glive_off; then
-        rm -f "${GLIVE_RUN:?}/rtmps-neustart"
-        systemctl restart "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || glive_log "RTMPS-Neustart nach dem Fensterende fehlgeschlagen"
-    fi
+    [ -e "$GLIVE_RUN/offen" ] || glive_rtmps_nachholen
     if glive_off; then
         rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/web/soll" "${GLIVE_RUN:?}/fest-aktiv"
         systemctl is-active --quiet "$GLIVE_RTMPS_UNIT" 2>/dev/null && systemctl stop "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1
@@ -449,7 +452,7 @@ glive_wache_lauf() {
     [ "$rc" = 0 ] && { glive_log "Sendung ohne offenes Sendefenster – getrennt"; glive_zu; }
     return 0
 }
-GLIVE_FUNKTIONEN="glive_env_val rand glive_api glive_key_set glive_online glive_off glive_uptime glive_stempel glive_zahl glive_until glive_window_open glive_oeffnen glive_lockdown glive_log glive_zu glive_vorstart glive_wache glive_wache_lauf glive_health glive_wait glive_web_dir glive_web_note glive_web_tool glive_web_check glive_web_stopp glive_web_wunsch glive_fest_lesen glive_fest_stand glive_fest_neu glive_fest_weg glive_fest_setzen glive_fest_trennen glive_fest_note glive_fest_uebergabe glive_fest_lauf glive_db_leeren glive_sperren glive_laufzeit glive_fest_passt glive_rtmp_verbunden glive_ohne_sperre glive_zu_merke glive_zu_stand glive_wunsch_ueberholt glive_put glive_modus_json glive_modus_setzen"
+GLIVE_FUNKTIONEN="glive_env_val rand glive_api glive_key_set glive_online glive_off glive_uptime glive_stempel glive_zahl glive_until glive_window_open glive_oeffnen glive_lockdown glive_log glive_zu glive_rtmps_nachholen glive_vorstart glive_wache glive_wache_lauf glive_health glive_wait glive_web_dir glive_web_note glive_web_tool glive_web_check glive_web_stopp glive_web_wunsch glive_fest_lesen glive_fest_stand glive_fest_neu glive_fest_weg glive_fest_setzen glive_fest_trennen glive_fest_note glive_fest_uebergabe glive_fest_lauf glive_db_leeren glive_sperren glive_laufzeit glive_fest_passt glive_rtmp_verbunden glive_ohne_sperre glive_zu_merke glive_zu_stand glive_wunsch_ueberholt glive_put glive_modus_json glive_modus_setzen"
 glive_vars_text() {   # feste Werte für die erzeugten Skripte (sicher gequotet)
     local v GLIVE_APP=${APP_USER:-ghostnode} GLIVE_TOOL=${GLIVE_TOOL:-${WEB_DIR:-/var/www/ghostnode}/tools/ghostlive.php}
     for v in GLIVE_APP GLIVE_TOOL GLIVE_LATENZ GLIVE_DROPIN_DIR GLIVE_RTMP_PORT GLIVE_MAX_H GLIVE_LEER_MAX GLIVE_FEST GLIVE_FEST_ABHOLEN GLIVE_FEST_PAUSE GLIVE_UPTIME GLIVE_WAIT GLIVE_ENV GLIVE_AUS GLIVE_LOCKDOWN GLIVE_RUN GLIVE_DATA GLIVE_DIR GLIVE_PORT GLIVE_USER GLIVE_UNIT GLIVE_RTMPS_UNIT GLIVE_MAX_KBIT; do printf '%s=%q\n' "$v" "${!v}"; done
@@ -814,7 +817,7 @@ glive_nginx_proxy() {
     # Wiedergabelisten nie zwischenspeichern: sie sind ohnehin „no-cache“, und die Sperre ließe gleichzeitige Abrufe in
     # 0,5-s-Schritten warten (gemessen mit 80 Abspielern: 99 % unter 1,5 s mit, unter 0,1 s ohne)
     [ "${1:-}" != liste ] || return 0
-    echo "        proxy_cache gnglive;"
+    echo "        proxy_cache gnglive_mem;"
     echo "        proxy_cache_key \$uri;"
     echo "        proxy_cache_lock on;"
 }
@@ -842,14 +845,16 @@ glive_nginx_conf() {   # glive_nginx_conf HOST TLS(0|1) → vhost; ohne Zertifik
     hsts="max-age=31536000$([ "${HSTS_SUBDOMAINS:-1}" = 1 ] && echo '; includeSubDomains')"
     echo "# erzeugt von ghostnode-root.sh – 🔴 GhostLive für $host (nicht von Hand ändern, „ghostnode ghostlive update“ schreibt neu)"
     if [ "$2" = 1 ]; then
+        # Zonen im Haupt-nginx: Schlüssel, Pfad oder Größe geändert = neuer Name – sonst übernimmt nginx beim Neuladen
+        # still GAR NICHTS mehr, auch nicht für die Webseite
         glive_nginx_netz
-        echo "limit_conn_zone \$gnglive_netz zone=gnglive_ip:2m;"
+        echo "limit_conn_zone \$gnglive_netz zone=gnglive_netzip:2m;"
         echo "limit_conn_zone \$server_name zone=gnglive_all:1m;"
         # Abrufe je Sekunde: je Adresse(nbereich) Listen und Stücke getrennt, dazu eine Gesamtgrenze für Listen (sie erreichen Owncast)
         echo "limit_req_zone \$gnglive_netz zone=gnglive_liste:2m rate=20r/s;"
         echo "limit_req_zone \$gnglive_netz zone=gnglive_stueck:2m rate=6r/s;"
         echo "limit_req_zone \$server_name zone=gnglive_listen:1m rate=400r/s;"
-        echo "proxy_cache_path $GLIVE_CACHE levels=1:2 keys_zone=gnglive:2m max_size=128m inactive=1m use_temp_path=off;"
+        echo "proxy_cache_path $GLIVE_CACHE levels=1:2 keys_zone=gnglive_mem:2m max_size=128m inactive=1m use_temp_path=off;"
     fi
     echo "server {"
     echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
@@ -873,8 +878,9 @@ glive_nginx_conf() {   # glive_nginx_conf HOST TLS(0|1) → vhost; ohne Zertifik
     echo "    access_log off;"
     echo "    error_log /var/log/nginx/$GLIVE_NAME.error.log crit;"
     echo "    client_max_body_size 1k;"
-    echo "    limit_conn gnglive_ip 48;"     # HTTP/2 zählt jede laufende Anfrage; 10 Personen hinter einer Adresse (die Menge begrenzt limit_req)
-    echo "    limit_conn gnglive_all 400;"    # 80 Zuschauende mit je einigen gleichzeitigen Abrufen
+    echo "    limit_conn gnglive_netzip 24;"  # HTTP/2 zählt jede laufende Anfrage; 10 Personen hinter einer Adresse (die Menge begrenzt limit_req)
+    echo "    limit_conn gnglive_all 1200;"   # weit über 80 Zuschauenden: einzelne blockierende Adressen sperren niemanden aus
+    echo "    send_timeout 10s;"             # wer nichts abnimmt, gibt seine Verbindung wieder frei
     echo "    limit_conn_status 429;"
     echo "    limit_req_status 429;"
     echo "    limit_rate 3m;"                 # je Abruf: ein 2-s-Stück bei 8 Mbit/s in unter 1 s
@@ -1188,7 +1194,8 @@ glive_install() {   # „install“ und „update“ (auch aus „ghostnode upda
     if dns_ok "$host"; then glive_cert "$host" || true
     else warn "GhostLive: $host zeigt (noch) nicht auf diesen Server – DNS-Eintrag anlegen, dann: ghostnode ghostlive update"; fi
     glive_nginx "$host" || return 1
-    [ "$(basename "$GLIVE_CACHE_ALT")" != ghostnode-ghostlive ] || rm -rf "${GLIVE_CACHE_ALT:?}"
+    # der alte Ordner erst, wenn nginx die neue Konfiguration wirklich hat
+    [ "${NGINX_RELOAD_OK:-1}" != 1 ] || [ "$(basename "$GLIVE_CACHE_ALT")" != ghostnode-ghostlive ] || rm -rf "${GLIVE_CACHE_ALT:?}"
     glive_rtmps_apply "$host" || true
     echo "  Weiter: ghostnode ghostlive senden an → in OBS Server rtmps://$host:$GLIVE_RTMPS_PORT/live und den gezeigten Schlüssel eintragen"
 }

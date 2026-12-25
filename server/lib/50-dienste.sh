@@ -5,6 +5,22 @@
 
 # ---------------------------------------------------------------- Hilfen
 svc() {   # svc start|restart|enable|reload NAME
+    local vor=''
+    # nginx behält bei einem Fehler beim Neuladen still die alte Konfiguration (Rückgabe trotzdem 0): Stand des Protokolls merken
+    [ "$1 $2" != "reload nginx" ] || { NGINX_RELOAD_OK=1; vor=$(stat -c %s "${NGINX_ERRLOG:-/var/log/nginx/error.log}" 2>/dev/null || true); }
+    svc_tun "$1" "$2" || return $?
+    [ -z "$vor" ] || nginx_reload_pruefen "$vor"
+}
+nginx_reload_pruefen() {   # nginx_reload_pruefen BYTES-VORHER – nur warnen (NGINX_RELOAD_OK=0), nie von selbst neu starten
+    local neu
+    sleep 1
+    neu=$(tail -c "+$(($1 + 1))" "${NGINX_ERRLOG:-/var/log/nginx/error.log}" 2>/dev/null | grep -F '[emerg]' | tail -n 1 | cut -c1-240 || true)
+    [ -n "$neu" ] || return 0
+    NGINX_RELOAD_OK=0
+    warn "nginx hat die neue Konfiguration NICHT übernommen – es läuft die alte weiter (auch für die Webseite): $neu"
+    warn "Bitte prüfen und bewusst neu starten: systemctl restart nginx"
+}
+svc_tun() {
     local act=$1 name=$2
     if [ "$HAS_SYSTEMD" = 1 ]; then
         case "$act" in
