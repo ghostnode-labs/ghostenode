@@ -334,7 +334,88 @@ function konto_loeschen(array $u): array {
         $job['pub'] = $job['pub'] !== '' ? $job['pub'] : (string)($alt['pub'] ?? ''); $job['sozial'] = $soz || !empty($alt['sozial']); $job['versuche'] = (int)($alt['versuche'] ?? 0);
     }
     kl_merken($job);   // vor der ersten Änderung: bricht der Aufruf ab, holt die Aufgabe alles nach
+    kl_protokoll_schreiben($uid, (string)$job['seit']);
     return kl_lauf($job, array_keys(kl_schritte()));
+}
+
+// ---------- Lösch-Protokoll: eine Rückspielung aus dem Backup darf gelöschte Konten nicht unbemerkt zurückbringen (Art. 17) ----------
+// Je Löschung eine Angabe außerhalb der Datenbank: data/loeschprotokoll/<Konto-Nummer>-<Zeitpunkt> mit dem Anlage-Zeitpunkt des Kontos.
+// Nur Nummer und Zeitpunkte – keine Namen, keine Adressen. Der Anlage-Zeitpunkt unterscheidet das gelöschte Konto von einem neuen mit derselben
+// Nummer (nach einer Rückspielung möglich). Aufbewahrt, solange Backups leben (kl_protokoll_frist), ohne Server-Angaben 400 Tage.
+const KL_PROTOKOLL_TAGE = 400;
+const KL_PROTOKOLL_MIN = 100;
+function kl_protokoll_dir(): string { return DATA_DIR . '/loeschprotokoll'; }
+/** plausibel? Nummer im 32-Bit-Bereich, Anlage lesbar, Lösch-Zeitpunkt nicht vor der Anlage (1 Tag Spielraum) und nicht in der Zukunft */
+function kl_protokoll_ok(string $uid, string $zeit, string $seit): bool {
+    if (!preg_match('/^[1-9][0-9]{0,9}$/', $uid) || (int)$uid > 2147483647 || !preg_match('/^[1-9][0-9]{8,11}$/', $zeit)) return false;
+    if (!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/', $seit) || ($an = strtotime($seit)) === false) return false;
+    return (int)$zeit >= $an - 86400 && (int)$zeit <= time() + 86400;
+}
+/**
+ * Aufbewahrungsfrist in Tagen. $server = längste Aufbewahrung der Server- bzw. Cloud-Backups (vom Root-Skript), dazu so lange, wie die
+ * eigenen Backups der Webseite leben (Anzahl × Abstand, mindestens das Alter des ältesten vorhandenen – z. B. nach pausierten Aufgaben
+ * oder bei einem von Hand abgelegten ZIP), plus 7 Tage; mindestens 100 Tage.
+ */
+function kl_protokoll_frist(int $server): int {
+    $web = (int)ceil(max(1, (int)setting('backup_keep', '7')) * max(5, (int)setting('task_backup_every', '1440')) / 1440);
+    foreach (glob(DATA_DIR . '/backups/*.zip') ?: [] as $f) {
+        $alt = (int)@filemtime($f);   // kopierte Dateien wirken frisch: ein älteres Datum im Namen zählt
+        if (preg_match('/_(20\d\d-\d\d-\d\d)_/', basename($f), $m) && ($n = strtotime($m[1])) !== false) $alt = min($alt, $n);
+        $web = max($web, (int)ceil((time() - $alt) / 86400));
+    }
+    return max(KL_PROTOKOLL_MIN, $server + $web + 7);
+}
+/** Eintrag anlegen (atomar, nur für den Web-Benutzer lesbar); ein Fehler hält die Löschung nie auf, steht aber im Fehlerprotokoll */
+function kl_protokoll_schreiben(int $uid, string $seit, ?int $zeit = null): bool {
+    $zeit = $zeit ?? time();
+    if (!kl_protokoll_ok((string)$uid, (string)$zeit, $seit)) { error_log('konto_loeschen: Lösch-Protokoll ohne Eintrag (#' . $uid . ') – Angaben unplausibel (Anlage-Zeitpunkt des Kontos prüfen)'); return false; }
+    $dir = kl_protokoll_dir(); $f = $dir . '/' . $uid . '-' . $zeit;
+    if (is_file($f)) return true;
+    if (!is_dir($dir) && @mkdir($dir, 0700, true)) @chmod($dir, 0700);
+    $tmp = $f . '.' . bin2hex(random_bytes(4)) . '.neu';
+    if (@file_put_contents($tmp, $seit) === false || !@chmod($tmp, 0600) || !@rename($tmp, $f)) { @unlink($tmp); error_log('konto_loeschen: Lösch-Protokoll nicht beschreibbar (#' . $uid . ')'); return false; }
+    return true;
+}
+/** alle Einträge → [['uid', 'zeit', 'seit'], …] */
+function kl_protokoll_lesen(): array {
+    $out = [];
+    foreach (glob(kl_protokoll_dir() . '/*-*') ?: [] as $f) {
+        if (!preg_match('/^([0-9]+)-([0-9]+)$/', basename($f), $m) || is_link($f) || !is_file($f)) continue;
+        $seit = trim((string)@file_get_contents($f, false, null, 0, 40));
+        if (kl_protokoll_ok($m[1], $m[2], $seit)) $out[] = ['uid' => (int)$m[1], 'zeit' => (int)$m[2], 'seit' => $seit];
+    }
+    return $out;
+}
+/** abgelaufene Einträge entfernen → Anzahl */
+function kl_protokoll_aufraeumen(int $tage, ?int $jetzt = null): int {
+    $grenze = ($jetzt ?? time()) - max(KL_PROTOKOLL_MIN, $tage) * 86400; $n = 0;
+    foreach (kl_protokoll_lesen() as $e) if ($e['zeit'] < $grenze && @unlink(kl_protokoll_dir() . '/' . $e['uid'] . '-' . $e['zeit'])) $n++;
+    return $n;
+}
+/**
+ * Nachlöschlauf: steht ein protokolliertes Konto wieder in der Datenbank (Rückspielung), wird es erneut gelöscht.
+ * $mehr: weitere Einträge (Kopie außerhalb der Webseite), falls data/ sie nicht (mehr) hat.
+ * → ['eintraege' => n, 'gefunden' => [Nummern], 'geloescht' => [Nummern], 'offen' => [Nummern]]; $nurPruefen ändert nichts
+ */
+function kl_nachloeschen(bool $nurPruefen = false, array $mehr = []): array {
+    $out = ['eintraege' => 0, 'gefunden' => [], 'geloescht' => [], 'offen' => []];
+    $q = site_db()->prepare('SELECT created_at FROM users WHERE id = ?'); $max = 0; $alle = [];
+    foreach (array_merge(kl_protokoll_lesen(), $mehr) as $e) $alle[$e['uid'] . '-' . $e['zeit']] = $e;
+    foreach ($alle as $e) {
+        $out['eintraege']++; $max = max($max, $e['uid']);
+        $q->execute([$e['uid']]); $da = $q->fetchColumn(); $q->closeCursor();
+        if ($da === false || (string)$da !== $e['seit'] || in_array($e['uid'], $out['gefunden'], true)) continue;
+        $out['gefunden'][] = $e['uid'];
+        if ($nurPruefen) continue;
+        if (kl_verboten($e['uid'])) { $out['offen'][] = $e['uid']; continue; }
+        try { $u = user_load($e['uid']); $rest = $u ? konto_loeschen($u) : []; }
+        catch (Throwable $x) { error_log('kl_nachloeschen #' . $e['uid'] . ': ' . $x->getMessage()); $rest = ['fehler']; }
+        $out[$rest ? 'offen' : 'geloescht'][] = $e['uid'];
+        log_event('system', 'Konto nach Rückspielung erneut gelöscht', ['actor' => 'System', 'target' => kl_pseudonym($e['uid']), 'level' => $rest ? 'warn' : 'info', 'result' => $rest ? 'fehler' : 'ok']);
+    }
+    // gelöschte Nummern nie neu vergeben, auch wenn die eingespielte Datenbank sie noch nicht kannte
+    if (!$nurPruefen && $max > 0) { auth_users_hwm(); auth_users_hwm_raise($max); }
+    return $out;
 }
 
 /** So lange gilt ein begonnener Lauf (offen = []) als noch arbeitend; danach übernimmt ihn die Aufgabe „cleanup“ */

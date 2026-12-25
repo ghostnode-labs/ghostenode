@@ -157,6 +157,8 @@ ${b}Täglich${z}
                     · cloud entfernen NAME [--zugang-loeschen]   (alles auch in der Zentrale → 💾 Backup)
   backup [einstellen [--tage=N] [--zeit=HH:MM]|pruefen]   Aufbewahrung (3–365 Tage) und Uhrzeit des täglichen Backups;
                     neuestes Archiv prüfen (age-Kopf/Größe, nie entschlüsseln)
+  backup test [DATEI|status]   Rückspiel-Test ohne Eingriff in den Betrieb: Teile, Datenbank-Dump in eine Wegwerf-Datenbank, SQLite,
+                    Stichprobe (auch monatlich beim Backup) · backup nachloeschen: nach jeder Rückspielung gelöschte Konten erneut löschen
   speicher [status|einrichten --host=H --user=U [--port=23]|test|an|aus|bereich liste|bereich an|aus NAME|alle [--ja] [--vordergrund]|wiederherstellen|entfernen]
                     🗄 Zusatzspeicher: Storage Box (eigener Sub-Account, nie der Backup-Zugang) per rclone mount; Bereiche
                     (F-Droid-Downloads, Mastodon-Medien, Spielserver-Backups) auslagern – kopieren, prüfen, umschalten; nie Datenbanken,
@@ -1117,7 +1119,10 @@ case "$CMD" in
     backup) case "${ARGS[0]:-}" in
                 einstellen|settings) [ -f "$CONF" ] || wng_installed || die "Noch nicht eingerichtet – zuerst: $0 install"; bk_settings; exit 0 ;;
                 pruefen|prüfen|verify) bkv=0; bk_verify || bkv=$?; exit "$bkv" ;;
-                ''|--yes|-y) ;; *) die "Aufruf: ghostnode backup [einstellen [--tage=N] [--zeit=HH:MM]|pruefen]" ;;
+                test) bkv=0; if [ "${ARGS[1]:-}" = status ]; then bk_rt_status || bkv=$?; else [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; bk_test || bkv=$?; fi; exit "$bkv" ;;
+                nachloeschen|nachlöschen) bkv=0; bk_nachloeschen || bkv=$?; exit "$bkv" ;;
+                loeschprotokoll) bkv=0; bk_lp_abgleich || bkv=$?; exit "$bkv" ;;   # nur Abgleich (tägliches Backup)
+                ''|--yes|-y) ;; *) die "Aufruf: ghostnode backup [einstellen [--tage=N] [--zeit=HH:MM]|pruefen|test [DATEI]|nachloeschen]" ;;
             esac
             [ -x /usr/local/sbin/ghostnode-backup ] || die "Backup nicht eingerichtet."; brc=0; /usr/local/sbin/ghostnode-backup || brc=$?
             case $brc in 0) ok "Backup: $(ls -t /var/backups/ghostnode/ghostnode-* | head -1)" ;;

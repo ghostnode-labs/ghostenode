@@ -483,6 +483,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             // ----- Registrierung & Discord-Anmeldung (Admin → System) -----
             case 'reg_save':
                 $m = (string)($_POST['reg_mode'] ?? 'invite');
+                // zuerst verschlüsseln: geht das nicht, wird gar nichts gespeichert
+                $dsec = ($sec = trim((string)($_POST['dlogin_secret'] ?? ''))) !== '' ? crypto_encrypt('dlogin', $sec) : null;
                 set_setting('reg_mode', isset(ACC_REG_MODES[$m]) ? $m : 'invite');
                 $rid = (int)($_POST['reg_role'] ?? 0);
                 $rr = $rid ? $role_row($rid) : null;
@@ -501,7 +503,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $cid = trim((string)($_POST['dlogin_client_id'] ?? ''));
                 if ($cid !== '' && !preg_match('/^\d{15,22}$/', $cid)) throw new InvalidArgumentException('Die Client-ID besteht nur aus Ziffern.');
                 set_setting('dlogin_client_id', $cid);
-                if (($sec = trim((string)($_POST['dlogin_secret'] ?? ''))) !== '') set_setting('dlogin_secret', crypto_encrypt('dlogin', $sec));
+                if ($dsec !== null) set_setting('dlogin_secret', $dsec);
                 if (!empty($_POST['dlogin_secret_clear'])) set_setting('dlogin_secret', '');
                 $rd = trim((string)($_POST['dlogin_redirect'] ?? ''));
                 set_setting('dlogin_redirect', preg_match('#^https://[\w.\-]+(:\d+)?/\S*$#', $rd) ? $rd : '');
@@ -1235,7 +1237,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         // Admin-App: wer kein Admin mehr ist (Rolle/Rechte geändert, deaktiviert, gelöscht), verliert sofort alle Geräteschlüssel
         if (in_array($_POST['action'] ?? '', ['user_save', 'user_delete', 'user_bulk', 'role_save', 'role_delete', 'role_copy', 'matrix_save', 'rl_save', 'rl_delete', 'rl_member_remove', 'user_role_remove', 'rl_copyperms', 'rl_reorder', 'rl_move', 'up_remove', 'up_add'], true)) adm_sweep('Rechte geändert');
-    } catch (InvalidArgumentException $e) {
+    } catch (InvalidArgumentException | CryptoUnavailable $e) {
         if ($db->inTransaction()) $db->rollBack();
         header('Location: admin.php?tab=' . urlencode($tab) . (isset($_POST['back_user']) ? '&user=' . (int)$_POST['back_user'] : '') . (isset($_POST['back_q']) && preg_match('/^[a-z0-9&=_.-]{1,120}$/i', (string)$_POST['back_q']) ? '&' . $_POST['back_q'] : '') . '&error=' . urlencode($e->getMessage()));
         exit;

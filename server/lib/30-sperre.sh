@@ -50,7 +50,7 @@ gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, al
     case "$sub" in status|liste|list|ziele|targets|logs|log) return 0 ;; esac
     case "$CMD:$sub" in
         versionen:pruefen|versionen:check|versions:pruefen|versions:check|dns:pruefen|dns:prüfen|dns:check|nameserver:pruefen|nameserver:prüfen|nameserver:check) return 0 ;;
-        backup:pruefen|backup:prüfen|backup:verify|mail:check|mail:pruefen|mail:prüfen|mailserver:check|mailserver:pruefen|mailserver:prüfen) return 0 ;;
+        backup:pruefen|backup:prüfen|backup:verify|backup:test|backup:loeschprotokoll|mail:check|mail:pruefen|mail:prüfen|mailserver:check|mailserver:pruefen|mailserver:prüfen) return 0 ;;
     esac
     return 1
 }
