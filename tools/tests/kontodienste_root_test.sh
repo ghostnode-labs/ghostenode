@@ -116,7 +116,8 @@ echo fertig:77 > "$T/p-pixelfed-12"; rm -f "$T/acks"; kdl_sync full; is "$(ack 1
 # Programmtext: PHP gültig, Schutz enthalten
 printf '<?php %s' "$KDL_PXF_PHP" > "$T/pxf.php"; printf '<?php %s' "$KDL_PEL_PHP" > "$T/pel.php"; printf '<?php %s' "$KDL_RCW_PHP" > "$T/rcw.php"
 for f in pxf pel rcw; do command php -l "$T/$f.php" >/dev/null 2>&1; t $(( $? == 0 )) "PHP gültig: $f"; done
-if command -v ruby >/dev/null; then printf '%s' "$KDL_MSTDN_RB" | ruby -c >/dev/null 2>&1; t $(( $? == 0 )) "Ruby gültig"; fi
+command php "$HERE/kontodienste_dienstcode_test.php"; t $(( $? == 0 )) "Programmtext für Pixelfed und Panel gegen Nachbauten"
+if command -v ruby >/dev/null; then ruby "$HERE/kontodienste_mastodon_test.rb"; t $(( $? == 0 )) "Programmtext für Mastodon gegen Nachbauten"; fi
 
 # ---- GhostChat gegen eine Attrappe der Synapse-Admin-API
 : > "$T/i-matrix"
