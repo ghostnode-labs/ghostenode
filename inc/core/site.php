@@ -1497,9 +1497,9 @@ function site_migrate(PDO $db): void {
                 pos        INTEGER NOT NULL DEFAULT 0,
                 used       INTEGER NOT NULL DEFAULT 0,
                 fehler     TEXT NOT NULL DEFAULT '',
-                sperre     INTEGER NOT NULL DEFAULT 0,
-                takte      TEXT NOT NULL DEFAULT '',
                 alter_ok   INTEGER NOT NULL DEFAULT 0,
+                wid        TEXT NOT NULL DEFAULT '',
+                ziel       TEXT NOT NULL DEFAULT '',
                 created    INTEGER NOT NULL DEFAULT 0,
                 updated    INTEGER NOT NULL DEFAULT 0
             );
@@ -1512,6 +1512,7 @@ function site_migrate(PDO $db): void {
                 quelle    INTEGER NOT NULL DEFAULT 1,
                 spoiler   INTEGER NOT NULL DEFAULT 0,
                 hinweis   TEXT NOT NULL DEFAULT '',
+                einmal    TEXT NOT NULL DEFAULT '',
                 status    TEXT NOT NULL DEFAULT 'offen',
                 created   INTEGER NOT NULL DEFAULT 0,
                 done      INTEGER NOT NULL DEFAULT 0
@@ -1523,6 +1524,10 @@ function site_migrate(PDO $db): void {
                 user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 hook_id  INTEGER NOT NULL,
                 nsfw     INTEGER NOT NULL DEFAULT 1,
+                bereich  TEXT NOT NULL DEFAULT 'sfw',
+                ziel     TEXT NOT NULL DEFAULT '',
+                anlauf   INTEGER NOT NULL DEFAULT 0,
+                zuletzt  INTEGER NOT NULL DEFAULT 0,
                 daten    TEXT NOT NULL,
                 status   TEXT NOT NULL DEFAULT 'neu',
                 fehler   TEXT NOT NULL DEFAULT '',
@@ -1546,6 +1551,12 @@ function site_migrate(PDO $db): void {
                 at        INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_mwh_log_user ON mwh_log(user_id);
+            CREATE TABLE IF NOT EXISTS mwh_rate (
+                k      VARCHAR(40) NOT NULL PRIMARY KEY,
+                takte  TEXT NOT NULL,
+                sperre INTEGER NOT NULL DEFAULT 0,
+                at     INTEGER NOT NULL DEFAULT 0
+            );
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

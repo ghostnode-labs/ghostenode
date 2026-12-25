@@ -138,11 +138,12 @@
         if (!posts.length) return;
         if (posts.length > D.selMax) return say('Höchstens ' + D.selMax + ' Bilder auf einmal – bitte weniger auswählen.', true);
         back = from;
-        const limited = posts.some(p => p.whs !== 1);
+        const limited = posts.some(p => p.whs !== 1), sfwOnly = posts.some(p => p.whx === 1);
+        const once = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');   // je Dialog: Doppelklick reiht nicht doppelt ein
         const active = hooks.filter(h => h.aktiv);
         const boxes = [];
         const list = el('ul', { className: 'mwh-pick' }, active.map(h => {
-            const c = el('input', { type: 'checkbox', value: h.id, disabled: limited && !h.n });
+            const c = el('input', { type: 'checkbox', value: h.id, disabled: (limited && !h.n) || (sfwOnly && h.n) });
             boxes.push(c);
             const lab = el('label', { className: 'mwh-check' }, [c, own('b', h.name)]);
             if (h.n) lab.append(el('span', { className: 'mwh-tag', textContent: D.tag }));
@@ -170,11 +171,12 @@
             if (!ids.length) return say('Bitte mindestens einen Webhook ankreuzen.', true, info);
             send.disabled = true;
             say('Wird gesendet …', false, info);
-            api('wh_send', { tokens: JSON.stringify(posts.map(p => p.wh)), hooks: JSON.stringify(ids), text: text.value, quelle: src.checked ? 1 : '', spoiler: spoil.checked ? 1 : '' }).then(r => {
+            api('wh_send', { einmal: once, tokens: JSON.stringify(posts.map(p => p.wh)), hooks: JSON.stringify(ids), text: text.value, quelle: src.checked ? 1 : '', spoiler: spoil.checked ? 1 : '' }).then(r => {
                 closeDialog();
                 if (selecting) mode(false);
                 say(r.msg);
                 show(r);
+                clearTimeout(timer); poll();   // Senden übernimmt der Fortschritts-Abruf – gleich anstoßen
             }).catch(x => { send.disabled = false; say(x.message, true, info); });
         });
         dlg = el('div', { className: 'mwh-dlg' }, [form]);
@@ -207,9 +209,11 @@
             const open = j.status === 'offen';
             const li = el('li', { className: open ? 'st-offen' : j.fehler ? 'st-fehler' : '' }, [
                 el('b', { textContent: j.gesendet + ' von ' + j.gesamt + ' gesendet' }),
-                el('span', { textContent: open ? 'Läuft' : j.status === 'abgebrochen' ? 'Abgebrochen' : j.fehler || j.abbruch ? 'Mit Fehlern' : 'Fertig' })]);
+                el('span', { textContent: open ? 'Läuft' : j.status === 'abgebrochen' ? 'Abgebrochen' : j.fehler || j.abbruch || j.unklar ? 'Mit Fehlern' : 'Fertig' })]);
             if (j.hinweis) li.append(el('small', { textContent: j.hinweis }));
-            if (j.grund && (j.fehler || j.abbruch || open)) li.append(el('small', { className: 'mwh-err', textContent: j.grund }));
+            if (j.grund && (j.fehler || j.abbruch || j.unklar || open)) li.append(el('small', { className: 'mwh-err', textContent: j.grund }));
+            if (j.unklar) li.append(el('small', { className: 'mwh-err', textContent: 'Unklar: ' + j.unklar }));
+            if (!open && j.nochmal) li.append(btn('Noch einmal senden', 'mwh-again', () => api('wh_retry', { job: j.id }).then(r => { say(r.msg); show(r); clearTimeout(timer); poll(); }).catch(x => say(x.message, true))));
             if (open) li.append(btn('Abbrechen', 'mwh-stop', () => api('wh_cancel', { job: j.id }).then(show).catch(x => say(x.message, true))));
             return li;
         }));
@@ -290,6 +294,16 @@
             }) : [el('li', { textContent: 'Keine Einträge.' })]))).catch(x => say(x.message, true, cardMsg));
         });
     }
+
+    const audit = $('#mwhAuditBox');
+    if (audit) audit.addEventListener('toggle', () => {
+        if (!audit.open) return;
+        api('wh_audit').then(r => $('#mwhAudit').replaceChildren(...(r.protokoll.length ? r.protokoll.map(v => {
+            const li = el('li', {}, [own('b', v.wer), el('span', { textContent: v.was })]);
+            li.append(own('small', v.detail + ' · ' + when(v.at)));
+            return li;
+        }) : [el('li', { textContent: 'Keine Einträge.' })]))).catch(x => say(x.message, true, cardMsg));
+    });
 
     renderList();
     renderJobs();

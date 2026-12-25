@@ -154,7 +154,7 @@ if ($method === 'POST') {
                 $favs = medien_sfw_favs($uid, $me);
                 $r = medien_sfw_filter($favs, array_flip(array_column($favs, 'key')));
                 $r = $own ? ma_annotate($r, 'sfw', $uid, false) : ($guest ? $r : ma_strip($r));
-                $send(200, ['posts' => $wh ? mwh_annotate($r, $uid, true) : $r]);
+                $send(200, ['posts' => $wh ? mwh_annotate($r, $uid, false) : $r]);
             case 'fav_toggle':
                 $p = medien_sfw_post_from_input((string)($in['post'] ?? ''));
                 if ($own && ($dlt = ma_fav_tokens((string)($in['post'] ?? ''), $uid))) $p['dlt'] = $dlt;
@@ -345,7 +345,7 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
 <?php if ($yt !== null) echo yt_panes_html(); ?>
 
 <?php if ($ma !== '' || $yt !== null || $wh): ?>
-    <div data-pane="mysettings" class="cm-grid nx-masonry" hidden><?php echo $yt !== null ? yt_settings_html($uid) : ''; if ($wh) echo mwh_card_html('cm-card sz-m', false); if ($ma !== '') echo ma_card_html('cm-card sz-m'), ma_log_html('cm-card sz-m'), vd_channels_card_html('cm-card sz-m'); ?></div>
+    <div data-pane="mysettings" class="cm-grid nx-masonry" hidden><?php echo $yt !== null ? yt_settings_html($uid) : ''; if ($wh) echo mwh_card_html('cm-card sz-m', false, ma_allowed($me)); if ($ma !== '') echo ma_card_html('cm-card sz-m'), ma_log_html('cm-card sz-m'), vd_channels_card_html('cm-card sz-m'); ?></div>
 <?php endif; ?>
     </main>
 </div>

@@ -125,7 +125,7 @@ function a94_g18_sources(): array {
         'g18_remote_tok' => ['SELECT created, expires FROM g18_remote_tok WHERE user_id = ?', 'DELETE FROM g18_remote_tok WHERE user_id = ?'],   // E5: Live-Anmeldungen (nur Zeiten)
         'mwh_items' => ['SELECT status, created FROM mwh_items WHERE user_id = ? AND nsfw = 1 ORDER BY id', 'DELETE FROM mwh_items WHERE user_id = ? AND nsfw = 1'],   // GhostMedia-Webhooks: 18+-Teil (nie Adressen)
         'mwh_jobs'  => ['SELECT nachricht, status, created FROM mwh_jobs WHERE user_id = ? AND nsfw = 1 ORDER BY id', 'DELETE FROM mwh_jobs WHERE user_id = ? AND nsfw = 1'],
-        'mwh_hooks' => ["SELECT name, absender, aktiv, created, used FROM mwh_hooks WHERE user_id = ? AND bereich = 'nsfw' ORDER BY pos, id", "DELETE FROM mwh_hooks WHERE user_id = ? AND bereich = 'nsfw'"],
+        'mwh_hooks' => ["SELECT name, absender, aktiv, ende, channel_id, guild_id, created, used FROM mwh_hooks WHERE user_id = ? AND bereich = 'nsfw' ORDER BY pos, id", "DELETE FROM mwh_hooks WHERE user_id = ? AND bereich = 'nsfw'"],
         'mwh_log'   => ['SELECT hook_name, bilder, ok, hinweis, at FROM mwh_log WHERE user_id = ? AND nsfw = 1 ORDER BY id', 'DELETE FROM mwh_log WHERE user_id = ? AND nsfw = 1'],
         'medien_ablage' => ["SELECT quelle, post_id, url, name, ordner, status, fehler, bytes, created, done FROM medien_ablage WHERE user_id = ? AND modus = 'nsfw' ORDER BY id", "DELETE FROM medien_ablage WHERE user_id = ? AND modus = 'nsfw'"],   // Medien-Ablage (nur Besitzerin): Aufträge ohne Belege
     ];

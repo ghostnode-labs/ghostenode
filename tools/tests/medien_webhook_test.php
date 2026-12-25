@@ -139,33 +139,47 @@ $clock = time(); $GLOBALS['__mwh_now'] = $clock;
 $tick = function (int $s = 61) use (&$clock) { $clock += $s; $GLOBALS['__mwh_now'] = $clock; };
 
 // ---------- Liste
+$np = function () { site_db()->exec("DELETE FROM mwh_rate WHERE k LIKE 'p%'"); };   // Begrenzung für Speichern/Testen zurücksetzen
 $uF = $u($F);
 $tokS = str_repeat('GeheimSFW_', 7); $tokN = str_repeat('GeheimNSFW', 7); $tokN2 = str_repeat('GeheimZwei', 7);
 $urlS = "https://discord.com/api/webhooks/111111111111111111/$tokS"; $urlN = "https://discord.com/api/webhooks/222222222222222222/$tokN";
+$np();
 t(err(fn() => mwh_save($uF, ['name' => 'X', 'url' => 'https://evil.example/api/webhooks/1/x', 'bereich' => 'sfw'], true)) !== '', 'falscher Host beim Speichern abgelehnt');
+$np();
 t(err(fn() => mwh_save($uF, ['name' => 'N', 'url' => $urlN, 'bereich' => 'nsfw', 'aktiv' => 1], true)) !== '', '18+-Webhook ohne Pflicht-Haken abgelehnt');
+$np();
 t(err(fn() => mwh_save($uF, ['name' => 'N', 'url' => $urlN, 'bereich' => 'nsfw', 'aktiv' => 1, 'alter_ok' => 1], false)) !== '', 'Tor zu: 18+-Bereich nicht anlegbar');
+$np();
 mwh_save($uF, ['name' => 'Allgemein', 'url' => $urlS, 'bereich' => 'sfw', 'aktiv' => 1, 'absender' => 'Bilderbote'], true);
+$np();
 mwh_save($uF, ['name' => 'Zauberwald', 'url' => $urlN, 'bereich' => 'nsfw', 'aktiv' => 1, 'alter_ok' => 1], true);
 $rows = mwh_rows($F);
 $hS = (int)$rows[0]['id']; $hN = (int)$rows[1]['id'];
 t(count($rows) === 2 && !str_contains(json_encode($rows), 'Geheim') && str_starts_with($rows[0]['adresse'], 'gcm:') && $rows[0]['ende'] === '4321', 'Adresse verschlüsselt, nur die letzten 4 Zeichen der Kanal-Kennung');
 t(!str_contains(json_encode(mwh_list($F, true)), 'Geheim') && !str_contains(json_encode(mwh_list($F, true)), 'gcm:') && mwh_list($F, true)[0]['maske'] === '…4321', 'Anzeige ohne Adresse');
 t(count(mwh_list($F, false)) === 1 && !str_contains(json_encode(mwh_list($F, false)), 'Zauberwald'), 'Tor zu: 18+-Eintrag nicht in der Liste');
+$np();
 t(err(fn() => mwh_delete($uF, $hN, false)) === 'Unbekannter Webhook.' && err(fn() => mwh_test($uF, $hN, false)) === 'Unbekannter Webhook.'
     && err(fn() => mwh_save($uF, ['id' => $hN, 'name' => 'x', 'bereich' => 'sfw'], false)) === 'Unbekannter Webhook.', 'Tor zu: 18+-Eintrag wie nicht vorhanden');
 $uO = $u($oid);
+$np();
 t(err(fn() => mwh_save($uO, ['id' => $hS, 'name' => 'x', 'bereich' => 'sfw'], true)) === 'Unbekannter Webhook.' && err(fn() => mwh_delete($uO, $hS, true)) === 'Unbekannter Webhook.'
     && err(fn() => mwh_test($uO, $hS, true)) === 'Unbekannter Webhook.' && count(mwh_rows($F)) === 2, 'fremde Webhook-Nummer (auch für die Besitzerin)');
+$np();
 mwh_save($uF, ['id' => $hS, 'name' => 'Allgemein 2', 'bereich' => 'sfw', 'aktiv' => 1, 'absender' => 'Bilderbote'], false);
 t(mwh_rows($F)[0]['name'] === 'Allgemein 2' && mwh_target(mwh_rows($F)[0])['url'] === $urlS, 'Bearbeiten ohne Adresse behält sie');
+$np();
 t(err(fn() => mwh_save($uF, ['name' => 'x', 'url' => $urlS, 'bereich' => 'sfw', 'absender' => 'Discord Bot'], true)) !== '', 'verbotener Absendername');
 mwh_move($F, $hN, -1, true);
 t((int)mwh_list($F, true)[0]['id'] === $hN, 'Reihenfolge ändern'); mwh_move($F, $hN, 1, true);
-for ($i = count(mwh_rows($F)); $i < MWH_MAX; $i++) mwh_save($uF, ['name' => 'f' . $i, 'url' => $urlS, 'bereich' => 'sfw', 'aktiv' => 1], true);
-t(err(fn() => mwh_save($uF, ['name' => 'zuviel', 'url' => $urlS, 'bereich' => 'sfw'], true)) !== '' && count(mwh_rows($F)) === MWH_MAX, 'höchstens 50');
+$np();
+for ($i = count(mwh_rows($F)); $i < MWH_MAX; $i++) { $tick(); mwh_save($uF, ['name' => 'f' . $i, 'url' => 'https://discord.com/api/webhooks/' . (400000000000000000 + $i) . '/' . $tokS, 'bereich' => 'sfw', 'aktiv' => 1], true); }
+$tick(700);
+$np();
+t(err(fn() => mwh_save($uF, ['name' => 'zuviel', 'url' => 'https://discord.com/api/webhooks/499999999999999999/' . $tokS, 'bereich' => 'sfw'], true)) !== '' && count(mwh_rows($F)) === MWH_MAX, 'höchstens 50');
 $db->prepare("DELETE FROM mwh_hooks WHERE user_id = ? AND name LIKE 'f%'")->execute([$F]);
 $sent = [];
+$np();
 $r = mwh_test($uF, $hS, false);
 t(!$r['bad'] && count($sent) === 1 && str_contains($sent[0]['body'], 'Testnachricht') && str_contains($sent[0]['body'], '"allowed_mentions":{"parse":[]}') && in_array('Content-Type: application/json', $sent[0]['headers'], true), 'Testnachricht: nur Text, ohne Erwähnungen');
 
@@ -212,6 +226,7 @@ foreach (['e926:3 SFW-Ziel' => [$beleg('e926', 3, $F), $hS], 'e621:6 18+-Ziel' =
     t($sent === [] && mwh_jobs($F, true)[0]['fehler'] === 1, 'Minderjährigenschutz (' . $k . ')');
 }
 $own = $u($oid);
+$np();
 mwh_save($own, ['name' => 'O18', 'url' => "https://discord.com/api/webhooks/333333333333333333/$tokN2", 'bereich' => 'nsfw', 'aktiv' => 1, 'alter_ok' => 1], true);
 $hO = (int)mwh_rows($oid)[0]['id'];
 $sent = []; $tick(); $GLOBALS['__nsfw_owner_free'] = true; set_setting('media_owner_filter_' . $oid, '0');
@@ -259,12 +274,12 @@ mwh_run($F);
 t(count($sent) === 5, 'höchstens 5 Nachrichten in 5 Sekunden je Webhook (' . count($sent) . ')');
 $tick(6); mwh_run($F);
 t(count($sent) === 7, 'danach weiter');
-$h = mwh_row($F, $hS, true); $h['takte'] = implode(',', array_map(fn($i) => $clock - 59 + $i, range(0, 29))); $h['sperre'] = 0;
+$h = mwh_row($F, $hS, true); mwh_rate_set('w' . $h['wid'], array_map(fn($i) => $clock - 59 + $i, range(0, 29)), 0);
 t(mwh_wait_until($h) > $clock, 'höchstens 30 je Minute');
 $sent = []; $tick();
 $discord['post'] = fn() => ['code' => 429, 'headers' => ['retry-after' => '30'], 'body' => '{"retry_after":30}'];
 $send([$T1], [$hS]); mwh_run($F); mwh_run($F);
-t(count($sent) === 1 && mwh_jobs($F, true)[0]['offen'] === 1 && (int)mwh_row($F, $hS, true)['sperre'] >= $clock + 30, '429: Retry-After beachtet, kein zweiter Versuch davor');
+t(count($sent) === 1 && mwh_jobs($F, true)[0]['offen'] === 1 && mwh_rate('w' . mwh_row($F, $hS, true)['wid'])['sperre'] >= $clock + 30, '429: Retry-After beachtet, kein zweiter Versuch davor');
 $discord['post'] = null; $tick(31); mwh_run($F);
 t(count($sent) === 2 && mwh_jobs($F, true)[0]['gesendet'] === 1, 'nach der Wartezeit gesendet');
 $sent = []; $tick(); $seen = [];
@@ -278,6 +293,7 @@ $h = mwh_row($F, $hS, true);
 t(count($sent) === 1 && (int)$h['aktiv'] === 0 && str_contains($h['fehler'], 'ausgeschaltet') && mwh_jobs($F, true)[0]['offen'] === 0 && mwh_jobs($F, true)[1]['offen'] === 0, '404: Webhook aus, Wartendes beendet, Grund sichtbar');
 t(err(fn() => $send([$T1], [$hS])) !== '', 'ausgeschaltet: kein Senden');
 $discord['post'] = null;
+$np();
 mwh_save($uF, ['id' => $hS, 'name' => 'Allgemein 2', 'bereich' => 'sfw', 'aktiv' => 1], true);
 
 // ---------- Alterskennzeichnung über den GhostBot
@@ -286,8 +302,12 @@ $bot = ['channels' => [['id' => '900000000000004321', 'name' => 'x', 'nsfw' => f
 $GLOBALS['botlink_transport'] = function (string $url, string $body) use (&$bot, &$asked) { $asked[] = json_decode($body, true); return [200, json_encode($bot)]; };
 $sent = []; $tick(); $send([$T1], [$hN]); mwh_run($F);
 t($sent === [] && $asked && $asked[0]['a'] === 'channels' && $asked[0]['guild'] === '800000000000000001' && str_contains(mwh_row($F, $hN, true)['fehler'], 'nicht altersbeschränkt'), 'Bot meldet „nicht altersbeschränkt“: abgelehnt');
+$np();
 t(err(fn() => mwh_test($uF, $hN, true)) !== '' && $sent === [], 'auch die Testnachricht');
-$bot['channels'][0]['nsfw'] = true; $tick(); $send([$T1], [$hN]); mwh_run($F);
+$bot['channels'][0]['nsfw'] = true; $tick();
+t((int)mwh_row($F, $hN, true)['alter_ok'] === 0, '„nicht altersbeschränkt“ löscht die Bestätigung');
+$np(); mwh_save($uF, ['id' => $hN, 'name' => 'Zauberwald', 'bereich' => 'nsfw', 'aktiv' => 1, 'alter_ok' => 1], true);
+$send([$T1], [$hN]); mwh_run($F);
 t(count($sent) === 1 && mwh_jobs($F, true)[0]['hinweis'] === '', 'altersbeschränkt: gesendet');
 $bot['channels'] = []; $sent = []; $tick(); $send([$T1], [$hN]); mwh_run($F);
 t(count($sent) === 1 && str_contains(mwh_jobs($F, true)[0]['hinweis'], 'nicht prüfbar'), 'Bot nicht auf dem Server: erlaubt mit Hinweis „nicht prüfbar“');
@@ -298,23 +318,30 @@ t($asked === [] && count($sent) === 1, 'SFW-Ziel: keine Bot-Frage');
 $at = fn(int $id) => (int)mwh_row($F, $id, true)['alter_ok'];
 $first = $at($hN);
 t($first > 0 && $at($hS) === 0, 'Bestätigung mit Zeitpunkt gespeichert (nur 18+-Ziel)');
+$np();
 $tick(); mwh_save($uF, ['id' => $hN, 'name' => 'Zauberwald', 'bereich' => 'nsfw', 'aktiv' => 1], true);
 t($at($hN) === $first, 'Umbenennen verlangt sie nicht erneut');
 $db->prepare('UPDATE mwh_hooks SET alter_ok = 0 WHERE id = ?')->execute([$hN]);
 $bot['channels'] = []; $sent = []; $tick(); $send([$T1], [$hN]); mwh_run($F);
 t($sent === [] && mwh_jobs($F, true)[0]['offen'] === 0 && str_contains(mwh_jobs($F, true)[0]['grund'], 'bestätigen'), 'nicht prüfbar ohne gespeicherte Bestätigung: nicht gesendet');
+$np();
 t(str_contains(err(fn() => mwh_test($uF, $hN, true)), 'bestätigen') && $sent === [], 'auch keine Testnachricht');
+$np();
 t(err(fn() => mwh_save($uF, ['id' => $hN, 'name' => 'Zauberwald', 'bereich' => 'nsfw', 'aktiv' => 1], true)) !== '' && $at($hN) === 0, 'Bearbeiten ohne Haken abgelehnt');
+$np();
 $tick(); mwh_save($uF, ['id' => $hN, 'name' => 'Zauberwald', 'bereich' => 'nsfw', 'aktiv' => 1, 'alter_ok' => 1], true);
 $sent = []; $send([$T1], [$hN]); mwh_run($F);
 t($at($hN) === $clock && count($sent) === 1, 'mit Bestätigung: gesendet');
 $bot['channels'] = [['id' => '900000000000004321', 'name' => 'x', 'nsfw' => false]];
 $n0 = count(mwh_rows($F));
-t(err(fn() => mwh_save($uF, ['name' => 'Offen', 'url' => $urlN, 'bereich' => 'nsfw', 'aktiv' => 1, 'alter_ok' => 1], true)) === 'Der Kanal ist nicht altersbeschränkt.' && count(mwh_rows($F)) === $n0, 'prüfbar und nicht altersbeschränkt: Anlegen abgelehnt');
+$np();
+t(err(fn() => mwh_save($uF, ['name' => 'Offen', 'url' => "https://discord.com/api/webhooks/666666666666666666/$tokN", 'bereich' => 'nsfw', 'aktiv' => 1, 'alter_ok' => 1], true)) === 'Der Kanal ist nicht altersbeschränkt.' && count(mwh_rows($F)) === $n0, 'prüfbar und nicht altersbeschränkt: Anlegen abgelehnt');
+$np();
 t(err(fn() => mwh_save($uF, ['id' => $hS, 'name' => 'Allgemein 2', 'bereich' => 'nsfw', 'aktiv' => 1, 'alter_ok' => 1], true)) !== '' && mwh_row($F, $hS, true)['bereich'] === 'sfw', 'auch beim Wechsel auf den 18+-Bereich');
 $sent = []; $tick(); $send([$T1], [$hN]); mwh_run($F);
 t($sent === [], 'und später beim Senden, trotz Bestätigung');
 $bot['channels'] = [];
+$np(); mwh_save($uF, ['id' => $hN, 'name' => 'Zauberwald', 'bereich' => 'nsfw', 'aktiv' => 1, 'alter_ok' => 1], true);
 
 // ---------- Abbrechen, Not-Aus, Entzug, Tor, Tagesgrenze
 $sent = []; $tick();
@@ -326,6 +353,7 @@ t($sent === [] && mwh_jobs($F, true)[0]['status'] === 'abgebrochen' && mwh_jobs(
 $sent = []; $tick(); $send([$T1], [$hS]);
 set_setting('discord_nsfw_off', '1'); mwh_run($F);
 t($sent === [] && mwh_jobs($F, true)[0]['offen'] === 0 && str_contains(mwh_jobs($F, true)[0]['grund'], 'Not-Aus'), 'Not-Aus während der Warteschlange: nichts geht raus');
+$np();
 t(err(fn() => $send([$T1], [$hS])) !== '' && err(fn() => mwh_test($uF, $hS, false)) !== '', 'Not-Aus: auch nichts Neues');
 set_setting('discord_nsfw_off', ''); $tick(); $send([$T1], [$hS]);
 botlink_nsfw_set(false, $u($oid));
@@ -342,7 +370,7 @@ t($sent === [] && (int)$db->query("SELECT COUNT(*) FROM mwh_items WHERE status =
 uperm_grant($u($oid), $F, $P, null, '', $web);
 $tick(90000);
 $T1 = $beleg('e926', 1, $F);
-$ins = $db->prepare("INSERT INTO mwh_items (job_id, user_id, hook_id, nsfw, daten, status, created) VALUES (0, ?, 0, 0, '', 'gesendet', ?)");
+$ins = $db->prepare("INSERT INTO mwh_items (job_id, user_id, hook_id, nsfw, anlauf, daten, status, created) VALUES (0, ?, 0, 0, 1, '', 'gesendet', ?)");
 for ($i = 0; $i < MWH_DAY - 1; $i++) $ins->execute([$F, $clock]);
 t(err(fn() => $send([$T1], [$hS, $hN])) !== '' && err(fn() => $send([$T1], [$hS])) === '', 'höchstens 300 Bilder am Tag');
 t(err(fn() => $send(array_fill(0, MWH_SELECT + 1, $T1), [$hS])) !== '', 'höchstens ' . MWH_SELECT . ' je Auftrag');
@@ -368,6 +396,7 @@ else {
     set_setting('media_mode_' . $oid, 'sfw');
     $an = $row ? mwh_annotate([mbx_post($row)], $oid, true)[0] : [];
     t($row !== null && ($an['whs'] ?? 1) === 0 && ($an['wh'] ?? '') !== '', 'Datei aus der eigenen Ablage: Beleg, immer 18+');
+    $np();
     mwh_save($own, ['name' => 'OSfw', 'url' => $urlS, 'bereich' => 'sfw', 'aktiv' => 1], true);
     $osfw = (int)mwh_rows($oid)[1]['id'];
     t(err(fn() => mwh_enqueue($own, ['tokens' => json_encode([$an['wh']]), 'hooks' => json_encode([$osfw])], true)) !== '', 'eigene Datei nie an SFW-Webhook');
@@ -388,8 +417,8 @@ t(isset(TASKS['medienversand']) && str_contains(task_run('medienversand'), 'bear
 $dump = function (string $rx) use ($db) { $o = []; foreach (db_tables($db) as $tb) if (preg_match($rx, $tb)) $o[$tb] = $db->query('SELECT * FROM ' . $tb)->fetchAll(PDO::FETCH_ASSOC); return json_encode($o, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); };
 $all = $dump('/./');
 t(!str_contains($all, 'Geheim'), 'Adresse steht in keiner Tabelle (Protokolle, Fehler, Warteschlange)');
-$aud = json_encode($db->query('SELECT action, detail FROM audit_log')->fetchAll(PDO::FETCH_ASSOC), JSON_UNESCAPED_UNICODE);
-t(str_contains($aud, 'Allgemein 2') && !str_contains($aud, 'Zauberwald') && !str_contains($aud, 'O18') && str_contains($aud, '***'), 'allgemeines Protokoll: SFW mit Name, 18+ nur maskiert');
+$aud = json_encode($db->query('SELECT username, action, detail FROM audit_log')->fetchAll(PDO::FETCH_ASSOC), JSON_UNESCAPED_UNICODE);
+t(!str_contains($aud, 'Allgemein') && !str_contains($aud, 'Zauberwald') && !str_contains($aud, 'O18') && str_contains($aud, 'GhostMedia: Aktion'), 'allgemeines Protokoll: nur neutral');
 
 // ---------- Export
 $ex = json_encode(me_export($u($F)), JSON_UNESCAPED_UNICODE);
@@ -472,7 +501,7 @@ try {
     uperm_grant($u($oid), $F, $P, null, '', $web); $jF = $login($F);
     $x = req('/medien.php', $jF, ['act' => 'wh_save', 'name' => 'csrf', 'url' => $urlS, 'bereich' => 'sfw'], false);
     t($x['code'] === 403 && !str_contains(json_encode(mwh_rows($F)), 'csrf'), 'CSRF: ohne Token abgelehnt');
-    $x = req('/medien.php', $jF, ['act' => 'wh_save', 'name' => 'per Seite', 'url' => $urlS, 'bereich' => 'sfw', 'aktiv' => 1]);
+    $x = req('/medien.php', $jF, ['act' => 'wh_save', 'name' => 'per Seite', 'url' => 'https://discord.com/api/webhooks/555555555555555555/' . $tokS, 'bereich' => 'sfw', 'aktiv' => 1]);
     t($x['code'] === 200 && str_contains($x['body'], 'per Seite') && !str_contains($x['body'], 'Geheim') && !str_contains($x['body'], 'Zauberwald'), 'anlegen über die Seite, Antwort ohne Adresse und ohne 18+');
     $x = req('/medien.php', $jF, ['act' => 'wh_save', 'name' => 'n', 'url' => $urlN, 'bereich' => 'nsfw', 'alter_ok' => 1]);
     t($x['code'] === 400 && !str_contains($x['body'], 'Geheim'), 'SFW-Seite kann keinen 18+-Webhook anlegen; Fehlertext ohne Adresse');

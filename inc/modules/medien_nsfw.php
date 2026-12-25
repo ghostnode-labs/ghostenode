@@ -329,7 +329,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 
     <section data-pane="settings" hidden>
         <?php if ($ma) echo ma_card_html('panel'), ma_log_html('panel'); ?>
-        <?php if ($wh) echo mwh_card_html('panel', true); ?>
+        <?php if ($wh) echo mwh_card_html('panel', true, ma_allowed($me)); ?>
         <?php if ($boxOwner) echo mbx_card_html('panel'); ?>
         <form id="settingsForm" class="ns-cols">
 <?php if (empty($G['cfg_admin'])): ?>

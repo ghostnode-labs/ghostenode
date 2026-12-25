@@ -659,3 +659,7 @@ php tools/ci/my.php tools/tests/medien_webhook_test.php
 ```
 
 Einzelrecht, Liste, SFW/18+-Trennung, Senden mit Attrappe (nie Discord oder Netz), Bremse, Abbrechen, Not-Aus, Seite, Export, Kontolöschung.
+
+```bash
+php tools/tests/medien_webhook_pruefung_test.php   # Schutz-Filter, Ziele, Protokoll, Warteschlange, Bremsen
+```
