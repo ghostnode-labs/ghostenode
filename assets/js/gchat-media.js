@@ -144,8 +144,11 @@
                     p += 8 + len + (len & 1);
                 }
             };
+            // das Bild endet, wo die RIFF-Länge es sagt (Angehängtes dahinter liest kein Decoder); fehlt etwas davon, ist es beschädigt
+            const end = 8 + le16(4) + le16(6) * 65536;
+            if (end < 12 || end > b.length) return null;
             grow(head.w, head.h);
-            walk(12, b.length, 0);
+            walk(12, end, 0);
             return ok ? out : null;
         }
         // JPEG: alle Abschnitte bis zum Ende; mehr als ein Bildrahmen wird nicht angenommen

@@ -19,7 +19,7 @@ Deine Nachrichten werden in deinem Browser verschlüsselt und liegen auf unserem
 
 ## Melden
 
-Du kannst auch Bilder und Sprachnachrichten melden. Übertragen wird dabei nur, **dass** es sie gab (mit Zeitpunkt, in Gruppen mit dem Hinweis „in Gruppe“), nie ihr Inhalt.
+Du kannst auch Bilder und Sprachnachrichten melden. Übertragen wird dabei, **dass** es sie gab (mit Zeitpunkt, in Gruppen mit dem Hinweis „in Gruppe“), und – falls vorhanden – die Bildbeschreibung bzw. der Text dazu. Das Bild und die Aufnahme selbst werden nie gesendet. Die Vorschau zeigt vorher genau, was ans Team geht.
 
 ## „… schreibt gerade“
 

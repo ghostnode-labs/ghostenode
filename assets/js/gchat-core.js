@@ -55,7 +55,7 @@
     const TEXT_MAX = 4000, PAYLOAD_MAX = 20000, RETRY_MS = 86400000, HEAL_MS = 6 * 3600000, OWN_CHECK_MS = 10 * 60000, ACK_STEP = 25, STEP = 5;
     const LINES_MAX = 20, LINE_MS = 3600000, REWIND_MS = 5 * 60000, TRY_MS = 10 * 60000, DAY_MS = 86400000, MID_MAX = 10000, MID_MS = 180 * DAY_MS;
     const INBOX_MAX = 300, INBOX_OWN = 3000;
-    const PERSON = /^(?:usr_[0-9a-f-]{36}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/, DEV = /^[0-9a-f]{16}$/, MSG_ID = /^[0-9A-Za-z_-]{1,40}$/, GCONV = /^g:[0-9a-f]{16}$/;
+    const PERSON = /^(?:usr_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/, DEV = /^[0-9a-f]{16}$/, MSG_ID = /^[0-9A-Za-z_-]{1,40}$/, GCONV = /^g:[0-9a-f]{16}$/;
     /** Fehler des Speichers: nie ist die Nachricht schuld, und weitermachen hat keinen Sinn */
     const STORE_ERR = ['locked', 'quota', 'storage', 'conflict', 'damaged'];
     /** Antworten des Servers, nach denen dieser Stand nicht weitersenden darf */
@@ -577,7 +577,7 @@
             return { v: 1, b: v.b, k: v.k, n: v.n, h: v.h, m: v.m === 'audio/ogg' ? v.m : 'audio/webm', d: Math.min(120000, int(v.d)), s: int(v.s), w: /^[A-Za-z0-9+/=]{0,88}$/.test(str(v.w)) ? v.w : '' };
         }
         /** eine (empfangene oder eigene) Nachricht auf den Verlauf anwenden, wie apply() der App → neue Nachricht? */
-        async function apply(t, conv, p, fromMe, fallbackAt, from) {
+        async function apply(t, conv, p, fromMe, fallbackAt, from, extra) {
             const grp = GCONV.test(conv);
             if (!(grp || PERSON.test(conv)) || conv === me) return false;   // nie eine Unterhaltung mit mir selbst
             const at = Math.min(now(), int(p.at) || fallbackAt || now());
@@ -585,6 +585,7 @@
                 if (!MSG_ID.test(str(p.id)) || (await t.has('mid', conv + '|' + p.id))) return false;   // doppelte Nummern verwerfen
                 const m = { id: p.id, me: fromMe, text: C.cut(str(p.text), TEXT_MAX), at };
                 if (grp && !fromMe) m.from = str(from);
+                if (grp && !fromMe && extra) { m.ks = extra.ks; if (extra.unsure) m.unsure = true; }   // Gruppennachricht ohne „by“ (ältere Version)
                 if (obj(p.reply)) m.reply = { id: str(p.reply.id).slice(0, 40), text: C.cut(str(p.reply.text), 140), me: !!p.reply.me };
                 if (obj(p.img) && /^[0-9a-f]{32}$/.test(str(p.img.b))) m.img = { b: p.img.b, k: str(p.img.k).slice(0, 64), n: str(p.img.n).slice(0, 32), m: /^image\/(png|jpeg|gif|webp)$/.test(str(p.img.m)) ? p.img.m : 'image/png', s: int(p.img.s) };
                 if (p.t === 'hr') m.hr = Math.max(0, Math.min(300, Math.trunc(Number(p.hr)) || 0));

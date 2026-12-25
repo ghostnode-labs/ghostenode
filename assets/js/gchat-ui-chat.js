@@ -8,7 +8,7 @@
 (function (root) {
     'use strict';
     const K = root.GChatUIKit, { T, h, clear, icon, iconButton, button, safeText, safeName } = K;
-    const HUNG_MS = 10 * 60000, TEXT_MAX = 4000, PERSON = /^(?:usr_[0-9a-f-]{36}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/;
+    const HUNG_MS = 10 * 60000, TEXT_MAX = 4000, PERSON = /^(?:usr_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/;
     const TYPING_MS = 6000, isGroup = id => /^g:/.test(id);
     const EMOJI_PICK = ['😀', '😂', '🙂', '😉', '😊', '😍', '🤔', '😮', '😢', '😭', '😡', '👍', '👎', '👏', '🙏', '🎉', '🔥', '✨', '❤️', '💜', '🦊', '🐺', '🐾', '☕'];
     // Gründe wie ER_DM_REASONS (inc/modules/encreport.php); Grenzen: ER_DM_MSGS, ER_DM_TEXT, ER_DM_NOTE
@@ -114,7 +114,7 @@
 
         // ------------------------------------------------------------ Neue Unterhaltung
         function parsePerson(text) {
-            const s = String(text).trim().toLowerCase(), url = s.match(/\/user\/(usr_[0-9a-f-]{36}|[0-9a-z]{10})/);
+            const s = String(text).trim().toLowerCase(), url = s.match(/\/user\/(usr_[0-9a-f-]{36}|[0-9a-z]{10})(?![0-9a-z-])/);
             if (url) return url[1];
             // alte 10-stellige Kennungen nur aus einem Profil-Link: sonst gälte jedes Wort mit zehn Buchstaben als Kennung
             return PERSON.test(s) && /^(usr_|gn_)/.test(s) ? s : '';
@@ -195,10 +195,11 @@
             reportPick(id, list, { picked: new Set(), reason: '', note: '', group: !!inGroup });
         }
         const who = (id, m) => (m.me ? T('Du') : nameOf(m.from || id));
-        /** Bilder und Sprachnachrichten gehen nie mit: nur der Platzhalter (den setzt der Server selbst) */
+        /** Bilder und Sprachnachrichten gehen nie mit: nur der Platzhalter (den setzt der Server selbst) und der geschriebene Text dazu */
         const kindOf = m => (m.img ? 'img' : m.voice ? 'voice' : '');
         const reportable = m => !m.sys && !m.deleted && !!(kindOf(m) || reportText(m));
-        const shownText = m => (kindOf(m) === 'img' ? T('[Bild, nicht übertragen]') : kindOf(m) === 'voice' ? T('[Sprachnachricht, nicht übertragen]') : reportText(m));
+        const mediaText = m => (kindOf(m) === 'img' ? T('[Bild, nicht übertragen]') : T('[Sprachnachricht, nicht übertragen]')) + (reportText(m) ? '\n' + T('Text dazu: {text}', { text: reportText(m) }) : '');
+        const shownText = m => (kindOf(m) ? mediaText(m) : reportText(m));
         /** in Gruppen meldet man eine Person: zuerst wählen, dann wie im Einzelchat (nur ihre und die eigenen Nachrichten) */
         async function reportWho(conv) {
             const list = await store.history(conv), people = Array.from(new Set(list.filter(m => reportable(m) && !m.me && m.from).map(m => m.from)));
@@ -226,7 +227,7 @@
             const note = h('textarea', { rows: '2', maxlength: String(REPORT_NOTE), value: s.note, oninput: e => { s.note = e.target.value; } });
             K.dialog({
                 title: T('Nachrichten melden'), focusTitle: true,
-                body: [h('p', {}, T('Wähle die Nachrichten aus, die das Team sehen soll (höchstens {n}). Von Bildern und Sprachnachrichten wird nur vermerkt, dass es sie gab – nie ihr Inhalt.', { n: REPORT_MAX })), rows,
+                body: [h('p', {}, T('Wähle die Nachrichten aus, die das Team sehen soll (höchstens {n}). Bilder und Sprachnachrichten selbst werden nie gesendet – nur, dass es sie gab, und der geschriebene Text dazu.', { n: REPORT_MAX })), rows,
                     K.field(T('Grund'), reason), K.field(T('Kurzer Text dazu (freiwillig)'), note), err],
                 actions: [{ label: T('Abbrechen'), value: null }, {
                     label: T('Weiter zur Vorschau'), primary: true, run: () => {
@@ -241,7 +242,7 @@
             rows.scrollTop = rows.scrollHeight;   // die neuesten stehen unten
         }
         function reportPreview(id, list, s, chosen) {
-            const msgs = chosen.map(m => Object.assign({ at: m.at, from: m.me ? 'me' : 'them', text: kindOf(m) ? '' : reportText(m) }, kindOf(m) ? { kind: kindOf(m) } : {}, s.group ? { group: true } : {})), note = safeText(s.note).replace(/\s+/g, ' ').trim();
+            const msgs = chosen.map(m => Object.assign({ at: m.at, from: m.me ? 'me' : 'them', text: reportText(m) }, kindOf(m) ? { kind: kindOf(m) } : {}, s.group ? { group: true } : {})), note = safeText(s.note).replace(/\s+/g, ' ').trim();
             const err = h('p', { class: 'gc-error', role: 'alert' });
             K.dialog({
                 title: T('Vorschau: Das wird gesendet'), focusTitle: true, alert: true,
@@ -524,6 +525,7 @@
                 if (m.hr) body.push(h('p', { class: 'gc-note-line' }, T('Herzfrequenz: {n}', { n: m.hr })));
                 if (m.img || m.voice) body.push(media.bubble(m));
                 if (m.text) body.push(h('p', { class: 'gc-text', dir: 'auto' }, K.linked(m.text, K.openLink)));
+                if (m.unsure) body.push(h('p', { class: 'gc-missed' }, T('Absender nicht eindeutig: Der Schlüssel dieser Nachricht wurde auch unter einem anderen Namen geschickt.')));
                 if (m.missed && m.missed.length) body.push(h('p', { class: 'gc-missed' }, T('Nicht erreicht: {namen}', { namen: m.missed.map(u => ctx.nameOf(u)).join(', ') })));
             }
             const chips = !m.deleted && m.reacts ? Object.entries(m.reacts).map(([x, list]) => {
@@ -684,7 +686,7 @@
             if (!el || el.id !== id || sig === sigBanner) return;
             sigBanner = sig;
             clear(el.banners).append(...(open2 && open2.length ? [h('div', { class: 'gc-banner warn', role: 'status' }, icon('warn'),
-                h('div', {}, h('p', {}, T('Deine Änderung ist noch nicht allen mitgeteilt: {namen}. Es wird weiter versucht.', { namen: open2.map(u => ctx.nameOf(u)).join(', ') }))))] : []));
+                h('div', {}, h('p', {}, T('Deine Änderung ist noch nicht allen mitgeteilt: {namen}. Es wird weiter versucht. Lass den Chat offen, bis alle es wissen.', { namen: open2.map(u => ctx.nameOf(u)).join(', ') }))))] : []));
         }
         async function renderBanners(id) {
             if (isGroup(id)) { groupBanner(id); return; }

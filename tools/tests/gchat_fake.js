@@ -98,6 +98,9 @@ function browser() {
 
 // ---------------------------------------------------------------- Schein-Briefkasten
 const copy = x => JSON.parse(JSON.stringify(x));
+// Kennungen wie der Server (NW_UID in inc/modules/nexuswarn.php bzw. gid_pub_ok in nexusacct.php) – die Attrappe ist nicht großzügiger
+const uidOk = u => /^(usr_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{10})$/i.test(String(u || ''));
+const gidPubOk = u => /^gn_[a-z2-7]{12}$/.test(String(u || ''));
 const idOf = ik => crypto.createHash('sha256').update(Buffer.from(ik, 'base64')).digest('hex').slice(0, 16);
 const err = (status, code, message) => Object.assign(new Error(message || code), { status, code, retry: status === 429 || status === 401 || status >= 500 });
 
@@ -135,22 +138,22 @@ function mailbox() {
             d.top = d.opks.reduce((n, o) => Math.max(n, o.id), d.top);
             return { device: id, opks: d.opks.length, protos: d.protos, seq: d.seq };
         },
-        devices(uid, b) { return { devices: of(b.uid).map(devOut) }; },
-        devices_many(uid, b) { if (!b.uids || !b.uids.length || b.uids.length > 50) throw err(400, 'format'); return { items: Object.fromEntries(b.uids.map(u => [u, of(u).map(devOut)])) }; },
+        devices(uid, b) { if (!uidOk(b.uid)) throw err(400, 'format'); return { devices: of(b.uid).map(devOut) }; },
+        devices_many(uid, b) { if (!b.uids || !b.uids.length || b.uids.length > 50 || !b.uids.every(u => uidOk(u) || gidPubOk(u))) throw err(400, 'format'); return { items: Object.fromEntries(b.uids.map(u => [u, of(u).map(devOut)])) }; },
         state() { return { panic: x.panic }; },
         blocks(uid) { return { items: (x.blocks[uid] || []).map(u => ({ uid: u })) }; },
         block(uid, b) { const l = new Set(x.blocks[uid] || []); if (b.on) l.add(b.uid); else l.delete(b.uid); x.blocks[uid] = [...l]; return handlers.blocks(uid); },
-        blob_put(uid, b) { if (x.panic) throw err(503, 'panic'); const data = Buffer.from(b.data, 'base64'); if (data.length < 32 || data.length > 7 * 1048576) throw err(400, 'size'); const id = crypto.randomBytes(16).toString('hex'); x.blobs[id] = { owner: uid, allow: new Set([...(b.allow || []), uid]), data }; return { id }; },
+        blob_put(uid, b) { if (x.panic) throw err(503, 'panic'); const data = Buffer.from(b.data, 'base64'); if (data.length < 32 || data.length > 7 * 1048576) throw err(400, 'size'); const id = crypto.randomBytes(16).toString('hex'); x.blobs[id] = { owner: uid, allow: new Set([...(b.allow || []).filter(uidOk), uid]), data }; return { id }; },
         blob_get(uid, b) { if (x.panic) throw err(503, 'panic'); const z = x.blobs[b.id]; if (!z || !z.allow.has(uid)) throw err(400, 'missing'); return { __blob: z.data.toString('base64') }; },
         blob_del(uid, b) { const z = x.blobs[b.id]; if (!z || z.owner !== uid) throw err(400, 'missing'); delete x.blobs[b.id]; return { ok: true }; },
-        bundles(uid, b) { return { bundles: of(b.uid).filter(([id]) => !(b.skip || []).includes(id)).map(([device, d]) => ({ device, ik_dh: d.ik_dh, ik_sig: d.ik_sig, spk: d.spk, opk: d.opks.shift() || null, protos: d.protos })) }; },
+        bundles(uid, b) { if (!uidOk(b.uid)) throw err(400, 'format'); return { bundles: of(b.uid).filter(([id]) => !(b.skip || []).includes(id)).map(([device, d]) => ({ device, ik_dh: d.ik_dh, ik_sig: d.ik_sig, spk: d.spk, opk: d.opks.shift() || null, protos: d.protos })) }; },
         send(uid, b) {
             const d = mine(uid, b);
             const miss = [], put = () => {
                 let ok = 0;
                 for (const m of b.msgs) {
                     const to = x.devs[m.dev];
-                    if (!to || to.uid !== m.to) { miss.push(m.dev); continue; }
+                    if (!uidOk(m.to) || !to || to.uid !== m.to) { miss.push(m.dev); continue; }
                     assertBody(m.body);
                     ok++;
                     if (blockedBy(m.to, uid)) continue;

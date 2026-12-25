@@ -6,9 +6,10 @@
 (function (root) {
     'use strict';
     const K = root.GChatUIKit, { T, h, button, safeText } = K;
-    const ID = /(?:usr_[0-9a-f-]{36}|gn_[a-z2-7]{12})/gi;
+    const LINK = /^.*\/user\/(usr_[0-9a-f-]{36}|[0-9a-z]{10})(?![0-9a-z-]).*$/i;
     /** Kennungen oder Profil-Links, getrennt durch Leerzeichen, Komma, Strichpunkt oder Zeile */
-    const parseMembers = text => Array.from(new Set((String(text).match(ID) || []).map(x => x.toLowerCase())));
+    /** eine Angabe je Zeile (auch Komma): ID oder Profil-Link; was keines ist, geht unverändert weiter und wird dort genannt */
+    const parseMembers = text => Array.from(new Set(String(text).split(/[\s,;]+/).filter(Boolean).map(x => x.replace(LINK, '$1').toLowerCase())));
 
     /** host: { open(conv), refresh(), back() } */
     function create(ctx, host) {
@@ -83,7 +84,7 @@
             const add = h('textarea', { rows: '2', spellcheck: 'false' });
             K.dialog({
                 title: T('Mitglieder ({n})', { n: g.members.length }), focusTitle: true,
-                body: [g.pending.length ? h('p', { class: 'gc-warn', role: 'status' }, T('Noch nicht allen mitgeteilt: {namen}', { namen: names(g.pending) })) : null, h('ul', { class: 'gc-devlist' }, rows),
+                body: [g.pending.length ? h('p', { class: 'gc-warn', role: 'status' }, T('Noch nicht allen mitgeteilt: {namen}', { namen: names(g.pending) }) + ' ' + T('Lass den Chat offen, bis alle es wissen.')) : null, h('ul', { class: 'gc-devlist' }, rows),
                     admin ? [K.field(T('Gruppenname'), name), K.field(T('Hinzufügen (VRChat-IDs oder Profil-Links)'), add),
                         h('div', { class: 'gc-actions' }, button(T('Speichern'), () => run({ name: name.value, add: parseMembers(add.value) }, T('Gespeichert.')), { class: 'primary' }))]
                         : h('p', { class: 'gc-hint' }, g.left ? T('Du bist nicht mehr in dieser Gruppe.') : T('Nur wer die Gruppe erstellt hat, kann Mitglieder ändern.')),

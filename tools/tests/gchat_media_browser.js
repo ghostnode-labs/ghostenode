@@ -264,22 +264,26 @@ function withExif(jpeg) {
             await p.locator('.gc-panicbar').waitFor({ state: 'detached', timeout: 30000 });
         });
 
-        await t('Melden: Bild und Sprachnachricht nur als Platzhalter – nie Inhalt, Beschreibung oder Schlüssel', async () => {
+        await t('Melden: Bild und Sprachnachricht als Platzhalter mit Bildbeschreibung – nie Bild, Aufnahme oder Schlüssel', async () => {
             await btn(p, 'Nachrichten melden').click();
             const picks = dialog(p).locator('.gc-pick li', { hasText: '[Bild, nicht übertragen]' });
             await picks.first().waitFor();
-            assert.strictEqual(await dialog(p).locator('.gc-pick', { hasText: 'von Bob' }).count(), 0);
+            assert.ok(await dialog(p).locator('.gc-pick li', { hasText: 'Text dazu: von Bob' }).count() > 0);
             await picks.last().locator('input').check();
             const them = dialog(p).locator('.gc-pick li', { hasText: 'Kontakt' }).filter({ hasText: 'nicht übertragen' });
             await them.first().locator('input').check();
             await dialog(p).locator('select').selectOption('minor');
             await btn(p, 'Weiter zur Vorschau').click();
             await dialog(p).getByText('Das wird gesendet').waitFor();
+            const shown = await dialog(p).locator('.gc-pick').textContent();
+            assert.ok(shown.includes('nicht übertragen'), shown);
             await btn(p, 'An das Team senden').click();
             await p.locator('.gc-dialog h2', { hasText: 'Gemeldet' }).waitFor();
             const sent = srv.reports.pop().body;
-            assert.ok(sent.msgs.every(m => m.text === '' && /^(img|voice)$/.test(m.kind)), JSON.stringify(sent.msgs));
-            assert.ok(!JSON.stringify(sent).includes('"k"') && !JSON.stringify(sent).includes('von Bob'));
+            assert.ok(sent.msgs.every(m => /^(img|voice)$/.test(m.kind)), JSON.stringify(sent.msgs));
+            for (const m of sent.msgs) if (m.text) assert.ok(shown.includes('Text dazu: ' + m.text), 'Vorschau zeigt nicht, was gesendet wird: ' + m.text);
+            assert.ok(sent.msgs.some(m => m.text === 'von Bob'), JSON.stringify(sent.msgs));
+            assert.ok(!JSON.stringify(sent).includes('"k"'));
             await btn(p, 'Nicht blockieren').click();
         });
 

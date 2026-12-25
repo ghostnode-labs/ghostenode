@@ -383,9 +383,11 @@ try {
     t($send('other', 'Kind') === 429 && $rows()[1]['code'] === 'minor' && $rows()[0]['code'] === 'harass', 'gewählter Grund als eigenes Feld; „Kind“ im freien Text zählt zur allgemeinen Grenze');
     $ex = gcc_export($U['ann'])['reports'] ?? [];
     t(count($ex) === 15 && $ex[0]['messages'][1]['text'] === 'meine Antwort' && !str_contains((string)json_encode($ex), $V['bob']) && !isset(gcc_export($U['bob'])['reports'][0]), 'Datenexport: eigene Meldungen; die gemeldete Person erfährt nichts');
-    // Bilder und Sprachnachrichten: nur der feste Platzhalter, nie Mitgeschicktes (Inhalt, Beschreibung, Schlüssel)
-    $md = er_dm_messages([['at' => 1700000000000, 'from' => 'them', 'kind' => 'img', 'text' => 'GEHEIM', 'img' => ['k' => 'GEHEIM']], ['at' => 1700000000001, 'from' => 'them', 'kind' => 'voice', 'text' => '', 'group' => true]]);
-    t($md === [['at' => 1700000000000, 'from' => 'them', 'text' => ER_DM_MEDIA['img'], 'kind' => 'img'], ['at' => 1700000000001, 'from' => 'them', 'text' => ER_DM_MEDIA['voice'], 'kind' => 'voice', 'group' => true]] && !str_contains((string)json_encode($md), 'GEHEIM'), 'Melden: Medien nur als Platzhalter, mit „in Gruppe“');
+    // Bilder und Sprachnachrichten: fester Platzhalter und der geschriebene Text dazu; nie Bild, Aufnahme oder Schlüssel
+    $md = er_dm_messages([['at' => 1700000000000, 'from' => 'them', 'kind' => 'img', 'text' => "schau mal\u{202E}", 'img' => ['k' => 'GEHEIM']], ['at' => 1700000000001, 'from' => 'them', 'kind' => 'voice', 'text' => '', 'voice' => ['k' => 'GEHEIM'], 'group' => true]]);
+    t($md === [['at' => 1700000000000, 'from' => 'them', 'text' => ER_DM_MEDIA['img'] . "\n" . ER_DM_CAPTION . 'schau mal', 'kind' => 'img'], ['at' => 1700000000001, 'from' => 'them', 'text' => ER_DM_MEDIA['voice'], 'kind' => 'voice', 'group' => true]] && !str_contains((string)json_encode($md), 'GEHEIM'), 'Melden: Medien als Platzhalter mit Bildbeschreibung/Text, mit „in Gruppe“');
+    $long = 0; try { er_dm_messages([['at' => 1, 'from' => 'them', 'kind' => 'img', 'text' => str_repeat('a', ER_DM_TEXT + 1)]]); } catch (CcError $e) { $long = 1; }
+    t($long === 1, 'Melden: zu lange Bildbeschreibung abgelehnt');
     $badKind = 0; foreach (['video', ['img'], 1] as $k) { try { er_dm_messages([['at' => 1, 'from' => 'them', 'kind' => $k, 'text' => 'x']]); } catch (CcError $e) { $badKind++; } }
     t($badKind === 3, 'Melden: unbekannte Art abgelehnt');
     $seen = json_encode([web('bob', 'state'), web('bob', 'blocks'), web('bob', 'devices', ['uid' => $V['ann']])]);

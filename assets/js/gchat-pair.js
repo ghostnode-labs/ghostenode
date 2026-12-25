@@ -50,7 +50,7 @@
 
     const NS = 'nexus-pair-v1', TTL_MS = 180000, POLL_MS = 1500, MSG_MAX = 16384, M4_MAX = 524288;
     const HISTORY_MAX = 5000, PEOPLE_MAX = 5000;
-    const PERSON = /^(?:usr_[0-9a-f-]{36}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/, DEV = /^[0-9a-f]{16}$/, MSG_ID = /^[0-9A-Za-z_-]{1,40}$/;
+    const PERSON = /^(?:usr_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/, DEV = /^[0-9a-f]{16}$/, MSG_ID = /^[0-9A-Za-z_-]{1,40}$/;
     const ZERO = new Uint8Array(32);
     const TEXT = {
         code: 'Das ist kein gültiger Code (20 Zeichen).',
