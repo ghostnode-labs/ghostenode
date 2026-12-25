@@ -6,7 +6,27 @@
  */
 require_once __DIR__ . '/../modules/konto_dienste.php';
 
-function admin_kdl_post(string $act, array $in): string { return kdl_admin((array)current_user(), $act, (int)($in['kdl_id'] ?? 0)); }
+function admin_kdl_post(string $act, array $in): string { return kdl_admin((array)current_user(), $act, (int)($in['kdl_id'] ?? 0), is_string($in['kdl_wert'] ?? null) ? $in['kdl_wert'] : ''); }
+
+/** frühere Löschungen + gesperrte Namen – nur Besitzerin/RootAdmin, nur wenn es welche gibt */
+function admin_kdl_extra(?array $me): string {
+    if (!kdl_intern_ok($me)) return '';
+    $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES); $out = '';
+    $kopf = fn(string $act) => '<form method="POST" action="admin.php?tab=users" class="inline"><input type="hidden" name="tab" value="users"><input type="hidden" name="action" value="' . $act . '">';
+    try {
+        require_once __DIR__ . '/../modules/namenssperre.php';
+        if ($l = kdl_frueher_liste($me)) {
+            $out .= '<details class="panel" id="konto-frueher"><summary><b>Frühere Löschungen – Dienste von Hand entscheiden</b> <span class="muted small">(' . count($l) . ')</span></summary>'
+                . '<p class="muted small">Diese Konten wurden gelöscht, bevor die Dienste automatisch mitgelöscht wurden. Damals war zugesagt, sie dort nur stillzulegen. Von selbst passiert hier nichts. „Jetzt löschen“ entfernt die Konten in allen Diensten endgültig, auch Dateien und Postfach.</p><div class="table-wrap"><table class="tbl"><tbody>';
+            foreach ($l as $r) $out .= '<tr><td class="mono">#' . (int)$r['uid'] . '</td><td class="actions">' . $kopf('kdl_alt') . '<input type="hidden" name="kdl_id" value="' . (int)$r['id'] . '"><label class="check small"><input type="checkbox" required> endgültig</label> <button class="btn btn-sm btn-danger">Jetzt löschen</button></form></td></tr>';
+            $out .= '</tbody></table></div></details>';
+        }
+        if ($n = ns_zahl()) $out .= '<details class="panel" id="namens-sperre"><summary><b>Gesperrte Namen</b> <span class="muted small">(' . $n . ')</span></summary>'
+            . '<p class="muted small">Benutzernamen und Mail-Adressen gelöschter Konten sind 12 Monate gesperrt. Gespeichert ist nur eine Prüfsumme, darum steht hier keine Liste. Zum Freigeben den Namen oder die Adresse eintippen.</p>'
+            . $kopf('kdl_name_frei') . '<label>Name oder Adresse <input type="text" name="kdl_wert" maxlength="255" autocomplete="off" required></label> <button class="btn btn-sm">Freigeben</button></form></details>';
+    } catch (Throwable $e) { error_log('admin_kdl_extra: ' . $e->getMessage()); }
+    return $out;
+}
 
 function admin_kdl_card(?array $me): string {
     try { $l = kdl_liste($me); } catch (Throwable $e) { error_log('admin_kdl_card: ' . $e->getMessage()); return ''; }

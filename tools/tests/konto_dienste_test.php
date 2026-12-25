@@ -17,6 +17,7 @@ require_once $root . '/inc/core/tasks.php';
 require_once $root . '/inc/admin/konto_dienste_card.php';
 require_once $root . '/inc/modules/konto_loeschen.php';
 require_once $root . '/inc/modules/mailreg.php';
+require_once $root . '/inc/modules/namenssperre.php';
 require_once $root . '/inc/modules/oauth.php';
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? 'ok   ' : 'FAIL ') . $name . "\n"; if (!$ok) $fails++; }
@@ -84,7 +85,7 @@ file_put_contents(SV_DIR . '/status.json', '{}');
 $d = $mk('dora'); konto_loeschen(user_load($d));
 t($dienste($d) === KDL_ROOT, 'mit Agent: alle Dienste (ob eingerichtet, weiß der Server)');
 t(array_column(kdl_export(), 'adresse', 'dienst')['postfach'] === 'dora@gn.example', 'Webmail: Adresse des Kontos geht mit');
-$d2 = $mk('dora');   // neu angemeldet, gleicher Name
+ns_freigeben('dora'); $d2 = $mk('dora');   // neu angemeldet, gleicher Name
 t(array_column(kdl_export(), 'adresse', 'dienst')['postfach'] === '', 'Webmail: gehört die Adresse inzwischen jemand anderem, geht sie nicht hinaus');
 unlink(SV_DIR . '/status.json'); $db->exec('DELETE FROM konto_dienste');
 
@@ -115,7 +116,7 @@ $AUS = true; t(kdl_mail_lauf($api) === 0 && (int)$rows($e)[count($rows($e)) - 1]
 $AUS = false; $KLEMMT = true; $GLOBALS['__kdl_now'] += 700; t(kdl_mail_lauf($api) === 0 && mcow_box($e) !== null, 'Löschen wirkt nicht: nicht als erledigt gewertet');
 $KLEMMT = false; $GLOBALS['__kdl_now'] += 7000;
 // neues Konto mit demselben Namen, bevor das alte Postfach weg ist: darf es nie übernehmen – und das alte wird dann nur von Hand gelöscht
-$e2 = $mk('emil'); $soll = mcow_desired();
+ns_freigeben('emil'); $e2 = $mk('emil'); $soll = mcow_desired();
 t(!isset($soll['boxes']['emil@gn.example']) || $soll['boxes']['emil@gn.example']['uid'] === $e, 'neues Konto mit gleichem Namen bekommt das alte Postfach nicht');
 t(kdl_mail_lauf($api) === 1 && isset($BOX['emil@gn.example']) && !isset($BOX['emil.privat@gn.example']), 'gleiche Adresse, anderes Konto → nicht gelöscht; das eindeutige schon');
 $pj = array_values(array_filter($rows($e), fn($q) => $q['stand'] === 'pruefen')); t(count($pj) === 1 && $pj[0]['kennung'] === 'emil@gn.example', '… sondern zur Prüfung');
@@ -165,5 +166,47 @@ $db->exec('DELETE FROM konto_dienste');
 [$rc, $o] = $cli('konto-dienste.php', ['ack'], json_encode(['done' => array_column($x['jobs'], 'id')])); t($rc === 0 && json_decode($o, true)['done'] === count($x['jobs']), 'konto-dienste.php ack');
 [$rc] = $cli('konto-dienste.php', ['nachlegen', 'rm -rf']); t($rc === 2, 'nachlegen: nur bekannte Dienste');
 $db->exec('DELETE FROM konto_dienste'); [$rc, $o] = $cli('konto-dienste.php', ['nachlegen', 'nextcloud']); t($rc === 0 && $dienste($b) === ['nextcloud'], 'nachlegen für einen Dienst');
+
+// ---------- frühere Löschungen (vor Einführung): nie von selbst
+$db->exec('DELETE FROM konto_dienste'); $seit = kdl_seit();
+t($seit > 0 && $seit <= time() && $seit >= $jetzt - 60, 'Migration merkt sich den Zeitpunkt der Einführung');
+$h = $mk('hanna'); $hz = $db->query('SELECT * FROM users WHERE id = ' . $h)->fetch(PDO::FETCH_ASSOC); $alt = $seit - 86400;
+$db->prepare('UPDATE users SET created_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', $alt - 86400 * 30), $h]); $hz['created_at'] = date('Y-m-d H:i:s', $alt - 86400 * 30);
+$db->exec('DELETE FROM users WHERE id = ' . $h); kl_protokoll_schreiben($h, $hz['created_at'], $alt);
+t(kdl_nachlegen([$h]) === 0 && $rows($h) === [], 'früher gelöscht: Nachlegen legt nichts an');
+t(kdl_nachlegen([800001], KDL_ROOT, [['uid' => 800001, 'zeit' => $alt, 'seit' => $hz['created_at']]]) === 0, 'auch nicht, wenn der Eintrag nur in der Kopie steht');
+[$rc, $o] = $cli('loeschprotokoll.php', ['anwenden']); t($dienste($h) === ['alle'] && $rows($h)[0]['stand'] === 'frueher', 'backup nachloeschen: nur zur Entscheidung vorgemerkt');
+t(!in_array((string)$h, array_column(kdl_export(), 'sub'), true) && !in_array((string)$h, array_column(kdl_liste($chef), 'uid')), 'geht nie an den Server');
+// Rückspielung bringt das alte Konto zurück: Webseite löscht erneut, die Dienste nicht
+$db->exec('DELETE FROM konto_dienste'); $cols = array_keys($hz); $db->prepare('INSERT INTO users (' . implode(',', $cols) . ') VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')')->execute(array_values($hz));
+kl_nachloeschen(); t(user_load($h) === null && $dienste($h) === ['alle'] && $rows($h)[0]['stand'] === 'frueher', 'Rückspielung: Webseite erneut gelöscht, Dienste bleiben zur Entscheidung');
+$db->prepare("INSERT INTO mailcow_box (user_id, address, state, created, updated) VALUES (800002, 'alt@gn.example', 0, ?, 0)")->execute([$alt]); kdl_frueher_erfassen();
+t($dienste(800002) === ['alle'], 'Postfach ohne Konto aus der Zeit davor: auch erfasst'); t(kdl_frueher_erfassen() === 0, 'nichts doppelt');
+$hid = (int)$rows($h)[0]['id'];
+t(kdl_frueher_liste($verw) === [] && admin_kdl_extra($verw) === '' && $nein(fn() => kdl_admin($verw, 'kdl_alt', $hid)), 'Verwaltung ohne RootAdmin: sieht und darf es nicht');
+$cx = admin_kdl_extra($chef); t(str_contains($cx, 'Frühere Löschungen – Dienste von Hand entscheiden') && str_contains($cx, 'Jetzt löschen') && str_contains($cx, '#' . $h), 'Besitzerin sieht die Liste');
+kdl_admin($chef, 'kdl_alt', $hid); t(array_slice($dienste($h), 1) === ['strip', 'matrix', 'nextcloud'] && kdl_entschieden($h) && array_column(kdl_frueher_liste($chef), 'uid') == [800002], 'jetzt löschen: Aufträge nur für dieses Konto');
+t($nein(fn() => kdl_admin($chef, 'kdl_alt', $hid)), 'zweimal geht nicht'); $db->exec("DELETE FROM konto_dienste WHERE stand = 'offen'"); kdl_frueher_erfassen();
+t($dienste($h) === ['alle'] && kdl_nachlegen([$h]) === 3, 'entschieden bleibt gemerkt; spätere Rückspielung eines Dienstes löscht dann mit');
+$db->exec("DELETE FROM konto_dienste"); set_setting('kdl_seit', ''); t(kdl_nachlegen([$b]) === 0, 'Zeitpunkt unbekannt: nichts von selbst'); set_setting('kdl_seit', (string)$seit);
+
+// ---------- Sperrfrist für Namen
+$db->exec('DELETE FROM namens_sperre');
+$i = $mk('Ida.Rot'); $antrag($i, 'rotkehlchen', 'aktiv', 1); inbox_alias_on_rename($i, 'idalt', 'Ida.Rot');
+konto_loeschen(user_load($i)); $z = $db->query('SELECT * FROM namens_sperre')->fetchAll(PDO::FETCH_ASSOC);
+t(count($z) === 3 && !preg_match('/ida|rot/i', json_encode($z)) && count(array_filter($z, fn($q) => strlen($q['h']) === 64)) === 3 && !array_diff(array_keys($z[0]), ['h', 'art', 'bis']), 'nur Prüfsummen mit Ablauf gespeichert');
+$geht = function (string $n) use ($mk): bool { try { $mk($n); return true; } catch (InvalidArgumentException $e) { return false; } };
+t(auth_validate('ida.rot', $PW, $PW) !== '' && auth_validate('IDA.ROT', $PW, $PW) !== '' && auth_validate('ida.blau', $PW, $PW) === '', 'Registrierung: Name gesperrt, Groß/klein egal');
+t(!$geht('ida.rot') && !$geht('rotkehlchen') && !$geht('idalt'), 'kein Weg legt ihn an; auch Postfach- und Alias-Namen nicht');
+t(!str_starts_with(acc_free_username('ida.rot'), 'ida.rot') || acc_free_username('ida.rot') !== 'ida.rot', 'Discord-Anlage weicht aus');
+$k = $mk('konrad'); $mrgNein = function (string $n) use ($k): bool { try { mrg_check_local($n, $k, 'gn.example'); return false; } catch (MrgError $e) { return true; } };
+t($mrgNein('ida.rot') && mrg_address_taken('rotkehlchen@gn.example') && mrg_address_taken('ida.rot@zweite.example') && !mrg_address_taken('frei@gn.example'), 'Postfach: Name und Adresse gesperrt');
+t(inbox_alias_on_rename($k, 'idalt', 'konrad') === false && inbox_alias_uid('idalt') !== $k, 'Alias: gesperrte Adresse nie');
+t(str_contains((string)file_get_contents($root . '/admin.php'), 'auth_username_sperrfrist($username)') && str_contains((string)file_get_contents($root . '/inc/modules/kontoschutz.php'), "auth_username_sperrfrist((string)\$u['username'])"), 'Umbenennen in der Zentrale und Rückgängig prüfen die Sperre');
+t($nein(fn() => kdl_admin($verw, 'kdl_name_frei', 0, 'ida.rot')) && $nein(fn() => kdl_admin($chef, 'kdl_name_frei', 0, 'nie.gesehen')) && !$geht('ida.rot'), 'freigeben: nur Besitzerin/RootAdmin, nur vorhandene');
+kdl_admin($chef, 'kdl_name_frei', 0, 'Ida.Rot'); t($geht('ida.rot') && !$geht('rotkehlchen'), 'einzeln freigegeben, die übrigen bleiben gesperrt');
+t(!str_contains(json_encode($db->query("SELECT action, target, detail FROM event_log WHERE action LIKE 'Gesperrter Name%'")->fetchAll()), 'da.'), 'Protokoll nennt den Namen nicht');
+$GLOBALS['__ns_now'] = time() + NS_TAGE * 86400 + 60; t(!ns_name_gesperrt('rotkehlchen') && ns_aufraeumen() === 2 && ns_zahl() === 0, 'nach 12 Monaten von selbst frei und gelöscht'); unset($GLOBALS['__ns_now']);
+$l1 = $mk('lars'); $m1 = $mk('mona'); $antrag($m1, 'lars', 'aktiv', 1); konto_loeschen(user_load($m1)); t(!ns_name_gesperrt('lars') && ns_name_gesperrt('mona'), 'was ein bestehendes Konto als Namen trägt, wird nicht gesperrt');
 
 echo "\n" . ($n - $fails) . " von $n in Ordnung\n"; exit($fails ? 1 : 0);

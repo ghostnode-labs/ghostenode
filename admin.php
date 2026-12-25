@@ -751,6 +751,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!preg_match('/^[\p{L}\p{N}_.\-]{3,32}$/u', $username)) throw new InvalidArgumentException('Benutzername: 3–32 Zeichen (Buchstaben, Zahlen, _ . -).');
                 // 9.6: Systemadressen (admin, contact, no-reply …) sind für neue Namen gesperrt – ein bestehendes Konto darf seinen Namen behalten
                 if (auth_username_reserved($username)) { $keep = $uid ? user_load($uid) : null; if (!$keep || mb_strtolower((string)$keep['username']) !== mb_strtolower($username)) throw new InvalidArgumentException('Dieser Benutzername ist für Systemadressen reserviert – bitte einen anderen wählen.'); }
+                $alt = $uid ? (string)(user_load($uid)['username'] ?? '') : '';
+                if (mb_strtolower($alt) !== mb_strtolower($username) && auth_username_sperrfrist($username)) throw new InvalidArgumentException('Dieser Name gehörte einem gelöschten Konto und ist noch gesperrt (12 Monate). Besitzerin und RootAdmins können ihn unter „Gesperrte Namen“ freigeben.');
                 // 👑 Namen auf der RootAdmin-Liste bekommt kein anderes Konto (sonst wird es RootAdmin mit allen Rechten) – eigener Name bleibt
                 if (roles_su_name_blocked($username, $uid)) { audit('Benutzername abgelehnt (RootAdmin-Liste)', mb_substr($username, 0, 40), 'security'); throw new InvalidArgumentException('Den Benutzernamen gibt es schon.'); }
                 $dupe = $db->prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE AND id <> ?');
@@ -1834,7 +1836,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         </div>
 
 <?php elseif ($tab === 'users'): ?>
-        <?php echo admin_kdl_card($me); ?>
+        <?php echo admin_kdl_card($me) . admin_kdl_extra($me); ?>
         <?php if (!empty($detail)): $dd = $detail; ?>
         <div class="panel udetail">
             <div class="panel-title"><span>// Benutzer-Details</span><a href="admin.php?tab=users" class="btn btn-sm">✕ Schließen</a></div>

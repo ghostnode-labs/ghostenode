@@ -48,7 +48,8 @@ try {
         $n = 0;
         if ($cmd === 'anwenden') {   // auch die Dienste: ein zurückgespielter Dienst kann das Konto noch oder wieder haben
             require_once __DIR__ . '/../inc/modules/konto_dienste.php';
-            $n = kdl_nachlegen(array_column(array_merge(kl_protokoll_lesen(), $mehr), 'uid'));
+            $n = kdl_nachlegen(array_column(array_merge(kl_protokoll_lesen(), $mehr), 'uid'), KDL_ROOT, $mehr);
+            kdl_frueher_erfassen($mehr);
         }
         $liste = fn(array $a) => $a ? ' (#' . implode(', #', $a) . ')' : '';
         fwrite(STDOUT, 'Lösch-Protokoll: ' . $r['eintraege'] . ' Einträge, wieder aufgetaucht: ' . count($r['gefunden']) . $liste($r['gefunden'])

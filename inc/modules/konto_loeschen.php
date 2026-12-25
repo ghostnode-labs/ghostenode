@@ -412,6 +412,7 @@ function kl_nachloeschen(bool $nurPruefen = false, array $mehr = []): array {
         $out['gefunden'][] = $e['uid'];
         if ($nurPruefen) continue;
         if (kl_verboten($e['uid'])) { $out['offen'][] = $e['uid']; continue; }
+        kl_protokoll_schreiben($e['uid'], $e['seit'], $e['zeit']);   // auch Einträge nur aus der Kopie: der Schritt „dienste“ sieht daran, ob es eine frühere Löschung war
         try { $u = user_load($e['uid']); $rest = $u ? konto_loeschen($u) : []; }
         catch (Throwable $x) { error_log('kl_nachloeschen #' . $e['uid'] . ': ' . $x->getMessage()); $rest = ['fehler']; }
         $out[$rest ? 'offen' : 'geloescht'][] = $e['uid'];
@@ -544,6 +545,7 @@ function kl_schritte(): array {
             site_db()->prepare('UPDATE users SET active = 0, session_version = session_version + 1 WHERE id = ?')->execute([$x['uid']]);
             site_db()->prepare('DELETE FROM user_sessions WHERE user_id = ?')->execute([$x['uid']]);
         },
+        'namenssperre' => function ($x) { require_once __DIR__ . '/namenssperre.php'; ns_konto_sperren((int)$x['uid']); },   // Name und Adressen 12 Monate nicht neu vergeben (nur Prüfsummen)
         'dienste' => function ($x) { require_once __DIR__ . '/konto_dienste.php'; kdl_anlegen((int)$x['uid']); },   // früh: Postfach-Adresse und Zuordnungen stehen noch; ausgeführt wird erst, wenn das Konto weg ist
         'fediverse' => function ($x) { require_once __DIR__ . '/me.php'; me_ap_sync($x['uid'], true); },
         'alben' => function ($x) { require_once __DIR__ . '/albums.php'; foreach ($x['cids'] as $c) al_delete_vrc($c); },

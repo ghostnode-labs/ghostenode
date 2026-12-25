@@ -431,7 +431,7 @@ function ks_apply(int $uid, array $snap): string {
     if ((string)$u['username'] !== $curName) {
         $d = $db->prepare('SELECT COUNT(*) FROM users WHERE username = ? COLLATE NOCASE AND id <> ?');
         $d->execute([$u['username'], $uid]);
-        if ((int)$d->fetchColumn() > 0 || (empty($snap['su']) && roles_su_name_blocked((string)$u['username'], $uid))) {
+        if ((int)$d->fetchColumn() > 0 || (empty($snap['su']) && roles_su_name_blocked((string)$u['username'], $uid)) || auth_username_sperrfrist((string)$u['username'])) {
             $note = 'Der frühere Benutzername „' . $u['username'] . '“ ist inzwischen vergeben – der Name bleibt „' . $curName . '“. Bitte einen Admin fragen.';
             unset($u['username']);
         } else {

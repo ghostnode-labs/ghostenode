@@ -91,6 +91,9 @@ function task_run(string $id): string {
             try {   // Art. 17: unfertige Kontolöschungen nachholen (inc/modules/konto_loeschen.php)
                 require_once APP_ROOT . '/inc/modules/konto_loeschen.php'; $n = kl_nachholen(); if ($n) $out .= ' · ' . $n . ' Kontolöschung(en) nachgeholt';
             } catch (Throwable $e) { error_log('kl_nachholen: ' . $e->getMessage()); }
+            try {   // Namen gelöschter Konten: abgelaufene Sperren weg; frühere Löschungen für die Zentrale erfassen
+                require_once APP_ROOT . '/inc/modules/namenssperre.php'; ns_aufraeumen(); require_once APP_ROOT . '/inc/modules/konto_dienste.php'; kdl_frueher_erfassen();
+            } catch (Throwable $e) { error_log('namenssperre: ' . $e->getMessage()); }
             try {   // Art. 17: nach einer Rückspielung wieder aufgetauchte Konten erneut löschen (Lösch-Protokoll)
                 require_once APP_ROOT . '/inc/modules/konto_loeschen.php'; kl_protokoll_aufraeumen(max(KL_PROTOKOLL_TAGE, kl_protokoll_frist(0))); $r = kl_nachloeschen(); if ($r['gefunden']) $out .= ' · ' . count($r['geloescht']) . ' zurückgespielte(s) Konto(en) erneut gelöscht';
             } catch (Throwable $e) { error_log('kl_nachloeschen: ' . $e->getMessage()); }

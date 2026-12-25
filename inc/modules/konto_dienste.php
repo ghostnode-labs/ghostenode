@@ -13,6 +13,9 @@
  * Zuordnung NUR über die feste Kennung: OIDC-„sub“ = Konto-Nummer (Dienste) bzw. die eigene Zuordnung Konto-Nummer → Adresse (mailcow_box, mailreg_requests).
  * Nie über gleichen Namen oder gleiche Mail. Uneindeutig, Admin-/System-Konto, fremde Mitnutzer → Stand „pruefen“ (Zentrale → Benutzer), nichts gelöscht.
  *
+ * Frühere Löschungen (vor Einführung, Einstellung „kdl_seit“ aus Migration 43): Damals war zugesagt, die Dienst-Konten nur stillzulegen. Dafür entsteht nie
+ * von selbst ein Auftrag – sie stehen gesammelt in der Zentrale (Zeile dienst = „alle“, Stand „frueher“), Besitzerin/RootAdmin entscheidet je Konto.
+ *
  * Gespeichert wird nur Konto-Nummer, Dienst und (nur beim Postfach) die Adresse; erledigt = Zeile gelöscht.
  */
 require_once __DIR__ . '/../core/auth.php';
@@ -55,7 +58,7 @@ function kdl_eingerichtet(string $d): bool {
 
 /** Auftrag anlegen (gibt es ihn schon, bleibt er unverändert) → true = neu */
 function kdl_neu(int $uid, string $dienst, string $kennung = '', string $grund = 'loeschung'): bool {
-    if ($uid <= 0 || !isset(KDL_DIENSTE[$dienst])) return false;
+    if ($uid <= 0 || (!isset(KDL_DIENSTE[$dienst]) && $dienst !== 'alle')) return false;
     $db = site_db();
     $st = $db->prepare('SELECT COUNT(*) FROM konto_dienste WHERE uid = ? AND dienst = ? AND kennung = ?'); $st->execute([$uid, $dienst, $kennung]);
     $n = (int)$st->fetchColumn(); $st->closeCursor();
@@ -77,8 +80,47 @@ function kdl_postfaecher(int $uid): array {
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $a) $out[] = strtolower((string)$a);
     return array_values(array_unique(array_filter($out, 'mcow_addr_ok')));
 }
+/** Seit wann die Dienste automatisch mitgelöscht werden; ohne Angabe gilt alles als früher (dann löscht nichts von selbst) */
+function kdl_seit(): int { $v = (int)setting('kdl_seit', '0'); return $v > 0 ? $v : PHP_INT_MAX; }
+/** Konten im Lösch-Protokoll, deren (erste) Löschung vor der Einführung lag → [Nummer => true] */
+function kdl_fruehere(array $mehr = []): array {
+    require_once __DIR__ . '/konto_loeschen.php';
+    $out = []; $seit = kdl_seit();
+    foreach (array_merge(kl_protokoll_lesen(), $mehr) as $e) if ((int)$e['zeit'] < $seit) $out[(int)$e['uid']] = true;
+    return $out;
+}
+function kdl_entschieden(int $uid): bool {
+    $st = site_db()->prepare("SELECT COUNT(*) FROM konto_dienste WHERE uid = ? AND dienst = 'alle' AND stand = 'entschieden'"); $st->execute([$uid]);
+    $n = (int)$st->fetchColumn(); $st->closeCursor(); return $n > 0;
+}
+/** Frühere Löschungen für die Zentrale sammeln: aus dem Lösch-Protokoll und aus Postfächern, deren Konto es nicht mehr gibt. → neue Einträge */
+function kdl_frueher_erfassen(array $mehr = []): int {
+    require_once __DIR__ . '/mailreg.php';
+    $db = mrg_db(); $prot = kdl_fruehere($mehr); $uids = $prot; $n = 0;
+    foreach (['SELECT user_id FROM mailcow_box WHERE created < ?', 'SELECT user_id FROM mailreg_requests WHERE mc_state > 0 AND created < ?'] as $sql) {
+        $st = $db->prepare($sql); $st->execute([kdl_seit()]); foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $u) $uids[(int)$u] = true;
+    }
+    $da = $db->prepare('SELECT COUNT(*) FROM konto_dienste WHERE uid = ?');
+    foreach (array_keys($uids) as $uid) {
+        if ($uid <= 0 || kdl_konto_da($uid) || kdl_loeschung_laeuft($uid)) continue;
+        $da->execute([$uid]); $c = (int)$da->fetchColumn(); $da->closeCursor();
+        if ($c || !kdl_neu($uid, 'alle', '', 'frueher')) continue;
+        $db->prepare("UPDATE konto_dienste SET stand = 'frueher' WHERE uid = ? AND dienst = 'alle'")->execute([$uid]); $n++;
+    }
+    // Entscheidungen nur so lange merken, wie das Lösch-Protokoll das Konto kennt (danach kann nichts mehr zurückkommen)
+    foreach ($db->query("SELECT id, uid FROM konto_dienste WHERE dienst = 'alle' AND stand = 'entschieden'")->fetchAll(PDO::FETCH_ASSOC) as $r)
+        if (!isset($prot[(int)$r['uid']])) $db->prepare('DELETE FROM konto_dienste WHERE id = ?')->execute([(int)$r['id']]);
+    return $n;
+}
 /** Schritt „dienste“ der Kontolöschung (konto_loeschen.php) – das Konto steht noch in der Datenbank, sperren ist schon erledigt. Wiederholbar. */
 function kdl_anlegen(int $uid): void {
+    if (isset(kdl_fruehere()[$uid]) && !kdl_entschieden($uid)) {   // Rückspielung eines vor der Einführung gelöschten Kontos: Dienste weiter nur stillgelegt, Entscheidung in der Zentrale
+        if (kdl_neu($uid, 'alle', '', 'frueher')) site_db()->prepare("UPDATE konto_dienste SET stand = 'frueher' WHERE uid = ? AND dienst = 'alle'")->execute([$uid]);
+        return;
+    }
+    kdl_auftraege($uid);
+}
+function kdl_auftraege(int $uid): void {
     $server = kdl_agent_da();
     foreach (KDL_ROOT as $d) {
         if (!$server && !kdl_eingerichtet($d)) continue;
@@ -100,13 +142,14 @@ function kdl_anlegen(int $uid): void {
 /**
  * Nach einer Rückspielung (tools/loeschprotokoll.php anwenden) bzw. wenn ein Dienst mit alten Daten wieder eingerichtet wurde: für alle Konten im
  * Lösch-Protokoll die Dienste noch einmal beauftragen. Nur Dienste, die das Konto über die Nummer kennen; ein Konto ohne Treffer ist sofort erledigt.
+ * Früher Gelöschte nur, wenn die Zentrale schon „jetzt löschen“ entschieden hat.
  * GhostMail kennt keine Konto-Nummer (Adresse steht nicht im Protokoll) → docs/konto-loeschen-dienste.md. → Zahl neuer Aufträge
  */
-function kdl_nachlegen(array $uids, array $dienste = KDL_ROOT): int {
-    $n = 0; $server = kdl_agent_da();
+function kdl_nachlegen(array $uids, array $dienste = KDL_ROOT, array $mehr = []): int {
+    $n = 0; $server = kdl_agent_da(); $frueher = kdl_fruehere($mehr);
     $q = site_db()->prepare('SELECT COUNT(*) FROM users WHERE id = ?');
     foreach (array_unique(array_map('intval', $uids)) as $uid) {
-        if ($uid <= 0) continue;
+        if ($uid <= 0 || (isset($frueher[$uid]) && !kdl_entschieden($uid))) continue;   // vor der Einführung gelöscht: nie von selbst
         $q->execute([$uid]); $da = (int)$q->fetchColumn(); $q->closeCursor();
         if ($da) continue;   // Konto (wieder) da: das löscht kl_nachloeschen – oder es ist ein anderes
         foreach (array_intersect(KDL_ROOT, $dienste) as $d) {
@@ -277,7 +320,7 @@ function kdl_mail_lauf(?callable $transport = null): int {
 
 // ---------------------------------------------------------------- Zentrale (Benutzer → Löschungen in den Diensten)
 
-const KDL_ADMIN_ACTIONS = ['kdl_retry' => 'users.manage', 'kdl_done' => 'users.manage'];
+const KDL_ADMIN_ACTIONS = ['kdl_retry' => 'users.manage', 'kdl_done' => 'users.manage', 'kdl_alt' => 'users.manage', 'kdl_name_frei' => 'users.manage'];   // die letzten beiden: nur Besitzerin/RootAdmin (kdl_admin)
 
 /** Darf die Person auch die internen Dienste sehen (GhostStrip, GhostVPN)? */
 function kdl_intern_ok(?array $me): bool {
@@ -290,13 +333,33 @@ function kdl_intern_ok(?array $me): bool {
 }
 /** offene und zu prüfende Aufträge, nur was diese Person sehen darf */
 function kdl_liste(?array $me, int $limit = 200): array {
-    $r = site_db()->query("SELECT * FROM konto_dienste ORDER BY CASE stand WHEN 'pruefen' THEN 0 ELSE 1 END, id LIMIT " . max(1, $limit))->fetchAll(PDO::FETCH_ASSOC);
+    $r = site_db()->query("SELECT * FROM konto_dienste WHERE stand IN ('offen', 'pruefen') ORDER BY CASE stand WHEN 'pruefen' THEN 0 ELSE 1 END, id LIMIT " . max(1, $limit))->fetchAll(PDO::FETCH_ASSOC);
     return kdl_intern_ok($me) ? $r : array_values(array_filter($r, fn($j) => !in_array($j['dienst'], KDL_INTERN, true)));
+}
+/** frühere Löschungen, über deren Dienste noch niemand entschieden hat (nur Besitzerin/RootAdmin) */
+function kdl_frueher_liste(?array $me): array {
+    return kdl_intern_ok($me) ? site_db()->query("SELECT id, uid FROM konto_dienste WHERE dienst = 'alle' AND stand = 'frueher' ORDER BY uid LIMIT 500")->fetchAll(PDO::FETCH_ASSOC) : [];
 }
 /** Zahl für „Offene Aufgaben“: nur, was von Hand geprüft werden muss */
 function kdl_pruef_zahl(?array $me): int { return count(array_filter(kdl_liste($me), fn($j) => $j['stand'] === 'pruefen')); }
-function kdl_admin(array $me, string $act, int $id): string {
+function kdl_admin(array $me, string $act, int $id, string $wert = ''): string {
     if (!empty($me['preview'])) throw new KdlError('Nicht während „Ansicht als Rolle“.');
+    if (in_array($act, ['kdl_alt', 'kdl_name_frei'], true) && !kdl_intern_ok($me)) throw new KdlError('Das dürfen nur die Besitzerin und RootAdmins.');
+    if ($act === 'kdl_name_frei') {
+        require_once __DIR__ . '/namenssperre.php';
+        if (!ns_freigeben(mb_substr(trim($wert), 0, 255))) throw new KdlError('Dazu gibt es keine Sperre.');
+        log_record('system', 'Gesperrter Name freigegeben', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'level' => 'warn', 'detail' => 'vor Ablauf der 12 Monate'], true);
+        return 'Freigegeben – der Name bzw. die Adresse ist wieder vergebbar.';
+    }
+    if ($act === 'kdl_alt') {
+        $st = site_db()->prepare("SELECT * FROM konto_dienste WHERE id = ? AND dienst = 'alle' AND stand = 'frueher'"); $st->execute([$id]); $j = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+        if (!$j) throw new KdlError('Diesen Eintrag gibt es nicht mehr.');
+        if (kdl_konto_da((int)$j['uid'])) throw new KdlError('Unter dieser Nummer gibt es ein Konto auf der Webseite – nichts gelöscht.');
+        kdl_auftraege((int)$j['uid']);
+        site_db()->prepare("UPDATE konto_dienste SET stand = 'entschieden' WHERE id = ?")->execute([$id]);
+        log_record('system', 'Frühere Löschung: Dienste jetzt löschen', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => 'geloeschte-' . (int)$j['uid'], 'level' => 'warn'], true);
+        return 'Konto #' . (int)$j['uid'] . ': Die Dienste werden jetzt gelöscht.';
+    }
     if (!in_array('users.manage', (array)($me['permissions'] ?? []), true) && !kdl_intern_ok($me)) throw new KdlError('Dafür fehlt das Recht „Benutzer verwalten“.');
     $st = site_db()->prepare('SELECT * FROM konto_dienste WHERE id = ?'); $st->execute([$id]); $j = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
     if (!$j || (in_array($j['dienst'], KDL_INTERN, true) && !kdl_intern_ok($me))) throw new KdlError('Diesen Auftrag gibt es nicht mehr.');

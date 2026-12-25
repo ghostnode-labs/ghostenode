@@ -23,6 +23,22 @@ Webseite: `inc/modules/konto_loeschen.php`, `inc/modules/konto_dienste.php`. Ser
 - Ein Auftrag geht erst hinaus, wenn das Konto auf der Webseite **weg** ist. Gibt es unter der Nummer (wieder) ein Konto: nichts löschen, prüfen.
 - Dienst nicht eingerichtet = erledigt. Dienst nicht erreichbar oder Antwort unlesbar = Fehler, nie „erledigt“.
 
+## Frühere Löschungen
+
+Vor dieser Erweiterung war zugesagt, die Dienst-Konten nur stillzulegen. Migration 43 merkt sich den Zeitpunkt (Einstellung `kdl_seit`).
+Für frühere Löschungen entsteht **nie** von selbst ein Auftrag, auch nicht durch `ghostnode backup nachloeschen`.
+Sie stehen in der Zentrale → Benutzer unter „Frühere Löschungen – Dienste von Hand entscheiden“ (nur Besitzerin/RootAdmin, je Konto „Jetzt löschen“).
+Erfasst wird, was im Lösch-Protokoll steht oder noch ein Postfach hat. Kommt die Datenbank aus einem Backup vor Migration 43, zählt der Zeitpunkt
+der neuen Migration – dann stehen dort auch spätere Löschungen zur Entscheidung, gelöscht wird im Zweifel nichts.
+
+## Sperrfrist für Namen
+
+Benutzername, gültige Aliasse und Postfach-Adressen eines gelöschten Kontos sind 12 Monate gesperrt (`inc/modules/namenssperre.php`): Registrierung,
+Umbenennen, Postfach-Antrag, Postfach-Anlage, Alias. Gespeichert ist nur eine HMAC-Prüfsumme mit Ablauf; die tägliche Aufgabe räumt auf.
+Freigeben: Zentrale → Benutzer → „Gesperrte Namen“ (nur Besitzerin/RootAdmin, Name eintippen).
+In den Diensten kann ein neues Konto den Namen in der Zeit nicht übernehmen, weil es ihn auf der Webseite nicht bekommt. GhostChat, GhostSocials und
+GhostPictures geben den Namen auch danach nicht neu her. Alle Dienste ordnen Anmeldungen über die Konto-Nummer zu, nie über den Namen.
+
 ## Bestandsaufnahme
 
 | Dienst | Verknüpfung | Löschweg | Was weg ist | Was bleibt und warum |
@@ -58,7 +74,6 @@ CryptPad löscht das Archiv nach 15 Tagen. Dokumente ohne Konto verfallen nach 9
 - GhostSocials und GhostPictures schicken anderen Servern eine Lösch-Nachricht. Ob diese sie befolgen, liegt nicht bei uns.
 - Sicherungen behalten die Daten bis zu ihrem Ablauf. Nach einer Rückspielung – auch eines einzelnen Dienstes – gilt weiter:
   `ghostnode backup nachloeschen`. Der Befehl beauftragt für alle Nummern im Lösch-Protokoll auch die Dienste noch einmal.
-  Achtung: Das betrifft auch Konten, die vor dieser Erweiterung gelöscht wurden und in den Diensten bisher nur stillgelegt waren.
 - `ghostnode … remove` behält die Daten eines Dienstes. Wird er wieder eingerichtet, beauftragt der Server die protokollierten Nummern von selbst noch einmal.
 - **Grenze GhostMail:** Im Lösch-Protokoll stehen keine Adressen. Wird nur Mailcow aus einer Sicherung zurückgeholt, tauchen Postfächer
   gelöschter Konten wieder auf und müssen von Hand gelöscht werden (Mailcow → Postfächer ohne Konto auf der Webseite).

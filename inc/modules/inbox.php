@@ -179,6 +179,8 @@ function inbox_alias_on_rename(int $uid, string $oldName, string $newName, ?int 
     if ($old === '' || $old === $new) return false;
     $holder = inbox_alias_uid($old, $now);
     if ($holder && $holder !== $uid) return false;   // gehört schon (als Alias) jemand anderem – nicht übernehmen
+    require_once __DIR__ . '/namenssperre.php';
+    if (mail_domain() !== '' && ns_adresse_gesperrt($old . '@' . mail_domain())) return false;   // Adresse eines gelöschten Kontos (Sperrfrist)
     $db->prepare('DELETE FROM inbox_alias WHERE local = ?')->execute([$old]);
     $db->prepare('INSERT INTO inbox_alias (local, user_id, created, expires) VALUES (?, ?, ?, ?)')->execute([$old, $uid, $now, $now + MAIL_ALIAS_DAYS * 86400]);
     return true;

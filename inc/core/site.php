@@ -1459,7 +1459,15 @@ function site_migrate(PDO $db): void {
                 UNIQUE (uid, dienst, kennung)
             );
             CREATE INDEX IF NOT EXISTS idx_konto_dienste_offen ON konto_dienste(stand, next_try);
+            CREATE TABLE IF NOT EXISTS namens_sperre (
+                h    TEXT PRIMARY KEY,
+                art  TEXT NOT NULL DEFAULT '',
+                bis  INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_namens_sperre_bis ON namens_sperre(bis);
         ");
+        // ab jetzt werden die Dienste automatisch mitgelöscht; für frühere Löschungen war nur Stilllegen zugesagt (konto_dienste.php kdl_seit)
+        $db->prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('kdl_seit', ?)")->execute([(string)time()]);
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
     $db->commit();
