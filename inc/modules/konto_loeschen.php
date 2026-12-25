@@ -353,10 +353,12 @@ function kl_protokoll_ok(string $uid, string $zeit, string $seit): bool {
 }
 /**
  * Aufbewahrungsfrist in Tagen. $server = längste Aufbewahrung der Server- bzw. Cloud-Backups (vom Root-Skript), dazu so lange, wie die
- * eigenen Backups der Webseite leben (Anzahl × Abstand), plus 7 Tage; mindestens 100 Tage.
+ * eigenen Backups der Webseite leben (Anzahl × Abstand, mindestens das Alter des ältesten vorhandenen – z. B. nach pausierten Aufgaben
+ * oder bei einem von Hand abgelegten ZIP), plus 7 Tage; mindestens 100 Tage.
  */
 function kl_protokoll_frist(int $server): int {
     $web = (int)ceil(max(1, (int)setting('backup_keep', '7')) * max(5, (int)setting('task_backup_every', '1440')) / 1440);
+    foreach (glob(DATA_DIR . '/backups/*.zip') ?: [] as $f) $web = max($web, (int)ceil((time() - (int)@filemtime($f)) / 86400));
     return max(KL_PROTOKOLL_MIN, $server + $web + 7);
 }
 /** Eintrag anlegen (atomar, nur für den Web-Benutzer lesbar); ein Fehler hält die Löschung nie auf, steht aber im Fehlerprotokoll */

@@ -151,6 +151,8 @@ kopie; bk_lp_abgleich; t $(( $? == 0 && $(wc -l < "$BACKUP_LP_FILE") == 3 )) "Ko
 runuser() { return 1; }; kopie; bk_lp_abgleich; t $(( $? == 1 && $(wc -l < "$BACKUP_LP_FILE") == 2 )) "Fehler ohne Ausgabe → Kopie bleibt"
 runuser() { cat >/dev/null; }; kopie; bk_lp_abgleich; t $(( $? == 1 && $(wc -l < "$BACKUP_LP_FILE") == 2 )) "leere Ausgabe mit Code 0 → Kopie bleibt"
 runuser() { head -n 1; }; kopie; bk_lp_abgleich; t $(( $? == 1 && $(wc -l < "$BACKUP_LP_FILE") == 2 )) "ein Eintrag fehlt → Kopie bleibt"
+runuser() { head -n 1; printf '7\t%s\t2023-01-01 00:00:00\nkaputt\n' "$jetzt"; }; kopie; bk_lp_abgleich; t $(( $? == 1 && $(wc -l < "$BACKUP_LP_FILE") == 3 && $(grep -c '^[567]' "$BACKUP_LP_FILE") == 3 )) "ein alter fehlt, ein neuer kommt → beide in der Kopie, Unsinn nicht"
+printf '8\t%s\t2020-01-01 00:00:00\n' $((jetzt - 95 * 86400)) > "$BACKUP_LP_FILE"; runuser() { return 1; }; bk_lp_abgleich; t $(( $? == 1 && $(wc -l < "$BACKUP_LP_FILE") == 1 )) "Webseite antwortet nicht → auch Älteres bleibt"
 runuser() { cat; return 1; }; kopie; bk_lp_abgleich; t $(( $? == 1 && $(wc -l < "$BACKUP_LP_FILE") == 2 )) "Schreibfehler mit vollständiger Ausgabe → gemeldet, nichts verloren"
 printf '8\t%s\t2020-01-01 00:00:00\n' $((jetzt - 200 * 86400)) > "$BACKUP_LP_FILE"; runuser() { cat >/dev/null; }; bk_lp_abgleich; t $(( $? == 0 && $(wc -l < "$BACKUP_LP_FILE") == 0 )) "Abgelaufenes darf verschwinden"
 

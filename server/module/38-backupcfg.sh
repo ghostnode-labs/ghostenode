@@ -151,10 +151,10 @@ bk_rt_datenbank() {   # bk_rt_datenbank DUMP.gz → 1 = Dump unbrauchbar
     printf 'CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\nCREATE USER `%s`@`localhost` IDENTIFIED BY '\''%s'\'';\nGRANT ALL PRIVILEGES ON `%s`.* TO `%s`@`localhost`;\n' \
         "$BK_RT_DB" "$BK_RT_DB" "$pw" "$BK_RT_DB" "$BK_RT_DB" | bk_rt_sql >/dev/null 2>&1 || { bk_rt_warn "Wegwerf-Datenbank ließ sich nicht anlegen"; return 0; }
     # DEFINER-Angaben brauchen Rechte, die der Wegwerf-Benutzer nicht hat. Passwort nur über die Umgebung, nie als Argument.
-    if ! err=$( { gzip -dc "$dump" | sed -E 's/DEFINER=`[^`]*`@`[^`]*`//g' | (
-            [ -z "$BK_RT_FD" ] || exec {BK_RT_FD}>&-   # ein verwaister Client hält die Test-Sperre nicht fest
+    if ! err=$( [ -z "$BK_RT_FD" ] || exec {BK_RT_FD}>&-   # ein verwaister Client (oder gzip/sed davor) hält die Test-Sperre nicht fest
+        { gzip -dc "$dump" | sed -E 's/DEFINER=`[^`]*`@`[^`]*`//g' | (
             cd / && export MYSQL_PWD=$pw MYSQL_HISTFILE=/dev/null &&
-            exec runuser -u nobody -- mysql ${BACKUP_RT_SOCKET:+"--socket=$BACKUP_RT_SOCKET"} --protocol=socket --sandbox --binary-mode --local-infile=0 \
+            exec timeout -k 30 3600 runuser -u nobody -- mysql ${BACKUP_RT_SOCKET:+"--socket=$BACKUP_RT_SOCKET"} --protocol=socket --sandbox --binary-mode --local-infile=0 \
                 -u"$BK_RT_DB" --default-character-set=utf8mb4 "$BK_RT_DB" ); } 2>&1 ); then
         if grep -qE 'ERROR (1227|1419) |log_bin_trust_function_creators|TRIGGER command denied' <<<"$err"; then
             bk_rt_warn "Datenbank nicht vollständig prüfbar: Trigger/Funktionen brauchen Rechte, die der Wegwerf-Benutzer nicht hat (Binärprotokoll)"; return 0
@@ -335,19 +335,26 @@ bk_lp_php() { ( cd / && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/loeschprot
 bk_lp_da() { want web && [ -f "${WEB_DIR:-/nonexistent}/tools/loeschprotokoll.php" ]; }
 bk_lp_abgleich() {   # Webseite ↔ Kopie (root liest und schreibt nie selbst im Web-Ordner); die Kopie verliert nie einen gültigen Eintrag
     bk_lp_da || return 0
-    local d tmp tage grenze z zeit rc=0 fehlt=0
+    local d tmp tage grenze z zeit rc=0 php_rc=0
+    local muster=$'^[1-9][0-9]{0,9}\t[0-9]{9,12}\t[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$'
     d=$(dirname "$BACKUP_LP_FILE"); mkdir -p "$d"
     [ -f "$BACKUP_LP_FILE" ] || ( umask 077; : > "$BACKUP_LP_FILE" )
     tage=$(bk_lp_tage)
     tmp=$(mktemp "$BACKUP_LP_FILE.XXXXXX") || return 1
-    bk_lp_php abgleich "--tage=$tage" < "$BACKUP_LP_FILE" > "$tmp" || rc=$?
+    bk_lp_php abgleich "--tage=$tage" < "$BACKUP_LP_FILE" > "$tmp" || php_rc=$?
+    rc=$php_rc
     [ "$tage" -ge "$BACKUP_LP_MIN" ] || tage=$BACKUP_LP_MIN
     grenze=$(( $(date +%s) - tage * 86400 ))
     while IFS= read -r z; do
-        zeit=$(cut -f2 <<<"$z"); [[ "$zeit" =~ ^[0-9]{9,12}$ ]] || continue
-        [ "$zeit" -lt "$grenze" ] || grep -qxF -- "$z" "$tmp" || fehlt=1
+        [[ "$z" =~ $muster ]] || continue
+        zeit=$(cut -f2 <<<"$z")
+        # Abgelaufenes darf nur verschwinden, wenn die Webseite sauber geantwortet hat (sie kennt die genaue Frist)
+        if [ "$php_rc" = 0 ] && [ "$((10#$zeit))" -lt "$grenze" ]; then continue; fi
+        grep -qxF -- "$z" "$tmp" || { printf '%s\n' "$z" >> "$tmp"; rc=1; }
     done < "$BACKUP_LP_FILE"
-    if [ "$fehlt" = 0 ]; then chmod 600 "$tmp"; mv -f "$tmp" "$BACKUP_LP_FILE"; else rm -f "$tmp"; rc=1; fi
+    # alte und neue Einträge zusammen: weder ein fehlender alter noch ein neuer geht verloren
+    { grep -aE "$muster" "$tmp" || true; } | sort -u > "$tmp.neu" || { rm -f "$tmp" "$tmp.neu"; return 1; }
+    rm -f "$tmp"; chmod 600 "$tmp.neu"; mv -f "$tmp.neu" "$BACKUP_LP_FILE" || return 1
     return "$rc"
 }
 bk_nachloeschen() {   # nach JEDER Rückspielung: wieder aufgetauchte Konten erneut löschen (auch wenn data/ die Einträge nicht mehr hat)
