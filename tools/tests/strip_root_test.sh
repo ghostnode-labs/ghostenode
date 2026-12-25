@@ -32,10 +32,14 @@ systemctl() { echo "systemctl $*" >> "$T/act.log"; return 0; }
 id() { case "${1:-}" in -u) if [ "${2:-}" = darkroom ]; then command id -u; elif [ -n "${2:-}" ]; then return 1; else command id -u; fi ;; *) command id "$@" ;; esac; }
 LISTE='{"v":1,"ok":true,"on":true,"subs":["5","7"]}'
 pxf_web() { echo "$*" >> "$ARGV"; [ "${LISTE_FAIL:-0}" = 1 ] && return 1; case "$*" in *strip-liste*) echo "$LISTE" ;; esac; }
-HALTEN='{"v":1,"ok":true,"halten":[]}'
+HALTEN='{"v":1,"ok":true,"halten":[],"nie":[],"quelle":[],"loeschen":[],"beweis":[]}'
 dr_web_in_mock() { echo "$*" >> "$ARGV"; cat > "$T/meldungen"; [ "${HALTEN_FAIL:-0}" = 1 ] && return 1; echo "$HALTEN"; }
 GNSTRIP=""
-pxf_php_boot_in() { local code=$1; shift; echo "php_boot $*" >> "$ARGV"; printf '%s\n' "$@" > "$T/boot-env"; cat > "$T/boot-in"; echo "noise"; echo "GNSTRIP=$GNSTRIP"; }
+ACT='{"ok":true,"archived":[],"restored":[],"deleted":[],"paths":[]}'; ACT2=''
+pxf_php_boot_in() { local code=$1; shift
+    case "$code" in *GNSTRIPACT*) echo "act" >> "$ARGV"; cat > "$T/auftrag.$(ls "$T" | grep -c '^auftrag')"
+        if [ -n "$ACT2" ] && [ "$(ls "$T" | grep -c '^auftrag')" -ge 2 ]; then echo "GNSTRIPACT=$ACT2"; else echo "GNSTRIPACT=$ACT"; fi; return ;; esac
+    echo "php_boot $*" >> "$ARGV"; printf '%s\n' "$@" > "$T/boot-env"; cat > "$T/boot-in"; echo "noise"; echo "GNSTRIP=$GNSTRIP"; }
 pxf_php_boot() { pxf_php_boot_in "$@" </dev/null; }
 
 # Umgebung einer Darkroom-Instanz (dr_ctx + feste Werte statt pxf_load)
@@ -147,29 +151,64 @@ grep -q '"$CONF_DIR/socialapi-bot.env" "$CONF_DIR/strip-bot.env"' "$HERE/../../s
 # (Erwähnungen von „darkroom/ghoststrip“ in der Sperrliste der GhostSocial-API sind gewollt – geprüft wird, dass sie den Strip-Weg nie benutzt)
 ! grep -rqiE 'stripapi|strip\.php|ghostnode-strip|STRIP_(WEB|BOT)_KEY|GN_STRIP|strip_optin|strip\.env' "$HERE/../../server/socialapi/app.js" "$HERE/../../server/socialapi/lib"; t $(( $? == 0 )) "GhostStrip ist kein Teil der GhostSocial-API (server/socialapi)"
 
-# ---- Meldungen aus dem Darkroom + aufbewahrte Kopien gemeldeter Beiträge
+# ---- Meldungen aus dem Darkroom, Listen der Webseite, aufbewahrte Kopien, Handlungen an der Quelle
 LISTE='{"v":1,"ok":true,"on":true,"subs":["5","7"]}'
+L() { printf '{"v":1,"ok":true,"halten":[%s],"nie":[%s],"quelle":[%s],"loeschen":[%s],"beweis":[%s]}' "${1:-}" "${2:-}" "${3:-}" "${4:-}" "${5:-}"; }
 P1="{\"sid\":101,\"sub\":\"5\",\"user\":\"anna\",\"name\":\"\",\"caption\":\"Fall\",\"at\":1700000300,\"media\":[$(med 1 public/m/a/gut.jpg image/jpeg)]}"
 P2="{\"sid\":102,\"sub\":\"7\",\"user\":\"bea\",\"name\":\"\",\"caption\":\"\",\"at\":1700000200,\"media\":[$(med 6 public/m/a/gut.webp image/webp)]}"
+HALTEN=$(L); DR_STRIP_BEWEIS=$T/beweise; rm -rf "$DR_STRIP_DIR/h"
 GNSTRIP=$(printf '{"ok":true,"posts":[%s,%s],"reports":[{"rid":9,"sid":101,"type":"underage","reporter":"7"},{"rid":10,"sid":999,"type":"underage","reporter":"7"},{"rid":11,"sid":102,"type":"spam","reporter":"x"}]}' "$P1" "$P2")
-( strip_ctx; dr_strip_export ); H1=$(python3 -I -c 'import json,sys; print([p for p in json.load(open(sys.argv[1]))["posts"] if p["sub"]=="5"][0]["id"])' "$IX")
-python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d==[{"rid":9,"id":sys.argv[2],"sub":"5","type":"underage","reporter":"7"}], d' "$T/meldungen" "$H1"; t $(( $? == 0 )) "Meldungen an die Webseite: nur zu exportierten Beiträgen, mit den undurchsichtigen Nummern, nur die vier Gründe"
-[ ! -s "$DR_STRIP_DIR/h/m" ] || true; [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 0 ]; t $(( $? == 0 )) "solange der Beitrag da ist, keine zweite Kopie"
-HALTEN="{\"v\":1,\"ok\":true,\"halten\":[\"$H1\"]}"
-GNSTRIP=$(printf '{"ok":true,"posts":[%s],"reports":[]}' "$P2"); ( strip_ctx; dr_strip_export )
+( strip_ctx; dr_strip_export ); H1=$(python3 -I -c 'import json,sys; print([p for p in json.load(open(sys.argv[1]))["posts"] if p["sub"]=="5"][0]["id"])' "$IX"); Q="\"$H1\""
+python3 -I -c 'import hashlib,json,sys; d=json.load(open(sys.argv[1])); assert d["reports"]==[{"rid":9,"id":sys.argv[2],"sub":"5","type":"underage","reporter":"7"}], d; f=d["files"][sys.argv[2]]; assert f==[{"sha256":hashlib.sha256(open(sys.argv[3],"rb").read()).hexdigest(),"type":"image/jpeg","size":f[0]["size"]}], f; assert d["gone"]==[]' "$T/meldungen" "$H1" "$M/gut.jpg"
+t $(( $? == 0 )) "Meldungen an die Webseite: nur zu exportierten Beiträgen, undurchsichtige Nummern, vier Gründe, bei „minderjährig“ Prüfsumme statt Bild"
+[ "$(stat -c %a "$DR_HOMEDIR/strip-listen")" = 600 ] && [ "$(stat -c %a "$DR_HOMEDIR/strip-ids")" = 600 ]; t $(( $? == 0 )) "Listen und Zuordnung der Nummern: nur root (0600)"
+[ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 0 ]; t $(( $? == 0 )) "solange der Beitrag da ist, keine zweite Kopie"
+HALTEN=$(L "$Q"); GNSTRIP=$(printf '{"ok":true,"posts":[%s],"reports":[]}' "$P2"); ( strip_ctx; dr_strip_export )
 python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert [p["sub"] for p in d["posts"]]==["7"]; h=json.load(open(sys.argv[2])); assert [p["id"] for p in h["posts"]]==[sys.argv[3]] and h["posts"][0]["caption"]=="Fall" and isinstance(h["posts"][0]["since"],int)' "$IX" "$DR_STRIP_DIR/h/index.json" "$H1" \
   && [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 1 ] && [ "$(ls "$DR_STRIP_DIR/m" | wc -l)" = 1 ] && [ "$(stat -c %a "$DR_STRIP_DIR/h/index.json")" = 640 ] && [ "$(stat -c %a "$DR_STRIP_DIR/h")" = 750 ]
 t $(( $? == 0 )) "selbst gelöschter gemeldeter Beitrag: vorhandene Kopie wandert nach h/ (nicht mehr im Index, Rechte 0750/0640)"
-[ "$(cat "$DR_HOMEDIR/strip-halten")" = "$H1" ] && [ "$(stat -c %a "$DR_HOMEDIR/strip-halten")" = 600 ]; t $(( $? == 0 )) "Liste der Webseite gemerkt (0600)"
 : > "$DR_HOMEDIR/panik-down"; ( strip_ctx; dr_strip_export ); leer panik && [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 1 ]; t $(( $? == 0 )) "Not-Aus: alles weg, die aufbewahrte Kopie bleibt"; rm -f "$DR_HOMEDIR/panik-down"
-HALTEN_FAIL=1; ( strip_ctx; dr_strip_export ); HALTEN_FAIL=0; [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 1 ]; t $(( $? == 0 )) "Webseite nimmt Meldungen nicht an → nichts Aufbewahrtes geht verloren"
+HALTEN_FAIL=1; ( strip_ctx; dr_strip_export ); HALTEN_FAIL=0; [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 1 ]; t $(( $? == 0 )) "Webseite nimmt Meldungen nicht an → letzte Listen gelten, nichts Aufbewahrtes geht verloren"
 python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["posts"][0]["since"]-=91*86400; open(p,"w").write(json.dumps(d))' "$DR_STRIP_DIR/h/index.json"
-( strip_ctx; dr_strip_export ); [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 0 ]; t $(( $? == 0 )) "nach 90 Tagen weg, auch wenn die Webseite noch fragt"
-HALTEN='{"v":1,"ok":true,"halten":[]}'
-GNSTRIP=$(printf '{"ok":true,"posts":[%s],"reports":[]}' "$P1"); ( strip_ctx; dr_strip_export ); HALTEN="{\"v\":1,\"ok\":true,\"halten\":[\"$H1\"]}"; ( strip_ctx; dr_strip_export )
-LISTE='{"v":1,"ok":true,"on":true,"subs":[]}'; ( strip_ctx; dr_strip_export ); leer leer && [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 1 ]; t $(( $? == 0 )) "Freigabe zurückgenommen (niemand mehr in der Liste): gemeldete Kopie bleibt"
-HALTEN='{"v":1,"ok":true,"halten":[]}'; ( strip_ctx; dr_strip_export ); [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 0 ] && python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["posts"]==[]' "$DR_STRIP_DIR/h/index.json"; t $(( $? == 0 )) "entschieden → Kopie gelöscht"
-LISTE='{"v":1,"ok":true,"on":true,"subs":["5","7"]}'
+: > "$ARGV"; ( strip_ctx; dr_strip_py putzen "$DR_STRIP_DIR" "${APP_USER:-}" ); [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 0 ] && ! grep -q 'php_boot' "$ARGV"; t $(( $? == 0 )) "Räumen ohne Export: nach 90 Tagen weg"
+# „minderjährig“ (nie): vorhandene Kopie sofort weg, keine neue
+HALTEN=$(L "$Q"); GNSTRIP=$(printf '{"ok":true,"posts":[%s],"reports":[]}' "$P1"); ( strip_ctx; dr_strip_export ); GNSTRIP=$(printf '{"ok":true,"posts":[%s],"reports":[]}' "$P2"); ( strip_ctx; dr_strip_export )
+[ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 1 ]; t $(( $? == 0 )) "(Ausgangslage: Kopie in h/)"
+HALTEN=$(L "" "$Q"); ( strip_ctx; dr_strip_export )
+[ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 0 ] && python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["posts"]==[]' "$DR_STRIP_DIR/h/index.json"; t $(( $? == 0 )) "„minderjährig“: aufbewahrte Kopie sofort gelöscht"
+GNSTRIP=$(printf '{"ok":true,"posts":[%s,%s],"reports":[]}' "$P1" "$P2"); ( strip_ctx; dr_strip_export )
+[ "$(ls "$DR_STRIP_DIR/m" | wc -l)" = 1 ] && ! ls "$DR_STRIP_DIR/m" | grep -q jpg && python3 -I -c 'import json,sys; assert [p["sub"] for p in json.load(open(sys.argv[1]))["posts"]]==["7"]' "$IX"; t $(( $? == 0 )) "„minderjährig“: nie (wieder) eine Kopie, auch wenn das Darkroom den Beitrag noch liefert"
+# an der Quelle verbergen und wieder herstellen
+rm -f "$T"/auftrag*; HALTEN=$(L "$Q" "" "$Q"); ACT='{"ok":true,"archived":{"101":"public"},"restored":[],"deleted":[],"paths":[]}'; ( strip_ctx; dr_strip_export )
+python3 -I -c 'import json,sys; a=json.load(open(sys.argv[1])); assert a=={"archive":[101],"restore":[],"paths":[],"delete":[]}, a; g=json.load(open(sys.argv[2])); assert g=={sys.argv[3]:{"sid":101,"scope":"public"}}, g' "$T/auftrag.0" "$DR_HOMEDIR/strip-gesperrt" "$H1"; t $(( $? == 0 )) "ausgeblendet → im Darkroom archivieren, Stand gemerkt"
+rm -f "$T"/auftrag*; HALTEN=$(L); ACT='{"ok":true,"archived":[],"restored":[101],"deleted":[],"paths":[]}'; ( strip_ctx; dr_strip_export )
+python3 -I -c 'import json,sys; a=json.load(open(sys.argv[1])); assert a["restore"]==[{"sid":101,"scope":"public"}] and a["archive"]==[], a; assert json.load(open(sys.argv[2]))=={}' "$T/auftrag.0" "$DR_HOMEDIR/strip-gesperrt"; t $(( $? == 0 )) "„wieder zeigen“ → im Darkroom wieder herstellen"
+# endgültig löschen (Frist) → Rückmeldung an die Webseite
+rm -f "$T"/auftrag*; HALTEN=$(L "" "$Q" "$Q" "$Q"); ACT='{"ok":true,"archived":[],"restored":[],"deleted":[101],"paths":[]}'; ( strip_ctx; dr_strip_export )
+python3 -I -c 'import json,sys; a=json.load(open(sys.argv[1])); assert a["delete"]==[101] and a["archive"]==[], a; assert json.load(open(sys.argv[2]))["gone"]==[sys.argv[3]]' "$T/auftrag.0" "$DR_HOMEDIR/strip-erledigt" "$H1"; t $(( $? == 0 )) "Frist um → im Darkroom löschen"
+HALTEN_FAIL=1; ( strip_ctx; dr_strip_export ); HALTEN_FAIL=0; grep -q "$H1" "$DR_HOMEDIR/strip-erledigt"; t $(( $? == 0 )) "nicht angekommen → Rückmeldung bleibt liegen"
+HALTEN=$(L "" "$Q" "$Q"); ACT='{"ok":true,"archived":[],"restored":[],"deleted":[],"paths":[]}'; ( strip_ctx; dr_strip_export ); grep -q "\"gone\": \[\"$H1\"\]" "$T/meldungen" && ! grep -q "$H1" "$DR_HOMEDIR/strip-erledigt"; t $(( $? == 0 )) "nächster Lauf meldet „gelöscht“, danach vergessen"
+# Behörde verständigt: erst nur für root ablegen, dann im Darkroom löschen
+rm -f "$T"/auftrag*; HALTEN=$(L "" "$Q" "$Q" "" "$Q"); ACT='{"ok":true,"archived":[],"restored":[],"deleted":[],"paths":{"101":[{"path":"public/m/a/gut.jpg","mime":"image/jpeg"}]}}'; ACT2='{"ok":true,"archived":[],"restored":[],"deleted":[101],"paths":[]}'
+( strip_ctx; dr_strip_export ); ACT2=''
+python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["paths"]==[101]; assert json.load(open(sys.argv[2]))=={"delete":[101]}' "$T/auftrag.0" "$T/auftrag.1" \
+  && [ "$(stat -c %a "$DR_STRIP_BEWEIS")" = 700 ] && [ "$(stat -c %a "$DR_STRIP_BEWEIS/$H1")" = 700 ] && [ "$(stat -c %a "$DR_STRIP_BEWEIS/$H1"/0-*)" = 600 ] && cmp -s "$M/gut.jpg" "$DR_STRIP_BEWEIS/$H1"/0-*
+t $(( $? == 0 )) "Behörde verständigt: Original nur für root (0700/0600), erst danach im Darkroom gelöscht"
+rm -f "$T"/auftrag*; ACT='{"ok":true,"archived":[],"restored":[],"deleted":[],"paths":{"101":[{"path":"public/m/a/link.jpg","mime":"image/jpeg"}]}}'; ( strip_ctx; dr_strip_export )
+[ ! -e "$T/auftrag.1" ]; t $(( $? == 0 )) "Ablage nicht vollständig → nichts im Darkroom löschen"
+ACT='{"ok":true,"archived":[],"restored":[],"deleted":[],"paths":[]}'; HALTEN=$(L); rm -f "$DR_HOMEDIR/strip-gesperrt" "$DR_HOMEDIR/strip-erledigt"
+# Not-Aus-Leeren darf nie am Aufbewahren hängen
+voll() { HALTEN=$(L); GNSTRIP=$(printf '{"ok":true,"posts":[%s,%s],"reports":[]}' "$P1" "$P2"); ( strip_ctx; dr_strip_export ); [ "$(ls "$DR_STRIP_DIR/m" | wc -l)" = 2 ]; }
+notaus() { : > "$DR_HOMEDIR/panik-down"; ( strip_ctx; dr_strip_export ); local r=$?; rm -f "$DR_HOMEDIR/panik-down"; return $r; }
+voll; python3 -I -c 'import json,sys; x=["%024x"%i for i in range(200000)]; json.dump({"halten":x,"nie":[],"quelle":[],"loeschen":[],"beweis":[]},open(sys.argv[1],"w"))' "$DR_HOMEDIR/strip-listen"
+notaus; [ "$(ls "$DR_STRIP_DIR/m" | wc -l)" = 0 ] && python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["posts"]==[]' "$IX"; t $(( $? == 0 )) "200 000 Einträge in der Liste: Not-Aus leert trotzdem"
+voll; printf '{kaputt' > "$IX"; printf '{kaputt' > "$DR_HOMEDIR/strip-listen"; notaus; [ "$(ls "$DR_STRIP_DIR/m" | wc -l)" = 0 ] && python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["posts"]==[]' "$IX"; t $(( $? == 0 )) "kaputter Index und kaputte Listen: Not-Aus leert"
+voll; rm -rf "$DR_STRIP_DIR/h"; printf 'kein Ordner' > "$DR_STRIP_DIR/h"; notaus; [ "$(ls "$DR_STRIP_DIR/m" | wc -l)" = 0 ]; t $(( $? == 0 )) "Aufbewahren nicht schreibbar: Bilder sind trotzdem weg"; rm -f "$DR_STRIP_DIR/h"
+voll; rm -f "$IX.tmp"; mkdir "$IX.tmp"; notaus; [ "$(ls "$DR_STRIP_DIR/m" | wc -l)" = 0 ] && [ ! -f "$IX" ]; t $(( $? == 0 )) "Index nicht schreibbar: alter Index und Bilder weg"; rmdir "$IX.tmp"
+voll; printf '{kaputt' > "$DR_HOMEDIR/strip-listen"; HALTEN_FAIL=1; ( strip_ctx; dr_strip_export ); HALTEN_FAIL=0; leer fehler; t $(( $? == 0 )) "Listen kaputt und Webseite weg: gar nichts exportieren (sonst gälte „nie“ nicht)"
+rm -f "$DR_HOMEDIR/strip-listen"; HALTEN=$(L)
+# Anstoß von der Webseite
+( strip_ctx; dr_strip_export ); mkdir -p "$WEB_DIR/data"; touch -d '-30 seconds' "$IX"; rm -f "$WEB_DIR/data/strip-jetzt"; : > "$ARGV"; ( strip_ctx; dr_strip_wache ); ! grep -q php_boot "$ARGV" && touch "$WEB_DIR/data/strip-jetzt" && ( strip_ctx; dr_strip_wache ) && grep -q php_boot "$ARGV"; t $(( $? == 0 )) "Webseite stößt an → nächste Wache exportiert sofort"
 
 # ---- Darkroom-Abfrage (PHP, Laravel-Attrappe über Arrays): Schema-Annahmen Pixelfed v0.15.2 (Review 2026-12-13) – nur öffentliche, lokale,
 # nicht gelöschte Foto-Beiträge mit verarbeiteten Bildern von OIDC-Konten ohne Sperre/Löschung/Privat/Moderation
@@ -193,7 +232,11 @@ namespace Illuminate\Support\Facades {
         public function get() { $rows = array_values(array_filter(DB::$data[$this->t] ?? [], function ($r) { foreach ($this->f as $f) if (!$f($r)) return false; return true; }));
             usort($rows, function ($a, $b) { foreach ($this->ord as [$c, $d]) { $x = ($a[$c] <=> $b[$c]) * $d; if ($x) return $x; } return 0; });
             return array_map(fn($r) => (object)$r, $this->lim === null ? $rows : array_slice($rows, 0, $this->lim)); }
-        public function first() { return $this->get()[0] ?? null; } }
+        public function first() { return $this->get()[0] ?? null; }
+        private function hits() { return array_keys(array_filter(DB::$data[$this->t] ?? [], function ($r) { foreach ($this->f as $f) if (!$f($r)) return false; return true; })); }
+        public function insert(array $r) { DB::$data[$this->t][] = $r; return true; }
+        public function update(array $v) { foreach ($this->hits() as $k) DB::$data[$this->t][$k] = $v + DB::$data[$this->t][$k]; return 1; }
+        public function delete() { foreach ($this->hits() as $k) unset(DB::$data[$this->t][$k]); return 1; } }
     class DB { public static array $data = []; public static function table($t) { return new GnQ($t); } }
     class Schema { public static string $missing = '';
         public static function hasColumn($t, $c) { return "$t.$c" !== self::$missing && isset(DB::$data[$t][0]) && array_key_exists($c, DB::$data[$t][0]); } }
@@ -251,6 +294,44 @@ for col in statuses.deleted_at statuses.local profiles.unlisted profiles.deleted
     o=$(printf '5' | GN_MISSING=$col php "$T/stripstub.php" "$T/stripcode.php" 2>&1); grep -qx "GNSTRIP={\"ok\":false,\"fehlt\":\"$col\"}" <<<"$o" || t 0 "fehlende Spalte $col → ok=false"
 done; t 1 "fail closed: fehlt eine Pflicht-Spalte (Löschmarke, lokal, Moderation, verarbeitet …) → ok=false, nichts exportiert"
 o=$(printf '' | php "$T/stripstub.php" "$T/stripcode.php" 2>&1); grep -qx 'GNSTRIP={"ok":true,"posts":\[\],"reports":\[\]}' <<<"$o"; t $(( $? == 0 )) "leere Liste → keine Beiträge"
+
+# ---- Handlungen an der Quelle (PHP, Laravel-Attrappe über Arrays)
+php -r 'preg_match("/\nDR_STRIP_ACT=\x27(.*?)\x27\n/s", file_get_contents($argv[1]), $m); file_put_contents($argv[2], $m[1]);' "$HERE/../../server/module/68-darkroom.sh" "$T/actcode.php"
+mkdir -p "$T/app/public/m"; echo bild > "$T/app/public/m/1.jpg"; echo klein > "$T/app/public/m/1s.jpg"; echo bleibt > "$T/app/public/m/2.jpg"
+cat > "$T/actstub.php" <<'PHP'
+<?php
+namespace {
+    $src = file_get_contents($argv[2]);   // Attrappe des Query-Builders aus dem Test oben
+    eval(substr($src, strpos($src, 'namespace Illuminate'), strpos($src, "\nnamespace {") - strpos($src, 'namespace Illuminate')) . "\n");
+}
+PHP
+python3 -I - "$T" <<'PY'
+import sys,re
+T=sys.argv[1]
+stub=open(T+"/stripstub.php").read()
+lib=stub[stub.index("namespace Illuminate"):stub.index("\nnamespace {")]
+open(T+"/actstub.php","w").write("<?php\n"+lib+"""
+namespace {
+    use Illuminate\\Support\\Facades\\DB;
+    function storage_path($p) { return getenv('GN_APP') . '/' . substr($p, 4); }
+    $st = fn($id, $scope) => ['id' => $id, 'profile_id' => 100, 'scope' => $scope, 'visibility' => $scope, 'deleted_at' => null, 'caption' => 'x'];
+    DB::$data = ['statuses' => [$st(1, 'public'), $st(2, 'public'), $st(3, 'archived')], 'status_archiveds' => [['status_id' => 3, 'profile_id' => 100, 'original_scope' => 'public']],
+        'media' => [['id' => 1, 'status_id' => 1, 'media_path' => 'public/m/1.jpg', 'thumbnail_path' => 'public/m/1s.jpg', 'mime' => 'image/jpeg', 'deleted_at' => null],
+            ['id' => 2, 'status_id' => 2, 'media_path' => 'public/m/2.jpg', 'thumbnail_path' => '../../etc/passwd', 'mime' => 'image/jpeg', 'deleted_at' => null]]];
+    eval(file_get_contents($argv[1]));
+    fwrite(STDERR, json_encode(DB::$data));
+}
+""")
+PY
+r=$(echo '{"archive":[2,3,9,"x"],"restore":[{"sid":3,"scope":"public"},{"sid":2,"scope":"evil"}],"paths":[1],"delete":[]}' | GN_APP=$T/app php "$T/actstub.php" "$T/actcode.php" 2>"$T/db.json" | sed -n 's/^GNSTRIPACT=//p')
+python3 -I -c 'import json,sys; r=json.loads(sys.argv[1]); d=json.load(open(sys.argv[2])); S={x["id"]:x for x in d["statuses"].values()} if isinstance(d["statuses"],dict) else {x["id"]:x for x in d["statuses"]}
+assert r["ok"] and r["archived"]=={"2":"public"} and r["restored"]==[3] and r["paths"]=={"1":[{"path":"public/m/1.jpg","mime":"image/jpeg"}]}, r
+assert S[2]["scope"]=="archived" and S[2]["visibility"]=="draft" and S[3]["scope"]=="public" and S[1]["scope"]=="public", S' "$r" "$T/db.json"
+t $(( $? == 0 )) "Quelle: archivieren (mit Stand), wieder herstellen, Pfade nennen; Unsinn wird übergangen ($r)"
+r=$(echo '{"delete":[1,2]}' | GN_APP=$T/app php "$T/actstub.php" "$T/actcode.php" 2>"$T/db.json" | sed -n 's/^GNSTRIPACT=//p')
+[ "$r" = '{"ok":true,"archived":[],"restored":[],"deleted":[1,2],"paths":[]}' ] && [ ! -e "$T/app/public/m/1.jpg" ] && [ ! -e "$T/app/public/m/1s.jpg" ] && [ ! -e "$T/app/public/m/2.jpg" ] && [ -e /etc/passwd ] \
+  && python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert not d["media"] and all(x["deleted_at"] and x["caption"] is None for x in (d["statuses"].values() if isinstance(d["statuses"],dict) else d["statuses"]) if x["id"] in (1,2))' "$T/db.json"
+t $(( $? == 0 )) "Quelle: endgültig löschen (Dateien, Medienzeilen, Text), nie außerhalb von public/ ($r)"
 
 echo "strip_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

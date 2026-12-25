@@ -367,8 +367,14 @@ dr_remove() {   # wie Pixelfed (Daten bleiben außer --daten-loeschen, dann nur 
 #   3. root (Python): Bilder einzeln öffnen (ohne Symlinks auf dem ganzen Weg, nur reguläre Dateien des darkroom-Benutzers mit einem Link,
 #      Signatur = Bildtyp, ≤ 15 MB) → $DR_STRIP_DIR/m/<undurchsichtiger Name> (0640 root:Web-Benutzer); index.json atomar; Übriges gelöscht.
 #   4. Meldungen: offene Meldungen aus dem Darkroom (underage/violence/terrorism/abusive) zu exportierten Beiträgen gehen an die Webseite
-#      (tools/darkroom-oidc.php strip-meldungen); sie nennt zurück, welche gemeldeten Beiträge bis zur Entscheidung aufbewahrt werden. Fällt ein
-#      solcher Beitrag aus dem Export (auch selbst gelöscht), wandert die vorhandene Kopie nach $DR_STRIP_DIR/h (keine neue Kopie) – höchstens 90 Tage.
+#      (tools/darkroom-oidc.php strip-meldungen); sie nennt zurück (Listen mit den undurchsichtigen Nummern, $PXF_HOME/strip-listen):
+#      halten   gemeldeter Beitrag: vorhandene Kopie bleibt bis zur Entscheidung; fällt er aus dem Export, wandert sie nach h/ (höchstens 90 Tage)
+#      nie      „minderjährig“: nie eine Kopie anlegen oder aufbewahren, vorhandene sofort löschen (nur Prüfsummen als Nachweis)
+#      quelle   im Darkroom selbst verbergen (Archiv), „wieder zeigen“ stellt her       loeschen  dort endgültig löschen
+#      beweis   Behörde verständigt: Original nach $DR_STRIP_BEWEIS (nur root), dann im Darkroom gelöscht
+#      Die Webseite stößt mit data/strip-jetzt einen Lauf an (nächste Minute). Meldungen IM Darkroom werden nur im Takt gesehen: löscht die
+#      Person den Beitrag vorher, gehen Meldung und Original verloren (Lücke höchstens etwa $DR_STRIP_EVERY s + eine Minute). Ein Einhängepunkt in
+#      Pixelfed selbst (beim Melden/Löschen/Ändern) hieße dessen Code zu ändern – dafür gibt es keinen Patchrahmen, jedes Update überschriebe ihn.
 #   Not-Aus (Marke der Wache), GhostStrip aus, Webseite/Liste/Darkroom nicht lesbar → leerer Index + alle Bilder weg (fail closed).
 #   Takt: in der Not-Aus-Wache (jede Minute), Export höchstens alle $DR_STRIP_EVERY s; die Webseite filtert zusätzlich LIVE (Freigabe,
 #   Darkroom-Tor, Not-Aus) und nimmt einen Index älter als 10 min nicht an. Schlüssel der zwei Verbraucher: $DR_STRIP_ENV (0640 root:Web-Benutzer,
@@ -378,6 +384,7 @@ DR_STRIP_ENV=${DR_STRIP_ENV:-$CONF_DIR/strip.env}
 DR_STRIP_BOT_ENV=${DR_STRIP_BOT_ENV:-$CONF_DIR/strip-bot.env}
 DR_STRIP_BOT_USER=${DR_STRIP_BOT_USER:-gn-bot}
 DR_STRIP_EVERY=${DR_STRIP_EVERY:-110}
+DR_STRIP_BEWEIS=${DR_STRIP_BEWEIS:-/var/lib/ghostnode-beweise}   # nur root (0700): Originale, zu denen eine Behörde verständigt ist
 # Laravel (Pixelfed v0.15.2 – Schema geprüft am Quelltext des Tags v0.15.2, Review 2026-12-13: database/migrations/*, app/Models/{Status,Profile,
 # Media,User}.php mit SoftDeletes, app/Http/Controllers/RemoteOidcController.php, app/Services/MediaPathService.php):
 #   statuses: visibility UND scope = public (unlisted/private/direct/draft/archived fallen weg), type photo|photo:album, local = 1, keine
@@ -423,6 +430,36 @@ if ($have && $sids) foreach ($DB::table("reports")->whereIn("object_type", ["App
     $reports[] = ["rid" => (int)$r->id, "sid" => (int)$r->object_id, "type" => (string)$r->type, "reporter" => $o ? (string)$o->oidc_id : ""];
 }
 echo PHP_EOL, "GNSTRIP=", json_encode(["ok" => true, "posts" => $posts, "reports" => $reports], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), PHP_EOL;'
+# Handlungen an der Quelle (als darkroom): Auftrag über stdin {archive:[sid], restore:[{sid,scope}], paths:[sid], delete:[sid]}. Verbergen = Archiv wie
+# „Beitrag archivieren“ in Pixelfed (scope archived, Zeile in status_archiveds); Löschen entfernt Dateien, Medienzeilen und den Beitrag.
+DR_STRIP_ACT='$DB = Illuminate\Support\Facades\DB::class;
+$in = json_decode((string)stream_get_contents(STDIN, 4194304), true); $in = is_array($in) ? $in : [];
+$ids = fn($k) => array_values(array_filter(is_array($in[$k] ?? null) ? $in[$k] : [], "is_int"));
+$res = ["ok" => true, "archived" => [], "restored" => [], "deleted" => [], "paths" => []];
+$fresh = function ($id) { if (class_exists("App\\Services\\StatusService")) { try { App\Services\StatusService::del($id, true); } catch (Throwable $e) {} } };
+$row = fn($sid) => $DB::table("statuses")->where("id", $sid)->whereNull("deleted_at")->first();
+foreach ($ids("archive") as $sid) {
+    $s = $row($sid); if (!$s || $s->scope === "archived") continue;
+    $DB::table("status_archiveds")->insert(["status_id" => $sid, "profile_id" => $s->profile_id, "original_scope" => $s->scope, "created_at" => date("Y-m-d H:i:s"), "updated_at" => date("Y-m-d H:i:s")]);
+    $DB::table("statuses")->where("id", $sid)->update(["scope" => "archived", "visibility" => "draft"]);
+    $fresh($sid); $res["archived"][(string)$sid] = $s->scope;
+}
+foreach (is_array($in["restore"] ?? null) ? $in["restore"] : [] as $r) {
+    $sid = $r["sid"] ?? null; $scope = $r["scope"] ?? null; if (!is_int($sid) || !in_array($scope, ["public", "unlisted", "private"], true)) continue;
+    $s = $row($sid);
+    if ($s && $s->scope === "archived") { $DB::table("statuses")->where("id", $sid)->update(["scope" => $scope, "visibility" => $scope]); $DB::table("status_archiveds")->where("status_id", $sid)->delete(); $fresh($sid); }
+    $res["restored"][] = $sid;
+}
+foreach ($ids("paths") as $sid) foreach ($DB::table("media")->where("status_id", $sid)->whereNull("deleted_at")->orderBy("id")->get() as $m) $res["paths"][(string)$sid][] = ["path" => (string)$m->media_path, "mime" => (string)$m->mime];
+foreach ($ids("delete") as $sid) {
+    foreach ($DB::table("media")->where("status_id", $sid)->get() as $m) foreach ([$m->media_path ?? "", $m->thumbnail_path ?? ""] as $p)
+        if (preg_match("#^public/[A-Za-z0-9_./-]{1,300}$#D", (string)$p) && strpos((string)$p, "..") === false) { $f = storage_path("app/" . $p); if (is_file($f) && !is_link($f)) unlink($f); }
+    $DB::table("media")->where("status_id", $sid)->delete();
+    $DB::table("statuses")->where("id", $sid)->update(["deleted_at" => date("Y-m-d H:i:s"), "caption" => null, "scope" => "archived", "visibility" => "draft"]);
+    $DB::table("status_archiveds")->where("status_id", $sid)->delete();
+    $fresh($sid); $res["deleted"][] = $sid;
+}
+echo PHP_EOL, "GNSTRIPACT=", json_encode($res, JSON_UNESCAPED_SLASHES), PHP_EOL;'
 # root: Bilder sicher kopieren + Index schreiben („bauen“) bzw. alles leeren („leeren“). Argumente: Aktion, Ziel, Web-Gruppe, …
 DR_STRIP_PY='import grp, hashlib, hmac, json, os, re, stat, sys, time
 MAX = 15728640; TOTAL = 2147483648; EXT = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp"}
@@ -442,31 +479,52 @@ def write_index(posts, why=""):
     tmp = out + "/index.json.tmp"
     with open(tmp, "w", encoding="utf-8") as f: json.dump({"v": 1, "t": int(time.time()), "aus": why, "posts": posts}, f, ensure_ascii=False, separators=(",", ":"))
     own(tmp, 0o640); os.replace(tmp, out + "/index.json")
-HOLD = set(x for x in os.environ.get("GN_STRIP_HALTEN", "").split(",") if re.fullmatch(r"[0-9a-f]{24}", x))
 def load_posts(f):
     try:
         with open(f, encoding="utf-8") as h: return {p["id"]: p for p in json.load(h)["posts"] if isinstance(p, dict) and re.fullmatch(r"[0-9a-f]{24}", str(p.get("id")))}
     except Exception: return {}
-def hold(new_ids):   # gemeldete Beiträge, die aus dem Export fallen: vorhandene Kopie bis zur Entscheidung nach h/ (höchstens 90 Tage)
+LISTEN = ("halten", "nie", "quelle", "loeschen", "beweis")
+def lists():   # Listen der Webseite aus der Datei; None = nicht lesbar/kaputt (dann wird nichts Aufbewahrtes weggeworfen)
+    f = os.environ.get("GN_STRIP_LISTEN", "")
+    if not f or not os.path.exists(f): return {k: set() for k in LISTEN}
+    try:
+        with open(f, encoding="utf-8") as h: j = json.load(h)
+        return {k: set(x for x in j.get(k, []) if isinstance(x, str) and re.fullmatch(r"[0-9a-f]{24}", x)) for k in LISTEN}
+    except Exception: return None
+def jload(env, leer):
+    try:
+        with open(os.environ.get(env, ""), encoding="utf-8") as h: j = json.load(h)
+        return j if isinstance(j, type(leer)) else leer
+    except Exception: return leer
+def jsave(env, data):
+    f = os.environ.get(env, "")
+    if not f: return
+    fd = os.open(f + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as h: json.dump(data, h)
+    os.replace(f + ".tmp", f)
+def files_of(p): return [m for m in p.get("media", []) if isinstance(m, dict) and re.fullmatch(r"[0-9a-f]{32}\.(jpg|png|gif|webp)", str(m.get("f")))]
+# gemeldete Beiträge, die aus dem Export fallen: vorhandene Kopie bis zur Entscheidung nach h/ (höchstens 90 Tage); „nie“ fliegt sofort heraus
+def hold(new_ids, prev, li, neu=True):
     hdir = out + "/h"
     os.makedirs(hdir + "/m", exist_ok=True)
     for d in (hdir, hdir + "/m"):
         if os.path.islink(d): sys.exit("Ziel ist ein Symlink")
         own(d, 0o750)
-    held, prev, now = load_posts(hdir + "/index.json"), load_posts(out + "/index.json"), int(time.time())
-    for i in HOLD - new_ids:
-        if i in held or i not in prev: continue
-        ms = []
-        for m in prev[i].get("media", []):
-            n = m.get("f") if isinstance(m, dict) else None
-            if not (isinstance(n, str) and re.fullmatch(r"[0-9a-f]{32}\.(jpg|png|gif|webp)", n)): continue
-            src, dst = out + "/m/" + n, hdir + "/m/" + n
-            if os.path.isfile(src) and not os.path.islink(src): os.replace(src, dst)
-            if os.path.isfile(dst): ms.append(m)
-        held[i] = dict(prev[i], media=ms, since=now)
+    held, now = load_posts(hdir + "/index.json"), int(time.time())
+    if neu and li is not None:
+        for i in (li["halten"] - li["nie"]) - new_ids:
+            if i in held or i not in prev: continue
+            ms = []
+            for m in files_of(prev[i]):
+                src, dst = out + "/m/" + m["f"], hdir + "/m/" + m["f"]
+                if os.path.isfile(src) and not os.path.islink(src): os.replace(src, dst)
+                if os.path.isfile(dst): ms.append(m)
+            held[i] = dict(prev[i], media=ms, since=now)
     for i in list(held):
-        if i in new_ids or i not in HOLD or now - int(held[i].get("since", 0)) > 7776000: del held[i]
-    used = set(m["f"] for p in held.values() for m in p["media"])
+        weg = now - int(held[i].get("since", 0)) > 7776000 or i in new_ids
+        if li is not None: weg = weg or i in li["nie"] or (neu and i not in li["halten"])
+        if weg: del held[i]
+    used = set(m["f"] for p in held.values() for m in files_of(p))
     for n in os.listdir(hdir + "/m"):
         if n not in used: os.unlink(hdir + "/m/" + n)
     tmp = hdir + "/index.json.tmp"
@@ -475,29 +533,48 @@ def hold(new_ids):   # gemeldete Beiträge, die aus dem Export fallen: vorhanden
 def sweep(keep):
     n = 0
     for name in os.listdir(out + "/m"):
-        if name not in keep: os.unlink(out + "/m/" + name); n += 1
+        if name not in keep:
+            try: os.unlink(out + "/m/" + name); n += 1
+            except OSError as e: print("nicht löschbar: %s" % e, file=sys.stderr)
     return n
+# Not-Aus, aus, Fehler: erst leerer Index und Bilder weg – das Aufbewahren darf das nie aufhalten oder verhindern
 if act == "leeren":
-    hold(set()); write_index([], sys.argv[4] if len(sys.argv) > 4 else "aus"); print(json.dumps({"posts": 0, "media": 0, "neu": 0, "weg": sweep(set())})); sys.exit(0)
-if act == "melden": saltf = sys.argv[4]
-else: src, uid, saltf = sys.argv[4], int(sys.argv[5]), sys.argv[6]
-if not os.path.lexists(saltf):
-    fd = os.open(saltf, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600); os.write(fd, os.urandom(32).hex().encode()); os.close(fd)
-fd = os.open(saltf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-st = os.fstat(fd)
-if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o077 or st.st_size > 4096: sys.exit("Salz-Datei unsicher")
-salt = os.read(fd, 4096).strip(); os.close(fd)
-if len(salt) < 32: sys.exit("Salz-Datei ungültig")
-def tag(s, n): return hmac.new(salt, s.encode(), hashlib.sha256).hexdigest()[:n]
-if act == "melden":   # Meldungen des Darkrooms → mit den undurchsichtigen Beitrags-Nummern (keine Darkroom-IDs nach außen)
-    d = json.load(sys.stdin)
-    subs = {p["sid"]: p["sub"] for p in d.get("posts", []) if isinstance(p, dict) and isinstance(p.get("sid"), int) and isinstance(p.get("sub"), str)}
-    out_list = []
-    for r in d.get("reports", [])[:500]:
-        if not (isinstance(r, dict) and isinstance(r.get("rid"), int) and r.get("sid") in subs and r.get("type") in ("underage", "violence", "terrorism", "abusive")): continue
-        who = r.get("reporter")
-        out_list.append({"rid": r["rid"], "id": tag("post|%d" % r["sid"], 24), "sub": subs[r["sid"]], "type": r["type"], "reporter": who if isinstance(who, str) and re.fullmatch(r"[1-9][0-9]{0,11}", who) else ""})
-    print(json.dumps(out_list)); sys.exit(0)
+    prev = load_posts(out + "/index.json")
+    try: write_index([], sys.argv[4] if len(sys.argv) > 4 else "aus")
+    except Exception as e:
+        print("Index nicht schreibbar: %s" % e, file=sys.stderr)
+        try: os.unlink(out + "/index.json")
+        except OSError: pass
+    try: hold(set(), prev, lists())
+    except BaseException as e: print("Aufbewahren fehlgeschlagen: %r" % e, file=sys.stderr)
+    print(json.dumps({"posts": 0, "media": 0, "neu": 0, "weg": sweep(set())})); sys.exit(0)
+if act == "putzen":   # ohne Export: Abgelaufenes und „nie“ aus h/ (auch wenn der Export scheitert oder GhostStrip aus ist)
+    if os.path.isdir(out + "/h"): hold(set(), {}, lists(), False)
+    sys.exit(0)
+if act in ("melden", "bauen"): src, uid, saltf = sys.argv[4], int(sys.argv[5]), sys.argv[6]
+else: src, uid, saltf = "", -1, ""
+if act == "auftrag":   # was an der Quelle zu tun ist (Beitrags-Nummern → Darkroom-Nummern über die gemerkte Zuordnung)
+    li, ids, gesperrt = lists(), jload("GN_STRIP_IDS", {}), jload("GN_STRIP_GESPERRT", {})
+    if li is None: li = {k: set() for k in LISTEN}; gesperrt = {}
+    sid = lambda i: ids.get(i) if isinstance(ids.get(i), int) else None
+    weg = li["loeschen"] | li["beweis"]
+    print(json.dumps({"archive": sorted(sid(i) for i in li["quelle"] - weg if sid(i)),
+        "restore": [{"sid": v["sid"], "scope": v["scope"]} for i, v in gesperrt.items() if i not in li["quelle"] | weg],
+        "paths": sorted(sid(i) for i in li["beweis"] if sid(i)), "delete": sorted(sid(i) for i in li["loeschen"] if sid(i))})); sys.exit(0)
+if act == "erledigt":   # Ergebnis der Handlungen merken (auch für die Meldung an die Webseite)
+    r, ids, gesperrt, fertig = json.load(sys.stdin), jload("GN_STRIP_IDS", {}), jload("GN_STRIP_GESPERRT", {}), jload("GN_STRIP_ERLEDIGT", {})
+    rev = {v: k for k, v in ids.items()}
+    for s_, scope in (r.get("archived") or {}).items():
+        if int(s_) in rev: gesperrt[rev[int(s_)]] = {"sid": int(s_), "scope": scope}
+    for x in r.get("restored", []) + r.get("deleted", []): gesperrt.pop(rev.get(x, ""), None)
+    fertig["gone"] = sorted(set(fertig.get("gone", [])) | set(rev[x] for x in r.get("deleted", []) if x in rev))
+    jsave("GN_STRIP_GESPERRT", gesperrt); jsave("GN_STRIP_ERLEDIGT", fertig); sys.exit(0)
+if act == "vergessen":   # die Webseite hat „gone“ angenommen
+    jsave("GN_STRIP_ERLEDIGT", {}); sys.exit(0)
+if act == "sichern":   # Behörde verständigt: Originale nur für root ablegen → Darkroom-Nummern, die danach dort gelöscht werden dürfen
+    r, ids = json.load(sys.stdin), jload("GN_STRIP_IDS", {})
+    rev = {v: k for k, v in ids.items()}
+    dest, src, uid, ok = out, sys.argv[4], int(sys.argv[5]), []
 def magic_ok(mime, b):
     if mime == "image/webp": return len(b) > 12 and b[:4] == b"RIFF" and b[8:12] == b"WEBP"
     return b.startswith({"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG\r\n\x1a\n", "image/gif": b"GIF8"}[mime])
@@ -526,15 +603,63 @@ def read_safe(rel):
         return b if 0 < len(b) <= MAX else None
     finally:
         os.close(f)
+if act == "sichern":
+    for s_, liste in (r.get("paths") or {}).items():
+        i = rev.get(int(s_))
+        if not i: continue
+        d = dest + "/" + i
+        os.makedirs(d, mode=0o700, exist_ok=True); os.chmod(dest, 0o700); os.chmod(d, 0o700)
+        alles = True
+        for n, m in enumerate(liste):
+            b = read_safe(m.get("path", ""))
+            if b is None: alles = False; continue
+            fd = os.open(d + "/%d-%s" % (n, hashlib.sha256(b).hexdigest()), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "wb") as f: f.write(b)
+        if alles: ok.append(int(s_))
+    print(json.dumps({"delete": ok})); sys.exit(0)
+if not os.path.lexists(saltf):
+    fd = os.open(saltf, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600); os.write(fd, os.urandom(32).hex().encode()); os.close(fd)
+fd = os.open(saltf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+st = os.fstat(fd)
+if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o077 or st.st_size > 4096: sys.exit("Salz-Datei unsicher")
+salt = os.read(fd, 4096).strip(); os.close(fd)
+if len(salt) < 32: sys.exit("Salz-Datei ungültig")
+def tag(s, n): return hmac.new(salt, s.encode(), hashlib.sha256).hexdigest()[:n]
+if act == "melden":   # Meldungen des Darkrooms → mit den undurchsichtigen Beitrags-Nummern (keine Darkroom-IDs nach außen), Nachweis ohne Bild
+    d = json.load(sys.stdin)
+    posts = {p["sid"]: p for p in d.get("posts", []) if isinstance(p, dict) and isinstance(p.get("sid"), int) and isinstance(p.get("sub"), str)}
+    li = lists() or {k: set() for k in LISTEN}
+    ids = jload("GN_STRIP_IDS", {})
+    behalten = set().union(*li.values()) | set(jload("GN_STRIP_GESPERRT", {}))
+    ids = {k: v for k, v in ids.items() if k in behalten}
+    ids.update({tag("post|%d" % s_, 24): s_ for s_ in posts}); jsave("GN_STRIP_IDS", ids)
+    out_list, files = [], {}
+    for r in d.get("reports", [])[:500]:
+        if not (isinstance(r, dict) and isinstance(r.get("rid"), int) and r.get("sid") in posts and r.get("type") in ("underage", "violence", "terrorism", "abusive")): continue
+        who, i = r.get("reporter"), tag("post|%d" % r["sid"], 24)
+        out_list.append({"rid": r["rid"], "id": i, "sub": posts[r["sid"]]["sub"], "type": r["type"], "reporter": who if isinstance(who, str) and re.fullmatch(r"[1-9][0-9]{0,11}", who) else ""})
+    nachweis = set(x["id"] for x in out_list if x["type"] == "underage") | li["nie"]
+    for s_, p in posts.items():
+        i = tag("post|%d" % s_, 24)
+        if i not in nachweis: continue
+        for m in (p.get("media") or [])[:10]:
+            b = read_safe(m.get("path", "")) if isinstance(m, dict) else None
+            if b is not None: files.setdefault(i, []).append({"sha256": hashlib.sha256(b).hexdigest(), "type": str(m.get("mime"))[:60], "size": len(b)})
+    print(json.dumps({"reports": out_list, "files": files, "gone": jload("GN_STRIP_ERLEDIGT", {}).get("gone", [])})); sys.exit(0)
 def txt(v, n): return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", v)[:n] if isinstance(v, str) else ""
 d = json.load(sys.stdin)
 allowed = set(x for x in os.environ.get("GN_STRIP_SUBS", "").split(",") if re.fullmatch(r"[1-9][0-9]{0,11}", x))   # nur Konten der Liste der Webseite
 if d.get("ok") is not True or not isinstance(d.get("posts"), list): sys.exit("Antwort des Darkrooms ungültig")
 posts, keep, new, total = [], set(), 0, 0
+li = lists()
+if li is None: sys.exit("Listen der Webseite nicht lesbar")   # sonst würde „nie“ nicht gelten – lieber gar nichts exportieren
+weg = li["nie"] | li["quelle"]
+prev = load_posts(out + "/index.json")
 for p in sorted([x for x in d["posts"] if isinstance(x, dict)], key=lambda x: x.get("at") if isinstance(x.get("at"), int) else 0, reverse=True)[:300]:
     sub, user, sid, at = p.get("sub"), p.get("user"), p.get("sid"), p.get("at")
     if not (isinstance(sub, str) and sub in allowed and isinstance(user, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", user)
             and isinstance(sid, int) and sid > 0 and isinstance(at, int) and at > 0 and isinstance(p.get("media"), list)): continue
+    if tag("post|%d" % sid, 24) in weg: continue   # ausgeblendet oder „minderjährig“: gar nicht erst kopieren
     ms = []
     for m in p["media"][:10]:
         if not isinstance(m, dict) or m.get("mime") not in EXT or not isinstance(m.get("mid"), int) or not isinstance(m.get("path"), str): continue
@@ -551,7 +676,8 @@ for p in sorted([x for x in d["posts"] if isinstance(x, dict)], key=lambda x: x.
         w, h = m.get("w"), m.get("h")
         ms.append({"f": name, "mime": m["mime"], "w": w if isinstance(w, int) and 0 <= w <= 20000 else 0, "h": h if isinstance(h, int) and 0 <= h <= 20000 else 0, "alt": txt(m.get("alt"), 1000)})
     if ms: posts.append({"id": tag("post|%d" % sid, 24), "sub": sub, "user": user, "name": txt(p.get("name"), 80), "caption": txt(p.get("caption"), 2200), "at": at, "media": ms})
-hold(set(p["id"] for p in posts))
+try: hold(set(p["id"] for p in posts), prev, li)
+except Exception as e: print("Aufbewahren fehlgeschlagen: %r" % e, file=sys.stderr)
 write_index(posts)
 print(json.dumps({"posts": len(posts), "media": len(keep), "neu": new, "weg": sweep(keep)}))'
 dr_strip_env() {   # Schlüssel der zwei Verbraucher (bleiben, solange gültig) + Export-Ordner; neuer Bot-Schlüssel → Bot neu starten (liest ihn beim Start)
@@ -576,20 +702,43 @@ dr_strip_env() {   # Schlüssel der zwei Verbraucher (bleiben, solange gültig) 
 }
 dr_strip_leeren() {   # dr_strip_leeren GRUND – leerer Index, alle Bilder weg (Not-Aus, aus, Fehler)
     [ -d "$DR_STRIP_DIR" ] || install -d -m 0750 "$DR_STRIP_DIR"
-    GN_STRIP_HALTEN=$(dr_strip_haltliste) python3 -I -c "$DR_STRIP_PY" leeren "$DR_STRIP_DIR" "${APP_USER:-}" "$1" > /dev/null 2>>"$PXF_LOG" || warn "GhostStrip: Index ließ sich nicht leeren ($DR_STRIP_DIR) – die Webseite nimmt ihn nach 10 min ohnehin nicht mehr an."
+    GN_STRIP_LISTEN=${PXF_HOME:-/nonexistent}/strip-listen python3 -I -c "$DR_STRIP_PY" leeren "$DR_STRIP_DIR" "${APP_USER:-}" "$1" > /dev/null 2>>"$PXF_LOG" || warn "GhostStrip: Index ließ sich nicht leeren ($DR_STRIP_DIR) – die Webseite nimmt ihn nach 10 min ohnehin nicht mehr an."
     return 0
 }
 dr_web_in() { ( cd /tmp && setsid -w runuser -u "$APP_USER" -- "$@" ) 200>&- 9>&- 7>&-; }   # wie pxf_web, aber mit stdin
-dr_strip_haltliste() { head -c 200000 "${PXF_HOME:-/nonexistent}/strip-halten" 2>/dev/null || true; }   # zuletzt von der Webseite genannt
-dr_strip_halten() {   # stdin = Meldungen (JSON-Liste) → Webseite; ihre Antwort = Beiträge, die bis zur Entscheidung aufbewahrt werden. 1 = nicht erreicht
-    local out ids
+dr_strip_py() {   # dr_strip_py AKTION [Argumente …] – das Python-Werkzeug mit den gemerkten Dateien
+    local akt=$1; shift
+    GN_STRIP_LISTEN=$PXF_HOME/strip-listen GN_STRIP_IDS=$PXF_HOME/strip-ids GN_STRIP_GESPERRT=$PXF_HOME/strip-gesperrt GN_STRIP_ERLEDIGT=$PXF_HOME/strip-erledigt \
+        python3 -I -c "$DR_STRIP_PY" "$akt" "$@" 2>>"$PXF_LOG"
+}
+dr_strip_halten() {   # stdin = Meldungen → Webseite; ihre Listen werden gemerkt. 1 = nicht erreicht (dann gelten die letzten weiter)
+    local out listen
     out=$(dr_web_in timeout 60 php "$WEB_DIR/$PXF_TOOL" strip-meldungen 2>/dev/null) || return 1
-    ids=$(printf '%s' "$out" | python3 -I -c 'import json,re,sys
+    listen=$(printf '%s' "$out" | python3 -I -c 'import json,re,sys
 j=json.load(sys.stdin)
-assert j.get("v")==1 and j.get("ok") is True and isinstance(j.get("halten"),list)
-assert all(isinstance(x,str) and re.fullmatch(r"[0-9a-f]{24}",x) for x in j["halten"])
-print(",".join(j["halten"]))' 2>/dev/null) || return 1
-    ( umask 077; printf '%s' "$ids" > "$PXF_HOME/strip-halten" )
+assert j.get("v")==1 and j.get("ok") is True
+l={}
+for k in ("halten","nie","quelle","loeschen","beweis"):
+    assert isinstance(j.get(k),list) and all(isinstance(x,str) and re.fullmatch(r"[0-9a-f]{24}",x) for x in j[k])
+    l[k]=j[k]
+print(json.dumps(l))' 2>/dev/null) || return 1
+    ( umask 077; printf '%s\n' "$listen" > "$PXF_HOME/strip-listen.neu" ) && mv -f "$PXF_HOME/strip-listen.neu" "$PXF_HOME/strip-listen" || return 1
+    dr_strip_py vergessen "$DR_STRIP_DIR" "${APP_USER:-}" || true
+}
+dr_strip_act() { pxf_php_boot_in "$DR_STRIP_ACT" 2>>"$PXF_LOG" 7>&- | sed -n 's/^GNSTRIPACT=//p' | tail -n 1; }   # stdin = Auftrag
+dr_strip_quelle() {   # dr_strip_quelle UID – an der Quelle verbergen/herstellen/löschen, was die Webseite genannt hat (nie bei Not-Aus)
+    local auftrag erg weg
+    auftrag=$(dr_strip_py auftrag "$DR_STRIP_DIR" "${APP_USER:-}") || return 0
+    case "$auftrag" in *'"archive": [], "restore": [], "paths": [], "delete": []'*) return 0 ;; esac
+    erg=$(dr_strip_act <<<"$auftrag")
+    case "$erg" in '{"ok":true,'*) ;; *) warn "GhostStrip: Handlung im Darkroom fehlgeschlagen (Protokoll: $PXF_LOG) – nächster Lauf."; return 0 ;; esac
+    dr_strip_py erledigt "$DR_STRIP_DIR" "${APP_USER:-}" <<<"$erg" || return 0
+    case "$erg" in *'"paths":[]'*) return 0 ;; esac
+    install -d -m 0700 "$DR_STRIP_BEWEIS"
+    weg=$(printf '%s' "$erg" | dr_strip_py sichern "$DR_STRIP_BEWEIS" "" "$PXF_DIR" "$1") || return 0
+    case "$weg" in *'"delete": []'*) return 0 ;; esac
+    erg=$(dr_strip_act <<<"$weg")   # erst nach der sicheren Ablage im Darkroom löschen
+    case "$erg" in '{"ok":true,'*) dr_strip_py erledigt "$DR_STRIP_DIR" "${APP_USER:-}" <<<"$erg" || true ;; esac
 }
 dr_strip_subs() {   # Liste der Webseite → „AUS“ oder Komma-Liste (auch leer); Rückgabe 1 = nicht lesbar/ungültig
     local out
@@ -611,27 +760,38 @@ dr_strip_export() {   # dr_strip_export [auto] – Export jetzt (eigene Sperre; 
         [ -f "$DR_STRIP_ENV" ] || { dr_strip_leeren schluessel; return 0; }
         { want web && [ -f "$WEB_DIR/$PXF_TOOL" ]; } || { dr_strip_leeren webseite; return 0; }
         subs=$(dr_strip_subs) || { [ "${1:-}" = auto ] || warn "GhostStrip: Liste der Webseite nicht lesbar – Index geleert."; dr_strip_leeren liste; return 0; }
-        [ "$subs" = AUS ] && { dr_strip_halten <<<'[]' || true; dr_strip_leeren aus; return 0; }
-        [ -n "$subs" ] || { dr_strip_halten <<<'[]' || true; dr_strip_leeren leer; return 0; }
+        if [ "$subs" = AUS ] || [ -z "$subs" ]; then   # nichts zu exportieren – Fristen und Handlungen an der Quelle laufen trotzdem
+            dr_strip_halten <<<"{\"gone\":$(dr_strip_gone)}" || true
+            uid=$(id -u "$PXF_USER" 2>/dev/null) && dr_strip_quelle "$uid"
+            if [ "$subs" = AUS ]; then dr_strip_leeren aus; else dr_strip_leeren leer; fi
+            return 0
+        fi
         res=$(pxf_php_boot_in "$DR_STRIP_PHP" <<<"$subs" 2>>"$PXF_LOG" 7>&-) || res=""   # Liste über stdin (nicht in argv)
         res=$(sed -n 's/^GNSTRIP=//p' <<<"$res" | tail -n 1)
         case "$res" in '{"ok":true,'*) ;; *) warn "GhostStrip: Darkroom-Abfrage fehlgeschlagen (Protokoll: $PXF_LOG) – Index geleert."; dr_strip_leeren fehler; return 0 ;; esac
         [ -f "$PXF_HOME/panik-down" ] && { dr_strip_leeren panik; return 0; }   # Not-Aus während der Abfrage
         uid=$(id -u "$PXF_USER" 2>/dev/null) || { dr_strip_leeren fehler; return 0; }
-        meld=$(printf '%s' "$res" | python3 -I -c "$DR_STRIP_PY" melden "$DR_STRIP_DIR" "${APP_USER:-}" "$PXF_HOME/strip-salt" 2>>"$PXF_LOG") || meld='[]'
+        meld=$(printf '%s' "$res" | dr_strip_py melden "$DR_STRIP_DIR" "${APP_USER:-}" "$PXF_DIR" "$uid" "$PXF_HOME/strip-salt") || meld='{}'
         dr_strip_halten <<<"$meld" || { [ "${1:-}" = auto ] || warn "GhostStrip: Meldungen ließen sich nicht an die Webseite geben – nächster Lauf."; }
-        if ! printf '%s' "$res" | GN_STRIP_HALTEN=$(dr_strip_haltliste) GN_STRIP_SUBS=$subs python3 -I -c "$DR_STRIP_PY" bauen "$DR_STRIP_DIR" "${APP_USER:-}" "$PXF_DIR" "$uid" "$PXF_HOME/strip-salt" > "$PXF_HOME/.strip.out" 2>>"$PXF_LOG"; then
+        dr_strip_quelle "$uid"
+        if ! printf '%s' "$res" | GN_STRIP_SUBS=$subs dr_strip_py bauen "$DR_STRIP_DIR" "${APP_USER:-}" "$PXF_DIR" "$uid" "$PXF_HOME/strip-salt" > "$PXF_HOME/.strip.out"; then
             warn "GhostStrip: Export fehlgeschlagen (Protokoll: $PXF_LOG) – Index geleert."; dr_strip_leeren fehler; return 0
         fi
         [ "${1:-}" = auto ] || ok "GhostStrip: $(cat "$PXF_HOME/.strip.out" 2>/dev/null)"
     } 7>"$PXF_HOME/.strip.lock"
     return 0
 }
+dr_strip_gone() {   # an der Quelle gelöschte, noch nicht gemeldete Nummern als JSON-Liste
+    python3 -I -c 'import json,sys
+try: print(json.dumps(json.load(open(sys.argv[1])).get("gone",[])))
+except Exception: print("[]")' "$PXF_HOME/strip-erledigt"
+}
 dr_strip_wache() {   # aus der Not-Aus-Wache (jede Minute): Not-Aus sofort leeren, sonst Export höchstens alle $DR_STRIP_EVERY s
     dr_installed && [ -f "$DR_STRIP_ENV" ] || return 0
+    dr_strip_py putzen "$DR_STRIP_DIR" "${APP_USER:-}" || true   # aufbewahrte Kopien räumen – auch wenn der Export gerade nicht läuft
     if [ -f "$PXF_HOME/panik-down" ]; then dr_strip_export auto; return 0; fi
     local t; t=$(stat -c %Y "$DR_STRIP_DIR/index.json" 2>/dev/null || echo 0)
-    [ $(( $(date +%s) - t )) -ge "$DR_STRIP_EVERY" ] || return 0
+    [ $(( $(date +%s) - t )) -ge "$DR_STRIP_EVERY" ] || [ "$WEB_DIR/data/strip-jetzt" -nt "$DR_STRIP_DIR/index.json" ] || return 0
     dr_strip_export auto
 }
 dr_strip_cmd() {   # ghostnode darkroom strip [status|export]

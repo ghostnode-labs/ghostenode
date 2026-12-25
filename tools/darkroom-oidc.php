@@ -11,8 +11,8 @@
  *   php tools/darkroom-oidc.php liste      {"v":1,"ok":true,"subs":[…],"gesperrt":[…]} – „gesperrt“ = gesperrt/gebannt/abgelaufen ODER ohne
  *       Verified 18+ (sofort gesperrt, ohne Grenze je Lauf); Not-Aus zählt hier nicht (der schaltet die ganze Instanz ab)
  *   php tools/darkroom-oidc.php zustand    {"v":1,"panik":bool,"wartung":bool,"sperre":"hart|weich"} – Not-Aus/Wartung der Webseite (ghostnode darkroom wache)
- *   php tools/darkroom-oidc.php strip-meldungen  (stdin: [{rid,id,sub,type,reporter}]) {"v":1,"ok":true,"halten":[…]} – Meldungen aus GhostStrip
- *       aufnehmen; halten = Beitrags-Nummern mit offener Meldung (höchstens 90 Tage), deren vorhandene Kopie der Export aufbewahrt
+ *   php tools/darkroom-oidc.php strip-meldungen  (stdin: {reports,files,gone,sealed}) → {"v":1,"ok":true,"halten":[…],"nie":[…],"quelle":[…],
+ *       "loeschen":[…],"beweis":[…]} – Meldungen aus GhostStrip aufnehmen und sagen, was mit gemeldeten Beiträgen zu tun ist (gwf_strip_lists)
  *   php tools/darkroom-oidc.php strip-liste  {"v":1,"ok":true,"on":bool,"subs":[…]} – 🔞 GhostStrip: Konten mit Freigabe (strip_optin), die gerade ein
  *       Darkroom-Konto haben dürften; GhostStrip aus/Not-Aus/Wartung → on=false, keine (inc/modules/strip.php strip_export_subs)
  *   php tools/darkroom-oidc.php sperre [--modus=hart|weich]
@@ -63,9 +63,9 @@ try {
     }
     if ($cmd === 'strip-meldungen') {   // 🔞 Meldungen aus GhostStrip (Root, 68-darkroom.sh, JSON-Liste über stdin) → Antwort: Beiträge, die aufbewahrt werden
         require_once __DIR__ . '/../inc/modules/gwfmod.php';
-        $in = json_decode((string)stream_get_contents(STDIN, 1048576), true, 4);
+        $in = json_decode((string)stream_get_contents(STDIN, 8388608), true, 6);
         if (!is_array($in)) throw new InvalidArgumentException('Liste nicht lesbar.');
-        echo json_encode(['v' => 1, 'ok' => true, 'halten' => gwf_strip_inbound($in)]), "\n";
+        echo json_encode(['v' => 1, 'ok' => true] + gwf_strip_inbound($in)), "\n";
         exit(0);
     }
     if ($cmd === 'sperre') {
