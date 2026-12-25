@@ -292,8 +292,11 @@ function ch_action(array $acc, string $a, array $in): array {
             // Einmal-Schlüssel vorher lesen; ein ungültiger bricht ab, die davor zählen (App wie bisher: das Gerät ist trotzdem angemeldet)
             $opks = []; $opkErr = null;
             foreach (array_slice((array)($in['opks'] ?? []), 0, 100) as $o) {
-                try { $opks[] = [(int)($o['id'] ?? 0), base64_encode(ch_x25519((string)($o['pub'] ?? '')))]; }
+                try { ch_key((string)($o['pub'] ?? '')); }
                 catch (NxError $e) { $opkErr = $e; break; }
+                // unbrauchbarer Punkt: nur diesen Schlüssel nicht speichern (kein Fehler für die App), der Browser bekommt ihn zurückgemeldet
+                try { $opks[] = [(int)($o['id'] ?? 0), base64_encode(ch_x25519((string)($o['pub'] ?? '')))]; }
+                catch (NxError $e) { if ($web) $opkErr = $e; continue; }
                 if ($web && (!is_int($o['id'] ?? null) || $o['id'] < 1)) $opkErr = new CcError(400, 'Einmal-Schlüssel ungültig.', 'opks');
             }
             if ($web) { if ($opkErr) throw $opkErr; usort($opks, fn($x, $y) => $x[0] <=> $y[0]); }
