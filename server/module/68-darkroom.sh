@@ -454,7 +454,7 @@ echo PHP_EOL, "GNSTRIP=", json_encode(["ok" => true, "posts" => $posts, "reports
 DR_STRIP_ACT='$DB = Illuminate\Support\Facades\DB::class;
 $in = json_decode((string)stream_get_contents(STDIN, 4194304), true); $in = is_array($in) ? $in : [];
 $ids = fn($k) => array_values(array_filter(is_array($in[$k] ?? null) ? $in[$k] : [], "is_int"));
-$res = ["ok" => true, "archived" => [], "restored" => [], "deleted" => [], "failed" => [], "paths" => []];
+$res = ["ok" => true, "archived" => [], "restored" => [], "deleted" => [], "failed" => [], "paths" => [], "absent" => []];
 $fresh = function ($id) { if (class_exists("App\\Services\\StatusService")) { try { App\Services\StatusService::del($id, true); } catch (Throwable $e) {} } };
 $row = fn($sid) => $DB::table("statuses")->where("id", $sid)->whereNull("deleted_at")->first();
 foreach ($ids("archive") as $sid) {
@@ -469,7 +469,11 @@ foreach (is_array($in["restore"] ?? null) ? $in["restore"] : [] as $r) {
     if ($s && $s->scope === "archived") { $DB::table("statuses")->where("id", $sid)->update(["scope" => $scope, "visibility" => $scope]); $DB::table("status_archiveds")->where("status_id", $sid)->delete(); $fresh($sid); }
     $res["restored"][] = $sid;
 }
-foreach ($ids("paths") as $sid) foreach ($DB::table("media")->where("status_id", $sid)->whereNull("deleted_at")->orderBy("id")->get() as $m) $res["paths"][(string)$sid][] = ["path" => (string)$m->media_path, "mime" => (string)$m->mime];
+foreach ($ids("paths") as $sid) {   // „absent“: es gibt dort kein Bild mehr (z. B. von der Person selbst gelöscht) – dann lässt sich nichts ablegen
+    $n = 0;
+    foreach ($DB::table("media")->where("status_id", $sid)->whereNull("deleted_at")->orderBy("id")->get() as $m) { $res["paths"][(string)$sid][] = ["path" => (string)$m->media_path, "mime" => (string)$m->mime]; $n++; }
+    if (!$n) $res["absent"][] = $sid;
+}
 foreach ($ids("delete") as $sid) {   // „deleted“ = gelöscht oder nicht (mehr) vorhanden; bleibt eine Datei liegen, „failed“ (Zeilen bleiben für den nächsten Lauf)
     $left = false;   // nur eigene Pfade werden angefasst; Fremdes (außerhalb public/) wird übergangen
     foreach ($DB::table("media")->where("status_id", $sid)->get() as $m) foreach ([$m->media_path ?? "", $m->thumbnail_path ?? ""] as $p) {
@@ -596,7 +600,7 @@ if act == "erledigt":   # Ergebnis der Handlungen merken (auch für die Meldung 
         if i in gesperrt: fertig["reopened"] = sorted(set(fertig.get("reopened", [])) | {i})   # schon verborgen gewesen: die Person hat es aufgehoben
         gesperrt[i] = {"sid": int(s_), "scope": scope}
     for x in r.get("restored", []) + r.get("deleted", []): gesperrt.pop(rev.get(x, ""), None)
-    fertig["gone"] = sorted(set(fertig.get("gone", [])) | set(rev[x] for x in r.get("deleted", []) if x in rev))
+    fertig["gone"] = sorted(set(fertig.get("gone", [])) | set(rev[x] for x in r.get("deleted", []) + r.get("absent", []) if x in rev))
     jsave("GN_STRIP_GESPERRT", gesperrt); jsave("GN_STRIP_ERLEDIGT", fertig); sys.exit(0)
 if act == "vergessen":   # die Webseite hat „gone“ und „reopened“ angenommen
     jsave("GN_STRIP_ERLEDIGT", {}); sys.exit(0)

@@ -24,6 +24,7 @@ function admin_gwf_post(string $act, array $in, ?array $me = null): string {
         if ($do === 'block') return gwf_reporter_block($me, $id);
         if ($do === 'unblock') return gwf_reporter_unblock($me, (string)($in['key'] ?? ''));
         if ($do === 'unlock') return gwf_share_unlock($me, $id);
+        if ($do === 'seal') return gwf_seal_now($me, $id);
         if ($do === 'authority' || $do === 'authority_off') return gwf_authority($me, $id, $do === 'authority', (string)($in['case'] ?? ''));
         return gwf_decide($me, $id, $do, (int)($in['seen'] ?? 0));
     } catch (GwfError $e) { throw new InvalidArgumentException($e->getMessage()); }
@@ -52,7 +53,7 @@ function gwf_h_evidence(array $g, array $ev, ?array $a, callable $when): string 
         . '<li>Beitrag vom ' . ((int)$ev['posted'] ? $when((int)$ev['posted']) : 'unbekannt') . ' · gemeldet ' . $when((int)$ev['reported']) . ' · Grund: ' . e(GWF_REPORT_REASONS['minor']) . '</li>';
     foreach ((array)json_decode((string)$ev['files'], true) as $f) $h .= '<li>Datei: ' . e((string)($f['type'] ?? '')) . ', ' . (int)($f['size'] ?? 0) . ' Byte, SHA-256 ' . e((string)($f['sha256'] ?? '')) . '</li>';
     $h .= '</ul>';
-    if ((int)$ev['gone_at']) $h .= (int)$ev['missing'] ? '<p>Original dort nicht mehr vorhanden (festgestellt am ' . $when((int)$ev['gone_at']) . ') – nicht durch diese Frist gelöscht.</p>' : '<p>Original gelöscht am ' . $when((int)$ev['gone_at']) . '.</p>';
+    if ((int)$ev['gone_at']) $h .= (int)$ev['missing'] ? '<p>Original nicht mehr vorhanden (festgestellt am ' . $when((int)$ev['gone_at']) . ') – nicht durch diese Frist gelöscht.</p>' : '<p>Original gelöscht am ' . $when((int)$ev['gone_at']) . '.</p>';
     elseif ((int)$ev['missing'] === 2) $h .= '<p>Original auf dem Server nicht auffindbar – nicht als gelöscht bestätigt. Bitte in GhostStrip selbst nachsehen.</p>';
     elseif ((int)$ev['authority_at']) $h .= '<p>Behörde verständigt am ' . $when((int)$ev['authority_at']) . ($ev['case_no'] !== '' ? ' · Aktenzeichen ' . e((string)$ev['case_no']) : '') . ' – Löschung angehalten.</p>';
     elseif ((int)$ev['released_at']) $h .= '<p>Löschung freigegeben am ' . $when((int)$ev['released_at']) . ' – der Server hat sie noch nicht bestätigt.</p>';
@@ -133,8 +134,8 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
         $h .= '<div class="panel sz-m"><div class="panel-title"><span>// ' . ($g['urgent'] ? 'Dringend · ' : '') . e(GWF_SRC_LABEL[$g['src']] ?? $g['src']) . ' · ' . $when($g['created']) . '</span></div>';
         if ($minor) $h .= '<p role="alert"><b>' . gn_ui('warnung') . ' ' . e(GWF_MINOR_HINT) . '</b></p>';
         $ev = $g['evidence'];
-        if ($ev) {
-            $h .= gwf_h_evidence($g, $ev, $a, $when);
+        if ($g['minor']) {   // auch ohne Nachweis (gesperrte Person): Inhalt erst auf Öffnen
+            if ($ev) $h .= gwf_h_evidence($g, $ev, $a, $when);
             if (in_array($gwOpen, array_column($g['reports'], 'id'), true) && ($op = gwf_mod_open($me, $gwOpen))) $p = $op;
             elseif (!$g['own']) $h .= '<p><a class="btn btn-sm" style="min-height:44px" href="admin.php?tab=meld18&amp;gw=' . $g['id'] . '" onclick="return confirm(\'' . e(GWF_MINOR_HINT) . '\')">Inhalt öffnen</a></p>';
         }
@@ -147,7 +148,7 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
         foreach ($p['media'] as $i => $m) $h .= '<a class="btn btn-sm" style="min-height:44px" href="admin.php?tab=meld18&amp;r=' . $g['id'] . '&amp;gwf_img=' . e($m) . '" target="_blank" rel="noopener noreferrer"' . ($minor ? ' onclick="return confirm(\'' . e(GWF_MINOR_HINT) . '\')"' : '') . '>Bild ' . ($i + 1) . ' ansehen</a> ';
         $h .= '<ul>';
         foreach ($g['reports'] as $r) {
-            $h .= '<li style="overflow-wrap:anywhere">' . e(GWF_REPORT_REASONS[$r['reason']] ?? $r['reason']) . ' · ' . $when($r['created']) . ($r['note'] !== '' ? ' · „' . e($r['note']) . '“' : '')
+            $h .= '<li style="overflow-wrap:anywhere">' . e(GWF_REPORT_REASONS[$r['reason']] ?? $r['reason']) . ' · ' . $when($r['created']) . ($r['by_blocked'] ? ' · <b>von gesperrter Person gemeldet</b>' : '') . ($r['note'] !== '' ? ' · „' . e($r['note']) . '“' : '')
                 . ($r['dismissed'] ? ' <span class="muted small">(frühere Meldungen dieser Person ohne Befund: ' . $r['dismissed'] . ')</span>' : '')
                 . ($r['can_block'] ? gwf_h_btn('block', $r['id'], 'Melden dieser Person bremsen', '', 'Ihre Meldungen blenden dann nichts mehr sofort aus. Weiter?') : '') . '</li>';
         }
@@ -164,11 +165,16 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
             . '</div></div>';
     }
     if ($d['authority']) {
-        $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Behörde verständigt</span></div><p class="muted small">Löschung angehalten. „Nur root“ steht nur dort, wo das Original wirklich versiegelt ist.</p>';
-        foreach ($d['authority'] as $x) $h .= '<div>' . e(GWF_SRC_LABEL[$x['src']] ?? $x['src']) . ' · ' . $when($x['at']) . ($x['case'] !== '' ? ' · Aktenzeichen ' . e($x['case']) : '')
-            . ($x['sealed'] ? ' · Original versiegelt, nur noch der Server-Betreiber (root) kann es lesen' : ($x['src'] === 'social' ? ' · Original bleibt in GhostSocials zurückgehalten (nicht versiegelt)' : ' · noch nicht versiegelt'))
-            . (!$x['sealed'] && $x['src'] === 'comm' && !$x['own'] ? gwf_h_btn('authority', $x['id'], 'Jetzt versiegeln', '', '', ['case' => $x['case']]) : '')
-            . ($x['own'] ? '' : gwf_h_btn('authority_off', $x['id'], 'Löschung wieder freigeben', '', 'Das Original wird dann gelöscht. Weiter?')) . '</div>';
+        $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Behörde verständigt</span></div><p class="muted small">„Nur root“ steht nur dort, wo das Original wirklich versiegelt ist.</p>';
+        foreach ($d['authority'] as $x) {
+            $at = $x['sealed_at'] ? $when($x['sealed_at']) : '';
+            $state = $x['gone'] ? 'Original nicht mehr vorhanden' : 'Löschung angehalten · ' . ($x['src'] === 'social' ? 'Original bleibt in GhostSocials zurückgehalten (nicht versiegelt)'
+                : ['ja' => 'Original versiegelt, nur noch der Server-Betreiber (root) kann es lesen', 'alt' => 'versiegelt, zuletzt bestätigt am ' . $at . ', seitdem nicht bestätigt',
+                    'fehlt' => 'Ablage fehlt' . ($at !== '' ? ' (zuletzt bestätigt am ' . $at . ')' : ''), 'nein' => 'noch nicht versiegelt'][$x['sealed']]);
+            $h .= '<div>' . e(GWF_SRC_LABEL[$x['src']] ?? $x['src']) . ' · ' . $when($x['at']) . ($x['case'] !== '' ? ' · Aktenzeichen ' . e($x['case']) : '') . ' · ' . $state
+                . ($x['sealed'] !== 'ja' && $x['src'] === 'comm' && !$x['own'] && !$x['gone'] ? gwf_h_btn('seal', $x['id'], 'Jetzt versiegeln') : '')
+                . ($x['own'] ? '' : gwf_h_btn('authority_off', $x['id'], 'Löschung wieder freigeben', '', 'Das Original wird dann gelöscht. Weiter?')) . '</div>';
+        }
         $h .= '</div>';
     }
     if ($d['pending']) $h .= '<div class="panel sz-s"><div class="panel-title"><span>// Ausstehend</span></div><p>' . gn_ui('warnung') . ' Freigabe in GhostSocials noch nicht angekommen: ' . (int)$d['pending'] . '. Sie wird nachgeholt.</p></div>';

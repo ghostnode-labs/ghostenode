@@ -66,7 +66,7 @@ function gwf_schema(): void {
     static $done = false;
     if ($done) return;
     $db = site_db();
-    if (setting('gwf_schema', '0') !== '6' || !in_array('gwf_jobs', db_tables($db), true)) {
+    if (setting('gwf_schema', '0') !== '7' || !in_array('gwf_jobs', db_tables($db), true)) {
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share (user_id INTEGER NOT NULL, src TEXT NOT NULL, uname TEXT NOT NULL DEFAULT '', ver TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, src))");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, src TEXT NOT NULL, action TEXT NOT NULL, ver TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0)");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_hidden (src TEXT NOT NULL, ref TEXT NOT NULL, reason TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, by_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref, reason))");
@@ -84,7 +84,10 @@ function gwf_schema(): void {
         // Stand 6: dringend ohne Sofort-Grund; Versiegelung/Freigabe/Verbleib des Originals
         foreach (['gwf_reports' => ['urgent'], 'gwf_evidence' => ['sealed_at', 'released_at', 'peer_released', 'missing']] as $t => $cols)
             foreach ($cols as $c) if (!in_array($c, db_columns($db, $t), true)) $db->exec("ALTER TABLE $t ADD COLUMN $c INTEGER NOT NULL DEFAULT 0");
-        set_setting('gwf_schema', '6');
+        // Stand 7: Meldung von gesperrter Person, verlorene Ablage, Tageshinweis dazu
+        foreach (['gwf_reports' => 'by_blocked', 'gwf_evidence' => 'sealed_lost', 'gwf_notify' => 'blocked_at'] as $t => $c)
+            if (!in_array($c, db_columns($db, $t), true)) $db->exec("ALTER TABLE $t ADD COLUMN $c INTEGER NOT NULL DEFAULT 0");
+        set_setting('gwf_schema', '7');
     }
     $done = true;
 }

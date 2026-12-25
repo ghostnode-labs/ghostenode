@@ -270,6 +270,36 @@ t($resp2[0] === 200 && !str_contains($resp2[1], 'Testbeitrag E1') && !str_contai
 $pic = $get("/admin.php?tab=meld18&r=$r1&gwf_img=$m1", $M); $pic2 = $get("/admin.php?tab=meld18&r=$r1&gwf_img=$m1", $K);
 t($pic[1] === $gif && str_contains($pic[2], 'no-store') && $pic2[1] !== $gif, 'Bild-Adresse: nur mit Recht, nicht zwischengespeichert');
 
+// M6: „Behörde verständigt“ und „Jetzt versiegeln“ über admin.php – ohne CSRF-Marke passiert nichts
+$post_ = function (array $in, int $uid) use ($port): array {
+    $b = @file_get_contents("http://127.0.0.1:$port/admin.php", false, stream_context_create(['http' => ['method' => 'POST', 'header' => "Host: site.test\r\nX-Test-Uid: $uid\r\nContent-Type: application/x-www-form-urlencoded\r\n", 'content' => http_build_query($in), 'ignore_errors' => true, 'follow_location' => 0, 'timeout' => 90]]));
+    return [preg_match('~^HTTP/\S+ (\d+)~', implode("\n", $http_response_header ?? []), $mm) ? (int)$mm[1] : 0, (string)$b];
+};
+$seals = fn() => (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = '18+-Meldung: Original versiegelt'")->fetchColumn();
+$ev = fn() => gwf_evidence_row('comm', $K1);
+foreach (['authority', 'seal'] as $do) {
+    $r = $post_(['tab' => 'meld18', 'action' => 'gwf_mod', 'do' => $do, 'id' => $r1, 'case' => 'AZ'], $M);
+    t($r[0] >= 300 && (int)$ev()['authority_at'] === 0 && (int)$ev()['sealed_at'] === 0 && $seals() === 0, "M6: „{$do}“ ohne CSRF-Marke abgelehnt (HTTP {$r[0]})");
+}
+gwf_authority($as($M), $r1, true, 'AZ 1');   // noch ohne Schlüssel: nicht versiegelt
+$h2 = admin_gwf_html($as($M));
+t(str_contains($h2, 'noch nicht versiegelt') && str_contains($h2, 'name="do" value="seal"'), 'M6: „Jetzt versiegeln“ ist eine eigene Aktion');
+$pub = sodium_crypto_box_keypair(); file_put_contents("$tmp/beweis.pub", base64_encode(sodium_crypto_box_publickey($pub)) . "\n"); putenv("GN_BEWEIS_PUB=$tmp/beweis.pub");
+$first = $ev(); admin_gwf_post('gwf_mod', ['do' => 'seal', 'id' => $r1], $as($M));
+t((int)$ev()['sealed_at'] > 0 && $ev()['authority_at'] === $first['authority_at'] && $ev()['authority_by'] === $first['authority_by'] && $seals() === 1, '… versiegelt mit eigenem Protokolleintrag, „Behörde verständigt“ unverändert');
+// Gegenprobe: dieselbe Anfrage mit Sitzung und CSRF-Marke wirkt (die Ablehnung oben lag also an der Marke)
+$g = $get('/admin.php?tab=meld18', $M);
+preg_match_all('/^Set-Cookie: ([^;\r\n]+)/mi', $g[2], $ck); preg_match('/name="_csrf" value="([^"]+)"/', $g[1], $tk);
+$db->prepare("UPDATE gwf_evidence SET authority_at = 0, sealed_at = 0 WHERE src = 'comm' AND ref = ?")->execute([$K1]);
+$r = @file_get_contents("http://127.0.0.1:$port/admin.php", false, stream_context_create(['http' => ['method' => 'POST', 'header' => "Host: site.test\r\nCookie: " . implode('; ', $ck[1]) . "\r\nContent-Type: application/x-www-form-urlencoded\r\n", 'content' => http_build_query(['_csrf' => $tk[1] ?? '', 'tab' => 'meld18', 'action' => 'gwf_mod', 'do' => 'authority', 'id' => $r1, 'case' => 'AZ 3']), 'ignore_errors' => true, 'follow_location' => 0, 'timeout' => 90]]));
+t((int)$ev()['authority_at'] > 0 && $ev()['case_no'] === 'AZ 3', 'Gegenprobe: mit CSRF-Marke wirkt die Anfrage');
+gwf_authority($as($M), $r1, false); putenv('GN_BEWEIS_PUB');
+$reset(); $cdb->exec('DELETE FROM comm_posts');
+$K1 = $post($vB, 'Testbeitrag E1 <b>x</b>', $now - 50, [$m1 = $media($vB)]); $S4 = $sp(4, $B, 'Testbeitrag E2');
+$rep($D, 'comm', $K1, 'other'); $rep($A, 'comm', $K1, 'minor', 'Notiz <i>'); $rep($A, 'strip', $S4, 'consent');
+$r1 = $rid('comm', $K1); $r2 = $rid('strip', $S4);
+$h = admin_gwf_html($as($M), 0, $r1); $gif = gwf_mod_media($as($M), $r1, $m1)[1] ?? '';
+
 $lgB = fn() => (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = '18+-Meldung: Bild angesehen'")->fetchColumn();
 $b0 = $lgB(); $get("/admin.php?tab=meld18&r=$r1&gwf_img=$m1", $M); $get("/admin.php?tab=meld18&r=$r1&gwf_img=$m1", $K);
 t($lgB() === $b0 + 1, 'jeder Bild-Aufruf steht im 18+-Protokoll');

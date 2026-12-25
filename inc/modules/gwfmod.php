@@ -29,6 +29,7 @@ const GWF_MINOR_STEPS = 'Nichts herunterladen, nicht weiterschicken, nicht abfot
 const GWF_PEER_NORMAL = 0;                          // Meldung an GhostSocials: nur in die Meldeliste / dringend / dringend und dort verborgen
 const GWF_PEER_URGENT = 1;
 const GWF_PEER_HIDE = 2;
+const GWF_BLOCKED_OPEN_MAX = 20;                    // offene „minderjährig“-Meldungen je gesperrter Person, mehr wird nicht gespeichert
 const GWF_OWN_TEXT = 'Eigene Beiträge und eigene Meldungen entscheidet jemand anderes.';
 const GWF_DECISIONS = ['show' => 'wieder', 'hide' => 'ausgeblendet', 'revoke' => 'entzogen', 'delete' => 'geloescht'];
 
@@ -65,32 +66,39 @@ function gwf_report_store(int $uid, array $item, string $reason, string $note, b
     $instant = in_array($reason, GWF_REPORT_INSTANT, true);
     // ohne zuordenbare Person (uid 0) sind es verschiedene Menschen: nicht als „dieselbe“ bremsen oder sperren – nur je Beitrag und insgesamt
     $me = $uid > 0 ? implode(',', gwf_person_uids($uid)) : '0';
-    $st = $db->prepare("SELECT id, reason, status, instant FROM gwf_reports WHERE src = ? AND ref = ? AND reporter_uid IN ($me) ORDER BY id DESC"); $st->execute([$src, $ref]);
+    $blocked = !$free && $uid > 0 && gwf_reporter_blocked($uid);
+    // Gesperrte Person, „minderjährig“: nur vermerken – kein Ausblenden, keine Frist, kein dringender Hinweis, nichts am Beitrag
+    $bb = $blocked && $reason === 'minor' ? 1 : 0;
+    $st = $db->prepare("SELECT id, reason, status, instant, by_blocked FROM gwf_reports WHERE src = ? AND ref = ? AND reporter_uid IN ($me) ORDER BY id DESC"); $st->execute([$src, $ref]);
     $open = null; $decided = false;
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { if ($r['status'] === 'open') $open ??= $r; else $decided = true; }
     if ($uid <= 0) $decided = false;
+    if (!$open && $bb) {
+        $c = $db->query("SELECT COUNT(*) FROM gwf_reports WHERE reporter_uid IN ($me) AND by_blocked = 1 AND status = 'open'");
+        $n = (int)$c->fetchColumn(); $c->closeCursor();
+        if ($n >= GWF_BLOCKED_OPEN_MAX) return;
+    }
     if ($open && $reason === 'minor' && $open['reason'] === 'consent') {
-        $db->prepare('UPDATE gwf_reports SET reason = ? WHERE id = ?')->execute([$reason, (int)$open['id']]);
-        $was = (int)$open['instant'] === 1;
-        gwf_minor_register($src, $ref, (int)$item['uid'], $was, $item['files'] ?? []);   // jetzt gilt die Regel für „minderjährig“
-        if ($src === 'social') gwf_job_add('social', $ref, 'report', $was ? GWF_PEER_HIDE : GWF_PEER_URGENT);
+        $db->prepare('UPDATE gwf_reports SET reason = ?, by_blocked = ? WHERE id = ?')->execute([$reason, $bb, (int)$open['id']]);
+        $was = (int)$open['instant'] === 1 && !$blocked;
+        if (!$blocked) gwf_minor_register($src, $ref, (int)$item['uid'], $was, $item['files'] ?? []);   // jetzt gilt die Regel für „minderjährig“
+        if ($src === 'social') gwf_job_add('social', $ref, 'report', $blocked ? GWF_PEER_NORMAL : ($was ? GWF_PEER_HIDE : GWF_PEER_URGENT));
         if ($src === 'strip') gwf_trigger_strip();
     }
-    if ($open && (!$instant || in_array($open['reason'], GWF_REPORT_INSTANT, true))) {
+    if ($open && !((int)$open['by_blocked'] && !$blocked) && (!$instant || in_array($open['reason'], GWF_REPORT_INSTANT, true))) {
         if ($uid <= 0 && $instant) {   // ohne Zuordnung ist es vermutlich eine andere Person: wieder dringend
             if ($reason === 'minor') $db->prepare('UPDATE gwf_reports SET created = ? WHERE id = ?')->execute([$now, (int)$open['id']]);
             gwf_urgent();
         }
         return;
     }
-    $blocked = !$free && $uid > 0 && gwf_reporter_blocked($uid);
     $want = $instant && !$blocked && !$decided ? 1 : 0;
     if ($open) {
         $id = (int)$open['id'];
-        $db->prepare('UPDATE gwf_reports SET reason = ?, note = ?, instant = ?, created = ? WHERE id = ?')->execute([$reason, $note, $want, $now, $id]);
+        $db->prepare('UPDATE gwf_reports SET reason = ?, note = ?, instant = ?, created = ?, by_blocked = ? WHERE id = ?')->execute([$reason, $note, $want, $now, $bb, $id]);
     } else {
-        $db->prepare("INSERT INTO gwf_reports (src, ref, author_uid, reporter_uid, reason, note, created, status, instant) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)")
-            ->execute([$src, $ref, (int)$item['uid'], $uid, $reason, $note, $now, $want]);
+        $db->prepare("INSERT INTO gwf_reports (src, ref, author_uid, reporter_uid, reason, note, created, status, instant, by_blocked) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)")
+            ->execute([$src, $ref, (int)$item['uid'], $uid, $reason, $note, $now, $want, $bb]);
         $id = (int)$db->lastInsertId();
     }
     $counted = false;
@@ -106,10 +114,10 @@ function gwf_report_store(int $uid, array $item, string $reason, string $note, b
         }
     }
     // „minderjährig“: Nachweis ohne Bild, nie eine Kopie; die Frist zur Löschung läuft nur bei einer Meldung, die auch sofort ausblendet
-    if ($reason === 'minor') gwf_minor_register($src, $ref, (int)$item['uid'], $counted, $item['files'] ?? []);
+    if ($reason === 'minor' && !$bb) gwf_minor_register($src, $ref, (int)$item['uid'], $counted, $item['files'] ?? []);
     // GhostSocials: dort in die Meldeliste – sonst könnte die Person den Beitrag endgültig löschen. Dort verborgen wird nur bei „minderjährig“;
     // „ohne Einverständnis“ wirkt (Entscheidung der Besitzerin) nur in dieser Ansicht.
-    if ($src === 'social') gwf_job_add('social', $ref, 'report', $reason === 'minor' && $counted ? GWF_PEER_HIDE : ($instant ? GWF_PEER_URGENT : GWF_PEER_NORMAL));
+    if ($src === 'social') gwf_job_add('social', $ref, 'report', $blocked ? GWF_PEER_NORMAL : ($reason === 'minor' && $counted ? GWF_PEER_HIDE : ($instant ? GWF_PEER_URGENT : GWF_PEER_NORMAL)));
     if ($src === 'strip') gwf_trigger_strip();
     gwf_log('eingegangen', $id, null);
     if ($instant && !$blocked) gwf_urgent();
@@ -182,7 +190,7 @@ function gwf_minor_register(string $src, string $ref, int $authorUid, bool $time
 }
 /** wartet ein „minderjährig“-Fall, über den noch niemand entschieden hat? (dann täglich ein Hinweis; auch eigene Dateien – dort ohne Frist) */
 function gwf_minor_open(): bool {
-    $n = (int)site_db()->query("SELECT COUNT(*) FROM gwf_reports WHERE status = 'open' AND reason = 'minor' AND src IN ('comm', 'strip', 'social', 'box')")->fetchColumn();
+    $n = (int)site_db()->query("SELECT COUNT(*) FROM gwf_reports WHERE status = 'open' AND reason = 'minor' AND by_blocked = 0 AND src IN ('comm', 'strip', 'social', 'box')")->fetchColumn();
     return $n > 0;
 }
 /** fällige Originale löschen (nie bei „Behörde verständigt“) → Zahl; GhostStrip löscht der Root-Export (gwf_strip_lists), GhostSocials ein Auftrag */
@@ -236,10 +244,14 @@ function gwf_comm_seal(int $id): bool {
     nc_db()->prepare("UPDATE comm_posts SET status = CASE WHEN status = 'deleted' THEN status ELSE 'hidden' END, text = '', media = '[]' WHERE id = ?")->execute([$id]);
     return true;
 }
-/** liegt das Original jetzt versiegelt? Community: die Datei selbst; GhostStrip: was der Server in den letzten 24 Stunden bestätigt hat */
-function gwf_sealed(string $src, string $ref, int $at): bool {
-    if ($src === 'comm') return is_file(gwf_seal_file((int)$ref));
-    return $src === 'strip' && $at > gwf_now() - 86400;
+/**
+ * Stand der Ablage → 'ja' (versiegelt), 'alt' (GhostStrip: seit über einem Tag nicht bestätigt), 'fehlt' (war da, ist es nicht mehr), 'nein'.
+ * Community: die Datei selbst; GhostStrip: was der Server bestätigt hat.
+ */
+function gwf_sealed(string $src, string $ref, int $at, bool $lost): string {
+    if ($src === 'comm') return is_file(gwf_seal_file((int)$ref)) ? 'ja' : ($at > 0 ? 'fehlt' : 'nein');
+    if ($src !== 'strip' || $at <= 0) return 'nein';
+    return $lost ? 'fehlt' : ($at > gwf_now() - 86400 ? 'ja' : 'alt');
 }
 /** „Behörde verständigt“ setzen (hält die Löschung an, Original nur noch für root) bzw. freigeben (dann wird es gelöscht) */
 function gwf_authority(?array $me, int $reportId, bool $on, string $case = ''): string {
@@ -251,13 +263,14 @@ function gwf_authority(?array $me, int $reportId, bool $on, string $case = ''): 
     if (gwf_mod_own($me, $src, $ref)) { gwf_log('eigener Fall verweigert', $reportId, $me); throw new GwfError(GWF_OWN_TEXT, 403); }
     $case = mb_substr(trim((string)preg_replace(['/[^\p{L}\p{N} .\/_:-]+/u', '/ {2,}/'], ' ', $case)), 0, 80);
     if ($on) {
-        if ((int)$ev['gone_at']) throw new GwfError('Das Original ist schon gelöscht – der Nachweis ohne Bild bleibt.', 409);
-        site_db()->prepare('UPDATE gwf_evidence SET authority_at = ?, authority_by = ?, case_no = ?, sealed_at = 0, released_at = 0 WHERE src = ? AND ref = ?')->execute([gwf_now(), (int)$me['id'], $case, $src, $ref]);
+        if ((int)$ev['gone_at']) throw new GwfError('Das Original ist nicht mehr da – der Nachweis ohne Bild bleibt.', 409);
+        if ((int)$ev['authority_at']) throw new GwfError('Die Behörde ist hier schon vermerkt – Zeitpunkt und Person bleiben.', 409);
+        site_db()->prepare('UPDATE gwf_evidence SET authority_at = ?, authority_by = ?, case_no = ?, sealed_at = 0, sealed_lost = 0, released_at = 0 WHERE src = ? AND ref = ? AND authority_at = 0')->execute([gwf_now(), (int)$me['id'], $case, $src, $ref]);
         if ($src === 'comm' && gwf_comm_seal((int)$ref)) site_db()->prepare('UPDATE gwf_evidence SET sealed_at = ? WHERE src = ? AND ref = ? AND sealed_at = 0')->execute([gwf_now(), $src, $ref]);
         if ($src === 'strip') gwf_trigger_strip();
         gwf_log('Behörde verständigt', $reportId, $me);
         if ($src === 'comm') return (int)gwf_evidence_row($src, $ref)['sealed_at'] ? 'Vermerkt: Die Löschung ist angehalten, das Original ist versiegelt.'
-            : 'Vermerkt: Die Löschung ist angehalten. Versiegeln ging noch nicht (Schlüssel fehlt: ghostnode update) – bitte erneut drücken.';
+            : 'Vermerkt: Die Löschung ist angehalten. Versiegeln ging noch nicht (Schlüssel fehlt: ghostnode update) – danach „Jetzt versiegeln“.';
         return $src === 'strip' ? 'Vermerkt: Die Löschung ist angehalten. Versiegelt wird beim nächsten Export-Lauf.' : 'Vermerkt: Die Löschung ist angehalten.';
     }
     if (!(int)$ev['authority_at']) throw new GwfError('Hier ist keine Behörde vermerkt.', 409);
@@ -265,6 +278,19 @@ function gwf_authority(?array $me, int $reportId, bool $on, string $case = ''): 
     gwf_minor_expire(gwf_now());
     gwf_log('Löschung wieder freigegeben', $reportId, $me);
     return (int)(gwf_evidence_row($src, $ref)['gone_at'] ?? 0) ? 'Freigegeben – das Original ist gelöscht.' : 'Freigegeben – das Original wird gelöscht. „Gelöscht“ steht erst da, wenn der Server es bestätigt hat.';
+}
+
+/** „Jetzt versiegeln“ (Community, wenn es beim Vermerken nicht ging) – ändert nichts an „Behörde verständigt“, eigener Protokolleintrag */
+function gwf_seal_now(?array $me, int $reportId): string {
+    gwf_mod_need($me);
+    $r = gwf_report_row($reportId);
+    $ev = $r ? gwf_evidence_row((string)$r['src'], (string)$r['ref']) : null;
+    if (!$ev || $r['src'] !== 'comm' || !(int)$ev['authority_at'] || (int)$ev['gone_at']) throw new GwfError('Hier gibt es nichts zu versiegeln.', 409);
+    if (gwf_mod_own($me, 'comm', (string)$r['ref'])) { gwf_log('eigener Fall verweigert', $reportId, $me); throw new GwfError(GWF_OWN_TEXT, 403); }
+    if (!gwf_comm_seal((int)$r['ref'])) throw new GwfError('Versiegeln ging nicht (Schlüssel fehlt: ghostnode update).', 409);
+    site_db()->prepare("UPDATE gwf_evidence SET sealed_at = ?, sealed_lost = 0 WHERE src = 'comm' AND ref = ?")->execute([gwf_now(), (string)$r['ref']]);
+    gwf_log('Original versiegelt', $reportId, $me);
+    return 'Das Original ist versiegelt.';
 }
 
 // ---------------------------------------------------------------- Aufträge an GhostSocials (melden / löschen)
@@ -316,7 +342,7 @@ function gwf_job_run(array $j, int $now): string {
             $why = is_string($r['reason'] ?? null) ? $r['reason'] : '';
             if (($r['visible'] ?? null) === true) $out = 'visible';
             elseif (!$r['released']) $out = 'moderation';
-            else $out = in_array($why, ['author', 'gone'], true) ? $why : 'ok';
+            else $out = in_array($why, ['author', 'gone', 'moderation'], true) ? $why : 'ok';
         } else {
             $ev = gwf_evidence_row('social', $ref);
             if ($ev && !(int)$ev['authority_at']) {   // inzwischen „Behörde verständigt“ oder „kein Verstoß“: nicht löschen
@@ -403,8 +429,8 @@ function gwf_strip_inbound(array $in): array {
             $lost = ($r['gone'] ?? false) === true;   // der Beitrag ist dort schon gelöscht (nur noch aus dem Meldeprotokoll bekannt)
             gwf_report_store($by, ['src' => 'strip', 'ref' => $r['id'], 'uid' => (int)$r['sub'], 'files' => gwf_clean_files($files[$r['id']] ?? [])], GWF_STRIP_TYPES[$r['type']], $lost ? 'Meldung aus GhostStrip – der Beitrag wurde dort danach gelöscht' : 'Meldung aus GhostStrip');
             if ($lost) {   // auch dann erfährt das Team davon
-                $db->prepare("UPDATE gwf_reports SET urgent = 1, created = ? WHERE src = 'strip' AND ref = ? AND status = 'open'")->execute([gwf_now(), $r['id']]);
-                gwf_urgent();
+                $st = $db->prepare("UPDATE gwf_reports SET urgent = 1, created = ? WHERE src = 'strip' AND ref = ? AND status = 'open' AND by_blocked = 0"); $st->execute([gwf_now(), $r['id']]);
+                if ($st->rowCount()) gwf_urgent();
             }
         } catch (Throwable $e) {
             $db->prepare('DELETE FROM gwf_strip_seen WHERE rid = ? AND ref = ?')->execute([$rid, $r['id']]);   // nächster Lauf versucht es erneut
@@ -417,9 +443,12 @@ function gwf_strip_inbound(array $in): array {
     // „nur noch root“ erst, wenn der Server die Ablage bestätigt – und nur, solange er sie weiter meldet (z. B. nach einer Wiederherstellung)
     if (is_array($in['sealed'] ?? null)) {
         $there = $refs('sealed');
-        foreach ($there as $ref) $db->prepare("UPDATE gwf_evidence SET sealed_at = ? WHERE src = 'strip' AND ref = ? AND authority_at > 0")->execute([gwf_now(), $ref]);
+        foreach ($there as $ref) $db->prepare("UPDATE gwf_evidence SET sealed_at = ?, sealed_lost = 0 WHERE src = 'strip' AND ref = ? AND authority_at > 0")->execute([gwf_now(), $ref]);
         foreach (array_keys(gwf_minor_set('strip')) as $ref) if (!in_array((string)$ref, $there, true))
-            $db->prepare("UPDATE gwf_evidence SET sealed_at = 0 WHERE src = 'strip' AND ref = ? AND authority_at > 0")->execute([(string)$ref]);
+            $db->prepare("UPDATE gwf_evidence SET sealed_lost = 1 WHERE src = 'strip' AND ref = ? AND authority_at > 0 AND sealed_at > 0")->execute([(string)$ref]);
+        // Behörde verständigt, keine Ablage, und das Darkroom hat das Original nicht mehr: nichts ist „angehalten“
+        foreach ($refs('gone') as $ref) if (!in_array($ref, $there, true))
+            $db->prepare("UPDATE gwf_evidence SET gone_at = ?, missing = 1 WHERE src = 'strip' AND ref = ? AND gone_at = 0 AND authority_at > 0")->execute([gwf_now(), $ref]);
     }
     foreach ($refs('unbekannt') as $ref) $db->prepare("UPDATE gwf_evidence SET missing = 2 WHERE src = 'strip' AND ref = ? AND gone_at = 0")->execute([$ref]);
     // im Darkroom gelöscht: bei versiegelter Ablage ist das Original damit noch nicht weg
@@ -447,7 +476,7 @@ function gwf_strip_reopened(string $ref): void {
 /**
  * Listen für den Root-Export (Beitrags-Nummern):
  *   halten   offene Meldung (nicht „minderjährig“): vorhandene Kopie bis zur Entscheidung, höchstens 90 Tage
- *   nie      „minderjährig“: nie eine Kopie anlegen oder aufbewahren, vorhandene sofort löschen
+ *   nie      „minderjährig“ (wirksam, siehe quelle, oder schon gelöscht): nie eine Kopie anlegen oder aufbewahren, vorhandene sofort löschen
  *   quelle   in GhostStrip selbst verbergen (von der Moderation bzw. wegen einer Meldung ausgeblendet)
  *   loeschen dort endgültig löschen (Frist um)          beweis   Behörde verständigt: Original nur noch für root
  *   freigegeben nach „Behörde verständigt“ wieder freigegeben: auch die Ablage für root löschen (Bestätigung: geloescht)
@@ -456,15 +485,21 @@ function gwf_strip_lists(): array {
     gwf_schema();
     $ok = fn(array $a) => array_values(array_unique(array_filter(array_map('strval', $a), fn($x) => gwf_ref_ok('strip', $x))));
     $ev = gwf_minor_set('strip');
-    $st = site_db()->query("SELECT ref FROM gwf_reports WHERE src = 'strip' AND status = 'open' GROUP BY ref HAVING MAX(created) >= " . (gwf_now() - GWF_EVIDENCE_SECONDS));
+    $st = site_db()->query("SELECT ref FROM gwf_reports WHERE src = 'strip' AND status = 'open' AND by_blocked = 0 GROUP BY ref HAVING MAX(created) >= " . (gwf_now() - GWF_EVIDENCE_SECONDS));
     $halten = array_diff(array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN)), array_map('strval', array_keys($ev)));
     $del = []; $proof = []; $free = [];
+    // an der Quelle verbergen nur, was die Ansicht selbst ausgeblendet hat oder wo eine Frist, eine Behörde oder eine Freigabe läuft –
+    // eine gebremste Meldung (über der Tagesgrenze) verbirgt nirgends von selbst
+    $source = array_keys(gwf_moderated_refs('strip')); $never = [];
     foreach ($ev as $ref => $r) {
+        $runs = !(int)$r['gone_at'] && ((int)$r['due'] > 0 || (int)$r['released_at']);
+        if ($runs || (int)$r['authority_at']) $source[] = $ref;
+        if ((int)$r['gone_at']) $never[] = $ref;
         if ((int)$r['released_at'] && !(int)$r['authority_at'] && !(int)$r['gone_at']) $free[] = $ref;
         if ((int)$r['authority_at']) $proof[] = $ref;
         elseif (!(int)$r['gone_at'] && (int)$r['due'] > 0 && (int)$r['due'] <= gwf_now()) $del[] = $ref;
     }
-    return ['halten' => $ok($halten), 'nie' => $ok(array_keys($ev)), 'quelle' => $ok(array_merge(array_keys(gwf_moderated_refs('strip')), array_keys($ev))), 'loeschen' => $ok($del), 'beweis' => $ok($proof), 'freigegeben' => $ok($free)];
+    return ['halten' => $ok($halten), 'nie' => $ok(array_merge($never, array_filter($source, fn($x) => isset($ev[$x])))), 'quelle' => $ok($source), 'loeschen' => $ok($del), 'beweis' => $ok($proof), 'freigegeben' => $ok($free)];
 }
 
 // ---------------------------------------------------------------- Community (comm_posts) gleich halten
@@ -536,7 +571,7 @@ function gwf_comm_unmark(int $id): void {
 }
 /** wurde der Beitrag je gemeldet? $open: nur offene Meldungen */
 function gwf_comm_reported(int $id, bool $open = false): bool {
-    $st = site_db()->prepare("SELECT COUNT(*) FROM gwf_reports WHERE src = 'comm' AND ref = ?" . ($open ? " AND status = 'open'" : '')); $st->execute([(string)$id]);
+    $st = site_db()->prepare("SELECT COUNT(*) FROM gwf_reports WHERE src = 'comm' AND ref = ?" . ($open ? " AND status = 'open' AND by_blocked = 0" : '')); $st->execute([(string)$id]);
     $n = (int)$st->fetchColumn(); $st->closeCursor();
     return $n > 0;
 }
@@ -706,7 +741,7 @@ function gwf_urgent_recipients(): array {
  */
 function gwf_urgent_latest(?array $me = null): int {
     $t = 0;
-    foreach (site_db()->query("SELECT src, ref, reporter_uid, MAX(created) AS t FROM gwf_reports WHERE status = 'open' AND (urgent = 1 OR reason IN ('" . implode("','", GWF_REPORT_INSTANT) . "')) GROUP BY src, ref, reporter_uid")->fetchAll(PDO::FETCH_ASSOC) as $r)
+    foreach (site_db()->query("SELECT src, ref, reporter_uid, MAX(created) AS t FROM gwf_reports WHERE status = 'open' AND by_blocked = 0 AND (urgent = 1 OR reason IN ('" . implode("','", GWF_REPORT_INSTANT) . "')) GROUP BY src, ref, reporter_uid")->fetchAll(PDO::FETCH_ASSOC) as $r)
         if ((int)$r['t'] > $t && !gwf_reporter_blocked((int)$r['reporter_uid']) && !($me && gwf_mod_own($me, (string)$r['src'], (string)$r['ref']))) $t = (int)$r['t'];
     require_once __DIR__ . '/sozapi.php';   // GhostSocials nennt keine Personen
     return max($t, gwf_other_urgent($me)['latest'], sozapi_urgent_latest());
@@ -721,6 +756,39 @@ function gwf_urgent_retry(): int {
     if (setting('gwf_schema', '0') === '0' && setting('er_team', '0') === '0' && !sozapi_urgent_latest()) return 0;
     gwf_schema();
     return gwf_urgent_latest() > 0 ? gwf_urgent_send() : 0;
+}
+
+/**
+ * Meldungen gesperrter Personen („minderjährig“) lösen keinen dringenden Hinweis aus – höchstens ein Sammelhinweis am Tag (auch ohne er_team),
+ * und nur an Berechtigte, die davon etwas entscheiden dürfen (nicht selbst betroffen) → Zahl
+ */
+function gwf_blocked_send(): int {
+    $sent = 0;
+    try {
+        gwf_schema();
+        $db = site_db(); $now = gwf_now();
+        $rows = $db->query("SELECT src, ref, MAX(created) AS t FROM gwf_reports WHERE status = 'open' AND by_blocked = 1 GROUP BY src, ref")->fetchAll(PDO::FETCH_ASSOC);
+        if (!$rows) return 0;
+        require_once __DIR__ . '/inbox.php';
+        require_once __DIR__ . '/../core/accounts.php';
+        foreach (gwf_urgent_recipients() as $uid) {
+            try {
+                $me = user_load($uid);
+                if (!$me) continue;
+                $new = 0;
+                foreach ($rows as $r) if (!gwf_mod_own($me, (string)$r['src'], (string)$r['ref'])) $new = max($new, (int)$r['t']);
+                if (!$new) continue;
+                $db->prepare('INSERT OR IGNORE INTO gwf_notify (user_id, at) VALUES (?, 0)')->execute([$uid]);
+                $st = $db->prepare('SELECT blocked_at FROM gwf_notify WHERE user_id = ?'); $st->execute([$uid]); $last = (int)$st->fetchColumn(); $st->closeCursor();
+                if ($now - $last < 86400 || $new <= $last) continue;
+                $q = $db->prepare('UPDATE gwf_notify SET blocked_at = ? WHERE user_id = ? AND blocked_at = ?'); $q->execute([$now, $uid, $last]);
+                if ($q->rowCount() < 1) continue;
+                if (gwf_hint_mail($uid, GWF_NORMAL_SUBJECT, 'In der Zentrale wartet eine Meldung. Bitte melde dich dort an.')) $sent++;
+                else $db->prepare('UPDATE gwf_notify SET blocked_at = ? WHERE user_id = ?')->execute([$last, $uid]);
+            } catch (Throwable $e) { error_log('gwfeed: Hinweis – ' . get_class($e)); }
+        }
+    } catch (Throwable $e) { error_log('gwfeed: Hinweis – ' . get_class($e)); }
+    return $sent;
 }
 
 /** neutrale Nachricht ins interne Postfach → true = zugestellt */
@@ -857,7 +925,7 @@ function gwf_other_urgent(?array $me = null): array {
 function gwf_open_count(?array $me): int {
     if (!gwf_mod_may($me)) return 0;
     gwf_schema();
-    $n = (int)site_db()->query("SELECT COUNT(*) FROM (SELECT src, ref FROM gwf_reports WHERE status = 'open' GROUP BY src, ref) x")->fetchColumn();
+    $n = (int)site_db()->query("SELECT COUNT(*) FROM (SELECT src, ref FROM gwf_reports WHERE status = 'open' AND by_blocked = 0 GROUP BY src, ref) x")->fetchColumn();
     $o = gwf_other_urgent($me);
     require_once __DIR__ . '/sozapi.php';
     return $n + $o['community'] + $o['vorlagen'] + $o['raeume'] + sozapi_urgent_open();
@@ -925,28 +993,30 @@ function gwf_mod_data(?array $me): array {
     gwf_mod_need($me);
     gwf_deps(); gwf_schema();
     $db = site_db(); $groups = [];
-    foreach ($db->query("SELECT * FROM gwf_reports WHERE status = 'open' ORDER BY CASE WHEN urgent = 1 OR reason = 'minor' THEN 0 ELSE 1 END, id LIMIT 500")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+    foreach ($db->query("SELECT * FROM gwf_reports WHERE status = 'open' ORDER BY CASE WHEN by_blocked = 1 THEN 1 WHEN urgent = 1 OR reason = 'minor' THEN 0 ELSE 2 END, id LIMIT 500")->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $k = $r['src'] . ':' . $r['ref'];
-        $groups[$k] ??= ['evidence' => gwf_evidence_row((string)$r['src'], (string)$r['ref']), 'id' => (int)$r['id'], 'src' => (string)$r['src'], 'ref' => (string)$r['ref'], 'author_uid' => 0, 'created' => (int)$r['created'], 'last' => 0, 'urgent' => false, 'own' => gwf_mod_own($me, (string)$r['src'], (string)$r['ref']), 'reports' => []];
+        $groups[$k] ??= ['evidence' => gwf_evidence_row((string)$r['src'], (string)$r['ref']), 'id' => (int)$r['id'], 'src' => (string)$r['src'], 'ref' => (string)$r['ref'], 'author_uid' => 0, 'created' => (int)$r['created'], 'last' => 0, 'urgent' => false, 'blocked' => false, 'own' => gwf_mod_own($me, (string)$r['src'], (string)$r['ref']), 'reports' => []];
         $groups[$k]['last'] = (int)$r['id'];
         if ((int)$r['author_uid'] > 0) $groups[$k]['author_uid'] = (int)$r['author_uid'];
-        if (in_array($r['reason'], GWF_REPORT_INSTANT, true) || (int)$r['urgent']) $groups[$k]['urgent'] = true;
+        if ((int)$r['by_blocked']) $groups[$k]['blocked'] = true;
+        elseif (in_array($r['reason'], GWF_REPORT_INSTANT, true) || (int)$r['urgent']) $groups[$k]['urgent'] = true;
         $d = $db->prepare("SELECT COUNT(*) FROM gwf_reports WHERE reporter_uid = ? AND result = 'wieder' AND reporter_uid > 0"); $d->execute([(int)$r['reporter_uid']]);
-        $groups[$k]['reports'][] = ['id' => (int)$r['id'], 'reason' => (string)$r['reason'], 'note' => $groups[$k]['own'] ? '' : (string)$r['note'], 'created' => (int)$r['created'],
+        $groups[$k]['reports'][] = ['id' => (int)$r['id'], 'reason' => (string)$r['reason'], 'note' => $groups[$k]['own'] ? '' : (string)$r['note'], 'created' => (int)$r['created'], 'by_blocked' => !$groups[$k]['own'] && (int)$r['by_blocked'] === 1,
             'dismissed' => (int)$d->fetchColumn(), 'can_block' => !$groups[$k]['own'] && (int)$r['reporter_uid'] > 0 && !gwf_reporter_blocked((int)$r['reporter_uid'])];
         $d->closeCursor();
     }
     $open = array_values($groups);
-    usort($open, fn($a, $b) => ($b['urgent'] <=> $a['urgent']) ?: ($a['id'] <=> $b['id']));
+    $rank = fn(array $g) => $g['urgent'] ? 0 : ($g['blocked'] ? 1 : 2);
+    usort($open, fn($a, $b) => ($rank($a) <=> $rank($b)) ?: ($a['id'] <=> $b['id']));
     foreach ($open as &$g) {   // „minderjährig“: Inhalt erst auf ausdrückliches Öffnen (gwf_mod_open)
-        $g['minor'] = (bool)$g['evidence'];
-        $g['post'] = $g['minor'] ? ['exists' => !(int)$g['evidence']['gone_at'], 'status' => '', 'text' => '', 'user' => '', 'media' => [], 'edited' => 0, 'link' => ''] : gwf_mod_post($g['src'], $g['ref'], $me);
+        $g['minor'] = $g['evidence'] || ($g['blocked'] && $g['src'] !== 'box');
+        $g['post'] = $g['minor'] ? ['exists' => !(int)($g['evidence']['gone_at'] ?? 0), 'status' => '', 'text' => '', 'user' => '', 'media' => [], 'edited' => 0, 'link' => ''] : gwf_mod_post($g['src'], $g['ref'], $me);
         $g['may_show'] = gwf_mod_may_show($me, $g['src']);
     }
     unset($g);
     $authority = [];
-    foreach ($db->query('SELECT e.src, e.ref, e.authority_at, e.case_no, e.sealed_at, (SELECT MIN(r.id) FROM gwf_reports r WHERE r.src = e.src AND r.ref = e.ref) AS rid FROM gwf_evidence e WHERE e.authority_at > 0 ORDER BY e.authority_at DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC) as $x)
-        $authority[] = ['id' => (int)$x['rid'], 'src' => (string)$x['src'], 'at' => (int)$x['authority_at'], 'case' => (string)$x['case_no'], 'sealed' => gwf_sealed((string)$x['src'], (string)$x['ref'], (int)$x['sealed_at']), 'own' => gwf_mod_own($me, (string)$x['src'], (string)$x['ref'])];
+    foreach ($db->query('SELECT e.src, e.ref, e.authority_at, e.case_no, e.sealed_at, e.sealed_lost, e.gone_at, (SELECT MIN(r.id) FROM gwf_reports r WHERE r.src = e.src AND r.ref = e.ref) AS rid FROM gwf_evidence e WHERE e.authority_at > 0 ORDER BY e.authority_at DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC) as $x)
+        $authority[] = ['id' => (int)$x['rid'], 'src' => (string)$x['src'], 'at' => (int)$x['authority_at'], 'case' => (string)$x['case_no'], 'sealed' => gwf_sealed((string)$x['src'], (string)$x['ref'], (int)$x['sealed_at'], (int)$x['sealed_lost'] === 1), 'sealed_at' => (int)$x['sealed_at'], 'gone' => (int)$x['gone_at'] > 0, 'own' => gwf_mod_own($me, (string)$x['src'], (string)$x['ref'])];
     $hidden = []; $seen = [];
     foreach ($db->query("SELECT id, src, ref, author_uid, resolved, result FROM gwf_reports WHERE status = 'done' ORDER BY resolved DESC, id DESC LIMIT 200")->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $k = $r['src'] . ':' . $r['ref'];

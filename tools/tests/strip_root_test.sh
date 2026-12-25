@@ -214,6 +214,9 @@ mkdir -p "$DR_STRIP_BEWEIS/$H1"; printf x > "$DR_STRIP_BEWEIS/$H1/0-x"; chmod 50
 rm -f "$T/meldungen.alle"; ( strip_ctx; dr_strip_export )
 if [ "$(command id -u)" != 0 ]; then ! grep -q "\"geloescht\": \[\"$H1\"\]" "$T/meldungen.alle"; t $(( $? == 0 )) "nicht löschbar → nicht bestätigt"; fi
 chmod 700 "$DR_STRIP_BEWEIS"; rm -rf "$DR_STRIP_BEWEIS/$H1"; mkdir -p "$DR_STRIP_BEWEIS/$H1"; printf x > "$DR_STRIP_BEWEIS/$H1/0-x"
+# M3: das Original ist im Darkroom schon weg (z. B. selbst gelöscht) – keine Ablage möglich, das wird gemeldet
+rm -rf "$DR_STRIP_BEWEIS/$H1"; rm -f "$T/meldungen.alle"; HALTEN=$(L "" "$Q" "$Q" "" "$Q"); ACT='{"ok":true,"archived":[],"restored":[],"deleted":[],"failed":[],"paths":[],"absent":[101]}'; ( strip_ctx; dr_strip_export )
+grep "\"gone\": \[\"$H1\"\]" "$T/meldungen.alle" | grep -q '"sealed": \[\]'; t $(( $? == 0 )) "Original schon weg, keine Ablage → „gone“ ohne „sealed“ an die Webseite"
 rm -f "$T"/auftrag*; ACT='{"ok":true,"archived":[],"restored":[],"deleted":[],"paths":{"101":[{"path":"public/m/a/link.jpg","mime":"image/jpeg"}]}}'; ( strip_ctx; dr_strip_export )
 [ ! -e "$T/auftrag.1" ]; t $(( $? == 0 )) "Ablage nicht vollständig → nichts im Darkroom löschen"
 ACT='{"ok":true,"archived":[],"restored":[],"deleted":[],"paths":[]}'; HALTEN=$(L); rm -f "$DR_HOMEDIR/strip-gesperrt" "$DR_HOMEDIR/strip-erledigt"
@@ -375,13 +378,14 @@ python3 -I -c 'import json,sys; r=json.loads(sys.argv[1]); d=json.load(open(sys.
 assert r["ok"] and r["archived"]=={"2":"public"} and r["restored"]==[3] and r["paths"]=={"1":[{"path":"public/m/1.jpg","mime":"image/jpeg"}]}, r
 assert S[2]["scope"]=="archived" and S[2]["visibility"]=="draft" and S[3]["scope"]=="public" and S[1]["scope"]=="public", S' "$r" "$T/db.json"
 t $(( $? == 0 )) "Quelle: archivieren (mit Stand), wieder herstellen, Pfade nennen; Unsinn wird übergangen ($r)"
+r=$(echo '{"paths":[1,9]}' | GN_APP=$T/app php "$T/actstub.php" "$T/actcode.php" 2>"$T/db.json" | sed -n 's/^GNSTRIPACT=//p'); grep -q '"paths":{"1":' <<<"$r" && grep -q '"absent":\[9\]' <<<"$r"; t $(( $? == 0 )) "Ablage verlangt, aber kein Bild mehr da → „absent“ ($r)"
 r=$(echo '{"delete":[1,2]}' | GN_APP=$T/app php "$T/actstub.php" "$T/actcode.php" 2>"$T/db.json" | sed -n 's/^GNSTRIPACT=//p')
-[ "$r" = '{"ok":true,"archived":[],"restored":[],"deleted":[1,2],"failed":[],"paths":[]}' ] && [ ! -e "$T/app/public/m/1.jpg" ] && [ ! -e "$T/app/public/m/1s.jpg" ] && [ ! -e "$T/app/public/m/2.jpg" ] && [ -e /etc/passwd ] \
+[ "$r" = '{"ok":true,"archived":[],"restored":[],"deleted":[1,2],"failed":[],"paths":[],"absent":[]}' ] && [ ! -e "$T/app/public/m/1.jpg" ] && [ ! -e "$T/app/public/m/1s.jpg" ] && [ ! -e "$T/app/public/m/2.jpg" ] && [ -e /etc/passwd ] \
   && python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert not d["media"] and all(x["deleted_at"] and x["caption"] is None for x in (d["statuses"].values() if isinstance(d["statuses"],dict) else d["statuses"]) if x["id"] in (1,2))' "$T/db.json"
 t $(( $? == 0 )) "Quelle: endgültig löschen (Dateien, Medienzeilen, Text), nie außerhalb von public/ ($r)"
 mkdir -p "$T/app/public/m/1.jpg"   # lässt sich nicht löschen (steht für: unlink schlägt fehl)
 r=$(echo '{"delete":[1,9]}' | GN_APP=$T/app php "$T/actstub.php" "$T/actcode.php" 2>"$T/db.json" | sed -n 's/^GNSTRIPACT=//p')
-[ "$r" = '{"ok":true,"archived":[],"restored":[],"deleted":[9],"failed":[1],"paths":[]}' ] && python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); m=d["media"]; m=m.values() if isinstance(m,dict) else m; assert any(x["status_id"]==1 for x in m)' "$T/db.json"
+[ "$r" = '{"ok":true,"archived":[],"restored":[],"deleted":[9],"failed":[1],"paths":[],"absent":[]}' ] && python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); m=d["media"]; m=m.values() if isinstance(m,dict) else m; assert any(x["status_id"]==1 for x in m)' "$T/db.json"
 t $(( $? == 0 )) "Datei bleibt liegen → „failed“ (nicht „gelöscht“), Medienzeile bleibt für den nächsten Lauf; nicht vorhandene Nummer gilt als weg ($r)"
 
 echo "strip_root_test: $PASS ok, $FAILN Fehler"

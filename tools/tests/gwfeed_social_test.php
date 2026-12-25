@@ -301,7 +301,7 @@ t(($calls('peer.report')[0]['hide'] ?? null) === true, 'Umstufung auf „minderj
 // ---------- „Wieder zeigen“ sagt die Wahrheit über GhostSocials (F1) ----------
 foreach ([[['released' => true, 'visible' => true], 'Wird wieder gezeigt.'], [['released' => true, 'visible' => false, 'reason' => 'author'], 'selbst gelöscht'],
     [['released' => true, 'visible' => false, 'reason' => 'gone'], 'gibt es in GhostSocials nicht mehr'], [['released' => false, 'visible' => false, 'reason' => 'moderation'], 'dortige Moderation'],
-    [['released' => true], 'meldet die dortige Fassung nicht'], [['released' => false], 'dortige Moderation']] as [$answer, $expect]) {
+    [['released' => true], 'meldet die dortige Fassung nicht'], [['released' => false], 'dortige Moderation'], [['released' => true, 'visible' => false, 'reason' => 'moderation'], 'dortige Moderation']] as [$answer, $expect]) {
     $clean(); gwf_fork_set(['posts' => $posts]); gwf_report($as($A), 'social', '1001', 'minor'); gwf_fork_set(['posts' => $posts, 'release' => $answer]);
     $msg = gwf_decide($as($owner), $rid1('1001'), 'show');
     t(str_contains($msg, $expect) && (($answer['visible'] ?? false) || !str_contains($msg, 'Wird wieder gezeigt')), 'Antwort ' . json_encode($answer) . ' → ' . $msg);
@@ -340,12 +340,18 @@ t((int)$row()['sealed_at'] === 0 && str_contains($h, 'noch nicht versiegelt') &&
 gwf_strip_inbound(['gone' => [$ref], 'sealed' => [$ref]]);
 t((int)$row()['sealed_at'] > 0 && (int)$row()['gone_at'] === 0 && str_contains(admin_gwf_html($as($owner)), 'Original versiegelt'), 'versiegelt bestätigt; im Darkroom gelöscht heißt noch nicht gelöscht');
 gwf_strip_inbound(['sealed' => []]);
-t((int)$row()['sealed_at'] === 0 && !str_contains(admin_gwf_html($as($owner)), 'Original versiegelt'), 'Server meldet keine Ablage mehr (z. B. nach Wiederherstellung): nicht weiter „versiegelt“');
+$h = admin_gwf_html($as($owner));
+t((int)$row()['sealed_at'] > 0 && str_contains($h, 'Ablage fehlt (zuletzt bestätigt am') && !str_contains($h, 'Original versiegelt'), 'M4: Server meldet keine Ablage mehr (z. B. nach Wiederherstellung): „Ablage fehlt“, nicht „versiegelt“');
 gwf_strip_inbound(['sealed' => [$ref]]); $db->exec('UPDATE gwf_evidence SET sealed_at = sealed_at - 90000');
-t(!str_contains(admin_gwf_html($as($owner)), 'Original versiegelt'), '… und ohne Bestätigung seit einem Tag ebenso');
-gwf_strip_inbound(['sealed' => [$ref]]); $db->exec('UPDATE gwf_evidence SET released_at = 5');
+$h = admin_gwf_html($as($owner));
+t(str_contains($h, 'versiegelt, zuletzt bestätigt am') && str_contains($h, 'seitdem nicht bestätigt') && !str_contains($h, 'Original versiegelt') && !str_contains($h, 'Ablage fehlt'), 'M4: seit einem Tag ohne Bestätigung: so benannt, nicht „fehlt“');
+gwf_strip_inbound(['sealed' => [$ref]]); $db->exec('UPDATE gwf_evidence SET authority_at = authority_at - 100');
+$M2 = $mk('m2', $R); $enter($M2); $db->prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$M2, $mkrole(['admin.access', 'adult.moderate', 'ghost18.use', 'community.use'])]); t(gwf_mod_may($as($M2)), '(Ausgangslage: zweite 18+-Moderation)');
+$first = $row();
+t(throws(fn() => gwf_authority($as($M2), $rid, true, 'AZ 9'), '/schon vermerkt/') && $row()['authority_at'] === $first['authority_at'] && $row()['authority_by'] === $first['authority_by'] && $row()['case_no'] === 'AZ 1', 'M6: Zeitpunkt, Person und Aktenzeichen bleiben');
+gwf_authority($as($owner), $rid, false); $db->exec('UPDATE gwf_evidence SET gone_at = 0');
 gwf_authority($as($owner), $rid, true, 'AZ 2');
-t((int)$row()['sealed_at'] === 0 && (int)$row()['released_at'] === 0, 'W2: erneut „Behörde verständigt“ setzt versiegelt und freigegeben zurück');
+t((int)$row()['sealed_at'] === 0 && (int)$row()['released_at'] === 0, 'W2: nach der Freigabe erneut „Behörde verständigt“: versiegelt und freigegeben zurückgesetzt');
 gwf_strip_inbound(['unbekannt' => [$ref]]);
 t((int)$row()['gone_at'] === 0 && str_contains(admin_gwf_html($as($owner)), 'nicht auffindbar'), 'W1: „nicht auffindbar“ steht so da, nie als gelöscht');
 gwf_strip_inbound(['sealed' => [$ref]]);
@@ -383,6 +389,88 @@ t($pg['items'] !== [], 'danach wieder da');
 // ohne „check“ (älterer Stand) oder zu lang: Beitrag wird nicht gezeigt
 gwf_fork_set(['posts' => [['check' => null] + $fp(1101, $B, 'ohne Prüftext'), ['check' => str_repeat('x', GWF_CHECK_MAX + 1)] + $fp(1102, $B, 'zu lang'), $fp(1103, $B, 'gut')]]);
 t(array_column(gwf_page($as($A), 'social')['items'], 'ref') === ['1103'], 'ohne vollen Text zum Prüfen wird nichts gezeigt');
+
+// ---------- M1: nur Wirksames wirkt an der Quelle ----------
+$q = fn() => gwf_strip_lists();
+$clean(); $db->exec('DELETE FROM inbox_mail'); $db->exec('DELETE FROM gwf_report_block');
+$ix([$SP[1], $sp(2, $B, $now - 20, 'Testbeitrag S2'), $sp(3, $B, $now - 10, 'Testbeitrag S3')]);
+for ($i = 1; $i <= GWF_REPORT_INSTANT_DAY; $i++) gwf_report_store($A, ['src' => 'strip', 'ref' => sprintf('%024x', 4000 + $i), 'uid' => $B], 'minor', '');
+$mail0 = gwf_urgent_latest($as($owner));
+$db->exec('UPDATE gwf_reports SET created = created - 100');
+gwf_report($as($A), 'strip', $sid(2), 'minor');
+t(!in_array($sid(2), $q()['quelle'], true) && !in_array($sid(2), $q()['nie'], true) && !in_array($sid(2), $q()['halten'], true) && in_array($sid(2), array_column(gwf_page($as($C), 'strip')['items'], 'ref'), true)
+    && gwf_urgent_latest($as($owner)) > $mail0 - 100 && (int)$db->query("SELECT COUNT(*) FROM gwf_reports WHERE ref = '" . $sid(2) . "' AND by_blocked = 0 AND instant = 0")->fetchColumn() === 1,
+    'M1: über der Tagesgrenze weder an der Quelle noch in der Ansicht verborgen, aber dringend beim Team');
+t(in_array(sprintf('%024x', 4001), $q()['quelle'], true) && in_array(sprintf('%024x', 4001), $q()['nie'], true), '… eine wirksame Meldung wirkt an der Quelle wie bisher');
+$rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '" . $sid(2) . "'")->fetchColumn();
+gwf_authority($as($owner), $rid, true, 'AZ 7');
+t(in_array($sid(2), $q()['quelle'], true) && $q()['beweis'] === [$sid(2)], '… „Behörde verständigt“ wirkt auch bei gebremster Meldung');
+$clean();
+gwf_report($as($A), 'strip', $sid(3), 'minor');
+$rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '" . $sid(3) . "'")->fetchColumn();
+gwf_decide($as($owner), $rid, 'show');
+gwf_report($as($A), 'strip', $sid(3), 'minor');
+t(!in_array($sid(3), $q()['quelle'], true) && !in_array($sid(3), $q()['nie'], true) && !isset(gwf_hidden_set('strip', true)[$sid(3)])
+    && (int)$db->query("SELECT COUNT(*) FROM gwf_reports WHERE ref = '" . $sid(3) . "' AND status = 'open'")->fetchColumn() === 1, 'M1: nach „Wieder zeigen“ löst dieselbe Person nichts erneut aus (Meldung wartet)');
+
+// ---------- M3: Behörde verständigt, aber das Original ist schon weg ----------
+$clean(); gwf_report($as($A), 'strip', $sid(2), 'minor');
+$rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '" . $sid(2) . "'")->fetchColumn();
+gwf_authority($as($owner), $rid, true, 'AZ 8');
+gwf_strip_inbound(['gone' => [$sid(2)], 'sealed' => []]);
+$ev = gwf_evidence_row('strip', $sid(2)); $h = admin_gwf_html($as($owner));
+t((int)$ev['gone_at'] > 0 && (int)$ev['missing'] === 1 && str_contains($h, 'Original nicht mehr vorhanden') && !str_contains($h, '· Löschung angehalten') && !str_contains($h, '– Löschung angehalten'), 'M3: ohne Ablage gelöscht: „Original nicht mehr vorhanden“, nie „Löschung angehalten“');
+t(throws(fn() => admin_gwf_post('gwf_mod', ['do' => 'authority', 'id' => $rid], $as($owner))) , '… und dann ist nichts mehr anzuhalten');
+
+// ---------- Gesperrte Melder ----------
+$blockA = function () use ($db, $A, $owner) { $db->prepare('INSERT OR IGNORE INTO gwf_report_block (user_id, by_id, at) VALUES (?, ?, ?)')->execute([$A, $owner, time()]); };
+$mails = fn() => (int)$db->query('SELECT COUNT(*) FROM inbox_mail')->fetchColumn();
+$clean(); $db->exec('DELETE FROM inbox_mail'); $db->exec('DELETE FROM gwf_report_block'); set_setting('er_team', '0'); $blockA();
+[$G1, $g1m] = $mk18('Testbeitrag GESPERRT');
+$n0 = gwf_open_count($as($owner));
+gwf_report($as($A), 'comm', $G1, 'minor'); gwf_report($as($A), 'strip', $sid(2), 'minor');
+t((int)$db->query('SELECT COUNT(*) FROM gwf_reports WHERE by_blocked = 1 AND instant = 0')->fetchColumn() === 2 && (int)$db->query('SELECT COUNT(*) FROM gwf_evidence')->fetchColumn() === 0
+    && (string)nc_post_row((int)$G1)['status'] === 'visible' && !isset(gwf_hidden_set('comm', true)[$G1]) && is_file(nc_dir() . '/' . $g1m . '.bin'), 'gesperrte Person, „minderjährig“: vermerkt, nichts ausgeblendet, keine Frist');
+t(!in_array($sid(2), $q()['quelle'], true) && !in_array($sid(2), $q()['nie'], true) && !in_array($sid(2), $q()['halten'], true), '… nicht in quelle, nie oder halten');
+gwf_urgent_send();
+t($mails() === 0 && gwf_urgent_latest($as($owner)) === 0 && !gwf_minor_open() && gwf_open_count($as($owner)) === $n0, '… kein dringender Hinweis, nicht mitgezählt');
+t(gwf_comm_before_delete((int)$G1, false) === false, '… beim Löschen nichts aufbewahrt');
+gwf_report_store($C, ['src' => 'comm', 'ref' => '999001', 'uid' => $B], 'other', ''); gwf_report_store($M2, ['src' => 'comm', 'ref' => '999002', 'uid' => $B], 'consent', '');
+$d = gwf_mod_data($as($owner))['open']; $pos = array_flip(array_column($d, 'ref'));
+t($pos['999002'] < $pos[$G1] && $pos[$G1] < $pos['999001'] && !$d[$pos[$G1]]['urgent'], 'Reihenfolge: dringende, dann von gesperrter Person, dann der Rest');
+$clean(); $blockA(); $db->exec('DELETE FROM inbox_mail');
+[$G2, $g2m] = $mk18('Testbeitrag GESPERRT2'); gwf_report($as($A), 'comm', $G2, 'minor');
+$h = admin_gwf_html($as($owner));
+t(str_contains($h, 'von gesperrter Person gemeldet') && str_contains($h, 'Inhalt öffnen') && !str_contains($h, 'Testbeitrag GESPERRT2'), 'Zentrale: „von gesperrter Person gemeldet“, Inhalt erst auf Öffnen');
+$sent = gwf_blocked_send(); $n1 = $mails();
+t($sent > 0 && $n1 === $sent, 'ein Sammelhinweis an das Team, auch wenn er_team aus ist');
+gwf_report_store($A, ['src' => 'comm', 'ref' => '999003', 'uid' => $B], 'minor', ''); $db->exec('UPDATE gwf_reports SET created = created + 5');
+t(gwf_blocked_send() === 0 && $mails() === $n1, 'höchstens einer am Tag');
+$db->exec('UPDATE gwf_notify SET blocked_at = blocked_at - 90000 WHERE blocked_at > 0'); $db->exec('UPDATE gwf_reports SET created = ' . (time() - 5));
+t(gwf_blocked_send() === $sent, 'am nächsten Tag für Neues wieder');
+t(gwf_blocked_send() === 0, '… für schon Gemeldetes nicht');
+$clean(); $blockA(); $db->exec('DELETE FROM inbox_mail');
+gwf_report_store($A, ['src' => 'comm', 'ref' => '999004', 'uid' => $M2], 'minor', '');
+$db->exec('UPDATE gwf_notify SET blocked_at = 0'); gwf_blocked_send();
+$to = fn(int $u) => (int)$db->query('SELECT COUNT(*) FROM gwf_notify WHERE user_id = ' . $u . ' AND blocked_at > 0')->fetchColumn();
+$mine = array_values(array_filter(gwf_mod_data($as($M2))['open'], fn($g) => $g['ref'] === '999004'))[0];
+t($to($M2) === 0 && $to($owner) === 1 && $mine['own'] && !$mine['reports'][0]['by_blocked'], 'betrifft es die betrachtende Person selbst: kein Hinweis, auch nicht in der Karte');
+$clean(); $blockA();
+for ($i = 1; $i <= GWF_BLOCKED_OPEN_MAX + 3; $i++) gwf_report_store($A, ['src' => 'comm', 'ref' => (string)(999100 + $i), 'uid' => $B], 'minor', '');
+t((int)$db->query('SELECT COUNT(*) FROM gwf_reports WHERE by_blocked = 1')->fetchColumn() === GWF_BLOCKED_OPEN_MAX, 'höchstens ' . GWF_BLOCKED_OPEN_MAX . ' offene je gesperrter Person');
+// Pflicht: eine nicht gesperrte Person meldet denselben Beitrag → alles greift sofort
+$clean(); $blockA(); $db->exec('DELETE FROM inbox_mail');
+[$G3, $g3m] = $mk18('Testbeitrag DANACH');
+gwf_report($as($A), 'comm', $G3, 'minor'); gwf_report($as($A), 'strip', $sid(2), 'minor');
+gwf_report($as($C), 'comm', $G3, 'minor'); gwf_report($as($C), 'strip', $sid(2), 'minor');
+t(isset(gwf_hidden_set('comm', true)[$G3]) && (string)nc_post_row((int)$G3)['status'] === 'hidden' && (int)gwf_evidence_row('comm', $G3)['due'] > time() && $mails() > 0 && gwf_urgent_latest($as($owner)) > 0
+    && in_array($sid(2), $q()['quelle'], true) && in_array($sid(2), $q()['nie'], true) && gwf_open_count($as($owner)) >= 2, 'danach meldet eine nicht gesperrte Person: sofort ausgeblendet, Frist, dringend, an der Quelle');
+// M2: gesperrte Melder lösen dort nie mehr als eine normale Meldung aus
+$clean(); $blockA(); gwf_fork_set(['posts' => $posts]); gwf_fork_reset();
+gwf_report($as($A), 'social', '1001', 'minor'); gwf_report($as($A), 'social', '1002', 'consent');
+$c = $calls('peer.report');
+t(count($c) === 2 && !array_filter($c, fn($x) => $x['hide'] !== false || $x['urgent'] !== false), 'M2: gesperrte Person → dort nur eine normale Meldung');
+$clean(); $db->exec('DELETE FROM gwf_report_block');
 
 // ---------- eigener Fall (B9) ----------
 $wipe();
