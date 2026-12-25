@@ -196,6 +196,7 @@ check_all() {
     want web && fd_check   # 9.6: F-Droid-Paketquelle (nur wenn eingerichtet)
     want web && mv_check   # 🎬 GhostMovie: Zeitplan und Zugang (nur lesen)
     want web && gh_check   # 🎮 Game Hub: Zeitplan und letzter News-Abruf (nur lesen)
+    declare -F adl_check >/dev/null && want web && adl_check   # ⬇ geschützte Downloads (nur wenn eingerichtet)
     want web && lnk_check   # 🔗 GhostLinks (Block „gn-links“) – nur wenn eingerichtet
     want web && gch_check   # 💬 Browser-Chat (Block „gn-gchat“) – nur wenn eingerichtet
     declare -F push_check >/dev/null && push_check   # 🔔 GhostPush (Block „gn-push“) – nur wenn eingerichtet

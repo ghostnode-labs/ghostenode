@@ -120,6 +120,7 @@ Einstellungen
   medien-ablage [status]   🖼 Medien „In meinen Speicher“ (Minuten-Timer); Zugang zur Storage Box: Webseite → Medien → Einstellungen
   medien-box [status]      🖼 Medien-Galerie aus der Storage Box (nur lesen); Zugang: Webseite → Medien → Einstellungen
   video-dl [status]        ⬇ Video-Downloader in GhostMedia (Minuten-Timer, yt-dlp); Freigaben: Zentrale → Benutzer → Einzelne Rechte
+  admindl [status|schluessel [entfernen]|holen|check|remove]   ⬇ Geschützte Downloads im Marktplatz aus dem privaten Werkzeug-Repo (GitHub-Schlüssel, Abruf)
   nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …]   ☁️ Nextcloud auf cloud.<domain> – optional
                     (Docker Compose, offizielles Abbild fest per Tag + Digest, eigene Datenbank in der MariaDB, Daten lokal in /var/lib/ghostnode-nextcloud;
                     update = Backup → Wartung → Sicherungspunkt → neue Version → Prüfung, sonst Rücknahme; nie mehr als eine Hauptversion)

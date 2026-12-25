@@ -2650,3 +2650,41 @@ Nicht getestet:
   Debian 12 und Ubuntu 22.04 (Dovecot 2.3.19/2.3.16), Debian 13 (Dovecot 2.4.1 – geprüft ist 2.4.2 aus Ubuntu 26.04)
 - der Voice-Authenticator unter systemd (Sandbox-Optionen) und mit Debian 12 (mumble-server 1.3, Modul `Murmur`)
 - echter Mailversand
+
+## Geschützte Downloads im Marktplatz (`ghostnode admindl`)
+
+Der Server holt die neuesten stabilen Ausgaben aus dem privaten Repo `ghostnode-labs/admintools` (Admin-App für Windows, Android und Uhr,
+Xeneon-Edge-Widgets, Unity-Welt-Panel). Im Marktplatz sieht sie nur, wer das Einzelrecht `downloads.admin` hat – Besitzerin und RootAdmin
+immer. Alle anderen finden keinen Hinweis; die Datei-Adresse antwortet wie bei einer unbekannten Kennung. Voraussetzung ist immer eine
+Anmeldung mit 2FA.
+
+### GitHub-Schlüssel anlegen (einmalig)
+
+1. Auf GitHub rechts oben auf das Profilbild → **Settings** → ganz unten **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
+2. **Token name:** z. B. `ghostnode-server-downloads`. **Resource owner:** `ghostnode-labs`. **Expiration:** ein Datum wählen (z. B. ein Jahr) und in den Kalender eintragen.
+3. **Repository access:** **Only select repositories** → nur `ghostnode-labs/admintools`.
+4. **Permissions → Repository permissions → Contents: Read-only.** Sonst nichts („Metadata: Read-only“ setzt GitHub selbst).
+5. **Generate token** und den Wert (beginnt mit `github_pat_`) kopieren. Falls die Organisation Freigaben verlangt: unter Organisation → Settings → Personal access tokens bestätigen.
+6. Auf dem Server: `sudo ghostnode update`, dann `sudo ghostnode admindl schluessel` und den Schlüssel einfügen (Eingabe unsichtbar).
+7. Prüfen: `sudo ghostnode admindl status`.
+
+Nie den Schlüssel in Chats, Git oder die Webseite schreiben. Er liegt nur in `/etc/ghostnode/admindl.token` (0600, root).
+
+### Befehle und Ablage
+
+| Befehl | Wirkung |
+|---|---|
+| `ghostnode admindl` / `status` | Schlüssel vorhanden, letzter Abruf, Meldung, geladene Reihen |
+| `ghostnode admindl schluessel` | Schlüssel eintragen bzw. ersetzen (`--stdin` für eine Zeile von der Standardeingabe) |
+| `ghostnode admindl schluessel entfernen` | Schlüssel löschen; geladene Dateien bleiben |
+| `ghostnode admindl holen` | sofort abrufen (sonst alle 4 Stunden und bei `ghostnode update`) |
+| `ghostnode admindl check` | alle Dateien gegen ihre SHA-256 prüfen |
+| `ghostnode admindl remove` | Zeitplan, Programm, Schlüssel und Dateien entfernen |
+
+Ablage: `/var/lib/ghostnode/admindl` (außerhalb des Webroots, root schreibt, Web-Benutzer liest). Grenzen: 600 MB je Datei, 2 GB zusammen,
+1 GB freier Platz bleibt. Jede Datei wird gegen die Prüfsumme von GitHub und, falls vorhanden, `SHA256SUMS.txt` geprüft; stimmt etwas nicht,
+bleibt der alte Stand. Läuft der Schlüssel ab, meldet `status`/`check` das und die vorhandenen Dateien bleiben.
+
+**Zusätzliche Reihen („Weitere Werkzeuge“, Recht `downloads.extra`, nur Besitzerin von selbst):** Datei `/etc/ghostnode/admindl-extra.conf`,
+eine Zeile je Werkzeug: `kennung|Name|Kurzbeschreibung|tag-vorsatz-v|muster,muster` (`{v}` = Ausgabe, `*` = beliebig), danach
+`ghostnode admindl holen`.
