@@ -64,7 +64,7 @@ function gwf_er_html(array $me, int $open): string {
         $h .= '<div class="panel sz-m" id="er-' . $id . '"><div class="panel-title"><span>// ' . gn_img('warn', 22) . ' ' . ($urgent ? 'Dringend · ' : '') . ($dm ? 'Einzelchat' : ($album ? 'Album' : 'Raum')) . ' · ' . e(date('d.m.Y H:i', (int)$r['created'])) . '</span></div>'
             . ($urgent ? '<p role="alert"><b>' . gn_ui('warnung') . ' ' . e(GWF_MINOR_HINT) . '</b></p>' : '')
             . '<p>' . ((int)$r['verified'] ? 'bestätigt' : '<b>' . gn_ui('warnung') . ' nicht bestätigt</b> <span class="muted small">– Angaben der meldenden Person, nicht nachgeprüft</span>') . '</p>'
-            . ($dm ? '<p class="muted small">Die meldende Person hat die Nachrichten selbst geschickt; der Text kann gefälscht sein. Es folgt nichts von selbst.</p>' : '')
+            . ($dm ? '<p class="muted small">Die meldende Person hat die Nachrichten selbst geschickt; der Text kann gefälscht sein. Von Bildern und Sprachnachrichten liegt nur ein Platzhalter vor. Es folgt nichts von selbst.</p>' : '')
             . '<p style="overflow-wrap:anywhere">Begründung: ' . nl2br(e((string)$r['reason'])) . '</p>';
         if ($open === $id && ($full = er_team_view($me, $id))) {
             $a = er_team_account($me, $full);
@@ -74,7 +74,7 @@ function gwf_er_html(array $me, int $open): string {
             if ($album) $h .= (int)$r['size'] > 0 ? '<p><a class="btn btn-sm" style="min-height:44px" href="admin.php?tab=meld18&amp;er_img=' . $id . '" target="_blank" rel="noopener noreferrer" onclick="return confirm(\'' . e(GWF_MINOR_HINT) . '\')">Bild ansehen</a></p>'
                 : '<p class="muted">Kein Bild gespeichert – nur der Verweis: Album #' . (int)$r['place'] . ', Bild #' . (int)$r['item'] . '.</p>';
             elseif ($dm) foreach (json_decode((string)$full['content'], true) ?: [] as $m) $h .= '<p class="muted small" style="margin:8px 0 0">' . (($m['from'] ?? '') === 'them' ? 'Gemeldetes Konto' : 'Meldende Person')
-                . ' · ' . e(date('d.m.Y H:i', intdiv((int)($m['at'] ?? 0), 1000))) . '</p><blockquote style="overflow-wrap:anywhere;margin:4px 0 8px">' . nl2br(e((string)($m['text'] ?? ''))) . '</blockquote>';
+                . ' · ' . e(date('d.m.Y H:i', intdiv((int)($m['at'] ?? 0), 1000))) . (empty($m['group']) ? '' : ' · in Gruppe') . '</p><blockquote style="overflow-wrap:anywhere;margin:4px 0 8px">' . nl2br(e((string)($m['text'] ?? ''))) . '</blockquote>';
             else $h .= '<blockquote style="overflow-wrap:anywhere;margin:8px 0">' . nl2br(e((string)$full['content'])) . '</blockquote>';
         } else $h .= '<p><a class="btn btn-sm" style="min-height:44px" href="admin.php?tab=meld18&amp;er=' . $id . '#er-' . $id . '">Inhalt öffnen</a></p>';
         $h .= '<form method="POST" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">' . csrf_field()

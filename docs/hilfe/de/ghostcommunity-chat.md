@@ -17,14 +17,20 @@ Deine Nachrichten werden in deinem Browser verschlüsselt und liegen auf unserem
 - Sprachnachrichten: Mikrofon-Knopf, Erlaubnis geben, sprechen (höchstens 2 Minuten), **Fertig**, anhören, dann **Senden** oder **Verwerfen**. Manche Safari-Versionen können nur in einem Format aufnehmen, das die App nicht abspielt – dann sagt dir der Chat das.
 - Anhänge bleiben höchstens 30 Tage auf dem Server (nur unlesbar). Bei Not-Aus sind Bilder und Sprachnachrichten gesperrt, Text geht weiter.
 
+## Melden
+
+Du kannst auch Bilder und Sprachnachrichten melden. Übertragen wird dabei nur, **dass** es sie gab (mit Zeitpunkt, in Gruppen mit dem Hinweis „in Gruppe“), nie ihr Inhalt.
+
 ## „… schreibt gerade“
 
-Unter **Einstellungen → Privatsphäre** abschaltbar. Es wird nur an bestätigte Browser-Geräte gesendet, nie an Blockierte. Die App zeigt es noch nicht.
+Unter **Einstellungen → Privatsphäre** abschaltbar. Gesendet wird erst, wenn ihr beide schon geschrieben habt. Es wird nur an bestätigte Browser-Geräte gesendet, nie an Blockierte. Die App zeigt es noch nicht.
 
 ## Gruppen
 
 - Neu anlegen: **Neue Gruppe** (höchstens 50 Mitglieder). Nur wer die Gruppe erstellt hat, fügt Mitglieder hinzu oder entfernt sie; alle können sie verlassen.
 - Nach jedem Wechsel (auch bei einem neuen oder abgelehnten Gerät) gibt es neue Schlüssel. Ausgeschiedene lesen nichts Neues; was sie schon hatten, behalten sie.
+- Holt dich jemand, mit dem du noch nie geschrieben hast, in eine Gruppe, fragt der Chat zuerst: **Ansehen**, **Verlassen** oder **Blockieren**.
+- Änderungen (Mitglieder, Name, Verlassen) werden so lange wiederholt, bis alle sie haben; bis dahin steht dabei, wem sie noch fehlen. Wer eine Nachricht nicht bekommen hat, steht an der Nachricht.
 - In Gruppen gibt es keine Lesebestätigung und kein „schreibt gerade“. **Blockierte bekommen nichts von dir**, auch in Gruppen.
 - Nach dem Einrichten eines neuen Browsers erscheinen Gruppen erst nach dem Koppeln mit der App oder nach der nächsten Änderung in der Gruppe. Gruppen stehen nicht in der Chat-Sicherung.
 
