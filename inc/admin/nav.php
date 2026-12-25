@@ -110,6 +110,7 @@ function admin_open_items(array $tabs): array {
         'tickets'  => ['📨', 'Team-Tickets offen', fn() => function_exists('tt_open_count') ? tt_open_count('allgemein') : 0],
         'uploads'  => ['📤', 'gemeldete Uploads', fn() => function_exists('upl_open_count') && can('upload.moderate') ? upl_open_count() : 0],
         'ghostlinks' => ['🔗', 'GhostLinks: Meldungen', fn() => function_exists('gl_open_count') && can('ghostlinks.manage') ? gl_open_count() : 0],
+        'users'    => ['🗑️', 'Löschungen in den Diensten: von Hand prüfen', fn() => function_exists('kdl_pruef_zahl') ? kdl_pruef_zahl(current_user()) : 0],
         'mailreg'  => ['✉️', 'GhostMail-Anträge', fn() => function_exists('mrg_open_count') ? mrg_open_count() : 0],
         'bans'     => ['🚫', 'Einsprüche & Bann-Aufträge mit Handarbeit', fn() => function_exists('ban_get') ? (int)site_db()->query("SELECT COUNT(*) FROM bans WHERE appeal_state = 'open'")->fetchColumn() + (int)site_db()->query('SELECT COUNT(*) FROM ban_jobs WHERE done = -2')->fetchColumn() : 0],
     ];

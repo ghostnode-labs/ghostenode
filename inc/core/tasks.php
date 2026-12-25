@@ -118,7 +118,10 @@ function task_run(string $id): string {
             return $out;
         case 'mailcow':   // 9.6: Mailcow statt eigenem Mail-Stack (inc/modules/mailcow.php) – ohne /etc/ghostnode/mailcow.env nichts zu tun
             require_once APP_ROOT . '/inc/modules/mailcow.php';
-            return mcow_task();
+            $kdl = '';
+            try { require_once APP_ROOT . '/inc/modules/konto_dienste.php'; $n = kdl_mail_lauf(); if ($n) $kdl = $n . ' Postfach/Postfächer gelöschter Konten entfernt · '; }   // Art. 17
+            catch (Throwable $e) { error_log('kdl_mail_lauf: ' . $e->getMessage()); }
+            return $kdl . mcow_task();
         case 'vrcgruppe':   // 👥 GhostNode-Gruppenkonto (inc/modules/vrcgruppe.php) – eigene Sperre, Mindestabstände je Funktion
             require_once APP_ROOT . '/inc/modules/vrcgruppe.php';
             return vg_task();

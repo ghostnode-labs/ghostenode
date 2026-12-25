@@ -130,8 +130,10 @@ function mcow_desired(?int $now = null): array {
     // ✉️ Adressen der GhostMail-Anträge (inc/modules/mailreg.php) gehören einem anderen Konto – nie als automatisches Postfach übernehmen
     // (sonst bekäme ein später registriertes Konto mit diesem Namen das fremde Postfach samt GhostID-Anmeldung)
     try { require_once __DIR__ . '/mailreg.php'; $held = mrg_held_addresses(); } catch (Throwable $e) { $held = []; }
-    foreach ($db->query('SELECT id FROM users ORDER BY id')->fetchAll(PDO::FETCH_COLUMN) as $id) {
-        $id = (int)$id; $seen[$id] = true;
+    $ids = array_map('intval', $db->query('SELECT id FROM users ORDER BY id')->fetchAll(PDO::FETCH_COLUMN)); $gone = [];
+    foreach (array_diff_key($known, array_flip($ids)) as $b) $gone[strtolower((string)$b['address'])] = true;
+    foreach ($ids as $id) {
+        $seen[$id] = true;
         $u = user_load($id);
         $state = mcow_box_state($u);
         $box = $known[$id] ?? null;
@@ -141,6 +143,7 @@ function mcow_desired(?int $now = null): array {
         }
         $addr = inbox_user_address($u, $now);
         if (!mcow_addr_ok($addr) || isset($d['boxes'][$addr]) || isset($held[$addr])) continue;
+        if (isset($gone[$addr])) continue;   // Postfach eines gelöschten Kontos, das noch gelöscht wird: nie samt alter Mails an ein neues Konto mit demselben Namen geben
         $prev = $box && (string)$box['address'] !== $addr && mcow_addr_ok((string)$box['address']) ? (string)$box['address'] : '';
         $d['boxes'][$addr] = ['uid' => $id, 'state' => $state, 'name' => mb_substr(trim(preg_replace('/\s+/u', ' ', preg_replace('/[\x00-\x1f\x7f<>]+/u', ' ', user_label($u)))), 0, 80), 'prev' => $prev];
         if (in_array('mail.admin', (array)$u['permissions'], true) && $state === 1) $d['members'][] = $addr;
@@ -193,7 +196,7 @@ function mcow_http(string $method, string $url, array $headers, ?string $body): 
 function mcow_api(string $method, string $path, ?array $body = null, ?callable $transport = null): array {
     $e = mcow_env();
     if (!mcow_installed()) throw new McowError('Mailcow ist nicht eingerichtet.');
-    if (!preg_match('#^(get|add|edit)/[A-Za-z0-9_./@,+-]{1,300}$#', $path) || strpos($path, '..') !== false) throw new McowError('Ungültiger API-Pfad.');
+    if (!preg_match('#^((get|add|edit)/[A-Za-z0-9_./@,+-]{1,300}|delete/mailbox)$#D', $path) || strpos($path, '..') !== false) throw new McowError('Ungültiger API-Pfad.');
     $json = $body === null ? null : json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     $headers = ['Host: ' . $e['MCOW_HOST'], 'X-API-Key: ' . $e['MCOW_API_KEY'], 'Accept: application/json'];
     if ($json !== null) $headers[] = 'Content-Type: application/json';

@@ -11,8 +11,11 @@
  *     Tabellen-Durchlauf KL_REGELN (Netz unter den Modul-Funktionen), Protokolle pseudonymisieren, zuletzt das Konto.
  *  3. Fehlgeschlagene Schritte bleiben im Auftrag stehen, werden protokolliert und von kl_nachholen() erneut versucht.
  *
- * Bewusst erhalten (Gründe in KL_BLEIBT): Sanktionen samt GhostID↔VRChat-Zuordnung (ghostid.php gid_forget_user), GhostMail-Postfächer
- * (mailreg.php legt sie nur still), Daten anderer Personen, die die Person nur nennen (Freundeslisten, Blockierungen).
+ * Angeschlossene Dienste (GhostCloud, GhostChat, GhostMail …): Schritt „dienste“ legt je Dienst einen eigenen, dauerhaften Auftrag an
+ * (konto_dienste.php) – die Löschung hier wartet nie auf einen Dienst.
+ *
+ * Bewusst erhalten (Gründe in KL_BLEIBT): Sanktionen samt GhostID↔VRChat-Zuordnung (ghostid.php gid_forget_user), Daten anderer Personen,
+ * die die Person nur nennen (Freundeslisten, Blockierungen).
  *
  * Neue Tabelle mit Konto-Spalte? → in KL_REGELN oder KL_BLEIBT eintragen, sonst schlägt tools/tests/konto_loeschen_test.php fehl.
  */
@@ -256,8 +259,9 @@ const KL_BLEIBT = [
     'site.mailcow_imap.last_uid' => 'IMAP-Zähler, kein Konto', 'calendar.events.source_uid' => 'Kennung eines Termins aus einem Kalender-Abo',
     'vrchat.adult_couples.draft_by' => 'Zeile wird über a/b gelöscht', 'vrchat.lic_keys.replaced_by' => 'Nummer des Nachfolge-Schlüssels',
     'site.ghostext_tokens.mxid' => 'kurzlebiger Zugang, läuft von selbst ab (Matrix-ID hier nicht zuordenbar)',
-    'site.mailcow_box' => 'nötig, damit mcow_sync das Postfach stilllegt (nie löschen)',
-    'site.mailreg_requests' => 'GhostMail-Postfächer werden nur stillgelegt, nie gelöscht (mailreg.php)',
+    'site.konto_dienste' => 'Lösch-Aufträge an die Dienste (nur Nummer, Dienst, ggf. Postfach-Adresse) – jede Zeile verschwindet, sobald der Dienst fertig ist (konto_dienste.php)',
+    'site.mailcow_box' => 'Zuordnung Konto → Postfach: nötig, bis das Postfach in Mailcow gelöscht ist (konto_dienste.php kdl_mail_loeschen entfernt sie dann)',
+    'site.mailreg_requests' => 'wie mailcow_box; Anträge ohne Postfach löscht der Schritt „dienste“ sofort',
     'site.user_prefs.public' => 'kein Konto-Bezug',
     'site.vrcg_account.vrc_id' => 'Dienstkonto der VRChat-Gruppe, keine Mitglieds-Daten',
     'site.vrcg_account.display_name' => 'Dienstkonto der VRChat-Gruppe',
@@ -540,6 +544,7 @@ function kl_schritte(): array {
             site_db()->prepare('UPDATE users SET active = 0, session_version = session_version + 1 WHERE id = ?')->execute([$x['uid']]);
             site_db()->prepare('DELETE FROM user_sessions WHERE user_id = ?')->execute([$x['uid']]);
         },
+        'dienste' => function ($x) { require_once __DIR__ . '/konto_dienste.php'; kdl_anlegen((int)$x['uid']); },   // früh: Postfach-Adresse und Zuordnungen stehen noch; ausgeführt wird erst, wenn das Konto weg ist
         'fediverse' => function ($x) { require_once __DIR__ . '/me.php'; me_ap_sync($x['uid'], true); },
         'alben' => function ($x) { require_once __DIR__ . '/albums.php'; foreach ($x['cids'] as $c) al_delete_vrc($c); },
         'warteliste' => function ($x) { require_once __DIR__ . '/chatwait.php'; foreach ($x['cids'] as $c) cw_delete_vrc($c); },

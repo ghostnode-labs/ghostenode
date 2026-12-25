@@ -447,12 +447,18 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <style>.me-priv{width:100%;border-collapse:collapse;font-size:.9rem}.me-priv td{border-bottom:1px solid var(--border-color);padding:8px;vertical-align:top}.me-priv td:first-child{white-space:nowrap;font-weight:600}.me-priv tr.sub td{font-size:.82rem;padding-left:22px}.me-priv td:last-child{text-align:right;white-space:nowrap}@media(max-width:600px){.me-priv,.me-priv tbody,.me-priv tr,.me-priv td{display:block;width:100%;box-sizing:border-box}.me-priv td:first-child{white-space:normal;border-bottom:0;padding-bottom:0}.me-priv td:last-child{text-align:left;white-space:normal}.me-priv tr.sub td{padding-left:8px}}</style>
 <div class="me-card"><h3><?= gn_img('assets', 22) ?> Meine Daten</h3><p class="muted">Alles, was die Webseite zu deinem Konto speichert, als JSON-Datei – ohne Passwort-Prüfsumme und ohne Zwei-Faktor-Geheimnis.</p>
 <a class="btn" href="me.php?export=1">Daten herunterladen</a></div>
-<form method="POST" class="me-card" onsubmit="return confirm('Konto wirklich endgültig löschen?')"><input type="hidden" name="tab" value="privacy"><input type="hidden" name="action" value="delete"><h3 style="color:var(--accent-red)"><?= gn_img('loeschen', 22) ?> Konto löschen</h3>
+<form method="POST" class="me-card" onsubmit="return confirm('Konto und alle Konten in den Diensten wirklich endgültig löschen?')"><input type="hidden" name="tab" value="privacy"><input type="hidden" name="action" value="delete"><h3 style="color:var(--accent-red)"><?= gn_img('loeschen', 22) ?> Konto löschen</h3>
 <p class="muted">Löscht dein Konto auf der Webseite endgültig: Profil, Einstellungen, Sitzungen, Beiträge, Nachrichten, Alben, Marktplatz-Einträge und die VRChat-Verbindung. Das lässt sich nicht rückgängig machen.</p>
 <ul class="muted small"><li>Haben andere auf einen Beitrag geantwortet, bleiben ihre Antworten; dein Beitrag wird zu „Beitrag gelöscht“ ohne Namen.</li>
 <li>Clubs und Community-Räume gehen an ein anderes Mitglied. Gibt es keins, werden sie gelöscht.</li>
 <li>Protokolle bleiben ohne deinen Namen und ohne IP-Adresse. Bestehende Sperren bleiben wirksam.</li>
-<li>GhostSocials löscht dein Konto dort nach 30 Tagen. In den anderen Diensten (z. B. GhostPictures, GhostChat, GhostCloud, GhostMail) wird es nur stillgelegt – die Daten dort löscht das Team auf Anfrage.</li></ul>
+</ul>
+<?php require_once __DIR__ . '/inc/modules/konto_dienste.php'; $kdv = kdl_vorschau($uid); ?>
+<p><b>Auch deine Konten in den angeschlossenen Diensten werden gelöscht.</b> <span class="muted">Das passiert automatisch in den Stunden danach und lässt sich nicht rückgängig machen.</span></p>
+<ul class="small"><?php foreach ($kdv as $kd): ?>
+<li><b data-no-i18n><?php echo e($kd['name']); ?></b><?php if ($kd['adressen']): ?> <code data-no-i18n><?php echo e(implode(', ', $kd['adressen'])); ?></code><?php endif; ?>: <span><?php echo e($kd['text']); ?></span><?php echo $kd['genutzt'] ? '' : ' <span class="muted">(falls du dort ein Konto hast)</span>'; ?></li><?php endforeach; ?>
+<li>Das gilt für alle Dienste, in denen du dich mit deiner GhostID angemeldet hast.</li></ul>
+<p class="muted small">Sichere vorher, was du behalten willst: Dateien, Kalender und Kontakte aus der GhostCloud, Mails aus deinem Postfach und Dokumente aus GhostPad. Kopien auf fremden Servern (z. B. geteilte Beiträge im Fediverse) können wir nicht zurückholen; in unseren Sicherungen verschwinden die Daten mit deren Ablauf.</p>
 <?php if (!empty($me['role_is_system'])): ?><p class="muted">Das Besitzer-Konto kann nicht gelöscht werden.</p><?php else: ?>
 <div class="me-row"><label>Benutzername zur Bestätigung</label><input type="text" name="confirm" autocomplete="off" required></div>
 <?php if ((string)(user_load($uid)['password_hash'] ?? '') !== ''): ?><div class="me-row"><label>Passwort</label><input type="password" name="password" autocomplete="current-password" required></div><?php endif; ?>

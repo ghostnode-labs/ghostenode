@@ -45,6 +45,7 @@ require_once __DIR__ . '/inc/admin/dsp_tab.php';     // 9.6: Wegwerf-Mails (user
 require_once __DIR__ . '/inc/admin/st_tab.php';      // 9.6: Status-Hinweise (status.manage, erbt von system.manage)
 require_once __DIR__ . '/inc/admin/am_tab.php';      // 9.4: Auto-Moderation (automod.review / automod.manage) + Community-Räume (spaces.manage)
 require_once __DIR__ . '/inc/admin/ext_tab.php';     // 9.6: optionale Zusatzmodule (📸 Instagram, Recht instagram.manage) – ohne Modul: „nicht installiert“
+require_once __DIR__ . '/inc/admin/konto_dienste_card.php';   // Kontolöschung in den Diensten (Reiter Benutzer)
 require_once __DIR__ . '/inc/admin/mailreg_tab.php';   // ✉️ GhostMail-Anträge (mail.admin / Besitzerin)
 require_once __DIR__ . '/inc/admin/mailcow_card.php';   // 9.6: Karte „✉️ Mail“ in „Mein Konto“ (nur mit eingerichtetem Mailcow; Verwaltungs-Link nur mit mail.admin)
 require_once __DIR__ . '/inc/admin/bans_tab.php';   // 9.6: 🚫 Banne & Sperren (Recht bans.manage)
@@ -290,6 +291,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $perm_for += RZ_ADMIN_ACTIONS;   // 📜 Regel-Zentrale (inc/admin/regeln_tab.php; 🔞 prüft das Modul: rz18_guard)
     $perm_for += LANDING_ADMIN_ACTIONS;   // 🖼 Startseite: Bilder der Dienste (inc/admin/landing_card.php)
     $perm_for += MV_ADMIN_ACTIONS;   // 🎬 GhostMovie (inc/admin/movie_tab.php)
+    $perm_for += KDL_ADMIN_ACTIONS;   // Kontolöschung in den Diensten (inc/modules/konto_dienste.php)
     $perm_for += GH_ADMIN_ACTIONS;   // 🎮 GhostGames (inc/admin/gamehub_tab.php)
     $perm_for += DST_ADMIN_ACTIONS;   // 🧩 Dienste (inc/admin/dienste_tab.php, über sv_request; RootAdmin/Besitzerin + Step-up prüft das Modul)
     $perm_for += NCT_ADMIN_ACTIONS;   // ☁️ Nextcloud → Werkzeuge (inc/admin/nextcloud_tools.php, über sv_request)
@@ -430,6 +432,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(LEGAL_ADMIN_ACTIONS[$act])) { $msg = admin_legal_post($act, $_POST); $act = '__done'; }   // 📜 Rechtstexte (Recht + Besitzerin prüft das Modul, Audit dort)
         if (isset(LANDING_ADMIN_ACTIONS[$act])) { $msg = admin_landing_post($act, $_POST); $act = '__done'; }   // 🖼 Startseite: Bilder (Recht prüft das Modul)
         if (isset(MV_ADMIN_ACTIONS[$act])) { $msg = admin_mv_post($act, $_POST); $act = '__done'; }   // 🎬 GhostMovie (Rechte prüft das Modul)
+        if (isset(KDL_ADMIN_ACTIONS[$act])) { $msg = admin_kdl_post($act, $_POST); $act = '__done'; }   // Kontolöschung in den Diensten
         if (isset(GH_ADMIN_ACTIONS[$act])) { $msg = admin_gh_post($act, $_POST); $act = '__done'; }   // 🎮 GhostGames (Rechte prüft das Modul)
         if (isset(C93_ADMIN_ACTIONS[$act])) { $msg = admin_c93_post($act, $_POST); $act = '__done'; }   // Rechte je Aktion in admin_c93_post
         switch ($act) {
@@ -807,7 +810,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($why = kl_verboten($uid)) throw new InvalidArgumentException($why);
                 $open = konto_loeschen($u);
                 audit('Benutzer gelöscht', kl_pseudonym($uid), 'security');
-                $msg = 'Benutzer „' . $u['username'] . '“ gelöscht.' . ($open ? ' Ein Teil der Daten ließ sich noch nicht entfernen – wird automatisch nachgeholt (Ereignis-Log).' : '');
+                $msg = 'Benutzer „' . $u['username'] . '“ gelöscht.' . ($open ? ' Ein Teil der Daten ließ sich noch nicht entfernen – wird automatisch nachgeholt (Ereignis-Log).' : '') . ' Die Konten in den angeschlossenen Diensten löscht der Server als Nächstes.';
                 break;
 
             case 'user_pw_link':   // 🔑 Neues Passwort senden: Einmal-Link an die eigenen Kanäle des Kontos (inc/modules/pwlink.php) – der Admin sieht weder Token noch Passwort
@@ -874,7 +877,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 foreach ($remove as $u) if (konto_loeschen($u)) $open++;
                 $labels = ['activate' => 'aktiviert', 'deactivate' => 'deaktiviert', 'logout' => 'abgemeldet', 'must_change' => 'müssen Passwort ändern', 'role' => 'Rolle hinzugefügt', 'expire' => 'Ablaufdatum gesetzt', 'delete' => 'gelöscht'];
                 audit('Sammelaktion Benutzer', $done . ' × ' . ($labels[$op] ?? $op), 'security');
-                $msg = $done . ' Benutzer: ' . ($labels[$op] ?? $op) . '.' . ($open ? ' Bei ' . $open . ' ließ sich ein Teil der Daten noch nicht entfernen – wird automatisch nachgeholt (Ereignis-Log).' : '');
+                $msg = $done . ' Benutzer: ' . ($labels[$op] ?? $op) . '.' . ($open ? ' Bei ' . $open . ' ließ sich ein Teil der Daten noch nicht entfernen – wird automatisch nachgeholt (Ereignis-Log).' : '') . ($op === 'delete' ? ' Die Konten in den angeschlossenen Diensten löscht der Server als Nächstes.' : '');
                 break;
 
             case 'user_2fa_reset':
@@ -1831,6 +1834,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         </div>
 
 <?php elseif ($tab === 'users'): ?>
+        <?php echo admin_kdl_card($me); ?>
         <?php if (!empty($detail)): $dd = $detail; ?>
         <div class="panel udetail">
             <div class="panel-title"><span>// Benutzer-Details</span><a href="admin.php?tab=users" class="btn btn-sm">✕ Schließen</a></div>
@@ -1902,7 +1906,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <span class="muted small" id="uCount"></span>
             </div>
             <?php if ($can_um): ?>
-            <form method="POST" class="bulk" id="bulkForm" hidden onsubmit="return this.op.value !== 'delete' || confirm('Ausgewählte Benutzer wirklich löschen?');">
+            <form method="POST" class="bulk" id="bulkForm" hidden onsubmit="return this.op.value !== 'delete' || confirm('Ausgewählte Benutzer wirklich löschen? Auch ihre Konten in den Diensten (z. B. Dateien in der GhostCloud, Postfach) werden endgültig gelöscht.');">
                 <input type="hidden" name="tab" value="users"><input type="hidden" name="action" value="user_bulk">
                 <b id="bulkN">0</b> ausgewählt:
                 <select name="op" id="bulkOp">
@@ -1939,7 +1943,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                                 <button type="button" class="btn btn-sm btn-gold" title="Bearbeiten" aria-label="Bearbeiten" data-user-edit="<?php echo e(json_encode(['id' => $u['id'], 'username' => $u['username'], 'display_name' => $u['display_name'], 'role_id' => $u['role_id'], 'active' => $u['active'], 'note' => $u['note'], 'expires_at' => $u['expires_at'] ? substr($u['expires_at'], 0, 10) : '', 'must_change_pw' => $u['must_change_pw']])); ?>"><?php echo gn_ui('bearbeiten'); ?></button>
                                 <form method="POST"><input type="hidden" name="tab" value="users"><input type="hidden" name="action" value="user_logout"><input type="hidden" name="id" value="<?php echo (int)$u['id']; ?>"><button class="btn btn-sm" title="Alle Sitzungen beenden">⏻</button></form>
                                 <?php if ($u['id'] != $me['id']): ?>
-                                    <form method="POST" onsubmit="return confirm('Benutzer „<?php echo e(addslashes($u['username'])); ?>“ löschen?');"><input type="hidden" name="tab" value="users"><input type="hidden" name="action" value="user_delete"><input type="hidden" name="id" value="<?php echo (int)$u['id']; ?>"><button class="btn btn-sm btn-danger" title="Löschen">✕</button></form>
+                                    <form method="POST" onsubmit="return confirm('Benutzer „<?php echo e(addslashes($u['username'])); ?>“ löschen? Auch die Konten in den Diensten (z. B. Dateien in der GhostCloud, Postfach) werden endgültig gelöscht.');"><input type="hidden" name="tab" value="users"><input type="hidden" name="action" value="user_delete"><input type="hidden" name="id" value="<?php echo (int)$u['id']; ?>"><button class="btn btn-sm btn-danger" title="Löschen">✕</button></form>
                                 <?php endif; ?>
                                 <?php endif; ?>
                             </td>
