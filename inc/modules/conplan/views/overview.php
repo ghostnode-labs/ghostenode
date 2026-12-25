@@ -69,7 +69,8 @@ $cards[] = 'forecast';
                 if (!$keys): ?><p class="cn-empty">Noch nichts erfasst.</p><?php else:
                     $mx = 1; foreach ($keys as $k) $mx = max($mx, $r['actual_by_cat'][$k] ?? 0, $r['plan_by_cat'][$k] ?? 0);
                     foreach ($keys as $k): $act = $r['actual_by_cat'][$k] ?? 0; $plan = $r['plan_by_cat'][$k] ?? 0; $all = $r['my_by_cat'][$k] ?? 0;
-                        $text = '<b>' . con_money($act) . '</b>' . ($plan ? ' <small>von ' . con_money($plan) . ' geplant</small>' : '') . ($all > $act ? ' <small>' . con_money($all - $act) . ' noch geschätzt</small>' : '') . ($plan && $act > $plan ? ' <small class="neg">' . con_money($act - $plan) . ' drüber</small>' : '');
+                        $rest = $all > $act ? ($act ? '(' . con_money($all - $act) . ' noch nicht gebucht)' : '(noch nicht gebucht)') : '';
+                        $text = '<b>' . con_money($act) . '</b>' . ($plan ? ' <small>von ' . con_money($plan) . '</small>' : '') . ($rest !== '' ? ' <small>' . $rest . '</small>' : '') . ($plan && $act > $plan ? ' <small class="neg">' . con_money($act - $plan) . ' drüber</small>' : '');
                         echo con_hbar(gn_ui(CON_CATS[$k][0]) . ' <span>' . e(CON_CATS[$k][1]) . '</span>', $act, $mx, $text, $plan && $act > $plan ? 'over' : '', $plan);
                     endforeach; ?>
                     <p class="muted small">Balken: gebucht oder bezahlt. Strich: Plan.</p>

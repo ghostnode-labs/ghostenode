@@ -5,6 +5,8 @@ $foreign = [];
 foreach ($con['expenses'] as $x) if ($x['currency'] !== 'EUR') $foreign[$x['currency']] = true;
 if ($con['currency'] !== 'EUR') $foreign[$con['currency']] = true;
 foreach ($con['rates'] as $k => $_) $foreign[$k] = true;
+// Bearbeiten-Formular nur einmal: als Vorlage; ohne JavaScript über ?edit=<ID> für genau eine Ausgabe
+$editId = is_string($_GET['edit'] ?? null) ? $_GET['edit'] : '';
 ?>
 <?php if ($foreign): ?>
     <form method="POST" class="panel cn-rates">
@@ -26,6 +28,12 @@ foreach ($con['rates'] as $k => $_) $foreign[$k] = true;
     <select id="expSort" aria-label="Sortierung"><option value="date">Neueste zuerst</option><option value="amount">Teuerste zuerst</option><option value="cat">Nach Kategorie</option><option value="due">Nach Fälligkeit</option></select>
     <button type="button" class="btn btn-sm" data-open="expModal" data-title="Neue Ausgabe"><?php echo gn_ui('plus'); ?> Ausgabe mit allen Details</button>
 </div>
+<template id="expEditTpl">
+    <form method="POST" class="cn-editform">
+        <?php echo con_hidden('exp_save', $con, ['id' => '', 'tab' => 'expenses']); con_expense_fields($con, null, $r); ?>
+        <button class="btn btn-sm">Änderungen speichern</button>
+    </form>
+</template>
 <div class="cn-exps" id="expList">
     <?php foreach (array_reverse($con['expenses']) as $e): $eur = con_exp_eur($con, $e); $w = con_weights($con, $e); [$sic, $sname] = CON_EXP_STATUS[$e['status']]; $paidC = con_paid_cents($e);
         $mine = $eur ? (con_distribute($eur['total'], $w, (string)$e['payer'])[$r['me']] ?? 0) : 0; ?>
@@ -74,11 +82,15 @@ foreach ($con['rates'] as $k => $_) $foreign[$k] = true;
                     <?php endif; ?>
                 </details>
             <?php endif; ?>
-            <details class="cn-inline"><summary><?php echo gn_ui('bearbeiten'); ?> <span>Bearbeiten</span></summary>
-                <form method="POST" class="cn-editform">
-                    <?php echo con_hidden('exp_save', $con, ['id' => $e['id'], 'tab' => 'expenses']); con_expense_fields($con, $e, $r); ?>
-                    <button class="btn btn-sm">Änderungen speichern</button>
-                </form>
+            <details class="cn-inline cn-edit" data-id="<?php echo e($e['id']); ?>" data-values="<?php echo tpl_fill(con_expense_values($con, $e)); ?>"<?php echo $editId === $e['id'] ? ' open' : ''; ?>><summary><?php echo gn_ui('bearbeiten'); ?> <span>Bearbeiten</span></summary>
+                <?php if ($editId === $e['id']): ?>
+                    <form method="POST" class="cn-editform">
+                        <?php echo con_hidden('exp_save', $con, ['id' => $e['id'], 'tab' => 'expenses']); con_expense_fields($con, $e, $r); ?>
+                        <button class="btn btn-sm">Änderungen speichern</button>
+                    </form>
+                <?php else: ?>
+                    <p class="cn-noscript"><a href="conplan.php?c=<?php echo e(urlencode($con['id'])); ?>&amp;edit=<?php echo e(urlencode($e['id'])); ?>#expenses">Formular öffnen</a></p>
+                <?php endif; ?>
             </details>
         </article>
     <?php endforeach; ?>

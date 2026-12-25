@@ -83,6 +83,29 @@
     });
     splitModes();
 
+    // ---------- Bearbeiten in der Liste: Formular erst beim Öffnen aus der einen Vorlage bauen ----------
+    function buildEdit(box) {
+        const tpl = $('#expEditTpl');
+        if (!tpl || $('.cn-editform', box)) return;
+        const v = JSON.parse(box.dataset.values), f = tpl.content.firstElementChild.cloneNode(true);
+        const el = n => f.elements[n];
+        el('id').value = box.dataset.id;
+        ['title', 'amount', 'currency', 'category', 'status', 'date', 'due', 'method', 'payer', 'rate', 'per', 'qty', 'unit', 'cancel_until', 'returned', 'docs'].forEach(k => { if (el(k)) el(k).value = v[k]; });
+        if (v.rate_ph) el('rate').placeholder = v.rate_ph;
+        el('deposit').checked = v.deposit;
+        if (v.per || v.cancel_until || v.deposit) $('.cn-more', f).open = true;
+        if (el('split_mode')) {
+            el('split_mode').value = v.split_mode;
+            $$('input[name="split[]"]', f).forEach(i => { i.checked = v.split.includes(i.value); });
+            $$('.cn-sv', f).forEach(i => { i.value = v.split_val[i.name.slice(10, -1)] || ''; });
+        }
+        const hint = $('.cn-noscript', box); if (hint) hint.hidden = true;
+        box.append(f);
+        splitModes(f);
+    }
+    document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('cn-edit') && e.target.open) buildEdit(e.target); }, true);
+    $$('.cn-edit[open]').forEach(buildEdit);
+
     // ---------- Ausgaben: Filter, Sortierung, Summe ----------
     const list = $('#expList');
     function refreshExp() {

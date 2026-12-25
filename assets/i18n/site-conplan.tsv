@@ -1,4 +1,8 @@
 // Con-Rechner (conplan.php) – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch. Bauen: php tools/i18n-build.php
+(noch nicht gebucht)	(not booked yet)	(pas encore réservé)	（未予約）
+(# € noch nicht gebucht)	(# € not booked yet)	(# € pas encore réservé)	（# € 未予約）
+von # €	of # €	sur # €	（計 # €）
+Formular öffnen	Open form	Ouvrir le formulaire	フォームを開く
 vorbei	over	terminée	終了
 Hinfahrt	Outbound	Aller	行き
 Rückfahrt	Return	Retour	帰り

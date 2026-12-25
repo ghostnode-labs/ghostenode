@@ -27,6 +27,16 @@ function con_hbar(string $label, int $value, int $max, string $text, string $cls
     return $h . '</span></div>';
 }
 
+/** Werte einer Ausgabe für das Bearbeiten-Formular (wird erst beim Öffnen aus der Vorlage gebaut) */
+function con_expense_values(array $con, array $e): array {
+    $vals = [];
+    foreach ($e['split_values'] as $pid => $v) $vals[$pid] = $e['split_mode'] === 'fixed' ? con_input((int)$v) : rtrim(rtrim(number_format($v / 100, 2, ',', ''), '0'), ',');
+    return ['title' => $e['title'], 'amount' => con_input((int)$e['cents']), 'currency' => $e['currency'], 'category' => $e['category'], 'status' => $e['status'], 'date' => $e['date'], 'due' => $e['due'],
+        'method' => $e['method'], 'payer' => $e['payer'], 'rate' => $e['rate_auto'] ? '' : str_replace('.', ',', $e['rate']), 'rate_ph' => $e['rate_auto'] ? str_replace('.', ',', $e['rate']) : '',
+        'per' => $e['per'], 'qty' => $e['qty'] ?: '', 'unit' => $e['unit_cents'] ? con_input((int)$e['unit_cents']) : '', 'cancel_until' => $e['cancel_until'], 'returned' => $e['returned'],
+        'deposit' => (bool)$e['deposit'], 'split_mode' => $e['split_mode'], 'split' => con_split($con, $e), 'split_val' => (object)$vals, 'docs' => $e['docs']];
+}
+
 /** Vollständiges Ausgaben-Formular (neu im Dialog, Bearbeiten direkt in der Liste) */
 function con_expense_fields(array $con, ?array $e, array $r): void {
     $new = $e === null;
