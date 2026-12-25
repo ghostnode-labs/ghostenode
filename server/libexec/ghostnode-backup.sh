@@ -3,6 +3,19 @@
 # Pterodactyl-Server (Eggs) sichert das Panel selbst (Server → Backups).
 set -euo pipefail
 umask 077
+# Drosselung (Vorfall 25.12.2026: Server blieb während eines Backups am Tag stehen): das Backup läuft mit niedriger Priorität und schreibt
+# höchstens GN_BACKUP_MBS MB/s (Vorgabe 80; 0 = ohne Grenze), damit die Dienste auf demselben Datenträger weiterlaufen. Dafür startet es sich
+# einmal selbst in einem eigenen systemd-Bereich neu (Ausgabe, Rückgabecode und Signale bleiben). Klappt das nicht, läuft es ohne Grenze weiter.
+if [ -z "${GN_BACKUP_BEREICH:-}" ]; then
+    export GN_BACKUP_BEREICH=1
+    renice -n 15 -p $$ >/dev/null 2>&1 || true; ionice -c 2 -n 7 -p $$ >/dev/null 2>&1 || true
+    GN_MBS=${GN_BACKUP_MBS:-80}; [[ "$GN_MBS" =~ ^[0-9]{1,5}$ ]] || GN_MBS=80
+    if [ "$GN_MBS" -gt 0 ] && [ -d /run/systemd/system ] && command -v systemd-run >/dev/null 2>&1; then
+        GN_BPFAD=/var/backups/ghostnode; [ -d "$GN_BPFAD" ] || GN_BPFAD=/var/backups
+        GN_BER=(systemd-run --scope --quiet --collect -p CPUWeight=20 -p IOWeight=20 -p "IOWriteBandwidthMax=$GN_BPFAD ${GN_MBS}M")
+        if "${GN_BER[@]}" true >/dev/null 2>&1; then exec "${GN_BER[@]}" "$BASH" "$0" "$@"; fi
+    fi
+fi
 # Rückgabecodes (Übersicht, Einzelheiten am Ende): 0 = ok · 3 = gespeichert, nur die SQLite-Kopie der Webseite fehlt · 4 = gespeichert, aber unvollständig (unsichere Datei / Hook-Fehler)
 # · 5 = NICHT gestartet: zu wenig freier Platz auf dem Backup-Datenträger (mindestens max(2 × letztes Archiv, 2 GB); nichts verändert) · 75 = läuft schon (eigene Sperre, nichts getan)
 # · 2 = Archiv nicht geschrieben (Platte voll?), kein neues Backup · sonst = Abbruch (z. B. tar ab 2)

@@ -273,7 +273,8 @@ def back(s, new, old, f):
     if s.count(new) != 1: fail.append('%s: S2-Zeile %d× gefunden: %r' % (f, s.count(new), new[:90])); return s
     return s.replace(new, old)
 SPEC = {
- 'ghostnode-backup.sh': ([('# S2: Dateien, die dieses Programm', '}', ''),
+ 'ghostnode-backup.sh': ([('# Drosselung (Vorfall 25.12.2026', 'fi', ''),
+    ('# S2: Dateien, die dieses Programm', '}', ''),
                           # 2026-12-21: Rückgabecode 5 (zu wenig Platz) in der Übersicht; Arbeitsordner auf Platte + trap + Platzprüfung statt mktemp in /tmp
                           ('# Rückgabecodes (Übersicht, Einzelheiten am Ende)', '# · 2 = Archiv nicht geschrieben (Platte voll?), kein neues Backup · sonst = Abbruch (z. B. tar ab 2)', ''),
                           ('# Arbeitsordner (Vorfall 21.12.2026)', 'W=$(mktemp -d -p "$D" .arbeit.XXXXXX)', 'D=/var/backups/ghostnode; T=$(date +%Y-%m-%d_%H%M); W=$(mktemp -d)\nmkdir -p "$D"\n'),

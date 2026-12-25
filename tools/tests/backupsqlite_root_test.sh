@@ -322,6 +322,26 @@ chk 10 1.1TB
 grep -q '^WARN Docker-Bau-Zwischenspeicher belegt 1100 GB' "$T/chk.log"; t $(( $? == 0 )) "check: TB-Angabe wird richtig gelesen"
 grep -q '    platz_check   #' "$RSRC"; t $(( $? == 0 )) "check_all ruft platz_check auf"
 unset -f df
+# ======================================================================== Drosselung: eigener systemd-Bereich mit Schreib-Grenze; ohne systemd-run läuft es normal weiter
+DR=$(mktemp -d); mkdir "$DR/bin"
+sed -n '1,/^# Rückgabecodes/p' "$B" | sed "s#\[ -d /run/systemd/system \]#[ -z \"\${OHNE_SD:-}\" ]#" > "$DR/kopf.sh"
+echo 'echo "lief [$1] nice=$(nice)"; exit 3' >> "$DR/kopf.sh"
+cat > "$DR/bin/systemd-run" <<'EOF'
+#!/bin/bash
+echo "$*" >> "$MERK"; [ -z "${SR_FEHLER:-}" ] || exit 1
+while [ $# -gt 0 ]; do case $1 in -p) shift 2 ;; -*) shift ;; *) break ;; esac; done
+exec "$@"
+EOF
+chmod +x "$DR/bin/systemd-run"
+dr() { : > "$DR/merk"; rc=0; out=$(env -u GN_BACKUP_BEREICH MERK="$DR/merk" PATH="$DR/bin:$PATH" "$@" bash "$DR/kopf.sh" "a b") || rc=$?; n=$(wc -l < "$DR/merk"); }
+dr; t $(( rc == 3 && n == 2 )) "Drosselung: läuft einmal im eigenen Bereich, Rückgabecode bleibt (rc=$rc, Aufrufe $n)"
+[[ $out == "lief [a b] nice="1[5-9] ]]; t $(( $? == 0 )) "Drosselung: genau ein Lauf, Argumente bleiben, niedrige Priorität ($out)"
+grep -qE 'IOWriteBandwidthMax=/var/backups(/ghostnode)? 80M' "$DR/merk"; t $(( $? == 0 )) "Drosselung: Vorgabe 80 MB/s"
+dr GN_BACKUP_MBS=30; grep -q ' 30M' "$DR/merk"; t $(( $? == 0 )) "Drosselung: Grenze einstellbar"
+dr GN_BACKUP_MBS=0; t $(( rc == 3 && n == 0 )) "Drosselung: 0 = ohne Grenze"
+dr SR_FEHLER=1; t $(( rc == 3 && n == 1 )) "Drosselung: systemd-run scheitert → Backup läuft trotzdem"
+dr OHNE_SD=1; t $(( rc == 3 && n == 0 )) "Drosselung: ohne systemd läuft das Backup normal"
+rm -rf "${DR:?}"
 
 echo "backupsqlite_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
