@@ -79,3 +79,38 @@ Unbegrenzt senden darf nur die Besitzerin.	Only the owner may stream without a t
 „Unbegrenzt“ endet spätestens nach 7 Tagen.	“Unlimited” ends after 7 days at the latest.	« Illimité » se termine au plus tard après 7 jours.	「無制限」でも最長7日で終了します。
 ohne Zeitbegrenzung	without a time limit	sans limite de durée	時間制限なし
 Sendefenster aus dem Terminal	Stream window from the terminal	Créneau ouvert depuis le terminal	ターミナルから開いた配信枠
+1080p mit 30 Bildern, dazu 480p.	1080p at 30 fps, plus 480p.	1080p à 30 images, plus 480p.	1080p・30fps と 480p。
+1080p mit 60 Bildern, dazu 480p.	1080p at 60 fps, plus 480p.	1080p à 60 images, plus 480p.	1080p・60fps と 480p。
+720p mit 30 Bildern, dazu 480p.	720p at 30 fps, plus 480p.	720p à 30 images, plus 480p.	720p・30fps と 480p。
+1280×720, 30 Bilder je Sekunde	1280×720, 30 fps	1280×720, 30 images/s	1280×720、30fps
+1920×1080, 30 Bilder je Sekunde	1920×1080, 30 fps	1920×1080, 30 images/s	1920×1080、30fps
+1920×1080, 60 Bilder je Sekunde	1920×1080, 60 fps	1920×1080, 60 images/s	1920×1080、60fps
+höchstens 1920×1080, 30 oder 60 Bilder je Sekunde	at most 1920×1080, 30 or 60 fps	au plus 1920×1080, 30 ou 60 images/s	最大1920×1080、30または60fps
+So wie OBS es sendet, ohne Umrechnen.	Exactly as OBS sends it, without re-encoding.	Tel qu’OBS l’envoie, sans réencodage.	OBS の送信内容をそのまま（再エンコードなし）。
+Animation anhalten	Pause animation	Arrêter l’animation	アニメーションを停止
+Auflösung in OBS:	Resolution in OBS:	Résolution dans OBS :	OBS の解像度：
+Ausgeglichen	Balanced	Équilibré	バランス
+Leistung	Performance	Performance	パフォーマンス
+Qualität	Quality	Qualité	画質優先
+Wie in OBS	As in OBS	Comme dans OBS	OBS のまま
+Bildqualität	Picture quality	Qualité d’image	画質
+Bildqualität:	Picture quality:	Qualité d’image :	画質：
+Bitte eine Bildqualität wählen.	Please choose a picture quality.	Veuillez choisir une qualité d’image.	画質を選んでください。
+Bei „Wie in OBS“: zusätzlich eine kleine Stufe (480p) für langsames Internet.	With “As in OBS”: add a small 480p version for slow connections.	Avec « Comme dans OBS » : ajouter une petite version 480p pour les connexions lentes.	「OBS のまま」の場合：低速回線向けに480pも追加する。
+mit kleiner Stufe (480p)	with a small version (480p)	avec une petite version (480p)	480p版あり
+Das Bild ist 10 Bit oder 4:4:4. Quest und viele Player zeigen das nicht: in OBS Farbformat NV12 (8 Bit, 4:2:0) wählen.	The picture is 10-bit or 4:4:4. Quest and many players cannot show it: choose colour format NV12 (8-bit, 4:2:0) in OBS.	L’image est en 10 bits ou 4:4:4. Quest et de nombreux lecteurs ne l’affichent pas : choisissez le format NV12 (8 bits, 4:2:0) dans OBS.	映像が10bitまたは4:4:4です。Quest や多くのプレイヤーでは表示できません。OBS でカラーフォーマット NV12（8bit、4:2:0）を選んでください。
+Das Video ist nicht H.264. Stelle in OBS H.264 ein, sonst spielt VRChat es nicht ab.	The video is not H.264. Set H.264 in OBS, otherwise VRChat will not play it.	La vidéo n’est pas en H.264. Choisissez H.264 dans OBS, sinon VRChat ne la lira pas.	映像が H.264 ではありません。OBS で H.264 を選んでください。そうしないと VRChat で再生できません。
+Der Keyframe-Abstand ist zu groß: Die Verzögerung steigt stark. Stelle in OBS das Keyframe-Intervall auf 2 Sekunden.	The keyframe spacing is too large: the delay rises a lot. Set the keyframe interval in OBS to 2 seconds.	L’intervalle d’images clés est trop grand : le délai augmente fortement. Réglez-le sur 2 secondes dans OBS.	キーフレーム間隔が長すぎて遅延が大きくなります。OBS で2秒に設定してください。
+Der Ton ist nicht AAC. Stelle in OBS den Audio-Encoder auf AAC.	The audio is not AAC. Set the audio encoder in OBS to AAC.	Le son n’est pas en AAC. Choisissez l’encodeur AAC dans OBS.	音声が AAC ではありません。OBS の音声エンコーダーを AAC にしてください。
+Die Video-Bitrate ist zu nah an der Grenze von 8000 kbit/s. Darüber wird die Sendung getrennt.	The video bitrate is too close to the 8000 kbit/s limit. Above it the stream is cut.	Le débit vidéo est trop proche de la limite de 8000 kbit/s. Au-delà, la diffusion est coupée.	映像ビットレートが上限の8000 kbit/sに近すぎます。超えると切断されます。
+Es schauen ungefähr 80 oder mehr Personen zu. Dafür ist GhostLive ausgelegt, darüber kann es ruckeln.	About 80 or more people are watching. GhostLive is designed for that; beyond it playback may stutter.	Environ 80 personnes ou plus regardent. GhostLive est prévu pour cela ; au-delà, la lecture peut saccader.	約80人以上が視聴中です。GhostLive はこの人数を想定しています。超えるとカクつくことがあります。
+Es schauen ungefähr zu:	Viewers, approximately:	Spectateurs, environ :	視聴者数（概数）：
+GhostLive ist gerade offline.	GhostLive is offline right now.	GhostLive est hors ligne.	GhostLive は現在オフラインです。
+OBS sendet kleiner als die gewählte Stufe. Es sieht dadurch nicht besser aus als das, was OBS sendet.	OBS sends a smaller picture than the chosen level. It will not look better than what OBS sends.	OBS envoie une image plus petite que le niveau choisi. Le rendu ne sera pas meilleur que la source.	OBS の映像が選んだ画質より小さいです。OBS の送信内容より良くはなりません。
+OBS sendet mehr als 1080p. Stelle in OBS die Ausgabe auf höchstens 1920×1080.	OBS sends more than 1080p. Set the output in OBS to at most 1920×1080.	OBS envoie plus de 1080p. Limitez la sortie à 1920×1080 dans OBS.	OBS が1080pを超える映像を送っています。出力を最大1920×1080にしてください。
+OBS sendet weniger Bilder je Sekunde als die gewählte Stufe. Mehr werden es nicht.	OBS sends fewer frames per second than the chosen level. There will not be more.	OBS envoie moins d’images par seconde que le niveau choisi. Il n’y en aura pas plus.	OBS のフレームレートが選んだ画質より低いです。増えることはありません。
+Ton ist nötig: AAC, 128–160 kbit/s. Ohne Tonspur startet die Sendung nicht.	Audio is required: AAC, 128–160 kbit/s. Without an audio track the stream does not start.	Le son est obligatoire : AAC, 128–160 kbit/s. Sans piste audio, la diffusion ne démarre pas.	音声が必須です：AAC、128～160 kbit/s。音声がないと配信が始まりません。
+Video-Bitrate in OBS:	Video bitrate in OBS:	Débit vidéo dans OBS :	OBS の映像ビットレート：
+Video: H.264 (kein HEVC oder AV1), 8 Bit 4:2:0, konstante Bitrate (CBR), Keyframe alle 2 Sekunden.	Video: H.264 (no HEVC or AV1), 8-bit 4:2:0, constant bitrate (CBR), keyframe every 2 seconds.	Vidéo : H.264 (pas de HEVC ni d’AV1), 8 bits 4:2:0, débit constant (CBR), image clé toutes les 2 secondes.	映像：H.264（HEVC・AV1 不可）、8bit 4:2:0、固定ビットレート（CBR）、キーフレーム2秒間隔。
+Über 8000 kbit/s wird die Verbindung getrennt.	Above 8000 kbit/s the connection is cut.	Au-delà de 8000 kbit/s, la connexion est coupée.	8000 kbit/s を超えると接続が切断されます。
+Animation abspielen	Play animation	Lire l’animation	アニメーションを再生

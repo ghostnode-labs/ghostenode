@@ -254,7 +254,13 @@ ld_active && ! grep -q -- 'dports 80' "$M6" && grep -q -- 'dports 80,443' "$M"; 
 ( ARGS=(aus --ja); cmd_lockdown ) > /dev/null 2>&1
 # Fallback-503-Seite
 mv "$WEB_DIR/errors/503.html" "$T/503.bak"; ld_nginx_text > "$T/ng2" 2>/dev/null; grep -q "alias $LD_503_FALLBACK;" "$T/ng2" && grep -q '503' "$LD_503_FALLBACK"; t $(( $? == 0 )) "ohne errors/503.html: minimale eingebaute 503-Seite"
+# nginx lädt neu, übernimmt aber nichts: keine Erfolgsmeldung, 80/443 werden verworfen (Rückgabe 1)
+( OUT=$T/ng3; svc() { NGINX_RELOAD_OK=0; }; ld_nginx_apply ) >/dev/null 2>&1; rc=$?; [ "$rc" = 1 ] && grep -q 'nicht übernommen' "$T/ng3" && ! grep -q '503-Seite für jeden' "$T/ng3" && [ ! -e "$(ld_nginx_avail)" ] && [ ! -L "$(ld_nginx_enabled)" ]; t $(( $? == 0 )) "Neuladen ohne Wirkung: 503-Seite zurückgenommen, 80/443 werden verworfen ($rc)"
 mv "$T/503.bak" "$WEB_DIR/errors/503.html"
+# … bei aktivem Lockdown: erst verworfen, nach der Reparatur bringt „an“ die 503-Seite zurück
+ipt_reset; ( svc() { echo "svc $*" >> "$ARGV"; [ "$1 $2" != "reload nginx" ] || NGINX_RELOAD_OK=0; }; ARGS=(an --ja); cmd_lockdown ) > /dev/null 2>&1; w0=$(ld_get WEB); a0=$(ld_active && echo 1)
+( ARGS=(an --ja); cmd_lockdown ) > /dev/null 2>&1; [ "$a0" = 1 ] && [ "$w0" = 0 ] && [ "$(ld_get WEB)" = 1 ] && [ -e "$(ld_nginx_avail)" ] && ! grep -qx -- '-A GN-LOCKDOWN .*dports 80,443.*DROP' "$M"; t $(( $? == 0 )) "nginx wieder heil: Erneuern bringt die 503-Seite zurück ($w0 → $(ld_get WEB))"
+( ARGS=(aus --ja); cmd_lockdown ) > /dev/null 2>&1
 # ohne GhostVPN: kein UDP-Port
 VPN_ON=0; ipt_reset; ( ARGS=(an --ja); cmd_lockdown ) > /dev/null 2>&1; ! grep -q -- '-p udp --dport 51820' "$M"; t $(( $? == 0 )) "ohne GhostVPN: kein WireGuard-Port"
 ( ARGS=(aus --ja); cmd_lockdown ) > /dev/null 2>&1; VPN_ON=1

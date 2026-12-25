@@ -364,8 +364,9 @@ $(sa_sources_help)
   code mirror add|sync|status|remove [NAME]  🗃️ Pull-Spiegel der öffentlichen Repos von github.com/ghostnode-labs
   ghostlive [status|install|check|update|logs|remove [--daten-loeschen]]  🔴 GhostLive: eigener Livestream (Owncast, fest geprüfte
                     Version) nur auf 127.0.0.1:18160, nginx https://live.<domain> (--host=NAME) liefert nur HLS + Vorschaubild, RTMPS auf
-                    Port 1936; Chat, Föderation, Verzeichnis, Aufzeichnung aus; braucht 2 GB frei
-  ghostlive senden [an [2|4|8|12|unbegrenzt]|aus]  🔴 Sendefenster (Vorgabe 2 h): Einmal-Schlüssel nur im Terminal; ohne Fenster
+                    Port 1936; Chat, Föderation, Verzeichnis, Aufzeichnung aus; braucht 2 GB frei; bei 80 Zuschauenden bis 660 Mbit/s Upload
+  ghostlive senden [an [2|4|8|12|unbegrenzt] [obs|obs-klein|leistung|ausgeglichen|qualitaet]|aus]
+                    🔴 Sendefenster (Vorgabe 2 h, „obs“ = unverändert durchreichen): Einmal-Schlüssel nur im Terminal; ohne Fenster
                     ist kein Video abrufbar, ohne Sender schließt es nach 60 min, „unbegrenzt“ spätestens nach 7 Tagen
   ghostlive schluessel [status|neu|loeschen]  🔴 fester Stream-Schlüssel (nur root/Besitzerin), wirkt nur bei offenem Fenster
   ghostlive stop|start  🔴 Not-Stopp: Schlüssel weg, Sender getrennt, Dienst aus (bleibt aus, auch nach Neustart/Update) bzw. wieder an
@@ -568,6 +569,9 @@ _ghostnode() {
     elif [ "${COMP_WORDS[1]:-}" = ghostlive ] && [ "${COMP_WORDS[2]:-}" = senden ] && [ "${COMP_WORDS[3]:-}" = an ] && [ "$COMP_CWORD" -eq 4 ]; then
         compopt -o nosort 2>/dev/null   # feste Reihenfolge, nicht alphabetisch
         COMPREPLY=($(compgen -W "2 4 8 12 unbegrenzt" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = ghostlive ] && [ "${COMP_WORDS[2]:-}" = senden ] && [ "${COMP_WORDS[3]:-}" = an ] && [ "$COMP_CWORD" -eq 5 ]; then
+        compopt -o nosort 2>/dev/null
+        COMPREPLY=($(compgen -W "obs obs-klein leistung ausgeglichen qualitaet" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = code ] && [ "${COMP_WORDS[2]:-}" = mirror ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "add sync status remove" -- "$cur"))
     elif [ "$prev" = translate ] && [ "$COMP_CWORD" -eq 2 ]; then

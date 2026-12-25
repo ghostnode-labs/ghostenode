@@ -222,7 +222,10 @@ ld_nginx_apply() {   # 0 = 503-Seite steht (80 + 443), 3 = nur 80 (kein Zertifik
         warn "Lockdown: nginx-Konfiguration der 503-Seite fehlerhaft – 80/443 werden ganz verworfen: $(printf '%s' "$why" | tail -2 | tr '\n' ' ' | cut -c1-200)"
         return 1
     fi
+    NGINX_RELOAD_OK=1
     svc reload nginx 2>/dev/null || svc restart nginx 2>/dev/null || { rm -f "$en" "$f"; warn "Lockdown: nginx ließ sich nicht neu laden – 80/443 werden ganz verworfen."; return 1; }
+    # nginx meldet ein wirkungsloses Neuladen nicht selbst: dann stünde die 503-Seite nur auf dem Papier
+    [ "$NGINX_RELOAD_OK" = 1 ] || { rm -f "$en" "$f"; warn "Lockdown: nginx hat die 503-Seite nicht übernommen – 80/443 werden ganz verworfen."; return 1; }
     if [ "$tls" = 1 ]; then ok "nginx: 503-Seite für jeden Host (80 + 443, $(basename "$(ld_503_page)"))"; return 0; fi
     warn "Lockdown: kein Zertifikat unter $LD_LE_LIVE – nur 80 zeigt die 503-Seite, 443 wird verworfen."; return 3
 }
@@ -483,7 +486,8 @@ ld_reapply() {   # Regeln/Dateien aus dem Zustand erneuern (idempotent) – „a
         warn "Lockdown: sshd lauscht nicht mehr auf Port $neu – alter SSH-Port ($alt) ist zum Schutz vor dem Aussperren wieder offen. Prüfen (sshd -t), dann über Port $neu: ghostnode lockdown bestaetigen"
         rc=1
     fi
-    if [ "$(ld_get WEB)" = 1 ]; then local w=0; ld_nginx_apply >/dev/null || w=$?; case "$w" in 0) ld_set WEBMODUS=1 ;; 3) ld_set WEBMODUS=3 ;; *) ld_set WEB=0 WEBMODUS=0 ;; esac; fi
+    # immer neu versuchen: ist nginx inzwischen wieder heil, kommt auch eine vorher verworfene 503-Seite zurück
+    local w=0; ld_nginx_apply || w=$?; case "$w" in 0) ld_set WEB=1 WEBMODUS=1 ;; 3) ld_set WEB=1 WEBMODUS=3 ;; *) ld_set WEB=0 WEBMODUS=0 ;; esac
     ld_fw_write
     "$LD_FW" up || { warn "Lockdown: Firewall-Regeln ließen sich nicht erneuern – ghostnode lockdown status"; rc=1; }
     ld_f2b_apply "$neu" "$alt"
