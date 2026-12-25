@@ -566,7 +566,7 @@ t('Unlesbares vom Server verdrängt nie den Verlauf; unbekannte Absender bekomme
     assert.strictEqual(box.inbox.filter(m => m.to === id).length, 0);
     assert.ok(box.calls.filter(x => x.a === 'bundles' && x.uid === A).length <= 3, 'höchstens ein Neuaufbau');
 });
-t('Gruppen, Anrufe, Fernsteuerung: neutrale Zeile ohne Inhalt, zusammengefasst; von Abgelehnten und eigenen Geräten nichts', async () => {
+t('Anrufe, Fernsteuerung: neutrale Zeile ohne Inhalt; ungültige Gruppen-Umschläge und -Verwaltung legen nichts an und zeigen nichts', async () => {
     const { box, a, b } = await pair(), id = await a.id(), idB = await b.id();
     for (let i = 0; i < 3; i++) raw(box, id, B, idB, { g: 'ab'.repeat(8), s: 'x', i, c: rnd(40), sig: rnd(64) });
     await b.chat.e2e.sendPayload(A, { t: 'gctl', op: 'sync', gid: 'ab'.repeat(8), name: 'GEHEIM' });
@@ -577,14 +577,13 @@ t('Gruppen, Anrufe, Fernsteuerung: neutrale Zeile ohne Inhalt, zusammengefasst; 
     await b.chat.e2e.sendPayload(A, { t: 'umfrage', fb: 'GEHEIM' });
     await a.sync();
     const l = await lines(a, B);
-    assert.deepStrictEqual(l.map(m => [m.kind, m.n, m.from]).sort(), [['app', 2, B], ['call', 1, B], ['group', 4, B]]);
+    assert.deepStrictEqual(l.map(m => [m.kind, m.n, m.from]).sort(), [['app', 2, B], ['call', 1, B]]);
     assert.ok(!JSON.stringify(l).includes('GEHEIM') && !/fernsteuer|toy/i.test(JSON.stringify(l)));
     assert.deepStrictEqual(await a.chat.unread(), { [B]: 1 }, 'zählen nicht als Nachricht');
+    assert.deepStrictEqual(await a.chat.groups.all(), []);
     await a.chat.decide(B, idB, false);
-    raw(box, id, B, idB, { g: 'cd'.repeat(8), s: 'x', i: 9, c: rnd(40), sig: rnd(64) });
-    raw(box, id, A, 'ab'.repeat(8), { g: 'cd'.repeat(8), s: 'x', i: 9, c: rnd(40), sig: rnd(64) });
+    raw(box, id, B, idB, { g: 'cd'.repeat(8), s: 'ef'.repeat(8), i: 9, c: rnd(40), sig: rnd(64) });
     await a.sync();
-    assert.strictEqual((await lines(a, B)).find(m => m.kind === 'group').n, 4);
     assert.strictEqual((await lines(a, 'system')).length, 0);
 });
 t('Inhalte: Hinweiszeilen nicht ansprechbar, Zeit aus der Zukunft begrenzt, gleiche id ersetzt nichts, fremde Felder weg', async () => {

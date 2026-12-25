@@ -3,7 +3,8 @@
  * GhostCommunity E5-B5 – Ablauf des verschlüsselten Privat-Chats im Browser, ohne Oberfläche: Gerät einrichten, Geräte prüfen, senden,
  * abholen, bestätigen, Sitzungen neu aufbauen, Schlüssel nachfüllen; dazu die Anbindung (GnE2E) für die verschlüsselten Räume und Alben.
  * Eigene Umsetzung; Verhalten und Nachrichtenformat wie VRC Nexus apps/vrc-nexus/backend/chat.js (eigener Code GhostNode).
- * Vorher laden: gc-e2ecore.js, gchat-proto.js, gchat-store.js, gchat-trust.js.
+ * Vorher laden: gc-e2ecore.js, gchat-proto.js, gchat-store.js, gchat-trust.js; für Bilder/Sprache, Gruppen und Tippen (B9) außerdem
+ * gc-imgstrip.js, gchat-media.js, gchat-groups.js, gchat-typing.js (ohne sie bleiben diese Teile aus: „in der App ansehen“).
  *
  * ---------------------------------------------------------------- Schnittstelle
  *   GChatCore.httpNet(url, () => csrf) → net = { call(aktion, daten, { signal }?) → JSON, bin(aktion, daten) → Uint8Array }
@@ -18,7 +19,10 @@
  *       { v: 1, core, id, published, dirty, reset?, restoredAt?, shared?, cert? } – dazu gehört, was B6 dort ablegt.
  *   chat.poll() → Zahl neuer Nachrichten (abholen, bestätigen, zustellen, pflegen, Ausgang senden). Sichtbar alle 5 s, verborgen 30 s.
  *   chat.flush()                       nur den Ausgang senden
- *   chat.send(person, { text, reply?, img?, voice?, hr? }) → Nachricht   chat.react(person, ref, emoji, on) · chat.edit(person, ref, text)
+ *   chat.send(ziel, { text, reply?, img?, voice?, hr? }) → Nachricht   chat.react(ziel, ref, emoji, on) · chat.edit(ziel, ref, text)
+ *       ziel = Person oder Gruppe „g:<16 Hex>“ (history, markRead, remove auch). chat.sendImage(ziel, bytes, text, reply?) ·
+ *       chat.sendVoice(ziel, bytes, dauerMs, welle) · chat.attachment(nachricht) → { bytes, mime } (geprüft) ·
+ *       chat.typing(person, tippt) · create({ …, onTyping(person, tippt) }) · chat.groups.{ all, info, create, manage, leave }
  *   chat.remove(person, ref) · chat.sendRead(person) · chat.history(person) · chat.unread() · chat.markRead(person) · chat.pending()
  *   chat.learn(person) · chat.ownDevices() · chat.notices(person) · chat.dismiss(person) · chat.decide(person, geraet, on)
  *   chat.safety(person) → { number, wait, shown, verified, changed, why, devices } · chat.verify(person, on, shown)
@@ -41,17 +45,17 @@
     'use strict';
     const node = typeof module === 'object' && module.exports;
     const api = node
-        ? factory(root, require('./gc-e2ecore.js'), require('./gchat-proto.js'), require('./gchat-store.js'), require('./gchat-trust.js'))
-        : factory(root, root.GcE2ECore, root.GChatProto, root.GChatStore, root.GChatTrust);
+        ? factory(root, require('./gc-e2ecore.js'), require('./gchat-proto.js'), require('./gchat-store.js'), require('./gchat-trust.js'), require('./gchat-media.js'), require('./gchat-groups.js'), require('./gchat-typing.js'))
+        : factory(root, root.GcE2ECore, root.GChatProto, root.GChatStore, root.GChatTrust, root.GChatMedia, root.GChatGroups, root.GChatTyping);
     if (node) module.exports = api; else root.GChatCore = api;
-}(typeof self !== 'undefined' ? self : this, function (root, C, P, S, T) {
+}(typeof self !== 'undefined' ? self : this, function (root, C, P, S, T, Media, Groups, Typing) {
     'use strict';
 
     const PROTOS = ['nexus-v1', 'nexus-ses2'], EMOJI = ['❤️', '😂', '👍', '😮', '😢', '🔥', '🦊', '🐾'];
     const TEXT_MAX = 4000, PAYLOAD_MAX = 20000, RETRY_MS = 86400000, HEAL_MS = 6 * 3600000, OWN_CHECK_MS = 10 * 60000, ACK_STEP = 25, STEP = 5;
     const LINES_MAX = 20, LINE_MS = 3600000, REWIND_MS = 5 * 60000, TRY_MS = 10 * 60000, DAY_MS = 86400000, MID_MAX = 10000, MID_MS = 180 * DAY_MS;
     const INBOX_MAX = 300, INBOX_OWN = 3000;
-    const PERSON = /^(?:usr_[0-9a-f-]{36}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/, DEV = /^[0-9a-f]{16}$/, MSG_ID = /^[0-9A-Za-z_-]{1,40}$/;
+    const PERSON = /^(?:usr_[0-9a-f-]{36}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/, DEV = /^[0-9a-f]{16}$/, MSG_ID = /^[0-9A-Za-z_-]{1,40}$/, GCONV = /^g:[0-9a-f]{16}$/;
     /** Fehler des Speichers: nie ist die Nachricht schuld, und weitermachen hat keinen Sinn */
     const STORE_ERR = ['locked', 'quota', 'storage', 'conflict', 'damaged'];
     /** Antworten des Servers, nach denen dieser Stand nicht weitersenden darf */
@@ -78,6 +82,9 @@
         group: 'Nachricht in einem Gruppenchat – in der App ansehen.',
         call: 'Anruf – das geht nur in der App.',
         app: 'Etwas, das es nur in der App gibt – bitte dort ansehen.',
+        panic: 'Not-Aus: Bilder und Sprachnachrichten sind gerade gesperrt.',
+        attach: 'Der Anhang ist nicht mehr da (abgelaufen oder gelöscht).',
+        nomedia: 'Bilder und Sprachnachrichten gehen in diesem Browser nicht.',
         revoked: 'Diese Person hat ein Gerät entfernt – neue Sicherheitsnummer.',
         ownRevoked: 'Ein Gerät wurde auf einem deiner Geräte aus dem Chat entfernt.',
     };
@@ -121,7 +128,7 @@
         const o = opts || {}, store = o.store, net = o.net, now = o.now || (() => Date.now());
         if (!store || !net || typeof net.call !== 'function') throw fail('args');
         const me = store.uid, late = new Map(), tried = new Map();   // tried: Vorgemerktes, das eben nicht ging → Zeit
-        let polling = null, ownAt = 0, revoked = false;
+        let polling = null, ownAt = 0, revoked = false, groups = null, typing = null;
         const changed = what => { if (o.onChange) { try { o.onChange(what); } catch (e) { /* Anzeige */ } } };
         const coreLock = fn => root.navigator.locks.request('gchat-core:' + me, () => Promise.resolve().then(fn).then(v => ({ v }), e => ({ e }))).then(r => { if ('e' in r) throw r.e; return r.v; });
         const person = p => { const u = low(p); if (!PERSON.test(u)) throw fail('args'); return u; };
@@ -162,6 +169,7 @@
                 for (const x of await t.hellos()) t.del('hello', peerKey(x.person, x.device));
                 for (const id of gone.peers) t.del('hello', id);
                 for (const x of await t.list('redo')) t.del('redo', x.id);
+                if (groups) await groups.dropMine(t);
                 t.del('dev', 'self');
                 t.put('meta', 'gone', Object.assign({ why, at: now() }, rec.shared ? { shared: true } : {}));
                 t.bumpTrust();
@@ -234,6 +242,7 @@
                 if (!x.fresh && (await store.get('meta', 'gone'))) throw fail('removed');
                 // die Vertrauensliste bleibt: sonst machte ein „entfernt“ des Servers abgelehnte und nie verglichene Geräte wieder unauffällig
                 await store.setup(Object.assign({ dev: await newRecord(x.shared ? { shared: true } : {}) }, x.forget ? {} : { pins: await pinsNow(), keep: true }));
+                if (groups && !x.forget) await store.tx(t => groups.dropMine(t));
             });
             await maintain();
             await ownDevices().catch(e => { if (!e.retry) throw e; });
@@ -253,6 +262,19 @@
             const trust = await store.trust();
             await store.tx(async t => {
                 for (let i = 0; i < people.length; i++) out[people[i]] = { list: lists[i], ok: await T.assess(t, { me, self: selfOf(rec), person: people[i], list: lists[i], now: now() }) };
+                await releaseIn(t, rec);
+            });
+            kickInbox();
+            if ((await store.trust()) !== trust) changed('devices');
+            return out;
+        }
+        /** wie look(), aber mit EINER Abfrage für bis zu 50 Personen (Gruppen) */
+        async function lookMany(people) {
+            if (people.length < 2) return look(people);
+            const rec = await need(), r = await call('devices_many', { uids: people }), lists = (r && r.items) || {}, out = {};
+            const trust = await store.trust();
+            await store.tx(async t => {
+                for (const p of people) { const list = Array.isArray(lists[p]) ? lists[p] : []; out[p] = { list, ok: await T.assess(t, { me, self: selfOf(rec), person: p, list, now: now() }) }; }
                 await releaseIn(t, rec);
             });
             kickInbox();
@@ -285,7 +307,7 @@
             return out;
         }
         /** innerhalb von store.tx: für EIN Gerät verschlüsseln und in den Ausgang legen → ging es? */
-        async function seal(t, rec, target, payload, bundle, fresh, again) {
+        async function seal(t, rec, target, payload, bundle, fresh, again, collect) {
             const who = target.person, key = peerKey(who, target.device), p = T.pinOf(await t.get('pin', who), target.device);
             if (!p || p.st !== 'ok') return false;   // inzwischen anders entschieden
             const pin = { ik_sig: p.ik_sig, ik_dh: p.ik_dh };
@@ -298,7 +320,8 @@
             const data = who === me ? Object.assign({}, payload, { sync: 1 }) : payload;
             const r = await P.send(peer, JSON.stringify(data), { pin, ses2: target.ses2 });
             t.put('peer', key, r.peer);
-            await t.outbox(Object.assign({ to: who, device: target.device, body: r.body, payload: data }, again ? { again: true } : {}));
+            if (collect) collect.push({ to: who, device: target.device, body: r.body });   // Gruppen: mehrere in EINER Sendung
+            else await t.outbox(Object.assign({ to: who, device: target.device, body: r.body, payload: data }, again ? { again: true } : {}));
             return true;
         }
         function trustError(info) {
@@ -346,26 +369,38 @@
                 if (halt) throw Object.assign(new Error('angehalten'), { code: 'locked', retry: true });
                 const { rec, inst } = await snap();
                 if (rec.reset) throw Object.assign(new Error(TEXT.setup), { code: 'locked', retry: true });
-                const st = await okNow(e);
-                if (st === 'new') throw fail('TRUST', TEXT.new);   // wieder offen: bleibt sichtbar liegen, geht erst nach dem Annehmen hinaus
-                if (st !== 'ok') {                                // abgelehnt: nie senden – im Verlauf nicht wie gesendet aussehen lassen
-                    await store.tx(t => markUnsent(t, e));
-                    changed('messages');
-                    return;
+                let items = null;
+                if (e.msgs) {   // Gruppen: nur noch an bestätigte Geräte heutiger Mitglieder
+                    items = [];
+                    for (const m of e.msgs) {
+                        const p = T.pinOf(await store.get('pin', m.to), m.device);
+                        // Verwaltung darf auch Ausgeschiedene erreichen (sie erfahren es so) – Schlüssel und Inhalte nie
+                        if (p && p.st === 'ok' && (!groups || !e.payload || (e.payload.t === 'gctl' && e.payload.op !== 'key') || await groups.stillMember(e.to, m.to))) items.push(m);
+                    }
+                    if (!items.length) { await store.tx(t => markUnsent(t, e)); changed('messages'); return; }
+                } else {
+                    const st = await okNow(e);
+                    if (st === 'new') throw fail('TRUST', TEXT.new);   // wieder offen: bleibt sichtbar liegen, geht erst nach dem Annehmen hinaus
+                    if (st !== 'ok') {                                // abgelehnt: nie senden – im Verlauf nicht wie gesendet aussehen lassen
+                        await store.tx(t => markUnsent(t, e));
+                        changed('messages');
+                        return;
+                    }
                 }
+                const sid = items ? e.id + ':' + items.length : e.id;   // weniger Empfänger = andere Anfrage = neue Nummer
                 const seq = await store.tx(async t => {
                     const last = await t.get('meta', 'lastsend');
-                    if (last && last.id === e.id) return last.seq;
+                    if (last && last.id === sid) return last.seq;
                     const n = await t.nextSeq();
-                    t.put('meta', 'lastsend', { id: e.id, seq: n });
+                    t.put('meta', 'lastsend', { id: sid, seq: n });
                     return n;
                 });
                 const args = { device: rec.id, inst };
                 halt = 'later';   // bis eine Antwort da ist (auch wenn der Speicher das Warten abbricht): nichts anderes senden
                 try {
-                    const res = await net.call('send', Object.assign({ seq, msgs: [{ to: e.to, dev: e.device, body: e.body }] }, args), { signal });
+                    const res = await net.call('send', Object.assign({ seq, msgs: items ? items.map(m => ({ to: m.to, dev: m.device, body: m.body })) : [{ to: e.to, dev: e.device, body: e.body }] }, args), { signal });
                     halt = '';
-                    if (obj(res) && Array.isArray(res.miss) && res.miss.includes(e.device)) missed.push(peerKey(e.to, e.device));
+                    if (!items && obj(res) && Array.isArray(res.miss) && res.miss.includes(e.device)) missed.push(peerKey(e.to, e.device));
                     // dieses Gerät gibt es nicht mehr (lag lange im Ausgang): einmal an die jetzigen Geräte. Doppelte erkennt der Empfänger an der id
                     if (missed.includes(peerKey(e.to, e.device)) && e.to !== me && e.payload && !['hello', 'read'].includes(e.payload.t)) await store.tx(async t => {
                         if (e.again) await markUnsent(t, e);
@@ -420,7 +455,14 @@
                 if (!rec) return;
                 const dropped = await t.dropSessions();
                 let n = 0;
-                for (const x of dropped.outbox) if (x.payload && x.payload.t !== 'hello') t.put('redo', now() + '-' + String(n++).padStart(4, '0') + rid(), { to: x.to, device: x.device, payload: x.payload });
+                const queueRedo = v => t.put('redo', now() + '-' + String(n++).padStart(4, '0') + rid(), v);
+                for (const x of dropped.outbox) {
+                    if (!x.payload || x.payload.t === 'hello') continue;
+                    if (!x.msgs) queueRedo({ to: x.to, device: x.device, payload: x.payload });
+                    else if (x.payload.t !== 'gctl') queueRedo({ group: x.to.slice(2), to: x.to, device: '', payload: x.payload });
+                    else if (x.payload.op !== 'key') for (const m of x.msgs) queueRedo({ to: m.to, device: m.device, payload: x.payload });   // Schlüssel entstehen ohnehin neu
+                }
+                if (groups) await groups.dropMine(t);
                 rec.core = await P.rotateSpk(rec.core, { keys: store.keys, now: now() });
                 rec.core = (await P.addOpks(rec.core, P.OPK_START, { keys: store.keys })).dev;
                 rec.dirty = true;
@@ -487,7 +529,8 @@
                 n++;
                 const x = item.value, done = () => store.tx(async t => { t.del('redo', item.id); });
                 try {
-                    if (!x.device) await dispatch(x.to, x.payload, null, x.again);
+                    if (x.group) { if (groups) await groups.send(x.group, x.payload); }
+                    else if (!x.device) await dispatch(x.to, x.payload, null, x.again);
                     else {
                         const seen = await look([x.to]), d = seen[x.to].ok.find(y => y.device === x.device);
                         if (!d) {
@@ -533,12 +576,14 @@
             return { v: 1, b: v.b, k: v.k, n: v.n, h: v.h, m: v.m === 'audio/ogg' ? v.m : 'audio/webm', d: Math.min(120000, int(v.d)), s: int(v.s), w: /^[A-Za-z0-9+/=]{0,88}$/.test(str(v.w)) ? v.w : '' };
         }
         /** eine (empfangene oder eigene) Nachricht auf den Verlauf anwenden, wie apply() der App → neue Nachricht? */
-        async function apply(t, conv, p, fromMe, fallbackAt) {
-            if (!PERSON.test(conv) || conv === me) return false;   // nie eine Unterhaltung mit mir selbst
+        async function apply(t, conv, p, fromMe, fallbackAt, from) {
+            const grp = GCONV.test(conv);
+            if (!(grp || PERSON.test(conv)) || conv === me) return false;   // nie eine Unterhaltung mit mir selbst
             const at = Math.min(now(), int(p.at) || fallbackAt || now());
             if (p.t === 'msg' || p.t === 'hr') {
                 if (!MSG_ID.test(str(p.id)) || (await t.has('mid', conv + '|' + p.id))) return false;   // doppelte Nummern verwerfen
                 const m = { id: p.id, me: fromMe, text: C.cut(str(p.text), TEXT_MAX), at };
+                if (grp && !fromMe) m.from = str(from);
                 if (obj(p.reply)) m.reply = { id: str(p.reply.id).slice(0, 40), text: C.cut(str(p.reply.text), 140), me: !!p.reply.me };
                 if (obj(p.img) && /^[0-9a-f]{32}$/.test(str(p.img.b))) m.img = { b: p.img.b, k: str(p.img.k).slice(0, 64), n: str(p.img.n).slice(0, 32), m: /^image\/(png|jpeg|gif|webp)$/.test(str(p.img.m)) ? p.img.m : 'image/png', s: int(p.img.s) };
                 if (p.t === 'hr') m.hr = Math.max(0, Math.min(300, Math.trunc(Number(p.hr)) || 0));
@@ -549,7 +594,7 @@
                 return true;
             }
             if (p.t === 'read') {
-                if (fromMe) return false;
+                if (fromMe || grp) return false;
                 for (const x of await t.list('msg', conv + '|')) if (x.value.me && !x.value.read && x.value.at <= int(p.upto)) t.message(conv, Object.assign(x.value, { read: true }));
                 return false;
             }
@@ -557,15 +602,15 @@
             if (!m || m.deleted) return false;
             if (p.t === 'react') {
                 if (!EMOJI.includes(p.emoji)) return false;
-                const who = fromMe ? 'me' : 'them', r = m.reacts = m.reacts || {}, list = r[p.emoji] = (r[p.emoji] || []).filter(x => x !== who);
+                const who = fromMe ? 'me' : grp ? str(from) : 'them', r = m.reacts = m.reacts || {}, list = r[p.emoji] = (r[p.emoji] || []).filter(x => x !== who);
                 if (p.on !== false) list.push(who);
                 if (!list.length) delete r[p.emoji];
             } else if (p.t === 'edit') {
-                if (m.me !== fromMe) return false;
+                if (m.me !== fromMe || (grp && !fromMe && m.from !== str(from))) return false;
                 m.text = C.cut(str(p.text), TEXT_MAX);
                 m.edited = at;
             } else if (p.t === 'del') {
-                if (m.me !== fromMe) return false;
+                if (m.me !== fromMe || (grp && !fromMe && m.from !== str(from))) return false;
                 Object.assign(m, { deleted: true, text: '', reacts: {} });
                 delete m.img; delete m.hr; delete m.reply; delete m.voice;
             } else return false;
@@ -579,6 +624,8 @@
             const fromMe = meta.from === me;
             // ohne Inhalt sichtbar machen statt still verwerfen; Kopien eigener Geräte nicht (dort sieht man es ja). Die Fernsteuerung bekommt nur
             // den allgemeinen Text. Sonst Unbekanntes nur, wenn es selbst sagt, dass man es sehen sollte („fb“, docs/chat-events.md)
+            if (p.t === 'gctl' && groups) { await groups.control(t, meta, p); return false; }
+            if (p.t === 'tkey') { if (typing && !fromMe) await typing.key(t, meta.from, meta.device, p); return false; }
             const only = p.t === 'gctl' ? 'group' : p.t === 'call' ? (p.op === 'offer' ? 'call' : '') : p.t === 'toykey' ? 'app' : null;
             if (only !== null) { if (only && !fromMe) await appLine(t, meta.from, only, meta.at); return false; }
             if (['hello', 'rkey', 'akey', 'akreq'].includes(p.t)) { await t.inbox({ type: p.t, from: meta.from, device: meta.device, data: p }); return false; }
@@ -592,6 +639,7 @@
             }
             if (!['msg', 'hr', 'react', 'edit', 'del', 'read'].includes(p.t)) { if (str(p.fb) && !fromMe) await appLine(t, meta.from, 'app', meta.at); return false; }
             const conv = fromMe ? low(p.conv) : meta.from;
+            if (!PERSON.test(conv)) return false;   // Gruppennachrichten kommen nur mit Gruppen-Umschlag
             const added = await apply(t, conv, p, fromMe, meta.at);
             if (added && !fromMe && !meta.counted) await unreadMark(t, conv);   // Zurückgehaltenes zählte schon beim Eintreffen
             return added && !fromMe;
@@ -638,13 +686,23 @@
             let env;
             try { env = JSON.parse(m.body); } catch (e) { return ack; }
             if (!obj(env)) return ack;
-            if (env.g) {   // Gruppen: Etappe B9. Hier noch ungeprüft, darum nur „da ist etwas“ – von abgelehnten Geräten auch das nicht
-                await store.tx(async t => {
-                    if (await t.seen(hash)) return;
-                    t.markSeen(hash);
-                    if (from !== me && (T.pinOf(await t.get('pin', from), device) || {}).st !== 'no') await appLine(t, from, 'group', int(m.at) * 1000);
-                });
-                return ack;
+            if (env.g) {
+                if (!groups) {
+                    await store.tx(async t => {
+                        if (await t.seen(hash)) return;
+                        t.markSeen(hash);
+                        if (from !== me && (T.pinOf(await t.get('pin', from), device) || {}).st !== 'no') await appLine(t, from, 'group', int(m.at) * 1000);
+                    });
+                    return ack;
+                }
+                // Absender-Gerät zuerst prüfen (unbekannt: Liste holen)
+                if (from !== me && !T.pinOf(await store.get('pin', from), device) && !asked.has(from)) {
+                    try { await look([from]); asked.add(from); } catch (e) { if (STORE_ERR.includes(e.code) || HALT.includes(e.code) || e.status === 401 || e.status === 403) throw e; if (e.retry || e.net) return { wait: key }; asked.add(from); }
+                }
+                // „schon gesehen“ gilt je Absender: derselbe Umschlag unter falschem Namen darf den echten nicht verschlucken
+                const own = await S.bodyHash(from + '|' + device + '|' + m.body);
+                const fresh = await groups.receive({ id: int(m.id), from, device, at: int(m.at) * 1000 }, env, own);
+                return { ack: true, fresh };
             }
             const drop = async (why, extra) => {
                 late.delete(m.id);
@@ -751,6 +809,11 @@
                 await confirm();
             } finally { if (got) changed('messages'); }   // gespeichert ist es schon, auch wenn danach etwas scheitert
             await store.tx(t => releaseIn(t, rec));
+            if (groups) {
+                await groups.adopt();
+                if (await groups.retry()) { got++; changed('messages'); }
+            }
+            if (typing) await typing.receive(res.eph);
             if (revoked) { revoked = false; changed('devices'); }
             if (Array.isArray(res.msgs) && res.msgs.length) await trimInbox();
             kickInbox();   // nicht abwarten: Handler rufen selbst wieder e2e-Funktionen
@@ -766,11 +829,14 @@
         }
 
         // ------------------------------------------------------------ Nachrichten
+        /** Ziel einer Nachricht: Person oder Gruppe „g:…“ */
+        const target = who => { const u = low(who); if (groups && GCONV.test(u)) return u; return person(u); };
         async function message(who, payload) {
-            const to = person(who);
+            const to = target(who), group = GCONV.test(to);
             if (to === me) throw fail('args', 'Das bist du selbst – einen Chat mit dir selbst gibt es nicht.');
             const msg = Object.assign({ id: rid(), at: now(), conv: to }, payload);
-            await dispatch(to, msg, t => apply(t, to, msg, true));
+            if (group) await groups.send(to.slice(2), msg, t => apply(t, to, msg, true));
+            else await dispatch(to, msg, t => apply(t, to, msg, true));
             try { await flush(); }
             catch (e) { if (!(e.retry || e.net)) throw e; }   // liegt fest im Ausgang
             finally { changed('messages'); }                  // steht schon im Verlauf, auch wenn das Senden abgelehnt wurde
@@ -783,9 +849,61 @@
         }
         const react = (who, ref, emoji, on) => message(who, { t: 'react', ref, emoji, on: on !== false });
         const edit = (who, ref, text) => message(who, { t: 'edit', ref, text: C.cut(str(text).replace(/\r/g, ''), TEXT_MAX).trim() });
-        const remove = (who, ref) => message(who, { t: 'del', ref });
+        /** „Für alle löschen“; der eigene Chiffretext eines Anhangs geht gleich mit */
+        async function remove(who, ref) {
+            const conv = target(who), old = (await store.history(conv)).find(m => m.id === ref && m.me && !m.sys && !m.deleted);
+            const r = await message(who, { t: 'del', ref });
+            const blob = old && ((old.img && old.img.b) || (old.voice && old.voice.b));
+            if (blob) await dropBlob(blob);
+            return r;
+        }
+
+        // ------------------------------------------------------------ Anhänge
+        const dropBlob = id => net.call('blob_del', { id }).catch(() => { /* läuft ohnehin nach 30 Tagen ab */ });
+        const needMedia = () => { if (!Media) throw fail('args', TEXT.nomedia); };
+        const allowOf = async to => {
+            if (!GCONV.test(to)) return [to];
+            const g = await groups.info(to.slice(2));
+            if (!g || g.left) throw fail('args', Groups.TEXT.group);
+            return g.members;
+        };
+        async function upload(to, ct, kind, meta, extra) {
+            const res = await call('blob_put', { data: C.b64(ct), allow: await allowOf(to) }, { signal: root.AbortSignal && root.AbortSignal.timeout ? root.AbortSignal.timeout(120000) : undefined });
+            const id = str(res && res.id);
+            if (!Media.BLOB_ID.test(id)) throw fail('args', TEXT.attach);
+            const data = Object.assign({ b: id }, meta);
+            try { return await send(to, Object.assign({}, extra, { [kind]: data })); }
+            catch (e) {
+                // steht die Nachricht noch nicht im Verlauf, wird sie auch nie hinausgehen: Chiffretext nicht liegen lassen
+                const stored = (await store.history(to).catch(() => [])).some(m => m[kind] && m[kind].b === id);
+                if (!stored) await dropBlob(id);
+                throw e;
+            }
+        }
+        async function sendImage(who, bytes, text, reply) {
+            needMedia();
+            const to = target(who), x = await Media.sealImage(bytes);
+            return upload(to, x.ct, 'img', x.meta, Object.assign({ text: str(text) }, reply ? { reply } : {}));
+        }
+        async function sendVoice(who, bytes, dur, wave) {
+            needMedia();
+            const to = target(who), x = await Media.sealVoice(bytes, dur, wave);
+            return upload(to, x.ct, 'voice', x.meta, {});
+        }
+        /** Anhang einer Nachricht aus dem eigenen Verlauf laden und prüfen → { bytes, mime } */
+        async function attachment(m) {
+            needMedia();
+            const meta = m && !m.deleted ? m.img || m.voice : null;
+            if (!meta || !Media.BLOB_ID.test(str(meta.b))) throw fail('args', TEXT.attach);
+            let ct;
+            try { ct = await (net.bin || net.call)('blob_get', { id: meta.b }); }
+            catch (e) { markRetry(e); if (e && (e.retry || e.net || e.code === 'panic')) throw e; throw fail('args', TEXT.attach); }
+            if (!(ct instanceof Uint8Array)) throw fail('args', TEXT.attach);
+            return m.img ? Media.openImage(ct, m.img) : Media.openVoice(ct, m.voice);
+        }
         /** „gelesen“ bis zur neuesten Nachricht der Gegenseite, einmal je Stand (ob überhaupt, entscheidet die Oberfläche) */
         async function sendRead(who) {
+            if (GCONV.test(low(who))) { await markRead(who); return false; }   // in Gruppen gibt es keine Lesebestätigung
             const to = person(who), last = (await store.history(to)).filter(m => !m.me && !m.deleted && !m.sys).pop();
             await markRead(to);
             if (!last || last.at <= ((await store.get('readsent', to)) || 0)) return false;
@@ -793,7 +911,7 @@
             await store.tx(async t => { t.put('readsent', to, last.at); });
             return true;
         }
-        const markRead = who => store.tx(async t => { t.del('unread', person(who)); });
+        const markRead = who => store.tx(async t => { t.del('unread', target(who)); });
         async function unread() { return Object.fromEntries((await store.list('unread')).map(x => [x.id, x.value])); }
         async function pending() { return (await store.list('outbox')).map(x => ({ id: x.id, to: x.value.to, device: x.value.device, mid: x.value.payload && x.value.payload.id, failed: x.value.failed || '' })); }
 
@@ -893,13 +1011,24 @@
             store: store.module,
         });
 
+        const env = { store, me, now, call, need, snap, lookMany, bundlesFor, seal, apply, line, unreadMark, pinOf: T.pinOf, flush: () => flush(), onTyping: (who, on) => { if (o.onTyping) { try { o.onTyping(who, on); } catch (e) { /* Anzeige */ } } } };
+        groups = Groups ? Groups.attach(env) : null;
+        typing = Typing ? Typing.attach(env) : null;
+        const after = async fn => { const r = await fn(); try { await flush(); } catch (e) { if (!(e.retry || e.net)) throw e; } changed('messages'); return r; };
+        const groupsApi = groups && Object.freeze({
+            all: () => groups.all(), info: gid => groups.info(gid),
+            create: (name, members) => after(() => groups.create(name, members)),
+            manage: (gid, change) => after(() => groups.manage(gid, change)),
+            leave: gid => after(() => groups.leave(gid)),
+        });
         store.setGate(T.gate(store));
         return {
             me, e2e, status, setup, publish, poll, flush, learn, ownDevices, send, react, edit, remove, sendRead, markRead, unread, pending,
-            history: who => store.history(who === 'system' ? who : person(who)), notices: who => T.notices(store, person(who)), dismiss,
+            sendImage, sendVoice, attachment, groups: groupsApi, typing: (who, on) => (typing ? typing.send(person(who), !!on) : Promise.resolve(false)),
+            history: who => store.history(who === 'system' ? who : target(who)), notices: who => T.notices(store, person(who)), dismiss,
             decide, safety, verify, removeDevice, certify, setCert,
         };
     }
 
-    return { create, httpNet, EMOJI, PROTOS, PAYLOAD_MAX, LINES_MAX, TEXT: Object.freeze(Object.assign({}, TEXT)) };
+    return { create, httpNet, GCONV, EMOJI, PROTOS, PAYLOAD_MAX, LINES_MAX, TEXT: Object.freeze(Object.assign({}, TEXT)) };
 }));
