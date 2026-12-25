@@ -161,7 +161,7 @@ function bahn_salz(): string {
         [$tag, $key] = explode("\n", (string)stream_get_contents($h) . "\n");
         if ($tag !== bahn_period('day') || !preg_match('/^[0-9a-f]{64}$/D', $key)) {
             $key = bin2hex(random_bytes(32));
-            ftruncate($h, 0); rewind($h); fwrite($h, bahn_period('day') . "\n" . $key); fflush($h);
+            @chmod(data_path('cache/bahn_salz'), 0600); ftruncate($h, 0); rewind($h); fwrite($h, bahn_period('day') . "\n" . $key); fflush($h);
         }
         return $key;
     } finally { flock($h, LOCK_UN); fclose($h); }
@@ -201,9 +201,11 @@ function bahn_slot() {
     }
     return null;
 }
-function bahn_paused_until(): int { $t = (int)setting('bahn_pause_until', '0'); return $t > bahn_now() ? $t : 0; }
+function bahn_paused_until(): int { $t = bahn_frisch('bahn_pause_until'); return $t > bahn_now() ? $t : 0; }
+/** Zeitwert direkt aus der Datenbank: setting() merkt sich den Stand vom Beginn des Seitenaufrufs, parallele Aufrufe setzen aber auch Pausen */
+function bahn_frisch(string $k): int { $st = site_db()->prepare('SELECT value FROM settings WHERE key = ?'); $st->execute([$k]); $v = $st->fetchColumn(); $st->closeCursor(); return (int)$v; }
 /** bis wann die Quelle uns zuletzt abgewiesen hat (401/403) → Zeit oder 0 */
-function bahn_rejected_until(): int { $t = (int)setting('bahn_abgewiesen', '0'); return $t > bahn_now() ? $t : 0; }
+function bahn_rejected_until(): int { $t = bahn_frisch('bahn_abgewiesen'); return $t > bahn_now() ? $t : 0; }
 function bahn_pause_reset(): void { set_setting('bahn_pause_until', '0'); set_setting('bahn_abgewiesen', '0'); }
 /**
  * Pause nach einem Fehler; eine längere laufende Pause bleibt. 429/5xx: Retry-After (Sekunden oder Datum), mindestens 5 bzw. 2 Minuten,
@@ -215,7 +217,10 @@ function bahn_pause(int $code, string $retry_after = ''): void {
     if ($code === 401 || $code === 403) $sec = BAHN_SPERRE_ABGEWIESEN;
     elseif ($code === 0) $sec = random_int(60, 120);
     else $sec = min(BAHN_SPERRE_MAX, max($sec, $code === 429 ? 300 : 120));
-    set_setting('bahn_pause_until', (string)max(bahn_now() + $sec, bahn_paused_until()));
+    $sperre = @fopen(data_path('cache/bahn_pause.lock'), 'c');   // Lesen und Schreiben am Stück, damit eine längere Pause nie verkürzt wird
+    if ($sperre) flock($sperre, LOCK_EX);
+    try { set_setting('bahn_pause_until', (string)max(bahn_now() + $sec, bahn_paused_until())); }
+    finally { if ($sperre) { flock($sperre, LOCK_UN); fclose($sperre); } }
     if ($code === 401 || $code === 403) set_setting('bahn_abgewiesen', (string)(bahn_now() + $sec));
     error_log('bahn: Quelle antwortet mit ' . $code . ' – Pause ' . $sec . ' s');   // nie die Adresse der Anfrage
 }
@@ -245,6 +250,8 @@ function bahn_purge(): int {
     $run('DELETE FROM bahn_cache WHERE expires <= ?', [bahn_now()]);
     $run('DELETE FROM bahn_rate WHERE period < ?', [bahn_period('day')]);
     $run('DELETE FROM bahn_rate WHERE LENGTH(period) = 16 AND period < ?', [bahn_period('min')]);
+    $f = data_path('cache/bahn_salz');   // Tagesschlüssel von gestern nicht liegen lassen
+    if (is_file($f) && !str_starts_with((string)@file_get_contents($f, false, null, 0, 40), bahn_period('day') . "\n")) @unlink($f);
     return $n;
 }
 function bahn_delete_user(int $uid): void {
@@ -263,17 +270,19 @@ function bahn_http(int $uid, string $path, array $q, string $topf = ''): array {
     $GLOBALS['__bahn_budget'] ??= $start + BAHN_BUDGET;   // gilt für alle Abrufe dieses Seitenaufrufs
     $rest = min(BAHN_TIMEOUT, $GLOBALS['__bahn_budget'] - $start);
     if ($rest < 1) throw new BahnError('Die Fahrplanquelle braucht gerade zu lange. Bitte versuch es gleich noch einmal.');
+    $url = $quelle['base'] . $path . '?' . http_build_query($q, '', '&', PHP_QUERY_RFC3986);
+    if (strlen($url) > 2000) throw new BahnError('Diese Suche ist zu lang – bitte Start und Ziel neu auswählen.');   // vor Zählern und Pause: nur der eigene Fehler
     $slot = bahn_slot();
     if (!$slot) throw new BahnError('Gerade laufen mehrere Abfragen – bitte gleich noch einmal versuchen.');
     try {
         try { bahn_purge(); } catch (Throwable $e) { error_log('bahn: Aufräumen (' . get_class($e) . ')'); }
         bahn_reserve($uid, $topf);
-        $url = $quelle['base'] . $path . '?' . http_build_query($q, '', '&', PHP_QUERY_RFC3986);
         $r = net_fetch($url, ['agent' => $agent, 'headers' => ['Accept: application/json'], 'max' => BAHN_MAX_BYTES, 'timeout' => BAHN_TIMEOUT, 'connect' => 6,
             'deadline' => microtime(true) + $rest, 'redirects' => 0, 'schemes' => $quelle['lokal'] ? ['http', 'https'] : ['https'], 'ports' => [$quelle['port']],
             'allow_local' => $quelle['lokal'], 'host_ok' => fn(string $h) => $h === $quelle['host']]);
     } finally { flock($slot, LOCK_UN); fclose($slot); }
     $code = (int)$r['code'];
+    if ($code === 0 && ($r['error'] ?? '') === 'Antwort zu groß.') throw new BahnError('Die Antwort der Fahrplanquelle war zu groß – bitte die Suche eingrenzen.');   // keine Störung, keine Pause für alle
     if ($code === 0 || $code === 401 || $code === 403 || $code === 429 || $code >= 500) {
         bahn_pause($code, (string)($r['headers']['retry-after'] ?? ''));
         throw new BahnError($code === 429 || $code >= 500 ? 'Die Fahrplanquelle ist gerade überlastet. Bitte versuch es in einigen Minuten noch einmal.'
