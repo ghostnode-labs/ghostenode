@@ -233,6 +233,12 @@ $js = (string)file_get_contents($root . '/assets/js/lock.js');
 t(str_contains($js, 'BroadcastChannel') && str_contains($js, "'storage'") && str_contains($js, 'prefers-reduced-transparency') && str_contains($js, 'backdrop-filter') && str_contains($js, 'inert'),
     'lock.js: Tabs teilen die Sperre, Unschärfe nur auf der Ebene mit Ersatz bei „Transparenz reduzieren“, Seite darunter inert (Eingaben bleiben)');
 
+// ---------- Code gilt nur mit brauchbarem Geheimnis
+$st = intdiv(time(), 30);
+t(totp_verify($SEC, totp_code($SEC, $st)) > 0 && totp_verify('', totp_code('', $st)) === 0 && totp_verify('ABCD', totp_code('ABCD', $st)) === 0, 'Code-Prüfung: leeres oder zu kurzes Geheimnis gilt nie');
+$db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute(['gcm:' . base64_encode(random_bytes(60)), $M]); set_setting('totp_last_' . $M, '0'); $GLOBALS['__user_cache'] = [];
+t(totp_check_login(user_load($M), totp_code('', $st)) === '', 'nicht lesbares Geheimnis: Anmeldung mit Code abgelehnt');
+
 echo ($fails ? "✖ $fails von $n fehlgeschlagen" : "✔ $n Tests bestanden") . " ($engine)\n";
 exit($fails ? 1 : 0);
 

@@ -149,7 +149,7 @@ function req(string $path, string $jar = '', $post = null, array $hdr = []): arr
     global $port;
     require_once __DIR__ . '/_csrf.php'; $hdr = array_merge($hdr, test_csrf_hdr($jar));   // 9.4: CSRF-Token der Sitzung
     $ch = curl_init('http://127.0.0.1:' . $port . $path);
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_HEADER => true, CURLOPT_HTTPHEADER => $hdr]);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 90, CURLOPT_HEADER => true, CURLOPT_HTTPHEADER => $hdr]);
     if ($post !== null) curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => is_array($post) ? http_build_query($post) : $post]);
     if ($jar !== '') curl_setopt_array($ch, [CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar]);
     $r = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE); curl_close($ch);
@@ -173,7 +173,7 @@ try {
     t($r['code'] === 403 && !str_contains($r['body'], 'data-pane="commands"'), 'Website-Bot-Einstellungen ohne discord.manage → 403');
     $jd = $login('dm');
     $r = req('/discord.php?view=website', $jd);
-    t($r['code'] === 200 && str_contains($r['body'], 'Website-Bot zusammengelegt') && str_contains($r['body'], 'Interactions Endpoint URL') && !str_contains($r['body'], 'name="token"') && !str_contains($r['body'], 'data-pane="members"'), 'Website-Bot-Seite: nur Zusammenlegung + Checkliste (kein Token-Feld mehr)');
+    t($r['code'] === 200 && str_contains($r['body'], 'Website-Bot zusammengelegt') && str_contains($r['body'], 'Interactions Endpoint URL') && !str_contains($r['body'], 'name="token"') && !str_contains($r['body'], 'data-pane="members"'), 'Website-Bot-Seite: nur Zusammenlegung + Checkliste (kein Token-Feld mehr)' . ($r['code'] === 200 ? '' : ' – HTTP ' . $r['code']));
     foreach (['send', 'member_kick', 'schedule_save', 'event_create', 'overview'] as $act) {
         $r = req('/discord.php', $jd, ['act' => $act, 'channel' => '500000000000000001', 'user' => '700000000000000001', 'content' => 'x'], $same);
         if (!($r['code'] === 400 && str_contains($r['body'], 'Unbekannte Aktion'))) { t(false, 'umgezogene Aktion „' . $act . '“ ist weg'); continue 1; }

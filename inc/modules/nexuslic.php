@@ -80,8 +80,7 @@ function nl_schema(): void {
 /** 9.9: signierten Schlüssel verschlüsseln (AES-256-GCM, Schlüssel in data/keys) → '' wenn das nicht sicher geht (dann wird nichts gespeichert) */
 function nl_token_seal(string $tok): string {
     if ($tok === '') return '';
-    $enc = crypto_encrypt('nexuslic', ['t' => $tok]);
-    return str_starts_with($enc, 'gcm:') ? $enc : '';
+    try { return crypto_encrypt('nexuslic', ['t' => $tok]); } catch (CryptoUnavailable $e) { return ''; }
 }
 /** 9.9: gespeicherten Schlüssel eines Eintrags lesen (verschlüsselt; Hash muss passen) – Altbestand im Klartext nur als Übergang */
 function nl_token_get(array $r): string {

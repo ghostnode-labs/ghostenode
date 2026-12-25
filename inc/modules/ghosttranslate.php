@@ -229,7 +229,6 @@ function gt_cache_get(string $h): ?array {
 function gt_cache_put(string $h, array $r): void {
     try {
         $enc = crypto_encrypt('ghosttranslate', ['text' => $r['text'], 'detected' => $r['detected']]);
-        if (strpos($enc, 'gcm:') !== 0) return;
         site_db()->prepare('INSERT OR REPLACE INTO gt_cache (h, data, expires) VALUES (?, ?, ?)')->execute([$h, $enc, gt_now() + GT_CACHE_DAYS * 86400]);
     } catch (Throwable $e) { error_log('ghosttranslate: Zwischenspeicher nicht beschreibbar (' . get_class($e) . ')'); }   // die Übersetzung kommt trotzdem
 }
