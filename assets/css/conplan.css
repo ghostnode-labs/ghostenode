@@ -198,12 +198,12 @@ label.cn-big > input { font-size: 2rem !important; min-height: 60px !important; 
 .cn-tplform { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .cn-tplform .chip { display: inline-flex; gap: 5px; align-items: center; min-height: 32px; cursor: pointer; }
 .cn-packhead { display: flex; gap: 4px; font-size: .75rem; color: var(--text-muted); }
-.cn-packhead span { width: 44px; text-align: center; overflow-wrap: anywhere; line-height: 1.2; }
+.cn-packhead span { width: 62px; text-align: center; overflow-wrap: anywhere; line-height: 1.2; }
 .cn-packrow { display: flex; gap: 4px; align-items: center; min-height: 46px; border-bottom: 1px solid var(--border-color); }
 .cn-packrow form { margin: 0; flex: none; }
 .cn-packtext { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .86rem; padding: 0 4px; }
 .cn-packrow.done .cn-packtext { color: var(--text-muted); text-decoration: line-through; }
-.cn-check { width: 44px; height: 40px; border: 1px solid var(--border-color); border-radius: 6px; background: transparent; color: transparent; cursor: pointer; font-size: 1.1rem; }
+.cn-check { width: 62px; height: 40px; border: 1px solid var(--border-color); border-radius: 6px; background: transparent; color: transparent; cursor: pointer; font-size: 1.1rem; }
 .cn-check.on { background: rgba(80, 250, 123, 0.14); border-color: var(--accent-green); color: var(--accent-green); }
 .cn-qty { color: var(--accent-gold); }
 
@@ -223,10 +223,10 @@ label.cn-big > input { font-size: 2rem !important; min-height: 60px !important; 
 .cn-scroll th[scope=row] { text-align: left; font-weight: 600; }
 .cn-preview ul { padding-left: 18px; }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 720px) {
     .cn-body .ic, .cn-check { min-width: 44px; height: 44px; }
-    .cn-body .btn, .cn-body .cn-tab, .cn-body summary, .cn-body .chip, .cn-chk { min-height: 44px; }
-    label.field.cn-f > input, label.field.cn-f > select, .cn-splitrow input.cn-sv { min-height: 44px; }
+    .cn-body .cn-wrap .btn, .cn-body .cn-wrap .nav-tab, .cn-body .cn-wrap .nav-back, .cn-body .pm .btn, .cn-body .cn-tab, .cn-body summary, .cn-body .chip, .cn-chk { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    label.field.cn-f > input, label.field.cn-f > select, .cn-splitrow input.cn-sv, .cn-body .tb > input, .cn-body .tb > select { min-height: 44px; }
 }
 @media (max-width: 980px) {
     .cn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -257,6 +257,12 @@ label.cn-big > input { font-size: 2rem !important; min-height: 60px !important; 
     .cn-pane[data-pane=calc], .cn-pane[data-pane=compare], .cn-pane[data-pane=start] { display: none !important; }
     .cn-grid { display: block !important; }
     .panel, .cn-sitem { background: #fff !important; border-color: #999 !important; color: #000 !important; break-inside: avoid; margin-bottom: 10px !important; box-shadow: none !important; }
-    .cn-body h1, .cn-hero-value, .cn-amt, .cn-kpi b, .cn-body small, .cn-body dt { color: #000 !important; text-shadow: none; }
+    .cn-wrap, .cn-wrap * { color: #000 !important; text-shadow: none !important; }
+    form.panel, .cn-wrap textarea, .cn-mini-stats, .cn-tplform, .cn-menu, .cn-wrap label.field { display: none !important; }
 }
 .cn-body .tb > select { width: auto; max-width: 100%; }
+@media (max-width: 720px) {
+    .cn-next li { flex-wrap: wrap; }
+    .cn-next-t { flex-basis: calc(100% - 40px); }
+    .cn-next .cn-amt { margin-left: auto; }
+}

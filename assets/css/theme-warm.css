@@ -512,7 +512,7 @@
 @media print {
 :root[data-site-theme="warm"] body { background: #ffffff !important; color: #141413 !important; }
 :root[data-site-theme="warm"] .panel, :root[data-site-theme="warm"] .cn-sitem { background: #ffffff !important; border-color: #b0aea5 !important; color: #141413 !important; }
-:root[data-site-theme="warm"] .cn-body h1, :root[data-site-theme="warm"] .cn-hero-value, :root[data-site-theme="warm"] .cn-amt, :root[data-site-theme="warm"] .cn-kpi b, :root[data-site-theme="warm"] .cn-body small, :root[data-site-theme="warm"] .cn-body dt { color: #141413 !important; text-shadow: none; }
+:root[data-site-theme="warm"] .cn-wrap, :root[data-site-theme="warm"] .cn-wrap * { color: #141413 !important; text-shadow: none !important; }
 }
 /* ---- countdown.php ---- */
 :root[data-site-theme="warm"] .hero { background: linear-gradient(135deg, rgba(106,155,204,0.08), rgba(217,119,87,0.06)); border: 1px solid rgba(106,155,204,0.4); }

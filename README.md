@@ -529,24 +529,27 @@ wird pro Benutzer im Protokoll vermerkt. Suchmaschinen werden per `noindex` ausg
 
 ## Con-Rechner (`conplan.php`)
 
-- **Mehrere Cons** gleichzeitig (Auswahl oben), mit Icon, Datum, Ort, Webseite, Hotel, Status (in Planung / gebucht / läuft / vorbei),
-  eigenem Budget und **Fremdwährung** samt Kurs (z. B. Anthrocon in USD). Die zuletzt geöffnete Con erscheint in der Index-Kachel.
-- **Übersicht**: Budget, meine Kosten, bezahlt, offen (mit Fälligkeit), geplant, Rest, Rest pro Con-Tag, **Sparziel** pro Monat/Woche,
-  Budget-Balken, Donut nach Kategorie, **Budget je Kategorie**, offene Zahlungen, Ausgaben pro Tag, Schnellerfassung.
-- **Ausgaben** mit Status *geplant / gebucht-offen / bezahlt*, Fälligkeit, Zahlart, Währung, Notiz (mit Formatierung); Filter, Sortierung, Summe, CSV.
-- **Gruppe & Abrechnung**: Mitreisende anlegen, bei jeder Ausgabe „bezahlt von“ und „geteilt mit“ – daraus berechnet die Seite
-  Anteile, Salden und die **Ausgleichszahlungen „wer schuldet wem“** (mit möglichst wenigen Überweisungen).
-- **Rechner** (live, Ergebnis mit einem Klick als Ausgabe übernehmen): Zimmer teilen (inkl. Kurtaxe), Auto/E-Auto,
-  Bahn/Flug, Tagesbudget vor Ort, Sparplan, Währungsrechner (mit Kartengebühr), Rechnung teilen mit Trinkgeld, Dealers-Den-Limit.
-- **Zeitplan** nach Tagen (Con-Tag 1, 2 …), ★ Favoriten, Export als `.ics` fürs Handy.
-- **Packliste** mit Vorlagen (Dokumente, Technik, Kleidung, Fursuit, Hygiene, Con-Kram), abhaken ohne Neuladen, für die Rückreise zurücksetzen.
-- **Wunschliste** für den Dealers Den mit Priorität und Preis; „✓ Gekauft“ trägt sie automatisch als Ausgabe ein.
-- **Notizen** mit Formatierung, Hotel mit Kartenlink.
-- **Vergleich** aller Cons: Kosten je Con nach Kategorien, Budget-Linie, Ø pro Con und pro Tag, Tabelle.
-- **⧉ Als Vorlage**: Con fürs nächste Jahr kopieren (Ausgaben als „geplant“, Daten +1 Jahr, Packliste zurückgesetzt).
-- Verbunden mit **Countdown** (⏳) und **Kalender** (📅, privater Termin) – mit den jeweiligen Rechten.
-- Alte Daten werden automatisch übernommen: die bisherige Con und alle Archive (`archive/con_*.json`) als „vorbei“.
-  Eine Sicherung des alten Formats bleibt als `con_data.json.v1-backup` liegen.
+Private Seite der Besitzerin. Alle Beträge werden in ganzen Cent gerechnet; die Daten liegen je Konto getrennt.
+
+- **Schnellstart „Was kostet mich die Con?“**: Con aus der Liste oder frei, Daten, Personen, Zimmer, Anreise (Bahn, Flug, Auto), Ticket,
+  Essen, Dealers-Den-Limit, Puffer → Gesamtsumme, je Person, je Tag; mit einem Klick als geplante Ausgaben übernehmen; Werte früherer Cons als Vorschlag.
+- **Übersicht** mit einer Hauptaussage (vor der Con „Du brauchst noch …“ mit Monatsrate, während der Con „Heute noch …“, danach „Gekostet“),
+  vier Kennzahlen, „Als Nächstes“ (Fälligkeiten, Stornofristen, Packliste, Ausgleich), Plan gegen Wirklichkeit je Kategorie, Prognose mit Puffer.
+- **Ausgaben** (*geplant / gebucht-offen / bezahlt*): Anzahlungen und Teilzahlungen, kostenlos stornierbar bis, Pfand/Kaution (zählt getrennt),
+  Aufteilung gleich / Anteile / feste Beträge / Prozent, je Nacht oder Tag, Bearbeiten in der Liste, Rückgängig nach dem Löschen.
+- **Fremdwährung**: Vorgabe-Kurs je Währung und Con, je Ausgabe der Kurs am Zahltag; bezahlte Ausgaben ändern sich nicht mehr.
+  Fehlt ein Kurs, wird die Ausgabe nicht gerechnet und deutlich gemeldet. Kurse von Hand, auf Wunsch als EZB-Vorschlag (frankfurter.app).
+- **Ausgleich**: „wer schuldet wem“ nur aus wirklich Bezahltem, getrennt davon die Vorschau nach allen offenen Zahlungen; erledigte
+  (auch teilweise) Zahlungen mit Verlauf; Text zum Verschicken.
+- **Vor Ort (Handy)**: Schnellerfassung mit Kategorie-Knöpfen, Tagesbudget (Unverbrauchtes verteilt sich auf die Resttage), Leiste unten.
+- **Rechner** und „Was wäre wenn“, **Zeitplan** (Überschneidungen, Jetzt/Als Nächstes, `.ics`), **Packliste** (Vorlagen, eigene Vorlagen,
+  Menge, Hin- und Rückreise getrennt), **Wunschliste**, **Notizen**, **Vergleich** (je Nacht, je Tag, je Kategorie).
+- **Als Vorlage +1 Jahr** (29.02. → 28.02.), Countdown, Kalender, ein verlinkter Posten im Budget.
+- **Export/Import**: JSON (mit Prüfung und Vorschau, überschreibt nie), CSV (gegen Formel-Einschleusung), ICS, Druckansicht.
+- **Speicher**: `data/json/conplan_u<Konto>.json`, Laden–Ändern–Speichern unter Sperre, Obergrenzen je Konto. Ansehen schreibt nichts.
+  Der Bestand aus `con_data.json` (und `archive/con_*.json`) wird beim ersten Speichern übernommen; die alte Datei bleibt liegen,
+  zusätzlich entsteht `con_data.json.v2-backup` (bzw. `.v1-backup`).
+- Aufbau: `inc/modules/conplan.php` + `inc/modules/conplan/` (Speichern, Rechnen, Zugang, Aktionen, Export/Import, Ansichten).
 
 ## GhostDrop (`upload.php`, `https://up.<domain>`)
 
