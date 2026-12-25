@@ -13,8 +13,11 @@
 #   vorgaben eigenen Netz- und Prozess-Namensraum (unshare): dort gibt es nur ein eigenes Loopback, kein anderer Prozess des Servers
 #            erreicht ihn. Reihenfolge: Passwort, Schlüssel, Einstellungen, RTMP-Bindung ZULETZT. Vor jedem Dienststart prüft
 #            „vorstart“ die Datenbank (RTMP nur 127.0.0.1 = von uns eingerichtet) und löscht alle Stream-Schlüssel; sonst kein Start.
-#   Senden   nur im Sendefenster („ghostnode ghostlive senden an“, bis E3 nur root im Terminal): Einmal-Schlüssel nur auf dem Terminal,
-#            höchstens $GLIVE_MAX_H h (zusätzlich RuntimeMaxSec des Dienstes, falls der Wächter ausfällt). Ohne Fenster: kein bekannter Schlüssel, nginx liefert 404 (Merkdatei $GLIVE_RUN/offen).
+#   Senden   nur im Sendefenster („ghostnode ghostlive senden an [2|4|8|12|unbegrenzt]“ nur root im Terminal): Einmal-Schlüssel nur auf dem
+#            Terminal, höchstens $GLIVE_MAX_H h oder ausdrücklich unbegrenzt. Ohne Fenster: kein bekannter Schlüssel, nginx liefert 404
+#            (Merkdatei $GLIVE_RUN/offen: Endzeit oder „unbegrenzt“). Jedes Fenster ohne Sender schließt nach 60 min ($GLIVE_RUN/sender).
+#            Über die Webseite gilt „unbegrenzt“ nur, wenn tools/ghostlive.php bei jedem Lauf „GLIVE-OK BESITZERIN:<ID> UNBEGRENZT“ meldet (echtes Konto
+#            der Besitzerin); ein Wunsch allein ergibt höchstens $GLIVE_MAX_H h.
 #            Über die Webseite (live.php): sie legt nur einen Wunsch in $GLIVE_RUN/web/soll ab; der Wächter prüft ihn über
 #            tools/ghostlive.php (als Benutzer der Webseite) und öffnet/schließt selbst. Bei jedem Lauf wird erneut gefragt.
 #            Ein Schlüsselwechsel trennt einen laufenden Sender NICHT und „disconnect“ greift erst, wenn Owncast „online“ meldet –
@@ -22,9 +25,22 @@
 #   nginx    live.<domain>: nur GET /hls/….m3u8|ts und /thumbnail.jpg, sonst 404, kein Zugriffsprotokoll, Grenzen je Adresse/gesamt.
 #   RTMPS    EIGENE Unit ghostnode-ghostlive-rtmps mit eigenem nginx (eigene Konfiguration, eigene PID, nur stream) auf $GLIVE_RTMPS_PORT →
 #            127.0.0.1:1935. Nichts davon steht im Haupt-nginx: belegter Port, fehlendes Zertifikat oder Modul treffen die Webseite nie.
+#   Fest     ein fester Schlüssel nur für das echte Konto der Besitzerin ($GLIVE_FEST, 0600 root, außerhalb von /etc/ghostnode und damit
+#            nicht im Backup). Er wird nur bei offenem Fenster dieses Kontos (oder „senden an“ durch root) in Owncast gesetzt; Fensterende und
+#            vorstart löschen ihn dort wie jeden Schlüssel. Erzeugen/Erneuern/Löschen: „ghostlive schluessel“ oder ein Wunsch der Webseite
+#            ($GLIVE_RUN/web/fest-soll); einmalige Übergabe zurück in $GLIVE_RUN/web/fest-neu (0640 root:Web, von der Webseite gelöscht,
+#            sonst nach $GLIVE_FEST_ABHOLEN s vom Wächter).
 #   Wächter  ghostnode-ghostlive-wache.timer (alle 30 s) → $GLIVE_HELPER: Fensterende, Bitrate, Not-Stopp, Lockdown.
+#            „Unbegrenzt“ und fester Schlüssel nur für die Besitzerin – ihre Vorgabe vom 25.12.2026, bewusste Ausnahme von der RootAdmin-Regel.
+#   Grenze   Letzte Sicherung durch systemd: RuntimeMaxSec=13h fest in der Unit. Nur für ein bestätigt unbegrenztes Fenster liegt vor dem
+#            öffnenden Neustart ein Drop-in unter $GLIVE_DROPIN_DIR (RuntimeMaxSec=7d); jedes andere Fensterende/-öffnen und „remove“
+#            entfernen ihn. Wächter, „senden“ und „schluessel“ teilen sich die Sperre $GLIVE_RUN/.sperre (Not-Stopp wartet nie).
+#   Ausfall  ghostnode-ghostlive-totmann.timer (jede Minute) → $GLIVE_TOTMANN, eigenes kleines Skript ohne Webseite/PHP/Wächter-Skript: Ist bei
+#            offenem Fenster das Lebenszeichen des Wächters ($GLIVE_RUN/puls, geschrieben am ENDE jedes Laufs) älter als $GLIVE_TOT_MAX s,
+#            wird das Fenster geschlossen und der Dienst neu gestartet. Zeiten aus /proc/uptime (Uhrsprünge ohne Wirkung; nach einem
+#            Neustart ist $GLIVE_RUN leer, also kein Fenster). Er greift viel früher als die Grenze der Unit.
 #   Not-Stopp „ghostnode ghostlive stop“: Schlüssel weg, Sender getrennt, Dienst aus; bleibt aus (auch nach Neustart/Update) bis „start“.
-#   Befehl   ghostnode ghostlive [status|install|check|update|start|stop|senden [an|aus]|logs|remove [--daten-loeschen] [--ja]]
+#   Befehl   ghostnode ghostlive [status|install|check|update|start|stop|senden [an [2|4|8|12|unbegrenzt]|aus]|schluessel [status|neu|loeschen]|logs|remove [--daten-loeschen] [--ja]]
 # Neue Version: https://github.com/owncast/owncast/releases (keine Signaturen/Prüfsummendatei): „ghostnode versionen update owncast“
 # oder beide Zip-Dateien selbst laden und SHA-256 rechnen. Stand 0.3.0 (2026-09-03).
 GLIVE_VERSION=0.3.0
@@ -50,6 +66,7 @@ GLIVE_WECHSEL=${GLIVE_WECHSEL:-$CONF_DIR/ghostlive.wechsel}
 GLIVE_LOCKDOWN=${GLIVE_LOCKDOWN:-$CONF_DIR/lockdown.state}
 GLIVE_RUN=${GLIVE_RUN:-/run/ghostnode-ghostlive}   # für nginx lesbar, nach Neustart leer
 GLIVE_UNIT_DIR=${GLIVE_UNIT_DIR:-/etc/systemd/system}
+GLIVE_DROPIN_DIR=${GLIVE_DROPIN_DIR:-/run/systemd/system/$GLIVE_UNIT.service.d}   # flüchtig: nach einem Neustart des Servers weg
 GLIVE_NGINX_DIR=${GLIVE_NGINX_DIR:-/etc/nginx}
 GLIVE_LE_LIVE=${GLIVE_LE_LIVE:-/etc/letsencrypt/live}
 GLIVE_ACME=${GLIVE_ACME:-/var/www/letsencrypt}
@@ -58,8 +75,17 @@ GLIVE_HELPER=${GLIVE_HELPER:-/usr/local/sbin/ghostnode-ghostlive-wache}
 GLIVE_HOOK=${GLIVE_HOOK:-$CONF_DIR/backup.d/ghostlive.sh}
 GLIVE_TTY=${GLIVE_TTY:-/dev/tty}
 GLIVE_WAIT=${GLIVE_WAIT:-60}
-GLIVE_MAX_H=6                                     # Sendefenster höchstens so lange
-GLIVE_RUNTIME_MAX=${GLIVE_RUNTIME_MAX:-$((GLIVE_MAX_H * 3600))}   # Sekunden: spätestens dann startet systemd den Dienst neu (ohne Wächter)
+GLIVE_AUS_WARTEN=${GLIVE_AUS_WARTEN:-100}           # Sekunden: so lange wartet „senden aus“ auf einen laufenden Wächter
+GLIVE_MAX_H=12                                    # Sendefenster mit Endzeit höchstens so lange
+GLIVE_DEFAULT_H=2                                 # „senden an“ ohne Angabe (wie auf der Webseite)
+GLIVE_LEER_MAX=3600                               # Sekunden ohne Sender, dann schließt jedes Fenster
+# shellcheck disable=SC2034   # wird in glive_totmann_text über den Namen gelesen
+GLIVE_TOT_MAX=300                                 # Sekunden ohne Lebenszeichen des Wächters, dann greift der Ausfallschutz
+GLIVE_FEST=${GLIVE_FEST:-/var/lib/ghostnode-ghostlive-fest/schluessel}   # „Konto-ID Zeit Schlüssel“, nur root; 0 = im Terminal erzeugt
+GLIVE_FEST_ABHOLEN=300                            # Sekunden, so lange liegt ein neuer Schlüssel zum einmaligen Anzeigen bereit
+GLIVE_FEST_PAUSE=60                               # Sekunden zwischen zwei Erneuerungen über die Webseite
+GLIVE_TOTMANN=${GLIVE_TOTMANN:-/usr/local/sbin/ghostnode-ghostlive-totmann}
+GLIVE_UPTIME=${GLIVE_UPTIME:-/proc/uptime}        # monotone Zeit (Tests: Attrappe)
 GLIVE_MAX_KBIT=6000                               # gemeldete Video-Bitrate des Senders
 GLIVE_UPLOAD_RATE=850k                            # harte Grenze in nginx (≈ 7 Mbit/s), unabhängig von den Angaben des Senders
 GLIVE_HLS_TMPFS=256M
@@ -92,101 +118,275 @@ print(1 if d.get("online") else 0, int(s.get("videoBitrate") or 0))' "$GLIVE_BOD
     GLIVE_KBIT=${out#* }; [ "${out%% *}" = 1 ]
 }
 glive_off() { [ -e "$GLIVE_AUS" ]; }
-glive_until() { local t; t=$(cat "$GLIVE_RUN/offen" 2>/dev/null) || return 0; [[ "$t" =~ ^[0-9]{1,12}$ ]] && printf '%s' "$t"; return 0; }
-glive_window_open() { local t; t=$(glive_until); [ -n "$t" ] && [ "$(date +%s)" -lt "$t" ]; }
+glive_uptime() { local a=''; read -r a _ 2>/dev/null < "$GLIVE_UPTIME" || true; a=${a%%.*}; [[ "$a" =~ ^(0|[1-9][0-9]{0,9})$ ]] && printf '%s' "$a"; return 0; }
+glive_stempel() {   # glive_stempel NAME – monotone Zeit nach $GLIVE_RUN/NAME (nur root, atomar)
+    install -d -m 0755 "$GLIVE_RUN" && glive_uptime > "$GLIVE_RUN/$1.neu" && mv -f "$GLIVE_RUN/$1.neu" "$GLIVE_RUN/$1"
+}
+glive_zahl() { local t; t=$(cat "$GLIVE_RUN/$1" 2>/dev/null) || return 0; [[ "$t" =~ ^(0|[1-9][0-9]{0,11})$ ]] && printf '%s' "$t"; return 0; }   # führende 0 = ungültig (Oktal)
+glive_until() { local t; t=$(cat "$GLIVE_RUN/offen" 2>/dev/null) || return 0; [[ "$t" =~ ^(0|[1-9][0-9]{0,11}|unbegrenzt)$ ]] && printf '%s' "$t"; return 0; }
+glive_window_open() {   # offen und nicht abgelaufen: Uhrzeit UND monotone Frist (eine zurückgestellte Uhr verlängert nichts)
+    local t f u; t=$(glive_until); [ -n "$t" ] || return 1
+    [ "$t" != unbegrenzt ] || return 0
+    [ "$(date +%s)" -lt "$t" ] || return 1
+    f=$(glive_zahl frist); u=$(glive_uptime)
+    [ -z "$f" ] || [ -z "$u" ] || [ "$u" -lt "$f" ]
+}
+glive_oeffnen() {   # glive_oeffnen ENDZEIT|unbegrenzt – Stempel zuerst, die Merkdatei „offen“ zuletzt
+    local u rest
+    install -d -m 0755 "$GLIVE_RUN"
+    glive_stempel sender
+    rm -f "${GLIVE_RUN:?}/frist" "${GLIVE_RUN:?}/neustart-offen"; u=$(glive_uptime)
+    if [ "$1" != unbegrenzt ] && [ -n "$u" ]; then rest=$(($1 - $(date +%s))); printf '%s\n' "$((u + rest))" > "$GLIVE_RUN/frist"; fi
+    printf '%s\n' "$1" > "$GLIVE_RUN/offen.neu"; chmod 644 "$GLIVE_RUN/offen.neu"; mv -f "$GLIVE_RUN/offen.neu" "$GLIVE_RUN/offen"
+}
 glive_lockdown() { [ -f "$GLIVE_LOCKDOWN" ] && grep -qx "AKTIV='1'" "$GLIVE_LOCKDOWN"; }
 glive_log() { command -v logger >/dev/null 2>&1 && logger -t ghostnode "GhostLive: $*" 2>/dev/null; return 0; }
-glive_zu() {   # Sendefenster schließen: erst 404, dann Dienst NEU STARTEN – trennt sicher, vorstart löscht alle Schlüssel
+glive_sperren() {   # glive_sperren SEKUNDEN – eine gemeinsame Sperre für Wächter, „senden“, „schluessel“ und Not-Stopp (bis Prozessende)
+    [ "${GLIVE_GESPERRT:-0}" != 1 ] || return 0
+    install -d -m 0755 "$GLIVE_RUN" || return 1
+    ( umask 077; : >> "$GLIVE_RUN/.sperre" ) 2>/dev/null || return 1
+    exec {GLIVE_SPERRE}>>"$GLIVE_RUN/.sperre" || return 1
+    flock -w "$1" "$GLIVE_SPERRE" || return 1
+    GLIVE_GESPERRT=1
+}
+glive_ohne_sperre() {   # Befehl ohne den Sperr-Deskriptor starten: fremde Benutzer (Webseite, Dienst) sollen die Sperre nie halten
+    ( [ -z "${GLIVE_SPERRE:-}" ] || exec {GLIVE_SPERRE}>&-; "$@" )
+}
+glive_zu_merke() {   # „jetzt schließen“ festhalten, bevor die Sperre frei ist – ein gerade öffnender Lauf sieht das und gibt auf
+    install -d -m 0755 "$GLIVE_RUN" && printf '%s-%s-%s%s\n' "$(glive_uptime)" "$$" "$RANDOM" "$RANDOM" > "$GLIVE_RUN/zu-wunsch.neu" && mv -f "$GLIVE_RUN/zu-wunsch.neu" "$GLIVE_RUN/zu-wunsch"
+}
+glive_zu_stand() { cat "$GLIVE_RUN/zu-wunsch" 2>/dev/null; return 0; }
+glive_laufzeit() {   # glive_laufzeit [unbegrenzt|…] – die 7 Tage nur für ein bestätigt unbegrenztes Fenster, wirkt mit dem folgenden Neustart
+    local f="$GLIVE_DROPIN_DIR/unbegrenzt.conf"
+    if [ "${1:-}" = unbegrenzt ]; then
+        install -d -m 0755 "$GLIVE_DROPIN_DIR" && printf '# erzeugt von ghostnode-root.sh – unbegrenztes Sendefenster\n[Service]\nRuntimeMaxSec=7d\n' > "$f" && chmod 644 "$f" \
+            || glive_log "Laufzeitgrenze für „unbegrenzt“ nicht gesetzt – es gelten 13 h"
+    else
+        [ -e "$f" ] || return 0
+        rm -f "${f:?}"
+    fi
+    systemctl daemon-reload >/dev/null 2>&1 || true
+}
+glive_zu() {   # glive_zu [unbegrenzt] – Fenster schließen: erst 404, dann Dienst NEU STARTEN – trennt sicher, vorstart löscht alle Schlüssel
     # nicht über die Schnittstelle: Owncast meldet „online“ erst Sekunden nach dem Verbinden und lehnt „disconnect“ so lange ab
-    rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/web-fehler" "${GLIVE_RUN:?}/stopp-fehler"
-    systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null || return 0
-    systemctl restart "$GLIVE_UNIT" >/dev/null 2>&1 && return 0
-    glive_log "Neustart beim Schließen fehlgeschlagen – Dienst wird angehalten"
-    systemctl stop "$GLIVE_UNIT" >/dev/null 2>&1
+    rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/web-fehler" "${GLIVE_RUN:?}/stopp-fehler" "${GLIVE_RUN:?}/frist" "${GLIVE_RUN:?}/sender" "${GLIVE_RUN:?}/fest-aktiv" "${GLIVE_RUN:?}/api-fehler"
+    # Zustand VOR der neuen Grenze merken: läuft der Dienst schon länger als 13 h, beendet ihn systemd beim Neuladen sofort –
+    # dann trotzdem neu starten
+    local lief=0; systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null && lief=1
+    glive_laufzeit "${1:-}"
+    if [ "$lief" = 1 ]; then
+        if ! systemctl restart "$GLIVE_UNIT" >/dev/null 2>&1; then
+            glive_log "Neustart beim Schließen fehlgeschlagen – Dienst wird angehalten"
+            systemctl stop "$GLIVE_UNIT" >/dev/null 2>&1 || { : > "$GLIVE_RUN/neustart-offen"; return 1; }   # der Ausfallschutz versucht es weiter
+        fi
+    fi
+    rm -f "${GLIVE_RUN:?}/neustart-offen"
 }
 glive_vorstart() {   # ExecStartPre (root): Fenster zu, Datenbank prüfen (nur von uns eingerichtet), alle Stream-Schlüssel löschen
-    install -d -m 0755 "$GLIVE_RUN"; rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id"
+    install -d -m 0755 "$GLIVE_RUN"; rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/fest-aktiv"
     glive_off && return 1
     glive_web_dir
-    runuser -u "$GLIVE_USER" -- python3 -I -c 'import os, sqlite3, sys
-p = sys.argv[1]
-if not os.path.isfile(p): sys.exit("GhostLive: keine Datenbank - ghostnode ghostlive install")
+    glive_db_leeren pruefen
+}
+glive_db_leeren() {   # [pruefen] – Stream-Schlüssel samt WAL und freien Seiten, Owncasts DB-Kopien und Vorschaubilder löschen.
+    # „pruefen“ (vor dem Start): nur eine von uns eingerichtete Datenbank wird angefasst, sonst Fehler (kein Start)
+    glive_ohne_sperre runuser -u "$GLIVE_USER" -- python3 -I -c 'import os, sqlite3, sys
+p, start = sys.argv[1], sys.argv[2] == "pruefen"
+if not os.path.isfile(p):
+    if start: sys.exit("GhostLive: keine Datenbank - ghostnode ghostlive install")
+    sys.exit(0)
 c = sqlite3.connect("file:" + p + "?mode=rw", uri=True, timeout=20)
 c.execute("PRAGMA secure_delete=ON")
 def val(k):
     r = c.execute("SELECT value FROM datastore WHERE key = ?", (k,)).fetchone()
     return bytes(r[0]) if r and r[0] is not None else b""
-if not val("rtmp_bind_address").endswith(b"\x09127.0.0.1") or not val("admin_password_key"):
+if start and (not val("rtmp_bind_address").endswith(b"\x09127.0.0.1") or not val("admin_password_key")):
     sys.exit("GhostLive: Datenbank nicht eingerichtet (Werksvorgaben) - kein Start; ghostnode ghostlive install")
-c.execute("DELETE FROM datastore WHERE key = ?", ("stream_keys",))
-c.commit()
-c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-for d in (os.path.dirname(p), os.path.join(os.path.dirname(p), "tmp")):   # Vorschaubilder einer früheren Sendung (z. B. nach Stromausfall)
-    for n in ("thumbnail.jpg", "preview.gif"):
-        try: os.remove(os.path.join(d, n))
-        except OSError: pass
 b = os.path.join(os.path.dirname(p), "backup")   # Owncasts eigene Datenbank-Kopien (enthalten alte Schlüssel)
 if os.path.isdir(b) and not os.path.islink(b):
     for n in os.listdir(b):
         f = os.path.join(b, n)
-        if os.path.isfile(f) or os.path.islink(f): os.remove(f)' "$GLIVE_DATA/data/owncast.db" </dev/null
+        if os.path.isfile(f) or os.path.islink(f): os.remove(f)
+for d in (os.path.dirname(p), os.path.join(os.path.dirname(p), "tmp")):   # Vorschaubilder einer früheren Sendung (z. B. nach Stromausfall)
+    for n in ("thumbnail.jpg", "preview.gif"):
+        try: os.remove(os.path.join(d, n))
+        except OSError: pass
+c.execute("DELETE FROM datastore WHERE key = ?", ("stream_keys",))
+c.commit()
+c.execute("PRAGMA wal_checkpoint(TRUNCATE)")' "$GLIVE_DATA/data/owncast.db" "${1:-leeren}" </dev/null
+}
+# ---- fester Schlüssel (nur echtes Konto der Besitzerin bzw. root): nie in argv, Protokoll oder Datenbank der Webseite
+glive_fest_lesen() {   # setzt GFEST_UID GFEST_AT GFEST_KEY (beim Aufrufer „local“ deklarieren)
+    GFEST_UID=''; GFEST_AT=''; GFEST_KEY=''
+    [ -f "$GLIVE_FEST" ] && [ ! -L "$GLIVE_FEST" ] || return 1
+    read -r GFEST_UID GFEST_AT GFEST_KEY _ 2>/dev/null < "$GLIVE_FEST" || true
+    [[ "$GFEST_UID" =~ ^(0|[1-9][0-9]{0,9})$ && "$GFEST_AT" =~ ^[1-9][0-9]{0,11}$ && "$GFEST_KEY" =~ ^[A-Za-z0-9]{32,}$ ]]
+}
+glive_fest_stand() {   # für die Webseite: nur „eingerichtet seit“, nie der Schlüssel
+    local GFEST_UID GFEST_AT GFEST_KEY
+    install -d -m 0755 "$GLIVE_RUN"
+    if glive_fest_lesen; then printf '%s\n' "$GFEST_AT" > "$GLIVE_RUN/fest-stand.neu" && chmod 644 "$GLIVE_RUN/fest-stand.neu" && mv -f "$GLIVE_RUN/fest-stand.neu" "$GLIVE_RUN/fest-stand"
+    else rm -f "${GLIVE_RUN:?}/fest-stand"; fi
+}
+glive_fest_neu() {   # glive_fest_neu KONTO-ID (0 = Terminal) – zufällig vom Server, 48 Zeichen
+    local k
+    k=$(rand 48); [[ "$k" =~ ^[A-Za-z0-9]{48}$ ]] || return 1
+    install -d -m 0700 "$(dirname "$GLIVE_FEST")" || return 1
+    ( umask 077; printf '%s %s %s\n' "$1" "$(date +%s)" "$k" > "$GLIVE_FEST.neu" ) && chmod 600 "$GLIVE_FEST.neu" && mv -f "$GLIVE_FEST.neu" "$GLIVE_FEST" || return 1
+    glive_fest_stand
+}
+glive_fest_weg() { rm -f "${GLIVE_FEST:?}" "${GLIVE_RUN:?}/web/fest-neu"; glive_fest_stand; }
+glive_fest_setzen() {   # glive_fest_setzen KONTO-ID|root – in Owncast setzen, nur im Fenster dieses Kontos
+    local GFEST_UID GFEST_AT GFEST_KEY
+    glive_fest_lesen || return 1
+    [ "$1" = root ] || [ "$GFEST_UID" = 0 ] || [ "$GFEST_UID" = "$1" ] || return 1
+    glive_key_set "$GFEST_KEY" || return 1
+    ( umask 077; printf '%s' "$GFEST_KEY" | sha256sum > "$GLIVE_RUN/fest-aktiv" )   # welcher Schlüssel im Fenster gilt
+}
+glive_fest_passt() {   # gilt im Fenster noch genau der gespeicherte Schlüssel? (Datei weg oder erneuert → nein)
+    local GFEST_UID GFEST_AT GFEST_KEY
+    glive_fest_lesen && [ "$(printf '%s' "$GFEST_KEY" | sha256sum)" = "$(cat "$GLIVE_RUN/fest-aktiv" 2>/dev/null)" ]
+}
+glive_fest_trennen() {   # der alte Schlüssel darf sofort nichts mehr: ein Fenster, das ihn nutzt, endet (ein Wechsel allein trennt nicht)
+    local id
+    [ -e "$GLIVE_RUN/fest-aktiv" ] || return 0
+    id=$(cat "$GLIVE_RUN/web-id" 2>/dev/null) || id=''
+    [ -z "$id" ] || glive_web_note "$id" zu
+    glive_log "Fester Schlüssel geändert – Sendefenster geschlossen"
+    glive_zu
+}
+glive_fest_note() {   # glive_fest_note WUNSCH-ID neu|weg|abgelehnt|fehler|speicher|zuschnell
+    printf '%s %s\n' "$1" "$2" > "$GLIVE_RUN/fest-ergebnis.neu" && chmod 644 "$GLIVE_RUN/fest-ergebnis.neu" && mv -f "$GLIVE_RUN/fest-ergebnis.neu" "$GLIVE_RUN/fest-ergebnis"
+}
+glive_fest_uebergabe() {   # glive_fest_uebergabe WUNSCH-ID – nur root und die Webseite lesen; Verknüpfungen im Ordner der Webseite werden ersetzt, nie verfolgt
+    local GFEST_UID GFEST_AT GFEST_KEY tmp
+    glive_fest_lesen || return 1
+    tmp=$(mktemp "$GLIVE_RUN/.fest.XXXXXX") || return 1
+    printf '%s %s\n' "$1" "$GFEST_KEY" > "$tmp" && { chgrp "${GLIVE_APP:-${APP_USER:-ghostnode}}" "$tmp" 2>/dev/null || true; } && chmod 640 "$tmp" \
+        && mv -fT "$tmp" "$GLIVE_RUN/web/fest-neu" && return 0
+    rm -f "${tmp:?}"; return 1
+}
+glive_fest_lauf() {   # im Wächter: Stand melden, liegen gebliebene Übergabe löschen, Wunsch „neu <id>“ / „weg <id>“ bearbeiten
+    local f line='' was id rc=0 last up
+    rm -f "${GLIVE_RUN:?}"/.fest.?????? "${GLIVE_FEST:?}.neu" 2>/dev/null   # Reste eines abgebrochenen Laufs
+    glive_fest_stand
+    f="$GLIVE_RUN/web/fest-neu"
+    if [ -e "$f" ] || [ -L "$f" ]; then
+        last=$(glive_zahl fest-stempel); up=$(glive_uptime)
+        if glive_off || glive_lockdown || [ -z "$last" ] || [ -z "$up" ] || [ $((up - last)) -ge "$GLIVE_FEST_ABHOLEN" ]; then rm -rf "${f:?}"; fi
+    fi
+    f="$GLIVE_RUN/web/fest-soll"
+    [ -e "$f" ] || [ -L "$f" ] || return 0
+    if [ -f "$f" ] && [ ! -L "$f" ]; then line=$(timeout 2 head -c 80 -- "$f" 2>/dev/null); fi
+    rm -rf "${f:?}"
+    [[ "$line" =~ ^(neu|weg)\ ([0-9a-f]{16})$ ]] || return 0
+    was=${BASH_REMATCH[1]}; id=${BASH_REMATCH[2]}
+    glive_web_tool fest "$id" || rc=$?
+    if [ "$rc" != 0 ] || [ -z "$GLIVE_OWNER" ]; then
+        if [ "$rc" = 3 ] || [ "$rc" = 0 ]; then glive_fest_note "$id" abgelehnt; else glive_fest_note "$id" fehler; fi
+        return 0
+    fi
+    if [ "$was" = weg ]; then
+        glive_fest_weg; glive_fest_trennen; glive_fest_note "$id" weg; glive_log "Fester Schlüssel gelöscht"; return 0
+    fi
+    last=$(glive_zahl fest-stempel); up=$(glive_uptime)
+    if [ -n "$last" ] && [ -n "$up" ] && [ $((up - last)) -lt "$GLIVE_FEST_PAUSE" ]; then glive_fest_note "$id" zuschnell; return 0; fi
+    glive_fest_trennen
+    glive_web_dir
+    if glive_fest_neu "$GLIVE_OWNER" && glive_stempel fest-stempel && glive_fest_uebergabe "$id"; then glive_fest_note "$id" neu; glive_log "Fester Schlüssel erzeugt"
+    else glive_fest_note "$id" speicher; glive_log "Fester Schlüssel ließ sich nicht speichern"; fi
 }
 # ---- Wunsch der Webseite (live.php): sie bittet nur, root entscheidet
 glive_web_dir() {   # Ablage der Webseite: schreiben und betreten, nicht auflisten
     install -d -m 0755 "$GLIVE_RUN"
     install -d -m 0730 "$GLIVE_RUN/web"
     chgrp "${GLIVE_APP:-${APP_USER:-ghostnode}}" "$GLIVE_RUN/web" 2>/dev/null || true
+    printf '2\n' > "$GLIVE_RUN/modul" && chmod 644 "$GLIVE_RUN/modul"   # Stand des Server-Teils: die Webseite erkennt daran einen alten
 }
-glive_web_note() {   # glive_web_note ID offen|zu|abgelehnt|fehler → Antwort für die Webseite
+glive_web_note() {   # glive_web_note ID offen|zu|abgelehnt|fehler|leer → Antwort für die Webseite
     printf '%s %s\n' "$1" "$2" > "$GLIVE_RUN/web-ergebnis.neu" && chmod 644 "$GLIVE_RUN/web-ergebnis.neu" && mv -f "$GLIVE_RUN/web-ergebnis.neu" "$GLIVE_RUN/web-ergebnis"
 }
 glive_web_tool() {   # Frage an die Webseite (als deren Benutzer): 0 ja/frei, 3 nein/Not-Stopp, alles andere = Fehler
+    # GLIVE_OWNER = Konto-ID, wenn es das echte Konto der Besitzerin ist (sonst leer); GLIVE_UB=1: das Fenster darf unbegrenzt sein
     local out rc=0
-    out=$(timeout 10 runuser -u "${GLIVE_APP:-${APP_USER:-ghostnode}}" -- php -d display_errors=0 "${GLIVE_TOOL:-${WEB_DIR:-}/tools/ghostlive.php}" "$@" </dev/null 2>/dev/null) || rc=$?
-    [ "$rc" = 0 ] && [ "$out" != GLIVE-OK ] && rc=1   # Ja nur mit dem festen Wort (leere/abgeschnittene Datei → Fehler)
+    GLIVE_UB=0; GLIVE_OWNER=''
+    out=$(glive_ohne_sperre timeout 10 runuser -u "${GLIVE_APP:-${APP_USER:-ghostnode}}" -- php -d display_errors=0 "${GLIVE_TOOL:-${WEB_DIR:-}/tools/ghostlive.php}" "$@" </dev/null 2>/dev/null) || rc=$?
+    if [ "$rc" = 0 ]; then   # Ja nur mit dem festen Wort (leere/abgeschnittene Datei → Fehler)
+        if [ "$out" = GLIVE-OK ]; then :
+        elif [ "$1" != stopp ] && [[ "$out" =~ ^GLIVE-OK\ BESITZERIN:([1-9][0-9]{0,9})(\ UNBEGRENZT)?$ ]]; then
+            GLIVE_OWNER=${BASH_REMATCH[1]}; [ -z "${BASH_REMATCH[2]}" ] || GLIVE_UB=1
+        else rc=1; fi
+    fi
     return "$rc"
 }
-glive_web_check() { glive_web_tool pruefen "$1"; }   # glive_web_check ID (Recht, Sperre, Sitzungen, Not-Stopp prüft die Webseite)
+glive_web_check() { glive_web_tool pruefen "$1" merkmale; }   # glive_web_check ID (Recht, Sperre, Sitzungen, Not-Stopp prüft die Webseite)
 glive_web_stopp() { glive_web_tool stopp; }          # Not-Stopp der Zentrale: 0 = frei, 3 = gedrückt
-glive_web_wunsch() {   # „auf <id> <bis>“ / „zu <id> 0“ – Datei der Webseite, Inhalt nie vertrauenswürdig
-    local f="$GLIVE_RUN/web/soll" line='' was id bis now max
+glive_wunsch_ueberholt() {   # glive_wunsch_ueberholt ID STAND – 0 = inzwischen geschlossen worden
+    glive_off || [ "$(glive_zu_stand)" != "$2" ] || [ "$(cat "$GLIVE_RUN/web-id" 2>/dev/null)" != "$1" ]
+}
+glive_web_wunsch() {   # „auf <id> <bis>|unbegrenzt“ / „zu <id> 0“ – Datei der Webseite, Inhalt nie vertrauenswürdig
+    local f="$GLIVE_RUN/web/soll" line='' was id bis now max zu0
+    zu0=$(glive_zu_stand)   # Stand VOR dem Lesen des Wunsches: jedes spätere „senden aus“ zählt, nichts wird gelöscht
     [ -e "$f" ] || [ -L "$f" ] || return 0
     if [ -f "$f" ] && [ ! -L "$f" ]; then line=$(timeout 2 head -c 80 -- "$f" 2>/dev/null); fi
     rm -f "${f:?}"
-    [[ "$line" =~ ^(auf|zu)\ ([0-9a-f]{16})\ ([0-9]{1,12})$ ]] || return 0
+    [[ "$line" =~ ^(auf|zu)\ ([0-9a-f]{16})\ (0|[1-9][0-9]{0,11}|unbegrenzt)$ ]] || return 0
     was=${BASH_REMATCH[1]}; id=${BASH_REMATCH[2]}; bis=${BASH_REMATCH[3]}
     if [ "$was" = zu ]; then
         if [ "$(cat "$GLIVE_RUN/web-id" 2>/dev/null)" = "$id" ]; then glive_log "Sendefenster über die Webseite geschlossen"; glive_zu; fi
         glive_web_note "$id" zu; return 0
     fi
     now=$(date +%s); max=$((now + GLIVE_MAX_H * 3600))
-    [ "$bis" -le "$max" ] || bis=$max
+    if [ "$bis" != unbegrenzt ]; then [ "$bis" -le "$max" ] || bis=$max; fi
     # ein Fenster aus dem Terminal (ohne web-id) hat Vorrang und wird nie von der Webseite abgelöst
-    if [ "$bis" -le "$now" ] || glive_lockdown || ! systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null \
+    if { [ "$bis" != unbegrenzt ] && [ "$bis" -le "$now" ]; } || glive_lockdown || ! systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null \
         || { [ -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web-id" ]; } || ! glive_web_check "$id"; then
         glive_web_note "$id" abgelehnt; return 0
     fi
-    glive_zu   # immer mit frischem Dienst beginnen (alte Schlüssel weg, Laufzeitgrenze neu)
+    # „unbegrenzt“ kommt nie allein aus der Wunschdatei: ohne Bestätigung der Prüfung höchstens $GLIVE_MAX_H h
+    if [ "$bis" = unbegrenzt ] && [ "${GLIVE_UB:-0}" != 1 ]; then glive_log "Unbegrenzt nicht bestätigt – höchstens $GLIVE_MAX_H h"; bis=$max; fi
+    # immer mit frischem Dienst beginnen (alte Schlüssel weg); nur „unbegrenzt“ bekommt die 7 Tage
+    glive_zu "$bis" || { glive_web_note "$id" fehler; return 0; }
     glive_wait || { glive_web_note "$id" fehler; return 0; }
     printf '%s\n' "$id" > "$GLIVE_RUN/web-id"; chmod 644 "$GLIVE_RUN/web-id"
-    printf '%s\n' "$bis" > "$GLIVE_RUN/offen.neu"; chmod 644 "$GLIVE_RUN/offen.neu"; mv -f "$GLIVE_RUN/offen.neu" "$GLIVE_RUN/offen"
+    # im Fenster der Besitzerin gilt ihr fester Schlüssel von selbst (scheitert das, bleibt der Einmal-Schlüssel)
+    [ -z "${GLIVE_OWNER:-}" ] || glive_fest_setzen "$GLIVE_OWNER" || true
+    # Start und Schlüssel können Sekunden dauern: kam inzwischen „senden aus“ oder der Not-Stopp, bleibt es zu
+    if glive_wunsch_ueberholt "$id" "$zu0"; then glive_zu || true; glive_web_note "$id" zu; return 0; fi
+    glive_oeffnen "$bis"
+    if glive_wunsch_ueberholt "$id" "$zu0"; then glive_zu || true; glive_web_note "$id" zu; return 0; fi
     glive_web_note "$id" offen
     glive_log "Sendefenster über die Webseite geöffnet"
 }
-glive_wache() {   # alle 30 s (Timer)
-    local t rc=0 id
+glive_rtmp_verbunden() {   # 0 = an 127.0.0.1:$GLIVE_RTMP_PORT hängt eine Verbindung (oder nicht feststellbar)
+    local z
+    z=$(ss -tnH state established "( sport = :$GLIVE_RTMP_PORT )" 2>/dev/null) || return 0
+    [ -n "$z" ]
+}
+glive_wache() {   # alle 30 s (Timer); das Lebenszeichen erst am Ende: nur ein vollständiger Lauf zählt (Ausfallschutz)
+    local rc=0
+    glive_sperren 90 || return 0   # ein langer „senden“-Lauf: nächstes Mal; hängt er, greift der Ausfallschutz
+    glive_wache_lauf || rc=$?
+    glive_stempel puls
+    return "$rc"
+}
+glive_wache_lauf() {
+    local t rc=0 id sender up
+    glive_fest_lauf   # zuerst: Löschen geht auch nach Not-Stopp
     if glive_off; then
-        rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/web/soll"
+        rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/web/soll" "${GLIVE_RUN:?}/fest-aktiv"
         systemctl is-active --quiet "$GLIVE_RTMPS_UNIT" 2>/dev/null && systemctl stop "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1
         systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null && systemctl stop "$GLIVE_UNIT" >/dev/null 2>&1
         return 0
     fi
-    systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null || { rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id"; glive_web_wunsch; return 0; }
+    systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null || { rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/fest-aktiv"; glive_web_wunsch; return 0; }
     glive_web_dir
+    # der feste Schlüssel wurde gelöscht oder erneuert, das Fenster nutzt noch den alten
+    if [ -e "$GLIVE_RUN/fest-aktiv" ] && ! glive_fest_passt; then glive_fest_trennen; return 0; fi
     glive_web_wunsch
     t=$(glive_until)
     if [ -e "$GLIVE_RUN/offen" ]; then
-        if [ -z "$t" ] || [ "$(date +%s)" -ge "$t" ]; then glive_log "Sendefenster abgelaufen"; glive_zu; return 0; fi
+        if ! glive_window_open; then glive_log "Sendefenster abgelaufen"; glive_zu; return 0; fi
         if glive_lockdown; then glive_log "Lockdown – Sendefenster geschlossen"; glive_zu; return 0; fi
         # Not-Stopp der Zentrale gilt für JEDES Fenster, auch aus dem Terminal. Neustart statt „disconnect“: das lehnt Owncast kurz nach
         # dem Verbinden noch ab. Ein Fehler zählt erst beim zweiten Mal (dann zu)
@@ -197,24 +397,46 @@ glive_wache() {   # alle 30 s (Timer)
         rc=0
         if [ -e "$GLIVE_RUN/web-id" ]; then   # Fenster der Webseite: ist es noch erlaubt? Ein Fehler zählt erst beim zweiten Mal
             id=$(cat "$GLIVE_RUN/web-id" 2>/dev/null); rc=0; glive_web_check "$id" || rc=$?
-            if [ "$rc" = 0 ]; then rm -f "${GLIVE_RUN:?}/web-fehler"
+            if [ "$rc" = 0 ] && [ "$t" = unbegrenzt ] && [ "${GLIVE_UB:-0}" != 1 ]; then
+                glive_log "Unbegrenzt nicht mehr bestätigt – Sendefenster geschlossen"; glive_zu; return 0
+            elif [ "$rc" = 0 ] && [ -e "$GLIVE_RUN/fest-aktiv" ] && [ -z "${GLIVE_OWNER:-}" ]; then
+                glive_log "Fenster mit festem Schlüssel gehört nicht (mehr) der Besitzerin – geschlossen"; glive_zu; return 0
+            elif [ "$rc" = 0 ]; then rm -f "${GLIVE_RUN:?}/web-fehler"
             elif [ "$rc" = 3 ] || [ -e "$GLIVE_RUN/web-fehler" ]; then glive_log "Sendefenster der Webseite nicht mehr erlaubt (Prüfung $rc) – geschlossen"; glive_zu; return 0
             else : > "$GLIVE_RUN/web-fehler"; fi
             rc=0
         fi
         glive_online || rc=$?
-        [ "$rc" != 2 ] || return 0
-        if [[ "$GLIVE_KBIT" =~ ^[0-9]+$ ]] && [ "$GLIVE_KBIT" -gt "$GLIVE_MAX_KBIT" ]; then glive_log "Sender über $GLIVE_MAX_KBIT kbit/s ($GLIVE_KBIT) – getrennt"; glive_zu; fi
+        # die Bitrate zählt auch, solange Owncast noch nicht „online“ meldet
+        if [ "$rc" != 2 ] && [[ "$GLIVE_KBIT" =~ ^[0-9]+$ ]] && [ "$GLIVE_KBIT" -gt "$GLIVE_MAX_KBIT" ]; then glive_log "Sender über $GLIVE_MAX_KBIT kbit/s ($GLIVE_KBIT) – getrennt"; glive_zu; return 0; fi
+        if [ "$rc" = 0 ]; then glive_stempel sender; rm -f "${GLIVE_RUN:?}/api-fehler"; return 0; fi
+        # „nicht abfragbar“ ist nicht „kein Sender“: eine bestehende Verbindung zum Eingang zählt
+        if [ "$rc" = 2 ] && glive_rtmp_verbunden; then
+            glive_stempel sender
+            [ -e "$GLIVE_RUN/api-fehler" ] || { glive_log "Schnittstelle nicht abfragbar, aber ein Sender ist verbunden – Fenster bleibt"; : > "$GLIVE_RUN/api-fehler"; }
+            return 0
+        fi
+        # niemand sendet (oder nicht abfragbar): nach GLIVE_LEER_MAX zu, damit kein Schlüssel tagelang gilt
+        sender=$(glive_zahl sender); up=$(glive_uptime)
+        if [ -z "$sender" ] || [ -z "$up" ]; then glive_stempel sender; return 0; fi
+        if [ $((up - sender)) -ge "$GLIVE_LEER_MAX" ]; then
+            glive_log "Kein Sender seit $((GLIVE_LEER_MAX / 60)) min – Sendefenster geschlossen"
+            id=$(cat "$GLIVE_RUN/web-id" 2>/dev/null) || id=''
+            [ -z "$id" ] || glive_web_note "$id" leer
+            glive_zu
+        fi
         return 0
     fi
+    # Merkmale eines Fensters ohne „offen“ (abgebrochener Lauf): sauber schließen
+    if [ -e "$GLIVE_RUN/fest-aktiv" ] || [ -e "$GLIVE_RUN/web-id" ]; then glive_log "Rest eines Sendefensters – geschlossen"; glive_zu; return 0; fi
     glive_online || rc=$?
     [ "$rc" = 0 ] && { glive_log "Sendung ohne offenes Sendefenster – getrennt"; glive_zu; }
     return 0
 }
-GLIVE_FUNKTIONEN="glive_env_val rand glive_api glive_key_set glive_online glive_off glive_until glive_window_open glive_lockdown glive_log glive_zu glive_vorstart glive_wache glive_health glive_wait glive_web_dir glive_web_note glive_web_tool glive_web_check glive_web_stopp glive_web_wunsch"
+GLIVE_FUNKTIONEN="glive_env_val rand glive_api glive_key_set glive_online glive_off glive_uptime glive_stempel glive_zahl glive_until glive_window_open glive_oeffnen glive_lockdown glive_log glive_zu glive_vorstart glive_wache glive_wache_lauf glive_health glive_wait glive_web_dir glive_web_note glive_web_tool glive_web_check glive_web_stopp glive_web_wunsch glive_fest_lesen glive_fest_stand glive_fest_neu glive_fest_weg glive_fest_setzen glive_fest_trennen glive_fest_note glive_fest_uebergabe glive_fest_lauf glive_db_leeren glive_sperren glive_laufzeit glive_fest_passt glive_rtmp_verbunden glive_ohne_sperre glive_zu_merke glive_zu_stand glive_wunsch_ueberholt"
 glive_vars_text() {   # feste Werte für die erzeugten Skripte (sicher gequotet)
     local v GLIVE_APP=${APP_USER:-ghostnode} GLIVE_TOOL=${GLIVE_TOOL:-${WEB_DIR:-/var/www/ghostnode}/tools/ghostlive.php}
-    for v in GLIVE_APP GLIVE_TOOL GLIVE_MAX_H GLIVE_WAIT GLIVE_ENV GLIVE_AUS GLIVE_LOCKDOWN GLIVE_RUN GLIVE_DATA GLIVE_DIR GLIVE_PORT GLIVE_USER GLIVE_UNIT GLIVE_RTMPS_UNIT GLIVE_MAX_KBIT; do printf '%s=%q\n' "$v" "${!v}"; done
+    for v in GLIVE_APP GLIVE_TOOL GLIVE_DROPIN_DIR GLIVE_RTMP_PORT GLIVE_MAX_H GLIVE_LEER_MAX GLIVE_FEST GLIVE_FEST_ABHOLEN GLIVE_FEST_PAUSE GLIVE_UPTIME GLIVE_WAIT GLIVE_ENV GLIVE_AUS GLIVE_LOCKDOWN GLIVE_RUN GLIVE_DATA GLIVE_DIR GLIVE_PORT GLIVE_USER GLIVE_UNIT GLIVE_RTMPS_UNIT GLIVE_MAX_KBIT; do printf '%s=%q\n' "$v" "${!v}"; done
 }
 glive_helper_text() {
     echo '#!/bin/bash'
@@ -233,6 +455,36 @@ esac
 EOF
 }
 
+# ---- Ausfallschutz: eigenes Skript, braucht weder Webseite/PHP noch das Wächter-Skript
+glive_totmann_text() {
+    echo '#!/bin/bash'
+    echo '# SPDX-License-Identifier: AGPL-3.0-only'
+    echo '# erzeugt von ghostnode-root.sh (Block gn-ghostlive) – Ausfallschutz: ohne Lebenszeichen des Wächters kein offenes Sendefenster'
+    echo 'set -u; umask 077'
+    local v
+    for v in GLIVE_RUN GLIVE_UNIT GLIVE_UPTIME GLIVE_TOT_MAX; do printf '%s=%q\n' "$v" "${!v}"; done
+    cat <<'EOF'
+neustart() {   # trennt sicher; scheitert beides, bleibt die Merkdatei und der nächste Lauf versucht es wieder
+    if systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null; then
+        systemctl restart "$GLIVE_UNIT" >/dev/null 2>&1 || systemctl stop "$GLIVE_UNIT" >/dev/null 2>&1 || return 1
+    fi
+    rm -f "${GLIVE_RUN:?}/neustart-offen"
+}
+if [ ! -e "$GLIVE_RUN/offen" ]; then [ ! -e "$GLIVE_RUN/neustart-offen" ] || neustart; exit 0; fi
+up=''; read -r up _ 2>/dev/null < "$GLIVE_UPTIME" || true; up=${up%%.*}
+neu=0   # jüngster Stempel: letzter vollständiger Lauf des Wächters oder Öffnen des Fensters
+for f in puls sender; do
+    v=$(cat "$GLIVE_RUN/$f" 2>/dev/null) || v=''
+    [[ "$v" =~ ^[1-9][0-9]{0,9}$ ]] && [ "$v" -gt "$neu" ] && neu=$v
+done
+if [[ "$up" =~ ^(0|[1-9][0-9]{0,9})$ ]] && [ "$neu" -gt 0 ] && [ "$neu" -le "$up" ] && [ $((up - neu)) -le "$GLIVE_TOT_MAX" ]; then exit 0; fi
+: > "$GLIVE_RUN/neustart-offen"
+rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/frist" "${GLIVE_RUN:?}/sender" "${GLIVE_RUN:?}/fest-aktiv" "${GLIVE_RUN:?}/web/fest-neu"   # zuerst: nginx liefert 404
+logger -t ghostnode "GhostLive: kein Lebenszeichen des Wächters – Sendefenster geschlossen" 2>/dev/null || true
+neustart
+EOF
+}
+
 # ---- Installation
 glive_installed() { [ -f "$GLIVE_ENV" ] && [ -x "$GLIVE_DIR/owncast" ]; }
 glive_current() { local l; l=$(readlink "$GLIVE_DIR/owncast" 2>/dev/null) || return 0; l=${l#owncast-}; printf '%s' "${l%/owncast}"; }
@@ -247,7 +499,7 @@ glive_host() {   # --host= > gespeichert > live.<domain>; nie die Adresse der We
     [ "$h" != "${DOMAIN:-}" ] && [ "$h" != "www.${DOMAIN:-}" ] || die "GhostLive braucht eine EIGENE Adresse, nicht die der Webseite."
     printf '%s' "$h"
 }
-glive_as() { runuser -u "$GLIVE_USER" -- "$@" </dev/null; }   # Dateien im Ordner des Dienstes nie als root anfassen (Verknüpfungen)
+glive_as() { glive_ohne_sperre runuser -u "$GLIVE_USER" -- "$@" </dev/null; }   # Dateien im Ordner des Dienstes nie als root anfassen (Verknüpfungen)
 glive_health() { [ "$(curl --noproxy '*' -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$GLIVE_PORT/api/status" 2>/dev/null)" = 200 ]; }
 glive_wait() { local i=0; while [ "$i" -lt "$GLIVE_WAIT" ] && ! glive_health; do sleep 1; i=$((i + 1)); done; glive_health; }
 glive_download() {   # glive_download VERSION – feste Version laden, SHA-256 prüfen, dann erst entpacken (nur die eine Datei)
@@ -370,8 +622,8 @@ ExecStopPost=-/bin/rm -f $GLIVE_DATA/data/tmp/thumbnail.jpg $GLIVE_DATA/data/tmp
 Restart=always
 RestartSec=10
 TimeoutStopSec=15
-# Obergrenze auch ohne Wächter: jedes Sendefenster beginnt mit einem Neustart; nach dieser Laufzeit startet systemd neu (vorstart: zu)
-RuntimeMaxSec=$GLIVE_RUNTIME_MAX
+# letzte Grenze: 13 h (längstes Fenster 12 h). Nur ein unbegrenztes Fenster hebt sie per Drop-in unter /run auf 7 Tage.
+RuntimeMaxSec=13h
 UMask=0077
 NoNewPrivileges=true
 ProtectSystem=strict
@@ -432,6 +684,30 @@ OnBootSec=1min
 OnUnitInactiveSec=30s
 AccuracySec=5s
 Unit=$GLIVE_UNIT-wache.service
+
+[Install]
+WantedBy=timers.target
+EOF
+    cat > "$GLIVE_UNIT_DIR/$GLIVE_UNIT-totmann.service" <<EOF
+# erzeugt von ghostnode-root.sh – GhostLive-Ausfallschutz (greift, wenn der Wächter ausfällt)
+[Unit]
+Description=GhostLive-Ausfallschutz
+
+[Service]
+Type=oneshot
+ExecStart=$GLIVE_TOTMANN
+TimeoutStartSec=60
+EOF
+    cat > "$GLIVE_UNIT_DIR/$GLIVE_UNIT-totmann.timer" <<EOF
+# erzeugt von ghostnode-root.sh – jede Minute (systemd-Zeitgeber sind monoton)
+[Unit]
+Description=GhostLive-Ausfallschutz (jede Minute)
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=$GLIVE_UNIT-totmann.service
 
 [Install]
 WantedBy=timers.target
@@ -781,6 +1057,8 @@ glive_install() {   # „install“ und „update“ (auch aus „ghostnode upda
     pw=$(glive_env_val GLIVE_ADMIN_PASSWORD); [ -n "$pw" ] || { pw=$(rand 40); neu=1; }
     install -d -m 0755 "$(dirname "$GLIVE_HELPER")" "$GLIVE_RUN"
     ( umask 077; glive_helper_text > "$GLIVE_HELPER.neu" ) && chmod 700 "$GLIVE_HELPER.neu" && mv -f "$GLIVE_HELPER.neu" "$GLIVE_HELPER" || die "GhostLive: Wächter nicht schreibbar."
+    install -d -m 0755 "$(dirname "$GLIVE_TOTMANN")"
+    glive_totmann_text > "$GLIVE_TOTMANN.neu" && chmod 700 "$GLIVE_TOTMANN.neu" && mv -f "$GLIVE_TOTMANN.neu" "$GLIVE_TOTMANN" || die "GhostLive: Ausfallschutz nicht schreibbar."
     [ -f "$GLIVE_UNIT_DIR/$GLIVE_UNIT.service" ] && unit_alt=$(cat "$GLIVE_UNIT_DIR/$GLIVE_UNIT.service")
     [ -n "$cur" ] && [ "$cur" != "$target" ] && glive_as test -f "$GLIVE_DATA/data/owncast.db" && switch=$cur
     if [ -n "$switch" ]; then
@@ -796,6 +1074,9 @@ glive_install() {   # „install“ und „update“ (auch aus „ghostnode upda
     glive_unit_text > "$GLIVE_UNIT_DIR/$GLIVE_UNIT.service"; chmod 644 "$GLIVE_UNIT_DIR/$GLIVE_UNIT.service"
     glive_timer_units
     systemctl daemon-reload
+    # sofort, noch vor jedem Neustart. Stempel vorher: ein laufendes Fenster (früher ohne Lebenszeichen) darf beim Umstellen nicht fallen
+    glive_stempel puls
+    systemctl enable --now "$GLIVE_UNIT-totmann.timer" >/dev/null 2>&1 || warn "GhostLive: Ausfallschutz nicht eingeschaltet – systemctl status $GLIVE_UNIT-totmann.timer"
     if glive_off; then
         systemctl disable --now "$GLIVE_UNIT" >/dev/null 2>&1 || true
         warn "GhostLive ist per Not-Stopp aus und bleibt aus – wieder an: ghostnode ghostlive start"
@@ -832,14 +1113,28 @@ glive_install() {   # „install“ und „update“ (auch aus „ghostnode upda
 
 # ---- Senden, Not-Stopp
 glive_has_tty() { [ -t 0 ] && { : > "$GLIVE_TTY"; } 2>/dev/null; }
-glive_senden() {   # glive_senden [an|aus]
-    local host key until
+glive_bis_text() { if [ "$1" = unbegrenzt ]; then printf 'unbegrenzt'; else printf 'bis %s' "$(date -d "@$1" '+%d.%m. %H:%M')"; fi; }
+glive_senden_aus() {   # sofort schließen; „geschlossen“ erst melden, wenn kein anderer Lauf mehr öffnen kann (Sperre) und danach nochmals zu ist
+    local erst=0
+    glive_zu_merke || true
+    rm -f "${GLIVE_RUN:?}/web/soll"   # ein noch nicht bearbeiteter Wunsch „auf“ ist damit hinfällig
+    glive_zu || erst=1
+    if ! glive_sperren "$GLIVE_AUS_WARTEN"; then
+        fail "Sendefenster noch nicht sicher geschlossen: ein anderer Lauf arbeitet. Bitte gleich noch einmal „senden aus“ – oder: ghostnode ghostlive stop"
+        return 1
+    fi
+    glive_zu || { fail "Der Dienst ließ sich nicht neu starten – sofort: ghostnode ghostlive stop"; return 1; }
+    [ "$erst" = 0 ] || warn "Der erste Neustart schlug fehl, der zweite ist gelungen."
+    ok "Sendefenster geschlossen – Schlüssel ungültig, Sender getrennt, von außen 404"
+}
+glive_senden() {   # glive_senden [an [2|4|8|12|unbegrenzt] | aus]
+    local host key until dauer=${2:-$GLIVE_DEFAULT_H} use="Aufruf: ghostnode ghostlive senden [an [2|4|8|12|unbegrenzt]|aus]"
     glive_installed || die "GhostLive ist nicht eingerichtet – zuerst: ghostnode ghostlive install"
     case "${1:-}" in
-        '') if glive_window_open; then ok "Sendefenster offen bis $(date -d "@$(glive_until)" '+%d.%m. %H:%M')"; else ok "Sendefenster zu – öffnen: ghostnode ghostlive senden an"; fi; return 0 ;;
-        aus) glive_zu; ok "Sendefenster geschlossen – Schlüssel ungültig, Sender getrennt, von außen 404"; return 0 ;;
-        an) ;;
-        *) die "Aufruf: ghostnode ghostlive senden [an|aus]" ;;
+        '') if glive_window_open; then ok "Sendefenster offen ($(glive_bis_text "$(glive_until)"))"; else ok "Sendefenster zu – öffnen: ghostnode ghostlive senden an"; fi; return 0 ;;
+        aus) [ -z "${2:-}" ] || die "$use"; glive_senden_aus; return $? ;;
+        an) case "$dauer" in 2|4|8|12|unbegrenzt) ;; *) die "$use" ;; esac ;;
+        *) die "$use" ;;
     esac
     glive_has_tty || die "Der Schlüssel wird nur im Terminal gezeigt – bitte selbst in einer SSH-Sitzung ausführen."
     glive_off && die "GhostLive ist per Not-Stopp aus – zuerst: ghostnode ghostlive start"
@@ -848,6 +1143,7 @@ glive_senden() {   # glive_senden [an|aus]
     [ "$stopp" != 3 ] || die "Not-Stopp der Zentrale ist aktiv – aufheben können Besitzerin oder RootAdmin (Zentrale → GhostLive)."
     [ "$stopp" = 0 ] || die "Der Not-Stopp der Zentrale lässt sich nicht prüfen (Webseite/Datenbank erreichbar?) – kein Sendefenster."
     host=$(glive_host) || return 1
+    glive_sperren 60 || die "GhostLive ist gerade beschäftigt – bitte gleich noch einmal."
     systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null || die "Der Dienst läuft nicht – ghostnode ghostlive status"
     glive_rtmps_on || die "RTMPS ist noch nicht eingerichtet (DNS/Zertifikat/Port) – ghostnode ghostlive update"
     if [ "$(glive_rtmps_holder)" != eigen ]; then   # einmal neu starten (z. B. Port war beim Hochfahren kurz belegt)
@@ -855,28 +1151,64 @@ glive_senden() {   # glive_senden [an|aus]
         systemctl restart "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || true
         glive_rtmps_wait || die "RTMPS-Dienst lauscht nicht auf $GLIVE_RTMPS_PORT (Port: $(glive_rtmps_holder)) – ghostnode ghostlive status"
     fi
-    glive_zu   # ein altes Fenster endet immer zuerst (Neustart)
+    glive_zu "$dauer" || die "Der Dienst ließ sich nicht neu starten – ghostnode ghostlive status"   # ein altes Fenster endet immer zuerst
     glive_wait || die "Der Dienst läuft nicht – ghostnode ghostlive status"
-    key=$(rand 40)
-    glive_key_set "$key" || { key=''; die "Schlüssel ließ sich nicht setzen – ghostnode ghostlive status"; }
-    until=$(($(date +%s) + GLIVE_MAX_H * 3600))
-    install -d -m 0755 "$GLIVE_RUN"
-    printf '%s\n' "$until" > "$GLIVE_RUN/offen.neu"; chmod 644 "$GLIVE_RUN/offen.neu"; mv -f "$GLIVE_RUN/offen.neu" "$GLIVE_RUN/offen"
+    local fest=0 GFEST_UID GFEST_AT GFEST_KEY
+    if glive_fest_lesen; then   # fester Schlüssel eingerichtet: er gilt, angezeigt wird er nicht
+        fest=1; key=''
+        glive_fest_setzen root || die "Fester Schlüssel ließ sich nicht setzen – ghostnode ghostlive status"
+    else
+        key=$(rand 40)
+        glive_key_set "$key" || { key=''; die "Schlüssel ließ sich nicht setzen – ghostnode ghostlive status"; }
+    fi
+    if [ "$dauer" = unbegrenzt ]; then until=unbegrenzt; else until=$(($(date +%s) + dauer * 3600)); fi
+    glive_oeffnen "$until"
     {
-        printf '\n  GhostLive – Sendefenster bis %s (wird nur dieses eine Mal gezeigt)\n' "$(date -d "@$until" '+%d.%m. %H:%M')"
-        printf '    OBS Server : rtmps://%s:%s/live\n    Stream-Key : %s\n' "$host" "$GLIVE_RTMPS_PORT" "$key"
+        printf '\n  GhostLive – Sendefenster %s (wird nur dieses eine Mal gezeigt)\n' "$(glive_bis_text "$until")"
+        printf '    Ohne Sender schließt es nach %s Minuten.\n' "$((GLIVE_LEER_MAX / 60))"
+        if [ "$fest" = 1 ]; then printf '    OBS Server : rtmps://%s:%s/live\n    Stream-Key : dein fester Schlüssel (ghostnode ghostlive schluessel)\n' "$host" "$GLIVE_RTMPS_PORT"
+        else printf '    OBS Server : rtmps://%s:%s/live\n    Stream-Key : %s\n' "$host" "$GLIVE_RTMPS_PORT" "$key"; fi
         printf '    Ausgabe    : H.264 + AAC, 720p30, 2500–4500 kbit/s CBR, Keyframe 2 s\n'
         printf '    Zuschauen  : https://%s/hls/stream.m3u8\n    Beenden    : ghostnode ghostlive senden aus\n\n' "$host"
     } > "$GLIVE_TTY"
     key=''
-    glive_log "Sendefenster geöffnet (bis $(date -d "@$until" '+%H:%M'))"
+    glive_log "Sendefenster geöffnet ($(glive_bis_text "$until"))"
     ok "Sendefenster offen (Schlüssel nur im Terminal gezeigt)"
+}
+glive_schluessel() {   # glive_schluessel [status|neu|loeschen] – fester Stream-Schlüssel
+    local was=${1:-status} a ja=0 GFEST_UID GFEST_AT GFEST_KEY
+    [ "$was" != neu ] || glive_installed || die "GhostLive ist nicht eingerichtet – zuerst: ghostnode ghostlive install"
+    for a in "${ARGS[@]}"; do [ "$a" = --ja ] && ja=1; done
+    case "$was" in
+        status)
+            if glive_fest_lesen; then ok "Fester Schlüssel eingerichtet am $(date -d "@$GFEST_AT" '+%d.%m.%Y %H:%M')$([ -e "$GLIVE_RUN/fest-aktiv" ] && echo ' – gilt im offenen Fenster')"
+            else ok "Kein fester Schlüssel – anlegen: ghostnode ghostlive schluessel neu"; fi ;;
+        neu|loeschen)
+            [ "$was" = loeschen ] || glive_has_tty || die "Der Schlüssel wird nur im Terminal gezeigt – bitte selbst in einer SSH-Sitzung ausführen."
+            [ "$ja" = 1 ] || [ ! -e "$GLIVE_RUN/fest-aktiv" ] || die "Gerade ist ein Fenster mit dem festen Schlüssel offen (es wird geschlossen) – mit --ja bestätigen."
+            if [ "$was" = loeschen ]; then
+                local frei=1; glive_sperren 5 || frei=0   # Löschen geht immer
+                glive_fest_weg; glive_fest_trennen; glive_log "Fester Schlüssel gelöscht"
+                if [ "$frei" = 1 ]; then ok "Fester Schlüssel gelöscht"
+                else warn "Fester Schlüssel gelöscht. Der Wächter arbeitet gerade – in einem offenen Fenster kann der alte Schlüssel noch bis zu 30 s gelten."; fi
+                return 0
+            fi
+            glive_sperren 30 || die "GhostLive ist gerade beschäftigt – bitte gleich noch einmal."
+            glive_fest_trennen
+            glive_fest_neu 0 && glive_fest_lesen || die "Fester Schlüssel ließ sich nicht speichern."
+            printf '\n  GhostLive – fester Stream-Schlüssel (wird nur dieses eine Mal gezeigt)\n    Stream-Key : %s\n    Er wirkt nur bei offenem Sendefenster (ghostnode ghostlive senden an).\n\n' "$GFEST_KEY" > "$GLIVE_TTY"
+            GFEST_KEY=''
+            glive_log "Fester Schlüssel erzeugt"; ok "Fester Schlüssel erzeugt (nur im Terminal gezeigt)" ;;
+        *) die "Aufruf: ghostnode ghostlive schluessel [status|neu|loeschen]" ;;
+    esac
 }
 glive_stop() {   # Not-Stopp: auch wenn etwas kaputt ist, am Ende ist alles zu
     step "🔴 GhostLive – Not-Stopp"
     install -d -m 0750 "$CONF_DIR"
     : > "$GLIVE_AUS" || die "Merkdatei $GLIVE_AUS nicht schreibbar – sofort: systemctl stop $GLIVE_UNIT"
-    rm -f "${GLIVE_RUN:?}/offen"
+    glive_zu_merke || true
+    glive_sperren 5 || true   # der Not-Stopp wartet nie länger
+    rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web/fest-neu"
     glive_zu || true
     local u rest=''
     for u in "$GLIVE_RTMPS_UNIT" "$GLIVE_UNIT"; do
@@ -884,6 +1216,7 @@ glive_stop() {   # Not-Stopp: auch wenn etwas kaputt ist, am Ende ist alles zu
         if systemctl is-active --quiet "$u" 2>/dev/null; then systemctl kill -s KILL "$u" >/dev/null 2>&1 || true; fi
         if systemctl is-active --quiet "$u" 2>/dev/null; then rest="$rest $u"; fi
     done
+    glive_db_leeren >/dev/null 2>&1 || warn "GhostLive: Schlüssel noch in der Datenbank – beim nächsten Start werden sie gelöscht."
     [ -z "$rest" ] || { fail "GhostLive läuft noch – systemctl stop$rest"; return 1; }
     glive_log "Not-Stopp"
     ok "GhostLive ist aus (Schlüssel weg, Sender getrennt, von außen 404) und bleibt aus bis „ghostnode ghostlive start“"
@@ -901,7 +1234,7 @@ glive_start() {
         if glive_rtmps_wait; then glive_ufw an   # Regel fehlt, wenn RTMPS während des Not-Stopps eingerichtet wurde
         else warn "RTMPS-Dienst lauscht nicht auf $GLIVE_RTMPS_PORT (Port: $(glive_rtmps_holder)) – journalctl -u $GLIVE_RTMPS_UNIT"; fi
     fi
-    systemctl enable --now "$GLIVE_UNIT-wache.timer" >/dev/null 2>&1 || true
+    systemctl enable --now "$GLIVE_UNIT-wache.timer" "$GLIVE_UNIT-totmann.timer" >/dev/null 2>&1 || true
     ok "GhostLive läuft wieder (noch ohne Sendefenster: ghostnode ghostlive senden an)"
 }
 
@@ -920,10 +1253,12 @@ glive_status() {
     elif systemctl is-active --quiet "$GLIVE_UNIT" 2>/dev/null; then ok "Dienst läuft"
     else warn "Dienst läuft nicht – journalctl -u $GLIVE_UNIT"; fi
     is_active "$GLIVE_UNIT-wache.timer" && ok "Wächter aktiv" || warn "Wächter aus – ghostnode ghostlive update"
+    is_active "$GLIVE_UNIT-totmann.timer" && ok "Ausfallschutz aktiv" || warn "Ausfallschutz aus – ghostnode ghostlive update"
     [ -s "$GLIVE_LE_LIVE/$host/fullchain.pem" ] && ok "Zertifikat vorhanden" || warn "kein Zertifikat für $host – ghostnode ghostlive update"
     [ -f "$GLIVE_NGINX_DIR/sites-enabled/$GLIVE_NAME.conf" ] && ok "nginx-Block aktiv" || warn "nginx-Block fehlt – ghostnode ghostlive update"
     glive_rtmps_report warn
     glive_senden
+    glive_schluessel status
 }
 glive_rtmps_report() {   # glive_rtmps_report warn|fail – tatsächlichen Besitzer des Ports prüfen
     local who bad=$1
@@ -962,6 +1297,7 @@ glive_check() {   # Sicherheits-Selbsttest (nur lesen)
         for p in /admin /api/status; do glive_outside "$host" "$p" "$p von außen gesperrt" "$p von außen erreichbar – ghostnode ghostlive update"; done
         glive_window_open || glive_outside "$host" /hls/stream.m3u8 "ohne Sendefenster kein Video" "Video ohne Sendefenster erreichbar – ghostnode ghostlive stop"
     fi
+    is_active "$GLIVE_UNIT-totmann.timer" && ok "GhostLive: Ausfallschutz aktiv" || fail "GhostLive: Ausfallschutz aus – ghostnode ghostlive update"
     glive_rtmps_report fail
     [ ! -e "$(glive_old_stream_file)" ] || fail "GhostLive: alter RTMPS-Block im Haupt-nginx – ghostnode ghostlive update"
 }
@@ -984,9 +1320,12 @@ glive_remove() {   # Dienst, nginx, RTMPS, Firewall, Zertifikat, Programm weg; E
     host=$(glive_env_val GLIVE_URL); host=${host#https://}
     step "🔴 GhostLive entfernen"
     rm -f "${GLIVE_RUN:?}/offen"
-    systemctl disable --now "$GLIVE_UNIT-wache.timer" "$GLIVE_UNIT" >/dev/null 2>&1 || true
+    systemctl disable --now "$GLIVE_UNIT-wache.timer" "$GLIVE_UNIT-totmann.timer" "$GLIVE_UNIT" >/dev/null 2>&1 || true
     rm -f "${GLIVE_UNIT_DIR:?}/${GLIVE_UNIT:?}.service" "${GLIVE_UNIT_DIR:?}/${GLIVE_UNIT:?}-wache.service" "${GLIVE_UNIT_DIR:?}/${GLIVE_UNIT:?}-wache.timer"
-    rm -f "${GLIVE_HELPER:?}" "${GLIVE_HOOK:?}"
+    rm -f "${GLIVE_UNIT_DIR:?}/${GLIVE_UNIT:?}-totmann.service" "${GLIVE_UNIT_DIR:?}/${GLIVE_UNIT:?}-totmann.timer"
+    [ ! -d "$GLIVE_DATA" ] || glive_db_leeren >/dev/null 2>&1 || warn "GhostLive: Stream-Schlüssel ließen sich nicht aus $GLIVE_DATA löschen."
+    rm -f "${GLIVE_HELPER:?}" "${GLIVE_TOTMANN:?}" "${GLIVE_HOOK:?}" "${GLIVE_FEST:?}.neu" "${GLIVE_DROPIN_DIR:?}/unbegrenzt.conf"
+    rmdir "$GLIVE_DROPIN_DIR" 2>/dev/null || true
     systemctl daemon-reload 2>/dev/null || true
     glive_rtmps_remove
     glive_old_stream_cleanup
@@ -998,15 +1337,16 @@ glive_remove() {   # Dienst, nginx, RTMPS, Firewall, Zertifikat, Programm weg; E
     [ "$(basename "$GLIVE_RUN")" = ghostnode-ghostlive ] && rm -rf "${GLIVE_RUN:?}"
     [ "$(basename "$GLIVE_CACHE")" = ghostnode-ghostlive ] && rm -rf "${GLIVE_CACHE:?}"
     if [ "$daten" = 1 ]; then
-        rm -f "${GLIVE_ENV:?}"
+        rm -f "${GLIVE_ENV:?}" "${GLIVE_FEST:?}"
         [ "$(basename "$GLIVE_DATA")" = ghostnode-ghostlive ] && rm -rf "${GLIVE_DATA:?}"
         ok "GhostLive entfernt, Einstellungen gelöscht."
     else
         ok "GhostLive entfernt – Einstellungen bleiben ($GLIVE_DATA); „ghostnode update“ richtet es nicht wieder ein."
+        [ ! -f "$GLIVE_FEST" ] || warn "Der feste Stream-Schlüssel bleibt ($GLIVE_FEST) – löschen: ghostnode ghostlive schluessel loeschen"
     fi
 }
 cmd_ghostlive() {   # ghostnode ghostlive …
-    local pos=() a use="Aufruf: ghostnode ghostlive [status|install|check|update|start|stop|senden [an|aus]|logs|remove [--daten-loeschen] [--ja]] [--host=live.DOMAIN]" lines=80
+    local pos=() a use="Aufruf: ghostnode ghostlive [status|install|check|update|start|stop|senden [an [2|4|8|12|unbegrenzt]|aus]|schluessel [status|neu|loeschen]|logs|remove [--daten-loeschen] [--ja]] [--host=live.DOMAIN]" lines=80
     for a in "${ARGS[@]}"; do
         case "$a" in
             --zeilen=*) lines=${a#--zeilen=}; [[ "$lines" =~ ^[1-9][0-9]{0,3}$ ]] || die "--zeilen=ZAHL" ;;
@@ -1022,7 +1362,8 @@ cmd_ghostlive() {   # ghostnode ghostlive …
         check) glive_installed || die "GhostLive ist nicht eingerichtet."; glive_check; [ "$FAILS" = 0 ] || exit 1 ;;
         start) glive_start ;;
         stop|stopp) glive_stop || exit 1 ;;
-        senden) glive_senden "${pos[1]:-}" ;;
+        senden) [ "${#pos[@]}" -le 3 ] || die "$use"; glive_senden "${pos[1]:-}" "${pos[2]:-}" || exit 1 ;;
+        schluessel) [ "${#pos[@]}" -le 2 ] || die "$use"; glive_schluessel "${pos[1]:-}" ;;
         logs) journalctl -u "$GLIVE_UNIT" -n "$lines" --no-pager ;;
         remove|entfernen) glive_remove ;;
         *) die "$use" ;;

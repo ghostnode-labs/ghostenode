@@ -91,8 +91,15 @@ old_mirror_notice() {
     mkdir -p "$(dirname "$OLD_MIRROR_NOTE")" && date '+%d.%m.%Y %H:%M' > "$OLD_MIRROR_NOTE" || true
 }
 run_backup() {   # run_backup → Rückgabe von ghostnode-backup (0 ok, 3 nur die SQLite-Kopie fehlt, 4 unsichere Datei ausgelassen – Aufrufer brechen ab); letzte Zeilen (Geheimnisse maskiert) in GN_BACKUP_OUT
-    local out rc=0
+    local out rc=0 puls=
+    if [ -t 1 ]; then   # im Terminal sagen, dass es arbeitet: das volle Backup läuft je nach Datenmenge lange ohne Ausgabe
+        echo "  Backup läuft – das kann je nach Datenmenge Minuten bis über eine Stunde dauern. Bitte nicht abbrechen."
+        if [ -e /run/ghostnode-backup.lock ] && ! flock -n /run/ghostnode-backup.lock true 2>/dev/null; then echo "  Gerade läuft schon ein anderes Backup – dieses startet, sobald es fertig ist (höchstens 2 Stunden warten)."; fi
+        ( n=0; while sleep "${GN_BACKUP_PULS:-60}" && kill -0 $$ 2>/dev/null; do n=$((n + 1)); echo "  … Backup läuft noch (seit $n Min.)"; done ) &
+        puls=$!
+    fi
     out=$("${1:-/usr/local/sbin/ghostnode-backup}" 2>&1) || rc=$?
+    if [ -n "$puls" ]; then { kill "$puls" && wait "$puls"; } 2>/dev/null || true; fi
     GN_BACKUP_OUT=$(printf '%s\n' "$out" | tail -n 5 | sed -E "s/(pass(wor[dt])?|passwd|secret|token|api[-_]?key)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig")
     return $rc
 }
