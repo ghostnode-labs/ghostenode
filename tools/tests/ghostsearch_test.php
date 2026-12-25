@@ -294,7 +294,7 @@ t($nein && roles_raw_perms($RG) === [], 'nur-einzeln: auch nie in eine Rolle');
 $p18 = user_load($SU2)['permissions'];
 t(!array_diff(array_diff(ROLE_OWNER_GRANT_PERMS, ROLE_GREY_PERMS), $p18) && !array_intersect(ROLE_GREY_PERMS, $p18) && roles_can_grant(user_load($SU2), 'darkroom.access') && uperm_visible(user_load($SU2), 'darkroom.access'),
     '18+-Rechte beim RootAdmin unverändert (Status, vergeben, sichtbar); search.use nicht');
-t(ROLE_GREY_PERMS === ['search.use', 'media.dl_twitch', 'media.dl_youtube', 'media.webhook'] && in_array('search.use', ROLE_OWNER_GRANT_PERMS, true) && in_array('search.use', ROLE_SINGLE_ONLY_PERMS, true), 'search.use steht in allen drei Listen');
+t(ROLE_GREY_PERMS === ['search.use', 'media.dl_twitch', 'media.dl_youtube', 'media.webhook', 'downloads.extra'] && in_array('search.use', ROLE_OWNER_GRANT_PERMS, true) && in_array('search.use', ROLE_SINGLE_ONLY_PERMS, true), 'search.use steht in allen drei Listen');
 
 echo "\n" . ($n - $fails) . "/$n Tests ok ($engine)\n";
 rmrf($tmp);

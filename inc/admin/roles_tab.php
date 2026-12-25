@@ -186,7 +186,7 @@ function admin_uperm_section(array $me, array $target): string {
     $all = uperm_rows($uid);
     $rows = array_values(array_filter($all, fn($r) => uperm_visible($me, (string)$r['permission'])));
     // unsichtbare Grauzonen-Rechte zählen auch nicht mit – sonst verriete die Zahl, dass es sie gibt
-    $all = array_values(array_filter($all, fn($r) => uperm_visible($me, (string)$r['permission']) || !in_array((string)$r['permission'], ROLE_GREY_PERMS, true)));
+    $all = array_values(array_filter($all, fn($r) => uperm_visible($me, (string)$r['permission']) || !in_array((string)$r['permission'], roles_secret_perms(), true)));
     $hid = count($all) - count($rows);
     $via = admin_uperm_via((array)($target['roles'] ?? roles_user_rows($uid)));
     $manage = empty($me['preview']);

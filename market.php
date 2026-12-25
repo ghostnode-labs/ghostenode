@@ -19,9 +19,12 @@
  */
 require_once __DIR__ . '/inc/modules/market2.php';
 require_once __DIR__ . '/inc/modules/mkstart.php';
+require_once __DIR__ . '/inc/modules/admindl.php';
 require_once __DIR__ . '/inc/core/format.php';
 require_once __DIR__ . '/inc/core/widgets.php';
 auth_require_setup();
+
+if (isset($_GET['adl'])) adl_request(is_string($_GET['adl']) ? $_GET['adl'] : '');
 
 if (isset($_GET['dl']) && ($_GET['api'] ?? '') !== 'pkg') mk_download((string)$_GET['dl'], (string)($_GET['v'] ?? ''));
 if (isset($_GET['scene'])) {   // 9.3: OSC-Szene für die App – Text unverändert (NXSCENE1.…)
@@ -176,6 +179,12 @@ $start = !$authorId && $q === '' && (!isset($_GET['type']) || $_GET['type'] === 
 $startCards = $authorId ? [] : mks_cards($canManage);   // Autorenseite: keine Startseite (nur dessen Einträge)
 $hl = $authorId ? ['new' => [], 'popular' => [], 'assets' => [], 'counts' => []] : mks_highlights($me);
 $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
+/** geschützte Downloads (inc/modules/admindl.php): ohne Recht steht nichts davon im HTML */
+$adl = !$authorId && $me ? adl_areas($me) : [];
+$adlView = $adl && ($_GET['type'] ?? '') === 'werkzeuge';
+$adlPanel = $adl ? adl_html($me, true) : '';
+$adlStart = $adl ? adl_html($me, false) : '';
+if ($adl && !headers_sent()) header('Cache-Control: private, no-store');
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -273,7 +282,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
 .mk-empty { color: var(--text-muted); grid-column: 1 / -1; }
 .mk-toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #0a1018; border: 1px solid var(--accent-cyan); color: var(--text-main); padding: 10px 16px; z-index: 50; border-radius: 8px; max-width: min(90vw, 560px); }
 .mk-author { border: 1px solid var(--accent-gold); border-radius: 10px; padding: 12px 16px; margin: 0 0 14px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-.mk-nostart[hidden], #mkStart[hidden] { display: none !important; }
+.mk-nostart[hidden], #mkStart[hidden], .mk-panel[hidden] { display: none !important; }
 .mk-start h2 { font-size: 1.05rem; letter-spacing: 2px; text-transform: uppercase; color: var(--accent-cyan); margin: 22px 0 8px; }
 .mk-start .mk-card.is-pinned { border-color: var(--accent-gold); }
 .mk-start .mk-card.is-hidden { opacity: .75; border-style: dashed; }
@@ -311,8 +320,10 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
         <?php if (!$authorId): ?><button type="button" data-type="start" aria-pressed="<?= $start ? 'true' : 'false' ?>">Start</button><?php endif; ?>
         <button type="button" data-type="" aria-pressed="<?= !$start && $type === '' ? 'true' : 'false' ?>">Alle <small><?= count($items) ?></small></button>
         <?php foreach (MKT_TYPES as $k => [$ic, $label]): ?><button type="button" data-type="<?= e($k) ?>" aria-pressed="<?= !$start && $type === $k ? 'true' : 'false' ?>"><?= gn_sym((string)$ic) ?> <?= e($label) ?> <small><?= (int)$counts[$k] ?></small></button><?php endforeach; ?>
+        <?php if ($adl): ?><button type="button" data-type="werkzeuge" aria-pressed="<?= $adlView ? 'true' : 'false' ?>"><?= e(ADL_AREAS[$adl[0]]) ?></button><?php endif; ?>
         <a class="mk-asset-link" href="assets.php">Asset-Sammlung ↗</a>
     </div>
+    <?php if ($adl): ?><section class="mk-start mk-panel" data-tab="werkzeuge" aria-label="<?= e(ADL_AREAS[$adl[0]]) ?>" <?= $adlView ? '' : 'hidden' ?>><?= $adlPanel ?></section><?php endif; ?>
 
     <?php if (!$authorId): ?>
     <section class="mk-start" id="mkStart" aria-label="Start und Hauptdownloads" <?= $start ? '' : 'hidden' ?>>
@@ -337,6 +348,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
             </article>
         <?php endforeach; ?>
         </div>
+        <?= $adlStart ?>
         <?php if ($canManage): ?><details class="mk-card" style="margin-top:14px"><summary>Startseite verwalten: eigenen Download hinzufügen</summary>
             <form class="mk-sform" id="mkStartAdd" autocomplete="off">
                 <input name="title" maxlength="80" required placeholder="Titel" aria-label="Titel">
@@ -362,14 +374,14 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
         <div class="mk-tabs"><?php foreach (MKT_TYPES as $k => [$ic, $label]): ?><a href="market.php?type=<?= e($k) ?>"><?= gn_sym((string)$ic) ?> <?= e($label) ?> <small><?= (int)($hl['counts'][$k] ?? 0) ?></small></a><?php endforeach; ?><a class="mk-asset-link" href="assets.php">Asset-Sammlung ↗</a><a href="downloads.php">Alle Downloads mit Prüfsummen ↗</a></div>
     </section>
     <?php endif; ?>
-    <div class="mk-bar mk-nostart" <?= $start ? 'hidden' : '' ?>>
+    <div class="mk-bar mk-nostart" <?= $start || $adlView ? 'hidden' : '' ?>>
         <input type="search" id="mkQ" value="<?= e($q) ?>" placeholder="Alles durchsuchen: Name, Beschreibung, Autor, Tags …" aria-label="Marktplatz durchsuchen">
         <select id="mkSort" aria-label="Sortierung"><option value="dl">Beliebt (Downloads)</option><option value="rating">Beste Bewertung</option><option value="new">Neueste zuerst</option><option value="az">Name A–Z</option></select>
     </div>
-    <?php if ($allTags): ?><div class="mk-tagcloud mk-nostart" <?= $start ? 'hidden' : '' ?> aria-label="Tags"><?php foreach (array_slice($allTags, 0, 30, true) as $t => $n): ?><button type="button" class="mk-tag" data-tag="<?= e($t) ?>" aria-pressed="false">#<?= e($t) ?> <small><?= (int)$n ?></small></button><?php endforeach; ?></div><?php endif; ?>
+    <?php if ($allTags): ?><div class="mk-tagcloud mk-nostart" <?= $start || $adlView ? 'hidden' : '' ?> aria-label="Tags"><?php foreach (array_slice($allTags, 0, 30, true) as $t => $n): ?><button type="button" class="mk-tag" data-tag="<?= e($t) ?>" aria-pressed="false">#<?= e($t) ?> <small><?= (int)$n ?></small></button><?php endforeach; ?></div><?php endif; ?>
     <p class="mk-sr" id="mkCount" aria-live="polite"></p>
 
-    <div class="mk-grid mk-nostart" id="mkGrid" <?= $start ? 'hidden' : '' ?>>
+    <div class="mk-grid mk-nostart" id="mkGrid" <?= $start || $adlView ? 'hidden' : '' ?>>
     <?php if (!$items): ?><p class="mk-empty">Noch nichts veröffentlicht.<?= $me ? ' Reich unten das Erste ein!' : '' ?></p><?php endif; ?>
     <?php foreach ($items as $i): $x = $i['extra']; $own = $me && $i['owner'] === (int)$me['id']; $kindLabel = MKT_TYPES[$i['type']]; ?>
         <article class="mk-card sz-s" <?= $i['type'] === 'plugin' ? 'id="' . e($i['ref']) . '"' : '' ?> data-type="<?= e($i['type']) ?>" data-tags="<?= e(implode(' ', $i['tags'])) ?>" data-dl="<?= (int)$i['downloads'] ?>" data-rating="<?= e((string)($i['rating'][0] * 1000 + $i['rating'][1])) ?>" data-upd="<?= (int)$i['updated'] ?>" data-name="<?= e(mb_strtolower($i['name'])) ?>"
@@ -497,16 +509,17 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
     const post = (url, fd) => fetch(url, { method: 'POST', body: fd, credentials: 'same-origin' }).then(r => r.json()).then(d => { if (d.error) throw new Error(d.error); return d; });
     const api = act => 'market.php?api=' + act;
     const grid = $('#mkGrid'), q = $('#mkQ'), sort = $('#mkSort');
-    let type = <?= json_encode($start ? 'start' : $type) ?>, tag = '';
+    let type = <?= json_encode($adlView ? 'werkzeuge' : ($start ? 'start' : $type)) ?>, tag = '';
     const filter = () => {
         if (type === 'start' && q.value.trim()) type = '';
         const s = q.value.trim().toLowerCase(); let n = 0;
-        const isStart = type === 'start'; const ms = $('#mkStart'); if (ms) ms.hidden = !isStart; $$('.mk-nostart').forEach(el => { el.hidden = isStart; });
+        const isStart = type === 'start'; const ms = $('#mkStart'); if (ms) ms.hidden = !isStart;
+        const panel = $$('.mk-panel').find(p => p.dataset.tab === type); $$('.mk-panel').forEach(p => { p.hidden = p !== panel; }); $$('.mk-nostart').forEach(el => { el.hidden = isStart || !!panel; });
         $$('.mk-card[data-type]', grid).forEach(el => { const ok = (!type || el.dataset.type === type) && (!s || el.dataset.q.includes(s)) && (!tag || el.dataset.tags.split(' ').includes(tag)); el.hidden = !ok; if (ok) n++; });
         $$('.mk-tag').forEach(t => t.setAttribute('aria-pressed', t.dataset.tag === tag ? 'true' : 'false'));
         $$('.mk-tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.type === type ? 'true' : 'false'));
         const none = $('#mkNone'); if (none) none.hidden = n > 0 || !$$('.mk-card[data-type]', grid).length;
-        $('#mkCount').textContent = isStart ? 'Startseite' : n + ' Einträge';
+        $('#mkCount').textContent = isStart ? 'Startseite' : panel ? panel.getAttribute('aria-label') : n + ' Einträge';
         const u = new URL(location.href); if (isStart) u.searchParams.delete('type'); else u.searchParams.set('type', type || 'alle'); if (s) u.searchParams.set('q', s); else u.searchParams.delete('q'); history.replaceState(null, '', u);
     };
     const resort = () => {
@@ -582,5 +595,6 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
     });
 })();
 </script>
+<?php if ($adl): ?><?= adl_assets_html($adlPanel . $adlStart) ?><?php endif; ?>
 </body>
 </html>
