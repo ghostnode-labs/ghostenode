@@ -3,19 +3,6 @@
 # Pterodactyl-Server (Eggs) sichert das Panel selbst (Server → Backups).
 set -euo pipefail
 umask 077
-# Drosselung (Vorfall 25.12.2026: Server blieb während eines Backups am Tag stehen): das Backup läuft mit niedriger Priorität und schreibt
-# höchstens GN_BACKUP_MBS MB/s (Vorgabe 80; 0 = ohne Grenze), damit die Dienste auf demselben Datenträger weiterlaufen. Dafür startet es sich
-# einmal selbst in einem eigenen systemd-Bereich neu (Ausgabe, Rückgabecode und Signale bleiben). Klappt das nicht, läuft es ohne Grenze weiter.
-if [ -z "${GN_BACKUP_BEREICH:-}" ]; then
-    export GN_BACKUP_BEREICH=1
-    renice -n 15 -p $$ >/dev/null 2>&1 || true; ionice -c 2 -n 7 -p $$ >/dev/null 2>&1 || true
-    GN_MBS=${GN_BACKUP_MBS:-80}; [[ "$GN_MBS" =~ ^[0-9]{1,5}$ ]] || GN_MBS=80
-    if [ "$GN_MBS" -gt 0 ] && [ -d /run/systemd/system ] && command -v systemd-run >/dev/null 2>&1; then
-        GN_BPFAD=/var/backups/ghostnode; [ -d "$GN_BPFAD" ] || GN_BPFAD=/var/backups
-        GN_BER=(systemd-run --scope --quiet --collect -p CPUWeight=20 -p IOWeight=20 -p "IOWriteBandwidthMax=$GN_BPFAD ${GN_MBS}M")
-        if "${GN_BER[@]}" true >/dev/null 2>&1; then exec "${GN_BER[@]}" "$BASH" "$0" "$@"; fi
-    fi
-fi
 # Rückgabecodes (Übersicht, Einzelheiten am Ende): 0 = ok · 3 = gespeichert, nur die SQLite-Kopie der Webseite fehlt · 4 = gespeichert, aber unvollständig (unsichere Datei / Hook-Fehler)
 # · 5 = NICHT gestartet: zu wenig freier Platz auf dem Backup-Datenträger (mindestens max(2 × letztes Archiv, 2 GB); nichts verändert) · 75 = läuft schon (eigene Sperre, nichts getan)
 # · 2 = Archiv nicht geschrieben (Platte voll?), kein neues Backup · sonst = Abbruch (z. B. tar ab 2)
@@ -58,6 +45,25 @@ mkdir -p "$D"
 # eigene Sperre: nie zwei Backups gleichzeitig (Rückgabe 75 = läuft schon, nichts getan)
 exec 9>/run/ghostnode-backup.lock
 flock -w 7200 9 || { echo "Backup läuft schon (Sperre /run/ghostnode-backup.lock) – nichts getan." >&2; exit 75; }
+# Drosselung (Vorfall 25.12.2026: Server blieb während eines Backups am Tag stehen): niedrige Priorität und höchstens GN_BACKUP_MBS MB/s Schreiben
+# (Vorgabe 80; 0 = ohne Grenze). Der laufende Prozess zieht dafür in einen eigenen systemd-Bereich um; MemoryHigh hält ungeschriebene Daten im RAM klein
+# (sonst steht das Archiv noch minutenlang nicht auf der Platte). Klappt der Umzug nicht, läuft das Backup ohne Grenze weiter – nie ohne Backup.
+gn_drossel() {   # gn_drossel MB/s → 0 = Bereich beauftragt
+    local pol
+    [ -d /run/systemd/system ] && command -v busctl >/dev/null 2>&1 || return 1
+    for pol in "OOMPolicy s continue" ""; do   # ältere systemd-Fassungen kennen OOMPolicy bei Bereichen nicht
+        # shellcheck disable=SC2086   # $pol sind absichtlich mehrere Wörter
+        timeout -k 5 40 busctl --timeout=30 --quiet call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' \
+            "ghostnode-backup-$$.scope" fail $((6 + ${#pol} / 18)) PIDs au 1 $$ CollectMode s inactive-or-failed CPUWeight t 20 IOWeight t 20 MemoryHigh t 4294967296 \
+            IOWriteBandwidthMax 'a(st)' 1 "$D" "$(($1 * 1000000))" $pol 0 >/dev/null 2>&1 </dev/null 9>&- && return 0
+    done
+    return 1
+}
+renice -n 15 -p $$ >/dev/null 2>&1 || true; ionice -c 2 -n 7 -p $$ >/dev/null 2>&1 || true
+GN_MBS=${GN_BACKUP_MBS:-80}; [[ "$GN_MBS" =~ ^[0-9]{1,5}$ ]] || GN_MBS=80
+if [ "$((10#$GN_MBS))" -gt 0 ] && [ "$D" = /var/backups/ghostnode ]; then
+    if gn_drossel "$((10#$GN_MBS))"; then echo "Backup gedrosselt: höchstens $((10#$GN_MBS)) MB/s Schreiben"; else echo "Backup läuft ohne Schreib-Grenze (systemd-Bereich nicht möglich)"; fi
+fi
 find "$D" "$DW" -maxdepth 1 -type d -name '.arbeit.*' -mtime +0 -exec rm -rf -- {} + 2>/dev/null || true
 find "$D" -maxdepth 1 -type f -name 'ghostnode-*.tmp' -mtime +0 -delete 2>/dev/null || true   # halbe Archive abgebrochener Läufe
 # Reste der alten Fassung (mktemp -d in /tmp): nur tmp.*-Ordner älter als 1 Tag – root-eigene mit Backup-Teilen, web-eigene mit halber SQLite-Kopie (webseite/) – sonst nichts
@@ -134,6 +140,7 @@ else
     GN_ZIEL="$D/ghostnode-$T.tar"
     if ! tar -cf "$GN_TMP" -C "$W" .; then echo "FEHLER: Archiv nicht geschrieben (Platte voll?) – kein neues Backup." >&2; exit 2; fi
 fi
+if ! sync "$GN_TMP"; then echo "FEHLER: Archiv nicht auf die Platte geschrieben (Platte voll oder defekt?) – kein neues Backup." >&2; exit 2; fi   # erst melden, wenn es wirklich liegt
 mv -f "$GN_TMP" "$GN_ZIEL"
 chmod 600 "$D"/ghostnode-* 2>/dev/null || true
 GN_TEILE=()

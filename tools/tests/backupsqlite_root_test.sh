@@ -322,25 +322,31 @@ chk 10 1.1TB
 grep -q '^WARN Docker-Bau-Zwischenspeicher belegt 1100 GB' "$T/chk.log"; t $(( $? == 0 )) "check: TB-Angabe wird richtig gelesen"
 grep -q '    platz_check   #' "$RSRC"; t $(( $? == 0 )) "check_all ruft platz_check auf"
 unset -f df
-# ======================================================================== Drosselung: eigener systemd-Bereich mit Schreib-Grenze; ohne systemd-run läuft es normal weiter
+# ======================================================================== Drosselung: Umzug in einen eigenen systemd-Bereich (busctl-Attrappe); scheitert er, läuft das Backup trotzdem
 DR=$(mktemp -d); mkdir "$DR/bin"
-sed -n '1,/^# Rückgabecodes/p' "$B" | sed "s#\[ -d /run/systemd/system \]#[ -z \"\${OHNE_SD:-}\" ]#" > "$DR/kopf.sh"
-echo 'echo "lief [$1] nice=$(nice)"; exit 3' >> "$DR/kopf.sh"
-cat > "$DR/bin/systemd-run" <<'EOF'
+{ echo 'set -euo pipefail'; echo 'D=${DRD:-/var/backups/ghostnode}'; sed -n '/^gn_drossel() {/,/^fi$/p' "$B" | sed 's#\[ -d /run/systemd/system \]#[ -z "${OHNE_SD:-}" ]#'; echo 'echo "gesichert nice=$(nice)"; exit 3'; } > "$DR/teil.sh"
+cat > "$DR/bin/busctl" <<'EOF'
 #!/bin/bash
-echo "$*" >> "$MERK"; [ -z "${SR_FEHLER:-}" ] || exit 1
-while [ $# -gt 0 ]; do case $1 in -p) shift 2 ;; -*) shift ;; *) break ;; esac; done
-exec "$@"
+echo "$*" >> "$MERK"
+[ -z "${HAENGT:-}" ] || sleep 300
+[ -z "${BUS_FEHLER:-}" ] || exit 1
+[ -z "${OHNE_OOM:-}" ] || [[ $* != *OOMPolicy* ]]
 EOF
-chmod +x "$DR/bin/systemd-run"
-dr() { : > "$DR/merk"; rc=0; out=$(env -u GN_BACKUP_BEREICH MERK="$DR/merk" PATH="$DR/bin:$PATH" "$@" bash "$DR/kopf.sh" "a b") || rc=$?; n=$(wc -l < "$DR/merk"); }
-dr; t $(( rc == 3 && n == 2 )) "Drosselung: läuft einmal im eigenen Bereich, Rückgabecode bleibt (rc=$rc, Aufrufe $n)"
-[[ $out == "lief [a b] nice="1[5-9] ]]; t $(( $? == 0 )) "Drosselung: genau ein Lauf, Argumente bleiben, niedrige Priorität ($out)"
-grep -qE 'IOWriteBandwidthMax=/var/backups(/ghostnode)? 80M' "$DR/merk"; t $(( $? == 0 )) "Drosselung: Vorgabe 80 MB/s"
-dr GN_BACKUP_MBS=30; grep -q ' 30M' "$DR/merk"; t $(( $? == 0 )) "Drosselung: Grenze einstellbar"
+chmod +x "$DR/bin/busctl"
+dr() { : > "$DR/merk"; rc=0; out=$(env MERK="$DR/merk" PATH="$DR/bin:$PATH" "$@" bash "$DR/teil.sh" 2>&1) || rc=$?; n=$(wc -l < "$DR/merk"); }
+dr; t $(( rc == 3 && n == 1 )) "Drosselung: ein Aufruf, das Backup läuft im selben Prozess weiter (rc=$rc, Aufrufe $n)"
+[[ $out == *"höchstens 80 MB/s"*"gesichert nice=1"[5-9]* ]]; t $(( $? == 0 )) "Drosselung: Vorgabe 80 MB/s, niedrige Priorität, gemeldet ($out)"
+grep -qE "StartTransientUnit ssa\(sv\)a\(sa\(sv\)\) ghostnode-backup-[0-9]+\.scope fail 7 PIDs au 1 [0-9]+ .*IOWriteBandwidthMax a\(st\) 1 /var/backups/ghostnode 80000000 OOMPolicy s continue 0$" "$DR/merk"; t $(( $? == 0 )) "Drosselung: eigener Prozess, Schreib-Grenze, OOMPolicy continue"
+dr OHNE_OOM=1; t $(( rc == 3 && n == 2 )) "Drosselung: ohne OOMPolicy (ältere systemd-Fassung) zweiter Versuch"
+tail -n 1 "$DR/merk" | grep -qE 'scope fail 6 .* 80000000 0$'; t $(( $? == 0 )) "Drosselung: Zahl der Eigenschaften stimmt auch ohne OOMPolicy"
+dr GN_BACKUP_MBS=030; grep -q ' 30000000 ' "$DR/merk"; t $(( $? == 0 )) "Drosselung: Grenze einstellbar"
 dr GN_BACKUP_MBS=0; t $(( rc == 3 && n == 0 )) "Drosselung: 0 = ohne Grenze"
-dr SR_FEHLER=1; t $(( rc == 3 && n == 1 )) "Drosselung: systemd-run scheitert → Backup läuft trotzdem"
+dr BUS_FEHLER=1; [[ $rc = 3 && $out == *"ohne Schreib-Grenze"*gesichert* ]]; t $(( $? == 0 )) "Drosselung: systemd lehnt ab → Backup läuft trotzdem"
+sed -i 's/timeout -k 5 40/timeout -k 1 1/' "$DR/teil.sh"; dr HAENGT=1; [[ $rc = 3 && $out == *gesichert* ]]; t $(( $? == 0 )) "Drosselung: systemd antwortet nicht → Zeitgrenze, Backup läuft trotzdem"
+grep -q 'timeout -k 5 40 busctl' "$B"; t $(( $? == 0 )) "Drosselung: Zeitgrenze im Programm"
 dr OHNE_SD=1; t $(( rc == 3 && n == 0 )) "Drosselung: ohne systemd läuft das Backup normal"
+dr DRD=/tmp/x; t $(( rc == 3 && n == 0 )) "Drosselung: nur im echten Backup-Ordner (Tests legen nie echte Bereiche an)"
+[ "$(grep -n '^if ! sync "\$GN_TMP"' "$B" | cut -d: -f1)" -lt "$(grep -n '^mv -f "\$GN_TMP" "\$GN_ZIEL"' "$B" | cut -d: -f1)" ]; t $(( $? == 0 )) "Archiv liegt auf der Platte, bevor es als Backup gilt"
 rm -rf "${DR:?}"
 
 echo "backupsqlite_root_test: $PASS ok, $FAILN Fehler"
