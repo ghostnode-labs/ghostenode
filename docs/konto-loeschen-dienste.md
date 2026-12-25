@@ -122,6 +122,7 @@ CryptPad löscht das Archiv nach 15 Tagen. Dokumente ohne Konto verfallen nach 9
 - GhostSocials und GhostPictures schicken anderen Servern eine Lösch-Nachricht. Ob diese sie befolgen, liegt nicht bei uns.
 - Sicherungen behalten die Daten bis zu ihrem Ablauf. Nach einer Rückspielung – auch eines einzelnen Dienstes – gilt weiter:
   `ghostnode backup nachloeschen`. Der Befehl beauftragt für alle Nummern im Lösch-Protokoll auch die Dienste noch einmal.
+  Fehlt zu einer Nummer der Vermerk `konto_dienste_frei` (bei „aus“ gelöscht oder ältere Datenbank), steht sie stattdessen unter „Zu entscheiden“.
 - `ghostnode … remove` behält die Daten eines Dienstes. Wird er wieder eingerichtet, beauftragt der Server die protokollierten Nummern von selbst noch einmal.
 - **Grenze GhostMail:** Im Lösch-Protokoll stehen keine Adressen. Wird nur Mailcow aus einer Sicherung zurückgeholt, tauchen Postfächer
   gelöschter Konten wieder auf und müssen von Hand gelöscht werden (Mailcow → Postfächer ohne Konto auf der Webseite).
