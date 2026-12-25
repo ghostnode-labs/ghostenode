@@ -59,8 +59,8 @@ function a11y_known(string $text, array $dict, int $depth = 0): bool {
     preg_match('/[\s:…→←▾▸▶◀·.!?)"“]+$/u', $rest, $tl); $tl = $tl[0] ?? '';
     $core = $tl !== '' ? substr($rest, 0, strlen($rest) - strlen($tl)) : $rest;
     if ($core !== '' && isset($dict[$core])) return true;
-    $k = (string)preg_replace('/\d+(?:[.,:]\d+)*/u', '#', $core !== '' ? $core : $t);
-    if ($k !== ($core !== '' ? $core : $t) && isset($dict[$k])) return true;
+    $num = fn(string $s): string => (string)preg_replace('/\d+(?:[.,:]\d+)*/', '#', $s);
+    if ($num($t) !== $t) foreach ([$t, $rest, $core] as $s) if (isset($dict[$num($s)])) return true;   // erst ungekürzt, dann ohne Rand-Zeichen
     if ($depth < 2 && $core !== '' && str_contains($core, ' · ')) { foreach (explode(' · ', $core) as $p) if (a11y_known($p, $dict, $depth + 1)) return true; }
     return false;
 }

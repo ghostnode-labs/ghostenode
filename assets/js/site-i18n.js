@@ -16,8 +16,12 @@
         const h = (t.match(HEAD) || [''])[0], rest = t.slice(h.length);
         const tl = (rest.match(TAIL) || [''])[0], core = rest.slice(0, rest.length - tl.length);
         if (core && Object.hasOwn(d, core)) return h + d[core] + tl;
-        const nums = []; const k = (core || t).replace(/\d+(?:[.,:]\d+)*/g, m => { nums.push(m); return '#'; });
-        if (nums.length && Object.hasOwn(d, k)) { let i = 0; return (core ? h : '') + d[k].replace(/#/g, () => nums[i++] ?? '') + (core ? tl : ''); }
+        // Zahlen → „#“: erst der ganze Text, dann ohne Rand-Zeichen vorn, zuletzt ohne Rand-Zeichen vorn und hinten. Was im Schlüssel steht, steht auch
+        // in der Übersetzung – nur Weggelassenes kommt wieder dazu (kein doppelter Punkt). h und tl enthalten nie Ziffern, die Längen stimmen also auch in k.
+        const nums = []; const k = t.replace(/\d+(?:[.,:]\d+)*/g, m => { nums.push(m); return '#'; });
+        if (nums.length) for (const [key, pre, post] of [[k, '', ''], [k.slice(h.length), h, ''], [k.slice(h.length, k.length - tl.length), h, tl]]) {
+            if (Object.hasOwn(d, key)) { let i = 0; return pre + d[key].replace(/#/g, () => nums[i++] ?? '') + post; }
+        }
         if (depth < 2 && core.includes(' · ')) { let hit = false; const parts = core.split(' · ').map(p => { const x = tr(p, depth + 1); if (x !== null) hit = true; return x === null ? p : x; }); if (hit) return h + parts.join(' · ') + tl; }
         return null;
     }
