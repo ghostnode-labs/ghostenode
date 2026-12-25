@@ -14,7 +14,7 @@ Preise gibt es nicht.
 |---|---|
 | `format`, `version` | `ghostnode.reise`, `1` |
 | `erzeugt` | Stand der Daten |
-| `quelle` | `name`, `url` (Nennung Pflicht), `karte`, `karte_url` |
+| `quelle` | `name`, `url` (kann beim eigenen Server leer sein), `hinweis` (Quellen-/Lizenzhinweis, Nennung Pflicht), `karte`, `karte_url` |
 | `von`, `nach` | Halt |
 | `abfahrt`, `ankunft` | `{soll, ist}` der ganzen Reise |
 | `dauer_min`, `umstiege` | Zahlen |

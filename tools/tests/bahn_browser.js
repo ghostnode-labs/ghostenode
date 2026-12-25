@@ -75,6 +75,17 @@ const contrast = () => {
                 t((await page.textContent('#bp-ergebnis')).includes('nur Fahrplan'), tag + ' „nur Fahrplan“ als Text');
                 await page.locator('.bp-halte summary').first().click();
                 await check('ergebnis');
+                // Tauschen nach einer Suche: Trefferlisten und Auswahl wandern mit, der Server übernimmt die getauschten Halte
+                await page.click('[data-tausch]');
+                t((await page.inputValue('#bp-von')) === 'Bonn Hauptbahnhof' && (await page.inputValue('#bp-nach')) === 'Köln Hbf', tag + ' Tauschen nach Suche');
+                const listen = await page.evaluate(() => ['von', 'nach'].map((k) => { const box = document.getElementById('bp-' + k).closest('.bp-halt'); return [...box.querySelectorAll('[name]')].filter((e) => /_(liste|wahl)/.test(e.name)).every((e) => e.name.startsWith(k + '_')); }));
+                t(listen.every(Boolean), tag + ' Trefferlisten getauscht');
+                await page.locator('#bp-suche button[type=submit]').click();
+                await page.waitForSelector('.bp-reise, .bp-error');
+                t((await page.inputValue('#bp-von')) === 'Bonn Hauptbahnhof' && (await page.inputValue('#bp-nach')) === 'Köln Hbf', tag + ' getauschte Suche');
+                await page.click('[data-tausch]');
+                await page.locator('#bp-suche button[type=submit]').click();
+                await page.waitForSelector('.bp-reise');
                 const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('button[value="ics"]').first().click()]);
                 const ics = fs.readFileSync(await dl.path(), 'utf8');
                 t(/reise-\d{4}-\d\d-\d\d\.ics$/.test(dl.suggestedFilename()) && ics.includes('BEGIN:VEVENT') && ics.includes('DTSTART:'), tag + ' ICS');
@@ -86,6 +97,7 @@ const contrast = () => {
                 await page.fill('#bp-halt', 'Köln Hbf');
                 await page.getByRole('button', { name: 'Tafel zeigen' }).click();
                 await page.waitForSelector('.bp-tafel li');
+                t(/\d\d\.\d\d\.\d{4}/.test(await page.textContent('section[aria-label="Abfahrtstafel"] h2')), tag + ' Tafel mit Datum in der Überschrift');
                 t((await page.locator('.bp-tafel li').count()) === 3 && (await page.textContent('.bp-tafel')).includes('Min. verspätet'), tag + ' Tafel mit Verspätung als Text');
                 await check('tafel');
                 // Verbindung in einen Plan übernehmen (GhostPlaner)

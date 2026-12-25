@@ -46,7 +46,17 @@
                 const a = hidden(f, 'von' + suffix) || f.elements['von' + suffix], z = hidden(f, 'nach' + suffix) || f.elements['nach' + suffix];
                 const v = a.value; a.value = z.value; z.value = v;
             }
-            f.querySelectorAll('select[name$="_wahl"]').forEach((s) => { s.disabled = true; });
+            // Trefferlisten und Auswahl gehören zum Halt und wandern mit
+            const box = (k) => f.querySelector('#bp-' + k).closest('.bp-halt');
+            const extras = (k) => [...box(k).querySelectorAll('label.bp-note, select[name$="_wahl"], input[name$="_liste[]"]')];
+            const von = extras('von'), nach = extras('nach');
+            const zu = (els, ziel) => els.forEach((el) => {
+                if (el.tagName === 'LABEL') el.htmlFor = 'bp-' + ziel + '-wahl';
+                else if (el.tagName === 'SELECT') { el.id = 'bp-' + ziel + '-wahl'; el.name = ziel + '_wahl'; }
+                else el.name = ziel + '_liste[]';
+                box(ziel).appendChild(el);
+            });
+            zu(von, 'nach'); zu(nach, 'von');
         });
     });
 })();
