@@ -27,7 +27,7 @@ Wenn die Verwaltung eines Discord-Servers „Vorlesen“ eingeschaltet hat, lies
 3. Schreibe in einen der freigegebenen Textkanäle.
 4. Mit **/ttts aus** hörst du auf. Verlässt oder wechselst du den Sprachkanal, ist es ebenfalls aus.
 
-Einen einzelnen Text liest **/vorlesen** vor. **/ttts skip** überspringt deine laufende Ansage, **/ttts stopp** hält deine Ansagen an (wer das Recht „Mitglieder stummschalten“ hat, kann alles anhalten).
+Einen einzelnen Text liest **/vorlesen** vor. **/ttts skip** überspringt deine laufende Ansage, **/ttts stopp** hält deine Ansagen an (wer das Recht „Mitglieder stummschalten“ hat, kann alles anhalten). **/musik stopp** bricht nur die gerade laufende Ansage ab; ganz aus geht es mit **/ttts stopp** (Moderation) bzw. für dich selbst mit **/ttts aus**.
 
 Übersetzt und gesprochen wird auf dem GhostNode-Server, gespeichert wird davon nichts. Hörbar wird es im Sprachkanal von Discord. Vorgelesen werden höchstens 300 Zeichen je Nachricht (und höchstens etwa 40 Sekunden, lange Zahlen werden gekürzt); **/vorlesen** braucht im Textkanal das Recht „Nachrichten senden“; Links heißen „Link“, Code und verdeckte Stellen (Spoiler) entfallen. In altersbeschränkten Kanälen geht Vorlesen nicht.
 
