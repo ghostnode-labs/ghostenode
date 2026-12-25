@@ -37,6 +37,36 @@
         });
     });
 
+    // Offline-Bild: Standbild; die Animation lädt und läuft nur ohne „weniger Bewegung“, mit Knopf zum Anhalten
+    var off = document.getElementById('lv-off'), stop = document.getElementById('lv-off-stop');
+    if (off && stop && window.matchMedia && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        off.src = off.getAttribute('data-src');
+        var play = off.play();
+        if (play) play.then(function () { stop.hidden = false; }, function () {});
+        stop.addEventListener('click', function () { off.pause(); stop.hidden = true; });
+    }
+
+    // Hinweise zum Bild aus OBS und ungefähre Zuschauerzahl (ohne Neuladen – auch während ein Schlüssel angezeigt wird)
+    var hints = document.getElementById('lv-hints'), viewers = document.getElementById('lv-viewers'), shown = '';
+    if (hints && viewers) {
+        setInterval(function () {
+            if (document.hidden) return;
+            fetch('live.php?h=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (j) {
+                    if (!j || !Array.isArray(j.h)) return;
+                    viewers.hidden = typeof j.z !== 'number';
+                    if (typeof j.z === 'number') document.getElementById('lv-viewers-n').textContent = String(j.z);
+                    if (JSON.stringify(j.h) === shown) return;   // sonst würde dieselbe Meldung immer neu vorgelesen
+                    shown = JSON.stringify(j.h);
+                    hints.textContent = '';
+                    j.h.forEach(function (t) { var li = document.createElement('li'); li.textContent = t; hints.appendChild(li); });
+                    hints.hidden = j.h.length === 0;
+                })
+                .catch(function () {});
+        }, 10000);
+    }
+
     // Restzeit läuft mit (ab dem Laden gezählt, unabhängig von der Uhr des Geräts)
     Array.prototype.forEach.call(document.querySelectorAll('[data-rest]'), function (el) {
         var end = Date.now() + 1000 * Number(el.getAttribute('data-rest'));

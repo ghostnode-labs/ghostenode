@@ -44,6 +44,23 @@ const GLIVE_FEST_REQ_KEY = 'ghostlive_fest_wunsch';
 const GLIVE_FEST_TTL = 300;
 /** Stand des Server-Teils, den diese Seite braucht (der root-Teil schreibt ihn nach <Laufordner>/modul) */
 const GLIVE_MODULE = 2;
+/** ab diesem Stand kennt der Server-Teil die Qualitätswahl */
+const GLIVE_MODULE_MODES = 3;
+/** Bildqualität je Fenster; „obs“ reicht unverändert durch. Die feste Liste prüft der root-Teil noch einmal. */
+const GLIVE_MODES = ['obs' => 'Wie in OBS', 'leistung' => 'Leistung', 'ausgeglichen' => 'Ausgeglichen', 'qualitaet' => 'Qualität'];
+/** nur im Wunsch: „Wie in OBS“ mit zusätzlicher kleiner Stufe */
+const GLIVE_MODE_OBS_SMALL = 'obs-klein';
+/** so viel Video nimmt der Server an (kbit/s; der Wächter trennt darüber) */
+const GLIVE_MAX_KBIT = 8000;
+/** Auslegung: so viele Zuschauende (VRChat-Instanz). Keine harte Grenze, ab hier ein Hinweis an die Sendenden. */
+const GLIVE_VIEWERS_WARN = 80;
+/** je Qualität: [Kurzbeschreibung der Ausgabe, OBS-Auflösung und Bilder, OBS-Video-Bitrate] */
+const GLIVE_MODE_INFO = [
+    'obs' => ['So wie OBS es sendet, ohne Umrechnen.', 'höchstens 1920×1080, 30 oder 60 Bilder je Sekunde', '4000–6000 kbit/s'],
+    'leistung' => ['720p mit 30 Bildern, dazu 480p.', '1280×720, 30 Bilder je Sekunde', '3500–6000 kbit/s'],
+    'ausgeglichen' => ['1080p mit 30 Bildern, dazu 480p.', '1920×1080, 30 Bilder je Sekunde', '6000 kbit/s'],
+    'qualitaet' => ['1080p mit 60 Bildern, dazu 480p.', '1920×1080, 60 Bilder je Sekunde', '7000–7500 kbit/s'],
+];
 /** so lange konnte ein Fenster beim alten Server-Teil höchstens dauern */
 const GLIVE_OLD_MAX_HOURS = 6;
 const GLIVE_OLD_TEXT = 'Der Server-Teil von GhostLive ist noch alt. Bitte auf dem Server „ghostnode update“ ausführen.';
@@ -119,6 +136,8 @@ function glive_running(): bool { return glive_installed() && (glive_server_windo
 
 /** Läuft noch der alte root-Teil? (Er hat seine Ablage angelegt, meldet aber seinen Stand nicht) */
 function glive_module_old(): bool { clearstatcache(); return @is_dir(glive_run_dir() . '/web') && (int)glive_mark('modul') < GLIVE_MODULE; }
+/** Kennt der Server-Teil die Qualitätswahl? */
+function glive_module_modes(): bool { clearstatcache(); return (int)glive_mark('modul') >= GLIVE_MODULE_MODES; }
 
 // ---------------------------------------------------------------- Zustand
 
@@ -132,7 +151,8 @@ function glive_state(?string $raw = null): ?array {
     $j = json_decode($raw ?? glive_raw(GLIVE_STATE_KEY), true);
     if (!is_array($j) || !preg_match('/^[0-9a-f]{16}$/D', (string)($j['id'] ?? ''))) return null;
     return ['id' => (string)$j['id'], 'uid' => (int)($j['uid'] ?? 0), 'ver' => (int)($j['ver'] ?? -1), 'titel' => (string)($j['titel'] ?? ''), 'name' => (string)($j['name'] ?? ''),
-        'auf' => (int)($j['auf'] ?? 0), 'bis' => empty($j['ub']) ? (int)($j['bis'] ?? 0) : 0, 'ub' => empty($j['ub']) ? 0 : 1, 'einmal' => empty($j['einmal']) ? 0 : 1, 'zu' => (int)($j['zu'] ?? 0), 'grund' => (string)($j['grund'] ?? '')];
+        'auf' => (int)($j['auf'] ?? 0), 'bis' => empty($j['ub']) ? (int)($j['bis'] ?? 0) : 0, 'ub' => empty($j['ub']) ? 0 : 1, 'einmal' => empty($j['einmal']) ? 0 : 1,
+        'modus' => isset(GLIVE_MODES[$j['modus'] ?? '']) ? (string)$j['modus'] : 'obs', 'klein' => empty($j['klein']) ? 0 : 1, 'zu' => (int)($j['zu'] ?? 0), 'grund' => (string)($j['grund'] ?? '')];
 }
 /** Nur schreiben, wenn sich inzwischen nichts geändert hat (zwei gleichzeitige Anfragen: nur eine gewinnt) */
 function glive_state_swap(string $old, array $new): bool {
@@ -235,12 +255,12 @@ function glive_allowed_why(string $id): string {
 
 // ---------------------------------------------------------------- Aktionen
 
-/** Wunsch an den root-Wächter: „auf <id> <bis>“, „auf <id> unbegrenzt“ oder „zu <id> 0“ */
-function glive_request(string $what, string $id, int|string $bis): bool {
+/** Wunsch an den root-Wächter: „auf <id> <bis|unbegrenzt> [Modus]“ oder „zu <id> 0“ */
+function glive_request(string $what, string $id, int|string $bis, string $mode = ''): bool {
     $dir = glive_run_dir() . '/web';
     if (!@is_dir($dir)) return false;
     $tmp = $dir . '/.neu-' . bin2hex(random_bytes(6));
-    if (@file_put_contents($tmp, $what . ' ' . $id . ' ' . $bis . "\n") === false) return false;
+    if (@file_put_contents($tmp, $what . ' ' . $id . ' ' . $bis . ($mode !== '' ? ' ' . $mode : '') . "\n") === false) return false;
     if (!@rename($tmp, $dir . '/soll')) { @unlink($tmp); return false; }
     return true;
 }
@@ -251,7 +271,7 @@ function glive_title(string $t): string {
 }
 
 /** Sendefenster wünschen */
-function glive_open(array $u, int $hours, string $title): void {
+function glive_open(array $u, int $hours, string $title, string $mode = 'obs', bool $small = false): void {
     if ($w = glive_stream_why($u)) { audit('GhostLive: Sendefenster abgelehnt', $w, 'warn', $u); throw new GliveError($w); }
     $ub = $hours === GLIVE_UNLIMITED_HOURS && glive_may_unlimited($u);
     if (!$ub && !in_array($hours, GLIVE_HOURS, true)) {
@@ -259,17 +279,21 @@ function glive_open(array $u, int $hours, string $title): void {
         throw new GliveError('Bitte eine Dauer wählen (2, 4, 8 oder 12 Stunden).');
     }
     if (($ub || $hours > GLIVE_OLD_MAX_HOURS) && glive_module_old()) throw new GliveError(GLIVE_OLD_TEXT);
+    if (!isset(GLIVE_MODES[$mode])) throw new GliveError('Bitte eine Bildqualität wählen.');
+    $small = $small && $mode === 'obs';
+    $modes = glive_module_modes();
+    if (!$modes && ($small || $mode !== 'obs')) throw new GliveError(GLIVE_OLD_TEXT);
     $raw = glive_raw(GLIVE_STATE_KEY);
     $cur = glive_state($raw);
     if (glive_phase($cur) !== 'zu') throw new GliveError($cur['uid'] === (int)$u['id'] ? 'Du hast schon ein Sendefenster.' : 'Gerade ist ein anderes Sendefenster offen – GhostLive hat nur einen Kanal.');
     $new = ['id' => bin2hex(random_bytes(8)), 'uid' => (int)$u['id'], 'ver' => (int)$u['session_version'], 'titel' => glive_title($title),
-        'name' => (string)($u['display_name'] ?: $u['username']), 'auf' => glive_now(), 'bis' => $ub ? 0 : glive_now() + $hours * 3600, 'ub' => $ub ? 1 : 0, 'zu' => 0, 'grund' => ''];
+        'name' => (string)($u['display_name'] ?: $u['username']), 'auf' => glive_now(), 'bis' => $ub ? 0 : glive_now() + $hours * 3600, 'ub' => $ub ? 1 : 0, 'modus' => $mode, 'klein' => $small ? 1 : 0, 'zu' => 0, 'grund' => ''];
     if (!glive_state_swap($raw, $new)) throw new GliveError('Gerade hat jemand anderes ein Fenster geöffnet – bitte die Seite neu laden.');
-    if (!glive_request('auf', $new['id'], $ub ? GLIVE_UNLIMITED_WORD : $new['bis'])) {
+    if (!glive_request('auf', $new['id'], $ub ? GLIVE_UNLIMITED_WORD : $new['bis'], $modes ? ($small ? GLIVE_MODE_OBS_SMALL : $mode) : '')) {
         glive_mark_closed($new['id'], 'Server-Dienst nicht bereit');
         throw new GliveError('Der Server-Dienst ist nicht bereit. Er muss auf dem Server laufen (ghostnode ghostlive status).');
     }
-    audit('GhostLive: Sendefenster angefordert', glive_who($u) . ' · ' . ($ub ? GLIVE_UNLIMITED_WORD : $hours . ' h'), 'security', $u);
+    audit('GhostLive: Sendefenster angefordert', glive_who($u) . ' · ' . ($ub ? GLIVE_UNLIMITED_WORD : $hours . ' h') . ' · ' . GLIVE_MODES[$mode] . ($small ? ' + 480p' : ''), 'security', $u);
 }
 
 /** Neuen Stream-Schlüssel setzen und genau einmal zurückgeben (wird nirgends gespeichert) */
@@ -286,6 +310,46 @@ function glive_key(array $u): string {
     if (!$s['einmal']) { $raw = glive_raw(GLIVE_STATE_KEY); $c = glive_state($raw); if ($c && $c['id'] === $s['id']) { $c['einmal'] = 1; glive_state_swap($raw, $c); } }
     audit('GhostLive: Stream-Schlüssel erzeugt', glive_who($u), 'security', $u);
     return $key;
+}
+
+// ---------------------------------------------------------------- Eingang und Zuschauende (für die sendende Person)
+
+/**
+ * Was passt an dem, was gerade aus OBS ankommt, nicht, und wie viele schauen ungefähr zu? ['h' => Hinweise, 'z' => Zahl oder null]
+ * Quellen: Angaben von Owncast (/api/admin/status: broadcaster.streamDetails aus den RTMP-Metadaten, viewerCount), die CODECS-Angabe der
+ * Hauptliste (Profil aus dem Bildstrom) und die Längen der Videostücke (beim Durchreichen bestimmt sie der Keyframe-Abstand von OBS).
+ * Die Zahl ist ungefähr: Owncast zählt Abrufe der Listen je Adresse und Programm. Der Codec-Hinweis ist mit HEVC/AV1 ungeprüft.
+ */
+function glive_input_info(string $mode): array {
+    [$code, $res] = glive_http('GET', '/api/admin/status');
+    $j = $code === 200 ? json_decode($res, true) : null;
+    if (!is_array($j) || empty($j['online'])) return ['h' => [], 'z' => null];
+    $d = (array)($j['broadcaster']['streamDetails'] ?? []);
+    $viewers = isset($j['viewerCount']) ? max(0, (int)$j['viewerCount']) : null;
+    $h = [];
+    $video = (string)($d['videoCodec'] ?? '');
+    $audio = (string)($d['audioCodec'] ?? '');
+    $height = (int)($d['height'] ?? 0);
+    $fps = (float)($d['framerate'] ?? 0);
+    if ($viewers !== null && $viewers >= GLIVE_VIEWERS_WARN) $h[] = 'Es schauen ungefähr 80 oder mehr Personen zu. Dafür ist GhostLive ausgelegt, darüber kann es ruckeln.';
+    if ($video !== '' && $video !== 'H.264') $h[] = 'Das Video ist nicht H.264. Stelle in OBS H.264 ein, sonst spielt VRChat es nicht ab.';
+    if ($audio !== '' && $audio !== 'AAC') $h[] = 'Der Ton ist nicht AAC. Stelle in OBS den Audio-Encoder auf AAC.';
+    if ((int)($d['videoBitrate'] ?? 0) > GLIVE_MAX_KBIT - 500) $h[] = 'Die Video-Bitrate ist zu nah an der Grenze von 8000 kbit/s. Darüber wird die Sendung getrennt.';
+    [$mc, $master] = glive_http('GET', '/hls/stream.m3u8', null, false);
+    if ($mc === 200 && preg_match('/avc1\.([0-9a-f]{2})/i', $master, $m) && !in_array(strtolower($m[1]), ['42', '4d', '58', '64'], true))
+        $h[] = 'Das Bild ist 10 Bit oder 4:4:4. Quest und viele Player zeigen das nicht: in OBS Farbformat NV12 (8 Bit, 4:2:0) wählen.';
+    if ($height > 1080) $h[] = 'OBS sendet mehr als 1080p. Stelle in OBS die Ausgabe auf höchstens 1920×1080.';
+    if ($mode === 'obs') {
+        [$pc, $list] = glive_http('GET', '/hls/0/stream.m3u8', null, false);
+        // alle drei letzten Stücke zu lang (die ersten nach dem Öffnen sind der Offline-Clip)
+        if ($pc === 200 && preg_match_all('/^#EXTINF:([0-9.]+)/m', $list, $m) && count($m[1]) >= 3 && min(array_map('floatval', array_slice($m[1], -3))) > 4.5)
+            $h[] = 'Der Keyframe-Abstand ist zu groß: Die Verzögerung steigt stark. Stelle in OBS das Keyframe-Intervall auf 2 Sekunden.';
+    } else {
+        [$wantH, $wantF] = ['leistung' => [720, 30], 'ausgeglichen' => [1080, 30], 'qualitaet' => [1080, 60]][$mode] ?? [0, 0];
+        if ($height > 0 && $height < $wantH) $h[] = 'OBS sendet kleiner als die gewählte Stufe. Es sieht dadurch nicht besser aus als das, was OBS sendet.';
+        if ($fps > 0 && $fps < $wantF - 1) $h[] = 'OBS sendet weniger Bilder je Sekunde als die gewählte Stufe. Mehr werden es nicht.';
+    }
+    return ['h' => $h, 'z' => $viewers];
 }
 
 // ---------------------------------------------------------------- Fester Schlüssel (nur echtes Konto der Besitzerin)
@@ -427,7 +491,7 @@ function glive_delete_user(int $uid): void {
     $s = glive_state($raw);
     if (!$s || $s['uid'] !== $uid) return;
     if (!$s['zu']) { glive_request('zu', $s['id'], 0); glive_cut(); }
-    glive_state_swap($raw, ['id' => $s['id'], 'uid' => 0, 'ver' => -1, 'titel' => '', 'name' => '', 'auf' => $s['auf'], 'bis' => $s['bis'], 'ub' => $s['ub'], 'einmal' => $s['einmal'], 'zu' => glive_now(), 'grund' => 'Konto gelöscht']);
+    glive_state_swap($raw, ['id' => $s['id'], 'uid' => 0, 'ver' => -1, 'titel' => '', 'name' => '', 'auf' => $s['auf'], 'bis' => $s['bis'], 'ub' => $s['ub'], 'einmal' => $s['einmal'], 'modus' => $s['modus'], 'klein' => $s['klein'], 'zu' => glive_now(), 'grund' => 'Konto gelöscht']);
 }
 
 /** Konto-Export: das letzte Sendefenster, falls es von dieser Person ist – nur Zeiten */

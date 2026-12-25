@@ -27,6 +27,14 @@ $sig = function () use ($me, $installed): string {
     $fest = $me && glive_is_real_owner($me) ? glive_fest_phase($me) : '';
     return ($live ? '1' : '0') . ($s && $p !== 'zu' ? ':' . substr(hash('sha256', $s['id']), 0, 8) : '') . ($me && $s && $s['uid'] === (int)$me['id'] ? ':' . $p : '') . ($fest !== '' ? ':f' . $fest : '');
 };
+if (isset($_GET['h'])) {   // Hinweise zum Eingang und ungefähre Zuschauerzahl: nur für die sendende Person des offenen Fensters
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $w = $installed ? glive_state() : null;
+    $own = $me && empty($me['preview']) && $w && $w['uid'] === (int)$me['id'] && glive_phase($w) === 'offen';
+    echo json_encode($own ? glive_input_info($w['modus']) : ['h' => [], 'z' => null], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 if (isset($_GET['s'])) {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
@@ -46,7 +54,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             if ($act === 'open') {
                 if ($field('rules') !== '1') throw new GliveError('Bitte die Regeln bestätigen.');
                 $hours = $field('hours');   // nur ganze Zahl oder das feste Wort – alles andere fällt durch
-                glive_open($me, $hours === GLIVE_UNLIMITED_WORD ? GLIVE_UNLIMITED_HOURS : (preg_match('/^[1-9][0-9]?$/D', $hours) ? (int)$hours : -1), $field('title'));
+                glive_open($me, $hours === GLIVE_UNLIMITED_WORD ? GLIVE_UNLIMITED_HOURS : (preg_match('/^[1-9][0-9]?$/D', $hours) ? (int)$hours : -1), $field('title'),
+                    $field('modus') !== '' ? $field('modus') : 'obs', $field('klein') === '1');
                 header('Location: live.php'); exit;
             }
             if ($act === 'close') { glive_close($me); header('Location: live.php'); exit; }
@@ -62,7 +71,7 @@ header('Cache-Control: no-store');
 $conf = glive_conf();
 if ($installed) {
     $src = $conf['url'];
-    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: $src; media-src blob: $src; "
+    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: $src; media-src 'self' blob: $src; "
         . "connect-src 'self' $src; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'");
 }
 $s = $installed ? glive_state() : null;
@@ -105,7 +114,12 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
                 <p class="lv-error" id="lv-fail" role="alert" hidden>Das Video lässt sich gerade nicht laden. Lade die Seite neu.</p>
                 <noscript><p>Zum Abspielen braucht die Seite JavaScript. Die Adresse unten läuft auch in Programmen wie VLC.</p></noscript>
             <?php else: ?>
-                <div class="lv-empty"><p>Gerade ist nichts live.</p><p class="lv-note">Die Seite meldet sich von selbst, sobald eine Sendung beginnt.</p></div>
+                <div class="lv-offline">
+                    <video id="lv-off" muted loop playsinline preload="none" tabindex="-1" aria-label="GhostLive ist gerade offline." poster="assets/media/ghostlive-offline.jpg" data-src="assets/media/ghostlive-offline.mp4" width="1280" height="720"></video>
+                    <button type="button" class="btn" id="lv-off-stop" hidden>Animation anhalten</button>
+                </div>
+                <p>Gerade ist nichts live.</p>
+                <p class="lv-note">Die Seite meldet sich von selbst, sobald eine Sendung beginnt.</p>
             <?php endif; ?>
         </section>
         <section class="lv-card sz-s">
@@ -178,10 +192,16 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
                     <form method="post" action="live.php"><input type="hidden" name="act" value="key"><button type="submit" class="btn btn-gold"><?php echo gn_ui('schluessel'); ?> <span>Stream-Schlüssel anzeigen</span></button></form>
                     <p class="lv-note">Jeder neue Schlüssel ersetzt den vorigen.</p>
                 <?php endif; ?>
+                <?php $inf = GLIVE_MODE_INFO[$s['modus']]; $now = glive_input_info($s['modus']); ?>
+                <p><span>Bildqualität:</span> <b><?php echo $h(GLIVE_MODES[$s['modus']]); ?></b><?php if ($s['klein']): ?> <span>mit kleiner Stufe (480p)</span><?php endif; ?></p>
+                <p id="lv-viewers"<?php echo $now['z'] === null ? ' hidden' : ''; ?>><span>Es schauen ungefähr zu:</span> <b data-no-i18n id="lv-viewers-n"><?php echo (int)$now['z']; ?></b></p>
+                <ul class="lv-hints" id="lv-hints" role="status"<?php echo $now['h'] ? '' : ' hidden'; ?>><?php foreach ($now['h'] as $x): ?><li><?php echo $h($x); ?></li><?php endforeach; ?></ul>
                 <ul>
-                    <li>Video: H.264, 1280×720, 30 Bilder je Sekunde, 2500–4500 kbit/s (CBR), Keyframe alle 2 Sekunden.</li>
-                    <li>Ton ist nötig: AAC, 128 kbit/s. Ohne Tonspur startet die Sendung nicht.</li>
-                    <li>Über 6000 kbit/s wird die Verbindung getrennt.</li>
+                    <li>Video: H.264 (kein HEVC oder AV1), 8 Bit 4:2:0, konstante Bitrate (CBR), Keyframe alle 2 Sekunden.</li>
+                    <li><span>Auflösung in OBS:</span> <span><?php echo $h($inf[1]); ?></span></li>
+                    <li><span>Video-Bitrate in OBS:</span> <span data-no-i18n><?php echo $h($inf[2]); ?></span></li>
+                    <li>Ton ist nötig: AAC, 128–160 kbit/s. Ohne Tonspur startet die Sendung nicht.</li>
+                    <li>Über 8000 kbit/s wird die Verbindung getrennt.</li>
                 </ul>
                 <form method="post" action="live.php"><input type="hidden" name="act" value="close"><button type="submit" class="btn btn-danger">Sendung beenden</button></form>
             <?php else: ?>
@@ -197,6 +217,14 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
                     </fieldset>
                     <?php if (glive_may_unlimited($me)): ?><p class="lv-note">„Unbegrenzt“ endet spätestens nach 7 Tagen.</p><?php endif; ?>
                     <?php if (glive_module_old()): ?><p class="lv-warn" role="status"><?php echo $h(GLIVE_OLD_TEXT); ?></p><?php endif; ?>
+                    <?php if (glive_module_modes()): ?>
+                    <fieldset class="lv-seg">
+                        <legend>Bildqualität</legend>
+                        <?php foreach (GLIVE_MODES as $k => $label): ?><label><input type="radio" name="modus" value="<?php echo $k; ?>"<?php echo $k === 'obs' ? ' checked' : ''; ?>> <span><?php echo $h($label); ?></span></label><?php endforeach; ?>
+                    </fieldset>
+                    <ul class="lv-modes"><?php foreach (GLIVE_MODES as $k => $label): ?><li><b><?php echo $h($label); ?>:</b> <span><?php echo $h(GLIVE_MODE_INFO[$k][0]); ?></span></li><?php endforeach; ?></ul>
+                    <label class="lv-check"><input type="checkbox" name="klein" value="1"> <span>Bei „Wie in OBS“: zusätzlich eine kleine Stufe (480p) für langsames Internet.</span></label>
+                    <?php endif; ?>
                     <label class="lv-check"><input type="checkbox" name="rules" value="1" required> <span>Ich sende nur Jugendfreies, nur Musik, die ich streamen darf, und nur Menschen, die damit einverstanden sind. Mein Anzeigename ist für alle sichtbar.</span></label>
                     <button type="submit" class="btn btn-gold">Sendefenster öffnen</button>
                 </form>
