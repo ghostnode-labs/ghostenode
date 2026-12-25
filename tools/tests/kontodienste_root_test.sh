@@ -208,7 +208,7 @@ ncu 12 user_oidc ''; jobs nextcloud:12; touch "$T/ack-weg"; kdl_sync full; is "$
 # „exit“/die in einem Dienst beendet nie den Lauf
 nc_load() { die "kaputt"; }; jobs nextcloud:12 docs:7; kdl_sync full; hat "$(ack 1)" "failed:" "die im Dienst → Fehler"; is "$(ack 2)" done "nächster Auftrag läuft trotzdem"; nc_load() { :; }
 # Text wird bereinigt
-printf '7\t1\tböse $(rm) `x` <b>\n' > "$T/r.tsv"; kdl_py ack "$T/r.tsv" | grep -q '"7":"b.*se (rm) x b"'; t $(( $? == 0 )) "Texte an die Webseite bereinigt"
+printf '7\t1\tböse $(rm) `x` <b>\n' > "$T/r.tsv"; x=$(kdl_py ack "$T/r.tsv"); <<<"$x" grep -q '"7":"b.*se (rm) x b"'; t $(( $? == 0 )) "Texte an die Webseite bereinigt"
 
 # ---- Dienst nach „remove“ wieder da → Konten aus dem Lösch-Protokoll noch einmal
 rm -f "$T/nachgelegt" "$T/i-docs"; jobs docs:7; kdl_sync auto; t "$(no "$T/nachgelegt")" "Dienst weg: nichts nachgelegt"
@@ -230,9 +230,9 @@ python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d={k:v-8640
 ncu 40 user_oidc ''; jobs nextcloud:40; for x in 'kaputt' '[]' '{"40":"x"}'; do echo "$x" > "$KDL_BREMSE_F"; kdl_sync full; done; grep -qx 40 "$T/nc-geloescht"; t $(( $? != 0 )) "Zähler unlesbar: nichts gelöscht"
 rm -f "$KDL_BREMSE_F"; ln -s "$T/woanders" "$KDL_BREMSE_F"; kdl_sync full; grep -qx 40 "$T/nc-geloescht"; t $(( $? != 0 )) "Zähler als Verknüpfung: nichts gelöscht"; rm -f "$KDL_BREMSE_F"; KDL_BREMSE_N=1000
 # ---- Zeitgrenze je Auftrag; eigene Sperre
-kdl_do_alt=$(declare -f kdl_do_docs); kdl_do_docs() { ( sleep 30; echo spaet > "$T/spaet" ) & wait; }
+kdl_do_alt=$(declare -f kdl_do_docs); kdl_do_docs() { ( sleep 30.7171; echo spaet > "$T/spaet" ) & wait; }
 KDL_ZEIT=1; jobs docs:7 nextcloud:40; t0=$(date +%s); kdl_sync full; t $(( $(date +%s) - t0 < 15 )) "Zeitgrenze greift"; hat "$(ack 1)" "wait:Zeitgrenze" "Zeitgrenze → läuft noch, wird wiederholt"; is "$(ack 2)" done "nächster Auftrag läuft trotzdem"
-pgrep -f "sleep 30" >/dev/null; t $(( $? != 0 )) "Kindprozesse beendet"; eval "$kdl_do_alt"; KDL_ZEIT=600
+pgrep -f "sleep 30[.]7171" >/dev/null; t $(( $? != 0 )) "Kindprozesse beendet"; eval "$kdl_do_alt"; KDL_ZEIT=600
 mkdir -p "$T/ncd/data/41"; NC_DATA=$T/ncd; jobs nextcloud:41; kdl_sync full; hat "$(ack 1)" "wait:GhostCloud: Dateien" "GhostCloud: Konto weg, Dateien noch da → läuft noch, nicht erledigt"; rmdir "$T/ncd/data/41"; rm -f "$T/acks"; kdl_sync full; is "$(ack 1)" done "GhostCloud: Dateien weg → erledigt"
 exec 210>"$GN_LOCK_FILE"; flock -n 210; ncu 42 user_oidc ''
 for x in "nextcloud update" "update " "nc werkzeug"; do printf '1 %s 5\n' "$x" > "$GN_LOCK_FILE"; jobs nextcloud:42; kdl_sync full; is "$(ack 1)" fehlt "GhostCloud ausgelassen während: $x"; done
@@ -241,7 +241,7 @@ flock -u 210; exec 210>&-; rm -f "$T/acks"; kdl_sync full; is "$(ack 1)" done "d
 ( eval "$(root_func gn_lock_readonly)"; CMD=konto-dienste; for a in auto sync status pad; do ARGS=("$a"); gn_lock_readonly || exit 1; done ); t $(( $? == 0 )) "nimmt nie die globale Sperre"
 # ---- Postfach über die Webseite
 jobs mailcow:12; kdl_sync full; is "$(ack 1)" done "GhostMail: angestoßen"; is "$(cat "$T/mail")" 1 "GhostMail: nur die Auftragsnummer"; echo 3 > "$T/mail-rc"; rm -f "$T/acks"; kdl_sync full; hat "$(ack 1)" "manual:Text der Webseite" "GhostMail: von Hand"; echo 9 > "$T/mail-rc"; rm -f "$T/acks"; kdl_sync full; hat "$(ack 1)" "failed:" "GhostMail: alles andere ist ein Fehler"
-root_grep -A8 'ghostnode-konto-dienste.log {' | head -3 | grep -q 'rotate 14'; t $(( $? == 0 )) "Protokoll: 14 Tage"
+x=$(root_grep -A3 -F 'ghostnode-konto-dienste.log {'); grep -q 'rotate 14' <<<"$x"; t $(( $? == 0 )) "Protokoll: 14 Tage"
 
 # ---- Einbindung
 s=$(kdl_cmd status); grep -q "4 offen · 2 von Hand" <<<"$s"; t $(( $? == 0 )) "status"
