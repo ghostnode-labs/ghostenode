@@ -24,7 +24,8 @@ $wd = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Sa
         <?php if ($upcoming): ?><p><b>Als Nächstes:</b> <span data-no-i18n><?php echo e($upcoming['title']); ?></span> <small><?php echo e($de($upcoming['date']) . ' ' . $upcoming['time']); ?></small></p><?php endif; ?>
     </div>
 <?php endif; ?>
-<?php if (!$byday): ?><p class="empty-msg">Noch kein Programm. Panels, Treffen, Fursuit-Walk, Abreise … alles hier eintragen.</p><?php endif; ?>
+<?php if (!$byday): ?><p class="empty-msg"><?php echo e(['con' => 'Noch kein Programm. Panels, Treffen, Fursuit-Walk, Abreise … alles hier eintragen.', 'reise' => 'Noch nichts geplant. Abfahrt, Unterkunft, Ausflüge, Rückfahrt … alles hier eintragen.',
+    'event' => 'Noch kein Ablauf. Aufbau, Programmpunkte, Abbau … alles hier eintragen.', 'alltag' => 'Noch keine Termine. Treffen, Fristen, Lieferungen … alles hier eintragen.'][$con['art']]); ?></p><?php endif; ?>
 <?php foreach ($byday as $day => $items): $day = (string)$day; $dn = con_date($con['start']) && con_date($day) ? con_diff_days($con['start'], $day) + 1 : 0; ?>
     <div class="cn-sday">
         <h3><?php if (con_date($day)): echo '<span>' . e($wd[(int)date('w', strtotime($day))]) . '</span> ' . e($de($day)); endif; ?><?php echo $dn >= 1 && $dn <= $d['days'] ? ' <small>Tag ' . $dn . '</small>' : ''; ?></h3>

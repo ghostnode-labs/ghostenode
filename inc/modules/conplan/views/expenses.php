@@ -7,6 +7,13 @@ if ($con['currency'] !== 'EUR') $foreign[$con['currency']] = true;
 foreach ($con['rates'] as $k => $_) $foreign[$k] = true;
 // Bearbeiten-Formular nur einmal: als Vorlage; ohne JavaScript über ?edit=<ID> für genau eine Ausgabe
 $editId = is_string($_GET['edit'] ?? null) ? $_GET['edit'] : '';
+// lange Listen in Stücken: die neuesten zuerst, ?n= zeigt mehr
+$rows = array_reverse($con['expenses']);
+usort($rows, function ($a, $b) { return strcmp($b['date'], $a['date']); });
+$limit = is_string($_GET['n'] ?? null) && ctype_digit($_GET['n']) ? max(CON_PAGE_SIZE, (int)$_GET['n']) : CON_PAGE_SIZE;
+$shown = array_slice($rows, 0, $limit);
+if ($editId !== '' && !in_array($editId, array_column($shown, 'id'), true)) foreach ($rows as $x) if ($x['id'] === $editId) $shown[] = $x;
+$moreUrl = 'planer.php?c=' . urlencode($con['id']) . '&n=';
 ?>
 <?php if ($foreign): ?>
     <form method="POST" class="panel cn-rates">
@@ -35,7 +42,7 @@ $editId = is_string($_GET['edit'] ?? null) ? $_GET['edit'] : '';
     </form>
 </template>
 <div class="cn-exps" id="expList">
-    <?php foreach (array_reverse($con['expenses']) as $e): $eur = con_exp_eur($con, $e); $w = con_weights($con, $e); [$sic, $sname] = CON_EXP_STATUS[$e['status']]; $paidC = con_paid_cents($e);
+    <?php foreach ($shown as $e): $eur = con_exp_eur($con, $e); $w = con_weights($con, $e); [$sic, $sname] = CON_EXP_STATUS[$e['status']]; $paidC = con_paid_cents($e);
         $mine = $eur ? (con_distribute($eur['total'], $w, (string)$e['payer'])[$r['me']] ?? 0) : 0; ?>
         <article class="cn-exp panel st-<?php echo e($e['status']); ?>" data-cat="<?php echo e($e['category']); ?>" data-status="<?php echo e($e['status']); ?>" data-amount="<?php echo $eur ? $eur['total'] : 0; ?>"
                  data-date="<?php echo e($e['date']); ?>" data-due="<?php echo e($e['due'] ?: '9999'); ?>" data-search="<?php echo e(mb_strtolower($e['title'] . ' ' . format_plain($e['docs']) . ' ' . CON_CATS[$e['category']][1])); ?>">
@@ -95,5 +102,12 @@ $editId = is_string($_GET['edit'] ?? null) ? $_GET['edit'] : '';
         </article>
     <?php endforeach; ?>
 </div>
+<?php if (count($shown) < count($rows)): ?>
+    <div class="cn-row cn-btns" id="expMore" data-all="<?php echo e($moreUrl . count($rows)); ?>">
+        <span class="muted small"><?php echo count($shown); ?> von <?php echo count($rows); ?> Ausgaben angezeigt</span>
+        <a class="btn btn-sm" href="<?php echo e($moreUrl . ($limit + CON_PAGE_SIZE)); ?>#expenses">Mehr anzeigen</a>
+        <a class="btn btn-sm" href="<?php echo e($moreUrl . count($rows)); ?>#expenses">Alle anzeigen</a>
+    </div>
+<?php endif; ?>
 <div class="empty-msg" data-empty-for="#expList > .cn-exp"<?php echo $con['expenses'] ? ' hidden' : ''; ?>><?php echo $con['expenses'] ? 'Keine Ausgabe passt zum Filter.' : 'Noch keine Ausgaben erfasst.'; ?></div>
 <div class="cn-sum" id="expSum"></div>

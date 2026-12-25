@@ -87,8 +87,11 @@ function con_exp_from_post(array $con, array $p, ?array $old): array {
     $paidBefore = $old ? array_sum(array_column($old['payments'], 'cents')) : 0;
     if ($old && $old['payments'] && $currency !== $old['currency']) throw new InvalidArgumentException('Erst die Teilzahlungen löschen, dann die Währung ändern.');
     if ($paidBefore > $cents) throw new InvalidArgumentException('Es ist schon mehr bezahlt worden als der neue Betrag.');
+    if ($status === 'planned' && $paidBefore > 0) throw new InvalidArgumentException('Es gibt schon Teilzahlungen – bitte erst löschen.');
+    if ($status !== 'paid' && $paidBefore > 0 && $paidBefore >= $cents) throw new InvalidArgumentException('Es ist schon alles gezahlt – bitte erst die Zahlungen löschen.');
     $rate = $currency === 'EUR' ? '' : con_in_rate($p, 'rate');
     $auto = false;
+    if ($status !== 'paid' && $old && !empty($old['rate_auto']) && $rate === $old['rate']) $rate = '';   // Kurs vom Zahltag gilt nicht für Offenes
     if ($rate === '' && $old && $currency === $old['currency'] && !empty($old['rate_auto']) && $status === 'paid') { $rate = $old['rate']; $auto = true; }
     if ($rate === '' && $status === 'paid' && $currency !== 'EUR' && ($m = con_rate_for($con, $currency)) !== null) { $rate = con_rate_str($m / 1000000); $auto = true; }
     $e = ['title' => $title, 'amount' => $cents / 100, 'cents' => $cents, 'currency' => $currency, 'category' => $category, 'status' => $status,
@@ -117,23 +120,51 @@ function con_segments_from_reise(array $reise): array {
 /** Ausgabe in den Papierkorb (für „Rückgängig“); hält die letzten 50 */
 function con_trash_expense(array &$con, int $i): string {
     $e = $con['expenses'][$i];
+    con_freeze_split($e, array_column($con['people'], 'id'));
     array_splice($con['expenses'], $i, 1);
     $con['trash'][] = ['item' => $e, 'pos' => $i, 'at' => time()];
     $con['trash'] = array_slice($con['trash'], -50);
     return $e['id'];
 }
 
+/** Listen nur dort, wo ein Formular welche schickt; kein ungültiges UTF-8 – sonst sauber ablehnen */
+function con_check_input(array $p): void {
+    $bad = new InvalidArgumentException('Ungültige Eingabe.');
+    foreach ($p as $k => $v) {
+        if ($k === '_reise') continue;   // von planer.php gesetzt, Signatur geprüft
+        if (is_array($v) && !in_array($k, ['split', 'split_val', 'rates', 'cb', 'groups'], true)) throw $bad;
+        foreach ((array)$v as $x) if (is_array($x) || (is_string($x) && !mb_check_encoding($x, 'UTF-8'))) throw $bad;
+    }
+}
+
+/** „Für alle“ geteilte Ausgabe auf die jetzigen Personen festschreiben */
+function con_freeze_split(array &$e, array $pids): void {
+    if (!$e['split'] && $e['split_mode'] === 'equal') $e['split'] = $pids;
+}
+
+/** Eine Person aus einer Ausgabe nehmen (auch im Papierkorb) */
+function con_drop_person(array &$e, string $id, string $me): void {
+    if ($e['payer'] === $id) $e['payer'] = $me;
+    if (in_array($id, $e['split'], true)) { $e['split'] = array_values(array_diff($e['split'], [$id])); if (!$e['split']) $e['split'] = [$me]; }
+    if (isset($e['split_values'][$id])) {
+        if ($e['split_mode'] !== 'shares') $e['split_values'][$me] = (int)($e['split_values'][$me] ?? 0) + (int)$e['split_values'][$id];
+        unset($e['split_values'][$id]);
+        if ($e['split_mode'] !== 'equal') $e['split'] = array_keys($e['split_values']) ?: [$me];
+    }
+}
+
 /**
  * @return array ['msg'=>…, 'tab'=>…, 'cid'=>…, 'undo'=>['action'=>…,'id'=>…]]
  */
 function con_do(array &$data, string $cid, array $p, int $uid = 0): array {
+    con_check_input($p);
     $act = con_in($p, 'action', 40);
     $id = con_in($p, 'id', 60);
     $tab = preg_replace('/\W/', '', con_in($p, 'tab', 30)) ?: 'overview';
     $out = ['msg' => '', 'tab' => $tab, 'cid' => $cid, 'undo' => null];
     $ci = con_index($data, $cid);
     if (($act === 'con_save' && $id === '') || $act === 'plan_new' || ($act === 'segment_add' && $cid === '')) $ci = null;
-    elseif ($ci === null && !in_array($act, ['con_undelete', 'estimate_apply', 'import_apply', 'segment_add'], true)) throw new InvalidArgumentException('Diesen Plan gibt es nicht mehr.');
+    elseif ($ci === null && !in_array($act, ['con_undelete', 'estimate_apply', 'import_apply', 'segment_add', 'trash_empty'], true)) throw new InvalidArgumentException('Diesen Plan gibt es nicht mehr.');
     if ($ci !== null) {
         $con = &$data['plans'][$ci];
         $pids = array_column($con['people'], 'id');
@@ -303,13 +334,23 @@ function con_do(array &$data, string $cid, array $p, int $uid = 0): array {
             break;
         case 'con_undelete':
             foreach ($data['trash_plans'] as $k => $t) if (($t['item']['id'] ?? '') === $id) {
-                $data['plans'][] = $t['item'];
+                $back = $t['item'];
+                if (con_index($data, $id) !== null) $back['id'] = con_id();   // Nummer inzwischen belegt (z. B. durch Import)
+                $data['plans'][] = $back;
                 array_splice($data['trash_plans'], $k, 1);
-                $data['active'] = $out['cid'] = $id;
+                $data['active'] = $out['cid'] = $back['id'];
                 $out['msg'] = 'Plan wiederhergestellt.';
                 break 2;
             }
             throw new InvalidArgumentException('Nichts wiederherzustellen.');
+
+        case 'trash_empty':
+            $data['trash_plans'] = [];
+            foreach ($data['plans'] as &$x) $x['trash'] = [];
+            unset($x);
+            if (isset($con)) $con['trash'] = [];
+            $out['msg'] = 'Papierkorb geleert.';
+            break;
 
         // ----- Ausgaben -----
         case 'exp_save':
@@ -397,6 +438,8 @@ function con_do(array &$data, string $cid, array $p, int $uid = 0): array {
                 // Bisherige Ausgaben „für alle“ bleiben bei den bisherigen Personen – die neue Person zahlt nicht rückwirkend mit
                 foreach ($con['expenses'] as &$e) if (!$e['split']) $e['split'] = $pids;
                 unset($e);
+                foreach ($con['trash'] as &$t) con_freeze_split($t['item'], $pids);
+                unset($t);
                 $con['people'][] = ['id' => con_id('u'), 'name' => $name, 'me' => false];
             } else { $i = con_item_index($con['people'], $id); if ($i !== null) $con['people'][$i]['name'] = $name; }
             $tab = 'group';
@@ -406,16 +449,10 @@ function con_do(array &$data, string $cid, array $p, int $uid = 0): array {
             if ($i === null || !empty($con['people'][$i]['me'])) throw new InvalidArgumentException('Dich selbst kannst du nicht entfernen.');
             foreach ($con['settlements'] as $s) if ($s['from'] === $id || $s['to'] === $id) throw new InvalidArgumentException('Zu dieser Person gibt es Ausgleichszahlungen – bitte erst im Verlauf löschen.');
             array_splice($con['people'], $i, 1);
-            foreach ($con['expenses'] as &$e) {
-                if ($e['payer'] === $id) $e['payer'] = $me;
-                if (in_array($id, $e['split'], true)) { $e['split'] = array_values(array_diff($e['split'], [$id])); if (!$e['split']) $e['split'] = [$me]; }
-                if (isset($e['split_values'][$id])) {
-                    if ($e['split_mode'] !== 'shares') $e['split_values'][$me] = (int)($e['split_values'][$me] ?? 0) + (int)$e['split_values'][$id];
-                    unset($e['split_values'][$id]);
-                    if ($e['split_mode'] !== 'equal') $e['split'] = array_keys($e['split_values']) ?: [$me];
-                }
-            }
+            foreach ($con['expenses'] as &$e) con_drop_person($e, $id, $me);
             unset($e);
+            foreach ($con['trash'] as &$t) con_drop_person($t['item'], $id, $me);
+            unset($t);
             $tab = 'group';
             $out['msg'] = 'Person entfernt – ihre Ausgaben zählen jetzt für dich.';
             break;
@@ -578,7 +615,7 @@ function con_do(array &$data, string $cid, array $p, int $uid = 0): array {
             break;
         case 'import_apply':
             require_once __DIR__ . '/io.php';
-            $n = con_import_merge($data, con_import_parse((string)base64_decode(con_in($p, 'payload', 4000000), true)));
+            $n = con_import_merge($data, con_import_parse(con_payload_decode(con_in($p, 'payload', 15000000))));
             $out['msg'] = $n . ' Plan/Pläne importiert. Vorhandenes wurde nicht verändert.';
             $out['cid'] = $data['active'];
             $tab = 'overview';
@@ -607,7 +644,7 @@ function con_do(array &$data, string $cid, array $p, int $uid = 0): array {
             require_once __DIR__ . '/../calendar.php';
             $ev = cal_event_from_post(['title' => $con['icon'] . ' ' . $con['name'], 'all_day' => 1, 'start_date' => $con['start'], 'end_date' => $con['end'] ?: $con['start'],
                                        'location' => trim($con['venue'] . ', ' . $con['city'], ', '), 'url' => $con['website'], 'private' => 1,
-                                       'description' => 'Aus dem GhostPlaner' . ($con['hotel'] ? "\nHotel: " . $con['hotel'] : '')]);
+                                       'description' => 'Aus dem GhostPlaner']);   // die Unterkunft bleibt im Planer
             if (!empty($con['cal_id']) && cal_get((int)$con['cal_id'])) { cal_update((int)$con['cal_id'], $ev); $out['msg'] = 'Kalendertermin aktualisiert.'; }
             else { $con['cal_id'] = cal_insert($ev); $out['msg'] = 'Als (privater) Termin in den Kalender eingetragen.'; }
             break;

@@ -52,7 +52,7 @@ tpl_modal_open('budgetModal', 'Budget je Kategorie', 'budget_save'); ?>
     <p class="muted small">Optional: Wie viel möchte ich pro Bereich ausgeben? Die Übersicht zeigt dann, wo ich drüber liege.</p>
     <div class="cn-cbgrid">
         <?php foreach (CON_CATS as $k => [$ic, $n]): ?>
-            <label class="field cn-f"><span><?php echo gn_ui($ic) . ' <span>' . e($n) . '</span>'; ?></span><input type="text" name="cb[<?php echo $k; ?>]" inputmode="decimal" value="<?php echo isset($con['cat_budgets'][$k]) ? e(number_format((float)$con['cat_budgets'][$k], 2, ',', '')) : ''; ?>" placeholder="–"></label>
+            <label class="field cn-f"><span><?php echo gn_ui($ic) . ' <span>' . e($n) . '</span>'; ?></span><input type="text" name="cb[<?php echo $k; ?>]" inputmode="decimal" value="<?php echo isset($con['cat_budgets'][$k]) ? e(number_format((float)$con['cat_budgets'][$k], 2, ',', '')) : ''; ?>"></label>
         <?php endforeach; ?>
     </div>
 <?php tpl_modal_close();
@@ -103,6 +103,6 @@ tpl_modal_open('taskModal', 'Aufgabe', 'task_save'); ?>
 
 tpl_modal_open('importModal', 'JSON importieren', 'import_preview', true); ?>
     <input type="hidden" name="con" value="<?php echo e($con['id']); ?>">
-    <label class="field cn-f">Datei (höchstens 2 MB)<input type="file" name="file" accept=".json,application/json" required></label>
+    <label class="field cn-f">Datei (höchstens 10 MB)<input type="file" name="file" accept=".json,application/json" required></label>
     <p class="muted small">Zuerst kommt eine Vorschau. Vorhandene Pläne werden nie überschrieben.</p>
 <?php tpl_modal_close('Vorschau anzeigen');

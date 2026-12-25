@@ -41,6 +41,6 @@ function con_account_open(int $uid): bool {
 /** Anbindungen in andere Module: eigenes Recht nötig; das Budget gehört allein der Besitzerin */
 function con_may(string $what): bool {
     if ($what === 'budget') return can('budget.access') && page_is_site_owner();
-    if ($what === 'pause') return can('admin.access');
+    if ($what === 'pause') return can('system.manage');
     return $what === 'countdown' ? can('countdown.edit') : ($what === 'calendar' && can('calendar.edit'));
 }

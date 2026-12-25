@@ -4,14 +4,14 @@
  * Con-Rechner: Export (JSON, CSV, ICS) und Import (JSON mit Prüfung). Importierte Daten sind nicht vertrauenswürdig:
  * nur bekannte Felder, feste Grenzen, vorhandene Cons werden nie überschrieben.
  */
-const CON_IMPORT_MAX_BYTES = 2000000;
+const CON_IMPORT_MAX_BYTES = 10000000;
 const CON_EXPORT_FORMAT = 'ghostnode-conplan';   // Kennung bleibt, damit frühere Exporte importierbar sind
 
 function con_export_json(array $data, string $only = ''): string {
     $cons = $data['plans'];
     if ($only !== '') $cons = array_values(array_filter($cons, function ($c) use ($only) { return $c['id'] === $only; }));
     return json_encode(['format' => CON_EXPORT_FORMAT, 'version' => CON_VERSION, 'exported' => date('c'), 'plans' => $cons, 'pack_templates' => $only === '' ? $data['pack_templates'] : []],
-        JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 }
 
 /** Schutz gegen Formel-Einschleusung in Tabellenprogrammen */
@@ -177,7 +177,7 @@ function con_sanitize(array $c): array {
     foreach (con_rows($c['tasks'] ?? [], 500) as $x) $tasks[] = ['id' => con_ident($x['id'] ?? '', 't'), 'title' => con_s($x['title'] ?? '', 150), 'due' => con_date(con_s($x['due'] ?? '', 10)), 'who' => con_s($x['who'] ?? '', 60),
         'repeat' => $status($x['repeat'] ?? '', CON_REPEAT, ''), 'done' => !empty($x['done']), 'done_at' => con_date(con_s($x['done_at'] ?? '', 10)), 'note' => con_s($x['note'] ?? '', 300)];
     $segments = [];   // Reiseabschnitte (neutral; die Übergabe aus der Bahn-Suche folgt)
-    foreach (con_rows($c['segments'] ?? [], 100) as $x) $segments[] = ['id' => con_ident($x['id'] ?? '', 'g'), 'mode' => con_s($x['mode'] ?? '', 20), 'from' => con_s($x['from'] ?? '', 120), 'to' => con_s($x['to'] ?? '', 120),
+    foreach (con_rows($c['segments'] ?? [], 100) as $x) $segments[] = ['id' => con_ident($x['id'] ?? '', 'g'), 'mode' => con_s($x['mode'] ?? '', 60), 'from' => con_s($x['from'] ?? '', 120), 'to' => con_s($x['to'] ?? '', 120),
         'dep' => con_s($x['dep'] ?? '', 25), 'arr' => con_s($x['arr'] ?? '', 25), 'ref' => con_s($x['ref'] ?? '', 60), 'note' => con_s($x['note'] ?? '', 300)];
     $pack = [];
     foreach (con_rows($c['packing'] ?? [], 500) as $x) $pack[] = ['id' => con_ident($x['id'] ?? '', 'p'), 'group' => con_s($x['group'] ?? '', 40) ?: 'Sonstiges', 'text' => con_s($x['text'] ?? '', 150),
@@ -199,10 +199,17 @@ function con_sanitize(array $c): array {
         'rates' => $rates, 'buffer_pct' => con_n($c['buffer_pct'] ?? 0, 0, 100), 'settlements' => $sett, 'trash' => [], 'art' => $status($c['art'] ?? '', CON_ARTS, 'con'), 'archived' => !empty($c['archived']), 'tasks' => $tasks, 'segments' => $segments]);
 }
 
+/** Inhalt der Vorschau zurück aus dem Formular (gzip + Base64, damit auch große Dateien durch das Formular passen) */
+function con_payload_decode(string $payload): string {
+    $raw = (string)base64_decode($payload, true);
+    if (strncmp($raw, "\x1f\x8b", 2) === 0) $raw = (string)@gzdecode($raw, CON_IMPORT_MAX_BYTES + 1);
+    return $raw;
+}
+
 /** Datei prüfen (auch ein Rohstand con_data.json v2/v3). Wirft InvalidArgumentException. */
 function con_import_parse(string $json): array {
     if ($json === '') throw new InvalidArgumentException('Die Datei ist leer oder nicht lesbar.');
-    if (strlen($json) > CON_IMPORT_MAX_BYTES) throw new InvalidArgumentException('Die Datei ist zu groß (höchstens 2 MB).');
+    if (strlen($json) > CON_IMPORT_MAX_BYTES) throw new InvalidArgumentException('Die Datei ist zu groß (höchstens 10 MB).');
     $j = json_decode($json, true, 32);
     if (is_array($j) && !isset($j['plans']) && isset($j['cons'])) $j['plans'] = $j['cons'];   // Rohstand con_data.json
     if (!is_array($j) || !is_array($j['plans'] ?? null) || (isset($j['format']) && $j['format'] !== CON_EXPORT_FORMAT) || (int)($j['version'] ?? 0) < 2 || (int)($j['version'] ?? 0) > CON_VERSION)
@@ -227,6 +234,7 @@ function con_import_parse(string $json): array {
 /** Zusammenführen ohne zu überschreiben: doppelte IDs bekommen neue */
 function con_import_merge(array &$data, array $in): int {
     $have = array_flip(array_column($data['plans'], 'id'));
+    foreach ($data['trash_plans'] ?? [] as $t) $have[$t['item']['id'] ?? ''] = true;   // Rückgängig bleibt eindeutig
     foreach ($in['cons'] as $c) {
         if (isset($have[$c['id']])) $c['id'] = con_id();
         $have[$c['id']] = true;

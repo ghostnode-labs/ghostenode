@@ -128,6 +128,9 @@ function con_date(string $s): string {
     return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $s, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]) ? $s : '';
 }
 
+function con_days_text(int $n): string { return $n . ($n === 1 ? ' Tag' : ' Tage'); }
+function con_nights_text(int $n): string { return $n . ($n === 1 ? ' Nacht' : ' Nächte'); }
+
 /** Ganze Tage zwischen zwei Daten (UTC, damit Sommerzeit nicht stört) */
 function con_diff_days(string $from, string $to): int {
     $u = new DateTimeZone('UTC');
@@ -321,7 +324,7 @@ function con_headline(array $con, array $r): array {
     $d = $r['days'];
     if ($d['phase'] === 'running') {
         if ($r['left_today'] !== null) return ['label' => $r['left_today'] < 0 ? 'Heute drüber' : 'Heute noch', 'value' => abs($r['left_today']), 'over' => $r['left_today'] < 0,
-            'sub' => 'Tagesbudget ' . con_money($r['daily']) . ' · ' . $d['left'] . ' Tage übrig', 'phase' => 'running'];
+            'sub' => 'Tagesbudget ' . con_money($r['daily']) . ' · ' . con_days_text((int)$d['left']) . ' übrig', 'phase' => 'running'];
         return ['label' => 'Heute ausgegeben', 'value' => $r['spent_today'], 'over' => false, 'sub' => 'Mit einem Budget gibt es ein Tagesbudget.', 'phase' => 'running'];
     }
     if ($d['phase'] === 'after' || $con['status'] === 'done') {

@@ -21,7 +21,7 @@ return [
         $r = con_calc($c);
         $d = $r['days'];
         $head = con_headline($c, $r);
-        $when = $d['phase'] === 'before' ? 'in ' . $d['until'] . ' Tagen' : ($d['phase'] === 'running' ? 'Tag ' . $d['day_no'] : '');
+        $when = $d['phase'] === 'before' ? 'in ' . $d['until'] . ($d['until'] === 1 ? ' Tag' : ' Tagen') : ($d['phase'] === 'running' ? 'Tag ' . $d['day_no'] : '');
         $h = '<a href="planer.php" class="cw"><div class="cw-top"><span class="cw-ic">' . gn_sym((string)$c['icon']) . '</span><div><b class="cw-name" data-no-i18n>' . e($c['name']) . '</b>' . ($when !== '' ? '<small>' . e($when) . '</small>' : '') . '</div></div>'
            . '<div class="cw-head' . ($head['over'] ? ' over' : '') . '"><small>' . e($head['label']) . '</small>' . ($head['value'] !== null ? '<b class="cw-big">' . e(con_money($head['value'])) . '</b>' : '') . '<small>' . e($head['sub']) . '</small></div>';
         if ($r['budget'] > 0) $h .= '<div class="cw-row"><span>Budget</span><b>' . e(con_money($r['my'])) . ' / ' . e(con_money($r['budget'])) . '</b></div><div class="cw-bar"><i style="width:' . min(100, round($r['ratio'])) . '%" class="' . ($r['ratio'] > 100 ? 'over' : ($r['ratio'] > 85 ? 'warn' : '')) . '"></i></div>';

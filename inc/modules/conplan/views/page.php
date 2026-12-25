@@ -14,7 +14,7 @@ $cf = ['con' => $con['id']];
 $today = con_today();
 $de = function (string $x) { return $x ? date('d.m.Y', strtotime($x)) : ''; };
 $when = $con['start'] ? $de($con['start']) . ($con['end'] && $con['end'] !== $con['start'] ? ' – ' . $de($con['end']) : '') : '';
-$phase = ['before' => $d['until'] === 1 ? 'morgen geht\'s los!' : 'noch ' . $d['until'] . ' Tage', 'running' => 'läuft – Tag ' . $d['day_no'] . ' von ' . $d['days'], 'after' => 'vorbei', 'unknown' => 'Datum noch offen'][$d['phase']];
+$phase = ['before' => $d['until'] === 1 ? 'morgen geht\'s los!' : 'noch ' . con_days_text((int)$d['until']), 'running' => 'läuft – Tag ' . $d['day_no'] . ' von ' . $d['days'], 'after' => 'vorbei', 'unknown' => 'Datum noch offen'][$d['phase']];
 $art = CON_ARTS[$con['art']];
 $tabs = array_intersect_key(CON_TABS, array_flip($art['tabs']));
 $tabs = array_replace(array_flip($art['tabs']), $tabs);
@@ -48,7 +48,7 @@ $asset = function (string $f) { return $f . '?v=' . (@filemtime(APP_ROOT . '/' .
         <?php foreach ($data['plans'] as $x): if (!empty($x['archived']) && $x['id'] !== $con['id']) continue; $xd = con_days($x); ?>
             <a href="planer.php?c=<?php echo e(urlencode($x['id'])); ?>" class="cn-pick<?php echo $x['id'] === $con['id'] ? ' on' : ''; ?> st-<?php echo e($x['status']); ?>"<?php echo $x['id'] === $con['id'] ? ' aria-current="page"' : ''; ?>>
                 <span class="cn-pick-ic" aria-hidden="true" data-no-i18n><?php echo gn_sym((string)$x['icon']); ?></span>
-                <span><b data-no-i18n><?php echo e($x['name']); ?></b><small><?php echo $x['start'] ? e($de($x['start'])) : e(CON_STATUS[$x['status']][1]); ?><?php echo $xd['phase'] === 'before' ? ' · in ' . $xd['until'] . ' Tagen' : ''; ?></small></span>
+                <span><b data-no-i18n><?php echo e($x['name']); ?></b><small><?php echo $x['start'] ? e($de($x['start'])) : e(CON_STATUS[$x['status']][1]); ?><?php echo $xd['phase'] === 'before' ? ' · in ' . $xd['until'] . ($xd['until'] === 1 ? ' Tag' : ' Tagen') : ''; ?></small></span>
             </a>
         <?php endforeach; ?>
     </nav>
@@ -58,7 +58,7 @@ $asset = function (string $f) { return $f . '?v=' . (@filemtime(APP_ROOT . '/' .
             <div class="hud-tag">GhostPlaner // <span><?php echo e($art['name']); ?></span> · <?php echo gn_ui(CON_STATUS[$con['status']][0]) . ' <span>' . e(CON_STATUS[$con['status']][1]) . '</span>'; ?></div>
             <h1><span class="cn-icon" aria-hidden="true" data-no-i18n><?php echo gn_sym((string)$con['icon']); ?></span><span data-no-i18n><?php echo e($con['name']); ?></span></h1>
             <div class="cn-sub">
-                <?php if ($when): ?><span><?php echo gn_ui('kalender') . ' ' . e($when); ?></span><?php if ($d['days']): ?><span><?php echo $d['days']; ?> Tage / <?php echo $d['nights']; ?> Nächte</span><?php endif; endif; ?>
+                <?php if ($when): ?><span><?php echo gn_ui('kalender') . ' ' . e($when); ?></span><?php if ($d['days']): ?><span><?php echo e(con_days_text((int)$d['days']) . ' / ' . con_nights_text((int)$d['nights'])); ?></span><?php endif; endif; ?>
                 <span class="cn-phase ph-<?php echo e($d['phase']); ?>"><?php echo e($phase); ?></span>
                 <?php if ($con['city'] || $con['venue']): ?><span><?php echo gn_ui('ort'); ?> <span data-no-i18n><?php echo e(trim($con['venue'] . ', ' . $con['city'], ', ')); ?></span></span><?php endif; ?>
                 <?php if ($con['website']): ?><a href="<?php echo e($con['website']); ?>" target="_blank" rel="noopener noreferrer">Webseite ↗</a><?php endif; ?>
@@ -100,7 +100,7 @@ $asset = function (string $f) { return $f . '?v=' . (@filemtime(APP_ROOT . '/' .
     </nav>
 
     <?php foreach (array_keys($tabs) as $k): ?>
-        <section class="cn-pane" id="pane-<?php echo $k; ?>" data-pane="<?php echo $k; ?>" role="tabpanel" aria-labelledby="tab-<?php echo $k; ?>"<?php echo $k === 'overview' ? '' : ' hidden'; ?>>
+        <section class="cn-pane" id="pane-<?php echo $k; ?>" data-pane="<?php echo $k; ?>" role="tabpanel" aria-labelledby="tab-<?php echo $k; ?>"<?php echo $k === ($estimate_q !== null ? 'start' : 'overview') ? '' : ' hidden'; ?>>
             <?php require __DIR__ . '/' . $k . '.php'; ?>
         </section>
     <?php endforeach; ?>

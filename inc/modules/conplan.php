@@ -28,6 +28,9 @@ const CON_RATE_PER_MIN = 120;
 const CON_FEED_PER_MIN = 30;
 /** Planarten: Name, Standard-Zeichen, Reiter, Packgruppen, Aufgaben-Vorlage */
 const CON_TABS = ['overview' => 'Übersicht', 'expenses' => 'Ausgaben', 'group' => 'Ausgleich', 'start' => 'Schnellstart', 'calc' => 'Rechner', 'schedule' => 'Zeitplan', 'bahn' => 'Bahn', 'tasks' => 'Aufgaben', 'pack' => 'Packliste', 'wish' => 'Wunschliste', 'notes' => 'Notizen', 'compare' => 'Vergleich'];
+const CON_TRASH_DAYS = 30;
+const CON_PAGE_SIZE = 100;   // Ausgaben je Stück in der Liste
+
 const CON_ARTS = [
     'con'    => ['name' => 'Con', 'icon' => '🎪', 'tabs' => ['overview', 'expenses', 'group', 'start', 'calc', 'schedule', 'bahn', 'tasks', 'pack', 'wish', 'notes', 'compare'],
                  'pack' => ['Dokumente', 'Technik', 'Kleidung', 'Fursuit', 'Hygiene', 'Con-Kram'],

@@ -118,9 +118,37 @@ function con_upgrade(array $raw, bool $archives = false): array {
     $data += ['active' => '', 'imported' => [], 'pack_templates' => [], 'trash_plans' => []];
     $data['plans'] = array_map($v < 3 ? 'con_upgrade_con' : 'con_fill', $data['plans']);
     $data['version'] = CON_VERSION;
+    con_prune_trash($data);
     if ($archives) con_import_archives($data);
     if (con_index($data, (string)$data['active']) === null) $data['active'] = $data['plans'][0]['id'] ?? '';
     return $data;
+}
+
+/** Papierkorb-Frist: Gelöschtes verschwindet nach CON_TRASH_DAYS endgültig */
+function con_prune_trash(array &$data): bool {
+    $old = time() - CON_TRASH_DAYS * 86400;
+    $keep = function (array $list) use ($old) { return array_values(array_filter($list, function ($t) use ($old) { return (int)($t['at'] ?? time()) >= $old; })); };
+    $changed = false;
+    if (isset($data['trash_plans'])) { $n = $keep($data['trash_plans']); if (count($n) !== count($data['trash_plans'])) { $data['trash_plans'] = $n; $changed = true; } }
+    foreach ($data['plans'] ?? [] as $i => $p) {
+        $n = $keep($p['trash'] ?? []);
+        if (count($n) !== count($p['trash'] ?? [])) { $data['plans'][$i]['trash'] = $n; $changed = true; }
+    }
+    return $changed;
+}
+
+/** Tägliches Aufräumen (inc/core/tasks.php): abgelaufene Papierkorb-Einträge auch ohne neue Änderung entfernen */
+function con_purge_trash(): int {
+    $n = 0;
+    foreach (site_db()->query('SELECT user_id FROM planer_accounts')->fetchAll(PDO::FETCH_COLUMN) as $uid) {
+        try {
+            [$arr] = con_read((int)$uid);
+            if (!con_prune_trash($arr)) continue;
+            con_transaction((int)$uid, function (array &$d) {});
+            $n++;
+        } catch (Throwable $e) { error_log('GhostPlaner Aufräumen: ' . get_class($e)); }
+    }
+    return $n;
 }
 
 /** Datei je Konto aus der Zeit vor den Tabellen (wird nur noch gelesen) */
@@ -220,6 +248,7 @@ function con_delete_user(int $uid): void {
 function con_export_user(int $uid): array {
     [$data, $from] = con_read($uid);
     if (!$from['db'] && !$data) return [];
+    con_prune_trash($data);
     $st = site_db()->prepare('SELECT created FROM planer_feeds WHERE user_id = ?'); $st->execute([$uid]);
     $feed = $st->fetchColumn(); $st->closeCursor();
     return $data + ['kalender_abo_seit' => $feed === false ? null : date('c', (int)$feed)];
@@ -284,6 +313,7 @@ function con_write(int $uid, array $data, array $from, int $minute, int $hits): 
         $pos = $db->prepare('UPDATE planer_plans SET pos = ? WHERE user_id = ? AND id = ?');
         foreach ($plans as $i => $p) {
             $id = (string)$p['id'];
+            if (isset($keep[$id])) throw new ConStoreError('Zwei Pläne haben dieselbe Nummer – nichts geändert.');
             $json = json_encode($p, $flags);
             if ($json === false) throw new ConStoreError('Die Planer-Daten konnten nicht gespeichert werden.');
             $keep[$id] = true;

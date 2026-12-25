@@ -74,8 +74,18 @@ $con = ['id' => ''];
     </div>
     <p class="empty-msg" id="planNone" hidden>Kein Plan passt zur Suche.</p>
 
-    <?php if ($uid): ?>
+    <?php if ($uid):
+        $nPlans = count($data['trash_plans']);
+        $nExp = array_sum(array_map(function ($p) { return count($p['trash']); }, $data['plans'])); ?>
     <div class="cn-grid nx-masonry">
+        <?php if ($nPlans + $nExp): ?>
+        <div class="panel sz-xl">
+            <h2 class="panel-title">Papierkorb</h2>
+            <p class="muted small">Gelöschtes bleibt 30 Tage im Papierkorb, dann wird es endgültig entfernt.</p>
+            <p><span><?php echo $nPlans; ?> Pläne und <?php echo $nExp; ?> Ausgaben im Papierkorb.</span></p>
+            <div class="cn-exp-acts"><?php echo con_btn('trash_empty', ['from' => 'list'], gn_ui('loeschen') . ' Papierkorb leeren', '', 'btn btn-sm btn-danger', 'Den Papierkorb endgültig leeren?'); ?></div>
+        </div>
+        <?php endif; ?>
         <div class="panel sz-xl">
             <h2 class="panel-title">Kalender-Abo</h2>
             <p class="muted small">Alle nicht archivierten Pläne mit Programm, fälligen Aufgaben und Zahlungen als Abo für den Handy-Kalender. Wer die Adresse kennt, kann die Termine lesen. Standard ist aus.</p>
@@ -102,7 +112,7 @@ $con = ['id' => ''];
     <label class="cn-chk"><input type="checkbox" name="template" value="1"> Mit Vorlage (Packliste und Aufgaben)</label>
 <?php tpl_modal_close('Anlegen');
     tpl_modal_open('importModal', 'JSON importieren', 'import_preview', true); ?>
-    <label class="field cn-f">Datei (höchstens 2 MB)<input type="file" name="file" accept=".json,application/json" required></label>
+    <label class="field cn-f">Datei (höchstens 10 MB)<input type="file" name="file" accept=".json,application/json" required></label>
     <p class="muted small">Zuerst kommt eine Vorschau. Vorhandene Pläne werden nie überschrieben.</p>
 <?php tpl_modal_close('Vorschau anzeigen');
 endif; ?>

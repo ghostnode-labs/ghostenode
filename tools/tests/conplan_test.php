@@ -328,7 +328,7 @@ t(throws(function () use ($do, $RICH) { $do(['action' => 'con_undelete', 'id' =>
 $res = $do(['action' => 'estimate_apply', 'name' => 'B', 'ticket' => '5', 'target' => $ownPlan['id']], $RICH, '');
 $do(['action' => 'notes_save', 'notes' => 'von B'], $RICH, $res['cid']);
 t($stored($OWNER) === $before && con_load($RICH)['plans'][0]['notes'] === 'von B' && $res['cid'] !== $ownPlan['id'], 'zweites Konto ändert nie die Daten des ersten');
-t(strpos(con_export_json(con_load($RICH), $ownPlan['id']), '"plans": []') !== false, 'Export fremder Plan-Nummer ist leer');
+t(strpos(con_export_json(con_load($RICH), $ownPlan['id']), '"plans":[]') !== false, 'Export fremder Plan-Nummer ist leer');
 t(throws(function () { con_load(0); }, 'ConStoreError'), 'ohne Konto-Nummer kein Zugriff');
 
 // ================= Planarten & Aufgaben =================
@@ -609,6 +609,7 @@ t($c === 303 && con_feed_serve($new)[0] === 404 && !con_feed_info($OWNER), 'wide
 
 // ================= Verbindung aus der Bahn-Suche übernehmen =================
 require_once $root . '/inc/modules/bahn.php';
+set_setting('bahn_on', '1');   // ausgeliefert ist die Bahn-Suche aus
 $halt = function (string $n, string $zeit, string $gleis = '') { return ['halt' => ['name' => $n, 'zone' => 'Europe/Berlin'], 'soll' => $zeit, 'ist' => null, 'gleis_soll' => $gleis, 'gleis_ist' => $gleis]; };
 $reise = ['format' => 'ghostnode.reise', 'version' => BAHN_REISE_VERSION, 'nach' => ['name' => 'Zielstadt'], 'abschnitte' => [
     ['art' => 'fahrt', 'verkehrsmittel' => 'ICE', 'linie' => '<b>7</b>', 'ab' => $halt('<img src=x onerror=1>', '2027-03-01T23:30:00+01:00', '4'), 'an' => $halt('Mitte', '2027-03-02T01:00:00+01:00')],
@@ -650,8 +651,136 @@ $send('o', bahn_sign($packed));
 t($stored($OWNER) === $before, 'Bahn-Suche aus: keine Übernahme');
 set_setting('bahn_on', '1');
 
+// ================= Nachbesserungen nach der Prüfung =================
+// keine wörtlichen Unicode-Folgen in den Texten; Kalender mit echten Zeichen
+$bad = [];
+foreach (array_merge(["$root/planer.php", "$root/conplan.php", "$root/inc/modules/conplan.php", "$root/assets/js/conplan.js"], glob("$root/inc/modules/conplan/*.php"), glob("$root/inc/modules/conplan/views/*.php"), glob("$root/widgets/conplan/*"), [__FILE__]) as $f)
+    if (preg_match('/\\\\u[0-9a-fA-F]{4}/', (string)file_get_contents($f))) $bad[] = basename($f);
+t($bad === [], 'keine wörtlichen Unicode-Folgen in conplan-Dateien ' . implode(',', $bad));
+$ics = con_export_ics(con_fill(con_blank(['expenses' => [['id' => 'e1', 'title' => 'Hotel', 'status' => 'open', 'due' => '2027-02-01', 'cents' => 100]], 'schedule' => [['id' => 's1', 'date' => '2027-02-02', 'time' => '10:00', 'end' => '', 'title' => 'Parade', 'place' => '', 'note' => '', 'fav' => true]]])));
+t(strpos($ics, 'SUMMARY:Fällig: Hotel') !== false && strpos($ics, 'SUMMARY:★ Parade') !== false, 'ICS: „Fällig:“ und „★“ als Zeichen');
+
+$reset();
+$M = $RICH;
+$mine = function () use ($M) { return con_load($M); };
+$cid = $do(['action' => 'plan_new', 'name' => 'Alt'], $M, '')['cid'];
+$js = con_export_json($mine());
+t(strpos($js, "\n") === false, 'Export ohne Einrückung');
+$do(['action' => 'con_delete'], $M, $cid);
+$do(['action' => 'import_apply', 'payload' => base64_encode(gzencode($js))], $M, '');
+$d = $mine();
+t(count($d['plans']) === 1 && $d['plans'][0]['id'] !== $cid, 'Import nach Löschen bekommt eine neue Nummer (Papierkorb bleibt eindeutig)');
+// ältere Stände: Nummer trotzdem belegt
+con_transaction($M, function (array &$d) use ($cid) { $d['plans'][0]['id'] = $cid; $d['active'] = $cid; });
+$do(['action' => 'con_undelete', 'id' => $cid], $M, '');
+$d = $mine();
+t(count($d['plans']) === 2 && $d['plans'][0]['id'] !== $d['plans'][1]['id'], 'Rückgängig bei belegter Nummer: neue Nummer, nichts überschrieben');
+t(throws(function () use ($M) { con_transaction($M, function (array &$d) { $d['plans'][] = $d['plans'][0]; }); }, 'ConStoreError') && count($mine()['plans']) === 2, 'Speichern lehnt doppelte Nummern ab');
+
+// Eingaben: Listen und kaputtes UTF-8 sauber ablehnen
+$cid = $mine()['plans'][0]['id'];
+foreach ([['action' => 'exp_save', 'title' => 'x', 'amount' => '1', 'category' => ['a']], ['action' => 'con_status', 'status' => ['a']], ['action' => 'exp_save', 'title' => 'x', 'amount' => '1', 'split_mode' => 'shares', 'split_val' => ['me' => ['a']]], ['action' => 'notes_save', 'notes' => ['x']], ['action' => 'pack_tpl_save', 'name' => "x\xffy"]] as $post)
+    t(throws(function () use ($do, $post, $M, $cid) { $do($post, $M, $cid); }), 'sauber abgelehnt: ' . $post['action']);
+
+// exp_save wie exp_status
+$do(['action' => 'exp_save', 'title' => 'Hotel', 'amount' => '100', 'status' => 'open'], $M, $cid);
+$eid = $mine()['plans'][0]['expenses'][0]['id'];
+$do(['action' => 'exp_payment', 'id' => $eid, 'amount' => '40'], $M, $cid);
+t(throws(function () use ($do, $M, $cid, $eid) { $do(['action' => 'exp_save', 'id' => $eid, 'title' => 'Hotel', 'amount' => '100', 'status' => 'planned'], $M, $cid); }), 'Bearbeiten: „geplant“ trotz Teilzahlung abgelehnt');
+t(throws(function () use ($do, $M, $cid, $eid) { $do(['action' => 'exp_save', 'id' => $eid, 'title' => 'Hotel', 'amount' => '40', 'status' => 'open'], $M, $cid); }), 'Bearbeiten: voll gezahlt, aber „offen“ abgelehnt');
+
+// Papierkorb: „für alle“ friert ein, Person-Entfernen wirkt auch dort, Frist und Leeren
+$do(['action' => 'person_save', 'name' => 'Alex'], $M, $cid);
+$do(['action' => 'exp_save', 'title' => 'Alle', 'amount' => '30'], $M, $cid);
+$x = $mine()['plans'][0]; $all = end($x['expenses'])['id'];
+$do(['action' => 'exp_delete', 'id' => $all], $M, $cid);
+$do(['action' => 'person_save', 'name' => 'Robin'], $M, $cid);
+$do(['action' => 'exp_undelete', 'id' => $all], $M, $cid);
+$x = $mine()['plans'][0]; $back = $x['expenses'][con_item_index($x['expenses'], $all)];
+$robin = end($x['people'])['id'];
+t(count(con_weights($x, $back)) === 2 && !isset(con_weights($x, $back)[$robin]), 'Gelöschte „für alle“-Ausgabe bleibt bei den damaligen Personen');
+$do(['action' => 'exp_save', 'title' => 'nur Robin', 'amount' => '10', 'split' => [$robin]], $M, $cid);
+$x = $mine()['plans'][0]; $rob = end($x['expenses'])['id'];
+$do(['action' => 'exp_delete', 'id' => $rob], $M, $cid);
+$do(['action' => 'person_delete', 'id' => $robin], $M, $cid);
+$do(['action' => 'exp_undelete', 'id' => $rob], $M, $cid);
+$x = $mine()['plans'][0];
+t(!isset(con_weights($x, $x['expenses'][con_item_index($x['expenses'], $rob)])[$robin]), 'Entfernte Person taucht auch im Papierkorb nicht wieder auf');
+$do(['action' => 'exp_delete', 'id' => $rob], $M, $cid);
+con_transaction($M, function (array &$d) { $d['plans'][0]['trash'][0]['at'] = time() - 31 * 86400; $d['trash_plans'][] = ['item' => con_blank(['name' => 'uralt']), 'at' => time() - 40 * 86400]; });
+$raw = (int)$db->query('SELECT COUNT(*) FROM planer_accounts WHERE user_id = ' . (int)$M)->fetchColumn();
+t($raw === 1 && !in_array('uralt', array_column(array_column($mine()['trash_plans'], 'item'), 'name'), true) && !$mine()['plans'][0]['trash'], 'Papierkorb: älter als 30 Tage ist weg');
+$do(['action' => 'exp_delete', 'id' => $all], $M, $cid);
+$st = $db->prepare('SELECT data FROM planer_plans WHERE user_id = ? AND id = ?'); $st->execute([$M, $cid]); $row = json_decode((string)$st->fetchColumn(), true); $st->closeCursor();
+$row['trash'][0]['at'] = time() - 31 * 86400;
+$db->prepare('UPDATE planer_plans SET data = ? WHERE user_id = ? AND id = ?')->execute([json_encode($row), $M, $cid]);
+t(con_purge_trash() === 1 && strpos($stored($M), 'Alle') === false, 'tägliches Aufräumen entfernt Abgelaufenes auch ohne Änderung');
+$do(['action' => 'exp_save', 'title' => 'weg', 'amount' => '1'], $M, $cid);
+$x = $mine()['plans'][0]; $w = end($x['expenses'])['id'];
+$do(['action' => 'exp_delete', 'id' => $w], $M, $cid);
+$do(['action' => 'plan_new', 'name' => 'Zwei'], $M, '');
+$do(['action' => 'con_delete'], $M, $mine()['plans'][1]['id']);
+$do(['action' => 'trash_empty'], $M, '');
+$d = $mine();
+t(!$d['trash_plans'] && !array_filter(array_column($d['plans'], 'trash')), 'Papierkorb leeren: Pläne und Ausgaben');
+
+// Verkehrsmittel und große Dateien
+$long = str_repeat('V', 60);
+$imp = con_import_parse(json_encode(['format' => CON_EXPORT_FORMAT, 'version' => 3, 'plans' => [['name' => 'S', 'segments' => [['mode' => $long . 'x']], 'notes' => str_repeat('n', 100)]]]));
+t($imp['cons'][0]['segments'][0]['mode'] === $long, 'Verkehrsmittel: 60 Zeichen bleiben');
+$big = json_encode(['format' => CON_EXPORT_FORMAT, 'version' => 3, 'plans' => [['name' => 'groß']], 'x' => str_repeat('y', 5000000)]);
+t(count(con_import_parse($big)['cons']) === 1 && throws(function () { con_import_parse(str_repeat(' ', CON_IMPORT_MAX_BYTES + 1)); }), 'Import bis 10 MB, darüber abgelehnt');
+t(con_payload_decode(base64_encode(gzencode($big))) === $big, 'Vorschau-Inhalt wird gepackt übertragen');
+
+// Pause nur mit „System verwalten“, Kalender ohne Unterkunft
+$HALF = auth_create('half' . bin2hex(random_bytes(3)), $pw, $mkrole(['admin.access', 'planer.use']), 'Halb');
+$as($HALF); $p1 = con_may('pause'); $as($ADMIN2); $p2 = con_may('pause'); $as(null);
+t(!$p1 && $p2, 'Planer pausieren braucht system.manage');
+$src = (string)file_get_contents("$root/inc/modules/conplan/actions.php");
+t(strpos($src, "'description' => 'Aus dem GhostPlaner']") !== false && strpos($src, 'Hotel: ') === false, 'Unterkunft geht nicht in den Webseiten-Kalender');
+
+// Seitenregister: alter Standardname wird einmal umgestellt, eigener Titel bleibt
+pages_sync();
+$db->exec("UPDATE pages SET title = 'Con-Rechner', description = 'Budget & Planung für Conventions' WHERE slug = 'planer.php'");
+pages_sync();
+$row = $db->query("SELECT title, description FROM pages WHERE slug = 'planer.php'")->fetch(PDO::FETCH_ASSOC);
+t($row['title'] === PAGE_DEFAULTS['planer.php'][0] && $row['description'] === PAGE_DEFAULTS['planer.php'][2], 'Titel und Beschreibung „Con-Rechner“ werden umgestellt');
+$db->exec("UPDATE pages SET title = 'Mein Planer' WHERE slug = 'planer.php'"); pages_sync();
+t($db->query("SELECT title FROM pages WHERE slug = 'planer.php'")->fetchColumn() === 'Mein Planer', 'eigener Titel bleibt');
+
+// Oberfläche über HTTP
+$reset(); $http('/__login?uid=' . $M, 'r3');
+$aid = $do(['action' => 'plan_new', 'name' => 'Projekt', 'art' => 'alltag'], $M, '')['cid'];
+$do(['action' => 'task_save', 'title' => 'T', 'due' => date('Y-m-d')], $M, $aid);
+[$c, $pg] = $http('/planer.php?c=' . $aid, 'r3');
+t($c === 200 && !preg_match('/data-tabjump="(pack|wish|start|calc)"/', $pg), 'keine Verweise auf Reiter, die es hier nicht gibt');
+t(strpos($pg, 'Plan und Wirklichkeit') === false && strpos($pg, 'Budgets je Kategorie') !== false && strpos($pg, 'Noch keine Termine.') !== false, 'ohne Kosten: keine leere Vergleichskarte, passender Leertext');
+$oid = $do(['action' => 'plan_new', 'name' => 'Kurz', 'art' => 'con', 'start' => date('Y-m-d', time() + 86400 * 1), 'end' => date('Y-m-d', time() + 86400 * 1)], $M, '')['cid'];
+[$c, $pg] = $http('/planer.php?c=' . $oid, 'r3');
+t(strpos($pg, '1 Tag / 0 Nächte') !== false && !preg_match('/\b1 Tage\b/', $pg), '„1 Tag“ in der Einzahl');
+preg_match('/name="_csrf" value="([^"]+)"/', $pg, $m3);
+$before = $stored($M);
+[$c, $pg] = $http('/planer.php?c=' . $oid, 'r3', ['action' => 'estimate', 'con' => $oid, '_csrf' => $m3[1] ?? '', 'ticket' => '50', 'persons' => '1', 'nights' => '1', 'buffer' => '0', 'food_day' => '0']);
+t($c === 200 && preg_match('/data-est-total>50,00/', $pg) === 1 && $stored($M) === $before, 'Schnellstart rechnet per POST und speichert nichts');
+[$c, $pg] = $http('/planer.php?c=' . $oid . '&est=1&ticket=50', 'r3');
+t(strpos($pg, 'data-est-total') === false, 'Werte in der Adresse werden nicht gerechnet');
+[$c, , $hd] = $http('/planer.php?c=' . $oid, 'r3', ['action' => 'exp_save', 'con' => $oid, '_csrf' => $m3[1] ?? '', 'title' => 'x', 'amount' => '1', 'category' => ['a']]);
+t($c === 303 && stripos($hd, 'error=') !== false, 'Liste statt Feld: Fehlermeldung statt Serverfehler');
+con_transaction($M, function (array &$d) use ($oid) { $p = &$d['plans'][con_index($d, $oid)]; for ($i = 0; $i < 250; $i++) $p['expenses'][] = con_exp_fill(['id' => "l$i", 'title' => "Lang $i", 'amount' => 1, 'cents' => 100, 'date' => '2027-01-01', 'status' => 'paid']); });
+[$c, $p1] = $http('/planer.php?c=' . $oid, 'r3');
+[$c, $p2] = $http('/planer.php?c=' . $oid . '&n=200', 'r3');
+[$c, $p3] = $http('/planer.php?c=' . $oid . '&n=250', 'r3');
+t(substr_count($p1, 'class="cn-exp panel') === 100 && substr_count($p2, 'class="cn-exp panel') === 200 && substr_count($p3, 'class="cn-exp panel') === 250 && strpos($p1, 'id="expMore"') !== false && strpos($p3, 'id="expMore"') === false, 'lange Ausgabenliste in Stücken (100, mehr, alle)');
+t(strlen($p1) < strlen($p3) / 2, 'Seite mit langer Liste bleibt klein (' . round(strlen($p1) / 1e6, 2) . ' MB statt ' . round(strlen($p3) / 1e6, 2) . ' MB)');
+[$c, $pg] = $http('/planer.php?c=' . $oid . '&n=250', 'r3', ['action' => 'exp_delete', 'con' => $oid, 'id' => 'l1', '_csrf' => $m3[1] ?? '', 'tab' => 'expenses']);
+t($c === 303, 'Ändern bei langer Liste');
+[$c, $pg] = $http('/planer.php', 'r3');
+t(strpos($pg, 'Papierkorb leeren') !== false && strpos($pg, '30 Tage') !== false, 'Start-Ansicht: Papierkorb mit Frist');
+t(strpos((string)file_get_contents("$root/datenschutz.php"), 'Webserver-Protokoll') !== false, 'Datenschutz nennt die Kalender-Adresse im Protokoll');
+
 // ================= Datenauskunft, Konto löschen =================
 require_once $root . '/inc/modules/me.php';
+con_transaction($OWNER, function (array &$d) { $d['plans'][] = con_fill(con_blank(['name' => 'GeheimerPlanDerBesitzerin'])); });
 con_transaction($RICH, function (array &$d) { $d['plans'][] = con_fill(con_blank(['name' => 'Wird gelöscht'])); });
 $exp = me_export(user_load($RICH));
 t(isset($exp['ghostplaner']['plans']) && count($exp['ghostplaner']['plans']) >= 1 && strpos(json_encode($exp['ghostplaner']), 'GeheimerPlanDerBesitzerin') === false && !isset($exp['ghostplaner']['hash']), 'Datenauskunft: eigene Pläne, keine fremden');

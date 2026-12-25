@@ -478,3 +478,23 @@ Aufgabe bis #	Task due #	Tâche avant le #	タスク期限 #
 Tabelle je Plan	Table per plan	Tableau par projet	プランごとの表
 Event-Kram	Event stuff	Affaires d'événement	イベント用品
 Der Speicherplatz im GhostPlaner ist voll – bitte zuerst etwas löschen.	Your GhostPlanner storage is full – please delete something first.	L'espace GhostPlanner est plein – supprime d'abord quelque chose.	GhostPlannerの容量がいっぱいです。先に何か削除してください。
+Ungültige Eingabe.	Invalid input.	Saisie non valide.	入力が正しくありません。
+Gelöschtes bleibt 30 Tage im Papierkorb, dann wird es endgültig entfernt.	Deleted items stay in the trash for 30 days, then they are removed for good.	Les éléments supprimés restent 30 jours dans la corbeille, puis sont effacés définitivement.	削除した項目は30日間ごみ箱に残り、その後完全に削除されます。
+# Pläne und # Ausgaben im Papierkorb.	# plans and # expenses in the trash.	# projets et # dépenses dans la corbeille.	ごみ箱：プラン#件、支出#件
+Den Papierkorb endgültig leeren?	Empty the trash for good?	Vider définitivement la corbeille ?	ごみ箱を完全に空にしますか？
+Papierkorb geleert.	Trash emptied.	Corbeille vidée.	ごみ箱を空にしました。
+Die Datei ist größer, als dieser Server beim Hochladen annimmt.	The file is larger than this server accepts for uploads.	Le fichier dépasse la taille acceptée par ce serveur.	このサーバーがアップロードを受け付けるサイズを超えています。
+Datei (höchstens 10 MB)	File (10 MB at most)	Fichier (10 Mo maximum)	ファイル（最大10MB）
+Die Datei ist zu groß (höchstens 10 MB).	The file is too large (10 MB at most).	Fichier trop volumineux (10 Mo maximum).	ファイルが大きすぎます（最大10MB）。
+# von # Ausgaben angezeigt	# of # expenses shown	# dépenses affichées sur #	支出#/#件を表示
+Alle anzeigen	Show all	Tout afficher	すべて表示
+# Tag / # Nacht	# day / # night	# jour / # nuit	#日間 / #泊
+# Tag / # Nächte	# day / # nights	# jour / # nuits	#日間 / #泊
+# Tage / # Nacht	# days / # night	# jours / # nuit	#日間 / #泊
+noch # Tag	# day to go	encore # jour	あと#日
+in # Tag	in # day	dans # jour	#日後
+# Tag übrig	# day left	# jour restant	残り#日
+Je Tag (# Tag)	Per day (# day)	Par jour (# jour)	1日あたり（#日）
+Noch nichts geplant. Abfahrt, Unterkunft, Ausflüge, Rückfahrt … alles hier eintragen.	Nothing planned yet. Departure, accommodation, trips, return … enter it all here.	Rien de prévu. Départ, hébergement, excursions, retour … saisis tout ici.	予定はまだありません。出発、宿、観光、帰路などをここに入力します。
+Noch kein Ablauf. Aufbau, Programmpunkte, Abbau … alles hier eintragen.	No schedule yet. Setup, programme items, teardown … enter it all here.	Pas encore de déroulé. Montage, programme, démontage … saisis tout ici.	進行表はまだありません。準備、プログラム、撤収などをここに入力します。
+Noch keine Termine. Treffen, Fristen, Lieferungen … alles hier eintragen.	No dates yet. Meetings, deadlines, deliveries … enter it all here.	Aucune date. Rendez-vous, échéances, livraisons … saisis tout ici.	予定はまだありません。打ち合わせ、期限、配送などをここに入力します。

@@ -263,6 +263,7 @@ function tasks_cleanup(): string {
     try { $st = $db->prepare('DELETE FROM vpn_versuche WHERE ts < ?'); $st->execute([time() - LOG_IP_KEEP_DAYS * 86400]); $n['VPN-Versuche'] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle fehlt */ }
     try { require_once APP_ROOT . '/inc/modules/ghosttranslate.php'; $n['Übersetzer'] = gt_purge(); } catch (Throwable $e) { /* GhostTranslate: Ergebnis 7 Tage, Zähler 40 Tage */ }
     try { require_once APP_ROOT . '/inc/modules/bahn.php'; $n['Fahrplan'] = bahn_purge(); } catch (Throwable $e) { /* GhostPlaner Bahn: Ergebnisse wenige Minuten, Zähler 2 Tage */ }
+    try { require_once APP_ROOT . '/inc/modules/conplan.php'; $n['Planer-Papierkorb'] = con_purge_trash(); } catch (Throwable $e) { /* GhostPlaner: Frist 30 Tage */ }
     $n['Bremsen'] = 0;
     foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) if ((int)@filemtime($f) < time() - 86400 && @unlink($f)) $n['Bremsen']++;
     try {

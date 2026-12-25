@@ -1,22 +1,22 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
-/** Schnellstart: „Was kostet mich die Con?“ – GET rechnet nur (ohne zu speichern), erst „Übernehmen“ speichert. */
+/** Schnellstart: „Was kostet mich die Con?“ – „Ausrechnen“ (POST) rechnet nur, ohne zu speichern, erst „Übernehmen“ speichert. */
 if (!defined('CON_FILE')) { http_response_code(404); exit; }
 $sugg = con_suggestions($data);
-$q = $_GET;
+$q = $estimate_q ?? [];
 $def = ['name' => $con['name'], 'start' => $con['start'], 'end' => $con['end'], 'persons' => (string)max(1, count($con['people'])), 'per_room' => (string)min(2, max(1, count($con['people']))),
         'nights' => (string)($d['nights'] ?: 3), 'travel_mode' => 'bahn', 'buffer' => (string)($con['buffer_pct'] ?: 10), 'consumption' => '6,5'];
 foreach ($sugg as $k => $s) $def[$k] = con_input($s['cents']);
 $val = function (string $k) use ($q, $def) { return is_string($q[$k] ?? null) ? $q[$k] : ($def[$k] ?? ''); };
 $hint = function (string $k) use ($sugg) { return isset($sugg[$k]) ? '<small class="cn-hint"><span>Vorschlag ' . con_money($sugg[$k]['cents']) . ' aus</span> <span data-no-i18n>' . e($sugg[$k]['from']) . '</span></small>' : ''; };
-$est = isset($q['est']) ? con_estimate(con_estimate_input($q)) : null;
+$est = $estimate_q !== null ? con_estimate(con_estimate_input($q)) : null;
 $num = function (string $k, string $label, string $hintKey = '', string $mode = 'decimal') use ($val, $hint) {
     echo '<label class="field cn-f">' . e($label) . '<input type="text" name="' . e($k) . '" inputmode="' . $mode . '" value="' . e($val($k)) . '">' . ($hintKey !== '' ? $hint($hintKey) : '') . '</label>';
 };
 ?>
 <div class="cn-grid nx-masonry">
-    <form method="GET" action="planer.php#start" class="panel sz-m" id="estForm">
-        <input type="hidden" name="c" value="<?php echo e($con['id']); ?>"><input type="hidden" name="est" value="1">
+    <form method="POST" action="planer.php?c=<?php echo e(urlencode($con['id'])); ?>#start" class="panel sz-m" id="estForm">
+        <?php echo con_hidden('estimate', $con, ['tab' => 'start']); ?>
         <h2 class="panel-title">Was kostet mich die Con?</h2>
         <label class="field cn-f">Con (aus der Liste oder frei)<input type="text" name="name" list="conNames" maxlength="80" value="<?php echo e($val('name')); ?>"></label>
         <datalist id="conNames"><?php foreach (con_known_names($data) as $n): ?><option value="<?php echo e($n); ?>"><?php endforeach; ?></datalist>
@@ -44,7 +44,7 @@ $num = function (string $k, string $label, string $hintKey = '', string $mode = 
             <p class="cn-hero-label">Mein Anteil insgesamt</p>
             <p class="cn-hero-value" data-est-total><?php echo con_money($est['my']); ?></p>
             <dl class="cn-dl">
-                <dt>Je Tag (<?php echo (int)$est['in']['days']; ?> Tage)</dt><dd><?php echo con_money($est['per_day']); ?></dd>
+                <dt>Je Tag (<?php echo e(con_days_text((int)$est['in']['days'])); ?>)</dt><dd><?php echo con_money($est['per_day']); ?></dd>
                 <?php if ($est['in']['persons'] > 1): ?><dt>Gruppe gesamt (<?php echo (int)$est['in']['persons']; ?> Personen)</dt><dd><?php echo con_money($est['group']); ?></dd><dt>Je Person</dt><dd><?php echo con_money($est['per_person']); ?></dd><?php endif; ?>
                 <?php foreach ($est['rows'] as $row): ?><dt><?php echo e($row['title']); ?></dt><dd><?php echo con_money($row['mine']); ?></dd><?php endforeach; ?>
                 <dt>Puffer <?php echo (int)$est['in']['buffer']; ?> %</dt><dd><?php echo con_money($est['buffer']); ?></dd>

@@ -127,8 +127,21 @@
         if (empty && items.length) empty.hidden = n > 0;
     }
     if (list) {
-        ['#expCat', '#expStatus', '#expSort'].forEach(s => $(s).addEventListener('change', refreshExp));
-        $('[data-filter="#expList > .cn-exp"]').addEventListener('input', () => setTimeout(refreshExp, 0));
+        let loading = false;
+        const all = () => {   // nur ein Teil angezeigt: erst alles holen, damit Suche und Summe stimmen
+            const more = $('#expMore');
+            if (!more || loading) return;
+            loading = true;
+            fetch(more.dataset.all, { credentials: 'same-origin' }).then(r => r.text()).then(html => {
+                const neu = new DOMParser().parseFromString(html, 'text/html').getElementById('expList');
+                if (!neu) return;
+                list.replaceChildren(...neu.children);
+                more.remove();
+                refreshExp();
+            }).catch(() => { loading = false; });
+        };
+        ['#expCat', '#expStatus', '#expSort'].forEach(s => $(s).addEventListener('change', () => { refreshExp(); all(); }));
+        $('[data-filter="#expList > .cn-exp"]').addEventListener('input', () => { setTimeout(refreshExp, 0); all(); });
         refreshExp();
     }
 
@@ -175,8 +188,8 @@
         let timer = 0, run = 0;
         const calc = () => {
             const me = ++run;
-            const q = new URLSearchParams(new FormData(est));
-            fetch('planer.php?' + q, { credentials: 'same-origin' }).then(r => r.text()).then(html => {
+            const body = new URLSearchParams(new FormData(est));
+            fetch(est.getAttribute('action'), { method: 'POST', credentials: 'same-origin', body }).then(r => r.text()).then(html => {
                 const neu = new DOMParser().parseFromString(html, 'text/html').getElementById('estResult');
                 if (neu && me === run) $('#estResult').innerHTML = neu.innerHTML;
             }).catch(() => { /* der Knopf „Ausrechnen“ geht weiterhin */ });

@@ -282,3 +282,10 @@ label.cn-big > input { font-size: 2rem !important; min-height: 60px !important; 
 @media (pointer: coarse), (max-width: 720px) { .cn-plan h2.panel-title a { min-height: 44px; } }
 .cn-wishes .cn-seg { margin: 0; padding: 10px 12px; overflow-wrap: anywhere; }
 .cn-seg small { display: block; color: var(--text-muted); font-size: .75rem; margin-bottom: 6px; }
+/* Handy: der Haken bleibt in der Zeile des Eintrags, der Betrag steht darunter */
+@media (max-width: 720px) {
+    .cn-next li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; }
+    .cn-next li > .cn-next-t { grid-column: 2; }
+    .cn-next li > form, .cn-next li > a.ic { grid-column: 3; grid-row: 1; }
+    .cn-next li > .cn-amt { grid-column: 2; grid-row: 2; margin: 0; justify-self: start; }
+}

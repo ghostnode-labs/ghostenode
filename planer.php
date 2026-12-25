@@ -53,6 +53,7 @@ if ($str($_GET['export'] ?? null) !== '' && $uid) {
 
 // ---------- Änderungen ----------
 $import_preview = null;
+$estimate_q = null;   // Schnellstart: rechnet per POST, damit Beträge nicht in Adressen und Protokollen stehen
 $feed_url = '';
 $flash = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -66,12 +67,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             echo json_encode(con_fx_suggest(), JSON_UNESCAPED_UNICODE);
             exit;
         }
-        if ($act === 'import_preview') {   // nur ansehen: es wird noch nichts gespeichert
+        if ($act === 'estimate') {   // Schnellstart: nur rechnen, nichts speichern
+            $estimate_q = array_filter($_POST, 'is_string');
+        } elseif ($act === 'import_preview') {   // nur ansehen: es wird noch nichts gespeichert
             $f = $_FILES['file'] ?? null;
+            if ($f && in_array($f['error'] ?? 1, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) throw new InvalidArgumentException('Die Datei ist größer, als dieser Server beim Hochladen annimmt.');
             if (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) throw new InvalidArgumentException('Bitte eine JSON-Datei wählen.');
-            if ($f['size'] > CON_IMPORT_MAX_BYTES) throw new InvalidArgumentException('Die Datei ist zu groß (höchstens 2 MB).');
+            if ($f['size'] > CON_IMPORT_MAX_BYTES) throw new InvalidArgumentException('Die Datei ist zu groß (höchstens 10 MB).');
             $raw = (string)file_get_contents($f['tmp_name']);
-            $import_preview = ['parsed' => con_import_parse($raw), 'payload' => base64_encode($raw)];
+            $import_preview = ['parsed' => con_import_parse($raw), 'payload' => base64_encode((string)gzencode($raw))];
         } elseif ($act === 'feed_create') {   // die Adresse wird nur jetzt angezeigt
             $token = con_feed_create($uid);
             $feed_url = ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http') . '://' . preg_replace('/[^a-z0-9.:\[\]-]/i', '', (string)($_SERVER['HTTP_HOST'] ?? '')) . rtrim(dirname((string)$_SERVER['SCRIPT_NAME']), '/\\') . '/planer.php?feed=' . $token;
@@ -106,12 +110,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($res['msg'] !== '') $query['msg'] = $res['msg'];
             if ($res['undo']) { $query['undo'] = $res['undo']['action']; $query['uid'] = $res['undo']['id']; }
             $tab = $res['tab'];
+            if ($cid !== '' && ctype_digit($str($_GET['n'] ?? null))) $query['n'] = $_GET['n'];   // Länge der Ausgabenliste behalten
         }
     } catch (InvalidArgumentException $e) {
         if (!empty($_POST['ajax'])) { http_response_code(400); header('Content-Type: application/json'); echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE); exit; }
         $query['error'] = $e->getMessage();
     } catch (ConStoreError $e) { $fail($e); }
-    if ($import_preview === null && $feed_url === '') {
+    if ($import_preview === null && $feed_url === '' && $estimate_q === null) {
         header('Location: planer.php' . ($query ? '?' . http_build_query($query) : '') . (isset($query['c']) ? '#' . $tab : ''), true, 303);
         exit;
     }

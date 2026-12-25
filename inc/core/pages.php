@@ -164,6 +164,9 @@ function pages_sync(): void {
             $db->prepare("UPDATE pages SET title = ?, description = ? WHERE slug = ? AND title IN ('VRCX', 'VRCX Lite')")->execute([PAGE_DEFAULTS[$new][0], PAGE_DEFAULTS[$new][2], $new]);
         }
     }
+    // Con-Rechner → GhostPlaner: Titel und Beschreibung nur, wenn noch der alte Standard dasteht
+    $db->prepare("UPDATE pages SET title = ? WHERE slug = 'planer.php' AND kind = 'file' AND title = 'Con-Rechner'")->execute([PAGE_DEFAULTS['planer.php'][0]]);
+    $db->prepare("UPDATE pages SET description = ? WHERE slug = 'planer.php' AND kind = 'file' AND description = 'Budget & Planung für Conventions'")->execute([PAGE_DEFAULTS['planer.php'][2]]);
     // alte, automatisch erzeugte Titel der Roadmap (aus <title>) einmal auf den Standard bringen. „📄“ als HEX verglichen: MySQL hält sonst
     // je nach Sortierung alle Emojis für gleich und überschriebe eigene Titel
     $db->prepare("UPDATE pages SET title = ?, icon = ?, description = ?, category_id = COALESCE(?, category_id) WHERE slug = 'Roadmap.php' AND kind = 'file' AND HEX(icon) = 'F09F9384'")
