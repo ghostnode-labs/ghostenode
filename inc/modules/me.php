@@ -550,6 +550,7 @@ function me_export(array $u): array {
     try { require_once __DIR__ . '/ghostpush.php'; if ($g = gpush_export($uid)) $out['ghostpush'] = $g; } catch (Throwable $e) { /* GhostPush: nur Gerätenamen und Einstellungen, nie Zugangsdaten */ }
     try { require_once __DIR__ . '/medien_ablage.php'; if ($m = ma_export($uid)) $out['medien_ablage'] = $m; } catch (Throwable $e) { /* Medien-Ablage: Aufträge (nie Zugangsdaten oder Belege) */ }
     try { require_once __DIR__ . '/medien_yt.php'; if ($y = yt_export_user($uid)) $out['youtube'] = $y; } catch (Throwable $e) { error_log('me_export (youtube): ' . get_class($e)); }   // GhostMedia: Abos, Sperrliste, Einstellungen
+    try { require_once __DIR__ . '/admindl.php'; if ($v = adl_export($uid)) $out['abgerufene_dateien'] = $v; } catch (Throwable $e) { error_log('me_export (abgerufene_dateien): ' . get_class($e)); }
     try { require_once __DIR__ . '/video_dl.php'; if ($v = vd_export($uid)) $out['video_downloads'] = $v; } catch (Throwable $e) { error_log('me_export (video_downloads): ' . get_class($e)); }
     try { require_once __DIR__ . '/conplan.php'; if ($pl = con_export_user($uid)) $out['ghostplaner'] = $pl; } catch (Throwable $e) { error_log('me_export (ghostplaner): ' . get_class($e)); }   // GhostPlaner: eigene Pläne, Vorlagen, Papierkorb, Kalender-Abo (ohne Prüfsumme)
     try { require_once __DIR__ . '/kofirole.php'; $out['kofi'] = kr_export($uid); } catch (Throwable $e) { /* Ko-fi-Supporter */ }

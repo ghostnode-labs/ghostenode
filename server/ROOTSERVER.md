@@ -2665,8 +2665,8 @@ Anmeldung mit 2FA.
 3. **Repository access:** **Only select repositories** → nur `ghostnode-labs/admintools`.
 4. **Permissions → Repository permissions → Contents: Read-only.** Sonst nichts („Metadata: Read-only“ setzt GitHub selbst).
 5. **Generate token** und den Wert (beginnt mit `github_pat_`) kopieren. Falls die Organisation Freigaben verlangt: unter Organisation → Settings → Personal access tokens bestätigen.
-6. Auf dem Server: `sudo ghostnode update`, dann `sudo ghostnode admindl schluessel` und den Schlüssel einfügen (Eingabe unsichtbar).
-7. Prüfen: `sudo ghostnode admindl status`.
+6. Auf dem Server (als root): `ghostnode update`, dann `ghostnode admindl schluessel` und den Schlüssel einfügen (Eingabe unsichtbar). Klassische Schlüssel (`ghp_…`) werden abgelehnt.
+7. Prüfen: `ghostnode admindl status`.
 
 Nie den Schlüssel in Chats, Git oder die Webseite schreiben. Er liegt nur in `/etc/ghostnode/admindl.token` (0600, root).
 
@@ -2677,14 +2677,13 @@ Nie den Schlüssel in Chats, Git oder die Webseite schreiben. Er liegt nur in `/
 | `ghostnode admindl` / `status` | Schlüssel vorhanden, letzter Abruf, Meldung, geladene Reihen |
 | `ghostnode admindl schluessel` | Schlüssel eintragen bzw. ersetzen (`--stdin` für eine Zeile von der Standardeingabe) |
 | `ghostnode admindl schluessel entfernen` | Schlüssel löschen; geladene Dateien bleiben |
-| `ghostnode admindl holen` | sofort abrufen (sonst alle 4 Stunden und bei `ghostnode update`) |
+| `ghostnode admindl holen` | sofort abrufen (sonst alle 4 Stunden und bei `ghostnode update`; der Zeitplan entsteht erst mit dem Schlüssel) |
 | `ghostnode admindl check` | alle Dateien gegen ihre SHA-256 prüfen |
 | `ghostnode admindl remove` | Zeitplan, Programm, Schlüssel und Dateien entfernen |
 
+Der Zeitplan läuft mit eigenem Protokoll `/var/log/ghostnode-admindl.log` (nur root); `install`, `update` und `check` schreiben dazu nur im Terminal etwas.
 Ablage: `/var/lib/ghostnode/admindl` (außerhalb des Webroots, root schreibt, Web-Benutzer liest). Grenzen: 600 MB je Datei, 2 GB zusammen,
 1 GB freier Platz bleibt. Jede Datei wird gegen die Prüfsumme von GitHub und, falls vorhanden, `SHA256SUMS.txt` geprüft; stimmt etwas nicht,
 bleibt der alte Stand. Läuft der Schlüssel ab, meldet `status`/`check` das und die vorhandenen Dateien bleiben.
 
-**Zusätzliche Reihen („Weitere Werkzeuge“, Recht `downloads.extra`, nur Besitzerin von selbst):** Datei `/etc/ghostnode/admindl-extra.conf`,
-eine Zeile je Werkzeug: `kennung|Name|Kurzbeschreibung|tag-vorsatz-v|muster,muster` (`{v}` = Ausgabe, `*` = beliebig), danach
-`ghostnode admindl holen`.
+Weitere Reihen lassen sich serverseitig ergänzen (nur root).

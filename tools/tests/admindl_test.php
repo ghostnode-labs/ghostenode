@@ -138,6 +138,7 @@ if ($p === "/_login") {
     require_once ' . var_export($root . '/inc/core/pages.php', true) . '; require_once ' . var_export($root . '/tools/tests/_2fa.php', true) . ';
     auth_session(); test_2fa_login((int)$_GET["u"]); echo "ok"; exit;
 }
+if (isset($_GET["mitte"])) { $GLOBALS["__adl_recheck"] = 0; $GLOBALS["__adl_sink"] = function ($d) { static $n = 0; if (!$n++) require ' . var_export($tmp . '/mitte.php', true) . '; while (ob_get_level() > 0) ob_end_clean(); echo $d; flush(); }; }
 $f = ltrim($p, "/") ?: "index.php"; if (!preg_match("/^[a-z0-9-]+\.php$/", $f) || !is_file($f)) { http_response_code(404); exit; }
 $_SERVER["SCRIPT_NAME"] = "/" . $f; require ' . var_export($root . '/', true) . ' . $f;');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
@@ -205,11 +206,27 @@ t(str_contains($p, 'Admin-App für Windows') && !str_contains($p, $idX) && !str_
 $p = $req('/market.php', $jar['extra'])['body'];
 t(str_contains($p, $idX) && !str_contains($p, $idA) && !str_contains($p, 'Admin-Werkzeuge'), 'nur „weitere“: nur diese');
 unlink($tmp . '/adl/liste.json');
-file_put_contents($tmp . '/adl/status.json', json_encode(['fehler' => 'Schlüssel <abgelaufen>']));
+file_put_contents($tmp . '/adl/status.json', json_encode(['fehler' => 'Schlüssel <abgelaufen>', 'fehler_extra' => 'Zusatzmeldung-42']));
+t(!str_contains($req('/market.php', $jar['root'])['body'], 'Zusatzmeldung-42') && str_contains($req('/market.php', $jar['owner'])['body'], 'Zusatzmeldung-42'), 'Zusatz-Meldungen nur für die Besitzerin');
 $p = $req('/market.php', $jar['owner'])['body'];
-t(str_contains($p, 'sudo ghostnode admindl schluessel') && str_contains($p, 'Schlüssel &lt;abgelaufen&gt;'), 'nicht eingerichtet: Besitzerin sieht Befehl und Meldung');
+t(str_contains($p, '>ghostnode admindl schluessel<') && !str_contains($p, 'sudo ghostnode') && str_contains($p, 'Schlüssel &lt;abgelaufen&gt;'), 'nicht eingerichtet: Besitzerin sieht Befehl und Meldung');
 $p = $req('/market.php', $jar['frei'])['body'];
 t(!str_contains($p, 'ghostnode admindl') && !str_contains($p, 'abgelaufen') && str_contains($p, 'Noch keine Dateien vorhanden'), 'mit Recht: nur „noch keine Dateien“');
+$put($list);
+// neue Ausgabe während des Abrufs: läuft mit der geöffneten Datei zu Ende; Entzug bricht weiterhin ab
+$big = str_repeat('abcdefgh', 200000);
+mkdir($tmp . '/adl/dateien/windows-2-ef', 0750);
+$lb = $list; $lb['reihen'][0] = array_merge($lb['reihen'][0], ['ordner' => 'windows-2-ef', 'dateien' => [['id' => str_repeat('d', 24), 'name' => 'gross.bin', 'size' => strlen($big), 'sha256' => hash('sha256', $big)]]]);
+$neu = function () use ($tmp, $big, $lb, $put) { if (!is_dir($tmp . '/adl/dateien/windows-2-ef')) mkdir($tmp . '/adl/dateien/windows-2-ef', 0750); file_put_contents($tmp . '/adl/dateien/windows-2-ef/gross.bin', $big); $put($lb); };
+$neu();
+file_put_contents($tmp . '/mitte.php', '<?php unlink(' . var_export($tmp . '/adl/dateien/windows-2-ef/gross.bin', true) . '); file_put_contents(' . var_export($tmp . '/adl/liste.json', true) . ', ' . var_export(json_encode($list), true) . ');');
+$d = $req('/market.php?adl=' . str_repeat('d', 24) . '&mitte=1', $jar['frei']);
+t($d['code'] === 200 && strlen($d['body']) === strlen($big) && $d['body'] === $big, 'neue Ausgabe während des Abrufs: läuft zu Ende (' . strlen($d['body']) . ')');
+$neu();
+file_put_contents($tmp . '/mitte.php', '<?php site_db()->prepare("DELETE FROM user_permissions WHERE user_id = ? AND permission = ?")->execute([' . $F . ', "downloads.admin"]);');
+$d = $req('/market.php?adl=' . str_repeat('d', 24) . '&mitte=1', $jar['frei']);
+t(strlen($d['body']) < strlen($big), 'Entzug während des Abrufs: bricht ab');
+uperm_grant($as($oid), $F, 'downloads.admin', null, 'Test', $web);
 $put($list);
 // Entzug wirkt sofort
 uperm_revoke($as($oid), $F, 'downloads.admin', $web);
@@ -219,10 +236,20 @@ t($req('/market.php?adl=' . $idA, $jar['frei'])['code'] === 404, 'Entzug: sofort
 $l = json_decode((string)$db->query("SELECT value FROM settings WHERE key = 'admindl_log'")->fetchColumn(), true) ?: [];
 t(count(array_filter($l, fn($e) => $e['uid'] === $F && $e['id'] === $idA)) === 1, 'eigene Liste: ein Eintrag je Konto und Datei (Fortsetzen zählt nicht neu)');
 $gen = $db->query("SELECT detail FROM audit_log WHERE action = 'Datei abgerufen'")->fetchAll(PDO::FETCH_COLUMN);
-t(count($gen) >= 3 && implode('', $gen) === '', 'allgemeines Protokoll: nur neutral');
+t(count($gen) === 0, 'allgemeines Protokoll: kein Eintrag je Download');
 set_setting(ADL_LOG, (string)json_encode($l));
 adl_forget($F);
 t(!array_filter(adl_log(), fn($e) => $e['uid'] === $F), 'Konto gelöscht: Einträge weg');
+// Datenexport und Reste der Bremse
+require_once $root . '/inc/modules/me.php';
+set_setting(ADL_LOG, (string)json_encode($l));
+$exp = me_export(user_load($F));
+t(isset($exp['abgerufene_dateien']) && in_array('GhostNode-Admin-Windows-1.2.0-Setup.exe', array_column($exp['abgerufene_dateien'], 'datei'), true) && !in_array('zusatz-1.bin', array_column($exp['abgerufene_dateien'], 'datei'), true) && !isset($exp['abgerufene_dateien'][0]['uid']), 'Datenexport: eigene Downloads');
+t(!isset(me_export(user_load($M))['abgerufene_dateien']), 'Datenexport ohne Downloads: nichts');
+$h = adl_slot($F); if ($h) fclose($h);
+t(count(glob(DATA_DIR . '/admindl/' . $F . '{.,-}*', GLOB_BRACE)) > 0, 'Bremsen-Dateien vorhanden');
+adl_forget($F);
+t(count(glob(DATA_DIR . '/admindl/' . $F . '{.,-}*', GLOB_BRACE)) === 0, 'Konto gelöscht: Bremsen-Dateien weg');
 // Bremse
 $hold = [adl_slot(999999), adl_slot(999999), adl_slot(999999)];
 t($hold[2] !== null && adl_slot(999999) === null, 'Bremse: höchstens drei gleichzeitige Abrufe');

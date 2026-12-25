@@ -180,17 +180,18 @@ function adl_request(string $id): void {
     $slot = $method === 'GET' ? adl_slot((int)$me['id']) : null;
     if ($method === 'GET' && $slot === null) { http_response_code(429); header('Retry-After: 30'); exit; }
     if ($method === 'GET' && $r['len'] > 0) adl_logged($me, $r['id'], $r['name'], $r['bereich']);
-    adl_emit($r, $method === 'HEAD', function () use ($me, $id) {
-        if (!function_exists('user_load')) return true;
-        $f = user_load((int)$me['id']);
-        // die Anmeldung wurde oben geprüft (inkl. 2FA); während des Abrufs zählt, ob Konto und Recht noch bestehen
-        if (!$f || empty($f['active'])) return false;
-        $have = uperm_active((int)$me['id']);
-        $area = adl_file(['admin', 'extra'], $id)['bereich'] ?? '';
-        if ($area === 'admin') return roles_is_real_owner($f) || roles_is_superuser($f) || in_array('downloads.admin', $have, true);
-        return $area === 'extra' && (roles_is_real_owner($f) || in_array('downloads.extra', $have, true));
-    });
+    // Bereich einmal festgehalten: die offene Datei läuft auch dann zu Ende, wenn inzwischen eine neue Ausgabe die Liste ersetzt hat
+    adl_emit($r, $method === 'HEAD', fn() => adl_may_still((int)$me['id'], $r['bereich']));
     exit;
+}
+
+/** während des Abrufs (die Anmeldung samt 2FA ist oben geprüft): bestehen Konto und Recht für diesen Bereich noch? */
+function adl_may_still(int $uid, string $area): bool {
+    $f = user_load($uid);
+    if (!$f || empty($f['active']) || (function_exists('user_expired') && user_expired($f))) return false;
+    $have = uperm_active($uid);
+    if ($area === 'admin') return roles_is_real_owner($f) || roles_is_superuser($f) || in_array('downloads.admin', $have, true);
+    return $area === 'extra' && (roles_is_real_owner($f) || in_array('downloads.extra', $have, true));
 }
 
 // ---------------------------------------------------------------- Protokoll
@@ -199,21 +200,26 @@ function adl_log(): array {
     $j = json_decode(setting(ADL_LOG, '[]'), true);
     return is_array($j) ? $j : [];
 }
-/** eigene Liste (wer, was, wann) + im allgemeinen Protokoll nur ein neutraler Eintrag; Fortsetzen innerhalb von 10 Minuten zählt nicht neu */
+/** nur die eigene Liste (wer, was, wann) – nie das allgemeine Protokoll; Fortsetzen innerhalb von 10 Minuten zählt nicht neu */
 function adl_logged(array $u, string $id, string $name, string $area): void {
     try {
         $l = adl_log(); $uid = (int)$u['id']; $now = time();
         foreach ($l as $x) if ((int)($x['uid'] ?? 0) === $uid && ($x['id'] ?? '') === $id && $now - (int)($x['at'] ?? 0) < 600) return;
         array_unshift($l, ['at' => $now, 'uid' => $uid, 'wer' => (string)($u['username'] ?? ''), 'id' => $id, 'datei' => $name, 'bereich' => $area]);
         set_setting(ADL_LOG, (string)json_encode(array_slice($l, 0, ADL_LOG_MAX), JSON_UNESCAPED_UNICODE));
-        audit('Datei abgerufen', '', 'info', $u);
     } catch (Throwable $e) { error_log('adl_logged: ' . get_class($e)); }
 }
-/** Konto wird gelöscht */
+/** Datenexport (Mein Bereich): die eigenen Abrufe */
+function adl_export(int $uid): array {
+    $own = array_filter(adl_log(), fn($x) => (int)($x['uid'] ?? 0) === $uid);
+    return array_values(array_map(fn($x) => ['am' => date('Y-m-d H:i:s', (int)($x['at'] ?? 0)), 'datei' => (string)($x['datei'] ?? '')], $own));
+}
+/** Konto wird gelöscht: Einträge und Dateien der Bremse */
 function adl_forget(int $uid): void {
     $all = adl_log();
     $keep = array_values(array_filter($all, fn($x) => (int)($x['uid'] ?? 0) !== $uid));
     if (count($keep) !== count($all)) set_setting(ADL_LOG, (string)json_encode($keep, JSON_UNESCAPED_UNICODE));
+    if ($uid > 0) foreach (array_merge([DATA_DIR . '/admindl/' . $uid . '.zahl'], glob(DATA_DIR . '/admindl/' . $uid . '-*.lock') ?: []) as $f) if (is_file($f)) @unlink($f);
 }
 
 // ---------------------------------------------------------------- Oberfläche (nur mit adl_areas() != [])
@@ -250,12 +256,14 @@ function adl_html(array $u, bool $full): string {
         if ($a === 'extra' && !$list) continue;
         $h .= '<h2>' . e(ADL_AREAS[$a]) . '</h2>';
         if ($list) $h .= adl_cards_html($list);
-        elseif ($admin) $h .= '<p class="mk-note">Noch nicht eingerichtet oder noch nichts geladen. Auf dem Server: <code data-no-i18n>sudo ghostnode admindl schluessel</code>, danach <code data-no-i18n>sudo ghostnode admindl status</code>.</p>';
+        elseif ($admin) $h .= '<p class="mk-note">Noch nicht eingerichtet oder noch nichts geladen. Auf dem Server: <code data-no-i18n>ghostnode admindl schluessel</code>, danach <code data-no-i18n>ghostnode admindl status</code>.</p>';
         else $h .= '<p class="mk-note">Noch keine Dateien vorhanden.</p>';
     }
-    if ($full && $admin) {
-        $err = adl_text((adl_json('status.json') ?? [])['fehler'] ?? '', 300);
-        if ($err !== '') $h .= '<p class="mk-note">Letzter Abruf vom Server: <span data-no-i18n>' . e($err) . '</span></p>';
+    if ($full) {
+        // Meldungen nach Bereich: die des zweiten Bereichs nur für die Besitzerin
+        $st = adl_json('status.json') ?? [];
+        $msgs = array_filter([$admin ? adl_text($st['fehler'] ?? '', 600) : '', roles_is_real_owner($u) ? adl_text($st['fehler_extra'] ?? '', 600) : '']);
+        foreach ($msgs as $m) $h .= '<p class="mk-note">Letzter Abruf vom Server: <span data-no-i18n>' . e($m) . '</span></p>';
     }
     if ($full && $admin) {
         $real = roles_is_real_owner($u);
