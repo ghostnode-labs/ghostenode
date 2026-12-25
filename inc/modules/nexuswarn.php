@@ -254,6 +254,7 @@ function nw_me(array $who): array {
 // ---------- Admin ----------
 /** $m18 = wirksamer 18+-Moderator (nur die Webseite kann das feststellen); sonst fehlen Protokollzeilen mit 18+-Bezug */
 function nw_admin_data(bool $m18 = false): array {
+    require_once __DIR__ . '/nexuscomm.php';
     $db = nw_db();
     $log = $db->query('SELECT * FROM warn_log ORDER BY id DESC LIMIT ' . ($m18 ? 300 : 900))->fetchAll(PDO::FETCH_ASSOC);
     if (!$m18) { require_once __DIR__ . '/nexuscomm.php'; $log = array_slice(nc_log_sfw($log), 0, 300); }
@@ -261,13 +262,13 @@ function nw_admin_data(bool $m18 = false): array {
         'min' => nw_min(), 'revoked' => nw_revoked(), 'reasons' => NW_REASONS,
         'reports' => $db->query('SELECT * FROM warn_reports ORDER BY target, updated DESC')->fetchAll(PDO::FETCH_ASSOC),
         'appeals' => $db->query('SELECT * FROM warn_appeals ORDER BY (status = \'open\') DESC, id DESC LIMIT 200')->fetchAll(PDO::FETCH_ASSOC),
-        'log' => $log,
+        'log' => nc_log_foreign(['vrc_id' => ''], $log),   // ohne Zeilen zu eigenen gemeldeten Beiträgen
     ];
 }
 function nw_admin(string $actor, string $a, array $in): array {
     $db = nw_db();
     switch ($a) {
-        case 'admin_list': return nw_admin_data();
+        case 'admin_list': $d = nw_admin_data(); $d['log'] = nc_log_foreign(['vrc_id' => $actor], $d['log']); return $d;
         case 'admin_update': {
             $id = (int)($in['id'] ?? 0);
             $reason = (string)($in['reason'] ?? '');

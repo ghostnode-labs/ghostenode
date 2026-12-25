@@ -121,7 +121,7 @@ function gwf_comm_before_delete(int $id, bool $self): bool {
     gwf_schema();
     if (!gwf_comm_reported($id) && !gwf_comm_moderated($id)) return false;
     $keep = $self && gwf_comm_reported($id, true);
-    gwf_comm_reject_media((string)(nc_post_row($id)['media'] ?? ''), !$keep);
+    gwf_comm_reject_media((string)(nc_post_row($id)['media'] ?? ''), !$keep && !nc_report_open($id));   // offene Meldung der Community: nur sperren, die Datei löscht nc_media_cleanup() nach der Frist
     return $keep;
 }
 function gwf_comm_reject_media(string $json, bool $unlink): void {
