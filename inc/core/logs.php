@@ -417,7 +417,7 @@ function log_route(string $stream, string $area, string $level, bool $nsfw, ?arr
 }
 
 function log_queue(string $stream, int $id, array $r): void {
-    if ($id <= 0) return;
+    if ($id <= 0 || $r['action'] === LOG_ROOT_ACTION) return;
     try {
         $rt = log_route($stream, $r['area'], $r['level'], (bool)$r['nsfw']);
         if (!$rt) return;
@@ -564,10 +564,14 @@ function log_cleanup(): int {
     return $n + $st->rowCount();
 }
 
+/** diese Zeilen (Bildnummern zurückgehaltener Community-Bilder) sehen nur Besitzerin und RootAdmin; sie gehen auch nie nach Discord */
+const LOG_ROOT_ACTION = 'Community: Bild gesperrt, Datei zurückgehalten';
 /** Abfrage für die Ansichten. $f: q, area, level, result, actor, from, to (Y-m-d), page */
 function log_query(string $stream, array $f, int $per = 50): array {
     $table = $stream === 'audit' ? 'admin_audit' : 'event_log';
-    $w = []; $a = [];
+    $w = []; $a = []; $me = function_exists('current_user') ? current_user() : null;
+    require_once __DIR__ . '/roles.php';
+    if (!$me || !roles_is_owner($me)) { $w[] = 'action <> ?'; $a[] = LOG_ROOT_ACTION; }
     if (($q = trim((string)($f['q'] ?? ''))) !== '') { $w[] = '(action LIKE ? OR detail LIKE ? OR target LIKE ? OR actor LIKE ?)'; array_push($a, "%$q%", "%$q%", "%$q%", "%$q%"); }
     if (isset(LOG_AREAS[$f['area'] ?? ''])) { $w[] = 'area = ?'; $a[] = $f['area']; }
     if (isset(LOG_LEVELS[$f['level'] ?? ''])) { $w[] = 'level = ?'; $a[] = $f['level']; }
