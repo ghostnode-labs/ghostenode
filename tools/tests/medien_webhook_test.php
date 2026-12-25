@@ -374,7 +374,7 @@ $ex = json_encode(me_export($u($F)), JSON_UNESCAPED_UNICODE);
 t(str_contains($ex, 'medien_webhooks') && str_contains($ex, 'Allgemein 2') && !str_contains($ex, 'Zauberwald') && !str_contains($ex, 'Geheim') && !str_contains($ex, 'gcm:'), 'Datenexport: ohne Adresse, ohne 18+-Teil');
 $a = json_encode(a94_collect($F, $vids[$F]), JSON_UNESCAPED_UNICODE);
 t(str_contains($a, 'Zauberwald') && !str_contains($a, 'gcm:') && !str_contains($a, 'Geheim'), '18+-Export hinter dem Tor: Einträge ohne Adresse');
-t(!preg_match('/altersbeschränkt|Erwachsene/u', (string)file_get_contents($root . '/assets/js/medien-webhook.js')), 'öffentliches Skript ohne 18+-Texte');
+t(!preg_match('/altersbeschränkt|Erwachsene|NSFW/u', (string)file_get_contents($root . '/assets/js/medien-webhook.js')), 'öffentliches Skript ohne 18+-Texte');
 t(!preg_match('/altersbeschränkt|geprüfte Erwachsene haben Zugriff/u', (string)file_get_contents($root . '/assets/js/site-dict.js')) || str_contains((string)file_get_contents($root . '/assets/js/site-dict.js'), 'Webhooks') === false
     || !str_contains((string)file_get_contents($root . '/assets/js/site-dict.js'), 'Der Kanal ist altersbeschränkt und nur geprüfte Erwachsene'), 'öffentliches Wörterbuch ohne die 18+-Texte der Webhooks');
 

@@ -145,7 +145,7 @@
             const c = el('input', { type: 'checkbox', value: h.id, disabled: limited && !h.n });
             boxes.push(c);
             const lab = el('label', { className: 'mwh-check' }, [c, own('b', h.name)]);
-            if (h.n) lab.append(el('span', { className: 'mwh-tag', textContent: 'NSFW' }));
+            if (h.n) lab.append(el('span', { className: 'mwh-tag', textContent: D.tag }));
             if (c.disabled) lab.append(el('small', { textContent: 'Für diese Auswahl nicht möglich.' }));
             return el('li', {}, [lab]);
         }));
@@ -257,7 +257,7 @@
         if (!ul) return;
         ul.replaceChildren(...(hooks.length ? hooks.map((h, i) => {
             const li = el('li', { className: h.aktiv ? '' : 'mwh-off' });
-            const head = el('div', { className: 'mwh-head' }, [own('b', h.name), el('span', { className: 'mwh-tag', textContent: h.n ? 'NSFW' : 'SFW' }), own('code', h.maske)]);
+            const head = el('div', { className: 'mwh-head' }, [own('b', h.name), el('span', { className: 'mwh-tag', textContent: h.n ? D.tag : 'SFW' }), own('code', h.maske)]);
             const meta = el('small', { textContent: (h.aktiv ? 'An' : 'Aus') + ' · Zuletzt benutzt: ' + when(h.used) });
             li.append(head, meta);
             if (h.fehler) li.append(el('small', { className: 'mwh-err', textContent: h.fehler }));
@@ -285,7 +285,7 @@
             if (!logBox.open) return;
             api('wh_log').then(r => log.replaceChildren(...(r.verlauf.length ? r.verlauf.map(v => {
                 const li = el('li', { className: v.ok ? '' : 'st-fehler' }, [own('b', v.name), el('span', { textContent: v.ok ? 'Bilder: ' + v.bilder : 'Fehler' })]);
-                li.append(el('small', { textContent: (v.n ? 'NSFW' : 'SFW') + ' · ' + when(v.at) + (v.hinweis ? ' · ' + v.hinweis : '') }));
+                li.append(el('small', { textContent: (v.n ? D.tag : 'SFW') + ' · ' + when(v.at) + (v.hinweis ? ' · ' + v.hinweis : '') }));
                 return li;
             }) : [el('li', { textContent: 'Keine Einträge.' })]))).catch(x => say(x.message, true, cardMsg));
         });

@@ -778,7 +778,7 @@ function mwh_card_html(string $class, bool $open): string {
 
 function mwh_assets_html(array $u, bool $open): string {
     $uid = (int)$u['id'];
-    $data = ['hooks' => mwh_list($uid, $open), 'jobs' => mwh_jobs($uid, $open), 'open' => $open, 'textMax' => MWH_TEXT, 'selMax' => MWH_SELECT] + ($open ? ['i18n' => mwh_i18n18(MWH_T18)] : []);
+    $data = ['hooks' => mwh_list($uid, $open), 'jobs' => mwh_jobs($uid, $open), 'open' => $open, 'textMax' => MWH_TEXT, 'selMax' => MWH_SELECT] + ($open ? ['tag' => 'NSFW', 'i18n' => mwh_i18n18(MWH_T18)] : []);
     return '<link rel="stylesheet" href="assets/css/medien-webhook.css"><script type="application/json" id="mwhData">'
         . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . '</script><script src="assets/js/medien-webhook.js"></script>';
 }
