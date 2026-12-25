@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 42;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader, 39: GhostMedia YouTube-Abos/Sperrliste, 41: GhostPlaner Bahn (40 liegt in einem anderen Zweig), 42: GhostPlaner-Pläne je Konto
+const SITE_SCHEMA_VERSION = 44;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader, 39: GhostMedia YouTube-Abos/Sperrliste, 41: GhostPlaner Bahn (40 liegt in einem anderen Zweig), 42: GhostPlaner-Pläne je Konto, 43: Kontolöschung in den Diensten, Sperrfrist für Namen, 44: GhostMedia-Webhooks
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -52,6 +52,9 @@ const PERMISSIONS = [
     'search.use'             => ['GhostSearch: eigene Suche (search.<domain>) – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins', 'Community'],
     'media.dl_twitch'        => ['Video-Downloader: Twitch-VODs und Clips herunterladen – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins', 'Community'],
     'media.dl_youtube'       => ['Video-Downloader: YouTube-Videos herunterladen (nur frei lizenzierte oder von Kanälen mit Erlaubnis) – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins', 'Community'],
+    'media.webhook'          => ['GhostMedia: Bilder an eigene Discord-Webhooks senden – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins', 'Community'],
+    'downloads.admin'        => ['Admin-Werkzeuge im Marktplatz herunterladen – nur Besitzerin und RootAdmin von selbst, sonst als Einzelfreigabe je Konto, nie über eine Rolle', 'Community'],
+    'downloads.extra'        => ['Weitere Werkzeuge im Marktplatz herunterladen – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins', 'Community'],
     'ghostlinks.manage'      => ['GhostLinks moderieren (Zentrale): Meldungen, Links und Konten sperren, Ziele freigeben, Sperrliste – nur mit Zwei-Faktor-Anmeldung, protokolliert', 'Community'],
     'live.stream'            => ['GhostLive (live.php): selbst live senden – Sendefenster öffnen und Stream-Schlüssel holen (nur mit Zwei-Faktor-Anmeldung). Nur einzeln je Konto, nie über Rollen; nur Besitzerin/RootAdmin vergeben es', 'Community'],
     'live.moderate'          => ['GhostLive moderieren (Zentrale): laufende Sendung beenden und Not-Stopp – nur mit Zwei-Faktor-Anmeldung, protokolliert', 'Community'],
@@ -160,6 +163,9 @@ const PERMISSION_META = [
     'search.use' => ['dienste', '🔎'],
     'media.dl_twitch' => ['dienste', '⬇'],
     'media.dl_youtube' => ['dienste', '⬇'],
+    'media.webhook' => ['dienste', '📤'],
+    'downloads.admin' => ['dienste', '⬇'],
+    'downloads.extra' => ['dienste', '⬇'],
     'contests.create' => ['community', '🏆'],
     'tutorials.write' => ['community', '✍'],
     'market.submit' => ['community', '📦'],
@@ -1476,6 +1482,135 @@ function site_migrate(PDO $db): void {
                 created INTEGER NOT NULL DEFAULT 0,
                 minute  INTEGER NOT NULL DEFAULT 0,
                 hits    INTEGER NOT NULL DEFAULT 0
+            );
+        ");
+    }
+    if ($version < 43) {   // Kontolöschung in den angeschlossenen Diensten (inc/modules/konto_dienste.php): dauerhafte Aufträge je Dienst – rein additiv
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS konto_dienste (
+                id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                uid      INTEGER NOT NULL,
+                dienst   TEXT NOT NULL,
+                kennung  TEXT NOT NULL DEFAULT '',
+                stand    TEXT NOT NULL DEFAULT 'offen',
+                grund    TEXT NOT NULL DEFAULT '',
+                versuche INTEGER NOT NULL DEFAULT 0,
+                next_try INTEGER NOT NULL DEFAULT 0,
+                err      TEXT NOT NULL DEFAULT '',
+                created  INTEGER NOT NULL DEFAULT 0,
+                ab       INTEGER NOT NULL DEFAULT 0,
+                halt     INTEGER NOT NULL DEFAULT 0,
+                erst     INTEGER NOT NULL DEFAULT 0,
+                lief     INTEGER NOT NULL DEFAULT 0,
+                UNIQUE (uid, dienst, kennung)
+            );
+            CREATE TABLE IF NOT EXISTS konto_dienste_frei (
+                uid  INTEGER PRIMARY KEY,
+                ts   INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS konto_dienste_sozial (
+                uid  INTEGER PRIMARY KEY,
+                art  TEXT NOT NULL DEFAULT 'sperre',
+                ts   INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_konto_dienste_offen ON konto_dienste(stand, next_try);
+            CREATE TABLE IF NOT EXISTS namens_sperre (
+                h    TEXT PRIMARY KEY,
+                art  TEXT NOT NULL DEFAULT '',
+                bis  INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_namens_sperre_bis ON namens_sperre(bis);
+        ");
+        // ab jetzt werden die Dienste automatisch mitgelöscht; für frühere Löschungen war nur Stilllegen zugesagt (konto_dienste.php kdl_seit)
+        $db->prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('kdl_seit', ?)")->execute([(string)time()]);
+    }
+    if ($version < 44) {   // GhostMedia-Webhooks (inc/modules/medien_webhook.php): Liste, Warteschlange, Verlauf – rein additiv, unabhängig von 43
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS mwh_hooks (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                name       TEXT NOT NULL DEFAULT '',
+                adresse    TEXT NOT NULL,
+                ende       TEXT NOT NULL DEFAULT '',
+                bereich    TEXT NOT NULL DEFAULT 'sfw',
+                aktiv      INTEGER NOT NULL DEFAULT 1,
+                absender   TEXT NOT NULL DEFAULT '',
+                channel_id TEXT NOT NULL DEFAULT '',
+                guild_id   TEXT NOT NULL DEFAULT '',
+                pos        INTEGER NOT NULL DEFAULT 0,
+                used       INTEGER NOT NULL DEFAULT 0,
+                fehler     TEXT NOT NULL DEFAULT '',
+                alter_ok   INTEGER NOT NULL DEFAULT 0,
+                wid        TEXT NOT NULL DEFAULT '',
+                ziel       TEXT NOT NULL DEFAULT '',
+                created    INTEGER NOT NULL DEFAULT 0,
+                updated    INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_mwh_hooks_user ON mwh_hooks(user_id);
+            CREATE TABLE IF NOT EXISTS mwh_jobs (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                nsfw      INTEGER NOT NULL DEFAULT 1,
+                nachricht TEXT NOT NULL,
+                quelle    INTEGER NOT NULL DEFAULT 1,
+                spoiler   INTEGER NOT NULL DEFAULT 0,
+                hinweis   TEXT NOT NULL DEFAULT '',
+                einmal    TEXT NOT NULL DEFAULT '',
+                bestaetig TEXT NOT NULL DEFAULT '',
+                status    TEXT NOT NULL DEFAULT 'offen',
+                created   INTEGER NOT NULL DEFAULT 0,
+                done      INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_mwh_jobs_user ON mwh_jobs(user_id);
+            CREATE TABLE IF NOT EXISTS mwh_items (
+                id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id   INTEGER NOT NULL,
+                user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                hook_id  INTEGER NOT NULL,
+                nsfw     INTEGER NOT NULL DEFAULT 1,
+                bereich  TEXT NOT NULL DEFAULT 'sfw',
+                ziel     TEXT NOT NULL DEFAULT '',
+                anlauf   INTEGER NOT NULL DEFAULT 0,
+                zuletzt  INTEGER NOT NULL DEFAULT 0,
+                frei     INTEGER NOT NULL DEFAULT 0,
+                daten    TEXT NOT NULL,
+                status   TEXT NOT NULL DEFAULT 'neu',
+                fehler   TEXT NOT NULL DEFAULT '',
+                versuche INTEGER NOT NULL DEFAULT 0,
+                ab       INTEGER NOT NULL DEFAULT 0,
+                created  INTEGER NOT NULL DEFAULT 0,
+                done     INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_mwh_items_job ON mwh_items(job_id);
+            CREATE INDEX IF NOT EXISTS idx_mwh_items_offen ON mwh_items(status, ab);
+            CREATE INDEX IF NOT EXISTS idx_mwh_items_user ON mwh_items(user_id);
+            CREATE TABLE IF NOT EXISTS mwh_log (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                hook_id   INTEGER NOT NULL DEFAULT 0,
+                hook_name TEXT NOT NULL DEFAULT '',
+                nsfw      INTEGER NOT NULL DEFAULT 1,
+                bilder    INTEGER NOT NULL DEFAULT 0,
+                ok        INTEGER NOT NULL DEFAULT 1,
+                hinweis   TEXT NOT NULL DEFAULT '',
+                at        INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_mwh_log_user ON mwh_log(user_id);
+            CREATE TABLE IF NOT EXISTS mwh_audit (
+                id      INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL DEFAULT 0,
+                wer     TEXT NOT NULL DEFAULT '',
+                was     TEXT NOT NULL DEFAULT '',
+                detail  TEXT NOT NULL,
+                nsfw    INTEGER NOT NULL DEFAULT 1,
+                at      INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_mwh_audit_at ON mwh_audit(at);
+            CREATE TABLE IF NOT EXISTS mwh_rate (
+                k      VARCHAR(40) NOT NULL PRIMARY KEY,
+                takte  TEXT NOT NULL,
+                sperre INTEGER NOT NULL DEFAULT 0,
+                at     INTEGER NOT NULL DEFAULT 0
             );
         ");
     }

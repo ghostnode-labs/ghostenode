@@ -205,9 +205,26 @@ const NSFW_MINOR_WORDS = ['minor', 'minors', 'cubs', 'kiddie', 'kiddies', 'kiddo
                           'pubescent', 'prepubescent', 'youth', 'youngster', 'youngsters', 'younger', 'under_age', 'u18', 'u_18', 'pedo', 'pedos', 'pedophile',
                           'pedophilia', 'paedo', 'paedophile', 'paedophilia', 'kindergarten', 'schoolboy', 'schoolboys', 'grade_school', 'primary_school',
                           'high_school', 'highschool', 'junior_high', 'little_girl', 'little_girls', 'little_boy', 'little_boys', 'small_girl', 'small_boy',
-                          'ageplay', 'age_play', 'randoseru', 'kodomo', 'jk', 'js', 'jc'];
+                          'ageplay', 'age_play', 'randoseru', 'kodomo', 'jk', 'js', 'jc',
+                          'school_girl', 'school_girls', 'school_boy', 'school_boys', 'school_kid', 'school_kids', 'schoolkid', 'schoolkids', 'school_child', 'school_children',
+                          'grade_schooler', 'grade_schoolers', 'gradeschooler', 'gradeschool', 'elementary_schooler', 'elementary_schoolers', 'elementaryschooler',
+                          'primary_schooler', 'primary_schoolers', 'middle_schooler', 'middle_schoolers', 'middleschooler', 'high_schooler', 'high_schoolers', 'highschooler',
+                          'preschooler', 'preschoolers', 'schooler', 'schoolers', 'elementary_student', 'elementary_students', 'school_aged', 'school_age', 'little_sister', 'little_sisters',
+                          'imouto', 'bambina', 'bambine', 'bambino', 'bambini', 'menor_de_edad', 'menores_de_edad', 'barely_legal',
+                          'preschool', 'cunny', 'lil_girl', 'lil_girls', 'lil_boy', 'lil_boys'];
+/** dieselben Begriffe in anderen Schriften bzw. mit Sonderzeichen (Galerie und Versand; GhostSearch führt sie in seinen eigenen Listen) */
+const NSFW_MINOR_FOREIGN_WORDS = ['niña', 'niñas', 'niño', 'niños'];
+const NSFW_MINOR_FOREIGN_PARTS = ['девочк', 'мальчик', 'школьни', 'ребенок', 'ребёнок', 'детск', 'лоли', '小さい女の子', '小さい男の子'];
+/** „js“, „jc“, „jk“ sind in Galerie-Schlagwörtern oft gewöhnliche Kürzel: dort (nsfw_minor_tag) zählen sie nur als ganzes Schlagwort, sonst überall streng */
+const NSFW_MINOR_WHOLE_ONLY = ['js', 'jc', 'jk'];
+/** exakte Namen, die ein Listenwort enthalten, aber keine Minderjährigen meinen (nur als ganzes Schlagwort) */
+const NSFW_MINOR_EXCEPTIONS = ['kid_icarus', 'kid_buu', 'billy_the_kid', 'ursa_minor', 'jc_denton', 'no_minors'];
+/** die Ausnahmenamen in genau dieser Schreibweise aus einem Text nehmen, bevor er geprüft wird */
+function nsfw_without_exceptions(string $s): string {
+    return (string)preg_replace('/(?<![\p{L}\p{N}_])(?:' . implode('|', NSFW_MINOR_EXCEPTIONS) . ')(?![\p{L}\p{N}_])/iu', ' ', $s);
+}
 /** Wortteile (nach NFKC, klein, auch nach Ziffern-Ersatz „l0li“ → „loli“): NSFW_MINOR_INFIX plus eindeutige weitere Stämme */
-const NSFW_MINOR_INFIX_MORE = ['pedophil', 'paedophil', 'prepubescen', 'kindergarten', 'shotacon', 'lolicon', 'toddlercon'];
+const NSFW_MINOR_INFIX_MORE = ['pedophil', 'paedophil', 'prepubescen', 'kindergarten', 'shotacon', 'lolicon', 'toddlercon', 'gradeschool', 'elementaryschool', 'middleschool', 'schoolkid', 'schoolchild'];
 
 /**
  * true = der Eintrag (Tag/Wort) betrifft Minderjährige. Geprüft nach NFKC (Vollbreite) und klein, dazu in einer Variante mit Ziffern-/Zeichen-Ersatz
@@ -215,34 +232,65 @@ const NSFW_MINOR_INFIX_MORE = ['pedophil', 'paedophil', 'prepubescen', 'kinderga
  * auch in Mehrzahl („cubs“, „babies“); eindeutige Stämme als Wortteil („lolis“, „#TeenLoli“); japanische Begriffe der Pixiv-Liste als Teilwort.
  * Solche Einträge bleiben in der Ansicht der Besitzerin immer gesperrt – im Zweifel bleibt ein Eintrag (Fehlalarm kostet nur einen Filter).
  */
-function nsfw_minor_term(string $t): bool {
+function nsfw_minor_term(string $t, bool $words = false, bool $tag = false): bool {
     if (class_exists('Normalizer')) { $n = Normalizer::normalize($t, Normalizer::FORM_KC); if (is_string($n)) $t = $n; }
     $t = mb_strtolower($t);
-    require_once __DIR__ . '/nsfwpixiv.php';   // NSFW_PIXIV_BLOCK_JA
-    if (nsfw_minor_defr($t)) return true;
-    foreach (NSFW_PIXIV_BLOCK_JA as $b) if (!preg_match('/^[a-z]+$/', $b) && mb_strpos($t, $b) !== false) return true;
-    if (preg_match(NSFW_PIXIV_BLOCK_RX, $t) !== 0) return true;
-    $all = array_values(array_unique(array_merge(NSFW_FORCED_BLACKLIST, NSFW_HARD_BLACKLIST, NSFW_MINOR_WORDS)));
-    $infix = array_merge(NSFW_MINOR_INFIX, NSFW_MINOR_INFIX_MORE);
+    $whole = trim($t, " _#");
+    if (in_array(str_replace(' ', '_', $whole), NSFW_MINOR_EXCEPTIONS, true)) return false;
+    if (in_array($whole, NSFW_MINOR_WHOLE_ONLY, true)) return true;
+    if (!$words) {
+        foreach (NSFW_MINOR_FOREIGN_PARTS as $b) if (mb_strpos($t, $b) !== false) return true;   // $words: nur Wortlisten – wenn der Aufrufer den Text schon mit nsfw_minor_defr geprüft hat und er reines ASCII ist
+        require_once __DIR__ . '/nsfwpixiv.php';   // NSFW_PIXIV_BLOCK_JA
+        if (nsfw_minor_defr($t)) return true;
+        foreach (NSFW_PIXIV_BLOCK_JA as $b) if (!preg_match('/^[a-z]+$/', $b) && mb_strpos($t, $b) !== false) return true;
+        if (preg_match(NSFW_PIXIV_BLOCK_RX, $t) !== 0) return true;
+    }
+    static $lists = [];
+    if (!isset($lists[(int)$tag])) {   // Listen nur einmal je Modus zerlegen: die Prüfung läuft je Schlagwort eines Beitrags
+        $al = []; $ph = [];
+        $src = array_merge(NSFW_FORCED_BLACKLIST, NSFW_HARD_BLACKLIST, NSFW_MINOR_WORDS, NSFW_MINOR_FOREIGN_WORDS);
+        foreach ($tag ? array_diff($src, NSFW_MINOR_WHOLE_ONLY) : $src as $b) {
+            $al[$b] = true;
+            $bw = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', $b) ?: [], 'strlen'));
+            if ($bw) $ph['_' . implode('_', $bw) . '_'] = true;
+        }
+        $lists[(int)$tag] = [$al, array_keys($ph), array_merge(NSFW_MINOR_INFIX, NSFW_MINOR_INFIX_MORE)];
+    }
+    [$all, $phrases, $infix] = $lists[(int)$tag];
     $leet = ['0' => 'o', '1' => 'l', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '@' => 'a', '$' => 's', '!' => 'i'];
-    foreach (array_unique([$t, strtr($t, $leet), strtr($t, ['1' => 'i'] + $leet)]) as $v) {
+    $vars = [$t, strtr($t, $leet), strtr($t, ['1' => 'i'] + $leet)];
+    // gleich aussehende Buchstaben anderer Schriften in sonst lateinischen Wörtern („сhild“), Zeichen mitten im Wort („mi.nor“), einzeln geschrieben („c h i l d“)
+    if (preg_match('/[^\x20-\x7e]/', $t)) $vars[] = (string)preg_replace_callback('/\p{L}+/u', fn($m) => preg_match('/[a-z]/', $m[0]) ? strtr($m[0], NSFW_MINOR_LOOKALIKE) : $m[0], $t);
+    if (preg_match('/\p{L}[.*·\x27’]\p{L}/u', $t)) $vars[] = (string)preg_replace('/(?<=\p{L})[.*·\x27’]+(?=\p{L})/u', '', $t);
+    if (preg_match('/(?<![\p{L}\p{N}])(?:\p{L}[\s_.\-]+){2,}\p{L}(?![\p{L}\p{N}])/u', $t))
+        $vars[] = (string)preg_replace_callback('/(?<![\p{L}\p{N}])(?:\p{L}[\s_.\-]+){2,}\p{L}(?![\p{L}\p{N}])/u', fn($m) => (string)preg_replace('/[^\p{L}]+/u', '', $m[0]), $t);
+    foreach (array_unique($vars) as $v) {
         $words = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', $v) ?: [], 'strlen'));
         if (!$words) continue;
         $joined = '_' . implode('_', $words) . '_';
-        foreach ($all as $b) {
-            $bw = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', $b) ?: [], 'strlen'));
-            if ($bw && str_contains($joined, '_' . implode('_', $bw) . '_')) return true;
-        }
+        foreach ($phrases as $ph) if (str_contains($joined, $ph)) return true;
         foreach ($words as $w) {
             $stems = [$w];
             if (strlen($w) > 3 && substr($w, -3) === 'ies') $stems[] = substr($w, 0, -3) . 'y';
             if (strlen($w) > 2 && substr($w, -2) === 'es') $stems[] = substr($w, 0, -2);
             if (strlen($w) > 1 && substr($w, -1) === 's') $stems[] = substr($w, 0, -1);
-            foreach ($stems as $st) if (in_array($st, $all, true)) return true;
+            foreach ($stems as $st) if (isset($all[$st])) return true;
             foreach ($infix as $b) if (str_contains($w, $b)) return true;
         }
     }
     return false;
+}
+
+/**
+ * Dieselbe Prüfung je Schlagwort eines Beitrags (Galerie und Versand, für alle). „young_adult“ bleibt wie bisher erlaubt. Ergebnis je Wort
+ * gemerkt – Schlagwörter wiederholen sich stark, so bleibt die Galerie schnell.
+ */
+function nsfw_minor_tag(string $t): bool {
+    static $seen = [];
+    if (isset($seen[$t])) return $seen[$t];
+    if (count($seen) > 20000) $seen = [];
+    // reine ASCII-Wörter: nsfw_minor_defr lief in nsfw_allowed schon über alle Schlagwörter zusammen, japanische Begriffe kommen nicht vor
+    return $seen[$t] = nsfw_minor_term((string)preg_replace('/(?<![a-z])young[ _]adults?(?![a-z])/', 'adult', $t), !preg_match('/[^\x20-\x7e]/', $t), true);
 }
 
 /** wirksame Blacklist der Galerie: sonst vollständig; für die Besitzerin ohne Filter nur die Einträge, die Minderjährige betreffen */
@@ -372,12 +420,25 @@ function nsfw_parse_tags(string $q): array {
     return array_slice($tags, 0, 12);
 }
 
+/** Schlagwörter einer Quelle (flach oder in Gruppen) → [Wörter, unlesbar?]; alle Gruppen zusammen */
+function nsfw_flat_tags($raw, int $depth = 0): array {
+    if (!is_array($raw)) return [[], $raw !== null];
+    $out = []; $bad = false;
+    foreach ($raw as $v) {
+        if (is_string($v)) $out[] = $v;
+        elseif (is_array($v) && $depth < 2) { [$o, $b] = nsfw_flat_tags($v, $depth + 1); $out = array_merge($out, $o); $bad = $bad || $b; }
+        else $bad = true;
+    }
+    return [$out, $bad];
+}
+
 /** Beitrag gegen Sperrliste (fest + eigene) und gewünschte Bewertung prüfen */
 function nsfw_allowed(array $post, string $rating): bool {
     $tags = array_flip($post['tags']);
     foreach (nsfw_blacklist() as $b) if (isset($tags[$b])) return false;
     if (nsfw_minor_defr(implode(' | ', $post['tags']) . ' | ' . (string)($post['title'] ?? ''))) return false;
     foreach ($post['tags'] as $t) foreach (NSFW_FORCED_BLACKLIST as $b) if (strpos($t, $b . '_(') === 0) return false;
+    foreach ($post['tags'] as $t) if (nsfw_minor_tag((string)$t)) return false;
     foreach ($post['tags'] as $t) if (preg_match('/(?:^|_)young_(?!adults?(?:_|$))/', $t)) return false;   // e621 ersetzt „loli“/„young“ nach und nach durch „young_female“, „young_anthro“ …
     $r = $post['rating'];
     switch ($rating) {
@@ -433,18 +494,17 @@ function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $orde
                     $mp4 = (string)($f['video']['variants']['mp4']['url'] ?? '');
                     $ext = (string)($f['meta']['ext'] ?? '');
                     if ($ext === 'webm' && $mp4 !== '') { $url = $mp4; $ext = 'mp4'; }   // mp4 spielt in mehr Browsern (iOS/Safari)
-                    $flat = array_values(array_filter((array)($x['tags'] ?? []), 'is_string'));
+                    [$flat, $bad] = nsfw_flat_tags($x['tags'] ?? []);   // Liste oder nach Gruppen {"general": [...], …}
                     $posts[] = nsfw_post($p, (string)$x['id'], $url, (string)($f['sample']['jpg'] ?? $f['sample']['url'] ?? ''), (string)($f['preview']['jpg'] ?? $f['preview']['url'] ?? ''), $ext,
                         (int)($f['original']['width'] ?? 0), (int)($f['original']['height'] ?? 0), (string)($x['rating'] ?? 'e'), (int)($x['stats']['score']['total'] ?? 0), (int)($x['stats']['fav_count'] ?? 0),
-                        $flat, [], (array)($x['sources'] ?? []), $P, (string)($x['created_at'] ?? '')) + ['rr' => (string)($x['rating'] ?? '')];   // rr = Rohbewertung der Quelle (Medien: SFW-Prüfung)
+                        $flat, [], (array)($x['sources'] ?? []), $P, (string)($x['created_at'] ?? '')) + ['rr' => (string)($x['rating'] ?? '')] + ($bad ? ['tx' => 1] : []);   // rr = Rohbewertung der Quelle (Medien: SFW-Prüfung)
                     continue;
                 }
                 if (empty($x['file']['url'])) continue;
-                $flat = [];
-                foreach ((array)($x['tags'] ?? []) as $grp) $flat = array_merge($flat, (array)$grp);
+                [$flat, $bad] = nsfw_flat_tags($x['tags'] ?? []);
                 $posts[] = nsfw_post($p, (string)$x['id'], $x['file']['url'], $x['sample']['url'] ?? '', $x['preview']['url'] ?? '', (string)($x['file']['ext'] ?? ''),
                     (int)($x['file']['width'] ?? 0), (int)($x['file']['height'] ?? 0), (string)($x['rating'] ?? 'e'), (int)($x['score']['total'] ?? 0), (int)($x['fav_count'] ?? 0),
-                    $flat, (array)($x['tags']['artist'] ?? []), (array)($x['sources'] ?? []), $P, (string)($x['created_at'] ?? '')) + ['rr' => (string)($x['rating'] ?? '')];
+                    $flat, array_values(array_filter((array)($x['tags']['artist'] ?? []), 'is_string')), (array)($x['sources'] ?? []), $P, (string)($x['created_at'] ?? '')) + ['rr' => (string)($x['rating'] ?? '')] + ($bad ? ['tx' => 1] : []);
             }
             break;
         case 'danbooru':

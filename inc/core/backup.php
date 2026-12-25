@@ -188,6 +188,8 @@ function backup_restore(string $zipPath, array $parts = ['db', 'json'], bool $sa
         }
     }
     $z->close();
+    // Kontolöschung in den Diensten: andere Datenbank → das Root-Script nimmt seine Freigabe zurück (konto_dienste.php kdl_puls)
+    if ($res['db']) site_db()->prepare('DELETE FROM settings WHERE key = ?')->execute(['kdl_puls']);
     return $res;
 }
 

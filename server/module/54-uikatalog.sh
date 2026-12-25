@@ -448,6 +448,8 @@ C('avatare-status', 'mastodon', 'Profilbilder', 'Abgleich der Profilbilder → M
 C('avatare-sync', 'mastodon', 'Profilbilder abgleichen', 'Jetzt vollständig abgleichen', 'avatare sync', lang=True)
 C('bann-status', 'mastodon', 'Bann-Abgleich', 'GhostNode-Bann → Mastodon', 'bann status', nur_lesen=True)
 C('bann-sync', 'mastodon', 'Bann abgleichen', 'Jetzt vollständig abgleichen', 'bann sync', lang=True)
+C('konto-dienste-status', 'backup', 'Kontolöschung in den Diensten', 'Offene und von Hand zu prüfende Löschungen in den Diensten', 'konto-dienste status', nur_lesen=True)
+C('konto-dienste-sync', 'backup', 'Kontolöschung: jetzt ausführen', 'Fällige Löschungen in den Diensten sofort ausführen (sonst jede Minute)', 'konto-dienste sync', lang=True)
 # --- Webseiten-Module
 C('instagram-status', 'module', 'Instagram-Brücke', 'Zustand des Moduls', 'instagram status', nur_lesen=True)
 C('instagram-update', 'module', 'Instagram aktualisieren', 'Signierte Version holen und einspielen', 'instagram update', lang=True)

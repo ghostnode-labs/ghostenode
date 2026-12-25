@@ -165,7 +165,8 @@ function mrg_check_local(string $raw, int $uid, string $dom = ''): string {
         OR LOWER(REPLACE(REPLACE(REPLACE(REPLACE(display_name, ' ', ''), '.', ''), '_', ''), '-', '')) = ?) LIMIT 1");
     $st->execute([$uid, $l, $n, $n]);
     $hit = $st->fetchColumn(); $st->closeCursor();
-    if ($hit !== false) throw new MrgError('Dieser Name gehört zu einem anderen Konto (Benutzer- oder Anzeigename).');
+    require_once __DIR__ . '/namenssperre.php';
+    if ($hit !== false || ns_name_gesperrt($l)) throw new MrgError('Dieser Name gehört zu einem anderen Konto (Benutzer- oder Anzeigename).');
     if (($au = inbox_alias_uid($l)) > 0 && $au !== $uid) throw new MrgError('Dieser Name ist gerade als alter Name eines anderen Kontos belegt.');
     return $l;
 }
@@ -254,6 +255,8 @@ function mrg_notify(int $uid, string $subject, string $text, ?int $now = null): 
 // ------------------------------------------------------------------ Antrag stellen
 /** Adresse frei? (keine offene/aktive Zeile – das erzwingt zusätzlich slot UNIQUE –, kein Postfach/Alias der Webseite) */
 function mrg_address_taken(string $addr): bool {
+    require_once __DIR__ . '/namenssperre.php';
+    if (ns_adresse_gesperrt($addr)) return true;   // Adresse eines gelöschten Kontos (Sperrfrist)
     $st = site_db()->prepare('SELECT 1 FROM mailcow_box WHERE LOWER(address) = ?'); $st->execute([$addr]);
     $a = $st->fetchColumn() !== false; $st->closeCursor();
     if ($a) return true;

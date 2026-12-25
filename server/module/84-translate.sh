@@ -451,6 +451,7 @@ gtr_apply() {   # gtr_apply MODE SPRACHE… – Pakete, Modelle, Dienste; bei Fe
     fi
     rm -rf "${oldunits:?}"
     gtr_prune
+    declare -F gtts_bot_refresh >/dev/null && gtts_bot_refresh   # 🔊 der GhostBot nutzt den Übersetzer zum Vorlesen (Block „gn-tts“)
     ok "läuft auf 127.0.0.1:$GTR_PORT ($([ "$mode" = bedarf ] && echo "Start bei Bedarf, Ende nach $((GTR_IDLE / 60)) Minuten Leerlauf" || echo "dauerhaft")) – Sprachen: $*, höchstens $mem MB"
 }
 gtr_install() {   # „install“ und „update“ (auch aus „ghostnode update“, nur wenn eingerichtet) – wiederholbar, Sprachen bleiben
@@ -605,6 +606,7 @@ gtr_remove() {   # Dienste, Programm, Modelle, Schlüssel und die Einträge der 
     fi
     step "🌍 GhostTranslate entfernen"
     gtr_env_set GN_LIBRETRANSLATE_URL ''; gtr_env_set GN_LIBRETRANSLATE_KEY ''; gtr_env_set GN_LIBRETRANSLATE_LANGS ''   # zuerst: die Webseite fragt nicht mehr
+    declare -F gtts_bot_refresh >/dev/null && gtts_bot_refresh
     gtr_stop_units
     gtr_units_remove; rm -f "${GTR_CONF:?}"
     systemctl daemon-reload 2>/dev/null || true

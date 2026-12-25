@@ -32,6 +32,7 @@ eval "$(grep -E '^GLIVE_(VERSION|SHA256_AMD64|SHA256_ARM64)=' "$RSRC" | sed 's/[
 glive_installed() { [ -f "$T/glive" ]; }; glive_current() { cat "$T/glive"; }
 GHC_KEY_URL=https://keys.invalid/a; GHC_KEY_URL2=https://keys.invalid/b; ghc_installed() { [ -f "$T/ghc" ]; }; ghc_current() { cat "$T/ghc"; }
 eval "$(grep -E '^GTR_VERSION=' "$RSRC")"; GTR_DIR=$T/gtr; gtr_installed() { [ -L "$GTR_DIR/venv" ]; }
+eval "$(grep -E '^GTTS_VERSION=' "$RSRC")"; GTTS_DIR=$T/gtts; gtts_installed() { [ -L "$GTTS_DIR/venv" ]; }
 eval "$(root_block versionen)"
 declare -F ver_overrides_load ver_overrides_write ver_scan ver_check ver_resolve ver_update_cmd ver_update_one cmd_versionen ver_events ver_table >/dev/null; t $(( $? == 0 )) "gn-versionen-Block gefunden"
 VER_STATE=$T/state; VER_TMP=$T/tmp; VER_BACKUP_BIN=$T/backup-bin; printf '#!/bin/sh\nexit 0\n' > "$VER_BACKUP_BIN"; chmod +x "$VER_BACKUP_BIN"
@@ -315,6 +316,13 @@ is "$(ver_installed libretranslate)" "" "LibreTranslate: ohne GhostTranslate nic
 mkdir -p "$GTR_DIR"; ln -sfn "venv-$GTR_VERSION-0123abcd" "$GTR_DIR/venv"; is "$(ver_installed libretranslate)" "$GTR_VERSION" "LibreTranslate: installierte Version"
 reset_run; run_upd libretranslate 1 >/dev/null; [ ! -e "$VER_FILE" ] && has "$OUT" "neue Sperrlisten" && ! grep -q "ver_sub" "$LOG"; t $(( $? == 0 )) "LibreTranslate: neue Version wird nur gemeldet, nichts geändert"
 rm -rf "$GTR_DIR"
+# Piper (GhostTTS): ebenfalls nur Anzeige
+tags piper1-gpl v1.9.2 v1.10.0
+fx "https://api.github.com/repos/OHF-Voice/piper1-gpl/releases/tags/v1.10.0" '{"body":"fixes"}'
+is "$(ver_installed piper)" "" "Piper: ohne GhostTTS nicht eingerichtet"
+mkdir -p "$GTTS_DIR"; ln -sfn "venv-$GTTS_VERSION-0123abcd" "$GTTS_DIR/venv"; is "$(ver_installed piper)" "$GTTS_VERSION" "Piper: installierte Version"
+reset_run; run_upd piper 1 >/dev/null; [ ! -e "$VER_FILE" ] && has "$OUT" "neue Sperrliste" && ! grep -q "ver_sub" "$LOG"; t $(( $? == 0 )) "Piper: neue Version wird nur gemeldet, nichts geändert"
+rm -rf "$GTTS_DIR"
 # Roundcube: Signatur mit festem Fingerabdruck
 tags roundcubemail 1.7.7 1.7.8 1.8-beta
 fx "https://api.github.com/repos/roundcube/roundcubemail/releases/tags/1.7.8" '{"body":"This is a security update"}'

@@ -47,7 +47,10 @@ setup_bot() {
     # 2.16: GhostChat (Matrix) und Telegram für den GhostBot – Werte aus secrets.env (eigene Namen, damit sie nicht mit dem Social-Bot-Telegram in instagram.env kollidieren)
     local MATRIX_HOMESERVER="${GN_BOT_MATRIX_HS:-}" MATRIX_TOKEN="${GN_BOT_MATRIX_TOKEN:-}" MATRIX_ALLOWED_ROOMS="${GN_BOT_MATRIX_ROOMS:-}" TELEGRAM_BOT_TOKEN="${GN_BOT_TELEGRAM_TOKEN:-}" TELEGRAM_ALLOWED_CHATS="${GN_BOT_TELEGRAM_CHATS:-}"
     local TELEGRAM_ADULT_CHATS="${GN_BOT_TELEGRAM_CHATS18:-}"   # 🔞 *** Weißliste (Details: CHANGELOG-NSFW.md); leer = nirgends
-    save_kv "$CONF_DIR/bot.env" DISCORD_TOKEN DISCORD_APP_ID DISCORD_GUILD_ID RELEASE_CHANNEL_ID DISCORD_CLIENT_SECRET DASHBOARD_URL NEXUS_BASE HYPERATE_RELAY BOT_DATA BOT_STATE XDG_CACHE_HOME PORT HOST BOT_SSO_SECRET LAVALINK_URL LAVALINK_PASSWORD YTDLP YTDLP_COOKIES MATRIX_HOMESERVER MATRIX_TOKEN MATRIX_ALLOWED_ROOMS TELEGRAM_BOT_TOKEN TELEGRAM_ALLOWED_CHATS TELEGRAM_ADULT_CHATS
+    # 🔊 Vorlese-Übersetzer: Adressen und Schlüssel der eigenen Dienste (GhostTranslate, GhostTTS) – nur, wenn eingerichtet (Block „gn-tts“)
+    local LIBRETRANSLATE_URL="" LIBRETRANSLATE_KEY="" TTS_URL="" TTS_KEY=""; local -a GTTS_BOT_VARS=()
+    if declare -F gtts_bot_values >/dev/null; then gtts_bot_values; fi
+    save_kv "$CONF_DIR/bot.env" "${GTTS_BOT_VARS[@]}" DISCORD_TOKEN DISCORD_APP_ID DISCORD_GUILD_ID RELEASE_CHANNEL_ID DISCORD_CLIENT_SECRET DASHBOARD_URL NEXUS_BASE HYPERATE_RELAY BOT_DATA BOT_STATE XDG_CACHE_HOME PORT HOST BOT_SSO_SECRET LAVALINK_URL LAVALINK_PASSWORD YTDLP YTDLP_COOKIES MATRIX_HOMESERVER MATRIX_TOKEN MATRIX_ALLOWED_ROOMS TELEGRAM_BOT_TOKEN TELEGRAM_ALLOWED_CHATS TELEGRAM_ADULT_CHATS
     chmod 600 "$CONF_DIR/bot.env"
     need_port "$BOT_PORT" node
     write_unit ghostnode-bot "GhostNode Discord-Bot (VRC Nexus)" "$dir" bot.js "$CONF_DIR/bot.env" gn-bot "$dir/data" "$CONF_DIR/socialapi-bot.env" "$CONF_DIR/strip-bot.env"   # strip-bot.env: 🔞 *** (Block gn-darkroom)

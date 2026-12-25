@@ -855,7 +855,7 @@ def log(line):
 SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'ghostnode-mumble-auth', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon', 'ghostnode-docs', 'postfix', 'rspamd', 'ghostnode-nextcloud']
 # ⬆️ „ghostnode update <dienst>“ (Besitzerin 2026-12-18, #86): NUR diese festen Namen (Erlaubt-Liste, nie freie Eingabe, nie an eine Shell) – gleiche Liste wie
 # UPD_DIENSTE in server/module/73-update.sh (Test: tools/tests/server_root_test.sh vergleicht beide). Kein apt: Systempakete bleiben bei „apt_upgrade“.
-UPD_DIENSTE = ('webseite', 'bot', 'lavalink', 'nexus-live', 'hyperate', 'mumble', 'pma', 'mastodon', 'pixelfed', 'darkroom', 'matrix', 'nextcloud', 'cryptpad', 'mailcow', 'pelican', 'wings', 'nitter', 'socialapi', 'mcp', 'instagram', 'fdroid', 'sylvan', 'dns', 'zweitdomain', 'webmail', 'postfach', 'freigabe', 'upload', 'videocheck', 'gamehub', 'push', 'code', 'ghostlive', 'translate')
+UPD_DIENSTE = ('webseite', 'bot', 'lavalink', 'nexus-live', 'hyperate', 'mumble', 'pma', 'mastodon', 'pixelfed', 'darkroom', 'matrix', 'nextcloud', 'cryptpad', 'mailcow', 'pelican', 'wings', 'nitter', 'socialapi', 'mcp', 'instagram', 'fdroid', 'sylvan', 'dns', 'zweitdomain', 'webmail', 'postfach', 'freigabe', 'upload', 'videocheck', 'gamehub', 'push', 'code', 'ghostlive', 'translate', 'tts')
 ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 18000),   # 5 h: Mailcow mit Postfächern darf bis 4 h (MCOW_BACKUP_TIMEOUT), dazu Cloud-Ziele
            'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
            'update_dienste': (['bash', ROOT_SCRIPT, 'update', 'dienste', '--yes'], 3600),   # alle Dienste, ohne apt (Systempakete: apt_upgrade)
@@ -2047,6 +2047,16 @@ def bann_tick(now=None):
     open(BANN_MARK, 'w').close(); os.utime(BANN_MARK, (now, now))
     subprocess.Popen(['bash', ROOT_SCRIPT, 'bann', 'auto'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return True
+# Kontolöschung in den Diensten (Block „gn-kontodienste“): jede Minute „ghostnode konto-dienste auto“ – holt fällige Lösch-Aufträge der Webseite
+KDL_EVERY = 55; KDL_MARK = S + '/.konto-dienste-tick'
+def kdl_tick(now=None):
+    now = time.time() if now is None else now
+    try:
+        if now - os.path.getmtime(KDL_MARK) < KDL_EVERY: return False
+    except FileNotFoundError: pass
+    open(KDL_MARK, 'w').close(); os.utime(KDL_MARK, (now, now))
+    subprocess.Popen(['bash', ROOT_SCRIPT, 'konto-dienste', 'auto'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return True
 def requests():
     lock = open('/run/ghostnode-agent.lock', 'w')
     try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -2147,6 +2157,8 @@ if __name__ == '__main__':
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'avatare: ' + repr(e) + '\n')
     try: bann_tick()
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'bann: ' + repr(e) + '\n')
+    try: kdl_tick()
+    except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'konto-dienste: ' + repr(e) + '\n')
     try: msr_tick()
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'mastodon: ' + repr(e) + '\n')
     try: docsup_tick()

@@ -105,6 +105,7 @@ cmd_migrate() {
     mysqldump --single-transaction "$DB_NAME" > "$safety/datenbank.sql"
     tar -czf "$safety/data.tar.gz" --exclude=data/idcheck --exclude=data/albums/r --exclude=data/albums/t --exclude=data/cache --exclude=data/medien-box --exclude=data/video-dl -C "$WEB_DIR" data $( [ -d "$WEB_DIR/uploads" ] && echo uploads ) 2>/dev/null || true
     ok "$safety"
+    if declare -F kdl_rueckspielung >/dev/null; then kdl_rueckspielung || true; fi   # andere Datenbank: Freigabe der Dienste-Löschung weg
     step "Datenbank übernehmen"
     svc stop apache2 >/dev/null 2>&1 || true   # kurz Wartung: nginx zeigt 502, nichts schreibt dazwischen
     mysql --protocol=socket -uroot -e "DROP DATABASE IF EXISTS \`$DB_NAME\`; CREATE DATABASE \`$DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$DB_USER'@'localhost'; FLUSH PRIVILEGES;"

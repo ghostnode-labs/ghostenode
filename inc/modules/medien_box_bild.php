@@ -281,6 +281,7 @@ function mbx_make(array $r, string $v, string $local): string {
         if (!$ok) @unlink($tmp);
     }
     if (!$ok) return '';
+    if ($v === 't') @file_put_contents($out . '.sha', (string)hash_file('sha256', $local));   // Fassung, aus der die Vorschau entstand (Webhook-Bestätigung)
     @chmod($out, 0600);
     @touch($out);
     mbx_cache_trim((int)filesize($out));

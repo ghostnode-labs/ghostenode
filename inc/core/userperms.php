@@ -20,7 +20,7 @@ const UPERM_UNTIL = ['' => 'unbefristet', '1' => '1 Tag', '7' => '7 Tage', '30' 
  * bei einem Einzelrecht 2FA (Konto UND Anmeldung) – neue Rechte sind damit von selbst auf der strengen Seite (fail closed).
  */
 const UPERM_PLAIN = ['vrcx.access', 'calendar.private', 'budget.access', 'con.access', 'community.use', 'push.use', 'contests.create', 'tutorials.write', 'market.submit', 'market.sell',
-    'creator.page', 'posters.view', 'posters.upload', 'media.browse', 'ghostlinks.create', 'ghosttranslate.use', 'planer.use', 'search.use', 'media.dl_twitch', 'media.dl_youtube', 'panel.access', 'social.access', 'docs.access', 'cloud.access', 'pixelfed.access', 'chat.access', 'chat.create',
+    'creator.page', 'posters.view', 'posters.upload', 'media.browse', 'ghostlinks.create', 'ghosttranslate.use', 'planer.use', 'search.use', 'media.dl_twitch', 'media.dl_youtube', 'media.webhook', 'panel.access', 'social.access', 'docs.access', 'cloud.access', 'pixelfed.access', 'chat.access', 'chat.create',
     'mail.send', 'mail.webmail', 'nsfw.view', 'nsfw.browse'];   // bewusst NICHT dabei: settings.nsfw (Schalter für alle Besucher), Darkroom/Ghost18 (verlangen ohnehin 2FA)
 
 /** Darf dieses Recht überhaupt einzeln vergeben werden? (bekannt und ein Recht, keine Pflicht) */
@@ -83,7 +83,7 @@ function uperm_counts(?array $viewer = null): array {
     $st = site_db()->prepare('SELECT user_id, permission FROM user_permissions WHERE expires IS NULL OR expires > ?');
     $st->execute([time()]);
     $o = [];
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) if (uperm_grantable((string)$r['permission']) && ($grey || !in_array((string)$r['permission'], ROLE_GREY_PERMS, true))) $o[(int)$r['user_id']] = ($o[(int)$r['user_id']] ?? 0) + 1;
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) if (uperm_grantable((string)$r['permission']) && ($grey || !in_array((string)$r['permission'], ROLE_GREY_PERMS, true)) && ($viewer === null ? !in_array((string)$r['permission'], ROLE_HIDDEN_PERMS, true) : uperm_visible($viewer, (string)$r['permission']) || !in_array((string)$r['permission'], ROLE_HIDDEN_PERMS, true))) $o[(int)$r['user_id']] = ($o[(int)$r['user_id']] ?? 0) + 1;
     return $o;
 }
 
@@ -166,7 +166,7 @@ function uperm_base_why(array $actor, array $target, string $perm, array $ctx): 
     elseif ($w = roles_user_why($actor, $target)) return $w;
     if ($perm === ROLE_VPN_PFLICHT) return 'Die GhostVPN-Pflicht ist eine Pflicht, kein Recht – sie gibt es nur an Rollen.';
     // unbekannte und unsichtbare Grauzonen-Rechte beantworten sich gleich – sonst ließe sich erfragen, dass es sie gibt
-    if (!isset(PERMISSIONS[$perm]) || (in_array($perm, ROLE_GREY_PERMS, true) && !uperm_visible($actor, $perm))) return 'Dieses Recht gibt es nicht.';
+    if (!isset(PERMISSIONS[$perm]) || (in_array($perm, roles_secret_perms(), true) && !uperm_visible($actor, $perm))) return 'Dieses Recht gibt es nicht.';
     if (in_array($perm, ROLE_ROOT_GRANT_PERMS, true) && !roles_root_grant_ok($actor)) return 'Dieses Recht vergibt und entzieht nur RootAdmin.';
     if (!roles_can_grant($actor, $perm)) return in_array($perm, roles_owner_add_perms(), true) ? 'Dieses Recht vergibt nur die Besitzerin.' : 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.';
     return '';
@@ -183,7 +183,7 @@ function uperm_takeover_why(array $actor, array $target): string {
     if (array_intersect($active, ROLE_GREY_PERMS) && !roles_is_real_owner($actor)) return 'Zugangsdaten dieses Kontos ändert nur die Besitzerin („Neues Passwort senden“ geht).';
     if (roles_is_owner($actor)) return '';
     $xs = array_filter($active, 'uperm_needs_2fa');
-    return array_diff($xs, (array)($actor['permissions'] ?? [])) ? 'Dieses Konto hat einzelne Rechte, die du selbst nicht hast – seine Zugangsdaten ändern nur Besitzerin und RootAdmin („Neues Passwort senden“ geht).' : '';
+    return array_diff($xs, (array)($actor['permissions'] ?? [])) ? 'Zugangsdaten dieses Kontos ändern nur Besitzerin und RootAdmin („Neues Passwort senden“ geht).' : '';
 }
 
 /** Ablauf aus dem Formular → Zeitstempel oder null (unbefristet) */
@@ -202,13 +202,14 @@ function uperm_until(string $kind, string $date = ''): ?int {
 function uperm_is_adult(string $perm): bool { return in_array($perm, ROLE_NSFW_PERMS, true) || perm_meta($perm)[0] === 'adult'; }
 function uperm_visible(array $actor, string $perm): bool {
     if (in_array($perm, ROLE_GREY_PERMS, true)) return roles_is_real_owner($actor);   // GhostSearch: für alle anderen unsichtbar
+    if (in_array($perm, ROLE_HIDDEN_PERMS, true)) return roles_is_owner($actor) || in_array($perm, (array)($actor['permissions'] ?? []), true);
     return !uperm_is_adult($perm) || roles_can_grant($actor, $perm) || in_array($perm, (array)($actor['permissions'] ?? []), true);
 }
 /** Protokoll. 18+-Rechte mit Personenbezug wie alle 18+-Vorgänge: Einzelheiten nur im maskierten 18+-Bereich (log_record_nsfw), sonst „🔞 ***“. */
 function uperm_audit(string $action, string $who, string $perm, string $detail, ?array $actor, string $result = 'ok'): void {
     // Grauzonen-Rechte (ROLE_GREY_PERMS) sind für andere unsichtbar: in den allgemeinen Protokollen steht nur „Einzelrecht geändert“
     // (ohne Konto und Recht), die Einzelheiten nur in der eigenen Liste der Besitzerin.
-    if (in_array($perm, ROLE_GREY_PERMS, true)) {
+    if (in_array($perm, roles_secret_perms(), true)) {
         uperm_grey_logged($action, $who, $detail, (string)($actor['username'] ?? ''), $result);
         audit('Einzelrecht geändert', '', 'security', $actor);
         return;
@@ -259,6 +260,10 @@ function uperm_deny(array $actor, string $who, string $perm, string $what, strin
 /** nach jeder Änderung: dieselben Folgen wie bei Rollen (Marktplatz, GhostSocials) */
 function uperm_followup(int $uid, string $perm): void {
     if (in_array($perm, ['market.sell', 'market.manage'], true)) roles_market_recheck([$uid]);
+    // Entzug/Ablauf: Wartendes sofort beenden (die Aufgabe prüft das Recht zusätzlich vor jeder Nachricht)
+    if ($perm === 'media.webhook' && !in_array($perm, uperm_active($uid), true)) {
+        try { require_once APP_ROOT . '/inc/modules/medien_webhook.php'; if (!mwh_may(user_load($uid))) mwh_stop_user($uid); } catch (Throwable $e) { error_log('uperm_followup: ' . get_class($e)); }
+    }
     try { require_once APP_ROOT . '/inc/modules/sozapi.php'; sozapi_user_changed($uid, 'roles'); } catch (Throwable $e) { /* optional – der Abgleich holt es nach */ }
 }
 

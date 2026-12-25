@@ -97,8 +97,11 @@ t($rc === 1 && $out === $z2 && str_contains($err, 'nicht beschreibbar'), 'nicht 
 // anwenden nimmt die Kopie von außen, auch wenn data/ nichts hat
 $einspielen($row);
 [$rc, $out, $err] = $run('anwenden', "$uid\t$j\t{$row['created_at']}\n");
-t(user_load($uid) === null, 'anwenden mit Zeilen der Kopie: ' . trim($out . $err));
+t($rc === 1 && user_load($uid) !== null && str_contains($out, 'noch offen: 1 (#' . $uid . ')'), 'nicht beschreibbar: Konto bleibt und wird als noch offen gemeldet');
 unlink(kl_protokoll_dir());
+[$rc, $out, $err] = $run('anwenden', "$uid\t$j\t{$row['created_at']}\n");
+t($rc === 0 && user_load($uid) === null, 'anwenden mit Zeilen der Kopie: ' . trim($out . $err));
+$leer(); rmdir(kl_protokoll_dir());
 t(!kl_protokoll_schreiben(5, 'kein Datum') && !kl_protokoll_schreiben(0, '2020-01-01 00:00:00'), 'ungültige Angaben abgelehnt');
 
 exec('rm -rf ' . escapeshellarg($tmp));

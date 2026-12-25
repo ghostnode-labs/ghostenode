@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * GhostMedia-Webhooks (nur im HTML freigeschalteter Konten). Farben nur über die HUD-Variablen, Text ≥ 12px, Trefferflächen ≥ 28px (44px bei
+ * Touch), sichtbarer Fokus. Der Sende-Dialog steht zwischen den Seitenleisten (wie die Großansicht, medien-leisten.css). */
+.mwh-wrap { position: relative; min-width: 0; }
+.mwh-wrap > [data-i] { width: 100%; }
+.mwh-wrap:has(> .broken) { display: none; }
+.mwh-go { position: absolute; bottom: 6px; right: 6px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+    border: 1px solid #5b6b80; border-radius: 8px; background: rgba(4, 6, 9, .88); color: #e2e8f0; font-size: 1rem; }
+.mwh-selecting .mwh-go, .mda-selecting .mwh-go { display: none; }
+.mwh-on > [data-i] { outline: 3px solid var(--accent-cyan); outline-offset: -3px; }
+.mwh-on::after { content: ""; position: absolute; top: 10px; left: 12px; width: 6px; height: 12px; border: solid var(--accent-cyan); border-width: 0 3px 3px 0; transform: rotate(45deg); pointer-events: none; filter: drop-shadow(0 0 3px #000); }
+
+.mwh-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mwh-acts [hidden], .mwh-card [hidden] { display: none !important; }
+.mwh-box .mwh-acts .btn, .mwh-card .btn, .mwh-dlg .btn, .mwh-lb, .mwh-box .btn { min-height: 32px; }
+.mwh-count { font-size: .82rem; font-weight: 700; color: var(--text-muted); }
+.mwh-msg, .mwh-note { margin: 6px 0; font-size: .8rem; color: var(--text-muted); }
+.mwh-msg:empty { display: none; }
+.mwh-msg.bad, .mwh-err, .mwh-jobs small.mwh-err, .mwh-list small.mwh-err { color: var(--accent-red, #ff8a8a); }
+.mwh-jobs, .mwh-list, .mwh-pick { list-style: none; margin: 0; padding: 0; }
+.mwh-jobs li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; padding: 6px 0; border-bottom: 1px solid var(--border-color); font-size: .8rem; }
+.mwh-jobs b, .mwh-list b { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.mwh-jobs small { flex: 1 0 100%; font-size: .75rem; color: var(--text-muted); }
+
+/* Karte „Meine Webhooks“ */
+.mwh-list li { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--border-color); font-size: .85rem; }
+.mwh-list li.mwh-off b { color: var(--text-muted); }
+.mwh-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mwh-head code { font-size: .75rem; color: var(--text-muted); }
+.mwh-list small { font-size: .75rem; color: var(--text-muted); }
+.mwh-tag { font-size: .75rem; font-weight: 700; border: 1px solid var(--border-color); border-radius: 6px; padding: 0 6px; }
+.mwh-card form { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.mwh-card h3 { margin: 0; font-size: .85rem; }
+.mwh-card label:not(.mwh-check) { display: flex; flex-direction: column; gap: 3px; font-size: .8rem; color: var(--text-muted); }
+.mwh-card input:not([type=checkbox]), .mwh-card select { min-height: 36px; width: 100%; box-sizing: border-box; }
+.mwh-check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; font-size: .85rem; }
+.mwh-check input { width: 18px; height: 18px; flex: none; }
+.mwh-check > span { flex: 1 1 12em; min-width: 0; }
+.mwh-card details { margin-top: 10px; font-size: .82rem; color: var(--text-muted); line-height: 1.6; }
+.mwh-card summary { cursor: pointer; min-height: 28px; }
+.panel.mwh-card { margin-bottom: 18px; padding: 18px; }
+.panel.mwh-card h2 { margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-dim, #1c3d42); font-size: .85rem; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-cyan); }
+
+/* Sende-Dialog */
+.mwh-dlg { position: fixed; inset: 0; z-index: 5500; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(4, 6, 9, .82); backdrop-filter: blur(6px); }
+@media (min-width: 701px) { body.mdl-page .mwh-dlg { left: calc(var(--mdl-pad) + var(--mdl-l) + 6px); } }
+@media (min-width: 1200px) { body.mdl-page:not(.mdl-noright) .mwh-dlg { right: calc(var(--mdl-pad) + var(--mdl-r) + 6px); } }
+.mwh-dlgbox { box-sizing: border-box; width: min(100%, 520px); max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 18px; text-align: left;
+    background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 12px; }
+.mwh-dlgbox h2 { margin: 0; font-size: 1rem; }
+.mwh-pick { max-height: 220px; overflow: auto; }
+.mwh-pick li { border-bottom: 1px solid var(--border-color); padding: 4px 0; }
+.mwh-pick b { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.mwh-pick small { flex: 1 0 100%; font-size: .75rem; color: var(--text-muted); }
+.mwh-files { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.mwh-files li { display: flex; flex-direction: column; gap: 3px; width: 120px; overflow-wrap: anywhere; font-size: .75rem; }
+.mwh-files img { width: 120px; height: 120px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-color); }
+.mwh-field { display: flex; flex-direction: column; gap: 3px; font-size: .8rem; color: var(--text-muted); }
+.mwh-field textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+
+.mwh-go:focus-visible, .mwh-box :focus-visible, .mwh-card :focus-visible, .mwh-dlg :focus-visible, .mwh-lb:focus-visible, .mwh-wrap > [data-i]:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+@media (pointer: coarse) { .mwh-go { width: 44px; height: 44px; } .mwh-box .btn, .mwh-card .btn, .mwh-dlg .btn, .mwh-lb, .mwh-card input:not([type=checkbox]), .mwh-card select, .mwh-check, .mwh-card summary { min-height: 44px; } }
+@media (prefers-contrast: more) { .mwh-go, .mwh-tag { border-color: #fff; } }
+@media (prefers-reduced-transparency: reduce) { .mwh-dlg { background: var(--bg-color, #040609); backdrop-filter: none; } }

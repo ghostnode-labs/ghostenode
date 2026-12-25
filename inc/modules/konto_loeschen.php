@@ -11,8 +11,11 @@
  *     Tabellen-Durchlauf KL_REGELN (Netz unter den Modul-Funktionen), Protokolle pseudonymisieren, zuletzt das Konto.
  *  3. Fehlgeschlagene Schritte bleiben im Auftrag stehen, werden protokolliert und von kl_nachholen() erneut versucht.
  *
- * Bewusst erhalten (Gründe in KL_BLEIBT): Sanktionen samt GhostID↔VRChat-Zuordnung (ghostid.php gid_forget_user), GhostMail-Postfächer
- * (mailreg.php legt sie nur still), Daten anderer Personen, die die Person nur nennen (Freundeslisten, Blockierungen).
+ * Angeschlossene Dienste (GhostCloud, GhostChat, GhostMail …): Schritt „dienste“ legt je Dienst einen eigenen, dauerhaften Auftrag an
+ * (konto_dienste.php) – die Löschung hier wartet nie auf einen Dienst.
+ *
+ * Bewusst erhalten (Gründe in KL_BLEIBT): Sanktionen samt GhostID↔VRChat-Zuordnung (ghostid.php gid_forget_user), Daten anderer Personen,
+ * die die Person nur nennen (Freundeslisten, Blockierungen).
  *
  * Neue Tabelle mit Konto-Spalte? → in KL_REGELN oder KL_BLEIBT eintragen, sonst schlägt tools/tests/konto_loeschen_test.php fehl.
  */
@@ -91,6 +94,8 @@ const KL_REGELN = [
     'site.invites' => [['n', 'created_by', ['created_by' => '@']]],
     'site.kofi_codes' => [['u', 'user_id', null]], 'site.kofi_members' => [['u', 'user_id', null]],
     'site.kofi_pending' => [['u', 'user_id', null], ['u', 'done_by', ['done_by' => 0]]],
+    'site.mwh_hooks' => [['u', 'user_id', null]], 'site.mwh_jobs' => [['u', 'user_id', null]], 'site.mwh_items' => [['u', 'user_id', null]], 'site.mwh_log' => [['u', 'user_id', null]],
+    'site.mwh_audit' => [['u', 'user_id', ['user_id' => 0, 'wer' => '@', 'detail' => '']]],
     'site.mail_app_pw' => [['u', 'user_id', null]], 'site.medien_ablage' => [['u', 'user_id', null]], 'site.medien_box_hidden' => [['u', 'by_id', ['by_id' => 0]]], 'site.video_dl' => [['u', 'user_id', null]], 'site.yt_subs' => [['u', 'user_id', null]], 'site.yt_blocks' => [['u', 'user_id', null]], 'site.mail_submit_log' => [['u', 'user_id', null]], 'site.mailcow_imap' => [['u', 'user_id', null]],
     'site.planer_accounts' => [['u', 'user_id', null]], 'site.planer_plans' => [['u', 'user_id', null]], 'site.planer_feeds' => [['u', 'user_id', null]],
     'site.mcc_actions' => [['u', 'user_id', null]], 'site.mcc_codes' => [['u', 'user_id', null]], 'site.mcc_tokens' => [['u', 'user_id', null]],
@@ -258,13 +263,17 @@ const KL_BLEIBT = [
     'site.mailcow_imap.last_uid' => 'IMAP-Zähler, kein Konto', 'calendar.events.source_uid' => 'Kennung eines Termins aus einem Kalender-Abo',
     'vrchat.adult_couples.draft_by' => 'Zeile wird über a/b gelöscht', 'vrchat.lic_keys.replaced_by' => 'Nummer des Nachfolge-Schlüssels',
     'site.ghostext_tokens.mxid' => 'kurzlebiger Zugang, läuft von selbst ab (Matrix-ID hier nicht zuordenbar)',
-    'site.mailcow_box' => 'nötig, damit mcow_sync das Postfach stilllegt (nie löschen)',
-    'site.mailreg_requests' => 'GhostMail-Postfächer werden nur stillgelegt, nie gelöscht (mailreg.php)',
+    'site.konto_dienste' => 'Lösch-Aufträge an die Dienste (nur Nummer, Dienst, ggf. Postfach-Adresse) – jede Zeile verschwindet, sobald der Dienst fertig ist (konto_dienste.php)',
+    'site.konto_dienste_frei' => 'diese Löschung darf auch die Dienste von selbst löschen (nur Nummer und Zeit); so lange wie das Lösch-Protokoll (konto_dienste.php)',
+    'site.konto_dienste_sozial' => 'wie die Löschung an GhostSocials gemeldet wurde (nur Nummer, Art, Zeit); weg, sobald sie dort erledigt bzw. die 30 Tage um sind (konto_dienste.php)',
+    'site.mailcow_box' => 'Zuordnung Konto → Postfach: nötig, bis das Postfach in Mailcow gelöscht ist (konto_dienste.php kdl_mail_loeschen entfernt sie dann)',
+    'site.mailreg_requests' => 'wie mailcow_box; Anträge ohne Postfach löscht der Schritt „dienste“ sofort',
     'site.user_prefs.public' => 'kein Konto-Bezug',
     'site.vrcg_account.vrc_id' => 'Dienstkonto der VRChat-Gruppe, keine Mitglieds-Daten',
     'site.vrcg_account.display_name' => 'Dienstkonto der VRChat-Gruppe',
     'site.vrcg_requests.display_name' => 'Zeile wird über vrc_user gelöscht',
     'site.voiceweb_tokens.channel_id' => 'Sprachkanal, keine Person',
+    'site.mwh_hooks.channel_id' => 'Discord-Kanal des Webhooks, kein Konto – die Zeile geht über user_id',
     'site.yt_subs.channel_id' => 'YouTube-Kanal (öffentlich), kein Konto – die Zeile geht über user_id',
     'site.yt_channels.channel_id' => 'gemeinsamer Zwischenspeicher öffentlicher Kanal-Listen, kein Konto-Bezug (Aufräumen nach 7 Tagen ohne Abo)',
     'site.gwf_strike' => 'Sanktion (Freigabe-Sperre): bleibt nur mit behaltener VRChat-Zuordnung, sonst löscht sie gwf_delete_user',
@@ -330,11 +339,13 @@ function konto_loeschen(array $u): array {
     $name = (string)($u['username'] ?? ''); $mail = strtolower(trim((string)($u['email'] ?? '')));
     try { $soz = sozapi_enabled() && sozapi_relevant($uid); } catch (Throwable $e) { $soz = false; }
     $job = ['uid' => $uid, 'name' => $name, 'namen' => kl_namen($uid, $name), 'anzeige' => trim((string)($u['display_name'] ?? '')), 'email' => $mail, 'email_ok' => (int)($u['email_verified'] ?? 0) === 1,
-        'seit' => (string)($u['created_at'] ?? ''), 'vids' => kl_vids($uid), 'pub' => kl_pub($uid), 'sozial' => $soz, 'offen' => [], 'versuche' => 0, 'zeit' => time()];
+        'seit' => (string)($u['created_at'] ?? ''), 'vids' => kl_vids($uid), 'pub' => kl_pub($uid), 'sozial' => $soz, 'offen' => [], 'versuche' => 0, 'zeit' => time(), 'beginn' => time()];
+    require_once __DIR__ . '/konto_dienste.php'; $job['kdl_an'] = kdl_an();   // Schalter „Dienste mitlöschen“ in diesem Moment – er entscheidet, auch wenn der Schritt „dienste“ später nachgeholt wird
     if ($alt) {   // früherer, unfertiger Auftrag: dessen Kennungen behalten – ihre Quellen können schon gelöscht sein
         $job['vids'] = array_values(array_unique(array_merge($job['vids'], (array)$alt['vids'])));
         $job['namen'] = array_values(array_unique(array_merge($job['namen'], (array)($alt['namen'] ?? []))));
         $job['pub'] = $job['pub'] !== '' ? $job['pub'] : (string)($alt['pub'] ?? ''); $job['sozial'] = $soz || !empty($alt['sozial']); $job['versuche'] = (int)($alt['versuche'] ?? 0);
+        if (isset($alt['beginn'], $alt['kdl_an'])) { $job['beginn'] = (int)$alt['beginn']; $job['kdl_an'] = $alt['kdl_an'] === true; }
     }
     kl_merken($job);   // vor der ersten Änderung: bricht der Aufruf ab, holt die Aufgabe alles nach
     kl_protokoll_schreiben($uid, (string)$job['seit']);
@@ -411,6 +422,12 @@ function kl_nachloeschen(bool $nurPruefen = false, array $mehr = []): array {
         $out['gefunden'][] = $e['uid'];
         if ($nurPruefen) continue;
         if (kl_verboten($e['uid'])) { $out['offen'][] = $e['uid']; continue; }
+        // auch Einträge nur aus der Kopie: der Schritt „dienste“ sieht daran, ob es eine frühere Löschung war. Nicht schreibbar → nicht löschen, bleibt offen
+        if (!kl_protokoll_schreiben($e['uid'], $e['seit'], $e['zeit'])) {
+            $out['offen'][] = $e['uid'];
+            log_event('system', 'Konto nach Rückspielung noch nicht erneut gelöscht', ['actor' => 'System', 'target' => kl_pseudonym($e['uid']), 'level' => 'warn', 'result' => 'fehler', 'detail' => 'Das Lösch-Protokoll (data/loeschprotokoll) ist nicht beschreibbar']);
+            continue;
+        }
         try { $u = user_load($e['uid']); $rest = $u ? konto_loeschen($u) : []; }
         catch (Throwable $x) { error_log('kl_nachloeschen #' . $e['uid'] . ': ' . $x->getMessage()); $rest = ['fehler']; }
         $out[$rest ? 'offen' : 'geloescht'][] = $e['uid'];
@@ -543,6 +560,8 @@ function kl_schritte(): array {
             site_db()->prepare('UPDATE users SET active = 0, session_version = session_version + 1 WHERE id = ?')->execute([$x['uid']]);
             site_db()->prepare('DELETE FROM user_sessions WHERE user_id = ?')->execute([$x['uid']]);
         },
+        'namenssperre' => function ($x) { require_once __DIR__ . '/namenssperre.php'; ns_konto_sperren((int)$x['uid']); },   // Name und Adressen 12 Monate nicht neu vergeben (nur Prüfsummen)
+        'dienste' => function ($x) { require_once __DIR__ . '/konto_dienste.php'; kdl_anlegen((int)$x['uid']); },   // früh: Postfach-Adresse und Zuordnungen stehen noch; ausgeführt wird erst, wenn das Konto weg ist
         'fediverse' => function ($x) { require_once __DIR__ . '/me.php'; me_ap_sync($x['uid'], true); },
         'alben' => function ($x) { require_once __DIR__ . '/albums.php'; foreach ($x['cids'] as $c) al_delete_vrc($c); },
         'warteliste' => function ($x) { require_once __DIR__ . '/chatwait.php'; foreach ($x['cids'] as $c) cw_delete_vrc($c); },
@@ -587,6 +606,8 @@ function kl_schritte(): array {
             foreach (KL_EINSTELLUNGEN as $p) { $st->execute([$p . $x['uid']]); unset($c[$p . $x['uid']]); }
             require_once __DIR__ . '/../core/userperms.php';
             uperm_grey_forget((int)$x['uid'], array_merge((array)($x['namen'] ?? []), [(string)$x['name']]), kl_pseudonym((int)$x['uid']));
+            require_once __DIR__ . '/admindl.php';
+            adl_forget((int)$x['uid']);
             foreach ($x['cids'] as $v) { $st->execute(['nx_priv_' . $v]); unset($c['nx_priv_' . $v]); }
             if ($x['name'] !== '') auth_account_clear($x['name']);
             auth_2fa_clear((int)$x['uid']);
@@ -597,8 +618,9 @@ function kl_schritte(): array {
         'vrchat' => function ($x) { require_once __DIR__ . '/vrchat.php'; msl_forget($x['uid']); },   // Verkäufer-Rolle/Angebote angleichen
         'protokolle' => 'kl_protokolle',
         'konto' => function ($x) { site_db()->prepare('DELETE FROM users WHERE id = ?')->execute([$x['uid']]); },
-        // GhostSocials fragt nach der Meldung zurück (user.get) – erst melden, wenn das Konto weg ist, sonst gilt es dort weiter als aktiv
-        'sozial' => function ($x) { require_once __DIR__ . '/sozapi.php'; sozapi_user_changed($x['uid'], 'deleted', !empty($x['sozial'])); },
+        // GhostSocials fragt nach der Meldung zurück (user.get) – erst melden, wenn das Konto weg ist, sonst gilt es dort weiter als aktiv.
+        // Schalter aus: „gelöscht“ (GhostSocials löscht selbst nach 30 Tagen). An: nur gesperrt, gelöscht wird allein über den Auftrag (kdl_sozial_feld).
+        'sozial' => function ($x) { require_once __DIR__ . '/sozapi.php'; require_once __DIR__ . '/konto_dienste.php'; if (!empty($x['sozial']) && sozapi_enabled()) sozapi_user_changed((int)$x['uid'], kdl_sozial_feld((int)$x['uid'], true), true); },
     ];
     return $s;
 }

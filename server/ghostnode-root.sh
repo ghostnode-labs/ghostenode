@@ -200,6 +200,10 @@ ${b}Einstellungen${z}
   sso [status|admin-sync]   GhostID-Anmeldung der Dienste · RootAdmin → Admin jetzt abgleichen (sonst alle 10 min)
   avatare [status|sync]     Profilbilder der Webseite → Mastodon + Gameserver-Panel (GhostNode ist die einzige Quelle; sonst automatisch)
   bann [status|sync]        GhostNode-Bann → Mastodon: sperren/entsperren, Löschung nach der Frist (sonst automatisch jede Minute)
+  konto-dienste [status|an [--nur=NR,NR]|aus|sync|pad NUMMER]   gelöschte Konten auch in GhostCloud, GhostChat, GhostSocials, … löschen (sonst automatisch jede
+                            Minute); an|aus: Freigabe auf diesem Server (ohne sie wird nie gelöscht; eine Rückspielung der Datenbank nimmt sie weg);
+                            an --nur=…: Probelauf, 24 Stunden nur für diese (höchstens 5) Konten;
+                            pad: Block-Schlüssel eines GhostPad-Kontos zum Archivieren von Hand
   pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
   pelican [status|install|update|remove|logs]     Gameserver-Panel (Pelican + Wings) auf panel.<domain> – optional
            theme [an|aus]                          GhostNode-Look im Panel (Standard: an)
@@ -247,6 +251,7 @@ ${b}Einstellungen${z}
   medien-ablage [status]   🖼 Medien „In meinen Speicher“ (Minuten-Timer); Zugang zur Storage Box: Webseite → Medien → Einstellungen
   medien-box [status]      🖼 Medien-Galerie aus der Storage Box (nur lesen); Zugang: Webseite → Medien → Einstellungen
   video-dl [status]        ⬇ Video-Downloader in GhostMedia (Minuten-Timer, yt-dlp); Freigaben: Zentrale → Benutzer → Einzelne Rechte
+  admindl [status|schluessel [entfernen]|holen|check|remove]   ⬇ Geschützte Downloads im Marktplatz aus dem privaten Werkzeug-Repo (GitHub-Schlüssel, Abruf)
   nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …]   ☁️ Nextcloud auf cloud.<domain> – optional
                     (Docker Compose, offizielles Abbild fest per Tag + Digest, eigene Datenbank in der MariaDB, Daten lokal in /var/lib/ghostnode-nextcloud;
                     update = Backup → Wartung → Sicherungspunkt → neue Version → Prüfung, sonst Rücknahme; nie mehr als eine Hauptversion)
@@ -360,8 +365,9 @@ $(sa_sources_help)
   code mirror add|sync|status|remove [NAME]  🗃️ Pull-Spiegel der öffentlichen Repos von github.com/ghostnode-labs
   ghostlive [status|install|check|update|logs|remove [--daten-loeschen]]  🔴 GhostLive: eigener Livestream (Owncast, fest geprüfte
                     Version) nur auf 127.0.0.1:18160, nginx https://live.<domain> (--host=NAME) liefert nur HLS + Vorschaubild, RTMPS auf
-                    Port 1936; Chat, Föderation, Verzeichnis, Aufzeichnung aus; braucht 2 GB frei
-  ghostlive senden [an [2|4|8|12|unbegrenzt]|aus]  🔴 Sendefenster (Vorgabe 2 h): Einmal-Schlüssel nur im Terminal; ohne Fenster
+                    Port 1936; Chat, Föderation, Verzeichnis, Aufzeichnung aus; braucht 2 GB frei; bei 80 Zuschauenden bis 660 Mbit/s Upload
+  ghostlive senden [an [2|4|8|12|unbegrenzt] [obs|obs-klein|leistung|ausgeglichen|qualitaet]|aus]
+                    🔴 Sendefenster (Vorgabe 2 h, „obs“ = unverändert durchreichen): Einmal-Schlüssel nur im Terminal; ohne Fenster
                     ist kein Video abrufbar, ohne Sender schließt es nach 60 min, „unbegrenzt“ spätestens nach 7 Tagen
   ghostlive schluessel [status|neu|loeschen]  🔴 fester Stream-Schlüssel (nur root/Besitzerin), wirkt nur bei offenem Fenster
   ghostlive stop|start  🔴 Not-Stopp: Schlüssel weg, Sender getrennt, Dienst aus (bleibt aus, auch nach Neustart/Update) bzw. wieder an
@@ -371,6 +377,9 @@ $(sa_sources_help)
                     Modelle mit SHA-256) nur auf 127.0.0.1:18170, Start bei Bedarf (--dauerhaft), keine Domain, Texte in keinem Protokoll
   translate sprachen [liste|add XX…|entfernen XX…]  🌍 Sprachen (Standard de, en, fr) – zeigt vorher Platz und Arbeitsspeicher
   translate deepl [entfernen]  🌍 eigenen DeepL-Schlüssel für GhostTranslate unsichtbar im Terminal hinterlegen oder löschen
+  tts [status|install|update|check|test|logs|remove [--ja]]  🔊 GhostTTS: eigener Sprach-Dienst (piper-tts) nur auf 127.0.0.1:18172 für den
+                    Vorlese-Übersetzer des GhostBot (/ttts), Start bei Bedarf (--dauerhaft), keine Domain, Texte in keinem Protokoll
+  tts stimmen [liste|add XX…|entfernen XX…]  🔊 Stimmen (Standard de, en, fr)
   voice web [status|install|update|remove]  🎙 Sprachraum im Browser (GhostVoice Web, Test): Brücke ghostnode-voiceweb nur 127.0.0.1:18105,
                     wss://voiceweb.<domain>/ws über nginx, je Browser eine Mumble-Verbindung mit Einmal-Token der Webseite (kein Passwort im Browser);
                     --host=NAME (Standard voiceweb.<domain>) · --mumble=HOST:PORT (Sprachserver später auf einem zweiten Host) · --mumble-name=NAME
@@ -457,7 +466,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive translate matrix push code links tempo search check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box video-dl nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive translate matrix push code links tempo tts search check bann konto-dienste bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box video-dl admindl nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -564,6 +573,9 @@ _ghostnode() {
     elif [ "${COMP_WORDS[1]:-}" = ghostlive ] && [ "${COMP_WORDS[2]:-}" = senden ] && [ "${COMP_WORDS[3]:-}" = an ] && [ "$COMP_CWORD" -eq 4 ]; then
         compopt -o nosort 2>/dev/null   # feste Reihenfolge, nicht alphabetisch
         COMPREPLY=($(compgen -W "2 4 8 12 unbegrenzt" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = ghostlive ] && [ "${COMP_WORDS[2]:-}" = senden ] && [ "${COMP_WORDS[3]:-}" = an ] && [ "$COMP_CWORD" -eq 5 ]; then
+        compopt -o nosort 2>/dev/null
+        COMPREPLY=($(compgen -W "obs obs-klein leistung ausgeglichen qualitaet" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = code ] && [ "${COMP_WORDS[2]:-}" = mirror ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "add sync status remove" -- "$cur"))
     elif [ "$prev" = translate ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -572,6 +584,10 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "liste add entfernen" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = translate ] && [ "$prev" = deepl ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "entfernen" -- "$cur"))
+    elif [ "$prev" = tts ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install update check test stimmen logs remove" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = tts ] && [ "$prev" = stimmen ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "liste add entfernen" -- "$cur"))
     elif [ "$prev" = links ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status einrichten update entfernen" -- "$cur"))
     elif [ "$prev" = darkroom ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -763,12 +779,14 @@ for a in "$@"; do
            [ "$CMD" = search ] && continue     # 🔍 status|install|check|update|logs|remove --ja --host= (Block „gn-search“)
            [ "$CMD" = code ] && continue       # 🗃️ status|install|check|update|admin [neu]|logs|mirror …|remove --daten-loeschen --ja --domain= (Block „gn-code“)
            [ "$CMD" = ghostlive ] && continue   # 🔴 status|install|check|update|start|stop|senden [an [2|4|8|12|unbegrenzt]|aus]|schluessel [status|neu|loeschen]|logs|remove --daten-loeschen --ja --host= (Block „gn-ghostlive“)
+           [ "$CMD" = tts ] && continue        # 🔊 status|install|update|check|test|stimmen …|logs|remove --ja --dauerhaft (Block „gn-tts“)
            [ "$CMD" = translate ] && continue  # 🌍 status|install|update|check|test|sprachen …|deepl [entfernen]|logs|remove --ja --dauerhaft (Block „gn-translate“)
            [ "$CMD" = push ] && continue       # 🔔 status|install|update|check|test|remove --ja --host= (Block „gn-push“)
            case "$CMD" in medien-ablage|medien-box|video-dl) continue ;; esac   # 🖼 status (Blöcke „gn-medienablage“, „gn-medienbox“)
+           [ "$CMD" = admindl ] && continue     # status|schluessel [--stdin|entfernen]|holen|check|remove (Block „gn-admindl“)
            case "$CMD" in motd|anmeldebild|zweitdomain|zweit-domain|altdomain|panel|social|mailbox|mailserver|fw|f-droid|insta|ssh|ssh-key|phpmyadmin|agent2fa) continue ;; esac   # Unterbefehle prüft der jeweilige Block
            case "$CMD" in voice|ghostvoice) continue ;; esac   # 🎙 web status|install|update|remove --host= --mumble= --mumble-name= (Block „gn-voiceweb“)
-           case "$CMD" in avatare|avatar|profilbilder|bann|banne|social-api|admin-geraete|admin-device) continue ;; esac   # 9.6: Unterbefehle status|sync …
+           case "$CMD" in avatare|avatar|profilbilder|bann|banne|konto-dienste|social-api|admin-geraete|admin-device) continue ;; esac   # 9.6: Unterbefehle status|sync …
            [ "$CMD" = admin-geraet ] && continue   # neu|liste|sperren @konto handy|uhr --name= --tage= --rechte= --uhr-gefaehrlich
            case "$CMD" in freigabe|freigaben) continue ;; esac
            case "$CMD" in ui-katalog|ui-status|logs|protokolle) continue ;; esac   # logs DIENST --zeilen=N (Block „gn-uikatalog“)   # status|geraete|geraet add|entfernen <fingerabdruck>
@@ -853,6 +871,7 @@ gn_modul_ok 33-pelsub.sh && . "$GN_MOD_DIR/33-pelsub.sh"   # gn-pelsub
 gn_modul_ok 34-avatar.sh && . "$GN_MOD_DIR/34-avatar.sh"   # gn-avatar
 
 gn_modul_ok 35-bann.sh && . "$GN_MOD_DIR/35-bann.sh"   # gn-bann
+gn_modul_ok 36-kontodienste.sh && . "$GN_MOD_DIR/36-kontodienste.sh"   # gn-kontodienste
 
 gn_modul_ok 37-mastodon.sh && . "$GN_MOD_DIR/37-mastodon.sh"   # gn-mastodon
 
@@ -912,6 +931,8 @@ gn_modul_ok 83-live.sh && . "$GN_MOD_DIR/83-live.sh"   # gn-ghostlive (🔴 Ghos
 gn_modul_ok 84-translate.sh && . "$GN_MOD_DIR/84-translate.sh"   # gn-translate (🌍 GhostTranslate: LibreTranslate nur 127.0.0.1)
 gn_modul_ok 85-search.sh && . "$GN_MOD_DIR/85-search.sh"   # gn-search (🔍 GhostSearch: eigene Suche, SearXNG, unter search.<domain>)
 gn_modul_ok 86-video-dl.sh && . "$GN_MOD_DIR/86-video-dl.sh"   # gn-videodl (⬇ Video-Downloader in GhostMedia: Timer, yt-dlp)
+gn_modul_ok 87-admindl.sh && . "$GN_MOD_DIR/87-admindl.sh"   # gn-admindl (⬇ geschützte Downloads aus dem privaten Werkzeug-Repo)
+gn_modul_ok 87-tts.sh && . "$GN_MOD_DIR/87-tts.sh"   # gn-tts (🔊 GhostTTS: piper-tts nur 127.0.0.1, für den Vorlese-Übersetzer des Bots)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -973,6 +994,7 @@ case "$CMD" in
         ma_auto    # 🖼 Medien-Ablage: Minuten-Timer (ohne eingetragenen Zugang tut er nichts)
         mbx_auto   # 🖼 Medien-Galerie aus der Storage Box: Timer
         vdl_auto   # ⬇ Video-Downloader: yt-dlp + Minuten-Timer
+        adl_auto   # ⬇ geschützte Downloads: Zeitplan + Abruf (ohne Schlüssel passiert nichts)
         ld_auto   # 🚨 aktiver Lockdown: nie still aufheben – Regeln wieder ganz oben, nichts öffnen (nach allen Firewall-Schritten)
         zs_ok
         check_all || true
@@ -1036,6 +1058,7 @@ case "$CMD" in
         if glive_installed; then ( glive_install ) || warn "GhostLive: Update übersprungen/fehlgeschlagen – Details: $0 ghostlive status"; fi   # 🔴 nur wenn eingerichtet; Not-Stopp bleibt, ein Fehler stoppt das Gesamtupdate nie
         if search_installed; then ( search_install ) || warn "GhostSearch: Update übersprungen/fehlgeschlagen – Details: $0 search status"; fi   # 🔍 nur wenn eingerichtet: fester Commit, Rückweg auf die vorige Version
         if gtr_installed; then ( gtr_install ) || warn "GhostTranslate: Update übersprungen/fehlgeschlagen – Details: $0 translate status"; fi   # 🌍 nur wenn eingerichtet: feste, geprüfte Version; ein Fehler stoppt das Gesamtupdate nie
+        if gtts_installed; then ( gtts_install ) || warn "GhostTTS: Update übersprungen/fehlgeschlagen – Details: $0 tts status"; fi   # 🔊 nur wenn eingerichtet: feste, geprüfte Version
         if nit_installed; then ( nit_install ) || warn "Eigene Nitter-Instanz: Update übersprungen/fehlgeschlagen – Details: $0 nitter status"; fi   # nur wenn eingerichtet: feste Abbilder (Tag + Digest)
         if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi
         ( zug_dbr_cleanup ) || true   # Datenbank-Root auf Zeit: abgelaufen → weg (zusätzlich zum Timer)
@@ -1049,6 +1072,7 @@ case "$CMD" in
         ma_auto    # 🖼 Medien-Ablage: Timer + Liste vergebener Sub-Accounts nachziehen
         mbx_auto   # 🖼 Medien-Galerie aus der Storage Box: Timer nachziehen
         vdl_auto   # ⬇ Video-Downloader: yt-dlp + Timer nachziehen
+        adl_auto   # ⬇ geschützte Downloads: Zeitplan + Abruf (ohne Schlüssel passiert nichts)
         ld_auto   # 🚨 aktiver Lockdown: nie still aufheben – Regeln wieder ganz oben, nichts öffnen (nach allen Firewall-Schritten)
         motd_auto   # 🪧 Anmeldebild aktuell halten (idempotent; abgewählt → bleibt aus)
         install_cli
@@ -1142,6 +1166,7 @@ case "$CMD" in
     sso) sso_cmd ;;
     avatare|avatar|profilbilder) avs_cmd "${ARGS[0]:-status}" ;;   # 9.6: Profilbilder → Mastodon/Panel (Block „gn-avatar“)
     bann|banne) bann_cmd "${ARGS[0]:-status}" ;;   # 9.6: GhostNode-Bann → Mastodon (Block „gn-bann“)
+    konto-dienste) kdl_cmd "${ARGS[0]:-status}" "${ARGS[@]:1}" ;;   # Kontolöschung in den Diensten (Block „gn-kontodienste“)
     pma|phpmyadmin) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_pma; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
     pelican|panel) cmd_pelican ;;
     wings|wing|knoten) cmd_wings ;;   # 🎮 zweiter Knoten „nur Wings“ (Block „gn-wings“)
@@ -1155,6 +1180,7 @@ case "$CMD" in
     medien-ablage) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_medien_ablage ;;   # 🖼 Medien „In meinen Speicher“ (Block „gn-medienablage“)
     medien-box) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_medien_box ;;   # 🖼 Medien-Galerie aus der Storage Box (Block „gn-medienbox“)
     video-dl) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_video_dl ;;   # ⬇ Video-Downloader (Block „gn-videodl“)
+    admindl) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_admindl ;;   # ⬇ geschützte Downloads (Block „gn-admindl“)
     speicher|zusatzspeicher) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_speicher ;;   # 🗄 Zusatzspeicher (Block „gn-speicher“)
     versionen|versions) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_versionen ;;   # Block „gn-versionen“
     postfach|mailbox) cmd_postfach ;;
@@ -1177,6 +1203,7 @@ case "$CMD" in
     code) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_code ;;   # 🗃️ GhostCode (Block „gn-code“)
     ghostlive) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_ghostlive ;;   # 🔴 GhostLive (Block „gn-ghostlive“)
     translate) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_translate ;;   # 🌍 GhostTranslate (Block „gn-translate“)
+    tts) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_tts ;;   # 🔊 GhostTTS (Block „gn-tts“)
     voice|ghostvoice) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want voice || die "Voice ist auf diesem Server abgewählt (--skip=voice / Rolle)."; cmd_voice ;;   # 🎙 Sprachraum im Browser (Block „gn-voiceweb“)   # MCP-Server für den Obsidian-Vault (Block „gn-mcp“)
     instagram|insta) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_instagram ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;

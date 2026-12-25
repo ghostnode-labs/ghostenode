@@ -155,7 +155,7 @@ rand() { local s; s=$(head -c 1024 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9'); 
 eval "$(root_func save_kv)"
 DOMAIN=example.org; HAS_SYSTEMD=1; FRONT=nginx; NO_TLS=0; LE_EMAIL=x@example.invalid; ARGS=(); FAILS=0; APP_USER=www-data
 export GLIVE_DIR=$T/opt/ghostlive GLIVE_DATA=$T/var/ghostnode-ghostlive GLIVE_RUN=$T/run/ghostnode-ghostlive
-GLIVE_UNIT_DIR=$T/unit; GLIVE_DROPIN_DIR=$T/dropin; GLIVE_NGINX_DIR=$T/nginx; GLIVE_RTMPS_CONF=$T/etc/ghostlive-rtmps.conf; GLIVE_RTMPS_RUN=$T/run/rtmps; GLIVE_LE_HOOK=$T/lehook/ghostnode-ghostlive.sh; GLIVE_LE_LIVE=$T/le; GLIVE_ACME=$T/acme; GLIVE_CACHE=$T/cache/ghostnode-ghostlive
+GLIVE_UNIT_DIR=$T/unit; GLIVE_DROPIN_DIR=$T/dropin; GLIVE_CLIP=$HERE/../../server/live-theme/ghostlive-offline.ts; GLIVE_NGINX_DIR=$T/nginx; GLIVE_RTMPS_CONF=$T/etc/ghostlive-rtmps.conf; GLIVE_RTMPS_RUN=$T/run/rtmps; GLIVE_LE_HOOK=$T/lehook/ghostnode-ghostlive.sh; GLIVE_LE_LIVE=$T/le; GLIVE_ACME=$T/acme; GLIVE_CACHE=$T/cache/ghostnode-ghostlive-cache; GLIVE_CACHE_ALT=$T/alt/ghostnode-ghostlive
 GLIVE_HELPER=$T/sbin/ghostnode-ghostlive-wache; GLIVE_TOTMANN=$T/sbin/ghostnode-ghostlive-totmann; GLIVE_FEST=$T/var/ghostnode-ghostlive-fest/schluessel; GLIVE_UPTIME=$T/uptime; echo '1000.50 0' > "$T/uptime"; GLIVE_TTY=$T/tty; GLIVE_FREE_DIR=$T; GLIVE_BASE_URL=file://$T/rel; GLIVE_WAIT=1
 mkdir -p "$T/nginx/modules-enabled" "$T/mods"; touch "$T/mods/ngx_stream_module.so"
 # Release-Nachbau: ein Zip mit genau „owncast“
@@ -202,16 +202,16 @@ FIRST_RESTART=$(grep -n '^systemctl restart ghostnode-ghostlive' "$LOG" | head -
 [ -n "$FIRST_RESTART" ] && [ "$P_BIND" -lt "$FIRST_RESTART" ]; t $(( $? == 0 )) "Dienst startet erst NACH der Einrichtung"
 for s in 'chat/disable \{"value":true\}' 'directoryenabled \{"value":false\}' 'federation/enable \{"value":false\}' 'nsfw \{"value":false\}' 'disablesearchindexing \{"value":true\}' \
     'hideviewercount \{"value":true\}' 'notifications/discord \{"value":\{"enabled":false\}\}' 'notifications/browser \{"value":\{"enabled":false\}\}' 'socialhandles \{"value":\[\]\}' \
-    'video/streamoutputvariants .*"videoBitrate":2500,"audioBitrate":128,"scaledHeight":720,"framerate":30' 'rtmpserverbindaddress \{"value":"127.0.0.1"\}'; do
+    'video/streamlatencylevel \{"value":1\}' 'video/streamoutputvariants \{"value":\[\{"name":"obs","videoPassthrough":true,"audioPassthrough":true' 'rtmpserverbindaddress \{"value":"127.0.0.1"\}'; do
     has "$LOG" ":: POST /api/admin/config/$s"; t $(( $? == 0 )) "Einstellung: $s"
 done
 has "$T/api/keys" '"key":"[A-Za-z0-9]{48}"'; t $(( $? == 0 )) "Platzhalter-Schlüssel 48 Zeichen (nie gezeigt)"
 U=$GLIVE_UNIT_DIR/ghostnode-ghostlive.service
 for l in 'User=gn-ghostlive' "ConditionPathExists=!$GLIVE_AUS" "ExecStartPre=+$GLIVE_HELPER vorstart" "ExecStart=$GLIVE_DIR/owncast -webserverip=127.0.0.1 -webserverport=18160" \
-    'IPAddressDeny=any' 'IPAddressAllow=localhost' 'NoNewPrivileges=true' 'ProtectSystem=strict' 'CapabilityBoundingSet=' 'MemoryMax=1536M' 'CPUQuota=300%' 'CPUWeight=50' 'Nice=5' 'TimeoutStopSec=15'; do
+    'IPAddressDeny=any' 'IPAddressAllow=localhost' 'NoNewPrivileges=true' 'ProtectSystem=strict' 'CapabilityBoundingSet=' 'MemoryMax=2G' 'CPUQuota=300%' 'CPUWeight=50' 'Nice=5' 'TimeoutStopSec=15'; do
     grep -qxF -- "$l" "$U"; t $(( $? == 0 )) "Unit: $l"
 done
-has "$U" "^TemporaryFileSystem=$GLIVE_DATA/data/hls:size=256M,mode=0700,uid="; t $(( $? == 0 )) "Unit: HLS-Stücke im tmpfs"
+has "$U" "^TemporaryFileSystem=$GLIVE_DATA/data/hls:size=512M,mode=0700,uid="; t $(( $? == 0 )) "Unit: HLS-Stücke im tmpfs"
 ! grep -qE -- '-streamkey|-adminpassword|^User=root|0\.0\.0\.0|abc123' "$U"; t $(( $? == 0 )) "Unit: keine Geheimnisse als Argument, nie root/0.0.0.0"
 [ "$(stat -c %a "$GLIVE_DATA")" = 700 ] && [ -x "$GLIVE_HELPER" ] && [ "$(stat -c %a "$GLIVE_HELPER")" = 700 ] && bash -n "$GLIVE_HELPER"; t $(( $? == 0 )) "Datenordner 0700, Wächter-Skript 0700"
 ! grep -qE 'abc123' "$GLIVE_HELPER" "$GLIVE_ENV" && ! grep -qF "$PW" "$GLIVE_HELPER"; t $(( $? == 0 )) "Wächter ohne Werksvorgabe und ohne Passwort"
@@ -224,11 +224,11 @@ has "$LOG" '^systemctl enable ghostnode-ghostlive$' && has "$LOG" '^systemctl en
 N=$GLIVE_NGINX_DIR/sites-available/ghostnode-ghostlive.conf
 S=$GLIVE_RTMPS_CONF; RU=$GLIVE_UNIT_DIR/ghostnode-ghostlive-rtmps.service
 [ -L "$GLIVE_NGINX_DIR/sites-enabled/ghostnode-ghostlive.conf" ] && has "$N" 'server_name live.example.org;'; t $(( $? == 0 )) "nginx: eigener Block"
-[ "$(grep -c "if (!-f $GLIVE_RUN/offen) { return 404; }" "$N")" = 2 ]; t $(( $? == 0 )) "nginx: ohne Sendefenster 404 (HLS und Bild)"
-[ "$(grep -c 'proxy_pass ' "$N")" = 2 ] && hasf "$N" 'proxy_pass http://127.0.0.1:18160$uri;' && hasf "$N" 'location / { return 404; }'; t $(( $? == 0 )) "nginx: nur HLS + Vorschaubild, sonst 404"
+[ "$(grep -c "if (!-f $GLIVE_RUN/offen) { return 404; }" "$N")" = 3 ]; t $(( $? == 0 )) "nginx: ohne Sendefenster 404 (HLS und Bild)"
+[ "$(grep -c 'proxy_pass ' "$N")" = 3 ] && [ "$(grep -c 'proxy_cache gnglive_mem;' "$N")" = 2 ] && hasf "$N" 'proxy_pass http://127.0.0.1:18160$uri;' && hasf "$N" 'location / { return 404; }'; t $(( $? == 0 )) "nginx: nur HLS + Vorschaubild, sonst 404"
 ! grep -qE '/admin|/api|/ws|preview\.gif' "$N"; t $(( $? == 0 )) "nginx: keine Verwaltungs-Pfade"
-[ "$(grep -c 'access_log off;' "$N")" = 2 ] && has "$N" 'limit_conn gnglive_ip 8;' && has "$N" 'limit_conn gnglive_all 100;' && has "$N" 'limit_rate 500k;' && has "$N" 'proxy_cache gnglive;'; t $(( $? == 0 )) "nginx: kein Zugriffsprotokoll, Grenzen, Zwischenspeicher"
-has "$S" 'listen 1936 ssl;' && has "$S" 'proxy_pass 127.0.0.1:1935;' && has "$S" 'proxy_upload_rate 850k;' && has "$S" 'ssl_protocols TLSv1.2 TLSv1.3;'; t $(( $? == 0 )) "RTMPS: 1936 → 127.0.0.1:1935 mit Obergrenze"
+[ "$(grep -c 'access_log off;' "$N")" = 2 ] && has "$N" 'limit_conn gnglive_netzip 24;' && has "$N" 'limit_conn gnglive_all 1200;' && has "$N" 'limit_rate 3m;' && has "$N" 'proxy_cache gnglive_mem;'; t $(( $? == 0 )) "nginx: kein Zugriffsprotokoll, Grenzen, Zwischenspeicher"
+has "$S" 'listen 1936 ssl;' && has "$S" 'proxy_pass 127.0.0.1:1935;' && has "$S" 'proxy_upload_rate 1250k;' && has "$S" 'ssl_protocols TLSv1.2 TLSv1.3;'; t $(( $? == 0 )) "RTMPS: 1936 → 127.0.0.1:1935 mit Obergrenze"
 has "$S" "^load_module $T/mods/ngx_stream_module.so;" && has "$S" "^pid $GLIVE_RTMPS_RUN/nginx.pid;" && has "$S" '^user www-data;' && ! grep -qE '^[[:space:]]*http[[:space:]]*\{|include ' "$S"; t $(( $? == 0 )) "RTMPS: eigene vollständige Konfiguration, eigene PID, nur stream"
 [ -z "$(ls -A "$GLIVE_NGINX_DIR/modules-enabled")" ] && ! grep -rqE 'stream[[:space:]]*\{|1936' "$GLIVE_NGINX_DIR"; t $(( $? == 0 )) "Haupt-nginx: weder stream-Block noch Port 1936"
 for l in "ExecStart=/usr/sbin/nginx -c $S -g \"daemon off;\"" "ExecStartPre=/usr/sbin/nginx -t -q -c $S" "ConditionPathExists=!$GLIVE_AUS" 'Restart=on-failure' 'StartLimitBurst=5' \
@@ -383,7 +383,8 @@ up 1000; glive_oeffnen $(($(date +%s) + 7200)); echo 9999999999 > "$GLIVE_RUN/of
 rm -f "${T:?}/api/online" "${GLIVE_RUN:?}/sender" "${GLIVE_RUN:?}/frist"; up 1000; touch "$T/active"
 
 open; touch "$T/api/online"; echo 4500 > "$T/api/kbit"; wache; ! restarted && [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: normale Sendung läuft weiter"
-echo 9000 > "$T/api/kbit"; wache; restarted && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: über 6000 kbit/s getrennt"
+echo 7900 > "$T/api/kbit"; wache; ! restarted && [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: 7900 kbit/s laufen weiter"
+echo 9000 > "$T/api/kbit"; wache; restarted && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: über 8000 kbit/s getrennt"
 open; rm -f "${T:?}/api/online"; echo 9000 > "$T/api/kbit"; wache; restarted; t $(( $? == 0 )) "Wächter: Bitrate zählt auch, solange Owncast noch nicht „online“ meldet"
 echo 2500 > "$T/api/kbit"; open -5; wache; restarted && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: abgelaufenes Fenster (auch ohne „online“)"
 open; echo "AKTIV='1'" > "$GLIVE_LOCKDOWN"; wache; restarted && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: Lockdown schließt das Fenster"; rm -f "${GLIVE_LOCKDOWN:?}"
@@ -432,7 +433,7 @@ echo "auf $WID 9999999999" > "$T/fremd"; ln -s "$T/fremd" "$GLIVE_RUN/web/soll";
 rm -f "${T:?}/active"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ ! -e "$GLIVE_RUN/offen" ] && [ "$(erg)" = "$WID abgelehnt" ]; t $(( $? == 0 )) "Dienst aus: abgelehnt"; touch "$T/active"
 : > "$GLIVE_AUS"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web/soll" ]; t $(( $? == 0 )) "Not-Stopp: Wunsch verworfen"; rm -f "${GLIVE_AUS:?}"; touch "$T/active"
 has "$GLIVE_HELPER" 'GLIVE_APP=www-data' && has "$GLIVE_HELPER" 'GLIVE_TOOL=.*/tools/ghostlive\.php'; t $(( $? == 0 )) "Wächter kennt Web-Benutzer und Prüfprogramm"
-( glive_nginx_conf live.example.org 1 ) > "$T/cors.conf"; has "$T/cors.conf" 'add_header Access-Control-Allow-Origin "\*" always;' && [ "$(grep -c 'proxy_hide_header Access-Control-Allow-Origin;' "$T/cors.conf")" = 2 ]; t $(( $? == 0 )) "nginx: Player der Webseite darf HLS laden"
+( glive_nginx_conf live.example.org 1 ) > "$T/cors.conf"; has "$T/cors.conf" 'add_header Access-Control-Allow-Origin "\*" always;' && [ "$(grep -c 'proxy_hide_header Access-Control-Allow-Origin;' "$T/cors.conf")" = 3 ]; t $(( $? == 0 )) "nginx: Player der Webseite darf HLS laden"
 
 # ---- Fester Schlüssel (nur ihr Konto bzw. root)
 FN=$GLIVE_RUN/web/fest-neu; RID=00112233445566aa
@@ -578,6 +579,145 @@ wunsch "auf $WID $(($(date +%s) + 3600))"; [ "$(erg)" = "$WID offen" ]; t $(( $?
 : > "$LOG"; ( glive_sperren 1; glive_db_leeren; glive_as true ) >/dev/null 2>&1; has "$LOG" '^runuser gn-ghostlive' && ! has "$LOG" 'SPERRE-GEERBT'; t $(( $? == 0 )) "A5 auch Datenbank-Schritte nicht"
 : > "$LOG"; ( glive_sperren 1; runuser -u x -- true ) >/dev/null 2>&1; has "$LOG" 'SPERRE-GEERBT'; t $(( $? == 0 )) "A5 Gegenprobe: ohne den Schutz würde sie vererbt"
 ( glive_senden aus ) >/dev/null 2>&1; rm -f "${GLIVE_FEST:?}" "${GLIVE_RUN:?}/zu-wunsch"; up 1000; touch "$T/active" "$T/ractive"
+
+# ---- Bildqualität: feste Liste, im Wunsch und im Terminal
+rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/sender" "${T:?}/php_own" "${T:?}/php_ub"; up 1000; touch "$T/active" "$T/ractive"; "$GLIVE_HELPER" vorstart >/dev/null 2>&1
+[ "$(cat "$GLIVE_RUN/modul")" = 3 ]; t $(( $? == 0 )) "Server-Teil meldet Stand 3"
+stufen() { grep ':: POST /api/admin/config/video/streamoutputvariants' "$LOG" | tail -1 | sed 's/.*streamoutputvariants //'; }
+for m in $GLIVE_MODI; do
+    j=$(glive_modus_json "$m"); printf '%s' "$j" | python3 -I -c 'import json,sys
+v = json.load(sys.stdin); m = sys.argv[1]
+want = {"obs": [("obs", None)], "obs-klein": [("obs", None), ("480p", 480)], "leistung": [("720p30", 720), ("480p", 480)], "ausgeglichen": [("1080p30", 0), ("480p", 480)], "qualitaet": [("1080p60", 0), ("480p", 480)]}[m]
+assert [x["name"] for x in v] == [n for n, _ in want]
+for x, (n, h) in zip(v, want):
+    assert x["cpuUsageLevel"] == 1
+    if n == "obs": assert x["videoPassthrough"] and x["audioPassthrough"]
+    else: assert x.get("scaledHeight", 0) == h and x["videoBitrate"] <= 8000' "$m"; t $(( $? == 0 )) "Stufen für $m (1080p ohne Skalierung, superfast)"
+    : > "$LOG"; wunsch "auf $WID $(($(date +%s) + 3600)) $m"; [ "$(erg)" = "$WID offen" ] && [ "$(stufen)" = "{\"value\":$j}" ] && [ "$(cat "$GLIVE_RUN/modus")" = "$m" ]; t $(( $? == 0 )) "Wunsch mit $m: eingestellt und offen"
+    wunsch "zu $WID 0"
+done
+: > "$LOG"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ "$(erg)" = "$WID offen" ] && [ "$(stufen)" = "{\"value\":$(glive_modus_json obs)}" ]; t $(( $? == 0 )) "Wunsch ohne Angabe (ältere Webseite): obs"
+: > "$LOG"; ( glive_settings ) >/dev/null 2>&1; [ -z "$(stufen)" ]; t $(( $? == 0 )) "Update bei offenem Fenster lässt die Qualität stehen"
+wunsch "zu $WID 0"; : > "$LOG"; ( glive_settings ) >/dev/null 2>&1; [ -n "$(stufen)" ]; t $(( $? == 0 )) "… ohne Fenster gilt wieder die Vorgabe"
+rm -f "${GLIVE_RUN:?}/web-ergebnis"; for bad in ultra 'leistung;id' 'obs leistung' OBS; do wunsch "auf $WID $(($(date +%s) + 3600)) $bad"; done; [ ! -e "$GLIVE_RUN/offen" ] && [ -z "$(erg)" ]; t $(( $? == 0 )) "unbekannte Qualität im Wunsch: verworfen"
+: > "$T/tty"; : > "$LOG"; ( glive_senden an 2 qualitaet ) >/dev/null 2>&1; [ "$(stufen)" = "{\"value\":$(glive_modus_json qualitaet)}" ] && hasf "$T/tty" 'Qualität   : qualitaet' && hasf "$T/tty" 'höchstens 8000 kbit/s'; t $(( $? == 0 )) "senden an 2 qualitaet"
+for bad in ultra '*' 'obs leistung' ''; do [ -n "$bad" ] || continue; : > "$LOG"; ( glive_senden an 2 "$bad" ) >/dev/null 2>&1; r=$?; (( r != 0 )) && ! has "$LOG" 'streamkeys'; t $(( $? == 0 )) "senden an 2 „$bad“: abgelehnt"; done
+( ARGS=(senden an 2 leistung); cmd_ghostlive ) >/dev/null 2>&1; [ "$(cat "$GLIVE_RUN/modus")" = leistung ]; t $(( $? == 0 )) "Befehl reicht die Qualität durch"
+( glive_senden aus ) >/dev/null 2>&1; [ ! -e "$GLIVE_RUN/modus" ]; t $(( $? == 0 )) "Fensterende: Merkmal weg"
+
+# ---- Q1 Abrufgrenzen, Q5 Zwischenspeicher im Arbeitsspeicher
+( glive_nginx_conf live.example.org 1 ) > "$T/q1.conf"
+hasf "$T/q1.conf" 'map $remote_addr $gnglive_netz {' && hasf "$T/q1.conf" 'limit_conn_zone $gnglive_netz zone=gnglive_netzip:2m;' && ! grep -q 'binary_remote_addr' "$T/q1.conf"; t $(( $? == 0 )) "Q1 alle Grenzen je Adresse bzw. IPv6-/64"
+hasf "$T/q1.conf" 'limit_req_zone $gnglive_netz zone=gnglive_liste:2m rate=20r/s;' && hasf "$T/q1.conf" 'limit_req_zone $gnglive_netz zone=gnglive_stueck:2m rate=6r/s;' \
+    && hasf "$T/q1.conf" 'limit_req_zone $server_name zone=gnglive_listen:1m rate=400r/s;' && has "$T/q1.conf" 'limit_req_status 429;'; t $(( $? == 0 )) "Q1 Raten 20 / 6 / 400 je Sekunde, 429"
+m3u=$(sed -n '/\\\.m3u8\$" {/,/^    }/p' "$T/q1.conf"); [ "$(grep -o 'zone=gnglive_[a-z]*' <<<"$m3u" | tr '\n' ' ')" = "zone=gnglive_liste zone=gnglive_listen " ] && grep -q 'burst=60 nodelay' <<<"$m3u"; t $(( $? == 0 )) "Q1 Listen: erst je Adresse, dann gesamt (eine Flut zählt nicht mit)"
+[ "$(grep -c 'limit_req zone=gnglive_stueck burst=40 nodelay;' "$T/q1.conf")" = 2 ]; t $(( $? == 0 )) "Q1 Stücke und Vorschaubild begrenzt"
+if [ -n "$REAL_NGINX" ]; then   # echtes nginx: Zuordnung und Drosselung ohne Netz nach außen
+    R=$T/rn; mkdir -p "$R/www" "$R/tmp"; echo x > "$R/www/index.html"; P=$((20000 + RANDOM % 20000))
+    { printf 'user root; pid %s/p; error_log %s/e.log; daemon on; events {}\nhttp {\naccess_log off; client_body_temp_path %s/tmp/a; proxy_temp_path %s/tmp/b; fastcgi_temp_path %s/tmp/c; uwsgi_temp_path %s/tmp/d; scgi_temp_path %s/tmp/e;\n' "$R" "$R" "$R" "$R" "$R" "$R" "$R"
+      sed -n '/^map /,/^}/p' "$T/q1.conf" | sed 's/^map $remote_addr \$gnglive_netz/map $arg_a $gnprobe/'
+      sed -n '/^map /,/^}/p;/^limit_req_zone \$gnglive_netz zone=gnglive_liste/p' "$T/q1.conf"
+      printf 'server { listen 127.0.0.1:%s; location = /netz { add_header X-Netz $gnprobe; root %s/www; try_files /index.html =404; } location / { limit_req zone=gnglive_liste burst=60 nodelay; limit_req_status 429; root %s/www; } }\n}\n' "$P" "$R" "$R"; } > "$R/c.conf"
+    "$REAL_NGINX" -p "$R" -c "$R/c.conf" 2>"$R/start"; t $(( $? == 0 )) "Q1 erzeugte Zuordnung wird von nginx angenommen ($(cat "$R/start"))"
+    netz() { "$REAL_CURL" --noproxy '*' -s -D - -o /dev/null "http://127.0.0.1:$P/netz?a=$1" | tr -d '\r' | sed -n 's/^X-Netz: //p'; }
+    a=$(netz 2001:db8:1:2::10); b=$(netz 2001:db8:1:2:aaaa:bbbb:cccc:dddd); c=$(netz 2001:db8:1:3::10); d=$(netz 2001:db8::5)
+    [ "$a" = 2001:db8:1:2 ] && [ "$b" = "$a" ] && [ "$c" = 2001:db8:1:3 ] && [ "$d" = 2001:db8:0:0 ]; t $(( $? == 0 )) "Q1 IPv6 je /64 ($a $b $c $d)"
+    codes=$(for i in $(seq 100); do echo "url = \"http://127.0.0.1:$P/index.html\""; echo 'output = "/dev/null"'; done | "$REAL_CURL" --noproxy '*' -s -K - -w '%{http_code}\n')
+    n200=$(grep -c '^200' <<<"$codes"); n429=$(grep -c '^429' <<<"$codes"); [ "$n200" -ge 61 ] && [ "$n200" -le 80 ] && [ "$n429" -ge 20 ]; t $(( $? == 0 )) "Q1 Flut einer Adresse: nach 60 kommt 429 ($n200/$n429)"
+    [ "$("$REAL_CURL" --noproxy '*' -s -o /dev/null -w '%{http_code}' --interface 127.0.0.2 "http://127.0.0.1:$P/index.html")" = 200 ]; t $(( $? == 0 )) "Q1 andere Adresse gleichzeitig ungestört"
+    kill "$(cat "$R/p")" 2>/dev/null || true
+fi
+# Startadresse → Webseite (auch ohne Sendefenster), sonst bleibt 404
+rz=$(grep -F 'location = / ' "$T/q1.conf" | sort -u); [ "$rz" = "    location = / { return 302 https://${DOMAIN:?}/live.php; }" ] && [ "$(grep -c 'return 302' "$T/q1.conf")" = 2 ] && ! grep 'return 30' "$T/q1.conf" | grep -q '\$'; t $(( $? == 0 )) "Startadresse: 302 auf die Webseite, ohne Host-Kopf und Parameter ($rz)"
+( glive_nginx_conf live.example.org 0 ) > "$T/q1n.conf"; ! grep -q 'return 302' "$T/q1n.conf" && [ "$(sed -n '1,/listen 443/p' "$T/q1.conf" | grep -c 'return 302')" = 1 ]; t $(( $? == 0 )) "… auch ohne https, aber erst mit Zertifikat"
+( DOMAIN='a.example;x'; glive_nginx_conf live.example.org 1 ) > "$T/q1n.conf"; ! grep -q 'return 302' "$T/q1n.conf"; t $(( $? == 0 )) "… ungültige Einstellung: keine Weiterleitung"
+if [ -n "$REAL_NGINX" ]; then
+    W=$T/rw; mkdir -p "$W/tmp"; WPORT=$((20000 + RANDOM % 20000))
+    { printf 'user root; pid %s/p; error_log %s/e.log; daemon on; events {}\nhttp {\naccess_log off; client_body_temp_path %s/tmp/a; proxy_temp_path %s/tmp/b; fastcgi_temp_path %s/tmp/c; uwsgi_temp_path %s/tmp/d; scgi_temp_path %s/tmp/e;\nserver { listen 127.0.0.1:%s;\n' "$W" "$W" "$W" "$W" "$W" "$W" "$W" "$WPORT"
+      grep -E '^    location (= )?/ \{' <(sed -n '/listen 443/,$p' "$T/q1.conf"); echo '} }'; } > "$W/c.conf"
+    "$REAL_NGINX" -p "$W" -c "$W/c.conf" 2>"$W/start"
+    weg() { "$REAL_CURL" --noproxy '*' -s -o /dev/null -w '%{http_code} %{redirect_url}' -H 'Host: boese.example' "http://127.0.0.1:$WPORT$1"; }
+    [ "$(weg '/?next=//boese.example')" = "302 https://$DOMAIN/live.php" ] && [ "$(weg /admin)" = "404 " ] && [ "$(weg /index.html)" = "404 " ]; t $(( $? == 0 )) "… echtes nginx: / → live.php auch bei geschlossenem Fenster, fremder Host-Kopf egal, Rest 404 ($(weg /))"
+    kill "$(cat "$W/p")" 2>/dev/null || true
+fi
+
+grep -qF 'send_timeout 10s;' "$T/q1.conf"; t $(( $? == 0 )) "R2 wer nichts abnimmt, gibt die Verbindung nach 10 s frei"
+
+# ---- R1 Zonen im Haupt-nginx: Schlüssel, Pfad oder Größe geändert = neuer Name (sonst übernimmt nginx still nichts mehr)
+# Zonen des Stands von main (835ca939), der auf Servern laufen kann
+{ echo 'limit_conn_zone $binary_remote_addr zone=gnglive_ip:2m;'; echo 'limit_conn_zone $server_name zone=gnglive_all:1m;'
+  echo "proxy_cache_path $T/rz/alt levels=1:2 keys_zone=gnglive:2m max_size=128m inactive=1m use_temp_path=off;"; } > "$T/zonen.main"
+grep -E '^(limit_conn_zone|limit_req_zone|proxy_cache_path) ' "$T/q1.conf" | sed "s#^proxy_cache_path [^ ]*#proxy_cache_path $T/rz/neu#" > "$T/zonen.neu"
+zname() { sed -nE 's/.*[ =](keys_)?zone=([a-z_]+):.*/\2/p' <<<"$1"; }
+bad=''
+while IFS= read -r a; do while IFS= read -r b; do
+    [ "$(zname "$a")" != "$(zname "$b")" ] || [ "${a/$T\/rz\/alt/X}" = "${b/$T\/rz\/neu/X}" ] || bad="$bad $(zname "$a")"
+done < "$T/zonen.neu"; done < "$T/zonen.main"
+[ -z "$bad" ] && [ "$(wc -l < "$T/zonen.neu")" -ge 6 ]; t $(( $? == 0 )) "R1 gleicher Zonenname wie auf main nur bei gleichem Schlüssel, Pfad und Größe ($bad)"
+if [ -n "$REAL_NGINX" ]; then
+    Z=$T/rz; mkdir -p "$Z/tmp" "$Z/alt" "$Z/neu"; PA=$((20000 + RANDOM % 10000)); PB=$((PA + 10001))
+    zconf() {   # zconf ZONENDATEI PORT…
+        printf 'user root; pid %s/p; error_log %s/e.log; daemon on; events {}\nhttp {\naccess_log off; client_body_temp_path %s/tmp/a; proxy_temp_path %s/tmp/b; fastcgi_temp_path %s/tmp/c; uwsgi_temp_path %s/tmp/d; scgi_temp_path %s/tmp/e;\n' "$Z" "$Z" "$Z" "$Z" "$Z" "$Z" "$Z"
+        sed -n '/^map /,/^}/p' "$T/q1.conf"; cat "$1"; shift
+        local p; for p; do printf 'server { listen 127.0.0.1:%s; location / { return 200 ok; } }\n' "$p"; done; echo '}'
+    }
+    antwortet() { [ "$("$REAL_CURL" --noproxy '*' -s -m 2 "http://127.0.0.1:$1/")" = ok ]; }
+    neuladen() {   # das echte svc aus dem Kern, systemctl schickt HUP an das eigene Test-nginx
+        ( unset -f svc; . "$HERE/../../server/lib/50-dienste.sh"; HAS_SYSTEMD=1; NGINX_ERRLOG=$Z/e.log
+          warn() { echo "WARN $*"; }; systemctl() { kill -HUP "$(cat "$Z/p")"; }; svc reload nginx; echo "greift=$NGINX_RELOAD_OK" ) > "$Z/out" 2>&1
+    }
+    zconf "$T/zonen.main" "$PA" > "$Z/c.conf"; "$REAL_NGINX" -p "$Z" -c "$Z/c.conf" 2>"$Z/start"
+    : > "$Z/e.log"; zconf "$T/zonen.neu" "$PA" "$PB" > "$Z/c.conf"; neuladen
+    antwortet "$PB" && ! grep -qF '[emerg]' "$Z/e.log" && grep -qx 'greift=1' "$Z/out"; t $(( $? == 0 )) "R1 main → neu: Neuladen greift, neuer Block antwortet, kein [emerg] ($(cat "$Z/start" "$Z/e.log" | tail -1))"
+    : > "$Z/e.log"; zconf "$T/zonen.main" "$PA" > "$Z/c.conf"; neuladen; sleep 1
+    ! antwortet "$PB" && antwortet "$PA" && ! grep -qF '[emerg]' "$Z/e.log" && grep -qx 'greift=1' "$Z/out"; t $(( $? == 0 )) "R1 zurück auf main: greift ebenfalls"
+    : > "$Z/e.log"; sed 's/$binary_remote_addr zone=gnglive_ip:/$remote_addr zone=gnglive_ip:/' "$T/zonen.main" > "$Z/falsch"; zconf "$Z/falsch" "$PA" "$PB" > "$Z/c.conf"; neuladen
+    ! antwortet "$PB" && grep -qx 'greift=0' "$Z/out" && grep -qF 'NICHT übernommen' "$Z/out"; t $(( $? == 0 )) "R1 Gegenprobe: gleicher Name, anderer Schlüssel → nicht übernommen, Root-Script warnt"
+    kill "$(cat "$Z/p")" 2>/dev/null || true
+fi
+# Protokoll genau während des Neuladens rotiert: Fehler in der alten wie in der neuen Datei wird erkannt
+rotiert() {   # rotiert ALTER-REST NEUER-INHALT → Ausgabe von svc
+    printf 'viele alte Zeilen viele alte Zeilen viele alte Zeilen\n' > "$T/e.log"; rm -f "$T/e.log.1"
+    ( unset -f svc; . "$HERE/../../server/lib/50-dienste.sh"; HAS_SYSTEMD=1; NGINX_ERRLOG=$T/e.log; warn() { echo "WARN $*"; }
+      systemctl() { printf '%s' "$ALT" >> "$T/e.log"; mv "$T/e.log" "$T/e.log.1"; printf '%s' "$NEU" > "$T/e.log"; }; svc reload nginx; echo "greift=$NGINX_RELOAD_OK" ) 2>&1
+}
+ALT=$'[emerg] a\n' NEU='' rotiert | grep -qx 'greift=0' && ALT='' NEU=$'[emerg] b\n' rotiert | grep -qx 'greift=0' && ALT=$'[notice] a\n' NEU=$'[notice] b\n' rotiert | grep -qx 'greift=1'; t $(( $? == 0 )) "R1 Protokoll dazwischen rotiert: Fehler wird trotzdem erkannt, ohne Fehler keine Warnung"
+printf 'worker_processes auto;\nevents {\n\tworker_connections 768;\n}\n' > "$T/ngx.conf"
+[ "$(nproc() { echo 4; }; GLIVE_NGINX_CONF=$T/ngx.conf glive_verbindungen)" = 3072 ] && [ "$(nproc() { echo 1; }; GLIVE_NGINX_CONF=$T/ngx.conf glive_verbindungen)" = 768 ] && [ -z "$(GLIVE_NGINX_CONF=$T/gibtsnicht glive_verbindungen)" ]; t $(( $? == 0 )) "R2 Verbindungen des Haupt-nginx werden gelesen"
+mkdir -p "${GLIVE_CACHE_ALT:?}"; : > "${GLIVE_CACHE_ALT:?}/alt"; touch "$T/active"
+( svc() { [ "$1" != reload ] || NGINX_RELOAD_OK=0; }; glive_install ) >/dev/null 2>&1; [ -e "$GLIVE_CACHE_ALT/alt" ]; t $(( $? == 0 )) "R1 Neuladen ohne Wirkung: der alte Zwischenspeicher bleibt"
+has "$M" '^GLIVE_CACHE=\$\{GLIVE_CACHE:-/run/ghostnode-ghostlive-cache\}' && has "$T/q1.conf" 'max_size=128m'; t $(( $? == 0 )) "Q5 Zwischenspeicher im Arbeitsspeicher (/run), 128 MB"
+mkdir -p "$GLIVE_CACHE_ALT"; : > "$GLIVE_CACHE_ALT/alt"; touch "$T/active"; : > "$LOG"; ( glive_install ) >/dev/null 2>&1; [ ! -e "$GLIVE_CACHE_ALT" ]; t $(( $? == 0 )) "Q5 alter Ordner auf der Platte wird beim Update entfernt"
+
+# ---- Q2 RTMPS nie mitten in der Sendung neu starten
+RS=$GLIVE_UNIT_DIR/ghostnode-ghostlive-rtmps.service
+rlog() { grep -c "^systemctl $1 ghostnode-ghostlive-rtmps" "$LOG"; }
+touch "$T/active" "$T/ractive"; ( glive_rtmps_apply live.example.org ) >/dev/null 2>&1; open
+: > "$LOG"; ( glive_rtmps_apply live.example.org ) >/dev/null 2>&1; [ "$(rlog restart)" = 0 ] && [ "$(rlog reload)" = 0 ]; t $(( $? == 0 )) "Q2 Sendung läuft, nichts geändert: weder neu laden noch neu starten"
+echo '# alt' >> "$GLIVE_RTMPS_CONF"; : > "$LOG"; ( glive_rtmps_apply live.example.org ) >/dev/null 2>&1; [ "$(rlog restart)" = 0 ] && [ "$(rlog reload)" = 1 ] && [ -f "$T/ractive" ] && [ ! -e "$GLIVE_RUN/rtmps-neustart" ]; t $(( $? == 0 )) "Q2 nur Konfiguration neu: reload statt restart"
+echo '# alt' >> "$RS"; : > "$LOG"; : > "$OUT"; ( glive_rtmps_apply live.example.org ) >/dev/null 2>&1; [ "$(rlog restart)" = 0 ] && [ "$(rlog reload)" = 0 ] && [ -e "$GLIVE_RUN/rtmps-neustart" ] && has "$OUT" '^WARN GhostLive: Sendefenster offen – der geänderte RTMPS-Dienst'; t $(( $? == 0 )) "Q2 Unit geändert: verschoben und gemeldet"
+: > "$LOG"; wache; [ "$(rlog restart)" = 0 ] && [ -e "$GLIVE_RUN/rtmps-neustart" ]; t $(( $? == 0 )) "Q2 der Wächter wartet, solange das Fenster offen ist"
+rm -f "${GLIVE_RUN:?}/offen"; wache; [ "$(rlog restart)" = 1 ] && [ ! -e "$GLIVE_RUN/rtmps-neustart" ]; t $(( $? == 0 )) "Q2 nach dem Fensterende: genau ein Neustart"
+wache; [ "$(rlog restart)" = 0 ]; t $(( $? == 0 )) "Q2 Gegenprobe: danach Ruhe"
+echo '# alt' >> "$GLIVE_RTMPS_CONF"; : > "$LOG"; ( glive_rtmps_apply live.example.org ) >/dev/null 2>&1; [ "$(rlog restart)" = 1 ] && [ "$(rlog reload)" = 0 ]; t $(( $? == 0 )) "Q2 Gegenprobe ohne Sendung: Neustart wie bisher"
+# R4: ein Fenster wird direkt durch ein neues ersetzt – der verschobene Neustart wird dabei nachgeholt
+rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id"; touch "$T/active" "$T/ractive"; wunsch "auf $WID $(($(date +%s) + 3600))"
+mkdir -p "$GLIVE_RUN"; : > "$GLIVE_RUN/rtmps-neustart"; wunsch "auf $WID $(($(date +%s) + 7200))"
+[ "$(erg)" = "$WID offen" ] && [ -e "$GLIVE_RUN/offen" ] && [ "$(rlog restart)" = 1 ] && [ ! -e "$GLIVE_RUN/rtmps-neustart" ]; t $(( $? == 0 )) "R4 Fenster ersetzt: RTMPS dabei genau einmal neu gestartet"
+: > "$GLIVE_RUN/rtmps-neustart"; : > "$LOG"; ( glive_senden an 2 ) >/dev/null 2>&1; [ "$(rlog restart)" = 1 ] && [ ! -e "$GLIVE_RUN/rtmps-neustart" ]; t $(( $? == 0 )) "R4 ebenso bei „senden an“ im Terminal"
+( glive_senden aus ) >/dev/null 2>&1
+touch "$T/active" "$T/ractive"; up 1000
+
+# ---- eigener Offline-Clip: root-eigen, beim Dienst nur lesend
+CL=$GLIVE_DIR/static/offline-v2.ts
+cmp -s "$CL" "$HERE/../../server/live-theme/ghostlive-offline.ts" && [ "$(stat -c %a "$CL")" = 644 ] && [ "$(stat -c %a "$GLIVE_DIR/static")" = 755 ] && [ ! -e "$CL.neu" ]; t $(( $? == 0 )) "Clip liegt root-eigen neben dem Programm (0644)"
+grep -qxF "BindReadOnlyPaths=-$GLIVE_DIR/static:$GLIVE_DATA/static" "$U" && [ -d "$GLIVE_DATA/static" ] && [ ! -e "$GLIVE_DATA/static/offline-v2.ts" ]; t $(( $? == 0 )) "Unit blendet ihn nur lesend ein; root schreibt nicht in den Datenordner"
+glive_db_leeren >/dev/null 2>&1; [ -f "$CL" ]; t $(( $? == 0 )) "Aufräumen beim Stopp fasst den Clip nicht an"
+( glive_hook_text ) > "$T/hook2"; ! grep -q 'offline\|static' "$T/hook2"; t $(( $? == 0 )) "Backup nimmt ihn nicht mit"
+: > "$OUT"; ( GLIVE_CLIP=$T/fehlt.ts; rm -f "$CL"; glive_offline_clip ) >/dev/null 2>&1; [ ! -e "$CL" ] && has "$OUT" '^WARN GhostLive: eigener Offline-Clip nicht kopiert'; t $(( $? == 0 )) "fehlt der Clip: nur ein Hinweis"
+( glive_offline_clip ) >/dev/null 2>&1; [ -f "$CL" ]; t $(( $? == 0 )) "… und beim nächsten Lauf wieder da"
+info=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of csv=p=0 "$CL" 2>/dev/null); [[ "$info" == h264,1280,720* ]] || ! command -v ffprobe >/dev/null; t $(( $? == 0 )) "Clip: H.264 1280×720"
+up 1000; touch "$T/active" "$T/ractive"
 
 # ---- Not-Stopp der Zentrale: beendet JEDE Sendung, auch Fenster aus dem Terminal (ohne web-id), auch kurz nach dem Verbinden
 rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id"; open; rm -f "${T:?}/api/online"; echo 0 > "$T/api/kbit"; wache; [ -e "$GLIVE_RUN/offen" ] && ! restarted && hasf "$LOG" 'ghostlive.php stopp'; t $(( $? == 0 )) "Terminal-Fenster ohne Not-Stopp: bleibt, Not-Stopp wird abgefragt"

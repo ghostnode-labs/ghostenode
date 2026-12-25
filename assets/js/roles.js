@@ -7,7 +7,17 @@
     const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
     // Bestätigung vor dem Absenden (statt onclick-Attributen)
-    $$('form[data-confirm]').forEach(f => f.addEventListener('submit', e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
+    // data-confirm-anzahl="name[]": „#“ im Text = Zahl der angehakten Felder; das Feld „…_anzahl“ schickt sie bestätigt mit
+    const T = s => (window.gnT ? window.gnT(s) : s);
+    $$('form[data-confirm]').forEach(f => f.addEventListener('submit', e => {
+        const feld = f.dataset.confirmAnzahl; let text = f.dataset.confirm;
+        if (feld) {
+            const n = [...f.elements].filter(x => x.name === feld && x.checked).length;
+            if (!n) { e.preventDefault(); alert(T('Bitte zuerst etwas auswählen.')); return; }
+            text = text.replace(/#$/, n); const z = f.querySelector('input[type=hidden][name$="_anzahl"]'); if (z) z.value = n;
+        }
+        if (!confirm(T(text))) e.preventDefault();
+    }));
 
     // Listen filtern: <input data-rl-filter="#liste"> – Einträge mit data-q
     $$('[data-rl-filter]').forEach(inp => inp.addEventListener('input', () => {

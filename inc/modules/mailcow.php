@@ -11,7 +11,7 @@ declare(strict_types=1);
  *   • Abgleich         mcow_sync(): Domains, Postfächer aus den Webseiten-Konten, Aliasse, Admin-Postfach, no-reply – über die
  *                      Mailcow-API (nur 127.0.0.1). Mit Recht mail.webmail oder mail.send → Postfach an (1); aktives Konto ohne diese
  *                      Rechte → nur Empfang, Anmeldung gesperrt (2; Einstellung mailcow_scope = rechte: gar kein Postfach);
- *                      gebannt/abgelaufen/gelöscht → gesperrt (0). Nie wird ein Postfach gelöscht; fremde (von Hand angelegte)
+ *                      gebannt/abgelaufen/gelöscht → gesperrt (0). Nie löscht der Abgleich ein Postfach (das macht nur die Kontolöschung, konto_dienste.php); fremde (von Hand angelegte)
  *                      Postfächer und Aliasse werden nie angefasst.
  *   • Admin-Postfach   geteiltes Postfach contact@ mit den Aliassen admin@, mail@, postmaster@, abuse@ … (+ dmarc@ für DMARC-Berichte),
  *                      Zugriff über eine Mailcow-Postfach-Gruppe (IMAP-Freigabe „Shared/contact@…“ + Senden als) für alle mit Recht
@@ -130,8 +130,10 @@ function mcow_desired(?int $now = null): array {
     // ✉️ Adressen der GhostMail-Anträge (inc/modules/mailreg.php) gehören einem anderen Konto – nie als automatisches Postfach übernehmen
     // (sonst bekäme ein später registriertes Konto mit diesem Namen das fremde Postfach samt GhostID-Anmeldung)
     try { require_once __DIR__ . '/mailreg.php'; $held = mrg_held_addresses(); } catch (Throwable $e) { $held = []; }
-    foreach ($db->query('SELECT id FROM users ORDER BY id')->fetchAll(PDO::FETCH_COLUMN) as $id) {
-        $id = (int)$id; $seen[$id] = true;
+    $ids = array_map('intval', $db->query('SELECT id FROM users ORDER BY id')->fetchAll(PDO::FETCH_COLUMN)); $gone = [];
+    foreach (array_diff_key($known, array_flip($ids)) as $b) $gone[strtolower((string)$b['address'])] = true;
+    foreach ($ids as $id) {
+        $seen[$id] = true;
         $u = user_load($id);
         $state = mcow_box_state($u);
         $box = $known[$id] ?? null;
@@ -141,6 +143,7 @@ function mcow_desired(?int $now = null): array {
         }
         $addr = inbox_user_address($u, $now);
         if (!mcow_addr_ok($addr) || isset($d['boxes'][$addr]) || isset($held[$addr])) continue;
+        if (isset($gone[$addr])) continue;   // Postfach eines gelöschten Kontos, das noch gelöscht wird: nie samt alter Mails an ein neues Konto mit demselben Namen geben
         $prev = $box && (string)$box['address'] !== $addr && mcow_addr_ok((string)$box['address']) ? (string)$box['address'] : '';
         $d['boxes'][$addr] = ['uid' => $id, 'state' => $state, 'name' => mb_substr(trim(preg_replace('/\s+/u', ' ', preg_replace('/[\x00-\x1f\x7f<>]+/u', ' ', user_label($u)))), 0, 80), 'prev' => $prev];
         if (in_array('mail.admin', (array)$u['permissions'], true) && $state === 1) $d['members'][] = $addr;

@@ -126,7 +126,7 @@ for h in @CONF_DIR@/backup.d/*.sh; do [ -r "$h" ] && gn_vertraut "$h" "Backup-Ho
 GN_HOOKFEHLER=; for v in $(compgen -v); do case "$v" in *_BACKUP_FEHLER) if [ -n "${!v:-}" ] && [ "${!v}" != 0 ]; then GN_HOOKFEHLER="${GN_HOOKFEHLER:+$GN_HOOKFEHLER, }$v"; fi ;; esac; done
 # 📥 ohne etc/ghostnode/import: Token eines Cloud-Imports (US-Dienst) gehören nicht ins Archiv (ghostnode speicher import)
 # der private Schlüssel zu versiegelten Originalen bleibt draußen (sonst läge er beim Versiegelten)
-tar -czf "$W/einstellungen.tar.gz" --exclude=etc/ghostnode/beweis.key --exclude=etc/ghostnode/import -C / etc/ghostnode
+tar -czf "$W/einstellungen.tar.gz" --exclude=etc/ghostnode/beweis.key --exclude=etc/ghostnode/konto-dienste.an --exclude=etc/ghostnode/konto-dienste-puls.json --exclude=etc/ghostnode/import -C / etc/ghostnode
 # Rückspiel-Test höchstens einmal im Monat: genau die Teile dieses Archivs, bevor verschlüsselt wird (danach kann der Server sie nicht mehr
 # öffnen). Ergebnis in ghostnode backup test status und in der Zentrale; ein Fehler ändert nichts am Backup selbst.
 if [ -x /usr/local/bin/ghostnode ]; then

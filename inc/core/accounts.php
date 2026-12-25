@@ -174,6 +174,7 @@ function acc_free_username(string $want): string {
     $st = site_db()->prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE');
     for ($i = 0; $i < 50; $i++) {
         $name = $i === 0 ? $base : $base . '_' . ($i < 10 ? $i : random_int(100, 9999));
+        if (auth_username_sperrfrist($name)) continue;
         if (auth_username_reserved($name)) continue;   // 9.6: Systemadressen (admin, contact, no-reply …) nie als Benutzername
         if (roles_su_name_blocked($name)) continue;     // 👑 nie einen Namen von der RootAdmin-Liste (inc/core/roles.php)
         $st->execute([$name]);
@@ -215,7 +216,7 @@ function acc_register(array $in) {
     if (setting('reg_email', '0') === '1' && $email === '') return 'Bitte eine E-Mail-Adresse angeben.';
     if ($email !== '') { require_once __DIR__ . '/../modules/disposable.php'; if (($de = dsp_check_email($email)) !== '') return $de; }   // 9.6: Wegwerf-Adressen sperren
     $d = site_db()->prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE'); $d->execute([$u]);
-    if ($d->fetchColumn()) return 'Den Benutzernamen gibt es schon.';
+    if ($d->fetchColumn() || auth_username_sperrfrist($u)) return 'Den Benutzernamen gibt es schon.';
     // höchstens 3 Registrierungen pro IP und Tag
     $k = 'reg_ip_' . hash('sha256', client_ip() . date('Y-m-d'));
     $n = (int)setting($k, '0');
