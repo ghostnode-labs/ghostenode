@@ -52,8 +52,10 @@ function gwf_h_evidence(array $g, array $ev, ?array $a, callable $when): string 
         . '<li>Beitrag vom ' . ((int)$ev['posted'] ? $when((int)$ev['posted']) : 'unbekannt') . ' · gemeldet ' . $when((int)$ev['reported']) . ' · Grund: ' . e(GWF_REPORT_REASONS['minor']) . '</li>';
     foreach ((array)json_decode((string)$ev['files'], true) as $f) $h .= '<li>Datei: ' . e((string)($f['type'] ?? '')) . ', ' . (int)($f['size'] ?? 0) . ' Byte, SHA-256 ' . e((string)($f['sha256'] ?? '')) . '</li>';
     $h .= '</ul>';
-    if ((int)$ev['gone_at']) $h .= '<p>Original gelöscht am ' . $when((int)$ev['gone_at']) . '.</p>';
+    if ((int)$ev['gone_at']) $h .= (int)$ev['missing'] ? '<p>Original dort nicht mehr vorhanden (festgestellt am ' . $when((int)$ev['gone_at']) . ') – nicht durch diese Frist gelöscht.</p>' : '<p>Original gelöscht am ' . $when((int)$ev['gone_at']) . '.</p>';
     elseif ((int)$ev['authority_at']) $h .= '<p>Behörde verständigt am ' . $when((int)$ev['authority_at']) . ($ev['case_no'] !== '' ? ' · Aktenzeichen ' . e((string)$ev['case_no']) : '') . ' – Löschung angehalten.</p>';
+    elseif ((int)$ev['released_at']) $h .= '<p>Löschung freigegeben am ' . $when((int)$ev['released_at']) . ' – der Server hat sie noch nicht bestätigt.</p>';
+    elseif (!(int)$ev['due'] && (int)$ev['peer_released']) $h .= '<p>In GhostSocials freigegeben am ' . $when((int)$ev['peer_released']) . ' – keine automatische Löschung.</p>';
     else $h .= '<p>' . ((int)$ev['due'] ? 'Ohne Entscheidung wird das Original am ' . $when((int)$ev['due']) . ' gelöscht.' : 'Keine automatische Löschung (Meldung ohne sofortige Wirkung).') . '</p>';
     if (!$g['own'] && !(int)$ev['gone_at'] && !(int)$ev['authority_at'])
         $h .= '<form method="POST" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">' . csrf_field() . '<input type="hidden" name="tab" value="meld18"><input type="hidden" name="action" value="gwf_mod"><input type="hidden" name="do" value="authority"><input type="hidden" name="id" value="' . $g['id'] . '">'
@@ -114,7 +116,7 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
     $drUrl = '';
     try { require_once __DIR__ . '/../modules/darkroom.php'; $drUrl = dr_link_url($me); } catch (Throwable $e) { /* ohne Link */ }
     $h = '<div class="panel sz-xl"><div class="panel-title"><span>// 18+ Hinweis</span></div><p><b>' . e(GWF_MINOR_HINT) . '</b></p>'
-        . '<p class="muted small">Gespeichert werden Quelle, Nummer, Grund und Notiz. Gemeldete Inhalte bleiben bis zur Entscheidung erhalten (höchstens 90 Tage), auch wenn die Person sie löscht; dafür bleibt bei GhostStrip die vorhandene Kopie liegen. Bei „möglicherweise minderjährig“ nie eine Kopie: nur ein Nachweis ohne Bild (Prüfsumme, Typ, Größe, Nummer, Konto, Zeiten), und unentschieden wird das Original nach ' . GWF_MINOR_DAYS . ' Tagen gelöscht. Meldungen aus verschlüsselten Räumen und Alben sowie aus Einzelchats enthalten den gemeldeten Inhalt (höchstens 90 Tage). Wer gemeldet hat, wird nicht angezeigt.</p>';
+        . '<p class="muted small">Gespeichert werden Quelle, Nummer, Grund und Notiz. Gemeldete Inhalte bleiben bis zur Entscheidung erhalten (höchstens 90 Tage), auch wenn die Person sie löscht; dafür bleibt bei GhostStrip die vorhandene Kopie liegen. Bei „möglicherweise minderjährig“ nie eine Kopie: nur ein Nachweis ohne Bild (Prüfsumme, Typ, Größe, Nummer, Konto, Zeiten), und unentschieden wird das Original nach ' . GWF_MINOR_DAYS . ' Tagen gelöscht (eigene Dateien der Galerie nie von selbst). Meldungen aus verschlüsselten Räumen und Alben sowie aus Einzelchats enthalten den gemeldeten Inhalt (höchstens 90 Tage). Wer gemeldet hat, wird nicht angezeigt.</p>';
     if ($d['other']['community']) $h .= '<p>Community-Moderation: ' . (int)$d['other']['community'] . ' Beiträge mit dringender 18+-Meldung – <a href="admin.php?tab=nx_comm">öffnen</a></p>';
     if ($d['other']['vorlagen']) $h .= '<p>18+-Vorlagen (Moderation in der App): ' . (int)$d['other']['vorlagen'] . ' mit Hinweis auf Minderjährige</p>';
     $h .= '</div>';
@@ -135,6 +137,7 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
             if (in_array($gwOpen, array_column($g['reports'], 'id'), true) && ($op = gwf_mod_open($me, $gwOpen))) $p = $op;
             elseif (!$g['own']) $h .= '<p><a class="btn btn-sm" style="min-height:44px" href="admin.php?tab=meld18&amp;gw=' . $g['id'] . '" onclick="return confirm(\'' . e(GWF_MINOR_HINT) . '\')">Inhalt öffnen</a></p>';
         }
+        if ($minor && $g['src'] === 'box') $h .= '<p>Original liegt noch in der Storage Box – dort selbst löschen oder Behörde verständigen. Es wird nicht automatisch gelöscht. Nicht umbenennen oder verschieben: Die Datei gilt dann als neu und erscheint wieder.</p>';
         $h .= '<p class="muted small">' . ($g['src'] === 'box' ? 'Eigene Datei der Galerie' : 'Konto: ' . e($a ? '@' . $a['username'] : 'nicht mehr vorhanden'))
             . ($p['exists'] ? ($g['src'] === 'comm' && $p['status'] !== '' ? ' · Stand in der Community: ' . e($p['status'] === 'visible' ? 'sichtbar' : ($p['status'] === 'hidden' ? 'ausgeblendet' : $p['status'])) : '')
                 : ' · Beitrag an der Quelle gelöscht' . ($p['text'] !== '' || $p['media'] ? ' – der Inhalt bleibt nur bis zur Entscheidung und nur hier sichtbar' : ''))
@@ -148,8 +151,11 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
                 . ($r['can_block'] ? gwf_h_btn('block', $r['id'], 'Melden dieser Person bremsen', '', 'Ihre Meldungen blenden dann nichts mehr sofort aus. Weiter?') : '') . '</li>';
         }
         if ($g['own']) { $h .= '</ul><p class="muted">' . e(GWF_OWN_TEXT) . '</p></div>'; continue; }
+        // Ausblenden ist keine Entscheidung gegen die Frist
+        $runs = $ev && (int)$ev['due'] && !(int)$ev['gone_at'] && !(int)$ev['authority_at'];
+        if ($runs) $h .= '</ul><p class="small">„Dauerhaft ausblenden“ hält die Löschung nicht an: Das Original wird trotzdem am ' . $when((int)$ev['due']) . ' gelöscht.</p><ul>';
         $h .= '</ul><div class="tools" style="display:flex;flex-wrap:wrap;gap:8px">'
-            . (!$g['may_show'] ? '<p class="muted small">Ansehen und wieder zeigen kann das nur, wer Zugriff auf diese Quelle hat – ausblenden kannst du es.</p>' : gwf_h_btn('show', $g['id'], $p['exists'] ? 'Wieder zeigen' : 'Kein Verstoß', '', '', ['seen' => $g['last']])) . gwf_h_btn('hide', $g['id'], 'Dauerhaft ausblenden', 'btn-gold')
+            . (!$g['may_show'] ? '<p class="muted small">Ansehen und wieder zeigen kann das nur, wer Zugriff auf diese Quelle hat – ausblenden kannst du es.</p>' : gwf_h_btn('show', $g['id'], $p['exists'] ? 'Wieder zeigen' : 'Kein Verstoß', '', '', ['seen' => $g['last']])) . gwf_h_btn('hide', $g['id'], $runs ? 'Dauerhaft ausblenden (Löschung läuft weiter)' : 'Dauerhaft ausblenden', 'btn-gold', $runs ? 'Ausblenden hält die Löschung nicht an – das Original wird nach Ablauf der Frist trotzdem gelöscht. Weiter?' : '')
             . ($g['author_uid'] > 0 ? gwf_h_btn('revoke', $g['id'], 'Freigabe entziehen', 'btn-danger', 'Freigabe dieser Quelle entziehen und Beitrag ausblenden?') : '')
             . ($g['src'] === 'comm' && $p['exists'] ? gwf_h_btn('delete', $g['id'], 'In der Community löschen', 'btn-danger', 'Beitrag endgültig löschen?') : '')
             . ($g['src'] === 'social' && ($p['link'] ?? '') !== '' ? '<a class="btn btn-sm" style="min-height:44px" href="' . e($p['link']) . '" target="_blank" rel="noopener noreferrer">In GhostSocials ansehen ↗</a>' : '')
@@ -157,11 +163,13 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
             . '</div></div>';
     }
     if ($d['authority']) {
-        $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Behörde verständigt</span></div><p class="muted small">Löschung angehalten; das Original kann nur noch der Server-Betreiber (root) lesen.</p>';
+        $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Behörde verständigt</span></div><p class="muted small">Löschung angehalten. „Nur root“ steht nur dort, wo das Original wirklich versiegelt ist.</p>';
         foreach ($d['authority'] as $x) $h .= '<div>' . e(GWF_SRC_LABEL[$x['src']] ?? $x['src']) . ' · ' . $when($x['at']) . ($x['case'] !== '' ? ' · Aktenzeichen ' . e($x['case']) : '')
+            . ($x['sealed'] ? ' · Original versiegelt, nur noch der Server-Betreiber (root) kann es lesen' : ($x['src'] === 'social' ? ' · Original bleibt in GhostSocials zurückgehalten (nicht versiegelt)' : ' · noch nicht versiegelt'))
             . ($x['own'] ? '' : gwf_h_btn('authority_off', $x['id'], 'Löschung wieder freigeben', '', 'Das Original wird dann gelöscht. Weiter?')) . '</div>';
         $h .= '</div>';
     }
+    if ($d['pending']) $h .= '<div class="panel sz-s"><div class="panel-title"><span>// Ausstehend</span></div><p>' . gn_ui('warnung') . ' Freigabe in GhostSocials noch nicht angekommen: ' . (int)$d['pending'] . '. Sie wird nachgeholt.</p></div>';
     if ($d['hidden']) {
         $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Dauerhaft ausgeblendet</span></div>';
         foreach ($d['hidden'] as $x) $h .= '<div>' . e(GWF_SRC_LABEL[$x['src']] ?? $x['src']) . ' · ' . $when($x['resolved']) . ($x['result'] === 'entzogen' ? ' · Freigabe entzogen' : '') . ($x['own'] ? '' : gwf_h_btn('show', $x['id'], 'Wieder zeigen')) . '</div>';

@@ -525,7 +525,7 @@ mbx_index();
 for ($i = 0; $i < 7; $i++) $rep($uP, $idOf("m$i.jpg"), 'minor');
 t(!array_filter(range(0, 6), fn($i) => mbx_item($idOf("m$i.jpg")) !== null), '„minderjährig“: auch die 6. und 7. sofort ausgeblendet (keine Tagesgrenze)');
 t($count(' AND instant = 1') === 7, 'dringend vermerkt');
-t((int)$db->query('SELECT COUNT(*) FROM gwf_evidence')->fetchColumn() === 0 && !gwf_minor_open(), 'eigene Dateien: keine Frist und kein täglicher Hinweis der internen Ansicht (wie bisher)');
+t((int)$db->query('SELECT COUNT(*) FROM gwf_evidence')->fetchColumn() === 0 && gwf_minor_open(), 'eigene Dateien: keine Frist, keine Prüfsumme – aber täglicher Hinweis');
 t(mbx_serve($uP, $G($uP), $idOf('m0.jpg'), 'v')['status'] === 404, 'gemeldet: kein Abruf mehr');
 mbx_index();
 t(mbx_item($idOf('m0.jpg')) === null && $idOf('m0.jpg') !== '', 'bleibt über neue Läufe ausgeblendet');
@@ -559,6 +559,7 @@ $rep($uP, $X, 'minor');
 $rid = (int)$db->query("SELECT MAX(id) FROM gwf_reports WHERE src = 'box'")->fetchColumn();
 $D = $mk('Mod', ['nsfw.browse', 'media.browse', 'adult.moderate', 'roles.manage', 'admin.access']); $verify($D);
 test_2fa_login($D); $uD = user_load($D); $html = admin_gwf_html($uD);
+t(str_contains($html, 'Original liegt noch in der Storage Box – dort selbst löschen oder Behörde verständigen') && str_contains($html, 'Nicht umbenennen oder verschieben'), 'Karte sagt, dass nichts automatisch gelöscht wird');
 t(str_contains($html, 'bild-x.jpg') && !str_contains($html, 'Privater Ordner') && !str_contains($html, 'gwf_img=' . $X) && !preg_match('/storagebox/i', $html), 'Zentrale ohne das Recht: Meldung mit Dateiname, ohne Ordner, Bild und Name der Quelle');
 $no = ''; try { gwf_decide($uD, $rid, 'show'); } catch (GwfError $e) { $no = $e->getMessage(); }
 t($no !== '' && mbx_item($X) === null && gwf_mod_media($uD, $rid, $X) === null, 'ungesehen „wieder zeigen“ geht nicht, Bild gibt es nicht');

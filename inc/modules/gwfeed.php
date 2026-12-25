@@ -66,7 +66,7 @@ function gwf_schema(): void {
     static $done = false;
     if ($done) return;
     $db = site_db();
-    if (setting('gwf_schema', '0') !== '5' || !in_array('gwf_jobs', db_tables($db), true)) {
+    if (setting('gwf_schema', '0') !== '6' || !in_array('gwf_jobs', db_tables($db), true)) {
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share (user_id INTEGER NOT NULL, src TEXT NOT NULL, uname TEXT NOT NULL DEFAULT '', ver TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, src))");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, src TEXT NOT NULL, action TEXT NOT NULL, ver TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0)");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_hidden (src TEXT NOT NULL, ref TEXT NOT NULL, reason TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, by_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref, reason))");
@@ -81,7 +81,10 @@ function gwf_schema(): void {
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_evidence (src TEXT NOT NULL, ref TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, posted INTEGER NOT NULL DEFAULT 0, reported INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT 'minor', files TEXT NOT NULL DEFAULT '[]', due INTEGER NOT NULL DEFAULT 0, authority_at INTEGER NOT NULL DEFAULT 0, authority_by INTEGER NOT NULL DEFAULT 0, case_no TEXT NOT NULL DEFAULT '', gone_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref))");
         // ausstehende Aufträge an GhostSocials (melden / löschen), mit Wiederholung
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_jobs (src TEXT NOT NULL, ref TEXT NOT NULL, act TEXT NOT NULL, hide INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref, act))");
-        set_setting('gwf_schema', '5');
+        // Stand 6: dringend ohne Sofort-Grund; Versiegelung/Freigabe/Verbleib des Originals
+        foreach (['gwf_reports' => ['urgent'], 'gwf_evidence' => ['sealed_at', 'released_at', 'peer_released', 'missing']] as $t => $cols)
+            foreach ($cols as $c) if (!in_array($c, db_columns($db, $t), true)) $db->exec("ALTER TABLE $t ADD COLUMN $c INTEGER NOT NULL DEFAULT 0");
+        set_setting('gwf_schema', '6');
     }
     $done = true;
 }

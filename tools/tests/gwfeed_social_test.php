@@ -148,7 +148,7 @@ $in = ['reports' => [['rid' => 1, 'id' => $sid(2), 'sub' => (string)$B, 'type' =
     'files' => [$sid(2) => [$proof]]];
 set_setting(GWF_ON_SETTING, '0');
 $l = gwf_strip_inbound($in);
-t((int)$db->query('SELECT COUNT(*) FROM gwf_reports')->fetchColumn() === 0 && $l === ['halten' => [], 'nie' => [], 'quelle' => [], 'loeschen' => [], 'beweis' => []], 'Ansicht aus: nichts aus GhostStrip aufnehmen, nichts auftragen');
+t((int)$db->query('SELECT COUNT(*) FROM gwf_reports')->fetchColumn() === 0 && $l === ['halten' => [], 'nie' => [], 'quelle' => [], 'loeschen' => [], 'beweis' => [], 'freigegeben' => []], 'Ansicht aus: nichts aus GhostStrip aufnehmen, nichts auftragen');
 set_setting(GWF_ON_SETTING, '1');
 $l = gwf_strip_inbound($in);
 t($seenStrip() === [$sid(3), $sid(1)], 'Meldung aus GhostStrip: „minderjährig“ blendet sofort aus, andere Gründe nicht');
@@ -252,13 +252,78 @@ gwf_report($as($A), 'social', '1002', 'other');
 $q = array_values(array_filter(gwf_fork_calls(), fn($c) => $c['act'] === 'peer.report'));
 t(count($q) === 1 && $q[0]['hide'] === false, 'andere Gründe: nur in die Meldeliste (damit Selbst-Löschen nichts entfernt)');
 gwf_fork_set(['mode' => 'down', 'posts' => $posts]);
-gwf_job_add('social', '1004', 'report', false);
+gwf_job_add('social', '1004', 'report');
 t((int)$db->query('SELECT COUNT(*) FROM gwf_jobs')->fetchColumn() === 1, 'nicht erreichbar: Auftrag bleibt');
 gwf_fork_set(['posts' => $posts]); $db->exec('UPDATE gwf_jobs SET next_at = 0');
 t(gwf_jobs_run(time()) === 1 && (int)$db->query('SELECT COUNT(*) FROM gwf_jobs')->fetchColumn() === 0, 'später nachgeholt');
 gwf_fork_reset(); gwf_minor_expire(time() + GWF_MINOR_DAYS * 86400 + 5);
 $q = array_column(gwf_fork_calls(), 'act');
 t(in_array('peer.drop', $q, true) && (int)gwf_evidence_row('social', '1001')['gone_at'] > 0, 'nach der Frist dort endgültig gelöscht');
+
+// ---------- Nachprüfung: dort freigegeben, wieder zeigen, Stufen, Verbleib (N3–N5, N7) ----------
+$clean = function () use ($wipe, $db) { $wipe(); $db->exec('DELETE FROM gwf_hidden'); };
+$calls = fn(string $act) => array_values(array_filter(gwf_fork_calls(), fn($c) => $c['act'] === $act));
+$rid1 = fn(string $ref) => (int)$db->query("SELECT MIN(id) FROM gwf_reports WHERE src = 'social' AND ref = '$ref'")->fetchColumn();
+$later = fn() => time() + GWF_MINOR_DAYS * 86400 + 5;
+$clean(); gwf_fork_set(['posts' => $posts, 'files' => [$proof]]); gwf_fork_reset();
+gwf_report($as($A), 'social', '1001', 'consent'); $q = $calls('peer.report');
+t(($q[0]['hide'] ?? null) === false && ($q[0]['urgent'] ?? null) === true, '„ohne Einverständnis“: dort nur gemeldet, nicht verborgen');
+gwf_report($as($A), 'social', '1002', 'other'); $q = $calls('peer.report');
+t($q[1]['hide'] === false && $q[1]['urgent'] === false, '„Sonstiges“: dort normale Meldung, nicht dringend');
+// dort freigegeben → keine Löschung nach der Frist
+$clean(); gwf_report($as($A), 'social', '1001', 'minor');
+gwf_fork_set(['posts' => $posts, 'drop' => ['dropped' => false, 'released' => true]]); gwf_fork_reset();
+gwf_minor_expire($later()); $ev = gwf_evidence_row('social', '1001');
+t((int)$ev['gone_at'] === 0 && (int)$ev['due'] === 0 && (int)$ev['peer_released'] > 0 && $calls('peer.report') === [], 'in GhostSocials freigegeben: nicht erneut verborgen, nicht gelöscht, keine Frist mehr');
+gwf_fork_reset(); gwf_minor_expire($later() + 86400);
+t($calls('peer.drop') === [] && str_contains(admin_gwf_html($as($owner)), 'In GhostSocials freigegeben am'), 'kein weiterer Versuch; die Zentrale sagt, warum');
+// nicht gefunden ist nicht „gelöscht“
+$clean(); gwf_fork_set(['posts' => $posts]); gwf_report($as($A), 'social', '1001', 'minor');
+t(str_contains(admin_gwf_html($as($owner)), 'Dauerhaft ausblenden (Löschung läuft weiter)') && str_contains(admin_gwf_html($as($owner)), 'hält die Löschung nicht an'), 'N9: der Knopf sagt, dass die Löschung weiterläuft');
+gwf_fork_set(['posts' => $posts, 'drop' => ['dropped' => false, 'found' => false]]); gwf_minor_expire($later());
+$h = admin_gwf_html($as($owner));
+t((int)gwf_evidence_row('social', '1001')['missing'] === 1 && str_contains($h, 'nicht mehr vorhanden') && !str_contains($h, 'Original gelöscht am'), 'dort nicht mehr vorhanden: getrennt von „gelöscht“ angezeigt');
+// „Wieder zeigen“ ruft dort die Freigabe; Fehler sichtbar, wird nachgeholt
+$clean(); gwf_fork_set(['posts' => $posts]); gwf_report($as($A), 'social', '1001', 'minor');
+gwf_fork_set(['mode' => 'down', 'posts' => $posts]);
+$msg = gwf_decide($as($owner), $rid1('1001'), 'show');
+t(str_contains($msg, 'nicht erreichbar') && (int)$db->query("SELECT COUNT(*) FROM gwf_jobs WHERE act = 'release'")->fetchColumn() === 1 && str_contains(admin_gwf_html($as($owner)), 'Freigabe in GhostSocials noch nicht angekommen'), 'Freigabe dort fehlgeschlagen: gemeldet und vorgemerkt');
+gwf_fork_set(['posts' => $posts]); gwf_fork_reset(); $db->exec('UPDATE gwf_jobs SET next_at = 0'); gwf_jobs_run(time());
+t(count($calls('peer.release')) === 1 && $calls('peer.release')[0]['id'] === '1001' && (int)$db->query('SELECT COUNT(*) FROM gwf_jobs')->fetchColumn() === 0, 'später nachgeholt (peer.release)');
+gwf_report($as($B === $A ? $B : $C), 'social', '1001', 'minor');
+gwf_fork_set(['posts' => $posts, 'released' => false]);
+$rid = (int)$db->query("SELECT MIN(id) FROM gwf_reports WHERE src = 'social' AND status = 'open'")->fetchColumn();
+t($rid > 0 && str_contains(gwf_decide($as($owner), $rid, 'show'), 'von dort selbst verborgen') && (int)$db->query('SELECT COUNT(*) FROM gwf_jobs')->fetchColumn() === 0, 'von GhostSocials selbst verborgen: Hinweis statt Freigabe');
+// „ohne Einverständnis“ wird zu „minderjährig“: erst dann dort verbergen
+$clean(); gwf_fork_set(['posts' => $posts]); gwf_report($as($A), 'social', '1001', 'consent'); gwf_fork_reset(); gwf_report_store($A, ['src' => 'social', 'ref' => '1001', 'uid' => $B], 'minor', '');   // schon ausgeblendet: dieselbe Meldung wird umgestuft
+t(($calls('peer.report')[0]['hide'] ?? null) === true, 'Umstufung auf „minderjährig“ verbirgt auch dort');
+
+// ---------- Server bestätigt Versiegeln und Löschen (N1, N2), selbst aufgehoben (N8), nach Löschung gemeldet ----------
+$wipe(); $db->exec('DELETE FROM inbox_mail'); $db->exec('DELETE FROM gwf_hidden'); $ix([$SP[1], $sp(2, $B, $now - 20, 'Testbeitrag S2'), $sp(3, $B, $now - 10, 'Testbeitrag S3')]);
+$ref = $sid(2); $row = fn() => gwf_evidence_row('strip', $ref);
+gwf_strip_inbound(['reports' => [['rid' => 1, 'id' => $ref, 'sub' => (string)$B, 'type' => 'underage', 'reporter' => '']]]);
+$rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '$ref'")->fetchColumn();
+gwf_authority($as($owner), $rid, true, 'AZ 1');
+$h = admin_gwf_html($as($owner));
+t((int)$row()['sealed_at'] === 0 && str_contains($h, 'noch nicht versiegelt') && !str_contains($h, 'Original versiegelt'), 'N1: „nur root“ erst, wenn der Server die Ablage bestätigt');
+gwf_strip_inbound(['gone' => [$ref], 'sealed' => [$ref]]);
+t((int)$row()['sealed_at'] > 0 && (int)$row()['gone_at'] === 0 && str_contains(admin_gwf_html($as($owner)), 'Original versiegelt'), 'versiegelt bestätigt; im Darkroom gelöscht heißt noch nicht gelöscht');
+gwf_authority($as($owner), $rid, false);
+$l = gwf_strip_lists();
+t($l['freigegeben'] === [$ref] && in_array($ref, $l['loeschen'], true) && $l['beweis'] === [], 'N2: freigegeben → eigene Liste, auch die Ablage für root');
+gwf_strip_inbound(['gone' => [$ref]]);
+t((int)$row()['gone_at'] === 0 && str_contains(admin_gwf_html($as($owner)), 'noch nicht bestätigt'), 'ohne Bestätigung der Ablage steht nicht „gelöscht“ da');
+gwf_strip_inbound(['geloescht' => [$ref]]);
+t((int)$row()['gone_at'] > 0 && gwf_strip_lists()['freigegeben'] === [], '… erst mit der Bestätigung');
+$wipe(); $db->exec('DELETE FROM inbox_mail'); $db->exec('DELETE FROM gwf_hidden');
+gwf_strip_inbound(['reports' => [['rid' => 5, 'id' => $sid(3), 'sub' => (string)$B, 'type' => 'violence', 'reporter' => '', 'gone' => true]]]);
+t((int)$db->query('SELECT urgent FROM gwf_reports')->fetchColumn() === 1 && (int)$db->query('SELECT COUNT(*) FROM inbox_mail')->fetchColumn() > 0 && str_contains(admin_gwf_html($as($owner)), 'danach gelöscht'), 'gemeldet und sofort selbst gelöscht: Team bekommt trotzdem den Hinweis');
+$wipe(); $db->exec('DELETE FROM inbox_mail'); $db->exec('DELETE FROM gwf_hidden');
+gwf_strip_inbound(['reports' => [['rid' => 6, 'id' => $sid(2), 'sub' => (string)$B, 'type' => 'underage', 'reporter' => '']]]);
+$db->exec('UPDATE gwf_notify SET at = at - 3600 WHERE at > 0'); $db->exec('UPDATE gwf_reports SET created = created - 7200'); $n0 = (int)$db->query('SELECT COUNT(*) FROM inbox_mail')->fetchColumn();
+gwf_strip_inbound(['reopened' => [$sid(2), $sid(1)]]);
+t((int)$db->query('SELECT COUNT(*) FROM gwf_reports WHERE urgent = 1')->fetchColumn() === 1 && (int)$db->query('SELECT COUNT(*) FROM inbox_mail')->fetchColumn() > $n0
+    && (int)$db->query('SELECT COUNT(*) FROM gwf_strike')->fetchColumn() === 0 && gwf_share_locked($B) === false, 'N8: Verbergen selbst aufgehoben → dringende Meldung, keine Sperre am Konto; fremde Nummern ignoriert');
 
 // ---------- Ausfall: keine doppelten Aufrufe, Plätze und Bremse (B7) ----------
 $wipe(); gwf_fork_set(['mode' => 'down', 'posts' => $posts]); gwf_fork_reset();

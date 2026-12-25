@@ -39,7 +39,7 @@ const SOZAPI_GATE_TTL = 15;
 /** Aufrufe von GhostSocials (feste Liste) */
 const SOZAPI_ACTS_IN = ['user.get', 'gate.check', 'state.get', 'perm.check', 'audit.write', 'club.list', 'club.events', 'report.adult'];
 /** Aufrufe an GhostSocials (feste Liste) */
-const SOZAPI_ACTS_OUT = ['user.changed', 'state.changed', 'club.sync', 'ping', 'account.alias', 'peer.list', 'peer.report', 'peer.drop'];   // peer.*: nur sofort aus inc/modules/gwfeed.php bzw. gwfmod.php, nie über diese Warteschlange
+const SOZAPI_ACTS_OUT = ['user.changed', 'state.changed', 'club.sync', 'ping', 'account.alias', 'peer.list', 'peer.report', 'peer.drop', 'peer.release'];   // peer.*: nur sofort aus inc/modules/gwfeed.php bzw. gwfmod.php, nie über diese Warteschlange
 /** Bereiche für gate.check (fest; 'adult' = der EINE 18+-Einhängepunkt, 'internal_peers' = vorgesehener, noch leerer Haken) */
 const SOZAPI_AREAS = ['access', 'write', 'moderate', 'admin', 'adult', 'internal_peers'];
 /** Rechte, die user.get ausgibt (sonst nichts) */

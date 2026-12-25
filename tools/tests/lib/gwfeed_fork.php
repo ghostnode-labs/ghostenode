@@ -32,7 +32,8 @@ function gwf_fork_transport(string $url, string $body, array $headers): array {
         $code = 200; $p = current(array_filter($st['posts'], fn($p) => $p['id'] === $q['id']));
         $data = $p ? ['ok' => true, 'found' => true, 'at' => $p['at'], 'sub' => $p['sub'], 'files' => $st['files'] ?? []] : ['ok' => true, 'found' => false];
     }
-    if (($st['mode'] ?? '') !== 'old' && $q['act'] === 'peer.drop') { $code = 200; $data = ['ok' => true, 'dropped' => true]; }
+    if (($st['mode'] ?? '') !== 'old' && $q['act'] === 'peer.drop') { $code = 200; $data = ['ok' => true] + ($st['drop'] ?? ['dropped' => true]); }
+    if (($st['mode'] ?? '') !== 'old' && $q['act'] === 'peer.release') { $code = 200; $data = ['ok' => true, 'released' => $st['released'] ?? true]; }
     if (($st['mode'] ?? '') !== 'old' && $q['act'] === 'peer.list') {
         $code = 200;
         $data = ['ok' => true, 'linked' => false, 'items' => [], 'more' => false];
