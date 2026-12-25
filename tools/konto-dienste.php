@@ -12,7 +12,7 @@
  *   php tools/konto-dienste.php nur NR,NR     Probelauf: Stand dieser Konten für die Konsole
  *   php tools/konto-dienste.php bremse [voll|uhr|unlesbar]   Root-Seite hat angehalten
  *   php tools/konto-dienste.php nachlegen DIENST   nach dem Wieder-Einrichten eines Dienstes: Konten aus dem Lösch-Protokoll noch einmal beauftragen
- *   php tools/konto-dienste.php status        → {"offen":n,"pruefen":n,"faellig":n,"an":true|false}
+ *   php tools/konto-dienste.php status        → {"offen":n,"pruefen":n,"faellig":n,"entscheiden":<Konten>,"an":true|false}
  * Logik: inc/modules/konto_dienste.php
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -62,7 +62,7 @@ try {
             exit(0);
         case 'status':
             $c = fn(string $s) => (int)site_db()->query("SELECT COUNT(*) FROM konto_dienste WHERE stand = '" . $s . "'")->fetchColumn();
-            echo json_encode(['offen' => $c('offen'), 'pruefen' => $c('pruefen'), 'faellig' => kdl_faellig_zahl(), 'an' => kdl_an()]), "\n";
+            echo json_encode(['offen' => $c('offen'), 'pruefen' => $c('pruefen'), 'faellig' => kdl_faellig_zahl(), 'entscheiden' => kdl_entscheiden_zahl(), 'an' => kdl_an()]), "\n";
             exit(0);
     }
 } catch (Throwable $e) { fwrite(STDERR, 'Fehler: ' . $e->getMessage() . "\n"); exit(1); }

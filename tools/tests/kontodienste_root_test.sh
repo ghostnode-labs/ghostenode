@@ -39,7 +39,7 @@ php() { case "${2:-}" in
     mail) echo "$3" >> "$T/mail"; echo 'Text der Webseite'; return "$(cat "$T/mail-rc" 2>/dev/null || echo 0)" ;;
     bremse) echo "${3:-}" >> "$T/bremse-gemeldet" ;;
     nachlegen) echo "$3" >> "$T/nachgelegt" ;;
-    status) echo "{\"offen\":4,\"pruefen\":2,\"faellig\":${FAELLIG:-3}}" ;; esac; }
+    status) echo "{\"offen\":4,\"pruefen\":2,\"faellig\":${FAELLIG:-3},\"entscheiden\":${ENTSCH:-0}}" ;; esac; }
 jobs() { python3 -I -c 'import json,sys; a=sys.argv[1:]; print(json.dumps({"v":1,"an":True,"jobs":[{"id":i+1,"dienst":x.split(":")[0],"sub":x.split(":")[1],"adresse":(x.split(":")+[""])[2]} for i,x in enumerate(a)]}))' "$@" > "$T/export.json"; rm -f "$T/acks"; }
 ack() { python3 -I - "$T/acks" "$1" <<'PY'
 import json, sys
@@ -357,6 +357,8 @@ frei; rm -f "$T/acks"; kdl_sync full; is "$(cat "$T/export-nur")" alle "volle Fr
 rm -f "$KDL_AN_F"; : > "$OUT"; probe; t $(( $? != 0 && $(no "$KDL_AN_F") == 1 )) "R1: FREIGEBEN reicht für alle nicht"; grep -q "Das gilt für ALLE Konten, 3 Aufträge fällig" "$OUT"; t $(( $? == 0 )) "R1: sagt, für wen und wie viele"
 for x in alle 'alle freigeben' 'ALLE' ' ' ''; do ( kdl_cmd an <<<"$x" ) >/dev/null 2>&1; t "$(no "$KDL_AN_F")" "R1: abgelehnt: „$x“"; done
 FAELLIG=1; : > "$OUT"; ( kdl_cmd an <<<nein ) >/dev/null 2>&1; grep -q "1 Auftrag fällig" "$OUT"; t $(( $? == 0 )) "R1: Einzahl"; FAELLIG=null; ( kdl_cmd an <<<"ALLE FREIGEBEN" ) >/dev/null 2>&1; t "$(no "$KDL_AN_F")" "R1: Zahl nicht lesbar → keine Freigabe"; unset FAELLIG
+grep -q "Entscheidung" "$OUT"; t $(( $? != 0 )) "E: nichts zu entscheiden: kein Hinweis"; ENTSCH=4; : > "$OUT"; ( kdl_cmd an <<<nein ) >/dev/null 2>&1; grep -q "3 Aufträge fällig" "$OUT" && grep -q "4 Konten warten auf deine Entscheidung und werden nicht gelöscht" "$OUT"; t $(( $? == 0 )) "E: an nennt die zu entscheidenden getrennt"
+ENTSCH=1; : > "$OUT"; ( kdl_cmd an <<<nein ) >/dev/null 2>&1; grep -q "1 Konto wartet auf deine Entscheidung und wird nicht gelöscht" "$OUT"; t $(( $? == 0 )) "E: Einzahl"; ENTSCH=null; ( kdl_cmd an <<<"ALLE FREIGEBEN" ) >/dev/null 2>&1; t "$(no "$KDL_AN_F")" "E: Zahl nicht lesbar → keine Freigabe"; unset ENTSCH
 probe --nur=51; : > "$OUT"; ( kdl_cmd an <<<FREIGEBEN ) >/dev/null 2>&1; grep -q "Probelauf nur für Konto 51 .*für ALLE ersetzt" "$OUT"; t $(( $? == 0 )) "R1: Hinweis auf den laufenden Probelauf"; kdl_frei; is "$KDL_NUR" 51 "R1: abgebrochen → Probelauf bleibt"
 ( kdl_cmd an <<<"ALLE FREIGEBEN" ) >/dev/null 2>&1; r=0; kdl_frei || r=$?; is "$r/$KDL_NUR" 0/ "R1: ALLE FREIGEBEN gibt alle frei"
 rm -f "$KDL_AN_F"; ( kdl_cmd an --nur=51 <<<"ALLE FREIGEBEN" ) >/dev/null 2>&1; t "$(no "$KDL_AN_F")" "R1: mit --nur bleibt es FREIGEBEN"

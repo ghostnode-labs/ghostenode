@@ -456,12 +456,14 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <?php $kdv = kdl_vorschau($uid); ?>
 <?php $kdh = kdl_bedenkzeit(); if (kdl_automatisch()):   /* „innerhalb eines Monats“ nur, wenn Schalter UND Server-Freigabe für alle gelten */ ?>
 <p><b>Auch deine Konten in den angeschlossenen Diensten werden gelöscht.</b> <span class="muted"><?php echo $kdh ? 'Das passiert automatisch frühestens nach ' . $kdh . ' Stunden, spätestens innerhalb eines Monats.' : 'Das passiert automatisch, spätestens innerhalb eines Monats.'; ?></span></p>
+<?php elseif (kdl_an()):   /* Schalter an, aber Freigabe fehlt oder nur Probelauf */ ?>
+<p>GhostSocials sperrt dein Konto dort. Gelöscht wird es, sobald das Team die Löschung freigibt. Auch in den anderen Diensten (z. B. GhostPictures, GhostChat, GhostCloud, GhostMail) wird es zuerst stillgelegt und nach der Freigabe gelöscht.</p>
 <?php else: ?>
 <p>GhostSocials löscht dein Konto dort nach 30 Tagen. In den anderen Diensten (z. B. GhostPictures, GhostChat, GhostCloud, GhostMail) wird es nur stillgelegt – die Daten dort löscht das Team auf Anfrage.</p>
 <?php if (kdl_sozial_selbst()): ?><p><b>Ausnahme GhostSocials:</b> <span class="muted">GhostSocials sperrt dein Konto dort sofort und löscht es selbst nach 30 Tagen, ohne weitere Freigabe. Diese Löschung lässt sich über die Bedenkzeit nicht stoppen.</span></p><?php endif; ?>
-<p class="muted">Die Löschung in den Diensten wird vorgemerkt. Das Team gibt sie frei.</p>
+<p class="muted">Die Löschung in den anderen Diensten wird vorgemerkt. Das Team entscheidet darüber, von selbst passiert dort nichts.</p>
 <?php endif; ?>
-<?php if ($kdh): ?><p class="muted">Überlegst du es dir in den ersten <?php echo $kdh; ?> Stunden anders, kann das Team die Löschung in den Diensten noch stoppen. Dein GhostNode-Konto selbst bleibt trotzdem gelöscht.</p><?php endif; ?>
+<?php if ($kdh && kdl_an()): ?><p class="muted">Überlegst du es dir in den ersten <?php echo $kdh; ?> Stunden anders, kann das Team die Löschung in den Diensten noch stoppen. Dein GhostNode-Konto selbst bleibt trotzdem gelöscht.</p><?php endif; ?>
 <ul class="small"><?php foreach ($kdv as $kd): ?>
 <li><b data-no-i18n><?php echo e($kd['name']); ?></b><?php if ($kd['adressen']): ?> <code data-no-i18n><?php echo e(implode(', ', $kd['adressen'])); ?></code><?php endif; ?>: <span><?php echo e($kd['text']); ?></span><?php echo $kd['genutzt'] ? '' : ' <span class="muted">(falls du dort ein Konto hast)</span>'; ?></li><?php endforeach; ?>
 <li>Das gilt für alle Dienste, in denen du dich mit deiner GhostID angemeldet hast.</li></ul>

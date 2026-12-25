@@ -261,6 +261,7 @@ const KL_BLEIBT = [
     'vrchat.adult_couples.draft_by' => 'Zeile wird über a/b gelöscht', 'vrchat.lic_keys.replaced_by' => 'Nummer des Nachfolge-Schlüssels',
     'site.ghostext_tokens.mxid' => 'kurzlebiger Zugang, läuft von selbst ab (Matrix-ID hier nicht zuordenbar)',
     'site.konto_dienste' => 'Lösch-Aufträge an die Dienste (nur Nummer, Dienst, ggf. Postfach-Adresse) – jede Zeile verschwindet, sobald der Dienst fertig ist (konto_dienste.php)',
+    'site.konto_dienste_frei' => 'diese Löschung darf auch die Dienste von selbst löschen (nur Nummer und Zeit); so lange wie das Lösch-Protokoll (konto_dienste.php)',
     'site.konto_dienste_sozial' => 'wie die Löschung an GhostSocials gemeldet wurde (nur Nummer, Art, Zeit); weg, sobald sie dort erledigt bzw. die 30 Tage um sind (konto_dienste.php)',
     'site.mailcow_box' => 'Zuordnung Konto → Postfach: nötig, bis das Postfach in Mailcow gelöscht ist (konto_dienste.php kdl_mail_loeschen entfernt sie dann)',
     'site.mailreg_requests' => 'wie mailcow_box; Anträge ohne Postfach löscht der Schritt „dienste“ sofort',

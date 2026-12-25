@@ -9,7 +9,11 @@ Webseite: `inc/modules/konto_loeschen.php`, `inc/modules/konto_dienste.php`. Ser
 1. Die Webseite sperrt das Konto und legt im Schritt „dienste“ je Dienst **einen dauerhaften Auftrag** an (Tabelle
    `konto_dienste`: Konto-Nummer, Dienst, beim Postfach die Adresse). Danach löscht sie ihre eigenen Daten – ohne auf einen Dienst zu warten.
 2. **Zwei Freigaben, beide nötig:** der Schalter in der Zentrale → Benutzer → „Dienste mitlöschen“ (nur Besitzerin/RootAdmin) und die Freigabe auf dem
-   Server (`ghostnode konto-dienste an`, nur auf der Konsole). Vorgabe **aus**: Aufträge werden nur gesammelt.
+   Server (`ghostnode konto-dienste an`, nur auf der Konsole). Vorgabe **aus**.
+   **Es zählt der Schalter in dem Moment, in dem das Konto gelöscht wird,** nicht ein späterer: Bei „aus“ stehen die Aufträge auf `entscheiden` und
+   laufen nie von selbst, auch nicht nach Einschalten und `ALLE FREIGEBEN`. Zentrale → Benutzer → „Zu entscheiden“: Konten anhaken, „Ausgewählte zur
+   Löschung vormerken“ (Rückfrage mit Anzahl, Protokoll); die Bedenkzeit beginnt dann neu. Bei „an“ gelöschte Konten stehen in `konto_dienste_frei`.
+   Fehlt dieser Vermerk nach einer Rückspielung, gilt „zu entscheiden“.
    Eingeschaltet laufen sie frühestens nach der Bedenkzeit (0–72 Stunden, Vorgabe 24). In dieser Zeit lässt sich die Löschung in den Diensten
    zurücknehmen; das Konto auf der Webseite bleibt gelöscht. Danach steht es unter „Frühere Löschungen“ und wird nie von selbst gelöscht.
    „Anhalten“ und „Fortsetzen“ gehen je Konto jederzeit. Ein Dienst, der gerade löscht, führt das noch zu Ende.
@@ -38,8 +42,8 @@ Webseite: `inc/modules/konto_loeschen.php`, `inc/modules/konto_dienste.php`. Ser
 5. **Liegen bleiben fällt auf:** Ein Auftrag, der 14 Tage nach Ende der Bedenkzeit noch nie ausgeführt wurde, zählt unter „Offene Aufgaben“ und steht mit
    seinem Alter in der Karte, auch bei ausgeschaltetem Schalter. Zugesagt ist die Löschung spätestens innerhalb eines Monats.
 6. **Was Mitglieder lesen:** Löschseite und Datenschutzseite sagen „spätestens innerhalb eines Monats“ nur, wenn Schalter und Server-Freigabe für alle
-   gelten (`kdl_automatisch()`). Sonst (aus, Freigabe fehlt, Probelauf) steht dort die frühere Aussage: GhostSocials nach 30 Tagen, die übrigen
-   Dienste stillgelegt und auf Anfrage gelöscht.
+   gelten (`kdl_automatisch()`). Bei „aus“ steht dort die frühere Aussage (GhostSocials nach 30
+   Tagen, die übrigen Dienste stillgelegt), und dass das Team entscheidet. Bei „an“ ohne volle Freigabe: gesperrt, gelöscht nach der Freigabe.
 
 ## Regeln
 

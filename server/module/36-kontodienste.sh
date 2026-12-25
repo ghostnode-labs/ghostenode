@@ -202,8 +202,10 @@ kdl_an() {   # ghostnode konto-dienste an [--nur=NUMMER[,NUMMER…]] – Freigab
         done <<<"$l"
         [ "$gut" = 1 ] || die "Für keines dieser Konten gibt es etwas zu tun – nichts freigegeben."
     else
-        n=$(kdl_web_tool status 2>/dev/null </dev/null | python3 -I -c 'import json,sys; d=json.load(sys.stdin)["faellig"]; print(d if type(d) is int and d >= 0 else 1/0)' 2>/dev/null) || die "Zahl der fälligen Aufträge nicht lesbar – nichts freigegeben."
+        n=$(kdl_web_tool status 2>/dev/null </dev/null | python3 -I -c 'import json,sys; j=json.load(sys.stdin); d=[j["faellig"], j["entscheiden"]]; print(*d) if all(type(x) is int and x >= 0 for x in d) else 1/0' 2>/dev/null) || die "Zahl der fälligen Aufträge nicht lesbar – nichts freigegeben."
+        gut=${n#* }; n=${n%% *}
         warn "Das gilt für ALLE Konten, $n $([ "$n" = 1 ] && echo Auftrag || echo Aufträge) fällig. Für einzelne Konten: ghostnode konto-dienste an --nur=NUMMER"
+        [ "$gut" = 0 ] || warn "$gut $([ "$gut" = 1 ] && echo 'Konto wartet auf deine Entscheidung und wird' || echo 'Konten warten auf deine Entscheidung und werden') nicht gelöscht (gelöscht, als der Schalter aus war): Webseite → Admin → Benutzer."
         if kdl_frei && [ -n "$KDL_NUR" ]; then warn "Gerade läuft ein Probelauf nur für Konto ${KDL_NUR//,/, } (bis $(date -d "@$KDL_BIS" '+%d.%m.%Y %H:%M')). Er wird durch die Freigabe für ALLE ersetzt."; fi
     fi
     read -r -p "Tippe $wort: " a; [ "$a" = "$wort" ] || die "Abgebrochen – nichts geändert."
@@ -704,7 +706,7 @@ kdl_cmd() {   # ghostnode konto-dienste [status|an [--nur=…]|aus|sync|auto|pad
         status)
             local s='{}' r n
             if kdl_web_ok; then s=$(kdl_web_tool status 2>/dev/null) || s='{}'; fi
-            echo "Kontolöschung in den Diensten: $(python3 -I -c 'import sys,json; d=json.loads(sys.argv[1] or "{}"); print("%s · %s offen · %s von Hand zu prüfen" % ("eingeschaltet" if d.get("an") is True else "AUSGESCHALTET (nur gesammelt)", d.get("offen","?"), d.get("pruefen","?")))' "$s" 2>/dev/null || echo 'Webseite nicht erreichbar')"
+            echo "Kontolöschung in den Diensten: $(python3 -I -c 'import sys,json; d=json.loads(sys.argv[1] or "{}"); print("%s · %s offen · %s von Hand zu prüfen · %s Konten zu entscheiden" % ("eingeschaltet" if d.get("an") is True else "AUSGESCHALTET (nichts wird gelöscht)", d.get("offen","?"), d.get("pruefen","?"), d.get("entscheiden","?")))' "$s" 2>/dev/null || echo 'Webseite nicht erreichbar')"
             r=0; kdl_frei || r=$?
             echo "  Freigabe auf diesem Server: $(case "$r" in 0) if [ -n "$KDL_NUR" ]; then echo "Probelauf für Konto ${KDL_NUR//,/, } bis $(date -d "@$KDL_BIS" '+%d.%m.%Y %H:%M') – nur diese (beenden: ghostnode konto-dienste aus)"; else echo 'ERTEILT (wegnehmen: ghostnode konto-dienste aus)'; fi ;; 3) echo 'FEHLT – der Probelauf ist nach 24 Stunden beendet; es wird nichts gelöscht' ;; 2) echo "UNGÜLTIG – $KDL_AN_F: Besitzer, Rechte oder anderer Server; es wird nichts gelöscht" ;; *) echo 'FEHLT – es wird nichts gelöscht (erteilen: ghostnode konto-dienste an)' ;; esac)"
             if [ "$r" != 0 ] && grep -qs '"rueckspielung"' "$KDL_INFO"; then echo "  Eine Datenbank wurde zurückgespielt – seitdem gilt keine Freigabe mehr."; fi
