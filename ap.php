@@ -111,7 +111,7 @@ try {
             $hit = ap_media_lookup((string)($_GET['id'] ?? ''));
             if (!$hit || !isset(['image/jpeg' => 1, 'image/png' => 1, 'image/webp' => 1, 'image/gif' => 1][$hit[0]])) ap_out(404, ['error' => 'Nicht gefunden.']);
             header('Content-Type: ' . $hit[0]);
-            header('Cache-Control: public, max-age=300');
+            header('Cache-Control: no-store');   // nach dem Löschen nirgends zwischengespeichert
             header('Cross-Origin-Resource-Policy: cross-origin');
             header("Content-Security-Policy: default-src 'none'; sandbox");
             header('Content-Length: ' . filesize($hit[1]));

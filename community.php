@@ -60,10 +60,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !isset($_POST['gcweb']) && 
 if (isset($_GET['cmedia'])) {
     session_write_close();
     require_once __DIR__ . '/inc/modules/ghostid.php';
-    try { [$mime, $bin] = nc_media_get(gid_viewer(current_user()), (string)$_GET['cmedia']); }   // nur lesen: GET legt nichts an und führt nichts zusammen
+    try { [$mime, $bin, $rating] = nc_media_get(gid_viewer(current_user()), (string)$_GET['cmedia']); }   // nur lesen: GET legt nichts an und führt nichts zusammen
     catch (Throwable $e) { http_response_code(404); exit; }
-    header('Content-Type: ' . $mime); header('Cache-Control: private, max-age=86400'); header('X-Content-Type-Options: nosniff');
-    echo $bin; exit;
+    if (!nc_media_headers((string)$_GET['cmedia'], $mime, $rating)) echo $bin;
+    exit;
 }
 
 
