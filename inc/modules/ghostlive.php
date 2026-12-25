@@ -42,6 +42,11 @@ const GLIVE_STOP_KEY = 'ghostlive_stopp';
 const GLIVE_FEST_REQ_KEY = 'ghostlive_fest_wunsch';
 /** so lange gilt ein Wunsch bzw. liegt ein neuer fester Schlüssel zum Abholen bereit */
 const GLIVE_FEST_TTL = 300;
+/** Stand des Server-Teils, den diese Seite braucht (der root-Teil schreibt ihn nach <Laufordner>/modul) */
+const GLIVE_MODULE = 2;
+/** so lange konnte ein Fenster beim alten Server-Teil höchstens dauern */
+const GLIVE_OLD_MAX_HOURS = 6;
+const GLIVE_OLD_TEXT = 'Der Server-Teil von GhostLive ist noch alt. Bitte auf dem Server „ghostnode update“ ausführen.';
 const GLIVE_TZ = 'Europe/Berlin';
 /** so lange gilt die letzte Antwort auf „wird gerade gesendet?“ (viele Zuschauer fragen alle 15 s) */
 const GLIVE_STATUS_TTL = 5;
@@ -112,6 +117,9 @@ function glive_server_window(): int {
 /** Läuft auf dem Server noch etwas? Erst wenn nein, darf „beendet“ gemeldet werden. */
 function glive_running(): bool { return glive_installed() && (glive_server_window() > 0 || glive_online(true)); }
 
+/** Läuft noch der alte root-Teil? (Er hat seine Ablage angelegt, meldet aber seinen Stand nicht) */
+function glive_module_old(): bool { clearstatcache(); return @is_dir(glive_run_dir() . '/web') && (int)glive_mark('modul') < GLIVE_MODULE; }
+
 // ---------------------------------------------------------------- Zustand
 
 /** Rohwert aus der Datenbank (am Zwischenspeicher von setting() vorbei: Webseite und Server-Lauf sehen sich sofort) */
@@ -171,7 +179,10 @@ function glive_is_top(?array $u): bool {
     return $u !== null && !empty($u['id']) && empty($u['preview']) && ((int)$u['id'] === auth_owner_id() || roles_is_superuser($u));
 }
 function glive_has(?array $u, string $perm): bool { return $u !== null && !empty($u['id']) && in_array($perm, (array)($u['permissions'] ?? []), true); }
-/** nur das echte Konto der Besitzerin – kein RootAdmin, nie „Ansicht als Rolle“ */
+/**
+ * Nur das echte Konto der Besitzerin – kein RootAdmin, nie „Ansicht als Rolle“.
+ * „Unbegrenzt und fester Schlüssel nur für die Besitzerin – ihre Vorgabe vom 25.12.2026, bewusste Ausnahme von der RootAdmin-Regel.“
+ */
 function glive_is_real_owner(?array $u): bool { return $u !== null && !empty($u['id']) && empty($u['preview']) && roles_is_real_owner($u); }
 /** „Unbegrenzt“ und fester Schlüssel: nur sie */
 function glive_may_unlimited(?array $u): bool { return glive_is_real_owner($u); }
@@ -247,6 +258,7 @@ function glive_open(array $u, int $hours, string $title): void {
         audit('GhostLive: Sendefenster abgelehnt', 'unerlaubte Dauer', 'warn', $u);
         throw new GliveError('Bitte eine Dauer wählen (2, 4, 8 oder 12 Stunden).');
     }
+    if (($ub || $hours > GLIVE_OLD_MAX_HOURS) && glive_module_old()) throw new GliveError(GLIVE_OLD_TEXT);
     $raw = glive_raw(GLIVE_STATE_KEY);
     $cur = glive_state($raw);
     if (glive_phase($cur) !== 'zu') throw new GliveError($cur['uid'] === (int)$u['id'] ? 'Du hast schon ein Sendefenster.' : 'Gerade ist ein anderes Sendefenster offen – GhostLive hat nur einen Kanal.');
@@ -299,6 +311,7 @@ function glive_fest_request(array $u, string $was, bool $disconnectOk): void {
     require_once __DIR__ . '/nexuswarn.php';   // nw_rate_over
     if (!in_array($was, ['neu', 'weg'], true)) throw new GliveError('Unbekannte Aktion.');
     if ($w = glive_fest_why($u, $was)) { audit('GhostLive: fester Schlüssel abgelehnt', $w, 'warn', $u); throw new GliveError($w); }
+    if (glive_module_old()) throw new GliveError(GLIVE_OLD_TEXT);
     if (glive_fest_in_window() && !$disconnectOk) throw new GliveError('Bitte bestätige, dass die laufende Sendung getrennt wird.');
     if (nw_rate_over('live-fest|' . (int)$u['id'], 3)) throw new GliveError('Zu schnell hintereinander – bitte eine Minute warten.');
     $dir = glive_run_dir() . '/web';
@@ -311,7 +324,7 @@ function glive_fest_request(array $u, string $was, bool $disconnectOk): void {
     }
     audit('GhostLive: fester Schlüssel – ' . ($was === 'neu' ? 'erzeugen/erneuern angefordert' : 'Löschen angefordert'), glive_who($u), 'security', $u);
 }
-/** Stand des letzten Wunsches: '' (keiner) | 'wartet' | 'bereit' (abholbar) | 'weg' | 'abgelehnt' | 'fehler' | 'zuschnell' | 'stumm' */
+/** Stand des letzten Wunsches: '' (keiner) | 'wartet' | 'bereit' (abholbar) | 'weg' | 'abgelehnt' | 'fehler' | 'speicher' | 'zuschnell' | 'stumm' */
 function glive_fest_phase(array $u): string {
     $r = glive_fest_request_raw();
     if (!$r || $r['uid'] !== (int)$u['id'] || glive_now() - $r['at'] > GLIVE_FEST_TTL) return '';
@@ -319,7 +332,7 @@ function glive_fest_phase(array $u): string {
     if (($res[0] ?? '') !== $r['id']) return glive_now() - $r['at'] > GLIVE_WAIT_MAX ? 'stumm' : 'wartet';
     $x = (string)($res[1] ?? '');
     if ($x === 'neu') { clearstatcache(); return @is_file(glive_run_dir() . '/web/fest-neu') ? 'bereit' : ''; }
-    return in_array($x, ['weg', 'abgelehnt', 'fehler', 'zuschnell'], true) ? $x : 'fehler';
+    return in_array($x, ['weg', 'abgelehnt', 'fehler', 'speicher', 'zuschnell'], true) ? $x : 'fehler';
 }
 /** Den neuen Schlüssel genau einmal abholen: lesen, Datei löschen, nirgends speichern */
 function glive_fest_take(array $u): string {

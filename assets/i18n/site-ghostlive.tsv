@@ -65,3 +65,17 @@ Schlüssel erneuern	Renew key	Renouveler la clé	キーを更新
 Festen Schlüssel erzeugen	Create permanent key	Créer une clé permanente	固定キーを作成
 Dein fester Schlüssel gilt in diesem Fenster. In OBS ist nichts zu ändern.	Your permanent key is valid in this window. Nothing to change in OBS.	Votre clé permanente vaut pour ce créneau. Rien à modifier dans OBS.	この配信枠では固定キーが有効です。OBS の変更は不要です。
 Ein Einmal-Schlüssel ersetzt den festen Schlüssel für dieses Fenster.	A one-time key replaces the permanent key for this window.	Une clé à usage unique remplace la clé permanente pour ce créneau.	ワンタイムキーは、この配信枠では固定キーの代わりになります。
+Bitte bestätige, dass die laufende Sendung getrennt wird.	Please confirm that the running stream will be disconnected.	Veuillez confirmer que la diffusion en cours sera coupée.	配信中の接続が切断されることを確認してください。
+Bitte mit Zwei-Faktor anmelden – diese Anmeldung ist ohne zweiten Faktor.	Please sign in with two-factor – this session has no second factor.	Connectez-vous avec la double authentification – cette session n’a pas de second facteur.	二要素認証でログインしてください。このログインには第二の認証要素がありません。
+Das ist nicht möglich.	That is not possible.	Ce n’est pas possible.	この操作はできません。
+Der Server konnte den Wunsch nicht prüfen. Bitte noch einmal versuchen.	The server could not verify the request. Please try again.	Le serveur n’a pas pu vérifier la demande. Veuillez réessayer.	サーバーが要求を確認できませんでした。もう一度お試しください。
+Der Server konnte den Schlüssel nicht speichern. Ist auf dem Server noch Platz?	The server could not save the key. Is there still space on the server?	Le serveur n’a pas pu enregistrer la clé. Reste-t-il de la place sur le serveur ?	サーバーがキーを保存できませんでした。サーバーの空き容量を確認してください。
+Der Server-Dienst hat nicht geantwortet.	The server service did not respond.	Le service serveur n’a pas répondu.	サーバーのサービスが応答しませんでした。
+Der Server-Dienst ist nicht bereit. Er muss auf dem Server laufen (ghostnode ghostlive status).	The server service is not ready. It must be running on the server (ghostnode ghostlive status).	Le service serveur n’est pas prêt. Il doit fonctionner sur le serveur (ghostnode ghostlive status).	サーバーのサービスが準備できていません。サーバーで動作している必要があります（ghostnode ghostlive status）。
+Der Server-Teil von GhostLive ist noch alt. Bitte auf dem Server „ghostnode update“ ausführen.	The server part of GhostLive is outdated. Please run “ghostnode update” on the server.	La partie serveur de GhostLive est ancienne. Lancez « ghostnode update » sur le serveur.	GhostLive のサーバー側が古いままです。サーバーで「ghostnode update」を実行してください。
+GhostLive ist auf diesem Server noch nicht eingerichtet.	GhostLive is not set up on this server yet.	GhostLive n’est pas encore configuré sur ce serveur.	このサーバーではまだ GhostLive が設定されていません。
+Kein neuer Schlüssel zum Anzeigen – bitte erneuern.	No new key to show – please renew it.	Aucune nouvelle clé à afficher – veuillez la renouveler.	表示できる新しいキーはありません。更新してください。
+Unbegrenzt senden darf nur die Besitzerin.	Only the owner may stream without a time limit.	Seule la propriétaire peut diffuser sans limite de durée.	無制限の配信はオーナーのみ可能です。
+„Unbegrenzt“ endet spätestens nach 7 Tagen.	“Unlimited” ends after 7 days at the latest.	« Illimité » se termine au plus tard après 7 jours.	「無制限」でも最長7日で終了します。
+ohne Zeitbegrenzung	without a time limit	sans limite de durée	時間制限なし
+Sendefenster aus dem Terminal	Stream window from the terminal	Créneau ouvert depuis le terminal	ターミナルから開いた配信枠

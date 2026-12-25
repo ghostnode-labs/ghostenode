@@ -360,7 +360,7 @@ $(sa_sources_help)
                     Version) nur auf 127.0.0.1:18160, nginx https://live.<domain> (--host=NAME) liefert nur HLS + Vorschaubild, RTMPS auf
                     Port 1936; Chat, Föderation, Verzeichnis, Aufzeichnung aus; braucht 2 GB frei
   ghostlive senden [an [2|4|8|12|unbegrenzt]|aus]  🔴 Sendefenster (Vorgabe 2 h): Einmal-Schlüssel nur im Terminal; ohne Fenster
-                    ist kein Video abrufbar, ohne Sender schließt es nach 60 min
+                    ist kein Video abrufbar, ohne Sender schließt es nach 60 min, „unbegrenzt“ spätestens nach 7 Tagen
   ghostlive schluessel [status|neu|loeschen]  🔴 fester Stream-Schlüssel (nur root/Besitzerin), wirkt nur bei offenem Fenster
   ghostlive stop|start  🔴 Not-Stopp: Schlüssel weg, Sender getrennt, Dienst aus (bleibt aus, auch nach Neustart/Update) bzw. wieder an
   search [status|install|check|update|logs|remove [--ja]]  🔍 GhostSearch: eigene Suche (SearXNG, fester Commit) nur auf 127.0.0.1:18190,

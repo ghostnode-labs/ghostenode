@@ -16,6 +16,7 @@ define('VPN_LOCKDOWN_FILE', $tmp . '/lockdown.json');
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 $PW = 'Verwaltungs-Passwort-nur-Test-0123456789';
 file_put_contents($tmp . '/ghostlive.env', "GLIVE_URL='https://live.example.org'\nGLIVE_LOCAL='http://127.0.0.1:18160'\nGLIVE_ADMIN_PASSWORD='$PW'\n");
+file_put_contents($tmp . '/run/modul', "2\n");   // der root-Teil meldet seinen Stand
 foreach (['GN_LIVE_ENV' => "$tmp/ghostlive.env", 'GN_LIVE_RUN' => "$tmp/run", 'GN_LIVE_BIN' => "$tmp/owncast", 'GN_LIVE_AUS' => "$tmp/ghostlive.aus"] as $k => $v) putenv("$k=$v");
 $root = realpath(__DIR__ . '/../..');
 require $root . '/inc/core/pages.php';
@@ -333,6 +334,15 @@ t(str_contains(err(fn() => glive_fest_request($u($O), 'weg', true)), 'Zu schnell
 t(glive_state()['einmal'] === 0, 'Fenster: noch kein Einmal-Schlüssel'); glive_key($u($O)); t(glive_state()['einmal'] === 1, 'Einmal-Schlüssel ersetzt den festen für dieses Fenster');
 glive_close($u($O)); $server(); $clean();
 
+// ---- alter Server-Teil: verständlich sagen statt still scheitern
+$clean(); test_2fa_session($O); @unlink("$tmp/run/modul");
+t(glive_module_old() && err(fn() => glive_open($u($O), 8, '')) === GLIVE_OLD_TEXT && err(fn() => glive_open($u($O), GLIVE_UNLIMITED_HOURS, '')) === GLIVE_OLD_TEXT && err(fn() => glive_fest_request($u($O), 'neu', false)) === GLIVE_OLD_TEXT && !is_file($festw), 'alter Server-Teil: 8 h, unbegrenzt und fester Schlüssel mit Hinweis abgelehnt');
+t(err(fn() => glive_open($u($O), 4, '')) === '', '… 4 h gehen auch dort');
+file_put_contents("$tmp/run/modul", "2\n"); $clean(); t(!glive_module_old() && err(fn() => glive_open($u($O), 8, '')) === '', 'neuer Server-Teil: ohne Hinweis'); $clean();
+foreach (['speicher' => 'speicher', 'fehler' => 'fehler'] as $code => $want) { $norate(); glive_fest_request($u($O), 'neu', false); $r = glive_fest_request_raw(); file_put_contents("$tmp/run/fest-ergebnis", "{$r['id']} $code\n"); t(glive_fest_phase($u($O)) === $want, "Ergebnis „{$code}“ wird unterschieden"); }
+t(str_contains((string)file_get_contents($root . '/datenschutz.php'), 'gelten nur im offenen Fenster und werden danach gelöscht'), 'Datenschutz: berichtigter Satz');
+$clean();
+
 // ---- Löschung
 $id = $fresh();
 t(array_key_exists('ghostlive', kl_schritte()), 'Kontolöschung kennt GhostLive');
@@ -395,7 +405,7 @@ t(str_contains($b, 'Regeln bestätigen') && !is_file("$tmp/run/web/soll"), 'ohne
 t($c === 302 && is_file("$tmp/run/web/soll"), 'Fenster angefordert (Weiterleitung)');
 $server();
 [$c, $b] = $http('/live.php', null, 'a');
-t(str_contains($b, 'Restzeit:'), 'offen mit Ende: Restzeit');
+t(str_contains($b, 'Restzeit:') && preg_match('/data-rest="(\d+)">/', $b, $rm) === 1 && $rm[1] > 7000 && $rm[1] <= 7200, 'offen mit Ende: Restzeit, läuft mit (Sekunden für das Skript)');
 t(str_contains($b, 'Stream-Schlüssel anzeigen') && str_contains($b, 'rtmps://live.example.org:1936/live') && !preg_match('/id="lv-key"/', $b), 'offen: OBS-Adresse, Schlüssel erst auf Knopfdruck');
 [$c, $b, $h] = $http('/live.php', ['act' => 'key', '_csrf' => $csrf], 'a');
 preg_match('/id="lv-key" readonly value="([A-Za-z0-9]{40})"/', $b, $m); $key = $m[1] ?? '';

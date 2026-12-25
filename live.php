@@ -159,7 +159,7 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
                     <p>Dein Sendefenster ist offen – <b>unbegrenzt</b>.</p>
                 <?php else: ?>
                     <p>Dein Sendefenster ist offen bis <b data-no-i18n><?php echo $time($s['bis']); ?></b> Uhr.</p>
-                    <p>Restzeit: <b data-no-i18n><?php echo $h(glive_rest($s['bis'])); ?></b></p>
+                    <p>Restzeit: <b data-no-i18n data-rest="<?php echo max(0, $s['bis'] - glive_now()); ?>"><?php echo $h(glive_rest($s['bis'])); ?></b></p>
                 <?php endif; ?>
                 <p class="lv-note">Kommt 60 Minuten lang kein Bild an, schließt sich das Fenster. Kurze Abbrüche schaden nicht.</p>
                 <label for="lv-obs">OBS: Server</label>
@@ -195,6 +195,8 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
                         <?php foreach (GLIVE_HOURS as $n): ?><label><input type="radio" name="hours" value="<?php echo $n; ?>"<?php echo $n === GLIVE_HOURS_DEFAULT ? ' checked' : ''; ?>> <span data-no-i18n><?php echo $n . ' h'; ?></span></label><?php endforeach; ?>
                         <?php if (glive_may_unlimited($me)): ?><label><input type="radio" name="hours" value="<?php echo GLIVE_UNLIMITED_WORD; ?>"> <span>Unbegrenzt</span></label><?php endif; ?>
                     </fieldset>
+                    <?php if (glive_may_unlimited($me)): ?><p class="lv-note">„Unbegrenzt“ endet spätestens nach 7 Tagen.</p><?php endif; ?>
+                    <?php if (glive_module_old()): ?><p class="lv-warn" role="status"><?php echo $h(GLIVE_OLD_TEXT); ?></p><?php endif; ?>
                     <label class="lv-check"><input type="checkbox" name="rules" value="1" required> <span>Ich sende nur Jugendfreies, nur Musik, die ich streamen darf, und nur Menschen, die damit einverstanden sind. Mein Anzeigename ist für alle sichtbar.</span></label>
                     <button type="submit" class="btn btn-gold">Sendefenster öffnen</button>
                 </form>
@@ -218,7 +220,9 @@ $js = (int)@filemtime(__DIR__ . '/assets/js/live.js');
                 <form method="post" action="live.php"><input type="hidden" name="act" value="fest_zeigen"><button type="submit" class="btn btn-gold"><?php echo gn_ui('schluessel'); ?> <span>Neuen Schlüssel einmal anzeigen</span></button></form>
             <?php elseif ($fp === 'abgelehnt'): ?><p class="lv-warn" role="status">Der Server hat den Wunsch abgelehnt.</p>
             <?php elseif ($fp === 'zuschnell'): ?><p class="lv-warn" role="status">Zu schnell hintereinander – bitte eine Minute warten.</p>
-            <?php elseif ($fp === 'fehler' || $fp === 'stumm'): ?><p class="lv-warn" role="status">Der Server-Dienst hat nicht geantwortet.</p>
+            <?php elseif ($fp === 'speicher'): ?><p class="lv-warn" role="status">Der Server konnte den Schlüssel nicht speichern. Ist auf dem Server noch Platz?</p>
+            <?php elseif ($fp === 'fehler'): ?><p class="lv-warn" role="status">Der Server konnte den Wunsch nicht prüfen. Bitte noch einmal versuchen.</p>
+            <?php elseif ($fp === 'stumm'): ?><p class="lv-warn" role="status">Der Server-Dienst hat nicht geantwortet.</p>
             <?php endif; ?>
             <?php if ($fp !== 'wartet'): ?>
                 <?php if ($why2 !== ''): ?><p class="lv-warn" role="status"><?php echo $h($why2); ?></p>
