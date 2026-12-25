@@ -818,6 +818,20 @@ Ohne `NAME` gelten `status`, `test`, `jetzt`, `liste`, `an` und `aus` für **all
 - **Dateien:** Zugang `/etc/ghostnode/rclone.conf` (0600, nur root – enthält Tokens/Schlüssel, für alle Ziele gemeinsam), Einstellungen je Ziel `/etc/ghostnode/cloud.d/<name>.conf` (0640, ohne Geheimnisse: `CLOUD_ENABLED`, `CLOUD_REMOTE` = rclone-Zugang, `CLOUD_TYPE`, `CLOUD_DIR` = `ghostnode-backups`, `CLOUD_KEEP` = 14, `CLOUD_BWLIMIT` – leer = unbegrenzt, z. B. `10M` oder `4M:20M` für hoch:runter –, `CLOUD_LOCK_DAYS` = 0). Alles liegt im Backup (`einstellungen.tar.gz`) – verschlüsselt.
 - **Version:** rclone wird als feste Version aus der offiziellen GitHub-Veröffentlichung geladen und per SHA-256 geprüft (`RCLONE_VERSION`, `RCLONE_SHA256_AMD64/ARM64` oben im Script; bei falscher Prüfsumme bleibt alles, wie es war). Nicht das Debian-Paket – das ist für die Änderungen bei Google Drive zu alt. `ghostnode update` hält die feste Version, solange mindestens ein Ziel an ist.
 
+### Rückspiel-Test und Lösch-Protokoll
+
+```bash
+ghostnode backup test              # neuestes Archiv (nur unverschlüsselt); test /pfad/probe.tar für eine entschlüsselte Kopie
+ghostnode backup test status       # letztes Ergebnis
+ghostnode backup nachloeschen      # NACH JEDER Rückspielung
+```
+
+- Der Test fasst den Betrieb nie an: Teile vorhanden und lesbar, Datenbank-Dump in eine frische Wegwerf-Datenbank, SQLite-`integrity_check`, Stichprobe der Dateien, danach wird alles entfernt (auch Reste eines hart beendeten Laufs beim nächsten Test). Dienst-Archive (Mumble, Bot, mailcow …) werden nur mit `gzip -t` geprüft.
+- Der Dump gilt als fremde Eingabe: der `mysql`-Client läuft als `nobody` mit `--sandbox` und ohne `LOAD DATA LOCAL`, der Wegwerf-Benutzer hat nur Rechte auf die Wegwerf-Datenbank. Kennt der Client `--sandbox` nicht (MariaDB vor 10.11.8), wird der Datenbankteil mit Warnung übersprungen. Trigger/Funktionen bei eingeschaltetem Binärprotokoll gelten als „nicht prüfbar“, nicht als Fehler.
+- Verschlüsselte Archive kann der Server nicht öffnen (der private Schlüssel liegt nie dort). Darum prüft das tägliche Backup **einmal im Monat** seine Teile vor dem Verschlüsseln – nur wenn der Platz reicht, höchstens eine Stunde, mit niedrigster Priorität; nach Fehler, Abbruch oder Platzmangel am nächsten Tag erneut. Hand-Tests haben einen eigenen Stand. Ergebnis in der Zentrale (💾 Backup), bei Fehlern als Meldung. Ob sich die verschlüsselte Datei wirklich öffnen lässt, prüfst du am eigenen Rechner (`age -d`).
+- **Lösch-Protokoll:** je Kontolöschung nur Konto-Nummer + Anlage- und Lösch-Zeitpunkt (`data/loeschprotokoll/`, Kopie in `/var/lib/ghostnode/loeschprotokoll.tsv`). Frist: längste Server-/Cloud-Aufbewahrung + Lebensdauer der eigenen Webseiten-Backups (mindestens Alter des ältesten vorhandenen ZIP) + 7 Tage, mindestens 100 Tage. Fehlt in der Liste der Webseite ein gültiger Eintrag, wird er aus der Kopie ergänzt; neue Einträge kommen immer dazu. `nachloeschen` (auch am Ende von `migrate` und täglich in der Aufgabe „cleanup“) löscht wieder aufgetauchte Konten erneut. Beim Zurückspielen von Hand `data/` **darüber** entpacken, nicht vorher leeren.
+- **Grenzen:** Wurde nach dem letzten Backup gelöscht **und** der Server samt `/var/lib/ghostnode` ist verloren, kennt niemand diese Löschung mehr. Ist die Cloud-Kopie pausiert oder gestört, bleiben dort alte Archive länger liegen, als die Frist rechnet – vor einer Rückspielung aus so altem Stand die Löschungen von Hand prüfen. Dasselbe gilt für von Hand aufbewahrte Kopien. Dienst-Sicherungen (Mastodon, Matrix, mailcow …) und Bot-Daten deckt das Protokoll nicht ab.
+
 **Wiederherstellen aus der Cloud:**
 
 ```bash

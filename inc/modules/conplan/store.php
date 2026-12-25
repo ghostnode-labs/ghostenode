@@ -45,6 +45,8 @@ function con_fill(array $c): array {
     if (!array_filter($c['people'], function ($p) { return !empty($p['me']); })) array_unshift($c['people'], ['id' => 'me', 'name' => 'Ich', 'me' => true]);
     $c['expenses'] = array_map('con_exp_fill', array_values($c['expenses']));
     if (!isset(CON_ARTS[$c['art']])) $c['art'] = 'con';
+    foreach ($c['segments'] as &$x) $x += ['id' => 'g' . substr(md5(json_encode($x)), 0, 10), 'mode' => '', 'from' => '', 'to' => '', 'dep' => '', 'arr' => '', 'ref' => '', 'note' => ''];
+    unset($x);
     foreach ($c['schedule'] as &$x) $x += ['address' => '', 'ref' => '', 'link' => ''];
     unset($x);
     foreach ($c['tasks'] as &$x) $x += ['id' => 't' . substr(md5(json_encode($x)), 0, 10), 'title' => '', 'due' => '', 'who' => '', 'repeat' => '', 'done' => false, 'done_at' => '', 'note' => ''];

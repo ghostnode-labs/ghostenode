@@ -59,7 +59,7 @@ bk_crypt_check() {
     else ok "$n ältere unverschlüsselte Archive in $d sind nur für root lesbar (0600)"; fi
     warn "In $d liegen $n unverschlüsselte Backup-Archive (mit Geheimnissen) – sie werden nicht automatisch verändert; das tägliche Backup löscht ghostnode-*.tar erst nach der Aufbewahrungsfrist. Wenn verschlüsselte Backups da sind, von Hand löschbar: rm $d/ghostnode-*.tar"
 }
-# O-14: ohne PHP-Erweiterung openssl speichert inc/core/crypto.php Geheimnisse nur Base64-kodiert
+# O-14: ohne PHP-Erweiterung openssl verweigert inc/core/crypto.php jedes Speichern von Geheimnissen (nie Klartext/Base64)
 php_openssl_check() {
     command -v php >/dev/null 2>&1 || return 0
     local pv fpm mods fehlt=''
@@ -71,7 +71,7 @@ php_openssl_check() {
         [ -z "$mods" ] || grep -qix openssl <<<"$mods" || fehlt="${fehlt:+$fehlt und }PHP-FPM"
     fi
     if [ -z "$fehlt" ]; then ok "PHP-Erweiterung openssl vorhanden (Geheimnisse werden verschlüsselt)"
-    else fail "PHP-Erweiterung openssl fehlt ($fehlt) – Geheimnisse (VRChat-Sitzungen, 2FA, API-Schlüssel) würden nur Base64-kodiert gespeichert. Beheben: apt-get install -y php${pv}-cli php${pv}-fpm && phpenmod openssl && systemctl restart php${pv}-fpm"; fi
+    else fail "PHP-Erweiterung openssl fehlt ($fehlt) – Geheimnisse (VRChat-Sitzungen, 2FA, API-Schlüssel) lassen sich nicht speichern (die Webseite meldet dann einen Fehler). Beheben: apt-get install -y php${pv}-cli php${pv}-fpm && phpenmod openssl && systemctl restart php${pv}-fpm"; fi
 }
 check_all() {
     step "Prüfung"

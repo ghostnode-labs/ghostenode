@@ -18,6 +18,8 @@ $phase = ['before' => $d['until'] === 1 ? 'morgen geht\'s los!' : 'noch ' . $d['
 $art = CON_ARTS[$con['art']];
 $tabs = array_intersect_key(CON_TABS, array_flip($art['tabs']));
 $tabs = array_replace(array_flip($art['tabs']), $tabs);
+require_once APP_ROOT . '/inc/modules/bahn.php';
+if (!bahn_enabled()) unset($tabs['bahn']);   // bei ausgeschalteter Bahn-Suche verschwindet der Reiter (Daten bleiben)
 // zuletzt verwendete Kategorien zuerst (Schnellerfassung)
 $lastCats = [];
 foreach (array_reverse($con['expenses']) as $x) $lastCats[$x['category']] = CON_CATS[$x['category']];

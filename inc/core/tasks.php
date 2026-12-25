@@ -91,6 +91,9 @@ function task_run(string $id): string {
             try {   // Art. 17: unfertige Kontolöschungen nachholen (inc/modules/konto_loeschen.php)
                 require_once APP_ROOT . '/inc/modules/konto_loeschen.php'; $n = kl_nachholen(); if ($n) $out .= ' · ' . $n . ' Kontolöschung(en) nachgeholt';
             } catch (Throwable $e) { error_log('kl_nachholen: ' . $e->getMessage()); }
+            try {   // Art. 17: nach einer Rückspielung wieder aufgetauchte Konten erneut löschen (Lösch-Protokoll)
+                require_once APP_ROOT . '/inc/modules/konto_loeschen.php'; kl_protokoll_aufraeumen(max(KL_PROTOKOLL_TAGE, kl_protokoll_frist(0))); $r = kl_nachloeschen(); if ($r['gefunden']) $out .= ' · ' . count($r['geloescht']) . ' zurückgespielte(s) Konto(en) erneut gelöscht';
+            } catch (Throwable $e) { error_log('kl_nachloeschen: ' . $e->getMessage()); }
             try {   // 9.9: weich gelöschte Vorlagen der 18+-Bibliothek nach 90 Tagen endgültig löschen (nur wenn das Modul eingerichtet ist)
                 if (setting('adult99_schema', '0') !== '0') { require_once APP_ROOT . '/inc/modules/clubs.php'; $n = ad99_cleanup(); if ($n) $out .= ' · ' . $n . ' gelöschte Vorlage(n) endgültig entfernt'; }
             } catch (Throwable $e) { error_log('ad99_cleanup: ' . $e->getMessage()); }
@@ -259,6 +262,7 @@ function tasks_cleanup(): string {
     try { $st = $db->prepare('DELETE FROM tg_replay WHERE seen < ?'); $st->execute([time() - 86400]); $n['Telegram-Prüfsummen'] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle fehlt */ }
     try { $st = $db->prepare('DELETE FROM vpn_versuche WHERE ts < ?'); $st->execute([time() - LOG_IP_KEEP_DAYS * 86400]); $n['VPN-Versuche'] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle fehlt */ }
     try { require_once APP_ROOT . '/inc/modules/ghosttranslate.php'; $n['Übersetzer'] = gt_purge(); } catch (Throwable $e) { /* GhostTranslate: Ergebnis 7 Tage, Zähler 40 Tage */ }
+    try { require_once APP_ROOT . '/inc/modules/bahn.php'; $n['Fahrplan'] = bahn_purge(); } catch (Throwable $e) { /* GhostPlaner Bahn: Ergebnisse wenige Minuten, Zähler 2 Tage */ }
     $n['Bremsen'] = 0;
     foreach (glob(DATA_DIR . '/nexuswarn/rate_*.php') ?: [] as $f) if ((int)@filemtime($f) < time() - 86400 && @unlink($f)) $n['Bremsen']++;
     try {

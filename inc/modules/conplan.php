@@ -27,15 +27,15 @@ const CON_MAX_ACCOUNT_BYTES = 5000000;
 const CON_RATE_PER_MIN = 120;
 const CON_FEED_PER_MIN = 30;
 /** Planarten: Name, Standard-Zeichen, Reiter, Packgruppen, Aufgaben-Vorlage */
-const CON_TABS = ['overview' => 'Übersicht', 'expenses' => 'Ausgaben', 'group' => 'Ausgleich', 'start' => 'Schnellstart', 'calc' => 'Rechner', 'schedule' => 'Zeitplan', 'tasks' => 'Aufgaben', 'pack' => 'Packliste', 'wish' => 'Wunschliste', 'notes' => 'Notizen', 'compare' => 'Vergleich'];
+const CON_TABS = ['overview' => 'Übersicht', 'expenses' => 'Ausgaben', 'group' => 'Ausgleich', 'start' => 'Schnellstart', 'calc' => 'Rechner', 'schedule' => 'Zeitplan', 'bahn' => 'Bahn', 'tasks' => 'Aufgaben', 'pack' => 'Packliste', 'wish' => 'Wunschliste', 'notes' => 'Notizen', 'compare' => 'Vergleich'];
 const CON_ARTS = [
-    'con'    => ['name' => 'Con', 'icon' => '🎪', 'tabs' => ['overview', 'expenses', 'group', 'start', 'calc', 'schedule', 'tasks', 'pack', 'wish', 'notes', 'compare'],
+    'con'    => ['name' => 'Con', 'icon' => '🎪', 'tabs' => ['overview', 'expenses', 'group', 'start', 'calc', 'schedule', 'bahn', 'tasks', 'pack', 'wish', 'notes', 'compare'],
                  'pack' => ['Dokumente', 'Technik', 'Kleidung', 'Fursuit', 'Hygiene', 'Con-Kram'],
                  'tasks' => ['Con-Ticket kaufen', 'Hotel buchen', 'Anreise buchen', 'Urlaub eintragen', 'Fursuit prüfen', 'Packen']],
-    'reise'  => ['name' => 'Reise', 'icon' => '🧳', 'tabs' => ['overview', 'expenses', 'group', 'calc', 'schedule', 'tasks', 'pack', 'notes', 'compare'],
+    'reise'  => ['name' => 'Reise', 'icon' => '🧳', 'tabs' => ['overview', 'expenses', 'group', 'calc', 'schedule', 'bahn', 'tasks', 'pack', 'notes', 'compare'],
                  'pack' => ['Dokumente', 'Technik', 'Kleidung', 'Hygiene'],
                  'tasks' => ['Unterkunft buchen', 'Anreise buchen', 'Ausweis prüfen', 'Versicherung prüfen', 'Urlaub eintragen', 'Packen']],
-    'event'  => ['name' => 'Event', 'icon' => '🎉', 'tabs' => ['overview', 'expenses', 'group', 'schedule', 'tasks', 'pack', 'notes', 'compare'],
+    'event'  => ['name' => 'Event', 'icon' => '🎉', 'tabs' => ['overview', 'expenses', 'group', 'schedule', 'bahn', 'tasks', 'pack', 'notes', 'compare'],
                  'pack' => ['Dokumente', 'Technik', 'Event-Kram'],
                  'tasks' => ['Ort festlegen', 'Einladungen verschicken', 'Einkäufe planen', 'Aufbau', 'Abbau']],
     'alltag' => ['name' => 'Alltag & Projekt', 'icon' => '🗂', 'tabs' => ['overview', 'expenses', 'group', 'schedule', 'tasks', 'notes', 'compare'],

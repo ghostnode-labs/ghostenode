@@ -100,6 +100,20 @@ function con_exp_from_post(array $con, array $p, ?array $old): array {
     return $e;
 }
 
+/** Fahrten einer übergebenen Reise als neutrale Reiseabschnitte (Fußwege bleiben weg) */
+function con_segments_from_reise(array $reise): array {
+    $out = [];
+    foreach (array_slice((array)($reise['abschnitte'] ?? []), 0, 30) as $a) {
+        if (!is_array($a) || ($a['art'] ?? '') !== 'fahrt') continue;
+        $gl = [];
+        foreach (['ab' => 'ab Gleis ', 'an' => 'an Gleis '] as $k => $label) { $g = (string)($a[$k]['gleis_soll'] ?? ''); if ($g !== '') $gl[] = $label . $g; }
+        $out[] = ['id' => con_id('g'), 'mode' => mb_substr(trim((string)($a['verkehrsmittel'] ?? '') . ' ' . (string)($a['linie'] ?? '')), 0, 60),
+            'from' => mb_substr((string)($a['ab']['halt']['name'] ?? ''), 0, 120), 'to' => mb_substr((string)($a['an']['halt']['name'] ?? ''), 0, 120),
+            'dep' => mb_substr((string)($a['ab']['soll'] ?? ''), 0, 25), 'arr' => mb_substr((string)($a['an']['soll'] ?? ''), 0, 25), 'ref' => '', 'note' => implode(', ', $gl)];
+    }
+    return $out;
+}
+
 /** Ausgabe in den Papierkorb (für „Rückgängig“); hält die letzten 50 */
 function con_trash_expense(array &$con, int $i): string {
     $e = $con['expenses'][$i];
@@ -118,8 +132,8 @@ function con_do(array &$data, string $cid, array $p, int $uid = 0): array {
     $tab = preg_replace('/\W/', '', con_in($p, 'tab', 30)) ?: 'overview';
     $out = ['msg' => '', 'tab' => $tab, 'cid' => $cid, 'undo' => null];
     $ci = con_index($data, $cid);
-    if (($act === 'con_save' && $id === '') || $act === 'plan_new') $ci = null;
-    elseif ($ci === null && !in_array($act, ['con_undelete', 'estimate_apply', 'import_apply'], true)) throw new InvalidArgumentException('Diesen Plan gibt es nicht mehr.');
+    if (($act === 'con_save' && $id === '') || $act === 'plan_new' || ($act === 'segment_add' && $cid === '')) $ci = null;
+    elseif ($ci === null && !in_array($act, ['con_undelete', 'estimate_apply', 'import_apply', 'segment_add'], true)) throw new InvalidArgumentException('Diesen Plan gibt es nicht mehr.');
     if ($ci !== null) {
         $con = &$data['plans'][$ci];
         $pids = array_column($con['people'], 'id');
@@ -146,6 +160,36 @@ function con_do(array &$data, string $cid, array $p, int $uid = 0): array {
         case 'con_archive':
             $con['archived'] = empty($con['archived']);
             $out['msg'] = $con['archived'] ? 'Plan archiviert.' : 'Plan aus dem Archiv geholt.';
+            break;
+
+        // ----- Reiseabschnitte (Übergabe aus GhostPlaner – Bahn, Format ghostnode.reise, docs/reise-format.md) -----
+        case 'segment_add':
+            $reise = $p['_reise'] ?? null;   // nur von planer.php gesetzt, nachdem die Signatur geprüft wurde
+            if (!is_array($reise) || ($reise['format'] ?? '') !== 'ghostnode.reise') throw new InvalidArgumentException('Diese Reise kann nicht gelesen werden.');
+            $segments = con_segments_from_reise($reise);
+            if (!$segments) throw new InvalidArgumentException('Diese Reise kann nicht gelesen werden.');
+            if ($ci === null) {
+                $new = con_blank(['art' => 'reise', 'name' => mb_substr('Reise nach ' . (string)($reise['nach']['name'] ?? ''), 0, 80), 'icon' => CON_ARTS['reise']['icon'],
+                                  'start' => con_date(substr($segments[0]['dep'], 0, 10)), 'end' => con_date(substr($segments[count($segments) - 1]['arr'], 0, 10))]);
+                $new['segments'] = $segments;
+                $data['plans'][] = $new;
+                $data['active'] = $out['cid'] = $new['id'];
+            } else {
+                $con['segments'] = array_merge($con['segments'], $segments);
+                usort($con['segments'], function ($a, $b) { return strcmp($a['dep'], $b['dep']); });
+            }
+            $out['msg'] = 'Verbindung in den Plan übernommen.';
+            $tab = 'bahn';
+            break;
+        case 'segment_save':
+            $i = con_item_index($con['segments'], $id);
+            if ($i !== null) { $con['segments'][$i]['ref'] = con_in($p, 'ref', 60); $con['segments'][$i]['note'] = con_in($p, 'note', 300); }
+            $tab = 'bahn';
+            break;
+        case 'segment_delete':
+            $i = con_item_index($con['segments'], $id);
+            if ($i !== null) array_splice($con['segments'], $i, 1);
+            $tab = 'bahn';
             break;
 
         // ----- Aufgaben -----
@@ -578,7 +622,7 @@ function con_do(array &$data, string $cid, array $p, int $uid = 0): array {
     if ($ci !== null) {
         unset($con['_me'], $con);
         // die zuletzt bearbeitete Con ist die Haupt-Con (Dashboard/Widget)
-        if (!in_array($act, ['con_delete', 'con_undelete', 'con_save', 'con_duplicate', 'estimate_apply', 'import_apply', 'plan_new', 'con_archive'], true)) $data['active'] = $cid;
+        if (!in_array($act, ['con_delete', 'con_undelete', 'con_save', 'con_duplicate', 'estimate_apply', 'import_apply', 'plan_new', 'con_archive', 'segment_add'], true)) $data['active'] = $cid;
     }
     $out['tab'] = $tab;
     return $out;

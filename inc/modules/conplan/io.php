@@ -73,6 +73,12 @@ function con_ics_events(array $con, bool $remind = false): array {
         array_push($out, 'BEGIN:VEVENT', 'UID:' . $safe($s['id']) . '-' . $id . '@ghostnode', 'DTSTAMP:' . $stamp, 'DTSTART;TZID=Europe/Berlin:' . $fmt($s['from']), 'DTEND;TZID=Europe/Berlin:' . $fmt($s['to']),
             'SUMMARY:' . $esc(($s['fav'] ? '\u2605 ' : '') . $s['title']), 'LOCATION:' . $esc(trim($s['place'] . ', ' . $s['address'], ', ')), 'DESCRIPTION:' . $esc($desc), 'END:VEVENT');
     }
+    foreach ($con['segments'] ?? [] as $g) {
+        $from = strtotime((string)$g['dep']); $to = strtotime((string)$g['arr']);
+        if (!$from || !$to) continue;
+        array_push($out, 'BEGIN:VEVENT', 'UID:' . $safe($g['id']) . '-' . $id . '@ghostnode', 'DTSTAMP:' . $stamp, 'DTSTART:' . gmdate('Ymd\THis\Z', $from), 'DTEND:' . gmdate('Ymd\THis\Z', max($to, $from)),
+            'SUMMARY:' . $esc(trim($g['mode'] . ': ' . $g['from'] . ' → ' . $g['to'], ': ')), 'DESCRIPTION:' . $esc(trim($g['note'] . ($g['ref'] !== '' ? "\nBuchungsnummer: " . $g['ref'] : ''))), 'END:VEVENT');
+    }
     foreach ($con['tasks'] ?? [] as $t) if (empty($t['done']) && con_date($t['due']) !== '') $day('task-' . $safe($t['id']) . '-' . $id, $t['due'], 'Aufgabe: ' . $t['title'], trim($con['name'] . ($t['who'] !== '' ? "\n" . $t['who'] : '')), '', $remind);
     foreach ($con['expenses'] as $e) if ($e['status'] === 'open' && con_date($e['due']) !== '') $day('due-' . $safe($e['id']) . '-' . $id, $e['due'], 'F\u00e4llig: ' . $e['title'], $con['name'], '', $remind);
     return $out;

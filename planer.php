@@ -80,6 +80,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             con_feed_revoke($uid);
             header('Location: planer.php?msg=' . urlencode('Kalender-Adresse widerrufen.'), true, 303);
             exit;
+        } elseif ($act === 'segment_add') {   // Übergabe aus der Bahn-Suche: nur die signierten Daten von bahn.php
+            require_once __DIR__ . '/inc/modules/bahn.php';
+            if (!bahn_enabled() || !bahn_may(current_user())) throw new InvalidArgumentException('Die Bahn-Suche ist gerade ausgeschaltet.');
+            try { $reise = bahn_unpack($_POST['reise'] ?? null, $_POST['sig'] ?? null); } catch (BahnError $e) { throw new InvalidArgumentException($e->getMessage()); }
+            $post = ['action' => 'segment_add', '_reise' => $reise];
+            $target = $str($_POST['target'] ?? null);
+            if ($target !== '' && con_index($data, $target) === null) throw new InvalidArgumentException('Diesen Plan gibt es nicht mehr.');
+            $res = con_transaction($uid, function (array &$d) use ($target, $post, $uid) { return con_do($d, $target, $post, $uid); });
+            header('Location: planer.php?' . http_build_query(['c' => $res['cid'], 'msg' => $res['msg']]) . '#bahn', true, 303);
+            exit;
         } elseif ($act === 'planer_pause') {
             if (!con_may('pause')) throw new InvalidArgumentException('Dafür fehlt dir das Recht.');
             set_setting('planer_on', con_planer_on() ? '0' : '1');
@@ -88,6 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         } else {
             $post = $_POST;
+            unset($post['_reise']);
             $res = con_transaction($uid, function (array &$d) use ($cid, $post, $uid) { return con_do($d, $cid, $post, $uid); });
             if (!empty($_POST['ajax'])) { header('Content-Type: application/json'); echo json_encode(['ok' => true]); exit; }
             $query = $res['cid'] !== '' && ($cid !== '' || in_array($act, ['plan_new', 'con_duplicate', 'estimate_apply'], true)) ? ['c' => $res['cid']] : [];

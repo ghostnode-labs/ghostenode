@@ -47,7 +47,7 @@ const ROLE_ACCESS_PERMS = [
     'community.use'   => ['GhostCommunity', 'GhostProfile, Folgen, Gemerkt, Blockieren, Clubs & Events mit der GhostID – ohne VRChat, nie 18+'],
     'media.browse'    => ['Medien', 'Favoriten, gespeicherte Suchen und Listen in medien.php'],
     'ghosttranslate.use' => ['GhostTranslate', 'Texte übersetzen (uebersetzer.php) – gemeinsames Zeichenkontingent'],
-    'planer.use'         => ['GhostPlaner', 'GhostPlaner nutzen'],
+    'planer.use'         => ['GhostPlaner', 'Bahn und ÖPNV: Verbindungen und Abfahrten suchen (bahn.php)'],
 ];
 /**
  * Rechte, die NIE automatisch kommen – weder über Systemrollen (Admin, SuperAdmin) noch über den RootAdmin-Status (bewusste Ausnahme von
