@@ -13,6 +13,7 @@
 require_once __DIR__ . '/nexusacct.php';
 
 const NC_MAX_TEXT = 2000;
+const NC_HELD_TEXT = 'Der Beitrag ist wegen einer Meldung ausgeblendet – darüber entscheidet die Moderation der Zentrale.';
 const NC_MAX_IMG = 5 * 1048576;
 const NC_REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍', '🦊', '🐾'];
 const NC_DRAFT_SECONDS = 2 * 86400;        // hochgeladenes Bild ohne Beitrag/Profil: so lange sieht es die Person selbst (und die Bild-Freigabe) und kann es verwenden
@@ -766,9 +767,11 @@ function nc_media_headers(string $id, string $mime, string $rating): bool {
  */
 function nc_media_need_shown(array $who, array $m): void {
     $id = (string)$m['id'];
-    $st = nc_db()->prepare('SELECT COUNT(*) FROM comm_profiles WHERE avatar = ? OR banner = ?'); $st->execute([$id, $id]);
-    $profile = (int)$st->fetchColumn(); $st->closeCursor();
-    if ($profile) return;
+    // der Regelfall zuerst, über die Indizes: ein Profil oder sichtbarer Beitrag der Person, der das Bild gehört
+    $shown = function (string $sql, array $a): bool { $st = nc_db()->prepare($sql); $st->execute($a); $n = (int)$st->fetchColumn(); $st->closeCursor(); return $n > 0; };
+    if ($shown('SELECT COUNT(*) FROM comm_profiles WHERE vrc_id = ? AND (avatar = ? OR banner = ?)', [$m['owner'], $id, $id])) return;
+    if ($shown("SELECT 1 FROM comm_posts WHERE author = ? AND status = 'visible' AND media LIKE ? LIMIT 1", [$m['owner'], '%"' . $id . '"%'])) return;
+    if ($shown('SELECT COUNT(*) FROM comm_profiles WHERE avatar = ? OR banner = ?', [$id, $id])) return;
     $st = nc_db()->prepare("SELECT * FROM comm_posts WHERE media LIKE ? AND status <> 'deleted'"); $st->execute(['%"' . $id . '"%']);
     $posts = $st->fetchAll(PDO::FETCH_ASSOC);
     foreach ($posts as $p) if ($p['status'] === 'visible') return;
@@ -985,6 +988,10 @@ function nc_report(array $who, int $id, string $reason, string $category = ''): 
     require_once __DIR__ . '/gcqueer.php'; gq_schema();
     $p = nc_post_row($id);
     if (!$p) throw new NcError('Beitrag nicht gefunden.');
+    // durch die eigene Meldung ausgeblendet: noch einmal melden ist kein Fehler
+    $st = nc_db()->prepare("SELECT COUNT(*) FROM comm_reports WHERE post_id = ? AND reporter = ? AND status = 'open'"); $st->execute([$id, $who['vrc_id']]);
+    $again = (int)$st->fetchColumn(); $st->closeCursor();
+    if ($again && $p['status'] === 'hidden' && setting('gwf_schema', '0') !== '0') { require_once __DIR__ . '/gwfmod.php'; if (gwf_comm_held($id)) return ['ok' => true, 'msg' => 'Schon gemeldet.']; }
     nc_visible($who, $p);
     $reason = nc_cut($reason, 300);
     $prio = ($category === GQ_REPORT_HATE || mb_stripos($reason, GQ_REPORT_HATE_LABEL) === 0) ? 1 : 0;
@@ -1000,12 +1007,14 @@ function nc_report(array $who, int $id, string $reason, string $category = ''): 
     }
     $ex = nc_db()->prepare("SELECT * FROM comm_reports WHERE post_id = ? AND reporter = ? AND status = 'open' ORDER BY id LIMIT 1"); $ex->execute([$id, $who['vrc_id']]);
     $old = $ex->fetch(PDO::FETCH_ASSOC) ?: null; $ex->closeCursor();
-    // dringende Meldung (Vorrang bzw. Verdacht Minderjährige) zu einem 18+-Beitrag: neutraler Hinweis ans Team – ändert die Antwort nicht.
+    // dringende Meldung: Verdacht „minderjährig“ immer an die Zentrale (Fall + Hinweis, gleich welche Einstufung und wo), Vorrang nur zu öffentlichen
+    // 18+-Beiträgen – neutraler Hinweis, ändert die Antwort nicht.
     // Erst NACH dem Eintragen: der Hinweis zählt je Empfänger:in die offenen Meldungen, die sie oder ihn nicht selbst angehen.
     $hint = function () use ($who, $p, $reason, $category, $prio, $old): void {
         try {
             require_once __DIR__ . '/gwfmod.php';
-            if (gwf_urgent_text($reason, $category) && nc_post_is18($p)) gwf_comm_minor_case($p, $who);
+            // ausdrücklich gewählter Grund: sofort ausblenden mit Frist (Bremse wie in der internen Ansicht); Treffer im freien Text: nur der Fall
+            if (gwf_urgent_text($reason, $category)) gwf_comm_minor_case($p, $who, $category === 'minor');
             gwf_comm_report_urgent($p, $reason, $category, $prio, $old);
         } catch (Throwable $e) { error_log('nexus report: ' . get_class($e)); }
     };
@@ -1055,7 +1064,8 @@ function nc_mod(array $who, string $do, array $in): array {
     $m18 = nc_mod18($who); $mine = $p && nc_own_reported($who, $p);
     if ($p && !$m18 && nc_post_is18($p)) $p = null;   // 🔞 ohne 18+-Moderator: wie „nicht gefunden“ – für jede Aktion
     if ($do === 'media_ok' && (nc_media_row((string)($in['media'] ?? ''))['status'] ?? '') === 'rejected') throw new NcError('Bild nicht gefunden.');   // Gesperrtes bleibt gesperrt
-    if ($p && $mine && in_array($do, ['unhide', 'approve'], true)) throw new NcError(GWF_OWN_TEXT);   // eigenen gemeldeten Beitrag zeigt nur jemand anderes wieder
+    if ($p && $mine && in_array($do, ['unhide', 'approve'], true)) throw new NcError(GWF_OWN_TEXT);
+    if ($p && in_array($do, ['unhide', 'approve'], true)) { require_once __DIR__ . '/gwfmod.php'; if (gwf_comm_unhide_blocked($who, $id)) throw new NcError(NC_HELD_TEXT); }   // eigenen gemeldeten Beitrag zeigt nur jemand anderes wieder
     if ($p && !rm_is_public_post($p) && !(nc_report_open($id) && nc_room_escalated($p))) throw new NcError('Diese Nachricht gehört zu einem Community-Raum – dort moderiert dessen Team.');   // 9.5
     if ($p && in_array($do, ['hide', 'unhide', 'approve'], true)) { require_once __DIR__ . '/gwfmod.php'; gwf_comm_guard($who, $id); }   // gemeldeter eigener 18+-Beitrag: entscheidet jemand anderes
     if ($p && $p['status'] !== 'deleted' && in_array($do, ['hide', 'unhide', 'approve'], true)) { try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', $id, $do !== 'hide', 'app'); } catch (Throwable $e) { /* egal */ } rm_live_post($p, $do === 'hide' ? 'del' : 'new'); }
@@ -1074,6 +1084,7 @@ function nc_mod(array $who, string $do, array $in): array {
             $rm = $db->prepare('SELECT media FROM comm_posts WHERE id = ? OR parent = ?'); $rm->execute([$id, $id]);
             foreach ($rm->fetchAll(PDO::FETCH_COLUMN) as $ms) foreach (json_decode((string)$ms ?: '[]', true) ?: [] as $m) $db->prepare("UPDATE comm_media SET rating = 'nsfw' WHERE id = ?")->execute([$m]);
             nw_log($who['vrc_id'], 'Mod: als NSFW umgestuft', $p['author'], '#' . $id);
+            require_once __DIR__ . '/gwfmod.php'; gwf_comm_adopt($id);
             nc_ap($id);   // 18+ → sofort Delete im Fediverse
             break;
         case 'delete':

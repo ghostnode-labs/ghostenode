@@ -989,6 +989,9 @@ foreach ($prev as $id) {
     if (in_array($id, $managed, true)) continue;
     $u = App\Models\User::find($id);
     if (!$u || !$u->is_admin || ($keep !== "" && $u->username === $keep)) continue;
+    // 🔞 Darkroom: Besitzerin/RootAdmin verlieren das Recht nie nur, weil sie gerade in der Zugangs-Liste fehlen (leer/unvollständig)
+    $m = getenv("GN_STRIKT") === "1" ? App\Models\UserOidcMapping::where("user_id", $u->id)->first() : null;
+    if ($m && in_array((string)$m->oidc_id, explode(",", (string)getenv("GN_ROOTS")), true)) { $managed[] = (int)$u->id; continue; }
     $u->is_admin = false; $u->save();
     $m = App\Models\UserOidcMapping::where("user_id", $u->id)->first(); $revoked[] = $m ? (string)$m->oidc_id : "";
 }
@@ -1012,7 +1015,7 @@ pxf_admin_sync() {   # pxf_admin_sync ERLAUBT GESPERRT [BESITZERIN] (Komma-Liste
     sso_web_ok || return 0
     local su want prev out res rc=0 roots="" strikt=0 hand
     su=$(sso_subs "$PXF_ID") || { warn "$PXF_LABEL-Admin für RootAdmin: Webseite nicht erreichbar – übersprungen."; return 1; }
-    if [ "$PXF_ID" = darkroom ]; then strikt=1; su="$su,${3:-}"; roots=$su; fi   # 🔞 Besitzerin zählt wie RootAdmin; sonst niemand
+    if [ "$PXF_ID" = darkroom ] && [ -n "${3:-}" ]; then strikt=1; su="$su,$3"; roots=$su; fi   # 🔞 Besitzerin zählt wie RootAdmin; ohne sie kein Entzug
     want=$(python3 -I -c 'import sys
 s=lambda x: {v for v in x.split(",") if v}
 print(",".join(sorted(s(sys.argv[1]) & s(sys.argv[2]) - s(sys.argv[3]), key=int)))' "$su" "${1:-}" "${2:-}") || return 1

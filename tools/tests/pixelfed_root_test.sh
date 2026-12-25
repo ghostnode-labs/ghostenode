@@ -518,6 +518,9 @@ o=$(GN_SUBS= GN_PREV='[12]' GN_KEEP=gnnotfall php "$T/admstub.php" "$T/admcode.p
 o=$(GN_SUBS=5 GN_PREV='[]' GN_KEEP=gnnotfall GN_STRIKT=1 GN_ROOTS=5,7 php "$T/admstub.php" "$T/admcode.php" 2>&1)
 grep -qx 'ADMIN hand=0' <<<"$o" && grep -qx 'ADMIN alt=1' <<<"$o" && grep -qx 'ADMIN anna=1' <<<"$o" && grep -qx 'ADMIN gnnotfall=1' <<<"$o" && grep -qx 'GNHAND=hand' <<<"$o"
 t $(( $? == 0 )) "Darkroom: von Hand vergebene Admins anderer werden entzogen, Besitzerin/RootAdmin und Notfall-Konto bleiben"
+o=$(GN_SUBS= GN_PREV='[14,12]' GN_KEEP=gnnotfall GN_STRIKT=1 GN_ROOTS=5,7 php "$T/admstub.php" "$T/admcode.php" 2>&1)
+grep -qx 'ADMIN alt=1' <<<"$o" && grep -qx 'ADMIN hand=0' <<<"$o" && grep -q '"revoked":\[\]' <<<"$o"
+t $(( $? == 0 )) "Darkroom: leere Zugangs-Liste entzieht Besitzerin/RootAdmin nichts (auch selbst vergebene bleiben)"
 eval "$(root_block sso)"
 declare -F sso_subs >/dev/null && grep -q 'pxf_admin_sync_now || rc=1' <<<"$(declare -f sso_cmd)" && grep -q 'dr_run pxf_admin_sync_now || rc=1' <<<"$(declare -f sso_cmd)"; t $(( $? == 0 )) "ghostnode sso admin-sync (auch nach „ghostnode rootadmin …“): Pixelfed + Darkroom sofort mit"
 : > "$WEB_DIR/tools/sso-admin.php"; printf '# RootAdmin\nanna\nbert\ncara\n' > "$CONF_DIR/superusers"

@@ -81,16 +81,46 @@ $open = fn(int $p) => (int)$db->query("SELECT COUNT(*) FROM gwf_reports WHERE sr
 $creport = fn(int $p, string $by, string $cat = 'minor') => nc_report($W($by), $p, 'Testgrund', $cat);
 $boss = function () use ($as, $owner): array { $as('own'); return current_user(true); };
 
-// ---------- reine Community-Meldung mit Verdacht → Fall der internen Ansicht ----------
-$clean();
-$m = $media('anna', 'nsfw'); $p = $post('anna', [$m], 'nsfw'); $as('bea'); $creport($p, 'bea');
-$r = $rows($p); $e = $ev($p);
-t(count($r) === 1 && $r[0]['reason'] === 'minor' && (int)$r[0]['instant'] === 0 && (int)$r[0]['reporter_uid'] === $U['bea'] && $e && (int)$e['due'] === 0 && nc_post_row($p)['status'] === 'visible', 'Fall angelegt, ohne sofortige Wirkung (keine Frist, nichts ausgeblendet)');
-$as('bea'); $creport($p, 'bea'); t(count($rows($p)) === 1, '… nur einer je Person und Beitrag');
-$o = $boss(); t(gwf_open_count($o) === 1 && str_contains(admin_gwf_html($o), 'Verdacht bestätigen'), 'Zentrale: einmal gezählt, mit „Verdacht bestätigen“');
+// ---------- Verdacht aus der Community: ausdrücklich gewählter Grund wirkt sofort, freier Text nur als Fall ----------
+$mails = fn() => (int)$db->query('SELECT COUNT(*) FROM inbox_mail')->fetchColumn();
+foreach (['1', '0'] as $sw) foreach (['nsfw', 'sfw'] as $r) {
+    $clean(); $db->exec('DELETE FROM inbox_mail'); set_setting('gwf_on', $sw);
+    $m = $media('anna', $r); $p = $post('anna', [$m], $r); $as('bea'); $creport($p, 'bea');
+    $x = $rows($p); $e = $ev($p);
+    t(count($x) === 1 && $x[0]['reason'] === 'minor' && (int)$x[0]['instant'] === 1 && nc_post_row($p)['status'] === 'hidden' && (int)$e['due'] > time() && !$sees($m, $W('anna')) && !$sees($m, $W('modx')) && $mails() > 0,
+        "ausdrücklich „minderjährig“ ($r, Schalter $sw): sofort ausgeblendet, Frist, Fall, Hinweis");
+}
+set_setting('gwf_on', '1');
+$clean(); $m = $media('anna', 'nsfw'); $p = $post('anna', [$m], 'nsfw'); $as('bea'); $creport($p, 'bea'); $as('bea'); $creport($p, 'bea'); t(count($rows($p)) === 1, '… nur einer je Person und Beitrag');
+$o = $boss(); t(gwf_open_count($o) === 1, 'Zentrale: einmal gezählt');
 $as('anna'); nc_delete($W('anna'), $p);
 t(nc_post_row($p)['status'] === 'deleted' && $file($m) && (int)$ev($p)['due'] > time() && $open($p) === 1, 'beim Löschen bleibt das Original bis zur Frist, der Fall offen');
-$clean(); $p = $post('anna', [], 'sfw'); $as('bea'); $creport($p, 'bea'); t($rows($p) === [], 'jugendfreier Beitrag: kein Fall');
+$clean(); $p = $post('anna', [], 'nsfw'); $as('bea'); nc_report($W('bea'), $p, 'das sieht aus wie 15');
+t(count($rows($p)) === 1 && (int)$rows($p)[0]['instant'] === 0 && nc_post_row($p)['status'] === 'visible' && (int)$ev($p)['due'] === 0 && str_contains(admin_gwf_html($boss()), 'Verdacht bestätigen'), 'Treffer im freien Text: nur Fall, nichts ausgeblendet, „Verdacht bestätigen“');
+$as('bea'); $creport($p, 'bea'); t(count($rows($p)) === 1 && (int)$rows($p)[0]['instant'] === 1 && nc_post_row($p)['status'] === 'hidden', '… danach ausdrücklich gemeldet: wirkt');
+// Bremse: Tagesgrenze und gesperrte Meldende
+$clean(); $ps = []; for ($i = 0; $i <= GWF_REPORT_INSTANT_DAY; $i++) { $ps[] = $p = $post('anna', [], 'nsfw'); $as('bea'); $creport($p, 'bea'); }
+t(nc_post_row($ps[0])['status'] === 'hidden' && nc_post_row(end($ps))['status'] === 'visible' && count($rows(end($ps))) === 1, 'über der Tagesgrenze: Meldung bleibt, blendet nichts aus');
+$clean(); $db->prepare('INSERT INTO gwf_report_block (user_id, by_id, at) VALUES (?, 0, ?)')->execute([$U['bea'], time()]); $p = $post('anna', [], 'nsfw'); $as('bea'); $creport($p, 'bea');
+t(nc_post_row($p)['status'] === 'visible' && (int)$rows($p)[0]['by_blocked'] === 1 && !$ev($p), 'gesperrte meldende Person: ohne Wirkung'); $db->exec('DELETE FROM gwf_report_block');
+foreach (['Kinderporno', 'CSAM', 'jailbait', 'zu jung', 'sieht aus wie 15', 'looks 14', 'ist erst 12', '13 Jahre alt'] as $tx) t(gwf_urgent_text($tx), "Hinweis-Wort erkannt: $tx");
+foreach (['Spam', 'sieht aus wie 25', 'ist erst 2 Tage her – Werbung mit 150 Links', 'childish'] as $tx) t(!gwf_urgent_text($tx), "kein Hinweis: $tx");
+// Ausblenden durch die Community bei unbestätigtem Verdacht: Fall bleibt offen, Original bleibt
+$clean(); $m = $media('anna', 'nsfw'); $p = $post('anna', [$m], 'nsfw'); $as('bea'); nc_report($W('bea'), $p, 'Verdacht auf Minderjährige'); $as('modi'); nc_mod($M('modi'), 'hide', ['id' => $p]);
+t($open($p) === 1 && nc_post_row($p)['status'] === 'hidden', 'ausgeblendet: der unbestätigte Fall bleibt offen');
+t(str_contains(gwf_confirm($boss(), (int)$rows($p)[0]['id']), 'Bestätigt'), '… und lässt sich weiter bestätigen');
+$clean(); $m = $media('anna', 'nsfw'); $p = $post('anna', [$m], 'nsfw'); $as('bea'); nc_report($W('bea'), $p, 'Verdacht auf Minderjährige'); $as('modi'); nc_mod($M('modi'), 'hide', ['id' => $p]); $as('anna'); nc_delete($W('anna'), $p);
+t($file($m) && nc_post_row($p)['status'] === 'deleted' && (int)$ev($p)['due'] > time(), '… löscht die Person danach selbst, bleibt das Original');
+// wegen einer Meldung ausgeblendet: nur die 18+-Moderation hebt das auf
+$clean(); $p = $post('anna', [], 'sfw'); $as('bea'); $creport($p, 'bea'); $as('modi'); $plain = $W('modi'); $plain['_mod'] = true;
+t(err(fn() => nc_mod($plain, 'unhide', ['id' => $p]), '/ausgeblendet/') && err(fn() => nc_mod($plain, 'approve', ['id' => $p])) && nc_post_row($p)['status'] === 'hidden', 'Community-Moderation ohne 18+ hebt die Ausblendung nicht auf');
+// Umstufen zieht offene Meldungen nach
+$clean(); $p = $post('anna', [], 'sfw'); $report($p, 'bea', 'Verdacht auf Minderjährige'); t($rows($p) === [], '(Ausgangslage: alte Meldung ohne Fall)');
+$as('modi'); nc_mod($M('modi'), 'nsfw', ['id' => $p]); t(count($rows($p)) === 1, 'beim Umstufen nachgezogen');
+// Raum (unverschlüsselt)
+$clean(); $v->prepare("INSERT INTO comm_rooms (space_id, name, slug) VALUES (?, 'z', ?)")->execute([987005, 'z' . $tag]); $zr = (int)$v->lastInsertId(); $p = $post('anna', [], 'sfw', 0, $zr); $db->exec('DELETE FROM inbox_mail');
+$as('bea'); gwf_comm_report_urgent(nc_post_row($p), 'Verdacht auf Minderjährige', 'minor', 0, null); gwf_comm_minor_case(nc_post_row($p), $W('bea'), true);
+t(count($rows($p)) === 1 && $mails() > 0, 'aus einem Community-Raum: Fall und Hinweis an die Zentrale');
 
 // ---------- Bild-Freigabe bei offenen Fällen ----------
 $clean(); $m = $media('anna', 'nsfw'); $p = $post('anna', [$m], 'nsfw'); $as('bea'); $creport($p, 'bea');
@@ -106,7 +136,7 @@ $clean(); $m = $media('anna'); $post('anna', [$m]); $as('modi'); nc_mod($M('modi
 $clean(); $m = $media('anna'); $post('anna', [$m], 'sfw', 0, 0, 'hidden');
 t(!$sees($m, $W('bea')) && $sees($m, $W('anna')) && $sees($m, $M('modi')), 'ausgeblendet: nur Urheber:in und zuständige Moderation');
 $m2 = $media('anna'); $post('anna', [$m2], 'sfw', 0, 0, 'hidden'); $post('anna', [$m2]); t($sees($m2, $W('bea')), '… nicht, wenn es auch an einem sichtbaren Beitrag hängt');
-$clean(); $m = $media('anna', 'nsfw'); $p = $post('anna', [$m], 'nsfw'); $as('bea'); $creport($p, 'bea'); $v->exec("UPDATE comm_posts SET status = 'hidden' WHERE id = $p");
+$clean(); $m = $media('anna', 'nsfw'); $p = $post('anna', [$m], 'nsfw'); $as('bea'); $creport($p, 'bea');
 t(!$sees($m, $W('anna')) && !$sees($m, $W('bea')) && !$sees($m, ['_mod' => true] + $W('modi')) && $sees($m, $M('modi')), 'ausgeblendet mit Verdacht: auch nicht die Urheber:in, nur die 18+-Moderation');
 
 // ---------- Community-Raum ----------
@@ -127,7 +157,7 @@ t(nc_post_row($own)['status'] === 'deleted' && (string)$one('SELECT status FROM 
 $p = $post('anna', [], 'nsfw', 0, $room); $as('bea'); $creport($p, 'bea');
 t(count($rows($p)) === 1, 'Verdacht „minderjährig“ aus einem Raum: immer auch ein Fall der Zentrale');
 $as('modx'); rm_mod($M('modx'), $room, 'hide', ['id' => $p]);
-t($open($p) === 1, '… das Raum-Team erledigt ihn nicht für die Zentrale');
+t($open($p) === 1 && err(fn() => rm_mod($M('modx'), $room, 'approve', ['id' => $p]), '/ausgeblendet/') && nc_post_row($p)['status'] === 'hidden', '… das Raum-Team erledigt ihn nicht für die Zentrale und zeigt ihn nicht wieder');
 
 // ---------- Konto-Löschen ----------
 $clean(); $m = $media('anna', 'nsfw'); $p = $post('anna', [$m], 'nsfw'); $as('bea'); $creport($p, 'bea');

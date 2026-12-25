@@ -65,7 +65,7 @@ function gwf_reporter_blocked(int $uid): bool {
  * einmal entschieden (dann normale Reihenfolge – die Moderation hat ihn gesehen). Weitere GhostIDs derselben Person zählen mit.
  * $free: Besitzerin/RootAdmin – ohne Bremse und Sperre.
  */
-function gwf_report_store(int $uid, array $item, string $reason, string $note, bool $free = false): void {
+function gwf_report_store(int $uid, array $item, string $reason, string $note, bool $free = false, bool $slow = false): void {
     $db = site_db(); $src = $item['src']; $ref = $item['ref']; $now = gwf_now();
     $instant = in_array($reason, GWF_REPORT_INSTANT, true);
     // ohne zuordenbare Person (uid 0) sind es verschiedene Menschen: nicht als „dieselbe“ bremsen oder sperren – nur je Beitrag und insgesamt
@@ -107,7 +107,7 @@ function gwf_report_store(int $uid, array $item, string $reason, string $note, b
         }
         return;
     }
-    $want = $instant && !$blocked && !$decided ? 1 : 0;
+    $want = $instant && !$blocked && !$decided && !$slow ? 1 : 0;   // $slow: eigene Bremse des Aufrufers erreicht
     if ($open) {
         $id = (int)$open['id'];
         $db->prepare('UPDATE gwf_reports SET reason = ?, note = ?, instant = ?, created = ?, by_blocked = ? WHERE id = ?')->execute([$reason, $note, $want, $now, $bb, $id]);
@@ -291,6 +291,7 @@ function gwf_authority(?array $me, int $reportId, bool $on, string $case = ''): 
         site_db()->prepare('UPDATE gwf_evidence SET authority_at = ?, authority_by = ?, case_no = ?, sealed_at = 0, sealed_lost = 0, released_at = 0 WHERE src = ? AND ref = ? AND authority_at = 0')->execute([gwf_now(), (int)$me['id'], $case, $src, $ref]);
         if ($src === 'comm' && gwf_comm_seal((int)$ref)) site_db()->prepare('UPDATE gwf_evidence SET sealed_at = ? WHERE src = ? AND ref = ? AND sealed_at = 0')->execute([gwf_now(), $src, $ref]);
         if ($src === 'strip') gwf_trigger_strip();
+        if ($src === 'social') gwf_peer_authority($ref, true);
         gwf_log('Behörde verständigt', $reportId, $me);
         if ($src === 'comm') return ((int)gwf_evidence_row($src, $ref)['sealed_at'] ? 'Vermerkt: Die Löschung ist angehalten, das Original ist versiegelt.'
             : 'Vermerkt: Die Löschung ist angehalten. Versiegeln ging noch nicht (Schlüssel fehlt: ghostnode update) – danach „Jetzt versiegeln“.') . $fehlt;
@@ -298,6 +299,7 @@ function gwf_authority(?array $me, int $reportId, bool $on, string $case = ''): 
     }
     if (!(int)$ev['authority_at']) throw new GwfError('Hier ist keine Behörde vermerkt.', 409);
     site_db()->prepare('UPDATE gwf_evidence SET authority_at = 0, authority_by = 0, released_at = ?, due = ?, missing = 0 WHERE src = ? AND ref = ?')->execute([gwf_now(), gwf_now(), $src, $ref]);
+    if ($src === 'social') gwf_peer_authority($ref, false);
     gwf_minor_expire(gwf_now());
     gwf_log('Löschung wieder freigegeben', $reportId, $me);
     return (int)(gwf_evidence_row($src, $ref)['gone_at'] ?? 0) ? 'Freigegeben – das Original ist gelöscht.' : 'Freigegeben – das Original wird gelöscht. „Gelöscht“ steht erst da, wenn der Server es bestätigt hat.';
@@ -428,6 +430,9 @@ function gwf_job_run(array $j, int $now): string {
                 if ($files) $db->prepare("UPDATE gwf_evidence SET files = ? WHERE src = 'social' AND ref = ? AND files = '[]'")->execute([json_encode($files), $ref]);
                 if (is_int($r['at'] ?? null)) $db->prepare("UPDATE gwf_evidence SET posted = ? WHERE src = 'social' AND ref = ? AND posted = 0")->execute([$r['at'], $ref]);
             }
+        } elseif ($j['act'] === 'authority') {   // solange vermerkt, gibt dort niemand frei und niemand löscht
+            $r = sozapi_call('peer.authority', ['id' => $ref, 'on' => (int)$j['hide'] === 1]);
+            if (($r['ok'] ?? false) !== true) throw new RuntimeException('keine Antwort');
         } elseif ($j['act'] === 'release') {
             $r = sozapi_call('peer.release', ['id' => $ref]);
             if (!is_bool($r['released'] ?? null)) throw new RuntimeException('keine Antwort');
@@ -472,6 +477,10 @@ function gwf_jobs_run(int $now): int {
     return $n;
 }
 /** „Wieder zeigen“: auch dort freigeben → ehrliche Rückmeldung (gezeigt nur, wenn GhostSocials „sichtbar“ sagt) */
+function gwf_peer_authority(string $ref, bool $on): void {
+    site_db()->prepare("DELETE FROM gwf_jobs WHERE src = 'social' AND ref = ? AND act = 'authority'")->execute([$ref]);
+    gwf_job_add('social', $ref, 'authority', $on ? 1 : 0);
+}
 function gwf_peer_release(string $ref): string {
     $db = site_db();
     $db->prepare("DELETE FROM gwf_jobs WHERE src = 'social' AND ref = ? AND act IN ('report', 'drop', 'release')")->execute([$ref]);
@@ -802,27 +811,60 @@ function gwf_comm_is_author(array $who, array $p): bool {
     catch (Throwable $e) { error_log('gwfeed: eigener Beitrag – ' . get_class($e)); return false; }
 }
 /**
- * Reine Community-Meldung mit Verdacht „minderjährig“ zu einem 18+-Beitrag (auch aus einem Community-Raum): zusätzlich ein Fall der internen
- * Ansicht. Ohne sofortige Wirkung – ausblenden und Frist erst mit „Verdacht bestätigen“; beim Löschen bleibt das Original aber aufbewahrt.
+ * Community-Meldung mit Verdacht „minderjährig“ (gleich welche Einstufung, auch aus einem unverschlüsselten Community-Raum): zusätzlich ein Fall
+ * der internen Ansicht. $explicit (der Grund wurde ausdrücklich gewählt): wirkt wie eine Meldung dort – sofort ausblenden und Frist, mit derselben
+ * Bremse (Tagesgrenze, gesperrte Meldende ohne Wirkung). Sonst (Treffer im freien Text) nur Fall und Hinweis; ausblenden und Frist erst mit
+ * „Verdacht bestätigen“. Beim Löschen bleibt das Original in beiden Fällen aufbewahrt.
  */
-function gwf_comm_minor_case(array $p, array $who): void {
+function gwf_comm_minor_case(array $p, array $who, bool $explicit = false): void {
     require_once __DIR__ . '/rooms.php';
     gwf_deps(); gwf_schema();
     $ref = (string)(int)$p['id'];
     // Konto der meldenden Person: Verknüpfung, sonst die angemeldete Sitzung bzw. die App-Anmeldung
     $me = function_exists('current_user') ? current_user() : null;
     $uid = rm_site_uid((string)$who['vrc_id']) ?: (int)($who['_uid'] ?? $me['id'] ?? 0);
-    $st = site_db()->prepare("SELECT COUNT(*) FROM gwf_reports WHERE src = 'comm' AND ref = ? AND status = 'open' AND reason = 'minor' AND reporter_uid = ?"); $st->execute([$ref, $uid]);
+    $author = rm_site_uid((string)$p['author']);
+    $db = site_db();
+    if ($explicit) {
+        $free = nw_is_owner((string)$who['vrc_id']) || ($me && roles_is_owner($me));
+        $slow = false;
+        if ($uid <= 0 && !$free) {   // ohne Konto der Webseite: Tagesgrenze je Kennung an den Community-Meldungen
+            $c = nc_db()->prepare("SELECT COUNT(*) FROM comm_reports WHERE reporter = ? AND created > ? AND reason LIKE '%Minderj%'"); $c->execute([(string)$who['vrc_id'], time() - 86400]);
+            $slow = (int)$c->fetchColumn() > GWF_REPORT_INSTANT_DAY; $c->closeCursor();
+        }
+        // ein früherer Treffer im freien Text wird durch die ausdrückliche Meldung ersetzt
+        $db->prepare("DELETE FROM gwf_reports WHERE src = 'comm' AND ref = ? AND status = 'open' AND reason = 'minor' AND instant = 0 AND by_blocked = 0 AND reporter_uid = ?")->execute([$ref, $uid]);
+        gwf_report_store($uid, ['src' => 'comm', 'ref' => $ref, 'uid' => $author, 'files' => []], 'minor', '', $free, $slow);
+        if ((nc_post_row((int)$ref)['status'] ?? '') === 'hidden') { nc_ap((int)$ref); if (function_exists('rm_live_post')) rm_live_post($p, 'del'); }
+        return;
+    }
+    $st = $db->prepare("SELECT COUNT(*) FROM gwf_reports WHERE src = 'comm' AND ref = ? AND status = 'open' AND reason = 'minor' AND reporter_uid = ?"); $st->execute([$ref, $uid]);
     $n = (int)$st->fetchColumn(); $st->closeCursor();
     if ($n) return;
     $blocked = $uid > 0 && gwf_reporter_blocked($uid) ? 1 : 0;
-    $author = rm_site_uid((string)$p['author']);
-    site_db()->prepare("INSERT INTO gwf_reports (src, ref, author_uid, reporter_uid, reason, note, created, status, instant, by_blocked) VALUES ('comm', ?, ?, ?, 'minor', '', ?, 'open', 0, ?)")
+    $db->prepare("INSERT INTO gwf_reports (src, ref, author_uid, reporter_uid, reason, note, created, status, instant, by_blocked) VALUES ('comm', ?, ?, ?, 'minor', '', ?, 'open', 0, ?)")
         ->execute([$ref, $author, $uid, gwf_now(), $blocked]);
-    $id = (int)site_db()->lastInsertId();
+    $id = (int)$db->lastInsertId();
     if (!$blocked) gwf_minor_register('comm', $ref, $author, false);
     gwf_log('aus der Community übernommen', $id, null);
     if (!$blocked) gwf_urgent();
+}
+/** beim Umstufen: offene Community-Meldungen mit Verdacht, zu denen es noch keinen Fall gibt, nachziehen. Nie werfend. */
+function gwf_comm_adopt(int $id): void {
+    try {
+        require_once __DIR__ . '/nexuscomm.php';
+        $p = nc_post_row($id);
+        if (!$p) return;
+        $st = nc_db()->prepare("SELECT reporter, reason FROM comm_reports WHERE post_id = ? AND status = 'open'"); $st->execute([$id]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) if (gwf_urgent_text((string)$r['reason'])) gwf_comm_minor_case($p, ['vrc_id' => (string)$r['reporter']]);
+    } catch (Throwable $e) { error_log('gwfeed: Nachziehen – ' . get_class($e)); }
+}
+/** wegen einer Meldung ausgeblendet: außer der 18+-Moderation hebt das niemand auf, in Community-Räumen auch deren Team nicht */
+function gwf_comm_unhide_blocked(array $who, int $id): bool {
+    if (!gwf_comm_held($id)) return false;
+    require_once __DIR__ . '/rooms.php';
+    $p = nc_post_row($id);
+    return !nc_mod18($who) || !$p || !rm_is_public_post($p);
 }
 /** vor Entscheidungen der Community-Moderation (ausblenden, wieder zeigen, freigeben, umstufen) */
 function gwf_comm_guard(array $who, int $id): void {
@@ -844,6 +886,8 @@ function gwf_comm_decided(int $id, string $do, bool $m18, array $who): void {
         if (gwf_comm_minor_open($id) && ($x = nc_post_row($id)) && !rm_is_public_post($x)) return;   // Community-Raum: dessen Team erledigt das nicht für die Zentrale
         $p = nc_post_row($id);
         if (!$p || !nc_post_is18($p) || gwf_comm_own($who, $id)) return;   // eigener Beitrag/eigene Meldung: bleibt offen, das entscheidet jemand anderes
+        // offener, noch unbestätigter Verdacht: ausgeblendet ja, der Fall bleibt offen (bestätigen weiter möglich, Original bleibt beim Löschen)
+        if ($do === 'hide' && gwf_comm_minor_open($id) && gwf_confirmable(gwf_evidence_row('comm', (string)$id))) { gwf_hide('comm', (string)$id, 'mod', gwf_comm_author_uid($id)); return; }
         // ausgeblendet: auch hier sperren, sonst bliebe dasselbe Bild über einen anderen Beitrag erreichbar
         if ($do === 'hide') gwf_hide('comm', (string)$id, 'mod', gwf_comm_author_uid($id));
         if ($do === 'unhide' || $do === 'approve') {
@@ -859,7 +903,12 @@ function gwf_comm_decided(int $id, string $do, bool $m18, array $who): void {
 
 /** Verdacht auf Minderjährige im freien Grund einer Community-Meldung (dort gibt es keine feste Auswahl dafür) */
 function gwf_urgent_text(string $reason, string $category = ''): bool {
-    return $category === 'minor' || (bool)preg_match('/minderj|unter\s*18(?!\d)|under.?age|(?<![\p{L}])(minors?|kind|kinder)(?![\p{L}])/iu', $reason);
+    return $category === 'minor' || (bool)preg_match('/minderj|unter\s*18(?!\d)|under.?age|kinder.?porn|child.?porn|zu jung|too young|schulm(?:ä|ae)dchen|schuljunge'
+        . '|(?<![\p{L}])(?:minors?|kind|kinder|kiddy|csam|jailbait)(?![\p{L}])'
+        // „sieht aus wie 15“, „looks 15“, „ist erst 14“, „14 Jahre alt“ (Zahl unter 18)
+        . '|(?<![\p{L}])(?:sieht|siehst|wirkt|looks?|seems?)\s+(?:\p{L}+\s+){0,3}?(?:1[0-7]|[5-9])(?![\d.,:%])'
+        . '|(?<![\p{L}])(?:ist erst|is only|grade mal)\s+(?:1[0-7]|[5-9])(?!\d)'
+        . '|(?<![\d.,])(?:1[0-7]|[5-9])\s*(?:jahre?\s+alt|years?\s+old|y\.?o\.?(?![\p{L}]))/iu', $reason);
 }
 /**
  * $old = schon offene Meldung derselben Person zu diesem Beitrag: noch ein Hinweis nur, wenn sie dadurch erst dringend wird; ein neuer Verdacht auf
@@ -867,9 +916,10 @@ function gwf_urgent_text(string $reason, string $category = ''): bool {
  */
 function gwf_comm_report_urgent(array $p, string $reason, string $category, int $prio, ?array $old = null): void {
     $minor = gwf_urgent_text($reason, $category);
-    if ((!$prio && !$minor) || !nc_post_is18($p)) return;
+    if (!$prio && !$minor) return;
     require_once __DIR__ . '/rooms.php';
-    if (!rm_is_public_post($p)) return;   // Community-Räume moderiert ihr eigenes Team
+    // Vorrang: nur öffentliche 18+-Beiträge (Räume moderiert ihr eigenes Team). Verdacht „minderjährig“: immer.
+    if (!$minor && (!nc_post_is18($p) || !rm_is_public_post($p))) return;
     if ($old) {
         $minor = $minor && !gwf_urgent_text((string)$old['reason']);
         if (!$minor && (!$prio || !empty($old['prio']))) return;

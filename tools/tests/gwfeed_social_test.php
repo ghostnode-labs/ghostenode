@@ -382,7 +382,9 @@ $slots = []; for ($k = 0; $k < GWF_SOCIAL_SLOTS; $k++) $slots[] = gwf_peer_slot(
 $pg = gwf_page($as($A));
 t(gwf_fork_calls() === [] && !in_array('social', $pg['sources'], true) && $pg['why'] === '', 'alle Plätze belegt: ohne diese Quelle, kein Warten');
 foreach ($slots as $sl) { flock($sl, LOCK_UN); fclose($sl); }
-gwf_fork_reset(); for ($k = 0; $k < GWF_SOCIAL_PAGES + 5; $k++) gwf_page($as($A), 'social');
+// feste Uhr: sonst beginnt beim Minutenwechsel mitten in der Schleife ein neues Fenster
+$GLOBALS['__g18_now'] = time(); gwf_fork_reset(); for ($k = 0; $k < GWF_SOCIAL_PAGES + 5; $k++) gwf_page($as($A), 'social');
+unset($GLOBALS['__g18_now']);
 t(count(gwf_fork_calls()) <= GWF_SOCIAL_PAGES, 'Bremse je Person: höchstens ' . GWF_SOCIAL_PAGES . ' je Minute (' . count(gwf_fork_calls()) . ')');
 gwf_fork_set(['posts' => $posts]);
 $pg = gwf_page($as($A), 'social');
@@ -576,6 +578,17 @@ $as($owner); $all = json_encode(nc_mod_queue($mw($owner))['log'], JSON_UNESCAPED
 t(!str_contains($mine, 'GEHEIM') && !str_contains($mine, $pm) && str_contains($all, 'GEHEIM1') && str_contains($all, 'GEHEIM2') && str_contains($all, $pm), 'Protokoll: eigene Fälle samt Notiz fehlen der betroffenen Person, Besitzerin sieht alles');
 $as($M2); t(!str_contains(json_encode(nw_admin_data(true)['log'], JSON_UNESCAPED_UNICODE), 'GEHEIM'), '… auch im Protokoll der Warnliste');
 $clean(); $db->exec('DELETE FROM gwf_report_block');
+
+// ---------- GhostSocials erfährt „Behörde verständigt“ (und die Freigabe davon) ----------
+$clean(); gwf_fork_set(['posts' => $posts, 'files' => [$proof]]); gwf_report($as($C), 'social', '1002', 'minor');
+$rid = (int)$db->query("SELECT MIN(id) FROM gwf_reports WHERE src = 'social' AND ref = '1002'")->fetchColumn();
+gwf_fork_reset(); gwf_authority($as($owner), $rid, true, 'AZ 9'); gwf_jobs_run(time());
+$a = array_values($calls('peer.authority'));
+t(count($a) === 1 && $a[0]['id'] === '1002' && $a[0]['on'] === true, 'peer.authority: an');
+gwf_fork_reset(); gwf_authority($as($owner), $rid, false); gwf_jobs_run(time());
+$a = array_values($calls('peer.authority'));
+t(count($a) === 1 && $a[0]['on'] === false, 'peer.authority: aufgehoben');
+$clean();
 
 // ---------- schwerer Grund bleibt, „weitere nicht gespeichert“ ----------
 $blockA();

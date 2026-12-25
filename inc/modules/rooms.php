@@ -524,6 +524,7 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
             $mine = nc_own_reported($who, $x);
             if ($mine && $do === 'approve') throw new NcError(GWF_OWN_TEXT);   // eigenen gemeldeten Beitrag zeigt nur jemand anderes wieder
             require_once __DIR__ . '/gwfmod.php'; gwf_comm_guard($who, (int)$x['id']);
+            if ($do === 'approve' && gwf_comm_unhide_blocked($who, (int)$x['id'])) throw new NcError(NC_HELD_TEXT);
             $db->prepare('UPDATE comm_posts SET status = ?, mod_note = ? WHERE id = ?')->execute([$do === 'approve' ? 'visible' : 'hidden', $note, (int)$x['id']]);
             gwf_comm_decided((int)$x['id'], $do, nc_mod18($who), $who);   // beide Stellen gleich halten (wie nc_mod)
             if ($do === 'approve') foreach (json_decode($x['media'] ?: '[]', true) ?: [] as $m) $db->prepare("UPDATE comm_media SET status = 'ok' WHERE id = ? AND rating = 'sfw' AND status <> 'rejected'")->execute([$m]);

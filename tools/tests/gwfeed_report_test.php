@@ -462,8 +462,8 @@ t(count(gwf_mod_data($as($M))['blocked']) === 1 && !str_contains(admin_gwf_html(
 // ---------- Community-Meldungen (nc_report) und 18+-Vorlagen ----------
 $reset(); $db->exec('DELETE FROM inbox_mail');
 $cB = $post($vB, 'Testbeitrag N18', $now - 10); $cS = $post($vB, 'Testbeitrag NS', $now - 10, [], 'sfw'); $wD = $W($D);
-nc_report($wD, (int)$cB, 'Spam oder Werbung'); nc_report($W($A), (int)$cS, 'möglicherweise minderjährig'); nc_report($W($A), (int)$cS, 'x', 'hate_queer');
-t($cnt('inbox_mail') === 0, 'normale 18+-Meldung und jugendfreie Beiträge: kein Hinweis');
+nc_report($wD, (int)$cB, 'Spam oder Werbung'); nc_report($W($A), (int)$cS, 'x', 'hate_queer');
+t($cnt('inbox_mail') === 0, 'normale 18+-Meldung und Vorrang zu Jugendfreiem: kein Hinweis');
 $ans = nc_report($W($A), (int)$cB, 'möglicherweise minderjährig');
 t(count($mails($M)) === 1 && $ans === ['ok' => true, 'msg' => 'Gemeldet – danke! Ein Moderator sieht es sich an.'] && $cst($cB) === 'visible', 'nc_report „minderjährig“ zu 18+: Hinweis, Meldung wie bisher');
 t(gwf_open_count($as($M)) === 1 && str_contains(admin_gwf_html($as($M)), 'Community-Moderation: 1'), 'Zähler in der Zentrale nennt die Community');

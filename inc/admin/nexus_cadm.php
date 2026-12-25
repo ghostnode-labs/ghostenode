@@ -27,6 +27,7 @@ function admin_nexus_cadm(string $actor, array $in): string {
             require_once __DIR__ . '/../modules/gwfmod.php';
             if (gwf_comm_held((int)$p['id'])) throw new InvalidArgumentException('Wegen einer Meldung ausgeblendet – bitte zuerst dort entscheiden.');   // sonst könnte ihn danach die Moderation ohne 18+-Recht wieder zeigen
             $db->prepare("UPDATE comm_posts SET rating = 'sfw' WHERE id = ?")->execute([(int)$p['id']]);
+            gwf_comm_adopt((int)$p['id']);
             nw_log($actor, 'Admin: als SFW eingestuft', $p['author'], '#' . (int)$p['id']);
             nc_mod_audit(true, 'sfw #' . (int)$p['id']);
             return 'Beitrag ist wieder SFW.';
