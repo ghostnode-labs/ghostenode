@@ -179,7 +179,7 @@ bk_rt_pruefen() {   # bk_rt_pruefen ORDNER-MIT-TEILEN → 1 = unbrauchbar (Grund
     [ -z "$rest" ] || bk_rt_gut "nicht geprüft (Dienste-Sicherungen): ${rest% }"
 }
 bk_test_lauf() {   # bk_test_lauf DATEI-ODER-LEER TEILE-ODER-LEER NAME → läuft in einer Subshell (Aufräumen per trap)
-    local f=$1 teile=$2 name=$3 size=0 brauch frei list why
+    local f=$1 teile=$2 name=$3 size=0 brauch frei list names why
     trap bk_rt_aufraeumen EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
     if [ -n "$teile" ]; then size=$(( $(du -sk "$teile" | cut -f1) * 1024 )); else size=$(stat -c %s "$f"); fi
     mkdir -p "$BACKUP_ARCH_DIR"
@@ -192,7 +192,7 @@ bk_test_lauf() {   # bk_test_lauf DATEI-ODER-LEER TEILE-ODER-LEER NAME → läuf
     if [ -z "$teile" ]; then
         # nur normale Dateien und Ordner mit harmlosen Namen (keine Links, keine absoluten Pfade, kein „..“)
         if ! list=$(tar -tvf "$f" 2>/dev/null) || [ -z "$list" ]; then why="Archiv nicht lesbar"
-        elif grep -qvE '^[-d]' <<<"$list" || tar -tf "$f" 2>/dev/null | grep -qE '^/|(^|/)\.\.(/|$)'; then why="Archiv enthält Links oder unzulässige Pfade"
+        elif grep -qvE '^[-d]' <<<"$list" || { names=$(tar -tf "$f" 2>/dev/null); grep -qE '^/|(^|/)\.\.(/|$)' <<<"$names"; }; then why="Archiv enthält Links oder unzulässige Pfade"
         elif ! { mkdir "$BK_RT_W/a" && tar -xf "$f" -C "$BK_RT_W/a" --no-same-owner --no-same-permissions 2>/dev/null; }; then why="Archiv ließ sich nicht vollständig entpacken"
         else why=; fi
         [ -z "$why" ] || { bk_rt_write 1 "$name" "$why"; cloud_err "$why: $name"; exit 1; }

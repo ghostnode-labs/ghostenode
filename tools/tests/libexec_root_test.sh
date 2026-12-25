@@ -305,6 +305,9 @@ SPEC = {
     ('2>/dev/null | head -n 1 || true); fi\n', '2>/dev/null | head -n 1 || true)\n'),
     ('# 4 = Backup gespeichert, aber unvollständig: eine unsichere Datei wurde ausgelassen (S2) – Aufrufer vor Änderungen brechen ab, Cloud-Kopie läuft\n'
      'if [ -n "$GN_UNSICHER" ]; then echo "WARNUNG: Backup gespeichert, aber unvollständig – unsichere Datei(en) ausgelassen: $GN_UNSICHER" >&2; SPIEGEL_FEHLER=4; fi\n', ''),
+    # 2026-12-25: Lösch-Protokoll abgleichen (vor dem Sichern von data/) und monatlicher Rückspiel-Test (vor dem Verschlüsseln)
+    ('    # Lösch-Protokoll (Konto-Nummer + Zeitpunkte) mit seiner Kopie außerhalb der Webseite abgleichen, bevor data/ gesichert wird\n    if [ -x /usr/local/bin/ghostnode ]; then /usr/local/bin/ghostnode backup loeschprotokoll </dev/null 9>&- || echo "WARNUNG: Lösch-Protokoll nicht abgeglichen (ghostnode backup nachloeschen)" >&2; fi\n', ''),
+    ('# Rückspiel-Test höchstens einmal im Monat: genau die Teile dieses Archivs, bevor verschlüsselt wird (danach kann der Server sie nicht mehr\n# öffnen). Ergebnis in ghostnode backup test status und in der Zentrale; ein Fehler ändert nichts am Backup selbst.\nif [ -x /usr/local/bin/ghostnode ]; then\n    /usr/local/bin/ghostnode backup test --teile="$W" --name="ghostnode-$T.tar" --monatlich </dev/null 9>&- || echo "WARNUNG: Rückspiel-Test mit Hinweisen (ghostnode backup test status)" >&2\nfi\n', ''),
     # 2026-12-09: Import-Zugang (Token eines Cloud-Imports, ghostnode speicher import) nicht im Archiv
     ('# 📥 ohne etc/ghostnode/import: Token eines Cloud-Imports (US-Dienst) gehören nicht ins Archiv (ghostnode speicher import)\n'
      'tar -czf "$W/einstellungen.tar.gz" --exclude=etc/ghostnode/import -C / etc/ghostnode\n', 'tar -czf "$W/einstellungen.tar.gz" -C / etc/ghostnode\n'),
@@ -324,6 +327,10 @@ SPEC = {
                         ('def safety_refresh(c, now):', "    os.chmod(tmp, 0o640); os.chown(tmp, 0, grp.getgrnam(APP_GROUP).gr_gid); os.replace(tmp, f)", ''),
                         # 2026-12-09: Stand eines Cloud-Imports (ghostnode speicher import) – kein Gegenstück in BASE
                         ("SPI_JSON = S + '/speicher-import.json'", "            'check': {k: num(ck.get(k)) for k in ('time', 'rc', 'ok', 'missing', 'differ', 'errors', 'src_count', 'src_bytes', 'dst_count', 'dst_bytes')}}", '')], [
+    # 2026-12-25: Ergebnis des Rückspiel-Tests (ghostnode backup test)
+    ("BACKUP_RESTORETEST = S + '/backup-restoretest.status'   # „ghostnode backup test“\n", ''),
+    ('def backup_verify_info(path=None):\n    st = {}\n    try:\n        for l in open(path or BACKUP_VERIFY).read(4096).splitlines():', 'def backup_verify_info():\n    st = {}\n    try:\n        for l in open(BACKUP_VERIFY).read(4096).splitlines():'),
+    ("    r = backup_verify_info(BACKUP_RESTORETEST)\n    if r: out['restoretest'] = r\n", ''),
     # 2026-12-21: Agent-Zeitgrenze fürs Backup 5 h (Mailcow mit Postfächern bis 4 h)
     ("ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 18000),   # 5 h: Mailcow mit Postfächern darf bis 4 h (MCOW_BACKUP_TIMEOUT), dazu Cloud-Ziele",
      "ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 7200),   # 2 h: mit mehreren Cloud-Zielen dauert das Hochladen großer Backups länger"),
