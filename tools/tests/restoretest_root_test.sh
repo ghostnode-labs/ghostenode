@@ -23,7 +23,7 @@ DB_ENGINE=mariadb; DB_NAME=gn_live; CONF=$CONF_DIR/setup.conf; mkdir -p "$BACKUP
 
 # ---- MariaDB (echt, wenn vorhanden – sonst Attrappe)
 REAL=0
-if command -v mariadbd >/dev/null 2>&1 && command -v mariadb-install-db >/dev/null 2>&1; then
+if [ -z "${GN_TEST_OHNE_DB:-}" ] && command -v mariadbd >/dev/null 2>&1 && command -v mariadb-install-db >/dev/null 2>&1; then
     mariadb-install-db --no-defaults --user="$(id -un)" --datadir="$T/db" --auth-root-authentication-method=socket >"$T/install.log" 2>&1
     mysql() { command mysql --socket="$T/m.sock" "$@"; }   # sonst gewinnt der Socket aus /etc/mysql/my.cnf
     mariadbd --no-defaults --user="$(id -un)" --datadir="$T/db" --socket="$T/m.sock" --skip-networking --log-bin="$T/db/binlog" >"$T/mariadb.log" 2>&1 &
@@ -33,6 +33,9 @@ if command -v mariadbd >/dev/null 2>&1 && command -v mariadb-install-db >/dev/nu
     t $REAL "eigener MariaDB-Server läuft"
 fi
 [ "$REAL" = 1 ] || mysql() { case "$*" in *@@datadir*) echo "$T" ;; *-e*LIKE*) echo gn_users ;; *-e*information_schema.tables*) echo 3 ;; *-e*'COUNT(*)'*) echo 2 ;; *) cat >/dev/null ;; esac; }
+if [ "$REAL" = 0 ]; then   # der Dump-Client läuft als eigenes Programm (nobody): dieselbe Attrappe auch im PATH, sonst antwortet ein fremder mysql-Client
+    mkdir -p "$T/bin"; printf '#!/bin/sh\ncat >/dev/null\n' > "$T/bin/mysql"; chmod 755 "$T/bin" "$T/bin/mysql"; PATH=$T/bin:$PATH
+fi
 
 # ---- Teile bauen
 mk_teile() {   # mk_teile ORDNER

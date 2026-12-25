@@ -37,6 +37,15 @@
         });
     });
 
+    // Restzeit läuft mit (ab dem Laden gezählt, unabhängig von der Uhr des Geräts)
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rest]'), function (el) {
+        var end = Date.now() + 1000 * Number(el.getAttribute('data-rest'));
+        setInterval(function () {
+            var m = Math.max(0, Math.ceil((end - Date.now()) / 60000));
+            el.textContent = (m >= 60 ? Math.floor(m / 60) + ' h ' : '') + (m % 60) + ' min';
+        }, 15000);
+    });
+
     // Stand prüfen; nie neu laden, solange ein Schlüssel angezeigt wird oder jemand etwas eintippt
     if (document.body.hasAttribute('data-still')) return;
     var sig = document.body.getAttribute('data-sig');

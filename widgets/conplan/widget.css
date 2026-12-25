@@ -1,13 +1,14 @@
-.wg-type-con .cw { display: block; color: inherit; text-decoration: none; }
-.wg-type-con .cw-top { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
-.wg-type-con .cw-ic { font-size: 2.4rem; }
-.wg-type-con .cw-big { display: block; font-size: 1.8rem; color: var(--accent-gold); line-height: 1.1; }
-.wg-type-con .cw-big small { font-size: 0.85rem; color: var(--text-muted); }
-.wg-type-con .cw-top small { font-size: 0.75rem; color: var(--text-muted); }
-.wg-type-con .cw-row { display: flex; justify-content: space-between; font-size: 0.8rem; padding: 3px 0; color: var(--text-main); }
-.wg-type-con .cw-row span { color: var(--text-muted); }
-.wg-type-con .cw-row.warn { color: var(--accent-gold); }
-.wg-type-con .cw-bar { height: 6px; background: rgba(56, 213, 230, 0.1); margin: 2px 0 6px; }
-.wg-type-con .cw-bar i { display: block; height: 100%; background: var(--accent-green); }
-.wg-type-con .cw-bar i.warn { background: var(--accent-gold); }
-.wg-type-con .cw-bar i.over { background: var(--accent-red); }
+.wg-type-conplan .cw { display: block; color: inherit; text-decoration: none; }
+.wg-type-conplan .cw-top { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.wg-type-conplan .cw-ic { font-size: 1.8rem; }
+.wg-type-conplan .cw-name { display: block; }
+.wg-type-conplan .cw small { display: block; font-size: .75rem; color: var(--text-muted); }
+.wg-type-conplan .cw-head { margin-bottom: 8px; }
+.wg-type-conplan .cw-big { display: block; font-size: 1.8rem; color: var(--accent-gold); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.wg-type-conplan .cw-head.over .cw-big { color: var(--accent-red); }
+.wg-type-conplan .cw-row { display: flex; justify-content: space-between; gap: 6px; font-size: .8rem; padding: 3px 0; color: var(--text-main); }
+.wg-type-conplan .cw-row.warn { color: var(--accent-gold); justify-content: flex-start; flex-wrap: wrap; }
+.wg-type-conplan .cw-bar { height: 6px; background: rgba(56, 213, 230, 0.1); margin: 2px 0 6px; }
+.wg-type-conplan .cw-bar i { display: block; height: 100%; background: var(--accent-green); }
+.wg-type-conplan .cw-bar i.warn { background: var(--accent-gold); }
+.wg-type-conplan .cw-bar i.over { background: var(--accent-red); }

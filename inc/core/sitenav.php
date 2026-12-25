@@ -36,7 +36,7 @@ const SITENAV_GROUPS = [
     'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['community.php', '@chat', '@social', '@pixel', 'events.php', 'live.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'avatarbasen.php', 'spaces.php', 'discord.php', 'ghostbot.php', 'socialbot.php', 'medien.php', 'furhub.php']],
     'creator'   => ['🎨', 'Creator', 'Für alle, die Avatare, Welten und Kunst bauen', ['poster.php', 'market.php', 'tutorials.php', 'assets.php', 'creator.php', 'creatorboard.php', '2VRchat.php', 'newsletter.php']],
     'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', '@gdocs', 'nexus.php', 'downloads.php', 'd2nexus.php', 'gamehub.php', 'ghostmovie.php', '@panel', 'fdroid.php', 'api.php']],
-    'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php']],
+    'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php', 'planer.php']],
     'help'      => ['💡', 'Hilfe & Infos', 'Anleitungen, Rückmeldungen, Regeln', ['doku.php', 'hilfe.php', 'feedback.php', 'antrag.php', 'moderation.php', 'design.php', 'infrastruktur.php', 'transparenz.php', 'lizenzen.php', 'datenschutz.php', 'impressum.php']],
     'tools'     => ['🧰', 'Werkzeuge', 'Links und Helfer', ['ghostsearch.php', 'upload.php', 'links.php', 'uebersetzer.php', '1linkseite.php', 'linkcheck.php', 'backup.php']],
 ];
@@ -58,7 +58,7 @@ const SITENAV_SHORT = [
     'doku.php' => 'Anleitung zu den Apps', 'hilfe.php' => 'Anleitungen und Hilfe-Artikel mit Suche', 'feedback.php' => 'Ideen und Fehler melden', 'antrag.php' => 'Tickets und Anträge an das Team', 'moderation.php' => 'Entscheidungen zu deinen Inhalten',
     'design.php' => 'Farben, Schrift, Bausteine', 'datenschutz.php' => 'Datenschutzerklärung', 'impressum.php' => 'Anbieter, Kontakt, Geltungsbereich', 'infrastruktur.php' => 'Wo wir laufen: Server und Speicher', 'upload.php' => 'Bilder hochladen und teilen', 'links.php' => 'Kurzlinks und QR-Codes', 'uebersetzer.php' => 'Texte übersetzen', 'live.php' => 'Der Livestream', 'ghostsearch.php' => 'Suchen mit der Maschine deiner Wahl', '1linkseite.php' => 'Tools, News und Ressourcen', 'linkcheck.php' => 'Links der Hubs prüfen',
     'transparenz.php' => 'Dienste, Open Source und US-Anbieter', 'lizenzen.php' => 'Übernommenes mit Herkunft und Lizenz', 'community.php' => 'Profil, Freunde, Gruppen, Clubs, Events',
-    'backup.php' => 'Daten als ZIP sichern', 'budget.php' => 'Monatsbudget und Sparziele', 'conplan.php' => 'Con-Budget und Planung',
+    'backup.php' => 'Daten als ZIP sichern', 'budget.php' => 'Monatsbudget und Sparziele', 'planer.php' => 'Cons, Reisen und Vorhaben planen',
 ];
 
 /**
@@ -262,7 +262,7 @@ function a11y_fix(string $buf): string {
 }
 
 /** Seiten, deren erste h1 ihr Bild bekommt (nicht: Seiten, die das selbst tun, oder deren h1 ein Inhalt ist) und Seiten, deren Kartentitel Bilder bekommen */
-const SITENAV_NO_H1 = ['page.php', 'admin.php', 'community.php', 'me.php', 'conplan.php', 'ghostmovie.php', 'u.php', 'event.php', 'oauth.php'];
+const SITENAV_NO_H1 = ['page.php', 'admin.php', 'community.php', 'me.php', 'planer.php', 'ghostmovie.php', 'u.php', 'event.php', 'oauth.php'];
 const SITENAV_CARD_HEADS = ['admin.php', 'me.php', 'dashboard.php'];
 function sitenav_heads(string $body, string $page): string {
     $h1 = in_array($page, SITENAV_NO_H1, true) ? '' : (string)gn_img_key($page);
