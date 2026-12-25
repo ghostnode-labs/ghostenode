@@ -13,7 +13,7 @@ PHP-Dashboard ohne Framework. Datenbank wahlweise **SQLite** (ohne Einrichtung) 
 | `index.php` | Startseite: listet alle Seiten automatisch, Websuche + lokale Suche über **alle** Hub-Links |
 | `1linkseite.php`, `2VRchat.php` | Link-Hubs mit Live-Suche (die Hüter-Zentrale steckt seit der Fusion in `d2nexus.php`, `3hueter-Zentrale.php` leitet per 301 dorthin) |
 | `budget.php` | Monatsbudget mit Fixkosten-/Abo-Vorlagen, CSV-Import (z. B. Revolut) und Archiv |
-| `conplan.php` | Con-Rechner: mehrere Cons, Ausgaben, Abrechnung unter Mitreisenden, Rechner, Zeitplan, Packliste, Wunschliste, Vergleich |
+| `planer.php` | GhostPlaner: Cons, Reisen, Events, Alltag – Ausgaben, Abrechnung, Zeitplan, Aufgaben, Packliste, Kalender-Abo |
 | `feed.php` | RSS/Atom-Feed-Sammler mit Cache (15 Min.) und Countdown |
 | `countdown.php` | Beliebig viele Countdowns (auch jährlich wiederkehrend), Haupt-Countdown für Feed & Startseite, Kalender-Export (.ics) |
 | `ghostsearch.php` | GhostSearch: Suchfeld mit freier Wahl der Suchmaschine (der Begriff geht zur Prüfung kurz an unseren Server, wird nicht gespeichert); eigene Suche (SearXNG, `ghostnode search`) nur für die Besitzerin bzw. Einzelfreigaben |
@@ -528,28 +528,38 @@ wird pro Benutzer im Protokoll vermerkt. Suchmaschinen werden per `noindex` ausg
 - **Privatsphäre**: Bilder optional über den eigenen Server laden (signierter Proxy, nur bekannte Bilder-Hosts).
   **Panik-Taste** `⇧ + P` springt sofort zur Startseite.
 
-## Con-Rechner (`conplan.php`)
+## GhostPlaner (`planer.php`, früher Con-Rechner)
 
-Private Seite der Besitzerin. Alle Beträge werden in ganzen Cent gerechnet; die Daten liegen je Konto getrennt.
+Für alle angemeldeten Mitglieder (Recht `planer.use`, Standard an; keine Vorteile für Supporter). Jedes Konto sieht nur Eigenes,
+auch die Verwaltung bekommt fremde Pläne in keiner Ansicht; „Ansicht als Rolle“ zeigt keine echten Daten. Planarten **Con, Reise,
+Event, Alltag/Projekt** mit gemeinsamem Kern (Kosten, Personen, Zeitplan, Packliste, Aufgaben, Notizen) und je Art passenden
+Reitern und Vorlagen. Start-Ansicht mit Suche, Archiv und Duplizieren. Alle Beträge werden in ganzen Cent gerechnet.
+`conplan.php` leitet auf die neue Adresse um.
 
+- **Aufgaben** je Plan: fällig, zuständig (freier Name), Wiederholung (täglich bis jährlich).
+- **Zeitplan** mit Adresse, Buchungsnummer und Link je Punkt; **Reiter Bahn**: aus der Bahn-Suche (`bahn.php`, „In einen Plan
+  übernehmen“) kommen Fahrten als Reiseabschnitte (signierte Übergabe, Format `ghostnode.reise`); bei ausgeschalteter Suche
+  verschwindet der Reiter, die Daten bleiben.
+- **Kalender-Abo** je Konto (ICS): geheime, widerrufbare Adresse, gespeichert wird nur die Prüfsumme, Standard aus, Grenze je Minute.
 - **Schnellstart „Was kostet mich die Con?“**: Con aus der Liste oder frei, Daten, Personen, Zimmer, Anreise (Bahn, Flug, Auto), Ticket,
   Essen, Dealers-Den-Limit, Puffer → Gesamtsumme, je Person, je Tag; mit einem Klick als geplante Ausgaben übernehmen; Werte früherer Cons als Vorschlag.
 - **Übersicht** mit einer Hauptaussage (vor der Con „Du brauchst noch …“ mit Monatsrate, während der Con „Heute noch …“, danach „Gekostet“),
   vier Kennzahlen, „Als Nächstes“ (Fälligkeiten, Stornofristen, Packliste, Ausgleich), Plan gegen Wirklichkeit je Kategorie, Prognose mit Puffer.
 - **Ausgaben** (*geplant / gebucht-offen / bezahlt*): Anzahlungen und Teilzahlungen, kostenlos stornierbar bis, Pfand/Kaution (zählt getrennt),
   Aufteilung gleich / Anteile / feste Beträge / Prozent, je Nacht oder Tag, Bearbeiten in der Liste, Rückgängig nach dem Löschen.
-- **Fremdwährung**: Vorgabe-Kurs je Währung und Con, je Ausgabe der Kurs am Zahltag; bezahlte Ausgaben ändern sich nicht mehr.
+- **Fremdwährung**: Vorgabe-Kurs je Währung und Plan, je Ausgabe der Kurs am Zahltag; bezahlte Ausgaben ändern sich nicht mehr.
   Fehlt ein Kurs, wird die Ausgabe nicht gerechnet und deutlich gemeldet. Kurse von Hand, auf Wunsch als EZB-Vorschlag (frankfurter.app).
 - **Ausgleich**: „wer schuldet wem“ nur aus wirklich Bezahltem, getrennt davon die Vorschau nach allen offenen Zahlungen; erledigte
   (auch teilweise) Zahlungen mit Verlauf; Text zum Verschicken.
 - **Vor Ort (Handy)**: Schnellerfassung mit Kategorie-Knöpfen, Tagesbudget (Unverbrauchtes verteilt sich auf die Resttage), Leiste unten.
 - **Rechner** und „Was wäre wenn“, **Zeitplan** (Überschneidungen, Jetzt/Als Nächstes, `.ics`), **Packliste** (Vorlagen, eigene Vorlagen,
   Menge, Hin- und Rückreise getrennt), **Wunschliste**, **Notizen**, **Vergleich** (je Nacht, je Tag, je Kategorie).
-- **Als Vorlage +1 Jahr** (29.02. → 28.02.), Countdown, Kalender, ein verlinkter Posten im Budget.
+- **Als Vorlage +1 Jahr** (29.02. → 28.02.), Countdown, Kalender, ein verlinkter Posten im Budget (nur mit Budget-Recht).
 - **Export/Import**: JSON (mit Prüfung und Vorschau, überschreibt nie), CSV (gegen Formel-Einschleusung), ICS, Druckansicht.
-- **Speicher**: `data/json/conplan_u<Konto>.json`, Laden–Ändern–Speichern unter Sperre, Obergrenzen je Konto. Ansehen schreibt nichts.
-  Der Bestand aus `con_data.json` (und `archive/con_*.json`) wird beim ersten Speichern übernommen; die alte Datei bleibt liegen,
-  zusätzlich entsteht `con_data.json.v2-backup` (bzw. `.v1-backup`).
+- **Speicher**: Tabellen `planer_accounts`, `planer_plans`, `planer_feeds` (SQLite und MariaDB), damit spätere gemeinsame Pläne nur
+  eine Mitgliedertabelle brauchen; Speichern unter Sperre in einer Transaktion, Obergrenzen je Konto und je Minute. Ältere
+  Dateien (`data/json/conplan_u<Konto>.json`, bei der Besitzerin auch `con_data.json` und `archive/con_*.json`) werden beim ersten
+  Speichern übernommen und bleiben liegen (dazu `.v1-backup`/`.v2-backup`). Löschen des Kontos und die Datenauskunft erfassen alles.
 - Aufbau: `inc/modules/conplan.php` + `inc/modules/conplan/` (Speichern, Rechnen, Zugang, Aktionen, Export/Import, Ansichten).
 
 ## GhostDrop (`upload.php`, `https://up.<domain>`)

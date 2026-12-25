@@ -236,7 +236,7 @@ function con_counts(array $data): array {
 function con_check_limits(array $before, array $after, int $sizeBefore, int $sizeAfter): void {
     $a = con_counts($before); $b = con_counts($after);
     foreach (CON_LIMITS as $k => $max) if ($b[$k] > $max && $b[$k] > $a[$k]) throw new InvalidArgumentException('Obergrenze erreicht – bitte zuerst etwas löschen.');
-    if ($sizeAfter > CON_MAX_ACCOUNT_BYTES && $sizeAfter > $sizeBefore) throw new InvalidArgumentException('Der Speicherplatz des Con-Rechners ist voll – bitte zuerst etwas löschen.');
+    if ($sizeAfter > CON_MAX_ACCOUNT_BYTES && $sizeAfter > $sizeBefore) throw new InvalidArgumentException('Der Speicherplatz im GhostPlaner ist voll – bitte zuerst etwas löschen.');
 }
 
 /**

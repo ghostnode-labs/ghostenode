@@ -1,4 +1,4 @@
-// Con-Rechner (conplan.php) – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch. Bauen: php tools/i18n-build.php
+// GhostPlaner (planer.php) – Deutsch<TAB>Englisch<TAB>Französisch<TAB>Japanisch. Bauen: php tools/i18n-build.php
 (noch nicht gebucht)	(not booked yet)	(pas encore réservé)	（未予約）
 (# € noch nicht gebucht)	(# € not booked yet)	(# € pas encore réservé)	（# € 未予約）
 von # €	of # €	sur # €	（計 # €）
@@ -305,6 +305,7 @@ Favorit (will ich auf keinen Fall verpassen)	Favorite (I don't want to miss it)	
 Was?	What?	Quoi ?	内容
 Datei (höchstens 2 MB)	File (2 MB max)	Fichier (2 Mo max.)	ファイル（2MBまで）
 Zuerst kommt eine Vorschau. Vorhandene Cons werden nie überschrieben.	A preview comes first. Existing conventions are never overwritten.	Un aperçu s'affiche d'abord. Les conventions existantes ne sont jamais écrasées.	まずプレビューを表示します。既存のコンは上書きされません。
+Vorschau	Preview	Aperçu	プレビュー
 Schnellerfassung	Quick entry	Saisie rapide	クイック入力
 Strg+Enter speichert	Ctrl+Enter saves	Ctrl+Entrée enregistre	Ctrl+Enterで保存
 Con-Rechner	Con planner	Calculateur de convention	コン計算ツール
@@ -381,3 +382,99 @@ Bild	Image	Image	画像
 Trennlinie	Divider	Séparateur	区切り線
 Formatierungshilfe	Formatting help	Aide de mise en forme	書式ヘルプ
 Skripte & Event-Handler werden automatisch entfernt.	Scripts & event handlers are removed automatically.	Les scripts et gestionnaires d'événements sont retirés automatiquement.	スクリプトとイベント属性は自動で削除されます。
+GhostPlaner //	GhostPlanner //	GhostPlanner //	GhostPlanner //
+Meine Pläne	My plans	Mes projets	マイプラン
+Cons, Reisen, Events und Alltag – nur für dich sichtbar.	Conventions, trips, events and everyday projects – visible only to you.	Conventions, voyages, événements et quotidien – visibles par toi seul·e.	コン、旅行、イベント、日常の計画。自分だけに表示されます。
+Neuer Plan	New plan	Nouveau projet	新しいプラン
+Planer für alle pausieren	Pause planner for everyone	Mettre le planificateur en pause pour tous	全員のプランナーを一時停止
+Planer für alle einschalten	Turn planner on for everyone	Réactiver le planificateur pour tous	全員のプランナーを再開
+Den Planer für alle außer der Verwaltung ausschalten?	Turn the planner off for everyone except administration?	Désactiver le planificateur pour tous sauf l'administration ?	管理者以外のプランナーを停止しますか？
+Alle Arten	All types	Tous les types	すべての種類
+Reise	Trip	Voyage	旅行
+Event	Event	Événement	イベント
+Alltag & Projekt	Everyday & project	Quotidien et projet	日常・プロジェクト
+Archiv zeigen	Show archive	Afficher les archives	アーカイブを表示
+Kein Plan passt zur Suche.	No plan matches your search.	Aucun projet ne correspond.	該当するプランはありません。
+Noch kein Plan. Fang mit einer Vorlage an.	No plan yet. Start with a template.	Aucun projet. Commence avec un modèle.	プランはまだありません。テンプレートから始めましょう。
+Kalender-Abo	Calendar subscription	Abonnement calendrier	カレンダー購読
+Alle nicht archivierten Pläne mit Programm, fälligen Aufgaben und Zahlungen als Abo für den Handy-Kalender. Wer die Adresse kennt, kann die Termine lesen. Standard ist aus.	All non-archived plans with schedule, due tasks and payments as a subscription for your phone calendar. Anyone who knows the address can read the dates. Off by default.	Tous les projets non archivés avec programme, tâches et paiements à échéance, en abonnement pour le calendrier du téléphone. Toute personne connaissant l'adresse peut lire les dates. Désactivé par défaut.	アーカイブしていない全プランの予定・期限のあるタスクと支払いをスマホのカレンダーで購読できます。アドレスを知る人は予定を読めます。初期設定はオフです。
+Ausgeschaltet.	Turned off.	Désactivé.	オフです。
+Kalender-Abo einschalten	Turn on calendar subscription	Activer l'abonnement calendrier	カレンダー購読を有効にする
+Neue Adresse erzeugen	Create new address	Créer une nouvelle adresse	新しいアドレスを作成
+Die bisherige Adresse gilt dann nicht mehr.	The previous address will stop working.	L'ancienne adresse ne fonctionnera plus.	以前のアドレスは使えなくなります。
+Das Abo ausschalten? Die Adresse gilt dann nicht mehr.	Turn off the subscription? The address will stop working.	Désactiver l'abonnement ? L'adresse ne fonctionnera plus.	購読を停止しますか？アドレスは使えなくなります。
+Deine Adresse (nur jetzt sichtbar, gespeichert wird nur eine Prüfsumme)	Your address (visible only now, only a checksum is stored)	Ton adresse (visible seulement maintenant, seule une empreinte est enregistrée)	あなたのアドレス（今だけ表示。保存されるのはハッシュ値のみ）
+Eingeschaltet seit	Turned on since	Activé depuis	有効化した日
+Neue Kalender-Adresse erzeugt. Sie wird nur jetzt angezeigt.	New calendar address created. It is shown only now.	Nouvelle adresse calendrier créée. Elle n'est affichée que maintenant.	新しいカレンダーアドレスを作成しました。今だけ表示されます。
+Kalender-Adresse widerrufen.	Calendar address revoked.	Adresse calendrier révoquée.	カレンダーアドレスを無効にしました。
+Pläne durchsuchen …	Search plans …	Rechercher des projets …	プランを検索 …
+Pläne durchsuchen	Search plans	Rechercher des projets	プランを検索
+Planart	Plan type	Type de projet	プランの種類
+Duplizieren	Duplicate	Dupliquer	複製
+Archivieren	Archive	Archiver	アーカイブする
+archiviert	archived	archivé	アーカイブ済み
+Diesen Plan mit allen Ausgaben, Zeitplan und Listen wirklich löschen?	Really delete this plan with all expenses, schedule and lists?	Vraiment supprimer ce projet avec toutes ses dépenses, son programme et ses listes ?	支出・予定・リストを含むこのプランを削除しますか？
+Mit Vorlage (Packliste und Aufgaben)	With template (packing list and tasks)	Avec modèle (liste de bagages et tâches)	テンプレート付き（持ち物とタスク）
+Zuerst kommt eine Vorschau. Vorhandene Pläne werden nie überschrieben.	A preview comes first. Existing plans are never overwritten.	Un aperçu s'affiche d'abord. Les projets existants ne sont jamais écrasés.	まずプレビューが表示されます。既存のプランは上書きされません。
+← ALLE PLÄNE	← ALL PLANS	← TOUS LES PROJETS	← すべてのプラン
+Als Haupt-Plan zeigen	Show as main plan	Afficher comme projet principal	メインのプランにする
+In den Webseiten-Kalender	Add to website calendar	Ajouter au calendrier du site	サイトのカレンダーに追加
+Der Termin ist für alle sichtbar, die private Termine sehen dürfen. Eintragen?	The date is visible to everyone allowed to see private dates. Add it?	La date est visible par toute personne autorisée à voir les dates privées. L'ajouter ?	この予定は非公開予定を閲覧できる人に表示されます。追加しますか？
+Diesen Plan als JSON	This plan as JSON	Ce projet en JSON	このプランをJSONで
+Plan löschen	Delete plan	Supprimer le projet	プランを削除
+Plan bearbeiten	Edit plan	Modifier le projet	プランを編集
+Aufgaben	Tasks	Tâches	タスク
+Aufgaben aus Vorlage	Tasks from template	Tâches du modèle	テンプレートのタスク
+Aufgabe erledigt	Task done	Tâche terminée	タスク完了
+Aufgabe löschen?	Delete task?	Supprimer la tâche ?	タスクを削除しますか？
+Zuständig	Assigned to	Responsable	担当
+jeden Tag	every day	chaque jour	毎日
+jede Woche	every week	chaque semaine	毎週
+jeden Monat	every month	chaque mois	毎月
+jedes Jahr	every year	chaque année	毎年
+# offen	# open	# ouvertes	未完了 #
+zuletzt erledigt	last done	dernière fois	前回完了
+überfällig seit	overdue since	en retard depuis	期限超過
+Die erste Ausgabe eintragen, dann rechnet der Planer mit.	Add the first expense and the planner will calculate.	Saisis la première dépense et le planificateur calculera.	最初の支出を入力すると計算されます。
+Pläne gesamt	All plans	Total des projets	全プラン合計
+Kosten je Plan	Cost per plan	Coût par projet	プランごとの費用
+Je Plan, je Nacht, je Tag	Per plan, per night, per day	Par projet, par nuit, par jour	プラン・泊・日ごと
+Plan	Plan	Projet	プラン
+Pläne	Plans	Projets	プラン
+Kurse dieses Plans (1 Einheit = … €)	Rates for this plan (1 unit = … €)	Taux de ce projet (1 unité = … €)	このプランの為替レート（1単位＝…€）
+Buchungsnummer	Booking number	Numéro de réservation	予約番号
+Buchungsnummer:	Booking number:	Numéro de réservation :	予約番号：
+Link ↗	Link ↗	Lien ↗	リンク ↗
+Noch keine Verbindung. In der Bahn-Suche bei einer Verbindung „In einen Plan übernehmen“ wählen.	No connection yet. In the rail search, choose “Add to a plan” on a connection.	Aucun trajet. Dans la recherche ferroviaire, choisis « Ajouter à un projet ».	接続はまだありません。鉄道検索で「プランに追加」を選んでください。
+Diesen Abschnitt entfernen?	Remove this leg?	Retirer ce tronçon ?	この区間を削除しますか？
+Fahrplandaten: Transitous. Zeiten können sich ändern – vor der Fahrt noch einmal prüfen.	Timetable data: Transitous. Times can change – check again before you travel.	Données horaires : Transitous. Les horaires peuvent changer – vérifie avant le départ.	時刻表データ：Transitous。時刻は変わることがあります。出発前に再確認してください。
+In welchen Plan?	Into which plan?	Dans quel projet ?	追加先のプラン
+Neuer Reiseplan	New trip plan	Nouveau projet de voyage	新しい旅行プラン
+In einen Plan übernehmen	Add to a plan	Ajouter à un projet	プランに追加
+Verbindung in den Plan übernommen.	Connection added to the plan.	Trajet ajouté au projet.	接続をプランに追加しました。
+Diese Reise kann nicht gelesen werden.	This journey cannot be read.	Ce trajet est illisible.	この行程は読み込めません。
+Die Bahn-Suche ist gerade ausgeschaltet.	The rail search is currently turned off.	La recherche ferroviaire est désactivée.	鉄道検索は現在オフです。
+Ansicht als Rolle: hier stehen keine echten Daten, geändert wird nichts.	View as role: no real data here, nothing is changed.	Vue en tant que rôle : aucune donnée réelle, rien n'est modifié.	ロール表示：実データは表示されず、何も変更されません。
+Dieser Plan ist jetzt der Haupt-Plan (Dashboard und Widget).	This plan is now the main plan (dashboard and widget).	Ce projet est désormais le principal (tableau de bord et widget).	このプランがメインになりました（ダッシュボードとウィジェット）。
+Erledigt – die nächste Fälligkeit steht schon drin.	Done – the next due date is already in.	Fait – la prochaine échéance est déjà inscrite.	完了しました。次の期限はすでに登録されています。
+Plan angelegt.	Plan created.	Projet créé.	プランを作成しました。
+Plan gelöscht.	Plan deleted.	Projet supprimé.	プランを削除しました。
+Plan wiederhergestellt.	Plan restored.	Projet restauré.	プランを復元しました。
+Aufgabe nicht gefunden.	Task not found.	Tâche introuvable.	タスクが見つかりません。
+Bitte eine Aufgabe eintragen.	Please enter a task.	Saisis une tâche.	タスクを入力してください。
+Dafür fehlt dir das Recht.	You do not have permission for this.	Tu n'as pas le droit de faire ceci.	この操作の権限がありません。
+Das ist keine gültige Planer-Datei.	This is not a valid planner file.	Ce n'est pas un fichier valide du planificateur.	有効なプランナーファイルではありません。
+Diesen Plan gibt es nicht mehr.	This plan no longer exists.	Ce projet n'existe plus.	このプランは存在しません。
+In der Datei ist kein Plan.	The file contains no plan.	Le fichier ne contient aucun projet.	ファイルにプランがありません。
+Zu viele Änderungen in kurzer Zeit – bitte eine Minute warten.	Too many changes in a short time – please wait a minute.	Trop de modifications en peu de temps – patiente une minute.	短時間の変更が多すぎます。1分お待ちください。
+Die Planer-Daten konnten nicht gespeichert werden.	The planner data could not be saved.	Les données n'ont pas pu être enregistrées.	プランのデータを保存できませんでした。
+Die Planer-Daten sind beschädigt – es wird nichts überschrieben. Bitte aus einer Sicherung wiederherstellen.	The planner data is damaged – nothing is overwritten. Please restore it from a backup.	Les données sont endommagées – rien n'est écrasé. Restaure-les depuis une sauvegarde.	データが壊れています。上書きはしません。バックアップから復元してください。
+Die Planer-Daten sind nicht lesbar.	The planner data cannot be read.	Les données sont illisibles.	データを読み込めません。
+Speichern gerade nicht möglich – bitte noch einmal versuchen.	Saving is not possible right now – please try again.	Enregistrement impossible pour l'instant – réessaie.	現在保存できません。もう一度お試しください。
+Sicherungskopie konnte nicht angelegt werden – nichts geändert.	The backup copy could not be created – nothing changed.	La copie de sauvegarde n'a pas pu être créée – rien n'a changé.	バックアップを作成できないため、変更していません。
+Kein Konto angegeben.	No account given.	Aucun compte indiqué.	アカウントが指定されていません。
+Tag #	Day #	Jour #	#日目
+Aufgabe bis #	Task due #	Tâche avant le #	タスク期限 #
+Tabelle je Plan	Table per plan	Tableau par projet	プランごとの表
+Event-Kram	Event stuff	Affaires d'événement	イベント用品
+Der Speicherplatz im GhostPlaner ist voll – bitte zuerst etwas löschen.	Your GhostPlanner storage is full – please delete something first.	L'espace GhostPlanner est plein – supprime d'abord quelque chose.	GhostPlannerの容量がいっぱいです。先に何か削除してください。
