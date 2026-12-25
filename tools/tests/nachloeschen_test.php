@@ -79,7 +79,7 @@ $altzip = DATA_DIR . '/backups/auto_' . date('Y-m-d', time() - 300 * 86400) . '_
 t(kl_protokoll_frist(14) >= 14 + 300 + 7, '… auch wenn die Datei frisch kopiert wurde (Datum im Namen)'); unlink($altzip);
 $leer(); kl_protokoll_schreiben(77, '2020-01-01 00:00:00', time() - 99 * 86400); kl_protokoll_schreiben(78, '2020-01-01 00:00:00', time() - 101 * 86400);
 [$rc, $out] = $run('abgleich --tage=21', '');
-t(str_contains($out, "77\t") && !str_contains($out, "78\t") && !glob(kl_protokoll_dir() . '/78-*'), '22 Tage alt bleibt, erst nach 100 Tagen weg: ' . trim($out));
+t(preg_match('/^77\t/m', $out) && !preg_match('/^78\t/m', $out) && !glob(kl_protokoll_dir() . '/78-*'), '22 Tage alt bleibt, erst nach 100 Tagen weg: ' . trim($out));
 
 // unplausible Angaben
 $leer(); $j = time();
