@@ -507,6 +507,7 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
             require_once __DIR__ . '/gwfmod.php'; $own = gwf_comm_own($who, (int)$x['id']);
             $keep = gwf_comm_before_delete((int)$x['id'], $own);
             $db->prepare("UPDATE comm_posts SET status = 'deleted'" . ($keep ? '' : ", text = '', media = '[]'") . ', rating = ? WHERE id = ?')->execute([nc_post_is18($x) ? 'nsfw' : 'sfw', (int)$x['id']]);   // wie nc_delete
+            nc_media_drop(nc_media_ids((string)$x['media']));
             gwf_comm_decided((int)$x['id'], 'delete', nc_mod18($who), $who);
             $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = 'delete' WHERE post_id = ? AND status = 'open'")->execute([$me, (int)$x['id']]);
             try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', (int)$x['id'], false, 'app'); } catch (Throwable $e) { /* egal */ }
@@ -1005,6 +1006,7 @@ function rm_enc_report_done(array $who, int $roomId, int $id): void {
 // ---------- Community-Raum gelöscht ----------
 function rm_space_gone(int $sid): void {
     $db = rm_db();
+    $pics = nc_media_of('room_id IN (SELECT id FROM comm_rooms WHERE space_id = ?)', [$sid]);
     $st = $db->prepare('SELECT id FROM comm_rooms WHERE space_id = ?'); $st->execute([$sid]);
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) {
         $db->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]' WHERE room_id = ?")->execute([(int)$rid]);
@@ -1013,6 +1015,7 @@ function rm_space_gone(int $sid): void {
     }
     foreach (['comm_roles', 'comm_role_members', 'comm_categories', 'comm_srv_sanctions'] as $t) $db->prepare('DELETE FROM ' . $t . ' WHERE server_id = ?')->execute([$sid]);
     $db->prepare('UPDATE comm_rooms SET archived = 1, pinned = 0 WHERE space_id = ?')->execute([$sid]);
+    nc_media_drop($pics);
 }
 
 // ---------- Datenschutz (me.php) ----------
@@ -1041,7 +1044,9 @@ function rm_delete_vrc(string $vrc): int {
     $st = $db->prepare("SELECT id FROM comm_posts WHERE author = ? AND rating = 'sfw' AND status <> 'deleted'"); $st->execute([$vrc]);
     $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
     $en = $db->prepare("SELECT COUNT(*) FROM comm_room_enc WHERE author = ? AND status = 'visible'"); $en->execute([$vrc]); $ne = (int)$en->fetchColumn(); $en->closeCursor();
+    $pics = nc_media_of("author = ? AND rating = 'sfw'", [$vrc]);
     $db->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]' WHERE author = ? AND rating = 'sfw'")->execute([$vrc]);
+    nc_media_drop($pics);
     $db->prepare("UPDATE comm_room_enc SET status = 'deleted', env = '' WHERE author = ?")->execute([$vrc]);
     foreach (['comm_room_seen', 'comm_role_members'] as $t) $db->prepare('DELETE FROM ' . $t . ' WHERE vrc_id = ?')->execute([$vrc]);
     try { require_once __DIR__ . '/automod.php'; foreach ($ids as $id) am_content_gone('room_msg', $id); } catch (Throwable $e) { /* egal */ }

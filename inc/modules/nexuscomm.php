@@ -15,6 +15,8 @@ require_once __DIR__ . '/nexusacct.php';
 const NC_MAX_TEXT = 2000;
 const NC_MAX_IMG = 5 * 1048576;
 const NC_REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍', '🦊', '🐾'];
+const NC_DRAFT_SECONDS = 86400;            // hochgeladenes Bild ohne Beitrag/Profil: so lange sieht es die Person selbst (und die Bild-Freigabe) und kann es verwenden
+const NC_MEDIA_KEEP = 14 * 86400;          // Aufräumen: Dateien nicht mehr verwendeter Bilder frühestens so lange nach dem Sperren löschen
 const NC_MIMES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];
 
 class NcError extends RuntimeException {}
@@ -103,6 +105,40 @@ function nc_mod_target18(array $in): bool {
     $p = !empty($in['id']) ? nc_post_row((int)$in['id']) : (!empty($in['report']) ? nc_report_post((int)$in['report']) : null);
     $m = !empty($in['media']) && is_string($in['media']) ? nc_media_row($in['media']) : null;
     return ($p && nc_post_is18($p)) || ($m && $m['rating'] !== 'sfw');
+}
+/** Kennungen der moderierenden Person (auch ihre anderen) – [] = nichts ausnehmen (Besitzerin/RootAdmin), null = nicht prüfbar */
+function nc_own_cids(array $who): ?array {
+    require_once __DIR__ . '/gwfmod.php';
+    try { return gwf_exempt($who) ? [] : array_values(array_unique(array_filter(array_map('strtolower', gwf_who_ids($who)[0]), 'strlen'))); }
+    catch (Throwable $e) { error_log('nexus: eigener Fall – ' . get_class($e)); return null; }
+}
+/** eigener Beitrag der Person, zu dem es Meldungen gibt? Darüber entscheidet jemand anderes */
+function nc_own_reported(array $who, array $p): bool {
+    $st = nc_db()->prepare('SELECT COUNT(*) FROM comm_reports WHERE post_id = ?'); $st->execute([(int)$p['id']]);
+    $n = (int)$st->fetchColumn(); $st->closeCursor();
+    if (!$n) return false;
+    $own = nc_own_cids($who);
+    return $own === null || in_array(strtolower((string)$p['author']), $own, true);
+}
+/** Meldungen ohne die über eigene Beiträge */
+function nc_reports_foreign(array $who, array $rows): array {
+    $own = $rows ? nc_own_cids($who) : [];
+    return $own === null ? [] : array_values(array_filter($rows, fn(array $r) => !in_array(strtolower((string)$r['author']), $own, true)));
+}
+/** Protokollzeilen ohne die zu eigenen gemeldeten Beiträgen (samt Notiz und Bildern) */
+function nc_log_foreign(array $who, array $rows): array {
+    $own = $rows ? nc_own_cids($who) : [];
+    if ($own === null) return [];
+    if (!$own) return $rows;
+    $st = nc_db()->prepare('SELECT r.id AS rid, p.id, p.media FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE p.author IN (' . implode(', ', array_fill(0, count($own), '?')) . ')'); $st->execute($own);
+    $posts = []; $reports = []; $media = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $posts[(int)$r['id']] = true; $reports[(int)$r['rid']] = true; foreach (nc_media_ids((string)$r['media']) as $m) $media[$m] = true; }
+    return array_values(array_filter($rows, function (array $l) use ($posts, $reports, $media): bool {
+        $a = (string)$l['action']; $d = (string)$l['detail'];
+        if (strncmp($a, 'Mod: Bild ', 10) === 0) return !isset($media[$d]);
+        if (!preg_match('/^#(\d+)/', $d, $m)) return true;
+        return $a === 'Mod: Meldung erledigt' ? !isset($reports[(int)$m[1]]) : !isset($posts[(int)$m[1]]);
+    }));
 }
 /** Admin-Protokoll der Zentrale: 18+ nur im geschützten 18+-Protokoll (altes Protokoll „🔞 ***“), alles andere wie bisher */
 function nc_mod_audit(bool $is18, string $detail): void {
@@ -498,6 +534,7 @@ function nc_profile(array $who, string $id): array {
 }
 function nc_profile_save(array $who, array $in): array {
     $links = array_values(array_filter(array_map(fn($l) => nc_cut((string)$l, 200), (array)($in['links'] ?? [])), fn($l) => preg_match('#^https://[\w.\-]+(/\S*)?$#', $l)));
+    foreach (['avatar', 'banner'] as $k) if (!empty($in[$k]) && (nc_media_row((string)$in[$k])['status'] ?? '') === 'rejected') $in[$k] = '';   // inzwischen gesperrt: Profil ohne dieses Bild speichern
     foreach (['avatar', 'banner'] as $k) if (!empty($in[$k]) && !nc_media_owned($who, (string)$in[$k], 'sfw')) throw new NcError('Profilbild/Banner muss ein eigenes SFW-Bild sein.');
     $vals = [nc_cut((string)($in['bio'] ?? ''), 1000), nc_cut((string)($in['pronouns'] ?? ''), 40), nc_cut((string)($in['languages'] ?? ''), 100), nc_cut((string)($in['interests'] ?? ''), 300),
         json_encode(array_slice($links, 0, 6)), preg_replace('/[^a-z0-9\-]/', '', (string)($in['theme'] ?? '')), (string)($in['avatar'] ?? ''), (string)($in['banner'] ?? ''),
@@ -564,7 +601,92 @@ function nc_media_row(string $id): ?array {
     $st = nc_db()->prepare('SELECT * FROM comm_media WHERE id = ?'); $st->execute([$id]);
     return $st->fetch(PDO::FETCH_ASSOC) ?: null;
 }
-function nc_media_owned(array $who, string $id, string $rating): bool { $m = nc_media_row($id); return $m && $m['owner'] === $who['vrc_id'] && ($rating === 'nsfw' || $m['rating'] === 'sfw'); }
+function nc_media_owned(array $who, string $id, string $rating): bool { $m = nc_media_row($id); return $m && $m['owner'] === $who['vrc_id'] && ($rating === 'nsfw' || $m['rating'] === 'sfw') && nc_media_usable($m); }
+/** Bildnummern aus der Bildliste eines Beitrags */
+function nc_media_ids(string $json): array {
+    return array_values(array_unique(array_filter((array)json_decode($json ?: '[]', true), fn($m) => is_string($m) && preg_match('/^[0-9a-f]{24}$/D', $m))));
+}
+/** Wo steht das Bild? 2 = in einem vorhandenen Beitrag oder Profil, 1 = nur noch an einem gelöschten Beitrag (dessen Inhalt wegen einer Meldung aufbewahrt wird), 0 = nirgends */
+function nc_media_state(string $id, string $owner = ''): int {
+    $db = nc_db(); $like = '%"' . $id . '"%';
+    if ($owner !== '') {   // der Normalfall über den Index: Bilder verwendet nur, wem sie gehören
+        $st = $db->prepare("SELECT 1 FROM comm_posts WHERE author = ? AND status <> 'deleted' AND media LIKE ? LIMIT 1"); $st->execute([$owner, $like]);
+        $hit = $st->fetchColumn(); $st->closeCursor();
+        if ($hit !== false) return 2;
+    }
+    $st = $db->prepare("SELECT MAX(CASE WHEN status <> 'deleted' THEN 2 ELSE 1 END) FROM comm_posts WHERE media LIKE ?"); $st->execute([$like]);
+    $s = (int)$st->fetchColumn(); $st->closeCursor();
+    if ($s === 2) return 2;
+    $st = $db->prepare('SELECT COUNT(*) FROM comm_profiles WHERE avatar = ? OR banner = ?'); $st->execute([$id, $id]);
+    $n = (int)$st->fetchColumn(); $st->closeCursor();
+    return $n > 0 ? 2 : $s;
+}
+/** frisch hochgeladen und noch nirgends verwendet? ($state aus nc_media_state) */
+function nc_media_draft(array $m, int $state): bool { return $state === 0 && (int)$m['created'] > time() - NC_DRAFT_SECONDS; }
+/** darf das Bild (noch) in einen Beitrag oder ein Profil? Gesperrte und die gelöschter Beiträge nicht */
+function nc_media_usable(array $m): bool {
+    if ($m['status'] === 'rejected') return false;
+    $s = nc_media_state((string)$m['id'], (string)$m['owner']);
+    return $s === 2 || nc_media_draft($m, $s);
+}
+/**
+ * Bilder eines eben gelöschten Beitrags (bzw. zurückgesetzten Profils) sperren und die Dateien entfernen – außer ein anderer vorhandener Beitrag
+ * oder ein Profil verwendet sie noch. Steht das Bild noch am gelöschten Beitrag (Aufbewahrung wegen einer Meldung), bleibt die Datei liegen;
+ * die entfernt dann inc/modules/gwfmod.php.
+ */
+function nc_media_drop(array $ids): void {
+    foreach (array_unique($ids) as $id) {
+        if (!($m = nc_media_row((string)$id))) continue;
+        $s = nc_media_state((string)$m['id'], (string)$m['owner']);
+        if ($s === 2) continue;
+        nc_db()->prepare("UPDATE comm_media SET status = 'rejected' WHERE id = ?")->execute([$m['id']]);
+        if ($s === 0) @unlink(nc_dir() . '/' . $m['id'] . '.bin');
+    }
+}
+/** Bildlisten der Beiträge zu einer Bedingung – vor Sammel-Löschungen merken, danach nc_media_drop() */
+function nc_media_of(string $where, array $args): array {
+    $st = nc_db()->prepare("SELECT media FROM comm_posts WHERE media <> '[]' AND " . $where); $st->execute($args);
+    $out = [];
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $j) foreach (nc_media_ids((string)$j) as $m) $out[$m] = true;
+    return array_keys($out);
+}
+/**
+ * Altbestand (Aufgabe „nexuschat“): je Lauf $max Bilder ansehen. Nirgends mehr verwendet und kein frischer Entwurf → sperren; die Datei geht
+ * NC_MEDIA_KEEP nach dem Sperren, frühestens so lange nach dem ersten Lauf. Was noch an einem Beitrag steht (auch aufbewahrt), bleibt. → [gesperrt, gelöscht]
+ */
+function nc_media_cleanup(int $max = 500, ?int $now = null): array {
+    $now ??= time(); $db = nc_db(); $locked = 0; $gone = 0;
+    $since = (int)setting('nc_media_clean_since', '0');
+    if ($since <= 0) { $since = $now; set_setting('nc_media_clean_since', (string)$now); }
+    $pos = setting('nc_media_clean_pos', '');
+    $st = $db->prepare('SELECT * FROM comm_media WHERE id > ? ORDER BY id LIMIT ' . max(1, $max)); $st->execute([$pos]);
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    if ($rows) {
+        $used = array_flip(nc_media_of('1 = 1', []));
+        foreach ($rows as $m) {
+            if (isset($used[$m['id']]) || (int)$m['created'] > $now - NC_DRAFT_SECONDS) continue;
+            if (nc_media_state((string)$m['id'], (string)$m['owner']) !== 0) continue;   // Profilbild oder eben erst verwendet
+            $f = nc_dir() . '/' . $m['id'] . '.bin';
+            if ($m['status'] !== 'rejected') {
+                $db->prepare("UPDATE comm_media SET status = 'rejected' WHERE id = ?")->execute([$m['id']]);
+                if (is_file($f)) @touch($f, $now);   // ab hier zählt die Frist
+                $locked++;
+            } elseif ($now >= $since + NC_MEDIA_KEEP && is_file($f) && (int)filemtime($f) <= $now - NC_MEDIA_KEEP && @unlink($f)) $gone++;
+        }
+    }
+    set_setting('nc_media_clean_pos', count($rows) < max(1, $max) ? '' : (string)$rows[count($rows) - 1]['id']);
+    return [$locked, $gone];
+}
+/** Kopfzeilen für die Auslieferung: 18+ nie zwischenspeichern, sonst vor jeder Anzeige nachfragen (Gelöschtes verschwindet sofort) → true = 304, nichts senden */
+function nc_media_headers(string $id, string $mime, string $rating): bool {
+    header('Content-Type: ' . $mime); header('X-Content-Type-Options: nosniff');
+    if ($rating !== 'sfw') { header('Cache-Control: private, no-store'); return false; }
+    $tag = '"' . $id . '"';
+    header('Cache-Control: private, no-cache'); header('ETag: ' . $tag);
+    if (trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) !== $tag) return false;
+    http_response_code(304);
+    return true;
+}
 /** Bild ausliefern – mit Zugriffsprüfung (NSFW nur freigegeben, „pending“ nur für Besitzer und Moderatoren) */
 function nc_media_get(array $who, string $id): array {
     $m = nc_media_row($id);
@@ -574,6 +696,9 @@ function nc_media_get(array $who, string $id): array {
     if ($m['rating'] === 'nsfw' && $m['status'] === 'pending' && $m['owner'] !== $who['vrc_id'] && !nc_mod18($who)) throw new NcError('Bild nicht gefunden.');
     if ($m['rating'] === 'nsfw') nc_need_nsfw($who);
     if ($m['status'] === 'pending' && $m['owner'] !== $who['vrc_id'] && !$who['_mod']) throw new NcError('Bild wartet auf Freigabe.');
+    // Beitrag gelöscht → Bild weg, auch wenn die Datei noch liegt; frisch hochgeladen: nur die Person selbst und die Bild-Freigabe
+    $s = nc_media_state((string)$m['id'], (string)$m['owner']);
+    if ($s !== 2 && !(nc_media_draft($m, $s) && ($m['owner'] === $who['vrc_id'] || ($m['status'] === 'pending' && $who['_mod'])))) throw new NcError('Bild nicht gefunden.');
     $f = nc_dir() . '/' . $m['id'] . '.bin';
     if (!is_file($f)) throw new NcError('Bild nicht gefunden.');
     return [$m['mime'], (string)file_get_contents($f), (string)$m['rating']];
@@ -684,7 +809,7 @@ function nc_create(array $who, array $in): array {
     $pending = false;
     foreach ($media as $m) {
         $row = nc_media_row($m);
-        if (!$row || $row['owner'] !== $who['vrc_id']) throw new NcError('Unbekanntes Bild.');
+        if (!$row || $row['owner'] !== $who['vrc_id'] || !nc_media_usable($row)) throw new NcError('Unbekanntes Bild.');
         if ($row['rating'] === 'nsfw' && $rating !== 'nsfw') throw new NcError('NSFW-Bilder gehören in den NSFW-Feed.');
         if ($row['status'] === 'pending') $pending = true;
     }
@@ -726,6 +851,7 @@ function nc_delete(array $who, int $id): array {
     require_once __DIR__ . '/gwfmod.php';
     $keep = gwf_comm_before_delete($id, $p['author'] === $who['vrc_id'] || gwf_comm_own($who, $id));   // gemeldet bzw. von der Moderation ausgeblendet: die Bilder bleiben gesperrt; offene 18+-Meldung → Inhalt bis zur Entscheidung nur für die 18+-Moderation
     nc_db()->prepare("UPDATE comm_posts SET status = 'deleted'" . ($keep ? '' : ", text = '', media = '[]'") . ', rating = ? WHERE id = ?')->execute([nc_post_is18($p) ? 'nsfw' : 'sfw', $id]);   // SFW-Beitrag mit 18+-Bild: die Einstufung bleibt für Meldung und Protokoll erhalten
+    nc_media_drop(nc_media_ids((string)$p['media']));
     try { require_once __DIR__ . '/automod.php'; am_content_gone('room_msg', $id); } catch (Throwable $e) { /* egal */ }
     nc_ap($id);
     rm_live_post($p, 'del');
@@ -787,12 +913,12 @@ function nc_mod_queue(array $who): array {
     $db = nc_db();
     $m18 = nc_mod18($who); $sfw = $m18 ? '' : " AND rating = 'sfw'"; $sfwP = $m18 ? '' : " AND p.rating = 'sfw'";
     $pub = rm_in(rm_public_pids());   // 9.5: Community-Räume moderiert ihr eigenes Team – nie die globale Community-Moderation
-    $reports = $db->query("SELECT r.*, p.author, p.rating, p.text, p.status AS post_status, p.media, p.room_id FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE r.status = 'open' AND p.room_id IN ($pub)$sfwP ORDER BY r.prio DESC, r.id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
+    $reports = nc_reports_foreign($who, $db->query("SELECT r.*, p.author, p.rating, p.text, p.status AS post_status, p.media, p.room_id FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE r.status = 'open' AND p.room_id IN ($pub)$sfwP ORDER BY r.prio DESC, r.id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC));
     $pending = $db->query("SELECT * FROM comm_posts WHERE status = 'pending' AND room_id IN ($pub)$sfw ORDER BY id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
     $media = $db->query("SELECT id, owner, mime, size, rating, created FROM comm_media WHERE status = 'pending'$sfw ORDER BY created LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
     if (!$m18) { $ok = fn(array $x) => !nc_post_is18($x); $reports = array_values(array_filter($reports, $ok)); $pending = array_values(array_filter($pending, $ok)); }
     $sanctions = $db->query('SELECT * FROM comm_sanctions WHERE banned = 1 OR mute_until > ' . time())->fetchAll(PDO::FETCH_ASSOC);
-    $log = $db->query("SELECT * FROM warn_log WHERE action LIKE 'Mod:%' ORDER BY id DESC LIMIT " . ($m18 ? 200 : 600))->fetchAll(PDO::FETCH_ASSOC);
+    $log = nc_log_foreign($who, $db->query("SELECT * FROM warn_log WHERE action LIKE 'Mod:%' ORDER BY id DESC LIMIT " . ($m18 ? 200 : 600))->fetchAll(PDO::FETCH_ASSOC));
     if (!$m18) $log = array_slice(nc_log_sfw($log), 0, 200);
     return ['reports' => $reports, 'pending' => nc_decorate($pending, $who), 'media' => $media, 'sanctions' => $sanctions, 'log' => $log];
 }
@@ -802,14 +928,16 @@ function nc_mod(array $who, string $do, array $in): array {
     $id = (int)($in['id'] ?? 0);
     $note = nc_cut((string)($in['note'] ?? ''), 300);
     $p = $id ? nc_post_row($id) : null;
-    $m18 = nc_mod18($who);
+    $m18 = nc_mod18($who); $mine = $p && nc_own_reported($who, $p);
     if ($p && !$m18 && nc_post_is18($p)) $p = null;   // 🔞 ohne 18+-Moderator: wie „nicht gefunden“ – für jede Aktion
+    if ($do === 'media_ok' && (nc_media_row((string)($in['media'] ?? ''))['status'] ?? '') === 'rejected') throw new NcError('Bild nicht gefunden.');   // Gesperrtes bleibt gesperrt
+    if ($p && $mine && in_array($do, ['unhide', 'approve'], true)) throw new NcError(GWF_OWN_TEXT);   // eigenen gemeldeten Beitrag zeigt nur jemand anderes wieder
     if ($p && !rm_is_public_post($p)) throw new NcError('Diese Nachricht gehört zu einem Community-Raum – dort moderiert dessen Team.');   // 9.5
     if ($p && in_array($do, ['hide', 'unhide', 'approve'], true)) { require_once __DIR__ . '/gwfmod.php'; gwf_comm_guard($who, $id); }   // gemeldeter eigener 18+-Beitrag: entscheidet jemand anderes
-    if ($p && in_array($do, ['hide', 'unhide', 'approve'], true)) { try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', $id, $do !== 'hide', 'app'); } catch (Throwable $e) { /* egal */ } rm_live_post($p, $do === 'hide' ? 'del' : 'new'); }
+    if ($p && $p['status'] !== 'deleted' && in_array($do, ['hide', 'unhide', 'approve'], true)) { try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', $id, $do !== 'hide', 'app'); } catch (Throwable $e) { /* egal */ } rm_live_post($p, $do === 'hide' ? 'del' : 'new'); }
     switch ($do) {
         case 'hide': case 'unhide': case 'approve':
-            if (!$p) throw new NcError('Beitrag nicht gefunden.');
+            if (!$p || $p['status'] === 'deleted') throw new NcError('Beitrag nicht gefunden.');   // Gelöschtes wird nie wieder sichtbar
             $db->prepare('UPDATE comm_posts SET status = ?, mod_note = ? WHERE id = ?')->execute([$do === 'hide' ? 'hidden' : 'visible', $note, $id]);
             if ($do === 'approve') foreach (json_decode($p['media'] ?: '[]', true) ?: [] as $m) $db->prepare("UPDATE comm_media SET status = 'ok' WHERE id = ?")->execute([$m]);
             nw_log($who['vrc_id'], 'Mod: Beitrag ' . ['hide' => 'ausgeblendet', 'unhide' => 'wieder sichtbar', 'approve' => 'freigegeben'][$do], $p['author'], '#' . $id . ($note ? ' – ' . $note : ''));
@@ -826,7 +954,7 @@ function nc_mod(array $who, string $do, array $in): array {
             break;
         case 'delete':
             $r = nc_delete($who, $id);
-            if ($p && $p['author'] !== $who['vrc_id']) $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = 'delete' WHERE post_id = ? AND status = 'open'")->execute([$who['vrc_id'], $id]);   // eigener Beitrag: Meldung bleibt offen
+            if ($p && $p['author'] !== $who['vrc_id'] && !$mine) $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = 'delete' WHERE post_id = ? AND status = 'open'")->execute([$who['vrc_id'], $id]);   // eigener Beitrag: Meldung bleibt offen
             require_once __DIR__ . '/gwfmod.php'; gwf_comm_decided($id, 'delete', $m18, $who);
             return $r;
         case 'media_ok': case 'media_reject':
@@ -881,7 +1009,7 @@ function nc_mod(array $who, string $do, array $in): array {
             break;
         case 'resolve':
             $rp = nc_report_post((int)($in['report'] ?? 0));
-            if (!$rp || (!$m18 && nc_post_is18($rp))) throw new NcError('Meldung nicht gefunden.');
+            if (!$rp || (!$m18 && nc_post_is18($rp)) || nc_own_reported($who, $rp)) throw new NcError('Meldung nicht gefunden.');
             $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = ? WHERE id = ?")->execute([$who['vrc_id'], $note ?: 'erledigt', (int)($in['report'] ?? 0)]);
             nw_log($who['vrc_id'], 'Mod: Meldung erledigt', '', '#' . (int)($in['report'] ?? 0));
             break;
@@ -890,7 +1018,7 @@ function nc_mod(array $who, string $do, array $in): array {
     // Umgestuft ohne 18+-Recht: Alle Meldungen bleiben offen – ab jetzt kann nur noch die berechtigte Moderation den Beitrag prüfen
     $offen = $do === 'nsfw' && !$m18;
     if ($p && in_array($do, ['hide', 'unhide', 'approve'], true)) { require_once __DIR__ . '/gwfmod.php'; gwf_comm_decided($id, $do, $m18, $who); }   // beide Stellen gleich halten
-    if (in_array($do, ['hide', 'nsfw'], true) && $id && !$offen) $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = ? WHERE post_id = ? AND status = 'open'")->execute([$who['vrc_id'], $do, $id]);
+    if (in_array($do, ['hide', 'nsfw'], true) && $id && !$offen && !$mine) $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = ? WHERE post_id = ? AND status = 'open'")->execute([$who['vrc_id'], $do, $id]);
     return ['ok' => true, 'msg' => 'Erledigt.'];
 }
 
