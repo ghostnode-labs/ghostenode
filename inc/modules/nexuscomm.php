@@ -713,7 +713,11 @@ function nc_media_cleanup(int $max = 500, ?int $now = null): array {
             if (nc_media_state($id, (string)$m['owner'], false) === 2) { $db->prepare('UPDATE comm_media SET status = ? WHERE id = ?')->execute([$m['status'], $id]); continue; }   // eben erst verwendet
             if (is_file($f)) @touch($f, $now);   // ab hier zählt die Frist
             $locked++;
-        } elseif (@unlink($f)) $gone++;
+        } else {   // direkt vor dem Löschen frisch nachsehen: Sperre inzwischen zurückgenommen, weil das Bild neu verwendet wird?
+            $m = nc_media_row($id);
+            if (!$m || $m['status'] !== 'rejected' || nc_media_state($id, (string)$m['owner'], false) === 2) continue;
+            if (@unlink($f)) $gone++;
+        }
     }
     set_setting('nc_media_clean_pos', count($rows) < $max ? '' : (string)$rows[count($rows) - 1]['id']);
     return [$locked, $gone];

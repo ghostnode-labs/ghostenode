@@ -183,6 +183,17 @@ $r = $run($now + NC_MEDIA_KEEP + 60, 3);
 t($r[1] >= 5 + count($cases) && !array_filter($dead, $file) && !array_filter(array_column($cases, 0), $file) && !$file($old) && $alive(), 'nach 14 Tagen: Dateien weg; offener Fall, Verwendetes, Verborgenes und Profil bleiben');
 t($run($now + NC_MEDIA_KEEP + 60, 3)[1] === 0, '… noch einmal: nichts mehr');
 $txt = task_run('nexuschat'); t(is_string($txt) && preg_match('/Bilder: \d+ gesperrt, \d+ gelöscht$/', $txt) === 1, 'Aufgabe läuft und nennt nur Zahlen');
+if (!db_is_mysql()) {   // MySQL erlaubt in einem Trigger keine Änderung derselben Tabelle – der Ablauf ist dort derselbe
+    // während des Laufs (nach dem Lesen der Bildlisten) nimmt das Löschen eines Beitrags die Sperre zurück, weil das Bild gerade neu gepostet wurde
+    $a = '000000000000000000000001'; $m = 'ffffffffffffffffffffffff'; $gif2 = nc_dir() . '/' . $m . '.bin';
+    $v->prepare('UPDATE comm_media SET id = ? WHERE id = ?')->execute([$a, $media('anna', 'sfw', 40 * 86400)]);
+    $v->prepare('UPDATE comm_media SET id = ? WHERE id = ?')->execute([$m, $media('anna', 'sfw', 40 * 86400, 'rejected')]); file_put_contents($gif2, $gif); touch($gif2, $now - 40 * 86400);
+    set_setting('nc_media_clean_since', (string)($now - 30 * 86400)); set_setting('nc_media_clean_pos', '');
+    $v->rawExec("CREATE TRIGGER nc_t3 AFTER UPDATE ON {$pre}comm_media FOR EACH ROW WHEN NEW.id = '$a' BEGIN UPDATE comm_media SET status = 'ok' WHERE id = '$m'; "
+        . "INSERT INTO comm_posts (author, rating, text, media, parent, created, edited, status, mod_note, room_id, mentions) VALUES ('{$vid('anna')}', 'sfw', 'frisch', '[\"$m\"]', 0, 1, 0, 'visible', '', 0, ''); END");
+    nc_media_cleanup(5000); $v->rawExec('DROP TRIGGER nc_t3');
+    t(nc_media_row($a)['status'] === 'rejected' && nc_media_row($m)['status'] === 'ok' && $file($m) && $sees($m, $W('bea')), 'während des Laufs neu verwendet: Datei bleibt');
+}
 
 // ---------- 5. Konto löschen ----------
 $m = $media('modx', 'sfw', 5 * 86400); $post('modx', [$m]); kl_community(['cids' => [$vid('modx')], 'uid' => $U['modx']]);
