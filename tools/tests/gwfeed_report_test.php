@@ -258,12 +258,12 @@ foreach ([$A, $K, $MN] as $x) {
 }
 $u = $as($M); test_2fa_off();
 t(throws(fn() => gwf_decide($u, $r1, 'show')) && admin_gwf_html($u) === '', '18+-Moderation ohne 2FA-Anmeldung: nichts');
-$u = $as($M); $h = admin_gwf_html($u);
+$u = $as($M); $h = admin_gwf_html($u, 0, $r1);   // „minderjährig“: Inhalt erst auf Öffnen
 t(str_contains($h, 'Verdacht auf Minderjährige: nichts weitergeben') && str_contains($h, 'Testbeitrag E1 &lt;b&gt;x&lt;/b&gt;') && str_contains($h, 'Notiz &lt;i&gt;') && str_contains($h, 'möglicherweise minderjährig') && str_contains($h, '@' . user_load($B)['username']), 'Karte: Hinweis, Text und Notiz maskiert, Grund, Urheber:in');
 t(!str_contains($h, user_load($A)['username']) && !str_contains($h, user_load($D)['username']) && !str_contains($h, '<img') && !str_contains($h, ' download'), '… ohne Meldende, ohne eingebettete Bilder, ohne Download');
 t(gwf_open_count($u) === 2 && (admin_open_items(['meld18' => 1])['meld18'][2] ?? 0) === 2 && gwf_mod_data($u)['open'][0]['urgent'], 'Zähler je Beitrag, dringende zuerst');
 t(gwf_mod_media($u, $r1, $m1) === ['image/gif', $gif] && gwf_mod_media($u, $r2, $m1) === null && gwf_mod_media($u, $r2, $f1) !== null && gwf_mod_media($u, 999999, $m1) === null, 'Bild nur zum gemeldeten Beitrag');
-$resp = $get("/admin.php?tab=meld18", $M);
+$resp = $get("/admin.php?tab=meld18&gw=$r1", $M);
 t($resp[0] === 200 && str_contains($resp[1], 'Testbeitrag E1') && str_contains($resp[1], 'name="do" value="show"'), 'Zentrale über HTTP: Karte für 18+-Moderation');
 $resp2 = $get("/admin.php?tab=meld18", $K);
 t($resp2[0] === 200 && !str_contains($resp2[1], 'Testbeitrag E1') && !str_contains($resp2[1], 'meld18') && !str_contains($resp2[1], 'Meldungen warten'), '… ohne Recht keine Spur');

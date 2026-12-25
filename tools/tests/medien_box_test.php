@@ -525,6 +525,7 @@ mbx_index();
 for ($i = 0; $i < 7; $i++) $rep($uP, $idOf("m$i.jpg"), 'minor');
 t(!array_filter(range(0, 6), fn($i) => mbx_item($idOf("m$i.jpg")) !== null), '„minderjährig“: auch die 6. und 7. sofort ausgeblendet (keine Tagesgrenze)');
 t($count(' AND instant = 1') === 7, 'dringend vermerkt');
+t((int)$db->query('SELECT COUNT(*) FROM gwf_evidence')->fetchColumn() === 0 && !gwf_minor_open(), 'eigene Dateien: keine Frist und kein täglicher Hinweis der internen Ansicht (wie bisher)');
 t(mbx_serve($uP, $G($uP), $idOf('m0.jpg'), 'v')['status'] === 404, 'gemeldet: kein Abruf mehr');
 mbx_index();
 t(mbx_item($idOf('m0.jpg')) === null && $idOf('m0.jpg') !== '', 'bleibt über neue Läufe ausgeblendet');

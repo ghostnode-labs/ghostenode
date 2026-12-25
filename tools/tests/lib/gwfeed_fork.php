@@ -10,7 +10,10 @@ if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'cli-server') { http_response_code(404); 
 const GWF_FORK_SECRET = 'TEST-ONLY-vector-secret-ghostsozials-0123456789ABCDEFGHIJ';
 
 function gwf_fork_file(): string { return (string)getenv('GN_TEST_FORK'); }
-function gwf_fork_set(array $state): void { file_put_contents(gwf_fork_file(), json_encode($state + ['mode' => 'ok', 'linked' => true, 'posts' => []])); }
+function gwf_fork_set(array $state): void {
+    file_put_contents(gwf_fork_file(), json_encode($state + ['mode' => 'ok', 'linked' => true, 'posts' => []]));
+    if (function_exists('gwf_peer_reset')) { gwf_peer_reset(); try { site_db()->exec("DELETE FROM sozapi_rate WHERE k LIKE 'pl:%'"); } catch (Throwable $e) {} }   // neuer Stand: ohne Pause und Bremse
+}
 function gwf_fork_calls(): array { return array_values(array_filter(array_map(fn($l) => json_decode($l, true), explode("\n", (string)@file_get_contents(gwf_fork_file() . '.log'))))); }
 function gwf_fork_reset(): void { @unlink(gwf_fork_file() . '.log'); }
 /** Bildpfad in der Form der echten Signatur (nicht gültig, nur die Form) */
@@ -25,13 +28,19 @@ function gwf_fork_transport(string $url, string $body, array $headers): array {
     foreach ($headers as $h) if (str_starts_with($h, 'X-GN-Sig: ')) $sig = substr($h, 10);
     if (!sozapi_sig_ok($body, $sig, sozapi_key(GWF_FORK_SECRET, SOZAPI_CTX_TO_SOZ))) return [401, '{"ok":false,"error":"bad_auth"}', []];
     $data = ['ok' => false, 'error' => 'unknown_act']; $code = 400;
+    if (($st['mode'] ?? '') !== 'old' && $q['act'] === 'peer.report') {
+        $code = 200; $p = current(array_filter($st['posts'], fn($p) => $p['id'] === $q['id']));
+        $data = $p ? ['ok' => true, 'found' => true, 'at' => $p['at'], 'sub' => $p['sub'], 'files' => $st['files'] ?? []] : ['ok' => true, 'found' => false];
+    }
+    if (($st['mode'] ?? '') !== 'old' && $q['act'] === 'peer.drop') { $code = 200; $data = ['ok' => true, 'dropped' => true]; }
     if (($st['mode'] ?? '') !== 'old' && $q['act'] === 'peer.list') {
         $code = 200;
         $data = ['ok' => true, 'linked' => false, 'items' => [], 'more' => false];
         if ($st['linked'] ?? false) {
             $rows = array_values(array_filter($st['posts'], fn($p) => in_array($p['sub'], $q['subs'], true) && ($q['before'] === '' || (int)$p['id'] < (int)$q['before'])));
             usort($rows, fn($a, $b) => (int)$b['id'] <=> (int)$a['id']);
-            $page = array_slice($rows, 0, $q['limit']);
+            // wie der Fork: „check“ = alles, was der Beitrag sagt, in voller Länge (Test kann es überschreiben, null = fehlt)
+            $page = array_map(fn($p) => $p + ['check' => implode("\n", array_filter(array_merge([$p['text'] ?? ''], array_column($p['media'] ?? [], 'alt'))))], array_slice($rows, 0, $q['limit']));
             $data = ['ok' => true, 'linked' => true, 'items' => $page, 'more' => count($rows) > $q['limit'], 'last' => $page ? (string)end($page)['id'] : ''];
         }
     }

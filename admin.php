@@ -1295,6 +1295,7 @@ if ($mode === 'panel') {
         [$ic, $ih, $ib] = vc_image_response($me, (string)$_GET['vc_img'], (string)($_GET['n'] ?? ''));
         http_response_code($ic); foreach ($ih as $hl) header($hl); echo $ib; exit;
     }
+    if ($tab === 'meld18' && !headers_sent()) header('Cache-Control: private, no-store');   // Meldungen (auch die Textansicht) nie zwischenspeichern
     if ($tab === 'meld18' && isset($_GET['gwf_img'])) {   // 🔞 Bild eines gemeldeten Beitrags – nur wirksame 18+-Moderation mit 2FA, nur Ansicht, nichts zwischengespeichert
         [$mc, $mh, $mb] = gwf_mod_image_response($me, (int)($_GET['r'] ?? 0), (string)$_GET['gwf_img']);
         http_response_code($mc); foreach ($mh as $hl) header($hl); echo $mb; exit;

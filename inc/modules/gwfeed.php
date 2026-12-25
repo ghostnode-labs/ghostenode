@@ -38,6 +38,10 @@ const GWF_SOCIAL_CHUNKS = 5;                     // höchstens so viele solcher 
 const GWF_SOCIAL_CALLS = 3;                      // höchstens so viele Anfragen je Gruppe (Blockierte/Gefilterte nachladen)
 const GWF_SOCIAL_BATCH = 20;                     // Beiträge je Anfrage (Höchstmaß der Schnittstelle)
 const GWF_SOCIAL_SECONDS = 8;                    // Zeitgrenze für alle Anfragen einer Seite bzw. der Zentrale-Karte
+const GWF_SOCIAL_SLOTS = 3;                      // höchstens so viele Anfragen an GhostSocials gleichzeitig (sie fragt bei der Webseite zurück)
+const GWF_SOCIAL_PAGES = 30;                     // Seitenaufrufe mit dieser Quelle je Person und Minute
+const GWF_SOCIAL_PAUSE = 30;                     // Sekunden nach einem Fehlschlag: nicht noch einmal fragen
+const GWF_CHECK_MAX = 20000;                     // Zeichen: so viel Text liefert GhostSocials höchstens zum Prüfen
 const GWF_SOCIAL_PATH_RE = '~^/gn/m/[0-9]{1,20}/f/(?:small|original)/[0-9]{1,12}/[0-9]{1,20}/[A-Za-z0-9_-]{43}$~D';
 const GWF_STRIKES = 2;                           // so viele wegen minor/consent entzogene Freigaben → neu freigeben nur nach Erlaubnis der 18+-Moderation
 const GWF_LOCKED_TEXT = 'Deine Freigabe ist gesperrt, bis die 18+-Moderation sie wieder erlaubt.';
@@ -62,7 +66,7 @@ function gwf_schema(): void {
     static $done = false;
     if ($done) return;
     $db = site_db();
-    if (setting('gwf_schema', '0') !== '4' || !in_array('gwf_strip_seen', db_tables($db), true)) {
+    if (setting('gwf_schema', '0') !== '5' || !in_array('gwf_jobs', db_tables($db), true)) {
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share (user_id INTEGER NOT NULL, src TEXT NOT NULL, uname TEXT NOT NULL DEFAULT '', ver TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, src))");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, src TEXT NOT NULL, action TEXT NOT NULL, ver TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0)");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_hidden (src TEXT NOT NULL, ref TEXT NOT NULL, reason TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, by_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref, reason))");
@@ -71,8 +75,13 @@ function gwf_schema(): void {
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_report_block (user_id INTEGER PRIMARY KEY, by_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_notify (user_id INTEGER PRIMARY KEY, at INTEGER NOT NULL DEFAULT 0)");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_strike (src TEXT NOT NULL, ref TEXT NOT NULL, user_id INTEGER NOT NULL, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref))");   // wegen minor/consent entzogene Freigaben (gwfmod.php)
-        $db->exec('CREATE TABLE IF NOT EXISTS gwf_strip_seen (rid INTEGER PRIMARY KEY, at INTEGER NOT NULL DEFAULT 0)');   // schon aufgenommene Meldungen aus GhostStrip
-        set_setting('gwf_schema', '4');
+        if (in_array('gwf_strip_seen', db_tables($db), true) && !in_array('ref', db_columns($db, 'gwf_strip_seen'), true)) $db->exec('DROP TABLE gwf_strip_seen');   // Zwischenstand ohne Beitragsnummer
+        $db->exec('CREATE TABLE IF NOT EXISTS gwf_strip_seen (rid INTEGER NOT NULL, ref TEXT NOT NULL, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (rid, ref))');   // schon aufgenommene Meldungen aus GhostStrip
+        // Nachweis ohne Bild zu Meldungen „minderjährig“ (gwfmod.php): Prüfsummen, Zeiten, Konto – nie Bild oder Text
+        $db->exec("CREATE TABLE IF NOT EXISTS gwf_evidence (src TEXT NOT NULL, ref TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, posted INTEGER NOT NULL DEFAULT 0, reported INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT 'minor', files TEXT NOT NULL DEFAULT '[]', due INTEGER NOT NULL DEFAULT 0, authority_at INTEGER NOT NULL DEFAULT 0, authority_by INTEGER NOT NULL DEFAULT 0, case_no TEXT NOT NULL DEFAULT '', gone_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref))");
+        // ausstehende Aufträge an GhostSocials (melden / löschen), mit Wiederholung
+        $db->exec("CREATE TABLE IF NOT EXISTS gwf_jobs (src TEXT NOT NULL, ref TEXT NOT NULL, act TEXT NOT NULL, hide INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref, act))");
+        set_setting('gwf_schema', '5');
     }
     $done = true;
 }
@@ -142,7 +151,8 @@ function gwf_share_text(string $src): string {
     return 'Meine öffentlichen, als 18+ markierten Beiträge aus ' . GWF_SHARE_LABEL[$src] . ' dürfen in der gemeinsamen 18+-Ansicht gezeigt werden. '
         . 'Ich bin auf allen Bildern volljährig, und alle Abgebildeten sind volljährig und einverstanden. '
         . 'Sehen können sie nur verifizierte Erwachsene (Verified 18+) mit eigener Einwilligung, im 18+-Bereich der GhostNode-Webseite unter „Beiträge“. '
-        . 'Gezeigt werden Anzeigename, Zeitpunkt, Text und Bilder. Ich kann die Freigabe jederzeit zurücknehmen; das wirkt beim nächsten Abruf.';
+        . 'Gezeigt werden Anzeigename, Zeitpunkt, Text und Bilder. Ich kann die Freigabe jederzeit zurücknehmen; das wirkt beim nächsten Abruf.'
+        . ($src === 'social' ? ' Wird ein Beitrag gemeldet, sieht die 18+-Moderation beide Kontonamen (GhostSocials und Webseite).' : '');
 }
 
 /** gültige Freigabe (Konto-Nummer UND Benutzername wie beim Erteilen, aktueller Text) */
@@ -455,12 +465,28 @@ function gwf_list_comm(array $ctx, ?array $after, int $limit, ?string $only, ?st
 
 // ---------------------------------------------------------------- Quelle GhostSocials (signierter Aufruf, nur serverseitig)
 
-/** eine Anfrage „peer.list“ → geprüfte Antwort oder null (nicht erreichbar, älterer Stand ohne diese Schnittstelle, kein Konto/Tor dort) */
+/** einer von GWF_SOCIAL_SLOTS Plätzen (Dateisperre) oder null – so belegt die Ansicht nie alle PHP-Arbeiter, die GhostSocials für die Rückfrage braucht */
+function gwf_peer_slot() {
+    for ($i = 0; $i < GWF_SOCIAL_SLOTS; $i++) {
+        $h = @fopen(DATA_DIR . '/gwf-peer-' . $i . '.lock', 'c');
+        if ($h && flock($h, LOCK_EX | LOCK_NB)) return $h;
+        if ($h) fclose($h);
+    }
+    return null;
+}
+/** Pause nach einem Fehlschlag aufheben (Tests, Zentrale) */
+function gwf_peer_reset(): void { set_setting('gwf_peer_down', '0'); }
+
+/** eine Anfrage „peer.list“ → geprüfte Antwort oder null (nicht erreichbar, älterer Stand, kein Konto/Tor dort, alle Plätze belegt, gerade Pause) */
 function gwf_peer(int $viewerUid, array $subs, string $before, int $limit): ?array {
+    if ((int)setting('gwf_peer_down', '0') > gwf_now()) return null;
+    $slot = gwf_peer_slot();
+    if (!$slot) return null;
     try {
         require_once __DIR__ . '/sozapi.php';
         $r = sozapi_call('peer.list', ['viewer' => (string)$viewerUid, 'subs' => array_values($subs), 'before' => $before, 'limit' => $limit]);
-    } catch (Throwable $e) { error_log('gwfeed: GhostSocials – ' . get_class($e)); return null; }
+    } catch (Throwable $e) { set_setting('gwf_peer_down', (string)(gwf_now() + GWF_SOCIAL_PAUSE)); error_log('gwfeed: GhostSocials – ' . get_class($e)); return null; }
+    finally { flock($slot, LOCK_UN); fclose($slot); }
     return ($r['linked'] ?? false) === true && is_array($r['items'] ?? null) ? $r : null;
 }
 
@@ -470,6 +496,8 @@ function gwf_peer_item($x, array $subs): ?array {
     $id = $x['id'] ?? null; $sub = $x['sub'] ?? null; $at = $x['at'] ?? null; $text = $x['text'] ?? null; $user = $x['user'] ?? null;
     if (!is_string($id) || !preg_match('/^[1-9][0-9]{0,17}$/D', $id) || !is_string($sub) || !in_array($sub, $subs, true)) return null;
     if (!is_int($at) || $at <= 0 || !is_string($text) || !is_string($user) || !preg_match('/^[A-Za-z0-9_]{1,64}$/D', $user)) return null;
+    $check = $x['check'] ?? null;   // ohne den vollen Text zum Prüfen (älterer Stand oder zu lang) wird nichts gezeigt
+    if (!is_string($check) || mb_strlen($check) > GWF_CHECK_MAX) return null;
     $media = [];
     foreach (array_slice(is_array($x['media'] ?? null) ? $x['media'] : [], 0, 4) as $m) {
         if (!is_array($m) || !is_string($m['path'] ?? null) || !preg_match(GWF_SOCIAL_PATH_RE, $m['path'])) continue;
@@ -477,7 +505,7 @@ function gwf_peer_item($x, array $subs): ?array {
             'w' => max(0, min(20000, (int)($m['w'] ?? 0))), 'h' => max(0, min(20000, (int)($m['h'] ?? 0)))];
     }
     return ['id' => $id, 'sub' => $sub, 'at' => $at, 'user' => $user, 'name' => is_string($x['name'] ?? null) ? mb_substr(mb_scrub($x['name']), 0, 100) : '',
-        'text' => mb_substr(mb_scrub($text), 0, 1001), 'check' => is_string($x['check'] ?? null) ? mb_scrub($x['check']) : null,
+        'text' => mb_substr(mb_scrub($text), 0, 1001), 'check' => mb_scrub($check),
         'media' => $media, 'video' => ($x['video'] ?? false) === true];
 }
 
@@ -519,6 +547,10 @@ function gwf_list_social(array $ctx, ?array $after, int $limit, ?string $only, a
         foreach ($persons[$sub] as $x) if (isset($ctx['blocked'][$x])) { unset($authors[$sub]); break; }
     }
     if (!$authors) return [];
+    if ($only === null) {   // Bremse je Person: häufiges Neuladen belastet nicht beide Server
+        require_once __DIR__ . '/sozapi.php';
+        if (!sozapi_rate_hit('pl:' . $ctx['uid'], 60, GWF_SOCIAL_PAGES, gwf_now())) { $meta['gone'] = true; return []; }
+    }
     $hidden = gwf_hidden_set('social', false);
     $chunks = array_slice(array_chunk(array_map('strval', array_keys($authors)), GWF_SOCIAL_SUBS), 0, GWF_SOCIAL_CHUNKS);
     $until = microtime(true) + GWF_SOCIAL_SECONDS;
@@ -538,10 +570,10 @@ function gwf_list_social(array $ctx, ?array $after, int $limit, ?string $only, a
                 if (!$x || ($before !== '' && (int)$x['id'] >= (int)$before) || ($only !== null && $x['id'] !== $only)) continue;
                 $uid = $authors[$x['sub']];
                 $item = ['src' => 'social', 'ref' => $x['id'], 'uid' => $uid, 'own' => $uid === $ctx['uid'], 'name' => $x['name'], 'user' => $x['user'], 'at' => $x['at'],
-                    'text' => $x['check'] ?? $x['text'], 'media' => array_map(fn($m) => ['url' => rtrim($base, '/') . $m['path']] + $m, $x['media']),
+                    'text' => $x['check'], 'media' => array_map(fn($m) => ['url' => rtrim($base, '/') . $m['path']] + $m, $x['media']),
                     'video' => $x['video'], 'link' => $base . '@' . $x['user'] . '/' . $x['id']];
                 if (!gwf_item_ok($ctx, $item, $persons[$x['sub']], $hidden)) continue;
-                $item['text'] = gwf_mask_mentions($x['text'], $x['user']);
+                $item['text'] = gwf_mask_mentions($x['text'], $x['user']);   // gefiltert wird oben der volle Text ('check'), gezeigt der kurze
                 foreach ($item['media'] as &$m) $m['alt'] = gwf_mask_mentions($m['alt'], $x['user']);
                 unset($m);
                 $found[$x['id']] = $item; $got++;
@@ -667,10 +699,27 @@ function gwf_delete_user(int $uid): void {
               ['UPDATE gwf_hidden SET by_id = 0 WHERE by_id = ?'], ['UPDATE gwf_reports SET reporter_uid = 0 WHERE reporter_uid = ?'],
               ['UPDATE gwf_reports SET author_uid = 0 WHERE author_uid = ?'], ['UPDATE gwf_reports SET resolver = 0 WHERE resolver = ?'],
               ['DELETE FROM gwf_report_block WHERE user_id = ?'], ['UPDATE gwf_report_block SET by_id = 0 WHERE by_id = ?'], ['DELETE FROM gwf_notify WHERE user_id = ?'],
-              ['DELETE FROM gwf_strike WHERE user_id = ?']] as [$sql]) {
+              ['UPDATE gwf_evidence SET author_uid = 0 WHERE author_uid = ?'], ['UPDATE gwf_evidence SET authority_by = 0 WHERE authority_by = ?']] as [$sql]) {
         if (!preg_match('/^(?:DELETE FROM|UPDATE) (\w+)/', $sql, $m) || !in_array($m[1], $have, true)) continue;   // nie angelegte Tabelle (z. B. GhostStrip unbenutzt)
         try { site_db()->prepare($sql)->execute([$uid]); } catch (Throwable $e) { error_log('gwfeed: Löschen beim Konto-Löschen – ' . get_class($e)); }
     }
+    // Freigabe-Sperre: wie die Sprach-Sperre nur so lange, wie die Person wiedererkannt werden kann (behaltene VRChat-Zuordnung, gid_merges) –
+    // sonst geht sie mit. Gespeichert sind nur Quelle, Nummer, Konto-Nummer und Zeit.
+    if (in_array('gwf_strike', $have, true)) try {
+        require_once __DIR__ . '/gcvoice.php';
+        if (!gv_link_kept($uid)) site_db()->prepare('DELETE FROM gwf_strike WHERE user_id = ?')->execute([$uid]);
+    } catch (Throwable $e) { error_log('gwfeed: Löschen beim Konto-Löschen – ' . get_class($e)); }
+}
+/** hat eine dieser Kennungen wegen minor/consent entzogene Freigaben? (gid_keep_link: dann bleibt die Zuordnung wie bei einer Sperre) */
+function gwf_has_strikes(array $cids): bool {
+    if (setting('gwf_schema', '0') === '0') return false;
+    $uids = [];
+    foreach ($cids as $c) if (preg_match('/^gn_([1-9][0-9]{0,9})$/D', (string)$c, $m)) $uids[] = (int)$m[1];
+    if (!$uids) return false;
+    gwf_schema();
+    $st = site_db()->query('SELECT COUNT(*) FROM gwf_strike WHERE user_id IN (' . implode(',', $uids) . ')');
+    $n = (int)$st->fetchColumn(); $st->closeCursor();
+    return $n > 0;
 }
 
 /**
@@ -710,6 +759,10 @@ function gwf_cleanup(?int $now = null): int {
     }
     require_once __DIR__ . '/gwfmod.php';
     $n += gwf_evidence_expire($now ?? gwf_now());
+    $n += gwf_minor_expire($now ?? gwf_now());
+    gwf_jobs_run($now ?? gwf_now());
+    $st = $db->prepare('DELETE FROM gwf_strip_seen WHERE at < ?'); $st->execute([$cut]); $n += $st->rowCount();
+    $st = $db->prepare('DELETE FROM gwf_evidence WHERE gone_at > 0 AND gone_at < ? AND authority_at = 0'); $st->execute([$cut]); $n += $st->rowCount();
     $st = $db->prepare("SELECT id, user_id, src FROM gwf_share_log WHERE action = 'aus' AND at < ?"); $st->execute([$cut]);
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $later = $db->prepare("SELECT COUNT(*) FROM gwf_share_log WHERE user_id = ? AND src = ? AND action = 'an' AND id > ?"); $later->execute([$r['user_id'], $r['src'], $r['id']]);

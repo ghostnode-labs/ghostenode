@@ -2851,3 +2851,8 @@ GhostDocs öffnen ↗	Open GhostDocs ↗	Ouvrir GhostDocs ↗	GhostDocs を開�
 Office-Dateien aus GhostCloud im Browser bearbeiten – der Server verarbeitet sie lesbar (Collabora)	Edit office files from GhostCloud in the browser – the server processes them in readable form (Collabora)	Modifier les fichiers bureautiques de GhostCloud dans le navigateur – le serveur les traite en clair (Collabora)	GhostCloud のオフィスファイルをブラウザーで編集 – サーバーは読める形で処理します（Collabora）
 Office-Dateien aus GhostCloud bearbeiten	Edit office files from GhostCloud	Modifier les fichiers bureautiques de GhostCloud	GhostCloud のオフィスファイルを編集
 Frühere Adresse (leitet weiter)	Previous address (redirects)	Ancienne adresse (redirige)	以前のアドレス（転送します）
+Meldungen zu Beiträgen	Reports about posts	Signalements de publications	投稿への通報
+gemeldeter Beitrag, Nummer, Konto, Grund, Zeitpunkte	reported post, number, account, reason, times	publication signalée, numéro, compte, motif, dates	通報された投稿、番号、アカウント、理由、日時
+eigener Server	own server	serveur propre	自社サーバー
+nur bei einer Meldung	only when something is reported	uniquement en cas de signalement	通報があった場合のみ
+bis zur Entscheidung, höchstens 90 Tage, auch wenn du den Beitrag vorher löschst; in schweren Fällen wird der Inhalt früher gelöscht und nur ein Nachweis ohne Bild behalten	until a decision, at most 90 days, even if you delete the post before; in serious cases the content is deleted earlier and only a proof without the picture is kept	jusqu’à la décision, 90 jours au maximum, même si vous supprimez la publication avant ; dans les cas graves, le contenu est supprimé plus tôt et seule une preuve sans image est conservée	判断が出るまで（先に投稿を削除しても最長90日）。重大な場合は内容を早く削除し、画像を含まない証明のみを保持します

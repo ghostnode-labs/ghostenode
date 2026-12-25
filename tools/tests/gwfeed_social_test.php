@@ -118,7 +118,7 @@ gwf_report($as($A), 'social', '1002', 'minor');
 t(!in_array('1002', array_column(gwf_page($as($A))['items'], 'ref'), true), '„möglicherweise minderjährig“ blendet sofort aus');
 $mod = $as($owner);
 $mp = gwf_mod_post('social', '1001', $mod);
-t($mp['exists'] && $mp['text'] === 'Testbeitrag G1' && $mp['link'] === 'https://social.site.test/@konto' . $B . '/1001' && $mp['media'] === [], 'Zentrale: Text und Link, Bilder nur in GhostSocials');
+t($mp['exists'] && $mp['text'] === "Testbeitrag G1\nein Baum" && $mp['link'] === 'https://social.site.test/@konto' . $B . '/1001' && $mp['media'] === [], 'Zentrale: Text und Link, Bilder nur in GhostSocials');
 gwf_fork_set(['mode' => 'down']);
 $mp = gwf_mod_post('social', '1001', $mod);
 t($mp['exists'] && $mp['text'] === '' && $mp['link'] === 'https://social.site.test/', 'GhostSocials weg: nicht als „gelöscht“ ausgeben, Link bleibt');
@@ -135,26 +135,38 @@ t(in_array('social', array_column($ex['freigaben'], 'src'), true), 'Export enth�
 gwf_delete_user($C);
 t((int)$db->query("SELECT COUNT(*) FROM gwf_share WHERE user_id = $C")->fetchColumn() === 0, 'Konto löschen: Freigabe weg');
 
-// ---------- Meldungen aus GhostStrip selbst und aufbewahrte Kopien ----------
+// ---------- Meldungen aus GhostStrip selbst, aufbewahrte Kopien, Listen für den Export ----------
 $enter($A); $enter($B); $enter($C);
 $ix([$SP[1], $sp(2, $B, $now - 20, 'Testbeitrag S2'), $sp(3, $B, $now - 10, 'Testbeitrag S3')]); strip_optin_set($as($B), true);
-$db->exec('DELETE FROM gwf_reports'); $db->exec('DELETE FROM gwf_hidden'); $db->exec('DELETE FROM gwf_strip_seen');
+$wipe = function () use ($db, $cdb) { foreach (['gwf_reports', 'gwf_hidden', 'gwf_strip_seen', 'gwf_evidence', 'gwf_jobs', 'gwf_report_block', 'gwf_notify'] as $tb) $db->exec('DELETE FROM ' . $tb); };
+$wipe(); $db->exec('DELETE FROM gwf_strike');
 $seenStrip = fn() => array_column(gwf_page($as($A), 'strip')['items'], 'ref');
-$in = [['rid' => 1, 'id' => $sid(2), 'sub' => (string)$B, 'type' => 'underage', 'reporter' => (string)$C],
+$proof = ['sha256' => str_repeat('ab', 32), 'type' => 'image/jpeg', 'size' => 17];
+$in = ['reports' => [['rid' => 1, 'id' => $sid(2), 'sub' => (string)$B, 'type' => 'underage', 'reporter' => (string)$C],
     ['rid' => 2, 'id' => $sid(3), 'sub' => (string)$B, 'type' => 'abusive', 'reporter' => ''],
-    ['rid' => 3, 'id' => 'kaputt', 'sub' => (string)$B, 'type' => 'underage', 'reporter' => ''], ['rid' => 4, 'id' => $sid(1), 'sub' => (string)$B, 'type' => 'spam', 'reporter' => ''], 'x'];
-$hold = gwf_strip_inbound($in); sort($hold);
-t($hold === [$sid(2), $sid(3)] && $seenStrip() === [$sid(3), $sid(1)], 'Meldung aus GhostStrip: „minderjährig“ blendet sofort aus, andere Gründe nicht; offene werden aufbewahrt');
-t((int)$db->query("SELECT COUNT(*) FROM gwf_reports WHERE src = 'strip'")->fetchColumn() === 2 && (string)$db->query("SELECT reason FROM gwf_reports WHERE ref = '" . $sid(2) . "'")->fetchColumn() === 'minor', 'als Meldungen der Moderation gespeichert');
+    ['rid' => 3, 'id' => 'kaputt', 'sub' => (string)$B, 'type' => 'underage', 'reporter' => ''], ['rid' => 4, 'id' => $sid(1), 'sub' => (string)$B, 'type' => 'spam', 'reporter' => ''], 'x'],
+    'files' => [$sid(2) => [$proof]]];
+set_setting(GWF_ON_SETTING, '0');
+$l = gwf_strip_inbound($in);
+t((int)$db->query('SELECT COUNT(*) FROM gwf_reports')->fetchColumn() === 0 && $l === ['halten' => [], 'nie' => [], 'quelle' => [], 'loeschen' => [], 'beweis' => []], 'Ansicht aus: nichts aus GhostStrip aufnehmen, nichts auftragen');
+set_setting(GWF_ON_SETTING, '1');
+$l = gwf_strip_inbound($in);
+t($seenStrip() === [$sid(3), $sid(1)], 'Meldung aus GhostStrip: „minderjährig“ blendet sofort aus, andere Gründe nicht');
+t($l['halten'] === [$sid(3)] && $l['nie'] === [$sid(2)] && $l['quelle'] === [$sid(2)] && $l['loeschen'] === [] && $l['beweis'] === [], 'Listen: andere Gründe aufbewahren; „minderjährig“ nie eine Kopie, an der Quelle verbergen: ' . json_encode($l));
+$ev = gwf_evidence_row('strip', $sid(2));
+t($ev && json_decode($ev['files'], true)[0]['sha256'] !== '' && (int)$ev['due'] > time() + (GWF_MINOR_DAYS - 1) * 86400 && (int)$ev['posted'] > 0 && !str_contains(json_encode($ev), 'Testbeitrag'), 'Nachweis ohne Bild und ohne Text, mit Frist');
 $rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '" . $sid(2) . "'")->fetchColumn();
-gwf_decide($as($owner), $rid, 'show');
-gwf_strip_inbound($in);
-t(in_array($sid(2), $seenStrip(), true) && (int)$db->query("SELECT COUNT(*) FROM gwf_reports WHERE src = 'strip' AND status = 'open' AND ref = '" . $sid(2) . "'")->fetchColumn() === 0, 'dieselbe Meldung dort kommt nach der Entscheidung nicht wieder');
-// selbst gelöscht: Index ohne den Beitrag, aufbewahrte Kopie in h/
-gwf_report($as($A), 'strip', $sid(2), 'other');
-$ix([$SP[1]]); mkdir("$SD/h/m", 0750, true); $fh = str_repeat('c', 32) . '.jpg'; file_put_contents("$SD/h/m/$fh", "\xff\xd8\xff\xe0held");
+mkdir("$SD/h/m", 0750, true); $fh = str_repeat('c', 32) . '.jpg'; file_put_contents("$SD/h/m/$fh", "\xff\xd8\xff\xe0held");
 $held = $sp(2, $B, $now - 20, 'Testbeitrag S2 aufbewahrt'); $held['media'][0]['f'] = $fh; $held['since'] = time();
 file_put_contents("$SD/h/index.json", json_encode(['v' => 1, 't' => time(), 'posts' => [$held]])); chmod("$SD/h/index.json", 0640);
+$mo = $as($owner);
+$mp = gwf_mod_post('strip', $sid(2), $mo);
+t($mp['text'] === '' && $mp['media'] === [] && gwf_mod_media($mo, $rid, $fh) === null && gwf_mod_media($mo, $rid, $f1) === null, '„minderjährig“: nie eine Kopie zeigen, auch wenn noch eine daliegt');
+gwf_decide($as($owner), $rid, 'show');
+gwf_strip_inbound($in);
+t(in_array($sid(2), $seenStrip(), true) && !gwf_evidence_row('strip', $sid(2)) && (int)$db->query("SELECT COUNT(*) FROM gwf_reports WHERE src = 'strip' AND status = 'open' AND ref = '" . $sid(2) . "'")->fetchColumn() === 0, 'falscher Alarm: Regel endet; dieselbe Meldung dort kommt nicht wieder');
+// selbst gelöscht (anderer Grund): aufbewahrte Kopie nur für die Moderation
+gwf_report($as($A), 'strip', $sid(2), 'other'); $ix([$SP[1]]);
 $mp = gwf_mod_post('strip', $sid(2), $as($owner));
 t(!$mp['exists'] && $mp['text'] === 'Testbeitrag S2 aufbewahrt' && $mp['media'] === [$fh], 'Zentrale: gelöschter gemeldeter Beitrag mit Inhalt und Bild');
 $rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '" . $sid(2) . "' AND status = 'open'")->fetchColumn();
@@ -164,15 +176,142 @@ t(!in_array($sid(2), $seenStrip(), true) && strip_media_file(strip_visible_posts
 $held['since'] = time() - 91 * 86400; file_put_contents("$SD/h/index.json", json_encode(['v' => 1, 't' => time(), 'posts' => [$held]]));
 t(strip_held_posts() === [], 'älter als 90 Tage: nicht mehr lesbar');
 $db->exec("UPDATE gwf_reports SET created = created - " . (GWF_EVIDENCE_SECONDS + 10) . " WHERE ref = '" . $sid(3) . "'");
-t(!in_array($sid(3), gwf_strip_hold(), true), 'Aufbewahrung endet 90 Tage nach der letzten Meldung');
+t(!in_array($sid(3), gwf_strip_lists()['halten'], true), 'Aufbewahrung endet 90 Tage nach der letzten Meldung');
+
+// ---------- Meldungen ohne Zuordnung (B4) ----------
+$wipe(); $ix([$SP[1], $sp(2, $B, $now - 20, 'Testbeitrag S2'), $sp(3, $B, $now - 10, 'Testbeitrag S3')]);
+$anon = fn(int $rid, int $i, string $type = 'underage') => ['rid' => $rid, 'id' => $sid($i), 'sub' => (string)$B, 'type' => $type, 'reporter' => ''];
+for ($k = 1; $k <= GWF_REPORT_INSTANT_DAY + 3; $k++) gwf_strip_inbound(['reports' => [['rid' => $k, 'id' => sprintf('%024x', 500 + $k), 'sub' => (string)$B, 'type' => 'underage', 'reporter' => '']]]);
+t((int)$db->query('SELECT COUNT(*) FROM gwf_reports WHERE instant = 1')->fetchColumn() === GWF_REPORT_INSTANT_DAY + 3, 'ohne Zuordnung: nicht wie eine einzige Person gebremst');
+$rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '" . sprintf('%024x', 501) . "'")->fetchColumn();
+gwf_decide($as($owner), $rid, 'show');
+gwf_strip_inbound(['reports' => [['rid' => 99, 'id' => sprintf('%024x', 501), 'sub' => (string)$B, 'type' => 'underage', 'reporter' => '']]]);
+t(isset(gwf_hidden_set('strip', true)[sprintf('%024x', 501)]), 'ohne Zuordnung: eine frühere Entscheidung bremst die nächste Meldung nicht');
+gwf_strip_inbound(['reports' => [['rid' => 99, 'id' => sprintf('%024x', 777), 'sub' => (string)$B, 'type' => 'underage', 'reporter' => '']]]);
+t((int)$db->query("SELECT COUNT(*) FROM gwf_reports WHERE ref = '" . sprintf('%024x', 777) . "'")->fetchColumn() === 1, 'gleiche Nummer dort, anderer Beitrag (neu aufgesetzt): wird aufgenommen');
+
+// ---------- „minderjährig“: Frist, Hinweis, Behörde (B1) ----------
+$wipe(); $db->exec('DELETE FROM inbox_mail');
+$mk18 = function (string $text) use ($post, $media, $vB, $now): array { $m = $media($vB); return [$post($vB, $text, $now - 5, [$m]), $m]; };
+gwf_share_set($as($B), 'comm', true, true);
+[$K, $km] = $mk18('Testbeitrag FALL');
+$sha = hash_file('sha256', nc_dir() . '/' . $km . '.bin');
+gwf_report($as($A), 'comm', $K, 'minor');
+$ev = gwf_evidence_row('comm', $K);
+t($ev && json_decode($ev['files'], true)[0] === ['sha256' => $sha, 'type' => 'image/gif', 'size' => filesize(nc_dir() . '/' . $km . '.bin')] && gwf_media($as($A), $km) === null, 'Community: Nachweis mit SHA-256, Typ, Größe; Bild sofort gesperrt');
+$rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '$K' AND src = 'comm'")->fetchColumn();
+$h = admin_gwf_html($as($owner));
+t(str_contains($h, e(GWF_MINOR_STEPS)) && str_contains($h, $sha) && str_contains($h, 'name="case"') && str_contains($h, 'Inhalt öffnen') && !str_contains($h, 'Testbeitrag FALL'), 'Zentrale: Anleitung, Nachweis, Aktenzeichen; Text erst auf Öffnen');
+$views = fn() => (int)$db->query("SELECT COUNT(*) FROM event_log WHERE nsfw = 1 AND action = '18+-Meldung: Inhalt angesehen'")->fetchColumn();
+$v0 = $views(); $h = admin_gwf_html($as($owner), 0, $rid);
+t(str_contains($h, 'Testbeitrag FALL') && $views() === $v0 + 1, 'Öffnen zeigt den Text und steht im 18+-Protokoll');
+$mails = fn() => (int)$db->query('SELECT COUNT(*) FROM inbox_mail')->fetchColumn();
+gwf_urgent_send(); $n0 = $mails(); gwf_urgent_send();
+t($mails() === $n0, 'derselbe Hinweis nicht sofort noch einmal');
+$db->exec('UPDATE gwf_notify SET at = at - 86401 WHERE at > 0'); gwf_urgent_send();
+t($mails() > $n0, 'unentschieden: nach einem Tag wieder ein dringender Hinweis');
+t(gwf_minor_expire(time()) === 0 && is_file(nc_dir() . '/' . $km . '.bin'), 'vor der Frist bleibt das Original');
+t(gwf_minor_expire(time() + GWF_MINOR_DAYS * 86400 + 5) === 1 && !is_file(nc_dir() . '/' . $km . '.bin') && (string)nc_post_row((int)$K)['text'] === '' && gwf_evidence_row('comm', $K)['files'] !== '[]', 'nach ' . GWF_MINOR_DAYS . ' Tagen: Original weg, Nachweis bleibt');
+// Behörde verständigt: versiegelt, Löschung angehalten
+$kp = sodium_crypto_box_keypair(); file_put_contents("$tmp/beweis.pub", base64_encode(sodium_crypto_box_publickey($kp)) . "\n"); putenv("GN_BEWEIS_PUB=$tmp/beweis.pub");
+[$K2, $k2m] = $mk18('Testbeitrag BEHOERDE'); $bytes = file_get_contents(nc_dir() . '/' . $k2m . '.bin');
+gwf_report($as($A), 'comm', $K2, 'minor');
+$rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '$K2'")->fetchColumn();
+t(throws(fn() => gwf_authority($as($A), $rid, true, 'x')), 'nur die 18+-Moderation');
+gwf_authority($as($owner), $rid, true, 'AZ 12/34 <b>');
+$sealed = gwf_seal_file((int)$K2);
+$open = json_decode((string)sodium_crypto_box_seal_open((string)file_get_contents($sealed), $kp), true);
+t(!is_file(nc_dir() . '/' . $k2m . '.bin') && (string)nc_post_row((int)$K2)['text'] === '' && !str_contains((string)file_get_contents($sealed), 'BEHOERDE') && $open['text'] === 'Testbeitrag BEHOERDE' && base64_decode($open['files'][0]['data']) === $bytes, 'Original nur noch mit dem privaten Schlüssel (root) lesbar');
+t(gwf_evidence_row('comm', $K2)['case_no'] === 'AZ 12/34 b' && gwf_minor_expire(time() + 100 * 86400) === 0 && is_file($sealed), 'Aktenzeichen gespeichert, Löschung angehalten');
+t(throws(fn() => gwf_decide($as($owner), $rid, 'show'), '/freigeben/') && throws(fn() => gwf_decide($as($owner), $rid, 'delete'), '/freigeben/'), 'solange angehalten: weder wieder zeigen noch löschen');
+gwf_decide($as($owner), $rid, 'hide');
+t(str_contains(admin_gwf_html($as($owner)), 'Löschung wieder freigeben') && is_file($sealed), 'nach der Entscheidung weiter unter „Behörde verständigt“');
+gwf_authority($as($owner), $rid, false);
+t(!is_file($sealed) && (int)gwf_evidence_row('comm', $K2)['gone_at'] > 0, 'freigegeben → gelöscht');
+// selbst gelöscht: nie länger als bis zur Frist
+[$K3, $k3m] = $mk18('Testbeitrag SELBST');
+gwf_report($as($A), 'comm', $K3, 'minor');
+t(gwf_comm_before_delete((int)$K3, true) === true && is_file(nc_dir() . '/' . $k3m . '.bin'), 'Selbst-Löschen: Original nur bis zur Frist');
+gwf_minor_expire(time() + GWF_MINOR_DAYS * 86400 + 5);
+t(!is_file(nc_dir() . '/' . $k3m . '.bin'), '… dann weg');
+// Meldung ohne sofortige Wirkung (Bremse): keine Frist, aber beim Selbst-Löschen sofort weg
+[$K4, $k4m] = $mk18('Testbeitrag BREMSE');
+$db->prepare('INSERT INTO gwf_report_block (user_id, by_id, at) VALUES (?, 0, ?)')->execute([$A, time()]);
+gwf_report($as($A), 'comm', $K4, 'minor');
+t((int)gwf_evidence_row('comm', $K4)['due'] === 0 && gwf_comm_before_delete((int)$K4, true) === false && !is_file(nc_dir() . '/' . $k4m . '.bin'), 'gebremste Meldung löscht nichts von selbst; selbst gelöscht heißt weg (nie eine Kopie)');
+$db->exec('DELETE FROM gwf_report_block');
+
+// ---------- GhostSocials: Meldung dorthin, Nachweis, Löschen (B5) ----------
+$wipe(); gwf_share_set($as($B), 'social', true, true); gwf_share_set($as($C), 'social', true, true);
+gwf_fork_set(['posts' => $posts, 'files' => [$proof]]); gwf_fork_reset();
+gwf_report($as($A), 'social', '1001', 'minor');
+$q = array_values(array_filter(gwf_fork_calls(), fn($c) => $c['act'] === 'peer.report'));
+t(count($q) === 1 && $q[0]['id'] === '1001' && $q[0]['hide'] === true && json_decode(gwf_evidence_row('social', '1001')['files'], true) === [$proof] && (int)$db->query('SELECT COUNT(*) FROM gwf_jobs')->fetchColumn() === 0, 'dort verborgen und in der Meldeliste, Prüfsummen als Nachweis');
+gwf_fork_reset();
+gwf_report($as($A), 'social', '1002', 'other');
+$q = array_values(array_filter(gwf_fork_calls(), fn($c) => $c['act'] === 'peer.report'));
+t(count($q) === 1 && $q[0]['hide'] === false, 'andere Gründe: nur in die Meldeliste (damit Selbst-Löschen nichts entfernt)');
+gwf_fork_set(['mode' => 'down', 'posts' => $posts]);
+gwf_job_add('social', '1004', 'report', false);
+t((int)$db->query('SELECT COUNT(*) FROM gwf_jobs')->fetchColumn() === 1, 'nicht erreichbar: Auftrag bleibt');
+gwf_fork_set(['posts' => $posts]); $db->exec('UPDATE gwf_jobs SET next_at = 0');
+t(gwf_jobs_run(time()) === 1 && (int)$db->query('SELECT COUNT(*) FROM gwf_jobs')->fetchColumn() === 0, 'später nachgeholt');
+gwf_fork_reset(); gwf_minor_expire(time() + GWF_MINOR_DAYS * 86400 + 5);
+$q = array_column(gwf_fork_calls(), 'act');
+t(in_array('peer.drop', $q, true) && (int)gwf_evidence_row('social', '1001')['gone_at'] > 0, 'nach der Frist dort endgültig gelöscht');
+
+// ---------- Ausfall: keine doppelten Aufrufe, Plätze und Bremse (B7) ----------
+$wipe(); gwf_fork_set(['mode' => 'down', 'posts' => $posts]); gwf_fork_reset();
+gwf_page($as($A)); gwf_page($as($A)); gwf_page($as($A), 'social');
+t(count(gwf_fork_calls()) === 1, 'nach einem Fehlschlag eine Pause lang keine weiteren Aufrufe');
+gwf_fork_set(['posts' => $posts]); gwf_fork_reset();
+$slots = []; for ($k = 0; $k < GWF_SOCIAL_SLOTS; $k++) $slots[] = gwf_peer_slot();
+$pg = gwf_page($as($A));
+t(gwf_fork_calls() === [] && !in_array('social', $pg['sources'], true) && $pg['why'] === '', 'alle Plätze belegt: ohne diese Quelle, kein Warten');
+foreach ($slots as $sl) { flock($sl, LOCK_UN); fclose($sl); }
+gwf_fork_reset(); for ($k = 0; $k < GWF_SOCIAL_PAGES + 5; $k++) gwf_page($as($A), 'social');
+t(count(gwf_fork_calls()) <= GWF_SOCIAL_PAGES, 'Bremse je Person: höchstens ' . GWF_SOCIAL_PAGES . ' je Minute (' . count(gwf_fork_calls()) . ')');
+gwf_fork_set(['posts' => $posts]);
+$pg = gwf_page($as($A), 'social');
+t($pg['items'] !== [], 'danach wieder da');
+// ohne „check“ (älterer Stand) oder zu lang: Beitrag wird nicht gezeigt
+gwf_fork_set(['posts' => [['check' => null] + $fp(1101, $B, 'ohne Prüftext'), ['check' => str_repeat('x', GWF_CHECK_MAX + 1)] + $fp(1102, $B, 'zu lang'), $fp(1103, $B, 'gut')]]);
+t(array_column(gwf_page($as($A), 'social')['items'], 'ref') === ['1103'], 'ohne vollen Text zum Prüfen wird nichts gezeigt');
+
+// ---------- eigener Fall (B9) ----------
+$wipe();
+$mb = $mk('mb', $R); $enter($mb);
+$vmb = $vidOf($mb); $m9 = $media($vmb); $K9 = $post($vmb, 'Testbeitrag EIGEN', $now - 3, [$m9]); gwf_share_set($as($mb), 'comm', true, true);
+gwf_report($as($A), 'comm', $K9, 'consent');
+$rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '$K9'")->fetchColumn();
+$Rm = $mkrole(['admin.access', 'adult.moderate', 'ghost18.use', 'community.use']);
+$db->prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$mb, $Rm]);
+$um = $as($mb);
+t(gwf_mod_may($um), '(Ausgangslage: Moderation mit eigenem gemeldetem Beitrag)');
+t(gwf_mod_post('comm', $K9, $um)['text'] === '' && gwf_mod_media($um, $rid, $m9) === null && gwf_mod_open($um, $rid) === null && !str_contains(admin_gwf_html($um), 'Testbeitrag EIGEN') && throws(fn() => gwf_decide($um, $rid, 'show')), 'eigener Fall: weder ansehen noch öffnen noch entscheiden');
+t(gwf_mod_media($as($owner), $rid, $m9) !== null, '… andere Moderation schon');
+
+// ---------- Freigabe-Sperre überlebt die Kontolöschung nur, solange die Person wiedererkennbar ist ----------
+$db->exec('DELETE FROM gwf_strike');
+$st = $db->prepare('INSERT INTO gwf_strike (src, ref, user_id, at) VALUES (?, ?, ?, ?)');
+foreach (['1', '2'] as $x) $st->execute(['comm', $x, $mb, time()]);
+t(gid_keep_link(['gn_' . $mb]) === true && gid_keep_link(['gn_' . $A]) === false, 'Sperre hält die VRChat-Zuordnung wie eine Sprach-Sperre');
+set_setting('vrc_last_' . $mb, $vmb); gid_forget_user($mb); gwf_delete_user($mb);
+t((int)$db->query("SELECT COUNT(*) FROM gwf_strike WHERE user_id = $mb")->fetchColumn() === 2, 'Konto gelöscht: Sperre bleibt (ohne Inhalt)');
+$nb = $mk('nb', $R); set_setting('vrc_last_' . $nb, $vmb);
+t(gwf_share_locked($nb), 'neues Konto mit demselben VRChat-Konto: weiter gesperrt');
+foreach (['3', '4'] as $x) $st->execute(['comm', $x, $C, time()]);
+gwf_delete_user($C);
+t((int)$db->query("SELECT COUNT(*) FROM gwf_strike WHERE user_id = $C")->fetchColumn() === 0, 'ohne behaltene Zuordnung: nichts bleibt');
+
 // Werkzeug des Root-Scripts (stdin → Antwort)
 $sp2 = sys_get_temp_dir() . '/gwf-tool-' . bin2hex(random_bytes(4)) . '.php';
 file_put_contents($sp2, '<?php $c = ' . var_export($GLOBALS['__db_cfg'] ?? null, true) . '; if ($c) $GLOBALS["__db_cfg"] = $c; define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_DIR", ' . var_export(SV_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); require ' . var_export($root . '/tools/darkroom-oidc.php', true) . ';');
 session_write_close();
 $pr = proc_open([PHP_BINARY, $sp2, 'strip-meldungen'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, getenv());
-fwrite($pipes[0], json_encode([['rid' => 77, 'id' => $sid(1), 'sub' => (string)$B, 'type' => 'violence', 'reporter' => (string)$C]])); fclose($pipes[0]);
+fwrite($pipes[0], json_encode(['reports' => [['rid' => 4711, 'id' => $sid(1), 'sub' => (string)$B, 'type' => 'violence', 'reporter' => (string)$A]]])); fclose($pipes[0]);
 $out = json_decode((string)stream_get_contents($pipes[1]), true); $err = (string)stream_get_contents($pipes[2]); proc_close($pr); @unlink($sp2);
-t(($out['v'] ?? 0) === 1 && ($out['ok'] ?? false) === true && in_array($sid(1), $out['halten'] ?? [], true), 'Werkzeug strip-meldungen: nimmt die Liste über stdin an und nennt die aufzubewahrenden' . ($out ? '' : ' – ' . substr($err, 0, 300)));
+t(($out['v'] ?? 0) === 1 && ($out['ok'] ?? false) === true && in_array($sid(1), $out['halten'] ?? [], true) && isset($out['nie'], $out['quelle'], $out['loeschen'], $out['beweis']), 'Werkzeug strip-meldungen: Listen über stdin' . ($out ? '' : ' – ' . substr($err, 0, 300)));
 
 echo "\n" . ($fails ? "✘ $fails von $n Tests fehlgeschlagen ($engine)" : "✔ $n Tests bestanden ($engine)") . "\n";
 rmrf($tmp);

@@ -11,6 +11,8 @@ require_once $root . '/inc/modules/ghost18feed.php';
 require_once $root . '/inc/admin/meld18_tab.php';
 require_once $root . '/inc/modules/me.php';
 require_once $root . '/inc/modules/inbox.php';
+require_once $root . '/inc/modules/webapi.php';
+require_once $root . '/inc/modules/nexus_client.php';
 
 const LEAK_WORDS = ['LeckKompassComm', 'LeckKompassStrip', 'LeckKompassSocial'];
 [$wc, $ws, $wo] = LEAK_WORDS;
@@ -31,6 +33,15 @@ strip_optin_set($as($B), true);
 const LEAK_QUEUES = ['sozapi_outbox', 'ap_queue', 'am_queue', 'dcs_queue', 'gp_queue', 'news_queue', 'inbox_mail', 'notif_log'];   // Server-Schnittstelle, Föderation, Discord, Mail, Meldungen
 $snap = fn(): array => array_combine(LEAK_QUEUES, array_map(fn($q) => $cnt($q), LEAK_QUEUES));
 inbox_list($owner, 1); sozapi_schema();
+// was in Protokollen weder Person noch Inhalt nennen darf – auch in der Spalte „wer“
+$logLeak = function (int $auditFrom, int $eventFrom) use ($db, $tag): string {
+    $rows = array_merge($db->query("SELECT username, action, detail FROM audit_log WHERE id > $auditFrom")->fetchAll(PDO::FETCH_ASSOC),
+        $db->query("SELECT actor, action, target, detail FROM event_log WHERE nsfw = 1 AND id > $eventFrom")->fetchAll(PDO::FETCH_ASSOC),
+        in_array('log_outbox', db_tables($db), true) ? $db->query('SELECT * FROM log_outbox')->fetchAll(PDO::FETCH_ASSOC) : []);
+    $all = (string)json_encode($rows, JSON_UNESCAPED_UNICODE);
+    return preg_match('/LeckKompass|gwf[a-z]{1,3}' . $tag . '/i', $all, $m) ? $m[0] : '';
+};
+$eventFrom = (int)$db->query('SELECT COALESCE(MAX(id), 0) FROM event_log')->fetchColumn();
 $before = $snap(); $auditFrom = $cnt('audit_log') ? (int)$db->query('SELECT MAX(id) FROM audit_log')->fetchColumn() : 0;
 gwf_share_set($as($B), 'comm', true, true); gwf_share_set($as($B), 'social', true, true);
 $u = $as($A);
@@ -39,14 +50,11 @@ gwf_report($as($A), 'comm', $K1, 'other'); gwf_report($as($A), 'social', '5001',
 gwf_own_hide($as($B), 'comm', $K1, true); gwf_own_hide($as($B), 'comm', $K1, false);
 $after = $snap();
 t($after === $before, 'L9/L10: Freigeben, Ausblenden und nicht dringende Meldungen erzeugen nichts – keine Warteschlange, Föderation, Mail, Push, Meldung: ' . json_encode([$before, $after]));
-$allow = function (string $s) use ($wc, $ws, $wo, $B, $A): bool {
-    return !str_contains($s, $wc) && !str_contains($s, $ws) && !str_contains($s, $wo) && !str_contains($s, 'gwfb' . $GLOBALS['tag']) && !str_contains($s, 'gwfa' . $GLOBALS['tag']);
-};
-$audit = json_encode($db->query("SELECT action, detail, username, user_id FROM audit_log WHERE id > $auditFrom AND action = '🔞 ***'")->fetchAll(PDO::FETCH_ASSOC), JSON_UNESCAPED_UNICODE);
 $all = json_encode($db->query("SELECT action, detail FROM audit_log WHERE id > $auditFrom")->fetchAll(PDO::FETCH_ASSOC), JSON_UNESCAPED_UNICODE);
-t($allow($audit . $all . json_encode(in_array('log_outbox', db_tables($db), true) ? $db->query('SELECT * FROM log_outbox')->fetchAll(PDO::FETCH_ASSOC) : [])) && !preg_match('/Beitr(a|ä)ge?|GhostSocials|Meldung|freigegeben/u', $all), 'L19: allgemeines Protokoll ohne Personen und Inhalt: ' . mb_substr($all, 0, 200));
-$ev = json_encode($db->query("SELECT action, target, detail FROM event_log WHERE nsfw = 1")->fetchAll(PDO::FETCH_ASSOC), JSON_UNESCAPED_UNICODE);
-t($allow($ev), 'L19: 18+-Protokoll ohne Inhalt');
+t($logLeak($auditFrom, $eventFrom) === '' && !preg_match('/Beitr(a|ä)ge?|GhostSocials|Meldung|freigegeben/u', $all), 'L19: Protokolle ohne Personen (auch Spalte „wer“) und Inhalt: ' . mb_substr($all, 0, 200));
+$db->prepare("INSERT INTO event_log (ts, area, action, actor_id, actor, target, result, level, detail, nsfw, ip_part) VALUES (?, 'nsfw', 'Gegenprobe', NULL, ?, '', '', 'info', '', 1, '')")->execute([time(), 'gwfb' . $tag]);
+t($logLeak($auditFrom, $eventFrom) !== '', 'Gegenprobe: ein Name in der Spalte „wer“ fällt auf');
+$db->exec("DELETE FROM event_log WHERE action = 'Gegenprobe'");
 t(array_keys(strip_stats()) === ['web', 'bot'], 'L11: GhostStrip-Zähler nur je Verbraucher, ohne Personen');
 t(array_keys(STRIP_CONSUMERS) === ['web', 'bot'], 'L8: kein neuer GhostStrip-Verbraucher');
 $botFiles = array_merge(glob($root . '/server/socialapi/{,lib/,lib/*/}*.js', GLOB_BRACE) ?: [], [$root . '/inc/modules/socialbot.php', $root . '/botapi.php', $root . '/inc/modules/mcpconn.php', $root . '/mcpconn.php']);
@@ -89,18 +97,19 @@ $p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);
 if (strpos($p, "/assets/") === 0 && strpos($p, "..") === false && is_file("." . $p)) { header("Content-Type: " . (substr($p, -4) === ".css" ? "text/css" : "application/javascript")); readfile("." . $p); exit; }
 if ($p === "/_login") { require_once ' . var_export($root . '/inc/core/pages.php', true) . '; require_once ' . var_export($root . '/tools/tests/_2fa.php', true) . '; auth_session(); test_2fa_login((int)$_GET["u"]); echo "ok"; exit; }
 $f = ltrim($p, "/") ?: "index.php";
+if (@file_get_contents(' . var_export($tmp . '/plant', true) . ') === $f) echo "LeckKompassGegenprobe";   // Gegenprobe: ein eingebautes Leck muss auffallen
 if (!preg_match("/^[A-Za-z0-9_]+\\.php$/", $f) || !is_file($f)) { http_response_code(404); exit; }
 $_SERVER["SCRIPT_NAME"] = "/" . $f; $_SERVER["SCRIPT_FILENAME"] = ' . var_export($root . '/', true) . ' . $f; require ' . var_export($root . '/', true) . ' . $f;');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 session_write_close();
 $proc = proc_open([PHP_BINARY, '-d', 'session.save_path=' . $tmp, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, getenv());
 for ($i = 0; $i < 100 && !($s = @fsockopen('127.0.0.1', $port)); $i++) usleep(100000);
-$req = function (string $path, string $jar, $post = null) use ($port): array {
+$req = function (string $path, string $jar, $post = null, $extra = null) use ($port): array {
     $ch = curl_init('http://127.0.0.1:' . $port . $path);
-    $hdr = ['User-Agent: Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0'];
+    $hdr = array_merge(['User-Agent: Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0'], is_array($extra) ? $extra : []);
     if ($post !== null) $hdr[] = 'Origin: http://127.0.0.1:' . $port;
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_TIMEOUT => 60, CURLOPT_HTTPHEADER => $hdr, CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar]);
-    if ($post !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post));
+    if ($post !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, is_string($post) ? $post : http_build_query($post));
     $r = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE);
     curl_close($ch); unset($ch);
     return ['code' => $code, 'head' => substr($r, 0, $hs), 'body' => substr($r, $hs)];
@@ -116,7 +125,8 @@ $jar = function (int $uid) use (&$jars, $tmp, $req): string {
 $guest = $tmp . '/jar-guest';
 // Personen ohne Tor: Gast, Mitglied ohne Recht, ohne eigenes Einschalten (kein Opt-in)
 $NO = $mk('no', $R);   // nie eingeschaltet
-$pages = ['/community.php', '/community.php?v=chat', '/search.php?q=' . $wc, '/sitemap.php', '/feed.php'];
+t(!is_file($root . '/sitemap.php') && !is_file($root . '/sitemap.xml'), 'L5: es gibt keine Sitemap (kommt eine dazu, gehört sie in diesen Test)');
+$pages = ['/community.php', '/community.php?v=chat', '/search.php?q=' . $wc, '/index.php', '/feed.php'];
 $view = function () use ($pages, $req, $jar, $guest, $NG, $NO, $norm): array {
     $out = [];
     foreach (['gast' => $guest, 'ohne Recht' => $jar($NG), 'ohne Einschalten' => $jar($NO)] as $who => $j)
@@ -127,7 +137,7 @@ $view();   // erster Durchgang legt Zähler/Sprachskripte an
 $on = $view();
 set_setting(GWF_ON_SETTING, '0'); $off = $view(); set_setting(GWF_ON_SETTING, '1');
 $diff = array_keys(array_filter($on, fn($v, $k) => $v !== $off[$k], ARRAY_FILTER_USE_BOTH));
-t($diff === [], 'L1/L4/L5: Community, Suche, Sitemap und Feed sind für Personen ohne Tor byte-gleich mit und ohne die Ansicht' . ($diff ? ': ' . implode('; ', $diff) : ''));
+t($diff === [], 'L1/L4/L5: Community, Suche, Startseite und Feed sind für Personen ohne Tor byte-gleich mit und ohne die Ansicht' . ($diff ? ': ' . implode('; ', $diff) : ''));
 t(!array_filter($on, fn($v, $k) => !str_contains($k, 'search.php') && $has18($v), ARRAY_FILTER_USE_BOTH), 'L1: nichts davon im HTML');
 foreach (LEAK_WORDS as $w) {
     $r = $req('/search.php?q=' . $w . '&format=json', $jar($A)); $r2 = $req('/search.php?q=' . $w, $jar($A));
@@ -142,6 +152,40 @@ $pan = $req('/community.php', $jar($A));
 t(!$has18($pan['body']), 'L1: beim Not-Aus auch für Berechtigte nichts in der Community');
 set_setting('discord_nsfw_off', '');
 
+// L4/L5/L7 – Schnittstellen wirklich abrufen: ohne Anmeldung und mit Schlüssel/Token einer Person, die die Ansicht sehen darf
+$key = wa_create($A, 'leck', ['read', 'community', 'presence']); $ct = nc_token_create($A, 'leck');
+$dev = bin2hex(random_bytes(32)); nx_db()->prepare('INSERT INTO nexus_devices (token_hash, vrc_id, name, created, last_seen, gn_uid) VALUES (?, ?, ?, ?, ?, ?)')->execute([hash('sha256', $dev), $vidOf($A), 'leck', time(), time(), $A]);
+$slugB = 'gwfb' . $tag;
+$calls = [];
+foreach (['status', 'versions', 'versions/latest', 'news', 'market', 'me', 'presence', 'pages', 'calendar', 'bot/feed', 'community/feed', 'community/trends'] as $r) {
+    $calls[] = ['api.php', "/api.php?r=$r", null, []]; $calls[] = ['api.php', "/api.php?r=$r&q=$wc", null, ["X-Api-Key: $key"]];
+}
+foreach (['webfinger&resource=' . rawurlencode("acct:$slugB@site.test"), 'actor&u=' . $slugB, 'outbox&u=' . $slugB . '&page=1', 'nodeinfo', 'nodeinfo-links', 'note&id=' . $K1] as $r) $calls[] = ['ap.php', "/ap.php?r=$r", null, ['Accept: application/activity+json']];
+$calls[] = ['index.php', '/index.php', null, []]; $calls[] = ['index.php', '/', null, []];
+foreach (['hello', 'events', 'state', 'notes', 'sync_get', 'backup_list', 'ap_status', 'poster_list'] as $a) { $calls[] = ['client.php', "/client.php?a=$a", null, ["X-Nexus-Token: $ct"]]; $calls[] = ['client.php', "/client.php?a=$a", null, []]; }
+foreach ([['me', []], ['feed', ['rating' => 'sfw', 'q' => $wc]], ['feed', ['rating' => 'sfw']], ['trends', ['rating' => 'sfw']], ['mod_queue', []], ['notifications', []], ['profile', ['id' => $vB]]] as [$a, $in]) {
+    $calls[] = ['nexuscomm.php', "/nexuscomm.php?a=$a", json_encode(['token' => $dev] + $in), ['Content-Type: application/json']];
+    $calls[] = ['nexuscomm.php', "/nexuscomm.php?a=$a", json_encode($in ?: (object)[]), ['Content-Type: application/json']];
+}
+$leaks = fn(string $b): bool => (bool)preg_match('/LeckKompass(?!' . '(?:&|%|\b)$)|gwfeed|s=beitraege|\/gn\/m\/|GhostSocials-Beiträge/u', str_replace(['"q":"' . $wc . '"', 'q=' . $wc], '', $b));
+$scan = function (string $file) use ($calls, $req, $guest, $leaks): array {
+    $hit = []; $ok = 0;
+    foreach ($calls as [$f, $path, $post, $hdr]) {
+        if ($file !== '' && $f !== $file) continue;
+        $r = $req($path, $guest, $post, $hdr);
+        if ($r['code'] === 200) $ok++;
+        if ($leaks($r['body']) || $leaks($r['head']) || $r['code'] >= 500) $hit[] = $f . ' ' . $path . ' (' . $r['code'] . ')';
+        if (is_file($guest)) @unlink($guest);
+    }
+    return [$hit, $ok];
+};
+[$hit, $ok] = $scan('');
+t($hit === [] && $ok >= 20, 'L4/L5/L7: api.php, ap.php, index.php, client.php, nexuscomm.php liefern nichts davon (' . count($calls) . ' Aufrufe, ' . $ok . ' mit Inhalt)' . ($hit ? ': ' . implode('; ', array_slice($hit, 0, 5)) : ''));
+foreach (['api.php', 'client.php', 'index.php'] as $plant) {   // Gegenproben: ein eingebautes Leck an dieser Stelle wird gefunden
+    file_put_contents($tmp . '/plant', $plant); [$h2] = $scan($plant); @unlink($tmp . '/plant');
+    t($h2 !== [], "Gegenprobe: ein Leck in $plant fällt auf");
+}
+
 // L2 – direkte Adresse
 foreach (['gast' => $guest, 'ohne Recht' => $jar($NG), 'ohne Einschalten' => $jar($NO)] as $label => $j) {
     $a1 = $req('/g18.php?s=beitraege', $j); $a2 = $req('/g18.php?s=gibtsnicht', $j);
@@ -154,7 +198,8 @@ $p = $req('/g18.php?s=beitraege', $jar($A)); $hd = strtolower($p['head']);
 t(str_contains($p['body'], 'g18f-bar') && str_contains($hd, 'cache-control: no-store') && str_contains($hd, 'x-robots-tag: noindex') && str_contains($hd, 'referrer-policy: same-origin'), 'L6/L12/L15: no-store, noindex, Referrer nur eigene Herkunft');
 t(!preg_match('/property="og:|name="twitter:/', $p['body']) && preg_match('~<title>[^<]*</title>~', $p['body'], $tt) && !preg_match('/Kompass|Konto/', $tt[0]), 'L6: keine OG-/Vorschau-Angaben, neutraler Titel');
 t(preg_match("/img-src 'self' data: https:\\/\\/social\\.site\\.test;/", $p['head']) === 1 && preg_match("/img-src 'self' data:;/", $req('/g18.php?s=zentrale', $jar($A))['head']) === 1, 'L12: Bildquelle GhostSocials nur auf dieser Seite');
-t(preg_match('/g18\*|g18\.php/', (string)file_get_contents($root . '/sw.js')) >= 0 && !preg_match('/beitraege/', (string)file_get_contents($root . '/sw.js')) && str_contains((string)file_get_contents($root . '/assets/js/g18-feed.js'), 'pageshow'), 'L12: kein Service-Worker-Eintrag, Zurück-Taste lädt neu');
+$sw = (string)file_get_contents($root . '/sw.js');
+t(str_contains($sw, 'if (/\\/g18[^/]*$/.test(u.pathname)) return;') && strpos($sw, 'g18') < strpos($sw, "r.mode === 'navigate'") && str_contains((string)file_get_contents($root . '/assets/js/g18-feed.js'), 'pageshow'), 'L12: der Service Worker fasst g18* nie an, Zurück-Taste lädt neu');
 set_setting('discord_nsfw_off', '1');
 $p2 = $req('/g18.php?s=beitraege', $jar($A));
 t(!str_contains($p2['body'], 'LeckKompass') && !str_contains($p2['body'], '/gn/m/'), 'L12: nach Not-Aus zeigt ein neuer Aufruf nichts mehr');
@@ -181,21 +226,24 @@ gwf_share_set($as($B), 'comm', false); gwf_share_set($as($B), 'social', false); 
 t($req($img, $jar($A))['code'] === 404, 'L14: nach dem Zurücknehmen sofort 404');
 t(!str_contains($req('/g18.php?s=beitraege', $jar($A))['body'], '/gn/m/'), 'L14: keine neue GhostSocials-Bildadresse (eine schon ausgegebene gilt höchstens 300 s, nur für diese Person)');
 
-// L16 – gleiche Antwort für „gibt es nicht“, „nicht freigegeben“, „blockiert“, „verborgen“
+// L16 – gleiche Antwort für vier verschiedene Gründe; vorher und nachher ist das Bild da (die Antwort kommt also wirklich vom jeweiligen Grund)
 $K2 = $post($vC, 'Beitrag ohne Freigabe', $now - 5, [$m2 = $media($vC)]);
 $sig = fn(array $r): string => $r['code'] . '|' . strlen($r['body']) . '|' . md5($r['body']);
-$none = $sig($req('/g18.php?gwm=' . str_repeat('0', 24), $jar($A)));
-$notShared = $sig($req('/g18.php?gwm=' . $m2, $jar($A)));
 gwf_share_set($as($B), 'comm', true, true); session_write_close();
+t($req($img, $jar($A))['code'] === 200, 'L16: Ausgangslage – freigegebenes Bild wird geliefert');
+$cases = ['gibt es nicht' => $sig($req('/g18.php?gwm=' . str_repeat('0', 24), $jar($A))), 'Urheber:in hat nicht freigegeben' => $sig($req('/g18.php?gwm=' . $m2, $jar($A)))];
 $cdb->prepare('INSERT INTO chat_blocks (owner, blocked, reported, created) VALUES (?, ?, 0, ?)')->execute(['gn_' . $B, 'gn_' . $A, time()]);
-$blocked = $sig($req($img, $jar($A)));
+$cases['Urheber:in hat die betrachtende Person blockiert'] = $sig($req($img, $jar($A)));
 $cdb->exec('DELETE FROM chat_blocks');
-gwf_hide('comm', $K1, 'mod'); $hidden = $sig($req($img, $jar($A))); gwf_unhide('comm', $K1);
-t($none === $notShared && $none === $blocked && $none === $hidden, 'L16: Bild – dieselbe Antwort in allen vier Fällen');
+$cdb->prepare('INSERT INTO chat_blocks (owner, blocked, reported, created) VALUES (?, ?, 0, ?)')->execute(['gn_' . $A, 'gn_' . $B, time()]);
+$cases['betrachtende Person hat die Urheber:in blockiert'] = $sig($req($img, $jar($A)));
+$cdb->exec('DELETE FROM chat_blocks');
+gwf_hide('comm', $K1, 'mod'); $cases['von der Moderation ausgeblendet'] = $sig($req($img, $jar($A))); gwf_unhide('comm', $K1);
+t(count(array_unique($cases)) === 1 && str_starts_with(reset($cases), '404|0|') && $req($img, $jar($A))['code'] === 200, 'L16: ' . implode(' / ', array_keys($cases)) . ' – dieselbe leere 404');
 $rm = fn(string $ref, string $src = 'comm') => gwf_report($as($A), $src, $ref, 'other');
 t($rm('999999') === $rm($K2) && $rm('5001', 'social') === GWF_REPORT_THANKS, 'L16: Melden – gleiche Antwort ob vorhanden oder nicht');
 
-// L12/L19 – Zugriffsprotokoll des Test-Servers enthält keine Inhalte
+// L15 – Zugriffsprotokoll des Test-Servers enthält keine Inhalte
 $log = (string)@file_get_contents($tmp . '/srv.log');
 t(!preg_match('/LeckKompass(Comm|Strip|Social)(?![^\n]*search\.php)/', preg_replace('/^.*search\.php.*$/m', '', $log)) && !preg_match('/PHP (Fatal|Warning|Parse)/', $log), 'L15: Server-Protokoll ohne Inhalte, ohne PHP-Fehler' . (preg_match('/PHP (Fatal|Warning)[^\n]*/', $log, $mm) ? ': ' . $mm[0] : ''));
 
@@ -203,7 +251,10 @@ t(!preg_match('/LeckKompass(Comm|Strip|Social)(?![^\n]*search\.php)/', preg_repl
 $pw = getenv('GN_PLAYWRIGHT') ?: (is_dir('/opt/node-tools/node_modules/playwright') ? '/opt/node-tools/node_modules/playwright' : '');
 if ($pw !== '' && trim((string)shell_exec('command -v node')) !== '') {
     gwf_share_set($as($B), 'social', true, true); session_write_close();
-    $cmd = 'node ' . escapeshellarg(__DIR__ . '/gwfeed_leak_browser.js') . ' ' . escapeshellarg($pw) . ' ' . $port . ' ' . $A . ' ' . $NG . ' 2>&1';
+    // die echte Kopfzeile, die nginx auf GhostSocials vor die Bilder setzt (server/module/37-mastodon.sh, Block /gn-private/)
+    preg_match('~location \^\~ /gn-private/.*?add_header Cross-Origin-Resource-Policy \\\\"([a-z-]+)\\\\"~s', (string)file_get_contents($root . '/server/module/37-mastodon.sh'), $mc2);
+    t(($mc2[1] ?? '') === 'same-site', 'L13: nginx liefert die Bilder nur an die eigene Site (' . ($mc2[1] ?? '?') . ')');
+    $cmd = 'node ' . escapeshellarg(__DIR__ . '/gwfeed_leak_browser.js') . ' ' . escapeshellarg($pw) . ' ' . $port . ' ' . $A . ' ' . $NG . ' ' . escapeshellarg($mc2[1] ?? '') . ' 2>&1';
     exec($cmd, $lines, $rc);
     echo implode("\n", $lines), "\n";
     foreach ($lines as $l) if (str_starts_with($l, 'ok ') || str_starts_with($l, 'FAIL ')) { $n++; if (str_starts_with($l, 'FAIL ')) $fails++; }

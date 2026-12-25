@@ -154,6 +154,12 @@ body.a94{padding:0;display:block}
     <?php echo $roHint; ?>
 </section>
 <?php echo dr_daten18_card($me); ?>
+<?php if (setting('gwf_on', '0') === '1'): ?>
+<section class="a94-card sz-m"><h2>Meldungen in „Beiträge“</h2>
+<p class="a94-muted">Wird ein Beitrag gemeldet, speichern wir Quelle, Nummer, Konto, Grund, Notiz und Zeitpunkte. Die 18+-Moderation sieht dabei beide Kontonamen (GhostSocials und Webseite).</p>
+<p class="a94-muted">Der Inhalt bleibt bis zur Entscheidung erhalten, höchstens 90 Tage, auch wenn du ihn löschst. Bei „möglicherweise minderjährig“ wird nie eine Bildkopie angelegt: nur ein Nachweis ohne Bild (Prüfsumme, Typ, Größe). Ohne Entscheidung wird das Original nach 7 Tagen gelöscht, außer eine Behörde ist verständigt.</p>
+</section>
+<?php endif; ?>
 <section class="a94-card sz-xl">
     <p class="a94-muted" style="margin:0"><?php if ($v18): ?><a href="regeln18.php">Community-Regeln 18+</a> · <a href="chat18.php">18+ GhostChat-Räume</a> · <?php endif; ?><a href="me.php#age">Altersstatus in „Mein Bereich“</a> · Daten in der App: VRC Nexus → 18+ → 18+-Zentrale → Export & Löschen.</p>
 </section>
