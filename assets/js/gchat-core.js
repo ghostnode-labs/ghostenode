@@ -387,7 +387,8 @@
                         return;
                     }
                 }
-                const sid = items ? e.id + ':' + items.length : e.id;   // weniger Empfänger = andere Anfrage = neue Nummer
+                // andere Empfänger = andere Anfrage = neue Nummer (die Anzahl allein genügt nicht)
+                const sid = items ? e.id + ':' + (await C.sha256hex(C.utf8(items.map(m => m.to + '|' + m.device).join(',')))) : e.id;
                 const seq = await store.tx(async t => {
                     const last = await t.get('meta', 'lastsend');
                     if (last && last.id === sid) return last.seq;
@@ -553,7 +554,7 @@
         }
         /** Vorgemerktes erledigen (hello vor allem anderen) und senden; vorübergehende Fehler bleiben für das nächste Mal */
         async function work() {
-            for (const step of [hellos, redo]) {
+            for (const step of [hellos, redo, () => (groups ? groups.notify() : null)]) {
                 try { await step(); } catch (e) { if (e.code === 'locked' || HALT.includes(e.code)) throw e; if (!(e.retry || e.net)) throw e; }
             }
             const r = await flushOnce();
@@ -589,6 +590,15 @@
                 if (p.t === 'hr') m.hr = Math.max(0, Math.min(300, Math.trunc(Number(p.hr)) || 0));
                 const voice = voiceOf(p.voice);
                 if (voice) m.voice = voice; else if (p.voice && !m.text && !m.img) return false;
+                const early = await t.get('delmark', conv + '|' + p.id);
+                if (early && early.me === fromMe && (!grp || fromMe || early.from === str(from))) {
+                    Object.assign(m, { deleted: true, text: '', reacts: {} });
+                    delete m.img; delete m.voice; delete m.hr; delete m.reply;
+                    t.del('delmark', conv + '|' + p.id);
+                    t.put('mid', conv + '|' + p.id, { at });
+                    t.message(conv, m);
+                    return false;
+                }
                 t.put('mid', conv + '|' + p.id, { at });
                 t.message(conv, m);
                 return true;
@@ -599,6 +609,10 @@
                 return false;
             }
             const m = await find(t, conv, p.ref);
+            if (!m && p.t === 'del' && MSG_ID.test(str(p.ref))) {   // die Nachricht kommt erst noch: als gelöscht vormerken
+                t.put('delmark', conv + '|' + p.ref, { me: fromMe, from: str(from), at: now() });
+                return false;
+            }
             if (!m || m.deleted) return false;
             if (p.t === 'react') {
                 if (!EMOJI.includes(p.emoji)) return false;
@@ -695,8 +709,8 @@
                     });
                     return ack;
                 }
-                // Absender-Gerät zuerst prüfen (unbekannt: Liste holen)
-                if (from !== me && !T.pinOf(await store.get('pin', from), device) && !asked.has(from)) {
+                // Absender-Gerät zuerst prüfen (unbekannt: Liste holen) – erst danach darf etwas zurückgelegt werden
+                if (!T.pinOf(await store.get('pin', from), device) && !asked.has(from)) {
                     try { await look([from]); asked.add(from); } catch (e) { if (STORE_ERR.includes(e.code) || HALT.includes(e.code) || e.status === 401 || e.status === 403) throw e; if (e.retry || e.net) return { wait: key }; asked.add(from); }
                 }
                 // „schon gesehen“ gilt je Absender: derselbe Umschlag unter falschem Namen darf den echten nicht verschlucken
@@ -788,7 +802,8 @@
                 have = have || new Set((await store.list('msg')).map(x => x.id.slice(0, x.id.indexOf('|') + 1) + x.value.id));
                 if (!have.has(mids[i].id)) gone.push(mids[i].id);
             }
-            await store.tx(async t => { for (const id of gone) t.del('mid', id); t.put('meta', 'tidied', now()); });
+            const marks = (await store.list('delmark')).filter((x, i) => now() - x.value.at > 30 * DAY_MS).map(x => x.id);
+            await store.tx(async t => { for (const id of gone) t.del('mid', id); for (const id of marks) t.del('delmark', id); t.put('meta', 'tidied', now()); });
         }
         async function pollOnce() {
             let { rec, inst } = await snap();
@@ -835,8 +850,14 @@
             const to = target(who), group = GCONV.test(to);
             if (to === me) throw fail('args', 'Das bist du selbst – einen Chat mit dir selbst gibt es nicht.');
             const msg = Object.assign({ id: rid(), at: now(), conv: to }, payload);
-            if (group) await groups.send(to.slice(2), msg, t => apply(t, to, msg, true));
+            if (group) await groups.send(to.slice(2), msg, async (t, missed) => {
+                await apply(t, to, msg, true);
+                // wer sie nicht bekommt, steht an der Nachricht (nie still verloren)
+                const m = (msg.t === 'msg' || msg.t === 'hr') && missed.length ? await find(t, to, msg.id) : null;
+                if (m) t.message(to, Object.assign(m, { missed }));
+            });
             else await dispatch(to, msg, t => apply(t, to, msg, true));
+            if (typing && (msg.t === 'msg' || msg.t === 'hr')) typing.reset(to);
             try { await flush(); }
             catch (e) { if (!(e.retry || e.net)) throw e; }   // liegt fest im Ausgang
             finally { changed('messages'); }                  // steht schon im Verlauf, auch wenn das Senden abgelehnt wurde
@@ -861,11 +882,13 @@
         // ------------------------------------------------------------ Anhänge
         const dropBlob = id => net.call('blob_del', { id }).catch(() => { /* läuft ohnehin nach 30 Tagen ab */ });
         const needMedia = () => { if (!Media) throw fail('args', TEXT.nomedia); };
+        /** wer den Chiffretext laden darf: Gegenüber bzw. Mitglieder – Blockierte nie */
         const allowOf = async to => {
             if (!GCONV.test(to)) return [to];
             const g = await groups.info(to.slice(2));
             if (!g || g.left) throw fail('args', Groups.TEXT.group);
-            return g.members;
+            const b = await call('blocks', {}), no = new Set(((b && b.items) || []).map(x => low(x.uid)));
+            return g.members.filter(u => !no.has(u));
         };
         async function upload(to, ct, kind, meta, extra) {
             const res = await call('blob_put', { data: C.b64(ct), allow: await allowOf(to) }, { signal: root.AbortSignal && root.AbortSignal.timeout ? root.AbortSignal.timeout(120000) : undefined });
@@ -1017,6 +1040,7 @@
         const after = async fn => { const r = await fn(); try { await flush(); } catch (e) { if (!(e.retry || e.net)) throw e; } changed('messages'); return r; };
         const groupsApi = groups && Object.freeze({
             all: () => groups.all(), info: gid => groups.info(gid),
+            accept: gid => after(() => groups.accept(gid)),
             create: (name, members) => after(() => groups.create(name, members)),
             manage: (gid, change) => after(() => groups.manage(gid, change)),
             leave: gid => after(() => groups.leave(gid)),

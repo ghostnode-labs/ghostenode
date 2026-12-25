@@ -8,6 +8,11 @@
  *   - Umschlag { g, s, i, c, sig }, derselbe für alle Geräte.
  * Strenger als die App (verträglich): neuer Sender-Schlüssel auch, sobald sich die Geräte ändern; eine Gruppennachricht wird nur von dem
  * Gerät angenommen, das den Schlüssel geschickt hat; Blockierte bekommen nichts.
+ * Verwaltung geht nie verloren: Änderung und „noch mitzuteilen“ (Ablage gnote) entstehen in EINER Transaktion und werden bis zum Erfolg
+ * wiederholt. Alte und gleichzeitige Änderungen: „at“ je Gruppe, dazu Merker „gone“/„back“ (entfernt/wieder aufgenommen je Person, Zeit) –
+ * Entfernen gewinnt, nur ein ausdrückliches Aufnehmen holt jemanden zurück. Ältere Apps schicken die Merker nicht; für sie zählt „at“.
+ * Ablagen: grp Gruppen · gpeer Sender-Ketten · gpend zurückgelegte Nachrichten · gkey zurückgelegte Schlüssel · gnote noch mitzuteilen ·
+ * gleft selbst verlassen · gwait Hinweiszeilen zu Wartendem.
  * Wird von gchat-core.js benutzt (GChatGroups.attach); vorher laden: gc-e2ecore.js.
  */
 (function (root, factory) {
@@ -18,8 +23,9 @@
 }(typeof self !== 'undefined' ? self : this, function (C) {
     'use strict';
 
-    const GMAX = 50, GROUPS_MAX = 200, ROTATE_N = 100, ROTATE_MS = 7 * 86400000, SKIP_MAX = 1000, SKIP_KEEP = 2000, SESSIONS_MAX = 6;
-    const PEND_MAX = 300, PEND_MS = 7 * 86400000, BATCH = 50, BATCH_BYTES = 800000, NAME_MAX = 40, BODY_MAX = 30000;
+    const GMAX = 50, GROUPS_MAX = 200, ROTATE_N = 100, ROTATE_MS = 7 * 86400000, SKIP_MAX = 1000, SKIP_KEEP = 2000, SESSIONS_MAX = 64;
+    const PEND_MAX = 300, PEND_SENDER = 60, PEND_MS = 7 * 86400000, KEYS_MAX = 100, KEYS_SENDER = 8, BATCH = 50, BATCH_BYTES = 800000, NAME_MAX = 40, BODY_MAX = 30000;
+    const SKEW_MS = 5 * 60000, NOTE_MS = 30 * 86400000, NOTE_RETRY_MS = 3000, NOTE_RETRY_MAX = 3600000, SWEEP_MS = 3600000, TOMB_MAX = 100;
     const GID = /^[0-9a-f]{16}$/, SID = GID, GCONV = /^g:[0-9a-f]{16}$/;
     const PERSON = /^(?:usr_[0-9a-f-]{36}|[0-9a-z]{10}|gn_[a-z2-7]{12})$/, DEV = /^[0-9a-f]{16}$/;
     const TYPES = ['msg', 'hr', 'react', 'edit', 'del'];
@@ -31,6 +37,7 @@
         gmembers: 'Mindestens eine weitere Person angeben.',
         gmax: 'Höchstens 50 Mitglieder.',
         gmany: 'Zu viele Gruppen in diesem Browser.',
+        invite: 'Nimm zuerst die Einladung an.',
         nobody: 'Nicht gesendet: Kein Mitglied hat gerade ein bestätigtes Gerät.',
     };
     const fail = code => { const e = new C.GcError(TEXT[code], code); e.retry = false; return e; };
@@ -41,6 +48,9 @@
     const rid = () => C.hex(C.random(8));
     const b32 = s => { const b = C.unb64(s, 32); return !!b && b.length === 32; };
     const memberList = list => Array.from(new Set((Array.isArray(list) ? list : []).slice(0, 200).map(low).filter(x => PERSON.test(x))));
+    const chunks = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; };
+    const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+    const sameSet = (a, b) => same(a.slice().sort(), b.slice().sort());
 
     /** Ketten- und Nachrichtenschlüssel: mk = HMAC(ck, 01), nächster ck = HMAC(ck, 02) */
     const step = ck => Promise.all([C.hmac(ck, new Uint8Array([1])), C.hmac(ck, new Uint8Array([2]))]);
@@ -51,20 +61,43 @@
     const aadOf = (gid, sid, idx) => gid + '|' + sid + '|' + idx;
     const signed = (aad, ct) => C.concat(C.utf8(aad), ct);
 
+    // ---------------------------------------------------------------- Merker „entfernt“ / „wieder aufgenommen“
+    /** Person → Zeit, gesäubert; Zeiten höchstens cap (eine vorgehende Uhr darf die Gruppe nicht einfrieren) */
+    function tombs(v, cap) {
+        const out = {};
+        if (obj(v)) for (const [k, at] of Object.entries(v).slice(0, 200)) if (PERSON.test(k) && int(at)) out[k] = Math.min(at, cap);
+        return out;
+    }
+    function merge(a, b) {
+        const out = Object.assign({}, a);
+        for (const [k, at] of Object.entries(b)) if (at > (out[k] || 0)) out[k] = at;
+        const keys = Object.keys(out);
+        if (keys.length > TOMB_MAX) for (const k of keys.sort((x, y) => out[x] - out[y]).slice(0, keys.length - TOMB_MAX)) delete out[k];
+        return out;
+    }
+    const removed = (g, who) => ((g.gone || {})[who] || 0) > ((g.back || {})[who] || 0);
+
     /**
-     * env (aus gchat-core.js): { store, net, me, now, call, need, selfOf, lookMany, bundlesFor, seal, apply, line, unreadMark, lineConv,
-     *   markUnsent, changed }
+     * env (aus gchat-core.js): { store, me, now, call, need, lookMany, bundlesFor, seal, apply, line, unreadMark, pinOf, changed }
      */
     function attach(env) {
         const { store, me, now } = env;
         const convOf = gid => 'g:' + gid;
+        const nextTry = new Map();   // Vorgemerktes: Schlüssel → { at, wait }
+        let lastTrust = '', swept = 0;
         const note = (t, gid, act, who, by) => env.line(t, convOf(gid), { id: 'grp:' + rid(), kind: 'grp', act, who: who || [], from: by || '', text: '', at: now() });
+        const dirty = t => t.put('meta', 'gdirty', true);
 
         async function group(gid) { return GID.test(str(gid)) ? store.get('grp', gid) : null; }
         async function list() { return (await store.list('grp')).map(x => x.value); }
-        const clean = g => ({ id: g.id, name: g.name, admin: g.admin, members: g.members.slice(), left: !!g.left, isAdmin: g.admin === me });
-        async function info(gid) { const g = await group(gid); return g ? clean(g) : null; }
-        async function all() { return (await list()).map(clean); }
+        const clean = (g, pending) => ({ id: g.id, name: g.name, admin: g.admin, members: g.members.slice(), left: !!g.left, invite: !!g.invite, isAdmin: g.admin === me, pending: pending || [] });
+        /** wem die letzte Änderung noch nicht mitgeteilt werden konnte */
+        async function pendingOf(gid) { return (await store.list('gnote', gid + '|')).map(x => x.id.split('|')[1]).filter(p => p !== me); }
+        async function info(gid) { const g = await group(gid); return g ? clean(g, await pendingOf(g.id)) : null; }
+        async function all() {
+            const notes = await store.list('gnote');
+            return (await list()).map(g => clean(g, notes.filter(x => x.id.startsWith(g.id + '|')).map(x => x.id.split('|')[1]).filter(p => p !== me)));
+        }
 
         /** Blockierliste holen; geht das nicht, wird nicht gesendet (nie versehentlich an Blockierte) */
         async function blocked() {
@@ -85,20 +118,25 @@
                 for (const d of defs.slice(0, GROUPS_MAX)) {
                     const members = memberList(d && d.members).slice(0, GMAX);
                     if (!obj(d) || !GID.test(str(d.id)) || !members.includes(me) || !members.includes(low(d.admin)) || have + n >= GROUPS_MAX || (await t.has('grp', d.id))) continue;
-                    t.put('grp', d.id, { id: d.id, name: C.cut(str(d.name), NAME_MAX) || 'Gruppe', admin: low(d.admin), members, created: now() });
+                    t.put('grp', d.id, { id: d.id, name: C.cut(str(d.name), NAME_MAX) || 'Gruppe', admin: low(d.admin), members, created: now(), at: 0, raw: 0, gone: {}, back: {} });
+                    t.del('gleft', d.id);
+                    await applyKeys(t, d.id);
                     n++;
                 }
                 t.del('meta', 'groups');
+                dirty(t);
             });
         }
 
         // ------------------------------------------------------------ an die Mitglieder verteilen
         /** Ziele = bestätigte Geräte der Personen (ohne dieses) → { seen, targets: [{ person, device, ik_sig, ik_dh, ses2 }] } */
         async function targetsOf(people) {
-            const rec = await env.need(), seen = await env.lookMany(people), targets = [];
+            const rec = await env.need(), seen = {}, targets = [];
+            for (const part of chunks(people, GMAX)) Object.assign(seen, await env.lookMany(part));
             for (const p of people) for (const d of (seen[p] ? seen[p].ok : [])) if (d.device !== rec.id) targets.push(Object.assign({ person: p }, d));
             return { seen, targets };
         }
+        async function bundlesOf(seen, targets) { return env.bundlesFor(seen, targets, false); }
         /** Nachrichten in Sendungen zu höchstens BATCH aufteilen und in den Ausgang legen */
         async function queue(t, gid, items, payload) {
             let part = [], size = 0;
@@ -110,19 +148,45 @@
             }
             await put();
         }
-        /** eine 1:1-Steuer-Nachricht an alle bestätigten Geräte dieser Personen (eigene andere Geräte mit) → Personen ohne erreichbares Gerät */
-        async function tell(gid, people, payload, extra) {
-            const rec = await env.need(), who = Array.from(new Set(people.concat(me))), { seen, targets } = await targetsOf(who);
-            const msg = Object.assign({ t: 'gctl', id: rid(), at: now(), gid }, payload);
-            const bundles = await env.bundlesFor(seen, targets, false), reached = new Set();
-            await store.tx(async t => {
-                const r = await t.get('dev', 'self'), items = [];
-                if (!r || r.id !== rec.id) return;
-                for (const x of targets) if (await env.seal(t, r, x, msg, bundles.get(x.person + '|' + x.device), false, false, items)) reached.add(x.person);
-                await queue(t, gid, items, msg);
-                if (extra) await extra(t);
-            });
-            return who.filter(p => p !== me && !reached.has(p));
+        /** in derselben Änderung wie die Verwaltung: diesen Personen (und den eigenen anderen Geräten) noch mitteilen */
+        function remember(t, gid, people, payload) {
+            for (const p of new Set(people.concat(me))) { t.put('gnote', gid + '|' + p, { payload, since: now() }); nextTry.delete(gid + '|' + p); }
+        }
+        /**
+         * Vorgemerktes mitteilen (eine 1:1-Steuer-Nachricht je Gerät). Was nicht geht (kein bestätigtes Gerät, kein Netz), bleibt und kommt
+         * später wieder dran; nach NOTE_MS wird aufgegeben. force: nicht auf den nächsten Versuch warten. → Personen, die noch fehlen
+         */
+        async function notify(only, force) {
+            const todo = new Map();
+            for (const x of await store.list('gnote', only ? only + '|' : undefined)) {
+                const at = nextTry.get(x.id);
+                if (!force && at && now() < at.at && now() > at.at - NOTE_RETRY_MAX) continue;
+                const [gid, person] = x.id.split('|'), key = gid + '|' + JSON.stringify(x.value.payload);
+                if (now() - x.value.since > NOTE_MS) { await store.tx(async t => { t.del('gnote', x.id); }); continue; }
+                const g = todo.get(key) || { gid, payload: x.value.payload, people: [] };
+                g.people.push(person);
+                todo.set(key, g);
+            }
+            for (const { gid, payload, people } of todo.values()) {
+                for (const p of people) { const k = gid + '|' + p, w = nextTry.get(k), wait = w ? Math.min(NOTE_RETRY_MAX, w.wait * 2) : NOTE_RETRY_MS; nextTry.set(k, { at: now() + wait, wait }); }
+                try {
+                    const rec = await env.need(), { seen, targets } = await targetsOf(people), bundles = await bundlesOf(seen, targets);
+                    const msg = Object.assign({ t: 'gctl', id: rid(), gid }, payload);
+                    await store.tx(async t => {
+                        const r = await t.get('dev', 'self'), items = [], reached = new Set();
+                        if (!r || r.id !== rec.id) return;
+                        for (const x of targets) if (await env.seal(t, r, x, msg, bundles.get(x.person + '|' + x.device), false, false, items)) reached.add(x.person);
+                        await queue(t, gid, items, msg);
+                        for (const p of people) {
+                            const k = gid + '|' + p, n = await t.get('gnote', k);
+                            // die eigenen anderen Geräte: gibt es keines, ist nichts mitzuteilen
+                            const done = reached.has(p) || (p === me && !(seen[me] && seen[me].list.some(d => d && d.device !== rec.id)));
+                            if (done && n && JSON.stringify(n.payload) === JSON.stringify(payload)) { t.del('gnote', k); nextTry.delete(k); }
+                        }
+                    });
+                } catch (e) { if (!(e.retry || e.net) || e.code === 'locked' || e.code === 'quota' || e.code === 'storage') throw e; }
+            }
+            return only ? pendingOf(only) : [];
         }
 
         // ------------------------------------------------------------ Senden
@@ -130,12 +194,14 @@
             const key = await C.newSigningKey();
             return { sid: rid(), ck: C.b64(C.random(32)), idx: 0, count: 0, created: now(), pub: C.b64(key.publicKey), key: key.privateKey, members, devices: [], tried: devices };
         }
-        const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-        /** msg = fertige Nutzlast. local(t) = in derselben Änderung in den Verlauf. */
+        /** msg = fertige Nutzlast. local(t, nichtErreicht) = in derselben Änderung in den Verlauf. → { missed } */
         async function send(gid, msg, local) {
-            const g0 = await group(gid);
+            let g0 = await group(gid);
             if (!g0 || g0.left) throw fail('group');
             if (!g0.members.includes(me)) throw fail('member');
+            if (g0.invite) throw fail('invite');
+            await notify(gid, true);   // neue Mitglieder erfahren die Gruppe vor ihrem Schlüssel
+            g0 = await group(gid);
             const no = await blocked(), people = g0.members.filter(u => !no.has(u)), { seen, targets } = await targetsOf(people);
             const rec = await env.need(), others = targets.filter(x => x.person !== me);
             if (!others.length && people.some(u => u !== me)) throw fail('nobody');
@@ -143,11 +209,11 @@
             const my = g0.my;
             const fresh = !my || g0.rotate || my.count >= ROTATE_N || now() - my.created >= ROTATE_MS || !same(my.members, members) || !same(my.tried, keys);
             if (fresh) {
-                const next = await newSender(members, keys), bundles = await env.bundlesFor(seen, targets, false);
+                const next = await newSender(members, keys), bundles = await bundlesOf(seen, targets);
                 const payload = { t: 'gctl', id: rid(), at: now(), gid, op: 'key', sid: next.sid, ck: next.ck, idx: 0, sigPub: next.pub };
                 await store.tx(async t => {
                     const g = await t.get('grp', gid), r = await t.get('dev', 'self'), items = [];
-                    if (!g || g.left || !r || r.id !== rec.id || !same(g.members.slice().sort(), members)) throw fail('group');
+                    if (!g || g.left || !r || r.id !== rec.id || !sameSet(g.members, members)) throw fail('group');
                     for (const x of targets) if (await env.seal(t, r, x, payload, bundles.get(x.person + '|' + x.device), false, false, items)) next.devices.push(x.person + '|' + x.device);
                     await queue(t, gid, items, payload);
                     g.my = next;
@@ -156,9 +222,10 @@
                 });
             }
             const conv = convOf(gid), full = Object.assign({}, msg, { conv });
+            let missed = [];
             await store.tx(async t => {
                 const g = await t.get('grp', gid), s = g && g.my;
-                if (!s || g.left || !same(g.members.slice().sort(), members)) throw fail('group');
+                if (!s || g.left || !sameSet(g.members, members)) throw fail('group');
                 const [mk, next] = await step(C.unb64(s.ck, 32)), [key, iv] = await msgKeys(mk), aad = aadOf(gid, s.sid, s.idx);
                 const ct = await C.seal(key, iv, aad, C.utf8(JSON.stringify(full)));
                 const body = JSON.stringify({ g: gid, s: s.sid, i: s.idx, c: C.b64(ct), sig: C.b64(await C.sign(s.key, signed(aad, ct))) });
@@ -168,9 +235,11 @@
                 s.count++;
                 t.put('grp', gid, g);
                 const items = targets.filter(x => s.devices.includes(x.person + '|' + x.device)).map(x => ({ to: x.person, device: x.device, body }));
+                missed = people.filter(p => p !== me && !items.some(x => x.to === p));
                 await queue(t, gid, items, full);
-                if (local) await local(t);
+                if (local) await local(t, missed);
             });
+            return { missed };
         }
         /** beim Senden aus dem Ausgang: nur noch an Mitglieder der Gruppe */
         async function stillMember(conv, person) {
@@ -188,11 +257,12 @@
             await env.need();
             const gid = rid(), all2 = [me].concat(others);
             await store.tx(async t => {
-                t.put('grp', gid, { id: gid, name: title, admin: me, members: all2, created: now() });
+                const at = now();
+                t.put('grp', gid, { id: gid, name: title, admin: me, members: all2, created: at, at, raw: at, gone: {}, back: {} });
                 await note(t, gid, 'created', [], me);
+                remember(t, gid, others, { op: 'sync', at, name: title, admin: me, members: all2, gone: {}, back: {} });
             });
-            const missed = await tell(gid, others, { op: 'sync', name: title, admin: me, members: all2 });
-            return { id: gid, missed };
+            return { id: gid, missed: await notify(gid, true) };
         }
         async function manage(gid, change) {
             const c = change || {}, g0 = await group(gid);
@@ -200,108 +270,204 @@
             if (g0.admin !== me) throw fail('admin');
             const add = memberList(c.add).filter(u => !g0.members.includes(u)), rm = memberList(c.remove).filter(u => u !== me && g0.members.includes(u));
             const name = C.cut(str(c.name).replace(/\s+/g, ' ').trim(), NAME_MAX) || g0.name;
-            const members = g0.members.filter(u => !rm.includes(u)).concat(add);
-            if (members.length > GMAX) throw fail('gmax');
+            if (g0.members.filter(u => !rm.includes(u)).concat(add).length > GMAX) throw fail('gmax');
             await env.need();
             await store.tx(async t => {
-                const g = await t.get('grp', gid);
-                Object.assign(g, { name, members, rotate: true });
+                const g = await t.get('grp', gid), before = g.members.slice();
+                const members = before.filter(u => !rm.includes(u)).concat(add.filter(u => !before.includes(u)));
+                // die eigene Änderung ist immer jünger als alles, was diese Gruppe schon gesehen hat
+                const at = Math.max(now(), (g.at || 0) + 1), gone = Object.assign({}, g.gone), back = Object.assign({}, g.back);
+                for (const u of rm) gone[u] = Math.max(at, (back[u] || 0) + 1);
+                for (const u of add) back[u] = Math.max(at, (gone[u] || 0) + 1);
+                Object.assign(g, { name, members, at, raw: at, gone, back, rotate: true });
                 t.put('grp', gid, g);
                 await forgetPeers(t, gid, members);
                 if (add.length) await note(t, gid, 'added', add, me);
                 if (rm.length) await note(t, gid, 'removed', rm, me);
+                await applyKeys(t, gid);
+                remember(t, gid, Array.from(new Set(before.concat(members))), { op: 'sync', at, name, admin: me, members, gone, back });
+                dirty(t);
             });
-            const missed = await tell(gid, Array.from(new Set(g0.members.concat(members))), { op: 'sync', name, admin: me, members });
-            return { missed };
+            return { missed: await notify(gid, true) };
         }
-        /** verlassen: melden, dann die Gruppe und ihren Verlauf hier löschen (wie die App) */
+        /** verlassen: die Gruppe und ihren Verlauf hier löschen (wie die App) und es den anderen mitteilen, bis es ankommt */
         async function leave(gid) {
             const g = await group(gid);
             if (!g) throw fail('group');
-            const erase = async t => {
+            await env.need();
+            await store.tx(async t => {
                 t.del('grp', gid);
                 await forgetPeers(t, gid, []);
-                for (const x of await t.list('gpend', gid + '|')) t.del('gpend', x.id);
+                for (const space of ['gpend', 'gkey', 'gnote', 'gwait']) for (const x of await t.list(space)) if (x.id.startsWith(space === 'gwait' ? convOf(gid) + '|' : gid + '|')) t.del(space, x.id);
                 const conv = convOf(gid);
                 for (const x of await t.list('msg', conv + '|')) t.del('msg', x.id);
                 for (const x of await t.list('mid', conv + '|')) t.del('mid', x.id);
+                for (const x of await t.list('delmark', conv + '|')) t.del('delmark', x.id);
                 t.del('unread', conv);
                 t.del('lines', conv);
-            };
-            if (g.left) await store.tx(erase);
-            else await tell(gid, g.members.filter(u => u !== me), { op: 'leave' }, erase);
+                t.put('gleft', gid, { at: Math.max(now(), (g.at || 0) + 1) });
+                if (!g.left) remember(t, gid, g.members.filter(u => u !== me), { op: 'leave', at: now() });
+            });
+            await notify(gid, true);
+        }
+        async function accept(gid) {
+            await store.tx(async t => { const g = await t.get('grp', gid); if (g && g.invite) { delete g.invite; t.put('grp', gid, g); } });
         }
         async function forgetPeers(t, gid, keep) {
             for (const x of await t.list('gpeer', gid + '|')) if (!keep.includes(x.id.split('|')[1])) t.del('gpeer', x.id);
         }
 
+        // ------------------------------------------------------------ Sender-Schlüssel
+        /** nur eintragen, wenn die Person Mitglied ist; derselbe Signaturschlüssel nie für zwei Personen (sonst ließe sich eine fremde
+         *  Nachricht als eigene ausgeben) */
+        async function addKey(t, g, from, device, p) {
+            const id = g.id + '|' + from + '|' + p.sid;
+            if (await t.has('gpeer', id)) return;
+            const have = await t.list('gpeer', g.id + '|');
+            if (have.some(x => x.value.pub === p.sigPub && x.id.split('|')[1] !== from)) return;
+            const mine = have.filter(x => x.id.split('|')[1] === from).sort((a, b) => a.value.at - b.value.at);
+            for (const x of mine.slice(0, Math.max(0, mine.length - SESSIONS_MAX + 1))) t.del('gpeer', x.id);
+            t.put('gpeer', id, { ck: p.ck, idx: int(p.idx), pub: p.sigPub, dev: device, skipped: {}, at: now() });
+        }
+        /** Schlüssel, der vor der Verwaltung ankam (Gruppe oder Mitglied noch unbekannt) */
+        async function parkKey(t, gid, from, device, p) {
+            const id = gid + '|' + from + '|' + p.sid;
+            if (await t.has('gkey', id)) return;
+            const all2 = (await t.list('gkey')).sort((a, b) => a.value.at - b.value.at), mine = all2.filter(x => x.value.from === from);
+            for (const x of mine.slice(0, Math.max(0, mine.length - KEYS_SENDER + 1))) t.del('gkey', x.id);
+            if (mine.length < KEYS_SENDER) for (const x of all2.slice(0, Math.max(0, all2.length - KEYS_MAX + 1))) t.del('gkey', x.id);
+            t.put('gkey', id, { gid, from, device, p: { sid: p.sid, ck: p.ck, idx: int(p.idx), sigPub: p.sigPub }, at: now() });
+        }
+        async function applyKeys(t, gid) {
+            const g = await t.get('grp', gid);
+            if (!g || g.left) return;
+            for (const x of await t.list('gkey', gid + '|')) {
+                const k = x.value;
+                if (now() - k.at > PEND_MS || removed(g, k.from)) t.del('gkey', x.id);
+                else if (g.members.includes(k.from)) { await addKey(t, g, k.from, k.device, k.p); t.del('gkey', x.id); }
+            }
+        }
+
         // ------------------------------------------------------------ Verwaltung empfangen (nur von bestätigten Geräten, in laufender Änderung)
+        /** schon einmal miteinander geschrieben? Sonst ist eine neue Gruppe eine Einladung */
+        const known = async (t, who) => (await t.list('msg', who + '|')).some(x => !x.value.sys);
+
         async function control(t, meta, p) {
             const gid = str(p.gid), from = meta.from, mine = from === me;
             if (!GID.test(gid)) return;
-            const g = await t.get('grp', gid);
+            const g = await t.get('grp', gid), cap = now() + SKEW_MS, raw = int(p.at), at = Math.min(cap, raw || now());
             if (p.op === 'sync') {
-                const members = memberList(p.members).slice(0, GMAX), name = C.cut(str(p.name), NAME_MAX);
-                if (!members.includes(from)) return;
+                const listed = memberList(p.members).slice(0, GMAX), name = C.cut(str(p.name), NAME_MAX);
+                const modern = obj(p.gone), gone = tombs(p.gone, cap), back = tombs(p.back, cap);
+                if (!listed.includes(from)) return;
                 if (!g) {
-                    if (!members.includes(me) || low(p.admin) !== from || (await t.list('grp')).length >= GROUPS_MAX) return;
-                    t.put('grp', gid, { id: gid, name: name || 'Gruppe', admin: from, members, created: now() });
+                    if (!listed.includes(me) || low(p.admin) !== from || (await t.list('grp')).length >= GROUPS_MAX) return;
+                    const left = await t.get('gleft', gid);
+                    // selbst verlassen: zurück nur durch ausdrückliches Aufnehmen; ältere Apps sagen das nicht – dann als Einladung
+                    if (left && modern && !((back[me] || 0) > left.at)) return;
+                    const next = { id: gid, name: name || 'Gruppe', admin: from, members: listed, created: now(), at, raw, gone, back };
+                    next.members = listed.filter(u => !removed(next, u));
+                    if (!next.members.includes(me)) return;
+                    if (!mine && (left ? !modern : !(await known(t, from)))) next.invite = true;
+                    t.put('grp', gid, next);
+                    t.del('gleft', gid);
                     await note(t, gid, mine ? 'created' : 'joined', [], from);
+                    await applyKeys(t, gid);
+                    dirty(t);
                     return;
                 }
                 if (g.admin !== from) return;
-                const removed = g.members.filter(u => !members.includes(u)), added = members.filter(u => !g.members.includes(u));
-                const back = g.left && members.includes(me);   // wieder aufgenommen
-                g.name = name || g.name;
+                const before = g.members.slice(), older = raw < (g.raw || 0) && at < (g.at || 0);
+                g.gone = merge(g.gone || {}, gone);
+                g.back = merge(g.back || {}, back);
+                let members;
+                if (older) members = before.filter(u => !removed(g, u));   // Veraltetes: nur was es an Entfernungen weiß
+                else {
+                    if (modern) {
+                        for (const u of listed) if (!before.includes(u) && !removed(g, u) && !g.back[u]) g.back[u] = at;
+                    } else {
+                        for (const u of listed) if (!before.includes(u)) g.back[u] = Math.max(at, (g.gone[u] || 0) + 1);
+                    }
+                    for (const u of before) if (!listed.includes(u)) g.gone[u] = Math.max(g.gone[u] || 0, at, (g.back[u] || 0) + 1);
+                    members = listed.filter(u => !removed(g, u));
+                    g.name = name || g.name;
+                    g.at = Math.max(at, g.at && g.at <= cap ? g.at : 0);
+                    g.raw = raw;
+                }
+                const out = before.filter(u => !members.includes(u)), added = members.filter(u => !before.includes(u)), returned = g.left && members.includes(me);
                 g.members = members;
-                if (removed.length || added.length) g.rotate = true;
+                if (out.length || added.length) g.rotate = true;
                 await forgetPeers(t, gid, members);
                 if (!members.includes(me)) {
                     if (!g.left) await note(t, gid, 'kicked', [], from);
                     g.left = true;
                     delete g.my;
+                } else if (returned) {
+                    delete g.left;
+                    delete g.my;
+                    g.rotate = true;
+                    await note(t, gid, 'joined', [], from);
                 } else {
-                    if (back) { delete g.left; await note(t, gid, 'joined', [], from); }
-                    else {
-                        if (added.length) await note(t, gid, 'added', added, from);
-                        if (removed.length) await note(t, gid, 'removed', removed, from);
-                    }
+                    if (added.length) await note(t, gid, 'added', added, from);
+                    if (out.length) await note(t, gid, 'removed', out, from);
                 }
                 t.put('grp', gid, g);
+                await applyKeys(t, gid);
+                // zwei eigene Geräte haben gleichzeitig geändert: den zusammengeführten Stand noch einmal verteilen
+                if (mine && g.admin === me && !g.left && !sameSet(members, listed))
+                    remember(t, gid, Array.from(new Set(members.concat(listed))), { op: 'sync', at: g.at, name: g.name, admin: me, members, gone: g.gone, back: g.back });
+                dirty(t);
             } else if (p.op === 'key') {
                 const sid = str(p.sid);
-                if (!g || g.left || !g.members.includes(from) || !SID.test(sid) || !b32(p.ck) || !b32(p.sigPub)) return;
-                const id = gid + '|' + from + '|' + sid;
-                if (await t.has('gpeer', id)) return;
-                const old = (await t.list('gpeer', gid + '|')).filter(x => x.id.startsWith(gid + '|' + from + '|')).sort((a, b) => a.value.at - b.value.at);
-                for (const x of old.slice(0, Math.max(0, old.length - SESSIONS_MAX + 1))) t.del('gpeer', x.id);
-                t.put('gpeer', id, { ck: p.ck, idx: int(p.idx), pub: p.sigPub, dev: meta.device, skipped: {}, at: now() });
+                if (!SID.test(sid) || !b32(p.ck) || !b32(p.sigPub)) return;
+                if (g ? g.left || removed(g, from) : await t.has('gleft', gid)) return;
+                if (g && g.members.includes(from)) await addKey(t, g, from, meta.device, p);
+                else await parkKey(t, gid, from, meta.device, p);
+                dirty(t);
             } else if (p.op === 'leave') {
-                if (!g || !g.members.includes(from)) return;
-                if (mine) g.left = true;
+                if (!g || !g.members.includes(from) || ((g.back || {})[from] || 0) > at) return;   // inzwischen wieder aufgenommen: veraltet
+                g.gone = merge(g.gone || {}, { [from]: at });
+                if (mine) { g.left = true; delete g.my; }
                 else { g.members = g.members.filter(u => u !== from); g.rotate = true; await note(t, gid, 'left', [from], from); }
-                if (mine) delete g.my;
                 await forgetPeers(t, gid, g.members);
                 t.put('grp', gid, g);
             }
         }
 
         // ------------------------------------------------------------ Empfangen
+        /** eine Hinweiszeile zu Wartendem bzw. Verlorenem, je Unterhaltung, Art und Absender eine mit Anzahl */
+        async function hint(t, conv, act, from) {
+            const key = conv + '|' + act + '|' + from, w = (await t.get('gwait', key)) || { at: now(), n: 0 };
+            w.n++;
+            t.put('gwait', key, w);
+            await env.line(t, conv, { id: 'gw:' + act + ':' + from + ':' + w.at, kind: 'grp', act, from, who: [], text: '', n: w.n, at: w.at });
+        }
+        async function unhint(t, conv, act, from) {
+            const key = conv + '|' + act + '|' + from, w = await t.get('gwait', key);
+            if (!w) return;
+            const id = 'gw:' + act + ':' + from + ':' + w.at;
+            t.delMessage(conv, { id, at: w.at });
+            t.put('lines', conv, ((await t.get('lines', conv)) || []).filter(x => x.id !== id));
+            t.del('gwait', key);
+        }
+        const hintConv = async (t, gid) => ((await t.has('grp', gid)) ? convOf(gid) : 'system');
+
         /**
-         * Eine Gruppennachricht anwenden (in laufender Änderung) → 'done' (bestätigen), 'wait' (Schlüssel fehlt noch: zurücklegen) oder
-         * 'new' (neue Nachricht einer anderen Person). Wirft nichts, was an der Nachricht liegt – sie wird dann als Fehlerzeile sichtbar.
+         * Eine Gruppennachricht anwenden (in laufender Änderung) → 'done' (bestätigen), 'wait' (Schlüssel, Gruppe oder Entscheidung fehlt noch:
+         * zurücklegen) oder 'new' (neue Nachricht einer anderen Person). Was an der Nachricht liegt, wird als Fehlerzeile sichtbar.
          */
         async function open(t, m, env2) {
             const gid = env2.g, sid = env2.s, i = env2.i, from = m.from, conv = convOf(gid);
+            const st = (env.pinOf(await t.get('pin', from), m.device) || {}).st;
+            if (st !== 'ok' && st !== 'new') return 'done';   // abgelehnt oder unbekannt: nie öffnen, nie zurücklegen
             const g = await t.get('grp', gid);
-            if (!g) return 'wait';
-            if (g.left || !g.members.includes(from)) return 'done';   // auch Ausgeschiedene: nie öffnen
+            if (!g) return (await t.has('gleft', gid)) ? 'done' : 'wait';
+            if (g.left || removed(g, from)) return 'done';    // auch Ausgeschiedene: nie öffnen
+            if (!g.members.includes(from)) return 'wait';     // die Aufnahme ist noch unterwegs
+            if (st !== 'ok') return 'wait';
             const id = gid + '|' + from + '|' + sid, peer = await t.get('gpeer', id);
             if (!peer) return 'wait';
-            const st = (env.pinOf(await t.get('pin', from), peer.dev) || {}).st;
-            const own = from === me && peer.dev === (await t.get('dev', 'self')).id;
-            if (!own && st !== 'ok') return st === 'no' ? 'done' : 'wait';
-            if (peer.dev !== m.device) return 'done';
+            if ((env.pinOf(await t.get('pin', from), peer.dev) || {}).st !== 'ok' || peer.dev !== m.device) return 'done';
             const aad = aadOf(gid, sid, i), ct = C.unb64(env2.c, BODY_MAX);
             const bad = async why => { await env.line(t, conv, { id: 'err:' + m.id, from, text: 'Nachricht konnte nicht entschlüsselt werden (' + why + ').', at: Math.min(now(), int(m.at) || now()) }); return 'done'; };
             if (!ct || ct.length < 17 || !(await C.verify(peer.pub, signed(aad, ct), env2.sig))) return bad('Signatur ungültig');
@@ -327,10 +493,21 @@
             if (!obj(p) || !TYPES.includes(p.t)) return 'done';
             const fromMe = from === me;
             const added = await env.apply(t, conv, p, fromMe, int(m.at), from);
-            if (added && !fromMe) await env.unreadMark(t, conv);
+            if (added && !fromMe && !g.invite) await env.unreadMark(t, conv);
             return added && !fromMe ? 'new' : 'done';
         }
         const shapeOk = e => obj(e) && GID.test(str(e.g)) && SID.test(str(e.s)) && Number.isSafeInteger(e.i) && e.i >= 0 && typeof e.c === 'string' && typeof e.sig === 'string';
+        /** zurücklegen: je Absender begrenzt; ist alles voll, fällt das Älteste dessen weg, der am meisten liegen hat */
+        async function park(t, m, env2, hash) {
+            const have = (await t.list('gpend')).sort((a, b) => a.value.mid - b.value.mid), by = {};
+            for (const x of have) (by[x.value.from] = by[x.value.from] || []).push(x.id);
+            const mine = by[m.from] || [];
+            if (mine.length >= PEND_SENDER) t.del('gpend', mine[0]);
+            else if (have.length >= PEND_MAX) t.del('gpend', Object.values(by).sort((a, b) => b.length - a.length)[0][0]);
+            t.put('gpend', env2.g + '|' + hash, { from: m.from, device: m.device, at: m.at, mid: m.id, id: m.id, env: env2, until: now() + PEND_MS });
+            const conv = await hintConv(t, env2.g);
+            await hint(t, conv, conv === 'system' ? 'unknown' : 'wait', m.from);
+        }
         /** eine Zeile aus dem Briefkasten → neue Nachricht? (in EINER Änderung mit der Prüfsumme) */
         async function receive(m, env2, hash) {
             let fresh = false;
@@ -340,31 +517,46 @@
                 if (!shapeOk(env2) || !PERSON.test(m.from) || !DEV.test(m.device)) return;
                 const r = await open(t, m, env2);
                 if (r === 'new') fresh = true;
-                if (r !== 'wait') return;
-                const have = await t.list('gpend');
-                for (const x of have.sort((a, b) => a.value.at - b.value.at).slice(0, Math.max(0, have.length - PEND_MAX + 1))) t.del('gpend', x.id);
-                t.put('gpend', env2.g + '|' + rid(), Object.assign({ env: env2, until: now() + PEND_MS }, m));
+                if (r === 'wait') await park(t, m, env2, hash.slice(0, 32));
             });
             return fresh;
         }
-        /** Zurückgelegtes noch einmal (Schlüssel inzwischen da, Gerät angenommen) → Zahl neuer Nachrichten */
+        /**
+         * Zurückgelegtes noch einmal – nur wenn etwas Neues da ist (Schlüssel, Verwaltung, Entscheidung) oder zum Aufräumen einmal je Stunde.
+         * Reihenfolge: Absender-Gerät, Sitzung (nach ihrem ersten Eintreffen), Zähler. → Zahl neuer Nachrichten
+         */
         async function retry() {
+            const trust = await store.trust(), flag = await store.get('meta', 'gdirty');
+            if (!flag && trust === lastTrust && Math.abs(now() - swept) < SWEEP_MS) return 0;
+            lastTrust = trust;
+            swept = now();
+            if (flag) await store.tx(async t => { t.del('meta', 'gdirty'); });
+            const items = await store.list('gpend'), first = new Map();
+            for (const x of items) { const k = x.value.device + '|' + x.value.env.s; first.set(k, Math.min(first.get(k) || Infinity, x.value.mid)); }
+            const key = x => x.value.device + '|' + x.value.env.s;
+            items.sort((a, b) => a.value.device.localeCompare(b.value.device) || first.get(key(a)) - first.get(key(b)) || a.value.env.i - b.value.env.i);
             let n = 0;
-            for (const { id } of await store.list('gpend')) {
+            for (const { id } of items) {
                 await store.tx(async t => {
                     const x = await t.get('gpend', id);
                     if (!x) return;
-                    if (now() > x.until) { t.del('gpend', id); return; }
+                    const gid = x.env.g, conv = await hintConv(t, gid);
+                    const settle = async () => {
+                        t.del('gpend', id);
+                        const rest = (await t.list('gpend', gid + '|')).some(y => y.value.from === x.from);
+                        if (!rest) { await unhint(t, conv, 'wait', x.from); await unhint(t, 'system', 'unknown', x.from); }
+                    };
+                    if (now() > x.until) { await settle(); await hint(t, conv, 'lost', x.from); return; }
                     const r = await open(t, x, x.env);
                     if (r === 'wait') return;
                     if (r === 'new') n++;
-                    t.del('gpend', id);
+                    await settle();
                 });
             }
             return n;
         }
 
-        return { info, all, create, manage, leave, send, control, receive, retry, adopt, dropMine, stillMember, tell };
+        return { info, all, create, manage, leave, accept, send, control, receive, retry, adopt, dropMine, stillMember, notify };
     }
 
     return { attach, GCONV, GMAX, NAME_MAX, TEXT: Object.freeze(Object.assign({}, TEXT)) };

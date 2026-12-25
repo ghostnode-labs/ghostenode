@@ -43,6 +43,7 @@ async function trio() {
     const box = F.mailbox(), a = await F.client(box, A), b = await F.client(box, B), c = await F.client(box, C);
     const g = await a.chat.groups.create('Rudel', [B, C]);
     await b.sync(); await c.sync();
+    await b.chat.groups.accept(g.id); await c.chat.groups.accept(g.id);
     return { box, a, b, c, gid: g.id, conv: 'g:' + g.id };
 }
 const bodies = (box, from) => box.calls.filter(x => x.a === 'send' && x.uid === from).flatMap(x => x.b.msgs);
@@ -94,7 +95,7 @@ t('Angriffe auf Bilder: vertauscht, verkürzt, verändert, falsche Größe/Art, 
         for (const m of ['image/png', 'image/svg+xml', 'text/html']) await rejects(() => b.chat.attachment({ img: { b: 'e'.repeat(32), k: key.toString('base64'), n: iv.toString('base64'), m, s: evil.length } }), 'image');
         await rejects(() => M.sealImage(evil), 'type');
     }
-    await rejects(() => M.sealImage(png(30000, 30000)), 'image');
+    await rejects(() => M.sealImage(png(30000, 30000)), 'huge');
     await rejects(() => M.sealImage(new Uint8Array(M.IMG_MAX + 10).fill(0).map((x, i) => png(2, 2)[i] || 0)), 'big');
     // übergroßer Chiffretext wird gar nicht erst entschlüsselt
     await rejects(() => M.openImage(new Uint8Array(M.IMG_MAX + 17), m1.img), 'image');
@@ -361,13 +362,255 @@ t('Gruppe: höchstens 50, Name nötig, nur Admin verwaltet; Gruppen aus der Kopp
     assert.deepStrictEqual((await b.chat.groups.all()).map(g => g.name).sort(), ['Rudel', 'aus App']);
 });
 
+// ---------------------------------------------------------------- Nachprüfung: Gegenbeispiele als feste Fälle
+/** wie trio(), mit verstellbarer Uhr beim Admin (Wiederholungen haben Abstände) */
+async function trioClock() {
+    const box = F.mailbox();
+    let ahead = 0;
+    const a = await F.client(box, A, { now: () => Date.now() + ahead }), b = await F.client(box, B), c = await F.client(box, C);
+    const g = await a.chat.groups.create('Rudel', [B, C]);
+    await b.sync(); await c.sync();
+    await b.chat.groups.accept(g.id); await c.chat.groups.accept(g.id);
+    return { box, a, b, c, gid: g.id, conv: 'g:' + g.id, later: ms => { ahead += ms; } };
+}
+const netFail = (box, uid, act) => { let once = 0; box.fail = (u, x) => (u === uid && x === act && once++ === 0 ? F.err(503, 'x') : null); };
+const acts = async (c, conv) => (await lines(c, conv)).map(m => m.act);
+const rm = async (a, conv) => a.chat.remove(conv, (await msgs(a, conv)).pop().id);
+
+t('H1 Netzfehler beim Entfernen: wird nachgeholt, bis es alle haben; bis dahin steht es dabei und an Entfernte geht nichts', async () => {
+    const { box, a, b, c, gid, conv, later } = await trioClock();
+    netFail(box, A, 'devices_many');
+    const r = await a.chat.groups.manage(gid, { remove: [C] });
+    box.fail = null;
+    assert.deepStrictEqual(r.missed.sort(), [B, C].sort());
+    assert.deepStrictEqual((await a.chat.groups.info(gid)).pending.sort(), [B, C].sort());
+    later(60000); await a.sync(); await b.sync(); await c.sync();
+    assert.deepStrictEqual((await a.chat.groups.info(gid)).pending, []);
+    assert.ok((await c.chat.groups.info(gid)).left);
+    await b.chat.send(conv, { text: 'ohne C' }); await c.sync();
+    assert.ok(!(await msgs(c, conv)).some(m => m.text === 'ohne C'));
+});
+t('H1 Netzfehler beim Anlegen und beim Verlassen: Einladung bzw. Austritt kommen trotzdem an', async () => {
+    const box = F.mailbox();
+    let ahead = 0;
+    const a = await F.client(box, A, { now: () => Date.now() + ahead }), b = await F.client(box, B);
+    netFail(box, A, 'devices_many');
+    const g = await a.chat.groups.create('G', [B]);
+    box.fail = null;
+    ahead += 60000; await a.sync(); await b.sync();
+    assert.strictEqual((await b.chat.groups.all()).length, 1);
+    await b.chat.groups.accept(g.id);
+    netFail(box, A, 'devices_many');
+    await a.chat.groups.leave(g.id);
+    box.fail = null;
+    ahead += 60000; await a.sync(); await b.sync();
+    assert.deepStrictEqual((await b.chat.groups.info(g.id)).members, [B]);
+});
+t('H1 volle Gruppe: eine Person tauschen (51 Kennungen) erreicht alle', async () => {
+    const { box, a, b, c } = await trio(), d = await F.client(box, D);
+    const many = Array.from({ length: 47 }, (_, i) => 'usr_' + String(i).padStart(8, '0') + '-0000-4000-8000-000000000009');
+    const g = await a.chat.groups.create('voll', [B, C].concat(many));
+    await b.sync(); await c.sync();
+    await a.chat.groups.manage(g.id, { remove: [C], add: [D] });
+    await b.sync(); await c.sync(); await d.sync();
+    assert.ok(!(await b.chat.groups.info(g.id)).members.includes(C) && (await c.chat.groups.info(g.id)).left && (await d.chat.groups.info(g.id)));
+});
+t('H2 zurückgehaltene alte Verwaltung holt niemanden zurück; alter Austritt nach Wieder-Aufnahme zählt nicht', async () => {
+    const { box, a, b, c, gid } = await trio(), bDev = await b.id(), aDev = await a.id();
+    await a.chat.groups.manage(gid, { name: 'Zwischenstand' });
+    const held = box.inbox.filter(m => m.to === bDev); box.inbox = box.inbox.filter(m => m.to !== bDev);
+    await a.chat.groups.manage(gid, { remove: [C] });
+    await b.sync(); await c.sync();
+    box.inbox.push(...held); await b.sync();
+    assert.ok(!(await b.chat.groups.info(gid)).members.includes(C));
+    // C verlässt, der Austritt hängt; der Admin nimmt C wieder auf
+    await a.chat.groups.manage(gid, { add: [C] }); await c.sync();
+    await c.chat.groups.leave(gid);
+    const old = box.inbox.filter(m => m.to === aDev); box.inbox = box.inbox.filter(m => m.to !== aDev);
+    await a.chat.groups.manage(gid, { remove: [C] });
+    await a.chat.groups.manage(gid, { add: [C] });
+    box.inbox.push(...old); await a.sync();
+    assert.ok((await a.chat.groups.info(gid)).members.includes(C), 'veralteter Austritt');
+});
+t('H2 zwei eigene Geräte ändern gleichzeitig: Entfernen gewinnt überall', async () => {
+    const { box, a, b, gid } = await trio(), a2 = await F.client(box, A);
+    await a2.store.tx(async t2 => t2.put('grp', gid, { id: gid, name: 'Rudel', admin: A, members: [A, B, C], created: 1, at: 0, raw: 0, gone: {}, back: {} }));
+    await a.chat.ownDevices(); await a.chat.decide(A, await a2.id(), true); await a2.chat.ownDevices(); await a2.chat.decide(A, await a.id(), true);
+    await a.chat.groups.manage(gid, { remove: [C] });
+    await a2.chat.groups.manage(gid, { name: 'Neu' });
+    for (let i = 0; i < 2; i++) { await a.sync(); await a2.sync(); await b.sync(); }
+    for (const x of [a, a2, b]) assert.deepStrictEqual((await x.chat.groups.info(gid)).members.sort(), [A, B].sort());
+});
+t('H2 Uhr in der Zukunft friert die Gruppe nicht ein', async () => {
+    const { a, b, gid } = await trio();
+    const old = (at, name) => a.chat.e2e.sendPayload(B, { t: 'gctl', op: 'sync', at, gid, name, admin: A, members: [A, B, C] });
+    await old(Date.now() + 365 * 86400000, 'Zukunft'); await b.sync();
+    await old(Date.now() + 6 * 60000, 'danach'); await b.sync();
+    assert.strictEqual((await b.chat.groups.info(gid)).name, 'danach');
+});
+t('H3 nicht Erreichte stehen an der Nachricht', async () => {
+    const { a, b, conv, box } = await trio();
+    const s = await a.chat.safety(B);
+    await a.chat.verify(B, true, s.shown);
+    await b.chat.removeDevice(await b.id()).catch(() => {});
+    await F.client(box, B);
+    await a.chat.send(conv, { text: 'an alle' });
+    assert.deepStrictEqual((await last(a, conv)).missed, [B]);
+});
+t('H3 Schlüssel und Nachricht eines neuen Mitglieds vor der Verwaltung: zurückgelegt mit Hinweis, danach gelesen', async () => {
+    const { box, a, b, gid, conv } = await trio(), d = await F.client(box, D), bDev = await b.id();
+    await a.chat.groups.manage(gid, { add: [D] });
+    const sync = box.inbox.filter(m => m.to === bDev); box.inbox = box.inbox.filter(m => m.to !== bDev);
+    await d.sync(); await d.chat.groups.accept(gid);
+    await d.chat.send(conv, { text: 'hallo von D' });
+    await b.sync();
+    assert.ok((await acts(b, conv)).includes('wait'));
+    box.inbox.push(...sync); await b.sync(); await b.sync();
+    assert.deepStrictEqual((await msgs(b, conv)).map(m => m.text), ['hallo von D']);
+    assert.ok(!(await acts(b, conv)).includes('wait'));
+});
+t('H3 unbekannte Gruppe: sichtbarer Hinweis; abgelaufen: „ließ sich nicht lesen“', async () => {
+    const box = F.mailbox();
+    let now = Date.now();
+    const a = await F.client(box, A), b = await F.client(box, B, { now: () => now });
+    const g = await a.chat.groups.create('G', [B]), conv = 'g:' + g.id;
+    await b.sync(); await b.chat.groups.accept(g.id);
+    await a.chat.send(conv, { text: 'eins' });
+    const bDev = await b.id();
+    box.inbox = box.inbox.filter(m => !(m.to === bDev && !m.body.startsWith('{"g"')));   // Schlüssel geht verloren
+    await b.sync();
+    assert.ok((await acts(b, conv)).includes('wait'));
+    now += 8 * 86400000; await b.sync();
+    assert.ok((await acts(b, conv)).includes('lost') && !(await acts(b, conv)).includes('wait'));
+    const b2 = await F.client(box, B);
+    await a.chat.send(conv, { text: 'zwei' });
+    box.inbox = box.inbox.filter(m => m.body.startsWith('{"g"'));
+    await b2.sync();
+    assert.ok((await b2.store.list('msg')).some(x => x.value.act === 'unknown'));
+});
+t('H4 Zurückgelegtes in richtiger Reihenfolge: eine gelöschte Nachricht erscheint nie', async () => {
+    for (let k = 0; k < 6; k++) {
+        const { box, a, b, conv } = await trio();
+        await a.chat.send(conv, { text: 'geheim' });
+        await rm(a, conv);
+        const bDev = await b.id(), env = box.inbox.filter(m => m.to === bDev && m.body.startsWith('{"g"')), rest = box.inbox.filter(m => m.to === bDev && !m.body.startsWith('{"g"'));
+        box.inbox = env.slice(); await b.sync();
+        box.inbox.push(...rest); await b.sync(); await b.sync();
+        assert.ok(!(await msgs(b, conv)).some(m => m.text === 'geheim'));
+    }
+});
+t('H4 Löschung vor der Nachricht: als gelöscht vorgemerkt', async () => {
+    const { box, a, b, conv } = await trio();
+    await a.chat.send(conv, { text: 'x' }); await b.sync();
+    const bDev = await b.id();
+    await a.chat.send(conv, { text: 'geheim' });
+    const first = box.inbox.filter(m => m.to === bDev); box.inbox = box.inbox.filter(m => m.to !== bDev);
+    await rm(a, conv);
+    await b.sync();
+    box.inbox.push(...first); await b.sync();
+    const l = (await b.store.history(conv)).filter(m => !m.sys);
+    assert.ok(!l.some(m => m.text === 'geheim') && l.some(m => m.deleted));
+});
+t('H5 riesiges Teilbild in kleinem GIF, APNG- und WebP-Teilbilder außerhalb, mehrere JPEG-Rahmen', async () => {
+    const gif = require('./gchat_gifbomb.js');
+    assert.strictEqual(M.imageProblem(new Uint8Array(gif(10, 10, 300, 200))), '');
+    for (const [w, h] of [[9000, 9000], [16000, 16000], [30000, 30000]]) {
+        const bomb = new Uint8Array(gif(10, 10, w, h));
+        assert.strictEqual(M.imageProblem(bomb), 'huge');
+        await rejects(() => M.sealImage(bomb), 'huge');
+    }
+    const fctl = Buffer.alloc(26); fctl.writeUInt32BE(9000, 4); fctl.writeUInt32BE(9000, 8);
+    assert.strictEqual(M.imageProblem(png(10, 10, [chunk('fcTL', fctl)])), 'image');
+    const webp = Buffer.alloc(54); webp.write('RIFF', 0); webp.writeUInt32LE(46, 4); webp.write('WEBPVP8X', 8); webp.writeUInt32LE(10, 16); webp.write('ANMF', 30); webp.writeUInt32LE(16, 34); webp.writeUIntLE(8999, 44, 3); webp.writeUIntLE(8999, 47, 3);
+    assert.strictEqual(M.imageProblem(new Uint8Array(webp)), 'huge');
+    const sof = [0xff, 0xc0, 0, 11, 8, 0, 9, 0, 7, 1, 0, 0, 0];
+    assert.strictEqual(M.imageProblem(new Uint8Array([0xff, 0xd8, ...sof, ...sof, 0xff, 0xd9])), 'image');
+});
+t('M2 fremde Person flutet: nichts zurückgelegt; echte wartende Nachricht bleibt; kein Dauer-Nachprobieren', async () => {
+    const { box, a, b, conv } = await trio(), d = await F.client(box, D), bDev = await b.id();
+    await a.chat.send(conv, { text: 'echt' });
+    const keys = box.inbox.filter(m => m.to === bDev && !m.body.startsWith('{"g"')); box.inbox = box.inbox.filter(m => !keys.includes(m));
+    await b.sync();
+    await b.chat.learn(D); await b.chat.decide(D, await d.id(), false);
+    for (let i = 0; i < 305; i++) inject(box, bDev, D, await d.id(), JSON.stringify({ g: 'ab'.repeat(8), s: 'cd'.repeat(8), i, c: 'A'.repeat(200), sig: 'B'.repeat(88) }));
+    await b.sync(); await b.sync();
+    assert.strictEqual((await b.store.list('gpend')).length, 1);
+    await b.chat.decide(D, await d.id(), true);
+    for (let i = 0; i < 90; i++) inject(box, bDev, D, await d.id(), JSON.stringify({ g: 'ab'.repeat(8), s: 'ef'.repeat(8), i, c: 'A'.repeat(200), sig: 'B'.repeat(88) }));
+    await b.sync();
+    assert.ok((await b.store.list('gpend')).length <= 61);
+    box.inbox.push(...keys); await b.sync(); await b.sync();
+    assert.deepStrictEqual((await msgs(b, conv)).map(m => m.text), ['echt']);
+});
+t('M3 gleiche Empfängerzahl, andere Empfänger: kein „rueckgespult“', async () => {
+    const box = F.mailbox(), a = await F.client(box, A), b = await F.client(box, B), c = await F.client(box, C), d = await F.client(box, D);
+    const g = await a.chat.groups.create('G', [B, C, D]), conv = 'g:' + g.id;
+    await a.chat.send(conv, { text: 'eins' });
+    const st = async (who, dev, v) => a.store.tx(async t2 => { const p = await t2.get('pin', who); p.dev[dev].st = v; t2.put('pin', who, p); });
+    const bd = await b.id(), dd = await d.id();
+    let n = 0, r = 0;
+    box.fail = (uid, act, data) => (uid === A && act === 'send' && data.msgs.length === 3 && n++ === 0 ? F.err(503, 'x') : null);
+    await a.chat.send(conv, { text: 'zwei' }).catch(() => {});
+    await st(D, dd, 'no'); box.fail = (uid, act) => (uid === A && act === 'send' && r++ === 0 ? 'lost' : null); await a.chat.flush().catch(() => {});
+    await st(D, dd, 'ok'); await st(B, bd, 'no'); box.fail = null;
+    const inst = box.devs[await a.id()].inst;
+    await a.chat.flush(); await a.sync();
+    assert.strictEqual(box.devs[await a.id()].inst, inst);
+    void c;
+});
+t('M4 weitergereichter fremder Sender-Schlüssel: die Nachricht wird nie einer anderen Person zugeschrieben', async () => {
+    const { box, a, b, c, gid, conv } = await trio();
+    await a.chat.send(conv, { text: 'eins' }); await c.sync(); await b.sync();
+    const p = (await c.store.list('gpeer')).find(z => z.id.includes(A)), sid = p.id.split('|')[2];
+    await c.chat.e2e.sendPayload(B, { t: 'gctl', op: 'key', gid, sid, ck: p.value.ck, idx: p.value.idx, sigPub: p.value.pub });
+    await a.chat.send(conv, { text: 'das sagt A' });
+    const env = bodies(box, A).filter(m => m.body.startsWith('{"g"')).pop(), bDev = await b.id();
+    box.inbox = box.inbox.filter(m => !(m.to === bDev && m.body === env.body)); await b.sync();
+    inject(box, bDev, C, await c.id(), env.body); await b.sync();
+    assert.ok(!(await msgs(b, conv)).some(m => m.from === C));
+});
+t('Viele Schlüsselwechsel eines noch nicht angenommenen Geräts: nach dem Annehmen ist alles lesbar', async () => {
+    const { box, a, b, gid, conv } = await trio();
+    const s = await b.chat.safety(A); await b.chat.verify(A, true, s.shown);
+    const a2 = await F.client(box, A);
+    await a2.store.tx(async t2 => t2.put('grp', gid, { id: gid, name: 'Rudel', admin: A, members: [A, B, C], created: 1 }));
+    for (let i = 0; i < 9; i++) { await a2.chat.send(conv, { text: 'm' + i }); await a2.store.tx(async t2 => { const g = await t2.get('grp', gid); g.rotate = true; t2.put('grp', gid, g); }); }
+    await b.sync(); await b.chat.decide(A, await a2.id(), true); await b.sync(); await b.sync();
+    assert.strictEqual((await msgs(b, conv)).length, 9);
+});
+t('Ungefragte Gruppe: Einladung ohne Zähler, nichts geht hinaus; Verlassen übersteht eine Umbenennung', async () => {
+    const box = F.mailbox(), a = await F.client(box, A), d = await F.client(box, D);
+    const made = await d.chat.groups.create('Fremd', [A]);
+    await d.chat.send('g:' + made.id, { text: 'kauf' }); await a.sync();
+    assert.ok((await a.chat.groups.info(made.id)).invite);
+    assert.deepStrictEqual(await a.chat.unread(), {});
+    const before = bodies(box, A).length;
+    await rejects(() => a.chat.send('g:' + made.id, { text: 'x' }), 'invite');
+    assert.strictEqual(bodies(box, A).length, before);
+    await a.chat.groups.leave(made.id);
+    await d.chat.groups.manage(made.id, { name: 'wieder' }); await d.sync(); await a.sync();
+    assert.strictEqual((await a.chat.groups.all()).length, 0);
+});
+t('Blockierte stehen nicht in der Liste eines Anhangs; Tippen erst nach eigener Antwort', async () => {
+    const { box, a, conv } = await trio();
+    box.blocks[A] = [C];
+    await a.chat.sendImage(conv, png(5, 5), 'x');
+    assert.deepStrictEqual([...Object.values(box.blobs)[0].allow].sort(), [A, B].sort());
+    const box2 = F.mailbox(), x = await F.client(box2, A), y = await F.client(box2, B);
+    await y.chat.send(A, { text: 'hi' }); await x.sync();
+    assert.strictEqual(await x.chat.typing(B, true), false);
+    await x.chat.send(B, { text: 'antwort' });
+    assert.strictEqual(await x.chat.typing(B, true), true);
+    void y;
+});
+
 // ---------------------------------------------------------------- Rundlauf gegen die App
-const APP = process.env.GCHAT_APP_BACKEND;
+const APP = process.env.GCHAT_APP_BACKEND, OLD = process.env.GCHAT_OLD_BACKEND;
 if (APP) {
     const { Chat } = require(path.resolve(APP, 'chat.js'));
-    const appClient = (box, uid) => {
+    const appClient = (box, uid, Kind = Chat) => {
         const mem = {}, app = { db: { setting: (k, d) => (k in mem ? mem[k] : d), setSetting: (k, v) => { mem[k] = String(v); } }, account: { current: () => ({ token: 't', account: { vrc_id: uid } }) }, vrc: { friendList: () => [] }, tools: { host: { notify() {} } } };
-        const c = new Chat(app, { encrypt: s => s, decrypt: s => s });
+        const c = new Kind(app, { encrypt: s => s, decrypt: s => s });
         c.call = box.api(uid);
         c.sig.available = () => false; c.sig.device = async () => null;
         c.blob = async id => (box.blobs[id] && box.blobs[id].allow.has(uid) ? box.blobs[id].data : null);
@@ -383,6 +626,19 @@ if (APP) {
         await a.sync();
         return { box, a, x };
     };
+    t('App: eine alte zurückgehaltene Verwaltung des Browsers – der neue Stand holt Entfernte nicht zurück', async () => {
+        const { box, a, x } = await both(), c = await F.client(box, C);
+        const g = await a.chat.groups.create('G', [B, C]);
+        await x.sync(); await c.sync();
+        const xd = await x.id();
+        await a.chat.groups.manage(g.id, { name: 'Z' });
+        const held = box.inbox.filter(m => m.to === xd); box.inbox = box.inbox.filter(m => m.to !== xd);
+        await a.chat.groups.manage(g.id, { remove: [C] });
+        await x.sync(); box.inbox.push(...held); await x.sync();
+        // ein älterer App-Stand nimmt die alte Liste noch an – das behebt erst die neue App
+        const newApp = require('fs').readFileSync(path.resolve(APP, 'chat.js'), 'utf8').includes('gTombs');
+        assert.strictEqual(x.app.groups()[g.id].members.includes(C), !newApp);
+    });
     t('App ↔ Browser: Bilder und Sprachnachrichten in beide Richtungen', async () => {
         const { a, x } = await both();
         const img = png(25, 25), voice = webm(900);
@@ -453,6 +709,37 @@ if (APP) {
         await x.sync(); await x.sync();
         assert.ok(x.app.groups()[g.id].left);
     });
+    if (OLD) {
+        const Old = require(path.resolve(OLD, 'chat.js')).Chat;
+        for (const [label, First, Second] of [['neue App legt an, alte liest', Chat, Old], ['alte App legt an, neue liest', Old, Chat]]) t('App ↔ App (' + label + '): Gruppe, Nachrichten, Mitgliedswechsel, Verlassen', async () => {
+            const box = F.mailbox(), x = appClient(box, A, First), y = appClient(box, B, Second), z = appClient(box, C, First);
+            await x.id(); await y.id(); await z.id();
+            const conv = (await x.app.action('chat_group_create', { name: 'G', members: B + ' ' + C })).uid;
+            const all = async () => { for (const p of [x, y, z, x, y, z]) await p.sync(); };
+            await all();
+            await x.app.send(conv, 'eins'); await all();
+            await y.app.send(conv, 'zwei'); await all();
+            for (const p of [x, y, z]) assert.deepStrictEqual(p.texts(conv), ['eins', 'zwei']);
+            await x.app.action('chat_group_members', { uid: conv, remove: C }); await all();
+            await x.app.send(conv, 'ohne C'); await all();
+            assert.ok(y.texts(conv).includes('ohne C') && !z.texts(conv).includes('ohne C'));
+            await y.app.action('chat_group_leave', { uid: conv }); await all();
+            assert.deepStrictEqual(x.app.groups()[conv.slice(2)].members, [A]);
+        });
+        t('Alte App ↔ Browser: Gruppe in beide Richtungen', async () => {
+            const box = F.mailbox(), a = await F.client(box, A), x = appClient(box, B, Old);
+            await x.id(); await a.chat.send(B, { text: 'hallo' }); await x.sync(); await x.app.send(A, 'zurück'); await a.sync();
+            const made = (await x.app.action('chat_group_create', { name: 'Alt', members: A })).uid;
+            await a.sync();
+            await x.app.send(made, 'von alt'); await a.sync(); await a.sync();
+            await a.chat.send(made, { text: 'vom Browser' }); await x.sync(); await x.sync();
+            assert.deepStrictEqual(x.texts(made), ['von alt', 'vom Browser']);
+            const g = await a.chat.groups.create('Web', [B]);
+            await x.sync(); await x.sync();
+            await a.chat.send('g:' + g.id, { text: 'w1' }); await x.sync(); await x.sync();
+            assert.deepStrictEqual(x.texts('g:' + g.id), ['w1']);
+        });
+    }
 } else console.log('--   Rundläufe mit der App übersprungen (GCHAT_APP_BACKEND nicht gesetzt)');
 
 (async () => {

@@ -75,8 +75,9 @@
             last.set(who, { on: !!on, at: now() });
             try {
                 if ((await blockedSet()).has(who)) return false;
-                // erst schreiben, wenn die Person selbst schon geschrieben hat: sonst verriete das Tippen eine Neugier
-                if (!(await store.history(who)).some(m => !m.me && !m.sys)) return false;
+                // erst wenn beide schon geschrieben haben: vor der eigenen Antwort verriete das Tippen, dass man die Nachricht liest
+                const past = await store.history(who);
+                if (!past.some(m => !m.me && !m.sys) || !past.some(m => m.me && !m.sys)) return false;
                 const t0 = await targets(who);
                 if (!t0.list.length) return false;
                 let k = await store.get('tsend', who);
@@ -124,7 +125,9 @@
                 } catch (e2) { /* verwerfen */ }
             }
         }
-        return { send, key, receive };
+        /** nach einer eigenen Nachricht gleich neu prüfen (vorher galt vielleicht „noch nicht geantwortet“) */
+        const reset = who => { last.delete(who); };
+        return { send, key, receive, reset };
     }
 
     return { attach, GAP_MS };

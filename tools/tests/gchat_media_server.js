@@ -47,7 +47,7 @@ function appClient(p) {
     };
     let a, b, bobApp, gid;
     const poll = x => x.run(async () => { await chat.poll(); });
-    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC';
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==';
     const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), require('crypto').randomBytes(500)]).toString('base64');
     const bytes = s => Uint8Array.from(Buffer.from(s, 'base64'));
     try {

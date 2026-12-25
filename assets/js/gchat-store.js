@@ -79,7 +79,7 @@
     const WAIT_MS = 60000;
     const LOADED = Date.now();   // Seite geladen = die Kennung war spätestens jetzt vom Server bestätigt (bfcache: bleibt alt, das ist gewollt)
     const KV_BACKUP = /^(rc_read:|al_)/;
-    const KEEP = ['msg', 'mid', 'lines', 'unread', 'readsent', 'seen', 'held', 'heldinfo', 'grp', 'gpeer', 'gpend'];   // darf ein neues Gerät desselben Kontos übernehmen
+    const KEEP = ['msg', 'mid', 'lines', 'unread', 'readsent', 'seen', 'held', 'heldinfo', 'grp', 'gpeer', 'gpend', 'gkey', 'gnote', 'gleft', 'gwait', 'delmark'];   // darf ein neues Gerät desselben Kontos übernehmen
 
     const TEXT = {
         locked: 'Der verschlüsselte Chat ist gesperrt.',
