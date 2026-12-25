@@ -139,7 +139,7 @@ bk_rt_datenbank() {   # bk_rt_datenbank DUMP.gz → 1 = Dump unbrauchbar
     bk_rt_gut "Datenbank eingespielt ($n Tabellen, $users Konten)"
 }
 bk_rt_stichprobe() {   # bk_rt_stichprobe ARCHIV.tar.gz ZIEL → bis zu 20 Dateien entpacken, Größe vergleichen; SQLite-Datenbanken ganz
-    local arch=$1 ziel=$2 line size name n=0 bad=0
+    local arch=$1 ziel=$2 size name n=0 bad=0
     mkdir -p "$ziel"
     tar --numeric-owner --quoting-style=literal -tvzf "$arch" 2>/dev/null \
         | sed -nE 's/^-[^ ]+ +[0-9]+\/[0-9]+ +([0-9]+) [0-9-]+ [0-9:]+ (.+)$/\1\t\2/p' | grep -vE $'\t(/|(.*/)?\\.\\.(/|$))' > "$ziel.liste" || true
