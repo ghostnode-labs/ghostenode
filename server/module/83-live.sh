@@ -77,7 +77,8 @@ GLIVE_DROPIN_DIR=${GLIVE_DROPIN_DIR:-/run/systemd/system/$GLIVE_UNIT.service.d} 
 GLIVE_NGINX_DIR=${GLIVE_NGINX_DIR:-/etc/nginx}
 GLIVE_LE_LIVE=${GLIVE_LE_LIVE:-/etc/letsencrypt/live}
 GLIVE_ACME=${GLIVE_ACME:-/var/www/letsencrypt}
-GLIVE_CACHE=${GLIVE_CACHE:-/var/cache/ghostnode-ghostlive}
+GLIVE_CACHE=${GLIVE_CACHE:-/run/ghostnode-ghostlive-cache}   # tmpfs: Videostücke nie auf die Platte (nginx legt den Ordner selbst an)
+GLIVE_CACHE_ALT=${GLIVE_CACHE_ALT:-/var/cache/ghostnode-ghostlive}   # früherer Ort auf der Platte
 GLIVE_HELPER=${GLIVE_HELPER:-/usr/local/sbin/ghostnode-ghostlive-wache}
 GLIVE_HOOK=${GLIVE_HOOK:-$CONF_DIR/backup.d/ghostlive.sh}
 GLIVE_TTY=${GLIVE_TTY:-/dev/tty}
@@ -383,6 +384,11 @@ glive_wache() {   # alle 30 s (Timer); das Lebenszeichen erst am Ende: nur ein v
 glive_wache_lauf() {
     local t rc=0 id sender up
     glive_fest_lauf   # zuerst: Löschen geht auch nach Not-Stopp
+    # beim Update verschobener Neustart des RTMPS-Eingangs: erst ohne offenes Fenster
+    if [ -e "$GLIVE_RUN/rtmps-neustart" ] && [ ! -e "$GLIVE_RUN/offen" ] && ! glive_off; then
+        rm -f "${GLIVE_RUN:?}/rtmps-neustart"
+        systemctl restart "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || glive_log "RTMPS-Neustart nach dem Fensterende fehlgeschlagen"
+    fi
     if glive_off; then
         rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/web/soll" "${GLIVE_RUN:?}/fest-aktiv"
         systemctl is-active --quiet "$GLIVE_RTMPS_UNIT" 2>/dev/null && systemctl stop "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1
@@ -812,15 +818,38 @@ glive_nginx_proxy() {
     echo "        proxy_cache_key \$uri;"
     echo "        proxy_cache_lock on;"
 }
+glive_nginx_stueck() { echo "        limit_req zone=gnglive_stueck burst=40 nodelay;"; }
+glive_nginx_netz() {   # Schlüssel der Grenzen: IPv4 je Adresse, IPv6 je /64 (nginx schreibt Adressen mit „::“ verkürzt)
+    local h='[0-9a-fA-F]{1,4}'
+    cat <<EOF
+map \$remote_addr \$gnglive_netz {
+    default \$remote_addr;
+    "~^::ffff:(?<gn4>[0-9.]+)\$" \$gn4;
+    "~^(?<gn64>$h:$h:$h:$h):" \$gn64;
+    "~^(?<gna>$h:$h:$h)::" \$gna:0;
+    "~^(?<gnb>$h:$h)::(?<gnc>$h):$h:$h:$h:$h\$" \$gnb:0:\$gnc;
+    "~^(?<gnd>$h:$h)::" \$gnd:0:0;
+    "~^(?<gne>$h)::(?<gnf>$h:$h):$h:$h:$h:$h\$" \$gne:0:\$gnf;
+    "~^(?<gng>$h)::(?<gnh>$h):$h:$h:$h:$h\$" \$gng:0:0:\$gnh;
+    "~^(?<gni>$h)::" \$gni:0:0:0;
+    "~^::" 0:0:0:0;
+}
+EOF
+}
 glive_nginx_conf() {   # glive_nginx_conf HOST TLS(0|1) → vhost; ohne Zertifikat nur ACME + 503
     local host=$1 v6='' cert="$GLIVE_LE_LIVE/$1" hsts
     [ -s /proc/net/if_inet6 ] && v6=1
     hsts="max-age=31536000$([ "${HSTS_SUBDOMAINS:-1}" = 1 ] && echo '; includeSubDomains')"
     echo "# erzeugt von ghostnode-root.sh – 🔴 GhostLive für $host (nicht von Hand ändern, „ghostnode ghostlive update“ schreibt neu)"
     if [ "$2" = 1 ]; then
-        echo "limit_conn_zone \$binary_remote_addr zone=gnglive_ip:2m;"
+        glive_nginx_netz
+        echo "limit_conn_zone \$gnglive_netz zone=gnglive_ip:2m;"
         echo "limit_conn_zone \$server_name zone=gnglive_all:1m;"
-        echo "proxy_cache_path $GLIVE_CACHE levels=1:2 keys_zone=gnglive:2m max_size=256m inactive=1m use_temp_path=off;"
+        # Abrufe je Sekunde: je Adresse(nbereich) Listen und Stücke getrennt, dazu eine Gesamtgrenze für Listen (sie erreichen Owncast)
+        echo "limit_req_zone \$gnglive_netz zone=gnglive_liste:2m rate=20r/s;"
+        echo "limit_req_zone \$gnglive_netz zone=gnglive_stueck:2m rate=6r/s;"
+        echo "limit_req_zone \$server_name zone=gnglive_listen:1m rate=400r/s;"
+        echo "proxy_cache_path $GLIVE_CACHE levels=1:2 keys_zone=gnglive:2m max_size=128m inactive=1m use_temp_path=off;"
     fi
     echo "server {"
     echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
@@ -844,13 +873,17 @@ glive_nginx_conf() {   # glive_nginx_conf HOST TLS(0|1) → vhost; ohne Zertifik
     echo "    access_log off;"
     echo "    error_log /var/log/nginx/$GLIVE_NAME.error.log crit;"
     echo "    client_max_body_size 1k;"
-    echo "    limit_conn gnglive_ip 16;"     # HTTP/2 zählt jede laufende Anfrage; mehrere Personen hinter einer Adresse
+    echo "    limit_conn gnglive_ip 48;"     # HTTP/2 zählt jede laufende Anfrage; 10 Personen hinter einer Adresse (die Menge begrenzt limit_req)
     echo "    limit_conn gnglive_all 400;"    # 80 Zuschauende mit je einigen gleichzeitigen Abrufen
     echo "    limit_conn_status 429;"
+    echo "    limit_req_status 429;"
     echo "    limit_rate 3m;"                 # je Abruf: ein 2-s-Stück bei 8 Mbit/s in unter 1 s
-    echo "    location ~ \"^/hls/([0-9]/)?[A-Za-z0-9_-]{1,80}\\.ts\$\" {"; glive_nginx_proxy; echo "    }"
-    echo "    location ~ \"^/hls/([0-9]/)?[A-Za-z0-9_-]{1,80}\\.m3u8\$\" {"; glive_nginx_proxy liste; echo "    }"
-    echo "    location = /thumbnail.jpg {"; glive_nginx_proxy; echo "    }"
+    echo "    location ~ \"^/hls/([0-9]/)?[A-Za-z0-9_-]{1,80}\\.ts\$\" {"; glive_nginx_stueck; glive_nginx_proxy; echo "    }"
+    echo "    location ~ \"^/hls/([0-9]/)?[A-Za-z0-9_-]{1,80}\\.m3u8\$\" {"
+    echo "        limit_req zone=gnglive_liste burst=60 nodelay;"
+    echo "        limit_req zone=gnglive_listen burst=200 nodelay;"
+    glive_nginx_proxy liste; echo "    }"
+    echo "    location = /thumbnail.jpg {"; glive_nginx_stueck; glive_nginx_proxy; echo "    }"
     echo "    location / { return 404; }"
     echo "}"
 }
@@ -993,7 +1026,7 @@ glive_rtmps_remove() {   # Unit, Konfiguration, Hook und Firewall-Regel weg – 
 }
 glive_rtmps_wait() { local i; for i in 1 2 3 4 5; do [ "$(glive_rtmps_holder)" = eigen ] && return 0; [ "$i" = 5 ] || sleep 1; done; return 1; }
 glive_rtmps_apply() {   # glive_rtmps_apply HOST → 0 ok; fasst das Haupt-nginx nie an
-    local host=$1 who tmp unit changed=0 why
+    local host=$1 who tmp unit changed=0 neu_unit=0 why
     if [ ! -s "$GLIVE_LE_LIVE/$host/fullchain.pem" ] || [ ! -s "$GLIVE_LE_LIVE/$host/privkey.pem" ]; then
         glive_rtmps_remove; warn "GhostLive: RTMPS erst mit Zertifikat – ghostnode ghostlive update"; return 1
     fi
@@ -1011,7 +1044,7 @@ glive_rtmps_apply() {   # glive_rtmps_apply HOST → 0 ok; fasst das Haupt-nginx
     fi
     unit=$(glive_rtmps_unit_text)
     cmp -s "$tmp" "$GLIVE_RTMPS_CONF" || changed=1
-    [ "$unit" = "$(cat "$GLIVE_UNIT_DIR/$GLIVE_RTMPS_UNIT.service" 2>/dev/null || true)" ] || changed=1
+    [ "$unit" = "$(cat "$GLIVE_UNIT_DIR/$GLIVE_RTMPS_UNIT.service" 2>/dev/null || true)" ] || { changed=1; neu_unit=1; }
     mv -f "$tmp" "$GLIVE_RTMPS_CONF"
     printf '%s\n' "$unit" > "$GLIVE_UNIT_DIR/$GLIVE_RTMPS_UNIT.service"; chmod 644 "$GLIVE_UNIT_DIR/$GLIVE_RTMPS_UNIT.service"
     install -d -m 0755 "$(dirname "$GLIVE_LE_HOOK")"
@@ -1019,10 +1052,19 @@ glive_rtmps_apply() {   # glive_rtmps_apply HOST → 0 ok; fasst das Haupt-nginx
     systemctl daemon-reload
     if glive_off; then systemctl disable --now "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || true; return 0; fi
     systemctl enable "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || warn "GhostLive: Autostart RTMPS nicht eingeschaltet – systemctl enable $GLIVE_RTMPS_UNIT"
-    # eine unveränderte, laufende Unit nie neu starten (eine laufende Sendung bliebe sonst hängen)
-    if [ "$changed" = 1 ] || [ "$who" != eigen ]; then
+    # Eine laufende Sendung nie abreißen: bei offenem Fenster und lauschender Unit nur neu laden (die alte Verbindung läuft weiter);
+    # hat sich die Unit selbst geändert, holt der Wächter den Neustart nach dem Fensterende nach
+    if [ "$who" = eigen ] && glive_window_open; then
+        if [ "$neu_unit" = 1 ]; then
+            install -d -m 0755 "$GLIVE_RUN"; : > "$GLIVE_RUN/rtmps-neustart"
+            warn "GhostLive: Sendefenster offen – der geänderte RTMPS-Dienst wird nach dem Ende des Fensters neu gestartet."
+        elif [ "$changed" = 1 ]; then
+            systemctl reload "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || warn "GhostLive: RTMPS ließ sich nicht neu laden – die neue Konfiguration gilt ab dem nächsten Neustart."
+        fi
+    elif [ "$changed" = 1 ] || [ "$who" != eigen ]; then
         systemctl reset-failed "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || true
         systemctl restart "$GLIVE_RTMPS_UNIT" >/dev/null 2>&1 || true
+        rm -f "${GLIVE_RUN:?}/rtmps-neustart"
     fi
     if ! glive_rtmps_wait; then
         who=$(glive_rtmps_holder)
@@ -1146,6 +1188,7 @@ glive_install() {   # „install“ und „update“ (auch aus „ghostnode upda
     if dns_ok "$host"; then glive_cert "$host" || true
     else warn "GhostLive: $host zeigt (noch) nicht auf diesen Server – DNS-Eintrag anlegen, dann: ghostnode ghostlive update"; fi
     glive_nginx "$host" || return 1
+    [ "$(basename "$GLIVE_CACHE_ALT")" != ghostnode-ghostlive ] || rm -rf "${GLIVE_CACHE_ALT:?}"
     glive_rtmps_apply "$host" || true
     echo "  Weiter: ghostnode ghostlive senden an → in OBS Server rtmps://$host:$GLIVE_RTMPS_PORT/live und den gezeigten Schlüssel eintragen"
 }
@@ -1377,7 +1420,8 @@ glive_remove() {   # Dienst, nginx, RTMPS, Firewall, Zertifikat, Programm weg; E
     rm -f "${GLIVE_AUS:?}" "${GLIVE_WECHSEL:?}"
     [ "$(basename "$GLIVE_DIR")" = ghostlive ] && rm -rf "${GLIVE_DIR:?}"
     [ "$(basename "$GLIVE_RUN")" = ghostnode-ghostlive ] && rm -rf "${GLIVE_RUN:?}"
-    [ "$(basename "$GLIVE_CACHE")" = ghostnode-ghostlive ] && rm -rf "${GLIVE_CACHE:?}"
+    [ "$(basename "$GLIVE_CACHE")" = ghostnode-ghostlive-cache ] && rm -rf "${GLIVE_CACHE:?}"
+    [ "$(basename "$GLIVE_CACHE_ALT")" = ghostnode-ghostlive ] && rm -rf "${GLIVE_CACHE_ALT:?}"
     if [ "$daten" = 1 ]; then
         rm -f "${GLIVE_ENV:?}" "${GLIVE_FEST:?}"
         [ "$(basename "$GLIVE_DATA")" = ghostnode-ghostlive ] && rm -rf "${GLIVE_DATA:?}"

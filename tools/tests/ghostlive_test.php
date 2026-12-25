@@ -366,10 +366,12 @@ $GLOBALS['__glive_http'] = function (string $method, string $url) use (&$status,
     return [200, '{}'];
 };
 $good = ['online' => true, 'viewerCount' => 12, 'broadcaster' => ['streamDetails' => ['videoCodec' => 'H.264', 'audioCodec' => 'AAC', 'videoBitrate' => 6000, 'width' => 1920, 'height' => 1080, 'framerate' => 60]]];
-$hints = fn(string $mode): string => implode(' | ', glive_input_info($mode)['h']);
-$status = ['online' => false]; t(glive_input_info('obs') === ['h' => [], 'z' => null], 'ohne Sendung keine Hinweise und keine Zahl');
-$status = $good; t(glive_input_info('obs') === ['h' => [], 'z' => 12] && glive_input_info('qualitaet')['h'] === [], 'passender Eingang: keine Hinweise, Zahl 12');
-$status['viewerCount'] = 79; $a = $hints('obs'); $status['viewerCount'] = 80; t($a === '' && str_contains($hints('obs'), '80 oder mehr'), 'ab 80 Zuschauenden ein Hinweis');
+$info = function (string $mode) use ($tmp): array { @unlink("$tmp/data/ghostlive-info.json"); return glive_input_info($mode); };   // ohne Zwischenspeicher
+$hints = fn(string $mode): string => implode(' | ', $info($mode)['h']);
+$status = ['online' => false]; t($info('obs') === ['h' => [], 'z' => null], 'ohne Sendung keine Hinweise und keine Zahl');
+$status = $good; t($info('obs') === ['h' => [], 'z' => 11] && $info('qualitaet')['h'] === [], 'Q3 passender Eingang: die eigene Abfrage ist abgezogen (12 → 11)');
+$status['viewerCount'] = 0; $z0 = $info('obs')['z']; $status['viewerCount'] = 1; t($z0 === 0 && $info('obs')['z'] === 0, 'Q3 nie unter 0');
+$status['viewerCount'] = 80; $a = $hints('obs'); $status['viewerCount'] = 81; t($a === '' && str_contains($hints('obs'), '80 oder mehr'), 'ab 80 Zuschauenden ein Hinweis');
 $status = $good; $extinf = "#EXTINF:8.3,\na\n#EXTINF:8.3,\nb\n#EXTINF:8.3,\nc\n";
 t(str_contains($hints('obs'), 'Keyframe-Abstand') && $hints('leistung') === '', 'zu großer Keyframe-Abstand: nur beim Durchreichen');
 $extinf = "#EXTINF:8.3,\nclip\n#EXTINF:2.0,\nb\n#EXTINF:2.0,\nc\n"; t($hints('obs') === '', '… ein langes erstes Stück (Offline-Clip) zählt nicht');
@@ -378,7 +380,28 @@ $status['broadcaster']['streamDetails'] = ['videoCodec' => 'Unknown', 'audioCode
 $x = $hints('obs'); t(str_contains($x, 'nicht H.264') && str_contains($x, 'nicht AAC') && str_contains($x, 'Grenze von 8000') && str_contains($x, 'mehr als 1080p'), 'falscher Codec, Ton, Bitrate, Auflösung');
 $status['broadcaster']['streamDetails'] = ['videoCodec' => 'H.264', 'audioCodec' => 'AAC', 'videoBitrate' => 4000, 'height' => 720, 'framerate' => 30];
 $x = $hints('qualitaet'); t(str_contains($x, 'kleiner als die gewählte Stufe') && str_contains($x, 'weniger Bilder') && $hints('leistung') === '', 'Quelle kleiner als die Stufe: Hinweis');
+
+// Q6: 1 s je Anfrage, kurz zwischengespeichert, höchstens eine gleichzeitig
+$calls = []; $inner = $GLOBALS['__glive_http'];
+$GLOBALS['__glive_http'] = function (string $method, string $url, array $headers = [], string $body = '', int $timeout = 0) use (&$calls, $inner): array { $calls[] = $timeout; return $inner($method, $url); };
+$status = $good; @unlink("$tmp/data/ghostlive-info.json");
+glive_input_info('obs'); glive_input_info('obs'); glive_input_info('leistung');
+t($calls === [1, 1, 1], 'Q6 drei Fragen mit je 1 s, danach aus dem Zwischenspeicher (' . implode(',', $calls) . ')');
+$calls = []; $GLOBALS['__glive_now'] = time() + GLIVE_INFO_TTL + 1;
+$lock = fopen("$tmp/data/ghostlive-info.json.lock", 'c'); flock($lock, LOCK_EX);
+$x = glive_input_info('obs'); t($calls === [] && $x['z'] === 11, 'Q6 läuft schon eine Anfrage: keine zweite, letzter Stand');
+flock($lock, LOCK_UN); fclose($lock); glive_input_info('obs'); t(count($calls) === 3, 'Q6 Gegenprobe: ohne Sperre wird neu gefragt');
+unset($GLOBALS['__glive_now']); @unlink("$tmp/data/ghostlive-info.json");
 $GLOBALS['__glive_http'] = $before;
+
+// Q8: Felder, die keine Zeichenkette sind, werfen keinen Fehler und landen nie in der Anzeige
+$bad = json_encode(['id' => str_repeat('a', 16), 'uid' => 1, 'titel' => ['x'], 'name' => ['y'], 'modus' => ['obs'], 'grund' => ['z'], 'bis' => time() + 60]);
+$x = null; $e = err(function () use (&$x, $bad) { set_error_handler(fn($n, $m) => throw new ErrorException($m)); try { $x = glive_state($bad); } finally { restore_error_handler(); } });
+t($e === '' && $x['modus'] === 'obs' && $x['titel'] === '' && $x['name'] === '' && $x['grund'] === '', 'Q8 Felder statt Zeichenketten: kein Fehler ' . $e);
+t(glive_state(json_encode(['id' => ['a']])) === null, 'Q8 Kennung als Feld: kein Fenster');
+$js = (string)file_get_contents($root . '/assets/js/live.js');
+t(str_contains($js, 'Animation abspielen') && !str_contains($js, 'stop.hidden = true'), 'Q7 der Knopf bleibt und schaltet um');
+t(str_contains((string)file_get_contents($root . '/docs/hilfe/de/ghostlive.md'), 'bis 660 Mbit/s') && str_contains((string)file_get_contents($root . '/docs/hilfe/de/ghostlive.md'), 'nur eine Schätzung'), 'Q4 Hilfe: Leitung und ungefähre Zahl');
 
 // ---- Löschung
 $id = $fresh();

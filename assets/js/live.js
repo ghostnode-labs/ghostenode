@@ -43,7 +43,11 @@
         off.src = off.getAttribute('data-src');
         var play = off.play();
         if (play) play.then(function () { stop.hidden = false; }, function () {});
-        stop.addEventListener('click', function () { off.pause(); stop.hidden = true; });
+        // ein Knopf zum Anhalten und wieder Abspielen – er bleibt stehen, der Fokus geht nicht verloren
+        stop.addEventListener('click', function () {
+            if (off.paused) { off.play(); stop.textContent = 'Animation anhalten'; }
+            else { off.pause(); stop.textContent = 'Animation abspielen'; }
+        });
     }
 
     // Hinweise zum Bild aus OBS und ungefähre Zuschauerzahl (ohne Neuladen – auch während ein Schlüssel angezeigt wird)

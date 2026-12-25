@@ -43,7 +43,7 @@ Du wählst sie beim Öffnen des Fensters. Wechseln kannst du nur, indem du ein n
 | Ausgeglichen | 1080p30, dazu 480p | 1920×1080, 30 Bilder | 6000 kbit/s | rund 370 Mbit/s |
 | Qualität | 1080p60, dazu 480p | 1920×1080, 60 Bilder | 7000–7500 kbit/s | rund 500 Mbit/s |
 
-Wer die kleine Stufe 480p nutzt, braucht nur rund 1,2 Mbit/s. Bei **Wie in OBS** kannst du sie mit einem Häkchen dazunehmen.
+**Die Leitung des Servers muss das hergeben: bei 80 Zuschauenden bis 660 Mbit/s.** Wer die kleine Stufe 480p nutzt, braucht nur rund 1,2 Mbit/s. Bei **Wie in OBS** kannst du sie mit einem Häkchen dazunehmen.
 
 In OBS immer gleich:
 
@@ -52,7 +52,7 @@ In OBS immer gleich:
 - Ton **AAC**, 128 bis 160 kbit/s
 - Über 8000 kbit/s Video wird die Verbindung getrennt.
 
-Der Server rechnet nie bewusst hoch: Sendest du kleiner als die gewählte Stufe, wird es nicht schärfer. Die Seite zeigt dir Hinweise, wenn etwas nicht passt, und ungefähr, wie viele zuschauen. GhostLive ist für 80 Zuschauende ausgelegt (so viele passen in eine VRChat-Instanz); eine harte Grenze gibt es nicht.
+Der Server rechnet nie bewusst hoch: Sendest du kleiner als die gewählte Stufe, wird es nicht schärfer. Die Seite zeigt dir Hinweise, wenn etwas nicht passt, und ungefähr, wie viele zuschauen. Die Zahl ist nur eine Schätzung: Mehrere Personen hinter einem Anschluss mit demselben Programm zählen einmal, und sie hinkt einige Sekunden nach. GhostLive ist für 80 Zuschauende ausgelegt (so viele passen in eine VRChat-Instanz); eine harte Grenze gibt es nicht.
 
 ## Regeln
 

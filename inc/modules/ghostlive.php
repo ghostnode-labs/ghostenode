@@ -104,7 +104,7 @@ function glive_http(string $method, string $path, ?array $json = null, bool $aut
     if ($auth) $headers[] = 'Authorization: Basic ' . base64_encode('admin:' . $c['pw']);
     $body = null;
     if ($json !== null) { $body = json_encode($json, JSON_UNESCAPED_SLASHES); $headers[] = 'Content-Type: application/json'; }
-    if (isset($GLOBALS['__glive_http'])) return $GLOBALS['__glive_http']($method, $c['local'] . $path, $headers, (string)$body);
+    if (isset($GLOBALS['__glive_http'])) return $GLOBALS['__glive_http']($method, $c['local'] . $path, $headers, (string)$body, $timeout);
     $ch = curl_init($c['local'] . $path);
     curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => $headers, CURLOPT_CONNECTTIMEOUT => 1,
         CURLOPT_TIMEOUT => $timeout, CURLOPT_PROTOCOLS => CURLPROTO_HTTP, CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROXY => '']);
@@ -149,10 +149,12 @@ function glive_raw(string $key): string {
 /** Fenster der Webseite oder null: ['id','uid','ver','titel','name','auf','bis','ub','einmal','zu','grund'] – ub = unbegrenzt (dann bis = 0), einmal = Einmal-Schlüssel geholt */
 function glive_state(?string $raw = null): ?array {
     $j = json_decode($raw ?? glive_raw(GLIVE_STATE_KEY), true);
-    if (!is_array($j) || !preg_match('/^[0-9a-f]{16}$/D', (string)($j['id'] ?? ''))) return null;
-    return ['id' => (string)$j['id'], 'uid' => (int)($j['uid'] ?? 0), 'ver' => (int)($j['ver'] ?? -1), 'titel' => (string)($j['titel'] ?? ''), 'name' => (string)($j['name'] ?? ''),
+    if (!is_array($j)) return null;
+    $text = fn(string $k): string => is_string($j[$k] ?? null) ? $j[$k] : '';   // nie ein Feld, das keine Zeichenkette ist
+    if (!preg_match('/^[0-9a-f]{16}$/D', $text('id'))) return null;
+    return ['id' => $text('id'), 'uid' => (int)($j['uid'] ?? 0), 'ver' => (int)($j['ver'] ?? -1), 'titel' => $text('titel'), 'name' => $text('name'),
         'auf' => (int)($j['auf'] ?? 0), 'bis' => empty($j['ub']) ? (int)($j['bis'] ?? 0) : 0, 'ub' => empty($j['ub']) ? 0 : 1, 'einmal' => empty($j['einmal']) ? 0 : 1,
-        'modus' => isset(GLIVE_MODES[$j['modus'] ?? '']) ? (string)$j['modus'] : 'obs', 'klein' => empty($j['klein']) ? 0 : 1, 'zu' => (int)($j['zu'] ?? 0), 'grund' => (string)($j['grund'] ?? '')];
+        'modus' => isset(GLIVE_MODES[$text('modus')]) ? $text('modus') : 'obs', 'klein' => empty($j['klein']) ? 0 : 1, 'zu' => (int)($j['zu'] ?? 0), 'grund' => $text('grund')];
 }
 /** Nur schreiben, wenn sich inzwischen nichts geändert hat (zwei gleichzeitige Anfragen: nur eine gewinnt) */
 function glive_state_swap(string $old, array $new): bool {
@@ -314,6 +316,33 @@ function glive_key(array $u): string {
 
 // ---------------------------------------------------------------- Eingang und Zuschauende (für die sendende Person)
 
+/** so lange gilt die letzte Antwort von Owncast für die Hinweise (Sekunden); Anfragen dafür höchstens 1 s */
+const GLIVE_INFO_TTL = 5;
+/**
+ * Angaben von Owncast für die Hinweise: ['status' => …, 'master' => …, 'liste' => …]. Kurz zwischengespeichert, und höchstens eine
+ * Anfrage gleichzeitig: wer währenddessen kommt, bekommt den letzten Stand (ein hängendes Owncast bindet so nur einen PHP-Prozess).
+ */
+function glive_input_raw(): array {
+    $f = DATA_DIR . '/ghostlive-info.json';
+    $old = json_decode((string)@file_get_contents($f), true);
+    $old = is_array($old) && is_int($old['at'] ?? null) ? $old : null;
+    if ($old && glive_now() - $old['at'] >= 0 && glive_now() - $old['at'] < GLIVE_INFO_TTL) return $old;
+    $lock = @fopen($f . '.lock', 'c');
+    if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) { if ($lock) fclose($lock); return $old ?? []; }
+    $new = ['at' => glive_now(), 'status' => null, 'master' => '', 'liste' => ''];
+    [$code, $res] = glive_http('GET', '/api/admin/status', null, true, 1);
+    $new['status'] = $code === 200 ? json_decode($res, true) : null;
+    if (is_array($new['status']) && !empty($new['status']['online'])) {
+        [$mc, $master] = glive_http('GET', '/hls/stream.m3u8', null, false, 1);
+        [$pc, $list] = glive_http('GET', '/hls/0/stream.m3u8', null, false, 1);
+        $new['master'] = $mc === 200 ? substr($master, 0, 4000) : '';
+        $new['liste'] = $pc === 200 ? substr($list, -4000) : '';
+    }
+    @file_put_contents($f, (string)json_encode($new), LOCK_EX);
+    flock($lock, LOCK_UN); fclose($lock);
+    return $new;
+}
+
 /**
  * Was passt an dem, was gerade aus OBS ankommt, nicht, und wie viele schauen ungefähr zu? ['h' => Hinweise, 'z' => Zahl oder null]
  * Quellen: Angaben von Owncast (/api/admin/status: broadcaster.streamDetails aus den RTMP-Metadaten, viewerCount), die CODECS-Angabe der
@@ -321,11 +350,12 @@ function glive_key(array $u): string {
  * Die Zahl ist ungefähr: Owncast zählt Abrufe der Listen je Adresse und Programm. Der Codec-Hinweis ist mit HEVC/AV1 ungeprüft.
  */
 function glive_input_info(string $mode): array {
-    [$code, $res] = glive_http('GET', '/api/admin/status');
-    $j = $code === 200 ? json_decode($res, true) : null;
+    $raw = glive_input_raw();
+    $j = $raw['status'] ?? null;
     if (!is_array($j) || empty($j['online'])) return ['h' => [], 'z' => null];
     $d = (array)($j['broadcaster']['streamDetails'] ?? []);
-    $viewers = isset($j['viewerCount']) ? max(0, (int)$j['viewerCount']) : null;
+    // die eigenen Abrufe der Listen zählt Owncast als eine zuschauende Person mit
+    $viewers = isset($j['viewerCount']) ? max(0, (int)$j['viewerCount'] - 1) : null;
     $h = [];
     $video = (string)($d['videoCodec'] ?? '');
     $audio = (string)($d['audioCodec'] ?? '');
@@ -335,14 +365,12 @@ function glive_input_info(string $mode): array {
     if ($video !== '' && $video !== 'H.264') $h[] = 'Das Video ist nicht H.264. Stelle in OBS H.264 ein, sonst spielt VRChat es nicht ab.';
     if ($audio !== '' && $audio !== 'AAC') $h[] = 'Der Ton ist nicht AAC. Stelle in OBS den Audio-Encoder auf AAC.';
     if ((int)($d['videoBitrate'] ?? 0) > GLIVE_MAX_KBIT - 500) $h[] = 'Die Video-Bitrate ist zu nah an der Grenze von 8000 kbit/s. Darüber wird die Sendung getrennt.';
-    [$mc, $master] = glive_http('GET', '/hls/stream.m3u8', null, false);
-    if ($mc === 200 && preg_match('/avc1\.([0-9a-f]{2})/i', $master, $m) && !in_array(strtolower($m[1]), ['42', '4d', '58', '64'], true))
+    if (preg_match('/avc1\.([0-9a-f]{2})/i', (string)($raw['master'] ?? ''), $m) && !in_array(strtolower($m[1]), ['42', '4d', '58', '64'], true))
         $h[] = 'Das Bild ist 10 Bit oder 4:4:4. Quest und viele Player zeigen das nicht: in OBS Farbformat NV12 (8 Bit, 4:2:0) wählen.';
     if ($height > 1080) $h[] = 'OBS sendet mehr als 1080p. Stelle in OBS die Ausgabe auf höchstens 1920×1080.';
     if ($mode === 'obs') {
-        [$pc, $list] = glive_http('GET', '/hls/0/stream.m3u8', null, false);
         // alle drei letzten Stücke zu lang (die ersten nach dem Öffnen sind der Offline-Clip)
-        if ($pc === 200 && preg_match_all('/^#EXTINF:([0-9.]+)/m', $list, $m) && count($m[1]) >= 3 && min(array_map('floatval', array_slice($m[1], -3))) > 4.5)
+        if (preg_match_all('/^#EXTINF:([0-9.]+)/m', (string)($raw['liste'] ?? ''), $m) && count($m[1]) >= 3 && min(array_map('floatval', array_slice($m[1], -3))) > 4.5)
             $h[] = 'Der Keyframe-Abstand ist zu groß: Die Verzögerung steigt stark. Stelle in OBS das Keyframe-Intervall auf 2 Sekunden.';
     } else {
         [$wantH, $wantF] = ['leistung' => [720, 30], 'ausgeglichen' => [1080, 30], 'qualitaet' => [1080, 60]][$mode] ?? [0, 0];

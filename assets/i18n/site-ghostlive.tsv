@@ -113,3 +113,4 @@ Ton ist nötig: AAC, 128–160 kbit/s. Ohne Tonspur startet die Sendung nicht.	A
 Video-Bitrate in OBS:	Video bitrate in OBS:	Débit vidéo dans OBS :	OBS の映像ビットレート：
 Video: H.264 (kein HEVC oder AV1), 8 Bit 4:2:0, konstante Bitrate (CBR), Keyframe alle 2 Sekunden.	Video: H.264 (no HEVC or AV1), 8-bit 4:2:0, constant bitrate (CBR), keyframe every 2 seconds.	Vidéo : H.264 (pas de HEVC ni d’AV1), 8 bits 4:2:0, débit constant (CBR), image clé toutes les 2 secondes.	映像：H.264（HEVC・AV1 不可）、8bit 4:2:0、固定ビットレート（CBR）、キーフレーム2秒間隔。
 Über 8000 kbit/s wird die Verbindung getrennt.	Above 8000 kbit/s the connection is cut.	Au-delà de 8000 kbit/s, la connexion est coupée.	8000 kbit/s を超えると接続が切断されます。
+Animation abspielen	Play animation	Lire l’animation	アニメーションを再生
