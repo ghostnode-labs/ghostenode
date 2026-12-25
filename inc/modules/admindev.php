@@ -412,7 +412,7 @@ function adm_overview(array $u): array {
 /** Logs: stream=event|audit, since (Zeitstempel, nur neuere), area, level (Mindest-Stufe), limit (1–100) */
 function adm_logs(array $q): array {
     $table = ($q['stream'] ?? 'event') === 'audit' ? 'admin_audit' : 'event_log';
-    $w = []; $a = [];
+    $w = ['action <> ?']; $a = [LOG_ROOT_ACTION];
     if (($s = (int)($q['since'] ?? 0)) > 0) { $w[] = 'ts > ?'; $a[] = $s; }
     if (($b = (int)($q['before_id'] ?? 0)) > 0) { $w[] = 'id < ?'; $a[] = $b; }
     if (isset(LOG_AREAS[$q['area'] ?? ''])) { $w[] = 'area = ?'; $a[] = (string)$q['area']; }

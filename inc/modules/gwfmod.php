@@ -598,7 +598,7 @@ function gwf_comm_before_delete(int $id, bool $self, bool $author = false): bool
     // „minderjährig“: nie länger als bis zur Frist bzw. zur Behörden-Sperre aufbewahren; ohne laufende Frist sofort weg
     $keep = $suspect || ($self && gwf_comm_reported($id, true) && (!$ev || (int)$ev['authority_at'] || ((int)$ev['due'] > gwf_now() && !(int)$ev['gone_at'])));
     if ($ev && !$keep) gwf_evidence_gone('comm', (string)$id);
-    gwf_comm_reject_media((string)(nc_post_row($id)['media'] ?? ''), !$keep);
+    gwf_comm_reject_media((string)(nc_post_row($id)['media'] ?? ''), !$keep && !nc_report_open($id));   // offene Meldung der Community: nur sperren, die Datei löscht nc_media_cleanup() nach der Frist
     return $keep;
 }
 /** offene „minderjährig“-Meldung zu diesem Beitrag (ohne die gesperrter Personen)? */
