@@ -66,6 +66,8 @@ function sb_rules(): array {
     $minor = array_map('strval', array_keys($minor));
     $num = '(?:1[0-7]|[1-9]|eins?|zwei|drei|vier|funf|fuenf|sechs|sieben|acht|neun|zehn|elf|zwolf|zwoelf|dreizehn|vierzehn|funfzehn|fuenfzehn|sechzehn|siebzehn'
         . '|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)';
+    $spelled = substr($num, strlen('(?:1[0-7]|[1-9]|'), -1);
+    $fr = '(?:deux|trois|quatre|cinq|six|sept|huit|neuf|dix[ -]?sept|dix|onze|douze|treize|quatorze|quinze|seize)';
     $unit = '(?! ?(?:min|sec|mb|gb|euro|eur|usd|dollar|km|cm|kg))';
     // „5 Jahre Ehe/Sucht/Beziehung“ ist keine Altersangabe
     $dauer = '(?!(?: of| porn| porno)? ?(?:marriage|married|addiction|relationship|anniversary|ehe|beziehung|sucht))';
@@ -148,7 +150,7 @@ function sb_rules(): array {
         'a_cjk' => ['(?<![カソコトポホグセゴモヒフキドョ])ロリ(?!ータ|ポップ|エ)', '(?<![ほぽどそこごじぎぺべけょちゅぞい])ろり', '(?<![まで])[しシ][ょョ][たタ](?![いイ])', '(?<![修改])正太(?![郎阳陽平极極])', '(?<![モルース])ペド(?!ロ|メ)', '(?<![칼글콜플세모])로리(?!타)',
             '쇼타', '萝莉', '蘿莉', 'メスガキ', 'めすがき', 'つるぺた', 'ツルペタ'],
         'minor_words' => $minor,
-        'minor_cjk' => array_values(array_unique(array_merge($cjkMinor, ['ようじょ', '儿童', '兒童', '女童', '男童', '幼童', '아동', '어린이', '초등학생', '중학생', '低学年', '高学年', 'ジュニアアイドル', 'أطفال', 'اطفال', 'طفل', 'बच्च']))),
+        'minor_cjk' => array_values(array_unique(array_merge($cjkMinor, ['ようじょ', '小さい女の子', '小さい男の子', '儿童', '兒童', '女童', '男童', '幼童', '아동', '어린이', '초등학생', '중학생', '低学年', '高学年', 'ジュニアアイドル', 'أطفال', 'اطفال', 'طفل', 'बच्च']))),
         // Wortteile: allein ein Wort für Minderjährige („kinderbilder“) …
         'minor_stems' => sb_wortliste('kinder child kiddie schoolgirl schoolboy schulmäd schulmaed schülerin schueler minderjähr minderjaehr underage toddler teen jugendlich
             bambin minorenn dzieci nieletn nastolat несовершеннолетн малолет школьниц çocuk criança'),
@@ -161,6 +163,9 @@ function sb_rules(): array {
         'minor_rx' => array_merge(['^(?:kleine nackt(?:e|en)?|nackte kleine[n]?)$'], array_values(NSFW_MINOR_DEFR_PARTS), array_map(fn($w) => '(?<![a-z0-9])(?:' . $w . ')(?![a-z0-9])', array_values(NSFW_MINOR_DEFR_WORDS))),
         'age_rx' => [
             '(?<![a-z0-9])' . $num . ' ?(?:yo|y o|yrs?|years?|year olds?|jahre?n?|jahrig[a-z]{0,2}|jaehrig[a-z]{0,2}|ans|anos|anni|yas|yasinda|let)(?![a-z])' . $dauer,
+            '(?<![a-z0-9])(?:1[0-7]|[1-9]) ?j\\.(?![a-z0-9])',
+            '(?<![a-z])' . $fr . ' ?ans(?![a-z])',
+            '(?<![a-z])(?:age|aged|alter|age de|agee de) ?(?:' . $spelled . '|' . $fr . ')(?![a-z])',
             '(?<![a-z0-9])(?:1[0-7]|[1-9])[fy](?![a-z0-9])', '(?<![a-z0-9])f(?:1[0-7])(?![a-z0-9])',
             '(?<![a-z0-9])u ?1[0-7](?![a-z0-9])',
             '(?<![a-z])(?:below|less than|not yet) ?(?:1[0-8]|eighteen)(?![0-9])' . $unit,
@@ -306,6 +311,7 @@ function sb_a_variants(string $raw, string $c): array {
 }
 /** → [Stufe A, Wort für Minderjährige, sexuelles Wort] */
 function sb_scan(string $s): array {
+    $s = nsfw_without_exceptions($s);
     $R = sb_rules();
     static $K = null;
     if ($K === null) {

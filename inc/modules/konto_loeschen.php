@@ -91,6 +91,7 @@ const KL_REGELN = [
     'site.kofi_codes' => [['u', 'user_id', null]], 'site.kofi_members' => [['u', 'user_id', null]],
     'site.kofi_pending' => [['u', 'user_id', null], ['u', 'done_by', ['done_by' => 0]]],
     'site.mwh_hooks' => [['u', 'user_id', null]], 'site.mwh_jobs' => [['u', 'user_id', null]], 'site.mwh_items' => [['u', 'user_id', null]], 'site.mwh_log' => [['u', 'user_id', null]],
+    'site.mwh_audit' => [['u', 'user_id', ['user_id' => 0, 'wer' => '@', 'detail' => '']]],
     'site.mail_app_pw' => [['u', 'user_id', null]], 'site.medien_ablage' => [['u', 'user_id', null]], 'site.medien_box_hidden' => [['u', 'by_id', ['by_id' => 0]]], 'site.video_dl' => [['u', 'user_id', null]], 'site.yt_subs' => [['u', 'user_id', null]], 'site.yt_blocks' => [['u', 'user_id', null]], 'site.mail_submit_log' => [['u', 'user_id', null]], 'site.mailcow_imap' => [['u', 'user_id', null]],
     'site.planer_accounts' => [['u', 'user_id', null]], 'site.planer_plans' => [['u', 'user_id', null]], 'site.planer_feeds' => [['u', 'user_id', null]],
     'site.mcc_actions' => [['u', 'user_id', null]], 'site.mcc_codes' => [['u', 'user_id', null]], 'site.mcc_tokens' => [['u', 'user_id', null]],
@@ -586,8 +587,6 @@ function kl_schritte(): array {
             $st = site_db()->prepare('DELETE FROM settings WHERE key = ?'); $c = &setting_cache();
             foreach (KL_EINSTELLUNGEN as $p) { $st->execute([$p . $x['uid']]); unset($c[$p . $x['uid']]); }
             require_once __DIR__ . '/../core/userperms.php';
-            require_once __DIR__ . '/medien_webhook.php';
-            mwh_grau_forget((int)$x['uid']);
             uperm_grey_forget((int)$x['uid'], array_merge((array)($x['namen'] ?? []), [(string)$x['name']]), kl_pseudonym((int)$x['uid']));
             foreach ($x['cids'] as $v) { $st->execute(['nx_priv_' . $v]); unset($c['nx_priv_' . $v]); }
             if ($x['name'] !== '') auth_account_clear($x['name']);

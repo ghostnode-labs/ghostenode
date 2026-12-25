@@ -16,7 +16,7 @@ interface MwhZiel {
     public function parse(string $url): ?array;
     /** Angaben zum Ziel → ['st' => 'ok'|'weg'|'unklar', 'channel' => '', 'guild' => ''] */
     public function info(array $z): array;
-    /** $files: [['name','mime','data']] → ['st' => 'ok'|'bremse'|'weg'|'gross'|'spaeter'|'fehler', 'warten' => Sekunden, 'global' => bool, 'text' => fester Text] */
+    /** $files: [['name','mime','data']] → ['st' => 'ok'|'bremse'|'weg'|'gross'|'nicht'|'spaeter'|'fehler', 'warten' => Sekunden, 'global' => bool, 'text' => fester Text] */
     public function send(array $z, array $payload, array $files): array;
 }
 
@@ -87,6 +87,8 @@ final class MwhDiscord implements MwhZiel {
         if ($code === 401 || $code === 404) return $out('weg', 'Discord kennt diesen Webhook nicht mehr – er ist jetzt ausgeschaltet.');
         if ($code === 413) return $out('gross', 'Für Discord zu groß.');
         if ($code === 0 && str_contains((string)($r['error'] ?? ''), 'Weiterleitung')) return $out('fehler', 'Discord hat umgeleitet – abgebrochen.');   // nie folgen
+        // sicher nichts abgeschickt (Name, Verbindung, TLS): wiederholen ist gefahrlos
+        if ($code === 0 && !empty($r['unsent'])) return $out('nicht', 'Discord ist gerade nicht erreichbar.');
         if ($code === 0 || $code >= 500) return $out('spaeter', 'Discord ist gerade nicht erreichbar.');
         return $out('fehler', 'Discord hat die Nachricht abgelehnt (Fehler ' . $code . ').');
     }

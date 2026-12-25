@@ -28,7 +28,8 @@ require_once __DIR__ . '/../core/logs.php';
 const MWH_PERM = 'media.webhook';
 const MWH_WAIT = 86400;             // so lange darf etwas höchstens warten
 const MWH_PROBES = 10;              // Speichern und Testen je Konto in 10 Minuten
-const MWH_GRAU = 'mwh_grau_log';    // Einzelheiten nur für die Besitzerin
+const MWH_BOX_MAX = 10;             // Dateien aus der eigenen Ablage je Auftrag (mit Bestätigung)
+const MWH_CONFIRM_TTL = 600;        // so lange bleibt eine offene Bestätigung gültig
 const MWH_MAX = 50;                 // Webhooks je Konto
 const MWH_TEXT = 1500;              // Zeichen Zusatztext
 const MWH_FILE = 10485760;          // je Datei
@@ -56,6 +57,7 @@ const MWH_BAD_TEXT = 'Der Text enthält gesperrte Begriffe.';
 const MWH_BAD_SENDER = 'Dieser Absendername ist gesperrt.';
 const MWH_CHANGED = 'Webhook geändert.';
 const MWH_UNSURE = 'Unklar, ob es angekommen ist – bitte im Kanal nachsehen.';
+const MWH_CONFIRM = 'Ich bestätige: Alle abgebildeten Personen sind erwachsen, sie sind mit der Weitergabe einverstanden und es sind keine heimlichen Aufnahmen.';
 const MWH_GONE = 'Der Beitrag ist nicht (mehr) verfügbar oder gesperrt.';
 
 /** Fehler eines einzelnen Bildes; $spaeter = liegt nicht am Bild */
@@ -92,30 +94,33 @@ function mwh_protocol(array $u, string $what, string $detail, bool $adult): void
         foreach (['REMOTE_ADDR' => $keep[0], 'HTTP_USER_AGENT' => $keep[1]] as $k => $v) { if ($v === null) unset($_SERVER[$k]); else $_SERVER[$k] = $v; }
         $GLOBALS['__log_no_mirror'] = $keep[2];
     }
-    $l = mwh_grau();
-    array_unshift($l, ['at' => mwh_now(), 'uid' => (int)$u['id'], 'wer' => (string)($u['username'] ?? ''), 'was' => $what, 'detail' => mb_substr($detail, 0, 160), 'n' => $adult ? 1 : 0]);
-    set_setting(MWH_GRAU, (string)json_encode(array_slice($l, 0, 500), JSON_UNESCAPED_UNICODE));
+    site_db()->prepare('INSERT INTO mwh_audit (user_id, wer, was, detail, nsfw, at) VALUES (?, ?, ?, ?, ?, ?)')
+        ->execute([(int)$u['id'], (string)($u['username'] ?? ''), $what, mb_substr($detail, 0, 600), $adult ? 1 : 0, mwh_now()]);
 }
-function mwh_grau(): array {
-    $q = site_db()->prepare('SELECT value FROM settings WHERE key = ?');
-    $q->execute([MWH_GRAU]);
-    $j = json_decode((string)$q->fetchColumn(), true); $q->closeCursor();
-    return array_values(array_filter(is_array($j) ? $j : [], fn($x) => is_array($x) && (int)($x['at'] ?? 0) >= mwh_now() - MWH_KEEP));
-}
-/** Konto wird gelöscht: seine Zeilen in dieser Liste entfernen */
-function mwh_grau_forget(int $uid): void {
-    $all = mwh_grau();
-    $out = array_values(array_filter($all, fn($x) => (int)$x['uid'] !== $uid));
-    if (count($out) !== count($all)) set_setting(MWH_GRAU, (string)json_encode($out, JSON_UNESCAPED_UNICODE));
+/** Liste der Besitzerin: eine Zeile je Vorgang, 30 Tage */
+function mwh_grau(bool $open = true, int $limit = 100): array {
+    $q = site_db()->prepare('SELECT user_id, wer, was, detail, nsfw, at FROM mwh_audit WHERE at >= ?' . ($open ? '' : ' AND nsfw = 0') . ' ORDER BY id DESC LIMIT ' . $limit);
+    $q->execute([mwh_now() - MWH_KEEP]);
+    return array_map(fn($r) => ['uid' => (int)$r['user_id'], 'wer' => (string)$r['wer'], 'was' => (string)$r['was'], 'detail' => (string)$r['detail'], 'n' => (int)$r['nsfw'], 'at' => (int)$r['at']], $q->fetchAll(PDO::FETCH_ASSOC));
 }
 
 // ---------------------------------------------------------------- Texte, Ziele, Bremsen
 
-/** Freitext/Absender/Namen: Minderjährigenschutz für alle, auch Besitzerin und RootAdmin */
+/**
+ * Freitext/Absender/Namen: Minderjährigenschutz für alle, auch Besitzerin und RootAdmin – die Listen der Galerie und dieselbe mehrsprachige
+ * Erkennung wie GhostSearch (Wörter, Schreibweisen, Altersangaben). Nicht prüfbar ⇒ gesperrt. „js/jc/jk“ zählen nur als ganzes Schlagwort.
+ */
 function mwh_text_ok(string $s): bool {
     $s = (string)preg_replace('/\p{Cf}+/u', '', mb_scrub($s, 'UTF-8'));
+    $s = nsfw_without_exceptions($s);
     if (trim($s) === '') return true;
-    return !nsfw_minor_defr($s) && !nsfw_minor_term($s) && !preg_match('/(?<!\d)(?:[1-9]|1[0-7])[\s_-]*(?:years?|yrs?)[\s_-]*old/iu', $s);
+    if (nsfw_minor_defr($s) || nsfw_minor_term($s)) return false;
+    $s = (string)preg_replace('/(?<![\p{L}\p{N}])j[sck](?![\p{L}\p{N}])/iu', ' ', $s);
+    try {
+        require_once __DIR__ . '/searchblock.php';
+        foreach (mb_str_split($s, 4000) as $part) { [$a, $minor] = sb_scan($part); if ($a || $minor) return false; }
+    } catch (Throwable $e) { error_log('medien-webhook: Text nicht prüfbar – ' . get_class($e)); return false; }
+    return true;
 }
 /** Prüfsumme eines Ziels (ohne Rechnername: discord.com und discordapp.com sind derselbe Webhook) */
 function mwh_ziel_hash(array $z): string { return hash_hmac('sha256', 'medien-webhook-ziel|' . basename(dirname($z['url'])) . '|' . basename($z['url']) . '|' . $z['thread'], nsfw_proxy_secret()); }
@@ -127,9 +132,9 @@ function mwh_rate(string $k): array {
     return ['t' => $r ? array_values(array_filter(array_map('intval', explode(',', (string)$r['takte'])))) : [], 'sperre' => (int)($r['sperre'] ?? 0)];
 }
 function mwh_rate_set(string $k, array $t, int $sperre): void {
-    $db = site_db();
-    $db->prepare('DELETE FROM mwh_rate WHERE k = ?')->execute([$k]);
-    $db->prepare('INSERT INTO mwh_rate (k, takte, sperre, at) VALUES (?, ?, ?, ?)')->execute([$k, implode(',', array_slice($t, -60)), $sperre, mwh_now()]);
+    // ein Schritt (Upsert): nie ein Augenblick ohne Zeile, parallele Anfragen scheitern nicht am Schlüssel
+    site_db()->prepare('INSERT INTO mwh_rate (k, takte, sperre, at) VALUES (?, ?, ?, ?) ON CONFLICT(k) DO UPDATE SET takte = excluded.takte, sperre = excluded.sperre, at = excluded.at')
+        ->execute([$k, implode(',', array_slice($t, -60)), $sperre, mwh_now()]);
 }
 /** Speichern und Testen begrenzen (jede Anfrage kann Discord und den Bot fragen) */
 function mwh_probe(int $uid): void {
@@ -209,6 +214,8 @@ function mwh_save(array $u, array $in, bool $open): array {
             if ($info['st'] === 'weg') throw new NsfwError('Discord kennt diesen Webhook nicht.');
             // prüfbar und nicht altersbeschränkt: schon beim Speichern ablehnen
             if ($area === 'nsfw' && mwh_age_check($check, ['channel_id' => '', 'guild_id' => ''], $info) === 'nein') throw new NsfwError('Der Kanal ist nicht altersbeschränkt.');
+            // 18+-Ziel nur, wenn Discord den Kanal nennt – sonst ließen sich Alter und Kanalwechsel nie prüfen
+            if ($area === 'nsfw' && $info['channel'] === '') throw new NsfwError('Discord nennt den Kanal gerade nicht – bitte später noch einmal speichern.');
             $ref = $info['channel'] !== '' ? $info['channel'] : $check['id'];
             if ($z !== null) $set += ['channel_id' => $info['channel'], 'guild_id' => $info['guild'], 'ende' => substr($ref, -4)];
             elseif ($info['channel'] !== '') $set += ['channel_id' => $info['channel'], 'guild_id' => $info['guild'], 'ende' => substr($ref, -4)];
@@ -285,6 +292,7 @@ function mwh_issue(array $p, int $uid, bool $fresh): ?array {
     $ext = strtolower((string)($p['ext'] ?? ''));
     if ($ext === '') $ext = ma_ext_of((string)($p['url'] ?? ''), '');
     if (!in_array($ext, MWH_EXT, true) || ($kind === 'booru' && !preg_match('/^\d{1,12}$/D', $id)) || (!$fresh && $kind !== 'booru')) return null;
+    if ($kind === 'box' && !mwh_box_owner($uid)) return null;   // eigene Dateien: nur die Besitzerin
     $signed = is_string($p['sig'] ?? null) && $p['sig'] !== '' && hash_equals(medien_sfw_sig($p), $p['sig']);
     $sfw = 0;
     if (($fresh || $signed) && $kind !== 'box') {
@@ -299,6 +307,10 @@ function mwh_issue(array $p, int $uid, bool $fresh): ?array {
     if ($kind === 'beleg') $pl += ['u' => (string)($p['url'] ?? ''), 'g' => array_slice(array_values(array_map('strval', (array)($p['tags'] ?? []))), 0, 80), 't' => mb_substr((string)($p['title'] ?? ''), 0, 200),
         'r' => (string)($p['rating'] ?? 'e'), 'a' => array_slice(array_values(array_map('strval', (array)($p['artists'] ?? []))), 0, 5), 'p' => (string)($p['page'] ?? '')];
     return ['wh' => mwh_sign($pl), 'whs' => $sfw] + ($kind === 'beleg' ? ['whx' => 1] : []);
+}
+function mwh_box_owner(int $uid): bool {
+    $u = user_load($uid);
+    return $u !== null && ma_allowed($u);
 }
 function mwh_beleg_ok(string $q, array $tags): bool {
     $tags = array_values(array_filter($tags, 'is_string'));
@@ -331,7 +343,7 @@ function mwh_lock(string $name, bool $wait) {
 /** verbrauchte Bild-Sendungen in 24 Stunden: jeder Versuch zählt, Wartendes ist vorgemerkt ($waiting = false: nur die Versuche) */
 function mwh_sent_today(int $uid, bool $waiting = true): int {
     $since = mwh_now() - 86400;
-    $q = site_db()->prepare('SELECT COALESCE(SUM(anlauf' . ($waiting ? " + CASE WHEN status = 'neu' THEN 1 ELSE 0 END" : '') . '), 0) FROM mwh_items WHERE user_id = ? AND (created > ? OR zuletzt > ?)');
+    $q = site_db()->prepare('SELECT COALESCE(SUM(anlauf' . ($waiting ? " + CASE WHEN status IN ('neu', 'warten') THEN 1 ELSE 0 END" : '') . '), 0) FROM mwh_items WHERE user_id = ? AND (created > ? OR zuletzt > ?)');
     $q->execute([$uid, $since, $since]);
     return (int)$q->fetchColumn();
 }
@@ -363,6 +375,9 @@ function mwh_enqueue(array $u, array $in, bool $open): array {
     $adultHook = (bool)array_filter($hooks, fn($h) => $h['bereich'] === 'nsfw');
     if ($restricted && array_filter($hooks, fn($h) => $h['bereich'] !== 'nsfw')) throw new NsfwError('Nicht für SFW-Webhooks geeignete Bilder: ' . count($restricted));
     if ($adultHook && array_filter($imgs, fn($p) => MWH_SOURCES[$p['q']] === 'beleg')) throw new NsfwError('Bilder von waifu.im und waifu.pics gehen nur an SFW-Webhooks.');
+    $own = array_filter($imgs, fn($p) => MWH_SOURCES[$p['q']] === 'box');
+    if ($own && !ma_allowed($u)) throw new NsfwError('Dateien aus dem eigenen Speicher kann nur die Besitzerin senden.');
+    if (count($own) > MWH_BOX_MAX) throw new NsfwError('Höchstens ' . MWH_BOX_MAX . ' Dateien aus dem eigenen Speicher auf einmal.');
     $text = mb_substr(trim(str_replace("\r", '', mb_scrub((string)($in['text'] ?? ''), 'UTF-8'))), 0, MWH_TEXT + 1);
     if (mb_strlen($text) > MWH_TEXT) throw new NsfwError('Der Text ist zu lang (höchstens ' . MWH_TEXT . ' Zeichen).');
     if (!mwh_text_ok($text)) throw new NsfwError(MWH_BAD_TEXT);
@@ -378,19 +393,43 @@ function mwh_enqueue(array $u, array $in, bool $open): array {
         $n = count($imgs) * count($hooks);
         if (mwh_sent_today($uid) + $n > MWH_DAY) throw new NsfwError('Höchstens ' . MWH_DAY . ' Bilder am Tag.');
         $adult = (bool)$restricted || $adultHook;
+        $code = $own ? bin2hex(random_bytes(16)) : '';   // eigene Dateien: erst nach der Bestätigung für genau diesen Auftrag
         $db->beginTransaction();
         try {
-            $db->prepare("INSERT INTO mwh_jobs (user_id, nsfw, nachricht, quelle, spoiler, hinweis, einmal, status, created) VALUES (?, ?, ?, ?, ?, '', ?, 'offen', ?)")
-                ->execute([$uid, $adult ? 1 : 0, $text, !empty($in['quelle']) ? 1 : 0, !empty($in['spoiler']) ? 1 : 0, $once, mwh_now()]);
+            $db->prepare("INSERT INTO mwh_jobs (user_id, nsfw, nachricht, quelle, spoiler, hinweis, einmal, bestaetig, status, created) VALUES (?, ?, ?, ?, ?, '', ?, ?, 'offen', ?)")
+                ->execute([$uid, $adult ? 1 : 0, $text, !empty($in['quelle']) ? 1 : 0, !empty($in['spoiler']) ? 1 : 0, $once, $code === '' ? '' : hash('sha256', $code), mwh_now()]);
             $job = (int)$db->lastInsertId();
-            $ins = $db->prepare("INSERT INTO mwh_items (job_id, user_id, hook_id, nsfw, bereich, ziel, daten, status, fehler, created) VALUES (?, ?, ?, ?, ?, ?, ?, 'neu', '', ?)");
+            $ins = $db->prepare("INSERT INTO mwh_items (job_id, user_id, hook_id, nsfw, bereich, ziel, daten, status, fehler, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?)");
             foreach ($hooks as $h) foreach ($imgs as $pl)
                 $ins->execute([$job, $uid, (int)$h['id'], $h['bereich'] === 'nsfw' || $pl['s'] !== 1 ? 1 : 0, (string)$h['bereich'], (string)$h['ziel'],
-                    (string)json_encode($pl, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), mwh_now()]);
+                    (string)json_encode($pl, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $own ? 'warten' : 'neu', mwh_now()]);
             $db->commit();
         } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
     } finally { if ($lock) fclose($lock); }
-    return ['job' => $job, 'msg' => 'Eingereiht: ' . $n];
+    if (!$own) return ['job' => $job, 'msg' => 'Eingereiht: ' . $n];
+    require_once __DIR__ . '/medien_box.php';
+    $files = [];
+    foreach ($own as $p) { $r = mbx_item((string)$p['i']); $files[] = ['id' => (string)$p['i'], 'name' => $r ? (string)$r['name'] : '', 'bild' => 'medien.php?box=' . rawurlencode((string)$p['i']) . '&k=t']; }
+    return ['job' => $job, 'msg' => 'Bitte bestätigen.', 'bestaetigen' => ['job' => $job, 'code' => $code, 'text' => MWH_CONFIRM, 'dateien' => $files]];
+}
+
+/** Bestätigung der Besitzerin für genau diesen Auftrag und seine Dateien: einmalig, serverseitig gebunden, im Protokoll */
+function mwh_confirm(array $u, int $job, string $code, bool $ticked, bool $open): array {
+    $uid = (int)$u['id'];
+    if (!$open || !ma_allowed($u) || !mwh_gate18($u)) throw new NsfwError('Unbekannte Aktion.');
+    if (nx_panic_on()) throw new NsfwError('Gerade ist der Versand gesperrt.');
+    if (!$ticked) throw new NsfwError('Bitte zuerst den Haken setzen.');
+    $db = site_db();
+    $q = $db->prepare("UPDATE mwh_jobs SET bestaetig = '' WHERE id = ? AND user_id = ? AND status = 'offen' AND bestaetig = ? AND created > ?");
+    $q->execute([$job, $uid, hash('sha256', $code), mwh_now() - MWH_CONFIRM_TTL]);
+    if ($code === '' || $q->rowCount() !== 1) throw new NsfwError('Diese Bestätigung ist nicht mehr gültig – bitte neu auswählen.');
+    $q = $db->prepare("SELECT daten FROM mwh_items WHERE job_id = ? AND user_id = ? AND status = 'warten'");
+    $q->execute([$job, $uid]);
+    $ids = [];
+    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $d) { $pl = json_decode((string)$d, true); if (is_array($pl) && ($pl['q'] ?? '') === 'eigen') $ids[(string)$pl['i']] = true; }
+    $db->prepare("UPDATE mwh_items SET status = 'neu', frei = 1 WHERE job_id = ? AND user_id = ? AND status = 'warten'")->execute([$job, $uid]);
+    mwh_protocol($u, 'Dateien aus der Ablage bestätigt', 'Auftrag ' . $job . ' · Kennungen: ' . implode(', ', array_keys($ids)), true);
+    return ['msg' => 'Eingereiht: ' . count($ids)];
 }
 
 /** „Noch einmal senden“: nur ausdrücklich, nur Einträge mit unklarem Ausgang eines eigenen Auftrags */
@@ -418,7 +457,7 @@ function mwh_retry(int $uid, int $job, bool $open): array {
 
 /** wartende Einträge beenden */
 function mwh_cancel_items(string $where, array $args, string $why): void {
-    site_db()->prepare("UPDATE mwh_items SET status = 'abbruch', fehler = ?, done = ?, daten = '' WHERE status = 'neu' AND " . $where)->execute([$why, mwh_now(), ...$args]);
+    site_db()->prepare("UPDATE mwh_items SET status = 'abbruch', fehler = ?, done = ?, daten = '', frei = 0 WHERE status IN ('neu', 'warten') AND " . $where)->execute([$why, mwh_now(), ...$args]);
 }
 /** alles Wartende eines Kontos (Recht entzogen) */
 function mwh_stop_user(int $uid, string $why = 'Recht entzogen.'): void {
@@ -439,7 +478,7 @@ function mwh_cancel(int $uid, int $job): array {
 /** fertige Aufträge schließen; der Text bleibt nur, solange „Noch einmal senden“ möglich ist */
 function mwh_close_jobs(): void {
     $db = site_db();
-    $db->prepare("UPDATE mwh_jobs SET status = 'fertig', done = ? WHERE status = 'offen' AND NOT EXISTS (SELECT 1 FROM mwh_items i WHERE i.job_id = mwh_jobs.id AND i.status IN ('neu', 'sendet'))")->execute([mwh_now()]);
+    $db->prepare("UPDATE mwh_jobs SET status = 'fertig', done = ? WHERE status = 'offen' AND NOT EXISTS (SELECT 1 FROM mwh_items i WHERE i.job_id = mwh_jobs.id AND i.status IN ('neu', 'sendet', 'warten'))")->execute([mwh_now()]);
     $db->exec("UPDATE mwh_jobs SET nachricht = '' WHERE status <> 'offen' AND nachricht <> '' AND NOT EXISTS (SELECT 1 FROM mwh_items i WHERE i.job_id = mwh_jobs.id AND i.status = 'unklar' AND i.daten <> '')");
 }
 
@@ -544,7 +583,7 @@ function mwh_image(string $data): array {
 }
 
 /** ein Bild für EIN Ziel: frisch prüfen und holen → ['file' => [...], 'source' => Zeile]. $target18 = Ziel ist im 18+-Bereich. */
-function mwh_prepare(array $pl, array $u, bool $target18): array {
+function mwh_prepare(array $pl, array $u, bool $target18, bool $confirmed = false): array {
     $uid = (int)$u['id'];
     $q = (string)($pl['q'] ?? '');
     $kind = MWH_SOURCES[$q] ?? null;
@@ -554,6 +593,8 @@ function mwh_prepare(array $pl, array $u, bool $target18): array {
     try {
         if ($kind === 'box') {
             if (!$target18) throw new MwhSkip('Dieses Bild darf nicht an einen SFW-Webhook.');
+            // eigene Dateien: nur die Besitzerin, und nur mit ihrer Bestätigung für genau diesen Auftrag
+            if (!ma_allowed($u) || !$confirmed) throw new MwhSkip('Ohne Bestätigung nicht gesendet.');
             require_once __DIR__ . '/medien_box.php';
             require_once __DIR__ . '/medien_box_bild.php';
             $G = medien_gate($u);
@@ -561,6 +602,12 @@ function mwh_prepare(array $pl, array $u, bool $target18): array {
             $r = mbx_may($u, $G) && mbx_connected() ? mbx_item((string)$pl['i']) : null;
             if (!$r || $r['kind'] === 'video') throw new MwhSkip(MWH_GONE);
             if (!mwh_text_ok(str_replace('/', ' | ', (string)$r['path']))) throw new MwhSkip(MWH_GONE);
+            // „<Quelle>_<Nummer>“ (aus der Ablage): den Beitrag zusätzlich frisch bei der Quelle prüfen
+            if (preg_match('/^(e621|e926|danbooru|gelbooru|rule34|yandere|konachan|konachannet)_(\d{1,12})(?:_\d{1,2})?\.[a-z0-9]{2,5}$/Di', basename((string)$r['path']), $m)) {
+                try { $post = mwh_refetch(strtolower($m[1]), $m[2]); }
+                catch (NsfwError $e) { throw new MwhSkip('Die Quelle ist gerade nicht erreichbar.', true); }
+                if ($post === null || !mwh_clean_post($post)) throw new MwhSkip(MWH_GONE);
+            }
             $slot = mbx_slot(5);
             if ($slot === null) throw new MwhSkip('Der Speicher ist gerade beschäftigt.', true);
             try {
@@ -736,7 +783,7 @@ function mwh_step(int $job, int $hookId, int $uid): void {
         $pl = json_decode((string)$row['daten'], true);
         try {
             if (!is_array($pl)) throw new MwhSkip(MWH_GONE);
-            $p = mwh_prepare($pl, $u, $target18);
+            $p = mwh_prepare($pl, $u, $target18, (int)$row['frei'] === 1);
         } catch (MwhSkip $e) {
             if ($e->spaeter) $later($row, $e->getMessage(), 30, MWH_TRIES); else $set((int)$row['id'], 'fehler', $e->getMessage());
             continue;
@@ -789,12 +836,16 @@ function mwh_step(int $job, int $hookId, int $uid): void {
     } elseif ($r['st'] === 'bremse') {   // sicher nicht angekommen
         foreach ($used as $row) $later($row, $r['text'], max(1, $r['warten']), MWH_BRAKES);
         mwh_still($uid, $hookId, $job);
+    } elseif ($r['st'] === 'nicht') {   // Fehler VOR dem Absenden (Name, Verbindung, TLS): zählt nicht, Ziel 60 s Pause
+        foreach ($used as $row) $db->prepare("UPDATE mwh_items SET status = 'neu', anlauf = anlauf - 1, ab = ?, fehler = ? WHERE id = ? AND status = 'sendet'")->execute([mwh_now() + 60, $r['text'], (int)$row['id']]);
+        mwh_brake($h, 60, false, $uid);
+        mwh_still($uid, $hookId, $job);
     } elseif ($r['st'] === 'weg') {
         foreach ($used as $row) $set((int)$row['id'], 'abbruch', $r['text']);
         mwh_history($u, $h, count($used), false, $r['text'], $target18);
         mwh_disable($u, $h, $r['text']);
     } elseif ($r['st'] === 'spaeter') {   // Zeitüberschreitung, Abbruch oder Serverfehler: unklar
-        foreach ($used as $row) $db->prepare("UPDATE mwh_items SET status = 'unklar', fehler = ?, done = ? WHERE id = ? AND status = 'sendet'")->execute([MWH_UNSURE, mwh_now(), (int)$row['id']]);
+        foreach ($used as $row) $db->prepare("UPDATE mwh_items SET status = 'unklar', fehler = ?, done = ?, daten = CASE WHEN frei = 1 THEN '' ELSE daten END, frei = 0 WHERE id = ? AND status = 'sendet'")->execute([MWH_UNSURE, mwh_now(), (int)$row['id']]);
         $db->prepare('UPDATE mwh_hooks SET fehler = ? WHERE id = ?')->execute([MWH_UNSURE, $hookId]);
         mwh_history($u, $h, count($used), false, MWH_UNSURE, $target18);
     } elseif ($r['st'] === 'gross' && count($used) > 1) {
@@ -820,7 +871,7 @@ function mwh_run(?int $uid = null, int $budget = 20): int {
         @set_time_limit($budget + 300);
         $db = site_db();
         // wir halten die Sperre: alles, was noch „sendet“, stammt aus einem abgebrochenen Lauf
-        $db->prepare("UPDATE mwh_items SET status = 'unklar', fehler = ?, done = ? WHERE status = 'sendet'")->execute([MWH_UNSURE, mwh_now()]);
+        $db->prepare("UPDATE mwh_items SET status = 'unklar', fehler = ?, done = ?, daten = CASE WHEN frei = 1 THEN '' ELSE daten END, frei = 0 WHERE status = 'sendet'")->execute([MWH_UNSURE, mwh_now()]);
         mwh_cleanup();
         $end = time() + $budget; $skip = [];
         do {
@@ -851,11 +902,14 @@ function mwh_cleanup(): void {
     // nach 24 Stunden endet alles Wartende
     $db->prepare("UPDATE mwh_items SET status = 'abbruch', fehler = 'Nach 24 Stunden beendet.', done = ?, daten = '' WHERE status = 'neu' AND created < ?")->execute([mwh_now(), mwh_now() - MWH_WAIT]);
     $db->prepare("UPDATE mwh_items SET daten = '' WHERE status = 'unklar' AND daten <> '' AND created < ?")->execute([mwh_now() - MWH_WAIT]);
+    // unbestätigt liegen gebliebene Aufträge verfallen
+    $db->prepare("UPDATE mwh_items SET status = 'abbruch', fehler = 'Nicht bestätigt.', done = ?, daten = '' WHERE status = 'warten' AND created < ?")->execute([mwh_now(), mwh_now() - MWH_CONFIRM_TTL]);
     mwh_close_jobs();
     $db->prepare('DELETE FROM mwh_rate WHERE at < ? AND sperre < ?')->execute([mwh_now() - 3600, mwh_now()]);
     $db->prepare('DELETE FROM mwh_items WHERE created < ?')->execute([$old]);
     $db->prepare('DELETE FROM mwh_jobs WHERE created < ?')->execute([$old]);
     $db->prepare('DELETE FROM mwh_log WHERE at < ?')->execute([$old]);
+    $db->prepare('DELETE FROM mwh_audit WHERE at < ?')->execute([$old]);
 }
 
 // ---------------------------------------------------------------- Stand, Verlauf, Test, Aktionen
@@ -876,7 +930,7 @@ function mwh_jobs(int $uid, bool $open): array {
         $e->execute([$j['id']]);
         $err = (string)$e->fetchColumn(); $e->closeCursor();
         $out[] = ['id' => (int)$j['id'], 'status' => (string)$j['status'], 'gesamt' => array_sum(array_map('intval', $by)), 'gesendet' => (int)$by['gesendet'], 'fehler' => (int)$by['fehler'],
-            'abbruch' => (int)$by['abbruch'], 'offen' => (int)$by['neu'] + (int)$by['sendet'], 'unklar' => (int)$by['unklar'], 'nochmal' => $again, 'hinweis' => (string)$j['hinweis'], 'grund' => $err, 'at' => (int)$j['created']];
+            'abbruch' => (int)$by['abbruch'], 'offen' => (int)$by['neu'] + (int)$by['sendet'] + (int)($by['warten'] ?? 0), 'unklar' => (int)$by['unklar'], 'nochmal' => $again, 'hinweis' => (string)$j['hinweis'], 'grund' => $err, 'at' => (int)$j['created']];
     }
     return $out;
 }
@@ -910,6 +964,7 @@ function mwh_test(array $u, int $id, bool $open): array {
     $r = mwh_ziel()->send($z, $payload, []);
     $db = site_db();
     if ($r['warten'] > 0) mwh_brake($h, (int)$r['warten'], (bool)$r['global'], (int)$u['id']);
+    elseif ($r['st'] === 'nicht') mwh_brake($h, 60, false, (int)$u['id']);
     if ($r['st'] === 'weg') { mwh_disable($u, $h, $r['text']); return ['msg' => $r['text'], 'bad' => true, 'hooks' => mwh_list((int)$u['id'], $open)]; }
     $db->prepare('UPDATE mwh_hooks SET fehler = ?, used = ? WHERE id = ?')->execute([$r['st'] === 'ok' ? '' : $r['text'], $r['st'] === 'ok' ? mwh_now() : (int)$h['used'], $id]);
     mwh_protocol($u, 'Testnachricht an Webhook', (string)$h['name'], $adult);
@@ -932,10 +987,11 @@ function mwh_api(array $u, string $act, array $in, bool $open): array {
             if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
             if (!preg_match('/^[a-f0-9]{32}$/D', (string)($in['einmal'] ?? ''))) throw new NsfwError('Bitte die Seite neu laden.');
             return mwh_enqueue($u, $in, $open) + ['jobs' => mwh_jobs($uid, $open)];   // nur einreihen – gesendet wird beim Fortschritts-Abruf bzw. von der Aufgabe
+        case 'wh_confirm': return mwh_confirm($u, (int)($in['job'] ?? 0), (string)($in['code'] ?? ''), ($in['ok'] ?? '') === '1', $open) + ['jobs' => mwh_jobs($uid, $open)];
         case 'wh_retry': return mwh_retry($uid, (int)($in['job'] ?? 0), $open) + ['jobs' => mwh_jobs($uid, $open)];
         case 'wh_audit':
             if (!ma_allowed($u)) throw new NsfwError('Unbekannte Aktion.');
-            return ['protokoll' => array_slice(array_values(array_filter(mwh_grau(), fn($x) => $open || empty($x['n']))), 0, 100)];
+            return ['protokoll' => mwh_grau($open)];
         case 'wh_status':
             if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
             mwh_run($uid, 10);

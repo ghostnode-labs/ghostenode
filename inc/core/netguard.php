@@ -79,7 +79,7 @@ function net_fetch(string $url, array $o = []): array {
     $hops = (int)($o['redirects'] ?? 3);
     for ($hop = 0; $hop <= $hops; $hop++) {
         try { [$scheme, $host, $port, $ip] = net_target($url, $o); }
-        catch (NetGuardError $e) { return ['code' => 0, 'headers' => [], 'body' => '', 'error' => $e->getMessage(), 'url' => $url, 'type' => '']; }
+        catch (NetGuardError $e) { return ['code' => 0, 'headers' => [], 'body' => '', 'error' => $e->getMessage(), 'url' => $url, 'type' => ''] + ($hop === 0 ? ['unsent' => true] : []); }
         if (isset($o['deadline'])) {   // Gesamtzeit samt Namensauflösung
             $left = (int)(((float)$o['deadline'] - microtime(true)) * 1000);
             if ($left < 200) return ['code' => 0, 'headers' => [], 'body' => '', 'error' => 'Zeitüberschreitung.', 'url' => $url, 'type' => ''];
@@ -129,9 +129,11 @@ function net_curl(string $method, string $url, string $host, int $port, string $
     $ok = curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     $err = $ok === false && strlen($buf) <= $max ? curl_error($ch) : '';
+    // „unsent“: die Anfrage ging sicher nie raus (Name, Verbindung, TLS – oder Zeitüberschreitung, bevor ein Byte gesendet war)
+    $no = $ok === false && $code === 0 && (in_array(curl_errno($ch), [5, 6, 7, 35, 51, 58, 59, 60, 77, 83, 90, 91], true) || (int)curl_getinfo($ch, CURLINFO_REQUEST_SIZE) === 0);
     curl_close($ch);
     if (strlen($buf) > $max) return ['code' => 0, 'headers' => $hdr, 'body' => '', 'error' => 'Antwort zu groß.', 'too_big' => true];
-    return ['code' => $code, 'headers' => $hdr, 'body' => $buf, 'error' => $err];
+    return ['code' => $code, 'headers' => $hdr, 'body' => $buf, 'error' => $err] + ($no ? ['unsent' => true] : []);
 }
 
 /**

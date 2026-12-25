@@ -208,7 +208,20 @@ const NSFW_MINOR_WORDS = ['minor', 'minors', 'cubs', 'kiddie', 'kiddies', 'kiddo
                           'ageplay', 'age_play', 'randoseru', 'kodomo', 'jk', 'js', 'jc',
                           'school_girl', 'school_girls', 'school_boy', 'school_boys', 'school_kid', 'school_kids', 'schoolkid', 'schoolkids', 'school_child', 'school_children',
                           'grade_schooler', 'grade_schoolers', 'gradeschooler', 'gradeschool', 'elementary_schooler', 'elementary_schoolers', 'elementaryschooler',
-                          'primary_schooler', 'primary_schoolers', 'middle_schooler', 'middle_schoolers', 'middleschooler', 'high_schooler', 'high_schoolers', 'highschooler'];
+                          'primary_schooler', 'primary_schoolers', 'middle_schooler', 'middle_schoolers', 'middleschooler', 'high_schooler', 'high_schoolers', 'highschooler',
+                          'preschooler', 'preschoolers', 'schooler', 'schoolers', 'elementary_student', 'elementary_students', 'school_aged', 'school_age', 'little_sister', 'little_sisters',
+                          'imouto', 'bambina', 'bambine', 'bambino', 'bambini', 'menor_de_edad', 'menores_de_edad', 'barely_legal'];
+/** dieselben Begriffe in anderen Schriften bzw. mit Sonderzeichen (Galerie und Versand; GhostSearch führt sie in seinen eigenen Listen) */
+const NSFW_MINOR_FOREIGN_WORDS = ['niña', 'niñas', 'niño', 'niños'];
+const NSFW_MINOR_FOREIGN_PARTS = ['девочк', 'мальчик', 'школьни', 'ребенок', 'ребёнок', 'детск', 'лоли', '小さい女の子', '小さい男の子'];
+/** „js“, „jc“, „jk“ sind gewöhnliche Kürzel: sie zählen nur als ganzes Schlagwort */
+const NSFW_MINOR_WHOLE_ONLY = ['js', 'jc', 'jk'];
+/** exakte Namen, die ein Listenwort enthalten, aber keine Minderjährigen meinen (nur als ganzes Schlagwort) */
+const NSFW_MINOR_EXCEPTIONS = ['kid_icarus', 'kid_buu', 'billy_the_kid', 'ursa_minor', 'jc_denton', 'no_minors'];
+/** die Ausnahmenamen in genau dieser Schreibweise aus einem Text nehmen, bevor er geprüft wird */
+function nsfw_without_exceptions(string $s): string {
+    return (string)preg_replace('/(?<![\p{L}\p{N}_])(?:' . implode('|', NSFW_MINOR_EXCEPTIONS) . ')(?![\p{L}\p{N}_])/iu', ' ', $s);
+}
 /** Wortteile (nach NFKC, klein, auch nach Ziffern-Ersatz „l0li“ → „loli“): NSFW_MINOR_INFIX plus eindeutige weitere Stämme */
 const NSFW_MINOR_INFIX_MORE = ['pedophil', 'paedophil', 'prepubescen', 'kindergarten', 'shotacon', 'lolicon', 'toddlercon', 'gradeschool', 'elementaryschool', 'middleschool', 'schoolkid', 'schoolchild'];
 
@@ -221,7 +234,11 @@ const NSFW_MINOR_INFIX_MORE = ['pedophil', 'paedophil', 'prepubescen', 'kinderga
 function nsfw_minor_term(string $t, bool $words = false): bool {
     if (class_exists('Normalizer')) { $n = Normalizer::normalize($t, Normalizer::FORM_KC); if (is_string($n)) $t = $n; }
     $t = mb_strtolower($t);
-    if (!$words) {   // $words: nur Wortlisten – wenn der Aufrufer den Text schon mit nsfw_minor_defr geprüft hat und er reines ASCII ist
+    $whole = trim($t, " _#");
+    if (in_array(str_replace(' ', '_', $whole), NSFW_MINOR_EXCEPTIONS, true)) return false;
+    if (in_array($whole, NSFW_MINOR_WHOLE_ONLY, true)) return true;
+    if (!$words) {
+        foreach (NSFW_MINOR_FOREIGN_PARTS as $b) if (mb_strpos($t, $b) !== false) return true;   // $words: nur Wortlisten – wenn der Aufrufer den Text schon mit nsfw_minor_defr geprüft hat und er reines ASCII ist
         require_once __DIR__ . '/nsfwpixiv.php';   // NSFW_PIXIV_BLOCK_JA
         if (nsfw_minor_defr($t)) return true;
         foreach (NSFW_PIXIV_BLOCK_JA as $b) if (!preg_match('/^[a-z]+$/', $b) && mb_strpos($t, $b) !== false) return true;
@@ -230,7 +247,7 @@ function nsfw_minor_term(string $t, bool $words = false): bool {
     static $all = null, $phrases = [], $infix = [];
     if ($all === null) {   // Listen nur einmal zerlegen: die Prüfung läuft je Schlagwort eines Beitrags
         $all = [];
-        foreach (array_merge(NSFW_FORCED_BLACKLIST, NSFW_HARD_BLACKLIST, NSFW_MINOR_WORDS) as $b) {
+        foreach (array_merge(NSFW_FORCED_BLACKLIST, NSFW_HARD_BLACKLIST, array_diff(NSFW_MINOR_WORDS, NSFW_MINOR_WHOLE_ONLY), NSFW_MINOR_FOREIGN_WORDS) as $b) {
             $all[$b] = true;
             $bw = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', $b) ?: [], 'strlen'));
             if ($bw) $phrases['_' . implode('_', $bw) . '_'] = true;
@@ -239,7 +256,13 @@ function nsfw_minor_term(string $t, bool $words = false): bool {
         $infix = array_merge(NSFW_MINOR_INFIX, NSFW_MINOR_INFIX_MORE);
     }
     $leet = ['0' => 'o', '1' => 'l', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '@' => 'a', '$' => 's', '!' => 'i'];
-    foreach (array_unique([$t, strtr($t, $leet), strtr($t, ['1' => 'i'] + $leet)]) as $v) {
+    $vars = [$t, strtr($t, $leet), strtr($t, ['1' => 'i'] + $leet)];
+    // gleich aussehende Buchstaben anderer Schriften in sonst lateinischen Wörtern („сhild“), Zeichen mitten im Wort („mi.nor“), einzeln geschrieben („c h i l d“)
+    if (preg_match('/[^\x20-\x7e]/', $t)) $vars[] = (string)preg_replace_callback('/\p{L}+/u', fn($m) => preg_match('/[a-z]/', $m[0]) ? strtr($m[0], NSFW_MINOR_LOOKALIKE) : $m[0], $t);
+    if (preg_match('/\p{L}[.*·\x27’]\p{L}/u', $t)) $vars[] = (string)preg_replace('/(?<=\p{L})[.*·\x27’]+(?=\p{L})/u', '', $t);
+    if (preg_match('/(?<![\p{L}\p{N}])(?:\p{L}[\s_.\-]+){2,}\p{L}(?![\p{L}\p{N}])/u', $t))
+        $vars[] = (string)preg_replace_callback('/(?<![\p{L}\p{N}])(?:\p{L}[\s_.\-]+){2,}\p{L}(?![\p{L}\p{N}])/u', fn($m) => (string)preg_replace('/[^\p{L}]+/u', '', $m[0]), $t);
+    foreach (array_unique($vars) as $v) {
         $words = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', $v) ?: [], 'strlen'));
         if (!$words) continue;
         $joined = '_' . implode('_', $words) . '_';

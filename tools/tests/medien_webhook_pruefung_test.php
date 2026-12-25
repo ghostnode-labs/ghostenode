@@ -40,6 +40,12 @@ nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, las
 nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$vid]);
 set_setting('nsfw_age_' . $F, date('c'));
 set_setting('discord_nsfw_off', '');
+// die Besitzerin: eigener NSFW-Schalter an (für die Bestätigung der eigenen Dateien)
+$ov = 'usr_' . substr(md5('wp' . $oid), 0, 8) . '-1111-2222-3333-444444444444';
+vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$oid, $ov, 'VO', '', time()]);
+nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, 'VO', ?, ?, '18+', ?, ?, 1, 0)")->execute([$ov, time(), time(), time(), time() + 86400 * 30]);
+nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$ov]);
+set_setting('nsfw_age_' . $oid, date('c'));
 $u = fn(int $id) => user_load($id);
 uperm_grant($u($oid), $F, 'media.webhook', null, '', ['via' => 'web']);
 $uF = $u($F);
@@ -299,6 +305,148 @@ check('Niedrig: Export mit Server-/Kanal-Kennung und wartenden SFW-Texten', func
     $x = json_encode(mwh_export($F), JSON_UNESCAPED_UNICODE);
     return str_contains($x, '800000000000000001') && str_contains($x, '900000000000004321') && str_contains($x, 'Wartender Gruss') && !str_contains($x, 'Zauberwald');
 });
+
+// ---------- N2: Altersmuster und mehrsprachige Begriffe im Freitext; Fehltreffer
+check('N2: Altersangaben, weitere Begriffe und Schreibweisen werden nicht angenommen', function () {
+    $bad = ['age 12', 'aged 9', '12 J.', 'sie ist 12 ans', 'age twelve', 'preschooler', 'schooler', 'elementary_student', 'little_sister', 'imouto', 'school-aged', 'niña', 'девочка', 'лоли',
+        'сhild', 'menor de edad', 'школьница', '小さい女の子', 'bambina', 'barely legal', 'mi.nor', 'c h i l d', 'douze ans', 'zwölf Jahre'];
+    $left = array_values(array_filter($bad, fn($w) => mwh_text_ok($w)));
+    if ($left) echo '      angenommen: ' . implode(' | ', $left) . "\n";
+    return !$left;
+});
+check('N2: exakte Namen und Kürzel im Wort bleiben, ganze Kürzel nicht', function () {
+    $ok = array_filter(['kid_icarus', 'kid_buu', 'billy_the_kid', 'ursa_minor', 'jc_denton', 'no_minors'], fn($w) => nsfw_minor_term($w) || !mwh_text_ok($w));
+    if ($ok) echo '      gesperrt: ' . implode(' | ', $ok) . "\n";
+    return !$ok && mwh_text_ok('react js tutorial') && nsfw_minor_term('js') && nsfw_minor_term('jk') && !mwh_text_ok('12 J.') && mwh_text_ok('12 Uhr, Version 2.0, c h a t');
+});
+check('N2: Galerie nutzt dieselben Wörter je Schlagwort', function () {
+    $left = array_values(array_filter(['schooler', 'elementary_student', 'school-aged', 'imouto', 'bambina', 'девочка', 'сhild', 'niña', '小さい女の子'],
+        fn($w) => nsfw_allowed(['tags' => ['wolf', nsfw_norm_tag($w)], 'rating' => 's', 'title' => ''], 'all')));
+    if ($left) echo '      durchgelassen: ' . implode(' ', $left) . "\n";
+    return !$left;
+});
+
+// ---------- N3: eigenes Protokoll
+check('N3: eine Zeile je Vorgang in eigener Tabelle, 30 Tage, Pseudonym bei Kontolöschung', function () use ($db, $r18, $oid, $u, $tick) {
+    require_once __DIR__ . '/../../inc/modules/konto_loeschen.php';
+    $id = auth_create('wpk' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $r18, 'Kurt');
+    $name = $u($id)['username'];
+    $db->exec('DELETE FROM mwh_audit');
+    mwh_protocol($u($id), 'Probe', 'eins', false); mwh_protocol($u($id), 'Probe', 'zwei', true);
+    if ((int)$db->query('SELECT COUNT(*) FROM mwh_audit')->fetchColumn() !== 2) return false;
+    konto_loeschen($u($id));
+    $rows = $db->query('SELECT user_id, wer, detail FROM mwh_audit')->fetchAll(PDO::FETCH_ASSOC);
+    if (count($rows) !== 2) return false;
+    foreach ($rows as $r) if ((int)$r['user_id'] !== 0 || $r['wer'] === $name || $r['detail'] !== '') return false;
+    $tick(MWH_KEEP + 60); mwh_cleanup();
+    return (int)$db->query('SELECT COUNT(*) FROM mwh_audit')->fetchColumn() === 0;
+});
+
+// ---------- N4: Fehler vor dem Absenden
+check('N4: DNS-Fehler = nicht gesendet, zählt nicht, Ziel 60 s Pause, danach von selbst', function () use ($fresh, $send, $beleg, &$posts, &$sent, $hS, $F, $db, $items, $tick) {
+    $fresh(); $posts[80] = [['wolf'], 's']; $send([$beleg(80)], [$hS]);
+    $dns = $GLOBALS['__net_resolve'];
+    $GLOBALS['__net_resolve'] = fn(string $h) => str_ends_with($h, 'discord.com') ? [] : ['93.184.216.34'];
+    mwh_run($F);
+    $GLOBALS['__net_resolve'] = $dns;
+    $row = $db->query('SELECT status, anlauf FROM mwh_items')->fetch(PDO::FETCH_ASSOC);
+    if ($row['status'] !== 'neu' || (int)$row['anlauf'] !== 0 || $sent !== []) { echo '      ' . json_encode($row) . "\n"; return false; }
+    mwh_run($F); if ($sent !== []) return false;   // Pause
+    $tick(); mwh_run($F);
+    return count($sent) === 1 && $items('gesendet') === 1;
+});
+check('N4: Verbindungsfehler vor dem Absenden wird wiederholt, Serverfehler bleibt unklar', function () use ($fresh, $send, $beleg, &$posts, &$sent, &$post, $hS, $F, $items) {
+    $fresh(); $posts[81] = [['wolf'], 's']; $send([$beleg(81)], [$hS]);
+    $post = fn() => ['code' => 0, 'headers' => [], 'body' => '', 'error' => 'SSL', 'unsent' => true];
+    mwh_run($F); if ($items('neu') !== 1) return false;
+    $fresh(); $send([$beleg(81)], [$hS]); $post = fn() => ['code' => 502, 'headers' => [], 'body' => ''];
+    mwh_run($F);
+    return $items('unklar') === 1;
+});
+
+// ---------- N5: 18+-Ziel nur mit genanntem Kanal
+check('N5: 18+-Ziel ohne Kanal wird nicht gespeichert, SFW schon', function () use (&$channel, $save, $url, $db, $F) {
+    $old = $channel; $channel = '';
+    $n = fn() => (int)$db->query('SELECT COUNT(*) FROM mwh_hooks')->fetchColumn(); $before = $n();
+    $e = err(fn() => $save(['name' => 'OhneKanal', 'url' => $url('6', 'f'), 'bereich' => 'nsfw', 'alter_ok' => 1]));
+    $ok = $e !== '' && $n() === $before;
+    $channel = $old;
+    return $ok;
+});
+
+// ---------- N6: Bremse ohne Löschen
+check('N6: Bremsen werden in einem Schritt fortgeschrieben (nie gelöscht)', function () use ($db, $fresh) {
+    $fresh();
+    mwh_rate_set('z-probe', [1], 5);
+    $db->exec(db_is_mysql() ? "CREATE TRIGGER mwh_nodel BEFORE DELETE ON mwh_rate FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'nicht löschen'"
+        : "CREATE TRIGGER mwh_nodel BEFORE DELETE ON mwh_rate BEGIN SELECT RAISE(ABORT, 'nicht löschen'); END");
+    try { mwh_rate_set('z-probe', [1, 2], 9); } finally { $db->exec('DROP TRIGGER mwh_nodel'); }
+    return $db->query("SELECT takte FROM mwh_rate WHERE k = 'z-probe'")->fetchColumn() === '1,2';
+});
+
+// ---------- N1: eigene Dateien
+require_once $root . '/inc/modules/medien_box.php';
+$server = '';
+foreach (['/usr/lib/openssh/sftp-server', '/usr/libexec/openssh/sftp-server'] as $x) if (is_executable($x)) $server = $x;
+if ($server === '') echo "SKIP: kein lokaler sftp-server\n";
+else {
+    $GLOBALS['__ma_belegt'] = $tmp . '/belegt.json'; file_put_contents($tmp . '/belegt.json', '{"users":{}}');
+    mbx_cfg_save(['host' => 'u111111-sub2.your-storagebox.de', 'user' => 'u111111-sub2', 'password' => 'attrappe', 'cap_mb' => 500]);
+    $box = $tmp . '/box'; mkdir($box); $GLOBALS['__ma_sftp_cwd'] = $box;
+    $c = mbx_cfg(); $c['known'] = '[u111111-sub2.your-storagebox.de]:23 ssh-ed25519 AAAA'; mbx_cfg_store($c);
+    $GLOBALS['__ma_sftp_direct'] = $server . ' -R';
+    mbx_test();
+    for ($i = 1; $i <= 11; $i++) file_put_contents("$box/Foto$i.png", $png . str_repeat('x', $i));
+    file_put_contents("$box/e926_4242.png", $png . 'e');
+    mbx_index();
+    $ids = []; foreach ($db->query('SELECT id FROM medien_box')->fetchAll(PDO::FETCH_COLUMN) as $id) $ids[(string)mbx_item((string)$id)['name']] = (string)$id;
+    $own = $u($oid);
+    $bt = fn(string $name, int $uid) => mwh_issue(mbx_post(mbx_item($ids[$name])), $uid, true)['wh'] ?? '';
+    $pl = fn(string $name, int $uid) => mwh_sign(['b' => $uid, 'z' => mwh_now(), 'q' => 'eigen', 'i' => $ids[$name], 's' => 0]);
+    $np(); mwh_save($own, ['name' => 'Box18', 'url' => $url('7', 'g'), 'bereich' => 'nsfw', 'alter_ok' => 1, 'aktiv' => 1], true);
+    $hB = (int)$db->query("SELECT id FROM mwh_hooks WHERE name = 'Box18'")->fetchColumn();
+    $go = fn(array $tk) => mwh_enqueue($u($oid), ['tokens' => json_encode($tk), 'hooks' => json_encode([$hB]), 'einmal' => ''], true);
+    $conf = fn(array $r, bool $ticked = true, ?string $code = null) => err(fn() => mwh_confirm($u($oid), (int)$r['bestaetigen']['job'], $code ?? $r['bestaetigen']['code'], $ticked, true));
+    check('N1: anderes Konto mit Ablage-Recht kann keine Box-Dateien senden', function () use ($uF, $u, $oid, $F, $pl, $send, $hN, $fresh, &$sent, $items) {
+        uperm_grant($u($oid), $F, 'medien.storagebox', null, '', ['via' => 'web']);
+        $fresh(); $e = err(fn() => $send([$pl('Foto1.png', $F)], [$hN])); mwh_run($F);
+        return $e !== '' && $sent === [] && $items('neu') === 0;
+    });
+    check('N1: ohne Bestätigung geht nichts raus; Vorschau und Text kommen mit', function () use ($fresh, $go, $bt, $oid, &$sent, $items) {
+        $fresh(); $r = $go([$bt('Foto1.png', $oid)]); mwh_run($oid);
+        return $sent === [] && $items('warten') === 1 && count($r['bestaetigen']['dateien']) === 1 && str_contains($r['bestaetigen']['dateien'][0]['bild'], 'medien.php?box=')
+            && str_contains($r['bestaetigen']['text'], 'keine heimlichen Aufnahmen') && str_contains($r['bestaetigen']['text'], 'erwachsen') && str_contains($r['bestaetigen']['text'], 'einverstanden');
+    });
+    check('N1: Haken und richtiger Code nötig; einmalig; protokolliert mit Kennungen', function () use ($fresh, $go, $bt, $conf, $oid, &$sent, $ids, $db) {
+        $fresh(); $db->exec('DELETE FROM mwh_audit'); $r = $go([$bt('Foto1.png', $oid)]);
+        if ($conf($r, false) === '' || $conf($r, true, 'falsch') === '') { echo "      ohne Haken/Code angenommen\n"; return false; }
+        if (($e = $conf($r)) !== '' || $conf($r) === '') { echo "      $e\n"; return false; }
+        mwh_run($oid);
+        $log = (string)$db->query("SELECT detail FROM mwh_audit WHERE was = 'Dateien aus der Ablage bestätigt'")->fetchColumn();
+        if (count($sent) !== 1 || !str_contains($log, $ids['Foto1.png'])) echo '      ' . count($sent) . ' ' . $log . ' ' . json_encode($db->query('SELECT status, fehler FROM mwh_items')->fetchAll(PDO::FETCH_ASSOC), JSON_UNESCAPED_UNICODE) . "\n";
+        return count($sent) === 1 && str_contains($log, $ids['Foto1.png']);
+    });
+    check('N1: die Bestätigung gilt nur für ihren Auftrag', function () use ($fresh, $go, $bt, $conf, $oid, &$sent, $db) {
+        $fresh(); $a = $go([$bt('Foto1.png', $oid)]); $b = $go([$bt('Foto2.png', $oid)]);
+        if ($conf($b, true, $a['bestaetigen']['code']) === '') return false;
+        if ($conf($a) !== '') return false;
+        mwh_run($oid);
+        return (int)$db->query('SELECT COUNT(*) FROM mwh_items WHERE job_id = ' . (int)$b['bestaetigen']['job'] . " AND status = 'warten'")->fetchColumn() === 1 && count($sent) === 1;
+    });
+    check('N1: höchstens 10 Dateien', function () use ($fresh, $go, $bt, $oid, $items) {
+        $fresh(); $tk = []; for ($i = 1; $i <= 11; $i++) $tk[] = $bt("Foto$i.png", $oid);
+        return err(fn() => $go($tk)) !== '' && $items('warten') === 0;
+    });
+    check('N1: <Quelle>_<Nummer> wird frisch bei der Quelle geprüft', function () use ($fresh, $go, $bt, $conf, $oid, &$sent, &$posts) {
+        $fresh(); $posts[4242] = [['wolf', 'cub'], 's']; $conf($go([$bt('e926_4242.png', $oid)])); mwh_run($oid);
+        if ($sent !== []) return false;
+        $fresh(); unset($posts[4242]); $conf($go([$bt('e926_4242.png', $oid)])); mwh_run($oid);
+        if ($sent !== []) return false;
+        $fresh(); $posts[4242] = [['wolf'], 's']; $conf($go([$bt('e926_4242.png', $oid)])); mwh_run($oid);
+        return count($sent) === 1;
+    });
+    unset($GLOBALS['__ma_sftp_direct'], $GLOBALS['__ma_sftp_cwd']);
+}
 
 rmrf($tmp);
 echo "\n" . ($fails ? "$fails von $n FEHLGESCHLAGEN" : "Alle $n bestanden") . " ($engine)\n";

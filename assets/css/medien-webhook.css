@@ -35,6 +35,7 @@
 .mwh-card input:not([type=checkbox]), .mwh-card select { min-height: 36px; width: 100%; box-sizing: border-box; }
 .mwh-check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; font-size: .85rem; }
 .mwh-check input { width: 18px; height: 18px; flex: none; }
+.mwh-check > span { flex: 1 1 12em; min-width: 0; }
 .mwh-card details { margin-top: 10px; font-size: .82rem; color: var(--text-muted); line-height: 1.6; }
 .mwh-card summary { cursor: pointer; min-height: 28px; }
 .panel.mwh-card { margin-bottom: 18px; padding: 18px; }
@@ -51,6 +52,9 @@
 .mwh-pick li { border-bottom: 1px solid var(--border-color); padding: 4px 0; }
 .mwh-pick b { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .mwh-pick small { flex: 1 0 100%; font-size: .75rem; color: var(--text-muted); }
+.mwh-files { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.mwh-files li { display: flex; flex-direction: column; gap: 3px; width: 120px; overflow-wrap: anywhere; font-size: .75rem; }
+.mwh-files img { width: 120px; height: 120px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-color); }
 .mwh-field { display: flex; flex-direction: column; gap: 3px; font-size: .8rem; color: var(--text-muted); }
 .mwh-field textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 

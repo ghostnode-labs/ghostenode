@@ -133,6 +133,41 @@
         $$('.mdl-left, .mdl-right').forEach(a => { a.inert = !!($('#lb:not([hidden]), #mdLb:not([hidden])')); });
         if (back && back.isConnected) back.focus({ preventScroll: true });
     }
+    /** eigene Dateien: Vorschau und ausdrückliche Bestätigung; ohne sie wird der Auftrag abgebrochen */
+    function confirmDialog(c) {
+        const tick = el('input', { type: 'checkbox' }), info = el('p', { className: 'mwh-msg' });
+        info.setAttribute('role', 'alert');
+        const go = el('button', { type: 'submit', className: 'btn btn-gold', textContent: 'Bestätigen und senden', disabled: true });
+        tick.addEventListener('change', () => { go.disabled = !tick.checked; });
+        const stop = () => { api('wh_cancel', { job: c.job }).then(show).catch(x => say(x.message, true)); };
+        const form = el('form', { className: 'mwh-dlgbox' }, [
+            el('h2', { id: 'mwhDlgT', textContent: 'Vor dem Senden bestätigen' }),
+            el('ul', { className: 'mwh-files' }, c.dateien.map(f => el('li', {}, [el('img', { src: f.bild, alt: f.name, width: 120, height: 120 }), own('small', f.name)]))),
+            el('label', { className: 'mwh-check' }, [tick, el('span', { textContent: c.text })]),
+            info,
+            el('div', { className: 'mwh-acts' }, [go, btn('Abbrechen', '', () => { closeDialog(); stop(); })])]);
+        form.addEventListener('submit', e => {
+            e.preventDefault();
+            go.disabled = true;
+            api('wh_confirm', { job: c.job, code: c.code, ok: tick.checked ? 1 : '' }).then(r => { closeDialog(); say(r.msg); show(r); clearTimeout(timer); poll(); })
+                .catch(x => { go.disabled = false; say(x.message, true, info); });
+        });
+        mount(form, stop);
+        tick.focus();
+    }
+    /** Dialog zwischen die Seitenleisten hängen; $onDismiss bei Escape bzw. Klick daneben */
+    function mount(form, onDismiss) {
+        dlg = el('div', { className: 'mwh-dlg' }, [form]);
+        dlg.setAttribute('role', 'dialog');
+        dlg.setAttribute('aria-modal', 'true');
+        dlg.setAttribute('aria-labelledby', 'mwhDlgT');
+        dlg._dismiss = onDismiss || null;
+        dlg.addEventListener('click', e => { if (e.target === dlg) dismiss(); e.stopPropagation(); });
+        document.body.append(dlg);
+        $$('.mdl-left, .mdl-right').forEach(a => { a.inert = true; });
+    }
+    function dismiss() { const f = dlg && dlg._dismiss; closeDialog(); if (f) f(); }
+
     function openDialog(posts, from) {
         closeDialog();
         if (!posts.length) return;
@@ -176,24 +211,19 @@
                 if (selecting) mode(false);
                 say(r.msg);
                 show(r);
+                if (r.bestaetigen) return confirmDialog(r.bestaetigen);
                 clearTimeout(timer); poll();   // Senden übernimmt der Fortschritts-Abruf – gleich anstoßen
             }).catch(x => { send.disabled = false; say(x.message, true, info); });
         });
-        dlg = el('div', { className: 'mwh-dlg' }, [form]);
-        dlg.setAttribute('role', 'dialog');
-        dlg.setAttribute('aria-modal', 'true');
-        dlg.setAttribute('aria-labelledby', 'mwhDlgT');
-        dlg.addEventListener('click', e => { if (e.target === dlg) closeDialog(); e.stopPropagation(); });
-        document.body.append(dlg);
-        $$('.mdl-left, .mdl-right').forEach(a => { a.inert = true; });
+        mount(form);
         (boxes.find(c => !c.disabled) || text).focus();
     }
     // Tasten gehören dem Dialog (vor Großansicht und Auswahl)
     window.addEventListener('keydown', e => {
         if (!dlg) return;
-        if (e.shiftKey && (e.key === 'P' || e.key === 'p') && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return closeDialog();   // Panik-Taste geht weiter
+        if (e.shiftKey && (e.key === 'P' || e.key === 'p') && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return dismiss();   // Panik-Taste geht weiter
         e.stopPropagation();
-        if (e.key === 'Escape') { e.preventDefault(); closeDialog(); }
+        if (e.key === 'Escape') { e.preventDefault(); dismiss(); }
         else if (e.key === 'Tab') {
             const f = $$('button, input, textarea', dlg).filter(x => !x.disabled && x.offsetParent !== null);
             const i = f.indexOf(document.activeElement);

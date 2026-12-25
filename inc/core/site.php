@@ -1513,6 +1513,7 @@ function site_migrate(PDO $db): void {
                 spoiler   INTEGER NOT NULL DEFAULT 0,
                 hinweis   TEXT NOT NULL DEFAULT '',
                 einmal    TEXT NOT NULL DEFAULT '',
+                bestaetig TEXT NOT NULL DEFAULT '',
                 status    TEXT NOT NULL DEFAULT 'offen',
                 created   INTEGER NOT NULL DEFAULT 0,
                 done      INTEGER NOT NULL DEFAULT 0
@@ -1528,6 +1529,7 @@ function site_migrate(PDO $db): void {
                 ziel     TEXT NOT NULL DEFAULT '',
                 anlauf   INTEGER NOT NULL DEFAULT 0,
                 zuletzt  INTEGER NOT NULL DEFAULT 0,
+                frei     INTEGER NOT NULL DEFAULT 0,
                 daten    TEXT NOT NULL,
                 status   TEXT NOT NULL DEFAULT 'neu',
                 fehler   TEXT NOT NULL DEFAULT '',
@@ -1551,6 +1553,16 @@ function site_migrate(PDO $db): void {
                 at        INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_mwh_log_user ON mwh_log(user_id);
+            CREATE TABLE IF NOT EXISTS mwh_audit (
+                id      INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL DEFAULT 0,
+                wer     TEXT NOT NULL DEFAULT '',
+                was     TEXT NOT NULL DEFAULT '',
+                detail  TEXT NOT NULL,
+                nsfw    INTEGER NOT NULL DEFAULT 1,
+                at      INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_mwh_audit_at ON mwh_audit(at);
             CREATE TABLE IF NOT EXISTS mwh_rate (
                 k      VARCHAR(40) NOT NULL PRIMARY KEY,
                 takte  TEXT NOT NULL,

@@ -400,7 +400,9 @@ else {
     mwh_save($own, ['name' => 'OSfw', 'url' => $urlS, 'bereich' => 'sfw', 'aktiv' => 1], true);
     $osfw = (int)mwh_rows($oid)[1]['id'];
     t(err(fn() => mwh_enqueue($own, ['tokens' => json_encode([$an['wh']]), 'hooks' => json_encode([$osfw])], true)) !== '', 'eigene Datei nie an SFW-Webhook');
-    $sent = []; $tick(); mwh_enqueue($own, ['tokens' => json_encode([$an['wh']]), 'hooks' => json_encode([$hO])], true); mwh_run($oid);
+    $sent = []; $tick(); $r = mwh_enqueue($own, ['tokens' => json_encode([$an['wh']]), 'hooks' => json_encode([$hO])], true); mwh_run($oid);
+    t($sent === [] && isset($r['bestaetigen']), 'eigene Datei: ohne Bestätigung geht nichts raus');
+    mwh_confirm($own, $r['bestaetigen']['job'], $r['bestaetigen']['code'], true, true); mwh_run($oid);
     t(count($sent) === 1 && str_contains($sent[0]['body'], 'filename="bild-') && !str_contains($sent[0]['body'], 'Urlaubsfoto') && !str_contains($sent[0]['body'], 'GPSORTSMARKER'), 'eigene Datei gesendet: ohne Dateiname und ohne Aufnahmedaten');
     $uf = $u($F);
     t(mwh_prepare_fails(['q' => 'eigen', 'i' => $id], $uf), 'ohne Recht auf die Ablage: nicht sendbar');
