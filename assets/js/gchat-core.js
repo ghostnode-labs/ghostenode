@@ -155,6 +155,11 @@
             return { setup: !!rec, gone: gone ? gone.why : '', device: rec ? rec.id : '', shared: !!(rec ? rec.shared : gone && gone.shared) };
         }
         async function markUnsent(t, x) {
+            // ein Gruppen-Schlüssel, der nie hinausging: beim nächsten Senden entsteht ein neuer
+            if (x.payload && x.payload.t === 'gctl' && x.payload.op === 'key') {
+                const g = await t.get('grp', x.payload.gid);
+                if (g && g.my && g.my.sid === x.payload.sid) { g.rotate = true; t.put('grp', g.id, g); }
+            }
             const m = x.to !== me && x.payload ? await find(t, x.to, x.payload.id) : null;
             if (m && m.me && !m.unsent) t.message(x.to, Object.assign(m, { unsent: true }));
         }

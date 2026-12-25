@@ -42,6 +42,7 @@
         gmany: 'Zu viele Gruppen in diesem Browser.',
         invite: 'Nimm zuerst die Einladung an.',
         nobody: 'Nicht gesendet: Kein Mitglied hat gerade ein bestätigtes Gerät.',
+        changed: 'Die Mitglieder haben sich gerade geändert, bitte noch einmal senden.',
         uid: 'Das ist keine gültige VRChat-ID. Trage die ganze ID (usr_…) oder den Profil-Link ein.',
     };
     const fail = code => { const e = new C.GcError(TEXT[code], code); e.retry = false; return e; };
@@ -68,10 +69,14 @@
     const signed = (aad, ct) => C.concat(C.utf8(aad), ct);
 
     // ---------------------------------------------------------------- Merker „entfernt“ / „wieder aufgenommen“
-    /** Person → Zeit, gesäubert; Zeiten höchstens cap (eine vorgehende Uhr darf die Gruppe nicht einfrieren) */
-    function tombs(v, cap) {
+    /* Die Merker kommen nach EINER Uhr (der des Erstellers) und werden nur untereinander verglichen – sie werden deshalb nie auf die
+     * eigene Uhr gekürzt: gekürzt wären „entfernt“ und „aufgenommen“ gleich groß oder ein alter Stand später größer als die Entfernung.
+     * Eine vorgehende Uhr friert nichts ein, weil jede neue Änderung größer gesetzt wird als die vorige (siehe manage()). */
+    const FAR = 8e15;   // Obergrenze, damit „+1“ immer eine ganze Zahl bleibt
+    /** Person → Zeit, gesäubert */
+    function tombs(v) {
         const out = {};
-        if (obj(v)) for (const [k, at] of Object.entries(v).slice(0, 200)) if (PERSON.test(k) && int(at)) out[k] = Math.min(at, cap);
+        if (obj(v)) for (const [k, at] of Object.entries(v).slice(0, 200)) if (PERSON.test(k) && int(at)) out[k] = Math.min(at, FAR);
         return out;
     }
     function merge(a, b) {
@@ -240,7 +245,8 @@
                 const payload = { t: 'gctl', id: rid(), at: now(), gid, op: 'key', sid: next.sid, ck: next.ck, idx: 0, sigPub: next.pub };
                 await store.tx(async t => {
                     const g = await t.get('grp', gid), r = await t.get('dev', 'self'), items = [];
-                    if (!g || g.left || !r || r.id !== rec.id || !sameSet(g.members, members)) throw fail('group');
+                    if (!g || g.left || !r || r.id !== rec.id) throw fail('group');
+                    if (!sameSet(g.members, members)) throw fail('changed');
                     for (const x of targets) if (await env.seal(t, r, x, payload, bundles.get(x.person + '|' + x.device), false, false, items)) next.devices.push(x.person + '|' + x.device);
                     await queue(t, gid, items, payload);
                     g.my = next;
@@ -252,7 +258,8 @@
             let missed = [];
             await store.tx(async t => {
                 const g = await t.get('grp', gid), s = g && g.my;
-                if (!s || g.left || !sameSet(g.members, members)) throw fail('group');
+                if (!g || g.left) throw fail('group');
+                if (!s || !sameSet(g.members, members)) throw fail('changed');
                 const [mk, next] = await step(C.unb64(s.ck, 32)), [key, iv] = await msgKeys(mk), aad = aadOf(gid, s.sid, s.idx);
                 const ct = await C.seal(key, iv, aad, C.utf8(JSON.stringify(full)));
                 const body = JSON.stringify({ g: gid, s: s.sid, i: s.idx, c: C.b64(ct), sig: C.b64(await C.sign(s.key, signed(aad, ct))) });
@@ -260,6 +267,8 @@
                 s.ck = C.b64(next);
                 s.idx++;
                 s.count++;
+                // ein bestätigtes Gerät hat den Schlüssel nicht bekommen (z. B. kein gültiges Schlüssel-Paket): beim nächsten Mal neu verteilen
+                if (targets.some(x => !s.devices.includes(x.person + '|' + x.device))) g.rotate = true;
                 t.put('grp', gid, g);
                 const items = targets.filter(x => s.devices.includes(x.person + '|' + x.device)).map(x => ({ to: x.person, device: x.device, body }));
                 missed = people.filter(p => p !== me && !items.some(x => x.to === p));
@@ -286,7 +295,7 @@
             const gid = rid(), all2 = [me].concat(others);
             await store.tx(async t => {
                 const at = now();
-                t.put('grp', gid, { id: gid, name: title, admin: me, members: all2, created: at, at, raw: at, gone: {}, back: {} });
+                t.put('grp', gid, { id: gid, name: title, admin: me, members: all2, created: at, at, raw: at, gone: {}, back: {}, modern: true, selfBack: 0 });
                 await note(t, gid, 'created', [], me);
                 remember(t, gid, others, { op: 'sync', at, name: title, admin: me, members: all2, gone: {}, back: {} });
             });
@@ -305,7 +314,7 @@
                 const g = await t.get('grp', gid), before = g.members.slice();
                 const members = before.filter(u => !rm.includes(u)).concat(add.filter(u => !before.includes(u)));
                 // die eigene Änderung ist immer jünger als alles, was diese Gruppe schon gesehen hat
-                const at = Math.max(now(), (g.at || 0) + 1), gone = Object.assign({}, g.gone), back = Object.assign({}, g.back);
+                const at = Math.max(now(), (g.at || 0) + 1, (g.raw || 0) + 1), gone = Object.assign({}, g.gone), back = Object.assign({}, g.back);
                 for (const u of rm) gone[u] = Math.max(at, (back[u] || 0) + 1);
                 for (const u of add) back[u] = Math.max(at, (gone[u] || 0) + 1);
                 Object.assign(g, { name, members, at, raw: at, gone, back, rotate: true });
@@ -338,7 +347,9 @@
                 // meine Uhr nachgeht (selfBack = Zeit meiner letzten Aufnahme nach der Uhr der Gruppe, nie gekappt)
                 const at = Math.max(now(), (g.at || 0) + 1, (g.selfBack || 0) + 1);
                 t.put('gleft', gid, { at, back: g.selfBack || 0 });
-                if (!g.left) remember(t, gid, g.members.filter(u => u !== me), { op: 'leave', at, back: g.selfBack || 0 });
+                // v 2: „back“ ist verlässlich (0 = keine Aufnahme bekannt, jede spätere gewinnt). Nach dem Koppeln kennt dieser Browser die
+                // Aufnahmen noch nicht – dann ohne Kennzeichen, die anderen vergleichen die Uhrzeit
+                if (!g.left) remember(t, gid, g.members.filter(u => u !== me), Object.assign({ op: 'leave', at }, g.selfBack === undefined ? {} : { v: 2, back: g.selfBack }));
             });
             await notify(gid, true);
         }
@@ -398,7 +409,7 @@
             const g = await t.get('grp', gid), cap = now() + SKEW_MS, raw = int(p.at), at = Math.min(cap, raw || now());
             if (p.op === 'sync') {
                 const listed = memberList(p.members).slice(0, GMAX), name = C.cut(str(p.name), NAME_MAX);
-                const modern = obj(p.gone), gone = tombs(p.gone, cap), back = tombs(p.back, cap), mineBack = int(obj(p.back) && p.back[me]);
+                const modern = obj(p.gone), gone = tombs(p.gone), back = tombs(p.back), mineBack = back[me] || 0;
                 if (!listed.includes(from)) return;
                 if (!g) {
                     if (!listed.includes(me) || low(p.admin) !== from || (await t.list('grp')).length >= GROUPS_MAX) return;
@@ -406,20 +417,25 @@
                     // selbst verlassen: zurück nur durch ein Aufnehmen, das jünger ist als das beim Austritt bekannte (beides nach der Uhr
                     // der Gruppe, die eigene spielt keine Rolle); ältere Apps sagen das nicht – dann als Einladung
                     if (left && modern && !(mineBack > (left.back || 0))) return;
-                    const next = { id: gid, name: name || 'Gruppe', admin: from, members: listed, created: now(), at, raw, gone, back, selfBack: mineBack };
+                    const next = { id: gid, name: name || 'Gruppe', admin: from, members: listed, created: now(), at, raw, rawDev: meta.device, gone, back, modern };
+                    if (modern) next.selfBack = mineBack;
                     next.members = listed.filter(u => !removed(next, u));
                     if (!next.members.includes(me)) return;
                     if (!mine && (left ? !modern : !(await known(t, from)))) next.invite = true;
                     t.put('grp', gid, next);
                     t.del('gleft', gid);
+                    // wieder dabei: ein noch nicht zugestellter eigener Austritt darf die Aufnahme nicht aufheben
+                    for (const x of await t.list('gnote', gid + '|')) if (x.value.payload.op === 'leave') t.del('gnote', x.id);
                     await note(t, gid, mine ? 'created' : 'joined', [], from);
                     await applyKeys(t, gid);
                     dirty(t);
                     return;
                 }
                 if (g.admin !== from) return;
-                g.selfBack = Math.max(g.selfBack || 0, mineBack);
-                const before = g.members.slice(), older = raw < (g.raw || 0) && at < (g.at || 0);
+                if (modern) g.selfBack = Math.max(g.selfBack || 0, mineBack);
+                // Veraltet: kleiner als der letzte Stand – nach der (gekürzten) Zeit, oder ungekürzt vom selben Gerät. Dessen Zeiten
+                // wachsen immer (auch nach dem Richtigstellen seiner Uhr), ein anderes Gerät mit richtiger Uhr friert so nicht ein
+                const before = g.members.slice(), older = raw < (g.raw || 0) && (at < (g.at || 0) || (modern && meta.device === g.rawDev));
                 g.gone = merge(g.gone || {}, gone);
                 g.back = merge(g.back || {}, back);
                 let members;
@@ -435,6 +451,8 @@
                     g.name = name || g.name;
                     g.at = Math.max(at, g.at && g.at <= cap ? g.at : 0);
                     g.raw = raw;
+                    g.rawDev = meta.device;
+                    g.modern = modern;
                 }
                 const out = before.filter(u => !members.includes(u)), added = members.filter(u => !before.includes(u)), returned = g.left && members.includes(me);
                 g.members = members;
@@ -457,7 +475,7 @@
                 await applyKeys(t, gid);
                 // zwei eigene Geräte haben gleichzeitig geändert: den zusammengeführten Stand noch einmal verteilen
                 if (mine && g.admin === me && !g.left && !sameSet(members, listed))
-                    remember(t, gid, Array.from(new Set(members.concat(listed))), { op: 'sync', at: g.at, name: g.name, admin: me, members, gone: g.gone, back: g.back });
+                    remember(t, gid, Array.from(new Set(members.concat(listed))), { op: 'sync', at: Math.max(g.at, g.raw || 0), name: g.name, admin: me, members, gone: g.gone, back: g.back });
                 dirty(t);
             } else if (p.op === 'key') {
                 const sid = str(p.sid);
@@ -470,10 +488,12 @@
                 if (!g || !g.members.includes(from)) return;
                 // Veraltet ist ein Austritt, wenn die Person inzwischen wieder aufgenommen wurde. Verglichen werden Zeiten der Gruppe
                 // („back“, wie die Person sie beim Austritt kannte) – ihre eigene Uhr spielt nur ohne diese Angabe eine Rolle
-                const knew = int(p.back), had = (g.back || {})[from] || 0;
-                if (knew ? had > knew : had > at) return;
+                const knew = Math.min(int(p.back), FAR), had = (g.back || {})[from] || 0;
+                // ältere Versionen (ohne v) und Gruppen mit einem Ersteller auf älterem Stand: Rückfall auf die Uhr
+                const sure = p.v === 2 && (g.modern || g.admin === me);
+                if (sure ? had > knew : Math.min(had, cap) > at) return;
                 // der Austritt steht direkt nach dieser Aufnahme, nicht bei der Uhrzeit der Person: so bei allen gleich
-                g.gone = merge(g.gone || {}, { [from]: Math.max(had, Math.min(knew, cap)) + 1 });
+                g.gone = merge(g.gone || {}, { [from]: Math.max(had, knew) + 1 });
                 if (mine) { g.left = true; delete g.my; }
                 else { g.members = g.members.filter(u => u !== from); g.rotate = true; await note(t, gid, 'left', [from], from); }
                 await forgetPeers(t, gid, g.members);
