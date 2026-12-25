@@ -457,7 +457,7 @@ root_grep -q "ProtectProc=invisible" && root_grep -q 'write_unit ghostnode-bot .
 
 # 9.6: jeder Befehl mit Unterbefehl muss am Options-Parser vorbeikommen (vorher: „Unbekannte Option: status“ bei avatare/bann)
 if command -v runuser >/dev/null 2>&1 && id nobody >/dev/null 2>&1; then
-    for c in "avatare status" "avatar sync" "profilbilder status" "bann status" "banne sync" "socialapi status" "social-api status" "webcache reddit vrchat neu" \
+    for c in "avatare status" "avatar sync" "profilbilder status" "konto-dienste status" "konto-dienste pad 12" "bann status" "banne sync" "socialapi status" "social-api status" "webcache reddit vrchat neu" \
              "admin-geraet liste" "admin-geraete liste" "mailcow status" "cloud ziele" "cloud test 1" "cloud jetzt 1" "cloud an 1" "cloud aus 1" "mastodon sperrliste status" "firewall status" "fdroid status" "instagram status" "postfach status" "mail check" "pelican status" "sso status" "versionen pruefen --leise" "versions liste" "versionen update mastodon --ja" "tempo status" "tempo check" "tempo an brotli bbr" "mcp status" "mcp token neu test --nur-lesen" "nitter status" "nitter konto liste" "nitter konto --stdin" "speicher status" "speicher bereich an alle --ja" "dns import example.org --datei=/root/zone.txt" "dns sekundaer einrichten --datei=/root/kopplung" "nameserver import example.org --datei=/root/z" "wing config --datei=/root/c.yml" "knoten firewall --ports=7777" "nextcloud occ user:add --email=a@example.org"; do
         o=$(cd / && runuser -u nobody -- bash "$SCRIPT" $c 2>&1 | head -n 3)
         case "$o" in *"Unbekannte Option"*) t 0 "Parser lässt „ghostnode $c“ nicht durch" ;; *) t 1 "" ;; esac
@@ -529,6 +529,8 @@ teil nitter_root_test bash "$HERE/nitter_root_test.sh"
 teil tempo_root_test bash "$HERE/tempo_root_test.sh"
 # 9.6: GhostNode-Bann → Mastodon (Block „gn-bann“: Aufträge der Webseite, Hooks nur mit declare -F, nie vor dem Löschdatum, Grund bereinigt)
 teil bann_root_test bash "$HERE/bann_root_test.sh"
+# Kontolöschung in den Diensten (Block „gn-kontodienste“: nur über die Konto-Nummer, nie Admin-/System-Konten, Abbruch und doppelter Lauf)
+teil kontodienste_root_test bash "$HERE/kontodienste_root_test.sh"
 teil admindev_root_test bash "$HERE/admindev_root_test.sh"
 # 🔄 Updater für die fest eingetragenen Werkzeuge (Block „gn-versionen“: versions.env nur gelesen/geprüft, nur Terminal, „ja“/„hauptversion“, Backup vorher, Rücknahme, Agent prüft nur)
 teil versionen_root_test bash "$HERE/versionen_root_test.sh"
