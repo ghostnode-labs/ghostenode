@@ -189,6 +189,11 @@ for want in 1 2; do
     fi
 done
 
+# ======================================================================== sync scheitert → Code 2, kein Archiv, nichts bleibt liegen
+R=$(newroot); mkbackup "$R" 1 sqlite; mkdir -p "$R/syncstub"; printf '#!/bin/bash\nexit 1\n' > "$R/syncstub/sync"; chmod 0755 "$R/syncstub/sync"
+rc=$( ( cd "$R" && env -i PATH="$R/syncstub:$STUB:$PATH" TMPDIR="$R/tmp" MOCK_PHP=ok bash "$R/backup.sh" ) > "$R/out" 2>&1; echo $? )
+[ "$rc" = 2 ] && grep -q 'nicht auf die Platte geschrieben' "$R/out" && [ -z "$(find "$R/bk" "$R/bk-arbeit" -mindepth 1 2>/dev/null)" ]; t $(( $? == 0 )) "sync scheitert: Code 2, kein neues Archiv, aufgeräumt (ist $rc)"
+
 # ======================================================================== 📸 backup.d-Hook meldet Fehler (<NAME>_BACKUP_FEHLER) → Archiv trotzdem, Code 4 (Aufrufer brechen vor Änderungen ab)
 R=$(newroot); mkbackup "$R" 1 sqlite
 printf 'echo hook-ok > "$W/teil-ok.txt"\n' > "$R/etc/ghostnode/backup.d/a-gut.sh"; chmod 0640 "$R/etc/ghostnode/backup.d/a-gut.sh"
@@ -348,7 +353,7 @@ sed -i 's/timeout -k 5 40/timeout -k 1 1/' "$DR/teil.sh"; dr HAENGT=1; [[ $rc = 
 grep -q 'timeout -k 5 40 busctl' "$B"; t $(( $? == 0 )) "Drosselung: Zeitgrenze im Programm"
 dr OHNE_SD=1; t $(( rc == 3 && n == 0 )) "Drosselung: ohne systemd läuft das Backup normal"
 dr DRD=/tmp/x; t $(( rc == 3 && n == 0 )) "Drosselung: nur im echten Backup-Ordner (Tests legen nie echte Bereiche an)"
-[ "$(grep -n '^if ! sync "\$GN_TMP"' "$B" | cut -d: -f1)" -lt "$(grep -n '^mv -f "\$GN_TMP" "\$GN_ZIEL"' "$B" | cut -d: -f1)" ]; t $(( $? == 0 )) "Archiv liegt auf der Platte, bevor es als Backup gilt"
+[ "$(grep -n '^if command -v sync >/dev/null && ! sync "\$GN_TMP"' "$B" | cut -d: -f1)" -lt "$(grep -n '^mv -f "\$GN_TMP" "\$GN_ZIEL"' "$B" | cut -d: -f1)" ]; t $(( $? == 0 )) "Archiv liegt auf der Platte, bevor es als Backup gilt"
 rm -rf "${DR:?}"
 
 echo "backupsqlite_root_test: $PASS ok, $FAILN Fehler"

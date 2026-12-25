@@ -373,8 +373,8 @@ SPEC = {
  'ghostnode-run.sh': ([], []),
 }
 # 2026-12-25: Archiv erst als Backup melden, wenn es auf der Platte liegt
-SPEC['ghostnode-backup.sh'][1].insert(0, ('sync "$D" || true   # auch der neue Name übersteht einen Ausfall\n', ''))
-SPEC['ghostnode-backup.sh'][1].insert(0, ('if ! sync "$GN_TMP"; then echo "FEHLER: Archiv nicht auf die Platte geschrieben (Platte voll oder defekt?) – kein neues Backup." >&2; exit 2; fi   # erst melden, wenn es wirklich liegt\n', ''))
+SPEC['ghostnode-backup.sh'][1].insert(0, ('sync "$D" 2>/dev/null || true   # auch der neue Name übersteht einen Ausfall\n', ''))
+SPEC['ghostnode-backup.sh'][1].insert(0, ('if command -v sync >/dev/null && ! sync "$GN_TMP"; then echo "FEHLER: Archiv nicht auf die Platte geschrieben (Platte voll oder defekt?) – kein neues Backup." >&2; exit 2; fi   # erst melden, wenn es wirklich liegt\n', ''))
 # Blöcke, die in BASE durch einen Platzhalter ersetzt werden (Gegenstück zu einem Schnitt in SPEC – gewollt anderer Inhalt an genau dieser Stelle)
 BCUTS = {
  'ghostnode-backup.sh': [('    # alte MySQL (z. B. Plesk) als zweites Backup-Ziel', '    fi', '@@SQLITE_STATT_SPIEGEL@@\n')],

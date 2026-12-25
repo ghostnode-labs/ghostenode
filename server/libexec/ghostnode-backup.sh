@@ -142,9 +142,9 @@ else
     GN_ZIEL="$D/ghostnode-$T.tar"
     if ! tar -cf "$GN_TMP" -C "$W" .; then echo "FEHLER: Archiv nicht geschrieben (Platte voll?) – kein neues Backup." >&2; exit 2; fi
 fi
-if ! sync "$GN_TMP"; then echo "FEHLER: Archiv nicht auf die Platte geschrieben (Platte voll oder defekt?) – kein neues Backup." >&2; exit 2; fi   # erst melden, wenn es wirklich liegt
+if command -v sync >/dev/null && ! sync "$GN_TMP"; then echo "FEHLER: Archiv nicht auf die Platte geschrieben (Platte voll oder defekt?) – kein neues Backup." >&2; exit 2; fi   # erst melden, wenn es wirklich liegt
 mv -f "$GN_TMP" "$GN_ZIEL"
-sync "$D" || true   # auch der neue Name übersteht einen Ausfall
+sync "$D" 2>/dev/null || true   # auch der neue Name übersteht einen Ausfall
 chmod 600 "$D"/ghostnode-* 2>/dev/null || true
 GN_TEILE=()
 rm -rf "$W"; W=
