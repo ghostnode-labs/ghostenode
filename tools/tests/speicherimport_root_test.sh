@@ -98,7 +98,7 @@ root_grep -q 'compgen -W "status einrichten test an aus bereich import wiederher
 root_grep -q 'import:status|import:hilfe|import:help|import:lauf) return 0'; t $(( $? == 0 )) "globale Sperre: Status und Hintergrund-Lauf halten sie nie (eigene Sperre)"
 grep -q -- '--exclude=etc/ghostnode/import -C / etc/ghostnode' "$HERE/../../server/libexec/ghostnode-backup.sh"; t $(( $? == 0 )) "tägliches Backup: Import-Zugang ausgeschlossen"
 mkdir -p "$T/tarsrc/etc/ghostnode/import" "$T/tarsrc/etc/ghostnode/x"; echo TOKEN > "$T/tarsrc/etc/ghostnode/import/rclone.conf"; echo a > "$T/tarsrc/etc/ghostnode/x/a"
-tar -czf "$T/e.tgz" --exclude=etc/ghostnode/import -C "$T/tarsrc" etc/ghostnode; ! tar -tzf "$T/e.tgz" | grep -q import && grep -q 'x/a' <<<"$(tar -tzf "$T/e.tgz")"; t $(( $? == 0 )) "… tar-Ausschluss wirkt (Rest bleibt)"
+tar -czf "$T/e.tgz" --exclude=etc/ghostnode/import -C "$T/tarsrc" etc/ghostnode; ! grep -q import <<<"$(tar -tzf "$T/e.tgz")" && grep -q 'x/a' <<<"$(tar -tzf "$T/e.tgz")"; t $(( $? == 0 )) "… tar-Ausschluss wirkt (Rest bleibt)"
 grep -q 'spi_running && die "Es läuft gerade ein Import' "$HERE/../../server/module/40-speicher.sh"; t $(( $? == 0 )) "Zusatzspeicher-Umzug wartet, solange ein Import läuft"
 grep -q 'Umzug aus OneDrive' "$HERE/../../server/ROOTSERVER.md"; t $(( $? == 0 )) "ROOTSERVER.md: Abschnitt Umzug aus OneDrive"
 grep -q 'pruefen' <<<"$(spi_help)"; t $(( $? == 0 )) "import hilfe"
