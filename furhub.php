@@ -254,7 +254,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
         <a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a>
         <div class="nav-tabs">
             <a href="countdown.php" class="nav-tab">Countdowns</a>
-            <?php require_once __DIR__ . '/inc/core/pages.php'; if (page_is_site_owner()): ?><a href="conplan.php" class="nav-tab">Con-Rechner</a><?php endif; ?>
+            <?php require_once __DIR__ . '/inc/core/pages.php'; if (can('planer.use')): ?><a href="planer.php" class="nav-tab">GhostPlaner</a><?php endif; ?>
             <button type="button" class="nav-tab" id="pawTrail" title="Pfotenspur am Mauszeiger">Spur</button>
         </div>
     </div>
