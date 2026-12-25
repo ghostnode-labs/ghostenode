@@ -7,6 +7,9 @@
 #      C-Bibliotheken); ins Journal kommen nur die festen Meldungen dieses Starters. Audio entsteht nur im Arbeitsspeicher.
 #   3. Die Telemetrie von onnxruntime ist abgeschaltet.
 #   4. Grenzen: Anfragegröße, Textlänge, gleichzeitige Verbindungen, eine Synthese zur Zeit, höchstens GN_TTS_CACHE Stimmen im Speicher.
+#   5. Speicher und Rechenzeit: Zahlen und Sonderzeichen werden gesprochen ein Vielfaches ihrer Länge. Deshalb wird nach der LAUTSCHRIFT
+#      in Stücke geteilt (MAX_PIECE je Rechenschritt), lange Ziffernfolgen werden gekürzt bzw. einzeln gesprochen, und nach MAX_SECONDS
+#      Audio oder MAX_COMPUTE Sekunden Rechenzeit ist Schluss. Schließt der Aufrufer die Verbindung, endet die Synthese.
 # Aufrufe: GET /health (ohne Schlüssel) · GET /stimmen · POST /sprechen {"lang":"de","text":"…"} → WAV (PCM 16 Bit, mono)
 import hmac
 import io
@@ -14,8 +17,11 @@ import json
 import logging
 import os
 import re
+import select
+import socket
 import sys
 import threading
+import time
 import wave
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -24,6 +30,9 @@ MAX_TEXT = 600          # Zeichen je Ansage (der Bot kürzt schon bei 300, Über
 MAX_BODY = 8192         # Bytes je Anfrage
 MAX_CONN = 8            # gleichzeitige Verbindungen
 MAX_WAITING = 4         # wartende Synthesen
+MAX_PIECE = 150         # Lautschrift-Zeichen je Rechenschritt (bestimmt den Speicherbedarf)
+MAX_SECONDS = 40        # Audio je Ansage
+MAX_COMPUTE = 15        # Sekunden Rechenzeit je Ansage (der Bot wartet höchstens 20 s)
 LANG = re.compile(r"[a-z]{2}\Z")
 
 logging.disable(logging.CRITICAL)
@@ -48,6 +57,30 @@ def silence():   # erst im Betrieb (main), damit die Tests das Modul laden könn
     sys.excepthook = lambda t, v, tb: fail(t)
     threading.excepthook = lambda a: fail(a.exc_type)
     sys.unraisablehook = lambda a: fail(a.exc_type)
+
+
+class Gone(Exception):
+    """Der Aufrufer hat die Verbindung geschlossen."""
+
+
+def shorten(text):
+    """Ziffernfolgen: höchstens 12 Stellen, ab 5 Stellen einzeln; gleiche Sonderzeichen höchstens zweimal hintereinander."""
+    text = re.sub(r"\d{5,}", lambda m: " ".join(m.group()[:12]), text)
+    return re.sub(r"([^\w\s.,!?])(?:\s*\1){2,}", r"\1\1", text)
+
+
+def pieces(phonemes, limit):
+    """Lautschrift eines Satzes in Stücke von höchstens `limit` Zeichen, möglichst an Wortgrenzen."""
+    start = 0
+    while start < len(phonemes):
+        end = min(len(phonemes), start + limit)
+        if end < len(phonemes):
+            for i in range(end, start + limit // 2, -1):
+                if phonemes[i] == " ":
+                    end = i
+                    break
+        yield phonemes[start:end]
+        start = end
 
 
 def installed(folder):
@@ -107,16 +140,37 @@ class Voices:
         self.loaded[key] = voice
         return voice
 
-    def speak(self, lang, text):
-        """WAV im Arbeitsspeicher, None = Stimme fehlt."""
+    @staticmethod
+    def pcm(audio):
+        """Wie piper.synthesize: auf vollen Pegel bringen, 16 Bit."""
+        import numpy as np
+        peak = float(np.max(np.abs(audio))) if audio.size else 0.0
+        audio = audio / peak if peak >= 1e-8 else np.zeros_like(audio)
+        return (np.clip(audio, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
+
+    def speak(self, lang, text, gone=lambda: False):
+        """WAV im Arbeitsspeicher, None = Stimme fehlt. Raises Gone, sobald der Aufrufer weg ist."""
+        if gone():
+            raise Gone
         voice = self.get(lang)
         if voice is None:
             return None
-        pcm, rate = [], voice.config.sample_rate
-        for chunk in voice.synthesize(text):
-            if pcm:
-                pcm.append(b"\0\0" * int(rate * 0.2))   # kurze Pause zwischen Sätzen
-            pcm.append(chunk.audio_int16_bytes)
+        started, rate = time.monotonic(), voice.config.sample_rate
+        room = int(rate * MAX_SECONDS) * 2      # Bytes, die noch hineinpassen
+        pcm = []
+        for sentence in voice.phonemize(shorten(text)):
+            if pcm and room > 0:
+                pause = b"\0\0" * int(rate * 0.2)   # kurze Pause zwischen Sätzen
+                pcm.append(pause[:room])
+                room -= len(pcm[-1])
+            for part in pieces(sentence, MAX_PIECE):
+                if gone():
+                    raise Gone
+                if room <= 0 or (pcm and time.monotonic() - started >= MAX_COMPUTE):
+                    break
+                chunk = self.pcm(voice.phoneme_ids_to_audio(voice.phonemes_to_ids(part)))[:room]
+                pcm.append(chunk)
+                room -= len(chunk)
         buf = io.BytesIO()
         with wave.open(buf, "wb") as w:
             w.setnchannels(1)
@@ -182,6 +236,14 @@ class Handler(BaseHTTPRequestHandler):
         given = (self.headers.get("X-Api-Key") or "").encode("utf-8", "replace")
         return hmac.compare_digest(given, self.server.key)
 
+    def gone(self):
+        """Hat der Aufrufer die Verbindung geschlossen? (lesbar und am Ende; ohne etwas zu verbrauchen)"""
+        try:
+            readable = select.select([self.connection], [], [], 0)[0]
+            return bool(readable) and self.connection.recv(1, socket.MSG_PEEK) == b""
+        except (OSError, ValueError):
+            return True
+
     def do_GET(self):
         if self.path == "/health":
             return self.reply(200, b'{"ok":true}')
@@ -216,7 +278,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(503, "beschäftigt")
         try:
             with self.server.lock:
-                audio = self.server.voices.speak(lang, text)
+                audio = self.server.voices.speak(lang, text, self.gone)
+        except Gone:
+            self.close_connection = True
+            return None
         except Exception as e:   # nur die Art, nie die Meldung
             say("Synthese-Fehler " + type(e).__name__)
             return self.error(500, "Synthese fehlgeschlagen")

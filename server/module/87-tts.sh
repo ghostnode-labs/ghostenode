@@ -22,7 +22,7 @@ GTTS_PORT=18172                                   # nur 127.0.0.1; diese Adresse
 GTTS_PORT_INT=18173                               # Engine hinter dem proxyd (nur beim Start bei Bedarf)
 GTTS_IDLE=900
 GTTS_DEFAULT_LANGS="de en fr"
-GTTS_MEM_MB=1024                                  # gemessen: höchstens ~450 MB mit zwei geladenen Stimmen (ROOTSERVER.md)
+GTTS_MEM_MB=1024                                  # gemessen: höchstens ~540 MB mit zwei Stimmen und den ungünstigsten Texten (ROOTSERVER.md)
 GTTS_USER=gn-tts
 GTTS_UNIT=ghostnode-tts
 GTTS_DIR=${GTTS_DIR:-/opt/ghostnode/tts}
@@ -156,13 +156,16 @@ gtts_key_ensure() {   # vorhandenen Schlüssel behalten, sonst neu; nie auf dem 
     [ -n "$k" ] || k=$(cat "$GTTS_CONF_DIR/apikey" 2>/dev/null || true)
     [[ "$k" =~ ^[A-Za-z0-9]{40}$ ]] || k=$(rand 40)
     [ "${#k}" = 40 ] || die "GhostTTS: kein Schlüssel erzeugbar."
-    install -d -m 0700 "$GTTS_CONF_DIR"
-    ( umask 077; printf '%s\n' "$k" > "$GTTS_CONF_DIR/apikey" )
+    install -d -m 0700 "$GTTS_CONF_DIR" || return 1
+    ( umask 077; printf '%s\n' "$k" > "$GTTS_CONF_DIR/apikey" ) || return 1
+    [ "$(cat "$GTTS_CONF_DIR/apikey" 2>/dev/null)" = "$k" ]
 }
 # shellcheck disable=SC2034   # save_kv liest die Werte über den Namen
 gtts_env_write() {
-    local GN_TTS_URL="http://127.0.0.1:$GTTS_PORT" GN_TTS_KEY; GN_TTS_KEY=$(cat "$GTTS_CONF_DIR/apikey")
-    install -d -m 0750 "$CONF_DIR"; ( umask 077; save_kv "$GTTS_ENV" GN_TTS_URL GN_TTS_KEY )
+    local GN_TTS_URL="http://127.0.0.1:$GTTS_PORT" GN_TTS_KEY
+    GN_TTS_KEY=$(cat "$GTTS_CONF_DIR/apikey") && [ -n "$GN_TTS_KEY" ] || return 1
+    install -d -m 0750 "$CONF_DIR" && ( umask 077; save_kv "$GTTS_ENV" GN_TTS_URL GN_TTS_KEY ) || return 1
+    [ "$(gtts_env_val GN_TTS_KEY)" = "$GN_TTS_KEY" ] && [ "$(gtts_env_val GN_TTS_URL)" = "$GN_TTS_URL" ]   # volle Platte: halb geschrieben
 }
 
 # ---- Werte für den GhostBot (bot.env): nur, was eingerichtet ist
@@ -263,10 +266,10 @@ TasksMax=16
 UNIT
 }
 gtts_units() {
-    gtts_engine_unit_text "$1" > "$GTTS_UNIT_DIR/$GTTS_UNIT-engine.service"
+    gtts_engine_unit_text "$1" > "$GTTS_UNIT_DIR/$GTTS_UNIT-engine.service" || return 1
     if [ "$1" = bedarf ]; then
-        gtts_socket_unit_text > "$GTTS_UNIT_DIR/$GTTS_UNIT.socket"
-        gtts_proxy_unit_text > "$GTTS_UNIT_DIR/$GTTS_UNIT.service"
+        gtts_socket_unit_text > "$GTTS_UNIT_DIR/$GTTS_UNIT.socket" || return 1
+        gtts_proxy_unit_text > "$GTTS_UNIT_DIR/$GTTS_UNIT.service" || return 1
     else rm -f "${GTTS_UNIT_DIR:?}/${GTTS_UNIT:?}.socket" "${GTTS_UNIT_DIR:?}/${GTTS_UNIT:?}.service"; fi
 }
 gtts_stop_units() { systemctl disable --now "$GTTS_UNIT.socket" >/dev/null 2>&1 || true; systemctl stop "$GTTS_UNIT.service" >/dev/null 2>&1 || true; systemctl disable --now "$GTTS_UNIT-engine.service" >/dev/null 2>&1 || true; }
@@ -299,30 +302,34 @@ gtts_user() {
     fi
     svc_user "$GTTS_USER"
 }
+# Jeder Schritt prüft selbst: über „gtts_install || exit 1“ bzw. „( gtts_install ) || warn“ ist set -e hier abgeschaltet.
 gtts_apply() {   # gtts_apply MODE SPRACHE… – Pakete, Stimmen, Dienste; bei Fehler Stand davor
     local mode=$1 oldvenv oldset oldconf='' GTTS_MODE GTTS_LANGS; shift
     gtts_space_check "$@"
     gtts_user
     gtts_venv
     gtts_voice_set "$@" || die "GhostTTS: Stimmen unvollständig – nichts geändert."
-    gtts_key_ensure
+    gtts_key_ensure || die "GhostTTS: Schlüssel ließ sich nicht schreiben ($GTTS_CONF_DIR) – nichts geändert."
     oldvenv=$(readlink "$GTTS_DIR/venv" 2>/dev/null || true); oldset=$(readlink "$GTTS_DATA/voices" 2>/dev/null || true)
     [ -f "$GTTS_CONF" ] && oldconf=$(cat "$GTTS_CONF")
-    gtts_env_write   # zuerst schreiben: scheitert das (volle Platte), laufen die bisherigen Dienste unberührt weiter
-    gtts_stop_units
-    gtts_link "$(gtts_venv_name)" "$GTTS_DIR/venv" || die "GhostTTS: Verweis auf das Programm ließ sich nicht setzen."
-    gtts_link "sets/$(gtts_set_name "$@")" "$GTTS_DATA/voices" || die "GhostTTS: Verweis auf die Stimmen ließ sich nicht setzen."
+    # zuerst schreiben: scheitert das (volle Platte), laufen die bisherigen Dienste unberührt weiter
+    gtts_env_write || die "GhostTTS: $GTTS_ENV ließ sich nicht schreiben – die Dienste bleiben unverändert."
     # shellcheck disable=SC2034   # save_kv liest die Werte über den Namen
     GTTS_MODE=$mode
     # shellcheck disable=SC2034
     GTTS_LANGS="$*"
-    install -d -m 0750 "$CONF_DIR"; ( umask 077; save_kv "$GTTS_CONF" GTTS_MODE GTTS_LANGS )
-    gtts_units "$mode"
-    if ! gtts_start_units "$mode" || ! gtts_smoke; then
+    if ! { install -d -m 0750 "$CONF_DIR" && ( umask 077; save_kv "$GTTS_CONF" GTTS_MODE GTTS_LANGS ) \
+        && [ "$(gtts_conf_val GTTS_MODE)" = "$mode" ] && [ "$(gtts_conf_val GTTS_LANGS)" = "$*" ]; }; then
+        [ -z "$oldconf" ] || printf '%s\n' "$oldconf" > "$GTTS_CONF"
+        die "GhostTTS: $GTTS_CONF ließ sich nicht schreiben – die Dienste bleiben unverändert."
+    fi
+    gtts_stop_units
+    if ! gtts_link "$(gtts_venv_name)" "$GTTS_DIR/venv" || ! gtts_link "sets/$(gtts_set_name "$@")" "$GTTS_DATA/voices" \
+        || ! gtts_units "$mode" || ! gtts_start_units "$mode" || ! gtts_smoke; then
         gtts_stop_units
         if [ -n "$oldvenv" ] && [ -n "$oldset" ] && [ -n "$oldconf" ]; then
             gtts_link "$oldvenv" "$GTTS_DIR/venv"; gtts_link "$oldset" "$GTTS_DATA/voices"; printf '%s\n' "$oldconf" > "$GTTS_CONF"
-            gtts_units "$(gtts_mode)"
+            gtts_units "$(gtts_mode)" || die "GhostTTS: auch die alten Dienst-Dateien ließen sich nicht schreiben (Platte voll?) – danach: ghostnode tts update"
             local grund=${GTTS_WHY:-Dienst startet nicht}
             if gtts_start_units "$(gtts_mode)" && gtts_smoke; then die "GhostTTS: der neue Stand spricht nicht ($grund) – zurück auf den Stand davor, er läuft wieder (journalctl -u $GTTS_UNIT-engine)."; fi
             die "GhostTTS: der neue Stand spricht nicht ($grund), und auch der alte nicht – journalctl -u $GTTS_UNIT-engine"
@@ -347,8 +354,11 @@ gtts_install() {   # „install“ und „update“ (auch aus „ghostnode updat
             || { mode=dauerhaft; warn "systemd-socket-proxyd fehlt – der Sprach-Dienst läuft dauerhaft."; }
     fi
     if ! gtts_installed; then need_port "$GTTS_PORT" systemd; [ "$mode" = bedarf ] && need_port "$GTTS_PORT_INT"; fi
+    local langs
     # shellcheck disable=SC2046
-    gtts_apply "$mode" $(gtts_norm_langs $(gtts_langs))
+    langs=$(gtts_norm_langs $(gtts_langs)) || die "GhostTTS: die gespeicherte Stimmen-Auswahl passt nicht zur Stimmen-Liste ($GTTS_CONF)."
+    # shellcheck disable=SC2086
+    gtts_apply "$mode" $langs
     declare -F gtr_installed >/dev/null && ! gtr_installed && warn "Zum Übersetzen fehlt noch: ghostnode translate install (ohne ihn geht nur Vorlesen ohne Übersetzung, z. B. de-de)."
     return 0
 }

@@ -59,7 +59,7 @@ assert "[[" not in s.clean("[[[[x]]]]")
 seen = []
 class V:
     folder = sys.argv[2]
-    def speak(self, lang, text):
+    def speak(self, lang, text, gone=None):
         if lang not in s.installed(self.folder): return None
         if text == "boom": raise RuntimeError("geheimer Text")
         seen.append((lang, text))
@@ -93,9 +93,56 @@ c, b, _ = call("/sprechen", {"lang": "de", "text": "boom"})
 assert c == 500 and b"geheim" not in b and said[-1] == "Synthese-Fehler RuntimeError", (c, b, said)
 assert not any("geheim" in x or "Hallo" in x for x in said)
 srv.shutdown()
+# Client schließt die Verbindung → die Synthese merkt es
+import socket, time
+state = {"gone": None}
+class W(V):
+    def speak(self, lang, text, gone=None):
+        for _ in range(100):
+            if gone(): state["gone"] = True; return None
+            time.sleep(0.02)
+        state["gone"] = False
+        return V.speak(self, lang, text)
+srv = s.Server(("127.0.0.1", 0), "k" * 40, W())
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+body = json.dumps({"lang": "de", "text": "weg"}).encode()
+c = socket.create_connection(("127.0.0.1", srv.server_address[1]))
+c.sendall(b"POST /sprechen HTTP/1.1\r\nHost: x\r\nX-Api-Key: " + b"k" * 40 + b"\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
+time.sleep(0.2); c.close()
+for _ in range(150):
+    if state["gone"] is not None: break
+    time.sleep(0.02)
+assert state["gone"] is True, state
+srv.shutdown()
+
+# Stückelung und Grenzen mit einer Stimmen-Attrappe (ohne piper): je Rechenschritt höchstens MAX_PIECE Lautschrift-Zeichen
+class Cfg: sample_rate = 1000
+class P:
+    config = Cfg()
+    def __init__(self, sentences): self.sentences, self.sizes, self.text = sentences, [], None
+    def phonemize(self, text): self.text = text; return self.sentences
+    def phonemes_to_ids(self, ph): return list(ph)
+    def phoneme_ids_to_audio(self, ids): self.sizes.append(len(ids)); return len(ids) * 10   # Anzahl Abtastwerte
+def voices(p):
+    v = s.Voices(folder, 1, 1); v.get = lambda lang: p; v.pcm = lambda audio: b"\1\0" * audio; return v
+def seconds(b):
+    with wave.open(io.BytesIO(b)) as w: return w.getnframes() / w.getframerate()
+p = P([list("abcd " * 100), list("x" * 400)])
+b = voices(p).speak("de", "hallo")
+assert max(p.sizes) <= s.MAX_PIECE and len(p.sizes) > 3 and sum(p.sizes) >= 850, p.sizes
+p = P([list("abcd " * 2000)]); b = voices(p).speak("de", "lang")
+assert seconds(b) <= s.MAX_SECONDS and sum(p.sizes) < 4200, (seconds(b), sum(p.sizes))
+p = P([list("abcd " * 2000)]); v = voices(p); s.MAX_COMPUTE, keep = 0, s.MAX_COMPUTE
+assert len(p.sizes) <= 1 and v.speak("de", "x") is not None and len(p.sizes) <= 1, p.sizes
+s.MAX_COMPUTE = keep
+p = P([list("abcd " * 100)])
+try: voices(p).speak("de", "x", lambda: len(p.sizes) >= 1); raise AssertionError("lief weiter")
+except s.Gone: assert len(p.sizes) == 1
+p = P([["a"]]); voices(p).speak("de", "Nummer 1234567890123456789, Jahr 2026, §§§§§§§§ Ende")
+assert p.text == "Nummer 1 2 3 4 5 6 7 8 9 0 1 2, Jahr 2026, §§ Ende", p.text
 print("ok")
 PY
-mkdir -p "$T/stimmen"; [ "$("$PY" -I "$T/dienst.py" "$S" "$T/stimmen" 2>"$T/dienst.err")" = ok ]; ok_ "Sprach-Dienst: Schlüssel, Grenzen, nur installierte Stimmen, keine Texte in Meldungen ($(tail -n 3 "$T/dienst.err"))"
+mkdir -p "$T/stimmen"; [ "$("$PY" -I "$T/dienst.py" "$S" "$T/stimmen" 2>"$T/dienst.err")" = ok ]; t $(( $? == 0 )) "Sprach-Dienst: Schlüssel, Grenzen, Abbruch, Stückelung, keine Texte in Meldungen ($(tail -n 3 "$T/dienst.err"))"
 [ ! -s "$T/dienst.err" ]; ok_ "… nichts auf der Fehlerausgabe"
 
 # ---- Attrappen
@@ -209,6 +256,24 @@ run gtts_voice_cmd entfernen uk fr; t $(( $? == 0 )) "stimmen entfernen"
 run gtts_voice_cmd entfernen de en; t $(( $? != 0 )) "nicht alle Stimmen entfernbar"
 OLD=$(readlink "$GTTS_DATA/voices"); SMOKE=500; run gtts_voice_cmd add fr; t $(( $? != 0 )) "neuer Stand spricht nicht: Abbruch"
 [ "$(readlink "$GTTS_DATA/voices")" = "$OLD" ] && [ "$(gtts_langs)" = "de en" ] && [ -e "$K" ]; ok_ "… alter Stand gilt wieder"; SMOKE=200
+
+# ---- Schreibfehler brechen ab, auch auf dem Weg wie im Betrieb (cmd_tts ruft „gtts_install || exit 1“, das schaltet set -e ab)
+eval "orig_$(declare -f save_kv)"
+for f in tts.env tts.conf; do
+    save_kv() { case "$1" in *"$FEHLT") return 1 ;; esac; orig_save_kv "$@"; }
+    : > "$LOG"; OLD=$(readlink "$GTTS_DATA/voices"); FEHLT=$f; ARGS=(update); run cmd_tts; t $(( $? != 0 )) "$f nicht schreibbar: Abbruch"
+    ! has "$LOG" 'systemctl (disable|stop|enable|restart)' && [ "$(readlink "$GTTS_DATA/voices")" = "$OLD" ]; ok_ "… die laufenden Dienste bleiben unberührt"
+done
+save_kv() { : > "$1"; }; ARGS=(update); run cmd_tts; t $(( $? != 0 )) "nur halb geschrieben (volle Platte): Abbruch"
+save_kv() { orig_save_kv "$@"; }; run cmd_tts; t $(( $? == 0 )) "danach wieder in Ordnung"
+eval "orig_$(declare -f gtts_units)"; : > "$T/n"
+gtts_units() { echo x >> "$T/n"; [ "$(wc -l < "$T/n")" -gt 1 ] && orig_gtts_units "$@"; }
+run cmd_tts; t $(( $? != 0 )) "Dienst-Dateien nicht schreibbar: Abbruch"; has "$OUT" 'DIE .*Stand davor'; ok_ "… zurück auf den alten Stand"
+gtts_units() { orig_gtts_units "$@"; }
+mv "$GTTS_CONF_DIR/apikey" "$T/apikey"; mkdir "$GTTS_CONF_DIR/apikey"; run cmd_tts; t $(( $? != 0 )) "Schlüsseldatei nicht schreibbar: Abbruch"
+has "$OUT" 'DIE GhostTTS: .*[Ss]chlüssel'; ok_ "… mit Meldung"; rmdir "$GTTS_CONF_DIR/apikey"; mv "$T/apikey" "$GTTS_CONF_DIR/apikey"
+eval "orig_$(declare -f gtts_norm_langs)"; gtts_norm_langs() { die "kaputte Liste"; }; run cmd_tts; t $(( $? != 0 )) "kaputte Stimmen-Auswahl: Abbruch"
+gtts_norm_langs() { orig_gtts_norm_langs "$@"; }; ARGS=()
 
 # ---- Selbsttest
 ( FAILS=0; : > "$OUT"; gtts_check; [ "$FAILS" = 0 ] ) >/dev/null 2>&1; ok_ "check: alles grün"
