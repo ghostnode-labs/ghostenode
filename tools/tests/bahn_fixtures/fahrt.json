@@ -1,0 +1,82 @@
+{
+ "duration": 3900,
+ "startTime": "2026-12-25T21:34:00Z",
+ "endTime": "2026-12-25T22:39:00Z",
+ "transfers": 0,
+ "id": "x",
+ "legs": [
+  {
+   "mode": "REGIONAL_RAIL",
+   "from": {
+    "name": "Köln Messe/Deutz Bf",
+    "stopId": "de-DELFI_de:05315:11901",
+    "lat": 50.940872,
+    "lon": 6.975001000000001,
+    "tz": "Europe/Berlin",
+    "departure": "2026-12-25T21:34:00Z",
+    "scheduledDeparture": "2026-12-25T21:34:00Z",
+    "cancelled": false,
+    "departureTimestampReason": "NO_RT_DATA"
+   },
+   "to": {
+    "name": "Aachen, Hbf",
+    "stopId": "de-DELFI_de:05334:1008",
+    "lat": 50.7678,
+    "lon": 6.091499000000001,
+    "tz": "Europe/Berlin",
+    "arrival": "2026-12-25T22:39:00Z",
+    "scheduledArrival": "2026-12-25T22:39:00Z",
+    "cancelled": false,
+    "arrivalTimestampReason": "NO_RT_DATA"
+   },
+   "duration": 3900,
+   "startTime": "2026-12-25T21:34:00Z",
+   "endTime": "2026-12-25T22:39:00Z",
+   "scheduledStartTime": "2026-12-25T21:34:00Z",
+   "scheduledEndTime": "2026-12-25T22:39:00Z",
+   "realTime": false,
+   "interlineWithPreviousLeg": false,
+   "headsign": "Aachen, Hbf",
+   "agencyName": "DB Regio AG NRW",
+   "agencyUrl": "",
+   "agencyFareUrl": "",
+   "tripId": "20261225_22:34_de-DELFI_3529329881",
+   "routeShortName": "RE9",
+   "tripShortName": "010934",
+   "displayName": "RE9 (10934)",
+   "cancelled": false,
+   "intermediateStops": [
+    {
+     "name": "Köln Hbf",
+     "stopId": "de-DELFI_de:05315:11201",
+     "lat": 50.94303,
+     "lon": 6.958729000000001,
+     "tz": "Europe/Berlin",
+     "arrival": "2026-12-25T21:37:00Z",
+     "departure": "2026-12-25T21:46:00Z",
+     "scheduledArrival": "2026-12-25T21:37:00Z",
+     "scheduledDeparture": "2026-12-25T21:46:00Z",
+     "cancelled": false,
+     "arrivalTimestampReason": "NO_RT_DATA",
+     "departureTimestampReason": "NO_RT_DATA"
+    },
+    {
+     "name": "Köln Ehrenfeld Bf Ehrenfeld",
+     "stopId": "de-DELFI_de:05315:14201",
+     "lat": 50.951533999999995,
+     "lon": 6.917276,
+     "tz": "Europe/Berlin",
+     "arrival": "2026-12-25T21:51:00Z",
+     "departure": "2026-12-25T21:52:00Z",
+     "scheduledArrival": "2026-12-25T21:51:00Z",
+     "scheduledDeparture": "2026-12-25T21:52:00Z",
+     "cancelled": false,
+     "arrivalTimestampReason": "NO_RT_DATA",
+     "departureTimestampReason": "NO_RT_DATA"
+    }
+   ],
+   "bikesAllowed": false,
+   "wheelchairAccessible": "NOT_ACCESSIBLE"
+  }
+ ]
+}

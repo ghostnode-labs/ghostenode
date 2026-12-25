@@ -1,0 +1,129 @@
+// GhostPlaner – Bahn (bahn.php, Zentrale)
+GhostPlaner – Bahn	GhostPlaner – Rail	GhostPlaner – Train	GhostPlaner – 鉄道
+Verbindungen und Abfahrten für Bahn und Nahverkehr. Preise gibt es hier nicht – die nennt das Verkehrsunternehmen.	Connections and departures for rail and local transport. There are no prices here – the transport company states them.	Itinéraires et départs pour le train et les transports locaux. Pas de prix ici – c’est l’entreprise de transport qui les indique.	鉄道と地域交通の経路と出発案内です。料金はここには表示されません。運行会社でご確認ください。
+Die Fahrplansuche ist gerade ausgeschaltet.	Timetable search is currently switched off.	La recherche d’horaires est désactivée pour le moment.	時刻表検索は現在オフです。
+Verbindung suchen	Find a connection	Chercher un itinéraire	経路を検索
+Anderer Treffer	Other match	Autre résultat	ほかの候補
+Zeit gilt für	Time applies to	L’heure concerne	時刻の指定
+Abfahrt	Departure	Départ	出発
+Ankunft	Arrival	Arrivée	到着
+Weitere Einstellungen	More options	Plus d’options	詳細設定
+Verkehrsmittel	Transport modes	Moyens de transport	交通手段
+Nur Nahverkehr	Local transport only	Transports locaux uniquement	近距離のみ
+Nur Fernverkehr	Long distance only	Grandes lignes uniquement	長距離のみ
+Umstiege höchstens	Maximum changes	Correspondances max.	乗り換えの上限
+Beliebig	Any	Indifférent	指定なし
+Nur direkt	Direct only	Direct uniquement	直通のみ
+Umsteigezeit mindestens	Minimum transfer time	Temps de correspondance min.	最短乗り換え時間
+Ohne Vorgabe	No preference	Sans préférence	指定なし
+# Min.	# min	# min	#分
+# Std. # Min.	# h # min	# h # min	#時間#分
+Fahrrad mitnehmen	Take a bike	Emporter un vélo	自転車を持ち込む
+Barrierearme Fußwege beim Umsteigen	Step-free walking routes when changing	Cheminements accessibles aux correspondances	乗り換え時はバリアフリー経路
+Diese Angaben hängen davon ab, was die Verkehrsunternehmen melden. Ohne Angaben gibt es keine Gewähr.	These details depend on what the transport companies report. Without data there is no guarantee.	Ces informations dépendent de ce que déclarent les transporteurs. Sans données, aucune garantie.	これらは運行会社の提供情報に基づきます。情報がない場合は保証できません。
+Verbindungen suchen	Search connections	Chercher	経路を検索
+Abfahrtstafel	Departure board	Tableau des départs	発車案内
+Haltestelle	Stop	Arrêt	停留所・駅
+Zeigen	Show	Afficher	表示
+Abfahrten	Departures	Départs	出発
+Ankünfte	Arrivals	Arrivées	到着
+Tafel zeigen	Show board	Afficher le tableau	案内を表示
+Fahrt am	Trip on	Trajet du	運行日
+Mit Echtzeitdaten.	With real-time data.	Avec données en temps réel.	リアルタイム情報あり。
+Für diese Fahrt gibt es keine Echtzeitdaten – nur Fahrplan.	There is no real-time data for this trip – timetable only.	Pas de données en temps réel pour ce trajet – horaire théorique seulement.	この便のリアルタイム情報はありません。時刻表のみです。
+Uhr.	.	.	。
+Zu dieser Zeit ist nichts eingetragen.	Nothing is listed for this time.	Rien n’est prévu à cette heure.	この時間帯の運行はありません。
+nach	to	vers	行き先:
+Fahrt ansehen	View trip	Voir le trajet	便の詳細
+pünktlich	on time	à l’heure	定刻
++# Min. verspätet	+# min late	+# min de retard	#分遅れ
+# Min. früher	# min early	# min d’avance	#分早発
+fällt aus	cancelled	supprimé	運休
+nur Fahrplan	timetable only	horaire théorique	時刻表のみ
+teilweise nur Fahrplan	partly timetable only	en partie théorique	一部は時刻表のみ
+Anschluss gefährdet	connection at risk	correspondance menacée	接続に注意
+knapper Umstieg	tight transfer	correspondance juste	乗り換え時間が短い
+statt	instead of	au lieu de	本来
+direkt	direct	direct	直通
+# Umstieg	# change	# correspondance	乗り換え#回
+# Umstiege	# changes	# correspondances	乗り換え#回
+Ab	Dep.	Dép.	発
+Richtung	towards	direction	行き先
+Fahrzeit # Min.	Travel time # min	Durée # min	所要時間#分
+Fahrzeit # Std. # Min.	Travel time # h # min	Durée # h # min	所要時間#時間#分
+Fahrrad erlaubt	bikes allowed	vélos autorisés	自転車持ち込み可
+keine Fahrradmitnahme angegeben	no bike carriage stated	transport de vélos non indiqué	自転車持ち込みの表示なし
+Rollstuhl: ja	Wheelchair: yes	Fauteuil roulant : oui	車いす: 可
+Rollstuhl: teilweise	Wheelchair: partly	Fauteuil roulant : en partie	車いす: 一部可
+Rollstuhl: nein	Wheelchair: no	Fauteuil roulant : non	車いす: 不可
+Zwischenhalte (#)	Intermediate stops (#)	Arrêts intermédiaires (#)	途中停車(#)
+Mehr dazu	More	En savoir plus	詳細
+Zum Anbieter	To the operator	Vers le transporteur	運行会社へ
+Fahrt neu laden	Reload trip	Actualiser le trajet	便を再読み込み
+Frühere	Earlier	Plus tôt	前の便
+Spätere	Later	Plus tard	後の便
+Keine Verbindung gefunden. Probier eine andere Zeit, mehr Umstiege oder alle Verkehrsmittel.	No connection found. Try another time, more changes or all transport modes.	Aucun itinéraire trouvé. Essaie une autre heure, plus de correspondances ou tous les moyens de transport.	経路が見つかりません。時間を変えるか、乗り換え回数や交通手段を増やしてください。
+Umstieg in	Change at	Correspondance à	乗り換え:
+(geplant # Min.)	(planned # min)	(prévu # min)	(予定#分)
+– knapp	– tight	– juste	– 余裕なし
+– Anschluss wird voraussichtlich nicht erreicht	– the connection will probably be missed	– la correspondance sera probablement manquée	– 接続に間に合わない見込み
+Fußweg # Min.	Walk # min	Marche # min	徒歩#分
+In den Kalender (ICS)	Add to calendar (ICS)	Ajouter au calendrier (ICS)	カレンダーに追加(ICS)
+Reise als Datei	Journey as a file	Voyage en fichier	旅程をファイルに保存
+Fahrplandaten:	Timetable data:	Données horaires :	時刻表データ:
+Transitous und seine Datenquellen	Transitous and its data sources	Transitous et ses sources	Transitousとそのデータソース
+· Karten- und Wegedaten	· Map and routing data	· Données cartographiques	・地図・経路データ
+© OpenStreetMap-Mitwirkende	© OpenStreetMap contributors	© les contributeurs d’OpenStreetMap	© OpenStreetMapの貢献者
+. Alle Angaben ohne Gewähr.	. All information without guarantee.	. Informations sans garantie.	。情報の正確性は保証されません。
+An Transitous fragt unser Server nach Start, Ziel und Zeit – ohne dein Konto und ohne deine IP-Adresse.	Our server asks Transitous for origin, destination and time – without your account or IP address.	Notre serveur interroge Transitous avec départ, arrivée et heure – sans ton compte ni ton adresse IP.	当サーバーが出発地・目的地・時刻をTransitousに問い合わせます。アカウントやIPアドレスは送りません。
+Bitte einen Start eingeben.	Please enter a starting point.	Saisis un point de départ.	出発地を入力してください。
+Bitte ein Ziel eingeben.	Please enter a destination.	Saisis une destination.	目的地を入力してください。
+Bitte eine Haltestelle eingeben.	Please enter a stop.	Saisis un arrêt.	停留所を入力してください。
+Start und Ziel sind derselbe Halt.	Origin and destination are the same stop.	Le départ et l’arrivée sont identiques.	出発地と目的地が同じです。
+Datum oder Uhrzeit ist ungültig.	Invalid date or time.	Date ou heure invalide.	日付または時刻が無効です。
+Bitte ein Datum zwischen letzter Woche und gut einem Jahr voraus wählen.	Please choose a date between last week and a little over a year ahead.	Choisis une date entre la semaine dernière et un peu plus d’un an.	先週から約1年先までの日付を選んでください。
+Die Fahrplanquelle ist gerade überlastet. Bitte versuch es in einigen Minuten noch einmal.	The timetable source is overloaded. Please try again in a few minutes.	La source d’horaires est surchargée. Réessaie dans quelques minutes.	時刻表の提供元が混雑しています。数分後にお試しください。
+Die Fahrplanquelle ist gerade nicht erreichbar. Bitte versuch es später noch einmal.	The timetable source cannot be reached. Please try again later.	La source d’horaires est injoignable. Réessaie plus tard.	時刻表の提供元に接続できません。後でお試しください。
+Die Fahrplanquelle hat eine unbrauchbare Antwort geschickt.	The timetable source sent an unusable answer.	La source d’horaires a envoyé une réponse inutilisable.	時刻表の提供元から無効な応答がありました。
+Dazu kennt die Quelle nichts (Haltestelle oder Fahrt nicht mehr vorhanden).	The source knows nothing about this (stop or trip no longer exists).	La source ne connaît pas cet élément (arrêt ou trajet disparu).	該当する情報がありません(停留所か便が存在しません)。
+Zu dieser Fahrt gibt es keine Angaben mehr.	There is no information about this trip any more.	Plus d’informations sur ce trajet.	この便の情報はありません。
+Diese Angaben sind nicht mehr gültig – bitte neu suchen.	This data is no longer valid – please search again.	Ces données ne sont plus valables – relance la recherche.	この情報は無効です。もう一度検索してください。
+Dein Tageskontingent für die Fahrplansuche ist aufgebraucht. Morgen geht es weiter.	Your daily timetable quota is used up. It continues tomorrow.	Ton quota quotidien est épuisé. Ça reprend demain.	本日の検索回数の上限に達しました。明日また利用できます。
+Zu viele Abfragen – bitte eine Minute warten.	Too many requests – please wait a minute.	Trop de requêtes – patiente une minute.	リクエストが多すぎます。1分お待ちください。
+Die gemeinsame Tagesgrenze der Fahrplansuche ist erreicht. Morgen geht es weiter.	The shared daily limit of the timetable search is reached. It continues tomorrow.	La limite quotidienne commune est atteinte. Ça reprend demain.	本日の全体上限に達しました。明日また利用できます。
+Gerade fragen sehr viele – bitte eine Minute warten.	Very many people are searching – please wait a minute.	Beaucoup de recherches en cours – patiente une minute.	現在混雑しています。1分お待ちください。
+Die Adresse der Webseite ist nicht eingestellt. Ohne sie fragen wir die Quelle nicht ab – bitte sag dem Team Bescheid.	The website address is not configured. Without it we do not query the source – please tell the team.	L’adresse du site n’est pas configurée. Sans elle, nous n’interrogeons pas la source – préviens l’équipe.	ウェブサイトのアドレスが未設定のため問い合わせできません。チームにご連絡ください。
+GhostPlaner	GhostPlaner	GhostPlaner	GhostPlaner
+Fahrplansuche ist eingeschaltet	Timetable search is switched on	La recherche d’horaires est activée	時刻表検索を有効にする
+Seite:	Page:	Page :	ページ:
+Abrufe:	Requests:	Requêtes :	リクエスト:
+Davon Verbindungssuchen:	Of which connection searches:	Dont recherches d’itinéraires :	うち経路検索:
+Antworten aus dem Zwischenspeicher zählen nicht.	Cached answers do not count.	Les réponses en cache ne comptent pas.	キャッシュからの応答は数えません。
+Keine Pause.	No pause.	Aucune pause.	一時停止なし。
+Kennung bei Abrufen:	Identifier sent with requests:	Identifiant envoyé :	問い合わせ時の識別子:
+Die Fahrplansuche einstellen geht nur mit einer Anmeldung mit Zwei-Faktor.	Changing the timetable search needs a two-factor sign-in.	Régler la recherche d’horaires exige une connexion à deux facteurs.	設定の変更には2要素認証でのログインが必要です。
+Viele Verkehrsunternehmen melden nichts zu Fahrrad und Barrierefreiheit. Such auch einmal ohne diese Häkchen.	Many transport companies report nothing about bikes and accessibility. Also try searching without these boxes.	Beaucoup de transporteurs n’indiquent rien sur les vélos et l’accessibilité. Essaie aussi sans ces cases.	多くの運行会社は自転車やバリアフリーの情報を提供していません。チェックを外した検索も試してください。
+GhostPlaner nutzen: eigene Pläne, Kosten, Aufgaben und Bahn-Suche	Use GhostPlaner: own plans, costs, tasks and rail search	Utiliser GhostPlaner : plans, coûts, tâches et recherche de trains	GhostPlanerの利用: 自分の計画・費用・タスク・鉄道検索
+Die Fahrplanquelle macht gerade eine Pause. Bitte versuch es später noch einmal.	The timetable source is taking a break. Please try again later.	La source d’horaires fait une pause. Réessaie plus tard.	時刻表の提供元が一時停止中です。後でお試しください。
+Die Fahrplanquelle ist noch nicht eingerichtet – bitte sag dem Team Bescheid.	The timetable source is not set up yet – please tell the team.	La source d’horaires n’est pas encore configurée – préviens l’équipe.	時刻表の提供元が未設定です。チームにご連絡ください。
+Die Fahrplanquelle braucht gerade zu lange. Bitte versuch es gleich noch einmal.	The timetable source is taking too long. Please try again shortly.	La source d’horaires met trop de temps. Réessaie dans un instant.	提供元の応答が遅すぎます。少し後でお試しください。
+Gerade laufen mehrere Abfragen – bitte gleich noch einmal versuchen.	Several requests are running – please try again shortly.	Plusieurs requêtes sont en cours – réessaie dans un instant.	複数の問い合わせを処理中です。少し後でお試しください。
+Die Fahrplansuche ist gerade nicht möglich (Zwischenablage nicht beschreibbar).	Timetable search is not possible right now (cache not writable).	La recherche d’horaires est impossible pour le moment (cache non inscriptible).	現在検索できません(キャッシュに書き込めません)。
+Unser Server fragt unseren eigenen Fahrplanserver nach Start, Ziel und Zeit – ohne dein Konto und ohne deine IP-Adresse.	Our server asks our own timetable server for origin, destination and time – without your account or IP address.	Notre serveur interroge notre propre serveur d’horaires avec départ, arrivée et heure – sans ton compte ni ton adresse IP.	当サーバーが自前の時刻表サーバーに出発地・目的地・時刻を問い合わせます。アカウントやIPアドレスは送りません。
+Unser Server fragt unseren eigenen Fahrplanserver nach Start, Ziel und Zeit	Our server asks our own timetable server for origin, destination and time	Notre serveur interroge notre propre serveur d’horaires avec départ, arrivée et heure	当サーバーが自前の時刻表サーバーに出発地・目的地・時刻を問い合わせます
+An Transitous fragt unser Server nach Start, Ziel und Zeit	Our server asks Transitous for origin, destination and time	Notre serveur interroge Transitous avec départ, arrivée et heure	当サーバーが出発地・目的地・時刻をTransitousに問い合わせます
+– ohne dein Konto und ohne deine IP-Adresse.	– without your account or IP address.	– sans ton compte ni ton adresse IP.	。アカウントやIPアドレスは送りません。
+Erst nach Zusage von Transitous einschalten.	Switch on only after Transitous has agreed.	N’activer qu’après l’accord de Transitous.	Transitousの承諾を得てから有効にしてください。
+Transitous erlaubt nur nicht kommerzielle, quelloffene Nutzung.	Transitous only allows non-commercial, open-source use.	Transitous n’autorise qu’un usage non commercial et open source.	Transitousは非営利かつオープンソースの利用のみ許可しています。
+Eigener Server (MOTIS)	Own server (MOTIS)	Serveur propre (MOTIS)	自前のサーバー(MOTIS)
+Adresse des eigenen Servers (https:// oder http://127.0.0.1:Port)	Address of your own server (https:// or http://127.0.0.1:port)	Adresse du serveur propre (https:// ou http://127.0.0.1:port)	自前サーバーのアドレス(https:// または http://127.0.0.1:ポート)
+Quellen- und Lizenzhinweis der Daten (Pflicht)	Source and licence notice for the data (required)	Mention de source et de licence des données (obligatoire)	データの出典・ライセンス表記(必須)
+Link zum Lizenzhinweis (https)	Link to the licence notice (https)	Lien vers la mention de licence (https)	ライセンス表記へのリンク(https)
+Zurzeit gilt der Wert aus der Server-Umgebung.	The value from the server environment applies.	La valeur de l’environnement du serveur s’applique.	現在はサーバー環境の値が使われています。
+Adresse und Lizenzhinweis eines eigenen Servers trägt nur RootAdmin ein.	Only RootAdmin can enter the address and licence notice of an own server.	Seul RootAdmin saisit l’adresse et la mention de licence d’un serveur propre.	自前サーバーの設定はRootAdminのみ可能です。
+Für den eigenen Server fehlen Adresse oder Lizenzhinweis. Es wird nicht abgefragt.	The own server lacks an address or licence notice. Nothing is queried.	Adresse ou mention de licence manquante pour le serveur propre. Aucune requête.	アドレスまたはライセンス表記がないため問い合わせません。
+Vorschläge beim Tippen:	Suggestions while typing:	Suggestions pendant la saisie :	入力中の候補:
+Die Quelle hat unsere Abfragen abgewiesen (401/403). Bitte beim Betreiber klären. Pause bis	The source rejected our requests (401/403). Please clarify with the operator. Paused until	La source a refusé nos requêtes (401/403). À clarifier avec l’exploitant. Pause jusqu’au	提供元に拒否されました(401/403)。運営者に確認してください。一時停止:
+Die Adresse muss mit https:// beginnen oder auf 127.0.0.1 mit Port zeigen.	The address must start with https:// or point to 127.0.0.1 with a port.	L’adresse doit commencer par https:// ou pointer vers 127.0.0.1 avec un port.	アドレスはhttps://で始まるか、127.0.0.1とポートを指定してください。
+Der Link zum Lizenzhinweis muss mit https:// beginnen.	The licence link must start with https://.	Le lien de licence doit commencer par https://.	ライセンスのリンクはhttps://で始めてください。
+Pause bis	Paused until	Pause jusqu’au	一時停止:

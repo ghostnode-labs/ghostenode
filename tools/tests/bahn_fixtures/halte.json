@@ -1,0 +1,138 @@
+[
+ {
+  "type": "STOP",
+  "name": "Köln Hbf",
+  "id": "at-Railway-Current-Reference-Data-2027_de:05315:11201:7:72",
+  "lat": 50.943134,
+  "lon": 6.95809,
+  "level": 1.0,
+  "country": "DE",
+  "zip": "50667",
+  "tz": "Europe/Berlin",
+  "areas": [
+   {
+    "name": "Deutschland",
+    "adminLevel": 2.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Nordrhein-Westfalen",
+    "adminLevel": 4.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Köln",
+    "adminLevel": 6.0,
+    "matched": false,
+    "unique": true,
+    "default": true
+   }
+  ],
+  "score": -28.9133243560791,
+  "modes": [
+   "HIGHSPEED_RAIL",
+   "LONG_DISTANCE",
+   "COACH",
+   "NIGHT_RAIL",
+   "REGIONAL_RAIL",
+   "SUBURBAN",
+   "TRAM",
+   "BUS"
+  ],
+  "importance": 0.0408095046877861
+ },
+ {
+  "type": "STOP",
+  "name": "Bonn Hauptbahnhof",
+  "id": "at-Railway-Current-Reference-Data-2027_de:05314:61101:7:71",
+  "lat": 50.731956000000004,
+  "lon": 7.0973644,
+  "level": 0.0,
+  "country": "DE",
+  "zip": "53111",
+  "tz": "Europe/Berlin",
+  "areas": [
+   {
+    "name": "Deutschland",
+    "adminLevel": 2.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Nordrhein-Westfalen",
+    "adminLevel": 4.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Bonn",
+    "adminLevel": 6.0,
+    "matched": false,
+    "unique": true,
+    "default": true
+   }
+  ],
+  "score": -24.628175735473633,
+  "modes": [
+   "HIGHSPEED_RAIL",
+   "LONG_DISTANCE",
+   "NIGHT_RAIL",
+   "REGIONAL_RAIL",
+   "SUBURBAN",
+   "TRAM",
+   "BUS"
+  ],
+  "importance": 0.012073597870767117
+ },
+ {
+  "type": "STOP",
+  "name": "AACHEN Hauptbahnhof",
+  "id": "be-sncb_8015345",
+  "lat": 50.76776,
+  "lon": 6.0913900000000005,
+  "level": 1.0,
+  "country": "DE",
+  "zip": "52064",
+  "tz": "Europe/Berlin",
+  "areas": [
+   {
+    "name": "Deutschland",
+    "adminLevel": 2.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Nordrhein-Westfalen",
+    "adminLevel": 4.0,
+    "matched": false,
+    "unique": false,
+    "default": false
+   },
+   {
+    "name": "Aachen",
+    "adminLevel": 8.0,
+    "matched": false,
+    "unique": true,
+    "default": true
+   }
+  ],
+  "score": -24.577152252197266,
+  "modes": [
+   "HIGHSPEED_RAIL",
+   "LONG_DISTANCE",
+   "NIGHT_RAIL",
+   "REGIONAL_RAIL",
+   "SUBURBAN",
+   "BUS",
+   "ODM"
+  ],
+  "importance": 0.014595397748053074
+ }
+]
