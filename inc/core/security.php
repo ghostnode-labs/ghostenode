@@ -201,7 +201,7 @@ function totp_code(string $secret_b32, int $step): string {
 /** Code prüfen (±30 s Toleranz). Liefert den Zeitschritt oder 0. */
 function totp_verify(string $secret_b32, string $code): int {
     $code = preg_replace('/\D/', '', $code);
-    if (strlen($code) !== 6) return 0;
+    if (strlen($code) !== 6 || strlen(base32_decode($secret_b32)) < 10) return 0;   // ohne brauchbares Geheimnis (mind. 80 Bit) gilt kein Code
     $now = intdiv(time(), 30);
     for ($d = -1; $d <= 1; $d++) if (hash_equals(totp_code($secret_b32, $now + $d), $code)) return $now + $d;
     return 0;
@@ -320,7 +320,9 @@ function totp_check_login(array $u, string $code): string {
     $GLOBALS['__totp_braked'] = !auth_2fa_claim($uid);   // vorab gezählt; gebremst: gar nicht erst prüfen
     if ($GLOBALS['__totp_braked']) return '';
     if (preg_match('/^\d{3}\s?\d{3}$/', $code)) {
-        $step = totp_verify(totp_secret_of($u), $code);
+        $sec = totp_secret_of($u);
+        if ($sec === '' && ($u['totp_secret'] ?? '') !== '') error_log('2FA: Geheimnis von Konto ' . $uid . ' nicht lesbar (Schlüsseldatei in data/ prüfen) – Anmeldung mit Code nicht möglich, Wiederherstellungscode oder „tools/login.php 2fa-aus“.');
+        $step = totp_verify($sec, $code);
         if (!$step || $step <= (int)setting('totp_last_' . $u['id'], '0')) { auth_2fa_warn($uid); return ''; }   // kein zweimal benutzter Code
         auth_2fa_release($uid);
         set_setting('totp_last_' . $u['id'], (string)$step);

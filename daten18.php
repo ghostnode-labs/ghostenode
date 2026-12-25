@@ -160,6 +160,12 @@ body.a94{padding:0;display:block}
 <p class="a94-muted">Der Inhalt bleibt bis zur Entscheidung erhalten, höchstens 90 Tage, auch wenn du ihn löschst. Bei „möglicherweise minderjährig“ wird nie eine Bildkopie angelegt: nur ein Nachweis ohne Bild (Prüfsumme, Typ, Größe). Ohne Entscheidung wird das Original nach 7 Tagen gelöscht, außer eine Behörde ist verständigt.</p>
 </section>
 <?php endif; ?>
+<?php if ($v18): ?>
+<section class="a94-card sz-m" data-no-i18n>
+    <h2>GhostBot auf Discord</h2>
+    <p class="a94-muted">Ansehen und löschen kannst du dort mit <b>/meine-daten</b>; Angaben aus dem geschützten Bereich zeigt der Befehl nur in einem altersbeschränkten Kanal nach der Verifizierung. Beim Löschen bleiben: deine Pause „Rot“ (bis du sie selbst aufhebst), eine laufende Safeword-Pause (bis sie endet), die Zuordnung der vom Bot vergebenen Rolle (solange du sie hast) und das Protokoll der Moderation (höchstens 12 Monate und 200 Einträge).</p>
+</section>
+<?php endif; ?>
 <section class="a94-card sz-xl">
     <p class="a94-muted" style="margin:0"><?php if ($v18): ?><a href="regeln18.php">Community-Regeln 18+</a> · <a href="chat18.php">18+ GhostChat-Räume</a> · <?php endif; ?><a href="me.php#age">Altersstatus in „Mein Bereich“</a> · Daten in der App: VRC Nexus → 18+ → 18+-Zentrale → Export & Löschen.</p>
 </section>

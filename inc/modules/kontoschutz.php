@@ -224,21 +224,26 @@ function ks_note(int $uid, array $kinds, array $before, bool $link): void {
     $snap = $before;
     $token = '';
     if ($link) {
-        $cases = ks_open_cases($uid);
-        $last = $cases ? end($cases) : null;
-        // ein Vorgang verlängert sich mit jeder Änderung, aber nie über 14 Tage; reicht die Zeit nicht mehr für 72 h, beginnt ein neuer
-        if ($last && (int)$last['created'] + KS_MAX_AGE >= $now + KS_UNDO) {
-            $caseId = (int)$last['id'];
-            $db->prepare('UPDATE acc_cases SET expires = ? WHERE id = ?')->execute([$now + KS_UNDO, $caseId]);   // nur verlängern
-            $db->prepare("UPDATE acc_changes SET token_expires = ? WHERE case_id = ? AND token_hash <> ''")->execute([$now + KS_UNDO, $caseId]);
-        } else {
-            $db->prepare("INSERT INTO acc_cases (user_id, created, expires, state, snapshot) VALUES (?, ?, ?, 'open', ?)")
-               ->execute([$uid, $now, $now + KS_UNDO, crypto_encrypt('konto-undo', $before)]);
-            $caseId = (int)$db->lastInsertId();
+        try {
+            $cases = ks_open_cases($uid);
+            $last = $cases ? end($cases) : null;
+            // ein Vorgang verlängert sich mit jeder Änderung, aber nie über 14 Tage; reicht die Zeit nicht mehr für 72 h, beginnt ein neuer
+            if ($last && (int)$last['created'] + KS_MAX_AGE >= $now + KS_UNDO) {
+                $caseId = (int)$last['id'];
+                $db->prepare('UPDATE acc_cases SET expires = ? WHERE id = ?')->execute([$now + KS_UNDO, $caseId]);   // nur verlängern
+                $db->prepare("UPDATE acc_changes SET token_expires = ? WHERE case_id = ? AND token_hash <> ''")->execute([$now + KS_UNDO, $caseId]);
+            } else {
+                $db->prepare("INSERT INTO acc_cases (user_id, created, expires, state, snapshot) VALUES (?, ?, ?, 'open', ?)")
+                   ->execute([$uid, $now, $now + KS_UNDO, crypto_encrypt('konto-undo', $before)]);
+                $caseId = (int)$db->lastInsertId();
+            }
+            $first = ks_open_cases($uid)[0] ?? null;
+            $snap = ($first ? crypto_decrypt('konto-undo', (string)$first['snapshot']) : null) ?: $before;
+            $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        } catch (CryptoUnavailable $e) {   // ohne Verschlüsselung kein Rückgängig-Vorgang – benachrichtigt wird trotzdem
+            error_log('kontoschutz: ' . $e->getMessage());
+            $caseId = 0; $snap = $before; $token = '';
         }
-        $first = ks_open_cases($uid)[0] ?? null;
-        $snap = ($first ? crypto_decrypt('konto-undo', (string)$first['snapshot']) : null) ?: $before;
-        $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
     }
     // E-Mail-Kontingent je Art (vor dem Eintragen gezählt): 'normal', 'last' (die letzte der Art, mit Hinweis) oder 'none'
     $n = $db->prepare('SELECT kind FROM acc_changes WHERE user_id = ? AND created > ?');

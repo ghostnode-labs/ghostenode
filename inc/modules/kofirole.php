@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Ko-fi-Spende → Dank-Abzeichen „Supporter“ für 1 Monat (freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung – keine Rechte, keine Vorteile;
+ * Ko-fi-Spende → Dank-Abzeichen „Supporter“ für 1 Monat (freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung – keine Rechte, keine Vorteile auf der Webseite; Dankeschön nur auf Discord: Rolle + Kanal, Besitzerin 2026-12-25;
  * eigene Umsetzung für GhostNode; Ko-fi-Webhook-Felder nach der öffentlichen
  * Ko-fi-Dokumentation „Webhooks“ – kein fremder Code).
  *
