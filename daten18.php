@@ -157,7 +157,7 @@ body.a94{padding:0;display:block}
 <?php if (setting('gwf_on', '0') === '1'): ?>
 <section class="a94-card sz-m"><h2>Meldungen in „Beiträge“</h2>
 <p class="a94-muted">Wird ein Beitrag gemeldet, speichern wir Quelle, Nummer, Konto, Grund, Notiz und Zeitpunkte. Die 18+-Moderation sieht dabei beide Kontonamen (GhostSocials und Webseite).</p>
-<p class="a94-muted">Der Inhalt bleibt bis zur Entscheidung erhalten, höchstens 90 Tage, auch wenn du ihn löschst. Bei „möglicherweise minderjährig“ wird nie eine Bildkopie angelegt: nur ein Nachweis ohne Bild (Prüfsumme, Typ, Größe). Ohne Entscheidung wird das Original nach 7 Tagen gelöscht, außer eine Behörde ist verständigt. In den Sicherungen des Servers können gemeldete Inhalte bis zu deren Ablauf stehen. Bei gemeldeten Beiträgen gilt diese Ablage auch ohne deine eigene Freigabe.</p>
+<p class="a94-muted">Der Inhalt bleibt bis zur Entscheidung erhalten, höchstens 90 Tage, auch wenn du ihn löschst. Bei „möglicherweise minderjährig“ wird nie eine Bildkopie angelegt: nur ein Nachweis ohne Bild (Prüfsumme, Typ, Größe). Ohne Entscheidung wird das Original nach 7 Tagen gelöscht, außer eine Behörde ist verständigt. In den Sicherungen des Servers können gemeldete Inhalte bis zu deren Ablauf stehen. Bei gemeldeten Beiträgen gilt diese Ablage auch ohne deine eigene Freigabe. Löschst du selbst einen Community-Beitrag, zu dem „möglicherweise minderjährig“ offen ist, ist er sofort für alle weg; das Original wird erst nach der Frist von 7 Tagen endgültig gelöscht.</p>
 </section>
 <?php endif; ?>
 <?php if ($v18): ?>

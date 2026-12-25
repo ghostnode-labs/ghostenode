@@ -791,6 +791,9 @@ function nc_mod_queue(array $who): array {
     $pending = $db->query("SELECT * FROM comm_posts WHERE status = 'pending' AND room_id IN ($pub)$sfw ORDER BY id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
     $media = $db->query("SELECT id, owner, mime, size, rating, created FROM comm_media WHERE status = 'pending'$sfw ORDER BY created LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
     if (!$m18) { $ok = fn(array $x) => !nc_post_is18($x); $reports = array_values(array_filter($reports, $ok)); $pending = array_values(array_filter($pending, $ok)); }
+    require_once __DIR__ . '/gwfmod.php';   // gemeldete Beiträge, die die moderierende Person selbst betreffen, fehlen für sie ganz
+    $reports = array_values(array_filter($reports, fn(array $x) => !gwf_comm_own($who, (int)$x['post_id'])));
+    $pending = array_values(array_filter($pending, fn(array $x) => !gwf_comm_own($who, (int)$x['id'])));
     $sanctions = $db->query('SELECT * FROM comm_sanctions WHERE banned = 1 OR mute_until > ' . time())->fetchAll(PDO::FETCH_ASSOC);
     $log = $db->query("SELECT * FROM warn_log WHERE action LIKE 'Mod:%' ORDER BY id DESC LIMIT " . ($m18 ? 200 : 600))->fetchAll(PDO::FETCH_ASSOC);
     if (!$m18) $log = array_slice(nc_log_sfw($log), 0, 200);

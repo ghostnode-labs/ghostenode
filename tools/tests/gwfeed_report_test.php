@@ -287,6 +287,12 @@ t(str_contains($h2, 'noch nicht versiegelt') && str_contains($h2, 'name="do" val
 $pub = sodium_crypto_box_keypair(); file_put_contents("$tmp/beweis.pub", base64_encode(sodium_crypto_box_publickey($pub)) . "\n"); putenv("GN_BEWEIS_PUB=$tmp/beweis.pub");
 $first = $ev(); admin_gwf_post('gwf_mod', ['do' => 'seal', 'id' => $r1], $as($M));
 t((int)$ev()['sealed_at'] > 0 && $ev()['authority_at'] === $first['authority_at'] && $ev()['authority_by'] === $first['authority_by'] && $seals() === 1, '… versiegelt mit eigenem Protokolleintrag, „Behörde verständigt“ unverändert');
+// G1: „Verdacht bestätigen“ ohne CSRF-Marke
+$db->prepare('INSERT OR IGNORE INTO gwf_report_block (user_id, by_id, at) VALUES (?, 0, ?)')->execute([$D, time()]);
+$V = $post($vB, 'Testbeitrag CSRF', $now - 30); $rep($D, 'comm', $V, 'minor'); $vr = $rid('comm', $V);
+$r = $post_(['tab' => 'meld18', 'action' => 'gwf_mod', 'do' => 'confirm', 'id' => $vr], $M);
+t($r[0] >= 300 && !gwf_evidence_row('comm', $V) && $cst($V) === 'visible', "G1: „confirm“ ohne CSRF-Marke abgelehnt (HTTP {$r[0]})");
+$db->exec('DELETE FROM gwf_report_block');
 // Gegenprobe: dieselbe Anfrage mit Sitzung und CSRF-Marke wirkt (die Ablehnung oben lag also an der Marke)
 $g = $get('/admin.php?tab=meld18', $M);
 preg_match_all('/^Set-Cookie: ([^;\r\n]+)/mi', $g[2], $ck); preg_match('/name="_csrf" value="([^"]+)"/', $g[1], $tk);
@@ -363,8 +369,20 @@ $reset(); gwf_share_set($as($M), 'comm', true, true); $enter($SU); $vM = $vidOf(
 $O1 = $post($vM, 'Testbeitrag O1', $now - 40); $O2 = $post($vB, 'Testbeitrag O2', $now - 39);
 $rep($A, 'comm', $O1, 'consent', 'Notiz an andere'); $rep($M, 'comm', $O2, 'other'); $o1 = $rid('comm', $O1); $o2 = $rid('comm', $O2);
 $u = $as($M); $h = admin_gwf_html($u);
-t(throws(fn() => gwf_decide($u, $o1, 'show'), '/jemand anderes/') && throws(fn() => gwf_decide($u, $o2, 'hide'), '/jemand anderes/') && throws(fn() => gwf_reporter_block($u, $o1), '/jemand anderes/') && $cst($O1) === 'hidden', '18+-Moderation entscheidet nie über eigene Beiträge oder eigene Meldungen');
-t(!str_contains($h, 'Notiz an andere') && !str_contains($h, 'value="show"') && str_contains($h, GWF_OWN_TEXT), '… Karte ohne Knöpfe und ohne Notizen zum eigenen Beitrag');
+$msg = function (callable $f): string { try { $f(); return ''; } catch (GwfError $e) { return $e->getMessage() . '|' . $e->getCode(); } };
+t($msg(fn() => gwf_decide($u, $o1, 'show')) === $msg(fn() => gwf_decide($u, 999999, 'show')) && $msg(fn() => gwf_decide($u, $o2, 'hide')) === $msg(fn() => gwf_decide($u, 999999, 'hide'))
+    && $msg(fn() => gwf_reporter_block($u, $o1)) === $msg(fn() => gwf_reporter_block($u, 999999)) && $msg(fn() => gwf_authority($u, $o1, true)) === $msg(fn() => gwf_authority($u, 999999, true))
+    && $msg(fn() => gwf_seal_now($u, $o1)) === $msg(fn() => gwf_seal_now($u, 999999)) && $msg(fn() => gwf_confirm($u, $o1)) === $msg(fn() => gwf_confirm($u, 999999))
+    && gwf_mod_open($u, $o1) === null && $cst($O1) === 'hidden', 'V1: über die Nummer verhält sich ein eigener Fall wie einer, den es nicht gibt');
+$d = gwf_mod_data($u);
+t($d['open'] === [] && $d['hidden'] === [] && $d['authority'] === [] && gwf_open_count($u) === 0 && !str_contains($h, 'Notiz an andere') && !str_contains($h, 'Testbeitrag O') && !str_contains($h, 'name="id" value="' . $o1 . '"') && str_contains($h, 'Keine offenen Meldungen'), 'V1: Karte, Listen und Zähler ohne eigene Fälle');
+t(gwf_minor_open($u) === false && !str_contains(json_encode(nc_mod_queue(['vrc_id' => $vM, '_mod' => true, '_nsfw' => true, '_mod18' => true])['reports']), 'Testbeitrag O1'), '… auch ohne Erinnerung und nicht in der Community-Warteschlange');
+$seen_ = gwf_own_report_ids($u);
+$rows = log_query('event', ['hide_reports' => $seen_], 500)['rows']; $all = log_query('event', [], 500)['rows'];
+$tg = fn(array $r) => array_column($r, 'target');
+t(in_array('Meldung #' . $o1, $tg($all), true) && !in_array('Meldung #' . $o1, $tg($rows), true) && in_array($o2, $seen_, true) && gwf_own_report_ids($as($owner)) === [], '… und nicht im Protokoll (Besitzerin sieht alles)');
+t(count(gwf_mod_data($as($owner))['open']) === 2, 'Besitzerin sieht beide Fälle');
+$u = $as($M);
 $W = function (int $uid) use ($as): array { $as($uid); return nxweb_who($uid); };
 foreach (['unhide', 'approve', 'hide'] as $do) t(throws(fn() => nc_mod($W($M), $do, ['id' => (int)$O1]), '/jemand anderes/') && $cst($O1) === 'hidden', "… auch nicht über die Community-Moderation ($do)");
 $as($M); $web = ['vrc_id' => 'web', '_mod' => true, '_nsfw' => true, '_mod18' => true];

@@ -25,6 +25,7 @@ function admin_gwf_post(string $act, array $in, ?array $me = null): string {
         if ($do === 'unblock') return gwf_reporter_unblock($me, (string)($in['key'] ?? ''));
         if ($do === 'unlock') return gwf_share_unlock($me, $id);
         if ($do === 'seal') return gwf_seal_now($me, $id);
+        if ($do === 'confirm') return gwf_confirm($me, $id);
         if ($do === 'authority' || $do === 'authority_off') return gwf_authority($me, $id, $do === 'authority', (string)($in['case'] ?? ''));
         return gwf_decide($me, $id, $do, (int)($in['seen'] ?? 0));
     } catch (GwfError $e) { throw new InvalidArgumentException($e->getMessage()); }
@@ -146,9 +147,14 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
             . ($p['edited'] > $g['created'] ? ' · <b>nach der Meldung bearbeitet</b>' : '') . '</p>';
         if ($p['text'] !== '') $h .= '<p style="overflow-wrap:anywhere">' . nl2br(e(mb_substr($p['text'], 0, 500))) . '</p>';
         foreach ($p['media'] as $i => $m) $h .= '<a class="btn btn-sm" style="min-height:44px" href="admin.php?tab=meld18&amp;r=' . $g['id'] . '&amp;gwf_img=' . e($m) . '" target="_blank" rel="noopener noreferrer"' . ($minor ? ' onclick="return confirm(\'' . e(GWF_MINOR_HINT) . '\')"' : '') . '>Bild ' . ($i + 1) . ' ansehen</a> ';
+        if ($ev && (int)$ev['self_deleted']) $h .= '<p>Beitrag von der Person selbst gelöscht – für alle weg.</p>';
+        if ($g['src'] !== 'box' && $minor && gwf_confirmable($ev)) {
+            $rid = array_values(array_filter($g['reports'], fn($x) => $x['reason'] === 'minor'))[0]['id'];
+            $h .= '<p class="small">Diese Meldung wirkt noch nicht.</p>' . gwf_h_btn('confirm', $rid, 'Verdacht bestätigen', 'btn-gold', 'Beitrag ausblenden und die Frist zur Löschung beginnen?');
+        }
         $h .= '<ul>';
         foreach ($g['reports'] as $r) {
-            $h .= '<li style="overflow-wrap:anywhere">' . e(GWF_REPORT_REASONS[$r['reason']] ?? $r['reason']) . ' · ' . $when($r['created']) . ($r['by_blocked'] ? ' · <b>von gesperrter Person gemeldet</b>' : '') . ($r['note'] !== '' ? ' · „' . e($r['note']) . '“' : '')
+            $h .= '<li style="overflow-wrap:anywhere">' . e(GWF_REPORT_REASONS[$r['reason']] ?? $r['reason']) . ' · ' . $when($r['created']) . ($r['by_blocked'] ? ' · <b>von gesperrter Person gemeldet</b>' . ($r['more'] ? ' · weitere nicht gespeichert' : '') : '') . ($r['note'] !== '' ? ' · „' . e($r['note']) . '“' : '')
                 . ($r['dismissed'] ? ' <span class="muted small">(frühere Meldungen dieser Person ohne Befund: ' . $r['dismissed'] . ')</span>' : '')
                 . ($r['can_block'] ? gwf_h_btn('block', $r['id'], 'Melden dieser Person bremsen', '', 'Ihre Meldungen blenden dann nichts mehr sofort aus. Weiter?') : '') . '</li>';
         }
@@ -171,7 +177,7 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
             $state = $x['gone'] ? 'Original nicht mehr vorhanden' : 'Löschung angehalten · ' . ($x['src'] === 'social' ? 'Original bleibt in GhostSocials zurückgehalten (nicht versiegelt)'
                 : ['ja' => 'Original versiegelt, nur noch der Server-Betreiber (root) kann es lesen', 'alt' => 'versiegelt, zuletzt bestätigt am ' . $at . ', seitdem nicht bestätigt',
                     'fehlt' => 'Ablage fehlt' . ($at !== '' ? ' (zuletzt bestätigt am ' . $at . ')' : ''), 'nein' => 'noch nicht versiegelt'][$x['sealed']]);
-            $h .= '<div>' . e(GWF_SRC_LABEL[$x['src']] ?? $x['src']) . ' · ' . $when($x['at']) . ($x['case'] !== '' ? ' · Aktenzeichen ' . e($x['case']) : '') . ' · ' . $state
+            $h .= '<div>' . e(GWF_SRC_LABEL[$x['src']] ?? $x['src']) . ' · ' . $when($x['at']) . ($x['case'] !== '' ? ' · Aktenzeichen ' . e($x['case']) : '') . ($x['self_deleted'] ? ' · von der Person selbst gelöscht' : '') . ' · ' . $state
                 . ($x['sealed'] !== 'ja' && $x['src'] === 'comm' && !$x['own'] && !$x['gone'] ? gwf_h_btn('seal', $x['id'], 'Jetzt versiegeln') : '')
                 . ($x['own'] ? '' : gwf_h_btn('authority_off', $x['id'], 'Löschung wieder freigeben', '', 'Das Original wird dann gelöscht. Weiter?')) . '</div>';
         }

@@ -609,11 +609,12 @@ if act == "stand":   # Meldungen (stdin) + was der Server bestätigt → an die 
     meld, li, fertig = json.load(sys.stdin), lists() or {k: set() for k in LISTEN}, jload("GN_STRIP_ERLEDIGT", {})
     meld["gone"], meld["reopened"] = fertig.get("gone", []), fertig.get("reopened", [])
     try: da = os.listdir(sys.argv[4])
-    except OSError: da = []
-    meld["sealed"] = sorted(i for i in da if re.fullmatch(r"[0-9a-f]{24}", i) and os.path.isfile(os.path.join(ablage(i), "ok")))   # was wirklich daliegt
+    except FileNotFoundError: da = []
+    except OSError as e: da = None; print("Ablage nicht lesbar: %s" % e, file=sys.stderr)
+    if da is not None: meld["sealed"] = sorted(i for i in da if re.fullmatch(r"[0-9a-f]{24}", i) and os.path.isfile(os.path.join(ablage(i), "ok")))   # was wirklich daliegt; nicht lesbar: nichts behaupten
     ids = jload("GN_STRIP_IDS", {})
     meld["unbekannt"] = sorted(i for i in li["loeschen"] | li["freigegeben"] if not isinstance(ids.get(i), int))   # keine Zuordnung: nicht auffindbar
-    meld["geloescht"] = sorted(i for i in li["freigegeben"] if i in meld["gone"] and not os.path.lexists(ablage(i))) if sys.argv[5] == "1" else []
+    meld["geloescht"] = sorted(i for i in li["freigegeben"] if i in meld["gone"] and not os.path.lexists(ablage(i))) if sys.argv[5] == "1" and da is not None else []
     print(json.dumps(meld)); sys.exit(0)
 if act == "freigeben":   # nach „Behörde verständigt“ wieder freigegeben: auch die Ablage für root löschen
     for i in (lists() or {}).get("freigegeben", ()):

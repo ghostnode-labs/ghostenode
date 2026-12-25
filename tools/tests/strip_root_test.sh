@@ -214,6 +214,10 @@ mkdir -p "$DR_STRIP_BEWEIS/$H1"; printf x > "$DR_STRIP_BEWEIS/$H1/0-x"; chmod 50
 rm -f "$T/meldungen.alle"; ( strip_ctx; dr_strip_export )
 if [ "$(command id -u)" != 0 ]; then ! grep -q "\"geloescht\": \[\"$H1\"\]" "$T/meldungen.alle"; t $(( $? == 0 )) "nicht löschbar → nicht bestätigt"; fi
 chmod 700 "$DR_STRIP_BEWEIS"; rm -rf "$DR_STRIP_BEWEIS/$H1"; mkdir -p "$DR_STRIP_BEWEIS/$H1"; printf x > "$DR_STRIP_BEWEIS/$H1/0-x"
+# Ablage nicht lesbar (hier: statt des Ordners eine Datei): nichts über sie behaupten
+( strip_ctx; printf '{}' | DR_STRIP_BEWEIS=$M/gut.jpg; printf '{"reports":[],"files":{}}' | dr_strip_py stand "$DR_STRIP_DIR" "${APP_USER:-}" "$M/gut.jpg" 1 ) > "$T/stand.json"
+grep -q '"gone"' "$T/stand.json" && ! grep -q '"sealed"' "$T/stand.json" && grep -q '"geloescht": \[\]' "$T/stand.json"; t $(( $? == 0 )) "Lesefehler der Ablage: „sealed“ fehlt ganz, nichts wird als gelöscht bestätigt"
+( strip_ctx; printf '{"reports":[],"files":{}}' | dr_strip_py stand "$DR_STRIP_DIR" "${APP_USER:-}" "$T/gibtsnicht" 0 ) | grep -q '"sealed": \[\]'; t $(( $? == 0 )) "keine Ablage vorhanden: leere Liste"
 # M3: das Original ist im Darkroom schon weg (z. B. selbst gelöscht) – keine Ablage möglich, das wird gemeldet
 rm -rf "$DR_STRIP_BEWEIS/$H1"; rm -f "$T/meldungen.alle"; HALTEN=$(L "" "$Q" "$Q" "" "$Q"); ACT='{"ok":true,"archived":[],"restored":[],"deleted":[],"failed":[],"paths":[],"absent":[101]}'; ( strip_ctx; dr_strip_export )
 grep "\"gone\": \[\"$H1\"\]" "$T/meldungen.alle" | grep -q '"sealed": \[\]'; t $(( $? == 0 )) "Original schon weg, keine Ablage → „gone“ ohne „sealed“ an die Webseite"

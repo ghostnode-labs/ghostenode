@@ -24,7 +24,9 @@ function admin_logs_view(string $tab): void {
     $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
     $stream = $tab === 'adminaudit' ? 'audit' : 'event';
     $f = array_map(fn($v) => mb_substr(trim((string)$v), 0, 60), array_intersect_key($_GET, array_flip(['q', 'area', 'level', 'result', 'actor', 'from', 'to', 'page'])));
-    $r = log_query($stream, $f);
+    $own = [];
+    if (setting('gwf_schema', '0') !== '0' && ($me = current_user())) { require_once __DIR__ . '/../modules/gwfmod.php'; $own = gwf_own_report_ids($me); }
+    $r = log_query($stream, $f + ['hide_reports' => $own]);
     $nsfwOk = can('nsfw.view');
     echo '<style>.lg-f{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:0 0 12px}.lg-f label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--text-muted)}'
         . '.lg-f input,.lg-f select,.lg-f .btn{min-height:36px}.lg-tbl{width:100%;border-collapse:collapse;font-size:.85rem}.lg-tbl th,.lg-tbl td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--border-color);vertical-align:top}'

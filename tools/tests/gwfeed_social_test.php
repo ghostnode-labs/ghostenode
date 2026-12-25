@@ -453,8 +453,7 @@ $clean(); $blockA(); $db->exec('DELETE FROM inbox_mail');
 gwf_report_store($A, ['src' => 'comm', 'ref' => '999004', 'uid' => $M2], 'minor', '');
 $db->exec('UPDATE gwf_notify SET blocked_at = 0'); gwf_blocked_send();
 $to = fn(int $u) => (int)$db->query('SELECT COUNT(*) FROM gwf_notify WHERE user_id = ' . $u . ' AND blocked_at > 0')->fetchColumn();
-$mine = array_values(array_filter(gwf_mod_data($as($M2))['open'], fn($g) => $g['ref'] === '999004'))[0];
-t($to($M2) === 0 && $to($owner) === 1 && $mine['own'] && !$mine['reports'][0]['by_blocked'], 'betrifft es die betrachtende Person selbst: kein Hinweis, auch nicht in der Karte');
+t($to($M2) === 0 && $to($owner) === 1 && !array_filter(gwf_mod_data($as($M2))['open'], fn($g) => $g['ref'] === '999004'), 'betrifft es die betrachtende Person selbst: kein Hinweis, gar nicht in der Karte');
 $clean(); $blockA();
 for ($i = 1; $i <= GWF_BLOCKED_OPEN_MAX + 3; $i++) gwf_report_store($A, ['src' => 'comm', 'ref' => (string)(999100 + $i), 'uid' => $B], 'minor', '');
 t((int)$db->query('SELECT COUNT(*) FROM gwf_reports WHERE by_blocked = 1')->fetchColumn() === GWF_BLOCKED_OPEN_MAX, 'höchstens ' . GWF_BLOCKED_OPEN_MAX . ' offene je gesperrter Person');
@@ -471,6 +470,73 @@ gwf_report($as($A), 'social', '1001', 'minor'); gwf_report($as($A), 'social', '1
 $c = $calls('peer.report');
 t(count($c) === 2 && !array_filter($c, fn($x) => $x['hide'] !== false || $x['urgent'] !== false), 'M2: gesperrte Person → dort nur eine normale Meldung');
 $clean(); $db->exec('DELETE FROM gwf_report_block');
+
+// ---------- G1: „Verdacht bestätigen“ ----------
+require_once $root . '/inc/modules/nexusweb.php'; $W = function (int $uid) use ($as): array { $as($uid); return nxweb_who($uid); };
+$clean(); $db->exec('DELETE FROM inbox_mail'); $db->exec('DELETE FROM gwf_report_block'); $blockA();
+[$V1, $v1m] = $mk18('Testbeitrag BESTAETIGEN'); gwf_report($as($A), 'comm', $V1, 'minor');
+$rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '$V1'")->fetchColumn();
+$h = admin_gwf_html($as($owner));
+t(str_contains($h, 'name="do" value="confirm"') && str_contains($h, 'Verdacht bestätigen') && !str_contains($h, 'name="do" value="authority"'), 'G1: Knopf bei einer Meldung ohne Nachweis (Behörde noch nicht möglich)');
+$prev = $as($owner); $prev['preview'] = 'Rolle';
+t(throws(fn() => gwf_confirm($as($A), $rid)) && throws(fn() => gwf_confirm($as($NG), $rid)) && throws(fn() => gwf_confirm($prev, $rid)) && !gwf_evidence_row('comm', $V1), 'G1: nur die 18+-Moderation, nie in „Ansicht als Rolle“');
+$lg = fn() => (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = '18+-Meldung: Verdacht bestätigt'")->fetchColumn();
+$l0 = $lg(); admin_gwf_post('gwf_mod', ['do' => 'confirm', 'id' => $rid], $as($owner));
+$ev = gwf_evidence_row('comm', $V1);
+t($ev && (int)$ev['due'] > time() + (GWF_MINOR_DAYS - 1) * 86400 && isset(gwf_hidden_set('comm', true)[$V1]) && (string)nc_post_row((int)$V1)['status'] === 'hidden' && $lg() === $l0 + 1, 'G1: bestätigt → Nachweis, ausgeblendet, Frist, Protokoll');
+$h = admin_gwf_html($as($owner));
+t(!str_contains($h, 'name="do" value="confirm"') && str_contains($h, 'name="do" value="authority"') && throws(fn() => gwf_confirm($as($owner), $rid), '/schon/'), '… danach „Behörde verständigt“, kein zweites Bestätigen');
+$clean();
+for ($i = 1; $i <= GWF_REPORT_INSTANT_DAY; $i++) gwf_report_store($C, ['src' => 'strip', 'ref' => sprintf('%024x', 5000 + $i), 'uid' => $B], 'minor', '');
+gwf_report_store($C, ['src' => 'strip', 'ref' => $sid(2), 'uid' => $B], 'minor', '');
+$rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '" . $sid(2) . "'")->fetchColumn();
+t(!in_array($sid(2), gwf_strip_lists()['quelle'], true), '(Ausgangslage: über der Tagesgrenze)'); gwf_confirm($as($owner), $rid);
+t(in_array($sid(2), gwf_strip_lists()['quelle'], true) && in_array($sid(2), gwf_strip_lists()['nie'], true) && (int)gwf_evidence_row('strip', $sid(2))['due'] > time(), 'G1: auch bei gebremster Meldung wirkt es (Quelle, Frist)');
+
+// ---------- Selbstlöschung in der Community bei offenem „minderjährig“ ----------
+$clean(); $blockA();
+[$S1, $s1m] = $mk18('Testbeitrag SELBSTWEG');
+$db->prepare('INSERT OR IGNORE INTO gwf_report_block (user_id, by_id, at) VALUES (?, ?, ?)')->execute([$C, $owner, time()]); $db->exec('DELETE FROM gwf_report_block WHERE user_id = ' . $C);
+for ($i = 1; $i <= GWF_REPORT_INSTANT_DAY; $i++) gwf_report_store($C, ['src' => 'comm', 'ref' => (string)(990000 + $i), 'uid' => $B], 'minor', '');
+gwf_report($as($C), 'comm', $S1, 'minor');
+t((int)gwf_evidence_row('comm', $S1)['due'] === 0 && (string)nc_post_row((int)$S1)['status'] === 'visible', '(Ausgangslage: über der Tagesgrenze, noch sichtbar)');
+nc_delete($W($B), (int)$S1);
+$ev = gwf_evidence_row('comm', $S1);
+t((string)nc_post_row((int)$S1)['status'] === 'deleted' && (string)nc_post_row((int)$S1)['text'] !== '' && is_file(nc_dir() . '/' . $s1m . '.bin') && gwf_media($as($C), $s1m) === null && (int)$ev['due'] > time() && (int)$ev['self_deleted'] === 1,
+    'selbst gelöscht: für alle weg, das Original bleibt bis zur Frist');
+t(str_contains(admin_gwf_html($as($owner)), 'von der Person selbst gelöscht'), '… die Zentrale zeigt das so');
+$rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '$S1'")->fetchColumn();
+gwf_decide($as($owner), $rid, 'hide');
+t(is_file(nc_dir() . '/' . $s1m . '.bin'), '„dauerhaft ausblenden“ löscht das Original nicht früher');
+gwf_minor_expire(time() + GWF_MINOR_DAYS * 86400 + 5);
+t(!is_file(nc_dir() . '/' . $s1m . '.bin') && (string)nc_post_row((int)$S1)['text'] === '', 'nach der Frist endgültig weg');
+$clean(); $blockA();
+[$S2x, $s2m] = $mk18('Testbeitrag SELBSTWEG2'); gwf_report($as($A), 'comm', $S2x, 'minor');
+nc_delete($W($B), (int)$S2x);
+t(!is_file(nc_dir() . '/' . $s2m . '.bin') && !gwf_evidence_row('comm', $S2x), 'Meldung nur von gesperrter Person: beim Selbst-Löschen sofort weg');
+$clean(); $db->exec('DELETE FROM gwf_report_block');
+
+// ---------- schwerer Grund bleibt, „weitere nicht gespeichert“ ----------
+$blockA();
+for ($i = 1; $i <= GWF_BLOCKED_OPEN_MAX + 2; $i++) gwf_report_store($A, ['src' => 'comm', 'ref' => (string)(999200 + $i), 'uid' => $B], 'minor', '');
+t((int)$db->query('SELECT COUNT(*) FROM gwf_reports WHERE more = 1')->fetchColumn() === 1 && str_contains(admin_gwf_html($as($owner)), 'weitere nicht gespeichert'), 'über 20: ein Vermerk statt stillem Verwerfen');
+$clean();
+gwf_report_store($C, ['src' => 'comm', 'ref' => '999300', 'uid' => $B], 'minor', ''); gwf_report_store($C, ['src' => 'comm', 'ref' => '999300', 'uid' => $B], 'other', '');
+$db->exec('DELETE FROM gwf_report_block'); $blockA();
+gwf_report_store($A, ['src' => 'comm', 'ref' => '999301', 'uid' => $B], 'minor', ''); $db->exec('DELETE FROM gwf_report_block');
+gwf_report_store($A, ['src' => 'comm', 'ref' => '999301', 'uid' => $B], 'other', '');
+t($db->query("SELECT reason FROM gwf_reports WHERE ref = '999300'")->fetchColumn() === 'minor' && $db->query("SELECT reason FROM gwf_reports WHERE ref = '999301'")->fetchColumn() === 'minor', 'ein schwerer Grund wird nie herabgestuft');
+
+// ---------- Lesefehler der Ablage ----------
+$clean(); gwf_report($as($C), 'strip', $sid(2), 'minor');
+$rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '" . $sid(2) . "'")->fetchColumn();
+gwf_authority($as($owner), $rid, true, 'AZ 11');
+gwf_strip_inbound(['gone' => [$sid(2)], 'sealed' => []]);
+t((int)gwf_evidence_row('strip', $sid(2))['gone_at'] > 0, '(Ausgangslage: als „nicht mehr vorhanden“ vermerkt)');
+gwf_strip_inbound(['sealed' => [$sid(2)]]);
+$ev = gwf_evidence_row('strip', $sid(2));
+t((int)$ev['gone_at'] === 0 && (int)$ev['missing'] === 0 && (int)$ev['sealed_at'] > 0, 'bestätigte Ablage setzt „nicht mehr vorhanden“ zurück');
+$clean();
 
 // ---------- eigener Fall (B9) ----------
 $wipe();
