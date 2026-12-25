@@ -362,6 +362,19 @@ SPEC = {
     ("    rs_ok, rs_why = root_script_ok()\n    if not rs_ok:   # S2: keine Hintergrund-Läufe mit unsicherem Root-Script; Aufträge damit lehnt requests() mit Grund ab (sichtbar im Admin-Panel)\n"
      "        log('Root-Script unsicher – Hintergrund-Läufe und Aufträge damit gesperrt: ' + rs_why)\n"
      "        open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'root-script: ' + rs_why + '\\n')\n        requests(); sys.exit(1)\n", ''),
+    # 2026-12-25: Kontolöschung in den Diensten (kdl_tick)
+    ("# Kontolöschung in den Diensten (Block „gn-kontodienste“): jede Minute „ghostnode konto-dienste auto“ – holt fällige Lösch-Aufträge der Webseite\n"
+     "KDL_EVERY = 55; KDL_MARK = S + '/.konto-dienste-tick'\n"
+     "def kdl_tick(now=None):\n"
+     "    now = time.time() if now is None else now\n"
+     "    try:\n"
+     "        if now - os.path.getmtime(KDL_MARK) < KDL_EVERY: return False\n"
+     "    except FileNotFoundError: pass\n"
+     "    open(KDL_MARK, 'w').close(); os.utime(KDL_MARK, (now, now))\n"
+     "    subprocess.Popen(['bash', ROOT_SCRIPT, 'konto-dienste', 'auto'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)\n"
+     "    return True\n", ''),
+    ("    try: kdl_tick()\n"
+     "    except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'konto-dienste: ' + repr(e) + '\\n')\n", ''),
     # 2026-12-23: ntfy (GhostPush) in der Versionsprüfung
     ("'roundcube', 'rclone', 'ntfy')\n", "'roundcube', 'rclone')\n"),
     # 2026-12-13: 🎮 Spiel-Adresse ohne Port (dns_spiel_add/dns_spiel_check, SRV-Helfer)

@@ -1,0 +1,66 @@
+# Konto löschen: angeschlossene Dienste
+
+Stand: 25.12.2026. Was passiert in den Diensten, wenn jemand sein GhostNode-Konto löscht (Art. 17 DSGVO)?
+Webseite: `inc/modules/konto_loeschen.php`, `inc/modules/konto_dienste.php`. Server: `server/module/36-kontodienste.sh`
+(Block `gn-kontodienste`). Gelesen wurde der Quelltext der fest eingetragenen Versionen; kein Code übernommen.
+
+## Ablauf
+
+1. Die Webseite sperrt das Konto und legt im Schritt „dienste“ je Dienst **einen dauerhaften Auftrag** an (Tabelle
+   `konto_dienste`: Konto-Nummer, Dienst, beim Postfach die Adresse). Danach löscht sie ihre eigenen Daten – ohne auf einen Dienst zu warten.
+2. Der Server-Agent ruft jede Minute `ghostnode konto-dienste auto` auf. Das Skript holt fällige Aufträge
+   (`tools/konto-dienste.php export`), löscht und meldet jedes Ergebnis sofort zurück (`ack`).
+   GhostMail erledigt die Webseite selbst (Aufgabe „Mailcow-Abgleich“, alle 5 Minuten): Sie hat die lokale Mailcow-Schnittstelle ohnehin.
+3. Ergebnis je Auftrag: **erledigt** (Zeile weg) · **läuft noch** (in 2 Minuten wieder) · **Fehler** (Wiederholung nach 2 Minuten bis
+   6 Stunden, nach 14 Tagen „von Hand prüfen“) · **von Hand prüfen** (Zentrale → Benutzer, „Erneut versuchen“ / „Von Hand erledigt“).
+
+## Regeln
+
+- **Zuordnung nur über die feste Kennung** (OIDC-`sub` = Konto-Nummer) bzw. die eigene Zuordnung Konto → Postfach.
+  Gleicher Name oder gleiche Mail zählt nie. Nicht eindeutig → nichts löschen, zur Prüfung.
+- **Admin-, System- und Notfall-Konten** löscht das Skript nie. War die Person RootAdmin, entzieht der Rechte-Abgleich dem Dienst-Konto
+  die Admin-Rolle innerhalb von etwa 10 Minuten; danach hilft „Erneut versuchen“.
+- Ein Auftrag geht erst hinaus, wenn das Konto auf der Webseite **weg** ist. Gibt es unter der Nummer (wieder) ein Konto: nichts löschen, prüfen.
+- Dienst nicht eingerichtet = erledigt. Dienst nicht erreichbar oder Antwort unlesbar = Fehler, nie „erledigt“.
+
+## Bestandsaufnahme
+
+| Dienst | Verknüpfung | Löschweg | Was weg ist | Was bleibt und warum |
+|---|---|---|---|---|
+| **GhostCloud** (Nextcloud) | Benutzer-Kennung = `sub`, Backend `user_oidc` | `occ user:delete` | Dateien, Papierkorb, Versionen, Kalender, Kontakte, Freigaben | Gruppenordner; Dateien, die andere kopiert haben |
+| **GhostMail** (Mailcow) | `mailcow_box`, `mailreg_requests` (nur Postfächer, die GhostNode angelegt oder nach Prüfung übernommen hat) | API `delete/mailbox` | Mails, Filter, App-Passwörter, Kalender/Kontakte (SOGo), Aliasse | Mailcow hebt den gelöschten Ordner 5 Tage auf (`MAILDIR_GC_TIME=7200`) |
+| **Mail-Programme und Webmail** (Dovecot, Roundcube) | Ordner `/var/vmail/u<Nummer>`; Roundcube führt das Konto unter der Adresse, die die Webseite ausgegeben hat | Ordner löschen; Roundcube `bin/deluser.sh` | Mail-Kopien, Einstellungen, Adressbuch | Gehört die Adresse inzwischen einem anderen Konto, bleiben die Webmail-Einstellungen unberührt |
+| **GhostChat** (Synapse) | `user_external_ids` (`oidc-ghostnode`, `sub`) | Admin-API: `user/…/redact`, `users/…/media`, `deactivate` mit `erase`, Zuordnung entfernen | Nachrichten (zurückgezogen), Medien, Name, Bild, Geräte, Schlüssel | Matrix-Adresse bleibt vergeben, damit niemand sie übernimmt; Räume der Person bleiben für die anderen; Nachrichten in Räumen, die sie schon verlassen hatte, zieht Synapse nicht zurück |
+| **GhostSocials** (Mastodon) | `identities` (`openid_connect`, `sub`) | wie `tootctl accounts delete`: `DeleteAccountService` ohne E-Mail-Reserve | Beiträge, Medien, Folgen, Anmeldung, E-Mail | Benutzername leer reserviert; Beiträge mit offener Meldung bis zur Entscheidung |
+| **GhostPictures** (Pixelfed) und die getrennte zweite Instanz | `user_oidc_mappings.oidc_id` = `sub` | wie Pixelfeds „Konto löschen“: `DeleteAccountPipeline` (Hintergrund); danach leert das Skript Profiltexte und Bildtexte, die Pixelfed nur ausblendet | Bilder, Beiträge, Nachrichten, Folgen, E-Mail | Benutzername reserviert |
+| **GhostServers** (Pelican) | `users.oauth->ghostnode` = `sub` | `ServerDeletionService` je eigenem Server (nie erzwungen), dann `User::delete()` | Panel-Konto, eigene Server samt Backups und Datenbanken | **Server mit Mitnutzern:** nur gesperrt, zur Prüfung. Nach Übertragen oder Löschen im Panel: „Erneut versuchen“ |
+| **GhostPad** (CryptPad) | Datei `sso_user/GhostID/…/<sub>.json` | **kein Löschbefehl auf dem Server** → Handarbeit, siehe unten | nach dem Archivieren: Anmeldung und Laufwerk | Dokumente sind Ende-zu-Ende-verschlüsselt und keiner Person zuzuordnen |
+| **GhostVPN** | `KONTO_ID` je Gerät | `vpn_peer_remove` | Schlüssel und Zugang | – |
+
+Ohne eigenen Auftrag:
+
+- **GhostVoice** (Mumble): keine Konten auf dem Sprachserver, Anmeldung mit Einmal-Token. Kontodaten liegen auf der Webseite.
+- **GhostPush**: das Geräte-Konto löscht der Schritt „ghostpush“ der Webseite.
+- **GhostGames, GhostMovie, GhostLive, GhostLinks, GhostDrop, GhostTranslate, GhostSearch**: Daten nur auf der Webseite, dort gelöscht.
+- **GhostCode, Nitter, Forum**: keine Anmeldung mit der GhostID. Das Forum hat eigene Konten, dort gilt eine eigene Löschung.
+- **GhostBot** (Discord): Daten hängen an der Discord-Kennung, nicht am Webseiten-Konto. Die Verknüpfung löscht die Webseite.
+
+## GhostPad von Hand
+
+1. `ghostnode konto-dienste pad <Konto-Nummer>` zeigt den Block-Schlüssel des Kontos.
+2. CryptPad → Admin-Bereich → Benutzer: Schlüssel suchen, Konto archivieren.
+3. Zentrale → Benutzer: „Erneut versuchen“. Ist die Anmelde-Datei weg, verschwindet der Auftrag.
+
+CryptPad löscht das Archiv nach 15 Tagen. Dokumente ohne Konto verfallen nach 90 Tagen ohne Nutzung.
+
+## Föderation und Sicherungen
+
+- GhostSocials und GhostPictures schicken anderen Servern eine Lösch-Nachricht. Ob diese sie befolgen, liegt nicht bei uns.
+- Sicherungen behalten die Daten bis zu ihrem Ablauf. Nach einer Rückspielung – auch eines einzelnen Dienstes – gilt weiter:
+  `ghostnode backup nachloeschen`. Der Befehl beauftragt für alle Nummern im Lösch-Protokoll auch die Dienste noch einmal.
+  Achtung: Das betrifft auch Konten, die vor dieser Erweiterung gelöscht wurden und in den Diensten bisher nur stillgelegt waren.
+- `ghostnode … remove` behält die Daten eines Dienstes. Wird er wieder eingerichtet, beauftragt der Server die protokollierten Nummern von selbst noch einmal.
+- **Grenze GhostMail:** Im Lösch-Protokoll stehen keine Adressen. Wird nur Mailcow aus einer Sicherung zurückgeholt, tauchen Postfächer
+  gelöschter Konten wieder auf und müssen von Hand gelöscht werden (Mailcow → Postfächer ohne Konto auf der Webseite).
+  Wird auch die Datenbank der Webseite zurückgeholt, läuft alles automatisch. Dasselbe gilt für Webmail-Einstellungen.
+- Die Namen in Protokollen der Dienste (z. B. Webserver, Synapse) verschwinden mit deren üblicher Aufbewahrung.

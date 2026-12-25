@@ -13,8 +13,8 @@ function admin_kdl_card(?array $me): string {
     if (!$l) return '';
     $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES);
     $darf = empty($me['preview']) && (in_array('users.manage', (array)($me['permissions'] ?? []), true) || kdl_intern_ok($me));
-    $f = fn(string $act, int $id, string $text, string $frage = '') => '<form method="POST" action="admin.php?tab=users"' . ($frage !== '' ? ' data-confirm="' . $h($frage) . '"' : '') . '><input type="hidden" name="tab" value="users"><input type="hidden" name="action" value="' . $act
-        . '"><input type="hidden" name="kdl_id" value="' . $id . '"><button class="btn btn-sm">' . $h($text) . '</button></form>';
+    $f = fn(string $act, int $id, string $text, bool $pruef = false) => '<form method="POST" action="admin.php?tab=users"><input type="hidden" name="tab" value="users"><input type="hidden" name="action" value="' . $act
+        . '"><input type="hidden" name="kdl_id" value="' . $id . '">' . ($pruef ? '<label class="check small"><input type="checkbox" required> selbst geprüft bzw. gelöscht</label> ' : '') . '<button class="btn btn-sm">' . $h($text) . '</button></form>';
     $pr = count(array_filter($l, fn($j) => $j['stand'] === 'pruefen'));
     $out = '<div class="panel" id="konto-dienste"><div class="panel-title"><span>// Löschungen in den Diensten</span><span class="muted small">' . count($l) . ' offen' . ($pr ? ' · <b>' . $pr . ' von Hand zu prüfen</b>' : '') . '</span></div>'
         . '<p class="muted small">Konten, die auf der Webseite schon gelöscht sind. Der Server löscht sie auch in den Diensten und wiederholt es bei Fehlern von selbst. Eine Zeile verschwindet, sobald der Dienst fertig ist.</p>'
@@ -25,7 +25,7 @@ function admin_kdl_card(?array $me): string {
             : ((int)$j['versuche'] > 0 ? '<span class="bdg">Fehler · Versuch ' . (int)$j['versuche'] . '</span><br><small class="muted">nächster ab ' . $h(date('d.m. H:i', max(time(), (int)$j['next_try']))) . '</small>' : '<span class="bdg">offen</span>');
         $out .= '<tr><td class="mono">#' . (int)$j['uid'] . '</td><td><b>' . $h(KDL_DIENSTE[$j['dienst']][0] ?? $j['dienst']) . '</b>' . ($j['kennung'] !== '' ? '<br><small class="muted" data-no-i18n>' . $h($j['kennung']) . '</small>' : '')
             . ($j['grund'] === 'rueckspielung' ? '<br><small class="muted">nach Rückspielung</small>' : '') . '</td><td>' . $stand . '</td><td>' . ($j['err'] !== '' ? $h($j['err']) : '<span class="muted">–</span>') . '</td><td class="actions">'
-            . ($darf ? $f('kdl_retry', $id, 'Erneut versuchen') . ($hand ? $f('kdl_done', $id, 'Von Hand erledigt', 'Hast du das Konto in diesem Dienst selbst gelöscht oder geprüft? Der Auftrag verschwindet danach.') : '') : '') . '</td></tr>';
+            . ($darf ? $f('kdl_retry', $id, 'Erneut versuchen') . ($hand ? $f('kdl_done', $id, 'Von Hand erledigt', true) : '') : '') . '</td></tr>';
     }
     return $out . '</tbody></table></div></div>';
 }
