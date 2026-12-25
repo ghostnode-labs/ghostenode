@@ -25,7 +25,8 @@ Webseite: `inc/modules/konto_loeschen.php`, `inc/modules/konto_dienste.php`. Ser
      Zeit richtigstellen (`timedatectl`), dann `ghostnode konto-dienste an`. Grenze: Geht die Uhr erst nach einem Neustart vor, fällt das nicht auf.
    - **Freigabe auf dem Server:** `/etc/ghostnode/konto-dienste.an` (root, 0600, an diesen Server gebunden, nie im Backup). Ohne sie löscht das Skript
      nie, egal was die Webseite antwortet. Eine zurückgespielte Datenbank nimmt sie weg (`server/ROOTSERVER.md`, „Rückspiel-Test und Lösch-Protokoll“),
-     ebenso eine Pause von mehr als 3 Stunden seit dem letzten Lauf.
+     ebenso eine Pause von mehr als 3 Stunden seit dem letzten Lauf. Die Datei hat eine Zeile für den Umfang und eine feste Schlusszeile: gekürzt oder
+     verändert ist sie ungültig. Für alle Konten verlangt `an` die Eingabe `ALLE FREIGEBEN`, für einen Probelauf `FREIGEBEN`.
      Grenze: Entsteht eine Sicherung und wird sie zurückgespielt, ohne dass dazwischen ein Lauf war (etwa eine Minute), ist der Zufallswert gleich und die
      Rückspielung fällt nicht auf; nur die Wiederherstellung im Admin-Bereich und die Root-Befehle melden auch das.
    - **Probelauf:** `ghostnode konto-dienste an --nur=123,456` gilt 24 Stunden und nur für diese (höchstens 5) Konten, danach endet die Freigabe von
@@ -36,6 +37,9 @@ Webseite: `inc/modules/konto_loeschen.php`, `inc/modules/konto_dienste.php`. Ser
 
 5. **Liegen bleiben fällt auf:** Ein Auftrag, der 14 Tage nach Ende der Bedenkzeit noch nie ausgeführt wurde, zählt unter „Offene Aufgaben“ und steht mit
    seinem Alter in der Karte, auch bei ausgeschaltetem Schalter. Zugesagt ist die Löschung spätestens innerhalb eines Monats.
+6. **Was Mitglieder lesen:** Löschseite und Datenschutzseite sagen „spätestens innerhalb eines Monats“ nur, wenn Schalter und Server-Freigabe für alle
+   gelten (`kdl_automatisch()`). Sonst (aus, Freigabe fehlt, Probelauf) steht dort die frühere Aussage: GhostSocials nach 30 Tagen, die übrigen
+   Dienste stillgelegt und auf Anfrage gelöscht.
 
 ## Regeln
 

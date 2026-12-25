@@ -115,30 +115,43 @@ kdl_uhr_jetzt() { local b u; b=$(tr -dc 'a-f0-9-' < /proc/sys/kernel/random/boot
 kdl_uhr() { local n b u; read -r n b u <<<"$(kdl_uhr_jetzt)"; kdl_py "$1" "$KDL_BREMSE_F" "$n" "$b" "$u" 2>>"$KDL_LOG"; }
 # ---------------------------------------------------------------- Freigabe auf dem Server (nur Konsole) und Erkennen einer zurückgespielten Datenbank
 kdl_maschine() { local m; m=$(tr -dc 'a-f0-9' < /etc/machine-id 2>/dev/null) || m=''; printf '%s' "${m:-unbekannt}" | sha256sum | cut -c1-16; }
-kdl_frei() {   # 0 = Freigabe gilt ($KDL_NUR = Konten des Probelaufs, leer = alle) · 1 = keine · 2 = Datei da, aber ungültig (Verknüpfung, Besitzer, Rechte, anderer Server) → zählt wie keine · 3 = Probelauf abgelaufen
-    local n b j; KDL_NUR=''; KDL_BIS=0
+kdl_an_text() {   # kdl_an_text SERVER SEIT [NUR BIS] – genauer Inhalt der Freigabe-Datei; Umfang und Schlusszeile sind Pflicht, damit jede Kürzung auffällt
+    printf 'server=%s\nseit=%s\n' "$1" "$2"
+    if [ -n "${3:-}${4:-}" ]; then printf 'umfang=probelauf\nnur=%s\nbis=%s\n' "${3:-}" "${4:-}"; else printf 'umfang=alle\n'; fi
+    printf 'ende=konto-dienste\n'
+}
+kdl_frei() {   # 0 = Freigabe gilt ($KDL_NUR = Konten des Probelaufs, leer = alle) · 1 = keine · 2 = Datei da, aber ungültig (Verknüpfung, Besitzer, Rechte, anderer Server, Inhalt nicht genau wie von „an“ geschrieben) → zählt wie keine · 3 = Probelauf abgelaufen
+    local c z n='' b='' j; KDL_NUR=''; KDL_BIS=0
     [ -e "$KDL_AN_F" ] || [ -L "$KDL_AN_F" ] || return 1
-    [ -f "$KDL_AN_F" ] && [ ! -L "$KDL_AN_F" ] && [ -O "$KDL_AN_F" ] && [ "$(stat -c %a -- "$KDL_AN_F" 2>/dev/null)" = 600 ] && grep -qx "server=$(kdl_maschine)" "$KDL_AN_F" 2>/dev/null || return 2
-    if ! grep -q '^\(nur\|bis\)' "$KDL_AN_F"; then [ "$(sed -n '$=' "$KDL_AN_F")" -le 2 ] || return 2; return 0; fi
-    n=$(sed -n 's/^nur=//p' "$KDL_AN_F"); b=$(sed -n 's/^bis=//p' "$KDL_AN_F"); j=$(date +%s)
-    kdl_nur_ok "$n" && [[ "$b" =~ ^[0-9]{9,11}$ ]] && [ "$b" -le $((j + KDL_PROBE_S + 300)) ] || return 2   # halbe Angaben nie als „alle“ lesen
-    [ "$b" -gt "$j" ] || return 3
-    KDL_NUR=$n; KDL_BIS=$b
+    [ -f "$KDL_AN_F" ] && [ ! -L "$KDL_AN_F" ] && [ -O "$KDL_AN_F" ] && [ "$(stat -c %a -- "$KDL_AN_F" 2>/dev/null)" = 600 ] || return 2
+    c=$(cat -- "$KDL_AN_F" 2>/dev/null; echo x) || return 2; c=${c%x}   # „x“: auch ein fehlender letzter Zeilenumbruch zählt
+    z=$(sed -n 's/^seit=//p' <<<"$c"); [[ "$z" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9:]{8}$ ]] || return 2
+    if grep -qx 'umfang=probelauf' <<<"$c"; then
+        n=$(sed -n 's/^nur=//p' <<<"$c"); b=$(sed -n 's/^bis=//p' <<<"$c"); j=$(date +%s)
+        kdl_nur_ok "$n" && [[ "$b" =~ ^[0-9]{9,11}$ ]] && [ "$b" -le $((j + KDL_PROBE_S + 300)) ] || return 2
+    fi
+    [ "$c" = "$(kdl_an_text "$(kdl_maschine)" "$z" "$n" "$b")"$'\n' ] || return 2   # Zeile für Zeile genau so, sonst nichts – nie im Zweifel „alle“
+    [ -z "$n" ] || [ "$b" -gt "$j" ] || return 3
+    KDL_NUR=$n; KDL_BIS=${b:-0}
 }
 kdl_nur_ok() { [[ "$1" =~ ^[1-9][0-9]{0,11}(,[1-9][0-9]{0,11}){0,4}$ ]]; }
 kdl_info() {   # kdl_info true|false [GRUND] – Stand für die Zentrale, nur bei Änderung geschrieben
     local s; s="\"an\":$1,\"grund\":\"${2:-}\",\"nur\":[$([ "$1" = true ] && printf '%s' "${KDL_NUR:-}")],\"bis\":$([ "$1" = true ] && echo "${KDL_BIS:-0}" || echo 0),"
     if grep -qsF "$s" "$KDL_INFO"; then return 0; fi
     { printf '{"v":1,%s"ts":%s}\n' "$s" "$(date +%s)" > "$KDL_INFO.tmp" && chmod 640 "$KDL_INFO.tmp"; } 2>/dev/null || return 0
-    chown "root:$APP_USER" "$KDL_INFO.tmp" 2>/dev/null || true; mv -f "$KDL_INFO.tmp" "$KDL_INFO" 2>/dev/null || true
+    chown "root:${APP_USER:-root}" "$KDL_INFO.tmp" 2>/dev/null || true; mv -f "$KDL_INFO.tmp" "$KDL_INFO" 2>/dev/null || true
 }
 kdl_weg() {   # kdl_weg rueckspielung|konsole|pause|probelauf – Freigabe wegnehmen und melden; das Lebenszeichen bleibt, damit „an“ eine andere Datenbank noch erkennt
     rm -f -- "$KDL_AN_F"; kdl_info false "$1"
+    case "$1" in rueckspielung|pause) kdl_py puls "$KDL_PULS_F" merken 2>>"$KDL_LOG" || true ;; esac   # leeres Lebenszeichen passt zu keiner Datenbank: das nächste „an“ warnt, egal was dazwischen kommt
     kdl_log "Freigabe weggenommen ($1)"
     if kdl_web_ok; then kdl_web_tool freigabe aus "$1" >/dev/null 2>&1 </dev/null 5<&- 7>&- || true; fi
 }
 kdl_rueckspielung() {   # aufgerufen vor/nach jeder Rückspielung einer Datenbank (migrate, olddb, backup nachloeschen) und bei erkannter fremder Datenbank
-    [ -e "$KDL_AN_F" ] || [ -L "$KDL_AN_F" ] || return 0
+    want web || return 0
+    if [ ! -e "$KDL_AN_F" ] && [ ! -L "$KDL_AN_F" ]; then   # keine Freigabe da: trotzdem vermerken
+        kdl_info false rueckspielung; kdl_py puls "$KDL_PULS_F" merken 2>>"$KDL_LOG" || true; kdl_log "Datenbank zurückgespielt – vermerkt (keine Freigabe erteilt)"; return 0
+    fi
     kdl_weg rueckspielung
     warn "Kontolöschung in den Diensten: Die Datenbank wurde zurückgespielt – die Freigabe auf diesem Server ist weggenommen, es wird nichts gelöscht. Erst die offenen Aufträge prüfen (Webseite → Admin → Benutzer), dann: ghostnode konto-dienste an"
 }
@@ -160,7 +173,7 @@ kdl_db_fremd() {   # 0 = in der Datenbank steht ein anderes Lebenszeichen, als d
     ! kdl_py puls "$KDL_PULS_F" pruefen "$w" 2>/dev/null
 }
 kdl_an() {   # ghostnode konto-dienste an [--nur=NUMMER[,NUMMER…]] – Freigabe erteilen; --nur = Probelauf für höchstens 5 Konten, 24 Stunden
-    local a n nur='' l u st tx gut=0
+    local a n nur='' l u st tx ab ende gut=0 wort='ALLE FREIGEBEN'
     case "${1:-}" in
         '') ;;
         --nur=*) nur=${1#--nur=}; kdl_nur_ok "$nur" || die "Probelauf: 1 bis 5 Konto-Nummern, mit Komma getrennt – z. B. ghostnode konto-dienste an --nur=123,456" ;;
@@ -174,29 +187,37 @@ kdl_an() {   # ghostnode konto-dienste an [--nur=NUMMER[,NUMMER…]] – Freigab
     echo "Uhrzeit dieses Servers: $(date '+%d.%m.%Y %H:%M') – stimmt sie?"
     kdl_cmd status
     if grep -qsE '"grund":"(rueckspielung|pause)"' "$KDL_INFO" || kdl_db_fremd; then
-        warn "Achtung: Die Datenbank der Webseite ist eine andere als beim letzten Lauf, oder der Server war lange aus. Rücknahmen und „Anhalten“ aus der Zwischenzeit können fehlen. Erst die offenen Aufträge prüfen: Webseite → Admin → Benutzer."
+        warn "Achtung: Die Datenbank der Webseite ist eine andere als beim letzten Lauf (zum Beispiel zurückgespielt), oder der Server war lange aus. Rücknahmen und „Anhalten“ aus der Zwischenzeit können fehlen. Erst die offenen Aufträge prüfen: Webseite → Admin → Benutzer."
     fi
     if [ -n "$nur" ]; then
+        wort=FREIGEBEN; ende=$(( $(date +%s) + KDL_PROBE_S ))
         l=$(kdl_web_tool nur "$nur" 2>/dev/null </dev/null) || die "Webseite nicht erreichbar – nichts freigegeben."
         echo "Probelauf, 24 Stunden, nur für diese Konten (alle anderen Aufträge bleiben liegen):"
-        while IFS=$'\t' read -r u st tx; do
+        while IFS=$'\t' read -r u st tx ab; do
             [[ "$u" =~ ^[1-9][0-9]{0,11}$ ]] || continue
             if [ "$st" = ok ]; then gut=1; echo "  Konto $u: $(tr -d '\000-\037' <<<"$tx")"; else warn "Konto $u: $(tr -d '\000-\037' <<<"$tx")"; fi
+            if [ "$st" = ok ] && [[ "$ab" =~ ^[0-9]{1,11}$ ]] && [ "$ab" -gt "$ende" ]; then
+                warn "Konto $u: Die Bedenkzeit endet erst nach dem Probelauf (Ende $(date -d "@$ende" '+%d.%m.%Y %H:%M')) – so lange wird nichts gelöscht. Sinnvoll ist der Probelauf ab $(date -d "@$ab" '+%d.%m.%Y %H:%M')."
+            fi
         done <<<"$l"
         [ "$gut" = 1 ] || die "Für keines dieser Konten gibt es etwas zu tun – nichts freigegeben."
+    else
+        n=$(kdl_web_tool status 2>/dev/null </dev/null | python3 -I -c 'import json,sys; d=json.load(sys.stdin)["faellig"]; print(d if type(d) is int and d >= 0 else 1/0)' 2>/dev/null) || die "Zahl der fälligen Aufträge nicht lesbar – nichts freigegeben."
+        warn "Das gilt für ALLE Konten, $n $([ "$n" = 1 ] && echo Auftrag || echo Aufträge) fällig. Für einzelne Konten: ghostnode konto-dienste an --nur=NUMMER"
+        if kdl_frei && [ -n "$KDL_NUR" ]; then warn "Gerade läuft ein Probelauf nur für Konto ${KDL_NUR//,/, } (bis $(date -d "@$KDL_BIS" '+%d.%m.%Y %H:%M')). Er wird durch die Freigabe für ALLE ersetzt."; fi
     fi
-    read -r -p "Tippe FREIGEBEN: " a; [ "$a" = FREIGEBEN ] || die "Abgebrochen – nichts geändert."
+    read -r -p "Tippe $wort: " a; [ "$a" = "$wort" ] || die "Abgebrochen – nichts geändert."
     exec 7>"$KDL_LOCK"; flock -w 20 7 || die "Gerade läuft eine Löschung – gleich noch einmal."
     kdl_uhr uhrneu || die "Zähler $KDL_BREMSE_F ist nicht lesbar – nichts freigegeben."
     n=$(python3 -I -c 'import secrets; print(secrets.token_hex(16))') || die "Kein Zufallswert – nichts freigegeben."
     [ "$(kdl_web_tool puls "$n" 2>/dev/null </dev/null 7>&-)" = "$n" ] || die "Webseite nicht erreichbar – nichts freigegeben."
     kdl_py puls "$KDL_PULS_F" merken "$n" || die "$KDL_PULS_F nicht schreibbar – nichts freigegeben."
-    rm -f -- "$KDL_AN_F" "$KDL_AN_F.tmp"; ( umask 077; { printf 'server=%s\nseit=%s\n' "$(kdl_maschine)" "$(date '+%F %T')"; [ -z "$nur" ] || printf 'nur=%s\nbis=%s\n' "$nur" "$(( $(date +%s) + KDL_PROBE_S ))"; } > "$KDL_AN_F.tmp" ) && chmod 600 "$KDL_AN_F.tmp" && mv -f "$KDL_AN_F.tmp" "$KDL_AN_F" || die "$KDL_AN_F nicht schreibbar – nichts freigegeben."
+    rm -f -- "$KDL_AN_F" "$KDL_AN_F.tmp"; ( umask 077; kdl_an_text "$(kdl_maschine)" "$(date '+%F %T')" ${nur:+"$nur" "$(( $(date +%s) + KDL_PROBE_S ))"} > "$KDL_AN_F.tmp" ) && chmod 600 "$KDL_AN_F.tmp" && mv -f "$KDL_AN_F.tmp" "$KDL_AN_F" || die "$KDL_AN_F nicht schreibbar – nichts freigegeben."
     kdl_frei || die "Freigabe ließ sich nicht prüfen – es wird nichts gelöscht."
     kdl_info true; kdl_log "Freigabe erteilt${nur:+ (Probelauf für Konto $nur)}"; kdl_web_tool freigabe an ${nur:+probelauf} >/dev/null 2>&1 </dev/null 7>&- || true
     exec 7>&-
     if [ -n "$nur" ]; then ok "Probelauf für Konto ${nur//,/, } bis $(date -d "@$KDL_BIS" '+%d.%m.%Y %H:%M'). Vorher beenden: ghostnode konto-dienste aus"; return 0; fi
-    ok "Freigegeben. Zurücknehmen: ghostnode konto-dienste aus"
+    ok "Freigegeben für ALLE Konten. Zurücknehmen: ghostnode konto-dienste aus"
 }
 kdl_py() { python3 -I -c "$KDL_PY" "$@"; }
 kdl_get() { kdl_py get "$KDL_STATE" "$1" 2>/dev/null || true; }
@@ -686,7 +707,7 @@ kdl_cmd() {   # ghostnode konto-dienste [status|an [--nur=…]|aus|sync|auto|pad
             echo "Kontolöschung in den Diensten: $(python3 -I -c 'import sys,json; d=json.loads(sys.argv[1] or "{}"); print("%s · %s offen · %s von Hand zu prüfen" % ("eingeschaltet" if d.get("an") is True else "AUSGESCHALTET (nur gesammelt)", d.get("offen","?"), d.get("pruefen","?")))' "$s" 2>/dev/null || echo 'Webseite nicht erreichbar')"
             r=0; kdl_frei || r=$?
             echo "  Freigabe auf diesem Server: $(case "$r" in 0) if [ -n "$KDL_NUR" ]; then echo "Probelauf für Konto ${KDL_NUR//,/, } bis $(date -d "@$KDL_BIS" '+%d.%m.%Y %H:%M') – nur diese (beenden: ghostnode konto-dienste aus)"; else echo 'ERTEILT (wegnehmen: ghostnode konto-dienste aus)'; fi ;; 3) echo 'FEHLT – der Probelauf ist nach 24 Stunden beendet; es wird nichts gelöscht' ;; 2) echo "UNGÜLTIG – $KDL_AN_F: Besitzer, Rechte oder anderer Server; es wird nichts gelöscht" ;; *) echo 'FEHLT – es wird nichts gelöscht (erteilen: ghostnode konto-dienste an)' ;; esac)"
-            if [ "$r" != 0 ] && grep -qs '"rueckspielung"' "$KDL_INFO"; then echo "  Die Freigabe wurde automatisch weggenommen, weil eine Datenbank zurückgespielt wurde."; fi
+            if [ "$r" != 0 ] && grep -qs '"rueckspielung"' "$KDL_INFO"; then echo "  Eine Datenbank wurde zurückgespielt – seitdem gilt keine Freigabe mehr."; fi
             if [ "$r" != 0 ] && grep -qs '"grund":"pause"' "$KDL_INFO"; then echo "  Die Freigabe wurde automatisch weggenommen, weil der letzte Lauf mehr als 3 Stunden her war."; fi
             if n=$(kdl_py zahl "$KDL_BREMSE_F" "$(date +%s)" 2>/dev/null); then echo "  Bremse: $n von $KDL_BREMSE_N Konten in den letzten 24 Stunden"; else echo "  Bremse: Zähler nicht lesbar – es wird nichts gelöscht"; fi
             echo "  Anzeigen und erneut versuchen: Webseite → Admin → Benutzer · Protokoll: $KDL_LOG" ;;

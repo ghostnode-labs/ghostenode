@@ -12,7 +12,7 @@
  *   php tools/konto-dienste.php nur NR,NR     Probelauf: Stand dieser Konten für die Konsole
  *   php tools/konto-dienste.php bremse [voll|uhr|unlesbar]   Root-Seite hat angehalten
  *   php tools/konto-dienste.php nachlegen DIENST   nach dem Wieder-Einrichten eines Dienstes: Konten aus dem Lösch-Protokoll noch einmal beauftragen
- *   php tools/konto-dienste.php status        → {"offen":n,"pruefen":n}
+ *   php tools/konto-dienste.php status        → {"offen":n,"pruefen":n,"faellig":n,"an":true|false}
  * Logik: inc/modules/konto_dienste.php
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -50,8 +50,8 @@ try {
         case 'bremse':
             kdl_bremse_melden((string)($argv[2] ?? 'voll'));
             exit(0);
-        case 'nur':   // Zeilen „Nummer<TAB>Stand<TAB>Text“ für die Konsole
-            foreach (kdl_nur_pruefen(kdl_nur_lesen((string)($argv[2] ?? ''))) as $u => [$s, $t]) echo $u, "\t", $s, "\t", $t, "\n";
+        case 'nur':   // Zeilen „Nummer<TAB>Stand<TAB>Text<TAB>Ende der Bedenkzeit“ für die Konsole
+            foreach (kdl_nur_pruefen(kdl_nur_lesen((string)($argv[2] ?? ''))) as $u => $z) echo $u, "\t", $z[0], "\t", $z[1], "\t", $z[2] ?? 0, "\n";
             exit(0);
         case 'puls':
             echo kdl_puls(isset($argv[2]) ? (string)$argv[2] : null), "\n";
@@ -62,7 +62,7 @@ try {
             exit(0);
         case 'status':
             $c = fn(string $s) => (int)site_db()->query("SELECT COUNT(*) FROM konto_dienste WHERE stand = '" . $s . "'")->fetchColumn();
-            echo json_encode(['offen' => $c('offen'), 'pruefen' => $c('pruefen'), 'an' => kdl_an()]), "\n";
+            echo json_encode(['offen' => $c('offen'), 'pruefen' => $c('pruefen'), 'faellig' => kdl_faellig_zahl(), 'an' => kdl_an()]), "\n";
             exit(0);
     }
 } catch (Throwable $e) { fwrite(STDERR, 'Fehler: ' . $e->getMessage() . "\n"); exit(1); }

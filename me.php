@@ -447,15 +447,21 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <style>.me-priv{width:100%;border-collapse:collapse;font-size:.9rem}.me-priv td{border-bottom:1px solid var(--border-color);padding:8px;vertical-align:top}.me-priv td:first-child{white-space:nowrap;font-weight:600}.me-priv tr.sub td{font-size:.82rem;padding-left:22px}.me-priv td:last-child{text-align:right;white-space:nowrap}@media(max-width:600px){.me-priv,.me-priv tbody,.me-priv tr,.me-priv td{display:block;width:100%;box-sizing:border-box}.me-priv td:first-child{white-space:normal;border-bottom:0;padding-bottom:0}.me-priv td:last-child{text-align:left;white-space:normal}.me-priv tr.sub td{padding-left:8px}}</style>
 <div class="me-card"><h3><?= gn_img('assets', 22) ?> Meine Daten</h3><p class="muted">Alles, was die Webseite zu deinem Konto speichert, als JSON-Datei – ohne Passwort-Prüfsumme und ohne Zwei-Faktor-Geheimnis.</p>
 <a class="btn" href="me.php?export=1">Daten herunterladen</a></div>
-<form method="POST" class="me-card" onsubmit="return confirm('Konto und alle Konten in den Diensten wirklich endgültig löschen?')"><input type="hidden" name="tab" value="privacy"><input type="hidden" name="action" value="delete"><h3 style="color:var(--accent-red)"><?= gn_img('loeschen', 22) ?> Konto löschen</h3>
+<form method="POST" class="me-card" onsubmit="return confirm('<?php require_once __DIR__ . '/inc/modules/konto_dienste.php'; echo kdl_automatisch() ? 'Konto und alle Konten in den Diensten wirklich endgültig löschen?' : 'Konto wirklich endgültig löschen?'; ?>')"><input type="hidden" name="tab" value="privacy"><input type="hidden" name="action" value="delete"><h3 style="color:var(--accent-red)"><?= gn_img('loeschen', 22) ?> Konto löschen</h3>
 <p class="muted">Löscht dein Konto auf der Webseite endgültig: Profil, Einstellungen, Sitzungen, Beiträge, Nachrichten, Alben, Marktplatz-Einträge und die VRChat-Verbindung. Das lässt sich nicht rückgängig machen.</p>
 <ul class="muted small"><li>Haben andere auf einen Beitrag geantwortet, bleiben ihre Antworten; dein Beitrag wird zu „Beitrag gelöscht“ ohne Namen.</li>
 <li>Clubs und Community-Räume gehen an ein anderes Mitglied. Gibt es keins, werden sie gelöscht.</li>
 <li>Protokolle bleiben ohne deinen Namen und ohne IP-Adresse. Bestehende Sperren bleiben wirksam.</li>
 </ul>
-<?php require_once __DIR__ . '/inc/modules/konto_dienste.php'; $kdv = kdl_vorschau($uid); ?>
-<p><b>Auch deine Konten in den angeschlossenen Diensten werden gelöscht.</b> <span class="muted"><?php $kdh = kdl_bedenkzeit(); echo kdl_automatisch() ? 'Das passiert automatisch' . ($kdh ? ' frühestens nach ' . $kdh . ' Stunden' : ' danach') . '.' : 'Dort werden sie zuerst gesperrt und zur Löschung vorgemerkt; das Team gibt die Löschung frei, spätestens innerhalb eines Monats.'; ?><?php if ($kdh): ?> Überlegst du es dir in den ersten <?php echo $kdh; ?> Stunden anders, kann das Team die Löschung in den Diensten noch stoppen. Dein GhostNode-Konto selbst bleibt trotzdem gelöscht.<?php endif; ?> Danach lässt es sich nicht rückgängig machen.</span></p>
-<?php if (kdl_sozial_selbst()): ?><p><b>Ausnahme GhostSocials:</b> <span class="muted">GhostSocials sperrt dein Konto dort sofort und löscht es selbst nach 30 Tagen, ohne weitere Freigabe durch das Team.</span></p><?php endif; ?>
+<?php $kdv = kdl_vorschau($uid); ?>
+<?php $kdh = kdl_bedenkzeit(); if (kdl_automatisch()):   /* „innerhalb eines Monats“ nur, wenn Schalter UND Server-Freigabe für alle gelten */ ?>
+<p><b>Auch deine Konten in den angeschlossenen Diensten werden gelöscht.</b> <span class="muted"><?php echo $kdh ? 'Das passiert automatisch frühestens nach ' . $kdh . ' Stunden, spätestens innerhalb eines Monats.' : 'Das passiert automatisch, spätestens innerhalb eines Monats.'; ?></span></p>
+<?php else: ?>
+<p>GhostSocials löscht dein Konto dort nach 30 Tagen. In den anderen Diensten (z. B. GhostPictures, GhostChat, GhostCloud, GhostMail) wird es nur stillgelegt – die Daten dort löscht das Team auf Anfrage.</p>
+<?php if (kdl_sozial_selbst()): ?><p><b>Ausnahme GhostSocials:</b> <span class="muted">GhostSocials sperrt dein Konto dort sofort und löscht es selbst nach 30 Tagen, ohne weitere Freigabe. Diese Löschung lässt sich über die Bedenkzeit nicht stoppen.</span></p><?php endif; ?>
+<p class="muted">Die Löschung in den Diensten wird vorgemerkt. Das Team gibt sie frei.</p>
+<?php endif; ?>
+<?php if ($kdh): ?><p class="muted">Überlegst du es dir in den ersten <?php echo $kdh; ?> Stunden anders, kann das Team die Löschung in den Diensten noch stoppen. Dein GhostNode-Konto selbst bleibt trotzdem gelöscht.</p><?php endif; ?>
 <ul class="small"><?php foreach ($kdv as $kd): ?>
 <li><b data-no-i18n><?php echo e($kd['name']); ?></b><?php if ($kd['adressen']): ?> <code data-no-i18n><?php echo e(implode(', ', $kd['adressen'])); ?></code><?php endif; ?>: <span><?php echo e($kd['text']); ?></span><?php echo $kd['genutzt'] ? '' : ' <span class="muted">(falls du dort ein Konto hast)</span>'; ?></li><?php endforeach; ?>
 <li>Das gilt für alle Dienste, in denen du dich mit deiner GhostID angemeldet hast.</li></ul>

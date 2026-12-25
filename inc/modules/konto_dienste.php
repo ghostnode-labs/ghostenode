@@ -233,7 +233,7 @@ function kdl_nur_lesen(string $s): array {
     if (!preg_match('/^[1-9][0-9]{0,11}(,[1-9][0-9]{0,11}){0,4}$/D', $s)) throw new KdlError('Probelauf: 1 bis 5 Konto-Nummern, mit Komma getrennt');
     return array_values(array_unique(array_map('intval', explode(',', $s))));
 }
-/** Vor dem Probelauf auf der Konsole: was ist mit diesen Konten? → [Nummer => [Stand, Text]]; Stand „ok“ = es gibt Aufträge, die laufen dürfen */
+/** Vor dem Probelauf auf der Konsole: was ist mit diesen Konten? → [Nummer => [Stand, Text]]; Stand „ok“ = es gibt Aufträge, die laufen dürfen; dann als drittes das späteste Ende der Bedenkzeit */
 function kdl_nur_pruefen(array $nur): array {
     $out = [];
     foreach ($nur as $uid) {
@@ -243,9 +243,13 @@ function kdl_nur_pruefen(array $nur): array {
         elseif (kdl_vorgemerkt($uid)) $out[$uid] = ['entscheiden', 'steht unter „Frühere Löschungen“ – zuerst in der Zentrale entscheiden'];
         elseif (!$offen) $out[$uid] = $z ? ['fertig', 'hat keinen offenen Auftrag (von Hand zu prüfen oder schon entschieden)'] : ['unbekannt', 'unbekannt: kein Auftrag zu dieser Nummer'];
         elseif (max(array_map(fn($j) => (int)$j['halt'], $offen))) $out[$uid] = ['angehalten', 'ist angehalten – zuerst in der Zentrale fortsetzen'];
-        else $out[$uid] = ['ok', count($offen) . (count($offen) === 1 ? ' offener Auftrag' : ' offene Aufträge') . ($ab > kdl_now() ? ', Bedenkzeit bis ' . date('d.m.Y H:i', $ab) : '')];
+        else $out[$uid] = ['ok', count($offen) . (count($offen) === 1 ? ' offener Auftrag' : ' offene Aufträge') . ($ab > kdl_now() ? ', Bedenkzeit bis ' . date('d.m.Y H:i', $ab) : ''), $ab];
     }
     return $out;
+}
+/** So viele Aufträge dürften laufen, sobald alles freigegeben ist (Bedenkzeit vorbei, nicht angehalten) – unabhängig vom Schalter */
+function kdl_faellig_zahl(): int {
+    $st = site_db()->prepare("SELECT COUNT(*) FROM konto_dienste WHERE stand = 'offen' AND halt = 0 AND ab <= ? AND dienst <> 'alle'"); $st->execute([kdl_now()]); $n = (int)$st->fetchColumn(); $st->closeCursor(); return $n;
 }
 /** Liste für das Root-Script: nur geprüfte Werte. $nur = Probelauf: ausschließlich diese Konten (das Root-Script prüft es noch einmal selbst) */
 function kdl_export(array $nur = []): array {

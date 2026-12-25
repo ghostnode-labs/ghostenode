@@ -334,11 +334,8 @@ $s4 = $mk('silke'); $db->prepare("INSERT INTO sozapi_fp (uid, fp, ts) VALUES (?,
 t($meld($s4) === ['active'] && $rows($s4)[0]['stand'] === 'pruefen' && $rows($s4)[0]['dienst'] === 'mastodon', 'P1: Konto fehlt ohne Löschung: nur gesperrt und zur Prüfung');
 set_setting('kdl_an', '0'); $s5 = $mk('sina'); $db->prepare("INSERT INTO sozapi_fp (uid, fp, ts) VALUES (?, '{}', 0)")->execute([$s5]); $db->exec('DELETE FROM users WHERE id = ' . $s5); set_setting('sozapi_cursor', '999999999'); sozapi_reconcile(); t($meld($s5) === ['deleted'], 'P1: aus: der Abgleich meldet wie bisher');
 $GLOBALS['__kdl_now'] = $T3 + 31 * 86400; t(kdl_sozial_frist($s1) === 0 && str_contains(kdl_sozial_text($s1), 'selbst gelöscht, außer') && kdl_sozial_zahl() === 0, 'P1: nach 30 Tagen keine Ankündigung mehr'); $GLOBALS['__kdl_now'] = $T3 + 46 * 86400; kdl_frueher_erfassen(); t(kdl_sozial_zeile($s1) === null && kdl_sozial_zeile($s2) !== null, 'P1: Merker aufgeräumt, die Sperre bleibt gemerkt');
-$me1 = (string)file_get_contents($root . '/me.php'); $ds = (string)file_get_contents($root . '/datenschutz.php');
-t(preg_match('/if \(kdl_sozial_selbst\(\)\): \?>.{0,300}nach 30 Tagen/su', $me1) === 1 && preg_match('/if \(kdl_sozial_selbst\(\)\): \?>.{0,300}nach 30 Tagen/su', $ds) === 1 && str_contains($me1, 'kdl_automatisch() ?'), 'P1/P5: Löschseite und Datenschutz nennen die 30 Tage, „automatisch“ nur mit beiden Freigaben');
 
 // ---------- Q2: liegen gebliebene Aufträge fallen auf
-t(str_contains($me1, 'spätestens innerhalb eines Monats') && str_contains($ds, 'spätestens innerhalb eines Monats'), 'Q2: Texte nennen den Monat');
 $db->exec('DELETE FROM konto_dienste'); $db->exec('DELETE FROM konto_dienste_sozial'); @unlink(SV_DIR . '/konto-dienste.json'); $GLOBALS['__kdl_now'] = $Q = time(); set_setting('kdl_an', '0'); set_setting('kdl_bedenkzeit', '24');
 kdl_neu(920001, 'nextcloud'); kdl_neu(920001, 'strip'); kdl_neu(920002, 'matrix'); $qz = fn(int $u, string $d) => array_column($rows($u), null, 'dienst')[$d];
 $GLOBALS['__kdl_now'] = $Q + 15 * 86400 - 60; t(kdl_pruef_zahl($chef) === 0 && !str_contains(admin_kdl_card($chef), 'noch nie ausgeführt'), 'Q2: 14 Tage nach der Bedenkzeit: noch im Rahmen');
@@ -355,7 +352,8 @@ t(array_filter($db->query('SELECT erst, lief, next_try FROM konto_dienste')->fet
 for ($i = 0; $i < 25; $i++) kdl_neu(931000 + $i, 'nextcloud', '', 'loeschung', 1); $db->exec('UPDATE konto_dienste SET next_try = 5 WHERE uid = 930001'); t(array_column(kdl_export([930001]), 'sub') === ['930001'], 'Probelauf: auch hinter einer langen Warteliste');
 $np = kdl_nur_pruefen([930001, $owner, 939999, 930003, 930005]); t(array_map(fn($q) => $q[0], $np) === [930001 => 'ok', $owner => 'besteht', 939999 => 'unbekannt', 930003 => 'angehalten', 930005 => 'ok'] && str_contains($np[930005][1], 'Bedenkzeit bis'), 'Probelauf: unbekannte, bestehende und angehaltene Konten werden genannt');
 foreach (['', '0', '1,2,3,4,5,6', '1;2', '1,', "1\n", '-1', '1 2'] as $q) t($nein(fn() => kdl_nur_lesen($q)), 'Probelauf: ungültige Liste abgelehnt: ' . json_encode($q)); t(kdl_nur_lesen('7,8,7') === [7, 8], 'Probelauf: doppelte Nummer zählt einmal');
-[$rc, $o] = $cli('konto-dienste.php', ['export', '930002']); t($rc === 0 && array_column(json_decode($o, true)['jobs'], 'sub') === ['930002'], 'Probelauf: Kommandozeile'); [$rc, $o] = $cli('konto-dienste.php', ['export', '']); t($rc === 1 && $o === '', 'Probelauf: leere Liste heißt nie „alle“'); [$rc, $o] = $cli('konto-dienste.php', ['nur', '930001,939999']); t($rc === 0 && str_starts_with($o, "930001\tok\t") && str_contains($o, "\n939999\tunbekannt\t"), 'Probelauf: Stand für die Konsole');
+[$rc, $o] = $cli('konto-dienste.php', ['export', '930002']); t($rc === 0 && array_column(json_decode($o, true)['jobs'], 'sub') === ['930002'], 'Probelauf: Kommandozeile'); [$rc, $o] = $cli('konto-dienste.php', ['export', '']); t($rc === 1 && $o === '', 'Probelauf: leere Liste heißt nie „alle“'); [$rc, $o] = $cli('konto-dienste.php', ['nur', '930001,939999']); t($rc === 0 && preg_match('/^930001\tok\t[^\t\n]+\t1\n939999\tunbekannt\t[^\t\n]+\t0\n$/D', $o) === 1, 'Probelauf: Stand für die Konsole, R4: mit Ende der Bedenkzeit'); t($np[930005][2] === $Q + 7200, 'R4: Ende der Bedenkzeit je Konto');
+[$rc, $o] = $cli('konto-dienste.php', ['status']); t($rc === 0 && json_decode($o, true)['faellig'] === 27, 'R1: Zahl der fälligen Aufträge ohne angehaltene und ohne laufende Bedenkzeit');
 $info('{"v":1,"an":true,"grund":"","nur":[930001,930002],"bis":' . ($Q + 100) . ',"ts":1}'); $cx = admin_kdl_extra($chef);
 t(str_contains($cx, 'Probelauf für Konto #930001, #930002 bis') && str_contains(admin_kdl_card($chef), 'nur die Konten #930001, #930002') && !kdl_automatisch() && kdl_server()['an'], 'Probelauf: Zentrale zeigt die Konten; Mitgliedern wird kein „automatisch“ versprochen');
 $GLOBALS['__kdl_now'] = $Q + 101; t(!kdl_server()['an'] && str_contains(admin_kdl_extra($chef), 'Probelauf ist nach 24 Stunden beendet'), 'Probelauf: nach Ablauf zeigt die Zentrale „fehlt“'); $GLOBALS['__kdl_now'] = $Q;
@@ -374,5 +372,24 @@ t(str_contains(admin_kdl_extra($chef), 'in GhostSocials gesperrt, vor der Umstel
 sozapi_user_get($letzt + 5000); t($rows($letzt + 5000) === [], 'Q5: nie vergebene Nummer: kein Eintrag'); sozapi_user_get($letzt); t($rows($letzt) === [], 'Q5: bestehendes Konto: kein Eintrag');
 $x4 = $mitSoz('yann'); $db->exec('DELETE FROM konto_dienste WHERE uid = ' . $x4); $db->exec('DELETE FROM konto_dienste_sozial WHERE uid = ' . $x4); sozapi_user_get($x4); t($rows($x4) === [], 'Q5: nach der Einführung gelöscht und fertig: kein neuer Eintrag');
 $db->exec('DELETE FROM konto_dienste_sozial WHERE uid = ' . $x4); t(str_contains(kdl_sozial_text($x4), 'keine Meldung vermerkt'), 'Q5: ohne Vermerk ehrlich gesagt');
+
+// ---------- Texte für Mitglieder: gerendert in jedem Zustand (R3 + Zusage „innerhalb eines Monats“)
+$gast = $mk('leser'); $seite = function (string $datei) use ($code, $root, $gast): string {   // echte Seite als angemeldetes Mitglied
+    $c = str_replace('$argv = array_merge(["x"], ARGS); require FILE;', '$_SERVER = ["REMOTE_ADDR" => "127.0.0.9", "REQUEST_METHOD" => "GET", "HTTP_HOST" => "localhost", "REQUEST_URI" => "/' . $datei . '", "SCRIPT_NAME" => "/' . $datei . '"] + $_SERVER; $_GET = ["tab" => "privacy"]; ini_set("session.save_path", ' . var_export($GLOBALS['tmp'], true) . '); ob_start(); chdir(' . var_export($root, true) . '); require "inc/core/pages.php"; auth_start_session(user_load(' . $gast . ')); require ' . var_export($root . '/' . $datei, true) . ';', $code);
+    $p = proc_open([PHP_BINARY, '-r', $c], [['file', '/dev/null', 'r'], ['pipe', 'w'], ['file', '/dev/null', 'w']], $io); $o = (string)stream_get_contents($io[1]); proc_close($p); return $o;
+};
+$MAIN = 'GhostSocials löscht dein Konto dort nach 30 Tagen. In den anderen Diensten (z. B. GhostPictures, GhostChat, GhostCloud, GhostMail) wird es nur stillgelegt – die Daten dort löscht das Team auf Anfrage.';   // wörtlich wie vor dieser Erweiterung
+$R3 = 'löscht es selbst nach 30 Tagen, ohne weitere Freigabe. Diese Löschung lässt sich über die Bedenkzeit nicht stoppen.';
+$voll = '{"v":1,"an":true,"grund":"","nur":[],"bis":0,"ts":1}'; $probe = '{"v":1,"an":true,"grund":"","nur":[5],"bis":' . (time() + 3600) . ',"ts":1}'; $fehlt = '{"v":1,"an":false,"grund":"","nur":[],"bis":0,"ts":1}';
+set_setting('kdl_bedenkzeit', '24');
+foreach ([['aus, Server frei', '0', $voll, false], ['aus, Server nicht frei', '0', $fehlt, false], ['an, Freigabe fehlt', '1', $fehlt, false], ['an, Probelauf', '1', $probe, false], ['an, für alle frei', '1', $voll, true]] as [$name, $an, $j, $alle]) {
+    set_setting('kdl_an', $an); $info($j);
+    foreach (['me.php' => 'Benutzername zur Bestätigung', 'datenschutz.php' => 'Namen gelöschter Konten'] as $datei => $anker) {
+        $hs = $seite($datei); t(str_contains($hs, $anker) && !str_contains($hs, 'Fatal error'), $datei . ' (' . $name . '): Seite da');
+        t(str_contains($hs, 'innerhalb eines Monats') === $alle, $datei . ' (' . $name . '): Monats-Zusage nur, wenn es für alle läuft'); t(str_contains($hs, $MAIN) === !$alle, $datei . ' (' . $name . '): sonst die bisherige Aussage');
+        t(str_contains($hs, $R3) === ($an === '0'), $datei . ' (' . $name . '): R3 nur bei ausgeschaltetem Schalter');
+        if ($datei === 'datenschutz.php') t(str_contains($hs, 'wird das Postfach samt Mails gelöscht') === $alle && str_contains($hs, 'wird das Postfach abgeschaltet, nicht automatisch gelöscht') === !$alle && str_contains($hs, 'also deletes your accounts') === $alle, 'Tabelle und englischer Teil (' . $name . ') passen dazu');
+    }
+}
 
 echo "\n" . ($n - $fails) . " von $n in Ordnung\n"; exit($fails ? 1 : 0);

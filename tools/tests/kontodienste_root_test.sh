@@ -21,7 +21,7 @@ APP_USER=ghostnode; WEB_DIR=$T/web; : > "$WEB_DIR/tools/konto-dienste.php"
 eval "$(root_block kontodienste)"
 KDL_LOG=$T/kdl.log; KDL_LOCK=$T/kdl.lock; GN_LOCK_FILE=$T/global.lock; KDL_BREMSE_N=1000   # Bremse: eigener Abschnitt unten
 KDL_INFO=$T/info.json; KDL_BK_LOCK=$T/backup.lock
-frei() { printf 'server=%s\n' "$(kdl_maschine)" > "$KDL_AN_F"; chmod 600 "$KDL_AN_F"; printf 'a%.0s' $(seq 32) > "$T/puls"; printf '["%s"]' "$(cat "$T/puls")" > "$KDL_PULS_F"; }   # Freigabe wie nach „an“
+frei() { kdl_an_text "$(kdl_maschine)" '2026-12-25 10:00:00' "$@" > "$KDL_AN_F"; chmod 600 "$KDL_AN_F"; printf 'a%.0s' $(seq 32) > "$T/puls"; printf '["%s"]' "$(cat "$T/puls")" > "$KDL_PULS_F"; }   # Freigabe wie nach „an“
 frei
 nc_hb_on() { [ "${NC_HAUPTSPEICHER:-lokal}" = storagebox ]; }; nc_dd_marker() { [ -f "$1/.ncdata" ] || [ -f "$1/.ocdata" ]; }; NC_HB_MARK=.ghostnode-hauptspeicher; NC_HB_MNT=$T/box; nc_hb_mounted() { [ -e "$T/box-da" ]; }
 NC_DATA=$T/ncd; mkdir -p "$NC_DATA/data"; : > "$NC_DATA/data/.ncdata"
@@ -39,7 +39,7 @@ php() { case "${2:-}" in
     mail) echo "$3" >> "$T/mail"; echo 'Text der Webseite'; return "$(cat "$T/mail-rc" 2>/dev/null || echo 0)" ;;
     bremse) echo "${3:-}" >> "$T/bremse-gemeldet" ;;
     nachlegen) echo "$3" >> "$T/nachgelegt" ;;
-    status) echo '{"offen":4,"pruefen":2}' ;; esac; }
+    status) echo "{\"offen\":4,\"pruefen\":2,\"faellig\":${FAELLIG:-3}}" ;; esac; }
 jobs() { python3 -I -c 'import json,sys; a=sys.argv[1:]; print(json.dumps({"v":1,"an":True,"jobs":[{"id":i+1,"dienst":x.split(":")[0],"sub":x.split(":")[1],"adresse":(x.split(":")+[""])[2]} for i,x in enumerate(a)]}))' "$@" > "$T/export.json"; rm -f "$T/acks"; }
 ack() { python3 -I - "$T/acks" "$1" <<'PY'
 import json, sys
@@ -280,12 +280,12 @@ ncu 45 user_oidc ''; jobs nextcloud:45; : > "$T/nc-geloescht"; nicht() { rm -f "
 rm -f "$KDL_AN_F"; nicht "keine Freigabe"; grep -q '"an":false' "$KDL_INFO"; t $(( $? == 0 )) "P5: Stand für die Zentrale"
 frei; chmod 644 "$KDL_AN_F"; nicht "falsche Rechte"; grep -q ungueltig "$KDL_INFO"; t $(( $? == 0 )) "P5: ungültig gemeldet"
 frei; mv "$KDL_AN_F" "$T/an-echt"; ln -s "$T/an-echt" "$KDL_AN_F"; nicht "Verknüpfung"; rm -f "$KDL_AN_F" "$T/an-echt"
-frei; echo 'server=0123456789abcdef' > "$KDL_AN_F"; nicht "Datei von einem anderen Server"; : > "$KDL_AN_F"; nicht "leere Datei"
+frei; sed -i 's/^server=.*/server=0123456789abcdef/' "$KDL_AN_F"; nicht "Datei von einem anderen Server"; : > "$KDL_AN_F"; nicht "leere Datei"
 if [ "$(id -u)" = 0 ]; then frei; chown 65534 "$KDL_AN_F"; nicht "anderer Besitzer"; rm -f "$KDL_AN_F"; fi
 ( kdl_cmd an </dev/null ) >/dev/null 2>&1; t $(( $? != 0 && $(no "$KDL_AN_F") == 1 )) "P5: an nur im Terminal"
 kdl_konsole() { true; }; ( kdl_cmd an <<<"ja" ) >/dev/null 2>&1; t $(( $? != 0 && $(no "$KDL_AN_F") == 1 )) "P5: an nur mit Bestätigung"
-touch "$T/puls-weg"; ( kdl_cmd an <<<"FREIGEBEN" ) >/dev/null 2>&1; t $(( $? != 0 && $(no "$KDL_AN_F") == 1 )) "P5: Webseite weg → keine Freigabe"; rm -f "$T/puls-weg"
-rm -f "$T/freigabe"; kdl_cmd an <<<"FREIGEBEN" >/dev/null; is "$(stat -c '%a %U' "$KDL_AN_F")" "600 $(id -un)" "P5: an legt die Datei 0600 an"; is "$(cat "$T/freigabe")" "an " "P5: der Webseite gemeldet"
+touch "$T/puls-weg"; ( kdl_cmd an <<<"ALLE FREIGEBEN" ) >/dev/null 2>&1; t $(( $? != 0 && $(no "$KDL_AN_F") == 1 )) "P5: Webseite weg → keine Freigabe"; rm -f "$T/puls-weg"
+rm -f "$T/freigabe"; kdl_cmd an <<<"ALLE FREIGEBEN" >/dev/null; is "$(stat -c '%a %U' "$KDL_AN_F")" "600 $(id -un)" "P5: an legt die Datei 0600 an"; is "$(cat "$T/freigabe")" "an " "P5: der Webseite gemeldet"
 s=$(kdl_cmd status); grep -q "Freigabe auf diesem Server: ERTEILT" <<<"$s"; t $(( $? == 0 )) "P5: status"
 rm -f "$T/acks"; kdl_sync full; is "$(ack 1)" done "P5: mit Freigabe läuft es"; grep -q '"an":true' "$KDL_INFO"; t $(( $? == 0 )) "P5: Zentrale sieht „erteilt“"
 rm -f "$T/acks"; touch "$T/puls-weg"; kdl_sync full; t $(( $? == 1 && $(no "$T/acks") == 1 && $(no "$KDL_AN_F") == 0 )) "Webseite weg: nichts gelöscht, Freigabe bleibt"; rm -f "$T/puls-weg"
@@ -297,7 +297,7 @@ frei; jobs nextcloud:46; kdl_sync full; p1=$(cat "$T/puls"); : > "$T/nc-geloesch
 for x in "$p1" "" "kaputt"; do frei; kdl_sync full; printf '%s' "$x" > "$T/puls"; : > "$T/nc-geloescht"; ncu 46 user_oidc ''; rm -f "$T/freigabe" "$T/acks"; : > "$OUT"; kdl_sync auto
     t $(( $(no "$KDL_AN_F") == 1 && $(no "$T/acks") == 1 && $(wc -c < "$T/nc-geloescht") == 0 )) "P6: andere Datenbank („${x:0:6}“) → Freigabe weg, nichts gelöscht"; is "$(cat "$T/freigabe")" "aus rueckspielung" "P6: gemeldet"; grep -q "zurückgespielt" "$OUT"; t $(( $? == 0 )) "P6: Warnung"; done
 grep -q '"grund":"rueckspielung"' "$KDL_INFO"; t $(( $? == 0 )) "P6: Zentrale erfährt den Grund"; kdl_sync auto; grep -q '"grund":"rueckspielung"' "$KDL_INFO"; t $(( $? == 0 )) "P6: Grund bleibt stehen"
-s=$(kdl_cmd status); grep -q "automatisch weggenommen" <<<"$s"; t $(( $? == 0 )) "P6: status nennt den Grund"
+s=$(kdl_cmd status); grep -q "Datenbank wurde zurückgespielt" <<<"$s"; t $(( $? == 0 )) "P6: status nennt den Grund"
 frei; kdl_do_docs() { echo anders > "$T/puls"; }; jobs docs:7 nextcloud:46; kdl_sync full; t $(( $(wc -c < "$T/nc-geloescht") == 0 )) "P6: Rückspielung mitten im Lauf → nächster Auftrag nicht mehr"; eval "$kdl_alt"
 frei; printf '["%s","%s"]' "$(printf 'b%.0s' $(seq 32))" "$(cat "$T/puls")" > "$KDL_PULS_F"; kdl_sync auto; t $(( $(no "$KDL_AN_F") == 0 )) "P6: Abbruch zwischen Merken und Schreiben ist keine Rückspielung"
 ( eval "$(root_block backupcfg)"; bk_lp_da() { return 1; }; cloud_say() { :; }; bk_nachloeschen ); t "$(no "$KDL_AN_F")" "P6: backup nachloeschen nimmt die Freigabe weg"
@@ -310,7 +310,7 @@ ncu 47 user_oidc ''; : > "$T/nc-geloescht"; rm -f "$T/bremse-gemeldet" "$T/acks"
 kdl_sync full; is "$?" 1 "P7: bleibt angehalten"; US=180; UL=1180; kdl_sync full; is "$?" 0 "P7: Uhr wieder richtig → läuft von selbst weiter"
 python3 -I -c 'import json,sys,time; json.dump({"k":{"99":int(time.time())+7200},"uhr":None},open(sys.argv[1],"w"))' "$KDL_BREMSE_F"; rm -f "$T/acks"; kdl_sync full; t $(( $? == 1 && $(no "$T/acks") == 1 )) "P7: Zeit aus der Zukunft im Zähler → angehalten"
 r=0; kdl_bremse 47 || r=$?; is "$r" 4 "P7: auch unmittelbar vor dem Auftrag"
-rm -f "$KDL_AN_F"; kdl_cmd an <<<"FREIGEBEN" >/dev/null; rm -f "$T/acks"; kdl_sync full; is "$(ack 1)" done "P7: nach neuer Freigabe geht es weiter"; is "$(kdl_py zahl "$KDL_BREMSE_F" "$U")" 2 "P7: … die gezählten Konten zählen weiter"
+rm -f "$KDL_AN_F"; kdl_cmd an <<<"ALLE FREIGEBEN" >/dev/null; rm -f "$T/acks"; kdl_sync full; is "$(ack 1)" done "P7: nach neuer Freigabe geht es weiter"; is "$(kdl_py zahl "$KDL_BREMSE_F" "$U")" 2 "P7: … die gezählten Konten zählen weiter"
 UB=start-2; UL=5; US=400; kdl_sync full; is "$?" 0 "P7: Neustart ist kein Sprung"; US=-90000; UB=start-3; kdl_sync full; is "$?" 1 "P7: Uhr nach dem Neustart weit zurück → angehalten"; rm -f "$KDL_BREMSE_F"; unset -f kdl_uhr_jetzt; eval "$(root_block kontodienste | grep '^kdl_uhr_jetzt')"; frei
 read -r a b c <<<"$(kdl_uhr_jetzt)"; [[ "$a" =~ ^[0-9]+$ && -n "$b" && "$c" =~ ^[0-9]+$ ]]; t $(( $? == 0 )) "P7: echte Werte lesbar"
 # ---- Q1: letzter Lauf zu lange her (Abbild des ganzen Servers: Freigabe, Lebenszeichen und Datenbank passen zusammen)
@@ -325,7 +325,7 @@ neu; touch "$T/puls-weg"; for x in 1 2 3; do US=$((x * 7200)); UL=$((1000 + US))
 neu; p1=$(cat "$T/puls"); US=90000; UL=1060; kdl_sync auto; p2=$(cat "$T/puls"); t "$([ "$p1" != "$p2" ] && [ ${#p2} = 32 ] && echo 1 || echo 0)" "Q3: Uhr-Halt: Lebenszeichen trotzdem erneuert"
 kdl_sync auto; printf '%s' "$p2" > "$T/puls"; US=60; kdl_sync auto; t $(( $(no "$KDL_AN_F") == 1 && $(no "$T/acks") == 1 )) "Q3: Rückspielung während des Halts → danach erkannt"
 neu; : > "$KDL_BK_LOCK"; exec 211>"$KDL_BK_LOCK"; flock -n 211; kdl_sync auto; p1=$(cat "$T/puls"); kdl_sync auto; t "$([ "$p1" != "$(cat "$T/puls")" ] && echo 1 || echo 0)" "Q3: Backup läuft: auch erneuert"; flock -u 211; exec 211>&-
-neu; kdl_cmd aus >/dev/null; : > "$OUT"; kdl_cmd an <<<FREIGEBEN >/dev/null; grep -q "Datenbank der Webseite ist eine andere" "$OUT"; t $(( $? != 0 )) "Q3: an nach aus, gleiche Datenbank: keine Warnung"
+neu; kdl_cmd aus >/dev/null; : > "$OUT"; kdl_cmd an <<<"ALLE FREIGEBEN" >/dev/null; grep -q "Datenbank der Webseite ist eine andere" "$OUT"; t $(( $? != 0 )) "Q3: an nach aus, gleiche Datenbank: keine Warnung"
 kdl_cmd aus >/dev/null; printf 'c%.0s' $(seq 32) > "$T/puls"; : > "$OUT"; ( kdl_cmd an <<<nein ) >/dev/null; grep -q "Datenbank der Webseite ist eine andere" "$OUT"; t $(( $? == 0 && $(no "$KDL_AN_F") == 1 )) "Q3: an nach Rückspielung im ausgeschalteten Zustand: warnt vor der Bestätigung"
 : > "$T/puls"; : > "$OUT"; ( kdl_cmd an <<<nein ) >/dev/null; grep -q "ist eine andere" "$OUT"; t $(( $? == 0 )) "Q3: Wert in der Datenbank fehlt: warnt"
 rm -f "$KDL_PULS_F" "$KDL_INFO"; : > "$OUT"; ( kdl_cmd an <<<nein ) >/dev/null; grep -q "ist eine andere" "$OUT"; t $(( $? != 0 )) "Q3: allererste Freigabe: keine Warnung"
@@ -334,15 +334,40 @@ probe() { ( kdl_cmd an "$@" <<<FREIGEBEN ) > "$T/an.aus" 2>&1; }
 for x in --nur= --nur=0 --nur=1,2,3,4,5,6 '--nur=1;id' --nur=1, --nur=-3 '--nur=1 2' --alle 12; do rm -f "$KDL_AN_F"; probe "$x"; t $(( $? != 0 && $(no "$KDL_AN_F") == 1 )) "Probelauf abgelehnt: $x"; done
 rm -f "$KDL_AN_F"; probe --nur=51, 52; t $(( $? != 0 && $(no "$KDL_AN_F") == 1 )) "Probelauf: Liste mit Leerzeichen abgelehnt"
 printf '51\tbesteht\tgibt es noch\n52\tunbekannt\tkein Auftrag\n' > "$T/nur.tsv"; : > "$OUT"; probe --nur=51,52; t $(( $? != 0 && $(no "$KDL_AN_F") == 1 )) "Probelauf: keines der Konten möglich → keine Freigabe"; grep -q "Konto 51: gibt es noch" "$OUT" && grep -q "Konto 52: kein Auftrag" "$OUT"; t $(( $? == 0 )) "Probelauf: bestehende und unbekannte Konten genannt"
-printf '51\tok\t1 offener Auftrag\n52\tunbekannt\tkein Auftrag\n' > "$T/nur.tsv"; : > "$OUT"; rm -f "$T/freigabe" "$KDL_BREMSE_F"; probe --nur=51,52; is "$?" 0 "Probelauf erteilt"; is "$(cat "$T/freigabe")" "an probelauf" "Probelauf: gemeldet"; grep -q "Konto 52: kein Auftrag" "$OUT"; t $(( $? == 0 )) "Probelauf: unbekanntes Konto genannt"
+printf '51\tok\t1 offener Auftrag\t5\n52\tunbekannt\tkein Auftrag\t0\n' > "$T/nur.tsv"; : > "$OUT"; rm -f "$T/freigabe" "$KDL_BREMSE_F"; probe --nur=51,52; is "$?" 0 "Probelauf erteilt"; is "$(cat "$T/freigabe")" "an probelauf" "Probelauf: gemeldet"; grep -q "Konto 52: kein Auftrag" "$OUT"; t $(( $? == 0 )) "Probelauf: unbekanntes Konto genannt"
 US=0; UB=start-1; UL=1000; kdl_uhr uhrneu
 for i in 51 53 151; do ncu $i user_oidc ''; done; : > "$T/nc-geloescht"; jobs nextcloud:53 nextcloud:51 nextcloud:151; kdl_sync full   # Webseite liefert trotzdem alle
 is "$(cat "$T/nc-geloescht")" 51 "Probelauf: nur genau dieses Konto, auch wenn die Webseite mehr liefert"; is "$(ack 2)" done "Probelauf: sein Auftrag erledigt"; is "$(ack 1)$(ack 3)" fehltfehlt "Probelauf: alle anderen ohne Rückmeldung (keine Frist)"; is "$(cat "$T/export-nur")" 51,52 "Probelauf: Webseite wird nur nach diesen Konten gefragt"
 s=$(kdl_cmd status); grep -q "Probelauf für Konto 51, 52 bis" <<<"$s"; t $(( $? == 0 )) "Probelauf: status"; grep -q '"an":true,"grund":"","nur":\[51,52\],"bis":[0-9]' "$KDL_INFO"; t $(( $? == 0 )) "Probelauf: Stand für die Zentrale"; python3 -I -c 'import json,sys; json.load(open(sys.argv[1]))' "$KDL_INFO"; t $(( $? == 0 )) "Stand ist gültiges JSON"
 sed -i "s/^bis=.*/bis=$(( $(date +%s) - 1 ))/" "$KDL_AN_F"; rm -f "$T/freigabe" "$T/acks"; jobs nextcloud:51; kdl_sync auto; t $(( $(no "$KDL_AN_F") == 1 && $(no "$T/acks") == 1 )) "Probelauf: nach 24 Stunden von selbst weg"; is "$(cat "$T/freigabe")" "aus probelauf" "Probelauf: Ende gemeldet"; s=$(kdl_cmd status); grep -q "Server: FEHLT" <<<"$s"; t $(( $? == 0 )) "Probelauf: status danach"
 for x in 'nur=51' "bis=$(( $(date +%s) + 100 ))" "nur=;bis=$(( $(date +%s) + 100 ))" "nur=51;bis=$(( $(date +%s) + 999999 ))" 'nur=51;bis=x' "nur=51,;bis=$(( $(date +%s) + 100 ))" "nurr=51;bis=1" 'x=1;y=2'; do frei; tr ';' '\n' <<<"$x" >> "$KDL_AN_F"; rm -f "$T/acks"; jobs nextcloud:53; kdl_sync full; is "$(ack 1)" fehlt "Probelauf-Datei unvollständig ($x) → nie „alle“"; done
+# R2: jede Kürzung, Zeichen für Zeichen (Umlaute gibt es darin nicht)
+for art in alle probelauf; do
+    if [ "$art" = alle ]; then frei; else frei 51,52 "$(( $(date +%s) + 3600 ))"; fi
+    r=0; kdl_frei || r=$?; is "$r" 0 "R2: vollständige Datei gilt ($art)"; cp "$KDL_AN_F" "$T/ganz"; g=$(wc -c < "$T/ganz"); schlecht=''
+    for i in $(seq 0 $((g - 1))); do head -c "$i" "$T/ganz" > "$KDL_AN_F"; r=0; kdl_frei || r=$?; [ "$r" = 2 ] || schlecht+=" $i:$r"; { head -c "$i" "$T/ganz"; echo; } > "$KDL_AN_F"; r=0; kdl_frei || r=$?; [ "$r" = 2 ] || [ "$i" = $((g - 1)) ] || schlecht+=" $i+Umbruch:$r"; done
+    is "$schlecht" "" "R2: alle $g Kürzungen ungültig, auch mit angehängtem Umbruch ($art)"
+    n=$(wc -l < "$T/ganz"); schlecht=''; for i in $(seq "$n"); do sed "${i}d" "$T/ganz" > "$KDL_AN_F"; r=0; kdl_frei || r=$?; [ "$r" = 2 ] || schlecht+=" $i"; sed "${i}p" "$T/ganz" > "$KDL_AN_F"; r=0; kdl_frei || r=$?; [ "$r" = 2 ] || schlecht+=" doppelt$i"; done; is "$schlecht" "" "R2: jede fehlende oder doppelte Zeile ungültig ($art)"
+    for x in 's/$/\r/' '$a mehr=1' 's/^umfang=.*/umfang=ALLE/' 's/^server=/ server=/'; do sed "$x" "$T/ganz" > "$KDL_AN_F"; r=0; kdl_frei || r=$?; is "$r" 2 "R2: verändert ($art, $x)"; done
+done
+sed 's/^umfang=.*/umfang=alle/' "$T/ganz" > "$KDL_AN_F"; r=0; kdl_frei || r=$?; is "$r" 2 "R2: Umfang „alle“ mit Konten widerspricht sich"; frei; sed -i 's/^umfang=.*/umfang=probelauf/' "$KDL_AN_F"; r=0; kdl_frei || r=$?; is "$r" 2 "R2: Umfang „probelauf“ ohne Konten widerspricht sich"
+rm -f "$T/acks"; jobs nextcloud:53; kdl_sync full; is "$(ack 1)" fehlt "R2: ungültig → nichts gelöscht"; is "$(grep -c '"ungueltig"' "$KDL_INFO")" 1 "R2: der Zentrale gemeldet"
 frei; rm -f "$T/acks"; kdl_sync full; is "$(cat "$T/export-nur")" alle "volle Freigabe: alle Konten"; is "$(ack 1)" done "volle Freigabe läuft"
-unset -f kdl_uhr_jetzt; eval "$(root_block kontodienste | grep '^kdl_uhr_jetzt')"; rm -f "$KDL_BREMSE_F"
+# R1: Freigabe für alle nur mit eigenem Wort
+rm -f "$KDL_AN_F"; : > "$OUT"; probe; t $(( $? != 0 && $(no "$KDL_AN_F") == 1 )) "R1: FREIGEBEN reicht für alle nicht"; grep -q "Das gilt für ALLE Konten, 3 Aufträge fällig" "$OUT"; t $(( $? == 0 )) "R1: sagt, für wen und wie viele"
+for x in alle 'alle freigeben' 'ALLE' ' ' ''; do ( kdl_cmd an <<<"$x" ) >/dev/null 2>&1; t "$(no "$KDL_AN_F")" "R1: abgelehnt: „$x“"; done
+FAELLIG=1; : > "$OUT"; ( kdl_cmd an <<<nein ) >/dev/null 2>&1; grep -q "1 Auftrag fällig" "$OUT"; t $(( $? == 0 )) "R1: Einzahl"; FAELLIG=null; ( kdl_cmd an <<<"ALLE FREIGEBEN" ) >/dev/null 2>&1; t "$(no "$KDL_AN_F")" "R1: Zahl nicht lesbar → keine Freigabe"; unset FAELLIG
+probe --nur=51; : > "$OUT"; ( kdl_cmd an <<<FREIGEBEN ) >/dev/null 2>&1; grep -q "Probelauf nur für Konto 51 .*für ALLE ersetzt" "$OUT"; t $(( $? == 0 )) "R1: Hinweis auf den laufenden Probelauf"; kdl_frei; is "$KDL_NUR" 51 "R1: abgebrochen → Probelauf bleibt"
+( kdl_cmd an <<<"ALLE FREIGEBEN" ) >/dev/null 2>&1; r=0; kdl_frei || r=$?; is "$r/$KDL_NUR" 0/ "R1: ALLE FREIGEBEN gibt alle frei"
+rm -f "$KDL_AN_F"; ( kdl_cmd an --nur=51 <<<"ALLE FREIGEBEN" ) >/dev/null 2>&1; t "$(no "$KDL_AN_F")" "R1: mit --nur bleibt es FREIGEBEN"
+# R4: Bedenkzeit endet erst nach dem Probelauf
+ab=$(( $(date +%s) + 86400 + 7200 )); printf '51\tok\t1 offener Auftrag\t%s\n52\tok\t1 offener Auftrag\t%s\n' "$ab" "$((ab - 10800))" > "$T/nur.tsv"; : > "$OUT"; probe --nur=51,52
+grep -q "Konto 51: Die Bedenkzeit endet erst nach dem Probelauf .* ab $(date -d "@$ab" '+%d.%m.%Y %H:%M')" "$OUT"; t $(( $? == 0 )) "R4: Warnung mit Uhrzeit"; grep -q "Konto 52: Die Bedenkzeit" "$OUT"; t $(( $? != 0 )) "R4: endet sie im Probelauf, keine Warnung"
+# R5: Rückspielung ohne Freigabe-Datei
+rm -f "$KDL_INFO"; ( kdl_cmd an <<<"ALLE FREIGEBEN" ) >/dev/null 2>&1; kdl_cmd aus >/dev/null; : > "$OUT"; kdl_rueckspielung; grep -q '"rueckspielung"' "$KDL_INFO"; t $(( $? == 0 )) "R5: ohne Freigabe trotzdem vermerkt"
+kdl_cmd aus >/dev/null; kdl_sync auto; : > "$OUT"; ( kdl_cmd an <<<nein ) >/dev/null 2>&1; grep -q "ist eine andere" "$OUT"; t $(( $? == 0 )) "R5: das nächste an warnt, auch wenn dazwischen aus und ein Lauf kamen und der Wert noch passt"
+( kdl_cmd an <<<"ALLE FREIGEBEN" ) >/dev/null 2>&1; kdl_cmd aus >/dev/null; : > "$OUT"; ( kdl_cmd an <<<nein ) >/dev/null 2>&1; grep -q "ist eine andere" "$OUT"; t $(( $? != 0 )) "R5: nach bestätigter Freigabe ist der Vermerk weg"
+unset -f kdl_uhr_jetzt; eval "$(root_block kontodienste | grep '^kdl_uhr_jetzt')"; rm -f "$KDL_BREMSE_F"; frei
 # ---- Postfach über die Webseite
 jobs mailcow:12; kdl_sync full; is "$(ack 1)" done "GhostMail: angestoßen"; is "$(cat "$T/mail")" 1 "GhostMail: nur die Auftragsnummer"; echo 3 > "$T/mail-rc"; rm -f "$T/acks"; kdl_sync full; hat "$(ack 1)" "manual:Text der Webseite" "GhostMail: von Hand"; echo 9 > "$T/mail-rc"; rm -f "$T/acks"; kdl_sync full; hat "$(ack 1)" "failed:" "GhostMail: alles andere ist ein Fehler"
 x=$(root_grep -A3 -F 'ghostnode-konto-dienste.log {'); grep -q 'rotate 14' <<<"$x"; t $(( $? == 0 )) "Protokoll: 14 Tage"
