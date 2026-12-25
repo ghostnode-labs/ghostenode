@@ -332,7 +332,7 @@ set_setting('kdl_an', '0'); t(sozapi_user_get($s2)['deleted'] === false, 'P1: wi
 $s3 = $mitSoz('selma'); kdl_ack(['done' => [(int)array_column($rows($s3), 'id', 'dienst')['mastodon']]]); t(kdl_sozial_zeile($s3) === null, 'P1: dort gelöscht: nichts mehr gemerkt');
 // Konto verschwindet ohne Löschung: Sperre + Prüfung, nie von selbst gelöscht
 $s4 = $mk('silke'); $db->prepare("INSERT INTO sozapi_fp (uid, fp, ts) VALUES (?, '{}', 0)")->execute([$s4]); $db->exec('DELETE FROM users WHERE id = ' . $s4); set_setting('sozapi_cursor', '999999999'); sozapi_reconcile();
-t($meld($s4) === ['active'] && $rows($s4)[0]['stand'] === 'pruefen' && $rows($s4)[0]['dienst'] === 'mastodon', 'P1: Konto fehlt ohne Löschung: nur gesperrt und zur Prüfung');
+t($meld($s4) === ['active'] && $rows($s4)[0]['stand'] === 'entscheiden' && $rows($s4)[0]['grund'] === 'fehlt' && str_contains(admin_kdl_extra($chef), 'ohne dass es gelöscht wurde') && kdl_pruef_zahl($chef) >= 1, 'P1/T3: Konto fehlt ohne Löschung: nur gesperrt, zur Entscheidung, sofort unter „Offene Aufgaben“');
 set_setting('kdl_an', '0'); $s5 = $mk('sina'); $db->prepare("INSERT INTO sozapi_fp (uid, fp, ts) VALUES (?, '{}', 0)")->execute([$s5]); $db->exec('DELETE FROM users WHERE id = ' . $s5); set_setting('sozapi_cursor', '999999999'); sozapi_reconcile(); t($meld($s5) === ['deleted'], 'P1: aus: der Abgleich meldet wie bisher');
 $GLOBALS['__kdl_now'] = $T3 + 31 * 86400; t(kdl_sozial_frist($s1) === 0 && str_contains(kdl_sozial_text($s1), 'selbst gelöscht, außer') && kdl_sozial_zahl() === 0, 'P1: nach 30 Tagen keine Ankündigung mehr'); $GLOBALS['__kdl_now'] = $T3 + 46 * 86400; kdl_frueher_erfassen(); t(kdl_sozial_zeile($s1) === null && kdl_sozial_zeile($s2) !== null, 'P1: Merker aufgeräumt, die Sperre bleibt gemerkt');
 
@@ -403,6 +403,30 @@ $db->exec('DELETE FROM konto_dienste WHERE uid = ' . $f3); $db->exec('DELETE FRO
 kdl_frueher_erfassen(); t(kdl_frei_da($f1), 'E: Vermerk bleibt, solange das Lösch-Protokoll das Konto kennt'); foreach (glob(kl_protokoll_dir() . '/' . $f1 . '-*') as $q) unlink($q); kdl_frueher_erfassen(); t(!kdl_frei_da($f1), 'E: … danach weg');
 // GhostSocials: Meldung nach dem Stand beim Löschen
 $db->exec('DELETE FROM konto_dienste_sozial'); t(sozapi_user_get($f2)['deleted'] === true, 'E: bei „aus“ gelöscht, jetzt „an“, noch nichts vermerkt → „gelöscht“ wie zugesagt'); kdl_frei_merken(940001); set_setting('kdl_an', '0'); t(sozapi_user_get(940001)['deleted'] === false, 'E: bei „an“ gelöscht, jetzt „aus“ → nur gesperrt');
+
+// ---------- T1: Protokoll beim Vormerken
+$db->exec('DELETE FROM konto_dienste'); $db->exec('DELETE FROM konto_dienste_frei'); $vor = (int)$db->query('SELECT COALESCE(MAX(id), 0) FROM admin_audit')->fetchColumn(); $audit = fn() => $db->query("SELECT detail FROM admin_audit WHERE action = 'Dienste-Löschung vorgemerkt' AND id > " . $vor . ' ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
+kdl_neu(950001, 'matrix', '', 'loeschung', 1, 'entscheiden'); $m = kdl_admin($chef, 'kdl_vormerken', 3, '950001,999999,' . $owner); $d = $audit(); t(str_starts_with($m, '1 Konto ') && count($d) === 1 && str_contains($d[0], '#950001') && !str_contains($d[0], '999999') && !str_contains($d[0], '#' . $owner), 'T1: nur wirklich vorgemerkte Nummern im Protokoll: ' . ($d[0] ?? ''));
+$viele = range(2147480001, 2147480105); foreach ($viele as $u) kdl_neu($u, 'matrix', '', 'loeschung', 1, 'entscheiden'); $vor = (int)$db->query('SELECT MAX(id) FROM admin_audit')->fetchColumn(); kdl_admin($chef, 'kdl_vormerken', 105, implode(',', $viele)); $d = $audit();
+preg_match_all('/#(\d+)/', implode(' ', $d), $mm); t(count($d) > 1 && array_map('intval', $mm[1]) === $viele && max(array_map('mb_strlen', $d)) < 300 && !array_filter($d, fn($x) => !str_contains($x, 'Bedenkzeit 24 h')), 'T1: 105 Konten: mehrere Einträge unter 300 Zeichen, jede Nummer genau einmal und vollständig');
+$viele = range(3001, 3095); foreach ($viele as $u) kdl_neu($u, 'matrix', '', 'loeschung', 1, 'entscheiden'); $vor = (int)$db->query('SELECT MAX(id) FROM admin_audit')->fetchColumn(); kdl_admin($chef, 'kdl_vormerken', 95, implode(',', $viele)); $d = $audit(); preg_match_all('/#(\d+)/', implode(' ', $d), $mm); t(array_map('intval', $mm[1]) === $viele && max(array_map(fn($x) => substr_count($x, '#'), $d)) <= 40, 'T1: höchstens 40 je Eintrag');
+
+// ---------- T2: Lösch-Protokoll nicht schreibbar
+$db->exec('DELETE FROM konto_dienste'); set_setting('kdl_an', '1'); $pd = kl_protokoll_dir(); $kaputt = function (bool $an) use ($pd): void { if ($an) { rename($pd, $pd . '.weg'); touch($pd); } else { unlink($pd); rename($pd . '.weg', $pd); } };
+$zeile = fn(int $u) => $db->query('SELECT * FROM users WHERE id = ' . $u)->fetch(PDO::FETCH_ASSOC); $q1 = $mk('quinta'); $qe = ['uid' => $q1, 'zeit' => time() - 60, 'seit' => (string)$zeile($q1)['created_at']];
+$kaputt(true); $r = kl_nachloeschen(false, [$qe]); t($r['offen'] === [$q1] && $r['geloescht'] === [] && user_load($q1) !== null && $rows($q1) === [], 'T2: nicht schreibbar → noch offen, nicht gelöscht, kein Auftrag');
+$q2 = $weg('quintus'); $kaputt(false); t(user_load($q2) === null && array_unique(array_column($rows($q2), 'stand')) === ['entscheiden'] && !kdl_frei_da($q2), 'T2: eigene Löschung läuft weiter, die Dienste nur nach Entscheidung');
+$r = kl_nachloeschen(false, [$qe]); t($r['geloescht'] === [$q1] && user_load($q1) === null && array_unique(array_column($rows($q1), 'grund')) === ['rueckspielung'] && array_unique(array_column($rows($q1), 'stand')) === ['entscheiden'], 'T2: wieder schreibbar → gelöscht, Dienste zu entscheiden');
+
+// ---------- T3: nur der laufende Auftrag zählt
+$r1 = $mk('ralf'); kdl_neu($r1, 'mastodon'); $db->exec("UPDATE konto_dienste SET stand = 'pruefen' WHERE uid = " . $r1); kdl_neu($r1, 'nextcloud'); kdl_frei_merken($r1); set_setting('kdl_an', '0'); konto_loeschen(user_load($r1)); set_setting('kdl_an', '1');
+t(array_unique(array_column($rows($r1), 'stand')) === ['entscheiden'] && !kdl_frei_da($r1), 'T3: alte Zeilen und alter Vermerk der Nummer: bei „aus“ gelöscht bleibt zu entscheiden');
+$r2 = $mk('rosa'); set_setting('kdl_an', '0'); $ru = user_load($r2); set_setting('konto_loeschung_' . $r2, json_encode(['uid' => $r2, 'seit' => (string)$ru['created_at'], 'zeit' => time(), 'beginn' => time(), 'kdl_an' => false, 'offen' => ['dienste']])); set_setting('kdl_an', '1'); konto_loeschen($ru);
+t(array_unique(array_column($rows($r2), 'stand')) === ['entscheiden'], 'T3: abgebrochen bei „aus“, nachgeholt bei „an“: der Schalter beim Löschen gilt');
+$r3 = $mk('rita'); $ru = user_load($r3); set_setting('konto_loeschung_' . $r3, json_encode(['uid' => $r3, 'seit' => (string)$ru['created_at'], 'zeit' => time(), 'beginn' => time(), 'kdl_an' => true, 'offen' => ['dienste']])); set_setting('kdl_an', '0'); konto_loeschen($ru); set_setting('kdl_an', '1');
+t(array_unique(array_column($rows($r3), 'stand')) === ['offen'] && kdl_frei_da($r3), 'T3: … und umgekehrt');
+$db->exec('DELETE FROM konto_dienste WHERE uid = ' . $r1); $db->exec('DELETE FROM konto_dienste_sozial WHERE uid = ' . $r1); kdl_sozial_feld($r1, true); t($rows($r1)[0]['stand'] === 'entscheiden', 'T3: Auftrag aus der GhostSocials-Meldung ohne Vermerk: zu entscheiden');
+$db->exec('DELETE FROM konto_dienste WHERE uid = ' . $r3); $db->exec('DELETE FROM konto_dienste_sozial WHERE uid = ' . $r3); kdl_sozial_feld($r3, true); t($rows($r3)[0]['stand'] === 'offen', 'T3: … mit Vermerk: offen');
 
 // ---------- Texte für Mitglieder: gerendert in jedem Zustand (R3 + Zusage „innerhalb eines Monats“)
 $gast = $mk('leser'); $seite = function (string $datei) use ($code, $root, $gast): string {   // echte Seite als angemeldetes Mitglied

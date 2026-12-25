@@ -334,11 +334,13 @@ function konto_loeschen(array $u): array {
     $name = (string)($u['username'] ?? ''); $mail = strtolower(trim((string)($u['email'] ?? '')));
     try { $soz = sozapi_enabled() && sozapi_relevant($uid); } catch (Throwable $e) { $soz = false; }
     $job = ['uid' => $uid, 'name' => $name, 'namen' => kl_namen($uid, $name), 'anzeige' => trim((string)($u['display_name'] ?? '')), 'email' => $mail, 'email_ok' => (int)($u['email_verified'] ?? 0) === 1,
-        'seit' => (string)($u['created_at'] ?? ''), 'vids' => kl_vids($uid), 'pub' => kl_pub($uid), 'sozial' => $soz, 'offen' => [], 'versuche' => 0, 'zeit' => time()];
+        'seit' => (string)($u['created_at'] ?? ''), 'vids' => kl_vids($uid), 'pub' => kl_pub($uid), 'sozial' => $soz, 'offen' => [], 'versuche' => 0, 'zeit' => time(), 'beginn' => time()];
+    require_once __DIR__ . '/konto_dienste.php'; $job['kdl_an'] = kdl_an();   // Schalter „Dienste mitlöschen“ in diesem Moment – er entscheidet, auch wenn der Schritt „dienste“ später nachgeholt wird
     if ($alt) {   // früherer, unfertiger Auftrag: dessen Kennungen behalten – ihre Quellen können schon gelöscht sein
         $job['vids'] = array_values(array_unique(array_merge($job['vids'], (array)$alt['vids'])));
         $job['namen'] = array_values(array_unique(array_merge($job['namen'], (array)($alt['namen'] ?? []))));
         $job['pub'] = $job['pub'] !== '' ? $job['pub'] : (string)($alt['pub'] ?? ''); $job['sozial'] = $soz || !empty($alt['sozial']); $job['versuche'] = (int)($alt['versuche'] ?? 0);
+        if (isset($alt['beginn'], $alt['kdl_an'])) { $job['beginn'] = (int)$alt['beginn']; $job['kdl_an'] = $alt['kdl_an'] === true; }
     }
     kl_merken($job);   // vor der ersten Änderung: bricht der Aufruf ab, holt die Aufgabe alles nach
     kl_protokoll_schreiben($uid, (string)$job['seit']);
@@ -415,7 +417,12 @@ function kl_nachloeschen(bool $nurPruefen = false, array $mehr = []): array {
         $out['gefunden'][] = $e['uid'];
         if ($nurPruefen) continue;
         if (kl_verboten($e['uid'])) { $out['offen'][] = $e['uid']; continue; }
-        kl_protokoll_schreiben($e['uid'], $e['seit'], $e['zeit']);   // auch Einträge nur aus der Kopie: der Schritt „dienste“ sieht daran, ob es eine frühere Löschung war
+        // auch Einträge nur aus der Kopie: der Schritt „dienste“ sieht daran, ob es eine frühere Löschung war. Nicht schreibbar → nicht löschen, bleibt offen
+        if (!kl_protokoll_schreiben($e['uid'], $e['seit'], $e['zeit'])) {
+            $out['offen'][] = $e['uid'];
+            log_event('system', 'Konto nach Rückspielung noch nicht erneut gelöscht', ['actor' => 'System', 'target' => kl_pseudonym($e['uid']), 'level' => 'warn', 'result' => 'fehler', 'detail' => 'Das Lösch-Protokoll (data/loeschprotokoll) ist nicht beschreibbar']);
+            continue;
+        }
         try { $u = user_load($e['uid']); $rest = $u ? konto_loeschen($u) : []; }
         catch (Throwable $x) { error_log('kl_nachloeschen #' . $e['uid'] . ': ' . $x->getMessage()); $rest = ['fehler']; }
         $out[$rest ? 'offen' : 'geloescht'][] = $e['uid'];

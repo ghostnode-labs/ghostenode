@@ -8,14 +8,15 @@
 
     // Bestätigung vor dem Absenden (statt onclick-Attributen)
     // data-confirm-anzahl="name[]": „#“ im Text = Zahl der angehakten Felder; das Feld „…_anzahl“ schickt sie bestätigt mit
+    const T = s => (window.gnT ? window.gnT(s) : s);
     $$('form[data-confirm]').forEach(f => f.addEventListener('submit', e => {
         const feld = f.dataset.confirmAnzahl; let text = f.dataset.confirm;
         if (feld) {
             const n = [...f.elements].filter(x => x.name === feld && x.checked).length;
-            if (!n) { e.preventDefault(); alert('Bitte zuerst etwas auswählen.'); return; }
+            if (!n) { e.preventDefault(); alert(T('Bitte zuerst etwas auswählen.')); return; }
             text = text.replace(/#$/, n); const z = f.querySelector('input[type=hidden][name$="_anzahl"]'); if (z) z.value = n;
         }
-        if (!confirm(text)) e.preventDefault();
+        if (!confirm(T(text))) e.preventDefault();
     }));
 
     // Listen filtern: <input data-rl-filter="#liste"> – Einträge mit data-q

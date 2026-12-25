@@ -142,12 +142,18 @@ function kdl_wartet_entscheidung(int $uid, string $grund = ''): bool {
     $st = site_db()->prepare("SELECT COUNT(*) FROM konto_dienste WHERE uid = ? AND stand = 'entscheiden'" . ($grund !== '' ? ' AND grund = ?' : '')); $st->execute($grund !== '' ? [$uid, $grund] : [$uid]);
     $n = (int)$st->fetchColumn(); $st->closeCursor(); return $n > 0;
 }
-/** Dasselbe Konto (gleicher Anlage-Zeitpunkt) wurde schon einmal gelöscht und kam durch eine Rückspielung zurück? */
-function kdl_schon_geloescht(int $uid): bool {
-    require_once __DIR__ . '/konto_loeschen.php';
-    $u = user_load($uid); $job = kl_auftrag($uid); $ab = (int)($job['zeit'] ?? time()); $seit = (string)($job['seit'] ?? $u['created_at'] ?? '');
-    foreach (kl_protokoll_lesen() as $e) if ((int)$e['uid'] === $uid && (int)$e['zeit'] < $ab && $e['seit'] === $seit) return true;
-    return false;
+/**
+ * Was sagt das Lösch-Protokoll zum laufenden Lösch-Auftrag? 'erste' = nur dieser Auftrag · 'wieder' = dasselbe Konto (gleicher Anlage-Zeitpunkt) wurde
+ * schon früher gelöscht und kam durch eine Rückspielung zurück · 'unklar' = nicht einmal dieser Auftrag steht darin (nicht schreib- oder lesbar)
+ */
+function kdl_protokoll_stand(int $uid, array $job): string {
+    $jetzt = false;
+    foreach (kl_protokoll_lesen() as $e) {
+        if ((int)$e['uid'] !== $uid || $e['seit'] !== (string)($job['seit'] ?? '')) continue;
+        if ((int)$e['zeit'] < (int)$job['beginn']) return 'wieder';
+        $jetzt = true;
+    }
+    return $jetzt ? 'erste' : 'unklar';
 }
 /** Frühere Löschungen für die Zentrale sammeln: aus dem Lösch-Protokoll und aus Postfächern, deren Konto es nicht mehr gibt. → neue Einträge */
 function kdl_frueher_erfassen(array $mehr = []): int {
@@ -178,13 +184,19 @@ function kdl_anlegen(int $uid): void {
         if (kdl_neu($uid, 'alle', '', 'frueher')) site_db()->prepare("UPDATE konto_dienste SET stand = 'frueher' WHERE uid = ? AND dienst = 'alle'")->execute([$uid]);
         return;
     }
-    $st = site_db()->prepare('SELECT COUNT(*) FROM konto_dienste WHERE uid = ?'); $st->execute([$uid]); $schon = (int)$st->fetchColumn(); $st->closeCursor();
-    if (kdl_frei_da($uid)) $auto = true;                                    // schon so entschieden (Schritt wiederholt)
-    elseif ($schon) $auto = !kdl_wartet_entscheidung($uid);                 // unfertiger erster Lauf: dabei bleibt es, auch wenn der Schalter inzwischen anders steht
-    elseif (kdl_schon_geloescht($uid)) { kdl_auftraege($uid, null, 'entscheiden', 'rueckspielung'); return; }   // Vermerk fehlt: nie von selbst
-    else $auto = kdl_an();
+    require_once __DIR__ . '/konto_loeschen.php';
+    $job = kl_auftrag($uid); $grund = 'loeschung';
+    if ($job && isset($job['beginn'], $job['kdl_an'])) {   // nur der laufende Auftrag zählt – nie, was von früher unter dieser Nummer liegt
+        $p = kdl_protokoll_stand($uid, $job);
+        if ($p === 'wieder') $grund = 'rueckspielung';
+        $auto = $job['kdl_an'] === true && !kdl_wartet_entscheidung($uid) && ($p === 'erste' || ($p === 'wieder' && kdl_frei_da($uid)));
+    } else $auto = !kdl_wartet_entscheidung($uid) && (kdl_frei_da($uid) || kdl_an());   // Auftrag aus der Zeit vor dieser Erweiterung
     if ($auto) kdl_frei_merken($uid);
-    kdl_auftraege($uid, null, $auto ? 'offen' : 'entscheiden');
+    else {   // alte Zeilen und Vermerke dieser Nummer dürfen die Entscheidung nicht umgehen
+        site_db()->prepare('DELETE FROM konto_dienste_frei WHERE uid = ?')->execute([$uid]);
+        site_db()->prepare("UPDATE konto_dienste SET stand = 'entscheiden', grund = ?, err = '' WHERE uid = ? AND dienst <> 'alle' AND stand IN ('offen', 'pruefen')")->execute([$grund, $uid]);
+    }
+    kdl_auftraege($uid, null, $auto ? 'offen' : 'entscheiden', $grund);
 }
 function kdl_auftraege(int $uid, ?int $ab = null, string $stand = 'offen', string $grund = 'loeschung'): void {
     $server = kdl_agent_da();
@@ -493,17 +505,18 @@ function kdl_entscheiden_liste(?array $me, int $limit = 500): array {
     return kdl_intern_ok($me) ? site_db()->query("SELECT uid, COUNT(*) AS n, MIN(created) AS seit, MIN(ab) AS ab, MAX(grund) AS grund FROM konto_dienste WHERE stand = 'entscheiden' GROUP BY uid ORDER BY uid LIMIT " . max(1, $limit))->fetchAll(PDO::FETCH_ASSOC) : [];
 }
 function kdl_entscheiden_zahl(): int { return (int)site_db()->query("SELECT COUNT(DISTINCT uid) FROM konto_dienste WHERE stand = 'entscheiden'")->fetchColumn(); }
-/** Entscheidung der Zentrale: diese Konten sollen auch in den Diensten gelöscht werden. Die Bedenkzeit beginnt jetzt. → Zahl der Konten */
-function kdl_vormerken(array $uids): int {
-    $db = site_db(); $n = 0;
+/** Entscheidung der Zentrale: diese Konten sollen auch in den Diensten gelöscht werden. Die Bedenkzeit beginnt jetzt. → die wirklich vorgemerkten Nummern */
+function kdl_vormerken(array $uids): array {
+    $db = site_db(); $n = [];
     foreach (array_unique(array_map('intval', $uids)) as $uid) {
         if ($uid <= 0 || kdl_konto_da($uid)) continue;
         $db->beginTransaction();
         try {
             $st = $db->prepare("UPDATE konto_dienste SET stand = 'offen', ab = ?, halt = 0, versuche = 0, next_try = 0, erst = 0, lief = 0, err = '' WHERE uid = ? AND stand = 'entscheiden'");
             $st->execute([kdl_now() + kdl_bedenkzeit() * 3600, $uid]);
-            if ($st->rowCount() > 0) { kdl_frei_merken($uid); $n++; }
+            if ($st->rowCount() > 0) kdl_frei_merken($uid);
             $db->commit();
+            if ($st->rowCount() > 0) $n[] = $uid;
         } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
     }
     return $n;
@@ -516,7 +529,7 @@ function kdl_ueberfaellig(array $j): int {
 /** Zahl für „Offene Aufgaben“: was von Hand geprüft werden muss und was zu lange liegt – auch bei ausgeschaltetem Schalter */
 function kdl_pruef_zahl(?array $me): int {
     return count(array_filter(kdl_liste($me, 5000), fn($j) => $j['stand'] === 'pruefen' || kdl_ueberfaellig($j) > 0))
-        + count(array_filter(kdl_entscheiden_liste($me, 5000), fn($r) => kdl_now() - (int)$r['ab'] > KDL_LIEGT_MAX));   // zu entscheiden: je Konto einmal
+        + count(array_filter(kdl_entscheiden_liste($me, 5000), fn($r) => $r['grund'] === 'fehlt' || kdl_now() - (int)$r['ab'] > KDL_LIEGT_MAX));   // zu entscheiden: je Konto einmal; fehlt ein Konto unerklärt, sofort
 }
 /** Rücknahme in der Bedenkzeit: alle Aufträge des Kontos weg, danach nur noch von Hand (wie frühere Löschungen). → false, wenn die Bedenkzeit schon vorbei ist */
 function kdl_zurueck(int $uid): bool {
@@ -551,8 +564,10 @@ function kdl_admin(array $me, string $act, int $id, string $wert = ''): string {
         $uids = preg_match('/^[1-9][0-9]{0,9}(,[1-9][0-9]{0,9})*$/D', $wert) ? array_values(array_unique(array_map('intval', explode(',', $wert)))) : [];
         if (!$uids) throw new KdlError('Bitte mindestens ein Konto auswählen.');
         if ($id !== count($uids)) throw new KdlError('Die bestätigte Anzahl passt nicht zur Auswahl – nichts vorgemerkt.');
-        $n = kdl_vormerken($uids); if (!$n) throw new KdlError('Zu diesen Konten gibt es nichts mehr zu entscheiden.');
-        log_record('system', 'Dienste-Löschung vorgemerkt', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'level' => 'warn', 'detail' => $n . ' Konten: #' . mb_substr(implode(', #', $uids), 0, 400) . ' · Bedenkzeit ' . kdl_bedenkzeit() . ' h'], true);
+        $ok = kdl_vormerken($uids); $n = count($ok); if (!$n) throw new KdlError('Zu diesen Konten gibt es nichts mehr zu entscheiden.');
+        $teile = [[]];   // je Eintrag höchstens 40 Nummern und 220 Zeichen: Protokolle und Discord kürzen längere Texte
+        foreach ($ok as $u) { $t = end($teile); if (count($t) >= 40 || strlen(implode(', #', $t)) > 208) $teile[] = []; $teile[array_key_last($teile)][] = $u; }
+        foreach ($teile as $t) log_record('system', 'Dienste-Löschung vorgemerkt', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'level' => 'warn', 'detail' => count($t) . ' von ' . $n . ': #' . implode(', #', $t) . ' · Bedenkzeit ' . kdl_bedenkzeit() . ' h'], true);
         return $n . ($n === 1 ? ' Konto' : ' Konten') . ' zur Löschung vorgemerkt. ' . (kdl_bedenkzeit() ? 'Die Bedenkzeit von ' . kdl_bedenkzeit() . ' Stunden beginnt jetzt.' : 'Es gibt keine Bedenkzeit.') . (kdl_automatisch() ? '' : ' Gelöscht wird erst, wenn Schalter und Server-Freigabe an sind.');
     }
     if (!in_array('users.manage', (array)($me['permissions'] ?? []), true) && !kdl_intern_ok($me)) throw new KdlError('Dafür fehlt das Recht „Benutzer verwalten“.');
@@ -617,7 +632,7 @@ function kdl_sozial_art(int $uid): string {
 }
 /**
  * Unmittelbar vor der Meldung: Art festhalten → Feld für user.changed. Bei „sperre“ muss es einen Auftrag (oder eine Entscheidung der Zentrale) geben,
- * sonst bliebe das Konto dort für immer gesperrt liegen. $gewollt = echte Kontolöschung; sonst (Konto fehlt ohne Löschung) nur zur Prüfung.
+ * sonst bliebe das Konto dort für immer gesperrt liegen. $gewollt = echte Kontolöschung; sonst (Konto fehlt ohne Löschung) nur zur Entscheidung in der Zentrale.
  */
 function kdl_sozial_feld(int $uid, bool $gewollt = false): string {
     $art = kdl_sozial_art($uid);
@@ -625,7 +640,9 @@ function kdl_sozial_feld(int $uid, bool $gewollt = false): string {
     catch (PDOException $e) { $art = kdl_sozial_art($uid); }   // zwei Läufe zugleich: der erste gilt
     if ($art !== 'sperre') return 'deleted';
     $st = site_db()->prepare("SELECT COUNT(*) FROM konto_dienste WHERE uid = ? AND dienst IN ('mastodon', 'alle')"); $st->execute([$uid]); $n = (int)$st->fetchColumn(); $st->closeCursor();
-    if (!$n && kdl_neu($uid, 'mastodon') && !$gewollt) kdl_pruefen(['id' => (int)site_db()->query("SELECT id FROM konto_dienste WHERE dienst = 'mastodon' AND uid = " . $uid)->fetchColumn(), 'uid' => $uid, 'dienst' => 'mastodon'], 'Das Konto fehlt auf der Webseite, ohne dass es gelöscht wurde');
+    // ohne den Vermerk „darf von selbst laufen“ immer zur Entscheidung; „fehlt“ = das Konto ist weg, ohne dass es jemand gelöscht hat
+    if (!$n && kdl_neu($uid, 'mastodon', '', $gewollt ? 'loeschung' : 'fehlt', null, kdl_frei_da($uid) ? 'offen' : 'entscheiden') && !$gewollt)
+        kdl_log(['uid' => $uid, 'dienst' => 'mastodon'], 'Konto fehlt auf der Webseite, ohne dass es gelöscht wurde', 'warn', 'bitte in der Zentrale entscheiden');
     return 'active';
 }
 /** Zeitpunkt, ab dem GhostSocials selbst löscht (gemeldet, als der Schalter aus war); 0 = nein oder schon vorbei */
