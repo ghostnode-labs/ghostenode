@@ -48,14 +48,16 @@ flock -w 7200 9 || { echo "Backup läuft schon (Sperre /run/ghostnode-backup.loc
 # Drosselung (Vorfall 25.12.2026: Server blieb während eines Backups am Tag stehen): niedrige Priorität und höchstens GN_BACKUP_MBS MB/s Schreiben
 # (Vorgabe 80; 0 = ohne Grenze). Der laufende Prozess zieht dafür in einen eigenen systemd-Bereich um; MemoryHigh hält ungeschriebene Daten im RAM klein
 # (sonst steht das Archiv noch minutenlang nicht auf der Platte). Klappt der Umzug nicht, läuft das Backup ohne Grenze weiter – nie ohne Backup.
-gn_drossel() {   # gn_drossel MB/s → 0 = Bereich beauftragt
-    local pol
+gn_drossel() {   # gn_drossel MB/s → 0 = läuft im gedrosselten Bereich
+    local pol i u=ghostnode-backup-$$
     [ -d /run/systemd/system ] && command -v busctl >/dev/null 2>&1 || return 1
     for pol in "OOMPolicy s continue" ""; do   # ältere systemd-Fassungen kennen OOMPolicy bei Bereichen nicht
         # shellcheck disable=SC2086   # $pol sind absichtlich mehrere Wörter
         timeout -k 5 40 busctl --timeout=30 --quiet call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' \
-            "ghostnode-backup-$$.scope" fail $((6 + ${#pol} / 18)) PIDs au 1 $$ CollectMode s inactive-or-failed CPUWeight t 20 IOWeight t 20 MemoryHigh t 4294967296 \
-            IOWriteBandwidthMax 'a(st)' 1 "$D" "$(($1 * 1000000))" $pol 0 >/dev/null 2>&1 </dev/null 9>&- && return 0
+            "$u.scope" fail $((6 + ${#pol} / 18)) PIDs au 1 $$ CollectMode s inactive-or-failed CPUWeight t 20 IOWeight t 20 MemoryHigh t 4294967296 \
+            IOWriteBandwidthMax 'a(st)' 1 "$D" "$(($1 * 1000000))" $pol 0 >/dev/null 2>&1 </dev/null 9>&- || { u+=b; continue; }
+        for i in 1 2 3 4 5 6 7 8 9 10; do if grep -q "/$u\.scope" "${GN_CGROUP:-/proc/$$/cgroup}" 2>/dev/null; then return 0; fi; sleep 0.2; done   # erst melden, wenn der Umzug wirklich da ist
+        return 1
     done
     return 1
 }
@@ -142,6 +144,7 @@ else
 fi
 if ! sync "$GN_TMP"; then echo "FEHLER: Archiv nicht auf die Platte geschrieben (Platte voll oder defekt?) – kein neues Backup." >&2; exit 2; fi   # erst melden, wenn es wirklich liegt
 mv -f "$GN_TMP" "$GN_ZIEL"
+sync "$D" || true   # auch der neue Name übersteht einen Ausfall
 chmod 600 "$D"/ghostnode-* 2>/dev/null || true
 GN_TEILE=()
 rm -rf "$W"; W=

@@ -330,15 +330,17 @@ cat > "$DR/bin/busctl" <<'EOF'
 echo "$*" >> "$MERK"
 [ -z "${HAENGT:-}" ] || sleep 300
 [ -z "${BUS_FEHLER:-}" ] || exit 1
-[ -z "${OHNE_OOM:-}" ] || [[ $* != *OOMPolicy* ]]
+[ -z "${OHNE_OOM:-}" ] || [[ $* != *OOMPolicy* ]] || exit 1
+[ -n "${KEIN_UMZUG:-}" ] || echo "0::/system.slice/$(grep -oE 'ghostnode-backup-[0-9]+b?\.scope' <<< "$*" | head -n 1)" > "$GN_CGROUP"
 EOF
 chmod +x "$DR/bin/busctl"
-dr() { : > "$DR/merk"; rc=0; out=$(env MERK="$DR/merk" PATH="$DR/bin:$PATH" "$@" bash "$DR/teil.sh" 2>&1) || rc=$?; n=$(wc -l < "$DR/merk"); }
+dr() { : > "$DR/merk"; : > "$DR/cg"; rc=0; out=$(env GN_CGROUP="$DR/cg" MERK="$DR/merk" PATH="$DR/bin:$PATH" "$@" bash "$DR/teil.sh" 2>&1) || rc=$?; n=$(wc -l < "$DR/merk"); }
 dr; t $(( rc == 3 && n == 1 )) "Drosselung: ein Aufruf, das Backup läuft im selben Prozess weiter (rc=$rc, Aufrufe $n)"
 [[ $out == *"höchstens 80 MB/s"*"gesichert nice=1"[5-9]* ]]; t $(( $? == 0 )) "Drosselung: Vorgabe 80 MB/s, niedrige Priorität, gemeldet ($out)"
 grep -qE "StartTransientUnit ssa\(sv\)a\(sa\(sv\)\) ghostnode-backup-[0-9]+\.scope fail 7 PIDs au 1 [0-9]+ .*IOWriteBandwidthMax a\(st\) 1 /var/backups/ghostnode 80000000 OOMPolicy s continue 0$" "$DR/merk"; t $(( $? == 0 )) "Drosselung: eigener Prozess, Schreib-Grenze, OOMPolicy continue"
 dr OHNE_OOM=1; t $(( rc == 3 && n == 2 )) "Drosselung: ohne OOMPolicy (ältere systemd-Fassung) zweiter Versuch"
 tail -n 1 "$DR/merk" | grep -qE 'scope fail 6 .* 80000000 0$'; t $(( $? == 0 )) "Drosselung: Zahl der Eigenschaften stimmt auch ohne OOMPolicy"
+dr KEIN_UMZUG=1; [[ $rc = 3 && $out == *"ohne Schreib-Grenze"*gesichert* ]]; t $(( $? == 0 )) "Drosselung: angenommen, aber nicht umgezogen → ehrlich gemeldet, Backup läuft"
 dr GN_BACKUP_MBS=030; grep -q ' 30000000 ' "$DR/merk"; t $(( $? == 0 )) "Drosselung: Grenze einstellbar"
 dr GN_BACKUP_MBS=0; t $(( rc == 3 && n == 0 )) "Drosselung: 0 = ohne Grenze"
 dr BUS_FEHLER=1; [[ $rc = 3 && $out == *"ohne Schreib-Grenze"*gesichert* ]]; t $(( $? == 0 )) "Drosselung: systemd lehnt ab → Backup läuft trotzdem"
