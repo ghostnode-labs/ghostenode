@@ -98,3 +98,12 @@ $consent = function (int $uid, bool $on = true) use ($db) {
 };
 $enter = function (int $uid) use ($as, $consent) { g18_optin_set($as($uid), true, true); $consent($uid); };
 
+// ---------- GhostStrip-Beiträge (Index) ----------
+$now = time(); $vB = $vidOf($B); $vC = $vidOf($C);
+$f1 = str_repeat('a', 32) . '.jpg'; file_put_contents("$SD/m/$f1", "\xff\xd8\xff\xe0JFIFtest");
+$sid = fn(int $i) => sprintf('%024x', $i);
+$sp = fn(int $i, int $uid, int $at, string $cap, string $name = 'Testkonto', string $alt = '') =>
+    ['id' => $sid($i), 'sub' => (string)$uid, 'user' => 'testkonto' . $uid, 'name' => $name, 'caption' => $cap, 'at' => $at, 'media' => [['f' => $f1, 'mime' => 'image/jpeg', 'w' => 1, 'h' => 1, 'alt' => $alt]]];
+$SP = [];
+$ix = function (array $posts) use ($SD) { $f = "$SD/index.json"; file_put_contents($f, json_encode(['v' => 1, 't' => time(), 'posts' => array_values($posts)])); chmod($f, 0640); };
+$SP[1] = $sp(1, $B, $now - 100, 'Testbeitrag S1'); $ix($SP);

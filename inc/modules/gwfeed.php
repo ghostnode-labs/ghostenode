@@ -61,7 +61,7 @@ function gwf_schema(): void {
     static $done = false;
     if ($done) return;
     $db = site_db();
-    if (setting('gwf_schema', '0') !== '3' || !in_array('gwf_strike', db_tables($db), true)) {
+    if (setting('gwf_schema', '0') !== '4' || !in_array('gwf_strip_seen', db_tables($db), true)) {
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share (user_id INTEGER NOT NULL, src TEXT NOT NULL, uname TEXT NOT NULL DEFAULT '', ver TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, src))");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_share_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, src TEXT NOT NULL, action TEXT NOT NULL, ver TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0)");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_hidden (src TEXT NOT NULL, ref TEXT NOT NULL, reason TEXT NOT NULL, author_uid INTEGER NOT NULL DEFAULT 0, by_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref, reason))");
@@ -70,7 +70,8 @@ function gwf_schema(): void {
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_report_block (user_id INTEGER PRIMARY KEY, by_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_notify (user_id INTEGER PRIMARY KEY, at INTEGER NOT NULL DEFAULT 0)");
         $db->exec("CREATE TABLE IF NOT EXISTS gwf_strike (src TEXT NOT NULL, ref TEXT NOT NULL, user_id INTEGER NOT NULL, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (src, ref))");   // wegen minor/consent entzogene Freigaben (gwfmod.php)
-        set_setting('gwf_schema', '3');
+        $db->exec('CREATE TABLE IF NOT EXISTS gwf_strip_seen (rid INTEGER PRIMARY KEY, at INTEGER NOT NULL DEFAULT 0)');   // schon aufgenommene Meldungen aus GhostStrip
+        set_setting('gwf_schema', '4');
     }
     $done = true;
 }

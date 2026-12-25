@@ -389,6 +389,36 @@ function strip_media_file(array $posts, string $f): ?array {
     return null;
 }
 
+/**
+ * Aufbewahrte Kopien gemeldeter Beiträge, die aus dem Export gefallen sind (Ordner h/, vom Root-Export; höchstens 90 Tage). NUR für die 18+-
+ * Moderation (inc/modules/gwfmod.php prüft das Recht) – nie in Ansicht, Galerie, Proxy oder Bot.
+ */
+function strip_held_posts(?int $now = null): array {
+    $now = $now ?? time();
+    $f = strip_dir() . '/h/index.json';
+    clearstatcache(true, $f);
+    if (!@is_file($f) || is_link($f) || !@is_readable($f) || ((int)@fileperms($f) & 0007)) return [];
+    $d = json_decode((string)@file_get_contents($f, false, null, 0, 33554432), true);
+    if (!is_array($d) || ($d['v'] ?? 0) !== 1 || !is_array($d['posts'] ?? null)) return [];
+    $host = (string)(dr_conf()['host'] ?? '');
+    $out = [];
+    foreach ($d['posts'] as $p)
+        if (is_array($p) && is_int($p['since'] ?? null) && $now - $p['since'] <= 7776000 && ($q = strip_post_ok($p, $host)) !== null) $out[] = $q;
+    return $out;
+}
+/** Bild einer aufbewahrten Kopie (wie strip_media_file, aus h/m) */
+function strip_held_media(array $posts, string $f): ?array {
+    if (!preg_match('/^[0-9a-f]{32}\.(jpg|png|gif|webp)$/', $f)) return null;
+    foreach ($posts as $p) foreach ($p['media'] as $m) {
+        if (!hash_equals($m['f'], $f)) continue;
+        $path = strip_dir() . '/h/m/' . $f;
+        clearstatcache(true, $path);
+        if (!@is_file($path) || is_link($path) || (int)@filesize($path) <= 0 || (int)@filesize($path) > STRIP_MEDIA_MAX) return null;
+        return ['path' => $path, 'mime' => $m['mime'], 'size' => (int)filesize($path)];
+    }
+    return null;
+}
+
 // ---------------------------------------------------------------- Tore der Betrachter
 
 /** Website-Betrachter (NSFW-Seite, strip.php): '' = darf sehen. NSFW-Tor (wie medien.php im NSFW-Modus) UND Darkroom-Tor inkl. Zwei-Faktor. */

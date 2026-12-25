@@ -12,7 +12,7 @@ require_once $root . '/inc/admin/meld18_tab.php';
 
 set_setting(GWF_ON_SETTING, '1');
 foreach ([$A, $B, $C, $SU, $owner] as $x) $enter($x);
-$now = time();
+$ix([]);
 $fp = fn(int $id, int $uid, string $text, array $extra = []) => $extra + ['id' => (string)$id, 'sub' => (string)$uid, 'at' => $now - 100000 + $id, 'user' => 'konto' . $uid, 'name' => 'Name ' . $uid, 'text' => $text, 'media' => [], 'video' => false];
 $uA = $as($A);
 t(gwf_social_url() === 'https://social.site.test/' && gwf_sources($uA) === ['strip', 'comm', 'social'], 'eingerichtet + Recht: drei Quellen (' . $engine . ')');
@@ -134,6 +134,45 @@ $ex = gwf_export($as($C));
 t(in_array('social', array_column($ex['freigaben'], 'src'), true), 'Export enthält die Freigabe');
 gwf_delete_user($C);
 t((int)$db->query("SELECT COUNT(*) FROM gwf_share WHERE user_id = $C")->fetchColumn() === 0, 'Konto löschen: Freigabe weg');
+
+// ---------- Meldungen aus GhostStrip selbst und aufbewahrte Kopien ----------
+$enter($A); $enter($B); $enter($C);
+$ix([$SP[1], $sp(2, $B, $now - 20, 'Testbeitrag S2'), $sp(3, $B, $now - 10, 'Testbeitrag S3')]); strip_optin_set($as($B), true);
+$db->exec('DELETE FROM gwf_reports'); $db->exec('DELETE FROM gwf_hidden'); $db->exec('DELETE FROM gwf_strip_seen');
+$seenStrip = fn() => array_column(gwf_page($as($A), 'strip')['items'], 'ref');
+$in = [['rid' => 1, 'id' => $sid(2), 'sub' => (string)$B, 'type' => 'underage', 'reporter' => (string)$C],
+    ['rid' => 2, 'id' => $sid(3), 'sub' => (string)$B, 'type' => 'abusive', 'reporter' => ''],
+    ['rid' => 3, 'id' => 'kaputt', 'sub' => (string)$B, 'type' => 'underage', 'reporter' => ''], ['rid' => 4, 'id' => $sid(1), 'sub' => (string)$B, 'type' => 'spam', 'reporter' => ''], 'x'];
+$hold = gwf_strip_inbound($in); sort($hold);
+t($hold === [$sid(2), $sid(3)] && $seenStrip() === [$sid(3), $sid(1)], 'Meldung aus GhostStrip: „minderjährig“ blendet sofort aus, andere Gründe nicht; offene werden aufbewahrt');
+t((int)$db->query("SELECT COUNT(*) FROM gwf_reports WHERE src = 'strip'")->fetchColumn() === 2 && (string)$db->query("SELECT reason FROM gwf_reports WHERE ref = '" . $sid(2) . "'")->fetchColumn() === 'minor', 'als Meldungen der Moderation gespeichert');
+$rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '" . $sid(2) . "'")->fetchColumn();
+gwf_decide($as($owner), $rid, 'show');
+gwf_strip_inbound($in);
+t(in_array($sid(2), $seenStrip(), true) && (int)$db->query("SELECT COUNT(*) FROM gwf_reports WHERE src = 'strip' AND status = 'open' AND ref = '" . $sid(2) . "'")->fetchColumn() === 0, 'dieselbe Meldung dort kommt nach der Entscheidung nicht wieder');
+// selbst gelöscht: Index ohne den Beitrag, aufbewahrte Kopie in h/
+gwf_report($as($A), 'strip', $sid(2), 'other');
+$ix([$SP[1]]); mkdir("$SD/h/m", 0750, true); $fh = str_repeat('c', 32) . '.jpg'; file_put_contents("$SD/h/m/$fh", "\xff\xd8\xff\xe0held");
+$held = $sp(2, $B, $now - 20, 'Testbeitrag S2 aufbewahrt'); $held['media'][0]['f'] = $fh; $held['since'] = time();
+file_put_contents("$SD/h/index.json", json_encode(['v' => 1, 't' => time(), 'posts' => [$held]])); chmod("$SD/h/index.json", 0640);
+$mp = gwf_mod_post('strip', $sid(2), $as($owner));
+t(!$mp['exists'] && $mp['text'] === 'Testbeitrag S2 aufbewahrt' && $mp['media'] === [$fh], 'Zentrale: gelöschter gemeldeter Beitrag mit Inhalt und Bild');
+$rid = (int)$db->query("SELECT id FROM gwf_reports WHERE ref = '" . $sid(2) . "' AND status = 'open'")->fetchColumn();
+$img = gwf_mod_media($as($owner), $rid, $fh);
+t($img !== null && $img[1] === "\xff\xd8\xff\xe0held" && gwf_mod_media($as($A), $rid, $fh) === null, 'Bild der Kopie nur für die 18+-Moderation');
+t(!in_array($sid(2), $seenStrip(), true) && strip_media_file(strip_visible_posts(), $fh) === null, 'die Kopie erscheint weder in der Ansicht noch in GhostStrip');
+$held['since'] = time() - 91 * 86400; file_put_contents("$SD/h/index.json", json_encode(['v' => 1, 't' => time(), 'posts' => [$held]]));
+t(strip_held_posts() === [], 'älter als 90 Tage: nicht mehr lesbar');
+$db->exec("UPDATE gwf_reports SET created = created - " . (GWF_EVIDENCE_SECONDS + 10) . " WHERE ref = '" . $sid(3) . "'");
+t(!in_array($sid(3), gwf_strip_hold(), true), 'Aufbewahrung endet 90 Tage nach der letzten Meldung');
+// Werkzeug des Root-Scripts (stdin → Antwort)
+$sp2 = sys_get_temp_dir() . '/gwf-tool-' . bin2hex(random_bytes(4)) . '.php';
+file_put_contents($sp2, '<?php $c = ' . var_export($GLOBALS['__db_cfg'] ?? null, true) . '; if ($c) $GLOBALS["__db_cfg"] = $c; define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_DIR", ' . var_export(SV_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . '); require ' . var_export($root . '/tools/darkroom-oidc.php', true) . ';');
+session_write_close();
+$pr = proc_open([PHP_BINARY, $sp2, 'strip-meldungen'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, getenv());
+fwrite($pipes[0], json_encode([['rid' => 77, 'id' => $sid(1), 'sub' => (string)$B, 'type' => 'violence', 'reporter' => (string)$C]])); fclose($pipes[0]);
+$out = json_decode((string)stream_get_contents($pipes[1]), true); $err = (string)stream_get_contents($pipes[2]); proc_close($pr); @unlink($sp2);
+t(($out['v'] ?? 0) === 1 && ($out['ok'] ?? false) === true && in_array($sid(1), $out['halten'] ?? [], true), 'Werkzeug strip-meldungen: nimmt die Liste über stdin an und nennt die aufzubewahrenden' . ($out ? '' : ' – ' . substr($err, 0, 300)));
 
 echo "\n" . ($fails ? "✘ $fails von $n Tests fehlgeschlagen ($engine)" : "✔ $n Tests bestanden ($engine)") . "\n";
 rmrf($tmp);

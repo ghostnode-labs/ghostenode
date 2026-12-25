@@ -32,12 +32,14 @@ systemctl() { echo "systemctl $*" >> "$T/act.log"; return 0; }
 id() { case "${1:-}" in -u) if [ "${2:-}" = darkroom ]; then command id -u; elif [ -n "${2:-}" ]; then return 1; else command id -u; fi ;; *) command id "$@" ;; esac; }
 LISTE='{"v":1,"ok":true,"on":true,"subs":["5","7"]}'
 pxf_web() { echo "$*" >> "$ARGV"; [ "${LISTE_FAIL:-0}" = 1 ] && return 1; case "$*" in *strip-liste*) echo "$LISTE" ;; esac; }
+HALTEN='{"v":1,"ok":true,"halten":[]}'
+dr_web_in_mock() { echo "$*" >> "$ARGV"; cat > "$T/meldungen"; [ "${HALTEN_FAIL:-0}" = 1 ] && return 1; echo "$HALTEN"; }
 GNSTRIP=""
 pxf_php_boot_in() { local code=$1; shift; echo "php_boot $*" >> "$ARGV"; printf '%s\n' "$@" > "$T/boot-env"; cat > "$T/boot-in"; echo "noise"; echo "GNSTRIP=$GNSTRIP"; }
 pxf_php_boot() { pxf_php_boot_in "$@" </dev/null; }
 
 # Umgebung einer Darkroom-Instanz (dr_ctx + feste Werte statt pxf_load)
-strip_ctx() { dr_ctx; PXF_HOME=$DR_HOMEDIR; PXF_DIR=$DR_DIR; PXF_USER=darkroom; PXF_LOG=$DR_LOG; PXF_TOOL=tools/darkroom-oidc.php; pxf_load() { :; }; }
+strip_ctx() { dr_ctx; dr_web_in() { dr_web_in_mock "$@"; }; PXF_HOME=$DR_HOMEDIR; PXF_DIR=$DR_DIR; PXF_USER=darkroom; PXF_LOG=$DR_LOG; PXF_TOOL=tools/darkroom-oidc.php; pxf_load() { :; }; }
 mkdir -p "$DR_HOMEDIR" "$DR_DIR/storage/app/public/m/a" ; : > "$DR_PXF_CONF"; : > "$DR_DIR/artisan"
 
 # ---- Schlüssel
@@ -145,6 +147,30 @@ grep -q '"$CONF_DIR/socialapi-bot.env" "$CONF_DIR/strip-bot.env"' "$HERE/../../s
 # (Erwähnungen von „darkroom/ghoststrip“ in der Sperrliste der GhostSocial-API sind gewollt – geprüft wird, dass sie den Strip-Weg nie benutzt)
 ! grep -rqiE 'stripapi|strip\.php|ghostnode-strip|STRIP_(WEB|BOT)_KEY|GN_STRIP|strip_optin|strip\.env' "$HERE/../../server/socialapi/app.js" "$HERE/../../server/socialapi/lib"; t $(( $? == 0 )) "GhostStrip ist kein Teil der GhostSocial-API (server/socialapi)"
 
+# ---- Meldungen aus dem Darkroom + aufbewahrte Kopien gemeldeter Beiträge
+LISTE='{"v":1,"ok":true,"on":true,"subs":["5","7"]}'
+P1="{\"sid\":101,\"sub\":\"5\",\"user\":\"anna\",\"name\":\"\",\"caption\":\"Fall\",\"at\":1700000300,\"media\":[$(med 1 public/m/a/gut.jpg image/jpeg)]}"
+P2="{\"sid\":102,\"sub\":\"7\",\"user\":\"bea\",\"name\":\"\",\"caption\":\"\",\"at\":1700000200,\"media\":[$(med 6 public/m/a/gut.webp image/webp)]}"
+GNSTRIP=$(printf '{"ok":true,"posts":[%s,%s],"reports":[{"rid":9,"sid":101,"type":"underage","reporter":"7"},{"rid":10,"sid":999,"type":"underage","reporter":"7"},{"rid":11,"sid":102,"type":"spam","reporter":"x"}]}' "$P1" "$P2")
+( strip_ctx; dr_strip_export ); H1=$(python3 -I -c 'import json,sys; print([p for p in json.load(open(sys.argv[1]))["posts"] if p["sub"]=="5"][0]["id"])' "$IX")
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d==[{"rid":9,"id":sys.argv[2],"sub":"5","type":"underage","reporter":"7"}], d' "$T/meldungen" "$H1"; t $(( $? == 0 )) "Meldungen an die Webseite: nur zu exportierten Beiträgen, mit den undurchsichtigen Nummern, nur die vier Gründe"
+[ ! -s "$DR_STRIP_DIR/h/m" ] || true; [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 0 ]; t $(( $? == 0 )) "solange der Beitrag da ist, keine zweite Kopie"
+HALTEN="{\"v\":1,\"ok\":true,\"halten\":[\"$H1\"]}"
+GNSTRIP=$(printf '{"ok":true,"posts":[%s],"reports":[]}' "$P2"); ( strip_ctx; dr_strip_export )
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert [p["sub"] for p in d["posts"]]==["7"]; h=json.load(open(sys.argv[2])); assert [p["id"] for p in h["posts"]]==[sys.argv[3]] and h["posts"][0]["caption"]=="Fall" and isinstance(h["posts"][0]["since"],int)' "$IX" "$DR_STRIP_DIR/h/index.json" "$H1" \
+  && [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 1 ] && [ "$(ls "$DR_STRIP_DIR/m" | wc -l)" = 1 ] && [ "$(stat -c %a "$DR_STRIP_DIR/h/index.json")" = 640 ] && [ "$(stat -c %a "$DR_STRIP_DIR/h")" = 750 ]
+t $(( $? == 0 )) "selbst gelöschter gemeldeter Beitrag: vorhandene Kopie wandert nach h/ (nicht mehr im Index, Rechte 0750/0640)"
+[ "$(cat "$DR_HOMEDIR/strip-halten")" = "$H1" ] && [ "$(stat -c %a "$DR_HOMEDIR/strip-halten")" = 600 ]; t $(( $? == 0 )) "Liste der Webseite gemerkt (0600)"
+: > "$DR_HOMEDIR/panik-down"; ( strip_ctx; dr_strip_export ); leer panik && [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 1 ]; t $(( $? == 0 )) "Not-Aus: alles weg, die aufbewahrte Kopie bleibt"; rm -f "$DR_HOMEDIR/panik-down"
+HALTEN_FAIL=1; ( strip_ctx; dr_strip_export ); HALTEN_FAIL=0; [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 1 ]; t $(( $? == 0 )) "Webseite nimmt Meldungen nicht an → nichts Aufbewahrtes geht verloren"
+python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["posts"][0]["since"]-=91*86400; open(p,"w").write(json.dumps(d))' "$DR_STRIP_DIR/h/index.json"
+( strip_ctx; dr_strip_export ); [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 0 ]; t $(( $? == 0 )) "nach 90 Tagen weg, auch wenn die Webseite noch fragt"
+HALTEN='{"v":1,"ok":true,"halten":[]}'
+GNSTRIP=$(printf '{"ok":true,"posts":[%s],"reports":[]}' "$P1"); ( strip_ctx; dr_strip_export ); HALTEN="{\"v\":1,\"ok\":true,\"halten\":[\"$H1\"]}"; ( strip_ctx; dr_strip_export )
+LISTE='{"v":1,"ok":true,"on":true,"subs":[]}'; ( strip_ctx; dr_strip_export ); leer leer && [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 1 ]; t $(( $? == 0 )) "Freigabe zurückgenommen (niemand mehr in der Liste): gemeldete Kopie bleibt"
+HALTEN='{"v":1,"ok":true,"halten":[]}'; ( strip_ctx; dr_strip_export ); [ "$(ls "$DR_STRIP_DIR/h/m" | wc -l)" = 0 ] && python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["posts"]==[]' "$DR_STRIP_DIR/h/index.json"; t $(( $? == 0 )) "entschieden → Kopie gelöscht"
+LISTE='{"v":1,"ok":true,"on":true,"subs":["5","7"]}'
+
 # ---- Darkroom-Abfrage (PHP, Laravel-Attrappe über Arrays): Schema-Annahmen Pixelfed v0.15.2 (Review 2026-12-13) – nur öffentliche, lokale,
 # nicht gelöschte Foto-Beiträge mit verarbeiteten Bildern von OIDC-Konten ohne Sperre/Löschung/Privat/Moderation
 cat > "$T/stripstub.php" <<'PHP'
@@ -189,6 +215,12 @@ namespace {
         'users' => [$U(12), $U(13, 'deleted'), $U(14, null, '2026-12-01'), $U(15), $U(16), $U(17), $U(18), $U(19), $U(20, 'disabled'), $U(21)],
         'profiles' => [$P(100, 12, 'anna'), $P(101, 13, 'weg'), $P(102, 14, 'soft'), $P(103, 15, 'privat', ['is_private' => true]), $P(104, 16, 'versteckt', ['unlisted' => true]),
             $P(105, 17, 'mod'), $P(106, 18, 'fremd', ['domain' => 'example.org']), $P(107, 19, 'profilweg', ['deleted_at' => '2026-12-01']), $P(108, 20, 'aus'), $P(109, 21, 'ohneoidc')],
+        'reports' => [['id' => 1, 'user_id' => 13, 'object_id' => 1, 'object_type' => 'App\\Status', 'type' => 'underage', 'admin_seen' => null],
+            ['id' => 2, 'user_id' => 12, 'object_id' => 11, 'object_type' => 'App\\Status', 'type' => 'spam', 'admin_seen' => null],
+            ['id' => 3, 'user_id' => 99, 'object_id' => 11, 'object_type' => 'App\\Models\\Status', 'type' => 'violence', 'admin_seen' => null],
+            ['id' => 4, 'user_id' => 13, 'object_id' => 11, 'object_type' => 'App\\Status', 'type' => 'underage', 'admin_seen' => '2026-12-02'],
+            ['id' => 5, 'user_id' => 13, 'object_id' => 2, 'object_type' => 'App\\Status', 'type' => 'underage', 'admin_seen' => null],
+            ['id' => 6, 'user_id' => 13, 'object_id' => 1, 'object_type' => 'App\\Profile', 'type' => 'underage', 'admin_seen' => null]],
         'moderated_profiles' => [['profile_id' => 105, 'is_banned' => true, 'is_unlisted' => false], ['profile_id' => 100, 'is_banned' => false, 'is_unlisted' => false]],
         'statuses' => [$S(1, 100), $S(2, 100, ['scope' => 'unlisted']), $S(3, 100, ['visibility' => 'private', 'scope' => 'private']), $S(4, 100, ['deleted_at' => '2026-12-02']),
             $S(5, 100, ['in_reply_to_id' => 1]), $S(6, 100, ['reblog_of_id' => 1, 'type' => 'share']), $S(7, 100, ['type' => 'text']), $S(8, 100, ['local' => false]),
@@ -213,11 +245,12 @@ assert {x["sub"] for x in p}=={"5"} and {x["user"] for x in p}=={"anna"}
 assert [m["mid"] for m in p[1]["media"]]==[7,1], p[1]["media"]
 assert [m["mid"] for m in p[0]["media"]]==[11,12] and p[0]["media"][0]["mime"]=="image/webp"
 assert p[1]["media"][1]["path"]=="public/m/_v2/x/1.jpg" and p[1]["media"][1]["alt"]=="alt1" and p[1]["caption"]=="B1" and p[1]["name"]=="Anna"
+assert [(x["rid"],x["sid"],x["type"],x["reporter"]) for x in d["reports"]]==[(3,11,"violence",""),(1,1,"underage","6")], d["reports"]
 ' "$r" 2>&1; t $(( $? == 0 )) "Abfrage: nur öffentlich (visibility+scope), Foto/Album, lokal, nicht gelöscht/Antwort/geteilt; Bilder verarbeitet, eigenes Profil, nicht entfernt/gelöscht; Konto ohne Sperre/Löschung/Privat/Moderation, nur über OIDC ($r)"
 for col in statuses.deleted_at statuses.local profiles.unlisted profiles.deleted_at users.deleted_at media.processed_at media.deleted_at moderated_profiles.is_banned; do
     o=$(printf '5' | GN_MISSING=$col php "$T/stripstub.php" "$T/stripcode.php" 2>&1); grep -qx "GNSTRIP={\"ok\":false,\"fehlt\":\"$col\"}" <<<"$o" || t 0 "fehlende Spalte $col → ok=false"
 done; t 1 "fail closed: fehlt eine Pflicht-Spalte (Löschmarke, lokal, Moderation, verarbeitet …) → ok=false, nichts exportiert"
-o=$(printf '' | php "$T/stripstub.php" "$T/stripcode.php" 2>&1); grep -qx 'GNSTRIP={"ok":true,"posts":\[\]}' <<<"$o"; t $(( $? == 0 )) "leere Liste → keine Beiträge"
+o=$(printf '' | php "$T/stripstub.php" "$T/stripcode.php" 2>&1); grep -qx 'GNSTRIP={"ok":true,"posts":\[\],"reports":\[\]}' <<<"$o"; t $(( $? == 0 )) "leere Liste → keine Beiträge"
 
 echo "strip_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

@@ -98,6 +98,40 @@ function gwf_log(string $what, int $reportId, ?array $by): void {
     finally { if ($by === null && $ip !== null) $_SERVER['REMOTE_ADDR'] = $ip; }
 }
 
+// ---------------------------------------------------------------- Meldungen aus GhostStrip selbst (Darkroom)
+
+const GWF_STRIP_TYPES = ['underage' => 'minor', 'violence' => 'violence', 'terrorism' => 'violence', 'abusive' => 'other'];
+
+/**
+ * Offene Meldungen des Darkrooms (vom Root-Export) wie Meldungen der Ansicht behandeln: „minderjährig“ blendet sofort aus und löst den Hinweis
+ * aus (gleiche Bremse und Sperre je meldender Person). Jede Meldung dort (rid) nur einmal. → Beitrags-Nummern, deren Inhalt aufzubewahren ist.
+ */
+function gwf_strip_inbound(array $list): array {
+    gwf_deps(); gwf_schema();
+    $db = site_db();
+    foreach (array_slice($list, 0, 500) as $r) {
+        $rid = is_array($r) ? ($r['rid'] ?? null) : null;
+        if (!is_int($rid) || $rid <= 0 || !is_string($r['id'] ?? null) || !gwf_ref_ok('strip', $r['id']) || !is_string($r['sub'] ?? null) || !preg_match('/^[1-9][0-9]{0,11}$/D', $r['sub'])
+            || !is_string($r['type'] ?? null) || !isset(GWF_STRIP_TYPES[$r['type']])) continue;
+        $st = $db->prepare('INSERT OR IGNORE INTO gwf_strip_seen (rid, at) VALUES (?, ?)'); $st->execute([$rid, gwf_now()]);
+        if ($st->rowCount() < 1) continue;
+        try {
+            $by = is_string($r['reporter'] ?? null) && preg_match('/^[1-9][0-9]{0,11}$/D', $r['reporter']) && user_load((int)$r['reporter']) ? (int)$r['reporter'] : 0;
+            gwf_report_store($by, ['src' => 'strip', 'ref' => $r['id'], 'uid' => (int)$r['sub']], GWF_STRIP_TYPES[$r['type']], 'Meldung aus GhostStrip');
+        } catch (Throwable $e) {
+            $db->prepare('DELETE FROM gwf_strip_seen WHERE rid = ?')->execute([$rid]);   // nächster Lauf versucht es erneut
+            error_log('gwfeed: Meldung aus GhostStrip – ' . get_class($e));
+        }
+    }
+    return gwf_strip_hold();
+}
+
+/** GhostStrip-Beiträge mit offener Meldung, höchstens GWF_EVIDENCE_SECONDS nach der letzten */
+function gwf_strip_hold(): array {
+    $st = site_db()->query("SELECT ref FROM gwf_reports WHERE src = 'strip' AND status = 'open' GROUP BY ref HAVING MAX(created) >= " . (gwf_now() - GWF_EVIDENCE_SECONDS));
+    return array_values(array_filter(array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN)), fn($x) => gwf_ref_ok('strip', $x)));
+}
+
 // ---------------------------------------------------------------- Community (comm_posts) gleich halten
 
 /** Beitrag von hier aus verbergen (nur sichtbare bzw. schon von hier verborgene – Entscheidungen der Community-Moderation bleiben) */
@@ -510,7 +544,9 @@ function gwf_mod_post(string $src, string $ref, ?array $me = null): array {
                 'text' => (mbx_has_perm($me) ? (string)$p['path'] : basename((string)$p['path'])) . ($p['kind'] === 'video' ? ' (Video)' : '')];   // Ordner und Bild nur, wer die Quelle selbst sehen darf
         } elseif ($src === 'strip') {
             require_once __DIR__ . '/strip.php';
-            foreach (strip_index()['posts'] as $p) if ($p['id'] === $ref) $o = ['exists' => true, 'status' => '', 'text' => $p['caption'], 'user' => $p['user'], 'media' => array_column($p['media'], 'f'), 'edited' => 0];
+            foreach (strip_index()['posts'] as $p) if ($p['id'] === $ref) $o = ['exists' => true, 'status' => '', 'text' => $p['caption'], 'user' => $p['user'], 'media' => array_column($p['media'], 'f'), 'edited' => 0, 'link' => ''];
+            if (!$o['exists']) foreach (strip_held_posts() as $p) if ($p['id'] === $ref)   // dort gelöscht bzw. nicht mehr freigegeben: aufbewahrte Kopie, nur hier
+                $o = ['exists' => false, 'status' => '', 'text' => $p['caption'], 'user' => $p['user'], 'media' => array_column($p['media'], 'f'), 'edited' => 0, 'link' => ''];
         }
     } catch (Throwable $e) { error_log('gwfeed: Beitrag zur Meldung – ' . get_class($e)); }
     return $o;
@@ -688,7 +724,7 @@ function gwf_mod_media(?array $me, int $reportId, string $mediaId): ?array {
             if (!$m || !preg_match('/^[0-9a-f]{24}$/D', $mediaId) || !isset(NC_MIMES[$m['mime']])) return null;
             $path = nc_dir() . '/' . $m['id'] . '.bin'; $mime = (string)$m['mime'];
         } else {
-            $file = strip_media_file(strip_index()['posts'], $mediaId);
+            $file = strip_media_file(strip_index()['posts'], $mediaId) ?? strip_held_media(strip_held_posts(), $mediaId);
             if (!$file) return null;
             $path = $file['path']; $mime = $file['mime'];
         }
