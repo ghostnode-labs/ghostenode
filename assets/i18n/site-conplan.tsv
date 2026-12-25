@@ -305,7 +305,7 @@ Favorit (will ich auf keinen Fall verpassen)	Favorite (I don't want to miss it)	
 Was?	What?	Quoi ?	内容
 Datei (höchstens 2 MB)	File (2 MB max)	Fichier (2 Mo max.)	ファイル（2MBまで）
 Zuerst kommt eine Vorschau. Vorhandene Cons werden nie überschrieben.	A preview comes first. Existing conventions are never overwritten.	Un aperçu s'affiche d'abord. Les conventions existantes ne sont jamais écrasées.	まずプレビューを表示します。既存のコンは上書きされません。
-Vorschau	Preview	Aperçu	プレビュー
+Vorschau anzeigen	Show preview	Afficher l'aperçu	プレビューを表示
 Schnellerfassung	Quick entry	Saisie rapide	クイック入力
 Strg+Enter speichert	Ctrl+Enter saves	Ctrl+Entrée enregistre	Ctrl+Enterで保存
 Con-Rechner	Con planner	Calculateur de convention	コン計算ツール
