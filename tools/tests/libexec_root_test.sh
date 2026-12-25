@@ -273,7 +273,8 @@ def back(s, new, old, f):
     if s.count(new) != 1: fail.append('%s: S2-Zeile %d× gefunden: %r' % (f, s.count(new), new[:90])); return s
     return s.replace(new, old)
 SPEC = {
- 'ghostnode-backup.sh': ([('# S2: Dateien, die dieses Programm', '}', ''),
+ 'ghostnode-backup.sh': ([('# Drosselung (Vorfall 25.12.2026', 'fi', ''),
+    ('# S2: Dateien, die dieses Programm', '}', ''),
                           # 2026-12-21: Rückgabecode 5 (zu wenig Platz) in der Übersicht; Arbeitsordner auf Platte + trap + Platzprüfung statt mktemp in /tmp
                           ('# Rückgabecodes (Übersicht, Einzelheiten am Ende)', '# · 2 = Archiv nicht geschrieben (Platte voll?), kein neues Backup · sonst = Abbruch (z. B. tar ab 2)', ''),
                           ('# Arbeitsordner (Vorfall 21.12.2026)', 'W=$(mktemp -d -p "$D" .arbeit.XXXXXX)', 'D=/var/backups/ghostnode; T=$(date +%Y-%m-%d_%H%M); W=$(mktemp -d)\nmkdir -p "$D"\n'),
@@ -376,6 +377,9 @@ SPEC = {
     ("    if act in ('dns_spiel_add', 'dns_spiel_check'):   # 🎮 Spiel-Adresse: Name voll (mc.beispiel.org), Dienst aus fester Liste\n        p = arg.split(' ')\n        if len(p) < 2 or not dns_dom_ok(p[0]) or p[1] not in DNS_SPIEL: return bad\n        if act == 'dns_spiel_check': return (R + ['spiel', 'pruefen', '--', p[0], p[1]], 120) if len(p) == 2 else bad\n        if len(p) != 7 or not re.fullmatch(r'@|%s(?:\\.%s)*\\.?' % (DNS_LBL, DNS_LBL), p[2]) or len(p[2]) > 253: return bad\n        if not re.fullmatch(r'[1-9][0-9]{0,4}', p[3]) or int(p[3]) > 65535: return bad\n        if not all(re.fullmatch(r'0|[1-9][0-9]{0,4}', x) and int(x) <= 65535 for x in p[4:6]) or p[6] not in ('cname', 'ohne'): return bad\n        return (R + ['spiel', '--prio=' + p[4], '--gewicht=' + p[5]] + (['--ohne-cname'] if p[6] == 'ohne' else []) + ['--', p[0], p[1], p[2], p[3]], 120)\n", ''),]),
  'ghostnode-run.sh': ([], []),
 }
+# 2026-12-25: Archiv erst als Backup melden, wenn es auf der Platte liegt
+SPEC['ghostnode-backup.sh'][1].insert(0, ('sync "$D" 2>/dev/null || true   # auch der neue Name übersteht einen Ausfall\n', ''))
+SPEC['ghostnode-backup.sh'][1].insert(0, ('if command -v sync >/dev/null && ! sync "$GN_TMP"; then echo "FEHLER: Archiv nicht auf die Platte geschrieben (Platte voll oder defekt?) – kein neues Backup." >&2; exit 2; fi   # erst melden, wenn es wirklich liegt\n', ''))
 # Blöcke, die in BASE durch einen Platzhalter ersetzt werden (Gegenstück zu einem Schnitt in SPEC – gewollt anderer Inhalt an genau dieser Stelle)
 BCUTS = {
  'ghostnode-backup.sh': [('    # alte MySQL (z. B. Plesk) als zweites Backup-Ziel', '    fi', '@@SQLITE_STATT_SPIEGEL@@\n')],

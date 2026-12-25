@@ -361,7 +361,9 @@ $(sa_sources_help)
   ghostlive [status|install|check|update|logs|remove [--daten-loeschen]]  🔴 GhostLive: eigener Livestream (Owncast, fest geprüfte
                     Version) nur auf 127.0.0.1:18160, nginx https://live.<domain> (--host=NAME) liefert nur HLS + Vorschaubild, RTMPS auf
                     Port 1936; Chat, Föderation, Verzeichnis, Aufzeichnung aus; braucht 2 GB frei
-  ghostlive senden [an|aus]  🔴 Sendefenster (höchstens 6 h): Einmal-Schlüssel nur im Terminal; ohne Fenster ist kein Video abrufbar
+  ghostlive senden [an [2|4|8|12|unbegrenzt]|aus]  🔴 Sendefenster (Vorgabe 2 h): Einmal-Schlüssel nur im Terminal; ohne Fenster
+                    ist kein Video abrufbar, ohne Sender schließt es nach 60 min, „unbegrenzt“ spätestens nach 7 Tagen
+  ghostlive schluessel [status|neu|loeschen]  🔴 fester Stream-Schlüssel (nur root/Besitzerin), wirkt nur bei offenem Fenster
   ghostlive stop|start  🔴 Not-Stopp: Schlüssel weg, Sender getrennt, Dienst aus (bleibt aus, auch nach Neustart/Update) bzw. wieder an
   search [status|install|check|update|logs|remove [--ja]]  🔍 GhostSearch: eigene Suche (SearXNG, fester Commit) nur auf 127.0.0.1:18190,
                     https://search.<domain> (--host=NAME) hinter dem Tor der Webseite – nur Besitzerin bzw. Einzelfreigabe, keine Protokolle
@@ -554,9 +556,14 @@ _ghostnode() {
     elif [ "$prev" = code ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install check update admin logs mirror remove" -- "$cur"))
     elif [ "$prev" = ghostlive ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install check update start stop senden logs remove" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install check update start stop senden schluessel logs remove" -- "$cur"))
+    elif [ "$prev" = ghostlive ] && [ "${COMP_WORDS[2]:-}" = schluessel ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "status neu loeschen" -- "$cur"))
     elif [ "$prev" = ghostlive ] && [ "${COMP_WORDS[2]:-}" = senden ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "an aus" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = ghostlive ] && [ "${COMP_WORDS[2]:-}" = senden ] && [ "${COMP_WORDS[3]:-}" = an ] && [ "$COMP_CWORD" -eq 4 ]; then
+        compopt -o nosort 2>/dev/null   # feste Reihenfolge, nicht alphabetisch
+        COMPREPLY=($(compgen -W "2 4 8 12 unbegrenzt" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = code ] && [ "${COMP_WORDS[2]:-}" = mirror ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "add sync status remove" -- "$cur"))
     elif [ "$prev" = translate ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -755,7 +762,7 @@ for a in "$@"; do
            [ "$CMD" = gchat ] && continue      # 💬 status|einrichten|update|entfernen --host= (Block „gn-gchat“)
            [ "$CMD" = search ] && continue     # 🔍 status|install|check|update|logs|remove --ja --host= (Block „gn-search“)
            [ "$CMD" = code ] && continue       # 🗃️ status|install|check|update|admin [neu]|logs|mirror …|remove --daten-loeschen --ja --domain= (Block „gn-code“)
-           [ "$CMD" = ghostlive ] && continue   # 🔴 status|install|check|update|start|stop|senden [an|aus]|logs|remove --daten-loeschen --ja --host= (Block „gn-ghostlive“)
+           [ "$CMD" = ghostlive ] && continue   # 🔴 status|install|check|update|start|stop|senden [an [2|4|8|12|unbegrenzt]|aus]|schluessel [status|neu|loeschen]|logs|remove --daten-loeschen --ja --host= (Block „gn-ghostlive“)
            [ "$CMD" = translate ] && continue  # 🌍 status|install|update|check|test|sprachen …|deepl [entfernen]|logs|remove --ja --dauerhaft (Block „gn-translate“)
            [ "$CMD" = push ] && continue       # 🔔 status|install|update|check|test|remove --ja --host= (Block „gn-push“)
            case "$CMD" in medien-ablage|medien-box|video-dl) continue ;; esac   # 🖼 status (Blöcke „gn-medienablage“, „gn-medienbox“)

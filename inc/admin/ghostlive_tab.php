@@ -39,9 +39,9 @@ function admin_glive_view(?array $me = null): void {
         $time = fn(int $t) => '<span data-no-i18n>' . e((new DateTimeImmutable('@' . $t))->setTimezone(new DateTimeZone(GLIVE_TZ))->format('d.m. H:i')) . '</span>';
         $running = glive_running();
         if ($running && (glive_web_stop() || ($p === 'zu' && glive_mark('web-id') !== ''))) echo '<p><b>Die Sendung wird beendet …</b></p>';
-        elseif ($p !== 'zu') echo '<p>' . ($p === 'offen' ? (glive_online() ? 'Live: ' : 'Fenster offen, noch kein Bild: ') : 'Wird gerade geöffnet: ') . '<b data-no-i18n>' . e($s['name']) . '</b> (Konto #' . $s['uid'] . '), bis '
-            . $time($s['bis']) . ($s['titel'] !== '' ? '<br><span data-no-i18n>' . e($s['titel']) . '</span>' : '') . '</p>';
-        elseif ($srv > 0) echo '<p><b>Sendefenster aus dem Terminal</b> offen bis ' . $time($srv) . (glive_online() ? ' – es wird gesendet.' : ' – noch kein Bild.') . '</p>';
+        elseif ($p !== 'zu') echo '<p>' . ($p === 'offen' ? (glive_online() ? 'Live: ' : 'Fenster offen, noch kein Bild: ') : 'Wird gerade geöffnet: ') . '<b data-no-i18n>' . e($s['name']) . '</b> (Konto #' . $s['uid'] . '), '
+            . ($s['ub'] ? 'ohne Zeitbegrenzung' : 'bis ' . $time($s['bis'])) . ($s['titel'] !== '' ? '<br><span data-no-i18n>' . e($s['titel']) . '</span>' : '') . '</p>';
+        elseif ($srv > 0) echo '<p><b>Sendefenster aus dem Terminal</b> offen ' . ($srv === GLIVE_UNLIMITED ? 'ohne Zeitbegrenzung' : 'bis ' . $time($srv)) . (glive_online() ? ' – es wird gesendet.' : ' – noch kein Bild.') . '</p>';
         elseif ($running) echo '<p><b>Es wird noch gesendet</b> – der Server trennt Sendungen ohne Fenster.</p>';
         else echo '<p>Kein Sendefenster offen.</p>';
         if (glive_server_off()) echo '<p><b>Auf dem Server per Not-Stopp aus</b> (wieder an: <code data-no-i18n>ghostnode ghostlive start</code>).</p>';

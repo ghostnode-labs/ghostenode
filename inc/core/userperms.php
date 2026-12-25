@@ -20,7 +20,7 @@ const UPERM_UNTIL = ['' => 'unbefristet', '1' => '1 Tag', '7' => '7 Tage', '30' 
  * bei einem Einzelrecht 2FA (Konto UND Anmeldung) – neue Rechte sind damit von selbst auf der strengen Seite (fail closed).
  */
 const UPERM_PLAIN = ['vrcx.access', 'calendar.private', 'budget.access', 'con.access', 'community.use', 'push.use', 'contests.create', 'tutorials.write', 'market.submit', 'market.sell',
-    'creator.page', 'posters.view', 'posters.upload', 'media.browse', 'ghostlinks.create', 'ghosttranslate.use', 'search.use', 'media.dl_twitch', 'media.dl_youtube', 'panel.access', 'social.access', 'docs.access', 'cloud.access', 'pixelfed.access', 'chat.access', 'chat.create',
+    'creator.page', 'posters.view', 'posters.upload', 'media.browse', 'ghostlinks.create', 'ghosttranslate.use', 'planer.use', 'search.use', 'media.dl_twitch', 'media.dl_youtube', 'panel.access', 'social.access', 'docs.access', 'cloud.access', 'pixelfed.access', 'chat.access', 'chat.create',
     'mail.send', 'mail.webmail', 'nsfw.view', 'nsfw.browse'];   // bewusst NICHT dabei: settings.nsfw (Schalter für alle Besucher), Darkroom/Ghost18 (verlangen ohnehin 2FA)
 
 /** Darf dieses Recht überhaupt einzeln vergeben werden? (bekannt und ein Recht, keine Pflicht) */

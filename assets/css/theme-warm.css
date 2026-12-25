@@ -494,39 +494,25 @@
 :root[data-site-theme="warm"] .cm-dlg { background: var(--bg-color, #faf9f5); color: var(--text-main, #8f3e1f); }
 :root[data-site-theme="warm"] .cm-dlg::backdrop { background: rgba(0,0,0,0.3); }
 /* ---- conplan.css ---- */
-:root[data-site-theme="warm"] .cn-pick.on { background: rgba(106,155,204,0.1); box-shadow: 0 0 14px rgba(106,155,204,0.11); }
-:root[data-site-theme="warm"] .cn-sub { color: #56544d; }
-:root[data-site-theme="warm"] .cn-tab.on { color: #141413; background: rgba(106,155,204,0.1); }
-:root[data-site-theme="warm"] .cn-kpis .k b { color: #141413; }
+:root[data-site-theme="warm"] .cn-pick.on { background: rgba(106,155,204,0.1); }
+:root[data-site-theme="warm"] .cn-menu-body { box-shadow: 0 14px 40px rgba(0,0,0,0.18); }
+:root[data-site-theme="warm"] .cn-tab.on { background: rgba(106,155,204,0.1); }
 :root[data-site-theme="warm"] .cn-budgetbar { background: rgba(217,119,87,0.07); }
 :root[data-site-theme="warm"] .cn-budgetbar .paid, :root[data-site-theme="warm"] .cn-legend i.paid { background: var(--w-green); }
 :root[data-site-theme="warm"] .cn-budgetbar .open, :root[data-site-theme="warm"] .cn-legend i.open { background: var(--w-red); }
-:root[data-site-theme="warm"] .cn-budgetbar .planned, :root[data-site-theme="warm"] .cn-legend i.planned { background: repeating-linear-gradient(45deg, var(--w-blue), var(--w-blue) 4px, rgba(106,155,204,0.5) 4px, rgba(106,155,204,0.5) 8px); }
-:root[data-site-theme="warm"] .cn-over { background: #ffffff; box-shadow: 0 0 6px rgba(0,0,0,0.4); }
-:root[data-site-theme="warm"] .cn-donut .t1 { fill: #141413; }
-:root[data-site-theme="warm"] .cn-mini { background: rgba(217,119,87,0.08); }
-:root[data-site-theme="warm"] .cn-mini i.over { background: var(--w-red); }
-:root[data-site-theme="warm"] .cn-due { border-bottom: 1px solid rgba(217,119,87,0.08); }
-:root[data-site-theme="warm"] .cn-day i { background: linear-gradient(var(--w-blue), var(--w-orange)); }
-:root[data-site-theme="warm"] .cn-exp { border: 1px solid rgba(217,119,87,0.16); }
-:root[data-site-theme="warm"] .cn-exp-main b { color: #141413; }
-:root[data-site-theme="warm"] .cn-docs { color: #4c5f76; }
-:root[data-site-theme="warm"] .cn-person { border-bottom: 1px solid rgba(217,119,87,0.08); }
+:root[data-site-theme="warm"] .cn-budgetbar .planned, :root[data-site-theme="warm"] .cn-legend i.planned { background: repeating-linear-gradient(45deg, var(--w-blue), var(--w-blue) 4px, transparent 4px, transparent 7px); }
+:root[data-site-theme="warm"] .cn-hbar-t { background: rgba(217,119,87,0.1); }
+:root[data-site-theme="warm"] .cn-hbar-t i { background: var(--w-orange); }
+:root[data-site-theme="warm"] .cn-hbar.over .cn-hbar-t i { background: var(--w-red); }
+:root[data-site-theme="warm"] .cn-catpick input:checked + span { background: rgba(106,155,204,0.15); }
 :root[data-site-theme="warm"] .cn-avatar { background: rgba(217,119,87,0.15); }
-:root[data-site-theme="warm"] .cn-transfer { border: 1px solid rgba(106,155,204,0.35); background: rgba(106,155,204,0.06); }
-:root[data-site-theme="warm"] .cn-bb { background: rgba(217,119,87,0.07); }
-:root[data-site-theme="warm"] .cn-bb i { background: linear-gradient(90deg, var(--w-orange), var(--w-blue)); }
-:root[data-site-theme="warm"] .cn-result { border: 1px solid rgba(106,155,204,0.35); background: rgba(106,155,204,0.05); }
-:root[data-site-theme="warm"] .cn-fxtable { border-top: 1px solid rgba(106,155,204,0.2); }
-:root[data-site-theme="warm"] .cn-sitem.fav { box-shadow: inset 0 0 14px rgba(106,155,204,0.05); }
-:root[data-site-theme="warm"] .cn-sitem b { color: #141413; }
-:root[data-site-theme="warm"] .cn-wish { border: 1px solid rgba(217,119,87,0.16); }
-:root[data-site-theme="warm"] .cn-cmprow:hover, :root[data-site-theme="warm"] .cn-cmprow.on { background: rgba(217,119,87,0.04); }
-:root[data-site-theme="warm"] .cn-cmpbar { background: rgba(217,119,87,0.06); }
-:root[data-site-theme="warm"] .cn-cmpbar em { background: #ffffff; }
+:root[data-site-theme="warm"] .cn-transfer { border: 1px solid rgba(106,155,204,0.35); }
+:root[data-site-theme="warm"] .cn-result { border: 1px solid rgba(106,155,204,0.35); }
+:root[data-site-theme="warm"] .cn-check.on { background: rgba(120,140,93,0.14); }
 @media print {
-:root[data-site-theme="warm"] .panel, :root[data-site-theme="warm"] .cn-exp, :root[data-site-theme="warm"] .cn-kpis .k, :root[data-site-theme="warm"] .cn-wish, :root[data-site-theme="warm"] .cn-sitem { background: #ffffff !important; border-color: #b0aea5 !important; color: #141413; }
-:root[data-site-theme="warm"] h1, :root[data-site-theme="warm"] .cn-kpis .k b, :root[data-site-theme="warm"] .cn-amt { color: #141413 !important; text-shadow: none; }
+:root[data-site-theme="warm"] body { background: #ffffff !important; color: #141413 !important; }
+:root[data-site-theme="warm"] .panel, :root[data-site-theme="warm"] .cn-sitem { background: #ffffff !important; border-color: #b0aea5 !important; color: #141413 !important; }
+:root[data-site-theme="warm"] .cn-wrap, :root[data-site-theme="warm"] .cn-wrap * { color: #141413 !important; text-shadow: none !important; }
 }
 /* ---- countdown.php ---- */
 :root[data-site-theme="warm"] .hero { background: linear-gradient(135deg, rgba(106,155,204,0.08), rgba(217,119,87,0.06)); border: 1px solid rgba(106,155,204,0.4); }
@@ -1655,10 +1641,10 @@
 :root[data-site-theme="warm"] .wg-type-clock .ck-time { text-shadow: none; }
 :root[data-site-theme="warm"] .wg-type-clock .ck-date { color: #141413; }
 /* ---- widgets/conplan/widget.css ---- */
-:root[data-site-theme="warm"] .wg-type-con .cw-bar { background: rgba(217,119,87,0.1); }
-:root[data-site-theme="warm"] .wg-type-con .cw-bar i { background: var(--w-green); }
-:root[data-site-theme="warm"] .wg-type-con .cw-bar i.warn { background: var(--w-blue); }
-:root[data-site-theme="warm"] .wg-type-con .cw-bar i.over { background: var(--w-red); }
+:root[data-site-theme="warm"] .wg-type-conplan .cw-bar { background: rgba(217,119,87,0.1); }
+:root[data-site-theme="warm"] .wg-type-conplan .cw-bar i { background: var(--w-green); }
+:root[data-site-theme="warm"] .wg-type-conplan .cw-bar i.warn { background: var(--w-blue); }
+:root[data-site-theme="warm"] .wg-type-conplan .cw-bar i.over { background: var(--w-red); }
 /* ---- widgets/countdowns/widget.css ---- */
 :root[data-site-theme="warm"] .wg-type-countdowns .cd { border-bottom: 1px solid rgba(217,119,87,0.07); }
 :root[data-site-theme="warm"] .wg-type-countdowns .cd-b b { color: #141413; }

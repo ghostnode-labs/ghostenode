@@ -70,7 +70,7 @@ $pages = ['index.php', 'downloads.php', 'changelog.php', 'Roadmap.php', 'market.
     'furhub.php', 'gamehub.php', 'ghostmovie.php', 'medien.php', 'poster.php', 'tutorials.php', 'showcase.php', 'contests.php', 'collab.php', 'spaces.php', 'creator.php', 'creatorboard.php', 'assets.php', 'avatarbasen.php',
     'wiki.php', 'api.php', 'dev.php', 'themes.php', 'uebersetzen.php', 'transparenz.php', 'lizenzen.php', 'infrastruktur.php', 'datenschutz.php', 'impressum.php', 'design.php', 'ghostbot.php', 'fdroid.php',
     '1linkseite.php', '2VRchat.php', '3hueter-Zentrale.php', 'd2nexus.php', 'dashboard.php', 'dashboard.php?edit=1', 'me.php', 'me.php?tab=look', 'me.php?tab=age', 'me.php?tab=profile', 'me.php?tab=privacy', 'me.php?tab=notes',
-    'postfach.php', 'antrag.php', 'feedback.php', 'moderation.php', 'community.php', 'nexus.php', 'budget.php', 'conplan.php', 'upload.php', 'linkcheck.php', 'discord.php', 'socialbot.php', 'nsfw.php', 'g18.php',
+    'postfach.php', 'antrag.php', 'feedback.php', 'moderation.php', 'community.php', 'nexus.php', 'budget.php', 'planer.php', 'upload.php', 'linkcheck.php', 'discord.php', 'socialbot.php', 'nsfw.php', 'g18.php',
     'admin.php', 'admin.php?tab=overview', 'admin.php?tab=users', 'admin.php?tab=roles', 'admin.php?tab=invites', 'admin.php?tab=sessions', 'admin.php?tab=security', 'admin.php?tab=pages', 'admin.php?tab=audit',
     'admin.php?tab=database', 'admin.php?tab=system', 'admin.php?tab=account', 'admin.php?tab=account&k=verknuepfungen', 'admin.php?tab=dienste', 'admin.php?tab=server', 'admin.php?tab=backup', 'admin.php?tab=legal', 'admin.php?tab=regeln', 'admin.php?tab=vip'];
 
