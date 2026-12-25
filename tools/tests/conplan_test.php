@@ -607,6 +607,49 @@ t(con_feed_serve($token)[0] === 404 && con_feed_serve($new)[0] === 200, 'neue Ad
 [$c] = $http('/planer.php', 'o', ['action' => 'feed_revoke', '_csrf' => $csrf]);
 t($c === 303 && con_feed_serve($new)[0] === 404 && !con_feed_info($OWNER), 'widerrufen: 404');
 
+// ================= Verbindung aus der Bahn-Suche übernehmen =================
+require_once $root . '/inc/modules/bahn.php';
+$halt = function (string $n, string $zeit, string $gleis = '') { return ['halt' => ['name' => $n, 'zone' => 'Europe/Berlin'], 'soll' => $zeit, 'ist' => null, 'gleis_soll' => $gleis, 'gleis_ist' => $gleis]; };
+$reise = ['format' => 'ghostnode.reise', 'version' => BAHN_REISE_VERSION, 'nach' => ['name' => 'Zielstadt'], 'abschnitte' => [
+    ['art' => 'fahrt', 'verkehrsmittel' => 'ICE', 'linie' => '<b>7</b>', 'ab' => $halt('<img src=x onerror=1>', '2027-03-01T23:30:00+01:00', '4'), 'an' => $halt('Mitte', '2027-03-02T01:00:00+01:00')],
+    ['art' => 'fussweg'],
+    ['art' => 'fahrt', 'verkehrsmittel' => 'S', 'linie' => '1', 'ab' => $halt('Mitte', '2027-03-02T01:10:00+01:00'), 'an' => $halt('Zielstadt', '2027-03-02T01:30:00+01:00')]]];
+$packed = base64_encode(gzencode(json_encode($reise)));
+$send = function (string $jar, string $sig, string $target = '') use ($http, $packed) {
+    [, $pg] = $http('/planer.php', $jar); preg_match('/name="_csrf" value="([^"]+)"/', $pg, $m);
+    return $http('/planer.php', $jar, ['action' => 'segment_add', 'reise' => $packed, 'sig' => $sig, 'target' => $target, '_csrf' => $m[1] ?? '']);
+};
+$n0 = count(con_load($OWNER)['plans']);
+[$c, , $hd] = $send('o', str_repeat('0', 64));
+t(count(con_load($OWNER)['plans']) === $n0 && strpos(urldecode($hd), 'nicht mehr gültig') !== false, 'Übernahme ohne gültige Signatur abgelehnt');
+[$c] = $http('/planer.php', 'o', ['action' => 'segment_add', '_reise' => $reise, '_csrf' => $csrf]);
+t(count(con_load($OWNER)['plans']) === $n0, 'Reisedaten am Formular vorbei werden nicht angenommen');
+[$c, , $hd] = $send('o', bahn_sign($packed));
+$d = con_load($OWNER); $neu = $d['plans'][count($d['plans']) - 1];
+t($c === 303 && count($d['plans']) === $n0 + 1 && $neu['art'] === 'reise' && $neu['name'] === 'Reise nach Zielstadt' && $neu['start'] === '2027-03-01' && $neu['end'] === '2027-03-02'
+    && count($neu['segments']) === 2 && $neu['segments'][0]['note'] === 'ab Gleis 4' && strpos($hd, '#bahn') !== false, 'Neuer Reiseplan mit zwei Fahrten (Fußweg bleibt weg)');
+$before = $stored($OWNER);
+[$c, , $hd] = $send('r2', bahn_sign($packed), $neu['id']);
+t($stored($OWNER) === $before && strpos(urldecode(str_replace('+', ' ', $hd)), 'gibt es nicht mehr') !== false, 'fremder Plan als Ziel: abgelehnt, nichts geändert');
+$send('o', bahn_sign($packed), $neu['id']);
+t(count(con_load($OWNER)['plans'][con_index(con_load($OWNER), $neu['id'])]['segments']) === 4, 'in vorhandenen Plan übernommen');
+$sid = $neu['segments'][0]['id'];
+$do(['action' => 'segment_save', 'id' => $sid, 'ref' => 'AB123', 'note' => 'Wagen 5'], null, $neu['id']);
+[$c, $pg] = $http('/planer.php?c=' . $neu['id'], 'o');
+t($c === 200 && strpos($pg, 'data-tab="bahn"') !== false && strpos($pg, 'AB123') !== false && strpos($pg, '01.03.2027 23:30') !== false && strpos($pg, '<img src=x') === false && strpos($pg, '<b>7</b>') === false, 'Reiter Bahn: Ortszeit, Buchungsnummer, fremde Texte maskiert');
+[$c, $ics] = $http('/planer.php?c=' . $neu['id'] . '&export=ics', 'o');
+$ics = str_replace("\r\n ", '', $ics);
+t($c === 200 && strpos($ics, 'DTSTART:20270301T223000Z') !== false && strpos($ics, 'AB123') !== false, 'Kalender-Datei enthält die Fahrten (UTC)');
+$do(['action' => 'segment_delete', 'id' => $sid], null, $neu['id']);
+t(count(con_load($OWNER)['plans'][con_index(con_load($OWNER), $neu['id'])]['segments']) === 3, 'Abschnitt entfernen');
+set_setting('bahn_on', '0');
+[$c, $pg] = $http('/planer.php?c=' . $neu['id'], 'o');
+t($c === 200 && strpos($pg, 'data-tab="bahn"') === false && strpos($pg, 'AB123') === false, 'Bahn-Suche aus: Reiter verschwindet');
+$before = $stored($OWNER);
+$send('o', bahn_sign($packed));
+t($stored($OWNER) === $before, 'Bahn-Suche aus: keine Übernahme');
+set_setting('bahn_on', '1');
+
 // ================= Datenauskunft, Konto löschen =================
 require_once $root . '/inc/modules/me.php';
 con_transaction($RICH, function (array &$d) { $d['plans'][] = con_fill(con_blank(['name' => 'Wird gelöscht'])); });

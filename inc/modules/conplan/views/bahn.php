@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Reiseabschnitte des Plans (aus GhostPlaner – Bahn übernommen) */
 if (!defined('CON_FILE')) { http_response_code(404); exit; }
-$when = function (string $iso) { $t = strtotime($iso); return $t ? date('d.m.Y H:i', $t) : ''; };
+// Ortszeit der Haltestelle beibehalten (der Zeitversatz steht in der Angabe)
+$when = function (string $iso) { try { return $iso === '' ? '' : (new DateTimeImmutable($iso))->format('d.m.Y H:i'); } catch (Exception $e) { return ''; } };
 ?>
 <div class="tb"><a class="btn btn-sm" href="bahn.php"><?php echo gn_ui('suchen'); ?> Verbindung suchen</a></div>
 <?php if (!$con['segments']): ?><p class="empty-msg">Noch keine Verbindung. In der Bahn-Suche bei einer Verbindung „In einen Plan übernehmen“ wählen.</p><?php endif; ?>
