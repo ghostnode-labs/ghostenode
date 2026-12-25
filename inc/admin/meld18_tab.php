@@ -53,6 +53,7 @@ function gwf_h_evidence(array $g, array $ev, ?array $a, callable $when): string 
     foreach ((array)json_decode((string)$ev['files'], true) as $f) $h .= '<li>Datei: ' . e((string)($f['type'] ?? '')) . ', ' . (int)($f['size'] ?? 0) . ' Byte, SHA-256 ' . e((string)($f['sha256'] ?? '')) . '</li>';
     $h .= '</ul>';
     if ((int)$ev['gone_at']) $h .= (int)$ev['missing'] ? '<p>Original dort nicht mehr vorhanden (festgestellt am ' . $when((int)$ev['gone_at']) . ') – nicht durch diese Frist gelöscht.</p>' : '<p>Original gelöscht am ' . $when((int)$ev['gone_at']) . '.</p>';
+    elseif ((int)$ev['missing'] === 2) $h .= '<p>Original auf dem Server nicht auffindbar – nicht als gelöscht bestätigt. Bitte in GhostStrip selbst nachsehen.</p>';
     elseif ((int)$ev['authority_at']) $h .= '<p>Behörde verständigt am ' . $when((int)$ev['authority_at']) . ($ev['case_no'] !== '' ? ' · Aktenzeichen ' . e((string)$ev['case_no']) : '') . ' – Löschung angehalten.</p>';
     elseif ((int)$ev['released_at']) $h .= '<p>Löschung freigegeben am ' . $when((int)$ev['released_at']) . ' – der Server hat sie noch nicht bestätigt.</p>';
     elseif (!(int)$ev['due'] && (int)$ev['peer_released']) $h .= '<p>In GhostSocials freigegeben am ' . $when((int)$ev['peer_released']) . ' – keine automatische Löschung.</p>';
@@ -166,6 +167,7 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
         $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Behörde verständigt</span></div><p class="muted small">Löschung angehalten. „Nur root“ steht nur dort, wo das Original wirklich versiegelt ist.</p>';
         foreach ($d['authority'] as $x) $h .= '<div>' . e(GWF_SRC_LABEL[$x['src']] ?? $x['src']) . ' · ' . $when($x['at']) . ($x['case'] !== '' ? ' · Aktenzeichen ' . e($x['case']) : '')
             . ($x['sealed'] ? ' · Original versiegelt, nur noch der Server-Betreiber (root) kann es lesen' : ($x['src'] === 'social' ? ' · Original bleibt in GhostSocials zurückgehalten (nicht versiegelt)' : ' · noch nicht versiegelt'))
+            . (!$x['sealed'] && $x['src'] === 'comm' && !$x['own'] ? gwf_h_btn('authority', $x['id'], 'Jetzt versiegeln', '', '', ['case' => $x['case']]) : '')
             . ($x['own'] ? '' : gwf_h_btn('authority_off', $x['id'], 'Löschung wieder freigeben', '', 'Das Original wird dann gelöscht. Weiter?')) . '</div>';
         $h .= '</div>';
     }

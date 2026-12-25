@@ -291,12 +291,43 @@ t(str_contains($msg, 'nicht erreichbar') && (int)$db->query("SELECT COUNT(*) FRO
 gwf_fork_set(['posts' => $posts]); gwf_fork_reset(); $db->exec('UPDATE gwf_jobs SET next_at = 0'); gwf_jobs_run(time());
 t(count($calls('peer.release')) === 1 && $calls('peer.release')[0]['id'] === '1001' && (int)$db->query('SELECT COUNT(*) FROM gwf_jobs')->fetchColumn() === 0, 'später nachgeholt (peer.release)');
 gwf_report($as($B === $A ? $B : $C), 'social', '1001', 'minor');
-gwf_fork_set(['posts' => $posts, 'released' => false]);
+gwf_fork_set(['posts' => $posts, 'release' => ['released' => false, 'visible' => false, 'reason' => 'moderation']]);
 $rid = (int)$db->query("SELECT MIN(id) FROM gwf_reports WHERE src = 'social' AND status = 'open'")->fetchColumn();
-t($rid > 0 && str_contains(gwf_decide($as($owner), $rid, 'show'), 'von dort selbst verborgen') && (int)$db->query('SELECT COUNT(*) FROM gwf_jobs')->fetchColumn() === 0, 'von GhostSocials selbst verborgen: Hinweis statt Freigabe');
+t($rid > 0 && str_contains(gwf_decide($as($owner), $rid, 'show'), 'dortige Moderation') && (int)$db->query('SELECT COUNT(*) FROM gwf_jobs')->fetchColumn() === 0, 'von GhostSocials selbst verborgen: Hinweis statt Freigabe');
 // „ohne Einverständnis“ wird zu „minderjährig“: erst dann dort verbergen
 $clean(); gwf_fork_set(['posts' => $posts]); gwf_report($as($A), 'social', '1001', 'consent'); gwf_fork_reset(); gwf_report_store($A, ['src' => 'social', 'ref' => '1001', 'uid' => $B], 'minor', '');   // schon ausgeblendet: dieselbe Meldung wird umgestuft
 t(($calls('peer.report')[0]['hide'] ?? null) === true, 'Umstufung auf „minderjährig“ verbirgt auch dort');
+
+// ---------- „Wieder zeigen“ sagt die Wahrheit über GhostSocials (F1) ----------
+foreach ([[['released' => true, 'visible' => true], 'Wird wieder gezeigt.'], [['released' => true, 'visible' => false, 'reason' => 'author'], 'selbst gelöscht'],
+    [['released' => true, 'visible' => false, 'reason' => 'gone'], 'gibt es in GhostSocials nicht mehr'], [['released' => false, 'visible' => false, 'reason' => 'moderation'], 'dortige Moderation'],
+    [['released' => true], 'meldet die dortige Fassung nicht'], [['released' => false], 'dortige Moderation']] as [$answer, $expect]) {
+    $clean(); gwf_fork_set(['posts' => $posts]); gwf_report($as($A), 'social', '1001', 'minor'); gwf_fork_set(['posts' => $posts, 'release' => $answer]);
+    $msg = gwf_decide($as($owner), $rid1('1001'), 'show');
+    t(str_contains($msg, $expect) && (($answer['visible'] ?? false) || !str_contains($msg, 'Wird wieder gezeigt')), 'Antwort ' . json_encode($answer) . ' → ' . $msg);
+}
+
+// ---------- Tagesgrenze bei „minderjährig“: nie verworfen, immer dringend ----------
+$clean(); $db->exec('DELETE FROM inbox_mail'); gwf_fork_set(['posts' => $posts]);
+$minor = fn(int $by, int $i) => gwf_report_store($by, ['src' => 'comm', 'ref' => (string)(900000 + $i), 'uid' => $B], 'minor', '');
+for ($i = 1; $i <= GWF_REPORT_INSTANT_DAY; $i++) $minor($A, $i);
+$db->exec('UPDATE gwf_reports SET created = created - 7200'); $db->exec('UPDATE gwf_notify SET at = at - 3600 WHERE at > 0');
+$before = gwf_urgent_latest($as($owner)); $mail0 = (int)$db->query('SELECT COUNT(*) FROM inbox_mail')->fetchColumn();
+$minor($A, 99);
+$row = $db->query("SELECT instant, status FROM gwf_reports WHERE ref = '900099'")->fetch(PDO::FETCH_ASSOC);
+t($row && (int)$row['instant'] === 0 && $row['status'] === 'open' && gwf_urgent_latest($as($owner)) > $before && (int)$db->query('SELECT COUNT(*) FROM inbox_mail')->fetchColumn() > $mail0
+    && (int)gwf_evidence_row('comm', '900099')['due'] === 0, 'über der Grenze (5 je Person): gespeichert, dringend, Hinweis – nur ohne sofortiges Ausblenden und ohne Frist');
+$clean(); $db->exec('DELETE FROM inbox_mail');
+for ($i = 1; $i <= GWF_ANON_INSTANT_DAY; $i++) $minor(0, $i);
+$db->exec('UPDATE gwf_reports SET created = created - 7200'); $db->exec('UPDATE gwf_notify SET at = at - 3600 WHERE at > 0');
+$before = gwf_urgent_latest($as($owner)); $mail0 = (int)$db->query('SELECT COUNT(*) FROM inbox_mail')->fetchColumn();
+$minor(0, 99);
+t((int)$db->query("SELECT COUNT(*) FROM gwf_reports WHERE ref = '900099' AND status = 'open' AND instant = 0")->fetchColumn() === 1 && gwf_urgent_latest($as($owner)) > $before
+    && (int)$db->query('SELECT COUNT(*) FROM inbox_mail')->fetchColumn() > $mail0, 'über der Grenze (50 ohne Zuordnung): ebenso');
+for ($i = 100; $i < 620; $i++) $db->prepare("INSERT INTO gwf_reports (src, ref, reason, created, status) VALUES ('comm', ?, 'other', ?, 'open')")->execute([(string)(900000 + $i), time()]);
+$minor(0, 700);
+t(in_array('900700', array_column(gwf_mod_data($as($owner))['open'], 'ref'), true), '… und auch bei über 500 offenen Meldungen in der Liste');
+$clean();
 
 // ---------- Server bestätigt Versiegeln und Löschen (N1, N2), selbst aufgehoben (N8), nach Löschung gemeldet ----------
 $wipe(); $db->exec('DELETE FROM inbox_mail'); $db->exec('DELETE FROM gwf_hidden'); $ix([$SP[1], $sp(2, $B, $now - 20, 'Testbeitrag S2'), $sp(3, $B, $now - 10, 'Testbeitrag S3')]);
@@ -308,6 +339,16 @@ $h = admin_gwf_html($as($owner));
 t((int)$row()['sealed_at'] === 0 && str_contains($h, 'noch nicht versiegelt') && !str_contains($h, 'Original versiegelt'), 'N1: „nur root“ erst, wenn der Server die Ablage bestätigt');
 gwf_strip_inbound(['gone' => [$ref], 'sealed' => [$ref]]);
 t((int)$row()['sealed_at'] > 0 && (int)$row()['gone_at'] === 0 && str_contains(admin_gwf_html($as($owner)), 'Original versiegelt'), 'versiegelt bestätigt; im Darkroom gelöscht heißt noch nicht gelöscht');
+gwf_strip_inbound(['sealed' => []]);
+t((int)$row()['sealed_at'] === 0 && !str_contains(admin_gwf_html($as($owner)), 'Original versiegelt'), 'Server meldet keine Ablage mehr (z. B. nach Wiederherstellung): nicht weiter „versiegelt“');
+gwf_strip_inbound(['sealed' => [$ref]]); $db->exec('UPDATE gwf_evidence SET sealed_at = sealed_at - 90000');
+t(!str_contains(admin_gwf_html($as($owner)), 'Original versiegelt'), '… und ohne Bestätigung seit einem Tag ebenso');
+gwf_strip_inbound(['sealed' => [$ref]]); $db->exec('UPDATE gwf_evidence SET released_at = 5');
+gwf_authority($as($owner), $rid, true, 'AZ 2');
+t((int)$row()['sealed_at'] === 0 && (int)$row()['released_at'] === 0, 'W2: erneut „Behörde verständigt“ setzt versiegelt und freigegeben zurück');
+gwf_strip_inbound(['unbekannt' => [$ref]]);
+t((int)$row()['gone_at'] === 0 && str_contains(admin_gwf_html($as($owner)), 'nicht auffindbar'), 'W1: „nicht auffindbar“ steht so da, nie als gelöscht');
+gwf_strip_inbound(['sealed' => [$ref]]);
 gwf_authority($as($owner), $rid, false);
 $l = gwf_strip_lists();
 t($l['freigegeben'] === [$ref] && in_array($ref, $l['loeschen'], true) && $l['beweis'] === [], 'N2: freigegeben → eigene Liste, auch die Ablage für root');
