@@ -43,3 +43,39 @@ Unser Livestream: zuschauen ohne Konto, ohne Aufzeichnung, nur jugendfrei.	Our l
 Der Livestream von GhostNode – zuschauen ohne Konto	The GhostNode livestream – watch without an account	La diffusion GhostNode – sans compte	GhostNode のライブ配信 – アカウント不要で視聴
 
 Zum Beenden bitte mit Zwei-Faktor anmelden.	Please sign in with two-factor to end it.	Connectez-vous avec la double authentification pour l’arrêter.	終了するには二要素認証でログインしてください。
+Dein Sendefenster ist offen –	Your stream window is open –	Votre créneau est ouvert –	配信枠は開いています –
+Restzeit:	Time left:	Temps restant :	残り時間：
+Ende:	Ends:	Fin :	終了：
+Sendefenster von	Stream window of	Créneau de	配信枠の利用者：
+Kommt 60 Minuten lang kein Bild an, schließt sich das Fenster. Kurze Abbrüche schaden nicht.	If no video arrives for 60 minutes, the window closes. Short drop-outs do no harm.	Si aucune image n’arrive pendant 60 minutes, le créneau se ferme. Les brèves coupures sont sans conséquence.	60分間映像が届かないと配信枠は閉じます。短い切断は問題ありません。
+Nach 60 Minuten ohne Sender hat der Server das Fenster geschlossen.	The server closed the window after 60 minutes without a stream.	Le serveur a fermé le créneau après 60 minutes sans diffusion.	60分間配信がなかったため、サーバーが配信枠を閉じました。
+Bitte eine Dauer wählen (2, 4, 8 oder 12 Stunden).	Please choose a length (2, 4, 8 or 12 hours).	Choisissez une durée (2, 4, 8 ou 12 heures).	時間を選んでください（2、4、8、12時間）。
+Fester Stream-Schlüssel	Permanent stream key	Clé de diffusion permanente	固定ストリームキー
+Nur für dein Konto: OBS muss nicht jedes Mal neu eingestellt werden. Er wirkt nur, solange dein Sendefenster offen ist.	Only for your account: OBS does not need to be set up again each time. It only works while your stream window is open.	Réservée à votre compte : inutile de reconfigurer OBS à chaque fois. Elle n’agit que lorsque votre créneau est ouvert.	あなたのアカウント専用です。毎回 OBS を設定し直す必要はありません。配信枠が開いている間だけ有効です。
+Eingerichtet am:	Set up on:	Créée le :	設定日時：
+Noch nicht eingerichtet.	Not set up yet.	Pas encore créée.	まだ設定されていません。
+Fester Stream-Schlüssel (nur jetzt sichtbar)	Permanent stream key (visible only now)	Clé permanente (visible seulement maintenant)	固定ストリームキー（今だけ表示）
+Trage ihn jetzt in OBS ein und zeige ihn niemandem. Er gilt ab deinem nächsten Sendefenster.	Enter it in OBS now and show it to no one. It applies from your next stream window.	Saisissez-la maintenant dans OBS et ne la montrez à personne. Elle vaut à partir de votre prochain créneau.	今すぐ OBS に入力し、誰にも見せないでください。次の配信枠から有効です。
+Der Server bearbeitet deinen Wunsch. Das dauert höchstens eine Minute.	The server is handling your request. This takes at most a minute.	Le serveur traite votre demande. Cela prend une minute au maximum.	サーバーが処理しています。最長で1分ほどかかります。
+Neuen Schlüssel einmal anzeigen	Show the new key once	Afficher la nouvelle clé une fois	新しいキーを一度だけ表示
+Der Server hat den Wunsch abgelehnt.	The server rejected the request.	Le serveur a refusé la demande.	サーバーが要求を拒否しました。
+Zu schnell hintereinander – bitte eine Minute warten.	Too soon – please wait a minute.	Trop rapproché – veuillez patienter une minute.	間隔が短すぎます。1分ほどお待ちください。
+Mein Sendefenster wird dabei geschlossen und die laufende Sendung getrennt.	This closes my stream window and disconnects the running stream.	Cela ferme mon créneau et coupe la diffusion en cours.	配信枠が閉じ、配信中の接続が切断されます。
+Schlüssel erneuern	Renew key	Renouveler la clé	キーを更新
+Festen Schlüssel erzeugen	Create permanent key	Créer une clé permanente	固定キーを作成
+Dein fester Schlüssel gilt in diesem Fenster. In OBS ist nichts zu ändern.	Your permanent key is valid in this window. Nothing to change in OBS.	Votre clé permanente vaut pour ce créneau. Rien à modifier dans OBS.	この配信枠では固定キーが有効です。OBS の変更は不要です。
+Ein Einmal-Schlüssel ersetzt den festen Schlüssel für dieses Fenster.	A one-time key replaces the permanent key for this window.	Une clé à usage unique remplace la clé permanente pour ce créneau.	ワンタイムキーは、この配信枠では固定キーの代わりになります。
+Bitte bestätige, dass die laufende Sendung getrennt wird.	Please confirm that the running stream will be disconnected.	Veuillez confirmer que la diffusion en cours sera coupée.	配信中の接続が切断されることを確認してください。
+Bitte mit Zwei-Faktor anmelden – diese Anmeldung ist ohne zweiten Faktor.	Please sign in with two-factor – this session has no second factor.	Connectez-vous avec la double authentification – cette session n’a pas de second facteur.	二要素認証でログインしてください。このログインには第二の認証要素がありません。
+Das ist nicht möglich.	That is not possible.	Ce n’est pas possible.	この操作はできません。
+Der Server konnte den Wunsch nicht prüfen. Bitte noch einmal versuchen.	The server could not verify the request. Please try again.	Le serveur n’a pas pu vérifier la demande. Veuillez réessayer.	サーバーが要求を確認できませんでした。もう一度お試しください。
+Der Server konnte den Schlüssel nicht speichern. Ist auf dem Server noch Platz?	The server could not save the key. Is there still space on the server?	Le serveur n’a pas pu enregistrer la clé. Reste-t-il de la place sur le serveur ?	サーバーがキーを保存できませんでした。サーバーの空き容量を確認してください。
+Der Server-Dienst hat nicht geantwortet.	The server service did not respond.	Le service serveur n’a pas répondu.	サーバーのサービスが応答しませんでした。
+Der Server-Dienst ist nicht bereit. Er muss auf dem Server laufen (ghostnode ghostlive status).	The server service is not ready. It must be running on the server (ghostnode ghostlive status).	Le service serveur n’est pas prêt. Il doit fonctionner sur le serveur (ghostnode ghostlive status).	サーバーのサービスが準備できていません。サーバーで動作している必要があります（ghostnode ghostlive status）。
+Der Server-Teil von GhostLive ist noch alt. Bitte auf dem Server „ghostnode update“ ausführen.	The server part of GhostLive is outdated. Please run “ghostnode update” on the server.	La partie serveur de GhostLive est ancienne. Lancez « ghostnode update » sur le serveur.	GhostLive のサーバー側が古いままです。サーバーで「ghostnode update」を実行してください。
+GhostLive ist auf diesem Server noch nicht eingerichtet.	GhostLive is not set up on this server yet.	GhostLive n’est pas encore configuré sur ce serveur.	このサーバーではまだ GhostLive が設定されていません。
+Kein neuer Schlüssel zum Anzeigen – bitte erneuern.	No new key to show – please renew it.	Aucune nouvelle clé à afficher – veuillez la renouveler.	表示できる新しいキーはありません。更新してください。
+Unbegrenzt senden darf nur die Besitzerin.	Only the owner may stream without a time limit.	Seule la propriétaire peut diffuser sans limite de durée.	無制限の配信はオーナーのみ可能です。
+„Unbegrenzt“ endet spätestens nach 7 Tagen.	“Unlimited” ends after 7 days at the latest.	« Illimité » se termine au plus tard après 7 jours.	「無制限」でも最長7日で終了します。
+ohne Zeitbegrenzung	without a time limit	sans limite de durée	時間制限なし
+Sendefenster aus dem Terminal	Stream window from the terminal	Créneau ouvert depuis le terminal	ターミナルから開いた配信枠

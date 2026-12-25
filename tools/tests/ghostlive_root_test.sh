@@ -26,9 +26,14 @@ mock() { cat > "$T/bin/$1"; chmod +x "$T/bin/$1"; }
 mock php <<'EOF'
 #!/bin/bash
 echo "php $*" >> "$LOG"
-f=$T/php_rc; case " $* " in *" stopp "*) f=$T/stopp_rc ;; esac
+f=$T/php_rc; ub=''
+case " $* " in
+    *" stopp "*) f=$T/stopp_rc ;;
+    *" fest "*) f=$T/fest_rc; ub=" BESITZERIN:$(cat "$T/fest_own" 2>/dev/null || echo 1)" ;;
+    *" merkmale "*) [ -f "$T/php_own" ] && ub=" BESITZERIN:$(cat "$T/php_own")"; [ -f "$T/php_ub" ] && ub=" BESITZERIN:1 UNBEGRENZT" ;;
+esac
 rc=0; [ -f "$f" ] && rc=$(cat "$f")
-[ "$rc" = 0 ] && [ ! -f "$T/php_leer" ] && echo GLIVE-OK
+[ "$rc" = 0 ] && [ ! -f "$T/php_leer" ] && echo "GLIVE-OK$ub"
 exit "$rc"
 EOF
 mock systemctl <<'EOF'
@@ -50,6 +55,7 @@ EOF
 mock runuser <<'EOF'
 #!/bin/bash
 echo "runuser $2 ${4:-}" >> "$LOG"
+ls -l /proc/$$/fd 2>/dev/null | grep -q '/\.sperre' && echo "SPERRE-GEERBT $2" >> "$LOG"
 shift 3
 [ "$1 $2" = "test -x" ] && [ -e "$T/gesperrt" ] && exit 1
 [ "$1" = env ] && exit 0   # der Erststart selbst: nur vermerken (die Schnittstelle spielt die curl-Attrappe)
@@ -59,6 +65,8 @@ mock curl <<'EOF'
 #!/bin/bash
 [ -e "$T/api-weg" ] && { printf 000; exit 7; }
 url=; o=; m=GET; cfg=; data=; w=0; prev=
+# künstlich langsam: Start (api/status) bzw. Schlüssel setzen
+for a in "$@"; do case "$a" in */api/status) [ -f "$T/langsam_start" ] && sleep 8 ;; */api/admin/config/streamkeys) [ -f "$T/langsam_key" ] && sleep 9 ;; esac; done
 for a in "$@"; do
     case "$prev" in -o) o=$a ;; -X) m=$a ;; --config) cfg=$a ;; --data-binary) [ "$a" = @- ] && data=$(cat) ;; -w) w=1 ;; esac
     case "$a" in file://*|http://*|https://*) url=$a ;; esac
@@ -126,6 +134,7 @@ mock ss <<'EOF'
 case "$*" in
     *":1936 )"*) if [ -f "$T/foreign1936" ]; then echo 'LISTEN 0 511 0.0.0.0:1936 0.0.0.0:* users:(("java",pid=999,fd=6))'
                  elif [ -f "$T/ractive" ]; then echo 'LISTEN 0 511 0.0.0.0:1936 0.0.0.0:* users:(("nginx",pid=4243,fd=6),("nginx",pid=4242,fd=6))'; fi ;;
+    *":1935 )"*) [ -f "$T/ss_weg" ] && exit 1; [[ "$*" == *"state established"* ]] && { cat "$T/ss1935" 2>/dev/null || true; } || cat "$T/ss" 2>/dev/null || true ;;
     *) cat "$T/ss" 2>/dev/null || true ;;
 esac
 EOF
@@ -146,8 +155,8 @@ rand() { local s; s=$(head -c 1024 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9'); 
 eval "$(root_func save_kv)"
 DOMAIN=example.org; HAS_SYSTEMD=1; FRONT=nginx; NO_TLS=0; LE_EMAIL=x@example.invalid; ARGS=(); FAILS=0; APP_USER=www-data
 export GLIVE_DIR=$T/opt/ghostlive GLIVE_DATA=$T/var/ghostnode-ghostlive GLIVE_RUN=$T/run/ghostnode-ghostlive
-GLIVE_UNIT_DIR=$T/unit; GLIVE_NGINX_DIR=$T/nginx; GLIVE_RTMPS_CONF=$T/etc/ghostlive-rtmps.conf; GLIVE_RTMPS_RUN=$T/run/rtmps; GLIVE_LE_HOOK=$T/lehook/ghostnode-ghostlive.sh; GLIVE_LE_LIVE=$T/le; GLIVE_ACME=$T/acme; GLIVE_CACHE=$T/cache/ghostnode-ghostlive
-GLIVE_HELPER=$T/sbin/ghostnode-ghostlive-wache; GLIVE_TTY=$T/tty; GLIVE_FREE_DIR=$T; GLIVE_BASE_URL=file://$T/rel; GLIVE_WAIT=1
+GLIVE_UNIT_DIR=$T/unit; GLIVE_DROPIN_DIR=$T/dropin; GLIVE_NGINX_DIR=$T/nginx; GLIVE_RTMPS_CONF=$T/etc/ghostlive-rtmps.conf; GLIVE_RTMPS_RUN=$T/run/rtmps; GLIVE_LE_HOOK=$T/lehook/ghostnode-ghostlive.sh; GLIVE_LE_LIVE=$T/le; GLIVE_ACME=$T/acme; GLIVE_CACHE=$T/cache/ghostnode-ghostlive
+GLIVE_HELPER=$T/sbin/ghostnode-ghostlive-wache; GLIVE_TOTMANN=$T/sbin/ghostnode-ghostlive-totmann; GLIVE_FEST=$T/var/ghostnode-ghostlive-fest/schluessel; GLIVE_UPTIME=$T/uptime; echo '1000.50 0' > "$T/uptime"; GLIVE_TTY=$T/tty; GLIVE_FREE_DIR=$T; GLIVE_BASE_URL=file://$T/rel; GLIVE_WAIT=1
 mkdir -p "$T/nginx/modules-enabled" "$T/mods"; touch "$T/mods/ngx_stream_module.so"
 # Release-Nachbau: ein Zip mit genau „owncast“
 mkzip() { python3 -I -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],"w"); z.writestr("owncast","#!/bin/sh\n"); z.close()' "$1"; }
@@ -314,7 +323,17 @@ KEY=$(awk '/Stream-Key/ {print $NF}' "$T/tty")
 hasf "$T/tty" 'rtmps://live.example.org:1936/live'; t $(( $? == 0 )) "Terminal: OBS-Adresse"
 ! grep -qF "$KEY" "$T/stdout" "$OUT" && ! sed 's/ :: .*//' "$LOG" | grep -qF "$KEY" && ! grep -rqF "$KEY" "$GLIVE_RUN" "$CONF_DIR" "$GLIVE_UNIT_DIR"; t $(( $? == 0 )) "Schlüssel sonst nirgends (Bildschirm, argv, Dateien)"
 hasf "$T/api/keys" "$KEY"; t $(( $? == 0 )) "genau dieser Schlüssel ist gesetzt"
-now=$(date +%s); U_=$(glive_until); [ "$U_" -gt $((now + 21000)) ] && [ "$U_" -le $((now + 21600)) ] && [ "$(stat -c %a "$GLIVE_RUN/offen")" = 644 ]; t $(( $? == 0 )) "Merkdatei: höchstens 6 h, für nginx lesbar"
+now=$(date +%s); U_=$(glive_until); [ "$U_" -gt $((now + 7100)) ] && [ "$U_" -le $((now + 7200)) ] && [ "$(stat -c %a "$GLIVE_RUN/offen")" = 644 ]; t $(( $? == 0 )) "Merkdatei: Vorgabe 2 h, für nginx lesbar"
+[ "$(cat "$GLIVE_RUN/sender")" = 1000 ] && f_=$(cat "$GLIVE_RUN/frist") && [ "$f_" -gt 8100 ] && [ "$f_" -le 8200 ]; t $(( $? == 0 )) "Stempel: Öffnen und monotone Frist"
+for h in 4 8 12; do
+    ( glive_senden an "$h" ) >/dev/null 2>&1; now=$(date +%s); U_=$(glive_until); [ "$U_" -gt $((now + h * 3600 - 100)) ] && [ "$U_" -le $((now + h * 3600)) ]; t $(( $? == 0 )) "senden an $h"
+done
+: > "$OUT"; ( glive_senden an unbegrenzt ) >/dev/null 2>&1; [ "$(glive_until)" = unbegrenzt ] && glive_window_open && [ ! -e "$GLIVE_RUN/frist" ] && hasf "$T/tty" 'Sendefenster unbegrenzt'; t $(( $? == 0 )) "senden an unbegrenzt (Terminal)"
+: > "$OUT"; ( glive_senden ) >/dev/null 2>&1; has "$OUT" '^OK Sendefenster offen \(unbegrenzt\)'; t $(( $? == 0 )) "senden: Zustand unbegrenzt"
+for h in 1 6 13 24 0 x '2;id'; do : > "$LOG"; ( glive_senden an "$h" ) >/dev/null 2>&1; r=$?; (( r != 0 )) && ! has "$LOG" 'streamkeys'; t $(( $? == 0 )) "senden an $h: abgelehnt"; done
+( ARGS=(senden an 2 4); cmd_ghostlive ) >/dev/null 2>&1; t $(( $? != 0 )) "senden: zu viele Angaben"
+( ARGS=(senden aus 4); cmd_ghostlive ) >/dev/null 2>&1; t $(( $? != 0 )) "senden aus mit Dauer: abgelehnt"
+( ARGS=(senden an 8); cmd_ghostlive ) >/dev/null 2>&1; now=$(date +%s); [ "$(glive_until)" -gt $((now + 28700)) ]; t $(( $? == 0 )) "Befehl reicht die Dauer durch"
 P_R=$(grep -n '^systemctl restart ghostnode-ghostlive' "$LOG" | head -1 | cut -d: -f1); P_K=$(grep -n ':: POST /api/admin/config/streamkeys' "$LOG" | head -1 | cut -d: -f1)
 [ -n "$P_R" ] && [ "$P_R" -lt "$P_K" ]; t $(( $? == 0 )) "altes Fenster endet zuerst (Neustart), dann neuer Schlüssel"
 ( glive_senden bla ) >/dev/null 2>&1; t $(( $? != 0 )) "senden: unbekannter Unterbefehl"
@@ -327,15 +346,41 @@ rm -f "${T:?}/restartfail"; touch "$T/active"
 wache() { : > "$LOG"; "$GLIVE_HELPER" wache >/dev/null 2>&1; }
 restarted() { has "$LOG" '^systemctl restart ghostnode-ghostlive'; }
 open() { mkdir -p "$GLIVE_RUN"; echo $(($(date +%s) + ${1:-3600})) > "$GLIVE_RUN/offen"; touch "$T/active"; }
-# ---- Wächter fällt aus: RuntimeMaxSec der Unit (systemd hier NACHGESTELLT: Unit lesen, vorstart, warten, Neustart = wieder vorstart)
-has "$U" '^RuntimeMaxSec=21600$' && has "$U" '^Restart=always$'; t $(( $? == 0 )) "Unit: spätestens nach 6 h Neustart, auch ohne Wächter"
-( GLIVE_RUNTIME_MAX=2; glive_unit_text ) > "$T/kurz.service"
-systemd_nachgestellt() {   # Laufzeit abwarten, dann Restart=always: ExecStartPre erneut
-    local max pre; max=$(sed -n 's/^RuntimeMaxSec=//p' "$1"); pre=$(sed -n 's/^ExecStartPre=+//p' "$1")
-    grep -qx 'Restart=always' "$1" && sleep "$max" && $pre
-}
-open 3600; setkey "$MARK"; : > "$LOG"
-systemd_nachgestellt "$T/kurz.service" >/dev/null 2>&1; [ ! -e "$GLIVE_RUN/offen" ] && [ "$(keys)" = 0 ] && ! has "$LOG" 'ghostlive-wache'; t $(( $? == 0 )) "gestoppter Timer: nach der Frist Fenster zu und Schlüssel weg"
+# ---- Wächter fällt aus: eigenes Skript (Ausfallschutz), nur das Lebenszeichen zählt, monotone Zeit
+TM=$GLIVE_TOTMANN; TS=$GLIVE_UNIT_DIR/ghostnode-ghostlive-totmann
+[ "$(grep -c '^RuntimeMaxSec=' "$U")" = 1 ] && has "$U" '^RuntimeMaxSec=13h$' && has "$U" '^Restart=always$'; t $(( $? == 0 )) "Unit: letzte Grenze 13 h (über dem längsten Fenster)"
+[ -x "$TM" ] && [ "$(stat -c %a "$TM")" = 700 ] && bash -n "$TM" && ! grep -qE 'php|runuser|curl|ghostlive-wache|ghostlive\.env' <(grep -v '^#' "$TM"); t $(( $? == 0 )) "Ausfallschutz: eigenes Skript ohne Webseite, PHP und Wächter"
+has "$TS.service" "^ExecStart=$TM$" && has "$TS.timer" '^OnUnitInactiveSec=60s$' && has "$TS.timer" '^OnBootSec=' && ! has "$TS.timer" 'OnCalendar'; t $(( $? == 0 )) "Ausfallschutz: eigener Zeitgeber, monoton"
+up() { echo "$1.00 0" > "$T/uptime"; }
+tot() { : > "$LOG"; "$TM" >/dev/null 2>&1; }
+up 1000; rm -f "${GLIVE_RUN:?}/puls"; touch "$T/active"; glive_oeffnen $(($(date +%s) + 3600))
+tot; [ -e "$GLIVE_RUN/offen" ] && ! restarted; t $(( $? == 0 )) "frisch geöffnet, Wächter noch nicht gelaufen: bleibt"
+up 1300; tot; [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "5 min nach dem Öffnen: noch offen"
+up 1301; tot; [ ! -e "$GLIVE_RUN/offen" ] && restarted; t $(( $? == 0 )) "Wächter tot: nach 5 min Fenster zu und Neustart"
+up 2000; touch "$T/active"; "$GLIVE_HELPER" wache >/dev/null 2>&1; [ "$(cat "$GLIVE_RUN/puls")" = 2000 ]; t $(( $? == 0 )) "Wächter schreibt sein Lebenszeichen"
+glive_oeffnen unbegrenzt; setkey "$MARK"; up 2200; tot; [ -e "$GLIVE_RUN/offen" ] && ! restarted; t $(( $? == 0 )) "unbegrenzt mit Lebenszeichen: bleibt"
+up 2400; tot; [ ! -e "$GLIVE_RUN/offen" ] && restarted; t $(( $? == 0 )) "unbegrenzt, Wächter tot: zu"
+up 3000; echo 3000 > "$GLIVE_RUN/puls"; glive_oeffnen unbegrenzt; up 50; tot; [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Stempel aus der Zukunft (nach Neustart): zählt nicht"
+glive_oeffnen unbegrenzt; rm -f "${GLIVE_RUN:?}/puls" "${GLIVE_RUN:?}/sender"; up 4000; touch "$T/restartfail" "$T/active"; tot; [ ! -e "$GLIVE_RUN/offen" ] && has "$LOG" '^systemctl stop ghostnode-ghostlive' && [ ! -e "$T/active" ]; t $(( $? == 0 )) "kein Stempel: zu; Neustart scheitert: Dienst angehalten"
+rm -f "${T:?}/restartfail"; touch "$T/active"; rm -f "${GLIVE_RUN:?}/offen"; tot; ! restarted; t $(( $? == 0 )) "ohne Fenster tut der Ausfallschutz nichts"
+# die Unit-Zeile selbst: vorstart nach dem Neustart löscht die Schlüssel
+glive_oeffnen unbegrenzt; setkey "$MARK"; "$GLIVE_HELPER" vorstart >/dev/null 2>&1; [ ! -e "$GLIVE_RUN/offen" ] && [ "$(keys)" = 0 ]; t $(( $? == 0 )) "Neustart (vorstart): Fenster zu, Schlüssel weg"
+up 1000; touch "$T/active"
+
+# ---- Ohne Sender: nach 60 min zu (jedes Fenster), kurze Abrisse schaden nicht
+rm -f "${T:?}/api/online"; echo 0 > "$T/api/kbit"
+up 1000; glive_oeffnen unbegrenzt
+up 4599; wache; [ -e "$GLIVE_RUN/offen" ] && ! restarted; t $(( $? == 0 )) "ohne Sender 59 min: offen"
+up 4600; wache; [ ! -e "$GLIVE_RUN/offen" ] && restarted; t $(( $? == 0 )) "ohne Sender 60 min: zu (auch unbegrenzt)"
+up 1000; glive_oeffnen unbegrenzt; up 4000; touch "$T/api/online"; wache; rm -f "${T:?}/api/online"; up 7500; wache; [ -e "$GLIVE_RUN/offen" ] && ! restarted; t $(( $? == 0 )) "Abriss nach langer Sendung: die 60 min zählen ab dem letzten Bild"
+up 7601; wache; [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "… danach zu"
+up 1000; glive_oeffnen $(($(date +%s) + 40000))
+touch "$T/api-weg"; up 2000; wache; [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Schnittstelle kurz weg: Fenster bleibt"
+up 4700; wache; [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "eine Stunde nicht abfragbar: zu"; rm -f "${T:?}/api-weg"
+rm -f "${GLIVE_RUN:?}/sender"; touch "$T/active"; open 40000; up 9000; wache; [ -e "$GLIVE_RUN/offen" ] && [ "$(cat "$GLIVE_RUN/sender")" = 9000 ]; t $(( $? == 0 )) "Fenster aus altem Stand ohne Stempel: die Zählung beginnt jetzt"
+# monotone Frist: eine zurückgestellte Uhr verlängert nichts
+up 1000; glive_oeffnen $(($(date +%s) + 7200)); echo 9999999999 > "$GLIVE_RUN/offen"; up 8300; touch "$T/api/online"; wache; [ ! -e "$GLIVE_RUN/offen" ] && restarted; t $(( $? == 0 )) "Uhr zurück: die monotone Frist schließt trotzdem"
+rm -f "${T:?}/api/online" "${GLIVE_RUN:?}/sender" "${GLIVE_RUN:?}/frist"; up 1000; touch "$T/active"
 
 open; touch "$T/api/online"; echo 4500 > "$T/api/kbit"; wache; ! restarted && [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: normale Sendung läuft weiter"
 echo 9000 > "$T/api/kbit"; wache; restarted && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "Wächter: über 6000 kbit/s getrennt"
@@ -354,13 +399,29 @@ rm -f "${GLIVE_RUN:?}/offen" "${T:?}/php_rc" "${T:?}/api/online"; touch "$T/acti
 "$GLIVE_HELPER" vorstart >/dev/null 2>&1; [ -d "$GLIVE_RUN/web" ] && [ "$(stat -c %a "$GLIVE_RUN/web")" = 730 ]; t $(( $? == 0 )) "Ablage der Webseite: 0730"
 wunsch "auf $WID $(($(date +%s) + 3600))"
 [ "$(cat "$GLIVE_RUN/web-id" 2>/dev/null)" = "$WID" ] && [ -n "$(glive_until)" ] && [ "$(erg)" = "$WID offen" ] && [ ! -e "$GLIVE_RUN/web/soll" ] && restarted; t $(( $? == 0 )) "Wunsch auf: Neustart, Fenster offen, Antwort"
-hasf "$LOG" "pruefen $WID"; t $(( $? == 0 )) "… vorher bei der Webseite geprüft"
+hasf "$LOG" "pruefen $WID merkmale"; t $(( $? == 0 )) "… vorher bei der Webseite geprüft"
 wache; [ -e "$GLIVE_RUN/offen" ] && ! restarted; t $(( $? == 0 )) "erlaubtes Fenster bleibt"
 echo 1 > "$T/php_rc"; wache; [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "ein Fehler bei der Prüfung: noch offen"
 wache; [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web-id" ] && restarted; t $(( $? == 0 )) "zweiter Fehler in Folge: geschlossen"
 rm -f "${T:?}/php_rc"; wunsch "auf $WID $(($(date +%s) + 3600))"; echo 3 > "$T/php_rc"; wache; [ ! -e "$GLIVE_RUN/offen" ] && restarted; t $(( $? == 0 )) "Rechteentzug: sofort beim nächsten Lauf zu"
 : > "$LOG"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ ! -e "$GLIVE_RUN/offen" ] && [ "$(erg)" = "$WID abgelehnt" ] && ! restarted; t $(( $? == 0 )) "nicht erlaubt: abgelehnt, ohne Neustart"
-rm -f "${T:?}/php_rc"; wunsch "auf $WID $(($(date +%s) + 999999))"; u=$(glive_until); [ "$u" -le $(($(date +%s) + 21600)) ]; t $(( $? == 0 )) "Dauer höchstens 6 h, egal was gewünscht ist"
+rm -f "${T:?}/php_rc"; wunsch "auf $WID $(($(date +%s) + 999999))"; u=$(glive_until); [ "$u" -le $(($(date +%s) + 43200)) ] && [ "$u" -gt $(($(date +%s) + 43100)) ]; t $(( $? == 0 )) "Dauer höchstens 12 h, egal was gewünscht ist"
+# „unbegrenzt“ nur mit Bestätigung der Prüfung, bei jedem Lauf
+wunsch "zu $WID 0"; touch "$T/api/online"
+wunsch "auf $WID unbegrenzt"; u=$(glive_until); [ "$u" != unbegrenzt ] && [ "$u" -le $(($(date +%s) + 43200)) ] && [ "$u" -gt $(($(date +%s) + 43100)) ] && [ "$(erg)" = "$WID offen" ]; t $(( $? == 0 )) "gefälschter Wunsch „unbegrenzt“: höchstens 12 h"
+wunsch "zu $WID 0"; touch "$T/php_ub"
+wunsch "auf $WID unbegrenzt"; [ "$(glive_until)" = unbegrenzt ] && [ "$(erg)" = "$WID offen" ]; t $(( $? == 0 )) "bestätigt: unbegrenzt"
+touch "$T/api/online"; up 900000; wache; [ -e "$GLIVE_RUN/offen" ] && ! restarted; t $(( $? == 0 )) "unbegrenzt: läuft nach Tagen weiter"
+echo 1 > "$T/php_rc"; wache; [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "unbegrenzt: ein Fehler zählt erst beim zweiten Mal"
+rm -f "${T:?}/php_rc"; wache; rm -f "${T:?}/php_ub"; wache; [ ! -e "$GLIVE_RUN/offen" ] && restarted; t $(( $? == 0 )) "Bestätigung fällt weg: sofort zu"
+touch "$T/php_ub"; wunsch "auf $WID unbegrenzt"; echo 3 > "$T/php_rc"; wache; [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "unbegrenzt: Sperre/Entzug schließt wie sonst"
+rm -f "${T:?}/php_rc"; wunsch "auf $WID unbegrenzt"; echo "AKTIV='1'" > "$GLIVE_LOCKDOWN"; wache; [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "unbegrenzt: Lockdown schließt"; rm -f "${GLIVE_LOCKDOWN:?}"
+wunsch "auf $WID unbegrenzt"; echo 3 > "$T/stopp_rc"; wache; [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "unbegrenzt: Not-Stopp der Zentrale schließt"; rm -f "${T:?}/stopp_rc"
+wunsch "auf $WID unbegrenzt"; echo 9000 > "$T/api/kbit"; wache; [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "unbegrenzt: Bitrate zählt"; echo 0 > "$T/api/kbit"
+# ohne Sender: die Webseite erfährt den Grund
+touch "$T/active"; up 1000; wunsch "auf $WID unbegrenzt"; rm -f "${T:?}/api/online"; up 4600; wache; [ "$(erg)" = "$WID leer" ] && [ ! -e "$GLIVE_RUN/offen" ] && restarted; t $(( $? == 0 )) "ohne Sender: zu, die Webseite erfährt „leer“"
+rm -f "${T:?}/php_ub"; up 1000; touch "$T/active"
+wunsch "auf $WID $(($(date +%s) + 3600))"
 wunsch "zu fedcba9876543210 0"; [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "„zu“ für ein anderes Fenster ändert nichts"
 wunsch "zu $WID 0"; [ ! -e "$GLIVE_RUN/offen" ] && restarted && [ "$(erg)" = "$WID zu" ]; t $(( $? == 0 )) "Wunsch zu: geschlossen"
 open; : > "$LOG"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ "$(erg)" = "$WID abgelehnt" ] && [ -e "$GLIVE_RUN/offen" ] && ! restarted; t $(( $? == 0 )) "Fenster aus dem Terminal hat Vorrang"
@@ -372,6 +433,151 @@ rm -f "${T:?}/active"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ ! -e "$GLIVE
 : > "$GLIVE_AUS"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web/soll" ]; t $(( $? == 0 )) "Not-Stopp: Wunsch verworfen"; rm -f "${GLIVE_AUS:?}"; touch "$T/active"
 has "$GLIVE_HELPER" 'GLIVE_APP=www-data' && has "$GLIVE_HELPER" 'GLIVE_TOOL=.*/tools/ghostlive\.php'; t $(( $? == 0 )) "Wächter kennt Web-Benutzer und Prüfprogramm"
 ( glive_nginx_conf live.example.org 1 ) > "$T/cors.conf"; has "$T/cors.conf" 'add_header Access-Control-Allow-Origin "\*" always;' && [ "$(grep -c 'proxy_hide_header Access-Control-Allow-Origin;' "$T/cors.conf")" = 2 ]; t $(( $? == 0 )) "nginx: Player der Webseite darf HLS laden"
+
+# ---- Fester Schlüssel (nur ihr Konto bzw. root)
+FN=$GLIVE_RUN/web/fest-neu; RID=00112233445566aa
+fw() { mkdir -p "$GLIVE_RUN/web"; printf '%s\n' "$1" > "$GLIVE_RUN/web/fest-soll"; wache; }
+ferg() { cat "$GLIVE_RUN/fest-ergebnis" 2>/dev/null; }
+fkey() { awk '{print $3}' "$GLIVE_FEST" 2>/dev/null; }
+rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/sender"; up 1000; touch "$T/active"; "$GLIVE_HELPER" vorstart >/dev/null 2>&1
+echo 3 > "$T/fest_rc"; fw "neu $RID"; [ ! -e "$GLIVE_FEST" ] && [ ! -e "$FN" ] && [ "$(ferg)" = "$RID abgelehnt" ]; t $(( $? == 0 )) "nicht ihr Wunsch: kein Schlüssel"
+echo 1 > "$T/fest_rc"; fw "neu $RID"; [ ! -e "$GLIVE_FEST" ] && [ "$(ferg)" = "$RID fehler" ]; t $(( $? == 0 )) "Prüfung gestört: kein Schlüssel"; rm -f "${T:?}/fest_rc"
+touch "$T/php_leer"; fw "neu $RID"; [ ! -e "$GLIVE_FEST" ]; t $(( $? == 0 )) "Rückgabe 0 ohne das feste Wort: kein Schlüssel"; rm -f "${T:?}/php_leer"
+for bad in "neu" "neu XYZ" "neu $RID; id" "zeig $RID"; do fw "$bad"; done; [ ! -e "$GLIVE_FEST" ] && [ ! -e "$GLIVE_RUN/web/fest-soll" ]; t $(( $? == 0 )) "Unsinn in der Ablage: verworfen"
+echo "fremd" > "$T/opfer"; ln -sf "$T/opfer" "$FN"; fw "neu $RID"; K1=$(fkey)
+[[ "$K1" =~ ^[A-Za-z0-9]{48}$ ]] && [ "$(stat -c %a "$GLIVE_FEST")" = 600 ] && [ "$(stat -c %a "$(dirname "$GLIVE_FEST")")" = 700 ] && [ "$(ferg)" = "$RID neu" ]; t $(( $? == 0 )) "erzeugt: 48 Zeichen, 0600, nur root"
+[ "$(cat "$T/opfer")" = fremd ] && [ ! -L "$FN" ] && [ "$(cat "$FN")" = "$RID $K1" ] && [ "$(stat -c %a:%G "$FN")" = 640:www-data ]; t $(( $? == 0 )) "Übergabe: 0640 root:Web, untergeschobene Verknüpfung nie verfolgt"
+case "$GLIVE_FEST" in "$CONF_DIR"/*) t 0 "Ablage außerhalb der gesicherten Einstellungen" ;; *) t 1 "" ;; esac
+[ "$(cat "$GLIVE_RUN/fest-stand")" -gt 0 ] && [ "$(stat -c %a "$GLIVE_RUN/fest-stand")" = 644 ] && ! grep -qF "$K1" "$GLIVE_RUN/fest-stand" "$GLIVE_RUN/fest-ergebnis"; t $(( $? == 0 )) "Stand für die Webseite ohne Schlüssel"
+! hasf "$T/api/keys" "$K1"; t $(( $? == 0 )) "ohne Sendefenster nicht in Owncast"
+up 1299; wache; [ -e "$FN" ]; t $(( $? == 0 )) "Übergabe liegt kurz bereit"
+up 1300; wache; [ ! -e "$FN" ] && [ "$(fkey)" = "$K1" ]; t $(( $? == 0 )) "nicht abgeholt: nach 5 min gelöscht, Schlüssel bleibt"
+# nur in ihrem Fenster
+up 2000; wunsch "auf $WID $(($(date +%s) + 3600))"; ! hasf "$T/api/keys" "$K1" && [ ! -e "$GLIVE_RUN/fest-aktiv" ]; t $(( $? == 0 )) "Fenster einer anderen Person: fester Schlüssel nie"
+wunsch "zu $WID 0"; echo 7 > "$T/php_own"; echo 1 > "$T/fest_own"; rm -f "${GLIVE_RUN:?}/fest-stempel"
+wunsch "auf $WID $(($(date +%s) + 3600))"; ! hasf "$T/api/keys" "$K1"; t $(( $? == 0 )) "Schlüssel eines früheren Kontos (andere ID): nicht gesetzt"
+wunsch "zu $WID 0"; echo 1 > "$T/php_own"; : > "$LOG"; wunsch "auf $WID $(($(date +%s) + 3600))"
+hasf "$T/api/keys" "$K1" && [ -e "$GLIVE_RUN/fest-aktiv" ] && [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "ihr Fenster: fester Schlüssel gilt von selbst"
+! sed 's/ :: .*//' "$LOG" | grep -qF "$K1" && ! grep -rqF "$K1" "$GLIVE_RUN" "$CONF_DIR" "$GLIVE_UNIT_DIR" "$OUT"; t $(( $? == 0 )) "Schlüssel in keinem argv, Protokoll oder Ordner"
+wache; [ -e "$GLIVE_RUN/offen" ] && ! restarted; t $(( $? == 0 )) "bei jedem Lauf geprüft: bleibt"
+rm -f "${T:?}/php_own"; wache; [ ! -e "$GLIVE_RUN/offen" ] && restarted && [ ! -e "$GLIVE_RUN/fest-aktiv" ]; t $(( $? == 0 )) "Konto gilt nicht mehr als Besitzerin: zu"
+echo 1 > "$T/php_own"
+# Neustart: aus Owncast weg, in der Ablage gleich
+wunsch "auf $WID $(($(date +%s) + 3600))"; "$GLIVE_HELPER" vorstart >/dev/null 2>&1; [ "$(keys)" = 0 ] && [ ! -e "$GLIVE_RUN/fest-aktiv" ] && [ "$(fkey)" = "$K1" ]; t $(( $? == 0 )) "Neustart: aus Owncast gelöscht, gespeichert bleibt er"
+( glive_install ) >/dev/null 2>&1; [ "$(fkey)" = "$K1" ]; t $(( $? == 0 )) "Update: bleibt gleich"
+( glive_hook_text ) > "$T/hook"; ! grep -q 'fest' "$T/hook"; t $(( $? == 0 )) "Backup-Haken fasst ihn nicht an"
+# erneuern während ihres Fensters
+touch "$T/active"; up 3000; wunsch "auf $WID $(($(date +%s) + 3600))"; : > "$LOG"; fw "neu $RID"; K2=$(fkey)
+[ -n "$K2" ] && [ "$K2" != "$K1" ] && [ ! -e "$GLIVE_RUN/offen" ] && restarted && [ "$(erg)" = "$WID zu" ] && [ "$(cat "$FN")" = "$RID $K2" ]; t $(( $? == 0 )) "erneuern: alter sofort ungültig, Fenster zu"
+wunsch "auf $WID $(($(date +%s) + 3600))"; hasf "$T/api/keys" "$K2" && ! hasf "$T/api/keys" "$K1"; t $(( $? == 0 )) "danach gilt nur der neue"
+up 3050; fw "neu $RID"; [ "$(fkey)" = "$K2" ] && [ "$(ferg)" = "$RID zuschnell" ] && [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "höchstens eine Erneuerung je Minute"
+# Fenster zu, Not-Stopp, Lockdown: verschwindet wie jeder andere
+: > "$LOG"; wunsch "zu $WID 0"; restarted && [ ! -e "$GLIVE_RUN/fest-aktiv" ]; t $(( $? == 0 )) "schließen: Neustart (vorstart löscht alle Schlüssel)"
+wunsch "auf $WID $(($(date +%s) + 3600))"; echo "AKTIV='1'" > "$GLIVE_LOCKDOWN"; wache; [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/fest-aktiv" ]; t $(( $? == 0 )) "Lockdown: zu"; rm -f "${GLIVE_LOCKDOWN:?}"
+: > "$GLIVE_AUS"; fw "weg $RID"; [ ! -e "$GLIVE_FEST" ] && [ "$(ferg)" = "$RID weg" ] && [ ! -e "$GLIVE_RUN/fest-stand" ] && [ ! -e "$FN" ]; t $(( $? == 0 )) "löschen geht auch bei Not-Stopp"; rm -f "${GLIVE_AUS:?}"; touch "$T/active"
+rm -f "${T:?}/php_own" "${T:?}/fest_own"
+# Terminal
+: > "$T/tty"; : > "$OUT"; : > "$LOG"; ( glive_schluessel neu ) >"$T/stdout" 2>&1; K3=$(fkey)
+[[ "$K3" =~ ^[A-Za-z0-9]{48}$ ]] && hasf "$T/tty" "$K3" && ! grep -qF "$K3" "$T/stdout" "$OUT" "$LOG"; t $(( $? == 0 )) "schluessel neu: nur auf dem Terminal"
+: > "$OUT"; ( glive_schluessel status ) >/dev/null 2>&1; has "$OUT" '^OK Fester Schlüssel eingerichtet am' && ! grep -qF "$K3" "$OUT"; t $(( $? == 0 )) "schluessel status: ohne Schlüssel"
+( glive_has_tty() { false; }; glive_schluessel neu ) >/dev/null 2>&1; [ $? != 0 ] && [ "$(fkey)" = "$K3" ]; t $(( $? == 0 )) "ohne Terminal keine Erneuerung"
+touch "$T/ractive"; : > "$T/tty"; ( glive_senden an 4 ) >/dev/null 2>&1; hasf "$T/api/keys" "$K3" && ! hasf "$T/tty" "$K3" && hasf "$T/tty" 'fester Schlüssel' && [ -e "$GLIVE_RUN/fest-aktiv" ]; t $(( $? == 0 )) "senden an (root): fester Schlüssel gilt, wird nicht gezeigt"
+( glive_schluessel loeschen ) >/dev/null 2>&1; [ $? != 0 ] && [ -e "$GLIVE_FEST" ] && [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "offenes Fenster: löschen nur mit --ja"
+( ARGS=(schluessel loeschen --ja); cmd_ghostlive ) >/dev/null 2>&1; [ ! -e "$GLIVE_FEST" ] && [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "mit --ja: gelöscht, Fenster zu"
+( ARGS=(schluessel zeigen); cmd_ghostlive ) >/dev/null 2>&1; t $(( $? != 0 )) "schluessel: unbekannter Unterbefehl"
+( glive_schluessel neu ) >/dev/null 2>&1
+
+# ---- Prüf-Auflagen: je Punkt mit Gegenprobe
+DF=$GLIVE_DROPIN_DIR/unbegrenzt.conf
+rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/sender" "${T:?}/php_own" "${T:?}/php_ub"; up 1000; touch "$T/active" "$T/ractive"; "$GLIVE_HELPER" vorstart >/dev/null 2>&1
+# M2: 7 Tage nur für ein bestätigt unbegrenztes Fenster, VOR dem öffnenden Neustart
+pos() { grep -n "$1" "$LOG" | head -1 | cut -d: -f1; }
+wunsch "auf $WID unbegrenzt"; [ ! -e "$DF" ]; t $(( $? == 0 )) "M2 unbestätigtes „unbegrenzt“: keine 7 Tage"
+wunsch "zu $WID 0"; touch "$T/php_ub"; wunsch "auf $WID unbegrenzt"
+has "$DF" '^RuntimeMaxSec=7d$' && has "$DF" '^\[Service\]$' && [ "$(stat -c %a "$DF")" = 644 ] && [ "$(pos '^systemctl daemon-reload')" -lt "$(pos '^systemctl restart ghostnode-ghostlive$')" ]; t $(( $? == 0 )) "M2 bestätigt: Drop-in 7d, neu geladen vor dem Neustart"
+rm -f "${T:?}/php_ub"; wunsch "zu $WID 0"; [ ! -e "$DF" ]; t $(( $? == 0 )) "M2 Fensterende entfernt das Drop-in"
+: > "$T/tty"; ( glive_senden an unbegrenzt ) >/dev/null 2>&1; [ -e "$DF" ]; t $(( $? == 0 )) "M2 senden an unbegrenzt: 7 Tage"
+( glive_senden an 12 ) >/dev/null 2>&1; [ ! -e "$DF" ] && [ "$(glive_until)" != unbegrenzt ]; t $(( $? == 0 )) "M2 normales Fenster danach: wieder 13 h"
+( glive_senden aus ) >/dev/null 2>&1
+# M3: „nicht abfragbar“ ist nicht „kein Sender“
+up 1000; glive_oeffnen unbegrenzt; touch "$T/api-weg"; echo 'ESTAB 0 0 127.0.0.1:1935 127.0.0.1:50000' > "$T/ss1935"
+up 9000; wache; [ -e "$GLIVE_RUN/offen" ] && ! restarted && [ "$(cat "$GLIVE_RUN/sender")" = 9000 ] && [ -e "$GLIVE_RUN/api-fehler" ]; t $(( $? == 0 )) "M3 Schnittstelle weg, Sender verbunden: bleibt, eigene Meldung"
+touch "$T/ss_weg"; up 20000; wache; [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "M3 auch ss nicht abfragbar: bleibt"; rm -f "${T:?}/ss_weg"
+rm -f "${T:?}/ss1935"; up 23601; wache; [ ! -e "$GLIVE_RUN/offen" ] && restarted; t $(( $? == 0 )) "M3 Gegenprobe: keine Verbindung: nach 60 min zu"
+up 1000; glive_oeffnen unbegrenzt; rm -f "${T:?}/api-weg"; rm -f "${T:?}/api/online"; echo 'ESTAB 0 0 127.0.0.1:1935 127.0.0.1:50000' > "$T/ss1935"; up 4601; wache; [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "M3 Schnittstelle sagt „offline“: die gilt"
+rm -f "${T:?}/ss1935"; up 1000; touch "$T/active"
+# M4: eine gemeinsame Sperre; Not-Stopp und „senden aus“ blockieren nie; alter Schlüssel im Fenster
+( flock 9; sleep 8 ) 9>>"$GLIVE_RUN/.sperre" & H=$!; sleep 0.3
+s0=$(date +%s); ( glive_senden aus ) >/dev/null 2>&1; r=$?; d=$(($(date +%s) - s0)); [ "$r" = 0 ] && [ "$d" -ge 6 ] && [ "$d" -le 30 ]; t $(( $? == 0 )) "M4 senden aus bei belegter Sperre: wartet, bis sie frei ist ($d s)"
+kill "$H" 2>/dev/null; wait "$H" 2>/dev/null
+( flock 9; sleep 2 ) 9>>"$GLIVE_RUN/.sperre" & H=$!; sleep 0.3; s0=$(date +%s); wache; [ $(($(date +%s) - s0)) -ge 1 ]; t $(( $? == 0 )) "M4 der Wächter wartet auf die Sperre"; wait "$H"
+[ "$(stat -c %a "$GLIVE_RUN/.sperre")" = 600 ]; t $(( $? == 0 )) "M4 Sperrdatei nur für root"
+( glive_schluessel neu ) >/dev/null 2>&1; : > "$T/tty"; ( glive_senden an 4 ) >/dev/null 2>&1; wache; [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "M4 Schlüssel passt zum Fenster: bleibt"
+( glive_fest_neu 0 ) >/dev/null 2>&1; wache; [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/fest-aktiv" ] && restarted; t $(( $? == 0 )) "M4 Schlüsseldatei neuer als im Fenster: zu"
+: > "$T/tty"; ( glive_senden an 4 ) >/dev/null 2>&1; rm -f "${GLIVE_FEST:?}"; wache; [ ! -e "$GLIVE_RUN/offen" ] && restarted; t $(( $? == 0 )) "M4 Schlüsseldatei weg: zu"
+# N1: Reste ohne „offen“, führende Null
+echo "$WID" > "$GLIVE_RUN/web-id"; touch "$T/active"; wache; [ ! -e "$GLIVE_RUN/web-id" ] && restarted; t $(( $? == 0 )) "N1 web-id ohne offen: geschlossen"
+: > "$GLIVE_RUN/fest-aktiv"; wache; [ ! -e "$GLIVE_RUN/fest-aktiv" ]; t $(( $? == 0 )) "N1 fest-aktiv ohne offen: weg"
+wache; ! restarted; t $(( $? == 0 )) "N1 Gegenprobe: ohne Reste kein Neustart"
+echo 0900 > "$GLIVE_RUN/sender"; [ -z "$(glive_zahl sender)" ]; t $(( $? == 0 )) "N1 führende Null ist keine Zahl (kein Oktal-Fehler)"
+rm -f "${GLIVE_RUN:?}/sender"; wunsch "auf $WID 09999999999"; [ ! -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "N1 Wunsch mit führender Null verworfen"
+# N2: Ausfallschutz wiederholt einen gescheiterten Neustart
+mv "$T/bin/systemctl" "$T/bin/systemctl.echt"; printf '#!/bin/bash\n[ -f "$T/sc_kaputt" ] && case "$1" in restart|stop) echo "systemctl $*" >> "$LOG"; exit 1 ;; esac\nexec "$T/bin/systemctl.echt" "$@"\n' > "$T/bin/systemctl"; chmod +x "$T/bin/systemctl"
+glive_oeffnen unbegrenzt; rm -f "${GLIVE_RUN:?}/puls" "${GLIVE_RUN:?}/sender"; touch "$T/sc_kaputt" "$T/active"; tot
+[ ! -e "$GLIVE_RUN/offen" ] && [ -e "$GLIVE_RUN/neustart-offen" ]; t $(( $? == 0 )) "N2 Neustart und Stopp scheitern: Merkdatei bleibt"
+tot; restarted && [ -e "$GLIVE_RUN/neustart-offen" ]; t $(( $? == 0 )) "N2 nächster Lauf versucht es wieder"
+rm -f "${T:?}/sc_kaputt"; tot; restarted && [ ! -e "$GLIVE_RUN/neustart-offen" ]; t $(( $? == 0 )) "N2 gelingt: Merkdatei weg"
+tot; ! restarted; t $(( $? == 0 )) "N2 Gegenprobe: danach Ruhe"; mv -f "$T/bin/systemctl.echt" "$T/bin/systemctl"
+# N3: Reste
+( glive_schluessel neu ) >/dev/null 2>&1; : > "$GLIVE_RUN/.fest.AbC123"; : > "$GLIVE_FEST.neu"; wache; [ ! -e "$GLIVE_RUN/.fest.AbC123" ] && [ ! -e "$GLIVE_FEST.neu" ] && [ -f "$GLIVE_FEST" ]; t $(( $? == 0 )) "N3 Reste weg, der Schlüssel bleibt"
+# M1: Not-Stopp und remove löschen die Schlüssel aus Owncasts Datenbank samt WAL und Kopien
+setkey "$MARK"; mkdir -p "$GLIVE_DATA/data/backup"; cp "$DB" "$GLIVE_DATA/data/backup/kopie.db"; : > "$T/out"
+( glive_stop ) >/dev/null 2>&1; [ "$(keys)" = 0 ] && ! cat "$DB" "$DB"-wal 2>/dev/null | grep -aqF "$MARK" && [ -z "$(ls -A "$GLIVE_DATA/data/backup")" ]; t $(( $? == 0 )) "M1 Not-Stopp: Schlüssel samt WAL und data/backup weg"
+cp "$DB" "$T/db.m1"; echo kaputt > "$DB"; : > "$OUT"; rm -f "${GLIVE_AUS:?}"; touch "$T/active" "$T/ractive"
+( set -Eeuo pipefail; glive_stop ) >/dev/null 2>&1; r=$?; [ "$r" = 0 ] && [ ! -e "$T/active" ] && [ -e "$GLIVE_AUS" ] && has "$OUT" '^WARN GhostLive: Schlüssel noch in der Datenbank'; t $(( $? == 0 )) "M1 Gegenprobe: Löschen scheitert: der Stopp gilt trotzdem"
+cp "$T/db.m1" "$DB"; rm -f "$DB"-wal "$DB"-shm "${GLIVE_AUS:?}"; touch "$T/active" "$T/ractive"
+up 1000
+
+# ---- Nachprüfung A1–A5
+rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id" "${GLIVE_RUN:?}/zu-wunsch" "${T:?}/php_own" "${T:?}/php_ub"; up 1000; touch "$T/active" "$T/ractive"; "$GLIVE_HELPER" vorstart >/dev/null 2>&1
+nie_ohne_id() {   # beobachtet, ob je „offen“ ohne „web-id“ steht (= sähe aus wie ein Fenster aus dem Terminal)
+    rm -f "${T:?}/ohne_id"; while [ -e "$T/beobachte" ]; do [ -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web-id" ] && [ -e "$GLIVE_RUN/offen" ] && : > "$T/ohne_id"; sleep 0.05; done
+}
+# A1 (1): Start 8 s verzögert, dazwischen „senden aus“
+touch "$T/langsam_start" "$T/beobachte"; nie_ohne_id & B=$!
+mkdir -p "$GLIVE_RUN/web"; printf 'auf %s %s\n' "$WID" "$(($(date +%s) + 3600))" > "$GLIVE_RUN/web/soll"; "$GLIVE_HELPER" wache >/dev/null 2>&1 & W=$!
+sleep 3; rm -f "${T:?}/langsam_start"; : > "$OUT"; ( glive_senden aus ) >/dev/null 2>&1; r=$?; wait "$W"; rm -f "${T:?}/beobachte"; wait "$B"
+[ "$r" = 0 ] && has "$OUT" '^OK Sendefenster geschlossen' && [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web-id" ] && [ "$(erg)" = "$WID zu" ] && [ ! -e "$T/ohne_id" ]; t $(( $? == 0 )) "A1 senden aus während des Starts: bleibt zu ($(erg))"
+# A1 (2): Schlüssel-Anfrage 9 s verzögert
+( glive_fest_neu 0 ) >/dev/null 2>&1; echo 1 > "$T/php_own"; touch "$T/active" "$T/langsam_key" "$T/beobachte"; rm -f "${GLIVE_RUN:?}/web-ergebnis"; nie_ohne_id & B=$!
+printf 'auf %s %s\n' "$WID" "$(($(date +%s) + 3600))" > "$GLIVE_RUN/web/soll"; "$GLIVE_HELPER" wache >/dev/null 2>&1 & W=$!
+sleep 4; : > "$OUT"; ( glive_senden aus ) >/dev/null 2>&1; r=$?; wait "$W"; rm -f "${T:?}/beobachte" "${T:?}/langsam_key"; wait "$B"
+[ "$r" = 0 ] && [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/fest-aktiv" ] && [ "$(erg)" = "$WID zu" ] && [ ! -e "$T/ohne_id" ]; t $(( $? == 0 )) "A1 senden aus während des Schlüssels: nie offen ohne web-id ($(erg))"
+rm -f "${T:?}/php_own" "${GLIVE_FEST:?}"
+# Gegenproben: ein Wunsch NACH „senden aus“ geht wieder; ein noch unbearbeiteter davor verfällt
+touch "$T/active"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ -e "$GLIVE_RUN/offen" ] && [ "$(erg)" = "$WID offen" ]; t $(( $? == 0 )) "A1 Gegenprobe: ein neuer Wunsch öffnet wieder"
+printf 'auf %s %s\n' "$WID" "$(($(date +%s) + 3600))" > "$GLIVE_RUN/web/soll"; ( glive_senden aus ) >/dev/null 2>&1; [ ! -e "$GLIVE_RUN/web/soll" ]; t $(( $? == 0 )) "A1 unbearbeiteter Wunsch verfällt"
+( flock 9; sleep 6 ) 9>>"$GLIVE_RUN/.sperre" & H=$!; sleep 0.3; : > "$OUT"; ( GLIVE_AUS_WARTEN=2; glive_senden aus ) >/dev/null 2>&1; r=$?; wait "$H"
+[ "$r" != 0 ] && ! has "$OUT" '^OK Sendefenster geschlossen' && has "$OUT" '^FAIL Sendefenster noch nicht sicher geschlossen'; t $(( $? == 0 )) "A1 ohne Sperre nie „geschlossen“"
+# A2: Dienst läuft länger als 13 h – beim Neuladen beendet ihn systemd; trotzdem Neustart
+touch "$T/active" "$T/php_ub"; wunsch "auf $WID unbegrenzt"; rm -f "${T:?}/php_ub"; [ -e "$GLIVE_DROPIN_DIR/unbegrenzt.conf" ]; t $(( $? == 0 )) "A2 Ausgang: unbegrenzt mit Drop-in"
+mv "$T/bin/systemctl" "$T/bin/systemctl.echt"; printf '#!/bin/bash\n[ "$1" = daemon-reload ] && [ -f "$T/alt13h" ] && rm -f "$T/active" "$T/alt13h"\n[ "$1" = restart ] && [ -f "$T/restartfail2" ] && case "$2" in ghostnode-ghostlive) echo "systemctl $*" >> "$LOG"; exit 1 ;; esac\nif [ "$1" = stop ] && [ -f "$T/restartfail2" ]; then echo "systemctl $*" >> "$LOG"; exit 1; fi\nexec "$T/bin/systemctl.echt" "$@"\n' > "$T/bin/systemctl"; chmod +x "$T/bin/systemctl"
+touch "$T/alt13h"; : > "$LOG"; : > "$T/tty"; ( glive_senden an 4 ) >/dev/null 2>&1; r=$?; [ "$r" = 0 ] && restarted && [ -e "$T/active" ] && [ -e "$GLIVE_RUN/offen" ] && [ "$(glive_until)" != unbegrenzt ]; t $(( $? == 0 )) "A2 senden an 4 nach langem „unbegrenzt“: Dienst wird neu gestartet"
+( glive_senden aus ) >/dev/null 2>&1; rm -f "${T:?}/active"; : > "$LOG"; ( glive_zu ) >/dev/null 2>&1; ! restarted; t $(( $? == 0 )) "A2 Gegenprobe: ein angehaltener Dienst wird nicht gestartet"
+# A3: Neustart und Stopp scheitern – der Wunsch endet mit „fehler“, kein Fenster
+touch "$T/active" "$T/restartfail2"; wunsch "auf $WID $(($(date +%s) + 3600))"; [ "$(erg)" = "$WID fehler" ] && [ ! -e "$GLIVE_RUN/offen" ] && [ ! -e "$GLIVE_RUN/web-id" ]; t $(( $? == 0 )) "A3 Neustart scheitert: „fehler“, nichts offen ($(erg))"
+rm -f "${T:?}/restartfail2" "${GLIVE_RUN:?}/neustart-offen"; mv -f "$T/bin/systemctl.echt" "$T/bin/systemctl"
+wunsch "auf $WID $(($(date +%s) + 3600))"; [ "$(erg)" = "$WID offen" ]; t $(( $? == 0 )) "A3 Gegenprobe: danach wieder offen"
+( glive_senden aus ) >/dev/null 2>&1
+# A4: löschen, während der Wächter die Sperre hält
+( glive_fest_neu 0 ) >/dev/null 2>&1; ( flock 9; sleep 8 ) 9>>"$GLIVE_RUN/.sperre" & H=$!; sleep 0.3; : > "$OUT"; ( glive_schluessel loeschen ) >/dev/null 2>&1
+[ ! -e "$GLIVE_FEST" ] && has "$OUT" '^WARN Fester Schlüssel gelöscht.*noch bis zu 30 s'; t $(( $? == 0 )) "A4 ohne Sperre: die Meldung nennt die 30 s"; kill "$H" 2>/dev/null; wait "$H" 2>/dev/null
+( glive_fest_neu 0 ) >/dev/null 2>&1; : > "$OUT"; ( glive_schluessel loeschen ) >/dev/null 2>&1; has "$OUT" '^OK Fester Schlüssel gelöscht' && ! has "$OUT" '30 s'; t $(( $? == 0 )) "A4 Gegenprobe: mit Sperre ohne Zusatz"
+# A5: fremde Benutzer erben die Sperre nie
+( glive_fest_neu 0 ) >/dev/null 2>&1; : > "$LOG"; touch "$T/active"; wunsch "auf $WID $(($(date +%s) + 3600))"; has "$LOG" '^runuser www-data' && ! has "$LOG" 'SPERRE-GEERBT'; t $(( $? == 0 )) "A5 Prüfaufrufe ohne Sperr-Deskriptor"
+: > "$LOG"; ( glive_sperren 1; glive_db_leeren; glive_as true ) >/dev/null 2>&1; has "$LOG" '^runuser gn-ghostlive' && ! has "$LOG" 'SPERRE-GEERBT'; t $(( $? == 0 )) "A5 auch Datenbank-Schritte nicht"
+: > "$LOG"; ( glive_sperren 1; runuser -u x -- true ) >/dev/null 2>&1; has "$LOG" 'SPERRE-GEERBT'; t $(( $? == 0 )) "A5 Gegenprobe: ohne den Schutz würde sie vererbt"
+( glive_senden aus ) >/dev/null 2>&1; rm -f "${GLIVE_FEST:?}" "${GLIVE_RUN:?}/zu-wunsch"; up 1000; touch "$T/active" "$T/ractive"
 
 # ---- Not-Stopp der Zentrale: beendet JEDE Sendung, auch Fenster aus dem Terminal (ohne web-id), auch kurz nach dem Verbinden
 rm -f "${GLIVE_RUN:?}/offen" "${GLIVE_RUN:?}/web-id"; open; rm -f "${T:?}/api/online"; echo 0 > "$T/api/kbit"; wache; [ -e "$GLIVE_RUN/offen" ] && ! restarted && hasf "$LOG" 'ghostlive.php stopp'; t $(( $? == 0 )) "Terminal-Fenster ohne Not-Stopp: bleibt, Not-Stopp wird abgefragt"
@@ -406,6 +612,12 @@ has "$LOG" '^ufw allow 1936/tcp'; t $(( $? == 0 )) "start: Firewall-Regel für R
 ( glive_install ) >/dev/null 2>&1; t $(( $? == 0 )) "zweiter Lauf"
 ! has "$LOG" '^unshare' && [ "$(glive_env_val GLIVE_ADMIN_PASSWORD)" = "$PW" ]; t $(( $? == 0 )) "… kein neuer Erststart, Passwort bleibt"
 open; : > "$LOG"; ( glive_install ) >/dev/null 2>&1; ! restarted && [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "offenes Sendefenster: Update reißt die Sendung nicht ab"
+# Umstellung vom früheren Stand: Unit mit RuntimeMaxSec, laufendes Fenster ohne jeden Stempel
+open; sed -i 's/^RuntimeMaxSec=.*/RuntimeMaxSec=21600/' "$GLIVE_UNIT_DIR/ghostnode-ghostlive.service"; rm -f "${GLIVE_RUN:?}/puls" "${GLIVE_RUN:?}/sender" "${GLIVE_RUN:?}/frist" "${GLIVE_TOTMANN:?}"
+: > "$LOG"; ( glive_install ) >/dev/null 2>&1; ! restarted && [ -e "$GLIVE_RUN/offen" ] && has "$U" '^RuntimeMaxSec=13h$' && ! has "$U" '=21600' && has "$LOG" '^systemctl enable --now ghostnode-ghostlive-totmann.timer'; t $(( $? == 0 )) "Umstellung: keine Unterbrechung, Ausfallschutz an"
+"$GLIVE_TOTMANN"; [ -e "$GLIVE_RUN/offen" ]; t $(( $? == 0 )) "… erster Lauf des Ausfallschutzes lässt die Sendung in Ruhe"
+: > "$OUT"; : > "$LOG"; ( glive_status ) >/dev/null 2>&1; has "$OUT" '^OK Ausfallschutz aktiv'; t $(( $? == 0 )) "status nennt den Ausfallschutz"
+: > "$OUT"; FAILS=0; ( is_active() { [[ "$1" != *totmann* ]]; }; glive_check ) >/dev/null 2>&1; has "$OUT" '^FAIL GhostLive: Ausfallschutz aus'; t $(( $? == 0 )) "check: fehlender Ausfallschutz fällt auf"
 rm -f "${GLIVE_RUN:?}/offen"
 echo falsch > "$T/api/pw"; : > "$LOG"; : > "$OUT"; ( glive_install ) >/dev/null 2>&1
 has "$LOG" '^unshare' && has "$OUT" 'beiseitegelegt' && ls "$GLIVE_DATA/data/" | grep -q 'owncast.db.alt-' && [ "$(cat "$T/api/pw")" = "$PW" ]; t $(( $? == 0 )) "Datenbank passt nicht zum Zugang: beiseite, ohne Netz neu eingerichtet"
@@ -454,19 +666,27 @@ printf '%s' "$PW" > "$T/api/pw"
 ( ARGS=(--host=example.org); glive_host ) >/dev/null 2>&1; t $(( $? != 0 )) "Adresse der Webseite abgelehnt"
 ( ARGS=('--host=a b'); glive_host ) >/dev/null 2>&1; t $(( $? != 0 )) "kaputte Adresse abgelehnt"
 ( ARGS=(--quatsch); cmd_ghostlive ) >/dev/null 2>&1; t $(( $? != 0 )) "unbekannte Option abgelehnt"
-: > "$LOG"; : > "$OUT"; ( ARGS=(remove --ja); cmd_ghostlive ) >/dev/null 2>&1; t $(( $? == 0 )) "remove"
+: > "$LOG"; : > "$OUT"; setkey "$MARK"; mkdir -p "$GLIVE_DROPIN_DIR"; : > "$GLIVE_DROPIN_DIR/unbegrenzt.conf"; [ -f "$GLIVE_FEST" ] || ( glive_fest_neu 0 ) >/dev/null 2>&1
+( ARGS=(remove --ja); cmd_ghostlive ) >/dev/null 2>&1; t $(( $? == 0 )) "remove"
+[ "$(keys)" = 0 ] && ! cat "$DB" "$DB"-wal 2>/dev/null | grep -aqF "$MARK"; t $(( $? == 0 )) "M1 remove: Schlüssel aus der Datenbank"
+[ ! -e "$GLIVE_DROPIN_DIR" ]; t $(( $? == 0 )) "M2 remove: Drop-in weg"
+has "$OUT" '^WARN Der feste Stream-Schlüssel bleibt'; t $(( $? == 0 )) "N3 remove nennt den verbleibenden Schlüssel"
+[ ! -e "$GLIVE_TOTMANN" ] && [ ! -e "$GLIVE_UNIT_DIR/ghostnode-ghostlive-totmann.timer" ] && [ ! -e "$GLIVE_UNIT_DIR/ghostnode-ghostlive-totmann.service" ]; t $(( $? == 0 )) "… auch der Ausfallschutz"
 [ ! -e "$GLIVE_DIR" ] && [ ! -e "$GLIVE_HELPER" ] && [ ! -e "$S" ] && [ ! -e "$RU" ] && [ ! -e "$GLIVE_LE_HOOK" ] && [ ! -e "$T/ractive" ] && [ ! -e "$N" ] && [ ! -e "$GLIVE_UNIT_DIR/ghostnode-ghostlive.service" ] && [ ! -e "$GLIVE_HOOK" ] && [ ! -e "$GLIVE_RUN" ]; t $(( $? == 0 )) "… Programm, Dienst, nginx, Haken weg"
 has "$LOG" '^ufw delete allow 1936/tcp' && [ -d "$GLIVE_DATA" ] && [ -f "$GLIVE_ENV" ]; t $(( $? == 0 )) "… Firewall zurück, Einstellungen bleiben"
 ! glive_installed; t $(( $? == 0 )) "… „update“ richtet nichts wieder ein"
-: > "$LOG"; ( ARGS=(remove --ja --daten-loeschen); cmd_ghostlive ) >/dev/null 2>&1; [ ! -e "$GLIVE_DATA" ] && [ ! -e "$GLIVE_ENV" ]; t $(( $? == 0 )) "--daten-loeschen"
+[ -f "$GLIVE_FEST" ]; t $(( $? == 0 )) "… der feste Schlüssel bleibt wie die Einstellungen"
+( glive_schluessel loeschen ) >/dev/null 2>&1; [ ! -e "$GLIVE_FEST" ]; t $(( $? == 0 )) "N4 löschen geht auch ohne Installation"
+( glive_fest_neu 0 ) >/dev/null 2>&1
+: > "$LOG"; ( ARGS=(remove --ja --daten-loeschen); cmd_ghostlive ) >/dev/null 2>&1; [ ! -e "$GLIVE_DATA" ] && [ ! -e "$GLIVE_ENV" ] && [ ! -e "$GLIVE_FEST" ]; t $(( $? == 0 )) "--daten-loeschen"
 ! has "$LOG" '^ufw '; t $(( $? == 0 )) "… ohne eigene RTMPS-Unit keine Firewall-Änderung"
 
 # ---- wie im echten Root-Script: alle Wege unter „set -Eeuo pipefail“ (kein stiller Abbruch bei erwarteten Fehlschlägen)
 printf '%s' "$PW" > "$T/api/pw"
 strict() { ( set -Eeuo pipefail; trap 'echo "ERR Zeile $LINENO: $BASH_COMMAND"' ERR; "$@" ) >"$T/strict.log" 2>&1; }
 glive_has_tty() { true; }
-for c in "install" "install" "status" "senden an" "senden" "senden aus" "check" "stop" "install" "start" "remove --ja" "install" "remove --ja --daten-loeschen"; do
-    [ "$c" = "senden an" ] && touch "$T/active"
+for c in "install" "install" "status" "senden an" "senden an unbegrenzt" "senden" "senden aus" "schluessel" "schluessel neu" "schluessel loeschen" "check" "stop" "install" "start" "remove --ja" "install" "remove --ja --daten-loeschen"; do
+    [[ "$c" = "senden an"* ]] && touch "$T/active"
     read -r -a w <<<"$c"; FAILS=0; ARGS=("${w[@]}"); strict cmd_ghostlive; t $(( $? == 0 )) "set -e: ghostlive $c ($(tail -n 3 "$T/strict.log"))"
 done
 ARGS=()
@@ -476,7 +696,7 @@ has "$RSRC" '^gn_modul_ok 83-live\.sh && \. "\$GN_MOD_DIR/83-live\.sh"' && has "
 has "$RSRC" 'if glive_installed; then \( glive_install \) \|\| warn'; t $(( $? == 0 )) "„ghostnode update“ nur wenn eingerichtet, Fehler stoppt nichts"
 eval "$(root_func gn_lock_readonly)"
 ro() { ( CMD=ghostlive; ARGS=("$@"); gn_lock_readonly ); }
-ro && ro status && ro check && ro logs && ro stop && ro senden && ro senden aus && ! ro senden an && ! ro install && ! ro start && ! ro remove; t $(( $? == 0 )) "Sperre: Not-Stopp und „senden aus“ warten nie"
+ro && ro status && ro check && ro logs && ro stop && ro senden && ro senden aus && ro schluessel && ro schluessel status && ro schluessel loeschen && ! ro schluessel neu && ! ro senden an && ! ro install && ! ro start && ! ro remove; t $(( $? == 0 )) "Sperre: Not-Stopp und „senden aus“ warten nie"
 has "$RSRC" 'bot ghostlive translate matrix push code links' && has "$RSRC" 'fdroid sylvan zugang install cli help admin-geraet'; t $(( $? == 0 )) "Tab-Vervollständigung"
 has "$RSRC" 'glive_rtmps_on; then \{ ufw allow "\$GLIVE_RTMPS_PORT/tcp"' && has "$RSRC" 'glive_rtmps_on; then known\+="\$GLIVE_RTMPS_PORT "'; t $(( $? == 0 )) "Firewall-Modul kennt 1936 nur bei eingerichtetem RTMPS"
 
