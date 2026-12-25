@@ -112,7 +112,7 @@ $con = ['id' => ''];
     <label class="cn-chk"><input type="checkbox" name="template" value="1"> Mit Vorlage (Packliste und Aufgaben)</label>
 <?php tpl_modal_close('Anlegen');
     tpl_modal_open('importModal', 'JSON importieren', 'import_preview', true); ?>
-    <label class="field cn-f">Datei (höchstens 10 MB)<input type="file" name="file" accept=".json,application/json" required></label>
+    <label class="field cn-f">Datei (höchstens 6 MB)<input type="file" name="file" accept=".json,application/json" required></label>
     <p class="muted small">Zuerst kommt eine Vorschau. Vorhandene Pläne werden nie überschrieben.</p>
 <?php tpl_modal_close('Vorschau anzeigen');
 endif; ?>

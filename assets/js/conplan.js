@@ -122,7 +122,7 @@
         const k = $('#expSort').value;
         items.sort((a, b) => k === 'amount' ? b.dataset.amount - a.dataset.amount : k === 'cat' ? a.dataset.cat.localeCompare(b.dataset.cat) : k === 'due' ? a.dataset.due.localeCompare(b.dataset.due) : b.dataset.date.localeCompare(a.dataset.date))
              .forEach(x => list.append(x));
-        $('#expSum').innerHTML = items.length ? '<span>' + n + ' / ' + items.length + '</span> <b><span>Summe:</span> ' + eur(sum / 100) + '</b>' : '';
+        $('#expSum').innerHTML = items.length && !$('#expMore') ? '<span>' + n + ' / ' + items.length + '</span> <b><span>Summe:</span> ' + eur(sum / 100) + '</b>' : '';
         const empty = $('[data-empty-for="#expList > .cn-exp"]');
         if (empty && items.length) empty.hidden = n > 0;
     }

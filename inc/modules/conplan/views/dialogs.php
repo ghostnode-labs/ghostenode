@@ -103,6 +103,6 @@ tpl_modal_open('taskModal', 'Aufgabe', 'task_save'); ?>
 
 tpl_modal_open('importModal', 'JSON importieren', 'import_preview', true); ?>
     <input type="hidden" name="con" value="<?php echo e($con['id']); ?>">
-    <label class="field cn-f">Datei (höchstens 10 MB)<input type="file" name="file" accept=".json,application/json" required></label>
+    <label class="field cn-f">Datei (höchstens 6 MB)<input type="file" name="file" accept=".json,application/json" required></label>
     <p class="muted small">Zuerst kommt eine Vorschau. Vorhandene Pläne werden nie überschrieben.</p>
 <?php tpl_modal_close('Vorschau anzeigen');

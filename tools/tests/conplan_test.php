@@ -729,7 +729,7 @@ $long = str_repeat('V', 60);
 $imp = con_import_parse(json_encode(['format' => CON_EXPORT_FORMAT, 'version' => 3, 'plans' => [['name' => 'S', 'segments' => [['mode' => $long . 'x']], 'notes' => str_repeat('n', 100)]]]));
 t($imp['cons'][0]['segments'][0]['mode'] === $long, 'Verkehrsmittel: 60 Zeichen bleiben');
 $big = json_encode(['format' => CON_EXPORT_FORMAT, 'version' => 3, 'plans' => [['name' => 'groß']], 'x' => str_repeat('y', 5000000)]);
-t(count(con_import_parse($big)['cons']) === 1 && throws(function () { con_import_parse(str_repeat(' ', CON_IMPORT_MAX_BYTES + 1)); }), 'Import bis 10 MB, darüber abgelehnt');
+t(count(con_import_parse($big)['cons']) === 1 && throws(function () { con_import_parse(str_repeat(' ', CON_IMPORT_MAX_BYTES + 1)); }), 'Import bis 6 MB, darüber abgelehnt');
 t(con_payload_decode(base64_encode(gzencode($big))) === $big, 'Vorschau-Inhalt wird gepackt übertragen');
 
 // Pause nur mit „System verwalten“, Kalender ohne Unterkunft

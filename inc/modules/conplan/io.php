@@ -4,7 +4,7 @@
  * Con-Rechner: Export (JSON, CSV, ICS) und Import (JSON mit Prüfung). Importierte Daten sind nicht vertrauenswürdig:
  * nur bekannte Felder, feste Grenzen, vorhandene Cons werden nie überschrieben.
  */
-const CON_IMPORT_MAX_BYTES = 10000000;
+const CON_IMPORT_MAX_BYTES = 6000000;   // Konto-Grenze 5 MB + Reserve; größere, absichtlich verschachtelte Dateien sprengen sonst den Speicher
 const CON_EXPORT_FORMAT = 'ghostnode-conplan';   // Kennung bleibt, damit frühere Exporte importierbar sind
 
 function con_export_json(array $data, string $only = ''): string {
@@ -209,7 +209,7 @@ function con_payload_decode(string $payload): string {
 /** Datei prüfen (auch ein Rohstand con_data.json v2/v3). Wirft InvalidArgumentException. */
 function con_import_parse(string $json): array {
     if ($json === '') throw new InvalidArgumentException('Die Datei ist leer oder nicht lesbar.');
-    if (strlen($json) > CON_IMPORT_MAX_BYTES) throw new InvalidArgumentException('Die Datei ist zu groß (höchstens 10 MB).');
+    if (strlen($json) > CON_IMPORT_MAX_BYTES) throw new InvalidArgumentException('Die Datei ist zu groß (höchstens 6 MB).');
     $j = json_decode($json, true, 32);
     if (is_array($j) && !isset($j['plans']) && isset($j['cons'])) $j['plans'] = $j['cons'];   // Rohstand con_data.json
     if (!is_array($j) || !is_array($j['plans'] ?? null) || (isset($j['format']) && $j['format'] !== CON_EXPORT_FORMAT) || (int)($j['version'] ?? 0) < 2 || (int)($j['version'] ?? 0) > CON_VERSION)
