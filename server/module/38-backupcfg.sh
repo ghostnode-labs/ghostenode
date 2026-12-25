@@ -358,6 +358,7 @@ bk_lp_abgleich() {   # Webseite ↔ Kopie (root liest und schreibt nie selbst im
     return "$rc"
 }
 bk_nachloeschen() {   # nach JEDER Rückspielung: wieder aufgetauchte Konten erneut löschen (auch wenn data/ die Einträge nicht mehr hat)
+    if declare -F kdl_rueckspielung >/dev/null; then kdl_rueckspielung || true; fi   # Freigabe der Dienste-Löschung gilt nie über eine Rückspielung hinweg
     bk_lp_da || { cloud_say "Kein Lösch-Protokoll auf diesem Server (keine Webseite oder älterer Stand)."; return 0; }
     local rc=0
     bk_lp_abgleich || { cloud_err "Lösch-Protokoll ließ sich nicht vollständig abgleichen (data/loeschprotokoll beschreibbar?) – die Kopie bleibt erhalten."; rc=1; }

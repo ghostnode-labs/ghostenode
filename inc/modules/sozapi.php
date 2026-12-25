@@ -329,7 +329,10 @@ function sozapi_clean_text(string $s, int $max): string {
 function sozapi_user_get(int $uid): array {
     $s = sozapi_user_snapshot($uid);
     $u = $s['u'];
-    if (!$u) return ['found' => false, 'deleted' => true, 'active' => false, 'banned' => false];
+    if (!$u) {   // „deleted“ startet dort die 30-Tage-Löschung; ist das Mitlöschen über Aufträge an, heißt es nur „kein Zugang“ (= Sperre)
+        require_once __DIR__ . '/konto_dienste.php';
+        return ['found' => false, 'deleted' => kdl_sozial_art($uid) !== 'sperre', 'active' => false, 'banned' => false];
+    }
     // Datensparsamkeit: Konten, die mit GhostSocials nichts zu tun haben (kein social.access, nie abgeglichen), nur als „vorhanden, kein Zugang“ –
     // ohne Name, Anzeige, Rollen, Sprache, 2FA-Stand (kein Auslesen aller Webseiten-Konten über das gemeinsame Geheimnis)
     if (!sozapi_relevant($uid)) return ['found' => true, 'deleted' => false, 'active' => $s['active'], 'banned' => $s['banned'], 'perms' => []];
@@ -611,7 +614,7 @@ function sozapi_user_changed(int $uid, string $field = 'sessions', bool $relevan
     try {
         if ($uid <= 0 || !sozapi_enabled() || !in_array($field, SOZAPI_FIELDS_USER, true) || (!$relevant && !sozapi_relevant($uid))) return;   // $relevant: vom Aufrufer schon geprüft (Konto inzwischen gelöscht)
         $ok = sozapi_enqueue('user.changed', ['sub' => (string)$uid, 'field' => $field], 'u' . $uid . ':' . $field);
-        if ($ok && $field === 'deleted') site_db()->prepare('DELETE FROM sozapi_fp WHERE uid = ?')->execute([$uid]);   // gemeldet → der Abgleich meldet es nicht noch einmal
+        if ($ok && ($field === 'deleted' || ($field === 'active' && !sozapi_user_snapshot($uid)['u']))) site_db()->prepare('DELETE FROM sozapi_fp WHERE uid = ?')->execute([$uid]);   // gemeldet → der Abgleich meldet es nicht noch einmal
     } catch (Throwable $e) { error_log('sozapi: user.changed – ' . $e->getMessage()); }
 }
 /** Haken: Not-Aus / Wartung / 18+-Sperre geändert → state.changed einreihen. Wirft nie. */
@@ -705,8 +708,10 @@ function sozapi_reconcile(int $limit = 100, ?int $now = null): int {
         set_setting('sozapi_cursor', '0');
         // gelöschte Konten: Abbild ohne Konto
         $gone = $db->query('SELECT uid FROM sozapi_fp WHERE uid NOT IN (SELECT id FROM users) LIMIT 50')->fetchAll(PDO::FETCH_COLUMN);
+        if ($gone) require_once __DIR__ . '/konto_dienste.php';
         foreach ($gone as $g) {
-            if (sozapi_enqueue('user.changed', ['sub' => (string)(int)$g, 'field' => 'deleted'], 'u' . (int)$g . ':deleted', $now)) $queued++;
+            $f = kdl_sozial_feld((int)$g);
+            if (sozapi_enqueue('user.changed', ['sub' => (string)(int)$g, 'field' => $f], 'u' . (int)$g . ':' . $f, $now)) $queued++;
             $db->prepare('DELETE FROM sozapi_fp WHERE uid = ?')->execute([(int)$g]);
         }
     }

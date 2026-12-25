@@ -1494,7 +1494,13 @@ function site_migrate(PDO $db): void {
                 created  INTEGER NOT NULL DEFAULT 0,
                 ab       INTEGER NOT NULL DEFAULT 0,
                 halt     INTEGER NOT NULL DEFAULT 0,
+                erst     INTEGER NOT NULL DEFAULT 0,
                 UNIQUE (uid, dienst, kennung)
+            );
+            CREATE TABLE IF NOT EXISTS konto_dienste_sozial (
+                uid  INTEGER PRIMARY KEY,
+                art  TEXT NOT NULL DEFAULT 'sperre',
+                ts   INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_konto_dienste_offen ON konto_dienste(stand, next_try);
             CREATE TABLE IF NOT EXISTS namens_sperre (

@@ -20,7 +20,11 @@ KDL_LOCK=/run/ghostnode-konto-dienste.lock
 KDL_MAX=20                                          # Aufträge je Lauf
 KDL_SEK=240                                         # nach so vielen Sekunden keinen neuen Auftrag mehr beginnen
 KDL_ZEIT=${KDL_ZEIT:-600}                           # Zeitgrenze je Auftrag (Sekunden); danach „läuft noch“ und später wieder
-KDL_BREMSE_F=$CONF_DIR/konto-dienste-bremse.json    # 0600 root: {Konto-Nummer: Zeit der ersten Ausführung} – für die Webseite weder les- noch schreibbar
+KDL_BREMSE_F=$CONF_DIR/konto-dienste-bremse.json    # 0600 root: {"k": {Konto-Nummer: Zeit der ersten Ausführung}, "uhr": [Start-Kennung, Uhrzeit, Laufzeit]} – für die Webseite weder les- noch schreibbar
+KDL_AN_F=$CONF_DIR/konto-dienste.an                 # 0600 root: Freigabe, nur per Konsole. Ohne sie löscht dieser Block nie, egal was die Webseite antwortet. Nie im Backup (ghostnode-backup.sh)
+KDL_PULS_F=$CONF_DIR/konto-dienste-puls.json        # 0600 root: zuletzt in die Datenbank geschriebenes Lebenszeichen (erkennt eine zurückgespielte Datenbank); nie im Backup
+KDL_INFO=/var/lib/ghostnode/konto-dienste.json      # 0640 root:<Web-Benutzer>: Stand der Freigabe für die Zentrale (nur Anzeige)
+KDL_BK_LOCK=/run/ghostnode-backup.lock              # Sperre von ghostnode-backup
 KDL_BREMSE_N=10                                     # höchstens so viele verschiedene Konten in 24 Stunden
 KDL_ALLE="mailcow nextcloud matrix mastodon pixelfed strip docs pelican postfach vpn"
 kdl_log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$KDL_LOG" 2>/dev/null || true; }
@@ -35,6 +39,14 @@ c = sys.argv[1]
 def state(f):
     try: d = json.load(open(f, encoding="utf-8")); return d if isinstance(d, dict) else {}
     except Exception: return {}
+TOL = 300   # so viele Sekunden darf die Uhr abweichen
+def zaehler(f):
+    if not os.path.lexists(f): return {}, None
+    if os.path.islink(f): raise ValueError("Bremse ist eine Verknüpfung")
+    d = json.load(open(f, encoding="utf-8")); z = d.get("k") if isinstance(d, dict) else None; u = d.get("uhr") if isinstance(d, dict) else None
+    if not isinstance(z, dict) or not all(re.fullmatch(r"[1-9][0-9]{0,11}", k) and type(v) is int for k, v in z.items()): raise ValueError("Bremse unlesbar")
+    if u is not None and not (isinstance(u, list) and len(u) == 3 and isinstance(u[0], str) and type(u[1]) is int and type(u[2]) is int): raise ValueError("Bremse unlesbar")
+    return z, u
 def put(f, d):
     fd = os.open(f + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as h: json.dump(d, h, sort_keys=True)
@@ -59,18 +71,31 @@ try:
             if p[1] == "0": out["done"].append(int(p[0]))
             else: out[{"2": "wait", "3": "manual"}.get(p[1], "failed")][p[0]] = t
         print(json.dumps(out, separators=(",", ":")))
-    elif c == "bremse":   # bremse DATEI SUB HÖCHSTENS JETZT → Exit 0 = darf (und ist gezählt), 3 = Grenze erreicht, 1 = nicht lesbar (dann nichts tun)
+    elif c == "bremse":   # bremse DATEI SUB HÖCHSTENS JETZT → Exit 0 = darf (und ist gezählt), 3 = Grenze erreicht, 4 = Einträge aus der Zukunft, 1 = nicht lesbar (dann nichts tun)
         f, sub, mx, now = sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
         if not re.fullmatch(r"[1-9][0-9]{0,11}", sub): raise ValueError("Nummer")
-        z = {}
-        if os.path.lexists(f):
-            if os.path.islink(f): raise ValueError("Bremse ist eine Verknüpfung")
-            z = json.load(open(f, encoding="utf-8"))
-            if not isinstance(z, dict) or not all(re.fullmatch(r"[1-9][0-9]{0,11}", k) and type(v) is int for k, v in z.items()): raise ValueError("Bremse unlesbar")
+        z, u = zaehler(f)
+        if any(v > now + TOL for v in z.values()): sys.exit(4)
         z = {k: v for k, v in z.items() if v > now - 86400}
         if sub not in z:
             if len(z) >= mx: sys.exit(3)
-            z[sub] = now; put(f, z)
+            z[sub] = now; put(f, {"k": z, "uhr": u})
+    elif c in ("uhr", "uhrneu"):   # uhr DATEI JETZT START LAUFZEIT → Exit 0 = Uhr glaubhaft (gemerkt), 4 = gesprungen, 1 = nicht lesbar · uhrneu: aktuelle Uhr gilt
+        f, now, boot, up = sys.argv[2], int(sys.argv[3]), sys.argv[4], int(sys.argv[5]); z, u = zaehler(f)
+        if c == "uhrneu": z = {k: min(v, now) for k, v in z.items()}
+        else:
+            if any(v > now + TOL for v in z.values()): sys.exit(4)
+            if u and u[1] > now + TOL: sys.exit(4)
+            if u and u[0] == boot and abs((now - u[1]) - (up - u[2])) > TOL: sys.exit(4)   # gleicher Serverstart: Uhr und Laufzeit müssen gleich weit gelaufen sein
+        put(f, {"k": z, "uhr": [boot, now, up]})
+    elif c == "puls":   # puls DATEI pruefen WERT → Exit 0 = dieselbe Datenbank, 3 = andere · puls DATEI merken NEU [ALT]
+        f = sys.argv[2]
+        if sys.argv[3] == "merken": put(f, [x for x in sys.argv[4:] if re.fullmatch(r"[0-9a-f]{32}", x)])
+        else:
+            d = json.load(open(f, encoding="utf-8")) if os.path.isfile(f) and not os.path.islink(f) else []
+            if not isinstance(d, list) or sys.argv[4] not in d: sys.exit(3)
+    elif c == "zahl":   # zahl DATEI JETZT → gezählte Konten der letzten 24 Stunden
+        print(sum(1 for v in zaehler(sys.argv[2])[0].values() if v > int(sys.argv[3]) - 86400))
     elif c in ("get", "set", "del"):
         f, k = sys.argv[2], sys.argv[3]
         if k != "da" and not KEY.fullmatch(k): raise ValueError("Schlüssel")
@@ -83,6 +108,60 @@ try:
 except Exception as e:
     print("konto-dienste: " + str(e)[:200], file=sys.stderr); sys.exit(1)'
 kdl_bremse() { kdl_py bremse "$KDL_BREMSE_F" "$1" "$KDL_BREMSE_N" "$(date +%s)" 2>>"$KDL_LOG"; }
+kdl_uhr_jetzt() { local b u; b=$(tr -dc 'a-f0-9-' < /proc/sys/kernel/random/boot_id 2>/dev/null) || b=''; read -r u _ < /proc/uptime 2>/dev/null || u=0; printf '%s %s %s\n' "$(date +%s)" "${b:--}" "${u%%.*}"; }   # Uhrzeit, Kennung des Serverstarts, Sekunden seit dem Start
+kdl_uhr() { local n b u; read -r n b u <<<"$(kdl_uhr_jetzt)"; kdl_py "$1" "$KDL_BREMSE_F" "$n" "$b" "$u" 2>>"$KDL_LOG"; }
+# ---------------------------------------------------------------- Freigabe auf dem Server (nur Konsole) und Erkennen einer zurückgespielten Datenbank
+kdl_maschine() { local m; m=$(tr -dc 'a-f0-9' < /etc/machine-id 2>/dev/null) || m=''; printf '%s' "${m:-unbekannt}" | sha256sum | cut -c1-16; }
+kdl_frei() {   # 0 = Freigabe gilt · 1 = keine · 2 = Datei da, aber ungültig (Verknüpfung, Besitzer, Rechte, anderer Server) → zählt wie keine
+    [ -e "$KDL_AN_F" ] || [ -L "$KDL_AN_F" ] || return 1
+    [ -f "$KDL_AN_F" ] && [ ! -L "$KDL_AN_F" ] && [ -O "$KDL_AN_F" ] && [ "$(stat -c %a -- "$KDL_AN_F" 2>/dev/null)" = 600 ] && grep -qx "server=$(kdl_maschine)" "$KDL_AN_F" 2>/dev/null || return 2
+}
+kdl_info() {   # kdl_info true|false [GRUND] – Stand für die Zentrale, nur bei Änderung geschrieben
+    if grep -qs "\"an\":$1,\"grund\":\"${2:-}\"" "$KDL_INFO"; then return 0; fi
+    { printf '{"v":1,"an":%s,"grund":"%s","ts":%s}\n' "$1" "${2:-}" "$(date +%s)" > "$KDL_INFO.tmp" && chmod 640 "$KDL_INFO.tmp"; } 2>/dev/null || return 0
+    chown "root:$APP_USER" "$KDL_INFO.tmp" 2>/dev/null || true; mv -f "$KDL_INFO.tmp" "$KDL_INFO" 2>/dev/null || true
+}
+kdl_weg() {   # kdl_weg rueckspielung|konsole – Freigabe wegnehmen und melden
+    rm -f -- "$KDL_AN_F" "$KDL_PULS_F"; kdl_info false "$1"
+    kdl_log "Freigabe weggenommen ($1)"
+    if kdl_web_ok; then kdl_web_tool freigabe aus "$1" >/dev/null 2>&1 </dev/null 5<&- 7>&- || true; fi
+}
+kdl_rueckspielung() {   # aufgerufen vor/nach jeder Rückspielung einer Datenbank (migrate, olddb, backup nachloeschen) und bei erkannter fremder Datenbank
+    [ -e "$KDL_AN_F" ] || [ -L "$KDL_AN_F" ] || return 0
+    kdl_weg rueckspielung
+    warn "Kontolöschung in den Diensten: Die Datenbank wurde zurückgespielt – die Freigabe auf diesem Server ist weggenommen, es wird nichts gelöscht. Erst die offenen Aufträge prüfen (Webseite → Admin → Benutzer), dann: ghostnode konto-dienste an"
+}
+kdl_puls() {   # 0 = dieselbe Datenbank wie beim letzten Lauf, neues Lebenszeichen gesetzt ($KDL_PULS) · 1 = Webseite nicht erreichbar · 3 = andere Datenbank
+    local w n; KDL_PULS=''
+    w=$(kdl_web_tool puls 2>/dev/null </dev/null 7>&-) || return 1
+    kdl_py puls "$KDL_PULS_F" pruefen "$w" 2>>"$KDL_LOG" || return 3
+    n=$(python3 -I -c 'import secrets; print(secrets.token_hex(16))') || return 1
+    kdl_py puls "$KDL_PULS_F" merken "$n" "$w" || return 1   # beide gelten, bis das neue sicher in der Datenbank steht
+    [ "$(kdl_web_tool puls "$n" 2>/dev/null </dev/null 7>&-)" = "$n" ] || return 1
+    kdl_py puls "$KDL_PULS_F" merken "$n" || return 1
+    KDL_PULS=$n
+}
+kdl_backup_laeuft() { [ -e "$KDL_BK_LOCK" ] || return 1; ! ( exec 206<"$KDL_BK_LOCK" && flock -n 206 ) 2>/dev/null; }   # nur nachsehen: die Sperre endet mit der Unter-Shell
+kdl_konsole() { [ -t 0 ]; }
+kdl_an() {   # ghostnode konto-dienste an – Freigabe erteilen
+    local a n
+    kdl_konsole || die "Die Freigabe geht nur im Terminal auf dem Server (Bestätigung)."
+    kdl_web_ok || die "Auf diesem Server läuft keine Webseite – nichts freigegeben."
+    echo "Danach löscht dieser Server Konten, die auf der Webseite gelöscht wurden, auch in GhostCloud, GhostMail, GhostChat und den übrigen Diensten – endgültig."
+    echo "Voraussetzung: auf der Webseite ist „Dienste mitlöschen“ an und die Bedenkzeit vorbei; höchstens $KDL_BREMSE_N Konten in 24 Stunden."
+    echo "Uhrzeit dieses Servers: $(date '+%d.%m.%Y %H:%M') – stimmt sie?"
+    kdl_cmd status
+    read -r -p "Tippe FREIGEBEN: " a; [ "$a" = FREIGEBEN ] || die "Abgebrochen – nichts geändert."
+    exec 7>"$KDL_LOCK"; flock -w 20 7 || die "Gerade läuft eine Löschung – gleich noch einmal."
+    kdl_uhr uhrneu || die "Zähler $KDL_BREMSE_F ist nicht lesbar – nichts freigegeben."
+    n=$(python3 -I -c 'import secrets; print(secrets.token_hex(16))') || die "Kein Zufallswert – nichts freigegeben."
+    [ "$(kdl_web_tool puls "$n" 2>/dev/null </dev/null 7>&-)" = "$n" ] || die "Webseite nicht erreichbar – nichts freigegeben."
+    kdl_py puls "$KDL_PULS_F" merken "$n" || die "$KDL_PULS_F nicht schreibbar – nichts freigegeben."
+    rm -f -- "$KDL_AN_F" "$KDL_AN_F.tmp"; ( umask 077; printf 'server=%s\nseit=%s\n' "$(kdl_maschine)" "$(date '+%F %T')" > "$KDL_AN_F.tmp" ) && chmod 600 "$KDL_AN_F.tmp" && mv -f "$KDL_AN_F.tmp" "$KDL_AN_F" || die "$KDL_AN_F nicht schreibbar – nichts freigegeben."
+    kdl_info true; kdl_log "Freigabe erteilt"; kdl_web_tool freigabe an >/dev/null 2>&1 </dev/null 7>&- || true
+    exec 7>&-
+    ok "Freigegeben. Zurücknehmen: ghostnode konto-dienste aus"
+}
 kdl_py() { python3 -I -c "$KDL_PY" "$@"; }
 kdl_get() { kdl_py get "$KDL_STATE" "$1" 2>/dev/null || true; }
 kdl_set() { kdl_py set "$KDL_STATE" "$1" "$2"; }
@@ -108,6 +187,7 @@ kdl_do_nextcloud() {
     nc_installed || return 0
     nc_load
     nc_dc ps --status running --services </dev/null 2>/dev/null | grep -qx app || { echo "GhostCloud läuft gerade nicht"; return 1; }
+    local w; w=$(kdl_nc_ordner) || { echo "$w"; return 1; }   # Speicher nicht da: gar nicht erst löschen, sonst blieben die Dateien ohne Konto liegen
     case "$(kdl_nc_info "$1")" in
         keins) kdl_nc_rest "$1"; return $? ;;
         admin) echo "Konto ist in der GhostCloud Admin – nicht gelöscht"; return 3 ;;
@@ -121,8 +201,23 @@ kdl_do_nextcloud() {
     kdl_nc_rest "$1"
 }
 kdl_nc_rest() {   # Nextcloud entfernt das Konto zuerst und die Dateien danach: solange der Ordner noch da ist, ist die Löschung nicht fertig (auch nach einer Zeitgrenze)
-    [ -n "${NC_DATA:-}" ] && [ -e "$NC_DATA/data/$1" ] || return 0
-    echo "GhostCloud: Dateien werden noch entfernt"; return 2
+    local o r
+    o=$(kdl_nc_ordner) || { echo "$o"; return 1; }
+    r=$(timeout 60 find "$o" -mindepth 1 -maxdepth 1 -name "$1" -print 2>/dev/null) || { echo "GhostCloud: Datenordner nicht lesbar"; return 1; }   # Lesefehler ist nie „weg“
+    [ -z "$r" ] || { echo "GhostCloud: Dateien werden noch entfernt"; return 2; }
+    if nc_hb_on && [ "${NC_HB_ALT:-0}" = 1 ]; then   # nach dem Umzug auf die Storage Box liegt lokal noch die alte Kopie
+        r=$(find "$NC_DATA/data" -mindepth 1 -maxdepth 1 -name "$1" -print 2>/dev/null) || { echo "GhostCloud: alte lokale Kopie nicht lesbar"; return 1; }
+        [ -z "$r" ] || { echo "GhostCloud: gelöscht, aber in der alten lokalen Kopie liegen noch Dateien (ghostnode nextcloud hauptspeicher alte-kopie-loeschen), danach erneut versuchen"; return 3; }
+    fi
+}
+kdl_nc_ordner() {   # Ordner, der im Container /srv/ncdata ist – nur wenn er wirklich da ist (Storage Box eingehängt, Prüfdateien vorhanden); sonst Grund + Rückgabe 1
+    if nc_hb_on; then
+        nc_hb_mounted || { echo "GhostCloud: Storage Box ist nicht eingehängt"; return 1; }
+        timeout 20 test -f "$NC_HB_MNT/$NC_HB_MARK" && timeout 20 test -f "$NC_HB_MNT/ncdata/$NC_HB_MARK" && nc_dd_marker "$NC_HB_MNT/ncdata" || { echo "GhostCloud: auf der Storage Box fehlen die Prüfdateien"; return 1; }
+        printf '%s' "$NC_HB_MNT/ncdata"; return 0
+    fi
+    [ -n "${NC_DATA:-}" ] && nc_dd_marker "$NC_DATA/data" || { echo "GhostCloud: Datenordner nicht gefunden"; return 1; }
+    printf '%s' "$NC_DATA/data"
 }
 # ---------------------------------------------------------------- GhostMail: die Webseite löscht über ihre lokale Mailcow-API – hier nur Anstoß, damit Bremse und Zeitgrenze auch dafür gelten
 kdl_do_mailcow() { local o r=0; o=$(kdl_web_tool mail "$3" 2>/dev/null) || r=$?; printf '%s\n' "$o" | tail -n 1; case "$r" in 0|3) return "$r" ;; *) return 1 ;; esac; }
@@ -474,11 +569,34 @@ kdl_auftrag() {   # eigene Unter-Shell: „die“/exit eines Blocks beendet nie 
     "kdl_do_$1" "$2" "$3" "$4"
 }
 kdl_sync() {   # kdl_sync auto|full → 0 ok, 1 Fehler
-    local mode=${1:-full} d raw id dienst sub adr out rc=0 r n=0 t0
+    local rc=0
     kdl_web_ok || return 0
     exec 7>"$KDL_LOCK" 2>/dev/null || exec 7>"$CONF_DIR/.konto-dienste.lock"
-    flock -n 7 || { [ "$mode" = auto ] || ok "Läuft schon."; return 0; }
+    if flock -n 7; then kdl_lauf "${1:-full}" || rc=$?; elif [ "${1:-full}" != auto ]; then ok "Läuft schon."; fi
+    exec 7>&-
+    return "$rc"
+}
+kdl_halt() {   # kdl_halt GRUND – Bremse: eine Zeile je Lauf, Zentrale, Konsole
+    local t; case "$1" in voll) t="schon $KDL_BREMSE_N Konten in 24 Stunden" ;; uhr) t="die Uhr des Servers ist gesprungen – Zeit prüfen (timedatectl), dann neu freigeben: ghostnode konto-dienste an" ;; *) t="$KDL_BREMSE_F nicht lesbar" ;; esac
+    kdl_log "Bremse: $t – angehalten"
+    kdl_web_tool bremse "$1" >/dev/null 2>&1 </dev/null 5<&- 7>&- || true
+    warn "Konto-Dienste angehalten: $t – bitte prüfen."
+}
+kdl_lauf() {
+    local mode=$1 d raw id dienst sub adr out rc=0 r n=0 t0 voll=0
     kdl_neu_da 7>&-
+    r=0; kdl_frei || r=$?
+    if [ "$r" != 0 ]; then
+        if [ "$r" = 2 ]; then kdl_log "$KDL_AN_F ist ungültig – nichts getan"; kdl_info false ungueltig; elif ! grep -qs '"an":false' "$KDL_INFO" || grep -qs '"ungueltig"' "$KDL_INFO"; then kdl_info false; fi
+        [ "$mode" = auto ] || ok "Konto-Dienste: Freigabe auf diesem Server fehlt – nichts gelöscht. Erteilen: ghostnode konto-dienste an"
+        return 0
+    fi
+    kdl_info true
+    if kdl_backup_laeuft; then kdl_log "Backup läuft – Lauf ausgelassen"; [ "$mode" = auto ] || ok "Konto-Dienste: Das Backup läuft gerade – ausgelassen."; return 0; fi
+    r=0; kdl_uhr uhr || r=$?
+    [ "$r" = 0 ] || { kdl_halt "$([ "$r" = 4 ] && echo uhr || echo unlesbar)"; return 1; }
+    r=0; kdl_puls || r=$?
+    case "$r" in 0) ;; 3) kdl_rueckspielung; return 1 ;; *) kdl_log "Webseite nicht erreichbar"; [ "$mode" = auto ] || warn "Konto-Dienste: Webseite nicht erreichbar – übersprungen."; return 1 ;; esac
     d=$(mktemp -d) || return 1
     chmod 700 "$d"
     if ! raw=$(kdl_web_tool export 2>/dev/null 7>&-); then rm -rf "$d"; kdl_log "Webseite nicht erreichbar"; [ "$mode" = auto ] || warn "Konto-Dienste: Webseite nicht erreichbar – übersprungen."; return 1; fi
@@ -487,15 +605,15 @@ kdl_sync() {   # kdl_sync auto|full → 0 ok, 1 Fehler
     while IFS=$'\t' read -r id dienst sub adr <&5; do
         [[ "$id" =~ ^[0-9]+$ && "$sub" =~ ^[1-9][0-9]{0,11}$ && " $KDL_ALLE " == *" $dienst "* ]] || continue
         [ $(( $(date +%s) - t0 )) -lt "$KDL_SEK" ] || break
+        kdl_frei || { kdl_log "Freigabe fehlt – Lauf beendet"; break; }
+        if kdl_backup_laeuft; then kdl_log "Backup läuft – Lauf beendet"; break; fi
         if kdl_gesperrt "$dienst"; then kdl_log "$dienst wird gerade aktualisiert – ausgelassen"; continue; fi
-        # Schalter, Bedenkzeit und „Anhalten“ unmittelbar vorher noch einmal fragen: nur ein genaues „frei“ zählt
-        [ "$(kdl_web_tool darf "$id" 2>/dev/null </dev/null 5<&- 7>&-)" = frei ] || { kdl_log "$dienst #$sub: nicht (mehr) freigegeben – nichts getan"; continue; }
+        # Schalter, Bedenkzeit, „Anhalten“ und dieselbe Datenbank unmittelbar vorher noch einmal fragen: nur ein genaues „frei“ zählt
+        [ "$(kdl_web_tool darf "$id" "$KDL_PULS" 2>/dev/null </dev/null 5<&- 7>&-)" = frei ] || { kdl_log "$dienst #$sub: nicht (mehr) freigegeben – nichts getan"; continue; }
         r=0; kdl_bremse "$sub" || r=$?
         if [ "$r" != 0 ]; then
-            kdl_log "Bremse: $([ "$r" = 3 ] && echo "mehr als $KDL_BREMSE_N Konten in 24 Stunden" || echo 'Zähler nicht lesbar') – angehalten"
-            kdl_web_tool bremse >/dev/null 2>&1 </dev/null 5<&- 7>&- || true
-            warn "Konto-Dienste angehalten: $([ "$r" = 3 ] && echo "schon $KDL_BREMSE_N Konten in 24 Stunden" || echo "$KDL_BREMSE_F nicht lesbar") – bitte prüfen."
-            [ "$r" = 3 ] && continue   # Konten, die schon gezählt sind, dürfen fertig werden
+            if [ "$r" = 3 ]; then [ "$voll" = 1 ] || kdl_halt voll; voll=1; continue; fi   # nur einmal je Lauf melden; Konten, die schon gezählt sind, dürfen fertig werden
+            kdl_halt "$([ "$r" = 4 ] && echo uhr || echo unlesbar)"
             rc=1; break
         fi
         n=$((n + 1)); r=0
@@ -512,21 +630,23 @@ kdl_sync() {   # kdl_sync auto|full → 0 ok, 1 Fehler
     [ "$mode" = auto ] || ok "Konto-Dienste: $n Auftrag/Aufträge bearbeitet (Protokoll: $KDL_LOG)"
     return $rc
 }
-kdl_cmd() {   # ghostnode konto-dienste [status|sync|auto|pad NUMMER]
+kdl_cmd() {   # ghostnode konto-dienste [status|an|aus|sync|auto|pad NUMMER]
     case "${1:-status}" in
         status)
-            local s='{}'
+            local s='{}' r n
             if kdl_web_ok; then s=$(kdl_web_tool status 2>/dev/null) || s='{}'; fi
             echo "Kontolöschung in den Diensten: $(python3 -I -c 'import sys,json; d=json.loads(sys.argv[1] or "{}"); print("%s · %s offen · %s von Hand zu prüfen" % ("eingeschaltet" if d.get("an") is True else "AUSGESCHALTET (nur gesammelt)", d.get("offen","?"), d.get("pruefen","?")))' "$s" 2>/dev/null || echo 'Webseite nicht erreichbar')"
-            echo "  Bremse: $(python3 -I -c 'import json,sys,time
-try: z=json.load(open(sys.argv[1]))
-except FileNotFoundError: z={}
-print("%d von %s Konten in den letzten 24 Stunden" % (sum(1 for v in z.values() if v > time.time()-86400), sys.argv[2]))' "$KDL_BREMSE_F" "$KDL_BREMSE_N" 2>/dev/null || echo 'Zähler nicht lesbar – es wird nichts gelöscht')"
+            r=0; kdl_frei || r=$?
+            echo "  Freigabe auf diesem Server: $(case "$r" in 0) echo 'ERTEILT (wegnehmen: ghostnode konto-dienste aus)' ;; 2) echo "UNGÜLTIG – $KDL_AN_F: Besitzer, Rechte oder anderer Server; es wird nichts gelöscht" ;; *) echo 'FEHLT – es wird nichts gelöscht (erteilen: ghostnode konto-dienste an)' ;; esac)"
+            if [ "$r" != 0 ] && grep -qs '"rueckspielung"' "$KDL_INFO"; then echo "  Die Freigabe wurde automatisch weggenommen, weil eine Datenbank zurückgespielt wurde."; fi
+            if n=$(kdl_py zahl "$KDL_BREMSE_F" "$(date +%s)" 2>/dev/null); then echo "  Bremse: $n von $KDL_BREMSE_N Konten in den letzten 24 Stunden"; else echo "  Bremse: Zähler nicht lesbar – es wird nichts gelöscht"; fi
             echo "  Anzeigen und erneut versuchen: Webseite → Admin → Benutzer · Protokoll: $KDL_LOG" ;;
+        an|freigeben) kdl_an ;;
+        aus) kdl_weg konsole; ok "Freigabe weggenommen – es wird nichts mehr gelöscht. Was ein Dienst gerade löscht, führt er noch zu Ende." ;;
         sync|abgleich) kdl_sync full || exit 1 ;;
         auto) kdl_sync auto || true ;;
         pad) kdl_pad "${2:-}" ;;
-        *) die "Aufruf: ghostnode konto-dienste [status|sync|pad KONTONUMMER]" ;;
+        *) die "Aufruf: ghostnode konto-dienste [status|an|aus|sync|pad KONTONUMMER]" ;;
     esac
 }
 # <<< gn-kontodienste

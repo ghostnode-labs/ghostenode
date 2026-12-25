@@ -261,6 +261,7 @@ const KL_BLEIBT = [
     'vrchat.adult_couples.draft_by' => 'Zeile wird über a/b gelöscht', 'vrchat.lic_keys.replaced_by' => 'Nummer des Nachfolge-Schlüssels',
     'site.ghostext_tokens.mxid' => 'kurzlebiger Zugang, läuft von selbst ab (Matrix-ID hier nicht zuordenbar)',
     'site.konto_dienste' => 'Lösch-Aufträge an die Dienste (nur Nummer, Dienst, ggf. Postfach-Adresse) – jede Zeile verschwindet, sobald der Dienst fertig ist (konto_dienste.php)',
+    'site.konto_dienste_sozial' => 'wie die Löschung an GhostSocials gemeldet wurde (nur Nummer, Art, Zeit); weg, sobald sie dort erledigt bzw. die 30 Tage um sind (konto_dienste.php)',
     'site.mailcow_box' => 'Zuordnung Konto → Postfach: nötig, bis das Postfach in Mailcow gelöscht ist (konto_dienste.php kdl_mail_loeschen entfernt sie dann)',
     'site.mailreg_requests' => 'wie mailcow_box; Anträge ohne Postfach löscht der Schritt „dienste“ sofort',
     'site.user_prefs.public' => 'kein Konto-Bezug',
@@ -602,8 +603,9 @@ function kl_schritte(): array {
         'vrchat' => function ($x) { require_once __DIR__ . '/vrchat.php'; msl_forget($x['uid']); },   // Verkäufer-Rolle/Angebote angleichen
         'protokolle' => 'kl_protokolle',
         'konto' => function ($x) { site_db()->prepare('DELETE FROM users WHERE id = ?')->execute([$x['uid']]); },
-        // GhostSocials fragt nach der Meldung zurück (user.get) – erst melden, wenn das Konto weg ist, sonst gilt es dort weiter als aktiv
-        'sozial' => function ($x) { require_once __DIR__ . '/sozapi.php'; sozapi_user_changed($x['uid'], 'deleted', !empty($x['sozial'])); },
+        // GhostSocials fragt nach der Meldung zurück (user.get) – erst melden, wenn das Konto weg ist, sonst gilt es dort weiter als aktiv.
+        // Schalter aus: „gelöscht“ (GhostSocials löscht selbst nach 30 Tagen). An: nur gesperrt, gelöscht wird allein über den Auftrag (kdl_sozial_feld).
+        'sozial' => function ($x) { require_once __DIR__ . '/sozapi.php'; require_once __DIR__ . '/konto_dienste.php'; if (!empty($x['sozial']) && sozapi_enabled()) sozapi_user_changed((int)$x['uid'], kdl_sozial_feld((int)$x['uid'], true), true); },
     ];
     return $s;
 }

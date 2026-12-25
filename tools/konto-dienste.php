@@ -5,9 +5,11 @@
  *   php tools/konto-dienste.php export        → {"v":1,"an":true|false,"jobs":[{"id":N,"dienst":"…","sub":"<Konto-Nummer>","adresse":"…"|""}]}
  *        nur fällige Aufträge für Konten, die es auf der Webseite nicht mehr gibt; sub = OIDC-„sub“ = Konto-Nummer
  *   php tools/konto-dienste.php ack < {"done":[id…],"wait":{"id":"Text"},"failed":{…},"manual":{…}}
- *   php tools/konto-dienste.php darf ID       „frei“, wenn genau dieser Auftrag jetzt laufen darf (Schalter, Bedenkzeit, Anhalten)
+ *   php tools/konto-dienste.php darf ID PULS  „frei“, wenn genau dieser Auftrag jetzt laufen darf (Schalter, Bedenkzeit, Anhalten) und es noch dieselbe Datenbank ist
+ *   php tools/konto-dienste.php puls [NEU]    Lebenszeichen der Datenbank lesen bzw. setzen (32 Hex) – erkennt eine Rückspielung
+ *   php tools/konto-dienste.php freigabe an|aus [rueckspielung|konsole]   Meldung: Freigabe auf dem Server erteilt/weggenommen
  *   php tools/konto-dienste.php mail ID       Postfach-Auftrag über die lokale Mailcow-API ausführen (Exit 0 erledigt, 1 Fehler, 3 von Hand; Text auf stdout)
- *   php tools/konto-dienste.php bremse        Root-Seite hat angehalten (zu viele Konten in 24 h)
+ *   php tools/konto-dienste.php bremse [voll|uhr|unlesbar]   Root-Seite hat angehalten
  *   php tools/konto-dienste.php nachlegen DIENST   nach dem Wieder-Einrichten eines Dienstes: Konten aus dem Lösch-Protokoll noch einmal beauftragen
  *   php tools/konto-dienste.php status        → {"offen":n,"pruefen":n}
  * Logik: inc/modules/konto_dienste.php
@@ -36,7 +38,7 @@ try {
             echo json_encode(['neu' => kdl_nachlegen(array_column(kl_protokoll_lesen(), 'uid'), [$d])]), "\n";
             exit(0);
         case 'darf':   // unmittelbar vor jedem Auftrag: genau „frei“ oder nichts
-            if (!ctype_digit((string)($argv[2] ?? '')) || !kdl_darf((int)$argv[2])) { echo "nein\n"; exit(1); }
+            if (!ctype_digit((string)($argv[2] ?? '')) || ($argv[3] ?? '') === '' || !hash_equals(kdl_puls(), (string)$argv[3]) || !kdl_darf((int)$argv[2])) { echo "nein\n"; exit(1); }
             echo "frei\n";
             exit(0);
         case 'mail':
@@ -45,7 +47,14 @@ try {
             echo str_replace(["\r", "\n"], ' ', $t), "\n";
             exit($c);
         case 'bremse':
-            kdl_bremse_melden();
+            kdl_bremse_melden((string)($argv[2] ?? 'voll'));
+            exit(0);
+        case 'puls':
+            echo kdl_puls(isset($argv[2]) ? (string)$argv[2] : null), "\n";
+            exit(0);
+        case 'freigabe':
+            if (!in_array($argv[2] ?? '', ['an', 'aus'], true)) exit(2);
+            kdl_freigabe_melden($argv[2] === 'an', (string)($argv[3] ?? ''));
             exit(0);
         case 'status':
             $c = fn(string $s) => (int)site_db()->query("SELECT COUNT(*) FROM konto_dienste WHERE stand = '" . $s . "'")->fetchColumn();

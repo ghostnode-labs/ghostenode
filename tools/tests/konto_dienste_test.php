@@ -10,6 +10,7 @@ $root = dirname(__DIR__, 2);
 $tmp = sys_get_temp_dir() . '/gnkdl-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/data', 0700, true); mkdir($tmp . '/sv', 0700);
 define('DATA_DIR', $tmp . '/data'); define('MCOW_ENV_FILE', $tmp . '/mailcow.env'); define('SV_DIR', $tmp . '/sv'); define('VPN_JSON', $tmp . '/vpn.json');
+putenv('GN_SOZAPI_ENV=' . $tmp . '/none.env'); foreach (['KID', 'SECRET', 'URL', 'KID_PREV', 'SECRET_PREV'] as $q) putenv('GN_SOZAPI_' . $q);   // GhostSocials: erst im Abschnitt P1 an
 register_shutdown_function(function () use ($tmp) { exec('rm -rf ' . escapeshellarg($tmp)); });
 $_SERVER['REMOTE_ADDR'] = '127.0.0.' . random_int(2, 250);
 require $root . '/inc/core/pages.php';
@@ -263,11 +264,77 @@ $q1 = $mk('quirin'); konto_loeschen(user_load($q1)); $GLOBALS['__kdl_now'] += 36
 $m = kdl_admin($chef, 'kdl_zurueck', (int)$rows($q1)[0]['id']); t($dienste($q1) === ['alle'] && str_contains($m, 'bleibt gelöscht') && user_load($q1) === null, 'zurückgenommen: Dienste bleiben, das Webseiten-Konto nicht');
 $GLOBALS['__kdl_now'] += 90 * 3600; t(!in_array((string)$q1, array_column(kdl_export(), 'sub'), true) && kdl_nachlegen([$q1]) === 0, 'zurückgenommen: kommt nie von selbst wieder');
 $hid = (int)$rows($q1)[0]['id']; kdl_admin($chef, 'kdl_alt', $hid); t(in_array((string)$q1, array_column(kdl_export(), 'sub'), true), '„jetzt löschen“ wirkt ohne weitere Bedenkzeit');
-$db->exec('UPDATE konto_dienste SET ab = 0 WHERE uid = ' . $p); [$rc, $o] = $cli('konto-dienste.php', ['darf', (string)$pid('nextcloud')]); t($rc === 0 && $o === "frei\n", 'Kommandozeile: frei'); [$rc, $o] = $cli('konto-dienste.php', ['darf', '1 OR 1']); t($rc === 1 && $o === "nein\n", 'Kommandozeile: sonst nein');
+$db->exec('UPDATE konto_dienste SET ab = 0 WHERE uid = ' . $p); $puls = str_repeat('ab', 16); [$rc, $o] = $cli('konto-dienste.php', ['puls', $puls]); t($rc === 0 && $o === $puls . "\n" && kdl_puls() === $puls, 'P6: Lebenszeichen setzen'); [$rc] = $cli('konto-dienste.php', ['puls', 'x y']); t($rc === 1 && kdl_puls() === $puls, 'P6: nur 32 Hex');
+[$rc, $o] = $cli('konto-dienste.php', ['darf', (string)$pid('nextcloud'), $puls]); t($rc === 0 && $o === "frei\n", 'Kommandozeile: frei');
+foreach ([[], [str_repeat('cd', 16)], ['']] as $q) { [$rc, $o] = $cli('konto-dienste.php', ['darf', (string)$pid('nextcloud'), ...$q]); t($rc === 1 && $o === "nein\n", 'P6: ohne/mit falschem Lebenszeichen nie frei'); }
+[$rc, $o] = $cli('konto-dienste.php', ['darf', '1 OR 1', $puls]); t($rc === 1 && $o === "nein\n", 'Kommandozeile: sonst nein');
 kdl_bremse_melden(); kdl_bremse_melden(); t(str_contains(admin_kdl_extra($chef), 'mehr als 10 Konten') && (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action LIKE '%angehalten' AND actor = 'System'")->fetchColumn() === 1, 'Bremse: Zentrale zeigt es, ein Eintrag am Tag');
 // ---------- N1: von Hand abgeschlossen → Zuordnung mit weg
 $db->exec("UPDATE konto_dienste SET stand = 'pruefen' WHERE id = " . $pid('mailcow')); kdl_admin($chef, 'kdl_done', $pid('mailcow')); t(mcow_box($p) === null && !isset(array_column($rows($p), 'id', 'dienst')['mailcow']), 'N1: Postfach von Hand erledigt entfernt auch die Zuordnung');
 // ---------- N3: nur hinter dem Tor genannt
 t(!preg_match('/GhostStrip[^.]*(gelöscht|löschen)/u', (string)file_get_contents($root . '/datenschutz.php')) && !str_contains((string)file_get_contents($root . '/me.php'), 'GhostStrip') && str_contains((string)file_get_contents($root . '/inc/modules/darkroom.php'), 'zur Löschung vorgemerkt'), 'N3: öffentliche Seiten nennen den internen Dienst nicht');
+
+// ---------- P2: Fristen ab der ersten Ausführung
+$db->exec('DELETE FROM konto_dienste'); $GLOBALS['__kdl_now'] = $T1 = time(); set_setting('kdl_an', '0'); set_setting('kdl_bedenkzeit', '0');
+kdl_neu(910001, 'matrix'); kdl_neu(910001, 'nextcloud'); $z1 = fn(string $d) => array_column($rows(910001), null, 'dienst')[$d];
+$GLOBALS['__kdl_now'] = $T2 = $T1 + 40 * 86400; kdl_admin($chef, 'kdl_schalter', 0, 'an');   // 40 Tage gesammelt, dann eingeschaltet
+kdl_wartet($z1('matrix'), 'läuft noch'); kdl_fehler($z1('nextcloud'), 'weg');
+t($z1('matrix')['stand'] === 'offen' && (int)$z1('matrix')['versuche'] === 0 && (int)$z1('matrix')['erst'] === $T2, 'P2: 40 Tage alt, erste Ausführung: „läuft noch“ ist kein Fehler');
+t($z1('nextcloud')['stand'] === 'offen' && (int)$z1('nextcloud')['versuche'] === 1 && (int)$z1('nextcloud')['erst'] === $T2, 'P2: … und der erste Fehler landet nicht sofort bei „von Hand“');
+$GLOBALS['__kdl_now'] = $T2 + KDL_WARTEN_MAX - 60; kdl_wartet($z1('matrix'), 'x'); t((int)$z1('matrix')['versuche'] === 0, 'P2: Grenze zählt ab der ersten Ausführung …');
+$GLOBALS['__kdl_now'] = $T2 + KDL_WARTEN_MAX + 60; kdl_wartet($z1('matrix'), 'x'); t((int)$z1('matrix')['versuche'] === 1, 'P2: … danach Fehler');
+kdl_admin($chef, 'kdl_halt', (int)$z1('matrix')['id']); $GLOBALS['__kdl_now'] += 30 * 86400; kdl_admin($chef, 'kdl_weiter', (int)$z1('matrix')['id']); kdl_fehler($z1('nextcloud'), 'x');
+t($z1('nextcloud')['stand'] === 'offen', 'P2: 30 Tage angehalten verbrauchen die Frist nicht');
+$GLOBALS['__kdl_now'] += KDL_AUFGEBEN + 60; kdl_fehler($z1('nextcloud'), 'x'); t($z1('nextcloud')['stand'] === 'pruefen', 'P2: 14 Tage erfolglos → von Hand');
+$alt0 = (int)$z1('nextcloud')['created']; kdl_admin($chef, 'kdl_retry', (int)$z1('nextcloud')['id']); t((int)$z1('nextcloud')['erst'] === 0 && (int)$z1('nextcloud')['created'] === $alt0, 'P2: erneut versuchen: Frist neu, Anlage-Zeit bleibt');
+
+// ---------- P5: Freigabe auf dem Server – die Webseite zeigt sie nur
+$info = fn(string $j) => file_put_contents(SV_DIR . '/konto-dienste.json', $j);
+t(!kdl_server()['an'], 'P5: ohne Meldung des Servers: fehlt'); $cx = admin_kdl_extra($chef);
+t(str_contains($cx, 'Freigabe auf dem Server: fehlt') && str_contains($cx, 'ghostnode konto-dienste an') && str_contains($cx, 'wartet auf Freigabe'), 'P5: Zentrale zeigt Stand und Befehl');
+t(str_contains(admin_kdl_card($chef), 'Freigabe auf dem Server fehlt') && str_contains(kdl_admin($chef, 'kdl_schalter', 0, 'an'), 'erst nach der Freigabe auf dem Server'), 'P5: Schalter an ohne Freigabe: ehrlich gesagt');
+foreach (['{"v":1,"an":1}', '{"v":1,"an":"true"}', '{"v":2,"an":true}', 'kaputt', '[]'] as $q) { $info($q); t(!kdl_server()['an'], 'P5: zählt nicht als erteilt: ' . $q); }
+$info('{"v":1,"an":true,"grund":"","ts":1}'); t(kdl_server()['an'] && str_contains(admin_kdl_extra($chef), 'Freigabe auf dem Server: erteilt') && str_contains(admin_kdl_extra($chef), 'ghostnode konto-dienste aus'), 'P5: erteilt');
+$info('{"v":1,"an":false,"grund":"rueckspielung","ts":1}'); t(str_contains(admin_kdl_extra($chef), 'andere Datenbank eingespielt'), 'P6: Zentrale nennt den Grund');
+kdl_bremse_melden('voll'); [$rc] = $cli('konto-dienste.php', ['freigabe', 'aus', 'rueckspielung']); t($rc === 0 && (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action LIKE '%Freigabe auf dem Server weggenommen' AND detail LIKE '%zurückgespielt%'")->fetchColumn() === 1, 'P6: Ereignis-Log');
+kdl_fehler($z1('nextcloud'), 'x'); [$rc] = $cli('konto-dienste.php', ['freigabe', 'an']); t($rc === 0 && (int)$z1('nextcloud')['erst'] === 0 && (int)kdl_frisch('kdl_bremse') === 0, 'P5: neue Freigabe: Fristen neu, Bremse-Hinweis weg');
+[$rc] = $cli('konto-dienste.php', ['freigabe', 'vielleicht']); t($rc === 2, 'P5: nur an|aus');
+kdl_bremse_melden('uhr'); t(str_contains(admin_kdl_extra($chef), 'die Uhr des Servers ist gesprungen') && !str_contains(admin_kdl_extra($chef), 'mehr als 10 Konten in 24 Stunden. Bitte'), 'P7: Zentrale nennt die Uhr als Grund'); set_setting('kdl_bremse', '0');
+
+// ---------- P6: Wiederherstellung im Admin-Bereich
+require_once $root . '/inc/core/backup.php'; kdl_puls(str_repeat('12', 16));
+$sich = $tmp . '/sicherung.zip'; backup_create($sich, false); kdl_puls(str_repeat('34', 16));
+backup_restore($sich, ['json'], false); t(kdl_puls() === str_repeat('34', 16), 'P6: ohne Datenbank eingespielt: Lebenszeichen bleibt');
+backup_restore($sich, ['db'], false); t(kdl_puls() === '' && auth_owner_id() === $owner, 'P6: Datenbank eingespielt: Lebenszeichen weg → der Server nimmt die Freigabe zurück');
+
+// ---------- P1: GhostSocials – 30 Tage oder Auftrag
+require_once $root . '/inc/modules/sozapi.php';
+t(!kdl_sozial_selbst(), 'P1: ohne GhostSocials keine 30-Tage-Aussage');
+putenv('GN_SOZAPI_KID=k1'); putenv('GN_SOZAPI_SECRET=AAAAAAAAAA-test-secret-A-0123456789abcdefghijklmnop'); putenv('GN_SOZAPI_URL=http://127.0.0.1:18999'); sozapi_cfg(true); sozapi_schema();
+set_setting('mastodon_oidc_client', 'gnc_mastodon'); $db->exec('DELETE FROM konto_dienste'); $db->exec('DELETE FROM konto_dienste_sozial'); $GLOBALS['__kdl_now'] = $T3 = time(); set_setting('kdl_bedenkzeit', '24');
+$mitSoz = function (string $name) use ($mk, $db): int { $u = $mk($name); $db->prepare("INSERT INTO sozapi_fp (uid, fp, ts) VALUES (?, '{}', 0)")->execute([$u]); konto_loeschen(user_load($u)); return $u; };
+$meld = fn(int $u) => array_map(fn($p) => json_decode($p, true)['field'], $db->query("SELECT payload FROM sozapi_outbox WHERE payload LIKE '%\"sub\":\"" . $u . "\"%' AND payload LIKE '%\"field\"%' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN));
+$jobs = fn(int $u, string $d) => count(array_filter($rows($u), fn($q) => $q['dienst'] === $d));
+set_setting('kdl_an', '0'); t(kdl_sozial_selbst(), 'P1: aus → GhostSocials löscht selbst');
+$s1 = $mitSoz('sara'); t(in_array('deleted', $meld($s1), true) && sozapi_user_get($s1)['deleted'] === true, 'P1: aus: gemeldet wird „gelöscht“ wie bisher'); t(kdl_sozial_frist($s1) === $T3 + 30 * 86400 && $jobs($s1, 'mastodon') === 1, 'P1: aus: Zeitpunkt gemerkt, Auftrag gesammelt');
+$m = kdl_admin($chef, 'kdl_halt', (int)$rows($s1)[0]['id']); t(str_contains($m, 'GhostSocials löscht es selbst um den ' . date('d.m.Y', $T3 + 30 * 86400)), 'P1: Anhalten sagt, dass GhostSocials trotzdem löscht');
+t(str_contains(admin_kdl_card($chef), 'löscht selbst um den ' . date('d.m.Y', $T3 + 30 * 86400)) && str_contains(admin_kdl_extra($chef), 'löscht GhostSocials jedes gemeldete Konto selbst nach 30 Tagen'), 'P1: Zentrale zeigt es');
+kdl_admin($chef, 'kdl_schalter', 24, 'an');   // Gegenbeispiel: vor dem Einschalten gemeldet
+t(sozapi_user_get($s1)['deleted'] === true && kdl_sozial_frist($s1) > 0 && str_contains(admin_kdl_extra($chef), '1 Konto löscht GhostSocials noch selbst'), 'P1: vor dem Einschalten Gemeldetes läuft weiter und wird angezeigt');
+$m = kdl_admin($chef, 'kdl_zurueck', (int)$rows($s1)[0]['id']); t(str_contains($m, 'Ausnahme GhostSocials') && str_contains(admin_kdl_extra($chef), 'GhostSocials löscht selbst um den'), 'P1: Rücknahme verschweigt die 30 Tage nicht');
+t(!kdl_sozial_selbst(), 'P1: an → keine 30-Tage-Löschung für neue Löschungen');
+$s2 = $mitSoz('svenja'); $g = sozapi_user_get($s2);
+t($meld($s2) !== [] && !in_array('deleted', $meld($s2), true) && $g === ['found' => false, 'deleted' => false, 'active' => false, 'banned' => false], 'P1: an: GhostSocials erfährt nur eine Sperre'); t($jobs($s2, 'mastodon') === 1, 'P1: an: gelöscht wird über den Auftrag');
+t((int)$db->query('SELECT COUNT(*) FROM sozapi_fp WHERE uid = ' . $s2)->fetchColumn() === 0, 'P1: Abbild weg, der Abgleich meldet nicht noch einmal'); set_setting('sozapi_cursor', '999999999'); sozapi_reconcile(); t(!in_array('deleted', $meld($s2), true), 'P1: auch der Abgleich meldet nie „gelöscht“');
+$m = kdl_admin($chef, 'kdl_zurueck', (int)$rows($s2)[0]['id']); t(str_contains($m, 'In GhostSocials bleibt es gesperrt') && !str_contains($m, 'Ausnahme') && sozapi_user_get($s2)['deleted'] === false, 'P1: an: Rücknahme wirkt auch in GhostSocials');
+set_setting('kdl_an', '0'); t(sozapi_user_get($s2)['deleted'] === false, 'P1: wieder ausgeschaltet: die Sperre wird nicht nachträglich zur Löschung'); set_setting('kdl_an', '1');
+$s3 = $mitSoz('selma'); kdl_ack(['done' => [(int)array_column($rows($s3), 'id', 'dienst')['mastodon']]]); t(kdl_sozial_zeile($s3) === null, 'P1: dort gelöscht: nichts mehr gemerkt');
+// Konto verschwindet ohne Löschung: Sperre + Prüfung, nie von selbst gelöscht
+$s4 = $mk('silke'); $db->prepare("INSERT INTO sozapi_fp (uid, fp, ts) VALUES (?, '{}', 0)")->execute([$s4]); $db->exec('DELETE FROM users WHERE id = ' . $s4); set_setting('sozapi_cursor', '999999999'); sozapi_reconcile();
+t($meld($s4) === ['active'] && $rows($s4)[0]['stand'] === 'pruefen' && $rows($s4)[0]['dienst'] === 'mastodon', 'P1: Konto fehlt ohne Löschung: nur gesperrt und zur Prüfung');
+set_setting('kdl_an', '0'); $s5 = $mk('sina'); $db->prepare("INSERT INTO sozapi_fp (uid, fp, ts) VALUES (?, '{}', 0)")->execute([$s5]); $db->exec('DELETE FROM users WHERE id = ' . $s5); set_setting('sozapi_cursor', '999999999'); sozapi_reconcile(); t($meld($s5) === ['deleted'], 'P1: aus: der Abgleich meldet wie bisher');
+$GLOBALS['__kdl_now'] = $T3 + 31 * 86400; t(kdl_sozial_frist($s1) === 0 && kdl_sozial_text($s1) === '' && kdl_sozial_zahl() === 0, 'P1: nach 30 Tagen keine Ankündigung mehr'); $GLOBALS['__kdl_now'] = $T3 + 46 * 86400; kdl_frueher_erfassen(); t(kdl_sozial_zeile($s1) === null && kdl_sozial_zeile($s2) !== null, 'P1: Merker aufgeräumt, die Sperre bleibt gemerkt');
+$me1 = (string)file_get_contents($root . '/me.php'); $ds = (string)file_get_contents($root . '/datenschutz.php');
+t(preg_match('/if \(kdl_sozial_selbst\(\)\): \?>.{0,300}nach 30 Tagen/su', $me1) === 1 && preg_match('/if \(kdl_sozial_selbst\(\)\): \?>.{0,300}nach 30 Tagen/su', $ds) === 1 && str_contains($me1, "kdl_an() && kdl_server()['an'] ?"), 'P1/P5: Löschseite und Datenschutz nennen die 30 Tage, „automatisch“ nur mit beiden Freigaben');
 
 echo "\n" . ($n - $fails) . " von $n in Ordnung\n"; exit($fails ? 1 : 0);

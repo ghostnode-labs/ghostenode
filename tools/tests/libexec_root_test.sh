@@ -296,6 +296,8 @@ SPEC = {
      '    echo "WARNUNG: Backup unverschlüsselt – öffentlichen age-Schlüssel in @BACKUP_RECIPIENTS@ eintragen (server/SECURITY.md)." >&2\n'
      '    tar -cf "$D/ghostnode-$T.tar" -C "$W" .\n'
      'fi\n'),
+    # 2026-12-25: Freigabe der Dienste-Löschung und ihr Lebenszeichen nie im Backup
+    (' --exclude=etc/ghostnode/konto-dienste.an --exclude=etc/ghostnode/konto-dienste-puls.json', ''),
     ('chmod 600 "$D"/ghostnode-* 2>/dev/null || true\nGN_TEILE=()\nrm -rf "$W"; W=\n', 'chmod 600 "$D"/ghostnode-* 2>/dev/null || true\nrm -rf "$W"\n'),
     ('# 3 = Backup gespeichert, nur die SQLite-Kopie der Webseiten-Datenbank fehlt (Aufrufer dürfen weitermachen)\n',
      '# 3 = Backup gespeichert, nur der Spiegel in die alte MySQL fehlte (Aufrufer dürfen weitermachen)\n'),

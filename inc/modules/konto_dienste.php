@@ -61,6 +61,12 @@ function kdl_eingerichtet(string $d): bool {
 
 /** Schalter der Zentrale: nur „1“ heißt an. Aus (Vorgabe) = Aufträge werden gesammelt, nichts wird ausgeführt. */
 function kdl_an(): bool { return kdl_frisch('kdl_an') === '1'; }
+/** Freigabe auf dem Server (/etc/ghostnode/konto-dienste.an, nur per Konsole). Die Webseite liest nur den gemeldeten Stand; entscheiden tut allein das Root-Script. */
+function kdl_server(): array {
+    $f = (defined('SV_DIR') ? (string)SV_DIR : '/var/lib/ghostnode') . '/konto-dienste.json';
+    $d = is_file($f) ? json_decode((string)@file_get_contents($f, false, null, 0, 2000), true) : null;
+    return is_array($d) && ($d['v'] ?? 0) === 1 ? ['an' => ($d['an'] ?? null) === true, 'grund' => is_string($d['grund'] ?? null) ? $d['grund'] : '', 'ts' => (int)($d['ts'] ?? 0)] : ['an' => false, 'grund' => '', 'ts' => 0];
+}
 function kdl_bedenkzeit(): int { $v = setting('kdl_bedenkzeit', (string)KDL_BEDENKZEIT_H); return ctype_digit($v) && (int)$v <= 72 ? (int)$v : KDL_BEDENKZEIT_H; }
 /** direkt aus der Datenbank (setting() ist je Anfrage zwischengespeichert) */
 function kdl_frisch(string $k): string {
@@ -128,6 +134,7 @@ function kdl_frueher_erfassen(array $mehr = []): int {
         if ($c || !kdl_neu($uid, 'alle', '', 'frueher')) continue;
         $db->prepare("UPDATE konto_dienste SET stand = 'frueher' WHERE uid = ? AND dienst = 'alle'")->execute([$uid]); $n++;
     }
+    $db->prepare("DELETE FROM konto_dienste_sozial WHERE art = 'geloescht' AND ts < ?")->execute([kdl_now() - (KDL_SOZIAL_TAGE + 15) * 86400]);
     // Entscheidungen nur so lange merken, wie das Lösch-Protokoll das Konto kennt (danach kann nichts mehr zurückkommen)
     foreach ($db->query("SELECT id, uid FROM konto_dienste WHERE dienst = 'alle' AND stand = 'entschieden'")->fetchAll(PDO::FETCH_ASSOC) as $r)
         if (!isset($prot[(int)$r['uid']])) $db->prepare('DELETE FROM konto_dienste WHERE id = ?')->execute([(int)$r['id']]);
@@ -238,15 +245,32 @@ function kdl_darf(int $id): bool {
     $j = kdl_auftrag($id);
     return $j && $j['stand'] === 'offen' && (int)$j['halt'] === 0 && (int)$j['ab'] <= kdl_now() && in_array($j['dienst'], KDL_LAUF, true) && !kdl_konto_da((int)$j['uid']) && !kdl_vorgemerkt((int)$j['uid']);
 }
+/**
+ * Lebenszeichen der Datenbank gegen Rückspielungen: Das Root-Script schreibt bei jedem Lauf einen neuen Zufallswert hierher und merkt ihn sich selbst.
+ * Steht hier beim nächsten Lauf etwas anderes, ist es eine andere (ältere) Datenbank → es nimmt seine Freigabe zurück.
+ */
+function kdl_puls(?string $neu = null): string {
+    if ($neu !== null) { if (!preg_match('/^[0-9a-f]{32}$/D', $neu)) throw new KdlError('Puls ungültig'); set_setting('kdl_puls', $neu); }
+    return kdl_frisch('kdl_puls');
+}
+/** Das Root-Script meldet: Freigabe erteilt bzw. weggenommen. Bei „an“ beginnen die Fristen für „läuft zu lange“/„aufgeben“ neu. */
+function kdl_freigabe_melden(bool $an, string $grund = ''): void {
+    if ($an) { kdl_fristen_neu(); set_setting('kdl_bremse', '0'); }
+    $t = ['rueckspielung' => 'Datenbank wurde zurückgespielt', 'konsole' => 'auf der Konsole ausgeschaltet'][$grund] ?? '';
+    log_event('system', 'Kontolöschung in den Diensten: Freigabe auf dem Server ' . ($an ? 'erteilt' : 'weggenommen'), ['actor' => 'System', 'level' => 'warn', 'result' => 'ok', 'detail' => $t]);
+}
 function kdl_auftrag(int $id): ?array {
     $st = site_db()->prepare('SELECT * FROM konto_dienste WHERE id = ?'); $st->execute([$id]); $j = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor(); return $j ?: null;
 }
-/** Das Root-Script hat seine Bremse gezogen (zu viele Konten in 24 h) → Zentrale + höchstens ein Eintrag am Tag */
-function kdl_bremse_melden(): void {
-    $alt = (int)kdl_frisch('kdl_bremse'); set_setting('kdl_bremse', (string)kdl_now());
-    if ($alt < kdl_now() - 86400) log_event('system', 'Kontolöschung in den Diensten angehalten', ['actor' => 'System', 'level' => 'warn', 'result' => 'fehler', 'detail' => 'mehr als 10 Konten in 24 Stunden – bitte prüfen (ghostnode konto-dienste status)']);
+const KDL_BREMSE_TEXT = ['voll' => 'mehr als 10 Konten in 24 Stunden', 'uhr' => 'die Uhr des Servers ist gesprungen', 'unlesbar' => 'der Zähler auf dem Server ist nicht lesbar'];
+/** Das Root-Script hat seine Bremse gezogen → Zentrale + höchstens ein Eintrag am Tag (bei neuem Grund sofort) */
+function kdl_bremse_melden(string $grund = 'voll'): void {
+    if (!isset(KDL_BREMSE_TEXT[$grund])) $grund = 'voll';
+    $alt = kdl_frisch('kdl_bremse_grund') === $grund ? (int)kdl_frisch('kdl_bremse') : 0; set_setting('kdl_bremse', (string)kdl_now()); set_setting('kdl_bremse_grund', $grund);
+    if ($alt < kdl_now() - 86400) log_event('system', 'Kontolöschung in den Diensten angehalten', ['actor' => 'System', 'level' => 'warn', 'result' => 'fehler', 'detail' => KDL_BREMSE_TEXT[$grund] . ' – bitte prüfen (ghostnode konto-dienste status)']);
 }
 function kdl_erledigt(array $j): void {
+    if ($j['dienst'] === 'mastodon') site_db()->prepare('DELETE FROM konto_dienste_sozial WHERE uid = ?')->execute([(int)$j['uid']]);   // dort weg: nichts mehr zu merken
     site_db()->prepare('DELETE FROM konto_dienste WHERE id = ?')->execute([(int)$j['id']]);
     kdl_log($j, 'Kontolöschung in einem Dienst erledigt', 'info');
 }
@@ -256,15 +280,25 @@ function kdl_pruefen(array $j, string $why): void {
     site_db()->prepare("UPDATE konto_dienste SET stand = 'pruefen', err = ? WHERE id = ? AND stand = 'offen'")->execute([kdl_text($why), (int)$j['id']]);
     kdl_log($j, 'Kontolöschung in einem Dienst: bitte prüfen', 'warn', kdl_text($why));
 }
+/** Beginn der ersten Ausführung: Fristen zählen ab hier, nicht ab dem Anlegen – Schalter aus, Bedenkzeit und Anhalten verbrauchen nichts */
+function kdl_erst(array $j): int {
+    if ((int)$j['erst'] > 0) return (int)$j['erst'];
+    site_db()->prepare('UPDATE konto_dienste SET erst = ? WHERE id = ? AND erst = 0')->execute([kdl_now(), (int)$j['id']]);
+    return kdl_now();
+}
+/** nach einer Pause (Schalter, Freigabe, Anhalten): Fristen beginnen mit der nächsten Ausführung neu */
+function kdl_fristen_neu(int $uid = 0): void {
+    site_db()->prepare("UPDATE konto_dienste SET erst = 0 WHERE stand = 'offen'" . ($uid ? ' AND uid = ?' : ''))->execute($uid ? [$uid] : []);
+}
 /** Fehler: wachsender Abstand (2 min … 6 h), nach KDL_AUFGEBEN zur Prüfung */
 function kdl_fehler(array $j, string $why): void {
     $now = kdl_now(); $v = (int)$j['versuche'] + 1;
-    if ($now - (int)$j['created'] > KDL_AUFGEBEN) { kdl_pruefen($j, 'seit ' . (int)(KDL_AUFGEBEN / 86400) . ' Tagen erfolglos: ' . $why); return; }
+    if ($now - kdl_erst($j) > KDL_AUFGEBEN) { kdl_pruefen($j, 'seit ' . (int)(KDL_AUFGEBEN / 86400) . ' Tagen erfolglos: ' . $why); return; }
     site_db()->prepare('UPDATE konto_dienste SET versuche = ?, next_try = ?, err = ? WHERE id = ?')->execute([$v, $now + min(21600, 60 * (2 ** min(9, $v))), kdl_text($why), (int)$j['id']]);
 }
 /** „läuft noch“: bald wieder nachsehen, zählt nicht als Fehler (höchstens KDL_WARTEN_MAX) */
 function kdl_wartet(array $j, string $why): void {
-    if (kdl_now() - (int)$j['created'] > KDL_WARTEN_MAX) { kdl_fehler($j, $why !== '' ? $why : 'läuft zu lange'); return; }
+    if (kdl_now() - kdl_erst($j) > KDL_WARTEN_MAX) { kdl_fehler($j, $why !== '' ? $why : 'läuft zu lange'); return; }
     site_db()->prepare('UPDATE konto_dienste SET next_try = ?, err = ? WHERE id = ?')->execute([kdl_now() + 110, kdl_text($why), (int)$j['id']]);
 }
 /** Rückmeldung des Root-Scripts: {"done":[id…],"wait":{id:Text},"failed":{id:Text},"manual":{id:Text}} */
@@ -417,14 +451,15 @@ function kdl_admin(array $me, string $act, int $id, string $wert = ''): string {
         kdl_auftraege((int)$j['uid'], kdl_now());   // bewusste Entscheidung: ohne weitere Bedenkzeit
         site_db()->prepare("UPDATE konto_dienste SET stand = 'entschieden' WHERE id = ?")->execute([$id]);
         log_record('system', 'Frühere Löschung: Dienste jetzt löschen', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => 'geloeschte-' . (int)$j['uid'], 'level' => 'warn'], true);
-        return 'Konto #' . (int)$j['uid'] . ': ' . (kdl_an() ? 'Die Dienste werden jetzt gelöscht.' : 'vorgemerkt. Ausgeführt wird erst, wenn das Löschen in den Diensten eingeschaltet ist.');
+        return 'Konto #' . (int)$j['uid'] . ': ' . (kdl_an() && kdl_server()['an'] ? 'Die Dienste werden jetzt gelöscht.' : 'vorgemerkt. Ausgeführt wird erst, wenn das Löschen in den Diensten eingeschaltet ist.');
     }
     if (!in_array('users.manage', (array)($me['permissions'] ?? []), true) && !kdl_intern_ok($me)) throw new KdlError('Dafür fehlt das Recht „Benutzer verwalten“.');
     if ($act === 'kdl_schalter') {   // $id = Bedenkzeit in Stunden, $wert = an|aus
         if (!in_array($wert, ['an', 'aus'], true) || $id < 0 || $id > 72) throw new KdlError('Bedenkzeit: 0 bis 72 Stunden.');
+        if ($wert === 'an' && !kdl_an()) kdl_fristen_neu();
         set_setting('kdl_an', $wert === 'an' ? '1' : '0'); set_setting('kdl_bedenkzeit', (string)$id);
         log_record('system', 'Kontolöschung in den Diensten: ' . ($wert === 'an' ? 'eingeschaltet' : 'ausgeschaltet'), ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'level' => 'warn', 'detail' => 'Bedenkzeit ' . $id . ' h'], true);
-        return $wert === 'an' ? 'Eingeschaltet – fällige Aufträge werden jetzt ausgeführt.' : 'Ausgeschaltet – Aufträge werden nur gesammelt.';
+        return $wert === 'an' ? 'Eingeschaltet – ' . (kdl_server()['an'] ? 'fällige Aufträge werden jetzt ausgeführt.' : 'gelöscht wird erst nach der Freigabe auf dem Server: ghostnode konto-dienste an') : 'Ausgeschaltet – Aufträge werden nur gesammelt.';
     }
     $j = kdl_auftrag($id);
     if (in_array($act, ['kdl_halt', 'kdl_weiter', 'kdl_zurueck'], true)) {   // gilt für das ganze Konto, $id = einer seiner Aufträge
@@ -433,17 +468,18 @@ function kdl_admin(array $me, string $act, int $id, string $wert = ''): string {
         if ($act === 'kdl_zurueck') {
             if (!kdl_zurueck($uid)) throw new KdlError('Die Bedenkzeit ist vorbei – anhalten geht weiterhin.');
             log_record('system', 'Dienste-Löschung zurückgenommen', $o, true);
-            return 'Konto #' . $uid . ': Die Konten in den Diensten bleiben. Das Konto auf der Webseite ist und bleibt gelöscht.';
+            return 'Konto #' . $uid . ': Die Konten in den Diensten bleiben. Das Konto auf der Webseite ist und bleibt gelöscht.' . (($s = kdl_sozial_text($uid)) !== '' ? ' ' . $s : '');
         }
         site_db()->prepare('UPDATE konto_dienste SET halt = ? WHERE uid = ?')->execute([$act === 'kdl_halt' ? 1 : 0, $uid]);
+        if ($act === 'kdl_weiter') kdl_fristen_neu($uid);
         log_record('system', $act === 'kdl_halt' ? 'Dienste-Löschung angehalten' : 'Dienste-Löschung fortgesetzt', $o, true);
-        return 'Konto #' . $uid . ($act === 'kdl_halt' ? ': angehalten. Ein Dienst, der gerade löscht, führt das noch zu Ende.' : ': läuft weiter.');
+        return 'Konto #' . $uid . ($act === 'kdl_halt' ? ': angehalten. Ein Dienst, der gerade löscht, führt das noch zu Ende.' . (kdl_sozial_frist($uid) ? ' ' . kdl_sozial_text($uid) : '') : ': läuft weiter.');
     }
     if ($j && (!isset(KDL_DIENSTE[$j['dienst']]) || !in_array($j['stand'], ['offen', 'pruefen'], true))) $j = null;   // Sammelzeilen („alle“) sind keine Aufträge
     if (!$j || (in_array($j['dienst'], KDL_INTERN, true) && !kdl_intern_ok($me))) throw new KdlError('Diesen Auftrag gibt es nicht mehr.');
     $name = KDL_DIENSTE[$j['dienst']][0] ?? '?';
     if ($act === 'kdl_retry') {
-        site_db()->prepare("UPDATE konto_dienste SET stand = 'offen', versuche = 0, next_try = 0, err = '', created = ? WHERE id = ?")->execute([kdl_now(), $id]);
+        site_db()->prepare("UPDATE konto_dienste SET stand = 'offen', versuche = 0, next_try = 0, err = '', erst = 0 WHERE id = ?")->execute([$id]);
         kdl_log($j, 'Dienst-Löschung erneut versucht', 'warn', '', $me);
         return $name . ': Löschung wird erneut versucht (innerhalb weniger Minuten).';
     }
@@ -456,6 +492,49 @@ function kdl_admin(array $me, string $act, int $id, string $wert = ''): string {
     }
     throw new KdlError('Unbekannte Aktion.');
 }
+
+// ---------------------------------------------------------------- GhostSocials: gelöscht melden oder nur sperren?
+//
+// GhostSocials fragt nach jeder Änderung den Stand ab (sozapi user.get). „deleted“ heißt dort: sperren und nach 30 Tagen endgültig löschen. Nur
+// „nicht aktiv“ heißt: sperren wie bei einem Bann, ohne Frist (im Fork gelesen: account_state_worker.rb, purge_guard.rb – dort ist nichts zu ändern).
+//   Schalter aus: wie bisher „deleted“ → GhostSocials löscht selbst nach 30 Tagen. Anhalten und Zurücknehmen wirken darauf NICHT.
+//   Schalter an:  nur Sperre; gelöscht wird allein über den Auftrag (Bedenkzeit, Anhalten, Rücknahme, Bremse, Freigabe auf dem Server).
+// Was einmal gemeldet ist, bleibt: GhostSocials nimmt ein „deleted“ nie zurück. Darum steht je Konto fest, was gemeldet wurde (konto_dienste_sozial).
+
+const KDL_SOZIAL_TAGE = 30;
+function kdl_sozial_zeile(int $uid): ?array {
+    $st = site_db()->prepare('SELECT * FROM konto_dienste_sozial WHERE uid = ?'); $st->execute([$uid]); $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor(); return $r ?: null;
+}
+/** Antwort für ein Konto, das es nicht (mehr) gibt: „sperre“ oder „geloescht“ */
+function kdl_sozial_art(int $uid): string { return (string)(kdl_sozial_zeile($uid)['art'] ?? (kdl_an() ? 'sperre' : 'geloescht')); }
+/**
+ * Unmittelbar vor der Meldung: Art festhalten → Feld für user.changed. Bei „sperre“ muss es einen Auftrag (oder eine Entscheidung der Zentrale) geben,
+ * sonst bliebe das Konto dort für immer gesperrt liegen. $gewollt = echte Kontolöschung; sonst (Konto fehlt ohne Löschung) nur zur Prüfung.
+ */
+function kdl_sozial_feld(int $uid, bool $gewollt = false): string {
+    $art = kdl_sozial_art($uid);
+    try { if (!kdl_sozial_zeile($uid)) site_db()->prepare('INSERT INTO konto_dienste_sozial (uid, art, ts) VALUES (?, ?, ?)')->execute([$uid, $art, kdl_now()]); }
+    catch (PDOException $e) { $art = kdl_sozial_art($uid); }   // zwei Läufe zugleich: der erste gilt
+    if ($art !== 'sperre') return 'deleted';
+    $st = site_db()->prepare("SELECT COUNT(*) FROM konto_dienste WHERE uid = ? AND dienst IN ('mastodon', 'alle')"); $st->execute([$uid]); $n = (int)$st->fetchColumn(); $st->closeCursor();
+    if (!$n && kdl_neu($uid, 'mastodon') && !$gewollt) kdl_pruefen(['id' => (int)site_db()->query("SELECT id FROM konto_dienste WHERE dienst = 'mastodon' AND uid = " . $uid)->fetchColumn(), 'uid' => $uid, 'dienst' => 'mastodon'], 'Das Konto fehlt auf der Webseite, ohne dass es gelöscht wurde');
+    return 'active';
+}
+/** Zeitpunkt, ab dem GhostSocials selbst löscht (gemeldet, als der Schalter aus war); 0 = nein oder schon vorbei */
+function kdl_sozial_frist(int $uid): int {
+    $r = kdl_sozial_zeile($uid); $bis = $r && $r['art'] === 'geloescht' ? (int)$r['ts'] + KDL_SOZIAL_TAGE * 86400 : 0;
+    return $bis > kdl_now() ? $bis : 0;
+}
+function kdl_sozial_text(int $uid): string {
+    if ($bis = kdl_sozial_frist($uid)) return 'Ausnahme GhostSocials: Dort ist das Konto schon als gelöscht gemeldet. GhostSocials löscht es selbst um den ' . date('d.m.Y', $bis) . '. Verhindern lässt sich das nur dort (Moderation → Konten → Sperre aufheben).';
+    $r = kdl_sozial_zeile($uid); return $r && $r['art'] === 'sperre' ? 'In GhostSocials bleibt es gesperrt.' : '';
+}
+/** Zahl der Konten, die GhostSocials noch selbst löscht */
+function kdl_sozial_zahl(): int {
+    $st = site_db()->prepare("SELECT COUNT(*) FROM konto_dienste_sozial WHERE art = 'geloescht' AND ts > ?"); $st->execute([kdl_now() - KDL_SOZIAL_TAGE * 86400]); $n = (int)$st->fetchColumn(); $st->closeCursor(); return $n;
+}
+/** Löscht GhostSocials Konten, die JETZT gelöscht werden, selbst nach 30 Tagen? (Texte für Mitglieder) */
+function kdl_sozial_selbst(): bool { require_once __DIR__ . '/sozapi.php'; return !kdl_an() && sozapi_enabled(); }
 
 // ---------------------------------------------------------------- Vor dem Löschen: was ist betroffen?
 
