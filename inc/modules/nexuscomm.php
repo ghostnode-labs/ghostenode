@@ -787,7 +787,7 @@ function nc_room_escalated(array $p): bool {
     if (rm_is_public_post($p)) return false;
     $r = rm_of_post($p);
     if (!$r || !$r['server'] || $r['enc']) return false;
-    try { return rm_access(['vrc_id' => (string)$p['author'], '_mod' => false, '_nsfw' => true, '_mod18' => false], $r)['mod']; }
+    try { return rm_access(['vrc_id' => (string)$p['author'], '_mod' => false, '_nsfw' => false], $r)['mod']; }   // nur die Rechte im Raum, kein 18+-Tor
     catch (Throwable $e) { error_log('nexus: Raum-Moderation – ' . get_class($e)); return true; }   // nicht prüfbar: lieber zusätzlich an die Zentrale
 }
 /** Bild ausliefern – mit Zugriffsprüfung (NSFW nur freigegeben, „pending“ nur für Besitzer und Moderatoren) */
