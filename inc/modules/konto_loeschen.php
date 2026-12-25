@@ -558,6 +558,7 @@ function kl_schritte(): array {
         'ghostdrop' => $mod('upload.php', 'upl_delete_user'),
         'ghostlinks' => $mod('ghostlinks.php', 'gl_delete_user'),
         'ghosttranslate' => $mod('ghosttranslate.php', 'gt_delete_user'),
+        'bahn' => $mod('bahn.php', 'bahn_delete_user'),
         'ghostlive' => $mod('ghostlive.php', 'glive_delete_user'),
         'ghostgames' => $mod('gamehub.php', 'gh_delete_user'),
         'ghostmovie' => $mod('ghostmovie_lib.php', 'mv_delete_user'),

@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 39;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader, 39: GhostMedia YouTube-Abos/Sperrliste
+const SITE_SCHEMA_VERSION = 41;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader, 39: GhostMedia YouTube-Abos/Sperrliste, 41: GhostPlaner Bahn (40 liegt in einem anderen Zweig)
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -48,6 +48,7 @@ const PERMISSIONS = [
     'ghostlinks.create'      => ['GhostLinks: eigene Kurzlinks anlegen und verwalten (links.php) – kommt nie von selbst über Systemrollen; Besitzerin/RootAdmin vergeben es einzeln oder je Rolle', 'Community'],
     'ghosttranslate.use'     => ['GhostTranslate (uebersetzer.php): Texte übersetzen – nur, was man selbst abschickt; gemeinsames Zeichenkontingent mit Tagesgrenze', 'Community'],
     'ghosttranslate.manage'  => ['GhostTranslate verwalten (Zentrale): ein- und ausschalten, Monats- und Tagesgrenze, Zwischenspeicher, Verbrauch – nie der Schlüssel, protokolliert', 'Community'],
+    'planer.use'             => ['GhostPlaner – Bahn (bahn.php): Haltestellen, Verbindungen und Abfahrten suchen (Fahrplandaten von Transitous) – gemeinsame Tagesgrenze', 'Community'],
     'search.use'             => ['GhostSearch: eigene Suche (search.<domain>) – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins', 'Community'],
     'media.dl_twitch'        => ['Video-Downloader: Twitch-VODs und Clips herunterladen – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins', 'Community'],
     'media.dl_youtube'       => ['Video-Downloader: YouTube-Videos herunterladen (nur frei lizenzierte oder von Kanälen mit Erlaubnis) – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins', 'Community'],
@@ -174,6 +175,7 @@ const PERMISSION_META = [
     'ghostlinks.manage' => ['moderation', '🔗'],
     'ghosttranslate.use' => ['dienste', '🌍'],
     'ghosttranslate.manage' => ['dienste', '🌍'],
+    'planer.use' => ['dienste', '🚆'],
     'live.stream' => ['dienste', '🔴'],
     'live.moderate' => ['moderation', '🔴'],
     'roadmap.edit' => ['inhalte', '🗺'],
@@ -1443,6 +1445,13 @@ function site_migrate(PDO $db): void {
             );
         ");
     }
+    if ($version < 41) {   // GhostPlaner – Bahn (inc/modules/bahn.php): kurzlebiger Zwischenspeicher ohne Personenbezug und Zähler ohne Strecken – rein additiv
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS bahn_cache (h VARCHAR(64) NOT NULL PRIMARY KEY, data TEXT NOT NULL, expires INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS idx_bahn_cache_exp ON bahn_cache(expires);
+            CREATE TABLE IF NOT EXISTS bahn_rate (scope VARCHAR(40) NOT NULL, period VARCHAR(20) NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (scope, period));
+        ");
+    }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
     $db->commit();
     if ($version < 12) site_roles_seed($db);
@@ -1451,6 +1460,7 @@ function site_migrate(PDO $db): void {
     if ($version < 19) site_community_seed($db);
     if ($version < 35) site_push_seed($db);
     if ($version < 36) site_translate_seed($db);
+    if ($version < 41) site_planer_seed($db);
 
     site_import_legacy($db);
 }
@@ -1486,6 +1496,22 @@ function site_translate_seed(PDO $db): void {
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) $ids[] = (int)$rid;
     $ins = $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)');
     foreach (array_unique($ids) as $rid) $ins->execute([$rid, 'ghosttranslate.use']);
+}
+
+/**
+ * Migration 41 (Daten): „planer.use“ (GhostPlaner – Bahn) ist für Mitglieder an – Muster wie „ghosttranslate.use“: Registrierungs-/
+ * Mitgliedsrolle und jede normale Rolle mit „community.use“. Rein additiv und idempotent; später entzogen bleibt entzogen.
+ */
+function site_planer_seed(PDO $db): void {
+    $one = function (string $sql, array $p = []) use ($db) { $s = $db->prepare($sql); $s->execute($p); $v = $s->fetchColumn(); $s->closeCursor(); return $v; };
+    $ids = [];
+    $def = (int)$one("SELECT value FROM settings WHERE key = 'reg_role'");
+    if (!$def || !$one("SELECT id FROM roles WHERE id = ? AND is_system = 0 AND kind = 'normal'", [$def])) $def = (int)$one("SELECT id FROM roles WHERE name = 'Mitglied' AND is_system = 0 AND kind = 'normal' ORDER BY id LIMIT 1");
+    if ($def) $ids[] = $def;
+    $st = $db->prepare("SELECT p.role_id FROM role_permissions p JOIN roles r ON r.id = p.role_id WHERE p.permission = ? AND r.kind = 'normal'"); $st->execute(['community.use']);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) $ids[] = (int)$rid;
+    $ins = $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)');
+    foreach (array_unique($ids) as $rid) $ins->execute([$rid, 'planer.use']);
 }
 
 /**
