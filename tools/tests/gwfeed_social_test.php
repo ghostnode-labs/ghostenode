@@ -238,7 +238,7 @@ t(!is_file(nc_dir() . '/' . $k3m . '.bin'), '… dann weg');
 [$K4, $k4m] = $mk18('Testbeitrag BREMSE');
 $db->prepare('INSERT INTO gwf_report_block (user_id, by_id, at) VALUES (?, 0, ?)')->execute([$A, time()]);
 gwf_report($as($A), 'comm', $K4, 'minor');
-t((int)gwf_evidence_row('comm', $K4)['due'] === 0 && gwf_comm_before_delete((int)$K4, true) === false && !is_file(nc_dir() . '/' . $k4m . '.bin'), 'gebremste Meldung löscht nichts von selbst; selbst gelöscht heißt weg (nie eine Kopie)');
+t(gwf_evidence_row('comm', $K4) === null && gwf_comm_before_delete((int)$K4, true) === false && !is_file(nc_dir() . '/' . $k4m . '.bin'), 'gebremste Meldung löscht nichts von selbst; selbst gelöscht heißt weg (nie eine Kopie)');
 $db->exec('DELETE FROM gwf_report_block');
 
 // ---------- GhostSocials: Meldung dorthin, Nachweis, Löschen (B5) ----------
@@ -246,6 +246,7 @@ $wipe(); gwf_share_set($as($B), 'social', true, true); gwf_share_set($as($C), 's
 gwf_fork_set(['posts' => $posts, 'files' => [$proof]]); gwf_fork_reset();
 gwf_report($as($A), 'social', '1001', 'minor');
 $q = array_values(array_filter(gwf_fork_calls(), fn($c) => $c['act'] === 'peer.report'));
+t(($q[0]['by'] ?? null) === [(string)$A], 'peer.report nennt, wer gemeldet hat (nur Server zu Server)');
 t(count($q) === 1 && $q[0]['id'] === '1001' && $q[0]['hide'] === true && json_decode(gwf_evidence_row('social', '1001')['files'], true) === [$proof] && (int)$db->query('SELECT COUNT(*) FROM gwf_jobs')->fetchColumn() === 0, 'dort verborgen und in der Meldeliste, Prüfsummen als Nachweis');
 gwf_fork_reset();
 gwf_report($as($A), 'social', '1002', 'other');

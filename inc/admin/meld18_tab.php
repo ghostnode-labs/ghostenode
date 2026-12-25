@@ -48,6 +48,14 @@ function gwf_h_btn(string $do, int $id, string $label, string $cls = '', string 
         . '<button class="btn btn-sm ' . $cls . '" style="min-height:44px">' . $label . '</button></form>';
 }
 
+/** sofort vernichten: das Wort muss eingetippt werden (der Server prüft es) */
+function gwf_h_destroy(int $id): string {
+    return '<form method="POST" onsubmit="return confirm(\'' . e(GWF_DESTROY_TEXT) . '\')" style="display:flex;flex-wrap:wrap;gap:8px;flex-basis:100%">' . csrf_field()
+        . '<input type="hidden" name="tab" value="meld18"><input type="hidden" name="action" value="gwf_mod"><input type="hidden" name="do" value="destroy"><input type="hidden" name="id" value="' . $id . '">'
+        . '<p class="small" style="flex-basis:100%;margin:0">' . e(GWF_DESTROY_TEXT) . ' Zum Bestätigen „' . e(GWF_DESTROY_CONFIRM) . '“ eintippen.</p>'
+        . '<input type="text" name="confirm" required autocomplete="off" aria-label="Zum Bestätigen ' . e(GWF_DESTROY_CONFIRM) . ' eintippen" style="min-height:44px;flex:1;min-width:160px">'
+        . '<button class="btn btn-sm btn-danger" style="min-height:44px">Original jetzt vernichten</button></form>';
+}
 /** Nachweis ohne Bild und was mit dem Original geschieht (Fall „minderjährig“) */
 function gwf_h_evidence(array $g, array $ev, ?array $a, callable $when): string {
     $h = '<p><b>' . e(GWF_MINOR_STEPS) . '</b></p><ul class="small" style="overflow-wrap:anywhere">'
@@ -169,7 +177,7 @@ function admin_gwf_html(?array $me, int $erOpen = 0, int $gwOpen = 0): string {
             . (!$g['may_show'] ? '<p class="muted small">Ansehen und wieder zeigen kann das nur, wer Zugriff auf diese Quelle hat – ausblenden kannst du es.</p>' : gwf_h_btn('show', $g['id'], $p['exists'] ? 'Wieder zeigen' : 'Kein Verstoß', '', '', ['seen' => $g['last']])) . gwf_h_btn('hide', $g['id'], $runs ? 'Dauerhaft ausblenden (Löschung läuft weiter)' : 'Dauerhaft ausblenden', 'btn-gold', $runs ? 'Ausblenden hält die Löschung nicht an – das Original wird nach Ablauf der Frist trotzdem gelöscht. Weiter?' : '')
             . ($g['author_uid'] > 0 ? gwf_h_btn('revoke', $g['id'], 'Freigabe entziehen', 'btn-danger', 'Freigabe dieser Quelle entziehen und Beitrag ausblenden?') : '')
             . ($g['src'] === 'comm' && $p['exists'] && !$weg ? gwf_h_btn('delete', $g['id'], 'In der Community löschen', 'btn-danger', $g['minor'] || $minor ? 'Beitrag für alle löschen? Das Original bleibt bis zum Ende der Frist, der Fall bleibt offen.' : 'Beitrag endgültig löschen?') : '')
-            . ($g['src'] === 'comm' && ($ev || $minor) && !($ev && ((int)$ev['authority_at'] || (int)$ev['gone_at'])) && gwf_comm_suspect((int)$g['ref']) ? gwf_h_btn('destroy', $g['id'], 'Original jetzt vernichten', 'btn-danger', GWF_DESTROY_TEXT, ['confirm' => GWF_DESTROY_CONFIRM]) : '')
+            . ($g['src'] === 'comm' && ($ev || $minor) && !($ev && ((int)$ev['authority_at'] || (int)$ev['gone_at'])) && gwf_comm_suspect((int)$g['ref']) ? gwf_h_destroy($g['id']) : '')
             . ($g['src'] === 'social' && ($p['link'] ?? '') !== '' ? '<a class="btn btn-sm" style="min-height:44px" href="' . e($p['link']) . '" target="_blank" rel="noopener noreferrer">In GhostSocials ansehen ↗</a>' : '')
             . ($g['src'] === 'strip' && $drUrl !== '' && $p['user'] !== '' ? '<a class="btn btn-sm" style="min-height:44px" href="' . e($drUrl . rawurlencode($p['user'])) . '" target="_blank" rel="noopener noreferrer">In der GhostStrip-Verwaltung löschen ↗</a>' : '')
             . '</div></div>';

@@ -224,7 +224,7 @@ putenv('GN_SOZAPI_KID_PREV'); putenv('GN_SOZAPI_SECRET_PREV'); sozapi_cfg(true);
 
 // ---------- user.get ----------
 $u = $UG($A);
-$expectKeys = ['t', 'n', 'ts', 'act', 'ok', 'found', 'deleted', 'active', 'banned', 'username', 'display', 'locale', 'roles', 'perms', 'level', 'twofa_ok', 'root'];
+$expectKeys = ['t', 'n', 'ts', 'act', 'ok', 'found', 'deleted', 'active', 'banned', 'username', 'display', 'locale', 'roles', 'perms', 'level', 'twofa_ok', 'root', 'ids'];
 t($u['code'] === 200 && array_keys($u['j']) === $expectKeys, 'user.get: genau die vorgesehenen Felder (Datensparsamkeit)');
 t(($u['j']['found'] ?? false) && ($u['j']['active'] ?? false) && !$u['j']['banned'] && $u['j']['username'] === 'sza' . $sfx && $u['j']['display'] === 'Anna Ä' && $u['j']['locale'] === 'de' && $u['j']['perms'] === ['social.access'] && $u['j']['twofa_ok'] === true, 'user.get: Name, Anzeige, Sprache, Rechte, twofa_ok');
 $all = json_encode($u['j']);
@@ -528,7 +528,7 @@ t($u['code'] === 200 && ($u['j']['ok'] ?? false) === true && $bound($u) && $row(
 $m = $mails($AM);
 t(count($m) === 1 && $mails($AMN) === [] && $mails($VNO) === [] && $mails($A) === [] && $mails($MOD) === [], 'Hinweis genau einmal an die wirksame 18+-Moderation (auch mit ausgeschalteter interner Ansicht)');
 t($m && !preg_match('/18\+|🔞|NSFW|GhostSocials|5001|adult/iu', $m[0]['subject'] . ' ' . $m[0]['body_text']), 'Hinweis neutral: kein 18+, keine Nummer, kein Inhalt');
-t($logs() === 1 && (int)$one("SELECT COUNT(*) FROM event_log WHERE action = 'Dringende Meldung eingegangen' AND (detail LIKE '%5001%' OR target LIKE '%5001%')") === 1, '18+-Protokoll: „Dringende Meldung eingegangen“ mit Nummer');
+t($logs() === 1 && (int)$one("SELECT COUNT(*) FROM event_log WHERE action = 'Dringende Meldung eingegangen' AND (detail LIKE '%5001%' OR target LIKE '%5001%')") === 0, '18+-Protokoll: "Dringende Meldung eingegangen" ohne die GhostSocials-Nummer');
 t((int)$one("SELECT COUNT(*) FROM audit_log WHERE action LIKE '%Dringende Meldung%' AND detail LIKE '%5001%'") === 0, '… das allgemeine Audit-Log nennt die Nummer nicht');
 $NOW += 2 * GWF_URGENT_GAP; $GLOBALS['__g18_now'] = $NOW; $t1 = $row(5001)['urgent_ts'];
 $ra(['rid' => 5001, 'cnt' => 3, 'urg' => 1]); $ra(['rid' => 5001, 'cnt' => 4, 'urg' => 0]); $ra(['rid' => 5001, 'cnt' => 6]);
@@ -698,6 +698,7 @@ t(sozapi_urgent_open($um) === 0 && sozapi_urgent_latest($um) === 0 && sozapi_urg
 t(sozapi_urgent_open(user_load($O)) === 1 && sozapi_own_subs(user_load($O)) === [], 'Besitzerin sieht alles');
 file_put_contents(SV_SUPERUSERS_FILE, '');
 t(($UG($A)['j']['root'] ?? null) === false && ($UG($O)['j']['root'] ?? null) === true, 'user.get: root nur für Besitzerin/RootAdmin');
+t(($UG($A)['j']['ids'] ?? null) === [(string)$A], 'user.get: ids = die zusammengehörigen GhostIDs, nur Nummern');
 
 echo "\n$n Prüfungen, $fails Fehler ($engine)\n";
 exit($fails ? 1 : 0);

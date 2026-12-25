@@ -756,6 +756,36 @@ function nc_media_headers(string $id, string $mime, string $rating): bool {
     http_response_code(304);
     return true;
 }
+/**
+ * Hängt das Bild nur an ausgeblendeten bzw. wartenden Beiträgen, sehen es nur die Urheber:in und die dafür zuständige Moderation; bei offenem
+ * Verdacht „minderjährig“ nur die 18+-Moderation (wie bei den übrigen dort zurückgehaltenen Bildern).
+ */
+function nc_media_need_shown(array $who, array $m): void {
+    $id = (string)$m['id'];
+    $st = nc_db()->prepare('SELECT COUNT(*) FROM comm_profiles WHERE avatar = ? OR banner = ?'); $st->execute([$id, $id]);
+    $profile = (int)$st->fetchColumn(); $st->closeCursor();
+    if ($profile) return;
+    $st = nc_db()->prepare("SELECT * FROM comm_posts WHERE media LIKE ? AND status <> 'deleted'"); $st->execute(['%"' . $id . '"%']);
+    $posts = $st->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($posts as $p) if ($p['status'] === 'visible') return;
+    if (setting('gwf_schema', '0') !== '0') foreach ($posts as $p) if (gwf_comm_suspect((int)$p['id'])) {
+        if (nc_mod18($who)) return;
+        throw new NcError('Bild nicht gefunden.');
+    }
+    if ($m['owner'] === $who['vrc_id'] || ($m['status'] === 'pending' && $who['_mod'])) return;
+    require_once __DIR__ . '/rooms.php';
+    foreach ($posts as $p) if ((!empty($who['_mod']) && (rm_is_public_post($p) || nc_room_escalated($p))) || rm_can_mod_post($who, $p)) return;
+    throw new NcError('Bild nicht gefunden.');
+}
+/** Beitrag aus einem Community-Raum, dessen Urheber:in dort selbst moderiert: über Meldungen dazu entscheidet (auch) die Zentrale */
+function nc_room_escalated(array $p): bool {
+    require_once __DIR__ . '/rooms.php';
+    if (rm_is_public_post($p)) return false;
+    $r = rm_of_post($p);
+    if (!$r || !$r['server'] || $r['enc']) return false;
+    try { return rm_access(['vrc_id' => (string)$p['author'], '_mod' => false, '_nsfw' => true, '_mod18' => false], $r)['mod']; }
+    catch (Throwable $e) { error_log('nexus: Raum-Moderation – ' . get_class($e)); return true; }   // nicht prüfbar: lieber zusätzlich an die Zentrale
+}
 /** Bild ausliefern – mit Zugriffsprüfung (NSFW nur freigegeben, „pending“ nur für Besitzer und Moderatoren) */
 function nc_media_get(array $who, string $id): array {
     $m = nc_media_row($id);
@@ -769,6 +799,7 @@ function nc_media_get(array $who, string $id): array {
     // Beitrag gelöscht → Bild weg, auch wenn die Datei noch liegt; frisch hochgeladen: nur die Person selbst und die Bild-Freigabe
     $s = nc_media_state((string)$m['id'], (string)$m['owner']);
     if ($s !== 2 && !(nc_media_draft($m, $s) && ($m['owner'] === $who['vrc_id'] || ($m['status'] === 'pending' && $who['_mod'])))) throw new NcError('Bild nicht gefunden.');
+    if ($s === 2) nc_media_need_shown($who, $m);
     $f = nc_dir() . '/' . $m['id'] . '.bin';
     if (!is_file($f)) throw new NcError('Bild nicht gefunden.');
     return [$m['mime'], (string)file_get_contents($f), (string)$m['rating']];
@@ -921,7 +952,8 @@ function nc_edit(array $who, int $id, string $text): array {
 }
 function nc_delete(array $who, int $id): array {
     $p = nc_post_row($id);
-    if (!$p || ($p['author'] !== $who['vrc_id'] && (!rm_can_mod_post($who, $p) || (nc_post_is18($p) && !nc_mod18($who))))) throw new NcError('Nur eigene Beiträge.');   // 9.5: Moderation je Raum
+    $zentrale = $p && !empty($who['_mod']) && nc_report_open($id) && nc_room_escalated($p);   // gemeldete Raum-Moderation
+    if (!$p || ($p['author'] !== $who['vrc_id'] && ((!rm_can_mod_post($who, $p) && !$zentrale) || (nc_post_is18($p) && !nc_mod18($who))))) throw new NcError('Nur eigene Beiträge.');   // 9.5: Moderation je Raum
     require_once __DIR__ . '/gwfmod.php';
     $author = gwf_comm_is_author($who, $p);
     $keep = gwf_comm_before_delete($id, $author || gwf_comm_own($who, $id), $author);   // gemeldet bzw. ausgeblendet: die Bilder bleiben gesperrt; offener Fall → Inhalt bleibt aufbewahrt
@@ -966,8 +998,12 @@ function nc_report(array $who, int $id, string $reason, string $category = ''): 
     $old = $ex->fetch(PDO::FETCH_ASSOC) ?: null; $ex->closeCursor();
     // dringende Meldung (Vorrang bzw. Verdacht Minderjährige) zu einem 18+-Beitrag: neutraler Hinweis ans Team – ändert die Antwort nicht.
     // Erst NACH dem Eintragen: der Hinweis zählt je Empfänger:in die offenen Meldungen, die sie oder ihn nicht selbst angehen.
-    $hint = function () use ($p, $reason, $category, $prio, $old): void {
-        try { require_once __DIR__ . '/gwfmod.php'; gwf_comm_report_urgent($p, $reason, $category, $prio, $old); } catch (Throwable $e) { error_log('nexus report: ' . get_class($e)); }
+    $hint = function () use ($who, $p, $reason, $category, $prio, $old): void {
+        try {
+            require_once __DIR__ . '/gwfmod.php';
+            if (gwf_urgent_text($reason, $category) && nc_post_is18($p)) gwf_comm_minor_case($p, $who);
+            gwf_comm_report_urgent($p, $reason, $category, $prio, $old);
+        } catch (Throwable $e) { error_log('nexus report: ' . get_class($e)); }
     };
     if ($old) {
         if ($prio) nc_db()->prepare("UPDATE comm_reports SET prio = 1 WHERE post_id = ? AND reporter = ? AND status = 'open'")->execute([$id, $who['vrc_id']]);
@@ -988,7 +1024,10 @@ function nc_mod_queue(array $who): array {
     $db = nc_db();
     $m18 = nc_mod18($who); $sfw = $m18 ? '' : " AND rating = 'sfw'"; $sfwP = $m18 ? '' : " AND p.rating = 'sfw'";
     $pub = rm_in(rm_public_pids());   // 9.5: Community-Räume moderiert ihr eigenes Team – nie die globale Community-Moderation
-    $reports = nc_reports_foreign($who, $db->query("SELECT r.*, p.author, p.rating, p.text, p.status AS post_status, p.media, p.room_id FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE r.status = 'open' AND p.room_id IN ($pub)$sfwP ORDER BY r.prio DESC, r.id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC));
+    $all = $db->query("SELECT r.*, p.author, p.rating, p.text, p.status AS post_status, p.media, p.room_id FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE r.status = 'open'$sfwP ORDER BY r.prio DESC, r.id LIMIT 500")->fetchAll(PDO::FETCH_ASSOC);
+    $public = array_map('intval', rm_public_pids());
+    // Community-Räume nur, wenn die gemeldete Person dort selbst moderiert
+    $reports = array_slice(nc_reports_foreign($who, array_values(array_filter($all, fn(array $x) => in_array((int)$x['room_id'], $public, true) || nc_room_escalated($x)))), 0, 200);
     $pending = $db->query("SELECT * FROM comm_posts WHERE status = 'pending' AND room_id IN ($pub)$sfw ORDER BY id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
     $media = nc_media_waiting($db->query("SELECT id, owner, mime, size, rating, created FROM comm_media WHERE status = 'pending'$sfw ORDER BY created LIMIT 200")->fetchAll(PDO::FETCH_ASSOC));
     if (!$m18) { $ok = fn(array $x) => !nc_post_is18($x); $reports = array_values(array_filter($reports, $ok)); $pending = array_values(array_filter($pending, $ok)); }
@@ -1013,7 +1052,7 @@ function nc_mod(array $who, string $do, array $in): array {
     if ($p && !$m18 && nc_post_is18($p)) $p = null;   // 🔞 ohne 18+-Moderator: wie „nicht gefunden“ – für jede Aktion
     if ($do === 'media_ok' && (nc_media_row((string)($in['media'] ?? ''))['status'] ?? '') === 'rejected') throw new NcError('Bild nicht gefunden.');   // Gesperrtes bleibt gesperrt
     if ($p && $mine && in_array($do, ['unhide', 'approve'], true)) throw new NcError(GWF_OWN_TEXT);   // eigenen gemeldeten Beitrag zeigt nur jemand anderes wieder
-    if ($p && !rm_is_public_post($p)) throw new NcError('Diese Nachricht gehört zu einem Community-Raum – dort moderiert dessen Team.');   // 9.5
+    if ($p && !rm_is_public_post($p) && !(nc_report_open($id) && nc_room_escalated($p))) throw new NcError('Diese Nachricht gehört zu einem Community-Raum – dort moderiert dessen Team.');   // 9.5
     if ($p && in_array($do, ['hide', 'unhide', 'approve'], true)) { require_once __DIR__ . '/gwfmod.php'; gwf_comm_guard($who, $id); }   // gemeldeter eigener 18+-Beitrag: entscheidet jemand anderes
     if ($p && $p['status'] !== 'deleted' && in_array($do, ['hide', 'unhide', 'approve'], true)) { try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', $id, $do !== 'hide', 'app'); } catch (Throwable $e) { /* egal */ } rm_live_post($p, $do === 'hide' ? 'del' : 'new'); }
     switch ($do) {
@@ -1042,8 +1081,20 @@ function nc_mod(array $who, string $do, array $in): array {
             $m = nc_media_row((string)($in['media'] ?? ''));
             require_once __DIR__ . '/gwfmod.php';
             if (!$m || (!$m18 && $m['rating'] !== 'sfw') || gwf_comm_media_retained((string)$m['id'])) throw new NcError('Bild nicht gefunden.');
+            // offener Verdacht oder eigener gemeldeter Beitrag: an diesem Bild ändert die Community-Moderation nichts
+            $st = $db->prepare('SELECT * FROM comm_posts WHERE media LIKE ?'); $st->execute(['%"' . $m['id'] . '"%']);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $pp) {
+                if (nc_own_reported($who, $pp)) throw new NcError(GWF_OWN_TEXT);
+                if (setting('gwf_schema', '0') !== '0' && gwf_comm_suspect((int)$pp['id'])) throw new NcError('Bild nicht gefunden.');
+            }
             $db->prepare('UPDATE comm_media SET status = ? WHERE id = ?')->execute([$do === 'media_ok' ? 'ok' : 'rejected', $m['id']]);
-            if ($do === 'media_reject') @unlink(nc_dir() . '/' . $m['id'] . '.bin');
+            if ($do === 'media_reject') {
+                $gemeldet = nc_media_reported('media LIKE ?', ['%"' . $m['id'] . '"%']);
+                $f = nc_dir() . '/' . $m['id'] . '.bin';
+                // gemeldet (auch nur bei der Community): nur sperren, die Datei bleibt – das Aufräumen löscht sie, wenn die Meldung entschieden ist
+                if (!isset($gemeldet[(string)$m['id']])) @unlink($f);
+                elseif (is_file($f)) { nc_media_note((string)$m['id'], $gemeldet[(string)$m['id']]); @touch($f); }
+            }
             // Beiträge, deren Bilder jetzt alle geprüft sind, erscheinen
             foreach ($db->query("SELECT id, rating, media FROM comm_posts WHERE status = 'pending'")->fetchAll(PDO::FETCH_ASSOC) as $pp) {
                 $ms = json_decode($pp['media'] ?: '[]', true) ?: [];

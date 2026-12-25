@@ -500,11 +500,11 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
                 $rep = array_map(fn($x) => array_diff_key(gwf_comm_retained((int)$x['post_id']) ? ['text' => ''] + $x : $x, ['rating' => 1, 'media' => 1]), array_values(array_filter($rq->fetchAll(PDO::FETCH_ASSOC), $ok18)));
             } else [$rep, $hidden] = rm_enc_reports_open($who, $r['id'], !empty($in['unverified']));
             $san = $db->prepare('SELECT s.vrc_id, s.mute_until, s.banned, s.note, a.display_name AS name FROM comm_srv_sanctions s LEFT JOIN nexus_accounts a ON a.vrc_id = s.vrc_id WHERE s.server_id = ? AND (s.banned = 1 OR s.mute_until > ?)'); $san->execute([$sid, time()]);
-            return ['held' => $held, 'reports' => $sid === 0 && !$r['enc'] ? nc_reports_foreign($who, $rep) : $rep, 'sanctions' => $san->fetchAll(PDO::FETCH_ASSOC), 'encrypted' => (bool)$r['enc'], 'hidden' => $hidden];
+            return ['held' => $held, 'reports' => !$r['enc'] ? nc_reports_foreign($who, $rep) : $rep, 'sanctions' => $san->fetchAll(PDO::FETCH_ASSOC), 'encrypted' => (bool)$r['enc'], 'hidden' => $hidden];
         case 'delete':
             $need('manage_messages');
             if ($r['enc']) { rm_enc_delete($who, $roomId, (int)($in['id'] ?? 0)); return ['ok' => true, 'msg' => 'Gelöscht.']; }
-            $x = $post(); $mine = $sid === 0 && nc_own_reported($who, $x);   // GhostNode-Kanäle: wie nc_mod
+            $x = $post(); $mine = nc_own_reported($who, $x);   // wie nc_mod: nichts über sich selbst erledigen
             $pics = array_fill_keys(nc_media_ids((string)$x['media']), (int)$x['id']); $open = nc_report_open((int)$x['id']);
             require_once __DIR__ . '/gwfmod.php'; $own = gwf_comm_own($who, (int)$x['id']);
             $author = gwf_comm_is_author($who, $x);
@@ -521,7 +521,7 @@ function rm_mod(array $who, int $roomId, string $do, array $in): array {
             $need('manage_messages');
             $x = $post();
             if ($x['status'] === 'deleted') throw new NcError('Schon gelöscht.');
-            $mine = $sid === 0 && nc_own_reported($who, $x);
+            $mine = nc_own_reported($who, $x);
             if ($mine && $do === 'approve') throw new NcError(GWF_OWN_TEXT);   // eigenen gemeldeten Beitrag zeigt nur jemand anderes wieder
             require_once __DIR__ . '/gwfmod.php'; gwf_comm_guard($who, (int)$x['id']);
             $db->prepare('UPDATE comm_posts SET status = ?, mod_note = ? WHERE id = ?')->execute([$do === 'approve' ? 'visible' : 'hidden', $note, (int)$x['id']]);
@@ -602,7 +602,7 @@ function rm_audit_list(array $who, int $sid, int $before = 0): array {
     rm_need_srv($who, $sid, 'audit');
     $st = rm_db()->prepare('SELECT a.*, x.display_name AS actor_name, y.display_name AS target_name FROM comm_audit a LEFT JOIN nexus_accounts x ON x.vrc_id = a.actor LEFT JOIN nexus_accounts y ON y.vrc_id = a.target WHERE a.server_id = ?' . ($before > 0 ? ' AND a.id < ' . (int)$before : '') . ' ORDER BY a.id DESC LIMIT 100');
     $st->execute([$sid]);
-    $rows = $sid === 0 ? nc_log_foreign($who, $st->fetchAll(PDO::FETCH_ASSOC)) : $st->fetchAll(PDO::FETCH_ASSOC);   // ohne Zeilen zu eigenen gemeldeten Beiträgen
+    $rows = nc_log_foreign($who, $st->fetchAll(PDO::FETCH_ASSOC));   // ohne Zeilen zu eigenen gemeldeten Beiträgen
     if ($sid === 0 && !nc_mod18($who)) $rows = array_values(array_filter($rows, function (array $a): bool {   // Zeilen zu 18+-Beiträgen nur für 18+-Moderatoren
         if (!preg_match('/^(Nachricht gelöscht|freigegeben|ausgeblendet) in /u', (string)$a['action']) || !preg_match('/^#(\d+)/', (string)$a['detail'], $m)) return true;
         $p = nc_post_row((int)$m[1]); return $p !== null && !nc_post_is18($p);

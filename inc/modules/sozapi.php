@@ -332,6 +332,10 @@ function sozapi_level(array $s): string {
 function sozapi_clean_text(string $s, int $max): string {
     return mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $s) ?? ''), 0, $max);
 }
+function sozapi_person_ids(int $uid): array {
+    require_once __DIR__ . '/gwfeed.php';
+    return array_values(array_map('strval', gwf_person_uids($uid)));
+}
 function sozapi_user_get(int $uid): array {
     $s = sozapi_user_snapshot($uid);
     $u = $s['u'];
@@ -345,7 +349,8 @@ function sozapi_user_get(int $uid): array {
     return ['found' => true, 'deleted' => false, 'active' => $s['active'], 'banned' => $s['banned'],
         'username' => sozapi_clean_text((string)$u['username'], 64), 'display' => sozapi_clean_text((string)(($u['display_name'] ?? '') !== '' ? $u['display_name'] : $u['username']), 64),
         'locale' => preg_match('/^[a-z]{2}$/D', $loc) ? $loc : 'de', 'roles' => $roles, 'perms' => $s['perms'], 'level' => sozapi_level($s), 'twofa_ok' => $s['tfa'],
-        'root' => roles_is_real_owner($u) || roles_is_superuser($u)];   // Besitzerin/RootAdmin: von „eigenen Fällen“ ausgenommen
+        'root' => roles_is_real_owner($u) || roles_is_superuser($u),   // Besitzerin/RootAdmin: von „eigenen Fällen“ ausgenommen
+        'ids' => sozapi_person_ids($uid)];   // zusammengehörige GhostIDs derselben Person (nur die Nummern)
 }
 function sozapi_maintenance(): bool { return setting('maintenance', '0') === '1' && (!function_exists('maintenance_window_active') || maintenance_window_active()); }
 function sozapi_panic(): bool { return setting('discord_nsfw_off', '') === '1'; }
@@ -472,9 +477,9 @@ function sozapi_report_adult(array $in, int $now): array {
     }
     if (random_int(1, 50) === 1) sozapi_adult_reports_prune($now);
     require_once __DIR__ . '/age18acc.php';
-    acc18_log('GhostSocials: Meldung mit 18+-Beiträgen gemeldet', ['actor' => 'GhostSocials', 'detail' => 'Meldung ' . $rid . ', ' . $cnt . ' markiert', 'level' => 'info', 'result' => 'ok']);
+    acc18_log('GhostSocials: Meldung mit 18+-Beiträgen gemeldet', ['actor' => 'GhostSocials', 'detail' => $cnt . ' markiert', 'level' => 'info', 'result' => 'ok']);
     if ($new) {
-        acc18_log('Dringende Meldung eingegangen', ['actor' => 'GhostSocials', 'detail' => 'Meldung ' . $rid, 'level' => 'warn', 'result' => 'ok']);
+        acc18_log('Dringende Meldung eingegangen', ['actor' => 'GhostSocials', 'level' => 'warn', 'result' => 'ok']);
         try { require_once __DIR__ . '/gwfmod.php'; gwf_urgent(); }   // im Web erst nach der Antwort
         catch (Throwable $e) { error_log('sozapi: Hinweis – ' . get_class($e)); }   // die Meldung ist gespeichert, „teamhinweis“ holt nach
     }
