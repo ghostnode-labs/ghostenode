@@ -616,7 +616,9 @@ nc_nginx_conf() {   # nc_nginx_conf TLS(0|1) BEREIT(0|1)
     echo "    }"
     echo "}"
 }
-# nginx für Collabora auf office.<domain>: nur die Pfade, die Nextcloud-Office braucht (Oberfläche /browser, Erkennung /hosting/*, WebSockets /cool/…);
+# Adresse (NC_OFFICE_HOST): office.<domain> (oder --domain=). NIE ein Name, unter dem GhostPad (CryptPad) je lief: dort liegen im Browser weiter
+# dessen Anmeldedaten, die eine Lücke in Collabora lesen könnte.
+# nginx für Collabora: nur die Pfade, die Nextcloud-Office braucht (Oberfläche /browser, Erkennung /hosting/*, WebSockets /cool/…);
 # alles andere 404. Admin-Konsole (/browser/dist/admin, /cool/adminws) und Zahlen (/cool/getMetrics) sind von außen gesperrt (zusätzlich in Collabora aus).
 # Keine eigenen X-Frame-Options/CSP-Kopfzeilen: Collabora setzt frame-ancestors selbst auf die eingetragene Nextcloud – nginx ergänzt nur HSTS.
 nc_office_proxy() {
@@ -668,6 +670,7 @@ nc_office_nginx_conf() {   # nc_office_nginx_conf TLS(0|1)
     nc_office_proxy
     echo "        proxy_read_timeout 3600s;"
     echo "    }"
+    echo "    location = / { return 302 https://$NC_HOST/apps/files/; }   # Collabora hat keine Startseite: Dateien in GhostCloud"
     echo "    location / { return 404; }"
     echo "}"
 }
@@ -706,6 +709,7 @@ nc_preflight() {
     [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
     nc_pins_ok || die "Nextcloud ist nicht fest eingetragen (NC_* oben im Modul: Tag + sha256-Digest, user_oidc Version + SHA-256) – nichts installiert."
     nc_host_ok "$NC_HOST" || die "Ungültige Adresse für Nextcloud: $NC_HOST (eigene Subdomain, z. B. cloud.${DOMAIN:-example.org} – nicht die Hauptdomain)."
+    [ -n "${NC_INSTALLED:-}" ] || ! nc_office_taken_by_pad "$NC_HOST" || die "$(nc_office_pad_text "$NC_HOST")"   # neue Einrichtung: nie auf eine frühere GhostPad-Adresse
     command -v nginx >/dev/null || die "nginx fehlt – zuerst: $0 install"
     [ "${FRONT:-nginx}" = nginx ] || die "Nextcloud braucht nginx vorne (Rolle mit nginx)."
     [ "$HAS_SYSTEMD" = 1 ] || die "Nextcloud braucht systemd (Dienst + Timer für die Hintergrundjobs)."
@@ -1075,6 +1079,7 @@ nc_office_nginx() {   # Office-vhost schreiben, prüfen, bei Fehler zurücknehme
         die "nginx-Konfiguration für $NC_OFFICE_HOST fehlerhaft – zurückgenommen (nginx läuft unverändert weiter): $why"
     fi
     rm -f "$bak"
+    nc_docs_alt
     svc reload nginx 2>/dev/null || svc restart nginx
     if [ "$tls" = 0 ] && [ "${1:-}" = leise ]; then return 0; fi   # erster Durchgang vor dem Zertifikat: nur Port 80 für die Prüfung
     if [ "$tls" = 1 ]; then ok "nginx: https://$NC_OFFICE_HOST → 127.0.0.1:$NC_OFFICE_PORT (nur Office-Pfade, Admin-Konsole gesperrt)"
@@ -1083,12 +1088,41 @@ nc_office_nginx() {   # Office-vhost schreiben, prüfen, bei Fehler zurücknehme
 nc_office_certs() {   # von „ghostnode certs“ (setup_tls) gerufen: Zertifikat + nginx-Block für office.<domain> – NUR wenn Office an ist; sonst nichts, auch kein DNS-Hinweis
     nc_installed || return 0
     ( nc_load; [ "${NC_OFFICE:-0}" = 1 ] || exit 0
-      nc_host_ok "$NC_OFFICE_HOST" || exit 0
+      nc_host_ok "$NC_OFFICE_HOST" && ! nc_office_taken_by_pad "$NC_OFFICE_HOST" || exit 0
       nc_office_cert_ok || nc_office_nginx leise
       nc_cert "$NC_OFFICE_HOST"; nc_office_nginx ) || warn "Office: Zertifikat/nginx für office.<domain> nicht vollständig – ghostnode nextcloud office status"
     return 0
 }
-nc_office_nginx_off() { rm -f "$NC_NGINX_DIR/sites-enabled/ghostnode-nextcloud-office.conf" "$NC_NGINX_DIR/sites-available/ghostnode-nextcloud-office.conf"; nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }; return 0; }
+nc_office_nginx_off() { rm -f "$NC_NGINX_DIR/sites-enabled/ghostnode-nextcloud-office.conf" "$NC_NGINX_DIR/sites-available/ghostnode-nextcloud-office.conf"; nc_docs_alt; nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }; return 0; }
+# Frühere GhostPad-Adresse: ihr „/“ zeigt je nach Office auf GhostCloud oder GhostPad → neu schreiben (Block „gn-docs“; nie mitten in einem Umzug)
+nc_docs_alt() {
+    declare -F docs_alt_nginx >/dev/null || return 0
+    ( docs_installed && ! docs_move_open || exit 0; docs_load; docs_alt_nginx ) || warn "Weiterleitung der früheren GhostPad-Adresse nicht geschrieben – ghostnode docs install"
+    return 0
+}
+# Alle Namen, unter denen GhostPad je lief: docs.conf, die Kopie nach „docs remove“ und die fortlaufende Liste
+nc_office_pad_hosts() {
+    local c=${DOCS_CONF:-$CONF_DIR/docs.conf} f k v
+    for f in "$c" "$c.entfernt"; do
+        [ -f "$f" ] || continue
+        for k in DOCS_HOST DOCS_SANDBOX DOCS_ALT_HOST DOCS_ALT_SANDBOX; do
+            v=$(sed -n "s/^$k='\(.*\)'\$/\1/p" "$f" | tail -n 1)
+            if [ -z "$v" ]; then case "$k" in DOCS_HOST) v=docs.${DOMAIN:-example.org} ;; DOCS_SANDBOX) v=docs-sandbox.${DOMAIN:-example.org} ;; esac; fi
+            [ -z "$v" ] || echo "$v"
+        done
+    done
+    cat "${DOCS_HISTORY:-$CONF_DIR/docs-adressen.txt}" 2>/dev/null
+    return 0
+}
+nc_office_taken_by_pad() { local h=${1,,}; grep -qxF -- "${h%.}" <<<"$(nc_office_pad_hosts)"; }
+nc_office_pad_text() { echo "Unter $1 lief bzw. läuft GhostPad – im Browser liegen dort dessen Anmeldedaten. GhostCloud und Collabora bekommen nie so eine Adresse (Vorgabe: cloud. bzw. office.${DOMAIN:-example.org})."; }
+nc_web_office() {   # Webseite: GhostDocs anzeigen (Adresse) oder ausblenden – nie mit Geheimnissen
+    want web && [ -f "${WEB_DIR:-/nonexistent}/tools/nextcloud-oidc.php" ] || return 0
+    local arg=--aus
+    [ "${NC_OFFICE:-0}" = 1 ] && arg=--url=https://$NC_OFFICE_HOST
+    (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/nextcloud-oidc.php" office "$arg") >/dev/null 2>&1 || warn "Webseite: GhostDocs-Eintrag nicht aktualisiert (Webseite zu alt?)."
+    return 0
+}
 nc_unit() {   # Compose-Dienst + Timer für cron.php
     nc_unit_text > "$NC_UNIT_DIR/$NC_UNIT.service"
     nc_cron_service_text > "$NC_UNIT_DIR/$NC_UNIT-cron.service"
@@ -1619,6 +1653,7 @@ nc_office_mode_text() {   # kurzer Text: was nutzt Nextcloud gerade
     esac
 }
 nc_office_infra() {   # Zertifikat, nginx, Container, richdocuments (idempotent) → 0 ok, 1 Teilfehler (Hinweise oben)
+    ! nc_office_taken_by_pad "$NC_OFFICE_HOST" || { warn "$(nc_office_pad_text "$NC_OFFICE_HOST")"; return 1; }
     nc_host_ok "$NC_OFFICE_HOST" && [ "$NC_OFFICE_HOST" != "$NC_HOST" ] || die "Ungültige Adresse für Office: $NC_OFFICE_HOST (eigene Subdomain, z. B. office.${DOMAIN:-example.org})."
     local rc=0
     nc_office_cert_ok || nc_office_nginx leise   # zuerst Port 80 (Prüfung des Zertifikats), dann das Zertifikat, dann der vollständige Block
@@ -1661,7 +1696,7 @@ nc_office_apply() {   # nc_office_apply an|update – Office einrichten bzw. bei
     else
         nc_office_to_eigen manual manuell || rc=1
     fi
-    nc_save; nc_state
+    nc_save; nc_state; nc_web_office
     return $rc
 }
 nc_office_selfcheck() {   # → 0 ok, 1 Fehler (Gründe als „fail“)
@@ -1713,7 +1748,7 @@ nc_office_off() {   # Container + nginx-Block weg; Nextcloud bleibt auf dem Ersa
     nc_run_log nc_dc up -d --remove-orphans || warn "Collabora nicht sauber gestoppt – docker ps prüfen."
     nc_run_log docker network rm "${NC_PROJECT}_office_net" || true
     nc_office_log "Office aus (Container + nginx-Block entfernt, Nextcloud: ${code:+Ersatz $code}${code:-richdocuments aus})"
-    nc_state
+    nc_state; nc_web_office
     [ -n "$code" ]   # Rückgabe: 0 = Nextcloud bleibt auf dem Ersatz
 }
 nc_office_status() {
@@ -1741,6 +1776,7 @@ nc_office_status() {
 }
 nc_office_cmd() {   # ghostnode nextcloud office [an|aus|ersatz|auto an|aus|status|pruefen]
     nc_installed || die "Nextcloud ist hier nicht eingerichtet – zuerst: ghostnode nextcloud install"
+    case "${1:-status}" in an|aus|off|ersatz) ! declare -F docs_move_heal >/dev/null || docs_move_heal ;; esac   # abgebrochenen GhostPad-Umzug zuerst zurückdrehen
     nc_load
     local code
     case "${1:-status}" in
@@ -1748,6 +1784,12 @@ nc_office_cmd() {   # ghostnode nextcloud office [an|aus|ersatz|auto an|aus|stat
         an)
             nc_pins_ok || die "Office ist nicht fest eingetragen (NC_OFFICE_* oben im Modul) – nichts installiert."
             [ "${NC_READY:-0}" = 1 ] || die "Nextcloud ist noch nicht fertig eingerichtet – zuerst: ghostnode nextcloud install"
+            if [ -n "${NC_WANT_OFFICE:-}" ] && [ "$NC_WANT_OFFICE" != "$NC_OFFICE_HOST" ]; then
+                [ "$NC_OFFICE" != 1 ] || die "Office läuft schon unter $NC_OFFICE_HOST – Adresse wechseln: ghostnode nextcloud office aus, dann office an --domain=$NC_WANT_OFFICE"
+                ! nc_office_taken_by_pad "$NC_WANT_OFFICE" || die "$(nc_office_pad_text "$NC_WANT_OFFICE")"
+                NC_OFFICE_HOST=$NC_WANT_OFFICE
+            fi
+            ! nc_office_taken_by_pad "$NC_OFFICE_HOST" || die "$(nc_office_pad_text "$NC_OFFICE_HOST")"
             NC_OFFICE=1; nc_save
             nc_office_apply an || true
             nc_office_st_load
@@ -1778,7 +1820,7 @@ nc_office_cmd() {   # ghostnode nextcloud office [an|aus|ersatz|auto an|aus|stat
             nc_office_st_save; nc_state; nc_office_log "Automatik ${2:-}"
             ok "Automatischer Wechsel: $([ "$OFS_AUTO" = 1 ] && echo an || echo aus)" ;;
         pruefen|watch) nc_office_watch; nc_office_st_load; ok "Office geprüft: $(nc_office_mode_text), ungesund $OFS_FAILS · gesund $OFS_OKS" ;;
-        *) die "Aufruf: ghostnode nextcloud office [an|aus|ersatz|auto an|aus|status|pruefen]" ;;
+        *) die "Aufruf: ghostnode nextcloud office [an [--domain=office.D]|aus|ersatz|auto an|aus|status|pruefen]" ;;
     esac
 }
 nc_sso_cmd() {   # ghostnode nextcloud sso [an|aus|status]
@@ -2577,6 +2619,7 @@ nc_remove() {   # Dienst, Container, nginx, OIDC-App weg – Daten, Datenbank un
     [ -f "$NC_DIR/docker-compose.yml" ] && { nc_run_log nc_dc down --remove-orphans || warn "Container nicht sauber gestoppt – docker ps prüfen."; }
     rm -f "$NC_NGINX_DIR/sites-enabled/ghostnode-nextcloud.conf" "$NC_NGINX_DIR/sites-available/ghostnode-nextcloud.conf" "$NC_NGINX_DIR/sites-enabled/ghostnode-nextcloud-office.conf" "$NC_NGINX_DIR/sites-available/ghostnode-nextcloud-office.conf"
     nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
+    NC_OFFICE=0; nc_web_office
     if want web && [ -f "${WEB_DIR:-/nonexistent}/tools/nextcloud-oidc.php" ]; then (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/nextcloud-oidc.php" remove >/dev/null 2>&1) && ok "OIDC-App auf der Webseite entfernt (Anmeldungen widerrufen)"; fi
     rm -f "$NC_STATE" "$CONF_DIR/backup.d/nextcloud.sh"
     [ "$(basename "$NC_DIR")" = nextcloud ] || die "Ordner unklar ($NC_DIR) – nicht gelöscht."
@@ -2591,6 +2634,7 @@ nc_remove() {   # Dienst, Container, nginx, OIDC-App weg – Daten, Datenbank un
         ok "Entfernt. Behalten: Daten + Code $NC_DATA, Datenbank „$NC_DB_NAME“, Schlüssel $NC_ENV, Zertifikat $NC_HOST, Docker."
         echo "  Wieder einschalten: ghostnode nextcloud install (nutzt alles weiter).  Ganz löschen: ghostnode nextcloud remove --daten-loeschen"
     fi
+    nc_docs_alt   # ohne Office gehört eine frühere GhostPad-Adresse wieder ganz der Weiterleitung
 }
 nc_status() {
     if ! nc_installed; then echo "Nextcloud: nicht eingerichtet – ghostnode nextcloud install (optional, eigene Subdomain cloud.<domain>)"; return 0; fi
@@ -2636,7 +2680,7 @@ cmd_nextcloud() {   # ghostnode nextcloud [status|install|update|remove [--daten
     for a in "${ARGS[@]}"; do
         if [ -z "$sub" ] && [[ "$a" != -* ]]; then sub=$a; i=$((i + 1)); continue; fi
         [[ "$sub" =~ ^(occ|werkzeug|tool)$ ]] && break   # Rest geht unverändert an occ bzw. an die geprüften Werkzeuge
-        case "$a" in --daten-loeschen) NC_WIPE=1 ;; --domain=*) NC_WANT_HOST=${a#--domain=} ;; --minuten=*) NC_STORE_MIN=${a#--minuten=} ;; -*) ;; *) pos+=("$a") ;; esac
+        case "$a" in --daten-loeschen) NC_WIPE=1 ;; --domain=*) NC_WANT_HOST=${a#--domain=}; [[ "$sub" =~ ^(office|collabora)$ ]] && NC_WANT_OFFICE=${a#--domain=} ;; --minuten=*) NC_STORE_MIN=${a#--minuten=} ;; -*) ;; *) pos+=("$a") ;; esac
         i=$((i + 1))
     done
     case "${sub:-status}" in
@@ -2655,7 +2699,7 @@ cmd_nextcloud() {   # ghostnode nextcloud [status|install|update|remove [--daten
         office|collabora) nc_office_cmd "${pos[0]:-status}" "${pos[1]:-}" ;;
         appstore|apps) nc_appstore_cmd "${pos[0]:-status}" ;;
         sync|abgleich) nc_installed || die "Nicht eingerichtet."; nc_sync "${pos[0]:-jetzt}" || exit 1 ;;
-        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]|hauptspeicher [status|storagebox --host=H --user=U [--budget=10T] [--stdin]|budget 10T|ganz|grenze an|aus|lokal|alte-kopie-loeschen]|sync [jetzt|alle|status]|push [an|aus|status]|aufbewahrung [status|einrichten|aus]|appstore [an [--minuten=N]|aus|status]|werkzeug NAME …|office [an|aus|ersatz|auto an|aus|status|pruefen]]" ;;
+        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]|hauptspeicher [status|storagebox --host=H --user=U [--budget=10T] [--stdin]|budget 10T|ganz|grenze an|aus|lokal|alte-kopie-loeschen]|sync [jetzt|alle|status]|push [an|aus|status]|aufbewahrung [status|einrichten|aus]|appstore [an [--minuten=N]|aus|status]|werkzeug NAME …|office [an [--domain=office.D]|aus|ersatz|auto an|aus|status|pruefen]]" ;;
     esac
 }
 # <<< gn-nextcloud

@@ -214,6 +214,15 @@ t(docs_widget_html($UP) === '' && docs_widget_html(null) === '', 'Widget: ohne d
 t(!preg_match('/<script|onclick=|javascript:/i', $w) && !preg_match('/nsfw|18\+|🔞/i', $w), 'Widget: kein Skript, nichts 18+');
 $js = (string)file_get_contents($root . '/assets/js/nexus-clubs.js');
 t(str_contains($js, 'rel="noopener noreferrer"') && str_contains($js, 'Leserechten') && !preg_match('/<script/i', $js), 'Oberfläche: Hinweis „Link mit Leserechten“, Verweise mit noopener');
+// ---------- Umzug von GhostPad: alte Links (docs.) und neue (cdocs.) ----------
+oidc_docs_client('https://cdocs.site.test/ssoauth', false, 'https://cdocs.site.test/'); set_setting('docs_alt_host', 'docs.site.test'); sitenav_service_urls(true);
+$frag = 'pad/#/2/pad/edit/AbC+dEf-12_3/p/';
+t(plan_clean('https://cdocs.site.test/' . $frag) === 'https://cdocs.site.test/' . $frag, 'neuer Link angenommen');
+t(plan_clean('https://docs.site.test/' . $frag) === 'https://cdocs.site.test/' . $frag, 'alter Link angenommen und auf die neue Adresse geschrieben (Teil hinter # bleibt)');
+foreach (['https://evil.test/' . $frag, 'https://docs.site.test.evil.test/' . $frag, 'https://docs.site.test/evil/#x', 'http://docs.site.test/' . $frag, 'https://docs-sandbox.site.test/' . $frag] as $u)
+    t(throws(fn() => plan_clean($u), '/Planungs-Board/'), 'nach Umzug abgelehnt: ' . substr($u, 0, 50));
+set_setting('docs_alt_host', ''); t(throws(fn() => plan_clean('https://docs.site.test/' . $frag), '/Planungs-Board/'), 'ohne frühere Adresse: alter Link abgelehnt');
+
 $tsv = (string)file_get_contents($root . '/assets/i18n/site.tsv');
 t(str_contains($tsv, "Neues Board (Kanban)\t") && str_contains($tsv, "Vorlagen\t"), 'Übersetzungen in site.tsv');
 

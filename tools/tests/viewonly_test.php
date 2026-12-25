@@ -629,9 +629,9 @@ t($c < 400 && in_array($c2, [302, 403], true), 'Abmelden geht in der Vorschau');
 // web = Web-Sitzung, Sperre greift in current_user() · offen = VO_EXEMPT · ohne = keine Web-Sitzung (Token, Signatur, E-Mail-Link)
 $klass = [
     'web' => $words('1linkseite 2VRchat Roadmap alter18 antrag api assets auszeit18 auth-telegram avatar avatarbasen botdash budget calendar chat18
-        chatadmin-gate gchat-gate collab community conplan contests countdown creator creatorboard d2nexus darkroom-gate dashboard daten18 dev discord event feed
+        bahn chatadmin-gate gchat-gate collab community contests countdown creator creatorboard d2nexus darkroom-gate dashboard daten18 dev discord event feed
         feedback furhub g18 g18api gamehub ghostmovie ghostsearch l linkcheck links live mailconfig market mcpconn me medien moderation newsletter nexus nexusacct nexuswarn
-        nsfw oauth page pma poster postfach showcase socialbot spaces strip themes tutorials u uebersetzen uebersetzer upload webauthn widgets'),
+        nsfw oauth page planer pma poster postfach showcase socialbot spaces strip themes tutorials u uebersetzen uebersetzer upload webauthn widgets'),
     'offen' => $words('admin preview session sperre konto-zurueck passwort-neu'),
     'ohne' => $words('adminapi ap bann client d2auth d2chat fed freigabe-ablage g18live gchatapi ghostext kofi mailauth nexusalbum nexuschat nexusclubs nexuscomm
         nexuslic nexuspulse nexuswiki p toyrelay twitchext'),
@@ -641,7 +641,7 @@ foreach (glob($root . '/*.php') as $f) if (preg_match("~\\\$_POST|\\\$_REQUEST|\
 $known = array_merge(...array_values($klass));
 t(count($entries) > 80 && !($new = array_diff($entries, $known)), 'jede PHP-Eingangsdatei mit POST ist eingeordnet (' . count($entries) . ')' . (empty($new) ? '' : ' – NEU: ' . implode(', ', $new)));
 t(!array_diff($klass['offen'], array_map(fn($p) => basename($p, '.php'), VO_EXEMPT)) && count(VO_EXEMPT) === count($klass['offen']), 'ausgenommen sind genau die geführten Seiten');
-$noGate = array_filter($klass['web'], fn($p) => !preg_match('~current_user\(|guard_post\(|require_permission\(|require_login\(|is_logged_in\(|\bcan\(|hub_handle_post\(~', $src("$p.php")) && $p !== 'nsfw');
+$noGate = array_filter($klass['web'], fn($p) => !preg_match('~current_user\(|guard_post\(|require_permission\(|require_login\(|is_logged_in\(|\bcan\(|hub_handle_post\(|con_require_access\(~', $src("$p.php")) && $p !== 'nsfw');
 t(!$noGate, 'jede Web-Seite fragt die Sitzung ab (sonst griffe die Sperre nicht)' . ($noGate ? ' – ' . implode(', ', $noGate) : ''));
 
 // jede Web-Seite einmal mit einem POST in der Vorschau: abgewiesen, nichts geändert

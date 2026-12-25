@@ -122,7 +122,7 @@ function vo_other(string $page, array $in, array $get): bool {
         case 'newsletter.php':   // ?u= Abmelde-Link · ?c= Bestätigen (= Einwilligung) · sonst do=off
             if (isset($get['u'])) return true;
             return !isset($get['c']) && $s('do') === 'off';
-        case 'medien.php': return in_array($act, ['search', 'favs', 'saved'], true) || ($act === 'mode_set' && $s('mode') !== 'nsfw');
+        case 'medien.php': return in_array($act, ['search', 'favs', 'saved', 'yt_feed', 'yt_list', 'yt_export', 'yt_segmente'], true) || ($act === 'mode_set' && $s('mode') !== 'nsfw');   // yt_*: nur lesen (yt_feed lädt in der Vorschau nichts nach)
         case 'widgets.php':   // verteilt nach $_POST + $_GET
             $m = $in + $get;
             return in_array($m['act'] ?? '', ['render', 'catalog', 'layout_export', 'prefs_export'], true);

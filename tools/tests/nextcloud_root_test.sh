@@ -460,6 +460,8 @@ python3 -I "$NCCFG" config:system:set versions_retention_obligation --value=disa
 python3 -I "$NCCFG" config:system:delete versions_retention_obligation; ( ARGS=(aufbewahrung einrichten --ja); cmd_nextcloud ) >/dev/null 2>&1
 
 # ---- Office (Collabora): gepinnt, Compose, nginx, an/aus/status, bereits installiertes richdocuments
+# GhostPad läuft (noch) auf docs.<domain> → Office nimmt office.<domain>
+printf "DOCS_HOST='docs.example.org'\nDOCS_SANDBOX='docs-sandbox.example.org'\n" > "$CONF_DIR/docs.conf"; chmod 600 "$CONF_DIR/docs.conf"
 ! grep -E '^NC_OFFICE_(IMAGE|APP_VERSION|APP_URL|APP_SHA256)=.*(TODO|latest)' "$RSRC" && grep -q '^NC_OFFICE_IMAGE=docker\.io/collabora/code:26\.04\.6\.2\.1@sha256:[0-9a-f]\{64\}$' "$RSRC" \
   && grep -q '^NC_OFFICE_APP_VERSION=11\.1\.4$' "$RSRC" && grep -q '^NC_OFFICE_APP_SHA256=[0-9a-f]\{64\}$' "$RSRC"
 t $(( $? == 0 )) "Office gepinnt: collabora/code 26.04.6.2.1 mit Digest, richdocuments 11.1.4 + SHA-256, kein TODO/latest"
@@ -651,6 +653,48 @@ mv "$CODEI.weg" "$CODEI"
 ( NC_CONF=$T/gibtsnicht.conf; ARGS=(office an); cmd_nextcloud ) >/dev/null 2>&1; t $(( $? != 0 )) "office an ohne eingerichtete Nextcloud → abgebrochen"
 # nirgends ein Geheimnis
 ! grep -qF "$DBPW" "$NC_OFFICE_STATE" "$NC_STATE" "$T"/o*.txt "$T"/screen_o*.txt; t $(( $? == 0 )) "Office: kein Geheimnis in Zustandsdatei, Stand oder Ausgaben"
+
+# ---- GhostDocs-Adresse: office.<domain> – NIE ein Name, unter dem GhostPad je lief; Abbruch beim Einschalten ist wiederholbar
+: > "$WEB_DIR/tools/nextcloud-oidc.php"; : > "$NC_LE_LIVE/.keep"; NGX=$NC_NGINX_DIR/sites-available
+DOCS_CONF=$CONF_DIR/docs.conf; DOCS_NGINX_DIR=$NC_NGINX_DIR; DOCS_LE_LIVE=$NC_LE_LIVE; rm -f "$DOCS_CONF" "$CONF_DIR/docs.conf.entfernt" "$CONF_DIR/docs-adressen.txt"
+certbot() { echo "certbot $*" >> "$LOG"; local n=''; while [ $# -gt 0 ]; do [ "$1" = --cert-name ] && { n=$2; break; }; shift; done; mkdir -p "$NC_LE_LIVE/$n"; echo x > "$NC_LE_LIVE/$n/fullchain.pem"; echo x > "$NC_LE_LIVE/$n/privkey.pem"; }
+DNSOK=1
+printf "DOCS_HOST='cdocs.example.org'\nDOCS_SANDBOX='cdocs-sandbox.example.org'\nDOCS_ALT_HOST='docs.example.org'\nDOCS_ALT_SANDBOX='docs-sandbox.example.org'\n" > "$DOCS_CONF"
+printf "DOCS_HOST='pad-alt.example.org'\nDOCS_SANDBOX='pad-alt-box.example.org'\n" > "$CONF_DIR/docs.conf.entfernt"
+printf 'ganz-frueher.example.org\n' > "$CONF_DIR/docs-adressen.txt"
+: > "$ARGV"; ( set -Eeu; ARGS=(office an); cmd_nextcloud ) > "$T/u1.txt" 2>&1; is "$?" 0 "office an nach dem GhostPad-Umzug"
+is "$(ncv NC_OFFICE_HOST)" office.example.org "… bleibt office.<domain> (docs. wird nie gewählt)"
+has "$ARGV" 'nextcloud-oidc\.php office --url=https://office\.example\.org$'; t $(( $? == 0 )) "… Webseite: Office an"
+( set -Eeu; ARGS=(office aus); cmd_nextcloud ) >/dev/null 2>&1
+# auch GhostCloud selbst: bei neuer Einrichtung nie auf eine frühere GhostPad-Adresse; eine bestehende läuft weiter
+: > "$OUT"; m=$( (NC_INSTALLED=''; NC_HOST=docs.example.org; nc_pins_ok() { :; }; nc_preflight) 2>&1 ); rc=$?; m=$m$(cat "$OUT")
+t $(( rc != 0 )) "GhostCloud neu auf früherer GhostPad-Adresse: abgelehnt"; case "$m" in *GhostPad*) t 1 "… mit Grund" ;; *) t 0 "… mit Grund" ;; esac
+: > "$OUT"; m=$( (NC_INSTALLED=1; NC_HOST=docs.example.org; nc_pins_ok() { :; }; nc_preflight) 2>&1 ); m=$m$(cat "$OUT"); case "$m" in *GhostPad*) t 0 "bestehende GhostCloud wird davon nicht angehalten" ;; *) t 1 "bestehende GhostCloud wird davon nicht angehalten" ;; esac
+for H in cdocs cdocs-sandbox docs docs-sandbox pad-alt pad-alt-box ganz-frueher DOCS; do
+    : > "$OUT"; ( set -Eeu; ARGS=(office an --domain=$H.example.org); cmd_nextcloud ) >/dev/null 2>&1; rc=$?
+    t $(( rc != 0 )) "office an --domain=$H.example.org: abgelehnt (lief als GhostPad)"
+    is "$(ncv NC_OFFICE)/$(ncv NC_OFFICE_HOST)" "0/office.example.org" "… nichts verändert ($H)"
+done
+has "$OUT" 'bekommen nie so eine Adresse'; t $(( $? == 0 )) "… mit Begründung"
+( set -Eeu; ARGS=(office umziehen); cmd_nextcloud ) >/dev/null 2>&1; t $(( $? != 0 )) "office umziehen gibt es nicht"
+( NC_OFFICE_HOST=docs.example.org; nc_load; NC_OFFICE_HOST=docs.example.org; nc_office_infra ) >/dev/null 2>&1; t $(( $? != 0 )) "auch von Hand eingetragen: nginx/Container werden nicht eingerichtet"
+# Abbruch mitten in „office an“: danach einfach wiederholbar
+for STOP in nc_cert nc_office_nginx nc_files nc_office_wait nc_office_to_eigen; do
+    ( set -Eeu; eval "$STOP() { kill -KILL \$BASHPID; }"; ARGS=(office an); cmd_nextcloud ) >/dev/null 2>&1; t $(( $? != 0 )) "office an bricht bei $STOP ab"
+    : > "$OUT"; ( set -Eeu; ARGS=(office an); cmd_nextcloud ) >/dev/null 2>&1; is "$?" 0 "… Wiederholung nach Abbruch bei $STOP läuft durch $(grep -E '^(DIE|FAIL)' "$OUT" | head -1)"
+    [ "$(ncv NC_OFFICE)" = 1 ] && grep -q 'listen 443' "$NGX/ghostnode-nextcloud-office.conf" && grep -q '^  office:' "$NC_DIR/docker-compose.yml"; t $(( $? == 0 )) "… vollständig eingerichtet ($STOP)"
+    ( set -Eeu; ARGS=(office aus); cmd_nextcloud ) >/dev/null 2>&1
+done
+# die frühere GhostPad-Adresse folgt dem Office (Block „gn-docs“)
+eval "$(sed -n '/^# >>> gn-docs/,/^# <<< gn-docs/p' "$RSRC")"
+mkdir -p "$NC_LE_LIVE/docs.example.org"; echo x > "$NC_LE_LIVE/docs.example.org/fullchain.pem"; echo x > "$NC_LE_LIVE/docs.example.org/privkey.pem"
+( set -Eeu; ARGS=(office an); cmd_nextcloud ) >/dev/null 2>&1; A=$NGX/ghostnode-docs-alt.conf
+grep -qF 'location = / { return 302 https://cloud.example.org/apps/files/; }' "$A"; t $(( $? == 0 )) "office an: docs./ → GhostCloud"
+( set -Eeu; ARGS=(office aus); cmd_nextcloud ) >/dev/null 2>&1
+grep -qF 'location = / { return 302 https://cdocs.example.org/; }' "$A"; t $(( $? == 0 )) "office aus: docs./ → GhostPad"
+rm -f "$DOCS_CONF" "$CONF_DIR/docs.conf.entfernt" "$CONF_DIR/docs-adressen.txt" "$A" "$NC_NGINX_DIR/sites-enabled/ghostnode-docs-alt.conf"; DNSOK=0
+certbot() { echo "certbot $*" >> "$LOG"; return 1; }
+unset -f docs_installed docs_load docs_alt_nginx docs_dns docs_office_at docs_move_open docs_move_heal
 rm -rf "$NC_LE_LIVE/office.example.org" "$RDI" "$(dirname "$CODEI")"; ACTIVE=$ACT0; DNSOK=$DNS0; unset STUB_OFFICE_CODE
 
 # ---- config:import, das config.php ersetzen würde: Grundwerte fehlen → Datei zurück, Fehler

@@ -4,7 +4,7 @@
 
 Ghost steht für Privatsphäre, digitale Selbstbestimmung und Unabhängigkeit von großen Technologiekonzernen. Node steht für Vernetzung, dezentrale Infrastruktur und eigenständige digitale Knotenpunkte. Labs steht für Entwicklung, Forschung, Open Source und Innovation.
 
-**Namen:** Das Benutzerkonto heißt **GhostID** (feste Kontonummer, in „Mein Bereich“ zu sehen). Die Dienste heißen **GhostChat** (Matrix), **GhostSocials** (Mastodon), **GhostPictures** (Pixelfed), **GhostStrip** (18+-Darkroom), **GhostServers** (Gameserver-Panel Pelican), **GhostCloud** (Nextcloud), **GhostPad** (CryptPad), **GhostMail** (Mailserver mailcow), **GhostDrop** (Datei-Upload), **GhostGames** (Game Hub), **GhostVoice** (Mumble), **GhostBot** (Discord-/Telegram-/Matrix-Bot).
+**Namen:** Das Benutzerkonto heißt **GhostID** (feste Kontonummer, in „Mein Bereich“ zu sehen). Die Dienste heißen **GhostChat** (Matrix), **GhostSocials** (Mastodon), **GhostPictures** (Pixelfed), **GhostStrip** (18+-Darkroom), **GhostServers** (Gameserver-Panel Pelican), **GhostCloud** (Nextcloud), **GhostPad** (CryptPad, Ende-zu-Ende-verschlüsselt), **GhostDocs** (Collabora, Office für GhostCloud), **GhostMail** (Mailserver mailcow), **GhostDrop** (Datei-Upload), **GhostGames** (Game Hub), **GhostVoice** (Mumble), **GhostBot** (Discord-/Telegram-/Matrix-Bot).
 
 PHP-Dashboard ohne Framework. Datenbank wahlweise **SQLite** (ohne Einrichtung) oder **MySQL/MariaDB** – alle privaten Daten liegen im gesperrten Ordner `data/`.
 
@@ -13,11 +13,12 @@ PHP-Dashboard ohne Framework. Datenbank wahlweise **SQLite** (ohne Einrichtung) 
 | `index.php` | Startseite: listet alle Seiten automatisch, Websuche + lokale Suche über **alle** Hub-Links |
 | `1linkseite.php`, `2VRchat.php` | Link-Hubs mit Live-Suche (die Hüter-Zentrale steckt seit der Fusion in `d2nexus.php`, `3hueter-Zentrale.php` leitet per 301 dorthin) |
 | `budget.php` | Monatsbudget mit Fixkosten-/Abo-Vorlagen, CSV-Import (z. B. Revolut) und Archiv |
-| `conplan.php` | Con-Rechner: mehrere Cons, Ausgaben, Abrechnung unter Mitreisenden, Rechner, Zeitplan, Packliste, Wunschliste, Vergleich |
+| `planer.php` | GhostPlaner: Cons, Reisen, Events, Alltag – Ausgaben, Abrechnung, Zeitplan, Aufgaben, Packliste, Kalender-Abo |
 | `feed.php` | RSS/Atom-Feed-Sammler mit Cache (15 Min.) und Countdown |
 | `countdown.php` | Beliebig viele Countdowns (auch jährlich wiederkehrend), Haupt-Countdown für Feed & Startseite, Kalender-Export (.ics) |
 | `ghostsearch.php` | GhostSearch: Suchfeld mit freier Wahl der Suchmaschine (der Begriff geht zur Prüfung kurz an unseren Server, wird nicht gespeichert); eigene Suche (SearXNG, `ghostnode search`) nur für die Besitzerin bzw. Einzelfreigaben |
 | `uebersetzer.php` | GhostTranslate: Texte übersetzen (eigener LibreTranslate-Server oder DeepL, nur was man abschickt, ohne Verlauf; Grenzen in der Zentrale; Server-Umgebung `GN_LIBRETRANSLATE_URL`, `GN_DEEPL_KEY`) |
+| `bahn.php` | GhostPlaner – Bahn: Verbindungen, Abfahrtstafel, ICS (Quelle Transitous – nur nicht kommerziell – oder eigener MOTIS-Server, nur vom Server abgefragt; Recht `planer.use`; ausgeliefert aus, Schalter und Quelle in der Zentrale, Server-Umgebung `GN_BAHN_URL`, `GN_BAHN_HINWEIS`, `GN_BAHN_HINWEIS_URL`; Format der Übergabe in `docs/reise-format.md`) |
 | `linkcheck.php` | Prüft alle Hub-Links auf Erreichbarkeit (in kleinen Paketen mit Live-Fortschritt, damit kein Hoster-Zeitlimit greift); kaputte Links bekommen in den Hubs einen ⚠-Hinweis |
 | `backup.php` | Lädt alle persönlichen Daten (Budget, Con, Countdowns, Archive, Datenbanken, hochgeladene Bilder) als ZIP herunter |
 | `nexus.php` | **VRC Nexus**: VRChat-Freunde, Verlauf, Statistik, Welten & Instanzen, Avatare, Moderation, Gruppen, Direkt-Zugriff – Login mit 2FA (`vrcx.php` leitet weiter) |
@@ -527,26 +528,39 @@ wird pro Benutzer im Protokoll vermerkt. Suchmaschinen werden per `noindex` ausg
 - **Privatsphäre**: Bilder optional über den eigenen Server laden (signierter Proxy, nur bekannte Bilder-Hosts).
   **Panik-Taste** `⇧ + P` springt sofort zur Startseite.
 
-## Con-Rechner (`conplan.php`)
+## GhostPlaner (`planer.php`, früher Con-Rechner)
 
-- **Mehrere Cons** gleichzeitig (Auswahl oben), mit Icon, Datum, Ort, Webseite, Hotel, Status (in Planung / gebucht / läuft / vorbei),
-  eigenem Budget und **Fremdwährung** samt Kurs (z. B. Anthrocon in USD). Die zuletzt geöffnete Con erscheint in der Index-Kachel.
-- **Übersicht**: Budget, meine Kosten, bezahlt, offen (mit Fälligkeit), geplant, Rest, Rest pro Con-Tag, **Sparziel** pro Monat/Woche,
-  Budget-Balken, Donut nach Kategorie, **Budget je Kategorie**, offene Zahlungen, Ausgaben pro Tag, Schnellerfassung.
-- **Ausgaben** mit Status *geplant / gebucht-offen / bezahlt*, Fälligkeit, Zahlart, Währung, Notiz (mit Formatierung); Filter, Sortierung, Summe, CSV.
-- **Gruppe & Abrechnung**: Mitreisende anlegen, bei jeder Ausgabe „bezahlt von“ und „geteilt mit“ – daraus berechnet die Seite
-  Anteile, Salden und die **Ausgleichszahlungen „wer schuldet wem“** (mit möglichst wenigen Überweisungen).
-- **Rechner** (live, Ergebnis mit einem Klick als Ausgabe übernehmen): Zimmer teilen (inkl. Kurtaxe), Auto/E-Auto,
-  Bahn/Flug, Tagesbudget vor Ort, Sparplan, Währungsrechner (mit Kartengebühr), Rechnung teilen mit Trinkgeld, Dealers-Den-Limit.
-- **Zeitplan** nach Tagen (Con-Tag 1, 2 …), ★ Favoriten, Export als `.ics` fürs Handy.
-- **Packliste** mit Vorlagen (Dokumente, Technik, Kleidung, Fursuit, Hygiene, Con-Kram), abhaken ohne Neuladen, für die Rückreise zurücksetzen.
-- **Wunschliste** für den Dealers Den mit Priorität und Preis; „✓ Gekauft“ trägt sie automatisch als Ausgabe ein.
-- **Notizen** mit Formatierung, Hotel mit Kartenlink.
-- **Vergleich** aller Cons: Kosten je Con nach Kategorien, Budget-Linie, Ø pro Con und pro Tag, Tabelle.
-- **⧉ Als Vorlage**: Con fürs nächste Jahr kopieren (Ausgaben als „geplant“, Daten +1 Jahr, Packliste zurückgesetzt).
-- Verbunden mit **Countdown** (⏳) und **Kalender** (📅, privater Termin) – mit den jeweiligen Rechten.
-- Alte Daten werden automatisch übernommen: die bisherige Con und alle Archive (`archive/con_*.json`) als „vorbei“.
-  Eine Sicherung des alten Formats bleibt als `con_data.json.v1-backup` liegen.
+Für alle angemeldeten Mitglieder (Recht `planer.use`, Standard an; keine Vorteile für Supporter). Jedes Konto sieht nur Eigenes,
+auch die Verwaltung bekommt fremde Pläne in keiner Ansicht; „Ansicht als Rolle“ zeigt keine echten Daten. Planarten **Con, Reise,
+Event, Alltag/Projekt** mit gemeinsamem Kern (Kosten, Personen, Zeitplan, Packliste, Aufgaben, Notizen) und je Art passenden
+Reitern und Vorlagen. Start-Ansicht mit Suche, Archiv und Duplizieren. Alle Beträge werden in ganzen Cent gerechnet.
+`conplan.php` leitet auf die neue Adresse um.
+
+- **Aufgaben** je Plan: fällig, zuständig (freier Name), Wiederholung (täglich bis jährlich).
+- **Zeitplan** mit Adresse, Buchungsnummer und Link je Punkt; **Reiter Bahn**: aus der Bahn-Suche (`bahn.php`, „In einen Plan
+  übernehmen“) kommen Fahrten als Reiseabschnitte (signierte Übergabe, Format `ghostnode.reise`); bei ausgeschalteter Suche
+  verschwindet der Reiter, die Daten bleiben.
+- **Kalender-Abo** je Konto (ICS): geheime, widerrufbare Adresse, gespeichert wird nur die Prüfsumme, Standard aus, Grenze je Minute.
+- **Schnellstart „Was kostet mich die Con?“**: Con aus der Liste oder frei, Daten, Personen, Zimmer, Anreise (Bahn, Flug, Auto), Ticket,
+  Essen, Dealers-Den-Limit, Puffer → Gesamtsumme, je Person, je Tag; mit einem Klick als geplante Ausgaben übernehmen; Werte früherer Cons als Vorschlag.
+- **Übersicht** mit einer Hauptaussage (vor der Con „Du brauchst noch …“ mit Monatsrate, während der Con „Heute noch …“, danach „Gekostet“),
+  vier Kennzahlen, „Als Nächstes“ (Fälligkeiten, Stornofristen, Packliste, Ausgleich), Plan gegen Wirklichkeit je Kategorie, Prognose mit Puffer.
+- **Ausgaben** (*geplant / gebucht-offen / bezahlt*): Anzahlungen und Teilzahlungen, kostenlos stornierbar bis, Pfand/Kaution (zählt getrennt),
+  Aufteilung gleich / Anteile / feste Beträge / Prozent, je Nacht oder Tag, Bearbeiten in der Liste, Rückgängig nach dem Löschen.
+- **Fremdwährung**: Vorgabe-Kurs je Währung und Plan, je Ausgabe der Kurs am Zahltag; bezahlte Ausgaben ändern sich nicht mehr.
+  Fehlt ein Kurs, wird die Ausgabe nicht gerechnet und deutlich gemeldet. Kurse von Hand, auf Wunsch als EZB-Vorschlag (frankfurter.app).
+- **Ausgleich**: „wer schuldet wem“ nur aus wirklich Bezahltem, getrennt davon die Vorschau nach allen offenen Zahlungen; erledigte
+  (auch teilweise) Zahlungen mit Verlauf; Text zum Verschicken.
+- **Vor Ort (Handy)**: Schnellerfassung mit Kategorie-Knöpfen, Tagesbudget (Unverbrauchtes verteilt sich auf die Resttage), Leiste unten.
+- **Rechner** und „Was wäre wenn“, **Zeitplan** (Überschneidungen, Jetzt/Als Nächstes, `.ics`), **Packliste** (Vorlagen, eigene Vorlagen,
+  Menge, Hin- und Rückreise getrennt), **Wunschliste**, **Notizen**, **Vergleich** (je Nacht, je Tag, je Kategorie).
+- **Als Vorlage +1 Jahr** (29.02. → 28.02.), Countdown, Kalender, ein verlinkter Posten im Budget (nur mit Budget-Recht).
+- **Export/Import**: JSON (mit Prüfung und Vorschau, überschreibt nie), CSV (gegen Formel-Einschleusung), ICS, Druckansicht.
+- **Speicher**: Tabellen `planer_accounts`, `planer_plans`, `planer_feeds` (SQLite und MariaDB), damit spätere gemeinsame Pläne nur
+  eine Mitgliedertabelle brauchen; Speichern unter Sperre in einer Transaktion, Obergrenzen je Konto und je Minute. Ältere
+  Dateien (`data/json/conplan_u<Konto>.json`, bei der Besitzerin auch `con_data.json` und `archive/con_*.json`) werden beim ersten
+  Speichern übernommen und bleiben liegen (dazu `.v1-backup`/`.v2-backup`). Löschen des Kontos und die Datenauskunft erfassen alles.
+- Aufbau: `inc/modules/conplan.php` + `inc/modules/conplan/` (Speichern, Rechnen, Zugang, Aktionen, Export/Import, Ansichten).
 
 ## GhostDrop (`upload.php`, `https://up.<domain>`)
 

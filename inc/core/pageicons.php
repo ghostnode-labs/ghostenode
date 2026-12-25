@@ -12,7 +12,7 @@ require_once __DIR__ . '/uiicons.php';
 const GN_PAGE_IMAGES = [
     // Seiten
     'index.php' => 'startseite', '1linkseite.php' => 'linksammlung', '2VRchat.php' => 'vrhub', '3hueter-Zentrale.php' => 'hueter', 'community.php' => 'g-community', 'furry.php' => 'furry', 'furry.php#community' => 'furry',
-    'furhub.php' => 'fuchs', 'furhub.php#community' => 'furry', 'calendar.php' => 'kalender', 'countdown.php' => 'countdown', 'feed.php' => 'feed', 'budget.php' => 'budget', 'conplan.php' => 'conplan',
+    'furhub.php' => 'fuchs', 'furhub.php#community' => 'furry', 'calendar.php' => 'kalender', 'countdown.php' => 'countdown', 'feed.php' => 'feed', 'budget.php' => 'budget', 'planer.php' => 'conplan',
     'd2nexus.php' => 'd2nexus', 'd2nexus.php#tools' => 'hueter', 'nexus.php' => 'nexus', 'discord.php' => 'discord', 'botdash.php' => 'discord', 'poster.php' => 'poster', 'market.php' => 'marktplatz',
     'assets.php' => 'assets', 'creator.php' => 'creator', 'creatorboard.php' => 'auftraege', 'contests.php' => 'wettbewerbe', 'showcase.php' => 'showcase', 'gamehub.php' => 'ghostgames',
     'ghostmovie.php' => 'ghostmovie', 'tutorials.php' => 'tutorials', 'medien.php' => 'medien', 'linkcheck.php' => 'linkcheck', 'backup.php' => 'backup', 'api.php' => 'api',
@@ -28,7 +28,7 @@ const GN_PAGE_IMAGES = [
     'tpl:links' => 'v-links', 'tpl:notes' => 'v-notizen', 'tpl:checklist' => 'v-checkliste', 'tpl:kanban' => 'v-kanban', 'tpl:table' => 'v-tabelle', 'tpl:journal' => 'v-tagebuch',
     'tpl:gallery' => 'v-galerie', 'tpl:counter' => 'v-zaehler', 'tpl:embed' => 'v-einbettung', 'tpl:external' => 'v-extern',
     // Dienste (GhostCommunity/GhostSocials: Wolfskopf, brand.php)
-    '@chat' => 'ghostchat', 'GhostChat' => 'ghostchat', '@panel' => 'ghostservers', 'GhostServers' => 'ghostservers', '@docs' => 'ghostpad', 'GhostPad' => 'ghostpad',
+    '@chat' => 'ghostchat', 'GhostChat' => 'ghostchat', '@panel' => 'ghostservers', 'GhostServers' => 'ghostservers', '@docs' => 'ghostpad', 'GhostPad' => 'ghostpad', '@gdocs' => 'ghostcloud', 'GhostDocs' => 'ghostcloud',
     '@pixel' => 'ghostpictures', 'GhostPictures' => 'ghostpictures', 'GhostCloud' => 'ghostcloud', 'GhostMail' => 'ghostmail', 'GhostDrop' => 'ghostdrop', 'GhostLinks' => 'ghostlinks', 'GhostTranslate' => 'ghosttranslate', 'GhostLive' => 'ghostlive', 'GhostSearch' => 'suche', 'GhostGames' => 'ghostgames',
     'GhostMovie' => 'ghostmovie', 'GhostBot' => 'ghostbot', 'GhostVoice' => 'ghostvoice', 'GhostVPN' => 'ghostvpn', 'GhostProfile' => 'profilkarte', 'GhostID' => 'ghostid',
     'GhostExtensions' => 'ghostext', 'GhostMedia' => 'ghostmedia', 'VRC Nexus' => 'nexus', 'D2 Nexus' => 'd2nexus', 'Alle Downloads' => 'downloads', 'Sozial' => 'ghostmedia',
@@ -49,7 +49,7 @@ const GN_PAGE_IMAGES = [
     'tab:voicemod' => 'sprach-mod', 'tab:vrcgruppe' => 'vrc-gruppe', 'tab:vrcg_mod' => 'gruppen-mod', 'tab:idcheck' => 'reisepass', 'tab:tickets' => 'antrag', 'tab:posters' => 'poster', 'tab:vip' => 'vip', 'tab:voice' => 'ghostvoice',
     'tab:market' => 'marktplatz', 'tab:creator' => 'creator', 'tab:community' => 'wettbewerbe', 'tab:gamehub' => 'ghostgames', 'tab:movie' => 'ghostmovie', 'tab:newsletter' => 'newsletter', 'tab:collab' => 'kollab',
     'tab:feedback' => 'feedback', 'tab:archive' => 'archiv', 'tab:stats' => 'statistik', 'tab:help' => 'hilfe', 'tab:automod' => 'automod', 'tab:spaces' => 'raeume', 'tab:avatars' => 'profilbilder',
-    'tab:uploads' => 'ghostdrop', 'tab:ghostlinks' => 'ghostlinks', 'tab:ghosttranslate' => 'ghosttranslate', 'tab:ghostlive' => 'ghostlive', 'tab:ghostsearch' => 'suche', 'tab:antraege' => 'eingang', 'tab:mailreg' => 'ghostmail', 'tab:disposable' => 'wegwerf', 'tab:status_notes' => 'status', 'tab:instagram' => 'socialbot', 'tab:bans' => 'bann',
+    'tab:uploads' => 'ghostdrop', 'tab:ghostlinks' => 'ghostlinks', 'tab:ghosttranslate' => 'ghosttranslate', 'tab:bahn' => 'roadmap', 'tab:ghostlive' => 'ghostlive', 'tab:ghostsearch' => 'suche', 'tab:antraege' => 'eingang', 'tab:mailreg' => 'ghostmail', 'tab:disposable' => 'wegwerf', 'tab:status_notes' => 'status', 'tab:instagram' => 'socialbot', 'tab:bans' => 'bann',
     'tab:events' => 'ereignisse', 'tab:adminaudit' => 'audit', 'tab:logsend' => 'senden', 'tab:ghostbot' => 'ghostbot', 'tab:admindev' => 'admingeraete', 'tab:mcp' => 'konnektor', 'tab:account' => 'konto', 'tab:ghostchat' => 'ghostchat',
     // Unterseiten „Dienste“
     'zs:uebersicht' => 'dienste', 'zs:pelican' => 'ghostservers', 'zs:mastodon' => 'GhostSocials', 'zs:pixelfed' => 'ghostpictures', 'zs:matrix' => 'chatserver', 'zs:nextcloud' => 'ghostcloud',

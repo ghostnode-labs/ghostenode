@@ -1,9 +1,9 @@
 <?php
 /**
  * GhostPad (CryptPad) ↔ Webseite – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite):
- *   php tools/docs-oidc.php ensure --url=https://docs.example.org [--rotate] [--office=0|1] [--quota-mb=N]
+ *   php tools/docs-oidc.php ensure --url=https://cdocs.example.org [--rotate] [--office=0|1] [--quota-mb=N] [--alt-host=docs.example.org|]
  *       legt die OIDC-App „📝 GhostNode-GhostPad (CryptPad)“ an (oder prüft sie): Recht docs.access, genau eine Weiterleitung
- *       https://docs.<domain>/ssoauth (Callback des offiziellen SSO-Plugins cryptpad/sso, sso-utils.js: httpUnsafeOrigin + '/ssoauth').
+ *       https://<adresse>/ssoauth (Callback des offiziellen SSO-Plugins cryptpad/sso, sso-utils.js: httpUnsafeOrigin + '/ssoauth').
  *       Beim ersten Lauf bekommt die Standardrolle „Mitglied“ einmalig docs.access (inc/modules/docs.php, docs_access_seed).
  *       Ausgabe (JSON, nur stdout → das Root-Script schreibt das Geheimnis nach /etc/ghostnode/docs.env und in CryptPads sso.js, beide 0600,
  *       nie ins Protokoll, nie auf den Bildschirm): {"client_id": "gnc_…", "secret": "gns_…" | "", "created": true|false, "seeded": true|false}
@@ -30,10 +30,14 @@ foreach (array_slice($argv, 2) as $a) if (preg_match('/^--([a-z-]+)(?:=(.*))?$/'
 try {
     if ($cmd === 'ensure') {
         $url = docs_clean_url((string)($opt['url'] ?? ''));
-        if ($url === '') throw new InvalidArgumentException('--url=https://docs.<domain> fehlt oder ist ungültig.');
-        $r = oidc_docs_client($url . '/ssoauth', isset($opt['rotate']));
+        if ($url === '') throw new InvalidArgumentException('--url=https://cdocs.<domain> fehlt oder ist ungültig.');
+        $r = oidc_docs_client($url . '/ssoauth', isset($opt['rotate']), $url . '/');
         oidc_key();   // Schlüssel jetzt erzeugen (nicht erst bei der ersten Anmeldung)
         $r['seeded'] = docs_access_seed();
+        if (isset($opt['alt-host'])) {   // frühere Adresse nach „ghostnode docs umziehen“ (leer = keine)
+            $alt = $opt['alt-host'] === '' || $opt['alt-host'] === '1' ? '' : docs_clean_url('https://' . $opt['alt-host']);
+            set_setting('docs_alt_host', (string)parse_url($alt, PHP_URL_HOST));
+        }
         if (isset($opt['office'])) set_setting('docs_office', $opt['office'] === '1' ? '1' : '0');
         if (isset($opt['quota-mb']) && preg_match('/^[0-9]{1,7}$/', $opt['quota-mb'])) set_setting('docs_quota_mb', (string)(int)$opt['quota-mb']);
         echo json_encode($r, JSON_UNESCAPED_SLASHES), "\n";
@@ -42,10 +46,11 @@ try {
     if ($cmd === 'remove') {
         $had = oidc_docs_client_remove();
         set_setting('docs_office', '0');
+        set_setting('docs_alt_host', '');
         echo json_encode(['removed' => $had]), "\n";
         exit(0);
     }
-    fwrite(STDERR, "Aufruf: php tools/docs-oidc.php ensure --url=https://docs.<domain> [--rotate] [--office=0|1] [--quota-mb=N] | remove\n");
+    fwrite(STDERR, "Aufruf: php tools/docs-oidc.php ensure --url=https://cdocs.<domain> [--rotate] [--office=0|1] [--quota-mb=N] [--alt-host=H] | remove\n");
     exit(2);
 } catch (Throwable $e) {
     fwrite(STDERR, '✖ ' . $e->getMessage() . "\n");

@@ -273,7 +273,8 @@ def back(s, new, old, f):
     if s.count(new) != 1: fail.append('%s: S2-Zeile %d× gefunden: %r' % (f, s.count(new), new[:90])); return s
     return s.replace(new, old)
 SPEC = {
- 'ghostnode-backup.sh': ([('# S2: Dateien, die dieses Programm', '}', ''),
+ 'ghostnode-backup.sh': ([('# Drosselung (Vorfall 25.12.2026', 'fi', ''),
+    ('# S2: Dateien, die dieses Programm', '}', ''),
                           # 2026-12-21: Rückgabecode 5 (zu wenig Platz) in der Übersicht; Arbeitsordner auf Platte + trap + Platzprüfung statt mktemp in /tmp
                           ('# Rückgabecodes (Übersicht, Einzelheiten am Ende)', '# · 2 = Archiv nicht geschrieben (Platte voll?), kein neues Backup · sonst = Abbruch (z. B. tar ab 2)', ''),
                           ('# Arbeitsordner (Vorfall 21.12.2026)', 'W=$(mktemp -d -p "$D" .arbeit.XXXXXX)', 'D=/var/backups/ghostnode; T=$(date +%Y-%m-%d_%H%M); W=$(mktemp -d)\nmkdir -p "$D"\n'),
@@ -305,6 +306,9 @@ SPEC = {
     ('2>/dev/null | head -n 1 || true); fi\n', '2>/dev/null | head -n 1 || true)\n'),
     ('# 4 = Backup gespeichert, aber unvollständig: eine unsichere Datei wurde ausgelassen (S2) – Aufrufer vor Änderungen brechen ab, Cloud-Kopie läuft\n'
      'if [ -n "$GN_UNSICHER" ]; then echo "WARNUNG: Backup gespeichert, aber unvollständig – unsichere Datei(en) ausgelassen: $GN_UNSICHER" >&2; SPIEGEL_FEHLER=4; fi\n', ''),
+    # 2026-12-25: Lösch-Protokoll abgleichen (vor dem Sichern von data/) und monatlicher Rückspiel-Test (vor dem Verschlüsseln)
+    ('    # Lösch-Protokoll (Konto-Nummer + Zeitpunkte) mit seiner Kopie außerhalb der Webseite abgleichen, bevor data/ gesichert wird\n    if [ -x /usr/local/bin/ghostnode ]; then /usr/local/bin/ghostnode backup loeschprotokoll </dev/null 9>&- || echo "WARNUNG: Lösch-Protokoll nicht abgeglichen (ghostnode backup nachloeschen)" >&2; fi\n', ''),
+    ('# Rückspiel-Test höchstens einmal im Monat: genau die Teile dieses Archivs, bevor verschlüsselt wird (danach kann der Server sie nicht mehr\n# öffnen). Ergebnis in ghostnode backup test status und in der Zentrale; ein Fehler ändert nichts am Backup selbst.\nif [ -x /usr/local/bin/ghostnode ]; then\n    # shellcheck disable=SC2046   # ohne ionice darf an der Stelle nichts stehen\n    timeout -k 60 3600 nice -n 19 $(command -v ionice >/dev/null 2>&1 && echo ionice -c3) /usr/local/bin/ghostnode backup test --teile="$W" --name="ghostnode-$T.tar" --monatlich </dev/null 9>&- || echo "WARNUNG: Rückspiel-Test mit Hinweisen (ghostnode backup test status)" >&2\nfi\n', ''),
     # 2026-12-09: Import-Zugang (Token eines Cloud-Imports, ghostnode speicher import) nicht im Archiv
     ('# 📥 ohne etc/ghostnode/import: Token eines Cloud-Imports (US-Dienst) gehören nicht ins Archiv (ghostnode speicher import)\n'
      'tar -czf "$W/einstellungen.tar.gz" --exclude=etc/ghostnode/import -C / etc/ghostnode\n', 'tar -czf "$W/einstellungen.tar.gz" -C / etc/ghostnode\n'),
@@ -313,7 +317,7 @@ SPEC = {
      'GN_HOOKFEHLER=; for v in $(compgen -v); do case "$v" in *_BACKUP_FEHLER) if [ -n "${!v:-}" ] && [ "${!v}" != 0 ]; then GN_HOOKFEHLER="${GN_HOOKFEHLER:+$GN_HOOKFEHLER, }$v"; fi ;; esac; done\n', ''),
     ('if [ -n "$GN_HOOKFEHLER" ]; then echo "WARNUNG: Backup gespeichert, aber unvollständig – Teil-Backup fehlgeschlagen: $GN_HOOKFEHLER (Grund oben)" >&2; SPIEGEL_FEHLER=4; fi   # wie 4: Aufrufer vor Änderungen brechen ab\n', ''),
     # 2026-12-11: Ausweis-Kopien (data/idcheck, verschlüsselt, höchstens 7 Tage) nie im Backup
-    ('    # data/idcheck: Ausweis-Kopien (verschlüsselt, höchstens 7 Tage) kommen nie ins Backup\n    # data/albums/r, data/albums/t: vorgelegte Bilder zu Meldungen (befristet, für die Entscheidung) – nie vervielfältigen\n    # data/cache: nur Zwischenspeicher (Bilder-/Feed-/Release-Cache, wird neu geholt) – nicht sichern; ändert sich laufend („file changed as we read it“)\n    # data/medien-box: Zwischenspeicher der Medien-Galerie (Kopien aus der eigenen Storage Box, entstehen neu) – nicht vervielfältigen\n    # tar-Rückgabe 1 = eine Datei hat sich beim Lesen geändert (Archiv trotzdem vollständig lesbar) → nur Hinweis, kein Abbruch; ab 2 = echter Fehler\n    GN_TAR=0; tar --warning=no-file-changed -czf "$W/webseite-data.tar.gz" --exclude=data/idcheck --exclude=data/albums/r --exclude=data/albums/t --exclude=data/cache --exclude=data/medien-box -C "@WEB_DIR@" data $( [ -d "@WEB_DIR@/uploads" ] && echo uploads ) 2> "$W/.tar.err" || GN_TAR=$?\n    if [ "$GN_TAR" = 1 ]; then echo "Hinweis: webseite-data – Dateien haben sich beim Sichern geändert (Archiv gespeichert): $(head -n 3 "$W/.tar.err" | tr \'\\n\' \' \' | cut -c1-300)" >&2\n    elif [ "$GN_TAR" != 0 ]; then cat "$W/.tar.err" >&2; exit "$GN_TAR"; fi\n    rm -f "$W/.tar.err"\n',
+    ('    # data/idcheck: Ausweis-Kopien (verschlüsselt, höchstens 7 Tage) kommen nie ins Backup\n    # data/albums/r, data/albums/t: vorgelegte Bilder zu Meldungen (befristet, für die Entscheidung) – nie vervielfältigen\n    # data/cache: nur Zwischenspeicher (Bilder-/Feed-/Release-Cache, wird neu geholt) – nicht sichern; ändert sich laufend („file changed as we read it“)\n    # data/video-dl: heruntergeladene Videos (höchstens 24 Stunden, neu ladbar) – nie ins Backup\n    # data/medien-box: Zwischenspeicher der Medien-Galerie (Kopien aus der eigenen Storage Box, entstehen neu) – nicht vervielfältigen\n    # tar-Rückgabe 1 = eine Datei hat sich beim Lesen geändert (Archiv trotzdem vollständig lesbar) → nur Hinweis, kein Abbruch; ab 2 = echter Fehler\n    GN_TAR=0; tar --warning=no-file-changed -czf "$W/webseite-data.tar.gz" --exclude=data/idcheck --exclude=data/albums/r --exclude=data/albums/t --exclude=data/cache --exclude=data/medien-box --exclude=data/video-dl -C "@WEB_DIR@" data $( [ -d "@WEB_DIR@/uploads" ] && echo uploads ) 2> "$W/.tar.err" || GN_TAR=$?\n    if [ "$GN_TAR" = 1 ]; then echo "Hinweis: webseite-data – Dateien haben sich beim Sichern geändert (Archiv gespeichert): $(head -n 3 "$W/.tar.err" | tr \'\\n\' \' \' | cut -c1-300)" >&2\n    elif [ "$GN_TAR" != 0 ]; then cat "$W/.tar.err" >&2; exit "$GN_TAR"; fi\n    rm -f "$W/.tar.err"\n',
      '    tar -czf "$W/webseite-data.tar.gz" -C "@WEB_DIR@" data $( [ -d "@WEB_DIR@/uploads" ] && echo uploads )\n')]),
  'ghostnode-watchdog.sh': ([('# S2: setup.conf wird als root geladen', 'fi', '[ -r /etc/ghostnode/setup.conf ] && . /etc/ghostnode/setup.conf\n')], [
     ('[ -z "$W_UNSICHER" ] || echo "$W_UNSICHER" >&2   # am Ende noch einmal: ghostnode-run protokolliert nur die letzten Zeilen\n', '')]),
@@ -324,6 +328,11 @@ SPEC = {
                         ('def safety_refresh(c, now):', "    os.chmod(tmp, 0o640); os.chown(tmp, 0, grp.getgrnam(APP_GROUP).gr_gid); os.replace(tmp, f)", ''),
                         # 2026-12-09: Stand eines Cloud-Imports (ghostnode speicher import) – kein Gegenstück in BASE
                         ("SPI_JSON = S + '/speicher-import.json'", "            'check': {k: num(ck.get(k)) for k in ('time', 'rc', 'ok', 'missing', 'differ', 'errors', 'src_count', 'src_bytes', 'dst_count', 'dst_bytes')}}", '')], [
+    # 2026-12-25: Ergebnis des Rückspiel-Tests (ghostnode backup test)
+    ("BACKUP_RESTORETEST = S + '/backup-restoretest.status'   # „ghostnode backup test“: Monatslauf\nBACKUP_RESTORETEST_HAND = S + '/backup-restoretest-hand.status'   # … von Hand\n", ''),
+    ("            elif k == 'state' and v in ('laeuft', 'abgebrochen', 'uebersprungen'): st[k] = v\n", ''),
+    ('def backup_verify_info(path=None):\n    st = {}\n    try:\n        for l in open(path or BACKUP_VERIFY).read(4096).splitlines():', 'def backup_verify_info():\n    st = {}\n    try:\n        for l in open(BACKUP_VERIFY).read(4096).splitlines():'),
+    ("    r = backup_verify_info(BACKUP_RESTORETEST)\n    if r: out['restoretest'] = r\n    h = backup_verify_info(BACKUP_RESTORETEST_HAND)\n    if h: out['restoretest_hand'] = h\n", ''),
     # 2026-12-21: Agent-Zeitgrenze fürs Backup 5 h (Mailcow mit Postfächern bis 4 h)
     ("ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 18000),   # 5 h: Mailcow mit Postfächern darf bis 4 h (MCOW_BACKUP_TIMEOUT), dazu Cloud-Ziele",
      "ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 7200),   # 2 h: mit mehreren Cloud-Zielen dauert das Hochladen großer Backups länger"),
@@ -363,6 +372,9 @@ SPEC = {
     ("    if act in ('dns_spiel_add', 'dns_spiel_check'):   # 🎮 Spiel-Adresse: Name voll (mc.beispiel.org), Dienst aus fester Liste\n        p = arg.split(' ')\n        if len(p) < 2 or not dns_dom_ok(p[0]) or p[1] not in DNS_SPIEL: return bad\n        if act == 'dns_spiel_check': return (R + ['spiel', 'pruefen', '--', p[0], p[1]], 120) if len(p) == 2 else bad\n        if len(p) != 7 or not re.fullmatch(r'@|%s(?:\\.%s)*\\.?' % (DNS_LBL, DNS_LBL), p[2]) or len(p[2]) > 253: return bad\n        if not re.fullmatch(r'[1-9][0-9]{0,4}', p[3]) or int(p[3]) > 65535: return bad\n        if not all(re.fullmatch(r'0|[1-9][0-9]{0,4}', x) and int(x) <= 65535 for x in p[4:6]) or p[6] not in ('cname', 'ohne'): return bad\n        return (R + ['spiel', '--prio=' + p[4], '--gewicht=' + p[5]] + (['--ohne-cname'] if p[6] == 'ohne' else []) + ['--', p[0], p[1], p[2], p[3]], 120)\n", ''),]),
  'ghostnode-run.sh': ([], []),
 }
+# 2026-12-25: Archiv erst als Backup melden, wenn es auf der Platte liegt
+SPEC['ghostnode-backup.sh'][1].insert(0, ('sync "$D" 2>/dev/null || true   # auch der neue Name übersteht einen Ausfall\n', ''))
+SPEC['ghostnode-backup.sh'][1].insert(0, ('if command -v sync >/dev/null && ! sync "$GN_TMP"; then echo "FEHLER: Archiv nicht auf die Platte geschrieben (Platte voll oder defekt?) – kein neues Backup." >&2; exit 2; fi   # erst melden, wenn es wirklich liegt\n', ''))
 # Blöcke, die in BASE durch einen Platzhalter ersetzt werden (Gegenstück zu einem Schnitt in SPEC – gewollt anderer Inhalt an genau dieser Stelle)
 BCUTS = {
  'ghostnode-backup.sh': [('    # alte MySQL (z. B. Plesk) als zweites Backup-Ziel', '    fi', '@@SQLITE_STATT_SPIEGEL@@\n')],

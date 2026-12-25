@@ -27,7 +27,7 @@ Die Rolle fragt das Script beim `install` ab. Sie steht danach in `/etc/ghostnod
 | `wings` (Rolle) | zweiter Server nur als Gameserver-Knoten – `ghostnode install --rolle=wings` (siehe „Zweiter Knoten (nur Wings)“) | `https://node2.<domain>:8080` (Wings-API) |
 | `social` (optional) | Mastodon über Docker Compose – nur mit `ghostnode mastodon install` bzw. `install --rolle=social` (siehe „Mastodon“) | `https://social.<domain>` |
 
-Das Server-Backup läuft täglich um 03:17 und wird 14 Tage aufbewahrt (`/var/backups/ghostnode`; ändern: `ghostnode backup einstellen --tage=N --zeit=HH:MM` oder Zentrale → 💾 Backup). Es enthält auch eine SQLite-Kopie der Webseiten-Datenbank (siehe „SQLite-Kopie im Backup“). Optional zusätzlich verschlüsselt in eine Cloud: siehe „Cloud-Kopie der Backups“.
+Das Server-Backup läuft täglich um 03:17 und wird 14 Tage aufbewahrt (`/var/backups/ghostnode`; ändern: `ghostnode backup einstellen --tage=N --zeit=HH:MM` oder Zentrale → 💾 Backup). Es enthält auch eine SQLite-Kopie der Webseiten-Datenbank (siehe „SQLite-Kopie im Backup“). Optional zusätzlich verschlüsselt in eine Cloud: siehe „Cloud-Kopie der Backups“. Das Backup läuft gedrosselt (niedrige Priorität, höchstens 80 MB/s Schreiben; ausgenommen ist, was andere Container selbst schreiben, z. B. Mailcow), damit die Dienste nebenher normal antworten; einmalig anders: `GN_BACKUP_MBS=200 ghostnode backup` (0 = ohne Grenze).
 
 ## Vorher: DNS
 
@@ -590,8 +590,14 @@ Eigener Livestream auf [Owncast](https://owncast.online) (unveränderte offiziel
 - **Voraussetzungen:** DNS `live.<domain>` auf diesen Server, nginx vorne (kein Apache), mindestens **2 GB frei**, `ghostnode backup` vorher. Port 1936 gegebenenfalls auch in der Firewall des Anbieters öffnen. 1935 wird **nie** geöffnet.
 - **Einrichten:** `ghostnode ghostlive install` (andere Adresse: `--host=stream.example.org`). Installiert bei Bedarf `ffmpeg` und `libnginx-mod-stream` (nie, wenn dabei nginx selbst hochgezogen würde – dann zuerst `ghostnode update server`).
 - **Werksvorgaben:** Owncast startet frisch mit `abc123` und RTMP auf `0.0.0.0`. Der Erststart läuft deshalb in einem eigenen Netz- und Prozess-Namensraum (`unshare`), den sonst nichts erreicht. Vor jedem Dienststart prüft `vorstart`, dass die Datenbank eingerichtet ist, und löscht alle Stream-Schlüssel.
-- **Senden über die Webseite** (`live.php`, Recht `live.stream`, nur einzeln je Konto, Zwei-Faktor): Die Seite legt nur einen Wunsch in `/run/ghostnode-ghostlive/web/soll` ab (Ordner 0730 `root:ghostnode`). Der Wächter prüft ihn mit `php tools/ghostlive.php pruefen <ID>` (als Benutzer der Webseite), öffnet das Fenster (Neustart des Dienstes, `offen` + `web-id`) und antwortet in `web-ergebnis`. Während das Fenster offen ist, fragt er bei jedem Lauf nach: Sperre, Löschung, „alle Sitzungen beenden“, Rechteentzug, Wartung, Lockdown und Not-Stopp schließen in höchstens einer Minute. Den Stream-Schlüssel setzt die Webseite erst bei offenem Fenster; er wird nirgends gespeichert. Ein Fenster aus dem Terminal hat Vorrang. Der **Not-Stopp der Zentrale** gilt für jede Sendung, auch aus dem Terminal: Der Wächter fragt ihn bei jedem offenen Fenster ab (`php tools/ghostlive.php stopp`) und startet den Dienst neu; ist er zweimal in Folge nicht prüfbar, schließt das Fenster ebenfalls, und `senden an` wird dann abgelehnt. `ghostnode ghostlive stop` schaltet den Dienst ganz aus.
-- **Senden im Terminal:** `ghostnode ghostlive senden an` (nur root) zeigt einmal OBS-Adresse `rtmps://live.<domain>:1936/live` und Schlüssel, gültig höchstens 6 h. `senden aus` beendet (Dienst startet neu, Sender getrennt). Ohne Sendefenster liefert nginx 404. Ein Neustart des Dienstes oder Servers beendet jedes Fenster. Fällt der Wächter aus, startet systemd den Dienst spätestens nach 6 h neu (`RuntimeMaxSec`), das Fenster ist dann zu.
+- **Senden über die Webseite** (`live.php`, Recht `live.stream`, nur einzeln je Konto, Zwei-Faktor): Dauer 2 (Vorgabe), 4, 8 oder 12 h; „Unbegrenzt“ sieht und bekommt nur das echte Konto der Besitzerin (nicht RootAdmin, nie „Ansicht als Rolle“). Die Seite legt nur einen Wunsch in `/run/ghostnode-ghostlive/web/soll` ab (Ordner 0730 `root:ghostnode`). Der Wächter prüft ihn mit `php tools/ghostlive.php pruefen <ID>` (als Benutzer der Webseite), öffnet das Fenster (Neustart des Dienstes, `offen` + `web-id`) und antwortet in `web-ergebnis`. Während das Fenster offen ist, fragt er bei jedem Lauf nach: Sperre, Löschung, „alle Sitzungen beenden“, Rechteentzug, Wartung, Lockdown und Not-Stopp schließen in höchstens einer Minute. „Unbegrenzt“ gilt nie allein aufgrund der Wunschdatei: Der Wächter übernimmt es nur, wenn die Prüfung `GLIVE-OK BESITZERIN:<Konto-ID> UNBEGRENZT` meldet (sonst höchstens 12 h), und fragt das bei jedem Lauf erneut (fällt die Bestätigung weg, ist das Fenster zu). Grenze dabei: Die Prüfung läuft als Benutzer der Webseite – wer die Webseite vollständig übernommen hat, kann auch diese Antwort fälschen. Den Stream-Schlüssel setzt die Webseite erst bei offenem Fenster; er wird nirgends gespeichert (Ausnahme: der feste Schlüssel, siehe unten). Meldet der Server-Teil noch einen alten Stand, lehnt die Seite Dauern über 6 h, „unbegrenzt“ und den festen Schlüssel mit „bitte ghostnode update“ ab. Ein Fenster aus dem Terminal hat Vorrang. Der **Not-Stopp der Zentrale** gilt für jede Sendung, auch aus dem Terminal: Der Wächter fragt ihn bei jedem offenen Fenster ab (`php tools/ghostlive.php stopp`) und startet den Dienst neu; ist er zweimal in Folge nicht prüfbar, schließt das Fenster ebenfalls, und `senden an` wird dann abgelehnt. `ghostnode ghostlive stop` schaltet den Dienst ganz aus.
+- **Senden im Terminal:** `ghostnode ghostlive senden an [2|4|8|12|unbegrenzt]` (nur root, Vorgabe 2 h) zeigt einmal OBS-Adresse `rtmps://live.<domain>:1936/live` und Schlüssel. `senden aus` beendet (Dienst startet neu, Sender getrennt). Ohne Sendefenster liefert nginx 404. Ein Neustart des Dienstes oder Servers beendet jedes Fenster.
+- **Fester Stream-Schlüssel** (nur für das echte Konto der Besitzerin bzw. root): Damit OBS nicht jedes Mal neu eingestellt werden muss. Er wird vom Server zufällig erzeugt (48 Zeichen) und liegt in `/var/lib/ghostnode-ghostlive-fest/schluessel` (0600 root) – bewusst **außerhalb von `/etc/ghostnode` und nicht im Backup**; nach einer Rückspielung neu erzeugen. Er wirkt nur, solange ein Fenster dieses Kontos (oder ein Fenster aus dem Terminal) offen ist; der Wächter setzt ihn dann in Owncast, jedes Fensterende und jeder Dienststart löschen ihn dort wieder. Fenster anderer Personen bekommen ihn nie. Terminal: `ghostnode ghostlive schluessel [status|neu|loeschen]` (`--ja`, wenn gerade ein Fenster damit offen ist). Webseite: Karte „Fester Stream-Schlüssel“ (nur sie, mit 2FA-Anmeldung): Sie legt einen Wunsch in `web/fest-soll` ab, der Wächter prüft ihn (`tools/ghostlive.php fest <ID>`) und legt den neuen Schlüssel einmal in `web/fest-neu` (0640 `root:ghostnode`) ab; die Seite zeigt ihn einmal und löscht die Datei, sonst räumt der Wächter nach 5 Minuten. Erneuern oder Löschen schließt ein Fenster, das ihn nutzt. Grenze: Die Webseite kennt das Verwaltungs-Passwort von Owncast – wer die Webseite vollständig übernommen hat, kann gesetzte Schlüssel während eines offenen Fensters auslesen; im Verdachtsfall erneuern.
+- **Ohne Sender:** Jedes Fenster (auch unbegrenzt) schließt, wenn 60 Minuten lang niemand sendet; kurze Abbrüche schaden nicht.
+- **Ausfallschutz:** `ghostnode-ghostlive-totmann.timer` (jede Minute, eigenes Skript `/usr/local/sbin/ghostnode-ghostlive-totmann`, ohne Webseite/PHP) schließt das Fenster und startet den Dienst neu, wenn der Wächter bei offenem Fenster länger als 5 Minuten kein Lebenszeichen (`/run/ghostnode-ghostlive/puls`, am Ende jedes Laufs) geschrieben hat. Gemessen mit `/proc/uptime`, Uhrsprünge ändern nichts. `ghostnode update` stellt um, ohne eine laufende Sendung zu beenden.
+- **Letzte Grenze durch systemd:** Die Unit hat `RuntimeMaxSec=13h`. Nur für ein bestätigtes „unbegrenzt“ legt der root-Teil vor dem öffnenden Neustart `/run/systemd/system/ghostnode-ghostlive.service.d/unbegrenzt.conf` mit `RuntimeMaxSec=7d` an – **ein unbegrenztes Fenster endet also spätestens nach 7 Tagen**. Jedes andere Fensterende, jedes normale Fenster und `remove` entfernen die Datei. Beim Umstellen alter Installationen wird die Grenze nur weiter (vorher 6 h), eine laufende Sendung reißt dadurch nicht ab.
+- **Eine Sperre** (`/run/ghostnode-ghostlive/.sperre`) für Wächter, `senden` und `schluessel`; Not-Stopp und `senden aus` warten höchstens 5 s. Ist die Owncast-Schnittstelle nicht abfragbar, zählt eine bestehende Verbindung zu 127.0.0.1:1935 als Sender.
+- **Lange Sendungen:** Videostücke im tmpfs (256 MB) räumt Owncast jede Minute auf, seine Protokolle rotieren; der Verbrauch wächst nicht mit der Sendedauer.
 - **Grenzen:** nginx nimmt höchstens ca. 7 Mbit/s vom Sender an, der Wächter (alle 30 s) trennt über 6000 kbit/s (Angabe des Senders), beim Ablauf und im Lockdown. Zuschauer: höchstens 8 gleichzeitige Abrufe je Adresse, 100 gesamt, 500 KB/s je Abruf.
 - **Not-Stopp:** `ghostnode ghostlive stop` – Schlüssel weg, Sender getrennt, Dienst aus; bleibt aus (auch nach Neustart und `ghostnode update`) bis `ghostnode ghostlive start`.
 - **Befehle:** `ghostnode ghostlive status|check|update|logs [--zeilen=N]|remove [--daten-loeschen]`.
@@ -817,6 +823,20 @@ Ohne `NAME` gelten `status`, `test`, `jetzt`, `liste`, `an` und `aus` für **all
   - **Hetzner Storage Box:** Typ `sftp`, Host `uNNNNN.your-storagebox.de`, **Port 23**, Benutzer `uNNNNN`, SSH-Schlüssel statt Passwort. Den öffentlichen Schlüssel von root einmal hinterlegen: `ssh-copy-id -p 23 -s uNNNNN@uNNNNN.your-storagebox.de` (`-s` = über SFTP, weil die Storage Box keine Shell hat); in rclone `key_file = /root/.ssh/id_ed25519`.
 - **Dateien:** Zugang `/etc/ghostnode/rclone.conf` (0600, nur root – enthält Tokens/Schlüssel, für alle Ziele gemeinsam), Einstellungen je Ziel `/etc/ghostnode/cloud.d/<name>.conf` (0640, ohne Geheimnisse: `CLOUD_ENABLED`, `CLOUD_REMOTE` = rclone-Zugang, `CLOUD_TYPE`, `CLOUD_DIR` = `ghostnode-backups`, `CLOUD_KEEP` = 14, `CLOUD_BWLIMIT` – leer = unbegrenzt, z. B. `10M` oder `4M:20M` für hoch:runter –, `CLOUD_LOCK_DAYS` = 0). Alles liegt im Backup (`einstellungen.tar.gz`) – verschlüsselt.
 - **Version:** rclone wird als feste Version aus der offiziellen GitHub-Veröffentlichung geladen und per SHA-256 geprüft (`RCLONE_VERSION`, `RCLONE_SHA256_AMD64/ARM64` oben im Script; bei falscher Prüfsumme bleibt alles, wie es war). Nicht das Debian-Paket – das ist für die Änderungen bei Google Drive zu alt. `ghostnode update` hält die feste Version, solange mindestens ein Ziel an ist.
+
+### Rückspiel-Test und Lösch-Protokoll
+
+```bash
+ghostnode backup test              # neuestes Archiv (nur unverschlüsselt); test /pfad/probe.tar für eine entschlüsselte Kopie
+ghostnode backup test status       # letztes Ergebnis
+ghostnode backup nachloeschen      # NACH JEDER Rückspielung
+```
+
+- Der Test fasst den Betrieb nie an: Teile vorhanden und lesbar, Datenbank-Dump in eine frische Wegwerf-Datenbank, SQLite-`integrity_check`, Stichprobe der Dateien, danach wird alles entfernt (auch Reste eines hart beendeten Laufs beim nächsten Test). Dienst-Archive (Mumble, Bot, mailcow …) werden nur mit `gzip -t` geprüft.
+- Der Dump gilt als fremde Eingabe: der `mysql`-Client läuft als `nobody` mit `--sandbox` und ohne `LOAD DATA LOCAL`, der Wegwerf-Benutzer hat nur Rechte auf die Wegwerf-Datenbank. Kennt der Client `--sandbox` nicht (MariaDB vor 10.11.8), wird der Datenbankteil mit Warnung übersprungen. Trigger/Funktionen bei eingeschaltetem Binärprotokoll gelten als „nicht prüfbar“, nicht als Fehler.
+- Verschlüsselte Archive kann der Server nicht öffnen (der private Schlüssel liegt nie dort). Darum prüft das tägliche Backup **einmal im Monat** seine Teile vor dem Verschlüsseln – nur wenn der Platz reicht, höchstens eine Stunde, mit niedrigster Priorität; nach Fehler, Abbruch oder Platzmangel am nächsten Tag erneut. Hand-Tests haben einen eigenen Stand. Ergebnis in der Zentrale (💾 Backup), bei Fehlern als Meldung. Ob sich die verschlüsselte Datei wirklich öffnen lässt, prüfst du am eigenen Rechner (`age -d`).
+- **Lösch-Protokoll:** je Kontolöschung nur Konto-Nummer + Anlage- und Lösch-Zeitpunkt (`data/loeschprotokoll/`, Kopie in `/var/lib/ghostnode/loeschprotokoll.tsv`). Frist: längste Server-/Cloud-Aufbewahrung + Lebensdauer der eigenen Webseiten-Backups (mindestens Alter des ältesten vorhandenen ZIP) + 7 Tage, mindestens 100 Tage. Fehlt in der Liste der Webseite ein gültiger Eintrag, wird er aus der Kopie ergänzt; neue Einträge kommen immer dazu. `nachloeschen` (auch am Ende von `migrate` und täglich in der Aufgabe „cleanup“) löscht wieder aufgetauchte Konten erneut. Beim Zurückspielen von Hand `data/` **darüber** entpacken, nicht vorher leeren.
+- **Grenzen:** Wurde nach dem letzten Backup gelöscht **und** der Server samt `/var/lib/ghostnode` ist verloren, kennt niemand diese Löschung mehr. Ist die Cloud-Kopie pausiert oder gestört, bleiben dort alte Archive länger liegen, als die Frist rechnet – vor einer Rückspielung aus so altem Stand die Löschungen von Hand prüfen. Dasselbe gilt für von Hand aufbewahrte Kopien. Dienst-Sicherungen (Mastodon, Matrix, mailcow …) und Bot-Daten deckt das Protokoll nicht ab.
 
 **Wiederherstellen aus der Cloud:**
 
@@ -1506,12 +1526,13 @@ ghostnode mcp remove                       # Dienst, Code, nginx-Block entfernen
 
 ## Dokumente: CryptPad (📝 optional, `ghostnode docs`)
 Ende-zu-Ende-verschlüsselte Texte, Tabellen, Präsentationen, Whiteboards, Formulare, Kanban und Code – als Ersatz für Google Docs, ohne US-Cloud.
-CryptPad (AGPL-3.0-or-later) läuft auf **docs.<domain>** mit der Sandbox **docs-sandbox.<domain>** (CryptPad braucht zwei Namen) als eigener Dienst
+CryptPad (AGPL-3.0-or-later, Name in der Oberfläche: **GhostPad**) läuft auf **cdocs.<domain>** mit der Sandbox **cdocs-sandbox.<domain>** (CryptPad braucht zwei Namen;
+Installationen von früher bleiben auf `docs.`/`docs-sandbox.`, bis man sie ausdrücklich umzieht – siehe unten) als eigener Dienst
 `ghostnode-docs` (Benutzer `gn-docs`, nur 127.0.0.1:18110–18119, gehärtete Unit); nach außen nur über nginx mit HTTPS.
 
 ```bash
 ghostnode docs install                         # Version + Commit fest (oben im Script), DNS (eigener ns1) oder Hinweis, Zertifikat, nginx, SSO
-ghostnode docs admin add '[name@docs.<domain>/…]'   # eigenen Signaturschlüssel (CryptPad → Einstellungen → Konto) als Admin eintragen
+ghostnode docs admin add '[name@cdocs.<domain>/…]'   # eigenen Signaturschlüssel (CryptPad → Einstellungen → Konto) als Admin eintragen
 ghostnode docs quota 1024 [--upload=100]       # Speicher je Konto / größte Datei in MB (Vorgabe 500 / 50)
 ghostnode docs supporter [status|sync]        # mehr Speicher für Supporter (Webseite: Rolle „Supporter“ + eingetragener CryptPad-Schlüssel), stündlich vom Agent
 ghostnode docs office an                       # Tabellen, Word, Präsentationen (Euro-Office/ONLYOFFICE, Lizenz bestätigen)
@@ -1525,7 +1546,7 @@ ghostnode docs status | logs | remove          # remove: Daten + Einstellungen b
   „supporter“, Notiz „GhostNode-Supporter“) an `decree.ndjson` an; CryptPad liest sie beim Start, darum wird der Dienst nur bei einer Änderung neu gestartet.
   **Vorrang:** Einzelregeln der Besitzerin in der CryptPad-Verwaltung (anderer Plan/andere Notiz) gewinnen immer – wir schreiben nichts gegen sie und entfernen
   sie nie. Der Eintrag `customLimits` der `config.js` wird von CryptPad 2026.10.2 nicht mehr gelesen. Bei einem Fehler der Webseite bleibt die letzte Liste.
-- **Anmeldung:** „Mit GhostID anmelden“ über das offizielle SSO-Plugin (OIDC, App „docs“, Recht `docs.access`, Weiterleitung `https://docs.<domain>/ssoauth`,
+- **Anmeldung:** „Mit GhostID anmelden“ über das offizielle SSO-Plugin (OIDC, App „docs“, Recht `docs.access`, Weiterleitung `https://cdocs.<domain>/ssoauth`,
   PKCE + nonce). Gesperrte und gebannte Konten kommen nicht hinein. Beim ersten Einrichten bekommt die Standardrolle „Mitglied“ einmalig `docs.access`.
 - **Eigenes CryptPad-Passwort (Pflicht):** Ohne es würde CryptPad die Schlüssel nur aus einem Wert ableiten, den der Server speichert – wer Server und
   Anmeldung kontrolliert, könnte sie nachbilden. Mit dem Passwort bleiben die Schlüssel allein bei der Person. Vergessen = Dokumente verloren.
@@ -1533,6 +1554,44 @@ ghostnode docs status | logs | remove          # remove: Daten + Einstellungen b
 - **Backup:** täglich `docs-daten.tar.gz` (nur verschlüsselte Daten aus `/var/lib/ghostnode-docs`) + `docs-einstellungen.tar.gz`.
 - **Neue Version:** Tag aus `git ls-remote --tags https://github.com/cryptpad/cryptpad`, CHANGELOG lesen (Upgrade-Hinweise, SSO-Plugin-Version),
   `DOCS_VERSION`/`DOCS_COMMIT` (und ggf. `DOCS_SSO_*`) ändern, dann `ghostnode update` (Backup vorher, Bau als `gn-docs`, Commit geprüft).
+
+### Umzug: GhostPad von `docs.` nach `cdocs.`
+
+**Unterschied:** **GhostPad** (CryptPad) ist Ende-zu-Ende-verschlüsselt – der Server kann nichts lesen. **GhostDocs** (Collabora, Office für GhostCloud) verarbeitet
+die Dokumente auf dem Server **lesbar**. `ghostnode update` zieht **nie** von selbst um.
+
+**Wer läuft wo:** GhostPad auf `cdocs.` (+ `cdocs-sandbox.`), Collabora technisch auf `office.`, `docs.` ist nach dem Umzug **nur Weiterleitung** und der
+sichtbare Einstieg in GhostDocs. Collabora läuft **nie** auf einem Namen, unter dem GhostPad je lief: im Browser liegen dort weiter dessen Anmeldedaten
+(`Block_hash`, `User_hash` …), die eine Lücke in Collabora lesen könnte. Die Namen merkt sich `/etc/ghostnode/docs-adressen.txt`.
+
+**Schritt für Schritt** (als root auf dem Server):
+
+1. **Vorher an die Mitglieder:** Danach einmal neu anmelden (GhostID + CryptPad-Passwort). Wer Dokumente **ohne Konto** angelegt hat, sichert die Links
+   (die Liste liegt nur im Browser unter der alten Adresse).
+2. `ghostnode update` (bringt die neuen Befehle und die Webseite; an den Adressen ändert sich nichts).
+3. **DNS:** `cdocs.<domain>`, `cdocs-sandbox.<domain>` und (für Collabora) `office.<domain>` auf diesen Server (A/AAAA; mit eigenem ns1 legt der Umzug die
+   beiden `cdocs`-Einträge selbst an, Wildcard `*` genügt auch). `docs.` und `docs-sandbox.` **bleiben** bestehen.
+4. `ghostnode backup` (der Umzug macht zusätzlich selbst eines und bricht ohne ab).
+5. `ghostnode docs umziehen` – zeigt den Plan, fragt nach `UMZIEHEN`. Prüft DNS, macht das Backup, holt das Zertifikat, stellt `config.js`/`infra.js`,
+   Anmeldung (SSO), nginx, State und Webseite um und prüft. Bei jedem Fehler wird alles zurückgedreht, auch wenn die SSH-Verbindung abreißt.
+6. Prüfen: `ghostnode docs status`; im Browser anmelden, ein altes Dokument mit Bild öffnen.
+7. **Collabora anschalten** (falls noch aus): `ghostnode nextcloud office an` (auf `office.<domain>`). Lief es schon, ist nichts zu tun.
+
+**Rückweg:** `ghostnode docs umziehen zurueck`. `cdocs.` leitet danach zurück.
+
+**Abgebrochen (z. B. Stromausfall)?** `ghostnode docs status` und `ghostnode check` zeigen „Umzug unterbrochen“. Jeder ändernde Befehl (auch
+`ghostnode update`) dreht ihn **zuerst zurück** (nie fertigstellen) und führt sich dann aus. Der stündliche Abgleich fasst in dem Zustand nichts an.
+
+**Was die alten Adressen weiter tun** (nur nginx, kein HTML, kein Skript, jede Antwort mit `default-src 'none'`): Seiten von CryptPad unter `docs.<domain>` →
+**302** auf denselben Pfad samt Abfrage unter `cdocs.<domain>` (der Teil hinter `#` bleibt im Browser; feste Ziele, kein offener Redirect);
+`docs-sandbox.` ganz auf `cdocs-sandbox.`; `/` → GhostDocs in GhostCloud (Office an) bzw. GhostPad (Office aus); **`/blob/<Kennung>` wird weiter
+ausgeliefert** (nur lesen, immer als Binärdaten), weil Bilder in Dokumenten als volle Adresse im verschlüsselten Inhalt stehen – dafür erlaubt nginx an
+`cdocs.` zusätzlich `https://docs.<domain>/blob/` in `connect-src`. **Das bleibt dauerhaft nötig**; den DNS-Eintrag `docs.`/`docs-sandbox.` nicht löschen.
+Fehlt nach einer Rückspielung das Zertifikat der alten Namen, holt `ghostnode docs install` (und `update`) es nach; sonst warnen `status` und `check`.
+Weitergeleitet wird von genau **einer** früheren Adresse.
+
+**Was am Namen hängt (geprüft im Quelltext 2026.10.2):** Schlüssel und Konten-Blöcke entstehen aus Passwort bzw. Zufallswert, nie aus der Adresse; Admin-Schlüssel
+`[name@docs.…/…]` gelten weiter (CryptPad wertet nur den Schlüsselteil aus); die gespeicherte Anmeldung liegt je Adresse im Browser (darum einmal neu anmelden).
 
 ## Nextcloud (☁️ optional, `ghostnode nextcloud`)
 Dateien, Kalender und Kontakte auf **cloud.<domain>** – ohne US-Cloud, Daten auf diesem Server. Offizielles Docker-Abbild `nextcloud`
@@ -1548,7 +1607,7 @@ ghostnode nextcloud speicher aus|status
 ghostnode nextcloud occ user:list                      # beliebiger occ-Befehl im laufenden Container (als www-data)
 ghostnode nextcloud sync [jetzt|alle|status]           # Zugang abgleichen (sonst automatisch alle 10 Minuten)
 ghostnode nextcloud push [an|aus|status]               # Push an Handy-Apps (US-Anbieter, Standard: aus)
-ghostnode nextcloud office [an|aus|ersatz|auto an|aus|status]   # Dokumente im Browser bearbeiten: eigener Collabora-Server auf office.<domain> (Standard: aus), eingebaute CODE als Ersatz
+ghostnode nextcloud office [an [--domain=office.D]|aus|ersatz|auto an|aus|status]   # GhostDocs: eigener Collabora-Server auf office.<domain> (Standard: aus), eingebaute CODE als Ersatz
 ghostnode nextcloud status | logs | update | remove [--daten-loeschen]   # --daten-loeschen: nur im Terminal, zwei Bestätigungen; ohne
                                                        # NC_DATA_BACKUP='1' zusätzlich „DATEIEN-OHNE-BACKUP-LOESCHEN“ (Dateien sind nicht im Backup)
 ```
@@ -1627,6 +1686,9 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
   ghostnode nextcloud office auto an|aus   # automatischer Wechsel (Standard: an)
   ghostnode nextcloud office status        # wer ist aktiv, Container, Zähler, letzter Wechsel; „office pruefen“ = ein Wächterlauf sofort
   ```
+  **Adresse:** `office.<domain>` (eigene mit `--domain=` beim Einschalten; wechseln mit `office aus` und `office an --domain=`). Namen, unter denen GhostPad
+  je lief, werden abgelehnt (siehe „Umzug“ oben). Ihre Startseite `/` leitet in die Dateien der GhostCloud. Webseite (Leiste, Widget, Status) zeigt GhostDocs
+  nur, wenn Office an ist und die Person GhostCloud nutzen darf; Einstieg ist `docs.<domain>`, sobald GhostPad umgezogen ist, sonst GhostCloud direkt.
   **Vorher:** DNS-Eintrag `office.<domain>  A  <Server-IP>` (oder Wildcard `*`) – sonst gibt es kein Zertifikat (`ghostnode nextcloud office an`
   warnt, `ghostnode check` meldet „DNS FEHLT“; nach dem Eintrag den Befehl wiederholen). Bis dahin bleibt Nextcloud unverändert (auf dem Ersatz, falls
   er schon aktiv war). `ghostnode certs` nimmt `office.<domain>` **nur** auf, wenn Office an ist (eigenes Zertifikat `--cert-name office.<domain>`).

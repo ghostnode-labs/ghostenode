@@ -33,11 +33,21 @@ function crypto_key(string $name): string {
     }
 }
 
+/** Verschlüsselung nicht möglich – es wird dann NICHTS gespeichert (nie Klartext oder nur Base64) */
+final class CryptoUnavailable extends RuntimeException {}
+
+/**
+ * Immer AES-256-GCM, sonst Ausnahme. Alte „plain:“-Werte (frühere Ausweichform ohne OpenSSL) bleiben lesbar (crypto_decrypt) und
+ * werden beim nächsten Schreiben verschlüsselt.
+ */
 function crypto_encrypt(string $name, $data): string {
     $plain = json_encode($data);
-    if (!function_exists('openssl_encrypt')) return 'plain:' . base64_encode($plain);
+    if (!function_exists('openssl_encrypt') || !empty($GLOBALS['__crypto_no_openssl']))
+        throw new CryptoUnavailable('Verschlüsselung nicht möglich: Auf dem Server fehlt die PHP-Erweiterung openssl – es wurde nichts gespeichert. Bitte dem Betreiber melden (ghostnode check).');
     $iv = random_bytes(12);
+    $tag = '';
     $ct = openssl_encrypt($plain, 'aes-256-gcm', crypto_key($name), OPENSSL_RAW_DATA, $iv, $tag);
+    if ($ct === false) throw new CryptoUnavailable('Verschlüsselung fehlgeschlagen – es wurde nichts gespeichert.');
     return 'gcm:' . base64_encode($iv . $tag . $ct);
 }
 

@@ -102,7 +102,9 @@ docs_host_ok docs.example.org && ! docs_host_ok example.org && ! docs_host_ok 'd
 
 # ---- Dateien für CryptPad
 docs_load
-is "$DOCS_HOST/$DOCS_SANDBOX" "docs.example.org/docs-sandbox.example.org" "Vorgabe: docs.<domain> + docs-sandbox.<domain>"
+is "$DOCS_HOST/$DOCS_SANDBOX" "cdocs.example.org/cdocs-sandbox.example.org" "Vorgabe für neue Einrichtungen: cdocs.<domain> + cdocs-sandbox.<domain>"
+# ab hier wie eine bestehende Installation auf docs./docs-sandbox. (so bleibt sie bis „ghostnode docs umziehen“)
+DOCS_WANT_HOST=docs.example.org; DOCS_WANT_SANDBOX=docs-sandbox.example.org; docs_load
 C=$(docs_config_js); I=$(docs_infra_js)
 grep -q "filePath: '$DOCS_DATA/datastore/'," <<<"$C" && grep -q "blobPath: '$DOCS_DATA/blob'," <<<"$C" && grep -q "blockPath: '$DOCS_DATA/block'," <<<"$C" && grep -q "decreePath: '$DOCS_DATA/data/decrees'," <<<"$C"
 t $(( $? == 0 )) "config.js: alle Daten unter $DOCS_DATA"
@@ -179,7 +181,7 @@ mkdir -p "$DOCS_LE_LIVE/docs.example.org"; echo x > "$DOCS_LE_LIVE/docs.example.
 : > "$OUT"; : > "$LOG"; : > "$ARGV"
 ( ARGS=(install); cmd_docs ) > "$T/screen2.txt" 2>&1; is "$?" "0" "zweiter Lauf mit Zertifikat"
 ! grep -q '^git clone' "$ARGV" && ! grep -q '^npm ' "$ARGV"; t $(( $? == 0 )) "zweiter Lauf: kein neuer Bau (gleiche Version)"
-has "$ARGV" "^php $WEB_DIR/tools/docs-oidc\.php ensure --url=https://docs\.example\.org --office=0 --quota-mb=500 --rotate\$" && has "$ARGV" "^runuser -u ghostnode -- php "
+has "$ARGV" "^php $WEB_DIR/tools/docs-oidc\.php ensure --url=https://docs\.example\.org --office=0 --quota-mb=500 --alt-host= --rotate\$" && has "$ARGV" "^runuser -u ghostnode -- php "
 t $(( $? == 0 )) "OIDC-App über tools/docs-oidc.php als Benutzer der Webseite (neues Geheimnis nur, wenn keins da ist)"
 is "$(stat -c %a "$DOCS_ENV")" "600" "docs.env 0600"
 grep -qx "DOCS_OIDC_SECRET='$SECRET'" "$DOCS_ENV" && grep -qx "DOCS_OIDC_CLIENT_ID='$CID'" "$DOCS_ENV"; t $(( $? == 0 )) "docs.env: client_id + Geheimnis"
@@ -388,7 +390,7 @@ t $(( $? == 0 )) "remove: Code, Unit, vhost, Backup-Hook, Stand weg"
 has "$ARGV" "^php $WEB_DIR/tools/docs-oidc\.php remove\$"; t $(( $? == 0 )) "remove: OIDC-App auf der Webseite entfernt"
 
 # ---- Einbindung ins Script
-grep -q '^  docs \[status|install' "$RSRC" && grep -q ' script docs ' "$RSRC" && grep -q 'compgen -W "status install update remove logs admin quota supporter einstellungen office sso theme"' "$RSRC"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
+grep -q '^  docs \[status|install' "$RSRC" && grep -q ' script docs ' "$RSRC" && grep -q 'compgen -W "status install update umziehen remove logs admin quota supporter einstellungen office sso theme"' "$RSRC"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
 grep -q '    docs|dokumente|cryptpad) \[ -f "\$CONF" \] || die' "$RSRC" && grep -q 'case "\$CMD" in docs|dokumente|cryptpad) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Befehl eingehängt, Optionen werden durchgereicht"
 grep -q 'if docs_installed; then ( docs_install ) || warn' "$RSRC"; t $(( $? == 0 )) "ghostnode update hält CryptPad aktuell (nur wenn eingerichtet)"
 grep -q "S + '/docs.json'" "$RSRC" && grep -q "'ghostnode-docs', 'postfix'" "$RSRC"; t $(( $? == 0 )) "Agent: Stand für die Zentrale + Dienst in der Liste"
@@ -605,5 +607,231 @@ grep -q 'supporter \[status|sync\]' "$RSRC" && root_grep -q 'admin quota support
 root_grep -q "subprocess.Popen(\['bash', ROOT_SCRIPT, 'docs', 'supporter', 'auto'\]" && root_grep -q '^    try: docsup_tick()' && root_grep -q 'DOCSUP_EVERY = 3600'; t $(( $? == 0 )) "Agent: stündlich „docs supporter auto“"
 grep -q 'docs_sup_sync auto || true' <<<"$(root_func docs_install)"; t $(( $? == 0 )) "ghostnode docs install/update: Supporter-Speicher gleich mit abgleichen (Fehler stoppen nichts)"
 ! grep -n "customLimits" <<<"$(sed -n '/^docs_config_js()/,/^}/p' "$RSRC")" | grep -v '^[0-9]*:\s*//' | grep -q 'customLimits:'; t $(( $? == 0 )) "config.js: kein customLimits-Eintrag (wird von CryptPad 2026.10.2 nicht gelesen)"
+
+
+# ================= Umzug: ghostnode docs umziehen [zurueck] =================
+# Ausgangslage: saubere bestehende Installation auf docs./docs-sandbox. mit Zertifikat, SSO, eigenem Admin und Daten
+rm -rf "${DOCS_DIR:?}" "$DOCS_CONF" "$DOCS_CONF.entfernt" "$DOCS_NGINX_DIR" "$DOCS_LE_LIVE"; WANT="web db cron"; ACTIVE=1; NGINX_OK=1; DNSOK=1; YES=0
+mkdir -p "$DOCS_LE_LIVE/docs.example.org"; echo x > "$DOCS_LE_LIVE/docs.example.org/fullchain.pem"; echo x > "$DOCS_LE_LIVE/docs.example.org/privkey.pem"
+MFAIL=''
+certbot() {   # legt das Zertifikat unter --cert-name an; MFAIL=cert → schlägt fehl
+    echo "certbot $*" >> "$LOG"; [ "$MFAIL" != cert ] || return 1
+    local n=''; while [ $# -gt 0 ]; do [ "$1" = --cert-name ] && { n=$2; break; }; shift; done
+    mkdir -p "$DOCS_LE_LIVE/$n"; echo x > "$DOCS_LE_LIVE/$n/fullchain.pem"; echo x > "$DOCS_LE_LIVE/$n/privkey.pem"
+}
+curl() {
+    echo "curl $*" >> "$LOG"
+    case "$*" in
+        *redirect_url*) [ "$MFAIL" != weiterleitung ] || { printf '200 '; return 0; }; printf '302 https://%s/pad/' "$DOCS_HOST" ;;
+        *--resolve*api/config*) [ "$MFAIL" != https ] || return 60; printf 'define({"httpSafeOrigin":"https://%s"});' "$DOCS_SANDBOX" ;;
+        *) if [ "$MFAIL" = gesund ] && [ "$DOCS_HOST" = cdocs.example.org ]; then printf 000; else printf 200; fi ;;
+    esac
+}
+nginx() { echo "nginx $*" >> "$LOG"; if [ "$MFAIL" = nginx ] && grep -q 'cdocs' "$DOCS_NGINX_DIR/sites-available/ghostnode-docs.conf" 2>/dev/null; then return 1; fi; return 0; }
+sed -i '2i\
+case "$*" in *ensure*cdocs*) [ -f "'"$T"'/sso.fail" ] \&\& exit 1 ;; esac' "$T/bin/php"
+( DOCS_WANT_HOST=docs.example.org; DOCS_WANT_SANDBOX=docs-sandbox.example.org; ARGS=(install); cmd_docs ) >/dev/null 2>&1; unset DOCS_WANT_HOST DOCS_WANT_SANDBOX; DOCS_HOST=''; DOCS_SANDBOX=''
+KEY='[chef@docs.example.org/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=]'
+( ARGS=(admin add "$KEY"); cmd_docs ) >/dev/null 2>&1
+mkdir -p "$DOCS_DATA/datastore"; echo geheim > "$DOCS_DATA/datastore/pad1"
+ST() { cat "$DOCS_CONF" "$DOCS_ENV" "$DOCS_CFG/config.js" "$DOCS_CFG/infra.js" "$DOCS_CFG/sso.js" "$DOCS_UNIT_DIR/ghostnode-docs.service" "$DOCS_NGINX_DIR/sites-available/ghostnode-docs.conf" 2>&1 | sha256sum; ls "$DOCS_NGINX_DIR/sites-enabled"; }
+VOR=$(ST)
+grep -q "DOCS_HOST='docs.example.org'" "$DOCS_CONF" && grep -q 'enabled: true' "$DOCS_CFG/sso.js"; t $(( $? == 0 )) "Ausgangslage: bestehende Installation auf docs. mit SSO"
+
+# update rührt die Adresse nie an
+: > "$LOG"; : > "$ARGV"; ( ARGS=(update); cmd_docs ) >/dev/null 2>&1
+is "$(ST)" "$VOR" "ghostnode update/docs update: Alt-Installation bleibt unverändert auf docs."
+! grep -q cdocs "$DOCS_NGINX_DIR/sites-available/ghostnode-docs.conf" "$DOCS_CFG/infra.js" && [ ! -e "$DOCS_NGINX_DIR/sites-available/ghostnode-docs-alt.conf" ]; t $(( $? == 0 )) "… kein cdocs, kein Weiterleitungs-Block"
+( DOCS_WANT_HOST=cdocs.example.org; ARGS=(install); cmd_docs ) >/dev/null 2>&1; rc=$?; t $(( rc != 0 )) "install --domain=cdocs bei bestehender Einrichtung → Abbruch"
+has "$OUT" 'docs umziehen --domain='; t $(( $? == 0 )) "… verweist auf den Umzugsbefehl"
+
+mv_run() {   # mv_run MFAIL [zurueck] → Rückgabe; Bildschirm in $T/mv.txt
+    local rc=0; MFAIL=$1; : > "$OUT"; : > "$LOG"; : > "$ARGV"
+    ( YES=${MV_YES:-1}; ARGS=(umziehen ${2:-}); cmd_docs ) </dev/null > "$T/mv.txt" 2>&1 || rc=$?
+    MFAIL=''; docs_load; return $rc
+}
+unveraendert() {   # nach einem Fehler: alles wie vorher
+    is "$(ST)" "$VOR" "$1: Einstellungen + nginx wie vorher"
+    [ ! -e "$DOCS_MOVE_DIR" ] && [ ! -e "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs-umzug.conf" ] && [ ! -e "$DOCS_NGINX_DIR/sites-available/ghostnode-docs-alt.conf" ] && [ -f "$DOCS_DATA/datastore/pad1" ]; t $(( $? == 0 )) "$1: keine Reste, Daten da"
+}
+# ohne Zustimmung / ohne Backup / DNS / Backup-Fehler / Zertifikat
+MV_YES=0 mv_run ''; rc=$?; t $(( rc != 0 )) "ohne Terminal und ohne --yes: abgelehnt"; unveraendert "ohne --yes"
+grep -q 'Von:  https://docs.example.org' "$T/mv.txt" && grep -q 'Nach: https://cdocs.example.org   (Sandbox cdocs-sandbox.example.org)' "$T/mv.txt" && grep -q 'einmal neu anmelden' "$T/mv.txt" && grep -q 'Ohne Konto' "$T/mv.txt"; t $(( $? == 0 )) "… zeigt vorher den Plan"
+! grep -q '^BACKUP\|^certbot' "$LOG"; t $(( $? == 0 )) "… vor der Zustimmung weder Backup noch Zertifikat"
+DNSOK=0; mv_run ''; rc=$?; DNSOK=1; t $(( rc != 0 )) "DNS fehlt: Abbruch"; unveraendert "DNS fehlt"
+grep -q 'A 203.0.113.7' "$T/mv.txt" && ! grep -q '^BACKUP\|^certbot' "$LOG"; t $(( $? == 0 )) "… nennt die Einträge, kein Backup/Zertifikat"
+mv "$DOCS_BACKUP_BIN" "$DOCS_BACKUP_BIN.x"; printf '#!/bin/sh\nexit 1\n' > "$DOCS_BACKUP_BIN"; chmod 755 "$DOCS_BACKUP_BIN"; mv_run ''; rc=$?; t $(( rc != 0 )) "Backup scheitert: Abbruch"; unveraendert "Backup-Fehler"
+! grep -q '^certbot' "$LOG"; t $(( $? == 0 )) "… kein Zertifikat ohne Backup"
+rm "$DOCS_BACKUP_BIN"; mv_run ''; rc=$?; t $(( rc != 0 )) "kein Backup-Programm: Abbruch"; unveraendert "kein Backup-Programm"
+mv "$DOCS_BACKUP_BIN.x" "$DOCS_BACKUP_BIN"
+mv_run cert; rc=$?; t $(( rc != 0 )) "Zertifikat scheitert: Abbruch"; unveraendert "Zertifikat-Fehler"
+# Fehler nach dem Umschalten: jedes Mal vollständig zurück
+touch "$T/sso.fail"; mv_run ''; rc=$?; rm -f "$T/sso.fail"; t $(( rc != 0 )) "SSO-Umstellung scheitert: Abbruch"; unveraendert "SSO-Fehler"
+for F in nginx gesund https weiterleitung; do
+    mv_run "$F"; rc=$?; t $(( rc != 0 )) "Fehler „$F“ nach dem Umschalten: Abbruch"; unveraendert "Fehler $F"
+    has "$OUT" 'Umzug wird zurückgedreht' && has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "… $F: zurückgedreht und Dienst neu gestartet"
+done
+has "$ARGV" 'docs-oidc\.php ensure --url=https://docs\.example\.org .*--alt-host=( |$)'; t $(( $? == 0 )) "Rückkehr: Anmeldung auf der Webseite wieder auf docs., ohne alte Adresse"
+# Abbruch mitten im Umzug (Neustart/Strom): nächster Lauf stellt zuerst wieder her
+docs_load; docs_move_snapshot; sed -i 's/docs\.example\.org/kaputt.example.org/' "$DOCS_CONF" "$DOCS_CFG/infra.js"
+MV_YES=0 mv_run ''; unveraendert "unterbrochener Umzug"
+has "$OUT" 'Umzug der Dokumente wurde unterbrochen'; t $(( $? == 0 )) "… wird gemeldet"
+
+# Erfolg
+mv_run ''; is "$?" 0 "Umzug läuft durch $(grep -E '^(DIE|WARN)' "$OUT" | head -3)"
+is "$DOCS_HOST/$DOCS_SANDBOX/$DOCS_ALT_HOST/$DOCS_ALT_SANDBOX" "cdocs.example.org/cdocs-sandbox.example.org/docs.example.org/docs-sandbox.example.org" "docs.conf: neu + früher"
+grep -q "origin: 'https://cdocs.example.org', sandboxOrigin: 'https://cdocs-sandbox.example.org'" "$DOCS_CFG/infra.js"; t $(( $? == 0 )) "infra.js auf die neuen Adressen"
+grep -qF "$KEY" "$DOCS_CFG/config.js"; t $(( $? == 0 )) "Admin-Schlüssel mit altem Namen bleibt eingetragen"
+has "$ARGV" 'docs-oidc\.php ensure --url=https://cdocs\.example\.org .*--alt-host=docs\.example\.org'; t $(( $? == 0 )) "Webseite: Weiterleitung der Anmeldung + frühere Adresse"
+[ -f "$DOCS_DATA/datastore/pad1" ] && [ ! -e "$DOCS_MOVE_DIR" ]; t $(( $? == 0 )) "Daten unangetastet, keine Reste"
+awk '/^BACKUP/{b=NR} /^certbot /{if(!c)c=NR} END{exit !(b && c && b<c)}' "$LOG"; t $(( $? == 0 )) "Backup VOR dem Zertifikat"
+has "$LOG" 'certbot .*--cert-name cdocs\.example\.org -d cdocs\.example\.org -d cdocs-sandbox\.example\.org'; t $(( $? == 0 )) "Zertifikat für beide neuen Namen"
+! has "$LOG" 'certbot .*--cert-name docs'; t $(( $? == 0 )) "alte Namen: ihr gemeinsames Zertifikat bleibt, wie es ist (gehört jetzt der Weiterleitung)"
+V=$DOCS_NGINX_DIR/sites-available/ghostnode-docs.conf; A=$DOCS_NGINX_DIR/sites-available/ghostnode-docs-alt.conf
+grep -q 'server_name cdocs.example.org cdocs-sandbox.example.org;' "$V" && grep -qF 'https://docs.example.org/blob/ ${gn_b}' "$V" && grep -qF 'add_header Content-Security-Policy $gn_docs_csp always;' "$V" && grep -c 'Strict-Transport-Security' "$V" | grep -qx 2; t $(( $? == 0 )) "nginx neu: CSP nur um https://<alt>/blob/ ergänzt, HSTS auch in der location"
+[ -L "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs-alt.conf" ] && grep -qF 'location ~ "^/blob/[0-9a-f]{2}/[0-9a-f]{32,128}$" {' "$A" && grep -qF 'proxy_pass http://127.0.0.1:18110$uri;' "$A" && grep -qF 'return 302 https://cdocs.example.org$request_uri;' "$A" && grep -qF 'return 302 https://cdocs-sandbox.example.org$request_uri;' "$A" && ! grep -q '301 https://cdocs' "$A" && grep -qF "add_header Content-Security-Policy \"default-src 'none'\" always;" "$A"; t $(( $? == 0 )) "nginx alt: nur Weiterleitung + /blob/<id>, überall default-src 'none'"
+! grep -qE 'return 30[12] \$|return 30[12] https?://\$(arg|http)' "$A"; t $(( $? == 0 )) "kein offener Redirect (Ziel nie aus der Anfrage)"
+for p in pad sheet code kanban drive file form slide whiteboard doc presentation diagram login register profile contacts ssoauth teams settings calendar poll; do
+    grep -E 'location ~ "\^/\(' "$A" | grep -q "[(|]$p[|)]" || { t 0 "Weiterleitung für /$p/ fehlt"; }
+done; t 1 "Weiterleitungs-Liste"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["url"]=="https://cdocs.example.org" and d["alt_host"]=="docs.example.org"' "$DOCS_STATE"; t $(( $? == 0 )) "Stand für die Zentrale: neue + frühere Adresse"
+# Wiederholung + update danach
+: > "$LOG"; mv_run ''; is "$?" 0 "Umzug wiederholt: nichts zu tun"; ! grep -q '^BACKUP\|^certbot' "$LOG"; t $(( $? == 0 )) "… ohne Backup/Zertifikat"
+NACH=$(ST); ( ARGS=(update); cmd_docs ) >/dev/null 2>&1; is "$(ST)" "$NACH" "docs update nach dem Umzug: unverändert"
+( ARGS=(status); cmd_docs ) > "$T/st.txt" 2>&1; grep -q 'Früher: *docs.example.org + docs-sandbox.example.org' "$T/st.txt"; t $(( $? == 0 )) "status zeigt die frühere Adresse"
+# „/“ der alten Adresse: mit Office GhostDocs in GhostCloud, sonst GhostPad. Liegt (von Hand) Collabora auf einem Ziel, kein Rückweg
+grep -qF 'location = / { return 302 https://cdocs.example.org/; }' "$A"; t $(( $? == 0 )) "ohne Office: / → GhostPad"
+printf "NC_HOST='cloud.example.org'\nNC_OFFICE='1'\nNC_OFFICE_HOST='office.example.org'\n" > "$CONF_DIR/nextcloud.conf"
+( docs_load; docs_alt_nginx ) >/dev/null 2>&1
+grep -qF 'location = / { return 302 https://cloud.example.org/apps/files/; }' "$A" && grep -q 'server_name docs.example.org;' "$A" && ! grep -q 'browser\|/cool\|hosting' "$A"; t $(( $? == 0 )) "mit Office: / → GhostCloud; docs. bleibt reine Weiterleitung (kein Collabora-Pfad)"
+printf "NC_OFFICE='1'\nNC_OFFICE_HOST='docs.example.org'\n" > "$CONF_DIR/nextcloud.conf"
+mv_run '' zurueck; rc=$?; t $(( rc != 0 )) "zurueck, solange Collabora auf docs. eingetragen ist: abgelehnt"; has "$OUT" 'nextcloud office aus'; t $(( $? == 0 )) "… mit dem nötigen Befehl"
+rm -f "$CONF_DIR/nextcloud.conf"
+# Fehler beim Rückweg → bleibt auf cdocs.
+( docs_load; docs_alt_nginx ) >/dev/null 2>&1; NACH=$(ST)
+mv_run weiterleitung zurueck; rc=$?; t $(( rc != 0 )) "Rückweg mit Fehler: Abbruch"; is "$(ST)" "$NACH" "… bleibt vollständig auf cdocs."
+mv_run '' zurueck; is "$?" 0 "umziehen zurueck läuft durch $(grep -E '^(DIE|WARN)' "$OUT" | head -3)"
+is "$DOCS_HOST/$DOCS_ALT_HOST" "docs.example.org/cdocs.example.org" "zurück auf docs.; cdocs. leitet jetzt weiter (dort hochgeladene Bilder bleiben erreichbar)"
+grep -q 'server_name docs.example.org docs-sandbox.example.org;' "$V" && grep -q 'server_name cdocs.example.org;' "$A" && grep -qF 'https://cdocs.example.org/blob/ ${gn_b}' "$V"; t $(( $? == 0 )) "… nginx entsprechend"
+mv_run ''; is "$?" 0 "danach erneut umziehen"; is "$DOCS_HOST" cdocs.example.org "… auf cdocs."
+( DOCS_WANT_HOST=x.example.org; DOCS_WANT_SANDBOX=x-sandbox.example.org; ARGS=(umziehen); YES=1; cmd_docs ) >/dev/null 2>&1; t $(( $? != 0 )) "dritte Adresse: abgelehnt (nur eine frühere wird weitergeleitet)"
+# entfernen + wieder einrichten behält die Adressen
+( YES=1; ARGS=(remove); cmd_docs ) >/dev/null 2>&1; [ ! -e "$A" ] && [ ! -e "$V" ]; t $(( $? == 0 )) "remove: auch der Weiterleitungs-Block ist weg"
+DOCS_HOST=''; DOCS_SANDBOX=''; docs_load; is "$DOCS_HOST/$DOCS_ALT_HOST" cdocs.example.org/docs.example.org "nach remove: Adressen (neu + früher) bleiben gemerkt"
+
+
+# ================= Abbruch mitten im Umzug: getrennte SSH-Verbindung (Terminal/Leitung zu) und Stromausfall (SIGKILL) nach JEDEM Schritt =================
+cat > "$T/abbruch.py" <<'PY'
+import os, pty, select, signal, subprocess, sys, time
+mode, halt, script, step = sys.argv[1:5]
+def warten(fd):
+    ende = time.time() + 60
+    while time.time() < ende and not os.path.exists(halt):
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if r:
+            try:
+                if not os.read(fd, 4096): break
+            except OSError: break
+    return os.path.exists(halt)
+if mode == 'leitung':
+    p = subprocess.Popen(['bash', script, step, mode], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+    da = warten(p.stdout.fileno()); p.stdout.close()
+    p.wait(timeout=90); print('halt' if da else 'kein-halt')
+else:
+    pid, fd = pty.fork()
+    if pid == 0: os.execvp('bash', ['bash', script, step, mode])
+    da = warten(fd)
+    if mode == 'strom': os.killpg(pid, signal.SIGKILL)
+    os.close(fd)                     # Terminal weg: SIGHUP an den Sitzungsleiter, jede weitere Ausgabe scheitert
+    if mode == 'gruppe': os.killpg(pid, signal.SIGHUP)   # so wie eine Login-Shell es an den laufenden Befehl weitergibt
+    ende = time.time() + 90
+    while time.time() < ende:
+        w, _ = os.waitpid(pid, os.WNOHANG)
+        if w: break
+        time.sleep(0.05)
+    else: os.killpg(pid, signal.SIGKILL); da = False
+    print('halt' if da else 'kein-halt')
+PY
+cat > "$T/kind.sh" <<'KIND'
+. "$(dirname "$0")/env.sh"
+HALT=$1; MODE=$2; H=$(dirname "$0")/halt
+ok() { echo "  OK $*"; }; warn() { echo "  WARN $*"; }; step() { echo "== $*"; }; die() { echo "DIE $*" >&2; exit 1; }
+halt() {   # nach dem Schritt $1 einmal stehen bleiben (Schritte des Umschaltens erst, wenn die Marke „offen“ liegt)
+    [ "$HALT" = "$1" ] && [ ! -e "$H" ] || return 0
+    case $1 in docs_dns|run_backup|docs_certbot) ;; *) [ -f "$DOCS_MOVE_DIR/offen" ] || return 0 ;; esac
+    : > "$H"
+    case $MODE in leitung|terminal) command sleep 1 ;; *) command sleep 30 ;; esac   # gruppe/strom: das Signal beendet den Schlaf
+    echo "weiter"; return 0
+}
+for f in docs_dns run_backup docs_certbot docs_move_snapshot docs_save docs_sso docs_write_cfg docs_move_tmp_vhost docs_nginx docs_alt_nginx docs_unit docs_restart docs_health docs_move_check docs_state; do
+    eval "__echt_$(declare -f "$f")"
+    eval "$f() { local r=0; __echt_$f \"\$@\" || r=\$?; halt $f; return \$r; }"
+done
+set -Eeuo pipefail
+trap 'echo "ERR-Trap" >&2' ERR
+YES=1; ARGS=(umziehen); cmd_docs
+echo FERTIG
+KIND
+neu_auf_docs() {   # saubere bestehende Installation auf docs. mit SSO
+    rm -rf "${DOCS_DIR:?}" "$DOCS_CONF" "$DOCS_CONF.entfernt" "$DOCS_NGINX_DIR" "$DOCS_LE_LIVE" "$DOCS_MOVE_DIR" "$DOCS_HISTORY" "$CONF_DIR/nextcloud.conf"
+    mkdir -p "$DOCS_LE_LIVE/docs.example.org"; echo x > "$DOCS_LE_LIVE/docs.example.org/fullchain.pem"; echo x > "$DOCS_LE_LIVE/docs.example.org/privkey.pem"
+    DOCS_HOST=''; DOCS_SANDBOX=''; MFAIL=''; DNSOK=1; WANT="web db cron"
+    ( DOCS_WANT_HOST=docs.example.org; DOCS_WANT_SANDBOX=docs-sandbox.example.org; ARGS=(install); cmd_docs ) >/dev/null 2>&1; docs_load
+}
+abbruch() {   # abbruch MODUS SCHRITT
+    rm -f "$T/halt"; : > "$DOCS_LOG"
+    { echo 'set +u'; declare -p $(compgen -v | grep -E '^(T|CONF|CONF_DIR|LOG|ARGV|OUT|WANT|DOMAIN|APP_USER|HAS_SYSTEMD|YES|NO_TLS|LE_EMAIL|FRONT|c_b|c_0|WEB_DIR|SECRET|CID|ACTIVE|NGINX_OK|HEALTH|DNSOK|MFAIL|PATH|DOCS_[A-Z_]+|STUB_[A-Z_0-9]+)$' | grep -v '^DOCS_WANT'); declare -f; } > "$T/env.sh"
+    python3 -I "$T/abbruch.py" "$1" "$T/halt" "$T/kind.sh" "$2"
+}
+export DOCS_MOVE_LOCK=$T/umzug.lock
+SCHRITTE="docs_dns run_backup docs_certbot docs_move_snapshot docs_save docs_sso docs_write_cfg docs_move_tmp_vhost docs_nginx docs_alt_nginx docs_unit docs_restart docs_health docs_move_check docs_state"
+neu_auf_docs; VOR=$(ST)
+grep -q "DOCS_HOST='docs.example.org'" "$DOCS_CONF"; t $(( $? == 0 )) "Abbruch-Tests: Ausgangslage auf docs."
+for MODUS in terminal gruppe leitung; do
+    for S_ in $SCHRITTE; do
+        [ "$MODUS" = leitung ] && case $S_ in docs_dns|docs_save|docs_write_cfg|docs_unit) continue ;; esac   # dieselben Wege, langsamer – Auswahl genügt
+        r=$(abbruch "$MODUS" "$S_"); is "$r" halt "$MODUS/$S_: Schritt erreicht"
+        is "$(ST)" "$VOR" "$MODUS weg nach $S_: alles wie vorher"
+        [ ! -e "$DOCS_MOVE_DIR/offen" ] && [ ! -e "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs-umzug.conf" ] && [ ! -e "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs-alt.conf" ]; t $(( $? == 0 )) "$MODUS/$S_: keine Reste, Rückbau vollständig"
+        case $S_ in docs_dns|run_backup|docs_certbot) ;; *) grep -q 'Zurückgedreht: die Dokumente laufen wieder unter https://docs.example.org' "$DOCS_LOG"; t $(( $? == 0 )) "$MODUS/$S_: Meldung im Protokoll (Terminal war weg)" ;; esac
+    done
+done
+
+# Stromausfall: nichts räumt auf – der nächste ändernde Befehl dreht zurück, BEVOR er etwas schreibt
+for S_ in docs_certbot docs_move_snapshot docs_save docs_sso docs_write_cfg docs_move_tmp_vhost docs_nginx docs_alt_nginx docs_unit docs_restart docs_health docs_move_check docs_state; do
+    neu_auf_docs; VOR=$(ST)
+    r=$(abbruch strom "$S_"); is "$r" halt "Strom/$S_: Schritt erreicht"
+    if [ "$S_" != docs_certbot ]; then
+        [ -f "$DOCS_MOVE_DIR/offen" ]; t $(( $? == 0 )) "Strom/$S_: Marke „offen“ liegt"
+        ( docs_load; docs_status ) > "$T/st.txt" 2>&1; grep -q 'Umzug UNTERBROCHEN' "$T/st.txt"; t $(( $? == 0 )) "Strom/$S_: status zeigt ihn"
+        : > "$OUT"; ( docs_check ); has "$OUT" 'Umzug unterbrochen'; t $(( $? == 0 )) "Strom/$S_: check zeigt ihn"
+        : > "$LOG"; ( docs_load; docs_sup_sync auto ) >/dev/null 2>&1; [ -f "$DOCS_MOVE_DIR/offen" ] && ! has "$LOG" 'svc stop'; t $(( $? == 0 )) "Strom/$S_: der stündliche Abgleich fasst nichts an"
+    fi
+    : > "$OUT"; ( ARGS=(update); cmd_docs ) >/dev/null 2>&1; docs_load
+    is "$(ST)" "$VOR" "Strom/$S_: ghostnode update dreht zurück (nie fertigstellen)"
+    [ ! -e "$DOCS_MOVE_DIR" ] && [ ! -e "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs-umzug.conf" ]; t $(( $? == 0 )) "Strom/$S_: keine Reste"
+    [ "$S_" = docs_certbot ] || { has "$OUT" 'zurückgedreht'; t $(( $? == 0 )) "Strom/$S_: update meldet es"; }
+    ( ARGS=(quota 777); cmd_docs ) >/dev/null 2>&1; docs_load; is "$DOCS_QUOTA_MB" 777 "Strom/$S_: danach Einstellung"
+    ( YES=1; ARGS=(umziehen); cmd_docs ) >/dev/null 2>&1; docs_load; is "$DOCS_HOST/$DOCS_QUOTA_MB" cdocs.example.org/777 "Strom/$S_: danach Umzug"
+    ( YES=1; ARGS=(umziehen zurueck); cmd_docs ) >/dev/null 2>&1; docs_load; is "$DOCS_HOST/$DOCS_QUOTA_MB" docs.example.org/777 "Strom/$S_: danach Rückweg, Einstellung bleibt"
+done
+# ein anderer ändernder Befehl als erstes nach dem Ausfall: erst zurück, dann anwenden – die neue Einstellung wird nie überschrieben
+neu_auf_docs; r=$(abbruch strom docs_nginx)
+( ARGS=(quota 888); cmd_docs ) >/dev/null 2>&1; docs_load
+is "$DOCS_HOST/$DOCS_QUOTA_MB/$([ -e "$DOCS_MOVE_DIR" ] && echo offen || echo zu)" docs.example.org/888/zu "Ausfall, dann quota: zuerst zurückgedreht, dann gespeichert"
+( ARGS=(update); cmd_docs ) >/dev/null 2>&1; docs_load; is "$DOCS_QUOTA_MB" 888 "… bleibt auch nach update"
+# Sperre: läuft der Umzug noch, fasst ihn niemand an
+neu_auf_docs; docs_move_snapshot; ( docs_move_lock && command sleep 3 ) & LP=$!; command sleep 0.5
+: > "$OUT"; ( ARGS=(quota 999); cmd_docs ) >/dev/null 2>&1; t $(( $? != 0 )) "laufender Umzug: ändernde Befehle lehnen ab"; [ -f "$DOCS_MOVE_DIR/offen" ]; t $(( $? == 0 )) "… und drehen ihn nicht zurück"
+wait "$LP"; rm -rf "${DOCS_MOVE_DIR:?}"
+
+# ---- Rückspielung ohne /etc/letsencrypt: Zertifikate der neuen UND der früheren Namen holen, sonst warnen
+neu_auf_docs; ( YES=1; ARGS=(umziehen); cmd_docs ) >/dev/null 2>&1; docs_load
+rm -rf "${DOCS_LE_LIVE:?}"; : > "$LOG"; : > "$OUT"; MFAIL=cert
+( ARGS=(install); cmd_docs ) >/dev/null 2>&1; has "$OUT" 'Frühere Adresse docs\.example\.org ohne Zertifikat'; t $(( $? == 0 )) "ohne Zertifikat der alten Namen (certbot scheitert): Warnung"
+: > "$OUT"; ( docs_check ); has "$OUT" 'Frühere Adresse docs\.example\.org ohne Zertifikat'; t $(( $? == 0 )) "… auch in check"
+( docs_load; docs_status ) > "$T/st.txt" 2>&1; grep -q 'docs.example.org ohne Zertifikat' "$T/st.txt"; t $(( $? == 0 )) "… und in status"
+MFAIL=''; : > "$LOG"; : > "$OUT"; ( ARGS=(install); cmd_docs ) >/dev/null 2>&1
+has "$LOG" 'certbot .*--cert-name docs\.example\.org -d docs\.example\.org -d docs-sandbox\.example\.org' && grep -q 'listen 443' "$DOCS_NGINX_DIR/sites-available/ghostnode-docs-alt.conf" && ! has "$OUT" 'Frühere Adresse .* ohne Zertifikat'; t $(( $? == 0 )) "nächster Lauf holt das fehlende Zertifikat, HTTPS der alten Namen ist wieder da"
 
 echo; [ "$FAILN" = 0 ] && echo "docs_root_test: $PASS ok, 0 Fehler" || { echo "docs_root_test: $PASS ok, $FAILN Fehler"; exit 1; }

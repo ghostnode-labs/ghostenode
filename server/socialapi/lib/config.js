@@ -25,7 +25,7 @@ const TTL = {   // Sekunden; Begründung in docs/social-api.md 4.7
     nitter:   { feed: 900, post: 1800, user: 3600, search: 900, autocomplete: 3600 },               // Grauzone (fremde Nitter-Instanzen): Listen 15 min, schont die Instanzen
 };
 const TTL_TAGS = 86400;   // Vorgabe für „tags“, wo die Zeile oben nichts sagt
-const UPSTREAM_PER_MIN = { reddit: 60, 'reddit-direkt': 30, 'reddit-app': 20, redditapis: 120, arcticshift: 60, openrss: 6, bluesky: 60, mastodon: 60, ghostsocials: 60, ghostpictures: 60, youtube: 60, x: 15, pixiv: 20, redgifs: 60, fxtwitter: 30, nitter: 30 };
+const UPSTREAM_PER_MIN = { reddit: 60, 'reddit-direkt': 30, 'reddit-app': 20, redditapis: 120, arcticshift: 60, openrss: 6, bluesky: 60, mastodon: 60, ghostsocials: 60, ghostpictures: 60, youtube: 60, 'youtube-feed': 120, x: 15, pixiv: 20, redgifs: 60, fxtwitter: 30, nitter: 30 };
 const TTL_MAX = 86400, STALE_MAX = 6 * 3600, NEG_TTL = 300;
 
 const int = (v, def, min, max) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };

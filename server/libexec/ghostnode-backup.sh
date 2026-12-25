@@ -45,6 +45,27 @@ mkdir -p "$D"
 # eigene Sperre: nie zwei Backups gleichzeitig (Rückgabe 75 = läuft schon, nichts getan)
 exec 9>/run/ghostnode-backup.lock
 flock -w 7200 9 || { echo "Backup läuft schon (Sperre /run/ghostnode-backup.lock) – nichts getan." >&2; exit 75; }
+# Drosselung (Vorfall 25.12.2026: Server blieb während eines Backups am Tag stehen): niedrige Priorität und höchstens GN_BACKUP_MBS MB/s Schreiben
+# (Vorgabe 80; 0 = ohne Grenze). Der laufende Prozess zieht dafür in einen eigenen systemd-Bereich um; MemoryHigh hält ungeschriebene Daten im RAM klein
+# (sonst steht das Archiv noch minutenlang nicht auf der Platte). Klappt der Umzug nicht, läuft das Backup ohne Grenze weiter – nie ohne Backup.
+gn_drossel() {   # gn_drossel MB/s → 0 = läuft im gedrosselten Bereich
+    local pol i u=ghostnode-backup-$$
+    [ -d /run/systemd/system ] && command -v busctl >/dev/null 2>&1 || return 1
+    for pol in "OOMPolicy s continue" ""; do   # ältere systemd-Fassungen kennen OOMPolicy bei Bereichen nicht
+        # shellcheck disable=SC2086   # $pol sind absichtlich mehrere Wörter
+        timeout -k 5 40 busctl --timeout=30 --quiet call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' \
+            "$u.scope" fail $((6 + ${#pol} / 18)) PIDs au 1 $$ CollectMode s inactive-or-failed CPUWeight t 20 IOWeight t 20 MemoryHigh t 4294967296 \
+            IOWriteBandwidthMax 'a(st)' 1 "$D" "$(($1 * 1000000))" $pol 0 >/dev/null 2>&1 </dev/null 9>&- || { u+=b; continue; }
+        for i in 1 2 3 4 5 6 7 8 9 10; do if grep -q "/$u\.scope" "${GN_CGROUP:-/proc/$$/cgroup}" 2>/dev/null; then return 0; fi; sleep 0.2; done   # erst melden, wenn der Umzug wirklich da ist
+        return 1
+    done
+    return 1
+}
+renice -n 15 -p $$ >/dev/null 2>&1 || true; ionice -c 2 -n 7 -p $$ >/dev/null 2>&1 || true
+GN_MBS=${GN_BACKUP_MBS:-80}; [[ "$GN_MBS" =~ ^[0-9]{1,5}$ ]] || GN_MBS=80
+if [ "$((10#$GN_MBS))" -gt 0 ] && [ "$D" = /var/backups/ghostnode ]; then
+    if gn_drossel "$((10#$GN_MBS))"; then echo "Backup gedrosselt: höchstens $((10#$GN_MBS)) MB/s Schreiben"; else echo "Backup läuft ohne Schreib-Grenze (systemd-Bereich nicht möglich)"; fi
+fi
 find "$D" "$DW" -maxdepth 1 -type d -name '.arbeit.*' -mtime +0 -exec rm -rf -- {} + 2>/dev/null || true
 find "$D" -maxdepth 1 -type f -name 'ghostnode-*.tmp' -mtime +0 -delete 2>/dev/null || true   # halbe Archive abgebrochener Läufe
 # Reste der alten Fassung (mktemp -d in /tmp): nur tmp.*-Ordner älter als 1 Tag – root-eigene mit Backup-Teilen, web-eigene mit halber SQLite-Kopie (webseite/) – sonst nichts
@@ -83,12 +104,15 @@ if [ "@WANT_WEB@" = 1 ]; then
     if [ "$GN_SQ" = 0 ]; then echo "SQLite-Kopie der Webseite: ok ($(tail -n 1 "$GN_SQ_LOG" | cut -c1-200))"
     else echo "SQLite-Kopie der Webseiten-Datenbank fehlgeschlagen: $(tail -n 3 "$GN_SQ_LOG" 2>/dev/null | tr '\n' ' ' | cut -c1-400)" >&2; SPIEGEL_FEHLER=3; fi
     rm -rf "$S" "$GN_SQ_LOG"; S=
+    # Lösch-Protokoll (Konto-Nummer + Zeitpunkte) mit seiner Kopie außerhalb der Webseite abgleichen, bevor data/ gesichert wird
+    if [ -x /usr/local/bin/ghostnode ]; then /usr/local/bin/ghostnode backup loeschprotokoll </dev/null 9>&- || echo "WARNUNG: Lösch-Protokoll nicht abgeglichen (ghostnode backup nachloeschen)" >&2; fi
     # data/idcheck: Ausweis-Kopien (verschlüsselt, höchstens 7 Tage) kommen nie ins Backup
     # data/albums/r, data/albums/t: vorgelegte Bilder zu Meldungen (befristet, für die Entscheidung) – nie vervielfältigen
     # data/cache: nur Zwischenspeicher (Bilder-/Feed-/Release-Cache, wird neu geholt) – nicht sichern; ändert sich laufend („file changed as we read it“)
+    # data/video-dl: heruntergeladene Videos (höchstens 24 Stunden, neu ladbar) – nie ins Backup
     # data/medien-box: Zwischenspeicher der Medien-Galerie (Kopien aus der eigenen Storage Box, entstehen neu) – nicht vervielfältigen
     # tar-Rückgabe 1 = eine Datei hat sich beim Lesen geändert (Archiv trotzdem vollständig lesbar) → nur Hinweis, kein Abbruch; ab 2 = echter Fehler
-    GN_TAR=0; tar --warning=no-file-changed -czf "$W/webseite-data.tar.gz" --exclude=data/idcheck --exclude=data/albums/r --exclude=data/albums/t --exclude=data/cache --exclude=data/medien-box -C "@WEB_DIR@" data $( [ -d "@WEB_DIR@/uploads" ] && echo uploads ) 2> "$W/.tar.err" || GN_TAR=$?
+    GN_TAR=0; tar --warning=no-file-changed -czf "$W/webseite-data.tar.gz" --exclude=data/idcheck --exclude=data/albums/r --exclude=data/albums/t --exclude=data/cache --exclude=data/medien-box --exclude=data/video-dl -C "@WEB_DIR@" data $( [ -d "@WEB_DIR@/uploads" ] && echo uploads ) 2> "$W/.tar.err" || GN_TAR=$?
     if [ "$GN_TAR" = 1 ]; then echo "Hinweis: webseite-data – Dateien haben sich beim Sichern geändert (Archiv gespeichert): $(head -n 3 "$W/.tar.err" | tr '\n' ' ' | cut -c1-300)" >&2
     elif [ "$GN_TAR" != 0 ]; then cat "$W/.tar.err" >&2; exit "$GN_TAR"; fi
     rm -f "$W/.tar.err"
@@ -101,6 +125,12 @@ for h in @CONF_DIR@/backup.d/*.sh; do [ -r "$h" ] && gn_vertraut "$h" "Backup-Ho
 GN_HOOKFEHLER=; for v in $(compgen -v); do case "$v" in *_BACKUP_FEHLER) if [ -n "${!v:-}" ] && [ "${!v}" != 0 ]; then GN_HOOKFEHLER="${GN_HOOKFEHLER:+$GN_HOOKFEHLER, }$v"; fi ;; esac; done
 # 📥 ohne etc/ghostnode/import: Token eines Cloud-Imports (US-Dienst) gehören nicht ins Archiv (ghostnode speicher import)
 tar -czf "$W/einstellungen.tar.gz" --exclude=etc/ghostnode/import -C / etc/ghostnode
+# Rückspiel-Test höchstens einmal im Monat: genau die Teile dieses Archivs, bevor verschlüsselt wird (danach kann der Server sie nicht mehr
+# öffnen). Ergebnis in ghostnode backup test status und in der Zentrale; ein Fehler ändert nichts am Backup selbst.
+if [ -x /usr/local/bin/ghostnode ]; then
+    # shellcheck disable=SC2046   # ohne ionice darf an der Stelle nichts stehen
+    timeout -k 60 3600 nice -n 19 $(command -v ionice >/dev/null 2>&1 && echo ionice -c3) /usr/local/bin/ghostnode backup test --teile="$W" --name="ghostnode-$T.tar" --monatlich </dev/null 9>&- || echo "WARNUNG: Rückspiel-Test mit Hinweisen (ghostnode backup test status)" >&2
+fi
 # 9.4: verschlüsselt an die öffentlichen age-Schlüssel in @BACKUP_RECIPIENTS@ (privater Schlüssel liegt nur offline bei der Besitzerin)
 GN_TMP=$(mktemp -p "$D" "ghostnode-$T.XXXXXX.tmp"); GN_TEILE=("$GN_TMP")   # eindeutiger Name; fürs Aufräumen, falls das Schreiben abbricht
 if [ -s "@BACKUP_RECIPIENTS@" ] && gn_vertraut "@BACKUP_RECIPIENTS@" "age-Empfänger – fremde Schlüssel könnten mitlesen, Backup bleibt lokal unverschlüsselt" && command -v age >/dev/null; then
@@ -112,7 +142,9 @@ else
     GN_ZIEL="$D/ghostnode-$T.tar"
     if ! tar -cf "$GN_TMP" -C "$W" .; then echo "FEHLER: Archiv nicht geschrieben (Platte voll?) – kein neues Backup." >&2; exit 2; fi
 fi
+if command -v sync >/dev/null && ! sync "$GN_TMP"; then echo "FEHLER: Archiv nicht auf die Platte geschrieben (Platte voll oder defekt?) – kein neues Backup." >&2; exit 2; fi   # erst melden, wenn es wirklich liegt
 mv -f "$GN_TMP" "$GN_ZIEL"
+sync "$D" 2>/dev/null || true   # auch der neue Name übersteht einen Ausfall
 chmod 600 "$D"/ghostnode-* 2>/dev/null || true
 GN_TEILE=()
 rm -rf "$W"; W=

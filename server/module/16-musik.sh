@@ -44,18 +44,74 @@ cmd_musik_login() {   # YouTube-Anmeldung für den Musik-Dienst (Google-Gerätec
     svc restart ghostnode-lavalink
     ok "YouTube-Anmeldung gespeichert (nur in $SECRETS und application.yml, beide nur für root/Dienst lesbar). Musik-Dienst neu gestartet."
 }
-setup_ytdlp() {   # yt-dlp + ffmpeg: Ausweichweg des Bots, wenn YouTube einen Titel über Lavalink verweigert (nur Streamen, nichts wird gespeichert)
-    step "YouTube-Ausweichweg (yt-dlp + ffmpeg)"
+# JavaScript-Laufzeit für yt-dlp (YouTube): Deno, feste Version mit SHA-256 (MIT, github.com/denoland/deno)
+DENO_VERSION=2.9.10
+DENO_SHA256_X86_64=8ce63c0f2940d01c56d01c24669876398f2308ace98791f0648e882e09cb2b63
+DENO_SHA256_AARCH64=1bd35139f9c0834e9b79d251584109cbe645954262f6378de313dae527d98e2c
+YTDLP_BIN=${YTDLP_BIN:-/usr/local/bin/yt-dlp}
+DENO_BIN=${DENO_BIN:-/usr/local/bin/deno}
+deno_version() { "$DENO_BIN" --version 2>/dev/null | awk 'NR==1 && $1=="deno" {print $2}' || true; }
+setup_deno() {   # Fehler = Warnung, eine vorhandene Version bleibt
+    local arch want t
+    arch=$(uname -m)
+    case "$arch" in x86_64) want=$DENO_SHA256_X86_64 ;; aarch64) want=$DENO_SHA256_AARCH64 ;; *) warn "Deno: keine geprüfte Fassung für $arch – YouTube geht eventuell nur eingeschränkt."; return 1 ;; esac
+    [ "$(deno_version)" != "$DENO_VERSION" ] || return 0
+    command -v python3 >/dev/null 2>&1 || { warn "Deno: python3 fehlt (zum Entpacken)."; return 1; }
+    t=$(mktemp -d) || return 1
+    if ! curl -fsSL -m 600 -o "$t/deno.zip" "https://github.com/denoland/deno/releases/download/v$DENO_VERSION/deno-$arch-unknown-linux-gnu.zip"; then
+        warn "Deno nicht ladbar (GitHub nicht erreichbar?) – übersprungen."
+    elif ! sha256_ok "$t/deno.zip" "$want"; then
+        warn "Deno: Prüfsumme falsch – nicht übernommen."
+    elif ! python3 -I -c 'import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extract("deno", sys.argv[2])' "$t/deno.zip" "$t" \
+        || ! cp "$t/deno" "$DENO_BIN.new" || ! chmod 755 "$DENO_BIN.new"; then
+        warn "Deno ließ sich nicht entpacken – übersprungen."
+    elif [ "$("$DENO_BIN.new" --version 2>/dev/null | awk 'NR==1 {print $2}')" != "$DENO_VERSION" ]; then
+        warn "Deno $DENO_VERSION startet hier nicht (glibc zu alt?) – übersprungen."
+    else
+        chown root:root "$DENO_BIN.new" 2>/dev/null || true
+        mv -f "$DENO_BIN.new" "$DENO_BIN" && ok "Deno $DENO_VERSION installiert (SHA-256 geprüft)"
+    fi
+    rm -rf "${t:?}"; rm -f "$DENO_BIN.new"
+    [ "$(deno_version)" = "$DENO_VERSION" ]
+}
+ytdlp_datei() {   # welche Datei der Ausgabe: das Python-Paket „yt-dlp“ braucht Python ≥ 3.11, sonst die eigenständige Fassung (bringt Python mit)
+    if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then echo yt-dlp; return 0; fi
+    case "$(uname -m)" in x86_64) echo yt-dlp_linux ;; aarch64) echo yt-dlp_linux_aarch64 ;; *) return 1 ;; esac
+}
+ytdlp_holen() {   # neueste Ausgabe laden bzw. aktualisieren – nur, was zur Prüfsummen-Liste SHA2-256SUMS derselben Ausgabe passt und startet; kein Selbst-Update
+    local tag base want t datei
+    datei=$(ytdlp_datei) || { warn "yt-dlp: für $(uname -m) braucht es Python ≥ 3.11 – nichts geändert."; [ -x "$YTDLP_BIN" ]; return; }
+    tag=$(gh_latest yt-dlp/yt-dlp)
+    if [[ "$tag" =~ ^[0-9][0-9.]+$ ]]; then base=https://github.com/yt-dlp/yt-dlp/releases/download/$tag
+    else base=https://github.com/yt-dlp/yt-dlp/releases/latest/download; fi
+    t=$(mktemp -d) || return 1
+    want=$(curl -fsSL -m 60 "$base/SHA2-256SUMS" 2>/dev/null | awk -v n="$datei" '$2==n {print $1; exit}' || true)
+    if ! [[ "$want" =~ ^[0-9a-fA-F]{64}$ ]]; then
+        warn "yt-dlp: Prüfsummen-Liste nicht ladbar (GitHub nicht erreichbar?) – nichts geändert."
+    elif [ -f "$YTDLP_BIN" ] && sha256_ok "$YTDLP_BIN" "$want"; then
+        :   # schon aktuell
+    elif ! curl -fsSL -m 600 -o "$t/yt-dlp" "$base/$datei"; then
+        warn "yt-dlp nicht ladbar – nichts geändert."
+    elif ! sha256_ok "$t/yt-dlp" "$want"; then
+        warn "yt-dlp: Prüfsumme falsch – nicht übernommen."
+    elif ! { cp "$t/yt-dlp" "$YTDLP_BIN.new" && chmod 755 "$YTDLP_BIN.new"; }; then
+        warn "yt-dlp ließ sich nicht ablegen."
+    elif [ -z "$("$YTDLP_BIN.new" --version 2>/dev/null || true)" ]; then
+        warn "yt-dlp: die neue Fassung startet hier nicht – die vorhandene bleibt."
+    else
+        mv -f "$YTDLP_BIN.new" "$YTDLP_BIN" || warn "yt-dlp ließ sich nicht ablegen."
+    fi
+    rm -rf "${t:?}"; rm -f "$YTDLP_BIN.new"
+    [ -x "$YTDLP_BIN" ]
+}
+setup_ytdlp() {   # yt-dlp + ffmpeg + Deno: Ausweichweg des Bots, wenn YouTube einen Titel über Lavalink verweigert (nur Streamen, nichts wird gespeichert)
+    step "YouTube-Ausweichweg (yt-dlp + ffmpeg + Deno)"
     command -v ffmpeg >/dev/null 2>&1 || install_quiet ffmpeg || warn "ffmpeg ließ sich nicht installieren – yt-dlp läuft trotzdem (ohne Umwandlung)."
     command -v python3 >/dev/null 2>&1 || install_quiet python3 || { warn "python3 fehlt – yt-dlp übersprungen."; return 1; }
-    local b=/usr/local/bin/yt-dlp
-    if [ -x "$b" ]; then
-        "$b" -U >/dev/null 2>&1 || true   # offizielles Selbst-Update (GitHub-Release von yt-dlp)
-    else
-        curl -fsSL -m 120 -o "$b.new" https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp && chmod 755 "$b.new" && mv -f "$b.new" "$b" || { rm -f "$b.new"; warn "yt-dlp nicht ladbar (GitHub nicht erreichbar?) – übersprungen."; return 1; }
-    fi
-    local v; v=$("$b" --version 2>/dev/null || true)
-    [ -n "$v" ] || { warn "yt-dlp startet nicht (python3 ≥ 3.9 nötig)."; return 1; }
+    setup_deno || true
+    ytdlp_holen || { warn "yt-dlp fehlt – übersprungen."; return 1; }
+    local v; v=$("$YTDLP_BIN" --version 2>/dev/null || true)
+    [ -n "$v" ] || { warn "yt-dlp startet nicht (Python ≥ 3.11 oder die eigenständige Fassung nötig – ghostnode update)."; return 1; }
     # Optional: Cookies eines Zweit-Kontos (Netscape-Format) – nur auf dem Server, nie in Git
     if [ -f "$CONF_DIR/yt-cookies.txt" ]; then chmod 600 "$CONF_DIR/yt-cookies.txt"; ok "yt-dlp nutzt die Cookies aus $CONF_DIR/yt-cookies.txt"; fi
     ok "yt-dlp $v$(command -v ffmpeg >/dev/null 2>&1 && echo " · ffmpeg $(ffmpeg -version 2>/dev/null | head -1 | awk '{print $3}')")"

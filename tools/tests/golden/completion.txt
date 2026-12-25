@@ -1,4 +1,4 @@
-<anfang> => admin-geraet agent-2fa avatare backup bann bericht bot bungie certs check cli cloud code crons darkroom desktop dns docs fdroid firewall freigabe gamehub gchat ghostlive help instagram install links lockdown login loginip logs mail mailcow mastodon matrix mcp medien-ablage medien-box migrate motd movie musik-login nextcloud nitter olddb pelican pixelfed pma postfach push rootadmin script scriptload scripts search secrets socialapi speicher sshkey superadmin superuser sylvan tempo translate ui-katalog ui-status update usedb versionen videocheck voice vpn waechter webcache wings zugang zweitdomain
+<anfang> => admin-geraet agent-2fa avatare backup bann bericht bot bungie certs check cli cloud code crons darkroom desktop dns docs fdroid firewall freigabe gamehub gchat ghostlive help instagram install links lockdown login loginip logs mail mailcow mastodon matrix mcp medien-ablage medien-box migrate motd movie musik-login nextcloud nitter olddb pelican pixelfed pma postfach push rootadmin script scriptload scripts search secrets socialapi speicher sshkey superadmin superuser sylvan tempo translate ui-katalog ui-status update usedb versionen video-dl videocheck voice vpn waechter webcache wings zugang zweitdomain
 admin-geraet => liste neu sperren
 admin-geraet liste => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 admin-geraet neu => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
@@ -70,7 +70,7 @@ dns sekundaer =>
 dns status => 
 dns uebernehmen => 
 dns zone => 
-docs => admin einstellungen install logs office quota remove sso status supporter theme update
+docs => admin einstellungen install logs office quota remove sso status supporter theme umziehen update
 docs admin => 
 docs einstellungen => 
 docs install => 
@@ -82,6 +82,7 @@ docs sso =>
 docs status => 
 docs supporter => 
 docs theme => 
+docs umziehen => 
 docs update => 
 fdroid => aus init status update
 fdroid aus => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
@@ -113,13 +114,22 @@ gchat einrichten => --datei= --daten-loeschen --db= --email= --files= --force --
 gchat entfernen => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 gchat status => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 gchat update => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
-ghostlive => check install logs remove senden start status stop update
+ghostlive => check install logs remove schluessel senden start status stop update
 ghostlive check => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 ghostlive install => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 ghostlive logs => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 ghostlive remove => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
+ghostlive schluessel => loeschen neu status
+ghostlive schluessel loeschen => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
+ghostlive schluessel neu => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
+ghostlive schluessel status => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 ghostlive senden => an aus
-ghostlive senden an => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
+ghostlive senden an => 12 2 4 8 unbegrenzt
+ghostlive senden an 12 => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
+ghostlive senden an 2 => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
+ghostlive senden an 4 => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
+ghostlive senden an 8 => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
+ghostlive senden an unbegrenzt => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 ghostlive senden aus => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 ghostlive start => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 ghostlive status => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
@@ -591,6 +601,8 @@ versionen => liste pruefen update
 versionen liste => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 versionen pruefen => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 versionen update => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
+video-dl => status
+video-dl status => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 videocheck => an aus status test
 videocheck an => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen
 videocheck aus => --datei= --daten-loeschen --db= --email= --files= --force --fqdn= --from= --kommentar= --neu --no-tls --only= --panel= --ports= --rolle=panel --rolle=social --rolle=wings --skip= --src-db= --src-port= --src-user= --unsigned --update-check=an --update-check=aus --von= --warten= --yes --zugang-loeschen

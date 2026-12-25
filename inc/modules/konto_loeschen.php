@@ -90,7 +90,8 @@ const KL_REGELN = [
     'site.invites' => [['n', 'created_by', ['created_by' => '@']]],
     'site.kofi_codes' => [['u', 'user_id', null]], 'site.kofi_members' => [['u', 'user_id', null]],
     'site.kofi_pending' => [['u', 'user_id', null], ['u', 'done_by', ['done_by' => 0]]],
-    'site.mail_app_pw' => [['u', 'user_id', null]], 'site.medien_ablage' => [['u', 'user_id', null]], 'site.medien_box_hidden' => [['u', 'by_id', ['by_id' => 0]]], 'site.mail_submit_log' => [['u', 'user_id', null]], 'site.mailcow_imap' => [['u', 'user_id', null]],
+    'site.mail_app_pw' => [['u', 'user_id', null]], 'site.medien_ablage' => [['u', 'user_id', null]], 'site.medien_box_hidden' => [['u', 'by_id', ['by_id' => 0]]], 'site.video_dl' => [['u', 'user_id', null]], 'site.yt_subs' => [['u', 'user_id', null]], 'site.yt_blocks' => [['u', 'user_id', null]], 'site.mail_submit_log' => [['u', 'user_id', null]], 'site.mailcow_imap' => [['u', 'user_id', null]],
+    'site.planer_accounts' => [['u', 'user_id', null]], 'site.planer_plans' => [['u', 'user_id', null]], 'site.planer_feeds' => [['u', 'user_id', null]],
     'site.mcc_actions' => [['u', 'user_id', null]], 'site.mcc_codes' => [['u', 'user_id', null]], 'site.mcc_tokens' => [['u', 'user_id', null]],
     'site.mkt_assets' => [['u', 'owner', null]], 'site.mkt_packages' => [['u', 'owner', null]],
     'site.mkt_ratings' => [['u', 'user_id', null]], 'site.mkt_scene_keys' => [['u', 'user_id', null]], 'site.mkt_seller_badge' => [['u', 'user_id', null], ['c', 'vrc_id', null]],
@@ -263,6 +264,8 @@ const KL_BLEIBT = [
     'site.vrcg_account.display_name' => 'Dienstkonto der VRChat-Gruppe',
     'site.vrcg_requests.display_name' => 'Zeile wird über vrc_user gelöscht',
     'site.voiceweb_tokens.channel_id' => 'Sprachkanal, keine Person',
+    'site.yt_subs.channel_id' => 'YouTube-Kanal (öffentlich), kein Konto – die Zeile geht über user_id',
+    'site.yt_channels.channel_id' => 'gemeinsamer Zwischenspeicher öffentlicher Kanal-Listen, kein Konto-Bezug (Aufräumen nach 7 Tagen ohne Abo)',
     'site.voice_locks' => 'Sanktion (Sprach-Sperre): aktive bleiben, abgelaufene und „von wem“ räumt der Schritt „sprachsperren“',
     'site.voice_presence.channel_id' => 'Sprachkanal, keine Person', 'site.voice_commands.channel_id' => 'Sprachkanal, keine Person',
     'site.tg_links.username' => 'Zeile wird über user_id gelöscht',
@@ -297,7 +300,7 @@ const KL_BLEIBT = [
 
 /** Persönliche Einträge in „settings“: Schlüssel = Vorsilbe + Konto-Nummer ('vrc_last_' räumt gid_forget_user auf) */
 const KL_EINSTELLUNGEN = ['vrc_cal_refresh_', 'vrc_ics_', 'push_prefs_', 'push_ev_', 'push_last_', 'push_cle_', 'push_batt_', 'nsfw_x_', 'nsfw_favs_',
-    'nsfw_saved_', 'nsfw_reddit_', 'nsfw_age_', 'media_mode_', 'media_owner_filter_', 'inbox_push_', 'gp_prefs_', 'totp_last_', 'rec_unsaved_', 'widget_state_', 'widgets_layout_u', 'widgets_mine_u', 'az18_'];
+    'nsfw_saved_', 'nsfw_reddit_', 'nsfw_age_', 'media_mode_', 'media_owner_filter_', 'yt_prefs_', 'inbox_push_', 'gp_prefs_', 'totp_last_', 'rec_unsaved_', 'widget_state_', 'widgets_layout_u', 'widgets_mine_u', 'az18_'];
 
 /** Schritte, die ihre Dateien/Nebenwirkungen über Tabellen finden: scheitert einer, lässt der Durchlauf diese Tabellen bis zum Nachholen stehen */
 const KL_WEGWEISER = ['alben' => 'vrchat.album_', 'discord' => 'site.dcs_', 'creator' => 'site.creator_', 'avatarbasen' => 'site.ab_', 'rueckmeldungen' => 'site.feedback_',
@@ -332,7 +335,88 @@ function konto_loeschen(array $u): array {
         $job['pub'] = $job['pub'] !== '' ? $job['pub'] : (string)($alt['pub'] ?? ''); $job['sozial'] = $soz || !empty($alt['sozial']); $job['versuche'] = (int)($alt['versuche'] ?? 0);
     }
     kl_merken($job);   // vor der ersten Änderung: bricht der Aufruf ab, holt die Aufgabe alles nach
+    kl_protokoll_schreiben($uid, (string)$job['seit']);
     return kl_lauf($job, array_keys(kl_schritte()));
+}
+
+// ---------- Lösch-Protokoll: eine Rückspielung aus dem Backup darf gelöschte Konten nicht unbemerkt zurückbringen (Art. 17) ----------
+// Je Löschung eine Angabe außerhalb der Datenbank: data/loeschprotokoll/<Konto-Nummer>-<Zeitpunkt> mit dem Anlage-Zeitpunkt des Kontos.
+// Nur Nummer und Zeitpunkte – keine Namen, keine Adressen. Der Anlage-Zeitpunkt unterscheidet das gelöschte Konto von einem neuen mit derselben
+// Nummer (nach einer Rückspielung möglich). Aufbewahrt, solange Backups leben (kl_protokoll_frist), ohne Server-Angaben 400 Tage.
+const KL_PROTOKOLL_TAGE = 400;
+const KL_PROTOKOLL_MIN = 100;
+function kl_protokoll_dir(): string { return DATA_DIR . '/loeschprotokoll'; }
+/** plausibel? Nummer im 32-Bit-Bereich, Anlage lesbar, Lösch-Zeitpunkt nicht vor der Anlage (1 Tag Spielraum) und nicht in der Zukunft */
+function kl_protokoll_ok(string $uid, string $zeit, string $seit): bool {
+    if (!preg_match('/^[1-9][0-9]{0,9}$/', $uid) || (int)$uid > 2147483647 || !preg_match('/^[1-9][0-9]{8,11}$/', $zeit)) return false;
+    if (!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/', $seit) || ($an = strtotime($seit)) === false) return false;
+    return (int)$zeit >= $an - 86400 && (int)$zeit <= time() + 86400;
+}
+/**
+ * Aufbewahrungsfrist in Tagen. $server = längste Aufbewahrung der Server- bzw. Cloud-Backups (vom Root-Skript), dazu so lange, wie die
+ * eigenen Backups der Webseite leben (Anzahl × Abstand, mindestens das Alter des ältesten vorhandenen – z. B. nach pausierten Aufgaben
+ * oder bei einem von Hand abgelegten ZIP), plus 7 Tage; mindestens 100 Tage.
+ */
+function kl_protokoll_frist(int $server): int {
+    $web = (int)ceil(max(1, (int)setting('backup_keep', '7')) * max(5, (int)setting('task_backup_every', '1440')) / 1440);
+    foreach (glob(DATA_DIR . '/backups/*.zip') ?: [] as $f) {
+        $alt = (int)@filemtime($f);   // kopierte Dateien wirken frisch: ein älteres Datum im Namen zählt
+        if (preg_match('/_(20\d\d-\d\d-\d\d)_/', basename($f), $m) && ($n = strtotime($m[1])) !== false) $alt = min($alt, $n);
+        $web = max($web, (int)ceil((time() - $alt) / 86400));
+    }
+    return max(KL_PROTOKOLL_MIN, $server + $web + 7);
+}
+/** Eintrag anlegen (atomar, nur für den Web-Benutzer lesbar); ein Fehler hält die Löschung nie auf, steht aber im Fehlerprotokoll */
+function kl_protokoll_schreiben(int $uid, string $seit, ?int $zeit = null): bool {
+    $zeit = $zeit ?? time();
+    if (!kl_protokoll_ok((string)$uid, (string)$zeit, $seit)) { error_log('konto_loeschen: Lösch-Protokoll ohne Eintrag (#' . $uid . ') – Angaben unplausibel (Anlage-Zeitpunkt des Kontos prüfen)'); return false; }
+    $dir = kl_protokoll_dir(); $f = $dir . '/' . $uid . '-' . $zeit;
+    if (is_file($f)) return true;
+    if (!is_dir($dir) && @mkdir($dir, 0700, true)) @chmod($dir, 0700);
+    $tmp = $f . '.' . bin2hex(random_bytes(4)) . '.neu';
+    if (@file_put_contents($tmp, $seit) === false || !@chmod($tmp, 0600) || !@rename($tmp, $f)) { @unlink($tmp); error_log('konto_loeschen: Lösch-Protokoll nicht beschreibbar (#' . $uid . ')'); return false; }
+    return true;
+}
+/** alle Einträge → [['uid', 'zeit', 'seit'], …] */
+function kl_protokoll_lesen(): array {
+    $out = [];
+    foreach (glob(kl_protokoll_dir() . '/*-*') ?: [] as $f) {
+        if (!preg_match('/^([0-9]+)-([0-9]+)$/', basename($f), $m) || is_link($f) || !is_file($f)) continue;
+        $seit = trim((string)@file_get_contents($f, false, null, 0, 40));
+        if (kl_protokoll_ok($m[1], $m[2], $seit)) $out[] = ['uid' => (int)$m[1], 'zeit' => (int)$m[2], 'seit' => $seit];
+    }
+    return $out;
+}
+/** abgelaufene Einträge entfernen → Anzahl */
+function kl_protokoll_aufraeumen(int $tage, ?int $jetzt = null): int {
+    $grenze = ($jetzt ?? time()) - max(KL_PROTOKOLL_MIN, $tage) * 86400; $n = 0;
+    foreach (kl_protokoll_lesen() as $e) if ($e['zeit'] < $grenze && @unlink(kl_protokoll_dir() . '/' . $e['uid'] . '-' . $e['zeit'])) $n++;
+    return $n;
+}
+/**
+ * Nachlöschlauf: steht ein protokolliertes Konto wieder in der Datenbank (Rückspielung), wird es erneut gelöscht.
+ * $mehr: weitere Einträge (Kopie außerhalb der Webseite), falls data/ sie nicht (mehr) hat.
+ * → ['eintraege' => n, 'gefunden' => [Nummern], 'geloescht' => [Nummern], 'offen' => [Nummern]]; $nurPruefen ändert nichts
+ */
+function kl_nachloeschen(bool $nurPruefen = false, array $mehr = []): array {
+    $out = ['eintraege' => 0, 'gefunden' => [], 'geloescht' => [], 'offen' => []];
+    $q = site_db()->prepare('SELECT created_at FROM users WHERE id = ?'); $max = 0; $alle = [];
+    foreach (array_merge(kl_protokoll_lesen(), $mehr) as $e) $alle[$e['uid'] . '-' . $e['zeit']] = $e;
+    foreach ($alle as $e) {
+        $out['eintraege']++; $max = max($max, $e['uid']);
+        $q->execute([$e['uid']]); $da = $q->fetchColumn(); $q->closeCursor();
+        if ($da === false || (string)$da !== $e['seit'] || in_array($e['uid'], $out['gefunden'], true)) continue;
+        $out['gefunden'][] = $e['uid'];
+        if ($nurPruefen) continue;
+        if (kl_verboten($e['uid'])) { $out['offen'][] = $e['uid']; continue; }
+        try { $u = user_load($e['uid']); $rest = $u ? konto_loeschen($u) : []; }
+        catch (Throwable $x) { error_log('kl_nachloeschen #' . $e['uid'] . ': ' . $x->getMessage()); $rest = ['fehler']; }
+        $out[$rest ? 'offen' : 'geloescht'][] = $e['uid'];
+        log_event('system', 'Konto nach Rückspielung erneut gelöscht', ['actor' => 'System', 'target' => kl_pseudonym($e['uid']), 'level' => $rest ? 'warn' : 'info', 'result' => $rest ? 'fehler' : 'ok']);
+    }
+    // gelöschte Nummern nie neu vergeben, auch wenn die eingespielte Datenbank sie noch nicht kannte
+    if (!$nurPruefen && $max > 0) { auth_users_hwm(); auth_users_hwm_raise($max); }
+    return $out;
 }
 
 /** So lange gilt ein begonnener Lauf (offen = []) als noch arbeitend; danach übernimmt ihn die Aufgabe „cleanup“ */
@@ -475,10 +559,12 @@ function kl_schritte(): array {
         'ghostdrop' => $mod('upload.php', 'upl_delete_user'),
         'ghostlinks' => $mod('ghostlinks.php', 'gl_delete_user'),
         'ghosttranslate' => $mod('ghosttranslate.php', 'gt_delete_user'),
+        'bahn' => $mod('bahn.php', 'bahn_delete_user'),
         'ghostlive' => $mod('ghostlive.php', 'glive_delete_user'),
         'ghostgames' => $mod('gamehub.php', 'gh_delete_user'),
         'ghostmovie' => $mod('ghostmovie_lib.php', 'mv_delete_user'),
         'ghostpush' => $mod('ghostpush.php', 'gpush_delete_user'),
+        'ghostplaner' => $mod('conplan.php', 'con_delete_user'),
         'ausweis' => $mod('idcheck.php', 'idc_delete_user'),
         'uhr' => $mod('watchpet.php', 'wp_delete_user'),
         'chat18' => $mod('chat18.php', 'ch18_delete_user'),
@@ -497,6 +583,8 @@ function kl_schritte(): array {
         'einstellungen' => function ($x) {
             $st = site_db()->prepare('DELETE FROM settings WHERE key = ?'); $c = &setting_cache();
             foreach (KL_EINSTELLUNGEN as $p) { $st->execute([$p . $x['uid']]); unset($c[$p . $x['uid']]); }
+            require_once __DIR__ . '/../core/userperms.php';
+            uperm_grey_forget((int)$x['uid'], array_merge((array)($x['namen'] ?? []), [(string)$x['name']]), kl_pseudonym((int)$x['uid']));
             foreach ($x['cids'] as $v) { $st->execute(['nx_priv_' . $v]); unset($c['nx_priv_' . $v]); }
             if ($x['name'] !== '') auth_account_clear($x['name']);
             auth_2fa_clear((int)$x['uid']);
@@ -659,6 +747,7 @@ function kl_club_weg(PDO $db, int $cid, array $have): void {
 /** Eigene Inhalte mit Dateien bzw. Kind-Zeilen: Marktplatz, Wettbewerbe, Tutorials, OAuth-Apps, Furry-Hub-Bilder, Poster */
 function kl_inhalte(array $x): void {
     $uid = $x['uid']; $db = site_db(); $u = [$uid];
+    if (kl_ids($db, 'video_dl', 'user_id', $u)) { require_once __DIR__ . '/video_dl.php'; vd_purge_user((int)$uid); }   // Video-Downloads samt Dateien
     if ($ids = kl_ids($db, 'mkt_assets', 'owner', $u)) {
         require_once __DIR__ . '/market2.php';
         foreach (kl_ids($db, 'mkt_assets', 'owner', $u, 'preview') as $f) if ((string)$f !== '') @unlink(mkt_asset_dir() . '/' . basename((string)$f));

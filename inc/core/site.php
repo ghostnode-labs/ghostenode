@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 36;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate
+const SITE_SCHEMA_VERSION = 42;   // 17: Regel-Zentrale, 18: 🛡 GhostVPN, 19: GhostID-Zugang (community.use), 20: 🔞 Ghost18 (E0), 21: öffentliche GhostID-Kennung, 22: 🔞 Ghost18-Tresor (E2), 23: 🔞 Ghost18 Profil/Teilen (E3), 24: 🔞 Ghost18-Fernsteuerung (E5), 25: Regel-Übersetzungen, 26: Anmeldung mit Telegram, 27: 🔞 *** Telegram-Freischaltung, 28: Team-Postfächer, 29: Konto-Schutz (Reifezeit, „Das war ich nicht“), 30: Medien-Ablage, 31: einzelne Rechte je Konto, 32: 🔞 Medien-Quelle aus dem eigenen Speicher, 33: GhostPush, 34: GhostLinks, 35: GhostPush für Mitglieder, 36: GhostTranslate, 37: Medien-Ablage mit Unterordner, 38: Video-Downloader, 39: GhostMedia YouTube-Abos/Sperrliste, 41: GhostPlaner Bahn (40 liegt in einem anderen Zweig), 42: GhostPlaner-Pläne je Konto
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -24,8 +24,8 @@ const PERMISSIONS = [
     'social.access'          => ['GhostSocials (social.<domain>): mit der GhostID anmelden (legt beim ersten Mal ein Konto an) – die Webseite prüft das Recht bei jeder Anmeldung und über die Server-Schnittstelle sozapi.php', 'Verwaltung'],
     'federation.moderate'    => ['GhostSocials: Föderation moderieren (fremde Server sperren/begrenzen, Meldungen) – wirkt nur mit eingerichteter 2FA', 'Verwaltung'],
     'social.moderate'        => ['GhostSocials: Moderator-Rolle in Mastodon (Meldungen, Sperren, Konten prüfen) – gleicht der Root-Agent für verknüpfte Konten ab', 'Verwaltung'],
-    'docs.access'            => ['GhostPad (CryptPad, docs.<domain>): mit der GhostID anmelden + Widget „Dokumente“ – Inhalte Ende-zu-Ende-verschlüsselt, GhostNode kann sie nicht lesen', 'Community'],
-    'cloud.access'           => ['GhostCloud (Nextcloud, cloud.<domain>): mit der GhostID anmelden – Dateien, Kalender, Kontakte (legt beim ersten Mal ein Nextcloud-Konto an – Kennung = Konto-Nummer, angezeigt der GhostNode-Name –, nie mit Admin-Rechten; ohne Recht wird es deaktiviert)', 'Community'],
+    'docs.access'            => ['GhostPad (CryptPad, cdocs.<domain>): mit der GhostID anmelden + Widget „Dokumente“ – Inhalte Ende-zu-Ende-verschlüsselt, GhostNode kann sie nicht lesen', 'Community'],
+    'cloud.access'           => ['GhostCloud (Nextcloud, cloud.<domain>): mit der GhostID anmelden – Dateien, Kalender, Kontakte (legt beim ersten Mal ein Nextcloud-Konto an – Kennung = Konto-Nummer, angezeigt der GhostNode-Name –, nie mit Admin-Rechten; ohne Recht wird es deaktiviert). Ist Office an, gehört GhostDocs dazu (docs.<domain>, Server verarbeitet die Dokumente lesbar)', 'Community'],
     'pixelfed.access'        => ['GhostPictures (Pixelfed, pixel.<domain>): mit der GhostID anmelden (legt beim ersten Mal ein Pixelfed-Konto an – Kennung = Konto-Nummer) – jugendfrei, nie mit Admin-Rechten; ohne Recht wird das Konto dort deaktiviert', 'Community'],
     'chat.access'            => ['GhostChat (Matrix-Chat, chat.<domain>): mit der GhostID anmelden (legt beim ersten Mal ein Chat-Konto @name:<domain> an – Kennung = Konto-Nummer) – Gruppenchats und Direktnachrichten, Ende-zu-Ende-verschlüsselt, jugendfrei, nie mit Admin-Rechten; ohne Recht wird das Konto dort gesperrt', 'Community'],
     'chat.create'            => ['GhostChat: Räume und Spaces erstellen (Direktnachrichten gehen auch ohne) – kommt nie automatisch, auch nicht über Admin-Rollen oder RootAdmin; nur die Besitzerin hat es immer und schaltet es je Rolle an. Ohne Recht lehnt der Chat-Server das Anlegen ab', 'Community'],
@@ -48,7 +48,10 @@ const PERMISSIONS = [
     'ghostlinks.create'      => ['GhostLinks: eigene Kurzlinks anlegen und verwalten (links.php) – kommt nie von selbst über Systemrollen; Besitzerin/RootAdmin vergeben es einzeln oder je Rolle', 'Community'],
     'ghosttranslate.use'     => ['GhostTranslate (uebersetzer.php): Texte übersetzen – nur, was man selbst abschickt; gemeinsames Zeichenkontingent mit Tagesgrenze', 'Community'],
     'ghosttranslate.manage'  => ['GhostTranslate verwalten (Zentrale): ein- und ausschalten, Monats- und Tagesgrenze, Zwischenspeicher, Verbrauch – nie der Schlüssel, protokolliert', 'Community'],
+    'planer.use'             => ['GhostPlaner nutzen: eigene Pläne, Kosten, Aufgaben und Bahn-Suche', 'Community'],
     'search.use'             => ['GhostSearch: eigene Suche (search.<domain>) – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins', 'Community'],
+    'media.dl_twitch'        => ['Video-Downloader: Twitch-VODs und Clips herunterladen – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins', 'Community'],
+    'media.dl_youtube'       => ['Video-Downloader: YouTube-Videos herunterladen (nur frei lizenzierte oder von Kanälen mit Erlaubnis) – nur als Einzelfreigabe der Besitzerin je Konto, nie über eine Rolle und nie von selbst für RootAdmins', 'Community'],
     'ghostlinks.manage'      => ['GhostLinks moderieren (Zentrale): Meldungen, Links und Konten sperren, Ziele freigeben, Sperrliste – nur mit Zwei-Faktor-Anmeldung, protokolliert', 'Community'],
     'live.stream'            => ['GhostLive (live.php): selbst live senden – Sendefenster öffnen und Stream-Schlüssel holen (nur mit Zwei-Faktor-Anmeldung). Nur einzeln je Konto, nie über Rollen; nur Besitzerin/RootAdmin vergeben es', 'Community'],
     'live.moderate'          => ['GhostLive moderieren (Zentrale): laufende Sendung beenden und Not-Stopp – nur mit Zwei-Faktor-Anmeldung, protokolliert', 'Community'],
@@ -155,6 +158,8 @@ const PERMISSION_META = [
     'community.use' => ['community', '🫂'],
     'push.use' => ['konto', '🔔'],
     'search.use' => ['dienste', '🔎'],
+    'media.dl_twitch' => ['dienste', '⬇'],
+    'media.dl_youtube' => ['dienste', '⬇'],
     'contests.create' => ['community', '🏆'],
     'tutorials.write' => ['community', '✍'],
     'market.submit' => ['community', '📦'],
@@ -170,6 +175,7 @@ const PERMISSION_META = [
     'ghostlinks.manage' => ['moderation', '🔗'],
     'ghosttranslate.use' => ['dienste', '🌍'],
     'ghosttranslate.manage' => ['dienste', '🌍'],
+    'planer.use' => ['dienste', '🚆'],
     'live.stream' => ['dienste', '🔴'],
     'live.moderate' => ['moderation', '🔴'],
     'roadmap.edit' => ['inhalte', '🗺'],
@@ -1385,6 +1391,94 @@ function site_migrate(PDO $db): void {
             CREATE INDEX IF NOT EXISTS idx_gt_cache_expires ON gt_cache(expires);
         ");
     }
+    if ($version < 37 && !in_array('ordner', db_columns($db, 'medien_ablage'), true)) $db->exec("ALTER TABLE medien_ablage ADD COLUMN ordner TEXT NOT NULL DEFAULT ''");   // Unterordner im eigenen Speicher ('' = Hauptordner) – rein additiv
+    if ($version < 38) {   // Video-Downloader (inc/modules/video_dl.php): eigene Warteschlange – rein additiv
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS video_dl (
+                id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                quelle   TEXT NOT NULL DEFAULT '',
+                art      TEXT NOT NULL DEFAULT 'video',
+                vid      TEXT NOT NULL DEFAULT '',
+                qual     TEXT NOT NULL DEFAULT 'best',
+                ziel     TEXT NOT NULL DEFAULT 'geraet',
+                ordner   TEXT NOT NULL DEFAULT '',
+                status   TEXT NOT NULL DEFAULT 'neu',
+                fehler   TEXT NOT NULL DEFAULT '',
+                versuche INTEGER NOT NULL DEFAULT 0,
+                gebremst INTEGER NOT NULL DEFAULT 0,
+                hinten   INTEGER NOT NULL DEFAULT 0,
+                datei    TEXT NOT NULL DEFAULT '',
+                name     TEXT NOT NULL DEFAULT '',
+                bytes    INTEGER NOT NULL DEFAULT 0,
+                created  INTEGER NOT NULL DEFAULT 0,
+                done     INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_video_dl_user ON video_dl(user_id);
+        ");
+    }
+    if ($version < 39) {   // GhostMedia YouTube (inc/modules/medien_yt.php): Abos und Sperrliste je Konto, gemeinsamer Kanal-Zwischenspeicher – rein additiv
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS yt_subs (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                channel_id TEXT NOT NULL,
+                name       TEXT NOT NULL DEFAULT '',
+                created    INTEGER NOT NULL DEFAULT 0,
+                UNIQUE (user_id, channel_id)
+            );
+            CREATE TABLE IF NOT EXISTS yt_blocks (
+                id      INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                kind    TEXT NOT NULL,
+                value   TEXT NOT NULL,
+                label   TEXT NOT NULL DEFAULT '',
+                created INTEGER NOT NULL DEFAULT 0,
+                UNIQUE (user_id, kind, value)
+            );
+            CREATE TABLE IF NOT EXISTS yt_channels (
+                channel_id TEXT PRIMARY KEY,
+                name       TEXT NOT NULL DEFAULT '',
+                items      TEXT NOT NULL DEFAULT '',
+                fetched_at INTEGER NOT NULL DEFAULT 0,
+                fail_at    INTEGER NOT NULL DEFAULT 0
+            );
+        ");
+    }
+    if ($version < 41) {   // GhostPlaner – Bahn (inc/modules/bahn.php): kurzlebiger Zwischenspeicher ohne Personenbezug und Zähler ohne Strecken – rein additiv
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS bahn_cache (h VARCHAR(64) NOT NULL PRIMARY KEY, data TEXT NOT NULL, expires INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS idx_bahn_cache_exp ON bahn_cache(expires);
+            CREATE TABLE IF NOT EXISTS bahn_rate (scope VARCHAR(40) NOT NULL, period VARCHAR(20) NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (scope, period));
+        ");
+    }
+    if ($version < 42) {   // GhostPlaner (inc/modules/conplan/store.php): Pläne je Konto, Kalender-Abo nur als Prüfsumme – rein additiv
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS planer_accounts (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                data    TEXT NOT NULL,
+                minute  INTEGER NOT NULL DEFAULT 0,
+                hits    INTEGER NOT NULL DEFAULT 0,
+                updated INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS planer_plans (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                id      VARCHAR(40) NOT NULL,
+                pos     INTEGER NOT NULL DEFAULT 0,
+                art     VARCHAR(12) NOT NULL DEFAULT 'con',
+                data    TEXT NOT NULL,
+                updated INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, id)
+            );
+            CREATE TABLE IF NOT EXISTS planer_feeds (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                hash    VARCHAR(64) NOT NULL UNIQUE,
+                created INTEGER NOT NULL DEFAULT 0,
+                minute  INTEGER NOT NULL DEFAULT 0,
+                hits    INTEGER NOT NULL DEFAULT 0
+            );
+        ");
+    }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
     $db->commit();
     if ($version < 12) site_roles_seed($db);
@@ -1393,6 +1487,7 @@ function site_migrate(PDO $db): void {
     if ($version < 19) site_community_seed($db);
     if ($version < 35) site_push_seed($db);
     if ($version < 36) site_translate_seed($db);
+    if ($version < 41) site_planer_seed($db);
 
     site_import_legacy($db);
 }
@@ -1428,6 +1523,22 @@ function site_translate_seed(PDO $db): void {
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) $ids[] = (int)$rid;
     $ins = $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)');
     foreach (array_unique($ids) as $rid) $ins->execute([$rid, 'ghosttranslate.use']);
+}
+
+/**
+ * Migration 41 (Daten): „planer.use“ (GhostPlaner – Bahn) ist für Mitglieder an – Muster wie „ghosttranslate.use“: Registrierungs-/
+ * Mitgliedsrolle und jede normale Rolle mit „community.use“. Rein additiv und idempotent; später entzogen bleibt entzogen.
+ */
+function site_planer_seed(PDO $db): void {
+    $one = function (string $sql, array $p = []) use ($db) { $s = $db->prepare($sql); $s->execute($p); $v = $s->fetchColumn(); $s->closeCursor(); return $v; };
+    $ids = [];
+    $def = (int)$one("SELECT value FROM settings WHERE key = 'reg_role'");
+    if (!$def || !$one("SELECT id FROM roles WHERE id = ? AND is_system = 0 AND kind = 'normal'", [$def])) $def = (int)$one("SELECT id FROM roles WHERE name = 'Mitglied' AND is_system = 0 AND kind = 'normal' ORDER BY id LIMIT 1");
+    if ($def) $ids[] = $def;
+    $st = $db->prepare("SELECT p.role_id FROM role_permissions p JOIN roles r ON r.id = p.role_id WHERE p.permission = ? AND r.kind = 'normal'"); $st->execute(['community.use']);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) $ids[] = (int)$rid;
+    $ins = $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)');
+    foreach (array_unique($ids) as $rid) $ins->execute([$rid, 'planer.use']);
 }
 
 /**

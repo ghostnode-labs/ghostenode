@@ -2737,6 +2737,14 @@ Aktualisieren	Refresh	Actualiser	更新
 Offen	Pending	En attente	未完了
 Keine Einträge.	No entries.	Aucune entrée.	項目がありません。
 Lädt gerade	Loading now	Chargement en cours	読み込み中
+Von der Quelle	From the source	Depuis la source	取得元から
+In den Speicher	To your storage	Vers ton stockage	ストレージへ
+Bitte einen Namen für den neuen Ordner eingeben.	Please enter a name for the new folder.	Saisis un nom pour le nouveau dossier.	新しいフォルダーの名前を入力してください。
+Name des neuen Ordners	Name of the new folder	Nom du nouveau dossier	新しいフォルダーの名前
+Name des Ordners	Folder name	Nom du dossier	フォルダー名
+Neuer Ordner …	New folder …	Nouveau dossier …	新しいフォルダー …
+Main (Hauptordner)	Main (root folder)	Main (dossier principal)	Main（メインフォルダー）
+Keine Verbindung – neuer Versuch gleich.	No connection – retrying shortly.	Pas de connexion – nouvel essai bientôt.	接続がありません。まもなく再試行します。
 War schon da	Already there	Déjà présent	既に存在
 Fertige Einträge bleiben 30 Tage. Die Dateien selbst bleiben in deinem Speicher.	Finished entries are kept for 30 days. The files themselves stay in your storage.	Les entrées terminées sont conservées 30 jours. Les fichiers restent dans votre stockage.	完了した項目は30日間保存されます。ファイル自体はストレージに残ります。
 Ältere Einträge laden	Load older entries	Charger les entrées plus anciennes	古い項目を読み込む
@@ -2754,3 +2762,92 @@ Unschärfe	Blur	Flou	ぼかし
 ▶ Diashow	▶ Slideshow	▶ Diaporama	▶ スライドショー
 Diashow	Slideshow	Diaporama	スライドショー
 Erst suchen – dann läuft die Diashow durch die Treffer.	Search first – then the slideshow runs through the results.	Lancez d’abord une recherche – le diaporama parcourt ensuite les résultats.	先に検索してください。スライドショーは結果を順に表示します。
+// 🎮 GhostGames: Ecke „Emulatoren & Mods“ (gamehub.php?ansicht=emulatoren)
+Bereiche von GhostGames	GhostGames sections	Sections de GhostGames	GhostGamesのセクション
+Emulatoren & Mods	Emulators & mods	Émulateurs et mods	エミュレーターとMOD
+Alte Spiele am PC oder Handy spielen: gepflegte Emulatoren mit offenem Quellcode, Mods an einem großen Beispiel und was dabei erlaubt ist.	Play old games on PC or phone: maintained open-source emulators, mods using one big example, and what is allowed.	Jouez à d'anciens jeux sur PC ou téléphone : des émulateurs open source entretenus, les mods à travers un grand exemple et ce qui est autorisé.	昔のゲームをPCやスマホで遊ぶ：メンテナンスされているオープンソースのエミュレーター、大きな例で見るMOD、そして何が許されるか。
+Links mit ↗ führen zu fremden Seiten.	Links with ↗ lead to external sites.	Les liens avec ↗ mènent à des sites externes.	↗の付いたリンクは外部サイトに移動します。
+Auf dieser Seite	On this page	Sur cette page	このページの内容
+Emulatoren	Emulators	Émulateurs	エミュレーター
+Zelda: Breath of the Wild	Zelda: Breath of the Wild	Zelda: Breath of the Wild	ゼルダの伝説 ブレス オブ ザ ワイルド
+Was ist erlaubt?	What is allowed?	Qu'est-ce qui est autorisé ?	何が許される？
+Mods: was geht?	Mods: what's OK?	Mods : ce qui passe	MOD：できること
+Spielstände retten	Rescue save games	Sauver les sauvegardes	セーブデータを守る
+Ein Emulator bildet eine Konsole als Programm nach. Spiele sind nicht dabei.	An emulator recreates a console as a program. Games are not included.	Un émulateur reproduit une console sous forme de programme. Les jeux ne sont pas fournis.	エミュレーターはゲーム機をソフトウェアで再現します。ゲームは含まれません。
+Stand geprüft am	Last checked on	Vérifié le	確認日
+Genauer Emulator für die Game-Boy-Familie: Speicherstände, Zurückspulen, Vorspulen und Cheats.	Accurate emulator for the Game Boy family: save states, rewind, fast-forward and cheats.	Émulateur précis pour la famille Game Boy : sauvegardes instantanées, retour arrière, avance rapide et triches.	ゲームボーイシリーズ向けの正確なエミュレーター：ステートセーブ、巻き戻し、早送り、チート。
+Konsole	Console	Console	対象機種
+Game Boy, Game Boy Color, Game Boy Advance	Game Boy, Game Boy Color, Game Boy Advance	Game Boy, Game Boy Color, Game Boy Advance	ゲームボーイ、ゲームボーイカラー、ゲームボーイアドバンス
+Läuft auf	Runs on	Fonctionne sur	対応OS
+Windows · macOS · Linux	Windows · macOS · Linux	Windows · macOS · Linux	Windows · macOS · Linux
+Projektseite	Project page	Page du projet	プロジェクトページ
+Emulator für GameCube und Wii. Auf dem Handy brauchst du Android # oder neuer mit # Bit	Emulator for GameCube and Wii. On a phone you need Android # or newer with # bit	Émulateur GameCube et Wii. Sur téléphone, il faut Android # ou plus récent en # bits	ゲームキューブとWiiのエミュレーター。スマホではAndroid #以降の#ビット端末が必要です
+GameCube, Wii	GameCube, Wii	GameCube, Wii	ゲームキューブ、Wii
+Windows · macOS · Linux · Android	Windows · macOS · Linux · Android	Windows · macOS · Linux · Android	Windows · macOS · Linux · Android
+Wii-U-Emulator mit Grafikpaketen und Unterstützung für Mods.	Wii U emulator with graphic packs and mod support.	Émulateur Wii U avec packs graphiques et prise en charge des mods.	グラフィックパックとMODに対応したWii Uエミュレーター。
+Wii U	Wii U	Wii U	Wii U
+Windows · Linux · macOS (noch experimentell)	Windows · Linux · macOS (still experimental)	Windows · Linux · macOS (encore expérimental)	Windows · Linux · macOS（まだ実験的）
+DS-Emulator, der auf Genauigkeit und Geschwindigkeit setzt.	DS emulator that focuses on accuracy and speed.	Émulateur DS axé sur la précision et la vitesse.	正確さと速さを重視するDSエミュレーター。
+Nintendo DS (DSi teilweise)	Nintendo DS (DSi partly)	Nintendo DS (DSi en partie)	ニンテンドーDS（DSiは一部対応）
+Emulator für PlayStation-#-Spiele	Emulator for PlayStation # games	Émulateur pour les jeux PlayStation #	PlayStation #のゲーム向けエミュレーター
+BIOS von der eigenen Konsole nötig.	Requires the BIOS from your own console.	Nécessite le BIOS de votre propre console.	自分の本体のBIOSが必要です。
+PlayStation #	PlayStation #	PlayStation #	PlayStation #
+PSP-Emulator für den PC und fürs Handy.	PSP emulator for PC and phone.	Émulateur PSP pour PC et téléphone.	PCとスマホ向けのPSPエミュレーター。
+PSP	PSP	PSP	PSP
+Eine Oberfläche für viele Emulatoren. Jeder Core hat eine eigene Lizenz – nicht alle sind quelloffen.	One interface for many emulators. Each core has its own licence – not all are open source.	Une seule interface pour de nombreux émulateurs. Chaque core a sa propre licence – tous ne sont pas open source.	多くのエミュレーターをまとめる操作画面。コアごとにライセンスが異なり、すべてがオープンソースとは限りません。
+Manche Cores: BIOS von der eigenen Konsole nötig.	Some cores require the BIOS from your own console.	Certains cores nécessitent le BIOS de votre propre console.	一部のコアは自分の本体のBIOSが必要です。
+Viele Systeme über Zusatzmodule („Cores“)	Many systems via add-on modules (“cores”)	De nombreux systèmes grâce à des modules (« cores »)	追加モジュール（コア）で多数の機種に対応
+Kein Konsolen-Emulator, sondern spielt alte PC-Spiele auf neuen Geräten. Du brauchst die Spieldateien deines eigenen Originals.	Not a console emulator: it plays old PC games on new devices. You need the game files from your own original.	Pas un émulateur de console : il fait tourner d'anciens jeux PC sur des appareils récents. Il faut les fichiers du jeu de votre propre original.	ゲーム機のエミュレーターではなく、昔のPCゲームを新しい端末で動かします。自分が持つ正規版のゲームファイルが必要です。
+Klassische Adventures und Rollenspiele	Classic adventure and role-playing games	Jeux d'aventure et de rôle classiques	昔のアドベンチャーとRPG
+Beispiel	Example	Exemple	例
+mit Cemu	with Cemu	avec Cemu	（Cemuで遊ぶ）
+Cemu spielt die Wii-U-Fassung. Mit Grafikpaketen und Mods sieht das Spiel schärfer aus, läuft flüssiger oder bekommt neue Inhalte.	Cemu plays the Wii U version. With graphic packs and mods the game looks sharper, runs smoother or gets new content.	Cemu fait tourner la version Wii U. Avec des packs graphiques et des mods, le jeu est plus net, plus fluide ou gagne du contenu.	CemuはWii U版を動かします。グラフィックパックやMODで、映像がくっきりし、動きが滑らかになり、新しい内容も追加できます。
+Grafikpakete	Graphic packs	Packs graphiques	グラフィックパック
+Kleine Zusätze für Cemu, die du einzeln an- und ausschaltest. Du lädst sie in Cemu im Fenster für Grafikpakete herunter. Danach: Rechtsklick aufs Spiel, dann „Edit graphic packs“.	Small add-ons for Cemu that you switch on and off one by one. Download them in Cemu's graphic packs window. Then right-click the game and choose “Edit graphic packs”.	De petits ajouts pour Cemu à activer un par un. Téléchargez-les dans la fenêtre des packs graphiques de Cemu. Ensuite : clic droit sur le jeu, puis « Edit graphic packs ».	Cemu用の小さな追加機能で、個別にオン／オフできます。Cemuのグラフィックパック画面からダウンロードします。その後、ゲームを右クリックして「Edit graphic packs」を選びます。
+FPS++: hebt die Bildrate über das Original an. Bei hohen Werten können Fehler auftreten.	FPS++: raises the frame rate above the original. High values can cause bugs.	FPS++ : augmente la fréquence d'images au-delà de l'original. Des valeurs élevées peuvent provoquer des bugs.	FPS++：フレームレートを本来より上げます。高い値では不具合が出ることがあります。
+Auflösung: bis weit über #K, auch für Breitbild-Monitore	Resolution: far beyond #K, also for widescreen monitors	Résolution : bien au-delà de la #K, y compris pour les écrans larges	解像度：#Kを大きく超える設定まで。ワイドモニターにも対応
+Schatten: mehrere Stufen. Die höchste gilt als instabil.	Shadows: several levels. The highest one is considered unstable.	Ombres : plusieurs niveaux. Le plus élevé est considéré comme instable.	影：複数の段階。最高設定は不安定とされています。
+Kantenglättung: ausschalten oder eine andere Art wählen.	Anti-aliasing: turn it off or pick another kind.	Anticrénelage : le désactiver ou choisir un autre type.	アンチエイリアス：オフにするか、別の方式を選べます。
+GitHub: US-Anbieter, CLOUD Act	GitHub: US provider, CLOUD Act	GitHub : fournisseur américain, CLOUD Act	GitHub：米国の事業者、CLOUD Act
+Mod-Manager	Mod manager	Gestionnaire de mods	MODマネージャー
+Mods ändern oft dieselben Dateien. Ein Mod-Manager führt sie zusammen.	Mods often change the same files. A mod manager merges them.	Les mods modifient souvent les mêmes fichiers. Un gestionnaire de mods les fusionne.	MODは同じファイルを変更することがよくあります。MODマネージャーがそれらを統合します。
+Nimm UKMM (Windows #/# oder Linux	Use UKMM (Windows #/# or Linux	Utilisez UKMM (Windows #/# ou Linux	UKMMを使いましょう（Windows #/#またはLinux）
+BCML ist eingestellt. Seine Entwickler empfehlen selbst den Nachfolger UKMM.	BCML is discontinued. Its developers recommend the successor UKMM themselves.	BCML est abandonné. Ses développeurs recommandent eux-mêmes son successeur UKMM.	BCMLは開発終了です。開発者自身が後継のUKMMを推奨しています。
+Große Mods	Big mods	Grands mods	大型MOD
+Eine Erweiterung in der Größe eines Zusatzpakets mit neuen Inhalten und Verbesserungen. Braucht die Wii-U-Spielversion # mit den Zusatzinhalten (DLC) und UKMM	An expansion the size of a DLC pack with new content and improvements. Needs Wii U game version # with the DLC, plus UKMM	Une extension de l'ampleur d'un DLC, avec du nouveau contenu et des améliorations. Nécessite la version Wii U # du jeu avec les DLC, ainsi que UKMM	追加コンテンツ並みの規模の拡張で、新要素と改善を含みます。Wii U版のバージョン#とDLC、UKMMが必要です
+Macht das Spiel deutlich schwerer, vor allem durch viele Änderungen an der Spielwelt. Lies vor dem Start die Mod-Seite.	Makes the game much harder, mainly through many changes to the world. Read the mod page before you start.	Rend le jeu nettement plus difficile, surtout par de nombreux changements du monde. Lisez la page du mod avant de commencer.	主にフィールドの多数の変更により、難易度が大きく上がります。始める前にMODのページを読んでください。
+Reihenfolge und Tipps	Order and tips	Ordre et conseils	手順とコツ
+Zuerst den Spielstand sichern: Rechtsklick aufs Spiel, „Save directory“, den Ordner kopieren.	First back up your save: right-click the game, “Save directory”, copy the folder.	Commencez par sauvegarder votre partie : clic droit sur le jeu, « Save directory », copiez le dossier.	まずセーブデータをバックアップ：ゲームを右クリックして「Save directory」を開き、フォルダーをコピーします。
+Dann prüfen, ob das Spiel ohne Mods sauber läuft.	Then check that the game runs cleanly without mods.	Vérifiez ensuite que le jeu fonctionne bien sans mods.	次に、MODなしで正常に動くか確認します。
+Mods einzeln dazunehmen und nach jedem kurz testen.	Add mods one at a time and test briefly after each.	Ajoutez les mods un par un et testez brièvement après chacun.	MODは一つずつ追加し、そのたびに少しテストします。
+Second Wind gehört in UKMM ganz nach unten (niedrigste Priorität).	In UKMM, Second Wind goes to the very bottom (lowest priority).	Dans UKMM, Second Wind se place tout en bas (priorité la plus basse).	UKMMではSecond Windを一番下（最低の優先度）に置きます。
+Für Second Wind in den Grafikpaketen „Extended Memory“ einschalten und „Draw Distance“ ausschalten.	For Second Wind, enable “Extended Memory” in the graphic packs and disable “Draw Distance”.	Pour Second Wind, activez « Extended Memory » dans les packs graphiques et désactivez « Draw Distance ».	Second Windでは、グラフィックパックの「Extended Memory」をオン、「Draw Distance」をオフにします。
+Wii-U- und Switch-Mods nicht mischen. Für Cemu brauchst du die Wii-U-Fassung eines Mods.	Don't mix Wii U and Switch mods. For Cemu you need the Wii U version of a mod.	Ne mélangez pas les mods Wii U et Switch. Pour Cemu, il faut la version Wii U d'un mod.	Wii U用とSwitch用のMODは混ぜないでください。CemuにはWii U版のMODが必要です。
+Bei Second Wind gibt es manche Ereignisse nur mit einem neuen Spielstand. Fang für große Mods am besten neu an.	In Second Wind some events are only available with a new save. For big mods it is best to start fresh.	Avec Second Wind, certains événements ne sont accessibles qu'avec une nouvelle sauvegarde. Pour les grands mods, mieux vaut recommencer.	Second Windには、新しいセーブデータでしか見られないイベントがあります。大型MODは最初から始めるのがおすすめです。
+Second Wind und Relics of the Past nicht zusammen nutzen: Sie können sich in die Quere kommen und zu Abstürzen führen.	Don't use Second Wind and Relics of the Past together: they can clash and cause crashes.	N'utilisez pas Second Wind et Relics of the Past ensemble : ils peuvent entrer en conflit et provoquer des plantages.	Second WindとRelics of the Pastは併用しないでください。競合してクラッシュすることがあります。
+Kurz erklärt für Deutschland. Das ist keine Rechtsberatung.	A short explanation for Germany. This is not legal advice.	Explication courte pour l'Allemagne. Ceci n'est pas un conseil juridique.	ドイツの場合の簡単な説明です。法律相談ではありません。
+Emulatoren selbst sind legal.	Emulators themselves are legal.	Les émulateurs eux-mêmes sont légaux.	エミュレーター自体は合法です。
+Von deinem eigenen Original darfst du eine Sicherungskopie machen, wenn sie nötig ist, um das Spiel künftig zu nutzen (§ #d UrhG	You may make a backup copy of your own original if it is needed to keep using the game (§ #d UrhG	Vous pouvez faire une copie de sauvegarde de votre propre original si elle est nécessaire pour continuer à utiliser le jeu (§ #d UrhG	今後も遊ぶために必要な場合は、自分の正規版のバックアップコピーを作れます(UrhG § #d
+Die Privatkopie (§ # UrhG) gilt nicht für Programme	The private copying exception (§ # UrhG) does not apply to programs	La copie privée (§ # UrhG) ne s'applique pas aux programmes	私的複製の規定（UrhG § #）はプログラムには適用されません
+Fertige ROMs aus dem Netz sind nicht erlaubt – auch dann nicht, wenn du das Original besitzt.	Ready-made ROMs from the internet are not allowed – even if you own the original.	Les ROM toutes faites trouvées sur Internet sont interdites – même si vous possédez l'original.	ネット上の出来合いのROMは認められません。正規版を持っていても同じです。
+Gib deine Kopien nicht weiter.	Don't pass your copies on.	Ne transmettez pas vos copies.	コピーを他人に渡さないでください。
+Bei Konsolen mit verschlüsselten Spielen ist die Rechtslage eine Grauzone.	For consoles with encrypted games the legal situation is a grey area.	Pour les consoles aux jeux chiffrés, la situation juridique est une zone grise.	ゲームが暗号化されている機種では、法的にグレーゾーンです。
+Mods: was geht, was nicht?	Mods: what's OK and what isn't?	Mods : ce qui est possible ou non	MOD：できること・できないこと
+Auch das ist keine Rechtsberatung.	This is not legal advice either.	Là non plus, il ne s'agit pas d'un conseil juridique.	こちらも法律相談ではありません。
+Offline und nur für dich ist eine Mod in der Regel unproblematisch, solange sie keine Original-Spieldateien mitliefert.	Offline and just for yourself, a mod is usually unproblematic as long as it does not ship original game files.	Hors ligne et pour soi, un mod ne pose généralement pas de problème tant qu'il ne contient pas de fichiers originaux du jeu.	オフラインで自分だけで使うMODは、元のゲームファイルを同梱していなければ、通常は問題ありません。
+In Online-Spielen kann dein Konto gesperrt werden. Lies immer die Regeln des Spiels.	In online games your account can be banned. Always read the game's rules.	Dans les jeux en ligne, votre compte peut être bloqué. Lisez toujours les règles du jeu.	オンラインゲームではアカウントが停止されることがあります。必ずゲームの規約を読んでください。
+Selbst veröffentlichen: nur eigene Inhalte, und beachte die Regeln des Herstellers. Geld dafür zu verlangen ist oft nicht erlaubt.	Publishing your own: only your own content, and follow the publisher's rules. Charging money is often not allowed.	Pour publier : uniquement vos propres contenus, en respectant les règles de l'éditeur. Demander de l'argent est souvent interdit.	公開する場合は自作の内容だけにし、メーカーの規約に従ってください。有料にすることは禁止されている場合が多いです。
+Sony gegen Datel („Action Replay“): Laut EuGH (C-#/#, #) und BGH (I ZR #/#, #) verletzt eine Software, die nur Werte im Arbeitsspeicher ändert und den Programmcode nicht umschreibt, nicht das Urheberrecht am Spiel	Sony v Datel (“Action Replay”): according to the CJEU (C-#/#, #) and Germany's Federal Court of Justice (I ZR #/#, #), software that only changes values in memory and does not rewrite the program code does not infringe the game's copyright	Sony contre Datel (« Action Replay ») : selon la CJUE (C-#/#, #) et la Cour fédérale de justice allemande (I ZR #/#, #), un logiciel qui ne modifie que des valeurs en mémoire sans réécrire le code ne porte pas atteinte au droit d'auteur sur le jeu	Sony対Datel事件（「Action Replay」）：EU司法裁判所（C-#/#、#）とドイツ連邦通常裁判所（I ZR #/#、#）によると、メモリ上の値を変えるだけでプログラムコードを書き換えないソフトは、ゲームの著作権を侵害しません
+Pressemitteilung des BGH	Press release of the Federal Court of Justice (German)	Communiqué de la Cour fédérale de justice (en allemand)	ドイツ連邦通常裁判所の発表（ドイツ語）
+Spielstände alter Module sichern	Back up saves on old cartridges	Sauvegarder les parties des anciennes cartouches	古いカートリッジのセーブデータを保存する
+Viele alte Module merken sich den Spielstand mit Hilfe einer kleinen Batterie. Ist sie leer, ist der Spielstand weg.	Many old cartridges keep the save with a small battery. When it is empty, the save is gone.	De nombreuses anciennes cartouches conservent la partie grâce à une petite pile. Quand elle est vide, la sauvegarde est perdue.	古いカートリッジの多くは小さな電池でセーブデータを保持しています。電池が切れるとデータは消えます。
+Sichere wichtige Spielstände rechtzeitig mit einem Auslesegerät für Module.	Back up important saves in time with a cartridge reader.	Sauvegardez à temps vos parties importantes avec un lecteur de cartouches.	大切なセーブデータは、カートリッジリーダーで早めにバックアップしましょう。
+Sichere immer vor einem Batteriewechsel – dabei kann der Stand verloren gehen.	Always back up before changing the battery – the save can be lost.	Sauvegardez toujours avant de changer la pile – la partie peut être perdue.	電池交換の前には必ずバックアップしてください。データが消えることがあります。
+Manche Module speichern ohne Batterie. Eine Sicherung schadet trotzdem nicht.	Some cartridges save without a battery. A backup still does no harm.	Certaines cartouches sauvegardent sans pile. Une copie ne fait quand même pas de mal.	電池なしで保存するカートリッジもありますが、バックアップして損はありません。
+Die Sicherung ist nur für dich.	The backup is for you only.	La copie est uniquement pour vous.	バックアップは自分専用です。
+// GhostDocs (Collabora) und Umzug von GhostPad
+GhostDocs öffnen ↗	Open GhostDocs ↗	Ouvrir GhostDocs ↗	GhostDocs を開く ↗
+– für Office-Dateien aus GhostCloud. Anders als GhostPad verarbeitet der Server diese Dokumente lesbar.	– for office files from GhostCloud. Unlike GhostPad, the server processes these documents in readable form.	– pour les fichiers bureautiques de GhostCloud. Contrairement à GhostPad, le serveur traite ces documents en clair.	– GhostCloud のオフィスファイル用です。GhostPad と違い、サーバーはこれらの文書を読める形で処理します。
+Office-Dateien aus GhostCloud im Browser bearbeiten – der Server verarbeitet sie lesbar (Collabora)	Edit office files from GhostCloud in the browser – the server processes them in readable form (Collabora)	Modifier les fichiers bureautiques de GhostCloud dans le navigateur – le serveur les traite en clair (Collabora)	GhostCloud のオフィスファイルをブラウザーで編集 – サーバーは読める形で処理します（Collabora）
+Office-Dateien aus GhostCloud bearbeiten	Edit office files from GhostCloud	Modifier les fichiers bureautiques de GhostCloud	GhostCloud のオフィスファイルを編集
+Frühere Adresse (leitet weiter)	Previous address (redirects)	Ancienne adresse (redirige)	以前のアドレス（転送します）

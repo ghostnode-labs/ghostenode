@@ -106,6 +106,10 @@ if (mb_strlen($q) >= 2) {
         foreach ($st->fetchAll() as $it) if ($has((string)$it['title'], (string)$it['description']))
             $hits[] = ['k' => 'Showcase · ' . $it['week'], 'icon' => SC_KINDS[$it['kind']][0] ?? '✨', 't' => (string)$it['title'], 's' => $snip((string)$it['description']), 'h' => 'showcase.php?w=' . $it['week'] . '#h' . (int)$it['id']];
     } catch (Throwable $e) { /* Bereiche aus */ }
+    try {   // 🎮 GhostGames: Ecke „Emulatoren & Mods“
+        require_once __DIR__ . '/inc/modules/gamehub_emu.php';
+        if ($has('Emulatoren & Mods', GH_EMU_KEYWORDS)) $hits[] = ['k' => 'Seite', 'icon' => '🎮', 't' => 'Emulatoren & Mods', 's' => 'GhostGames', 'h' => GH_EMU_URL];
+    } catch (Throwable $e) { /* Ansicht fehlt */ }
     try {   // 🎮 GhostGames: Spiele aus der eigenen Datenbank (nur Titel/Datum, Treffer des Suchworts)
         require_once __DIR__ . '/inc/modules/gamehub.php';
         $gs = gh_search(['q' => $q, 'sort' => 'rel']);

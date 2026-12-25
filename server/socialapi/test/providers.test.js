@@ -114,7 +114,8 @@ test('YouTube mit Schlüssel: Kanal, Uploads, Statistik, Altersbeschränkung, Su
     assert.deepEqual([r.body.mode, r.body.items.map(i => i.id), r.body.adult_filtered, r.body.cursor], ['api', ['aaaaaaaaaa1'], 1, 'NEXT']);
     const v = r.body.items[0];
     assert.deepEqual([v.url, v.title, v.statistics.views, v.statistics.likes, v.media[0].type, v.media[0].preview, v.author.url, v.platform.duration], ['https://www.youtube.com/watch?v=aaaaaaaaaa1', 'Video aaaaaaaaaa1', 100, 7, 'video', 'https://i.ytimg.com/vi/aaaaaaaaaa1/hq.jpg', 'https://www.youtube.com/channel/' + CH, 'PT3M']);
-    assert.ok(urls(s).every(u => u.includes('key=YTKEY') && u.startsWith('https://www.googleapis.com/youtube/v3/')));
+    assert.ok(urls(s).every(u => (u.includes('key=YTKEY') && u.startsWith('https://www.googleapis.com/youtube/v3/')) || u === 'https://www.youtube.com/feeds/videos.xml?channel_id=' + CH));   // Kanal-Feed nur für die Shorts-Marke, ohne Schlüssel
+    assert.equal(v.platform.short, null);   // Feed hier nicht erreichbar (egal), Dauer 3 min → unbekannt
     r = await s.get('/v1/youtube/user/' + CH); assert.deepEqual([r.body.item.name, r.body.item.handle, r.body.item.statistics.followers], ['Kanal', '@kanal', 1000]);
     assert.equal((await s.get('/v1/youtube/user/@gibtsnicht')).status, 404);
     assert.equal((await s.get('/v1/youtube/post/nichtda0000')).status, 404);
@@ -140,6 +141,76 @@ test('YouTube ohne Schlüssel: nur der öffentliche Kanal-Feed', async () => {
     assert.equal((await s.get('/v1/youtube/feed/@handle')).status, 501);
     assert.equal((await s.get('/v1/youtube/post/ccccccccc03')).status, 501);
     assert.equal((await mk({ env: { SOCIALAPI_YOUTUBE: '0' } }).get('/v1/youtube/feed/' + CH)).status, 503);
+});
+test('YouTube Shorts: Marke aus dem Kanal-Feed (Link /shorts/), sonst Dauer bis 60 s', async () => {
+    const CH = 'UC' + 'c'.repeat(22);
+    const entry = (id, kind) => '<entry><yt:videoId>' + id + '</yt:videoId><title>' + id + '</title><link rel="alternate" href="https://www.youtube.com/' + (kind === 'shorts' ? 'shorts/' + id : 'watch?v=' + id) + '"/><published>2026-12-03T10:00:00+00:00</published></entry>';
+    const feed = '<?xml version="1.0"?><feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns="http://www.w3.org/2005/Atom"><title>C</title>' + entry('aaaaaaaaaa1', 'shorts') + entry('bbbbbbbbbb2', 'watch') + '</feed>';
+    const rss = ['https://www.youtube.com/feeds/videos.xml?channel_id=' + CH, { text: feed }];
+    let r = await mk({ routes: [rss] }).get('/v1/youtube/feed/' + CH);
+    assert.deepEqual(r.body.items.map(i => i.platform.short), [true, false]);   // ohne Schlüssel
+    const vid = (id, duration) => ({ id, snippet: { title: id, channelId: CH, channelTitle: 'C', publishedAt: '2026-11-30T12:00:00Z', thumbnails: {} }, contentDetails: { duration, contentRating: {} } });
+    const ids = ['aaaaaaaaaa1', 'bbbbbbbbbb2', 'ccccccccc03', 'ddddddddd04', 'eeeeeeeee05'];
+    const s = mk({ env: { YOUTUBE_API_KEY: 'K' }, routes: [rss,
+        [/youtube\/v3\/channels\?/, { json: { items: [{ id: CH, snippet: { title: 'C' }, contentDetails: { relatedPlaylists: { uploads: 'UU' + 'c'.repeat(22) } } }] } }],
+        [/youtube\/v3\/playlistItems\?/, { json: { items: ids.map(videoId => ({ contentDetails: { videoId } })) } }],
+        [/youtube\/v3\/videos\?/, { json: { items: [vid(ids[0], 'PT2M'), vid(ids[1], 'PT30S'), vid(ids[2], 'PT1M'), vid(ids[3], 'PT61S'), vid(ids[4], 'P0D')] } }],
+        [/youtube\/v3\/search\?/, { json: { items: [ids[2], ids[3]].map(videoId => ({ id: { videoId } })) } }]] });
+    r = await s.get('/v1/youtube/feed/' + CH);
+    assert.deepEqual(r.body.items.map(i => i.platform.short), [true, false, true, null, null]);   // Feed geht vor, sonst Dauer
+    r = await s.get('/v1/youtube/search?q=kurz');
+    assert.deepEqual(r.body.items.map(i => i.platform.short), [true, null]);   // Suche: nur die Dauer
+});
+
+test('YouTube sparsam: Kanal-Feed + videos.list nur für unbekannte Videos (Kontingent), Rückweg bei kaputtem Feed', async () => {
+    const CH = 'UC' + 'd'.repeat(22), ids = ['aaaaaaaaaa1', 'bbbbbbbbbb2', 'ccccccccc03'];
+    let feedIds = ids.slice(0, 2), broken = false;
+    const feed = () => (broken ? { status: 500 } : { text: '<?xml version="1.0"?><feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns="http://www.w3.org/2005/Atom"><title>D</title>'
+        + feedIds.map(id => '<entry><yt:videoId>' + id + '</yt:videoId><title>x</title><link rel="alternate" href="https://www.youtube.com/watch?v=' + id + '"/></entry>').join('') + '</feed>' });
+    const vid = id => ({ id, snippet: { title: id, channelId: CH, channelTitle: 'D', thumbnails: {} }, contentDetails: { duration: 'PT5M', contentRating: id === ids[1] ? { ytRating: 'ytAgeRestricted' } : {} } });
+    const asked = [];
+    const s = mk({ env: { YOUTUBE_API_KEY: 'K' }, routes: [
+        [/feeds\/videos\.xml/, () => feed()],
+        [/youtube\/v3\/videos\?/, u => { const want = decodeURIComponent(/[?&]id=([^&]+)/.exec(u)[1]).split(','); asked.push(want); return { json: { items: want.filter(i => i !== 'geloescht04').map(vid) } }; }],
+        [/youtube\/v3\/channels\?/, { json: { items: [{ id: CH, snippet: { title: 'D' }, contentDetails: { relatedPlaylists: { uploads: 'UU' + 'd'.repeat(22) } } }] } }],
+        [/youtube\/v3\/playlistItems\?/, { json: { items: [{ contentDetails: { videoId: ids[0] } }] } }]] });
+    const api = () => urls(s).filter(u => u.includes('googleapis')).length;
+    let r = await s.get('/v1/youtube/feed/' + CH + '?limit=15');
+    assert.deepEqual([r.body.items.map(i => [i.id, i.platform.nsfw_known, i.platform.short]), r.body.adult_filtered, api(), asked], [[[ids[0], true, false]], 1, 1, [ids.slice(0, 2)]]);   // 1 Einheit, nur videos.list
+    s.clock.t += 16 * 60000;   // Listen-Speicher abgelaufen, Videos noch gemerkt
+    r = await s.get('/v1/youtube/feed/' + CH + '?limit=15');
+    assert.deepEqual([r.body.items.length, api()], [1, 1]);   // 0 Einheiten
+    s.clock.t += 16 * 60000; feedIds = [ids[2], 'geloescht04', ids[0]];
+    r = await s.get('/v1/youtube/feed/' + CH + '?limit=15');
+    assert.deepEqual([r.body.items.map(i => i.id), asked[1], api()], [[ids[2], ids[0]], [ids[2], 'geloescht04'], 2]);   // nur Neues, Gelöschtes fällt weg
+    s.clock.t += 13 * 3600000;
+    await s.get('/v1/youtube/feed/' + CH + '?limit=15');
+    assert.equal(asked[2].length, 3);   // nach 12 h neu geprüft
+    let before = api();
+    await s.get('/v1/youtube/feed/' + CH + '?limit=16');
+    assert.ok(urls(s).slice(-4).some(u => u.includes('playlistItems')) && api() > before);   // größere Listen: bisheriger Weg
+    s.clock.t += 2 * 3600000; broken = true; before = urls(s).length;
+    r = await s.get('/v1/youtube/feed/' + CH + '?limit=15');
+    assert.ok(urls(s).slice(before).some(u => u.includes('playlistItems')), 'Kanal-Feed kaputt ⇒ bisheriger Weg');
+    assert.equal(r.status, 200);
+});
+
+test('YouTube: Kanal-Listen haben eine eigene Bremse; das Suchbudget zählt nur gelungene Suchen (auch gleichzeitig)', async () => {
+    let fail = true;
+    const s = mk({ env: { YOUTUBE_API_KEY: 'K', SOCIALAPI_YOUTUBE_SEARCH_PER_DAY: '2', SOCIALAPI_UPSTREAM_YOUTUBE_FEED_PER_MIN: '1' }, routes: [
+        [/youtube\/v3\/search\?/, () => (fail ? { status: 403, json: { error: { errors: [{ reason: 'quotaExceeded' }] } } } : { json: { items: [] } })]] });
+    for (const q of ['aa', 'bb', 'cc']) { const r = await s.get('/v1/youtube/search?q=' + q); assert.equal(r.body.error.code, 'budget_exhausted'); }
+    assert.equal(urls(s).filter(u => u.includes('search?')).length, 3);   // abgelehnt ⇒ zurückgebucht, das eigene Budget (2) blieb frei
+    fail = false;
+    const all = await Promise.all(['d1', 'd2', 'd3', 'd4'].map(q => s.get('/v1/youtube/search?q=' + q)));
+    assert.deepEqual(all.map(r => r.status).sort(), [200, 200, 429, 429]);
+    await s.get('/v1/youtube/feed/UC' + 'e'.repeat(22) + '?limit=15');
+    const r = await s.get('/v1/youtube/feed/UC' + 'f'.repeat(22) + '?limit=15');
+    assert.equal(r.body.error.code, 'upstream_budget');   // Listen gebremst …
+    fail = false;
+    const t = mk({ env: { YOUTUBE_API_KEY: 'K', SOCIALAPI_UPSTREAM_YOUTUBE_FEED_PER_MIN: '1' }, routes: [[/youtube\/v3\/search\?/, { json: { items: [] } }]] });
+    await t.get('/v1/youtube/feed/UC' + 'e'.repeat(22) + '?limit=15');
+    assert.equal((await t.get('/v1/youtube/search?q=frei')).status, 200);   // … die Suche nicht
 });
 
 test('X: aus ohne Token; mit Token offizielle API, Tagesbudget wird eingehalten', async () => {

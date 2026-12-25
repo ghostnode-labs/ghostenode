@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 /**
- * 📋 Planungs-Board an Clubs und Club-Events: ein Link auf ein CryptPad-Dokument (Kanban, Text, Tabelle …) auf docs.<domain>.
+ * 📋 Planungs-Board an Clubs und Club-Events: ein Link auf ein CryptPad-Dokument (Kanban, Text, Tabelle …) auf GhostPad (cdocs.<domain>; alte docs.-Links gehen weiter).
  *
  * SICHERHEIT: Ein CryptPad-Link trägt den Zugangsschlüssel im Fragment (#…). Wer den Link kennt, kann das Dokument öffnen. Deshalb:
- *  - gespeichert wird nur ein Link, der genau https://<docs-host>/<app>/ (+ optional #Fragment) ist – keine fremden Hosts, kein http, kein javascript:;
+ *  - gespeichert wird nur ein Link, der genau https://<docs-host>/<app>/ (+ optional #Fragment) ist (auch die frühere Adresse – wird auf die neue umgeschrieben) – keine fremden Hosts, kein http, kein javascript:;
  *  - sichtbar NUR für echte Mitglieder des Clubs (Besitzer:in, Moderation, Mitglied) MIT dem Recht docs.access ($who['_docs'], von nexusweb gesetzt;
  *    die App-Schnittstelle setzt es nie) – nie in Club-Liste, Kalender, iCal, Discord-Feed, Föderation, Statistik, Gäste-Ansichten;
  *  - setzen darf, wer den Club bzw. das Event bearbeiten darf (Club-Leitung), zusätzlich Mitglied + docs.access; entfernen darf jede Club-Leitung
@@ -28,7 +28,7 @@ function plan_schema(PDO $db): void {
     set_setting('clubs_plan_schema', '1');
 }
 
-/** https://docs.<domain>/ oder '' (nicht eingerichtet) */
+/** https://<docs-host>/ oder '' (nicht eingerichtet) */
 function plan_docs_base(?string $base = null): string {
     if ($base !== null) return $base;
     if (!function_exists('docs_url')) { try { require_once __DIR__ . '/docs.php'; } catch (Throwable $e) { return ''; } }
@@ -36,13 +36,16 @@ function plan_docs_base(?string $base = null): string {
 }
 
 /** Link prüfen → bereinigter Link ('' = kein Board). Wirft NcError bei allem anderen. */
-function plan_clean(string $url, ?string $base = null): string {
+function plan_clean(string $url, ?string $base = null, ?string $altHost = null): string {
     $url = trim($url);
     if ($url === '') return '';
+    $own = $base === null;
     $base = plan_docs_base($base);
     if (!preg_match('#^https://([a-z0-9.-]+)/$#', $base, $m)) throw new NcError('Die GhostPad (CryptPad) sind hier nicht eingerichtet.');
     if (strlen($url) > PLAN_MAX_LEN) throw new NcError('Planungs-Board: Link zu lang (höchstens ' . PLAN_MAX_LEN . ' Zeichen).');
     $apps = implode('|', array_map('preg_quote', array_keys(DOCS_TYPES)));
+    $alt = $altHost ?? ($own && function_exists('docs_alt_host') ? docs_alt_host() : '');
+    if ($alt !== '' && str_starts_with($url, 'https://' . $alt . '/')) $url = $base . substr($url, strlen('https://' . $alt . '/'));   // Adresse vor dem Umzug
     if (!preg_match('#^https://' . preg_quote($m[1], '#') . '/(' . $apps . ')/(\#' . PLAN_FRAGMENT_RX . ')?$#D', $url))
         throw new NcError('Planungs-Board: nur ein Link auf unsere Dokumente (' . $base . '<Art>/…) – kein fremder Server, kein http.');
     return $url;

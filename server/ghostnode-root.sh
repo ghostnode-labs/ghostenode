@@ -21,7 +21,7 @@
 #    fw    Firewall (ufw), fail2ban, automatische Sicherheitsupdates
 #    panel Gameserver-Panel Pelican + Wings (optional: ghostnode pelican install / install --rolle=panel, panel.<domain>)
 #    social Mastodon (optional: ghostnode mastodon install / install --rolle=social, social.<domain>, Docker Compose)
-#    docs  Dokumente: CryptPad (optional: ghostnode docs install, docs.<domain> + docs-sandbox.<domain>, „Mit GhostNode anmelden“)
+#    docs  Dokumente: CryptPad (optional: ghostnode docs install, cdocs.<domain> + cdocs-sandbox.<domain>, „Mit GhostNode anmelden“)
 #    cloud Nextcloud (optional: ghostnode nextcloud install, cloud.<domain>, Docker Compose, „Mit GhostNode anmelden“ mit Recht cloud.access)
 #    pixel Pixelfed (optional: ghostnode pixelfed install, pixel.<domain>, fester Commit, eigener PHP-Pool, „Mit GhostNode anmelden“ mit Recht pixelfed.access)
 #    darkroom zweite Pixelfed-Instanz nur 18+ (optional: ghostnode darkroom install, darkroom.<domain>, Tor vor jeder Anfrage, Verified 18+, Sperre hart = + Recht darkroom.access)
@@ -157,6 +157,8 @@ ${b}Täglich${z}
                     · cloud entfernen NAME [--zugang-loeschen]   (alles auch in der Zentrale → 💾 Backup)
   backup [einstellen [--tage=N] [--zeit=HH:MM]|pruefen]   Aufbewahrung (3–365 Tage) und Uhrzeit des täglichen Backups;
                     neuestes Archiv prüfen (age-Kopf/Größe, nie entschlüsseln)
+  backup test [DATEI|status]   Rückspiel-Test ohne Eingriff in den Betrieb: Teile, Datenbank-Dump in eine Wegwerf-Datenbank, SQLite,
+                    Stichprobe (auch monatlich beim Backup) · backup nachloeschen: nach jeder Rückspielung gelöschte Konten erneut löschen
   speicher [status|einrichten --host=H --user=U [--port=23]|test|an|aus|bereich liste|bereich an|aus NAME|alle [--ja] [--vordergrund]|wiederherstellen|entfernen]
                     🗄 Zusatzspeicher: Storage Box (eigener Sub-Account, nie der Backup-Zugang) per rclone mount; Bereiche
                     (F-Droid-Downloads, Mastodon-Medien, Spielserver-Backups) auslagern – kopieren, prüfen, umschalten; nie Datenbanken,
@@ -233,15 +235,18 @@ ${b}Einstellungen${z}
                                                    matrix regeln sfw|18 = Regel-Raum bzw. 🔞-Räume); Text kommt nie über die Befehlszeile
            fetcher [status|an [@konto …] [--neu]|aus [@konto …]]   🤖 FediFetcher: holt fehlende Antworten/Beiträge (nur lesen, alle 15 min;
                                                    Vorgabe Konto der Besitzerin; Not-Aus/Wartung der Webseite → übersprungen)
-  docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|einstellungen|supporter|theme|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
+  docs [status|install [--domain=cdocs.D] [--sandbox=cdocs-sandbox.D]|umziehen|update|remove|einstellungen|supporter|theme|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
                     verschlüsselte Texte, Tabellen, Whiteboards, Formulare, Kanban, Code) mit „Mit GhostID anmelden“ (Recht docs.access) – optional
-       admin add|entfernen '[name@docs.D/…]' | admin liste    CryptPad-Admins (öffentlicher Signaturschlüssel aus CryptPad → Einstellungen)
+       umziehen [zurueck] [--domain=cdocs.D] [--sandbox=…]   bestehende Einrichtung (docs.) auf neue Namen: Plan, DNS, Backup, Zertifikat,
+                                            Umschalten, Rückweg; alte Adressen leiten weiter. Nie von selbst bei „update“
+       admin add|entfernen '[name@cdocs.D/…]' | admin liste    CryptPad-Admins (öffentlicher Signaturschlüssel aus CryptPad → Einstellungen)
        quota [MB] [--upload=MB] · office an|aus · sso nur|offen   Speicher je Konto · Tabellen/Word/Präsentationen · nur GhostIDs
        supporter [status|sync]              mehr Speicher für Supporter (Webseiten-Rolle + eingetragener CryptPad-Schlüssel), stündlich vom Agent
                                             abgeglichen; Regeln der Besitzerin in der CryptPad-Verwaltung gehen immer vor
        theme an|aus|status                  GhostNode-Look in CryptPad (Farben dunkel + hell, Zeichen, Favicon, Startseitentexte; Standard an)
   medien-ablage [status]   🖼 Medien „In meinen Speicher“ (Minuten-Timer); Zugang zur Storage Box: Webseite → Medien → Einstellungen
   medien-box [status]      🖼 Medien-Galerie aus der Storage Box (nur lesen); Zugang: Webseite → Medien → Einstellungen
+  video-dl [status]        ⬇ Video-Downloader in GhostMedia (Minuten-Timer, yt-dlp); Freigaben: Zentrale → Benutzer → Einzelne Rechte
   nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …]   ☁️ Nextcloud auf cloud.<domain> – optional
                     (Docker Compose, offizielles Abbild fest per Tag + Digest, eigene Datenbank in der MariaDB, Daten lokal in /var/lib/ghostnode-nextcloud;
                     update = Backup → Wartung → Sicherungspunkt → neue Version → Prüfung, sonst Rücknahme; nie mehr als eine Hauptversion)
@@ -259,8 +264,9 @@ ${b}Einstellungen${z}
                                             Bestand nie von selbst – status zeigt Anzahl/Größe dessen, was wegfiele, einrichten fragt nach
        werkzeug [liste|NAME [WERT …]]       feste occ-Aufgaben wie in der Zentrale (Server → ☁️ Nextcloud → Werkzeuge): lesen, Wartung,
                                             Benutzer – Werte streng geprüft, nie Passwörter, nie Gruppe admin; lange Läufe im Hintergrund
-       office [an|aus|ersatz|auto an|aus|status]   Dokumente im Browser bearbeiten: eigener Collabora-Server (CODE) auf office.<domain> + App richdocuments, fest per
-                                            Tag/Digest bzw. SHA-256 – braucht den DNS-Eintrag office.<domain>; „ersatz“ = eingebaute CODE (bleibt installiert);
+       office [an [--domain=office.D]|aus|ersatz|auto an|aus|status]   GhostDocs: eigener Collabora-Server (CODE) auf office.<domain> (nie auf einer
+                                            Adresse, unter der GhostPad je lief) + App richdocuments, fest per
+                                            Tag/Digest bzw. SHA-256 – braucht den DNS-Eintrag der Adresse; „ersatz“ = eingebaute CODE (bleibt installiert);
                                             Automatik (Standard an): 2× ungesund → Ersatz, 2× gesund → zurück (Mindestabstand 30 min) · Office selbst: Standard aus
   pixelfed [status|install|update [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--registrierung=aus|pruefung|offen]|css [zeigen|datei PFAD|entfernen]|passwort NAME|backup|remove [--daten-loeschen]|logs]
                     📸 Pixelfed (Bilder) auf pixel.<domain> – optional: fester Tag + Commit, eigener PHP-FPM-Pool + Benutzer, eigene Datenbank,
@@ -355,7 +361,9 @@ $(sa_sources_help)
   ghostlive [status|install|check|update|logs|remove [--daten-loeschen]]  🔴 GhostLive: eigener Livestream (Owncast, fest geprüfte
                     Version) nur auf 127.0.0.1:18160, nginx https://live.<domain> (--host=NAME) liefert nur HLS + Vorschaubild, RTMPS auf
                     Port 1936; Chat, Föderation, Verzeichnis, Aufzeichnung aus; braucht 2 GB frei
-  ghostlive senden [an|aus]  🔴 Sendefenster (höchstens 6 h): Einmal-Schlüssel nur im Terminal; ohne Fenster ist kein Video abrufbar
+  ghostlive senden [an [2|4|8|12|unbegrenzt]|aus]  🔴 Sendefenster (Vorgabe 2 h): Einmal-Schlüssel nur im Terminal; ohne Fenster
+                    ist kein Video abrufbar, ohne Sender schließt es nach 60 min, „unbegrenzt“ spätestens nach 7 Tagen
+  ghostlive schluessel [status|neu|loeschen]  🔴 fester Stream-Schlüssel (nur root/Besitzerin), wirkt nur bei offenem Fenster
   ghostlive stop|start  🔴 Not-Stopp: Schlüssel weg, Sender getrennt, Dienst aus (bleibt aus, auch nach Neustart/Update) bzw. wieder an
   search [status|install|check|update|logs|remove [--ja]]  🔍 GhostSearch: eigene Suche (SearXNG, fester Commit) nur auf 127.0.0.1:18190,
                     https://search.<domain> (--host=NAME) hinter dem Tor der Webseite – nur Besitzerin bzw. Einzelfreigabe, keine Protokolle
@@ -449,7 +457,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive translate matrix push code links tempo search check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive translate matrix push code links tempo search check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box video-dl nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -503,10 +511,10 @@ _ghostnode() {
     elif [ "$prev" = wartung ] && [ "${COMP_WORDS[1]:-}" = pelican ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "an aus status" -- "$cur"))
     elif [ "$prev" = docs ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update remove logs admin quota supporter einstellungen office sso theme" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update umziehen remove logs admin quota supporter einstellungen office sso theme" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = docs ] && [ "$COMP_CWORD" -eq 3 ]; then
-        case "$prev" in admin) COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur")) ;; office) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;; sso) COMPREPLY=($(compgen -W "nur offen status" -- "$cur")) ;; supporter) COMPREPLY=($(compgen -W "status sync" -- "$cur")) ;; esac
-    elif { [ "$prev" = medien-ablage ] || [ "$prev" = medien-box ]; } && [ "$COMP_CWORD" -eq 2 ]; then
+        case "$prev" in admin) COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur")) ;; office) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;; sso) COMPREPLY=($(compgen -W "nur offen status" -- "$cur")) ;; supporter) COMPREPLY=($(compgen -W "status sync" -- "$cur")) ;; umziehen) COMPREPLY=($(compgen -W "zurueck" -- "$cur")) ;; esac
+    elif { [ "$prev" = medien-ablage ] || [ "$prev" = medien-box ] || [ "$prev" = video-dl ]; } && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status" -- "$cur"))
     elif [ "$prev" = nextcloud ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update remove logs occ werkzeug sso speicher hauptspeicher sync push office aufbewahrung" -- "$cur"))
@@ -548,9 +556,14 @@ _ghostnode() {
     elif [ "$prev" = code ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install check update admin logs mirror remove" -- "$cur"))
     elif [ "$prev" = ghostlive ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install check update start stop senden logs remove" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install check update start stop senden schluessel logs remove" -- "$cur"))
+    elif [ "$prev" = ghostlive ] && [ "${COMP_WORDS[2]:-}" = schluessel ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "status neu loeschen" -- "$cur"))
     elif [ "$prev" = ghostlive ] && [ "${COMP_WORDS[2]:-}" = senden ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "an aus" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = ghostlive ] && [ "${COMP_WORDS[2]:-}" = senden ] && [ "${COMP_WORDS[3]:-}" = an ] && [ "$COMP_CWORD" -eq 4 ]; then
+        compopt -o nosort 2>/dev/null   # feste Reihenfolge, nicht alphabetisch
+        COMPREPLY=($(compgen -W "2 4 8 12 unbegrenzt" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = code ] && [ "${COMP_WORDS[2]:-}" = mirror ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "add sync status remove" -- "$cur"))
     elif [ "$prev" = translate ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -749,10 +762,10 @@ for a in "$@"; do
            [ "$CMD" = gchat ] && continue      # 💬 status|einrichten|update|entfernen --host= (Block „gn-gchat“)
            [ "$CMD" = search ] && continue     # 🔍 status|install|check|update|logs|remove --ja --host= (Block „gn-search“)
            [ "$CMD" = code ] && continue       # 🗃️ status|install|check|update|admin [neu]|logs|mirror …|remove --daten-loeschen --ja --domain= (Block „gn-code“)
-           [ "$CMD" = ghostlive ] && continue   # 🔴 status|install|check|update|start|stop|senden [an|aus]|logs|remove --daten-loeschen --ja --host= (Block „gn-ghostlive“)
+           [ "$CMD" = ghostlive ] && continue   # 🔴 status|install|check|update|start|stop|senden [an [2|4|8|12|unbegrenzt]|aus]|schluessel [status|neu|loeschen]|logs|remove --daten-loeschen --ja --host= (Block „gn-ghostlive“)
            [ "$CMD" = translate ] && continue  # 🌍 status|install|update|check|test|sprachen …|deepl [entfernen]|logs|remove --ja --dauerhaft (Block „gn-translate“)
            [ "$CMD" = push ] && continue       # 🔔 status|install|update|check|test|remove --ja --host= (Block „gn-push“)
-           case "$CMD" in medien-ablage|medien-box) continue ;; esac   # 🖼 status (Blöcke „gn-medienablage“, „gn-medienbox“)
+           case "$CMD" in medien-ablage|medien-box|video-dl) continue ;; esac   # 🖼 status (Blöcke „gn-medienablage“, „gn-medienbox“)
            case "$CMD" in motd|anmeldebild|zweitdomain|zweit-domain|altdomain|panel|social|mailbox|mailserver|fw|f-droid|insta|ssh|ssh-key|phpmyadmin|agent2fa) continue ;; esac   # Unterbefehle prüft der jeweilige Block
            case "$CMD" in voice|ghostvoice) continue ;; esac   # 🎙 web status|install|update|remove --host= --mumble= --mumble-name= (Block „gn-voiceweb“)
            case "$CMD" in avatare|avatar|profilbilder|bann|banne|social-api|admin-geraete|admin-device) continue ;; esac   # 9.6: Unterbefehle status|sync …
@@ -898,6 +911,7 @@ gn_modul_ok 82-code.sh && . "$GN_MOD_DIR/82-code.sh"   # gn-code (🗃️ GhostC
 gn_modul_ok 83-live.sh && . "$GN_MOD_DIR/83-live.sh"   # gn-ghostlive (🔴 GhostLive: Livestream, Owncast unter live.<domain>)
 gn_modul_ok 84-translate.sh && . "$GN_MOD_DIR/84-translate.sh"   # gn-translate (🌍 GhostTranslate: LibreTranslate nur 127.0.0.1)
 gn_modul_ok 85-search.sh && . "$GN_MOD_DIR/85-search.sh"   # gn-search (🔍 GhostSearch: eigene Suche, SearXNG, unter search.<domain>)
+gn_modul_ok 86-video-dl.sh && . "$GN_MOD_DIR/86-video-dl.sh"   # gn-videodl (⬇ Video-Downloader in GhostMedia: Timer, yt-dlp)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -958,6 +972,7 @@ case "$CMD" in
         dsk_auto   # 🖥 GhostDesktop (nur wenn mit „ghostnode desktop install“ eingerichtet): xrdp-Einstellungen, ufw nur GhostVPN – nach GhostVPN
         ma_auto    # 🖼 Medien-Ablage: Minuten-Timer (ohne eingetragenen Zugang tut er nichts)
         mbx_auto   # 🖼 Medien-Galerie aus der Storage Box: Timer
+        vdl_auto   # ⬇ Video-Downloader: yt-dlp + Minuten-Timer
         ld_auto   # 🚨 aktiver Lockdown: nie still aufheben – Regeln wieder ganz oben, nichts öffnen (nach allen Firewall-Schritten)
         zs_ok
         check_all || true
@@ -1033,6 +1048,7 @@ case "$CMD" in
         dsk_auto   # 🖥 GhostDesktop (nur wenn eingerichtet): xrdp-Einstellungen neu anwenden, nie neu installieren – nach GhostVPN
         ma_auto    # 🖼 Medien-Ablage: Timer + Liste vergebener Sub-Accounts nachziehen
         mbx_auto   # 🖼 Medien-Galerie aus der Storage Box: Timer nachziehen
+        vdl_auto   # ⬇ Video-Downloader: yt-dlp + Timer nachziehen
         ld_auto   # 🚨 aktiver Lockdown: nie still aufheben – Regeln wieder ganz oben, nichts öffnen (nach allen Firewall-Schritten)
         motd_auto   # 🪧 Anmeldebild aktuell halten (idempotent; abgewählt → bleibt aus)
         install_cli
@@ -1103,7 +1119,10 @@ case "$CMD" in
     backup) case "${ARGS[0]:-}" in
                 einstellen|settings) [ -f "$CONF" ] || wng_installed || die "Noch nicht eingerichtet – zuerst: $0 install"; bk_settings; exit 0 ;;
                 pruefen|prüfen|verify) bkv=0; bk_verify || bkv=$?; exit "$bkv" ;;
-                ''|--yes|-y) ;; *) die "Aufruf: ghostnode backup [einstellen [--tage=N] [--zeit=HH:MM]|pruefen]" ;;
+                test) bkv=0; if [ "${ARGS[1]:-}" = status ]; then bk_rt_status || bkv=$?; else [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; bk_test || bkv=$?; fi; exit "$bkv" ;;
+                nachloeschen|nachlöschen) bkv=0; bk_nachloeschen || bkv=$?; exit "$bkv" ;;
+                loeschprotokoll) bkv=0; bk_lp_abgleich || bkv=$?; exit "$bkv" ;;   # nur Abgleich (tägliches Backup)
+                ''|--yes|-y) ;; *) die "Aufruf: ghostnode backup [einstellen [--tage=N] [--zeit=HH:MM]|pruefen|test [DATEI]|nachloeschen]" ;;
             esac
             [ -x /usr/local/sbin/ghostnode-backup ] || die "Backup nicht eingerichtet."; brc=0; /usr/local/sbin/ghostnode-backup || brc=$?
             case $brc in 0) ok "Backup: $(ls -t /var/backups/ghostnode/ghostnode-* | head -1)" ;;
@@ -1135,6 +1154,7 @@ case "$CMD" in
     cloud) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_cloud ;;
     medien-ablage) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_medien_ablage ;;   # 🖼 Medien „In meinen Speicher“ (Block „gn-medienablage“)
     medien-box) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_medien_box ;;   # 🖼 Medien-Galerie aus der Storage Box (Block „gn-medienbox“)
+    video-dl) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_video_dl ;;   # ⬇ Video-Downloader (Block „gn-videodl“)
     speicher|zusatzspeicher) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_speicher ;;   # 🗄 Zusatzspeicher (Block „gn-speicher“)
     versionen|versions) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_versionen ;;   # Block „gn-versionen“
     postfach|mailbox) cmd_postfach ;;

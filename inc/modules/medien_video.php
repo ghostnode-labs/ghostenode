@@ -31,6 +31,7 @@ const MEDIEN_TWITCH_ENV_FILE = '/etc/ghostnode/twitch.env';
 const MEDIEN_TWITCH_CCL_BLOCK = ['sexualthemes', 'maturegame', 'violentgraphic', 'drugsintoxication', 'gambling'];
 const MEDIEN_YT_VID = '/^[A-Za-z0-9_-]{11}$/';
 const MEDIEN_TW_LOGIN = '/^[a-z0-9_]{3,25}$/';
+const MEDIEN_YT_CH = '/^UC[A-Za-z0-9_-]{22}\z/';
 
 // ---------------------------------------------------------------- Einstellungen
 
@@ -98,7 +99,7 @@ function medien_cache_set(string $key, array $v): void {
     $f = medien_cache_dir() . '/c_' . hash('sha256', $key) . '.json';
     $t = $f . '.' . bin2hex(random_bytes(4));
     if (@file_put_contents($t, json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) !== false) @rename($t, $f);
-    if (mt_rand(1, 200) === 1) foreach (glob(medien_cache_dir() . '/c_*.json') ?: [] as $x) if (time() - (int)@filemtime($x) > 3600) @unlink($x);
+    if (mt_rand(1, 200) === 1) foreach (glob(medien_cache_dir() . '/c_*.json') ?: [] as $x) if (time() - (int)@filemtime($x) > 21600) @unlink($x);   // längste Gültigkeit: SponsorBlock 6 h
 }
 
 // ---------------------------------------------------------------- Beitrag im Galerie-Format
@@ -121,28 +122,50 @@ function medien_video_thumb_ok(string $p, string $u): bool {
 
 // ---------------------------------------------------------------- YouTube (über die GhostSocial API)
 
+/**
+ * Ein Beitrag der GhostSocial API → geprüfte Grundfelder oder null. Die Altersfreigabe wird hier NICHT entschieden, sondern mitgegeben
+ * (nsfw: true|false|null, known: nur true, wenn die Quelle sie ausdrücklich kennt) – so lässt sie sich je Betrachter prüfen.
+ */
+function medien_youtube_raw($it): ?array {
+    if (!is_array($it)) return null;
+    $id = (string)($it['id'] ?? '');
+    if (!preg_match(MEDIEN_YT_VID, $id)) return null;
+    $thumb = preg_replace('#^https://i[1-9]\.ytimg\.com/#', 'https://i.ytimg.com/', (string)($it['media'][0]['preview'] ?? ''));   // Kanal-Feed: i1…i4 sind derselbe Speicher
+    if (!medien_video_thumb_ok('youtube', $thumb)) return null;
+    $title = (string)($it['title'] ?? '');
+    if (!medien_video_title_ok($title)) return null;
+    $author = (string)($it['author']['name'] ?? '');
+    if (!medien_video_title_ok($author)) return null;   // Kanalname ungekürzt gegen die Sperrliste
+    $ch = (string)($it['author']['id'] ?? '');
+    $short = $it['platform']['short'] ?? null;
+    return ['id' => $id, 'title' => mb_substr($title, 0, 200), 'thumb' => $thumb, 'author' => mb_substr($author, 0, 80),
+        'channel' => preg_match(MEDIEN_YT_CH, $ch) ? $ch : '', 'created' => mb_substr((string)($it['created_at'] ?? ''), 0, 40), 'live' => ($it['platform']['live'] ?? '') === 'live',
+        'short' => is_bool($short) ? $short : null, 'nsfw' => array_key_exists('nsfw', $it) && is_bool($it['nsfw']) ? $it['nsfw'] : null, 'known' => ($it['platform']['nsfw_known'] ?? null) === true];
+}
+/** Darf dieser Eintrag im SFW-Modus gezeigt werden? Unbekannte Altersfreigabe ⇒ nein – außer $unknown (nur das echte Besitzerinnen-Konto, Abos). */
+function medien_youtube_age_ok(array $r, bool $unknown = false): bool {
+    if (($r['nsfw'] ?? null) === true) return false;
+    if (($r['known'] ?? null) === true && ($r['nsfw'] ?? null) === false) return true;
+    return $unknown;
+}
+function medien_youtube_post(array $r): array {
+    return medien_video_post('youtube', $r['id'], $r['title'], $r['thumb'], $r['author'], $r['created'], ['live' => (bool)$r['live'], 'channel' => $r['channel'], 'short' => $r['short']]);
+}
+
 /** Antwort-Beiträge der GhostSocial API → nur sicher jugendfreie Videos */
 function medien_youtube_items(array $items): array {
     $out = [];
-    foreach ($items as $it) {
-        if (!is_array($it)) continue;
-        $id = (string)($it['id'] ?? '');
-        if (!preg_match(MEDIEN_YT_VID, $id)) continue;
-        if (($it['platform']['nsfw_known'] ?? null) !== true || !array_key_exists('nsfw', $it) || $it['nsfw'] !== false) continue;   // Altersbeschränkung unbekannt/ja ⇒ verwerfen
-        $thumb = (string)($it['media'][0]['preview'] ?? '');
-        if (!medien_video_thumb_ok('youtube', $thumb)) continue;
-        $title = (string)($it['title'] ?? '');
-        if (!medien_video_title_ok($title)) continue;
-        $out[] = medien_video_post('youtube', $id, $title, $thumb, (string)($it['author']['name'] ?? ''), (string)($it['created_at'] ?? ''), ['live' => ($it['platform']['live'] ?? '') === 'live']);
-    }
+    foreach ($items as $it) if (($r = medien_youtube_raw($it)) !== null && medien_youtube_age_ok($r)) $out[] = medien_youtube_post($r);
     return $out;
 }
-function medien_youtube_search(string $q): array {
+/** $uid: 0 = Gast (alle Gäste teilen sich eine Tagesgrenze für Kanal-Abrufe) */
+function medien_youtube_search(string $q, int $uid = 0): array {
     require_once __DIR__ . '/socialapi.php';
     $q = trim(mb_substr($q, 0, 100));
     $one = function (string $path, array $qs): array {
         [$code, $j] = sa_call($path, $qs, ['timeout' => 15]);
-        if ($code === 429) throw new NsfwError('YouTube: Tageskontingent aufgebraucht – bitte später wieder.');
+        if ($code === 429 && ($j['error']['code'] ?? '') === 'budget_exhausted') throw new NsfwError('YouTube: Tageskontingent aufgebraucht – bitte morgen wieder.');
+        if ($code === 429) throw new NsfwError('YouTube bremst gerade – bitte in einer Minute noch einmal.');
         if ($code !== 200 || empty($j['ok']) || !is_array($j['items'] ?? null)) throw new NsfwError('YouTube ist gerade nicht erreichbar.');
         return medien_youtube_items($j['items']);
     };
@@ -153,7 +176,16 @@ function medien_youtube_search(string $q): array {
         usort($all, fn($a, $b) => strcmp((string)$b['created'], (string)$a['created']));
         return $all;
     }
-    if (preg_match('/^(UC[A-Za-z0-9_-]{22}|@[A-Za-z0-9._-]{3,30})$/', $q)) return $one('/v1/youtube/feed/' . rawurlencode($q), ['limit' => 25]);
+    if (str_starts_with($q, '@') && !medien_video_title_ok($q)) throw new NsfwError('Diese Suche ist gesperrt.');
+    if (preg_match('/^(UC[A-Za-z0-9_-]{22}|@[A-Za-z0-9._-]{3,30})$/', $q)) {   // Kanal: zählt wie eine Abo-Nachladung, damit das Suchfeld die Tagesgrenzen nicht umgeht
+        require_once __DIR__ . '/medien_yt.php';
+        $key = 'yt-kanal|' . ($q[0] === '@' ? strtolower($q) : $q);
+        if (($hit = medien_cache_get($key, 900)) !== null) return $hit;
+        if (($g = yt_quota($uid, 1)) !== '') throw new NsfwError($g === 'konto' && $uid > 0 ? 'Für heute sind deine Kanal-Abrufe aufgebraucht – bitte morgen wieder.' : 'Für heute ist die gemeinsame Grenze für Kanal-Abrufe erreicht – bitte morgen wieder.');
+        $out = $one('/v1/youtube/feed/' . rawurlencode($q), ['limit' => YT_LIMIT]);
+        medien_cache_set($key, $out);
+        return $out;
+    }
     if (nsfw_social_words_blocked_q($q)) throw new NsfwError('Diese Suche ist gesperrt.');
     return $one('/v1/youtube/search', ['q' => $q, 'limit' => 25]);
 }
@@ -178,7 +210,9 @@ function medien_twitch_token(bool $fresh = false): string {
     $t = is_array($j) ? (string)($j['access_token'] ?? '') : '';
     if ((int)$r['code'] !== 200 || !preg_match('/^[A-Za-z0-9]{10,100}$/', $t)) throw new NsfwError('Twitch ist gerade nicht erreichbar.');   // Antwort nie protokollieren (Geheimnis)
     $tf = $f . '.' . bin2hex(random_bytes(4));
-    if (@file_put_contents($tf, crypto_encrypt('twitch', json_encode(['t' => $t, 'exp' => time() + max(60, min(86400 * 30, (int)($j['expires_in'] ?? 3600)))]))) !== false) { @chmod($tf, 0600); @rename($tf, $f); }
+    try {
+        if (@file_put_contents($tf, crypto_encrypt('twitch', json_encode(['t' => $t, 'exp' => time() + max(60, min(86400 * 30, (int)($j['expires_in'] ?? 3600)))]))) !== false) { @chmod($tf, 0600); @rename($tf, $f); }
+    } catch (CryptoUnavailable $e) { error_log('medien: Twitch-Token nicht gespeichert – ' . $e->getMessage()); }   // nur Zwischenspeicher
     return $t;
 }
 function medien_twitch_get(string $path, array $qs): array {
@@ -207,6 +241,7 @@ function medien_twitch_items(array $streams): array {
         if (!medien_video_thumb_ok('twitch', $thumb)) continue;
         $title = (string)($s['title'] ?? '');
         if (!medien_video_title_ok($title) || !medien_video_title_ok((string)($s['game_name'] ?? ''))) continue;
+        if (!medien_video_title_ok($login) || !medien_video_title_ok((string)($s['user_name'] ?? ''))) continue;
         $out[] = medien_video_post('twitch', $login, $title, $thumb, (string)($s['user_name'] ?? $login), (string)($s['started_at'] ?? ''), ['live' => true, 'game' => mb_substr((string)($s['game_name'] ?? ''), 0, 80)]);
     }
     return $out;
@@ -238,9 +273,9 @@ function medien_twitch_search(string $q): array {
 
 // ---------------------------------------------------------------- gemeinsam
 
-function medien_video_search(string $p, string $q): array {
+function medien_video_search(string $p, string $q, int $uid = 0): array {
     if (!medien_video_on($p)) throw new NsfwError('Unbekannte Quelle.');
-    return $p === 'youtube' ? medien_youtube_search($q) : medien_twitch_search($q);
+    return $p === 'youtube' ? medien_youtube_search($q, $uid) : medien_twitch_search($q);
 }
 /** gespeicherter/eingegebener Video-Beitrag neu aufbauen (nur geprüfte Felder) */
 function medien_video_post_from_input(array $raw): array {
@@ -249,5 +284,8 @@ function medien_video_post_from_input(array $raw): array {
     if (!medien_video_on($p) || !preg_match($p === 'youtube' ? MEDIEN_YT_VID : MEDIEN_TW_LOGIN, $id) || !medien_video_thumb_ok($p, (string)($raw['url'] ?? ''))) throw new NsfwError('Ungültiger Beitrag.');
     $title = trim((string)($raw['title'] ?? ''));
     if (!medien_video_title_ok($title)) throw new NsfwError('Dieser Beitrag ist gesperrt.');
-    return medien_video_post($p, $id, $title, (string)$raw['url'], (string)(((array)($raw['artists'] ?? []))[0] ?? ''), mb_substr((string)($raw['created'] ?? ''), 0, 40));
+    $author = (string)(((array)($raw['artists'] ?? []))[0] ?? '');
+    if (!medien_video_title_ok($author)) throw new NsfwError('Dieser Beitrag ist gesperrt.');
+    $extra = $p === 'youtube' && is_string($raw['channel'] ?? null) && preg_match(MEDIEN_YT_CH, $raw['channel']) ? ['channel' => $raw['channel']] : [];
+    return medien_video_post($p, $id, $title, (string)$raw['url'], $author, mb_substr((string)($raw['created'] ?? ''), 0, 40), $extra);
 }

@@ -81,6 +81,19 @@
  },
  {
   "kind": "daten",
+  "name": "SponsorBlock-Daten",
+  "version": "",
+  "where": "inc/modules/medien_yt.php (nur vom Server abgerufen, 6 Stunden zwischengespeichert in data/medien/); Nennung „Nutzt SponsorBlock-Daten von https://sponsor.ajay.app/ (CC BY-NC-SA 4.0)“ in den YouTube-Einstellungen und in der Anleitung",
+  "source_url": "https://sponsor.ajay.app/",
+  "licence": "CC BY-NC-SA 4.0",
+  "licence_note": "Daten unter CC BY-NC-SA 4.0 (Namensnennung, nicht kommerziell, Weitergabe unter gleichen Bedingungen) – nur Daten zur Laufzeit, kein Code übernommen",
+  "copyright": "SponsorBlock (Ajay Ramachandran und Mitwirkende)",
+  "note": "Zeitstellen zum Überspringen in eingebetteten YouTube-Videos; nur nach Einschalten je Konto",
+  "date": "2026-12-24",
+  "adult": false
+ },
+ {
+  "kind": "daten",
   "name": "News-Feeds des 🎮 GhostGames",
   "version": "",
   "where": "inc/modules/gamehub_data.php (gh_news_parse, sicher geparst: kein DTD/Entity, keine Netzzugriffe), Tabelle gh_news; Verweis auf die Quelle bei jedem Eintrag; nur die Tests enthalten je Feed drei gekürzte Beispiel-Einträge (tools/tests/fixtures/gamehub/)",
@@ -588,6 +601,32 @@
  },
  {
   "kind": "programm",
+  "name": "yt-dlp und ffmpeg",
+  "version": "",
+  "where": "server/module/16-musik.sh (setup_ytdlp, nur geladen und aufgerufen)",
+  "source_url": "https://github.com/yt-dlp/yt-dlp",
+  "licence": "Unlicense · LGPL-2.1-or-later",
+  "licence_note": "yt-dlp: Unlicense · ffmpeg: LGPL-2.1-or-later/GPL (Distributions-Build) – eigenständige Programme, unverändert",
+  "copyright": "",
+  "note": "(yt-dlp von GitHub, ffmpeg aus den Paketquellen) – Ausweichweg der Musik im Discord-Bot",
+  "date": "2026-12-24",
+  "adult": false
+ },
+ {
+  "kind": "programm",
+  "name": "Deno 2.9.10",
+  "version": "2.9.10",
+  "where": "server/module/16-musik.sh (setup_deno, nur geladen und aufgerufen)",
+  "source_url": "https://github.com/denoland/deno",
+  "licence": "MIT",
+  "licence_note": "MIT (Deno-Autoren) – eigenständiges Programm, unverändert",
+  "copyright": "Deno-Autoren",
+  "note": "JavaScript-Laufzeit, die yt-dlp für YouTube braucht (Musik-Ausweichweg des Bots)",
+  "date": "2026-12-24",
+  "adult": false
+ },
+ {
+  "kind": "programm",
   "name": "IFTAS „Do Not Interact“-Liste",
   "version": "",
   "where": "server/module/66-pixelfed.sh (pxf_iftas, nutzt Abruf + Prüfung aus server/module/37-mastodon.sh)",
@@ -844,6 +883,45 @@
   "copyright": "",
   "note": "und libretranslate/app.py, language.py",
   "date": "2026-12-23",
+  "adult": false
+ },
+ {
+  "kind": "nurgelesen",
+  "name": "Transitous",
+  "version": "",
+  "where": "GhostPlaner – Bahn (inc/modules/bahn.php): Fahrplandaten, externer Dienst, nur vom Server aufgerufen; nur nicht kommerziell und quelloffen, Antworten nur kurz zwischengespeichert",
+  "source_url": "https://transitous.org/api/",
+  "licence": "Daten je Quelle",
+  "licence_note": "Daten je Quelle (transitous.org/sources); Kartendaten © OpenStreetMap-Mitwirkende, ODbL; Dienst nach Transitous-Nutzungsregeln",
+  "copyright": "",
+  "note": "Nutzungsregeln und Datenschutz gelesen; Quellen: transitous.org/sources",
+  "date": "2026-12-25",
+  "adult": false
+ },
+ {
+  "kind": "nurgelesen",
+  "name": "MOTIS-API-Beschreibung",
+  "version": "",
+  "where": "GhostPlaner – Bahn: Antwortform der Schnittstelle (openapi.yaml, Server v2.11.4) – eigene Umsetzung, nichts übernommen",
+  "source_url": "https://github.com/motis-project/motis",
+  "licence": "MIT",
+  "licence_note": "MIT",
+  "copyright": "",
+  "note": "",
+  "date": "2026-12-25",
+  "adult": false
+ },
+ {
+  "kind": "nurgelesen",
+  "name": "NouTube (Ideengeber)",
+  "version": "",
+  "where": "GhostMedia YouTube (inc/modules/medien_yt.php, assets/js/medien-yt.js): Funktionsumfang als Anregung",
+  "source_url": "https://github.com/nonbili/NouTube",
+  "licence": "AGPL-3.0",
+  "licence_note": "nur Ideen, kein Code übernommen",
+  "copyright": "",
+  "note": "eigene Umsetzung",
+  "date": "2026-12-24",
   "adult": false
  }
 ]

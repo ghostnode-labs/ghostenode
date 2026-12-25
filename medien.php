@@ -6,6 +6,7 @@
  * inc/modules/medien_nsfw.php). Tore, Modus und SFW-Prüfung: inc/modules/medien.php – bei JEDER Anfrage neu geprüft.
  *   medien.php                 Startansicht (Modus je Konto, Standard SFW)
  *   medien.php?modus=sfw|nsfw  Modus wechseln (NSFW nur mit allen Toren; beim ersten Mal Altersbestätigung)
+ *   medien.php?vdl=ID          Video-Downloader „Auf mein Gerät“ (inc/modules/video_dl.php): nur eigene Datei, Recht bei jedem Abruf
  *   medien.php?img=…&s=…[&m=sfw]  Bild-Proxy (signiert; im SFW-Modus nur SFW-Signatur und SFW-Rechner)
  *   POST act=…                 Aktionen (JSON). Gäste: nur „search“ (Herkunft geprüft, Rate-Limit je IP); alles andere braucht Anmeldung + CSRF.
  */
@@ -53,6 +54,18 @@ if (isset($_GET['box']) && !$guest && in_array($method, ['GET', 'HEAD'], true)) 
     }
 }
 
+// ---------------------------------------------------------------- Video-Downloader: fertige Datei (ohne Recht wie jeder unbekannte Parameter)
+if (isset($_GET['vdl']) && !$guest && in_array($method, ['GET', 'HEAD'], true)) {
+    require_once __DIR__ . '/inc/modules/video_dl.php';
+    if ($file = vd_serve($me, (int)$_GET['vdl'], (string)($_SERVER['HTTP_RANGE'] ?? ''), (string)($_SERVER['HTTP_IF_RANGE'] ?? ''))) {
+        if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+        $slot = $method === 'GET' ? vd_slot((int)$me['id']) : null;   // bleibt bis zum Ende des Abrufs gesperrt
+        if ($method === 'GET' && $slot === null) { http_response_code(429); header('Retry-After: 30'); exit; }
+        vd_emit($file, $method === 'HEAD', fn() => vd_may_still((int)$me['id'], (int)$_GET['vdl']));
+        exit;
+    }
+}
+
 // ---------------------------------------------------------------- Aktionen (JSON)
 if ($method === 'POST') {
     $act = (string)($_POST['act'] ?? '');
@@ -94,6 +107,10 @@ if ($method === 'POST') {
         $own = false;
         if (!$guest) { require_once __DIR__ . '/inc/modules/medien_ablage.php'; $own = ma_allowed($me); }
         if ($own && str_starts_with($act, 'ablage_')) $send(200, ma_api($me, $G, $act, $in));
+        if (!$guest && $G['mode'] !== 'nsfw' && str_starts_with($act, 'vdl_')) {   // Video-Downloader (nur SFW-Modus); ohne Recht wie jede unbekannte Aktion
+            require_once __DIR__ . '/inc/modules/video_dl.php';
+            if (vd_sources($me)) $send(200, vd_api($me, $act, $in) + ['ok' => true]);
+        }
         if ($G['mode'] === 'nsfw' && str_starts_with($act, 'box_')) {   // ohne Recht: weiter unten wie jede unbekannte Aktion
             require_once __DIR__ . '/inc/modules/medien_box.php';
             if (($r = mbx_api($me, $G, $act, $in)) !== null) $send(200, $r + ['ok' => true]);
@@ -109,21 +126,32 @@ if ($method === 'POST') {
         // ---- SFW-Modus
         $needMember = ['favs', 'fav_toggle', 'saved', 'saved_add', 'saved_delete'];
         if (in_array($act, $needMember, true) && !$G['member']) throw new NsfwError('Dafür fehlt deiner Rolle das Recht „Medien“.');
+        if (str_starts_with($act, 'yt_')) {   // YouTube: Abos, Sperrliste, Einstellungen, SponsorBlock (nur Mitglieder, nur SFW; inc/modules/medien_yt.php)
+            require_once __DIR__ . '/inc/modules/medien_yt.php';
+            session_write_close();
+            if (($r = yt_api($me, $G, $act, $in)) !== null) $send(200, $r + ['ok' => true]);
+        }
         session_write_close();
         switch ($act) {
             case 'search':
-                $favs = $G['member'] ? array_flip(array_column(medien_sfw_favs($uid), 'key')) : [];
+                $favs = $G['member'] ? array_flip(array_column(medien_sfw_favs($uid, $me), 'key')) : [];
                 $r = medien_sfw_search($uid, (string)($in['provider'] ?? 'e926'), (string)($in['q'] ?? ''), (string)($in['order'] ?? 'new'), (int)($in['page'] ?? 1), (int)($in['limit'] ?? 40),
                     (string)($in['cursor'] ?? ''), $favs);
+                if ($G['member'] && ($in['provider'] ?? '') === 'youtube') {   // eigene Sperrliste und „Shorts ausblenden“
+                    require_once __DIR__ . '/inc/modules/medien_yt.php';
+                    [$r['posts'], $weg] = yt_hide($r['posts'], $uid);
+                    $r['hidden'] += $weg;
+                }
                 if ($own) $r['posts'] = ma_annotate($r['posts'], 'sfw', $uid, true);
                 $send(200, $r);
             case 'favs':
-                $r = medien_sfw_filter(medien_sfw_favs($uid), array_flip(array_column(medien_sfw_favs($uid), 'key')));
+                $favs = medien_sfw_favs($uid, $me);
+                $r = medien_sfw_filter($favs, array_flip(array_column($favs, 'key')));
                 $send(200, ['posts' => $own ? ma_annotate($r, 'sfw', $uid, false) : ($guest ? $r : ma_strip($r))]);
             case 'fav_toggle':
                 $p = medien_sfw_post_from_input((string)($in['post'] ?? ''));
                 if ($own && ($dlt = ma_fav_tokens((string)($in['post'] ?? ''), $uid))) $p['dlt'] = $dlt;
-                $on = medien_sfw_fav_toggle($uid, $p);
+                $on = medien_sfw_fav_toggle($uid, $p, $me);
                 $send(200, ['fav' => $on, 'msg' => $on ? 'Zu den Favoriten.' : 'Aus den Favoriten entfernt.']);
             case 'saved':
                 $send(200, ['items' => medien_sfw_saved($uid)]);
@@ -147,12 +175,14 @@ if ($G['mode'] === 'nsfw') { require_once __DIR__ . '/inc/modules/auszeit18.php'
 
 $sources = medien_sfw_sources($uid);
 $saved = $G['member'] ? medien_sfw_saved($uid) : [];
-$favCount = $G['member'] ? count(medien_sfw_favs($uid)) : 0;
+$favCount = $G['member'] ? count(medien_sfw_favs($uid, $me)) : 0;
 $index = $guest && ($_SERVER['QUERY_STRING'] ?? '') === '';   // nur die Startansicht für Gäste darf in Suchmaschinen
 $host = strtolower((string)preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
 $ma = '';
 if (!$guest) { require_once __DIR__ . '/inc/modules/medien_ablage.php'; if (ma_allowed($me)) $ma = 'own'; }   // nur dann steht etwas davon im HTML
 $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'uid' => $uid, 'saved' => $saved, 'parent' => preg_match('/^[a-z0-9.-]{1,253}$/', $host) ? $host : '', 'default' => isset($sources['e926']) ? 'e926' : (string)array_key_first($sources)];
+$yt = null;   // YouTube-Zusätze (Abos, Verlauf, Einstellungen): nur Mitglieder und nur bei eingeschalteter Quelle – sonst steht nichts davon im HTML
+if ($G['member'] && medien_video_on('youtube')) { require_once __DIR__ . '/inc/modules/medien_yt.php'; $yt = yt_page_data($uid); $data['yt'] = $yt; }
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -172,14 +202,18 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
     <link rel="stylesheet" href="assets/css/fastatus.css">
     <link rel="stylesheet" href="assets/css/hubside.css">
     <link rel="stylesheet" href="assets/css/medien-leisten.css">
-</head>
+<?php if ($yt !== null): ?>    <link rel="stylesheet" href="assets/css/medien-yt.css">
+<?php endif; ?></head>
 <?php
 // Rechte Leiste: Download-Teile nur für die Besitzerin ($ma), Suche merken nur mit Konto und Recht – ohne beides gibt es keine Leiste
 $tools = !$G['member'] ? '' : '<section class="mdl-box" aria-labelledby="mdlToolT"><h2 id="mdlToolT">Werkzeuge</h2>'
     . '<button type="button" class="btn btn-sm" id="mdSave" title="Suche speichern">' . gn_ui('anheften') . ' Suche merken</button>'
     . '<button type="button" class="btn btn-sm" data-go="saved">Gespeicherte Suchen öffnen</button></section>';
-$right = medien_leiste_rechts($ma !== '' ? 'Download und Werkzeuge' : 'Werkzeuge', ($ma !== '' ? ma_side_html() : '') . $tools);
-$tabs = ['start' => 'Start', 'search' => 'Suche'] + ($G['member'] ? ['favs' => 'Favoriten', 'saved' => 'Gespeichert'] : []) + ($ma !== '' ? ['mysettings' => 'Einstellungen'] : []);
+$vd = '';
+if (!$guest) { require_once __DIR__ . '/inc/modules/video_dl.php'; if (vd_sources($me)) $vd = vd_side_html($me); }   // nur mit Einzelrecht steht etwas davon im HTML
+$right = medien_leiste_rechts($ma !== '' || $vd !== '' ? 'Download und Werkzeuge' : 'Werkzeuge', ($ma !== '' ? ma_side_html() : '') . $vd . $tools);
+$tabs = ['start' => 'Start', 'search' => 'Suche'] + ($G['member'] ? ['favs' => 'Favoriten', 'saved' => 'Gespeichert'] : []) + ($yt !== null ? ['ytsubs' => 'Abos', 'ythist' => 'Verlauf'] : [])
+    + ($ma !== '' || $yt !== null ? ['mysettings' => 'Einstellungen'] : []);
 ?>
 <body class="cm md-body mdl-page<?php echo $right === '' ? ' mdl-noright' : ''; ?>">
 <?php auth_corner(); ?>
@@ -299,8 +333,10 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
     </div>
 <?php endif; ?>
 
-<?php if ($ma !== ''): ?>
-    <div data-pane="mysettings" class="cm-grid nx-masonry" hidden><?php echo ma_card_html('cm-card sz-m'), ma_log_html('cm-card sz-m'); ?></div>
+<?php if ($yt !== null) echo yt_panes_html(); ?>
+
+<?php if ($ma !== '' || $yt !== null): ?>
+    <div data-pane="mysettings" class="cm-grid nx-masonry" hidden><?php echo $yt !== null ? yt_settings_html($uid) : ''; if ($ma !== '') echo ma_card_html('cm-card sz-m'), ma_log_html('cm-card sz-m'), vd_channels_card_html('cm-card sz-m'); ?></div>
 <?php endif; ?>
     </main>
 </div>
@@ -314,9 +350,11 @@ $gsOwn = ['ghostsocials' => ['GhostSocials', '🐘', 'Eigenes Mastodon – öffe
 </div>
 <script type="application/json" id="mdData"><?php echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
 <?php if ($ma !== '') echo ma_assets_html($G, $uid); ?>
+<?php if ($vd !== '') echo vd_assets_html($me); ?>
 <script src="assets/js/bild-auswahl.js"></script>
 <script src="assets/js/medien-player.js"></script>
 <script src="assets/js/medien.js"></script>
-<script src="assets/js/medien-leisten.js"></script>
+<?php if ($yt !== null): ?><script src="assets/js/medien-yt.js"></script>
+<?php endif; ?><script src="assets/js/medien-leisten.js"></script>
 </body>
 </html>

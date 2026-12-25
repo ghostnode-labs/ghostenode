@@ -5,6 +5,7 @@
  * <title>GhostGames</title>
  *   gamehub.php                      Start: Suche + Karten (Termine, News, Gratis-Spiele, neueste Cheats, Merkliste, Prüf-Warteschlange)
  *   gamehub.php?q=…&platform=…       Suche mit Filtern (Titel, Plattform, Genre, Jahr, Einzelspieler), seitenweise
+ *   gamehub.php?ansicht=emulatoren   Emulatoren & Mods (feste Texte, inc/modules/gamehub_emu.php)
  *   gamehub.php?g=Q12345             Spiel: Fakten, News, Cheats & Codes, Links, Merken
  *   gamehub.php?cover=Q12345         Titelbild (Upload der Moderation, GOG/Steam/Commons-Bild vom Server zwischengespeichert – je mit Schalter – oder Platzhalter)
  *   gamehub.php?map=12               Interaktive Spielkarte (Leaflet, Marker, Filter, Fortschritt, Liste) · ?mapimg=12 Kartenbild · ?mapexport=12 Marker als JSON
@@ -17,6 +18,7 @@ auth_require_setup();
 require_once __DIR__ . '/inc/modules/gamehub_data.php';
 require_once __DIR__ . '/inc/modules/gamehub_cheats_io.php';
 require_once __DIR__ . '/inc/modules/gamehub_maps_view.php';   // Phase 2: interaktive Karten (Logik: gamehub_maps.php)
+require_once __DIR__ . '/inc/modules/gamehub_emu.php';
 
 $me = current_user();
 $back = fn(string $fallback): string => gm_back('gamehub.php', $fallback);
@@ -366,6 +368,9 @@ function gh_review_card(array $c, string $backTo): string {
     return $h;
 }
 
+// ---------- Emulatoren & Mods ----------
+if (($_GET['ansicht'] ?? '') === 'emulatoren') { gh_emu_view(); exit; }
+
 // ---------- Eine Karte (Phase 2) ----------
 if (isset($_GET['map'])) gh_map_view((int)$_GET['map'], $me);
 
@@ -432,7 +437,7 @@ $searching = $f['q'] !== '' || $f['platform'] || $f['genre'] || $f['year'] || $f
 $stats = gh_stats();
 $facets = $stats['games'] > 0 ? gh_facets() : ['platform' => [], 'genre' => [], 'year_min' => 0, 'year_max' => 0];
 gh_head('GhostGames', 'Spiele-Datenbank mit Neuerscheinungen, News, Gratis-Spielen, Cheats und Codes – Daten von Wikidata (CC0).');
-echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl"><div class="cm-eyebrow">Spiele</div><h1>GhostGames</h1>'
+echo '<div class="cm-grid nx-masonry"><section class="cm-card sz-xl">' . gh_nav('games') . '<div class="cm-eyebrow">Spiele</div><h1>GhostGames</h1>'
     . '<p class="cm-lead">Die Spiele-Datenbank der Community: Erscheinungstermine, News, Gratis-Spiele sowie Cheats und Codes für Einzelspieler-Spiele – ohne Werbung, ohne Tracking.</p>'
     . '<form method="GET" class="gh-search" role="search"><div class="gh-q"><label class="field" for="gh-q">Titel</label><input id="gh-q" type="search" name="q" value="' . e($f['q']) . '" maxlength="' . GH_MAX_Q . '" placeholder="Spiel suchen …"></div>'
     . '<div><label class="field" for="gh-pl">Plattform</label><select id="gh-pl" name="platform"><option value="">Alle</option>';

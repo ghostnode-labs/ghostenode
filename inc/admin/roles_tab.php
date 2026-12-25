@@ -185,6 +185,8 @@ function admin_uperm_section(array $me, array $target): string {
     $uid = (int)$target['id'];
     $all = uperm_rows($uid);
     $rows = array_values(array_filter($all, fn($r) => uperm_visible($me, (string)$r['permission'])));
+    // unsichtbare Grauzonen-Rechte zählen auch nicht mit – sonst verriete die Zahl, dass es sie gibt
+    $all = array_values(array_filter($all, fn($r) => uperm_visible($me, (string)$r['permission']) || !in_array((string)$r['permission'], ROLE_GREY_PERMS, true)));
     $hid = count($all) - count($rows);
     $via = admin_uperm_via((array)($target['roles'] ?? roles_user_rows($uid)));
     $manage = empty($me['preview']);
@@ -214,6 +216,12 @@ function admin_uperm_section(array $me, array $target): string {
             $h .= '</li>';
         }
         $h .= '</ul>';
+    }
+    // Grauzonen-Rechte stehen nicht im allgemeinen Protokoll – ihr Verlauf nur für die Besitzerin
+    if (roles_is_real_owner($me) && ($log = array_slice(array_values(array_filter(uperm_grey_log(), fn($x) => ($x['wen'] ?? '') === '@' . $target['username'])), 0, 20))) {
+        $h .= '<details class="up-add"><summary class="btn btn-sm">Verlauf (nur für dich)</summary><ul class="up-list">';
+        foreach ($log as $x) $h .= '<li><div class="up-main"><b>' . e((string)$x['was']) . '</b><small data-no-i18n>' . e(date('d.m.Y H:i', (int)$x['at']) . ' · ' . $x['von'] . ' · ' . $x['detail']) . '</small></div></li>';
+        $h .= '</ul></details>';
     }
     // hinzufügen: nur wenn für dieses Konto überhaupt erlaubt (ein harmloses Recht als Probe für die Konto-Regeln)
     $blocked = '';

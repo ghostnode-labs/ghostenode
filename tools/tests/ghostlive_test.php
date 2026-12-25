@@ -16,6 +16,7 @@ define('VPN_LOCKDOWN_FILE', $tmp . '/lockdown.json');
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 $PW = 'Verwaltungs-Passwort-nur-Test-0123456789';
 file_put_contents($tmp . '/ghostlive.env', "GLIVE_URL='https://live.example.org'\nGLIVE_LOCAL='http://127.0.0.1:18160'\nGLIVE_ADMIN_PASSWORD='$PW'\n");
+file_put_contents($tmp . '/run/modul', "2\n");   // der root-Teil meldet seinen Stand
 foreach (['GN_LIVE_ENV' => "$tmp/ghostlive.env", 'GN_LIVE_RUN' => "$tmp/run", 'GN_LIVE_BIN' => "$tmp/owncast", 'GN_LIVE_AUS' => "$tmp/ghostlive.aus"] as $k => $v) putenv("$k=$v");
 $root = realpath(__DIR__ . '/../..');
 require $root . '/inc/core/pages.php';
@@ -100,7 +101,14 @@ t(str_contains(err(fn() => glive_open($u($A), 2, 'x')), 'Zwei-Faktor') && !is_fi
 test_2fa_session($A);
 $prev = $u($A); $prev['preview'] = ['role' => 'x'];
 t(str_contains(glive_stream_why($prev), 'Ansicht als Rolle'), '„Ansicht als Rolle“ nur lesend');
-t(err(fn() => glive_open($u($A), 7, 'x')) !== '' && err(fn() => glive_open($u($A), 0, 'x')) !== '', 'Dauer nur aus der Liste (höchstens 6 h)');
+t(err(fn() => glive_open($u($A), 7, 'x')) !== '' && err(fn() => glive_open($u($A), 1, 'x')) !== '' && err(fn() => glive_open($u($A), 24, 'x')) !== '' && err(fn() => glive_open($u($A), -1, 'x')) !== '', 'Dauer nur aus der Liste (2, 4, 8, 12 h)');
+t(err(fn() => glive_open($u($A), GLIVE_UNLIMITED_HOURS, 'x')) !== '' && !is_file("$tmp/run/web/soll"), '„Unbegrenzt“: Mitglied mit Senderecht abgewiesen');
+foreach ([4, 8, 12] as $h) {
+    $db->prepare('DELETE FROM settings WHERE key = ?')->execute([GLIVE_STATE_KEY]);
+    glive_open($u($A), $h, ''); $x = glive_state(); $w = $server();
+    t($x['bis'] - $x['auf'] === $h * 3600 && !$x['ub'] && $w === "auf {$x['id']} {$x['bis']}" && glive_server_check($x['id']) === 0 && !glive_server_unlimited($x['id']), "$h h: Ende gesetzt, nicht unbegrenzt");
+}
+$db->prepare('DELETE FROM settings WHERE key = ?')->execute([GLIVE_STATE_KEY]);
 $HTTP = [];
 t(err(fn() => glive_key($u($A))) !== '' && !$HTTP, 'ohne Fenster kein Schlüssel');
 glive_open($u($A), 2, "  Mein\nTitel " . str_repeat('ö', 100));
@@ -109,7 +117,7 @@ t($s && $s['uid'] === $A && glive_phase($s) === 'wartet' && $s['bis'] - $s['auf'
 t($server() === "auf {$s['id']} {$s['bis']}" && glive_phase($s) === 'offen', 'Wunsch an den Server, Server öffnet');
 t(str_contains($audit(), 'GhostLive: Sendefenster angefordert'), 'Protokoll: angefordert');
 test_2fa_session($B);
-t(str_contains(err(fn() => glive_open($u($B), 1, '')), 'nur einen Kanal'), 'zweite Person: nur ein Kanal');
+t(str_contains(err(fn() => glive_open($u($B), 2, '')), 'nur einen Kanal'), 'zweite Person: nur ein Kanal');
 t(err(fn() => glive_key($u($B))) !== '' && err(fn() => glive_close($u($B))) !== '', 'fremdes Fenster: kein Schlüssel, nicht schließen');
 t(glive_state_swap('veraltet', ['id' => str_repeat('a', 16)]) === false && glive_state()['id'] === $s['id'], 'Schreiben nur, wenn sich nichts geändert hat');
 
@@ -129,7 +137,7 @@ t(glive_key($u($A)) !== $key, 'jeder Abruf ist ein neuer Schlüssel');
 $flush = function () use ($tmp): void { @unlink("$tmp/data/ghostlive-online"); };
 $fresh = function () use ($u, $A, $server, $db): string {
     $db->prepare('DELETE FROM settings WHERE key = ?')->execute([GLIVE_STATE_KEY]);
-    test_2fa_session($A); glive_open($u($A), 1, 'T'); $server(); return glive_state()['id'];
+    test_2fa_session($A); glive_open($u($A), 2, 'T'); $server(); return glive_state()['id'];
 };
 $closed = function (string $id, string $label) use ($server): void {
     $code = glive_server_check($id);
@@ -142,7 +150,7 @@ $id = $fresh(); $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execut
 $id = $fresh(); $bid = ban_create($u($O), ['who' => 'anna' . $tag, 'reason' => 'Test-Bann wegen Test', 'category' => 'other']); $closed($id, 'Bann schließt');
 ban_lift($u($O), $bid, 'Test vorbei'); $db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$A]);
 $id = $fresh(); set_setting('maintenance', '1'); $closed($id, 'Wartungsmodus schließt');
-test_2fa_session($A); t(str_contains(err(fn() => glive_open($u($A), 1, '')), 'Wartung'), '… und kein neues Fenster'); set_setting('maintenance', '0');
+test_2fa_session($A); t(str_contains(err(fn() => glive_open($u($A), 2, '')), 'Wartung'), '… und kein neues Fenster'); set_setting('maintenance', '0');
 $id = $fresh(); file_put_contents("$tmp/lockdown.json", '{"v":1,"aktiv":true}'); $closed($id, 'Lockdown schließt'); unlink("$tmp/lockdown.json");
 $id = $fresh(); touch("$tmp/ghostlive.aus"); $closed($id, 'Not-Stopp auf dem Server schließt'); unlink("$tmp/ghostlive.aus");
 
@@ -163,10 +171,10 @@ t(glive_web_stop() && glive_state()['grund'] === 'Not-Stopp' && str_contains($au
 t(str_contains($msg, 'wird beendet') && str_contains($view($M), 'Die laufende Sendung wird beendet'), 'solange der Server offen ist: „wird beendet“, nie „beendet“');
 $server();
 t(str_contains($view($M), 'Die Sendung ist beendet.') && !str_contains($view($M), 'wird beendet'), 'nach dem Schließen durch den Server: „beendet“');
-test_2fa_session($A); t(str_contains(err(fn() => glive_open($u($A), 1, '')), 'Not-Stopp'), 'danach kein neues Fenster');
+test_2fa_session($A); t(str_contains(err(fn() => glive_open($u($A), 2, '')), 'Not-Stopp'), 'danach kein neues Fenster');
 test_2fa_session($M); t(err(fn() => admin_glive_post('glive_release', [], $u($M))) !== '' && glive_web_stop(), 'Aufheben nicht durch die Moderation');
 test_2fa_session($R); admin_glive_post('glive_release', [], $u($R)); t(!glive_web_stop(), 'RootAdmin hebt auf');
-test_2fa_session($R); glive_open($u($R), 1, ''); $server(); t(glive_phase(glive_state()) === 'offen', 'RootAdmin sendet mit 2FA-Anmeldung ohne zweite Abfrage'); glive_close($u($R)); $server();
+test_2fa_session($R); glive_open($u($R), 2, ''); $server(); t(glive_phase(glive_state()) === 'offen', 'RootAdmin sendet mit 2FA-Anmeldung ohne zweite Abfrage'); glive_close($u($R)); $server();
 
 // ---- Fenster aus dem Terminal (nur root, ohne web-id): die Zentrale zeigt es, der Not-Stopp meldet ehrlich
 $db->prepare('DELETE FROM settings WHERE key = ?')->execute([GLIVE_STATE_KEY]); @unlink("$tmp/run/web-id"); @unlink("$tmp/run/web-ergebnis");
@@ -187,12 +195,12 @@ $GLOBALS['__glive_now'] = time() + GLIVE_STATUS_TTL + 1; t(!glive_online() && co
 
 // ---- Server lehnt ab / antwortet nicht
 $db->prepare('DELETE FROM settings WHERE key = ?')->execute([GLIVE_STATE_KEY]);
-test_2fa_session($A); glive_open($u($A), 1, ''); $server('abgelehnt');
+test_2fa_session($A); glive_open($u($A), 2, ''); $server('abgelehnt');
 t(glive_phase(glive_state()) === 'zu' && str_contains(glive_end_text(glive_state()), 'abgelehnt'), 'Server lehnt ab: Fenster zu, Grund sichtbar');
-glive_open($u($A), 1, ''); $GLOBALS['__glive_now'] = time() + GLIVE_WAIT_MAX + 5;
+glive_open($u($A), 2, ''); $GLOBALS['__glive_now'] = time() + GLIVE_WAIT_MAX + 5;
 t(glive_phase(glive_state()) === 'zu' && str_contains(glive_end_text(glive_state()), 'nicht geantwortet'), 'Server antwortet nicht: Fenster verfällt'); unset($GLOBALS['__glive_now']); $server();
 rename("$tmp/run/web", "$tmp/run/web.weg"); $db->prepare('DELETE FROM settings WHERE key = ?')->execute([GLIVE_STATE_KEY]);
-t(str_contains(err(fn() => glive_open($u($A), 1, '')), 'nicht bereit') && glive_state()['zu'] > 0, 'ohne Server-Ablage: verständlicher Hinweis, nichts bleibt offen');
+t(str_contains(err(fn() => glive_open($u($A), 2, '')), 'nicht bereit') && glive_state()['zu'] > 0, 'ohne Server-Ablage: verständlicher Hinweis, nichts bleibt offen');
 rename("$tmp/run/web.weg", "$tmp/run/web");
 
 // ---- Melden
@@ -237,6 +245,104 @@ foreach (['stopp', 'pruefen ' . str_repeat('a', 16)] as $args) {
 $o = []; exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('define("DATA_DIR", ' . var_export("$tmp/data", true) . '); $argv = ["x", "stopp"]; require ' . var_export($root . '/tools/ghostlive.php', true) . ';') . ' 2>/dev/null', $o, $rc);
 t(db_is_mysql() || ($rc === 0 && $o === ['GLIVE-OK']), 'frei: Rückgabe 0 und das feste Wort (' . $rc . ' ' . implode('|', $o) . ')');
 
+// ---- „Unbegrenzt“: nur das echte Besitzerinnen-Konto
+$single($O, 'live.stream');
+$wipe = function () use ($db, $tmp): void { $db->prepare('DELETE FROM settings WHERE key = ?')->execute([GLIVE_STATE_KEY]); @unlink("$tmp/run/offen"); @unlink("$tmp/run/web-id"); @unlink("$tmp/run/web-ergebnis"); @unlink("$tmp/run/web/soll"); };
+foreach (['Mitglied' => $A, 'RootAdmin' => $R] as $who => $uid) {
+    $wipe(); test_2fa_session($uid);
+    t(!glive_may_unlimited($u($uid)) && err(fn() => glive_open($u($uid), GLIVE_UNLIMITED_HOURS, '')) !== '' && glive_state() === null && !is_file("$tmp/run/web/soll"), "$who: „Unbegrenzt“ abgewiesen, kein Wunsch");
+}
+$wipe(); test_2fa_session($O);
+$po = $u($O); $po['preview'] = ['role' => 'x'];
+t(glive_may_unlimited($u($O)) && !glive_may_unlimited($po) && err(fn() => glive_open($po, GLIVE_UNLIMITED_HOURS, '')) !== '' && !glive_may_unlimited(null), '„Ansicht als Rolle“ nie unbegrenzt');
+glive_open($u($O), GLIVE_UNLIMITED_HOURS, 'Lang'); $x = glive_state();
+t($x['ub'] === 1 && $x['bis'] === 0 && glive_phase($x) === 'wartet' && $server() === "auf {$x['id']} unbegrenzt" && glive_phase($x) === 'offen' && glive_server_window() === GLIVE_UNLIMITED, 'Besitzerin: unbegrenzt, Wunsch und Merkdatei mit dem Wort');
+$GLOBALS['__glive_now'] = time() + 40 * 86400;
+t(glive_phase(glive_state()) === 'offen' && glive_server_check($x['id']) === 0 && glive_server_unlimited($x['id']), 'läuft auch nach Wochen nicht ab');
+unset($GLOBALS['__glive_now']);
+t(glive_export_user($O)['letztes_sendefenster']['vorgesehen_bis'] === 'unbegrenzt' && str_contains($audit(), '· unbegrenzt'), 'Export und Protokoll nennen „unbegrenzt“');
+t(str_contains($view($M), 'ohne Zeitbegrenzung'), 'Zentrale: ohne Zeitbegrenzung');
+$tool = function (string $id, string $cmd = 'pruefen', bool $more = true) use ($tmp, $root): array {
+    $o = []; exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('define("DATA_DIR", ' . var_export("$tmp/data", true) . '); define("SV_SUPERUSERS_FILE", ' . var_export("$tmp/superusers", true) . '); define("VPN_LOCKDOWN_FILE", ' . var_export("$tmp/lockdown.json", true) . '); '
+        . (db_is_mysql() ? '$GLOBALS["__db_cfg"] = ' . var_export($GLOBALS['__db_cfg'], true) . '; ' : '') . '$argv = ["x", "' . $cmd . '", "' . $id . '"' . ($more ? ', "merkmale"' : '') . ']; require ' . var_export($root . '/tools/ghostlive.php', true) . ';') . ' 2>/dev/null', $o, $rc);
+    return [$rc, implode('|', $o)];
+};
+t($tool($x['id']) === [0, "GLIVE-OK BESITZERIN:$O UNBEGRENZT"], 'Prüfprogramm bestätigt unbegrenzt (' . implode(' ', $tool($x['id'])) . ')');
+t($tool($x['id'], 'pruefen', false) === [0, 'GLIVE-OK'], 'ohne „merkmale“ (älterer Wächter) nur „GLIVE-OK“');
+user_bump_sessions($O); t(glive_server_check($x['id']) === 3 && !glive_server_unlimited($x['id']), 'unbegrenzt: „alle Sitzungen beenden“ schließt');
+// manipulierte Datenbank: unbegrenzt für ein anderes Konto
+foreach (['Mitglied' => $A, 'RootAdmin' => $R] as $who => $uid) {
+    $wipe(); $fake = ['id' => str_repeat('b', 16), 'uid' => $uid, 'ver' => (int)$u($uid)['session_version'], 'titel' => '', 'name' => $who, 'auf' => time(), 'bis' => 0, 'ub' => 1, 'zu' => 0, 'grund' => ''];
+    set_setting(GLIVE_STATE_KEY, json_encode($fake));
+    t(!glive_server_unlimited($fake['id']) && $tool($fake['id'])[0] === 3 && glive_state()['zu'] > 0, "gefälschter Eintrag „unbegrenzt“ ($who): Prüfung sagt nein");
+}
+// ein Fenster mit Ende bleibt ohne den Zusatz
+$wipe(); test_2fa_session($O); glive_open($u($O), 2, ''); $x = glive_state(); $server();
+t($tool($x['id']) === [0, "GLIVE-OK BESITZERIN:$O"] && preg_match('/^(1 h 59|2 h 0) min$/', glive_rest($x['bis'])) === 1, 'mit Ende: ohne „UNBEGRENZT“, Restzeit ' . glive_rest($x['bis']));
+glive_close($u($O)); $server();
+// der Server hat wegen fehlendem Sender geschlossen
+$wipe(); glive_open($u($O), 2, ''); $x = glive_state(); $server('leer');
+t(glive_phase(glive_state()) === 'zu' && str_contains(glive_end_text(glive_state()), '60 Minuten ohne Sender'), 'ohne Sender geschlossen: Grund sichtbar');
+$wipe();
+
+// ---- Fester Schlüssel (nur echtes Konto der Besitzerin); der root-Wächter ist hier nur Attrappe
+$festw = "$tmp/run/web/fest-soll";
+$norate = function () use ($tmp): void { foreach (glob("$tmp/data/nexuswarn/rate_*") ?: [] as $f) unlink($f); };
+$clean = function () use ($wipe, $norate, $tmp, $db): void { $wipe(); $norate(); foreach (['web/fest-soll', 'web/fest-neu', 'fest-ergebnis', 'fest-aktiv', 'fest-stand'] as $f) @unlink("$tmp/run/$f"); $db->prepare('DELETE FROM settings WHERE key = ?')->execute([GLIVE_FEST_REQ_KEY]); };
+foreach (['Mitglied' => $A, 'RootAdmin' => $R] as $who => $uid) {
+    $clean(); test_2fa_session($uid);
+    t(err(fn() => glive_fest_request($u($uid), 'neu', true)) !== '' && err(fn() => glive_fest_request($u($uid), 'weg', true)) !== '' && err(fn() => glive_fest_take($u($uid))) !== '' && !is_file($festw), "$who: kein fester Schlüssel");
+}
+$clean(); test_2fa_session($O); $po = $u($O); $po['preview'] = ['role' => 'x'];
+t(err(fn() => glive_fest_request($po, 'neu', true)) !== '' && !is_file($festw), '„Ansicht als Rolle“: kein fester Schlüssel');
+test_2fa_off(); t(str_contains(err(fn() => glive_fest_request($u($O), 'neu', false)), 'Zwei-Faktor'), 'ohne 2FA-Anmeldung abgewiesen');
+test_2fa_session($O); $HTTP = [];
+glive_fest_request($u($O), 'neu', false);
+$req = glive_fest_request_raw();
+t($req && trim((string)file_get_contents($festw)) === "neu {$req['id']}" && glive_fest_phase($u($O)) === 'wartet' && !$HTTP, 'Wunsch „neu“ an den Server; die Webseite setzt selbst nichts');
+t($tool($req['id'], 'fest', false) === [0, "GLIVE-OK BESITZERIN:$O"], 'Prüfprogramm bestätigt den Wunsch');
+t($tool(str_repeat('c', 16), 'fest', false)[0] === 3, 'erfundener Wunsch: nein');
+set_setting(GLIVE_STOP_KEY, 'x'); t($tool($req['id'], 'fest', false)[0] === 3, 'Not-Stopp: kein neuer Schlüssel'); set_setting(GLIVE_STOP_KEY, '');
+foreach (['Mitglied' => $A, 'RootAdmin' => $R] as $who => $uid) {
+    set_setting(GLIVE_FEST_REQ_KEY, json_encode(['id' => str_repeat('d', 16), 'was' => 'neu', 'uid' => $uid, 'ver' => (int)$u($uid)['session_version'], 'at' => time()]));
+    t($tool(str_repeat('d', 16), 'fest', false)[0] === 3, "gefälschter Wunsch ($who): nein");
+}
+set_setting(GLIVE_FEST_REQ_KEY, json_encode($req));
+user_bump_sessions($O); t($tool($req['id'], 'fest', false)[0] === 3, '„alle Sitzungen beenden“: Wunsch ungültig');
+$clean(); test_2fa_session($O); glive_fest_request($u($O), 'neu', false); $req = glive_fest_request_raw();
+$FIXED = 'Fest' . bin2hex(random_bytes(20));
+$deliver = function () use (&$req, &$FIXED, $tmp): void { file_put_contents("$tmp/run/web/fest-neu", "{$req['id']} $FIXED\n"); file_put_contents("$tmp/run/fest-ergebnis", "{$req['id']} neu\n"); file_put_contents("$tmp/run/fest-stand", time() . "\n"); };
+$deliver();
+t(glive_fest_phase($u($O)) === 'bereit' && glive_fest_since() > 0, 'neuer Schlüssel liegt bereit');
+test_2fa_session($R); t(err(fn() => glive_fest_take($u($R))) !== '' && is_file("$tmp/run/web/fest-neu"), 'RootAdmin holt ihn nicht ab');
+test_2fa_session($O);
+t(glive_fest_take($u($O)) === $FIXED && !is_file("$tmp/run/web/fest-neu") && err(fn() => glive_fest_take($u($O))) !== '' && glive_fest_phase($u($O)) === '', 'genau einmal abholbar, Datei weg');
+$dump = '';
+foreach (db_tables($db) as $tb) { try { $dump .= json_encode($db->query('SELECT * FROM ' . $tb)->fetchAll(PDO::FETCH_ASSOC), JSON_INVALID_UTF8_SUBSTITUTE); } catch (Throwable $e) { /* Sicht o. ä. */ } }
+$files = '';
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS)) as $f) if ($f->isFile() && !preg_match('/\.(db|sqlite)(-wal|-shm|-journal)?$/', $f->getFilename())) $files .= file_get_contents($f->getPathname());
+t(strpos($dump . $files . json_encode($_SESSION) . json_encode(glive_export_user($O)) . json_encode(me_export($u($O))), $FIXED) === false, 'fester Schlüssel in keiner Datenbank, keinem Protokoll, keiner Sitzung, keinem Export');
+$deliver(); $GLOBALS['__glive_now'] = time() + GLIVE_FEST_TTL + 5; t(err(fn() => glive_fest_take($u($O))) !== '' && !is_file("$tmp/run/web/fest-neu"), 'zu spät: nichts mehr, Datei weg'); unset($GLOBALS['__glive_now']);
+// mit offenem Fenster: Rückfrage
+$clean(); test_2fa_session($O); glive_open($u($O), 2, ''); $server(); touch("$tmp/run/fest-aktiv");
+t(str_contains(err(fn() => glive_fest_request($u($O), 'neu', false)), 'getrennt') && str_contains(err(fn() => glive_fest_request($u($O), 'weg', false)), 'getrennt') && !is_file($festw), 'laufendes Fenster: erst bestätigen');
+glive_fest_request($u($O), 'weg', true); t(str_starts_with((string)file_get_contents($festw), 'weg '), '… bestätigt: Löschwunsch');
+$norate(); set_setting(GLIVE_STOP_KEY, 'x'); @unlink($festw); glive_fest_request($u($O), 'weg', true); $req = glive_fest_request_raw();
+t(is_file($festw) && $tool($req['id'], 'fest', false)[0] === 0, 'Löschen geht auch bei Not-Stopp'); set_setting(GLIVE_STOP_KEY, '');
+$norate(); for ($i = 0; $i < 3; $i++) glive_fest_request($u($O), 'weg', true);
+t(str_contains(err(fn() => glive_fest_request($u($O), 'weg', true)), 'Zu schnell'), 'Rate-Grenze');
+t(glive_state()['einmal'] === 0, 'Fenster: noch kein Einmal-Schlüssel'); glive_key($u($O)); t(glive_state()['einmal'] === 1, 'Einmal-Schlüssel ersetzt den festen für dieses Fenster');
+glive_close($u($O)); $server(); $clean();
+
+// ---- alter Server-Teil: verständlich sagen statt still scheitern
+$clean(); test_2fa_session($O); @unlink("$tmp/run/modul");
+t(glive_module_old() && err(fn() => glive_open($u($O), 8, '')) === GLIVE_OLD_TEXT && err(fn() => glive_open($u($O), GLIVE_UNLIMITED_HOURS, '')) === GLIVE_OLD_TEXT && err(fn() => glive_fest_request($u($O), 'neu', false)) === GLIVE_OLD_TEXT && !is_file($festw), 'alter Server-Teil: 8 h, unbegrenzt und fester Schlüssel mit Hinweis abgelehnt');
+t(err(fn() => glive_open($u($O), 4, '')) === '', '… 4 h gehen auch dort');
+file_put_contents("$tmp/run/modul", "2\n"); $clean(); t(!glive_module_old() && err(fn() => glive_open($u($O), 8, '')) === '', 'neuer Server-Teil: ohne Hinweis'); $clean();
+foreach (['speicher' => 'speicher', 'fehler' => 'fehler'] as $code => $want) { $norate(); glive_fest_request($u($O), 'neu', false); $r = glive_fest_request_raw(); file_put_contents("$tmp/run/fest-ergebnis", "{$r['id']} $code\n"); t(glive_fest_phase($u($O)) === $want, "Ergebnis „{$code}“ wird unterschieden"); }
+t(str_contains((string)file_get_contents($root . '/datenschutz.php'), 'gelten nur im offenen Fenster und werden danach gelöscht'), 'Datenschutz: berichtigter Satz');
+$clean();
+
 // ---- Löschung
 $id = $fresh();
 t(array_key_exists('ghostlive', kl_schritte()), 'Kontolöschung kennt GhostLive');
@@ -268,14 +374,38 @@ $http('/__login?uid=' . $A, null, 'a');
 [$c, $b] = $http('/live.php', null, 'a');
 preg_match('/name="csrf-token" content="([^"]+)"/', $b, $m); $csrf = $m[1] ?? '';
 t($c === 200 && str_contains($b, 'Sendefenster öffnen') && $csrf !== '', 'Sendende: Formular');
-[$c] = $http('/live.php', ['act' => 'open', 'hours' => '1', 'rules' => '1'], 'a');
+t(preg_match_all('/<input type="radio" name="hours" value="(\d+)"/', $b, $m) === 4 && $m[1] === ['2', '4', '8', '12'] && str_contains($b, 'value="2" checked') && !preg_match('/unbegrenzt/i', $b), 'vier Dauern, Vorgabe 2 h, kein „Unbegrenzt“ im HTML');
+foreach (['unbegrenzt', '0', '', 'abc', '7', '12abc'] as $bad) { [, $b] = $http('/live.php', ['act' => 'open', 'hours' => $bad, 'rules' => '1', '_csrf' => $csrf], 'a'); t(str_contains($b, 'Bitte eine Dauer wählen') && !is_file("$tmp/run/web/soll"), "Formularwert „{$bad}“ abgewiesen"); }
+foreach (['r' => $R, 'o' => $O] as $jar => $uid) { $http('/__login?uid=' . $uid, null, $jar); }
+[, $b] = $http('/live.php', null, 'r');
+t(str_contains($b, 'name="hours"') && !preg_match('/unbegrenzt/i', $b), 'RootAdmin: kein „Unbegrenzt“ im HTML');
+[, $b] = $http('/live.php', null, 'o');
+t(str_contains($b, 'value="unbegrenzt"') && str_contains($b, '<span>Unbegrenzt</span>'), 'Besitzerin: „Unbegrenzt“ wählbar');
+preg_match('/name="csrf-token" content="([^"]+)"/', $b, $m);
+[$c] = $http('/live.php', ['act' => 'open', 'hours' => 'unbegrenzt', 'rules' => '1', '_csrf' => $m[1] ?? ''], 'o');
+$w = $server(); [, $b] = $http('/live.php', null, 'o');
+t(!str_contains($http('/live.php', null, 'a')[1], 'Fester Stream') && !str_contains($http('/live.php', null, 'r')[1], 'Fester Stream') && !str_contains($http('/live.php')[1], 'Fester Stream') && str_contains($b, 'Festen Schlüssel erzeugen'), 'Karte „Fester Stream-Schlüssel“ nur in ihrem HTML');
+preg_match('/name="csrf-token" content="([^"]+)"/', $b, $fm);
+[$c302] = $http('/live.php', ['act' => 'fest_neu', '_csrf' => $fm[1] ?? ''], 'o');
+$rq = glive_fest_request_raw(); $pk = 'Seite' . bin2hex(random_bytes(20));
+file_put_contents("$tmp/run/web/fest-neu", "{$rq['id']} $pk\n"); file_put_contents("$tmp/run/fest-ergebnis", "{$rq['id']} neu\n");
+[, $b2] = $http('/live.php', null, 'o');
+t($c302 === 302 && str_contains($b2, 'Neuen Schlüssel einmal anzeigen') && !str_contains($b2, $pk), 'bereit: Knopf, noch kein Schlüssel');
+preg_match('/name="csrf-token" content="([^"]+)"/', $b2, $fm);
+[, $b3, $h3] = $http('/live.php', ['act' => 'fest_zeigen', '_csrf' => $fm[1] ?? ''], 'o');
+[, $b4] = $http('/live.php', null, 'o');
+t(str_contains($b3, $pk) && str_contains($h3, 'no-store') && str_contains($b3, 'data-still="1"') && !str_contains($b4, $pk), 'einmal angezeigt (no-store), danach nie wieder');
+t($c === 302 && str_ends_with($w, ' unbegrenzt') && str_contains($b, '<b>unbegrenzt</b>') && !str_contains($b, 'Restzeit'), 'Besitzerin: offen, Anzeige „unbegrenzt“');
+$http('/live.php', ['act' => 'close', '_csrf' => preg_match('/name="csrf-token" content="([^"]+)"/', $b, $m) ? $m[1] : ''], 'o'); $server();
+[$c] = $http('/live.php', ['act' => 'open', 'hours' => '2', 'rules' => '1'], 'a');
 t($c === 403 && !is_file("$tmp/run/web/soll"), 'ohne CSRF-Token abgewiesen');
-[$c, $b] = $http('/live.php', ['act' => 'open', 'hours' => '1', '_csrf' => $csrf], 'a');
+[$c, $b] = $http('/live.php', ['act' => 'open', 'hours' => '2', '_csrf' => $csrf], 'a');
 t(str_contains($b, 'Regeln bestätigen') && !is_file("$tmp/run/web/soll"), 'ohne bestätigte Regeln kein Fenster');
-[$c] = $http('/live.php', ['act' => 'open', 'hours' => '1', 'rules' => '1', 'title' => '<b>Abend</b>', '_csrf' => $csrf], 'a');
+[$c] = $http('/live.php', ['act' => 'open', 'hours' => '2', 'rules' => '1', 'title' => '<b>Abend</b>', '_csrf' => $csrf], 'a');
 t($c === 302 && is_file("$tmp/run/web/soll"), 'Fenster angefordert (Weiterleitung)');
 $server();
 [$c, $b] = $http('/live.php', null, 'a');
+t(str_contains($b, 'Restzeit:') && preg_match('/data-rest="(\d+)">/', $b, $rm) === 1 && $rm[1] > 7000 && $rm[1] <= 7200, 'offen mit Ende: Restzeit, läuft mit (Sekunden für das Skript)');
 t(str_contains($b, 'Stream-Schlüssel anzeigen') && str_contains($b, 'rtmps://live.example.org:1936/live') && !preg_match('/id="lv-key"/', $b), 'offen: OBS-Adresse, Schlüssel erst auf Knopfdruck');
 [$c, $b, $h] = $http('/live.php', ['act' => 'key', '_csrf' => $csrf], 'a');
 preg_match('/id="lv-key" readonly value="([A-Za-z0-9]{40})"/', $b, $m); $key = $m[1] ?? '';

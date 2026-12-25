@@ -30,7 +30,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         else { set_setting('botsso_url', $url); audit('Bot-Dashboard', 'Adresse ' . ($url ?: '–'), 'info'); $msg = 'Adresse gespeichert.'; }
     } elseif ($do === 'key') {
         if (botsso_secret_source() === 'env') $msg = 'Der Schlüssel kommt aus der Umgebungsvariable GN_BOT_SSO_SECRET – dort ändern.';
-        else { $newKey = botsso_new_secret(); audit('Bot-Dashboard', 'neuer Schlüssel', 'security'); }
+        else { try { $newKey = botsso_new_secret(); audit('Bot-Dashboard', 'neuer Schlüssel', 'security'); } catch (CryptoUnavailable $e) { $msg = $e->getMessage(); } }
     }
 }
 

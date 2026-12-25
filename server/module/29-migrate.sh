@@ -103,7 +103,7 @@ cmd_migrate() {
     mkdir -p /var/backups/ghostnode; safety=/var/backups/ghostnode/vor-umzug-$ts
     mkdir -p "$safety"; chmod 700 "$safety"
     mysqldump --single-transaction "$DB_NAME" > "$safety/datenbank.sql"
-    tar -czf "$safety/data.tar.gz" --exclude=data/idcheck --exclude=data/albums/r --exclude=data/albums/t --exclude=data/medien-box -C "$WEB_DIR" data $( [ -d "$WEB_DIR/uploads" ] && echo uploads ) 2>/dev/null || true
+    tar -czf "$safety/data.tar.gz" --exclude=data/idcheck --exclude=data/albums/r --exclude=data/albums/t --exclude=data/cache --exclude=data/medien-box --exclude=data/video-dl -C "$WEB_DIR" data $( [ -d "$WEB_DIR/uploads" ] && echo uploads ) 2>/dev/null || true
     ok "$safety"
     step "Datenbank übernehmen"
     svc stop apache2 >/dev/null 2>&1 || true   # kurz Wartung: nginx zeigt 502, nichts schreibt dazwischen
@@ -138,6 +138,7 @@ cmd_migrate() {
     fi
     svc start apache2
     rm -rf "$work"
+    bk_nachloeschen || warn "Lösch-Protokoll nicht angewendet – bitte: ghostnode backup nachloeschen"   # Art. 17: nichts Gelöschtes zurückbringen
     step "Ergebnis"
     local c; c=$(http_code "$DOMAIN" "/")
     [[ "$c" =~ ^(200|301|302)$ ]] && ok "Webseite antwortet ($c)" || fail "Webseite antwortet mit $c – Log: /var/log/apache2/ghostnode-error.log"
