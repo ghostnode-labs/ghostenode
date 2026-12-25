@@ -25,6 +25,9 @@
                 case 'removed': return T('{namen} entfernt – neue Schlüssel.', { namen: list });
                 case 'left': return T('{name} hat die Gruppe verlassen.', { name: list });
                 case 'kicked': return T('Du wurdest aus der Gruppe entfernt.');
+                case 'wait': return T('Nachrichten von {name} warten noch auf einen Schlüssel oder deine Entscheidung ({n}).', { name: by, n: m.n || 1 });
+                case 'unknown': return T('Nachrichten aus einer unbekannten Gruppe warten ({n}). Sie erscheinen nach der nächsten Änderung oder dem Koppeln mit der App.', { n: m.n || 1 });
+                case 'lost': return T('Nachrichten von {name} ließen sich nicht lesen ({n}).', { name: by, n: m.n || 1 });
                 default: return T('Hinweis');
             }
         }
@@ -80,7 +83,7 @@
             const add = h('textarea', { rows: '2', spellcheck: 'false' });
             K.dialog({
                 title: T('Mitglieder ({n})', { n: g.members.length }), focusTitle: true,
-                body: [h('ul', { class: 'gc-devlist' }, rows),
+                body: [g.pending.length ? h('p', { class: 'gc-warn', role: 'status' }, T('Noch nicht allen mitgeteilt: {namen}', { namen: names(g.pending) })) : null, h('ul', { class: 'gc-devlist' }, rows),
                     admin ? [K.field(T('Gruppenname'), name), K.field(T('Hinzufügen (VRChat-IDs oder Profil-Links)'), add),
                         h('div', { class: 'gc-actions' }, button(T('Speichern'), () => run({ name: name.value, add: parseMembers(add.value) }, T('Gespeichert.')), { class: 'primary' }))]
                         : h('p', { class: 'gc-hint' }, g.left ? T('Du bist nicht mehr in dieser Gruppe.') : T('Nur wer die Gruppe erstellt hat, kann Mitglieder ändern.')),

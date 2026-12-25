@@ -234,6 +234,70 @@ function withExif(jpeg) {
             srv.box.panic = false;
         });
 
+        await t('Not-Aus bei offenem Großbild und offener Sende-Vorschau: sofort zu; danach „Erneut prüfen“', async () => {
+            await openConv(p, B);
+            await p.locator('.gc-nav-item', { hasText: 'Geräte' }).click();
+            await p.locator('.gc-nav-item', { hasText: 'Chats' }).click();
+            await openConv(p, B);
+            // vom Fall davor: die Sperre bleibt bis zum Klick
+            if (await btn(p, 'Erneut prüfen').count()) await btn(p, 'Erneut prüfen').click();
+            await p.locator('.gc-att').first().scrollIntoViewIfNeeded();
+            await p.locator('.gc-imgbtn').first().click();
+            await dialog(p).locator('.gc-bigimg').waitFor();
+            srv.box.panic = true;
+            await p.locator('.gc-bigimg').waitFor({ state: 'detached', timeout: 30000 });
+            assert.strictEqual(await urls(p), 0);
+            await btn(p, 'Erneut prüfen').click();
+            await p.locator('.gc-toast', { hasText: 'Not-Aus' }).waitFor();
+            srv.box.panic = false;
+            await btn(p, 'Erneut prüfen').click();
+            await p.locator('.gc-panicbar').waitFor({ state: 'detached', timeout: 30000 });
+            assert.ok(await btn(p, 'Bild senden').isEnabled());
+            const png = Buffer.from((await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 30; c.height = 30; c.getContext('2d').fillRect(0, 0, 15, 30); return c.toDataURL('image/png'); })).split(',')[1], 'base64');
+            await pick(p, 'Bild senden', { name: 'a.png', mimeType: 'image/png', buffer: png });
+            await dialog(p).locator('.gc-preview').waitFor();
+            srv.box.panic = true;
+            await p.locator('.gc-preview').waitFor({ state: 'detached', timeout: 30000 });
+            assert.strictEqual(await urls(p), 0);
+            srv.box.panic = false;
+            await btn(p, 'Erneut prüfen').click();
+            await p.locator('.gc-panicbar').waitFor({ state: 'detached', timeout: 30000 });
+        });
+
+        await t('Melden: Bild und Sprachnachricht nur als Platzhalter – nie Inhalt, Beschreibung oder Schlüssel', async () => {
+            await btn(p, 'Nachrichten melden').click();
+            const picks = dialog(p).locator('.gc-pick li', { hasText: '[Bild, nicht übertragen]' });
+            await picks.first().waitFor();
+            assert.strictEqual(await dialog(p).locator('.gc-pick', { hasText: 'von Bob' }).count(), 0);
+            await picks.last().locator('input').check();
+            const them = dialog(p).locator('.gc-pick li', { hasText: 'Kontakt' }).filter({ hasText: 'nicht übertragen' });
+            await them.first().locator('input').check();
+            await dialog(p).locator('select').selectOption('minor');
+            await btn(p, 'Weiter zur Vorschau').click();
+            await dialog(p).getByText('Das wird gesendet').waitFor();
+            await btn(p, 'An das Team senden').click();
+            await p.locator('.gc-dialog h2', { hasText: 'Gemeldet' }).waitFor();
+            const sent = srv.reports.pop().body;
+            assert.ok(sent.msgs.every(m => m.text === '' && /^(img|voice)$/.test(m.kind)), JSON.stringify(sent.msgs));
+            assert.ok(!JSON.stringify(sent).includes('"k"') && !JSON.stringify(sent).includes('von Bob'));
+            await btn(p, 'Nicht blockieren').click();
+        });
+
+        await t('Ungefragte Gruppe: deutliche Einladung mit Ansehen, Verlassen, Blockieren', async () => {
+            const eve = await F.client(srv.box, F.U('f'));
+            const g = await eve.chat.groups.create('Werbung', [A]);
+            await eve.chat.send('g:' + g.id, { text: 'kauf jetzt' });
+            const row = p.locator('.gc-row[data-id="g:' + g.id + '"]');
+            await row.waitFor({ timeout: 30000 });
+            await row.click();
+            await p.locator('.gc-invite').waitFor();
+            assert.strictEqual(await p.locator('.gc-composer').count(), 0);
+            assert.strictEqual(await p.getByText('kauf jetzt').count(), 0);
+            for (const x of ['Ansehen', 'Verlassen', 'Blockieren']) assert.ok(await btn(p, x).isVisible(), x);
+            await btn(p, 'Ansehen').click();
+            await p.locator('.gc-msg .gc-text', { hasText: 'kauf jetzt' }).waitFor({ timeout: 30000 });
+        });
+
         await t('360/1024 px, beide Themen: Schrift ≥ 12px, Kontrast ≥ 4,5:1, Treffer, kein Quer-Scrollen (Bilder, Sprache, Gruppe)', async () => {
             const problems = [];
             let count = 0;

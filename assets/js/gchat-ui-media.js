@@ -18,7 +18,10 @@
         const cache = new Map();   // Blob-Nummer → { node, url }
         let timer = null, gen = 0, rec = null, preview = null, bar = null, observer = null, sending = false;
 
-        const busy = () => cache.size > 0 || !!rec || !!preview;
+        let dialogs = 0;   // eigene offene Fenster (Großbild, Sende-Vorschau) – nie die einer anderen Ansicht
+        const ownDialog = () => dialogs > 0;
+        const busy = () => cache.size > 0 || !!rec || !!preview || ownDialog();
+        const showDialog = o => { dialogs++; watch(); return K.dialog(o).then(v => { dialogs--; return v; }); };
         function watch() {
             if (timer || !busy()) return;
             timer = root.setInterval(async () => {
@@ -26,9 +29,10 @@
                 try { const s = await ctx.net.call('state', {}); if (s.panic) panic(); } catch (e) { /* beim nächsten Mal */ }
             }, PANIC_MS);
         }
-        /** Not-Aus: Aufnahme weg, Wiedergabe aus, Entschlüsseltes aus dem Speicher */
+        /** Not-Aus: Aufnahme weg, Wiedergabe aus, Großbild und Sende-Vorschau sofort zu, Entschlüsseltes aus dem Speicher */
         function panic() {
             ctx.panic = true;
+            if (ownDialog()) K.closeDialog(null);
             release();
             ctx.fail({ message: root.GChatCore.TEXT.panic });
             host.rerender();
@@ -69,7 +73,7 @@
             }
         }
         function enlarge(entry, alt) {
-            K.dialog({ title: T('Bild'), focusTitle: true, body: [h('img', { class: 'gc-bigimg', src: entry.url, alt })], actions: [{ label: T('Schließen'), value: null }] });
+            showDialog({ title: T('Bild'), focusTitle: true, body: [h('img', { class: 'gc-bigimg', src: entry.url, alt })], actions: [{ label: T('Schließen'), value: null }] });
         }
         function imageNode(entry, m) {
             const alt = altOf(m);
@@ -152,7 +156,7 @@
             const url = root.URL.createObjectURL(new root.Blob([p.bytes], { type: p.mime })), reply = host.replyFor();
             const caption = h('textarea', { rows: '2', maxlength: '4000', value: host.draft() });
             const err = h('p', { class: 'gc-error', role: 'alert' });
-            K.dialog({
+            showDialog({
                 title: T('Bild senden'),
                 body: [h('img', { class: 'gc-preview', src: url, alt: T('Vorschau des gewählten Bildes') }),
                     p.animated ? h('p', { class: 'gc-hint' }, T('Bewegte Bilder werden als Standbild gesendet.')) : null,
@@ -280,6 +284,16 @@
             finally { sending = false; paintBar(); }
         }
 
+        /** nach dem Ende des Not-Aus nur auf Klick wieder freigeben (ohne Neuladen) */
+        async function recheck() {
+            let s;
+            try { s = await ctx.net.call('state', {}); } catch (e) { ctx.fail(e); return; }
+            if (s.panic) { ctx.fail({ message: root.GChatCore.TEXT.panic }); return; }
+            ctx.panic = false;
+            for (const x of root.document.querySelectorAll('.gc-quietnote')) x.hidden = true;
+            K.announce(T('Bilder und Sprachnachrichten sind wieder frei.'));
+            host.rerender();
+        }
         /** Knöpfe und Aufnahmeleiste für die Eingabezeile */
         function composer() {
             bar = h('div', { class: 'gc-recbar', hidden: true });
@@ -287,7 +301,8 @@
             const img = iconButton('bild', T('Bild senden'), pickImage, { disabled: off });
             const mic = iconButton('mikro', T('Sprachnachricht aufnehmen'), record, { disabled: off });
             paintBar();
-            return { buttons: [img, mic], bar };
+            const stop = off ? h('div', { class: 'gc-panicbar', role: 'status' }, h('p', {}, T('Not-Aus: Bilder und Sprachnachrichten sind gerade gesperrt. Ist er vorbei, lade die Seite neu oder prüfe erneut.')), button(T('Erneut prüfen'), recheck, { class: 'small' })) : null;
+            return { buttons: [img, mic], bar, stop };
         }
         return { bubble, keep, composer, release, panic };
     }

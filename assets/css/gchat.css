@@ -210,3 +210,6 @@ button.gc-quote { cursor: pointer; min-height: 44px; }
 .gc-member { display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
 .gc-compose-row .gc-iconbtn { flex: none; }
 @media (max-width: 420px) { .gc-compose-row { flex-wrap: wrap; } .gc-compose-row textarea { flex-basis: 100%; order: -1; } .gc-compose-row .gc-send { margin-left: auto; } }
+.gc-panicbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; color: var(--warn); } .gc-panicbar p { flex: 1 1 14rem; margin: 0; }
+.gc-invite { align-self: stretch; padding: 12px 14px; border: 1px solid var(--warn); border-radius: 12px; background: var(--panel); overflow-wrap: anywhere; }
+.gc-missed { margin: 4px 0 0; color: var(--warn); font-size: .8rem; overflow-wrap: anywhere; }
