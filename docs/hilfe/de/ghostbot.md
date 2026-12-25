@@ -18,6 +18,19 @@ In GhostChat meldest du dich mit deiner GhostID an. Auf Discord und Telegram nut
 3. Wähle auf Discord einen Befehl aus, ergänze die angezeigten Felder und schicke ihn ab.
 4. Prüfe die Antwort im selben Kanal. Fragt der Bot nach einer Auswahl, nutze die angebotenen Schaltflächen.
 
+## Nachrichten übersetzt vorlesen lassen (Discord)
+
+Wenn die Verwaltung eines Discord-Servers „Vorlesen“ eingeschaltet hat, liest GhostBot deine Textnachrichten übersetzt im Sprachkanal vor.
+
+1. Tritt einem Sprachkanal bei.
+2. Sende **/ttts** und wähle das Sprachpaar, zum Beispiel **de-en** (du schreibst Deutsch, vorgelesen wird Englisch). **de-de** liest nur vor, ohne zu übersetzen.
+3. Schreibe in einen der freigegebenen Textkanäle.
+4. Mit **/ttts aus** hörst du auf. Verlässt oder wechselst du den Sprachkanal, ist es ebenfalls aus.
+
+Einen einzelnen Text liest **/vorlesen** vor. **/ttts skip** überspringt deine laufende Ansage, **/ttts stopp** hält deine Ansagen an (wer das Recht „Mitglieder stummschalten“ hat, kann alles anhalten).
+
+Übersetzt und gesprochen wird auf dem GhostNode-Server, gespeichert wird davon nichts. Hörbar wird es im Sprachkanal von Discord. Vorgelesen werden höchstens 300 Zeichen je Nachricht; Links heißen „Link“, Code und verdeckte Stellen (Spoiler) entfallen. In altersbeschränkten Kanälen geht Vorlesen nicht.
+
 ## Hilfe & Datenschutz
 
 GhostBot antwortet in GhostChat nur in unverschlüsselten Räumen und auf Telegram nur in freigegebenen Gruppen. Frag bei Problemen die Moderation. Gib in Befehlen keine Passwörter oder privaten Nachrichten ein.

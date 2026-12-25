@@ -71,8 +71,8 @@ Besitzerin, 2026-12-18 (#86): „nur Dienste, keine Server-Sachen“ – Dienste
 | `ghostnode update <dienst>` | genau **ein** Dienst, ohne Systempakete. Es läuft dieselbe Funktion wie bei `ghostnode <dienst> update` (also auf den im Script gepinnten Stand, mit Backup, Sicherungspunkt, Prüfungen und Rücknahme des Moduls) |
 | `ghostnode update server` | **nur Systempakete**: `apt update` + `apt upgrade` (unbeaufsichtigt, vorhandene Konfigurationen bleiben), Hinweis, wenn `/var/run/reboot-required` einen Neustart verlangt – keine Dienste, kein Git |
 
-**Dienste:** `webseite`, `bot`, `lavalink` (Musik; gehört zu `bot` – beide rufen dasselbe auf), `nexus-live`, `hyperate`, `mumble`, `pma`, `mastodon`, `pixelfed`, `darkroom`, `matrix`, `nextcloud`, `cryptpad`, `mailcow`, `pelican`, `wings`, `nitter`, `socialapi`, `mcp`, `instagram`, `fdroid`, `sylvan`, `dns`, `zweitdomain`, `webmail`, `postfach`, `freigabe`, `upload`, `videocheck`, `gamehub`, `push`, `code`, `translate`.
-Groß/Klein ist egal, Ghost-Namen gehen auch: GhostSocials = `mastodon`, GhostPictures = `pixelfed`, GhostStrip = `darkroom`, GhostChat = `matrix`, GhostCloud = `nextcloud`, GhostPad = `cryptpad`, GhostMail = `mailcow`, GhostServers = `pelican`, GhostVoice = `mumble`, GhostX = `nitter`, GhostBot = `bot`, GhostDrop = `upload`, GhostGames = `gamehub`, GhostPush = `push`, GhostCode = `code`, GhostTranslate = `translate`; dazu kurze Namen (`social`, `chat`, `cloud`, `docs`, `mail`, `panel`, `voice`, `live`, `hr` …). Tab-Vervollständigung kennt alle. Ein unbekannter Name bricht mit der Liste ab; ein **nicht eingerichteter** (oder abgeschalteter) Dienst gibt nur einen Hinweis aus und tut nichts (Rückgabe 0).
+**Dienste:** `webseite`, `bot`, `lavalink` (Musik; gehört zu `bot` – beide rufen dasselbe auf), `nexus-live`, `hyperate`, `mumble`, `pma`, `mastodon`, `pixelfed`, `darkroom`, `matrix`, `nextcloud`, `cryptpad`, `mailcow`, `pelican`, `wings`, `nitter`, `socialapi`, `mcp`, `instagram`, `fdroid`, `sylvan`, `dns`, `zweitdomain`, `webmail`, `postfach`, `freigabe`, `upload`, `videocheck`, `gamehub`, `push`, `code`, `translate`, `tts`.
+Groß/Klein ist egal, Ghost-Namen gehen auch: GhostSocials = `mastodon`, GhostPictures = `pixelfed`, GhostStrip = `darkroom`, GhostChat = `matrix`, GhostCloud = `nextcloud`, GhostPad = `cryptpad`, GhostMail = `mailcow`, GhostServers = `pelican`, GhostVoice = `mumble`, GhostX = `nitter`, GhostBot = `bot`, GhostDrop = `upload`, GhostGames = `gamehub`, GhostPush = `push`, GhostCode = `code`, GhostTranslate = `translate`, GhostTTS = `tts`; dazu kurze Namen (`social`, `chat`, `cloud`, `docs`, `mail`, `panel`, `voice`, `live`, `hr` …). Tab-Vervollständigung kennt alle. Ein unbekannter Name bricht mit der Liste ab; ein **nicht eingerichteter** (oder abgeschalteter) Dienst gibt nur einen Hinweis aus und tut nichts (Rückgabe 0).
 
 **Grenzen:** Bei `update dienste` und `update <dienst>` überspringt das Script jeden `apt-get update/upgrade/autoremove` (mit Hinweis); `apt-get install` läuft nur für Pakete, die noch **fehlen** (ein Dienst braucht sie), nie für bereits installierte. Der Installer selbst (dieses Script mit den festen Versionen) wird auch bei einem einzelnen Dienst aktuell gehalten, sonst gäbe es alte Versionsstände. Nur das nackte `ghostnode update` ändert bei `pixelfed`, `matrix` und `darkroom` wie bisher nur Einstellungen und Dienste (Pflege); `update <dienst>` und `update dienste` wechseln auch dort den Stand. Auf einem reinen Wings-Knoten gelten `update`, `update wings`, `update dienste` und `update server`. Sicherheit: die Namen sind eine feste Erlaubt-Liste (keine freie Eingabe, nie an eine Shell).
 
@@ -637,6 +637,29 @@ ghostnode translate remove [--ja]   # Dienst, Pakete, Modelle, Schlüssel; der D
 - **Update:** `ghostnode update` bzw. `ghostnode update translate` (nur wenn eingerichtet); übersetzt der neue Stand nicht, gilt wieder der alte. Eine neue LibreTranslate-Version kommt mit einem GhostNode-Update (neue Sperrliste); `ghostnode versionen` meldet sie nur.
 - **Backup:** keines – Modelle und Pakete lassen sich neu laden, `translate.env` liegt in den Einstellungen.
 - **Qualität:** de↔en gut brauchbar; Japanisch nur als Notbehelf. Alles ohne Englisch läuft über Englisch.
+
+## GhostTTS (🔊 `ghostnode tts`, Sprachausgabe für den Vorlese-Übersetzer)
+
+Der GhostBot liest mit `/ttts de-en` die Textnachrichten einer Person übersetzt im Sprachkanal vor. Dafür braucht er zwei eigene Dienste auf demselben Server: **GhostTranslate** (`ghostnode translate install`) und **GhostTTS**; die Wiedergabe läuft über den Musik-Dienst (Lavalink). Ohne Übersetzer geht nur Vorlesen ohne Übersetzung (`de-de`).
+
+[piper-tts](https://github.com/OHF-voice/piper1-gpl) 1.9.2 (GPL-3.0-or-later) läuft unverändert als eigenes Programm in einem eigenen venv (Pakete mit SHA-256), davor der kleine eigene Starter `server/tts/start.py` (kein Flask). Stimmen von [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices), je Datei mit festem Commit und SHA-256, nur bei der Einrichtung geladen (Hugging Face: US-Anbieter, nur zum Herunterladen). Nur auf `127.0.0.1:18172` (intern `18173`), **keine Domain, kein nginx, keine Firewall-Regel**.
+
+```bash
+ghostnode tts install [--dauerhaft|--bei-bedarf]   # Stimmen de, en, fr (ca. 180 MB) + Pakete (ca. 200 MB)
+ghostnode tts status | check | test
+ghostnode tts stimmen                  # Liste: de en es fr it nl pl pt ru uk (je ca. 60 MB)
+ghostnode tts stimmen add es it
+ghostnode tts stimmen entfernen fr
+ghostnode tts logs [--zeilen=N]
+ghostnode tts remove [--ja]
+```
+
+- **Werte für den Bot:** `tts.env` und `translate.env` → das Script schreibt `LIBRETRANSLATE_URL`, `LIBRETRANSLATE_KEY`, `TTS_URL`, `TTS_KEY` in die `bot.env` (nur für eingerichtete Dienste) und startet den Bot bei Änderung neu. Schlüssel nie in Protokoll oder Befehlszeile.
+- **Start bei Bedarf** (Standard): Socket → `systemd-socket-proxyd` → Dienst; nach 15 Minuten Leerlauf 0 MB.
+- **Grenzen:** `MemoryMax` 1 GB, `CPUQuota` 200 %, niedrige Priorität (Webseite und GhostLive gehen vor), höchstens 600 Zeichen je Anfrage, eine Synthese zur Zeit, höchstens zwei Stimmen im Speicher.
+- **Gemessen** (Cloud-Sandbox, auf 2 Kerne begrenzt, **nicht** auf dem Zielserver): Start 0,8 s; erster Satz einer Stimme 1,2–2,2 s; danach kurzer Satz 0,3–0,6 s; 300 Zeichen (15 s Audio) 2,9 s. Speicher 68 MB ohne Stimme, ca. 180 MB mit einer, höchstens ca. 440 MB mit zwei Stimmen.
+- **Texte:** Protokollierung aus, Ausgaben nach null, kein Core-Dump, kein Netz (`IPAddressDeny=any`), Audio nur im Arbeitsspeicher; die Telemetrie von onnxruntime ist abgeschaltet.
+- **Update/Backup:** `ghostnode update` bzw. `ghostnode update tts` (nur wenn eingerichtet); spricht der neue Stand nicht, gilt wieder der alte. Eine neue Piper-Version kommt mit einem GhostNode-Update (`ghostnode versionen` meldet sie). Gesichert werden nur die Einstellungen (`/etc/ghostnode`); Programm und Stimmen lädt `ghostnode tts install` neu.
 
 ## Feinabstimmung (PHP-FPM und MariaDB)
 
