@@ -647,6 +647,8 @@ echo; echo "--- 🔍 GhostSearch (SearXNG nur 127.0.0.1, Tor, keine Protokolle, 
 teil search_root_test bash "$HERE/search_root_test.sh"
 echo; echo "--- 🌍 GhostTranslate (LibreTranslate nur 127.0.0.1, Pakete/Modelle mit SHA-256, Schlüssel, keine Texte im Protokoll)"
 teil translate_root_test bash "$HERE/translate_root_test.sh"
+echo; echo "--- 🔊 GhostTTS (piper-tts nur 127.0.0.1, Pakete/Stimmen mit SHA-256, Schlüssel, keine Texte im Protokoll)"
+teil tts_root_test bash "$HERE/tts_root_test.sh"
 
 # Konto-Schutz: Server-Rettung „ghostnode login wiederherstellen“ (Hilfe, Vervollständigung, Befehl im Werkzeug; Ablauf: tools/tests/kontoschutz_test.php)
 grep -qF 'wiederherstellen BENUTZER' "$RSRC" && grep -qF "case 'wiederherstellen'" "$HERE/../login.php"; t $(( $? == 0 )) "ghostnode login wiederherstellen fehlt in Hilfe oder tools/login.php"

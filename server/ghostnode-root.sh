@@ -371,6 +371,9 @@ $(sa_sources_help)
                     Modelle mit SHA-256) nur auf 127.0.0.1:18170, Start bei Bedarf (--dauerhaft), keine Domain, Texte in keinem Protokoll
   translate sprachen [liste|add XX…|entfernen XX…]  🌍 Sprachen (Standard de, en, fr) – zeigt vorher Platz und Arbeitsspeicher
   translate deepl [entfernen]  🌍 eigenen DeepL-Schlüssel für GhostTranslate unsichtbar im Terminal hinterlegen oder löschen
+  tts [status|install|update|check|test|logs|remove [--ja]]  🔊 GhostTTS: eigener Sprach-Dienst (piper-tts) nur auf 127.0.0.1:18172 für den
+                    Vorlese-Übersetzer des GhostBot (/ttts), Start bei Bedarf (--dauerhaft), keine Domain, Texte in keinem Protokoll
+  tts stimmen [liste|add XX…|entfernen XX…]  🔊 Stimmen (Standard de, en, fr)
   voice web [status|install|update|remove]  🎙 Sprachraum im Browser (GhostVoice Web, Test): Brücke ghostnode-voiceweb nur 127.0.0.1:18105,
                     wss://voiceweb.<domain>/ws über nginx, je Browser eine Mumble-Verbindung mit Einmal-Token der Webseite (kein Passwort im Browser);
                     --host=NAME (Standard voiceweb.<domain>) · --mumble=HOST:PORT (Sprachserver später auf einem zweiten Host) · --mumble-name=NAME
@@ -457,7 +460,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive translate matrix push code links tempo search check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box video-dl nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "gchat update versionen nitter bot ghostlive translate matrix push code links tempo tts search check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs medien-ablage medien-box video-dl nextcloud movie darkroom pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey voice loginip vpn zweitdomain lockdown desktop wings agent-2fa rootadmin superuser superadmin avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -572,6 +575,10 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "liste add entfernen" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = translate ] && [ "$prev" = deepl ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "entfernen" -- "$cur"))
+    elif [ "$prev" = tts ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install update check test stimmen logs remove" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = tts ] && [ "$prev" = stimmen ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "liste add entfernen" -- "$cur"))
     elif [ "$prev" = links ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status einrichten update entfernen" -- "$cur"))
     elif [ "$prev" = darkroom ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -763,6 +770,7 @@ for a in "$@"; do
            [ "$CMD" = search ] && continue     # 🔍 status|install|check|update|logs|remove --ja --host= (Block „gn-search“)
            [ "$CMD" = code ] && continue       # 🗃️ status|install|check|update|admin [neu]|logs|mirror …|remove --daten-loeschen --ja --domain= (Block „gn-code“)
            [ "$CMD" = ghostlive ] && continue   # 🔴 status|install|check|update|start|stop|senden [an [2|4|8|12|unbegrenzt]|aus]|schluessel [status|neu|loeschen]|logs|remove --daten-loeschen --ja --host= (Block „gn-ghostlive“)
+           [ "$CMD" = tts ] && continue        # 🔊 status|install|update|check|test|stimmen …|logs|remove --ja --dauerhaft (Block „gn-tts“)
            [ "$CMD" = translate ] && continue  # 🌍 status|install|update|check|test|sprachen …|deepl [entfernen]|logs|remove --ja --dauerhaft (Block „gn-translate“)
            [ "$CMD" = push ] && continue       # 🔔 status|install|update|check|test|remove --ja --host= (Block „gn-push“)
            case "$CMD" in medien-ablage|medien-box|video-dl) continue ;; esac   # 🖼 status (Blöcke „gn-medienablage“, „gn-medienbox“)
@@ -912,6 +920,7 @@ gn_modul_ok 83-live.sh && . "$GN_MOD_DIR/83-live.sh"   # gn-ghostlive (🔴 Ghos
 gn_modul_ok 84-translate.sh && . "$GN_MOD_DIR/84-translate.sh"   # gn-translate (🌍 GhostTranslate: LibreTranslate nur 127.0.0.1)
 gn_modul_ok 85-search.sh && . "$GN_MOD_DIR/85-search.sh"   # gn-search (🔍 GhostSearch: eigene Suche, SearXNG, unter search.<domain>)
 gn_modul_ok 86-video-dl.sh && . "$GN_MOD_DIR/86-video-dl.sh"   # gn-videodl (⬇ Video-Downloader in GhostMedia: Timer, yt-dlp)
+gn_modul_ok 87-tts.sh && . "$GN_MOD_DIR/87-tts.sh"   # gn-tts (🔊 GhostTTS: piper-tts nur 127.0.0.1, für den Vorlese-Übersetzer des Bots)
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -1036,6 +1045,7 @@ case "$CMD" in
         if glive_installed; then ( glive_install ) || warn "GhostLive: Update übersprungen/fehlgeschlagen – Details: $0 ghostlive status"; fi   # 🔴 nur wenn eingerichtet; Not-Stopp bleibt, ein Fehler stoppt das Gesamtupdate nie
         if search_installed; then ( search_install ) || warn "GhostSearch: Update übersprungen/fehlgeschlagen – Details: $0 search status"; fi   # 🔍 nur wenn eingerichtet: fester Commit, Rückweg auf die vorige Version
         if gtr_installed; then ( gtr_install ) || warn "GhostTranslate: Update übersprungen/fehlgeschlagen – Details: $0 translate status"; fi   # 🌍 nur wenn eingerichtet: feste, geprüfte Version; ein Fehler stoppt das Gesamtupdate nie
+        if gtts_installed; then ( gtts_install ) || warn "GhostTTS: Update übersprungen/fehlgeschlagen – Details: $0 tts status"; fi   # 🔊 nur wenn eingerichtet: feste, geprüfte Version
         if nit_installed; then ( nit_install ) || warn "Eigene Nitter-Instanz: Update übersprungen/fehlgeschlagen – Details: $0 nitter status"; fi   # nur wenn eingerichtet: feste Abbilder (Tag + Digest)
         if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi
         ( zug_dbr_cleanup ) || true   # Datenbank-Root auf Zeit: abgelaufen → weg (zusätzlich zum Timer)
@@ -1177,6 +1187,7 @@ case "$CMD" in
     code) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_code ;;   # 🗃️ GhostCode (Block „gn-code“)
     ghostlive) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_ghostlive ;;   # 🔴 GhostLive (Block „gn-ghostlive“)
     translate) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_translate ;;   # 🌍 GhostTranslate (Block „gn-translate“)
+    tts) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_tts ;;   # 🔊 GhostTTS (Block „gn-tts“)
     voice|ghostvoice) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want voice || die "Voice ist auf diesem Server abgewählt (--skip=voice / Rolle)."; cmd_voice ;;   # 🎙 Sprachraum im Browser (Block „gn-voiceweb“)   # MCP-Server für den Obsidian-Vault (Block „gn-mcp“)
     instagram|insta) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_instagram ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;

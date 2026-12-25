@@ -253,6 +253,9 @@ Einstellungen
                     Modelle mit SHA-256) nur auf 127.0.0.1:18170, Start bei Bedarf (--dauerhaft), keine Domain, Texte in keinem Protokoll
   translate sprachen [liste|add XX…|entfernen XX…]  🌍 Sprachen (Standard de, en, fr) – zeigt vorher Platz und Arbeitsspeicher
   translate deepl [entfernen]  🌍 eigenen DeepL-Schlüssel für GhostTranslate unsichtbar im Terminal hinterlegen oder löschen
+  tts [status|install|update|check|test|logs|remove [--ja]]  🔊 GhostTTS: eigener Sprach-Dienst (piper-tts) nur auf 127.0.0.1:18172 für den
+                    Vorlese-Übersetzer des GhostBot (/ttts), Start bei Bedarf (--dauerhaft), keine Domain, Texte in keinem Protokoll
+  tts stimmen [liste|add XX…|entfernen XX…]  🔊 Stimmen (Standard de, en, fr)
   voice web [status|install|update|remove]  🎙 Sprachraum im Browser (GhostVoice Web, Test): Brücke ghostnode-voiceweb nur 127.0.0.1:18105,
                     wss://voiceweb.<domain>/ws über nginx, je Browser eine Mumble-Verbindung mit Einmal-Token der Webseite (kein Passwort im Browser);
                     --host=NAME (Standard voiceweb.<domain>) · --mumble=HOST:PORT (Sprachserver später auf einem zweiten Host) · --mumble-name=NAME

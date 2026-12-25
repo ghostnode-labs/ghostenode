@@ -20,7 +20,7 @@ VER_BACKUP_BIN=/usr/local/sbin/ghostnode-backup
 VER_MAX_AGE=21600                         # „ghostnode check“: Zwischenspeicher höchstens 6 h alt
 VER_OWNER_UID=0
 VER_SELF=$(readlink -f "$0")
-VER_TOOLS=(mastodon mailcow pelican-panel pelican-wings composer phpmyadmin roundcube rclone ntfy forgejo owncast libretranslate)
+VER_TOOLS=(mastodon mailcow pelican-panel pelican-wings composer phpmyadmin roundcube rclone ntfy forgejo owncast libretranslate piper)
 RCLONE_GPG_FPR=FBF737ECE9F8AB18604BD2AC93935E02FF3B54FA   # Nick Craig-Wood (rclone-Release-Schlüssel, signiert SHA256SUMS)
 RCLONE_KEY_URL=https://keys.openpgp.org/vks/v1/by-fingerprint/$RCLONE_GPG_FPR   # es zählt allein der Fingerabdruck
 VER_SEC_RE='GHSA-[0-9a-z]{4}-|CVE-[0-9]{4}-[0-9]+|[Ss]ecurity|[Ss]icherheit'
@@ -29,7 +29,7 @@ ver_say_err() { echo "  ${c_warn:-}⚠${c_0:-} $*" >&2; }
 ver_name() {
     case "$1" in
         mastodon) echo "Mastodon" ;; mailcow) echo "Mailcow" ;; pelican-panel) echo "Pelican-Panel" ;; pelican-wings) echo "Pelican-Wings" ;;
-        composer) echo "Composer (Panel)" ;; phpmyadmin) echo "phpMyAdmin" ;; roundcube) echo "Roundcube (Webmail)" ;; rclone) echo "rclone (Cloud-Kopie)" ;; ntfy) echo "ntfy (GhostPush)" ;; forgejo) echo "Forgejo (GhostCode)" ;; owncast) echo "Owncast (GhostLive)" ;; libretranslate) echo "LibreTranslate" ;;
+        composer) echo "Composer (Panel)" ;; phpmyadmin) echo "phpMyAdmin" ;; roundcube) echo "Roundcube (Webmail)" ;; rclone) echo "rclone (Cloud-Kopie)" ;; ntfy) echo "ntfy (GhostPush)" ;; forgejo) echo "Forgejo (GhostCode)" ;; owncast) echo "Owncast (GhostLive)" ;; libretranslate) echo "LibreTranslate" ;; piper) echo "Piper (GhostTTS)" ;;
         *) return 1 ;;
     esac
 }
@@ -47,6 +47,7 @@ ver_vars() {   # Variablen einer Festlegung – die erste ist immer die Version
         forgejo) echo GHC_VERSION GHC_SHA256_AMD64 GHC_SHA256_ARM64 ;;
         owncast) echo GLIVE_VERSION GLIVE_SHA256_AMD64 GLIVE_SHA256_ARM64 ;;
         libretranslate) echo GTR_VERSION ;;   # nur Anzeige: eine neue Version braucht neue Sperrlisten (kommt mit einem GhostNode-Update)
+        piper) echo GTTS_VERSION ;;   # ebenso nur Anzeige (Sperrliste)
         *) return 1 ;;
     esac
 }
@@ -55,7 +56,7 @@ ver_val_re() {   # erlaubte Form je Variable (alles andere wird abgelehnt)
         MSTDN_VERSION|RCLONE_VERSION) echo '^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$' ;;
         PEL_PANEL_VERSION|PEL_WINGS_VERSION) echo '^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}(-(rc|beta|alpha)\.?[0-9]{1,3})?$' ;;
         MCOW_VERSION) echo '^20[0-9]{2}-[0-9]{2}[a-z]?$' ;;
-        PEL_COMPOSER_VERSION|PMA_VERSION|RC_VERSION|PUSH_VERSION|GHC_VERSION|GLIVE_VERSION|GTR_VERSION) echo '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$' ;;
+        PEL_COMPOSER_VERSION|PMA_VERSION|RC_VERSION|PUSH_VERSION|GHC_VERSION|GLIVE_VERSION|GTR_VERSION|GTTS_VERSION) echo '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$' ;;
         MCOW_COMMIT) echo '^[0-9a-f]{40}$' ;;
         MSTDN_DIGEST|MSTDN_STREAMING_DIGEST) echo '^sha256:[0-9a-f]{64}$' ;;
         PEL_PANEL_SHA256|PEL_WINGS_SHA256_AMD64|PEL_WINGS_SHA256_ARM64|PEL_COMPOSER_SHA256|PMA_SHA256|RC_SHA256|RCLONE_SHA256_AMD64|RCLONE_SHA256_ARM64|PUSH_SHA256_AMD64|PUSH_SHA256_ARM64|GHC_SHA256_AMD64|GHC_SHA256_ARM64|GLIVE_SHA256_AMD64|GLIVE_SHA256_ARM64) echo '^[0-9a-f]{64}$' ;;
@@ -90,11 +91,11 @@ ver_is_major() {   # TOOL ALT NEU → 0 = neue Hauptversion (Mailcow zählt nach
 ver_repo() {
     case "$1" in
         mastodon) echo mastodon/mastodon ;; mailcow) echo mailcow/mailcow-dockerized ;; pelican-panel) echo pelican-dev/panel ;;
-        pelican-wings) echo pelican-dev/wings ;; composer) echo composer/composer ;; roundcube) echo roundcube/roundcubemail ;; rclone) echo rclone/rclone ;; ntfy) echo binwiederhier/ntfy ;; forgejo) echo forgejo/forgejo ;; owncast) echo owncast/owncast ;; libretranslate) echo LibreTranslate/LibreTranslate ;;
+        pelican-wings) echo pelican-dev/wings ;; composer) echo composer/composer ;; roundcube) echo roundcube/roundcubemail ;; rclone) echo rclone/rclone ;; ntfy) echo binwiederhier/ntfy ;; forgejo) echo forgejo/forgejo ;; owncast) echo owncast/owncast ;; libretranslate) echo LibreTranslate/LibreTranslate ;; piper) echo OHF-Voice/piper1-gpl ;;
         *) return 1 ;;
     esac
 }
-ver_tag() { case "$1" in ntfy|forgejo|owncast|libretranslate) printf 'v' ;; esac; printf '%s' "$2"; }   # Name der Veröffentlichung: ntfy/Forgejo/Owncast/LibreTranslate schreiben „v“ davor, die Festlegung nicht
+ver_tag() { case "$1" in ntfy|forgejo|owncast|libretranslate|piper) printf 'v' ;; esac; printf '%s' "$2"; }   # Name der Veröffentlichung: ntfy/Forgejo/Owncast/LibreTranslate schreiben „v“ davor, die Festlegung nicht
 ver_notes() {   # Link zu den Release-Hinweisen
     case "$1" in
         phpmyadmin) echo "https://www.phpmyadmin.net/files/$2/" ;;
@@ -119,6 +120,7 @@ ver_installed() {   # installierte Version (leer = auf diesem Server nicht einge
         forgejo) declare -F ghc_installed >/dev/null && ghc_installed && v=$(ghc_current) ;;
         owncast) declare -F glive_installed >/dev/null && glive_installed && v=$(glive_current) ;;
         libretranslate) declare -F gtr_installed >/dev/null && gtr_installed && v=$(readlink "$GTR_DIR/venv") && v=${v#venv-} && v=${v%%-*} ;;
+        piper) declare -F gtts_installed >/dev/null && gtts_installed && v=$(readlink "$GTTS_DIR/venv") && v=${v#venv-} && v=${v%%-*} ;;
         rclone) [ -x "$CLOUD_BIN" ] && v=$("$CLOUD_BIN" version 2>/dev/null | head -n 1 | awk '$1=="rclone" {print $2}') ;;
     esac
     [[ "$v" =~ ^[A-Za-z0-9._-]{0,40}$ ]] || v=anders
@@ -186,7 +188,7 @@ ver_candidates() {   # TOOL → Versionen, wie die offizielle Quelle sie nennt (
         *) out=$(ver_git ls-remote --tags --refs "https://github.com/$(ver_repo "$1")" 2>/dev/null | awk '{sub("^refs/tags/", "", $2); print $2}') || return 1 ;;
     esac
     [ -n "$out" ] || return 1
-    case "$1" in ntfy|owncast|libretranslate) out=$(sed 's/^v//' <<<"$out") ;; esac
+    case "$1" in ntfy|owncast|libretranslate|piper) out=$(sed 's/^v//' <<<"$out") ;; esac
     printf '%s\n' "$out"
 }
 ver_pick() {   # TOOL FESTGELEGT < Kandidaten → neueste gültige im selben Kanal (stabil; Vorabversionen nur, wenn schon eine festgelegt ist)
@@ -273,7 +275,7 @@ ver_table() {
     for r in "${VER_ROWS[@]}"; do
         IFS='|' read -r t inst pin new upd sec maj <<<"$r"
         if [ -z "$new" ]; then hint="Quelle nicht erreichbar"
-        elif [ "$upd" = 1 ] && [ "$t" = libretranslate ]; then hint="neue Version – kommt mit einem GhostNode-Update (neue Sperrliste nötig)"
+        elif [ "$upd" = 1 ] && { [ "$t" = libretranslate ] || [ "$t" = piper ]; }; then hint="neue Version – kommt mit einem GhostNode-Update (neue Sperrliste nötig)"
         elif [ "$upd" = 1 ]; then
             hint="Update: ghostnode versionen update $t"
             case "$sec" in ja) hint="Sicherheitsupdate · $hint" ;; unbekannt) hint="$hint (Sicherheit: unbekannt)" ;; esac
@@ -299,6 +301,7 @@ ver_check() {   # aus „ghostnode check“: Hinweis auf neuere stabile Versione
         IFS='|' read -r t inst pin new upd sec maj <<<"$r"
         [ -n "$inst" ] && [ "$upd" = 1 ] || continue
         n=$((n + 1))
+        if [ "$t" = piper ]; then warn "Neuere Version: Piper $pin → $new – kommt mit einem GhostNode-Update (neue Sperrliste nötig)$([ "$sec" = ja ] && echo " · Sicherheitsupdate")"; continue; fi
         if [ "$t" = libretranslate ]; then warn "Neuere Version: LibreTranslate $pin → $new – kommt mit einem GhostNode-Update (neue Sperrliste nötig)$([ "$sec" = ja ] && echo " · Sicherheitsupdate")"; continue; fi
         if [ "$t" = mastodon ] && ver_mstdn_fork_on; then   # eigener GhostNode-Fork: erst nachziehen (neue Fork-Version + Freigabe), dann „ghostnode update“
             warn "$([ "$sec" = ja ] && echo "Sicherheitsupdate: " || echo "Neuere Version: ")Mastodon $pin → $new – GhostNode-Fork nachziehen (neuer Stand im Fork + signierter Tag, dann ghostnode update)$([ "$sec" = ja ] && echo " · bis dahin sofort sicher: ghostnode mastodon quelle original")"
@@ -447,6 +450,7 @@ ver_update_one() {   # TOOL JA(0/1) ALLE(0/1) → 0 ok/aktuell/abgebrochen, 1 Fe
     step "$(ver_name "$t") – festgelegt: $pin"
     if ! cands=$(ver_candidates "$t") || ! new=$(ver_pick "$t" "$pin" <<<"$cands"); then warn "$(ver_name "$t"): offizielle Quelle nicht erreichbar – nichts geändert."; return 1; fi
     if ! ver_gt "$new" "$pin"; then ok "aktuell ($pin ist die neueste $(ver_pre "$pin" && echo Version || echo "stabile Version"))"; return 0; fi
+    if [ "$t" = piper ]; then warn "Piper $new: braucht eine neue Sperrliste mit Prüfsummen – kommt mit einem GhostNode-Update, hier wird nichts geändert."; return 0; fi
     if [ "$t" = libretranslate ]; then warn "LibreTranslate $new: braucht neue Sperrlisten mit Prüfsummen – kommt mit einem GhostNode-Update, hier wird nichts geändert."; return 0; fi
     ver_is_major "$t" "$pin" "$new" && maj=1
     if [ "$maj" = 1 ] && [ "$multi" = 1 ]; then warn "$(ver_name "$t") $new ist eine neue Hauptversion – nie mit „alle“: einzeln mit ghostnode versionen update $t (vorher die Upgrade-Hinweise lesen: $(ver_notes "$t" "$new"))"; return 0; fi
