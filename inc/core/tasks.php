@@ -21,7 +21,7 @@ const TASKS = [
     'ghostpush' => ['🔔', 'GhostPush-Zustellung', 'Wartende Benachrichtigungen zustellen (Browser und ntfy-App), z. B. nach der Ruhezeit oder wenn ein Dienst kurz nicht erreichbar war.', 5, true],
     'nexuslic'  => ['🔑', 'Nexus: Lizenz-Erinnerungen', 'Ablauf-Erinnerungen für Lizenz-Schlüssel ins interne Postfach schicken (je Konto einstellbar, je Schlüssel einmal) und offene Übertragungen nach 7 Tagen verfallen lassen.', 360, true],
     'nexusage'  => ['🔞', 'Nexus: 18+-Freigaben', 'Abgelaufene Freigaben „Verified 18+“ aufräumen (NSFW aus). Neu geprüft wird in der App.', 60, true],
-    'nexuschat' => ['💬', 'Nexus-Chat aufräumen', 'Im Briefkasten des Privat-Chats abgelaufene Warte-Einträge, verschlüsselte Bilder/Sprach-Nachrichten und Nachrichten nach 30 Tagen löschen.', 60, true],
+    'nexuschat' => ['💬', 'Nexus-Chat aufräumen', 'Im Briefkasten des Privat-Chats abgelaufene Warte-Einträge, verschlüsselte Bilder/Sprach-Nachrichten und Nachrichten nach 30 Tagen löschen. Dazu nicht mehr verwendete Bilder der Community: sofort gesperrt, Dateien nach 14 Tagen gelöscht.', 60, true],
     'posters'   => ['🖼️', 'VRChat-Poster', 'Bilder aus den FTP-Eingangsordnern übernehmen und „live“ Bildlinks neu laden.', 15, true],
     'webhooks'  => ['🪝', 'Webhooks der Mitglieder', 'Neue VRC-Nexus-Versionen und bald beginnende Termine an die Webhooks aus „Mein Bereich“ schicken.', 15, true],
     'status'    => ['🩺', 'Status-Seite', 'Alle öffentlichen Dienste prüfen (Website, Datenbank, Nexus, Live, Mastodon, Mail, Panel, Mumble … – nur, was eingerichtet ist), Tagesverlauf (90 Tage) für status.php führen, Störungen an Status-Webhook und E-Mail melden.', 15, true],
@@ -206,7 +206,10 @@ function task_run(string $id): string {
         case 'nexuschat':   // 9.9: Chat-Briefkasten – abgelaufene Warte-Einträge, Chiffretexte (30 Tage) und alte Nachrichten
             require_once APP_ROOT . '/inc/modules/chatwait.php';
             require_once APP_ROOT . '/inc/modules/nexuschat_core.php';
-            return (cw_cron() + ch_web_cleanup()) . ' Einträge entfernt';
+            $n = cw_cron() + ch_web_cleanup();
+            require_once APP_ROOT . '/inc/modules/nexuscomm.php';
+            [$gesperrt, $weg] = nc_media_cleanup();   // Bilder gelöschter Community-Beiträge
+            return $n . ' Einträge entfernt · Bilder: ' . $gesperrt . ' gesperrt, ' . $weg . ' gelöscht';
         case 'federation':
             require_once APP_ROOT . '/inc/modules/federation.php';
             return fed_task();

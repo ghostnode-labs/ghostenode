@@ -40,7 +40,9 @@ function admin_nexus_cadm(string $actor, array $in): string {
             if (in_array('images', $parts, true)) $set[] = "avatar = '', banner = ''";
             if (in_array('facts', $parts, true)) $set[] = "facts = '{}'";
             if (in_array('nsfw', $parts, true)) $set[] = "nsfw_bio = '', nsfw_facts = '{}'";
+            $old = $db->prepare('SELECT avatar, banner FROM comm_profiles WHERE vrc_id = ?'); $old->execute([$id]); $pics = $old->fetch(PDO::FETCH_NUM) ?: [];
             $db->prepare('UPDATE comm_profiles SET ' . implode(', ', $set) . ', updated = ? WHERE vrc_id = ?')->execute([time(), $id]);
+            if (in_array('images', $parts, true)) nc_media_drop($pics);
             nw_log($actor, 'Admin: Profil zurückgesetzt', $id, implode(', ', $parts) . ($note !== '' ? ' – ' . $note : ''));
             audit('Nexus-Community: Profil zurückgesetzt', $id . ' · ' . implode(', ', array_diff($parts, ['nsfw'])), 'warn');
             if (in_array('nsfw', $parts, true)) nc_mod_audit(true, 'Profilteil zurückgesetzt ' . $id);

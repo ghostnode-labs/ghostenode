@@ -322,7 +322,12 @@ try {
     $r = $req('/nexus.php?cmedia=' . $media['nsfw'], $jar);
     t($r['code'] === 200 && preg_match('/^Cache-Control: private, no-store\r?$/mi', $r['head']) === 1, 'HTTP: 18+-Bild wird nie zwischengespeichert');
     $r = $req('/nexus.php?cmedia=' . $media['sfw'], $jar);
-    t($r['code'] === 200 && preg_match('/^Cache-Control: private, max-age=86400\r?$/mi', $r['head']) === 1, 'HTTP: jugendfreies Bild wie bisher zwischenspeicherbar');
+    t($r['code'] === 200 && preg_match('/^Cache-Control: private, no-cache\r?$/mi', $r['head']) === 1, 'HTTP: jugendfreies Bild nur nach Rückfrage aus dem Zwischenspeicher');
+    $r = $req('/nexus.php?cmedia=' . $media['sfw'], $jar, null, ['If-None-Match: "' . $media['sfw'] . '"']);
+    t($r['code'] === 304 && $r['body'] === '', 'HTTP: … unverändert: 304 ohne Inhalt');
+    nc_db()->prepare("UPDATE comm_media SET status = 'rejected' WHERE id = ?")->execute([$media['sfw']]);
+    $r = $req('/nexus.php?cmedia=' . $media['sfw'], $jar, null, ['If-None-Match: "' . $media['sfw'] . '"']);
+    t($r['code'] === 404 && $r['body'] === '', 'HTTP: … inzwischen gesperrt: 404, auch mit Rückfrage');
     $r = $req('/community.php', $jar, null, $NAVH);
     t($r['code'] === 200 && !str_contains($r['body'], 'auszeit18.php'), 'HTTP: GhostCommunity offen: kein Hinweis (' . $r['code'] . ')');
     $req('/__age/31', $jar);
