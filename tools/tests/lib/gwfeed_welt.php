@@ -107,3 +107,16 @@ $sp = fn(int $i, int $uid, int $at, string $cap, string $name = 'Testkonto', str
 $SP = [];
 $ix = function (array $posts) use ($SD) { $f = "$SD/index.json"; file_put_contents($f, json_encode(['v' => 1, 't' => time(), 'posts' => array_values($posts)])); chmod($f, 0640); };
 $SP[1] = $sp(1, $B, $now - 100, 'Testbeitrag S1'); $ix($SP);
+
+// ---------- Community-Beiträge und Bilder ----------
+$gif = base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7');
+$media = function (string $owner, string $status = 'ok') use ($cdb, $gif): string {
+    $id = bin2hex(random_bytes(12)); file_put_contents(nc_dir() . '/' . $id . '.bin', $gif);
+    $cdb->prepare("INSERT INTO comm_media (id, owner, mime, size, rating, status, created) VALUES (?, ?, 'image/gif', ?, 'nsfw', ?, ?)")->execute([$id, $owner, strlen($gif), $status, time()]);
+    return $id;
+};
+$post = function (string $author, string $text, int $at, array $m = [], string $rating = 'nsfw', string $status = 'visible', int $parent = 0, int $room = 0) use ($cdb): string {
+    $cdb->prepare("INSERT INTO comm_posts (author, rating, text, media, parent, created, edited, status, mod_note, room_id, mentions) VALUES (?, ?, ?, ?, ?, ?, 0, ?, '', ?, '')")
+        ->execute([$author, $rating, $text, json_encode($m), $parent, $at, $status, $room]);
+    return (string)$cdb->lastInsertId();
+};
