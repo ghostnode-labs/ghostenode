@@ -241,6 +241,9 @@ function medien_nsfw_page(array $G, string $switch): void {
     if ($discord) { require_once __DIR__ . '/botlink.php'; $discord = botlink_ready(); }
     require_once __DIR__ . '/medien_ablage.php';
     $ma = ma_allowed(current_user());   // „In meinen Speicher“: nur für die Besitzerin steht etwas davon im HTML
+    require_once __DIR__ . '/medien_webhook.php';
+    $me = current_user();
+    $wh = mwh_may($me);   // Webhooks: nur mit Einzelrecht steht etwas davon im HTML
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -272,7 +275,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 <div class="wrapper mdl-wrap">
 <div class="hs-shell mdl-shell">
     <?php echo medien_leiste_links($switch, 'tabs', ['start' => 'Start', 'search' => 'Suche', 'favs' => 'Favoriten', 'saved' => 'Gespeichert', 'settings' => 'Einstellungen'], $providers),
-        medien_leiste_rechts($ma ? 'Download und Werkzeuge' : 'Werkzeuge', ($ma ? ma_side_html() : '') . $tools); ?>
+        medien_leiste_rechts($ma ? 'Download und Werkzeuge' : 'Werkzeuge', ($ma ? ma_side_html() : '') . ($wh ? mwh_side_html() : '') . $tools); ?>
     <div class="mdl-main">
     <div class="nav-bar">
         <a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a>
@@ -326,6 +329,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 
     <section data-pane="settings" hidden>
         <?php if ($ma) echo ma_card_html('panel'), ma_log_html('panel'); ?>
+        <?php if ($wh) echo mwh_card_html('panel', true, ma_allowed($me)); ?>
         <?php if ($boxOwner) echo mbx_card_html('panel'); ?>
         <form id="settingsForm" class="ns-cols">
 <?php if (empty($G['cfg_admin'])): ?>
@@ -456,6 +460,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     'uid' => $uid, 'start' => ['saved' => $startSaved, 'owner' => $owner, 'texts' => $owner ? nsfw_start_export() : null],
     'social' => NSFW_SOCIAL_SOURCES, 'hls' => 'assets/vendor/hls.js-1.7.4/hls.min.js'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
 <?php if ($ma) echo ma_assets_html($G, $uid); ?>
+<?php if ($wh) echo mwh_assets_html($me, true); ?>
 <script src="assets/js/bild-auswahl.js"></script>
 <?php if ($bs !== null || $boxOwner) echo mbx_assets_html($G, current_user()); /* vor nsfw.js: fängt Ladefehler der eigenen Bilder zuerst */ ?>
 <script src="assets/js/medien-player.js"></script>

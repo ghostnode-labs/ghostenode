@@ -651,3 +651,15 @@ bash tools/tests/wings_root_test.sh < /dev/null   # läuft auch in server_root_t
 
 Geprüft werden u. a.: Eingaben (FQDN, Panel-URL, Ports), YAML-Prüfung (falsche Panel-URL, kaputte YAML, Token nie in Ausgabe/Argumenten), Firewall-Reihenfolge (SSH vor dem Einschalten, Aussperr-Schutz), Hooks (Port 80 nur für ACME), DNS-Sekundär (53 bleibt, update pflegt, check prüft), Debian 12 + Ubuntu, falsche SHA-256 und falscher Docker-Schlüssel → nichts eingebaut, update installiert nie die Webseite.
 
+## GhostMedia-Webhooks (medien_webhook_test.php)
+
+```bash
+php tools/tests/medien_webhook_test.php
+php tools/ci/my.php tools/tests/medien_webhook_test.php
+```
+
+Einzelrecht, Liste, SFW/18+-Trennung, Senden mit Attrappe (nie Discord oder Netz), Bremse, Abbrechen, Not-Aus, Seite, Export, Kontolöschung.
+
+```bash
+php tools/tests/medien_webhook_pruefung_test.php   # Schutz-Filter, Ziele, Protokoll, Warteschlange, Bremsen
+```

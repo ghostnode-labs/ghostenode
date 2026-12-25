@@ -385,6 +385,7 @@
             + '<p class="ns-small">← → blättern (im angeklickten Video: spulen)' + (isStrip(p.provider) || isBox(p.provider) ? '' : ' · F = Favorit') + ' · Esc = schließen</p>';
         $$('.ns-nav').forEach(b => { b.hidden = lbList.length < 2; });
         if (window.mdAblage) window.mdAblage.lightbox(p, $('#lbSide .ns-acts'));
+        document.dispatchEvent(new CustomEvent('md:lightbox', { detail: { post: p, acts: $('#lbSide .ns-acts') } }));
         if (window.mdBox && isBox(p.provider)) window.mdBox.lightbox(p, $('#lbSide .ns-acts'), { api, toast, gone: () => { posts = posts.filter(x => x.key !== p.key); closeLb(); renderGrid($('#results'), posts); } });
     }
     // Player: nächstes Video in den Treffern (Bilder überspringen); kurz vor dem Ende weitere Treffer holen. Läuft die Diashow, blättert sie selbst.

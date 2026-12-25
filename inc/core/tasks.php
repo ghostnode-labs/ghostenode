@@ -49,6 +49,7 @@ const TASKS = [
     'vrcgruppe' => ['👥', 'VRChat-Gruppenkonto', 'Mit dem GhostNode-Gruppenkonto (zweites VRChat-Konto) Beitrittsanfragen prüfen, freigegebene Events in den Gruppenkalender spiegeln und Ankündigungen senden – sparsam (Mindestabstände, Budget je Stunde, Pause bei 429), pausiert bei Not-Aus, Wartung und abgelaufener Sitzung. Ohne Anmeldung passiert nichts.', 5, true],
     'chatann'   => ['📣', 'GhostChat-Ankündigungen', 'Neue Releases, öffentliche Club-Events, öffentliche Poster und Störungen der Status-Seite als kurze Mitteilung in den gewählten GhostChat-Raum legen (der Server sendet sie; je Art höchstens N je Lauf, nie 18+, pausiert bei Not-Aus und Wartung). Ohne Einstellung passiert nichts.', 5, true],
     'sozapi'    => ['🛰', 'GhostSocials-Abgleich', 'Änderungen an Konten (Bann, Rollen, Rechte, Name, Löschung) und am Zustand (Not-Aus, Wartung, 18+-Sperre) an GhostSocials melden (Warteschlange mit Wiederholung, signiert), alle 5 Minuten ping. Ohne Einrichtung (/etc/ghostnode/ghostsozials-web.env) passiert nichts.', 1, true],
+    'medienversand' => ['📤', 'GhostMedia-Warteschlange', 'Wartende Aufträge aus GhostMedia abarbeiten.', 1, true],
     'mailcow'   => ['✉️', 'Mailcow-Abgleich', 'Postfächer in Mailcow aus den Webseiten-Konten abgleichen (Rechte mail.webmail/mail.send, Admin-Postfach für mail.admin; sperren statt löschen) und neue Mails in die Übersicht des Postfachs holen. Ohne Mailcow passiert nichts.', 5, true],
 ];
 const TASK_INTERVALS = [1 => '1 min', 5 => '5 min', 15 => '15 min', 30 => '30 min', 60 => '1 Std.', 180 => '3 Std.', 360 => '6 Std.', 720 => '12 Std.', 1440 => 'täglich', 10080 => 'wöchentlich'];
@@ -57,7 +58,7 @@ function tasks_mode(): string { $m = setting('tasks_mode', 'pseudo'); return in_
 
 function task_conf(string $id): array {
     $d = TASKS[$id];
-    return ['on' => setting("task_{$id}_on", $d[4] ? '1' : '0') === '1', 'every' => max(in_array($id, ['activitypub', 'bans', 'logs', 'sozapi'], true) ? 1 : 5, (int)setting("task_{$id}_every", (string)$d[3])),   // 9.2: Zustellung jede Minute
+    return ['on' => setting("task_{$id}_on", $d[4] ? '1' : '0') === '1', 'every' => max(in_array($id, ['activitypub', 'bans', 'logs', 'sozapi', 'medienversand'], true) ? 1 : 5, (int)setting("task_{$id}_every", (string)$d[3])),   // 9.2: Zustellung jede Minute
             'last' => (int)setting("task_{$id}_last", '0'), 'result' => setting("task_{$id}_result", ''), 'ok' => setting("task_{$id}_ok", '1') === '1'];
 }
 
@@ -78,6 +79,10 @@ function tasks_key(): string {
 function task_run(string $id): string {
     @set_time_limit(300);
     switch ($id) {
+        case 'medienversand':
+            require_once APP_ROOT . '/inc/modules/medien_webhook.php';
+            $n = mwh_run(null, 50);
+            return $n ? $n . ' Schritt(e) bearbeitet.' : 'Nichts zu tun.';
         case 'feed':
             require_once APP_ROOT . '/inc/modules/feed.php';
             $r = feed_refresh(null, false);

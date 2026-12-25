@@ -2851,3 +2851,5 @@ GhostDocs öffnen ↗	Open GhostDocs ↗	Ouvrir GhostDocs ↗	GhostDocs を開�
 Office-Dateien aus GhostCloud im Browser bearbeiten – der Server verarbeitet sie lesbar (Collabora)	Edit office files from GhostCloud in the browser – the server processes them in readable form (Collabora)	Modifier les fichiers bureautiques de GhostCloud dans le navigateur – le serveur les traite en clair (Collabora)	GhostCloud のオフィスファイルをブラウザーで編集 – サーバーは読める形で処理します（Collabora）
 Office-Dateien aus GhostCloud bearbeiten	Edit office files from GhostCloud	Modifier les fichiers bureautiques de GhostCloud	GhostCloud のオフィスファイルを編集
 Frühere Adresse (leitet weiter)	Previous address (redirects)	Ancienne adresse (redirige)	以前のアドレス（転送します）
+GhostMedia-Warteschlange	GhostMedia queue	File d’attente GhostMedia	GhostMediaの送信キュー
+Wartende Aufträge aus GhostMedia abarbeiten.	Process waiting GhostMedia jobs.	Traiter les tâches GhostMedia en attente.	待機中のGhostMediaの処理を実行します。
