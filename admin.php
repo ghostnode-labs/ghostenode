@@ -191,7 +191,7 @@ if (!$configured) {
         if (!$error) {
             $d = $db->prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE');
             $d->execute([$u]);
-            if ($d->fetchColumn()) $error = 'Den Benutzernamen gibt es schon.';
+            if ($d->fetchColumn() || auth_username_sperrfrist($u)) $error = 'Den Benutzernamen gibt es schon.';
         }
         if (!$error) {
             $db->beginTransaction();

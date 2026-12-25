@@ -34,6 +34,8 @@ $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['KDV']); $rv = (in
 foreach (['admin.access', 'users.view', 'users.manage'] as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rv, $p]);
 $mk = fn(string $n) => auth_create($n, $PW, $role, ucfirst($n));
 
+t(!kdl_an() && kdl_bedenkzeit() === 24, 'Vorgabe: ausgeschaltet, 24 Stunden Bedenkzeit');
+set_setting('kdl_an', '1'); set_setting('kdl_bedenkzeit', '0');   // Schalter und Bedenkzeit: eigener Abschnitt unten
 // ---------- ohne Dienste: nichts, Löschung unverändert
 $a = $mk('anna'); t(konto_loeschen(user_load($a)) === [] && $rows($a) === [], 'ohne eingerichtete Dienste: kein Auftrag');
 t(kdl_vorschau($owner) === [], 'Vorschau ohne Dienste leer');
@@ -99,6 +101,8 @@ $api = function (string $m, string $url, array $h, ?string $body) use (&$BOX, &$
     if ($p === 'delete/mailbox' && $m === 'POST') { foreach (json_decode($body, true) as $a) if (!$KLEMMT) unset($BOX[$a]); return [200, '[{"type":"success","msg":"ok"}]']; }
     return [404, '{}'];
 };
+/** wie das Root-Script: fällige Postfach-Aufträge einzeln anstoßen und zurückmelden */
+function kdl_mail_lauf(callable $api): int { $n = 0; foreach (kdl_faellig(['mailcow'], 50) as $j) { [$c, $w] = kdl_mail_auftrag((int)$j['id'], $api); $n += kdl_ack($c === 0 ? ['done' => [(int)$j['id']]] : [$c === 3 ? 'manual' : 'failed' => [(string)$j['id'] => $w]])['done']; } return $n; }
 $postfach = function (int $uid, string $adr) use ($db, &$BOX) { $db->prepare('INSERT INTO mailcow_box (user_id, address, state, created, updated) VALUES (?, ?, 1, 0, 0)')->execute([$uid, $adr]); $BOX[$adr] = ['active' => 1]; };
 mrg_db();
 $e = $mk('emil'); $postfach($e, 'emil@gn.example');
@@ -111,7 +115,7 @@ konto_loeschen(user_load($e));
 $mj = array_values(array_filter($rows($e), fn($q) => $q['dienst'] === 'mailcow'));
 t(array_column($mj, 'kennung') === ['emil@gn.example', 'emil.privat@gn.example'], 'je Postfach ein Auftrag mit Adresse');
 t((int)$db->query("SELECT COUNT(*) FROM mailreg_requests WHERE address = 'emil.nein@gn.example'")->fetchColumn() === 0, 'Antrag ohne Postfach sofort gelöscht');
-t(array_filter(kdl_export(), fn($q) => $q['dienst'] === 'mailcow') === [], 'Postfächer gehen nie an das Root-Script');
+t(array_unique(array_column(array_filter(kdl_export(), fn($q) => $q['dienst'] === 'mailcow'), 'adresse')) === [''], 'das Root-Script stößt Postfächer nur an, die Adresse bekommt es nicht');
 $AUS = true; t(kdl_mail_lauf($api) === 0 && (int)$rows($e)[count($rows($e)) - 1]['versuche'] === 1 && isset($BOX['emil@gn.example']), 'Mailcow weg: Fehler, Auftrag bleibt');
 $AUS = false; $KLEMMT = true; $GLOBALS['__kdl_now'] += 700; t(kdl_mail_lauf($api) === 0 && mcow_box($e) !== null, 'Löschen wirkt nicht: nicht als erledigt gewertet');
 $KLEMMT = false; $GLOBALS['__kdl_now'] += 7000;
@@ -196,7 +200,7 @@ $i = $mk('Ida.Rot'); $antrag($i, 'rotkehlchen', 'aktiv', 1); inbox_alias_on_rena
 konto_loeschen(user_load($i)); $z = $db->query('SELECT * FROM namens_sperre')->fetchAll(PDO::FETCH_ASSOC);
 t(count($z) === 3 && !preg_match('/ida|rot/i', json_encode($z)) && count(array_filter($z, fn($q) => strlen($q['h']) === 64)) === 3 && !array_diff(array_keys($z[0]), ['h', 'art', 'bis']), 'nur Prüfsummen mit Ablauf gespeichert');
 $geht = function (string $n) use ($mk): bool { try { $mk($n); return true; } catch (InvalidArgumentException $e) { return false; } };
-t(auth_validate('ida.rot', $PW, $PW) !== '' && auth_validate('IDA.ROT', $PW, $PW) !== '' && auth_validate('ida.blau', $PW, $PW) === '', 'Registrierung: Name gesperrt, Groß/klein egal');
+t(ns_name_gesperrt('ida.rot') && ns_name_gesperrt('IDA.ROT') && !ns_name_gesperrt('ida.blau'), 'Registrierung: Name gesperrt, Groß/klein egal');
 t(!$geht('ida.rot') && !$geht('rotkehlchen') && !$geht('idalt'), 'kein Weg legt ihn an; auch Postfach- und Alias-Namen nicht');
 t(!str_starts_with(acc_free_username('ida.rot'), 'ida.rot') || acc_free_username('ida.rot') !== 'ida.rot', 'Discord-Anlage weicht aus');
 $k = $mk('konrad'); $mrgNein = function (string $n) use ($k): bool { try { mrg_check_local($n, $k, 'gn.example'); return false; } catch (MrgError $e) { return true; } };
@@ -208,5 +212,62 @@ kdl_admin($chef, 'kdl_name_frei', 0, 'Ida.Rot'); t($geht('ida.rot') && !$geht('r
 t(!str_contains(json_encode($db->query("SELECT action, target, detail FROM event_log WHERE action LIKE 'Gesperrter Name%'")->fetchAll()), 'da.'), 'Protokoll nennt den Namen nicht');
 $GLOBALS['__ns_now'] = time() + NS_TAGE * 86400 + 60; t(!ns_name_gesperrt('rotkehlchen') && ns_aufraeumen() === 2 && ns_zahl() === 0, 'nach 12 Monaten von selbst frei und gelöscht'); unset($GLOBALS['__ns_now']);
 $l1 = $mk('lars'); $m1 = $mk('mona'); $antrag($m1, 'lars', 'aktiv', 1); konto_loeschen(user_load($m1)); t(!ns_name_gesperrt('lars') && ns_name_gesperrt('mona'), 'was ein bestehendes Konto als Namen trägt, wird nicht gesperrt');
+
+// ---------- K1: vorgemerkt bleibt vorgemerkt, auch ohne Eintrag im Lösch-Protokoll
+$db->exec('DELETE FROM konto_dienste'); foreach (glob(kl_protokoll_dir() . '/*') as $q) unlink($q);
+$vor = $mk('viola'); $vz = $db->query('SELECT * FROM users WHERE id = ' . $vor)->fetch(PDO::FETCH_ASSOC); $db->exec('DELETE FROM users WHERE id = ' . $vor);
+$db->prepare("INSERT INTO konto_dienste (uid, dienst, stand, grund, created) VALUES (?, 'alle', 'frueher', 'frueher', 0)")->execute([$vor]);
+$cols = array_keys($vz); $db->prepare('INSERT INTO users (' . implode(',', $cols) . ') VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')')->execute(array_values($vz));
+konto_loeschen(user_load($vor));   // nach Rückspielung erneut gelöscht, der erste Protokolleintrag ist schon abgelaufen
+t(kdl_fruehere() === [] && $dienste($vor) === ['alle'] && kdl_nachlegen([$vor]) === 0 && $dienste($vor) === ['alle'], 'K1: Sammelzeile zählt unabhängig vom Lösch-Protokoll');
+
+// ---------- K2: nur ein leeres Objekt heißt „kein Postfach“
+file_put_contents(MCOW_ENV_FILE, "MCOW_API_URL='http://127.0.0.1:18080'\nMCOW_API_KEY='" . str_repeat('A', 32) . "'\nMCOW_HOST='mail.gn.example'\n"); mcow_env(true);
+$db->exec("INSERT INTO mailcow_box (user_id, address, state, created, updated) VALUES (900001, 'zoe@gn.example', 0, 0, 0)");
+foreach (['[]', '[{"username":"zoe@gn.example"}]', '{"type":"error","msg":"api key"}', '{"username":""}', 'null', '""', 'kein json', ''] as $antw) {
+    try { kdl_mail_loeschen(900001, 'zoe@gn.example', fn() => [200, $antw]); $ok = false; } catch (McowError $ex) { $ok = true; }
+    t($ok && mcow_box(900001) !== null, 'K2: Fehler, Zuordnung bleibt: ' . ($antw === '' ? '(leer)' : $antw));
+}
+t(kdl_mail_loeschen(900001, 'zoe@gn.example', fn() => [200, ' {} '])[0] === 'done' && mcow_box(900001) === null, 'K2: {} = kein Postfach');
+
+// ---------- K3: kein Unterschied zwischen vergeben und gesperrt
+ns_sperren('name', 'geist'); $mk('belegt'); $wer = $mk('wer');
+$txt = function (callable $fn): string { try { $fn(); return 'ging'; } catch (Throwable $e) { return $e->getMessage(); } };
+t(auth_validate('geist', 'kurz', 'kurz') === auth_validate('belegt', 'kurz', 'kurz') && auth_validate('geist', $PW, $PW) === auth_validate('belegt', $PW, $PW), 'K3: Vorprüfung gleich, auch mit falschem Passwort');
+t($txt(fn() => mrg_check_local('geist', $wer, 'gn.example')) === $txt(fn() => mrg_check_local('belegt', $wer, 'gn.example')), 'K3: Postfach-Antrag gleich');
+t($txt(fn() => auth_create('geist', $PW, $role)) === 'Den Benutzernamen gibt es schon.', 'K3: letzte Sperre mit demselben Text');
+foreach (['inc/core/accounts.php' => 'auth_username_sperrfrist($u)) return \'Den Benutzernamen gibt es schon.\'', 'admin.php' => 'auth_username_sperrfrist($u)) $error = \'Den Benutzernamen gibt es schon.\''] as $dat => $q) t(str_contains((string)file_get_contents($root . '/' . $dat), $q), 'K3: ' . $dat . ' prüft an derselben Stelle');
+
+// ---------- K4: Sammelzeilen sind keine Aufträge
+$db->exec('DELETE FROM konto_dienste'); foreach (['frueher', 'entschieden'] as $q => $stand) $db->prepare("INSERT INTO konto_dienste (uid, dienst, stand, created) VALUES (?, 'alle', ?, 0)")->execute([900010 + $q, $stand]);
+kdl_neu(900012, 'nextcloud'); $db->exec("UPDATE konto_dienste SET stand = 'entschieden' WHERE uid = 900012"); $vorher = $db->query('SELECT * FROM konto_dienste ORDER BY id')->fetchAll(PDO::FETCH_ASSOC); $ok = true;
+foreach ($vorher as $q) foreach (['kdl_retry', 'kdl_done'] as $act) $ok = $ok && $nein(fn() => kdl_admin($chef, $act, (int)$q['id']));
+t($ok && $db->query('SELECT * FROM konto_dienste ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) == $vorher, 'K4: erneut versuchen/abschließen nur für echte Aufträge');
+
+// ---------- S2: Schalter, Bedenkzeit, Anhalten, Zurücknehmen
+$db->exec('DELETE FROM konto_dienste'); $GLOBALS['__kdl_now'] = $T0 = time(); set_setting('kdl_an', '0'); set_setting('kdl_bedenkzeit', '24');
+$p = $mk('paula'); $postfach($p, 'paula@gn.example'); konto_loeschen(user_load($p)); $pid = fn(string $d) => (int)array_column($rows($p), 'id', 'dienst')[$d];
+$GLOBALS['__kdl_now'] = $T0 + 25 * 3600;
+t(count($rows($p)) === 4 && kdl_export() === [] && !kdl_darf($pid('nextcloud')) && kdl_mail_auftrag($pid('mailcow'), $api)[0] === 1 && isset($BOX['paula@gn.example']), 'aus: gesammelt, nichts ausgeführt – auch das Postfach nicht');
+[$rc, $o] = $cli('konto-dienste.php', ['export']); t(json_decode($o, true) === ['v' => 1, 'an' => false, 'jobs' => []], 'aus: das Root-Script erfährt es ausdrücklich');
+foreach (['ja', 'true', '2', ' 1'] as $q) { set_setting('kdl_an', $q); t(!kdl_an(), 'Schalterwert „' . $q . '“ heißt nicht an'); }
+t($nein(fn() => kdl_admin($verw, 'kdl_schalter', 24, 'an')) && $nein(fn() => kdl_admin($chef, 'kdl_schalter', 73, 'an')) && $nein(fn() => kdl_admin($chef, 'kdl_schalter', 24, 'vielleicht')) && !kdl_an(), 'Schalter: nur Besitzerin/RootAdmin, nur gültige Werte');
+kdl_admin($chef, 'kdl_schalter', 24, 'an'); $GLOBALS['__kdl_now'] = $T0 + 23 * 3600; t(kdl_an() && kdl_export() === [] && !kdl_darf($pid('nextcloud')), 'an, aber Bedenkzeit läuft: nichts');
+$GLOBALS['__kdl_now'] = $T0 + 24 * 3600 + 5; t(count(kdl_export()) === 4 && kdl_darf($pid('nextcloud')), 'nach der Bedenkzeit: frei');
+t($nein(fn() => kdl_admin($verw, 'kdl_halt', $pid('nextcloud'))) && $nein(fn() => kdl_admin($chef, 'kdl_zurueck', $pid('nextcloud'))) && count($rows($p)) === 4, 'Anhalten nur Besitzerin/RootAdmin; Zurücknehmen nur in der Bedenkzeit');
+kdl_admin($chef, 'kdl_halt', $pid('matrix')); t(kdl_export() === [] && !kdl_darf($pid('nextcloud')) && kdl_mail_auftrag($pid('mailcow'), $api)[0] === 1, 'angehalten: das ganze Konto ruht');
+kdl_neu($p, 'docs'); t((int)array_column($rows($p), 'halt', 'dienst')['docs'] === 1, 'auch neue Aufträge dieses Kontos ruhen'); $db->exec("DELETE FROM konto_dienste WHERE dienst = 'docs'");
+kdl_admin($chef, 'kdl_retry', $pid('nextcloud')); t(kdl_export() === [], '„erneut versuchen“ hebt das Anhalten nicht auf');
+kdl_admin($chef, 'kdl_weiter', $pid('matrix')); t(count(kdl_export()) === 4, 'fortgesetzt'); set_setting('kdl_an', '0'); t(!kdl_darf($pid('nextcloud')), 'ausgeschaltet zwischen Liste und Ausführung: nein'); set_setting('kdl_an', '1');
+$q1 = $mk('quirin'); konto_loeschen(user_load($q1)); $GLOBALS['__kdl_now'] += 3600; t(str_contains(admin_kdl_card($chef), 'Zurücknehmen') && !str_contains(admin_kdl_card($verw), 'Zurücknehmen') && !str_contains(admin_kdl_card($verw), 'Anhalten'), 'Karte: Knöpfe nur für Besitzerin/RootAdmin');
+$m = kdl_admin($chef, 'kdl_zurueck', (int)$rows($q1)[0]['id']); t($dienste($q1) === ['alle'] && str_contains($m, 'bleibt gelöscht') && user_load($q1) === null, 'zurückgenommen: Dienste bleiben, das Webseiten-Konto nicht');
+$GLOBALS['__kdl_now'] += 90 * 3600; t(!in_array((string)$q1, array_column(kdl_export(), 'sub'), true) && kdl_nachlegen([$q1]) === 0, 'zurückgenommen: kommt nie von selbst wieder');
+$hid = (int)$rows($q1)[0]['id']; kdl_admin($chef, 'kdl_alt', $hid); t(in_array((string)$q1, array_column(kdl_export(), 'sub'), true), '„jetzt löschen“ wirkt ohne weitere Bedenkzeit');
+$db->exec('UPDATE konto_dienste SET ab = 0 WHERE uid = ' . $p); [$rc, $o] = $cli('konto-dienste.php', ['darf', (string)$pid('nextcloud')]); t($rc === 0 && $o === "frei\n", 'Kommandozeile: frei'); [$rc, $o] = $cli('konto-dienste.php', ['darf', '1 OR 1']); t($rc === 1 && $o === "nein\n", 'Kommandozeile: sonst nein');
+kdl_bremse_melden(); kdl_bremse_melden(); t(str_contains(admin_kdl_extra($chef), 'mehr als 10 Konten') && (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action LIKE '%angehalten' AND actor = 'System'")->fetchColumn() === 1, 'Bremse: Zentrale zeigt es, ein Eintrag am Tag');
+// ---------- N1: von Hand abgeschlossen → Zuordnung mit weg
+$db->exec("UPDATE konto_dienste SET stand = 'pruefen' WHERE id = " . $pid('mailcow')); kdl_admin($chef, 'kdl_done', $pid('mailcow')); t(mcow_box($p) === null && !isset(array_column($rows($p), 'id', 'dienst')['mailcow']), 'N1: Postfach von Hand erledigt entfernt auch die Zuordnung');
+// ---------- N3: nur hinter dem Tor genannt
+t(!preg_match('/GhostStrip[^.]*(gelöscht|löschen)/u', (string)file_get_contents($root . '/datenschutz.php')) && !str_contains((string)file_get_contents($root . '/me.php'), 'GhostStrip') && str_contains((string)file_get_contents($root . '/inc/modules/darkroom.php'), 'zur Löschung vorgemerkt'), 'N3: öffentliche Seiten nennen den internen Dienst nicht');
 
 echo "\n" . ($n - $fails) . " von $n in Ordnung\n"; exit($fails ? 1 : 0);

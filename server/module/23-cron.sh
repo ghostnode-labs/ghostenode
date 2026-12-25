@@ -65,6 +65,8 @@ setup_cron() {
         if [ "${AUTO_UPDATE:-1}" = 1 ] && signing_configured; then echo "41 4 * * * root ghostnode-run update bash $(readlink -f "$0") update --yes --auto"; fi
     } > /etc/cron.d/ghostnode
     printf '/var/log/ghostnode-cron.log {\n    weekly\n    rotate 8\n    compress\n    missingok\n    notifempty\n}\n' > /etc/logrotate.d/ghostnode-cron
+    # Protokoll der Kontolöschung in den Diensten (nur Nummern und Ergebnis): 14 Tage
+    printf '/var/log/ghostnode-konto-dienste.log {\n    daily\n    rotate 14\n    maxage 14\n    compress\n    missingok\n    notifempty\n    create 0600 root root\n}\n' > /etc/logrotate.d/ghostnode-konto-dienste
     chmod 644 /etc/cron.d/ghostnode
     svc enable cron
     # Webseite auf „echten Cron“ stellen (nur möglich, wenn die Datenbank schon erreichbar ist)

@@ -1492,6 +1492,8 @@ function site_migrate(PDO $db): void {
                 next_try INTEGER NOT NULL DEFAULT 0,
                 err      TEXT NOT NULL DEFAULT '',
                 created  INTEGER NOT NULL DEFAULT 0,
+                ab       INTEGER NOT NULL DEFAULT 0,
+                halt     INTEGER NOT NULL DEFAULT 0,
                 UNIQUE (uid, dienst, kennung)
             );
             CREATE INDEX IF NOT EXISTS idx_konto_dienste_offen ON konto_dienste(stand, next_try);

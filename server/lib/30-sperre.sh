@@ -25,6 +25,7 @@ gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, al
         motd|anmeldebild) case "$sub" in ''|status|vorschau|preview|test) return 0 ;; esac; return 1 ;;   # 🪧 Anmeldebild: Zustand/Vorschau nur lesen
         videocheck|video-hilfe) case "$sub" in ''|status|test|pruefen|prüfen) return 0 ;; esac; return 1 ;;   # 🎥 Video-Hilfe: Zustand/Selbsttest nur lesen
         loginip|login-ip) case "$sub" in ''|status|test|pruefen|prüfen) return 0 ;; esac; return 1 ;;   # 🔐 Login-IP: Zustand/Selbsttest nur lesen
+        konto-dienste) return 0 ;;   # Kontolöschung in den Diensten: eigene Sperre ($KDL_LOCK) – eine lange Löschung hält nie Updates auf
         lockdown) return 0 ;;   # 🚨 Lockdown: eigene Sperre ($LD_LOCK) – im Notfall nie hinter einem laufenden Update warten
         vpn|ghostvpn) case "$sub:${ARGS[1]:-}" in :*|status:*|peer:list|peer:liste|sync:*|abgleich:*|wand:*|notfallcode:*|schutz:*|modus:*) return 0 ;; esac; return 1 ;;   # 🛡 GhostVPN: lesen; sync hat eine eigene Sperre (/run/ghostnode-vpn.lock); wand/notfallcode/schutz ändern nur die Webseite – der Notweg wartet nie auf ein Update
         voice|ghostvoice) case "$sub:${ARGS[1]:-status}" in web:status) return 0 ;; esac; return 1 ;;   # 🎙 Sprachraum im Browser: Zustand nur lesen
@@ -49,7 +50,6 @@ gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, al
     esac
     case "$sub" in status|liste|list|ziele|targets|logs|log) return 0 ;; esac
     case "$CMD:$sub" in
-        konto-dienste:pad) return 0 ;;
         versionen:pruefen|versionen:check|versions:pruefen|versions:check|dns:pruefen|dns:prüfen|dns:check|nameserver:pruefen|nameserver:prüfen|nameserver:check) return 0 ;;
         backup:pruefen|backup:prüfen|backup:verify|backup:test|backup:loeschprotokoll|mail:check|mail:pruefen|mail:prüfen|mailserver:check|mailserver:pruefen|mailserver:prüfen) return 0 ;;
     esac

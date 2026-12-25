@@ -216,7 +216,7 @@ function acc_register(array $in) {
     if (setting('reg_email', '0') === '1' && $email === '') return 'Bitte eine E-Mail-Adresse angeben.';
     if ($email !== '') { require_once __DIR__ . '/../modules/disposable.php'; if (($de = dsp_check_email($email)) !== '') return $de; }   // 9.6: Wegwerf-Adressen sperren
     $d = site_db()->prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE'); $d->execute([$u]);
-    if ($d->fetchColumn()) return 'Den Benutzernamen gibt es schon.';
+    if ($d->fetchColumn() || auth_username_sperrfrist($u)) return 'Den Benutzernamen gibt es schon.';
     // höchstens 3 Registrierungen pro IP und Tag
     $k = 'reg_ip_' . hash('sha256', client_ip() . date('Y-m-d'));
     $n = (int)setting($k, '0');

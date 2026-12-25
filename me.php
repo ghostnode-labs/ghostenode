@@ -454,7 +454,7 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <li>Protokolle bleiben ohne deinen Namen und ohne IP-Adresse. Bestehende Sperren bleiben wirksam.</li>
 </ul>
 <?php require_once __DIR__ . '/inc/modules/konto_dienste.php'; $kdv = kdl_vorschau($uid); ?>
-<p><b>Auch deine Konten in den angeschlossenen Diensten werden gelöscht.</b> <span class="muted">Das passiert automatisch in den Stunden danach und lässt sich nicht rückgängig machen.</span></p>
+<p><b>Auch deine Konten in den angeschlossenen Diensten werden gelöscht.</b> <span class="muted"><?php $kdh = kdl_bedenkzeit(); echo kdl_an() ? 'Das passiert automatisch' . ($kdh ? ' frühestens nach ' . $kdh . ' Stunden' : ' danach') . '.' : 'Dort werden sie zuerst gesperrt und zur Löschung vorgemerkt; das Team gibt die Löschung frei.'; ?><?php if ($kdh): ?> Überlegst du es dir in den ersten <?php echo $kdh; ?> Stunden anders, kann das Team die Löschung in den Diensten noch stoppen. Dein GhostNode-Konto selbst bleibt trotzdem gelöscht.<?php endif; ?> Danach lässt es sich nicht rückgängig machen.</span></p>
 <ul class="small"><?php foreach ($kdv as $kd): ?>
 <li><b data-no-i18n><?php echo e($kd['name']); ?></b><?php if ($kd['adressen']): ?> <code data-no-i18n><?php echo e(implode(', ', $kd['adressen'])); ?></code><?php endif; ?>: <span><?php echo e($kd['text']); ?></span><?php echo $kd['genutzt'] ? '' : ' <span class="muted">(falls du dort ein Konto hast)</span>'; ?></li><?php endforeach; ?>
 <li>Das gilt für alle Dienste, in denen du dich mit deiner GhostID angemeldet hast.</li></ul>

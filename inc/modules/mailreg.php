@@ -165,9 +165,8 @@ function mrg_check_local(string $raw, int $uid, string $dom = ''): string {
         OR LOWER(REPLACE(REPLACE(REPLACE(REPLACE(display_name, ' ', ''), '.', ''), '_', ''), '-', '')) = ?) LIMIT 1");
     $st->execute([$uid, $l, $n, $n]);
     $hit = $st->fetchColumn(); $st->closeCursor();
-    if ($hit !== false) throw new MrgError('Dieser Name gehört zu einem anderen Konto (Benutzer- oder Anzeigename).');
     require_once __DIR__ . '/namenssperre.php';
-    if (ns_name_gesperrt($l)) throw new MrgError('Dieser Name ist zurzeit nicht verfügbar.');   // gelöschtes Konto, Sperrfrist
+    if ($hit !== false || ns_name_gesperrt($l)) throw new MrgError('Dieser Name gehört zu einem anderen Konto (Benutzer- oder Anzeigename).');
     if (($au = inbox_alias_uid($l)) > 0 && $au !== $uid) throw new MrgError('Dieser Name ist gerade als alter Name eines anderen Kontos belegt.');
     return $l;
 }

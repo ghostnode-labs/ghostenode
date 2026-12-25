@@ -424,7 +424,6 @@ function auth_username_sperrfrist(string $user): bool {
 function auth_validate(string $user, string $pass, string $pass2): string {
     if (!preg_match('/^[\p{L}\p{N}_.\-]{3,32}$/u', $user)) return 'Benutzername: 3–32 Zeichen (Buchstaben, Zahlen, _ . -).';
     if (auth_username_reserved($user)) return 'Dieser Benutzername ist für Systemadressen reserviert – bitte einen anderen wählen.';
-    if (auth_username_sperrfrist($user)) return 'Dieser Benutzername ist zurzeit nicht verfügbar – bitte einen anderen wählen.';
     if (roles_su_name_blocked($user)) return 'Den Benutzernamen gibt es schon.';   // 👑 Name auf der RootAdmin-Liste (inc/core/roles.php)
     return auth_validate_password($pass, $pass2, $user);
 }
@@ -444,7 +443,7 @@ function auth_validate_password(string $pass, string $pass2, string $user = ''):
 function auth_create(string $user, string $pass, int $role_id = 1, string $display = ''): int {
     // letzte Sperre für jeden Weg (Einrichtung, Einladung, Registrierung, Discord, Zentrale): nie ein Name von der RootAdmin-Liste
     if (roles_su_name_blocked($user)) throw new InvalidArgumentException('Den Benutzernamen gibt es schon.');
-    if (auth_username_sperrfrist($user)) throw new InvalidArgumentException('Dieser Benutzername ist zurzeit nicht verfügbar – bitte einen anderen wählen.');
+    if (auth_username_sperrfrist($user)) throw new InvalidArgumentException('Den Benutzernamen gibt es schon.');   // derselbe Text wie bei vergebenen Namen: niemand soll erfahren, dass es hier eine Löschung gab
     // Kontonummern werden nie wiederverwendet (Sperren, GhostID gn_<Nummer> und Bann-Verknüpfungen hängen an der Nummer): SQLite-AUTOINCREMENT
     // vergibt nie doppelt, ältere MySQL/MariaDB (< 8.0 / < 10.2.4) setzen den Zähler nach einem Neustart aber auf MAX(id)+1 zurück. Deshalb merkt
     // sich die Webseite die höchste je vergebene Nummer (users_id_hwm) und legt auf MySQL bei Bedarf mit ausdrücklicher Nummer darüber an.

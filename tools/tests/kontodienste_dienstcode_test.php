@@ -13,6 +13,7 @@ $code = function (string $name) use ($modul): string { if (!preg_match('/^' . $n
 /** Nachbau: Tabelle im Speicher mit den benutzten Abfrage-Methoden */
 class Q implements Countable, IteratorAggregate, ArrayAccess {
     function __construct(public string $c, public array $w = [], public bool $trash = false) {}
+    function limit($n): static { return $this; }
     function where($k, $op, $v = null): static { $q = clone $this; $q->w[] = func_num_args() === 3 ? [$k, $op, $v] : [$k, '=', $op]; return $q; }
     function whereNull($k): static { return $this->where($k, '=', null); }
     function whereNotNull($k): static { return $this->where($k, '!=', null); }
@@ -53,13 +54,14 @@ class Q implements Countable, IteratorAggregate, ArrayAccess {
     function save(): void {} function delete(): void { static::$rows = array_values(array_filter(static::$rows, fn($r) => $r !== $this)); }
 }
 class SessionsT extends Zeile { public static array $rows = []; } class TokT extends Zeile { public static array $rows = []; } class RefT extends Zeile { public static array $rows = []; }
-class StatT extends Zeile { public static array $rows = []; } class MediaT extends Zeile { public static array $rows = []; }
+class StatT extends Zeile { public static array $rows = []; } 
 function now() { return new class { function addMonth() { return 'bald'; } }; }
 function report($e): void {}
 $GLOBALS['app'] = [];
 function app(string $c) { return $GLOBALS['app'][$c]; }
 }
 namespace App\Models {
+    class Media extends \Zeile { public static array $rows = []; function delete(): void { $this->deleted_at = 'x'; } }
     class User extends \Zeile { public static array $rows = [];
         function isRootAdmin(): bool { return $this->root ?? false; } function roles() { return new class($this->rollen ?? 0) { function __construct(public int $n) {} function exists(): bool { return $this->n > 0; } }; } }
     class UserOidcMapping extends \Zeile { public static array $rows = []; }
@@ -72,9 +74,11 @@ namespace App\Enums { enum SuspendAction { case Suspend; case Unsuspend; } }
 namespace App\Services\Servers { class SuspensionService { function handle($s, $a) { $s->zu = true; } } class ServerDeletionService { public bool $weg = false; function handle($s) { if ($this->weg) throw new \RuntimeException('Knoten'); $s->delete(); } } }
 namespace App\Services { class AccountService { static function del($p): void {} } }
 namespace App\Jobs\DeletePipeline { class DeleteAccountPipeline { public static array $los = []; static function dispatch($u) { self::$los[] = $u->id; return new class { function onQueue($q) {} }; } } }
-namespace Illuminate\Support\Facades { class DB { static function table($t) { return new \Q(['sessions' => 'SessionsT', 'oauth_access_tokens' => 'TokT', 'oauth_refresh_tokens' => 'RefT', 'statuses' => 'StatT', 'media' => 'MediaT', 'profiles' => \App\Models\Profile::class][$t], [], true); } } }
+namespace App\Jobs\MediaPipeline { class MediaDeletePipeline { public static array $los = []; static function dispatch($m) { self::$los[] = $m->id; } } }
+namespace Illuminate\Support\Facades { class Schema { public static array $fehlt = []; static function getColumnListing($t) { return array_diff(['id', 'profile_id', 'user_id', 'name', 'bio', 'website', 'caption', 'rendered', 'cw_summary', 'entities', 'place_id', 'metadata', 'deleted_at'], self::$fehlt); } } class DB { static function table($t) { return new \Q(['sessions' => 'SessionsT', 'oauth_access_tokens' => 'TokT', 'oauth_refresh_tokens' => 'RefT', 'statuses' => 'StatT', 'media' => \App\Models\Media::class, 'profiles' => \App\Models\Profile::class][$t], [], true); } } }
 namespace {
-use App\Models\{User, UserOidcMapping, Profile, Server, Sub};
+use App\Jobs\MediaPipeline\MediaDeletePipeline;
+use App\Models\{Media, User, UserOidcMapping, Profile, Server, Sub};
 use App\Jobs\DeletePipeline\DeleteAccountPipeline;
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; if (!$ok) { $fails++; echo "FAIL $name\n"; } }
@@ -85,7 +89,7 @@ $lauf = function (string $code, array $env): string {   // „exit(0)“ des Pro
     try { eval(str_replace('exit(0);', 'throw new Ende();', $code)); } catch (Ende $e) {} finally { $o = ob_get_clean(); }
     return preg_match('/^GNKDL=(\S+)$/m', $o, $m) ? $m[1] : 'nichts';
 };
-$leer = function (): void { foreach ([User::class, UserOidcMapping::class, Profile::class, Server::class, Sub::class, 'SessionsT', 'TokT', 'RefT', 'StatT', 'MediaT'] as $c) $c::$rows = []; DeleteAccountPipeline::$los = []; };
+$leer = function (): void { foreach ([User::class, UserOidcMapping::class, Profile::class, Server::class, Sub::class, 'SessionsT', 'TokT', 'RefT', 'StatT', Media::class] as $c) $c::$rows = []; DeleteAccountPipeline::$los = []; MediaDeletePipeline::$los = []; };
 
 // ---------- Pixelfed
 $P = $code('KDL_PXF_PHP');
@@ -109,7 +113,14 @@ t($px('erneut', '12', 1) === 'laeuft:1' && DeleteAccountPipeline::$los === [1, 1
 UserOidcMapping::where('user_id', '=', 1)->delete(); t($px('suche', '12', 1) === 'laeuft:1', 'Pixelfed: Verknüpfung schon weg – gemerkte Nummer führt weiter');
 t($px('suche', '12', 4) === 'unklar:0', 'Pixelfed: gemerkte Nummer eines nicht markierten Kontos → uneindeutig');
 $a->status = 'deleted'; Profile::find(101)->trashed = true; t($px('suche', '12', 1) === 'laeuft:1', 'Pixelfed: noch Beiträge da → läuft');
-StatT::$rows[0]->deleted_at = 'x'; t($px('suche', '12', 1) === 'fertig:1' && StatT::$rows[0]->caption === null && StatT::$rows[1]->caption === 'fremd' && Profile::withTrashed()->find(101)->bio === null && Profile::find(102)->bio === 'Text', 'Pixelfed: fertig, Reste nur dieses Kontos geleert');
+StatT::$rows[0]->deleted_at = 'x'; foreach (['cw_summary' => 'w', 'entities' => 'e', 'place_id' => 5] as $k => $v) { StatT::$rows[0]->$k = $v; StatT::$rows[1]->$k = $v; }
+$ma = new Media(['id' => 71, 'profile_id' => 101, 'user_id' => 1, 'status_id' => null, 'media_path' => 'a/b.jpg', 'deleted_at' => null, 'caption' => 'entwurf', 'metadata' => 'gps']);
+$mb = new Media(['id' => 72, 'profile_id' => null, 'user_id' => 1, 'status_id' => null, 'media_path' => null, 'deleted_at' => null, 'caption' => 'ohne datei', 'metadata' => 'gps']);
+$mc = new Media(['id' => 73, 'profile_id' => 102, 'user_id' => 2, 'status_id' => 2, 'media_path' => 'c', 'deleted_at' => null, 'caption' => 'fremd', 'metadata' => 'fremd']);
+t($px('suche', '12', 1) === 'laeuft:1' && MediaDeletePipeline::$los === [71] && $mb->deleted_at === 'x' && $mc->deleted_at === null, 'Pixelfed: Medien ohne Beitrag gehen an den Medien-Job, hängen nicht ewig');
+$ma->deleted_at = 'x'; Illuminate\Support\Facades\Schema::$fehlt = ['entities']; t($px('suche', '12', 1) === 'fertig:1' && StatT::$rows[0]->caption === null && StatT::$rows[1]->caption === 'fremd' && Profile::withTrashed()->find(101)->bio === null && Profile::find(102)->bio === 'Text', 'Pixelfed: fertig, Reste nur dieses Kontos geleert');
+t(StatT::$rows[0]->cw_summary === null && StatT::$rows[0]->place_id === null && StatT::$rows[0]->entities === 'e', 'Pixelfed: Inhaltswarnung und Ort geleert; eine fehlende Spalte wird übergangen');
+Illuminate\Support\Facades\Schema::$fehlt = []; $px('suche', '12', 1); t(StatT::$rows[0]->entities === null && $ma->caption === null && $ma->metadata === null && $mb->metadata === null && $mc->metadata === 'fremd' && StatT::$rows[1]->entities === 'e' && StatT::$rows[1]->place_id === 5, 'Pixelfed: auch Medien-Texte und Metadaten, nie die anderer Konten');
 $leer(); $f = $konto(6, '17', ['profile_id' => null]); t($px('suche', '17') === 'ohneprofil:6', 'Pixelfed: Konto ohne Profil → Handarbeit');
 
 // ---------- Pelican

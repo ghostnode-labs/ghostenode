@@ -18,14 +18,17 @@ KDL_STATE=$CONF_DIR/konto-dienste.json              # 0600 root: {"dienst:sub": 
 KDL_LOG=/var/log/ghostnode-konto-dienste.log
 KDL_LOCK=/run/ghostnode-konto-dienste.lock
 KDL_MAX=20                                          # Aufträge je Lauf
-KDL_SEK=240                                         # nach so vielen Sekunden keinen neuen Auftrag mehr beginnen (globale Sperre nicht zu lange halten)
-KDL_ALLE="nextcloud matrix mastodon pixelfed strip docs pelican postfach vpn"
+KDL_SEK=240                                         # nach so vielen Sekunden keinen neuen Auftrag mehr beginnen
+KDL_ZEIT=${KDL_ZEIT:-600}                           # Zeitgrenze je Auftrag (Sekunden); danach „läuft noch“ und später wieder
+KDL_BREMSE_F=$CONF_DIR/konto-dienste-bremse.json    # 0600 root: {Konto-Nummer: Zeit der ersten Ausführung} – für die Webseite weder les- noch schreibbar
+KDL_BREMSE_N=10                                     # höchstens so viele verschiedene Konten in 24 Stunden
+KDL_ALLE="mailcow nextcloud matrix mastodon pixelfed strip docs pelican postfach vpn"
 kdl_log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$KDL_LOG" 2>/dev/null || true; }
 kdl_web_tool() { (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/konto-dienste.php" "$@"); }
 kdl_web_ok() { want web && [ -f "${WEB_DIR:-/nonexistent}/tools/konto-dienste.php" ]; }
 # Python-Helfer: jobs N → Zeilen „id<TAB>dienst<TAB>sub<TAB>adresse|-“ (Exit 1 = ungültig) · ack DATEI → JSON · get/set/del SCHLÜSSEL [WERT] (Zustand)
 KDL_PY='import sys, json, re, time, os
-D = {"nextcloud", "matrix", "mastodon", "pixelfed", "strip", "docs", "pelican", "postfach", "vpn"}
+D = {"mailcow", "nextcloud", "matrix", "mastodon", "pixelfed", "strip", "docs", "pelican", "postfach", "vpn"}
 ADR = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?@(?=.{4,200}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 BAD = re.compile(r"[^0-9A-Za-zÄÖÜäöüß .,:()#/„“–_-]"); KEY = re.compile(r"[a-z]{2,12}:[1-9][0-9]{0,11}")
 c = sys.argv[1]
@@ -40,6 +43,7 @@ try:
     if c == "jobs":
         d = json.load(sys.stdin)
         if not isinstance(d, dict) or d.get("v") != 1 or not isinstance(d.get("jobs"), list): raise ValueError("Liste")
+        if d.get("an") is not True: sys.exit(0)   # Schalter der Zentrale: nur ein echtes true zählt
         for j in d["jobs"][:int(sys.argv[2])]:
             if not isinstance(j, dict) or type(j.get("id")) is not int or j["id"] <= 0 or j.get("dienst") not in D: raise ValueError("Eintrag")
             if not isinstance(j.get("sub"), str) or not re.fullmatch(r"[1-9][0-9]{0,11}", j["sub"]): raise ValueError("Eintrag")
@@ -55,6 +59,18 @@ try:
             if p[1] == "0": out["done"].append(int(p[0]))
             else: out[{"2": "wait", "3": "manual"}.get(p[1], "failed")][p[0]] = t
         print(json.dumps(out, separators=(",", ":")))
+    elif c == "bremse":   # bremse DATEI SUB HÖCHSTENS JETZT → Exit 0 = darf (und ist gezählt), 3 = Grenze erreicht, 1 = nicht lesbar (dann nichts tun)
+        f, sub, mx, now = sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
+        if not re.fullmatch(r"[1-9][0-9]{0,11}", sub): raise ValueError("Nummer")
+        z = {}
+        if os.path.lexists(f):
+            if os.path.islink(f): raise ValueError("Bremse ist eine Verknüpfung")
+            z = json.load(open(f, encoding="utf-8"))
+            if not isinstance(z, dict) or not all(re.fullmatch(r"[1-9][0-9]{0,11}", k) and type(v) is int for k, v in z.items()): raise ValueError("Bremse unlesbar")
+        z = {k: v for k, v in z.items() if v > now - 86400}
+        if sub not in z:
+            if len(z) >= mx: sys.exit(3)
+            z[sub] = now; put(f, z)
     elif c in ("get", "set", "del"):
         f, k = sys.argv[2], sys.argv[3]
         if k != "da" and not KEY.fullmatch(k): raise ValueError("Schlüssel")
@@ -66,6 +82,7 @@ try:
     else: sys.exit(2)
 except Exception as e:
     print("konto-dienste: " + str(e)[:200], file=sys.stderr); sys.exit(1)'
+kdl_bremse() { kdl_py bremse "$KDL_BREMSE_F" "$1" "$KDL_BREMSE_N" "$(date +%s)" 2>>"$KDL_LOG"; }
 kdl_py() { python3 -I -c "$KDL_PY" "$@"; }
 kdl_get() { kdl_py get "$KDL_STATE" "$1" 2>/dev/null || true; }
 kdl_set() { kdl_py set "$KDL_STATE" "$1" "$2"; }
@@ -92,7 +109,7 @@ kdl_do_nextcloud() {
     nc_load
     nc_dc ps --status running --services </dev/null 2>/dev/null | grep -qx app || { echo "GhostCloud läuft gerade nicht"; return 1; }
     case "$(kdl_nc_info "$1")" in
-        keins) return 0 ;;
+        keins) kdl_nc_rest "$1"; return $? ;;
         admin) echo "Konto ist in der GhostCloud Admin – nicht gelöscht"; return 3 ;;
         fremd) echo "Konto mit dieser Kennung gehört in der GhostCloud nicht zur GhostID-Anmeldung – nicht gelöscht"; return 3 ;;
         da) ;;
@@ -101,8 +118,14 @@ kdl_do_nextcloud() {
     # löscht Konto, Dateien, Papierkorb, Versionen, Kalender, Kontakte und Freigaben der Person
     nc_run_log nc_occ user:delete -- "$1" </dev/null || { echo "GhostCloud: Löschen fehlgeschlagen"; return 1; }
     [ "$(kdl_nc_info "$1")" = keins ] || { echo "GhostCloud: Konto nach dem Löschen noch da"; return 1; }
-    return 0
+    kdl_nc_rest "$1"
 }
+kdl_nc_rest() {   # Nextcloud entfernt das Konto zuerst und die Dateien danach: solange der Ordner noch da ist, ist die Löschung nicht fertig (auch nach einer Zeitgrenze)
+    [ -n "${NC_DATA:-}" ] && [ -e "$NC_DATA/data/$1" ] || return 0
+    echo "GhostCloud: Dateien werden noch entfernt"; return 2
+}
+# ---------------------------------------------------------------- GhostMail: die Webseite löscht über ihre lokale Mailcow-API – hier nur Anstoß, damit Bremse und Zeitgrenze auch dafür gelten
+kdl_do_mailcow() { local o r=0; o=$(kdl_web_tool mail "$3" 2>/dev/null) || r=$?; printf '%s\n' "$o" | tail -n 1; case "$r" in 0|3) return "$r" ;; *) return 1 ;; esac; }
 
 # ---------------------------------------------------------------- GhostSocials (Mastodon): Identity(provider openid_connect, uid = sub) → User → Account
 # Wie „tootctl accounts delete“: DeleteAccountService mit reserve_email: false (Benutzer samt E-Mail, Anmeldungen und Verknüpfung weg; der Name bleibt leer reserviert).
@@ -175,9 +198,22 @@ if (!$u->profile_id) $out("ohneprofil", $uid);
 $pid = (int)$u->profile_id; $p = $P::withTrashed()->find($pid);
 if (!$p || (int)$p->user_id !== $uid || $p->domain !== null) $out("unklar");
 if ($u->status === "deleted" && $p->trashed()) {
-    if ($DB::table("statuses")->where("profile_id", $pid)->whereNull("deleted_at")->exists() || $DB::table("media")->where("profile_id", $pid)->whereNull("deleted_at")->exists()) $out("laeuft", $uid);
-    $DB::table("profiles")->where("id", $pid)->update(["name" => null, "bio" => null, "website" => null]);
-    $DB::table("statuses")->where("profile_id", $pid)->whereNotNull("deleted_at")->update(["caption" => null, "rendered" => null]);
+    if ($DB::table("statuses")->where("profile_id", $pid)->whereNull("deleted_at")->exists()) $out("laeuft", $uid);
+    // Medien ohne Beitrag (Entwürfe, abgelöst) löscht die Pipeline nicht selbst: Pixelfeds eigener Medien-Job, Zeilen ohne Datei nur leeren und weich löschen
+    $offen = [];
+    foreach ([["profile_id", $pid], ["user_id", $uid]] as [$k, $v]) foreach (App\Models\Media::where($k, $v)->whereNull("deleted_at")->limit(500)->get() as $m) {
+        if (isset($offen[$m->id]) || ((int)$m->user_id !== $uid && (int)$m->profile_id !== $pid)) continue;
+        if ($m->media_path) { if ($m->status_id !== null) { $m->status_id = null; $m->save(); } App\Jobs\MediaPipeline\MediaDeletePipeline::dispatch($m); $offen[$m->id] = true; }
+        else $m->delete();
+    }
+    if ($offen) $out("laeuft", $uid);
+    $leer = function (string $t, string $k, int $v, array $sp) use ($DB): void {   // nur Spalten, die es in dieser Version gibt
+        $da = Illuminate\Support\Facades\Schema::getColumnListing($t); $w = array_fill_keys(array_values(array_intersect($sp, $da)), null);
+        if ($w && in_array($k, $da, true)) { $q = $DB::table($t)->where($k, $v); if ($t !== "profiles") $q = $q->whereNotNull("deleted_at"); $q->update($w); }
+    };
+    $leer("profiles", "id", $pid, ["name", "bio", "website"]);
+    $leer("statuses", "profile_id", $pid, ["caption", "rendered", "cw_summary", "entities", "place_id"]);
+    foreach ([["profile_id", $pid], ["user_id", $uid]] as [$k, $v]) $leer("media", $k, $v, ["caption", "metadata"]);
     $out("fertig", $uid);
 }
 if (in_array($u->status, ["delete", "deleted"], true) && $step !== "erneut") $out("laeuft", $uid);
@@ -401,6 +437,42 @@ kdl_neu_da() {   # „remove“ behält die Daten eines Dienstes: ist er wieder 
     if [ -s "$KDL_STATE" ]; then for d in $jetzt; do [[ " $alt " == *" $d "* ]] || kdl_web_tool nachlegen "$d" >/dev/null 2>&1 || return 0; done; fi   # Webseite nicht erreichbar: nächster Lauf
     kdl_set da "$jetzt" || true
 }
+kdl_pxf_aus() { declare -F pxf_is_down >/dev/null && pxf_installed && { pxf_load; pxf_is_down; }; }   # Wartungsmodus (Update läuft)
+kdl_gesperrt() {   # kdl_gesperrt DIENST → 0 = wird gerade aktualisiert/umgebaut (dann diesen Lauf auslassen)
+    local c t cmd
+    case "$1" in
+        mastodon) if declare -F mstdn_autoup_busy >/dev/null && mstdn_autoup_busy; then return 0; fi ;;
+        pixelfed) if ( kdl_pxf_aus ) >/dev/null 2>&1; then return 0; fi ;;
+        strip) if declare -F dr_run >/dev/null && ( dr_run kdl_pxf_aus ) >/dev/null 2>&1; then return 0; fi ;;
+    esac
+    [ -e "$GN_LOCK_FILE" ] || return 1
+    if ( exec 206<"$GN_LOCK_FILE" && flock -sn 206 ) 2>/dev/null; then return 1; fi   # niemand hält die globale Sperre
+    read -r _ c t < "$GN_LOCK_FILE" 2>/dev/null || true
+    [ -n "$c" ] || return 0   # gesperrt, aber (noch) ohne Angabe: lieber warten
+    case " $t " in *" auto "*) return 1 ;; esac
+    cmd=$c
+    case "$cmd" in update|upgrade|install|migrate|versionen|versions|speicher|zusatzspeicher|lockdown) return 0 ;; esac
+    case "$1:$cmd" in mastodon:mastodon|mastodon:social|pixelfed:pixelfed|pixelfed:pixel|strip:darkroom|matrix:matrix|matrix:chat|matrix:ghostchat|nextcloud:nextcloud|nextcloud:nc|docs:docs|docs:dokumente|docs:cryptpad|\
+        pelican:pelican|pelican:panel|pelican:wings|mailcow:mailcow|postfach:mail|postfach:mailserver|postfach:postfach|vpn:vpn|vpn:ghostvpn) return 0 ;; esac
+    return 1
+}
+kdl_mit_grenze() {   # kdl_mit_grenze SEKUNDEN DATEI BEFEHL … → Code des Befehls, 124 = Zeitgrenze (eigene Prozessgruppe, danach beendet)
+    local s=$1 f=$2 p r=0 i=0; shift 2
+    set -m; ( set +m; "$@" ) > "$f" </dev/null 2>>"$KDL_LOG" 5<&- 7>&- & p=$!; set +m
+    while kill -0 "$p" 2>/dev/null; do
+        if [ "$i" -ge $((s * 5)) ]; then
+            kill -TERM -- "-$p" 2>/dev/null || true; sleep 1; kill -KILL -- "-$p" 2>/dev/null || true
+            wait "$p" 2>/dev/null || true; return 124
+        fi
+        sleep 0.2; i=$((i + 1))
+    done
+    wait "$p" 2>/dev/null || r=$?
+    return "$r"
+}
+kdl_auftrag() {   # eigene Unter-Shell: „die“/exit eines Blocks beendet nie den Lauf; Meldungen der Blöcke (ok/warn) gehen ins Protokoll, nur echo nach stdout
+    ok() { kdl_log "$*"; }; warn() { kdl_log "$*"; }; die() { kdl_log "$*"; exit 1; }
+    "kdl_do_$1" "$2" "$3" "$4"
+}
 kdl_sync() {   # kdl_sync auto|full → 0 ok, 1 Fehler
     local mode=${1:-full} d raw id dienst sub adr out rc=0 r n=0 t0
     kdl_web_ok || return 0
@@ -415,11 +487,21 @@ kdl_sync() {   # kdl_sync auto|full → 0 ok, 1 Fehler
     while IFS=$'\t' read -r id dienst sub adr <&5; do
         [[ "$id" =~ ^[0-9]+$ && "$sub" =~ ^[1-9][0-9]{0,11}$ && " $KDL_ALLE " == *" $dienst "* ]] || continue
         [ $(( $(date +%s) - t0 )) -lt "$KDL_SEK" ] || break
+        if kdl_gesperrt "$dienst"; then kdl_log "$dienst wird gerade aktualisiert – ausgelassen"; continue; fi
+        # Schalter, Bedenkzeit und „Anhalten“ unmittelbar vorher noch einmal fragen: nur ein genaues „frei“ zählt
+        [ "$(kdl_web_tool darf "$id" 2>/dev/null </dev/null 5<&- 7>&-)" = frei ] || { kdl_log "$dienst #$sub: nicht (mehr) freigegeben – nichts getan"; continue; }
+        r=0; kdl_bremse "$sub" || r=$?
+        if [ "$r" != 0 ]; then
+            kdl_log "Bremse: $([ "$r" = 3 ] && echo "mehr als $KDL_BREMSE_N Konten in 24 Stunden" || echo 'Zähler nicht lesbar') – angehalten"
+            kdl_web_tool bremse >/dev/null 2>&1 </dev/null 5<&- 7>&- || true
+            warn "Konto-Dienste angehalten: $([ "$r" = 3 ] && echo "schon $KDL_BREMSE_N Konten in 24 Stunden" || echo "$KDL_BREMSE_F nicht lesbar") – bitte prüfen."
+            [ "$r" = 3 ] && continue   # Konten, die schon gezählt sind, dürfen fertig werden
+            rc=1; break
+        fi
         n=$((n + 1)); r=0
-        # eigene Unter-Shell: „die“/exit eines Blocks beendet nie den Lauf; Meldungen der Blöcke (ok/warn) gehen ins Protokoll, nur echo nach $out
-        out=$( ( ok() { kdl_log "$*"; }; warn() { kdl_log "$*"; }; die() { kdl_log "$*"; exit 1; }; "kdl_do_$dienst" "$sub" "$adr" ) </dev/null 2>>"$KDL_LOG" 5<&- 7>&- ) || r=$?
-        case "$r" in 0|1|2|3) ;; *) r=1 ;; esac
-        out=$(printf '%s' "$out" | tail -n 1 | tr -d '\000-\037')
+        kdl_mit_grenze "$KDL_ZEIT" "$d/aus" kdl_auftrag "$dienst" "$sub" "$adr" "$id" || r=$?
+        out=$(tail -n 1 "$d/aus" 2>/dev/null | tr -d '\000-\037') || out=''
+        case "$r" in 0|1|2|3) ;; 124) r=2; out="Zeitgrenze erreicht – wird fortgesetzt" ;; *) r=1 ;; esac
         printf '%s\t%s\t%s\n' "$id" "$r" "$out" >> "$d/res.tsv"
         # sofort melden: bricht der Lauf danach ab, ist nichts doppelt offen
         kdl_py ack "$d/res.tsv" > "$d/ack.json" 2>/dev/null && kdl_web_tool ack < "$d/ack.json" >/dev/null 2>&1 7>&- && : > "$d/res.tsv" || { kdl_log "Rückmeldung an die Webseite fehlgeschlagen"; rc=1; }
@@ -435,7 +517,11 @@ kdl_cmd() {   # ghostnode konto-dienste [status|sync|auto|pad NUMMER]
         status)
             local s='{}'
             if kdl_web_ok; then s=$(kdl_web_tool status 2>/dev/null) || s='{}'; fi
-            echo "Kontolöschung in den Diensten: $(python3 -I -c 'import sys,json; d=json.loads(sys.argv[1] or "{}"); print("%s offen · %s von Hand zu prüfen" % (d.get("offen","?"), d.get("pruefen","?")))' "$s" 2>/dev/null || echo 'Webseite nicht erreichbar')"
+            echo "Kontolöschung in den Diensten: $(python3 -I -c 'import sys,json; d=json.loads(sys.argv[1] or "{}"); print("%s · %s offen · %s von Hand zu prüfen" % ("eingeschaltet" if d.get("an") is True else "AUSGESCHALTET (nur gesammelt)", d.get("offen","?"), d.get("pruefen","?")))' "$s" 2>/dev/null || echo 'Webseite nicht erreichbar')"
+            echo "  Bremse: $(python3 -I -c 'import json,sys,time
+try: z=json.load(open(sys.argv[1]))
+except FileNotFoundError: z={}
+print("%d von %s Konten in den letzten 24 Stunden" % (sum(1 for v in z.values() if v > time.time()-86400), sys.argv[2]))' "$KDL_BREMSE_F" "$KDL_BREMSE_N" 2>/dev/null || echo 'Zähler nicht lesbar – es wird nichts gelöscht')"
             echo "  Anzeigen und erneut versuchen: Webseite → Admin → Benutzer · Protokoll: $KDL_LOG" ;;
         sync|abgleich) kdl_sync full || exit 1 ;;
         auto) kdl_sync auto || true ;;

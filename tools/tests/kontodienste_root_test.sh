@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC1010,SC1111,SC2317,SC2329   # Variablen/Attrappen werden indirekt genutzt; „…“ ist Absicht
+# shellcheck disable=SC2034,SC2046,SC1010,SC1111,SC2317,SC2329   # Variablen/Attrappen werden indirekt genutzt; „…“ ist Absicht
 # SPDX-License-Identifier: AGPL-3.0-only
 # Tests für die Kontolöschung in den Diensten (Block „gn-kontodienste“) – nur Attrappen: keine Webseite, kein Dienst, keine echten Konten.
 # GhostChat läuft gegen einen kleinen lokalen HTTP-Server (nur 127.0.0.1), der die Antworten der Synapse-Admin-API nachstellt.
@@ -19,7 +19,7 @@ ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; die() { 
 WANT=web; want() { [[ " $WANT " == *" $1 "* ]]; }
 APP_USER=ghostnode; WEB_DIR=$T/web; : > "$WEB_DIR/tools/konto-dienste.php"
 eval "$(root_block kontodienste)"
-KDL_LOG=$T/kdl.log; KDL_LOCK=$T/kdl.lock
+KDL_LOG=$T/kdl.log; KDL_LOCK=$T/kdl.lock; GN_LOCK_FILE=$T/global.lock; KDL_BREMSE_N=1000   # Bremse: eigener Abschnitt unten
 declare -F kdl_sync kdl_cmd kdl_do_nextcloud kdl_do_mastodon kdl_do_pixelfed kdl_do_strip kdl_do_matrix kdl_do_pelican kdl_do_docs kdl_do_postfach kdl_do_vpn >/dev/null; t $(( $? == 0 )) "Block gefunden"
 
 # ---- Webseite als Attrappe
@@ -27,9 +27,12 @@ runuser() { shift 3; "$@"; }
 php() { case "${2:-}" in
     export) [ ! -e "$T/web-weg" ] || return 1; cat "$T/export.json" ;;
     ack) [ ! -e "$T/ack-weg" ] || return 1; cat >> "$T/acks"; echo ok ;;
+    darf) echo "$3" >> "$T/gefragt"; [ -e "$T/darf-nicht" ] && { echo nein; return 1; }; echo "${DARF:-frei}" ;;
+    mail) echo "$3" >> "$T/mail"; echo 'Text der Webseite'; return "$(cat "$T/mail-rc" 2>/dev/null || echo 0)" ;;
+    bremse) echo x >> "$T/bremse-gemeldet" ;;
     nachlegen) echo "$3" >> "$T/nachgelegt" ;;
     status) echo '{"offen":4,"pruefen":2}' ;; esac; }
-jobs() { python3 -I -c 'import json,sys; a=sys.argv[1:]; print(json.dumps({"v":1,"jobs":[{"id":i+1,"dienst":x.split(":")[0],"sub":x.split(":")[1],"adresse":(x.split(":")+[""])[2]} for i,x in enumerate(a)]}))' "$@" > "$T/export.json"; rm -f "$T/acks"; }
+jobs() { python3 -I -c 'import json,sys; a=sys.argv[1:]; print(json.dumps({"v":1,"an":True,"jobs":[{"id":i+1,"dienst":x.split(":")[0],"sub":x.split(":")[1],"adresse":(x.split(":")+[""])[2]} for i,x in enumerate(a)]}))' "$@" > "$T/export.json"; rm -f "$T/acks"; }
 ack() { python3 -I - "$T/acks" "$1" <<'PY'
 import json, sys
 w = "fehlt"
@@ -58,9 +61,9 @@ for i in 1 2 3 4 5 6 7 8 9; do is "$(ack $i)" done "nicht eingerichtet = erledig
 WANT=bot; rm -f "$T/acks"; kdl_sync full; t "$(no "$T/acks")" "ohne Webseite: nichts"; WANT=web
 
 # ---- ungültige Listen: nichts ausführen
-for bad in '{"v":2,"jobs":[]}' 'kein json' '{"v":1,"jobs":[{"id":1,"dienst":"nextcloud","sub":"1; rm -rf /","adresse":""}]}' '{"v":1,"jobs":[{"id":1,"dienst":"nextcloud","sub":12,"adresse":""}]}' \
-    '{"v":1,"jobs":[{"id":1,"dienst":"rm","sub":"12","adresse":""}]}' '{"v":1,"jobs":[{"id":1,"dienst":"postfach","sub":"12","adresse":"a@b.de; id"}]}' '{"v":1,"jobs":[{"id":1,"dienst":"postfach","sub":"0","adresse":""}]}' \
-    '{"v":1,"jobs":[{"id":true,"dienst":"nextcloud","sub":"12","adresse":""}]}' '{"v":1,"jobs":[{"id":1,"dienst":"postfach","sub":"12","adresse":"--host=x@b.de"}]}'; do
+for bad in '{"v":2,"jobs":[]}' 'kein json' '{"v":1,"an":true,"jobs":[{"id":1,"dienst":"nextcloud","sub":"1; rm -rf /","adresse":""}]}' '{"v":1,"an":true,"jobs":[{"id":1,"dienst":"nextcloud","sub":12,"adresse":""}]}' \
+    '{"v":1,"an":true,"jobs":[{"id":1,"dienst":"rm","sub":"12","adresse":""}]}' '{"v":1,"an":true,"jobs":[{"id":1,"dienst":"postfach","sub":"12","adresse":"a@b.de; id"}]}' '{"v":1,"an":true,"jobs":[{"id":1,"dienst":"postfach","sub":"0","adresse":""}]}' \
+    '{"v":1,"an":true,"jobs":[{"id":true,"dienst":"nextcloud","sub":"12","adresse":""}]}' '{"v":1,"an":true,"jobs":[{"id":1,"dienst":"postfach","sub":"12","adresse":"--host=x@b.de"}]}'; do
     printf '%s' "$bad" > "$T/export.json"; rm -f "$T/acks"; kdl_sync auto; rc=$?; t $(( rc == 1 && $(no "$T/acks") == 1 )) "abgelehnt: ${bad:0:70}"
 done
 jobs nextcloud:12; touch "$T/web-weg"; kdl_sync auto; is "$?" 1 "Webseite weg"; rm -f "$T/web-weg"
@@ -210,6 +213,35 @@ printf '7\t1\tböse $(rm) `x` <b>\n' > "$T/r.tsv"; kdl_py ack "$T/r.tsv" | grep 
 # ---- Dienst nach „remove“ wieder da → Konten aus dem Lösch-Protokoll noch einmal
 rm -f "$T/nachgelegt" "$T/i-docs"; jobs docs:7; kdl_sync auto; t "$(no "$T/nachgelegt")" "Dienst weg: nichts nachgelegt"
 : > "$T/i-docs"; kdl_sync auto; is "$(cat "$T/nachgelegt" 2>/dev/null)" docs "Dienst wieder da: einmal nachgelegt"; kdl_sync auto; is "$(grep -c . "$T/nachgelegt")" 1 "… und nur einmal"
+
+# ---- Schalter: fail closed
+ncu 12 user_oidc ''; : > "$T/nc-geloescht"
+for an in 'false' '1' '"true"' 'null'; do printf '{"v":1,"an":%s,"jobs":[{"id":1,"dienst":"nextcloud","sub":"12","adresse":""}]}' "$an" > "$T/export.json"; rm -f "$T/acks"; kdl_sync full; t $(( $(no "$T/acks") == 1 && ! $(wc -c < "$T/nc-geloescht") )) "Schalter $an: nichts ausgeführt"; done
+printf '{"v":1,"jobs":[{"id":1,"dienst":"nextcloud","sub":"12","adresse":""}]}' > "$T/export.json"; kdl_sync full; t $(( ! $(wc -c < "$T/nc-geloescht") )) "Schalter fehlt in der Antwort: nichts"
+jobs nextcloud:12; touch "$T/darf-nicht"; rm -f "$T/gefragt"; kdl_sync full; t $(( $(no "$T/acks") == 1 && ! $(wc -c < "$T/nc-geloescht") )) "angehalten/ausgeschaltet zwischen Liste und Ausführung: nichts"; is "$(cat "$T/gefragt")" 1 "vor dem Auftrag gefragt"; rm -f "$T/darf-nicht"
+DARF="frei?"; kdl_sync full; t $(( ! $(wc -c < "$T/nc-geloescht") )) "nur ein genaues „frei“ zählt"; DARF=frei
+# ---- Bremse: höchstens 10 Konten in 24 Stunden
+KDL_BREMSE_N=10; rm -f "$KDL_BREMSE_F" "$T/bremse-gemeldet"; for i in $(seq 21 33); do ncu "$i" user_oidc ''; done; : > "$T/nc-geloescht"
+jobs $(for i in $(seq 21 33); do echo "nextcloud:$i"; done) docs:21; : > "$OUT"; kdl_sync full
+is "$(wc -l < "$T/nc-geloescht")" 10 "Bremse: genau 10 Konten"; is "$(ack 11)" fehlt "elftes Konto bleibt offen"; is "$(ack 14)" done "weiterer Dienst eines schon gezählten Kontos läuft"
+t $(( $(no "$T/bremse-gemeldet") == 0 )) "der Webseite gemeldet"; grep -q "WARN Konto-Dienste angehalten" "$OUT"; t $(( $? == 0 )) "Warnung"; is "$(stat -c %a "$KDL_BREMSE_F")" 600 "Zähler 0600"
+kdl_sync full; is "$(sort -u "$T/nc-geloescht" | wc -l)" 10 "nächster Lauf: weiter angehalten"
+python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d={k:v-86401 for k,v in d.items()}; json.dump(d,open(f,"w"))' "$KDL_BREMSE_F"; jobs nextcloud:31 nextcloud:32 nextcloud:33; kdl_sync full; is "$(sort -u "$T/nc-geloescht" | wc -l)" 13 "nach 24 Stunden geht es weiter"
+ncu 40 user_oidc ''; jobs nextcloud:40; for x in 'kaputt' '[]' '{"40":"x"}'; do echo "$x" > "$KDL_BREMSE_F"; kdl_sync full; done; grep -qx 40 "$T/nc-geloescht"; t $(( $? != 0 )) "Zähler unlesbar: nichts gelöscht"
+rm -f "$KDL_BREMSE_F"; ln -s "$T/woanders" "$KDL_BREMSE_F"; kdl_sync full; grep -qx 40 "$T/nc-geloescht"; t $(( $? != 0 )) "Zähler als Verknüpfung: nichts gelöscht"; rm -f "$KDL_BREMSE_F"; KDL_BREMSE_N=1000
+# ---- Zeitgrenze je Auftrag; eigene Sperre
+kdl_do_alt=$(declare -f kdl_do_docs); kdl_do_docs() { ( sleep 30; echo spaet > "$T/spaet" ) & wait; }
+KDL_ZEIT=1; jobs docs:7 nextcloud:40; t0=$(date +%s); kdl_sync full; t $(( $(date +%s) - t0 < 15 )) "Zeitgrenze greift"; hat "$(ack 1)" "wait:Zeitgrenze" "Zeitgrenze → läuft noch, wird wiederholt"; is "$(ack 2)" done "nächster Auftrag läuft trotzdem"
+pgrep -f "sleep 30" >/dev/null; t $(( $? != 0 )) "Kindprozesse beendet"; eval "$kdl_do_alt"; KDL_ZEIT=600
+mkdir -p "$T/ncd/data/41"; NC_DATA=$T/ncd; jobs nextcloud:41; kdl_sync full; hat "$(ack 1)" "wait:GhostCloud: Dateien" "GhostCloud: Konto weg, Dateien noch da → läuft noch, nicht erledigt"; rmdir "$T/ncd/data/41"; rm -f "$T/acks"; kdl_sync full; is "$(ack 1)" done "GhostCloud: Dateien weg → erledigt"
+exec 210>"$GN_LOCK_FILE"; flock -n 210; ncu 42 user_oidc ''
+for x in "nextcloud update" "update " "nc werkzeug"; do printf '1 %s 5\n' "$x" > "$GN_LOCK_FILE"; jobs nextcloud:42; kdl_sync full; is "$(ack 1)" fehlt "GhostCloud ausgelassen während: $x"; done
+printf '1 mastodon update 5\n' > "$GN_LOCK_FILE"; jobs mastodon:12 nextcloud:42; echo da:900 > "$T/m-12"; : > "$T/m-calls"; kdl_sync full; is "$(ack 2)" done "Update eines anderen Dienstes hält die GhostCloud nicht auf"; t $(( ! $(wc -c < "$T/m-calls") )) "GhostSocials ausgelassen, solange es aktualisiert wird"
+flock -u 210; exec 210>&-; rm -f "$T/acks"; kdl_sync full; is "$(ack 1)" done "danach läuft GhostSocials"
+( eval "$(root_func gn_lock_readonly)"; CMD=konto-dienste; for a in auto sync status pad; do ARGS=("$a"); gn_lock_readonly || exit 1; done ); t $(( $? == 0 )) "nimmt nie die globale Sperre"
+# ---- Postfach über die Webseite
+jobs mailcow:12; kdl_sync full; is "$(ack 1)" done "GhostMail: angestoßen"; is "$(cat "$T/mail")" 1 "GhostMail: nur die Auftragsnummer"; echo 3 > "$T/mail-rc"; rm -f "$T/acks"; kdl_sync full; hat "$(ack 1)" "manual:Text der Webseite" "GhostMail: von Hand"; echo 9 > "$T/mail-rc"; rm -f "$T/acks"; kdl_sync full; hat "$(ack 1)" "failed:" "GhostMail: alles andere ist ein Fehler"
+root_grep -A8 'ghostnode-konto-dienste.log {' | head -3 | grep -q 'rotate 14'; t $(( $? == 0 )) "Protokoll: 14 Tage"
 
 # ---- Einbindung
 s=$(kdl_cmd status); grep -q "4 offen · 2 von Hand" <<<"$s"; t $(( $? == 0 )) "status"

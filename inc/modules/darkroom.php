@@ -282,7 +282,7 @@ function dr_daten18_card(?array $u): string {
         . '<li><b>E-Mails:</b> nur zur Bestätigung, falls dort eine eigene Registrierung eingeschaltet ist.</li>'
         . '<li><b>GhostStrip (nur mit deiner Freigabe, Standard aus):</b> deine öffentlichen Beiträge mit Bildern, Anzeigename, Benutzername, Text und Zeit erscheinen auch im 18+-Bereich der Webseite und über den GhostNode-Bot im 18+-Discord (Discord: US-Anbieter, CLOUD Act). Freigabe zurücknehmen wirkt beim nächsten Abruf.</li>'
         . '<li><b>Speicherdauer:</b> Konto und Inhalte, bis sie gelöscht werden. Ohne Zugang (z. B. abgelaufene Altersbestätigung, Bann) wird das Konto dort gesperrt, nicht gelöscht. Sicherungen nur verschlüsselt; die tägliche Server-Sicherung wird nach 14 Tagen gelöscht (Voreinstellung).</li>'
-        . '<li><b>Löschen:</b> eigene Beiträge löschst du im Dienst selbst. Für das ganze Konto wende dich an den <a href="datenschutz.php#verantwortlicher">Datenschutz-Kontakt</a>. Achtung: „Alle 18+-Daten löschen“ auf dieser Seite und das Löschen deines GhostNode-Kontos entfernen die Daten dort <b>nicht</b>.</li>'
+        . '<li><b>Löschen:</b> eigene Beiträge löschst du im Dienst selbst. Löschst du dein GhostNode-Konto, wird auch dein Konto hier samt Bildern und Texten zur Löschung vorgemerkt, wie bei den anderen Diensten: nach einer Bedenkzeit und sobald das Team es freigegeben hat; bis dahin ist es gesperrt. Der Benutzername bleibt hier reserviert. Achtung: „Alle 18+-Daten löschen“ auf dieser Seite entfernt die Daten dort <b>nicht</b>. Nur dieses Konto löschen: <a href="datenschutz.php#verantwortlicher">Datenschutz-Kontakt</a>.</li>'
         . '</ul></section>';
 }
 

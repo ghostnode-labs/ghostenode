@@ -8,10 +8,18 @@ Webseite: `inc/modules/konto_loeschen.php`, `inc/modules/konto_dienste.php`. Ser
 
 1. Die Webseite sperrt das Konto und legt im Schritt „dienste“ je Dienst **einen dauerhaften Auftrag** an (Tabelle
    `konto_dienste`: Konto-Nummer, Dienst, beim Postfach die Adresse). Danach löscht sie ihre eigenen Daten – ohne auf einen Dienst zu warten.
-2. Der Server-Agent ruft jede Minute `ghostnode konto-dienste auto` auf. Das Skript holt fällige Aufträge
-   (`tools/konto-dienste.php export`), löscht und meldet jedes Ergebnis sofort zurück (`ack`).
-   GhostMail erledigt die Webseite selbst (Aufgabe „Mailcow-Abgleich“, alle 5 Minuten): Sie hat die lokale Mailcow-Schnittstelle ohnehin.
-3. Ergebnis je Auftrag: **erledigt** (Zeile weg) · **läuft noch** (in 2 Minuten wieder) · **Fehler** (Wiederholung nach 2 Minuten bis
+2. **Schalter und Bedenkzeit:** Zentrale → Benutzer → „Dienste mitlöschen“ (nur Besitzerin/RootAdmin). Vorgabe **aus**: Aufträge werden nur gesammelt.
+   Eingeschaltet laufen sie frühestens nach der Bedenkzeit (0–72 Stunden, Vorgabe 24). In dieser Zeit lässt sich die Löschung in den Diensten
+   zurücknehmen; das Konto auf der Webseite bleibt gelöscht. Danach steht es unter „Frühere Löschungen“ und wird nie von selbst gelöscht.
+   „Anhalten“ und „Fortsetzen“ gehen je Konto jederzeit. Ein Dienst, der gerade löscht, führt das noch zu Ende.
+3. Der Server-Agent ruft jede Minute `ghostnode konto-dienste auto` auf. Das Skript holt fällige Aufträge (`tools/konto-dienste.php export`),
+   fragt vor **jedem** Auftrag noch einmal nach (`darf ID`), löscht und meldet das Ergebnis sofort zurück (`ack`).
+   GhostMail löscht die Webseite selbst über ihre lokale Mailcow-Schnittstelle, aber nur auf Zuruf des Skripts (`mail ID`).
+   - Eigene Sperre: Updates warten nie auf eine Löschung. Ein Dienst, der gerade aktualisiert wird, wird ausgelassen.
+   - Zeitgrenze 10 Minuten je Auftrag, danach „läuft noch“ und später weiter.
+   - **Bremse:** höchstens 10 verschiedene Konten in 24 Stunden. Darüber hält das Skript an und meldet es in der Zentrale. Der Zähler
+     `/etc/ghostnode/konto-dienste-bremse.json` gehört root (0600). Ist er unlesbar, wird nichts gelöscht.
+4. Ergebnis je Auftrag: **erledigt** (Zeile weg) · **läuft noch** (in 2 Minuten wieder) · **Fehler** (Wiederholung nach 2 Minuten bis
    6 Stunden, nach 14 Tagen „von Hand prüfen“) · **von Hand prüfen** (Zentrale → Benutzer, „Erneut versuchen“ / „Von Hand erledigt“).
 
 ## Regeln
@@ -48,7 +56,7 @@ GhostPictures geben den Namen auch danach nicht neu her. Alle Dienste ordnen Anm
 | **Mail-Programme und Webmail** (Dovecot, Roundcube) | Ordner `/var/vmail/u<Nummer>`; Roundcube führt das Konto unter der Adresse, die die Webseite ausgegeben hat | Ordner löschen; Roundcube `bin/deluser.sh` | Mail-Kopien, Einstellungen, Adressbuch | Gehört die Adresse inzwischen einem anderen Konto, bleiben die Webmail-Einstellungen unberührt |
 | **GhostChat** (Synapse) | `user_external_ids` (`oidc-ghostnode`, `sub`) | Admin-API: `user/…/redact`, `users/…/media`, `deactivate` mit `erase`, Zuordnung entfernen | Nachrichten (zurückgezogen), Medien, Name, Bild, Geräte, Schlüssel | Matrix-Adresse bleibt vergeben, damit niemand sie übernimmt; Räume der Person bleiben für die anderen; Nachrichten in Räumen, die sie schon verlassen hatte, zieht Synapse nicht zurück |
 | **GhostSocials** (Mastodon) | `identities` (`openid_connect`, `sub`) | wie `tootctl accounts delete`: `DeleteAccountService` ohne E-Mail-Reserve | Beiträge, Medien, Folgen, Anmeldung, E-Mail | Benutzername leer reserviert; Beiträge mit offener Meldung bis zur Entscheidung |
-| **GhostPictures** (Pixelfed) und die getrennte zweite Instanz | `user_oidc_mappings.oidc_id` = `sub` | wie Pixelfeds „Konto löschen“: `DeleteAccountPipeline` (Hintergrund); danach leert das Skript Profiltexte und Bildtexte, die Pixelfed nur ausblendet | Bilder, Beiträge, Nachrichten, Folgen, E-Mail | Benutzername reserviert |
+| **GhostPictures** (Pixelfed) und die getrennte zweite Instanz | `user_oidc_mappings.oidc_id` = `sub` | wie Pixelfeds „Konto löschen“: `DeleteAccountPipeline` (Hintergrund); danach leert das Skript Profiltexte, Bildtexte, Inhaltswarnungen, Orte und Medien-Metadaten, die Pixelfed nur ausblendet; Medien ohne Beitrag gehen an Pixelfeds Medien-Job | Bilder, Beiträge, Nachrichten, Folgen, E-Mail | Benutzername reserviert |
 | **GhostServers** (Pelican) | `users.oauth->ghostnode` = `sub` | `ServerDeletionService` je eigenem Server (nie erzwungen), dann `User::delete()` | Panel-Konto, eigene Server samt Backups und Datenbanken | **Server mit Mitnutzern:** nur gesperrt, zur Prüfung. Nach Übertragen oder Löschen im Panel: „Erneut versuchen“ |
 | **GhostPad** (CryptPad) | Datei `sso_user/GhostID/…/<sub>.json` | **kein Löschbefehl auf dem Server** → Handarbeit, siehe unten | nach dem Archivieren: Anmeldung und Laufwerk | Dokumente sind Ende-zu-Ende-verschlüsselt und keiner Person zuzuordnen |
 | **GhostVPN** | `KONTO_ID` je Gerät | `vpn_peer_remove` | Schlüssel und Zugang | – |

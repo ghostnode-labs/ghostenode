@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Kontolöschung in den Diensten – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite; Block „gn-kontodienste“).
- *   php tools/konto-dienste.php export        → {"v":1,"jobs":[{"id":N,"dienst":"…","sub":"<Konto-Nummer>","adresse":"…"|""}]}
+ *   php tools/konto-dienste.php export        → {"v":1,"an":true|false,"jobs":[{"id":N,"dienst":"…","sub":"<Konto-Nummer>","adresse":"…"|""}]}
  *        nur fällige Aufträge für Konten, die es auf der Webseite nicht mehr gibt; sub = OIDC-„sub“ = Konto-Nummer
  *   php tools/konto-dienste.php ack < {"done":[id…],"wait":{"id":"Text"},"failed":{…},"manual":{…}}
+ *   php tools/konto-dienste.php darf ID       „frei“, wenn genau dieser Auftrag jetzt laufen darf (Schalter, Bedenkzeit, Anhalten)
+ *   php tools/konto-dienste.php mail ID       Postfach-Auftrag über die lokale Mailcow-API ausführen (Exit 0 erledigt, 1 Fehler, 3 von Hand; Text auf stdout)
+ *   php tools/konto-dienste.php bremse        Root-Seite hat angehalten (zu viele Konten in 24 h)
  *   php tools/konto-dienste.php nachlegen DIENST   nach dem Wieder-Einrichten eines Dienstes: Konten aus dem Lösch-Protokoll noch einmal beauftragen
  *   php tools/konto-dienste.php status        → {"offen":n,"pruefen":n}
  * Logik: inc/modules/konto_dienste.php
@@ -19,7 +22,7 @@ $cmd = (string)($argv[1] ?? '');
 try {
     switch ($cmd) {
         case 'export':
-            echo json_encode(['v' => 1, 'jobs' => kdl_export()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), "\n";
+            echo json_encode(['v' => 1, 'an' => kdl_an(), 'jobs' => kdl_export()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), "\n";
             exit(0);
         case 'ack':
             $in = json_decode((string)stream_get_contents(STDIN, 200000), true);
@@ -32,9 +35,21 @@ try {
             require_once __DIR__ . '/../inc/modules/konto_loeschen.php';
             echo json_encode(['neu' => kdl_nachlegen(array_column(kl_protokoll_lesen(), 'uid'), [$d])]), "\n";
             exit(0);
+        case 'darf':   // unmittelbar vor jedem Auftrag: genau „frei“ oder nichts
+            if (!ctype_digit((string)($argv[2] ?? '')) || !kdl_darf((int)$argv[2])) { echo "nein\n"; exit(1); }
+            echo "frei\n";
+            exit(0);
+        case 'mail':
+            if (!ctype_digit((string)($argv[2] ?? ''))) exit(2);
+            [$c, $t] = kdl_mail_auftrag((int)$argv[2]);
+            echo str_replace(["\r", "\n"], ' ', $t), "\n";
+            exit($c);
+        case 'bremse':
+            kdl_bremse_melden();
+            exit(0);
         case 'status':
             $c = fn(string $s) => (int)site_db()->query("SELECT COUNT(*) FROM konto_dienste WHERE stand = '" . $s . "'")->fetchColumn();
-            echo json_encode(['offen' => $c('offen'), 'pruefen' => $c('pruefen')]), "\n";
+            echo json_encode(['offen' => $c('offen'), 'pruefen' => $c('pruefen'), 'an' => kdl_an()]), "\n";
             exit(0);
     }
 } catch (Throwable $e) { fwrite(STDERR, 'Fehler: ' . $e->getMessage() . "\n"); exit(1); }
