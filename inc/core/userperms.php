@@ -183,7 +183,7 @@ function uperm_takeover_why(array $actor, array $target): string {
     if (array_intersect($active, ROLE_GREY_PERMS) && !roles_is_real_owner($actor)) return 'Zugangsdaten dieses Kontos ändert nur die Besitzerin („Neues Passwort senden“ geht).';
     if (roles_is_owner($actor)) return '';
     $xs = array_filter($active, 'uperm_needs_2fa');
-    return array_diff($xs, (array)($actor['permissions'] ?? [])) ? 'Dieses Konto hat einzelne Rechte, die du selbst nicht hast – seine Zugangsdaten ändern nur Besitzerin und RootAdmin („Neues Passwort senden“ geht).' : '';
+    return array_diff($xs, (array)($actor['permissions'] ?? [])) ? 'Zugangsdaten dieses Kontos ändern nur Besitzerin und RootAdmin („Neues Passwort senden“ geht).' : '';
 }
 
 /** Ablauf aus dem Formular → Zeitstempel oder null (unbefristet) */

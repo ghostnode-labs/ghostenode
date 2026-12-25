@@ -123,7 +123,7 @@ def read_token():
 
 def curl(url, out, token=None, accept=None, limit=MAX_FILE, timeout=1800):
     """ein Abruf OHNE Folgen von Weiterleitungen → (HTTP-Code, Kopfzeilen)"""
-    if any(c in url for c in '"\\\r\n \t'):
+    if any(c in url + out for c in '"\\\r\n \t'):
         raise Fail('Unerwartete Adresse.')
     conf = ['url = "%s"' % url, 'header = "User-Agent: ghostnode-admindl"']
     if accept:
@@ -132,8 +132,9 @@ def curl(url, out, token=None, accept=None, limit=MAX_FILE, timeout=1800):
         conf.append('header = "Authorization: Bearer %s"' % token)
         conf.append('header = "X-GitHub-Api-Version: 2022-11-28"')
     hdr = out + '.kopf'
+    conf += ['output = "%s"' % out, 'dump-header = "%s"' % hdr]   # wie der Schlüssel: nie in der Prozessliste
     argv = [CURL, '-q', '--silent', '--proto', '=https', '--tlsv1.2', '--connect-timeout', '30', '--max-time', str(timeout),
-            '--speed-limit', '1024', '--speed-time', '120', '--max-filesize', str(limit), '--dump-header', hdr, '--output', out,
+            '--speed-limit', '1024', '--speed-time', '120', '--max-filesize', str(limit),
             '--write-out', '%{http_code}', '--config', '-']
 
     def cap():   # auch ohne Längenangabe des Servers nie mehr als erlaubt auf die Platte

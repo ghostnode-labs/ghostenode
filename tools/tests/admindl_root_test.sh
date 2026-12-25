@@ -293,6 +293,7 @@ printf '%s\n' "$TOKEN" > "$ADL_TOKEN"; holen
 
 # ---- Schlüssel nie sichtbar
 t "$(yes_if test -s "$ARGV_LOG")" "curl-Aufrufe aufgezeichnet"
+t "$(yes_if test "$(grep -cE 'admindl/|dateien|\.neu-|^--output$|^--dump-header$' "$ARGV_LOG")" = 0)" "curl-Aufruf nennt weder Ordner noch Dateinamen"
 t "$(yes_if test "$(grep -c -e "$TOKEN" -e GEHEIMESIGNATUR -e Authorization "$ARGV_LOG")" = 0)" "Schlüssel und Signatur-Adressen nie in den Argumenten"
 t "$(yes_if test "$(grep -rl -e "$TOKEN" -e GEHEIMESIGNATUR "$ADL_DIR" "$all_out" "$T/out" 2>/dev/null | wc -l)" = 0)" "nie in Ausgabe, Liste, Status oder Ablage"
 
