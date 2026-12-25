@@ -88,9 +88,10 @@ $GLOBALS['BAHN_FAKE']['code'] = 302; $GLOBALS['BAHN_FAKE']['headers'] = ['locati
 t(err(fn() => bahn_halte($M, 'Weiterleitung')) !== '' && $calls() === $c + 1, 'Weiterleitung wird nicht verfolgt');
 bahn_pause_reset();
 $GLOBALS['BAHN_FAKE']['code'] = 200; $GLOBALS['BAHN_FAKE']['headers'] = []; $GLOBALS['BAHN_FAKE']['raw'] = str_repeat('a', BAHN_MAX_BYTES + 1);
-t(err(fn() => bahn_halte($M, 'riesig')) !== '', 'zu große Antwort verworfen');
+t(err(fn() => bahn_halte($M, 'riesig')) !== '' && !bahn_paused_until(), 'zu große Antwort verworfen, keine Pause für alle');
+$GLOBALS['BAHN_FAKE']['raw'] = ''; $GLOBALS['BAHN_FAKE']['code'] = 0; err(fn() => bahn_halte($M, 'stumm'));
 $p = bahn_paused_until() - $NOW; t($p >= 60 && $p <= 120, 'keine brauchbare Antwort (Code 0): Pause 60–120 s');
-bahn_pause_reset();
+bahn_pause_reset(); $GLOBALS['BAHN_FAKE']['code'] = 200;
 $GLOBALS['BAHN_FAKE']['raw'] = '<html>';
 t(err(fn() => bahn_halte($M, 'kaputt')) !== '' && !bahn_paused_until(), 'kein JSON → Fehler');
 $GLOBALS['BAHN_FAKE']['raw'] = null;
@@ -111,6 +112,12 @@ $GLOBALS['BAHN_FAKE']['code'] = 503;
 err(fn() => bahn_halte($M, 'kaputt 503'));
 t(bahn_paused_until() === $NOW + 901 + 120, '5xx: Pause 2 Minuten');
 bahn_pause(429, '1000'); bahn_pause(503); t(bahn_paused_until() === $NOW + 901 + 1000, 'eine längere Pause wird nicht verkürzt');
+// Pause aus einem parallelen Seitenaufruf (setting() dieses Aufrufs kennt sie nicht) wird gesehen und nie verkürzt
+bahn_pause_reset(); site_db()->prepare('UPDATE settings SET value = ? WHERE key = ?')->execute([(string)($NOW + 901 + 3000), 'bahn_pause_until']);
+bahn_pause(503); t(bahn_paused_until() === $NOW + 901 + 3000, 'parallel gesetzte längere Pause bleibt');
+// überlange Kennung: Fehler nur für diese Person, kein Zähler, keine Pause für alle
+bahn_pause_reset(); $vor = bahn_used('all', bahn_period('day'));
+t(err(fn() => bahn_http($M, '/api/v1/plan', ['a' => str_repeat('ä', 190), 'b' => str_repeat('ä', 190)])) !== '' && !bahn_paused_until() && bahn_used('all', bahn_period('day')) === $vor, 'zu lange Suche hält die Bahn-Suche nicht für alle an');
 bahn_pause_reset(); bahn_pause(503, gmdate('D, d M Y H:i:s', $NOW + 901 + 700) . ' GMT');
 t(bahn_paused_until() === $NOW + 901 + 700, 'Retry-After als Datum');
 bahn_pause_reset();

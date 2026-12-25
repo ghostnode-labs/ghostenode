@@ -7,13 +7,14 @@
 require_once __DIR__ . '/../modules/bahn.php';
 
 const BAHN_ADMIN_TABS = ['bahn' => ['🚆', 'GhostPlaner – Bahn', 'system.manage']];
-const BAHN_ADMIN_ACTIONS = ['bahn_settings' => 'system.manage'];
+const BAHN_ADMIN_ACTIONS = ['bahn_settings' => 'system.manage', 'bahn_pause_ende' => 'system.manage'];
 
 function admin_bahn_post(string $act, array $in, ?array $me = null): string {
     $me = $me ?? current_user() ?? [];
-    if ($act !== 'bahn_settings') throw new InvalidArgumentException('Unbekannte Aktion.');
+    if (!isset(BAHN_ADMIN_ACTIONS[$act])) throw new InvalidArgumentException('Unbekannte Aktion.');
     if (!$me || !empty($me['preview']) || !in_array('system.manage', (array)($me['permissions'] ?? []), true)) throw new InvalidArgumentException('Dafür fehlt deiner Rolle das Recht „System“.');
     if (!twofa_session_2fa($me)) throw new InvalidArgumentException('Die Fahrplansuche einstellen geht nur mit einer Anmeldung mit Zwei-Faktor.');
+    if ($act === 'bahn_pause_ende') { bahn_pause_reset(); audit('GhostPlaner Bahn', 'Pause der Quelle beendet', 'info'); return 'Pause beendet.'; }
     $on = !empty($in['on']);
     $quelle = ($in['quelle'] ?? '') === 'eigen' ? 'eigen' : 'transitous';
     $neu = [];
@@ -63,6 +64,7 @@ function admin_bahn_view(?array $me = null): void {
     echo '<div class="panel sz-s"><div class="panel-title"><span>// Quelle</span></div>'
         . (bahn_rejected_until() ? '<p><b>Achtung:</b> Die Quelle hat unsere Abfragen abgewiesen (401/403). Bitte beim Betreiber klären. Pause bis <span data-no-i18n>' . $zeit(bahn_rejected_until()) . '</span>.</p>'
             : '<p>' . ($pause ? 'Pause bis <span data-no-i18n>' . $zeit($pause) . '</span>.' : 'Keine Pause.') . '</p>')
+        . ($pause ? '<form method="POST" action="admin.php?tab=bahn"><input type="hidden" name="tab" value="bahn"><input type="hidden" name="action" value="bahn_pause_ende"><button class="btn">Pause beenden</button></form>' : '')
         . '<p>Kennung bei Abrufen: <code data-no-i18n>' . ($url !== '' ? e('GhostPlaner-Bahn/' . BAHN_VERSION . ' (+' . $url . ')') : '–') . '</code></p>'
         . ($url === '' ? '<p><b>Achtung:</b> Die Adresse der Webseite fehlt (Einstellung site_url bzw. GN_SITE_URL). Ohne sie wird nicht abgefragt.</p>' : '')
         . '</div></div>';
